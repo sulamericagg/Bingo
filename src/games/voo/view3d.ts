@@ -42,6 +42,7 @@ const _c = new THREE.Color();
 const PAX_SKINS = ['bloop', 'mint', 'sunny', 'ocean', 'kitty', 'bee', 'devil', 'astro'];
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
 /** a câmera nunca entra em móveis (folga maior que meio plano near com FOV largo) — como a Cozinha */
@@ -1060,9 +1061,10 @@ export class View3D {
       const k = 6 + this.shotT;
       const sh = k > 8.4 ? Math.sin(k * 40) * 0.01 * Math.max(0, 9.4 - k) : 0;
       // de frente para o comandante (entre o painel e os assentos)
-      const dolly = Math.min(1, Math.max(0, (k - 6) / 2.2));
-      cam.position.set(0.22 + sh - dolly * 0.12, 1.42 - dolly * 0.06, -3.48 + dolly * 0.06);
-      _v.set(0.5, 0.92 + (k > 8.4 ? -0.12 : 0), -2.85);
+      // depois do desmaio recua para o lado do copiloto: o manche vazio e o comandante caído no mesmo quadro
+      const pull = ease((k - 8.5) / 0.9);
+      cam.position.set(lerp(0.1 + sh, -0.72, pull), lerp(1.36, 1.72, pull), lerp(-3.42, -3.5, pull));
+      _v.set(lerp(0.5, 0.42, pull), lerp(0.92, 0.72, pull), lerp(-2.85, -2.6, pull));
       cam.lookAt(_v);
       cam.rotation.z += sh * 2;
       this.hand.visible = false;

@@ -5,6 +5,7 @@
  *  cor por vértice (GeoBuilder) para poucas chamadas de desenho.
  * ============================================================ */
 import * as THREE from 'three';
+import { vc } from './plane3d';
 import { GeoBuilder } from '../../3d/common/geo';
 import { canvas, shade, INK } from '../../3d/common/tex';
 import { HAT_COLS, SPOTS, WIN_Z, type Cabin, type ItemKind, JUMP_SEATS } from './data';
@@ -77,6 +78,8 @@ const WIN_Y = 1.25;
 const WALL_X = 1.78;
 
 export function buildCabin(cab: Cabin, standard: boolean, bevel: number, pfdTex: THREE.Texture, navTex: THREE.Texture): CabinRefs {
+  // o construtor de malhas escurece as cores: compensa (poltronas e carpete na cor escolhida)
+  cab = { ...cab, seat: vc(cab.seat), seat2: vc(cab.seat2), carpet: vc(cab.carpet) };
   const group = new THREE.Group();
   const b = new GeoBuilder();
   b.bevel = bevel;
