@@ -579,9 +579,9 @@ export function buildMovel(kit: Kit, kind: FurnKind, W: number, D: number, H: nu
       b.add(CYL(0.014, 0.018, 0.14, 8), m.chrome, rx, 1.16, -0.02);
       // tela do operador (para −z) e visor do cliente (para +z)
       b.add(rbox(0.32, 0.22, 0.026, 0.012, 2), m.dark, rx, 1.31, -0.03, 0.22);
-      b.add(new THREE.PlaneGeometry(0.29, 0.186), kit.canvasMat('posScreen', kit.has('posScreen') ? (null as never) : posCanvas(), { emissive: 0.85 }), rx, 1.31 + 0.003, -0.0438, -0.22, Math.PI, 0);
+      b.add(new THREE.PlaneGeometry(0.29, 0.186), kit.canvasMat('posScreen', kit.has('posScreen') ? (null as never) : posCanvas(), { emissive: 0.85 }), rx, 1.31 + 0.00317, -0.03 - 0.0142, 0.22, Math.PI, 0);
       b.add(rbox(0.17, 0.075, 0.02, 0.008, 1), m.dark, rx, 1.32, 0.0, -0.2 + 0.42);
-      b.add(artePlane('scale', 0.145, 0.054), m.arte, rx, 1.32, 0.0113, 0.22 - 0.22);
+      b.add(artePlane('scale', 0.145, 0.054), m.arte, rx, 1.32 - 0.0023, 0.0103, 0.22);
       const drawer = part(rx, 1.03, -0.1, (p) => {
         p.add(bar(0.34, 0.006, 0.32), m.steel, 0, -0.036, 0);
         p.add(rbox(0.356, 0.084, 0.018, 0.006, 1), m.dark, 0, 0, -0.172);

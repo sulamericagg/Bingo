@@ -36,7 +36,7 @@ import { GENERATOR, NOBREAK, Power } from './power';
 import { Home, showerGame } from './home';
 import { makeReview, publishWeek, rating, reviewsHtml, storefrontPhoto } from './reviews';
 import { FAMS, famOf, NAIL_COLS, nailsGame, perfumeGame, type TestResult } from './testers';
-import { CheckoutUI, type CheckoutResult, type PayKind } from './checkout';
+import { CheckoutUI, PosTela, type CheckoutResult, type PayKind } from './checkout';
 import { addTo, robberyRisk, SECURITY, CHANGE_KIT, CHANGE_KIT_VALUE, customerNote, drawerTotal, makeChange, takeBag } from './money';
 import { Builder, rbox } from './shapes';
 import { slotItems } from './stack';
@@ -51,7 +51,7 @@ import type { NetEvent } from '../jangada/net';
 
 const BANK = { x: 0, z: 15.2 };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const DAY_LEN = 300; // s de 8h às 20h
+const DAY_LEN = 540; // s de 8h às 20h
 const OPEN_H = 8;
 const CLOSE_H = 20;
 const LATE_H = 23;
@@ -2845,6 +2845,7 @@ export class Shop implements TabletHost {
     c.t = 0;
     c.w.go(this.nav, (Math.random() - 0.5) * 0.8, 1.4);
   }
+  private pos: PosTela | null = null;
   private serve(ck: Furn): void {
     const c = ck.queue[0];
     if (!c || this.ck) return;
@@ -2854,18 +2855,31 @@ export class Shop implements TabletHost {
     this.e.fpc.lookAt(sx, 1.5, sz, ck.sv.x + Math.sin((ck.sv.r * Math.PI) / 2) * 1.2, 0.9, ck.sv.z + Math.cos((ck.sv.r * Math.PI) / 2) * 1.2);
     c.st = 'paying';
     this.ckCust = c;
+    const list = c.basket.map((p) => ({ p, price: this.price(p) }));
+    this.pos?.dispose();
+    this.pos = new PosTela();
+    this.pos.draw(list, 0);
+    ck.g.add(this.pos.mesh);
     this.ck = new CheckoutUI(this.o.root, {
-      items: c.basket.map((p) => ({ p, price: this.price(p) })),
+      items: list,
+      onScan: (n) => {
+        window.setTimeout(() => this.pos?.draw(list, n), 170);
+        this.vivos.scan(ck);
+      },
       pay: c.pay,
       drawer: this.s.till,
       auto: ck.sv.k === 'checkout2',
       onDone: (r) => {
         this.ck = null;
+        this.pos?.dispose();
+        this.pos = null;
         this.ckCust = null;
         this.finishSale(c, r);
       },
       onCancel: () => {
         this.ck = null;
+        this.pos?.dispose();
+        this.pos = null;
         this.ckCust = null;
         if (c.st === 'paying') c.st = 'queue';
       },
@@ -3453,7 +3467,11 @@ export class Shop implements TabletHost {
       this.hud.moveBubble('me', sc?.[0] ?? 0, sc?.[1] ?? 0, !!sc);
     }
     // portas automáticas: alguém perto da porta
-    let near = Math.hypot(e.fp.x, e.fp.z) < (this.store.isGarage ? 3.2 : 2);
+    // loja fechada = porta fechada: só abre para o dono que está indo passar por ela
+    const shut = this.phase !== 'open' && this.phase !== 'closing';
+    const dd = Math.hypot(e.fp.x, e.fp.z);
+    const toDoor = e.fp.vx * -e.fp.x + e.fp.vz * -e.fp.z > 0.25 * dd;
+    let near = shut ? dd < 0.7 || (dd < (this.store.isGarage ? 2.4 : 1.7) && (toDoor || (this.wasNear && Math.hypot(e.fp.vx, e.fp.vz) > 0.3))) : dd < (this.store.isGarage ? 3.2 : 2);
     if (!near) for (const w of walkers) if (Math.abs(w.x) < 1.6 && Math.abs(w.z) < 1.8) near = true;
     if (!near && this.net) for (const w of [...(this.remotes?.positions() ?? []), ...(this.ghosts?.positions() ?? [])]) if (Math.abs(w.x) < 1.6 && Math.abs(w.z) < 1.8) near = true;
     if (near && !this.wasNear && this.phase === 'open') sfx.play('door', { db: -8 });
@@ -3461,7 +3479,7 @@ export class Shop implements TabletHost {
     const wantShutter = this.truck && this.truck.phase >= 2 && this.truck.phase < 3 && floorBounds(this.s.renov).stock ? 1 : 0;
     const wasOpen = this.store.backOpen;
     this.store.signOpen = this.phase === 'open';
-    const garageOpen = this.store.isGarage && (this.phase === 'open' || this.phase === 'closing' || (!!this.truck && this.truck.phase === 2));
+    const garageOpen = this.store.isGarage && (this.phase === 'open' || (this.phase === 'closing' && this.custs.length > 0) || (!!this.truck && this.truck.phase === 2));
     this.store.update(dt, e.time, near || garageOpen, wantShutter);
     if (wasOpen !== this.store.backOpen) this.navDirty = true;
     if (!this.guest) {
