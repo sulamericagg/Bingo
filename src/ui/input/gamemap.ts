@@ -134,8 +134,8 @@ const MAPS: Record<string, GameMap> = {
     cursor: true,
   },
   /* ---------- 2D / apontar ---------- */
-  // um toque só: mergulhar (a torre gira sozinha)
-  tubo: { acts: { jump: 'Space', primary: 'Space', interact: 'Space', back: 'ArrowDown', forward: null, left: null, right: null, run: null, pause: [{ sel: '[data-act=pause]' }, 'KeyP'] }, dpad: 'move', moveHint: 'none' },
+  // descida no tubo: ←/A e →/D giram (o jogo já escuta)
+  tubo: { acts: { jump: null, primary: null, interact: null, back: null, forward: null, left: 'ArrowLeft', right: 'ArrowRight', run: null, pause: [{ sel: '[data-act=pause]' }, 'KeyP'] }, dpad: 'move', moveHint: 'lr', runHint: false },
   // vista de lado: D/→/W acelera, A/←/S freia (o jogo já escuta); gatilhos do controle = acelerar/frear
   rally: { acts: { jump: 'ArrowRight', primary: 'ArrowRight', secondary: 'ArrowLeft', run: 'ArrowLeft' }, dpad: 'move', moveHint: 'lr' },
   band: { raw: true, dpad: 'move', pad: { 14: 'KeyA', 13: 'KeyS', 15: 'KeyD', 2: 'KeyF', 0: 'KeyG', 1: 'KeyH', 3: 'Space', 4: 'KeyA', 5: 'KeyH' } },

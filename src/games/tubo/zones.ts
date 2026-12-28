@@ -1,75 +1,28 @@
 /**
- * Queda Giratória — paletas das zonas (a cada ZONE_LEN anéis o cenário muda).
- * Tudo em tons quentes/doces, bem diferente do espaço do Bloop Orbit.
+ * Queda Giratória — cores das zonas (a cada ZONA anéis o tubo e o céu mudam, aos poucos).
+ * Nenhuma zona usa vermelho nem verde vivo: vermelho listrado é sempre parede e verde é sempre caminho.
  */
 import { t } from '../../i18n';
 
 export interface Zone {
   key: string;
   name: () => string;
-  /** fundo: topo, meio, base */
-  bg: [string, string, string];
-  /** anel seguro: topo claro, topo escuro (borda), lateral clara, lateral escura */
-  ring: [string, string, string, string];
-  /** cano: luz, meio, sombra */
-  pipe: [string, string, string];
-  /** cor das nuvens/bolhas do fundo */
-  cloud: string;
-  /** brilho/partículas */
-  accent: string;
+  /** faixas do tubo */
+  a: string;
+  b: string;
+  /** céu: alto, horizonte, mar lá embaixo */
+  alto: string;
+  hor: string;
+  mar: string;
+  /** luz no fim do tubo (névoa) */
+  luz: string;
+  sol: string;
 }
 
-export const ZONE_LEN = 12;
-
 export const ZONES: Zone[] = [
-  {
-    key: 'caramel',
-    name: () => t('tubo.zone.caramel', 'Pôr do Sol de Caramelo'),
-    bg: ['#ffcf8a', '#ff9f80', '#ff6f91'],
-    ring: ['#fff1c2', '#ffc76a', '#ffb44d', '#e27f2a'],
-    pipe: ['#fffaf0', '#ffe2c4', '#e9a882'],
-    cloud: '#fff4e6',
-    accent: '#ffd36b',
-  },
-  {
-    key: 'mint',
-    name: () => t('tubo.zone.mint', 'Lagoa de Hortelã'),
-    bg: ['#b9f5dc', '#6fd3c4', '#3a8fb7'],
-    ring: ['#f0ffd9', '#b5ec8a', '#8fd86a', '#4fa34a'],
-    pipe: ['#ffffff', '#dff7f1', '#8fc9c4'],
-    cloud: '#eafff8',
-    accent: '#b5ffe0',
-  },
-  {
-    key: 'grape',
-    name: () => t('tubo.zone.grape', 'Nuvem de Uva'),
-    bg: ['#f1c6ff', '#b38cff', '#6a4bd8'],
-    ring: ['#ffe9fa', '#ffb8e6', '#f58fd0', '#c25aa6'],
-    pipe: ['#fffaff', '#eedcff', '#b49ad8'],
-    cloud: '#fbefff',
-    accent: '#ffc8f0',
-  },
-  {
-    key: 'peach',
-    name: () => t('tubo.zone.peach', 'Pêssego ao Anoitecer'),
-    bg: ['#ffc2a1', '#e9779a', '#5b2a86'],
-    ring: ['#fff3e3', '#ffcfa1', '#ffad7a', '#d06a4a'],
-    pipe: ['#fff8f2', '#ffdcd0', '#c890a8'],
-    cloud: '#ffe7ef',
-    accent: '#ffb38a',
-  },
-  {
-    key: 'lemon',
-    name: () => t('tubo.zone.lemon', 'Limonada Gelada'),
-    bg: ['#fffbb0', '#bdf0a0', '#4fc3c3'],
-    ring: ['#ffffff', '#fff27a', '#ffe14a', '#d6a915'],
-    pipe: ['#ffffff', '#eafff6', '#9fd6c4'],
-    cloud: '#ffffff',
-    accent: '#fff6a0',
-  },
+  { key: 'caramel', name: () => t('tubo.zone.caramel', 'Pôr do Sol de Caramelo'), a: '#f59a16', b: '#ffd55e', alto: '#2f86df', hor: '#ffe0b0', mar: '#1f7fae', luz: '#ffe3b4', sol: '#fff0cf' },
+  { key: 'mint', name: () => t('tubo.zone.mint', 'Lagoa de Hortelã'), a: '#0f8fa8', b: '#9fe6e0', alto: '#1c6fd0', hor: '#c8f2ff', mar: '#0c8f9a', luz: '#c6f3f2', sol: '#fff8e8' },
+  { key: 'grape', name: () => t('tubo.zone.grape', 'Nuvem de Uva'), a: '#6f3fd0', b: '#d5a8f7', alto: '#3b34a8', hor: '#ffc2e6', mar: '#3c3f9c', luz: '#e6cbff', sol: '#ffe6f4' },
+  { key: 'peach', name: () => t('tubo.zone.peach', 'Pêssego ao Anoitecer'), a: '#3d3f96', b: '#ffbe93', alto: '#1a1d5c', hor: '#ff9c66', mar: '#2a2c66', luz: '#ffc49c', sol: '#ffcf9e' },
+  { key: 'lemon', name: () => t('tubo.zone.lemon', 'Limonada Gelada'), a: '#f2c800', b: '#fdf7d2', alto: '#2a9aec', hor: '#f2fbe6', mar: '#25a0b4', luz: '#fbf9d8', sol: '#fffbe6' },
 ];
-
-/** vermelho perigoso (igual em todas as zonas) + listras para quem não distingue cores */
-export const RED = { top: '#ff5a6e', topDark: '#d92846', stripe: '#b8143a', side: '#e8344f', sideDark: '#9e1030' };
-
-export const zoneAt = (ringIdx: number): number => Math.floor(Math.max(0, ringIdx) / ZONE_LEN) % ZONES.length;
