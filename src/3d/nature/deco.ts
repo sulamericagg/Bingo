@@ -1,153 +1,242 @@
 /* ============================================================
- *  NATUREZA — decoração instanciada: arbustos de bolhas macias,
- *  tufos de flores, samambaias, pedras arredondadas com musgo.
+ *  NATUREZA — vegetação baixa e miudezas do chão, no mesmo atlas das
+ *  árvores (folha recortada, luz atravessando, vento): moita, moita com
+ *  fruta, samambaia, bananeira, capim alto, flores, cipó, tronco caído,
+ *  pedra lascada com musgo.
  *  Cores CINZA/BRANCO = recebem a cor da instância (ver tintGray);
- *  cores saturadas (caule, miolo, musgo) ficam como estão.
+ *  cores saturadas (caule, musgo, fruta) ficam como estão.
+ *  Use sempre com natureMat()/natureWind(): sem o atlas a folha vira um quadrado.
  * ============================================================ */
 import * as THREE from 'three';
-import { Mesher, blob, canopy, unitIco } from './mesher';
+import { cellUV, type CellName } from './atlas';
+import { Mesher, unitIco } from './mesher';
 import { hash3, rng, vnoise3 } from './noise';
+import { PlantMesh, type RGB3, type V3 } from './plant';
 
 const TAU = Math.PI * 2;
 const _c = new THREE.Color();
+const rgb = (h: string): RGB3 => {
+  _c.set(h);
+  return [_c.r, _c.g, _c.b];
+};
+const WHITE: RGB3 = [1, 1, 1];
 
-/** arbusto: 3 bolhas (cinza → a cor vem da instância), ~120 tri */
+/** miolo comum das moitas: ramos que saem do chão em cúpula, escuros embaixo, claros em cima */
+function clump(m: PlantMesh, R: () => number, cell: CellName, n: number, rx: number, h: number, size: number, c: RGB3): void {
+  for (let i = 0; i < n; i++) {
+    const f = (i + 0.5) / n;
+    // espiral na cúpula: os primeiros são os de cima
+    const a = i * 2.4 + R() * 0.7;
+    const el = Math.acos(1 - f * 0.96);
+    const dx = Math.sin(el) * Math.cos(a);
+    const dy = Math.cos(el);
+    const dz = Math.sin(el) * Math.sin(a);
+    const sz = size * (0.8 + R() * 0.45);
+    const k0 = 0.32 + R() * 0.1;
+    const p: V3 = [dx * rx * k0, Math.max(0.0, dy * h * k0 - 0.04 + 0.06 * R()), dz * rx * k0];
+    const l = Math.hypot(dx * rx, dy * h + 0.18, dz * rx);
+    const dir: V3 = [(dx * rx) / l, (dy * h + 0.18) / l, (dz * rx) / l];
+    // o lado do ramo gira em volta da direção (nunca todos de chapa)
+    const roll = (R() - 0.5) * 1.8;
+    let s: V3 = [-Math.sin(a), 0, Math.cos(a)];
+    const up: V3 = [dir[1] * s[2] - dir[2] * s[1], dir[2] * s[0] - dir[0] * s[2], dir[0] * s[1] - dir[1] * s[0]];
+    s = [s[0] * Math.cos(roll) + up[0] * Math.sin(roll), s[1] * Math.cos(roll) + up[1] * Math.sin(roll), s[2] * Math.cos(roll) + up[2] * Math.sin(roll)];
+    const ao = 0.6 + 0.4 * dy;
+    m.card(cell, p, dir, s, sz, sz, [dx, dy + 0.45, dz], c, ao * 0.5, ao * (0.9 + R() * 0.16), R(), 0.25, 1, 0.12, R() < 0.5);
+  }
+}
+
+/** arbusto (cinza → a cor vem da instância), ~1,2 m de largura; 18 ramos (lod 1: 9) */
 export function natureBush(seed = 1, lod = 0): THREE.BufferGeometry {
-  const m = new Mesher();
+  const m = new PlantMesh();
   const R = rng(seed * 31 + 7);
-  const cp = canopy(0, 0.45, 0, 0.9, 0.55, 0.8, '#ffffff', '#5a5a5a', 0.7);
-  cp.lift = 0.35;
-  cp.jit = 0.06;
-  blob(m, cp, 0, 0.42, 0, 0.62, 0.5, 0.58, lod ? 0 : 1, R() * 9, 0.2, 0.1);
-  blob(m, cp, 0.42, 0.3, 0.12, 0.42, 0.36, 0.4, 0, R() * 9, 0.18, -0.1, 1);
-  blob(m, cp, -0.38, 0.28, -0.12, 0.4, 0.34, 0.42, 0, R() * 9, 0.18, 0, 2);
+  const cell: CellName = (['oval', 'small', 'glossy'] as const)[seed % 3];
+  clump(m, R, cell, lod ? 10 : 22, 0.72, 0.85, lod ? 0.86 : 0.7, WHITE);
   return m.build();
 }
 
 /** arbusto com frutinhas (cor própria, não tingida) */
 export function natureBerryBush(berry: string, seed = 3): THREE.BufferGeometry {
-  const m = new Mesher();
+  const m = new PlantMesh();
   const R = rng(seed * 17 + 1);
-  const cp = canopy(0, 0.5, 0, 0.95, 0.6, 0.85, '#58b048', '#1e4a1e', 0.7);
-  cp.lift = 0.35;
-  blob(m, cp, 0, 0.48, 0, 0.7, 0.55, 0.66, 1, R() * 9, 0.2, 0.1);
-  blob(m, cp, 0.48, 0.34, 0.15, 0.46, 0.4, 0.44, 0, R() * 9, 0.18, -0.1, 1);
-  blob(m, cp, -0.44, 0.32, -0.12, 0.44, 0.38, 0.46, 0, R() * 9, 0.18, 0, 2);
-  const bc = canopy(0, 0.5, 0, 1, 1, 1, berry, new THREE.Color(berry).multiplyScalar(0.5), 0.2);
-  bc.jit = 0.02;
-  for (let i = 0; i < 7; i++) {
-    const a = i * 0.9 + R() * 0.3;
-    const r = 0.6 + R() * 0.1;
-    blob(m, bc, Math.cos(a) * r, 0.42 + (i % 3) * 0.16, Math.sin(a) * r * 0.9, 0.09, 0.09, 0.09, 0, i, 0.05);
+  clump(m, R, 'oval', 22, 0.82, 0.95, 0.76, rgb('#6a9a3e'));
+  const c = rgb(berry);
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.4 + R();
+    const e = 0.25 + R() * 1.05;
+    const r = 0.62 + R() * 0.14;
+    m.ball(Math.cos(a) * Math.cos(e) * r, 0.12 + Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r, 0.045 + R() * 0.02, c, 5);
   }
   return m.build();
 }
 
-/**
- * Tufo de 3 flores: caule verde, pétalas BRANCAS (tingidas pela instância), miolo amarelo.
- * ~70 tri. Origem no chão.
- */
+/** tufo de flores: folhinhas verdes e cachos de flor (pétala branca = cor da instância) */
 export function natureFlowers(seed = 5): THREE.BufferGeometry {
-  const m = new Mesher();
+  const m = new PlantMesh();
   const R = rng(seed);
-  const stem = new THREE.Color('#3f8a2e');
-  const heart = new THREE.Color('#ffd23a');
-  for (let f = 0; f < 3; f++) {
-    const a = f * 2.2 + R() * 0.6;
-    const r = f ? 0.14 + R() * 0.08 : 0;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    const hh = 0.26 + R() * 0.16;
-    const tilt = (R() - 0.5) * 0.12;
-    // caule: prisma de 3 lados
-    const b0 = m.nv;
-    for (let j = 0; j <= 1; j++)
-      for (let i = 0; i <= 3; i++) {
-        const t = (i / 3) * TAU;
-        const rr = j ? 0.008 : 0.014;
-        m.vert(x + Math.cos(t) * rr + tilt * j * hh, j * hh - 0.03, z + Math.sin(t) * rr, Math.cos(t), 0, Math.sin(t), stem.r * (0.7 + j * 0.3), stem.g * (0.7 + j * 0.3), stem.b * (0.7 + j * 0.3));
-      }
-    for (let i = 0; i < 3; i++) m.quad(b0 + i, b0 + 4 + i, b0 + 4 + i + 1, b0 + i + 1);
-    // cabeça: estrela de 5 pétalas (frente e verso), miolo levantado
-    const hx = x + tilt * hh;
-    const hy = hh;
-    const pr = 0.075 + R() * 0.03;
-    const c0 = m.vert(hx, hy + 0.018, z, 0, 1, 0, heart.r, heart.g, heart.b);
-    const rim = m.nv;
-    const n = 10;
-    const rot = R() * TAU;
-    for (let i = 0; i < n; i++) {
-      const t = (i / n) * TAU + rot;
-      const rr = i % 2 ? pr * 0.35 : pr;
-      m.vert(hx + Math.cos(t) * rr, hy + (i % 2 ? 0.004 : 0.014), z + Math.sin(t) * rr, 0, 1, 0, 1, 1, 1);
-    }
-    for (let i = 0; i < n; i++) m.tri(c0, rim + ((i + 1) % n), rim + i);
-    const back = m.nv;
-    for (let i = 0; i < n; i++) {
-      const t = (i / n) * TAU + rot;
-      const rr = i % 2 ? pr * 0.35 : pr;
-      m.vert(hx + Math.cos(t) * rr, hy + (i % 2 ? 0.0 : 0.01), z + Math.sin(t) * rr, 0, -1, 0, stem.r, stem.g, stem.b);
-    }
-    const c1 = m.vert(hx, hy - 0.01, z, 0, -1, 0, stem.r, stem.g, stem.b);
-    for (let i = 0; i < n; i++) m.tri(c1, back + i, back + ((i + 1) % n));
+  const g = rgb('#5a8a34');
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI + R() * 0.5;
+    const l = (R() - 0.5) * 0.3;
+    m.card('grass', [0, -0.02, 0], [l, 1, l * 0.5], [Math.cos(a), 0, Math.sin(a)], 0.3, 0.42, [0, 1, 0], g, 0.55, 1, R(), 0.1, 1, 0, R() < 0.5);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + R();
+    const t = 0.5 + R() * 0.35;
+    // o cacho deita para fora: dá para ver as pétalas de cima e de lado
+    const dir: V3 = [Math.cos(a) * Math.cos(t), Math.sin(t), Math.sin(a) * Math.cos(t)];
+    m.card('flower', [-Math.cos(a) * 0.1, 0.2 + R() * 0.06, -Math.sin(a) * 0.1], dir, [-Math.sin(a), 0, Math.cos(a)], 0.36, 0.36, [0, 1, 0], WHITE, 0.92, 1, R(), 0.12, 1, 0, R() < 0.5);
   }
   return m.build();
 }
 
-/** samambaia: 5 folhas arqueadas (cinza → cor da instância), 120 tri */
-export function natureFern(seed = 9): THREE.BufferGeometry {
-  const m = new Mesher();
+/** samambaia: 9 folhas arqueadas em roseta (cinza → cor da instância) */
+export function natureFern(seed = 9, lod = 0): THREE.BufferGeometry {
+  const m = new PlantMesh();
   const R = rng(seed);
-  const n = 5;
+  const n = lod ? 6 : 10;
   for (let f = 0; f < n; f++) {
-    const ang = (f / n) * TAU + R() * 0.4;
-    const len = 0.55 + R() * 0.25;
-    const dx = Math.cos(ang);
-    const dz = Math.sin(ang);
-    const px = -dz;
-    const pz = dx;
-    const segs = 3;
-    for (const back of [0, 1]) {
-      const base = m.nv;
-      for (let k = 0; k <= segs; k++) {
-        const t = k / segs;
-        const cx = dx * len * t * 0.9;
-        const cz = dz * len * t * 0.9;
-        const cy = len * (0.95 * t - 0.85 * t * t) + 0.02;
-        const w = Math.sin(Math.PI * Math.min(1, t * 1.1)) * 0.11 * (k % 2 ? 1 : 0.75);
-        const sh = (0.55 + t * 0.5) * (back ? 0.75 : 1);
-        m.vert(cx, cy + 0.015, cz, 0, 1, 0, sh, sh, sh);
-        m.vert(cx + px * w, cy - w * 0.3, cz + pz * w, px * 0.3, 1, pz * 0.3, sh * 0.9, sh * 0.9, sh * 0.9);
-        m.vert(cx - px * w, cy - w * 0.3, cz - pz * w, -px * 0.3, 1, -pz * 0.3, sh * 0.9, sh * 0.9, sh * 0.9);
-      }
-      for (let k = 0; k < segs; k++) {
-        const a = base + k * 3;
-        const b = a + 3;
-        if (!back) {
-          m.tri(a, a + 1, b + 1);
-          m.tri(a, b + 1, b);
-          m.tri(a, b, b + 2);
-          m.tri(a, b + 2, a + 2);
-        } else {
-          m.tri(a, b + 1, a + 1);
-          m.tri(a, b, b + 1);
-          m.tri(a, b + 2, b);
-          m.tri(a, a + 2, b + 2);
-        }
-      }
+    const inner = f % 3 === 0;
+    const a = f * 2.4 + R() * 0.4;
+    m.blade('fern', [0, 0, 0], a, inner ? 1.2 : 0.85 + R() * 0.2, (inner ? 0.62 : 0.85) * (0.85 + R() * 0.3), 0.36, inner ? 1.2 : 1.7, 0.25, lod ? 3 : 4, WHITE, 0.5, 1, R(), 0.2, { flat: true, along: 'v' });
+  }
+  return m.build();
+}
+
+/** bananeira: touceira de folhas largas rasgadas, com pseudocaule; altura h (m) */
+export function natureBanana(h = 2.6, seed = 3, lod = 0): THREE.BufferGeometry {
+  const m = new PlantMesh();
+  const R = rng(seed * 13 + 5);
+  const st = rgb('#a8a468');
+  const g = rgb('#6f9c3c');
+  const old = rgb('#a08a48');
+  const stems = lod ? 1 : 2;
+  for (let q = 0; q < stems; q++) {
+    const s = q ? 0.6 : 1;
+    const x = q ? 0.42 : 0;
+    const z = q ? 0.2 : 0;
+    const top = h * 0.45 * s;
+    const lx = (R() - 0.5) * 0.25;
+    m.tube([new THREE.Vector3(x, -0.1, z), new THREE.Vector3(x + lx * 0.4, top * 0.5, z), new THREE.Vector3(x + lx, top, z)], [0.12 * s, 0.095 * s, 0.06 * s], lod ? 5 : 8, 'peel', 1, st, { ao: (j) => 0.6 + j * 0.2 });
+    const n = lod ? 6 : q ? 5 : 9;
+    for (let i = 0; i < n; i++) {
+      const dry = !q && i === n - 1;
+      const t = i / n;
+      m.blade('banana', [x + lx, top - 0.04 + (1 - t) * 0.08, z], i * 2.4 + R() * 0.4, dry ? -0.5 : 1.35 - t * 0.85, h * 0.62 * s * (0.8 + R() * 0.25), h * 0.17 * s, dry ? 0.9 : 1.1 + t * 0.7, 0.3, lod ? 3 : 5, dry ? old : g, 0.6, 1, R(), 0.35, { along: 'v' });
     }
   }
+  return m.build();
+}
+
+/** cipó: cortina de folhas pendurada, `w`×`h` m, topo em y = 0 */
+export function natureVine(w = 0.8, h = 2.2, seed = 1, leaf = '#5f8a36'): THREE.BufferGeometry {
+  const m = new PlantMesh();
+  const R = rng(seed * 7 + 2);
+  const c = rgb(leaf);
+  const n = Math.max(1, Math.round(h / 0.75));
+  for (let s = 0; s < 2; s++) {
+    let y = 0;
+    const off = (s - 0.5) * 0.12;
+    for (let i = 0; i < n; i++) {
+      const L = (h / n) * (0.95 + R() * 0.1);
+      m.card('vine', [(R() - 0.5) * w * 0.15, y, off], [0, -1, off * 0.3], [1, 0, s ? 0.18 : -0.18], L, w * (1 - (i / n) * 0.35), [0, 0.35, s ? 1 : -1], c, 0.95 - (i / n) * 0.1, 0.9, 0.3, 0.15 + (i / n) * 0.4, 1, 0, R() < 0.5);
+      y -= L * 0.96;
+    }
+  }
+  return m.build();
+}
+
+/** tronco caído (deitado em X, comprimento L, raio r) com tocos de galho, musgo por cima e samambaia do lado */
+export function natureLog(L = 3.2, r = 0.24, seed = 2, lod = 0): THREE.BufferGeometry {
+  const m = new PlantMesh();
+  const R = rng(seed * 11 + 3);
+  const c = rgb('#9a8468');
+  const pts: THREE.Vector3[] = [];
+  const rr: number[] = [];
+  const n = lod ? 3 : 6;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    pts.push(new THREE.Vector3((t - 0.5) * L, r * 0.72 + (R() - 0.5) * r * 0.25, Math.sin(t * 2.4 + seed) * r * 0.5));
+    rr.push(r * (1.12 - t * 0.34) * (0.94 + R() * 0.12));
+  }
+  const v0 = m.nv;
+  m.tube(pts, rr, lod ? 6 : 11, 'furrow', 2, c, { ao: () => 1, cap: true });
+  // topo do corte da outra ponta: madeira clara
+  const e = pts[0];
+  const a = m.nv;
+  m.v(e.x + 0.02, e.y, e.z, -1, 0, 0, rgb('#c8a878'), 0.9, 0, 0);
+  for (let i = 0; i <= 10; i++) {
+    const t = (i / 10) * TAU;
+    m.v(e.x, e.y + Math.sin(t) * rr[0], e.z + Math.cos(t) * rr[0], -1, 0, 0, rgb('#8a6a48'), 0.8, 0, 0);
+  }
+  for (let i = 0; i < 10; i++) m.idx.push(a, a + 1 + i, a + 2 + i);
+  const moss = rgb('#7c9a3e');
+  for (let i = v0; i < a; i++) {
+    const ny = m.nor[i * 3 + 1];
+    const k = Math.min(1, Math.max(0, (ny - 0.25) * 2.2 + (hash3(i, seed, 4) - 0.5) * 0.7));
+    const ao = 0.5 + 0.5 * Math.min(1, m.pos[i * 3 + 1] / (r * 1.2));
+    for (let q = 0; q < 3; q++) m.col[i * 3 + q] = (c[q] + (moss[q] - c[q]) * k * 0.85) * ao;
+  }
+  for (let i = 0; i < (lod ? 1 : 3); i++) {
+    const t = 0.35 + i * 0.22;
+    const p = new THREE.Vector3((t - 0.5) * L, r * 0.8, 0);
+    const q = R() * 2 - 1;
+    m.tube([p, p.clone().add(new THREE.Vector3(r * 0.5, r * (1.3 + R()), r * q * 1.6))], [r * 0.24, r * 0.13], 5, 'furrow', 1, c, { ao: (j) => 0.6 + j * 0.2, cap: true });
+  }
+  if (!lod)
+    for (let i = 0; i < 7; i++) m.blade('fern', [L * 0.28, 0, r * 0.9], i * 0.55 - 0.1, 0.8, 0.5 + R() * 0.2, 0.24, 1.5, 0.2, 3, rgb('#6f9438'), 0.5, 1, R(), 0.2, { flat: true });
   return m.build();
 }
 
 /**
- * Pedra arredondada (≈ 80 tri): corpo BRANCO (tingido pela instância), musgo verde no topo.
- * Raio ~1, base afundada em y < 0 (assenta em encostas).
+ * Pedra grande de perto: lascada, com textura de pedra e musgo no topo e nas frestas. Raio ~1; assenta em y < 0.
+ * Precisa do atlas (natureMat). `stone` branco = cor da instância.
  */
-export function natureRock(seed = 2, moss = '#6a9a3a', mossK = 0.55): THREE.BufferGeometry {
-  const mc = new THREE.Color(moss);
-  const m = new Mesher();
-  const u = unitIco(1);
+export function natureBoulder(seed = 2, o: { stone?: string; moss?: string; mossK?: number; lod?: number } = {}): THREE.BufferGeometry {
+  const src = rockShape(seed, o.lod ? 1 : 2);
+  const m = new PlantMesh();
+  const st = rgb(o.stone ?? '#ffffff');
+  const mo = rgb(o.moss ?? '#6f8f36');
+  const mk = o.mossK ?? 0.8;
+  const [u0, u1, v0, v1] = cellUV('rock');
+  const { p, n, i } = src;
+  // textura por face (plano que mais encara): sem esticar; vértice repetido só onde muda de plano
+  const key = new Map<string, number>();
+  const tri = (t: number) => {
+    const q = (((t % 2) + 2) % 2);
+    return q > 1 ? 2 - q : q;
+  };
+  for (let f = 0; f < i.length; f += 3) {
+    const fx = Math.abs(n[i[f] * 3] + n[i[f + 1] * 3] + n[i[f + 2] * 3]);
+    const fy = Math.abs(n[i[f] * 3 + 1] + n[i[f + 1] * 3 + 1] + n[i[f + 2] * 3 + 1]);
+    const fz = Math.abs(n[i[f] * 3 + 2] + n[i[f + 1] * 3 + 2] + n[i[f + 2] * 3 + 2]);
+    const ax = fy >= fx && fy >= fz ? 1 : fx >= fz ? 0 : 2;
+    for (let c = 0; c < 3; c++) {
+      const q = i[f + c];
+      const k = q + '_' + ax;
+      let id = key.get(k);
+      if (id === undefined) {
+        const x = p[q * 3];
+        const y = p[q * 3 + 1];
+        const z = p[q * 3 + 2];
+        const a = ax === 0 ? z : x;
+        const b = ax === 1 ? z : y;
+        const ny = n[q * 3 + 1];
+        const ao = 0.55 + 0.45 * Math.min(1, Math.max(0, (y + 0.15) / 0.7));
+        const g = vnoise3(x * 3 + seed, y * 3, z * 3);
+        const w = Math.min(1, Math.max(0, (ny - 0.45) * 2.2 + (g - 0.5) * 1.6)) * mk;
+        const col: RGB3 = w > 0.12 ? [st[0] * 0.62 + (mo[0] - st[0] * 0.62) * w, st[1] * 0.62 + (mo[1] - st[1] * 0.62) * w, st[2] * 0.6 + (mo[2] - st[2] * 0.6) * w] : st;
+        id = m.v(x, y, z, n[q * 3], ny, n[q * 3 + 2], col, ao * (0.92 + g * 0.16), u0 + (u1 - u0) * tri(a * 0.5 + 0.5), v0 + (v1 - v0) * tri(b * 0.5 + 0.5));
+        key.set(k, id);
+      }
+      m.idx.push(id);
+    }
+  }
+  return m.build();
+}
+
+function rockShape(seed: number, det: 1 | 2): { p: number[]; n: Float32Array; i: ArrayLike<number> } {
+  const u = unitIco(det);
   const R = rng(seed);
   const sx = 1 + R() * 0.3;
   const sz = 0.85 + R() * 0.3;
@@ -162,6 +251,24 @@ export function natureRock(seed = 2, moss = '#6a9a3a', mossK = 0.55): THREE.Buff
     const flat = uy > 0.6 ? 1 - (uy - 0.6) * 0.45 : 1; // topo levemente achatado
     const r = (0.72 + n * 0.5 + n2 * 0.12) * flat;
     tmp.push(ux * r * sx, uy * r * sy - 0.12, uz * r * sz);
+  }
+  // faces de quebra: planos que cortam a bola (pedra lascada, não batata)
+  for (let c = 0; c < 6; c++) {
+    const a = R() * TAU;
+    const ny = R() * 1.3 - 0.35;
+    const nl = Math.hypot(1, ny);
+    const px = Math.cos(a) / nl;
+    const py = ny / nl;
+    const pz = Math.sin(a) / nl;
+    const lim = 0.62 + R() * 0.16;
+    for (let v = 0; v < tmp.length; v += 3) {
+      const e = tmp[v] * px + tmp[v + 1] * py + tmp[v + 2] * pz - lim;
+      if (e > 0) {
+        tmp[v] -= px * e * 0.86;
+        tmp[v + 1] -= py * e * 0.86;
+        tmp[v + 2] -= pz * e * 0.86;
+      }
+    }
   }
   // normais: média das faces (suaves, mas com volume da deformação)
   const nrm = new Float32Array(tmp.length);
@@ -184,6 +291,23 @@ export function natureRock(seed = 2, moss = '#6a9a3a', mossK = 0.55): THREE.Buff
       nrm[v + 2] += nz;
     }
   }
+  for (let v = 0; v < nrm.length; v += 3) {
+    const l = Math.hypot(nrm[v], nrm[v + 1], nrm[v + 2]) || 1;
+    nrm[v] /= l;
+    nrm[v + 1] /= l;
+    nrm[v + 2] /= l;
+  }
+  return { p: tmp, n: nrm, i: u.i };
+}
+
+/**
+ * Pedra lascada (80 tri), só cor por vértice — pode ser fundida com outras peças: corpo BRANCO (tingido pela instância), musgo verde no topo.
+ * Raio ~1, base afundada em y < 0 (assenta em encostas).
+ */
+export function natureRock(seed = 2, moss = '#6a9a3a', mossK = 0.55): THREE.BufferGeometry {
+  const mc = new THREE.Color(moss);
+  const m = new Mesher();
+  const { p: tmp, n: nrm, i } = rockShape(seed, 1);
   for (let v = 0; v < tmp.length; v += 3) {
     const nx = nrm[v];
     const ny = nrm[v + 1];
@@ -194,69 +318,41 @@ export function natureRock(seed = 2, moss = '#6a9a3a', mossK = 0.55): THREE.Buff
     const y = tmp[v + 1];
     const ao = 0.6 + 0.4 * Math.min(1, Math.max(0, (y + 0.15) / 0.6));
     const mk = mossK > 0 ? Math.min(1, Math.max(0, (up - 0.55) * 3.2)) * (0.6 + hash3(v, seed, 3) * 0.4) * mossK : 0;
-    _c.setRGB(ao, ao, ao);
-    if (mk > 0.08) _c.lerp(mc, Math.min(1, mk * 1.3)).multiplyScalar(ao);
+    if (mk > 0.08) _c.setRGB(0.3, 0.3, 0.28).lerp(mc, Math.min(1, 0.35 + mk * 1.2)).multiplyScalar(ao);
     else {
       // cinza = recebe a cor da instância
-      const j = 0.92 + hash3(v, seed, 5) * 0.08;
+      const j = 0.66 + hash3(v, seed, 5) * 0.2;
       _c.setRGB(ao * j, ao * j, ao * j);
     }
     m.vert(tmp[v], tmp[v + 1], tmp[v + 2], nx, ny, nz, _c.r, _c.g, _c.b);
   }
-  for (let k = 0; k < u.i.length; k += 3) m.tri(u.i[k], u.i[k + 1], u.i[k + 2]);
+  for (let k = 0; k < i.length; k += 3) m.tri(i[k], i[k + 1], i[k + 2]);
   return m.build();
 }
 
-/**
- * Touceira de capim alto (lâminas curvas, frente e verso), cores próprias.
- * ~100 tri. `tip` = cor das pontas; `head` = pompom no topo (opcional).
- */
+/** touceira de capim alto (cores próprias). `head` = espiga/pompom no topo (opcional) */
 export function natureTuft(base = '#3f8a2e', tip = '#a8d85a', blades = 9, height = 0.85, head?: string, seed = 4): THREE.BufferGeometry {
-  const m = new Mesher();
+  const m = new PlantMesh();
   const R = rng(seed);
-  const cb = new THREE.Color(base);
-  const ct = new THREE.Color(tip);
-  for (let b = 0; b < blades; b++) {
-    const a = (b / blades) * TAU + R() * 0.5;
-    const lean = 0.25 + R() * 0.35;
-    const hh = height * (0.6 + R() * 0.45);
-    const w = 0.045 + R() * 0.02;
-    const dx = Math.cos(a);
-    const dz = Math.sin(a);
-    const px = -dz;
-    const pz = dx;
-    const ox = dx * 0.06;
-    const oz = dz * 0.06;
-    for (const back of [0, 1]) {
-      const v0 = m.nv;
-      for (let k = 0; k <= 2; k++) {
-        const t = k / 2;
-        const bend = lean * t * t * hh;
-        const cx = ox + dx * bend;
-        const cz = oz + dz * bend;
-        const cy = hh * t * (1 - 0.25 * lean * t);
-        _c.copy(cb).lerp(ct, t);
-        if (k < 2) {
-          const ww = w * (1 - t * 0.6);
-          m.vert(cx + px * ww, cy, cz + pz * ww, dx * 0.3, 1, dz * 0.3, _c.r, _c.g, _c.b);
-          m.vert(cx - px * ww, cy, cz - pz * ww, dx * 0.3, 1, dz * 0.3, _c.r, _c.g, _c.b);
-        } else m.vert(cx, cy, cz, dx * 0.3, 1, dz * 0.3, _c.r, _c.g, _c.b);
-      }
-      if (!back) {
-        m.tri(v0, v0 + 1, v0 + 3);
-        m.tri(v0, v0 + 3, v0 + 2);
-        m.tri(v0 + 2, v0 + 3, v0 + 4);
-      } else {
-        m.tri(v0, v0 + 3, v0 + 1);
-        m.tri(v0, v0 + 2, v0 + 3);
-        m.tri(v0 + 2, v0 + 4, v0 + 3);
-      }
-    }
+  const cb = rgb(base);
+  const ct = rgb(tip);
+  const c: RGB3 = [(cb[0] + ct[0]) * 0.55, (cb[1] + ct[1]) * 0.55, (cb[2] + ct[2]) * 0.55];
+  const n = Math.max(3, Math.round(blades * 0.65));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI + R() * 0.4;
+    const l = 0.12 + R() * 0.3;
+    const b = R() * TAU;
+    const dir: V3 = [Math.cos(b) * l, 1, Math.sin(b) * l];
+    const h = height * (0.75 + R() * 0.4);
+    m.card('grass', [Math.cos(b) * 0.05, -0.03, Math.sin(b) * 0.05], dir, [Math.cos(a), 0, Math.sin(a)], h, height * (0.75 + R() * 0.3), [0, 1, 0], c, 0.5, 1.1, R(), 0.22, 2, 0.1, R() < 0.5);
   }
   if (head) {
-    const cp = canopy(0, height, 0, 0.2, 0.2, 0.2, head, new THREE.Color(head).multiplyScalar(0.7), 0.3);
-    cp.jit = 0.03;
-    blob(m, cp, 0, height * 0.95, 0, 0.13, 0.17, 0.13, 0, seed, 0.08);
+    const hc = rgb(head);
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.7 + R();
+      const l = 0.12 + R() * 0.2;
+      m.card('fern', [Math.cos(a) * l * 0.5, height * 0.72, Math.sin(a) * l * 0.5], [Math.cos(a) * l, 1, Math.sin(a) * l], [-Math.sin(a), 0, Math.cos(a)], height * 0.45, height * 0.13, [0, 1, 0], hc, 0.85, 1.05, R(), 0.5, 1, 0, R() < 0.5);
+    }
   }
   return m.build();
 }

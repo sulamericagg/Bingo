@@ -11,6 +11,8 @@ const sv = spawn('npx', ['vite', '--port', '5398', '--host', '127.0.0.1', '--str
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
   const p = await b.newPage({ viewport: { width: 640, height: 400 } });
+  // semRecarga: editar o código durante as fotos não reinicia a página
+  await p.addInitScript(() => { window.WebSocket = class extends EventTarget { send() {} close() {} }; });
   p.on('pageerror', (e) => console.log('erro', e.message.slice(0, 200)));
   for (let i = 0; i < 40; i++) { try { await p.goto('http://127.0.0.1:5398/scripts/dev/modelos.html'); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   await p.waitForFunction(() => window.__m, null, { timeout: 60000 });

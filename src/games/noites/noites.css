@@ -247,3 +247,79 @@
 @media (max-height:430px){.nc-use{width:88px;height:88px}}
 @media (max-width:780px){.nc-root{--hotg:3px}.nc-phase .pbar,.nc-fire .nc-fbar{width:34px}.nc-phase,.nc-fire,.nc-drive{font-size:14px;padding:2px 7px 2px 4px}}
 @media (min-height:600px){.nc-root{--hot:62px}.nc-top .nc-btn.round{width:60px;height:60px}.nc-phase,.nc-fire,.nc-drive,.nc-objchip{height:34px;font-size:18px}.nc-objtext{font-size:14px;line-height:22px}.nc-meter .nc-fbar{width:54px;height:10px}}
+/* ---------- dirigindo: volante à esquerda, pedais à direita, painel no meio ---------- */
+.nc-drv{position:absolute;inset:auto calc(var(--edge-r,12px) + 6px) var(--nb) auto;z-index:20;display:flex;align-items:flex-end;gap:16px;pointer-events:none}
+.nc-drv[hidden],.nc-dash[hidden]{display:none}
+.nc-dacts{display:grid;grid-template-columns:auto auto;gap:14px;direction:rtl;justify-items:center;align-items:center;padding-bottom:4px}
+.nc-drv.tall{flex-direction:column;bottom:calc(var(--nb) + 88px*var(--s));gap:22px}
+.nc-dact{--z:62px;--ring:transparent}
+.nc-dact::after{content:'';position:absolute;inset:3px;border-radius:50%;border:3px solid var(--ring);pointer-events:none}
+.nc-dact canvas{width:82%;height:82%;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.nc-dexit{--z:54px}
+.nc-dash{position:absolute;bottom:calc(var(--nb) - 2px);transform:translateX(-50%);z-index:19;pointer-events:none}
+.nc-hud.driving .nc-act,.nc-hud.driving .nc-hotwrap,.nc-hud.driving .nc-cross,.nc-hud.driving .nc-vitals{display:none!important}
+/* ---------- estilo do Garimpo: couro e madeira escura, aro de metal, cartões creme (peças em src/ui/hud3d) ---------- */
+.nc-root{--nc-cream:radial-gradient(circle at 40% 22%,#fff9ea,#e4d2ac);--nc-dark:linear-gradient(rgba(74,54,38,.93),rgba(32,21,13,.93));--nc-rim:0 0 0 2.5px #16100b,0 0 0 4px rgba(226,214,196,.42)}
+.nc-btn{background:var(--nc-cream);color:#2e1a0c;box-shadow:inset 0 2px 1px rgba(255,255,255,.8),inset 0 -4px 0 rgba(120,80,30,.3),0 0 0 2.5px #16100b,0 5px 8px rgba(0,0,0,.35)}
+.nc-btn.dark{background:linear-gradient(160deg,#6d5442,#41301f 48%,#20160e);color:#fff8ea;box-shadow:inset 0 2px 1px rgba(255,255,255,.3),inset 0 -4px 6px rgba(0,0,0,.35),0 0 0 2.5px #16100b,0 5px 8px rgba(0,0,0,.35)}
+.nc-btn.red{background:linear-gradient(160deg,#ffab98,#cf3726 45%,#8c180f);color:#fff;box-shadow:inset 0 2px 1px rgba(255,255,255,.45),inset 0 -4px 6px rgba(0,0,0,.3),0 0 0 2.5px #16100b,0 5px 8px rgba(0,0,0,.35)}
+.nc-btn.green{background:linear-gradient(160deg,#c4f5a2,#4db545 48%,#1d6f24);color:#0c2f10;box-shadow:inset 0 2px 1px rgba(255,255,255,.55),inset 0 -4px 6px rgba(0,0,0,.25),0 0 0 2.5px #16100b,0 5px 8px rgba(0,0,0,.35)}
+.nc-btn.gold{background:linear-gradient(160deg,#ffe9a0,#f0a81e 50%,#b86a0c);color:#2e1a04;box-shadow:inset 0 2px 1px rgba(255,255,255,.6),inset 0 -4px 6px rgba(0,0,0,.22),0 0 0 2.5px #16100b,0 5px 8px rgba(0,0,0,.35)}
+.nc-btn.on{outline-color:#ffcf2e}
+.nc-top{gap:12px}
+.nc-left,.nc-right{gap:14px;padding:4px}
+.nc-hud .camview-btn.h3-b{background:radial-gradient(circle at 34% 20%,rgba(255,255,255,.42),rgba(255,255,255,0) 38%),linear-gradient(160deg,var(--h3-a),var(--h3-b) 48%,var(--h3-c));box-shadow:inset 0 0 0 2px rgba(255,255,255,.2),inset 0 -5px 8px rgba(0,0,0,.38),0 0 0 2.5px #16100b,0 0 0 4px rgba(226,214,196,.5),0 6px 0 2px #0e0a07}
+.nc-hud .camview-btn svg,.nc-hud [data-v="voice"]{display:flex}
+.nc-phase,.nc-fire,.nc-objchip{height:34px;border-radius:17px;padding:0 12px 0 5px;color:#fff8ea;background:var(--nc-dark);box-shadow:inset 0 2px 1px rgba(255,255,255,.2),0 0 0 2.5px #16100b,0 4px 8px rgba(0,0,0,.3);text-shadow:0 2px 0 rgba(0,0,0,.45)}
+.nc-objchip{padding:0 9px 0 5px}
+.nc-status{gap:10px}
+.nc-fire .lv{background:#ffcf2e;color:#2e1a04;border-radius:50%;min-width:18px;height:18px;line-height:18px;padding:0;text-align:center;text-shadow:none}
+.nc-phase .pbar,.nc-fbar{background:rgba(0,0,0,.5);box-shadow:inset 0 1px 2px #000}
+.nc-objtext,.nc-prompt,.nc-hname{background:rgba(32,21,13,.86);box-shadow:0 0 0 2px #16100b}
+.nc-cross i{box-shadow:0 0 0 2px rgba(22,16,11,.7)}
+.nc-cross.on i{width:18px;height:18px;left:-9px;top:-9px;border-width:2.5px;box-shadow:0 0 0 1.5px rgba(22,16,11,.7)}
+.nc-hot{background:var(--nc-dark);box-shadow:var(--nc-rim),0 5px 9px rgba(0,0,0,.35);padding:5px;border-radius:17px}
+.nc-slot{background:var(--nc-cream);box-shadow:inset 0 -3px 0 rgba(120,80,30,.3),0 0 0 1.5px #16100b}
+.nc-slot.empty{background:rgba(0,0,0,.32);box-shadow:inset 0 2px 5px rgba(0,0,0,.55),inset 0 0 0 1.5px rgba(255,255,255,.1)}
+.nc-slot.sel{outline:none;box-shadow:inset 0 -3px 0 rgba(160,80,0,.35),0 0 0 2px #16100b,0 0 0 5px #ffb02e}
+.nc-slot.empty.sel{box-shadow:inset 0 2px 5px rgba(0,0,0,.55),0 0 0 2px #16100b,0 0 0 5px #ffb02e}
+.nc-slot em,.nc-islot em{color:#fff8ea;text-shadow:0 0 3px #16100b,0 0 3px #16100b,0 0 3px #16100b}
+.nc-slot u{color:#8a6a44}
+.nc-bagbtn{background:linear-gradient(160deg,#6d5442,#41301f 48%,#20160e);color:#fff8ea;margin-left:6px;overflow:visible;box-shadow:inset 0 2px 1px rgba(255,255,255,.3),var(--nc-rim),0 5px 9px rgba(0,0,0,.35)}
+.nc-bagbtn .h3-ic{width:36px;height:36px}
+.nc-bagbtn em{position:absolute;right:-5px;bottom:-5px;padding:0 6px;border-radius:10px;font:800 11px/18px var(--font,Fredoka,sans-serif);background:#ffcf2e;color:#2e1a04;box-shadow:0 0 0 2px #16100b}
+.nc-bagbtn.full{background:linear-gradient(160deg,#ffab98,#cf3726 45%,#8c180f)}
+.h3-b.nc-use{--z:88px;width:calc(var(--z)*var(--s));height:calc(var(--z)*var(--s));padding:0;flex-direction:row}
+.nc-use [data-v="useI"]{display:flex;filter:drop-shadow(0 2px 1px rgba(0,0,0,.35))}
+.nc-use b{position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);max-width:none;white-space:nowrap;padding:3px 9px;border-radius:10px;font:800 12px/1.15 var(--font,Fredoka,sans-serif);background:#2a1c11;color:#fff8ea;box-shadow:0 0 0 2px #16100b}
+.nc-use b:empty{display:none}
+.h3-b.nc-throw{width:calc(54px*var(--s))!important;height:calc(54px*var(--s))!important;right:104px;bottom:112px;position:absolute}
+.nc-place .h3-b{--z:66px}
+.nc-place{gap:22px}
+.nc-bots{gap:14px;padding:4px}
+.nc-bots .h3-b svg{width:62%;height:62%}
+.nc-meter .nc-fbar{border-color:#16100b;background:rgba(32,21,13,.7)}
+.nc-dusk{background:var(--nc-dark);border-color:#16100b}
+.nc-panel{background:linear-gradient(rgba(52,37,25,.97),rgba(22,14,8,.97))}
+.nc-ititle small,.nc-sstat{color:#ffcf2e}
+.nc-ilab{color:#e6d2b2}
+.nc-islot{background:var(--nc-cream);box-shadow:inset 0 -3px 0 rgba(120,80,30,.3),0 0 0 1.5px #16100b}
+.nc-islot.hot{background:radial-gradient(circle at 40% 22%,#fff3c0,#f2c65a)}
+.nc-islot.held{box-shadow:0 0 0 2px #16100b,0 0 0 5px #ffb02e}
+.nc-islot.lock{background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.1)}
+.nc-ihint{color:#f0e2c8}
+.nc-card{background:var(--nc-cream);color:#2e1a0c;border:0;box-shadow:inset 0 -4px 0 rgba(120,80,30,.28),0 0 0 2px #16100b,0 4px 6px rgba(0,0,0,.3)}
+.nc-card.ok{background:radial-gradient(circle at 40% 22%,#f6ffe8,#b9e39a)}
+.nc-card.sel{box-shadow:inset 0 -4px 0 rgba(160,80,0,.3),0 0 0 2px #16100b,0 0 0 5px #ffb02e}
+.nc-card.lock{background:#b8ab98}
+.nc-card .nm{color:#2e1a0c}
+.nc-card .ci svg,.nc-sicon svg{filter:drop-shadow(0 1px 0 rgba(46,26,12,.35))}
+.nc-sicon{background:var(--nc-cream)}
+.nc-make.off{background:#8d7f6d;color:#3a2a1a;box-shadow:0 0 0 2.5px #16100b}
+.nc-menu{background:radial-gradient(circle at 50% 24%,#4b3422,#1a110a 78%)}
+.nc-menu h1,.nc-result .num{text-shadow:0 3px 0 #16100b}
+.nc-codebox{color:#2e1a0c}
+.nc-codelink{color:#f0d9b0}
+.nc-result{background:rgba(26,17,10,.9)}
+.nb-toggle{right:calc(var(--edge-r,12px) + 22px)!important}
+@media (max-width:780px){.nc-status{gap:7px}}

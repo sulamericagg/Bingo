@@ -42,7 +42,7 @@ export function tagSpecs(kind: FurnKind): THREE.Matrix4[] {
       case 'freezer':
         return mk(s.x + (i < 4 ? -0.085 : 0.085), 0.775, D / 2 + 0.0035, 0, 0, 0.132);
       case 'butcher':
-        return mk(s.x, s.y + 0.03, s.z + 0.132, -0.5, 0, 0.13);
+        return mk(s.x, s.y + 0.03, s.z + 0.136, -0.5, 0, 0.098);
       case 'table':
         return mk(s.x, 0.838, s.face * (D / 2 - 0.035), -0.45, s.face > 0 ? 0 : Math.PI, 0.12);
       default: {

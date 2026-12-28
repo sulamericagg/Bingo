@@ -413,7 +413,7 @@ export class Hud {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** rótulo da fase de preparo: o que fazer antes deste desastre */
-function prepLabel(d: DisasterId): string {
+export function prepLabel(d: DisasterId): string {
   switch (safeHint(d)) {
     case 'house':
       return t('dz.ph.house', 'Entre numa casa!');

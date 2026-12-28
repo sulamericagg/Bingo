@@ -9,7 +9,9 @@ import { bonnet, bumper, wing } from '../../../3d/model/auto';
 import { hull } from '../../../3d/model/hull';
 import { clamp, mix, Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
 import { S } from '../../../3d/model/mats';
-import { aim, beacon, clod, heapMesh, K, lamp, louvers, pile, seam, seat, steering, tailLamp } from '../../../3d/model/parts';
+import { addHooks } from '../../../3d/model/rig';
+import { Cockpit } from './cockpit';
+import { aim, beacon, clod, heapMesh, K, lamp, louvers, pile, seam, seat, tailLamp } from '../../../3d/model/parts';
 
 /** cano telescópico: a camisa fica no pino A; os estágios saem até o pino B */
 export class TeleRam extends THREE.Group {
@@ -193,7 +195,6 @@ function front(b: Mb): void {
   bumper(b, 3.86, 1.25, [[-0.66, -0.03], [-0.64, 0.012], [-0.5, 0.03], [-0.38, 0.035], [-0.28, 0.028], [-0.245, 0.0], [-0.24, -0.04]], { bow: 0.07, wrap: 0.34 });
   b.both(() => {
     lamp(b, 0.72, -0.44, 3.885, 0.07, { sq: 1.5 });
-    b.use(S.iron, K.red).tube([[0.36, -0.44, 3.84], [0.36, -0.44, 3.96], [0.36, -0.52, 3.985], [0.36, -0.57, 3.93]], 0.02, 8, 4);
   });
   b.use(S.paintMatte, K.charD).box(1.5, 0.16, 0.05, 0, -0.18, 3.7, 0.01);
   b.decal('plate', 0.42, 0.155, 0, -0.46, 3.9);
@@ -213,19 +214,19 @@ function cab(b: Mb): void {
   b.mud = { y0: -0.6, y1: 0.3, k: 0.5 };
   b.warp = roofW;
   const wy = 1.12;
-  const door: P2[] = rpoly([[0.66, wy, 0.05], [1.7, wy, 0.06], [1.45, 1.83, 0.07], [0.66, 1.86, 0.08]], 0.07, 4);
+  const door: P2[] = rpoly([[0.66, wy, 0.05], [1.83, wy, 0.06], [1.55, 1.85, 0.07], [0.66, 1.87, 0.08]], 0.07, 4);
   hull(b, {
     sil: rpoly([[0.32, -0.04, 0.06], [1.94, -0.04, 0.1], [2.03, 0.4, 0.4], [2.02, 1.1, 0.06], [1.62, 2.0, 0.16], [0.52, 2.07, 0.2], [0.3, 1.2, 0.5]], 0.1, b.lo ? 2 : 5),
     hw: 1.06,
     r: 0.13,
     t: 0.055,
     color: ORANGE,
-    inner: 0x3b3431,
+    inner: 0x84786a,
     cz: 1.1,
     left: [door],
     right: [door],
     open: [
-      { by: 'y', a: 1.17, b: 1.88, side: 'f', hx: 0.86 },
+      { by: 'y', a: 1.17, b: 1.9, side: 'f', hx: 0.945 },
       { by: 'y', a: 1.18, b: 1.82, side: 'b', hx: 0.56 },
     ],
   });
@@ -235,7 +236,7 @@ function cab(b: Mb): void {
       // emenda e dobradiças da porta, quebra-vento, maçaneta, calha
       b.warp = roofW;
       seam(b, 1.0635, 1, rpoly([[0.58, 0.06, 0.05], [1.88, 0.06, 0.12], [1.93, 0.5, 0.3], [1.83, 1.06, 0.06], [1.5, 1.92, 0.08], [0.58, 1.94, 0.08]], 0.07, 4), 0.016);
-      b.use(S.rubber, K.black).bar([1.055, 1.14, 1.36], [1.055, 1.84, 1.3], 0.012, 6);
+      b.use(S.rubber, K.black).bar([1.055, 1.14, 1.42], [1.055, 1.85, 1.37], 0.012, 6);
       b.warp = null;
       b.use(S.chrome, K.chrome);
       for (const y of [0.35, 0.86]) b.cyl(0.018, 0.1, 'y', 1.075, y, 1.905, 8, 0.004);
@@ -277,14 +278,25 @@ function cab(b: Mb): void {
   // interior: piso, painel, volante, bancos, câmbio
   b.use(S.rubber, 0x26282b).box(1.92, 0.05, 1.5, 0, 0.22, 1.12, 0.01);
   b.use(S.plastic, 0x2e2a28).box(1.9, 0.3, 0.32, 0, 0.98, 1.78, 0.09).box(1.86, 0.6, 0.12, 0, 0.6, 1.88, 0.03);
-  b.decal('dash', 0.52, 0.2, 0.42, 1.0, 1.612, Math.PI);
-  steering(b, 0.42, 1.06, 1.42, 0.24, -0.75);
+  // alça e alto-falante nas colunas
+  b.both(() => {
+    b.use(S.rubber, 0x1c1d1f).tube([[0.965, 1.3, 1.74], [0.93, 1.34, 1.7], [0.9, 1.6, 1.55], [0.925, 1.64, 1.56]], 0.013, 8, 3);
+    b.fine(() => b.use(S.plastic, 0x2a2826).cyl(0.045, 0.012, 'z', 0.93, 1.13, 1.7, 18, 0.004));
+  });
+  // capela do painel (os mostradores são a tela viva do cockpit)
+  b.use(S.plastic, 0x17181a).loft([[0.12, 1.1], [0.18, 1.19], [0.66, 1.19], [0.72, 1.1]].map(([x, y]) => [[x, 0.98, 1.62], [x, y, 1.66], [x, y - 0.02, 1.84], [x, 0.98, 1.84]] as P3[]), 30);
+  b.use(S.plastic, 0x101214).box(0.3, 0.22, 0.04, -0.12, 1.22, 1.62, 0.018, 0.08, -0.3);
+  b.bar([-0.12, 1.06, 1.68], [-0.12, 1.2, 1.64], 0.018, 8);
+  b.use(S.plastic, 0x17181a).bar([0.42, 0.66, 1.74], [0.42, 1.04, 1.47], 0.035, 10);
+  b.fine(() => {
+    b.use(S.plastic, 0x0f1012);
+    for (const x of [-0.44, -0.78, 0.84]) b.lathe([[0.03, 0], [0.055, 0.0], [0.058, 0.012], [0.048, 0.016], [0.044, 0.004], [0, 0.004]], 'z', x, 1.04, 1.61, 18);
+    for (let i = 0; i < 5; i++) b.use(S.plastic, i % 2 ? 0xc8281e : 0x2e3136).box(0.035, 0.026, 0.02, -0.02 - i * 0.05, 0.93, 1.615, 0.004);
+    b.use(S.steel, K.steel);
+    for (const x of [0.28, 0.44, 0.58]) b.box(0.07, 0.12, 0.014, x, 0.42, 1.68, 0.004, -0.6);
+  });
   seat(b, 0.42, 0.26, 0.78, { color: 0x6a3f26, w: 0.54 });
   seat(b, -0.42, 0.26, 0.78, { color: 0x6a3f26, w: 0.54 });
-  b.fine(() => {
-    b.use(S.steel, K.steel).tube([[0.02, 0.24, 1.3], [0.02, 0.6, 1.22], [0.04, 0.84, 1.16]], 0.012, 6, 4);
-    b.use(S.plastic, 0xb3261a).ball(0.035, 0.04, 0.87, 1.15, 10);
-  });
   // limpadores
   b.fine(() => {
     b.use(S.rubber, K.black);
@@ -395,7 +407,7 @@ function gateMesh(b: Mb): void {
 }
 const HT = 0.94;
 const HL = 1.66;
-export function buildTruck(): { body: THREE.Group; bed: THREE.Group; gate: THREE.Object3D; heap: THREE.Object3D; ram: TeleRam } {
+export function buildTruck(): { body: THREE.Group; bed: THREE.Group; gate: THREE.Object3D; heap: THREE.Object3D; ram: TeleRam; cockpit: Cockpit } {
   const body = new THREE.Group();
   body.add(part(chassis, 34), part((b) => (front(b), cab(b)), 34));
   const bed = new THREE.Group();
@@ -410,9 +422,20 @@ export function buildTruck(): { body: THREE.Group; bed: THREE.Group; gate: THREE
   });
   bed.add(heap);
   body.add(bed);
+  addHooks(body, [[0.36, -0.44, 3.97], [-0.36, -0.44, 3.97]], [[0.3, -0.36, -4.16], [-0.3, -0.36, -4.16]], 1.15);
   const ram = new TeleRam(0.13, 0.66, 6);
   body.add(ram);
-  return { body, bed, gate, heap, ram };
+  const cockpit = new Cockpit(body, {
+    eye: [0.42, 1.52, 0.9],
+    pitch: 0.2,
+    yaw: -0.02,
+    mirror: { at: [1.35, 1.45, 1.865], w: 0.15, h: 0.385, ry: Math.PI + 0.3, from: [1.62, 1.52, 1.75], out: -0.1, fov: 46 },
+    wheel: { at: [0.42, 1.1, 1.42], r: 0.23, rx: 0.72, turn: 5 },
+    lever: { at: [0.02, 0.5, 1.28], h: 0.44, color: 0xb3261a },
+    dash: { at: [0.42, 1.09, 1.638], w: 0.46, h: 0.17, rx: -0.2 },
+    screen: { at: [-0.113, 1.222, 1.5975], w: 0.265, h: 0.185, rx: -0.08, ry: Math.PI - 0.3 },
+  });
+  return { body, bed, gate, heap, ram, cockpit };
 }
 /** carga da caçamba: o nível sobe pelas paredes redondas; pouca terra vira um montinho junto da cabeceira */
 export function poseTruckHeap(heap: THREE.Object3D, f: number): void {

@@ -256,6 +256,32 @@ if (vPm.y < -.5) {
     m.depthWrite = false;
     return m;
   }
+  /** mancha macia para baixo dos móveis */
+  contactMat(): THREE.MeshBasicMaterial {
+    let c: HTMLCanvasElement = null as never;
+    if (!this.has('contato')) {
+      c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const x = c.getContext('2d')!;
+      const im = x.createImageData(64, 64);
+      for (let j = 0; j < 64; j++)
+        for (let i = 0; i < 64; i++) {
+          const s = (v: number) => {
+            const t = Math.max(0, Math.min(1, (1 - Math.abs(v - 31.5) / 32) / 0.3));
+            return t * t * (3 - 2 * t);
+          };
+          const o = (j * 64 + i) * 4;
+          im.data[o] = 40;
+          im.data[o + 1] = 26;
+          im.data[o + 2] = 28;
+          im.data[o + 3] = s(i) * s(j) * 128;
+        }
+      x.putImageData(im, 0, 0);
+    }
+    const m = this.canvasMat('contato', c, { basic: true, transparent: true }) as THREE.MeshBasicMaterial;
+    m.depthWrite = false;
+    return m;
+  }
   labelMat(): THREE.MeshStandardMaterial {
     return this.canvasMat('label', labelCanvas(), { rough: 0.4 }) as THREE.MeshStandardMaterial;
   }

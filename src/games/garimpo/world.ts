@@ -6,11 +6,12 @@ import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { Flames, makeClods, makeDrops, Particles, Rain } from './fx';
 import { generate, type MapInfo } from './gen';
-import { buildFlag, buildGarage, buildHouse, buildPlant, buildStock, C } from './models';
+import { setLod } from './kit';
+import { buildFlag, buildGarage, buildHouse, buildPlant, buildPortal, buildStock, C } from './models';
 import { Vegetation } from './veg';
-import { Kit, setLod } from './kit';
 import { CELL, MAT_DIRT, N, SIZE, Terrain, V } from './terrain';
 import { levelPad } from './pad';
+import { Atmos } from './atmos';
 
 export interface Circle {
   x: number;
@@ -50,6 +51,9 @@ export class World {
   readonly rain: Rain;
   readonly flames: Flames;
   private sky: THREE.Mesh;
+  /** céu, luz, névoa e pós do módulo comum (null até attachGfx) */
+  atmos: Atmos | null = null;
+  private gfxR: THREE.WebGLRenderer | null = null;
   private skyU = { top: { value: new THREE.Color(0x4f9be0) }, bot: { value: new THREE.Color(0xf3d6a8) } };
   private water!: THREE.Mesh;
   private skirt: THREE.Mesh;
@@ -177,7 +181,7 @@ export class World {
     for (const h of m.houses) {
       const hm = buildHouse(h.color);
       hm.position.set(h.x, this.T.heightAt(h.x, h.z) + 0.4, h.z);
-      hm.rotation.y = h.rot;
+      hm.rotation.y = h.rot + Math.PI; // a frente olha para o pátio
       this.addStatic(hm);
       this.addPad('houses', hm, 0, 0, 3.1, 3.1, -0.4);
       this.addCircle({ x: h.x, z: h.z, r: 3.1 });
@@ -190,39 +194,7 @@ export class World {
       const px = m.mine.x + Math.sin(a) * pr;
       const pz = m.mine.z + Math.cos(a) * pr;
       const py = this.T.heightAt(m.mine.x, m.mine.z);
-      const pk = new Kit({ y: 0.5, k: 0.5 });
-      for (const sx of [1.8, -1.8]) pk.rbox(0.45, 3.6, 0.45, 0.06, C.wood, sx, 1.8, 0);
-      pk.rbox(4.4, 0.5, 0.5, 0.06, C.wood, 0, 3.7, 0);
-      pk.box(3.2, 3.4, 0.2, 0x0b0705, 0, 1.7, -0.25);
-      pk.rbox(4.6, 0.6, 1.6, 0.1, 0x6e5a48, 0, 4.2, -0.6);
-      pk.decal('warn', 0.7, 0.7, 0, 4.2, 0.22);
-      pk.decal('logoDark', 2.0, 1.0, 0, 5.0, -0.3);
-      for (let i = 0; i < 4; i++) pk.box(1.3, 0.1, 0.22, C.wood, 0, 0.05, 0.6 + i * 0.75);
-      pk.use('shiny').box(0.08, 0.1, 3.2, C.steel, 0.42, 0.14, 1.7).box(0.08, 0.1, 3.2, C.steel, -0.42, 0.14, 1.7).use('paint');
-      // esteira saindo do portal até a baia (o caminhão para embaixo)
-      {
-        // correia subindo da boca do portal até a cabeça sobre a baia (o minério cai na caçamba)
-        const A = new THREE.Vector3(1.5, 0.55, 0.7);
-        const B = new THREE.Vector3(6.1, 3.25, 5.6);
-        const d = B.clone().sub(A);
-        const hl = Math.hypot(d.x, d.z);
-        const L = d.length();
-        const belt = new THREE.BoxGeometry(1.0, 0.16, L).rotateX(-Math.atan2(d.y, hl)).rotateY(Math.atan2(d.x, d.z));
-        const mid = A.clone().add(B).multiplyScalar(0.5);
-        pk.add(belt, C.black, mid.x, mid.y, mid.z);
-        const rail = () => new THREE.BoxGeometry(0.08, 0.22, L).rotateX(-Math.atan2(d.y, hl)).rotateY(Math.atan2(d.x, d.z));
-        for (const sd of [1, -1]) {
-          const ox = (Math.cos(Math.atan2(d.x, d.z)) * 0.54) * sd;
-          const oz = (-Math.sin(Math.atan2(d.x, d.z)) * 0.54) * sd;
-          pk.add(rail(), C.yellowD, mid.x + ox, mid.y + 0.08, mid.z + oz);
-        }
-        for (const f of [0.3, 0.62, 0.92]) {
-          const q = A.clone().lerp(B, f);
-          pk.box(0.14, q.y, 0.14, C.yellowD, q.x, q.y / 2, q.z);
-        }
-      }
-      pk.rbox(1.6, 0.8, 1.6, 0.06, C.yellowD, 6.1, 3.6, 5.6);
-      const portal = pk.build();
+      const portal = buildPortal();
       portal.position.set(px, py, pz);
       portal.rotation.y = a + Math.PI;
       this.addStatic(portal);
@@ -446,9 +418,13 @@ export class World {
     this.camera.far = far + 40;
     this.sky.scale.setScalar(far + 30);
     this.camera.updateProjectionMatrix();
-    const f = this.scene.fog as THREE.Fog;
-    f.near = far * 0.45;
-    f.far = far;
+    if (this.atmos) {
+      if (this.atmos.tier !== t) this.attachGfx(this.gfxR!);
+    } else {
+      const f = this.scene.fog as THREE.Fog;
+      f.near = far * 0.45;
+      f.far = far;
+    }
     this.sun.castShadow = t >= 3;
     this.clods.budget = [0.35, 0.6, 0.85, 1][t];
     this.drops.budget = [0.5, 0.7, 0.9, 1][t];
@@ -456,9 +432,43 @@ export class World {
     this.veg?.setTier(t);
   }
 
+  /** liga o céu/luz/pós comum a este renderer (troca de nível: refaz) */
+  attachGfx(r: THREE.WebGLRenderer): void {
+    const hold = this.atmos?.hold ?? null;
+    this.atmos?.dispose();
+    this.gfxR = r;
+    this.sky.visible = false;
+    this.rain.mesh.visible = false;
+    this.scene.fog = null;
+    this.atmos = new Atmos(r, this.scene, this.camera, this.sun, this.hemi, this.tier);
+    this.atmos.hold = hold;
+    this.onSky?.();
+  }
+  /** avisado quando o céu do gfx nasce de novo (a água guarda referência dele) */
+  onSky: (() => void) | null = null;
+  /** desenha o quadro */
+  draw(r: THREE.WebGLRenderer, dt: number): void {
+    if (this.atmos) {
+      this.groundLight(dt);
+      this.atmos.render(dt);
+    } else r.render(this.scene, this.camera);
+  }
+
+  /** o chão molhado reflete este céu (strata.ts) */
+  private groundLight(dt: number): void {
+    const L = this.atmos!.env.sky.light;
+    const u = this.T.u;
+    u.uZen.value.copy(L.zenith);
+    u.uHor.value.copy(L.horizon);
+    u.uSunD.value.copy(L.dir);
+    u.uSunC.value.copy(L.sunColor).multiplyScalar(L.sunIntensity * L.sunVis);
+    u.uTime.value += dt;
+  }
+
   /** chuva 0..1: céu, luz e névoa */
   setRain(k: number): void {
     this.rainK = k;
+    if (this.atmos) return;
     this.skyU.top.value.setRGB(0.31 - k * 0.12, 0.61 - k * 0.25, 0.88 - k * 0.3);
     this.skyU.bot.value.setRGB(0.95 - k * 0.3, 0.84 - k * 0.22, 0.66 - k * 0.08);
     const f = this.scene.fog as THREE.Fog;
@@ -473,7 +483,12 @@ export class World {
   }
 
   /** abertura (start/cinematic.ts): cores do céu/névoa e luz do sol/céu direto */
-  grade(o: { top: THREE.Color; bot: THREE.Color; sun: THREE.Color; sunI: number; hemiI: number; hemiSky?: THREE.Color }): void {
+  grade(o: { top: THREE.Color; bot: THREE.Color; sun: THREE.Color; sunI: number; hemiI: number; hemiSky?: THREE.Color; hour: number }): void {
+    if (this.atmos) {
+      this.atmos.hold = o.hour;
+      this.atmos.drive({ hour: o.hour, rain: 0, storm: 0, cloud: 0.2, fog: 0, heat: 0, wind: 0.2, flash: 0 });
+      return;
+    }
     this.skyU.top.value.copy(o.top);
     this.skyU.bot.value.copy(o.bot);
     const f = this.scene.fog as THREE.Fog;
@@ -486,6 +501,10 @@ export class World {
   }
   /** estado do céu/luz para restaurar depois da abertura */
   gradeSnap(): () => void {
+    if (this.atmos)
+      return () => {
+        if (this.atmos) this.atmos.hold = null;
+      };
     const top = this.skyU.top.value.clone();
     const bot = this.skyU.bot.value.clone();
     const f = this.scene.fog as THREE.Fog;
@@ -519,6 +538,8 @@ export class World {
   }
 
   dispose(): void {
+    this.atmos?.dispose();
+    this.atmos = null;
     this.veg?.dispose();
     this.T.dispose();
     this.rain.dispose();

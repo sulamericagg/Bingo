@@ -8,6 +8,8 @@ import '../floresta/floresta.css';
 import { QualityGovernor, loadMode } from '../../core/quality';
 import type { MiniGameHandle } from '../../hub/registry';
 import { consumePartySeat, partySeat } from '../../party/contract';
+import { whenMatch } from '../../party/match';
+import { rejoinState, type Rejoin } from '../../party/rejoin';
 import { removeFlIconDefs } from '../floresta/icons';
 import { MUNDO_ID } from './id';
 
@@ -33,6 +35,7 @@ export class MundoGame implements MiniGameHandle {
   private wrap: HTMLDivElement;
   private gov: QualityGovernor;
   private destroyed = false;
+  private rj: Rejoin<{ code: string }> | null = null;
 
   constructor(
     root: HTMLElement,
@@ -63,7 +66,10 @@ export class MundoGame implements MiniGameHandle {
     if (this.destroyed) return;
     const opts = { tier: this.gov.tier, exit: () => this.finish() };
     if (seat) {
-      this.world = await m.openServers(this.wrap, opts, { code: seat.code(6, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'), host: seat.host }, { gameId: MUNDO_ID });
+      // voltar para a partida: direto para o servidor em que eu estava (a mochila e o lugar ficam por servidor, em net.ts)
+      if (!seat.direct && (await whenMatch(MUNDO_ID))) this.rj = rejoinState<{ code: string }>(MUNDO_ID, { collect: () => (this.world?.sb?.net ? { code: this.world.sb.net.code } : null) });
+      if (this.destroyed) return;
+      this.world = await m.openServers(this.wrap, opts, { code: this.rj?.saved?.code ?? seat.code(6, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'), host: seat.host }, { gameId: MUNDO_ID });
       if (!this.world) return this.finish();
       this.world.onSample = (a, b) => this.gov.sample(a, b);
       return;
@@ -105,6 +111,8 @@ export class MundoGame implements MiniGameHandle {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.rj?.flush();
+    this.rj?.stop();
     this.world?.destroy();
     this.world = null;
     this.wrap.remove();

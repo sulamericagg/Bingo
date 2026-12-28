@@ -32,13 +32,13 @@ const R: Record<Reg, [number, number, number, number]> = {
   candy: [436, 904, 588, 116],
 };
 
-function star(x: X, cx: number, cy: number, r: number): void {
+export function star(x: X, cx: number, cy: number, r: number): void {
   x.beginPath();
   for (let i = 0; i < 10; i++) x.lineTo(cx + Math.cos((i / 10) * 6.283 - 1.571) * (i % 2 ? r * 0.45 : r), cy + Math.sin((i / 10) * 6.283 - 1.571) * (i % 2 ? r * 0.45 : r));
   x.fill();
 }
 /** frasco de perfume estilizado (pôster) */
-function bottle(x: X, cx: number, by: number, w: number, h: number, c: string, round: number): void {
+export function bottle(x: X, cx: number, by: number, w: number, h: number, c: string, round: number): void {
   const g = x.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0);
   g.addColorStop(0, '#ffffffcc');
   g.addColorStop(0.25, c);

@@ -42,6 +42,8 @@ interface Env {
   DUEL: DurableObjectNamespace<import('./duel').DuelRoom>;
   /** Navegador de servidores do Mundo (oficiais, de amigos, do Bloop Studio) — instância única 'hub' (server/servers.ts). */
   SERVERS: DurableObjectNamespace<import('./servers').ServerDir>;
+  /** Partida: barreira de carregamento, contagem única, votos e estado para voltar — uma por jogo+sala (server/match.ts). */
+  MATCH: DurableObjectNamespace<import('./match').MatchRoom>;
   /** Contas: aparelhos, figuras de recuperação, ligação, avisos — instância única 'hub' (docs/CONTA.md). */
   ACCOUNTS: DurableObjectNamespace<import('./account').AccountHub>;
   /** Cofre de saves na nuvem — uma instância por conta (docs/CONTA.md). */

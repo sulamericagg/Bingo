@@ -139,14 +139,27 @@ automático no nível 100 (o jogador só gerencia).
 ## Controles / HUD
 
 1ª pessoa por padrão; botão de câmera no topo (1ª → 3ª atrás → 3ª de frente, `CamView`); andar do fpkit
-(preset cozinha, com corrida). HUD estilo Minecraft mobile: barra de itens no meio embaixo (mãos, esfregão,
-caixa carregada), joystick à esquerda, botões à direita (USAR contextual, CORRER, SOLTAR), topo: pausa,
-dinheiro, dia/relógio, nível, câmera, tablet. Nada embaixo de `var(--safe-bot)`.
+(preset cozinha, com corrida). HUD com as peças do kit `src/ui/hud3d` (rosa esmaltado) e a regra do
+`PADRAO-VISUAL.md` §4:
+
+- **Em cima, três blocos:** pausa · placa da loja (dinheiro, hora, nível; tocar mostra as metas) · plaquinha da porta
+  com tablet e câmera.
+- **Embaixo:** barra de itens; o nome do que está na mira aparece em cima dela, longe do centro. Os medidores
+  (beleza, limpeza, estoque) só aparecem quando estão baixos ou acabaram de mudar.
+- **À direita:** USAR (âmbar, apaga quando não há o que fazer), CORRER, SOLTAR e a 2ª ação, só quando servem.
+- **Avisos** são plaquinhas pequenas no topo e somem sozinhos.
+- **Assalto e provador na cena:** o painel do assalto fica embaixo e o assaltante é o 3D na frente do jogador.
+- Ícones (`icons.ts`): escreva só a cor do meio; `ic()` transforma toda cor chapada em degradê com luz de cima.
+- Teclado e controle: `src/ui/input/gamemap.ts` (`pink` e `mercadinho`). O jogo não tem Ajudantes: quem trabalha
+  na loja é funcionário contratado.
 
 ## Arquivos
 
 | arquivo | o quê |
 |---|---|
+| `salas.ts` · `lotes.ts` | oclusão por salas e móveis iguais em lote (provas: `scripts/dev/pink-oclusao.mjs`) |
+| `pele.ts` | sujeira, pintura e molhado contínuos (`docs/SUPERFICIES.md`) |
+| `carros.ts` · `rua.ts` · `veiculos.ts` | carros, rua com praça e teatro, caminhões |
 | `register.ts` | registro no hub + vitrine 2D |
 | `brand.ts` | NOME e LOGO da marca (um lugar só) |
 | `catalog.ts` | 128 produtos, categorias, estações, popularidade |

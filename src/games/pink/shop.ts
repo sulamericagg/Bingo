@@ -15,6 +15,8 @@ import type { Tier } from '../../core/quality';
 import { CAT, CATS, demand, money, PRODUCTS, PROD, seasonAt, unlocked, type CatId, type Product } from './catalog';
 import { capOf, FIX_DOOR, FIX_WALLS, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SIGNS, SLOT_W, STAFF, STAFF_NAMES, TABLET_UP, xpNeed, type FurnDef, type FurnKind, type Goal, type StaffKind } from './data';
 import { Engine } from './engine';
+import type { WallHit } from './pele';
+import { displayItems } from './moveis2';
 import { buildFurniture, type FurnModel } from './furniture';
 import { Hud } from './hud';
 import { ic } from './icons';
@@ -37,8 +39,11 @@ import { Builder, rbox } from './shapes';
 import { slotItems } from './stack';
 import { PriceTags, tagSpecs, type TagItem } from './etiquetas';
 import { Vivos } from './vivos';
-import { BRAND_NAME, brandCanvas, brandName } from './brand';
-import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet } from './coop';
+import { Salas } from './salas';
+import { Lotes } from './lotes';
+import { buildTruck, type Truck } from './veiculos';
+import { BRAND_NAME, brandName } from './brand';
+import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet, type ShopSpot } from './coop';
 import type { NetEvent } from '../jangada/net';
 
 const BANK = { x: 0, z: 15.2 };
@@ -124,7 +129,8 @@ export interface ShopOpts {
   net?: ShopNet | null;
 }
 export type RenovAct = 'walls' | 'window' | 'door' | 'paint' | 'floor' | 'sign' | 'light' | 'grow' | 'own';
-type ActO = 'order' | 'renov' | 'hit' | 'sec' | 'hire' | 'fire' | 'lic' | 'tab' | 'price' | 'auto' | 'open' | 'place' | 'move' | 'mop';
+const UP = new THREE.Vector3(0, 1, 0);
+type ActO = 'order' | 'renov' | 'hit' | 'sec' | 'hire' | 'fire' | 'lic' | 'tab' | 'price' | 'auto' | 'open' | 'place' | 'move' | 'mop' | 'wipe';
 
 export class Shop implements TabletHost {
   readonly e: Engine;
@@ -133,7 +139,7 @@ export class Shop implements TabletHost {
   store: Store3D;
   private field: ProductField;
   private tags: PriceTags;
-  private vivos: Vivos;
+  vivos: Vivos;
   nav: Nav;
   furn: Furn[] = [];
   custs: Cust[] = [];
@@ -155,7 +161,7 @@ export class Shop implements TabletHost {
   private useRep = 0;
   private tool = 0; // 0 mãos/caixa · 1 esfregão
   private mopT = 0;
-  private aimInfo: { kind: string; f?: Furn; si?: number; l?: Loose; d?: { x: number; z: number }; cu?: Cust } | null = null;
+  private aimInfo: { kind: string; f?: Furn; si?: number; l?: Loose; d?: { x: number; z: number }; w?: WallHit; cu?: Cust } | null = null;
   day = { rev: 0, cost: 0, cust: 0, happy: 0, sold: 0, cash: 0, card: 0, stolen: 0, caught: 0, robbed: 0 };
   readonly sec: Security;
   readonly office: Office;
@@ -166,7 +172,7 @@ export class Shop implements TabletHost {
   }
   combo = 0;
   private comboT = 0;
-  private truck: { g: THREE.Group; t: number; boxes: [string, number][]; wrong: boolean; phase: number; dropped: number } | null = null;
+  private truck: { g: THREE.Group; t: number; boxes: [string, number][]; wrong: boolean; phase: number; dropped: number; tk: Truck } | null = null;
   private pendingOrders: { boxes: [string, number][]; eta: number; wrong: boolean }[] = [];
   private saveT = 0;
   scores = { beauty: 0, clean: 100, stock: 0 };
@@ -190,6 +196,43 @@ export class Shop implements TabletHost {
   private fuIn: { q: number; parts: FurnSave[][]; got: number } | null = null;
   private mopAcc: { x: number; z: number; a: number } | null = null;
   private lastCoins = 0;
+  /* ---------------- voltar com as mesmas coisas (docs/ONLINE.md) ---------------- */
+  spot(): ShopSpot {
+    const e = this.e;
+    const c = e.carry;
+    return {
+      x: r2(e.fp.x), z: r2(e.fp.z), yaw: r2(e.fpc.yaw), tool: this.tool, h: r2(this.hour), ph: this.phase,
+      ...(c && !this.guest ? { c: { k: c.kind, p: String(c.data.p ?? c.data.bag ?? ''), n: Number(c.data.n) || 0 } } : {}),
+    };
+  }
+  /** volta para o lugar de antes, com a mesma coisa na mão (a caixa está na loja salva: não cria nada novo) */
+  restore(s: ShopSpot): void {
+    const e = this.e;
+    if (![s.x, s.z, s.yaw].every(Number.isFinite)) return;
+    e.fp.place(s.x, s.z);
+    e.fpc.yaw = s.yaw;
+    this.tool = s.tool;
+    if (!this.guest && Number.isFinite(s.h) && s.ph !== 'summary') {
+      this.hour = s.h;
+      this.phase = s.ph;
+    }
+    if (s.c && !this.guest) {
+      const c = s.c;
+      const same = e.phys.items.filter((l) => l.kind === c.k && (c.k === 'trash' || (String(l.data.p ?? l.data.bag ?? '') === c.p && (Number(l.data.n) || 0) === c.n)));
+      const d = (l: (typeof same)[number]) => Math.hypot(l.body.position.x - s.x, l.body.position.z - s.z);
+      const l = same.sort((a, b) => d(a) - d(b))[0];
+      if (l) {
+        this.trashL = this.trashL.filter((q) => q !== l);
+        e.pickUp(l);
+      }
+    }
+    this.updateHudStatic();
+  }
+  /** minha internet voltou: convidado pede a loja de novo; dono manda para todos */
+  relink(): void {
+    if (this.guest) this.net?.net.send({ t: 'rdy' });
+    else this.sendInit();
+  }
   /** convidado na loja de outra pessoa */
   get guest(): boolean {
     return !!this.net && !this.net.host;
@@ -226,7 +269,7 @@ export class Shop implements TabletHost {
     this.home = new Home(e.kit);
     e.scene.add(this.home.root);
     this.home.sync(this.s.home);
-    this.field = new ProductField(e.kit, o.tier >= 3);
+    this.field = new ProductField(e.kit);
     this.vivos = new Vivos(e.kit, e.scene, (f) => Math.hypot(f.sv.x - e.fp.x, f.sv.z - e.fp.z) < 7 && sfx.play(f.model.belt ? 'drawer' : 'pick', { db: -8 }));
     e.scene.add(this.field.group);
     this.tags = new PriceTags(e.kit);
@@ -237,6 +280,12 @@ export class Shop implements TabletHost {
     e.scene.add(this.bin);
     this.store.onRebuilt = () => this.rebuildColliders();
     this.store.apply(this.s.renov);
+    e.pele = this.store.pele;
+    e.pele.watch(() => e.dirt);
+    if (this.s.sk && !this.s.renov.walls) e.pele.decode(this.s.sk);
+    this.field.sees = (x, y, z, r) => this.salas.sees(x, y, z, r);
+    e.scene.add(this.lotes.group);
+    e.cull = { before: () => this.cullRooms(), after: () => this.salas.after() };
     // móveis salvos
     for (const f of this.s.furn) this.addFurn(f, false);
     // caixas salvas e sacos de lixo
@@ -296,6 +345,10 @@ export class Shop implements TabletHost {
 
   /* =============================== mundo / colisão =============================== */
   private rebuildColliders(): void {
+    {
+      const O = stageOf(this.s.renov);
+      this.salas.setPlan({ x0: O.x0, x1: O.x1, zB: O.zB, zBack: LAY.zBack, stock: O.stock, part: LAY.part, back: LAY.backDoor });
+    }
     const e = this.e;
     this.syncCams();
     // lixeira acompanha o tamanho da loja
@@ -390,9 +443,69 @@ export class Shop implements TabletHost {
         items.push(...slotItems(f.sv.k, { x: sl.pos.x, y: sl.pos.y, z: sl.pos.z, face: 1, yaw: sl.yaw }, p, v[1]));
         tags.push({ p, price: this.price(p), m: new THREE.Matrix4().multiplyMatrices(f.g.matrixWorld, tagSpecs(f.sv.k)[sl.i]) });
       }
+    // frascos, batons e esmaltes de prova em cima dos provadores
+    for (const f of this.furn) for (const it of displayItems(f.sv.k)) items.push({ p: it.p, shape: it.shape, m: new THREE.Matrix4().multiplyMatrices(f.g.matrixWorld, it.m) });
     this.field.rebuild(items);
+    this.syncContact();
+    this.lotes.sync(this.furn);
     this.tags.rebuild(tags);
     this.fieldDirty = false;
+  }
+  /* ------------------------------ oclusão por salas (salas.ts) ------------------------------ */
+  readonly salas = new Salas();
+  private lotes = new Lotes();
+  /** foto da fachada: outra câmera, então produtos e móveis são escolhidos para ela */
+  private photoPrep(c: THREE.PerspectiveCamera): void {
+    const S = this.salas;
+    const on = S.on;
+    S.on = false;
+    S.look(c, 0, false);
+    this.field.update(c);
+    this.lotes.update(null, () => true);
+    S.on = on;
+  }
+  private lookRooms(): void {
+    const c = this.e.camera.position;
+    this.salas.look(this.e.camera, this.store.backGap, this.home.inside(c.x, c.z));
+  }
+  private cullRooms(): void {
+    const S = this.salas;
+    this.lookRooms();
+    const ve = (f: Furn) => !S.on || S.sees(f.sv.x, f.def.h / 2, f.sv.z, Math.hypot(f.def.w, f.def.d, f.def.h) / 2 + 0.3);
+    this.lotes.update(this.e.camera, ve);
+    if (!S.on) return;
+    for (const f of this.furn) if (!ve(f)) S.hide(f.g);
+    const c = this.e.camera.position;
+    const casa = this.home.inside(c.x, c.z);
+    if (!casa) S.hide(this.home.root);
+    if (S.sala === 'livre') return;
+    if (!S.rua) S.hide(this.store.outside);
+    if (!S.dentro) for (const o of [this.field.group, this.tags.mesh, this.contact, this.store.lightsG, this.store.floorG]) if (o) S.hide(o);
+    const solto = (o: THREE.Object3D, x: number, y: number, z: number, r: number) => {
+      if (z > 0.35 || z < LAY.zBack - 0.6 ? !S.rua : !S.sees(x, y, z, r)) S.hide(o);
+    };
+    for (const l of [this.custs, this.staff]) for (const w of l) solto(w.w.char.root, w.w.x, 0.8, w.w.z, 1.2);
+    for (const l of this.e.phys.items) solto(l.mesh, l.mesh.position.x, l.mesh.position.y, l.mesh.position.z, 0.7);
+    if (this.truck) solto(this.truck.g, 0, 1.5, this.truck.g.position.z, 5);
+  }
+  /** sombra de contato: uma mancha macia debaixo de cada móvel que apoia no chão (1 chamada de desenho) */
+  private contact: THREE.InstancedMesh | null = null;
+  private syncContact(): void {
+    const l = this.furn.filter((f) => f.def.h > 0.2 && !['rug', 'neon', 'art', 'balloons', 'mirror'].includes(f.sv.k));
+    if (!this.contact || this.contact.instanceMatrix.count < l.length) {
+      this.contact?.removeFromParent();
+      this.contact?.dispose();
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.e.kit.contactMat(), l.length + 24);
+      m.renderOrder = -1;
+      m.frustumCulled = false;
+      this.contact = m;
+      this.e.scene.add(m);
+    }
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    l.forEach((f, i) => this.contact!.setMatrixAt(i, m.compose(new THREE.Vector3(f.sv.x, 0.0075, f.sv.z), q.setFromAxisAngle(UP, (f.sv.r * Math.PI) / 2), new THREE.Vector3(f.def.w * 1.36 + 0.1, 1, f.def.d * 1.36 + 0.12))));
+    this.contact.count = l.length;
+    this.contact.instanceMatrix.needsUpdate = true;
   }
   furnCount(k: FurnKind): number {
     return this.furn.filter((f) => f.sv.k === k).length;
@@ -513,6 +626,7 @@ export class Shop implements TabletHost {
       r.sz++;
       r.hits = 0;
     } else if (action === 'own') r.own = true;
+    this.store.waveFrom.set(this.e.fp.x, 1.4, this.e.fp.z);
     this.store.apply(r);
     sfx.play('sparkle');
     this.hud.flash();
@@ -629,7 +743,7 @@ export class Shop implements TabletHost {
     if (key !== this.photo.key) {
       try {
         const fx = this.store.front;
-        this.photo = { key, url: storefrontPhoto(this.e.r, this.e.scene, (Math.max(-5, fx.x0) + Math.min(5, fx.x1)) / 2, Math.min(10, fx.x1 - fx.x0)) };
+        this.photo = { key, url: storefrontPhoto(this.e.r, this.e.scene, (Math.max(-5, fx.x0) + Math.min(5, fx.x1)) / 2, Math.min(10, fx.x1 - fx.x0), (c) => this.photoPrep(c)) };
       } catch {
         this.photo = { key, url: '' };
       }
@@ -1370,7 +1484,15 @@ export class Shop implements TabletHost {
         hint = t('pink.h.clean', 'Segure para limpar');
         hicon = 'mop';
         use = ['mop', t('pink.u.clean', 'Limpar'), true];
-      } else use = ['mop', t('pink.u.clean', 'Limpar'), false];
+      } else {
+        const w = this.store.pele.aim(ray);
+        if (w) {
+          info = { kind: 'mop', w };
+          hint = t('pink.h.clean', 'Segure para limpar');
+          hicon = 'mop';
+        }
+        use = ['mop', t('pink.u.clean', 'Limpar'), !!w];
+      }
     } else {
       // 2) vaga de produto (repor / tirar)
       let best: { f: Furn; si: number; d: number } | null = null;
@@ -1689,30 +1811,23 @@ export class Shop implements TabletHost {
   }
   private skyAt(h: number): void {
     const e = this.e;
-    const k = (h - 6) / 14; // 0 manhã .. 1 noite
-    const sky = new THREE.Color();
-    const sunC = new THREE.Color();
-    if (k < 0.75) {
-      sky.setHSL(0.57, 0.65, 0.78 - Math.abs(k - 0.4) * 0.15);
-      sunC.set('#fff3e0');
-    } else {
-      const s = Math.min(1, (k - 0.75) / 0.25);
-      sky.set('#bfe3ff').lerp(new THREE.Color('#ff9a7a'), Math.min(1, s * 1.6)).lerp(new THREE.Color('#2a2a5a'), Math.max(0, s - 0.45) * 1.8);
-      sunC.set('#ffd0a0').lerp(new THREE.Color('#ff8a5a'), s);
-    }
-    (e.scene.background as THREE.Color).copy(sky);
-    (e.scene.fog as THREE.Fog).color.copy(sky).lerp(new THREE.Color('#ffffff'), 0.15);
-    const a = Math.PI * (0.15 + k * 0.7);
-    e.sun.position.set(Math.cos(a) * -14, Math.max(2, Math.sin(a) * 16), 10);
-    e.sun.color.copy(sunC);
+    // o céu do gfx anda com o relógio da loja (às 20h já é noite de lua)
+    e.env.setTime(h, 0.4);
+    const w = ((this.s.day * 7) % 10) / 10;
+    e.env.setWeather({ cover: 0.25 + w * 0.4, density: 0.9 + w * 0.3, haze: 1.4 }, 3);
+    this.store.setNight(e.env.sky.light.night);
     const lv = this.s.renov.light;
-    const night = Math.max(0, k - 0.8) * 5;
-    const pw = this.power.on ? 1 : 0.28;
-    // sem luz: a loja fica na penumbra (sem sombras nos aparelhos simples, o "sol" também ilumina o salão)
-    e.sun.intensity = 1.6 * (1 - night * 0.7) * (this.power.on ? 1 : 0.35);
-    e.hemi.intensity = (0.32 + lv * 0.06) * (1 - night * 0.3) * pw;
-    e.amb.intensity = (0.04 + lv * 0.03) * pw;
-    e.r.toneMappingExposure = (0.9 + lv * 0.03) * (this.power.on ? 1 : 0.5);
+    const gro = this.s.kind === 'grocery';
+    const o = e.room;
+    const inside = (e.fp.z < -0.15 && e.fp.z > -16.2 && Math.abs(e.fp.x) < 9.2) || this.home.inside(e.fp.x, e.fp.z);
+    o.k = inside ? 1 : 0;
+    // perfumaria: luz quente; mercado: luz mais branca e fria
+    o.color.set(lv === 0 ? '#ffe0b0' : gro ? '#f2f7ff' : lv === 1 ? '#fff3ea' : '#ffe9d4');
+    o.ground.set(gro ? '#cfd3d2' : '#e2ccc4');
+    o.hemi = 0.72 + lv * 0.16;
+    o.lamp = 0.7 + lv * 0.14;
+    o.power = this.power.on ? 1 : 0.26;
+    e.r.toneMappingExposure = this.power.on ? 0.95 : 0.7;
   }
   private dayTick(dt: number): void {
     if (this.phase === 'open') {
@@ -2650,37 +2765,23 @@ export class Shop implements TabletHost {
   }
 
   /* =============================== caminhão =============================== */
-  private truckModel(): THREE.Group {
-    const k = this.e.kit;
-    const b = new Builder();
-    const pink = k.plain('truckPink', '#ff8cc0', 0.35, 0.2, { envK: 1.2 });
-    const white = k.plain('truckWhite', '#f7f4f2', 0.3, 0.2, { envK: 1.2 });
-    const dark = k.plain('truckDark', '#26222a', 0.6);
-    b.add(rbox(2.3, 2.4, 4.2, 0.12, 3), white, 0, 1.75, 0);
-    b.add(rbox(2.2, 1.6, 1.6, 0.25, 3), pink, 0, 1.25, 2.9);
-    b.add(rbox(2.0, 0.7, 0.05, 0.1, 2), k.glass('truckGlass', '#304050', 0.85), 0, 1.6, 3.71, -0.25);
-    b.add(new THREE.PlaneGeometry(3.6, 0.9), k.canvasMat('truckLogo', brandCanvas(800, 200)), 1.16, 2.1, 0, 0, Math.PI / 2, 0);
-    b.add(new THREE.PlaneGeometry(3.6, 0.9), k.canvasMat('truckLogo', brandCanvas(800, 200)), -1.16, 2.1, 0, 0, -Math.PI / 2, 0);
-    for (const sz of [-1.3, 1.5, 2.9]) for (const sx of [-1, 1]) b.add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 18).rotateZ(Math.PI / 2), dark, sx * 1.0, 0.42, sz);
-    b.add(rbox(2.3, 0.2, 0.1, 0.04, 1), dark, 0, 0.5, -2.12);
-    const g = b.build({ shadow: this.e.tier >= 3 });
-    const wrap = new THREE.Group();
-    wrap.add(g);
-    return wrap;
-  }
   private truckUpdate(dt: number): void {
     for (const o of this.pendingOrders) o.eta -= dt;
     if (!this.truck && this.pendingOrders.length && this.pendingOrders[0].eta <= 0) {
       const o = this.pendingOrders.shift()!;
-      const g = this.truckModel();
+      const tk = buildTruck(this.e.kit, { shadow: this.e.tier >= 3 });
+      const g = tk.g;
       this.e.scene.add(g);
-      this.truck = { g, t: 0, boxes: o.boxes, wrong: o.wrong, phase: 0, dropped: 0 };
+      this.truck = { g, tk, t: 0, boxes: o.boxes, wrong: o.wrong, phase: 0, dropped: 0 };
       sfx.play('truck');
     }
     const tr = this.truck;
     if (!tr) return;
     tr.t += dt;
     const g = tr.g;
+    const gx = g.position.x;
+    const gz = g.position.z;
+    tr.tk.doors(tr.phase === 2 ? Math.min(1, tr.t / 0.8) : tr.phase === 3 ? Math.max(0, 1 - tr.t / 0.5) : 0);
     const dock = floorBounds(this.s.renov).stock;
     // COM ESTOQUE (beco): 0 chega pelo beco, 1 dá ré até a porta de enrolar, 2 descarrega, 3 vai embora
     // GARAGEM/SEM ESTOQUE (rua): 0 vem pela rua, 1 encosta de ré no meio-fio, 2 joga as caixas na calçada, 3 vai embora
@@ -2753,14 +2854,39 @@ export class Shop implements TabletHost {
         this.truck = null;
       }
     }
+    // rodas giram com o quanto andou (de ré, ao contrário)
+    const mx = g.position.x - gx;
+    const mz = g.position.z - gz;
+    tr.tk.roll(Math.min(0.6, Math.hypot(mx, mz)) * (mx * Math.sin(g.rotation.y) + mz * Math.cos(g.rotation.y) < 0 ? -1 : 1));
   }
+
+  /** passa o pano na parede: limpa onde a mão passou, escorre e seca (pele.ts) */
+  private scrubWall(w: WallHit, dt: number): void {
+    const P = this.store.pele;
+    P.scrub(w.p, w.n, dt);
+    this.mopT += dt;
+    if (this.mopT > 0.45) {
+      this.mopT = 0;
+      sfx.play('mop');
+      this.e.fpc.kick(0.18);
+      if (this.guest) this.wipes.push([r2(w.p.x), r2(w.p.y), r2(w.p.z)]);
+      if (P.finish(w.id, w.p)) {
+        sfx.play('sparkle');
+        this.addXp(8);
+        this.hud.flash();
+      }
+    }
+  }
+  private wipes: [number, number, number][] = [];
+  private lastSk = -1;
+  private lateSk = '';
 
   /* =============================== pontuações =============================== */
   private computeScores(): void {
     const s = this.s;
     const r = s.renov;
     let b = 8;
-    b += r.walls ? 18 : 0;
+    b += r.walls ? 18 : 9 * (1 - this.store.pele.wallDirt(['L', 'R', 'B']));
     b += r.window ? 8 : 0;
     b += r.door ? 4 : 0;
     b += FLOORS.find((f) => f.id === r.floor)?.beauty ?? 0;
@@ -2830,7 +2956,8 @@ export class Shop implements TabletHost {
       this.aimUpdate();
       if (this.useHeld) {
         const a = this.aimInfo;
-        if (a?.kind === 'mop' && a.d) {
+        if (a?.kind === 'mop' && a.w) this.scrubWall(a.w, dt);
+        else if (a?.kind === 'mop' && a.d) {
           this.mopT += dt;
           e.cleanAt(a.d.x, a.d.z, dt * 1.6);
           if (this.guest) {
@@ -2877,6 +3004,7 @@ export class Shop implements TabletHost {
     }
     for (let i = this.fx.length - 1; i >= 0; i--) if (!this.fx[i](dt)) this.fx.splice(i, 1);
     if (this.fieldDirty) this.rebuildField();
+    this.lookRooms();
     this.field.update(e.camera);
     this.vivosTick(dt);
     e.phys.step(dt);
@@ -3035,6 +3163,7 @@ export class Shop implements TabletHost {
     this.lastMt = '';
     this.netT.sync = 0.8;
     this.netT.dirt = 1;
+    this.lastSk = -1; // quem entrou (ou voltou de uma queda) recebe a parede como está agora
   }
   private onNet(from: string, ev: NetEvent): void {
     const n = this.net;
@@ -3049,6 +3178,7 @@ export class Shop implements TabletHost {
         this.lastMt = '';
         this.netT.sync = 1;
         this.netT.dirt = 1;
+        this.lastSk = -1;
       } else if (ev.t === 'want') this.sendInit(from);
       else if (ev.t === 'act') this.doAct(from, ev);
       return;
@@ -3134,6 +3264,12 @@ export class Shop implements TabletHost {
         if (Number.isFinite(x + z + am)) this.e.cleanAt(x, z, Math.min(2, Math.max(0, am)));
         break;
       }
+      case 'wipe':
+        for (let i = 0; i + 2 < a.length && i < 24; i += 3) {
+          const p = new THREE.Vector3(num(a[i]), num(a[i + 1]), num(a[i + 2]));
+          if (Number.isFinite(p.x + p.y + p.z)) this.store.pele.scrub(p, null, 0.4);
+        }
+        break;
     }
   }
   private applySt(ev: NetEvent): void {
@@ -3157,6 +3293,12 @@ export class Shop implements TabletHost {
     const ph = String(ev.ph) as Shop['phase'];
     if (['prep', 'open', 'closing', 'summary'].includes(ph) && ph !== this.phase) this.guestPhase(ph, num(ev.cn, 5));
     if (Array.isArray(ev.w)) this.ghosts?.sync(ev.w as GhostRow[]);
+    if (typeof ev.sk === 'string' && ev.sk.length < 12000) this.lateSk = ev.sk;
+    // esfregando agora: não desfaz o que acabei de limpar; aplica assim que eu soltar
+    if (this.lateSk && !(this.aimInfo?.kind === 'mop' && this.useHeld)) {
+      this.store.pele.decode(this.lateSk);
+      this.lateSk = '';
+    }
     if (Array.isArray(ev.dt)) this.e.syncDirt(ev.dt as [number, number, number, number][]);
     this.updateHudStatic(s.money > before + 0.5);
   }
@@ -3271,6 +3413,9 @@ export class Shop implements TabletHost {
         T.st = 0;
         net.send({ t: 'act', o: 'mop', a: [r2(m.x), r2(m.z), r2(m.a)] });
         this.mopAcc = null;
+      } else if (this.wipes.length && T.st >= 0.25) {
+        T.st = 0;
+        net.send({ t: 'act', o: 'wipe', a: this.wipes.splice(0, 8).flat() });
       }
       return;
     }
@@ -3289,6 +3434,11 @@ export class Shop implements TabletHost {
       T.dirt += 0.2;
       if (T.dirt >= 1) {
         T.dirt = 0;
+        const sk = this.store.pele.wallRev;
+        if (sk !== this.lastSk && !s.renov.walls) {
+          this.lastSk = sk;
+          msg.sk = this.store.pele.encode(0.5);
+        }
         msg.dt = e.dirt.slice(0, 80).map((d) => [r2(d.x), r2(d.z), r2(d.a), DIRT_K.indexOf(d.k)]);
       }
       net.send(msg);
@@ -3338,6 +3488,7 @@ export class Shop implements TabletHost {
     for (const l of this.e.phys.items) if (l.data.bag) s.bags.push({ k: l.data.bag as 'cash' | 'change', v: l.data.v as number, x: l.body.position.x, z: l.body.position.z });
     if (c?.data.bag) s.bags.push({ k: c.data.bag as 'cash' | 'change', v: c.data.v as number, x: this.e.fp.x, z: this.e.fp.z });
     if (c?.kind === 'trash') s.trash.push({ x: this.e.fp.x, z: this.e.fp.z });
+    s.sk = s.renov.walls ? undefined : this.store.pele.encode();
     s.dirt = this.e.dirt.map((d) => ({ x: d.x, z: d.z, a: d.a, k: d.k }));
     // pedidos ainda não entregues viram caixas na próxima vez
     const [bx, bz] = this.backSpot();

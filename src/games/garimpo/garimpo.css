@@ -91,6 +91,15 @@
 .gb-psi{display:flex;gap:3px;height:8px;align-items:flex-end}
 .gb-psi i{width:9px;height:7px;border-radius:2px;background:#15100c}
 .gb-tire[data-p="0"] .gb-psi i:nth-child(-n+1),.gb-tire[data-p="1"] .gb-psi i:nth-child(-n+2),.gb-tire[data-p="2"] .gb-psi i{background:#5ab8ff;box-shadow:0 0 5px #5ab8ff}
+/* CABINE (1ª pessoa): some o que o painel do veículo já mostra; volante e alavancas da tela viram só um guia */
+.gb-incab .gb-dash,.gb-incab .gb-money,.gb-incab .gb-stock,.gb-incab .gb-top .h3-cap,.gb-incab .rp-meters,.gb-incab:not([data-gbk=arm]):not([data-gbk=excavator]) .gb-arrow{display:none!important}
+.gb-incab .h3-wheel svg{opacity:.16;filter:none}
+.gb-incab .h3-wheel.on svg{opacity:.3}
+.gb-incab .tc-joy.idle{opacity:.22!important}
+.gb-incab .tc-joy{opacity:.45}
+.gb-incab .gb-hud:not(.tall):is([data-kind=truck],[data-kind=pickup]) .gb-ent{--z:52px;--x:0;--y:148}
+.gb-incab .gb-hud:not(.tall):is([data-kind=truck],[data-kind=pickup]) .gb-a2{--z:52px;--x:66;--y:148}
+.gb-incab .gb-hud:not(.tall):is([data-kind=truck],[data-kind=pickup]) .gb-gst{--x:132;--y:148}
 /* telas (menu, loja, pausa) */
 .gb-scr{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(var(--edge-t,8px) + 8px) calc(var(--edge-r,12px) + 6px) calc(var(--edge-b,12px) + var(--safe-bot,0px) + 6px) calc(var(--edge-l,12px) + 6px);background:radial-gradient(ellipse at 50% 30%,rgba(120,60,20,.55),rgba(25,12,5,.88));overflow:auto}
 .gb-scr.clear{background:rgba(20,10,4,.55)}

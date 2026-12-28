@@ -119,13 +119,15 @@ export function reviewsHtml(r: RevState, name: string, photo: string, day: numbe
 }
 
 /** foto da fachada (renderiza a cena de uma câmera na calçada do outro lado) */
-export function storefrontPhoto(r: THREE.WebGLRenderer, scene: THREE.Scene, cx: number, w: number): string {
+export function storefrontPhoto(r: THREE.WebGLRenderer, scene: THREE.Scene, cx: number, w: number, before?: (cam: THREE.PerspectiveCamera) => void): string {
   const W = 480;
   const H = 270;
   const cam = new THREE.PerspectiveCamera(50, W / H, 0.1, 80);
   const dist = Math.max(8, w * 1.05);
   cam.position.set(cx, 1.9, Math.min(11, dist));
   cam.lookAt(cx, 2.5, 0);
+  cam.updateMatrixWorld();
+  before?.(cam);
   const rt = new THREE.WebGLRenderTarget(W, H, { colorSpace: THREE.SRGBColorSpace });
   const prev = r.getRenderTarget();
   r.setRenderTarget(rt);

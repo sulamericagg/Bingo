@@ -1,5 +1,7 @@
 /* ============================================================
  *  BLOOP PINK — ícones (SVG próprios, contorno escuro, cores fofas).
+ *  Toda cor chapada vira um degradê (luz de cima, à esquerda), igual aos do kit src/ui/hud3d:
+ *  quem desenha escreve só a cor do meio; o claro e o escuro são calculados em `ic()`.
  * ============================================================ */
 const K = '#3a0d2a';
 const sw = 'stroke="' + K + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
@@ -12,15 +14,15 @@ const P: Record<string, string> = {
   star: `<path d="M24 6l5.3 11 12 1.6-8.8 8.3 2.2 11.9L24 33.1l-10.7 5.7 2.2-11.9-8.8-8.3 12-1.6z" fill="#ffd34a" ${sw}/>`,
   tablet: `<rect x="8" y="7" width="32" height="34" rx="5" fill="#fff" ${sw}/><rect x="12" y="11" width="24" height="24" rx="2" fill="#ffc6de"/><path d="M15 17h12M15 22h18M15 27h8" stroke="#ff5fa2" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="38" r="1.6" fill="${K}"/>`,
   hand: `<path d="M17 25V12a3 3 0 0 1 6 0v10V9a3 3 0 0 1 6 0v13V12a3 3 0 0 1 6 0v15c0 9-5 14-12 14-5 0-8-3-10-7l-5-8a3 3 0 0 1 5-3z" fill="#ffd9c0" ${sw}/>`,
-  mop: `<path d="M30 6L19 30" stroke="#a8743a" stroke-width="4" stroke-linecap="round"/><path d="M10 30h18l4 10H8z" fill="#8fdcff" ${sw}/><path d="M12 34v5M17 34v5M22 34v5M27 34v5" stroke="#3a8ad8" stroke-width="2"/>`,
+  mop: `<path d="M33 5L20 28" stroke="${K}" stroke-width="8.5" stroke-linecap="round"/><path d="M33 5L20 28" stroke="#c98a48" stroke-width="4.4" stroke-linecap="round"/><path d="M12 27h18l5 15c-9 3-19 3-28 0z" fill="#8fdcff" ${sw}/><path d="M14 33l-2 9M20 33l-1 10M26 33l1 10" stroke="#3a8ad8" stroke-width="2.4" stroke-linecap="round"/><circle cx="40" cy="30" r="3" fill="#fff" ${sw}/>`,
   box: `<path d="M8 17l16-8 16 8v17l-16 8-16-8z" fill="#d9a865" ${sw}/><path d="M8 17l16 8 16-8M24 25v17" fill="none" ${sw}/><path d="M16 13l16 8" stroke="#f3e2c0" stroke-width="4"/>`,
   boxOpen: `<path d="M8 21l16 8 16-8v15l-16 8-16-8z" fill="#d9a865" ${sw}/><path d="M8 21l-4-7 16-6 4 7M40 21l4-7-16-6-4 7" fill="#e8bd80" ${sw}/><circle cx="20" cy="18" r="4" fill="#ff8cc0" ${sw}/><rect x="25" y="12" width="6" height="10" rx="2" fill="#c3a6ff" ${sw}/>`,
-  run: `<circle cx="29" cy="9" r="4.5" fill="#ffd34a" ${sw}/><path d="M18 20l8-4 6 8 7 2M26 16l-4 12-8 6M22 28l7 5-2 9" fill="none" ${sw}/>`,
-  drop: `<path d="M24 8v20M15 20l9 9 9-9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 8v20M15 20l9 9 9-9" fill="none" ${sw}/><rect x="10" y="34" width="28" height="6" rx="3" fill="#d9a865" ${sw}/>`,
+  run: `<path d="M5 17h8M3 24h7M5 31h6" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M5 17h8M3 24h7M5 31h6" stroke="#8fdcff" stroke-width="3.4" stroke-linecap="round"/><path d="M17 10l8 3c1 5 4 9 10 11l6 2c3 1 4 4 4 8H15c-2-8-2-16 2-24z" fill="#ff5fa2" ${sw}/><path d="M14 33h31c1 5-1 7-4 7H18c-3 0-4-3-4-7z" fill="#ffffff" ${sw}/><path d="M24 19l5-3M27 24l5-3" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M18 27c4 1 7 0 10-2" fill="none" stroke="#ffd0e4" stroke-width="3" stroke-linecap="round"/>`,
+  drop: `<path d="M19 4h10v11h7L24 28 12 15h7z" fill="#8fdcff" ${sw}/><path d="M9 31l15-5 15 5v8l-15 6-15-6z" fill="#d9a865" ${sw}/><path d="M9 31l15 5 15-5M24 36v9" fill="none" ${sw}/>`,
   check: `<path d="M10 25l9 9 19-20" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 25l9 9 19-20" fill="none" stroke="#2fa35a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
   close: `<path d="M13 13l22 22M35 13L13 35" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M13 13l22 22M35 13L13 35" stroke="#e8336f" stroke-width="4" stroke-linecap="round"/>`,
-  rotate: `<path d="M36 22a12 12 0 1 1-4-9" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M36 22a12 12 0 1 1-4-9" fill="none" ${sw}/><path d="M33 6v8h-8" fill="none" ${sw}/>`,
-  cart: `<path d="M5 9h6l5 21h21l4-15H13" fill="none" ${sw}/><circle cx="19" cy="37" r="3.5" fill="#fff" ${sw}/><circle cx="33" cy="37" r="3.5" fill="#fff" ${sw}/><path d="M15 15h24l-3 11H18z" fill="#ffc6de"/>`,
+  rotate: `<path d="M37 25a13 13 0 1 1-5-11" fill="none" stroke="${K}" stroke-width="10" stroke-linecap="round"/><path d="M37 25a13 13 0 1 1-5-11" fill="none" stroke="#6cc8ff" stroke-width="5" stroke-linecap="round"/><path d="M28 20l14 1-2-14z" fill="#6cc8ff" ${sw}/>`,
+  cart: `<path d="M4 8h6l6 23h21" fill="none" stroke="${K}" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 8h6l6 23h21" fill="none" stroke="#e4e9f0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 13h31l-5 15H16z" fill="#ff8cc0" ${sw}/><path d="M20 14l2 13M28 14v13M36 14l-2 13" stroke="#c2407c" stroke-width="2"/><circle cx="19" cy="39" r="4.5" fill="#5a5a66" ${sw}/><circle cx="34" cy="39" r="4.5" fill="#5a5a66" ${sw}/>`,
   sofa: `<rect x="7" y="20" width="34" height="14" rx="5" fill="#ff9ac4" ${sw}/><rect x="11" y="12" width="26" height="12" rx="5" fill="#ffc6de" ${sw}/><path d="M11 34v5M37 34v5" ${sw}/>`,
   paint: `<rect x="9" y="8" width="26" height="12" rx="4" fill="#ff8cc0" ${sw}/><path d="M35 14h4v9H24v6" fill="none" ${sw}/><rect x="20" y="29" width="8" height="12" rx="3" fill="#a8743a" ${sw}/>`,
   people: `<circle cx="17" cy="17" r="6" fill="#ffc6de" ${sw}/><circle cx="32" cy="19" r="5" fill="#c3a6ff" ${sw}/><path d="M6 38c0-8 5-12 11-12s11 4 11 12zM24 38c1-6 4-10 8-10s9 4 9 10z" fill="#ff8cc0" ${sw}/>`,
@@ -92,23 +94,24 @@ const P: Record<string, string> = {
   combo: `<path d="M26 4L10 27h12l-3 17 18-25H25z" fill="#ffd34a" ${sw}/>`,
   goal: `<circle cx="24" cy="24" r="17" fill="#fff" ${sw}/><circle cx="24" cy="24" r="11" fill="#ff8cc0" ${sw}/><circle cx="24" cy="24" r="5" fill="#fff" ${sw}/>`,
   wifiOff: `<path d="M8 19a23 23 0 0 1 32 0M14 26a14 14 0 0 1 20 0M20 32a6 6 0 0 1 8 0" fill="none" stroke="#bbb" stroke-width="3.5" stroke-linecap="round"/><path d="M10 9l28 30" stroke="#e8336f" stroke-width="4" stroke-linecap="round"/>`,
-  house: `<path d="M6 24L24 8l18 16" fill="none" ${sw}/><rect x="11" y="22" width="26" height="19" rx="2" fill="#ffc6de" ${sw}/><rect x="20" y="29" width="8" height="12" fill="#fff" ${sw}/>`,
+  house: `<rect x="10" y="20" width="28" height="22" rx="2" fill="#ffe9d2" ${sw}/><path d="M4 24L24 6l20 18-4 4L24 14 8 28z" fill="#ff5fa2" ${sw}/><rect x="19" y="28" width="10" height="14" rx="1.5" fill="#a8743a" ${sw}/><circle cx="26" cy="35" r="1.4" fill="#ffd34a"/>`,
   laptop: `<rect x="10" y="10" width="28" height="20" rx="2" fill="#fff" ${sw}/><rect x="13" y="13" width="22" height="14" fill="#ffc6de"/><path d="M5 34h38l-3 5H8z" fill="#ddd" ${sw}/>`,
   think: `<circle cx="28" cy="18" r="13" fill="#fff" ${sw}/><circle cx="13" cy="35" r="4" fill="#fff" ${sw}/><circle cx="7" cy="42" r="2.5" fill="#fff" ${sw}/><path d="M28 24l-5-5a3 3 0 0 1 5-3 3 3 0 0 1 5 3z" fill="#ff5fa2"/>`,
   stamp: `<rect x="9" y="30" width="30" height="9" rx="2" fill="#ff5fa2" ${sw}/><path d="M19 30v-8a5 5 0 1 1 10 0v8" fill="#ffc6de" ${sw}/><path d="M7 43h34" ${sw}/>`,
   speed: `<path d="M8 32a16 16 0 1 1 32 0" fill="none" ${sw}/><path d="M24 32l9-10" stroke="#e8336f" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="32" r="3" fill="${K}"/>`,
   conveyor: `<rect x="5" y="24" width="38" height="10" rx="5" fill="#888" ${sw}/><circle cx="11" cy="29" r="3" fill="#fff"/><circle cx="24" cy="29" r="3" fill="#fff"/><circle cx="37" cy="29" r="3" fill="#fff"/><rect x="14" y="12" width="12" height="12" fill="#d9a865" ${sw}/>`,
-  hammer: `<path d="M27 21L11 41" stroke="#a8743a" stroke-width="5" stroke-linecap="round"/><path d="M27 21L11 41" fill="none" ${sw}/><rect x="20" y="6" width="22" height="13" rx="3" fill="#8a96a8" ${sw} transform="rotate(38 31 12)"/>`,
+  hammer: `<path d="M27 21L11 41" stroke="${K}" stroke-width="9.5" stroke-linecap="round"/><path d="M27 21L11 41" stroke="#c98a48" stroke-width="5" stroke-linecap="round"/><rect x="19" y="5" width="24" height="15" rx="3.500" fill="#8a96a8" ${sw} transform="rotate(38 31 12)"/>`,
   bank: `<path d="M6 18L24 7l18 11z" fill="#c3d8ff" ${sw}/><path d="M11 20v14M19 20v14M29 20v14M37 20v14" stroke="${K}" stroke-width="4"/><rect x="6" y="35" width="36" height="6" rx="1.5" fill="#c3d8ff" ${sw}/><circle cx="24" cy="14" r="2.5" fill="#ffd34a"/>`,
   safe: `<rect x="7" y="8" width="34" height="32" rx="4" fill="#8a96a8" ${sw}/><circle cx="24" cy="24" r="8" fill="#dfe6f0" ${sw}/><path d="M24 18v6l4 3" stroke="${K}" stroke-width="2.6" stroke-linecap="round"/><path d="M12 40v3M36 40v3" ${sw}/>`,
   note: `<rect x="5" y="13" width="38" height="22" rx="3" fill="#9fe6a0" ${sw}/><circle cx="24" cy="24" r="6" fill="#d8f8d8" ${sw}/><path d="M10 18h4M34 30h4" stroke="${K}" stroke-width="2.4"/>`,
   pix: `<path d="M24 5l8 8-8 8-8-8zM24 27l8 8-8 8-8-8zM5 24l8-8 8 8-8 8zM27 24l8-8 8 8-8 8z" fill="#3ec9b4" ${sw}/>`,
+  eye: `<path d="M3 24C10 13 38 13 45 24 38 35 10 35 3 24z" fill="#ffffff" ${sw}/><circle cx="24" cy="24" r="8" fill="#8f6af0" ${sw}/><circle cx="24" cy="24" r="3.4" fill="${K}"/><circle cx="21" cy="21" r="2" fill="#fff"/>`,
   thief: `<circle cx="24" cy="22" r="14" fill="#c3a6ff" ${sw}/><rect x="10" y="17" width="28" height="8" rx="4" fill="#2a1a30"/><circle cx="18" cy="21" r="2.4" fill="#fff"/><circle cx="30" cy="21" r="2.4" fill="#fff"/><path d="M18 31q6-3 12 0" fill="none" ${sw}/><path d="M33 36l7 6" ${sw}/><rect x="34" y="38" width="9" height="7" rx="2" fill="#ff8cc0" ${sw}/>`,
   guard: `<circle cx="24" cy="26" r="14" fill="#ffd9c0" ${sw}/><path d="M9 18q15-12 30 0v3H9z" fill="#2c3e6a" ${sw}/><rect x="20" y="11" width="8" height="5" rx="1" fill="#ffd34a"/><rect x="13" y="22" width="9" height="5" rx="2" fill="#1a1a22"/><rect x="26" y="22" width="9" height="5" rx="2" fill="#1a1a22"/><path d="M22 24h4" stroke="#1a1a22" stroke-width="2"/><path d="M19 33q5 3 10 0" fill="none" ${sw}/>`,
   cctv: `<path d="M8 14l26 6-3 9-26-6z" fill="#dfe6f0" ${sw}/><circle cx="30" cy="24" r="2.5" fill="#e8336f"/><path d="M32 29l4 8h6" fill="none" ${sw}/>`,
   bed: `<rect x="5" y="24" width="38" height="10" rx="3" fill="#ffc6de" ${sw}/><rect x="7" y="17" width="12" height="8" rx="3" fill="#fff" ${sw}/><path d="M5 34v6M43 34v6M5 24V14" ${sw}/>`,
-  shower: `<path d="M12 42V12a6 6 0 0 1 12 0" fill="none" ${sw}/><path d="M18 14h14l-3 6H21z" fill="#c3d8ff" ${sw}/><path d="M22 25l-2 6M26 25v7M30 25l2 6M24 34l-1 5M29 34l1 5" stroke="#3a8ad8" stroke-width="2.6" stroke-linecap="round"/>`,
-  zzz: `<path d="M10 14h10L10 26h10M24 22h8l-8 10h8M34 8h6l-6 8h6" fill="none" stroke="#7a5ab8" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  shower: `<path d="M11 43V13a8 8 0 0 1 16-2" fill="none" stroke="${K}" stroke-width="7.5" stroke-linecap="round"/><path d="M11 43V13a8 8 0 0 1 16-2" fill="none" stroke="#dfe6f0" stroke-width="3.2" stroke-linecap="round"/><path d="M18 20a9 9 0 0 1 18 0z" fill="#c3d8ff" ${sw}/><path d="M21 26l-2 6M27 26v7M33 26l2 6M24 37l-1 5M31 37l1 5" stroke="#3a9ae8" stroke-width="3.4" stroke-linecap="round"/>`,
+  zzz: `<path d="M8 14h11L8 28h12M24 22h9l-9 11h10M34 7h7l-7 9h8" fill="none" stroke="${K}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 14h11L8 28h12M24 22h9l-9 11h10M34 7h7l-7 9h8" fill="none" stroke="#c3a6ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
   stink: `<path d="M14 40c-4-6 4-8 0-14s4-8 0-14M24 40c-4-6 4-8 0-14s4-8 0-14M34 40c-4-6 4-8 0-14s4-8 0-14" fill="none" stroke="#8ab83a" stroke-width="3.6" stroke-linecap="round"/>`,
   office: `<rect x="6" y="24" width="36" height="5" rx="1.5" fill="#c8a070" ${sw}/><path d="M10 29v12M38 29v12" ${sw}/><rect x="14" y="8" width="20" height="14" rx="2" fill="#fff" ${sw}/><path d="M18 18l4-4 3 3 5-5" fill="none" stroke="#2fa35a" stroke-width="2.6"/><path d="M24 22v2" ${sw}/>`,
   bolt: `<path d="M27 4L11 27h11l-3 17 18-24H26z" fill="#ffd34a" ${sw}/>`,
@@ -126,14 +129,43 @@ const P: Record<string, string> = {
   whistle: `<path d="M8 22h22a9 9 0 1 1-9 9H8z" fill="#ffd34a" ${sw}/><circle cx="30" cy="31" r="3" fill="${K}"/><path d="M36 14l4-4M40 20h4M30 10l1-5" stroke="${K}" stroke-width="2.6" stroke-linecap="round"/>`,
   alarm: `<path d="M14 36V24a10 10 0 0 1 20 0v12z" fill="#ff5a6e" ${sw}/><rect x="10" y="36" width="28" height="6" rx="2" fill="#5a5a66" ${sw}/><path d="M6 14l5 4M42 14l-5 4M24 4v6" stroke="#ffd34a" stroke-width="3.4" stroke-linecap="round"/>`,
   key: `<circle cx="16" cy="24" r="9" fill="#ffd34a" ${sw}/><circle cx="16" cy="24" r="3" fill="#fff" ${sw}/><path d="M25 24h17M36 24v7M41 24v5" ${sw}/>`,
-  stairs: `<path d="M6 40h9v-8h9v-8h9v-8h9V8" fill="none" ${sw}/><path d="M6 40h9v-8h9v-8h9v-8h9v24H6z" fill="#e8cfae"/>`,
+  stairs: `<path d="M5 42V34h10v-8h10v-8h10v-8h8v32z" fill="#e8b984" ${sw}/><path d="M7 34h8M17 26h8M27 18h8M37 10h6" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
   chores: `<path d="M14 40l14-28" stroke="#a8743a" stroke-width="4" stroke-linecap="round"/><path d="M8 36c4-4 10-3 14 1l-3 5H8z" fill="#ffd34a" ${sw}/><circle cx="34" cy="14" r="3" fill="#8fdcff"/><circle cx="38" cy="22" r="2.5" fill="#8fdcff"/>`,
   pallet: `<rect x="6" y="30" width="36" height="5" fill="#c8a070" ${sw}/><rect x="6" y="38" width="36" height="4" fill="#c8a070" ${sw}/><rect x="10" y="14" width="13" height="16" fill="#d9a865" ${sw}/><rect x="25" y="14" width="13" height="16" fill="#d9a865" ${sw}/>`,
 };
 
+/* ------- volume: a cor chapada do desenho vira degradê (criado uma vez por cor) ------- */
+let defs: Element | null = null;
+const made = new Set<string>();
+const shade = (h: string, k: number): string => {
+  const n = [0, 1, 2].map((i) => parseInt(h.length === 3 ? h[i] + h[i] : h.slice(i * 2, i * 2 + 2), 16));
+  // claro puxa para o creme; escuro puxa para o vinho do contorno (não fica cinza)
+  const to = k > 0 ? [255, 250, 240] : [70, 14, 56];
+  return `rgb(${n.map((v, i) => Math.round(v + (to[i] - v) * Math.abs(k))).join(' ')})`;
+};
+function vol(hex: string): string {
+  const h = hex.toLowerCase();
+  if (typeof document === 'undefined') return '#' + h;
+  if (!defs?.isConnected) {
+    // largura 0 (e não display:none): há navegador que ignora degradê de SVG escondido
+    const d = document.createElement('div');
+    d.setAttribute('aria-hidden', 'true');
+    d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+    d.innerHTML = '<svg width="0" height="0"><defs></defs></svg>';
+    document.body.appendChild(d);
+    defs = d.querySelector('defs');
+    made.clear();
+  }
+  if (!made.has(h)) {
+    made.add(h);
+    defs!.insertAdjacentHTML('beforeend', `<linearGradient id="pki-${h}" x1=".2" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${shade(h, 0.62)}"/><stop offset=".42" stop-color="#${h}"/><stop offset="1" stop-color="${shade(h, -0.3)}"/></linearGradient>`);
+  }
+  return `url(#pki-${h})`;
+}
+const INK = K.slice(1);
 /** ícone SVG por nome (tamanho em px) */
 export function ic(name: string, size = 28): string {
-  const p = P[name] ?? P.question;
+  const p = (P[name] ?? P.question).replace(/fill="#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})"/g, (m, h: string) => (h === INK || h.startsWith('1a') || h.startsWith('2a') ? m : `fill="${vol(h)}"`));
   return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true">${p}</svg>`;
 }
 export const HAS_ICON = (n: string) => n in P;

@@ -5,10 +5,13 @@
  * ============================================================ */
 import { RescueView } from './rescueview';
 import * as THREE from 'three';
+import { Campfire } from '../../3d/common/campfire';
+import { grainMat } from '../../3d/common/grain';
+import { HoverHighlight } from '../../3d/common/interact/highlight';
 import type { Tier } from '../../core/quality';
 import { Particles } from '../../3d/common/particles';
 import { SKINS } from '../../game/skins';
-import { BENCH_POS, CDEFS, CHEST_POS, CK, DAY_LEN, DUSK, FIRE_LV, FIRE_MAX_LV, ITEM, WORLD_R, CAMP_R, TAU } from './data';
+import { BENCH_POS, CDEFS, CHEST_POS, SEATS, SEAT_R, CK, DAY_LEN, DUSK, FIRE_LV, FIRE_MAX_LV, ITEM, WORLD_R, CAMP_R, TAU } from './data';
 import { heldKind } from './items';
 import { LootView } from './lootview';
 import { FpView } from './fpview';
@@ -16,19 +19,18 @@ import { fireLvLabel } from './hud';
 import type { Ev, Player, Sim } from './sim';
 import { NK, TK, treeR } from './world';
 import { ic } from './icons';
-import { VehView } from './vehview';
+import { VehiclesView } from './vehview';
 import { BuildView } from './build/view'; // BUILD
 // PAPER: Bloops 2D de papel (src/3d/paper) — opção "Personagem 2D" + chave PAPER_GAMES.noites
 import { PaperChar, mySpec, npcSpec, paperOn, specOf, type PaperTool } from '../../3d/paper';
 import { squad } from '../../party/squad';
-import { BlobShadows, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, leafCardMat, natureAnisotropy, natureLeafCards, natureMat, natureQ, type GrassSource } from '../../3d/nature';
+import { BlobShadows, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, setNaturePush, natureQ, type GrassSource } from '../../3d/nature';
 import {
   G,
   PB,
   benchGeo,
   bloopModel,
   chestGeo,
-  fireBaseGeo,
   glowMat,
   glowTex,
   hatMesh,
@@ -40,9 +42,9 @@ import {
   stumpGeo,
   structModel,
   toolMesh,
-  treeGeo,
+  treeSpec,
   vcMat,
-  wallTreeGeo,
+  WALL_TREE,
   type BloopRig,
 } from './models';
 
@@ -65,11 +67,31 @@ function vq(tier: Tier): VQ {
   ][tier];
 }
 
+const _box = new THREE.Box3();
+let RT: THREE.CanvasTexture | null = null;
+/** anel macio de destaque (some nas beiradas em vez de cortar) */
+function ringTex(): THREE.CanvasTexture {
+  if (RT) return RT;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const c = cv.getContext('2d')!;
+  const g = c.createRadialGradient(64, 64, 36, 64, 64, 63);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.55, 'rgba(255,255,255,.28)');
+  g.addColorStop(0.74, 'rgba(255,255,255,1)');
+  g.addColorStop(0.84, 'rgba(255,255,255,1)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  return (RT = new THREE.CanvasTexture(cv));
+}
 export interface Focus {
   x: number;
   z: number;
   r: number;
   col?: string;
+  /** contorno pequeno num pedaço do alvo (o banco da máquina, a caçamba) em vez do anel no chão */
+  box?: { x: number; y: number; z: number; s: [number, number, number]; yaw: number };
 }
 export interface Ghost {
   id: string;
@@ -207,23 +229,23 @@ export class View {
   private moon: THREE.Mesh;
   private sunDisc: THREE.Mesh;
   private ground: THREE.Mesh;
-  private trees: THREE.InstancedMesh[] = [];
-  private treeIdx: number[][] = [];
-  private farTrees: THREE.InstancedMesh[] = [];
-  private cards: THREE.InstancedMesh[] = [];
+  /** todas as árvores do mapa (níveis de detalhe, cartaz, sombra) e o número de cada uma */
+  private wood: Forest;
+  private treeId: number[] = [];
   private leafFx: LeafBurst;
-  private cardMat = leafCardMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 });
   private stumps: THREE.InstancedMesh;
   private nodes: THREE.InstancedMesh[] = [];
   private chests: THREE.InstancedMesh[] = [];
   private flames: THREE.Mesh[] = [];
-  private fireBase: THREE.Mesh;
+  private woodMat = grainMat('wood');
+  private fireBase: Campfire;
   private fireKey = '';
   private bench: THREE.Mesh;
   private benchLv = -1;
   private ring: THREE.Mesh;
   private decals: THREE.InstancedMesh;
   private focusRing: THREE.Mesh;
+  private focusBox: HoverHighlight;
   private ghost: THREE.Group = new THREE.Group();
   private ghostId = '';
   private ghostMat = new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: 0.5, depthWrite: false });
@@ -258,7 +280,7 @@ export class View {
   private storeKey = '';
   private shake = new Map<number, number>();
   private fireflies: THREE.Points;
-  private vv: VehView;
+  vv: VehiclesView;
   /** construção em grade (peças, fantasma, barras) */
   build: BuildView; // BUILD
   private lastBuild = { x: 1e9, z: 1e9, ver: -1, verC: -1, verS: -1 };
@@ -275,7 +297,6 @@ export class View {
   /** grama de lâminas (canteiros em volta da câmera) */
   private grass: GrassField;
   private blobs: BlobShadows;
-  private treeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 });
   /** nós de recurso: os que são planta trazem folha recortada; os demais caem no branco do atlas */
   private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3 });
 
@@ -349,40 +370,19 @@ export class View {
     this.ground = this.buildGround();
     sc.add(this.ground);
     // muralha de árvores escuras
-    const wall = new THREE.InstancedMesh(wallTreeGeo(), this.treeMat, 220);
+    // (as árvores todas moram na mesma mata: completa perto, simples no meio, cartaz de longe)
+    this.wood = new Forest(sc, r, tier, { models: 12, far: 135, wind: { amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 } }).auto(sc);
+    const wsp = this.wood.species(WALL_TREE, 1);
     for (let i = 0; i < 220; i++) {
       const a = (i / 220) * TAU + Math.sin(i * 7.1) * 0.01;
       const d = WORLD_R + 3 + (i % 3) * 3.5;
-      const s = 1 + ((i * 37) % 10) / 12;
-      wall.setMatrixAt(i, _m.compose(_v.set(Math.cos(a) * d, 0, Math.sin(a) * d), _q.identity(), _s.set(s, s * 1.3, s)));
+      this.wood.plant(wsp, Math.cos(a) * d, 0, Math.sin(a) * d, { s: 1.15 + ((i * 37) % 10) / 10 });
     }
-    sc.add(wall);
 
     // árvores e nós (instâncias)
     const W = sim.w;
-    for (let k = 0; k < 4; k++) {
-      const n = W.trees.filter((t) => t.k === k).length;
-      const im = new THREE.InstancedMesh(treeGeo(k as TK, tier === 0 ? 1 : 0), this.treeMat, Math.max(1, n));
-      im.count = 0;
-      im.frustumCulled = false;
-      sc.add(im);
-      this.trees.push(im);
-      this.treeIdx.push([]);
-      // cartões de folhas na borda das copas (Médio/Alto)
-      const cg = tier >= 2 ? natureLeafCards(im.geometry, 5, k + 3) : null;
-      const cm = new THREE.InstancedMesh(cg ?? new THREE.BufferGeometry(), this.cardMat, Math.max(1, n));
-      cm.count = 0;
-      cm.frustumCulled = false;
-      cm.visible = !!cg;
-      sc.add(cm);
-      this.cards.push(cm);
-      // longe: modelo leve (~70 tri)
-      const fm = new THREE.InstancedMesh(treeGeo(k as TK, 1), this.treeMat, Math.max(1, n));
-      fm.count = 0;
-      fm.frustumCulled = false;
-      sc.add(fm);
-      this.farTrees.push(fm);
-    }
+    const tsp = [0, 1, 2, 3].map((k) => this.wood.species(treeSpec(k as TK), tier >= 2 ? 2 : 1));
+    this.treeId = W.trees.map((t) => this.wood.plant(tsp[t.k], t.x, W.height(t.x, t.z) - 0.15, t.z, { s: t.s, rot: t.rot, lean: 0 }));
     this.stumps = new THREE.InstancedMesh(stumpGeo(), vcMat(), W.trees.length);
     this.stumps.count = 0;
     this.stumps.frustumCulled = false;
@@ -403,14 +403,16 @@ export class View {
     }
     // grama de lâminas na GPU (nível Mínimo: só o chão texturizado) + sombras de contato
     const nq = natureQ(tier);
-    this.grass = new GrassField(sc, this.grassSrc, nq.grass, { width: 1.7, height: 1.1 });
+    this.grass = new GrassField(sc, this.grassSrc, nq.grass, { width: 1.1, height: 0.95 });
+    // o capim fecha em volta do pé de cada árvore
+    this.grass.setAnchors(W.trees.map((t) => [t.x, t.z, 0.35 * t.s] as const));
     this.blobs = new BlobShadows(sc, 256, nq.blobAlpha);
     this.leafFx = new LeafBurst(sc, 160);
     this.leafFx.ground = (x, z) => this.sim.w.height(x, z);
 
     // fogueira
-    this.fireBase = new THREE.Mesh(fireBaseGeo(false, false), vcMat());
-    sc.add(this.fireBase);
+    this.fireBase = new Campfire({ level: sim.fire.lv, ring: sim.fire.ring, big: sim.fire.big, seats: SEATS, seatR: SEAT_R, detail: tier > 0 ? 2 : 1 });
+    sc.add(this.fireBase.group);
     const fm = [
       new THREE.MeshBasicMaterial({ color: '#ff5a1a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
       new THREE.MeshBasicMaterial({ color: '#ffb030', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
@@ -421,7 +423,7 @@ export class View {
       sc.add(f);
       this.flames.push(f);
     }
-    this.bench = new THREE.Mesh(benchGeo(1), vcMat());
+    this.bench = new THREE.Mesh(benchGeo(1), grainMat('wood'));
     this.bench.position.set(BENCH_POS[0], 0, BENCH_POS[1]);
     this.bench.rotation.y = -0.6;
     sc.add(this.bench);
@@ -440,8 +442,9 @@ export class View {
     this.decals.frustumCulled = false;
     this.decals.position.y = 0.04;
     sc.add(this.decals);
-    this.focusRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 40), new THREE.MeshBasicMaterial({ color: '#fff36b', fog: false, transparent: true }));
+    this.focusRing = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshBasicMaterial({ map: ringTex(), color: '#ffd34a', fog: false, transparent: true, depthWrite: false }));
     this.focusRing.rotation.x = -Math.PI / 2;
+    this.focusBox = new HoverHighlight(sc, wrap, '#ffd34a');
     this.focusRing.visible = false;
     sc.add(this.focusRing);
     sc.add(this.ghost);
@@ -456,7 +459,7 @@ export class View {
     this.embers = new Particles(160, true);
     this.embers.budget = this.q.particles;
     sc.add(this.embers.obj);
-    this.vv = new VehView(sc, sim, this.parts);
+    this.vv = new VehiclesView(sc, sim, this.parts);
     this.loot = new LootView(sc, sim);
     this.fp = new FpView(this.camera.aspect);
     // baú do acampamento
@@ -590,40 +593,18 @@ export class View {
     const W = s.w;
     const D = this.q.draw;
     const D2 = D * D;
-    const cnt = [0, 0, 0, 0];
-    const fcnt = [0, 0, 0, 0];
-    const near2 = (this.tierNow >= 3 ? 40 : this.tierNow === 2 ? 30 : 22) ** 2;
-    this.treeIdx.forEach((a) => (a.length = 0));
     let st = 0;
     this.blobs.begin();
     W.trees.forEach((t, i) => {
+      this.wood.setVisible(this.treeId[i], !s.treeT[i]);
       const dx = t.x - cx;
       const dz = t.z - cz;
       if (dx * dx + dz * dz > D2) return;
       const ty = W.height(t.x, t.z) - 0.15;
       if (!s.treeT[i] && dx * dx + dz * dz < 45 * 45) this.blobs.push(t.x, ty + 0.15, t.z, t.s * (t.k === TK.Pine ? 1.25 : 1.55));
-      _m.compose(_v.set(t.x, ty, t.z), _q.setFromAxisAngle(UP, t.rot), _s.set(t.s, t.s, t.s));
       if (s.treeT[i]) {
         this.stumps.setMatrixAt(st++, _m.compose(_v.set(t.x, ty, t.z), _q.setFromAxisAngle(UP, t.rot), _s.set(t.s * 0.9, (CUT_Y * t.s + 0.15) / 0.46, t.s * 0.9)));
-        return;
       }
-      if (dx * dx + dz * dz > near2) {
-        this.farTrees[t.k].setMatrixAt(fcnt[t.k]++, _m);
-        return;
-      }
-      this.trees[t.k].setMatrixAt(cnt[t.k], _m);
-      this.cards[t.k].setMatrixAt(cnt[t.k], _m);
-      this.treeIdx[t.k][cnt[t.k]++] = i;
-    });
-    this.trees.forEach((m, k) => {
-      m.count = cnt[k];
-      m.instanceMatrix.needsUpdate = true;
-      this.cards[k].count = cnt[k];
-      this.cards[k].instanceMatrix.needsUpdate = true;
-    });
-    this.farTrees.forEach((m, k) => {
-      m.count = fcnt[k];
-      m.instanceMatrix.needsUpdate = true;
     });
     this.stumps.count = st;
     this.stumps.instanceMatrix.needsUpdate = true;
@@ -661,7 +642,7 @@ export class View {
       if (!o) {
         const m = structModel(st.k);
         o = new THREE.Group();
-        o.add(new THREE.Mesh(m.geo, vcMat()));
+        o.add(new THREE.Mesh(m.geo, this.woodMat));
         if (m.glow) {
           const gm = new THREE.Mesh(m.glow, glowMat(m.glowCol ?? '#ffe680'));
           gm.name = 'glow';
@@ -778,13 +759,24 @@ export class View {
       r.walk += dt * Math.min(mv, 7) * 2.2;
       const bob = mv > 0.4 ? Math.abs(Math.sin(r.walk)) * 0.12 : Math.sin(this.time * 2.4) * 0.02;
       const vh = p.seat >= 0 ? s.vehView.find((q) => q.id === p.seat) : undefined;
-      const gy = vh ? vh.y - 0.1 : s.w.height(p.x, p.z);
-      g.position.set(p.x, (vh ? 0 : bob) + gy, p.z);
-      g.rotation.y = p.lightOn ? p.aim : p.yaw;
+      const seat = vh ? s.seatAt({ ...vh, b: this.vv.smooth(vh.id) ?? vh.b }, p.id) : null;
+      const gy = seat ? seat.y : s.w.height(p.x, p.z);
+      if (seat && vh) {
+        // sentado: acompanha o balanço da máquina
+        const b = this.vv.smooth(vh.id) ?? vh.b;
+        const k = seat.body * 7;
+        g.position.set(seat.x, seat.y, seat.z);
+        g.quaternion.set(b[k + 3], b[k + 4], b[k + 5], b[k + 6]);
+        const own = Math.atan2(2 * (g.quaternion.x * g.quaternion.z + g.quaternion.w * g.quaternion.y), 1 - 2 * (g.quaternion.x ** 2 + g.quaternion.y ** 2));
+        g.rotateY(seat.yaw - own);
+      } else {
+        g.position.set(p.x, bob + gy, p.z);
+        g.rotation.set(0, p.lightOn ? p.aim : p.yaw, 0);
+      }
       g.visible = true;
       g.scale.setScalar(vh ? 0.75 : 1);
       r.shadow.position.set(p.x, gy + 0.03, p.z);
-      r.shadow.visible = g.visible;
+      r.shadow.visible = g.visible && !vh;
       r.rig.feet[0].position.z = 0.05 + (mv > 0.4 ? Math.sin(r.walk) * 0.15 : 0);
       r.rig.feet[1].position.z = 0.05 - (mv > 0.4 ? Math.sin(r.walk) * 0.15 : 0);
       // desmaiado: achatado e dormindo
@@ -1058,19 +1050,16 @@ export class View {
       this.grass.invalidateAll();
     }
     this.grass.update(camX, 0, camZ, me ? me.x : 0, me ? me.z : 0, me ? 0.7 : 0);
+    // o mato abre para os outros jogadores também (até 4 corpos)
+    let np = 0;
+    for (const p of s.players) if (p !== me && np < 4) setNaturePush(np++, p.x, s.w.height(p.x, p.z), p.z, 0.7);
+    while (np < 4) setNaturePush(np++, 0, 0, 0, 0);
     // árvores tremendo
     for (const [i, t] of this.shake) {
       const tr = s.w.trees[i];
-      const k = tr.k;
-      const ii = this.treeIdx[k].indexOf(i);
       const nt = t - dt;
-      if (ii >= 0) {
-        const a = nt > 0 ? Math.sin(nt * 60) * 0.05 * nt * 3 : 0;
-        this.trees[k].setMatrixAt(ii, _m.compose(_v.set(tr.x, s.w.height(tr.x, tr.z) - 0.15, tr.z), _q.setFromAxisAngle(UP, tr.rot).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), a)), _s.setScalar(tr.s)));
-        this.trees[k].instanceMatrix.needsUpdate = true;
-        this.cards[k].setMatrixAt(ii, _m);
-        this.cards[k].instanceMatrix.needsUpdate = true;
-      }
+      const a = nt > 0 ? Math.sin(nt * 60) * 0.05 * nt * 3 : 0;
+      this.wood.field.setMatrix(this.treeId[i], _m.compose(_v.set(tr.x, s.w.height(tr.x, tr.z) - 0.15, tr.z), _q.setFromAxisAngle(UP, tr.rot).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), a)), _s.setScalar(tr.s)));
       if (nt <= 0) this.shake.delete(i);
       else this.shake.set(i, nt);
     }
@@ -1086,7 +1075,7 @@ export class View {
     this.loot.night = 1 - this.sunAmt;
     this.loot.update(dt, camX, camZ, this.q.draw);
     this.updCreatures(dt);
-    this.vv.update(dt, 1 - this.sunAmt);
+    this.vv.update(dt, 1 - this.sunAmt, this.camera.position);
     this.build.update(dt, this.camera, me ? me.x : camX, me ? me.z : camZ); // BUILD
 
     this.rescueV.update(dt);
@@ -1130,13 +1119,21 @@ export class View {
 
     // foco (contorno pulsante no que dá para usar)
     const fr = this.focusRing;
-    fr.visible = !!focus;
-    if (focus) {
-      const k = 1 + Math.sin(this.time * 6) * 0.08;
+    fr.visible = !!focus && !focus.box;
+    const fb = focus?.box;
+    if (fb) {
+      _box.min.set(fb.x - fb.s[0] / 2, fb.y - fb.s[1] / 2, fb.z - fb.s[2] / 2);
+      _box.max.set(fb.x + fb.s[0] / 2, fb.y + fb.s[1] / 2, fb.z + fb.s[2] / 2);
+      this.focusBox.show(_box, '');
+      this.focusBox.line.rotation.y = fb.yaw;
+      this.focusBox.frame(this.camera, 1, 1, this.time);
+    } else this.focusBox.hide();
+    if (focus && !fb) {
+      const k = 1 + Math.sin(this.time * 6) * 0.05;
       fr.position.set(focus.x, s.w.height(focus.x, focus.z) + 0.08, focus.z);
-      fr.scale.setScalar(focus.r * k);
+      fr.scale.setScalar(Math.min(focus.r, 0.85) * k);
       (fr.material as THREE.MeshBasicMaterial).color.set(focus.col ?? '#fff36b');
-      (fr.material as THREE.MeshBasicMaterial).opacity = 0.65 + Math.sin(this.time * 6) * 0.3;
+      (fr.material as THREE.MeshBasicMaterial).opacity = 0.7 + Math.sin(this.time * 6) * 0.2;
     }
     // fantasma de construção
     if (ghost) {
@@ -1215,13 +1212,13 @@ export class View {
     const fk = (s.fire.ring ? 'r' : '') + (s.fire.big ? 'b' : '');
     if (fk !== this.fireKey) {
       this.fireKey = fk;
-      this.fireBase.geometry.dispose();
-      this.fireBase.geometry = fireBaseGeo(s.fire.ring, s.fire.big);
+      this.fireBase.rebuild({ level: s.fire.lv, ring: s.fire.ring, big: s.fire.big });
     }
     // chamas: maiores por nível, encolhem quando o tempo acaba, e "acendem" quando algo cai no fogo
     const lowK = Math.min(1, left / 60);
     const fs = fr > 0 ? (0.35 + 0.75 * Math.sqrt(lowK)) * (0.7 + s.fire.lv * 0.3) * (s.fire.big ? 1.2 : 1) * (1 + Math.min(1, s.fire.flare) * 0.3) : 0.0001;
     this.updFireSign();
+    this.fireBase.update(this.time, fr > 0 ? 0.4 + 0.6 * lowK : 0);
     this.flames.forEach((f, i) => {
       const w = [1, 0.7, 0.4][i];
       const h = [1.8, 1.4, 0.9][i] * Math.pow(fs, 0.65) * (1 + Math.sin(this.time * (9 + i * 3) + i) * 0.12);
@@ -1313,8 +1310,7 @@ export class View {
       let f = this.falls.get(fe.id);
       const t = s.w.trees[fe.i];
       if (!f) {
-        const m = new THREE.Mesh(this.trees[t.k].geometry, this.trees[t.k].material as THREE.Material);
-        if (this.cards[t.k].visible) m.add(new THREE.Mesh(this.cards[t.k].geometry, this.cardMat));
+        const m = new THREE.Mesh(this.wood.geometryOf(this.treeId[fe.i]), this.wood.mat);
         // gira no entalhe (o toco fica embaixo); o tronco começa no corte
         m.position.set(t.x, s.w.height(t.x, t.z) - 0.15 + CUT_Y * t.s, t.z);
         m.scale.setScalar(t.s);
@@ -1361,7 +1357,7 @@ export class View {
   /** raio real do tronco na altura do corte (medido na malha de cada tipo) */
   private trunkR(k: number): number {
     if (this.trunkRs[k]) return this.trunkRs[k];
-    const pa = this.trees[k].geometry.getAttribute('position');
+    const pa = this.wood.geometryOf(this.treeId[this.sim.w.trees.findIndex((t) => t.k === k)]).getAttribute('position');
     let sum = 0;
     let n = 0;
     for (let i = 0; i < pa.count; i++) {
@@ -1626,6 +1622,35 @@ export class View {
     this.camera.lookAt(x, y + 1.3, z);
   }
 
+  /** a máquina bateu nesta árvore */
+  shakeTree(i: number, k: number): void {
+    this.shake.set(i, 0.2 + k * 0.4);
+  }
+  /** câmera atrás da máquina: mais longe para as grandes, sobe com o morro e não entra no chão */
+  placeDrive(b: number[], id: number, len: number, dt: number): void {
+    const cp = Math.cos(this.camPitch);
+    const dist = 2.1 + len * 0.86;
+    const c = this.camera;
+    const x = b[0];
+    const y = b[1] + 1.15;
+    const z = b[2];
+    const tx = x - Math.sin(this.camYaw) * cp * dist;
+    const tz = z - Math.cos(this.camYaw) * cp * dist;
+    const ty = Math.max(this.sim.w.height(tx, tz) + 0.7, y + Math.sin(this.camPitch * 0.72) * dist + 0.25);
+    // o giro é macio; a distância não estica com a velocidade
+    if (this.drvId !== id) {
+      this.drvId = id;
+      this.drvOff.set(tx - x, ty - y, tz - z);
+    }
+    this.drvOff.lerp(_v.set(tx - x, ty - y, tz - z), 1 - Math.exp(-dt * 9));
+    const sh = this.fp.shake;
+    c.position.set(x + this.drvOff.x + (Math.random() - 0.5) * sh * 0.3, y + this.drvOff.y + (Math.random() - 0.5) * sh * 0.3, z + this.drvOff.z);
+    // olha um pouco à frente: a máquina fica no terço de baixo e o caminho aparece
+    c.lookAt(x + Math.sin(this.camYaw) * 1.4, y + 0.45, z + Math.cos(this.camYaw) * 1.4);
+  }
+  private drvId = -1;
+  private drvOff = new THREE.Vector3();
+
   render(): void {
     this.renderer.render(this.scene, this.camera);
     if (this.firstPerson) this.fp.render(this.renderer);
@@ -1646,6 +1671,7 @@ export class View {
     this.rescueV.dispose();
     this.grass.dispose();
     this.blobs.dispose();
+    this.wood.dispose();
     this.leafFx.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;

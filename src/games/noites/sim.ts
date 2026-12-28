@@ -3,6 +3,7 @@
  *  Sem three nem DOM: o host avança tudo e manda instantâneos;
  *  convidados só aplicam (e movem o próprio boneco).
  * ============================================================ */
+import { CAMP_SOLID } from './vehicles';
 import { Rescue } from './rescue';
 import {
   BENCH_BABIES,
@@ -41,7 +42,9 @@ import {
 } from './data';
 import { addTo, bestAxe, capSlots, countOf, fitSlots, heldKind, isRes, packSlots, roomFor, stackMax, takeFrom, unpackSlots, type Slots } from './items';
 import { NODE_GIVES, NODE_R, NODE_REGROW, NK, World, treeR } from './world';
-import { ENERGY_PER, Vehicles, stats, validDesign, type VDesign } from './vehicles';
+import * as THREE from 'three';
+import { ready, toWire, type Design } from '../../3d/builder';
+import { ENERGY_PER, FUEL_ITEM, info, validDesign, Vehicles, vGap, vPoint, vPush, vYaw } from './vehicles';
 import { BuildState, type BuildAction } from './build/state'; // BUILD
 
 /** estoque do acampamento (baú): qualquer item → quantidade */
@@ -184,6 +187,8 @@ export interface Ev {
   /** ângulo (queda, entalhe) */
   a?: number;
   y?: number;
+  /** máquina */
+  v?: number;
 }
 
 export interface Baby {
@@ -238,7 +243,8 @@ export type Action =
   | { a: 'clue'; i: number }
   | { a: 'puz'; i: number; s: number }
   | { a: 'busy' }
-  | { a: 'vbuild'; d: VDesign }
+  | { a: 'vbuild'; d: unknown; v?: number }
+  | { a: 'vact'; id: number; on: boolean }
   | { a: 'venter'; v: number }
   | { a: 'vexit' }
   | { a: 'vload'; v: number }
@@ -248,20 +254,27 @@ export type Action =
 
 export interface VehView {
   id: number;
+  /** chave do projeto em Sim.designs */
   dk: string;
   x: number;
   y: number;
   z: number;
-  q: [number, number, number, number];
+  /** 7 números por corpo: origem do projeto (x,y,z) e giro (x,y,z,w) */
+  b: number[];
   fuel: number;
   driver: string;
   riders: string[];
-  spin: number;
   steer: number;
-  logs: number[];
   speed: number;
+  logs: number;
+  /** comandos ligados */
+  on: number[];
+  /** cabo do guincho até (x,y,z) */
+  rope: [number, number, number] | null;
+  owner: string;
 }
 
+const SEAT = new THREE.Vector3();
 export interface LightSrc {
   x: number;
   z: number;
@@ -382,10 +395,8 @@ export class Sim {
   /** espelho dos veículos para convidados/vista */
   vehView: VehView[] = [];
   looseView: { id: number; x: number; z: number }[] = [];
-  designs = new Map<string, VDesign>();
+  designs = new Map<string, Design>();
   verVeh = 0;
-  /** nível de qualidade do host (limita toras físicas) */
-  logCap = 40;
   /** construção em grade (cercas, muros, portões...) — src/games/noites/build */
   build: BuildState = new BuildState(this); // BUILD
   /** resgate: lobos, pistas e jaulas */
@@ -450,14 +461,15 @@ export class Sim {
     this.players.push(p);
     return p;
   }
-  removePlayer(id: string): void {
+  /** `keep`: caiu a internet e as coisas estão guardadas para a volta (não vão para o baú, senão dobrariam) */
+  removePlayer(id: string, keep = false): void {
     const p = this.players.find((q) => q.id === id);
     if (!p) return;
     if (p.carry >= 0) this.dropBaby(p);
     if (p.seat >= 0) this.veh?.exit(p);
     this.unhaul(p);
     // o que estava na mochila vai para o baú (ninguém perde nada por cair a conexão)
-    for (const s of p.slots) if (s) this.addStash(s.id, s.n);
+    if (!keep) for (const s of p.slots) if (s) this.addStash(s.id, s.n);
     this.players = this.players.filter((q) => q !== p);
   }
   player(id: string): Player | undefined {
@@ -637,7 +649,7 @@ export class Sim {
         x = (x / fd) * (1.1 + r);
         z = (z / fd) * (1.1 + r);
       }
-      for (const [px, pz, pr] of [[CHEST_POS[0], CHEST_POS[1], 0.75]] as const) {
+      for (const [px, pz, pr] of CAMP_SOLID) {
         const dx = x - px;
         const dz = z - pz;
         const dd = Math.hypot(dx, dz);
@@ -654,7 +666,10 @@ export class Sim {
         z = BENCH_POS[1] + (bz / bd) * (0.9 + r);
       }
     }
-    if (this.veh) [x, z] = this.veh.collide(x, z, r);
+    for (const v of this.vehView) {
+      const d0 = this.designs.get(v.dk);
+      if (d0) [x, z] = vPush(v, d0, x, z, r, this.w.height(x, z));
+    }
     [x, z] = this.build.collide(x, z, r); // BUILD
     const d = Math.hypot(x, z);
     if (d > WORLD_R - 1) {
@@ -724,10 +739,10 @@ export class Sim {
       case 'relight':
         return this.relight(p);
       case 'vbuild':
-        return this.vBuild(p, A.d);
+        return this.vBuild(p, A.d, A.v);
       case 'venter': {
         const v = this.veh?.get(A.v);
-        if (!v || p.seat >= 0 || Math.hypot(v.x - p.x, v.z - p.z) > v.st.lt / 2 + 3) return;
+        if (!v || p.seat >= 0 || this.vehGap(v.id, p) > 3) return;
         if (p.carry >= 0) return void this.ev('need', { p: p.id, i: 'carry' });
         this.unhaul(p);
         if (this.veh!.enter(p, v)) this.ev('venter', { p: p.id, n: v.id });
@@ -737,9 +752,14 @@ export class Sim {
       case 'vexit':
         if (p.seat >= 0) this.veh?.exit(p);
         return;
+      case 'vact': {
+        const v = p.seat >= 0 ? this.veh?.get(p.seat) : undefined;
+        if (v && v.driver === p.id) this.veh!.act(v, A.id | 0, !!A.on, this.vev);
+        return;
+      }
       case 'vload': {
         const v = this.veh?.get(A.v);
-        if (!v || Math.hypot(v.x - p.x, v.z - p.z) > v.st.lt / 2 + 3) return;
+        if (!v || this.vehGap(v.id, p) > 3) return;
         const n = this.veh!.addLogs(v, countOf(p.slots, 'wood'));
         if (n) {
           takeFrom(p.slots, 'wood', n);
@@ -754,6 +774,10 @@ export class Sim {
         if (!v || v.driver || !this.nearGarage(v.x, v.z, 8)) return;
         this.veh!.remove(v);
         this.verVeh++;
+        // desmontar devolve as peças
+        for (const k in v.I.cost) this.addStash(k, v.I.cost[k] ?? 0);
+        if (v.logs) this.addStash('wood', v.logs);
+        this.mirrorVeh();
         this.ev('vstore', { p: p.id, x: v.x, z: v.z });
         return;
       }
@@ -1146,10 +1170,15 @@ export class Sim {
     const ax = bestAxe(p.slots.slice(0, HOT));
     if (p.swing > 0.1) return;
     p.swing = Math.min(0.35, ax.cd * 0.7);
-    const side = this.treeSide.get(i) ?? Math.atan2(p.x - t.x, p.z - t.z);
+    this.chopTree(i, ax.pow, p.x, p.z, p.id);
+  }
+  /** golpe (ou serra) vindo de (x,z) */
+  chopTree(i: number, pow: number, x: number, z: number, pid: string): void {
+    const t = this.w.trees[i];
+    const side = this.treeSide.get(i) ?? Math.atan2(x - t.x, z - t.z);
     this.treeSide.set(i, side);
-    const h = (this.treeHit.get(i) ?? 0) + ax.pow;
-    this.ev('chop', { x: t.x, z: t.z, p: p.id, n: i, a: side, y: Math.min(1, h / t.hp) });
+    const h = (this.treeHit.get(i) ?? 0) + pow;
+    this.ev('chop', { x: t.x, z: t.z, p: pid, n: i, a: side, y: Math.min(1, h / t.hp) });
     if (h < t.hp) {
       this.treeHit.set(i, h);
       this.verTrees++;
@@ -1160,10 +1189,10 @@ export class Sim {
     this.treeT[i] = this.night + 2;
     this.verTrees++;
     // cai para longe de quem cortou, girando no entalhe
-    const a = Math.atan2(t.x - p.x, t.z - p.z);
+    const a = Math.atan2(t.x - x, t.z - z);
     this.felled.push({ id: this.nextId++, i, a, hp: Math.round(1 + t.s * 1.5), age: 0 });
     this.verLoot++;
-    this.ev('fell', { x: t.x, z: t.z, p: p.id, n: i, a });
+    this.ev('fell', { x: t.x, z: t.z, p: pid, n: i, a });
   }
   /** bate na árvore caída: vira toras e galhos (às vezes maçã, semente, seiva) */
   hitLog(p: Player, id: number): void {
@@ -1177,8 +1206,22 @@ export class Sim {
     const ax = bestAxe(p.slots.slice(0, HOT));
     if (p.swing > 0.1) return;
     p.swing = Math.min(0.35, ax.cd * 0.7);
-    f.hp -= Math.max(1, ax.pow * 0.75);
-    this.ev('logchop', { x: mx, z: mz, p: p.id, n: f.id });
+    this.chopLog(f, Math.max(1, ax.pow * 0.75), p.id);
+  }
+  /** distância de (x,z) ao tronco caído */
+  logGap(f: Felled, x: number, z: number): number {
+    const t = this.w.trees[f.i];
+    const h = 4.6 * t.s * 0.85;
+    const k = Math.max(0, Math.min(h, (x - t.x) * Math.sin(f.a) + (z - t.z) * Math.cos(f.a)));
+    return Math.hypot(t.x + Math.sin(f.a) * k - x, t.z + Math.cos(f.a) * k - z);
+  }
+  chopLog(f: Felled, pow: number, pid: string, _machine = false): void {
+    const t = this.w.trees[f.i];
+    const h = 4.6 * t.s;
+    const mx = t.x + Math.sin(f.a) * h * 0.4;
+    const mz = t.z + Math.cos(f.a) * h * 0.4;
+    f.hp -= pow;
+    this.ev('logchop', { x: mx, z: mz, p: pid, n: f.id });
     if (f.hp > 0) return;
     this.felled = this.felled.filter((q) => q !== f);
     this.verLoot++;
@@ -1191,12 +1234,12 @@ export class Sim {
     const V = this.veh;
     if (V) {
       for (const v of V.list) {
-        if (!v.st.cap || v.logs.length >= v.st.cap) continue;
-        if (Math.hypot(v.x - t.x, v.z - t.z) > (v.d.winch ? 15 : 8)) continue;
+        if (v.logs >= v.I.spec.cap) continue;
+        if (Math.hypot(v.x - t.x, v.z - t.z) > 9) continue;
         const n = V.addLogs(v, g.wood ?? 0);
         if (n) {
           g.wood = (g.wood ?? 0) - n;
-          this.ev('vlog', { x: t.x, z: t.z, n, p: p.id, i: v.d.winch ? 'winch' : '' });
+          this.ev('vlog', { x: t.x, z: t.z, n, p: pid, i: '' });
         }
         break;
       }
@@ -1213,7 +1256,7 @@ export class Sim {
         this.spawnLoot(id2, 1, x, gy(x, z), z, Math.sin(sa) * 1.2, 3 + this.r() * 2, Math.cos(sa) * 1.2, k * 0.04);
       }
     }
-    this.ev('split', { x: mx, z: mz, p: p.id, n: f.i, a: f.a });
+    this.ev('split', { x: mx, z: mz, p: pid, n: f.i, a: f.a });
   }
   takeNode(p: Player, i: number): void {
     const n = this.w.nodes[i];
@@ -1441,49 +1484,91 @@ export class Sim {
   ensureVeh(): Vehicles {
     if (!this.veh) {
       this.veh = new Vehicles(this);
-      this.veh.maxLogs = this.logCap;
       this.vehLights = () => this.veh!.lights();
     }
     return this.veh;
   }
+  /** eventos que saem das máquinas */
+  private vev = (k: string, o: Record<string, unknown>): void => {
+    if (k === 'unload') this.addStash('wood', o.n as number);
+    this.ev(k, o as Omit<Ev, 's' | 'k'>);
+  };
   nearGarage(x: number, z: number, d = 6): { x: number; z: number; r: number } | null {
     return this.structs.find((q) => q.k === 'garage' && Math.hypot(q.x - x, q.z - z) < d) ?? null;
   }
-  vBuild(p: Player, d0: VDesign): void {
+  /** distância do jogador até a máquina */
+  vehGap(id: number, p: { x: number; z: number }): number {
+    const v = this.vehView.find((q) => q.id === id);
+    const d = v && this.designs.get(v.dk);
+    return v && d ? vGap(v, d, p.x, p.z) : 1e9;
+  }
+  /** máquina parada na garagem (para editar) */
+  parked(x: number, z: number, d = 9): VehView | undefined {
+    return this.vehView.filter((v) => !v.driver && Math.hypot(v.x - x, v.z - z) < d).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+  }
+  /** todo acampamento novo já tem um carrinho de pedal esperando */
+  gift(): void {
+    const V = this.ensureVeh();
+    const d = validDesign(toWire(ready('kart')!));
+    if (!d || V.list.length) return;
+    const [x, z] = V.freeSpot(5.5, 6.5, 1.8);
+    V.spawn(d, x, z, V.openYaw(x, z), '');
+    this.mirrorVeh();
+  }
+  /** o que falta pagar: projeto novo menos as peças da máquina que está sendo mexida */
+  vBill(d: Design, edit?: number): Bag {
+    const c: Bag = { ...info(d).cost };
+    const v = edit === undefined ? undefined : this.vehView.find((q) => q.id === edit);
+    const old = v && this.designs.get(v.dk);
+    if (old) for (const k in info(old).cost) c[k] = (c[k] ?? 0) - (info(old).cost[k] ?? 0);
+    return c;
+  }
+  vBuild(p: Player, d0: unknown, edit?: number): void {
     const d = validDesign(d0);
     if (!d) return;
-    const g = this.nearGarage(p.x, p.z);
+    const g = this.nearGarage(p.x, p.z, 8);
     if (!g) return void this.ev('need', { p: p.id, i: 'garage' });
-    const st = stats(d);
-    if (this.bench < st.bench) return void this.ev('need', { p: p.id, i: 'tier' });
-    if ((this.veh?.list.length ?? 0) >= 6) return void this.ev('need', { p: p.id, i: 'space' });
-    for (const k in st.cost) if (this.avail(k, p) < (st.cost[k as Res] ?? 0)) return void this.ev('need', { p: p.id, i: k });
-    for (const k in st.cost) this.spend(k, st.cost[k as Res] ?? 0, p);
+    const I = info(d);
+    if (this.bench < I.bench) return void this.ev('need', { p: p.id, i: 'tier' });
     const V = this.ensureVeh();
+    const old = edit === undefined ? undefined : V.get(edit);
+    if (old && (old.driver || Math.hypot(old.x - g.x, old.z - g.z) > 12)) return;
+    if (!old && V.list.length >= 6) return void this.ev('need', { p: p.id, i: 'space' });
+    const cost = this.vBill(d, old?.id);
+    for (const k in cost) if ((cost[k] ?? 0) > 0 && this.avail(k, p) < cost[k]!) return void this.ev('need', { p: p.id, i: k });
+    for (const k in cost) {
+      const n = cost[k] ?? 0;
+      if (n > 0) this.spend(k, n, p);
+      else if (n < 0) this.addStash(k, -n);
+    }
+    if (old) {
+      V.rebuild(old, d);
+      this.mirrorVeh();
+      return this.ev('vbuild', { p: p.id, x: old.x, z: old.z, n: old.id, i: d.id });
+    }
     const dl = Math.hypot(g.x, g.z) || 1;
-    const k = dl > 9 ? -4.5 : 4.5;
-    const x = g.x + (g.x / dl) * k;
-    const z = g.z + (g.z / dl) * k;
-    this.designs.set(d.id + '@' + p.id, d);
-    const v = V.spawn(d, x, z, Math.atan2(g.x, g.z) + Math.PI / 2, p.id);
-    v.d = d;
-    this.verVeh++;
+    // ao lado da garagem, sem ficar entre ela e a fogueira
+    const [x, z] = V.freeSpot(g.x - (g.z / dl) * 5, g.z + (g.x / dl) * 5, Math.max(2, (I.z1 - I.z0) / 2));
+    const v = V.spawn(d, x, z, V.openYaw(x, z), p.id);
+    this.mirrorVeh();
     this.ev('vbuild', { p: p.id, x, z, n: v.id, i: d.id });
   }
   vFuel(p: Player, vid: number): void {
     const v = this.veh?.get(vid);
-    if (!v || Math.hypot(v.x - p.x, v.z - p.z) > v.st.lt / 2 + 3) return;
-    const e = v.st.energy;
+    if (!v || this.vehGap(vid, p) > 3) return;
+    const S = v.I.spec;
+    const e = FUEL_ITEM[S.energy];
     if (!e) return void this.ev('need', { p: p.id, i: 'have' });
-    if (Math.hypot(v.x, v.z) > CAMP_R + 8 && !this.nearGarage(v.x, v.z, 10)) return void this.ev('need', { p: p.id, i: 'camp' });
     const per = ENERGY_PER[e] ?? 15;
+    // longe do acampamento só vale o que está na mochila
+    const far = Math.hypot(v.x, v.z) > CAMP_R + 8 && !this.nearGarage(v.x, v.z, 10);
     let n = 0;
-    while (v.fuel + per <= v.st.fuelCap + per * 0.5 && v.fuel < v.st.fuelCap) {
-      if (!this.spend(e, 1, p)) break;
-      v.fuel = Math.min(v.st.fuelCap, v.fuel + per);
+    while (v.fuel + per <= S.fuelCap + per * 0.5 && v.fuel < S.fuelCap) {
+      if (far ? !takeFrom(p.slots, e, 1) : !this.spend(e, 1, p)) break;
+      v.fuel = Math.min(S.fuelCap, v.fuel + per);
       n++;
     }
-    this.ev(n ? 'vfuel' : 'need', { p: p.id, i: n ? e : e, n, x: v.x, z: v.z });
+    this.ev(n ? 'vfuel' : 'need', { p: p.id, i: e, n, x: v.x, z: v.z });
   }
   /** motorista manda acelerador/direção */
   drive(pid: string, thr: number, steer: number): void {
@@ -1496,24 +1581,20 @@ export class Sim {
   private stepVeh(dt: number): void {
     const V = this.veh;
     if (!V) return;
-    const evf = (k: string, o: Record<string, unknown>) => {
-      if (k === 'unload') this.addStash('wood', o.n as number);
-      this.ev(k, o as Omit<Ev, 's' | 'k'>);
-    };
-    V.step(dt, evf);
-    V.bump(evf);
+    V.step(dt, this.vev);
+    V.bump(this.vev);
+    this.mirrorVeh();
     for (const p of this.players) {
       if (p.seat < 0) continue;
-      const v = V.get(p.seat);
+      const v = this.vehView.find((q) => q.id === p.seat);
       if (!v) {
         p.seat = -1;
         continue;
       }
-      const i = v.driver === p.id ? 0 : 1 + v.riders.indexOf(p.id);
-      const [x, , z] = V.seatPos(v, i);
-      p.x = x;
-      p.z = z;
-      p.yaw = p.aim = V.yaw(v);
+      const s = this.seatAt(v, p.id);
+      p.x = s.x;
+      p.z = s.z;
+      p.yaw = p.aim = s.yaw;
     }
     // toras soltas: pega sozinho ao passar perto
     if (V.loose.length) {
@@ -1531,7 +1612,16 @@ export class Sim {
         V.ver++;
       }
     }
-    this.mirrorVeh();
+  }
+  /** assento de alguém: ponto no mundo e rumo (host e convidado) */
+  seatAt(v: VehView, pid: string): { x: number; y: number; z: number; yaw: number; body: number } {
+    const d = this.designs.get(v.dk);
+    const S = d && info(d).spec;
+    const i = v.driver === pid ? 0 : 1 + v.riders.indexOf(pid);
+    const q = S?.seats[Math.min(i, S.seats.length - 1)];
+    if (!q) return { x: v.x, y: v.y, z: v.z, yaw: vYaw(v.b), body: 0 };
+    vPoint(v.b, q.body, q.p, SEAT);
+    return { x: SEAT.x, y: SEAT.y, z: SEAT.z, yaw: vYaw(v.b, q.body) + q.yaw, body: q.body };
   }
   /** monta a lista leve (rede + vista) a partir da física */
   mirrorVeh(): void {
@@ -1539,20 +1629,22 @@ export class Sim {
     if (!V) return;
     this.vehView = V.list.map((v) => ({
       id: v.id,
-      dk: v.d.id + '@' + v.owner,
+      dk: V.key(v),
       x: v.x,
       y: v.y,
       z: v.z,
-      q: v.q,
+      b: V.frame(v),
       fuel: v.fuel,
       driver: v.driver,
       riders: v.riders,
-      spin: v.spin,
-      steer: v.steer,
+      steer: v.m.input.steer,
       speed: v.speed,
-      logs: v.logs.flatMap((l) => [l.position.x, l.position.y, l.position.z, l.quaternion.x, l.quaternion.y, l.quaternion.z, l.quaternion.w]),
+      logs: v.logs,
+      on: [...v.m.on],
+      rope: v.rope,
+      owner: v.owner,
     }));
-    for (const v of V.list) this.designs.set(v.d.id + '@' + v.owner, v.d);
+    for (const v of V.list) if (!this.designs.has(V.key(v))) this.designs.set(V.key(v), v.d);
     this.looseView = V.loose;
     if (V.ver !== this.verVeh) this.verVeh = V.ver;
   }
@@ -2140,6 +2232,7 @@ export class Sim {
       me: me ? { slots: packSlots(me.slots), sel: me.sel, wear: { ...me.wear }, hearts: me.hearts, hunger: Math.round(me.hunger), warmth: Math.round(me.warmth), x: me.x, z: me.z } : null,
       nextId: this.nextId,
       bd: this.build.serialize(), // BUILD: peças construídas
+      vh: this.veh?.list.map((v) => [toWire(v.d), Math.round(v.x * 10) / 10, Math.round(v.z * 10) / 10, Math.round(v.m.main.yaw() * 100) / 100, Math.round(v.fuel), v.logs, v.owner]),
     };
   }
   loadSave(o: RunSave, myId: string): void {
@@ -2186,6 +2279,14 @@ export class Sim {
       [me.x, me.z] = this.collide(o.me.x, o.me.z, 0.4);
     }
     if (o.bd) this.build.load(o.bd); // BUILD
+    for (const r of o.vh ?? []) {
+      const d = Array.isArray(r) ? validDesign(r[0]) : null;
+      if (!d) continue;
+      const v = this.ensureVeh().spawn(d, +r[1] || 0, +r[2] || 0, +r[3] || 0, String(r[6] ?? myId));
+      v.fuel = clamp(+r[4] || 0, 0, v.I.spec.fuelCap);
+      this.veh!.addLogs(v, +r[5] || 0);
+    }
+    this.mirrorVeh();
     this.verTrees++;
     this.verStruct++;
     this.verChest++;
@@ -2223,4 +2324,6 @@ export interface RunSave {
   me: { slots: (0 | [string, number])[]; sel: number; wear: Partial<Record<Slot, string>>; hearts: number; hunger: number; warmth: number; x: number; z: number } | null;
   nextId: number;
   bd?: unknown;
+  /** máquinas: projeto, x, z, rumo, tanque, toras, dono */
+  vh?: [unknown, number, number, number, number, number, string][];
 }

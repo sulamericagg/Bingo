@@ -156,8 +156,15 @@ export function playSelected(): void {
 
 /** Abre um minigame em tela cheia. */
 /** Troca o jogo que vai abrir (grupo em votação: o mais votado). Devolve o mesmo def para não mudar nada. */
-let launchFilter: ((def: MiniGameDef) => MiniGameDef) | null = null;
-export function setLaunchFilter(fn: ((def: MiniGameDef) => MiniGameDef) | null): void {
+type LaunchIntro = (parent: HTMLElement, def: MiniGameDef, tier: number, leave: () => void) => ReturnType<typeof startIntro>;
+let launchIntro: LaunchIntro | null = null;
+/** o grupo troca a abertura por "todos prontos? → 3-2-1 → abertura junto" (src/party/start.ts); null = a normal */
+export function setLaunchIntro(fn: LaunchIntro | null): void {
+  launchIntro = fn;
+}
+let launchFilter: ((def: MiniGameDef) => MiniGameDef | null) | null = null;
+/** o grupo pode trocar o jogo (votação) ou segurar o JOGAR (null: quem não é líder só sugere) */
+export function setLaunchFilter(fn: ((def: MiniGameDef) => MiniGameDef | null) | null): void {
   launchFilter = fn;
 }
 /** Mostra no carrossel o jogo `id` (grupo: os membros acompanham o líder). false = não existe. */
@@ -174,7 +181,11 @@ export function cardEl(id: string): HTMLElement | null {
 
 export async function launchGame(def: MiniGameDef): Promise<void> {
   if (launching || hostActive) return;
-  if (launchFilter) def = launchFilter(def);
+  if (launchFilter) {
+    const d = launchFilter(def);
+    if (!d) return;
+    def = d;
+  }
   bus.emit('game-launch', def.id); // grupo: o líder leva todo mundo junto (src/party)
   audio.unlock();
   haptics.tap('medium');
@@ -228,7 +239,7 @@ export async function launchGame(def: MiniGameDef): Promise<void> {
   }, 4000);
   syncOrbit();
   // intro 3D por cima enquanto o jogo carrega por baixo (o jogo fica pausado até ela acabar)
-  const intro = startIntro(hostRoot, def, opts.getTier());
+  const intro = launchIntro?.(hostRoot, def, opts.getTier(), () => closeHost()) ?? startIntro(hostRoot, def, opts.getTier());
   let introOn = !!intro;
   intro?.done.then(() => {
     introOn = false;
@@ -242,6 +253,7 @@ export async function launchGame(def: MiniGameDef): Promise<void> {
     }
     handle = h;
     if (introOn) h.pause?.();
+    bus.emit('host-ready', def.id);
     hideLoader();
   } catch (e) {
     console.warn('[hub] falha ao abrir', def.id, e);
