@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { ITEM } from './data';
 import { TK, NK } from './world';
-import { natureBerryBush, natureRock, natureTree, natureTuft } from '../../3d/nature';
+import { natureBerryBush, natureRock, natureTree, natureTuft, type TreeSpec } from '../../3d/nature';
 
 const TAU = Math.PI * 2;
 const _q = new THREE.Quaternion();
@@ -110,25 +110,25 @@ export const glowMat = (c: string, opacity = 1): THREE.MeshBasicMaterial => new 
 /* ------------------------------ árvores ------------------------------ */
 /** árvores estilizadas (módulo de natureza): copas de bolhas suaves, ~300 tri perto / ~70 longe */
 export function treeGeo(k: TK, lod: number): THREE.BufferGeometry {
-  const l = (lod ? 1 : 0) as 0 | 1;
+  return natureTree({ ...treeSpec(k), lod: lod ? 1 : 0 });
+}
+export function treeSpec(k: TK): TreeSpec {
   switch (k) {
     case TK.Round:
-      return natureTree({ kind: 'broad', h: 4.4, trunk: '#7a4a2a', trunkDark: '#4a2a16', leaf: '#56b85a', leaf2: '#2f7a3a', seed: 11, lod: l });
+      return { kind: 'broad', h: 4.4, trunk: '#7a4a2a', trunkDark: '#4a2a16', leaf: '#56b85a', leaf2: '#2f7a3a', seed: 11 };
     case TK.Pine:
-      return natureTree({ kind: 'pine', h: 5.4, trunk: '#6a3f22', trunkDark: '#3e2412', leaf: '#3a8a5c', leaf2: '#1f5a3e', seed: 12, lod: l });
+      return { kind: 'pine', h: 5.4, trunk: '#6a3f22', trunkDark: '#3e2412', leaf: '#3a8a5c', leaf2: '#1f5a3e', seed: 12 };
     case TK.Twisty:
-      return natureTree({ kind: 'twisty', h: 4.2, trunk: '#4a3448', trunkDark: '#241a26', leaf: '#5a6aa0', leaf2: '#36345e', seed: 13, lod: l });
+      return { kind: 'twisty', h: 4.2, trunk: '#4a3448', trunkDark: '#241a26', leaf: '#5a6aa0', leaf2: '#36345e', seed: 13 };
     default:
-      return natureTree({ kind: 'birch', h: 4.8, trunk: '#ece4d4', leaf: '#b4e070', leaf2: '#7cbf4a', seed: 14, lod: l });
+      return { kind: 'birch', h: 4.8, trunk: '#ece4d4', leaf: '#b4e070', leaf2: '#7cbf4a', seed: 14 };
   }
 }
 export function stumpGeo(): THREE.BufferGeometry {
   return new PB().add(G.cyl, '#7a4a2a', 0, 0.22, 0, 0.6, 0.44, 0.6).add(G.cyl, '#f3d9a8', 0, 0.45, 0, 0.5, 0.02, 0.5).geo();
 }
 /** muralha de árvores escuras além da borda */
-export function wallTreeGeo(): THREE.BufferGeometry {
-  return natureTree({ kind: 'pine', h: 8, trunk: '#2a1a20', leaf: '#1e3a34', leaf2: '#0e1c20', seed: 21, lod: 1 });
-}
+export const WALL_TREE: TreeSpec = { kind: 'pine', h: 8, trunk: '#2a1a20', leaf: '#1e3a34', leaf2: '#0e1c20', seed: 21 };
 
 /* ------------------------------ nós de recurso ------------------------------ */
 export function nodeGeo(k: NK): THREE.BufferGeometry {

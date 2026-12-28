@@ -101,7 +101,7 @@ const B: Record<string, Broad> = {
   rubber: { bark: 'peel', leaf: 'glossy', r0: 0.032, top: 0.84, first: 0.56, cy: 0.8, rx: 0.34, ru: 0.18, rd: 0.18, pw: 2.4, nB: 15, nS: 6, nL: 6, sz: 0.112, hang: 0.28, rise: 0.45, lean: 0.03, wob: 0.02, flare: 2.1, roots: 6, gap: 0.22, trunk: '#8a7f6e', leafA: '#5c8f38', leafB: '#244c22' },
   cherry: { bark: 'furrow', leaf: 'cherry', r0: 0.038, top: 0.6, first: 0.24, cy: 0.62, rx: 0.42, ru: 0.32, rd: 0.24, pw: 2.2, nB: 14, nS: 6, nL: 6, sz: 0.122, hang: 0.18, rise: 0.4, lean: 0.06, wob: 0.06, flare: 0.8, roots: 4, gap: 0.24, trunk: '#5e463e', leafA: '#ffc6dc', leafB: '#ee9dbd' },
   birch: { bark: 'birch', leaf: 'small', r0: 0.021, top: 0.95, first: 0.28, cy: 0.64, rx: 0.19, ru: 0.36, rd: 0.34, pw: 1.8, nB: 17, nS: 4, nL: 4, sz: 0.088, hang: 0.55, rise: 0.65, lean: 0.03, wob: 0.03, flare: 0.5, roots: 0, gap: 0.3, trunk: '#e6e0d4', leafA: '#9ab848', leafB: '#5c8030' },
-  acacia: { bark: 'furrow', leaf: 'feather', r0: 0.036, top: 0.66, first: 0.42, cy: 0.83, rx: 0.52, ru: 0.12, rd: 0.09, pw: 3, nB: 10, nS: 6, nL: 5, sz: 0.125, hang: 0, rise: 0.6, lean: 0.07, wob: 0.06, flare: 0.8, roots: 4, gap: 0.2, trunk: '#6a543e', leafA: '#84a044', leafB: '#46662a' },
+  acacia: { bark: 'furrow', leaf: 'small', r0: 0.036, top: 0.66, first: 0.42, cy: 0.83, rx: 0.52, ru: 0.12, rd: 0.09, pw: 3, nB: 13, nS: 7, nL: 8, sz: 0.115, hang: 0, rise: 0.6, lean: 0.07, wob: 0.06, flare: 0.8, roots: 4, gap: 0.2, trunk: '#6a543e', leafA: '#84a044', leafB: '#46662a' },
   willow: { bark: 'furrow', leaf: 'willow', r0: 0.048, top: 0.6, first: 0.36, cy: 0.66, rx: 0.4, ru: 0.32, rd: 0.16, pw: 2.2, nB: 12, nS: 5, nL: 5, sz: 0.24, hang: 1.6, rise: 0.6, lean: 0.05, wob: 0.05, flare: 1.1, roots: 5, gap: 0.12, asp: 0.62, trunk: '#62523e', leafA: '#8eae4c', leafB: '#4a7030' },
   // retorcida: folhagem rala, tronco velho
   twisty: { bark: 'furrow', leaf: 'oval', r0: 0.05, top: 0.62, first: 0.3, cy: 0.66, rx: 0.4, ru: 0.28, rd: 0.24, pw: 2, nB: 9, nS: 5, nL: 3, sz: 0.12, hang: 0.1, rise: 0.3, lean: 0.12, wob: 0.13, flare: 1.4, roots: 6, gap: 0.5, trunk: '#4e4238', leafA: '#6c8450', leafB: '#36482e' },
@@ -405,6 +405,8 @@ function every<T>(a: T[], k: number): T[] {
 
 /** quantos tufos em cada nível */
 const TUFTS = [1e9, 150, 50];
+/** o pinheiro mostra o tronco entre os ramos: precisa de mais tufos ao simplificar */
+const TUFTS_PINE = [1e9, 210, 66];
 
 function meshSkel(m: PlantMesh, sk: Skel, lk: Look, d: 0 | 1 | 2): void {
   const tr = sk.limbs[0];
@@ -459,7 +461,7 @@ function meshSkel(m: PlantMesh, sk: Skel, lk: Look, d: 0 | 1 | 2): void {
     }
     if (d === 0) m.tube(L.pts, L.r, 4, lk.bark, 1, lk.trunk, { phase: L.phase, ao: () => 0.62, flex: (j) => lerp(L.f0, L.f1, j / (L.pts.length - 1)) });
   }
-  const want = Math.min(sk.tufts.length, TUFTS[d]);
+  const want = Math.min(sk.tufts.length, (lk.leaf === 'pine' ? TUFTS_PINE : TUFTS)[d]);
   const grow = Math.pow(sk.tufts.length / want, 0.36);
   for (const t of sk.tufts) {
     if (t.rank >= want) continue;
@@ -543,6 +545,8 @@ function growPine(s: TreeSpec, R: () => number): Skel {
     t.ao = Math.min(1, t.ao * 0.8 + 0.28 * Math.min(1, ra));
   }
   rank(tufts);
+  // o ponteiro entra em todos os níveis
+  tufts.slice(-3).forEach((t) => (t.rank = 0));
   return { limbs, tufts, flareR: 0.7 };
 }
 
