@@ -1,0 +1,42 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:5404",
+      "localStorage": [
+        {
+          "name": "bloop.mirror.new",
+          "value": "{\"first\":1798430691640,\"opens\":0}"
+        },
+        {
+          "name": "bo-quality-detect",
+          "value": "{\"tier\":1,\"cap\":1,\"score\":18.7,\"method\":\"gpu\",\"gpuScore\":194,\"dev\":\"Pixel 7\",\"gpu\":\"Vulkan 1.3.0 (SwiftShader Device (Subzero))\",\"ms\":1470,\"v\":\"1.3.2\",\"ph\":\"v4qbkm\",\"at\":1798430690398}"
+        },
+        {
+          "name": "bo-player",
+          "value": "{\"id\":\"36f9d80f-1f46-4b4c-bd03-53d0b1eb50a8\",\"name\":\"\",\"pendingName\":\"Tester\"}"
+        },
+        {
+          "name": "bloop-social-v1",
+          "value": "{\"chatOn\":true,\"safeMode\":false,\"ageGroup\":null,\"muted\":[],\"blocked\":[],\"friends\":[],\"fichas\":2,\"fichasDay\":20815,\"photoCreature\":\"\",\"badges\":[],\"lastProfilePush\":0,\"bests\":{},\"champWins\":0}"
+        },
+        {
+          "name": "bw-profile-v1",
+          "value": "{\"onboarded\":true,\"nick\":\"Tester\",\"handle\":\"\",\"handleStatus\":\"none\",\"beta\":false,\"betaSince\":0}"
+        },
+        {
+          "name": "bo-lang",
+          "value": "pt"
+        },
+        {
+          "name": "bo-intro-seen",
+          "value": "1"
+        },
+        {
+          "name": "bloop-orbit-save-v1",
+          "value": "{\"coins\":50000,\"gems\":500,\"best\":0,\"runs\":0,\"skin\":\"bloop\",\"trail\":\"spark\",\"ownedSkins\":[\"bloop\",\"custom\"],\"ownedTrails\":[\"spark\"],\"adProgress\":{},\"noAds\":false,\"starter\":false,\"sound\":true,\"music\":true,\"haptics\":true,\"lowFx\":false,\"dailyDay\":0,\"dailyStreak\":0,\"missionsDay\":20815,\"missions\":[{\"type\":\"tubo_rings\",\"target\":25,\"progress\":0,\"reward\":120,\"claimed\":false},{\"type\":\"rally_dist\",\"target\":2500,\"progress\":0,\"reward\":220,\"claimed\":false},{\"type\":\"score\",\"target\":15,\"progress\":0,\"reward\":80,\"claimed\":false}],\"totalPlanets\":0,\"totalPerfects\":0,\"lastInterstitial\":0,\"runsSinceAd\":0,\"firstSeen\":1798430688844,\"upgrades\":{\"magnet\":0,\"shield\":0,\"coinValue\":0},\"boosts\":{\"shield\":0,\"magnet\":0,\"headstart\":0},\"tips\":{},\"avatar\":{\"parts\":{\"body\":\"b_blob\",\"material\":\"m_crayon\",\"pattern\":\"p_none\",\"eyes\":\"e_dots\",\"mouth\":\"mo_line\",\"head\":\"h_bag\",\"face\":\"f_bandaid\",\"back\":\"k_none\",\"aura\":\"a_none\"},\"colors\":{\"primary\":\"#c9a3a3\",\"secondary\":\"#a8b08f\"}},\"ownedParts\":[],\"pet\":{\"food\":79.99730733333334,\"clean\":69.99743555555555,\"fun\":74.997692,\"energy\":90.00769333333334,\"xp\":0,\"bestLevel\":1,\"last\":1798430693460,\"pantry\":{\"cookie\":3,\"apple\":2},\"decor\":{\"wall\":\"wp_dots\",\"floor\":\"fl_wood\",\"items\":[]},\"owned\":[\"wp_dots\",\"fl_wood\"],\"adViews\":{},\"notifAsked\":false,\"notifOn\":false,\"shineUntil\":0,\"xpDay\":0,\"xpToday\":0,\"voiceOn\":true,\"voiceAsked\":false,\"voiceGranted\":false},\"pass\":{\"season\":0,\"cur\":{\"xp\":300,\"premium\":false,\"free\":[],\"prem\":[]},\"history\":{},\"week\":\"\",\"wprog\":{},\"wdone\":[],\"mprog\":{\"days\":1},\"mdone\":[],\"loginDay\":20815,\"seen\":[\"s00\"]},\"passItems\":[],\"tickets\":0,\"club\":{\"expires\":0,\"lastRenewGrant\":0,\"lastDrip\":0},\"adFree\":{\"until\":0,\"videos\":0},\"hpass\":{\"season\":0,\"cur\":{\"xp\":0,\"premium\":false,\"free\":[],\"prem\":[]},\"history\":{},\"week\":\"\",\"wprog\":{},\"wdone\":[],\"mprog\":{},\"mdone\":[],\"loginDay\":0,\"seen\":[]},\"homeItems\":[],\"mpass\":{\"season\":0,\"cur\":{\"xp\":0,\"premium\":false,\"free\":[],\"prem\":[]},\"history\":{},\"week\":\"\",\"wprog\":{},\"wdone\":[],\"mprog\":{},\"mdone\":[],\"loginDay\":0,\"seen\":[]},\"musicItems\":[],\"equip\":{\"aura\":\"\",\"dance\":\"\"},\"creatures\":[],\"creaturesNew\":[],\"companion\":\"\",\"profileCreature\":\"\"}"
+        }
+      ]
+    }
+  ]
+}
