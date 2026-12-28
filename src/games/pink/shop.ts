@@ -35,6 +35,7 @@ import { CheckoutUI, type CheckoutResult, type PayKind } from './checkout';
 import { addTo, robberyRisk, SECURITY, CHANGE_KIT, CHANGE_KIT_VALUE, customerNote, drawerTotal, makeChange, takeBag } from './money';
 import { Builder, rbox } from './shapes';
 import { slotItems } from './stack';
+import { PriceTags, tagSpecs, type TagItem } from './etiquetas';
 import { Vivos } from './vivos';
 import { BRAND_NAME, brandCanvas, brandName } from './brand';
 import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet } from './coop';
@@ -131,6 +132,7 @@ export class Shop implements TabletHost {
   readonly s: ShopSave;
   store: Store3D;
   private field: ProductField;
+  private tags: PriceTags;
   private vivos: Vivos;
   nav: Nav;
   furn: Furn[] = [];
@@ -227,6 +229,8 @@ export class Shop implements TabletHost {
     this.field = new ProductField(e.kit, o.tier >= 3);
     this.vivos = new Vivos(e.kit, e.scene, (f) => Math.hypot(f.sv.x - e.fp.x, f.sv.z - e.fp.z) < 7 && sfx.play(f.model.belt ? 'drawer' : 'pick', { db: -8 }));
     e.scene.add(this.field.group);
+    this.tags = new PriceTags(e.kit);
+    e.scene.add(this.tags.mesh);
     this.nav = new Nav(-16, -17, 16, 4.2);
     // lixeira de caixas (no estoque, ou no fundo da garagem enquanto não tem estoque)
     this.bin = buildFurniture(e.kit, 'bin').group;
@@ -376,14 +380,18 @@ export class Shop implements TabletHost {
   /** posições dos produtos nas vagas */
   private rebuildField(): void {
     const items: PlacedItem[] = [];
+    const tags: TagItem[] = [];
     for (const f of this.furn)
       for (const sl of f.slots) {
         const v = f.sv.s[sl.i];
         if (!v || v[1] <= 0) continue;
         const p = PROD[v[0]];
-        if (p) items.push(...slotItems(f.sv.k, { x: sl.pos.x, y: sl.pos.y, z: sl.pos.z, face: 1, yaw: sl.yaw }, p, v[1]));
+        if (!p) continue;
+        items.push(...slotItems(f.sv.k, { x: sl.pos.x, y: sl.pos.y, z: sl.pos.z, face: 1, yaw: sl.yaw }, p, v[1]));
+        tags.push({ p, price: this.price(p), m: new THREE.Matrix4().multiplyMatrices(f.g.matrixWorld, tagSpecs(f.sv.k)[sl.i]) });
       }
     this.field.rebuild(items);
+    this.tags.rebuild(tags);
     this.fieldDirty = false;
   }
   furnCount(k: FurnKind): number {
@@ -643,6 +651,7 @@ export class Shop implements TabletHost {
   }
   setPrice(id: string, mult: number): void {
     this.s.prices[id] = Math.round(mult * 100) / 100;
+    this.fieldDirty = true;
     if (this.guest) this.ask('price', [id, mult], 0);
   }
   setAuto(on: boolean): void {
@@ -3220,7 +3229,10 @@ export class Shop implements TabletHost {
     }
     if (Array.isArray(m.lic)) s.lic = m.lic.filter((c) => typeof c === 'string');
     if (Array.isArray(m.staff)) s.staff = m.staff;
-    if (m.prices && typeof m.prices === 'object') s.prices = m.prices;
+    if (m.prices && typeof m.prices === 'object') {
+      if (JSON.stringify(m.prices) !== JSON.stringify(s.prices)) this.fieldDirty = true;
+      s.prices = m.prices;
+    }
     if (typeof m.tab === 'number') s.tab = m.tab;
     if (typeof m.auto === 'boolean') s.auto = m.auto;
     if (Array.isArray(m.goals)) s.goals = m.goals;
@@ -3442,6 +3454,7 @@ export class Shop implements TabletHost {
     this.sec.dispose();
     this.hud.dispose();
     this.field.dispose();
+    this.tags.dispose();
     this.vivos.dispose();
     this.store.dispose();
     this.e.dispose();

@@ -528,8 +528,8 @@ export function drawLabel(x: X, W: number, H: number, p: Product, shape: Shape =
       x.restore();
       const r = Math.min(W * 0.26, H * 0.19);
       emblem(x, e, W / 2, H * 0.27, r, lum(c) > 0.8 ? '#e88ab0' : c);
-      nameText(x, p.name, W / 2, H * 0.62, W * (v === 1 ? 0.76 : 0.84), H * 0.27, '#5a1a3c');
-      small(x, brand(p), W / 2, H * 0.81, H * 0.065, '#a86a88', W * 0.7);
+      nameText(x, p.name, W / 2, H * 0.62, W * (v === 1 ? 0.64 : 0.68), H * 0.29, '#5a1a3c');
+      small(x, brand(p), W / 2, H * 0.81, H * 0.065, '#a86a88', W * 0.56);
       if (p.tier === 3) {
         x.strokeStyle = '#d9a84e';
         x.lineWidth = Math.min(W, H) * 0.02;
@@ -569,14 +569,14 @@ export function drawLabel(x: X, W: number, H: number, p: Product, shape: Shape =
       for (let i = 0; i < 9; i++) circ(x, W * (0.05 + i * 0.12), H * (0.12 + ((i * 7) % 5) * 0.18), H * 0.06);
       x.fillStyle = '#ffffff';
       x.beginPath();
-      x.ellipse(W / 2, H * 0.52, W * 0.33, H * 0.42, 0, 0, TAU);
+      x.ellipse(W / 2, H * 0.52, W * 0.29, H * 0.42, 0, 0, TAU);
       x.fill();
       x.strokeStyle = '#ffd34a';
       x.lineWidth = H * 0.04;
       x.stroke();
       emblem(x, e, W / 2, H * 0.3, H * 0.15, c);
-      nameText(x, p.name, W / 2, H * 0.62, W * 0.52, H * 0.32, lum(c) > 0.6 ? '#7a1a3c' : tint(c, -0.2));
-      small(x, brand(p), W / 2, H * 0.86, H * 0.07, '#8a6a7a', W * 0.32);
+      nameText(x, p.name, W / 2, H * 0.62, W * 0.42, H * 0.36, lum(c) > 0.6 ? '#7a1a3c' : tint(c, -0.2));
+      small(x, brand(p), W / 2, H * 0.865, H * 0.065, '#8a6a7a', W * 0.28);
       for (const s of [0.1, 0.9]) emblem(x, e, W * s, H * 0.52, H * 0.16, tint(c, 0.6));
       x.fillStyle = '#ffd34a';
       x.fillRect(0, 0, W, H * 0.045);

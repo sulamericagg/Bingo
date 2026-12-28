@@ -10,7 +10,7 @@ import type { Kit } from './mats';
 import { drawFood } from './vitrines';
 
 type X = CanvasRenderingContext2D;
-type Reg = 'head' | 'headCold' | 'rail' | 'poster' | 'poster2' | 'veg' | 'bread' | 'meat' | 'wicker' | 'gingham' | 'scale' | 'tCold' | 'tFrost' | 'tag' | 'tag2' | 'tag3' | 'chalk' | 'steel' | 'front' | 'candy';
+type Reg = 'head' | 'headCold' | 'rail' | 'poster' | 'poster2' | 'veg' | 'bread' | 'meat' | 'wicker' | 'gingham' | 'scale' | 'tCold' | 'tFrost' | 'chalk' | 'steel' | 'front' | 'candy';
 /** região (x, y, largura, altura) em pixels de um quadro 1024×1024 */
 const R: Record<Reg, [number, number, number, number]> = {
   head: [0, 0, 640, 118],
@@ -26,9 +26,6 @@ const R: Record<Reg, [number, number, number, number]> = {
   scale: [392, 620, 176, 70],
   tCold: [392, 692, 86, 54],
   tFrost: [482, 692, 86, 54],
-  tag: [572, 620, 146, 126],
-  tag2: [722, 620, 146, 126],
-  tag3: [872, 620, 146, 126],
   chalk: [0, 752, 300, 268],
   steel: [304, 752, 128, 128],
   front: [436, 752, 588, 148],
@@ -157,27 +154,6 @@ function sheet(): HTMLCanvasElement {
     x.fillRect(a, b + h - 3, w, 3);
     x.fillStyle = 'rgba(255,255,255,.9)';
     x.fillRect(a, b, w, 3);
-    x.textBaseline = 'middle';
-    x.textAlign = 'center';
-    const pr = ['4,90', '9,90', '12,50', '3,20', '19,90', '7,40', '5,90', '29,90'];
-    for (let i = 0; i < 8; i++) {
-      const cx = a + (i + 0.5) * (w / 8);
-      const promo = i % 4 === 2;
-      x.fillStyle = promo ? '#ffd83a' : '#ffffff';
-      x.beginPath();
-      x.roundRect(cx - 42, b + 4, 84, h - 9, 4);
-      x.fill();
-      x.strokeStyle = 'rgba(0,0,0,.14)';
-      x.lineWidth = 1.5;
-      x.stroke();
-      x.fillStyle = promo ? '#d8281e' : '#4a3a42';
-      x.font = gameFont(700, 23);
-      x.fillText(pr[i], cx + 9, b + h / 2 + 1);
-      x.fillRect(cx - 37, b + 10, 2, h - 21);
-      x.fillRect(cx - 33, b + 10, 4, h - 21);
-      x.fillRect(cx - 27, b + 10, 2, h - 21);
-      x.fillRect(cx - 24, b + 10, 1.5, h - 21);
-    }
   }
   // pôsteres das cabeceiras
   for (const [k, reg] of [[0, R.poster], [1, R.poster2]] as const) {
@@ -291,22 +267,6 @@ function sheet(): HTMLCanvasElement {
   lcd(x, R.scale, '0,000', '#7dffb0');
   lcd(x, R.tCold, '4°', '#7fe0ff');
   lcd(x, R.tFrost, '-18°', '#7fe0ff');
-  // plaquinhas de preço espetadas
-  for (const [reg, p, col] of [[R.tag, '3,99', '#ffd83a'], [R.tag2, '7,50', '#ffffff'], [R.tag3, '1,99', '#ff6a5a']] as const) {
-    const [a, b, w, h] = reg;
-    x.fillStyle = col;
-    x.fillRect(a, b, w, h);
-    x.strokeStyle = 'rgba(0,0,0,.25)';
-    x.lineWidth = 5;
-    x.strokeRect(a + 6, b + 6, w - 12, h - 12);
-    x.fillStyle = col === '#ff6a5a' ? '#ffffff' : '#c8221e';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.font = gameFont(700, 58);
-    x.fillText(p, a + w / 2, b + h / 2 + 12, w - 22);
-    x.font = gameFont(700, 24);
-    x.fillText('B$', a + 32, b + 30);
-  }
   // lousa
   {
     const [a, b, w, h] = R.chalk;
@@ -319,15 +279,20 @@ function sheet(): HTMLCanvasElement {
     x.setLineDash([10, 7]);
     x.strokeRect(a + 12, b + 12, w - 24, h - 24);
     x.setLineDash([]);
-    drawFood(x, 'carrot', a + 74, b + 86, 32);
-    drawFood(x, 'tomato', a + 74, b + 190, 30);
-    x.fillStyle = '#fff8e0';
-    x.font = gameFont(700, 58);
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.fillText('2,99', a + 198, b + 88);
-    x.fillStyle = '#ffd83a';
-    x.fillText('3,49', a + 198, b + 192);
+    // desenho a giz: colheita do dia, com sol
+    x.strokeStyle = '#ffd83a';
+    x.lineWidth = 5;
+    x.beginPath();
+    x.arc(a + w / 2, b + 78, 24, 0, 7);
+    for (let i = 0; i < 9; i++) {
+      const q = (i / 9) * 6.283;
+      x.moveTo(a + w / 2 + Math.cos(q) * 34, b + 78 + Math.sin(q) * 34);
+      x.lineTo(a + w / 2 + Math.cos(q) * 46, b + 78 + Math.sin(q) * 46);
+    }
+    x.stroke();
+    drawFood(x, 'carrot', a + 70, b + 186, 38);
+    drawFood(x, 'tomato', a + 150, b + 192, 36);
+    drawFood(x, 'carrot', a + 230, b + 186, 38);
   }
   // aço escovado
   {

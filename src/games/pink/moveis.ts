@@ -442,9 +442,8 @@ export function buildMovel(kit: Kit, kind: FurnKind, W: number, D: number, H: nu
           for (const sx of [-1, 1]) g.add(rbox(0.012, rh, cd - 0.02, 0.003, 1), wood, sx * (cw / 2 - 0.006), y, 0);
         }
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(rbox(0.024, 0.135, 0.024, 0.004, 1), woodD, sx * (cw / 2 - 0.02), 0.05, sz * (cd / 2 - 0.02));
-        // etiqueta de preço espetada na frente
-        g.add(rbox(0.112, 0.1, 0.006, 0.003, 1), m.dark, 0.1 * (i % 2 ? 1 : -1), 0.095, cd / 2 + 0.006);
-        g.add(artePlane((['tag', 'tag2', 'tag3'] as const)[i % 3], 0.1, 0.088), m.arte, 0.1 * (i % 2 ? 1 : -1), 0.095, cd / 2 + 0.0096);
+        // suporte da etiqueta de preço (a etiqueta de verdade vem de etiquetas.ts)
+        g.add(rbox(0.182, 0.072, 0.006, 0.003, 1), m.dark, 0.08 * (i % 2 ? 1 : -1), 0.095, cd / 2 + 0.006);
         const cg = g.build();
         cg.position.set(s.x, s.y, s.z);
         cg.rotation.x = PILE_TILT;
@@ -494,8 +493,7 @@ export function buildMovel(kit: Kit, kind: FurnKind, W: number, D: number, H: nu
           g.add(pipe([[sx * (w / 2), y, -d / 2], [sx * (w / 2), y, d / 2]], r, 7), straw);
           if (mid) g.add(pipe([[sx * (w / 2 + 0.004), y, -0.06], [sx * (w / 2 + 0.012), y + 0.045, -0.035], [sx * (w / 2 + 0.012), y + 0.045, 0.035], [sx * (w / 2 + 0.004), y, 0.06]], 0.007, 6), straw);
         }
-        g.add(rbox(0.1, 0.075, 0.006, 0.003, 1), m.dark, -0.14, 0.05, d / 2 + 0.012);
-        g.add(artePlane((['tag', 'tag2', 'tag3'] as const)[(i + 1) % 3], 0.088, 0.066), m.arte, -0.14, 0.05, d / 2 + 0.0156);
+        g.add(rbox(0.158, 0.063, 0.006, 0.003, 1), m.dark, -0.1, 0.05, d / 2 + 0.012);
         const cg = g.build();
         cg.position.set(s.x, s.y, s.z);
         cg.rotation.x = PILE_TILT;

@@ -51,6 +51,7 @@ export interface PlacedItem {
 }
 
 const _c = new THREE.Color();
+const e = (it: PlacedItem, i: number): number => it.m.elements[i];
 const capBits = (hex: string): number => parseInt(hex.slice(1), 16);
 
 interface Cell {
@@ -151,6 +152,8 @@ export class ProductField {
         mat.set(it.m.elements, i * 16);
         mat[i * 16 + 3] = cap;
         mat[i * 16 + 7] = code;
+        // fruta e verdura: cada uma mais madura ou mais verde que a vizinha
+        if (FORMS[shape].loose) mat[i * 16 + 11] = Math.round((((Math.sin((e(it, 12) * 37 + e(it, 13) * 91 + e(it, 14) * 53) * 9) * 43758.5) % 1) + 0.0) * 100) / 100;
         x += it.m.elements[12];
         y += it.m.elements[13];
         z += it.m.elements[14];

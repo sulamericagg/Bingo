@@ -556,7 +556,7 @@ export const FORMS: Record<Shape, Form> = {
   orange: {
     dim: [0.082, 0.08, 0.082], asp: 2, art: 's-citrus', loose: true,
     build(g, w, h) {
-      g.pen(B(0.45)).ball(w * 0.5, { sy: h / w, label: FULL(0, h) });
+      g.pen(B(0.33)).ball(w * 0.5, { sy: h / w, label: FULL(0, h) });
       if (g.q) {
         g.pen(O('#6a8a3a', 0.7)).cut(fit(outline.star(5, 0.5, 1), 0.014, 0.014), 0.003, 0.001, { y: h - 0.0015, z: 0.007, rx: -Math.PI / 2 });
         g.pen(LEAF).leaf(0.018, 0.036, 0.008, { y: h - 0.003, rz: 1.2, rx: -0.2 });
@@ -566,7 +566,7 @@ export const FORMS: Record<Shape, Form> = {
   lemon: {
     dim: [0.074, 0.054, 0.054], asp: 2, art: 's-citrus', loose: true,
     build(g, w, h) {
-      g.pen(B(0.4)).rev(smooth([[0.0001, -w * 0.5], [h * 0.09, -w * 0.45], [h * 0.36, -w * 0.32], [h * 0.5, 0], [h * 0.36, w * 0.32], [h * 0.12, w * 0.43], [0.0001, w * 0.5]], 4), { y: h * 0.5, rz: Math.PI / 2, label: FULL(-w / 2, w / 2) });
+      g.pen(B(0.32)).rev(smooth([[0.0001, -w * 0.5], [h * 0.09, -w * 0.45], [h * 0.36, -w * 0.32], [h * 0.5, 0], [h * 0.36, w * 0.32], [h * 0.12, w * 0.43], [0.0001, w * 0.5]], 4), { y: h * 0.5, rz: Math.PI / 2, label: FULL(-w / 2, w / 2) });
     },
   },
   peach: {
@@ -579,26 +579,26 @@ export const FORMS: Record<Shape, Form> = {
   pear: {
     dim: [0.08, 0.11, 0.08], asp: 1.8, art: 's-peach', loose: true,
     build(g, w, h) {
-      g.pen(B(0.45)).rev(smooth([[0.0001, h * 0.05], [w * 0.2, 0], [w * 0.44, h * 0.14], [w * 0.5, h * 0.34], [w * 0.38, h * 0.58], [w * 0.22, h * 0.76], [w * 0.16, h * 0.9], [0.0001, h * 0.94]], 4), { label: FULL(0, h) });
+      g.pen(B(0.34)).rev(smooth([[0.0001, h * 0.05], [w * 0.2, 0], [w * 0.44, h * 0.14], [w * 0.5, h * 0.34], [w * 0.38, h * 0.58], [w * 0.22, h * 0.76], [w * 0.16, h * 0.9], [0.0001, h * 0.94]], 4), { label: FULL(0, h) });
       stemTop(g, h * 0.93, h * 0.12);
     },
   },
   banana: {
-    dim: [0.18, 0.07, 0.13], art: 's-banana', loose: true, asp: 0.3,
-    build(g, w, h, d) {
-      // penca: 4 bananas quinadas saindo do mesmo cabo
-      const n = g.q === 0 ? 3 : 4;
-      const pt = (i: number, t: number): [number, number, number] => {
-        const a = -0.55 + (i / (n - 1)) * 1.1;
-        const r = t * w * 0.86;
-        return [-w * 0.42 + Math.cos(a) * r, h * 0.34 + Math.sin(t * Math.PI) * h * 0.34 - t * h * 0.12, Math.sin(a) * r * 0.62];
+    dim: [0.2, 0.1, 0.17], art: 's-banana', loose: true, asp: 0.3,
+    build(g, w, h) {
+      // penca: duas camadas de bananas quinadas saindo da mesma coroa
+      const L = g.q === 0 ? [[4, 0]] : [[5, 0], [4, 1]];
+      const pt = (i: number, n: number, k: number, t: number): [number, number, number] => {
+        const a = -0.72 + (i / (n - 1)) * 1.44 + k * 0.05;
+        const r = t * w * (0.9 - k * 0.1);
+        return [-w * 0.45 + Math.cos(a) * r, h * (0.2 + k * 0.3) + Math.sin(t * Math.PI * 0.92) * h * (0.34 - k * 0.06) - t * h * 0.02, Math.sin(a) * r * 0.7];
       };
-      for (let i = 0; i < n; i++) {
-        g.pen(B(0.5)).tube([0, 0.2, 0.45, 0.7, 0.92, 1].map((t) => pt(i, t)), (t) => (t < 0.12 ? 0.006 + t * 0.07 : t > 0.9 ? Math.max(0.003, 0.0165 * (1 - (t - 0.9) * 7.5)) : 0.0165), { seg: g.q === 0 ? 4 : g.q === 1 ? 5 : 10, steps: [4, 7, 12][g.q], label: true });
-        if (g.q) g.pen(O('#4a3a22', 0.8)).ball(0.0048, { x: pt(i, 1)[0], y: pt(i, 1)[1] - 0.004, z: pt(i, 1)[2], seg: 0.6 });
-      }
-      g.pen(O('#8a7a2e', 0.7)).tube([[-w * 0.5, h * 0.5, 0], [-w * 0.44, h * 0.42, 0], [-w * 0.36, h * 0.38, 0]], (t) => 0.009 + t * 0.006, { steps: 3 });
-      void d;
+      for (const [n, k] of L)
+        for (let i = 0; i < n; i++) {
+          g.pen(B(0.38)).tube([0, 0.16, 0.34, 0.55, 0.76, 0.92, 1].map((t) => pt(i, n, k, t)), (t) => (t < 0.16 ? 0.0055 + t * 0.075 : t > 0.86 ? Math.max(0.0035, 0.0175 * (1 - (t - 0.86) * 5.6)) : 0.0175), { seg: g.q === 0 ? 4 : 5, steps: [4, 7, 12][g.q], label: true });
+          if (g.q) g.pen(O('#4a3a22', 0.8)).ball(0.0046, { x: pt(i, n, k, 1)[0], y: pt(i, n, k, 1)[1] - 0.004, z: pt(i, n, k, 1)[2], seg: 0.6 });
+        }
+      g.pen(O('#7a6a26', 0.75)).tube([[-w * 0.52, h * 0.62, 0], [-w * 0.46, h * 0.44, 0], [-w * 0.4, h * 0.3, 0]], (t) => 0.011 + t * 0.008, { steps: 3 });
     },
   },
   grape: {
@@ -624,12 +624,19 @@ export const FORMS: Record<Shape, Form> = {
     },
   },
   pineapple: {
-    dim: [0.12, 0.27, 0.12], asp: 1.6, art: 's-pine', loose: true,
+    dim: [0.118, 0.33, 0.118], asp: 1.6, art: 's-pine', loose: true,
     build(g, w, h) {
-      const bh = h * 0.56;
-      g.pen(B(0.6)).rev(smooth([[0.0001, 0], [w * 0.36, h * 0.01], [w * 0.48, bh * 0.28], [w * 0.5, bh * 0.55], [w * 0.4, bh * 0.88], [w * 0.2, bh], [0.0001, bh]], 4), { label: FULL(0, bh), warp: g.q > 1 ? ([x, y, z], a) => { const k = 1 + 0.035 * Math.abs(Math.sin(a * 6 + (y / bh) * 14)) * Math.abs(Math.sin(a * 6 - (y / bh) * 14)); return [x * k, y, z * k]; } : undefined });
-      const rings = g.q === 0 ? [[5, 0.75, 0.3]] : [[7, 0.95, 0.28], [6, 0.55, 0.36], [4, 0.2, 0.42]];
-      for (const [n, tilt, len] of rings) for (let i = 0; i < n; i++) g.pen(O(i % 2 ? '#3f8a3a' : '#5aa84a', 0.55)).leaf(0.024, h * len, h * 0.06 * (tilt + 0.2), { y: bh * 0.96, ry: (i / n) * TAU + tilt * 3, rx: tilt, tip: 0.05 });
+      const bh = h * 0.58;
+      // corpo oval (barrilzinho) com gomos em espiral saltados
+      g.pen(B(0.42)).rev(smooth([[0.0001, 0], [w * 0.3, bh * 0.012], [w * 0.44, bh * 0.14], [w * 0.5, bh * 0.38], [w * 0.495, bh * 0.6], [w * 0.41, bh * 0.85], [w * 0.24, bh * 0.98], [0.0001, bh]], g.q > 1 ? 5 : 3), {
+        label: FULL(0, bh), seg: g.q > 1 ? 1.5 : 1,
+        warp: g.q ? ([x, y, z], a) => { const v = (y / bh) * 12; const k = 0.95 + 0.085 * Math.sqrt(Math.abs(Math.cos(a * 6.5 + v) * Math.cos(a * 6.5 - v))); return [x * k, y, z * k]; } : undefined,
+      });
+      // coroa cheia: folhas de fora caídas, as do meio em pé
+      const rings = g.q === 0 ? [[6, 0.7, 0.3], [3, 0.2, 0.42]] : g.q === 1 ? [[8, 0.95, 0.27], [7, 0.55, 0.36], [4, 0.2, 0.43]] : [[10, 1.2, 0.22], [9, 0.85, 0.3], [8, 0.52, 0.37], [6, 0.26, 0.42], [3, 0.08, 0.44]];
+      rings.forEach(([n, tilt, len], k) => {
+        for (let i = 0; i < n; i++) g.pen(O(['#3a7d38', '#5aa04a', '#4a8f44', '#79b45a'][(i + k) % 4], 0.45)).leaf(0.026 - k * 0.002, h * len, h * 0.07 * (tilt + 0.25), { y: bh * (0.95 + k * 0.012), ry: ((i + k * 0.5) / n) * TAU, rx: tilt, tip: 0.04 });
+      });
     },
   },
   melon: {

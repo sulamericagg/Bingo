@@ -173,6 +173,8 @@ export interface At {
   ry?: number;
   rz?: number;
   s?: number | V3;
+  /** gira em volta de y por último (folhas de uma coroa abrindo para todos os lados) */
+  yf?: boolean;
 }
 export interface RevOpts extends At {
   /** seção: 2 = círculo · 4 = quadrado macio · 8 = quase caixa */
@@ -208,7 +210,7 @@ export class GB {
   push(raw: { p: number[]; n: number[]; l: number[] | null; i: number[]; tone?: (string | null)[] }, at: At): this {
     const base = this.pos.length / 3;
     const s = at.s ?? 1;
-    _q.setFromEuler(_e.set(at.rx ?? 0, at.ry ?? 0, at.rz ?? 0));
+    _q.setFromEuler(_e.set(at.rx ?? 0, at.ry ?? 0, at.rz ?? 0, at.yf ? 'YXZ' : 'XYZ'));
     if (typeof s === 'number') _v.set(s, s, s);
     else _v.set(s[0], s[1], s[2]);
     _m.compose(new THREE.Vector3(at.x ?? 0, at.y ?? 0, at.z ?? 0), _q, _v);
@@ -508,7 +510,7 @@ export class GB {
       n.push(-n[i]);
     }
     for (let i = 0; i < f; i += 3) idx.push(idx[i] + c, idx[i + 2] + c, idx[i + 1] + c);
-    return this.push({ p, n, l: null, i: idx }, o);
+    return this.push({ p, n, l: null, i: idx }, { ...o, yf: true });
   }
   /** esfera deformável (u: volta, v: do polo de baixo ao de cima) */
   ball(r: number, o: RevOpts & { sy?: number } = {}): this {
