@@ -6,7 +6,7 @@
 import { t } from '../../i18n';
 import { FpController, fpTuning, type FpCollider } from '../../3d/fpkit';
 import {
-  BOXES, CEIL, HALF_W, ITEM_HOMES, NOSE_Z, P_RAD, REACH, SEATS, SPOTS, TAIL_Z, WIN_Z, emerName, itemName, roleName,
+  BOXES, CEIL, HALF_W, ITEM_HOMES, JUMP_SEATS, NOSE_Z, P_RAD, REACH, SEATS, SPOTS, TAIL_Z, WIN_Z, emerName, itemName, roleName,
   type EmerKind, type ItemKind, type Role, type SpotId,
 } from './data';
 
@@ -47,7 +47,7 @@ export interface Item {
   charge: number;
   alive: boolean;
 }
-export type CmdKind = 'fix' | 'pilot' | 'follow' | 'calm' | 'stay' | 'masks';
+export type CmdKind = 'fix' | 'pilot' | 'follow' | 'calm' | 'stay' | 'masks' | 'serve';
 export interface Cmd {
   kind: CmdKind;
   emer?: number;
@@ -100,6 +100,10 @@ export interface Player {
   say: string;
   stuck: number;
   stats: Stats;
+  /** sentado no assento de tripulação (índice + 1 em JUMP_SEATS; 0 = de pé) — ajudante ocioso */
+  jump?: number;
+  /** assento de tripulação reservado (ajudante a caminho) */
+  rest?: number;
   /** abaixado (fumaça no teto: anda devagar, mas respira) */
   crouch?: boolean;
   /** fumaça no rosto 0..1 (em pé dentro da camada de fumaça): tosse, vista embaçada */
@@ -232,7 +236,8 @@ export interface Flight {
   elev: number;
   rud: number;
 }
-export type Phase = 'cruise' | 'descent' | 'final' | 'rollout' | 'crash' | 'done';
+/** 'takeoff' = correndo na pista; 'climb' = subida; as duas são do comandante (tranquilas) */
+export type Phase = 'takeoff' | 'climb' | 'cruise' | 'descent' | 'final' | 'rollout' | 'crash' | 'done';
 export type OutKind = 'perfect' | 'good' | 'rough' | 'crash';
 export interface Outcome {
   kind: OutKind;
@@ -256,7 +261,11 @@ export type Ev =
   /** online: o anfitrião abriu a copa para o jogador `who` */
   | { k: 'prep'; who: number }
   /** mala sugada pela porta aberta (some no céu) */
-  | { k: 'bagOut'; x: number; z: number };
+  | { k: 'bagOut'; x: number; z: number }
+  /** o comandante desmaiou: acabou o voo tranquilo */
+  | { k: 'captain' }
+  /** saiu do chão */
+  | { k: 'liftoff' };
 
 export interface Ctx {
   kind: '' | 'sit' | 'spray' | 'patch' | 'rewire' | 'pump' | 'valve' | 'crank' | 'door' | 'give' | 'hug' | 'take' | 'pick' | 'stow' | 'prep' | 'cart' | 'serve' | 'masks' | 'vent' | 'lever';
@@ -302,7 +311,22 @@ export interface SimOpts {
   mode: 'normal' | 'daily' | 'training';
   crew: { name: string; skin: string; bot: boolean; local: boolean }[];
   maxBags: number;
+  /** 0 tranquilo · 1 normal · 2 agitado (ver PACE) */
+  diff?: 0 | 1 | 2;
+  /** false: começa no ar, em cruzeiro, com o comandante já desmaiado (testes) */
+  takeoff?: boolean;
 }
+
+/**
+ * RITMO DAS EMERGÊNCIAS por dificuldade (segundos). Decolagem, subida e `calm` segundos de cruzeiro
+ * são sempre tranquilos (o comandante pilota); depois ele desmaia, há `first` s até a primeira
+ * emergência e o intervalo encolhe de `gap[0]` para `gap[1]` conforme a pista chega perto.
+ */
+export const PACE = [
+  { calm: 60, first: 40, gap: [48, 30], rest: 12, cap: 1.2 },
+  { calm: 45, first: 26, gap: [34, 19], rest: 8, cap: 2.2 },
+  { calm: 30, first: 16, gap: [24, 12], rest: 5, cap: 3.4 },
+] as const;
 
 /* runway: cabeceira em (0,0), pista para o norte (-z) */
 export const RWY_LEN = 2600;
@@ -310,6 +334,14 @@ export const RWY_HALF = 23;
 export const GS = 0.0524; // 3°
 const FIX_Z = 17000;
 const START_D = 42000;
+/** aeroporto de partida: cabeceira em (depX, DEP_Z), pista também para o norte (-z) */
+export const DEP_Z = 62000;
+export const CRUISE_ALT = 2400;
+/** rotação / subida do comandante */
+const V_ROT = 78;
+/** empuxo extra na decolagem (o comandante usa potência total de decolagem) */
+const TOGA = 1.75;
+const GA_X = 5200;
 
 /* ============================== modelo de voo ==============================
  * Passo fixo (1/60 s, ver game.ts) e determinístico — nada de ruído por quadro.
@@ -426,6 +458,12 @@ export function flightStep(f: Flight, dt: number, sx: number, sy: number, gw: nu
   f.hdg = wrapA(f.hdg + ((aL * Math.sin(f.roll)) / (vv * Math.max(0.2, Math.cos(f.gamma)))) * dt);
   f.vs = f.spd * Math.sin(f.gamma);
   f.alt += f.vs * dt;
+  // deslocamento no chão: fica AQUI, junto com o resto da física. (Na troca do modelo de voo estas
+  // linhas se perderam: o avião "voava" a 125 m/s parado no mesmo ponto e nunca chegava à pista.
+  // Guardado por src/games/voo/testes/voo-longo.mjs.)
+  const gs = f.spd * Math.cos(f.gamma);
+  f.x += (Math.sin(f.hdg) * gs + f.wind * clamp(f.alt / 250, 0, 1)) * dt;
+  f.z -= Math.cos(f.hdg) * gs * dt;
   f.gload = aL / G;
   f.stall = stalled;
   f.buffet = clamp((alpha - (aS - 0.035)) / 0.06, 0, 1) * clamp(v / 30, 0, 1);
@@ -489,7 +527,27 @@ export class Sim {
   /** 0..1 entre o passo anterior e o atual (game.ts) */
   lerpK = 1;
   private poseOut = { x: 0, z: 0, alt: 0, hdg: 0, pitch: 0, roll: 0 };
-  private nextEmerT = 14;
+  private nextEmerT = 26;
+  readonly pace: (typeof PACE)[number];
+  /** comandante: 0 pilotando · 1 desmaiado */
+  captain = 0;
+  /** segundos de cruzeiro tranquilo que ainda faltam */
+  calmT = 0;
+  /** o jogador sentado está experimentando o manche com o comandante ao lado (s) */
+  yieldT = 0;
+  /** posição da pista de partida */
+  dep = { x: 0, z: DEP_Z };
+  /** distância à pista quando o comandante desmaiou (escala o progresso) */
+  private d0 = START_D;
+  private rollT = 0;
+  /** arremetida: 0 não · 1..3 pontos da volta */
+  private ga = 0;
+  private gaSide = 1;
+  /** potência total de arremetida (s) */
+  private gaT = 0;
+  private lastEnd = -99;
+  /** passageiro na porta: no máximo um a cada 80 s */
+  private paxDoorT = 0;
   private eid = 1;
   private iid = 1;
   private joltT = 0;
@@ -541,7 +599,20 @@ export class Sim {
     const gr = mulberry(opts.seed ^ 0x5eed);
     for (let i = 0; i < 5; i++) this.gustPh[i] = gr() * TAU_S;
     this.f.thr = this.ctrl.thr = trimThrottle(this.f);
-    if (train) this.phase = 'final';
+    this.pace = PACE[opts.diff ?? 1];
+    this.nextEmerT = this.pace.first;
+    if (train) (this.phase = 'final'), (this.captain = 1);
+    else if (opts.takeoff === false) this.captain = 1;
+    else {
+      // parado na cabeceira da pista de partida, motores em marcha lenta
+      this.phase = 'takeoff';
+      this.calmT = this.pace.calm;
+      this.dep.x = sx;
+      Object.assign(this.f, { x: sx, z: DEP_Z - 70, alt: 0, hdg: 0, spd: 0, pitch: 0, alpha: 0, gamma: 0, vs: 0, thr: 0.2, flaps: 1, flapPos: 1, gear: 1, gearPos: 1, fuel: 78, belt: 1, talt: CRUISE_ALT });
+      this.ctrl.thr = 0.2;
+      this.nextOrderT = 10;
+      this.savePose();
+    }
     opts.crew.slice(0, 4).forEach((c, i) => this.addPlayer(c.name, c.skin, i as Role, c.bot, !c.local && !c.bot));
     this.me = Math.max(0, opts.crew.findIndex((c) => c.local));
     // itens fixos
@@ -574,11 +645,16 @@ export class Sim {
     return this.players.find((p) => p.seated) ?? null;
   }
   get flying(): boolean {
-    return this.phase === 'cruise' || this.phase === 'descent' || this.phase === 'final';
+    return this.phase === 'climb' || this.phase === 'cruise' || this.phase === 'descent' || this.phase === 'final';
+  }
+  /** decolagem, subida e começo do cruzeiro: o comandante pilota e nada dá errado */
+  get calm(): boolean {
+    return this.captain === 0;
   }
   /** progresso do voo 0..1 (para escalar a dificuldade) */
   get progress(): number {
-    return clamp(1 - (this.f.dist - 3000) / (START_D - 3000), 0, 1);
+    if (this.captain === 0) return 0;
+    return clamp(1 - (this.f.dist - 3000) / (this.d0 - 3000), 0, 1);
   }
 
   spawnItem(kind: ItemKind, x: number, y: number, z: number): Item {
@@ -623,7 +699,8 @@ export class Sim {
         this.ctrl.thr = ri.thr;
       }
     }
-    if (this.flying || this.phase === 'rollout') this.stepFlight(dt);
+    if (this.phase === 'takeoff') this.stepTakeoff(dt);
+    else if (this.flying || this.phase === 'rollout') this.stepFlight(dt);
     if (this.phase === 'crash' || this.phase === 'rollout') {
       this.endT += dt;
       if (this.endT > (this.phase === 'crash' ? 5 : 6)) this.phase = 'done';
@@ -633,7 +710,7 @@ export class Sim {
       this.stepEmers(dt);
       this.stepSmoke(dt);
       this.stepPax(dt);
-    }
+    } else if (this.phase === 'takeoff') this.stepPax(dt);
     this.stepCabinForces(dt);
     for (const p of this.players) {
       if (p.bot) this.botThink(p, dt);
@@ -651,6 +728,71 @@ export class Sim {
   }
 
   /* ------------------------------ voo ------------------------------ */
+
+  /** corrida na pista com o comandante: motores sobem, freio solta, rotação e saída do chão */
+  private stepTakeoff(dt: number): void {
+    const f = this.f;
+    this.rollT += dt;
+    if (this.rollT < 3) {
+      f.thr += (0.9 - f.thr) * Math.min(1, dt * 0.9);
+      this.ctrl.thr = f.thr;
+      this.guide();
+      return;
+    }
+    f.thr += (1 - f.thr) * Math.min(1, dt * 1.5);
+    this.ctrl.thr = f.thr;
+    if (f.alt <= 0 && f.pitch < 0.13) {
+      // no chão
+      f.spd += 4.4 * dt;
+      f.z -= f.spd * dt;
+      const rot = f.spd > V_ROT ? 1 : 0;
+      f.elev = rot;
+      f.q += (rot * 0.09 - f.q) * Math.min(1, dt * 3);
+      f.pitch = Math.max(0, f.pitch + f.q * dt);
+      f.alpha = f.pitch;
+      f.gload = 1;
+    } else {
+      const c = this.autoFly(dt, false);
+      flightStep(f, dt, 0, c.sy, 0, 0, TOGA);
+      if (f.alt < 0) (f.alt = 0), (f.gamma = Math.max(0, f.gamma)), (f.vs = 0);
+      if (f.alt > 10) {
+        this.phase = 'climb';
+        this.ev.push({ k: 'liftoff' });
+        this.toast(t('voo.t.liftoff', 'Decolamos! O comandante está no comando. Aproveite a viagem'), 'plane', 'good');
+      }
+    }
+    this.guide();
+  }
+
+  /** acabou a calmaria: o comandante desmaia e o avião fica por nossa conta */
+  private captainFaint(): void {
+    this.captain = 1;
+    this.yieldT = 0;
+    this.d0 = Math.max(12000, this.f.dist);
+    this.nextEmerT = this.pace.first;
+    this.f.belt = 0;
+    this.f.ap = this.pilot && !this.pilot.bot ? 1 : 0;
+    this.ev.push({ k: 'captain' });
+    this.sfx('alarm');
+    for (const q of this.pax) q.panic = Math.min(1, q.panic + 0.12);
+  }
+
+  /** pilotagem do comandante (subida e cruzeiro); devolve true enquanto ele cuida do avião */
+  private captainFly(dt: number): { sx: number; sy: number; thr: boolean } {
+    const f = this.f;
+    const me = this.pilot;
+    // copiloto curioso: mexeu no manche em altitude segura → pilota até soltar por 3 s
+    if (me && !me.bot && f.alt > 900 && (Math.abs(this.ctrl.sx) > 0.25 || Math.abs(this.ctrl.sy) > 0.25)) {
+      if (this.yieldT <= 0) this.warn('yield', 20, () => this.toast(t('voo.t.yield', 'O comandante deixou você pilotar um pouquinho!'), 'yoke', 'good'));
+      this.yieldT = 3;
+    }
+    this.yieldT = Math.max(0, this.yieldT - dt);
+    const wild = Math.abs(f.roll) > 0.8 || f.stall || f.alt < 800 || Math.abs(f.alt - f.talt) > 500 || Math.abs(f.gamma) > 0.22;
+    if (wild && this.yieldT > 0 && this.phase === 'cruise') this.warn('retake', 8, () => this.toast(t('voo.t.retake', 'O comandante endireitou o avião'), 'yoke', 'info'));
+    const c = this.autoFly(dt, false);
+    if (this.yieldT > 0 && !wild) return { sx: this.ctrl.sx * 0.8, sy: this.ctrl.sy * 0.7, thr: true };
+    return { ...c, thr: true };
+  }
 
   private stepFlight(dt: number): void {
     const f = this.f;
@@ -676,7 +818,29 @@ export class Sim {
       return;
     }
     const human = !!pilot && !pilot.bot;
-    if (human) {
+    if (this.captain === 0) {
+      const c = this.captainFly(dt);
+      sx = c.sx;
+      sy = c.sy;
+      f.ap = 0;
+      // limpa o avião na subida: trem, flapes e cintos
+      if (f.alt > 45) f.gear = 0;
+      if (f.alt > 380) f.flaps = 0;
+      if (f.belt && f.alt > 750) {
+        f.belt = 0;
+        this.toast(t('voo.t.beltOff', 'Cintos liberados: hora do serviço de bordo!'), 'serve', 'good');
+        this.sfx('ding');
+      }
+      if (this.phase === 'climb' && f.alt > CRUISE_ALT - 60) {
+        this.phase = 'cruise';
+        this.toast(t('voo.t.cruise', 'Altitude de cruzeiro. Céu limpo e voo tranquilo'), 'plane', 'info');
+      }
+      if (this.phase === 'cruise') {
+        this.calmT -= dt;
+        // nunca passa do ponto de descida com o comandante acordado
+        if (this.calmT <= 0 || f.dist < 36500) this.captainFaint();
+      }
+    } else if (human) {
       sx = this.ctrl.sx;
       sy = this.ctrl.sy;
       // piloto automático: só quando ligado (botão AP); mexer no manche desliga
@@ -695,8 +859,8 @@ export class Sim {
       sx = c.sx;
       sy = c.sy;
     } else if (f.ap) this.setAP(false, '');
-    if (pilot) {
-      pilot.stats.pilotSec += dt;
+    if (pilot || this.captain === 0) {
+      if (pilot) pilot.stats.pilotSec += dt;
       this.noPilotT = 0;
     } else {
       this.noPilotT += dt;
@@ -712,7 +876,8 @@ export class Sim {
     const gw = tb * 7 * (0.55 * Math.sin(1.31 * T + ph[0]) + 0.3 * Math.sin(2.87 * T + ph[1]) + 0.35 * Math.sin(0.61 * T + ph[2]));
     gustRoll += tb * 0.35 * (Math.sin(1.07 * T + ph[3]) + 0.6 * Math.sin(2.33 * T + ph[4]));
     this.gust = gw;
-    flightStep(f, dt, sx, sy, gw, gustRoll, f.fuel > 0 ? (f.eng[0] + f.eng[1]) / 2 : 0);
+    flightStep(f, dt, sx, sy, gw, gustRoll, f.fuel > 0 ? ((f.eng[0] + f.eng[1]) / 2) * (this.phase === 'climb' || this.gaT > 0 ? TOGA : 1) : 0);
+    this.gaT = Math.max(0, this.gaT - dt);
     // ---- trem / combustível ----
     const gearTarget = this.gearStuck ? 0 : f.gear;
     f.gearPos += clamp(gearTarget - f.gearPos, -dt * 0.4, dt * 0.4);
@@ -722,7 +887,7 @@ export class Sim {
     // ---- guia ----
     this.guide();
     // ---- fases ----
-    if (this.phase === 'cruise' && f.dist < 34000) {
+    if (this.phase === 'cruise' && this.captain === 1 && f.dist < 34000) {
       this.phase = 'descent';
       this.toast(t('voo.t.descend', 'Hora de descer: siga a altitude-alvo'), 'down', 'info');
       if (!this.gearPlanned && this.opts.mode !== 'training') {
@@ -732,8 +897,12 @@ export class Sim {
     }
     if (this.phase === 'descent' && f.loc) {
       this.phase = 'final';
+      this.ga = 0;
       this.toast(t('voo.t.final', 'Aproximação final! Flapes, trem e devagar'), 'runway', 'info');
     }
+    // passou da pista (ou desviou demais) sem pousar: arremetida — dá a volta e tenta de novo
+    if (this.phase === 'final' && f.loc && (f.z < -RWY_LEN - 600 || Math.abs(f.x) > Math.max(900, f.z * 0.6 + 900))) this.goAround();
+    else if (this.phase === 'descent' && !f.loc && !this.ga && f.z < 2200) this.goAround();
     if (this.nextGear && this.time > this.nextGear) {
       this.nextGear = 0;
       this.gearStuck = true;
@@ -743,13 +912,26 @@ export class Sim {
     if (this.flying) {
       if (f.stall) this.warn('stall', 4, () => (this.toast(t('voo.t.stall', 'ESTOL! Abaixe o nariz e acelere'), 'warn', 'bad'), this.sfx('alarm')));
       if (f.alt < 450 && f.gear < 1 && this.phase === 'final') this.warn('gearw', 8, () => this.toast(t('voo.t.gearw', 'Baixe o trem de pouso!'), 'gear', 'bad'));
-      if (f.alt < 300 && this.phase !== 'final') this.warn('terrain', 5, () => (this.toast(t('voo.t.terrain', 'TERRENO! Suba!'), 'warn', 'bad'), this.sfx('alarm')));
+      if (f.alt < 300 && this.phase !== 'final' && this.phase !== 'climb') this.warn('terrain', 5, () => (this.toast(t('voo.t.terrain', 'TERRENO! Suba!'), 'warn', 'bad'), this.sfx('alarm')));
       if (f.spd > 165) this.warn('fast', 6, () => this.toast(t('voo.t.fast', 'Rápido demais! Reduza a potência'), 'warn', 'bad'));
     }
     // ---- contato com o chão ----
     if (f.alt <= 0) this.touchdown();
   }
   private nextGear = 0;
+
+  /** arremetida: a guia leva de volta para o começo da aproximação */
+  private goAround(): void {
+    const f = this.f;
+    f.loc = false;
+    this.phase = 'descent';
+    this.ga = 1;
+    this.gaSide = f.x < 0 ? -1 : 1;
+    this.gaT = 40;
+    if (f.ap || this.pilot?.bot) (f.flaps = 0), (f.gear = 0);
+    this.toast(t('voo.t.goAround', 'Passamos da pista! Acelere, suba e dê a volta'), 'runway', 'bad');
+    this.sfx('alarm');
+  }
 
   /** guarda a pose atual (início do passo) para a interpolação da vista */
   savePose(): void {
@@ -798,18 +980,25 @@ export class Sim {
    */
   private autoFly(dt: number, bot: boolean): { sx: number; sy: number } {
     const f = this.f;
-    const tgtAlt = Math.max(f.talt, f.loc ? 380 : 0);
+    // ajudante não pousa: segura 380 m; o piloto automático desce até 300 m e devolve o manche
+    const tgtAlt = Math.max(f.talt, f.loc && bot ? 380 : 0);
     if (bot && f.loc && f.alt < 520) {
       const p = this.pilot;
       this.warn('botland', 12, () => p && this.ev.push({ k: 'say', who: p.idx, msg: t('voo.s.cantland', 'Eu não sei pousar! Alguém assume o manche?') }));
     }
-    const wantRoll = clamp(f.brg * 0.9, -0.35, 0.35);
+    const wantRoll = f.alt < 220 && this.captain === 0 ? 0 : clamp(f.brg * 0.9, -0.35, 0.35);
     const sx = clamp((wantRoll - f.roll) * 1.6 - f.p * 0.9, -1, 1);
-    const wantG = clamp((tgtAlt - f.alt) * 0.0011, -0.06, 0.05);
+    // subida de decolagem: ângulo maior, sem deixar a velocidade cair
+    const up = this.phase === 'climb' || this.phase === 'takeoff' ? clamp(0.05 + (f.spd - 80) * 0.006, 0.05, 0.18) : 0.05;
+    // descida: antecipa a rampa (a altitude-alvo desce junto com a distância) e segue o ângulo dela
+    const ff = this.phase === 'descent' && !this.ga && f.talt < CRUISE_ALT && f.talt > 900 ? -(1500 / (34000 - FIX_Z)) : f.loc && f.talt > (bot ? 380 : 0) ? -GS : 0;
+    // nunca pede subida que derrube a velocidade (fica longe do estol)
+    const safe = (f.spd - stallSpeed(f.flapPos) * 1.18) * 0.012;
+    const wantG = clamp(ff + (tgtAlt - f.alt) * 0.0011, -0.11, Math.max(-0.05, Math.min(up, safe)));
     // profundor: segue a trajetória pedida (com amortecimento pela arfagem)
     const e = clamp((wantG - f.gamma) * 9 - f.q * 1.2 + (alphaTrim(f.flapPos) - f.alpha) * 0.0, -0.6, 0.6);
-    const wantSpd = f.loc ? lerp3(FM.VTRIM, f.flapPos) + 4 : this.phase === 'descent' ? 115 : 125;
-    f.thr += (clamp(trimThrottle(f) + (wantSpd - f.spd) * 0.04 + Math.max(0, wantG) * 3, 0.05, 1) - f.thr) * Math.min(1, dt * 0.5);
+    const wantSpd = f.loc ? lerp3(FM.VTRIM, f.flapPos) + 4 : this.phase === 'descent' ? 115 : this.phase === 'climb' ? 122 : 125;
+    f.thr += (clamp(trimThrottle(f) + (wantSpd - f.spd) * 0.04 + wantG * 4.6, 0.05, 1) - f.thr) * Math.min(1, dt * 0.5);
     if (!bot) this.ctrl.thr = f.thr;
     return { sx, sy: -e };
   }
@@ -826,7 +1015,7 @@ export class Sim {
   private guide(): void {
     const f = this.f;
     f.dist = Math.hypot(f.x, Math.max(0, f.z));
-    if (!f.loc && f.z < FIX_Z + 3000 && f.z > 2000 && Math.abs(f.x) < f.z * 0.28 + 600 && Math.abs(wrapA(f.hdg)) < 1.1) f.loc = true;
+    if ((!this.ga || this.ga === 3) && this.phase !== 'takeoff' && !f.loc && f.z < FIX_Z + 3000 && f.z > 2000 && Math.abs(f.x) < f.z * 0.28 + 600 && Math.abs(wrapA(f.hdg)) < 1.1) f.loc = true;
     let tx: number;
     let tz: number;
     if (f.loc) {
@@ -837,8 +1026,16 @@ export class Sim {
     } else {
       tx = 0;
       tz = FIX_Z;
+      if (this.ga) {
+        // volta: abre para o lado, passa a pista para trás e entra de novo no eixo (raio de curva ~3,4 km)
+        const g = this.ga;
+        tx = g === 1 ? this.gaSide * 9000 : g === 2 ? this.gaSide * GA_X : 0;
+        tz = g === 1 ? Math.min(f.z, -RWY_LEN) - 2500 : g === 2 ? 13500 : 4000;
+        if (g === 1 && Math.abs(f.x) > 2200) this.ga = 2;
+        else if (g === 2 && f.z > 11500) this.ga = 3;
+      }
       const d = Math.hypot(f.x, f.z);
-      f.talt = d > 34000 ? 2400 : clamp(900 + ((d - FIX_Z) / (34000 - FIX_Z)) * 1500, 900, 2400);
+      f.talt = this.ga ? 900 : d > 34000 || this.phase === 'climb' || this.phase === 'takeoff' ? CRUISE_ALT : clamp(900 + ((d - FIX_Z) / (34000 - FIX_Z)) * 1500, 900, 2400);
       f.dev = 0;
     }
     f.brg = wrapA(Math.atan2(tx - f.x, -(tz - f.z)) - f.hdg);
@@ -933,15 +1130,17 @@ export class Sim {
         this.startEmer('turb', 'pilot');
       }
     }
-    if (this.opts.mode === 'training' || this.paused) return;
+    if (this.opts.mode === 'training' || this.paused || this.captain === 0) return;
     this.nextEmerT -= dt;
     if (this.nextEmerT > 0) return;
+    // respiro: nunca emenda uma emergência na que acabou de ser resolvida
+    if (this.time - this.lastEnd < this.pace.rest) return;
     const pr = this.progress;
     const crew = this.players.length;
-    const scale = 1 / (1 + 0.14 * (crew - 1));
-    this.nextEmerT = (lerp(26, 12, pr) + this.rnd() * 8) * scale;
+    const scale = 1 / (1 + 0.12 * (crew - 1));
+    this.nextEmerT = (lerp(this.pace.gap[0], this.pace.gap[1], pr) + this.rnd() * 8) * scale;
     const act = this.active().filter((e) => e.kind !== 'panic');
-    const cap = 1 + Math.floor(pr * (crew === 1 ? 2 : 3.2)) + (crew >= 3 ? 1 : 0);
+    const cap = 1 + Math.floor(pr * this.pace.cap * (crew === 1 ? 0.8 : 1.2)) + (crew >= 3 && this.opts.diff !== 0 ? 1 : 0);
     if (act.length >= cap) {
       this.nextEmerT = 4;
       return;
@@ -1031,6 +1230,7 @@ export class Sim {
   }
 
   private endEmer(e: Emer, by: Player | null, good = true): void {
+    this.lastEnd = this.time;
     if (e.done) return;
     e.done = true;
     if (e.kind === 'fire' && (e.spot === 'engL' || e.spot === 'engR')) this.f.eng[e.spot === 'engL' ? 0 : 1] = 1;
@@ -1155,7 +1355,7 @@ export class Sim {
     this.turb = 0;
     for (const e of this.emers) if (!e.done && e.kind === 'turb') this.turb = Math.max(this.turb, e.sev);
     // sem turbulência de fundo: ela só existe como evento anunciado (aviso de cintos antes)
-    if (this.f.belt && this.turbWarn <= 0 && !this.emers.some((e) => !e.done && e.kind === 'turb')) this.f.belt = 0;
+    if (this.f.belt && this.captain === 1 && this.turbWarn <= 0 && !this.emers.some((e) => !e.done && e.kind === 'turb')) this.f.belt = 0;
     if (this.hull <= 0) {
       this.hull = 0;
       this.breakApart();
@@ -1293,7 +1493,8 @@ export class Sim {
     const act = this.active();
     let alarms = 0;
     for (const e of act) if (e.kind !== 'turb' && e.kind !== 'panic' && e.kind !== 'gear') alarms++;
-    const base = 0.002 + alarms * 0.003 + this.turb * 0.025 + (Math.abs(f.roll) > 0.6 ? 0.02 : 0) + (f.vs < -25 ? 0.02 : 0) + (f.stall ? 0.03 : 0) + (this.pilot ? 0 : 0.004) + this.dizzy * 0.01 + (this.doorOpen || this.winBroken >= 0 ? 0.02 : 0) + this.smoke * (this.masks ? 0.004 : 0.02);
+    const nerv = [0.65, 0.9, 1.2][this.opts.diff ?? 1];
+    const base = 0.0008 + alarms * 0.0028 + this.turb * 0.025 + (Math.abs(f.roll) > 0.6 ? 0.02 : 0) + (f.vs < -25 ? 0.02 : 0) + (f.stall ? 0.03 : 0) + (this.pilot ? 0 : 0.004) + this.dizzy * 0.01 + (this.doorOpen || this.winBroken >= 0 ? 0.02 : 0) + this.smoke * (this.masks ? 0.004 : 0.02);
     // cintos: aviso de turbulência ou turbulência = todo mundo sentado
     const belt = !!f.belt || this.turb > 0;
     let up = 0;
@@ -1309,7 +1510,9 @@ export class Sim {
       } else {
         let near = 0;
         for (const e of act) if (e.kind === 'fire' && Math.abs(e.z - p.sz) < 3) near += 0.01;
-        p.panic = clamp(p.panic + dt * (base + near) * (0.6 + ((p.seat * 37) % 10) / 12), 0, 1);
+        // com o comandante no comando todo mundo relaxa
+        if (this.captain === 0) p.panic += (Math.min(p.panic, 0.08) - p.panic) * Math.min(1, dt * 0.2);
+        else p.panic = clamp(p.panic + dt * nerv * (base + near) * (0.6 + ((p.seat * 37) % 10) / 12), 0, 1);
       }
       switch (p.mode) {
         case 0: {
@@ -1358,7 +1561,8 @@ export class Sim {
         p.doorT += dt;
         if (p.doorT > 14) {
           p.doorT = 0;
-          if (!act.some((e) => e.kind === 'door') && !this.ventDoor) {
+          if (this.time > this.paxDoorT && !act.some((e) => e.kind === 'door') && !this.ventDoor) {
+            this.paxDoorT = this.time + 80;
             this.toast(t('voo.t.paxDoor', 'Um passageiro desesperado mexeu na porta!'), 'door', 'bad');
             this.startEmer('door', p.sz > 8 ? 'doorR' : 'doorF');
           }
@@ -1441,11 +1645,11 @@ export class Sim {
 
   private stepOrders(dt: number): void {
     const f = this.f;
-    if (this.opts.mode !== 'training' && !f.belt && this.turb <= 0 && (this.phase === 'cruise' || this.phase === 'descent')) {
+    if (this.opts.mode !== 'training' && !f.belt && this.turb <= 0 && (this.phase === 'climb' || this.phase === 'cruise' || this.phase === 'descent')) {
       this.nextOrderT -= dt;
       const cap = 2 + (this.players.length >= 3 ? 1 : 0);
       if (this.nextOrderT <= 0) {
-        this.nextOrderT = 22 + this.rnd() * 18;
+        this.nextOrderT = (this.captain === 0 ? 14 : 24) + this.rnd() * 16;
         const free = this.pax.filter((q) => q.mode === 0 && q.want < 0 && q.panic < 0.7);
         if (this.orders.length < cap && free.length) {
           const q = free[Math.floor(this.rnd() * free.length)];
@@ -1453,7 +1657,7 @@ export class Sim {
           const r1 = this.rnd();
           const main = r1 < 0.15 ? 0 : 1 + Math.floor(this.rnd() * 2);
           const drink = main && this.rnd() < 0.15 ? 0 : 1 + Math.floor(this.rnd() * 3);
-          const o: Order = { id: this.oid++, pax: this.pax.indexOf(q), main, drink, t: 110, tmax: 110, tray: -1, bot: -1 };
+          const o: Order = { id: this.oid++, pax: this.pax.indexOf(q), main, drink, t: this.captain === 0 ? 170 : 120, tmax: this.captain === 0 ? 170 : 120, tray: -1, bot: -1 };
           q.want = o.id;
           this.orders.push(o);
           this.toast(t('voo.t.order', 'Poltrona {s} pediu um lanche!', { s: seatLabel(q.seat) }), 'serve', 'info');
@@ -1511,7 +1715,7 @@ export class Sim {
       this.sfx('calm');
     } else {
       if (q) {
-        q.panic = Math.min(1, q.panic + 0.28);
+        q.panic = Math.min(1, q.panic + (why === 'late' ? 0.14 : 0.2));
         q.calmT = 0;
       }
       this.toast(why === 'late' ? t('voo.t.late', 'Poltrona {s} reclamou: o lanche demorou!', { s: lbl }) : t('voo.t.wrong', 'Poltrona {s} reclamou: pedido errado!', { s: lbl }), 'panic', 'bad');
@@ -1563,12 +1767,12 @@ export class Sim {
     this.closeOrder(o, !wrongSeat && Sim.trayOk(tr, o) ? 'ok' : 'wrong', p);
   }
 
-  /** ajudante comissário: pega pedidos esquecidos (prepara na copa e leva na mão) */
+  /** ordem "servir lanches": pega os pedidos em aberto (prepara na copa e leva na mão) */
   private botServe(p: Player, dt: number): boolean {
-    if (p.role < 2 || p.cmd || p.seated) return false;
+    if (p.seated) return false;
     let o = this.orders.find((x) => x.bot === p.idx);
     if (!o) {
-      o = this.orders.find((x) => x.bot < 0 && x.tray < 0 && x.tmax - x.t > 18);
+      o = this.orders.find((x) => x.bot < 0 && x.tray < 0);
       if (!o) return false;
       o.bot = p.idx;
       p.actProg = 0;
@@ -1621,7 +1825,7 @@ export class Sim {
       // solavanco forte: um bagageiro abre e uma mala despenca
       if (amt > 1.5 && this.flying && r() < 0.35) this.dropBags(1);
       for (const p of this.players) {
-        if (p.seated) continue;
+        if (p.seated || p.jump) continue;
         p.vx += jx;
         p.vz += jz;
         if (amt > 2.3 && r() < 0.45 && p.stun <= 0) this.stumble(p);
@@ -1673,6 +1877,15 @@ export class Sim {
       p.z = SPOTS.pilot.z + 0.15;
       p.vx = p.vz = 0;
       p.yaw = Math.PI;
+      return;
+    }
+    if (p.jump) {
+      const j = JUMP_SEATS[p.jump - 1];
+      p.x += (j.x - p.x) * Math.min(1, dt * 8);
+      p.z += (j.z - p.z) * Math.min(1, dt * 8);
+      p.vx = p.vz = 0;
+      p.yaw = j.yaw;
+      this.botMove.x = this.botMove.z = 0;
       return;
     }
     if (p.stun > 0) p.stun -= dt;
@@ -1732,7 +1945,8 @@ export class Sim {
       }
     }
     for (const q of this.players) {
-      if (q === p || q.seated) continue;
+      // dois ajudantes de frente no corredor (só cabe um) travavam para sempre: entre eles, passam
+      if (q === p || q.seated || q.jump || (q.bot && p.bot)) continue;
       const dx = p.x - q.x;
       const dz = p.z - q.z;
       const d = Math.hypot(dx, dz);
@@ -2379,7 +2593,9 @@ export class Sim {
     if (this.proxy) return this.proxy(['cmd', p.idx, cmd.kind, cmd.emer ?? -1]);
     if (p.seated && cmd.kind !== 'pilot') this.standUp(p);
     if (p.busy >= 0) p.busy = -1;
+    for (const o of this.orders) if (o.bot === p.idx) o.bot = -1;
     p.cmd = cmd;
+    p.rest = -1;
     p.react = 1.1 + this.rnd() * 1.7; // demora para reagir (nunca é instantâneo)
     p.actProg = 0;
   }
@@ -2442,17 +2658,48 @@ export class Sim {
     return Math.hypot(tx - p.x, tz - p.z) < 0.25;
   }
 
+  /** ocioso: volta para o assento de tripulação dele e põe o cinto */
+  private botRest(p: Player): void {
+    if (p.jump) return;
+    if (p.hold >= 0) this.drop(p, false);
+    // o assento livre mais perto (sem dois indo para o mesmo)
+    let k = p.rest ?? -1;
+    if (k < 0 || this.players.some((o) => o !== p && o.jump === k + 1)) {
+      const used = new Set(this.players.filter((o) => o !== p && o.bot).map((o) => o.rest ?? -1));
+      let bd = 1e9;
+      JUMP_SEATS.forEach((s, i) => {
+        const d = Math.abs(s.z - p.z);
+        if (!used.has(i) && d < bd) (bd = d), (k = i);
+      });
+      if (k < 0) return;
+      p.rest = k;
+    }
+    const j = JUMP_SEATS[k];
+    if (this.walkTo(p, j.x, j.z) || Math.hypot(j.x - p.x, j.z - p.z) < 0.35) {
+      p.jump = k + 1;
+      p.vx = p.vz = 0;
+    }
+  }
+
   private botThink(p: Player, dt: number): void {
     p.spraying = false;
-    if (p.stun > 0 || !this.flying) return;
+    if (p.jump && p.cmd && p.react <= 0) p.jump = 0; // recebeu ordem: solta o cinto e levanta
+    if (p.stun > 0 || !(this.flying || this.phase === 'takeoff')) return;
+    if (this.phase === 'takeoff') return this.botRest(p);
     if (p.react > 0) {
       p.react -= dt;
       if (p.react <= 0 && p.cmd) this.botSay(p, p.cmd.kind === 'stay' ? t('voo.s.ok', 'Tá bom!') : t('voo.s.going', 'Entendido, indo!'));
       return;
     }
     const cmd = p.cmd;
-    if (!cmd && this.botServe(p, dt)) return;
-    if (!cmd || cmd.kind === 'stay') return;
+    if (!cmd) return this.botRest(p);
+    if (cmd.kind === 'stay') return;
+    if (cmd.kind === 'serve') {
+      if (this.botServe(p, dt)) return;
+      this.botSay(p, t('voo.s.allServed', 'Lanches entregues!'));
+      p.cmd = null;
+      return;
+    }
     if (cmd.kind === 'follow') {
       const me = this.players[cmd.by ?? this.me] ?? this.players[this.me];
       if (me.seated) {
