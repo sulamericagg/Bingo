@@ -349,6 +349,17 @@ async function onLaunch(game: string, room: string, by: string): Promise<void> {
   }
 }
 
+/** abre um jogo sem levar (nem perguntar a) o grupo: puxado pelo líder ou voltando para a partida */
+export async function enterAlone(go: () => Promise<unknown> | void): Promise<void> {
+  pulling = true;
+  try {
+    await go();
+  } finally {
+    pulling = false;
+  }
+}
+export const isPulling = (): boolean => pulling;
+
 /** Tela cheia 3‑2‑1 antes de entrar no jogo do líder; false = a pessoa escolheu ficar. */
 function launchCountdown(who: string, game: string): Promise<boolean> {
   return new Promise((resolve) => {

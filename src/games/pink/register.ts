@@ -8,7 +8,7 @@ import { BRAND_NAME, drawBrandLogo, PINK } from './brand';
 
 export function registerPink(): void {
   // GRUPO: o líder escolhe a loja (save dele) e todos entram nela (game.ts → partySeat, coop.ts)
-  registerPartyGame('pink', { mode: 'room' });
+  registerPartyGame('pink', { mode: 'room', start: 'self' });
   registerGame({
     id: 'pink',
     get name() {

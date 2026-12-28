@@ -4,13 +4,17 @@
  *  turno (dia) → resultado → melhorias → próximo dia … (infinito).
  * ============================================================ */
 import { cozinhaIntro } from './intro';
+import { partySeat } from '../../party/contract';
+import { matchOf, whenMatch } from '../../party/match';
+import { rejoinState, type Rejoin } from '../../party/rejoin';
+import { me as socialMe } from '../../social/net';
 import { audio } from '../../core/audio';
 import { pushBack } from '../../core/back';
 import { addCoins } from '../../core/economy';
 import { tap } from '../../core/haptics';
 import { QualityGovernor, detectInitialTier, type QualitySettings } from '../../core/quality';
 import { save } from '../../core/storage';
-import { reportRun, type MiniGameHandle } from '../../hub/registry';
+import { listGames, reportRun, type MiniGameHandle } from '../../hub/registry';
 import { fmt, t } from '../../i18n';
 import { showRewarded, rewardedAvailable } from '../../services/ads';
 import type { PeerState } from '../../services/presence-api';
@@ -86,7 +90,22 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
   const net = new Net();
   let netCode = sv.code || '';
   let onShift: boolean[] = sv.staff.map(() => true);
-  let hostGo = 0;
+  // nº da abertura do turno: nunca repete, nem se o líder fechar o app e voltar
+  let hostGo = Math.floor(Date.now() / 1000) % 1_000_000;
+  /* grupo: o que guardo para voltar com as mesmas coisas (docs/ONLINE.md) */
+  interface CzBack {
+    x: number;
+    y: number;
+    go: number;
+    /** moedas deste turno que já recebi (sair e voltar não paga duas vezes) */
+    paid: number;
+    /** o turno inteiro, se era eu que rodava */
+    w?: Record<string, number>;
+  }
+  let rj: Rejoin<CzBack> | null = null;
+  let snap: (() => CzBack) | null = null;
+  let backTo: CzBack | null = null;
+  const party = () => matchOf('cozinha');
   let cleanup: (() => void) | null = null;
   let pauseHook: (() => void) | null = null;
 
@@ -181,6 +200,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     };
     const sm = openStartMenu(el, {
       game: 'cozinha',
+      live: true,
       chips: [
         { icon: icon('star', { size: 20 }), text: `${ts}/${LEVEL_COUNT * 3}` },
         { icon: icon('coin', { size: 20 }), text: fmt(sv.cash) },
@@ -210,15 +230,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       },
     });
     setBack(() => sm.back());
-    if (net.ses) {
-      let last = performance.now();
-      const tick = (ms: number) => {
-        raf = requestAnimationFrame(tick);
-        followHost((ms - last) / 1000);
-        last = ms;
-      };
-      raf = requestAnimationFrame(tick);
-    }
+    if (net.ses) followLoop();
   }
 
   /** ficha da fase: cardápio, novidades, metas de estrelas */
@@ -354,6 +366,18 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       if (n && net.online) n.textContent = t('cozinha.online', 'Online: {n} amigos', { n: net.humans.length }) + (netCode ? ' · #' + netCode : '');
     };
   }
+  /** telas fora do turno: mantém a presença viva e entra quando o anfitrião abrir */
+  function followLoop(): void {
+    let last = performance.now();
+    const tick = (ms: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = (ms - last) / 1000;
+      last = ms;
+      followHost(dt);
+    };
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(tick);
+  }
   let lastSeenGo = -1;
   /** online: mantém presença viva e segue o anfitrião (do saguão ou do mapa) */
   function followHost(dt: number): void {
@@ -362,7 +386,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     const hs = net.hostState;
     if (hs && !net.isHost()) {
       const cfg = Net.readCfg(hs);
-      if (cfg && cfg.go !== lastSeenGo && hs.T !== undefined) {
+      if (cfg && cfg.go !== lastSeenGo && (hs.T !== undefined || hs.St)) {
         lastSeenGo = cfg.go;
         curLvN = cfg.lv ?? 0;
         void startDay(cfg, true);
@@ -479,11 +503,34 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
   }
 
   /* ======================= 4) o turno ======================= */
-  async function startDay(cfg: HostCfg, client: boolean): Promise<void> {
+  async function startDay(cfg: HostCfg, client: boolean, at: { x: number; y: number } | null = null, own: Record<string, number> | null = null): Promise<void> {
     clear();
     net.onChange = null;
+    if (!at && backTo && backTo.go === cfg.go) at = backTo;
+    const paid = backTo?.go === cfg.go ? backTo.paid : 0;
+    backTo = null;
+    // em grupo: todos montam a cozinha, contam 3-2-1 juntos e veem a abertura juntos
+    const m = party();
+    const running = client && net.hostState?.T !== undefined;
+    let built = () => {};
+    let start: Promise<unknown> | null = null;
+    let say = 0;
+    if (!client && net.online) net.takeRun();
+    else net.running = false;
+    if (m?.online && net.online && !running && !at) {
+      const film = client ? net.hostState?.St === 2 : cozinhaIntro.due();
+      if (!client) {
+        net.sendLobby(cfg, 9, film ? 2 : 1);
+        say = window.setInterval(() => (dead ? clearInterval(say) : net.sendLobby(cfg, 9, film ? 2 : 1)), 250);
+      }
+      const ready = new Promise<void>((r) => (built = r));
+      const theme = listGames().find((g) => g.id === 'cozinha');
+      start = import('../../party/start').then((s) =>
+        s.startTogether({ match: m, game: 'cozinha', key: 'turno-' + cfg.go, title: (cfg.lv ?? 0) > 0 ? t('cozinha.levelN', 'Fase {n}', { n: cfg.lv! }) : (theme?.name ?? ''), bg: theme?.theme.bg, load: () => ready, intro: film ? () => cozinhaIntro.fresh(root) : undefined }),
+      );
+    }
     // abertura (1º turno, só jogando sozinho): src/games/cozinha/intro
-    if (!client && !net.online && cozinhaIntro.due()) {
+    if (!client && !net.online && !m && cozinhaIntro.due()) {
       await cozinhaIntro.once(root);
       if (dead) return;
     }
@@ -496,13 +543,17 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     const sim = new Sim(opts);
     const me = sim.addPlayer(1, t('cozinha.you', 'Você'), save.skin, false, 'cook');
     me.hid = net.h;
+    if (at) (me.x = at.x), (me.y = at.y);
+    let hosting = !client;
+    let hostEnd = 0;
     const brains: Brain[] = [];
     const remotes = new Map<number, Player>();
     const lastPick = new Map<number, number>();
     const others = new Map<string, Player>();
+    const mkRemote = (h: PeerState) => sim.addPlayer(100 + remotes.size, h.name, h.skin === 'custom' ? 'bloop' : h.skin, false, 'cook', true);
     if (!client) {
       if (net.online) for (const h of net.humans) {
-        const p = sim.addPlayer(100 + remotes.size, h.name, h.skin === 'custom' ? 'bloop' : h.skin, false, 'cook', true);
+        const p = mkRemote(h);
         p.hid = h.s.h ?? 0;
         remotes.set(p.hid, p);
       }
@@ -867,6 +918,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     setNotifyTop(58);
     setNotifyAlign('center');
     cleanup = () => {
+      snap = null;
+      net.running = false;
       objective(null);
       clearNotify();
       resetNotifyTop();
@@ -884,9 +937,35 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       rend.destroy();
     };
 
+    /** o anfitrião caiu: eu continuo o turno dele daqui */
+    const takeOver = (): void => {
+      const plates = net.hostState?.Rq ?? 0;
+      net.takeRun();
+      hosting = true;
+      sim.takeOver(plates);
+      for (const [k, p] of others) {
+        if (k[0] === 'h') remotes.set(p.hid, p);
+        else {
+          p.remote = false;
+          const b = new Brain(sim, p, mulberry(cfg.seed + p.id * 977));
+          b.pet = true;
+          b.owner = me;
+          brains.push(b);
+        }
+      }
+      if (!own) notify(t('cozinha.tookOver', 'Agora a cozinha é sua: continue o turno!'), { icon: 'crown', kind: 'good' });
+    };
+    snap = () => ({ x: Math.round(me.x * 100) / 100, y: Math.round(me.y * 100) / 100, go: cfg.go, paid: live?.paid ?? 0, ...(hosting ? { w: net.world(sim, me, cfg) } : {}) });
+
+    built();
+    if (start) {
+      await start;
+      clearInterval(say);
+      if (dead || !cv.isConnected) return;
+    }
     // contagem
     if (!tut) banner(dayEl.textContent ?? '', lv ? (lv.special !== 'none' ? specialName(lv.special) : '') : sim.theme !== 'classic' ? themeName(sim.theme) : '', 2000);
-    let countdown = qs.has('czfast') || tut ? 0 : 1.6;
+    let countdown = qs.has('czfast') || tut || start || at || running ? 0 : 1.6;
     let guideT = 0;
     let tutEndT = 0;
     let goalShown = -1;
@@ -895,7 +974,13 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     let cashShown = -1;
     let actShown = '';
     let endT = 0;
-    live = { sim, client, startMs: performance.now(), done: false };
+    live = { sim, client: client && !own, startMs: performance.now(), done: false, paid };
+    if (own) {
+      // eu rodava este turno e caí: a cópia guardada vira o turno de novo
+      net.hostState = own;
+      net.applyHost(sim, me, others, mkBot, mkHuman);
+      takeOver();
+    }
     const fps = { lim: 0 };
     const loop = (ms: number) => {
       raf = requestAnimationFrame(loop);
@@ -929,8 +1014,22 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       pickPress = false;
       if (!paused) rend.preStep?.(dt);
       if (!paused && countdown <= 0) {
-        if (client) net.applyHost(sim, me, others, mkBot, mkHuman);
-        else if (net.online) net.applyRemotes(sim, remotes, lastPick);
+        if (hosting && net.online && net.hostState?.T !== undefined) {
+          // voltei e outra pessoa já continua o turno: sigo com ela, no mesmo lugar
+          const c = Net.readCfg(net.hostState);
+          if (c) {
+            lastSeenGo = c.go;
+            void startDay(c, true, { x: me.x, y: me.y });
+            return;
+          }
+        }
+        if (!hosting) {
+          net.applyHost(sim, me, others, mkBot, mkHuman, dt);
+          // o anfitrião está na sala mas já fechou o turno
+          hostEnd = net.online && net.hostState && net.hostState.T === undefined ? hostEnd + dt : 0;
+          if (hostEnd > 1.5) sim.ended = true;
+          else if (net.shouldTakeOver(dt)) takeOver();
+        } else if (net.online) net.applyRemotes(sim, remotes, lastPick, mkRemote, dt);
         for (const b of brains) b.update(dt);
         sim.step(dt);
         net.sendGame(sim, me, cfg, dt);
@@ -972,7 +1071,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       });
       // guia: treino (seta + dica no topo) ou brilho de dica nas primeiras fases
       guideT -= dt;
-      if (guideT <= 0 && !client) {
+      if (guideT <= 0 && hosting) {
         guideT = 0.15;
         const g = rend as unknown as { guide?: { st: number; strong: boolean } | null };
         if (tut) {
@@ -1067,7 +1166,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
 
   /* ======================= 5) resultado ======================= */
   /** turno em andamento (para creditar uma única vez, mesmo saindo no meio) */
-  let live: { sim: Sim; client: boolean; startMs: number; done: boolean } | null = null;
+  let live: { sim: Sim; client: boolean; startMs: number; done: boolean; paid: number } | null = null;
   interface Settled {
     stars: number;
     w: number;
@@ -1128,6 +1227,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     sv.dishes += sim.served;
     if (!lv) sv.bestCash = Math.max(sv.bestCash, net$);
     persistCz();
+    coins = Math.max(0, coins - live.paid);
+    live.paid += coins;
     if (coins > 0) addCoins(coins);
     reportRun({ game: 'cozinha', score: sim.cash, coins, durationSec: Math.round(dur), won: stars > 0, stats: { dishes: sim.served, days: partial ? 0 : 1, stars, fires: sim.fires, level: lv ? lv.n : 0 } });
     return { stars, w, net$, coins, rec };
@@ -1136,6 +1237,10 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
   function results(sim: Sim, lv: Level | null = null, tutDone = false): void {
     const r = settle(false);
     clear();
+    // em grupo quem abre o próximo turno é o líder; os outros são levados junto
+    const m = party();
+    el.classList.toggle('cz-member', !!m && !m.isLeader);
+    if (net.ses) followLoop();
     if (!r) return lv ? map() : lobby();
     const { stars, w, net$, coins, rec } = r;
     if (lv && lv.tutorial) {
@@ -1237,6 +1342,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     destroy() {
       if (dead) return;
       settle(true); // saiu no meio do turno: credita o que ganhou (uma vez só)
+      rj?.flush();
+      rj?.stop();
       dead = true;
       clear();
       setBack(null);
@@ -1251,6 +1358,32 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     },
   };
 
+  /** aberto pelo grupo: entra na sala, devolve o que eu tinha (se caí) e segue o líder */
+  async function joinParty(): Promise<void> {
+    const seat = partySeat('cozinha');
+    if (!seat) return;
+    const [who, m] = await Promise.all([socialMe().catch(() => null), whenMatch('cozinha')]);
+    if (dead) return;
+    if (who?.id) net.setId(who.id, seat.host);
+    if (m) {
+      rj = rejoinState<CzBack>('cozinha', { collect: () => snap?.() ?? null });
+      backTo = rj.saved;
+    }
+    await net.connect('');
+    if (dead) return;
+    if (!live) map();
+    const w = backTo?.w;
+    if (!w || !net.online) return;
+    // eu rodava o turno e caí: se ninguém assumiu, ele continua daqui
+    await new Promise((r) => setTimeout(r, 1500));
+    const cfg = Net.readCfg(w);
+    if (dead || live || net.hostState?.T !== undefined || !cfg || (w.T ?? 0) <= 0 || !backTo) return;
+    net.hostState = w;
+    lastSeenGo = cfg.go;
+    await startDay(cfg, true, null, w);
+  }
+
+  if (qs.has('debug')) (window as unknown as { __czPlay?: unknown }).__czPlay = (n: number) => playLevel(level(n));
   // atalhos de depuração/screenshots: ?czmode=2d|3d&czday=N&czscreen=shop|results|lobby
   const fm = qs.get('czmode');
   const fd = Number(qs.get('czday') ?? 0);
@@ -1272,7 +1405,10 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       hostGo++;
       void startDay(hostCfg(), false);
     }
-  } else chooser();
+  } else {
+    chooser();
+    void joinParty();
+  }
   return handle;
 }
 

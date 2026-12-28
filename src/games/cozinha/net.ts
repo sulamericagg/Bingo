@@ -57,7 +57,14 @@ type Load = () => Promise<{ joinPresence?: (id: string, o?: { botsIfAlone?: numb
 
 export class Net {
   ses: PresenceSession | null = null;
-  readonly h = 1 + Math.floor(Math.random() * 9e6);
+  h = 1 + Math.floor(Math.random() * 9e6);
+  /** estou rodando o turno (os outros espelham) */
+  running = false;
+  /** "mandato": quem assume um turno (ou abre outro) soma 1; o maior manda — o anfitrião antigo que volta segue o novo */
+  ep = 0;
+  private seenEp = 0;
+  private lastT = -1;
+  private staleT = 0;
   humans: PeerState[] = [];
   private out: Record<string, number> = {};
   private sendT = 0;
@@ -74,6 +81,37 @@ export class Net {
   hostState: Record<string, number> | null = null;
   onChange: (() => void) | null = null;
   closed = false;
+
+  /** em grupo o número é sempre o mesmo para a mesma pessoa (volta e continua sendo ela); o líder tem o menor */
+  setId(id: string, host: boolean): void {
+    let v = 2166136261;
+    for (let i = 0; i < id.length; i++) v = Math.imul(v ^ id.charCodeAt(i), 16777619);
+    this.h = (host ? 1 : 1_000_001) + ((v >>> 0) % 900_000);
+  }
+  /** começo a rodar um turno */
+  takeRun(): void {
+    this.running = true;
+    this.ep = this.seenEp = Math.max(this.seenEp, this.ep) + 1;
+  }
+  /** cliente: o anfitrião sumiu (ou parou) há tempo demais e sou o próximo da fila? */
+  shouldTakeOver(dt: number): boolean {
+    if (this.running || !this.online) {
+      this.staleT = 0;
+      return false;
+    }
+    const s = this.hostState;
+    const T = s?.T ?? -1;
+    if (s && T !== this.lastT) {
+      this.lastT = T;
+      this.staleT = 0;
+      return false;
+    }
+    this.staleT += dt;
+    // fora da sala: 3 s · na sala mas parado (app em segundo plano): 7 s
+    if (this.staleT < (s ? 7 : 3)) return false;
+    for (const p of this.humans) if (p.s !== s && (p.s.h ?? 1e9) < this.h) return this.staleT > 11;
+    return true;
+  }
 
   async connect(code: string): Promise<boolean> {
     try {
@@ -93,7 +131,15 @@ export class Net {
         this.humans.length = 0;
         for (const p of peers) if (!p.bot && this.humans.length < 4) this.humans.push(p);
         let host: PeerState | null = null;
-        for (const p of this.humans) if (p.s.H && (p.s.h ?? 1e9) < this.h && (!host || p.s.h < host.s.h)) host = p;
+        const on = (p: PeerState) => (p.s.T !== undefined || p.s.St ? 1 : 0);
+        // vale quem está rodando um turno; depois o mandato maior; depois o número menor
+        const beats = (a: PeerState, b: PeerState) => on(a) - on(b) || (a.s.Ep ?? 0) - (b.s.Ep ?? 0) || (b.s.h ?? 0) - (a.s.h ?? 0);
+        for (const p of this.humans) {
+          if (!p.s.H) continue;
+          this.seenEp = Math.max(this.seenEp, p.s.Ep ?? 0);
+          if (on(p) ? this.running && ((p.s.Ep ?? 0) < this.ep || ((p.s.Ep ?? 0) === this.ep && p.s.h > this.h)) : this.running || (p.s.h ?? 1e9) > this.h) continue;
+          if (!host || beats(p, host) > 0) host = p;
+        }
         this.hostState = host ? host.s : null;
         this.onChange?.();
       });
@@ -107,6 +153,8 @@ export class Net {
   }
   /** sou host? (nenhum humano com h menor) */
   isHost(): boolean {
+    if (this.running) return true;
+    if (this.hostState && (this.hostState.T !== undefined || this.hostState.St)) return false;
     for (const p of this.humans) if ((p.s.h ?? 1e9) < this.h) return false;
     return true;
   }
@@ -120,18 +168,21 @@ export class Net {
   }
 
   /* ------------------------------ saguão ------------------------------ */
-  sendLobby(cfg: HostCfg | null, dt: number): void {
+  sendLobby(cfg: HostCfg | null, dt: number, starting = 0): void {
     this.sendT -= dt;
     if (this.sendT > 0 || !this.ses) return;
     this.sendT = 0.4;
     const o = this.out;
     for (const k in o) delete o[k];
     o.h = this.h;
-    if (cfg && this.isHost()) this.putCfg(o, cfg);
+    if (cfg && (starting || this.isHost())) this.putCfg(o, cfg);
+    // abrindo o turno: os outros já entram na tela de "todos prontos?" (2 = com o filme de abertura)
+    if (starting) o.St = starting;
     this.ses.send(o);
   }
   private putCfg(o: Record<string, number>, c: HostCfg): void {
     o.H = 1;
+    if (this.ep) o.Ep = this.ep;
     o.D = c.day;
     o.Sd = c.seed;
     o.Cr = c.crew;
@@ -193,8 +244,21 @@ export class Net {
       o.Tx = Math.round(this.throwX * 100) / 100;
       o.Ty = Math.round(this.throwY * 100) / 100;
     }
-    if (this.isHost()) {
+    if (this.running) this.putWorld(o, sim, me, cfg);
+    this.ses.send(o);
+  }
+  /** cópia do turno inteiro (para voltar depois de cair, mesmo que ninguém tenha ficado) */
+  world(sim: Sim, me: Player, cfg: HostCfg): Record<string, number> {
+    const o: Record<string, number> = { h: this.h };
+    this.putWorld(o, sim, me, cfg);
+    o['R' + this.h] = itemCode(me.hold);
+    o['RP' + this.h] = partsCode(me.hold);
+    return o;
+  }
+  private putWorld(o: Record<string, number>, sim: Sim, me: Player, cfg: HostCfg): void {
+    {
       this.putCfg(o, cfg);
+      if (sim.plateDebt) o.Rq = sim.plateDebt;
       o.T = Math.round(sim.time * 10);
       o.C = sim.cash;
       o.Sv = sim.served;
@@ -251,16 +315,38 @@ export class Net {
         o['Ly' + i] = Math.round(it.y * 100) / 100;
       }
     }
-    this.ses.send(o);
+  }
+  /** quem saiu some da cozinha com o que tinha na mão guardado; se voltar, reaparece com as mesmas coisas */
+  syncAway(sim: Sim, map: Iterable<Player>, dt: number): void {
+    for (const p of map) {
+      if (!p.hid) continue;
+      const here = this.humans.some((x) => x.s.h === p.hid);
+      const i = sim.players.indexOf(p);
+      p.gone = here ? 0 : (p.gone ?? 0) + dt;
+      if (here && i < 0) sim.players.push(p);
+      else if (!here && i >= 0 && p.gone > 1.5) {
+        p.in.act = false;
+        // o extintor faz falta para todo mundo: fica no chão
+        if (p.hold?.k === IK.Ext) (sim.dropAt(p.hold, p.x, p.y), (p.hold = null));
+        sim.players.splice(i, 1);
+      }
+    }
   }
 
   /** host: aplica estado dos humanos remotos nos jogadores remotos */
-  applyRemotes(sim: Sim, remotes: Map<number, Player>, lastPick: Map<number, number>): void {
+  applyRemotes(sim: Sim, remotes: Map<number, Player>, lastPick: Map<number, number>, mkRemote: (p: PeerState) => Player, dt: number): void {
+    this.syncAway(sim, remotes.values(), dt);
     for (const h of this.humans) {
       const s = h.s;
       if (!s.h) continue;
-      const p = remotes.get(s.h);
-      if (!p) continue;
+      let p = remotes.get(s.h);
+      if (!p) {
+        // chegou no meio do turno: entra na cozinha na hora
+        if (s.H && s.T !== undefined) continue;
+        p = mkRemote(h);
+        p.hid = s.h;
+        remotes.set(s.h, p);
+      }
       if (typeof s.x === 'number') {
         p.x += (s.x - p.x) * 0.35;
         p.y += (s.y - p.y) * 0.35;
@@ -293,9 +379,10 @@ export class Net {
   }
 
   /** cliente: espelha o mundo do host */
-  applyHost(sim: Sim, me: Player, others: Map<string, Player>, mkBot: (i: number, role: Role) => Player, mkHuman: (p: PeerState) => Player): void {
+  applyHost(sim: Sim, me: Player, others: Map<string, Player>, mkBot: (i: number, role: Role) => Player, mkHuman: (p: PeerState) => Player, dt = 0): void {
     const s = this.hostState;
-    if (!s || !s.H) return;
+    this.syncAway(sim, others.values(), dt);
+    if (!s || !s.H || s.T === undefined) return;
     sim.time = (s.T ?? 0) / 10;
     sim.cash = s.C ?? 0;
     sim.served = s.Sv ?? 0;
@@ -361,6 +448,7 @@ export class Net {
       let p = others.get(key);
       if (!p) {
         p = mkHuman(hp);
+        p.hid = hp.s.h ?? 0;
         others.set(key, p);
       }
       if (typeof hp.s.x === 'number') {
@@ -372,7 +460,7 @@ export class Net {
         p.fy = hp.s.fy ?? p.fy;
       }
       p.emote = hp.emote ?? '';
-      if (hp.s.H) p.hold = decodeInto(sim, s.hh ?? 0, s.hp ?? 0, p.hold);
+      if (hp.s === s) p.hold = decodeInto(sim, s.hh ?? 0, s.hp ?? 0, p.hold);
       else p.hold = decodeInto(sim, s['R' + hp.s.h] ?? 0, s['RP' + hp.s.h] ?? 0, p.hold);
     }
   }

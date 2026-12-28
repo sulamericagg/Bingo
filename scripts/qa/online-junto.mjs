@@ -32,7 +32,7 @@ async function player(url, profile, nick, extra = '') {
   p.go = (qs = '') => p.page.goto(url + '?debug&intro=1' + extra + qs, { waitUntil: 'load' });
   await p.go();
   await q.waitHub(p.page, { nick });
-  await p.page.evaluate((s) => { const b = window.__bloop; if (b?.save) (b.save.skin = s), b.save.pass?.seen?.push('s01'); document.querySelectorAll('.pa-overlay').forEach((e) => e.remove()); }, SKINS[nick]);
+  await p.page.evaluate((s) => { const b = window.__bloop; if (b?.save) (b.save.skin = s), Array.from({ length: 80 }, (_, i) => b.save.pass?.seen?.push('s' + String(i).padStart(2, '0'))), localStorage.setItem('qa-seen', '1'); document.querySelectorAll('.pa-overlay').forEach((e) => e.remove()); }, SKINS[nick]);
   p.nick = nick;
   await wait(p, () => !!window.__online, 15000);
   return p;
@@ -47,7 +47,7 @@ function spread(name, s) {
   const has = s.filter(Boolean);
   const d = has.length ? Math.max(...has.map((x) => x.wall)) - Math.min(...has.map((x) => x.wall)) : -1;
   const same = has.every((x) => x.at === has[0].at);
-  ok(`${name}: mesmo horário para todos`, has.length === s.length && same, has.map((x) => Math.round(x.fired - x.at)).join('/') + ' ms depois do já');
+  ok(`${name}: mesmo horário para todos`, has.length === s.length && same, has.map((x) => Math.round(x.fired - x.at)).join('/') + ' ms depois do já' + (same && has.length === s.length ? '' : ' ' + JSON.stringify(s)));
   ok(`${name}: diferença entre aparelhos < 250 ms`, d >= 0 && d < 250, `${d.toFixed(0)} ms (relógio de parede da mesma máquina)`);
 }
 const errs = (ps, step) => { const e = ps.flatMap((p) => p.errs.filter((x) => /PAGEERROR/.test(x)).map((x) => p.nick + ': ' + x)); ok(`[${step}] sem erros JS`, !e.length, e.slice(0, 2).join(' | ').slice(0, 400)); for (const p of ps) p.errs.length = 0; };

@@ -49,7 +49,8 @@ export interface Go {
   late: boolean;
 }
 
-const OPEN_MS = 5000;
+/** aparelho/rede lentos: a tela "todos prontos?" já está no ar enquanto conecta (servidor antigo responde na hora) */
+const OPEN_MS = 15_000;
 
 export class Match {
   you = '';
@@ -72,8 +73,11 @@ export class Match {
   private off = Date.now() - performance.now();
   private retry: Retry;
   private closed = false;
+  private tries = 0;
   private hb = 0;
   private waits = new Map<string, { opt: { count: number; max: number }; res: (g: Go) => void }>();
+  /** a última largada já resolvida (a lista de quem entrou ainda pode crescer na contagem) */
+  private gone: { k: string; g: Go } | null = null;
   private firstRes: ((ok: boolean) => void) | null = null;
 
   constructor(
@@ -143,7 +147,11 @@ export class Match {
       this.online = false;
       if (this.closed) return;
       // nunca chegou a entrar: servidor antigo ou sem rede
-      if (this.firstRes) return this.settle(false);
+      if (this.firstRes) {
+        // uma falha só pode ser a rede piscando: tenta mais uma vez antes de seguir sem a partida
+        if (this.tries++) return this.settle(false);
+        return void window.setTimeout(() => void this.connect(), 700);
+      }
       if (was) this.changed();
       this.retry.next();
     };
@@ -201,7 +209,11 @@ export class Match {
       case 'go': {
         const g: Go = { at: m.at, in: m.in ?? [], late: !!m.late };
         if (this.bar?.k === m.k && !g.late) (this.bar!.ready = g.in), this.changed();
-        this.waits.get(m.k)?.res(g);
+        const w = this.waits.get(m.k);
+        // entrou mais alguém durante a contagem: só atualiza a lista
+        if (!w && this.gone?.k === m.k && !g.late) this.gone!.g.in = g.in;
+        if (w && !g.late) this.gone = { k: m.k, g };
+        w?.res(g);
         this.waits.delete(m.k);
         return;
       }
@@ -235,8 +247,8 @@ export class Match {
   }
 
   /* ---------------- começo junto ---------------- */
-  load(k: string, p: number): void {
-    this.send({ t: 'load', k, p });
+  load(k: string, p: number, max?: number): void {
+    this.send({ t: 'load', k, p, mx: max });
   }
   /** estou pronto: resolve com o horário comum (ou sozinho, se a rede sumir: ninguém fica preso) */
   ready(k: string, opt: { count: number; max: number }): Promise<Go> {
@@ -307,6 +319,9 @@ let opening: Promise<Match | null> | null = null;
 export const currentMatch = (): Match | null => cur;
 /** a partida deste jogo (null = jogando sozinho ou sem servidor) */
 export const matchOf = (game: string): Match | null => (cur && cur.game === game ? cur : null);
+
+/** a partida deste jogo quando a conexão terminar de abrir (o hub já começou a abrir antes de o jogo carregar) */
+export const whenMatch = (game: string): Promise<Match | null> => (cur?.game === game ? (opening ?? Promise.resolve(cur)) : Promise.resolve(null));
 
 /** Entra (ou continua) na partida. O mesmo jogo+sala devolve a mesma sessão. */
 export function openMatch(game: string, room: string, o: { lead?: boolean; expect?: string[] } = {}): Promise<Match | null> {

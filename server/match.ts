@@ -29,7 +29,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { helloOk } from './account-api';
 import { QUICK_CODES } from './chat';
-import { safeName } from './moderation';
+import { filterMessage, safeName } from './moderation';
 import { EMOTE_CODES } from './presence';
 import { cleanName, json, PLAYER_ID_RE } from './util';
 
@@ -64,6 +64,8 @@ interface Player {
 }
 interface Bar {
   k: string;
+  /** quando abriu */
+  t0: number;
   dl: number;
   ready: string[];
   p: Record<string, number>;
@@ -79,6 +81,8 @@ interface State {
   leader: string;
   /** quem era o líder quando caiu (recebe de volta se retornar) */
   was: string;
+  /** líder provisório: ninguém disse ainda "eu trouxe o grupo" */
+  prov?: boolean;
   players: Player[];
   /** quem o líder levou (ainda pode nem ter conectado) */
   expect: string[];
@@ -91,12 +95,41 @@ interface Att {
 }
 const fresh = (): State => ({ leader: '', was: '', players: [], expect: [], bars: [], pick: null, pv: {} });
 
+/** as opções do menu do líder são texto do jogo, mas chegam de um celular: passam pelo mesmo filtro dos nomes */
+function cleanPick(p: unknown): { g: { k: string }[]; go: string } | null {
+  if (!p || typeof p !== 'object') return null;
+  const txt = (v: unknown, n: number): string => {
+    const s = String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, n);
+    const f = filterMessage(s);
+    return f.ok && !f.filtered ? f.text : s.replace(/[^0-9%+★☆/ ·-]/g, '').trim();
+  };
+  const o = p as { g?: unknown; go?: unknown };
+  const g = (Array.isArray(o.g) ? o.g : []).slice(0, 8).map((x: Record<string, unknown>) => ({
+    k: String(x?.k ?? '').slice(0, 24),
+    l: txt(x?.l, 40),
+    sel: String(x?.sel ?? '').slice(0, 40),
+    o: (Array.isArray(x?.o) ? (x.o as Record<string, unknown>[]) : []).slice(0, 40).map((q) => ({
+      id: String(q?.id ?? '').slice(0, 40),
+      l: txt(q?.l, 28),
+      s: txt(q?.s, 32),
+      ...(q?.i ? { i: String(q.i).replace(/[<>]/g, '').slice(0, 4) } : {}),
+      ...(typeof q?.c === 'string' && /^#[0-9a-f]{3,8}$/i.test(q.c) ? { c: q.c } : {}),
+      ...(q?.lock ? { lock: true } : {}),
+    })),
+  }));
+  return { g, go: txt(o.go, 60) };
+}
+
 export class MatchRoom extends DurableObject<Env> {
   private st: State | null = null;
   private rate = new Map<string, { n: number; at: number }>();
 
   private async load(): Promise<State> {
-    if (!this.st) this.st = (await this.ctx.storage.get<State>('st')) ?? fresh();
+    if (!this.st) {
+      const s = (await this.ctx.storage.get<State>('st')) ?? fresh();
+      // dois chegando juntos com a sala dormindo: os dois ficam com o MESMO estado
+      this.st ??= s;
+    }
     return this.st;
   }
   private async save(): Promise<void> {
@@ -190,7 +223,7 @@ export class MatchRoom extends DurableObject<Env> {
   private bar(s: State, k: string, mx: number): Bar {
     let b = s.bars.find((x) => x.k === k);
     if (!b) {
-      b = { k, dl: Date.now() + mx * 1000, ready: [], p: {}, c: 0, go: 0, in: [], skips: [], all: false };
+      b = { k, t0: Date.now(), dl: Date.now() + mx * 1000, ready: [], p: {}, c: 0, go: 0, in: [], skips: [], all: false };
       s.bars = [...s.bars, b].slice(-4);
     }
     return b;
@@ -276,6 +309,8 @@ export class MatchRoom extends DurableObject<Env> {
         const isNew = !s.bars.some((x) => x.k === k);
         const b = this.bar(s, k, Math.max(5, Math.min(45, Number(m.mx) || DEF_WAIT_S)));
         me.out = false;
+        // o prazo é o maior pedido: quem chega depois pode saber que a montagem é pesada
+        if (!isNew && !b.go && m.mx) b.dl = Math.max(b.dl, b.t0 + Math.max(5, Math.min(45, Number(m.mx) || DEF_WAIT_S)) * 1000);
         if (m.t === 'load') {
           if (b.go) return;
           b.p[me.id] = Math.round(Math.max(0, Math.min(1, Number(m.p) || 0)) * 100) / 100;
@@ -285,7 +320,11 @@ export class MatchRoom extends DurableObject<Env> {
         if (b.go) {
           // já saiu: se a contagem ainda corre, entra junto; senão, entra em andamento
           const late = now >= b.go;
-          if (!late && !b.in.includes(me.id)) b.in.push(me.id);
+          if (!late && !b.in.includes(me.id)) {
+            b.in.push(me.id);
+            // quem já estava contando fica sabendo que ele também vem (aparece na abertura e conta nos votos)
+            for (const x of this.sockets()) if (x.a.id !== me.id && b.in.includes(x.a.id)) this.send(x.ws, { t: 'go', k, at: b.go, now, in: b.in });
+          }
           this.send(ws, { t: 'go', k, at: b.go, now, in: b.in, ...(late ? { late: true } : {}) });
           return this.save();
         }
@@ -304,8 +343,8 @@ export class MatchRoom extends DurableObject<Env> {
       }
       case 'pick': {
         if (!lead) return;
-        const p = m.p ?? null;
-        if (JSON.stringify(p).length > PICK_MAX) return;
+        if (JSON.stringify(m.p ?? null).length > PICK_MAX) return;
+        const p = cleanPick(m.p);
         s.pick = p;
         // votos em opções que não existem mais somem
         const groups = new Set(Array.isArray((p as { g?: unknown })?.g) ? (p as { g: { k: string }[] }).g.map((g) => String(g?.k)) : []);
@@ -390,15 +429,20 @@ export class MatchRoom extends DurableObject<Env> {
     if (p) Object.assign(p, info);
     else s.players.push((p = { ...info, at: now }));
     ws.serializeAttachment({ id } satisfies Att);
-    if (m.lead === true && !back && (!s.leader || s.players.length === 1 || !this.online().has(s.leader))) {
+    if (m.lead === true && !back && (!s.leader || s.prov || s.players.length === 1 || !this.online().has(s.leader))) {
       s.leader = id;
       s.was = '';
+      s.prov = false;
     } else if (s.was === id) {
       // o líder voltou: a coroa volta com ele
       s.leader = id;
       s.was = '';
       s.pv = {};
-    } else if (!s.leader) s.leader = id;
+    } else if (!s.leader) {
+      // um membro conectou antes do líder do grupo: guarda o lugar até ele chegar
+      s.leader = id;
+      s.prov = true;
+    }
     if (m.lead === true && s.leader === id && Array.isArray(m.expect)) s.expect = m.expect.map(String).filter((x) => PLAYER_ID_RE.test(x)).slice(0, MATCH_MAX);
     const sv = await this.ctx.storage.get<{ d: unknown; at: number }>('sv:' + id);
     this.send(ws, {

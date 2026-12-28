@@ -13,12 +13,13 @@ import { bus } from '../core/events';
 import { tap } from '../core/haptics';
 import { pushBack } from '../core/back';
 import { t } from '../i18n';
+import { setLaunchIntro } from '../hub/hub';
 import { introEnabled, startIntro, type IntroInfo, type IntroRun } from '../hub/intro-hook';
 import { icon } from '../ui/icons';
 import { setIntroParty, skipNow, type CrewMember } from '../3d/cine/together';
 import { partyGame, partySeat } from './contract';
 import { bloopFace, myFace } from './face';
-import { openMatch, type Go, type Match } from './match';
+import { matchOf, openMatch, type Go, type Match } from './match';
 import { squad } from './squad';
 import { holdSync } from './sync-state';
 import './online.css';
@@ -233,11 +234,11 @@ export async function startTogether(o: StartOpts): Promise<Go> {
   const progress = (v: number) => {
     scr.progress(v);
     scr.draw(m, key);
-    if (v - lastP >= 0.1 || v >= 1) (lastP = v), m.load(key, v);
+    if (v - lastP >= 0.1 || v >= 1) (lastP = v), m.load(key, v, max);
   };
   try {
     scr.draw(m, key);
-    m.load(key, 0.05);
+    m.load(key, 0.05, max);
     await o.load?.(progress);
     const go = await m.ready(key, { count, max });
     if (!go.late) {
@@ -269,9 +270,9 @@ function record(m: Match, key: string, go: Go): void {
 export function groupLaunchIntro(parent: HTMLElement, def: IntroInfo, tier: number, leave: () => void): IntroRun | null {
   const seat = partySeat(def.id);
   const v = squad();
-  if (!seat || seat.direct || !v) return null;
+  if (!seat || seat.direct || (!v && !matchOf(def.id))) return null;
   // apps antigos (sem `v`) não conhecem esta tela: ninguém espera por eles
-  const mates = v.members.filter((x) => x.on && x.id !== v.you && (x.v ?? 0) >= 1);
+  const mates = (v?.members ?? []).filter((x) => x.on && x.id !== v!.you && (x.v ?? 0) >= 1);
   const people: CrewMember[] = mates.map((x) => ({ id: x.id, name: x.handle ? '@' + x.handle : x.name, skin: x.skin, avatar: x.avatar }));
   const pg = partyGame(def.id);
   const own = pg?.start === 'self' || pg?.mode === 'duel';
@@ -285,7 +286,7 @@ export function groupLaunchIntro(parent: HTMLElement, def: IntroInfo, tier: numb
   const early = screen(def.name, def.theme.bg, people);
   early.draw(null, 'hub');
   const run = async (): Promise<void> => {
-    const m = await openMatch(def.id, seat.room, { lead: seat.host, expect: [v.you, ...mates.map((x) => x.id)] });
+    const m = await openMatch(def.id, seat.room, { lead: seat.host, expect: [...(v ? [v.you] : []), ...mates.map((x) => x.id)] });
     if (gone) return;
     const play = async () => {
       if (gone || !introEnabled()) return;
@@ -326,3 +327,6 @@ export function groupLaunchIntro(parent: HTMLElement, def: IntroInfo, tier: numb
       }),
   };
 }
+
+// carregado (entrei num grupo ou estou voltando para uma partida): o hub passa a usar a largada em grupo
+setLaunchIntro(groupLaunchIntro);

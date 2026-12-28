@@ -24,6 +24,9 @@ import { icon } from '../icons';
 import { FRIENDS_SVG } from '../../party/duel-link';
 import { faceSvg } from './faces';
 import { smHush, smSay } from './voice';
+import { drawVotes, leaderName, leaderStrip, liveMatch, PickBook, publishPicks, watchMatch } from '../../party/live-picks';
+import type { Match } from '../../party/match';
+import '../../party/online.css';
 import './startmenu.css';
 
 export { faceSvg } from './faces';
@@ -40,6 +43,8 @@ export interface SmBox {
 
 const TAU = Math.PI * 2;
 const INK = '#2a0b5c';
+/** texto curto dentro de um ícone ("12", "A") — os desenhos não viajam para os outros aparelhos */
+const plain = (h?: string): string => (h ?? '').replace(/<[^>]*>/g, '').trim();
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /* ------------------------------ ícones da moldura ------------------------------ */
@@ -195,6 +200,8 @@ export interface SmSpec {
   className?: string;
   /** aparelho fraco: menos partículas e DPR menor */
   weak?: boolean;
+  /** em grupo só o líder escolhe: os outros veem as escolhas dele ao vivo e votam (src/party/live-picks.ts) */
+  live?: boolean;
 }
 
 export interface StartMenu {
@@ -444,6 +451,10 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     tap('medium');
   };
 
+  /** em grupo (spec.live): o que o líder está vendo, para mandar aos outros */
+  let book: PickBook | null = null;
+  /** ícones do meu próprio menu (os desenhos não viajam): id → cartão */
+  let icons: Map<string, SmCard> | null = null;
   function makePage(host: HTMLElement, artList: typeof arts, rerender: () => void): SmPage {
     const addArt = (c: HTMLCanvasElement, draw: SmDraw, live: boolean) => artList.push({ cv: c, draw, live, drawn: false });
     const thumbInto = (wrap: HTMLElement, th: string | SmDraw | undefined, ic?: string, live = false) => {
@@ -463,9 +474,11 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
       menu: api,
       refresh: () => rerender(),
       label(text, iconHtml) {
+        book?.label(text);
         host.insertAdjacentHTML('beforeend', `<div class="sm-lbl">${iconHtml ?? ''}<span>${esc(text)}</span></div>`);
       },
       cards(items, o = {}) {
+        if (icons) for (const it of items) if (it.id && (it.icon || it.art)) icons.set(it.id, it);
         const size = o.size ?? 'big';
         const box = document.createElement('div');
         box.className = `sm-cards sm-${size}${o.scroll ? ' sm-scroll' : ''}`;
@@ -501,6 +514,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
           box.appendChild(b);
         }
         host.appendChild(box);
+        book?.add(box, items.map((it, i) => ({ id: it.id ?? String(i), l: it.label || it.say || '', s: it.sub, i: plain(it.icon), c: it.color, lock: !!it.lock || !!it.disabled, sel: it.sel })), 'c');
         if (o.scroll) {
           const s = box.querySelector('.sel') as HTMLElement | null;
           if (s)
@@ -594,6 +608,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
           box.appendChild(b);
         });
         host.appendChild(box);
+        book?.add(box, slots.map((s, i) => ({ id: String(i), l: s.empty ? (o.newLabel ?? t('sm.new', 'Novo')) : (s.name ?? t('sm.slotN', 'Jogo {n}', { n: i + 1 })), s: s.empty ? '' : s.progress, i: s.empty ? '+' : String(i + 1), c: s.color, sel: o.sel === i })), 's');
         return box;
       },
       faces(items, value, onPick, label) {
@@ -617,16 +632,19 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
               q.setAttribute('aria-checked', String(q === b));
             });
             onPick(f.id);
+            if (sentBook) (sentBook.g.find((x) => x.k === box.dataset.pg) ?? { sel: '' }).sel = String(f.id), share();
           });
           box.appendChild(b);
         }
         host.appendChild(box);
+        book?.add(box, items.map((f) => ({ id: String(f.id), l: f.label, i: String(f.level), sel: f.id === value })), 'f');
         return box;
       },
       play(o) {
         const b = document.createElement('button');
         b.className = 'sm-play' + (o.tone === 'green' ? ' green' : '');
         const label = o.label ?? t('sm.play', 'JOGAR');
+        if (book) book.go = o.sub ? `${label} · ${o.sub}` : label;
         b.innerHTML = `<span class="sm-playi">${o.icon ?? SVG_PLAY}</span><span class="sm-playt"><b>${esc(label)}</b>${o.sub ? ` <small>${esc(o.sub)}</small>` : ''}</span>`;
         b.addEventListener('click', () => {
           fx(o.say ?? label);
@@ -716,6 +734,54 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     return page;
   }
 
+  let sentBook: PickBook | null = null;
+  const share = () => {
+    const m = spec.live ? liveMatch(spec.game) : null;
+    if (m?.isLeader && sentBook) publishPicks(m, sentBook);
+  };
+  /** quem não é o líder: as mesmas opções, a dele marcada; tocar = votar */
+  const memberPage = (p: SmPage, m: Match) => {
+    p.custom(leaderStrip(m));
+    const pick = m.pick;
+    if (!pick?.g.length) {
+      p.hint(t('on.waitLeader', 'Esperando {n}…', { n: leaderName(m) }), icon('clock', { size: 22 }));
+      return;
+    }
+    icons = new Map();
+    const mine = icons;
+    try {
+      stack[0].build(makePage(document.createElement('div'), [], () => {}));
+    } catch {
+      /* sem ícones: fica o texto */
+    }
+    icons = null;
+    for (const g of pick.g) {
+      if (g.l) p.label(g.l);
+      const face = g.k[0] === 'f';
+      const box = p.cards(
+        g.o.map((o) => {
+          const x = o as typeof o & { i?: string; c?: string };
+          return {
+            id: o.id,
+            icon: face ? faceSvg(Number(x.i) || 0, 50) : x.i || !mine.has(o.id) ? `<span class="sm-emoji">${esc(x.i ?? o.l.slice(0, 2))}</span>` : mine.get(o.id)!.icon,
+            art: face || x.i ? undefined : mine.get(o.id)?.art,
+            label: o.l,
+            sub: o.s,
+            color: x.c && /^#[0-9a-f]{3,8}$/i.test(x.c) ? x.c : undefined,
+            sel: g.sel ? o.id === g.sel : undefined,
+            lock: o.lock,
+            onTap: () => m.votePick(g.k, o.id),
+          };
+        }),
+        g.o.length > 4 ? { scroll: true } : { size: 'big' },
+      );
+      box.dataset.pg = g.k;
+      [...box.children].forEach((c, i) => ((c as HTMLElement).dataset.po = g.o[i].id));
+    }
+    const b = p.play({ label: t('on.leaderPlays', '{n} aperta jogar', { n: leaderName(m) }), sub: pick.go, icon: icon('crown', { size: 40 }), onTap: () => {} });
+    b.classList.add('wait');
+  };
+
   const render = () => {
     if (dead) return;
     const top = stack[stack.length - 1];
@@ -728,12 +794,19 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
       h.innerHTML = `<b>${esc(top.title ?? '')}</b>`;
       body.appendChild(h);
     }
+    const lm = spec.live ? liveMatch(spec.game) : null;
+    book = lm?.isLeader ? new PickBook() : null;
     const page = makePage(body, arts, render);
     try {
-      top.build(page);
+      if (lm && !lm.isLeader && stack.length === 1) memberPage(page, lm);
+      else top.build(page);
     } catch (e) {
       console.warn('[startmenu]', spec.game, e);
     }
+    sentBook = book;
+    book = null;
+    share();
+    if (lm) drawVotes(body, lm);
     el.classList.toggle('sm-deep', stack.length > 1);
     xBtn.innerHTML = stack.length > 1 ? SVG_BACK : SVG_X;
     xBtn.setAttribute('aria-label', stack.length > 1 ? t('sm.back', 'Voltar') : t('sm.exit', 'Sair'));
@@ -1156,6 +1229,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
 
   resize();
   render();
+  if (spec.live) watchMatch(spec.game, el, (m) => drawVotes(body, m), () => (render(), share()));
   raf = requestAnimationFrame(frame);
   requestAnimationFrame(() => el.classList.add('in'));
   // boas-vindas faladas (só com a narração ligada): nome do jogo + "toque em JOGAR"

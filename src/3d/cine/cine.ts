@@ -23,7 +23,7 @@ import { THEMES } from '../../audio/music/themes';
 import type { StingId, Theme } from '../../audio/music/player';
 import { hush, speak } from '../../games/voo/voice';
 import { markIntroSeen } from './gate';
-import { bindIntroEnd, filmStart, partyTime, skipVote } from './together';
+import { bindIntroEnd, filmStart, introParty, partyTime, skipVote } from './together';
 
 export interface CineSub {
   /** instante (s) em que a legenda entra (fica até a próxima ou até `end`) */
@@ -274,6 +274,10 @@ export class Cine {
         skip: () => this.skip(),
         get time() {
           return current?.time ?? -1;
+        },
+        /** abertura em grupo: [começo no relógio comum, segundos desde o "já"] */
+        get party() {
+          return [current?.t0 ?? -1, introParty()?.elapsed() ?? -1, current?.last ?? -1];
         },
         get playing() {
           return !!current;
