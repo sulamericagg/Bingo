@@ -77,6 +77,7 @@ const CSS = `
 .pk-hud .pk-use.off{opacity:.32}
 .pk-run{right:calc(var(--sr) + 116px);bottom:calc(var(--sb) + 24px)}
 .pk-drop{right:calc(var(--sr) + 122px);bottom:calc(var(--sb) + 104px)}
+.pk-line.pk-loan{background:linear-gradient(#fff6cf,#ffe59a);box-shadow:inset 0 0 0 2px #f2b83a}
 .pk-act2{right:calc(var(--sr) + 28px);bottom:calc(var(--sb) + 180px)}
 .pk-rot{right:calc(var(--sr) + 122px);bottom:calc(var(--sb) + 104px)}
 .pk-cancel{right:calc(var(--sr) + 116px);bottom:calc(var(--sb) + 24px)}

@@ -23,6 +23,9 @@ export interface TabletHost {
   price(p: Product): number;
   order(cart: Record<string, number>): boolean;
   buyFurniture(k: FurnKind): void;
+  /** banco: quanto empresta agora (0 = não precisa) */
+  loanOffer(): number;
+  borrow(): boolean;
   renov(action: RenovAct, v?: string | number): boolean;
   hire(k: StaffKind): boolean;
   fire(i: number): void;
@@ -164,7 +167,15 @@ export class Tablet {
     this.main.scrollTop = st;
   }
   private hero(title: string): string {
-    return `<div class="pk-hero"><span class="logo"></span><b style="font-size:16px">${esc(title)}</b><span class="bal">${ic('coin', 20)}${esc(money(this.h.s.money))}</span></div>`;
+    return `<div class="pk-hero"><span class="logo"></span><b style="font-size:16px">${esc(title)}</b><span class="bal">${ic('coin', 20)}${esc(money(this.h.s.money))}</span></div>${this.loanCard()}`;
+  }
+  /** gastou tudo e falta o básico: o banco resolve com um toque */
+  private loanCard(): string {
+    const n = this.h.loanOffer();
+    const owe = this.h.s.loan ?? 0;
+    if (n) return `<div class="pk-line pk-loan">${ic('bank', 38)}<span class="grow"><b>${esc(t('pink.loan.t', 'Acabou o dinheiro?'))}</b><br><small>${esc(t('pink.loan.h', 'O banco empresta e desconta um pouco das vendas de cada dia.'))}</small></span><button class="pk-b g" data-a="loan">${ic('coin', 20)}+${esc(money(n))}</button></div>`;
+    if (owe > 0 && this.tab === 'stats') return `<div class="pk-line">${ic('bank', 30)}<span class="grow">${esc(t('pink.loan.owe', 'Falta pagar ao banco'))}</span><b>${esc(money(owe))}</b></div>`;
+    return '';
   }
   private mountLogo(): void {
     const l = this.main.querySelector('.logo');
@@ -429,6 +440,7 @@ export class Tablet {
       this.refresh();
       this.nav();
     });
+    on('[data-a=loan]', () => h.borrow() && this.refresh());
     on('[data-a=order]', () => {
       if (h.order(this.cart)) {
         this.cart = {};

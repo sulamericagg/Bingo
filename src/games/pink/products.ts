@@ -68,7 +68,11 @@ interface Cell {
   z: number;
   lod: number;
   hide: boolean;
+  /** longe o bastante para o fundo da prateleira não aparecer (só aparelho fraco) */
+  far: boolean;
 }
+/** só daqui para longe as fileiras de trás saem da conta: de perto o produto sumia ao dar um passo */
+const FAR_CUT = 8;
 interface Bucket {
   body: THREE.InstancedMesh;
   glass: THREE.InstancedMesh | null;
@@ -163,7 +167,7 @@ export class ProductField {
       });
       const n = l.length;
       const o = old.get(key);
-      this.cells.push({ key, shape, mat, n, front, c: new THREE.Color(p.color), x: x / n, y: y / n, z: z / n, lod: o?.lod ?? 0, hide: o?.hide ?? false });
+      this.cells.push({ key, shape, mat, n, front, c: new THREE.Color(p.color), x: x / n, y: y / n, z: z / n, lod: o?.lod ?? 0, hide: o?.hide ?? false, far: o?.far ?? false });
     }
     this.fill(null);
   }
@@ -181,9 +185,8 @@ export class ProductField {
     const pc = cam as THREE.PerspectiveCamera;
     const hv = ((pc.fov ?? 60) * Math.PI) / 360;
     const half = Math.atan(Math.tan(hv) * Math.hypot(1, pc.aspect ?? 1.8));
-    const cIn = Math.cos(Math.min(Math.PI, half + 0.22));
-    const cOut = Math.cos(Math.min(Math.PI, half + 0.55));
     const [d2, d1] = LODS[this.kit.tier] ?? LODS[3];
+    const cut = this.kit.tier <= 1;
     let dirty: Set<Shape> | null = this.seen ? null : new Set(this.cells.map((c) => c.shape));
     this.seen = true;
     for (const c of this.cells) {
@@ -196,10 +199,15 @@ export class ProductField {
       const g1 = d1 * (c.lod >= 1 ? 1.12 : 1);
       const lod = d < g2 ? 2 : d < g1 ? 1 : 0;
       const dot = (dx * _f.x + dy * _f.y + dz * _f.z) / (d || 1);
-      const hide = d < 0.9 ? false : (c.hide ? dot < cIn : dot < cOut) || (this.sees !== null && !this.sees(c.x + wm[12], c.y + wm[13], c.z + wm[14], 0.75));
-      if (lod !== c.lod || hide !== c.hide) {
+      // a vaga tem uns 60 cm: perto da câmera ela ocupa um ângulo grande e não pode sumir na beirada
+      const wide = Math.asin(Math.min(1, 0.6 / d));
+      const lim = c.hide ? half + wide + 0.06 : half + wide + 0.3;
+      const hide = d < 0.9 ? false : (lim < Math.PI && dot < Math.cos(lim)) || (this.sees !== null && !this.sees(c.x + wm[12], c.y + wm[13], c.z + wm[14], 0.75));
+      const far = cut && d > (c.far ? FAR_CUT * 0.85 : FAR_CUT);
+      if (lod !== c.lod || hide !== c.hide || far !== c.far) {
         c.lod = lod;
         c.hide = hide;
+        c.far = far;
         (dirty ??= new Set()).add(c.shape);
       }
     }
@@ -207,8 +215,7 @@ export class ProductField {
   }
   private fill(only: Set<Shape> | null): void {
     const need = new Map<string, number>();
-    const cut = this.kit.tier <= 1;
-    const num = (c: Cell) => (cut && c.lod === 0 ? c.front : c.n);
+    const num = (c: Cell) => (c.far ? c.front : c.n);
     for (const c of this.cells) if (!c.hide && (!only || only.has(c.shape))) need.set(c.shape + c.lod, (need.get(c.shape + c.lod) ?? 0) + num(c));
     for (const [k, e] of this.buckets) if (!only || only.has(k.slice(this.kind.length, -1) as Shape) || !k.startsWith(this.kind)) {
       e.body.count = 0;

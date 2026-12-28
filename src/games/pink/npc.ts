@@ -45,6 +45,43 @@ export class Nav {
   freeAt(x: number, z: number): boolean {
     return this.free(this.ci(x), this.cj(z));
   }
+  /** onde dá para chegar a pé saindo de (x, z), com uma caixa a mais no chão (null = sem ela) */
+  flood(x: number, z: number, extra: FpBox | null, r = 0.26): Uint8Array {
+    const keep = extra ? this.block.slice() : null;
+    if (extra) {
+      const c = this.cell;
+      const i0 = Math.max(0, Math.floor((extra.x0 - r - this.x0) / c));
+      const i1 = Math.min(this.nx - 1, Math.floor((extra.x1 + r - this.x0) / c));
+      const j0 = Math.max(0, Math.floor((extra.z0 - r - this.z0) / c));
+      const j1 = Math.min(this.nz - 1, Math.floor((extra.z1 + r - this.z0) / c));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.block[j * this.nx + i] = 1;
+    }
+    const seen = new Uint8Array(this.nx * this.nz);
+    const [si, sj] = this.nearestFree(x, z);
+    const st = [sj * this.nx + si];
+    seen[st[0]] = 1;
+    while (st.length) {
+      const n = st.pop()!;
+      const i = n % this.nx;
+      const j = (n / this.nx) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const m = (j + dj) * this.nx + i + di;
+        if (!this.free(i + di, j + dj) || seen[m]) continue;
+        seen[m] = 1;
+        st.push(m);
+      }
+    }
+    if (keep) this.block.set(keep);
+    return seen;
+  }
+  /** algum chão alcançado a até `d` metros deste ponto? */
+  near(seen: Uint8Array, x: number, z: number, d = 0.4): boolean {
+    const n = Math.ceil(d / this.cell);
+    const i = this.ci(x);
+    const j = this.cj(z);
+    for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) if (this.free(i + a, j + b) && seen[(j + b) * this.nx + i + a]) return true;
+    return false;
+  }
   /** célula livre mais perto (espiral) */
   nearestFree(x: number, z: number): [number, number] {
     const i = this.ci(x);
