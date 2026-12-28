@@ -109,6 +109,7 @@ export class Rescue {
       } else {
         w.st = WS.Stun;
         w.t = 1.3;
+        w.cd = Math.max(w.cd, 2); // levou travesseirada: não morde logo em seguida
         this.sim.ev('wolfhit', { x: w.x, z: w.z, p: p.id, n: w.id });
       }
     }
@@ -208,11 +209,14 @@ export class Rescue {
         if (d < td) (td = d), (tg = p);
       }
       if (tg) {
-        if (w.st !== WS.Chase) s.ev('wolfsee', { x: w.x, z: w.z, n: w.id, p: tg.id });
+        if (w.st !== WS.Chase) {
+          s.ev('wolfsee', { x: w.x, z: w.z, n: w.id, p: tg.id });
+          w.cd = Math.max(w.cd, 0.8); // rosna antes: dá tempo de reagir
+        }
         w.st = WS.Chase;
         if (td < WOLF.bite && w.cd <= 0) {
           s.hurt(tg, 'wolf');
-          w.cd = 2.4;
+          w.cd = [4.2, 2.8, 2.2][s.diff] ?? 2.8; // no Fácil o lobo demora mais para morder de novo
           w.st = WS.Stun; // recua um instante depois de morder (dá tempo de reagir)
           w.t = 0.9;
           s.ev('wolfbite', { x: tg.x, z: tg.z, n: w.id, p: tg.id });

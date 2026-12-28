@@ -44,8 +44,6 @@ export interface Ctx {
   W: number;
   H: number;
   diff: Diff;
-  /** variação (0..n-1) */
-  v: number;
   /** segundos desde que abriu */
   t: number;
   /** ponteiro (ou cursor do teclado/controle) em coordenadas lógicas */
@@ -80,20 +78,19 @@ export interface Mech {
   key?(k: 'left' | 'right' | 'up' | 'down', c: Ctx): boolean;
   /** próximo gesto que avança (null = nada a fazer agora) */
   hint(c: Ctx): Gesture | null;
-  /** com key(): próxima tecla que avança ('left'|'right'|'up'|'down'|'press'|'wait') */
+  /** dica do teste de teclado para mecânicas com key(): 'left'|'right'|'up'|'down'|'wait'|'tab'|'press'|'release'|'tap' (null = derivar de hint()+snaps()) */
   keyHint?(c: Ctx): string | null;
   /** pontos de interesse: o cursor do teclado/controle pula entre eles */
   snaps?(c: Ctx): Pt[];
 }
 
 export interface MechDef {
-  /** id da mecânica (o id do minijogo é `${id}-${variante}`) */
+  /** id do minijogo (cada id é uma mecânica de verdade; o desafio varia pela semente e pela dificuldade) */
   id: string;
-  /** nomes curtos das variações (só para a página de teste) */
-  variants: string[];
   /** tipo de interação (para o relatório/página de teste) */
   kind: 'toque' | 'arrastar' | 'girar' | 'traçar' | 'tempo' | 'segurar';
-  name: () => string;
+  /** nome de trabalho (só aparece na página de teste) */
+  name: string;
   /** instrução curta, falada ao abrir */
   say: () => string;
   make: () => Mech;
