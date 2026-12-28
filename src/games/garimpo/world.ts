@@ -7,7 +7,8 @@ import type { Tier } from '../../core/quality';
 import { Flames, makeClods, makeDrops, Particles, Rain } from './fx';
 import { generate, type MapInfo } from './gen';
 import { setLod } from './kit';
-import { buildFlag, buildGarage, buildHouse, buildPlant, buildPortal, buildStock, C } from './models';
+import { buildFlag, buildGarage, buildHouse, buildPlant, buildPortal, buildStock, C, GARAGE_WALK, houseWalk, STOCK_WALK } from './models';
+import { Floors } from './floors';
 import { Vegetation } from './veg';
 import { CELL, MAT_DIRT, N, SIZE, Terrain, V } from './terrain';
 import { levelPad } from './pad';
@@ -19,6 +20,8 @@ export interface Circle {
   r: number;
   /** árvore: índice em world.trees (para o fogo) */
   tree?: number;
+  /** só para máquina e carrinho: a pé valem o piso e as paredes de floors.ts */
+  veh?: boolean;
   /** construção ainda não feita (start/camp.ts): sem colisão */
   off?: boolean;
 }
@@ -139,6 +142,7 @@ export class World {
     this.grid.clear();
     this.blockers = [];
     this.bld.clear();
+    this.floors.clear();
     const m = this.map;
     // lago
     const wg = new THREE.CircleGeometry(m.lake.r + 4, 40);
@@ -166,6 +170,7 @@ export class World {
     this.addStatic(st.root);
     this.addPad('stock', st.root, 0, -1.5, 5.4, 3.2);
     this.solidBox(st.root, 0, -1.5, 4.6, 2.2);
+    this.floors.add('stock', st.root, STOCK_WALK);
     this.blocker({ x: st.root.position.x, z: st.root.position.z, r: 5.5, y: st.root.position.y + 4.2 });
     this.regIn('plant');
     this.blocker({ x: m.plant.x, z: m.plant.z, r: 5, y: plant.root.position.y + 3.5 });
@@ -177,6 +182,7 @@ export class World {
     this.blocker({ x: gar.position.x, z: gar.position.z, r: 7.5, y: gar.position.y + 5 });
     this.solidBox(gar, 0, -4.3, 6, 0.4);
     this.solidBox(gar, -5.9, 0, 0.4, 4.5);
+    this.floors.add('garage', gar, GARAGE_WALK);
     this.regIn('houses');
     for (const h of m.houses) {
       const hm = buildHouse(h.color);
@@ -184,7 +190,8 @@ export class World {
       hm.rotation.y = h.rot + Math.PI; // a frente olha para o pátio
       this.addStatic(hm);
       this.addPad('houses', hm, 0, 0, 3.1, 3.1, -0.4);
-      this.addCircle({ x: h.x, z: h.z, r: 3.1 });
+      this.addCircle({ x: h.x, z: h.z, r: 3.1, veh: true });
+      this.floors.add('houses', hm, houseWalk(h.color));
       this.blocker({ x: h.x, z: h.z, r: 3.6, y: hm.position.y + 4.5 });
     }
     this.regIn('portal');
@@ -298,6 +305,8 @@ export class World {
 
   /* ---------------- construções do acampamento (start/camp.ts) ---------------- */
   /** passa a registrar o que for criado na construção `id` */
+  /** pisos e paredes para quem anda a pé (varanda, laje, cômodo) */
+  readonly floors = new Floors((id) => this.built(id));
   private regIn(id: string): void {
     let b = this.bld.get(id);
     if (!b) this.bld.set(id, (b = { objs: [], circles: [], blockers: [], on: true }));
@@ -412,21 +421,11 @@ export class World {
   currentAt = (_x: number, _z: number, o: [number, number]): void => {
     o[0] = o[1] = 0;
   };
-  /** pisos de madeira em cima da água ou do chão (cais, barco): retângulo girado, altura do tampo */
-  readonly decks: { x: number; z: number; yaw: number; hx: number; hz: number; y: number }[] = [];
-  /** onde o pé apoia em (x,z) para quem está na altura `y` (por baixo do cais passa) */
+  /** onde o pé apoia em (x,z) para quem está na altura `y`: piso de obra, varanda ou cais (por baixo do cais passa) */
   floorAt(x: number, z: number, y: number): number {
-    let h = this.T.heightAt(x, z);
-    for (const d of this.decks) {
-      if (d.y <= h || d.y > y + 1.9) continue;
-      const dx = x - d.x;
-      const dz = z - d.z;
-      if (dx * dx + dz * dz > d.hx * d.hx + d.hz * d.hz) continue;
-      const c = Math.cos(d.yaw);
-      const s = Math.sin(d.yaw);
-      if (Math.abs(dx * c - dz * s) < d.hx && Math.abs(dx * s + dz * c) < d.hz) h = d.y;
-    }
-    return h;
+    const h = this.T.heightAt(x, z);
+    const f = this.floors.at(x, z, h);
+    return f > y + 1.9 ? h : f;
   }
 
   setTier(t: Tier): void {

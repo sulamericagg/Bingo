@@ -112,7 +112,7 @@ export class Aid {
   /** true = acabou de soltar a picape */
   step(dt: number, cam: THREE.Camera, p: { x: number; z: number }, digging: boolean): 'dig' | 'free' | 'gone' | null {
     let ev: 'dig' | 'free' | 'gone' | null = null;
-    const near = Math.hypot(p.x - this.x, p.z - this.z) < 4.6;
+    const near = Math.hypot(p.x - this.x, p.z - this.z) < 5.4;
     if (digging && !this.digWas && near && this.out < 0) {
       this.done++;
       this.bump = 0.5;

@@ -1470,7 +1470,9 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const ca = fp ? undefined : this.camp?.arrow(); // CAMP: objetivo do começo do zero
     const mk = this.mapPin;
     if (mk && Math.hypot(mk.x - cur.pos.x, mk.z - cur.pos.z) < 4) this.mapPin = null;
+    const ad = this.rp?.aidAt;
     if (fp) arrow = this.arrowTo(fp.x, fp.z, 'fire');
+    else if (ad && Math.hypot(ad.x - cur.pos.x, ad.z - cur.pos.z) < 14) arrow = null; // já está no vizinho: uma seta só
     else if (this.mapPin) arrow = this.arrowTo(this.mapPin.x, this.mapPin.z, 'arrow');
     else if (ca !== undefined) arrow = ca ? this.arrowTo(ca.x, ca.z, ca.icon) : null;
     else if (cur.fill > 0.9 && w.built('plant')) {
@@ -1800,6 +1802,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
   private heldItem: THREE.Group | null = null;
   private heldGrips: THREE.Object3D[] = [];
   private heldArms: Arms | null = null;
+  private openArms: Arms | null = null;
   /** pá na mão em 1ª pessoa (segue a câmera; balança no passo; golpe ao cavar). Sem o carrinho
    *  ela fica sempre na mão; empurrando o carrinho só aparece cavando */
   private heldTick(dt: number, wk: Worker, on: boolean): void {
@@ -1829,8 +1832,11 @@ export class Garimpo implements MiniGameHandle, BotHost {
       // braços no referencial da cabeça (+z = para a frente, +x = esquerda)
       const arms = new Arms(hue, [[0.21, -0.34, -0.12], [-0.21, -0.34, -0.12]], 0.31, 0.29);
       arms.group.rotation.y = Math.PI;
+      const open = new Arms(hue, [[0.21, -0.34, -0.12], [-0.21, -0.34, -0.12]], 0.31, 0.29, 1.1, 0.012, true);
+      open.group.rotation.y = Math.PI;
+      this.openArms = open;
       this.cupObj = this.buildCup();
-      root.add(item, arms.group, this.cupObj, ...this.freeGrips);
+      root.add(item, arms.group, open.group, this.cupObj, ...this.freeGrips);
       root.traverse((o) => {
         o.frustumCulled = false;
       });
@@ -1845,7 +1851,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const dk = wk.digK;
     const swim = on && wk.body.swim.swimming;
     // com água nas mãos ela aparece; cavar traz a pá de volta na hora
-    const cup = on && !swim && dk < 0 && wk.water > 0 && wk.vessel !== 'barrow';
+    const cup = on && !swim && dk < 0 && wk.water > 0 && wk.vessel !== 'barrow' && (!wk.held || wk.noBarrow);
     const shovel = on && !swim && !cup && (!wk.held || wk.noBarrow || dk >= 0);
     // empurrando o carrinho: os braços vão até os punhos dele
     const cart = on && wk.held && !wk.noBarrow && !shovel && !cup && !swim;
@@ -1868,9 +1874,14 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.cupObj!.visible = cup;
     root.updateMatrixWorld(true);
     const from = cart ? wk.hands : cup || swim ? this.freeGrips : this.heldGrips;
-    this.heldArms!.follow(0, from[0]);
-    this.heldArms!.follow(1, from[1]);
-    this.heldArms!.solve();
+    // nadando ou com água em concha as mãos são abertas; no balde e no cabo, fechadas
+    const free = swim || (cup && wk.vessel === 'hand');
+    this.openArms!.group.visible = free;
+    this.heldArms!.group.visible = !free;
+    const arms = free ? this.openArms! : this.heldArms!;
+    arms.follow(0, from[0]);
+    arms.follow(1, from[1]);
+    arms.solve();
   }
   /** mãos livres: braçada nadando; em concha (ou com o balde) levando água */
   private freeGrips = [new THREE.Object3D(), new THREE.Object3D()];
@@ -1880,15 +1891,16 @@ export class Garimpo implements MiniGameHandle, BotHost {
   private handPose(wk: Worker, swim: boolean): void {
     const [L, R] = this.freeGrips;
     if (swim) {
-      // peito: estica juntas na frente, abre para os lados e recolhe
+      // peito: estica juntas na frente, abre para os lados empurrando a água e recolhe
       const ph = wk.body.swim.stroke;
-      const k = wk.body.speedK;
-      const open = Math.max(0, Math.sin(ph));
-      const z = -0.52 - 0.16 * Math.cos(ph) * (0.35 + k * 0.65);
-      const x = 0.12 + open * 0.24 * (0.5 + k * 0.5);
-      const y = -0.17 - open * 0.06 + Math.sin(ph * 2) * 0.012;
-      gripTo(L, 1, [-x, y, z], [-0.5 - open * 0.6, 0, -1], [0.25, 1, -0.1]);
-      gripTo(R, -1, [x, y, z], [0.5 + open * 0.6, 0, -1], [-0.25, 1, -0.1]);
+      const k = 0.35 + wk.body.speedK * 0.65;
+      const open = Math.max(0, Math.sin(ph)) * k;
+      const z = -0.5 - 0.13 * Math.cos(ph) * k;
+      const x = 0.1 + open * 0.26;
+      const y = -0.2 - open * 0.05 + Math.sin(ph * 2) * 0.012;
+      // palmas para baixo; ao abrir elas viram para fora e para trás
+      gripTo(L, 1, [-x, y, z], [1, -0.15 - open * 0.8, -open * 0.3], [0.1 + open * 0.35, -0.22, 1]);
+      gripTo(R, -1, [x, y, z], [-1, -0.15 - open * 0.8, -open * 0.3], [-0.1 - open * 0.35, -0.22, 1]);
       return;
     }
     const b = Math.sin(this.fpc.bob * 2) * 0.008 * wk.body.speedK;
@@ -1903,11 +1915,13 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.cupWater!.position.y = pail ? -0.1 + wk.water * 0.13 : 0.004 + wk.water * 0.012;
     this.cupWater!.visible = wk.water > 0.03;
     if (pail) {
-      gripTo(L, 1, [-0.115, -0.26 + b + p * 0.08, -0.47], [0, 1, 0.25], [1, 0, 0]);
-      gripTo(R, -1, [0.155, -0.26 + b + p * 0.08, -0.47], [0, 1, 0.25], [-1, 0, 0]);
+      // uma mão de cada lado da borda, polegar por cima
+      gripTo(L, 1, [-0.115, -0.26 + b + p * 0.08, -0.47], [0.1, 1, -0.15], [-0.3, -0.25, 1]);
+      gripTo(R, -1, [0.155, -0.26 + b + p * 0.08, -0.47], [-0.1, 1, -0.15], [0.3, -0.25, 1]);
     } else {
-      gripTo(L, 1, [-0.035, -0.215 + b + p * 0.05, -0.49], [0.42, 0.1, -1], [-0.55, -1, 0]);
-      gripTo(R, -1, [0.075, -0.215 + b + p * 0.05, -0.49], [-0.42, 0.1, -1], [0.55, -1, 0]);
+      // concha: palmas para cima, mindinhos encostados
+      gripTo(L, 1, [-0.027, -0.2 + b + p * 0.05, -0.47], [-1, 0.42, -0.1], [-0.28, -0.35, 1]);
+      gripTo(R, -1, [0.067, -0.2 + b + p * 0.05, -0.47], [1, 0.42, -0.1], [0.28, -0.35, 1]);
     }
   }
   private buildCup(): THREE.Group {

@@ -845,6 +845,7 @@ export class RpLayer {
     if (!A) return;
     const g = this.g;
     const wk = g.worker!;
+    wk.helpDig = A.out < 0 && Math.hypot(A.x - wk.group.position.x, A.z - wk.group.position.z) < 5.4;
     const e = A.step(dt, g.w!.camera, wk.group.position, g.cur === wk && wk.dig >= 0);
     if (e === 'dig') sfx.thunk();
     else if (e === 'free') {
@@ -854,6 +855,7 @@ export class RpLayer {
       this.hud.pop([['coin', scaleMoney(fx.m ?? 0, g.sv!.diff)]]);
       this.say(t('gb.rp.aidDone', 'Valeu, vizinho! Desatolou!'), null);
     } else if (e === 'gone') {
+      wk.helpDig = false;
       A.dispose();
       this.aid = null;
     }
