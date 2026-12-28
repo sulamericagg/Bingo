@@ -515,9 +515,9 @@ export class Hud {
     const sc = el.querySelector('.nc-grid')?.scrollTop ?? 0;
     const rs = el.querySelector('.nc-rail')?.scrollTop ?? 0;
     const have = RES.filter((r) => s.avail(r, me) > 0)
-      .map((r) => `<span class="nc-chip">${ic(r, 22)}${s.avail(r, me)}</span>`)
+      .map((r) => `<span class="nc-chip">${itemIcon(r, 28)}${s.avail(r, me)}</span>`)
       .join('');
-    const tabs = CATS.map((c) => `<button class="nc-btn nc-tab ${c === this.cat ? 'gold on' : ''}" data-cat="${c}" data-say="${esc(catName(c))}">${ic(CAT_ICON[c], 34)}<span>${esc(catName(c))}</span></button>`).join('');
+    const tabs = CATS.map((c) => `<button class="nc-btn nc-tab ${c === this.cat ? 'gold on' : ''}" data-cat="${c}" data-say="${esc(catName(c))}">${itemIcon(CAT_ICON[c], 42)}<span>${esc(catName(c))}</span></button>`).join('');
     // cercas agora são do modo construção (botão de construir), não da bancada
     const items = ITEMS.filter((d) => d.cat === this.cat && d.place?.kind !== 'fence');
     if (!ITEM[this.sel] || ITEM[this.sel].cat !== this.cat) this.sel = items.find((d) => !s.craftBlock(d, me))?.id ?? items[0]?.id ?? '';
@@ -528,15 +528,15 @@ export class Hud {
       ? Object.entries(selD.cost)
           .map(([k, n]) => {
             const h = s.avail(k, me);
-            return `<span class="nc-cost ${h >= (n ?? 0) ? 'ok' : 'no'}">${ic(k, 22)}<b>${Math.min(h, n ?? 0)}/${n}</b></span>`;
+            return `<span class="nc-cost ${h >= (n ?? 0) ? 'ok' : 'no'}">${itemIcon(k, 30)}<b>${Math.min(h, n ?? 0)}/${n}</b></span>`;
           })
           .join('')
       : '';
     el.innerHTML = `
       <div class="row nc-chead">
         <button class="nc-btn round red" data-x="close" data-say="${esc(t('noites.say.close', 'Fechar'))}">${ic('close', 30)}</button>
-        <span class="nc-ititle">${ic('bench', 28)}${s.bench}</span>
-        <div class="nc-stash">${have || ic('wood', 22) + ' 0'}</div>
+        <span class="nc-ititle">${itemIcon('bench2', 34)}${s.bench}</span>
+        <div class="nc-stash">${have || itemIcon('wood', 28) + ' 0'}</div>
       </div>
       <div class="nc-cbody">
         <div class="nc-rail nc-scroll">${tabs}</div>
@@ -591,7 +591,7 @@ export class Hud {
     const lockT = why === 'tier';
     const babyLock = d.camp === 'bench' && s.benchLocked(d.benchTo!);
     const cost = Object.entries(d.cost)
-      .map(([k, n]) => `<span class="nc-cost sm ${s.avail(k, me) >= (n ?? 0) ? 'ok' : 'no'}">${ic(k, 16)}<b>${n}</b></span>`)
+      .map(([k, n]) => `<span class="nc-cost sm ${s.avail(k, me) >= (n ?? 0) ? 'ok' : 'no'}">${itemIcon(k, 22)}<b>${n}</b></span>`)
       .join('');
     const lk = lockT ? `<span class="lk">${ic('lock', 16)}${ic('bench', 16)}${d.tier}</span>` : babyLock ? `<span class="lk">${ic('lock', 16)}${ic('baby', 16)}${BENCH_BABIES[d.benchTo!]}</span>` : d.pot && !s.hasPot() ? `<span class="lk">${ic('pot', 18)}</span>` : '';
     return `<div class="nc-card ${this.sel === d.id ? 'sel' : ''} ${lockT ? 'lock' : ''} ${!why && !babyLock ? 'ok' : ''}" data-it="${d.id}">${has ? `<span class="have">${ic('check', 18)}</span>` : ''}${lk}<div class="ci">${itemIcon(d.id, 48)}</div><div class="nm">${esc(d.n())}</div><div class="cost">${cost}</div></div>`;
@@ -606,7 +606,7 @@ export class Hud {
   }
 }
 
-const CAT_ICON: Record<Cat, string> = { tool: 'axe', light: 'lamp', build: 'fence', food: 'bowl', wear: 'scarf', camp: 'fire' };
+const CAT_ICON: Record<Cat, string> = { tool: 'axe2', light: 'lamp2', build: 'tent', food: 'soup', wear: 'coat', camp: 'bench3' };
 
 export function whyText(w: string, d: ItemDef, s: Sim, me?: Player): string {
   switch (w) {

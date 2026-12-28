@@ -30,7 +30,7 @@ export function itemThumb(ns: string, id: string, size = 36): string {
   const k = keyOf(ns, id);
   const src = cache.get(k);
   if (src === undefined && !queue.includes(k)) queue.push(k);
-  return `<img class="it-th" data-it="${k}" width="${size}" height="${size}" alt="" draggable="false" src="${src || VOID}" style="display:block;pointer-events:none;object-fit:contain;width:${size}px;height:${size}px">`;
+  return `<img class="it-th" data-thumb="${k}" width="${size}" height="${size}" alt="" draggable="false" src="${src || VOID}" style="display:block;pointer-events:none;object-fit:contain;width:${size}px;height:${size}px">`;
 }
 /** desenha as que estão na fila. Devolve quantas faltam */
 export function paintThumbs(R: THREE.WebGLRenderer, max = 2): number {
@@ -53,7 +53,7 @@ export function paintThumbs(R: THREE.WebGLRenderer, max = 2): number {
       });
     }
     cache.set(k, src);
-    if (src) document.querySelectorAll<HTMLImageElement>(`img[data-it="${CSS.escape(k)}"]`).forEach((e) => (e.src = src));
+    if (src) document.querySelectorAll<HTMLImageElement>(`img[data-thumb="${CSS.escape(k)}"]`).forEach((e) => (e.src = src));
   }
   return queue.length;
 }
