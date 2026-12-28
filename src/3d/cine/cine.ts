@@ -135,6 +135,7 @@ export class Cine {
     this.o = o;
     const el = document.createElement('div');
     el.className = 'cine-root';
+    el.dataset.inputCtx = 'menu'; // teclado/controle: o foco cai no "Pular"
     el.dataset.cine = o.id;
     if (o.vignette) el.style.setProperty('--cine-vig', o.vignette);
     if (o.iconBg) el.style.setProperty('--cine-icbg', o.iconBg);

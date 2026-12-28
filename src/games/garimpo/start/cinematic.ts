@@ -200,6 +200,7 @@ class Cinematic {
     // tela
     const el = document.createElement('div');
     el.className = 'gbi-root';
+    el.dataset.inputCtx = 'menu'; // teclado/controle: o foco cai no "Pular"
     el.innerHTML = `<div class="gbi-grade"></div><div class="gbi-dream"></div><div class="gbi-bar t"></div><div class="gbi-bar b"></div>
       <div class="gbi-letter"><canvas></canvas></div>
       <div class="gbi-title"><b data-t="${esc(t('gb.name', 'Garimpo Bruto').toUpperCase())}">${esc(t('gb.name', 'Garimpo Bruto').toUpperCase())}</b><i></i></div>

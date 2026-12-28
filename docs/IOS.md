@@ -40,7 +40,7 @@ sempre sai uma nova). É também o primeiro passo para publicar na App Store.
 2. Escolha **App IDs**, depois **App**, e clique em **Continue**.
 3. Preencha:
    - **Description:** `Bloop World`
-   - **Bundle ID:** marque **Explicit** e digite exatamente `com.sulamericagg.blooporbit`
+   - **Bundle ID:** marque **Explicit** e digite exatamente `com.teamross.bloopworld`
 4. Clique em **Continue** e depois em **Register**. Não precisa marcar mais nada.
 
 ### Passo 4: Registre o seu iPhone (só uma vez)
@@ -57,7 +57,7 @@ O modo automático de assinatura costuma exigir pelo menos um aparelho cadastrad
    - **Plataformas:** iOS
    - **Nome:** `Bloop World` (se já estiver em uso, tente `Bloop World Jogo`)
    - **Idioma principal:** Português (Brasil)
-   - **ID do pacote (Bundle ID):** escolha `com.sulamericagg.blooporbit`
+   - **ID do pacote (Bundle ID):** escolha `com.teamross.bloopworld`
    - **SKU:** `bloopworld`
    - **Acesso de usuário:** Acesso total
 3. Clique em **Criar**. Você não precisa preencher fotos nem descrição para usar o TestFlight.
@@ -106,7 +106,7 @@ Depois disso, me avise só que os Secrets estão salvos. **Não me mande os valo
 
 ### Se a assinatura automática não funcionar (Plano B)
 Alguém com um Mac, ou que saiba usar o OpenSSL, pode criar um **certificado de distribuição**
-(`.p12`) e um **perfil App Store** para `com.sulamericagg.blooporbit`. Depois, cadastre mais
+(`.p12`) e um **perfil App Store** para `com.teamross.bloopworld`. Depois, cadastre mais
 estes Secrets:
 
 | Nome do Secret | O que é |
