@@ -174,6 +174,7 @@ export class CubTerrain {
   attach(b: BlockWorld): void {
     this.blocks = b;
     this.store = b.store;
+    b.flatNat = true;
     b.gate = (c) => this.ready(c.cx, c.cz);
     b.store.onSet = (x, y, z, num, meta, ch, i) => {
       // diferença em relação ao terreno gerado (é o que vai para o save)
@@ -864,20 +865,22 @@ export class CubTerrain {
   /* ------------------------------ física (pedaço de 32 m) ------------------------------ */
 
   /**
-   * Alturas por vértice (33×33) para o chão físico dos veículos/toras: o maior topo das 4 colunas que
-   * tocam o vértice — degrau de 1 bloco vira rampa curta (roda sobe), nunca afunda no bloco.
+   * Alturas por vértice (33×33) para o chão físico dos veículos/toras. Cada vértice toca 4 colunas:
+   * mesmo nível → esse nível; degrau de 1 bloco → meio degrau (o degrau vira uma rampa de 2 m que a roda
+   * sobe sem pancada); 2 blocos ou mais → o mais alto (parede continua parede).
    */
-  fillPhys(x0: number, z0: number, n: number, out: Float32Array, natural = false): void {
+  fillPhys(x0: number, z0: number, n: number, out: Float32Array): void {
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
         const x = x0 + i;
         const z = z0 + j;
-        const f = natural ? this.genTop : this.top;
-        const a = f.call(this, x, z);
-        const b = f.call(this, x - 1, z);
-        const c = f.call(this, x, z - 1);
-        const d = f.call(this, x - 1, z - 1);
-        out[j * n + i] = Math.max(a, b, c, d);
+        const a = this.top(x, z);
+        const b = this.top(x - 1, z);
+        const c = this.top(x, z - 1);
+        const d = this.top(x - 1, z - 1);
+        const mx = Math.max(a, b, c, d);
+        const mn = Math.min(a, b, c, d);
+        out[j * n + i] = mx - mn === 1 ? mx - 0.5 : mx;
       }
   }
 
