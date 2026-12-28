@@ -706,7 +706,7 @@ export class Shop implements TabletHost {
     if (key !== this.photo.key) {
       try {
         const fx = this.store.front;
-        this.photo = { key, url: storefrontPhoto(this.e.r, this.e.scene, (Math.max(-5, fx.x0) + Math.min(5, fx.x1)) / 2, Math.min(10, fx.x1 - fx.x0)) };
+        this.photo = { key, url: storefrontPhoto(this.e.r, this.e.scene, (Math.max(-5, fx.x0) + Math.min(5, fx.x1)) / 2, Math.min(10, fx.x1 - fx.x0), (c) => this.photoPrep(c)) };
       } catch {
         this.photo = { key, url: '' };
       }
