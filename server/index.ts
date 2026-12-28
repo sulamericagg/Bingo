@@ -40,6 +40,8 @@ import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarni
 import { handleUgcAdmin } from './ugc-admin';
 import { cacaTile } from './caca-tiles';
 import { handleGames } from './games';
+import { handleAccount, identityGuard } from './account-api';
+import { notifyInvite } from './push';
 
 /** Origens do app Android (Capacitor) e desenvolvimento local. */
 const ALLOWED_ORIGINS = new Set(['https://localhost', 'capacitor://localhost', 'http://localhost', 'ionic://localhost']);
@@ -52,7 +54,7 @@ function corsHeaders(req: Request, url: URL): Record<string, string> {
     return {
       'access-control-allow-origin': origin,
       'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
-      'access-control-allow-headers': 'content-type',
+      'access-control-allow-headers': 'content-type, x-bloop-auth',
       'access-control-max-age': '86400',
       vary: 'Origin',
     };
@@ -261,6 +263,11 @@ export { MatchRoom } from './match';
 export { ServerDir } from './servers';
 export { UgcHub } from './ugc-hub';
 export { TvChannel } from './tv';
+export { AccountHub } from './account';
+export { SaveVault } from './vault';
+
+/** Convites que moram na caixa de cada jogo (não passam pelo FriendsHub): avisa fora do jogo também. */
+const GAME_INVITE = /^\/api\/(voo|mundo|garimpo|cava|raft)\/invite$/;
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -269,6 +276,23 @@ export default {
     if (path === '/api/admin' || path.startsWith('/api/admin/')) return adminGate(req, env, ctx, path, () => adminRoute(req, env, url, path));
 
     if (path === '/admin' || path === '/admin/' || path === '/admin/index.html') return adminPage();
+
+    // Conta do jogador + saves na nuvem (docs/CONTA.md)
+    if (path.startsWith('/api/account/')) {
+      const cors = corsHeaders(req, url);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+      return withHeaders(await handleAccount(req, env, url).catch(errorResponse), cors);
+    }
+    // Quem está falando? Id com conta só age com o passe dela (server/account-api.ts).
+    if (path.startsWith('/api/')) {
+      try {
+        const g = await identityGuard(req, env, url);
+        if (g instanceof Response) return withHeaders(g, corsHeaders(req, url));
+        req = g;
+      } catch (e) {
+        return withHeaders(errorResponse(e), corsHeaders(req, url));
+      }
+    }
 
     if (path === '/api/race/join') {
       try {
@@ -440,11 +464,17 @@ export default {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
       const h = PUBLIC[`${req.method} ${path.replace(/\/+$/, '')}`];
       const hm = req.method === 'GET' ? /^\/api\/home\/([A-Za-z0-9-]{8,64})$/.exec(path) : null;
+      const inv = req.method === 'POST' ? GAME_INVITE.exec(path) : null;
+      const invBody = inv ? req.clone() : null;
       let res: Response;
       try {
         res = h ? await h(req, env) : hm ? await homeGet(req, env, hm[1]) : json({ error: 'not_found', message: 'Rota não encontrada' }, 404);
       } catch (e) {
         res = errorResponse(e);
+      }
+      if (inv && invBody && res.ok) {
+        const b = (await invBody.json().catch(() => ({}))) as Record<string, unknown>;
+        ctx.waitUntil(notifyInvite(env, String(b.id), String(b.to), 'game', inv[1], String(b.code)));
       }
       return withHeaders(res, cors);
     }

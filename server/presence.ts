@@ -13,6 +13,7 @@
  *              {type:'join', p}  {type:'leave', id}  {type:'s', id, s}  {type:'e', id, code}
  */
 import { DurableObject } from 'cloudflare:workers';
+import { helloOk } from './account-api';
 import { cleanName, json, PLAYER_ID_RE } from './util';
 import { safeName } from './moderation';
 
@@ -73,7 +74,8 @@ export class PresenceRoom extends DurableObject<Env> {
     await this.ctx.storage.put('meta', { game: this.gameId, shard: this.shard });
     if (this.members().length >= HARD_MAX) return json({ error: 'full' }, 503);
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    // quem a guarda provou que é (server/account-api.ts); vai na etiqueta para sobreviver à hibernação
+    this.ctx.acceptWebSocket(pair[1], ['vp:' + (new URL(req.url).searchParams.get('vp') ?? '')]);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -123,7 +125,7 @@ export class PresenceRoom extends DurableObject<Env> {
     if (!a) {
       if (msg.type !== 'hello') return;
       const id = String(msg.id ?? '');
-      if (!PLAYER_ID_RE.test(id)) return ws.close(1008, 'bad_id');
+      if (!PLAYER_ID_RE.test(id) || !(await helloOk(this.env, this.ctx.getTags(ws)[0]?.slice(3), id))) return ws.close(1008, 'bad_id');
       // mesma pessoa em duas abas: derruba a antiga
       for (const m of this.members()) if (m.a.id === id) this.drop(m.ws, m.a);
       let avatar: unknown;

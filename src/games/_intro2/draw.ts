@@ -6,6 +6,7 @@
 import { drawPlayer, type PlayerPose } from '../../game/character';
 import { SKINS, skinById, type Skin } from '../../game/skins';
 import { save } from '../../core/storage';
+import { introCrew } from '../../3d/cine/together';
 
 export type X = CanvasRenderingContext2D;
 export const INK = '#2a0b5c';

@@ -27,6 +27,7 @@
  * Limites: 8 pessoas; mensagem ≤ 26 KB; ~20 msg/s por conexão.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { helloOk } from './account-api';
 import { QUICK_CODES } from './chat';
 import { safeName } from './moderation';
 import { EMOTE_CODES } from './presence';
@@ -108,7 +109,8 @@ export class MatchRoom extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('upgrade')?.toLowerCase() === 'websocket') {
       const pair = new WebSocketPair();
-      this.ctx.acceptWebSocket(pair[1]);
+      // quem a guarda provou que é (server/account-api.ts); vai na etiqueta para sobreviver à hibernação
+      this.ctx.acceptWebSocket(pair[1], ['vp:' + (new URL(req.url).searchParams.get('vp') ?? '')]);
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     // espiada para "Voltar para a partida" (só quem já esteve aqui recebe resposta útil)
@@ -354,7 +356,7 @@ export class MatchRoom extends DurableObject<Env> {
 
   private async hello(ws: WebSocket, m: Record<string, unknown>): Promise<void> {
     const id = String(m.id ?? '');
-    if (!PLAYER_ID_RE.test(id)) return ws.close(1008, 'bad_id');
+    if (!PLAYER_ID_RE.test(id) || !(await helloOk(this.env, this.ctx.getTags(ws)[0]?.slice(3), id))) return ws.close(1008, 'bad_id');
     const s = await this.load();
     const now = Date.now();
     let p = s.players.find((x) => x.id === id);

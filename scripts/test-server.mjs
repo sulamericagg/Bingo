@@ -12,6 +12,7 @@ import { createServer } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { accountVars, testAccount } from './test-account.mjs';
 
 const PASSWORD = process.env.ADMIN_PASSWORD || 'senha-de-teste-' + Math.random().toString(36).slice(2);
 let BASE = process.env.BASE;
@@ -31,8 +32,8 @@ async function startServer() {
   persist = mkdtempSync(join(tmpdir(), 'bo-kv-'));
   child = spawn(
     'npx',
-    ['wrangler', 'dev', '--local', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist, '--var', `ADMIN_PASSWORD:${PASSWORD}`, '--show-interactive-dev-session=false'],
-    { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
+    ['wrangler', 'dev', '--local', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist, '--var', `ADMIN_PASSWORD:${PASSWORD}`, ...accountVars(), '--show-interactive-dev-session=false'],
+    { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
   );
   let log = '';
   child.stdout.on('data', (d) => (log += d));
@@ -77,6 +78,21 @@ async function call(method, path, body, token, headers = {}) {
 async function main() {
   if (!BASE) await startServer();
   console.log('Servidor:', BASE);
+
+  if (process.env.ONLY === 'conta') {
+    const l = await call('POST', '/api/admin/login', { password: PASSWORD });
+    await testAccount({ BASE, call, check, T: l.data.token });
+    console.log(`\n${passed} ok, ${failed} falha(s)`);
+    return;
+  }
+
+  if (process.env.ONLY === 'online') {
+    await wsIdentityTests();
+    await matchTests();
+    await squadTests();
+    console.log(`\n${passed} ok, ${failed} falha(s)`);
+    return;
+  }
 
   console.log('\nJogador');
   const pid = crypto.randomUUID();
@@ -316,10 +332,12 @@ async function main() {
   check('jogador sozinho: 4 bots e resultado', cs.start?.players?.length === 5 && cs.start.players.filter((p) => p.bot).length === 4 && cs.end?.results?.length === 5, cs.start?.players);
 
   await pinkRelayTests();
+  await wsIdentityTests();
   await matchTests();
   await squadTests();
   await socialTests(T);
   await homeTests(T);
+  await testAccount({ BASE, call, check, T });
 
   console.log('\nRate limit');
   let last;
@@ -364,6 +382,62 @@ function wsClient(path) {
     };
     ws.onerror = () => {};
   });
+}
+
+/* ======================= SALAS: ninguém se passa por outro (helloOk, docs/CONTA.md) ======================= */
+async function wsIdentityTests() {
+  console.log('\nSalas: ninguém se passa por outro jogador');
+  const B32 = 'abcdefghijklmnopqrstuvwxyz012345';
+  const bind = async (name) => {
+    const pid = crypto.randomUUID();
+    await call('POST', '/api/player/register', { id: pid, name, platform: 'web', version: '2' });
+    const bytes = crypto.getRandomValues(new Uint8Array(20));
+    const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+    const r = await call('POST', '/api/account/bind', { pid, did: [...bytes].map((b) => B32[b % 32]).join(''), secret, plat: 'web', first: Date.now() - 2000 });
+    return { pid, tok: r.data.token };
+  };
+  const lia = await bind('Lia');
+  const beto = await bind('Beto');
+  const old = 'antigo-' + Math.random().toString(36).slice(2, 12); // app v1.3.2: só o id, sem conta
+  const sq = await call('POST', '/api/squad/create', { id: lia.pid }, null, { 'x-bloop-auth': lia.tok });
+  check('salas: dona cria o grupo com o passe', sq.status === 200, sq.data);
+  let r = await call('POST', '/api/squad/create', { id: lia.pid });
+  check('salas: sem o passe ninguém cria grupo no nome dela', r.status === 401, r.status);
+  const room = 'ident' + Math.random().toString(36).slice(2, 9);
+  const rooms = [
+    ['grupo', '/api/squad/' + sq.data.squad, (id) => ({ t: 'hello', id, name: 'X', skin: 'bloop', code: sq.data.code }), (m) => m.t === 'state'],
+    ['partida', '/api/match/teste/' + room, (id) => ({ t: 'hello', id, name: 'X', skin: 'bloop' }), (m) => m.t === 'welcome'],
+    ['presença', '/api/presence/teste?party=' + room, (id) => ({ type: 'hello', id, name: 'X', skin: 'bloop' }), (m) => m.type === 'welcome'],
+    ['festa', '/api/party/' + lia.pid, (id) => ({ type: 'hello', id, name: 'X', skin: 'bloop' }), (m) => m.type === 'welcome'],
+  ];
+  const enter = async (path, hello, ok, id, tok) => {
+    const c = await wsClient(path + (tok ? (path.includes('?') ? '&' : '?') + 'ak=' + encodeURIComponent(tok) : ''));
+    if (c.open) c.send(hello(id));
+    const t0 = Date.now();
+    while (Date.now() - t0 < 5000 && !c.closed && !c.msgs.some(ok)) await sleep(30);
+    c.in = c.msgs.some(ok);
+    return c;
+  };
+  for (const [nm, path, hello, ok] of rooms) {
+    const own = await enter(path, hello, ok, lia.pid, lia.tok);
+    check(`${nm}: com o passe dela, entra`, own.in, own.msgs.slice(-1));
+    const thief = await enter(path, hello, ok, lia.pid);
+    check(`${nm}: só com o id dela, não entra`, !thief.in && thief.closed, thief.msgs.slice(-1));
+    const other = await enter(path, hello, ok, lia.pid, beto.tok);
+    check(`${nm}: com o passe de OUTRO, não entra`, !other.in && other.closed, other.msgs.slice(-1));
+    const fake = await enter(path + (path.includes('?') ? '&' : '?') + 'vp=' + lia.pid, hello, ok, lia.pid);
+    check(`${nm}: inventar o carimbo do servidor na URL não funciona`, !fake.in, fake.msgs.slice(-1));
+    check(`${nm}: a tentativa não derruba a verdadeira`, !own.closed);
+    // a festa só abre para amigos da dona da casa: ali o app antigo só não pode ser recusado por identidade
+    const v132 = await enter(path, hello, ok, old);
+    if (nm === 'festa') check('festa: app antigo não é recusado por identidade', !v132.msgs.some((m) => m.reason === 'bad_id'), v132.msgs.slice(-1));
+    else check(`${nm}: app v1.3.2 sem conta continua entrando`, v132.in, v132.msgs.slice(-1));
+    for (const c of [own, thief, other, fake, v132]) c.ws.close();
+  }
+  r = await call('GET', `/api/match/teste/${room}?id=${lia.pid}`);
+  check('partida: espiar "voltar" de outra pessoa → 401', r.status === 401, r.status);
+  r = await call('GET', `/api/match/teste/${room}?id=${lia.pid}`, undefined, null, { 'x-bloop-auth': lia.tok });
+  check('partida: ela espia a própria', r.status === 200 && r.data.alive === true, r.data);
 }
 
 /* ======================= PARTIDA (server/match.ts): pronto?, contagem, pular, votos, voltar ======================= */
@@ -1201,7 +1275,11 @@ main()
     failed++;
   })
   .finally(() => {
-    if (child) child.kill('SIGTERM');
+    try {
+      if (child) process.kill(-child.pid, 'SIGTERM'); // o grupo todo: só o npx deixaria o wrangler órfão
+    } catch {
+      /* já saiu */
+    }
     if (persist) rmSync(persist, { recursive: true, force: true });
     process.exit(failed ? 1 : 0);
   });

@@ -44,6 +44,21 @@ interface Env {
   SERVERS: DurableObjectNamespace<import('./servers').ServerDir>;
   /** Partida: barreira de carregamento, contagem única, votos e estado para voltar — uma por jogo+sala (server/match.ts). */
   MATCH: DurableObjectNamespace<import('./match').MatchRoom>;
+  /** Contas: aparelhos, figuras de recuperação, ligação, avisos — instância única 'hub' (docs/CONTA.md). */
+  ACCOUNTS: DurableObjectNamespace<import('./account').AccountHub>;
+  /** Cofre de saves na nuvem — uma instância por conta (docs/CONTA.md). */
+  VAULT: DurableObjectNamespace<import('./vault').SaveVault>;
+  /** Opcional (segredo): assina os passes da conta. Sem ele o AccountHub sorteia e guarda uma chave. */
+  ACCOUNT_KEY?: string;
+  /** Avisos de convite (Web Push): gere com `node scripts/gen-vapid.mjs`. Sem os dois, os avisos ficam desligados. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  /** "mailto:…" ou "https://…" de contato que o Web Push exige (padrão: endereço do próprio site). */
+  VAPID_SUBJECT?: string;
+  /** Avisos no app Android (Firebase): JSON da conta de serviço — segredo. Sem ele, desligado. */
+  FCM_SERVICE_ACCOUNT?: string;
+  /** Só teste local: endereço extra aceito como serviço de push (ex.: http://127.0.0.1:9999). */
+  PUSH_TEST_ORIGIN?: string;
   /** Horas mínimas de conta para gerar moedas a criadores (padrão 72; .dev.vars usa 0 no teste local). */
   UGC_MIN_AGE_H?: string;
   /** Segredo definido no painel da Cloudflare (Settings → Variables and Secrets). */

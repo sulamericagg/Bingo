@@ -282,6 +282,12 @@ export function causticTex(): THREE.DataTexture {
 export const SEA_FLOOR = -16.3;
 /** até onde desce a encosta das ilhas (passa um pouco do fundo: sem fresta entre ilha e fundo) */
 export const ISLE_DEEP = 16.6;
+/** praia submersa em volta das ilhas: plataforma rasa (SHELF_W m, inclinação SHELF_K) e depois a encosta (SLOPE_K) até o fundo */
+export const SHELF_W = 8;
+export const SHELF_K = 0.17;
+export const SLOPE_K = 0.55;
+/** profundidade (m) a `d` metros da margem */
+export const shoreDepth = (d: number) => Math.min(ISLE_DEEP, SHELF_K * Math.min(d, SHELF_W) + SLOPE_K * Math.max(0, d - SHELF_W));
 /** cor da areia do fundo (a encosta das ilhas termina nela) */
 export const SEABED_SAND = '#a8a47e';
 /** uniforms compartilhados com o fundo das ilhas (cáusticas e cor debaixo d'água) */
@@ -291,6 +297,8 @@ export const SEABED_U = {
   uCSun: { value: 1 },
   uCDeep: { value: new THREE.Color('#0a4a78') },
   uCLevel: { value: 0 },
+  /** 1 = câmera acima d'água: o fundo fundo vira a cor do mar (encosta da ilha e areia aberta iguais: sem "disco escuro" em volta da ilha) */
+  uCAbove: { value: 0 },
 };
 /** liga cáusticas + absorção da água num material Lambert do fundo (ilhas) */
 export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb = 0.22, causFade = 0.16): void {
@@ -299,7 +307,7 @@ export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb
     Object.assign(sh.uniforms, SEABED_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSbW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSbW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSbW;\nuniform sampler2D uCaus; uniform float uCTime; uniform float uCSun; uniform vec3 uCDeep; uniform float uCLevel;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSbW;\nuniform sampler2D uCaus; uniform float uCTime; uniform float uCSun; uniform vec3 uCDeep; uniform float uCLevel; uniform float uCAbove;')
       .replace(
         // antes da neblina (era depois do dithering: o fundo/encosta nunca sumia na neblina e virava uma "mancha" escura ao longe)
         '#include <fog_fragment>',
@@ -310,11 +318,15 @@ export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb
     ${tier >= 1 ? `vec2 cu = vSbW.xz * 0.16;
     float c1 = texture2D(uCaus, cu + vec2(uCTime * 0.031, uCTime * 0.017)).r;
     float c2 = texture2D(uCaus, cu * 1.31 + vec2(-uCTime * 0.023, uCTime * 0.029)).r;
-    float cs = min(c1, c2) * 1.6 + c1 * c2 * 0.6;` : `float cs = 0.3 + 0.3 * sin(vSbW.x * 1.7 + uCTime * 1.3) * sin(vSbW.z * 1.9 - uCTime * 1.1);`}
+    float cs = min(c1, c2) * 1.6 + c1 * c2 * 0.6;` : `// sem textura: duas ondas tortas (não vira xadrez) que somem de longe
+    float w1 = sin(vSbW.x * 1.7 + sin(vSbW.z * 0.83 + uCTime * 0.7) * 1.9 + uCTime * 1.3);
+    float w2 = sin(vSbW.z * 1.9 + sin(vSbW.x * 1.07 - uCTime * 0.6) * 1.9 - uCTime * 1.1);
+    float cs = mix(0.3 + 0.3 * w1 * w2, 0.3, smoothstep(14.0, 40.0, distance(cameraPosition, vSbW)));`}
     float fadeC = smoothstep(0.0, 0.5, sbD) * exp(-max(sbD, 0.0) * ${causFade.toFixed(3)});
     gl_FragColor.rgb += vec3(0.75, 0.95, 1.0) * cs * fadeC * uCSun * 0.55;
     float ab = 1.0 - exp(-max(sbD, 0.0) * ${absorb.toFixed(3)});
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, uCDeep, ab * 0.85);
+    float far = uCAbove * smoothstep(4.0, 13.0, sbD);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, uCDeep, mix(ab * 0.85, 0.97, far));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.7, 0.95, 1.0), wet);
   }
   #include <fog_fragment>`,
@@ -383,7 +395,8 @@ float seabed(vec2 w){
     float a = atan(q.y, q.x);
     float re = A.z * (1.0 + 0.14 * sin(3.0 * a + B.x) + 0.07 * sin(5.0 * a + B.y));
     float f = r / re;
-    float h = f < 1.0 ? B.z * pow(max(1.0 - f * f, 0.0), 1.25) - 0.05 : -min(ISLE_DEEP, (f - 1.0) * A.z * 0.42) - 0.05;
+    float sd = (f - 1.0) * A.z;
+    float h = f < 1.0 ? B.z * pow(max(1.0 - f * f, 0.0), 1.25) - 0.05 : -min(ISLE_DEEP, SHELF_K * min(sd, SHELF_W) + SLOPE_K * max(sd - SHELF_W, 0.0)) - 0.05;
     dep = min(dep, -h);
   }
   return dep;
@@ -445,6 +458,8 @@ void main(){
   float dep = seabed(vW.xz);
   float shal = exp(-dep * 0.16);
   vec3 body = mix(uDeep, uShallow * 1.08, shal * 0.85);
+  // bem raso: a areia clara aparece por baixo (lagoa turquesa em volta da ilha, mesmo vista de lado)
+  body = mix(body, uShallow * vec3(1.25, 1.42, 1.3) + vec3(0.1, 0.14, 0.1) * (1.0 - uNight), exp(-dep * 0.75) * 0.6);
   // luz dentro d'água: difusa suave + espalhamento nas cristas contra o sol
   float lit = 0.55 + 0.45 * max(dot(N, L), 0.0);
   body *= lit;
@@ -456,9 +471,10 @@ void main(){
   body += vec3(0.08, 0.62, 0.58) * sss * uSunI * 0.55;
   body += vec3(0.02, 0.12, 0.13) * crestH * 0.5;
   // transparência no raso (caminho dentro d'água)
-  float path = dep / ndvG;
-  float absorb = 1.0 - exp(-path * 0.42);
-  absorb = mix(absorb, 1.0, smoothstep(5.0, 12.0, dep));
+  // água clara: de cima dá para ver o fundo descendo (areia, pedras, coral) até uns 12–15 m; de lado o reflexo ganha
+  float path = dep / max(ndvG, 0.24);
+  float absorb = 1.0 - exp(-path * 0.17);
+  absorb = mix(absorb, 1.0, smoothstep(10.0, 17.5, dep));
   // perto da jangada a água funda não é 100% opaca: o corpo do tubarão/peixes aparece embaixo, não só a barbatana (QA)
   absorb = min(absorb, mix(0.78, 1.0, smoothstep(14.0, 40.0, dist)));
   // sol: brilho físico pelo meio-vetor
@@ -564,7 +580,7 @@ export class Ocean {
     const uW2 = WK.slice(0, nw).map((v) => new THREE.Vector4(v.A, v.Q, v.L, 0));
     this.nrm = waterTex(tier <= 1 ? 128 : 256);
     this.mat = new THREE.ShaderMaterial({
-      defines: { NW: nw, DETAIL: Math.min(2, tier), ISLE_DEEP: ISLE_DEEP.toFixed(2) },
+      defines: { NW: nw, DETAIL: Math.min(2, tier), ISLE_DEEP: ISLE_DEEP.toFixed(2), SHELF_W: SHELF_W.toFixed(2), SHELF_K: SHELF_K.toFixed(3), SLOPE_K: SLOPE_K.toFixed(3) },
       uniforms: {
         uTime: { value: 0 },
         uAmp: { value: 1 },

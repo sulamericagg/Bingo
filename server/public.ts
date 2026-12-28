@@ -121,7 +121,10 @@ export async function claim(req: Request, env: Env): Promise<Response> {
   const live = new Set(gifts.map((g) => g.id));
   p.claimed = [...new Set([...p.claimed.filter((c) => live.has(c)), ...fresh])];
   p.lastSeen = Date.now();
-  for (const g of pending) trackPack(p, g.reward);
+  for (const g of pending) {
+    trackPack(p, g.reward);
+    if (g.reward.gems || g.reward.noAds || g.reward.skins || g.reward.trails) await adminHub(env).noteGrant(id, 'g:' + g.id, g.reward);
+  }
   await putPlayer(env, p);
   return json({ rewards: [...mine.map((g) => g.reward), ...pending.map((g) => withText(g.reward, g.title, g.message))], claimed: [...mine.map((g) => g.id), ...pending.map((g) => g.id)] });
 }

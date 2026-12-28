@@ -21,6 +21,7 @@
  * Chat: mesmo filtro do chat global (shared/moderation), banidos/silenciados do chat não falam, limite de ritmo.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { helloOk } from './account-api';
 import { banKey, buildExtra, filterMessage, loadExtraWords, muteKey, safeName } from './moderation';
 import { QUICK_CODES } from './chat';
 import { EMOTE_CODES } from './presence';
@@ -158,7 +159,8 @@ export class SquadRoom extends DurableObject<Env> {
     if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket' }, 426);
     if (!(await this.load())) return json({ error: 'not_found', message: 'Esse grupo acabou.' }, 404);
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    // quem a guarda provou que é (server/account-api.ts); vai na etiqueta para sobreviver à hibernação
+    this.ctx.acceptWebSocket(pair[1], ['vp:' + (new URL(req.url).searchParams.get('vp') ?? '')]);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -228,7 +230,7 @@ export class SquadRoom extends DurableObject<Env> {
     if (!a) {
       if (msg.t !== 'hello') return;
       const id = String(msg.id ?? '');
-      if (!PLAYER_ID_RE.test(id)) return ws.close(1008, 'bad_id');
+      if (!PLAYER_ID_RE.test(id) || !(await helloOk(this.env, this.ctx.getTags(ws)[0]?.slice(3), id))) return ws.close(1008, 'bad_id');
       const member = s.members.find((m) => m.id === id);
       const now = Date.now();
       if (!member) {
