@@ -16,6 +16,8 @@ import { t } from '../../i18n';
 import { notify } from '../../ui/notify';
 import { FpsControls } from '../../ui/touch';
 import { Particles } from '../../3d/common/particles';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { handColors } from '../../3d/common/hand';
 import { FpCamera, FpController, fpTuning } from '../../3d/fpkit';
 import { PaperChar, mySpec, specOf, type PaperTool } from '../../3d/paper';
 import { JAudio } from './audio';
@@ -4618,6 +4620,12 @@ export class World {
           r.state.buffers.depth.setMask(true);
           r.clearDepth();
         };
+        // mão fechada no cabo, na cor do Bloop da pessoa
+        const fist = new THREE.Mesh(fistGeo(), this.handMat);
+        fist.renderOrder = 101;
+        fist.frustumCulled = false;
+        fist.position.y = id.startsWith('spear') || id.startsWith('harpoon') ? 0.02 : -0.16;
+        msh.add(fist);
         this.handObj = msh;
       } else {
         const mat = new THREE.MeshBasicMaterial({ map: iconTexture(iconImage(id), id), transparent: true, depthTest: false, depthWrite: false });
@@ -4638,7 +4646,9 @@ export class World {
     if (isTool) {
       o.position.set(0.24 + bob, -0.27 + bob2 - sw * 0.05 - ch * 0.04, -0.42 + ch * 0.1 - (id.startsWith('spear') || id.startsWith('harpoon') ? sw * 0.35 : 0));
       const spear = id.startsWith('spear') || id.startsWith('harpoon');
-      o.rotation.set(-0.5 - (spear ? 0.9 : 0) - (spear ? 0 : sw * 1.2) + ch * 0.6, 0.2, -0.2 + (id === 'rod' ? 0.3 : 0));
+      // machado: o modelo tem o fio em +z; aqui ele vira para a FRENTE (o que se corta), com uma beirada à mostra
+      if (id === 'axe') o.rotation.set(-0.3 - sw * 1.3, Math.PI + 0.55, -0.12);
+      else o.rotation.set(-0.5 - (spear ? 0.9 : 0) - (spear ? 0 : sw * 1.2) + ch * 0.6, 0.2, -0.2 + (id === 'rod' ? 0.3 : 0));
       o.scale.setScalar(id === 'rod' ? 0.6 : spear ? 0.55 : 0.75);
       if ((id === 'hook' || id === 'hook2') && (this.hook.st === 'fly' || this.hook.st === 'water')) o.scale.setScalar(0.0001);
     } else {
@@ -5452,6 +5462,29 @@ export class World {
     this.renderer.domElement.remove();
     this.touch.remove();
   }
+}
+let fistCache: THREE.BufferGeometry | null = null;
+/** punho fechado em volta do cabo (eixo y), com quatro dedos, polegar e um pedaço do antebraço */
+function fistGeo(): THREE.BufferGeometry {
+  if (fistCache) return fistCache;
+  const c = handColors();
+  const P: THREE.BufferGeometry[] = [];
+  const blob = (x: number, y: number, z: number, sx: number, sy: number, sz: number, hex: string, rz = 0): void => {
+    const g = new THREE.SphereGeometry(1, 10, 8).scale(sx, sy, sz).rotateZ(rz).translate(x, y, z).toNonIndexed();
+    const col = new THREE.Color(hex);
+    const n = g.getAttribute('position').count;
+    const a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    g.deleteAttribute('uv');
+    P.push(g);
+  };
+  blob(0.035, 0, 0.0, 0.045, 0.062, 0.05, c.light);
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) blob(-0.004, 0.045 - i * 0.03, s * 0.034, 0.036, 0.017, 0.022, i % 2 ? c.light : c.belly);
+  blob(-0.01, 0.062, 0.0, 0.034, 0.018, 0.024, c.light, 0.4);
+  blob(0.075, -0.07, 0.0, 0.05, 0.1, 0.05, c.light, 0.6);
+  fistCache = mergeGeometries(P)!;
+  return fistCache;
 }
 const handCache = new Map<string, THREE.BufferGeometry | null>();
 /** ferramenta na mão (1ª pessoa) */
