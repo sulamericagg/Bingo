@@ -11,11 +11,10 @@ import { HoverHighlight } from '../../3d/common/interact/highlight';
 import type { Tier } from '../../core/quality';
 import { Particles } from '../../3d/common/particles';
 import { SKINS } from '../../game/skins';
-import { BENCH_POS, CDEFS, CHEST_POS, SEATS, SEAT_R, CK, DAY_LEN, DUSK, FIRE_LV, FIRE_MAX_LV, ITEM, WORLD_R, CAMP_R, TAU } from './data';
+import { BENCH_POS, CDEFS, CHEST_POS, SEATS, SEAT_R, CK, DAY_LEN, DUSK, ITEM, WORLD_R, CAMP_R, TAU } from './data';
 import { heldKind } from './items';
 import { LootView } from './lootview';
 import { FpView } from './fpview';
-import { fireLvLabel } from './hud';
 import type { Ev, Player, Sim } from './sim';
 import { NK, TK, treeR } from './world';
 import { ic } from './icons';
@@ -248,13 +247,9 @@ export class View {
   private meId = '';
   fpPitch = -0.1;
   private chestMesh: THREE.Mesh;
-  private fireSign: THREE.Sprite;
-  private fireSignKey = '';
   private rescueV!: RescueView;
   /** base da faixa do HUD do topo em px (a placa da fogueira some se subir até lá) */
   hudTop: () => number = () => 60;
-  private fireSignCtx: CanvasRenderingContext2D;
-  private fireSignTex: THREE.CanvasTexture;
   private storeKey = '';
   private shake = new Map<number, number>();
   private fireflies: THREE.Points;
@@ -456,17 +451,6 @@ export class View {
     this.chestMesh.rotation.y = Math.atan2(-CHEST_POS[0], -CHEST_POS[1]);
     sc.add(this.chestMesh);
     // placa da fogueira: tempo restante + nível
-    const fc = document.createElement('canvas');
-    fc.width = 256;
-    fc.height = 112;
-    this.fireSignCtx = fc.getContext('2d')!;
-    this.fireSignTex = new THREE.CanvasTexture(fc);
-    this.fireSignTex.colorSpace = THREE.SRGBColorSpace;
-    this.fireSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.fireSignTex, fog: false, depthTest: false, transparent: true, sizeAttenuation: false }));
-    // tamanho fixo na tela (legível de longe)
-    this.fireSign.scale.set(0.34, 0.149, 1);
-    this.fireSign.renderOrder = 30;
-    sc.add(this.fireSign);
     this.build = new BuildView(sc, sim, this.parts); // BUILD
     this.rescueV = new RescueView(sc, sim);
 
@@ -1202,7 +1186,6 @@ export class View {
     // chamas: maiores por nível, encolhem quando o tempo acaba, e "acendem" quando algo cai no fogo
     const lowK = Math.min(1, left / 60);
     const fs = fr > 0 ? (0.35 + 0.75 * Math.sqrt(lowK)) * (0.7 + s.fire.lv * 0.3) * (s.fire.big ? 1.2 : 1) * (1 + Math.min(1, s.fire.flare) * 0.3) : 0.0001;
-    this.updFireSign();
     this.fireBase.update(this.time, fr > 0 ? 0.4 + 0.6 * lowK : 0);
     this.flames.forEach((f, i) => {
       const w = [1, 0.7, 0.4][i];
@@ -1384,9 +1367,6 @@ export class View {
           peek.position.y = d.kind === 'crate' ? 0.8 : 0.84;
           fill.add(peek);
         }
-        const lab = this.countSprite(n, d.kind === 'bin' ? 'scrap' : d.kind === 'crate' ? 'berry' : 'wood');
-        lab.position.y = 1.55;
-        fill.add(lab);
       } else if (d.haul && st.load) {
         let i = 0;
         for (const k in st.load) {
@@ -1400,92 +1380,7 @@ export class View {
       }
       o.add(fill);
     }
-    // baú do acampamento: total guardado
-    const old = this.chestMesh.getObjectByName('fill');
-    if (old) this.chestMesh.remove(old);
-    const lab = this.countSprite(Object.values(s.stash).reduce((a, b) => a + b, 0), 'box');
-    lab.name = 'fill';
-    lab.position.y = 1.35;
-    lab.scale.multiplyScalar(0.8);
-    this.chestMesh.add(lab);
   }
-  private countSprite(n: number, icon: string): THREE.Sprite {
-    const c = document.createElement('canvas');
-    c.width = 160;
-    c.height = 64;
-    const x = c.getContext('2d')!;
-    x.fillStyle = 'rgba(30,14,70,0.85)';
-    x.beginPath();
-    x.roundRect(4, 4, 152, 56, 26);
-    x.fill();
-    x.font = '700 40px Fredoka, sans-serif';
-    x.fillStyle = '#fff';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.fillText(String(n), 104, 34);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const img = new Image();
-    img.onload = () => {
-      x.drawImage(img, 12, 8, 48, 48);
-      tex.needsUpdate = true;
-    };
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ic(icon, 48).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'));
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthTest: true }));
-    sp.scale.set(1.0, 0.4, 1);
-    return sp;
-  }
-  /** placa sobre a fogueira: quanto tempo ainda queima + barra de nível */
-  private updFireSign(): void {
-    const s = this.sim;
-    const f = s.fire;
-    const left = Math.ceil(s.fireLeft());
-    const mm = Math.floor(left / 60);
-    const ss = String(left % 60).padStart(2, '0');
-    const lvP = f.lv >= FIRE_MAX_LV ? 1 : (f.xp - FIRE_LV[f.lv]) / (FIRE_LV[f.lv + 1] - FIRE_LV[f.lv]);
-    const key = left + ':' + f.lv + ':' + Math.round(lvP * 40) + ':' + Math.round((f.fuel / f.max) * 40);
-    const fh = 2.2 + f.lv * 0.35;
-    this.fireSign.position.set(0, fh, 0);
-    // a placa nunca entra na faixa do HUD do topo (lá já tem o relógio da fogueira)
-    const pr = this.project(0, fh, 0);
-    this.fireSign.visible = pr.front && pr.y > this.hudTop() + this.renderer.domElement.clientHeight * 0.1;
-    if (key === this.fireSignKey) return;
-    this.fireSignKey = key;
-    const x = this.fireSignCtx;
-    x.clearRect(0, 0, 256, 112);
-    x.fillStyle = 'rgba(30,14,70,0.82)';
-    x.beginPath();
-    x.roundRect(4, 4, 248, 104, 22);
-    x.fill();
-    const low = left < 40;
-    x.font = '700 44px Fredoka, sans-serif';
-    x.textAlign = 'left';
-    x.textBaseline = 'middle';
-    x.fillStyle = f.fuel <= 0 ? '#ff6a6a' : low ? '#ffb070' : '#fff';
-    x.fillText(f.fuel <= 0 ? '0:00' : `${mm}:${ss}`, 64, 38);
-    // chama pequena desenhada
-    x.fillStyle = low ? '#ff6a4a' : '#ffb030';
-    x.beginPath();
-    x.moveTo(36, 14);
-    x.quadraticCurveTo(58, 40, 36, 60);
-    x.quadraticCurveTo(14, 40, 36, 14);
-    x.fill();
-    // barra de combustível
-    x.fillStyle = 'rgba(255,255,255,0.18)';
-    x.fillRect(20, 70, 216, 10);
-    x.fillStyle = low ? '#ff6a4a' : '#ffcf3a';
-    x.fillRect(20, 70, 216 * Math.min(1, f.fuel / f.max), 10);
-    // nível
-    x.font = '700 18px Fredoka, sans-serif';
-    x.fillStyle = '#ffe45c';
-    x.fillText(fireLvLabel(f.lv), 20, 96);
-    x.fillStyle = 'rgba(255,255,255,0.18)';
-    x.fillRect(80, 90, 156, 8);
-    x.fillStyle = '#9ffcff';
-    x.fillRect(80, 90, 156 * Math.max(0, Math.min(1, lvP)), 8);
-    this.fireSignTex.needsUpdate = true;
-  }
-
   /** câmera em 1ª pessoa (olhos do Bloop), com tremida de impacto */
   placeCameraFP(x: number, z: number, gy: number, bob: number): void {
     const c = this.camera;

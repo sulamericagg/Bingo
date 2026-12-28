@@ -581,8 +581,14 @@ export class NoitesGame implements MiniGameHandle {
       const r = this.wrap.querySelector('.nc-hotrow')?.getBoundingClientRect();
       return r && r.width > 0 ? r.left - this.wrap.getBoundingClientRect().left : Infinity;
     };
+    // em pé a barra ocupa a largura toda: o analógico sobe para cima dela
+    const homeAt = (r: DOMRect, R: number) => {
+      if (r.width > r.height) return null;
+      const v = this.wrap.querySelector('.nc-vitals')?.getBoundingClientRect();
+      return v && v.height > 0 ? { x: R + 22, y: v.top - r.top - R - 26 } : null;
+    };
     this.joyOff = false;
-    this.ctl = new FpsControls(this.wrap, { joystick: { zoneTop: 0.22, zoneWidth: 0.42, homeMax: hotLeft }, keyboard: true });
+    this.ctl = new FpsControls(this.wrap, { joystick: { zoneTop: 0.22, zoneWidth: 0.42, homeMax: hotLeft, homeAt }, keyboard: true });
     this.hud = new Hud(this.wrap, {
       ready: () => !this.joyOff && this.ctl?.enabled && this.ctl.joy.setEnabled(true),
       action: () => this.doAction(),
@@ -2054,7 +2060,7 @@ export class NoitesGame implements MiniGameHandle {
         return A('throw', t('noites.do.feed2', 'Jogar lenha'), t('noites.do.feedS2', 'Jogar lenha na fogueira'), can ? '#c03a00' : '#9a9aa0');
       }
       case 'store':
-        return A('box', t('noites.do.store', 'Baú'), t('noites.do.storeS', 'Abrir o baú do acampamento'));
+        return A('box', `${t('noites.do.store', 'Baú')} · ${Object.values(s.stash).reduce((a, b) => a + b, 0)}`, t('noites.do.storeS', 'Abrir o baú do acampamento'));
       case 'bench':
         return A('craft', t('noites.do.bench', 'Bancada'), t('noites.do.benchS', 'Abrir a bancada'));
       case 'proc': {
