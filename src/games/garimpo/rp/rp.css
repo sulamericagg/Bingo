@@ -157,14 +157,14 @@
 .hw-risk.on{opacity:1;animation:hwShake .3s infinite alternate}
 @keyframes hwShake{from{margin-left:-3px}to{margin-left:3px}}
 .hw-risk .h3-ic{width:42px;height:42px}
-.hw-hint{position:absolute;left:50%;top:calc(var(--edge-t,8px) + 62px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:46px;padding:0 10px;border-radius:23px;font:800 17px/1 var(--font,'Fredoka',sans-serif);background:linear-gradient(rgba(74,54,38,.92),rgba(32,21,13,.92));box-shadow:inset 0 2px 1px rgba(255,255,255,.2),0 0 0 2.5px #16100b,0 5px 9px rgba(0,0,0,.35)}
+.hw-hint{position:absolute;left:50%;top:calc(var(--edge-t,8px) + 112px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:46px;padding:0 10px;border-radius:23px;font:800 17px/1 var(--font,'Fredoka',sans-serif);background:linear-gradient(rgba(74,54,38,.92),rgba(32,21,13,.92));box-shadow:inset 0 2px 1px rgba(255,255,255,.2),0 0 0 2.5px #16100b,0 5px 9px rgba(0,0,0,.35)}
 .hw-hint .h3-ic{width:34px;height:34px}
 .hw-hint[hidden]{display:none}
 /* carga: medidores redondos ao lado dos do garimpeiro */
 .hw-cargo{position:absolute;left:calc(var(--edge-l,10px) + 6px + 54px*var(--s));top:calc(var(--edge-t,8px) + 6px);display:flex;flex-direction:column;gap:12px}
 .hw-hud.tall .hw-prog{left:calc(var(--edge-l,10px) + 6px + 56px*var(--s));right:calc(var(--edge-r,10px) + 6px);top:calc(var(--edge-t,8px) + 70px);width:auto;transform:none}
 .hw-hud.tall .hw-cargo{top:calc(var(--edge-t,8px) + 128px)}
-.hw-hud.tall .hw-hint{top:calc(var(--edge-t,8px) + 128px)}
+.hw-hud.tall .hw-hint{top:calc(var(--edge-t,8px) + 184px)}
 .hw-hud.cab .hw-dash{display:none}
 .hw-cab .h3-wheel svg{opacity:.16;filter:none}
 .hw-cab .h3-wheel.on svg{opacity:.3}
@@ -176,6 +176,9 @@
 .hw-gapm i em{position:absolute;left:50%;top:-5px;bottom:-5px;width:4px;margin-left:-2px;border-radius:2px;background:#5fd84a;box-shadow:0 0 0 1.5px #16100b}
 /* escolha de carretas */
 .rp-combos[hidden]{display:none}
+/* o relógio desce: em cima, na estrada, fica o caminho */
+.rp-hud.road .rp-clock{left:50%;top:calc(var(--edge-t,8px) + 62px)}
+.gb-tall .rp-hud.road .rp-clock{top:calc(var(--edge-t,8px) + 130px)}
 /* ações do lugar, na estrada: acima do acelerador */
 .rp-hud.road .rp-acts{--gb-lift:var(--hw-lift,0px);--ah:154}
 .rp-hud.road .rp-meters{top:calc(var(--edge-t,8px) + 6px)}
