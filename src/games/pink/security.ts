@@ -269,21 +269,28 @@ export class Security {
     sh.updateHudStatic();
     this.flee(false);
   }
-  /** minigames curtos para evitar o assalto */
+  /** minigames curtos para evitar o assalto: o assaltante é o 3D ali na frente; em baixo só o botão e as barras */
   private minigame(): void {
     const r = this.robber!;
     r.st = 'game';
     const sh = this.sh;
     const kind = Math.random() < 0.5 ? 'alarm' : 'spray';
+    const w = r.w;
+    const fp = sh.e.fp;
+    // olha para ele (e ele fica no terço de cima da tela, longe do painel)
+    sh.e.fpc.lookAt(fp.x, 1.5, fp.z, w.x, 0.55, w.z);
     const d = sh.hud.panel(`<div class="pk-mg ${kind}">
-      <h2>${ic('thief', 34)}${esc(t('pink.sec.title', 'Assalto!'))}</h2>
-      <div class="mg-help">${ic(kind === 'alarm' ? 'alarm' : 'spray', 26)}${esc(kind === 'alarm' ? t('pink.sec.alarmHelp', 'Aperte o alarme quando ele NÃO estiver olhando!') : t('pink.sec.sprayHelp', 'Borrife perfume nele bem rápido!'))}</div>
-      <div class="mg-stage"><div class="rob"><div class="face">${ic('thief', 96)}</div><div class="eye"></div></div><div class="bar"><b></b></div><div class="timer"><b></b></div></div>
-      <button class="pk-b ${kind === 'alarm' ? 'o' : 'g'} mg-btn">${ic(kind === 'alarm' ? 'alarm' : 'spray', 34)}${esc(kind === 'alarm' ? t('pink.sec.alarm', 'Alarme') : t('pink.sec.spray', 'Borrifar'))}</button></div>`);
-    const btn = d.querySelector('.mg-btn') as HTMLButtonElement;
+      <div class="mg-help">${ic(kind, 30)}${esc(kind === 'alarm' ? t('pink.sec.alarmHelp', 'Aperte o alarme quando ele NÃO estiver olhando!') : t('pink.sec.sprayHelp', 'Borrife perfume nele bem rápido!'))}</div>
+      <div class="mg-stage"><div class="eye">${ic('eye', 34)}</div><div class="bars"><div class="bar"><b></b></div><div class="timer"><b></b></div></div>
+      <button class="h3-b big ${kind === 'alarm' ? 'red' : 'amber'} pk-mgb" aria-label="${esc(kind === 'alarm' ? t('pink.sec.alarm', 'Alarme') : t('pink.sec.spray', 'Borrifar'))}">${ic(kind, 56)}</button></div></div>`);
+    d.classList.add('low');
+    const btn = d.querySelector('.pk-mgb') as HTMLButtonElement;
     const bar = d.querySelector('.bar b') as HTMLElement;
     const tm = d.querySelector('.timer b') as HTMLElement;
-    const face = d.querySelector('.rob') as HTMLElement;
+    const box = d.querySelector('.pk-mg') as HTMLElement;
+    const front = Math.atan2(fp.x - w.x, fp.z - w.z);
+    const back = front + 2.5;
+    const turn = (to: number, dt: number) => (w.yaw += Math.atan2(Math.sin(to - w.yaw), Math.cos(to - w.yaw)) * Math.min(1, dt * 11));
     const T = kind === 'alarm' ? 8 : 5;
     const need = kind === 'alarm' ? 3 : 14;
     let got = 0;
@@ -295,7 +302,6 @@ export class Security {
     const end = (ok: boolean) => {
       if (done) return;
       done = true;
-      face.classList.add(ok ? 'run' : 'win');
       window.setTimeout(() => {
         if (sh.hud.overlay === d) sh.hud.closePanel();
         if (ok) {
@@ -307,7 +313,13 @@ export class Security {
       }, 700);
     };
     const loop = () => {
-      if (done || !d.isConnected) return;
+      if (done) return;
+      if (!d.isConnected) {
+        // fechou o painel (Voltar): vale como não reagir, senão ele ficaria parado para sempre
+        done = true;
+        this.robbed();
+        return;
+      }
       const now = performance.now();
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
@@ -319,9 +331,12 @@ export class Security {
           looking = !looking;
           flipT = looking ? 0.7 + Math.random() * 0.8 : 0.6 + Math.random() * 0.5;
         }
-        face.classList.toggle('away', !looking);
+        box.classList.toggle('away', !looking);
+        // vira de costas quando não está olhando
+        turn(looking ? front : back, dt);
       } else {
         got = Math.max(0, got - dt * 1.2);
+        turn(front, dt);
         bar.style.width = Math.min(100, (got / need) * 100) + '%';
       }
       if (left <= 0) return end(false);
@@ -333,8 +348,13 @@ export class Security {
       if (done) return;
       if (kind === 'alarm') {
         if (looking) {
+          // ele viu: perde um aperto e um pouco do tempo (errar uma vez não acaba com o jogo)
           sfx.play('wrong');
-          return end(false);
+          got = Math.max(0, got - 1);
+          left -= 1.5;
+          bar.style.width = (got / need) * 100 + '%';
+          btn.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(0)' }], { duration: 220 });
+          return;
         }
         got++;
         sfx.play('ding');
@@ -345,7 +365,10 @@ export class Security {
       } else {
         got += 1;
         sfx.play('spray');
-        face.animate([{ transform: 'scale(1)' }, { transform: 'scale(.92) rotate(-4deg)' }, { transform: 'scale(1)' }], { duration: 160 });
+        // névoa de verdade, da mão até o rosto dele; ele recua um pouquinho
+        const dir = new THREE.Vector3(w.x - fp.x, 0, w.z - fp.z).normalize();
+        sh.vivos.spray(new THREE.Vector3(fp.x + dir.x * 0.6, 1.2, fp.z + dir.z * 0.6), dir.multiplyScalar(1.5), '#ffb3d1');
+        w.act = 0.3 + (got % 2) * 0.3;
         if (got >= need) end(true);
       }
     });

@@ -139,7 +139,7 @@ export class Shop implements TabletHost {
   store: Store3D;
   private field: ProductField;
   private tags: PriceTags;
-  private vivos: Vivos;
+  vivos: Vivos;
   nav: Nav;
   furn: Furn[] = [];
   custs: Cust[] = [];
