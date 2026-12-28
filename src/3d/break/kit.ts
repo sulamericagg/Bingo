@@ -18,6 +18,7 @@ import type { Tier } from '../../core/quality';
 import { rnd as rnd1 } from '../model/build';
 import { KINDS, KitMats, type Kind, type Model } from './mat';
 import { DEB_MODELS, type Deb } from './debris';
+import { Holes } from './hole';
 
 export interface KBox {
   x0: number;
@@ -56,6 +57,8 @@ export interface KitHost {
   /** superfície da água em (x,z); −99 = seco */
   waterAt(x: number, z: number): number;
   roofLost(i: number): void;
+  /** altura do piso inteiro (0 na rua, a calçada em cima); sem isto o chão é 0 */
+  ground?(x: number, z: number): number;
   /** tremor de queda grande perto de (x,z): força 0..1 */
   thump(x: number, z: number, k: number): void;
 }
@@ -86,12 +89,14 @@ export interface PutO {
   boxes?: 'auto' | 'none' | LBox[];
   oneWay?: boolean;
   deb?: Deb;
-  /** peça furada no ponto do golpe: troca o modelo (rombo) antes de cair */
-  hole?: { md: Model; boxes: LBox[] };
+  /** versões estragadas (rombo, lataria amassada): entra a que tem o centro `c` (local) mais perto do golpe */
+  hole?: { md: Model; boxes: LBox[]; c: [number, number, number] }[];
+  /** nunca some (carro, tronco): sem vida só fica estragado */
+  keep?: boolean;
   /** o que fica no lugar quando quebra (e a altura que ainda tapa) */
   rem?: Model;
   remBox?: LBox;
-  ramp?: { x0: number; x1: number; z0: number; z1: number; h0: number; h1: number; axis: 'x' | 'z' };
+  ramp?: Omit<KRamp, 'part' | 'off'>[];
   /** grupo de abrigo (casa) a que pertence */
   shelter?: number;
 }
@@ -108,8 +113,8 @@ export interface Part {
   rest: THREE.Matrix4;
   ent: Ent;
   remEnt: Ent | null;
-  holeEnt: Ent | null;
-  holeBoxes: LBox[] | null;
+  hole: { ent: Ent; boxes: LBox[]; c: [number, number, number] }[] | null;
+  keep: boolean;
   rem: Model | null;
   remBox: LBox | null;
   kind: PK;
@@ -222,6 +227,7 @@ const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _c = new THREE.Color();
 const ONE = new THREE.Vector3(1, 1, 1);
+const _at = new THREE.Vector3();
 const TICK = 0.1;
 const G = 22;
 const POOL: Record<Deb, [number, number, number, number]> = {
@@ -290,6 +296,8 @@ export class Rubble {
   dirty = false;
   private t = 0;
   any = false;
+  /** lugar sem entulho (dentro de um buraco) */
+  skip: (x: number, z: number) => boolean = () => false;
   constructor(readonly R: number) {
     this.n = Math.ceil((R * 2) / RC) + 1;
     this.h = new Float32Array(this.n * this.n);
@@ -392,7 +400,7 @@ export class Rubble {
         N.setXYZ(k, _v.x, _v.y, _v.z);
         const s = 0.75 + 0.5 * rnd(k, 4);
         C.setXYZW(k, this.col[k * 3] * s, this.col[k * 3 + 1] * s, this.col[k * 3 + 2] * s, 0);
-        if (i < n - 1 && j < n - 1 && Math.max(h, H[k + 1], H[k + n], H[k + n + 1]) > 0.03) ix.push(k, k + n, k + 1, k + 1, k + n, k + n + 1);
+        if (i < n - 1 && j < n - 1 && Math.max(h, H[k + 1], H[k + n], H[k + n + 1]) > 0.03 && !this.skip((i + 0.5) * RC - this.R, (j + 0.5) * RC - this.R) && !this.skip(i * RC - this.R, j * RC - this.R)) ix.push(k, k + n, k + 1, k + 1, k + n, k + n + 1);
       }
     g.setIndex(ix);
     p.needsUpdate = N.needsUpdate = C.needsUpdate = true;
@@ -437,12 +445,20 @@ export class Kit {
   private acc = { q: 0, w: 0, v: 0, f: 0, s: 0 };
   private born = 0;
   private rubMat: THREE.Material;
+  /** crateras e fendas do chão */
+  holes: Holes;
+  private holeT = 0;
+  /** carros que escorregam para dentro do buraco */
+  private slides: { i: number; a: THREE.Matrix4; b: THREE.Matrix4; t: number }[] = [];
 
   constructor(readonly host: KitHost, R: number) {
     this.mats = new KitMats(host.tier);
     this.rubble = new Rubble(R);
     this.rubMat = this.mats.m.solid;
     host.scene.add(this.group);
+    this.holes = new Holes(this.mats, host.tier <= 1 ? 1 : 0, (x, z) => host.ground?.(x, z) ?? 0);
+    this.group.add(this.holes.group);
+    this.rubble.skip = (x, z) => this.holes.at(x, z) !== null;
   }
 
   clear(): void {
@@ -463,6 +479,8 @@ export class Kit {
     this.movers = [];
     this.chunks = [];
     this.grid.clear();
+    this.holes.clear();
+    this.slides = [];
     this.rubble.clear();
     this.rubble.dispose();
     this.broken = 0;
@@ -500,8 +518,8 @@ export class Kit {
       rest,
       ent: this.ent(md, true, c),
       remEnt: o.rem ? this.ent(o.rem, false, c) : null,
-      holeEnt: o.hole ? this.ent(o.hole.md, false, c) : null,
-      holeBoxes: o.hole?.boxes ?? null,
+      hole: o.hole ? o.hole.map((h) => ({ ent: this.ent(h.md, false, c), boxes: h.boxes, c: h.c })) : null,
+      keep: !!o.keep,
       rem: o.rem ?? null,
       remBox: o.remBox ?? null,
       kind,
@@ -525,8 +543,8 @@ export class Kit {
     const how = o.boxes ?? (kind === 'deco' ? 'none' : 'auto');
     const list: LBox[] = how === 'none' ? [] : how === 'auto' ? [[md.box.min.x, md.box.min.y, md.box.min.z, md.box.max.x, md.box.max.y, md.box.max.z]] : how;
     for (const b of list) this.addBox(p, id, b, !!o.oneWay);
-    if (o.ramp) {
-      const r: KRamp = { ...o.ramp, part: id };
+    for (const q of o.ramp ?? []) {
+      const r: KRamp = { ...q, part: id };
       p.ramps.push(r);
       this.host.ramps.push(r);
     }
@@ -682,33 +700,33 @@ export class Kit {
 
   /* ---------------- dano ---------------- */
 
-  hit(i: number, dmg: number, vx: number, vy: number, vz: number): void {
+  hit(i: number, dmg: number, vx: number, vy: number, vz: number, at?: THREE.Vector3): void {
     const p = this.parts[i];
     if (!p || p.st !== 0 || !(dmg > 0)) return;
     p.hp -= dmg * this.blocks[p.block].weak;
+    if (p.keep && p.hp < 1) p.hp = 1;
     if (p.hp <= 0) this.breakPart(i, vx, vy, vz);
     else {
-      // trincas crescem com o dano; golpe forte abre um rombo no meio da peça
-      if (p.holeEnt && !p.holeEnt.on && p.hp < p.max * 0.5 && dmg > p.max * 0.12) this.pierce(p, vx, vy, vz);
-      const k = 1 - 0.9 * (1 - p.hp / p.max);
-      this.shade(p.ent, k);
-      if (p.holeEnt) this.shade(p.holeEnt, k);
+      // trincas crescem com o dano; golpe forte abre um rombo no ponto do impacto
+      if (p.hole && p.hp < p.max * 0.62 && dmg > p.max * 0.1) this.pierce(p, i, vx, vy, vz, at);
+      this.shade(p.ent, p.keep ? 1 : 1 - 0.9 * (1 - p.hp / p.max));
     }
   }
   /** abre o rombo: some o miolo, sobra a borda de tijolo e ferro, e os pedaços voam para o lado do golpe */
-  private pierce(p: Part, vx: number, vy: number, vz: number): void {
-    const id = this.parts.indexOf(p);
+  private pierce(p: Part, id: number, vx: number, vy: number, vz: number, at?: THREE.Vector3): void {
+    _v.set(0, 0, 0);
+    if (at) _v.copy(at).applyMatrix4(_m.copy(p.rest).invert());
+    const best = p.hole!.reduce((a, h) => (_v2.fromArray(h.c).distanceToSquared(_v) < _v2.fromArray(a.c).distanceToSquared(_v) ? h : a));
     this.show(p.ent, false);
-    this.show(p.holeEnt!, true);
-    this.setM(p.holeEnt!, p.rest);
-    // os dois desenhos trocam de papel: daqui em diante a peça é a furada
-    [p.ent, p.holeEnt] = [p.holeEnt!, p.ent];
+    this.show(best.ent, true);
+    this.setM(best.ent, p.rest);
+    p.ent = best.ent;
+    p.hole = null;
     this.dropCol(p);
     p.boxes = [];
-    for (const b of p.holeBoxes!) this.addBox(p, id, b, false);
-    p.holeEnt = null;
+    for (const b of best.boxes) this.addBox(p, id, b, false);
     this.shatter(p, p.rest, vx, vy, vz, 0.8, 0.35);
-    this.host.sound('break', p.cx, p.cy, p.cz);
+    this.host.sound(p.keep ? 'crash' : 'break', p.cx, p.cy, p.cz);
   }
   private dropCol(p: Part): void {
     for (const b of p.boxes) {
@@ -748,7 +766,7 @@ export class Kit {
   }
   private checkShelter(i: number): void {
     const s = this.shelters[i];
-    if (s.lost || this.roofLeft(i) >= 0.55) return;
+    if (s.lost || !s.roof.length || this.roofLeft(i) >= 0.55) return;
     s.lost = true;
     this.host.roofLost(i);
   }
@@ -825,6 +843,8 @@ export class Kit {
         if (p.shelter >= 0) this.checkShelter(p.shelter);
       }
     }
+    // vizinhos que também se apoiavam no que está caindo
+    for (const b of ids) for (const i of this.blocks[b].parts) for (const h of this.parts[i].holds) if (!ids.includes(h)) this.check(h);
     if (bb.isEmpty()) {
       for (const b of ids) this.blocks[b].st = 'gone';
       return;
@@ -887,7 +907,7 @@ export class Kit {
       const f = 1 - d / R2;
       const l = Math.hypot(p.cx - x, p.cz - z) || 1;
       const sp = 3 + power * f * 0.05;
-      this.hit(i, power * f * KIND[p.kind].blast, ((p.cx - x) / l) * sp, 2 + sp * 0.5, ((p.cz - z) / l) * sp);
+      this.hit(i, power * f * KIND[p.kind].blast, ((p.cx - x) / l) * sp, 2 + sp * 0.5, ((p.cz - z) / l) * sp, _at.set(x, y, z));
     }
   }
   /** tremor: k = força (0..~1,5). Andares altos sofrem mais; pilares fracos cedem primeiro */
@@ -1000,6 +1020,81 @@ export class Kit {
       this.fly(j, _m2.copy(p.rest), new THREE.Vector3(dx * (4 + this.host.rng() * 5), 7 + this.host.rng() * 5, dz * (4 + this.host.rng() * 5)), 3);
     }
   }
+  /** fura o chão: cratera redonda; o que estava em cima cai dentro */
+  dig(x: number, z: number, r: number, depth = 1.15): void {
+    this.holes.crater(x, z, r, depth);
+    this.undercut();
+  }
+  /** fenda que corre pelo chão */
+  split(x: number, z: number, ang: number, len: number, w: number, depth = 1.3): void {
+    this.holes.crack(x, z, ang, len, w, depth);
+    this.undercut();
+  }
+  /** nada fica no ar em cima de um buraco: poste e banco tombam, carro escorrega para dentro, pedaço solto cai */
+  private undercut(): void {
+    for (const c of this.chunks) if (c.on && !c.live && this.holes.at(c.p.x, c.p.z) !== null) c.live = true;
+    this.rubble.dirty = true;
+    for (let i = 0; i < this.parts.length; i++) {
+      const p = this.parts[i];
+      if (p.st !== 0 || p.cy - p.hy > 0.35 || this.blocks[p.block].on.length) continue;
+      if (p.keep) {
+        this.slide(i);
+        continue;
+      }
+      if (p.hx * p.hz > 9) continue;
+      let n = 0;
+      for (const [a, b] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if (this.holes.at(p.cx + a * p.hx, p.cz + b * p.hz) !== null) n++;
+      if (n < 2) continue;
+      if (p.kind === 'col' || p.kind === 'wall' || p.kind === 'slab') this.hit(i, 1e4, 0, -2, 0);
+      else this.fly(i, _m2.copy(p.rest), new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.4, (Math.random() - 0.5) * 1.2), 0.5);
+    }
+  }
+  /** apoia o carro nas quatro rodas sobre o terreno furado */
+  private slide(i: number): void {
+    const p = this.parts[i];
+    const at = (x: number, z: number) => this.holes.at(x, z) ?? this.host.ground?.(x, z) ?? 0;
+    const e = p.rest.elements;
+    const [rx, rz] = [e[0], e[2]];
+    const [fx, fz] = [e[8], e[10]];
+    const [x, z] = [e[12], e[14]];
+    const w = [at(x + rx * 0.7 + fx * 1.2, z + rz * 0.7 + fz * 1.2), at(x - rx * 0.7 + fx * 1.2, z - rz * 0.7 + fz * 1.2), at(x + rx * 0.7 - fx * 1.2, z + rz * 0.7 - fz * 1.2), at(x - rx * 0.7 - fx * 1.2, z - rz * 0.7 - fz * 1.2)];
+    if (Math.min(...w) > -0.12) return;
+    const f = (w[0] + w[1]) / 2;
+    const b = (w[2] + w[3]) / 2;
+    const r = (w[0] + w[2]) / 2;
+    const l = (w[1] + w[3]) / 2;
+    const m = new THREE.Matrix4().makeTranslation(x, Math.max((f + b) / 2, Math.min(f, b) + 0.1), z).multiply(_m.makeBasis(new THREE.Vector3(rx, 0, rz), new THREE.Vector3(0, 1, 0), new THREE.Vector3(fx, 0, fz))).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.atan2(f - b, 2.4) * 0.9, 0, Math.atan2(r - l, 1.4) * 0.9)));
+    const o = this.slides.find((q) => q.i === i);
+    if (o) {
+      o.a.copy(p.rest);
+      o.b.copy(m);
+      o.t = 0;
+    } else this.slides.push({ i, a: p.rest.clone(), b: m, t: 0 });
+  }
+  private stepSlides(dt: number): void {
+    for (let k = this.slides.length - 1; k >= 0; k--) {
+      const s = this.slides[k];
+      const p = this.parts[s.i];
+      if (p.st !== 0) {
+        this.slides.splice(k, 1);
+        continue;
+      }
+      s.t = Math.min(1, s.t + dt * 2.6);
+      const e = s.t * s.t;
+      for (let q = 0; q < 16; q++) p.rest.elements[q] = s.a.elements[q] + (s.b.elements[q] - s.a.elements[q]) * e;
+      this.setM(p.ent, p.rest);
+      if (s.t < 1) continue;
+      this.slides.splice(k, 1);
+      const y = s.b.elements[13] - s.a.elements[13];
+      for (const b of p.boxes) {
+        b.y0 += y;
+        b.y1 += y;
+      }
+      p.cy += y;
+      this.host.puff(p.cx, 0.2, p.cz, 8, 2);
+      this.host.sound('crash', p.cx, 0, p.cz);
+    }
+  }
   debugBlast(x: number, z: number): void {
     this.blast(x, 1.5, z, 3, 260);
   }
@@ -1036,7 +1131,7 @@ export class Kit {
       const z = m.elements[14];
       if (DUST[d] > 0) this.host.puff(x, m.elements[13] + sy * 0.4, z, Math.round((2 + vol * 4) * DUST[d]), 2.5);
       _v.set((bx.min.x + bx.max.x) / 2, 0, (bx.min.z + bx.max.z) / 2).applyMatrix4(m);
-      if (vol > 0.05) this.rubble.add(_v.x + vx * 0.15, _v.z + vz * 0.15, vol * 0.85, _c.set(d === 'brick' ? '#b98a72' : d === 'wood' ? '#a08a6c' : d === 'tile' ? '#b27a5c' : '#b4aea2'));
+      if (vol > 0.05 && this.holes.at(_v.x, _v.z) === null) this.rubble.add(_v.x + vx * 0.15, _v.z + vz * 0.15, vol * 0.85, _c.set(d === 'brick' ? '#b98a72' : d === 'wood' ? '#a08a6c' : d === 'tile' ? '#b27a5c' : '#b4aea2'));
     }
   }
   private chunk(d: Deb, at: THREE.Vector3, vx: number, vy: number, vz: number, s: number): void {
@@ -1056,8 +1151,9 @@ export class Kit {
   }
   /** piso para pedaços: terreno, entulho e lajes de pé */
   private floorAt(x: number, z: number, y: number): number {
-    let best = Math.hypot(x, z) < this.rubble.R ? this.rubble.at(x, z) * 0.85 : -2.5;
-    for (const b of this.grid.at(x, z)) if (b.y1 <= y + 0.35 && b.y1 > best && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) best = b.y1;
+    const dig = this.holes.at(x, z);
+    let best = dig ?? (Math.hypot(x, z) < this.rubble.R ? this.rubble.at(x, z) * 0.85 : -2.5);
+    for (const b of this.grid.at(x, z)) if (!(dig !== null && b.ground) && b.y1 <= y + 0.35 && b.y1 > best && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) best = b.y1;
     return best;
   }
 
@@ -1123,6 +1219,13 @@ export class Kit {
       if (B.t <= 0) this.startFall(i);
     }
     this.stepMovers(dt);
+    const rev = this.holes.rev;
+    this.holes.update(dt);
+    if (this.holes.rev !== rev && (this.holeT += dt) > 0.2) {
+      this.holeT = 0;
+      this.undercut();
+    }
+    this.stepSlides(dt);
     for (let i = this.falls.length - 1; i >= 0; i--) this.stepFall(this.falls[i], dt);
     this.stepFlies(dt);
     this.stepChunks(dt);

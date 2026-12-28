@@ -1,5 +1,5 @@
 /* ============================================================
- *  DESASTRES 3 — peças estruturais (metros). Desenho com o construtor comum (Mb + src/3d/model/build.ts).
+ *  QUEBRAR — peças estruturais (metros). Desenho com o construtor comum (Mb + src/3d/model/build.ts).
  *  Paredes: face de fora em z = 0 virada para +z, pé em y = 0. Lajes: piso em y = 0.
  * ============================================================ */
 import { boardWall, casing, doorUnit, gutter, type Hole, plasterWall, rnd, roofSlope, sheetWall, tone, wallShape, windowUnit } from '../model/build';
@@ -178,6 +178,59 @@ export const wall = (w: number, holes: Hole[], o: WallO): Model =>
       } else windowUnit(b, cx, k[1], { w: kw, h: kh, frame: fr, open: true, curtain: o.curtain, shutters: o.shutters, grid: o.shop ? [Math.max(1, Math.round(kw / 1.1)), 1] : [2, 2] });
     }
   });
+/** contorno de rombo em volta de uma elipse; `st` = quebra em degraus de tijolo */
+const blob = (cx: number, cy: number, rx: number, ry: number, w: number, h: number, seed: number, st: boolean): P2[] => {
+  const n = 20;
+  const p: P2[] = [];
+  const cl = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const k = 0.86 + 0.34 * rnd(i + seed * 7);
+    let x = cl(cx + Math.cos(a) * rx * k, -w / 2 + 0.07, w / 2 - 0.07);
+    let y = cl(cy + Math.sin(a) * ry * k, 0.07, h - 0.09);
+    if (st) {
+      x = Math.round(x / 0.12) * 0.12;
+      y = Math.round(y / 0.08) * 0.08;
+      const q = p[p.length - 1];
+      if (q && Math.abs(q[0] - x) > 0.01 && Math.abs(q[1] - y) > 0.01) p.push(Math.floor(i / (n / 4)) % 2 ? [q[0], y] : [x, q[1]]);
+    }
+    const q = p[p.length - 1];
+    if (!q || Math.hypot(q[0] - x, q[1] - y) > 0.02) p.push([x, y]);
+  }
+  return p;
+};
+/** versões da parede com rombo: janela arrancada com um pedaço em volta, ou buraco no pano cheio */
+export function wallHoles(w: number, holes: Hole[], o: WallO): { md: Model; boxes: LBox[]; c: [number, number, number] }[] {
+  const h = FH - ST;
+  const wins = holes.filter((k) => k[1] > 0.02);
+  const alvos: { cx: number; cy: number; rx: number; ry: number; win: Hole | null }[] = wins.map((k) => ({ cx: (k[0] + k[2]) / 2, cy: (k[1] + k[3]) / 2 - 0.18, rx: (k[2] - k[0]) / 2 + 0.42, ry: (k[3] - k[1]) / 2 + 0.42, win: k }));
+  if (!holes.length) alvos.push({ cx: -w * 0.16, cy: 1.15, rx: Math.min(0.85, w * 0.3), ry: 0.9, win: null });
+  return alvos.map((a, i) => {
+    const rest = holes.filter((k) => k !== a.win);
+    const rect: Hole = [Math.max(-w / 2 + 0.05, a.cx - a.rx * 0.8), Math.max(0.05, a.cy - a.ry * 0.85), Math.min(w / 2 - 0.05, a.cx + a.rx * 0.8), Math.min(h - 0.1, a.cy + a.ry * 0.85)];
+    const md = model(`wromb${w}|${i}|${holes.join(';')}|${JSON.stringify(o)}`, (b) => {
+      const q = wallShape(w, h, 0, rest);
+      const sd = i + Math.round(w * 3);
+      const tij = blob(a.cx, a.cy, a.rx, a.ry, w, h, sd, true);
+      const reb = blob(a.cx, a.cy, a.rx + 0.1, a.ry + 0.1, w, h, sd + 3, false);
+      b.use([0.93, 0, 0.1, 0.12], o.color).face(q.out, 0.02, 0, 0, -0.01, 0, [...q.holes, reb]);
+      b.use(KS.brick, 0xb4623f).face(q.out, WT - 0.05, 0, 0, -WT / 2, 0, [...q.holes, tij]);
+      b.use([0.9, 0, 0.06, 0.1], o.inside).face(q.out, 0.02, 0, 0, -WT + 0.012, 0, [...q.holes, blob(a.cx, a.cy, a.rx + 0.06, a.ry + 0.08, w, h, sd + 5, false)]);
+      if (b.far) return;
+      // ferros da cinta e tijolos soltos na beira
+      b.use(S.iron, 0x7a4a34);
+      for (let j = 0; j < 5; j++) {
+        const s0 = j % 2 ? 1 : -1;
+        const y = a.cy + a.ry * (0.55 - 0.32 * j);
+        const x = a.cx + s0 * a.rx * 0.98;
+        b.tube([[x, y, -WT / 2], [x - s0 * 0.2, y - 0.02, -WT / 2 + 0.03], [x - s0 * (0.3 + 0.2 * rnd(j + sd)), y - 0.1 - 0.12 * rnd(j), 0.05]], 0.009, 4, 3);
+      }
+      b.use(KS.brick, 0xb4623f);
+      for (let j = 0; j < 7; j++) b.box(0.22, 0.075, 0.11, a.cx + (rnd(j + sd) - 0.5) * a.rx * 1.5, Math.max(0.1, a.cy - a.ry * 0.86) + 0.05 * rnd(j + 9), -WT / 2 + (rnd(j + 4) - 0.5) * 0.12, 0.004, 0, (rnd(j) - 0.5) * 1.4, (rnd(j + 2) - 0.5) * 0.5);
+    });
+    return { md, boxes: wallBoxes(w, h, [...rest, rect]), c: [a.cx, a.cy, -WT / 2] as [number, number, number] };
+  });
+}
 /** resto de parede: fiadas de tijolo em dentes */
 export const wallRem = (w: number, color: number, seed = 1): Model =>
   model(`wrem${w}-${color}-${seed}`, (b) => {
