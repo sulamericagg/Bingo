@@ -1,33 +1,30 @@
 /* ============ Garimpo: vida de garimpeiro (clima, necessidades, eventos, estrada) ============ */
 .rp-hud{position:absolute;inset:0;pointer-events:none;z-index:21;font-family:var(--font,'Fredoka',system-ui,sans-serif);color:#fff}
 .rp-hud svg{display:block}
-.rp-clock{position:absolute;left:50%;top:calc(var(--edge-t,8px) + 2px);transform:translateX(-50%);display:flex;align-items:center;gap:5px;height:30px;padding:0 8px 0 5px;border-radius:15px;background:rgba(36,20,10,.6);font:700 14px var(--font,'Fredoka',sans-serif);white-space:nowrap;pointer-events:auto}
-.rp-clock svg{width:22px;height:22px}
-.rp-clock .rp-fc{display:flex;align-items:center;gap:1px;padding-left:5px;border-left:1px solid rgba(255,255,255,.25);opacity:.9}
-.rp-clock .rp-fc svg{width:18px;height:18px}
-.rp-clock .rp-fc i{font-style:normal;font-size:11px;opacity:.75;margin:0 1px}
-.rp-clock.night{background:rgba(16,22,52,.72)}
-.rp-meters{position:absolute;left:var(--edge-l,10px);top:calc(var(--edge-t,8px) + 48px);display:flex;gap:5px;align-items:center;pointer-events:auto}
-.rp-bag{width:36px;height:36px;border-radius:12px;border:2px solid rgba(255,255,255,.55);background:rgba(36,20,10,.6);padding:3px;cursor:pointer}
-.rp-bag svg{width:26px;height:26px}
-.rp-bag.over{border-color:#ff6a4a;animation:rpPulse 1s infinite}
-.rp-m{position:relative;width:34px;height:34px;border-radius:50%;--v:1;--c:#3fbf5a;background:conic-gradient(var(--c) calc(var(--v)*360deg),rgba(0,0,0,.45) 0);display:flex;align-items:center;justify-content:center;transition:opacity .3s}
-.rp-m::before{content:'';position:absolute;inset:4px;border-radius:50%;background:rgba(36,20,10,.85)}
-.rp-m svg{position:relative;width:20px;height:20px}
-.rp-m.low{animation:rpPulse .9s infinite}
-.rp-m[hidden]{display:none}
-.rp-m b{position:absolute;bottom:-11px;left:50%;transform:translateX(-50%);font:700 9px var(--font,'Fredoka',sans-serif);background:rgba(36,20,10,.75);padding:0 3px;border-radius:5px;white-space:nowrap}
-@keyframes rpPulse{50%{transform:scale(1.12);filter:brightness(1.3)}}
-.rp-acts{position:absolute;right:var(--edge-r,10px);top:calc(var(--edge-t,8px) + 56px);bottom:calc(var(--edge-b,12px) + 140px*var(--s,1));display:flex;flex-direction:column;flex-wrap:wrap-reverse;align-content:flex-start;justify-content:center;gap:7px;align-items:flex-end;pointer-events:none}
+.rp-clock{position:absolute;left:calc(50% + 24px);top:calc(var(--edge-t,8px) + 6px);transform:translateX(-50%);animation:rpIn .3s ease-out}
+.gb-tall .rp-clock{left:50%;top:calc(var(--edge-t,8px) + 66px)}
+.rp-clock svg{width:28px;height:28px}
+.rp-clock .rp-fc{display:flex;align-items:center;gap:2px;padding-left:7px;border-left:2px solid rgba(0,0,0,.35)}
+.rp-clock .rp-fc svg{width:22px;height:22px}
+.rp-clock .rp-fc i{font-style:normal;font-size:13px;opacity:.7;margin:0 2px}
+.rp-clock.night{background:linear-gradient(rgba(48,58,104,.92),rgba(16,20,44,.92))}
+.rp-meters{position:absolute;left:calc(var(--edge-l,10px) + 6px);top:calc(var(--edge-t,8px) + 62px);display:flex;flex-direction:column;gap:12px;pointer-events:none}
+.rp-bag.over{animation:rpPulse 1s infinite}
+@keyframes rpPulse{50%{transform:scale(1.12);filter:brightness(1.4)}}
+/* ações do lugar: coluna à direita, acima dos controles */
+.rp-acts{position:absolute;right:calc(var(--edge-r,10px) + 6px);top:calc(var(--edge-t,8px) + 62px);bottom:calc(var(--edge-b,12px) + var(--gb-lift,0px) + var(--ah,172)*1px*var(--s,1));display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:12px;pointer-events:none}
+.gb-tall .rp-acts{top:calc(var(--edge-t,8px) + 290px)}
+[data-gbk=arm] .rp-acts{--ah:16;right:calc(var(--edge-r,10px) + 16px + 92px*var(--s,1));bottom:auto}
 .rp-acts>*{pointer-events:auto}
-.rp-act{display:flex;align-items:center;gap:6px;height:44px;padding:0 12px 0 6px;border:2px solid #ffe2a8;border-radius:23px;background:linear-gradient(#e08a1e,#a8560e);color:#fff;font:700 14px var(--font,'Fredoka',sans-serif);box-shadow:0 3px 0 rgba(0,0,0,.35);cursor:pointer;white-space:nowrap}
-.rp-act svg{width:32px;height:32px;padding:2px;border-radius:50%;background:rgba(255,255,255,.9)}
-.rp-act small{font-size:11px;opacity:.9;display:flex;align-items:center;gap:2px}
-.rp-act small svg{width:14px;height:14px;padding:0;background:none}
-.rp-act.blue{background:linear-gradient(#3aa0f0,#1a62b0);border-color:#bfe4ff}
-.rp-act.green{background:linear-gradient(#45c060,#1f7a35);border-color:#c8ffd0}
+.rp-act{--h3-a:#ffd98a;--h3-b:#e58a1c;--h3-c:#95460a;display:flex;align-items:center;gap:8px;height:48px;min-height:0!important;padding:0 16px 0 4px;border:0;border-radius:24px;color:#fff;font:800 16px/1.05 var(--font,'Fredoka',sans-serif);text-align:left;text-shadow:0 2px 1px rgba(0,0,0,.45);cursor:pointer;background:linear-gradient(var(--h3-a),var(--h3-b) 45%,var(--h3-c));box-shadow:inset 0 2px 1px rgba(255,255,255,.5),inset 0 -4px 6px rgba(0,0,0,.28),0 0 0 2.5px #16100b,0 5px 0 2px #0e0a07,0 9px 12px rgba(0,0,0,.4);transition:transform .07s,filter .1s}
+.rp-act>i{flex:none;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#fffdf5,#e2d4bb);box-shadow:inset 0 -3px 4px rgba(120,80,30,.35),0 0 0 2px #16100b}
+.rp-act>i svg{width:30px;height:30px}
+.rp-act small{display:flex;align-items:center;gap:3px;margin-top:2px;font-size:13px}
+.rp-act small svg{width:17px;height:17px}
+.rp-act.blue{--h3-a:#a8dcff;--h3-b:#2f7fd6;--h3-c:#123f86}
+.rp-act.green{--h3-a:#b4f08e;--h3-b:#3faa3a;--h3-c:#17621e}
 .rp-act.dim{filter:grayscale(.7) brightness(.8)}
-.rp-act:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.rp-act:active,.rp-act.tc-pressed{transform:translateY(4px);filter:brightness(1.18)}
 .rp-vig{position:absolute;inset:0;pointer-events:none;z-index:19;opacity:0;transition:opacity .6s;background:radial-gradient(ellipse at center,transparent 45%,rgba(30,10,0,.55) 80%,rgba(10,0,0,.85) 100%)}
 .rp-vig.blur{-webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);-webkit-mask:radial-gradient(ellipse at center,transparent 50%,#000 85%);mask:radial-gradient(ellipse at center,transparent 50%,#000 85%)}
 .rp-flash{position:absolute;inset:0;pointer-events:none;z-index:18;background:#eef4ff;opacity:0}
@@ -195,3 +192,4 @@
 .rp-result .rp-pay div.tot{font-size:17px}
 .rp-result .rp-go{margin-top:6px;padding:5px 18px 5px 8px;font-size:16px}
 .rp-result .rp-go svg{width:28px;height:28px}
+@media (max-width:790px) and (orientation:landscape){.rp-clock .rp-fc{display:none}}

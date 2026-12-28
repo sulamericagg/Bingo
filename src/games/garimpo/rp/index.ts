@@ -420,7 +420,6 @@ export class RpLayer {
       const want = weather.rain > 0.35;
       if (g.rainOn !== want) {
         g.rainOn = want;
-        g.hud?.setRainIcon(want);
       }
     } else weather.step(dt);
     this.lastRain = g.rainOn;
@@ -495,13 +494,13 @@ export class RpLayer {
     if (ui) this.hud.clock();
     const fuelK = this.sys.fuel && cur !== wk && this.tank(cur) > 0 ? (g.guest ? this.guestFuel[g.ms.indexOf(cur)] ?? 1 : (this.fuel.get(cur) ?? 0) / this.tank(cur)) : null;
     const show = (v: number) => (this.needsOn() && (v < 70 || this.nearStall()) ? v / 100 : null);
+    if (g.hud) g.hud.fuel = fuelK; // o painel do veículo mostra o combustível
     if (ui) this.hud.meters(
       {
         food: show(n.food),
         water: show(n.water),
         energy: show(n.energy),
         stam: this.needsOn() && n.stam < stamMax(this.st.str.lvl) - 3 ? n.stam / stamMax(this.st.str.lvl) : null,
-        fuel: fuelK,
         kg: this.sys.weight && cur === wk && this.kg > 3 ? [this.kg, this.cap] : null,
       },
       this.sys.weight && this.kg > this.cap,
@@ -1275,7 +1274,7 @@ export class RpLayer {
     this.hud.flash(weather.flash);
     const n = this.st.needs;
     const show = (v: number) => (this.needsOn() && v < 70 ? v / 100 : null);
-    this.hud.meters({ food: show(n.food), water: show(n.water), energy: show(n.energy), stam: null, fuel: null, kg: null }, false);
+    this.hud.meters({ food: show(n.food), water: show(n.water), energy: show(n.energy), stam: null, kg: null }, false);
     const r = this.P.r;
     if (r) {
       const W = this.P.wrap.clientWidth || 1;

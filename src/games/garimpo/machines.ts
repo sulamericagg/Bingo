@@ -4,7 +4,8 @@
  *  Toda terra carrega ouro (g): cargas são {vol m³, gold g}.
  * ============================================================ */
 import * as THREE from 'three';
-import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, wheelMesh, type ExcavatorParts, type Ram, type WorkerParts } from './models';
+import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, linkBucket, PICK, poseBarrowHeap, posePickupHeap, poseTruckHeap, TRUCK, wheelMesh, type ExcavatorParts, type Ram, type TeleRam, type WorkerParts } from './models';
+import type { RimStyle } from '../../3d/model/parts';
 import { CELL, MAT_GRASS, type BladeState } from './terrain';
 import { Vehicle, type VehSpec, type WheelDef } from './vehicle';
 import type { World } from './world';
@@ -153,13 +154,17 @@ export abstract class Machine {
 abstract class Wheeled extends Machine {
   protected wheels: THREE.Object3D[] = [];
   protected body!: THREE.Object3D;
-  protected setup(spec: VehSpec, body: THREE.Object3D, rim?: number): void {
+  /** visual da roda i (largura, aro, afastamento lateral) — a física usa só o spec */
+  protected look: ((i: number) => { w: number; x?: number; rim?: number; style?: RimStyle }) | null = null;
+  protected setup(spec: VehSpec, body: THREE.Object3D): void {
     this.veh = new Vehicle(spec);
     this.body = body;
     this.group.add(body);
     if (!spec.tracked)
       for (const w of spec.wheels) {
-        const m = wheelMesh(w.r, 0.42, rim);
+        const l = this.look?.(this.wheels.length);
+        const m = wheelMesh(w.r, l?.w ?? 0.42, l?.rim, l?.style);
+        m.userData.x = l?.x ? Math.sign(w.x) * l.x : w.x;
         this.wheels.push(m);
         this.group.add(m);
       }
@@ -174,7 +179,7 @@ abstract class Wheeled extends Machine {
     for (let i = 0; i < this.wheels.length; i++) {
       const w = W[i];
       const m = this.wheels[i];
-      m.position.set(w.x, w.y - v.susp[i], w.z);
+      m.position.set(m.userData.x as number, w.y - v.susp[i], w.z);
       m.rotation.set(v.spin[i], -v.input.steer * v.spec.steerMax * w.steer, 0, 'YXZ');
     }
   }
@@ -224,6 +229,7 @@ export class Pickup extends Wheeled {
   constructor() {
     super();
     const p = buildPickup();
+    this.look = () => PICK.look;
     this.setup(
       {
         mass: 2100,
@@ -248,13 +254,9 @@ export class Pickup extends Wheeled {
     this.cargo.cap = 0.8;
     this.cam = { dist: 8.5, height: 3.2, look: 1.2, yawOff: 0 };
     this.door.set(1.5, 0, 0.3);
-    const hk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1, 1.5), new THREE.MeshLambertMaterial({ color: 0x8a4a26, flatShading: true }));
-    hk.position.set(0, 0.0, -1.6);
-    hk.visible = false;
-    this.heap = hk;
-    p.body.add(hk);
+    this.heap = p.heap;
   }
-  private heap: THREE.Mesh;
+  private heap: THREE.Object3D;
   /** caçamba: caixa local onde cai a terra */
   inBed(p: THREE.Vector3, slack = 0): boolean {
     _v.copy(p).sub(this.veh!.pos).applyQuaternion(_q.copy(this.veh!.q).invert());
@@ -265,10 +267,7 @@ export class Pickup extends Wheeled {
     this.pose();
   }
   private pose(): void {
-    const f = this.fill;
-    this.heap.visible = f > 0.01;
-    this.heap.scale.set(1, Math.max(0.05, f * 0.5), 1);
-    this.heap.position.y = 0.05 + f * 0.25;
+    posePickupHeap(this.heap, this.fill);
     this.syncLoad();
   }
   netApply(x: number, y: number, z: number, q: THREE.Quaternion, speed: number, steer: number, ex: number[], dt: number): void {
@@ -292,8 +291,9 @@ export class Pickup extends Wheeled {
 export class Truck extends Wheeled {
   readonly kind = 'truck';
   private bed: THREE.Group;
-  private heap: THREE.Mesh;
-  private ram: Ram;
+  private heap: THREE.Object3D;
+  private gate: THREE.Object3D;
+  private ram: TeleRam;
   tilt = 0;
   /** caçamba subindo (botão alterna) */
   raise = false;
@@ -301,6 +301,7 @@ export class Truck extends Wheeled {
     super();
     const t = buildTruck();
     const r = 0.56;
+    this.look = (i) => (i < 2 ? { ...TRUCK.front, rim: 0xd9d4c6, style: 'truck' } : { ...TRUCK.rear, rim: 0xd9d4c6, style: 'dual' });
     this.setup(
       {
         mass: 9500,
@@ -330,6 +331,7 @@ export class Truck extends Wheeled {
       t.body,
     );
     this.bed = t.bed;
+    this.gate = t.gate;
     this.heap = t.heap;
     this.ram = t.ram;
     this.cargo.cap = 8;
@@ -382,15 +384,14 @@ export class Truck extends Wheeled {
   private poseBed(): void {
     this.bed.rotation.x = -this.tilt;
     this.bed.updateMatrix();
-    _v3.set(0, 0.05, 2.0).applyMatrix4(this.bed.matrix);
-    this.ram.set(0, 0.0, -1.6, _v3.x, _v3.y, _v3.z);
+    // a tampa pende na vertical enquanto a caçamba sobe
+    this.gate.rotation.x = this.tilt;
+    _v3.set(0, TRUCK.ramB[0], TRUCK.ramB[1]).applyMatrix4(this.bed.matrix);
+    this.ram.set(0, TRUCK.ramA[0], TRUCK.ramA[1], _v3.x, _v3.y, _v3.z);
   }
   /** monte na caçamba: já aparece com uma caçambada (cresce em raiz: 1 de 9 já se vê) */
   private poseHeap(): void {
-    const f = Math.min(1.08, this.fill);
-    this.heap.visible = f > 0.004;
-    const k = Math.sqrt(f);
-    this.heap.scale.set(0.55 + 0.45 * k, 0.4 + 0.72 * k, 0.45 + 0.55 * k);
+    poseTruckHeap(this.heap, this.fill);
   }
   netExtra(): number[] {
     return [Math.round(this.tilt * 100) / 100];
@@ -623,9 +624,15 @@ export class Excavator extends Wheeled {
       par.worldToLocal(_v3);
       cyl.set(ax, ay, az, _v3.x, _v3.y, _v3.z);
     };
-    pin(p.cylBoom, p.house, 0, 0.45, 1.75, p.boom, 0, 0.62, 1.7);
-    pin(p.cylArm, p.boom, 0, 0.82, EXC.boomL * 0.42, p.arm, 0, 0.42, -0.3);
-    pin(p.cylBucket, p.arm, 0, 0.36, 0.5, p.bucket, 0, 0.3, 0.05);
+    const [[hy, hz], [by, bz]] = EXC.boomPin;
+    const [[ay, az], [ry, rz]] = EXC.armPin;
+    pin(p.cylBoom, p.house, 0, hy, hz, p.boom, 0, by, bz);
+    pin(p.cylArm, p.boom, 0, ay, az, p.arm, 0, ry, rz);
+    // caçamba: o pistão empurra o balancim, que puxa a concha pelo tirante
+    const [qy, qz] = linkBucket(p, this.bucketA);
+    p.cylBucket.set(0, EXC.bucketPin[0], EXC.bucketPin[1], 0, qy, qz);
+    const sp = this.veh!.spin;
+    p.track.set((sp[0] + sp[1] + sp[2]) / 3, (sp[3] + sp[4] + sp[5]) / 3);
     this.group.updateMatrixWorld(true);
     p.heap.visible = this.cargo.vol > 0.02;
     p.heap.scale.setScalar(0.5 + this.fill * 0.6);
@@ -881,7 +888,7 @@ export class Worker extends Machine {
     // moço de bigode que "não tem nada a ver com o meu boneco"; a opção 2D/3D vale só para ajudantes
     if (spec !== undefined || paperOn('garimpo')) {
       const sp = spec === 'me' ? mySpec() : (spec ?? (shirt !== undefined ? npcSpec('#' + shirt.toString(16).padStart(6, '0'), '#ffd34a', { head: 'h_cap' }) : npcSpec('#ffd34a', '#c87a2a', { head: 'h_cap', eyes: 'e_big' })));
-      this.paper = new PaperChar(sp, { radius: 0.52, cell: spec === 'me' ? 128 : 96, shadow: true });
+      this.paper = new PaperChar(sp, { radius: 0.52, cell: spec === 'me' ? 224 : 96, shadow: true });
       hand = paperBodyColor(sp);
       // esconde o corpo 3D (o carrinho, o balde e o monte de terra continuam 3D)
       const keep = new Set<THREE.Object3D>([this.p.bucket, this.p.shovel]);
@@ -1047,6 +1054,9 @@ export class Worker extends Machine {
     this.snapB = false;
     this.bp += (pitch - this.bp) * k;
     this.br += (roll - this.br) * k;
+    // a roda gira com o caminho andado
+    const roll2 = (wx - this.wheelX) * fx + (wz - this.wheelZ) * fz;
+    if (Math.abs(roll2) < 1) (this.p.barrow.userData.wheel as THREE.Object3D).rotation.x += roll2 / R;
     this.wheelX = wx;
     this.wheelZ = wz;
     // origem do carrinho = eixo − raio da roda (girado)
@@ -1340,11 +1350,7 @@ export class Worker extends Machine {
     this.paperTick(dt, mv);
   }
   private heapVis(f: number): void {
-    this.p.heap.visible = f > 0.025;
-    // o monte sobe dentro da caçamba (cheio: aparece acima da borda; nunca sai pelos lados)
-    const k = Math.min(1, f);
-    this.p.heap.scale.set(0.72 + k * 0.26, 0.4 + k * 0.75, 0.72 + k * 0.26);
-    this.p.heap.position.y = 0.5 + k * 0.28;
+    poseBarrowHeap(this.p.heap, f);
   }
   /** PAPER: anima o Bloop de papel (pá aparece só cavando; balde com água) */
   private paperTick(dt: number, mv: number): void {
@@ -1354,6 +1360,8 @@ export class Worker extends Machine {
     if (!pc || !Worker.paperCam) return;
     this.p.shovel.visible = false;
     if (this.fp) return;
+    // empurrando: corpo um palmo atrás do pegador (o cabo não fura o desenho)
+    pc.root.position.z = this.held && !this.noBarrow ? -0.2 : 0;
     // sem carrinho: a pá fica na mão; com terra, um baldinho marrom de terra
     if (this.hammer >= 0) {
       pc.setTool('hammer', '#bfc6cf');

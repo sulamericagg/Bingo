@@ -3,9 +3,10 @@
  *  Peças com cantos arredondados (normais suaves), 3 "baldes" de material por peça
  *  (pintura Phong, metal/vidro brilhante, luzes), sujeira/desgaste na cor por vértice,
  *  adesivos de um atlas em canvas (logo "Bloop Máquinas", faixas zebradas, placas).
- *  LOD: setLod(1) antes de montar = menos segmentos e sem detalhes miúdos.
+ *  lod(): setLod(1) antes de montar = menos segmentos e sem detalhes miúdos.
  * ============================================================ */
 import * as THREE from 'three';
+import { lod, setLod } from '../../3d/model/level';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -17,12 +18,7 @@ export const MAT = {
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 };
 
-let LOD: 0 | 1 = 0;
-/** 0 = alto (detalhes), 1 = baixo (menos triângulos) */
-export function setLod(l: 0 | 1): void {
-  LOD = l;
-}
-export const lod = (): 0 | 1 => LOD;
+export { lod, setLod };
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -92,7 +88,7 @@ export class Kit {
   /** caixa de cantos arredondados (r = raio do chanfro) */
   rbox(w: number, h: number, d: number, r: number, c: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
     const rr = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
-    if (rr <= 0.005 || LOD) return this.add(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
+    if (rr <= 0.005 || lod()) return this.add(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
     return this.add(new RoundedBoxGeometry(w, h, d, 2, rr), c, x, y, z, rx, ry, rz);
   }
   box(w: number, h: number, d: number, c: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
@@ -100,26 +96,26 @@ export class Kit {
   }
   /** cilindro deitado no eixo x */
   cylX(r: number, w: number, c: number, x = 0, y = 0, z = 0, seg = 12): this {
-    return this.add(new THREE.CylinderGeometry(r, r, w, LOD ? Math.max(6, seg >> 1) : seg), c, x, y, z, 0, 0, Math.PI / 2);
+    return this.add(new THREE.CylinderGeometry(r, r, w, lod() ? Math.max(6, seg >> 1) : seg), c, x, y, z, 0, 0, Math.PI / 2);
   }
   cylZ(r: number, len: number, c: number, x = 0, y = 0, z = 0, rx = 0, seg = 10): this {
-    return this.add(new THREE.CylinderGeometry(r, r, len, LOD ? Math.max(5, seg >> 1) : seg), c, x, y, z, Math.PI / 2 + rx, 0, 0);
+    return this.add(new THREE.CylinderGeometry(r, r, len, lod() ? Math.max(5, seg >> 1) : seg), c, x, y, z, Math.PI / 2 + rx, 0, 0);
   }
   cyl(rt: number, rb: number, h: number, c: number, x = 0, y = 0, z = 0, seg = 10, rx = 0, ry = 0, rz = 0): this {
-    return this.add(new THREE.CylinderGeometry(rt, rb, h, LOD ? Math.max(5, seg >> 1) : seg), c, x, y, z, rx, ry, rz);
+    return this.add(new THREE.CylinderGeometry(rt, rb, h, lod() ? Math.max(5, seg >> 1) : seg), c, x, y, z, rx, ry, rz);
   }
   ball(r: number, c: number, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, detail = 1): this {
-    return this.add(new THREE.IcosahedronGeometry(r, LOD ? 0 : detail), c, x, y, z, 0, 0, 0, sx, sy, sz);
+    return this.add(new THREE.IcosahedronGeometry(r, lod() ? 0 : detail), c, x, y, z, 0, 0, 0, sx, sy, sz);
   }
-  /** só no LOD alto (parafusos, frisos, alças) */
+  /** só no lod() alto (parafusos, frisos, alças) */
   fine(fn: (k: this) => void): this {
-    if (!LOD) fn(this);
+    if (!lod()) fn(this);
     return this;
   }
   /** peça extrudada de um contorno 2D (perfil no plano YZ, espessura em X) — lâminas, braços */
   profile(pts: [number, number][], thick: number, c: number, x = 0, y = 0, z = 0, bevel = 0.03): this {
     const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b)));
-    const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: !LOD && bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: LOD ? 3 : 6 });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: !lod() && bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: lod() ? 3 : 6 });
     g.translate(0, 0, -thick / 2);
     // perfil (x2d,y2d) → (z,y); espessura → x
     g.rotateY(-Math.PI / 2);
@@ -127,7 +123,7 @@ export class Kit {
   }
   /** adesivo (região do atlas) — plano virado para +z local, girado por ry */
   decal(region: keyof typeof REG, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0): this {
-    if (LOD) return this;
+    if (lod()) return this;
     const g = new THREE.PlaneGeometry(w, h);
     const R = REG[region];
     const uv = g.attributes.uv.array as Float32Array;

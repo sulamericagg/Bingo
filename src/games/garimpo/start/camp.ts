@@ -28,6 +28,7 @@ import type { Garimpo } from '../game';
 import type { Action } from '../rp/hud';
 import { addPlacer, Site } from './site';
 import { SI, type SIcon } from './icons';
+import { H3I } from '../../../ui/hud3d/icons';
 import { buildPlank, buildScaffold, ghostMat, iconSprite, lockMat, setGhost } from './models';
 
 export type BId = 'barrow' | 'sluice' | 'stock' | 'plant' | 'garage' | 'houses';
@@ -817,9 +818,9 @@ export class CampBuild {
     hud.el.appendChild(el);
     this.goalEl = el;
     const b = document.createElement('button');
-    b.className = 'gb-b gbc-hammer';
+    b.className = 'h3-b sm gbc-hammer';
     b.setAttribute('data-touch-ignore', '');
-    b.innerHTML = SI.hammer;
+    b.innerHTML = H3I.hammer;
     b.setAttribute('aria-label', t('gb.c.build', 'Construir'));
     b.addEventListener('click', () => {
       sfx.click();

@@ -95,3 +95,15 @@ motor com camadas por rotação e carga, materiais diferentes ao bater/raspar/ca
 - **Ragdoll:** corpo mole com juntas quando o Bloop, bicho ou passageiro é arremessado; mole na água, volta a se levantar. Carro na água: boia um pouco, embica pelo motor, enche, afunda; dá para sair pela porta/janela.
 - Nível Mínimo: máscara, peso, água interna e respingo simples continuam; o campo de ondulação vira anéis desenhados.
 Usam: Jangada, Mundo, Garimpo (lago, balsa, draga, helicóptero), Desastres (tsunami, carros), Voo (pouso na água).
+
+## 7. Nada de corte seco entre superfícies (dono, 28/12)
+
+"Limpa a parede, ele limpa o bloco inteiro e fica um vão com a outra parede… um sujo, o outro limpo… tem que ter uma mistura, um gradiente. Vale para todos os jogos."
+
+- **Sujeira, tinta, lama, neve, molhado, queimado e desgaste são máscaras contínuas no espaço do mundo**, nunca um valor por bloco. Duas paredes vizinhas leem a mesma máscara; a emenda some sozinha.
+- Limpar e pintar é com pincel: apaga onde a mão passou, com borda macia e irregular (ruído), escorrido e brilho de molhado que seca. Ao chegar perto do fim, o resto some em ondas, sem quadrado.
+- **Vão entre peças:** paredes, pisos e blocos se encontram com a borda soldada (cantos em meia-esquadria ou coluna de canto, 1–2 cm de sobreposição por dentro). Nenhuma fresta mostra o fundo. Textura contínua pela posição no mundo, não recomeçando em cada peça.
+- **Terreno:** terra, grama, areia e pedra se misturam pela altura de cada textura, em faixa de 0,5–2 m com ruído. Objeto encosta no chão com sujeira, grama ou sombra de contato na base.
+- Água com margem (areia molhada, espuma), estrada com acostamento, telhado com parede, casca com raiz e terra: sempre uma transição.
+- Tablet velho: a máscara é uma textura pequena por ambiente (256–512), com um único canal por efeito; a mistura cabe em todos os níveis.
+- Módulo comum `src/3d/surface/` (máscara, pincel, mistura por altura, soldar bordas), usado por Pink, Casa, Garimpo, Noites, Mundo, Desastres e o motor. Teste: print da emenda, a 1 m, sujo ao lado de limpo, sem linha reta visível.

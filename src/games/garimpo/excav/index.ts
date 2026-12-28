@@ -49,11 +49,12 @@ export class ExcavSystem {
   private pourZ = 0;
   private progT = 0;
   private prog = 0;
-  private mon: MonData = { site: null, tx: 0, ty: 0, tz: 0, ground: 0, ground0: 0, oreD: 0, oreG: 0, grade: 0, fill: 0, yaw: 0, prog: 0 };
+  private mon: MonData;
   /** áreas terminadas nesta sessão (testes) */
   sitesDone = 0;
 
   constructor(private h: ExcavHost) {
+    this.mon = { site: null, T: h.T, ox: 0, oy: 0, oz: 0, tx: 0, ty: 0, tz: 0, ground0: 0, fill: 0, yaw: 0, prog: 0 };
     this.clods = new DirtClods(
       {
         T: h.T,
@@ -174,11 +175,10 @@ export class ExcavSystem {
     m.tx = _v.x;
     m.ty = _v.y;
     m.tz = _v.z;
-    m.ground = T.h[k];
     m.ground0 = T.h0[k];
-    m.oreD = T.oreR[k] > 0 ? T.oreD[k] : 0;
-    m.oreG = T.oreR[k];
-    m.grade = T.grade(k, Math.min(_v.y, T.h[k]) - 0.1);
+    m.ox = exc.pos.x;
+    m.oy = exc.pos.y;
+    m.oz = exc.pos.z;
     m.fill = exc.fill;
     m.yaw = exc.headYaw();
     m.prog = this.prog;
