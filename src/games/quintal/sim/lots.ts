@@ -140,7 +140,7 @@ export class LotBuilder {
       park: [],
       gy,
       gyMap: gm,
-      sky: { hour: 15.9, weather: 'fair' },
+      sky: { hour: 15.1, weather: 'fair' },
       ground: 'terra',
     };
   }

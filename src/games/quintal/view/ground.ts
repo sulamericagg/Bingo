@@ -50,7 +50,9 @@ void main() {
   float g1 = texture2D(uGrassT, p * 0.55).g, g2 = texture2D(uGrassT, p * 0.093).g;
   float near = 1.0 - smoothstep(6.0, 26.0, dist);
   // gramado aparado: tapete fechado com fiapo fino
-  float fine = h21(floor(p * 220.0)) * 0.5 + h21(floor(p * 90.0) + 3.0) * 0.5;
+  float fa = vno(p * 5.0) * 2.6;
+  vec2 fd = vec2(cos(fa), sin(fa)), fq = vec2(dot(p, fd), dot(p, vec2(-fd.y, fd.x)));
+  float fine = h21(floor(fq * vec2(34.0, 230.0))) * 0.6 + h21(floor(fq.yx * vec2(260.0, 40.0)) + 3.0) * 0.4;
   vec3 lawn = tint * (0.55 + 0.75 * g1) * (0.80 + 0.4 * g2) * mix(1.0, 0.72 + 0.56 * fine, near * (1.0 - smoothstep(1.0, 9.0, dist)) );
   if (c.g > 0.0) {
     float a = (c.g * 255.0 - 1.0) / 240.0 * TAU;

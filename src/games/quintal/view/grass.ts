@@ -24,8 +24,8 @@ interface GLod {
 export const GRASS_Q: Record<Tier, { lod: GLod[]; w: number; push: number; short: number }> = {
   0: { lod: [{ n: 84, seg: 2, to: 6.5 }, { n: 34, seg: 2, to: 15 }, { n: 13, seg: 1, to: 99 }], w: 0.03, push: 3, short: 10 },
   1: { lod: [{ n: 120, seg: 3, to: 7.5 }, { n: 46, seg: 2, to: 18 }, { n: 16, seg: 1, to: 99 }], w: 0.026, push: 4, short: 13 },
-  2: { lod: [{ n: 190, seg: 3, to: 9 }, { n: 72, seg: 2, to: 22 }, { n: 22, seg: 1, to: 99 }], w: 0.021, push: 6, short: 18 },
-  3: { lod: [{ n: 300, seg: 4, to: 11 }, { n: 110, seg: 2, to: 27 }, { n: 32, seg: 1, to: 99 }], w: 0.0175, push: 6, short: 24 },
+  2: { lod: [{ n: 230, seg: 3, to: 8.5 }, { n: 84, seg: 2, to: 20 }, { n: 24, seg: 1, to: 99 }], w: 0.018, push: 6, short: 18 },
+  3: { lod: [{ n: 300, seg: 4, to: 11 }, { n: 110, seg: 2, to: 27 }, { n: 32, seg: 1, to: 99 }], w: 0.0155, push: 6, short: 24 },
 };
 
 /** raízes do bloco em ordem: qualquer começo da lista já cobre o bloco por igual */
@@ -81,6 +81,8 @@ void main() {
   vec4 b = baseAt(rc);
   float nat = b.r * 2.55;
   float kind = floor(b.g * 6.375 + 0.5);
+  bool low = h < 0.16;
+  if (low) kind = 0.0;
   float r1 = fract(aB.w * 7.13), r2 = fract(aB.w * 53.7), r3 = fract(aB.w * 311.3);
   vec3 cam = cameraPosition;
   vec2 tc = r - cam.xz;
@@ -90,7 +92,6 @@ void main() {
   float keep = mix(1.0, uLod.z, k);
   float live = clamp((keep - aV.z) * 14.0 + 0.5, 0.0, 1.0);
   bool cut = h < nat - 0.03;
-  bool low = h < 0.16;
   if (low) live *= 1.0 - smoothstep(uW.y * 0.55, uW.y, dist);
   if (live <= 0.0) return;
   float Hn = nat * (0.66 + 0.5 * r1 * (0.6 + 0.4 * r2));
@@ -151,7 +152,7 @@ void main() {
   if (low) {
     vec2 sd = uSunDir.xz / max(0.15, uSunDir.y);
     float h1 = cutAt(r + sd * 0.22).r * 2.55, h2 = cutAt(r + sd * 0.55).r * 2.55;
-    sun *= 1.0 - 0.75 * max(step(0.30, h1), step(0.65, h2));
+    sun *= 1.0 - 0.8 * max(smoothstep(0.2, 0.45, h1), smoothstep(0.5, 0.75, h2));
   }
   vec3 tint = lawnTint(r, kind) * (0.78 + 0.5 * r3);
   tint = mix(tint, tint * vec3(1.35, 1.12, 0.62), step(0.86, r1) * 0.8);
@@ -161,11 +162,13 @@ void main() {
   if (cana > 0.5) col *= 0.72 + 0.28 * step(0.12, fract(s * 7.0 + r1));
   // aparado: tapete mais claro, com a listra que depende de onde se olha
   if (low) {
-    col = tint * mix(0.75, 1.25, t);
+    col = lawnTint(r, 0.0) * mix(0.72, 1.16, t) * (0.86 + 0.28 * r3);
+    N = vec3(0.0, 1.0, 0.0);
+    ao = mix(0.7, 1.0, t);
     if (c.g > 0.0) { float a = (c.g * 255.0 - 1.0) / 240.0 * TAU; col *= 1.0 + 0.34 * dot(-tw, vec2(sin(a), cos(a))); }
   }
   float dl = max(0.0, dot(N, uSunDir));
-  float thru = pow(max(0.0, dot(-V, uSunDir)), 3.0) * (0.35 + 0.65 * s);
+  float thru = low ? 0.0 : pow(max(0.0, dot(-V, uSunDir)), 3.0) * (0.35 + 0.65 * s);
   vec3 lit = uSunCol * sun * (dl * 0.92 + 0.10) + mix(uGnd, uSky, 0.5 + 0.5 * N.y);
   vec3 o = col * lit * ao;
   o += col * vec3(1.35, 1.25, 0.35) * uSunCol * sun * thru * 1.5 * mix(ao, 1.0, 0.4);
