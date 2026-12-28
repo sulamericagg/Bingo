@@ -182,7 +182,7 @@ function atlas(): THREE.CanvasTexture {
     g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g;
     x.beginPath();
-    x.ellipse(0, 0, 5, S / 2 - 1, 0, 0, 7);
+    x.ellipse(0, 0, S * 0.36, S / 2 - 1, 0, 0, 7);
     x.fill();
   });
   // folha
@@ -272,9 +272,11 @@ void main(){
   a *= clamp(dd / SOFTNESS, 0.0, 1.0);
   #endif
   if (a < 0.004) discard;
-  gl_FragColor = vec4(vCol.rgb * tx.rgb * a, a * (1.0 - vAdd));
+  // tom e sRGB na cor "reta"; só depois multiplica pela opacidade (senão a borda translúcida estoura no caminho sem pós)
+  gl_FragColor = vec4(vCol.rgb * tx.rgb, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vAdd));
 }`;
 
 const POOL_VS = /* glsl */ `
@@ -331,7 +333,7 @@ void main(){
 const FIELD_VS = /* glsl */ `
 attribute vec4 aSeed;
 uniform float uTime; uniform vec3 uBox; uniform vec3 uCenter; uniform vec3 uOff; uniform vec3 uVel; uniform vec4 uShape; uniform vec4 uColor; uniform float uTile; uniform float uAddK; uniform float uFloorY;
-uniform vec3 uLight; uniform vec3 uFogColor; uniform float uFogDensity;
+uniform vec3 uLight; uniform vec3 uFogColor; uniform float uFogDensity; uniform float uPx;
 varying vec2 vUv; varying vec4 vCol; varying float vAdd; varying float vViewZ;
 void main(){
   vec3 w = aSeed.xyz * uBox + uOff * (0.75 + 0.5 * aSeed.w);
@@ -343,6 +345,8 @@ void main(){
   float edge = (1.0 - smoothstep(0.7, 1.0, abs(r.x))) * (1.0 - smoothstep(0.7, 1.0, abs(r.z))) * (1.0 - smoothstep(0.75, 1.0, abs(r.y)));
   vec4 mv = viewMatrix * vec4(p, 1.0);
   float size = uShape.x * (0.7 + 0.6 * fract(aSeed.w * 7.31));
+  // nunca mais fino que ~1 pixel (risco de chuva some em tela pequena)
+  size = max(size, -mv.z * uPx / projectionMatrix[1][1]);
   vec2 c = position.xy;
   vec2 off;
   if (uShape.y > 0.0) {
@@ -412,6 +416,12 @@ export interface ParticleOptions {
 export class GpuParticles {
   /** grupo com todas as malhas (ponha na cena, ou na `post.softScene` se usar partículas suaves) */
   readonly object = new THREE.Group();
+  /** chuva/neve/poeira/folhas/brasas do clima: sempre na cena principal (riscos finos não sobrevivem à meia resolução) */
+  readonly weatherObject = new THREE.Group();
+  /** altura do alvo de desenho em pixels (o `env` atualiza): garante risco de chuva com pelo menos ~1 px */
+  set viewportHeight(h: number) {
+    this.shared.uPx.value = 2.2 / Math.max(120, h);
+  }
   /** 0..1 fração das contagens pedidas (orçamento do nível) */
   budget: number;
   /** vento do pool (m/s) */
@@ -452,6 +462,7 @@ export class GpuParticles {
     this.soft = o.soft ?? null;
     this.softness = o.softness ?? 0.6;
     this.object.name = 'gfx-particles';
+    this.weatherObject.name = 'gfx-weather';
     this.shared = {
       uAtlas: { value: atlas() },
       uTime: { value: 0 },
@@ -459,6 +470,7 @@ export class GpuParticles {
       uFogColor: { value: this.fogColor },
       uFogDensity: { value: 0 },
       uFloorY: { value: this.floorY },
+      uPx: { value: 2.2 / 720 },
       ...(this.soft ?? {}),
     };
     this.data = new Float32Array(this.max * STRIDE);
@@ -478,8 +490,7 @@ export class GpuParticles {
     this.object.add(this.mesh);
   }
 
-  private material(vs: string, extra: Record<string, THREE.IUniform>): THREE.ShaderMaterial {
-    const soft = !!this.soft;
+  private material(vs: string, extra: Record<string, THREE.IUniform>, soft = !!this.soft): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       name: 'gfx-particles',
       defines: { SOFT: soft ? 1 : 0, SOFTNESS: this.softness.toFixed(3) },
@@ -618,7 +629,7 @@ export class GpuParticles {
     if (f) return f;
     const W = this.q.weatherParticles;
     const cfg = {
-      rain: { n: W, box: [26, 18, 26], tile: T.streak, shape: [0.022, 0.045, 0.0, 0], color: [0.75, 0.84, 0.96, 0.42], add: 0.25 },
+      rain: { n: W, box: [26, 18, 26], tile: T.streak, shape: [0.028, 0.05, 0.0, 0], color: [0.8, 0.88, 1.0, 0.5], add: 0.25 },
       snow: { n: Math.round(W * 0.8), box: [26, 16, 26], tile: T.flake, shape: [0.075, 0, 0.35, 0], color: [1, 1, 1, 0.9], add: 0 },
       dust: { n: Math.round(W * 0.5), box: [28, 12, 28], tile: T.mote, shape: [0.16, 0.012, 0.25, 0], color: [0.85, 0.72, 0.52, 0.42], add: 0 },
       leaves: { n: Math.round(W * 0.12), box: [30, 12, 30], tile: T.leaf, shape: [0.15, 0, 0.5, 5], color: [0.4, 0.62, 0.22, 1], add: 0 },
@@ -644,12 +655,12 @@ export class GpuParticles {
       uColor: { value: new THREE.Vector4(cfg.color[0], cfg.color[1], cfg.color[2], cfg.color[3]) },
       uTile: { value: cfg.tile },
       uAddK: { value: cfg.add },
-    });
+    }, false);
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     mesh.renderOrder = 21;
     mesh.visible = false;
-    this.object.add(mesh);
+    this.weatherObject.add(mesh);
     f = { mesh, mat, geo: g, max: n, off, vel, k: 0 };
     this.fields[kind] = f;
     return f;
@@ -733,6 +744,7 @@ export class GpuParticles {
 
   dispose(): void {
     this.object.parent?.remove(this.object);
+    this.weatherObject.parent?.remove(this.weatherObject);
     this.geo.dispose();
     this.mat.dispose();
     for (const f of Object.values(this.fields)) {

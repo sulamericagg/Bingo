@@ -32,7 +32,7 @@ export interface AtmoParams {
   haze: number;
   /** multiplicador de Rayleigh (1 = Terra) */
   rayleigh: number;
-  /** 0..1: quanto as nuvens tapam o sol (escurece a luz direta e acinzenta o céu) */
+  /** 0..1,7: quanto as nuvens tapam o sol (acima de 1 = tempestade, só escurece) (escurece a luz direta e acinzenta o céu) */
   overcast: number;
   /** cor do chão (rebate na luz ambiente) */
   ground: THREE.Color;
@@ -49,6 +49,8 @@ function raySphere(py: number, dy: number, r: number): number {
   return -b + Math.sqrt(disc);
 }
 
+/** abaixo desta altura (seno) o sol da tabela fica parado e o céu só apaga (crepúsculo) */
+const SUN_FLOOR = 0.012;
 const _o = [0, 0, 0];
 /** profundidade óptica (R, M, O) de um ponto (raio r, cosseno zenital mu) até o topo da atmosfera */
 function sunDepth(r: number, mu: number, out: number[]): boolean {
@@ -93,6 +95,12 @@ export class Atmosphere {
   private last = { sx: 9, sy: 9, haze: -1, ray: -1, over: -1, alt: -1 };
   /** quantas vezes a tabela foi refeita (telemetria/QA) */
   rebuilds = 0;
+  /** saturação do céu (1 = físico; padrão mais vivo, de desenho) */
+  vivid = 1.3;
+  /** quanto o horizonte muito claro é comprimido (0 = físico) */
+  compress = 0.42;
+  /** força do tom azul-violeta no alto do céu com o sol baixo (0 = físico) */
+  twilight = 1;
 
   constructor() {
     const t = new THREE.DataTexture(this.half, LUT_W, LUT_H, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -106,10 +114,14 @@ export class Atmosphere {
   /** Refaz a tabela se algo mudou além do limiar. Devolve true se refez. */
   update(p: AtmoParams, force = false): boolean {
     const L = this.last;
-    const sy = p.sun.y;
-    const moved = Math.abs(sy - L.sy) > 0.004 || Math.abs(p.haze - L.haze) > 0.03 || Math.abs(p.rayleigh - L.ray) > 0.02 || Math.abs(p.overcast - L.over) > 0.01 || Math.abs(p.altitude - L.alt) > 50;
+    // crepúsculo: sem espalhamento múltiplo de verdade o céu apagaria de uma vez quando o sol
+    // some. Abaixo de ~0,7° a tabela é a do sol rasante, apagando aos poucos e azulando.
+    const syTrue = p.sun.y;
+    const sy = Math.max(syTrue, SUN_FLOOR);
+    const below = Math.min(0, syTrue - SUN_FLOOR);
+    const moved = Math.abs(syTrue - L.sy) > 0.004 || Math.abs(p.haze - L.haze) > 0.03 || Math.abs(p.rayleigh - L.ray) > 0.02 || Math.abs(p.overcast - L.over) > 0.01 || Math.abs(p.altitude - L.alt) > 50;
     if (!force && !moved) return false;
-    L.sy = sy;
+    L.sy = syTrue;
     L.haze = p.haze;
     L.ray = p.rayleigh;
     L.over = p.overcast;
@@ -122,6 +134,10 @@ export class Atmosphere {
     // sol no plano xy (o azimute é relativo): s = (cs, sy, 0)
     const cs = Math.sqrt(Math.max(0, 1 - sy * sy));
     const d = this.data;
+    const lowSun = 1 - Math.min(1, Math.max(0, (syTrue - 0.02) / 0.33));
+    const fadeR = Math.exp(below * 22);
+    const fadeG = Math.exp(below * 17);
+    const fadeB = Math.exp(below * 13);
     const g = 0.76;
     const g2 = g * g;
     for (let j = 0; j < LUT_H; j++) {
@@ -181,15 +197,27 @@ export class Atmosphere {
           oM += dM * dt * 0.5;
           oO += dO * dt * 0.5;
         }
+        // acabamento de desenho animado (barato, só na CPU): comprime o horizonte estourado,
+        // satura, e puxa o alto do céu para o azul-violeta quando o sol está baixo
+        r *= E_SUN;
+        gg *= E_SUN;
+        b *= E_SUN;
+        const lum = r * 0.2126 + gg * 0.7152 + b * 0.0722;
+        const comp = 1 / (1 + this.compress * lum);
+        r = Math.max(0, lum + (r - lum) * this.vivid) * comp;
+        gg = Math.max(0, lum + (gg - lum) * this.vivid) * comp;
+        b = Math.max(0, lum + (b - lum) * this.vivid) * comp;
+        const tk = lowSun * v * (0.35 + 0.65 * u) * this.twilight;
         const o = (j * LUT_W + i) * 3;
-        d[o] = r * E_SUN;
-        d[o + 1] = gg * E_SUN;
-        d[o + 2] = b * E_SUN;
+        d[o] = r * (1 - 0.4 * tk) * fadeR;
+        d[o + 1] = gg * (1 - 0.1 * tk) * fadeG;
+        d[o + 2] = (b * (1 + 1.1 * tk) + lum * 0.25 * tk) * fadeB;
       }
     }
     // luz direta: transmitância do sol no chão
     if (sunDepth(r0, sy, _o)) this.sunTrans.setRGB(Math.exp(-(bR[0] * _o[0] + bMe * _o[1] + BO[0] * _o[2])), Math.exp(-(bR[1] * _o[0] + bMe * _o[1] + BO[1] * _o[2])), Math.exp(-(bR[2] * _o[0] + bMe * _o[1] + BO[2] * _o[2])));
     else this.sunTrans.setRGB(0, 0, 0);
+    this.sunTrans.multiplyScalar(Math.min(1, Math.max(0, (syTrue + 0.035) / (SUN_FLOOR + 0.035))));
     // encoberto: o céu vira a média cinzenta do próprio céu, mais escuro
     if (p.overcast > 0.001) {
       let ar = 0;
@@ -202,8 +230,9 @@ export class Atmosphere {
         ab += d[i * 3 + 2];
       }
       const lum = (ar * 0.3 + ag * 0.5 + ab * 0.2) / n;
-      const k = p.overcast * 0.9;
-      const dark = 1 - p.overcast * 0.45;
+      // acima de 1 (tempestade) o céu não fica mais cinza, só mais escuro
+      const k = Math.min(1, p.overcast) * 0.9;
+      const dark = 1 - Math.min(1.7, p.overcast) * 0.43;
       const gr = lum * 0.95 * dark;
       const gg2 = lum * 1.0 * dark;
       const gb = lum * 1.08 * dark;

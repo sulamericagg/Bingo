@@ -1,0 +1,481 @@
+/* ============================================================
+ *  DEMONSTRAÇÃO DO GFX (dev-gfx.html) — não entra no app.
+ *  ?tier=0..3  &hour=0..24  &weather=clear|fair|cloudy|overcast|rain|storm|snow|fog|sandstorm|ash
+ *  &view=sky|mats|geo|fx|water|all   &mb=0|1 (motion blur)   &spin=1 (câmera girando)
+ *  &gfxnofloat (força o caminho sem alvo float)  &gfxno3d (força nuvens 2D)
+ *  window.__gfx expõe tudo para o Playwright (scripts/qa/gfx.mjs).
+ *  Textos de depuração (botões) não são traduzidos de propósito.
+ * ============================================================ */
+import * as THREE from 'three';
+import { bevelBox, circleShape, cliffGeometry, createEnvironment, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
+
+const Q = new URLSearchParams(location.search);
+const TIER = Math.max(0, Math.min(3, Number(Q.get('tier') ?? 3))) as Tier;
+const q = gfxQ(TIER);
+if (Q.has('mb')) setMotionBlurPref(Q.get('mb') !== '0');
+const errors: string[] = [];
+addEventListener('error', (e) => errors.push(String(e.message)));
+
+const app = document.getElementById('app') ?? document.body;
+const renderer = new THREE.WebGLRenderer({ antialias: !q.post && TIER >= 1, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, [0.75, 1, 1, 1.5][TIER]));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = TIER >= 2;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 900);
+
+const env = createEnvironment(renderer, scene, camera, { preset: 'day', quality: q, hour: Number(Q.get('hour') ?? 10.5), weather: (Q.get('weather') as WeatherName) ?? 'fair' });
+env.sun.castShadow = TIER >= 2;
+env.sun.shadow.mapSize.set(TIER >= 3 ? 2048 : 1024, TIER >= 3 ? 2048 : 1024);
+env.sun.shadow.bias = -0.0005;
+env.sun.shadow.normalBias = 0.05;
+{
+  const c = env.sun.shadow.camera;
+  c.left = c.bottom = -32;
+  c.right = c.top = 32;
+  c.far = 200;
+}
+
+/* ------------------------------ ilha ------------------------------ */
+const LAKE = { x: 2, z: -34, r: 9 };
+function height(x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  const n = fbm2(x * 0.03 + 5, z * 0.03 + 9, 4, 0, 7);
+  let h = 1.2 + n * 2.2 - Math.pow(Math.max(0, (r - 52) / 14), 2) * 2.4;
+  if (r > 52) h -= (r - 52) * 0.12;
+  const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
+  if (dl < LAKE.r + 4) h = Math.min(h, 0.9 - Math.pow(Math.max(0, 1 - dl / (LAKE.r + 4)), 1.5) * 3.2);
+  // platôs das vitrines
+  for (const [px, pz, pr] of [[-2, 5, 16], [34, 2, 13], [-34, 2, 12]] as const) {
+    const d = Math.hypot(x - px, z - pz);
+    const k = Math.min(1, Math.max(0, (pr + 5 - d) / 5));
+    h = h + (1.6 - h) * k * k * (3 - 2 * k);
+  }
+  return Math.max(h, -9);
+}
+{
+  const N = Math.round(110 * Math.min(1, q.geoDetail + 0.25));
+  const g = new THREE.PlaneGeometry(190, 190, N, N);
+  g.rotateX(-Math.PI / 2);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  const col = new Float32Array(p.count * 3);
+  const sand = new THREE.Color('#e9d6a4');
+  const grass = new THREE.Color('#ffffff');
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const h = height(p.getX(i), p.getZ(i));
+    p.setY(i, h);
+    const k = Math.min(1, Math.max(0, (h - 0.25) / 0.7));
+    c.copy(sand).multiplyScalar(1.55).lerp(grass, k);
+    if (h < 0) c.multiplyScalar(Math.max(0.45, 1 + h * 0.12));
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const uv = g.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 0.22, p.getZ(i) * 0.22);
+  const m = new THREE.Mesh(g, pbrMaterial('grass', q, { vertexColors: true }));
+  m.receiveShadow = true;
+  scene.add(m);
+}
+
+/* ------------------------------ água ------------------------------ */
+const ocean = Water.ocean(q, env.sky);
+ocean.mesh.position.y = -0.05;
+ocean.setDepth((x, z) => -0.05 - height(x, z), { x0: -95, z0: -95, x1: 95, z1: 95 }, 160);
+ocean.setCalm(0, 0, 56, 90);
+scene.add(ocean.mesh);
+const lake = Water.lake(q, env.sky, { radius: LAKE.r + 3.5 });
+lake.mesh.position.set(LAKE.x, 0.55, LAKE.z);
+lake.setDepth((x, z) => 0.55 - height(x, z), { x0: LAKE.x - 14, z0: LAKE.z - 14, x1: LAKE.x + 14, z1: LAKE.z + 14 }, 96);
+scene.add(lake.mesh);
+const riverPath = [new THREE.Vector3(14, 0.62, -30), new THREE.Vector3(24, 0.5, -34), new THREE.Vector3(36, 0.32, -30), new THREE.Vector3(47, 0.12, -36), new THREE.Vector3(58, -0.02, -40)];
+const river = Water.river(q, env.sky, riverPath, (t) => 3.2 + t * 2.5);
+scene.add(river.mesh);
+
+/* ------------------------------ vitrine de materiais ------------------------------ */
+const shadow = (m: THREE.Object3D) => {
+  m.traverse((o) => {
+    o.castShadow = TIER >= 2;
+    o.receiveShadow = true;
+  });
+  return m;
+};
+{
+  const sph = new THREE.SphereGeometry(0.85, Math.round(32 * q.geoDetail), Math.round(20 * q.geoDetail));
+  // UV em "metros" para a textura não esticar na esfera
+  const uv = sph.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3, uv.getY(i) * 1.5);
+  const cube = bevelBox(1.5, 1.5, 1.5, 0.08, 0.66);
+  PBR_KINDS.forEach((k, i) => {
+    const col = i % 7;
+    const row = Math.floor(i / 7);
+    const x = (col - 3) * 2.7 + (row ? 0 : 1.35);
+    const z = 7 - row * 4.2;
+    const y0 = 1.6 + row * 2.3;
+    if (row) {
+      const ped = new THREE.Mesh(bevelBox(1.9, 2.3, 1.9, 0.06, 0.6), pbrMaterial('concrete', q));
+      ped.position.set(x, 1.6 + 1.15, z);
+      scene.add(shadow(ped));
+    }
+    const s = new THREE.Mesh(sph, pbrMaterial(k, q));
+    s.position.set(x, y0 + 2.45, z);
+    const b = new THREE.Mesh(cube, pbrMaterial(k, q));
+    b.position.set(x, y0 + 0.75, z);
+    scene.add(shadow(s), shadow(b));
+  });
+  // lava: poça + esfera
+  const lm = lavaMaterial({ scale: 0.35 });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 40).rotateX(-Math.PI / 2), lm);
+  pool.position.set(-13.5, 1.66, 9);
+  const ball = new THREE.Mesh(sph, lavaMaterial({ world: false, scale: 1.2 }));
+  ball.position.set(-13.5, 2.9, 9);
+  scene.add(pool, ball);
+  const rim = new THREE.Mesh(lathe([[3.1, 0], [3.7, 0.0], [3.9, 0.22], [3.5, 0.4], [3.15, 0.3], [3.1, 0.05]], { segments: 36, crease: 80 }), pbrMaterial('rock', q, { color: '#6a5a55' }));
+  rim.position.set(-13.5, 1.55, 9);
+  scene.add(shadow(rim));
+}
+
+/* ------------------------------ vitrine de geometria ------------------------------ */
+const GX = 34;
+{
+  const rockMat = pbrMaterial('rock', q, { vertexColors: true });
+  for (let i = 0; i < 6; i++) {
+    const lod = makeLOD((d) => rockGeometry({ radius: 0.7 + (i % 3) * 0.45, seed: 11 + i * 7, roughness: 0.25 + (i % 4) * 0.22, detail: Math.max(1, Math.round(3 * d * Math.min(1, q.geoDetail))) }), rockMat, [[1, 0], [0.5, 40], [0.3, 90]], { castShadow: TIER >= 2, receiveShadow: true });
+    lod.position.set(GX - 9 + i * 2.3, 1.55, 9 - (i % 2) * 1.6);
+    lod.rotation.y = i * 1.3;
+    scene.add(lod);
+  }
+  const cliff = new THREE.Mesh(cliffGeometry({ width: 22, height: 7, depth: 1.5, seed: 4, density: 1.3 * q.geoDetail }), rockMat);
+  cliff.position.set(GX, 1.4, -8.5);
+  scene.add(shadow(cliff));
+  // avião de fuselagem por seções + asas extrudadas + motores de torno
+  const body = fuselage(
+    [
+      { z: -4.2, w: 0, h: 0, y: 0.05 },
+      { z: -3.7, w: 0.42, h: 0.42, y: 0.03, n: 2.2 },
+      { z: -2.6, w: 0.78, h: 0.8, n: 2.4 },
+      { z: -0.5, w: 0.86, h: 0.88, n: 2.5, belly: 0.1 },
+      { z: 1.6, w: 0.8, h: 0.82, n: 2.4, belly: 0.1 },
+      { z: 3.3, w: 0.42, h: 0.5, y: 0.22, n: 2.2 },
+      { z: 4.5, w: 0.06, h: 0.12, y: 0.42 },
+    ],
+    { radial: Math.round(18 * Math.min(1, q.geoDetail)), between: Math.round(5 * Math.min(1, q.geoDetail)), capEnd: true },
+  );
+  const wingShape: [number, number][] = [[-1.0, 0], [-0.55, 0.11], [0.2, 0.13], [0.95, 0.03], [1.0, 0], [0.3, -0.05], [-0.6, -0.06]];
+  const wing = (side: number, span: number, chord: number, sweepBack: number, y: number, z: number, dihedral: number) => {
+    const g = sweep([new THREE.Vector3(0, 0, 0), new THREE.Vector3(side * span, span * dihedral, sweepBack)], wingShape.map(([a, b]) => [a * chord, b * chord]) as [number, number][], { scale: (t) => 1 - t * 0.55, capEnd: true, steps: 1, up: new THREE.Vector3(0, 1, 0) });
+    g.rotateY(side > 0 ? Math.PI / 2 : -Math.PI / 2).translate(0, y, z);
+    return g;
+  };
+  void wing;
+  // asas: extrusão do aerofólio ao longo da envergadura (afilada)
+  const mkWing = (side: number, span: number, chord: number, back: number, y: number, z: number, up = 0.06) => {
+    const prof: [number, number][] = wingShape.map(([a, b]) => [b * chord * 6 * 0.16, -a * chord * 0.5]);
+    const path = [new THREE.Vector3(0, y, z), new THREE.Vector3(side * span, y + span * up, z + back)];
+    return sweep(path, prof.map(([py, pz]) => [pz, py]) as [number, number][], { scale: (t) => 1 - t * 0.6, capEnd: true, steps: 1 });
+  };
+  const fin = extrudeShape([[0, 0], [1.5, 0], [2.0, 1.7], [1.4, 1.7]], 0.12, { bevel: 0.04 });
+  fin.rotateY(-Math.PI / 2).translate(0, 0.55, 2.6);
+  const eng = () => lathe([[0.0, -0.75], [0.3, -0.7], [0.4, -0.35], [0.4, 0.45], [0.3, 0.7], [0.22, 0.7], [0.2, 0.3]], { segments: Math.round(14 * Math.min(1, q.geoDetail)), crease: 50 }).rotateX(Math.PI / 2);
+  const plane = mergeColored([
+    { geo: body, color: '#f2f4f8' },
+    { geo: mkWing(1, 5.2, 1.9, 1.3, -0.25, -0.6), color: '#e8ecf2' },
+    { geo: mkWing(-1, 5.2, 1.9, 1.3, -0.25, -0.6), color: '#e8ecf2' },
+    { geo: mkWing(1, 2.0, 1.0, 0.6, 0.45, 3.4, 0.02), color: '#e8ecf2' },
+    { geo: mkWing(-1, 2.0, 1.0, 0.6, 0.45, 3.4, 0.02), color: '#e8ecf2' },
+    { geo: fin, color: '#e2574c' },
+    { geo: eng().translate(2.1, -0.72, -0.9), color: '#8a94a8' },
+    { geo: eng().translate(-2.1, -0.72, -0.9), color: '#8a94a8' },
+  ]);
+  const pm = new THREE.Mesh(plane, pbrMaterial('metal', q, { vertexColors: true, roughness: 0.75, metalness: 0.55 }));
+  pm.position.set(GX - 1, 4.4, 2);
+  pm.rotation.set(0.06, -0.7, 0.08);
+  scene.add(shadow(pm));
+  // cano com curvas + trilho + vaso de torno + caixas chanfradas
+  const pipe = new THREE.Mesh(tube([new THREE.Vector3(-4, 0.3, 0), new THREE.Vector3(-2, 0.3, 0), new THREE.Vector3(-1.2, 1.4, 0.4), new THREE.Vector3(0.5, 1.6, 1.6), new THREE.Vector3(2.5, 0.4, 1.4), new THREE.Vector3(4, 0.4, 0)], 0.22, { radial: Math.round(12 * Math.min(1, q.geoDetail)), steps: Math.round(40 * Math.min(1, q.geoDetail)) }), pbrMaterial('rust', q, { repeat: [1, 0.5] }));
+  pipe.position.set(GX + 2, 1.6, 6.5);
+  scene.add(shadow(pipe));
+  const railShape: [number, number][] = [[-0.07, 0], [0.07, 0], [0.07, 0.03], [0.02, 0.05], [0.02, 0.12], [0.045, 0.14], [0.045, 0.18], [-0.045, 0.18], [-0.045, 0.14], [-0.02, 0.12], [-0.02, 0.05], [-0.07, 0.03]];
+  const railPath = [new THREE.Vector3(-7, 0, 0), new THREE.Vector3(-3, 0, 1.2), new THREE.Vector3(1, 0.5, 1.5), new THREE.Vector3(5, 0.2, -0.5), new THREE.Vector3(8, 0, -1)];
+  for (const off of [-0.45, 0.45]) {
+    const r = new THREE.Mesh(sweep(railPath.map((p) => p.clone().add(new THREE.Vector3(0, 0, off))), railShape, { steps: Math.round(36 * Math.min(1, q.geoDetail)), capStart: true, capEnd: true }), pbrMaterial('metal', q, { roughness: 0.6 }));
+    r.position.set(GX, 1.62, 11.5);
+    scene.add(shadow(r));
+  }
+  const vase = new THREE.Mesh(lathe([[0.001, 0], [0.5, 0], [0.62, 0.15], [0.75, 0.7], [0.55, 1.3], [0.3, 1.6], [0.34, 1.9], [0.42, 1.95], [0.3, 1.9]], { segments: Math.round(24 * Math.min(1, q.geoDetail)) }), pbrMaterial('tile', q, { color: '#7ab0e8', repeat: 2 }));
+  vase.position.set(GX + 8, 1.6, 4);
+  scene.add(shadow(vase));
+  const crate = new THREE.Mesh(bevelBox(1.4, 1.4, 1.4, 0.07, 0.7), pbrMaterial('planks', q));
+  crate.position.set(GX + 6, 2.3, 7.5);
+  crate.rotation.y = 0.5;
+  const block = new THREE.Mesh(bevelBox(2.4, 1.2, 1.2, 0.1, 0.5), pbrMaterial('concrete', q));
+  block.position.set(GX + 8.5, 2.2, 9.5);
+  block.rotation.y = -0.3;
+  const wall = new THREE.Mesh(bevelBox(5, 2.6, 0.5, 0.05, 0.5), pbrMaterial('brick', q));
+  wall.position.set(GX - 8, 2.9, 3);
+  wall.rotation.y = 0.9;
+  scene.add(shadow(crate), shadow(block), shadow(wall));
+  void circleShape;
+}
+
+/* ------------------------------ vitrine de partículas ------------------------------ */
+const FX = new THREE.Vector3(-34, 1.6, 2);
+const fx = env.particles;
+fx.floorY = 1.6;
+{
+  // fogueira: toras + pedras
+  const logMat = pbrMaterial('wood', q, { color: '#8a6a4a' });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const l = new THREE.Mesh(tube([new THREE.Vector3(Math.cos(a) * 0.9, 0.12, Math.sin(a) * 0.9), new THREE.Vector3(-Math.cos(a) * 0.1, 0.5, -Math.sin(a) * 0.1)], 0.13, { radial: 8 }), logMat);
+    l.position.copy(FX);
+    scene.add(shadow(l));
+  }
+  const stMat = pbrMaterial('rock', q, { vertexColors: true });
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const s = new THREE.Mesh(rockGeometry({ radius: 0.3, seed: 60 + i, detail: 1, roughness: 0.3 }), stMat);
+    s.position.set(FX.x + Math.cos(a) * 1.3, FX.y - 0.05, FX.z + Math.sin(a) * 1.3);
+    scene.add(shadow(s));
+  }
+  const fire = fx.emitter('fire', { rate: 42, radius: 0.35 });
+  fire.pos.set(FX.x, FX.y + 0.3, FX.z);
+  const smoke = fx.emitter('smoke', { rate: 9 });
+  smoke.pos.set(FX.x, FX.y + 1.5, FX.z);
+  const ember = fx.emitter('ember', { rate: 7 });
+  ember.pos.set(FX.x, FX.y + 0.6, FX.z);
+  const light = new THREE.PointLight(0xff8a3a, TIER >= 1 ? 14 : 0, 14, 1.6);
+  light.position.set(FX.x, FX.y + 1, FX.z);
+  scene.add(light);
+  // chaminé soltando vapor e fonte de respingos
+  const chim = new THREE.Mesh(lathe([[0.5, 0], [0.5, 2.2], [0.62, 2.2], [0.62, 2.5], [0.4, 2.5], [0.4, 2.0]], { segments: 14, crease: 30 }), pbrMaterial('brick', q, { repeat: [1, 1] }));
+  chim.position.set(FX.x - 6, FX.y, FX.z - 4);
+  scene.add(shadow(chim));
+  const steam = fx.emitter('steam', { rate: 10 });
+  steam.pos.set(FX.x - 6, FX.y + 2.6, FX.z - 4);
+  const fountain = fx.emitter('splash', { rate: 60, speed: 1.4, dir: { x: 0, y: 1, z: 0 }, dirK: 0.75 });
+  fountain.pos.set(FX.x + 6, FX.y + 0.3, FX.z - 3);
+  const basin = new THREE.Mesh(lathe([[0.001, 0.1], [1.4, 0.1], [1.6, 0.5], [1.75, 0.5], [1.7, 0], [0.001, 0]], { segments: 24, crease: 50 }), pbrMaterial('concrete', q));
+  basin.position.set(FX.x + 6, FX.y, FX.z - 3);
+  scene.add(shadow(basin));
+}
+let burstT = 0;
+let burstI = 0;
+function bursts(dt: number): void {
+  burstT -= dt;
+  if (burstT > 0) return;
+  burstT = 0.55;
+  const p = new THREE.Vector3();
+  switch (burstI++ % 5) {
+    case 0:
+      fx.burst('sparks', p.set(FX.x + 3.5, FX.y + 1.2, FX.z + 3), { count: 26 });
+      fx.burst('flash', p, { size: 0.7 });
+      break;
+    case 1:
+      fx.burst('debris', p.set(FX.x - 3.5, FX.y + 0.3, FX.z + 3.5), { count: 20, color: '#b07a50' });
+      fx.burst('dust', p, { count: 12 });
+      break;
+    case 2:
+      fx.burst('leaves', p.set(FX.x, FX.y + 4, FX.z + 5), { count: 14 });
+      break;
+    case 3:
+      fx.burst('dust', p.set(FX.x + 6, FX.y + 0.2, FX.z + 4), { count: 16, speed: 1.6 });
+      break;
+    default:
+      fx.burst('foam', p.set(FX.x - 6, FX.y + 0.4, FX.z + 5), { count: 12 });
+      fx.burst('snowpuff', p.set(FX.x - 8, FX.y + 0.4, FX.z + 2), { count: 12 });
+  }
+}
+
+/* ------------------------------ câmera/vistas ------------------------------ */
+type View = 'sky' | 'mats' | 'geo' | 'fx' | 'water' | 'all';
+const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number, number] }> = {
+  sky: { pos: [0, 3.2, 44], look: [-6, 9.5, 0] },
+  mats: { pos: [-1.5, 7.2, 20.5], look: [-1.5, 3.2, 5] },
+  geo: { pos: [GX + 1, 6.5, 21], look: [GX, 3, 3] },
+  fx: { pos: [FX.x + 1.5, 4.2, FX.z + 12], look: [FX.x, 2.9, FX.z] },
+  water: { pos: [-3, 6.5, -15], look: [8, 0.4, -36] },
+  all: { pos: [-10, 24, 62], look: [0, 0, 0] },
+};
+let view: View = (Q.get('view') as View) in VIEWS ? (Q.get('view') as View) : 'all';
+let yaw = 0;
+let pitch = 0;
+let spin = Q.get('spin') === '1';
+function placeCamera(time: number): void {
+  const v = VIEWS[view];
+  const p = new THREE.Vector3(...v.pos);
+  const l = new THREE.Vector3(...v.look);
+  const d = p.clone().sub(l);
+  const a = yaw + (spin ? time * 0.9 : 0);
+  if (view === 'sky') {
+    // a vista do céu fica parada no alto da ilha e vira para o sol (ou a lua, à noite), um pouco de lado
+    const L = env.sky.light;
+    const s = L.night > 0.5 ? L.moonDir : L.sunDir;
+    const az = Math.atan2(s.x, s.z) + 0.32 + a;
+    camera.position.set(-2, 9.5, 5);
+    camera.lookAt(-2 + Math.sin(az) * 10, 9.5 + 2.6 + pitch * 6, 5 + Math.cos(az) * 10);
+    return;
+  }
+  d.applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+  d.y += pitch * d.length() * 0.6;
+  camera.position.copy(l).add(d);
+  camera.lookAt(l);
+}
+{
+  let down = false;
+  let lx = 0;
+  let ly = 0;
+  const el = renderer.domElement;
+  el.addEventListener('pointerdown', (e) => ((down = true), (lx = e.clientX), (ly = e.clientY)));
+  addEventListener('pointerup', () => (down = false));
+  addEventListener('pointermove', (e) => {
+    if (!down) return;
+    yaw -= (e.clientX - lx) * 0.006;
+    pitch = Math.max(-0.5, Math.min(1.2, pitch + (e.clientY - ly) * 0.004));
+    lx = e.clientX;
+    ly = e.clientY;
+  });
+}
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+/* ------------------------------ painel ------------------------------ */
+const ui = document.createElement('div');
+ui.id = 'gfx-ui';
+ui.style.cssText = 'position:fixed;left:8px;top:8px;display:flex;flex-direction:column;gap:5px;font:600 12px system-ui;color:#fff;max-width:min(96vw,560px);z-index:5;user-select:none';
+const row = (label: string, items: [string, () => void, boolean?][]) => {
+  const r = document.createElement('div');
+  r.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;align-items:center;background:rgba(10,8,30,.55);padding:4px 6px;border-radius:9px';
+  const s = document.createElement('span');
+  s.textContent = label;
+  s.style.minWidth = '46px';
+  r.appendChild(s);
+  for (const [t, f, on] of items) {
+    const b = document.createElement('button');
+    b.textContent = t;
+    b.style.cssText = `font:inherit;color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:7px;padding:3px 7px;background:${on ? '#2f86e0' : 'rgba(255,255,255,.1)'}`;
+    b.onclick = f;
+    r.appendChild(b);
+  }
+  ui.appendChild(r);
+  return r;
+};
+const go = (k: string, v: string) => {
+  const u = new URLSearchParams(location.search);
+  u.set(k, v);
+  u.set('hour', env.sky.hour.toFixed(2));
+  u.set('view', view);
+  location.search = u.toString();
+};
+row('nível', ([0, 1, 2, 3] as const).map((t) => [['Mínimo', 'Baixo', 'Médio', 'Alto'][t], () => go('tier', String(t)), t === TIER]));
+row('vista', (Object.keys(VIEWS) as View[]).map((v) => [v, () => ((view = v), (yaw = pitch = 0), env.post.resetMotion())]));
+row('clima', (Object.keys(WEATHER) as WeatherName[]).map((w) => [w, () => env.setWeather(w, 6)]));
+row('hora', [
+  ['6h', () => env.setTime(6.2, 4)],
+  ['10h', () => env.setTime(10.5, 4)],
+  ['14h', () => env.setTime(14, 4)],
+  ['pôr do sol', () => env.setTime(17.8, 4)],
+  ['noite', () => env.setTime(22.5, 4)],
+  ['dia em 40 s', () => (env.sky.timeScale = env.sky.timeScale ? 0 : 0.6)],
+]);
+row('efeitos', [
+  ['motion blur', () => (setMotionBlurPref(!env.post.motionBlurActive), void 0)],
+  ['bloom ±', () => (env.post.bloom = env.post.bloom > 0.1 ? 0 : 0.55)],
+  ['girar', () => (spin = !spin)],
+  ['folhas', () => fx.setWeather({ leaves: 1 })],
+  ['brasas', () => fx.setWeather({ embers: 1 })],
+]);
+const stat = document.createElement('div');
+stat.style.cssText = 'background:rgba(10,8,30,.55);padding:4px 6px;border-radius:9px;font-weight:500;white-space:pre-wrap';
+ui.appendChild(stat);
+if (Q.get('ui') !== '0') document.body.appendChild(ui);
+
+/* ------------------------------ laço ------------------------------ */
+let last = performance.now();
+let time = 0;
+let frames = 0;
+let fpsT = 0;
+let fps = 0;
+let frozen = false;
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (frozen) return;
+  step(dt);
+  frames++;
+  fpsT += dt;
+  if (fpsT > 0.5) {
+    fps = frames / fpsT;
+    frames = 0;
+    fpsT = 0;
+    const s = env.stats();
+    stat.textContent = `${fps.toFixed(0)} fps · ${s.calls} desenhos · ${(s.triangles / 1000).toFixed(1)}k tri · ${s.passes} passes · escala ${s.post.scale.toFixed(2)}\nnuvens ${s.clouds.mode}${s.clouds.width ? ` ${s.clouds.width}×${s.clouds.height}` : ''} · partículas ${s.particles.pool}/${s.particles.max} (${s.particles.drawCalls} desenhos) · ${s.textures} texturas · ${env.sky.hour.toFixed(1)}h`;
+  }
+}
+function step(dt: number): void {
+  time += dt;
+  placeCamera(time);
+  camera.updateMatrixWorld();
+  bursts(dt);
+  ocean.update(dt, camera);
+  lake.update(dt, camera);
+  river.update(dt, camera);
+  env.update(dt);
+  env.render();
+}
+requestAnimationFrame(frame);
+
+const api = {
+  env,
+  renderer,
+  scene,
+  camera,
+  errors,
+  tier: TIER,
+  pbrBakeMs,
+  setView: (v: View) => ((view = v), (yaw = pitch = 0), env.post.resetMotion(), env.clouds.invalidate()),
+  /** avança `n` quadros de `dt` s de forma síncrona (QA determinístico, sem depender do rAF) */
+  advance: (n: number, dt = 1 / 30) => {
+    for (let i = 0; i < n; i++) step(dt);
+  },
+  freeze: (f: boolean) => {
+    frozen = f;
+    // QA: quadros de passo fixo não medem tempo de verdade; sem resolução dinâmica
+    env.post.dynamic = !f;
+    if (f) env.post.setScale(1);
+  },
+  setSpin: (s: boolean) => (spin = s),
+  stats: () => ({ ...env.stats(), fps, gl: renderer.getContext().getError(), shaderErrors: errors.length }),
+  /** solta tudo (ambiente, águas, caches e a cena de vitrine) e devolve o que sobrou na GPU: deve dar 0 */
+  dispose: () => {
+    frozen = true;
+    env.dispose();
+    ocean.dispose();
+    lake.dispose();
+    river.dispose();
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) mat.dispose();
+      (o as THREE.DirectionalLight).shadow?.dispose?.();
+    });
+    disposePbr();
+    disposeNoise();
+    disposeParticleAtlas();
+    disposeWater();
+    renderer.renderLists.dispose();
+    return { textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
+  },
+  ready: true,
+};
+(window as unknown as { __gfx: typeof api }).__gfx = api;

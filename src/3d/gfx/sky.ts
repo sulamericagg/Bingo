@@ -49,7 +49,7 @@ export const WEATHER: Record<WeatherName, WeatherState> = {
   overcast: W(0.9, 1.2, 0.3, 3, 0.1, 0, 0, 0, 5),
   rain: W(0.93, 1.3, 0.5, 4, 0.22, 0.7, 0, 0, 7),
   storm: W(1.0, 1.7, 0.9, 5, 0.3, 1, 0, 0, 15),
-  snow: W(0.9, 1.1, 0.15, 4, 0.35, 0, 1, 0, 4),
+  snow: W(0.88, 1.1, 0.1, 3, 0.16, 0, 1, 0, 4),
   fog: W(0.7, 1.0, 0.1, 9, 1, 0, 0, 0, 1),
   sandstorm: W(0.3, 0.8, 0.1, 10, 0.75, 0, 0, 1, 16, '#d8a868'),
   ash: W(0.85, 1.5, 0.75, 7, 0.45, 0, 0, 0.8, 5, '#5a4a44'),
@@ -163,7 +163,7 @@ vec4 flatClouds(vec3 d, vec3 skyC, float sd){
   #if OCT >= 4
   n -= (1.0 - texture2D(uNoise, p * 3.1 - uWindOff * 1.7).g) * 0.14 - 0.05;
   #endif
-  float th = mix(0.86, 0.18, uCover);
+  float th = mix(0.78, 0.12, uCover);
   float dens = smoothstep(th, th + 0.26, n);
   if (dens < 0.002) return vec4(0.0, 0.0, 0.0, 1.0);
   // sombra própria: uma amostra em direção ao sol
@@ -172,7 +172,7 @@ vec4 flatClouds(vec3 d, vec3 skyC, float sd){
   float n2 = texture2D(uNoise, p + ld * 0.022).r;
   float shade = clamp(0.62 + (n - n2) * 3.2, 0.0, 1.0);
   float thick = smoothstep(th, th + 0.5, n);
-  shade *= mix(1.0, 0.55, thick * (0.5 + 0.5 * uStorm));
+  shade *= mix(1.0, 0.4, thick * (0.55 + 0.45 * uStorm));
   vec3 col = mix(uCloudShade, uCloudLit, shade);
   // borda prateada contra o sol
   col += uSunGlow * pow(max(sd, 0.0), 10.0) * (1.0 - thick) * 0.35;
@@ -258,6 +258,12 @@ export class Sky {
   /** direção do vento no plano (unitária) */
   readonly windDir = new THREE.Vector2(1, 0.35).normalize();
   private q: GfxQ;
+  private dtS = 0;
+  private transS = new THREE.Color();
+  private irrS = new THREE.Color();
+  private horS = new THREE.Color();
+  private zenS = new THREE.Color();
+  private fogS = new THREE.Color();
   private lat: number;
   private north: number;
   private ground = new THREE.Color('#5a6a48');
@@ -428,6 +434,7 @@ export class Sky {
   /** Por quadro. `camera` é opcional (névoa do lado para onde se olha; altitude). */
   update(dt: number, camera?: THREE.Camera): void {
     this.time += dt;
+    this.dtS = dt;
     if (this.hTo !== null) {
       let d = this.hTo - this.hour;
       if (d < 0) d += 24;
@@ -464,13 +471,19 @@ export class Sky {
     sunDirection(this.hour, L.sunDir, this.lat, 0.16, this.north);
     moonDirection(this.hour, L.moonDir, this.lat, this.north);
     const sy = L.sunDir.y;
-    const overcast = Math.min(1, Math.max(0, (w.cover - 0.5) / 0.42)) * Math.min(1, w.density) * (0.75 + 0.25 * w.storm);
-    // a tabela custa CPU: no máximo ~8 vezes por segundo (4 no Mínimo), e só se algo mudou
-    const gap = this.q.tier <= 0 ? 0.25 : 0.12;
+    const overcast = Math.min(1, Math.max(0, (w.cover - 0.5) / 0.42)) * Math.min(1, w.density);
+    // a tabela custa CPU: no máximo ~15 vezes por segundo (8 no Mínimo), e só se algo mudou
+    const gap = this.q.tier <= 0 ? 0.12 : 0.066;
     if (force || this.lutClock >= gap) {
       this.lutClock = 0;
-      this.atmo.update({ sun: L.sunDir, haze: w.haze + w.dust * 4, rayleigh: 1, overcast, ground: this.ground, altitude: Math.min(8000, Math.max(0, this.camY * this.altScale)) }, force);
+      this.atmo.update({ sun: L.sunDir, haze: w.haze + w.dust * 4, rayleigh: 1, overcast: overcast * (0.8 + w.storm * 0.9), ground: this.ground, altitude: Math.min(8000, Math.max(0, this.camY * this.altScale)) }, force);
     }
+    // a tabela anda em degraus; o que vira luz/névoa é suavizado quadro a quadro (nada pisca)
+    const sm = force ? 1 : 1 - Math.exp(-this.dtS / 0.2);
+    this.transS.lerp(this.atmo.sunTrans, sm);
+    this.irrS.lerp(this.atmo.skyIrr, sm);
+    this.horS.lerp(this.atmo.horizon, sm);
+    this.zenS.lerp(this.atmo.zenith, sm);
     const hl = Math.hypot(L.sunDir.x, L.sunDir.z) || 1;
     u.uSunAz.value.set(L.sunDir.x / hl, L.sunDir.z / hl);
     const night = THREE.MathUtils.smoothstep(-sy, -0.02, 0.2);
@@ -483,7 +496,7 @@ export class Sky {
     // quanto do sol passa
     const sunVis = 1 - Math.min(0.97, Math.max(0, (w.cover - 0.25) / 0.7) * Math.min(1.2, w.density) * 0.85 + w.storm * 0.2);
     L.sunVis = sunVis;
-    const T = this.atmo.sunTrans;
+    const T = this.transS;
     const dayK = THREE.MathUtils.smoothstep(sy, -0.06, 0.02);
     (u.uSunDisc.value as THREE.Color).copy(T).multiplyScalar(60 * this.exposure * dayK);
     (u.uSunGlow.value as THREE.Color).copy(T).multiplyScalar(2.2 * this.exposure * dayK * (0.25 + 0.75 * sunVis) * Math.min(2.2, 0.6 + w.haze * 0.4));
@@ -507,7 +520,7 @@ export class Sky {
       L.sunIntensity = moonI;
     }
     // ambiente: irradiância do céu + piso de noite (criança precisa enxergar)
-    const irr = this.atmo.skyIrr;
+    const irr = this.irrS;
     _c.copy(irr).multiplyScalar(this.exposure * 4.2);
     _c.r += 0.05 * night + 0.02;
     _c.g += 0.075 * night + 0.02;
@@ -519,14 +532,15 @@ export class Sky {
     // dessatura um pouco (céu azul puro deixa a sombra azul demais)
     const lg = lum(L.skyColor);
     L.skyColor.lerp(_c.setRGB(lg, lg, lg), 0.35);
-    L.hemiIntensity = (Math.min(1.6, mA * 1.25) + this.flashK * 1.5) * this.ambScale;
+    L.hemiIntensity = (Math.min(2.1, mA * 1.25) + this.flashK * 1.5) * this.ambScale;
     L.groundColor.copy(this.ground).multiplyScalar(0.45 + 0.5 * dayK * sunVis).lerp(L.skyColor, 0.25);
     // névoa: céu no horizonte do lado para onde a câmera olha
     _v.set(this.fwd.x, 0.045, this.fwd.z);
     if (_v.lengthSq() < 0.01) _v.set(1, 0.045, 0);
     _v.normalize();
-    this.atmo.sample(_v, u.uSunAz.value.x, u.uSunAz.value.y, L.fogColor);
-    L.fogColor.lerp(this.atmo.horizon, 0.45).multiplyScalar(this.exposure);
+    this.atmo.sample(_v, u.uSunAz.value.x, u.uSunAz.value.y, _c);
+    this.fogS.lerp(_c, sm);
+    L.fogColor.copy(this.fogS).lerp(this.horS, 0.45).multiplyScalar(this.exposure);
     L.fogColor.r += (u.uNightHor.value as THREE.Color).r * u.uNight.value;
     L.fogColor.g += (u.uNightHor.value as THREE.Color).g * u.uNight.value;
     L.fogColor.b += (u.uNightHor.value as THREE.Color).b * u.uNight.value;
@@ -537,9 +551,9 @@ export class Sky {
     L.fogColor.r += this.flashK * 0.25;
     L.fogColor.g += this.flashK * 0.28;
     L.fogColor.b += this.flashK * 0.35;
-    L.fogDensity = this.fogBase * (1 + (w.haze - 1) * 0.22) + w.fog * 0.03 + w.rain * 0.004 + w.snow * 0.008 + w.dust * 0.02;
-    L.zenith.copy(this.atmo.zenith).multiplyScalar(this.exposure).add(_c.copy(u.uNightZen.value as THREE.Color).multiplyScalar(u.uNight.value));
-    L.horizon.copy(this.atmo.horizon).multiplyScalar(this.exposure).add(_c.copy(u.uNightHor.value as THREE.Color).multiplyScalar(u.uNight.value));
+    L.fogDensity = this.fogBase * (1 + (w.haze - 1) * 0.22) + w.fog * 0.03 + w.rain * 0.004 + w.snow * 0.004 + w.dust * 0.02;
+    L.zenith.copy(this.zenS).multiplyScalar(this.exposure).add(_c.copy(u.uNightZen.value as THREE.Color).multiplyScalar(u.uNight.value));
+    L.horizon.copy(this.horS).multiplyScalar(this.exposure).add(_c.copy(u.uNightHor.value as THREE.Color).multiplyScalar(u.uNight.value));
     (u.uGround.value as THREE.Color).copy(L.fogColor).lerp(_c.copy(this.ground).multiplyScalar(0.25 + 0.6 * dayK), 0.5);
     // nuvens: cor iluminada e cor de sombra
     u.uCover.value = w.cover;

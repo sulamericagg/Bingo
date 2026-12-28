@@ -246,7 +246,7 @@ export class Post {
     this.vignette = o.vignette ?? 0.28;
     this.motionBlur = o.motionBlur ?? 0.55;
     this.dynamic = o.dynamic ?? true;
-    this.bloomThreshold = o.bloomThreshold ?? 1.0;
+    this.bloomThreshold = o.bloomThreshold ?? 2.0;
     this.softScene = this.enabled && q.softParticles ? new THREE.Scene() : null;
     const soft = this.softScene ? 1 : 0;
     const g = new THREE.BufferGeometry();
@@ -254,7 +254,7 @@ export class Post {
     const mk = (fs: string, uniforms: Record<string, THREE.IUniform>, defines: Record<string, number> = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, defines, depthTest: false, depthWrite: false, toneMapped: false });
     // sem float o alvo é RGBA8 linear (satura em 1): o bloom usa um limiar mais baixo
     const gain = 1;
-    this.mPre = mk(PREFILTER_FS, { tScene: { value: null }, tPart: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: this.bloomThreshold }, uKnee: { value: 0.4 }, uGain: { value: gain } }, { SOFT: soft });
+    this.mPre = mk(PREFILTER_FS, { tScene: { value: null }, tPart: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: this.bloomThreshold }, uKnee: { value: 0.5 }, uGain: { value: gain } }, { SOFT: soft });
     this.mDown = mk(DOWN_FS, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.mUp = mk(UP_FS, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uWeight: { value: 1 } });
     this.mUp.blending = THREE.AdditiveBlending;

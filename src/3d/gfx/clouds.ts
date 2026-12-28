@@ -81,12 +81,12 @@ float density(vec3 p, float h, bool detail){
   float base = texture(uNoise3, q).r;
   // perfil vertical: base chata, topo redondo; tempestade é mais alta e maciça
   float prof = smoothstep(0.0, 0.1, hf) * smoothstep(1.0, mix(0.35, 0.6, uStorm), hf);
-  float th = mix(0.92, 0.1, clamp(cov, 0.0, 1.0));
+  float th = mix(0.9, 0.3, clamp(cov, 0.0, 1.0));
   float d = (base * (0.55 + 0.45 * prof) - th) / (1.0 - th) * prof;
   if (d <= 0.0) return 0.0;
   if (detail) {
     float e = texture(uNoise3, q * 4.3 + vec3(w.x * 0.5, 0.0, 0.0)).g;
-    d -= (1.0 - e) * 0.32 * (1.0 - d);
+    d -= (1.0 - e) * 0.4 * (1.0 - d);
   }
   return max(d, 0.0) * uCloudDensity;
 }
@@ -144,11 +144,13 @@ void main(){
           ls *= 1.8;
         }
         float sig = dn * 7.0;
-        float Tl = exp(-od * 5.0);
+        // extinção em direção ao sol + piso de espalhamento múltiplo (o miolo não fica preto)
+        float Tl = max(exp(-od * 8.0), exp(-od * 2.0) * 0.22);
         // "pó de açúcar": bordas viradas para o sol mais escuras, miolo claro
         float powder = 1.0 - exp(-od * 10.0 - dn * 2.0);
         float hf = clamp((h - H0) / (H1 - H0), 0.0, 1.0);
-        vec3 amb = mix(uCloudShade * 0.62, uCloudShade * 1.15 + uCloudLit * 0.12, hf);
+        // base cinzenta, topo claro: é o que dá volume olhando de baixo
+        vec3 amb = mix(uCloudShade * 0.4, uCloudShade * 1.1 + uCloudLit * 0.1, hf * hf * (3.0 - 2.0 * hf));
         vec3 S = (uCloudLit * Tl * mix(0.55, 1.0, powder) * ph * 1.25 + amb);
         S += uSunGlow * pow(max(cosT, 0.0), 8.0) * Tl * 0.35;
         float Ts = exp(-sig * dt);

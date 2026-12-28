@@ -325,7 +325,7 @@ const SPEC: Record<PbrKind, { bump: number; gen: Gen }> = {
   },
 };
 
-function tex(d: Uint8Array, n: number, srgb: boolean, aniso: number): THREE.DataTexture {
+function tex(d: Uint8Array<ArrayBuffer>, n: number, srgb: boolean, aniso: number): THREE.DataTexture {
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -342,7 +342,7 @@ const lowCache = new Map<string, THREE.DataTexture>();
 /** quanto tempo (ms) a geração de cada mapa levou (telemetria/QA) */
 export const pbrBakeMs: Record<string, number> = {};
 
-function bake(kind: PbrKind, n: number): { col: Uint8Array; nor: Uint8Array; orm: Uint8Array; low: Uint8Array } {
+function bake(kind: PbrKind, n: number): { col: Uint8Array<ArrayBuffer>; nor: Uint8Array<ArrayBuffer>; orm: Uint8Array<ArrayBuffer>; low: Uint8Array<ArrayBuffer> } {
   const spec = SPEC[kind];
   const px: Px = { r: 0, g: 0, b: 0, h: 0, ro: 0.8, me: 0 };
   const H = new Float32Array(n * n);
@@ -441,29 +441,42 @@ export interface PbrOptions {
   cheap?: boolean;
 }
 
-function rep<T extends THREE.Texture>(t: T, r: number | [number, number] | undefined): T {
+/** clone com `repeat` próprio: compartilha a imagem (um upload só na GPU). Entra em `own` para morrer junto com o material. */
+function rep<T extends THREE.Texture>(t: T, r: number | [number, number] | undefined, own: THREE.Texture[]): T {
   if (r === undefined || r === 1) return t;
-  // clone compartilha a imagem (um upload só na GPU), mas tem repeat próprio
   const c = t.clone() as T;
   if (typeof r === 'number') c.repeat.set(r, r);
   else c.repeat.set(r[0], r[1]);
   c.needsUpdate = true;
+  own.push(c);
   return c;
 }
+function ownTextures(m: THREE.Material, own: THREE.Texture[]): void {
+  if (!own.length) return;
+  m.addEventListener('dispose', () => {
+    for (const t of own) t.dispose();
+    own.length = 0;
+  });
+}
 
-/** Material pronto para o nível: Standard com 3 mapas (Médio/Alto) ou Lambert com albedo assado (Mínimo/Baixo). */
+/**
+ * Material pronto para o nível: Standard com 3 mapas (Médio/Alto) ou Lambert com albedo assado (Mínimo/Baixo).
+ * As texturas ficam no cache do módulo (`disposePbr()` solta); `material.dispose()` solta o que é só dele.
+ */
 export function pbrMaterial(kind: PbrKind, q: GfxQ, o: PbrOptions = {}): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial {
   const size = o.size ?? q.texSize;
+  const own: THREE.Texture[] = [];
   if (!q.pbr || o.cheap) {
-    const m = new THREE.MeshLambertMaterial({ map: rep(pbrLowTexture(kind, Math.min(size, 128)), o.repeat), color: o.color ?? 0xffffff, vertexColors: !!o.vertexColors, side: o.side ?? THREE.FrontSide });
+    const m = new THREE.MeshLambertMaterial({ map: rep(pbrLowTexture(kind, Math.min(size, 128)), o.repeat, own), color: o.color ?? 0xffffff, vertexColors: !!o.vertexColors, side: o.side ?? THREE.FrontSide });
     m.name = 'gfx-' + kind;
+    ownTextures(m, own);
     return m;
   }
   const t = pbrTextures(kind, size, q.anisotropy);
-  const orm = rep(t.ormMap, o.repeat);
+  const orm = rep(t.ormMap, o.repeat, own);
   const m = new THREE.MeshStandardMaterial({
-    map: rep(t.map, o.repeat),
-    normalMap: rep(t.normalMap, o.repeat),
+    map: rep(t.map, o.repeat, own),
+    normalMap: rep(t.normalMap, o.repeat, own),
     roughnessMap: orm,
     metalnessMap: orm,
     aoMap: orm,
@@ -476,6 +489,7 @@ export function pbrMaterial(kind: PbrKind, q: GfxQ, o: PbrOptions = {}): THREE.M
   });
   m.normalScale.setScalar(o.normalScale ?? 1);
   m.name = 'gfx-' + kind;
+  ownTextures(m, own);
   return m;
 }
 

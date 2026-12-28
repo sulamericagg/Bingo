@@ -567,9 +567,9 @@ export class Water {
       const ring = new THREE.RingGeometry(0.001, o.radius ?? 10, Math.max(16, seg * 2), Math.max(2, Math.round(seg / 3)));
       ring.rotateX(-Math.PI / 2);
       g.dispose();
-      return new Water(ring, q, sky, { look: 'water', rough: 0.45, amplitude: 0.12, depth: 4, ...o }, o.waves ?? Math.min(3, q.waterWaves), false);
+      return new Water(ring, q, sky, { look: 'water', rough: 0.45, amplitude: 0.12, depth: 4, shore: 0.22, ...o }, o.waves ?? Math.min(3, q.waterWaves), false);
     }
-    return new Water(g, q, sky, { look: 'water', rough: 0.45, amplitude: 0.12, depth: 4, ...o }, o.waves ?? Math.min(3, q.waterWaves), false);
+    return new Water(g, q, sky, { look: 'water', rough: 0.45, amplitude: 0.12, depth: 4, shore: 0.22, ...o }, o.waves ?? Math.min(3, q.waterWaves), false);
   }
 
   /** Rio: fita de largura `width` seguindo `path` (y de cada ponto = nível da água ali). */
@@ -707,6 +707,11 @@ export class Water {
     this.material.dispose();
     this.depthTex?.dispose();
   }
+}
+/** solta os mapas de normal em cache (ao fechar o último jogo que usa água) */
+export function disposeWater(): void {
+  for (const t of nrmCache.values()) t.dispose();
+  nrmCache.clear();
 }
 /** avança o relógio compartilhado dos fluidos animados (lava) quando não há `env` */
 export function tickFluids(dt: number): void {

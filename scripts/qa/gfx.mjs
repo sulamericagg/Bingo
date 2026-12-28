@@ -1,0 +1,182 @@
+// QA do módulo gráfico (src/3d/gfx) pela página dev-gfx.html.
+//   npx vite --port 5401 --strictPort            (a demo é página de dev: não entra no vite build)
+//   QA_URL=http://127.0.0.1:5401/ node scripts/qa/gfx.mjs [níveis=0,1,2,3] [grupos=sky,clouds,mats,geo,fx,water,post,alt]
+// Em cada nível: abre a demo, confere erros de console/shader e gl.getError, tira prints
+// (céu em 4 horas, nuvens, materiais, geometria, partículas, água, motion blur) e mede
+// chamadas de desenho, triângulos, passes e texturas. Também exercita os caminhos sem
+// alvo float (?gfxnofloat) e sem textura 3D (?gfxno3d), e confere o dispose (sem vazamento).
+// Sai com código 1 se houver erro. Relatório: <QA_SHOTS>/gfx-report.json + folhas gfx-*.png.
+import * as q from './lib.mjs';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const tiers = (process.argv[2] || '0,1,2,3').split(',').map(Number);
+const groups = (process.argv[3] || 'sky,clouds,mats,geo,fx,water,post,alt').split(',');
+const W = 844, H = 390;
+mkdirSync(q.SHOTS, { recursive: true });
+const BASE = q.URL.replace(/\/?$/, '/') + 'dev-gfx.html';
+const TIER_NAME = ['minimo', 'baixo', 'medio', 'alto'];
+const report = { url: BASE, size: [W, H], tiers: {}, alt: {}, errors: [] };
+const files = {}; // grupo -> [{ label, path }]
+const add = (g, label, path) => (files[g] ||= []).push({ label, path });
+
+async function openDemo(query) {
+  const { ctx, page, errs, warns } = await q.open('land844', { url: BASE, q: `&ui=0${query}`, fresh: true, gl: false });
+  await page.waitForFunction(() => window.__gfx && window.__gfx.ready, null, { timeout: 120000 });
+  await page.evaluate(() => window.__gfx.freeze(true));
+  return { ctx, page, errs, warns };
+}
+/** Põe hora/clima/vista na hora, avança n quadros e tira o print. */
+async function snap(page, name, o = {}) {
+  const stats = await page.evaluate((o) => {
+    const g = window.__gfx;
+    if (o.view) g.setView(o.view);
+    if (o.hour != null) g.env.setTime(o.hour, 0);
+    if (o.weather) g.env.setWeather(o.weather, 0);
+    if (o.fx) g.env.particles.setWeather(o.fx);
+    g.setSpin(!!o.spin);
+    g.advance(o.frames ?? 14, o.dt ?? 1 / 30);
+    return g.stats();
+  }, o);
+  const path = join(q.SHOTS, `gfx-${name}.png`);
+  await page.screenshot({ path });
+  return { stats, path };
+}
+const brief = (s) => ({ calls: s.calls, triangles: s.triangles, passes: s.passes, textures: s.textures, geometries: s.geometries, programs: s.programs, clouds: s.clouds, scene: [s.post.width, s.post.height], particles: s.particles, gl: s.gl });
+
+async function runTier(t) {
+  const tn = `t${t}`;
+  const { ctx, page, errs, warns } = await openDemo(`&tier=${t}&hour=10.5&weather=fair`);
+  const R = (report.tiers[t] = { name: TIER_NAME[t], views: {}, errs, warns: warns.slice(0, 12) });
+  const take = async (group, label, name, o) => {
+    const r = await snap(page, `${tn}-${name}`, o);
+    R.views[name] = brief(r.stats);
+    add(group, `${TIER_NAME[t]} · ${label}`, r.path);
+    add(`tier${t}`, label, r.path);
+  };
+  R.bakeMs = await page.evaluate(() => Object.values(window.__gfx.pbrBakeMs).reduce((a, b) => a + b, 0));
+  if (groups.includes('sky')) {
+    await take('sky', '6h20', 'sky-06', { view: 'sky', hour: 6.33, weather: 'fair' });
+    await take('sky', '12h', 'sky-12', { view: 'sky', hour: 12, weather: 'fair' });
+    await take('sky', '17h50', 'sky-18', { view: 'sky', hour: 17.85, weather: 'fair' });
+    await take('sky', '22h30', 'sky-22', { view: 'sky', hour: 22.5, weather: 'clear' });
+  }
+  if (groups.includes('clouds')) {
+    await take('clouds', 'nublado 15h', 'cl-cloudy', { view: 'sky', hour: 15, weather: 'cloudy', frames: 20 });
+    await take('clouds', 'tempestade', 'cl-storm', { view: 'sky', hour: 14, weather: 'storm', frames: 20 });
+    await take('clouds', 'pôr do sol nublado', 'cl-sunset', { view: 'sky', hour: 17.6, weather: 'cloudy', frames: 20 });
+    await take('clouds', 'neve', 'cl-snow', { view: 'all', hour: 11, weather: 'snow', frames: 40 });
+  }
+  if (groups.includes('mats')) await take('mats', 'materiais 10h', 'mats', { view: 'mats', hour: 10.5, weather: 'fair' });
+  if (groups.includes('geo')) await take('geo', 'geometria 15h', 'geo', { view: 'geo', hour: 15.5, weather: 'fair' });
+  if (groups.includes('fx')) {
+    await take('fx', 'partículas 17h', 'fx', { view: 'fx', hour: 17.2, weather: 'fair', frames: 90 });
+    await take('fx', 'chuva', 'fx-rain', { view: 'fx', hour: 14, weather: 'rain', frames: 50 });
+    await take('fx', 'noite + folhas + brasas', 'fx-night', { view: 'fx', hour: 21, weather: 'clear', frames: 50, fx: { leaves: 1, embers: 1 } });
+  }
+  if (groups.includes('water')) {
+    await take('water', 'água 10h', 'water', { view: 'water', hour: 10, weather: 'fair', frames: 20 });
+    await take('water', 'visão geral pôr do sol', 'all-sunset', { view: 'all', hour: 17.7, weather: 'fair', frames: 20 });
+    await take('water', 'visão geral 13h', 'all', { view: 'all', hour: 13, weather: 'fair', frames: 20 });
+  }
+  if (groups.includes('post')) {
+    await take('post', 'câmera girando (motion blur só no alto)', 'spin', { view: 'mats', hour: 16, weather: 'fair', frames: 8, spin: true, dt: 1 / 30 });
+    R.motionBlur = await page.evaluate(() => window.__gfx.env.post.motionBlurActive);
+  }
+  // nada muda de repente: (a) clima limpo → tempestade em 6 s, quadro a quadro (30 fps); (b) o dia inteiro em passos de 0,02 h.
+  // Mede o maior salto por passo na cor da névoa e na força das luzes.
+  R.transition = await page.evaluate(() => {
+    const g = window.__gfx;
+    const e = g.env;
+    g.setSpin(false);
+    const read = () => [e.fog.color.r, e.fog.color.g, e.fog.color.b, e.sun.intensity * 0.5, e.hemi.intensity * 0.5];
+    const run = (n, stepFn) => {
+      let prev = read();
+      let max = 0;
+      for (let i = 0; i < n; i++) {
+        stepFn(i);
+        const v = read();
+        max = Math.max(max, ...v.map((x, k) => Math.abs(x - prev[k])));
+        prev = v;
+      }
+      return +max.toFixed(4);
+    };
+    e.setTime(13, 0);
+    e.setWeather('clear', 0);
+    g.advance(3);
+    e.setWeather('storm', 6);
+    const weather = run(200, () => e.update(1 / 30));
+    e.setWeather('fair', 0);
+    e.setTime(0, 0);
+    g.advance(2);
+    const day = run(1200, (i) => { e.setTime(((i + 1) * 0.02) % 24, 0); e.update(0.016); });
+    return { weather, day, lutRebuilds: g.stats().lutRebuilds };
+  });
+  if (R.transition.weather > 0.04 || R.transition.day > 0.12) errs.push(`céu muda de repente: salto ${JSON.stringify(R.transition)}`);
+  R.end = await page.evaluate(() => {
+    const g = window.__gfx;
+    const before = { textures: g.renderer.info.memory.textures, geometries: g.renderer.info.memory.geometries };
+    const after = g.dispose();
+    return { before, afterDispose: after };
+  });
+  if (R.end.afterDispose.textures > 0 || R.end.afterDispose.geometries > 0) errs.push(`vazamento depois do dispose: ${JSON.stringify(R.end.afterDispose)}`);
+  console.log(`nível ${t} (${TIER_NAME[t]}): erros=${errs.length} avisos=${warns.length} assar PBR=${R.bakeMs?.toFixed?.(0)}ms salto máx. clima=${R.transition.weather} dia=${R.transition.day} dispose: tex ${R.end.before.textures}→${R.end.afterDispose.textures} geo ${R.end.before.geometries}→${R.end.afterDispose.geometries}`);
+  for (const [k, v] of Object.entries(R.views)) console.log(`   ${k.padEnd(12)} ${String(v.calls).padStart(4)} desenhos ${String(Math.round(v.triangles / 1000)).padStart(5)}k tri ${v.passes} passes ${v.textures} tex gl=${v.gl}`);
+  for (const e of errs) report.errors.push(`t${t}: ${e}`);
+  await ctx.close();
+}
+
+async function runAlt(key, query, label) {
+  const { ctx, page, errs, warns } = await openDemo(query);
+  const a = await snap(page, `alt-${key}-sky`, { view: 'sky', hour: 16.5, weather: 'cloudy', frames: 20 });
+  const b = await snap(page, `alt-${key}-fx`, { view: 'fx', hour: 17.2, weather: 'fair', frames: 60 });
+  report.alt[key] = { query, sky: brief(a.stats), fx: brief(b.stats), errs, warns: warns.slice(0, 8) };
+  add('alt', `${label} · céu`, a.path);
+  add('alt', `${label} · partículas`, b.path);
+  console.log(`alternativo ${key}: erros=${errs.length} nuvens=${a.stats.clouds.mode} gl=${a.stats.gl}`);
+  for (const e of errs) report.errors.push(`${key}: ${e}`);
+  await ctx.close();
+}
+
+/** Junta prints numa folha só (grade com legenda). */
+async function sheet(name, items, cols, cw = 560) {
+  if (!items?.length) return null;
+  const b = await q.getBrowser();
+  const page = await b.newPage({ viewport: { width: cols * (cw + 8) + 8, height: 200 }, deviceScaleFactor: 1 });
+  const cells = items.map((it) => `<figure><img src="data:image/png;base64,${readFileSync(it.path).toString('base64')}"><figcaption>${it.label}</figcaption></figure>`).join('');
+  await page.setContent(`<style>body{margin:0;padding:8px;background:#14122a;display:grid;align-content:start;grid-template-columns:repeat(${cols},${cw}px);gap:8px;font:600 15px system-ui;color:#fff}figure{margin:0;position:relative}img{width:${cw}px;display:block;border-radius:6px}figcaption{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);padding:2px 8px;border-radius:6px}</style>${cells}`);
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+  const path = join(q.SHOTS, `gfx-${name}.png`);
+  await page.screenshot({ path, fullPage: true });
+  await page.close();
+  return path;
+}
+
+(async () => {
+  for (const t of tiers) await runTier(t);
+  if (groups.includes('alt')) {
+    await runAlt('nofloat', '&tier=3&gfxnofloat', 'alto sem alvo float');
+    await runAlt('no3d', '&tier=3&gfxno3d', 'alto sem textura 3D');
+    await runAlt('nomb', '&tier=3&mb=0', 'alto sem motion blur');
+  }
+  const sheets = {};
+  const order = { sky: 4, clouds: 4, mats: 2, geo: 2, fx: 3, water: 3, post: 2, alt: 2 };
+  const CW = { 4: 420, 3: 500, 2: 620 };
+  for (const [g, cols] of Object.entries(order)) {
+    const p = await sheet(`folha-${g}`, files[g], cols, CW[cols]);
+    if (p) sheets[g] = p;
+  }
+  report.sheets = sheets;
+  q.writeJSON('gfx-report.json', report);
+  await q.closeBrowser();
+  console.log('folhas:', Object.values(sheets).join('\n        '));
+  if (report.errors.length) {
+    console.log(`\nERROS (${report.errors.length}):\n` + report.errors.slice(0, 30).join('\n'));
+    process.exit(1);
+  }
+  console.log('GFX: sem erros');
+})().catch(async (e) => {
+  console.error(e);
+  await q.closeBrowser();
+  process.exit(1);
+});

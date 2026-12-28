@@ -126,7 +126,7 @@ export function worley2(x: number, y: number, per = 0, seed = 0, out: [number, n
 }
 
 /* ------------------------------ texturas ------------------------------ */
-function dataTex(d: Uint8Array, n: number, srgb = false, mips = true): THREE.DataTexture {
+function dataTex(d: Uint8Array<ArrayBuffer>, n: number, srgb = false, mips = true): THREE.DataTexture {
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
