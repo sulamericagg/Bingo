@@ -141,7 +141,7 @@ export function conceptById(id: string): Concept | undefined {
 }
 
 /** variantes faladas de uma palavra: plural, diminutivo, aumentativo, gênero. [palavra, fator de tamanho] */
-function variants(w: string, gender = true): [string, number][] {
+export function variants(w: string, gender = true): [string, number][] {
   const out: [string, number][] = [[w, 1]];
   const add = (x: string, k = 1) => x.length >= 2 && !out.some((o) => o[0] === x) && out.push([x, k]);
   if (w.endsWith('oes') || w.endsWith('aes')) add(w.slice(0, -3) + 'ao');
@@ -218,6 +218,12 @@ function adjKey(w: string): string {
 function isVocab(w: string): boolean {
   w = adjKey(w);
   return w in PATTERN || MOOD.has(w) || w in SIZE || w in SHAPE || w in MATS || w in SPEED || w in COUNT || w in COLOR_WORDS || w in VERBS || w in AMMO || w in CONN || w in ACC || RAINBOW.has(w) || FILLER.has(w);
+}
+
+let CONHECIDAS: Set<string> | null = null;
+/** tudo que não é substantivo do catálogo mas a frase entende (adjetivos, verbos, ligações, enchimento) */
+export function palavrasConhecidas(): Set<string> {
+  return (CONHECIDAS ??= new Set([...[PATTERN, SIZE, SHAPE, MATS, SPEED, COUNT, COLOR_WORDS, VERBS, AMMO, CONN, ACC].flatMap((o) => Object.keys(o)), ...MOOD, ...RAINBOW, ...FILLER].filter((w) => /^[a-z0-9]+$/.test(w))));
 }
 
 /* ================================ acessórios ("com X") ================================ */
