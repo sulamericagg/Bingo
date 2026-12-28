@@ -4338,6 +4338,8 @@ export default {
   "gfx.autoNow": "Auto ({tier})",
   "gfx.battery": "Battery saver",
   "gfx.batteryHint": "Limits to 30 frames per second",
+  "gfx.motionBlur": "Motion blur",
+  "gfx.motionBlurHint": "High level only. Turn off if it makes you dizzy",
   "gfx.recommended": "Recommended: {tier}",
   "gfx.retest": "Test my device again",
   "gfx.thisDevice": "This device",

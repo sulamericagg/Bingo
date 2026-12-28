@@ -4338,6 +4338,8 @@ export default {
   "gfx.autoNow": "Otomatik ({tier})",
   "gfx.battery": "Pil tasarrufu",
   "gfx.batteryHint": "Saniyede 30 kareyle sınırlar",
+  "gfx.motionBlur": "Hareket bulanıklığı",
+  "gfx.motionBlurHint": "Yalnızca Yüksek seviyede. Başın dönerse kapat",
   "gfx.recommended": "Önerilen: {tier}",
   "gfx.retest": "Cihazımı yeniden test et",
   "gfx.thisDevice": "Bu cihaz",

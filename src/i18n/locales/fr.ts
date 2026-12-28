@@ -4338,6 +4338,8 @@ export default {
   "gfx.autoNow": "Auto ({tier})",
   "gfx.battery": "Économie de batterie",
   "gfx.batteryHint": "Limite à 30 images par seconde",
+  "gfx.motionBlur": "Flou de mouvement",
+  "gfx.motionBlurHint": "Niveau Élevé seulement. Désactive-le si ça donne le tournis",
   "gfx.recommended": "Recommandé : {tier}",
   "gfx.retest": "Tester mon appareil à nouveau",
   "gfx.thisDevice": "Cet appareil",
