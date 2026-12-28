@@ -1,4 +1,5 @@
 /* COZINHA MALUCA — progresso (localStorage 'bw-cozinha', aditivo e tolerante). */
+import { rico } from '../../core/teste';
 import { emptyUps, type Role, type UpId } from './data';
 
 export interface CzSave {
@@ -55,6 +56,7 @@ export function czSave(): CzSave {
   } catch {
     /* save corrompido: começa de novo */
   }
+  s.cash = rico(s.cash);
   cache = s;
   return s;
 }

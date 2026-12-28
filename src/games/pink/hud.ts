@@ -1,10 +1,11 @@
 /* ============================================================
- *  BLOOP PINK — HUD (DOM). Padrão Minecraft mobile: topo (pausa, dinheiro, dia,
- *  nível, abrir/fechar loja, tablet, câmera), barra de itens no meio embaixo com
- *  medidores em cima, botões grandes à direita (USAR contextual, CORRER, SOLTAR),
- *  mira + dica, balões de fala dos clientes, faixas e números voando.
+ *  BLOOP PINK — HUD (DOM), com as peças do kit src/ui/hud3d (docs/PADRAO-VISUAL.md §4).
+ *  Em cima só três blocos: pausa · placa da loja (dinheiro, hora, nível; tocar abre as metas) ·
+ *  plaquinha da porta com tablet e câmera. Embaixo a barra de itens; à direita USAR, CORRER,
+ *  SOLTAR. Medidores e botões que não servem agora somem. O meio da tela é da mira.
  * ============================================================ */
 import { t } from '../../i18n';
+import { ensureHudDefs } from '../../ui/hud3d';
 import { bindButton, type BoundButton } from '../../ui/touch';
 import { ic } from './icons';
 
@@ -52,38 +53,43 @@ export class Hud {
       <div class="pk-bubbles"></div>
       <div class="pk-flash"></div>
       <div class="pk-top">
-        <button class="pk-ib" data-a="pause" aria-label="${esc(t('pink.pause', 'Pausa'))}">${ic('pause', 24)}</button>
-        <div class="pk-chip money pk-pe">${ic('coin', 24)}<span></span></div>
-        <div class="pk-chip pk-day pk-pe"><span class="i"></span><span class="tx"></span></div>
-        <div class="pk-chip pk-lvl pk-pe">${ic('star', 24)}<span></span><i><b></b></i></div>
+        <button class="h3-b sm pk-pause" data-a="pause" aria-label="${esc(t('pink.pause', 'Pausa'))}">${ic('pause', 28)}</button>
+        <button class="h3-cap pk-cap" data-a="goals" aria-label="${esc(t('pink.goals', 'Metas'))}">
+          <span class="money">${ic('coin', 28)}<b></b></span>
+          <span class="pk-day"><i class="i"></i><b class="tx"></b></span>
+          <span class="pk-lvl">${ic('star', 28)}<b></b><i class="xp"><u></u></i></span>
+        </button>
         <div class="pk-sp"></div>
-        <button class="pk-open closed" data-a="open"></button>
-        <button class="pk-ib" data-a="tablet" aria-label="${esc(t('pink.tablet', 'Tablet'))}">${ic('tablet', 28)}</button>
+        <div class="pk-right">
+          <button class="pk-open closed" data-a="open"></button>
+          <button class="h3-b sm pk-tabb" data-a="tablet" aria-label="${esc(t('pink.tablet', 'Tablet'))}">${ic('tablet', 32)}</button>
+        </div>
       </div>
-      <button class="pk-gbtn" data-a="goals" aria-label="${esc(t('pink.goals', 'Metas'))}">${ic('goal', 26)}</button>
       <div class="pk-goal pk-pe mini"></div>
       <div class="pk-combo" hidden>${ic('combo', 22)}<span></span></div>
       <div class="pk-ret"></div>
-      <div class="pk-hint"></div>
-      <div class="pk-banner"></div>
+      <div class="pk-hint h3-tag"></div>
+      <div class="pk-banner h3-tag" role="status"></div>
       <div class="pk-bot">
         <div class="pk-meters">
-          <div class="pk-meter" data-m="beauty">${ic('sparkle', 16)}<i><b></b></i></div>
-          <div class="pk-meter" data-m="clean">${ic('mop', 16)}<i><b></b></i></div>
-          <div class="pk-meter" data-m="stock">${ic('shelf', 16)}<i><b></b></i></div>
+          <div class="h3-m" data-m="beauty" hidden>${ic('sparkle', 22)}</div>
+          <div class="h3-m" data-m="clean" hidden>${ic('mop', 22)}</div>
+          <div class="h3-m" data-m="stock" hidden>${ic('shelf', 22)}</div>
         </div>
         <div class="pk-hot pk-pe"></div>
       </div>
-      <button class="pk-btn pk-act2" data-a="act2" hidden></button>
-      <button class="pk-btn pk-drop" data-a="drop" aria-label="${esc(t('pink.drop', 'Soltar'))}" hidden>${ic('drop', 30)}<small>${esc(t('pink.drop', 'Soltar'))}</small></button>
-      <button class="pk-btn pk-run" data-a="run" aria-label="${esc(t('pink.run', 'Correr'))}">${ic('run', 32)}</button>
-      <button class="pk-btn pk-use" data-a="use"></button>
-      <button class="pk-btn pk-rot" data-a="rot" aria-label="${esc(t('pink.rotate', 'Girar'))}" hidden>${ic('rotate', 30)}</button>
-      <button class="pk-btn pk-cancel" data-a="cancel" aria-label="${esc(t('pink.cancel', 'Cancelar'))}" hidden>${ic('close', 30)}</button>
+      <button class="h3-b pk-btn pk-act2 green" data-a="act2" hidden></button>
+      <button class="h3-b pk-btn pk-drop" data-a="drop" aria-label="${esc(t('pink.drop', 'Soltar'))}" hidden>${ic('drop', 38)}</button>
+      <button class="h3-b pk-btn pk-run blue" data-a="run" aria-label="${esc(t('pink.run', 'Correr'))}">${ic('run', 40)}</button>
+      <button class="h3-b big pk-btn pk-use amber" data-a="use"></button>
+      <button class="h3-b pk-btn pk-rot blue" data-a="rot" aria-label="${esc(t('pink.rotate', 'Girar'))}" hidden>${ic('rotate', 38)}</button>
+      <button class="h3-b pk-btn pk-cancel red" data-a="cancel" aria-label="${esc(t('pink.cancel', 'Cancelar'))}" hidden>${ic('close', 36)}</button>
       <div class="pk-fade"></div>`;
     root.appendChild(d);
     this.el = d;
-    this.top = this.q('.pk-top');
+    ensureHudDefs();
+    root.classList.add('h3-root');
+    this.top = this.q('.pk-right');
     this.bubLayer = this.q('.pk-bubbles');
     const b = (sel: string, o: Parameters<typeof bindButton>[1]) => this.binds.push(bindButton(this.q(sel), o));
     b('[data-a=pause]', { onPress: () => cb.pause() });
@@ -109,27 +115,26 @@ export class Hud {
     this.keys[k] = v;
     f();
   }
-  /** Bloops na loja (grupo): chip com o número; null/1 some */
+  /** Bloops na loja (grupo): mais uma casa na placa; null/1 some */
   players(n: number | null): void {
-    let c = this.el.querySelector('.pk-chip.pk-pl') as HTMLElement | null;
+    let c = this.el.querySelector('.pk-cap .pk-pl') as HTMLElement | null;
     if (!n || n < 1) {
       c?.remove();
       return;
     }
     if (!c) {
-      c = document.createElement('div');
-      c.className = 'pk-chip pk-pl pk-pe';
-      c.setAttribute('role', 'status');
+      c = document.createElement('span');
+      c.className = 'pk-pl';
       this.q('.pk-lvl').after(c);
     }
-    c.innerHTML = `${ic('people', 22)}<span>${n}</span>`;
+    c.innerHTML = `${ic('people', 26)}<b>${n}</b>`;
     c.setAttribute('aria-label', t('pink.net.inStore', '{n} na loja', { n }));
   }
   /** conta no banco + dinheiro vivo no caixa (só aparece quando tem) */
   money(txt: string, bump = false, till = ''): void {
     this.once('money', txt + '|' + till, () => {
-      const c = this.q('.pk-chip.money');
-      (c.querySelector('span') as HTMLElement).textContent = txt;
+      const c = this.q('.pk-cap .money');
+      (c.querySelector('b') as HTMLElement).textContent = txt;
       let tl = c.querySelector('.till') as HTMLElement | null;
       if (!till) tl?.remove();
       else {
@@ -138,7 +143,7 @@ export class Hud {
           tl.className = 'till';
           c.appendChild(tl);
         }
-        tl.innerHTML = `${ic('note', 18)}${esc(till)}`;
+        tl.innerHTML = `${ic('register', 20)}${esc(till)}`;
       }
       if (bump) {
         c.classList.remove('bump');
@@ -150,15 +155,15 @@ export class Hud {
   day(icon: string, txt: string, season: string): void {
     this.once('day', icon + txt + season, () => {
       const c = this.q('.pk-day');
-      (c.querySelector('.i') as HTMLElement).innerHTML = ic(icon, 22);
-      (c.querySelector('.tx') as HTMLElement).innerHTML = esc(txt) + (season ? `<span class="season">${esc(season)}</span>` : '');
+      (c.querySelector('.i') as HTMLElement).innerHTML = ic(icon, 26);
+      (c.querySelector('.tx') as HTMLElement).innerHTML = esc(txt) + (season ? `<em class="season">${esc(season)}</em>` : '');
     });
   }
   level(lv: number, k: number): void {
     this.once('lvl', lv + ':' + Math.round(k * 50), () => {
       const c = this.q('.pk-lvl');
-      (c.querySelector('span') as HTMLElement).textContent = String(lv);
-      (c.querySelector('b') as HTMLElement).style.width = Math.round(k * 100) + '%';
+      (c.querySelector('b') as HTMLElement).textContent = String(lv);
+      (c.querySelector('u') as HTMLElement).style.width = Math.round(k * 100) + '%';
     });
   }
   open(on: boolean, pulse: boolean): void {
@@ -166,7 +171,7 @@ export class Hud {
       const b = this.q('[data-a=open]');
       b.classList.toggle('closed', !on);
       b.classList.toggle('pulse', pulse);
-      b.innerHTML = `${ic(on ? 'open' : 'closed', 26)}<span>${esc(on ? t('pink.isOpen', 'Aberta') : t('pink.isClosed', 'Fechada'))}</span>`;
+      b.innerHTML = `<i></i><span>${esc(on ? t('pink.isOpen', 'Aberta') : t('pink.isClosed', 'Fechada'))}</span>`;
       b.setAttribute('aria-label', on ? t('pink.closeShop', 'Fechar loja') : t('pink.openShop', 'Abrir loja'));
     });
   }
@@ -179,7 +184,8 @@ export class Hud {
   use(icon: string, label: string, on: boolean): void {
     this.once('use', icon + label + on, () => {
       const b = this.q('[data-a=use]');
-      b.innerHTML = `${ic(icon || 'hand', 38)}<small>${esc(label)}</small>`;
+      b.innerHTML = `${ic(icon || 'hand', 54)}${on && label ? `<small>${esc(label)}</small>` : ''}`;
+      // sem nada para fazer agora: o botão descansa (sem rótulo, quase apagado)
       b.classList.toggle('off', !on);
       b.setAttribute('aria-label', label || t('pink.use', 'Usar'));
     });
@@ -189,7 +195,7 @@ export class Hud {
       const b = this.q('[data-a=act2]');
       b.hidden = !icon;
       if (icon) {
-        b.innerHTML = `${ic(icon, 28)}<small>${esc(label)}</small>`;
+        b.innerHTML = `${ic(icon, 38)}<small>${esc(label)}</small>`;
         b.setAttribute('aria-label', label);
       }
     });
@@ -209,13 +215,22 @@ export class Hud {
       this.q('.pk-bot').style.visibility = on ? 'hidden' : '';
     });
   }
+  private mt: Record<string, { v: number; at: number }> = {};
+  /** medidores redondos: aparecem quando estão baixos ou por uns segundos quando mudam */
   meters(beauty: number, clean: number, stock: number): void {
+    const now = performance.now();
     const set = (m: string, v: number) => {
-      const b = this.q(`[data-m=${m}] b`);
       const k = Math.round(Math.max(0, Math.min(100, v)) / 5) * 5;
-      this.once('m' + m, String(k), () => {
-        b.style.width = k + '%';
-        b.style.background = k < 35 ? '#ff5a6e' : k < 65 ? '#ffd34a' : '#5ee08a';
+      const old = this.mt[m];
+      if (!old) this.mt[m] = { v: k, at: -1e9 };
+      else if (Math.abs(old.v - k) >= 10) this.mt[m] = { v: k, at: now };
+      const vis = k < 35 || now - this.mt[m].at < 4000;
+      this.once('m' + m, k + '|' + vis, () => {
+        const e = this.q(`[data-m=${m}]`);
+        e.hidden = !vis;
+        e.classList.toggle('low', k < 20);
+        e.style.setProperty('--v', String(k / 100));
+        e.style.setProperty('--c', k < 35 ? '#ff5a6e' : k < 65 ? '#ffd34a' : '#5ee08a');
       });
     };
     set('beauty', beauty);
@@ -224,7 +239,7 @@ export class Hud {
   }
   hot(slots: HotSlot[], sel: number): void {
     this.once('hot', JSON.stringify(slots) + sel, () => {
-      this.q('.pk-hot').innerHTML = slots.map((s, i) => `<div class="pk-slot${i === sel ? ' sel' : ''}" data-i="${i}" role="button" aria-label="${esc(s.label)}">${ic(s.icon, 32)}${s.n !== undefined ? `<small>${s.n}</small>` : ''}</div>`).join('');
+      this.q('.pk-hot').innerHTML = slots.map((s, i) => `<div class="pk-slot${i === sel ? ' sel' : ''}" data-i="${i}" role="button" aria-label="${esc(s.label)}">${ic(s.icon, 38)}${s.n !== undefined ? `<small>${s.n}</small>` : ''}</div>`).join('');
     });
   }
   goals(html: string, show: boolean): void {
@@ -232,11 +247,9 @@ export class Hud {
     this.once('goalsHtml', html, () => (g.innerHTML = html));
     if (show) {
       g.classList.remove('mini');
-      this.q('.pk-gbtn').style.visibility = 'hidden';
       clearTimeout(this.goalT);
       this.goalT = window.setTimeout(() => {
         g.classList.add('mini');
-        this.q('.pk-gbtn').style.visibility = '';
       }, 4200);
     }
   }
@@ -252,10 +265,14 @@ export class Hud {
   }
   banner(icon: string, txt: string, ms = 2200): void {
     const b = this.q('.pk-banner');
-    b.innerHTML = `${ic(icon, 40)}<span>${esc(txt)}</span>`;
+    b.innerHTML = `${ic(icon, 28)}<span>${esc(txt)}</span>`;
     b.classList.add('on');
+    this.el.classList.add('ban');
     clearTimeout(this.bannerT);
-    this.bannerT = window.setTimeout(() => b.classList.remove('on'), ms);
+    this.bannerT = window.setTimeout(() => {
+      b.classList.remove('on');
+      this.el.classList.remove('ban');
+    }, ms);
   }
   flash(): void {
     const f = this.q('.pk-flash');

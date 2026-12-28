@@ -30,12 +30,12 @@ import { COMBOS, DESTS, deadline, freshHaul, G_PER_T, RIG_TANK, type Trip } from
 import { allowed, keyOf, pick, scaleMoney, TEMPLATES, type Choice, type Concrete, type Ctx, type Fx, type Loc, type Veh } from './events';
 import { RpHud, type Action } from './hud';
 import { RI, type RIcon } from './icons';
+import { iconDoc } from '../../../ui/hud3d/icons';
 import { SkyRig, type LampPost } from './sky';
 import { howl, thunder } from './sound';
 import { capKg, digMul, fixRp, invKg, ITEMS, SACK_VOL, STR_MAX, stamMax, systems, TANK, xpNeed, type ItemId, type RpSave, type Systems } from './state';
 import { bagScreen, freightScreen, resultScreen, shopScreen, type DeliveryResult } from './screens';
-import { buildPump } from '../haul/models';
-import { buildStall } from '../models';
+import { buildFuel, buildStall } from '../models';
 import { type JobDef, jobOf, jobPay } from '../haul/cargo';
 import { YARD } from '../haul/road';
 import { triggerBreakdown } from './breakdown';
@@ -187,8 +187,7 @@ export class RpLayer {
     for (const ox of [-6, 0, 6, -12, 12, 18]) for (const oz of [13, 21]) spawn.push({ x: m.garage.x + ox, z: m.garage.z + oz });
     const pump = this.freeSpot(w, m.garage.x, m.garage.z, 9, 22, 3.2, spawn);
     this.pumpAt = pump;
-    const pm = buildPump();
-    pm.scale.setScalar(0.75);
+    const pm = buildFuel();
     pm.position.set(pump.x, w.T.heightAt(pump.x, pump.z), pump.z);
     pm.rotation.y = Math.atan2(m.camp.x - pump.x, m.camp.z - pump.z) + Math.PI / 2;
     w.scene.add(pm);
@@ -257,7 +256,7 @@ export class RpLayer {
       c.drawImage(img, 18, 18, 60, 60);
       tex.needsUpdate = true;
     };
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(RI[ic].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" '));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconDoc(RI[ic]));
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
     sp.scale.setScalar(1.1);
     sp.position.set(x, w.T.heightAt(x, z) + y, z);

@@ -98,14 +98,16 @@ export function launchDisaster(root: HTMLElement, exit: () => void): MiniGameHan
     void start(q[1] === '1' ? '3d' : '2d');
     return handle;
   }
-  let last: '2d' | '3d' = '2d';
+  const gl = webglOk();
+  const weak = detectInitialTier() <= 1;
+  // primeira vez: 3D, a não ser que o aparelho seja fraco; depois vale a última escolha
+  let last: '2d' | '3d' = weak ? '2d' : '3d';
   try {
-    last = localStorage.getItem(MODE_KEY) === '3d' ? '3d' : '2d';
+    const m = localStorage.getItem(MODE_KEY);
+    if (m === '2d' || m === '3d') last = m;
   } catch {
     /* */
   }
-  const gl = webglOk();
-  const weak = detectInitialTier() <= 1;
   if (!gl) last = '2d';
   const diffs: DzMode[] = ['facil', 'normal', 'dificil'];
   const sm = openStartMenu(root, {

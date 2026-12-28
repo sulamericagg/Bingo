@@ -329,7 +329,8 @@ function shade(ts: Tuft[], C: THREE.Vector3, rx: number, ru: number, rd: number,
     const lz = z - (lb?.z ?? C.z);
     const ll = Math.hypot(lx, ly, lz) || 1;
     const nx = (qx / ql) * 0.72 + (lx / ll) * 0.45;
-    const ny = (qy / ql) * 0.62 + (ly / ll) * 0.42 + 0.3;
+    // folha de baixo olha para o lado, não para o chão: recebe a luz do céu e a rebatida, não vira mancha preta
+    const ny = Math.max(-0.12, (qy / ql) * 0.62 + (ly / ll) * 0.42 + 0.3);
     const nz = (qz / ql) * 0.72 + (lz / ll) * 0.45;
     const nl = Math.hypot(nx, ny, nz) || 1;
     t.n = [nx / nl, ny / nl, nz / nl];
@@ -348,15 +349,16 @@ function shade(ts: Tuft[], C: THREE.Vector3, rx: number, ru: number, rd: number,
       if (k > 0.25) occ += (k - 0.25) * (1 - d / reach);
     }
     occ *= step;
-    t.ao = Math.min(1, 0.42 + 0.58 * Math.exp((-occ * 0.09 * 300) / Math.max(300, ts.length))) * (0.8 + 0.2 * Math.min(1, ql));
+    t.ao = Math.min(1, 0.54 + 0.46 * Math.exp((-occ * 0.09 * 300) / Math.max(300, ts.length))) * (0.8 + 0.2 * Math.min(1, ql));
   });
 }
 
 /** ordem em que os tufos entram nos níveis: sempre o mais distante dos já escolhidos (cobre a copa por igual) */
-function rank(ts: Tuft[]): void {
+function rank(ts: Tuft[], weight?: (t: Tuft) => number): void {
   const n = ts.length;
   if (!n) return;
   const d = new Float32Array(n).fill(1e9);
+  const w = weight ? ts.map(weight) : null;
   const used = new Uint8Array(n);
   let cur = 0;
   const lim = Math.min(n, 260);
@@ -371,8 +373,9 @@ function rank(ts: Tuft[]): void {
       const q = ts[i].p;
       const v = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
       if (v < d[i]) d[i] = v;
-      if (d[i] > best) {
-        best = d[i];
+      const g = w ? d[i] * w[i] : d[i];
+      if (g > best) {
+        best = g;
         bi = i;
       }
     }
@@ -436,14 +439,14 @@ function meshSkel(m: PlantMesh, sk: Skel, lk: Look, d: 0 | 1 | 2): void {
           ins++;
         }
         m.tube(p, q, seg, lk.bark, d === 0 ? 3 : 2, lk.trunk, {
-          ao: (j) => (0.5 + 0.5 * Math.min(1, Math.max(0, p[j].y) / (r0 * 5))) * (p[j].y > h1 * 0.55 ? 0.82 : 1),
+          ao: (j) => (0.5 + 0.5 * Math.min(1, Math.max(0, p[j].y) / (r0 * 5))) * (lk.leaf === 'pine' ? (p[j].y > h1 * 0.22 ? 0.5 : 1) : p[j].y > h1 * 0.55 ? 0.82 : 1),
           flare: (j, a) => {
             const k = Math.max(0, 1 - Math.max(0, p[j].y) / (r0 * 4.2));
             return 1 + k * k * k * sk.flareR * (0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.cos(a * nl + lobeA), 1.6)) + 0.05 * Math.sin(a * 3 + p[j].y * 1.7);
           },
           cap: false,
         });
-      } else m.tube(pts, r.map((v, i) => (i ? v : v * (1 + sk.flareR * 0.35))), seg, lk.bark, 1, lk.trunk, { ao: (j) => (j ? 0.85 : 0.55) });
+      } else m.tube(pts, r.map((v, i) => (i ? v : v * (1 + sk.flareR * 0.35))), seg, lk.bark, 1, lk.trunk, { ao: (j) => (j ? (lk.leaf === 'pine' ? 0.45 : 0.85) : 0.55) });
       continue;
     }
     if (L.lv === -1) {
@@ -544,7 +547,8 @@ function growPine(s: TreeSpec, R: () => number): Skel {
     const ra = Math.hypot(t.p[0] - C.x, t.p[2] - C.z) / (h * 0.28 * Math.max(0.12, 1 - t.p[1] / h));
     t.ao = Math.min(1, t.ao * 0.8 + 0.28 * Math.min(1, ra));
   }
-  rank(tufts);
+  // o cone afina: sem peso, a ponta (tufos juntinhos) ficaria careca nos níveis simples
+  rank(tufts, (t) => 1 / (0.12 + Math.max(0, 1 - t.p[1] / h)) ** 1.6);
   // o ponteiro entra em todos os níveis
   tufts.slice(-3).forEach((t) => (t.rank = 0));
   return { limbs, tufts, flareR: 0.7 };

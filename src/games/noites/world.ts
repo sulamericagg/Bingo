@@ -254,7 +254,9 @@ export class World {
       const d2 = dx * dx + dz * dz;
       if (d2 < h.s * h.s * 9) y += h.h * Math.exp(-d2 / (2 * h.s * h.s));
     }
-    return dc < 28 ? y * ((dc - 18) / 10) : y;
+    if (dc >= 44) return y;
+    const k = (dc - 18) / 26; // rampa macia até o acampamento (degrau curto fazia caminhão decolar)
+    return y * k * k * (3 - 2 * k);
   }
 
   private key(cx: number, cz: number): number {
