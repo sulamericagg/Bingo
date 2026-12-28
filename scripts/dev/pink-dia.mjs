@@ -84,7 +84,7 @@ async function store(mode) {
   for (const pay of ['cash', 'pix', 'card']) {
     r = await ev(async (pay) => {
       const p = window.__pink, s = p.shop;
-      s.spawnT = 999; s.custs.splice(0).forEach((c) => c.w.dispose());
+      s.spawnT = 999; for (const g of p.s.goals) g.done = true; s.custs.splice(0).forEach((c) => c.w.dispose());
       p.fill(); p.sim(0.2);
       const m0 = p.s.money; const tl = () => Object.entries(p.s.till).reduce((a, [k, n]) => a + k * n, 0); const t0 = tl();
       let c = null;
@@ -98,7 +98,7 @@ async function store(mode) {
       const tot = Math.round(s.ck.total); let stacked = 0, wrongBlocked = null;
       if (pay === 'cash') {
         // troco errado não passa
-        const tray = [...el().querySelectorAll('.tray:not(.empty)')].pop(); tray.click(); el().querySelector('[data-a=give]').click(); wrongBlocked = !!el() || s.ck === null;
+        const tray = [...el().querySelectorAll('.tray:not(.empty)')].filter((e) => +e.dataset.m !== s.ck.change).pop(); tray.click(); el().querySelector('[data-a=give]').click(); wrongBlocked = !!el() || s.ck === null;
         el()?.querySelector('[data-a=undo]')?.click();
         const ch = s.ck.change; const D = [10000, 5000, 2000, 1000, 500, 200, 100, 50, 25, 10]; let rest = ch;
         for (const d of D) while (rest >= d && p.s.till[d] > 0) { el().querySelector(`[data-m="${d}"]`).click(); rest -= d; stacked++; }
