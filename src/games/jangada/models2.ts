@@ -226,15 +226,99 @@ export function caveCrystalsGeo(R: number, col: string): THREE.BufferGeometry {
 }
 
 /* ------------------------------ silhueta de ilha distante ------------------------------ */
-export function isleFarGeo(r: number, peak: number, biome: Biome, grass: string, sand: string): THREE.BufferGeometry {
-  const L: THREE.BufferGeometry[] = [];
-  L.push(clean(paint(new THREE.CylinderGeometry(r * 1.02, r * 1.1, 0.8, 14), sand, 0.06).translate(0, 0.1, 0)));
-  L.push(clean(paint(new THREE.ConeGeometry(r * 0.85, peak * (biome === 'volcanic' ? 5 : 1.6), 12), grass, 0.1).translate(0, 0.5 + peak * (biome === 'volcanic' ? 2.5 : 0.8), 0)));
-  for (let i = 0; i < 4; i++) {
-    const a = i * 1.7;
-    L.push(cyl(0.18, 0.24, 5, '#8a6038', Math.cos(a) * r * 0.4, 3, Math.sin(a) * r * 0.4, 0, 0, 0, 5));
-    L.push(sph(1.6, biome === 'snowy' ? '#f0f8ff' : '#3aa84e', Math.cos(a) * r * 0.4, 5.6, Math.sin(a) * r * 0.4, 1.3, 0.5, 1.3, 6));
+export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, sand: string, rock: string, h: (lx: number, lz: number) => number): THREE.BufferGeometry {
+  // silhueta de longe feita com a MESMA conta de altura do chão de perto: praia de areia, planalto, morro
+  const S = 20;
+  const rings = [0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.97, 1.06, 1.22];
+  const pos: number[] = [0, h(0, 0), 0];
+  const col: number[] = [];
+  const cs = new THREE.Color(sand);
+  const cg = new THREE.Color(grass);
+  const cr = new THREE.Color(rock);
+  const c = new THREE.Color();
+  const tint = (y: number) => {
+    if (y < 0.45) c.copy(cs).multiplyScalar(y < -0.2 ? 0.72 : 1);
+    else if (y < 0.8) c.copy(cs).lerp(cg, (y - 0.45) / 0.35);
+    else c.copy(cg).lerp(cr, biome === 'rocky' || biome === 'snowy' || biome === 'volcanic' ? Math.min(1, Math.max(0, (y - top * 0.55) / (top * 0.3))) : Math.min(0.75, Math.max(0, (y - top * 0.72) / (top * 0.2))));
+    col.push(c.r, c.g, c.b);
+  };
+  tint(pos[1]);
+  for (const f of rings)
+    for (let s = 0; s < S; s++) {
+      const a = (s / S) * Math.PI * 2;
+      const y = Math.max(-3, h(Math.cos(a) * r * f, Math.sin(a) * r * f));
+      pos.push(Math.cos(a) * r * f, y, Math.sin(a) * r * f);
+      tint(y);
+    }
+  const idx: number[] = [];
+  for (let s = 0; s < S; s++) idx.push(0, 1 + ((s + 1) % S), 1 + s);
+  for (let i = 1; i < rings.length; i++) {
+    const a0 = 1 + (i - 1) * S;
+    const b0 = 1 + i * S;
+    for (let s = 0; s < S; s++) {
+      const s1 = (s + 1) % S;
+      idx.push(a0 + s, a0 + s1, b0 + s, a0 + s1, b0 + s1, b0 + s);
+    }
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const L: THREE.BufferGeometry[] = [clean(g)];
+  // mata: copas e coqueiros espalhados (espiral), só onde é terra firme
+  const leaf = biome === 'snowy' ? '#eef6ff' : biome === 'volcanic' ? '#5a4a3a' : biome === 'jungle' ? '#1f8a3e' : '#3aa84e';
+  const n = Math.round(Math.min(26, 8 + r * 0.5));
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.399;
+    const d = r * 0.9 * Math.sqrt((i + 0.5) / n);
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    const y = h(x, z);
+    if (y < 0.4) continue;
+    const tall = 4.2 + ((i * 7) % 5) * 0.5;
+    L.push(cyl(0.16, 0.24, tall, '#8a6038', x, y + tall / 2, z, 0, 0, 0, 4));
+    L.push(sph(1.7 + (i % 3) * 0.3, leaf, x, y + tall + 0.4, z, 1.25, 0.55, 1.25, 5));
+  }
+  if (biome === 'volcanic') L.push(clean(paint(new THREE.ConeGeometry(Math.max(4.4, r * 0.2), Math.max(4.4, r * 0.2) * 1.7, 10), '#3a3036', 0.15).translate(0, h(0, 0) + Math.max(4.4, r * 0.2) * 0.85 - 1.2, 0)));
+  return merge(L);
+}
+/** naufrágio: casco quebrado deitado no fundo, costelas à mostra, mastro caído, limo */
+export function wreckGeo(): THREE.BufferGeometry {
+  const L: THREE.BufferGeometry[] = [];
+  const wood = '#6a4a34';
+  const dark = '#4a3426';
+  const moss = '#3a7a5a';
+  L.push(box(0.5, 0.45, 11, dark, 0, 0.2, 0));
+  // costelas (pares) e tábuas só de um lado (o outro apodreceu)
+  for (let i = -5; i <= 5; i++) {
+    const k = 1 - Math.pow(Math.abs(i) / 5.6, 2);
+    const w = 0.5 + 1.9 * k;
+    const z = i * 0.95;
+    for (const sd of [-1, 1]) {
+      if (sd > 0 && (i === -2 || i === 3)) continue;
+      L.push(box(0.16, 0.16, w * 0.9, i % 2 ? wood : moss, sd * w * 0.42, 0.45, z, 0, Math.PI / 2, sd * 0.5));
+      L.push(box(0.16, 1.7 * (0.55 + k * 0.45), 0.16, wood, sd * w * 0.86, 1.05 * (0.55 + k * 0.45) + 0.35, z, 0, 0, -sd * 0.22));
+    }
+  }
+  for (let j = 0; j < 4; j++) {
+    for (let seg = -2; seg <= 1; seg++) {
+      if ((j + seg) % 3 === 0 && j > 1) continue;
+      const z = seg * 2.4 + 1.2;
+      const k = 1 - Math.pow(Math.abs(z) / 5.6, 2);
+      L.push(box(0.08, 0.34, 2.3, j % 2 ? wood : dark, -(0.5 + 1.9 * k) * (0.88 + j * 0.04), 0.5 + j * 0.4, z, 0, 0, 0.22));
+    }
+  }
+  // convés que sobrou + mastro caído + vela rasgada
+  L.push(box(2.6, 0.1, 3.2, wood, 0, 0.72, -2.2));
+  L.push(box(2.2, 0.1, 1.6, dark, -0.2, 0.74, 3.4, 0, 0.1, 0.05));
+  L.push(cyl(0.16, 0.2, 7.5, dark, 1.4, 1.5, 1.2, 0.5, 0, 1.15, 6));
+  L.push(box(0.05, 1.6, 2.4, '#c8c0a8', 2.7, 1.5, 1.9, 0.5, 0.2, 1.15));
+  L.push(cyl(0.2, 0.22, 1.1, dark, 0, 1.2, 0.6, 0, 0, 0, 6));
+  // barris e limo
+  L.push(cyl(0.34, 0.34, 0.7, '#8a5a32', 0.9, 0.35, -3.6, 0, 0, Math.PI / 2, 8));
+  L.push(cyl(0.34, 0.34, 0.7, '#7a4a2a', -1.6, 0.36, 4.6, 0.3, 0, 0, 8));
+  for (let i = 0; i < 7; i++) L.push(sph(0.3 + (i % 3) * 0.1, i % 2 ? moss : '#4a9a6a', Math.sin(i * 2.1) * 1.4, 0.55 + (i % 2) * 0.5, -4.6 + i * 1.5, 1.4, 0.45, 1.4, 5));
   return merge(L);
 }
 /** vulcão: cone com cratera e lava */

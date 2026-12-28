@@ -396,7 +396,8 @@ float seabed(vec2 w){
     float re = A.z * (1.0 + 0.14 * sin(3.0 * a + B.x) + 0.07 * sin(5.0 * a + B.y));
     float f = r / re;
     float sd = (f - 1.0) * A.z;
-    float h = f < 1.0 ? B.z * pow(max(1.0 - f * f, 0.0), 1.25) - 0.05 : -min(ISLE_DEEP, SHELF_K * min(sd, SHELF_W) + SLOPE_K * max(sd - SHELF_W, 0.0)) - 0.05;
+    float tb = min((1.0 - f) / 0.18, 1.0);
+    float h = f < 1.0 ? 0.55 * (1.0 - (1.0 - tb) * (1.0 - tb)) + B.z * 0.5 * smoothstep(0.14, 0.42, 1.0 - f) - 0.05 : -min(ISLE_DEEP, SHELF_K * min(sd, SHELF_W) + SLOPE_K * max(sd - SHELF_W, 0.0)) - 0.05;
     dep = min(dep, -h);
   }
   return dep;

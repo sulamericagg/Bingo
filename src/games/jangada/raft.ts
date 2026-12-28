@@ -11,7 +11,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { bagAdd, MAX_LV, PIECE, PIECES, type Bag, type ItemId, type PieceDef, type PK } from './data';
-import { CELL, CHEST, DECK, FLOOR_H, MAT, RAFT_CHEST, armorGeo, chestGeos, flameTexture, floorGeo, foundationGeo, initMats, linkGeo, merge, pieceGeo, roofGeo, sph, stairsGeo, box, cyl } from './models';
+import { CELL, CHEST, DECK, FLOOR_H, MAT, RAFT_CHEST, armorGeo, chestGeos, flameTexture, floorGeo, foundationGeo, headGeo, initMats, linkGeo, merge, pieceGeo, roofGeo, sph, stairsGeo, box, cyl } from './models';
 
 export interface RPiece {
   id: number;
@@ -43,8 +43,11 @@ export interface PieceData {
   yaw?: number;
   /** piso reforçado (chapa de metal: o tubarão quebra o dente) */
   ar?: number;
+  /** estufa: comida pronta; canhão/arpão: espera (s) e direção da cabeça */
+  n?: number;
+  cd?: number;
 }
-export type Reason = '' | 'occ' | 'edge' | 'nofloor' | 'support' | 'tier' | 'low' | 'far' | 'max';
+export type Reason = '' | 'occ' | 'edge' | 'nofloor' | 'support' | 'tier' | 'low' | 'far' | 'max' | 'bench';
 
 const OFF = 64;
 export const ck = (x: number, z: number) => (x + OFF) * 256 + (z + OFF);
@@ -182,6 +185,7 @@ export class Raft {
     if (Math.abs(x) > LIMIT || Math.abs(z) > LIMIT) return 'max';
     if (lv < 0 || lv >= MAX_LV) return 'max';
     if ((d.fire ?? 0) > fireLv) return 'tier';
+    if (d.bench && !this.count('bench')) return 'bench';
     const c = ck(x, z);
     if (d.upgrade) {
       // reforço: em cima de um piso que já existe
@@ -410,6 +414,27 @@ export class Raft {
         case 'planter':
           add(p, cx, cz, 0.55, 0.55, 0, 0.45);
           break;
+        case 'bulwark':
+          add(p, cx, cz, 0.74, 0.74, 0, 1.25);
+          break;
+        case 'greenhouse':
+          add(p, cx, cz, 0.62, 0.62, 0, 1.5);
+          break;
+        case 'bench':
+        case 'battery':
+        case 'desal':
+        case 'solar': {
+          const [hx, hz] = p.ro % 2 ? [0.34, 0.6] : [0.6, 0.34];
+          add(p, cx, cz, p.k === 'bench' || p.k === 'solar' ? hx : 0.4, p.k === 'bench' || p.k === 'solar' ? hz : 0.4, 0, p.k === 'solar' ? 0.95 : 0.85);
+          break;
+        }
+        case 'cannon':
+        case 'turret':
+          add(p, cx, cz, 0.36, 0.36, 0, 0.9);
+          break;
+        case 'tower':
+          add(p, cx, cz, 0.3, 0.3, 0, 3.4);
+          break;
         case 'sail':
         case 'lamp':
         case 'flag':
@@ -463,6 +488,13 @@ function initData(k: PK): PieceData | undefined {
       return { lv: 1, fuel: 60, cook: [], done: [] };
     case 'purifier':
       return { fuel: 0, w: 0, wt: 0 };
+    case 'desal':
+      return { w: 0, wt: 0 };
+    case 'greenhouse':
+      return { g: 0, n: 0 };
+    case 'cannon':
+    case 'turret':
+      return { cd: 0, yaw: 0 };
     case 'planter':
       return { g: -1 };
     case 'chest':
@@ -509,8 +541,11 @@ interface PV {
   items?: THREE.Group;
   /** baú: tampa (dobradiça) */
   lid?: THREE.Object3D;
+  /** canhão/arpão: cabeça que gira */
+  head?: THREE.Mesh;
 }
-const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'spikes']);
+let glassMat: THREE.MeshLambertMaterial | null = null;
+const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'spikes', 'bench', 'solar', 'battery', 'tower', 'bulwark']);
 const geoCache = new Map<string, THREE.BufferGeometry>();
 function cachedGeo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = geoCache.get(key);
@@ -685,7 +720,7 @@ export class RaftView {
       }
       default: {
         const lv = p.k === 'fire' ? (p.d?.lv ?? 1) : 0;
-        mesh(cachedGeo(`${p.k}${lv}`, () => pieceGeo(p.k, lv)), p.k === 'flag' || p.k === 'purifier' || p.k === 'fire' ? MAT.vc : MAT.wood);
+        mesh(cachedGeo(`${p.k}${lv}`, () => pieceGeo(p.k, lv)), p.k === 'flag' || p.k === 'purifier' || p.k === 'fire' || p.k === 'desal' || p.k === 'greenhouse' || p.k === 'cannon' || p.k === 'turret' ? MAT.vc : MAT.wood);
       }
     }
     if (p.k === 'fire') {
@@ -745,6 +780,35 @@ export class RaftView {
       cl.position.set(0, DECK + 2.6, 0.25);
       g.add(cl);
       v.cloth = cl;
+    }
+    if (p.k === 'greenhouse') {
+      glassMat ??= new THREE.MeshLambertMaterial({ color: '#cfeeff', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+      const dome = new THREE.Mesh(cachedGeo('ghGlass', () => new THREE.SphereGeometry(0.63, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.62, 1)), glassMat);
+      dome.position.y = DECK + 0.33;
+      dome.renderOrder = 2;
+      g.add(dome);
+      const pl = new THREE.Mesh(
+        cachedGeo('ghPlants', () =>
+          merge([
+            ...[0, 1, 2, 3, 4].map((i) => sph(0.2, i % 2 ? '#4cc05a' : '#3aa84e', Math.cos(i * 1.26) * 0.3, 0.2, Math.sin(i * 1.26) * 0.3, 1, 1.5, 1, 6)),
+            cyl(0.025, 0.03, 0.75, '#3a8a4a', 0, 0.38, 0, 0, 0, 0, 5),
+            sph(0.22, '#4cc05a', 0, 0.78, 0, 1.3, 0.6, 1.3, 6),
+            ...[0, 1, 2, 3].map((i) => sph(0.075, i % 2 ? '#ff5c6a' : '#ffd34a', Math.cos(i * 1.7 + 0.4) * 0.26, 0.36 + (i % 2) * 0.2, Math.sin(i * 1.7 + 0.4) * 0.26, 1, 1, 1, 6)),
+          ]),
+        ),
+        MAT.vc,
+      );
+      pl.position.y = DECK + 0.32;
+      g.add(pl);
+      v.plants = pl;
+    }
+    if (p.k === 'cannon' || p.k === 'turret') {
+      const kk = p.k;
+      const h = new THREE.Mesh(cachedGeo(kk + 'Head', () => headGeo(kk)), MAT.vc);
+      h.position.y = DECK + 0.76;
+      h.castShadow = true;
+      g.add(h);
+      v.head = h;
     }
     if (p.k === 'planter') {
       const pl = new THREE.Mesh(cachedGeo('plants', () => merge([...[-0.3, 0, 0.3].flatMap((x) => [-0.3, 0.3].map((z) => sph(0.16, '#4cc05a', x, 0.15, z, 1, 1.4, 1, 6))), sph(0.08, '#c89a4a', 0.15, 0.05, 0.15, 1, 0.7, 1, 6)])), MAT.vc);
@@ -826,6 +890,17 @@ export class RaftView {
         v.cloth.position.y = DECK + 4.3 - v.cloth.scale.y * 1.6;
         v.cloth.rotation.y = (d?.yaw ?? 0) + (p.ro * Math.PI) / 2 + Math.sin(time * 1.3) * 0.03;
         v.cloth.scale.z = on ? 1 + Math.sin(time * 2.1 + p.id) * 0.12 : 0.3;
+      }
+      if (p.k === 'greenhouse' && v.plants) {
+        const s = (d?.n ?? 0) > 0 ? 1 : 0.35 + Math.min(1, d?.g ?? 0) * 0.65;
+        v.plants.scale.set(s, s, s);
+      }
+      if (v.head) {
+        const want = (d?.yaw ?? 0) + (p.ro * Math.PI) / 2;
+        const cur = v.head.rotation.y;
+        v.head.rotation.y = cur + Math.atan2(Math.sin(want - cur), Math.cos(want - cur)) * 0.2;
+        // coice do tiro
+        v.head.position.z += (0 - v.head.position.z) * 0.15;
       }
       if (p.k === 'planter' && v.plants) {
         const g = d?.g ?? -1;

@@ -111,7 +111,7 @@ export const COOK: Partial<Record<ItemId, ItemId>> = { fish: 'fishc', bigfish: '
 export const FUEL: Partial<Record<ItemId, number>> = { wood: 45, leaf: 15, seaweed: 20 };
 
 /* ------------------------------ peças da jangada ------------------------------ */
-export type PK = 'found' | 'net' | 'floor' | 'pillar' | 'wall' | 'rail' | 'stairs' | 'chest' | 'bed' | 'fire' | 'purifier' | 'planter' | 'sail' | 'anchor' | 'lamp' | 'flag' | 'roof' | 'armor' | 'spikes';
+export type PK = 'found' | 'net' | 'floor' | 'pillar' | 'wall' | 'rail' | 'stairs' | 'chest' | 'bed' | 'fire' | 'purifier' | 'planter' | 'sail' | 'anchor' | 'lamp' | 'flag' | 'roof' | 'armor' | 'spikes' | 'bench' | 'solar' | 'battery' | 'desal' | 'greenhouse' | 'tower' | 'bulwark' | 'cannon' | 'turret';
 export interface PieceDef {
   id: PK;
   idx: number;
@@ -129,6 +129,8 @@ export interface PieceDef {
   up?: boolean;
   /** melhoria de um piso que já existe (reforço) */
   upgrade?: boolean;
+  /** peça de base: só com uma Bancada na jangada */
+  bench?: boolean;
   col: string;
   n: () => string;
   say: () => string;
@@ -154,9 +156,56 @@ export const PIECES: PieceDef[] = [
   P({ id: 'roof', idx: 16, cost: { leaf: 4, wood: 2 }, hp: 60, slot: 'surf', col: '#d8b45a', n: () => t('jangada.p.roof', 'Telhado'), say: () => t('jangada.s.roof', 'Telhado de palha em cima das paredes.') }),
   P({ id: 'armor', idx: 17, cost: { scrap: 2, wood: 2 }, hp: 100, slot: 'found', upgrade: true, col: '#8a94a8', n: () => t('jangada.p.armor', 'Reforço'), say: () => t('jangada.s.armor', 'Reforce um piso da beirada: o Mordelão quebra o dente!') }),
   P({ id: 'spikes', idx: 18, cost: { wood: 5, rope: 2 }, hp: 60, slot: 'water', col: '#c8a070', n: () => t('jangada.p.spikes', 'Estacas'), say: () => t('jangada.s.spikes', 'Ponha na água: o Mordelão se espeta e vai embora.') }),
+  // ---------- base flutuante (precisam da Bancada) ----------
+  P({ id: 'bench', idx: 19, cost: { wood: 8, scrap: 4, rope: 2 }, hp: 80, slot: 'obj', up: true, rot: true, col: '#b8824a', n: () => t('jangada.p.bench', 'Bancada'), say: () => t('jangada.s.bench', 'A oficina da base: libera placas, estufa, defesas…') }),
+  P({ id: 'solar', idx: 20, cost: { scrap: 5, plastic: 4, rope: 1 }, hp: 50, slot: 'obj', up: true, rot: true, bench: true, col: '#3a6ad8', n: () => t('jangada.p.solar', 'Placa solar'), say: () => t('jangada.s.solar', 'Faz energia de dia. De noite só com bateria.') }),
+  P({ id: 'battery', idx: 21, cost: { scrap: 6, plastic: 2, stone: 2 }, hp: 60, slot: 'obj', up: true, bench: true, col: '#5ad86a', n: () => t('jangada.p.battery', 'Bateria'), say: () => t('jangada.s.battery', 'Guarda a energia das placas para a noite.') }),
+  P({ id: 'desal', idx: 22, cost: { plastic: 8, scrap: 6, rope: 2 }, hp: 70, slot: 'obj', up: true, bench: true, col: '#4fd8ff', n: () => t('jangada.p.desal', 'Dessalinizador'), say: () => t('jangada.s.desal', 'Com energia, faz água doce sozinho.') }),
+  P({ id: 'greenhouse', idx: 23, cost: { wood: 6, plastic: 8, scrap: 2 }, hp: 70, slot: 'obj', up: true, bench: true, col: '#7ad86a', n: () => t('jangada.p.greenhouse', 'Estufa'), say: () => t('jangada.s.greenhouse', 'Dá comida sozinha. Com energia, cresce de noite também.') }),
+  P({ id: 'tower', idx: 24, cost: { wood: 10, rope: 4, scrap: 2 }, hp: 90, slot: 'obj', up: true, bench: true, col: '#c8935a', n: () => t('jangada.p.tower', 'Torre de vigia'), say: () => t('jangada.s.tower', 'Avisa do Mordelão antes e mostra ilhas no mapa.') }),
+  P({ id: 'bulwark', idx: 25, cost: { stone: 4, scrap: 2, wood: 2 }, hp: 220, slot: 'obj', bench: true, col: '#8a94a8', n: () => t('jangada.p.bulwark', 'Muralha'), say: () => t('jangada.s.bulwark', 'Na beirada: mordida quase não estraga o piso.') }),
+  P({ id: 'cannon', idx: 26, cost: { scrap: 8, plastic: 6, rope: 2 }, hp: 80, slot: 'obj', up: true, bench: true, col: '#4fb8ff', n: () => t('jangada.p.cannon', 'Canhão de água'), say: () => t('jangada.s.cannon', 'Com energia, esguicha no Mordelão sozinho.') }),
+  P({ id: 'turret', idx: 27, cost: { wood: 8, rope: 6, scrap: 4 }, hp: 80, slot: 'obj', up: true, bench: true, col: '#d8a060', n: () => t('jangada.p.turret', 'Arpão de torre'), say: () => t('jangada.s.turret', 'Chegue perto e toque em ATIRAR quando ele rondar.') }),
 ];
 export const PIECE = Object.fromEntries(PIECES.map((d) => [d.id, d])) as Record<PK, PieceDef>;
-export const BUILD_ORDER: PK[] = ['found', 'rail', 'wall', 'floor', 'stairs', 'roof', 'pillar', 'fire', 'purifier', 'chest', 'bed', 'net', 'spikes', 'armor', 'planter', 'sail', 'anchor', 'lamp', 'flag'];
+export const BUILD_ORDER: PK[] = ['found', 'rail', 'wall', 'floor', 'stairs', 'roof', 'pillar', 'fire', 'purifier', 'chest', 'bed', 'net', 'spikes', 'armor', 'planter', 'sail', 'anchor', 'lamp', 'flag', 'bench', 'solar', 'battery', 'desal', 'greenhouse', 'tower', 'bulwark', 'cannon', 'turret'];
+/* ------------------------------ base flutuante: energia e etapas ------------------------------ */
+export const POWER = {
+  /** sem bateria quase não guarda nada */
+  base: 6,
+  perBattery: 30,
+  /** energia por segundo de cada placa, com sol */
+  solar: 1 / 5,
+  desal: 3,
+  cannon: 2,
+  grow: 1,
+};
+/** quanto a estufa/dessalinizador guardam */
+export const GREEN_MAX = 4;
+export const DESAL_MAX = 6;
+export interface StageGoal {
+  icon: string;
+  /** peças contadas */
+  k: PK[];
+  n: number;
+}
+export interface StageDef {
+  icon: string;
+  n: () => string;
+  goals: StageGoal[];
+  reward: Bag;
+  coins: number;
+}
+/** a jangada vira base em etapas; cada etapa mostra o que falta por ícone e dá um prêmio que abre a próxima */
+export const STAGES: StageDef[] = [
+  { icon: 'found', n: () => t('jangada.st.1', 'Jangada firme'), goals: [{ icon: 'found', k: ['found'], n: 12 }, { icon: 'fire', k: ['fire'], n: 1 }, { icon: 'purifier', k: ['purifier'], n: 1 }, { icon: 'chest', k: ['chest'], n: 1 }], reward: { scrap: 8, plastic: 8, rope: 4 }, coins: 30 },
+  { icon: 'roof', n: () => t('jangada.st.2', 'Abrigo'), goals: [{ icon: 'wall', k: ['wall'], n: 6 }, { icon: 'roof', k: ['roof', 'floor'], n: 2 }, { icon: 'bed', k: ['bed'], n: 1 }, { icon: 'bench', k: ['bench'], n: 1 }], reward: { scrap: 10, plastic: 10, stone: 6 }, coins: 60 },
+  { icon: 'solar', n: () => t('jangada.st.3', 'Base'), goals: [{ icon: 'solar', k: ['solar'], n: 2 }, { icon: 'battery', k: ['battery'], n: 1 }, { icon: 'desal', k: ['desal'], n: 1 }, { icon: 'greenhouse', k: ['greenhouse'], n: 1 }], reward: { scrap: 14, stone: 10, rope: 8, fang: 1 }, coins: 120 },
+  { icon: 'tower', n: () => t('jangada.st.4', 'Fortaleza'), goals: [{ icon: 'bulwark', k: ['bulwark'], n: 6 }, { icon: 'tower', k: ['tower'], n: 1 }, { icon: 'cannon', k: ['cannon'], n: 1 }, { icon: 'turret', k: ['turret'], n: 1 }], reward: { gold: 3, iron: 6, fuel: 4 }, coins: 300 },
+];
+/** ajudantes: máximo que o jogador pode escolher (padrão 0 = desligado) */
+export const HELP_MAX = 3;
+
 /** andares: 0 = convés … MAX_LV − 1 */
 export const MAX_LV = 5;
 

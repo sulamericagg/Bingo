@@ -40,6 +40,11 @@ import {
   FUEL,
   BOATS,
   BOAT_PARTS,
+  DESAL_MAX,
+  GREEN_MAX,
+  HELP_MAX,
+  POWER,
+  STAGES,
   FUEL_SEC,
   HOT_MAX,
   HOT_ORDER,
@@ -70,11 +75,13 @@ import {
 } from './data';
 import { Hud, type HotItem, type MisView } from './hud';
 import { iconImage } from './icons';
-import { Island, axeNode, nodeLoot, solidNode, underwaterNode, type INode } from './island';
+import { Castaway, HELP_SKINS, Helper, type HelpJob } from './helpers';
+import { Island, axeNode, isleProf, nodeLoot, profH, solidNode, underwaterNode, type INode } from './island';
 import { CELL, DECK, FLOOR_H, MAT, debrisGeo, iconTexture, initMats, linkGeo, pieceGeo, floorGeo, foundationGeo, stairsGeo, toolGeo } from './models';
 import type { JNet, NetEvent } from './net';
-import { Ocean, SEABED_U, Sky, Underwater, skyAt, waveH, type SkyCols } from './ocean';
-import { Seabed } from './seabed';
+import { SEABED_U, skyAt, waveH, type Ocean, type Sky, type SkyCols, type Underwater } from './ocean';
+import { type Seabed } from './seabed';
+import { createEnv } from './env';
 import { FishSchools } from './fish';
 import { GrassField, natureQ, windTime, type GrassSource } from '../../3d/nature';
 import { Raft, RaftView, bagMove, cellOf, pieceBag, type RPiece } from './raft';
@@ -135,6 +142,8 @@ type Aim =
   | { k: 'dchest'; c: DChest }
   | { k: 'npc'; n: Npc; o: Owners }
   | { k: 'boss'; b: Boss; h: HitSphere }
+  | { k: 'cast' }
+  | { k: 'helper'; h: Helper }
   | null;
 /** baú boiando: itens de quem desmaiou (kind 0) ou tesouro do chefe (kind 1) */
 interface DChest {
@@ -338,28 +347,14 @@ export class World {
     o.root.appendChild(this.touch);
     this.cam = new THREE.PerspectiveCamera(72, 1, 0.1, 1400);
     this.scene.add(this.cam);
-    this.scene.fog = new THREE.FogExp2('#bfe8ff', 0.006);
-    this.hemi = new THREE.HemisphereLight('#e0f4ff', '#2a6a8a', 1.2);
-    this.sun = new THREE.DirectionalLight('#fff4e0', 1.5);
-    if (this.tier >= 3) {
-      this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(1024, 1024);
-      const s = this.sun.shadow.camera;
-      s.left = s.bottom = -14;
-      s.right = s.top = 14;
-      s.near = 1;
-      s.far = 80;
-    }
-    this.scene.add(this.hemi, this.sun, this.sun.target);
-    this.sky = new Sky(this.tier);
-    this.scene.add(this.sky.group);
-    this.ocean = new Ocean(this.tier, this.sky.cloudTex);
-    this.scene.add(this.ocean.mesh);
-    this.uw = new Underwater(this.tier);
-    this.scene.add(this.uw.group);
-    // fundo do mar (areia, pedras, algas): debaixo d'água nada de "vazio" embaixo das ilhas
-    this.seabed = new Seabed(this.tier, () => this.map.map((q) => ({ x: q.x, z: q.z, r: q.r * 1.25 + 40 })));
-    this.scene.add(this.seabed.mesh);
+    // céu, luz, névoa, água e fundo: um ponto só (env.ts) — é onde entra o módulo gráfico compartilhado
+    const env = createEnv(this.scene, this.tier, () => this.map.map((q) => ({ x: q.x, z: q.z, r: q.r * 1.25 + 40 })));
+    this.hemi = env.hemi;
+    this.sun = env.sun;
+    this.sky = env.sky;
+    this.ocean = env.ocean;
+    this.uw = env.uw;
+    this.seabed = env.seabed;
     this.schools = new FishSchools(this.tier);
     this.scene.add(this.schools.group);
     // grama de lâminas nas ilhas (natureza compartilhada; nível mínimo = só a textura do chão)
@@ -494,6 +489,10 @@ export class World {
     this.shark.hp = d.sharkHp ?? 0;
     // quem já jogava antes já conheceu o Mordelão (sem a ronda de apresentação)
     this.shark.visits = d.sharkN ?? 1;
+    this.power = d.pw ?? 0;
+    this.baseLv = d.baseLv ?? 0;
+    this.helpMax = Math.max(0, Math.min(HELP_MAX, d.helpMax ?? 0));
+    (d.helpers ?? []).slice(0, this.helpMax).forEach((sk, i) => this.addHelper(Number(sk) || 0, 0.75 + i * 0.6, 0.75));
     if ((d.misV ?? 1) < MIS_V) this.mis = misFromV1(this.mis);
     this.stormT = d.stormT ?? 200;
     this.ghostNight = d.ghostDone ?? -1;
@@ -541,6 +540,10 @@ export class World {
       sharkHp: this.shark.st === 'dead' ? 0 : this.shark.hp,
       sharkN: this.shark.visits,
       misV: MIS_V,
+      pw: Math.round(this.power),
+      baseLv: this.baseLv,
+      helpMax: this.helpMax,
+      helpers: this.helpers.map((h) => h.skin),
       stormT: this.stormT,
       ghostDone: this.ghostNight,
       coinsDay: this.coinsDay,
@@ -743,6 +746,7 @@ export class World {
     if (this.raft.fell.length) this.dropFell();
     // peças com estado
     this.simPieces(dt);
+    this.simHelpers(dt);
     void fl;
     // tubarão (Mordelão: mora em volta da jangada)
     const swimHome = () => this.swimmers().filter((s) => Math.hypot(s[1] - cx, s[3] - cz) < 70);
@@ -889,13 +893,14 @@ export class World {
       // as ilhas de perto já aparecem no mapa (dá para vê-las da jangada)
       if (BIOMES[s.biome].tier === 1) (this.isleSt[s.id] ??= { d: [] }).k = 1;
       const B = BIOMES[s.biome];
-      const m = new THREE.Mesh(isleFarGeo(s.r, 2.5, s.biome, B.grass, B.sand), MAT.vc);
-      m.position.set(s.x, -0.2, s.z);
+      const pr = isleProf(s);
+      const m = new THREE.Mesh(isleFarGeo(s.r, pr.top, s.biome, B.grass, B.sand, B.rock, (lx, lz) => profH(pr, lx, lz)), MAT.vc);
+      m.position.set(s.x, 0, s.z);
       this.scene.add(m);
       this.far.set(s.id, m);
       if (s.biome === 'megaIsle' || s.biome === 'krakenIsle') {
         const d = Math.hypot(s.x, s.z);
-        const k = (d - s.r - 34) / d;
+        const k = (d - s.r - 52) / d;
         const boss = s.biome === 'megaIsle' ? new Megalodon(s.x * k, s.z * k, this.diff) : new Kraken(s.x * k, s.z * k, this.diff);
         this.scene.add(boss.root);
         if (boss instanceof Kraken) this.scene.add(boss.shadowMesh);
@@ -1043,6 +1048,7 @@ export class World {
       });
       isl.animate(this.time);
     }
+    this.viewHelpers(dt);
     // barcos
     for (const b of this.boats) {
       if (b !== this.myBoat) b.follow(dt);
@@ -1703,6 +1709,9 @@ export class World {
         this.spawnDChest(0, Number(op.x) || 0, Number(op.z) || 0, bag, 0);
         return true;
       }
+      case 'rescue':
+        this.rescueCast();
+        return true;
       case 'dget': {
         const c = this.dch.find((q) => q.id === Number(op.id));
         if (!c) return true;
@@ -1930,11 +1939,343 @@ export class World {
 
   /* ------------------------------ peças ------------------------------ */
   private pieceT = 0;
+  /* ------------------------------ ajudantes (opcionais, desligados por padrão) ------------------------------ */
+  /** quantos ajudantes o jogador quer (0 = desligado) */
+  helpMax = 0;
+  helpers: Helper[] = [];
+  cast: Castaway | null = null;
+  private castT = 50;
+  private castSkin = 0;
+  private bedTip = false;
+  setHelpMax(n: number): void {
+    this.helpMax = Math.max(0, Math.min(HELP_MAX, Math.round(n)));
+    if (this.net && !this.isHost) return;
+    this.castT = Math.min(this.castT, 25);
+    this.bedTip = false;
+  }
+  private addHelper(skin: number, x: number, z: number): Helper {
+    const h = new Helper(skin, this.scene);
+    h.x = h.tx = h.nx = x;
+    h.z = h.tz = h.nz = z;
+    h.y = DECK;
+    this.helpers.push(h);
+    return h;
+  }
+  private dropHelper(i: number): void {
+    const h = this.helpers[i];
+    if (!h) return;
+    this.fx.burst(h.x, DECK + 0.6 + this.bobY, h.z, 14, 'poof', '#fff6dc', 1.6);
+    h.dispose(this.scene);
+    this.helpers.splice(i, 1);
+  }
+  private dropCast(): void {
+    this.cast?.dispose(this.scene);
+    this.cast = null;
+  }
+  /** piso livre mais perto de (x, z) (mundo) */
+  private helpTile(x: number, z: number, edge = false): RPiece | null {
+    let best: RPiece | null = null;
+    let bd = 1e9;
+    for (const p of edge ? this.raft.edgeTiles() : this.raft.pieces) {
+      if (p.k !== 'found') continue;
+      const d = Math.hypot(p.x * CELL - x, p.z * CELL - z);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+  /** guarda o que o ajudante pegou: primeiro baú com espaço; sem baú, entrega a quem está jogando aqui */
+  private helpStore(b: Bag): void {
+    const c = this.raft.pieces.find((p) => p.k === 'chest' && Object.values(pieceBag(p)).reduce((a, v) => a + (v ?? 0), 0) < 60);
+    if (c) {
+      bagAdd(pieceBag(c), b);
+      this.raft.ver++;
+      this.chestRedraw?.();
+    } else this.addItems(b, false);
+  }
+  /** regras dos ajudantes (anfitrião) */
+  private simHelpers(dt: number): void {
+    // o jogador baixou o número: os que sobram vão embora
+    while (this.helpers.length > this.helpMax) {
+      this.dropHelper(this.helpers.length - 1);
+      notify(t('jangada.helpBye', 'Um ajudante se despediu.'), { icon: 'heart', key: 'jghelpbye' });
+    }
+    if (this.cast && this.helpMax <= this.helpers.length) this.dropCast();
+    const beds = this.raft.count('bed');
+    const [cx, cz] = this.raft.center();
+    // náufrago: aparece rio acima e passa pertinho da jangada
+    if (!this.cast && this.helpers.length < this.helpMax) {
+      if (beds <= this.helpers.length) {
+        if (!this.bedTip) {
+          this.bedTip = true;
+          notify(t('jangada.helpBed', 'Cada ajudante precisa de uma cama. Faça mais uma!'), { icon: 'bed', key: 'jghelpbed', ms: 3600 });
+        }
+      } else {
+        this.castT -= dt;
+        if (this.castT <= 0) {
+          const fl = Math.hypot(this.flow[0], this.flow[1]) || 1;
+          const ux = this.flow[0] / fl;
+          const uz = this.flow[1] / fl;
+          const b = this.raft.bounds();
+          // passa raspando a beirada: quem não mirar a tempo ainda vê ele subir sozinho
+          const half = Math.max(b[2] - b[0], b[3] - b[1]) / 2 + 1.1;
+          const side = Math.random() < 0.5 ? 1 : -1;
+          this.castSkin = (this.castSkin + 1 + Math.floor(Math.random() * 3)) % HELP_SKINS.length;
+          this.cast = new Castaway(this.castSkin, cx - ux * 44 - uz * half * side, cz - uz * 44 + ux * half * side, this.scene);
+          this.sendFx('castaway');
+        }
+      }
+    }
+    const c = this.cast;
+    if (c) {
+      const sp = Math.max(0.9, Math.hypot(this.flow[0], this.flow[1]) * 0.9);
+      const fl = Math.hypot(this.flow[0], this.flow[1]) || 1;
+      c.x += (this.flow[0] / fl) * sp * dt;
+      c.z += (this.flow[1] / fl) * sp * dt;
+      const rel = (c.x - cx) * (this.flow[0] / fl) + (c.z - cz) * (this.flow[1] / fl);
+      const near = this.helpTile(c.x, c.z, true);
+      // encostou na jangada: sobe sozinho (criança pequena não precisa mirar)
+      if (near && Math.hypot(near.x * CELL - c.x, near.z * CELL - c.z) < 2.3) this.rescueCast();
+      else if (rel > 70) {
+        this.dropCast();
+        this.castT = 70;
+      }
+    }
+    // trabalho
+    const sh = this.shark;
+    // ronda de verdade (não a visita só de olhar)
+    const guard = (sh.st === 'circle' || sh.st === 'approach' || sh.st === 'bite') && !sh.peek;
+    const busy = new Set(this.helpers.filter((h) => h.job !== 'idle').map((h) => h.next + h.ref));
+    for (const h of this.helpers) {
+      h.y = DECK;
+      h.working = false;
+      // ele chegou: larga o que estava fazendo (um ajudante de guarda por vez)
+      if (guard && h.job !== 'bonk' && h.next !== 'bonk' && !busy.has('bonk0')) {
+        busy.add('bonk0');
+        h.job = 'bonk';
+        h.next = 'bonk';
+        h.ref = 0;
+        h.t = 0.8;
+      }
+      if (h.job === 'walk') {
+        if (h.walk(dt, h.next === 'bonk' ? 2.6 : 1.7)) {
+          h.job = h.next;
+          h.t = h.job === 'fix' ? 2 : h.job === 'fish' ? 2.4 : h.job === 'bonk' ? 0.6 : h.job === 'stock' ? 1.2 : 1 + Math.random() * 3;
+        }
+        continue;
+      }
+      h.moving = false;
+      h.t -= dt;
+      if (h.job === 'bonk') {
+        // de guarda: corre para a beirada mais perto dele e dá pancadinhas quando ele chega
+        if (!guard) {
+          h.job = 'idle';
+          continue;
+        }
+        const e = this.helpTile(sh.x, sh.z, true);
+        if (e && Math.hypot(e.x * CELL - h.x, e.z * CELL - h.z) > 0.9) {
+          h.tx = e.x * CELL;
+          h.tz = e.z * CELL;
+          h.walk(dt, 2.8);
+        } else h.moving = false;
+        const near = Math.hypot(sh.x - h.x, sh.z - h.z) < 4.6;
+        h.working = near;
+        if (near) h.yaw = Math.atan2(sh.x - h.x, sh.z - h.z);
+        if (h.t <= 0 && near) {
+          h.t = 2.4;
+          this.sendFx('bonkH', h.x, DECK + 0.8, h.z);
+          this.apply({ o: 'shark', s: 0, dmg: 0.5 }, this.net?.me.id ?? 'me');
+        }
+        continue;
+      }
+      if (h.job === 'fix' || h.job === 'fish' || h.job === 'stock') {
+        h.working = true;
+        if (h.t > 0) continue;
+        if (h.job === 'fix') {
+          const p = this.raft.get(h.ref);
+          if (p) {
+            p.hp = Math.min(this.raft.maxHp(p), p.hp + 12);
+            this.raft.hpVer++;
+            this.sendFx('fixH', p.x * CELL, DECK, p.z * CELL);
+            if (p.hp < this.raft.maxHp(p) - 1) {
+              h.t = 2;
+              continue;
+            }
+          }
+        } else if (h.job === 'fish') {
+          const d = this.debris.find((q) => q.id === h.ref);
+          if (d && !d.hooked) {
+            this.helpStore(debrisLoot(d.k, Math.random));
+            this.sendFx('splash', d.x, 0, d.z, 0.3);
+            this.removeDebris([d.id], true);
+          }
+        } else {
+          const p = this.raft.get(h.ref);
+          const d = p?.d;
+          if (p && d) {
+            const b: Bag = {};
+            if (p.k === 'greenhouse' && (d.n ?? 0) > 0) (b.potato = d.n ?? 0), (b.berry = Math.ceil((d.n ?? 0) / 2)), (d.n = 0);
+            else if (p.k === 'desal' && (d.w ?? 0) > 0) (b.water = d.w ?? 0), (d.w = 0);
+            else if (p.k === 'net') bagAdd(b, d.bag ?? {}), (d.bag = {});
+            if (Object.keys(b).length) this.helpStore(b);
+            this.raft.ver++;
+          }
+        }
+        h.job = 'idle';
+        h.t = 1 + Math.random() * 2;
+        continue;
+      }
+      if (h.t > 0) continue;
+      // escolhe o que fazer
+      const go = (p: RPiece | null, next: HelpJob, ref: number) => {
+        if (!p) return false;
+        h.tx = p.x * CELL + (Math.random() - 0.5) * 0.5;
+        h.tz = p.z * CELL + (Math.random() - 0.5) * 0.5;
+        h.job = 'walk';
+        h.next = next;
+        h.ref = ref;
+        busy.add(next + ref);
+        return true;
+      };
+      if (guard && !busy.has('bonk0') && go(this.helpTile(sh.x, sh.z, true), 'bonk', 0)) continue;
+      const hurt = this.raft.pieces.filter((p) => p.k === 'found' && p.hp < this.raft.maxHp(p) - 1 && !busy.has('fix' + p.id)).sort((a, b) => a.hp - b.hp)[0];
+      if (hurt && go(hurt, 'fix', hurt.id)) continue;
+      const hasChest = this.raft.count('chest') > 0;
+      const full = hasChest ? this.raft.pieces.find((p) => !busy.has('stock' + p.id) && ((p.k === 'greenhouse' && (p.d?.n ?? 0) >= GREEN_MAX) || (p.k === 'desal' && (p.d?.w ?? 0) >= DESAL_MAX) || (p.k === 'net' && Object.values(p.d?.bag ?? {}).reduce((a, v) => a + (v ?? 0), 0) >= 6))) : undefined;
+      if (full && go(this.helpTile(full.x * CELL, full.z * CELL), 'stock', full.id)) continue;
+      const deb = this.debris.filter((d) => !d.hooked && !busy.has('fish' + d.id)).map((d) => ({ d, e: this.helpTile(d.x, d.z, true) })).filter((q) => q.e && Math.hypot(q.e.x * CELL - q.d.x, q.e.z * CELL - q.d.z) < 6.5)[0];
+      if (deb && go(deb.e, 'fish', deb.d.id)) continue;
+      const tiles = this.raft.pieces.filter((p) => p.k === 'found');
+      if (!go(tiles[Math.floor(Math.random() * tiles.length)] ?? null, 'idle', 0)) h.t = 2;
+    }
+  }
+  private rescueCast(): void {
+    const c = this.cast;
+    if (!c || this.helpers.length >= this.helpMax) return;
+    const tile = this.helpTile(c.x, c.z, true);
+    const [cx, cz] = this.raft.center();
+    this.addHelper(c.skin, tile ? tile.x * CELL : cx, tile ? tile.z * CELL : cz);
+    this.sendFx('helperIn', c.x, 0, c.z);
+    this.dropCast();
+    this.castT = 150 + Math.random() * 90;
+  }
+  /** convidados: lista de ajudantes e náufrago recebidos do anfitrião */
+  private applyHelpers(l: number[][], cs: number[] | null): void {
+    while (this.helpers.length > l.length) this.dropHelper(this.helpers.length - 1);
+    l.forEach((a, i) => {
+      let h = this.helpers[i];
+      if (h && h.skin !== a[0]) {
+        this.dropHelper(i);
+        h = undefined as unknown as Helper;
+      }
+      if (!h) {
+        h = new Helper(a[0], this.scene);
+        h.x = a[1];
+        h.z = a[2];
+        this.helpers.splice(i, 0, h);
+      }
+      h.nx = a[1];
+      h.nz = a[2];
+      h.yaw = a[3];
+      h.job = a[4] === 2 ? 'fix' : 'idle';
+      h.working = a[4] > 0;
+    });
+    if (!cs) this.dropCast();
+    else {
+      if (this.cast && this.cast.skin !== cs[2]) this.dropCast();
+      this.cast ??= new Castaway(cs[2], cs[0], cs[1], this.scene);
+      this.cast.x = cs[0];
+      this.cast.z = cs[1];
+    }
+  }
+  private viewHelpers(dt: number): void {
+    const guest = !!this.net && !this.isHost;
+    for (const h of this.helpers) {
+      if (guest) {
+        const dx = h.nx - h.x;
+        const dz = h.nz - h.z;
+        h.moving = Math.hypot(dx, dz) > 0.08;
+        h.x += dx * Math.min(1, dt * 8);
+        h.z += dz * Math.min(1, dt * 8);
+        h.y = DECK;
+      }
+      h.view(dt, this.cam, this.bobY);
+    }
+    if (this.cast) this.cast.view(dt, this.cam, this.waterAt(this.cast.x, this.cast.z), this.time);
+  }
+
+  /* ------------------------------ base flutuante: energia, etapas, defesas ------------------------------ */
+  /** energia guardada (placas solares → baterias) */
+  power = 0;
+  /** etapas da base já concluídas (0..STAGES.length) */
+  baseLv = 0;
+  private towerWarned = false;
+  private stageT = 2;
+  get powerCap(): number {
+    return POWER.base + this.raft.count('battery') * POWER.perBattery;
+  }
+  /** alvo das defesas: o Mordelão rondando (ou um chefe em luta) dentro do alcance */
+  private defTarget(x: number, z: number, range: number): { x: number; y: number; z: number; boss: Boss | null } | null {
+    const s = this.shark;
+    if ((s.st === 'circle' || s.st === 'approach' || s.st === 'bite') && Math.hypot(s.x - x, s.z - z) < range) return { x: s.x, y: s.y, z: s.z, boss: null };
+    for (const b of this.bosses) if (b.fighting && Math.hypot(b.x - x, b.z - z) < range + 8) return { x: b.x, y: Math.max(0.2, b.y), z: b.z, boss: b };
+    return null;
+  }
+  /** tiro de uma defesa (anfitrião): efeito + dano de brinquedo (água/arpão de corda, sem sangue) */
+  private defShot(p: RPiece, tg: { x: number; y: number; z: number; boss: Boss | null }, dmg: number, kind: number): void {
+    const px = p.x * CELL;
+    const pz = p.z * CELL;
+    const py = DECK + p.lv * FLOOR_H + 0.9;
+    (p.d ??= {}).yaw = Math.round(Math.atan2(tg.x - px, tg.z - pz) * 100) / 100;
+    this.raft.ver++;
+    this.shotTo = [tg.x, tg.y, tg.z];
+    this.sendFx(kind ? 'bolt' : 'squirt', px, py, pz);
+    if (tg.boss) {
+      const h = tg.boss.hitSpheres().sort((a, b) => b.w - a.w)[0];
+      if (h) this.hitBoss(tg.boss, h, dmg);
+    } else this.apply({ o: 'shark', s: 0, dmg }, this.net?.me.id ?? 'me');
+  }
+  /** destino do último tiro (para o efeito; o número do fx não carrega 3 coordenadas) */
+  private shotTo: [number, number, number] = [0, 0, 0];
+  /** etapas: confere o que já está construído, dá o prêmio e avisa */
+  stageGoals(): { icon: string; n: number; of: number }[] {
+    const S = STAGES[this.baseLv];
+    if (!S) return [];
+    return S.goals.map((g) => ({ icon: g.icon, n: Math.min(g.n, g.k.reduce((a, k) => a + this.raft.count(k), 0)), of: g.n }));
+  }
+  private simBase(dt: number): void {
+    // energia: sol nas placas (tempestade tampa quase tudo), sobra vai para as baterias
+    const sun = this.isNightNow() ? 0 : 1 - this.storm * 0.7;
+    this.power = Math.min(this.powerCap, this.power + this.raft.count('solar') * POWER.solar * sun * dt);
+    // torre de vigia: avisa antes de ele chegar e mostra as ilhas em volta no mapa
+    const tower = this.raft.count('tower') > 0;
+    if (tower && this.shark.st === 'away' && this.shark.timer < 22 && this.shark.timer > 1 && !this.towerWarned && this.shark.visits > 0) {
+      this.towerWarned = true;
+      this.sendFx('towerWarn');
+    }
+    if (this.shark.st !== 'away') this.towerWarned = false;
+    this.stageT -= dt;
+    if (this.stageT > 0) return;
+    this.stageT = 1.5;
+    if (tower) for (const s of this.map) if (!this.isleSt[s.id]?.k && Math.hypot(s.x, s.z) < 420) (this.isleSt[s.id] ??= { d: [] }).k = 1;
+    const S = STAGES[this.baseLv];
+    if (S && this.stageGoals().every((g) => g.n >= g.of)) {
+      this.baseLv++;
+      this.addItems(S.reward);
+      this.o.onCoins?.(S.coins);
+      this.sendFx('stage', 0, 0, 0, this.baseLv);
+    }
+  }
   private simPieces(dt: number): void {
+    this.simBase(dt);
     this.pieceT -= dt;
     let dirty = false;
     const tick = this.pieceT <= 0;
     if (tick) this.pieceT = 0.25;
+    const day = !this.isNightNow();
+    const range = this.raft.count('tower') > 0 ? 19 : 13;
     const fires: { p: { x: number; y: number; z: number }; lv: number }[] = [];
     for (const p of this.raft.pieces) {
       const d = p.d;
@@ -1971,6 +2312,46 @@ export class World {
           if (tick && Math.random() < 0.4) {
             this.sendFx('boil', p.x * CELL, DECK + 0.8, p.z * CELL);
             this.fx.burst(p.x * CELL, DECK + p.lv * FLOOR_H + this.bobY + 0.9, p.z * CELL, 1, 'steam', '#ffffff', 0.4);
+          }
+        }
+      } else if (p.k === 'desal') {
+        // dessalinizador: só anda com energia; cada água gasta um tanto
+        if ((d.w ?? 0) < DESAL_MAX && this.power >= POWER.desal) {
+          d.wt = (d.wt ?? 0) + dt;
+          if (d.wt >= 20) {
+            d.wt = 0;
+            d.w = (d.w ?? 0) + 1;
+            this.power -= POWER.desal;
+            dirty = true;
+            this.sendFx('ding', p.x * CELL, DECK, p.z * CELL);
+          }
+          if (tick && Math.random() < 0.25) this.fx.burst(p.x * CELL, DECK + p.lv * FLOOR_H + this.bobY + 1.1, p.z * CELL, 1, 'steam', '#ffffff', 0.3);
+        }
+      } else if (p.k === 'greenhouse') {
+        // estufa: cresce sozinha de dia; de noite só com energia (luz de cultivo)
+        if ((d.n ?? 0) < GREEN_MAX) {
+          let rate = day ? 1 : 0;
+          if (!day && this.power >= 1) {
+            rate = 1;
+            this.power = Math.max(0, this.power - (POWER.grow * dt) / 10);
+          }
+          d.g = (d.g ?? 0) + (dt * rate) / 75;
+          if (d.g >= 1) {
+            d.g = 0;
+            d.n = (d.n ?? 0) + 1;
+            dirty = true;
+            this.sendFx('grown', p.x * CELL, DECK, p.z * CELL);
+          }
+        }
+      } else if (p.k === 'cannon' || p.k === 'turret') {
+        if ((d.cd ?? 0) > 0) d.cd = Math.max(0, (d.cd ?? 0) - dt);
+        // canhão de água: atira sozinho enquanto houver energia
+        if (p.k === 'cannon' && (d.cd ?? 0) <= 0 && this.power >= POWER.cannon) {
+          const tg = this.defTarget(p.x * CELL, p.z * CELL, range);
+          if (tg) {
+            this.power -= POWER.cannon;
+            d.cd = 3;
+            this.defShot(p, tg, tg.boss ? 0.6 : 1, 0);
           }
         }
       } else if (p.k === 'planter') {
@@ -2013,13 +2394,18 @@ export class World {
   }
   private sharkBite(id: number, x: number, z: number): boolean {
     const D = DIFFS[this.diff];
-    const hard = !!this.raft.get(id)?.d?.ar;
-    const broke = this.raft.damage(id, hard ? D.bite * 0.3 : D.bite);
+    const tile = this.raft.get(id);
+    // muralha em cima do piso: a mordida pega na pedra (quase nada passa para o piso)
+    const wall = tile ? this.raft.pieces.find((q) => q.k === 'bulwark' && q.x === tile.x && q.z === tile.z && q.lv === 0) : undefined;
+    if (wall) this.raft.damage(wall.id, 8);
+    const hard = !!tile?.d?.ar || !!wall;
+    const broke = this.raft.damage(id, wall ? D.bite * 0.12 : hard ? D.bite * 0.3 : D.bite);
     this.sendFx(broke ? 'crack' : hard ? 'clang' : 'bite', x, DECK, z);
     if (broke) {
       notify(t('jangada.broke', 'O Mordelão quebrou um piso!'), { icon: 'warning', kind: 'bad', key: 'jgbroke' });
       // quem estava em cima cai na água: a física cuida
-    } else if (hard) notify(t('jangada.armorHit', 'Piso reforçado: o Mordelão quebrou um dente!'), { icon: 'star', kind: 'good', key: 'jgbite' });
+    } else if (wall) notify(t('jangada.wallHit', 'A muralha segurou a mordida!'), { icon: 'star', kind: 'good', key: 'jgbite' });
+    else if (hard) notify(t('jangada.armorHit', 'Piso reforçado: o Mordelão quebrou um dente!'), { icon: 'star', kind: 'good', key: 'jgbite' });
     else notify(t('jangada.biting2', 'O Mordelão mordeu a jangada! Bata nele!'), { icon: 'warning', kind: 'bad', key: 'jgbite' });
     return hard;
   }
@@ -2554,6 +2940,16 @@ export class World {
       const dist = to.length();
       if (dist < 4.8 && to.normalize().dot(d) > 0.6) this.aim = { k: 'boat', b };
     }
+    if (this.cast) {
+      const to = new THREE.Vector3(this.cast.x, 0.6, this.cast.z).sub(o);
+      const dist = to.length();
+      if (dist < 9 && to.normalize().dot(d) > 0.8) this.aim = { k: 'cast' };
+    }
+    for (const h of this.helpers) {
+      const to = new THREE.Vector3(h.x, h.y + 0.6 + this.bobY, h.z).sub(o);
+      const dist = to.length();
+      if (dist < 3 && to.normalize().dot(d) > 0.9 && !this.aim) this.aim = { k: 'helper', h };
+    }
     for (const c of this.dch) {
       const to = new THREE.Vector3(c.x, this.waterAt(c.x, c.z) + 0.3, c.z).sub(o);
       const dist = to.length();
@@ -2957,7 +3353,8 @@ export class World {
   /** ganhou itens (pop + toast curto) */
   addItems(b: Bag, popSound = true, delayIdx = 0): void {
     bagAdd(this.inv, b);
-    const keys = Object.keys(b) as ItemId[];
+    // nada de "+0 Pérola": só o que veio de verdade
+    const keys = (Object.keys(b) as ItemId[]).filter((id) => (b[id] ?? 0) > 0);
     for (const id of keys) {
       if (id === 'shell') this.coins(2 * (b[id] ?? 0));
       if (popSound && keys.length <= 4) setTimeout(() => this.au.pop(['wood', 'plastic', 'leaf', 'scrap', 'rope'].indexOf(id) + 1), delayIdx * 110);
@@ -3039,6 +3436,7 @@ export class World {
         nofloor: t('jangada.why.floor', 'Precisa de piso embaixo'),
         support: t('jangada.why.support2', 'Sem apoio: ponha parede ou pilar embaixo'),
         tier: t('jangada.why.tier', 'Precisa de fogueira maior'),
+        bench: t('jangada.why.bench', 'Faça uma Bancada primeiro'),
         low: t('jangada.why.low', 'Não cabe embaixo do andar de cima'),
         max: t('jangada.why.max2', 'Não dá mais longe nem mais alto'),
       };
@@ -3227,6 +3625,8 @@ export class World {
       return [b.def.icon, t('jangada.u.board', 'Entrar')];
     }
     if (a.k === 'dchest') return ['beacon', t('jangada.u.take', 'Pegar')];
+    if (a.k === 'cast') return ['helper', t('jangada.u.rescue', 'Resgatar')];
+    if (a.k === 'helper') return null;
     if (a.k === 'npc') return a.o.friendly && a.n.chief ? ['hand', t('jangada.u.trade', 'Trocar')] : null;
     if (a.k !== 'piece') return null;
     const p = a.p;
@@ -3247,6 +3647,14 @@ export class World {
         if (fuel && (d.fuel ?? 0) < 120) return [fuel, t('jangada.u.fuel', 'Lenha')];
         return null;
       }
+      case 'desal':
+        return (d.w ?? 0) > 0 ? ['water', t('jangada.u.water', 'Água')] : null;
+      case 'greenhouse':
+        return (d.n ?? 0) > 0 ? ['potato', t('jangada.u.harvest', 'Colher')] : null;
+      case 'turret':
+        return (d.cd ?? 0) <= 0 ? ['turret', t('jangada.u.shoot', 'Atirar')] : null;
+      case 'bench':
+        return ['hammer', t('jangada.u.craft', 'Oficina')];
       case 'planter':
         if ((d.g ?? -1) >= 1) return ['potato', t('jangada.u.harvest', 'Colher')];
         if ((d.g ?? -1) < 0 && (this.inv.seed ?? 0) > 0) return ['seed', t('jangada.u.plant', 'Plantar')];
@@ -3292,6 +3700,12 @@ export class World {
       this.act({ o: 'dget', id: a.c.id });
       return;
     }
+    if (a.k === 'cast') {
+      this.act({ o: 'rescue' });
+      this.au.whoosh({ x: this.me.x, y: this.me.y + 1, z: this.me.z });
+      return;
+    }
+    if (a.k === 'helper') return;
     if (a.k === 'npc') {
       if (a.o.friendly && a.n.chief) this.openTrade(a.o);
       return;
@@ -3338,6 +3752,22 @@ export class World {
         }
         return;
       }
+      case 'desal':
+        if ((d.w ?? 0) > 0) this.act({ o: 'use', id: p.id, a: 'water' });
+        return;
+      case 'greenhouse':
+        if ((d.n ?? 0) > 0) this.act({ o: 'use', id: p.id, a: 'green' });
+        return;
+      case 'turret':
+        if (!this.defTarget(pos.x, pos.z, 24)) {
+          this.au.nope();
+          notify(t('jangada.noTarget', 'Ninguém na mira. Espere o Mordelão rondar.'), { icon: 'warning', key: 'jgnotg', ms: 1600 });
+          return;
+        }
+        this.act({ o: 'use', id: p.id, a: 'turret' });
+        return;
+      case 'bench':
+        return this.openCraft();
       case 'planter':
         if ((d.g ?? -1) >= 1) this.act({ o: 'use', id: p.id, a: 'harvest' });
         else if ((this.inv.seed ?? 0) > 0) {
@@ -3630,6 +4060,21 @@ export class World {
           d.w = 0;
         }
         break;
+      case 'green':
+        if ((d.n ?? 0) > 0) {
+          const n = d.n ?? 0;
+          d.n = 0;
+          give({ potato: n, berry: Math.ceil(n / 2), ...(Math.random() < 0.5 ? { seed: 1 } : {}) });
+          this.sendFx('harvest', 0, 0, 0, 0, from);
+        }
+        break;
+      case 'turret': {
+        const tg = this.defTarget(pos.x, pos.z, 24);
+        if ((d.cd ?? 0) > 0 || !tg) break;
+        d.cd = 6;
+        this.defShot(p, tg, 3, 1);
+        break;
+      }
       case 'plant':
         d.g = 0;
         break;
@@ -3681,6 +4126,48 @@ export class World {
         this.fx.burst(x, p.y - 0.3, z, 10, 'foam', '#ffffff', 2);
         this.camShake = Math.max(this.camShake, this.me.swim ? 0 : 0.35);
         break;
+      case 'squirt':
+      case 'bolt': {
+        // jato de água / arpão de corda: partículas do bico até o alvo (o anfitrião sabe o alvo; convidado usa o Mordelão)
+        const to = this.isHost || !this.net ? this.shotTo : [this.shark.x, this.shark.y, this.shark.z];
+        const n = k === 'squirt' ? 9 : 5;
+        for (let i = 1; i <= n; i++) {
+          const f = i / n;
+          this.fx.burst(x + (to[0] - x) * f, p.y + (to[1] + 0.3 - p.y) * f + Math.sin(f * Math.PI) * 0.8, z + (to[2] - z) * f, k === 'squirt' ? 3 : 1, k === 'squirt' ? 'foam' : 'poof', k === 'squirt' ? '#bfeaff' : '#f0e0c0', k === 'squirt' ? 1.2 : 0.5);
+        }
+        this.fx.burst(to[0], to[1] + 0.3, to[2], 14, 'foam', '#ffffff', 2.4);
+        if (k === 'squirt') this.au.splash({ x: to[0], y: 0, z: to[2] }, 0.7);
+        else this.au.whoosh(p);
+        break;
+      }
+      case 'castaway':
+        this.hud.banner('helper', t('jangada.castSeen', 'Náufrago à vista!'), t('jangada.castSeen2', 'Ele passa perto da jangada: mire e toque em RESGATAR.'), 3.2);
+        this.au.ui1();
+        break;
+      case 'helperIn':
+        this.hud.banner('helper', t('jangada.helperIn', 'Ajudante a bordo!'), t('jangada.helperIn2', 'Ele pesca, conserta e espanta o Mordelão.'), 3);
+        this.au.sparkle();
+        this.fx.burst(x, 0.6, z, 16, 'foam', '#ffffff', 2);
+        break;
+      case 'bonkH':
+        this.au.hammer(p, 1);
+        this.fx.burst(x, p.y, z, 6, 'spark', '#ffe08a', 1);
+        break;
+      case 'fixH':
+        this.au.hammer(p, 2);
+        this.fx.burst(x, p.y + 0.2, z, 6, 'chunk', '#c08850', 1);
+        break;
+      case 'towerWarn':
+        this.hud.banner('tower', t('jangada.towerWarn', 'A torre avistou o Mordelão!'), t('jangada.towerWarn2', 'Ele chega já: corra para as defesas.'), 2.6);
+        this.au.ui1();
+        break;
+      case 'stage': {
+        const S = STAGES[v - 1];
+        if (S) this.hud.banner(S.icon, t('jangada.stageDone', 'Etapa concluída: {n}!', { n: S.n() }), t('jangada.stageDone2', 'Etapa {a} de {b}: chegou um prêmio.', { a: v, b: STAGES.length }), 3.4);
+        this.au.sparkle();
+        this.baseLv = Math.max(this.baseLv, v);
+        break;
+      }
       case 'crack':
         this.au.crack(p);
         this.fx.burst(x, p.y, z, 18, 'chunk', '#c08850', 3);
@@ -3874,6 +4361,9 @@ export class World {
         const m = DAILY[i];
         out.push({ icon: m.icon, txt: m.txt(), n, of: m.n, daily: true });
       }
+    // etapa da base: o que falta, por ícone
+    const S = STAGES[this.baseLv];
+    if (S && (this.baseLv > 0 || this.mis >= 3 || this.raft.tiles >= 8)) this.stageGoals().forEach((g, i) => out.push({ icon: g.icon, txt: (i ? '' : `${S.n()} ${this.baseLv + 1}/${STAGES.length} · `) + PIECE[S.goals[i].k[0]].n(), n: g.n, of: g.of, stage: true }));
     return out;
   }
 
@@ -4251,6 +4741,10 @@ export class World {
       if (a.p.k === 'fire') txt += ` ${d?.lv ?? 1}/${FIRE_MAX}` + ((d?.fuel ?? 0) > 0 ? '' : ' · ' + t('jangada.out', 'apagada'));
       if (a.p.k === 'purifier') txt += (d?.w ? ` · ${d.w}` : '') + ((d?.fuel ?? 0) > 0 ? ' · ' + t('jangada.boiling', 'fervendo') : '');
       if (a.p.k === 'planter' && (d?.g ?? -1) >= 0) txt += ` · ${Math.round((d?.g ?? 0) * 100)}%`;
+      if (a.p.k === 'greenhouse') txt += ` · ${d?.n ?? 0}/${GREEN_MAX} · ${Math.round((d?.g ?? 0) * 100)}%`;
+      if (a.p.k === 'desal') txt += ` · ${d?.w ?? 0}/${DESAL_MAX}`;
+      if (a.p.k === 'solar' || a.p.k === 'battery' || a.p.k === 'desal' || a.p.k === 'cannon' || a.p.k === 'greenhouse') txt += ` · ⚡ ${Math.floor(this.power)}/${this.powerCap}`;
+      if (a.p.k === 'turret' && (d?.cd ?? 0) > 0) txt += ` · ${Math.ceil(d?.cd ?? 0)}s`;
       this.hud.setHint(a.p.k, txt, a.p.hp < def.hp * 0.98 ? a.p.hp / def.hp : -1);
     } else if (a?.k === 'piece' && a.p.hp < this.raft.maxHp(a.p) * 0.98) this.hud.setHint(a.p.d?.ar ? 'armor' : 'found', a.p.d?.ar ? PIECE.armor.n() : PIECE.found.n(), a.p.hp / this.raft.maxHp(a.p));
     else if (a?.k === 'node') {
@@ -4259,6 +4753,8 @@ export class World {
       else this.hud.setHint(n.k === 'palm' ? 'leaf' : n.k === 'tree' ? (n.tk === 'jungle' || n.tk === 'mangrove' ? 'hardwood' : 'wood') : n.k === 'rock' ? 'stone' : n.k === 'ore' ? (a.i.def.ore ?? 'stone') : n.k === 'bush' ? a.i.def.fruit : n.k, '');
     } else if (a?.k === 'shark') this.hud.setHint('shark', a.s.variant ? t('jangada.shark2', 'Tubarão-tigre') : t('jangada.shark', 'Mordelão'), a.s.st === 'dead' ? 0 : Math.max(0.02, a.s.hp / a.s.maxHp));
     else if (a?.k === 'boat') this.hud.setHint(a.b.def.icon, a.b.def.n(), a.b.hp / a.b.maxHp);
+    else if (a?.k === 'cast') this.hud.setHint('helper', t('jangada.castaway', 'Náufrago: resgate para ganhar um ajudante'));
+    else if (a?.k === 'helper') this.hud.setHint('helper', t('jangada.helper', 'Ajudante') + ' · ' + ({ idle: t('jangada.hj.idle', 'descansando'), walk: t('jangada.hj.walk', 'indo trabalhar'), bonk: t('jangada.hj.bonk', 'espantando o Mordelão'), fix: t('jangada.hj.fix', 'consertando'), fish: t('jangada.hj.fish', 'pescando'), stock: t('jangada.hj.stock', 'guardando no baú') } as Record<HelpJob, string>)[a.h.job]);
     else if (a?.k === 'dchest') this.hud.setHint('beacon', a.c.kind ? t('jangada.treasure', 'Tesouro do chefe') : t('jangada.rescue', 'Baú de resgate'));
     else if (a?.k === 'npc') this.hud.setHint(FACTIONS[a.o.faction as 'crab'].icon, a.n.chief ? FACTIONS[a.o.faction as 'crab'].boss() : a.o.name);
     else if (a?.k === 'boss') this.hud.setHint(a.h.w > 1 ? 'star' : a.b.kind, a.h.w > 1 ? t('jangada.weak', 'Ponto fraco!') : '');
@@ -4266,7 +4762,7 @@ export class World {
     else this.hud.setHint(null);
     // paleta
     const building = id === 'hammer';
-    this.hud.setPalette(building, this.buildSel, this.inv, this.raft.fireLv());
+    this.hud.setPalette(building, this.buildSel, this.inv, this.raft.fireLv(), this.raft.count('bench') > 0);
     this.hud.setBuildUi(building && !!this.buildSel, !!this.buildSel && this.buildSel !== 'trash' && !!PIECE[this.buildSel].rot);
     if (!building && this.ghostMesh) this.ghostMesh.visible = false;
   }
@@ -4472,6 +4968,8 @@ export class World {
       this.off[0] += (off[0] - this.off[0]) * 0.3;
       this.off[1] += (off[1] - this.off[1]) * 0.3;
     }
+    if (e.pw !== undefined) this.power = Number(e.pw) || 0;
+    if (Array.isArray(e.hl)) this.applyHelpers(e.hl as number[][], (e.cs as number[] | null) ?? null);
     if (Array.isArray(e.sh)) this.shark.setPose(e.sh as number[]);
     if (Array.isArray(e.gh)) this.ghost.setPose(e.gh as number[]);
     if (Array.isArray(e.s2)) (e.s2 as number[][]).forEach((p, i) => this.sharks2[i]?.setPose(p));
@@ -4498,7 +4996,7 @@ export class World {
     if (this.snapT <= 0) {
       this.snapT = 0.2;
       const bs = this.bosses.map((b, i) => (b.st !== 'off' && b.st !== 'gone' ? [i, ...b.pose()] : null)).filter((x) => x);
-      net.send({ t: 's', tod: Math.round(this.tod * 10000) / 10000, day: this.day, st: r2(this.storm), dr: [r2(this.drift[0]), r2(this.drift[1])], fl: [r2(this.flow[0]), r2(this.flow[1])], off: [r2(this.off[0]), r2(this.off[1])], sh: this.shark.pose(), gh: this.ghost.pose(), s2: this.sharks2.map((s) => s.pose()), bs, wd: r2(this.wind), bt: this.boatList() });
+      net.send({ t: 's', tod: Math.round(this.tod * 10000) / 10000, day: this.day, st: r2(this.storm), pw: Math.round(this.power), hl: this.helpers.map((h) => [h.skin, r1(h.x), r1(h.z), r2(h.yaw), h.job === 'fix' ? 2 : h.working ? 1 : 0]), cs: this.cast ? [r1(this.cast.x), r1(this.cast.z), this.cast.skin] : null, dr: [r2(this.drift[0]), r2(this.drift[1])], fl: [r2(this.flow[0]), r2(this.flow[1])], off: [r2(this.off[0]), r2(this.off[1])], sh: this.shark.pose(), gh: this.ghost.pose(), s2: this.sharks2.map((s) => s.pose()), bs, wd: r2(this.wind), bt: this.boatList() });
     }
     this.raftT -= dt;
     const key = `${this.raft.ver}|${this.raft.hpVer}`;
@@ -4796,6 +5294,33 @@ export class World {
         if (!w) this.raft.place(k, x, z, lv, ro);
         return w;
       },
+      /** ajudantes: estado, quantidade e náufrago na hora */
+      helpers: () => ({ max: this.helpMax, n: this.helpers.length, list: this.helpers.map((h) => [h.skin, +h.x.toFixed(1), +h.z.toFixed(1), h.job, h.next]), cast: this.cast ? [+this.cast.x.toFixed(1), +this.cast.z.toFixed(1)] : null, castT: Math.round(this.castT), beds: this.raft.count('bed') }),
+      setHelpMax: (n: number) => this.setHelpMax(n),
+      castNow: () => (this.castT = 0),
+      /** base: energia, etapa e o que falta */
+      base: () => ({ power: +this.power.toFixed(1), cap: this.powerCap, lv: this.baseLv, goals: this.stageGoals(), night: this.isNightNow() }),
+      setPower: (v: number) => (this.power = v),
+      /** base grande de teste (n×n pisos, muralha em volta, 2 andares no meio, peças de base) */
+      bigBase: (n = 12) => {
+        const P = (k: PK, x: number, z: number, lv = 0, ro = 0) => {
+          if (!this.raft.canPlace(k, x, z, lv, 3)) this.raft.place(k, x, z, lv, ro);
+        };
+        const a = -Math.floor(n / 2);
+        const b = a + n - 1;
+        for (let r = 0; r < n; r++) for (let x = a; x <= b; x++) for (let z = a; z <= b; z++) P('found', x, z);
+        P('bench', 0, 1);
+        for (let x = a; x <= b; x++) for (let z = a; z <= b; z++) if (x === a || x === b || z === a || z === b) P((x + z) % 5 === 0 ? 'cannon' : 'bulwark', x, z);
+        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) if (Math.abs(x) === 2 || Math.abs(z) === 2) if (!(x === 0 && z === -2)) P('wall', x, z);
+        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) P('floor', x, z, 1);
+        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) if (Math.abs(x) === 2 || Math.abs(z) === 2) P('rail', x, z, 1);
+        for (let i = 0; i < 3; i++) P('solar', -1 + i, 0, 1), P('battery', -1 + i, 1, 1);
+        P('greenhouse', -1, -1, 1), P('greenhouse', 1, -1, 1), P('desal', 0, -1, 1);
+        P('tower', a + 2, a + 2), P('tower', b - 2, b - 2), P('turret', a + 2, b - 2), P('turret', b - 2, a + 2);
+        for (let i = 0; i < 4; i++) P('chest', -4 + i * 2, 4), P('bed', -4 + i * 2, -4), P('planter', 4, -3 + i * 2);
+        P('fire', 3, 3), P('purifier', -3, 3);
+        return this.raft.pieces.length;
+      },
       raftInfo: () => ({ tiles: this.raft.tiles, pieces: this.raft.pieces.map((p) => [p.k, p.x, p.z, p.lv, Math.round(p.hp), p.d]) }),
       state: () => ({
         me: { ...this.me },
@@ -4878,6 +5403,9 @@ export class World {
   dispose(): void {
     this.dead = true;
     cancelAnimationFrame(this.raf);
+    for (const h of this.helpers) h.dispose(this.scene);
+    this.helpers = [];
+    this.dropCast();
     this.au.stop();
     for (const f of this.offs) f();
     this.resizeObs.disconnect();

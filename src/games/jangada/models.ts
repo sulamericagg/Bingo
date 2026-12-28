@@ -445,10 +445,136 @@ export function pieceGeo(k: PK, data = 0): THREE.BufferGeometry {
       }
       break;
     }
+    case 'bench': {
+      // bancada de oficina: tampo grosso, prateleira, morsa, serrote, martelo e painel de ferramentas
+      L.push(box(1.25, 0.09, 0.72, '#c89860', 0, y + 0.82, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push(box(0.09, 0.8, 0.09, '#8a5a2a', sx * 0.55, y + 0.4, sz * 0.29));
+      L.push(box(1.1, 0.05, 0.56, '#a8703a', 0, y + 0.26, 0));
+      L.push(box(1.25, 0.62, 0.05, '#9a6a3a', 0, y + 1.2, 0.34));
+      L.push(box(0.2, 0.16, 0.16, '#6a7080', -0.42, y + 0.94, -0.18), box(0.06, 0.22, 0.06, '#8a94a8', -0.42, y + 0.98, -0.3));
+      L.push(box(0.5, 0.03, 0.13, '#c8d0e0', 0.2, y + 0.89, -0.12, 0, 0.3, 0), box(0.16, 0.05, 0.08, '#8a5a2a', 0.46, y + 0.9, -0.04, 0, 0.3, 0));
+      L.push(box(0.05, 0.36, 0.05, '#8a5a2a', -0.3, y + 1.22, 0.3), box(0.2, 0.1, 0.08, '#6a7080', -0.3, y + 1.4, 0.3));
+      L.push(box(0.04, 0.34, 0.04, '#6a7080', 0.05, y + 1.22, 0.3), cyl(0.09, 0.09, 0.04, '#ffd34a', 0.38, y + 1.25, 0.3, Math.PI / 2, 0, 0, 8));
+      L.push(box(0.26, 0.2, 0.26, '#c84a3a', 0.3, y + 0.39, 0.05), cyl(0.12, 0.12, 0.2, '#8a94a8', -0.25, y + 0.38, 0, 0, 0, 0, 8));
+      break;
+    }
+    case 'solar': {
+      // placa inclinada para o céu em cavalete
+      const tilt = -0.55;
+      L.push(box(1.2, 0.06, 0.82, '#2a3a5a', 0, y + 0.62, 0, tilt, 0, 0));
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) L.push(box(0.34, 0.025, 0.33, (i + j) % 2 ? '#3a6ad8' : '#4a80f0', -0.38 + i * 0.38, y + 0.665 + (j - 0.5) * 0.2, (j - 0.5) * -0.33, tilt, 0, 0, 0.03));
+      L.push(box(1.26, 0.04, 0.05, '#c8d0e0', 0, y + 0.42, 0.37), box(1.26, 0.04, 0.05, '#c8d0e0', 0, y + 0.84, -0.35));
+      for (const sx of [-1, 1]) {
+        L.push(box(0.06, 0.86, 0.06, '#8a94a8', sx * 0.5, y + 0.43, -0.3));
+        L.push(box(0.06, 0.4, 0.06, '#8a94a8', sx * 0.5, y + 0.2, 0.32));
+        L.push(box(0.05, 0.05, 0.7, '#6a7080', sx * 0.5, y + 0.05, 0));
+      }
+      L.push(cyl(0.03, 0.03, 0.5, '#ffd34a', 0.58, y + 0.25, -0.3, 0, 0, 0, 5));
+      break;
+    }
+    case 'battery':
+      L.push(box(0.78, 0.56, 0.6, '#4a5a6a', 0, y + 0.3, 0));
+      L.push(box(0.8, 0.12, 0.62, '#5ad86a', 0, y + 0.42, 0), box(0.8, 0.06, 0.62, '#ffd34a', 0, y + 0.16, 0));
+      L.push(box(0.82, 0.05, 0.64, '#2a3440', 0, y + 0.6, 0));
+      for (const sx of [-1, 1]) L.push(cyl(0.07, 0.07, 0.14, sx < 0 ? '#ff5c6a' : '#3a6ad8', sx * 0.22, y + 0.68, 0, 0, 0, 0, 8));
+      // raio na frente
+      L.push(box(0.1, 0.2, 0.02, '#fff3a0', 0.03, y + 0.38, -0.31, 0, 0, 0.5), box(0.1, 0.2, 0.02, '#fff3a0', -0.03, y + 0.24, -0.31, 0, 0, 0.5));
+      L.push(cyl(0.025, 0.025, 0.5, '#2a3440', 0.22, y + 0.7, 0.2, Math.PI / 2.6, 0, 0, 5));
+      break;
+    case 'desal':
+      // tanque com cúpula, filtros, cano para o mar, torneira e balde
+      L.push(cyl(0.36, 0.4, 0.2, '#6a7080', 0, y + 0.1, 0, 0, 0, 0, 10));
+      L.push(cyl(0.33, 0.33, 0.62, '#d8e8f4', 0, y + 0.5, 0, 0, 0, 0, 12));
+      L.push(cyl(0.345, 0.345, 0.07, '#4fb8ff', 0, y + 0.36, 0, 0, 0, 0, 12), cyl(0.345, 0.345, 0.07, '#4fb8ff', 0, y + 0.66, 0, 0, 0, 0, 12));
+      L.push(sph(0.33, '#8ad8ff', 0, y + 0.81, 0, 1, 0.55, 1, 10));
+      L.push(cyl(0.06, 0.06, 0.16, '#8a94a8', 0, y + 1.02, 0, 0, 0, 0, 6));
+      L.push(cyl(0.05, 0.05, 0.7, '#8a94a8', 0.46, y + 0.45, 0.2, 0, 0, 0, 6), cyl(0.05, 0.05, 0.3, '#8a94a8', 0.36, y + 0.8, 0.14, 0, 0, Math.PI / 2, 6));
+      L.push(cyl(0.035, 0.035, 0.22, '#ffd34a', -0.42, y + 0.4, 0, 0, 0, Math.PI / 2, 6), box(0.05, 0.1, 0.05, '#ffd34a', -0.5, y + 0.36, 0));
+      L.push(cyl(0.15, 0.11, 0.2, '#c8935a', -0.52, y + 0.1, 0, 0, 0, 0, 8));
+      L.push(cyl(0.09, 0.09, 0.03, '#ffffff', 0, y + 0.52, -0.335, Math.PI / 2, 0, 0, 8), box(0.015, 0.07, 0.01, '#ff5c6a', 0.02, y + 0.54, -0.355, 0, 0, -0.6));
+      break;
+    case 'greenhouse': {
+      // canteiro + arcos da cúpula (o vidro e as plantas são malhas à parte)
+      L.push(box(1.3, 0.3, 1.3, '#a8703a', 0, y + 0.15, 0), box(1.18, 0.05, 1.18, '#5a3a20', 0, y + 0.3, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push(box(0.1, 0.36, 0.1, '#8a5a2a', sx * 0.62, y + 0.18, sz * 0.62));
+      for (let pl = 0; pl < 4; pl++) {
+        const ry = (pl * Math.PI) / 4;
+        for (let i = 0; i < 7; i++) {
+          const a = ((i + 0.5) / 7) * Math.PI;
+          L.push(box(0.3, 0.035, 0.035, '#e8f0f8', Math.cos(a) * 0.62 * Math.cos(ry), y + 0.32 + Math.sin(a) * 1.02, -Math.cos(a) * 0.62 * Math.sin(ry), 0, ry, a + Math.PI / 2, 0.02));
+        }
+      }
+      L.push(cyl(0.64, 0.64, 0.04, '#e8f0f8', 0, y + 0.34, 0, 0, 0, 0, 16));
+      L.push(sph(0.06, '#ffd34a', 0, y + 1.37, 0));
+      break;
+    }
+    case 'tower': {
+      // torre de vigia: pés abertos, travas em X, plataforma com guarda-corpo, telhadinho, escada e luneta
+      const H = 3.0;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push(box(0.11, H + 0.1, 0.11, '#9a6a3a', sx * 0.4, y + H / 2, sz * 0.4, sz * 0.07, 0, -sx * 0.07));
+      for (const hy of [0.9, 1.9]) {
+        L.push(box(0.95, 0.07, 0.07, '#8a5a2a', 0, y + hy, -0.44), box(0.95, 0.07, 0.07, '#8a5a2a', 0, y + hy, 0.44));
+        L.push(box(0.07, 0.07, 0.95, '#8a5a2a', -0.44, y + hy, 0), box(0.07, 0.07, 0.95, '#8a5a2a', 0.44, y + hy, 0));
+      }
+      for (const sz of [-1, 1]) L.push(box(1.25, 0.06, 0.06, '#a8703a', 0, y + 1.4, sz * 0.43, 0, 0, 0.75), box(1.25, 0.06, 0.06, '#a8703a', 0, y + 1.4, sz * 0.43, 0, 0, -0.75));
+      L.push(box(1.3, 0.1, 1.3, '#c89860', 0, y + H, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push(box(0.07, 0.95, 0.07, '#9a6a3a', sx * 0.6, y + H + 0.5, sz * 0.6));
+      for (const s of [-1, 1]) L.push(box(1.26, 0.07, 0.06, '#d8a060', 0, y + H + 0.55, s * 0.6), box(0.06, 0.07, 1.26, '#d8a060', s * 0.6, y + H + 0.55, 0));
+      L.push(cone(1.05, 0.6, '#d8b45a', 0, y + H + 1.28, 0, 0, Math.PI / 4, 0, 4));
+      L.push(cone(1.12, 0.14, '#b8943a', 0, y + H + 1.02, 0, 0, Math.PI / 4, 0, 4));
+      for (let i = 0; i < 8; i++) L.push(box(0.34, 0.05, 0.05, '#e8c27a', 0, y + 0.3 + i * 0.36, -0.52 + i * 0.012));
+      for (const sx of [-1, 1]) L.push(box(0.05, H, 0.05, '#8a5a2a', sx * 0.19, y + H / 2, -0.5, -0.03, 0, 0));
+      L.push(cyl(0.05, 0.07, 0.5, '#ffd34a', 0.3, y + H + 0.72, 0.5, Math.PI / 2.4, 0, 0, 6), box(0.05, 0.2, 0.05, '#6a7080', 0.3, y + H + 0.62, 0.42));
+      L.push(box(0.03, 0.5, 0.03, '#8a5a2a', 0, y + H + 1.8, 0), box(0.3, 0.18, 0.02, '#ff4fa3', 0.16, y + H + 1.92, 0));
+      break;
+    }
+    case 'bulwark': {
+      // muralha: bloco de pedra com cinta de metal, ameias e escoras de madeira
+      L.push(box(1.48, 0.95, 1.1, '#9aa0ac', 0, y + 0.475, 0));
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) L.push(box(0.44, 0.26, 1.14, (r + c) % 2 ? '#a8aeb8' : '#8a909c', -0.49 + c * 0.49 + (r % 2 ? 0.08 : -0.08), y + 0.17 + r * 0.3, 0, 0, 0, 0, 0.1));
+      L.push(box(1.5, 0.09, 1.16, '#6a7080', 0, y + 0.52, 0));
+      for (const sx of [-1, 0, 1]) L.push(box(0.36, 0.3, 1.1, '#a8aeb8', sx * 0.56, y + 1.1, 0));
+      for (const sz of [-1, 1]) for (const sx of [-1, 1]) L.push(box(0.1, 0.9, 0.1, '#8a5a2a', sx * 0.6, y + 0.4, sz * 0.62, sz * 0.35, 0, 0));
+      for (const sx of [-0.4, 0, 0.4]) L.push(cyl(0.035, 0.035, 0.04, '#ffd34a', sx, y + 0.52, -0.59, Math.PI / 2, 0, 0, 6));
+      break;
+    }
+    case 'cannon':
+      // base: tanque de água + pedestal (a cabeça gira à parte)
+      L.push(cyl(0.4, 0.44, 0.14, '#6a7080', 0, y + 0.07, 0, 0, 0, 0, 10));
+      L.push(cyl(0.3, 0.3, 0.36, '#4fb8ff', 0, y + 0.32, 0, 0, 0, 0, 10), cyl(0.31, 0.31, 0.05, '#c8d0e0', 0, y + 0.2, 0, 0, 0, 0, 10), cyl(0.31, 0.31, 0.05, '#c8d0e0', 0, y + 0.44, 0, 0, 0, 0, 10));
+      L.push(cyl(0.12, 0.16, 0.24, '#8a94a8', 0, y + 0.62, 0, 0, 0, 0, 8));
+      L.push(cyl(0.04, 0.04, 0.5, '#8a94a8', 0.38, y + 0.25, 0.1, 0, 0, 0, 5));
+      break;
+    case 'turret':
+      L.push(box(0.7, 0.12, 0.7, '#8a5a2a', 0, y + 0.06, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push(box(0.08, 0.66, 0.08, '#9a6a3a', sx * 0.2, y + 0.36, sz * 0.2, sz * 0.25, 0, -sx * 0.25));
+      L.push(cyl(0.13, 0.13, 0.12, '#6a7080', 0, y + 0.7, 0, 0, 0, 0, 8));
+      break;
     case 'roof':
       return roofGeo();
     case 'armor':
       return armorGeo();
+  }
+  return merge(L);
+}
+/** cabeça giratória do canhão de água / arpão de torre (aponta para +z, origem no pino) */
+export function headGeo(k: 'cannon' | 'turret'): THREE.BufferGeometry {
+  const L: THREE.BufferGeometry[] = [];
+  if (k === 'cannon') {
+    L.push(sph(0.2, '#ffd34a', 0, 0.12, 0, 1, 0.9, 1, 8));
+    L.push(cyl(0.1, 0.13, 0.8, '#3a8ad8', 0, 0.16, 0.4, Math.PI / 2, 0, 0, 8));
+    L.push(cyl(0.14, 0.1, 0.14, '#ffffff', 0, 0.16, 0.84, Math.PI / 2, 0, 0, 8));
+    L.push(cyl(0.11, 0.11, 0.06, '#c8d0e0', 0, 0.16, 0.3, Math.PI / 2, 0, 0, 8));
+    L.push(box(0.05, 0.2, 0.3, '#6a7080', 0, 0.3, -0.12, 0.4, 0, 0));
+    L.push(sph(0.13, '#8ad8ff', 0, 0.32, -0.2, 1, 1, 1, 6));
+  } else {
+    L.push(box(0.14, 0.12, 1.2, '#9a6a3a', 0, 0.1, 0.12));
+    for (const sx of [-1, 1]) L.push(box(0.62, 0.07, 0.09, '#c8935a', sx * 0.28, 0.14, 0.52, 0, sx * 0.45, 0));
+    L.push(cyl(0.012, 0.012, 1.1, '#f0f0f0', 0, 0.15, 0.3, 0, 0, Math.PI / 2, 4));
+    L.push(cyl(0.035, 0.035, 1.1, '#c8d0e0', 0, 0.19, 0.35, Math.PI / 2, 0, 0, 6));
+    L.push(cone(0.08, 0.24, '#e8f0f8', 0, 0.19, 1.0, Math.PI / 2, 0, 0, 6));
+    L.push(box(0.05, 0.2, 0.05, '#8a5a2a', 0, 0.0, -0.4, 0.3, 0, 0), box(0.3, 0.05, 0.05, '#8a5a2a', 0, 0.16, -0.46));
+    L.push(cyl(0.09, 0.09, 0.1, '#e8c27a', 0.13, 0.12, -0.2, 0, 0, Math.PI / 2, 8));
   }
   return merge(L);
 }

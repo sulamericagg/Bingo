@@ -39,6 +39,11 @@ export interface JgWorld {
   /** vida do Mordelão (0 = cheio na próxima visita), visitas até hoje */
   sharkHp?: number;
   sharkN?: number;
+  /** base: energia guardada, etapas concluídas, ajudantes (quantos o jogador quer; os resgatados) */
+  pw?: number;
+  baseLv?: number;
+  helpMax?: number;
+  helpers?: number[];
   /** versão da lista de missões (1 = sem campo) */
   misV?: number;
   stormT: number;

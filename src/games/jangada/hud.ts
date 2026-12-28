@@ -41,6 +41,8 @@ export interface MisView {
   n: number;
   of: number;
   daily?: boolean;
+  /** objetivo da etapa da base */
+  stage?: boolean;
 }
 
 /** chips de custo: verde = tenho, vermelho = falta */
@@ -294,17 +296,23 @@ export class Hud {
     this.q('.jg-dive').style.display = swim ? 'grid' : 'none';
   }
   /** paleta de construção */
-  setPalette(show: boolean, sel: PK | 'trash' | null, have: Bag, fireLv: number): void {
-    const k = show ? `${sel}|${fireLv}|${BUILD_ORDER.map((p) => (bagHas(have, PIECE[p].cost) ? 1 : 0)).join('')}|${JSON.stringify(sel && sel !== 'trash' ? PIECE[sel].cost : {})}|${sel && sel !== 'trash' ? Object.keys(PIECE[sel].cost).map((i) => have[i as ItemId] ?? 0) : ''}` : '';
+  setPalette(show: boolean, sel: PK | 'trash' | null, have: Bag, fireLv: number, bench = true): void {
+    const k = show ? `${sel}|${fireLv}|${bench}|${BUILD_ORDER.map((p) => (bagHas(have, PIECE[p].cost) ? 1 : 0)).join('')}|${JSON.stringify(sel && sel !== 'trash' ? PIECE[sel].cost : {})}|${sel && sel !== 'trash' ? Object.keys(PIECE[sel].cost).map((i) => have[i as ItemId] ?? 0) : ''}` : '';
     if (k === this.palKey) return;
     this.palKey = k;
     this.pal.style.display = show ? 'flex' : 'none';
     this.cost.style.display = show && sel ? 'flex' : 'none';
     if (!show) return;
+    // a fila de peças é comprida: redesenhar não pode voltar a rolagem para o começo
+    const sl = this.pal.scrollLeft;
+    queueMicrotask(() => {
+      this.pal.scrollLeft = sl;
+      (this.pal.querySelector('.jg-pc.on') as HTMLElement | null)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
     this.pal.innerHTML =
       BUILD_ORDER.map((p) => {
         const d = PIECE[p];
-        const lock = (d.fire ?? 0) > fireLv;
+        const lock = (d.fire ?? 0) > fireLv || (!!d.bench && !bench);
         const ok = bagHas(have, d.cost);
         return `<button class="jg-pc${sel === p ? ' on' : ''}${ok ? '' : ' no'}${lock ? ' lock' : ''}" data-k="${p}" aria-label="${esc(d.n())}">${jIcon(p, 30)}</button>`;
       }).join('') + `<button class="jg-pc${sel === 'trash' ? ' on' : ''}" data-k="trash" aria-label="${esc(t('jangada.trash', 'Desmontar'))}">${jIcon('trash', 28)}</button>`;
@@ -312,7 +320,7 @@ export class Hud {
     else if (sel) {
       const d = PIECE[sel];
       const lock = (d.fire ?? 0) > fireLv;
-      this.cost.innerHTML = `${jIcon(sel, 20)}<b>${esc(d.n())}</b> ${costChips(d.cost, have)}${lock ? ` <span class="jg-tag">${jIcon('fire', 14)}${esc(t('jangada.needFire', 'Fogueira {n}', { n: d.fire ?? 1 }))}</span>` : ''}`;
+      this.cost.innerHTML = `${jIcon(sel, 20)}<b>${esc(d.n())}</b> ${costChips(d.cost, have)}${d.bench && !bench ? ` <span class="jg-tag">${jIcon('bench', 14)}${esc(t('jangada.needBench', 'Bancada'))}</span>` : ''}${lock ? ` <span class="jg-tag">${jIcon('fire', 14)}${esc(t('jangada.needFire', 'Fogueira {n}', { n: d.fire ?? 1 }))}</span>` : ''}`;
     }
   }
   /* ------------------------------ pesca ------------------------------ */
@@ -364,11 +372,14 @@ export class Hud {
     ov.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.root.appendChild(ov);
     this.overlay = ov;
+    // painel aberto: os avisos do canto não podem ficar por cima das abas/receitas
+    document.body.classList.add('jg-panel');
     return ov.firstElementChild as HTMLDivElement;
   }
   closePanel(): void {
     this.overlay?.remove();
     this.overlay = null;
+    document.body.classList.remove('jg-panel');
   }
 
   /** oficina: abas, grade de receitas, detalhes com tenho/preciso */
