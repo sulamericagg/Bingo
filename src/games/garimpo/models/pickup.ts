@@ -99,7 +99,7 @@ function shell(b: Mb): void {
   b.both(() => {
     b.use(S.chrome, K.chrome).lathe([[0.118, -0.03], [0.128, 0.02], [0.118, 0.032], [0.104, 0.024]], 'z', 0.585, 0.095, nose(0.585) + 0.022, 28);
     lamp(b, 0.585, 0.095, nose(0.585) + 0.028, 0.1);
-    b.light(K.amber, 0.3).box(0.05, 0.13, 0.03, 0.785, 0.1, ZF + 0.012, 0.012, 0, 0.75);
+    b.light(K.amber, 0.3).box(0.05, 0.13, 0.03, 0.79, 0.1, ZF + 0.034, 0.012, 0, 0.62);
   });
   // caixas de roda: fundo, borda e alargador
   b.both(() => {

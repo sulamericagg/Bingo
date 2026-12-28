@@ -121,7 +121,7 @@ function wheelGeo(b: Mb, r: number, w: number, rim: number, style: RimStyle): vo
     const pr: P2[] = [[ri * 0.96, -h * 0.82], [ri * 1.04, -h * 0.94], [r * 0.78, -h], [r * 0.9, -h * 0.97], [r * 0.955, -h * 0.86], [r * 0.972, -h * 0.5], [r * 0.975, 0], [r * 0.972, h * 0.5], [r * 0.955, h * 0.86], [r * 0.9, h * 0.97], [r * 0.78, h], [ri * 1.04, h * 0.94], [ri * 0.96, h * 0.82]];
     b.lathe(b.lo ? [pr[0], pr[2], pr[4], pr[8], pr[10], pr[12]] : pr, 'x', x0, 0, 0, b.lo ? 32 : 28);
     b.fine(() => {
-      const n = style === 'alloy' ? 26 : 20;
+      const n = style === 'alloy' ? 26 : style === 'dual' ? 14 : 20;
       const lw = h * 0.8;
       for (let i = 0; i < n; i++)
         for (const s of [1, -1]) {
@@ -605,3 +605,26 @@ export function heapMesh(fn: (b: Mb) => void, far = 22, cut = 0.12): THREE.Objec
   return g;
 }
 export { clamp };
+
+/** volante que gira: pôr o grupo no centro do volante; girar `userData.spin` em z (rad) */
+export function steerNode(r = 0.22, rx = 0.6, far = 14): THREE.Group {
+  const g = new THREE.Group();
+  g.rotation.set(rx, 0, 0);
+  const spin = part((b) => {
+    if (b.far) return;
+    b.use(S.leather, 0x1a1b1d);
+    const n = b.lo ? 5 : 9;
+    b.lathe(Array.from({ length: n }, (_, i) => [r + Math.cos((-i / (n - 1)) * Math.PI * 2) * 0.017, Math.sin((-i / (n - 1)) * Math.PI * 2) * 0.017] as P2), 'z', 0, 0, 0, 34);
+    b.use(S.plastic, 0x24262a).lathe([[0, 0.02], [0.05, 0.018], [0.07, 0.0], [0.07, -0.03], [0, -0.03]].reverse() as P2[], 'z', 0, 0, 0, 20);
+    b.use([0.35, 0.5, 0.05, 0], 0x3a3d42);
+    for (const a of [-Math.PI / 2, 0.22, Math.PI - 0.22]) b.at(0, 0, 0, () => b.box(r - 0.05, 0.036, 0.016, (r + 0.05) / 2, 0, -0.012, 0.006), 0, 0, a);
+    b.decal('gearW', 0.075, 0.075, 0, 0, 0.0215);
+  }, far, 0.04);
+  // o motorista fica em −z: a face do volante olha para trás
+  const turn = new THREE.Group();
+  turn.rotation.y = Math.PI;
+  turn.add(spin);
+  g.add(turn);
+  g.userData.spin = spin;
+  return g;
+}
