@@ -10,13 +10,13 @@
  *                  correr no piso inclinado, escorregar e pular fora. Serve também para carga de grua, cabine etc.
  *  Entulho       = pedaços com miolo à mostra + um relevo (grade de alturas) que cresce onde cai e se pode subir.
  *
- *  Desenho: um BatchedMesh por material para o mapa inteiro (≤14 chamadas), qualquer que seja a variedade.
+ *  Desenho: um BatchedMesh para tudo que é opaco e outro para o vidro, com troca de nível de detalhe por distância.
  *  As decisões (o que quebra, para onde tomba) usam só o sorteio da partida em passo fixo de 0,1 s.
  * ============================================================ */
 import * as THREE from 'three';
 import type { Tier } from '../../../../core/quality';
-import { Gb, MKS, model, rnd, setDetail, type Mk, type Model } from './geo';
-import { KitMats } from './mats';
+import { rnd } from '../../../../3d/model/build';
+import { KINDS, KitMats, type Kind, type Model } from './mat';
 import { DEB_MODELS, type Deb } from './debris';
 
 export interface KBox {
@@ -80,7 +80,6 @@ export interface PutO {
   ry?: number;
   rx?: number;
   rz?: number;
-  tint?: string | THREE.Color;
   kind?: PK;
   hp?: number;
   /** 'auto' = caixa do modelo; lista = caixas locais; ausente em 'deco' = sem colisão */
@@ -94,12 +93,19 @@ export interface PutO {
   /** grupo de abrigo (casa) a que pertence */
   shelter?: number;
 }
+/** desenho de uma peça: um lugar por tipo de malha, nível atual e se aparece */
+interface Ent {
+  md: Model;
+  ids: [Kind, number][];
+  lod: number;
+  on: boolean;
+  p: THREE.Vector3;
+}
 export interface Part {
   model: Model;
   rest: THREE.Matrix4;
-  tint: THREE.Color;
-  ids: [Mk, number][];
-  remIds: [Mk, number][];
+  ent: Ent;
+  remEnt: Ent | null;
   rem: Model | null;
   remBox: LBox | null;
   kind: PK;
@@ -186,7 +192,7 @@ interface Fly {
   t: number;
 }
 interface Chunk {
-  ids: [Mk, number][];
+  ent: Ent;
   deb: Deb;
   on: boolean;
   live: boolean;
@@ -211,7 +217,6 @@ const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _c = new THREE.Color();
 const ONE = new THREE.Vector3(1, 1, 1);
-const UP = new THREE.Vector3(0, 1, 0);
 const TICK = 0.1;
 const G = 22;
 const POOL: Record<Deb, [number, number, number, number]> = {
@@ -345,19 +350,19 @@ export class Rubble {
     if (!this.mesh) {
       const g = new THREE.BufferGeometry();
       const p = new Float32Array(n * n * 3);
-      const u = new Float32Array(n * n * 2);
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
           const k = j * n + i;
           p[k * 3] = i * RC - this.R + (rnd(k, 1) - 0.5) * 0.4;
           p[k * 3 + 2] = j * RC - this.R + (rnd(k, 2) - 0.5) * 0.4;
-          u[k * 2] = p[k * 3] / 1.7;
-          u[k * 2 + 1] = p[k * 3 + 2] / 1.7;
         }
       g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * n * 3), 3));
-      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * n * 3), 3));
+      const col = new Float32Array(n * n * 4);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      const am = new Float32Array(n * n * 4);
+      for (let k = 0; k < n * n; k++) am.set([1, 0, 0, 0.1], k * 4);
+      g.setAttribute('aM', new THREE.BufferAttribute(am, 4));
       this.mesh = new THREE.Mesh(g, mat);
       this.mesh.frustumCulled = false;
       this.mesh.receiveShadow = true;
@@ -381,7 +386,7 @@ export class Rubble {
         _v.set(l - r, 2 * RC, d - u).normalize();
         N.setXYZ(k, _v.x, _v.y, _v.z);
         const s = 0.75 + 0.5 * rnd(k, 4);
-        C.setXYZ(k, this.col[k * 3] * s, this.col[k * 3 + 1] * s, this.col[k * 3 + 2] * s);
+        C.setXYZW(k, this.col[k * 3] * s, this.col[k * 3 + 1] * s, this.col[k * 3 + 2] * s, 0);
         if (i < n - 1 && j < n - 1 && Math.max(h, H[k + 1], H[k + n], H[k + n + 1]) > 0.03) ix.push(k, k + n, k + 1, k + 1, k + n, k + n + 1);
       }
     g.setIndex(ix);
@@ -418,22 +423,25 @@ export class Kit {
   private chunks: Chunk[] = [];
   private head = {} as Record<Deb, number>;
   private byDeb = {} as Record<Deb, Chunk[]>;
-  private bm = {} as Record<Mk, THREE.BatchedMesh | undefined>;
+  private bm: Partial<Record<Kind, THREE.BatchedMesh>> = {};
+  private ents: Ent[] = [];
+  private lodI = 0;
+  /** câmera (troca de nível de detalhe) */
+  eye = new THREE.Vector3();
   private geoId = new Map<THREE.BufferGeometry, number>();
   private acc = { q: 0, w: 0, v: 0, f: 0, s: 0 };
   private born = 0;
   private rubMat: THREE.Material;
 
   constructor(readonly host: KitHost, R: number) {
-    setDetail(host.tier >= 1 ? 1 : 0);
     this.mats = new KitMats(host.tier);
     this.rubble = new Rubble(R);
-    this.rubMat = this.mats.m.concrete;
+    this.rubMat = this.mats.m.solid;
     host.scene.add(this.group);
   }
 
   clear(): void {
-    for (const k of MKS) {
+    for (const k of KINDS) {
       const b = this.bm[k];
       if (!b) continue;
       this.group.remove(b);
@@ -447,6 +455,7 @@ export class Kit {
     this.rigs = [];
     this.falls = [];
     this.flies = [];
+    this.movers = [];
     this.chunks = [];
     this.grid.clear();
     this.rubble.clear();
@@ -454,7 +463,7 @@ export class Kit {
     this.broken = 0;
     this.collapses = 0;
     this.time = 0;
-    this.mats.u.uWet.value = -9;
+    this.ents = [];
   }
 
   /* ---------------- montagem ---------------- */
@@ -468,6 +477,11 @@ export class Kit {
     this.shelters.push({ walls: [], roof: [], lost: false });
     return this.shelters.length - 1;
   }
+  private ent(md: Model, on: boolean, p: THREE.Vector3): Ent {
+    const e: Ent = { md, ids: [], lod: -1, on, p: p.clone() };
+    this.ents.push(e);
+    return e;
+  }
   put(block: number, md: Model, x: number, y: number, z: number, o: PutO = {}): number {
     const kind = o.kind ?? 'deco';
     const rest = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0, 'YXZ')), ONE);
@@ -479,9 +493,8 @@ export class Kit {
     const p: Part = {
       model: md,
       rest,
-      tint: new THREE.Color(o.tint ?? '#ffffff'),
-      ids: [],
-      remIds: [],
+      ent: this.ent(md, true, c),
+      remEnt: o.rem ? this.ent(o.rem, false, c) : null,
       rem: o.rem ?? null,
       remBox: o.remBox ?? null,
       kind,
@@ -540,67 +553,79 @@ export class Kit {
     for (let i = 0; i < this.blocks.length; i++) this.blocks[i].tall = above(i);
     // peças de entulho
     const T = this.host.tier;
-    const all: { md: Model; m: THREE.Matrix4 | null; c: THREE.Color; ids: [Mk, number][] }[] = [];
-    for (const p of this.parts) {
-      all.push({ md: p.model, m: p.rest, c: p.tint, ids: p.ids });
-      if (p.rem) all.push({ md: p.rem, m: null, c: p.tint, ids: p.remIds });
-    }
     for (const d of DEBS) {
       this.byDeb[d] = [];
       this.head[d] = 0;
       const ms = DEB_MODELS[d]();
       for (let i = 0; i < POOL[d][T] && ms.length; i++) {
         const md = ms[i % ms.length];
-        const c: Chunk = { ids: [], deb: d, on: false, live: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), ax: new THREE.Vector3(0, 1, 0), w: 0, s: 1, h: Math.min(md.box.max.x - md.box.min.x, md.box.max.y - md.box.min.y, md.box.max.z - md.box.min.z) / 2, t: 0, born: 0 };
+        const c: Chunk = { ent: this.ent(md, false, _v.set(0, 0, 0)), deb: d, on: false, live: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), ax: new THREE.Vector3(0, 1, 0), w: 0, s: 1, h: Math.min(md.box.max.x - md.box.min.x, md.box.max.y - md.box.min.y, md.box.max.z - md.box.min.z) / 2, t: 0, born: 0 };
         this.chunks.push(c);
         this.byDeb[d].push(c);
-        all.push({ md, m: null, c: new THREE.Color('#ffffff'), ids: c.ids });
       }
     }
-    const cnt = {} as Record<Mk, { n: number; v: number; i: number; g: Set<THREE.BufferGeometry> }>;
-    for (const a of all)
-      for (const [mk, g] of a.md.geos) {
-        const c = (cnt[mk] ??= { n: 0, v: 0, i: 0, g: new Set() });
-        c.n++;
-        if (!c.g.has(g)) {
-          c.g.add(g);
-          c.v += g.getAttribute('position').count;
-          c.i += g.index!.count;
+    const lods = T >= 2 ? [0, 1, 2] : [1, 2];
+    for (const k of KINDS) {
+      const geos = new Set<THREE.BufferGeometry>();
+      let n = 0;
+      let nv = 0;
+      let ni = 0;
+      for (const e of this.ents) {
+        if (lods.some((l) => e.md.lod[l][k])) n++;
+        for (const l of lods) {
+          const g = e.md.lod[l][k];
+          if (!g || geos.has(g)) continue;
+          geos.add(g);
+          nv += g.getAttribute('position').count;
+          ni += g.index!.count;
         }
       }
-    for (const mk of MKS) {
-      const c = cnt[mk];
-      if (!c) continue;
-      const b = new THREE.BatchedMesh(c.n, c.v, c.i, this.mats.m[mk]);
+      if (!n) continue;
+      const b = new THREE.BatchedMesh(n, nv, ni, this.mats.m[k]);
       b.frustumCulled = false;
       b.perObjectFrustumCulled = true;
-      b.sortObjects = mk === 'glass';
-      b.castShadow = T >= 2 && mk !== 'glass' && mk !== 'lit';
-      b.receiveShadow = mk !== 'glass';
-      if (mk === 'glass') b.renderOrder = 3;
-      for (const g of c.g) this.geoId.set(g, b.addGeometry(g));
-      this.bm[mk] = b;
+      b.sortObjects = k === 'glass';
+      b.castShadow = T >= 2 && k === 'solid';
+      b.receiveShadow = T >= 1 && k === 'solid';
+      if (k === 'glass') b.renderOrder = 3;
+      for (const g of geos) this.geoId.set(g, b.addGeometry(g));
+      this.bm[k] = b;
       this.group.add(b);
-    }
-    for (const a of all)
-      for (const [mk, g] of a.md.geos) {
-        const b = this.bm[mk]!;
+      for (const e of this.ents) {
+        const g = lods.map((l) => e.md.lod[l][k]).find((q) => q);
+        if (!g) continue;
         const id = b.addInstance(this.geoId.get(g)!);
-        b.setMatrixAt(id, a.m ?? _m.identity());
-        b.setColorAt(id, a.c);
-        if (!a.m) b.setVisibleAt(id, false);
-        a.ids.push([mk, id]);
+        b.setColorAt(id, _c.set('#ffffff'));
+        e.ids.push([k, id]);
       }
+    }
+    for (const p of this.parts) this.setM(p.ent, p.rest);
+    for (const e of this.ents) this.pick(e);
   }
 
-  private setM(ids: [Mk, number][], m: THREE.Matrix4): void {
-    for (const [k, i] of ids) this.bm[k]!.setMatrixAt(i, m);
+  /** nível de detalhe pela distância até a câmera */
+  private pick(e: Ent): void {
+    const d = e.p.distanceTo(this.eye);
+    const T = this.host.tier;
+    const l = T >= 2 ? (d < (T >= 3 ? 17 : 11) ? 0 : d < 38 ? 1 : 2) : d < (T >= 1 ? 30 : 22) ? 1 : 2;
+    if (l === e.lod) return;
+    e.lod = l;
+    for (const [k, i] of e.ids) {
+      const g = e.md.lod[l][k];
+      if (g) this.bm[k]!.setGeometryIdAt(i, this.geoId.get(g)!);
+      this.bm[k]!.setVisibleAt(i, e.on && !!g);
+    }
   }
-  private show(ids: [Mk, number][], v: boolean): void {
-    for (const [k, i] of ids) this.bm[k]!.setVisibleAt(i, v);
+  private setM(e: Ent, m: THREE.Matrix4): void {
+    e.p.setFromMatrixPosition(m);
+    for (const [k, i] of e.ids) this.bm[k]!.setMatrixAt(i, m);
   }
-  private tintIds(ids: [Mk, number][], c: THREE.Color): void {
-    for (const [k, i] of ids) this.bm[k]!.setColorAt(i, c);
+  private show(e: Ent, v: boolean): void {
+    e.on = v;
+    for (const [k, i] of e.ids) this.bm[k]!.setVisibleAt(i, v && (e.lod < 0 || !!e.md.lod[e.lod][k]));
+  }
+  private shade(e: Ent, k: number): void {
+    for (const [b, i] of e.ids) this.bm[b]!.setColorAt(i, _c.setScalar(k));
   }
 
   /* ---------------- consultas ---------------- */
@@ -657,7 +682,7 @@ export class Kit {
     if (p.hp <= 0) this.breakPart(i, vx, vy, vz);
     else if (p.hp < p.max * 0.55) {
       const k = 0.62 + 0.38 * (p.hp / p.max);
-      this.tintIds(p.ids, _c.copy(p.tint).multiplyScalar(k));
+      this.shade(p.ent, k);
     }
   }
   /** a peça sai do lugar: some a colisão, aparece o resto quebrado, voam pedaços */
@@ -665,10 +690,10 @@ export class Kit {
     const p = this.parts[i];
     this.release(p);
     p.st = 3;
-    this.show(p.ids, false);
+    this.show(p.ent, false);
     if (p.rem) {
-      this.show(p.remIds, true);
-      this.setM(p.remIds, p.rest);
+      this.show(p.remEnt!, true);
+      this.setM(p.remEnt!, p.rest);
       if (p.remBox) this.addBox(p, i, p.remBox, false);
     }
     this.shatter(p, p.rest, vx, vy, vz, 1);
@@ -975,8 +1000,7 @@ export class Kit {
       const n = Math.max(1, Math.min(this.host.tier <= 0 ? 4 : 9, Math.round(1.5 + (sx * sy + sy * sz + sx * sz) * 0.35)));
       for (let j = 0; j < n; j++) {
         _v.set(bx.min.x + sx * Math.random(), bx.min.y + sy * Math.random(), bx.min.z + sz * Math.random()).applyMatrix4(m);
-        const inner = d === 'concrete' || d === 'brick' ? _c.set('#ffffff') : _c.copy(p.tint);
-        this.chunk(d, _v, vx * 0.6 + (Math.random() - 0.5) * 4, vy * 0.5 + Math.random() * 3.4, vz * 0.6 + (Math.random() - 0.5) * 4, k * (0.7 + Math.random() * 0.75), inner);
+        this.chunk(d, _v, vx * 0.6 + (Math.random() - 0.5) * 4, vy * 0.5 + Math.random() * 3.4, vz * 0.6 + (Math.random() - 0.5) * 4, k * (0.7 + Math.random() * 0.75));
       }
       const x = m.elements[12];
       const z = m.elements[14];
@@ -985,7 +1009,7 @@ export class Kit {
       if (vol > 0.05) this.rubble.add(_v.x + vx * 0.15, _v.z + vz * 0.15, vol * 0.85, _c.set(d === 'brick' ? '#b98a72' : d === 'wood' ? '#a08a6c' : d === 'tile' ? '#b27a5c' : '#b4aea2'));
     }
   }
-  private chunk(d: Deb, at: THREE.Vector3, vx: number, vy: number, vz: number, s: number, tint: THREE.Color): void {
+  private chunk(d: Deb, at: THREE.Vector3, vx: number, vy: number, vz: number, s: number): void {
     const a = this.byDeb[d];
     if (!a.length) return;
     const c = a[this.head[d]++ % a.length];
@@ -998,14 +1022,49 @@ export class Kit {
     c.s = s;
     c.t = 0;
     c.born = ++this.born;
-    this.tintIds(c.ids, tint);
-    this.show(c.ids, true);
+    this.show(c.ent, true);
   }
   /** piso para pedaços: terreno, entulho e lajes de pé */
   private floorAt(x: number, z: number, y: number): number {
     let best = Math.hypot(x, z) < this.rubble.R ? this.rubble.at(x, z) * 0.85 : -2.5;
     for (const b of this.grid.at(x, z)) if (b.y1 <= y + 0.35 && b.y1 > best && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) best = b.y1;
     return best;
+  }
+
+  /** peças que se movem juntas por ordem do mapa (elevador de carga): `step` escreve a matriz */
+  addMover(parts: number[], step: (m: THREE.Matrix4, time: number, dt: number) => void, alive: () => boolean): void {
+    const bb = new THREE.Box3();
+    const boxes: KBox[] = [];
+    for (const i of parts) {
+      const p = this.parts[i];
+      p.st = 1;
+      for (const x of p.boxes) {
+        boxes.push({ ...x });
+        x.y0 = -60;
+        x.y1 = -59;
+      }
+      bb.expandByPoint(_v.set(p.cx - p.hx, p.cy - p.hy, p.cz - p.hz)).expandByPoint(_v.set(p.cx + p.hx, p.cy + p.hy, p.cz + p.hz));
+    }
+    const r: Rig = { m: new THREE.Matrix4(), inv: new THREE.Matrix4(), prevInv: new THREE.Matrix4(), boxes, ramps: [], c: bb.getCenter(new THREE.Vector3()), r: bb.getSize(new THREE.Vector3()).length() / 2 + 1, tilt: 0, dx: 1, dz: 0, vy: 0, on: true };
+    this.rigs.push(r);
+    this.movers.push({ r, parts, step, alive });
+  }
+  private movers: { r: Rig; parts: number[]; step: (m: THREE.Matrix4, time: number, dt: number) => void; alive: () => boolean }[] = [];
+  private stepMovers(dt: number): void {
+    for (let k = this.movers.length - 1; k >= 0; k--) {
+      const M = this.movers[k];
+      if (!M.alive()) {
+        for (const i of M.parts) if (this.parts[i].st === 1) this.fly(i, _m2.multiplyMatrices(M.r.m, this.parts[i].rest), new THREE.Vector3(0, -1, 0), 0.6);
+        M.r.on = false;
+        this.rigs.splice(this.rigs.indexOf(M.r), 1);
+        this.movers.splice(k, 1);
+        continue;
+      }
+      M.r.prevInv.copy(M.r.inv);
+      M.step(M.r.m, this.time, dt);
+      M.r.inv.copy(M.r.m).invert();
+      for (const i of M.parts) this.setM(this.parts[i].ent, _m.multiplyMatrices(M.r.m, this.parts[i].rest));
+    }
   }
 
   /* ---------------- quadro ---------------- */
@@ -1024,7 +1083,7 @@ export class Kit {
       _m2.makeTranslation(B.fail!.px + s, B.y, B.fail!.pz + s * 0.6).multiply(_m).multiply(_m.makeTranslation(-B.fail!.px, -B.y, -B.fail!.pz));
       for (const pi of B.parts) {
         const p = this.parts[pi];
-        if (p.st === 0) this.setM(p.ids, _m.multiplyMatrices(_m2, p.rest));
+        if (p.st === 0) this.setM(p.ent, _m.multiplyMatrices(_m2, p.rest));
       }
       if (Math.random() < dt * (3 + 9 * k)) {
         const p = this.parts[B.parts[Math.floor(Math.random() * B.parts.length)]];
@@ -1033,10 +1092,13 @@ export class Kit {
       if (Math.floor((B.t + dt) / 0.8) !== Math.floor(B.t / 0.8)) this.host.sound(k > 0.5 ? 'crack' : 'creak', B.mx, B.y, B.mz);
       if (B.t <= 0) this.startFall(i);
     }
+    this.stepMovers(dt);
     for (let i = this.falls.length - 1; i >= 0; i--) this.stepFall(this.falls[i], dt);
     this.stepFlies(dt);
     this.stepChunks(dt);
     this.rubble.update(dt, this.group, this.rubMat);
+    const n = Math.min(this.ents.length, Math.max(60, Math.ceil(this.ents.length / 10)));
+    for (let k = 0; k < n; k++) this.pick(this.ents[(this.lodI = (this.lodI + 1) % this.ents.length)]);
   }
 
   private stepFall(f: Fall, dt: number): void {
@@ -1066,7 +1128,7 @@ export class Kit {
           this.fly(pi, _m2.multiplyMatrices(f.m, p.rest), this.velAt(f, p), 2);
           continue;
         }
-        this.setM(p.ids, _m.multiplyMatrices(f.m, p.rest));
+        this.setM(p.ent, _m.multiplyMatrices(f.m, p.rest));
       }
     if (Math.random() < dt * 14) {
       const B = this.blocks[f.blocks[0]];
@@ -1167,7 +1229,7 @@ export class Kit {
       if (f.p.y - lo <= Math.max(g, w - 0.3) || f.p.y < -6 || (i < this.flies.length - max && f.t > 0.2)) {
         this.flies.splice(i, 1);
         p.st = 3;
-        this.show(p.ids, false);
+        this.show(p.ent, false);
         this.shatter(p, _m, f.v.x, -f.v.y * 0.12, f.v.z, 1);
         if (f.r > 0.8 && f.v.lengthSq() > 30) this.host.sound('break', f.p.x, f.p.y, f.p.z);
         // laje pesada que cai em cima de outro piso machuca o piso
@@ -1175,7 +1237,7 @@ export class Kit {
           for (const b of this.grid.at(f.p.x, f.p.z)) if (b.part !== undefined && Math.abs(b.y1 - g) < 0.05 && f.p.x > b.x0 && f.p.x < b.x1 && f.p.z > b.z0 && f.p.z < b.z1) this.hit(b.part, 30, 0, -1, 0);
         continue;
       }
-      this.setM(p.ids, _m);
+      this.setM(p.ent, _m);
     }
   }
 
@@ -1210,11 +1272,11 @@ export class Kit {
       }
       if (c.p.y < -4) {
         c.on = c.live = false;
-        this.show(c.ids, false);
+        this.show(c.ent, false);
         continue;
       }
       c.q.premultiply(_q2.setFromAxisAngle(c.ax, c.w * dt));
-      this.setM(c.ids, _m.compose(c.p, c.q, _s.setScalar(c.s)));
+      this.setM(c.ent, _m.compose(c.p, c.q, _s.setScalar(c.s)));
     }
   }
 
@@ -1231,7 +1293,7 @@ export class Kit {
       if (p.st !== 0 || !(s.gone.includes(i) || bl.has(p.block))) continue;
       this.release(p);
       p.st = 3;
-      this.show(p.ids, false);
+      this.show(p.ent, false);
       const v = Math.min(3.2, p.hx * p.hy * p.hz * 8);
       if (v > 0.05 && p.kind !== 'prop' && p.kind !== 'deco') this.rubble.add(p.cx, p.cz, v * 0.85, _c.set('#b4aea2'));
     }
@@ -1244,9 +1306,6 @@ export class Kit {
     this.group.removeFromParent();
   }
 }
-void UP;
-void Gb;
-void model;
 
 /** envoltória convexa (planta) */
 function hull(P: [number, number][]): [number, number][] {
