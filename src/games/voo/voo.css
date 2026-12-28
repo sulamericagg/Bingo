@@ -54,8 +54,6 @@
 .voo-act.small{width:58px;height:58px;font-size:10px;background:radial-gradient(circle at 40% 35%,#fff,#c9b8ff 60%,#7a52e0)}
 .voo-act.off{filter:grayscale(1);opacity:.45}
 .voo-act.on{transform:translateY(4px) scale(.96);box-shadow:0 1px 0 #8a5a00}
-.voo-act svg.ring{position:absolute;inset:-7px;width:100px;height:100px;pointer-events:none;transform:rotate(-90deg)}
-.voo-act.small svg.ring{display:none}
 .voo-fly{position:absolute;inset:0}
 .voo-stick{pointer-events:auto;position:absolute;left:var(--edge-l,12px);bottom:calc(var(--edge-b,12px) + 16px);width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.12),rgba(255,255,255,.22));border:3px solid rgba(255,255,255,.5)}
 .voo-stick:before,.voo-stick:after{content:'';position:absolute;background:rgba(255,255,255,.25)}
@@ -493,7 +491,6 @@ body.voo-hud-on .beta-bug:not([style*="left"]){bottom:auto;right:auto;left:calc(
 .voo-mk span{top:44px;font-size:10px}
 .voo-mk .prog{-webkit-mask:radial-gradient(circle,transparent 26px,#000 27px);mask:radial-gradient(circle,transparent 26px,#000 27px)}
 .voo-act{width:76px;height:76px}
-.voo-act svg.ring{width:90px;height:90px}
 .voo-act.small{width:54px;height:54px}
 }
 /* sentado: AP, câmera e levantar numa linha à direita, abaixo dos retratos */
