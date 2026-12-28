@@ -94,6 +94,30 @@ function headSheet(spec: PaperSpec): HTMLCanvasElement {
   put(12, 3, 0);
   put(13, 4, 0);
   A.canvas.width = A.canvas.height = 0;
+  // fio de tinta um pouco mais grosso por baixo: de longe o contorno não fica tracejado
+  const ink = document.createElement('canvas');
+  ink.width = c.width;
+  ink.height = c.height;
+  const ix = ink.getContext('2d')!;
+  ix.drawImage(c, 0, 0);
+  ix.globalCompositeOperation = 'source-in';
+  ix.fillStyle = '#34204a';
+  ix.fillRect(0, 0, ink.width, ink.height);
+  x.globalCompositeOperation = 'destination-over';
+  // miolo opaco (o brilho da antena é meio transparente) e só então a tinta em volta
+  const wh = document.createElement('canvas');
+  wh.width = c.width;
+  wh.height = c.height;
+  const wx = wh.getContext('2d')!;
+  for (let i = 0; i < 4; i++) wx.drawImage(c, 0, 0);
+  wx.globalCompositeOperation = 'source-in';
+  wx.fillStyle = '#fffcf6';
+  wx.fillRect(0, 0, wh.width, wh.height);
+  for (let i = 0; i < 4; i++) x.drawImage(wh, 0, 0);
+  wh.width = 0;
+  for (let i = 0; i < 8; i++) x.drawImage(ink, Math.cos((i * Math.PI) / 4) * 1.5, Math.sin((i * Math.PI) / 4) * 1.5);
+  x.globalCompositeOperation = 'source-over';
+  ink.width = ink.height = 0;
   if (headCache.size > 24) headCache.delete(headCache.keys().next().value as string);
   headCache.set(k, c);
   return c;
@@ -860,6 +884,7 @@ export class AthleteSet {
     let ly = 0.5 + 0.12 * sw + Math.max(0, g1) * 0.4;
     let lz = 0.05 + g1 * 0.95 * sw + 0.06 * sw;
     let open = false;
+    let elbow = 0.7;
     let dk = 0;
     const at = s.at;
     if (s.ready && sp < 2.5) {
@@ -884,10 +909,11 @@ export class AthleteSet {
         const up = ss(1, 1.7, h);
         crouch = 0.09 * (1 - up);
         lean += 0.16 * (1 - up);
-        rx = 0.1 + up * 0.06;
+        elbow = 1 + 0.5 * (1 - up);
+        rx = 0.1 + up * 0.14;
         lx = -rx;
         ry = ly = 0.62 + up * 0.72;
-        rz = lz = 0.42 - up * 0.2;
+        rz = lz = 0.38 - up * 0.2;
         open = up > 0.5;
         break;
       }
@@ -895,18 +921,19 @@ export class AthleteSet {
         const k = ss(0, 0.12, at) * (1 - ss(0.22, 0.42, at));
         crouch = 0.1 * (1 - k);
         lean += 0.18 - k * 0.1;
-        rx = 0.055;
-        lx = -0.055;
-        ry = ly = 0.6 + k * 0.3;
-        rz = lz = 0.46;
+        rx = 0.05;
+        lx = -0.05;
+        ry = ly = 0.56 + k * 0.34;
+        rz = lz = 0.37;
+        elbow = 1.5;
         break;
       }
       case 'set': {
         const k = ss(0, 0.1, at) * (1 - ss(0.26, 0.42, at));
         crouch = 0.05 * (1 - k);
-        rx = 0.13;
-        lx = -0.13;
-        ry = ly = 1.34 + k * 0.34;
+        rx = 0.21;
+        lx = -0.21;
+        ry = ly = 1.42 + k * 0.36;
         rz = lz = 0.2 + k * 0.08;
         open = true;
         break;
@@ -940,9 +967,9 @@ export class AthleteSet {
       }
       case 'block': {
         const k = ss(0, 0.13, at) * (1 - ss(0.55, 0.7, at));
-        rx = 0.2;
-        lx = -0.2;
-        ry = ly = 0.7 + k * 1.02;
+        rx = 0.33;
+        lx = -0.33;
+        ry = ly = 0.7 + k * 1.08;
         rz = lz = 0.18;
         open = true;
         break;
@@ -995,8 +1022,8 @@ export class AthleteSet {
       }
       case 'joy': {
         const w = Math.sin(t * 9);
-        rx = 0.3;
-        lx = -0.3;
+        rx = 0.44;
+        lx = -0.44;
         ry = 1.42 + w * 0.09;
         ly = 1.42 - w * 0.09;
         rz = lz = 0.08;
@@ -1009,8 +1036,8 @@ export class AthleteSet {
         lx = -0.22;
         ry = ly = 0.4;
         rz = lz = 0.16;
-        lean += 0.2;
-        headDown = 0.07;
+        lean += 0.12;
+        headDown = 0.03;
         crouch = 0.03;
         face = 3;
         break;
@@ -1144,7 +1171,7 @@ export class AthleteSet {
       _b.copy(_hip).addScaledVector(_u, (H[o + 1] - 0.49) * S).addScaledVector(_r, H[o] * S).addScaledVector(_f, H[o + 2] * S);
       // cotovelo para fora/baixo; braço para cima = cotovelo para fora/frente
       const hi = H[o + 1] > 1.05;
-      _c.copy(_r).multiplyScalar(k * (hi ? 1 : 0.7)).addScaledVector(_u, hi ? 0.1 : -0.8).addScaledVector(_f, hi ? 0.35 : -0.35);
+      _c.copy(_r).multiplyScalar(k * (hi ? 1 : elbow)).addScaledVector(_u, hi ? 0.1 : -0.8).addScaledVector(_f, hi ? 0.35 : -0.35);
       this.ik(_a, _b, 0.26 * S, 0.26 * S, _c);
       const shade = facing * (mir ? -k : k) > 0 && rel > 0.6 && rel < 2.5 ? 0.82 : 1;
       _c.copy(_e);
