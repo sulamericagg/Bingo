@@ -276,6 +276,8 @@ export class View {
   private grass: GrassField;
   private blobs: BlobShadows;
   private treeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 });
+  /** nós de recurso: os que são planta trazem folha recortada; os demais caem no branco do atlas */
+  private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3 });
 
   constructor(
     private wrap: HTMLElement,
@@ -387,7 +389,7 @@ export class View {
     sc.add(this.stumps);
     for (let k = 0; k <= NK.Sap; k++) {
       const n = W.nodes.filter((q) => q.k === k).length;
-      const im = new THREE.InstancedMesh(nodeGeo(k as NK), vcMat(), Math.max(1, n));
+      const im = new THREE.InstancedMesh(nodeGeo(k as NK), this.nodeMat, Math.max(1, n));
       im.count = 0;
       im.frustumCulled = false;
       sc.add(im);

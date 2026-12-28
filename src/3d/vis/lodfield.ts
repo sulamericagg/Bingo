@@ -1,0 +1,452 @@
+/* ============================================================
+ *  VISIBILIDADE — campo de objetos repetidos com nível de detalhe.
+ *  (árvores, casas, veículos parados, postes… qualquer coisa instanciada)
+ *
+ *  - nível pelo tamanho na TELA (px = altura do objeto na imagem): zoom e
+ *    luneta contam sozinhos, porque a conta usa a projeção da câmera;
+ *  - completo → médio → simples → cartaz (ImpostorAtlas), troca pontilhada
+ *    com folga (não fica indo e voltando);
+ *  - blocos: o que está fora da câmera sai em lote, sem olhar um por um;
+ *  - sombra: quem está fora da tela continua projetando (malha à parte que
+ *    só existe no passe de sombra);
+ *  - simulação e colisão NÃO passam por aqui: moram no jogo, com forma fixa.
+ *
+ *  Oclusão: ligue `hide` (caixa do bloco → true se está 100% tapado).
+ * ============================================================ */
+import * as THREE from 'three';
+import { fadeMaterial } from './fade';
+import { ImpostorAtlas, ImpostorMesh, type ImpostorSlot } from './impostor';
+
+export interface LodPart {
+  geo: THREE.BufferGeometry;
+  mat: THREE.Material;
+}
+export interface LodLevel {
+  parts: LodPart[];
+  /** usa este nível enquanto o objeto tiver pelo menos isto de altura na tela (px do buffer) */
+  px: number;
+}
+export interface LodModel {
+  levels: LodLevel[];
+  /** esfera que envolve o modelo (espaço do modelo) */
+  c: THREE.Vector3;
+  r: number;
+  slot?: ImpostorSlot | null;
+  /** nível usado na sombra (padrão: o último) */
+  shadow?: number;
+}
+export interface LodFieldO {
+  /** lado do bloco (m) */
+  block?: number;
+  /** segundos da troca pontilhada (0 = seco) */
+  fade?: number;
+  /** some além disto (m); use a distância da neblina */
+  far?: number;
+  /** objetos menores que isto na tela não desenham (px) */
+  minPx?: number;
+  /** projeta sombra até esta distância da câmera (0 = não projeta) */
+  shadowDist?: number;
+  receiveShadow?: boolean;
+  atlas?: ImpostorAtlas | null;
+}
+
+class Batch {
+  readonly meshes: THREE.InstancedMesh[] = [];
+  private cap = 0;
+  n = 0;
+  tris = 0;
+  M!: THREE.InstancedBufferAttribute;
+  C!: THREE.InstancedBufferAttribute;
+  F!: THREE.InstancedBufferAttribute;
+  private geos: THREE.BufferGeometry[] = [];
+  constructor(parts: LodPart[], parent: THREE.Object3D, receive: boolean, shadowOnly: boolean) {
+    for (const p of parts) {
+      // cópia rasa: mesmos buffers da malha, com a troca (aFade) própria deste lote
+      const g = new THREE.BufferGeometry();
+      for (const k of Object.keys(p.geo.attributes)) g.setAttribute(k, p.geo.attributes[k]);
+      g.setIndex(p.geo.index);
+      g.groups = p.geo.groups;
+      g.boundingSphere = p.geo.boundingSphere;
+      this.geos.push(g);
+      const im = new THREE.InstancedMesh(g, fadeMaterial(p.mat), 1);
+      im.count = 0;
+      im.frustumCulled = false;
+      im.receiveShadow = receive && !shadowOnly;
+      im.castShadow = shadowOnly;
+      im.matrixAutoUpdate = false;
+      if (shadowOnly) {
+        im.onBeforeShadow = () => void (im.count = this.n);
+        im.onAfterShadow = () => void (im.count = 0);
+      }
+      parent.add(im);
+      this.meshes.push(im);
+      this.tris += (p.geo.index ? p.geo.index.count : p.geo.attributes.position.count) / 3;
+    }
+    this.shadowOnly = shadowOnly;
+    this.grow(16);
+  }
+  private shadowOnly: boolean;
+  private grow(cap: number): void {
+    const mk = (o: THREE.InstancedBufferAttribute | undefined, k: number) => {
+      const a = new Float32Array(cap * k);
+      if (o) a.set(o.array as Float32Array);
+      const b = new THREE.InstancedBufferAttribute(a, k);
+      b.setUsage(THREE.DynamicDrawUsage);
+      return b;
+    };
+    this.M = mk(this.M, 16);
+    this.C = mk(this.C, 3);
+    this.F = mk(this.F, 1);
+    this.cap = cap;
+    this.meshes.forEach((im, i) => {
+      im.instanceMatrix = this.M;
+      im.instanceColor = this.C;
+      this.geos[i].setAttribute('aFade', this.F);
+    });
+  }
+  push(mat: Float32Array, o: number, col: Float32Array, c: number, fade: number): void {
+    if (this.n >= this.cap) this.grow(this.cap * 2);
+    const i = this.n++;
+    const m = this.M.array as Float32Array;
+    for (let k = 0; k < 16; k++) m[i * 16 + k] = mat[o + k];
+    const q = this.C.array as Float32Array;
+    q[i * 3] = col[c];
+    q[i * 3 + 1] = col[c + 1];
+    q[i * 3 + 2] = col[c + 2];
+    (this.F.array as Float32Array)[i] = fade;
+  }
+  end(): void {
+    for (const im of this.meshes) {
+      im.visible = this.n > 0;
+      if (!this.shadowOnly) im.count = this.n;
+    }
+    if (!this.n) return;
+    for (const a of [this.M, this.C, this.F]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.n * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+  dispose(): void {
+    for (const im of this.meshes) {
+      im.parent?.remove(im);
+      im.dispose();
+    }
+    for (const g of this.geos) g.dispose();
+  }
+}
+
+interface Block {
+  ids: number[];
+  box: THREE.Box3;
+  dirty: boolean;
+  seen: boolean;
+}
+
+const _fr = new THREE.Frustum();
+const _pm = new THREE.Matrix4();
+const _sp = new THREE.Sphere();
+const _v = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _s = new THREE.Vector3();
+const IMP = 254;
+const NONE = 255;
+
+export class LodField {
+  readonly group = new THREE.Group();
+  private models: { m: LodModel; b: Batch[]; sh: Batch | null }[] = [];
+  private imp: ImpostorMesh | null = null;
+  private blocks = new Map<string, Block>();
+  private bs: number;
+  private fadeT: number;
+  // por objeto
+  private cap = 0;
+  count = 0;
+  private free: number[] = [];
+  private mat = new Float32Array(0);
+  private col = new Float32Array(0);
+  private sc = new Float32Array(0);
+  private rot = new Float32Array(0);
+  private kind = new Uint16Array(0);
+  private on = new Uint8Array(0);
+  private cur = new Uint8Array(0);
+  private prev = new Uint8Array(0);
+  private t = new Float32Array(0);
+  private blk: (string | null)[] = [];
+  private last = new Float64Array(32);
+  private fading = 0;
+  private dirty = true;
+  /** distância além da qual some (m) */
+  far: number;
+  /** multiplica o tamanho na tela na hora de escolher (governador de qualidade: <1 = mais econômico) */
+  bias = 1;
+  /** oclusão (opcional): devolve true só se a caixa está TODA tapada */
+  hide: ((b: THREE.Box3) => boolean) | null = null;
+  readonly stats = { full: 0, near: 0, imp: 0, tris: 0, calls: 0, ms: 0, blocks: 0 };
+
+  constructor(
+    parent: THREE.Object3D,
+    private o: LodFieldO = {},
+  ) {
+    this.bs = o.block ?? 32;
+    this.fadeT = o.fade ?? 0.35;
+    this.far = o.far ?? 1e9;
+    this.group.name = 'lodfield';
+    this.group.matrixAutoUpdate = false;
+    parent.add(this.group);
+    if (o.atlas) this.imp = new ImpostorMesh(o.atlas, this.group);
+    if (this.imp) this.imp.mesh.receiveShadow = false;
+  }
+
+  addModel(m: LodModel): number {
+    const b = m.levels.map((l) => new Batch(l.parts, this.group, !!this.o.receiveShadow, false));
+    const sl = m.shadow ?? m.levels.length - 1;
+    const sh = this.o.shadowDist && sl >= 0 ? new Batch(m.levels[sl].parts, this.group, false, true) : null;
+    this.models.push({ m, b, sh });
+    return this.models.length - 1;
+  }
+
+  private grow(): void {
+    const n = Math.max(64, this.cap * 2);
+    const g = <T extends Float32Array | Uint8Array | Uint16Array>(a: T, k: number): T => {
+      const b = new (a.constructor as new (n: number) => T)(n * k);
+      b.set(a as never);
+      return b;
+    };
+    this.mat = g(this.mat, 16);
+    this.col = g(this.col, 3);
+    this.sc = g(this.sc, 1);
+    this.rot = g(this.rot, 1);
+    this.kind = g(this.kind, 1);
+    this.on = g(this.on, 1);
+    this.cur = g(this.cur, 1);
+    this.prev = g(this.prev, 1);
+    this.t = g(this.t, 1);
+    this.cap = n;
+  }
+
+  /** põe um objeto; devolve o número dele */
+  add(model: number, m: THREE.Matrix4, color?: THREE.Color): number {
+    const id = this.free.pop() ?? this.count++;
+    if (id >= this.cap) this.grow();
+    this.kind[id] = model;
+    this.on[id] = 1;
+    this.cur[id] = this.prev[id] = NONE;
+    this.t[id] = 1;
+    this.setColor(id, color?.r ?? 1, color?.g ?? 1, color?.b ?? 1);
+    this.blk[id] = null;
+    this.setMatrix(id, m);
+    return id;
+  }
+  setMatrix(id: number, m: THREE.Matrix4): void {
+    m.toArray(this.mat, id * 16);
+    m.decompose(_v, _q, _s);
+    this.sc[id] = Math.max(_s.x, _s.y, _s.z);
+    // giro em Y (o cartaz gira só nesse eixo)
+    const e = m.elements;
+    this.rot[id] = Math.atan2(-e[2], e[0]);
+    const k = Math.floor(_v.x / this.bs) + ',' + Math.floor(_v.z / this.bs);
+    const old = this.blk[id];
+    if (old !== k) {
+      if (old) {
+        const b = this.blocks.get(old)!;
+        const i = b.ids.indexOf(id);
+        if (i >= 0) b.ids.splice(i, 1);
+        b.dirty = true;
+      }
+      let b = this.blocks.get(k);
+      if (!b) this.blocks.set(k, (b = { ids: [], box: new THREE.Box3(), dirty: true, seen: false }));
+      b.ids.push(id);
+      this.blk[id] = k;
+    }
+    this.blocks.get(k)!.dirty = true;
+    this.dirty = true;
+  }
+  setVisible(id: number, v: boolean): void {
+    if (!!this.on[id] === v) return;
+    this.on[id] = v ? 1 : 0;
+    this.dirty = true;
+  }
+  setColor(id: number, r: number, g: number, b: number): void {
+    this.col[id * 3] = r;
+    this.col[id * 3 + 1] = g;
+    this.col[id * 3 + 2] = b;
+    this.dirty = true;
+  }
+  remove(id: number): void {
+    const k = this.blk[id];
+    if (!k) return;
+    const b = this.blocks.get(k)!;
+    b.ids.splice(b.ids.indexOf(id), 1);
+    b.dirty = true;
+    this.blk[id] = null;
+    this.on[id] = 0;
+    this.free.push(id);
+    this.dirty = true;
+  }
+  /** nível em uso: 0..n (malha), 254 cartaz, 255 fora */
+  levelOf(id: number): number {
+    return this.cur[id];
+  }
+  invalidate(): void {
+    this.dirty = true;
+  }
+
+  private rebox(b: Block): void {
+    b.box.makeEmpty();
+    for (const id of b.ids) {
+      const m = this.models[this.kind[id]].m;
+      const s = this.sc[id];
+      const o = id * 16;
+      const x = this.mat[o + 12];
+      const y = this.mat[o + 13] + m.c.y * s;
+      const z = this.mat[o + 14];
+      const r = (m.r + Math.hypot(m.c.x, m.c.z)) * s;
+      b.box.expandByPoint(_v.set(x - r, y - r, z - r));
+      b.box.expandByPoint(_v.set(x + r, y + r, z + r));
+    }
+    b.dirty = false;
+  }
+
+  /**
+   * Por quadro, depois de mover a câmera (e com o tamanho do buffer em px).
+   * Sem câmera andando nem troca em curso não faz nada.
+   */
+  update(cam: THREE.PerspectiveCamera | THREE.OrthographicCamera, bufferH: number, dt: number): void {
+    const t0 = performance.now();
+    cam.updateMatrixWorld();
+    const w = cam.matrixWorld.elements;
+    const p = cam.projectionMatrix.elements;
+    let moved = false;
+    let jump = false;
+    const L = this.last;
+    // girar rápido, teletransportar ou mudar o zoom: troca seca (nada de pontilhado no susto)
+    if (Math.hypot(w[12] - L[12], w[13] - L[13], w[14] - L[14]) > 12 || Math.abs(p[5] - L[21]) > 0.02 * p[5]) jump = true;
+    for (let i = 0; i < 16; i++) {
+      if (Math.abs(w[i] - L[i]) > 1e-5 || Math.abs(p[i] - L[16 + i]) > 1e-6) moved = true;
+      L[i] = w[i];
+      L[16 + i] = p[i];
+    }
+    if (!moved && !this.dirty && !this.fading) return;
+    this.dirty = false;
+    _fr.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const cx = w[12];
+    const cy = w[13];
+    const cz = w[14];
+    const ortho = (cam as THREE.OrthographicCamera).isOrthographicCamera;
+    const f = p[5] * bufferH * this.bias;
+    const minPx = this.o.minPx ?? 1.5;
+    const sd = this.o.shadowDist ?? 0;
+    const step = this.fadeT > 0 ? dt / this.fadeT : 1;
+    this.fading = 0;
+    for (const m of this.models) {
+      for (const b of m.b) b.n = 0;
+      if (m.sh) m.sh.n = 0;
+    }
+    this.imp?.begin();
+    const st = this.stats;
+    st.full = st.near = st.imp = st.blocks = 0;
+    for (const b of this.blocks.values()) {
+      if (!b.ids.length) continue;
+      if (b.dirty) this.rebox(b);
+      const bd = b.box.distanceToPoint(_v.set(cx, cy, cz));
+      const inSh = sd > 0 && bd < sd;
+      const vis = bd < this.far && _fr.intersectsBox(b.box) && !(this.hide && this.hide(b.box));
+      const was = b.seen;
+      b.seen = vis;
+      if (!vis && !inSh) continue;
+      if (vis) st.blocks++;
+      for (const id of b.ids) {
+        if (!this.on[id]) continue;
+        const M = this.models[this.kind[id]];
+        const m = M.m;
+        const o = id * 16;
+        const s = this.sc[id];
+        const x = this.mat[o + 12];
+        const y = this.mat[o + 13] + m.c.y * s;
+        const z = this.mat[o + 14];
+        const d = Math.max(0.1, Math.hypot(x - cx, y - cy, z - cz));
+        if (inSh && M.sh && d < sd) M.sh.push(this.mat, o, this.col, id * 3, 0);
+        if (!vis || d > this.far) continue;
+        const px = (m.r * s * f) / (ortho ? 1 : d);
+        if (px < minPx) continue;
+        // escolha com folga de 14%: só volta para o mais simples quando encolheu de verdade
+        const cur = this.cur[id];
+        const nl = m.levels.length;
+        const imp = this.imp && m.slot?.ready;
+        let want = imp ? IMP : nl - 1;
+        for (let l = 0; l < nl; l++) {
+          const th = m.levels[l].px;
+          if (px >= (cur <= l ? th * 0.86 : th)) {
+            want = l;
+            break;
+          }
+        }
+        if (want !== cur) {
+          if (cur === NONE || !was || jump || this.fadeT <= 0) {
+            this.cur[id] = this.prev[id] = want;
+            this.t[id] = 1;
+          } else if (this.t[id] >= 1) {
+            this.prev[id] = cur;
+            this.cur[id] = want;
+            this.t[id] = 0;
+          }
+        }
+        if (this.t[id] < 1) {
+          this.t[id] = Math.min(1, this.t[id] + step);
+          if (this.t[id] < 1) this.fading++;
+        }
+        const t = this.t[id];
+        // malha: confere a esfera (cartaz custa 2 triângulos, nem vale a conta)
+        if (this.cur[id] !== IMP) {
+          _sp.center.set(x, y, z);
+          _sp.radius = (m.r + Math.hypot(m.c.x, m.c.z)) * s;
+          if (!_fr.intersectsSphere(_sp)) continue;
+        }
+        this.put(M, m, id, this.cur[id], t < 1 ? Math.max(0.004, t) : 0);
+        if (t < 1) this.put(M, m, id, this.prev[id], -Math.max(0.004, t));
+      }
+    }
+    st.tris = st.calls = 0;
+    for (const m of this.models) {
+      for (const b of m.b) {
+        b.end();
+        if (b.n) {
+          st.tris += b.n * b.tris;
+          st.calls += b.meshes.length;
+        }
+      }
+      m.sh?.end();
+    }
+    if (this.imp) {
+      this.imp.end();
+      if (this.imp.n) {
+        st.calls++;
+        st.tris += this.imp.n * 2;
+      }
+    }
+    st.ms = performance.now() - t0;
+  }
+
+  private put(M: { b: Batch[] }, m: LodModel, id: number, l: number, fade: number): void {
+    const c = id * 3;
+    const o = id * 16;
+    if (l === IMP) {
+      this.stats.imp++;
+      this.imp!.push(m.slot!, this.mat[o + 12], this.mat[o + 13], this.mat[o + 14], this.sc[id], this.rot[id], this.col[c], this.col[c + 1], this.col[c + 2], fade);
+    } else if (l !== NONE) {
+      this.stats.near++;
+      if (!l) this.stats.full++;
+      M.b[l].push(this.mat, o, this.col, c, fade);
+    }
+  }
+
+  dispose(): void {
+    for (const m of this.models) {
+      m.b.forEach((b) => b.dispose());
+      m.sh?.dispose();
+    }
+    this.imp?.dispose();
+    this.group.parent?.remove(this.group);
+  }
+}

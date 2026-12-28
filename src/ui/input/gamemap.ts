@@ -114,6 +114,11 @@ const MAPS: Record<string, GameMap> = {
     acts: { primary: [{ sel: '[data-a=use]' }], interact: [{ sel: '[data-a=use]' }], secondary: [{ sel: '[data-a=use]' }], jump: [{ sel: '[data-a=use]' }], run: [{ sel: '[data-a=run]' }], inventory: [{ sel: '[data-a=tablet]' }], pause: [{ sel: '[data-a=pause]' }, 'Escape'] },
     hot: { sel: '.pk-slot', on: '.sel' },
   },
+  // mesma HUD do Bloop Pink (src/games/pink/register.ts)
+  mercadinho: {
+    acts: { primary: [{ sel: '[data-a=use]' }], interact: [{ sel: '[data-a=use]' }], secondary: [{ sel: '[data-a=use]' }], jump: [{ sel: '[data-a=use]' }], run: [{ sel: '[data-a=run]' }], inventory: [{ sel: '[data-a=tablet]' }], pause: [{ sel: '[data-a=pause]' }, 'Escape'] },
+    hot: { sel: '.pk-slot', on: '.sel' },
+  },
   anomalias: {
     acts: { jump: 'KeyF', primary: 'KeyF', secondary: 'KeyQ', interact: [{ sel: '[data-k=use]' }, 'KeyE'], inventory: 'KeyN', drop: 'KeyM' },
   },

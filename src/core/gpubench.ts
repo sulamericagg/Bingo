@@ -138,10 +138,10 @@ export async function runGpuBenchmark(o: GpuBenchOptions = {}): Promise<GpuBench
 
     // árvores instanciadas (duas espécies) com vento no shader
     const treeGeos = [
-      N.natureTree({ kind: 'oak', h: 6, trunk: '#7a4a2a', trunkDark: '#4a2a16', leaf: '#5cb84a', leaf2: '#2f7a3a', seed: 3 }),
-      N.natureTree({ kind: 'pine', h: 7, trunk: '#6a3e22', leaf: '#3f8a4a', leaf2: '#1f5a32', seed: 5 }),
+      N.classicTree({ kind: 'oak', h: 6, trunk: '#7a4a2a', trunkDark: '#4a2a16', leaf: '#5cb84a', leaf2: '#2f7a3a', seed: 3 }),
+      N.classicTree({ kind: 'pine', h: 7, trunk: '#6a3e22', leaf: '#3f8a4a', leaf2: '#1f5a32', seed: 5 }),
     ];
-    const treeMat = N.natureMat({ amp: 0.004, y0: 1.5 });
+    const treeMat = N.natureMat({ amp: 0.004, y0: 1.5, atlas: false });
     const MAXT = LOAD[3].trees;
     const trees = treeGeos.map((g) => {
       const im = new THREE.InstancedMesh(g, treeMat, MAXT);
