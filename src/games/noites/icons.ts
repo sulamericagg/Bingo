@@ -20,6 +20,7 @@ const P: Record<string, (c: string) => string> = {
   fuel: (c) => `<path d="M12 12h18l8 8v20H12z" fill="${c || '#3ec05a'}" ${W}/><path d="M18 6h10v6H18z" fill="#fff" ${W}/><path d="M24 22c-4 6-4 10 0 12 4-2 4-6 0-12z" fill="#fff" ${W}/>`,
   battery: (c) => `<rect x="8" y="14" width="30" height="20" rx="4" fill="${c || '#7aff8a'}" ${W}/><rect x="38" y="20" width="4" height="8" fill="${K}"/><path d="M24 17l-5 8h6l-3 7" fill="none" stroke="${K}" stroke-width="3"/>`,
   sap: (c) => `<path d="M24 6c-8 12-12 18-12 24a12 12 0 0 0 24 0c0-6-4-12-12-24z" fill="${c || '#ffb02e'}" ${W}/><circle cx="19" cy="30" r="3" fill="#fff"/>`,
+  demolish: (c) => `<path d="M8 40l16-16 16 16z" fill="${c || '#c08a52'}" ${W}/><path d="M22 6l-4 12 8-2-4 12" fill="none" stroke="#ff4a5e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 10l8 8M38 10l-8 8" stroke="${K}" stroke-width="4" stroke-linecap="round"/>`,
   axe: (c) => `<path d="M14 42L32 12" stroke="#8a5228" stroke-width="6" stroke-linecap="round"/><path d="M14 42L32 12" stroke="${K}" stroke-width="1.5"/><path d="M26 8c8-2 16 4 14 14l-12-4z" fill="${c || '#c8d0e0'}" ${W}/>`,
   hammer: (c) => `<path d="M14 42L28 20" stroke="#c08a52" stroke-width="6" stroke-linecap="round"/><rect x="18" y="6" width="22" height="16" rx="8" transform="rotate(32 29 14)" fill="${c || '#ffb3d9'}" ${W}/>`,
   lamp: (c) => `<rect x="6" y="18" width="22" height="12" rx="4" fill="#3a4250" ${W}/><path d="M28 16h6l8-6v28l-8-6h-6z" fill="${c || '#ffe680'}" ${W}/>`,

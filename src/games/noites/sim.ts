@@ -63,7 +63,7 @@ export interface Player {
   warmth: number;
   /** espaços: [0..HOT-1] barra (mão), resto mochila/saco */
   slots: Slots;
-  /** espaço da barra na mão */
+  /** espaço da barra na mão (-1 = mão vazia) */
   sel: number;
   wear: Partial<Record<Slot, string>>;
   lightOn: boolean;
@@ -415,7 +415,8 @@ export class Sim {
       hunger: 85,
       warmth: 100,
       slots: fitSlots(bot ? [{ id: 'axe1', n: 1 }, { id: 'lamp1', n: 1 }] : [{ id: 'axe1', n: 1 }, { id: 'lamp1', n: 1 }, { id: 'torch', n: 1 }], HOT),
-      sel: 0,
+      // começa de mão vazia: machado, lanterna e tocha ficam na barra até a criança escolher
+      sel: bot ? 0 : -1,
       wear: {},
       lightOn: false,
       faint: 0,
@@ -456,7 +457,7 @@ export class Sim {
   }
   /** o que está na mão */
   held(p: Player): string | undefined {
-    return p.slots[p.sel]?.id;
+    return p.sel < 0 ? undefined : p.slots[p.sel]?.id;
   }
   lamp(p: Player): [number, number, number] {
     const h = this.held(p);
@@ -657,7 +658,7 @@ export class Sim {
       case 'throw':
         return this.throwHeld(p, A);
       case 'sel':
-        if (A.i >= 0 && A.i < HOT) p.sel = A.i | 0;
+        if (A.i >= -1 && A.i < HOT) p.sel = A.i | 0;
         return;
       case 'swap':
         return this.swap(p, A.i | 0, A.j | 0);
@@ -847,8 +848,8 @@ export class Sim {
     }
     return l;
   }
-  /** pipoca coisas em volta de um ponto (colheita, baú) */
-  private pop(g: Bag, x: number, z: number, d = 0, spread = 1): void {
+  /** pipoca coisas em volta de um ponto (colheita, baú, construção quebrada) */
+  pop(g: Bag, x: number, z: number, d = 0, spread = 1): void {
     const y = this.w.height(x, z) + 0.6;
     for (const k in g) {
       let n = g[k] ?? 0;
@@ -1317,16 +1318,31 @@ export class Sim {
     } else return;
     takeFrom(p.slots, id, 1);
   }
-  /** pegar de volta uma construção (tocha apagada, cerca no lugar errado...) */
+  /** pegar de volta QUALQUER coisa colocada (tocha, cerca, barraca, forno...): o item volta para a mochila e o que tinha dentro cai no chão */
   pickUp(p: Player, sid: number): void {
     const s = this.structs.find((q) => q.id === sid);
-    if (!s || Math.hypot(s.x - p.x, s.z - p.z) > 3.5) return;
+    if (!s || Math.hypot(s.x - p.x, s.z - p.z) > 3.8) return;
+    if (s.by && s.by !== p.id) return;
     this.structs = this.structs.filter((q) => q !== s);
     this.verStruct++;
     const d = ITEM[s.k]?.place;
-    if (s.load) for (const k in s.load) this.addStash(k, s.load[k]);
+    // carga do carrinho e o que estava no forno/destilador voltam também (nada se perde)
+    const back: Bag = { ...(s.load ?? {}) };
+    const kind = d?.kind;
+    if (kind === 'kiln' || kind === 'still' || kind === 'charger' || kind === 'solar') {
+      const out = kind === 'kiln' ? 'coal' : kind === 'still' ? 'fuel' : 'battery';
+      if (s.b > 0) back[out] = (back[out] ?? 0) + s.b;
+      if (s.a > 0) {
+        if (kind === 'kiln') back.wood = (back.wood ?? 0) + s.a * 2;
+        else if (kind === 'still') back.sap = (back.sap ?? 0) + s.a;
+        else if (kind === 'charger') (back.scrap = (back.scrap ?? 0) + s.a * 2), (back.spark = (back.spark ?? 0) + s.a);
+      }
+    }
+    if (bagCount(back) > 0) this.pop(back, s.x, s.z, 0, 0.6);
+    // tocha gasta não volta (vira cinza); o resto volta inteiro
     if (!(d?.burn && s.burn <= 0)) this.give(p, s.k, 1);
-    this.ev('pick', { x: s.x, z: s.z, p: p.id, i: s.k });
+    p.swing = 0.25;
+    this.ev('pick', { x: s.x, z: s.z, p: p.id, i: s.k, n: d?.burn && s.burn <= 0 ? 0 : 1 });
   }
   doBonk(p: Player, yaw: number): void {
     if (p.swing > 0.05) return;
@@ -1603,7 +1619,7 @@ export class Sim {
         if (p.faint <= 0) this.respawn(p);
         continue;
       }
-      if (p.sel >= HOT || p.sel < 0) p.sel = 0;
+      if (p.sel >= HOT || p.sel < -1 || !Number.isFinite(p.sel)) p.sel = -1;
       // luz: lanterna na mão acende
       p.lightOn = heldKind(this.held(p)) === 'lamp' && (p.bot ? this.phase === 'night' : true);
       if (p.bot) this.stepBot(p, dt, L);
@@ -2123,7 +2139,7 @@ export class Sim {
     if (me && o.me) {
       me.wear = { ...o.me.wear };
       me.slots = fitSlots(unpackSlots(o.me.slots), this.cap(me));
-      me.sel = o.me.sel ?? 0;
+      me.sel = typeof o.me.sel === 'number' ? o.me.sel : -1;
       me.hearts = o.me.hearts;
       me.hunger = o.me.hunger;
       me.warmth = o.me.warmth;

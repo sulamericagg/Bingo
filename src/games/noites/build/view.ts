@@ -141,6 +141,8 @@ export interface GhostView {
   cells: GhostCell[];
   /** peças destacadas (desmontar/consertar/melhorar) */
   hl: number[];
+  /** desmontar: ponto de uma coisa colocada (fora da grade) para destacar */
+  mark?: [number, number] | null;
   /** ícone do motivo ('' = tudo certo) e onde mostrar */
   reason: string;
   rx: number;
@@ -532,7 +534,12 @@ export class BuildView {
           tn++;
         }
       }
-      if (g.mode !== 'place' && !g.hl.length && tn < 24) {
+      if (g.mark && tn < 24) {
+        const sc = 1.15 + Math.sin(this.time * 7) * 0.08;
+        this.tiles.setMatrixAt(tn, _m.compose(_p.set(g.mark[0], W.height(g.mark[0], g.mark[1]) + 0.07, g.mark[1]), _q.identity(), _s.set(sc, 1, sc)));
+        this.tiles.setColorAt(tn, _c.set('#ff4a5e'));
+        tn++;
+      } else if (g.mode !== 'place' && !g.hl.length && tn < 24) {
         // ferramenta sem alvo: só o ladrilho da célula mirada
         const cx = cellOf(g.gx) * CELL;
         const cz = cellOf(g.gz) * CELL;
@@ -579,6 +586,11 @@ export class BuildView {
     if (this.tiles.instanceColor) this.tiles.instanceColor.needsUpdate = true;
   }
 
+  /** balança a peça (golpe do jogador) */
+  bump(id: number): void {
+    const pv = this.recs.get(id);
+    if (pv) pv.shake = 0.3;
+  }
   /** onde a peça está (para o controlador) */
   rec(id: number): { x: number; z: number; y: number } | undefined {
     return this.recs.get(id);

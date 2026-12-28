@@ -249,6 +249,8 @@ export class View {
   private chestMesh: THREE.Mesh;
   private fireSign: THREE.Sprite;
   private fireSignKey = '';
+  /** base da faixa do HUD do topo em px (a placa da fogueira some se subir até lá) */
+  hudTop: () => number = () => 60;
   private fireSignCtx: CanvasRenderingContext2D;
   private fireSignTex: THREE.CanvasTexture;
   private storeKey = '';
@@ -786,7 +788,7 @@ export class View {
       r.zz.visible = faint;
       if (p.invT > 0 && !faint) g.visible = Math.floor(this.time * 12) % 2 === 0;
       // o que está na mão (ferramentas são itens; toras vão nos braços)
-      const held = p.slots[p.sel];
+      const held = p.sel >= 0 ? p.slots[p.sel] : null;
       const hk = heldKind(held?.id);
       const tk = (held?.id ?? '') + ':' + (held?.id === 'wood' ? Math.min(held.n, 4) : 1);
       if (tk !== r.toolK) {
@@ -796,6 +798,7 @@ export class View {
           const d = ITEM[held.id];
           if (hk === 'axe' || hk === 'lamp' || hk === 'bonk') {
             r.tool = toolMesh(hk === 'axe' ? 'axe' : hk === 'lamp' ? 'lamp' : 'hammer', d.col);
+            if (hk === 'axe') r.tool.rotation.y = -Math.PI / 2; // o fio do machado aponta para a frente do boneco
             r.rig.hand.add(r.tool);
           } else if (held.id === 'wood') {
             const gg = new THREE.Group();
@@ -820,7 +823,8 @@ export class View {
         }
         r.toolK = tk;
       }
-      r.rig.hand.rotation.x = p.swing > 0 ? -Math.sin((1 - p.swing / 0.4) * Math.PI) * 1.8 : p.lightOn ? 0 : -0.3;
+      // golpe: sobe um pouco para trás e desce para a FRENTE (onde está a árvore)
+      r.rig.hand.rotation.x = p.swing > 0 ? -0.45 + Math.sin(Math.min(1, 1 - p.swing / 0.4) * Math.PI) * 1.85 : p.lightOn ? 0 : -0.3;
       // PAPER: billboard 2D (pés no chão, sem pulinho 3D; ferramenta 2D na mão)
       if (r.paper) {
         g.position.y = gy + (vh ? 0 : Math.max(0, bob - 0.1) * 0.5);
@@ -990,6 +994,17 @@ export class View {
         break;
       case 'break':
         this.parts.burst(x, 0.6, z, 14, 'chunk', '#a8743c', 3);
+        break;
+      case 'bhitp':
+        this.parts.burst(x, 0.8 + this.sim.w.height(x, z), z, 8, 'chunk', '#d9b27a', 2.6);
+        this.build.bump(e.n ?? -1);
+        break;
+      case 'bdel':
+        this.parts.burst(x, 0.7 + this.sim.w.height(x, z), z, 16, 'chunk', '#c08a52', 3.2);
+        this.parts.burst(x, 0.4 + this.sim.w.height(x, z), z, 10, 'poof', '#e8dcc0', 1.8);
+        break;
+      case 'pick':
+        if (e.n !== undefined) this.parts.burst(x, 0.5 + this.sim.w.height(x, z), z, 8, 'poof', '#e8dcc0', 1.6);
         break;
       case 'bonk':
         this.parts.burst(x, 1, z, 12, 'spark', '#ffb3d9', 3);
@@ -1522,6 +1537,9 @@ export class View {
     const key = left + ':' + f.lv + ':' + Math.round(lvP * 40) + ':' + Math.round((f.fuel / f.max) * 40);
     const fh = 2.2 + f.lv * 0.35;
     this.fireSign.position.set(0, fh, 0);
+    // a placa nunca entra na faixa do HUD do topo (lá já tem o relógio da fogueira)
+    const pr = this.project(0, fh, 0);
+    this.fireSign.visible = pr.front && pr.y > this.hudTop() + this.renderer.domElement.clientHeight * 0.1;
     if (key === this.fireSignKey) return;
     this.fireSignKey = key;
     const x = this.fireSignCtx;

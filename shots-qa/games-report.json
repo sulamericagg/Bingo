@@ -1,0 +1,55 @@
+[
+  {
+    "id": "noites",
+    "errors": [],
+    "issues": [],
+    "notes": [
+      "WebGL em cache depois de sair: 1"
+    ],
+    "shots": [
+      "shots-qa/g-noites-1-open.png",
+      "shots-qa/g-noites-2-play.png",
+      "shots-qa/g-noites-3-740x360.png",
+      "shots-qa/g-noites-4-back.png",
+      "shots-qa/g-noites-5-hub.png"
+    ],
+    "loadMs": 3441,
+    "started": [
+      "JOGAR Normal · Sozinho"
+    ],
+    "orientation": "landscape",
+    "has3d": true,
+    "rotBtn": false,
+    "audit": [],
+    "debug": [],
+    "audit740": [],
+    "fps": {
+      "fps": 46,
+      "worstMs": 33
+    },
+    "badText": [],
+    "after": {
+      "menu": true,
+      "host": false,
+      "gameDom": 0,
+      "confirm": false,
+      "w": 412,
+      "h": 915,
+      "audio": {
+        "total": 2,
+        "running": 1
+      },
+      "speaking": false,
+      "orphanFixed": []
+    },
+    "res": {
+      "canvases": 28,
+      "nodes": 3228,
+      "heapMB": 23,
+      "audios": 0,
+      "glLive": 1,
+      "glAttached": 0
+    },
+    "totalMs": 33687
+  }
+]

@@ -32,7 +32,7 @@ import { NightsNet, apply, encode, guestLoot, newSnapState, roomCode, type Guest
 import { bestAxe, countOf, heldKind, isRes } from './items';
 import { BuildController } from './build/controller'; // BUILD
 import { CamView } from '../../3d/camview';
-import { PIECE } from './build/pieces'; // BUILD
+import { PIECE, PIECES } from './build/pieces'; // BUILD
 import { consumePartySeat, partyRoomFor, partySeat } from '../../party/contract';
 import { joinStr, reportPlaying, stopPlaying } from '../../party/join';
 import { introGate, introWanted } from '../../3d/cine/gate';
@@ -88,7 +88,7 @@ function clearRun(): void {
   }
 }
 
-type TK = 'tree' | 'node' | 'chest' | 'baby' | 'proc' | 'pick' | 'garage' | 'loot' | 'felled' | 'store' | 'haul' | 'veh' | 'fire' | 'bench';
+type TK = 'tree' | 'node' | 'chest' | 'baby' | 'proc' | 'pick' | 'garage' | 'loot' | 'felled' | 'store' | 'haul' | 'veh' | 'fire' | 'bench' | 'bpiece';
 interface Target {
   k: TK;
   i: number;
@@ -260,10 +260,11 @@ export class NoitesGame implements MiniGameHandle {
   /** folha de ajustes do menu: ajudantes e chapéu */
   private menuSettings(p: SmPage, again: () => void): void {
     const H = this.save.helpers;
-    p.label(t('noites.menu.helpers', 'Com ajudantes'), ic('baby', 20, '#8ad8ff'));
+    // Ajudantes (bots): opcionais, DESLIGADOS por padrão; a criança escolhe quantos (0 = desligado)
+    p.label(t('noites.say.bots', 'Ajudantes'), ic('baby', 20, '#8ad8ff'));
     p.cards(
       [0, 1, 2, 3, 4].map((n) => ({
-        label: n ? String(n) : t('noites.menu.aloneS', 'Sozinho'),
+        label: n ? String(n) : t('noites.menu.helpOff', 'Desligado'),
         icon: n ? ic('baby', 40, '#8ad8ff') : ic('person', 40),
         say: n ? t('noites.menu.bots', '{n} ajudantes', { n }) : t('noites.menu.alone', 'Sozinho, sem ajudantes'),
         sel: H === n,
@@ -460,7 +461,12 @@ export class NoitesGame implements MiniGameHandle {
     this.view = new View(this.wrap, s, this.gov.tier);
     this.view.firstPerson = this.fp;
     this.view.onFallHit = (x, z) => this.near(x, z) && sfx.thud();
-    this.ctl = new FpsControls(this.wrap, { joystick: { zoneTop: 0.22, zoneWidth: 0.42 }, keyboard: true });
+    // o analógico descansa sempre à esquerda da barra de itens (nunca em cima dela)
+    const hotLeft = () => {
+      const r = this.wrap.querySelector('.nc-hotrow')?.getBoundingClientRect();
+      return r && r.width > 0 ? r.left - this.wrap.getBoundingClientRect().left : Infinity;
+    };
+    this.ctl = new FpsControls(this.wrap, { joystick: { zoneTop: 0.22, zoneWidth: 0.42, homeMax: hotLeft }, keyboard: true });
     this.hud = new Hud(this.wrap, {
       action: () => this.doAction(),
       throw: () => this.doThrow(),
@@ -487,6 +493,8 @@ export class NoitesGame implements MiniGameHandle {
     const right = this.wrap.querySelector('.nc-right') as HTMLElement;
     const cb = this.camv.mountButton(right, { cls: 'nc-btn round nc-cam', label: t('noites.say.cam', 'Trocar câmera') });
     right.insertBefore(cb, right.querySelector('[data-b="voice"]'));
+    this.view.hudTop = () => this.hud?.topBottom() ?? 60;
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); // o analógico se reposiciona já sabendo onde está a barra de itens
     this.hud.showBotsBtn(this.botsN > 0 || s.players.some((p) => p.bot));
     // BUILD: modo construção
     this.build = new BuildController({
@@ -497,8 +505,7 @@ export class NoitesGame implements MiniGameHandle {
       send: (a) => this.send(a),
       busy: () => !this.me || this.me.faint > 0 || this.me.seat >= 0 || !!this.hud?.panel || !!this.garage || !!this.placing,
     });
-    const top = this.wrap.querySelector('.nc-top') as HTMLElement;
-    setNotifyTop(top.getBoundingClientRect().bottom + 4);
+    setNotifyTop(this.hud.topBottom() + 30);
     const me = this.me!;
     this.view.camYaw = me.yaw;
     this.last = performance.now();
@@ -592,8 +599,8 @@ export class NoitesGame implements MiniGameHandle {
               [p.x, p.z] = [x, z];
               p.yaw = +g.yaw || 0;
               p.aim = +g.aim || 0;
-              const h = (Number(g.h) | 0) % HOT;
-              if (h >= 0) p.sel = h;
+              const h = Number(g.h) | 0;
+              p.sel = h >= 0 && h < HOT ? h : -1;
             }
           } else if (g.t === 'a') {
             const a = { ...(g as Record<string, unknown>) };
@@ -649,7 +656,7 @@ export class NoitesGame implements MiniGameHandle {
       if (e.code === 'KeyE' || e.code === 'Space') this.doAction();
       if (e.code === 'KeyG' && !this.build?.active) this.doThrow();
       if (e.code === 'KeyC') this.toggleCam();
-      if (e.code === 'KeyQ' && this.me) this.send({ a: 'drop', s: this.me.sel });
+      if (e.code === 'KeyQ' && this.me && this.me.sel >= 0) this.send({ a: 'drop', s: this.me.sel });
       // BUILD: B construir, R girar, G grade/livre, X desmontar, Esc sair
       if (e.code === 'KeyB') this.build?.toggle();
       if (this.build?.active) {
@@ -672,24 +679,26 @@ export class NoitesGame implements MiniGameHandle {
     else this.keys.delete(e.code);
   }
   /** troca o que está na mão (barra) */
-  private select(i: number): void {
+  private select(i: number, auto = false): void {
     const me = this.me;
     if (!me || i < 0 || i >= HOT) return;
     if (this.placing) this.placeCmd('no');
+    // tocar de novo no que está na mão guarda o item (mão vazia)
+    if (i === me.sel && !auto) i = -1;
     me.sel = i;
     if (!this.isClient) this.sim!.act(this.myId, { a: 'sel', i });
-    const id = me.slots[i]?.id;
+    const id = i >= 0 ? me.slots[i]?.id : undefined;
     if (heldKind(id) === 'lamp') speak(t('noites.say.lightOn', 'Lanterna ligada! Aponte para as Sombrinhas.'), { cool: 30000 });
     sfx.click();
   }
   /** escolhe na barra o primeiro que serve (machado, lenha...) */
   private selectWhere(f: (id: string) => boolean): boolean {
     const me = this.me!;
-    if (me.slots[me.sel] && f(me.slots[me.sel]!.id)) return true;
+    if (me.sel >= 0 && me.slots[me.sel] && f(me.slots[me.sel]!.id)) return true;
     for (let i = 0; i < HOT; i++) {
       const s = me.slots[i];
       if (s && f(s.id)) {
-        this.select(i);
+        this.select(i, true);
         return true;
       }
     }
@@ -697,7 +706,7 @@ export class NoitesGame implements MiniGameHandle {
   }
   private heldId(): string | undefined {
     const me = this.me;
-    return me ? me.slots[me.sel]?.id : undefined;
+    return me && me.sel >= 0 ? me.slots[me.sel]?.id : undefined;
   }
   private yawNow(): number {
     return this.fp ? this.view!.camYaw : this.me!.yaw;
@@ -813,6 +822,15 @@ export class NoitesGame implements MiniGameHandle {
     }
     for (const bp of s.build.pieces) if (bp.k === PIECE.chest.idx) add({ k: 'store', i: -1, x: bp.x, z: bp.z, r: 0.9 }, 0.7, 0, 1, 3, 3); // BUILD: baú construído = baú do acampamento
     for (const bp of s.build.pieces) if (bp.k === PIECE.bench.idx) add({ k: 'bench', i: -1, x: bp.x, z: bp.z, r: 1.2 }, 1, 0, 1.4, 3.2, 3); // BUILD: bancada extra
+    // BUILD: toda peça construída pode ser quebrada (3 golpes) e devolve o material. Baú e bancada têm ação própria: use Desmontar.
+    // Com o martelo na mão e Sombrinha por perto, o botão é para bater nelas, não na cerca.
+    const fight = heldKind(this.heldId()) === 'bonk' && s.creatures.some((q) => Math.hypot(q.x - me.x, q.z - me.z) < 9);
+    if (!fight)
+      for (const bp of s.build.pieces) {
+        if (bp.k === PIECE.chest.idx || bp.k === PIECE.bench.idx) continue;
+        const y = H(bp.x, bp.z);
+        add({ k: 'bpiece', i: bp.id, x: bp.x, z: bp.z, r: 0.95 }, 0.75, y, y + 1.7, 2.3, -1.2);
+      }
     for (const st of s.structs) {
       const d = ITEM[st.k]?.place;
       const kind = d?.kind;
@@ -822,6 +840,7 @@ export class NoitesGame implements MiniGameHandle {
       else if (d?.shows) add({ k: 'store', i: st.id, x: st.x, z: st.z, r: 1 }, 0.8, y, y + 1.5, 3, 3);
       else if (d?.haul && st.by !== me.id && !st.by) add({ k: 'haul', i: st.id, x: st.x, z: st.z, r: 1 }, 0.8, y, y + 1.1, 2.8, 3);
       else if (st.k === 'garage') add({ k: 'garage', i: st.id, x: st.x, z: st.z, r: 1.8 }, 1.6, y, y + 2.4, 4, 2.5);
+      else if (!d?.haul) add({ k: 'pick', i: st.id, x: st.x, z: st.z, r: 0.5 + (d?.size ?? 1) * 0.4 }, 0.3 + (d?.size ?? 1) * 0.35, y, y + 1.8, 2.4, -1); // qualquer coisa colocada volta para a mochila
     }
     for (const v of s.vehView) {
       const d = s.designs.get(v.dk);
@@ -1012,6 +1031,10 @@ export class NoitesGame implements MiniGameHandle {
         break;
       case 'pick':
         this.send({ a: 'pick', s: tg.i });
+        break;
+      case 'bpiece':
+        this.swingFx(true, 0.9);
+        this.send({ a: 'build', o: 'b', c: [Math.round(tg.x * 10), Math.round(tg.z * 10)] });
         break;
       case 'haul':
         this.send({ a: 'haul', s: tg.i });
@@ -1292,6 +1315,13 @@ export class NoitesGame implements MiniGameHandle {
       case 'place':
         if (near) sfx.drop();
         break;
+      case 'bhitp':
+        if (!mine && near) sfx.chop();
+        break;
+      case 'bdel':
+        if (near) sfx.drop();
+        if (mine) tap('heavy');
+        break;
       case 'think':
         this.view?.bubble(e.p ?? '', 'think', 1.5);
         break;
@@ -1562,14 +1592,14 @@ export class NoitesGame implements MiniGameHandle {
     } else if (me) this.camv.pose({ x: me.x, y: s.w.height(me.x, me.z), z: me.z, yaw: v.camYaw, pitch: v.fpPitch, eye: 1.25, dist: 5.2, smooth: 0.08, dt, block: (x0, _y0, z0, x1, _y1, z1) => this.camBlock(x0, z0, x1, z1) }, v.camera);
     v.camera.updateMatrixWorld();
     // alvo e botão de ação
-    this.target = me && me.faint <= 0 && me.seat < 0 && !hud.panel ? this.findTarget(me) : null;
+    this.target = me && me.faint <= 0 && me.seat < 0 && !hud.panel && !this.build?.active && !this.placing ? this.findTarget(me) : null;
     this.updAction(me);
     this.build?.update(dt); // BUILD: fantasma (antes da vista desenhar)
     const focus: Focus | null = this.target && !this.build?.active && (!fpNow || this.target.k !== 'tree') ? { x: this.target.x, z: this.target.z, r: this.target.r } : null;
     v.update(dt, me ?? null, focus, this.ghost(), me?.x ?? 0, me?.z ?? 0);
     // mão em 1ª pessoa
     if (me) {
-      const h = me.slots[me.sel];
+      const h = me.sel >= 0 ? me.slots[me.sel] : null;
       const fireNear = Math.max(0, 1 - Math.hypot(me.x, me.z) / 9) * (s.fire.fuel > 0 ? 1 : 0);
       v.fp.update(dt, me.faint > 0 ? undefined : h?.id, h?.n ?? 0, this.walkSpeed, this.lastLook, { hemi: v.hemi, fire: fireNear });
     }
@@ -1677,8 +1707,16 @@ export class NoitesGame implements MiniGameHandle {
         const st = s.structs.find((q) => q.id === tg.i);
         return A(st ? ITEM[st.k].icon : 'hand', t('noites.do.use', 'Usar'), st ? t('noites.do.useS', 'Usar {x}', { x: ITEM[st.k].n() }) : '', st ? ITEM[st.k].col : '');
       }
-      case 'pick':
-        return A('pick', t('noites.do.pick', 'Guardar'), t('noites.do.pickS', 'Pegar de volta'));
+      case 'pick': {
+        const st = s.structs.find((q) => q.id === tg.i);
+        return A('pick', t('noites.do.pick', 'Guardar'), st ? t('noites.do.pickS2', 'Pegar de volta: {x}', { x: itemName(st.k) }) : t('noites.do.pickS', 'Pegar de volta'));
+      }
+      case 'bpiece': {
+        const bp = s.build.pieces.find((q) => q.id === tg.i);
+        const pr = s.build.breakProg(tg.i);
+        const nm = bp ? PIECES[bp.k].n() : '';
+        return A('demolish', pr ? `${t('noites.do.break', 'Quebrar')} ${Math.round(pr * 100)}%` : t('noites.do.break', 'Quebrar'), t('noites.do.breakP', 'Quebrar e pegar de volta: {x}', { x: nm }));
+      }
       case 'haul': {
         const st = s.structs.find((q) => q.id === tg.i);
         return A(st ? ITEM[st.k].icon : 'cart', t('noites.do.haul', 'Puxar'), t('noites.do.haulS', 'Pegar o {x}', { x: st ? ITEM[st.k].n() : '' }));
@@ -1700,8 +1738,9 @@ export class NoitesGame implements MiniGameHandle {
     const hud = this.hud!;
     const v = this.view!;
     const o = this.objective(me);
+    const s = this.sim!;
     if (!o) {
-      hud.setObjective('star', '', null);
+      hud.setObjective('star', '', null, 0.25);
       hud.hideMarker();
       return;
     }
@@ -1711,21 +1750,18 @@ export class NoitesGame implements MiniGameHandle {
     let rel = Math.atan2(dx, dz) - v.camYaw;
     rel = Math.atan2(Math.sin(rel), Math.cos(rel));
     const deg = (-rel * 180) / Math.PI;
-    hud.setObjective(o.icon, o.text, d > 3 ? deg : null);
+    hud.setObjective(o.icon, o.text, d > 3 ? deg : null, 0.25);
     if (o.text !== this.lastBlock) {
       this.lastBlock = o.text;
       speak(o.text, { cool: 20000 });
     }
     if (d < 3) return hud.hideMarker();
-    const p = v.project(o.x, 2.2, o.z);
+    // marcador pequeno só quando o alvo está na tela e longe dos controles (o caminho é a seta da ficha do topo)
+    const p = v.project(o.x, s.w.height(o.x, o.z) + 2.2, o.z);
     const w = this.wrap.clientWidth;
     const h = this.wrap.clientHeight;
-    if (p.front && p.x > 40 && p.x < w - 40 && p.y > 70 && p.y < h - 40) hud.setMarker(p.x, p.y, o.icon, false, 0);
-    else {
-      const a = (deg * Math.PI) / 180;
-      // seta na borda, longe da barra de baixo e dos botões
-      hud.setMarker(w / 2 + Math.sin(a) * (w / 2 - 70), Math.min(h - 150, h / 2 - Math.cos(a) * (h / 2 - 70)), o.icon, true, deg);
-    }
+    if (!this.build?.active && !this.placing && p.front && p.x > 70 && p.x < w - 170 && p.y > hud.topBottom() + 26 && p.y < h - 150) hud.setMarker(p.x, p.y, o.icon);
+    else hud.hideMarker();
   }
 
   /* ------------------------------ fim ------------------------------ */
