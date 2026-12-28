@@ -97,6 +97,42 @@ ocean.mesh.position.y = -0.05;
 ocean.setDepth((x, z) => -0.05 - height(x, z), { x0: -95, z0: -95, x1: 95, z1: 95 }, 160);
 ocean.setCalm(0, 0, 56, 90);
 scene.add(ocean.mesh);
+// barco de teste: boia na MESMA onda do shader (sampleAt) e recorta o mar dentro do casco (máscara)
+const BOAT = { x: -8, z: 104, w: 2.4, h: 1.2, l: 5.2 };
+const boat = new THREE.Group();
+{
+  const wood = pbrMaterial('planks', q, { color: '#b98a5a' });
+  const t = 0.12;
+  const parts: [number, number, number, number, number, number][] = [
+    [BOAT.w, t, BOAT.l, 0, -BOAT.h / 2, 0],
+    [t, BOAT.h, BOAT.l, -BOAT.w / 2, 0, 0],
+    [t, BOAT.h, BOAT.l, BOAT.w / 2, 0, 0],
+    [BOAT.w, BOAT.h, t, 0, 0, -BOAT.l / 2],
+    [BOAT.w, BOAT.h, t, 0, 0, BOAT.l / 2],
+  ];
+  for (const [w, h, l, x, y, z] of parts) {
+    const m = new THREE.Mesh(bevelBox(w, h, l, 0.03), wood);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    boat.add(m);
+  }
+  scene.add(boat);
+}
+let plopT = 1.6;
+const boatMask = ocean.addHullMask({ half: [BOAT.w / 2 - 0.02, BOAT.h / 2, BOAT.l / 2 - 0.02], power: 10 });
+const _bs = [ocean.sampleAt(0, 0), ocean.sampleAt(0, 0), ocean.sampleAt(0, 0), ocean.sampleAt(0, 0)];
+function floatBoat(): void {
+  const hx = BOAT.w / 2;
+  const hz = BOAT.l / 2;
+  ocean.sampleAt(BOAT.x - hx, BOAT.z, _bs[0]);
+  ocean.sampleAt(BOAT.x + hx, BOAT.z, _bs[1]);
+  ocean.sampleAt(BOAT.x, BOAT.z - hz, _bs[2]);
+  ocean.sampleAt(BOAT.x, BOAT.z + hz, _bs[3]);
+  boat.position.set(BOAT.x, (_bs[0].y + _bs[1].y + _bs[2].y + _bs[3].y) / 4 + BOAT.h * 0.18, BOAT.z);
+  boat.rotation.set(Math.atan2(_bs[2].y - _bs[3].y, BOAT.l), 0, Math.atan2(_bs[1].y - _bs[0].y, BOAT.w));
+  boat.updateMatrixWorld();
+  boatMask.matrix.copy(boat.matrixWorld);
+}
 const lake = Water.lake(q, env.sky, { radius: LAKE.r + 3.5 });
 lake.mesh.position.set(LAKE.x, 0.55, LAKE.z);
 lake.setDepth((x, z) => 0.55 - height(x, z), { x0: LAKE.x - 14, z0: LAKE.z - 14, x1: LAKE.x + 14, z1: LAKE.z + 14 }, 96);
@@ -308,7 +344,7 @@ function bursts(dt: number): void {
 }
 
 /* ------------------------------ câmera/vistas ------------------------------ */
-type View = 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'fx' | 'water' | 'shore' | 'all';
+type View = 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
 const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number, number] }> = {
   sky: { pos: [0, 3.2, 44], look: [-6, 9.5, 0] },
   eye: { pos: [-9, 3.3, 27], look: [1, 3.6, 0] },
@@ -318,6 +354,8 @@ const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number
   shore: { pos: [4, 2.1, 55.5], look: [-8, 0.2, 80] },
   geo: { pos: [GX + 1, 6.5, 21], look: [GX, 3, 3] },
   volcano: { pos: [GX + 9, 7.5, -10], look: [GX + 26, 8.5, -34] },
+  boat: { pos: [-3.2, 3.1, 97.5], look: [-8, 0.1, 104] },
+  boatIn: { pos: [-8, 0.55, 105.6], look: [-8, -0.2, 102] },
   fx: { pos: [FX.x + 1.5, 4.2, FX.z + 12], look: [FX.x, 2.9, FX.z] },
   water: { pos: [-3, 6.5, -15], look: [8, 0.4, -36] },
   all: { pos: [-10, 24, 62], look: [0, 0, 0] },
@@ -447,6 +485,14 @@ function step(dt: number): void {
   placeCamera(time);
   camera.updateMatrixWorld();
   bursts(dt);
+  floatBoat();
+  // água viva: um "pleft" de 60 kg a cada 2,4 s ao lado do barco e vento de hélice mais adiante
+  plopT += dt;
+  if (plopT > 2.4) {
+    plopT = 0;
+    ocean.splash(env.particles, BOAT.x + 4.5, BOAT.z - 1, 60, 9);
+  }
+  ocean.rotorWash(env.particles, BOAT.x - 7, BOAT.z + 4, 5, 0.9, dt);
   ocean.update(dt, camera);
   lake.update(dt, camera);
   river.update(dt, camera);
@@ -495,6 +541,42 @@ const api = {
     disposeWater();
     renderer.renderLists.dispose();
     return { textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
+  },
+  /**
+   * CPU × GPU: refaz em JS a soma do vertex shader a partir dos uniforms REAIS do material (ponto de repouso →
+   * ponto deslocado) e pergunta a `sampleAt` a altura naquele ponto do mundo. Devolve o maior erro (m).
+   */
+  waterCheck: (n = 400) => {
+    const u = ocean.material.uniforms;
+    const W = u.uW.value as THREE.Vector4[];
+    const W2 = u.uW2.value as THREE.Vector4[];
+    const NW = ocean.material.defines.NW as number;
+    const calmU = u.uCalm.value as THREE.Vector4;
+    const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const cx = camera.matrixWorld.elements[12];
+    const cz = camera.matrixWorld.elements[14];
+    let max = 0;
+    let maxPhys = 0;
+    const out = ocean.sampleAt(0, 0);
+    for (let i = 0; i < n; i++) {
+      const rx = cx + (Math.sin(i * 12.9898) * 43758.5453 % 1) * 60;
+      const rz = cz + (Math.sin(i * 78.233) * 12543.123 % 1) * 60;
+      const dist = Math.hypot(rx - cx, rz - cz);
+      const calm = calmU.w > 0 ? ss(calmU.z, calmU.w, Math.hypot(rx - calmU.x, rz - calmU.y)) * 0.9 + 0.1 : 1;
+      let dx = 0, dy = 0, dz = 0;
+      for (let k = 0; k < NW; k++) {
+        const a = W[k], b = W2[k];
+        const fade = (1 - ss(b.z * 6, b.z * 16, dist)) * calm;
+        const A = b.x * (u.uAmp.value as number) * fade;
+        const Q = Math.min(b.y, 0.9 / (a.z * Math.max(A, 1e-4) * NW));
+        const th = a.z * (a.x * (rx + ocean.offset.x) + a.y * (rz + ocean.offset.y)) - a.w * (u.uTime.value as number);
+        dx += Q * A * a.x * Math.cos(th); dz += Q * A * a.y * Math.cos(th); dy += A * Math.sin(th);
+      }
+      const y = ocean.mesh.position.y + dy;
+      max = Math.max(max, Math.abs(ocean.sampleAt(rx + dx, rz + dz, out, true).y - y));
+      maxPhys = Math.max(maxPhys, Math.abs(ocean.sampleAt(rx + dx, rz + dz, out, false).y - y));
+    }
+    return { exact: +max.toFixed(4), phys: +maxPhys.toFixed(4), waves: NW };
   },
   ready: true,
 };

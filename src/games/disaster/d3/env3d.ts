@@ -464,6 +464,8 @@ function propGeo(kind: string, r: () => number, accent: string): THREE.BufferGeo
 /* ------------------------------ céu, mar e fluidos: src/3d/gfx ------------------------------ */
 
 /** hora do dia antiga (0 amanhecer · 0,4 meio-dia · 0,7 tarde · 0,88 noite) → hora do relógio do gfx */
+const MUD_SHALLOW = new THREE.Color('#9a8a5c');
+const MUD_DEEP = new THREE.Color('#4c5642');
 function hourOf(tod: number): number {
   const K: [number, number][] = [[0, 6.4], [0.4, 12.2], [0.7, 16.9], [0.88, 21.8], [1, 23.5]];
   for (let i = 1; i < K.length; i++) if (tod <= K[i][0]) return K[i - 1][1] + ((tod - K[i - 1][0]) / (K[i][0] - K[i - 1][0])) * (K[i][1] - K[i - 1][1]);
@@ -540,6 +542,7 @@ export class Env3D {
   gust = { value: new THREE.Vector3() };
   /** nível da enchente (o mar sobe junto nos mapas de ilha) */
   floodY = -99;
+  private seaCol: [THREE.Color, THREE.Color] | null = null;
 
   /**
    * Liga o ambiente do gfx às luzes e à câmera do jogo (uma vez, depois de criá-las).
@@ -682,7 +685,16 @@ export class Env3D {
     // praia: profundidade assada (cor do raso + espuma na beira)
     if (this.ocean) {
       const E = R + 60;
-      this.ocean.setDepth((x, z) => this.seaY - this.hAt(x, z), { x0: -E, z0: -E, x1: E, z1: E }, this.tier <= 1 ? 96 : 160);
+      // guarda também a terra acima do mar (até 6 m) e as casas: quando a água sobe (tsunami, enchente),
+      // o raso, a transparência e a espuma acompanham a nova beira e contornam cada parede
+      const boxes = host.statics.filter((s) => !s.oneWay && s.y1 - s.y0 > 1.2 && s.x1 - s.x0 < 30 && s.z1 - s.z0 < 30);
+      const top = (x: number, z: number): number => {
+        let h = this.hAt(x, z);
+        for (const s of boxes) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.y1 > h) h = s.y1;
+        return h;
+      };
+      this.ocean.setDepth((x, z) => this.seaY - top(x, z), { x0: -E, z0: -E, x1: E, z1: E }, this.tier <= 1 ? 128 : 256, 6);
+      this.seaCol = [(this.ocean.material.uniforms.uShallow.value as THREE.Color).clone(), (this.ocean.material.uniforms.uDeep.value as THREE.Color).clone()];
     }
     for (let i = 0; i < rings.length; i++) {
       const rr = rings[i];
@@ -1369,8 +1381,14 @@ export class Env3D {
     if (this.ocean) {
       this.ocean.amplitude = 0.8 + o.storm * 0.9;
       // enchente nos mapas de ilha: o mar sobe junto (a água da ilha emenda no mar, sem borda)
-      this.ocean.mesh.position.y = Math.max(this.seaY + this.seaLift, this.floodY - 0.04);
+      this.ocean.mesh.position.y = Math.max(this.seaY + this.seaLift, this.floodY);
       this.ocean.depthOffset = this.ocean.mesh.position.y - this.seaY;
+      // água que invadiu a terra fica barrenta (lodo levantado); volta ao azul quando o mar desce
+      if (this.seaCol) {
+        const k = Math.min(1, Math.max(0, (this.floodY - this.seaY - 0.15) / 0.9));
+        (this.ocean.material.uniforms.uShallow.value as THREE.Color).copy(this.seaCol[0]).lerp(MUD_SHALLOW, k * 0.75);
+        (this.ocean.material.uniforms.uDeep.value as THREE.Color).copy(this.seaCol[1]).lerp(MUD_DEEP, k * 0.6);
+      }
       this.ocean.update(dt, cam, fogObj.density);
     }
     const c = { night: L.night };
