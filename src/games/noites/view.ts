@@ -541,7 +541,7 @@ export class View {
     this.tierNow = tier;
     const old = this.q;
     this.q = { ...vq(tier), lights: old.lights, spot: old.spot, deco: old.deco };
-    this.renderer.setPixelRatio(this.q.pr);
+    this.sizeDirty = true;
     this.parts.budget = this.embers.budget = this.q.particles;
     const nq = natureQ(tier);
     this.grass.setQuality(nq.grass);
@@ -549,10 +549,19 @@ export class View {
     this.lastBuild.x = 1e9;
   }
 
+  /** mexer no tamanho apaga o canvas: só marca aqui e aplica logo antes do próximo desenho (senão pisca um quadro preto) */
   resize(): void {
+    this.sizeDirty = true;
+  }
+  private sizeDirty = false;
+  private applySize(): void {
+    this.sizeDirty = false;
     const w = this.wrap.clientWidth || innerWidth;
     const h = this.wrap.clientHeight || innerHeight;
-    this.renderer.setSize(w, h);
+    const c = this.renderer.domElement;
+    const pr = this.q.pr;
+    if (this.renderer.getPixelRatio() !== pr) this.renderer.setPixelRatio(pr);
+    if (c.width !== Math.floor(w * pr) || c.height !== Math.floor(h * pr) || c.style.width !== w + 'px') this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.fp.setAspect(w / h);
@@ -1441,6 +1450,7 @@ export class View {
   private drvOff = new THREE.Vector3();
 
   render(): void {
+    if (this.sizeDirty) this.applySize();
     this.renderer.render(this.scene, this.camera);
     if (this.firstPerson) this.fp.render(this.renderer);
   }
