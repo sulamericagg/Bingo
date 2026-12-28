@@ -6,6 +6,7 @@
  * ============================================================ */
 import './pass.css';
 import { pushBack } from '../core/back';
+import { bus } from '../core/events';
 import { persist, save } from '../core/storage';
 import { hubIdle } from '../hub/hub';
 import { seasonTheme, type SeasonInfo } from '../creatures/seasons';
@@ -54,11 +55,17 @@ export async function maybeAnnounce(tries = 0): Promise<void> {
     if (tries < 60) setTimeout(() => void maybeAnnounce(tries + 1), 4000);
     return;
   }
+  await loadSeasonCreatureNames(s.index);
+  const king = passSeason(s.index).levels[49].prem;
+  const kingIc = await creatureIcon(king.id, 120, s.palette, 'legendary');
+  // carregou: o jogador (ou o grupo) pode ter entrado num jogo enquanto isso
+  if (!hubIdle()) {
+    if (tries < 60) setTimeout(() => void maybeAnnounce(tries + 1), 4000);
+    return;
+  }
   seen.push(kind === 'new' ? s.id : s.id + '-end');
   if (seen.length > 40) seen.splice(0, seen.length - 40);
   persist();
-  await loadSeasonCreatureNames(s.index);
-  const king = passSeason(s.index).levels[49].prem;
   const ov = document.createElement('div');
   ov.className = 'pa-overlay';
   theme(ov, s);
@@ -67,7 +74,7 @@ export async function maybeAnnounce(tries = 0): Promise<void> {
   card.appendChild(art(380, 190, s));
   const kingBox = document.createElement('div');
   kingBox.className = 'pa-king';
-  kingBox.appendChild(await creatureIcon(king.id, 120, s.palette, 'legendary'));
+  kingBox.appendChild(kingIc);
   const body = document.createElement('div');
   body.className = 'pa-body';
   const daysLeft = Math.max(1, Math.ceil(left / DAY));
@@ -89,7 +96,10 @@ export async function maybeAnnounce(tries = 0): Promise<void> {
   ov.appendChild(card);
   document.body.appendChild(ov);
   const popB = pushBack(() => ov.remove());
+  // o grupo puxou para um jogo: o anúncio não fica por cima dele
+  const off = bus.on('host-open', () => close());
   const close = () => {
+    off();
     popB();
     ov.remove();
   };

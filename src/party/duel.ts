@@ -25,6 +25,7 @@ import { pushBack } from '../core/back';
 import { me, wsUrl } from '../social/net';
 import { type DuelEntry, newDuelCode, DUEL_CODE_RE, FRIENDS_SVG } from './duel-link';
 import { joinStr, reportPlaying, stopPlaying } from './join';
+import { syncBusy } from './sync-state';
 import './duel.css';
 
 export { freshDuel, takeDuel, registerDuelGame } from './duel-link';
@@ -446,7 +447,13 @@ export function startDuel(o: DuelOpts): DuelCtl {
     clearTimeout(autoStartT);
     if (host && o.entry.party) {
       const here = s.players.filter((p) => p.on).length;
-      autoStartT = window.setTimeout(() => net?.state?.phase === 'lobby' && net.send({ t: 'start' }), here >= o.entry.n ? 1200 : 25_000);
+      const go = (): void => {
+        if (dead || net?.state?.phase !== 'lobby') return;
+        // ainda na tela de "todos prontos?" ou na abertura: o 3-2-1 do duelo espera ela sair
+        if (syncBusy()) autoStartT = window.setTimeout(go, 250);
+        else net.send({ t: 'start' });
+      };
+      autoStartT = window.setTimeout(go, here >= o.entry.n ? 1200 : 25_000);
     }
   };
   const onLobbyClick = (e: Event) => {

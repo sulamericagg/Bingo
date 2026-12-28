@@ -9,6 +9,7 @@ import { bus } from '../core/events';
 import { mountBell, type Notif } from './bell';
 import { initSquad, joinSquad, squadFromLink } from './squad';
 import { partyRoomFor, registerPartyGame, TOGETHER_GAMES } from './contract';
+import { setLaunchIntro } from '../hub/hub';
 
 export { partyLaunch, partyRoomFor, registerPartyGame } from './contract';
 
@@ -44,6 +45,14 @@ export function registerParty(): void {
       });
   });
   bus.on('host-close', () => together?.unmountTogether());
+  // jogo aberto em grupo: todos prontos? → 3-2-1 com um relógio só → abertura junto (start.ts, sob demanda)
+  let start: typeof import('./start') | null = null;
+  bus.on('squad', (v) => v && !start && void import('./start').then((m) => (start = m)));
+  setLaunchIntro((parent, def, tier, leave) => start?.groupLaunchIntro(parent, def, tier, leave) ?? null);
+  bus.on('host-close', () => void import('./match').then((m) => m.closeMatch(true)));
+  // testes (?debug): grupo e partida na mão (scripts/qa/online-junto.mjs)
+  if (location.search.includes('debug'))
+    void Promise.all([import('./squad'), import('./match')]).then(([sq, mt]) => ((window as unknown as Record<string, unknown>).__online = { sq, mt, bus }));
   void import('./lobby').then((m) => {
     m.mountLobby();
     // carrossel acompanha o líder ao vivo + votação (follow.ts)

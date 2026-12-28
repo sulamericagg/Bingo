@@ -1,0 +1,52 @@
+/* ===== COMEÇAR JUNTO (start.ts): todos prontos? → 3-2-1 → abertura com a turma ===== */
+.on-start { position: fixed; inset: 0; z-index: 9550; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 2.4vh, 22px); padding: calc(10px + var(--safe-top, 0px)) 12px calc(12px + var(--safe-bot, 0px)); box-sizing: border-box; overflow: hidden; color: #fff; font-family: var(--font, 'Fredoka', system-ui, sans-serif); background: radial-gradient(circle at 50% 40%, var(--on-a), var(--on-b) 75%); user-select: none; -webkit-user-select: none; touch-action: none; }
+.on-start::before { content: ''; position: absolute; inset: -40%; background: repeating-conic-gradient(rgba(255, 255, 255, 0.07) 0 9deg, transparent 9deg 18deg); animation: onRays 40s linear infinite; pointer-events: none; }
+.on-start > * { position: relative; }
+.on-start.out { opacity: 0; transition: opacity 0.24s; pointer-events: none; }
+.on-ttl { font-weight: 800; font-size: clamp(22px, 5vmin + 8px, 46px); line-height: 1.05; text-align: center; text-shadow: 0 3px 0 rgba(20, 5, 60, 0.55), 0 8px 18px rgba(0, 0, 0, 0.35); }
+.on-crew { display: flex; align-items: flex-end; justify-content: center; flex-wrap: wrap; gap: clamp(8px, 2.4vw, 26px); }
+.on-p { position: relative; width: clamp(74px, 21vmin, 128px); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.on-ring { position: relative; width: 100%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
+.on-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.on-ring circle { fill: none; stroke: rgba(255, 255, 255, 0.22); stroke-width: 6; }
+.on-ring .v { stroke: #ffd34a; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 96; transition: stroke-dashoffset 0.35s, stroke 0.2s; }
+.on-p canvas { width: 78% !important; height: 78% !important; opacity: 0.6; transition: opacity 0.25s; }
+.on-p.ok canvas { opacity: 1; animation: onHop 0.9s ease-in-out infinite; animation-delay: var(--d, 0s); }
+.on-p.ok .v { stroke: #4be07e; }
+.on-p > b { max-width: 100%; padding: 1px 9px; box-sizing: border-box; border-radius: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(12px, 2.4vmin, 16px); font-weight: 700; background: rgba(12, 5, 34, 0.62); }
+.on-p.me > b { background: #7a4cff; }
+.on-ok { position: absolute; right: 2%; top: 58%; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #2ec96a; box-shadow: 0 0 0 3px #fff; transform: scale(0); transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.on-p.ok .on-ok { transform: none; }
+.on-crown { position: absolute; top: -10px; left: 50%; margin-left: -12px; display: none; }
+.on-p.lead .on-crown { display: block; }
+.on-wait { display: flex; align-items: center; gap: 8px; min-height: 26px; font-weight: 700; font-size: clamp(14px, 2.6vmin, 18px); }
+.on-spin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.35); border-top-color: #fff; animation: onSpin 0.8s linear infinite; }
+.on-stay { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 18px; border: 0; border-radius: 22px; background: rgba(255, 255, 255, 0.18); color: #fff; font: 700 15px var(--font, 'Fredoka', system-ui, sans-serif); }
+.on-stay:active { transform: scale(0.95); }
+.on-big { position: absolute !important; inset: 0 0 calc(24vmin + 44px); display: grid; place-items: center; pointer-events: none; z-index: 2; }
+.on-big b { font-weight: 900; font-size: min(48vmin, 340px); line-height: 1; color: #fff6c0; text-shadow: 0 10px 0 rgba(90, 30, 0, 0.65), 0 0 60px rgba(255, 190, 60, 0.7); animation: onNum 1s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.on-start.go .on-wait, .on-start.go .on-stay { display: none; }
+.on-start.go { justify-content: flex-end; }
+.on-start.go .on-ttl { display: none; }
+
+/* a turma na abertura (por cima do filme) */
+.on-band { position: fixed; inset: 0; z-index: 9540; pointer-events: none; font-family: var(--font, 'Fredoka', system-ui, sans-serif); color: #fff; }
+.on-walk { position: absolute; left: 0; right: 0; bottom: calc(10px + var(--safe-bot, 0px)); display: flex; justify-content: center; gap: clamp(10px, 4vw, 44px); }
+.on-w { display: flex; flex-direction: column; align-items: center; animation: onIn 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both; animation-delay: calc(var(--i) * 0.14s); }
+.on-w canvas { width: clamp(52px, 17vmin, 84px) !important; height: clamp(52px, 17vmin, 84px) !important; animation: onHop 0.8s ease-in-out infinite; animation-delay: calc(var(--i) * -0.2s); filter: drop-shadow(0 5px 3px rgba(0, 0, 0, 0.35)); }
+.on-w b { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; padding: 0 8px; border-radius: 9px; background: rgba(12, 5, 34, 0.66); }
+/* filme com legenda embaixo: a turma se apresenta no canto de cima e some; os Bloops deles estão na cena */
+.on-band.film .on-walk { left: calc(12px + var(--edge-l, 0px)); right: auto; bottom: auto; top: calc(8.5% + 8px + var(--safe-top, 0px)); gap: 8px; animation: onLeave 0.5s 4s both; }
+.on-band.film .on-w canvas { width: 34px !important; height: 34px !important; }
+.on-band.film .on-w b { font-size: 11px; max-width: 74px; }
+.on-skips { position: absolute; right: calc(16px + var(--edge-r, 0px)); top: calc(8.5% + 62px + var(--safe-top, 0px)); display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 16px; background: rgba(12, 5, 34, 0.72); font-size: 15px; }
+.on-skips[hidden] { display: none; }
+.on-skips span { display: flex; }
+
+@keyframes onRays { to { transform: rotate(360deg); } }
+@keyframes onSpin { to { transform: rotate(360deg); } }
+@keyframes onHop { 50% { transform: translateY(-9%) scale(0.98, 1.03); } }
+@keyframes onNum { 0% { transform: scale(2.2); opacity: 0; } 30% { opacity: 1; } 70% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.8); opacity: 0.25; } }
+@keyframes onIn { from { transform: translateX(-60vw); } }
+@keyframes onLeave { to { opacity: 0; transform: translateY(-20px); } }
+@media (prefers-reduced-motion: reduce) { .on-start::before { animation: none; } }
