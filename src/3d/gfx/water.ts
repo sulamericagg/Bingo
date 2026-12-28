@@ -209,9 +209,9 @@ vec3 skyRefl(vec3 d){
   float y = max(d.y, 0.0);
   vec2 cu = d.xz / (y + 0.07) * 0.085 + uWindOff;
   float cn = texture2D(uCloud, cu).r;
-  float th = mix(0.86, 0.18, uCover);
+  float th = mix(0.78, 0.12, uCover);
   float cc = smoothstep(th, th + 0.26, cn) * smoothstep(0.004, 0.09, y);
-  c = mix(c, uAmbCol * 0.55 + uSunCol * 0.42, cc * 0.8 * exp(-y * 0.0) * (1.0 - exp(-y * 7.0) * 0.8));
+  c = mix(c, uAmbCol * 0.55 + uSunCol * 0.42, cc * 0.5 * (1.0 - exp(-y * 7.0) * 0.85));
   #endif
   return c;
 }
@@ -223,6 +223,8 @@ void main(){
   vec2 p = vW.xz + uOff;
   float t = uTime * uFlowK;
   float dk = 1.0 - smoothstep(30.0, 260.0, dist);
+  float farK = smoothstep(35.0, 170.0, dist);
+  const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
   #if FLOW == 1
   // rio: as normais correm no sentido da corrente (duas fases para não "esticar")
   vec2 fl = vFlow.xy;
@@ -235,9 +237,15 @@ void main(){
   vec2 nd = n1.xy * 0.55 + n2.xy * 0.45;
   #else
   vec4 t1 = texture2D(uNrm, p * 0.085 + t * vec2(0.028, 0.017));
+  #if DETAIL >= 1
+  // longe: a mesma textura 4,6x maior e girada no lugar do detalhe (o ladrilho de 12 m deixa de
+  // aparecer em xadrez no horizonte); de perto, o detalhe fino
+  vec4 tf = texture2D(uNrm, ROT * p * 0.0185 + t * vec2(0.011, -0.007));
+  t1 = mix(t1, tf, farK);
+  #endif
   vec3 n1 = t1.xyz * 2.0 - 1.0;
   #if DETAIL >= 1
-  vec4 t2 = texture2D(uNrm, p * 0.29 + t * vec2(-0.043, 0.034));
+  vec4 t2 = texture2D(uNrm, ROT * p * 0.29 + t * vec2(-0.043, 0.034));
   vec3 n2 = t2.xyz * 2.0 - 1.0;
   vec2 nd = n1.xy * 0.5 + n2.xy * 0.5;
   #else
@@ -250,7 +258,7 @@ void main(){
   nd = nd * (0.75 + n3.z * 0.4) + n3.xy * 0.3 + n4.xy * 0.45 * dk;
   #endif
   #endif
-  float ns = (0.12 + 0.34 * dk) * (1.0 + uStorm * 0.7) * uRough;
+  float ns = (0.07 + 0.39 * dk) * (1.0 + uStorm * 0.7) * uRough;
   // base tangente simples em volta da normal geométrica (funciona em ondas inclinadas e paredes d'água)
   vec3 T1 = normalize(cross(Ng, vec3(0.0, 0.0, 1.0) + Ng.yzx * 0.001));
   vec3 T2 = cross(Ng, T1);
@@ -264,6 +272,7 @@ void main(){
   // ---------- lava ----------
   if (uKind > 1.5) {
     float crust;
+    gLavaCool = fadeV * 0.9;
     vec4 lv = lavaColor(vW.xz + Ng.xz * vW.y, crust);
     vec3 col = lv.rgb + vec3(1.0, 0.5, 0.12) * foamV * 1.6;
     // a crosta pega um pouco da luz do céu (não fica preto chapado)
@@ -323,8 +332,11 @@ void main(){
     alpha = clamp(uOpacity + foamV * 0.5, 0.0, 1.0);
   } else {
     // ---------- água ----------
-    float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+    // Fresnel contido: no ângulo rasante o mar ainda mostra a cor da água (senão vira espelho do
+    // horizonte branco e o mar inteiro fica leitoso); e o reflexo olha um pouco acima do horizonte
+    float F = 0.02 + 0.66 * pow(1.0 - ndv, 5.0);
     F = mix(F, 0.6, uStorm * 0.15);
+    R = normalize(vec3(R.x, max(R.y, 0.14), R.z));
     vec3 refl = skyRefl(R);
     float shal = exp(-dep * 0.16);
     vec3 body = mix(uDeep, uShallow * 1.08, shal * 0.85) * light;
@@ -346,12 +358,12 @@ void main(){
     spec += pow(ndh, 300.0) * step(0.42, t2.a * t1.a) * 14.0 * dk;
     #endif
     // espuma: cristas + margem (faixas que vão e voltam) + esteiras + cor do vértice
-    float foam = smoothstep(0.5, 1.0, vFoam / (0.3 + 0.22 * uAmp) + (fn - 0.5) * 0.9 + uStorm * 0.15) * 0.95;
+    float foam = smoothstep(0.6, 1.05, vFoam / (0.3 + 0.22 * uAmp) + (fn - 0.5) * 0.9 * (1.0 - farK * 0.6) + uStorm * 0.15) * 0.95 * (1.0 - farK * 0.55);
     if (dep < 3.0 * uShore) {
       float ds = dep / uShore;
       float band = sin(ds * 3.4 - uTime * 1.7 + fn * 3.0) * 0.5 + 0.5;
-      foam += (1.0 - smoothstep(0.0, 2.2, ds)) * smoothstep(0.55, 0.95, band + (fn - 0.5) * 0.8) * 0.85;
-      foam += smoothstep(0.35, 0.0, ds) * smoothstep(0.3, 0.75, fn + 0.25 * sin(uTime * 1.3 + ds * 9.0)) * 0.85;
+      foam += (1.0 - smoothstep(0.0, 1.7, ds)) * smoothstep(0.62, 0.98, band + (fn - 0.5) * 0.9) * 0.75;
+      foam += smoothstep(0.22, 0.0, ds) * smoothstep(0.3, 0.75, fn + 0.25 * sin(uTime * 1.3 + ds * 9.0)) * 0.85;
     }
     #if WAKES == 1
     float wk = 0.0;
@@ -445,7 +457,7 @@ function makeMaterial(q: GfxQ, sky: Sky | null, o: WaterOptions, nw: number): TH
     uDepth: { value: null },
     uDepthRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uDepthMax: { value: o.depth ?? 12 },
-    uShore: { value: o.shore ?? 1 },
+    uShore: { value: o.shore ?? 0.6 },
     uWake: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) },
     ...lavaUniforms(0.09),
   };

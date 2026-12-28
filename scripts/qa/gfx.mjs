@@ -60,6 +60,8 @@ async function runTier(t) {
     await take('sky', '12h', 'sky-12', { view: 'sky', hour: 12, weather: 'fair' });
     await take('sky', '17h50', 'sky-18', { view: 'sky', hour: 17.85, weather: 'fair' });
     await take('sky', '22h30', 'sky-22', { view: 'sky', hour: 22.5, weather: 'clear' });
+    await take('sky', 'olhos 13h', 'eye-13', { view: 'eye', hour: 13, weather: 'fair' });
+    await take('sky', 'olhos 22h30', 'eye-22', { view: 'eye', hour: 22.5, weather: 'clear' });
   }
   if (groups.includes('clouds')) {
     await take('clouds', 'nublado 15h', 'cl-cloudy', { view: 'sky', hour: 15, weather: 'cloudy', frames: 20 });
@@ -67,7 +69,11 @@ async function runTier(t) {
     await take('clouds', 'pôr do sol nublado', 'cl-sunset', { view: 'sky', hour: 17.6, weather: 'cloudy', frames: 20 });
     await take('clouds', 'neve', 'cl-snow', { view: 'all', hour: 11, weather: 'snow', frames: 40 });
   }
-  if (groups.includes('mats')) await take('mats', 'materiais 10h', 'mats', { view: 'mats', hour: 10.5, weather: 'fair' });
+  if (groups.includes('mats')) {
+    await take('mats', 'materiais 10h', 'mats', { view: 'mats', hour: 10.5, weather: 'fair' });
+    await take('mats', 'close', 'mats-close', { view: 'matsClose', hour: 10.5, weather: 'fair' });
+    await take('mats', 'lava', 'mats-lava', { view: 'lava', hour: 18.4, weather: 'fair', frames: 30 });
+  }
   if (groups.includes('geo')) await take('geo', 'geometria 15h', 'geo', { view: 'geo', hour: 15.5, weather: 'fair' });
   if (groups.includes('fx')) {
     await take('fx', 'partículas 17h', 'fx', { view: 'fx', hour: 17.2, weather: 'fair', frames: 90 });
@@ -76,6 +82,7 @@ async function runTier(t) {
   }
   if (groups.includes('water')) {
     await take('water', 'água 10h', 'water', { view: 'water', hour: 10, weather: 'fair', frames: 20 });
+    await take('water', 'beira-mar (olhos)', 'shore', { view: 'shore', hour: 10, weather: 'fair', frames: 20 });
     await take('water', 'visão geral pôr do sol', 'all-sunset', { view: 'all', hour: 17.7, weather: 'fair', frames: 20 });
     await take('water', 'visão geral 13h', 'all', { view: 'all', hour: 13, weather: 'fair', frames: 20 });
   }
@@ -160,7 +167,7 @@ async function sheet(name, items, cols, cw = 560) {
     await runAlt('nomb', '&tier=3&mb=0', 'alto sem motion blur');
   }
   const sheets = {};
-  const order = { sky: 4, clouds: 4, mats: 2, geo: 2, fx: 3, water: 3, post: 2, alt: 2 };
+  const order = { sky: 3, clouds: 4, mats: 3, geo: 2, fx: 3, water: 4, post: 2, alt: 2 };
   const CW = { 4: 420, 3: 500, 2: 620 };
   for (const [g, cols] of Object.entries(order)) {
     const p = await sheet(`folha-${g}`, files[g], cols, CW[cols]);

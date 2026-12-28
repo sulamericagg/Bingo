@@ -26,6 +26,19 @@ const VS = /* glsl */ `
 varying vec2 vUv;
 void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+const FOG_HDR = /* glsl */ `
+#ifdef USE_FOG
+	#ifdef FOG_EXP2
+		float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+	#else
+		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+	#endif
+	vec3 gfxFogA = sqrt( max( gl_FragColor.rgb, vec3( 0.0 ) ) );
+	gfxFogA = mix( gfxFogA, sqrt( fogColor ), fogFactor );
+	gl_FragColor.rgb = gfxFogA * gfxFogA;
+#endif
+`;
+
 const PREFILTER_FS = /* glsl */ `
 precision highp float;
 uniform sampler2D tScene; uniform sampler2D tPart; uniform vec2 uTexel; uniform float uThreshold; uniform float uKnee; uniform float uGain;
@@ -380,7 +393,17 @@ export class Post {
     // 1) cena → alvo HDR
     r.autoClear = true;
     r.setRenderTarget(rtS);
-    r.render(scene, camera);
+    // Névoa: na tela o three mistura a névoa depois do tom e do sRGB (espaço de exibição). No alvo
+    // HDR ela seria misturada em linear, que clareia muito mais as superfícies escuras (véu leitoso)
+    // e deixaria o nível com pós diferente do sem pós. Os programas compilados para este alvo usam
+    // um trecho de névoa que mistura em espaço ~gama (raiz quadrada): mesma aparência, custo desprezível.
+    const fogChunk = THREE.ShaderChunk.fog_fragment;
+    THREE.ShaderChunk.fog_fragment = FOG_HDR;
+    try {
+      r.render(scene, camera);
+    } finally {
+      THREE.ShaderChunk.fog_fragment = fogChunk;
+    }
     this.passes++;
     r.autoClear = false;
     // 2) partículas suaves (meia resolução, teste de profundidade no shader)

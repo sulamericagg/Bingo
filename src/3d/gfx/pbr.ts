@@ -61,19 +61,72 @@ function grain(u: number, v: number, seed: number): number {
   return rings * 0.5 + 0.5 + (fine - 0.5) * 0.5;
 }
 
+/**
+ * Acabamento por tipo:
+ *  f90   — reflexo em ângulo rasante dos não-metais (1 = físico). O Standard do three devolve a luz
+ *          ambiente como reflexo branco em ângulo rasante; em grama/terra isso vira um véu leitoso
+ *          que os níveis baixos (Lambert) não têm. Baixar o f90 mantém a cor base igual em todos os níveis.
+ *  env   — força do mapa de ambiente no material (metais 1; foscos pouco, senão clareiam)
+ *  refl  — reflexo do céu no caminho barato (Lambert + cubo pequeno): metal não fica preto
+ */
+const LOOK: Record<PbrKind, { f90: number; env: number; refl: number }> = {
+  grass: { f90: 0.06, env: 0.12, refl: 0 },
+  dirt: { f90: 0.06, env: 0.12, refl: 0 },
+  sand: { f90: 0.1, env: 0.15, refl: 0 },
+  rock: { f90: 0.2, env: 0.2, refl: 0 },
+  wood: { f90: 0.3, env: 0.25, refl: 0 },
+  planks: { f90: 0.3, env: 0.25, refl: 0 },
+  metal: { f90: 1, env: 1, refl: 0.32 },
+  rust: { f90: 0.5, env: 0.7, refl: 0.14 },
+  concrete: { f90: 0.2, env: 0.2, refl: 0 },
+  asphalt: { f90: 0.35, env: 0.3, refl: 0 },
+  brick: { f90: 0.15, env: 0.15, refl: 0 },
+  tile: { f90: 1, env: 0.8, refl: 0.2 },
+  fabric: { f90: 0.05, env: 0.12, refl: 0 },
+  snow: { f90: 0.25, env: 0.3, refl: 0 },
+};
+
+/* ---- mapa de ambiente dos materiais do gfx (o `env` entrega; ver createEnvironment) ---- */
+type GfxMat = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+const liveMats = new Set<GfxMat>();
+let envStd: THREE.Texture | null = null;
+let envLow: THREE.Texture | null = null;
+function applyEnv(m: GfxMat): void {
+  const want = (m as THREE.MeshStandardMaterial).isMeshStandardMaterial ? envStd : m.userData.gfxRefl > 0 ? envLow : null;
+  if (m.envMap === want) return;
+  // só recompila quando passa de "sem mapa" para "com mapa" (ou o contrário)
+  if (!m.envMap !== !want) m.needsUpdate = true;
+  m.envMap = want;
+}
+/**
+ * Entrega o mapa de ambiente aos materiais criados por `pbrMaterial`: `std` (PMREM) para os Standard,
+ * `low` (cubo pequeno) para o reflexo barato dos metais nos níveis baixos. O `env` chama sozinho.
+ */
+export function setGfxEnvMaps(std: THREE.Texture | null, low: THREE.Texture | null): void {
+  envStd = std;
+  envLow = low;
+  for (const m of liveMats) applyEnv(m);
+}
+function track(m: GfxMat): void {
+  liveMats.add(m);
+  applyEnv(m);
+  m.addEventListener('dispose', () => liveMats.delete(m));
+}
+
 /** normal strength por material (altura → normal) */
 const SPEC: Record<PbrKind, { bump: number; gen: Gen }> = {
   grass: {
     bump: 2.6,
     gen: (u, v, o) => {
-      const n = fbm2(u * 8, v * 8, 4, 8, 1);
+      // só detalhe fino e médio: a variação larga (manchas, terra) vem da cor por vértice do terreno,
+      // senão a repetição do ladrilho aparece de longe
+      const n = fbm2(u * 16, v * 16, 3, 16, 1);
       const blades = vnoise2(u * 64, v * 220, 64, 2) * 0.6 + vnoise2(u * 220, v * 64, 220, 3) * 0.4;
-      const patch = fbm2(u * 3, v * 3, 2, 3, 4);
-      const dry = sstep(0.62, 0.8, fbm2(u * 5, v * 5, 3, 5, 6));
-      const t = sat(n * 0.6 + blades * 0.55);
-      rgb(o, mix(0.2, 0.42, t) + dry * 0.16, mix(0.4, 0.66, t) + dry * 0.02 - (1 - patch) * 0.05, mix(0.1, 0.2, t) - dry * 0.02);
-      o.h = n * 0.5 + blades * 0.5;
-      o.ro = 0.86 + blades * 0.1;
+      const tuft = fbm2(u * 40, v * 40, 2, 40, 4);
+      const t = sat(n * 0.45 + blades * 0.5 + tuft * 0.2 - 0.05);
+      rgb(o, mix(0.2, 0.4, t), mix(0.36, 0.58, t), mix(0.11, 0.19, t));
+      o.h = n * 0.4 + blades * 0.6;
+      o.ro = 0.88 + blades * 0.1;
       o.me = 0;
     },
   },
@@ -433,6 +486,8 @@ export interface PbrOptions {
   metalness?: number;
   normalScale?: number;
   envMapIntensity?: number;
+  /** reflexo rasante dos não-metais, 0..1 (padrão: o do tipo; 1 = Standard puro do three) */
+  sheen?: number;
   vertexColors?: boolean;
   side?: THREE.Side;
   /** força o tamanho da textura (padrão: o do nível) */
@@ -466,10 +521,15 @@ function ownTextures(m: THREE.Material, own: THREE.Texture[]): void {
 export function pbrMaterial(kind: PbrKind, q: GfxQ, o: PbrOptions = {}): THREE.MeshStandardMaterial | THREE.MeshLambertMaterial {
   const size = o.size ?? q.texSize;
   const own: THREE.Texture[] = [];
+  const look = LOOK[kind];
   if (!q.pbr || o.cheap) {
     const m = new THREE.MeshLambertMaterial({ map: rep(pbrLowTexture(kind, Math.min(size, 128)), o.repeat, own), color: o.color ?? 0xffffff, vertexColors: !!o.vertexColors, side: o.side ?? THREE.FrontSide });
     m.name = 'gfx-' + kind;
+    m.userData.gfxRefl = look.refl * (o.metalness ?? 1);
+    m.combine = THREE.MixOperation;
+    m.reflectivity = m.userData.gfxRefl;
     ownTextures(m, own);
+    track(m);
     return m;
   }
   const t = pbrTextures(kind, size, q.anisotropy);
@@ -485,17 +545,35 @@ export function pbrMaterial(kind: PbrKind, q: GfxQ, o: PbrOptions = {}): THREE.M
     color: o.color ?? 0xffffff,
     vertexColors: !!o.vertexColors,
     side: o.side ?? THREE.FrontSide,
-    envMapIntensity: o.envMapIntensity ?? 1,
+    envMapIntensity: look.env * (o.envMapIntensity ?? 1),
   });
   m.normalScale.setScalar(o.normalScale ?? 1);
   m.name = 'gfx-' + kind;
+  const f90 = o.sheen ?? look.f90;
+  if (f90 < 0.999) {
+    const k = f90.toFixed(3);
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', F90_CHUNK.split('F90K').join(k));
+    };
+    m.customProgramCacheKey = () => 'gfx-f90-' + k;
+  }
   ownTextures(m, own);
+  track(m);
   return m;
 }
+/** trecho do three com o reflexo rasante dos não-metais reduzido (metal segue físico) */
+const F90_CHUNK = THREE.ShaderChunk.lights_physical_fragment
+  .split('material.specularF90 = 1.0;')
+  .join('material.specularF90 = mix( F90K, 1.0, metalnessFactor );')
+  .split('mix( vec3( 0.04 ), diffuseColor.rgb, metalnessFactor )')
+  .join('mix( vec3( 0.04 * ( 0.35 + 0.65 * F90K ) ), diffuseColor.rgb, metalnessFactor )');
 
 /* ------------------------------ lava ------------------------------ */
 let lavaT: THREE.DataTexture | null = null;
-/** textura da lava: R = crosta (placas), G = ruído de fluxo, B = rachaduras finas, A = variação de calor */
+/**
+ * textura da lava (ladrilhável): R = distância até a racha grande (0 na racha … 1 no meio da placa),
+ * G = ruído de fluxo/deformação, B = distância até a racha fina, A = mapa largo de calor
+ */
 export function lavaTexture(): THREE.DataTexture {
   if (lavaT) return lavaT;
   const n = 256;
@@ -504,18 +582,18 @@ export function lavaTexture(): THREE.DataTexture {
     for (let x = 0; x < n; x++) {
       const u = x / n;
       const v = y / n;
-      const wx = fbm2(u * 3, v * 3, 3, 3, 201) * 0.25;
-      const wy = fbm2(u * 3 + 7, v * 3, 3, 3, 202) * 0.25;
-      worley2((u + wx) * 5, (v + wy) * 5, 5, 203, w3);
-      const edge = w3[1] - w3[0];
-      const plate = sstep(0.04, 0.3, edge);
-      worley2((u + wy) * 13, (v + wx) * 13, 13, 204, w3);
-      const fine = sstep(0.1, 0.0, w3[1] - w3[0]);
+      // placas irregulares: células deformadas em duas escalas
+      const wx = (fbm2(u * 3, v * 3, 3, 3, 201) - 0.5) * 0.34 + (fbm2(u * 11, v * 11, 2, 11, 207) - 0.5) * 0.07;
+      const wy = (fbm2(u * 3 + 7, v * 3, 3, 3, 202) - 0.5) * 0.34 + (fbm2(u * 11, v * 11, 2, 11, 208) - 0.5) * 0.07;
+      worley2((u + wx) * 4, (v + wy) * 4, 4, 203, w3);
+      const big = sat((w3[1] - w3[0]) / 0.42);
+      worley2((u + wy * 0.7) * 11, (v + wx * 0.7) * 11, 11, 204, w3);
+      const fine = sat((w3[1] - w3[0]) / 0.5);
       const i = (y * n + x) * 4;
-      d[i] = plate * 255;
+      d[i] = big * 255;
       d[i + 1] = fbm2(u * 6, v * 6, 4, 6, 205) * 255;
       d[i + 2] = fine * 255;
-      d[i + 3] = fbm2(u * 2, v * 2, 3, 2, 206) * 255;
+      d[i + 3] = sat((fbm2(u * 2, v * 2, 3, 2, 206) - 0.5) * 1.7 + 0.5) * 255;
     }
   lavaT = tex(d, n, false, 4);
   return lavaT;
@@ -523,52 +601,65 @@ export function lavaTexture(): THREE.DataTexture {
 /** relógio compartilhado dos materiais animados do gfx (lava): o `env.update` avança; sem env, some `gfxTime.value += dt`. */
 export const gfxTime = { value: 0 };
 
-/** trecho GLSL: cor emissiva da lava em função de (xz do mundo ou uv), usado também pelo fluido do tsunami de lava */
+/**
+ * trecho GLSL: cor emissiva da lava em função de (xz do mundo ou uv), usado também pelo fluido do tsunami de lava.
+ * `gLavaCool` (0..1, global) esfria o ponto: use na borda da poça para a crosta fechar. 3 leituras de textura.
+ */
 export const LAVA_GLSL = /* glsl */ `
 uniform sampler2D uLava; uniform float uLavaTime; uniform float uLavaScale; uniform float uLavaHeat; uniform vec2 uLavaFlow;
+float gLavaCool = 0.0;
 vec4 lavaColor(vec2 p, out float crust){
   vec2 q = p * uLavaScale;
   float t = uLavaTime;
-  // dois fluxos defasados (mapa de fluxo barato): a crosta escorre sem "pular"
-  vec2 f1 = q + uLavaFlow * t * 0.02;
-  vec2 f2 = q * 1.37 + vec2(0.31, 0.63) - uLavaFlow.yx * t * 0.013;
-  vec4 a = texture2D(uLava, f1);
-  vec4 b = texture2D(uLava, f2);
-  float warp = (a.g - 0.5) * 0.06;
-  vec4 c = texture2D(uLava, f1 + warp);
-  crust = clamp(c.r * 0.75 + b.r * 0.4 - 0.12 * (1.0 - uLavaHeat), 0.0, 1.0);
-  crust = smoothstep(0.25, 0.75, crust);
-  float pulse = 0.82 + 0.18 * sin(t * 1.6 + a.a * 12.0 + b.g * 6.0);
-  float heat = (1.0 - crust) * pulse + c.b * 0.35 * (1.0 - crust * 0.5) + (b.a - 0.5) * 0.25;
-  heat = clamp(heat * (0.6 + uLavaHeat * 0.6), 0.0, 1.4);
-  // rampa de corpo negro: vermelho escuro → laranja → amarelo quase branco
-  vec3 hot = mix(vec3(0.5, 0.04, 0.0), vec3(1.0, 0.28, 0.02), smoothstep(0.0, 0.45, heat));
-  hot = mix(hot, vec3(1.0, 0.72, 0.2), smoothstep(0.4, 0.85, heat));
-  hot = mix(hot, vec3(1.0, 0.95, 0.7), smoothstep(0.85, 1.3, heat));
-  vec3 rockC = vec3(0.05, 0.035, 0.03) + vec3(0.06, 0.05, 0.045) * b.g;
-  vec3 emis = hot * heat * heat * 3.2;
-  return vec4(mix(emis, rockC + emis * 0.06, crust), heat);
+  vec2 fl = uLavaFlow * t * 0.011;
+  // escala larga: onde está quente (rios de lava) e onde a crosta fechou; anda devagar
+  vec4 w = texture2D(uLava, q * 0.31 + fl * 0.35 + vec2(0.13, 0.57));
+  vec2 wq = q + (w.gb - 0.5) * 0.2;
+  // placas grandes escorrendo + placas pequenas contra a corrente (não "pula": só translação)
+  vec4 a = texture2D(uLava, wq + fl);
+  vec4 b = texture2D(uLava, wq * 2.63 + vec2(0.37, 0.11) - fl.yx * 1.3);
+  float temp = w.a * 1.15 + (a.g - 0.5) * 0.45 + (uLavaHeat - 1.0) * 0.4 - gLavaCool * 0.85;
+  // rachas: largas onde está quente, fios onde esfriou
+  float cw = mix(0.035, 0.5, smoothstep(0.3, 0.8, temp));
+  float c1 = 1.0 - smoothstep(0.0, cw, a.r);
+  float c2 = (1.0 - smoothstep(0.0, cw * 0.5, b.b)) * mix(0.45, 0.85, smoothstep(0.3, 0.7, temp));
+  float pool = smoothstep(0.72, 0.95, temp);
+  float pulse = 0.86 + 0.14 * sin(t * 1.25 + w.g * 9.0 + a.g * 5.0);
+  float heat = clamp(max(max(c1, c2), pool) * pulse * (1.0 - gLavaCool * 0.5), 0.0, 1.0);
+  crust = 1.0 - smoothstep(0.1, 0.5, heat);
+  // corpo negro de desenho: vermelho fundo → laranja → amarelo-ouro (nunca branco)
+  vec3 hot = mix(vec3(0.42, 0.02, 0.0), vec3(1.0, 0.17, 0.01), smoothstep(0.08, 0.5, heat));
+  hot = mix(hot, vec3(1.0, 0.42, 0.03), smoothstep(0.45, 0.8, heat));
+  hot = mix(hot, vec3(1.0, 0.62, 0.1), smoothstep(0.8, 1.0, heat));
+  vec3 emis = hot * (0.22 + heat * heat * 1.7);
+  // crosta: escura, irregular em três escalas, mais clara no meio da placa; a racha esquenta a beirada
+  float plate = a.r * 0.55 + b.b * 0.25 + b.g * 0.35;
+  vec3 rock = vec3(0.017, 0.013, 0.0125) * (0.35 + 1.5 * plate) + vec3(0.009, 0.0075, 0.0075) * w.g;
+  float rim = 1.0 - smoothstep(0.0, cw * 2.6 + 0.08, min(a.r, b.b * 1.6 + 0.02));
+  rock += vec3(0.55, 0.07, 0.0) * rim * rim * (0.25 + 0.75 * smoothstep(0.2, 0.7, temp)) * (1.0 - gLavaCool);
+  return vec4(mix(emis, rock, crust), heat);
 }`;
 export function lavaUniforms(scale = 0.12): Record<string, THREE.IUniform> {
   return { uLava: { value: lavaTexture() }, uLavaTime: gfxTime, uLavaScale: { value: scale }, uLavaHeat: { value: 1 }, uLavaFlow: { value: new THREE.Vector2(1, 0.4) } };
 }
 /**
- * Lava emissiva animada (crosta que escorre, rachaduras que pulsam, HDR para o bloom).
+ * Lava emissiva animada (crosta escura em placas, rachas laranja que pulsam, rios quentes que andam devagar).
  * `world: true` projeta pela posição XZ do mundo (planos/terreno); senão usa o UV da malha.
- * Custo: 3 leituras de textura; não recebe luz (ela é a luz).
+ * `edge` (0..1): fração do raio, a partir da borda do UV, em que a lava esfria e a crosta fecha (poças).
+ * Custo: 3 leituras de textura; não recebe luz (ela é a luz). A cor passa de 1 (HDR) para o bloom pegar.
  */
-export function lavaMaterial(o: { scale?: number; world?: boolean; heat?: number; flow?: [number, number]; side?: THREE.Side } = {}): THREE.ShaderMaterial {
+export function lavaMaterial(o: { scale?: number; world?: boolean; heat?: number; flow?: [number, number]; side?: THREE.Side; edge?: number } = {}): THREE.ShaderMaterial {
   const u = lavaUniforms(o.scale ?? (o.world === false ? 2 : 0.12));
   u.uLavaHeat.value = o.heat ?? 1;
   if (o.flow) (u.uLavaFlow.value as THREE.Vector2).set(o.flow[0], o.flow[1]);
   return new THREE.ShaderMaterial({
     name: 'gfx-lava',
     defines: { WORLD: o.world === false ? 0 : 1 },
-    uniforms: { ...THREE.UniformsLib.fog, ...u },
+    uniforms: { ...THREE.UniformsLib.fog, ...u, uLavaEdge: { value: o.edge ?? 0 } },
     vertexShader: /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
-varying vec2 vP;
+varying vec2 vP; varying vec2 vUv0;
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
   #if WORLD == 1
@@ -576,6 +667,7 @@ void main(){
   #else
   vP = uv;
   #endif
+  vUv0 = uv;
   vec4 mvPosition = viewMatrix * wp;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -584,17 +676,19 @@ void main(){
 #include <common>
 #include <fog_pars_fragment>
 ${LAVA_GLSL}
-varying vec2 vP;
+uniform float uLavaEdge;
+varying vec2 vP; varying vec2 vUv0;
 void main(){
+  if (uLavaEdge > 0.0) gLavaCool = smoothstep(1.0 - uLavaEdge, 1.0, length(vUv0 - 0.5) * 2.0);
   float crust;
-  vec4 l = lavaColor(vP, crust);
-  gl_FragColor = vec4(l.rgb, 1.0);
+  vec4 lv = lavaColor(vP, crust);
+  gl_FragColor = vec4(lv.rgb, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`,
-    fog: true,
     side: o.side ?? THREE.FrontSide,
+    fog: true,
   });
 }
 

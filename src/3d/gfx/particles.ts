@@ -308,7 +308,7 @@ void main(){
     float sp = length(vv.xy);
     vec2 d = sp > 1e-4 ? vv.xy / sp : vec2(0.0, 1.0);
     float len = size * (1.0 + length(vel) * aMisc.y / max(size, 1e-3));
-    off = d * c.y * len + vec2(-d.y, d.x) * c.x * size;
+    off = d * c.y * len + vec2(d.y, -d.x) * c.x * size; // (perp, d) com a mesma orientação de (x, y): senão o quad vira de costas e é descartado
   } else {
     float an = sd * 6.2831 + aLook.w * age * (sd - 0.5) * 2.0;
     float cs = cos(an), sn = sin(an);
@@ -354,7 +354,7 @@ void main(){
     float sp = length(vv.xy);
     vec2 d = sp > 1e-4 ? vv.xy / sp : vec2(0.0, 1.0);
     float len = size + length(uVel) * uShape.y;
-    off = d * c.y * len + vec2(-d.y, d.x) * c.x * size;
+    off = d * c.y * len + vec2(d.y, -d.x) * c.x * size; // (perp, d) com a mesma orientação de (x, y): senão o quad vira de costas e é descartado
   } else {
     float an = aSeed.w * 6.2831 + uShape.w * uTime * (fract(aSeed.w * 3.7) - 0.3);
     float cs = cos(an), sn = sin(an);
@@ -371,7 +371,9 @@ void main(){
   vec4 col = uColor;
   if (uShape.w > 0.5) col.rgb *= mix(vec3(0.75, 0.92, 0.6), vec3(1.3, 1.02, 0.7), fract(aSeed.w * 13.7));
   col.rgb *= uLight;
-  col.a *= edge * smoothstep(0.3, 1.2, vViewZ) * step(uFloorY, p.y);
+  // riscos (chuva) somem mais longe da câmera: colados na lente viram uma barra grossa
+  float nearK = uShape.y > 0.0 ? smoothstep(2.0, 5.0, vViewZ) : smoothstep(0.3, 1.2, vViewZ);
+  col.a *= edge * nearK * step(uFloorY, p.y);
   float fd = vViewZ * uFogDensity;
   float fog = 1.0 - exp(-fd * fd);
   col.rgb = mix(col.rgb, uFogColor, fog * 0.7);

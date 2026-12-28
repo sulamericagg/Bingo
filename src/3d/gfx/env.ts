@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { Clouds } from './clouds';
 import { GpuParticles } from './particles';
-import { gfxTime } from './pbr';
+import { gfxTime, setGfxEnvMaps } from './pbr';
 import { Post, type PostOptions, type PostStats } from './post';
 import { gfxQ, type GfxQ, type Tier } from './quality';
 import { Sky, type SkyOptions, type WeatherName, type WeatherState } from './sky';
@@ -62,7 +62,7 @@ export interface EnvOptions {
   post?: boolean | PostOptions;
   envMap?: boolean;
   /**
-   * força do mapa de ambiente nos materiais Standard (padrão 0.45). A luz hemisférica já é o ambiente
+   * força do mapa de ambiente nos materiais Standard que NÃO vêm de `pbrMaterial` (padrão 0.3; os do gfx têm a sua por tipo). A luz hemisférica já é o ambiente
    * de todos os materiais; o mapa entra como reflexo + um pouco de luz, sem deixar o nível alto mais claro que o baixo.
    */
   envIntensity?: number;
@@ -184,6 +184,7 @@ class Env implements Environment {
     if (o.clouds === false) this.sky.setWeather({ cover: 0 }, 0);
     const qPost = o.post === false ? { ...q, post: false, softParticles: false } : q;
     this.post = new Post(renderer, qPost, typeof o.post === 'object' ? o.post : {});
+    this.sky.fogToneMapped = !this.post.enabled;
     this.useParticles = o.particles !== false;
     this.wxParticles = o.weatherParticles ?? true;
     this.particles = new GpuParticles(q, { soft: this.post.softScene ? this.post.softUniforms : null });
@@ -191,17 +192,22 @@ class Env implements Environment {
       (this.post.softScene ?? scene).add(this.particles.object);
       scene.add(this.particles.weatherObject);
     }
-    if (q.envSize > 0 && o.envMap !== false) {
-      this.cubeRT = new THREE.WebGLCubeRenderTarget(q.envSize, { type: THREE.HalfFloatType, generateMipmaps: false });
+    if (o.envMap !== false) {
+      // Médio/Alto: cubo HDR → PMREM (reflexo e luz dos materiais Standard).
+      // Mínimo/Baixo: cubo de 32 px direto (reflexo barato dos metais em Lambert; sem PMREM).
+      const hdr = q.envSize > 0;
+      this.cubeRT = new THREE.WebGLCubeRenderTarget(hdr ? q.envSize : 32, { type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, generateMipmaps: !hdr, minFilter: hdr ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter });
       this.cubeCam = new THREE.CubeCamera(0.1, 10, this.cubeRT);
       this.capScene = new THREE.Scene();
       this.capMesh = new THREE.Mesh(this.sky.mesh.geometry, this.sky.captureMaterial());
       this.capMesh.frustumCulled = false;
       this.capMesh.onBeforeRender = this.sky.mesh.onBeforeRender;
       this.capScene.add(this.capMesh);
-      this.pmrem = new THREE.PMREMGenerator(renderer);
-      this.prevEnvI = scene.environmentIntensity;
-      scene.environmentIntensity = o.envIntensity ?? 0.45;
+      if (hdr) {
+        this.pmrem = new THREE.PMREMGenerator(renderer);
+        this.prevEnvI = scene.environmentIntensity;
+        scene.environmentIntensity = o.envIntensity ?? 0.3;
+      }
     }
     this.syncSize();
     this.update(0);
@@ -268,7 +274,7 @@ class Env implements Environment {
     if (this.cubeCam) {
       this.envClock += dt;
       const sig = L.sunDir.y * 40 + w.cover * 9 + w.storm * 7 + w.haze + L.night * 5 + w.dust * 5;
-      if ((Math.abs(sig - this.envSig) > 0.35 && this.envClock >= this.quality.envEvery) || this.envClock >= 1e3) this.capture(sig);
+      if ((Math.abs(sig - this.envSig) > 0.35 && this.envClock >= Math.max(this.quality.envEvery, this.pmrem ? 0 : 3)) || this.envClock >= 1e3) this.capture(sig);
     }
   }
 
@@ -278,12 +284,15 @@ class Env implements Environment {
     const xr = r.xr.enabled;
     r.xr.enabled = false;
     this.cubeCam!.update(r, this.capScene!);
-    const rt = this.pmrem!.fromCubemap(this.cubeRT!.texture);
+    if (this.pmrem) {
+      const rt = this.pmrem.fromCubemap(this.cubeRT!.texture);
+      this.envRT?.dispose();
+      this.envRT = rt;
+      this.scene.environment = rt.texture;
+      setGfxEnvMaps(rt.texture, null);
+    } else setGfxEnvMaps(null, this.cubeRT!.texture);
     r.setRenderTarget(prevRT);
     r.xr.enabled = xr;
-    this.envRT?.dispose();
-    this.envRT = rt;
-    this.scene.environment = rt.texture;
     this.envSig = sig;
     this.envClock = 0;
     this.envCount++;
@@ -340,6 +349,7 @@ class Env implements Environment {
     }
     s.fog = this.prevFog;
     s.background = this.prevBg;
+    if (this.cubeRT) setGfxEnvMaps(null, null);
     if (this.envRT) {
       if (s.environment === this.envRT.texture) s.environment = this.prevEnv;
       this.envRT.dispose();

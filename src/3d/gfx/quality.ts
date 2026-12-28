@@ -73,7 +73,7 @@ export interface GfxQ {
 
 const TABLE: Record<Tier, Omit<GfxQ, 'tier'>> = {
   0: {
-    stars: false, skySteps: 0, clouds: 'flat', cloudOctaves: 2, cloudScale: 0, cloudSteps: 0, cloudLightSteps: 0, cloudNoise: 0,
+    stars: true, skySteps: 0, clouds: 'flat', cloudOctaves: 2, cloudScale: 0, cloudSteps: 0, cloudLightSteps: 0, cloudNoise: 0,
     texSize: 128, pbr: false, envSize: 0, envEvery: 0, anisotropy: 1,
     particles: 256, weatherParticles: 350, softParticles: false,
     post: false, bloom: false, bloomMips: 0, fxaa: false, motionBlurTaps: 0, aerial: false, minScale: 1,
@@ -87,14 +87,14 @@ const TABLE: Record<Tier, Omit<GfxQ, 'tier'>> = {
     waterWaves: 5, waterRings: 56, waterSectors: 72, waterDetail: 1, geoDetail: 0.75,
   },
   2: {
-    stars: true, skySteps: 0, clouds: 'volume', cloudOctaves: 4, cloudScale: 0.25, cloudSteps: 14, cloudLightSteps: 2, cloudNoise: 48,
+    stars: true, skySteps: 0, clouds: 'volume', cloudOctaves: 4, cloudScale: 0.33, cloudSteps: 14, cloudLightSteps: 2, cloudNoise: 48,
     texSize: 256, pbr: true, envSize: 64, envEvery: 6, anisotropy: 4,
     particles: 1024, weatherParticles: 1200, softParticles: false,
     post: true, bloom: true, bloomMips: 3, fxaa: true, motionBlurTaps: 0, aerial: true, minScale: 0.7,
     waterWaves: 6, waterRings: 72, waterSectors: 96, waterDetail: 2, geoDetail: 1,
   },
   3: {
-    stars: true, skySteps: 0, clouds: 'volume', cloudOctaves: 4, cloudScale: 0.34, cloudSteps: 22, cloudLightSteps: 3, cloudNoise: 64,
+    stars: true, skySteps: 0, clouds: 'volume', cloudOctaves: 4, cloudScale: 0.5, cloudSteps: 22, cloudLightSteps: 3, cloudNoise: 64,
     texSize: 512, pbr: true, envSize: 128, envEvery: 2.5, anisotropy: 8,
     particles: 2048, weatherParticles: 2000, softParticles: true,
     post: true, bloom: true, bloomMips: 4, fxaa: true, motionBlurTaps: 6, aerial: true, minScale: 0.75,

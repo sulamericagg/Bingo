@@ -173,7 +173,7 @@ vec4 flatClouds(vec3 d, vec3 skyC, float sd){
   float shade = clamp(0.62 + (n - n2) * 3.2, 0.0, 1.0);
   float thick = smoothstep(th, th + 0.5, n);
   shade *= mix(1.0, 0.4, thick * (0.55 + 0.45 * uStorm));
-  vec3 col = mix(uCloudShade, uCloudLit, shade);
+  vec3 col = mix(uCloudShade, uCloudLit, shade) * (1.0 - 0.5 * uStorm * (0.4 + 0.6 * thick));
   // borda prateada contra o sol
   col += uSunGlow * pow(max(sd, 0.0), 10.0) * (1.0 - thick) * 0.35;
   col += vec3(0.75, 0.8, 1.0) * uFlash * (0.4 + 0.6 * n);
@@ -197,21 +197,23 @@ void main(){
   sun += uSunDisc * disc * (0.75 + 0.25 * smoothstep(0.99990, 0.99999, sd));
   // lua: disco com terminador suave e halo
   float md = dot(d, uMoonDir);
-  float mdisc = smoothstep(0.99955, 0.99972, md);
-  vec3 moon = vec3(0.95, 0.96, 1.0) * mdisc * (0.7 + 0.3 * smoothstep(0.99972, 0.99995, md)) * (0.25 + 0.95 * uNight);
-  moon += vec3(0.35, 0.45, 0.8) * pow(max(md, 0.0), 60.0) * 0.12 * uNight;
+  // lua grande de desenho (~2,4° de raio), com "mares" suaves e halo
+  float mdisc = smoothstep(0.99905, 0.99925, md);
+  float mare = 0.82 + 0.18 * smoothstep(0.3, 0.7, h21(floor((d.xy + d.zx) * 260.0) * 0.5) * 0.5 + 0.5 * sin(dot(d.xz, vec2(190.0, 131.0))));
+  vec3 moon = vec3(1.0, 0.98, 0.9) * mdisc * mare * (0.3 + 1.5 * uNight);
+  moon += vec3(0.4, 0.5, 0.85) * (pow(max(md, 0.0), 900.0) * 0.5 + pow(max(md, 0.0), 60.0) * 0.1) * uNight;
   vec3 extra = (sun + moon) * up;
   #if STARS == 1
   if (uStarK > 0.01 && d.y > 0.0) {
-    vec3 q = d * 140.0;
+    vec3 q = d * 120.0;
     vec3 id = floor(q);
     float h = h31(id);
-    if (h > 0.986) {
+    if (h > 0.972) {
       vec3 f = fract(q) - 0.5 - (vec3(h31(id + 7.0), h31(id + 13.0), h31(id + 19.0)) - 0.5) * 0.6;
       float tw = 0.7 + 0.3 * sin(uTime * (1.5 + h * 3.0) + h * 80.0);
-      float b = (h - 0.986) / 0.014;
+      float b = (h - 0.972) / 0.028;
       vec3 sc = mix(vec3(1.0, 0.85, 0.7), vec3(0.75, 0.85, 1.0), h31(id + 3.0));
-      extra += sc * smoothstep(0.34, 0.02, length(f)) * (0.25 + b * b * 1.6) * tw * uStarK * smoothstep(0.0, 0.25, d.y);
+      extra += sc * smoothstep(0.4, 0.03, length(f)) * (0.35 + b * b * 2.6) * tw * uStarK * smoothstep(0.0, 0.2, d.y);
     }
   }
   #endif
@@ -235,6 +237,21 @@ void main(){
 
 const _c = new THREE.Color();
 const _v = new THREE.Vector3();
+/** ACES do three (ajuste de Stephen Hill) na CPU, exposição 1 */
+function acesColor(c: THREE.Color, out: THREE.Color): THREE.Color {
+  const r0 = c.r / 0.6;
+  const g0 = c.g / 0.6;
+  const b0 = c.b / 0.6;
+  const r = 0.59719 * r0 + 0.35458 * g0 + 0.04823 * b0;
+  const g = 0.076 * r0 + 0.90834 * g0 + 0.01566 * b0;
+  const b = 0.0284 * r0 + 0.13383 * g0 + 0.83777 * b0;
+  const f = (v: number) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+  const fr = f(r);
+  const fg = f(g);
+  const fb = f(b);
+  const cl = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  return out.setRGB(cl(1.60475 * fr - 0.53108 * fg - 0.07367 * fb), cl(-0.10208 * fr + 1.10813 * fg - 0.00605 * fb), cl(-0.00327 * fr - 0.07276 * fg + 1.07602 * fb));
+}
 const lum = (c: THREE.Color) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
 
 export class Sky {
@@ -245,6 +262,11 @@ export class Sky {
   readonly light: SkyLight;
   /** clima atual (interpolado). Leia; para mudar use setWeather. */
   readonly weather: WeatherState = copyWeather(WEATHER.fair, W(0, 0, 0, 0, 0, 0, 0, 0, 0));
+  /**
+   * true (padrão): a cena é desenhada direto na tela com tone mapping ACES do renderer.
+   * O `env` põe false quando há cadeia de pós (lá o tom é aplicado no fim, à névoa também).
+   */
+  fogToneMapped = true;
   /** hora atual 0–24 */
   hour = 10;
   /** horas de jogo por segundo real (0 = parado) */
@@ -322,8 +344,8 @@ export class Sky {
       uLut: { value: this.atmo.texture },
       uSunAz: { value: new THREE.Vector2(1, 0) },
       uExposure: { value: this.exposure },
-      uNightZen: { value: new THREE.Color(0.006, 0.012, 0.035) },
-      uNightHor: { value: new THREE.Color(0.02, 0.032, 0.07) },
+      uNightZen: { value: new THREE.Color(0.012, 0.026, 0.075) },
+      uNightHor: { value: new THREE.Color(0.04, 0.07, 0.15) },
       uNight: { value: 0 },
       uSunDir: { value: this.light.sunDir },
       uMoonDir: { value: this.light.moonDir },
@@ -503,7 +525,7 @@ export class Sky {
     // luz direta: sol de dia, lua de noite (as duas passam por ~0 na troca: sem salto)
     const sunI = lum(T) * 1.95 * dayK * (0.12 + 0.88 * sunVis) * this.sunScale;
     const moonUp = THREE.MathUtils.smoothstep(L.moonDir.y, -0.05, 0.15);
-    const moonI = THREE.MathUtils.smoothstep(-sy, 0.04, 0.14) * (0.16 + 0.26 * moonUp) * (1 - overcast * 0.6) * this.sunScale;
+    const moonI = THREE.MathUtils.smoothstep(-sy, 0.04, 0.14) * (0.42 + 0.5 * moonUp) * (1 - overcast * 0.5) * this.sunScale;
     if (sy > -0.05) {
       L.dir.copy(L.sunDir);
       if (L.dir.y < 0.06) {
@@ -522,9 +544,9 @@ export class Sky {
     // ambiente: irradiância do céu + piso de noite (criança precisa enxergar)
     const irr = this.irrS;
     _c.copy(irr).multiplyScalar(this.exposure * 4.2);
-    _c.r += 0.05 * night + 0.02;
-    _c.g += 0.075 * night + 0.02;
-    _c.b += 0.15 * night + 0.025;
+    _c.r += 0.19 * night + 0.02;
+    _c.g += 0.27 * night + 0.02;
+    _c.b += 0.46 * night + 0.025;
     // tempestade: ambiente mais frio e escuro; raio clareia
     _c.multiplyScalar(1 - w.storm * 0.3);
     const mA = Math.max(_c.r, _c.g, _c.b, 1e-4);
@@ -590,7 +612,10 @@ export class Sky {
       o.hemi.intensity = L.hemiIntensity;
     }
     if (o.fog) {
-      o.fog.color.copy(L.fogColor);
+      // sem pós, o three mistura a névoa DEPOIS do tom (a cor não passa pelo ACES): entrega a cor já
+      // com o tom aplicado, senão a névoa fica mais clara que o céu no horizonte
+      if (this.fogToneMapped) acesColor(L.fogColor, o.fog.color);
+      else o.fog.color.copy(L.fogColor);
       if ((o.fog as THREE.FogExp2).isFogExp2) (o.fog as THREE.FogExp2).density = L.fogDensity;
     }
   }

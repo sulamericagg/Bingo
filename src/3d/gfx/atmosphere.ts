@@ -96,9 +96,11 @@ export class Atmosphere {
   /** quantas vezes a tabela foi refeita (telemetria/QA) */
   rebuilds = 0;
   /** saturação do céu (1 = físico; padrão mais vivo, de desenho) */
-  vivid = 1.3;
+  vivid = 1.4;
   /** quanto o horizonte muito claro é comprimido (0 = físico) */
-  compress = 0.42;
+  compress = 0.6;
+  /** de dia: quanto o horizonte azula e o zênite escurece (0 = físico) */
+  deepen = 1;
   /** força do tom azul-violeta no alto do céu com o sol baixo (0 = físico) */
   twilight = 1;
 
@@ -207,6 +209,17 @@ export class Atmosphere {
         r = Math.max(0, lum + (r - lum) * this.vivid) * comp;
         gg = Math.max(0, lum + (gg - lum) * this.vivid) * comp;
         b = Math.max(0, lum + (b - lum) * this.vivid) * comp;
+        // dia claro: horizonte puxa para o azul-claro (não para o branco) e o alto fica mais fundo
+        const dayK = (1 - lowSun) * this.deepen;
+        const hz = (1 - v) * (1 - v) * dayK;
+        const l2 = r * 0.2126 + gg * 0.7152 + b * 0.0722;
+        r += (l2 * 0.6 - r) * 0.5 * hz;
+        gg += (l2 * 0.86 - gg) * 0.5 * hz;
+        b += (l2 * 1.22 - b) * 0.5 * hz;
+        const zk = 1 - 0.3 * v * dayK;
+        r *= zk * (1 - 0.12 * v * dayK);
+        gg *= zk;
+        b *= zk * (1 + 0.06 * v * dayK);
         const tk = lowSun * v * (0.35 + 0.65 * u) * this.twilight;
         const o = (j * LUT_W + i) * 3;
         d[o] = r * (1 - 0.4 * tk) * fadeR;

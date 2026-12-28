@@ -70,6 +70,12 @@ function height(x: number, z: number): number {
     const h = height(p.getX(i), p.getZ(i));
     p.setY(i, h);
     const k = Math.min(1, Math.max(0, (h - 0.25) / 0.7));
+    // variação larga pela cor do vértice (manchas mais secas/mais escuras): é ela que esconde a repetição da textura
+    const px = p.getX(i);
+    const pz = p.getZ(i);
+    const m1 = fbm2(px * 0.045 + 3, pz * 0.045 + 8, 3, 0, 31);
+    const m2 = fbm2(px * 0.16 + 11, pz * 0.16 + 5, 2, 0, 32);
+    grass.setRGB(0.86 + m1 * 0.34 + m2 * 0.1, 0.9 + m1 * 0.14 + m2 * 0.1, 0.8 + m1 * 0.1);
     c.copy(sand).multiplyScalar(1.55).lerp(grass, k);
     if (h < 0) c.multiplyScalar(Math.max(0.45, 1 + h * 0.12));
     col[i * 3] = c.r;
@@ -131,10 +137,10 @@ const shadow = (m: THREE.Object3D) => {
     scene.add(shadow(s), shadow(b));
   });
   // lava: poça + esfera
-  const lm = lavaMaterial({ scale: 0.35 });
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 40).rotateX(-Math.PI / 2), lm);
+  const lm = lavaMaterial({ scale: 0.3, world: false, edge: 0.3 });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(3.4, 40).rotateX(-Math.PI / 2), lm);
   pool.position.set(-13.5, 1.66, 9);
-  const ball = new THREE.Mesh(sph, lavaMaterial({ world: false, scale: 1.2 }));
+  const ball = new THREE.Mesh(sph, lavaMaterial({ world: false, scale: 1.4 }));
   ball.position.set(-13.5, 2.9, 9);
   scene.add(pool, ball);
   const rim = new THREE.Mesh(lathe([[3.1, 0], [3.7, 0.0], [3.9, 0.22], [3.5, 0.4], [3.15, 0.3], [3.1, 0.05]], { segments: 36, crease: 80 }), pbrMaterial('rock', q, { color: '#6a5a55' }));
@@ -295,10 +301,14 @@ function bursts(dt: number): void {
 }
 
 /* ------------------------------ câmera/vistas ------------------------------ */
-type View = 'sky' | 'mats' | 'geo' | 'fx' | 'water' | 'all';
+type View = 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'fx' | 'water' | 'shore' | 'all';
 const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number, number] }> = {
   sky: { pos: [0, 3.2, 44], look: [-6, 9.5, 0] },
+  eye: { pos: [-9, 3.3, 27], look: [1, 3.6, 0] },
   mats: { pos: [-1.5, 7.2, 20.5], look: [-1.5, 3.2, 5] },
+  matsClose: { pos: [6.2, 4.7, 12.6], look: [5.4, 3.7, 6] },
+  lava: { pos: [-13.5, 5.6, 15.5], look: [-13.5, 1.9, 9.2] },
+  shore: { pos: [4, 2.1, 55.5], look: [-8, 0.2, 80] },
   geo: { pos: [GX + 1, 6.5, 21], look: [GX, 3, 3] },
   fx: { pos: [FX.x + 1.5, 4.2, FX.z + 12], look: [FX.x, 2.9, FX.z] },
   water: { pos: [-3, 6.5, -15], look: [8, 0.4, -36] },
@@ -318,9 +328,10 @@ function placeCamera(time: number): void {
     // a vista do céu fica parada no alto da ilha e vira para o sol (ou a lua, à noite), um pouco de lado
     const L = env.sky.light;
     const s = L.night > 0.5 ? L.moonDir : L.sunDir;
-    const az = Math.atan2(s.x, s.z) + 0.32 + a;
+    const az = Math.atan2(s.x, s.z) + 0.3 + a;
+    const el = Math.min(0.55, Math.max(0.2, Math.asin(Math.max(-1, Math.min(1, s.y))) - 0.12));
     camera.position.set(-2, 9.5, 5);
-    camera.lookAt(-2 + Math.sin(az) * 10, 9.5 + 2.6 + pitch * 6, 5 + Math.cos(az) * 10);
+    camera.lookAt(-2 + Math.sin(az) * 10, 9.5 + Math.tan(el) * 10 + pitch * 6, 5 + Math.cos(az) * 10);
     return;
   }
   d.applyAxisAngle(new THREE.Vector3(0, 1, 0), a);

@@ -75,20 +75,28 @@ float hgt(vec3 o, vec3 d, float t){ return o.y + d.y * t + t * t / (2.0 * RC); }
 float density(vec3 p, float h, bool detail){
   float hf = (h - H0) / (H1 - H0);
   if (hf <= 0.0 || hf >= 1.0) return 0.0;
-  vec2 w = uWindOff * 110.0;
-  vec3 q = vec3(p.x * 0.085 + w.x, h * 0.085, p.z * 0.085 + w.y);
-  float cov = uCover + (texture2D(uNoise, q.xz * 0.115 + 0.37).a - 0.5) * 0.42;
+  // mesma velocidade angular da camada 2D (lá o vento soma direto na coordenada de ruído de uma camada a ~1,5 km)
+  vec2 w = uWindOff * 1.6;
+  // a altura entra 2,5x mais rápido no ruído: a nuvem muda de forma ao subir (sem isso ela é um
+  // desenho 2D "extrudado" e vira riscos radiais olhando para cima)
+  vec2 c2 = vec2(p.x * 0.085 + w.x, p.z * 0.085 + w.y);
+  vec3 q = vec3(c2.x * 2.1, h * 0.36, c2.y * 2.1);
+  // cobertura em duas escalas largas (2D): junta os cúmulos em grupos com céu aberto entre eles
+  float cov = uCover + (texture2D(uNoise, c2 * 0.115 + 0.37).a - 0.5) * 0.5 + (texture2D(uNoise, c2 * 0.9 + 0.11).r - 0.5) * 0.36;
   float base = texture(uNoise3, q).r;
-  // perfil vertical: base chata, topo redondo; tempestade é mais alta e maciça
-  float prof = smoothstep(0.0, 0.1, hf) * smoothstep(1.0, mix(0.35, 0.6, uStorm), hf);
-  float th = mix(0.9, 0.3, clamp(cov, 0.0, 1.0));
-  float d = (base * (0.55 + 0.45 * prof) - th) / (1.0 - th) * prof;
+  // cúmulo: base chata, topo redondo e mais estreito que a base; tempestade é mais alta e maciça
+  float prof = smoothstep(0.0, 0.06, hf) * (1.0 - smoothstep(mix(0.4, 0.65, uStorm), 1.0, hf));
+  float th = mix(0.86, 0.3, clamp(cov, 0.0, 1.0)) + hf * mix(0.2, 0.06, uStorm);
+  float d = (base - th) / (1.0 - th) * prof;
   if (d <= 0.0) return 0.0;
   if (detail) {
-    float e = texture(uNoise3, q * 4.3 + vec3(w.x * 0.5, 0.0, 0.0)).g;
-    d -= (1.0 - e) * 0.4 * (1.0 - d);
+    // erosão: o ruído fino come só a beirada (o miolo fica cheio) → couve-flor
+    float e = texture(uNoise3, q * 3.1 + vec3(w.x * 0.5, 0.0, 0.0)).g;
+    d -= (1.0 - e) * 0.3 * (1.0 - smoothstep(0.0, 0.45, d));
+    if (d <= 0.0) return 0.0;
   }
-  return max(d, 0.0) * uCloudDensity;
+  // silhueta definida: a densidade chega ao máximo logo depois da borda
+  return smoothstep(0.0, 0.2, d) * uCloudDensity;
 }
 void main(){
   vec2 ndc = vUv * 2.0 - 1.0;
@@ -129,7 +137,10 @@ void main(){
     // fase de duas lobos (pra frente forte + pra trás fraco)
     float g1 = 0.72, g2 = -0.25;
     float ph = mix((1.0 - g2 * g2) / pow(1.0 + g2 * g2 - 2.0 * g2 * cosT, 1.5), (1.0 - g1 * g1) / pow(1.0 + g1 * g1 - 2.0 * g1 * cosT, 1.5), 0.55) * 0.5 + 0.35;
-    float lstep = (H1 - H0) * 0.22;
+    // sombra própria curta e vinda de cima: com o sol baixo a marcha comprida atravessava várias
+    // nuvens e riscava o céu inteiro a partir do sol; assim ela só modela o volume (topo claro, base escura)
+    vec3 Ld = normalize(vec3(uLightDir.x, max(uLightDir.y, 0.45), uLightDir.z));
+    float lstep = 0.11;
     for (int i = 0; i < STEPS; i++) {
       vec3 p = o + d * t;
       float h = hgt(o, d, t);
@@ -139,18 +150,18 @@ void main(){
         float od = 0.0; float ls = lstep;
         vec3 lp = p; float lh = h;
         for (int j = 0; j < LSTEPS; j++) {
-          lp += uLightDir * ls; lh += uLightDir.y * ls;
+          lp += Ld * ls; lh += Ld.y * ls;
           od += density(lp, lh, false) * ls;
-          ls *= 1.8;
+          ls *= 1.7;
         }
         float sig = dn * 7.0;
         // extinção em direção ao sol + piso de espalhamento múltiplo (o miolo não fica preto)
-        float Tl = max(exp(-od * 8.0), exp(-od * 2.0) * 0.22);
+        float Tl = max(exp(-od * 14.0), exp(-od * 3.5) * 0.22);
         // "pó de açúcar": bordas viradas para o sol mais escuras, miolo claro
-        float powder = 1.0 - exp(-od * 10.0 - dn * 2.0);
+        float powder = 1.0 - exp(-od * 18.0 - dn * 2.0);
         float hf = clamp((h - H0) / (H1 - H0), 0.0, 1.0);
         // base cinzenta, topo claro: é o que dá volume olhando de baixo
-        vec3 amb = mix(uCloudShade * 0.4, uCloudShade * 1.1 + uCloudLit * 0.1, hf * hf * (3.0 - 2.0 * hf));
+        vec3 amb = mix(uCloudShade * 0.34, uCloudShade * 1.1 + uCloudLit * 0.12, hf * hf * (3.0 - 2.0 * hf));
         vec3 S = (uCloudLit * Tl * mix(0.55, 1.0, powder) * ph * 1.25 + amb);
         S += uSunGlow * pow(max(cosT, 0.0), 8.0) * Tl * 0.35;
         float Ts = exp(-sig * dt);
