@@ -163,7 +163,11 @@ export class AccountHub extends DurableObject<Env> {
   /** Tentativas de código (figuras/ligação): por IP, por balde e um modo de defesa se muita gente errar ao mesmo tempo. */
   private guessGate(ip: string, bucket: string): number {
     const attack = this.count('g:fail') > 400;
-    return this.hit('g15:' + ip, attack ? 2 : 8, 15 * MIN) || this.hit('gd:' + ip, attack ? 6 : 30, DAY) || this.hit('gb:' + bucket, 30, HOUR);
+    return this.hit('g15:' + ip, attack ? 2 : 8, 15 * MIN) || this.hit('gd:' + ip, attack ? 6 : 30, DAY) || (bucket ? this.hit('gb:' + bucket, 30, HOUR) : 0);
+  }
+  /** Acertou: devolve a tentativa (internet de celular põe muita gente no mesmo IP). */
+  private refund(ip: string, bucket: string): void {
+    this.sql.exec('UPDATE rl SET n = MAX(0, n - 1) WHERE k IN (?, ?, ?)', 'g15:' + ip, 'gd:' + ip, 'gb:' + bucket);
   }
   private async slowWrong(): Promise<Fail> {
     this.hit('g:fail', 1e9, HOUR);
@@ -294,13 +298,16 @@ export class AccountHub extends DurableObject<Env> {
   /** Errar e não existir dão a mesma resposta, com o mesmo trabalho (sempre um PBKDF2). */
   async recover(p: number[], dev: DevIn, rawIp: string): Promise<Joined | Fail> {
     if (!validPics(p, REC_LEN) || !DID_RE.test(dev.did) || !SECRET_RE.test(dev.secret)) return { err: 'wrong' };
-    const wait = this.guessGate(await this.ipKey(rawIp), 'r' + p.slice(0, REC_LOC).join('.'));
+    const ip = await this.ipKey(rawIp);
+    const bucket = 'r' + p.slice(0, REC_LOC).join('.');
+    const wait = this.guessGate(ip, bucket);
     if (wait) return { err: 'rate', wait };
     const { loc, h } = await this.recHash(p);
     let aid = '';
     for (const r of this.sql.exec<{ aid: string; h: string }>('SELECT aid, h FROM rec WHERE loc = ?', loc).toArray()) if (sameHex(r.h, h)) aid = r.aid;
     const a = aid ? this.acc(aid) : undefined;
     if (!a) return this.slowWrong();
+    this.refund(ip, bucket);
     return this.join(a, dev);
   }
   private async join(a: Acc, dev: DevIn): Promise<Joined | Fail> {
@@ -333,7 +340,10 @@ export class AccountHub extends DurableObject<Env> {
   }
   async useLink(code: { token?: string; pics?: number[] }, dev: DevIn, rawIp: string): Promise<Joined | Fail> {
     if (!DID_RE.test(dev.did) || !SECRET_RE.test(dev.secret)) return { err: 'wrong' };
-    const wait = this.guessGate(await this.ipKey(rawIp), code.pics ? 'l' + (Number(code.pics[0]) || 0) : 't');
+    const ip = await this.ipKey(rawIp);
+    // códigos escritos/QR têm 50+ bits: só o limite por IP. Um balde comum deixaria um chato travar o QR de todos
+    const bucket = code.pics ? 'l' + (Number(code.pics[0]) || 0) : '';
+    const wait = this.guessGate(ip, bucket);
     if (wait) return { err: 'rate', wait };
     const s = code.pics ? (validPics(code.pics, LINK_LEN) ? 'p' + code.pics.join('.') : '') : String(code.token ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!s || s.length > 64) return this.slowWrong();
@@ -342,6 +352,7 @@ export class AccountHub extends DurableObject<Env> {
     const a = l && l.exp > Date.now() ? this.acc(l.aid) : undefined;
     if (!l || !a) return this.slowWrong();
     this.sql.exec('DELETE FROM link WHERE aid = ? AND kind = ?', l.aid, l.kind); // uma vez só (figuras e QR juntos)
+    this.refund(ip, bucket);
     return this.join(a, dev);
   }
   /** Painel: garante que o id tem conta e devolve um código de resgate (reinstalou e perdeu tudo). */

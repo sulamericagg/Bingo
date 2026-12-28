@@ -343,10 +343,12 @@ async function main() {
   ok('nenhuma resposta da API fica no cache', (await js(wp, async () => (await (await caches.open('bloop-orbit-v1')).keys()).filter((r) => new URL(r.url).pathname.startsWith('/api/')).length)) === 0);
   // com o jogo aberto na frente o aviso é dispensado de propósito; aqui ele está fechado
   await wp.goto('about:blank');
+  // o Chromium sem janela nega notificações: anota o que o service worker mandaria mostrar
+  const sw = w.serviceWorkers()[0];
+  await sw.evaluate(() => { self.__shown = []; self.registration.showNotification = async (t, o) => void self.__shown.push([t, o.data.u]); });
   await cdp.send('ServiceWorker.deliverPushMessage', { origin: BASE, registrationId: reg, data: JSON.stringify({ t: 'Caio chamou você!', b: 'Toque para entrar', u: './?voo=ABCDE' }) });
   await wp.waitForTimeout(1500);
-  await wp.goto(BASE + '/privacy.html');
-  const shown = await js(wp, async () => (await (await navigator.serviceWorker.getRegistration()).getNotifications()).map((x) => [x.title, x.data?.u]));
+  const shown = await sw.evaluate(() => self.__shown);
   ok('aviso de convite aparece', shown[0]?.[0] === 'Caio chamou você!' && shown[0][1] === './?voo=ABCDE', { shown, reg });
   await w.close();
   ok('sem erro de JavaScript', errs.length === 0, errs.slice(0, 4));

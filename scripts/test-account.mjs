@@ -141,6 +141,20 @@ export async function testAccount({ BASE, call, check, T }) {
   check('dono gera o código', r.status === 200 && /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(r.data.code), r.data);
   r = await A('POST', '/link/use', { token: r.data.code.toLowerCase(), ...dev('android') }, undefined, '10.0.3.1');
   check('quem reinstalou volta a ser o mesmo jogador', r.status === 200 && r.data.pid === old, r.data);
+  check('e recebe um começo com o que o servidor sabe', r.data.seed?.best === 1 && r.data.seed.noAds === false && r.data.name === 'Antigo', r.data);
+
+  for (let i = 0; i < 40; i++) await A('POST', '/link/use', { token: 'A'.repeat(23) + 'BCDEFGHJ'[i % 8], ...dev() }, undefined, `10.9.${i}.1`);
+  r = await A('POST', '/link', { kind: 'dev' }, t1);
+  r = await A('POST', '/link/use', { token: r.data.token, ...dev() }, undefined, '10.9.99.1');
+  check('quem chuta códigos não trava o QR dos outros', r.status === 200, r.data);
+  await A('POST', '/leave', {}, r.data.token);
+  let oks = 0;
+  for (let i = 0; i < 12; i++) {
+    r = await A('POST', '/link', { kind: 'dev' }, t1);
+    r = await A('POST', '/link/use', { token: r.data.token, ...dev() }, undefined, '10.9.99.2');
+    if (r.status === 200) oks++, await A('POST', '/leave', {}, r.data.token);
+  }
+  check('acertos no mesmo IP não gastam o limite', oks === 12, oks);
 
   console.log('\nSaves na nuvem');
   const push = (items, tok = t1) => A('POST', '/save/push', { items: items.map((x) => ({ z: 1, t: Date.now(), ...x, d: x.d === null ? null : gz(x.d) })) }, tok);
