@@ -76,3 +76,44 @@ registerModule({
 | Ataques de chefe / projéteis de monstros | anfitrião mira o jogador vivo mais perto (`MobHost.others`) | dano em convidado vai como `mg:hurt` (a armadura dele reduz lá) |
 | Fornalhas, cultivos, hora do dia | anfitrião (`Builds.simTimers` só nele) | `mg:tm` 1×/s (fornalhas acesas, crescimento, `dayT`); mexidas de qualquer um viram `op pu` (com `f`) / `op pc`; ao terminar, o anfitrião grava o resultado como operação |
 | Peças | quem coloca | `uid` numa faixa própria por aparelho (sem colisão entre jogadores) |
+
+## Modo cúbico (mundos novos do Mundo)
+
+Mundos criados a partir desta versão gravam `save.gen.cubic = true` (menos o tipo `flutuantes`). Neles o
+terreno inteiro é feito de **blocos de verdade** no mesmo `BlockWorld` das construções, gerado por
+`world/cubic.ts` (`CubTerrain`); `World.cub` deixa de ser `null` e todas as consultas de altura, chão,
+sólido, raio e edição passam por ele. Mundos antigos (sem `gen.cubic`), o online e os Lenhadores clássicos
+continuam no motor liso (campo de altura + subsolo volumétrico) sem mudança de caminho.
+
+- **Relevo** (`WorldGen.height2`, só no cúbico): continentes com distorção de domínio, praia estreita,
+  colinas por região, montanhas em cristas mascaradas pelo clima contínuo, rios e uma clareira plana de
+  chegada em (0, 14). Sem trilhos, sem acampamento (`camp()` devolve `null`).
+- **Colunas** 16×16 com faixa vertical gerada por orçamento de tempo por quadro; a malha só entra quando
+  as 3×3 colunas vizinhas existem (sem buracos). O fundo da faixa é selado (caverna não vira janela para
+  o vazio) e é aberto quando o pedaço de baixo nasce.
+- **Save**: só os pedaços **editados**, como diferença do terreno natural (até 500 células) ou RLE
+  completo. Pedaços editados fora de alcance ficam guardados em `cub.saved` e voltam quando a coluna é
+  gerada de novo (`cub.onRestored` avisa quem precisa varrer o pedaço, p.ex. os circuitos).
+- **Jogador**: sobe sozinho degrau de 1 bloco (`stepUp = 1.05`); 2 blocos pedem pulo.
+- **Física dos veículos**: campo de altura 33×33 por pedaço preenchido por `cub.fillPhys` — degrau de
+  1 bloco vira meia rampa, 2+ blocos continuam parede. É só o topo das colunas: veículo não entra em
+  caverna nem embaixo de teto.
+
+## Circuitos de Faísca, pistões e elevador (`world/circuits.ts`)
+
+Blocos comuns registrados no **fim** de `content/blocks/registry.ts` (os números são gravados nos saves:
+nunca reordenar). O estado ligado/desligado é o próprio bloco (`fio`/`fio_on`, `alavanca`/`alavanca_on`…),
+então nada além dos blocos é salvo. `Circuits.note()` recebe toda troca de bloco (encadeado em
+`BlockStore.onSet`), `scan()` varre os pedaços que voltam do save e `tick()` resolve em passos de 0,1 s,
+só quando algo mudou ou há relógio correndo.
+
+| Peça | Regra |
+| --- | --- |
+| Bateria, Alavanca ligada, Botão (1 s) | fontes: energizam os 6 vizinhos |
+| Fio de Cobre | força 15 na fonte, −1 por bloco; liga com os 4 lados e sobe/desce 1 degrau |
+| Repetidor | lê a face marcada (a que olha para quem colocou) e solta força 15 do lado oposto 0,3 s depois |
+| Lâmpada | acende com faísca em qualquer vizinho |
+| Pistão / Pistão Grudento | empurra até 8 blocos pela face marcada; o grudento puxa o primeiro de volta |
+| Elevador | com faísca sobe uma plataforma até 12 blocos (1 bloco a cada 0,25 s) levando quem está em cima |
+
+No online só o anfitrião simula; os convidados recebem os blocos já trocados.
