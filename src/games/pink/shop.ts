@@ -30,11 +30,12 @@ import { Office } from './office';
 import { GENERATOR, NOBREAK, Power } from './power';
 import { Home, showerGame } from './home';
 import { makeReview, publishWeek, rating, reviewsHtml, storefrontPhoto } from './reviews';
-import { FAMS, NAIL_COLS, nailsGame, perfumeGame, type TestResult } from './testers';
+import { FAMS, famOf, NAIL_COLS, nailsGame, perfumeGame, type TestResult } from './testers';
 import { CheckoutUI, type CheckoutResult, type PayKind } from './checkout';
 import { addTo, robberyRisk, SECURITY, CHANGE_KIT, CHANGE_KIT_VALUE, customerNote, drawerTotal, makeChange, takeBag } from './money';
 import { Builder, rbox } from './shapes';
 import { slotItems } from './stack';
+import { Vivos } from './vivos';
 import { BRAND_NAME, brandCanvas, brandName } from './brand';
 import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet } from './coop';
 import type { NetEvent } from '../jangada/net';
@@ -130,6 +131,7 @@ export class Shop implements TabletHost {
   readonly s: ShopSave;
   store: Store3D;
   private field: ProductField;
+  private vivos: Vivos;
   nav: Nav;
   furn: Furn[] = [];
   custs: Cust[] = [];
@@ -195,7 +197,7 @@ export class Shop implements TabletHost {
   /** portas, gaveta e esteira acompanham quem está usando */
   private vivosTick(dt: number): void {
     const a = this.aimInfo;
-    if (a && (a.kind === 'stock' || a.kind === 'take') && !this.tablet) this.vivos.use(a.f, 0.35);
+    if (a && (a.kind === 'stock' || a.kind === 'take') && !this.tablet) this.vivos.use(a.f!, 0.35);
     for (const ck of this.furn) {
       if (!ck.model.belt) continue;
       const c = ck.queue[0];
@@ -223,6 +225,7 @@ export class Shop implements TabletHost {
     e.scene.add(this.home.root);
     this.home.sync(this.s.home);
     this.field = new ProductField(e.kit, o.tier >= 3);
+    this.vivos = new Vivos(e.kit, e.scene, (f) => Math.hypot(f.sv.x - e.fp.x, f.sv.z - e.fp.z) < 7 && sfx.play(f.model.belt ? 'drawer' : 'pick', { db: -8 }));
     e.scene.add(this.field.group);
     this.nav = new Nav(-16, -17, 16, 4.2);
     // lixeira de caixas (no estoque, ou no fundo da garagem enquanto não tem estoque)
@@ -3439,6 +3442,7 @@ export class Shop implements TabletHost {
     this.sec.dispose();
     this.hud.dispose();
     this.field.dispose();
+    this.vivos.dispose();
     this.store.dispose();
     this.e.dispose();
   }

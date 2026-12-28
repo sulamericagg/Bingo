@@ -1,7 +1,9 @@
 // Loja cheia do Bloop Pink / Mercadinho: prints e medição (triângulos, draw calls).
 // Uso: node scripts/dev/pink-loja.mjs <saida.png|-> <cenas,separadas> [tier 0..3] [cols]
+// SOLO=<pasta> grava cada cena num arquivo próprio, em tamanho cheio (é assim que se revisa).
 // cenas: ver CENAS (loja, mercado, …). Precisa de `npx vite --port 5414` no ar (PINK_URL troca).
 import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , out = '-', want = 'loja,mercado', tier = '3', cols = '2'] = process.argv;
 const BASE = process.env.PINK_URL || 'http://127.0.0.1:5414/scripts/dev/pink.html';
@@ -82,7 +84,9 @@ try {
     console.log(`${id} tier ${tier}: ${(st.tris / 1000).toFixed(1)}k triângulos · ${st.calls} draw calls`);
     if (out !== '-') {
       const url = await page.evaluate(() => { const e = window.__pink.shop.e; e.r.render(e.scene, e.camera); return e.cv.toDataURL('image/jpeg', 0.9); });
-      ims.push([`${id} · q${tier} · ${(st.tris / 1000).toFixed(0)}k tri · ${st.calls} calls`, HUD ? 'data:image/png;base64,' + (await page.screenshot()).toString('base64') : url]);
+      const one = HUD ? 'data:image/png;base64,' + (await page.screenshot()).toString('base64') : url;
+      if (process.env.SOLO) writeFileSync(`${process.env.SOLO}/${id}-q${tier}.${HUD ? 'png' : 'jpg'}`, Buffer.from(one.split(',')[1], 'base64'));
+      ims.push([`${id} · q${tier} · ${(st.tris / 1000).toFixed(0)}k tri · ${st.calls} calls`, one]);
     }
   }
   if (out !== '-') {
