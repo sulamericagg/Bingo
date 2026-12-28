@@ -3,8 +3,8 @@
  *  Campo de densidade (≈ distância com sinal, em metros; >0 = sólido)
  *  numa grade de voxels + material por voxel. Malha por pedaços
  *  (16³) com "surface nets" (superfície lisa, 1 vértice por célula),
- *  normais pelo gradiente, cor por vértice com variação, inclinação
- *  (grama só no plano), oclusão barata e detalhe "triplanar" no shader.
+ *  normais pelo gradiente e oclusão barata; o shader escolhe o material
+ *  por pixel (borda nítida, camadas, rachaduras, veios com relevo).
  *  Só os pedaços sujos são refeitos (orçamento por quadro).
  * ============================================================ */
 import * as THREE from 'three';
@@ -46,45 +46,138 @@ const EDGES: [number, number][] = [
   [0, 4], [1, 5], [2, 6], [3, 7],
 ];
 
+/**
+ * Textura de detalhe (repete sem emenda), um dado por canal:
+ * r = ruído em oitavas · g = distância até a borda da célula (rachaduras) · b = pedrinhas · a = sorteio por célula (facetas)
+ */
 function detailTexture(): THREE.Texture {
-  const N = 128;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = N;
-  const c = cv.getContext('2d')!;
-  const img = c.createImageData(N, N);
+  const N = 256;
+  const px = new Uint8Array(N * N * 4);
+  const h = (i: number, j: number, f: number, o: number) => hash3(((i % f) + f) % f, ((j % f) + f) % f, o, 77);
+  const cel = (u: number, v: number, f: number, o: number): [number, number, number] => {
+    const fx = u * f,
+      fy = v * f;
+    const ix = Math.floor(fx),
+      iy = Math.floor(fy);
+    let d1 = 9,
+      d2 = 9,
+      id = 0;
+    for (let b = -1; b <= 1; b++)
+      for (let a = -1; a <= 1; a++) {
+        const cx = ix + a + 0.15 + 0.7 * h(ix + a, iy + b, f, o),
+          cy = iy + b + 0.15 + 0.7 * h(ix + a, iy + b, f, o + 1);
+        const d = Math.hypot(cx - fx, cy - fy);
+        if (d < d1) {
+          d2 = d1;
+          d1 = d;
+          id = h(ix + a, iy + b, f, o + 2);
+        } else if (d < d2) d2 = d;
+      }
+    return [d2 - d1, id, d1];
+  };
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
-      // ruído periódico (soma de oitavas com wrap)
-      let v = 0;
-      let a = 0.55;
-      for (let o = 0; o < 4; o++) {
+      let v = 0,
+        a = 0.52;
+      for (let o = 0; o < 5; o++) {
         const f = 4 << o;
-        const fx = (x / N) * f;
-        const fy = (y / N) * f;
-        const ix = Math.floor(fx);
-        const iy = Math.floor(fy);
-        const ux = fx - ix;
-        const uy = fy - iy;
-        const h = (i: number, j: number) => hash3(((i % f) + f) % f, ((j % f) + f) % f, o, 77);
-        const sx = ux * ux * (3 - 2 * ux);
-        const sy = uy * uy * (3 - 2 * uy);
-        const n = h(ix, iy) * (1 - sx) * (1 - sy) + h(ix + 1, iy) * sx * (1 - sy) + h(ix, iy + 1) * (1 - sx) * sy + h(ix + 1, iy + 1) * sx * sy;
-        v += n * a;
+        const fx = (x / N) * f,
+          fy = (y / N) * f;
+        const ix = Math.floor(fx),
+          iy = Math.floor(fy);
+        const ux = fx - ix,
+          uy = fy - iy;
+        const sx = ux * ux * (3 - 2 * ux),
+          sy = uy * uy * (3 - 2 * uy);
+        v += (h(ix, iy, f, o) * (1 - sx) * (1 - sy) + h(ix + 1, iy, f, o) * sx * (1 - sy) + h(ix, iy + 1, f, o) * (1 - sx) * sy + h(ix + 1, iy + 1, f, o) * sx * sy) * a;
         a *= 0.5;
       }
-      // pedrinhas
-      if (hash3(x, y, 9, 3) > 0.985) v += 0.25;
-      const g = Math.max(0, Math.min(255, v * 255));
+      const c = cel(x / N + 0.012 * Math.sin((y / N) * 12.566), y / N, 9, 20);
+      const p = cel(x / N, y / N, 22, 30);
       const i = (y * N + x) * 4;
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = g;
-      img.data[i + 3] = 255;
+      px[i] = clampB(v * 255);
+      px[i + 1] = clampB(c[0] * 255);
+      px[i + 2] = p[1] > 0.55 ? clampB((1 - p[2] / (0.18 + 0.25 * p[1])) * 255) : 0;
+      px[i + 3] = clampB(c[1] * 255);
     }
-  c.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv);
+  const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 2;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
   return t;
 }
+const clampB = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+/**
+ * Material escolhido POR PIXEL (borda nítida e irregular, não uma cor borrada entre vértices):
+ * pesos por vértice + ruído → vence o maior. Camadas de sedimento, rachaduras, veios de ouro com
+ * pepitas e cristal facetado, com relevo pela derivada da altura (só com `detail`).
+ */
+const FRAG_PARS = `
+uniform sampler2D tDet; uniform vec3 uCor[8]; varying vec4 vM0, vM1; varying float vSom; varying vec3 vWPos, vWNor;
+float hs1(float p){ return fract(sin(p * 127.1) * 43758.5453); }
+vec4 tri(vec3 p, vec3 b){ return texture2D(tDet, p.zy) * b.x + texture2D(tDet, p.xz) * b.y + texture2D(tDet, p.xy) * b.z; }
+`;
+const FRAG_COR = (detail: boolean) => `
+  vec3 gN = normalize(vWNor);
+  vec3 an = abs(gN);
+  float gH = 0.0, gGlow = 0.0;
+  ${
+    detail
+      ? `vec3 bw = pow(an, vec3(6.0)); bw /= (bw.x + bw.y + bw.z + 1e-4);
+  vec4 dA = tri(vWPos * 0.21, bw), dB = tri(vWPos * 0.83 + 0.37, bw);`
+      : `vec2 du = an.y > max(an.x, an.z) ? vWPos.xz : an.x > an.z ? vWPos.zy : vWPos.xy;
+  vec4 dA = texture2D(tDet, du * 0.21), dB = texture2D(tDet, du * 0.83 + 0.37);`
+  }
+  float nA = dA.r - 0.5, nB = dB.r - 0.5;
+  vec4 w0 = vM0, w1 = vM1;
+  float enc = smoothstep(-0.03, 0.05, 0.6 - gN.y + nA * 0.5 + nB * 0.22);
+  w0.y += w0.x * enc; w0.x *= 1.0 - enc;
+  // ruído próprio de cada material: a fronteira fica recortada
+  vec4 q0 = w0 + vec4(nA + nB * 0.4, -nA * 0.8 - nB * 0.3, nB * 0.9, nA * 0.5 - nB * 0.6) * 0.75;
+  vec4 q1 = w1 + vec4(-nA * 0.6 + nB * 0.4, nB * 1.1 + nA * 0.4, nA * 1.0 - nB * 0.5, 0.0) * 0.75;
+  q0 = mix(vec4(-1.0), q0, step(0.03, w0)); q1 = mix(vec4(-1.0), q1, step(0.03, w1));
+  float s1 = -2.0, s2 = -2.0; int id = 0;
+  for (int i = 0; i < 8; i++) { float s = i < 4 ? q0[i] : q1[i - 4]; if (s > s1) { s2 = s1; s1 = s; id = i; } else if (s > s2) s2 = s; }
+  float bd = clamp((s1 - max(s2, -0.6)) * 3.0, 0.0, 1.0);
+  vec3 cc = id == 0 ? vColor.rgb : uCor[id];
+  if (id == 0) { cc *= 0.86 + 0.34 * dA.r + 0.2 * nB; gH = dB.r * 0.3; }
+  else if (id == 3) { float rp = sin(vWPos.x * 2.6 + vWPos.z * 1.4 + nA * 9.0); cc *= 0.95 + 0.045 * rp + 0.24 * nB; gH = rp * 0.12 + dB.r * 0.2; }
+  else if (id == 5) { float fc = dB.a; float ed = smoothstep(0.16, 0.02, dB.g); cc = mix(cc * (0.5 + 0.75 * fc), vec3(1.0), ed * 0.55); gGlow = 0.42 + 0.3 * ed; gH = fc * 1.1 - ed * 0.3; }
+  else if (id == 6) { float pe = smoothstep(0.44, 0.56, dB.r + (dA.a - 0.5) * 0.35); vec3 ro = uCor[4] * 0.5; cc = mix(ro, cc * (0.8 + 0.5 * dB.r), pe); gGlow = 0.3 * pe; gH = pe * 0.9 + dB.r * 0.3; }
+  else {
+    // terra, argila, pedra e rocha-mãe: camadas nas paredes
+    float par = 1.0 - smoothstep(0.55, 0.78, gN.y);
+    float yy = vWPos.y * (id == 2 ? 1.5 : 1.05) + nA * 1.1 + 0.55 * sin(vWPos.x * 0.19) + 0.55 * cos(vWPos.z * 0.17);
+    float k = floor(yy), f = yy - k, hb = hs1(k + 3.0);
+    float fw = fwidth(yy) + 0.02;
+    float sul = smoothstep(0.0, 0.07 + fw, f) * smoothstep(1.0, 0.94 - fw, f);
+    cc *= mix(1.0, (0.76 + 0.44 * hb) * mix(0.62, 1.0, sul), par);
+    if (id == 2) cc = mix(cc, uCor[3] * 0.86, par * step(0.72, hb) * sul * 0.6);
+    gH = par * (sul * 0.55 + hb * 0.5);
+    if (id >= 4) { float ra = smoothstep(0.015, 0.11, dA.g); cc *= mix(0.58, 1.0, ra) * (0.84 + 0.34 * dB.r); gH += ra * 0.45 + dB.r * 0.4 + dA.a * 0.25; }
+    else { float pd = smoothstep(0.1, 0.35, dB.b); cc = mix(cc * (0.82 + 0.4 * dB.r), mix(uCor[4], cc, 0.35) * 1.12, pd * (id == 1 ? 0.75 : 0.35)); gH += pd * 0.6 + dB.r * 0.35; }
+  }
+  // contorno fininho e degrau onde um material encontra o outro
+  float mt = id >= 5 ? 0.45 : 0.82;
+  cc *= mix(mt, 1.0, smoothstep(0.0, 0.28, bd));
+  gH += (id >= 5 ? 0.8 : 0.25) * smoothstep(0.0, 0.4, bd);
+  diffuseColor.rgb *= cc * vSom;
+`;
+const FRAG_NOR = `#include <normal_fragment_maps>
+  {
+    float am = 0.055 * (1.0 - smoothstep(14.0, 46.0, length(vViewPosition)));
+    if (am > 0.0005) {
+      vec3 px1 = dFdx(-vViewPosition), py1 = dFdy(-vViewPosition);
+      vec3 r1 = cross(py1, normal), r2 = cross(normal, px1);
+      float dt = dot(px1, r1) * faceDirection;
+      vec3 gr = sign(dt) * (clamp(dFdx(gH), -0.6, 0.6) * r1 + clamp(dFdy(gH), -0.6, 0.6) * r2);
+      normal = normalize(abs(dt) * normal - am * gr);
+    }
+  }`;
 
 export class Terrain {
   readonly nx: number;
@@ -115,7 +208,9 @@ export class Terrain {
   private sPos = new Float32Array(W * W * W * 3);
   private sNor = new Float32Array(W * W * W * 3);
   private sCol = new Float32Array(W * W * W * 3);
-  private sGlow = new Float32Array(W * W * W);
+  private sSom = new Float32Array(W * W * W);
+  private sMat = new Uint8Array(W * W * W * 8);
+  private gr = new THREE.Color();
   private sIdx = new Uint16Array(W * W * W * 18);
   /** cor da grama por coluna (rgb linear), quando o mapa tem biomas */
   tint: Float32Array | null = null;
@@ -140,27 +235,23 @@ export class Terrain {
     this.meshes = new Array(this.ncx * this.ncy * this.ncz).fill(null);
     this.dirty = new Uint8Array(this.meshes.length);
     this.cols = MAT_COL.map((c, i) => theme?.mat[i] ?? c);
+    this.gr.set(this.cols[M.Grama]);
     this.tex = detailTexture();
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const tex = this.tex;
+    const uCor = { value: this.cols.slice(1, 9).map((c) => new THREE.Color(c)) };
+    this.material.customProgramCacheKey = () => 'cf-chao' + (detail ? 1 : 0);
     this.material.onBeforeCompile = (sh) => {
       sh.uniforms.tDet = { value: tex };
+      sh.uniforms.uCor = uCor;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;\nvWPos = position;\nvWNor = normal;');
+        .replace('#include <common>', '#include <common>\nattribute vec4 aM0, aM1; attribute float som;\nvarying vec4 vM0, vM1; varying float vSom; varying vec3 vWPos, vWNor;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvM0 = aM0; vM1 = aM1; vSom = som; vWPos = position; vWNor = normal;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tDet;\nvarying float vGlow;\nvarying vec3 vWPos;\nvarying vec3 vWNor;')
-        .replace(
-          '#include <color_fragment>',
-          detail
-            ? `#include <color_fragment>
-  vec3 bw = pow(abs(normalize(vWNor)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z + 1e-4);
-  float dtl = texture2D(tDet, vWPos.yz * 0.31).r * bw.x + texture2D(tDet, vWPos.xz * 0.31).r * bw.y + texture2D(tDet, vWPos.xy * 0.31).r * bw.z;
-  float dt2 = texture2D(tDet, vWPos.xz * 1.7 + vWPos.y * 0.3).r;
-  diffuseColor.rgb *= 0.74 + 0.4 * dtl + 0.12 * (dt2 - 0.5);`
-            : '#include <color_fragment>',
-        )
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vGlow;');
+        .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
+        .replace('#include <color_fragment>', FRAG_COR(detail))
+        .replace('#include <normal_fragment_maps>', detail ? FRAG_NOR : '#include <normal_fragment_maps>')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * gGlow;');
     };
   }
 
@@ -524,11 +615,11 @@ export class Terrain {
     const P = this.sPos,
       N = this.sNor,
       C = this.sCol,
-      G = this.sGlow;
+      G = this.sSom,
+      S8 = this.sMat;
     const vs = this.vs;
     const v = new Float32Array(8);
     let nv = 0;
-    const cols = this.cols;
     const nrm = new THREE.Vector3();
     for (let k = 0; k < W; k++)
       for (let j = 0; j < W; j++)
@@ -570,32 +661,23 @@ export class Terrain {
             gl = 1;
           }
           nrm.set(-gx / gl, -gy / gl, -gz / gl);
-          // material: canto sólido mais perto da superfície
-          let bm = 0;
-          let bv = 1e9;
+          // pesos dos materiais: cantos sólidos, os da superfície mandam mais
+          const m8 = nv * 8;
+          for (let q = 0; q < 8; q++) S8[m8 + q] = 0;
+          let wt = 0;
+          for (let bb = 0; bb < 8; bb++) if (v[bb] > 0) wt += 1 / (v[bb] + 0.12);
           for (let bb = 0; bb < 8; bb++)
-            if (v[bb] > 0 && v[bb] < bv) {
-              bv = v[bb];
-              bm = mc[((k + (bb >> 2)) * WP + (j + ((bb >> 1) & 1))) * WP + (i + (bb & 1))];
+            if (v[bb] > 0) {
+              const mm = mc[((k + (bb >> 2)) * WP + (j + ((bb >> 1) & 1))) * WP + (i + (bb & 1))];
+              if (mm > 0) S8[m8 + mm - 1] = Math.min(255, S8[m8 + mm - 1] + (255 / (v[bb] + 0.12)) / wt);
             }
           const tn = this.tint;
-          if (tn && bm === M.Grama) {
+          if (tn) {
             const c3 = (Math.max(0, Math.min(this.nz - 1, z0 + k)) * this.nx + Math.max(0, Math.min(this.nx - 1, x0 + i))) * 3;
             TC.setRGB(tn[c3], tn[c3 + 1], tn[c3 + 2]);
-          } else TC.set(cols[bm] ?? '#888');
-          // camadas de sedimento nas paredes de argila e pedra
-          if (tn && (bm === M.Argila || bm === M.Pedra) && nrm.y < 0.7) TC.multiplyScalar(0.9 + 0.16 * Math.sin(py * 2.3 + Math.sin(px * 0.3) + Math.cos(pz * 0.27)));
-          // grama só no plano: encosta vira terra
-          if (bm === M.Grama && nrm.y < 0.62) {
-            const tt = Math.max(0, Math.min(1, (0.62 - nrm.y) / 0.3));
-            const r = TC.r,
-              gg = TC.g,
-              bl = TC.b;
-            TC.set(cols[M.Terra]);
-            TC.setRGB(r + (TC.r - r) * tt, gg + (TC.g - gg) * tt, bl + (TC.b - bl) * tt);
-          }
+          } else TC.copy(this.gr);
           // variação + topo mais claro + oclusão barata
-          const jit = 0.9 + hash3(Math.round(px * 1.7), Math.round(py * 1.7), Math.round(pz * 1.7), 11) * 0.2;
+          const jit = 0.96 + hash3(Math.round(px * 1.7), Math.round(py * 1.7), Math.round(pz * 1.7), 11) * 0.08;
           const ao = this.sample(px + nrm.x * 1.1, py + nrm.y * 1.1, pz + nrm.z * 1.1);
           const occ = ao > -0.9 ? 0.72 + 0.28 * Math.max(0, Math.min(1, (-ao - 0.1) / 0.8)) : 1;
           const top = 0.93 + 0.12 * Math.max(0, nrm.y);
@@ -607,10 +689,10 @@ export class Terrain {
           N[o3] = nrm.x;
           N[o3 + 1] = nrm.y;
           N[o3 + 2] = nrm.z;
-          C[o3] = TC.r * kk;
-          C[o3 + 1] = TC.g * kk;
-          C[o3 + 2] = TC.b * kk;
-          G[nv] = bm === M.Cristal ? 0.55 : bm === M.Ouro ? 0.25 : 0;
+          C[o3] = TC.r;
+          C[o3 + 1] = TC.g;
+          C[o3 + 2] = TC.b;
+          G[nv] = kk;
           vidx[(k * W + j) * W + i] = nv++;
         }
     if (!nv) return null;
@@ -674,7 +756,10 @@ export class Terrain {
     g.setAttribute('position', new THREE.BufferAttribute(P.slice(0, nv * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(N.slice(0, nv * 3), 3));
     g.setAttribute('color', new THREE.BufferAttribute(C.slice(0, nv * 3), 3));
-    g.setAttribute('glow', new THREE.BufferAttribute(G.slice(0, nv), 1));
+    const s8 = new THREE.InterleavedBuffer(S8.slice(0, nv * 8), 8);
+    g.setAttribute('aM0', new THREE.InterleavedBufferAttribute(s8, 4, 0, true));
+    g.setAttribute('aM1', new THREE.InterleavedBufferAttribute(s8, 4, 4, true));
+    g.setAttribute('som', new THREE.BufferAttribute(G.slice(0, nv), 1));
     g.setIndex(new THREE.BufferAttribute(I.slice(0, ni), 1));
     g.computeBoundingSphere();
     return g;

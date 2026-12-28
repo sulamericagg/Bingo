@@ -236,7 +236,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     if (g !== gen) return ld.el.remove();
     const th = themeById(themeId);
     const variant = init ? (init.variant ?? 0) : Math.floor(Math.random() * 1000);
-    const { T, L, W } = genMundo(th, vs, tier >= 1, variant);
+    const { T, L, W } = genMundo(th, vs, tier >= 2, variant);
     ld.set(0.15);
     await frame();
     const town = new Town(th, L, th.seed * 31 + variant);
@@ -283,7 +283,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     const ld = loading();
     await frame();
     if (g !== gen) return ld.el.remove();
-    const { T, topY, R } = genArena(vs, tier >= 1, init ? init.seed : Math.floor(Math.random() * 9999));
+    const { T, topY, R } = genArena(vs, tier >= 2, init ? init.seed : Math.floor(Math.random() * 9999));
     ld.set(0.2);
     await frame();
     const w = new World(el, { arena: true, theme: null, tier, T, town: null, spawn: new THREE.Vector3(0, topY + 2, 0), waterY: -100, bounds: null, onPause: pause });

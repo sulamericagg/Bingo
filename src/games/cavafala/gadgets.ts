@@ -56,6 +56,8 @@ export interface GDef {
   starter?: boolean;
   /** objeto falado de segurar (mao.ts): modelo próprio, id que vai pela rede e som */
   modelo?: () => THREE.Group;
+  /** modelo próprio, no lugar das peças simples (mesma escala delas) */
+  malha?: () => THREE.Group;
   rede?: string;
   som?: string;
 }
@@ -624,6 +626,10 @@ export interface Built {
 export function buildModel(g: GDef, m: Mods, held = false): Built {
   if (g.modelo) {
     const group = g.modelo();
+    return { group, parts: [], spinners: [], box: new THREE.Box3().setFromObject(group) };
+  }
+  if (g.malha) {
+    const group = g.malha();
     return { group, parts: [], spinners: [], box: new THREE.Box3().setFromObject(group) };
   }
   const { scale } = modStats(m);

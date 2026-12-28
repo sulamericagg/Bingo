@@ -10,7 +10,8 @@ import { audio } from '../../core/audio';
 import { tap } from '../../core/haptics';
 import { QualityGovernor, type Tier } from '../../core/quality';
 import { sfx } from '../../3d/common/sfx';
-import { handColors, Forearm } from '../../3d/common/hand';
+import { handColors } from '../../3d/common/hand';
+import { Hand3D } from '../../3d/common/hand3d';
 import { t } from '../../i18n';
 import { notify } from '../../ui/notify';
 import { FpsControls } from '../../ui/touch';
@@ -26,6 +27,7 @@ import { Maker } from './maker';
 import { kidSafeRequest } from '../../../shared/cavaspec';
 import { Ceu } from './ceu';
 import { disposeCreationCache, disposeSolid } from './creation';
+import { disposePazinha, pazinha } from './pazinha';
 import { nameFrom } from '../../../shared/cavagen';
 import { cavaSave, discover, persist } from './save';
 import type { Terrain } from './terrain';
@@ -241,12 +243,8 @@ export const PAZINHA: GDef = {
   desc: () => t('cavafala.gd.pazinha', 'Cava terra, areia e argila'),
   words: [],
   cost: {},
-  parts: () => [
-    { s: 'cyl', d: [0.022, 0.026, 0.34], p: [0, 0, -0.15], r: [Math.PI / 2, 0, 0], c: 'acc' },
-    { s: 'box', d: [0.17, 0.025, 0.2], p: [0, -0.015, -0.41], r: [-0.12, 0, 0], c: 'main' },
-    { s: 'box', d: [0.05, 0.04, 0.05], p: [0, 0, -0.31], c: 'metal' },
-    { s: 'sph', d: [0.04, 1, 1, 1], p: [0, 0, 0.03], c: 'acc' },
-  ],
+  parts: () => [],
+  malha: pazinha,
 };
 
 const V1 = new THREE.Vector3();
@@ -284,8 +282,7 @@ export class World {
   private handScene = new THREE.Scene();
   private handRig = new THREE.Group();
   private hand = new THREE.Group();
-  private mitt: THREE.Mesh;
-  private arm: Forearm;
+  private punho: Hand3D;
   readonly T: Terrain;
   readonly town: Town | null;
   readonly phys: PhysWorld;
@@ -394,11 +391,9 @@ export class World {
     this.handScene.add(hl);
     this.handScene.add(this.handRig);
     this.handRig.add(this.hand);
-    this.mitt = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), lam(hc.light));
-    this.mitt.scale.set(1, 0.85, 1.15);
-    this.hand.add(this.mitt);
-    this.arm = new Forearm(hc, 1, 1);
-    this.handRig.add(this.arm.mesh);
+    this.punho = new Hand3D(hc);
+    this.hand.add(this.punho.grip);
+    this.handRig.add(this.punho.arm);
     // linha do gancho
     this.hookLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#ffd34a' }));
     this.hookLine.visible = false;
@@ -2646,6 +2641,36 @@ export class World {
   }
 
   /* ---------------------------- mão em 1ª pessoa ---------------------------- */
+  /** jeito de segurar o que está na mão: onde fica a mão e a inclinação de descanso */
+  private pega = { at: [0.17, -0.2, -0.44], tilt: [-0.15, 0.12, 0.05] };
+  /** encaixa o punho no cabo do objeto (cada formato tem o seu lugar de pegar) */
+  private empunha(s: Slot, g: THREE.Group): void {
+    const f = this.punho.grip;
+    const b = s.g.beh;
+    f.rotation.set(0, 0, 0);
+    f.position.set(0, 0, 0);
+    g.position.set(0, 0, 0);
+    this.pega = { at: [0.17, -0.2, -0.44], tilt: [-0.15, 0.12, 0.05] };
+    if (s.g.id === 'pazinha') {
+      g.rotation.x = Math.PI / 2;
+      this.pega = { at: [0.225, -0.175, -0.5], tilt: [-0.62, 0.3, 0.42] };
+      return;
+    }
+    g.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.hand.matrixWorld).invert();
+    const bx = new THREE.Box3().setFromObject(g).applyMatrix4(inv);
+    const alto = s.g.modelo ? bx.max.y - bx.min.y > (bx.max.z - bx.min.z) * 1.4 && b !== 'music' : ['hammer', 'balloon', 'umbrella', 'rocket', 'tornado'].includes(b);
+    if (alto) {
+      // cabo em pé: o punho fecha na parte de baixo
+      f.position.set(0, s.g.modelo ? 0.01 : 0.03, 0);
+      return;
+    }
+    // arma, lanterna, instrumento...: a mão fica embaixo, no cabo
+    const y = Math.max(bx.min.y + 0.04, -0.09);
+    f.position.set(0, y, s.g.modelo ? 0.012 : 0.034);
+    f.rotation.set(-0.2, 0.25, 0);
+    this.pega.at = [0.17, -0.2 - y * 0.6, -0.46];
+  }
   private updateHand(dt: number): void {
     const a = this.me;
     const s = a.slots[a.sel];
@@ -2661,10 +2686,11 @@ export class World {
         const b = buildModel(s.g, s.mods, true);
         const g = b.group;
         const big = s.g.kind === 'vehicle';
-        g.scale.multiplyScalar(s.g.modelo ? 0.27 : big ? 0.07 : s.g.beh === 'balloon' || s.g.beh === 'umbrella' ? 0.4 : 0.42);
+        g.scale.multiplyScalar(s.g.malha ? 0.92 : s.g.modelo ? 0.27 : big ? 0.07 : s.g.beh === 'balloon' || s.g.beh === 'umbrella' ? 0.4 : 0.42);
         if (s.g.beh === 'jetpack' || s.g.beh === 'spring') g.scale.multiplyScalar(0.8);
         a.held = g;
         this.hand.add(g);
+        this.empunha(s, g);
         g.traverse((c) => {
           const m = c as THREE.Mesh;
           if (m.isMesh) m.castShadow = false;
@@ -2679,15 +2705,14 @@ export class World {
     const ug = this.useAnim;
     const bx = Math.sin(this.bob) * 0.012 * Math.min(1, sp / 5);
     const by = -Math.abs(Math.cos(this.bob)) * 0.014 * Math.min(1, sp / 5);
-    this.hand.position.set(0.15 + bx, -0.2 + by - dg * 0.05 + (a.body.onGround ? 0 : 0.02), -0.42 - dg * 0.1 + ug * 0.06);
-    // espada, martelo...: golpe de lado a lado; o resto dá só um tranco
+    const q = this.pega;
+    this.hand.position.set(q.at[0] + bx, q.at[1] + by - dg * 0.03 + (a.body.onGround ? 0 : 0.02), q.at[2] - dg * 0.13 + ug * 0.06);
+    // espada, martelo...: golpe de lado a lado; pá: enterra e levanta; o resto dá só um tranco
     const golpe = s && (s.g.beh === 'slash' || s.g.beh === 'hammer') ? Math.sin(ug * Math.PI) : 0;
-    this.hand.rotation.set(-0.15 - dg * 0.9 + (golpe ? -golpe * 1.1 : ug * 0.35), 0.12 + golpe * 0.7, 0.05 + dg * 0.2 + golpe * 0.5);
-    // pazinha vira para baixo ao cavar
-    V1.copy(this.hand.position).add(V2.set(0.02, -0.04, 0.06));
-    this.arm.set(V1, this.cam, 0.75, 0.3, 0.8);
-    // escudo visível na tela
-    if (a.held) a.held.position.set(s?.g.modelo ? -0.03 : 0, s?.g.modelo ? 0.05 : 0.02, s?.g.modelo ? -0.05 : 0);
+    this.hand.rotation.set(q.tilt[0] - dg * 0.85 + (golpe ? -golpe * 1.1 : ug * 0.35), q.tilt[1] + golpe * 0.7, q.tilt[2] + dg * 0.12 + golpe * 0.5);
+    this.hand.updateMatrix();
+    V1.copy(this.punho.pulso).applyEuler(this.punho.grip.rotation).add(this.punho.grip.position).applyMatrix4(this.hand.matrix);
+    this.punho.setArm(V1, V2.set(0.4, -0.62, -0.1));
     this.hookLine.visible = !!a.hook;
     if (a.hook) {
       const pa = this.hookLine.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -2768,7 +2793,8 @@ export class World {
     this.hud.dispose();
     for (const a of [...this.actors]) this.removeActor(a);
     this.fx.dispose();
-    this.arm.dispose();
+    this.punho.dispose();
+    disposePazinha();
     this.T.dispose();
     this.ceu.dispose();
     this.town?.dispose();
