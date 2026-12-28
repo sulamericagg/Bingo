@@ -32,7 +32,7 @@ export interface RigInput {
 
 const WB = 4.3; // entre-eixos do cavalo
 const FW = 0.35; // 5ª roda à frente do eixo traseiro
-export const LANE = -1.9; // faixa da direita (lat + = esquerda)
+export const LANE = -2.4; // faixa da direita (lat + = esquerda)
 
 export class Rig {
   readonly tr: Unit = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, len: WB, spin: 0 };

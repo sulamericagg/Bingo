@@ -5,6 +5,8 @@
  *  postos, paradas de descanso, cidades e o destino no fim. Pátio reto no começo.
  *  Consulta sem alocação: sample(s, out), project(x, z, guess) → s e deslocamento lateral.
  * ============================================================ */
+import { fbm2 } from '../../../3d/nature';
+
 export const DS = 2;
 export const YARD = 140;
 export const HALF = 5.6; // meia-largura do asfalto (2 faixas + acostamento pintado)
@@ -217,23 +219,54 @@ export class Road {
     }
     return -1;
   }
-  /** chão ao lado da pista (lat em m, + esquerda) */
+  /** chão onde a roda pisa (lat em m, + esquerda): na ponte, o tabuleiro */
   ground(s: number, lat: number, y0: number): number {
+    if (Math.abs(lat) <= HALF + 0.9 && this.bridgeAt(s)) return y0 - 0.02;
+    return this.land(s, lat, y0);
+  }
+  /** meio do rio (em s) para cada distância da pista: ele serpenteia */
+  riverAt(br: Bridge, lat: number): number {
+    return (br.s0 + br.s1) / 2 + Math.sin(lat * 0.031 + br.s0) * 8 * Math.min(1, Math.abs(lat) / 40);
+  }
+  /** terreno (sem a ponte): acostamento, valeta, morro, pátio das paradas e o vale do rio */
+  land(s: number, lat: number, y0: number): number {
     const ra = this.ramps.length ? this.rampAt(s, lat) : -1; // CONSERTOS
     if (ra >= 0) return y0 - 0.12 + ra; // CONSERTOS
     const a = Math.abs(lat);
-    if (a <= HALF + 0.4) return y0 - 0.02;
-    let g = y0 - 0.25;
-    const k = Math.min(1, (a - SHOULDER) / 26);
-    if (a > SHOULDER) {
-      const n = Math.sin(s * 0.013 + lat * 0.05 + this.ph[3]) * Math.sin(s * 0.007 - lat * 0.031) + 0.5 * Math.sin(s * 0.031 + lat * 0.09);
-      g += k * (n * 7 + (a - SHOULDER) * 0.08);
+    let g = y0 - 0.02;
+    if (a > HALF + 0.4) {
+      g = y0 - 0.02 - 0.26 * ss(HALF + 0.4, SHOULDER, a);
+      // valeta de escoamento
+      g -= 0.5 * ss(SHOULDER, SHOULDER + 1.5, a) * (1 - ss(SHOULDER + 1.6, SHOULDER + 4, a));
+      if (a > SHOULDER + 2) {
+        const n = Math.sin(s * 0.013 + lat * 0.05 + this.ph[3]) * Math.sin(s * 0.007 - lat * 0.031) + 0.5 * Math.sin(s * 0.031 + lat * 0.09);
+        const k = ss(SHOULDER + 2, 44, a);
+        // morro grosso, lombadas e, mais longe, serra de verdade
+        const n2 = fbm2(s * 0.011 + 40, lat * 0.013 + 7, 5, 3);
+        const n3 = fbm2(s * 0.075, lat * 0.075, 9, 3) - 0.5;
+        g += k * (n * 5 + (a - SHOULDER) * 0.06) + ss(34, 112, a) * (4 + 26 * n2) + n3 * 2.6 * ss(SHOULDER + 2, 24, a);
+      }
     }
+    // pátio das paradas (e o do garimpo, no começo): plano, encostado na pista
+    let flat = (1 - ss(-6, 70, s)) * (1 - ss(26, 60, a));
+    for (const st of this.stops) {
+      const d = Math.abs(s - st.s);
+      if (d > 96) continue;
+      const l = lat * st.side;
+      const both = st.kind === 'town';
+      if (l < 0 && !both) continue;
+      flat = Math.max(flat, (1 - ss(54, 92, d)) * (1 - ss(38, 62, both ? a : l)));
+    }
+    if (flat > 0) g += (y0 - 0.1 * ss(HALF, SHOULDER, a) - g) * flat;
     for (const br of this.bridges) {
-      const m = (br.s0 + br.s1) / 2;
       const w = (br.s1 - br.s0) / 2;
-      const d = Math.abs(s - m);
-      if (d < w + 40) g -= 7.5 * (1 - ss(w - 10, w + 40, d)) * (a > HALF ? 1 : 0.0);
+      const d = Math.abs(s - this.riverAt(br, lat));
+      if (d > w + 48) continue;
+      const t = y0 - 8.6 + 2.2 * ss(7, 14, d) + 6.1 * ss(14, w + 9, d);
+      let v = 1 - ss(w + 8, w + 46, d);
+      // o aterro da pista continua até a cabeceira
+      if (Math.abs(s - (br.s0 + br.s1) / 2) > w - 0.5) v *= ss(HALF + 0.9, SHOULDER + 7, a);
+      g += (t - g) * v;
     }
     return g;
   }
