@@ -3,7 +3,9 @@
  * docs/CONTA.md. Regra da guarda: id com conta só age com o passe dela; id antigo (v1.3.2, sem conta) segue
  * como sempre, até o aparelho dele abrir a versão nova.
  */
-import { AUTH_HEADER, AUTH_PARAM, SAVE_KEY_RE, SECRET_RE, DID_RE, type VaultItem } from '../shared/account';
+import { AUTH_HEADER, AUTH_PARAM, SAVE_KEY_RE, SECRET_RE, DID_RE, MAIN_KEY, type VaultItem } from '../shared/account';
+import { CATALOG_SKINS } from '../shared/catalog';
+import { productById } from '../src/config';
 import { accounts, importKey, readToken, type DevIn, type Fail, type Joined, type PushPrefs, type TokenData } from './account';
 import { adminHub } from './admin-hub';
 import { hub as friendsHub } from './friends';
@@ -17,6 +19,7 @@ import { ITEM_MAX, type Entitlements, type PushIn } from './vault';
 import { b64url, fromB64url, HttpError, json, PLAYER_ID_RE, readJson } from './util';
 
 const COOKIE = 'bwacc';
+const SKINS = new Set(CATALOG_SKINS.map((x) => x.id));
 const ipOf = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'local';
 
 /* ============================== passes ============================== */
@@ -157,15 +160,36 @@ function setCookie(url: URL, value: string, days = 400): string {
 /** Só a própria página pode usar o cookie (nada de outro site, nem do app nativo). */
 const sameSite = (req: Request, url: URL) => req.headers.get('origin') === url.origin;
 
-function opened(req: Request, url: URL, j: Joined, cred: { did: string; secret: string }, back = false): Response {
+function opened(req: Request, url: URL, j: Joined, cred: { did: string; secret: string }, back = false, more: Record<string, unknown> = {}): Response {
   const { aid: _aid, ...out } = j;
   remember(boundMem, j.pid, true);
-  return json(back ? { ...out, cred } : out, 200, sameSite(req, url) ? { 'set-cookie': setCookie(url, `${cred.did}.${cred.secret}`) } : {});
+  return json({ ...out, ...more, ...(back ? { cred } : {}) }, 200, sameSite(req, url) ? { 'set-cookie': setCookie(url, `${cred.did}.${cred.secret}`) } : {});
 }
 
 async function entitlements(env: Env, pid: string): Promise<Entitlements> {
   const [e, p] = await Promise.all([adminHub(env).entitlements(pid), getPlayer(env, pid)]);
   return { products: e.products, gems: e.gems, noAds: e.noAds, clubUntil: Math.max(e.subUntil, p?.clubUntil ?? 0) };
+}
+/**
+ * O que o app precisa ao entrar numa conta em aparelho novo: apelido, @ e, se a nuvem ainda não tem o save
+ * principal (resgate de quem usava a v1.3.2), um começo com o que o servidor sabe.
+ */
+async function welcome(env: Env, j: Joined): Promise<Record<string, unknown>> {
+  const p = await getPlayer(env, j.pid);
+  const out: Record<string, unknown> = { name: p?.name ?? '', handle: p?.handle ?? '' };
+  if (!p || (await vault(env, j.aid).heads()).some((h) => h.k === MAIN_KEY && !h.del)) return out;
+  const e = await entitlements(env, j.pid);
+  const items = e.products.filter((x) => x.startsWith('item:')).map((x) => x.slice(5));
+  const defs = e.products.map((x) => productById(x)).filter((d) => !!d);
+  const has = (id: string) => e.products.includes(id);
+  out.seed = {
+    coins: p.coins, gems: Math.min(p.gems, 5000 + e.gems), best: p.best, runs: p.runs,
+    ownedSkins: [...new Set(['bloop', 'custom', ...defs.flatMap((d) => (d.skin ? [d.skin] : [])), ...items.filter((x) => SKINS.has(x))])],
+    ownedTrails: [...new Set(['spark', ...defs.flatMap((d) => (d.trail ? [d.trail] : [])), ...items.filter((x) => !SKINS.has(x))])],
+    noAds: e.noAds || defs.some((d) => d.noAds), coinDoubler: defs.some((d) => d.coinDoubler), starter: has('starter_pack'), vip: has('vip_pack'),
+    club: { expires: e.clubUntil, lastRenewGrant: Date.now(), lastDrip: 0 },
+  };
+  return out;
 }
 const vault = (env: Env, aid: string) => env.VAULT.get(env.VAULT.idFromName(aid));
 
@@ -265,13 +289,13 @@ export async function handleAccount(req: Request, env: Env, url: URL): Promise<R
       const b = await readJson(req);
       const d = devIn(b);
       const r = await hub.recover(b.pics, d, ip);
-      return isFail(r) ? failed(r) : opened(req, url, r, d);
+      return isFail(r) ? failed(r) : opened(req, url, r, d, false, await welcome(env, r));
     }
     case 'POST /link/use': {
       const b = await readJson(req);
       const d = devIn(b);
       const r = await hub.useLink(b.pics ? { pics: b.pics } : { token: String(b.token ?? '') }, d, ip);
-      return isFail(r) ? failed(r) : opened(req, url, r, d);
+      return isFail(r) ? failed(r) : opened(req, url, r, d, false, await welcome(env, r));
     }
   }
 
