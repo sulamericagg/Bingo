@@ -1,0 +1,107 @@
+// Prova dos modelos DENTRO do Garimpo (1ª e 3ª pessoa, cavando/rodando), numa folha só.
+//   node scripts/dev/modelos-jogo.mjs <saida.png> [regex de cenas] [colunas]
+//   NIVEL=0..3 (padrão 3) · PORTA=5441 · URL=... usa um servidor já no ar
+// Passo a passo manual (sem depender da velocidade do navegador); imprime triângulos e desenhos.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [, , out, re = '.', cols = '3'] = process.argv;
+const port = process.env.PORTA ?? '5441';
+const tier = process.env.NIVEL ?? '3';
+const base = process.env.URL ?? `http://127.0.0.1:${port}/scripts/dev/garimpo.html`;
+const sv = process.env.URL ? null : spawn('npx', ['vite', '--port', port, '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore', detached: true });
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const W = 844;
+const H = 390;
+try {
+  const ctx = await b.newContext({ viewport: { width: W, height: H }, locale: 'pt-BR' });
+  await ctx.addInitScript((t) => { try { localStorage.setItem('bo-quality', t); } catch { /* ok */ } }, tier);
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => console.log('erro', e.message.slice(0, 300)));
+  p.on('console', (m) => (m.text().startsWith('clareira') ? console.log(m.text()) : 0) || m.type() === 'error' && !/Failed to load|net::|status of/.test(m.text()) && console.log('console', m.text().slice(0, 600)));
+  for (let i = 0; i < 60; i++) { try { await p.goto(base + '?debug'); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+  await p.waitForFunction(() => window.__garimpo, null, { timeout: 90000 });
+  await p.waitForTimeout(800);
+  await p.evaluate(async () => {
+    const g = window.__garimpo;
+    const mk = (kind, vol = 0) => ({ kind, x: 0, z: 0, yaw: 0, vol, gold: vol * 3 });
+    const s = { v: 1, seed: 12345, diff: 1, created: Date.now(), played: 0, money: 50000, stock: 200, sold: 0, plantVol: 0, plantGold: 0, machines: ['pickup', 'truck', 'excavator', 'dozer', 'heli'].map((k) => mk(k)), worker: { x: -1, z: -1, yaw: 0, vol: 0, gold: 0 }, driving: -1, upg: { shovel: 1, barrow: 1, plant: 0 }, bots: { drivers: 0, miners: 0 }, expert: false, rain: false, exportT: 1e9, fireT: 1e9, terrain: '', tips: ['k-pickup', 'k-truck', 'k-excavator', 'k-dozer', 'k-heli'] };
+    document.querySelectorAll('.sm-root,.stm,[data-ov]').forEach((e) => e.remove());
+    await g.start(0, s);
+    g.paused = true;
+    // área plana do pátio
+    const m = g.w.map;
+    window.__T = (k) => g.ms.find((q) => q.kind === k);
+    window.__put = (k, x, z, yaw) => { const q = window.__T(k); if (q.veh) { q.veh.place(x, z, yaw, g.w.T); q.sync(0); } else q.place(x, z, yaw, g.w); return q; };
+    window.__run = (n, ctl) => { const rd = g.hud.read.bind(g.hud); if (ctl) g.hud.read = (dt) => Object.assign(rd(dt), ctl); g.paused = false; for (let i = 0; i < n; i++) g.step(1 / 30); g.paused = true; if (ctl) delete g.hud.read; };
+    window.__view = (v) => { for (let i = 0; i < 3 && g.curView() !== v; i++) g.views.cycle(g.camCtx()); g.lookYaw = g.lookPitch = 0; g.camMode = 0; };
+    window.__sit = (k) => { if (g.cur !== g.worker) g.exit(); if (k) g.enter(window.__T(k)); g.snapCam(); };
+    window.__cam = (o) => { g.camOverride = o; g.camera(1, true); };
+    // em volta de uma máquina: [guinada relativa, altura, distância, altura do alvo]
+    window.__orb = (q, a, h, d, ty = 1) => { const P = q.pos; const y = q.yaw() + a; window.__cam([P.x + Math.sin(y) * d, P.y + h, P.z + Math.cos(y) * d, P.x, P.y + ty, P.z]); };
+    window.__draw = () => { g.w.scene.updateMatrixWorld(); g.w.T.flush(); g.r.info.autoReset = true; g.render(); const i = g.r.info.render; return [i.triangles, i.calls]; };
+    window.__m = m;
+    // clareira plana no acampamento, longe de prédio e árvore
+    let best = null;
+    for (let a = 0; a < 64; a++) for (let r = 0; r < 26; r += 2) {
+      const x = m.camp.x + Math.sin(a / 10.2) * r, z = m.camp.z + Math.cos(a / 10.2) * r;
+      let d = 99, lo = 1e9, hi = -1e9;
+      g.w.near(x, z, (c) => { d = Math.min(d, Math.hypot(c.x - x, c.z - z) - c.r); });
+      for (const h of [m.stock, m.plant, m.garage, ...m.houses]) if (h) d = Math.min(d, Math.hypot(h.x - x, h.z - z) - 5);
+      for (let q = 0; q < 8; q++) { const h = g.w.T.heightAt(x + Math.sin(q / 1.27) * 6, z + Math.cos(q / 1.27) * 6); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      const sc = Math.min(d, 9) - (hi - lo) * 8;
+      if (!best || sc > best.sc) best = { x, z, sc, d, v: hi - lo };
+    }
+    window.__P = best; console.log('clareira', JSON.stringify(best));
+    const y0 = m.mine;
+    // afasta as outras máquinas
+    ['pickup', 'truck', 'excavator', 'dozer', 'heli'].forEach((k, i) => window.__put(k, y0.x - 9 + i * 5, y0.z - 6 + (i % 2) * 9, 0));
+    window.__run(20);
+  });
+  const S = {
+    'esc-cava': `const e=__T('excavator'); __put('excavator',__m.mine.x,__m.mine.z,0.6); __sit('excavator'); __view('tp'); __run(30); __run(115,{drive:false,act:true}); __orb(e,0.9,3.6,11,0.9);`,
+    'esc-cheia': `const e=__T('excavator'); __run(75,{drive:false,act:true}); __orb(e,-0.75,3,10.5,1.4);`,
+    'esc-3p': `const e=__T('excavator'); g.camOverride=null; __view('tp'); __run(6); g.snapCam();`,
+    'esc-1p': `const e=__T('excavator'); g.camOverride=null; __view('fp'); __run(40,{drive:false,act:true}); g.snapCam();`,
+    'esc-anda': `__view('tp'); __run(60,{drive:true,gas:1,my:-1}); __orb(__T('excavator'),1.2,1.4,7.5,0.4);`,
+    'car-1p': `__sit(null); g.camOverride=null; g.worker.place(__P.x,__P.z,0.5,g.w); __view('fp'); g.worker.cargo.vol=0; __run(30); g.snapCam(); __run(10);`,
+    'car-1p-meio': `g.worker.cargo.vol=g.worker.cargo.cap*.5; __run(12);`,
+    'car-1p-cheio': `g.worker.cargo.vol=g.worker.cargo.cap; __run(25,{my:-1});`,
+    'car-1p-despeja': `__run(9,{act2:true});`,
+    'car-3p': `g.worker.cargo.vol=g.worker.cargo.cap*.9; __view('tp'); __run(20,{my:-1}); g.snapCam();`,
+    'car-lado': `__view('tp'); __run(2); const w=g.worker,P=w.pos,y=w.group.rotation.y; __cam([P.x+Math.sin(y+1.2)*3.6,P.y+1.7,P.z+Math.cos(y+1.2)*3.6,P.x+Math.sin(y)*1.1,P.y+.6,P.z+Math.cos(y)*1.1]);`,
+    'car-chao': `g.worker.dropBarrow(); __run(3); const w=g.worker; __cam([w.bx+2.6,w.pos.y+1.6,w.bz+1.4,w.bx,w.pos.y+.4,w.bz-.3]);`,
+    'cam-3p': `if(!g.worker.held)g.worker.callBarrow(g.w); const t=__T('truck'); __put('truck',__P.x,__P.z,2.2); t.cargo.vol=7; __sit('truck'); g.camOverride=null; __view('tp'); __run(45,{gas:.8,mx:.3}); g.snapCam();`,
+    'cam-lado': `__orb(__T('truck'),0.75,2.6,12,1.2);`,
+    'cam-despeja': `__run(55,{act2:true}); __orb(__T('truck'),2.3,3.4,13,1.4);`,
+    'cam-1p': `g.camOverride=null; const t=__T('truck'); t.raise=false; t.tilt=0; __view('fp'); __run(6); g.snapCam();`,
+    'pic-3p': `const t=__T('pickup'); __put('pickup',__P.x,__P.z,2.2); __put('truck',__m.mine.x-30,__m.mine.z+10,2.2); t.cargo.vol=.6; __sit('pickup'); g.camOverride=null; __view('tp'); __run(40,{gas:.8,mx:.4}); g.snapCam();`,
+    'pic-lado': `__orb(__T('pickup'),0.7,1.7,7.5,0.5);`,
+    'pic-1p': `g.camOverride=null; __view('fp'); __run(4); g.snapCam();`,
+    'tra-3p': `const t=__T('dozer'); __put('dozer',__m.mine.x+5,__m.mine.z-4,2.4); __sit('dozer'); g.camOverride=null; __view('tp'); t.lift=-.12; __run(100,{gas:1}); g.snapCam();`,
+    'tra-lado': `__orb(__T('dozer'),0.8,2.4,9,0.7);`,
+    'tra-1p': `g.camOverride=null; __view('fp'); __run(4); g.snapCam();`,
+    'hel-chao': `const h=__T('heli'); __sit('heli'); __orb(h,0.7,1.6,11,1.2);`,
+    'hel-voa': `const h=__T('heli'); g.camOverride=null; __run(110,{up:true}); __run(40,{my:-1}); __orb(h,0.8,-1.5,15,0);`,
+    'hel-3p': `g.camOverride=null; __run(5); g.snapCam();`,
+    'lav': `const P=g.w.plant.root.position; __sit(null); __cam([P.x+11,P.y+6,P.z+13,P.x,P.y+1,P.z]);`,
+    'gar': `const q=__m.garage; const y=g.w.T.heightAt(q.x,q.z); __cam([q.x+9,y+3.6,q.z+14,q.x,y+1.8,q.z]);`,
+    'casa': `const q=__m.houses[0]; const y=g.w.T.heightAt(q.x,q.z); __cam([q.x+Math.sin(q.rot+.6)*9.5,y+3,q.z+Math.cos(q.rot+.6)*9.5,q.x,y+1.8,q.z]);`,
+  };
+  const im = [];
+  for (const [id, js] of Object.entries(S)) {
+    if (!new RegExp(re).test(id)) continue;
+    const r = await p.evaluate((js) => { try { const g = window.__garimpo; new Function('g', js)(g); return { i: window.__draw() }; } catch (e) { return { err: String(e.stack || e).slice(0, 500) }; } }, js);
+    if (r.err) { console.log(id, r.err); continue; }
+    console.log(id, 'tris', r.i[0], 'desenhos', r.i[1]);
+    await p.evaluate(() => { const g = window.__garimpo; window.__raf = window.__raf || g.r; g.render(); });
+    im.push([`${id} · N${tier} · ${Math.round(r.i[0] / 1000)}k · ${r.i[1]}`, (await p.screenshot({ type: 'jpeg', quality: 90 })).toString('base64')]);
+  }
+  const q = await b.newPage({ viewport: { width: 640 * +cols, height: 300 } });
+  await q.setContent(`<style>body{margin:0;background:#111;display:grid;grid-template-columns:repeat(${cols},1fr);font:600 16px sans-serif;color:#fff}div{position:relative}img{width:100%;display:block}b{position:absolute;left:8px;bottom:6px;text-shadow:0 1px 3px #000}</style>` + im.map(([n, u]) => `<div><img src="data:image/jpeg;base64,${u}"><b>${n}</b></div>`).join(''));
+  await q.waitForTimeout(500);
+  await q.screenshot({ path: out, fullPage: true });
+} finally {
+  await b.close();
+  if (sv) try { process.kill(-sv.pid); } catch { /* já saiu */ }
+}
