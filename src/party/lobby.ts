@@ -25,13 +25,13 @@ const pose: PlayerPose = { t: 0, blink: 0, lookX: 0.15, lookY: 0.1, sx: 1, sy: 1
 
 function drawBloop(cv: HTMLCanvasElement, skin: string, avatar?: unknown): void {
   const d = Math.min(2, window.devicePixelRatio || 1);
-  cv.width = cv.height = 64 * d;
+  cv.width = cv.height = 192 * d; // grande: no lobby deitado o Bloop fica em pé no centro da cena
   const c = cv.getContext('2d')!;
-  c.scale(d, d);
-  c.translate(32, 36);
+  c.scale(3 * d, 3 * d);
+  c.translate(32, 38); // folga em cima para o brilho da antena não cortar
   try {
-    if (skin === 'custom' && avatar && typeof avatar === 'object') drawAvatar(c, avatar as AvatarData, 21, pose);
-    else drawPlayer(c, SKINS.find((s) => s.id === skin && s.id !== 'custom') ?? SKINS[0], 21, pose);
+    if (skin === 'custom' && avatar && typeof avatar === 'object') drawAvatar(c, avatar as AvatarData, 19.5, pose);
+    else drawPlayer(c, SKINS.find((s) => s.id === skin && s.id !== 'custom') ?? SKINS[0], 19.5, pose);
   } catch {
     /* skin desconhecida */
   }
@@ -128,7 +128,7 @@ function render(): void {
     el.dataset.id = m.id;
     el.setAttribute('aria-label', m.handle ? '@' + m.handle : m.name);
     el.innerHTML = `<span class="pl-bub"></span><span class="pl-fig"><canvas></canvas></span><b class="pl-tag"></b>${v && v.leader === m.id ? '<i class="pl-crown">♛</i>' : ''}${m.ready ? '<i class="pl-ok">✓</i>' : ''}`;
-    (el.querySelector('.pl-tag') as HTMLElement).textContent = m.id === myId ? t('sq.you', 'Você') : m.handle ? '@' + m.handle : m.name;
+    (el.querySelector('.pl-tag') as HTMLElement).textContent = m.id === myId ? displayName() || t('sq.you', 'Você') : m.handle ? '@' + m.handle : m.name;
     drawBloop(el.querySelector('canvas')!, m.id === myId ? save.skin : m.skin, m.id === myId ? (save.skin === 'custom' ? save.avatar : undefined) : m.avatar);
     el.style.setProperty('--d', String(Math.random() * 1.6));
     el.onclick = () => {
@@ -176,7 +176,7 @@ export function mountLobby(): void {
   root.id = 'pl-lobby';
   root.className = 'pl-lobby';
   root.innerHTML = `<div class="pl-slots"></div><div class="pl-side" hidden><button class="pl-readybtn"></button><span class="pl-count"></span><button class="pl-chatbtn" aria-label="Chat"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5h16v10H9l-4 4v-4H4z" fill="currentColor"/></svg><em class="pl-unread" hidden></em></button></div>`;
-  menu.insertBefore(root, nav);
+  document.getElementById('hub-dots')!.after(root); // a barra de painéis muda de lugar quando deita
   const side = root.querySelector('.pl-side') as HTMLElement;
   side.querySelector('.pl-readybtn')!.addEventListener('click', () => {
     const v = squad();

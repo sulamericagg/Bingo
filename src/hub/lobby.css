@@ -1,0 +1,92 @@
+/* LOBBY deitado (src/hub/lobby.ts). Tudo em função de --k (altura da tela / 400) e --lh (altura útil sem anúncio). */
+.lb-photo, .lb-more, .lb-shelves { display: none; }
+#menu.hub.lb { display: block; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; --in-l: max(12px, var(--edge-l, 0px)); --in-r: max(12px, var(--edge-r, 0px)); }
+#menu.hub.lb:not(.on) { display: none; }
+#menu.hub.lb::-webkit-scrollbar { display: none; }
+
+/* cena de fundo: fica parada enquanto as fileiras sobem */
+#menu.lb .hub-bg { position: sticky; inset: 0 auto auto 0; height: var(--mh); margin-bottom: calc(var(--mh) * -1); }
+#menu.lb .hub-blob { display: none; }
+#menu.lb .hub-bg::after { background: linear-gradient(180deg, rgba(8, 4, 24, .62) 0, rgba(8, 4, 24, 0) 26%, rgba(8, 4, 24, 0) 58%, rgba(8, 4, 24, .72) 100%), linear-gradient(90deg, rgba(8, 4, 24, .45), rgba(8, 4, 24, 0) 24%, rgba(8, 4, 24, 0) 62%, rgba(8, 4, 24, .5)); mask-image: none; -webkit-mask-image: none; }
+#menu.lb.lb-down .hub-bg::after { background-color: rgba(8, 4, 24, .6); }
+#menu.lb .lb-photo { display: block; position: absolute; inset: 0; }
+.lb-photo i { position: absolute; inset: -2%; background: center 40% / cover no-repeat; opacity: 0; transition: opacity .6s; }
+.lb-photo i.in { opacity: 1; }
+.lb-photo i.plain { background: radial-gradient(60% 90% at 50% 100%, color-mix(in srgb, var(--hub-accent) 45%, transparent), transparent 70%), linear-gradient(180deg, var(--hub-bg2), var(--hub-bg1) 72%, var(--hub-bg2) 72.4%, var(--hub-bg1) 130%); }
+
+/* barra de cima: perfil, abas, moedas */
+#menu.lb .hub-top { position: sticky; top: 0; z-index: 6; gap: calc(6px * var(--k)); height: calc(52px * var(--k)); padding: 0 var(--in-r) 0 var(--in-l); }
+#menu.lb .hub-who, #menu.lb .hub-brand { display: none; }
+#menu.lb .hub-profile { padding: 2px; }
+#menu.lb .hub-pill { font-size: calc(13px * var(--k)); padding: calc(4px * var(--k)) calc(9px * var(--k)); min-height: calc(32px * var(--k)); }
+#menu.lb .hub-gear, #menu.lb .bl-btn { width: calc(38px * var(--k)); height: calc(38px * var(--k)); flex: none; }
+#menu.lb .spacer { flex: 0 0 4px; }
+#menu.lb .hub-nav { position: relative; flex: 1 1 0; min-width: 0; width: auto; max-width: none; margin: 0; padding: 0 4px; height: 100%; display: flex; align-items: stretch; gap: 0; justify-content: flex-start; overflow-x: auto; background: none; border: 0; border-radius: 0; box-shadow: none; }
+#menu.lb .hub-nav::before { display: none; }
+#menu.lb .hn-item { flex: none; min-width: 0; width: auto; height: 100%; padding: 0 calc(6px * var(--k)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 0; }
+#menu.lb .hn-ico, #menu.lb .hn-ico .ico { width: calc(22px * var(--k)); height: calc(22px * var(--k)); animation: none; }
+#menu.lb .hn-lbl { font-size: calc(11px * var(--k)); font-weight: 700; line-height: 1.1; max-width: none; overflow: visible; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+#menu.lb .hn-item .badge { top: calc(3px * var(--k)); right: 2px; left: auto; transform: none; font-size: calc(9px * var(--k)); padding: 1px 4px; min-width: 0; }
+
+/* coluna da esquerda: diário, missões, correio... só ícone */
+#menu.lb .hub-quick { position: absolute; z-index: 3; left: var(--in-l); top: calc(58px * var(--k)); padding: 0; display: block; }
+#menu.lb .hub-qbtns { display: grid; grid-auto-flow: row; gap: calc(5px * var(--k)); }
+#menu.lb .qb { width: calc(46px * var(--k)); }
+#menu.lb .qb .plate { width: calc(36px * var(--k)); height: calc(36px * var(--k)); }
+#menu.lb .qb small { font-size: calc(10px * var(--k)); line-height: 1.1; text-shadow: 0 1px 3px #000; max-width: none; overflow: visible; text-overflow: clip; }
+#menu.lb .hub-offer { position: absolute; left: calc(58px * var(--k)); top: 0; transform: scale(.86); transform-origin: 0 0; }
+#menu.lb .hub-offer.starter-chip:not(.hidden) ~ .hub-offer { top: calc(48px * var(--k)); }
+
+/* o Bloop e a turma no centro */
+#menu.lb .pl-lobby, #menu.lb .pl-lobby.solo { display: flex; position: absolute !important; z-index: 2 !important; left: calc(110px * var(--k)); right: calc(286px * var(--k) + var(--in-r)); top: 0; bottom: auto; height: calc(210px * var(--k)); margin: 0; transform: translateY(calc(var(--lh) - 246px * var(--k))); gap: 8px; align-items: flex-end; }
+#menu.lb .pl-slots { gap: calc(6px * var(--k)); }
+#menu.lb .pl-slot { width: calc(92px * var(--k)); height: calc(132px * var(--k)); }
+#menu.lb .pl-slot.me { width: calc(150px * var(--k)); height: calc(196px * var(--k)); }
+#menu.lb .pl-fig, #menu.lb .pl-fig canvas { width: calc(92px * var(--k)); height: calc(92px * var(--k)); }
+#menu.lb .pl-slot.me .pl-fig, #menu.lb .pl-slot.me .pl-fig canvas { width: calc(158px * var(--k)); height: calc(158px * var(--k)); }
+#menu.lb .pl-slot::before { display: block; bottom: calc(18px * var(--k)); width: 74%; height: calc(18px * var(--k)); margin: 0; left: 13%; background: radial-gradient(closest-side, rgba(0, 0, 0, .55), transparent); }
+#menu.lb .pl-add::before { display: none; }
+#menu.lb .pl-tag, #menu.lb .pl-add .pl-tag { max-width: calc(130px * var(--k)); font-size: calc(12px * var(--k)); padding: 2px 9px; }
+#menu.lb .pl-add .pl-plus { width: calc(48px * var(--k)); height: calc(48px * var(--k)); }
+#menu.lb .pl-bub { top: auto; bottom: calc(100% - 26px); }
+
+/* jogo escolhido + JOGAR no canto */
+#menu.lb .hub-stage { position: absolute; z-index: 3; right: var(--in-r); bottom: auto; left: auto; top: 0; width: calc(270px * var(--k)); height: auto; min-height: 0; margin: 0; display: block; transform: translateY(calc(var(--lh) - 52px * var(--k) - 100%)); }
+#menu.lb .hub-viewport { overflow: visible; height: auto; position: static; }
+#menu.lb .hub-track { display: block; transform: none !important; height: auto; }
+#menu.lb .hub-card { display: none; }
+#menu.lb .hub-card.active { display: block; width: 100%; height: auto; max-height: none; margin: 0; padding: 0; transform: none; opacity: 1; background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible; contain: none; }
+#menu.lb .hub-card.active::before, #menu.lb .hub-card.active::after { display: none; }
+#menu.lb .hc-show { display: none; }
+#menu.lb .hc-body { padding: 0; text-align: left; }
+#menu.lb .hc-title { font-size: calc(25px * var(--k)); line-height: 1.05; text-align: left; text-wrap: balance; margin: 0 calc(74px * var(--k)) 0 0; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .6)); }
+#menu.lb .hc-tag { display: block; margin: 3px 0 0; font-size: calc(12.5px * var(--k)); line-height: 1.25; text-align: left; color: #fff; text-shadow: 0 1px 4px #000; white-space: normal; text-wrap: balance; overflow: visible; max-width: none; }
+#menu.lb .hc-best { margin: 4px 0 0; }
+#menu.lb .hub-play { width: 100%; margin: calc(8px * var(--k)) 0 0; min-height: calc(54px * var(--k)); font-size: calc(24px * var(--k)); border-radius: calc(14px * var(--k)); }
+#menu.lb .hub-arrow { width: calc(34px * var(--k)); height: calc(34px * var(--k)); top: 0; bottom: auto; transform: none; }
+#menu.lb .hub-arrow.prev { left: auto; right: calc(38px * var(--k)); }
+#menu.lb .hub-arrow.next { right: 0; }
+#menu.lb .hub-dots { display: none; }
+
+/* descer: todos os jogos */
+#menu.lb .lb-more { display: flex; position: absolute; z-index: 4; left: 50%; top: calc(var(--lh) - 34px * var(--k)); transform: translateX(-50%); align-items: center; gap: 6px; height: calc(30px * var(--k)); padding: 0 16px; border: 0; background: none; color: #fff; font: 700 calc(14px * var(--k)) var(--font, Fredoka, system-ui, sans-serif); text-shadow: 0 1px 4px #000; transition: opacity .2s; }
+.lb-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+#menu.lb.lb-down .lb-more { opacity: 0; pointer-events: none; }
+#menu.lb .lb-shelves { display: block; position: relative; z-index: 3; margin-top: calc(var(--lh) - 52px * var(--k)); padding: calc(6px * var(--k)) 0 calc(24px * var(--k)); }
+.lb-row h3 { margin: calc(12px * var(--k)) var(--in-r) calc(7px * var(--k)) var(--in-l); font-size: calc(17px * var(--k)); font-weight: 700; color: #fff; text-shadow: 0 1px 4px #000; text-align: left; }
+.lb-cards { display: flex; gap: calc(10px * var(--k)); overflow-x: auto; padding: 4px var(--in-r) 6px var(--in-l); scrollbar-width: none; scroll-snap-type: x proximity; }
+.lb-cards::-webkit-scrollbar { display: none; }
+.lb-card { position: relative; flex: none; width: calc(196px * var(--k)); aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: calc(12px * var(--k)); overflow: hidden; scroll-snap-align: start; scroll-margin-left: var(--in-l); background: linear-gradient(160deg, var(--c1), var(--c2)); box-shadow: 0 6px 16px rgba(0, 0, 0, .4); transition: transform .12s; }
+.lb-card:active { transform: scale(.96); }
+.lb-card.on { outline: 3px solid #fff; outline-offset: 1px; }
+.lb-art, .lb-art img, .lb-art canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.lb-card::after { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(180deg, transparent, rgba(6, 3, 20, .85)); }
+.lb-card b { position: absolute; z-index: 1; left: 10px; right: 10px; bottom: 7px; text-align: left; color: #fff; font-size: calc(14.5px * var(--k)); line-height: 1.1; text-shadow: 0 1px 3px #000; }
+.lb-card em { position: absolute; z-index: 1; right: 7px; top: 7px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: #1fb765; color: #fff; }
+
+/* descendo: o palco some e a barra ganha fundo, para nada passar por trás das abas */
+#menu.lb .hub-stage, #menu.lb .pl-lobby, #menu.lb .hub-quick { transition: opacity .18s; }
+#menu.lb.lb-down .hub-stage, #menu.lb.lb-down .pl-lobby, #menu.lb.lb-down .hub-quick { opacity: 0; pointer-events: none; visibility: hidden; }
+#menu.lb.lb-down .hub-top { background: linear-gradient(180deg, rgba(8, 4, 24, .96) 70%, rgba(8, 4, 24, 0)); }
+#menu.lb .hn-item .badge.txt { top: 0; right: calc(-2px * var(--k)); font-size: calc(7.5px * var(--k)); padding: 1px 4px; border-width: 1px; }
+#menu.lb .hub-nav.more::after { display: none; }
