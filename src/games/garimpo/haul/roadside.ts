@@ -573,6 +573,31 @@ export class Green {
       _c.setRGB(v, v, v * 0.95);
       ids.push(F.field.add(id, _m, _c));
     }
+    // beira da pista (o que passa perto da câmera): tufo na emenda da terra com o capim, pedra solta e cascalho
+    const E = Math.round((L / 160) * [150, 210, 260, 320][T]);
+    for (let i = 0; i < E; i++) {
+      const s = s0 + R() * L;
+      const g = R();
+      const pick = R();
+      const sz = R();
+      const turn = R() * 60;
+      const lat = (R() < 0.5 ? 1 : -1) * (7.7 + g * g * 9);
+      const a = Math.abs(lat);
+      const y = ok(s, lat, 0.3);
+      if (y === null) continue;
+      const x = O[0] + Math.cos(O[3]) * lat;
+      const z = O[2] - Math.sin(O[3]) * lat;
+      // em moitas: o ruído junta os tufos em vez de espalhar por igual
+      const n = vnoise2(x / 5.5, z / 5.5, 11);
+      const rock = pick < 0.24;
+      if (!rock && (a < 8.3 || n < 0.42)) continue;
+      const id = rock ? this.rocks[i & 1] : this.low[1 + (i & 1)];
+      const sc = rock ? 0.09 + sz * sz * 0.26 : 0.42 + sz * 0.5;
+      _m.compose(_p.set(x, y - (rock ? 0.15 * sc : 0.05), z), _q.setFromAxisAngle(UP, turn), _s.set(sc, sc * (0.75 + n * 0.5), sc));
+      const v = 0.75 + sz * 0.4;
+      _c.setRGB(v * (rock ? 1.12 : 1), v, v * 0.88);
+      ids.push(F.field.add(id, _m, _c));
+    }
     return ids;
   }
   drop(ids: number[]): void {

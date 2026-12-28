@@ -31,7 +31,7 @@ import { DESTS, RIG_TANK, type Trip } from './freight';
 import { type CargoKit, type Env, jobOf, makeKit } from './cargo';
 import { drawMap } from '../models/cockpit';
 import type { TrailerParts } from '../models/trailers';
-import { buildPump, buildShop, buildSign } from './models';
+import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from './models';
 import { buildTraffic, type Car } from './cars';
 import { chunkGeo, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial } from './ground';
 import { Green, powerline, signs, structures } from './roadside';
@@ -435,13 +435,27 @@ export class Highway {
       hs.position.y += LAMP_H * 1.42;
     };
     if (st.kind === 'station') {
-      at(HALF + 12, 0, buildPump(), Math.PI / 2);
-      at(HALF + 23, 18, buildShop(0xf3efe6, 0x2fa84a), side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      const face = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      // duas ilhas sob coberturas encostadas, loja comprida, borracharia, totem e gente abastecendo
+      at(HALF + 12, -4.55, buildPump(), Math.PI / 2 + Math.PI / 2);
+      at(HALF + 12, 4.55, buildPump(), Math.PI / 2 + Math.PI / 2);
+      const shop = buildShop(0xf3efe6, 0x2fa84a);
+      shop.scale.setScalar(1.25);
+      at(HALF + 25, -2, shop, face);
+      at(HALF + 24, 17, buildShop(0xe8c27a, 0xd23a2a), face);
+      at(HALF + 19.5, 24, buildClutter(), face);
+      at(HALF + 18.5, -10, buildClutter(), face + 0.3);
+      at(HALF + 3.2, -17, buildTotem(t('gb.haul.sign.station', 'Posto')), 0);
+      if (this.host.tier >= 1 || st.s % 2 < 1) at(HALF + 9.3, 4.4, buildTraffic(1).root, 0.03);
+      at(HALF + 15.2, 27, buildTraffic(3).root, 2.7);
+      if (this.host.tier >= 1) at(HALF + 17.6, -17, buildTraffic(2).root, face - 0.2);
       lamp(HALF + 3, -25);
       lamp(HALF + 3, 25);
     } else if (st.kind === 'rest') {
       at(HALF + 20, 0, buildShop(0xe8c27a, 0xd23a2a), side > 0 ? -Math.PI / 2 : Math.PI / 2);
-      at(HALF + 12, 30, buildPump(), Math.PI / 2);
+      at(HALF + 12, 30, buildPump(), Math.PI);
+      at(HALF + 15.4, -9, buildClutter(), side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      at(HALF + 15, 13, buildTraffic(2).root, 2.9);
       lamp(HALF + 3, -30);
       lamp(HALF + 3, 0);
       lamp(HALF + 3, 30);
@@ -999,7 +1013,7 @@ export class Highway {
   private drawn = 0;
   render(r: THREE.WebGLRenderer, W: number, H: number): void {
     this.camera.aspect = W / H;
-    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 64 : 58;
+    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 66 : 58;
     this.camera.near = this.inCab ? 0.1 : 0.5;
     this.camera.far = 1500;
     this.camera.updateProjectionMatrix();
@@ -1012,8 +1026,8 @@ export class Highway {
     u.uWet.value += (Math.min(1, weather.rain * 1.4) - u.uWet.value) * Math.min(1, dt * (weather.rain > 0.1 ? 0.5 : 0.06));
     u.uSkyC.value.copy(this.gfx.sky.light.fogColor);
     syncWater(this.waterMat, this.gfx.sky, gfxTime.value);
+    if (this.inCab) this.kit.truck.cockpit.mirrorPass(r, this.scene, this.host.tier);
     this.atmos.render(dt);
-    void r;
   }
   private get gfx(): Environment {
     return this.atmos.env;

@@ -58,6 +58,60 @@ export function buildPump(): THREE.Group {
   }, 60, 0.12);
 }
 
+/** pátio do posto: segunda ilha, totem, loja de conveniência, borracharia, tambores, pneus e calota de óleo */
+export function buildTotem(name: string): THREE.Group {
+  const g = part((b) => {
+    b.use(S.concrete, 0xa39d90).box(2.2, 0.4, 1.0, 0, 0.1, 0, 0.05);
+    b.use(S.paint, 0xf1efe8).box(0.34, 9.2, 0.34, -0.75, 4.6, 0, 0.04).box(0.34, 9.2, 0.34, 0.75, 4.6, 0, 0.04);
+    b.use(S.paint, 0x1f8a48).box(3.4, 1.5, 0.5, 0, 8.6, 0, 0.12).box(2.7, 0.18, 0.44, 0, 5.05, 0, 0.03);
+    b.use(S.paint, 0xf2b20f).box(3.44, 0.14, 0.52, 0, 7.72, 0, 0.03);
+    b.use(S.plastic, 0x16181a).box(2.5, 2.2, 0.4, 0, 6.4, 0, 0.05);
+    for (const s of [1, -1]) for (let i = 0; i < 3; i++) {
+      b.light([0xffe08a, 0x9ff0b8, 0x9fd8ff][i], 0.7).box(0.9, 0.36, 0.02, 0.6, 7.1 - i * 0.68, s * 0.205, 0.006);
+      b.use(S.paint, 0xf1efe8).box(0.95, 0.12, 0.02, -0.55, 7.1 - i * 0.68, s * 0.205, 0.006);
+    }
+  }, 70, 0.1);
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 220;
+  const x = cv.getContext('2d')!;
+  x.fillStyle = '#1f8a48';
+  x.fillRect(0, 0, 512, 220);
+  x.fillStyle = '#fff6dc';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.font = '700 128px Fredoka, system-ui, sans-serif';
+  x.fillText(name, 256, 116, 470);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35 });
+  for (const s of [1, -1]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.29), mat);
+    m.position.set(0, 8.62, s * 0.256);
+    if (s < 0) m.rotation.y = Math.PI;
+    m.userData.own = true;
+    g.add(m);
+  }
+  return g;
+}
+/** borracharia e tralha do pátio: pilhas de pneus, tambores, compressor, engradados */
+export function buildClutter(): THREE.Group {
+  return part((b) => {
+    const tyre = (x: number, y: number, z: number, r = 0.5) => b.use(S.rubber, 0x1b1b1c).lathe([[r * 0.56, 0], [r * 0.9, 0.0], [r, 0.06], [r, 0.2], [r * 0.9, 0.26], [r * 0.56, 0.26], [r * 0.52, 0.13], [r * 0.56, 0]], 'y', x, y, z, 22);
+    for (let i = 0; i < 5; i++) tyre(Math.sin(i * 2) * 0.03, i * 0.265, Math.cos(i * 3) * 0.03);
+    for (let i = 0; i < 3; i++) tyre(1.15 + Math.sin(i) * 0.03, i * 0.265, 0.1, 0.46);
+    tyre(0.6, 0, 1.05, 0.48);
+    const drum = (x: number, z: number, c: number) => b.use(S.paint, c).lathe([[0, 0], [0.29, 0], [0.3, 0.02], [0.29, 0.28], [0.305, 0.3], [0.29, 0.32], [0.29, 0.58], [0.305, 0.6], [0.29, 0.62], [0.29, 0.86], [0.3, 0.88], [0.27, 0.88], [0.27, 0.86], [0, 0.86]], 'y', x, 0, z, 20);
+    drum(2.5, 0, 0x2a5f9e);
+    drum(3.15, 0.1, 0xc4231c);
+    drum(2.8, 0.62, 0x2a5f9e);
+    b.use(S.paint, 0xe07a2a).lathe([[0, 0], [0.22, 0.03], [0.27, 0.12], [0.27, 1.0], [0.22, 1.09], [0, 1.12]], 'x', 4.0, 0.55, 0.1, 18);
+    b.use(S.steel, 0x3a3d40).box(0.4, 0.34, 0.3, 4.5, 0.98, 0.1, 0.04);
+    b.use(S.wood, 0x9a7446);
+    for (let k = 0; k < 2; k++) for (let i = 0; i < 4; i++) b.box(0.8, 0.09, 0.03, -1.5 + k * 0.1, 0.08 + i * 0.13 + k * 0.56, 0.3, 0.006).box(0.8, 0.09, 0.03, -1.5 + k * 0.1, 0.08 + i * 0.13 + k * 0.56, -0.2, 0.006).box(0.03, 0.09, 0.5, -1.9 + k * 0.1, 0.08 + i * 0.13 + k * 0.56, 0.05, 0.006).box(0.03, 0.09, 0.5, -1.1 + k * 0.1, 0.08 + i * 0.13 + k * 0.56, 0.05, 0.006);
+  }, 50, 0.12);
+}
+
 /** casa de parada/cidade: parede rebocada com barra, telhado de barro em duas águas, varanda e letreiro */
 export function buildShop(col: number, sign: number): THREE.Group {
   return part((b) => {
