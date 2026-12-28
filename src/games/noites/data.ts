@@ -19,6 +19,9 @@ export const CAMP_R = 13; // clareira sem árvores
 export const BENCH_POS: [number, number] = [5.5, -3.5];
 /** baú do acampamento (estoque) */
 export const CHEST_POS: [number, number] = [-5.2, -3.2];
+/** troncos de sentar em volta da fogueira */
+export const SEATS = 3;
+export const SEAT_R = 2.7;
 export const MAX_PLAYERS = 4;
 /** espaços da mochila sem saco (além da barra de 6) */
 export const BAG_BASE = 4;

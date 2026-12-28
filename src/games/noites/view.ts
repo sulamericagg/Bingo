@@ -5,10 +5,13 @@
  * ============================================================ */
 import { RescueView } from './rescueview';
 import * as THREE from 'three';
+import { Campfire } from '../../3d/common/campfire';
+import { grainMat } from '../../3d/common/grain';
+import { HoverHighlight } from '../../3d/common/interact/highlight';
 import type { Tier } from '../../core/quality';
 import { Particles } from '../../3d/common/particles';
 import { SKINS } from '../../game/skins';
-import { BENCH_POS, CDEFS, CHEST_POS, CK, DAY_LEN, DUSK, FIRE_LV, FIRE_MAX_LV, ITEM, WORLD_R, CAMP_R, TAU } from './data';
+import { BENCH_POS, CDEFS, CHEST_POS, SEATS, SEAT_R, CK, DAY_LEN, DUSK, FIRE_LV, FIRE_MAX_LV, ITEM, WORLD_R, CAMP_R, TAU } from './data';
 import { heldKind } from './items';
 import { LootView } from './lootview';
 import { FpView } from './fpview';
@@ -21,14 +24,13 @@ import { BuildView } from './build/view'; // BUILD
 // PAPER: Bloops 2D de papel (src/3d/paper) — opção "Personagem 2D" + chave PAPER_GAMES.noites
 import { PaperChar, mySpec, npcSpec, paperOn, specOf, type PaperTool } from '../../3d/paper';
 import { squad } from '../../party/squad';
-import { BlobShadows, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, natureQ, type GrassSource } from '../../3d/nature';
+import { BlobShadows, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, setNaturePush, natureQ, type GrassSource } from '../../3d/nature';
 import {
   G,
   PB,
   benchGeo,
   bloopModel,
   chestGeo,
-  fireBaseGeo,
   glowMat,
   glowTex,
   hatMesh,
@@ -65,11 +67,31 @@ function vq(tier: Tier): VQ {
   ][tier];
 }
 
+const _box = new THREE.Box3();
+let RT: THREE.CanvasTexture | null = null;
+/** anel macio de destaque (some nas beiradas em vez de cortar) */
+function ringTex(): THREE.CanvasTexture {
+  if (RT) return RT;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const c = cv.getContext('2d')!;
+  const g = c.createRadialGradient(64, 64, 36, 64, 64, 63);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.55, 'rgba(255,255,255,.28)');
+  g.addColorStop(0.74, 'rgba(255,255,255,1)');
+  g.addColorStop(0.84, 'rgba(255,255,255,1)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  return (RT = new THREE.CanvasTexture(cv));
+}
 export interface Focus {
   x: number;
   z: number;
   r: number;
   col?: string;
+  /** contorno pequeno num pedaço do alvo (o banco da máquina, a caçamba) em vez do anel no chão */
+  box?: { x: number; y: number; z: number; s: [number, number, number]; yaw: number };
 }
 export interface Ghost {
   id: string;
@@ -215,13 +237,15 @@ export class View {
   private nodes: THREE.InstancedMesh[] = [];
   private chests: THREE.InstancedMesh[] = [];
   private flames: THREE.Mesh[] = [];
-  private fireBase: THREE.Mesh;
+  private woodMat = grainMat('wood');
+  private fireBase: Campfire;
   private fireKey = '';
   private bench: THREE.Mesh;
   private benchLv = -1;
   private ring: THREE.Mesh;
   private decals: THREE.InstancedMesh;
   private focusRing: THREE.Mesh;
+  private focusBox: HoverHighlight;
   private ghost: THREE.Group = new THREE.Group();
   private ghostId = '';
   private ghostMat = new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: 0.5, depthWrite: false });
@@ -379,14 +403,16 @@ export class View {
     }
     // grama de lâminas na GPU (nível Mínimo: só o chão texturizado) + sombras de contato
     const nq = natureQ(tier);
-    this.grass = new GrassField(sc, this.grassSrc, nq.grass, { width: 1.7, height: 1.1 });
+    this.grass = new GrassField(sc, this.grassSrc, nq.grass, { width: 1.1, height: 0.95 });
+    // o capim fecha em volta do pé de cada árvore
+    this.grass.setAnchors(W.trees.map((t) => [t.x, t.z, 0.35 * t.s] as const));
     this.blobs = new BlobShadows(sc, 256, nq.blobAlpha);
     this.leafFx = new LeafBurst(sc, 160);
     this.leafFx.ground = (x, z) => this.sim.w.height(x, z);
 
     // fogueira
-    this.fireBase = new THREE.Mesh(fireBaseGeo(false, false), vcMat());
-    sc.add(this.fireBase);
+    this.fireBase = new Campfire({ level: sim.fire.lv, ring: sim.fire.ring, big: sim.fire.big, seats: SEATS, seatR: SEAT_R, detail: tier > 0 ? 2 : 1 });
+    sc.add(this.fireBase.group);
     const fm = [
       new THREE.MeshBasicMaterial({ color: '#ff5a1a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
       new THREE.MeshBasicMaterial({ color: '#ffb030', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
@@ -397,7 +423,7 @@ export class View {
       sc.add(f);
       this.flames.push(f);
     }
-    this.bench = new THREE.Mesh(benchGeo(1), vcMat());
+    this.bench = new THREE.Mesh(benchGeo(1), grainMat('wood'));
     this.bench.position.set(BENCH_POS[0], 0, BENCH_POS[1]);
     this.bench.rotation.y = -0.6;
     sc.add(this.bench);
@@ -416,8 +442,9 @@ export class View {
     this.decals.frustumCulled = false;
     this.decals.position.y = 0.04;
     sc.add(this.decals);
-    this.focusRing = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 40), new THREE.MeshBasicMaterial({ color: '#fff36b', fog: false, transparent: true }));
+    this.focusRing = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshBasicMaterial({ map: ringTex(), color: '#ffd34a', fog: false, transparent: true, depthWrite: false }));
     this.focusRing.rotation.x = -Math.PI / 2;
+    this.focusBox = new HoverHighlight(sc, wrap, '#ffd34a');
     this.focusRing.visible = false;
     sc.add(this.focusRing);
     sc.add(this.ghost);
@@ -615,7 +642,7 @@ export class View {
       if (!o) {
         const m = structModel(st.k);
         o = new THREE.Group();
-        o.add(new THREE.Mesh(m.geo, vcMat()));
+        o.add(new THREE.Mesh(m.geo, this.woodMat));
         if (m.glow) {
           const gm = new THREE.Mesh(m.glow, glowMat(m.glowCol ?? '#ffe680'));
           gm.name = 'glow';
@@ -1023,6 +1050,10 @@ export class View {
       this.grass.invalidateAll();
     }
     this.grass.update(camX, 0, camZ, me ? me.x : 0, me ? me.z : 0, me ? 0.7 : 0);
+    // o mato abre para os outros jogadores também (até 4 corpos)
+    let np = 0;
+    for (const p of s.players) if (p !== me && np < 4) setNaturePush(np++, p.x, s.w.height(p.x, p.z), p.z, 0.7);
+    while (np < 4) setNaturePush(np++, 0, 0, 0, 0);
     // árvores tremendo
     for (const [i, t] of this.shake) {
       const tr = s.w.trees[i];
@@ -1088,13 +1119,21 @@ export class View {
 
     // foco (contorno pulsante no que dá para usar)
     const fr = this.focusRing;
-    fr.visible = !!focus;
-    if (focus) {
-      const k = 1 + Math.sin(this.time * 6) * 0.08;
+    fr.visible = !!focus && !focus.box;
+    const fb = focus?.box;
+    if (fb) {
+      _box.min.set(fb.x - fb.s[0] / 2, fb.y - fb.s[1] / 2, fb.z - fb.s[2] / 2);
+      _box.max.set(fb.x + fb.s[0] / 2, fb.y + fb.s[1] / 2, fb.z + fb.s[2] / 2);
+      this.focusBox.show(_box, '');
+      this.focusBox.line.rotation.y = fb.yaw;
+      this.focusBox.frame(this.camera, 1, 1, this.time);
+    } else this.focusBox.hide();
+    if (focus && !fb) {
+      const k = 1 + Math.sin(this.time * 6) * 0.05;
       fr.position.set(focus.x, s.w.height(focus.x, focus.z) + 0.08, focus.z);
-      fr.scale.setScalar(focus.r * k);
+      fr.scale.setScalar(Math.min(focus.r, 0.85) * k);
       (fr.material as THREE.MeshBasicMaterial).color.set(focus.col ?? '#fff36b');
-      (fr.material as THREE.MeshBasicMaterial).opacity = 0.65 + Math.sin(this.time * 6) * 0.3;
+      (fr.material as THREE.MeshBasicMaterial).opacity = 0.7 + Math.sin(this.time * 6) * 0.2;
     }
     // fantasma de construção
     if (ghost) {
@@ -1173,13 +1212,13 @@ export class View {
     const fk = (s.fire.ring ? 'r' : '') + (s.fire.big ? 'b' : '');
     if (fk !== this.fireKey) {
       this.fireKey = fk;
-      this.fireBase.geometry.dispose();
-      this.fireBase.geometry = fireBaseGeo(s.fire.ring, s.fire.big);
+      this.fireBase.rebuild({ level: s.fire.lv, ring: s.fire.ring, big: s.fire.big });
     }
     // chamas: maiores por nível, encolhem quando o tempo acaba, e "acendem" quando algo cai no fogo
     const lowK = Math.min(1, left / 60);
     const fs = fr > 0 ? (0.35 + 0.75 * Math.sqrt(lowK)) * (0.7 + s.fire.lv * 0.3) * (s.fire.big ? 1.2 : 1) * (1 + Math.min(1, s.fire.flare) * 0.3) : 0.0001;
     this.updFireSign();
+    this.fireBase.update(this.time, fr > 0 ? 0.4 + 0.6 * lowK : 0);
     this.flames.forEach((f, i) => {
       const w = [1, 0.7, 0.4][i];
       const h = [1.8, 1.4, 0.9][i] * Math.pow(fs, 0.65) * (1 + Math.sin(this.time * (9 + i * 3) + i) * 0.12);
@@ -1590,14 +1629,14 @@ export class View {
   /** câmera atrás da máquina: mais longe para as grandes, sobe com o morro e não entra no chão */
   placeDrive(b: number[], id: number, len: number, dt: number): void {
     const cp = Math.cos(this.camPitch);
-    const dist = 2.8 + len * 0.95;
+    const dist = 2.1 + len * 0.86;
     const c = this.camera;
     const x = b[0];
-    const y = b[1] + 1.6;
+    const y = b[1] + 1.15;
     const z = b[2];
     const tx = x - Math.sin(this.camYaw) * cp * dist;
     const tz = z - Math.cos(this.camYaw) * cp * dist;
-    const ty = Math.max(this.sim.w.height(tx, tz) + 0.7, y + Math.sin(this.camPitch) * dist + 0.4);
+    const ty = Math.max(this.sim.w.height(tx, tz) + 0.7, y + Math.sin(this.camPitch * 0.72) * dist + 0.25);
     // o giro é macio; a distância não estica com a velocidade
     if (this.drvId !== id) {
       this.drvId = id;
@@ -1606,7 +1645,8 @@ export class View {
     this.drvOff.lerp(_v.set(tx - x, ty - y, tz - z), 1 - Math.exp(-dt * 9));
     const sh = this.fp.shake;
     c.position.set(x + this.drvOff.x + (Math.random() - 0.5) * sh * 0.3, y + this.drvOff.y + (Math.random() - 0.5) * sh * 0.3, z + this.drvOff.z);
-    c.lookAt(x, y + 0.2, z);
+    // olha um pouco à frente: a máquina fica no terço de baixo e o caminho aparece
+    c.lookAt(x + Math.sin(this.camYaw) * 1.4, y + 0.45, z + Math.cos(this.camYaw) * 1.4);
   }
   private drvId = -1;
   private drvOff = new THREE.Vector3();

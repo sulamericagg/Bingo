@@ -1,9 +1,10 @@
 /* Ícones coloridos do modo "vida de garimpeiro" (necessidades, clima, estrada, eventos).
  * Preenchidos com contorno escuro, legíveis em 20–64 px, sem fonte nem emoji. */
+import { H3I, type H3Icon } from '../../../ui/hud3d/icons';
 const K = '#3a2410';
 const S = (body: string) => `<svg viewBox="0 0 24 24" stroke="${K}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${body}</svg>`;
 
-export const RI = {
+const FLAT = {
   food: S('<path d="M3 12h18l-1.5 6.5a2 2 0 0 1-2 1.5H6.5a2 2 0 0 1-2-1.5z" fill="#d9d4c8"/><path d="M5 12c0-3 3-5 7-5s7 2 7 5z" fill="#f7f0d8"/><circle cx="9" cy="10" r="1.3" fill="#7a3d1a"/><circle cx="13" cy="9.3" r="1.2" fill="#3f9a3a" stroke="none"/><path d="M14.5 10.5h3" stroke="#d64a2a" stroke-width="2"/>'),
   snack: S('<path d="M4 13c0-4 4-6 8-6s8 2 8 6z" fill="#e7a648"/><rect x="4" y="13" width="16" height="2.4" rx="1" fill="#5fbf4a"/><rect x="4" y="15.4" width="16" height="2.2" rx="1" fill="#8a4a26"/><path d="M4 17.6h16l-1 2H5z" fill="#e7a648"/>'),
   water: S('<path d="M9 3h6v3l2 3v11a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 20V9l2-3z" fill="#8fd2ff"/><rect x="9" y="2" width="6" height="2.4" rx=".8" fill="#2f7de0"/><path d="M8 12h8v5H8z" fill="#2f9be8" stroke="none" opacity=".6"/>'),
@@ -93,4 +94,13 @@ export const RI = {
   hammer: S('<path d="M13 9l8 8-2.5 2.5-8-8z" fill="#b8875a"/><path d="M4 5l5-3 6 6-3 3-2-1-3 3-3-3 3-3z" fill="#bfc6cf"/>'),
   boat: S('<path d="M2 15h20l-3 5H5z" fill="#2f8fbf"/><path d="M11 4v11M11 5l7 8h-7z" fill="#f3efe6"/><circle cx="6" cy="9" r="3.2" fill="#ffcf2e"/>'),
 };
-export type RIcon = keyof typeof RI;
+/** desenhos com volume do kit (src/ui/hud3d) no lugar dos chapados, com o mesmo nome */
+const VOL: Partial<Record<keyof typeof FLAT, H3Icon>> = {
+  food: 'food', water: 'bottle', energy: 'rest', stamina: 'bolt', fuel: 'fuel', jerry: 'jerry', bag: 'bag', weight: 'weight', bed: 'rest',
+  sun: 'sun', moon: 'moon', cloud: 'cloud', sunCloud: 'sunCloud', rain: 'rain', storm: 'storm', bolt: 'bolt', clock: 'clock',
+  truck: 'truck', trailer: 'trailer', hitch: 'hitch', pump: 'fuel', wrench: 'wrench', tire: 'tire', coin: 'coin', gold: 'gold',
+  box: 'box', radio: 'radio', check: 'check', no: 'stop', horn: 'horn', camera: 'camera', star: 'star', flag: 'flag', map: 'map', gear: 'gear',
+  tarp: 'tarp', hook: 'hook', strap: 'strap', door2: 'door2', ramp2: 'ramp2', chain: 'chain', digger: 'excavator', hammer: 'hammer', fire: 'fire', station: 'home',
+};
+export type RIcon = keyof typeof FLAT;
+export const RI = Object.fromEntries((Object.keys(FLAT) as RIcon[]).map((k) => [k, VOL[k] ? H3I[VOL[k]!] : FLAT[k]])) as Record<RIcon, string>;

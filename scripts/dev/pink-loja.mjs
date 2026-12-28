@@ -4,26 +4,13 @@
 // cenas: ver CENAS (loja, mercado, …). Precisa de `npx vite --port 5414` no ar (PINK_URL troca).
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
+import { FULL } from './pink-cenas.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , out = '-', want = 'loja,mercado', tier = '3', cols = '2'] = process.argv;
 const BASE = process.env.PINK_URL || 'http://127.0.0.1:5414/scripts/dev/pink.html';
 const W = +(process.env.W || 960), H = +(process.env.H || 540);
 const HUD = !!process.env.HUD;
 
-/** montagem de uma loja cheia no salão 10×12 (op 4) */
-export const FULL = {
-  shop: [
-    ...[-2.6, -3.9, -5.2, -6.5, -7.8, -9.1].flatMap((z) => [['shelfLux', -4.72, z, 1], ['shelf', 4.72, z, 3]]),
-    ['gondola', -1.9, -5, 1], ['gondola', -1.9, -7.4, 1], ['gondola', 1.9, -5, 1], ['gondola', 1.9, -7.4, 1],
-    ['tableRound', -2.5, -2.3, 0], ['table', 2.4, -2.6, 0], ['testPerfume', 0, -4.4, 0], ['testMakeup', -1.6, -11.5, 0], ['testNails', 0.4, -11.3, 0], ['checkout2', 2.9, -10.4, 2], ['plant', -4.4, -0.8, 0], ['flowers', 4.4, -0.8, 0],
-  ],
-  grocery: [
-    ...[-2.6, -3.9, -5.2].map((z) => ['fridge', 4.6, z, 3]), ['shelf', 4.72, -6.6, 3], ['shelf', 4.72, -7.9, 3],
-    ...[-5.2, -6.5, -7.8, -9.1].map((z) => ['shelf', -4.72, z, 1]),
-    ['crate', -4.4, -1.9, 1], ['crate', -4.4, -3.5, 1], ['crate', -2.0, -2.2, 0], ['freezer', 0.2, -5, 1], ['freezer', 0.2, -7, 1],
-    ['gondola', -2.3, -6, 1], ['gondola', -2.3, -8.2, 1], ['gondola', 2.5, -6, 1], ['butcher', -2.6, -11.3, 0], ['butcher', -0.6, -11.3, 0], ['checkout2', 2.2, -2.2, 2],
-  ],
-};
 const eye = (x, z, yaw, pitch = -0.08) => ({ x, z, yaw, pitch });
 const CENAS = {
   loja: { m: 'shop', cam: eye(0.2, -0.9, 0.12) },

@@ -3,6 +3,7 @@
  *  estoque, máquinas e as escavações do terreno em delta compacto).
  *  localStorage 'bw-garimpo' (resumo) + 'bw-garimpo-<n>' (jogo).
  * ============================================================ */
+import { rico } from '../../core/teste';
 import type { Kind } from './machines';
 import { V, type Terrain } from './terrain';
 
@@ -96,6 +97,7 @@ export function loadSlot(n: number): SlotSave | null {
     if (!o || o.v !== 1) return null;
     o.upg = Object.assign({ shovel: 0, barrow: 0, plant: 0 }, o.upg || {});
     o.tips = o.tips || [];
+    o.money = rico(o.money);
     o.bots = Object.assign({ drivers: 0, miners: 0 }, o.bots || {});
     return o;
   } catch {
@@ -144,7 +146,7 @@ export function freshSlot(seed: number, diff: Diff): SlotSave {
     diff,
     created: Date.now(),
     played: 0,
-    money: START_MONEY[diff],
+    money: rico(START_MONEY[diff]),
     stock: 0,
     sold: 0,
     plantVol: 0,

@@ -30,6 +30,7 @@ import { COMBOS, DESTS, deadline, freshHaul, G_PER_T, RIG_TANK, type Trip } from
 import { allowed, keyOf, pick, scaleMoney, TEMPLATES, type Choice, type Concrete, type Ctx, type Fx, type Loc, type Veh } from './events';
 import { RpHud, type Action } from './hud';
 import { RI, type RIcon } from './icons';
+import { iconDoc } from '../../../ui/hud3d/icons';
 import { SkyRig, type LampPost } from './sky';
 import { howl, thunder } from './sound';
 import { capKg, digMul, fixRp, invKg, ITEMS, SACK_VOL, STR_MAX, stamMax, systems, TANK, xpNeed, type ItemId, type RpSave, type Systems } from './state';
@@ -255,7 +256,7 @@ export class RpLayer {
       c.drawImage(img, 18, 18, 60, 60);
       tex.needsUpdate = true;
     };
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(RI[ic].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" '));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconDoc(RI[ic]));
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
     sp.scale.setScalar(1.1);
     sp.position.set(x, w.T.heightAt(x, z) + y, z);

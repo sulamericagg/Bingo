@@ -208,8 +208,27 @@ export function nailsGame(host: { panel(h: string): HTMLDivElement; closePanel()
     { x: 109, y: 38, w: 25, h: 31, r: 6 },
     { x: 140, y: 64, w: 22, h: 28, r: 14 },
   ];
-  const hand = `<svg viewBox="0 0 190 220" class="hand"><path d="M44 210 C40 170 30 150 14 128 C6 116 18 100 32 110 L52 128 L54 60 C54 44 74 44 74 60 L76 112 L80 48 C80 32 104 32 104 48 L106 110 L110 56 C110 40 134 40 134 56 L134 116 L140 80 C142 64 164 66 162 84 L156 150 C152 180 150 196 148 210 Z" fill="#ffd9c0" stroke="#3a0d2a" stroke-width="4" stroke-linejoin="round"/>
-    ${F.map((f, i) => `<ellipse class="nail" data-n="${i}" cx="${f.x + f.w / 2}" cy="${f.y + f.h / 2}" rx="${f.w / 2}" ry="${f.h / 2}" transform="rotate(${f.r} ${f.x + f.w / 2} ${f.y + f.h / 2})" fill="#fff3ee" stroke="#c89a8a" stroke-width="2.5"/>`).join('')}</svg>`;
+  const skin = 'M44 210 C40 170 30 150 14 128 C6 116 18 100 32 110 L52 128 L54 60 C54 44 74 44 74 60 L76 112 L80 48 C80 32 104 32 104 48 L106 110 L110 56 C110 40 134 40 134 56 L134 116 L140 80 C142 64 164 66 162 84 L156 150 C152 180 150 196 148 210 Z';
+  // mão com volume: luz de cima à esquerda, sombra entre os dedos, dobrinhas e manga; unha com brilho por cima
+  const hand = `<svg viewBox="0 0 190 220" class="hand"><defs>
+      <linearGradient id="pkh-s" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#ffe9d8"/><stop offset=".5" stop-color="#f8c9a8"/><stop offset="1" stop-color="#dc9572"/></linearGradient>
+      <linearGradient id="pkh-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc4dd"/><stop offset="1" stop-color="#e0578f"/></linearGradient>
+      <clipPath id="pkh-c"><path d="${skin}"/></clipPath></defs>
+    <ellipse cx="100" cy="206" rx="66" ry="9" fill="#5a1840" opacity=".18"/>
+    <path d="${skin}" fill="url(#pkh-s)"/>
+    <g clip-path="url(#pkh-c)" fill="none" stroke-linecap="round">
+      <g stroke="#c27a58" stroke-width="9" opacity=".34"><path d="M75 62v58M106 52v64M136 62v58M54 66v64M163 88l-7 66c-4 28-6 40-8 56"/></g>
+      <g stroke="#fff6ee" stroke-width="5" opacity=".7"><path d="M58 62v44M84 50v50M114 58v46M144 82l-3 34M16 118c10 12 22 26 28 46"/></g>
+      <g stroke="#b86f50" stroke-width="2" opacity=".55"><path d="M59 92q6 4 13 0M85 86q8 4 16 0M115 90q8 4 15 0M142 106q7 4 14 1M32 130q4-6 11-8M70 150c16 12 48 14 74 0M74 176c14-4 30-14 36-28"/></g>
+      <path d="M36 196c34 10 84 10 118 0v26H36z" fill="url(#pkh-m)" stroke="none"/><path d="M40 199c32 8 80 8 110 0" stroke="#fff" stroke-width="3.5" opacity=".75"/>
+    </g>
+    <path d="${skin}" fill="none" stroke="#5a2438" stroke-width="3" stroke-linejoin="round"/>
+    ${F.map((f, i) => {
+      const cx = f.x + f.w / 2;
+      const cy = f.y + f.h / 2;
+      const rot = `rotate(${f.r} ${cx} ${cy})`;
+      return `<ellipse cx="${cx}" cy="${cy + 1.5}" rx="${f.w / 2 + 1.5}" ry="${f.h / 2 + 1.5}" transform="${rot}" fill="#b86f50" opacity=".5"/><ellipse class="nail" data-n="${i}" cx="${cx}" cy="${cy}" rx="${f.w / 2}" ry="${f.h / 2}" transform="${rot}" fill="#ffe6e0" stroke="#c89a8a" stroke-width="2.5"/><path d="M${cx - f.w * 0.2} ${cy + f.h * 0.18}q-3-${f.h * 0.28} ${f.w * 0.12}-${f.h * 0.46}" transform="${rot}" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" opacity=".85" pointer-events="none"/>`;
+    }).join('')}</svg>`;
   const d = host.panel(`<div class="pk-tg nails"><h2>${ic('nails', 30)}${esc(t('pink.tg.nails', 'Mesa de unhas'))}</h2>
     <div class="ask">${want ? `${ic('smile', 28)}<span>${esc(t('pink.tg.wantColor', 'Quero esta cor!'))}</span><i class="dot" style="background:${want}"></i>` : `${ic('nails', 24)}<span>${esc(t('pink.tg.paint', 'Escolha a cor e toque nas unhas!'))}</span>`}</div>
     <div class="nwrap">${hand}<div class="pal">${NAIL_COLS.map((c, i) => `<button class="bot${i === 0 ? ' on' : ''}" data-c="${c}" style="--c:${c}" aria-label="${c}"><i></i></button>`).join('')}</div></div>

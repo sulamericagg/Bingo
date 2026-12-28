@@ -3,6 +3,7 @@
  *  Sem three nem DOM: o host avança tudo e manda instantâneos;
  *  convidados só aplicam (e movem o próprio boneco).
  * ============================================================ */
+import { CAMP_SOLID } from './vehicles';
 import { Rescue } from './rescue';
 import {
   BENCH_BABIES,
@@ -648,7 +649,7 @@ export class Sim {
         x = (x / fd) * (1.1 + r);
         z = (z / fd) * (1.1 + r);
       }
-      for (const [px, pz, pr] of [[CHEST_POS[0], CHEST_POS[1], 0.75]] as const) {
+      for (const [px, pz, pr] of CAMP_SOLID) {
         const dx = x - px;
         const dz = z - pz;
         const dd = Math.hypot(dx, dz);
