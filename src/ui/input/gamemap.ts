@@ -30,6 +30,10 @@ export interface GameMap {
   pad?: Record<number, Native>;
   /** botões de toque a esconder no modo teclado/controle, além dos mapeados em `acts` */
   hide?: string;
+  /** o jogo NÃO escuta teclas de andar (só o Joystick da tela): WASD/setas entram como analógico */
+  kbJoy?: boolean;
+  /** dica de movimento mostrada no modo PC/controle: 'all' (padrão) · 'lr' (só esquerda/direita) · 'none' */
+  moveHint?: 'all' | 'lr' | 'none';
   /** seletor do botão de pulo que a camada reposiciona no lugar padrão (alcance do polegar) */
   ergoJump?: string;
 }
@@ -120,8 +124,10 @@ const MAPS: Record<string, GameMap> = {
     cursor: true,
   },
   /* ---------- 2D / apontar ---------- */
-  tubo: { acts: { jump: 'Space', primary: 'Space', interact: 'Space', back: 'ArrowDown', pause: [{ sel: '[data-act=pause]' }, 'KeyP'] }, dpad: 'move' },
-  rally: { acts: { ...ARROWS, forward: 'ArrowRight', back: 'ArrowLeft', jump: 'ArrowRight', primary: 'ArrowRight', secondary: 'ArrowLeft', run: 'ArrowLeft' }, dpad: 'move' },
+  // um toque só: mergulhar (a torre gira sozinha)
+  tubo: { acts: { jump: 'Space', primary: 'Space', interact: 'Space', back: 'ArrowDown', forward: null, left: null, right: null, run: null, pause: [{ sel: '[data-act=pause]' }, 'KeyP'] }, dpad: 'move', moveHint: 'none' },
+  // vista de lado: D/→/W acelera, A/←/S freia (o jogo já escuta); gatilhos do controle = acelerar/frear
+  rally: { acts: { jump: 'ArrowRight', primary: 'ArrowRight', secondary: 'ArrowLeft', run: 'ArrowLeft' }, dpad: 'move', moveHint: 'lr' },
   band: { raw: true, dpad: 'move', pad: { 14: 'KeyA', 13: 'KeyS', 15: 'KeyD', 2: 'KeyF', 0: 'KeyG', 1: 'KeyH', 3: 'Space', 4: 'KeyA', 5: 'KeyH' } },
   montaleva: { acts: { ...ARROWS, jump: 'Enter', primary: 'pass', interact: 'KeyR', drop: 'Delete' }, dpad: 'move', cursor: true },
   tycoon: { cursor: true, dpad: 'move' },
@@ -129,7 +135,7 @@ const MAPS: Record<string, GameMap> = {
   lugar: { cursor: true, dpad: 'move' },
   caca: { cursor: true, dpad: 'move' },
   cinema: { cursor: true, dpad: 'move', raw: true },
-  orbit: { acts: { jump: 'Space', primary: 'Space', interact: 'Space' }, dpad: 'move' },
+  orbit: { acts: { jump: 'Space', primary: 'Space', interact: 'Space' }, dpad: 'move', moveHint: 'none' },
 };
 
 const cache = new Map<string, GameMap>();

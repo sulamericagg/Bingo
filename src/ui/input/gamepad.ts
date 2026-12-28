@@ -60,9 +60,10 @@ export function padButtonOf(a: Action): number {
 
 export function familyOf(id: string): PadFamily {
   const s = id.toLowerCase();
-  if (/054c|dualsense|dualshock|playstation|ps[345]\b|sony|wireless controller/.test(s)) return 'ps';
+  // marcas explícitas primeiro: "Xbox Wireless Controller" não é o "Wireless Controller" genérico do PS4/PS5
   if (/045e|xbox|xinput|microsoft|x-box/.test(s)) return 'xbox';
   if (/057e|nintendo|switch|joy-?con|pro controller/.test(s)) return 'switch';
+  if (/054c|dualsense|dualshock|playstation|ps[345]\b|sony|^wireless controller/.test(s)) return 'ps';
   return 'generic';
 }
 /** Família usada nos desenhos (preferência dos Ajustes ou a do controle ligado). */
@@ -213,6 +214,11 @@ function tick(ts: number): void {
     ev?.frame(dt);
   } else prev = now;
   raf = requestAnimationFrame(tick);
+}
+
+/** Botão do controle ativo apertado agora? (índices de `PAD`; leitura do último quadro) */
+export function padHeld(b: number): boolean {
+  return vin.mode === 'pad' && !!prev[b];
 }
 
 function release(): void {

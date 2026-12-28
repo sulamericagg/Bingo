@@ -10,6 +10,7 @@
  *  navegam o foco (src/ui/nav). Também decide o modo: toque ⇄ teclado+mouse ⇄ controle, pelo
  *  último evento REAL (isTrusted) de cada aparelho.
  * ============================================================ */
+import { synthDispatch } from './synth';
 import { bus } from '../../core/events';
 import { navActivate, navCurrent, navCycle, navEnsure, navMove, navNativeKey, navReset, navShow, navVisible, pressElement, type NavDir } from '../nav';
 import { ACTIONS, MOUSE_L, actionOf, keyOfCode, type Action } from './bindings';
@@ -115,7 +116,7 @@ function centerClick(down: boolean): void {
   const x = innerWidth / 2,
     y = innerHeight / 2;
   const o = { bubbles: true, cancelable: true, composed: true, button: 0, buttons: down ? 1 : 0, clientX: x, clientY: y, view: window };
-  el.dispatchEvent(new PointerEvent(down ? 'pointerdown' : 'pointerup', { ...o, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+  synthDispatch(el, new PointerEvent(down ? 'pointerdown' : 'pointerup', { ...o, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
   el.dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', o));
   if (!down) el.dispatchEvent(new MouseEvent('click', o));
 }
@@ -173,6 +174,8 @@ function release(src: string): void {
 }
 function releaseAll(): void {
   for (const src of [...held.keys()]) release(src);
+  kb.fill(false);
+  vin.kx = vin.ky = 0;
   cursorPress(false);
 }
 
@@ -186,6 +189,18 @@ function look3d(): boolean {
 }
 
 /* ------------------------------ teclado ------------------------------ */
+
+const kb = [false, false, false, false]; // frente, trás, esquerda, direita
+function kbAxis(): void {
+  let x = (kb[3] ? 1 : 0) - (kb[2] ? 1 : 0);
+  let y = (kb[1] ? 1 : 0) - (kb[0] ? 1 : 0);
+  if (x && y) {
+    x *= Math.SQRT1_2;
+    y *= Math.SQRT1_2;
+  }
+  vin.kx = x;
+  vin.ky = y;
+}
 
 const ARROW: Record<string, NavDir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 /** no carrossel do hub ← → trocam de jogo (o hub já faz); o foco volta para o JOGAR do jogo novo */
@@ -212,7 +227,15 @@ function navKey(e: KeyboardEvent): void {
     return;
   }
   if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
-    if (!navVisible() || !navCurrent()) return;
+    if (!navVisible() || !navCurrent()) {
+      // Enter sem foco à vista: primeiro mostra onde está o foco (o botão principal da tela); o próximo aciona
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (e.code !== 'Space' && !e.repeat && tag !== 'BUTTON' && tag !== 'A' && navEnsure()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
     e.stopImmediatePropagation();
     if (navNativeKey()) return; // botão de verdade com foco: o navegador clica
     e.preventDefault();
@@ -238,6 +261,14 @@ function onKey(e: KeyboardEvent): void {
     c(e.code);
     return;
   }
+  if (!down) {
+    // teclado-como-analógico: soltar sempre zera, mesmo se um menu abriu no meio
+    const i = MOVE.indexOf(actionOf(e.code) as Action);
+    if (i >= 0 && kb[i]) {
+      kb[i] = false;
+      kbAxis();
+    }
+  }
   if (editable(e.target)) return;
   if (down && vin.mode !== 'kbm' && !/^(Meta|OS|Alt|Control)/.test(e.code)) setInputMode('kbm');
   const play = inPlay() && !hudNav;
@@ -249,6 +280,17 @@ function onKey(e: KeyboardEvent): void {
   if (!a) return;
   const m = gameMap(game);
   if (m.raw && a !== 'camera' && a !== 'players') return;
+  if (m.kbJoy) {
+    // jogo que só anda pelo Joystick da tela: WASD/setas viram o analógico (src/ui/touch/joystick.ts lê `vin.kx/ky`)
+    const i = MOVE.indexOf(a);
+    if (i >= 0) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      kb[i] = down;
+      kbAxis();
+      return;
+    }
+  }
   // F5 / Tab nunca chegam ao navegador durante o jogo (recarregar a página, tirar o foco)
   const guard = a === 'camera' || a === 'players';
   if (a === 'hotNext' || a === 'hotPrev' || (a === 'players' && !m.acts?.players) || (/^hot[1-9]$/.test(a) && m.hot)) {
@@ -539,8 +581,9 @@ export function captureInput(cb: (code: string) => void): () => void {
 }
 
 /** Estado para testes/depuração (`window.__input` com ?debug). */
-export function inputDebug(): { mode: string; game: string; play: boolean; locked: boolean; look3d: boolean; cursor: boolean; hudNav: boolean; held: string[]; family: string } {
-  return { mode: vin.mode, game, play: vin.mode === 'touch' ? inPlay() : vin.play, locked: vin.locked, look3d: look3d(), cursor: vin.cursor, hudNav, held: [...held.keys()], family: vin.family };
+export function inputDebug(): { mode: string; game: string; play: boolean; locked: boolean; look3d: boolean; cursor: boolean; hudNav: boolean; held: string[]; family: string; mapCursor: boolean; moveHint: string; raw: boolean } {
+  const m = gameMap(game);
+  return { mode: vin.mode, game, play: vin.mode === 'touch' ? inPlay() : vin.play, locked: vin.locked, look3d: look3d(), cursor: vin.cursor, hudNav, held: [...held.keys()], family: vin.family, mapCursor: !!m.cursor, moveHint: m.moveHint ?? 'all', raw: !!m.raw };
 }
 
 let started = false;

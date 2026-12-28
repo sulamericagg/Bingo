@@ -269,11 +269,19 @@ export class Joystick implements TouchClaimer {
     this.out.step(this.tx, this.ty, dt);
     const x = this.out.x,
       y = this.out.y;
+    if (this.o.side !== 'right' && this.enabled) {
+      vin.jx = x;
+      vin.jy = y;
+    }
     return { x, y, mag: Math.min(1, Math.hypot(x, y)), active: this.pid >= 0 || this.padOn };
   }
   /** saída crua (sem mola) — para quem já suaviza por conta própria */
   raw(): JoyState {
     this.padIn();
+    if (this.o.side !== 'right' && this.enabled) {
+      vin.jx = this.tx;
+      vin.jy = this.ty;
+    }
     return { x: this.tx, y: this.ty, mag: Math.min(1, Math.hypot(this.tx, this.ty)), active: this.pid >= 0 || this.padOn };
   }
   get active(): boolean {

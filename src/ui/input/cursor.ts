@@ -4,6 +4,7 @@
  *  Gera eventos de ponteiro/mouse sintéticos no elemento embaixo do cursor, então qualquer tela
  *  feita para toque funciona no controle sem mudar o jogo.
  * ============================================================ */
+import { synthDispatch } from './synth';
 import { vin } from './state';
 
 let el: HTMLDivElement | null = null;
@@ -40,7 +41,7 @@ function under(): Element | null {
 }
 function send(t: Element | null, type: 'pointerdown' | 'pointermove' | 'pointerup', buttons: number): void {
   if (!t) return;
-  t.dispatchEvent(new PointerEvent(type, init(type, buttons)));
+  synthDispatch(t, new PointerEvent(type, init(type, buttons)));
   const m = type === 'pointerdown' ? 'mousedown' : type === 'pointerup' ? 'mouseup' : 'mousemove';
   t.dispatchEvent(new MouseEvent(m, { bubbles: true, cancelable: true, composed: true, button: 0, buttons, clientX: x, clientY: y, screenX: x, screenY: y, view: window }));
 }

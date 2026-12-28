@@ -32,6 +32,16 @@ export const vin = {
   joyReadAt: 0,
   rightJoyAt: 0,
   lookReadAt: 0,
+  /** teclado como analógico (jogos sem teclas próprias — gamemap `kbJoy`): −1..1 */
+  kx: 0,
+  ky: 0,
+  /** última saída do Joystick esquerdo compartilhado (toque) — lida pelo InputSource do Studio */
+  jx: 0,
+  jy: 0,
+  /** arrasto de olhar no toque ainda não lido pelo InputSource (px); só acumula com `taps` > 0 */
+  tdx: 0,
+  tdy: 0,
+  taps: 0,
 };
 
 const subs = new Set<(m: InputMode) => void>();
@@ -45,6 +55,7 @@ export function setInputMode(m: InputMode): void {
   if (m === vin.mode) return;
   vin.mode = m;
   if (m !== 'pad') vin.lx = vin.ly = vin.rx = vin.ry = 0;
+  if (m !== 'kbm') vin.kx = vin.ky = 0;
   if (typeof document !== 'undefined') document.documentElement.dataset.input = m;
   subs.forEach((f) => {
     try {
@@ -63,6 +74,7 @@ export function onInputMode(fn: (m: InputMode) => void): () => void {
 
 /** Analógico do controle para um Joystick compartilhado (null = sem controle / em menu / cursor ligado). */
 export function padStick(side: 'left' | 'right'): { x: number; y: number } | null {
+  if (vin.mode === 'kbm' && vin.play && side === 'left' && (vin.kx !== 0 || vin.ky !== 0)) return { x: vin.kx, y: vin.ky };
   if (vin.mode !== 'pad' || !vin.play) return null;
   if (side === 'left') return vin.cursor ? null : { x: vin.lx, y: vin.ly };
   return { x: vin.rx, y: vin.ry };

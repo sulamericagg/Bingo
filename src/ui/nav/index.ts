@@ -11,6 +11,8 @@
  *  Quem dirige: src/ui/input/router.ts.  Guia: docs/CONTROLES.md §"Navegação por foco".
  * ============================================================ */
 
+import { synthDispatch } from '../input/synth';
+
 export type NavDir = 'up' | 'down' | 'left' | 'right';
 
 const SEL =
@@ -311,9 +313,9 @@ export function navNativeKey(): boolean {
 export function pressElement(el: HTMLElement, phase: 'down' | 'up' | 'tap' = 'tap'): void {
   const r = el.getBoundingClientRect();
   const o: PointerEventInit = { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, view: window };
-  if (phase !== 'up') el.dispatchEvent(new PointerEvent('pointerdown', { ...o, buttons: 1 }));
+  if (phase !== 'up') synthDispatch(el, new PointerEvent('pointerdown', { ...o, buttons: 1 }));
   if (phase !== 'down') {
-    el.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 }));
+    synthDispatch(el, new PointerEvent('pointerup', { ...o, buttons: 0 }));
     // rótulo com caixa de marcar, botões comuns, cartões: o clique faz o trabalho
     el.click();
   }

@@ -108,6 +108,10 @@ export class LookDrag implements TouchClaimer {
       const g = 1 + this.o.accel * Math.min(1, Math.max(0, (sp - 300) / 1200));
       this.px += dx * g;
       this.py += dy * g;
+      if (vin.taps > 0) {
+        vin.tdx += dx;
+        vin.tdy += dy;
+      }
       const a = 1 - Math.exp(-dtm / 0.05);
       this.vx += ((dx * g) / dtm - this.vx) * a;
       this.vy += ((dy * g) / dtm - this.vy) * a;
