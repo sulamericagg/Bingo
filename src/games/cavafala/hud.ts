@@ -17,6 +17,7 @@ export const SVG = {
   jump: '<svg viewBox="0 0 48 48"><path d="M24 8l14 16h-8v14H18V24h-8z" fill="#fff" stroke="#2a0b5c" stroke-width="2.5" stroke-linejoin="round"/></svg>',
   kb: '<svg viewBox="0 0 48 48"><rect x="4" y="12" width="40" height="26" rx="5" fill="#fff" stroke="#2a0b5c" stroke-width="2.5"/><g fill="#2a0b5c"><rect x="9" y="17" width="5" height="5" rx="1"/><rect x="17" y="17" width="5" height="5" rx="1"/><rect x="25" y="17" width="5" height="5" rx="1"/><rect x="33" y="17" width="5" height="5" rx="1"/><rect x="13" y="28" width="22" height="5" rx="1"/></g></svg>',
   book: '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="#fff" stroke="#2a0b5c" stroke-width="2.5"/><g fill="#ff8a3a"><circle cx="24" cy="12" r="4"/><circle cx="34" cy="20" r="4" fill="#5ab0ff"/><circle cx="31" cy="32" r="4" fill="#5ad6a0"/><circle cx="17" cy="32" r="4" fill="#b05aff"/><circle cx="14" cy="20" r="4" fill="#ff4f6a"/></g></svg>',
+  figs: '<svg viewBox="0 0 48 48"><g stroke="#2a0b5c" stroke-width="2.5" stroke-linejoin="round"><rect x="5" y="5" width="17" height="17" rx="5" fill="#ffd34a"/><circle cx="35" cy="13.5" r="8.5" fill="#ff8fd8"/><path d="M13.5 26l9 16h-18z" fill="#7ab8ff"/><rect x="26.5" y="26.5" width="17" height="16" rx="8" fill="#5ad6a0"/></g></svg>',
   bag: '<svg viewBox="0 0 48 48"><path d="M14 16h20l4 26H10z" fill="#c8874a" stroke="#2a0b5c" stroke-width="2.5" stroke-linejoin="round"/><path d="M18 16a6 6 0 0 1 12 0" stroke="#2a0b5c" stroke-width="2.5" fill="none"/><path d="M17 27l7 5 7-5" stroke="#ffd34a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
   ear: '<svg viewBox="0 0 48 48"><path d="M16 20a10 10 0 1 1 18 6c-3 3-5 4-5 8a6 6 0 0 1-11 3" stroke="#2a0b5c" stroke-width="4" fill="#ffd8c8" stroke-linecap="round"/><path d="M21 21a4 4 0 1 1 7 2" stroke="#2a0b5c" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
   pause: '<svg viewBox="0 0 48 48"><rect x="13" y="10" width="8" height="28" rx="3" fill="#fff"/><rect x="27" y="10" width="8" height="28" rx="3" fill="#fff"/></svg>',
@@ -90,6 +91,7 @@ export class Hud {
       <button class="cf-b cf-mic" data-k="mic">${SVG.mic}<small>${esc(t('cavafala.btn.talk', 'FALAR'))}</small></button>
       <button class="cf-b cf-dig" data-k="dig">${SVG.dig}<small>${esc(t('cavafala.btn.dig', 'CAVAR'))}</small></button>
       <button class="cf-b cf-use" data-k="use">${SVG.use}<small>${esc(t('cavafala.btn.use', 'USAR'))}</small></button>
+      <button class="cf-b cf-figb" data-k="fig" aria-label="${esc(t('cavafala.btn.figs', 'Escolher por figura'))}">${SVG.figs}</button>
       <button class="cf-b cf-jump" data-k="jump">${SVG.jump}</button>`;
     root.appendChild(el);
     this.el = el;
@@ -119,6 +121,7 @@ export class Hud {
     b('.cf-use', (d) => h.use(d));
     b('.cf-jump', (d) => h.jump(d));
     b('.cf-mic', (d) => h.mic(d), 'medium');
+    b('.cf-figb', (d) => d && h.type());
     // materiais: um chip só (total); toque abre/fecha a lista
     this.bag = el.querySelector('.cf-bag')!;
     b('.cf-bag', (d) => d && this.mats.classList.toggle('open'));
@@ -285,6 +288,10 @@ export class Hud {
     const s = this.useBtn.querySelector('small')!;
     if (s.textContent !== txt) s.textContent = txt;
     this.useBtn.classList.toggle('off', !on);
+  }
+  /** nada de engenhoca na mão: USAR já abre as figuras, o botão pequeno sobra */
+  figBtn(on: boolean): void {
+    this.el.querySelector('.cf-figb')!.classList.toggle('off', !on);
   }
   /** barrinha de progresso do prédio mirado */
   setProgress(name: string | null, v = 0): void {

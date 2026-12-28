@@ -132,7 +132,7 @@ export function openFiguras(w: World): void {
   });
   const go = () => {
     const v = inp.value.trim();
-    if (!v) return;
+    if (!v) return fechar();
     fechar();
     w.say(v);
   };

@@ -11,6 +11,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { getLang, t } from '../../i18n';
+import { icon } from '../../ui/icons';
 import { notify } from '../../ui/notify';
 import { sfx } from '../../3d/common/sfx';
 import { tap } from '../../core/haptics';
@@ -415,8 +416,9 @@ export class Maker {
   private renderCard(m: Made): void {
     const c = m.c;
     const saved = gallery().some((x) => JSON.stringify(x.spec) === JSON.stringify(packSpec(c.spec)));
-    this.card.innerHTML = `<div class="cf-mc-t"><b>${esc(c.spec.name)}</b><small>${esc(c.spec.desc)}</small><em>${esc(t('cavafala.obj.blocks', '{n} blocos', { n: c.vx.count }))}</em></div>
-      <div class="cf-mc-b"><button class="cf-btn o" data-a="redo">${esc(t('cavafala.obj.redo', 'Refazer'))}</button><button class="cf-btn g" data-a="keep"${saved ? ' disabled' : ''}>${esc(saved ? t('cavafala.obj.kept', 'Guardado') : t('cavafala.obj.keep', 'Guardar'))}</button><button class="cf-btn w" data-a="gal">${esc(t('cavafala.obj.galleryShort', 'Galeria'))}</button></div>`;
+    const lab = (x: string) => `aria-label="${esc(x)}" title="${esc(x)}"`;
+    this.card.innerHTML = `<div class="cf-mc-t"><b>${esc(c.spec.name)}</b><em>${esc(c.spec.desc)}</em></div>
+      <div class="cf-mc-b"><button class="cf-btn o" data-a="redo" ${lab(t('cavafala.obj.redo', 'Refazer'))}>${icon('refresh', { size: 22 })}</button><button class="cf-btn g" data-a="keep"${saved ? ' disabled' : ''} ${lab(saved ? t('cavafala.obj.kept', 'Guardado') : t('cavafala.obj.keep', 'Guardar'))}>${icon(saved ? 'check' : 'heart', { size: 22 })}</button><button class="cf-btn w" data-a="gal" ${lab(t('cavafala.obj.galleryShort', 'Galeria'))}>${icon('photo', { size: 22 })}</button></div>`;
     this.card.querySelector('[data-a=redo]')!.addEventListener('click', () => this.redo());
     this.card.querySelector('[data-a=keep]')!.addEventListener('click', () => this.keep());
     this.card.querySelector('[data-a=gal]')!.addEventListener('click', () => this.openGallery());

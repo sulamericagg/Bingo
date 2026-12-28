@@ -97,7 +97,7 @@ export class RestoreMode implements ModeCtl {
     private th: Theme,
     private L: TownLayout,
     mundo: { W: Mundo; seed: number },
-    solo: boolean,
+    ajudantes: number,
     private onEnd: (r: RestoreResult) => void,
     private net: RestoreOnline | null = null,
   ) {
@@ -117,10 +117,10 @@ export class RestoreMode implements ModeCtl {
     w.fixas = this.cena.boxes;
     w.refreshBoxes();
     for (const b of town.list) this.makePin(b);
-    if (!solo) {
-      const hc = ['#ffb03a', '#5ad6a0'];
-      for (let i = 0; i < 2; i++) {
-        const at = w.me.body.p.clone().add(new THREE.Vector3(i ? 2 : -2, 0.5, 1.5));
+    if (ajudantes > 0) {
+      const hc = ['#ffb03a', '#5ad6a0', '#7ab8ff'];
+      for (let i = 0; i < Math.min(3, ajudantes); i++) {
+        const at = w.me.body.p.clone().add(new THREE.Vector3([-2, 2, 0][i], 0.5, i === 2 ? 3 : 1.5));
         const a = w.addActor(t('cavafala.helper', 'Ajudante') + ' ' + (i + 1), hc[i], at, false, 'helmet');
         a.helper = true;
         a.ai = { speedK: 0.85 };

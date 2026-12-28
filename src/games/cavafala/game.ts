@@ -13,7 +13,7 @@ import { reportRun, type MiniGameHandle } from '../../hub/registry';
 import { fmt, t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import { clearNotify, notify, objective, resetNotifyTop, setNotifyTop } from '../../ui/notify';
-import { isSolo, soloToggle } from '../../ui/touch';
+import { ajudantesControl, ajudantesCount } from '../../ui/ajudantes';
 import { disposeSfx, sfx } from '../../3d/common/sfx';
 import { tap } from '../../core/haptics';
 import { me as socialMe } from '../../social/net';
@@ -136,8 +136,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       chips: sv.arenaWins ? [{ icon: icon('trophy', { size: 20 }), text: String(sv.arenaWins) }] : [],
       onBack: quit,
       settings: (p) => {
-        const solo = p.custom(soloToggle('cavafala', undefined, t('cavafala.solo.sub', 'sem ajudantes na vila')));
-        solo.style.alignSelf = 'stretch';
+        // ajudantes que cavam junto: opcionais e desligados por padrão
+        p.custom(ajudantesControl('cavafala', { max: 3 })).style.alignSelf = 'stretch';
         if (vk === 'none') p.hint(t('cavafala.menu.noVoiceS', 'Sem voz: digite ou use o círculo'), icon('mic', { size: 20 }));
       },
       build: (p) => {
@@ -258,7 +258,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
         send: (e) => on.net.send(e),
       };
     }
-    restore = new RestoreMode(w, town, th, L, cena, on ? true : isSolo('cavafala'), (r) => resultsRestore(th.id, r), ro);
+    restore = new RestoreMode(w, town, th, L, cena, on ? 0 : ajudantesCount('cavafala', 3), (r) => resultsRestore(th.id, r), ro);
     w.mode = restore;
     if (on) on.binder = new Binder(on.net, w, { arena: null, restore });
     w.hud.show(true);
@@ -626,8 +626,10 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     const w = world;
     if (!w) return;
     if (w.hud.overlay) {
+      // o "voltar" já gastou o registro: fecha o painel e registra de novo
       w.hud.closePanel();
       w.setPaused(false);
+      setBack(pause);
       return;
     }
     w.setPaused(true);

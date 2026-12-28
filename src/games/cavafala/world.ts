@@ -684,10 +684,6 @@ export class World {
   /* ---------------------------- entrada ---------------------------- */
   private onKey(e: KeyboardEvent, down: boolean): void {
     if (this.hud.overlay) {
-      if (down && e.code === 'Escape') {
-        this.hud.closePanel();
-        this.paused = false;
-      }
       return;
     }
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
@@ -722,7 +718,7 @@ export class World {
       case 'KeyR':
         if (down) this.openRing();
         break;
-      case 'Escape':
+      // Esc é o "voltar" do hub (pushBack): tratar aqui também abria a pausa de novo logo depois de fechar
       case 'KeyP':
         if (down) this.onPause();
         break;
@@ -755,9 +751,9 @@ export class World {
     // cavar
     a.digCd -= dt;
     if (isDig && this.useEdge && !this.digHeld) {
-      // sem engenhoca na mão: USAR abre as receitas
+      // sem engenhoca na mão: CRIAR abre as figuras (o círculo de receitas fica lá dentro)
       this.useEdge = false;
-      this.openRing();
+      this.openType();
     }
     if (this.digHeld && a.digCd <= 0) {
       this.digFrom(a, this.cam.position, dir);
@@ -2723,6 +2719,7 @@ export class World {
             : t('cavafala.btn.use', 'USAR');
     const ready = !(s?.g.beh === 'shield' && this.me.shieldCd > 0) && !(s?.g.beh === 'jetpack' && this.me.fuel <= 0.05);
     this.hud.setUseLabel(lab, ready);
+    this.hud.figBtn(!!s && s.g.beh !== 'shovel' && s.g.beh !== 'drill');
     const info = this.mode?.aimInfo?.(this.aimHit) ?? null;
     this.hud.setProgress(info?.name ?? null, info?.v ?? 0);
     const w = this.root.clientWidth,

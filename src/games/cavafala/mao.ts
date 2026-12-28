@@ -61,15 +61,15 @@ function modelo(s: ObjSpec): THREE.Group {
 export function gdefDaMao(s: ObjSpec, uid: string): GDef {
   const f = funcao(s);
   const cor = (i: number) => PALETTE[s.parts[Math.min(i, s.parts.length - 1)]?.color] ?? '#ffffff';
-  const DESC: Partial<Record<Beh, [string, string]>> = {
-    paint: ['paint', 'Solta tinta colorida!'], water: ['water', 'Molha tudo!'], plasma: ['plasma', 'Bolas de plasma que brilham!'], foam: ['foam', 'Solta espuma!'], bubble: ['bubble', 'Prende em bolhas!'], snow: ['snow', 'Joga neve!'], confetti: ['confetti', 'Festa de confete!'],
-    slash: ['slash', 'Pancadinha que empurra longe!'], hammer: ['slash', 'Pancadinha que empurra longe!'], wind: ['wind', 'Sopra vento forte!'], music: ['music', 'Toca um som!'], drill: ['drill', 'Cava rapidinho!'], flashlight: ['light', 'Ilumina o caminho!'], magnet: ['magnet', 'Puxa para perto!'], balloon: ['fly', 'Faz subir!'], digbomb: ['bomb', 'Explode em tinta e confete!'],
+  const DESC: Partial<Record<Beh, () => string>> = {
+    paint: () => t('cavafala.hold.paint', 'Solta tinta colorida!'), water: () => t('cavafala.hold.water', 'Molha tudo!'), plasma: () => t('cavafala.hold.plasma', 'Bolas de plasma que brilham!'), foam: () => t('cavafala.hold.foam', 'Solta espuma!'), bubble: () => t('cavafala.hold.bubble', 'Prende em bolhas!'), snow: () => t('cavafala.hold.snow', 'Joga neve!'), confetti: () => t('cavafala.hold.confetti', 'Festa de confete!'),
+    slash: () => t('cavafala.hold.slash', 'Pancadinha que empurra longe!'), hammer: () => t('cavafala.hold.slash', 'Pancadinha que empurra longe!'), wind: () => t('cavafala.hold.wind', 'Sopra vento forte!'), music: () => t('cavafala.hold.music', 'Toca um som!'), drill: () => t('cavafala.hold.drill', 'Cava rapidinho!'), flashlight: () => t('cavafala.hold.light', 'Ilumina o caminho!'), magnet: () => t('cavafala.hold.magnet', 'Puxa para perto!'), balloon: () => t('cavafala.hold.fly', 'Faz subir!'), digbomb: () => t('cavafala.hold.bomb', 'Explode em tinta e confete!'),
   };
   const d = DESC[f.beh];
   return {
     id: '@h:' + uid,
     name: () => s.name,
-    desc: () => (d ? t('cavafala.hold.' + d[0], d[1]) : s.desc),
+    desc: () => (d ? d() : s.desc),
     kind: f.kind,
     beh: f.beh,
     words: [],
