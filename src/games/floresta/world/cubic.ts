@@ -134,6 +134,9 @@ const RING: [number, number][] = [];
 for (let dz = -12; dz <= 12; dz++) for (let dx = -12; dx <= 12; dx++) RING.push([dx, dz]);
 RING.sort((a, b) => a[0] * a[0] + a[1] * a[1] - (b[0] * b[0] + b[1] * b[1]));
 
+/** bocas de caverna abertas na superfície (poços): desligadas */
+const MOUTHS_OFF = true;
+
 export class CubTerrain {
   blocks: BlockWorld | null = null;
   private store: BlockStore | null = null;
@@ -297,7 +300,9 @@ export class CubTerrain {
     return this.mouthAt(x, z) > 0 || this.ravAt(x, z) < 3;
   }
   private mouthAt(x: number, z: number): number {
-    if (Math.hypot(x, z - CAMP_OFF) < 70) return 0;
+    // Bocas abertas no meio do chão viravam poços de 10–15 blocos com parede reta (o jogador caía e não
+    // saía). Ficam desligadas: a entrada natural das cavernas é pelo fundo das grotas, que dá para andar.
+    if (MOUTHS_OFF || Math.hypot(x, z - CAMP_OFF) < 70) return 0;
     const m = fbm(x / 80, z / 80, this.gen.seed + 300, 2);
     return m < 0.6 ? 0 : m > 0.68 ? 1 : (m - 0.6) / 0.08;
   }
@@ -306,7 +311,7 @@ export class CubTerrain {
     const s = this.gen.seed;
     const rm = fbm(x / 520, z / 520, s + 311, 1);
     if (rm <= 0.6) return 99;
-    return (Math.abs(fbm(x / 260, z / 260, s + 310, 2) - 0.5) - 0.011) * 260;
+    return (Math.abs(fbm(x / 260, z / 260, s + 310, 2) - 0.5) - 0.02) * 260;
   }
 
   /** as 9 colunas em volta já têm blocos? (só então a malha da do meio é montada, sem emenda aberta) */
@@ -753,8 +758,8 @@ export class CubTerrain {
               cd += (1 - allow) * 8;
               air = cd <= 0;
             }
-            // grota em V (rasa nas bordas, até 12 m no meio); nunca abaixo do nível da água
-            if (!air && rd <= 0 && S > 4 && wy >= S - Math.min(12, -rd * 7, S - 2)) air = true;
+            // grota em V de encosta suave (dá para descer e subir a pé), até 8 m no meio; nunca abaixo da água
+            if (!air && rd <= 0 && S > 4 && wy >= S - Math.min(8, Math.floor(-rd * 1.6), S - 2)) air = true;
             if (air) {
               if (seal && ly === 0) {
                 ids[di] = wy > fund ? B_PEDRA : B_FUNDA;
