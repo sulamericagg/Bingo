@@ -45,6 +45,7 @@
                 <data android:scheme="bloopworld" android:host="garimpo" />
                 <data android:scheme="bloopworld" android:host="cava" />
                 <data android:scheme="bloopworld" android:host="duelo" />
+                <data android:scheme="bloopworld" android:host="ligar" />
             </intent-filter>
         </activity>
 

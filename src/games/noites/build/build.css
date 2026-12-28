@@ -12,6 +12,8 @@
 .nb-row .nb-ok b:empty{display:none}
 .nb-row .nb-ok.hold{transform:scale(.94);filter:brightness(1.1)}
 .nb-row .dim{opacity:.45}
+.nb-row .nb-del{background:linear-gradient(#fff,#ffe1e5)}
+.nb-row .nb-del.sel{background:linear-gradient(#ff8a9a,#ff4a5e);box-shadow:0 0 0 3px #fff36b,0 4px 0 #7a1020}
 .nb-col{position:absolute;right:calc(var(--edge-r,12px) + 26px);bottom:calc(var(--nb,var(--edge-b,12px)) + 124px);display:flex;flex-direction:column;align-items:center;gap:10px}
 .nb-col .nc-btn.round{width:62px;height:62px}
 .nb-col .nb-free{width:50px!important;height:50px!important}

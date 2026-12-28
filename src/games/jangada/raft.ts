@@ -1,6 +1,8 @@
 /* ============================================================
  *  JANGADA BLOOP — a jangada: grade de pisos (CELL m) que cresce
- *  pela beirada, peças por cima (nível 0 = convés, 1 = andar de cima),
+ *  pela beirada, peças por cima (nível 0 = convés, 1… = andares de cima,
+ *  até MAX_LV; paredes empilham como blocos; piso/telhado precisam de
+ *  parede ou pilar embaixo — ou de um vizinho apoiado — senão caem),
  *  redes na água ao lado, ligações automáticas de cerca/parede
  *  (máscara N/L/S/O, como as cercas de Noites), colisão, chão para
  *  andar (convés, andar de cima, rampa da escada), dano/conserto e
@@ -8,8 +10,8 @@
  *  RaftView: as malhas (pisos juntos numa malha só; peças com cache).
  * ============================================================ */
 import * as THREE from 'three';
-import { bagAdd, PIECE, PIECES, type Bag, type ItemId, type PieceDef, type PK } from './data';
-import { CELL, CHEST, DECK, FLOOR_H, MAT, RAFT_CHEST, chestGeos, flameTexture, floorGeo, foundationGeo, initMats, linkGeo, merge, pieceGeo, sph, stairsGeo, box, cyl } from './models';
+import { bagAdd, MAX_LV, PIECE, PIECES, type Bag, type ItemId, type PieceDef, type PK } from './data';
+import { CELL, CHEST, DECK, FLOOR_H, MAT, RAFT_CHEST, armorGeo, chestGeos, flameTexture, floorGeo, foundationGeo, initMats, linkGeo, merge, pieceGeo, roofGeo, sph, stairsGeo, box, cyl } from './models';
 
 export interface RPiece {
   id: number;
@@ -39,6 +41,8 @@ export interface PieceData {
   /** vela/âncora/lampião ligado; vela: direção (rad) */
   on?: boolean;
   yaw?: number;
+  /** piso reforçado (chapa de metal: o tubarão quebra o dente) */
+  ar?: number;
 }
 export type Reason = '' | 'occ' | 'edge' | 'nofloor' | 'support' | 'tier' | 'low' | 'far' | 'max';
 
@@ -66,9 +70,11 @@ export interface Box {
 export class Raft {
   pieces: RPiece[] = [];
   /** superfície por nível: piso (0) / andar (1) / rede (0, água) */
-  surf: Map<number, number>[] = [new Map(), new Map()];
+  surf: Map<number, number>[] = Array.from({ length: MAX_LV }, () => new Map<number, number>());
   /** objeto por nível */
-  obj: Map<number, number>[] = [new Map(), new Map()];
+  obj: Map<number, number>[] = Array.from({ length: MAX_LV }, () => new Map<number, number>());
+  /** peças que caíram por falta de apoio (o mundo esvazia: efeito + devolve material) */
+  fell: RPiece[] = [];
   ver = 0;
   hpVer = 0;
   private nextId = 1;
@@ -156,12 +162,33 @@ export class Raft {
     return p;
   }
 
+  /** vida cheia da peça (piso reforçado aguenta o dobro) */
+  maxHp(p: RPiece): number {
+    return PIECE[p.k].hp * (p.d?.ar ? 2 : 1);
+  }
+  /** parede/pilar: serve de apoio para o que vai em cima */
+  private holds(p: RPiece | undefined): boolean {
+    return !!p && (p.k === 'wall' || p.k === 'pillar');
+  }
+  /** andar mais alto com alguma coisa */
+  top(): number {
+    let m = 0;
+    for (const p of this.pieces) if (p.lv > m) m = p.lv;
+    return m;
+  }
   /** dá para pôr? ('' = sim) */
   canPlace(k: PK, x: number, z: number, lv: number, fireLv: number): Reason {
     const d = PIECE[k];
     if (Math.abs(x) > LIMIT || Math.abs(z) > LIMIT) return 'max';
+    if (lv < 0 || lv >= MAX_LV) return 'max';
     if ((d.fire ?? 0) > fireLv) return 'tier';
     const c = ck(x, z);
+    if (d.upgrade) {
+      // reforço: em cima de um piso que já existe
+      const f = this.surfAt(x, z, 0);
+      if (lv !== 0 || f?.k !== 'found') return 'nofloor';
+      return f.d?.ar ? 'occ' : '';
+    }
     if (d.slot === 'found' || d.slot === 'water') {
       if (lv !== 0) return 'nofloor';
       if (this.surf[0].has(c)) return 'occ';
@@ -169,27 +196,81 @@ export class Raft {
       return 'edge';
     }
     if (d.slot === 'surf') {
-      if (lv !== 1) return 'nofloor';
-      if (this.surf[1].has(c)) return 'occ';
-      if (!this.isFound(x, z)) return 'nofloor';
-      const below = this.objAt(x, z, 0);
+      if (lv < 1) return 'nofloor';
+      if (this.surf[lv].has(c)) return 'occ';
+      const below = this.objAt(x, z, lv - 1);
       if (below && (below.k === 'stairs' || below.k === 'sail')) return 'occ';
-      if (below && (below.k === 'pillar' || below.k === 'wall')) return '';
-      for (const [, dx, dz] of N4) if (this.surf[1].has(ck(x + dx, z + dz))) return '';
+      if (this.holds(below)) return '';
+      for (const [, dx, dz] of N4) if (this.surf[lv].has(ck(x + dx, z + dz))) return '';
       return 'support';
     }
-    // objeto
+    // objeto: em cima de piso (convés ou andar) — parede e pilar também empilham em cima de outro
     const s = this.surfAt(x, z, lv);
-    if (!s || s.k === 'net') return 'nofloor';
-    if (lv === 1 && !d.up) return 'nofloor';
+    const base = !!s && (s.k === 'found' || s.k === 'floor');
+    const stack = (k === 'wall' || k === 'pillar') && lv > 0 && this.holds(this.objAt(x, z, lv - 1));
+    if (!base && !stack) return 'nofloor';
+    if (lv >= 1 && !d.up) return 'nofloor';
     if (this.obj[lv].has(c)) return 'occ';
-    if (lv === 0 && this.surf[1].has(c) && (k === 'sail' || k === 'stairs')) return 'low';
+    if (lv + 1 < MAX_LV && this.surf[lv + 1].has(c) && (k === 'sail' || k === 'stairs')) return 'low';
+    if (lv + 1 >= MAX_LV && k === 'stairs') return 'max';
     return '';
   }
   place(k: PK, x: number, z: number, lv: number, ro: number, id = 0): RPiece {
+    if (PIECE[k].upgrade) {
+      const f = this.surfAt(x, z, 0)!;
+      f.d = { ...(f.d ?? {}), ar: 1 };
+      f.hp = this.maxHp(f);
+      this.ver++;
+      this.hpVer++;
+      return f;
+    }
     return this.add({ id, k, x, z, lv, ro: ((ro % 4) + 4) % 4, hp: PIECE[k].hp });
   }
-  /** tira a peça (e o que ficou sem apoio). Devolve as removidas */
+  /** o que está sem apoio agora (uma passada; `remove` repete até assentar) */
+  loose(): RPiece[] {
+    const bad: RPiece[] = [];
+    // andares e telhados: ligados (pelos lados) a um que tem parede/pilar embaixo
+    for (let lv = 1; lv < MAX_LV; lv++) {
+      const m = this.surf[lv];
+      if (!m.size) continue;
+      const ok = new Set<number>();
+      const q: RPiece[] = [];
+      for (const [c, id] of m) {
+        const p = this.byId.get(id)!;
+        if (this.holds(this.objAt(p.x, p.z, lv - 1))) {
+          ok.add(c);
+          q.push(p);
+        }
+      }
+      while (q.length) {
+        const p = q.pop()!;
+        for (const [, dx, dz] of N4) {
+          const c = ck(p.x + dx, p.z + dz);
+          const id = m.get(c);
+          if (id && !ok.has(c)) {
+            ok.add(c);
+            q.push(this.byId.get(id)!);
+          }
+        }
+      }
+      for (const [c, id] of m) if (!ok.has(c)) bad.push(this.byId.get(id)!);
+    }
+    for (const p of this.pieces) {
+      const d = PIECE[p.k];
+      if (d.slot === 'obj') {
+        const s = this.surfAt(p.x, p.z, p.lv);
+        const base = !!s && (s.k === 'found' || s.k === 'floor');
+        const stack = this.holds(p) && p.lv > 0 && this.holds(this.objAt(p.x, p.z, p.lv - 1));
+        if (!base && !stack) bad.push(p);
+      } else if (d.slot === 'water') {
+        // redes e estacas: presas num piso vizinho
+        if (!N4.some(([, dx, dz]) => this.isFound(p.x + dx, p.z + dz))) bad.push(p);
+      }
+    }
+    return bad;
+  }
+  /** tira a peça e tudo o que ficou sem apoio (cai). Devolve as removidas (a 1ª é a pedida);
+   *  as que caíram também ficam em `fell` para o mundo mostrar a queda e devolver material */
   remove(id: number): RPiece[] {
     const p = this.byId.get(id);
     if (!p) return [];
@@ -204,24 +285,13 @@ export class Raft {
       out.push(q);
     };
     rm(p);
-    if (p.k === 'found') {
-      const o = this.objAt(p.x, p.z, 0);
-      if (o) rm(o);
-      const f = this.surfAt(p.x, p.z, 1);
-      if (f) {
-        rm(f);
-        const o1 = this.objAt(p.x, p.z, 1);
-        if (o1) rm(o1);
+    for (let guard = 0; guard < 64; guard++) {
+      const bad = this.loose();
+      if (!bad.length) break;
+      for (const q of bad) {
+        rm(q);
+        this.fell.push(q);
       }
-      // redes que ficaram soltas
-      for (const [, dx, dz] of N4) {
-        const n = this.surfAt(p.x + dx, p.z + dz, 0);
-        if (n?.k === 'net' && !N4.some(([, ex, ez]) => this.isFound(n.x + ex, n.z + ez))) rm(n);
-      }
-    }
-    if (p.k === 'floor') {
-      const o1 = this.objAt(p.x, p.z, 1);
-      if (o1) rm(o1);
     }
     this.ver++;
     return out;
@@ -241,7 +311,7 @@ export class Raft {
   repair(id: number): void {
     const p = this.byId.get(id);
     if (!p) return;
-    p.hp = PIECE[p.k].hp;
+    p.hp = this.maxHp(p);
     this.hpVer++;
   }
 
@@ -265,20 +335,22 @@ export class Raft {
   groundAt(x: number, z: number, y: number, step = 0.55): number | null {
     const cx = cellOf(x);
     const cz = cellOf(z);
+    const c = ck(cx, cz);
     let best: number | null = null;
     const consider = (h: number) => {
       if (h <= y + step && (best === null || h > best)) best = h;
     };
     if (this.isFound(cx, cz)) consider(DECK);
-    if (this.surf[1].has(ck(cx, cz))) consider(DECK + FLOOR_H);
-    const o = this.objAt(cx, cz, 0);
-    if (o?.k === 'stairs') {
+    for (let lv = 1; lv < MAX_LV; lv++) if (this.surf[lv].has(c)) consider(DECK + lv * FLOOR_H);
+    for (let lv = 0; lv < MAX_LV - 1; lv++) {
+      const o = this.objAt(cx, cz, lv);
+      if (o?.k !== 'stairs') continue;
       // rampa: sobe para +Z local girado por ro
       const lx = x - cx * CELL;
       const lz = z - cz * CELL;
       const [ax, az] = rot(lx, lz, -o.ro);
       const tt = Math.max(0, Math.min(1, (az + CELL / 2) / CELL));
-      if (Math.abs(ax) < CELL * 0.45) consider(DECK + tt * FLOOR_H);
+      if (Math.abs(ax) < CELL * 0.45) consider(DECK + (lv + tt) * FLOOR_H);
     }
     return best;
   }
@@ -286,8 +358,11 @@ export class Raft {
   ceilAt(x: number, z: number, y: number): number {
     const cx = cellOf(x);
     const cz = cellOf(z);
-    const f = DECK + FLOOR_H - 0.12;
-    if (this.surf[1].has(ck(cx, cz)) && y < f - 0.3 && this.objAt(cx, cz, 0)?.k !== 'stairs') return f;
+    const c = ck(cx, cz);
+    for (let lv = 1; lv < MAX_LV; lv++) {
+      const f = DECK + lv * FLOOR_H - 0.12;
+      if (this.surf[lv].has(c) && y < f - 0.3 && this.objAt(cx, cz, lv - 1)?.k !== 'stairs') return f;
+    }
     return 1e9;
   }
   /** caixas de colisão (cerca, parede, objetos) */
@@ -358,8 +433,11 @@ export class Raft {
       if (!Array.isArray(e)) continue;
       const def = PIECES[Number(e[1])];
       if (!def) continue;
-      const p: RPiece = { id: Number(e[0]) | 0, k: def.id, x: Number(e[2]) | 0, z: Number(e[3]) | 0, lv: Number(e[4]) ? 1 : 0, ro: (Number(e[5]) | 0) % 4, hp: Math.max(1, Number(e[6]) || def.hp) };
+      const p: RPiece = { id: Number(e[0]) | 0, k: def.id, x: Number(e[2]) | 0, z: Number(e[3]) | 0, lv: Math.max(0, Math.min(MAX_LV - 1, Number(e[4]) | 0)), ro: (Number(e[5]) | 0) % 4, hp: Math.max(1, Number(e[6]) || def.hp) };
       if (e[7] && typeof e[7] === 'object') p.d = e[7] as PieceData;
+      // peça repetida no mesmo lugar (dado estragado): fica a primeira
+      const slot = def.slot === 'obj' ? r.obj[p.lv] : r.surf[p.lv];
+      if (slot.has(ck(p.x, p.z))) continue;
       r.add(p);
     }
     if (!r.tiles) return Raft.starter();
@@ -373,6 +451,7 @@ export class Raft {
     this.obj = n.obj;
     this.byId = n.byId;
     this.nextId = n.nextId;
+    this.fell = [];
     this.ver++;
     this.hpVer++;
   }
@@ -431,6 +510,7 @@ interface PV {
   /** baú: tampa (dobradiça) */
   lid?: THREE.Object3D;
 }
+const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'spikes']);
 const geoCache = new Map<string, THREE.BufferGeometry>();
 function cachedGeo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = geoCache.get(key);
@@ -453,6 +533,9 @@ export class RaftView {
   private ver = -1;
   private hpBucket = '';
   private lights = 0;
+  /** peças paradas (parede, cerca, piso, telhado, pilar, escada, estacas): uma malha só (poucos desenhos mesmo com vários andares) */
+  private stat: THREE.Mesh | null = null;
+  private statKey = '';
   /** baú aberto agora (painel do baú aberto por mim): a tampa abre */
   openChest = -1;
   constructor(
@@ -466,17 +549,18 @@ export class RaftView {
     const r = this.raft;
     const bucket = r.pieces
       .filter((p) => p.k === 'found')
-      .map((p) => Math.ceil((p.hp / PIECE.found.hp) * 4))
+      .map((p) => Math.ceil((p.hp / r.maxHp(p)) * 4) + (p.d?.ar ? 'a' : ''))
       .join('');
     if (!force && r.ver === this.ver && bucket === this.hpBucket) return;
     if (force || r.ver !== this.ver || bucket !== this.hpBucket) this.rebuildFound();
     this.hpBucket = bucket;
     if (r.ver === this.ver && !force) return;
     this.ver = r.ver;
+    this.rebuildStatic();
     const seen = new Set<number>();
     this.lights = 0;
     for (const p of r.pieces) {
-      if (p.k === 'found') continue;
+      if (p.k === 'found' || STATIC.has(p.k)) continue;
       seen.add(p.id);
       const key = this.keyOf(p);
       const v = this.views.get(p.id);
@@ -503,6 +587,35 @@ export class RaftView {
     this.group.remove(v.obj);
     v.light?.dispose();
   }
+  private rebuildStatic(): void {
+    const r = this.raft;
+    const list = r.pieces.filter((p) => STATIC.has(p.k));
+    const key = list.map((p) => this.keyOf(p)).join(';');
+    if (key === this.statKey) return;
+    this.statKey = key;
+    if (this.stat) {
+      this.group.remove(this.stat);
+      this.stat.geometry.dispose();
+      this.stat = null;
+    }
+    if (!list.length) return;
+    const geos = list.map((p) => {
+      let g: THREE.BufferGeometry;
+      let y = p.lv * FLOOR_H;
+      if (p.k === 'wall' || p.k === 'rail') {
+        const mask = r.mask(p);
+        g = cachedGeo(`${p.k}${mask}`, () => linkGeo(p.k as 'rail' | 'wall', mask)).clone();
+      } else {
+        g = cachedGeo(p.k, () => (p.k === 'floor' ? floorGeo() : p.k === 'stairs' ? stairsGeo() : p.k === 'roof' ? roofGeo() : pieceGeo(p.k))).clone();
+        if (p.k === 'floor' || p.k === 'roof') y = (p.lv - 1) * FLOOR_H;
+        if (p.ro) g.rotateY((-p.ro * Math.PI) / 2);
+      }
+      return g.translate(p.x * CELL, y, p.z * CELL);
+    });
+    this.stat = new THREE.Mesh(merge(geos), MAT.wood);
+    this.stat.castShadow = this.stat.receiveShadow = true;
+    this.group.add(this.stat);
+  }
   private rebuildFound(): void {
     if (this.found) {
       this.group.remove(this.found);
@@ -512,7 +625,7 @@ export class RaftView {
     for (const p of this.raft.pieces) {
       if (p.k !== 'found') continue;
       const g = foundationGeo(Math.abs(p.x * 7 + p.z * 13) % 11).clone();
-      const k = p.hp / PIECE.found.hp;
+      const k = p.hp / this.raft.maxHp(p);
       if (k < 0.99) {
         // estragado: mais escuro e avermelhado
         const c = g.getAttribute('color') as THREE.BufferAttribute;
@@ -520,6 +633,7 @@ export class RaftView {
       }
       g.translate(p.x * CELL, 0, p.z * CELL);
       list.push(g);
+      if (p.d?.ar) list.push(cachedGeo('armor', armorGeo).clone().translate(p.x * CELL, 0, p.z * CELL));
     }
     if (!list.length) return;
     this.found = new THREE.Mesh(merge(list), MAT.wood);
@@ -538,20 +652,6 @@ export class RaftView {
       return m;
     };
     switch (p.k) {
-      case 'rail':
-      case 'wall': {
-        g.rotation.y = 0;
-        const mask = this.raft.mask(p);
-        mesh(cachedGeo(`${p.k}${mask}`, () => linkGeo(p.k as 'rail' | 'wall', mask)));
-        break;
-      }
-      case 'floor':
-        g.position.y = 0;
-        mesh(cachedGeo('floor', floorGeo));
-        break;
-      case 'stairs':
-        mesh(cachedGeo('stairs', stairsGeo));
-        break;
       case 'net': {
         const geo = cachedGeo('net', () =>
           merge([box(CELL, 0.1, 0.1, '#a8703a', 0, 0.05, -CELL / 2), box(CELL, 0.1, 0.1, '#a8703a', 0, 0.05, CELL / 2), box(0.1, 0.1, CELL, '#a8703a', -CELL / 2, 0.05, 0), box(0.1, 0.1, CELL, '#a8703a', CELL / 2, 0.05, 0), cyl(0.18, 0.18, 0.5, '#ff8ab8', -CELL / 2, 0, -CELL / 2, 0, 0, Math.PI / 2, 6), cyl(0.18, 0.18, 0.5, '#ffd34a', CELL / 2, 0, CELL / 2, 0, 0, Math.PI / 2, 6)]),
@@ -770,6 +870,7 @@ export class RaftView {
   }
   dispose(): void {
     this.found?.geometry.dispose();
+    this.stat?.geometry.dispose();
     for (const v of this.views.values()) this.drop(v);
     this.views.clear();
   }

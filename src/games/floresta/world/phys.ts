@@ -20,6 +20,9 @@ export const G_KIN = 8;
 export const LOG_R = 0.27;
 export const LOG_HALF = 0.62;
 
+/** grupo (de forma, não de corpo) do chão escavado em trimesh */
+export const SHAPE_DUG = 2;
+
 export class Phys {
   readonly w: CANNON.World;
   readonly groundMat = new CANNON.Material('ground');
@@ -110,6 +113,8 @@ export class Phys {
     }
     if (!pos || !idx || idx.length < 3) return;
     const shape = new CANNON.Trimesh(Array.from(pos), Array.from(idx));
+    // grupo próprio na FORMA: as esferas de apoio dos veículos só batem aqui (ver Vehicle)
+    shape.collisionFilterGroup = SHAPE_DUG;
     const b = new CANNON.Body({ mass: 0, material: this.groundMat, collisionFilterGroup: G_GROUND, collisionFilterMask: G_LOG });
     b.addShape(shape);
     this.w.addBody(b);

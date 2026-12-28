@@ -26,8 +26,8 @@ export const HOT = 6;
 export const HEARTS = 5;
 
 /* ------------------------------ recursos ------------------------------ */
-export type Res = 'wood' | 'twig' | 'stone' | 'scrap' | 'fiber' | 'spark' | 'berry' | 'mush' | 'apple' | 'carrot' | 'pumpkin' | 'coal' | 'fuel' | 'battery' | 'sap' | 'seed';
-export const RES: Res[] = ['wood', 'twig', 'stone', 'scrap', 'fiber', 'spark', 'berry', 'mush', 'apple', 'carrot', 'pumpkin', 'coal', 'fuel', 'battery', 'sap', 'seed'];
+export type Res = 'wood' | 'twig' | 'stone' | 'scrap' | 'fiber' | 'spark' | 'berry' | 'mush' | 'apple' | 'carrot' | 'pumpkin' | 'coal' | 'fuel' | 'battery' | 'sap' | 'seed' | 'meat';
+export const RES: Res[] = ['wood', 'twig', 'stone', 'scrap', 'fiber', 'spark', 'berry', 'mush', 'apple', 'carrot', 'pumpkin', 'coal', 'fuel', 'battery', 'sap', 'seed', 'meat'];
 /** alimentos crus (comer direto do saco) */
 export const RAW_FOOD: Partial<Record<Res, number>> = { berry: 8, mush: 10, apple: 12, carrot: 12, pumpkin: 16 };
 
@@ -39,6 +39,8 @@ export function resName(r: Res): string {
       return t('noites.r.twig', 'Galho');
     case 'seed':
       return t('noites.r.seed', 'Semente');
+    case 'meat':
+      return t('noites.r.meat', 'Carne');
     case 'stone':
       return t('noites.r.stone', 'Pedra');
     case 'scrap':

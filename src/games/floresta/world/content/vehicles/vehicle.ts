@@ -31,6 +31,9 @@ export interface VehicleHost {
   waterLevel?(x: number, z: number): number;
   /** altura do terreno (câmera, estacionar, lâmina) */
   heightAt?(x: number, z: number): number;
+  /** ponto dentro do chão/bloco? e chão logo abaixo de (x,y,z) — a câmera usa (covas, cavernas, telhados) */
+  solidAt?(x: number, y: number, z: number): boolean;
+  floorAt?(x: number, y: number, z: number): number;
   /** gancho do motor: cava uma esfera e devolve os itens retirados (ex.: VoxWorld.edit) */
   dig?(x: number, y: number, z: number, r: number): Map<string, number> | null;
   /** gancho do motor: aplaina para a altura y (ex.: World.deform(x, z, r, 0, 0, y)) */
@@ -134,6 +137,9 @@ export class Vehicle {
 
   private steerNow = 0;
   private stillT = 0;
+  /** normal do chão suavizada (ajuda de equilíbrio) e tempo de cabeça para baixo */
+  private gn = { x: 0, y: 1, z: 0 };
+  private flipT = 0;
   private cargoT = 0;
   private toolT = 0;
   private dumpT = 0;
@@ -211,6 +217,20 @@ export class Vehicle {
       else if (d.cat === 'box') body.addShape(new CANNON.Box(new CANNON.Vec3(s.hw * 0.86, 0.2, s.hl * 0.86)), off(s.x, 0.2, s.z));
       else if (d.cat === 'blade') body.addShape(new CANNON.Box(new CANNON.Vec3(s.hw + 0.15, 0.3, 0.06)), off(s.x, -0.2, -L.hl - 0.42));
       else if (d.cat === 'float') body.addShape(new CANNON.Box(new CANNON.Vec3(0.24, 0.2, s.hl * 0.95)), off(s.x, -DECK_T - 0.12, s.z));
+    }
+    // Chão ESCAVADO (mundos do motor liso) é trimesh, e caixa × trimesh não colide no cannon: só o raio
+    // das rodas segurava o veículo, então numa borda/inclinação o chassi entrava no chão, caía e era
+    // devolvido à superfície ("piscando"). Esferas colidem com trimesh: cinco, dentro do chassi, que só
+    // enxergam esse tipo de chão (grupo de forma 2) — no resto do mundo nada muda.
+    {
+      const r = Math.min(0.3, L.hw * 0.45);
+      const ix = Math.max(0, L.hw - r);
+      const iz = Math.max(0, L.hl - r);
+      for (const [x, z] of [[0, 0], [-ix, -iz], [ix, -iz], [-ix, iz], [ix, iz]] as const) {
+        const sp = new CANNON.Sphere(r);
+        sp.collisionFilterMask = 2;
+        body.addShape(sp, off(x, r - DECK_T, z));
+      }
     }
     // sem rodas: o próprio casco/chassi apoia no chão
     body.position.set(pos.x, pos.y, pos.z);
@@ -317,7 +337,7 @@ export class Vehicle {
     return Math.atan2(-f.x, -f.z);
   }
   get upsideDown(): boolean {
-    return this.up(_v2).y < 0.35;
+    return this.up(_v2).y < 0.57;
   }
   get wheelsOnGround(): number {
     return this.rv ? this.rv.numWheelsOnGround : 0;
@@ -690,6 +710,62 @@ export class Vehicle {
         b.angularVelocity.z += up.z * k;
         mech += Math.abs(k) * b.mass * 2;
       }
+    }
+
+    // ---- ajuda de equilíbrio (carros e esteiras): o chassi segue a inclinação do chão e não capota à toa ----
+    // Degrau, lombada ou rampa curta jogavam o carrinho de bico/de lado e ele ficava preso ("não sobe rampa").
+    // Aqui um torque suave puxa o "para cima" do chassi para a normal do chão (até ~40°) e amortece o giro
+    // de capotagem; com o carro de cabeça para baixo e parado, ele se desvira sozinho.
+    if (rv && (s.kind === 'land' || s.kind === 'tracked')) {
+      const up = this.up(_v);
+      // chão de verdade sob o carro (cova, caverna, telhado) quando o mundo sabe dizer; senão a superfície
+      const fA = this.host.floorAt;
+      const py = b.position.y + 0.6;
+      const hA = fA ? (x: number, z: number) => fA(x, py, z) : this.host.heightAt;
+      let nx = 0;
+      let ny = 1;
+      let nz = 0;
+      if (hA) {
+        const p = b.position;
+        const e = Math.max(1, this.lay.hl);
+        const dx = hA(p.x + e, p.z) - hA(p.x - e, p.z);
+        const dz = hA(p.x, p.z + e) - hA(p.x, p.z - e);
+        // normal do chão (suavizada no tempo; limitada: parede não vira "chão")
+        const m = 0.84 * 2 * e; // tan(40°)
+        nx = -clamp(dx, -m, m);
+        nz = -clamp(dz, -m, m);
+        ny = 2 * e;
+        const l = Math.hypot(nx, ny, nz);
+        nx /= l;
+        ny /= l;
+        nz /= l;
+      }
+      const k0 = Math.min(1, dt * 4);
+      this.gn.x += (nx - this.gn.x) * k0;
+      this.gn.y += (ny - this.gn.y) * k0;
+      this.gn.z += (nz - this.gn.z) * k0;
+      // eixo e tamanho do erro: up × normal
+      const ax = up.y * this.gn.z - up.z * this.gn.y;
+      const ay = up.z * this.gn.x - up.x * this.gn.z;
+      const az = up.x * this.gn.y - up.y * this.gn.x;
+      const w = b.angularVelocity;
+      // tira o giro em torno do "para cima" (direção) da conta: só rolagem/arfagem são amortecidas
+      const wu = w.x * up.x + w.y * up.y + w.z * up.z;
+      const air = this.wheelsOnGround === 0 ? 1.6 : 1;
+      const kp = 9 * air * dt;
+      const kd = Math.min(0.9, 3.2 * air * dt);
+      w.x += ax * kp - (w.x - up.x * wu) * kd;
+      w.y += ay * kp - (w.y - up.y * wu) * kd;
+      w.z += az * kp - (w.z - up.z * wu) * kd;
+      // virou de vez e parou: desvira sozinho depois de 1,2 s (o botão "Desvirar" continua lá)
+      // (deitado de lado num barranco também conta: mais de ~55° e quase parado)
+      if (up.y < 0.57 && b.velocity.lengthSquared() < 4) {
+        this.flipT += dt;
+        if (this.flipT > 1.2) {
+          this.flipT = 0;
+          this.unflip();
+        }
+      } else this.flipT = 0;
     }
 
     // ---- arrasto do ar + rolagem (o RaycastVehicle não tem) ----

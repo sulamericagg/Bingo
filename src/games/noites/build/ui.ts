@@ -15,6 +15,8 @@ import { GROUPS, PIECE, costText, type Cost, type PK } from './pieces';
 export type Tool = 'del' | 'fix' | 'up';
 export interface BuildUICb {
   toggle(): void;
+  /** liga/desliga a ferramenta de desmontar (botão sempre à vista no modo construção) */
+  del(): void;
   pick(id: PK | Tool): void;
   confirmDown(): void;
   confirmUp(): void;
@@ -41,7 +43,7 @@ export function toolName(k: Tool): string {
   return k === 'del' ? t('nbuild.t.del', 'Desmontar') : k === 'fix' ? t('nbuild.t.fix', 'Consertar') : t('nbuild.t.up', 'Melhorar');
 }
 export function toolSay(k: Tool): string {
-  return k === 'del' ? t('nbuild.s.del', 'Desmontar: toque na peça. Volta metade do material.') : k === 'fix' ? t('nbuild.s.fix', 'Consertar: toque na peça quebrada. Gasta um pouco de lenha.') : t('nbuild.s.up', 'Melhorar: madeira vira cerca reforçada, e depois muro de pedra!');
+  return k === 'del' ? t('nbuild.s.del2', 'Desmontar: mire na peça e toque no botão vermelho. O material volta todo.') : k === 'fix' ? t('nbuild.s.fix', 'Consertar: toque na peça quebrada. Gasta um pouco de lenha.') : t('nbuild.s.up', 'Melhorar: madeira vira cerca reforçada, e depois muro de pedra!');
 }
 
 export class BuildUI {
@@ -66,6 +68,7 @@ export class BuildUI {
           <button class="nc-btn round nb-cur" data-b="cur" data-say="${esc(t('nbuild.say.pieces', 'Escolher peça'))}"><span data-v="cur"></span></button>
         </div>
         <div class="nb-row">
+          <button class="nc-btn round nb-del" data-b="del" data-say="${esc(t('nbuild.t.del', 'Desmontar'))}">${bic('demolish', 36)}</button>
           <button class="nc-btn round red" data-b="exit" data-say="${esc(t('nbuild.say.exit', 'Parar de construir'))}">${bic('close', 34)}</button>
           <button class="nc-btn round dark" data-b="rot" data-say="${esc(t('noites.say.rotate', 'Girar'))}">${bic('rotate', 34)}</button>
           <button class="nc-btn round green nb-ok" data-b="ok"><span data-v="okI">${bic('check', 50, '#0a3a1a')}</span><b data-v="okN"></b></button>
@@ -90,6 +93,7 @@ export class BuildUI {
     btn('[data-b="toggle"]', { press: () => cb.toggle(), haptic: 'medium' });
     btn('[data-b="exit"]', { press: () => cb.exit() });
     btn('[data-b="rot"]', { press: () => cb.rotate() });
+    btn('[data-b="del"]', { press: () => cb.del(), haptic: 'medium' });
     btn('[data-b="cur"]', { press: () => cb.palette(true) });
     btn('[data-b="free"]', { press: () => cb.free() });
     btn('[data-b="ok"]', { press: () => cb.confirmDown(), release: () => cb.confirmUp(), haptic: false });
@@ -119,6 +123,7 @@ export class BuildUI {
       this.q('[data-v="free"]').innerHTML = bic(free ? 'free' : 'grid', 30);
       const ok = this.q('[data-b="ok"]');
       ok.classList.toggle('red', mode === 'del');
+      this.q('[data-b="del"]').classList.toggle('sel', mode === 'del');
       ok.classList.toggle('gold', mode === 'fix' || mode === 'up');
       ok.classList.toggle('green', mode === 'place');
       this.q('[data-v="okI"]').innerHTML = mode === 'place' ? bic('check', 50, '#0a3a1a') : bic(mode === 'del' ? 'demolish' : mode === 'fix' ? 'repair' : 'upgrade', 52);

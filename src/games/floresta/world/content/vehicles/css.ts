@@ -6,6 +6,8 @@ const CSS = `
 .mv-hud .mv-b.big{width:88px;height:88px;padding:14px}
 .mv-hud .mv-b.sm{width:56px;height:56px;padding:12px}
 .mv-hud .mv-b.hide{display:none}
+.mv-hud .mv-b .mv-lb{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:1px;font:800 11px/1.1 'Fredoka',system-ui,sans-serif;color:#fff;text-shadow:0 1px 0 #1a0b2e,0 0 4px #1a0b2e;white-space:nowrap;pointer-events:none}
+.mv-hud .mv-b.big .mv-lb{font-size:12.5px}
 .mv-hud .mv-b.pulse{animation:mvp 1s ease-in-out infinite}
 @keyframes mvp{50%{transform:scale(1.1);box-shadow:0 0 0 6px rgba(255,211,74,.45)}}
 .mv-gauges{position:absolute;display:flex;gap:8px;align-items:center;pointer-events:none;flex-wrap:wrap;max-width:60vw}
@@ -16,7 +18,7 @@ const CSS = `
 .mv-bar.low b{background:#ff4f6a}
 .mv-spd{font-size:28px;font-weight:700;line-height:1;text-shadow:0 2px 3px rgba(0,0,0,.4)}
 .mv-spd small{font-size:12px;opacity:.8;margin-left:2px}
-.mv-hint{position:absolute;left:50%;transform:translateX(-50%);background:rgba(20,16,48,.6);border-radius:12px;padding:5px 12px;font-size:14px;pointer-events:none;white-space:nowrap}
+.mv-hint{position:absolute;left:50%;transform:translateX(-50%);background:rgba(20,16,48,.6);border-radius:12px;padding:5px 12px;font-size:14px;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 
 .mv-gar{position:absolute;inset:0;z-index:40;background:linear-gradient(160deg,#2a1a5e,#160a3a);color:#fff;font-family:var(--font,'Fredoka',system-ui,sans-serif);display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;touch-action:none}
 .mv-top{display:flex;align-items:center;gap:8px;padding:6px 10px;flex:0 0 auto;flex-wrap:wrap}

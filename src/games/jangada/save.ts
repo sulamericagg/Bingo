@@ -36,6 +36,11 @@ export interface JgWorld {
   pos: [number, number, number];
   bed: [number, number] | null;
   sharkT: number;
+  /** vida do Mordelão (0 = cheio na próxima visita), visitas até hoje */
+  sharkHp?: number;
+  sharkN?: number;
+  /** versão da lista de missões (1 = sem campo) */
+  misV?: number;
   stormT: number;
   ghostDone: number;
   coinsDay: number;

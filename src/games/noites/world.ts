@@ -42,6 +42,15 @@ export interface Chest {
   tier: number;
   rot: number;
 }
+/** toca: jaula do bebê em (x,z), 1ª pista (placa + cesta), baú da chave e pegadas [x, z, rumo, trecho] */
+export interface Den {
+  x: number;
+  z: number;
+  c1: { x: number; z: number };
+  c2: { x: number; z: number };
+  wolves: number;
+  trail: number[];
+}
 export interface BabySpot {
   x: number;
   z: number;
@@ -91,6 +100,8 @@ export class World {
   nodes: Node[] = [];
   chests: Chest[] = [];
   babies: BabySpot[] = [];
+  /** toca dos lobos de cada bebê (mesmo índice de babies) e a trilha de pistas até lá */
+  dens: Den[] = [];
   /** colinas suaves (gaussianas): o chão do bosque não é plano (veículos sobem/descem) */
   hills: { x: number; z: number; h: number; s: number }[] = [];
   /** grade de colisão estática (árvores e nós sólidos) */
@@ -170,18 +181,64 @@ export class World {
       this.chests.push({ x, z, tier: d < 45 ? 0 : d < 80 ? 1 : 2, rot: r() * TAU });
       this.addGrid(x, z, -100000 - (this.chests.length - 1));
     }
-    // bebês perdidos: anel crescente, ângulos espalhados
+    // bebês perdidos: LONGE da base (56 m a ~100 m), presos numa jaula na toca dos lobos; ângulos espalhados
     for (let i = 0; i < BABIES; i++) {
       for (let k = 0; k < 60; k++) {
         const a = i * 2.39996 + r() * 0.6;
-        const d = 26 + (i / (BABIES - 1)) * (WORLD_R - 34) + (r() - 0.5) * 6;
+        const d = 56 + (i / (BABIES - 1)) * (WORLD_R - 68) + (r() - 0.5) * 5;
         const x = Math.cos(a) * d;
         const z = Math.sin(a) * d;
-        if (occ(x, z, 2.2) && k < 59) continue;
+        if (occ(x, z, 2.6) && k < 59) continue;
         this.babies.push({ x, z, col: BABY_COLS[i % BABY_COLS.length] });
         break;
       }
     }
+    // trilha de pistas de cada bebê: placa com cesta (38% do caminho) → baú da chave (70%) → toca
+    this.babies.forEach((bb, i) => {
+      const d = Math.hypot(bb.x, bb.z);
+      const ux = bb.x / d;
+      const uz = bb.z / d;
+      const spot = (k: number, side: number) => {
+        let x = ux * d * k - uz * side;
+        let z = uz * d * k + ux * side;
+        for (let n = 0; n < 30 && occ(x, z, 1.8); n++) {
+          x = ux * d * k - uz * side + (r() - 0.5) * 7;
+          z = uz * d * k + ux * side + (r() - 0.5) * 7;
+        }
+        return { x, z };
+      };
+      const sg = i % 2 ? 1 : -1;
+      const c1 = spot(0.38, sg * (4 + r() * 3));
+      const c2 = spot(0.7, -sg * (5 + r() * 3));
+      const pts = [{ x: ux * (CAMP_R + 2), z: uz * (CAMP_R + 2) }, c1, c2, { x: bb.x, z: bb.z }];
+      const trail: number[] = [];
+      for (let sgm = 0; sgm < 3; sgm++) {
+        const A = pts[sgm];
+        const B = pts[sgm + 1];
+        const L = Math.hypot(B.x - A.x, B.z - A.z);
+        const yaw = Math.atan2(B.x - A.x, B.z - A.z);
+        for (let q = 2.4, n = 0; q < L - 2.2; q += 2.3, n++) {
+          const o = n % 2 ? 0.28 : -0.28;
+          trail.push(A.x + ((B.x - A.x) * q) / L + Math.cos(yaw) * o, A.z + ((B.z - A.z) * q) / L - Math.sin(yaw) * o, yaw, sgm);
+        }
+      }
+      this.dens.push({ x: bb.x, z: bb.z, c1, c2, wolves: i < 3 ? 1 : i < 6 ? 2 : 3, trail });
+    });
+    // arbustos e capim não entram na grade (atravessáveis), então podem ter nascido onde ficou a jaula, a placa ou o
+    // baú: empurra para fora, sem sorteio novo nem mudar o índice (o save guarda nós pelo índice)
+    const open = this.dens.flatMap((d) => [{ ...d, r: 3.4 }, { ...d.c1, r: 1.8 }, { ...d.c2, r: 1.8 }]);
+    this.nodes.forEach((n, i) => {
+      if (NODE_R[n.k] > 0) return;
+      for (const o of open) {
+        const dx = n.x - o.x;
+        const dz = n.z - o.z;
+        const d = Math.hypot(dx, dz);
+        if (d >= o.r) continue;
+        const a = d > 0.05 ? Math.atan2(dz, dx) : i;
+        n.x = o.x + Math.cos(a) * (o.r + 0.4);
+        n.z = o.z + Math.sin(a) * (o.r + 0.4);
+      }
+    });
   }
 
   /** altura do chão (m) — o acampamento é sempre plano */
