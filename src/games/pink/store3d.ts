@@ -9,10 +9,13 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { FpBox } from '../../3d/fpkit';
-import { brandCanvas, fitLogo, isGrocery, PINK } from './brand';
+import { fitLogo, isGrocery, PINK } from './brand';
 import { PAINTS, type FloorId, type SignId } from './data';
 import type { Kit } from './mats';
 import { Builder, rbox, uvMeters } from './shapes';
+import { relief } from './letras';
+import { decorar } from './paredes';
+import { folha, Rua, toldoListrado } from './rua';
 import { buildFurniture } from './furniture';
 import { disposeGroupGeo, productMesh } from './products';
 import { PRODUCTS } from './catalog';
@@ -131,79 +134,6 @@ function signCanvas(kind: SignId, w: number, h: number): HTMLCanvasElement {
   return c;
 }
 
-function windowsCanvas(base: string, seed: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const x = c.getContext('2d')!;
-  x.fillStyle = base;
-  x.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1500; i++) {
-    x.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`;
-    x.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-  }
-  for (let r = 0; r < 3; r++)
-    for (let k = 0; k < 3; k++) {
-      const wx = 24 + k * 78;
-      const wy = 20 + r * 80;
-      x.fillStyle = '#e8e2da';
-      x.fillRect(wx - 4, wy - 4, 58, 62);
-      const lit = Math.sin(seed * 13 + r * 7 + k * 3) > 0.3;
-      const g = x.createLinearGradient(wx, wy, wx + 50, wy + 54);
-      g.addColorStop(0, lit ? '#ffe9b8' : '#7a9ab8');
-      g.addColorStop(1, lit ? '#e8b878' : '#3a5068');
-      x.fillStyle = g;
-      x.fillRect(wx, wy, 50, 54);
-      x.fillStyle = 'rgba(255,255,255,.35)';
-      x.fillRect(wx + 24, wy, 2, 54);
-      x.fillRect(wx, wy + 26, 50, 2);
-    }
-  return c;
-}
-function iconSignCanvas(kind: 'cup' | 'flower' | 'book' | 'bread', bg: string): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
-  const x = c.getContext('2d')!;
-  x.fillStyle = bg;
-  x.fillRect(0, 0, 256, 64);
-  x.fillStyle = '#fff';
-  x.strokeStyle = '#fff';
-  x.lineWidth = 5;
-  const cx = 128;
-  const cy = 32;
-  if (kind === 'cup') {
-    x.fillRect(cx - 18, cy - 14, 30, 28);
-    x.beginPath();
-    x.arc(cx + 14, cy, 9, -1.5, 1.5);
-    x.stroke();
-  } else if (kind === 'flower') {
-    for (let i = 0; i < 5; i++) {
-      x.beginPath();
-      x.arc(cx + Math.cos(i * 1.256) * 12, cy + Math.sin(i * 1.256) * 12, 9, 0, 7);
-      x.fill();
-    }
-    x.fillStyle = '#ffd84a';
-    x.beginPath();
-    x.arc(cx, cy, 7, 0, 7);
-    x.fill();
-  } else if (kind === 'book') {
-    x.fillRect(cx - 24, cy - 16, 22, 32);
-    x.fillRect(cx + 2, cy - 16, 22, 32);
-  } else {
-    x.beginPath();
-    x.ellipse(cx, cy, 30, 15, 0, 0, 7);
-    x.fill();
-    x.strokeStyle = bg;
-    for (let i = -1; i <= 1; i++) {
-      x.beginPath();
-      x.moveTo(cx + i * 12 - 4, cy - 9);
-      x.lineTo(cx + i * 12 + 4, cy + 9);
-      x.stroke();
-    }
-  }
-  return c;
-}
 function rentCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -248,13 +178,23 @@ function washCanvas(rgb: string): HTMLCanvasElement {
   c.width = 64;
   c.height = 128;
   const x = c.getContext('2d')!;
-  // cone de luz de spot na parede: forte em cima, some para baixo
-  const g = x.createRadialGradient(32, 0, 2, 32, 10, 110);
-  g.addColorStop(0, `rgba(${rgb},.5)`);
-  g.addColorStop(0.5, `rgba(${rgb},.14)`);
-  g.addColorStop(1, `rgba(${rgb},0)`);
-  x.fillStyle = g;
-  x.fillRect(0, 0, 64, 128);
+  // leque de luz: parábola clara em cima, some para os lados e para baixo
+  const d = x.createImageData(64, 128);
+  const [r, g, bl] = rgb.split(',').map(Number);
+  for (let j = 0; j < 128; j++)
+    for (let i = 0; i < 64; i++) {
+      const u = (i - 31.5) / 32;
+      const v = j / 127;
+      const open = 0.16 + Math.sqrt(v) * 0.84;
+      const side = Math.max(0, 1 - (u / open) * (u / open));
+      const a = Math.pow(side, 1.6) * Math.pow(1 - v, 1.4) * Math.min(1, v * 9);
+      const q = (j * 64 + i) * 4;
+      d.data[q] = r;
+      d.data[q + 1] = g;
+      d.data[q + 2] = bl;
+      d.data[q + 3] = a * 170;
+    }
+  x.putImageData(d, 0, 0);
   return c;
 }
 
@@ -333,6 +273,36 @@ export function drawCracks(c: HTMLCanvasElement, k: number): void {
       }
     }
   }
+}
+
+/** o logo em letra-caixa: frente com a arte (selo, coração, degradê) e laterais escuras */
+function logoRelevo(k: Kit, id: string, w: number, depth: number): { g: { front: THREE.BufferGeometry; side: THREE.BufferGeometry }; front: THREE.Material; side: THREE.Material } {
+  const gro = isGrocery();
+  const light = id !== 'simple' && id !== 'mural';
+  const W = 1024;
+  const H = 220;
+  const col = light ? (gro ? '#7ac85a' : '#ff5fa2') : undefined;
+  const draw = (x: CanvasRenderingContext2D) => fitLogo(x, W / 2, H / 2, H * 0.74, W * 0.985, { light, color: col });
+  const key = 'logoR' + id;
+  let front: THREE.Material;
+  if (k.has(key)) front = k.canvasMat(key, null as never);
+  else {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const x = c.getContext('2d')!;
+    // sangra a cor para fora da borda: o recorte 3D nunca mostra franja
+    for (let i = 0; i < 16; i++) {
+      x.save();
+      x.translate(Math.cos((i / 8) * Math.PI) * (i < 8 ? 5 : 2.5), Math.sin((i / 8) * Math.PI) * (i < 8 ? 5 : 2.5));
+      draw(x);
+      x.restore();
+    }
+    draw(x);
+    front = k.canvasMat(key, c, { emissive: id === 'neon' ? 1.9 : id === 'box' ? 0.72 : id === 'flowers' ? 0.25 : 0.06, rough: 0.35 });
+  }
+  const side = k.plain('logoS' + id, id === 'mural' || id === 'simple' ? (gro ? '#2c6a36' : '#b0386e') : gro ? '#cfe6b8' : '#ffc2dc', 0.4, 0.1, { envK: 0.8 });
+  return { g: relief(draw, W, H, w, depth), front, side };
 }
 
 export interface BreakWall {
@@ -422,131 +392,8 @@ export class Store3D {
   }
   /* ------------------------------ rua (fixa) ------------------------------ */
   private buildOutside(): void {
-    const k = this.kit;
-    const b = new Builder();
-    const side = k.surf('sidewalk', 'sidewalk', { rough: 1, envK: 0.3 });
-    const asph = k.surf('asphalt', 'asphalt', { rough: 1, envK: 0.25 });
-    const curb = k.surf('curb', 'concrete', { rough: 1, color: '#d8d4ce' });
-    const brick = k.surf('brick', 'brick', { rough: 1, envK: 0.2 });
-    // calçada da frente e do outro lado
-    b.addW(new THREE.BoxGeometry(44, 0.15, 4.2), side, 0, -0.075, 2.1);
-    b.addW(new THREE.BoxGeometry(44, 0.15, 4), side, 0, -0.075, 13.4);
-    b.addW(rbox(44, 0.18, 0.22, 0.04, 2), curb, 0, -0.06, 4.2);
-    b.addW(rbox(44, 0.18, 0.22, 0.04, 2), curb, 0, -0.06, 11.4);
-    // rua
-    b.addW(new THREE.BoxGeometry(44, 0.1, 7.2), asph, 0, -0.2, 7.8);
-    const lineM = k.plain('roadLine', '#f3f0e6', 0.8);
-    for (let i = -10; i <= 10; i++) b.add(new THREE.BoxGeometry(1.6, 0.012, 0.14), lineM, i * 2.4, -0.145, 7.8);
-    // faixa de pedestres
-    for (let i = 0; i < 7; i++) b.add(new THREE.BoxGeometry(0.5, 0.012, 6.4), lineM, -11.5 + i * 0.9, -0.145, 7.8);
-    // beco dos fundos
-    b.addW(new THREE.BoxGeometry(30, 0.1, 11), asph, 0, -0.05, -21.6);
-    // prédios vizinhos (frente)
-    const nb = (x0: number, x1: number, col: string, icon: 'cup' | 'flower' | 'book' | 'bread', awn: string, seed: number) => {
-      const w = x1 - x0;
-      const cx = (x0 + x1) / 2;
-      const plaster = k.surf('nb' + seed, 'plaster', { color: col, rough: 1, envK: 0.2 });
-      b.addW(new THREE.BoxGeometry(w, 7.5, 0.3), plaster, cx, 3.75, -0.15);
-      b.addW(new THREE.BoxGeometry(w, 7.5, 16), brick, cx, 3.75, -8.3);
-      const win = k.canvasMat('nbw' + seed, windowsCanvas(col, seed), { rough: 0.6 });
-      b.add(new THREE.PlaneGeometry(w - 0.6, 3.6), win, cx, 5.4, 0.011);
-      // vitrine escura + toldo + plaquinha de ícone
-      b.add(new THREE.PlaneGeometry(w - 1.4, 2.2), k.glass('nbGlass', '#4a6070', 0.85), cx, 1.4, 0.02);
-      b.add(rbox(w - 1.2, 0.12, 0.12, 0.03, 1), k.plain('nbFrame', '#3a3a40', 0.5), cx, 2.55, 0.06);
-      const awM = k.plain('awn' + seed, awn, 0.8, 0, { side: THREE.DoubleSide });
-      const aw = new THREE.PlaneGeometry(w - 1, 1.3, 1, 1);
-      b.add(aw, awM, cx, 2.95, 0.6, -1.05);
-      b.add(new THREE.PlaneGeometry(1.6, 0.4), k.canvasMat('nbs' + seed, iconSignCanvas(icon, awn)), cx, 3.5, 0.012);
-    };
-    nb(-21, -9, '#e9d8c4', 'cup', '#3a7a5a', 1);
-    // prédio de apartamentos do dono (mesma quadra): portaria à esquerda, floricultura à direita
-    {
-      const x0 = 9;
-      const x1 = 21;
-      const w = x1 - x0;
-      const cx = (x0 + x1) / 2;
-      const col = '#d9e4ea';
-      const plaster = k.surf('nb2', 'plaster', { color: col, rough: 1, envK: 0.2 });
-      b.addW(new THREE.BoxGeometry(w, 10.5, 0.3), plaster, cx, 5.25, -0.15);
-      b.addW(new THREE.BoxGeometry(w, 10.5, 16), brick, cx, 5.25, -8.3);
-      b.add(new THREE.PlaneGeometry(w - 0.6, 6.4), k.canvasMat('aptw', windowsCanvas(col, 22), { rough: 0.6 }), cx, 6.9, 0.011);
-      // portaria: porta de madeira com vidro, marquise e número
-      const dx = APT_DOOR.x;
-      b.add(rbox(1.5, 2.5, 0.14, 0.03, 2), k.plain('aptFrame', '#5a4636', 0.5), dx, 1.25, 0.05);
-      b.add(rbox(1.2, 2.3, 0.06, 0.02, 2), k.surf('aptDoor', 'wood', { rough: 0.7, color: '#a8744a' }), dx, 1.17, 0.11);
-      b.add(new THREE.PlaneGeometry(0.7, 1.0), k.glass('aptGlass', '#cfe4f0', 0.5), dx, 1.55, 0.145);
-      b.add(rbox(0.05, 0.3, 0.05, 0.02, 1), k.plain('chrome', '#e9e9ef', 0.12, 1, { envK: 1.4 }), dx + 0.45, 1.1, 0.16);
-      b.add(rbox(2.0, 0.12, 0.9, 0.03, 2), k.plain('aptCanopy', '#2c2a30', 0.4, 0.4), dx, 2.7, 0.45);
-      const nc = document.createElement('canvas');
-      nc.width = 128;
-      nc.height = 64;
-      const nx = nc.getContext('2d')!;
-      nx.fillStyle = '#2a3a5a';
-      nx.fillRect(0, 0, 128, 64);
-      nx.fillStyle = '#fff';
-      nx.font = '800 44px sans-serif';
-      nx.textAlign = 'center';
-      nx.fillText('42', 64, 48);
-      b.add(new THREE.PlaneGeometry(0.4, 0.2), k.canvasMat('aptNum', nc), dx, 2.95, 0.13);
-      b.add(rbox(0.18, 0.28, 0.04, 0.02, 1), k.plain('intercom', '#c8ccd4', 0.35, 0.6), dx + 0.95, 1.35, 0.06);
-      // floricultura no térreo
-      b.add(new THREE.PlaneGeometry(w - 4, 2.2), k.glass('nbGlass', '#4a6070', 0.85), cx + 1.5, 1.4, 0.02);
-      b.add(rbox(w - 3.8, 0.12, 0.12, 0.03, 1), k.plain('nbFrame', '#3a3a40', 0.5), cx + 1.5, 2.55, 0.06);
-      const awM = k.plain('awn2', '#c85a6a', 0.8, 0, { side: THREE.DoubleSide });
-      b.add(new THREE.PlaneGeometry(w - 3.6, 1.3, 1, 1), awM, cx + 1.5, 2.95, 0.6, -1.05);
-      b.add(new THREE.PlaneGeometry(1.6, 0.4), k.canvasMat('nbs2', iconSignCanvas('flower', '#c85a6a')), cx + 1.5, 3.5, 0.012);
-    }
-    // prédios do outro lado da rua
-    const cols = ['#e8d0b8', '#c8d8e0', '#f0e0d0', '#d8c8e8', '#e0e8d0'];
-    for (let i = 0; i < 5; i++) {
-      const cx = -18 + i * 9;
-      if (i === 2) {
-        this.buildBank(b, cx);
-        continue;
-      }
-      const plaster = k.surf('far' + i, 'plaster', { color: cols[i], rough: 1, envK: 0.2 });
-      b.addW(new THREE.BoxGeometry(8.6, 9, 6), plaster, cx, 4.5, 18.4);
-      b.add(new THREE.PlaneGeometry(8, 6), k.canvasMat('farw' + i, windowsCanvas(cols[i], i + 7), { rough: 0.6 }), cx, 5.6, 15.39, 0, Math.PI, 0);
-      b.add(new THREE.PlaneGeometry(6.6, 2.2), k.glass('nbGlass', '#4a6070', 0.85), cx, 1.4, 15.38, 0, Math.PI, 0);
-      b.add(new THREE.PlaneGeometry(1.6, 0.4), k.canvasMat('fars' + i, iconSignCanvas((['book', 'bread', 'cup', 'flower', 'book'] as const)[i], ['#5a7ab8', '#c87a3a', '#3a7a5a', '#c85a6a', '#7a5ab8'][i])), cx, 2.9, 15.37, 0, Math.PI, 0);
-    }
-    // fundos: muro do beco
-    b.addW(new THREE.BoxGeometry(30, 3, 0.3), brick, 0, 1.5, -27);
-    // postes e árvores na calçada
-    const pole = k.plain('pole', '#3a3d44', 0.5, 0.6);
-    const lampM = k.plain('streetLamp', '#fff6e0', 0.4, 0, { emissive: '#ffe8b0', ei: 0.4 });
-    for (const x of [-14, 14]) {
-      b.add(new THREE.CylinderGeometry(0.07, 0.1, 5.5, 10), pole, x, 2.75, 3.8);
-      b.add(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6), pole, x, 5.4, 3.3, Math.PI / 2, 0, 0);
-      b.add(rbox(0.5, 0.14, 0.26, 0.05, 2), lampM, x, 5.35, 2.75);
-    }
-    const trunk = k.plain('trunk', '#6a4a32', 0.9);
-    const leafA = k.plain('treeLeaf', '#4a8a46', 0.8, 0, { envK: 0.3 });
-    const leafB = k.plain('treeLeaf2', '#5aa056', 0.8, 0, { envK: 0.3 });
-    for (const x of [-7.4, 7.4]) {
-      b.add(new THREE.CylinderGeometry(0.1, 0.14, 2.6, 8), trunk, x, 1.3, 3.4);
-      b.add(new THREE.BoxGeometry(1.1, 0.04, 1.1), k.plain('treeGrate', '#2a2a2a', 0.6, 0.5), x, 0.02, 3.4);
-      for (let i = 0; i < 7; i++) {
-        const g = new THREE.IcosahedronGeometry(0.75 + (i % 3) * 0.15, 1);
-        b.add(g, i % 2 ? leafA : leafB, x + Math.sin(i * 2.4) * 0.6, 3.0 + (i % 3) * 0.35, 3.4 + Math.cos(i * 2.4) * 0.6);
-      }
-    }
-    // banco
-    b.add(rbox(1.6, 0.06, 0.45, 0.02, 2), k.surf('benchWood', 'wood', { rough: 0.8 }), -11.5, 0.45, 3.3);
-    b.add(rbox(1.6, 0.4, 0.06, 0.02, 2), k.surf('benchWood', 'wood', { rough: 0.8 }), -11.5, 0.7, 3.55);
-    for (const s of [-1, 1]) b.add(rbox(0.06, 0.45, 0.4, 0.01, 1), pole, -11.5 + s * 0.7, 0.22, 3.3);
-    // carros estacionados (blocos arredondados simples)
-    const car = (x: number, col: string) => {
-      const paint = k.plain('car' + col, col, 0.25, 0.4, { envK: 1.4 });
-      b.add(rbox(4, 0.7, 1.8, 0.25, 3), paint, x, 0.55, 9.6);
-      b.add(rbox(2.2, 0.6, 1.6, 0.25, 3), paint, x - 0.2, 1.15, 9.6);
-      b.add(rbox(2.0, 0.45, 1.62, 0.18, 2), k.glass('carGlass', '#30404a', 0.85), x - 0.2, 1.17, 9.6);
-      for (const sx of [-1.3, 1.3]) for (const sz of [-0.85, 0.85]) b.add(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 16).rotateX(Math.PI / 2), k.plain('tire', '#1c1c1e', 0.85), x + sx, 0.33, 9.6 + sz);
-    };
-    car(-12, '#7ab8e8');
-    car(13, '#f2f0ea');
-    const g = b.build({ receive: true });
-    this.outside.add(g);
+    this.rua = new Rua(this.kit, APT_DOOR);
+    this.outside.add(this.rua.root);
     // colisão da rua: não sair do mapa
     // a rua é atravessável (banco do outro lado); limites: prédios da frente, carros, laterais
     this.outsideColliders = [
@@ -562,48 +409,11 @@ export class Store3D {
       { x0: 15, z0: -28, x1: 15.2, z1: -16 },
     ];
   }
-  outsideColliders: FpBox[] = [];
-
-  /** BANCO do outro lado da rua (depositar malote, pegar troco) */
-  private buildBank(b: Builder, cx: number): void {
-    const k = this.kit;
-    const stone = k.surf('bankStone', 'plaster', { color: '#e8e4dc', rough: 1, envK: 0.3 });
-    const marble = k.surf('bankMarble', 'marble', { rough: 0.6, envK: 1 });
-    const dark = k.plain('bankDark', '#2a3a5a', 0.4, 0.3);
-    b.addW(new THREE.BoxGeometry(8.6, 9, 6), stone, cx, 4.5, 18.4);
-    b.add(new THREE.PlaneGeometry(8, 3.4), k.canvasMat('bankw', windowsCanvas('#e8e4dc', 31), { rough: 0.6 }), cx, 6.6, 15.39, 0, Math.PI, 0);
-    // pórtico com colunas
-    b.addW(new THREE.BoxGeometry(8.2, 0.5, 1.2), marble, cx, 4.25, 15.0);
-    b.addW(new THREE.BoxGeometry(8.4, 0.25, 1.6), marble, cx, 0.12, 15.0);
-    for (const x of [-3.4, -1.7, 1.7, 3.4]) {
-      b.add(new THREE.CylinderGeometry(0.22, 0.26, 3.8, 16), marble, cx + x, 2.15, 14.75);
-      b.add(new THREE.BoxGeometry(0.6, 0.18, 0.6), marble, cx + x, 4.0, 14.75);
-    }
-    // porta de vidro escura + caixa eletrônico
-    b.add(new THREE.PlaneGeometry(2.4, 2.8), k.glass('bankGlass', '#3a5070', 0.8), cx, 1.65, 15.38, 0, Math.PI, 0);
-    b.add(rbox(2.6, 0.12, 0.12, 0.03, 1), dark, cx, 3.08, 15.33);
-    b.add(rbox(0.9, 1.7, 0.4, 0.06, 2), k.plain('atm', '#d8dce4', 0.35, 0.5, { envK: 1 }), cx + 2.55, 1.0, 15.2);
-    b.add(new THREE.PlaneGeometry(0.5, 0.36), k.plain('atmScr', '#3ec9b4', 0.3, 0, { emissive: '#3ec9b4', ei: 0.6 }), cx + 2.55, 1.35, 14.99, 0, Math.PI, 0);
-    // placa: prédio clássico + moeda (ícone, sem precisar ler) e nome
-    const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 160;
-    const x = c.getContext('2d')!;
-    x.fillStyle = '#2a3a5a';
-    x.fillRect(0, 0, 1024, 160);
-    x.fillStyle = '#ffd34a';
-    x.beginPath();
-    x.moveTo(60, 70);
-    x.lineTo(130, 30);
-    x.lineTo(200, 70);
-    x.fill();
-    for (let i = 0; i < 4; i++) x.fillRect(72 + i * 34, 76, 16, 46);
-    x.fillRect(60, 124, 140, 12);
-    x.font = '800 92px sans-serif';
-    x.textBaseline = 'middle';
-    x.fillText('BANCO BLOOP', 240, 84);
-    b.add(new THREE.PlaneGeometry(6, 0.94), k.canvasMat('bankSign', c, { emissive: 0.25, rough: 0.5 }), cx, 4.25, 14.39, 0, Math.PI, 0);
+  private rua!: Rua;
+  setNight(n: number): void {
+    this.rua.setNight(n);
   }
+  outsideColliders: FpBox[] = [];
 
   /* ------------------------------ paredes / teto / estoque ------------------------------ */
   private buildShell(): void {
@@ -690,11 +500,26 @@ export class Store3D {
     }
     if (r.walls) {
       // mural da marca na parede do fundo do salão
-      const mural = k.canvasMat('mural', brandCanvas(1024, 256, { bg: '#00000000' }), { transparent: true, rough: 0.5 });
       const backPending = P === STAGES[1];
-      const mw = Math.min(3.6, (S.stock ? p0 - O.x0 : O.x1 - O.x0) - 0.8);
+      const mw = Math.min(3.1, (S.stock ? p0 - O.x0 : O.x1 - O.x0) - 0.8);
       const mx = S.stock ? (O.x0 + p0) / 2 : (O.x0 + O.x1) / 2;
-      if (!backPending && mw > 1.2) b.add(new THREE.PlaneGeometry(mw, mw / 4), mural, mx, 2.3, O.zB + (S.stock ? 0.012 : 0.032));
+      if (!backPending && mw > 1.2) {
+        const L = logoRelevo(k, 'mural', mw, 0.045);
+        const mz = O.zB + (S.stock ? 0.002 : 0.022);
+        b.add(L.g.front, L.front, mx, 2.83, mz);
+        b.add(L.g.side, L.side, mx, 2.83, mz);
+      }
+      decorar(k, b, {
+        x0: O.x0,
+        x1: O.x1,
+        zB: O.zB,
+        gap: S.stock ? [p0, p1] : null,
+        left: !isP(O.x0, O.zB, O.x0, 0),
+        right: !isP(O.x1, O.zB, O.x1, 0),
+        back: !backPending,
+        logo: [mx - mw / 2 - 0.1, mx + mw / 2 + 0.1],
+        light: r.light,
+      });
     }
     // rodapé e faixa de AO no encontro parede/chão (salão aberto)
     const ao = k.aoMat();
@@ -741,7 +566,7 @@ export class Store3D {
       const wire = k.plain('wire', '#222', 0.6);
       b.add(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4), wire, cxm + 1.2, H - 0.45, -4.4, 0.3, 0, 0.2);
     }
-    this.shell.add(b.build({ receive: true }));
+    this.shell.add(b.build({ receive: true, shadow: k.tier >= 3 }));
   }
 
   /** parede que o jogador quebra com a marreta: caixa com tinta do lado da loja e tijolo do outro + rachaduras */
@@ -905,49 +730,8 @@ export class Store3D {
     const aw = Math.min(9.6, lx1 - lx0 + 0.2);
     const acx = (lx0 + lx1) / 2;
     {
-      const ag = new THREE.PlaneGeometry(aw, 1.25, 1, 8);
-      const p = ag.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < p.count; i++) {
-        const v = (p.getY(i) + 0.625) / 1.25;
-        p.setXYZ(i, p.getX(i), 3.22 - v * 0.42 - Math.sin(v * Math.PI) * 0.06, 0.12 + v * 1.15);
-      }
-      ag.computeVertexNormals();
-      const nStripe = Math.max(4, Math.round(aw / 0.6));
-      const stripe = document.createElement('canvas');
-      stripe.width = nStripe * 32;
-      stripe.height = 32;
-      const sx = stripe.getContext('2d')!;
-      for (let i = 0; i < nStripe; i++) {
-        sx.fillStyle = r.walls ? (i % 2 ? '#ffffff' : isGrocery() ? '#4fae4a' : '#ff8cc0') : i % 2 ? '#d8d0c8' : '#b9a8a0';
-        sx.fillRect(i * 32, 0, 32, 32);
-      }
-      const am = k.canvasMat('awnStripes' + (r.walls ? 1 : 0) + ':' + nStripe, stripe, { rough: 0.85 }) as THREE.MeshStandardMaterial;
-      am.side = THREE.DoubleSide;
-      b.add(ag, am, acx, 0, 0);
-      const val = document.createElement('canvas');
-      val.width = nStripe * 32;
-      val.height = 64;
-      const vx = val.getContext('2d')!;
-      for (let i = 0; i < nStripe; i++) {
-        vx.fillStyle = r.walls ? (i % 2 ? '#ffffff' : isGrocery() ? '#4fae4a' : '#ff8cc0') : i % 2 ? '#d8d0c8' : '#b9a8a0';
-        vx.fillRect(i * 32, 0, 32, 36);
-        vx.beginPath();
-        vx.arc(i * 32 + 16, 34, 16, 0, Math.PI);
-        vx.fill();
-      }
-      if (!r.walls) vx.clearRect(val.width * 0.6, 20, 60, 44);
-      const vm = k.canvasMat('awnVal' + (r.walls ? 1 : 0) + ':' + nStripe, val, { rough: 0.85, transparent: true }) as THREE.MeshStandardMaterial;
-      vm.alphaTest = 0.5;
-      vm.transparent = false;
-      vm.side = THREE.DoubleSide;
-      b.add(new THREE.PlaneGeometry(aw, 0.3), vm, acx, 2.66, 1.27);
-      const iron = k.plain('awnIron', '#2c2a30', 0.4, 0.7);
-      for (const x of [acx - aw / 2 + 0.06, acx + aw / 2 - 0.06]) {
-        // braço articulado por baixo da lona + barra da frente
-        b.add(new THREE.CylinderGeometry(0.014, 0.014, 1.12, 8), iron, x, 2.7, 0.7, 1.52, 0, 0);
-        b.add(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 8), iron, x, 2.95, 0.16);
-      }
-      b.add(new THREE.CylinderGeometry(0.016, 0.016, aw - 0.04, 8).rotateZ(Math.PI / 2), iron, acx, 2.78, 1.25);
+      const [ca, cb] = r.walls ? (isGrocery() ? ['#3f9a45', '#f6f4e6'] : ['#f06fa4', '#fff6f4']) : ['#a89a92', '#cfc6bc'];
+      toldoListrado(k, b, acx - aw / 2, acx + aw / 2, 3.24, 1.15, 0.46, ca, cb);
     }
     if (r.walls) {
       // revestimento de mármore nos pilares + faixa (lintel) e rodapé de granito escuro
@@ -1052,8 +836,14 @@ export class Store3D {
       b.add(new THREE.PlaneGeometry(0.7, 0.26), k.canvasMat('ownPlaque', c, { rough: 0.3 }), lx0 - 0.35, 1.9, 0.17);
     }
     // marquise de concreto (o prédio todo)
-    b.addW(rbox(18.6, 0.18, 1.0, 0.04, 2), k.surf('marquee', 'concrete', { rough: 1, color: '#efe8e4' }), 0, top, 0.4);
-    this.facade.add(b.build({ receive: true }));
+    // cimalha com dentes, platibanda e rufo (o prédio todo)
+    const mol = k.plain('ruaMol', '#f3eee4', 0.6, 0, { envK: 0.4 });
+    b.add(rbox(18.7, 0.16, 0.62, 0.03, 1), mol, 0, top + 0.02, 0.26);
+    b.add(rbox(18.5, 0.12, 0.44, 0.03, 1), mol, 0, top - 0.12, 0.2);
+    for (let i = 0; i < 42; i++) b.add(new THREE.BoxGeometry(0.17, 0.13, 0.2), mol, -9 + i * 0.439, top - 0.24, 0.2);
+    b.addW(new THREE.BoxGeometry(18.4, 0.7, 0.26), r.walls ? ext : extOld, 0, top + 0.4, 0);
+    b.add(rbox(18.6, 0.09, 0.4, 0.02, 1), mol, 0, top + 0.78, 0);
+    this.facade.add(b.build({ receive: true, shadow: k.tier >= 3 }));
   }
   /** plaquinha "ABERTO"/"FECHADO" (frente/verso) — o jogador vira tocando nela */
   private buildDoorSign(x: number, z: number, hang = false): void {
@@ -1138,25 +928,73 @@ export class Store3D {
     const O = stageOf(r);
     const fx0 = Math.max(-4.6, O.x0 + 0.2);
     const fx1 = Math.min(4.6, O.x1 - 0.2);
-    const cv = signCanvas(r.sign, 1024, 220);
-    const glow = r.sign === 'neon' ? 1.6 : r.sign === 'box' ? 0.8 : r.sign === 'flowers' ? 0.3 : r.sign === 'none' ? 0 : 0.15;
-    const m = k.canvasMat('sign-' + r.sign, cv, { emissive: glow, rough: r.sign === 'gold' ? 0.4 : 0.6 });
     const w = Math.min(6.2, fx1 - fx0 - 0.4);
     const h = (w * 220) / 1024;
     const cx = (fx0 + fx1) / 2;
-    const y = 3.95;
+    const y = 4.2;
     const b = new Builder();
-    if (r.sign !== 'none' && r.sign !== 'simple') b.add(rbox(w + 0.1, h + 0.1, 0.18, 0.05, 2), k.plain('signBox', r.sign === 'neon' ? (isGrocery() ? '#0f2016' : '#1e1020') : r.sign === 'gold' ? '#e8ddd4' : '#ffffff', 0.4), cx, y, 0.12);
-    b.add(new THREE.PlaneGeometry(w, h), m, cx, y, r.sign === 'none' || r.sign === 'simple' ? 0.115 : 0.215);
-    if (r.sign === 'flowers') {
+    if (r.sign === 'none') {
+      b.add(new THREE.PlaneGeometry(w, h), k.canvasMat('sign-none', signCanvas('none', 1024, 220), { rough: 0.6 }), cx, y, 0.115);
+      this.signG.add(b.build());
+      return;
+    }
+    const gro = isGrocery();
+    const id = r.sign;
+    const gold = k.plain('gold', '#d6ad6a', 0.26, 1, { envK: 1.2 });
+    // painel de fundo com moldura
+    const [bg, bgM] = ({ simple: [gro ? '#f4f7e4' : '#fff3ee', 0.7], box: [gro ? '#1f5a2f' : '#8c1f58', 0.38], neon: [gro ? '#0e2016' : '#22101f', 0.3], gold: [gro ? '#eef0e2' : '#f6e9e4', 0.35], flowers: ['#3f7a3e', 0.9] } as const)[id];
+    b.add(rbox(w + 0.12, h + 0.1, 0.12, 0.045, 3), k.plain('signBg' + id, bg, bgM, 0, { envK: 0.8 }), cx, y, 0.16);
+    const fr = id === 'simple' ? k.plain('signFr', gro ? '#4c9a4c' : '#e0568f', 0.5) : gold;
+    for (const s of [-1, 1]) {
+      b.add(rbox(w + 0.2, 0.05, 0.17, 0.02, 2), fr, cx, y + s * (h / 2 + 0.06), 0.165);
+      b.add(rbox(0.05, h + 0.16, 0.17, 0.02, 2), fr, cx + s * (w / 2 + 0.075), y, 0.165);
+    }
+    const L = logoRelevo(k, id, w * 0.95, id === 'simple' ? 0.02 : id === 'neon' ? 0.05 : 0.085);
+    b.add(L.g.front, id === 'gold' ? gold : L.front, cx, y, 0.222);
+    b.add(L.g.side, id === 'gold' ? gold : L.side, cx, y, 0.222);
+    if (id === 'neon' || id === 'box') {
+      // luz que as letras jogam no painel
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 110;
+      const q = c.getContext('2d')!;
+      q.filter = 'blur(9px)';
+      fitLogo(q, 256, 55, 70, 470, { light: true, color: gro ? '#5fe06a' : '#ff4fa0' });
+      const gm = k.canvasMat('signGlow' + id, c, { basic: true, transparent: true }) as THREE.MeshBasicMaterial;
+      gm.blending = THREE.AdditiveBlending;
+      gm.depthWrite = false;
+      gm.opacity = id === 'neon' ? 0.95 : 0.4;
+      b.add(new THREE.PlaneGeometry(w * 0.95, (w * 0.95 * 220) / 1024), gm, cx, y, 0.2235);
+    }
+    if (id === 'flowers') {
       const fl = [k.plain('fl1', '#ff9ac4', 0.6), k.plain('fl2', '#ffffff', 0.6), k.plain('fl3', '#ff5fa2', 0.6)];
-      for (let i = 0; i < 40; i++) {
-        const g = new THREE.IcosahedronGeometry(0.08 + (i % 3) * 0.03, 1);
-        const a = (i / 40) * Math.PI * 2;
-        b.add(g, fl[i % 3], cx + Math.cos(a) * (w / 2 + 0.05), y + Math.sin(a) * (h / 2 + 0.05), 0.25);
+      const lf = [k.plain('ruaF1', '#4f8f42', 0.7, 0, { envK: 0.4 }), k.plain('ruaF2', '#6fae52', 0.7, 0, { envK: 0.4 })];
+      const n = 64;
+      for (let i = 0; i < n; i++) {
+        const t = (i / n) * 2 * (w + h);
+        const [px, py] = t < w ? [t, 0] : t < w + h ? [w, t - w] : t < 2 * w + h ? [2 * w + h - t, h] : [0, 2 * (w + h) - t];
+        const X = cx - w / 2 + px;
+        const Y = y - h / 2 + py;
+        for (let j = 0; j < 3; j++) folha(b, lf[(i + j) % 2], X, Y, 0.22, 0, 1.3 + Math.sin(i * 3 + j) * 0.5, 0.2, 0.09);
+        // rosa: miolo + pétalas em volta
+        const m = fl[i % 3];
+        const s = 0.05 + (i % 3) * 0.014;
+        b.add(new THREE.IcosahedronGeometry(s * 0.7, 1), m, X, Y, 0.3);
+        for (let q = 0; q < 6; q++) b.add(new THREE.IcosahedronGeometry(s, 0), m, X + Math.cos(q * 1.047) * s, Y + Math.sin(q * 1.047) * s, 0.27, 0.4, q, q * 1.047, 1, 0.75, 0.4);
       }
     }
-    this.signG.add(b.build());
+    // luminárias pescoço de ganso por cima
+    const iron = k.plain('ferroE', '#2a2b30', 0.7, 0.5);
+    const nl = Math.max(2, Math.round(w / 1.7));
+    for (let i = 0; i < nl; i++) {
+      const X = cx - w / 2 + ((i + 0.5) * w) / nl;
+      const top = y + h / 2 + 0.12;
+      const crv = new THREE.CatmullRomCurve3([[top, 0.12], [top + 0.17, 0.22], [top + 0.2, 0.42], [top + 0.08, 0.56]].map(([a, c]) => new THREE.Vector3(0, a, c)));
+      b.add(new THREE.TubeGeometry(crv, 10, 0.014, 6), iron, X, 0, 0);
+      b.add(new THREE.CylinderGeometry(0.03, 0.095, 0.1, 14, 1), iron, X, top + 0.05, 0.6, -0.5);
+      b.add(new THREE.CylinderGeometry(0.075, 0.075, 0.012, 14), k.plain('ruaLuz', '#fff6e0', 0.5, 0, { emissive: '#ffe6b0', ei: 1.4 }), X, top + 0.003, 0.575, -0.5);
+    }
+    this.signG.add(b.build({ shadow: k.tier >= 3 }));
   }
 
   /* ------------------------------ luzes ------------------------------ */
@@ -1219,32 +1057,31 @@ export class Store3D {
     this.lightsG.add(b.build());
     // "luz assada": manchas suaves de luz no chão e nas paredes embaixo das luminárias (aditivo, barato)
     const pools = new Builder();
-    const warm = r.light >= 2;
+    const warm = !isGrocery();
     const pm = k.canvasMat('pool' + (warm ? 'w' : 'c'), poolCanvas(warm ? '255,226,190' : '235,242,255'), { basic: true, transparent: true }) as THREE.MeshBasicMaterial;
     pm.blending = THREE.AdditiveBlending;
     pm.depthWrite = false;
-    const amt = [0.3, 0.32, 0.4, 0.45][r.light];
+    const amt = [0.22, 0.12, 0.16, 0.18][r.light];
     pm.opacity = amt;
     const pg = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     if (r.light === 0) pools.add(pg(), pm, cx, 0.014, cz, 0, 0, 0, 3.2, 1, 3.2);
     else {
       const step = r.light === 2 ? 3.2 : 2.6;
       for (let x = x0 + 1.4; x < x1 - 0.6; x += step) for (let z = -2; z > zB + 0.6; z -= 3.3) pools.add(pg(), pm, x, 0.014, z, 0, 0, 0, 3.6, 1, 3.6);
-      const wm = k.canvasMat('wash' + (warm ? 'w' : 'c'), washCanvas(warm ? '255,224,185' : '240,245,255'), { basic: true, transparent: true }) as THREE.MeshBasicMaterial;
+      // leque de luz de cada spot na parede: some nas bordas, sem listra
+      const wm = k.canvasMat('wash' + (warm ? 'w' : 'c'), washCanvas(warm ? '255,214,170' : '225,238,255'), { basic: true, transparent: true }) as THREE.MeshBasicMaterial;
       wm.blending = THREE.AdditiveBlending;
       wm.depthWrite = false;
-      wm.opacity = amt * 0.8;
-      for (let z = -1.6; z > zB + 0.5; z -= 2.2) {
-        pools.add(new THREE.PlaneGeometry(1.6, H), wm, x0 + 0.03, H / 2, z, 0, Math.PI / 2, 0);
-        pools.add(new THREE.PlaneGeometry(1.6, H), wm, x1 - 0.03, H / 2, z, 0, -Math.PI / 2, 0);
-      }
+      wm.opacity = amt * 1.5;
+      for (let z = -1.2; z > zB + 0.3; z -= 1.2)
+        for (const s of [-1, 1]) pools.add(new THREE.PlaneGeometry(2.2, 2.3), wm, s < 0 ? x0 + 0.075 : x1 - 0.075, H - 1.2, z, 0, (-s * Math.PI) / 2, 0);
     }
     const pg2 = pools.build({ receive: false });
     pg2.traverse((o) => (o.renderOrder = 3));
     this.lightsG.add(pg2);
     if (k.tier >= 2 && r.light >= 1) {
       for (const z of zB < -7 ? [-3.5, -8.5] : [-3]) {
-        const pl = new THREE.PointLight(warm ? '#ffe2c0' : '#f4f8ff', 3 + r.light * 1.5, 10, 1.4);
+        const pl = new THREE.PointLight(warm ? '#ffd9b0' : '#eef4ff', 1.6 + r.light, 10, 1.4);
         pl.position.set(cx, H - 0.4, z);
         this.lightsG.add(pl);
       }
@@ -1257,7 +1094,7 @@ export class Store3D {
     const O = stageOf(r);
     const S = ownedStage(r);
     const id = r.floor === 'broken' ? 'concreteBroken' : r.floor;
-    const m = k.surf('floor-' + id, id, { rough: 1, envK: id === 'marble' || id === 'tile' || id === 'terrazzo' ? 1.0 : 0.5, normalK: id === 'concreteBroken' ? 1.4 : 0.8 });
+    const m = k.surf('floor-' + id, id, { rough: 1, color: id === 'tile' || id === 'marble' ? (isGrocery() ? '#d5dbdb' : '#e2d6d2') : '#ffffff', envK: id === 'marble' || id === 'tile' || id === 'terrazzo' ? 0.85 : 0.5, normalK: id === 'concreteBroken' ? 1.4 : 0.8 });
     const b = new Builder();
     const rect = (x0: number, x1: number, z0: number, z1: number, mat: THREE.Material, y = 0) => {
       const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
@@ -1297,6 +1134,7 @@ export class Store3D {
       this.doorSign.rotation.y = this.signFlip;
       this.doorSign.rotation.z = Math.sin(time * 1.3) * 0.03;
     }
+    this.rua.update(time);
     if (this.flick) this.flick.emissiveIntensity = Math.sin(time * 23) > 0.7 || Math.sin(time * 3.1) > 0.95 ? 0.2 : 1.5;
     this.shutterOpen += (shutterWant - this.shutterOpen) * Math.min(1, dt * 1.5);
     if (this.shutter) {

@@ -75,15 +75,16 @@ try {
       p.tp(x, z, yaw, pitch);
       e.fpc.apply(e.camera, 0.016, e.fp, e.col);
       p.shop.store.update(0.5, 1, false, 0);
-      e.r.info.autoReset = true;
-      e.r.render(e.scene, e.camera);
-      const i = e.r.info.render;
+      p.shop.skyAt(p.shop.hour);
+      e.env.setTime(p.shop.hour, 0); e.env.setWeather({}, 0);
+      e.draw(0); e.draw(0);
+      const i = e.env.stats();
       if (!hud) document.querySelectorAll('.pk-hud,.tc-root,.joy').forEach((n) => (n.style.display = 'none'));
-      return { calls: i.calls, tris: i.triangles };
+      return { calls: i.calls, tris: i.triangles, ms: i.passes };
     }, { ...c.cam, hud: HUD });
     console.log(`${id} tier ${tier}: ${(st.tris / 1000).toFixed(1)}k triângulos · ${st.calls} draw calls`);
     if (out !== '-') {
-      const url = await page.evaluate(() => { const e = window.__pink.shop.e; e.r.render(e.scene, e.camera); return e.cv.toDataURL('image/jpeg', 0.9); });
+      const url = await page.evaluate(() => { const e = window.__pink.shop.e; e.draw(0); return e.cv.toDataURL('image/jpeg', 0.9); });
       const one = HUD ? 'data:image/png;base64,' + (await page.screenshot()).toString('base64') : url;
       if (process.env.SOLO) writeFileSync(`${process.env.SOLO}/${id}-q${tier}.${HUD ? 'png' : 'jpg'}`, Buffer.from(one.split(',')[1], 'base64'));
       ims.push([`${id} · q${tier} · ${(st.tris / 1000).toFixed(0)}k tri · ${st.calls} calls`, one]);

@@ -434,9 +434,12 @@ export class Factory {
       this.colliders.push({ x0: cx - 1.25, z0: Z0, x1: cx + 1.25, z1: Z0 + 1.3 });
     }
     e.scene.add(b.build({ receive: true }));
-    e.scene.background = new THREE.Color('#cfe6ff');
-    e.hemi.intensity = 0.45;
-    e.sun.position.set(14, 12, 6);
+    e.env.setTime(15.4, 0);
+    e.room.k = 1;
+    e.room.color.set('#f6f4ff');
+    e.room.ground.set('#b8b2ac');
+    e.room.hemi = 0.7;
+    e.room.lamp = 1.25;
     if (this.e.tier >= 2)
       for (const x of [-5, 5]) {
         const pl = new THREE.PointLight('#fff4e4', 10, 14, 1.3);

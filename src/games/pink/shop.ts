@@ -1689,30 +1689,23 @@ export class Shop implements TabletHost {
   }
   private skyAt(h: number): void {
     const e = this.e;
-    const k = (h - 6) / 14; // 0 manhã .. 1 noite
-    const sky = new THREE.Color();
-    const sunC = new THREE.Color();
-    if (k < 0.75) {
-      sky.setHSL(0.57, 0.65, 0.78 - Math.abs(k - 0.4) * 0.15);
-      sunC.set('#fff3e0');
-    } else {
-      const s = Math.min(1, (k - 0.75) / 0.25);
-      sky.set('#bfe3ff').lerp(new THREE.Color('#ff9a7a'), Math.min(1, s * 1.6)).lerp(new THREE.Color('#2a2a5a'), Math.max(0, s - 0.45) * 1.8);
-      sunC.set('#ffd0a0').lerp(new THREE.Color('#ff8a5a'), s);
-    }
-    (e.scene.background as THREE.Color).copy(sky);
-    (e.scene.fog as THREE.Fog).color.copy(sky).lerp(new THREE.Color('#ffffff'), 0.15);
-    const a = Math.PI * (0.15 + k * 0.7);
-    e.sun.position.set(Math.cos(a) * -14, Math.max(2, Math.sin(a) * 16), 10);
-    e.sun.color.copy(sunC);
+    // o céu do gfx anda com o relógio da loja (às 20h já é noite de lua)
+    e.env.setTime(h, 0.4);
+    const w = ((this.s.day * 7) % 10) / 10;
+    e.env.setWeather({ cover: 0.25 + w * 0.4, density: 0.9 + w * 0.3, haze: 1.4 }, 3);
+    this.store.setNight(e.env.sky.light.night);
     const lv = this.s.renov.light;
-    const night = Math.max(0, k - 0.8) * 5;
-    const pw = this.power.on ? 1 : 0.28;
-    // sem luz: a loja fica na penumbra (sem sombras nos aparelhos simples, o "sol" também ilumina o salão)
-    e.sun.intensity = 1.6 * (1 - night * 0.7) * (this.power.on ? 1 : 0.35);
-    e.hemi.intensity = (0.32 + lv * 0.06) * (1 - night * 0.3) * pw;
-    e.amb.intensity = (0.04 + lv * 0.03) * pw;
-    e.r.toneMappingExposure = (0.9 + lv * 0.03) * (this.power.on ? 1 : 0.5);
+    const gro = this.s.kind === 'grocery';
+    const o = e.room;
+    const inside = (e.fp.z < -0.15 && e.fp.z > -16.2 && Math.abs(e.fp.x) < 9.2) || this.home.inside(e.fp.x, e.fp.z);
+    o.k = inside ? 1 : 0;
+    // perfumaria: luz quente; mercado: luz mais branca e fria
+    o.color.set(lv === 0 ? '#ffe0b0' : gro ? '#f2f7ff' : lv === 1 ? '#fff3ea' : '#ffe9d4');
+    o.ground.set(gro ? '#b9bfc0' : '#cdb0ac');
+    o.hemi = 0.5 + lv * 0.1;
+    o.lamp = 0.75 + lv * 0.18;
+    o.power = this.power.on ? 1 : 0.26;
+    e.r.toneMappingExposure = this.power.on ? 0.95 : 0.7;
   }
   private dayTick(dt: number): void {
     if (this.phase === 'open') {

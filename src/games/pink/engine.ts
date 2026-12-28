@@ -20,6 +20,7 @@ import { disposeGroupGeo, productMesh, releaseFormGeo } from './products';
 import { PROD, type Product } from './catalog';
 import { boxSideCanvas } from './tex';
 import { rbox } from './shapes';
+import { createEnvironment, disposeGfxCaches, type Environment } from '../../3d/gfx';
 
 export type DirtKind = 'dirt' | 'spill' | 'glass' | 'mud';
 export interface DirtSpot {
@@ -53,6 +54,11 @@ export class Engine {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly amb: THREE.AmbientLight;
+  readonly lamp: THREE.DirectionalLight;
+  readonly env: Environment;
+  /** luz de dentro (quem usa a cena ajusta): cor, força do ambiente e das luminárias; `k` = 0 rua … 1 dentro */
+  readonly room = { k: 0, color: new THREE.Color('#fff1e2'), ground: new THREE.Color('#c9b6ae'), hemi: 0.95, lamp: 1.5, power: 1 };
+  private roomK = 0;
   ray = new THREE.Ray();
   /** objeto carregado (caixa, saco, produto) */
   carry: Loose | null = null;
@@ -86,7 +92,7 @@ export class Engine {
     cv.className = 'pk-cv';
     root.appendChild(cv);
     this.cv = cv;
-    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: tier >= 2, powerPreference: 'high-performance', stencil: false });
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.7, 0.85, 1.1, 1.5][tier]));
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 0.95;
@@ -102,13 +108,14 @@ export class Engine {
     setThumbStudio(r, this.kit);
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.05, 140);
     this.scene.add(this.camera);
-    this.scene.background = new THREE.Color('#bfe3ff');
-    this.scene.fog = new THREE.Fog('#d8ecff', 30, 110);
     this.hemi = new THREE.HemisphereLight('#fff4f8', '#d8c4c8', 0.5);
     this.amb = new THREE.AmbientLight('#ffffff', 0.08);
     this.sun = new THREE.DirectionalLight('#fff3e0', 1.6);
     this.sun.position.set(-8, 14, 12);
-    this.sun.target.position.set(0, 0, -6);
+    this.sun.target.position.set(0, 0, -3);
+    // luz das luminárias da loja: vem de cima, só vale dentro (o sol fica na rua)
+    this.lamp = new THREE.DirectionalLight('#ffe9cf', 0);
+    this.lamp.position.set(1.6, 10, 2.4);
     if (tier >= 3) {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(1024, 1024);
@@ -118,11 +125,28 @@ export class Engine {
       s.top = 14;
       s.bottom = -14;
       s.near = 1;
-      s.far = 50;
+      s.far = 70;
       this.sun.shadow.bias = -0.0005;
       this.sun.shadow.normalBias = 0.03;
     }
-    this.scene.add(this.hemi, this.amb, this.sun, this.sun.target);
+    this.scene.add(this.hemi, this.amb, this.sun, this.sun.target, this.lamp);
+    // céu, nuvens, sol, névoa e pós do módulo gfx; por quadro a luz da rua mistura com a de dentro
+    this.env = createEnvironment(r, this.scene, this.camera, {
+      quality: tier,
+      preset: 'day',
+      ground: '#a8a098',
+      fogBase: 0.0042,
+      sun: this.sun,
+      hemi: this.hemi,
+      followCamera: false,
+      sunDistance: 34,
+      clouds: false,
+      envMap: false,
+      particles: false,
+      post: { bloom: 0.34, bloomThreshold: 1.25, vignette: 0.16 },
+      sky: { latitude: -34, north: 180 },
+    });
+    this.env.setWeather({ cover: 0.42, density: 1, haze: 1.6 }, 0);
     // jogador
     this.fp = new FpController(fpTuning('cozinha', { sprintMul: 1.75, radius: 0.27 }), this.col);
     this.fpc = new FpCamera(fpTuning('cozinha', { eye: 1.5, pitchMin: -1.35, pitchMax: 1.1, camMargin: 0.25 }));
@@ -163,7 +187,7 @@ export class Engine {
       const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
       this.last = now;
       if (this.paused) {
-        this.r.render(this.scene, this.camera);
+        this.draw(0);
         return;
       }
       this.time += dt;
@@ -172,9 +196,27 @@ export class Engine {
       } catch (e) {
         console.warn('[pink]', e);
       }
-      this.r.render(this.scene, this.camera);
+      this.draw(dt);
     };
     this.raf = requestAnimationFrame(loop);
+  }
+
+  /** luz do céu + luz de dentro e desenha o quadro */
+  draw(dt: number): void {
+    const e = this.env;
+    e.update(dt);
+    const o = this.room;
+    this.roomK += (o.k - this.roomK) * (dt > 0 ? Math.min(1, dt * 3.5) : 1);
+    const k = this.roomK;
+    // com sombra (Alto) o telhado já tapa o sol; sem sombra, quem entra leva a luz da loja no lugar dele
+    this.sun.intensity *= this.tier >= 3 ? 1 : 1 - 0.86 * k;
+    this.hemi.color.lerp(o.color, k);
+    this.hemi.groundColor.lerp(o.ground, k);
+    this.hemi.intensity += (o.hemi * o.power - this.hemi.intensity) * k;
+    this.lamp.color.copy(o.color);
+    this.lamp.intensity = o.lamp * o.power * k;
+    this.amb.intensity = 0.05 * k * o.power;
+    e.render();
   }
 
   /* ------------------------------ jogador ------------------------------ */
@@ -643,6 +685,8 @@ export class Engine {
     this.input.dispose();
     this.phys.dispose();
     this.me.dispose();
+    this.env.dispose();
+    disposeGfxCaches();
     disposeGroupGeo(this.scene);
     releaseFormGeo();
     setThumbStudio(null, null);
