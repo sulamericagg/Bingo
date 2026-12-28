@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "Allumer le feu (3 brindilles et 1 fibre)",
   "noites.do.split": "Fendre",
   "noites.do.splitS": "Fendre le tronc en bûches",
+  "noites.do.stumpS": "Couper la souche",
   "noites.do.store": "Coffre",
   "noites.do.storeS": "Ouvrir le coffre du camp",
   "noites.do.take": "Prendre",

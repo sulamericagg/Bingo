@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "点燃篝火（3根树枝和1份纤维）",
   "noites.do.split": "劈开",
   "noites.do.splitS": "把树干劈成木头",
+  "noites.do.stumpS": "砍掉树桩",
   "noites.do.store": "箱子",
   "noites.do.storeS": "打开营地箱子",
   "noites.do.take": "拿",

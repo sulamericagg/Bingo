@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "Зажечь костёр (3 ветки и 1 волокно)",
   "noites.do.split": "Расколоть",
   "noites.do.splitS": "Расколоть ствол на брёвна",
+  "noites.do.stumpS": "Срубить пень",
   "noites.do.store": "Сундук",
   "noites.do.storeS": "Открыть сундук лагеря",
   "noites.do.take": "Взять",

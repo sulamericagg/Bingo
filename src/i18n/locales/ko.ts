@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "모닥불 붙이기 (나뭇가지 3개, 섬유 1개)",
   "noites.do.split": "쪼개기",
   "noites.do.splitS": "통나무를 장작으로 쪼개기",
+  "noites.do.stumpS": "그루터기 자르기",
   "noites.do.store": "상자",
   "noites.do.storeS": "캠프 상자 열기",
   "noites.do.take": "줍기",

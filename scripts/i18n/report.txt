@@ -1,4 +1,4 @@
-Chaves: 11884 (9702 de t()/HTML + 2182 de dados: bichinhos/temporadas/skins/rastros/músicas/passes/peças)
+Chaves: 11885 (9703 de t()/HTML + 2182 de dados: bichinhos/temporadas/skins/rastros/músicas/passes/peças)
 
 == Conflitos (mesma chave, textos diferentes): 0
 

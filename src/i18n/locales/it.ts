@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "Accendi il fuoco (3 rametti e 1 fibra)",
   "noites.do.split": "Spacca",
   "noites.do.splitS": "Spacca il tronco in ceppi",
+  "noites.do.stumpS": "Taglia il ceppo",
   "noites.do.store": "Baule",
   "noites.do.storeS": "Apri il baule del campo",
   "noites.do.take": "Prendi",

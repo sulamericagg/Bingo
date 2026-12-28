@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "Nyalakan api (3 ranting dan 1 serat)",
   "noites.do.split": "Belah",
   "noites.do.splitS": "Belah batang jadi kayu",
+  "noites.do.stumpS": "Potong tunggul",
   "noites.do.store": "Peti",
   "noites.do.storeS": "Buka peti perkemahan",
   "noites.do.take": "Ambil",

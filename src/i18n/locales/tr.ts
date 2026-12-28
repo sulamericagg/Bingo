@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "Ateşi yak (3 dal ve 1 lif)",
   "noites.do.split": "Yar",
   "noites.do.splitS": "Gövdeyi kütüklere yar",
+  "noites.do.stumpS": "Kütüğü kes",
   "noites.do.store": "Sandık",
   "noites.do.storeS": "Kamp sandığını aç",
   "noites.do.take": "Al",

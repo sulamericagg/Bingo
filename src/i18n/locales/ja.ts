@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "たき火に火をつける（小えだ3本とせんい1こ）",
   "noites.do.split": "わる",
   "noites.do.splitS": "木を丸太にわる",
+  "noites.do.stumpS": "切り株を切る",
   "noites.do.store": "箱",
   "noites.do.storeS": "キャンプの箱を開ける",
   "noites.do.take": "とる",

@@ -7232,6 +7232,7 @@ export default {
   "noites.do.relightS": "Feuer anzünden (3 Zweige und 1 Faser)",
   "noites.do.split": "Spalten",
   "noites.do.splitS": "Stamm in Holzscheite spalten",
+  "noites.do.stumpS": "Baumstumpf abhacken",
   "noites.do.store": "Truhe",
   "noites.do.storeS": "Lagertruhe öffnen",
   "noites.do.take": "Nehmen",
