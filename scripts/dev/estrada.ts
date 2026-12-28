@@ -29,7 +29,7 @@ const hw = new Highway(
     root: wrap, renderer: r, diff: 1, expert: () => false, tier, seed: +(q.get('seed') ?? 12345), money: () => 9999, spend: () => true, dieselPrice: 0, fuelOn: false,
     event: async () => undefined, actions: () => undefined, sleep: async () => undefined, eat: () => undefined, energyLow: () => false, pause: () => undefined, arrive: () => undefined, say: () => undefined, color: 0x2f6fbf,
   },
-  { dest: +(q.get('d') ?? 1), combo: 0, gold: 1000, s: 300, dmg: 0, day: 1, hour: 8, fuel: 400, coupled: true, night: 0 },
+  { dest: +(q.get('d') ?? 1), combo: +(q.get('combo') ?? 0), gold: 1000, s: q.get('eng') ? 0 : 300, dmg: 0, day: 1, hour: 8, fuel: 400, coupled: !q.get('eng'), night: 0, job: (q.get('job') || 'gold') as never },
 );
 hw.noEvents = true;
 Object.assign(window, { __hw: hw, __r: r, __ms: Math.round(performance.now() - t0), __weather: weather, __traffic: buildTraffic, THREE });

@@ -33,10 +33,11 @@ import { DESTS, RIG_TANK, type Trip } from './freight';
 import { type CargoKit, type Env, jobOf, makeKit } from './cargo';
 import { drawMap } from '../models/cockpit';
 import type { TrailerParts } from '../models/trailers';
+import { buildHouse } from './buildings';
 import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from './models';
 import { buildTraffic, type Car } from './cars';
 import { chunkGeo, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial } from './ground';
-import { Green, powerline, signs, structures } from './roadside';
+import { fence, Green, powerline, signs, structures } from './roadside';
 import { HALF, Road, SHOULDER, YARD, type Stop } from './road';
 import { LANE, Rig } from './rig';
 import { hwRepair } from '../repair/highway'; // CONSERTOS: rampas de escape e freio que falha
@@ -339,23 +340,34 @@ export class Highway {
     } else this.snapCam();
   }
 
-  /** pátio: galpão, placa e monte de concentrado (o piso é pintado no próprio chão) */
+  /** pátio do garimpo: galpão aberto, casa, borracharia, montes e tanque, tudo longe da faixa (a câmera nunca bate) */
   private yard(): void {
     const g = new THREE.Group();
-    const shed = buildShop(0xe8e0d0, 0xf2b20f);
-    shed.scale.setScalar(1.6);
-    shed.position.set(-17, 0, -YARD / 2);
-    shed.rotation.y = Math.PI / 2;
-    g.add(shed);
-    const sign = buildSign([t('gb.haul.yard', 'Pátio do Garimpo'), `→ ${this.destName}`]);
-    sign.position.set(9, 0, -20);
-    g.add(sign);
+    const put = (o: THREE.Object3D, x: number, z: number, ry = 0) => {
+      o.position.set(x, 0, z);
+      o.rotation.y = ry;
+      g.add(o);
+    };
+    put(buildHouse({ kind: 'shed', wall: 0xb9b3a4, sign: 0xf2b20f, name: t('gb.haul.yard', 'Pátio do Garimpo') }), -31, -62, Math.PI / 2);
+    put(buildHouse({ kind: 'house', wall: 0xe8d9b8, sign: 0x2f6fbf, name: '' }), -29, -28, Math.PI / 2);
+    put(buildClutter(), -20, -48, Math.PI / 2);
+    put(buildClutter(), 21, -72, -1.4);
+    put(buildSign([t('gb.haul.yard', 'Pátio do Garimpo'), `→ ${this.destName}`]), 11.5, -14, Math.PI);
+    if (this.host.tier >= 1) put(buildTraffic(2).root, -20.5, -20, 1.2);
     const heap = new THREE.Mesh(
-      geom((b) => b.use(S.soil, 0x8a5a32).lathe([[0, 3.6], [0.5, 3.45], [1.4, 2.8], [3.2, 1.45], [4.8, 0.45], [6.2, -0.1]], 'y', 0, 0, 0, 26)),
+      geom((b) => {
+        for (const [x, z, k, c] of [[0, 0, 1, 0x8a5a32], [8.6, 2.6, 0.72, 0x9a6a3c], [-6.5, 6.5, 0.6, 0x7a5030]])
+          b.use(S.soil, c).surf((u, v) => {
+            const a = u * Math.PI * 2;
+            // monte de caçamba: base irregular e topo arredondado, encostando no chão sem degrau
+            const r = v * (6.6 + Math.sin(a * 3 + x) * 0.5 + Math.sin(a * 7) * 0.22);
+            const h = 3.7 * Math.pow(Math.max(0, 1 - v), 1.15) * (1 + 0.1 * Math.sin(a * 5 + v * 9)) - 0.12 - v * 0.1;
+            return [x + Math.sin(a) * r * k, h * k, z + Math.cos(a) * r * k];
+          }, b.lo ? 14 : 34, b.lo ? 5 : 12, { crease: 80 });
+      }),
       solidMat(),
     );
-    heap.position.set(-14, 0, -YARD + 25);
-    g.add(heap);
+    put(heap, 26, -104);
     this.scene.add(g);
   }
 
@@ -415,7 +427,7 @@ export class Highway {
       const m = (br.s0 + br.s1) / 2;
       if (m >= sA && m < sB) own(riverGeo(road, br), this.waterMat);
     }
-    for (const q of [...signs(road, sA, sB, tier), ...powerline(road, sA, sB, tier)]) {
+    for (const q of [...signs(road, sA, sB, tier), ...powerline(road, sA, sB, tier), ...fence(road, sA, sB, tier)]) {
       q.userData.own = true;
       grp.add(q);
     }
@@ -465,7 +477,7 @@ export class Highway {
       const shop = buildShop(0xf3efe6, 0x2fa84a);
       shop.scale.setScalar(1.25);
       at(HALF + 25, -2, shop, face);
-      at(HALF + 24, 17, buildShop(0xe8c27a, 0xd23a2a), face);
+      at(HALF + 25, 18, buildHouse({ kind: 'diner', wall: 0xf0dfc0, sign: 0xc4231c, name: t('gb.haul.sign.food', 'Lanchonete') }), face);
       at(HALF + 19.5, 24, buildClutter(), face);
       at(HALF + 18.5, -10, buildClutter(), face + 0.3);
       at(HALF + 3.2, -17, buildTotem(t('gb.haul.sign.station', 'Posto')), 0);
@@ -483,22 +495,45 @@ export class Highway {
       lamp(HALF + 3, 0);
       lamp(HALF + 3, 30);
     } else if (st.kind === 'town') {
-      const cols = [0xe8c27a, 0x9ad0e8, 0xf3efe6, 0xe89a8a, 0xb8e08a];
-      for (let i = 0; i < 5; i++) {
-        at(HALF + 16 + (i % 2) * 4, -50 + i * 25, buildShop(cols[i], cols[(i + 2) % 5]), side > 0 ? -Math.PI / 2 : Math.PI / 2);
-        const other = buildShop(cols[(i + 1) % 5], cols[(i + 3) % 5]);
-        at(-(HALF + 18), -40 + i * 22, other, side > 0 ? Math.PI / 2 : -Math.PI / 2);
-      }
+      this.street(at, side, 5, 25);
       for (let i = 0; i < 4; i++) lamp(HALF + 2.5, -45 + i * 30);
     } else {
-      // destino: galpão grande + bandeira
-      const big = buildShop(0xd8d4c8, 0xf2b20f);
-      big.scale.set(2.4, 2, 2.4);
-      at(HALF + 26, 0, big, side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      const face = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      const id = DESTS[this.trip.dest].id;
+      // cada destino tem a sua cara: cooperativa, refinaria, rua da cidade e porto
+      const main = buildHouse({ kind: id === 'cidade' ? 'store' : id === 'refinaria' || id === 'porto' ? 'plant' : 'shed', wall: id === 'refinaria' ? 0xcfd3cf : id === 'porto' ? 0x8fb0c0 : id === 'cidade' ? 0xf1e6cf : 0xd8c9a4, sign: id === 'refinaria' ? 0x2a5f9e : 0xf2b20f, name: this.destName });
+      main.scale.setScalar(id === 'cidade' ? 1.35 : 1.2);
+      at(HALF + 27, 0, main, face);
+      at(HALF + 17, -24, buildClutter(), face);
+      if (id === 'cidade') this.street(at, side, 5, 24, true);
+      else {
+        at(HALF + 25, 38, buildHouse({ kind: 'shed', wall: 0xb8a98c, sign: 0x3f7a4a, name: '' }), face);
+        at(HALF + 24, -40, buildHouse({ kind: 'diner', wall: 0xf0dfc0, sign: 0xc4231c, name: t('gb.haul.sign.food', 'Lanchonete') }), face);
+        at(-(HALF + 22), 14, buildHouse({ kind: 'house', wall: 0xe8c9a0, sign: 0x2f6fbf, name: '' }), -face);
+        at(-(HALF + 23), -16, buildHouse({ kind: 'house', wall: 0xbfd3c0, sign: 0x2f6fbf, name: '' }), -face);
+      }
+      at(HALF + 14.5, 22, buildTraffic(1).root, 2.9);
       const sg = buildSign([this.destName, t('gb.haul.unload', 'Descarga')]);
       at(HALF + 6, -30, sg, Math.PI);
       for (let i = 0; i < 3; i++) lamp(HALF + 3, -30 + i * 30);
     }
+  }
+
+  /** rua de cidade dos dois lados: casas, lojas e lanchonete de cores e fachadas diferentes */
+  private street(at: (lat: number, along: number, o: THREE.Object3D, rot?: number) => void, side: number, n: number, gap: number, main = false): void {
+    const wall = [0xe8c27a, 0x9ac4d4, 0xf3efe6, 0xe0a08c, 0xb8d09a, 0xd8c4e0, 0xf0d9a0];
+    const sign = [0xc4231c, 0x2a5f9e, 0x2f8a48, 0xf2b20f, 0x7a3f8a];
+    const names = [t('gb.haul.sign.market', 'Mercado'), t('gb.haul.sign.food', 'Lanchonete'), t('gb.haul.sign.bakery', 'Padaria'), t('gb.haul.sign.tools', 'Ferragens')];
+    for (let k = 0; k < 2; k++)
+      for (let i = 0; i < n; i++) {
+        const sg = k ? -1 : 1;
+        const q = i * 3 + k * 2;
+        const kind = q % 5 === 4 ? 'diner' : q % 2 ? 'house' : 'store';
+        const along = (i - (n - 1) / 2) * gap + (k ? 9 : 0);
+        // no destino o prédio principal fica no meio do lado da descarga
+        if (main && !k && Math.abs(along) < 14) continue;
+        at(sg * (HALF + 19 + (q % 3) * 1.6), along, buildHouse({ kind, wall: wall[q % 7], sign: sign[q % 5], name: kind === 'diner' ? names[1] : names[[0, 2, 3][q % 3]] }), (side > 0 ? -1 : 1) * sg * (Math.PI / 2) + Math.sin(q * 5) * 0.03);
+      }
   }
 
   /* ---------------- quadro ---------------- */
@@ -572,7 +607,14 @@ export class Highway {
     this.sun.target.position.set(this.camera.position.x, 0, this.camera.position.z);
     const dark = this.sky.dark;
     beamU.uK.value = dark * (this.host.tier >= 2 ? 0.5 : 1);
-    this.beams.visible = dark > 0.05;
+    // na cabine o facho é a luz no chão; por fora, também a névoa do feixe
+    this.beams.visible = dark > 0.05 && !this.inCab;
+    {
+      const tr = this.rig.tr;
+      const u = this.roadMat.u;
+      u.uHeadD.value.set(Math.sin(tr.yaw), 0, Math.cos(tr.yaw));
+      u.uHead.value.set(tr.x + u.uHeadD.value.x * 5.9, tr.y + 1, tr.z + u.uHeadD.value.z * 5.9, this.spot ? 0.35 * dark : 0.95 * dark);
+    }
     this.haloMat.opacity = Math.max(0, Math.min(1, (dark - 0.15) * 1.6)) * 0.85;
     if (this.spot) {
       this.spot.intensity = dark > 0.05 ? 90 * dark : 0;
