@@ -4624,7 +4624,7 @@ export class World {
         const fist = new THREE.Mesh(fistGeo(), this.handMat);
         fist.renderOrder = 101;
         fist.frustumCulled = false;
-        fist.position.y = id.startsWith('spear') || id.startsWith('harpoon') ? 0.02 : -0.16;
+        fist.position.y = id.startsWith('spear') || id.startsWith('harpoon') ? 0.02 : -0.02;
         msh.add(fist);
         this.handObj = msh;
       } else {
@@ -4647,7 +4647,10 @@ export class World {
       o.position.set(0.24 + bob, -0.27 + bob2 - sw * 0.05 - ch * 0.04, -0.42 + ch * 0.1 - (id.startsWith('spear') || id.startsWith('harpoon') ? sw * 0.35 : 0));
       const spear = id.startsWith('spear') || id.startsWith('harpoon');
       // machado: o modelo tem o fio em +z; aqui ele vira para a FRENTE (o que se corta), com uma beirada à mostra
-      if (id === 'axe') o.rotation.set(-0.3 - sw * 1.3, Math.PI + 0.55, -0.12);
+      if (id === 'axe') {
+        o.rotation.set(-0.3 - sw * 1.1, Math.PI + 0.55, -0.12);
+        o.position.y += 0.05 + sw * 0.1;
+      }
       else o.rotation.set(-0.5 - (spear ? 0.9 : 0) - (spear ? 0 : sw * 1.2) + ch * 0.6, 0.2, -0.2 + (id === 'rod' ? 0.3 : 0));
       o.scale.setScalar(id === 'rod' ? 0.6 : spear ? 0.55 : 0.75);
       if ((id === 'hook' || id === 'hook2') && (this.hook.st === 'fly' || this.hook.st === 'water')) o.scale.setScalar(0.0001);
