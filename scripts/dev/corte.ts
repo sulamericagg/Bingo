@@ -42,9 +42,11 @@ const t0 = performance.now();
 const show = (x: number, bites: [number, number, number][]) => {
   const c = new ChopTree(geo);
   for (const [a, y, d] of bites) c.bite({ a, y, d });
-  const m = new THREE.Mesh(c.geo, mat);
-  m.position.set(x, hgt(x, 0) - 0.1, 0);
-  S.add(m);
+  for (const q of [c.geo, c.crown]) {
+    const m = new THREE.Mesh(q, mat);
+    m.position.set(x, hgt(x, 0) - 0.1, 0);
+    S.add(m);
+  }
   return c;
 };
 if (cam === 'perto') {
@@ -66,17 +68,20 @@ if (cam === 'queda') {
   const y = hgt(-2, 0) - 0.1;
   st.position.set(-2, y, 0);
   S.add(st);
-  const b = bendMat({ ...wind, r: p.r });
-  const m = new THREE.Mesh(p.top, b.mat);
+  const b = bendMat(wind);
+  b.axis.value.set(p.pivot.x, p.pivot.z, p.r);
+  const m = new THREE.Group();
+  for (const q of [c.geo, c.crown]) m.add(new THREE.Mesh(q, b.mat));
+  for (const q of m.children) q.position.copy(p.pivot).negate();
   m.position.copy(p.pivot).add(st.position);
   const dx = Math.sin(Math.PI / 2 - 0.3);
   const dz = Math.cos(Math.PI / 2 - 0.3);
-  const L = p.top.boundingBox ? 4 : (p.top.computeBoundingBox(), p.top.boundingBox!.max.y);
+  const L = 4;
   const A = fallAngle(hgt, m.position.x, m.position.y, m.position.z, dx, dz, L, p.r);
   groundPlane(b.ground.value, hgt, m.position.x, m.position.z, dx, dz, L);
   m.quaternion.setFromAxisAngle(new THREE.Vector3(dz, 0, -dx), A);
   S.add(m);
-  tris = p.top.getAttribute('position').count / 3;
+  tris = c.geo.getAttribute('position').count / 3;
 }
 if (cam === 'toras')
   for (let q = 0; q < 4; q++) {

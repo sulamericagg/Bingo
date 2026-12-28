@@ -218,6 +218,13 @@ export class LodField {
     return this.kind[id];
   }
 
+  matrixOf(id: number, out: THREE.Matrix4): THREE.Matrix4 {
+    return out.fromArray(this.mat, id * 16);
+  }
+  colorOf(id: number, out: THREE.Color): THREE.Color {
+    return out.setRGB(this.col[id * 3], this.col[id * 3 + 1], this.col[id * 3 + 2]);
+  }
+
   addModel(m: LodModel): number {
     const b = m.levels.map((l) => new Batch(l.parts, this.group, !!this.o.receiveShadow, false));
     const sl = m.shadow ?? m.levels.length - 1;

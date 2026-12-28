@@ -24,7 +24,7 @@ import { BuildView } from './build/view'; // BUILD
 // PAPER: Bloops 2D de papel (src/3d/paper) — opção "Personagem 2D" + chave PAPER_GAMES.noites
 import { PaperChar, mySpec, npcSpec, paperOn, specOf, type PaperTool } from '../../3d/paper';
 import { squad } from '../../party/squad';
-import { BlobShadows, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, setNaturePush, natureQ, type GrassSource } from '../../3d/nature';
+import { BlobShadows, Felling, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, setNaturePush, natureQ, type GrassSource } from '../../3d/nature';
 import {
   G,
   PB,
@@ -39,7 +39,6 @@ import {
   logGeo,
   nodeGeo,
   shadowBodyGeo,
-  stumpGeo,
   structModel,
   toolMesh,
   treeSpec,
@@ -128,28 +127,6 @@ interface CRig {
   yaw: number;
   seen: boolean;
 }
-interface Fall {
-  m: THREE.Mesh;
-  /** tempo desde que começou a cair (s); < 0 = já estava deitada */
-  t: number;
-  dx: number;
-  dz: number;
-  /** já bateu no chão */
-  hit: boolean;
-  h: number;
-  col: string;
-  /** sacode ao levar golpe */
-  shake: number;
-}
-interface Notch {
-  g: THREE.Group;
-  cut: THREE.Mesh;
-  core: THREE.Mesh;
-  prog: number;
-  shown: number;
-}
-/** raio do tronco na altura do corte (por tipo de árvore, escala 1) */
-const TRUNK_R = [0.22, 0.2, 0.2, 0.17];
 /** altura do corte (escala 1) — bate com o topo do toco */
 export const CUT_Y = 0.72;
 
@@ -233,7 +210,6 @@ export class View {
   private wood: Forest;
   private treeId: number[] = [];
   private leafFx: LeafBurst;
-  private stumps: THREE.InstancedMesh;
   private nodes: THREE.InstancedMesh[] = [];
   private chests: THREE.InstancedMesh[] = [];
   private flames: THREE.Mesh[] = [];
@@ -259,10 +235,12 @@ export class View {
   private paper = paperOn('noites');
   private structs = new Map<number, THREE.Object3D>();
   private flashes = new Map<number, THREE.Mesh>();
-  /** árvores caídas (id do Felled → malha) */
-  private falls = new Map<number, Fall>();
-  private notches = new Map<number, Notch>();
-  private notchMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  /** corte, queda, tocos e troncos caídos */
+  fell!: Felling;
+  /** árvore de cada tronco caído e o que já levou */
+  private logSeen = new Map<number, { i: number; hp: number }>();
+  private cutVer = -1;
+  private warmIn = 5;
   loot: LootView;
   fp: FpView;
   /** câmera em 1ª pessoa (o próprio boneco some; o item aparece na mão) */
@@ -383,10 +361,19 @@ export class View {
     const W = sim.w;
     const tsp = [0, 1, 2, 3].map((k) => this.wood.species(treeSpec(k as TK), tier >= 2 ? 2 : 1));
     this.treeId = W.trees.map((t) => this.wood.plant(tsp[t.k], t.x, W.height(t.x, t.z) - 0.15, t.z, { s: t.s, rot: t.rot, lean: 0 }));
-    this.stumps = new THREE.InstancedMesh(stumpGeo(), vcMat(), W.trees.length);
-    this.stumps.count = 0;
-    this.stumps.frustumCulled = false;
-    sc.add(this.stumps);
+    this.fell = new Felling(sc, this.wood, {
+      height: (x, z) => W.height(x, z),
+      wind: { amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 },
+      shadow: tier >= 3,
+      cutY: CUT_Y + 0.1,
+      onLand: (x, _y, z, len, key) => {
+        const y = W.height(x, z);
+        const i = this.logSeen.get(key)?.i;
+        this.leafFx.emit(this.q.particles >= 0.8 ? 50 : 26, x, y + 0.7, z, len * 0.25, TREE_LEAF[i === undefined ? 0 : W.trees[i].k], 3);
+        this.parts.burst(x, 0.4 + y, z, 14, 'poof', '#e8dcc0', 2.2);
+        this.onFallHit?.(x, z);
+      },
+    });
     for (let k = 0; k <= NK.Sap; k++) {
       const n = W.nodes.filter((q) => q.k === k).length;
       const im = new THREE.InstancedMesh(nodeGeo(k as NK), this.nodeMat, Math.max(1, n));
@@ -593,21 +580,18 @@ export class View {
     const W = s.w;
     const D = this.q.draw;
     const D2 = D * D;
-    let st = 0;
+    const cut: number[] = [];
     this.blobs.begin();
     W.trees.forEach((t, i) => {
-      this.wood.setVisible(this.treeId[i], !s.treeT[i]);
+      this.wood.setVisible(this.treeId[i], !s.treeT[i] && !this.fell.isCut(this.treeId[i]));
+      if (s.treeT[i]) cut.push(this.treeId[i]);
       const dx = t.x - cx;
       const dz = t.z - cz;
       if (dx * dx + dz * dz > D2) return;
       const ty = W.height(t.x, t.z) - 0.15;
       if (!s.treeT[i] && dx * dx + dz * dz < 45 * 45) this.blobs.push(t.x, ty + 0.15, t.z, t.s * (t.k === TK.Pine ? 1.25 : 1.55));
-      if (s.treeT[i]) {
-        this.stumps.setMatrixAt(st++, _m.compose(_v.set(t.x, ty, t.z), _q.setFromAxisAngle(UP, t.rot), _s.set(t.s * 0.9, (CUT_Y * t.s + 0.15) / 0.46, t.s * 0.9)));
-      }
     });
-    this.stumps.count = st;
-    this.stumps.instanceMatrix.needsUpdate = true;
+    this.fell.stumps(cut);
     this.blobs.end();
     const nc = new Array(this.nodes.length).fill(0);
     W.nodes.forEach((n, i) => {
@@ -920,7 +904,7 @@ export class View {
       case 'chop': {
         const t = this.sim.w.trees[e.n ?? -1];
         const a = e.a ?? 0;
-        const cy = t ? s0(t) : 0.4;
+        const cy = e.i ? +e.i / 100 : 0.4;
         // lascas claras saem do corte, casca escura e umas folhas lá de cima
         const hx = x + Math.sin(a) * 0.35;
         const hz = z + Math.cos(a) * 0.35;
@@ -937,8 +921,6 @@ export class View {
         this.lastBuild.ver = -1;
         break;
       case 'logchop': {
-        const f = this.falls.get(e.n ?? -1);
-        if (f) f.shake = 0.25;
         this.parts.burst(x, 0.6 + this.sim.w.height(x, z), z, 10, 'chunk', '#f3d9a8', 2.6);
         this.parts.burst(x, 0.6 + this.sim.w.height(x, z), z, 5, 'chunk', '#4fb05a', 2);
         break;
@@ -1058,6 +1040,10 @@ export class View {
     for (const [i, t] of this.shake) {
       const tr = s.w.trees[i];
       const nt = t - dt;
+      if (this.fell.isCut(this.treeId[i])) {
+        this.shake.delete(i);
+        continue;
+      }
       const a = nt > 0 ? Math.sin(nt * 60) * 0.05 * nt * 3 : 0;
       this.wood.field.setMatrix(this.treeId[i], _m.compose(_v.set(tr.x, s.w.height(tr.x, tr.z) - 0.15, tr.z), _q.setFromAxisAngle(UP, tr.rot).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), a)), _s.setScalar(tr.s)));
       if (nt <= 0) this.shake.delete(i);
@@ -1070,7 +1056,6 @@ export class View {
     this.meId = me?.id ?? '';
     this.updPlayers(dt, me?.id ?? '');
     this.updFelled(dt);
-    this.updNotches(dt);
     this.updStores();
     this.loot.night = 1 - this.sunAmt;
     this.loot.update(dt, camX, camZ, this.q.draw);
@@ -1304,149 +1289,58 @@ export class View {
   /* ------------------------------ árvores caídas e entalhes ------------------------------ */
   private updFelled(dt: number): void {
     const s = this.sim;
-    const seen = new Set<number>();
-    for (const fe of s.felled) {
-      seen.add(fe.id);
-      let f = this.falls.get(fe.id);
-      const t = s.w.trees[fe.i];
-      if (!f) {
-        const m = new THREE.Mesh(this.wood.geometryOf(this.treeId[fe.i]), this.wood.mat);
-        // gira no entalhe (o toco fica embaixo); o tronco começa no corte
-        m.position.set(t.x, s.w.height(t.x, t.z) - 0.15 + CUT_Y * t.s, t.z);
-        m.scale.setScalar(t.s);
-        const g = new THREE.Group();
-        g.add(m);
-        this.scene.add(m);
-        f = { m, t: fe.age < 0.8 ? 0 : -1, dx: Math.sin(fe.a), dz: Math.cos(fe.a), hit: fe.age >= 0.8, h: 4.6 * t.s, col: TREE_LEAF[t.k], shake: 0 };
-        this.falls.set(fe.id, f);
+    if (this.warmIn > 0 && --this.warmIn === 0) this.fell.warm(this.renderer, this.camera, this.scene);
+    // em pé, levando machadada
+    if (this.cutVer !== s.verTrees) {
+      this.cutVer = s.verTrees;
+      const on = new Set<number>();
+      for (const [i, h] of s.treeHit) {
+        const t = s.w.trees[i];
+        if (!t || s.treeT[i]) continue;
+        on.add(this.treeId[i]);
+        this.fell.cut(this.treeId[i], this.bitesOf(i), s.treeSide.get(i) ?? 0, Math.min(1, h / t.hp));
       }
-      const END = Math.PI / 2 - 0.1;
-      let a = END;
-      if (f.t >= 0) {
-        f.t += dt;
-        // range (0,35 s) → queda acelerando → quique ao bater
-        const tt = Math.max(0, f.t - 0.35);
-        a = f.t < 0.35 ? f.t * 0.25 + Math.sin(f.t * 40) * 0.015 : Math.min(END, 0.09 + tt * tt * 3.2);
-        if (a >= END && !f.hit) {
-          f.hit = true;
-          const cx = f.m.position.x + f.dx * f.h * 0.65;
-          const cz = f.m.position.z + f.dz * f.h * 0.65;
-          this.leafFx.emit(this.q.particles >= 0.8 ? 50 : 26, cx, s.w.height(cx, cz) + 0.7, cz, f.h * 0.25, f.col, 3);
-          this.parts.burst(cx, 0.4 + s.w.height(cx, cz), cz, 14, 'poof', '#e8dcc0', 2.2);
-          this.onFallHit?.(cx, cz);
+      for (const id of [...this.fell.cutIds()])
+        if (!on.has(id)) {
+          const i = this.treeId.indexOf(id);
+          // caiu agora: quem tira é a queda, logo abaixo
+          if (s.felled.some((f) => f.i === i && !this.logSeen.has(f.id))) continue;
+          this.fell.uncut(id);
+          this.wood.setVisible(id, !s.treeT[i]);
         }
-        if (f.hit) a -= Math.abs(Math.sin(f.t * 14)) * 0.06 * Math.max(0, 1 - (f.t - 1.0) * 3);
-        if (f.t > 2) f.t = -1;
-      }
-      f.shake = Math.max(0, f.shake - dt);
-      const sh = f.shake > 0 ? Math.sin(f.shake * 70) * 0.02 : 0;
-      f.m.quaternion.setFromAxisAngle(_v.set(f.dz, 0, -f.dx), a + sh);
     }
-    for (const [id, f] of this.falls)
+    const seen = new Set<number>();
+    for (const f of s.felled) {
+      seen.add(f.id);
+      const o = this.logSeen.get(f.id);
+      if (!o) {
+        this.logSeen.set(f.id, { i: f.i, hp: f.hp });
+        this.fell.fell(this.treeId[f.i], f.id, this.bitesOf(f.i), f.a, f.age < 0.8);
+      } else if (f.hp < o.hp) {
+        o.hp = f.hp;
+        this.fell.biteLog(f.id, f.at, 0.25 + 0.6 * (1 - f.hp / f.hp0));
+      }
+    }
+    for (const [id, o] of this.logSeen)
       if (!seen.has(id)) {
         // virou toras: folhas voam e some
-        const cx = f.m.position.x + f.dx * f.h * 0.5;
-        const cz = f.m.position.z + f.dz * f.h * 0.5;
-        this.leafFx.emit(30, cx, this.sim.w.height(cx, cz) + 0.6, cz, f.h * 0.3, f.col, 2.5);
-        this.scene.remove(f.m);
-        this.falls.delete(id);
+        const f = this.fell.logs.get(id);
+        if (f) this.leafFx.emit(30, f.x + f.dx * f.len * 0.5, f.y + 0.4, f.z + f.dz * f.len * 0.5, f.len * 0.3, TREE_LEAF[s.w.trees[o.i].k], 2.5);
+        this.fell.clear(id);
+        this.logSeen.delete(id);
       }
+    this.fell.update(dt);
+  }
+  /** meio e raio do tronco da árvore i a `y` metros do chão */
+  trunkAt(i: number, y: number): { x: number; z: number; r: number } {
+    return this.fell.trunkAt(this.treeId[i], y + 0.15);
+  }
+  private bitesOf(i: number): { a: number; y: number; d: number }[] {
+    // o pé da árvore fica 15 cm enterrado
+    return (this.sim.treeBites.get(i) ?? []).map(([a, y, d]) => ({ a, y: y + 0.15, d }));
   }
   /** hook: árvore bateu no chão (som) */
   onFallHit: ((x: number, z: number) => void) | null = null;
-  /** raio real do tronco na altura do corte (medido na malha de cada tipo) */
-  private trunkR(k: number): number {
-    if (this.trunkRs[k]) return this.trunkRs[k];
-    const pa = this.wood.geometryOf(this.treeId[this.sim.w.trees.findIndex((t) => t.k === k)]).getAttribute('position');
-    let sum = 0;
-    let n = 0;
-    for (let i = 0; i < pa.count; i++) {
-      const y = pa.getY(i);
-      if (Math.abs(y - CUT_Y) > 0.22) continue;
-      const d = Math.hypot(pa.getX(i), pa.getZ(i));
-      if (d > 0.05 && d < 0.7) (sum += d), n++;
-    }
-    return (this.trunkRs[k] = n ? sum / n : TRUNK_R[k]);
-  }
-  private trunkRs: number[] = [];
-  /** entalhe em cunha: "lente" clara na casca (alto no meio, some nas pontas), face de cima clara, de baixo mais escura, fundo escuro */
-  private notchGeo(ang: number, hh: number, p: number): THREE.BufferGeometry {
-    // decalque na casca (r=1): faixa em "lente"; o sombreado claro→escuro→médio dá a cunha cortada
-    const N = 10;
-    const pos: number[] = [];
-    const col: number[] = [];
-    const top = new THREE.Color('#fbe6bc');
-    const mid = new THREE.Color('#e9c48c');
-    const deep = new THREE.Color('#4a2a12').lerp(new THREE.Color('#8a5a30'), 1 - p);
-    const bot = new THREE.Color('#c08850');
-    const ring = (i: number) => -ang / 2 + (i / N) * ang;
-    const push = (a: number, y: number, c: THREE.Color) => {
-      pos.push(Math.sin(a), y, Math.cos(a));
-      col.push(c.r, c.g, c.b);
-    };
-    // linhas: topo, meio-cima, fundo (linha escura), baixo
-    const rows: [number, THREE.Color][] = [
-      [1, top],
-      [0.35, mid],
-      [0, deep],
-      [-0.45, bot],
-    ];
-    for (let i = 0; i < N; i++) {
-      const a0 = ring(i);
-      const a1 = ring(i + 1);
-      const h0 = Math.cos((a0 / (ang / 2)) * (Math.PI / 2));
-      const h1 = Math.cos((a1 / (ang / 2)) * (Math.PI / 2));
-      for (let r = 0; r < rows.length - 1; r++) {
-        const [ya, ca] = rows[r];
-        const [yb, cb] = rows[r + 1];
-        push(a0, ya * h0 * hh, ca), push(a1, ya * h1 * hh, ca), push(a1, yb * h1 * hh, cb);
-        push(a0, ya * h0 * hh, ca), push(a1, yb * h1 * hh, cb), push(a0, yb * h0 * hh, cb);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    return g;
-  }
-  private updNotches(dt: number): void {
-    const s = this.sim;
-    // decalque sem luz própria: acompanha o claro/escuro da cena
-    this.notchMat.color.setScalar(Math.min(1, 0.25 + this.hemi.intensity * 0.75));
-    for (const [i, h] of s.treeHit) {
-      const t = s.w.trees[i];
-      if (!t || s.treeT[i]) continue;
-      let n = this.notches.get(i);
-      if (!n) {
-        const g = new THREE.Group();
-        const cut = new THREE.Mesh(new THREE.BufferGeometry(), this.notchMat);
-        g.add(cut);
-        this.scene.add(g);
-        n = { g, cut, core: cut, prog: 0, shown: 0 };
-        this.notches.set(i, n);
-      }
-      n.prog = Math.min(1, h / t.hp);
-      const was = n.shown;
-      n.shown += (n.prog - n.shown) * Math.min(1, dt * 14);
-      const side = s.treeSide.get(i) ?? 0;
-      const R = this.trunkR(t.k) * t.s * 1.01;
-      n.g.position.set(t.x, s.w.height(t.x, t.z) - 0.15 + CUT_Y * t.s, t.z);
-      n.g.rotation.set(0, side - t.rot, 0);
-      n.g.rotation.y = side;
-      n.g.scale.set(R, t.s, R);
-      if (Math.abs(n.shown - was) > 0.002 || !n.cut.geometry.getAttribute('position')) {
-        const p = n.shown;
-        n.cut.geometry.dispose();
-        n.cut.geometry = this.notchGeo(0.8 + p * 1.3, 0.05 + p * 0.17, p);
-      }
-    }
-    for (const [i, n] of this.notches)
-      if (!s.treeHit.has(i) || s.treeT[i]) {
-        this.scene.remove(n.g);
-        n.cut.geometry.dispose();
-        this.notches.delete(i);
-      }
-  }
   /** estantes/caixotes/lixeira mostram o que tem no baú; carrinhos mostram a carga */
   private updStores(): void {
     const s = this.sim;
@@ -1671,6 +1565,7 @@ export class View {
     this.rescueV.dispose();
     this.grass.dispose();
     this.blobs.dispose();
+    this.fell.dispose();
     this.wood.dispose();
     this.leafFx.dispose();
     this.scene.traverse((o) => {
@@ -1686,10 +1581,6 @@ export class View {
 }
 
 export { treeR };
-/** altura do corte de uma árvore (m acima do chão) */
-function s0(t: { s: number }): number {
-  return CUT_Y * t.s;
-}
 
 /** PAPER: "rig" de mentira em volta do billboard — o código do Bloop 3D continua rodando sem efeito visível */
 function paperRig(pc: PaperChar): BloopRig {

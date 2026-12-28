@@ -1,10 +1,10 @@
 /* ============================================================
  *  NATUREZA — CORTE DE ÁRVORE de verdade, em cima da própria malha da árvore.
  *
- *    const c = new ChopTree(forest.geometryOf(id), { tint });   // no 1º golpe: troque a instância por esta malha
- *    mesh.geometry = c.geo;
+ *  Uso normal: a `Felling` (felling.ts), que faz tudo em cima de uma `Forest`. Aqui ficam as peças:
+ *    const c = new ChopTree(forest.geometryOf(id));             // no 1º golpe: troque a instância por c.crown + c.geo
  *    c.bite({ a, y, d });        // golpe: a = ângulo local, y = altura local, d = fundura 0..1 (acumula no ponto)
- *    const { stump, top, r } = c.split(y);                      // cai: toco e copa com a MESMA casca e a mesma madeira
+ *    const { stump, pivot, r } = c.split();                     // cai: toco e copa com a MESMA casca e a mesma madeira
  *    trunkLog(geo, y0, y1)       // tora tirada do tronco daquela espécie (deitada no eixo x, centrada)
  *    bendMat({...})              // material da árvore caída: o galho dobra e se espalha quando encosta no chão
  *    fallAngle(...)              // até onde ela deita neste terreno
@@ -57,6 +57,17 @@ class Soup {
       this.a[o + S * 2 + i] = C[i];
     }
   }
+  /** triângulo por posição em outros vetores (sem criar nada) */
+  put(A: Float32Array, a: number, B: Float32Array, b: number, C: Float32Array, c: number): void {
+    this.room(1);
+    const o = this.n++ * T3;
+    const d = this.a;
+    for (let i = 0; i < S; i++) {
+      d[o + i] = A[a + i];
+      d[o + S + i] = B[b + i];
+      d[o + S * 2 + i] = C[c + i];
+    }
+  }
   vert(t: number, k: number): Float32Array {
     const o = t * T3 + k * S;
     return this.a.subarray(o, o + S);
@@ -77,17 +88,14 @@ function reach(R: Ring, a: number): number {
 }
 /** corta pelo plano y = h: abaixo vai para lo, acima para hi */
 function clip(src: Soup, h: number, lo: Soup, hi: Soup): void {
+  const A = src.a;
   for (let t = 0; t < src.n; t++) {
-    const v = [src.vert(t, 0), src.vert(t, 1), src.vert(t, 2)];
-    const s = v.map((p) => p[1] - h);
-    if (s[0] <= 0 && s[1] <= 0 && s[2] <= 0) lo.tri(v[0], v[1], v[2]);
-    else if (s[0] >= 0 && s[1] >= 0 && s[2] >= 0) hi.tri(v[0], v[1], v[2]);
+    const o = t * T3;
+    const s = [A[o + 1] - h, A[o + S + 1] - h, A[o + S * 2 + 1] - h];
+    if (s[0] <= 0 && s[1] <= 0 && s[2] <= 0) lo.put(A, o, A, o + S, A, o + S * 2);
+    else if (s[0] >= 0 && s[1] >= 0 && s[2] >= 0) hi.put(A, o, A, o + S, A, o + S * 2);
     else {
-      // cartão de folha não se corta: vai inteiro para o lado do meio dele
-      if (v[0][14] < 0.5) {
-        (s[0] + s[1] + s[2] > 0 ? hi : lo).tri(v[0], v[1], v[2]);
-        continue;
-      }
+      const v = [src.vert(t, 0), src.vert(t, 1), src.vert(t, 2)];
       const L: Float32Array[] = [];
       const H: Float32Array[] = [];
       for (let i = 0; i < 3; i++) {
@@ -105,42 +113,56 @@ function clip(src: Soup, h: number, lo: Soup, hi: Soup): void {
     }
   }
 }
-/** divide toda aresta maior que e. A decisão é da aresta, então vizinhos dividem igual e não abre fresta */
-function refine(src: Soup, e: number): Soup {
+const _mid = [0, 1, 2].map(() => new Float32Array(S));
+const halfV = (A: Float32Array, a: number, b: number, out: Float32Array): Float32Array => {
+  for (let i = 0; i < S; i++) out[i] = (A[a + i] + A[b + i]) / 2;
+  return out;
+};
+/** divide toda aresta que `long` mandar (recebe o meio e o tamanho). A decisão é da aresta: vizinhos dividem igual, sem fresta */
+function refine(src: Soup, long: (x: number, y: number, z: number, len: number) => boolean): Soup {
   let cur = src;
   for (let it = 0; it < 7; it++) {
     const out = new Soup();
+    out.room(cur.n + 64);
     let any = false;
+    const A = cur.a;
     for (let t = 0; t < cur.n; t++) {
-      const v = [cur.vert(t, 0), cur.vert(t, 1), cur.vert(t, 2)];
-      const L = [0, 1, 2].map((i) => Math.hypot(v[i][0] - v[(i + 1) % 3][0], v[i][1] - v[(i + 1) % 3][1], v[i][2] - v[(i + 1) % 3][2]) > e);
-      const c = +L[0] + +L[1] + +L[2];
-      if (!c) {
-        out.tri(v[0], v[1], v[2]);
-        continue;
+      const o = t * T3;
+      let m = 0;
+      let c = 0;
+      for (let i = 0; i < 3; i++) {
+        const p = o + i * S;
+        const q = o + ((i + 1) % 3) * S;
+        const l = Math.hypot(A[p] - A[q], A[p + 1] - A[q + 1], A[p + 2] - A[q + 2]);
+        if (long((A[p] + A[q]) / 2, (A[p + 1] + A[q + 1]) / 2, (A[p + 2] + A[q + 2]) / 2, l)) {
+          m |= 1 << i;
+          c++;
+          halfV(A, p, q, _mid[i]);
+        }
       }
-      any = true;
-      const m = [0, 1, 2].map((i) => (L[i] ? mixV(v[i], v[(i + 1) % 3], 0.5) : null));
-      if (c === 3) {
-        out.tri(v[0], m[0]!, m[2]!);
-        out.tri(m[0]!, v[1], m[1]!);
-        out.tri(m[2]!, m[1]!, v[2]);
-        out.tri(m[0]!, m[1]!, m[2]!);
-      } else if (c === 1) {
-        const i = L.indexOf(true);
-        out.tri(v[i], m[i]!, v[(i + 2) % 3]);
-        out.tri(m[i]!, v[(i + 1) % 3], v[(i + 2) % 3]);
-      } else {
-        // a aresta inteira é a i: vértice oposto na ponta
-        const i = L.indexOf(false);
-        const a = v[i];
-        const b = v[(i + 1) % 3];
-        const p = v[(i + 2) % 3];
-        const mb = m[(i + 1) % 3]!;
-        const ma = m[(i + 2) % 3]!;
-        out.tri(a, b, mb);
-        out.tri(a, mb, ma);
-        out.tri(ma, mb, p);
+      const V = (i: number) => o + (i % 3) * S;
+      if (!c) out.put(A, o, A, o + S, A, o + S * 2);
+      else {
+        any = true;
+        const [m0, m1, m2] = _mid;
+        if (c === 3) {
+          out.put(A, V(0), m0, 0, m2, 0);
+          out.put(m0, 0, A, V(1), m1, 0);
+          out.put(m2, 0, m1, 0, A, V(2));
+          out.put(m0, 0, m1, 0, m2, 0);
+        } else if (c === 1) {
+          const i = m === 1 ? 0 : m === 2 ? 1 : 2;
+          out.put(A, V(i), _mid[i], 0, A, V(i + 2));
+          out.put(_mid[i], 0, A, V(i + 1), A, V(i + 2));
+        } else {
+          // a aresta inteira é a i
+          const i = m === 6 ? 0 : m === 5 ? 1 : 2;
+          const mb = _mid[(i + 1) % 3];
+          const ma = _mid[(i + 2) % 3];
+          out.put(A, V(i), A, V(i + 1), mb, 0);
+          out.put(A, V(i), mb, 0, ma, 0);
+          out.put(ma, 0, mb, 0, A, V(i + 2));
+        }
       }
     }
     cur = out;
@@ -185,40 +207,55 @@ function put(g: THREE.BufferGeometry, s: Soup, o: number): void {
     for (let k = 0; k < 4; k++) w[j * 4 + k] = s.a[q + 11 + k];
   }
 }
-function fromGeo(geo: THREE.BufferGeometry, tint?: THREE.Color): Soup {
+/** lê triângulos da malha: escolhidos por `ok` (número do triângulo e os três vértices) */
+function fromGeo(geo: THREE.BufferGeometry, ok: (t: number, a: number, b: number, c: number) => boolean): Soup {
   const s = new Soup();
   const P = geo.getAttribute('position');
   const N = geo.getAttribute('normal');
   const C = geo.getAttribute('color');
   const U = geo.getAttribute('uv');
   const W = geo.getAttribute('aWind');
-  const I = geo.index;
-  const n = I ? I.count : P.count;
-  const g = tint ? (tint.r + tint.g + tint.b) / 3 : 1;
-  const v = [0, 1, 2].map(() => new Float32Array(S));
-  s.room(n / 3);
-  for (let t = 0; t < n; t += 3) {
+  const I = geo.index?.array;
+  const n = (I ? I.length : P.count) / 3;
+  const v = [0, 0, 0];
+  for (let t = 0; t < n; t++) {
+    for (let k = 0; k < 3; k++) v[k] = I ? I[t * 3 + k] : t * 3 + k;
+    if (!ok(t, v[0], v[1], v[2])) continue;
+    s.room(1);
+    const o = s.n++ * T3;
+    const a = s.a;
     for (let k = 0; k < 3; k++) {
-      const i = I ? I.getX(t + k) : t + k;
-      const q = v[k];
-      q[0] = P.getX(i);
-      q[1] = P.getY(i);
-      q[2] = P.getZ(i);
-      q[3] = N.getX(i);
-      q[4] = N.getY(i);
-      q[5] = N.getZ(i);
-      const bark = W ? W.getW(i) : 1;
-      q[6] = C.getX(i) * (tint ? g + (tint.r - g) * (1 - bark) : 1);
-      q[7] = C.getY(i) * (tint ? g + (tint.g - g) * (1 - bark) : 1);
-      q[8] = C.getZ(i) * (tint ? g + (tint.b - g) * (1 - bark) : 1);
-      q[9] = U ? U.getX(i) : 0;
-      q[10] = U ? U.getY(i) : 0;
-      for (let e = 0; e < 3; e++) q[11 + e] = W ? W.getComponent(i, e) : 0;
-      q[14] = bark;
+      const i = v[k];
+      const q = o + k * S;
+      a[q] = P.getX(i);
+      a[q + 1] = P.getY(i);
+      a[q + 2] = P.getZ(i);
+      a[q + 3] = N.getX(i);
+      a[q + 4] = N.getY(i);
+      a[q + 5] = N.getZ(i);
+      a[q + 6] = C.getX(i);
+      a[q + 7] = C.getY(i);
+      a[q + 8] = C.getZ(i);
+      a[q + 9] = U ? U.getX(i) : 0;
+      a[q + 10] = U ? U.getY(i) : 0;
+      for (let e = 0; e < 3; e++) a[q + 11 + e] = W ? W.getComponent(i, e) : 0;
+      a[q + 14] = 1;
     }
-    s.tri(v[0], v[1], v[2]);
   }
   return s;
+}
+/** casca (não folha) da malha que passa pela faixa y0..y1 */
+function barkIn(geo: THREE.BufferGeometry, y0: number, y1: number, skip?: Uint8Array): (t: number, a: number, b: number, c: number) => boolean {
+  const Y = geo.getAttribute('position').array;
+  const W = geo.getAttribute('aWind');
+  return (t, a, b, c) => {
+    if (skip && skip[t]) return false;
+    if (W && W.getW(a) < 0.5) return false;
+    const p = Y[a * 3 + 1];
+    const q = Y[b * 3 + 1];
+    const r = Y[c * 3 + 1];
+    return !((p < y0 && q < y0 && r < y0) || (p > y1 && q > y1 && r > y1));
+  };
 }
 
 /* ------------------------------ contorno do tronco ------------------------------ */
@@ -294,11 +331,28 @@ function ringAt(list: Soup[], h: number, near?: { x: number; z: number; r: numbe
   return best;
 }
 
+/** eixo e raio do tronco de `step` em `step` até y1 (malha): para mirar no tronco torto */
+export function trunkAxis(geo: THREE.BufferGeometry, y1: number, step: number): { x: number; z: number; r: number }[] {
+  const low = fromGeo(geo, barkIn(geo, 0, y1 + step));
+  const out: { x: number; z: number; r: number }[] = [];
+  let prev: Ring | undefined;
+  for (let y = step; y <= y1; y += step) {
+    let q = ringAt([low], y, prev) ?? prev;
+    // na altura dos galhos o anel pega o galho junto: tronco não engrossa para cima
+    if (q && prev && y > 0.35 && q.r > prev.r * 1.12) q = { ...q, x: prev.x, z: prev.z, r: prev.r };
+    if (q) prev = q;
+    out.push(q ? { x: q.x, z: q.z, r: q.r } : { x: 0, z: 0, r: 0.15 });
+  }
+  return out;
+}
+
 /** tampa de madeira: anéis de crescimento em volta do miolo; `torn` = fibra arrancada (0 = serrada) */
 function cap(out: Soup, R: Ring, axis: { x: number; z: number; r: number }, y: number, up: boolean, torn: number, seed: number): void {
-  const N = R.pts.length;
+  const skip = Math.ceil(R.pts.length / 72);
+  const pts = R.pts.filter((_, i) => i % skip === 0);
+  const N = pts.length;
   if (N < 3) return;
-  const K = 12;
+  const K = 9;
   const mk = (x: number, z: number, edge: number): Float32Array => {
     const v = new Float32Array(S);
     const d = Math.hypot(x - axis.x, z - axis.z) / Math.max(0.01, axis.r);
@@ -318,7 +372,7 @@ function cap(out: Soup, R: Ring, axis: { x: number; z: number; r: number }, y: n
     return v;
   };
   const at = (i: number, k: number) => {
-    const p = R.pts[i % N];
+    const p = pts[i % N];
     const f = k / K;
     return mk(R.x + (p[0] - R.x) * f, R.z + (p[1] - R.z) * f, k === K ? 1 : 0);
   };
@@ -373,24 +427,62 @@ function splinters(out: Soup, R: Ring, y: number, up: number, a: number, len: nu
 }
 
 /* ------------------------------ a árvore que se corta ------------------------------ */
+/**
+ * Duas partes: `crown` = a malha original (mesmos dados na placa de vídeo, só um índice novo, sem o que virou corte)
+ * e `geo` = o trecho do tronco que se corta. As duas usam a mesma posição e o mesmo material.
+ */
 export class ChopTree {
   geo: THREE.BufferGeometry;
+  readonly crown = new THREE.BufferGeometry();
   readonly bites: Bite[] = [];
-  private rough: Soup;
+  private rough = new Soup();
+  /** triângulo da malha original que já passou para o trecho cortável */
+  private taken: Uint8Array;
+  private top = -1e3;
   /** trechos refinados do tronco: descanso + o que está na tela */
   private bands: { y0: number; y1: number; rest: Soup; now: Soup; at: number; ring: Ring }[] = [];
   /** meia altura do trecho refinado (local) */
   private hb: number;
 
-  constructor(geo: THREE.BufferGeometry, private o: { tint?: THREE.Color; /** tamanho da malha refinada (m locais) */ cell?: number; band?: number } = {}) {
-    this.rough = fromGeo(geo, o.tint);
-    this.hb = o.band ?? 0.36;
-    this.geo = toGeo([this.rough]);
-    this.geo.computeBoundingSphere();
+  constructor(private src: THREE.BufferGeometry, private o: { /** tamanho da malha refinada (m locais) */ cell?: number; band?: number } = {}) {
+    this.hb = o.band ?? 0.24;
+    this.taken = new Uint8Array((src.index ? src.index.count : src.getAttribute('position').count) / 3);
+    for (const k in src.attributes) this.crown.setAttribute(k, src.attributes[k]);
+    this.crown.setIndex(src.index);
+    this.crown.boundingSphere = src.boundingSphere?.clone() ?? null;
+    this.geo = toGeo([]);
+  }
+  /** passa o tronco até a altura y1 da malha original para o trecho cortável */
+  private take(y: number, y1: number): void {
+    if (y1 <= this.top) return;
+    const cand = fromGeo(this.src, barkIn(this.src, y - 0.02, y + 0.02));
+    const R = ringAt([cand], y, this.bands[0]?.ring);
+    if (!R) return;
+    const P = this.src.getAttribute('position').array;
+    const lim = R.r * 2.3;
+    const far = (i: number) => P[i * 3 + 1] > 0.4 && Math.hypot(P[i * 3] - R.x, P[i * 3 + 2] - R.z) > lim;
+    const pick = barkIn(this.src, -1e3, y1, this.taken);
+    const add = fromGeo(this.src, (t, a, b, c) => {
+      // galho pendente que passa ao lado fica com a copa
+      if (!pick(t, a, b, c) || far(a) || far(b) || far(c)) return false;
+      this.taken[t] = 1;
+      return true;
+    });
+    for (let t = 0; t < add.n; t++) this.rough.tri(add.vert(t, 0), add.vert(t, 1), add.vert(t, 2));
+    this.top = y1;
+    const I = this.src.index?.array;
+    const n = this.taken.length;
+    const idx = new (P.length / 3 > 65535 ? Uint32Array : Uint16Array)(n * 3);
+    let k = 0;
+    for (let t = 0; t < n; t++) {
+      if (this.taken[t]) continue;
+      for (let e = 0; e < 3; e++) idx[k++] = I ? I[t * 3 + e] : t * 3 + e;
+    }
+    this.crown.setIndex(new THREE.BufferAttribute(idx.slice(0, k), 1));
   }
   /** eixo e raio do tronco nesta altura */
-  ring(y: number): Ring | null {
-    return ringAt([this.rough, ...this.bands.map((b) => b.rest)], y);
+  private ring(y: number): Ring | null {
+    return ringAt([this.rough, ...this.bands.map((b) => b.rest)], y, this.bands[0]?.ring);
   }
   /** maior fundura já aberta */
   get deepest(): Bite | null {
@@ -403,7 +495,26 @@ export class ChopTree {
     else this.bites.push({ ...b });
     let grew = false;
     if (!this.bands.some((v) => b.y - 0.14 > v.y0 && b.y + 0.14 < v.y1)) grew = this.open(b.y);
+    for (const B of this.bands) if (b.y > B.y0 - 0.2 && b.y < B.y1 + 0.2 && this.dense(B, q ?? b)) grew = true;
     this.carve(grew);
+  }
+  /** refina a casca só onde este golpe alcança */
+  private dense(B: { rest: Soup; now: Soup; ring: Ring }, b: Bite): boolean {
+    const nx = Math.sin(b.a);
+    const nz = Math.cos(b.a);
+    const R = reach(B.ring, b.a);
+    const deep = 0.012 + R * 1.75 * b.d;
+    const cell = this.o.cell ?? Math.max(0.022, R * 0.14);
+    const n = B.rest.n;
+    B.rest = refine(B.rest, (x, y, z, l) => {
+      const v = y - b.y;
+      if (l < cell || v > 0.07 + deep * 0.62 + l / 2 || v < -0.04 - deep * 0.3 - l / 2) return false;
+      return (x - B.ring.x) * nx + (z - B.ring.z) * nz > R - deep - 0.03 - l / 2;
+    });
+    if (B.rest.n === n && B.now.n === n) return false;
+    B.now.a = new Float32Array(B.rest.n * T3);
+    B.now.n = B.rest.n;
+    return true;
   }
   private open(y: number): boolean {
     let y0 = Math.max(0.03, y - this.hb);
@@ -412,6 +523,7 @@ export class ChopTree {
       if (y0 < v.y1 && y1 > v.y1) y0 = v.y1;
       else if (y1 > v.y0 && y0 < v.y0) y1 = v.y0;
     }
+    this.take(y, y1 + 0.05);
     const ring = this.ring(y);
     if (!ring || y1 - y0 < 0.05) return false;
     const lo = new Soup();
@@ -426,15 +538,11 @@ export class ChopTree {
     for (let t = 0; t < hi.n; t++) rest.tri(hi.vert(t, 0), hi.vert(t, 1), hi.vert(t, 2));
     for (let t = 0; t < mid.n; t++) {
       const v = [0, 1, 2].map((k) => mid.vert(t, k));
-      const ok = v[0][14] > 0.5 && v.every((p) => Math.hypot(p[0] - ring.x, p[2] - ring.z) < ring.r * 1.75);
+      const ok = v.every((p) => Math.hypot(p[0] - ring.x, p[2] - ring.z) < ring.r * 1.75);
       (ok ? trunk : rest).tri(v[0], v[1], v[2]);
     }
     this.rough = rest;
-    const fine = refine(trunk, this.o.cell ?? Math.max(0.02, ring.r * 0.12));
-    const now = new Soup();
-    now.a = fine.a.slice();
-    now.n = fine.n;
-    this.bands.push({ y0, y1, rest: fine, now, at: 0, ring });
+    this.bands.push({ y0, y1, rest: trunk, now: new Soup(), at: 0, ring });
     return true;
   }
   private carve(rebuild: boolean): void {
@@ -442,6 +550,11 @@ export class ChopTree {
       const src = B.rest.a;
       const dst = B.now.a;
       const mine = this.bites.filter((b) => b.y > B.y0 - 0.2 && b.y < B.y1 + 0.2);
+      const lims = mine.map((b) => {
+        const R = reach(B.ring, b.a);
+        const deep = 0.012 + R * 1.75 * b.d;
+        return { nx: Math.sin(b.a), nz: Math.cos(b.a), R, deep, y: b.y };
+      });
       const mv = [0, 0, 0];
       for (let t = 0; t < B.rest.n; t++) {
         const o = t * T3;
@@ -452,13 +565,9 @@ export class ChopTree {
           const y = src[q + 1];
           const x0 = x;
           const z0 = z;
-          for (const b of mine) {
-            const nx = Math.sin(b.a);
-            const nz = Math.cos(b.a);
-            const R = reach(B.ring, b.a);
-            const deep = 0.012 + R * 1.75 * b.d;
+          for (const { nx, nz, R, deep, y: by } of lims) {
             // cunha: em cima desce inclinada, embaixo quase reta (jeito de quem corta com machado)
-            const v = y - b.y;
+            const v = y - by;
             const hw = v > 0 ? 0.045 + deep * 0.62 : 0.02 + deep * 0.3;
             const e = Math.abs(v) / hw;
             if (e >= 1) continue;
@@ -515,24 +624,29 @@ export class ChopTree {
         b.at = o;
         o += b.now.n * 3;
       }
-      g.computeBoundingSphere();
       this.geo = g;
     } else {
+      const from = this.rough.n * 3;
       for (const b of this.bands) put(this.geo, b.now, b.at);
-      for (const k of ['position', 'normal', 'color', 'uv']) this.geo.getAttribute(k).needsUpdate = true;
+      for (const k of ['position', 'normal', 'color', 'uv']) {
+        // só o trecho do tronco sobe para a placa de vídeo, não a copa inteira
+        const t = this.geo.getAttribute(k) as THREE.BufferAttribute;
+        t.clearUpdateRanges();
+        t.addUpdateRange(from * t.itemSize, t.array.length - from * t.itemSize);
+        t.needsUpdate = true;
+      }
     }
   }
-  /** separa no corte mais fundo. `top` tem a origem no meio do corte (gire por ali); `stump` fica onde estava */
-  split(): { stump: THREE.BufferGeometry; top: THREE.BufferGeometry; pivot: THREE.Vector3; r: number } | null {
+  /** separa no corte mais fundo: devolve o toco; esta árvore passa a ser só a parte de cima (gire em `pivot`, local) */
+  split(): { stump: THREE.BufferGeometry; pivot: THREE.Vector3; r: number } | null {
     const b = this.deepest;
     if (!b) return null;
     const all = [this.rough, ...this.bands.map((q) => q.now)];
+    const axis = this.ring(b.y);
+    if (!axis) return null;
     const lo = new Soup();
     const hi = new Soup();
     for (const s of all) clip(s, b.y, lo, hi);
-    const axis = ringAt([this.rough, ...this.bands.map((q) => q.rest)], b.y);
-    if (!axis) return null;
-    // no toco, folha e galho que ficaram abaixo do corte continuam; no topo vai a copa
     const R = ringAt(all, b.y, axis) ?? axis;
     const seed = Math.round(b.y * 97 + b.a * 31);
     const torn = Math.min(0.06, axis.r * 0.3);
@@ -541,14 +655,20 @@ export class ChopTree {
     splinters(lo, R, b.y, 1, b.a, axis.r * 0.9, seed);
     splinters(hi, R, b.y, -1, b.a, axis.r * 0.6, seed + 3);
     const stump = toGeo([lo]);
-    const top = toGeo([hi]);
-    top.translate(-axis.x, -b.y, -axis.z);
     stump.computeBoundingSphere();
-    top.computeBoundingSphere();
-    return { stump, top, pivot: new THREE.Vector3(axis.x, b.y, axis.z), r: axis.r };
+    this.rough = hi;
+    this.bands = [];
+    this.bites.length = 0;
+    this.geo.dispose();
+    this.geo = toGeo([hi]);
+    return { stump, pivot: new THREE.Vector3(axis.x, b.y, axis.z), r: axis.r };
   }
   dispose(): void {
     this.geo.dispose();
+    // os dados da copa são da mata: solta sem apagar da placa de vídeo
+    for (const k in this.crown.attributes) this.crown.deleteAttribute(k as 'position');
+    if (this.crown.index === this.src.index) this.crown.setIndex(null);
+    this.crown.dispose();
   }
 }
 const _w = new THREE.Color();
@@ -559,13 +679,12 @@ export function treeStump(geo: THREE.BufferGeometry, y: number, a = 0): THREE.Bu
   const c = new ChopTree(geo, { cell: 0.07 });
   c.bite({ a, y, d: 0.62 });
   const s = c.split()!;
-  s.top.dispose();
   c.dispose();
   return s.stump;
 }
 /** tora do tronco desta árvore entre y0 e y1: mesma casca, pontas com anéis. Deitada no eixo x e centrada */
 export function trunkLog(geo: THREE.BufferGeometry, y0: number, y1: number, r?: number): THREE.BufferGeometry {
-  const all = fromGeo(geo);
+  const all = fromGeo(geo, barkIn(geo, y0 - 0.1, y1 + 0.1));
   const ax = ringAt([all], (y0 + y1) / 2)!;
   const a = new Soup();
   const b = new Soup();
@@ -581,7 +700,7 @@ export function trunkLog(geo: THREE.BufferGeometry, y0: number, y1: number, r?: 
   };
   for (let t = 0; t < m.n; t++) {
     const v = [0, 1, 2].map((k) => m.vert(t, k));
-    if (v[0][14] > 0.5 && v.every(near)) out.tri(v[0], v[1], v[2]);
+    if (v.every(near)) out.tri(v[0], v[1], v[2]);
   }
   for (const [y, up] of [[y0 + 1e-3, false], [y1 - 1e-3, true]] as [number, boolean][]) {
     const R = ringAt([all], y, ax);
@@ -614,6 +733,10 @@ export interface BendMat {
   mat: THREE.MeshLambertMaterial;
   /** plano do chão embaixo dela: y = gx·x + gz·z + g0 (mundo) */
   ground: { value: THREE.Vector3 };
+  /** meio e raio do tronco na malha (x, z, r) */
+  axis: { value: THREE.Vector3 };
+  /** folha e galho mais perto da câmera que isto (m) se abrem */
+  clear: { value: number };
 }
 /** plano do chão sob a árvore deitada */
 export function groundPlane(out: THREE.Vector3, height: (x: number, z: number) => number, x: number, z: number, dx: number, dz: number, len: number): THREE.Vector3 {
@@ -630,28 +753,30 @@ export function groundPlane(out: THREE.Vector3, height: (x: number, z: number) =
   return out.set(gx, gz, (h0 + h1) / 2 - gx * cx - gz * cz);
 }
 /** material da árvore caída: galho e folha que chegam ao chão dobram, deitam e se espalham para os lados */
-export function bendMat(o: WindOpts & { /** raio do tronco (local) */ r: number }): BendMat {
+export function bendMat(o: WindOpts = {}): BendMat {
   const ground = { value: new THREE.Vector3(0, 0, -1e3) };
   const mat = natureWind(new THREE.MeshLambertMaterial({ vertexColors: true }), o) as THREE.MeshLambertMaterial;
   const base = mat.onBeforeCompile;
-  const uR = { value: o.r };
+  const clear = { value: 1 };
+  const axis = { value: new THREE.Vector3(0, 0, 0.2) };
   mat.onBeforeCompile = (sh, r) => {
     base.call(mat, sh, r);
     sh.uniforms.uGnd = ground;
-    sh.uniforms.uTr = uR;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uGnd;\nuniform float uTr;').replace(
+    sh.uniforms.uAx = axis;
+    sh.uniforms.uClear = clear;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uGnd;\nuniform vec3 uAx;\nuniform float uClear;\nvarying float vNear;').replace(
       '#include <project_vertex>',
       `{
   vec4 gw = modelMatrix * vec4(transformed, 1.0);
   float off = gw.y - dot(uGnd, vec3(gw.xz, 1.0));
   // quanto mais longe do tronco, mais o galho cede; o tronco não dobra
-  float k = smoothstep(uTr * 1.15, uTr * 3.2, length(transformed.xz));
+  float k = smoothstep(uAx.z * 1.15, uAx.z * 3.2, length(transformed.xz - uAx.xy));
   float h0 = 0.2 + 0.16 * aWind.y;
   if (off < h0 && k > 0.0) {
     float to = h0 * exp((off - h0) / h0) + 0.015 * aWind.y;
     float dy = (to - off) * k;
     vec3 ax = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
-    vec3 rd = gw.xyz - modelMatrix[3].xyz;
+    vec3 rd = gw.xyz - (modelMatrix * vec4(uAx.x, 0.0, uAx.y, 1.0)).xyz;
     rd -= ax * dot(rd, ax);
     vec2 sd = rd.xz / max(length(rd.xz), 0.05);
     gw.y += dy;
@@ -660,10 +785,21 @@ export function bendMat(o: WindOpts & { /** raio do tronco (local) */ r: number 
     transformed = (inverse(modelMatrix) * gw).xyz;
   }
 }
-#include <project_vertex>`,
+#include <project_vertex>
+// o tronco nunca some; o que está entre ele e a câmera abre
+vNear = -mvPosition.z / uClear + 10.0 * step(0.5, aWind.w) * (1.0 - smoothstep(uAx.z * 1.6, uAx.z * 2.2, length(position.xz - uAx.xy)));`,
+    );
+    // folha colada no rosto some em pontinhos: quem corta enxerga o tronco
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNear;').replace(
+      '#include <map_fragment>',
+      `if (vNear < 1.0) {
+  float dn = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+  if (dn > smoothstep(0.62, 1.0, vNear)) discard;
+}
+#include <map_fragment>`,
     );
   };
   const k0 = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => 'bend1_' + k0();
-  return { mat, ground };
+  mat.customProgramCacheKey = () => 'bend2_' + k0();
+  return { mat, ground, axis, clear };
 }
