@@ -16,6 +16,7 @@ import { drawPlayer, type PlayerPose } from '../../game/character';
 import { SKINS, type Skin } from '../../game/skins';
 import { icon } from '../../ui/icons';
 import { openStartMenu } from '../../ui/startmenu';
+import { introLabel } from '../../3d/cine/gate';
 import { ajudantesControl, ajudantesCount } from '../../ui/ajudantes';
 import { CABINS, LIVERIES, roleName, type Cabin, type Livery } from './data';
 import { hatIcon, vIcon } from './icons';
@@ -37,6 +38,8 @@ export interface HangarOpts {
   dailyBonus: number;
   /** a folha de Ajustes abriu/fechou (o jogo registra o voltar só enquanto ela está aberta) */
   onSheet?(open: boolean): void;
+  /** rever a abertura */
+  onIntro?(): void;
 }
 
 /* ============================== arte 2D ============================== */
@@ -570,7 +573,13 @@ export function openHangar(root: HTMLElement, o: HangarOpts): HangarHandle {
             sv.perfects >= c.perfect ? '' : `<em>${icon('lock', { size: 14 })}${vIcon('check', 14)}${c.perfect}</em>`
           }</button>`,
       ).join('')}</div></div>
+      <div class="vh-sec"><button class="voo-btn ghost" data-intro-replay>${vIcon('cam', 24)}${esc(introLabel())}</button></div>
     </div>`;
+    s.querySelector<HTMLButtonElement>('[data-intro-replay]')!.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSheet();
+      o.onIntro?.();
+    };
     s.querySelector('[data-aju]')!.prepend(ajudantesControl('voo', { max: 3 }));
     el.appendChild(s);
     sheet = s;

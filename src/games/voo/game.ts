@@ -13,6 +13,7 @@ import { tap, success } from '../../core/haptics';
 import { QualityGovernor, detectInitialTier, loadMode } from '../../core/quality';
 import { save as globalSave } from '../../core/storage';
 import { hubBack } from '../../hub/hub';
+import { introGate } from '../../3d/cine/gate';
 import { reportRun, type MiniGameHandle } from '../../hub/registry';
 import { ajudantesCount } from '../../ui/ajudantes';
 import { displayName } from '../../services/leaderboard';
@@ -132,7 +133,13 @@ export class VooGame implements MiniGameHandle, HudHost {
       const pc = seat.code(5, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789');
       return void (seat.host ? this.friends(mode, pc) : this.joinRoom(pc, mode, 25));
     }
+    // save novo (nenhum voo ainda): a abertura toca sempre, também depois de apagar e começar outro
+    await introGate('voo', () => this.playIntro(), { fresh: this.sv.flights === 0 });
+    if (this.destroyed) return;
     this.lobby();
+  }
+  private playIntro(): Promise<void> {
+    return import('./intro/cinematic').then((m) => (this.destroyed ? undefined : m.playIntro(this.wrap)));
   }
 
   /* ============================== hangar (lobby) ============================== */
@@ -147,6 +154,7 @@ export class VooGame implements MiniGameHandle, HudHost {
       gl: webglOk(),
       weak: detectInitialTier() <= 1,
       dailyBonus: 25,
+      onIntro: () => void this.playIntro().catch((e) => console.warn('[voo] abertura', e)),
       onSheet: (open) => {
         if (open) this.setBack(() => h.back());
         else {

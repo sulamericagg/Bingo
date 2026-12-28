@@ -521,7 +521,7 @@ export class Airport {
     add(glass.build(), glassM);
     // letreiro
     const sg = new THREE.PlaneGeometry(74, 13.9);
-    const signM = keep(new THREE.MeshBasicMaterial({ map: keep(signTex()), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    const signM = keep(new THREE.MeshBasicMaterial({ map: keep(signTex()), transparent: true, depthWrite: false }));
     const sign = add(sg, signM);
     sign.position.set(T - 26, 33, ZC);
     sign.rotation.y = -Math.PI / 2;
