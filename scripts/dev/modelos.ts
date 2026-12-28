@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import * as G from '../../src/games/garimpo/models';
 import * as H from '../../src/games/garimpo/haul/models';
+import { makeMachine, type Kind, type Machine } from '../../src/games/garimpo/machines';
+import { setLod } from '../../src/games/garimpo/kit';
 import { Kit } from '../../src/games/pink/mats';
 import { buildFurniture } from '../../src/games/pink/furniture';
 import { productMesh, SHAPES } from '../../src/games/pink/products';
@@ -15,13 +17,40 @@ document.body.appendChild(r.domElement);
 const kit = new Kit(2);
 const env = kit.makeEnv(r);
 const grp = (o: { body?: THREE.Object3D; root?: THREE.Object3D } | THREE.Object3D): THREE.Object3D => (o instanceof THREE.Object3D ? o : (o.body ?? o.root)!);
+/** máquina inteira do jogo (rodas, pistões e carga nos lugares) */
+const mach = (k: Kind, prep?: (m: never) => void): THREE.Object3D => {
+  const m = makeMachine(k) as Machine;
+  m.sync(0);
+  prep?.(m as never);
+  m.group.updateMatrixWorld(true);
+  return m.group;
+};
+const barrow = (f: number): THREE.Object3D => {
+  const b = G.buildBarrow();
+  G.poseBarrowHeap(b.heap, f);
+  return b.root;
+};
+type Any = Record<string, never> & { [k: string]: unknown };
+const exc = (b: number, a: number, c: number, fill = 0, swing = 0): THREE.Object3D =>
+  mach('excavator', (m: never) => {
+    const x = m as unknown as Any & { poseArm(): void; cargo: { vol: number; cap: number } };
+    Object.assign(x, { boomA: b, armA: a, bucketA: c, swing });
+    x.cargo.vol = x.cargo.cap * fill;
+    x.poseArm();
+  });
 const M: Record<string, () => THREE.Object3D> = {
   'g-picape': () => grp(G.buildPickup()),
   'g-caminhao': () => grp(G.buildTruck()),
   'g-trator': () => grp(G.buildDozer()),
-  'g-escavadeira': () => grp(G.buildExcavator() as never),
+  'g-escavadeira': () => exc(0.35, 1.35, 0.9),
+  'g-escavadeira-cava': () => exc(0.02, 1.25, 0.75, 0.4),
+  'g-escavadeira-cheia': () => exc(0.75, 1.5, 1.7, 1),
+  'g-escavadeira-aberta': () => exc(0.6, 0.7, -0.5),
+  'g-escavadeira-fecha': () => exc(0.5, 1.9, 2.4, 1),
   'g-helicoptero': () => grp(G.buildHeli()),
-  'g-carrinho': () => grp(G.buildBarrow()),
+  'g-carrinho': () => barrow(0),
+  'g-carrinho-meio': () => barrow(0.45),
+  'g-carrinho-cheio': () => barrow(1),
   'g-lavadora': () => grp(G.buildPlant()),
   'g-casa': () => G.buildHouse(0xd8a24a),
   'g-garagem': () => G.buildGarage(),
@@ -37,33 +66,67 @@ for (const s of SHAPES) {
 const sun = new THREE.DirectionalLight('#fff2dc', 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-const show = (id: string, yaw = 0.7, pitch = 0.32, w = 640, h = 400): { tris: number; calls: number; size: number[] } => {
+sun.shadow.normalBias = 0.02;
+/** ângulos por modelo: [guinada, inclinação, aproximação, alvo x,y,z em −1..1 da caixa] */
+type View = [number, number, number, number?, number?, number?];
+const VIEWS: Record<string, View[]> = {
+  '': [[0.7, 0.3, 1], [2.5, 0.35, 1], [-0.9, 0.18, 1], [0.35, 0.12, 0.5, 0, 0.1, 0.5]],
+  'g-escavadeira': [[0.75, 0.22, 0.8], [-0.95, 0.3, 0.8], [2.6, 0.3, 0.62, 0, 0, -0.5], [1.45, 0.06, 0.8], [0.95, 0.12, 0.3, 0.45, 0.1, -0.35], [0.5, 0.2, 0.3, 0, -0.5, 0.75], [2.2, 0.25, 0.3, 0, -0.5, 0.75], [-1.3, 0.25, 0.34, -0.4, -0.4, -0.5], [1.2, 0.02, 0.32, 0.5, -0.75, -0.4]],
+  'g-carrinho': [[0.75, 0.42, 0.85], [2.7, 0.5, 0.85], [1.57, 0.04, 0.8], [0.6, 0.12, 0.4, 0, -0.5, 0.75], [Math.PI, 0.75, 0.75], [2.2, -0.12, 0.7]],
+};
+const viewsOf = (id: string): View[] => VIEWS[id] ?? VIEWS[Object.keys(VIEWS).find((k) => k && id.startsWith(k)) ?? ''];
+let last: { id: string; lo: boolean; o: THREE.Object3D } | null = null;
+const show = (id: string, yaw = 0.7, pitch = 0.32, w = 640, h = 400, v?: View, lo = false): { tris: number; calls: number; size: number[] } => {
+  const game = id.startsWith('g-');
+  setLod(lo ? 1 : 0);
+  if (last?.id !== id || last.lo !== lo) last = { id, lo, o: M[id]() };
+  const o = last.o;
   const sc = new THREE.Scene();
   sc.background = new THREE.Color('#a9c6e2');
-  sc.environment = env;
-  sc.environmentIntensity = 0.6;
-  const o = M[id]();
-  o.traverse((c) => ((c.castShadow = true), (c.receiveShadow = true)));
+  // máquinas do Garimpo: a MESMA luz do jogo (sem tone mapping, sem ambiente na cena)
+  r.toneMapping = game ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+  if (!game) {
+    sc.environment = env;
+    sc.environmentIntensity = 0.6;
+  }
+  sun.intensity = game ? 2.6 : 3;
+  sun.color.set(game ? 0xfff0d0 : '#fff2dc');
+  o.traverse((c) => ((c.castShadow = true), game || (c.receiveShadow = true)));
   sc.add(o);
   o.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(o);
   const c = b.getCenter(new THREE.Vector3());
+  const hs = b.getSize(new THREE.Vector3()).multiplyScalar(0.5);
   const s = b.getBoundingSphere(new THREE.Sphere()).radius;
-  const fl = new THREE.Mesh(new THREE.CircleGeometry(s * 6, 48), new THREE.MeshStandardMaterial({ color: '#8d9298', roughness: 0.95 }));
+  const fl = new THREE.Mesh(new THREE.CircleGeometry(s * 6, 48), new THREE.MeshStandardMaterial({ color: game ? '#86705a' : '#8d9298', roughness: 0.95 }));
   fl.rotation.x = -Math.PI / 2;
   fl.position.y = b.min.y;
   fl.receiveShadow = true;
-  sc.add(fl, new THREE.HemisphereLight('#dfeeff', '#8a7a66', 0.9), sun, sun.target);
+  sc.add(fl, game ? new THREE.HemisphereLight(0xdfefff, 0x8a6a4a, 2) : new THREE.HemisphereLight('#dfeeff', '#8a7a66', 0.9), sun, sun.target);
   sun.position.copy(c).add(new THREE.Vector3(1.2, 2, 1.5).multiplyScalar(s));
   sun.target.position.copy(c);
   Object.assign(sun.shadow.camera, { left: -s * 1.5, right: s * 1.5, top: s * 1.5, bottom: -s * 1.5, near: 0.01, far: s * 8 });
   sun.shadow.camera.updateProjectionMatrix();
-  const cam = new THREE.PerspectiveCamera(32, w / h, s * 0.02, s * 40);
-  const d = (s / Math.sin((16 * Math.PI) / 180)) * 0.86;
+  const cam = new THREE.PerspectiveCamera(32, w / h, 0.02, s * 40);
+  let d = (s / Math.sin((16 * Math.PI) / 180)) * 0.86;
+  if (v) {
+    yaw = v[0];
+    pitch = v[1];
+    d *= v[2];
+    c.add(new THREE.Vector3((v[3] ?? 0) * hs.x, (v[4] ?? 0) * hs.y, (v[5] ?? 0) * hs.z));
+  }
   cam.position.set(c.x + Math.sin(yaw) * Math.cos(pitch) * d, c.y + Math.sin(pitch) * d, c.z + Math.cos(yaw) * Math.cos(pitch) * d);
   cam.lookAt(c);
   r.setSize(w, h);
   r.render(sc, cam);
-  return { tris: r.info.render.triangles, calls: r.info.render.calls, size: b.getSize(new THREE.Vector3()).toArray() };
+  // só o modelo: desenhos do passe principal sem o chão (o passe de sombra é medido à parte)
+  r.shadowMap.enabled = false;
+  fl.visible = false;
+  r.render(sc, cam);
+  const out = { tris: r.info.render.triangles, calls: r.info.render.calls, size: b.getSize(new THREE.Vector3()).toArray() };
+  r.shadowMap.enabled = true;
+  fl.visible = true;
+  r.render(sc, cam);
+  return out;
 };
-(window as never as { __m: unknown }).__m = { ids: Object.keys(M), show };
+(window as never as { __m: unknown }).__m = { ids: Object.keys(M), show, views: viewsOf };

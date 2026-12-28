@@ -4,7 +4,7 @@
  *  Toda terra carrega ouro (g): cargas são {vol m³, gold g}.
  * ============================================================ */
 import * as THREE from 'three';
-import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, wheelMesh, type ExcavatorParts, type Ram, type WorkerParts } from './models';
+import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, linkBucket, poseBarrowHeap, wheelMesh, type ExcavatorParts, type Ram, type WorkerParts } from './models';
 import { CELL, MAT_GRASS, type BladeState } from './terrain';
 import { Vehicle, type VehSpec, type WheelDef } from './vehicle';
 import type { World } from './world';
@@ -623,9 +623,15 @@ export class Excavator extends Wheeled {
       par.worldToLocal(_v3);
       cyl.set(ax, ay, az, _v3.x, _v3.y, _v3.z);
     };
-    pin(p.cylBoom, p.house, 0, 0.45, 1.75, p.boom, 0, 0.62, 1.7);
-    pin(p.cylArm, p.boom, 0, 0.82, EXC.boomL * 0.42, p.arm, 0, 0.42, -0.3);
-    pin(p.cylBucket, p.arm, 0, 0.36, 0.5, p.bucket, 0, 0.3, 0.05);
+    const [[hy, hz], [by, bz]] = EXC.boomPin;
+    const [[ay, az], [ry, rz]] = EXC.armPin;
+    pin(p.cylBoom, p.house, 0, hy, hz, p.boom, 0, by, bz);
+    pin(p.cylArm, p.boom, 0, ay, az, p.arm, 0, ry, rz);
+    // caçamba: o pistão empurra o balancim, que puxa a concha pelo tirante
+    const [qy, qz] = linkBucket(p, this.bucketA);
+    p.cylBucket.set(0, EXC.bucketPin[0], EXC.bucketPin[1], 0, qy, qz);
+    const sp = this.veh!.spin;
+    p.track.set((sp[0] + sp[1] + sp[2]) / 3, (sp[3] + sp[4] + sp[5]) / 3);
     this.group.updateMatrixWorld(true);
     p.heap.visible = this.cargo.vol > 0.02;
     p.heap.scale.setScalar(0.5 + this.fill * 0.6);
@@ -1047,6 +1053,9 @@ export class Worker extends Machine {
     this.snapB = false;
     this.bp += (pitch - this.bp) * k;
     this.br += (roll - this.br) * k;
+    // a roda gira com o caminho andado
+    const roll2 = (wx - this.wheelX) * fx + (wz - this.wheelZ) * fz;
+    if (Math.abs(roll2) < 1) (this.p.barrow.userData.wheel as THREE.Object3D).rotation.x += roll2 / R;
     this.wheelX = wx;
     this.wheelZ = wz;
     // origem do carrinho = eixo − raio da roda (girado)
@@ -1340,11 +1349,7 @@ export class Worker extends Machine {
     this.paperTick(dt, mv);
   }
   private heapVis(f: number): void {
-    this.p.heap.visible = f > 0.025;
-    // o monte sobe dentro da caçamba (cheio: aparece acima da borda; nunca sai pelos lados)
-    const k = Math.min(1, f);
-    this.p.heap.scale.set(0.72 + k * 0.26, 0.4 + k * 0.75, 0.72 + k * 0.26);
-    this.p.heap.position.y = 0.5 + k * 0.28;
+    poseBarrowHeap(this.p.heap, f);
   }
   /** PAPER: anima o Bloop de papel (pá aparece só cavando; balde com água) */
   private paperTick(dt: number, mv: number): void {
