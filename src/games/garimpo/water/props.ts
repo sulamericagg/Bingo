@@ -1,24 +1,16 @@
 /* ============================================================
  *  GARIMPO BRUTO — água: modelos (poço, bomba com gerador, cano, dinamite, cano da represa)
- *  e ícones SVG no mesmo estilo de icons.ts (traço branco grosso).
+ *  e ícones (do kit src/ui/hud3d).
  * ============================================================ */
 import * as THREE from 'three';
+import { H3I } from '../../../ui/hud3d/icons';
 import { Kit } from '../kit';
 import { C } from '../models';
 import type { Terrain } from '../terrain';
 
-const S = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 export const WIC = {
-  drop: S('<path d="M12 3c3 5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6 6-11z" fill="#5ab8ff" stroke="#fff"/>'),
-  dyn: S('<rect x="5" y="9" width="4" height="11" rx="1" fill="#e2332a"/><rect x="10" y="9" width="4" height="11" rx="1" fill="#e2332a"/><path d="M12 9c0-3 2-4 4-5"/><path d="M17 2l1 2 2 0-1.5 1.5.5 2-2-1-2 1 .5-2L14 4h2z" fill="#ffd23a" stroke="#ffd23a" stroke-width="1"/>'),
-  well: S('<path d="M5 12h14v8H5z" fill="#8a8f96"/><path d="M5 15h14M9 12v8M15 12v8" stroke="#555"/><path d="M6 12V6M18 12V6M4 6l8-3 8 3"/><path d="M12 6v4"/>'),
-  pump: S('<rect x="3" y="9" width="12" height="9" rx="1.5" fill="#f2b20f" stroke="#fff"/><circle cx="9" cy="13.5" r="2.5"/><path d="M15 12h4v-3h2M15 15h6"/><path d="M5 9V6h4"/>'),
-  pipe: S('<path d="M3 16h7a3 3 0 0 0 3-3V8h8" stroke-width="3.2"/><path d="M3 13v6M21 5v6"/>'),
-  fuel: S('<rect x="4" y="5" width="11" height="15" rx="2"/><path d="M7 9h5"/><path d="M15 9l3 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>'),
-  end: S('<circle cx="12" cy="12" r="8"/><path d="M8 12l3 3 5-6"/>'),
-  cancel: S('<path d="M6 6l12 12M18 6L6 18"/>'),
-  dam: S('<path d="M2 18c4-1 6-6 10-6s6 5 10 6"/><path d="M4 18V9h16v9" /><path d="M7 12c1.5 1 3 1 4.5 0s3-1 4.5 0" stroke="#5ab8ff"/>'),
-  tank: S('<rect x="6" y="4" width="12" height="16" rx="3"/><path d="M6 13h12" stroke="#5ab8ff"/>'),
+  drop: H3I.drop, dyn: H3I.dynamite, well: H3I.well, pump: H3I.pump, pipe: H3I.pipe, fuel: H3I.fuel,
+  end: H3I.check, cancel: H3I.close, dam: H3I.dam, tank: H3I.tank,
 };
 
 export function buildWell(): THREE.Group {
