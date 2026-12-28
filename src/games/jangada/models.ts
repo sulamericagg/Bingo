@@ -418,6 +418,8 @@ export function foundationGeo(seed: number, gx = 0, gz = 0, lod = GEO_LOD): THRE
 /** dano: tábuas "mordidas" (escurece e entorta) — feito por tinta na malha da jangada */
 
 /** cerca/parede: poste no centro + braços até os vizinhos (máscara N=1 L=2 S=4 O=8) */
+/** parede/cerca: um painel em cada BORDA do piso marcada na máscara (1 −z, 2 +x, 4 +z, 8 −x), com poste nas duas pontas.
+ *  Painéis vizinhos se encostam ponta com ponta e dividem o poste: nada sobreposto, nada piscando. */
 export function linkGeo(k: 'rail' | 'wall', mask: number): THREE.BufferGeometry {
   const L: THREE.BufferGeometry[] = [];
   const h = CELL / 2;
@@ -427,36 +429,35 @@ export function linkGeo(k: 'rail' | 'wall', mask: number): THREE.BufferGeometry 
     [4, 0, 1],
     [8, -1, 0],
   ];
-  if (k === 'rail') {
-    L.push(box(0.14, 1.05, 0.14, '#b07840', 0, DECK + 0.52, 0));
-    L.push(cone(0.11, 0.12, '#ffd34a', 0, DECK + 1.1, 0, 0, Math.PI / 4, 0, 4));
-    let any = false;
-    for (const [bit, dx, dz] of dirs) {
-      if (!(mask & bit)) continue;
-      any = true;
-      const len = h;
-      const cx = (dx * len) / 2;
-      const cz = (dz * len) / 2;
-      const rot = dx ? 0 : Math.PI / 2;
+  const posts = new Set<string>();
+  const post = (x: number, z: number) => {
+    const key = x + ',' + z;
+    if (posts.has(key)) return;
+    posts.add(key);
+    if (k === 'rail') {
+      L.push(box(0.13, 1.05, 0.13, '#b07840', x, DECK + 0.52, z, 0, 0, 0, 0));
+      L.push(cone(0.1, 0.12, '#ffd34a', x, DECK + 1.1, z, 0, Math.PI / 4, 0, 4));
+    } else L.push(box(0.2, FLOOR_H, 0.2, '#8f6236', x, DECK + FLOOR_H / 2, z, 0, 0, 0, 0));
+  };
+  for (const [bit, dx, dz] of dirs) {
+    if (!(mask & bit)) continue;
+    const cx = dx * h;
+    const cz = dz * h;
+    // o painel corre ao longo da borda (perpendicular à direção dela)
+    const rot = dx ? Math.PI / 2 : 0;
+    post(cx + (dx ? 0 : -h), cz + (dz ? 0 : -h));
+    post(cx + (dx ? 0 : h), cz + (dz ? 0 : h));
+    const len = CELL - 0.2;
+    if (k === 'rail') {
       L.push(box(len, 0.09, 0.07, '#d8a060', cx, DECK + 0.95, cz, 0, rot, 0));
       L.push(box(len, 0.07, 0.06, '#c8904e', cx, DECK + 0.55, cz, 0, rot, 0));
-      // ripa no meio do braço
-      L.push(box(0.07, 0.5, 0.06, '#c08850', dx * len * 0.55, DECK + 0.72, dz * len * 0.55, 0, rot, 0));
+      for (const s of [-0.33, 0, 0.33]) L.push(box(0.07, 0.5, 0.05, '#c08850', cx + (dx ? 0 : s * CELL), DECK + 0.72, cz + (dz ? 0 : s * CELL), 0, rot, 0));
+    } else {
+      // tábuas deitadas com fresta fina e duas travessas por dentro
+      // cinco tábuas que fecham o andar inteiro (a parede de cima encosta na de baixo, sem fresta)
+      for (let r = 0; r < 5; r++) L.push(box(len, FLOOR_H / 5 - 0.012, 0.11, WOOD[(r + bit) % WOOD.length], cx, DECK + (r + 0.5) * (FLOOR_H / 5), cz, 0, rot, 0));
+      for (const s of [-0.25, 0.25]) L.push(box(0.1, 2.2, 0.05, '#9a6a3a', cx + (dx ? -dx * 0.075 : s * CELL), DECK + 1.12, cz + (dz ? -dz * 0.075 : s * CELL), 0, rot, 0, 0.04));
     }
-    if (!any) L.push(box(0.5, 0.08, 0.07, '#d8a060', 0, DECK + 0.95, 0));
-  } else {
-    L.push(box(0.26, 2.3, 0.26, '#9a6a3a', 0, DECK + 1.15, 0));
-    let any = false;
-    for (const [bit, dx, dz] of dirs) {
-      if (!(mask & bit)) continue;
-      any = true;
-      const len = h + 0.02;
-      const cx = (dx * len) / 2;
-      const cz = (dz * len) / 2;
-      const rot = dx ? 0 : Math.PI / 2;
-      for (let r = 0; r < 5; r++) L.push(box(len, 0.44, 0.16, WOOD[(r + bit) % WOOD.length], cx, DECK + 0.24 + r * 0.45, cz, 0, rot, 0));
-    }
-    if (!any) for (let r = 0; r < 5; r++) L.push(box(CELL * 0.8, 0.44, 0.16, WOOD[r % WOOD.length], 0, DECK + 0.24 + r * 0.45, 0));
   }
   return merge(L);
 }
