@@ -108,6 +108,7 @@ export class Hud {
   set hidden(v: boolean) {
     this._hidden = v;
     this.el.style.display = v ? 'none' : '';
+    if (!v) setNotifyAlign('center'); // clearNotify() das cenas devolve os avisos ao canto (cobriam as barras)
     if (v) {
       objective(null);
       this.lastTip = '\u0000';
