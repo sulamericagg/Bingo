@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0620" />
+    <meta name="description" content="Bloop World — um mundo de minigames fofos: Bloop Orbit e muito mais!" />
+    <meta property="og:title" content="Bloop World" />
+    <meta property="og:description" content="Um mundo de minigames para jogar com um toque." />
+    <meta property="og:image" content="./og.png" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Bloop World</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="ui">
+      <!-- HUD -->
+      <section id="hud" class="screen">
+        <button class="icon-btn" id="btn-pause" aria-label="Pausar" data-i18n-aria="hud.pause" data-icon="pause"></button>
+        <div class="hud-score" id="hud-score">0</div>
+        <div class="pill hud-coins"><i class="coin"></i><span id="hud-coins">0</span></div>
+        <div id="tutorial" class="tutorial hidden">
+          <div class="hand" data-icon="hand-tap" data-size="72"></div>
+          <div><span data-i18n="tut.tap1">Toque para</span> <b data-i18n="tut.tap2">pular</b>!<br /><small data-i18n="tut.aim">Mire no próximo planeta</small></div>
+        </div>
+        <div id="banner-biome" class="biome-banner"></div>
+        <div id="speed-toast" class="speed-toast"></div>
+        <div id="hud-boosts" class="hud-boosts"></div>
+        <div id="tip-card" class="tip-card hidden" role="alert">
+          <div class="tip-art"><span data-icon="asteroid" data-size="54"></span><span class="tip-warn" data-icon="warning" data-size="28"></span></div>
+          <div class="tip-text">
+            <b data-i18n="tip.title">Cuidado com os asteroides!</b>
+            <p data-i18n="tip.body">Asteroides giram em volta do planeta. Pule ANTES que ele chegue em você!</p>
+            <p class="tip-hint"><span data-icon="star" data-size="18"></span> <span data-i18n="tip.hint">Dica: pouso PERFEITO destrói os asteroides do planeta.</span></p>
+          </div>
+          <i class="tip-bar"></i>
+        </div>
+      </section>
+
+      <!-- HUB (menu principal do Bloop World) -->
+      <section id="menu" class="screen hub">
+        <div class="hub-bg" aria-hidden="true"><i class="hub-blob b1"></i><i class="hub-blob b2"></i><i class="hub-blob b3"></i></div>
+        <header class="hub-top">
+          <button class="hub-profile" id="hub-profile" aria-label="Perfil" data-i18n-aria="hub.profile">
+            <span class="hub-ava"><canvas id="hub-ava"></canvas></span>
+            <span class="hub-who"><b id="hub-name">Jogador</b><small class="hub-brand">BLOOP <em>WORLD</em></small></span>
+          </button>
+          <div class="spacer"></div>
+          <div class="pill hub-pill"><i class="coin"></i><span data-bind="coins">0</span></div>
+          <button class="pill hub-pill gem-pill" data-open="shop" data-tab="gems" aria-label="Comprar gemas" data-i18n-aria="hub.buyGems"><i class="gem"></i><span data-bind="gems">0</span><b class="plus">+</b></button>
+          <button class="icon-btn hub-gear" data-open="settings" aria-label="Ajustes" data-i18n-aria="hub.settings" data-icon="gear"></button>
+        </header>
+        <div class="hub-quick">
+          <nav class="hub-qbtns">
+            <button class="qb" data-open="daily" aria-label="Diário" data-i18n-aria="hub.daily"><span class="plate round plate-gold" data-icon="gift"></span><small data-i18n="hub.daily">Diário</small><em class="badge hidden" data-badge="daily"></em></button>
+            <button class="qb" data-open="missions" aria-label="Missões" data-i18n-aria="hub.missions"><span class="plate round plate-cyan" data-icon="target"></span><small data-i18n="hub.missions">Missões</small><em class="badge hidden" data-badge="missions"></em></button>
+            <button class="qb" data-open="inbox" aria-label="Correio" data-i18n-aria="hub.inbox"><span class="plate round plate-pink" data-icon="mail"></span><small data-i18n="hub.inbox">Correio</small><em class="badge hidden" data-badge="inbox"></em></button>
+            <button class="qb" id="btn-free" aria-label="Grátis" data-i18n-aria="hub.free"><span class="plate round plate-green" data-icon="video"></span><small data-i18n="hub.free">Grátis</small><em class="badge hidden" data-badge="free"></em></button>
+            <button class="qb" data-open="redeem" aria-label="Código" data-i18n-aria="hub.code"><span class="plate round plate-violet" data-icon="ticket"></span><small data-i18n="hub.code">Código</small></button>
+          </nav>
+          <button class="hub-offer starter-chip hidden" id="starter-offer" data-open="shop" data-tab="offers">
+            <span class="ho-ico" data-icon="chest" data-size="34"></span><span class="ho-txt"><b data-i18n="hub.starter">Pacote</b><small data-i18n="hub.offerTag">OFERTA</small></span>
+          </button>
+          <button class="hub-offer flash-btn" data-open="shop" data-tab="offers" aria-label="Oferta relâmpago" data-i18n-aria="hub.flash">
+            <span class="ho-ico" data-icon="fire" data-size="34"></span><span class="ho-txt"><b data-i18n="hub.offer">Oferta</b><small class="rail-timer" id="rail-timer">00:00:00</small></span>
+          </button>
+        </div>
+        <div class="hub-stage" id="hub-stage">
+          <div class="hub-viewport"><div class="hub-track" id="hub-track"></div></div>
+          <button class="hub-arrow prev" aria-label="Jogo anterior" data-i18n-aria="hub.prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4L7 12L15 20" /></svg></button>
+          <button class="hub-arrow next" aria-label="Próximo jogo" data-i18n-aria="hub.next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L17 12L9 20" /></svg></button>
+        </div>
+        <div class="hub-dots" id="hub-dots"></div>
+        <nav class="hub-nav" id="hub-nav"></nav>
+        <!-- extras do Bloop Orbit (o hub move para dentro da carta do Orbit) -->
+        <div id="orbit-extras" class="orbit-extras">
+          <div class="loadout" id="loadout"></div>
+          <div class="ox-row">
+            <span class="ox-best"><span data-icon="trophy" data-size="22"></span><b data-bind="best">0</b></span>
+            <button class="ox-btn" id="btn-race"><span data-icon="rocket" data-size="24"></span><span data-i18n="orbit.race">Corrida</span></button>
+            <button class="ox-btn" id="btn-ranking"><span data-icon="trophy" data-size="24"></span><span data-i18n="orbit.ranking">Ranking</span></button>
+            <button class="ox-btn" data-open="shop" data-tab="upgrades"><span data-icon="arrow-up" data-size="24"></span><span data-i18n="orbit.upgrades">Melhorias</span><em class="badge hidden" data-badge="upgrades"></em></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONTINUAR -->
+      <section id="revive" class="screen modal-screen">
+        <div class="panel revive-panel">
+          <h2 data-i18n="revive.title">CONTINUAR?</h2>
+          <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="ring-bg" /><circle cx="50" cy="50" r="44" class="ring-fg" id="revive-ring" /></svg><span id="revive-count">5</span></div>
+          <button class="btn btn-green" id="btn-revive-ad"><span data-icon="video"></span> <span data-i18n="revive.free">Continuar grátis</span></button>
+          <button class="btn btn-gem" id="btn-revive-gem"><span data-icon="gem"></span> <span id="revive-cost">15</span> <span data-i18n="revive.gem">Continuar</span></button>
+          <button class="link" id="btn-revive-skip" data-i18n="revive.skip">Não, obrigado</button>
+        </div>
+      </section>
+
+      <!-- FIM DE JOGO -->
+      <section id="over" class="screen modal-screen">
+        <div class="panel over-panel">
+          <div class="newbest hidden" id="over-newbest"><span data-icon="crown"></span> <span data-i18n="over.newBest">NOVO RECORDE!</span> <span data-icon="party"></span></div>
+          <h2 id="over-title">FIM DE JOGO</h2>
+          <div class="over-score" id="over-score">0</div>
+          <div class="over-best"><span data-i18n="over.best">Recorde:</span> <b id="over-best">0</b></div>
+          <div class="stats four">
+            <div><span class="stat-ico" data-icon="planet"></span><b id="over-planets">0</b><small data-i18n="over.planets">planetas</small></div>
+            <div><span class="stat-ico" data-icon="star"></span><b id="over-perfects">0</b><small data-i18n="over.perfects">perfeitos</small></div>
+            <div><span class="stat-ico" data-icon="asteroid"></span><b id="over-asteroids">0</b><small data-i18n="over.asteroids">asteroides</small></div>
+            <div><span class="stat-ico" data-icon="gem"></span><b id="over-gems">0</b><small data-i18n="over.gems">gemas</small></div>
+          </div>
+          <div class="coin-sum" id="coin-sum">
+            <div class="cs-row"><span data-i18n="over.coinsCollected">Moedas coletadas</span><b id="cs-base">0</b></div>
+            <div class="cs-row" id="cs-up-row"><span><span data-icon="arrow-up" data-size="18"></span> <span data-i18n="over.upgBonus">Bônus melhoria</span></span><b id="cs-up">+0</b></div>
+            <div class="cs-row" id="cs-dbl-row"><span><span data-icon="coins" data-size="18"></span> <span data-i18n="over.doubler">Dobrador 2x</span></span><b id="cs-dbl">+0</b></div>
+            <button class="cs-row cs-upsell hidden" id="cs-upsell" data-open="shop" data-tab="upgrades"><span><span data-icon="lock" data-size="18"></span> <span data-i18n="over.doubler">Dobrador 2x</span></span><b data-i18n="over.getDouble">Ganhe o dobro</b></button>
+            <div class="cs-total"><span data-i18n="over.total">Total</span><b><i class="coin"></i><span id="over-coins">0</span></b></div>
+          </div>
+          <button class="btn btn-gold" id="btn-double"><span data-icon="video"></span> Dobrar moedas</button>
+          <button class="btn btn-play small" id="btn-again" data-i18n="over.again">JOGAR DE NOVO</button>
+          <div class="row">
+            <button class="btn btn-ghost" id="btn-home"><span data-icon="home"></span> <span data-i18n="over.home">Menu</span></button>
+            <button class="btn btn-ghost" id="btn-share"><span data-icon="megaphone"></span> <span data-i18n="over.challenge">Desafiar</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAUSA -->
+      <section id="pause" class="screen modal-screen">
+        <div class="panel">
+          <div class="panel-art plate plate-violet round" data-icon="pause"></div>
+          <h2 data-i18n="pause.title">PAUSADO</h2>
+          <button class="btn btn-play small" id="btn-resume"><span data-icon="play"></span> <span data-i18n="pause.resume">CONTINUAR</span></button>
+          <button class="btn btn-ghost" id="btn-quit" data-i18n="pause.quit">Sair para o menu</button>
+        </div>
+      </section>
+
+      <!-- LOJA -->
+      <section id="shop" class="screen modal-screen">
+        <div class="panel big">
+          <header class="panel-head">
+            <h2><span data-icon="bag"></span> <span data-i18n="shop.title">LOJA</span></h2>
+            <div class="pill"><i class="coin"></i><span data-bind="coins">0</span></div>
+            <div class="pill"><i class="gem"></i><span data-bind="gems">0</span></div>
+            <button class="icon-btn close" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button>
+          </header>
+          <nav class="tabs five">
+            <button data-tab="offers"><span data-icon="tag"></span><span data-i18n="shop.tab.offers">Ofertas</span><em class="dot"></em></button>
+            <button data-tab="skins" class="active"><span data-icon="user"></span><span data-i18n="shop.tab.skins">Personagens</span></button>
+            <button data-tab="trails"><span data-icon="comet"></span><span data-i18n="shop.tab.trails">Rastros</span></button>
+            <button data-tab="upgrades"><span data-icon="arrow-up"></span><span data-i18n="shop.tab.upgrades">Melhorias</span></button>
+            <button data-tab="gems"><span data-icon="gem"></span><span data-i18n="shop.tab.gems">Gemas</span></button>
+          </nav>
+          <div class="shop-body" id="shop-body"></div>
+        </div>
+      </section>
+
+      <!-- DIÁRIO -->
+      <section id="daily" class="screen modal-screen">
+        <div class="panel">
+          <header class="panel-head"><h2><span data-icon="calendar"></span> <span data-i18n="daily.title">PRESENTE DIÁRIO</span></h2><button class="icon-btn close" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button></header>
+          <p class="muted"><span data-i18n="daily.sub">Volte todo dia! O 7º dia é o melhor</span> <span data-icon="sparkle"></span></p>
+          <div class="daily-grid" id="daily-grid"></div>
+          <button class="btn btn-green" id="btn-daily">Pegar</button>
+          <button class="btn btn-gold" id="btn-daily2"><span data-icon="video"></span> <span data-i18n="daily.double">Pegar em DOBRO</span></button>
+        </div>
+      </section>
+
+      <!-- MISSÕES -->
+      <section id="missions" class="screen modal-screen">
+        <div class="panel">
+          <header class="panel-head"><h2><span data-icon="target"></span> <span data-i18n="missions.title">MISSÕES DO DIA</span></h2><button class="icon-btn close" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button></header>
+          <div id="mission-list"></div>
+          <p class="muted" data-i18n="missions.sub">Novas missões todo dia à meia-noite.</p>
+        </div>
+      </section>
+
+      <!-- CONFIG -->
+      <section id="settings" class="screen modal-screen">
+        <div class="panel">
+          <header class="panel-head"><h2><span data-icon="gear"></span> <span data-i18n="settings.title">AJUSTES</span></h2><button class="icon-btn close" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button></header>
+          <div class="profile">
+            <div class="plate round plate-pink profile-ava" data-icon="user"></div>
+            <div class="profile-info">
+              <label class="name-field"><input id="profile-name" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Seu apelido" data-i18n-ph="settings.nick" /><span data-icon="pencil" data-size="22"></span></label>
+              <div class="profile-meta"><span id="profile-id">ID —</span><span id="profile-status" class="net">Conectando...</span></div>
+            </div>
+          </div>
+          <button class="toggle lang-row" data-open="lang"><span><span class="plate round sm plate-cyan lang-globe"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17" /><path d="M7 24H41M24 7C17 13 17 35 24 41M24 7C31 13 31 35 24 41" /></svg></span><span data-i18n="settings.lang">Idioma</span></span><b class="lang-cur" id="lang-cur">Português</b></button>
+          <label class="toggle"><span><span class="plate round sm plate-cyan" data-icon="sound"></span><span data-i18n="settings.sound">Efeitos sonoros</span></span><input type="checkbox" data-setting="sound" /><i></i></label>
+          <label class="toggle"><span><span class="plate round sm plate-pink" data-icon="music"></span><span data-i18n="settings.music">Música</span></span><input type="checkbox" data-setting="music" /><i></i></label>
+          <div id="controls-settings"></div>
+          <label class="toggle"><span><span class="plate round sm plate-gold" data-icon="sparkle"></span><span data-i18n="settings.intro">Animação de abertura dos jogos</span></span><input type="checkbox" id="set-intro" checked /><i></i></label>
+          <label class="toggle"><span><span class="plate round sm plate-violet" data-icon="sound"></span><span data-i18n="settings.narration">Ler em voz alta (para quem não lê)</span></span><input type="checkbox" id="set-narration" /><i></i></label>
+          <label class="toggle"><span><span class="plate round sm plate-pink" data-icon="sparkle"></span><span data-i18n="settings.paperChar">Personagem 2D nos jogos 3D</span></span><input type="checkbox" id="set-paper" checked /><i></i></label>
+          <div id="gfx-settings"></div>
+          <div class="row settings-row">
+            <button class="btn btn-ghost" data-open="redeem"><span data-icon="ticket"></span> <span data-i18n="settings.redeem">Resgatar código</span></button>
+            <button class="btn btn-ghost" data-open="credits"><span data-icon="heart"></span> <span data-i18n="settings.credits">Créditos</span></button>
+          </div>
+          <button class="btn btn-ghost" id="btn-restore" data-i18n="settings.restore">Restaurar compras</button>
+          <button class="btn btn-ghost" id="btn-privacy-ads" data-i18n="settings.adPrivacy">Privacidade dos anúncios</button>
+          <a class="link" href="./privacy.html" target="_blank" rel="noopener" data-i18n="settings.privacy">Política de privacidade</a>
+          <p class="muted tiny" id="version">v1.0.0</p>
+          <button class="btn btn-ghost hidden" id="btn-mirror-diag"><span data-icon="camera"></span> <span data-i18n="settings.mirrorDiag">Diagnóstico do espelho</span></button>
+        </div>
+      </section>
+
+      <!-- IDIOMA -->
+      <section id="lang" class="screen modal-screen">
+        <div class="panel">
+          <header class="panel-head"><h2><span data-i18n="settings.langTitle">IDIOMA</span></h2><button class="icon-btn close" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button></header>
+          <div class="lang-grid" id="lang-grid"></div>
+        </div>
+      </section>
+
+      <!-- CORREIO -->
+      <section id="inbox" class="screen modal-screen">
+        <div class="panel tall">
+          <header class="panel-head"><h2><span data-icon="mail"></span> <span data-i18n="inbox.title">CORREIO</span></h2><button class="icon-btn close" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button></header>
+          <div class="list-body" id="inbox-list"></div>
+          <button class="btn btn-green hidden" id="btn-claim-all"><span data-icon="gift"></span> <span data-i18n="inbox.claimAll">Pegar tudo</span></button>
+        </div>
+      </section>
+
+      <!-- RESGATAR CÓDIGO + DESAFIOS -->
+      <section id="redeem" class="screen modal-screen">
+        <div class="panel tall">
+          <header class="panel-head"><h2><span data-icon="ticket"></span> <span data-i18n="redeem.title">RESGATAR CÓDIGO</span></h2><button class="icon-btn close" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button></header>
+          <div class="list-body">
+            <div class="code-box">
+              <p class="muted" data-i18n="redeem.sub">Digite um código de evento, presente ou desafio:</p>
+              <input id="code-input" class="code-input" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="EX.: BLOOP2026" />
+              <div id="code-msg" class="code-msg" aria-live="polite"></div>
+              <button class="btn btn-green" id="btn-redeem"><span data-icon="check"></span> <span data-i18n="redeem.btn">Resgatar</span></button>
+            </div>
+            <div class="section-title"><span data-icon="target" data-size="18"></span> <span data-i18n="redeem.challenges">Desafios ativos</span></div>
+            <p class="muted small-note" data-i18n="redeem.challengesSub">Cumpra o desafio do vídeo/post e ganhe um código com prêmios exclusivos.</p>
+            <div id="challenge-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TURBO (compra rápida) -->
+      <section id="boost" class="screen modal-screen">
+        <div class="panel">
+          <header class="panel-head"><h2 id="boost-title">TURBO</h2><button class="icon-btn close" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button></header>
+          <div id="boost-body"></div>
+        </div>
+      </section>
+
+      <!-- PACOTE INICIAL (popup) -->
+      <section id="starter" class="screen modal-screen">
+        <div class="panel starter-panel">
+          <button class="icon-btn close starter-x" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button>
+          <div class="starter-ribbon" data-i18n="starter.ribbon">OFERTA ÚNICA</div>
+          <div class="starter-art"><canvas id="starter-skin"></canvas></div>
+          <h2 data-i18n="prod.starter_pack">Pacote Inicial</h2>
+          <ul class="starter-list">
+            <li><span data-icon="no-ads" data-size="30"></span> <span data-i18n="starter.noAds">Sem anúncios para sempre</span></li>
+            <li><span data-icon="gem-pile" data-size="30"></span><span><b id="starter-gems">300</b> <span data-i18n="starter.gems">gemas</span></span></li>
+            <li><span data-icon="coins" data-size="30"></span><span><b id="starter-coins">3000</b> <span data-i18n="starter.coins">moedas</span></span></li>
+            <li><span data-icon="crown" data-size="30"></span> <span data-i18n="starter.skin">Skin lendária Galáxia</span></li>
+          </ul>
+          <button class="btn btn-gold" id="btn-starter-buy">Pegar por R$ 9,90</button>
+          <button class="link" data-close data-i18n="common.notNow">Agora não</button>
+        </div>
+      </section>
+
+      <!-- CRÉDITOS -->
+      <section id="credits" class="screen modal-screen">
+        <div class="panel credits-panel">
+          <button class="icon-btn close starter-x" data-close aria-label="Fechar" data-i18n-aria="common.close" data-icon="close"></button>
+          <div class="team-logo">
+            <small data-i18n="credits.by">UM JOGO DA</small>
+            <div class="team-mark"><span class="tm-team">TEAM</span><span class="tm-ross">ROSS</span></div>
+            <div class="team-stars"><span data-icon="sparkle" data-size="16"></span><span data-icon="star" data-size="22"></span><span data-icon="sparkle" data-size="16"></span></div>
+          </div>
+          <div class="credits-game"><span>BLOOP</span> <span class="o">WORLD</span></div>
+          <p class="muted credits-sub" data-i18n="credits.sub">Bloop Orbit e outros minigames</p>
+          <p class="muted tiny" id="credits-version">v1.0.0</p>
+          <div class="credits-block">
+            <h3 data-i18n="credits.h1">Criação, código e arte</h3>
+            <p>TEAM Ross</p>
+            <h3 data-i18n="credits.h2">Música e sons</h3>
+            <p data-i18n="credits.p2">Sintetizados pelo próprio jogo</p>
+            <h3 data-i18n="credits.h3">Agradecimentos</h3>
+            <p data-i18n="credits.p3">A todos que jogam, compartilham, mandam ideias e encaram os desafios. Vocês fazem o Bloop pular mais alto!</p>
+          </div>
+          <p class="credits-love"><span data-icon="heart" data-size="20"></span> <span data-i18n="credits.love">Feito com carinho no Brasil</span></p>
+        </div>
+      </section>
+
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

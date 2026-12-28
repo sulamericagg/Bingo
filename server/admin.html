@@ -1,0 +1,1823 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="theme-color" content="#0d0726" />
+<title>Painel Bloop World</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🪐%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root {
+  --bg: #0d0726;
+  --bg2: #170b3b;
+  --card: rgba(36, 22, 84, 0.72);
+  --card2: rgba(52, 33, 112, 0.6);
+  --line: rgba(160, 130, 255, 0.18);
+  --text: #f4efff;
+  --muted: #a99bd6;
+  --purple: #8b5cf6;
+  --pink: #ff4fd8;
+  --cyan: #22e1ff;
+  --yellow: #ffd84d;
+  --green: #3ee69a;
+  --red: #ff5a7a;
+  --radius: 18px;
+  --shadow: 0 10px 30px rgba(5, 0, 25, 0.45);
+  --nav-h: 66px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  font-family: 'Fredoka', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  background-image:
+    radial-gradient(1.5px 1.5px at 20% 30%, #fff8 50%, transparent 51%),
+    radial-gradient(1px 1px at 70% 20%, #fff6 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 40% 80%, #fff5 50%, transparent 51%),
+    radial-gradient(1px 1px at 85% 65%, #fff7 50%, transparent 51%),
+    radial-gradient(1px 1px at 10% 90%, #fff5 50%, transparent 51%),
+    radial-gradient(900px 600px at 100% 0%, rgba(255, 79, 216, 0.16), transparent 60%),
+    radial-gradient(800px 600px at 0% 100%, rgba(34, 225, 255, 0.12), transparent 60%),
+    linear-gradient(160deg, #0d0726 0%, #1a0c45 55%, #0d0726 100%);
+  background-attachment: fixed;
+  background-size: 300px 300px, 260px 260px, 340px 340px, 280px 280px, 320px 320px, auto, auto, auto;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--cyan); }
+button, input, select, textarea { font: inherit; color: inherit; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0.02em; }
+h1, h2, h3 { margin: 0; font-weight: 600; }
+h2 { font-size: 1.45rem; }
+h3 { font-size: 1.1rem; }
+
+/* ---------- Botões / campos ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 0; border-radius: 14px; padding: 11px 18px; cursor: pointer;
+  font-weight: 600; font-size: 0.98rem; color: #fff;
+  background: linear-gradient(135deg, var(--purple), var(--pink));
+  box-shadow: 0 6px 18px rgba(255, 79, 216, 0.28), inset 0 -3px 0 rgba(0,0,0,.18);
+  transition: transform .12s, filter .12s, opacity .12s;
+  white-space: nowrap;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn:active { transform: translateY(1px) scale(.98); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.cyan { background: linear-gradient(135deg, #1aa6ff, var(--cyan)); color: #04122b; box-shadow: 0 6px 18px rgba(34,225,255,.25), inset 0 -3px 0 rgba(0,0,0,.15); }
+.btn.ghost { background: rgba(255,255,255,0.06); box-shadow: inset 0 0 0 1.5px var(--line); }
+.btn.ghost:hover { background: rgba(255,255,255,0.1); }
+.btn.danger { background: rgba(255, 90, 122, 0.14); color: #ffb3c3; box-shadow: inset 0 0 0 1.5px rgba(255,90,122,.35); }
+.btn.sm { padding: 7px 12px; font-size: 0.86rem; border-radius: 11px; }
+.btn.icon { padding: 7px 10px; }
+label.field, div.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+input[type=text], input[type=password], input[type=number], input[type=url], input[type=search], input[type=datetime-local], select, textarea {
+  width: 100%; padding: 11px 13px; border-radius: 12px; border: 1.5px solid var(--line);
+  background: rgba(10, 4, 34, 0.55); color: var(--text); outline: none; font-size: 1rem;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34,225,255,.15); }
+textarea { resize: vertical; min-height: 70px; }
+select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 34px; }
+select option { background: #1a0c45; }
+input[type=datetime-local]::-webkit-calendar-picker-indicator { filter: invert(1) opacity(.7); }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.row > * { flex: 1 1 160px; min-width: 0; }
+select, input, textarea { max-width: 100%; }
+.grid2 > *, .stats > * { min-width: 0; }
+.row.tight { flex-wrap: nowrap; }
+.row.tight > * { flex: 0 0 auto; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; color: var(--text); font-size: .95rem; }
+.switch input { display: none; }
+.switch .track { width: 44px; height: 26px; border-radius: 99px; background: rgba(255,255,255,.12); position: relative; transition: background .2s; flex: none; }
+.switch .track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.switch input:checked + .track { background: linear-gradient(135deg, var(--green), var(--cyan)); }
+.switch input:checked + .track::after { transform: translateX(18px); }
+
+/* ---------- Cartões ---------- */
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 18px; box-shadow: var(--shadow); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.card + .card { margin-top: 16px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: .78rem; font-weight: 600; background: rgba(255,255,255,.08); color: var(--muted); white-space: nowrap; }
+.pill.on { background: rgba(62,230,154,.15); color: var(--green); }
+.pill.off { background: rgba(255,90,122,.14); color: #ff9db1; }
+.pill.warn { background: rgba(255,216,77,.14); color: var(--yellow); }
+.pill.info { background: rgba(34,225,255,.12); color: var(--cyan); }
+.pill.pink { background: rgba(255,79,216,.14); color: #ff9be9; }
+
+/* ---------- Login ---------- */
+#login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.login-card { width: min(400px, 100%); text-align: center; padding: 34px 26px; }
+.logo { font-size: 64px; filter: drop-shadow(0 0 22px rgba(255,79,216,.55)); animation: float 4s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-8px) rotate(-6deg); } }
+.brand { font-size: 1.9rem; font-weight: 700; background: linear-gradient(90deg, var(--yellow), var(--pink), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.login-card form { display: flex; flex-direction: column; gap: 14px; margin-top: 22px; text-align: left; }
+.err { color: #ff9db1; font-size: .9rem; min-height: 1.2em; }
+
+/* ---------- Layout ---------- */
+#app { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; padding: 22px 14px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--line); background: rgba(10, 4, 34, .4); backdrop-filter: blur(8px); }
+.side .brandrow { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; }
+.side .brandrow span:first-child { font-size: 32px; }
+.side .brandrow b { font-size: 1.15rem; display: block; line-height: 1.1; }
+.nav button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font-size: 1rem; font-weight: 500; cursor: pointer; text-align: left; transition: background .15s, color .15s; }
+.nav button .ic { font-size: 1.25rem; width: 26px; text-align: center; }
+.nav button:hover { background: rgba(255,255,255,.05); color: var(--text); }
+.nav button.active { background: linear-gradient(135deg, rgba(139,92,246,.35), rgba(255,79,216,.25)); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.side .spacer { flex: 1; }
+main { padding: 26px clamp(14px, 3vw, 36px) 40px; max-width: 1180px; width: 100%; }
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+.page-head p { margin: 4px 0 0; }
+.topbar { display: none; }
+
+/* ---------- Painel ---------- */
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.stat { padding: 16px 18px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); position: relative; overflow: hidden; }
+.stat::after { content: ''; position: absolute; right: -30px; top: -30px; width: 100px; height: 100px; border-radius: 50%; background: var(--glow, rgba(139,92,246,.25)); filter: blur(18px); }
+.stat .v { font-size: 2rem; font-weight: 700; line-height: 1.1; margin-top: 4px; }
+.stat .l { color: var(--muted); font-size: .9rem; display: flex; gap: 6px; align-items: center; }
+.quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.quick button { padding: 18px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card2); color: var(--text); text-align: left; cursor: pointer; transition: transform .15s, border-color .15s; }
+.quick button:hover { transform: translateY(-2px); border-color: var(--pink); }
+.quick button b { display: block; font-size: 1.05rem; margin-top: 6px; }
+.quick button span { font-size: 1.6rem; }
+.toplist { list-style: none; margin: 0; padding: 0; }
+.toplist li { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px dashed var(--line); }
+.toplist li:last-child { border: 0; }
+
+/* ---------- Tabelas ---------- */
+.table-wrap { overflow-x: auto; margin: 0 -6px; }
+table { width: 100%; border-collapse: collapse; font-size: .94rem; }
+th { text-align: left; color: var(--muted); font-weight: 500; font-size: .82rem; padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 10px 8px; border-bottom: 1px solid rgba(160,130,255,.08); vertical-align: middle; }
+tr.sel td { background: rgba(139,92,246,.12); }
+tbody tr:hover td { background: rgba(255,255,255,.03); }
+td.clickable { cursor: pointer; }
+input[type=checkbox].ck { width: 19px; height: 19px; accent-color: var(--pink); cursor: pointer; }
+.uses-bar { height: 6px; width: 90px; border-radius: 9px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 4px; }
+.uses-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--pink)); }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.empty { text-align: center; padding: 34px 10px; color: var(--muted); }
+.empty div { font-size: 42px; margin-bottom: 6px; }
+.actionbar { position: sticky; bottom: 14px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 12px 18px; margin-top: 14px; border-radius: 16px; background: linear-gradient(135deg, rgba(139,92,246,.95), rgba(255,79,216,.92)); box-shadow: 0 12px 30px rgba(255,79,216,.35); flex-wrap: wrap; }
+.actionbar .btn { background: #fff; color: #5a1a9c; box-shadow: none; }
+
+/* ---------- Editor de pacote ---------- */
+.pack { display: flex; flex-direction: column; gap: 16px; }
+.pack .sect-title { font-size: .85rem; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.money { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.money .box { padding: 12px; border-radius: 14px; background: rgba(10,4,34,.4); border: 1px solid var(--line); }
+.money .box .lbl { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 8px; }
+.quickadd { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.quickadd button { flex: 1; padding: 5px 0; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--muted); cursor: pointer; font-size: .8rem; min-width: 46px; }
+.quickadd button:hover { color: #fff; border-color: var(--cyan); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px 7px 8px; border-radius: 99px; border: 1.5px solid var(--line); background: rgba(10,4,34,.4); cursor: pointer; font-size: .9rem; user-select: none; transition: border-color .15s, background .15s; }
+.chip input { display: none; }
+.chip .dot { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 -3px 0 rgba(0,0,0,.25), 0 0 0 2px rgba(255,255,255,.1); flex: none; }
+.chip .stripe { width: 26px; height: 12px; border-radius: 6px; flex: none; }
+.chip.on { border-color: var(--pink); background: rgba(255,79,216,.16); color: #fff; }
+.chip.on::after { content: '✓'; color: var(--pink); font-weight: 700; }
+.chip .r { font-size: .7rem; color: var(--muted); }
+.boosts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.boosts label.field { justify-content: flex-end; }
+.summary { padding: 12px 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(34,225,255,.1), rgba(255,79,216,.1)); border: 1px dashed rgba(34,225,255,.35); font-size: .95rem; }
+.summary b { color: var(--yellow); }
+details.more summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding: 4px 0; }
+
+/* ---------- Modal / toast ---------- */
+.modal-bg { position: fixed; inset: 0; background: rgba(5, 0, 20, .72); backdrop-filter: blur(4px); z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 30px 14px; overflow-y: auto; animation: fade .15s; }
+@keyframes fade { from { opacity: 0; } }
+.modal { width: min(680px, 100%); background: linear-gradient(180deg, #24135a, #170b3b); border: 1px solid var(--line); border-radius: 22px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.6); animation: pop .18s; }
+.modal.sm { width: min(420px, 100%); }
+@keyframes pop { from { transform: translateY(14px) scale(.98); opacity: 0; } }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+.x { border: 0; background: rgba(255,255,255,.07); width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 1.1rem; color: var(--muted); flex: none; }
+.toasts { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100% - 28px)); pointer-events: none; }
+.toast { padding: 12px 16px; border-radius: 14px; background: #2a1767; border: 1px solid var(--line); box-shadow: var(--shadow); animation: pop .2s; font-weight: 500; }
+.toast.ok { border-color: rgba(62,230,154,.5); }
+.toast.bad { border-color: rgba(255,90,122,.6); }
+.seg { display: inline-flex; padding: 4px; border-radius: 14px; background: rgba(10,4,34,.5); border: 1px solid var(--line); gap: 4px; flex-wrap: wrap; }
+.seg button { border: 0; padding: 8px 14px; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; font-weight: 500; }
+.seg button.on { background: linear-gradient(135deg, var(--purple), var(--pink)); color: #fff; }
+.target-opts { display: flex; flex-direction: column; gap: 8px; }
+.target-opts label { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--line); cursor: pointer; background: rgba(10,4,34,.35); }
+.target-opts label:has(input:checked) { border-color: var(--cyan); background: rgba(34,225,255,.08); }
+.target-opts input[type=radio] { accent-color: var(--cyan); width: 18px; height: 18px; }
+.target-opts input[type=number] { width: 80px; padding: 6px 8px; }
+.share { white-space: pre-wrap; padding: 14px; border-radius: 14px; background: rgba(10,4,34,.55); border: 1px solid var(--line); font-size: .95rem; line-height: 1.45; }
+.ch-card { display: flex; flex-direction: column; gap: 10px; }
+.ch-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.codebig { font-size: 1.25rem; font-weight: 700; letter-spacing: .06em; color: var(--yellow); }
+.list-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: var(--pink); animation: spin .8s linear infinite; margin: 30px auto; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: .95rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; word-break: break-all; }
+.mobile-only { display: none; }
+
+/* ---------- Painel 2 ---------- */
+.notice { padding: 12px 14px; border-radius: 14px; background: rgba(255,216,77,.09); border: 1px dashed rgba(255,216,77,.5); color: #ffe9a3; font-size: .92rem; line-height: 1.45; }
+.notice.bad { background: rgba(255,90,122,.1); border-color: rgba(255,90,122,.5); color: #ffc2cf; margin-top: 12px; }
+.bars { display: flex; flex-direction: column; gap: 6px; }
+.bar { display: grid; grid-template-columns: 84px 1fr 40px; gap: 8px; align-items: center; }
+.bar span:nth-child(2) { background: rgba(255,255,255,.06); border-radius: 6px; height: 12px; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--cyan), var(--pink)); min-width: 3px; }
+.picker-list { max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; background: rgba(10,4,34,.35); }
+.picker-list label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid rgba(160,130,255,.08); cursor: pointer; flex-wrap: wrap; }
+.picker-list label:last-child { border-bottom: 0; }
+.modal.wide { width: min(880px, 100%); }
+.phead { display: flex; gap: 14px; align-items: center; }
+.phead .avatar { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem; font-weight: 700; background: linear-gradient(135deg, var(--purple), var(--pink)); flex: none; }
+.phead .big { font-size: 1.3rem; font-weight: 700; }
+.actions-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.actions-grid .btn { white-space: normal; }
+li.clickable { cursor: pointer; }
+td.acts { white-space: nowrap; text-align: right; }
+.switch.small { font-size: .9rem; }
+
+/* ---------- Celular ---------- */
+@media (max-width: 820px) {
+  html, body { overflow-x: hidden; }
+  .table-wrap { margin: 0; }
+  td.acts { white-space: normal; width: 64px; }
+  td.acts .btn { margin: 2px 0; width: 100%; }
+  #app { grid-template-columns: minmax(0, 1fr); }
+  main { min-width: 0; }
+  .side { position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding: 6px 6px env(safe-area-inset-bottom); flex-direction: row; z-index: 20; border-right: 0; border-top: 1px solid var(--line); background: rgba(13, 7, 38, .92); }
+  .side .brandrow, .side .spacer, .side .logout { display: none; }
+  .nav { display: flex; width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav button { flex: 0 0 auto; width: auto; min-width: 70px; flex-direction: column; gap: 2px; padding: 7px 6px; font-size: .68rem; text-align: center; justify-content: center; border-radius: 12px; }
+  .nav button .ic { font-size: 1.35rem; width: auto; }
+  main { padding: 0 14px calc(var(--nav-h) + 30px); }
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 14px 2px 6px; position: sticky; top: 0; z-index: 10; background: linear-gradient(180deg, var(--bg) 70%, transparent); }
+  .topbar b { font-size: 1.1rem; }
+  .stats { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat .v { font-size: 1.6rem; }
+  .card { padding: 15px; }
+  .hide-m { display: none; }
+  .mobile-only { display: initial; }
+  .boosts { grid-template-columns: 1fr 1fr 1fr; }
+  .money { grid-template-columns: 1fr; }
+  .modal { padding: 18px 16px; }
+  .modal-bg { padding: 12px 8px; }
+  .actionbar { bottom: calc(var(--nav-h) + 12px); }
+  .list-grid { grid-template-columns: 1fr; }
+  .bar { grid-template-columns: 74px 1fr 34px; }
+  .modal.wide { padding: 18px 14px; }
+  .kv { grid-template-columns: 1fr; gap: 2px; }
+  .kv dd { margin-bottom: 8px; }
+}
+
+/* Moderação da Loja/TV */
+.ugc-card { display: grid; grid-template-columns: minmax(180px, 300px) 1fr; gap: 14px; padding: 12px 0; border-top: 1px solid rgba(127,127,160,.25); }
+.ugc-card:first-child { border-top: 0; }
+.ugc-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-content: start; }
+.ugc-thumbs img { width: 100%; aspect-ratio: 3/2; object-fit: cover; border-radius: 8px; background: #0002; }
+.ugc-thumbs.big { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+.ugc-nothumb { grid-column: 1 / -1; padding: 30px 0; text-align: center; border-radius: 8px; background: #0002; font-size: 12px; opacity: .7; }
+.ugc-body h4 { margin: 6px 0 4px; }
+.ugc-flags { margin: 6px 0; padding-left: 18px; color: #ff8a8a; font-size: 13px; }
+.ugc-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.ugc-lines { max-height: 300px; overflow: auto; display: grid; gap: 6px; }
+.ugc-lines audio { height: 32px; margin-top: 4px; }
+.ugc-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid rgba(127,127,160,.18); }
+.ugc-line:first-child { border-top: 0; }
+.ugc-tx { font-size: 12.5px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.05); }
+.ugc-tx.bad, .ugc-tx.pii { background: #ff5c7a22; outline: 1px solid #ff5c7a66; }
+.ugc-tx.mild { background: rgba(255,216,77,.10); outline: 1px solid rgba(255,216,77,.4); }
+.ugc-tx mark { background: #ff5c7a; color: #fff; border-radius: 4px; padding: 0 3px; }
+.ugc-tx.mild mark { background: var(--yellow); color: #222; }
+@media (max-width: 640px) { .ugc-line { grid-template-columns: 1fr; } }
+.pill.bad { background: #ff5c7a33; color: #ff8a8a; }
+@media (max-width: 640px) { .ugc-card { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="toasts" id="toasts"></div>
+
+<!-- LOGIN -->
+<section id="login" class="hidden">
+  <div class="card login-card">
+    <div class="logo">🪐</div>
+    <div class="brand">Bloop World</div>
+    <div class="muted">Painel do administrador</div>
+    <form id="loginForm">
+      <label class="field">Senha
+        <input type="password" id="pw" autocomplete="current-password" placeholder="Digite a senha do painel" required />
+      </label>
+      <label class="field">Seu nome <span class="small">(opcional — aparece no Registro)</span>
+        <input type="text" id="who" maxlength="24" autocomplete="nickname" placeholder="ex.: Ross" />
+      </label>
+      <div class="err" id="loginErr"></div>
+      <button class="btn" type="submit" id="loginBtn">🚀 Entrar</button>
+    </form>
+    <p class="muted small" style="margin-top:18px">A senha é o segredo <b>ADMIN_PASSWORD</b> configurado na Cloudflare. <b>Moderadores:</b> digite seu nome de moderador e a sua senha.</p>
+  </div>
+</section>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <aside class="side">
+    <div class="brandrow"><span>🪐</span><span><b>Bloop World</b><span class="muted small">Painel admin</span></span></div>
+    <nav class="nav" id="nav">
+      <button data-tab="dash"><span class="ic">📊</span><span>Painel</span></button>
+      <button data-tab="players"><span class="ic">👥</span><span>Jogadores</span></button>
+      <button data-tab="payments"><span class="ic">💳</span><span>Pagamentos</span></button>
+      <button data-tab="gifts"><span class="ic">🎁</span><span>Presentes</span></button>
+      <button data-tab="codes"><span class="ic">🔑</span><span>Códigos</span></button>
+      <button data-tab="challenges"><span class="ic">🎬</span><span>Desafios</span></button>
+      <button data-tab="presets"><span class="ic">📦</span><span>Pacotes</span></button>
+      <button data-tab="ranking"><span class="ic">🏆</span><span>Ranking</span></button>
+      <button data-tab="ugc"><span class="ic">&#128737;</span><span>Moderação</span></button>
+      <button data-tab="moderation"><span class="ic">&#9873;</span><span>Chat</span></button>
+      <button data-tab="champs"><span class="ic">&#9733;</span><span>Campeonatos</span></button>
+      <button data-tab="beta"><span class="ic">&#128030;</span><span>Beta / Bugs</span></button>
+      <button data-tab="audit"><span class="ic">📜</span><span>Registro</span></button>
+      <button data-tab="mods"><span class="ic">&#128110;</span><span>Moderadores</span></button>
+    </nav>
+    <div class="spacer"></div>
+    <button class="btn ghost sm logout" onclick="logout()">↩ Sair</button>
+  </aside>
+  <main>
+    <div class="topbar"><b>🪐 Bloop World</b><button class="btn ghost sm" onclick="logout()">Sair</button></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<script>
+'use strict';
+/* ================= Estado ================= */
+const TOKEN_KEY = 'bo-admin-token';
+let token = '';
+try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+try { const w = localStorage.getItem('bo-admin-who'); if (w) document.getElementById('who').value = w; } catch (e) {}
+let CATALOG = { skins: [], trails: [], boosts: [] };
+let PRESETS = [];
+const NAMES = {};
+let currentTab = 'dash';
+/** 'owner' (senha do painel) ou 'mod' (moderador: só a página Moderação) */
+let ROLE = 'owner';
+const MOD_TABS = ['ugc'];
+const ALL_TABS = ['dash', 'players', 'payments', 'gifts', 'codes', 'challenges', 'presets', 'ranking', 'ugc', 'moderation', 'champs', 'beta', 'audit', 'mods'];
+let SEASONS = { current: null, next: null, list: [] };
+let PRODUCTS = {};
+const players = { q: '', filter: 'all', sort: 'lastSeen', page: 1, size: 50, selected: new Set(), data: null };
+const codesState = { q: '', filter: 'all', batch: '' , items: [] };
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtN = (n) => Number(n || 0).toLocaleString('pt-BR');
+const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+const fmtDay = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');
+function ago(ms) {
+  if (!ms) return 'nunca';
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 90) return 'agora';
+  if (s < 3600) return Math.round(s / 60) + ' min atrás';
+  if (s < 86400) return Math.round(s / 3600) + ' h atrás';
+  const d = Math.round(s / 86400);
+  return d === 1 ? 'ontem' : d + ' dias atrás';
+}
+function toLocalInput(ms) {
+  if (!ms) return '';
+  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000);
+  return d.toISOString().slice(0, 16);
+}
+const fromLocalInput = (v) => (v ? new Date(v).getTime() : null);
+
+/* ================= API ================= */
+async function api(method, path, body) {
+  const res = await fetch('/api/admin' + path, {
+    method,
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (e) {}
+  if (res.status === 401 && path !== '/login') { logout(true); throw new Error(data.message || 'Sessão expirada'); }
+  if (!res.ok) throw new Error(data.message || 'Erro ' + res.status);
+  return data;
+}
+
+/* ================= UI util ================= */
+function toast(msg, kind = 'ok') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = msg;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), kind === 'bad' ? 5000 : 3000);
+}
+function modal(html, cls = '') {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal ${cls}">${html}</div>`;
+  document.body.appendChild(bg);
+  document.body.style.overflow = 'hidden';
+  const close = () => { bg.remove(); if (!$('.modal-bg')) document.body.style.overflow = ''; };
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  $$('[data-close]', bg).forEach((b) => b.addEventListener('click', close));
+  return { el: bg, close };
+}
+function ask(title, text, okLabel = 'Confirmar', danger = false) {
+  return new Promise((resolve) => {
+    const m = modal(`<div class="modal-head"><h3>${esc(title)}</h3></div><p class="muted">${esc(text)}</p>
+      <div class="modal-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn ${danger ? 'danger' : ''}" id="askOk">${esc(okLabel)}</button></div>`, 'sm');
+    $('#askOk', m.el).onclick = () => { m.close(); resolve(true); };
+    $$('[data-close]', m.el).forEach((b) => b.addEventListener('click', () => resolve(false)));
+  });
+}
+async function copy(text, msg = 'Copiado!') {
+  try { await navigator.clipboard.writeText(text); toast('📋 ' + msg); }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('📋 ' + msg); } catch (e2) { toast('Não foi possível copiar', 'bad'); }
+    ta.remove();
+  }
+}
+function download(name, content, type = 'text/csv') {
+  const blob = new Blob(['﻿' + content], { type: type + ';charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function busy(btn, fn) {
+  const old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '⏳ Aguarde…';
+  try { return await fn(); } catch (e) { toast(e.message, 'bad'); } finally { btn.disabled = false; btn.innerHTML = old; }
+}
+const spinner = () => '<div class="spinner"></div>';
+
+/* ================= Pacotes (resumo + editor) ================= */
+function plural(n, one, many) { return fmtN(n) + ' ' + (n === 1 ? one : many); }
+function packSummary(p) {
+  p = p || {};
+  const parts = [];
+  if (p.coins) parts.push('🪙 ' + plural(p.coins, 'moeda', 'moedas'));
+  if (p.gems) parts.push('💎 ' + plural(p.gems, 'gema', 'gemas'));
+  if (p.skins && p.skins.length) parts.push('🎨 ' + (p.skins.length === 1 ? 'skin ' : 'skins ') + p.skins.map((s) => NAMES['s:' + s] || s).join(', '));
+  if (p.trails && p.trails.length) parts.push('✨ ' + (p.trails.length === 1 ? 'rastro ' : 'rastros ') + p.trails.map((s) => NAMES['t:' + s] || s).join(', '));
+  const b = p.boosts || {};
+  if (b.shield) parts.push('🛡️ ' + plural(b.shield, 'escudo', 'escudos'));
+  if (b.magnet) parts.push('🧲 ' + plural(b.magnet, 'ímã', 'ímãs'));
+  if (b.headstart) parts.push('🚀 ' + plural(b.headstart, 'largada turbo', 'largadas turbo'));
+  if (p.noAds) parts.push('🚫 sem anúncios');
+  if (p.passSeason !== undefined && p.passSeason !== null) parts.push('👑 Passe premium (temporada ' + (p.passSeason + 1) + ')');
+  if (p.clubDays) parts.push('⭐ ' + plural(p.clubDays, 'dia de Clube', 'dias de Clube'));
+  return parts.length ? parts.join(' · ') : '<span class="muted">nada ainda</span>';
+}
+const RARITY = { common: 'comum', rare: 'rara', epic: 'épica', legendary: 'lendária' };
+let peSeq = 0;
+function packEditor(host, initial, opts = {}) {
+  const id = 'pe' + ++peSeq;
+  const presetOpts = PRESETS.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  host.innerHTML = `
+  <div class="pack">
+    ${opts.noPresets ? '' : `<div class="row"><label class="field">📦 Começar de um pacote salvo
+      <select data-k="preset"><option value="">— escolher —</option>${presetOpts}</select></label></div>`}
+    <div class="money">
+      <div class="box"><div class="lbl">🪙 Moedas</div><input type="number" min="0" data-k="coins" placeholder="0" inputmode="numeric" />
+        <div class="quickadd">${[100, 500, 1000, 5000].map((v) => `<button type="button" data-add="coins" data-v="${v}">+${fmtN(v)}</button>`).join('')}</div></div>
+      <div class="box"><div class="lbl">💎 Gemas</div><input type="number" min="0" data-k="gems" placeholder="0" inputmode="numeric" />
+        <div class="quickadd">${[10, 50, 100, 500].map((v) => `<button type="button" data-add="gems" data-v="${v}">+${fmtN(v)}</button>`).join('')}</div></div>
+    </div>
+    <div><div class="sect-title"><span>🎨 Skins</span><span class="muted small" data-count="skins"></span></div>
+      <div class="chips" data-list="skins">${CATALOG.skins.map((s) => `<label class="chip" title="${esc(s.id)}"><input type="checkbox" value="${esc(s.id)}" /><span class="dot" style="background:radial-gradient(circle at 35% 30%, ${esc(s.colors[0])}, ${esc(s.colors[1])})"></span>${esc(s.name)} <span class="r">${esc(RARITY[s.rarity] || '')}</span></label>`).join('')}</div></div>
+    <div><div class="sect-title"><span>✨ Rastros</span><span class="muted small" data-count="trails"></span></div>
+      <div class="chips" data-list="trails">${CATALOG.trails.map((t) => `<label class="chip" title="${esc(t.id)}"><input type="checkbox" value="${esc(t.id)}" /><span class="stripe" style="background:linear-gradient(90deg, ${t.colors.map(esc).join(',')})"></span>${esc(t.name)}</label>`).join('')}</div></div>
+    <div><div class="sect-title"><span>⚡ Power-ups (quantidade)</span></div>
+      <div class="boosts">${CATALOG.boosts.map((b) => `<label class="field">${{ shield: '🛡️', magnet: '🧲', headstart: '🚀' }[b.id] || '⚡'} ${esc(b.name)}<input type="number" min="0" max="999" data-boost="${esc(b.id)}" placeholder="0" inputmode="numeric" /></label>`).join('')}</div></div>
+    <div class="grid2">
+      <label class="field">👑 Passe Estelar premium<select data-k="passSeason"><option value="">— não dar —</option>${(SEASONS.list || []).map((w) => `<option value="${w.index}">Temporada ${w.index + 1} (${fmtDay(w.start)})${SEASONS.current && SEASONS.current.index === w.index ? ' — atual' : ''}</option>`).join('')}</select></label>
+      <label class="field">⭐ Clube Bloop (dias)<input type="number" min="0" max="3650" data-k="clubDays" placeholder="0" inputmode="numeric" /></label>
+    </div>
+    <label class="switch"><input type="checkbox" data-k="noAds" /><span class="track"></span>🚫 Remover anúncios para sempre</label>
+    <details class="more"><summary>Mais opções (IDs extras, título e mensagem)</summary>
+      <div class="grid2" style="margin-top:10px">
+        <label class="field">Skins extras (IDs separados por vírgula)<input type="text" data-k="extraSkins" placeholder="ex.: dragao, unicornio" /></label>
+        <label class="field">Rastros extras (IDs)<input type="text" data-k="extraTrails" placeholder="ex.: neon" /></label>
+        ${opts.noText ? '' : `<label class="field">Título mostrado no jogo<input type="text" maxlength="60" data-k="title" placeholder="ex.: Pack Lendário" /></label>
+        <label class="field">Mensagem<input type="text" maxlength="300" data-k="message" placeholder="ex.: Valeu por jogar! 💜" /></label>`}
+      </div>
+    </details>
+    <div class="summary" data-summary></div>
+  </div>`;
+  const q = (s) => host.querySelector(s);
+  const known = { skins: new Set(CATALOG.skins.map((s) => s.id)), trails: new Set(CATALOG.trails.map((t) => t.id)) };
+  const splitIds = (v) => v.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
+  function get() {
+    const p = {};
+    const coins = +q('[data-k=coins]').value || 0; if (coins > 0) p.coins = Math.floor(coins);
+    const gems = +q('[data-k=gems]').value || 0; if (gems > 0) p.gems = Math.floor(gems);
+    for (const kind of ['skins', 'trails']) {
+      const ids = $$(`[data-list=${kind}] input:checked`, host).map((i) => i.value);
+      const extra = splitIds(q(`[data-k=extra${kind === 'skins' ? 'Skins' : 'Trails'}]`).value);
+      const all = [...new Set([...ids, ...extra])];
+      if (all.length) p[kind] = all;
+    }
+    const boosts = {};
+    $$('[data-boost]', host).forEach((i) => { const n = Math.floor(+i.value || 0); if (n > 0) boosts[i.dataset.boost] = n; });
+    if (Object.keys(boosts).length) p.boosts = boosts;
+    if (q('[data-k=noAds]').checked) p.noAds = true;
+    const ps = q('[data-k=passSeason]').value; if (ps !== '') p.passSeason = +ps;
+    const cd = Math.floor(+q('[data-k=clubDays]').value || 0); if (cd > 0) p.clubDays = cd;
+    const t = q('[data-k=title]'); if (t && t.value.trim()) p.title = t.value.trim();
+    const m = q('[data-k=message]'); if (m && m.value.trim()) p.message = m.value.trim();
+    return p;
+  }
+  function set(p) {
+    p = p || {};
+    q('[data-k=coins]').value = p.coins || '';
+    q('[data-k=gems]').value = p.gems || '';
+    for (const kind of ['skins', 'trails']) {
+      const ids = p[kind] || [];
+      $$(`[data-list=${kind}] input`, host).forEach((i) => { i.checked = ids.includes(i.value); });
+      q(`[data-k=extra${kind === 'skins' ? 'Skins' : 'Trails'}]`).value = ids.filter((i) => !known[kind].has(i)).join(', ');
+    }
+    $$('[data-boost]', host).forEach((i) => { i.value = (p.boosts && p.boosts[i.dataset.boost]) || ''; });
+    q('[data-k=noAds]').checked = !!p.noAds;
+    const pss = q('[data-k=passSeason]');
+    if (p.passSeason !== undefined && p.passSeason !== null && !pss.querySelector(`option[value="${p.passSeason}"]`)) pss.insertAdjacentHTML('beforeend', `<option value="${p.passSeason}">Temporada ${p.passSeason + 1}</option>`);
+    pss.value = p.passSeason !== undefined && p.passSeason !== null ? String(p.passSeason) : '';
+    q('[data-k=clubDays]').value = p.clubDays || '';
+    const t = q('[data-k=title]'); if (t) t.value = p.title || '';
+    const m = q('[data-k=message]'); if (m) m.value = p.message || '';
+    refresh();
+  }
+  function refresh() {
+    $$('.chip', host).forEach((c) => c.classList.toggle('on', c.querySelector('input').checked));
+    for (const kind of ['skins', 'trails']) {
+      const n = $$(`[data-list=${kind}] input:checked`, host).length;
+      q(`[data-count=${kind}]`).textContent = n ? n + ' selecionada' + (n > 1 ? 's' : '') : '';
+    }
+    q('[data-summary]').innerHTML = '🎁 O jogador vai ganhar: <b>' + packSummary(get()) + '</b>';
+    if (opts.onChange) opts.onChange(get());
+  }
+  host.addEventListener('input', refresh);
+  host.addEventListener('change', (e) => {
+    if (e.target.dataset.k === 'preset' && e.target.value) {
+      const pr = PRESETS.find((p) => p.id === e.target.value);
+      if (pr) { set(pr.pack); toast('📦 Pacote "' + pr.name + '" carregado'); }
+      e.target.value = '';
+    }
+    refresh();
+  });
+  host.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-add]');
+    if (!b) return;
+    const inp = q(`[data-k=${b.dataset.add}]`);
+    inp.value = (+inp.value || 0) + +b.dataset.v;
+    refresh();
+  });
+  set(initial || {});
+  return { get, set, isEmpty: () => { const p = get(); return !p.coins && !p.gems && !p.skins && !p.trails && !p.boosts && !p.noAds && p.passSeason === undefined && !p.clubDays; } };
+}
+
+/* ================= Login ================= */
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#loginBtn');
+  $('#loginErr').textContent = '';
+  btn.disabled = true;
+  try {
+    const who = $('#who').value.trim();
+    try { localStorage.setItem('bo-admin-who', who); } catch (e3) {}
+    const r = await api('POST', '/login', { password: $('#pw').value, who });
+    token = r.token;
+    ROLE = r.role || 'owner';
+    try { localStorage.setItem(TOKEN_KEY, token); } catch (e2) {}
+    $('#pw').value = '';
+    await start();
+  } catch (err) {
+    $('#loginErr').textContent = err.message;
+  } finally { btn.disabled = false; }
+});
+function logout(expired) {
+  token = '';
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  $('#app').classList.add('hidden');
+  $('#login').classList.remove('hidden');
+  $$('.modal-bg').forEach((m) => m.remove());
+  document.body.style.overflow = '';
+  if (expired === true) $('#loginErr').textContent = 'Sua sessão expirou. Entre novamente.';
+}
+async function start() {
+  if (!token) return logout();
+  try {
+    const me = await api('GET', '/me');
+    ROLE = me.role === 'mod' ? 'mod' : 'owner';
+    if (ROLE === 'owner') {
+    const [cat, pre, sea] = await Promise.all([api('GET', '/catalog'), api('GET', '/presets'), api('GET', '/seasons')]);
+    CATALOG = cat; PRESETS = pre.items; SEASONS = sea; PRODUCTS = cat.products || {};
+    CATALOG.skins.forEach((s) => (NAMES['s:' + s.id] = s.name));
+    CATALOG.trails.forEach((t) => (NAMES['t:' + t.id] = t.name));
+    }
+    $$('#nav button').forEach((b) => b.classList.toggle('hidden', ROLE === 'mod' && !MOD_TABS.includes(b.dataset.tab)));
+    $$('.brandrow .muted').forEach((el) => (el.textContent = ROLE === 'mod' ? 'Moderador: ' + (me.who || '') : 'Painel admin'));
+  } catch (e) {
+    if (token) { $('#login').classList.remove('hidden'); $('#loginErr').textContent = e.message; }
+    return;
+  }
+  $('#login').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  const hash = location.hash.slice(1);
+  const ok = ROLE === 'mod' ? MOD_TABS : ALL_TABS;
+  go(ok.includes(hash) ? hash : ok[0]);
+}
+$('#nav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.tab); });
+function go(tab) {
+  if (ROLE === 'mod' && !MOD_TABS.includes(tab)) tab = 'ugc';
+  currentTab = tab;
+  history.replaceState(null, '', '#' + tab);
+  $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  window.scrollTo(0, 0);
+  const nb = $(`#nav button[data-tab=${tab}]`); if (nb && nb.scrollIntoView) nb.scrollIntoView({ block: 'nearest', inline: 'center' });
+  ({ dash: viewDash, players: viewPlayers, payments: viewPayments, audit: viewAudit, gifts: viewGifts, codes: viewCodes, challenges: viewChallenges, presets: viewPresets, ranking: viewRanking, moderation: viewModeration, champs: viewChamps, beta: viewBeta, ugc: viewUgc, mods: viewMods })[tab]();
+}
+const view = () => $('#view');
+
+
+/* ================= Moderação da Loja de Criações + TV Bloop (docs/LOJA-TV.md) ================= */
+const ugcState = { status: 'review', type: '' };
+const UGC_STATUS = { pending: '⏳ Em análise', hidden: '🙈 Oculto (denúncias)', approved: '✅ Aprovado', rejected: '⛔ Recusado' };
+const UGC_TYPE = { criacao: '🧱 Criação', filme: '📺 Filme' };
+const UGC_REASONS = ['Imagem imprópria nas miniaturas', 'Palavrão ou texto ofensivo', 'Dados pessoais (nome, contato, endereço)', 'Voz/áudio impróprio', 'Conteúdo assustador ou violento demais', 'Cópia de outra pessoa', 'Spam / sem conteúdo'];
+async function viewUgc() {
+  view().innerHTML = `<div class="page-head"><div><h2>Moderação — Loja &amp; TV</h2><p class="muted">Tudo o que os jogadores publicam (criações do Bloop Studio e filmes para a TV Bloop) entra aqui e só aparece para os outros depois de <b>aprovado</b>. Olhe as miniaturas, os textos marcados pelo filtro e ouça as vozes dos filmes.</p></div>
+      <button class="btn ghost sm" onclick="viewUgc()">Atualizar</button></div>
+    <div class="stats" id="ugStats"></div>
+    <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select id="ugStatus"><option value="review">Para revisar (novos + ocultos por denúncia)</option><option value="pending">Em análise</option><option value="hidden">Ocultos por denúncia</option><option value="approved">Aprovados</option><option value="rejected">Recusados</option><option value="all">Todos</option></select>
+      <select id="ugType"><option value="">Criações e filmes</option><option value="criacao">Só criações</option><option value="filme">Só filmes</option></select>
+      <span class="muted small" id="ugCount"></span></div>
+      <div id="ugList" style="margin-top:12px">${spinner()}</div></div>
+    <div class="card"><div class="card-head"><h3>Autores banidos da Loja/TV</h3></div><div id="ugBans">${spinner()}</div></div>`;
+  $('#ugStatus').value = ugcState.status;
+  $('#ugType').value = ugcState.type;
+  $('#ugStatus').onchange = (e) => { ugcState.status = e.target.value; loadUgc(); };
+  $('#ugType').onchange = (e) => { ugcState.type = e.target.value; loadUgc(); };
+  api('GET', '/ugc/stats').then((d) => {
+    const c = d.counts, n = (t, s) => (c[t] && c[t][s]) || 0;
+    $('#ugStats').innerHTML = [['Criações em análise', n('criacao', 'pending') + n('criacao', 'hidden')], ['Filmes em análise', n('filme', 'pending') + n('filme', 'hidden')], ['Criações na loja', n('criacao', 'approved')], ['Filmes na TV', d.tv]]
+      .map(([l, v]) => `<div class="stat"><div class="muted small">${l}</div><div class="v">${fmtN(v)}</div></div>`).join('');
+  }).catch(() => {});
+  loadUgc();
+  loadUgcBans();
+}
+async function loadUgc() {
+  let d;
+  try { d = await api('GET', `/ugc/queue?status=${ugcState.status}&type=${ugcState.type}`); }
+  catch (e) { $('#ugList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!$('#ugList')) return;
+  $('#ugCount').textContent = d.items.length ? `${d.items.length} item(ns)` : '';
+  $('#ugList').innerHTML = d.items.length ? d.items.map(ugcCard).join('') : '<div class="empty">Nada para revisar agora. 🎉</div>';
+  ugcBind($('#ugList'));
+}
+/** miniatura que não abre (arquivo corrompido/enviado antes da validação): caixinha em vez do ícone quebrado */
+function ugcBadThumb(img) {
+  const d = document.createElement('div');
+  d.className = 'ugc-nothumb';
+  d.textContent = 'foto inválida';
+  d.style.cssText = 'grid-column:auto;padding:0;aspect-ratio:3/2;display:grid;place-items:center';
+  img.replaceWith(d);
+}
+function ugcCard(it) {
+  const m = it.meta || {};
+  const info = it.type === 'filme' ? `${m.mode === '3d' ? '3D' : '2D'} · ${fmtN(Math.round(m.dur || 0))} s · ${fmtN(m.clips || 0)} voz(es)` : `${esc(it.kind)} · ${fmtN(m.parts || 0)} peças · ${esc(it.category)}${m.game ? ' · 🎮 Jogo' : ''}`;
+  return `<div class="ugc-card" data-id="${esc(it.id)}">
+    <div class="ugc-thumbs">${(it.thumbs || []).map((t) => `<img src="${esc(t)}" alt="miniatura" loading="lazy" onerror="ugcBadThumb(this)">`).join('') || '<div class="ugc-nothumb">sem foto</div>'}</div>
+    <div class="ugc-body">
+      <div><span class="pill">${UGC_TYPE[it.type] || it.type}</span> <span class="pill">${UGC_STATUS[it.status] || it.status}</span> ${ugcAiPill(m.ai)} ${it.reports ? `<span class="pill bad">🚩 ${it.reports} denúncia(s)</span>` : ''} ${it.authorBanned ? '<span class="pill bad">autor banido</span>' : ''}</div>
+      <h4>${esc(it.title)}</h4>
+      ${it.descr ? `<p class="small">${esc(it.descr)}</p>` : ''}
+      <div class="muted small">${info}</div>
+      <div class="muted small">por <b>${esc(it.aname)}</b> (${esc(it.aid)}) · enviado ${fmtDate(it.updated)}${it.reviewed ? ` · revisado por ${esc(it.reviewer)} ${ago(it.reviewed)}` : ''}</div>
+      ${it.reason ? `<div class="small">Motivo: <b>${esc(it.reason)}</b></div>` : ''}
+      ${(it.flags || []).length ? `<ul class="ugc-flags">${it.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : '<div class="small muted">Filtro automático: nada encontrado nos textos.</div>'}
+      <div class="ugc-acts">
+        <button class="btn ghost sm" data-ug="open">🔎 Ver detalhes</button>
+        ${it.status !== 'approved' ? '<button class="btn sm" data-ug="approve">✓ Aprovar</button>' : '<button class="btn ghost sm" data-ug="hide">🙈 Tirar do ar</button>'}
+        ${it.status !== 'rejected' ? '<button class="btn danger sm" data-ug="reject">✗ Recusar</button>' : ''}
+        ${it.authorBanned ? '' : `<button class="btn ghost sm" data-ug="ban" data-pid="${esc(it.author)}" data-name="${esc(it.aname)}">🚫 Banir autor</button>`}
+      </div></div></div>`;
+}
+const AI_SRC = { whisper: 'Whisper (Workers AI)', device: 'transcrição do aparelho', mock: 'simulada (teste local)', none: 'sem transcrição', mixed: 'mista' };
+function ugcAiPill(ai) {
+  if (!ai) return '';
+  const src = ai.src === 'whisper' ? '' : ai.src === 'device' ? ' · só aparelho' : ai.src === 'mock' ? ' · teste' : ai.src === 'none' ? ' · sem transcrição' : '';
+  if (ai.v === 'reject') return `<span class="pill bad">🤖 IA: recusou${src}</span>`;
+  if (ai.v === 'review') return `<span class="pill warn">🤖 IA: atenção${src}</span>`;
+  return `<span class="pill on">🤖 IA: ok${src}</span>`;
+}
+/** Texto com os trechos achados pela IA destacados (<mark>). */
+function ugcMark(text, hits) {
+  let h = esc(text || '');
+  for (const w of (hits || []).filter((x) => x && x.length > 1).sort((a, b) => b.length - a.length)) {
+    const re = new RegExp(esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    h = h.replace(re, (x) => `<mark>${x}</mark>`);
+  }
+  return h;
+}
+function ugcFilmLines(c) {
+  const ai = c.ai || null;
+  const texts = new Map(((ai && ai.texts) || []).map((x) => [x.n, x]));
+  return (c.lines || []).map((l, i) => {
+    const n = i + 1;
+    const tx = ai && l.audio ? (ai.clips || {})[l.audio] : null;
+    const tb = texts.get(n);
+    const txHtml = l.audio
+      ? (tx
+        ? `<div class="ugc-tx ${tx.level}"><span class="muted">🎙️ ouvido pela IA (${esc(AI_SRC[tx.src] || tx.src)}):</span><br>${tx.tx ? ugcMark(tx.tx, tx.hits) : '<i class="muted">(silêncio / nada entendido)</i>'}</div>`
+        : '<div class="ugc-tx"><span class="muted">🎙️ sem relatório da IA (envio antigo) — ouça</span></div>')
+      : '<div></div>';
+    return `<div class="ugc-line"><div class="small"><b>${n}. ${esc(l.who || '—')}:</b> <span class="ugc-tx ${tb ? tb.level : ''}" style="display:inline;padding:0 4px">${tb ? ugcMark(l.t, tb.hits) : esc(l.t || '')}</span>${l.audio && c.clips && c.clips[l.audio] ? `<br><audio controls preload="none" src="${esc(c.clips[l.audio])}"></audio>` : ''}</div>${txHtml}</div>`;
+  }).join('');
+}
+function ugcBind(host) {
+  $$('[data-ug]', host).forEach((b) => (b.onclick = () => {
+    const id = b.closest('[data-id]').dataset.id;
+    const a = b.dataset.ug;
+    if (a === 'open') return busy(b, () => openUgc(id));
+    if (a === 'approve') return busy(b, async () => { await api('POST', `/ugc/item/${encodeURIComponent(id)}/review`, { status: 'approved' }); toast('✅ Aprovado — já aparece para todos'); $$('.modal-bg').forEach((m) => m.remove()); document.body.style.overflow = ''; loadUgc(); });
+    if (a === 'reject' || a === 'hide') return ugcReason(a === 'hide' ? 'Tirar do ar' : 'Recusar', async (reason) => {
+      await api('POST', `/ugc/item/${encodeURIComponent(id)}/review`, { status: a === 'hide' ? 'hidden' : 'rejected', reason });
+      toast(a === 'hide' ? 'Tirado do ar' : '⛔ Recusado'); $$('.modal-bg').forEach((m) => m.remove()); document.body.style.overflow = ''; loadUgc();
+    });
+    if (a === 'ban') return ugcReason('Banir ' + b.dataset.name + ' da Loja/TV (tudo dele sai do ar)', async (reason) => {
+      const r = await api('POST', '/ugc/ban', { pid: b.dataset.pid, reason });
+      toast(`🚫 Autor banido — ${r.removed} item(ns) fora do ar`); $$('.modal-bg').forEach((m) => m.remove()); document.body.style.overflow = ''; loadUgc(); loadUgcBans();
+    });
+  }));
+}
+function ugcReason(title, fn) {
+  const m = modal(`<div class="modal-head"><h3>${esc(title)}</h3></div>
+    <p class="muted small">O motivo aparece para o autor ("Recusada: …"). Seja gentil e claro — o público tem 13+.</p>
+    <div class="chips">${UGC_REASONS.map((r) => `<button type="button" class="chip" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+    <label class="field">Motivo<input id="ugReason" maxlength="160" placeholder="Escreva ou escolha acima" /></label>
+    <div class="modal-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn danger" id="ugReasonOk">Confirmar</button></div>`, 'sm');
+  $$('[data-r]', m.el).forEach((c) => (c.onclick = () => ($('#ugReason', m.el).value = c.dataset.r)));
+  $('#ugReasonOk', m.el).onclick = (e) => busy(e.currentTarget, async () => {
+    const reason = $('#ugReason', m.el).value.trim();
+    if (!reason) throw new Error('Escreva o motivo.');
+    await fn(reason); m.close();
+  });
+}
+async function openUgc(id) {
+  const d = await api('GET', '/ugc/item/' + encodeURIComponent(id));
+  const it = d.item, c = d.content || {};
+  let body = '';
+  if (it.type === 'filme') {
+    body = `<h4>Elenco</h4><p class="small">${(c.cast || []).map(esc).join(', ') || '—'}</p>
+      ${c.ai ? `<p class="small">🤖 Moderação por IA: <b>${c.ai.verdict === 'reject' ? 'recusado automaticamente' : c.ai.verdict === 'review' ? 'pediu atenção' : 'ok'}</b> · transcrição: ${esc(AI_SRC[c.ai.src] || c.ai.src)} · Claude: ${esc(c.ai.llm)}</p>` : '<p class="small muted">🤖 Sem relatório da IA (envio anterior à moderação por IA).</p>'}
+      <h4>Falas (${(c.lines || []).length}) — texto do balão · áudio · o que a IA ouviu</h4><div class="ugc-lines" style="max-height:420px">${ugcFilmLines(c) || '<span class="muted">sem falas</span>'}</div>`;
+  } else {
+    body = `<h4>Conteúdo</h4><p class="small">${esc(c.kind || '')} · ${fmtN(c.parts || 0)} peças</p>
+      ${(c.partNames || []).length ? `<p class="small">Nomes das peças: ${c.partNames.map(esc).join(', ')}</p>` : ''}
+      ${c.game ? `<p class="small">🎮 <b>${esc(c.game.title)}</b> — ${esc(c.game.desc)} · etiquetas: ${(c.game.tags || []).map(esc).join(', ')}</p>` : ''}
+      ${c.mission ? `<pre class="small mono" style="white-space:pre-wrap;max-height:140px;overflow:auto">${esc(JSON.stringify(c.mission, null, 1))}</pre>` : ''}`;
+  }
+  const reps = (it.reportList || []).map((r) => `<li class="small">${esc(r.reason)}${r.note ? ' — ' + esc(r.note) : ''} <span class="muted">${ago(r.t)}</span></li>`).join('');
+  const m = modal(`<div class="modal-head"><h3>${esc(it.title)}</h3><button class="btn ghost sm" data-close>✕</button></div>
+    <div class="ugc-thumbs big">${(it.thumbs || []).map((t) => `<img src="${esc(t)}" alt="miniatura" onerror="ugcBadThumb(this)">`).join('')}</div>
+    <p class="muted small">${UGC_TYPE[it.type]} · ${UGC_STATUS[it.status]} · por <b>${esc(it.aname)}</b> (${esc(it.aid)}) · id do jogador <span class="mono">${esc(it.author)}</span></p>
+    ${(it.flags || []).length ? `<ul class="ugc-flags">${it.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+    ${body}
+    ${reps ? `<h4>Denúncias</h4><ul>${reps}</ul>` : ''}
+    <div class="ugc-acts" data-id="${esc(it.id)}">
+      ${it.status !== 'approved' ? '<button class="btn" data-ug="approve">✓ Aprovar</button>' : '<button class="btn ghost" data-ug="hide">🙈 Tirar do ar</button>'}
+      ${it.status !== 'rejected' ? '<button class="btn danger" data-ug="reject">✗ Recusar</button>' : ''}
+      ${it.authorBanned ? '' : `<button class="btn ghost" data-ug="ban" data-pid="${esc(it.author)}" data-name="${esc(it.aname)}">🚫 Banir autor</button>`}
+    </div>`, 'wide');
+  ugcBind(m.el);
+}
+async function loadUgcBans() {
+  let d;
+  try { d = await api('GET', '/ugc/bans'); } catch (e) { if ($('#ugBans')) $('#ugBans').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!$('#ugBans')) return;
+  $('#ugBans').innerHTML = d.items.length ? `<div class="table-wrap"><table><thead><tr><th>Autor</th><th>Motivo</th><th>Quando / quem</th><th></th></tr></thead><tbody>${d.items.map((b) => `<tr><td>${esc(b.aname)}<div class="muted small mono">${esc(b.pid)}</div></td><td class="small">${esc(b.reason)}</td><td class="small">${fmtDate(b.t)}<div class="muted small">${esc(b.by)}</div></td><td><button class="btn ghost sm" data-unban="${esc(b.pid)}">Desbanir</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Ninguém banido.</div>';
+  $$('#ugBans [data-unban]').forEach((b) => (b.onclick = () => busy(b, async () => { await api('POST', '/ugc/unban', { pid: b.dataset.unban }); toast('Autor desbanido (os itens antigos continuam recusados)'); loadUgcBans(); })));
+}
+
+/* ================= Moderadores (só o dono) ================= */
+async function viewMods() {
+  view().innerHTML = `<div class="page-head"><div><h2>Moderadores</h2><p class="muted">Contas que só abrem a página <b>Moderação</b> (Loja &amp; TV). Elas entram com o <b>nome</b> (campo "Seu nome") e a <b>senha</b> criada aqui. A senha fica guardada só como hash PBKDF2. Tudo o que fazem vai para o <b>Registro</b> como <span class="mono">mod:nome</span>.</p></div></div>
+    <div class="card"><div class="card-head"><h3>Criar moderador / trocar senha</h3></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <label class="field" style="flex:1;min-width:180px">Nome de login<input id="mdName" maxlength="24" placeholder="ex.: ana.mod" /></label>
+        <label class="field" style="flex:1;min-width:180px">Senha (mín. 10)<input id="mdPass" type="text" maxlength="100" autocomplete="new-password" /></label>
+        <button class="btn ghost sm" id="mdGen" type="button">🎲 Gerar</button>
+        <button class="btn sm" id="mdCreate">Salvar</button></div>
+      <p class="muted small">Trocar a senha de alguém que já existe derruba as sessões abertas dele.</p></div>
+    <div class="card"><div id="mdList">${spinner()}</div></div>`;
+  $('#mdGen').onclick = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; const r = crypto.getRandomValues(new Uint8Array(14)); $('#mdPass').value = [...r].map((x) => a[x % a.length]).join(''); };
+  $('#mdCreate').onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api('POST', '/mods', { name: $('#mdName').value.trim(), password: $('#mdPass').value });
+    toast(r.result === 'created' ? `👮 Moderador "${r.name}" criado` : `🔑 Senha de "${r.name}" trocada`);
+    $('#mdPass').value = ''; loadMods();
+  });
+  loadMods();
+}
+async function loadMods() {
+  const d = await api('GET', '/mods');
+  if (!$('#mdList')) return;
+  $('#mdList').innerHTML = d.items.length ? `<div class="table-wrap"><table><thead><tr><th>Login</th><th>Criado</th><th>Status</th><th></th></tr></thead><tbody>${d.items.map((m) => `<tr><td><b>${esc(m.display)}</b><div class="muted small mono">${esc(m.name)}</div></td><td class="small">${fmtDate(m.created)}<div class="muted small">${esc(m.by)}</div></td><td>${m.active ? '✅ ativo' : '⏸ desativado'}</td>
+    <td style="white-space:nowrap"><button class="btn ghost sm" data-act="${esc(m.name)}" data-to="${m.active ? '0' : '1'}">${m.active ? 'Desativar' : 'Ativar'}</button> <button class="btn danger sm" data-del="${esc(m.name)}">Apagar</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nenhum moderador ainda.</div>';
+  $$('#mdList [data-act]').forEach((b) => (b.onclick = () => busy(b, async () => { await api('POST', `/mods/${encodeURIComponent(b.dataset.act)}/active`, { active: b.dataset.to === '1' }); loadMods(); })));
+  $$('#mdList [data-del]').forEach((b) => (b.onclick = async () => { if (await ask('Apagar moderador', `Apagar "${b.dataset.del}"? As sessões dele param na hora.`, 'Apagar', true)) busy(b, async () => { await api('DELETE', '/mods/' + encodeURIComponent(b.dataset.del)); toast('Moderador apagado'); loadMods(); }); }));
+}
+
+
+/* ================= Beta / Bugs (relatórios do Programa Beta) ================= */
+const betaState = { status: 'open', cat: '' };
+const BETA_CATS = { physics: 'Física', crash: 'Jogo travou', visual: 'Visual', sound: 'Som', shop: 'Loja', other: 'Outro' };
+async function viewBeta() {
+  view().innerHTML = `<div class="page-head"><div><h2>Beta / Bugs</h2><p class="muted">Relatórios enviados pelos testadores (Ajustes → Programa Beta → Reportar bug). Ficam guardados por 120 dias. Veja docs/BETA-TESTERS.md.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" id="bgExport">⬇ Baixar JSON</button><button class="btn ghost sm" onclick="viewBeta()">Atualizar</button></div></div>
+    <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select id="bgStatus"><option value="open">Abertos</option><option value="resolved">Resolvidos</option><option value="all">Todos</option></select>
+      <select id="bgCat"><option value="">Todas as categorias</option>${Object.entries(BETA_CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+      <span class="muted small" id="bgCounts"></span></div>
+      <div id="bgList" style="margin-top:12px">${spinner()}</div></div>`;
+  $('#bgStatus').value = betaState.status;
+  $('#bgCat').value = betaState.cat;
+  $('#bgStatus').onchange = (e) => { betaState.status = e.target.value; loadBeta(); };
+  $('#bgCat').onchange = (e) => { betaState.cat = e.target.value; loadBeta(); };
+  $('#bgExport').onclick = (e) => busy(e.currentTarget, async () => {
+    const res = await fetch('/api/admin/feedback/export', { headers: { authorization: 'Bearer ' + token } });
+    if (!res.ok) throw new Error('Erro ' + res.status);
+    download('bloop-bugs-' + new Date().toISOString().slice(0, 10) + '.json', await res.text(), 'application/json');
+  });
+  loadBeta();
+}
+async function loadBeta() {
+  let d;
+  try { d = await api('GET', '/feedback?status=' + betaState.status + '&cat=' + encodeURIComponent(betaState.cat)); }
+  catch (e) { $('#bgList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!$('#bgList')) return;
+  $('#bgCounts').textContent = `${fmtN(d.counts.open)} abertos · ${fmtN(d.counts.resolved)} resolvidos`;
+  $('#bgList').innerHTML = d.items.length ? `<div class="table-wrap"><table><thead><tr><th>Quando</th><th>Categoria</th><th>Relato</th><th class="hide-m">Jogador / app</th><th></th></tr></thead><tbody>
+    ${d.items.map((r) => `<tr><td class="small">${fmtDate(r.t)}<div class="muted small">${esc(r.where)}</div></td>
+      <td class="small"><b>${esc(BETA_CATS[r.cat] || r.cat)}</b>${r.shot ? ' 📷' : ''}${r.errs ? `<div class="muted small">${r.errs} erro(s)</div>` : ''}</td>
+      <td class="small">${esc(r.text)}</td>
+      <td class="hide-m small">${esc(r.name || '—')}${r.handle ? ' @' + esc(r.handle) : ''}<div class="muted small">v${esc(r.v)} · ${esc(r.plat)}</div></td>
+      <td style="white-space:nowrap"><button class="btn ghost sm" data-open="${esc(r.key)}">Abrir</button>
+        <button class="btn ghost sm" data-res="${esc(r.key)}" data-to="${r.st === 'open' ? '1' : '0'}">${r.st === 'open' ? '✓ Resolver' : 'Reabrir'}</button></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty">Nenhum relatório aqui. 🎉</div>';
+  $$('#bgList [data-open]').forEach((b) => (b.onclick = () => busy(b, () => openBeta(b.dataset.open))));
+  $$('#bgList [data-res]').forEach((b) => (b.onclick = () => busy(b, async () => {
+    await api('POST', '/feedback/resolve', { key: b.dataset.res, resolved: b.dataset.to === '1' });
+    toast(b.dataset.to === '1' ? 'Marcado como resolvido' : 'Reaberto'); loadBeta();
+  })));
+}
+async function openBeta(key) {
+  const r = await api('GET', '/feedback/item?key=' + encodeURIComponent(key));
+  const ctx = r.ctx || {};
+  const m = modal(`<div class="modal-head"><h3>🐞 ${esc(BETA_CATS[r.category] || r.category)} · ${fmtDate(r.t)}</h3><button class="btn ghost sm" data-close>✕</button></div>
+    <p style="white-space:pre-wrap">${esc(r.text)}</p>
+    ${r.pii ? '<p class="muted small">⚠ Dados pessoais foram removidos automaticamente.</p>' : ''}
+    ${r.shot && /^data:image\/(jpeg|png|webp);base64,/.test(r.shot) ? `<img src="${esc(r.shot)}" alt="foto do jogo" style="max-width:100%;border-radius:10px;margin:8px 0" />` : ''}
+    <div class="table-wrap"><table><tbody>
+      <tr><th>Jogador</th><td>${esc(r.name || '—')} ${r.handle ? '@' + esc(r.handle) : ''}<div class="muted small mono">${esc(r.pid || '—')}</div></td></tr>
+      <tr><th>App</th><td>v${esc(ctx.version)} · ${esc(ctx.platform)} · qualidade ${esc(ctx.tier ?? '—')} · ${esc(ctx.lang)}</td></tr>
+      <tr><th>Tela</th><td>${esc(ctx.where)} · ${esc(ctx.viewport)} (tela ${esc(ctx.screen)}, dpr ${esc(ctx.dpr)})</td></tr>
+      <tr><th>Aparelho</th><td class="small mono">${esc(ctx.ua)}${ctx.mem ? ' · ' + esc(ctx.mem) + ' GB' : ''}${ctx.cores ? ' · ' + esc(ctx.cores) + ' núcleos' : ''}</td></tr>
+    </tbody></table></div>
+    <h4>Últimos erros (${(r.errors || []).length})</h4>
+    <pre class="small mono" style="max-height:220px;overflow:auto;white-space:pre-wrap;background:rgba(0,0,0,.3);padding:8px;border-radius:8px">${esc((r.errors || []).map((e) => `[${new Date(e.t).toLocaleTimeString('pt-BR')}] ${e.kind}: ${e.msg}${e.src ? ' @ ' + e.src : ''}`).join('\n') || '—')}</pre>
+    <label class="small muted">Nota interna</label><input id="bgNote" type="text" value="${esc(r.note || '')}" style="width:100%" />
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn sm" id="bgResolve">${r.status === 'open' ? '✓ Marcar resolvido' : 'Reabrir'}</button>
+      <button class="btn ghost sm" id="bgJson">⬇ JSON</button>
+      <button class="btn danger sm" id="bgDel">Apagar</button></div>`, 'wide');
+  $('#bgResolve', m.el).onclick = (e) => busy(e.currentTarget, async () => {
+    await api('POST', '/feedback/resolve', { key, resolved: r.status === 'open', note: $('#bgNote', m.el).value });
+    m.close(); toast('Salvo'); loadBeta();
+  });
+  $('#bgJson', m.el).onclick = () => download(key.replace(/:/g, '_') + '.json', JSON.stringify(r, null, 2), 'application/json');
+  $('#bgDel', m.el).onclick = async () => {
+    if (!(await ask('Apagar relatório?', 'Isso não pode ser desfeito.', 'Apagar', true))) return;
+    await api('POST', '/feedback/delete', { key }); m.close(); toast('Apagado'); loadBeta();
+  };
+}
+
+/* ================= Moderação (chat) ================= */
+const modState = { room: 'global' };
+const ROOMS = ['global', 'game-orbit', 'game-tubo', 'game-rally', 'game-tycoon'];
+async function viewModeration() {
+  view().innerHTML = `<div class="page-head"><div><h2>Moderação</h2><p class="muted">Chat kid-safe: denúncias, mensagens recentes, banir/silenciar jogadores e palavras extras do filtro.</p></div>
+      <button class="btn ghost sm" onclick="viewModeration()">Atualizar</button></div>
+    <div class="card"><div class="card-head"><h3>Denúncias</h3></div><div id="mdReports">${spinner()}</div></div>
+    <div class="card"><div class="card-head"><h3>Mensagens recentes</h3>
+      <select id="mdRoom">${ROOMS.map((r) => `<option ${r === modState.room ? 'selected' : ''}>${r}</option>`).join('')}</select></div><div id="mdRecent">${spinner()}</div></div>
+    <div class="card"><div class="card-head"><h3>Banidos e silenciados</h3></div><div id="mdBans">${spinner()}</div>
+      <div class="row" style="margin-top:12px;gap:8px;display:flex;flex-wrap:wrap"><input id="mdPid" type="text" placeholder="ID do jogador" style="flex:1;min-width:220px" />
+      <input id="mdMin" type="number" min="0" placeholder="minutos (0 = sempre)" style="width:170px" />
+      <button class="btn sm" id="mdMute">Silenciar</button><button class="btn danger sm" id="mdBan">Banir</button></div></div>
+    <div class="card"><div class="card-head"><h3>Palavras extras bloqueadas</h3></div>
+      <p class="muted small">Uma por linha. O filtro já cobre palavrões/insultos em pt/en/es, leetspeak, letras repetidas/separadas e dados pessoais.</p>
+      <textarea id="mdWords" rows="6" style="width:100%"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="mdSaveWords">Salvar palavras</button>
+      <input id="mdTest" type="text" placeholder="Testar uma mensagem..." style="flex:1;min-width:200px" /><button class="btn ghost sm" id="mdTestBtn">Testar</button></div>
+      <div id="mdTestOut" class="muted small" style="margin-top:6px"></div></div>
+    <div class="card"><div class="card-head"><h3>Casas &amp; @nomes</h3></div>
+      <p class="muted small">Procure um @nome para ver o jogador e a casa dele. Banir um nome impede qualquer pessoa de usá-lo.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="hmHandle" type="text" placeholder="@nome" style="flex:1;min-width:180px" />
+      <button class="btn sm" id="hmFind">Procurar</button></div>
+      <div id="hmOut" style="margin-top:10px"></div></div>`;
+  $('#mdRoom').onchange = (e) => { modState.room = e.target.value; loadRecent(); };
+  const act = (kind) => (e) => busy(e.currentTarget, async () => {
+    const pid = $('#mdPid').value.trim();
+    if (!pid) throw new Error('Informe o ID do jogador');
+    await api('POST', '/social/chat/' + kind, { pid, minutes: Number($('#mdMin').value || 0), purge: kind === 'ban' });
+    toast(kind === 'ban' ? 'Jogador banido do chat' : 'Jogador silenciado'); loadBans(); loadRecent();
+  });
+  $('#mdMute').onclick = act('mute');
+  $('#mdBan').onclick = act('ban');
+  $('#mdSaveWords').onclick = (e) => busy(e.currentTarget, async () => {
+    const words = $('#mdWords').value.split(/\n|,/).map((w) => w.trim()).filter(Boolean);
+    const r = await api('PUT', '/social/chat/words', { words });
+    $('#mdWords').value = r.words.join('\n'); toast('Palavras salvas (valem em até 5 min)');
+  });
+  $('#mdTestBtn').onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api('POST', '/social/chat/test', { text: $('#mdTest').value });
+    $('#mdTestOut').textContent = r.ok ? 'Passa como: ' + r.text : 'Recusada (' + r.reason + ')';
+  });
+  $('#hmFind').onclick = (e) => busy(e.currentTarget, () => homeLookup($('#hmHandle').value));
+  api('GET', '/social/chat/words').then((r) => { if ($('#mdWords')) $('#mdWords').value = r.words.join('\n'); }).catch(() => {});
+  loadReports(); loadRecent(); loadBans();
+}
+function pidCell(pid, name) {
+  return `<b>${esc(name || '—')}</b><div class="muted small mono" title="${esc(pid)}">${esc(String(pid).slice(0, 13))}…</div>`;
+}
+function fillPid(pid) { const i = $('#mdPid'); if (i) { i.value = pid; i.scrollIntoView({ behavior: 'smooth', block: 'center' }); i.focus(); } }
+async function loadReports() {
+  let d; try { d = await api('GET', '/social/reports'); } catch (e) { $('#mdReports').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!$('#mdReports')) return;
+  $('#mdReports').innerHTML = d.items.length ? `<div class="table-wrap"><table><thead><tr><th>Quando</th><th>Denunciado</th><th>Mensagem</th><th class="hide-m">Motivo</th><th></th></tr></thead><tbody>
+    ${d.items.map((r) => `<tr><td class="small">${fmtDate(r.t)}<div class="muted small">${esc(r.room)}</div></td><td>${pidCell(r.pid, r.name)}</td><td class="small">${esc(r.text)}</td><td class="hide-m small">${esc(r.reason)}</td>
+      <td style="white-space:nowrap"><button class="btn ghost sm" data-pick="${esc(r.pid)}">Agir</button> <button class="btn ghost sm" data-del="${esc(r.key)}">Arquivar</button></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty">Nenhuma denúncia. Ótimo sinal!</div>';
+  $$('#mdReports [data-pick]').forEach((b) => (b.onclick = () => fillPid(b.dataset.pick)));
+  $$('#mdReports [data-del]').forEach((b) => (b.onclick = () => busy(b, async () => { await api('DELETE', '/social/reports/' + encodeURIComponent(b.dataset.del)); loadReports(); })));
+}
+async function loadRecent() {
+  const room = modState.room;
+  let d; try { d = await api('GET', '/social/chat/recent?room=' + encodeURIComponent(room)); } catch (e) { $('#mdRecent').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!$('#mdRecent')) return;
+  $('#mdRecent').innerHTML = `<p class="muted small">${fmtN(d.online)} online agora em ${esc(room)}</p>` + (d.msgs.length ? `<div class="table-wrap"><table><tbody>
+    ${d.msgs.slice().reverse().map((m) => `<tr><td class="small">${fmtDate(m.t)}</td><td>${pidCell(m.pid, m.name)}</td><td>${m.q ? '<span class="pill">atalho: ' + esc(m.q) + '</span>' : esc(m.text)}</td>
+      <td style="white-space:nowrap"><button class="btn ghost sm" data-pick="${esc(m.pid)}">Agir</button> <button class="btn danger sm" data-rm="${esc(m.id)}">Apagar</button></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty">Sem mensagens nesta sala.</div>');
+  $$('#mdRecent [data-pick]').forEach((b) => (b.onclick = () => fillPid(b.dataset.pick)));
+  $$('#mdRecent [data-rm]').forEach((b) => (b.onclick = () => busy(b, async () => { await api('POST', '/social/chat/delete', { room, ids: [b.dataset.rm] }); loadRecent(); })));
+}
+async function loadBans() {
+  let d; try { d = await api('GET', '/social/chat/bans'); } catch (e) { $('#mdBans').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!$('#mdBans')) return;
+  const rows = [...d.bans.map((b) => ({ ...b, kind: 'Banido' })), ...d.mutes.map((b) => ({ ...b, kind: 'Silenciado' }))];
+  $('#mdBans').innerHTML = rows.length ? rows.map((b) => `<div class="pill" style="margin:3px;display:inline-flex;gap:6px;align-items:center">${b.kind}: <span class="mono">${esc(b.pid.slice(0, 13))}…</span>
+      <span class="muted small">${b.until ? 'até ' + fmtDate(b.until) : 'sem prazo'}</span><button class="btn ghost sm" style="padding:2px 8px" data-unban="${esc(b.pid)}">liberar</button></div>`).join('')
+    : '<span class="muted small">Ninguém banido ou silenciado.</span>';
+  $$('#mdBans [data-unban]').forEach((b) => (b.onclick = () => busy(b, async () => { await api('POST', '/social/chat/unban', { pid: b.dataset.unban }); toast('Liberado'); loadBans(); })));
+}
+
+/* ================= Casas & @nomes (dentro de Moderação) ================= */
+const homeApiA = (method, path, body) => fetch('/api/admin/home' + path, {
+  method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: body === undefined ? undefined : JSON.stringify(body),
+}).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'Erro ' + r.status); return d; });
+async function homeLookup(raw) {
+  const h = String(raw || '').trim().replace(/^@+/, '').toLowerCase();
+  if (!h) throw new Error('Digite um @nome');
+  const out = $('#hmOut');
+  let d;
+  try { d = await homeApiA('GET', '/handle?h=' + encodeURIComponent(h)); } catch (e) { out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (d.banned) { out.innerHTML = `<div class="pill">@${esc(h)} está banido</div>`; return; }
+  const home = await homeApiA('GET', '/home?id=' + encodeURIComponent(d.id)).catch(() => null);
+  const messN = home?.mess?.mess?.length ?? 0;
+  out.innerHTML = `<div><b>@${esc(d.handle)}</b> — ${esc(d.profile?.name || '—')} <span class="muted small mono">${esc(d.id)}</span>
+      <div class="muted small">nome escolhido em ${d.at ? fmtDate(d.at) : '—'} · sujeira: ${messN} itens · festa agora: ${home?.party?.members?.length ?? 0} pessoa(s)</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><input id="hmNew" type="text" placeholder="novo @nome" style="min-width:160px" />
+      <button class="btn sm" id="hmRename">Renomear</button><button class="btn danger sm" id="hmBan">Banir este @nome</button>
+      <button class="btn ghost sm" id="hmClear">Limpar sujeira</button><button class="btn ghost sm" id="hmPid">Usar ID na moderação</button></div>
+    <details><summary class="small">JSON da casa</summary><pre class="small mono" style="white-space:pre-wrap;max-height:320px;overflow:auto">${esc(JSON.stringify(home?.home ?? null, null, 2))}</pre></details>`;
+  $('#hmRename').onclick = (e) => busy(e.currentTarget, async () => { const r = await homeApiA('POST', '/handle/rename', { id: d.id, handle: $('#hmNew').value }); toast('Agora é @' + r.handle); homeLookup(r.handle); });
+  $('#hmBan').onclick = (e) => busy(e.currentTarget, async () => { if (!confirm('Banir @' + h + '? O jogador terá que escolher outro nome.')) return; await homeApiA('POST', '/handle/ban', { handle: h }); toast('@nome banido'); homeLookup(h); });
+  $('#hmClear').onclick = (e) => busy(e.currentTarget, async () => { await homeApiA('POST', '/home/clear-mess', { id: d.id }); toast('Sujeira limpa'); homeLookup(h); });
+  $('#hmPid').onclick = () => fillPid(d.id);
+}
+
+/* ================= Campeonatos ================= */
+const CH_GAMES = { orbit: 'Bloop Orbit', tubo: 'Tubo', rally: 'Rally', tycoon: 'Tycoon' };
+const CH_STATUS = { signup: 'Inscrições', live: 'Ao vivo', done: 'Encerrado', cancelled: 'Cancelado' };
+async function viewChamps() {
+  const sel = (i, v) => `<select data-g="${i}">${Object.entries(CH_GAMES).map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  view().innerHTML = `<div class="page-head"><div><h2>Campeonatos</h2><p class="muted">Regulares a cada 3 h (automáticos) + especiais criados aqui. Inscrição com Fichas de Campeonato (não compráveis); prêmio em moedas bancado pelo jogo.</p></div>
+      <button class="btn ghost sm" onclick="viewChamps()">Atualizar</button></div>
+    <div class="card"><div class="card-head"><h3>Criar campeonato especial</h3></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+        <label class="field">Nome<input id="chName" type="text" maxlength="40" placeholder="Copa das Férias" /></label>
+        <label class="field">Começa em<input id="chStart" type="datetime-local" /></label>
+        <label class="field">Minutos por rodada<input id="chMin" type="number" min="5" value="30" /></label>
+        <label class="field">Prêmio base (moedas)<input id="chBase" type="number" min="0" value="1000" /></label>
+        <label class="field">+ moedas por inscrito<input id="chPer" type="number" min="0" value="100" /></label>
+        <label class="field">Fichas para entrar<input id="chEntry" type="number" min="1" max="5" value="1" /></label>
+        <label class="field">Rodada 1 (classificatória)${sel(0, 'orbit')}</label>
+        <label class="field">Rodada 2 (semifinal)${sel(1, 'tubo')}</label>
+        <label class="field">Rodada 3 (final)${sel(2, 'rally')}</label>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="chCreate">Criar</button></div></div>
+    <div class="card"><div class="card-head"><h3>Agenda</h3><label class="switch"><input type="checkbox" id="chRegular" /><span class="track"></span>Pausar campeonatos regulares</label></div><div id="chList">${spinner()}</div></div>`;
+  const d0 = new Date(Date.now() + 2 * 3600_000); d0.setMinutes(0, 0, 0);
+  $('#chStart').value = toLocalInput(d0.getTime());
+  $('#chCreate').onclick = (e) => busy(e.currentTarget, async () => {
+    const games = $$('[data-g]').map((s) => s.value);
+    await api('POST', '/social/champs', { name: $('#chName').value, games, startAt: fromLocalInput($('#chStart').value), roundMinutes: Number($('#chMin').value), prizeBase: Number($('#chBase').value), prizePer: Number($('#chPer').value), entry: Number($('#chEntry').value) });
+    toast('Campeonato criado'); viewChamps();
+  });
+  let d; try { d = await api('GET', '/social/champs'); } catch (e) { $('#chList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!$('#chList')) return;
+  $('#chRegular').checked = d.regularOff;
+  $('#chRegular').onchange = (e) => api('POST', '/social/champs/regular', { off: e.target.checked }).then(() => { toast('Salvo'); viewChamps(); }).catch((err) => toast(err.message, 'bad'));
+  $('#chList').innerHTML = d.items.length ? `<div class="table-wrap"><table><thead><tr><th>Nome</th><th>Início</th><th>Rodadas</th><th>Inscritos</th><th>Prêmio</th><th>Status</th><th></th></tr></thead><tbody>
+    ${d.items.map((c) => `<tr><td><b>${esc(c.name)}</b>${c.special ? ' <span class="pill">especial</span>' : ''}<div class="muted small mono">${esc(c.id)}</div></td>
+      <td class="small">${fmtDate(c.rounds[0].start)}</td><td class="small">${c.rounds.map((r) => CH_GAMES[r.game] || r.game).join(' → ')}</td>
+      <td>${fmtN(c.signups)}</td><td>${fmtN(c.prize)}</td>
+      <td class="small">${CH_STATUS[c.status]}${c.status === 'live' ? ' (rodada ' + (c.round + 1) + ')' : ''}${c.results && c.results[0] ? '<div class="muted small">1º ' + esc(c.results[0].name) + '</div>' : ''}${c.cancelReason ? '<div class="muted small">' + esc(c.cancelReason) + '</div>' : ''}</td>
+      <td>${c.status === 'signup' || c.status === 'live' ? `<button class="btn danger sm" data-cancel="${esc(c.id)}">Cancelar</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div><p class="muted small">Cancelar devolve as fichas a todos os inscritos (eles resgatam no jogo).</p>` : '<div class="empty">Nada agendado.</div>';
+  $$('#chList [data-cancel]').forEach((b) => (b.onclick = async () => {
+    if (!(await ask('Cancelar campeonato?', 'As fichas serão devolvidas a todos os inscritos.', 'Cancelar campeonato', true))) return;
+    busy(b, async () => { await api('POST', '/social/champs/' + b.dataset.cancel + '/cancel', {}); toast('Cancelado'); viewChamps(); });
+  }));
+}
+
+/* ================= Ranking ================= */
+const rankState = { scope: 'all' };
+async function viewRanking() {
+  view().innerHTML = `<div class="page-head"><div><h2>🏆 Ranking</h2><p class="muted">Placar global do jogo. Remova quem trapaceou (e bloqueie novos envios, se quiser).</p></div>
+      <button class="btn ghost sm" onclick="viewRanking()">↻ Atualizar</button></div>
+    <div class="card"><div class="card-head"><h3 id="rkTitle">Placar</h3>
+      <div class="seg" id="rkScope"><button data-s="all" class="${rankState.scope === 'all' ? 'on' : ''}">Geral</button><button data-s="week" class="${rankState.scope === 'week' ? 'on' : ''}">Semana</button></div></div>
+      <div id="rkList">${spinner()}</div></div>
+    <div class="card"><div class="card-head"><h3>🚫 Bloqueados</h3></div><div id="rkBanned" class="muted small">—</div></div>`;
+  $$('#rkScope button').forEach((b) => (b.onclick = () => { rankState.scope = b.dataset.s; viewRanking(); }));
+  let d;
+  try { d = await api('GET', '/leaderboard?scope=' + rankState.scope); } catch (e) { $('#rkList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!$('#rkList')) return;
+  $('#rkTitle').textContent = rankState.scope === 'week' ? 'Semana ' + d.week : 'Todos os tempos';
+  const medal = (i) => ['🥇', '🥈', '🥉'][i] || (i + 1) + 'º';
+  $('#rkList').innerHTML = d.entries.length
+    ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Nome</th><th>Pontos</th><th class="hide-m">Skin</th><th class="hide-m">Quando</th><th></th></tr></thead><tbody>
+      ${d.entries.map((e, i) => `<tr><td>${medal(i)}</td><td><b>${esc(e.name)}</b><div class="muted small mono">${esc(e.id.slice(0, 8))}…</div></td><td><b>${fmtN(e.score)}</b></td>
+        <td class="hide-m small">${esc(NAMES['s:' + e.skin] || e.skin)}</td><td class="hide-m small">${fmtDate(e.t)}</td>
+        <td><button class="btn danger sm" data-rm="${esc(e.id)}" data-name="${esc(e.name)}">Remover</button></td></tr>`).join('')}
+      </tbody></table></div><p class="muted small">${fmtN(d.entries.length)} no placar (máx. 200; o jogo mostra o top 100).</p>`
+    : '<div class="empty"><div>🌌</div>Ninguém no placar ainda.</div>';
+  $$('#rkList [data-rm]').forEach((b) => (b.onclick = () => {
+    const m = modal(`<div class="modal-head"><h3>Remover do ranking?</h3><button class="x" data-close>✕</button></div>
+      <p class="muted">Remove <b>${esc(b.dataset.name)}</b> do placar geral e da semana atual.</p>
+      <label class="switch"><input type="checkbox" id="rkBan" checked /><span class="track"></span>Bloquear novos envios deste jogador (trapaça)</label>
+      <div class="modal-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn danger" id="rkOk">Remover</button></div>`, 'sm');
+    $('#rkOk', m.el).onclick = (e) => busy(e.currentTarget, async () => {
+      const r = await api('DELETE', '/leaderboard/' + encodeURIComponent(b.dataset.rm) + ($('#rkBan', m.el).checked ? '?ban=1' : ''));
+      m.close(); toast(r.removed ? 'Removido do ranking' : 'Já não estava no ranking'); viewRanking();
+    });
+  }));
+  $('#rkBanned').innerHTML = d.banned.length
+    ? d.banned.map((id) => `<span class="pill" style="margin:3px">${esc(id.slice(0, 8))}… <button class="btn ghost sm" style="padding:2px 8px" data-unban="${esc(id)}">desbloquear</button></span>`).join('')
+    : 'Nenhum jogador bloqueado.';
+  $$('#rkBanned [data-unban]').forEach((b) => (b.onclick = () => busy(b, async () => { await api('POST', '/leaderboard/unban/' + encodeURIComponent(b.dataset.unban)); toast('Desbloqueado'); viewRanking(); })));
+}
+
+/* ================= Painel ================= */
+async function viewDash() {
+  view().innerHTML = `<div class="page-head"><div><h2>Olá! 👋</h2><p class="muted">Resumo do seu jogo agora.</p></div><button class="btn ghost sm" onclick="viewDash()">↻ Atualizar</button></div><div id="dashBody">${spinner()}</div>`;
+  let s;
+  try { s = await api('GET', '/stats'); } catch (e) { $('#dashBody').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+  const stat = (ic, label, v, glow) => `<div class="stat" style="--glow:${glow}"><div class="l">${ic} ${label}</div><div class="v">${fmtN(v)}</div></div>`;
+  const plats = Object.entries(s.platforms || {}).map(([k, v]) => `<span class="pill info">${esc(k === 'android' ? '🤖 Android' : k === 'web' ? '🌐 Web' : k)}: ${fmtN(v)}</span>`).join(' ') || '<span class="muted">—</span>';
+  $('#dashBody').innerHTML = `
+    <div class="stats">
+      ${stat('👥', 'Jogadores', s.players, 'rgba(139,92,246,.35)')}
+      ${stat('🔥', 'Ativos 24h', s.active24h, 'rgba(255,79,216,.35)')}
+      ${stat('📅', 'Ativos 7 dias', s.active7d, 'rgba(34,225,255,.3)')}
+      ${stat('🌱', 'Novos 7 dias', s.new7d, 'rgba(62,230,154,.3)')}
+      ${stat('🔑', 'Códigos ativos', s.activeCodes, 'rgba(255,216,77,.3)')}
+      ${stat('✅', 'Resgates', s.redemptions, 'rgba(62,230,154,.3)')}
+      ${stat('🎬', 'Desafios ativos', s.activeChallenges, 'rgba(255,79,216,.3)')}
+      ${stat('🎁', 'Presentes ativos', s.gifts, 'rgba(139,92,246,.35)')}
+      ${stat('💳', 'Compras 30 dias*', s.purchases30d, 'rgba(255,216,77,.3)')}
+      ${stat('👛', 'Pagantes 30 dias*', s.payers30d, 'rgba(255,79,216,.3)')}
+      ${stat('⭐', 'Assinantes do Clube', s.subscribers, 'rgba(34,225,255,.3)')}
+      ${stat('🚫', 'Banidos', s.banned, 'rgba(255,90,122,.3)')}
+    </div>
+    <p class="muted small" style="margin:-8px 0 16px">* compras reportadas pelo app, ainda não verificadas no Google Play. ${s.season === null ? 'Temporada do passe: nenhuma ativa agora.' : 'Temporada do passe atual: ' + (s.season + 1) + '.'}</p>
+    <div class="card"><div class="card-head"><h3>⚡ Ações rápidas</h3></div>
+      <div class="quick">
+        <button onclick="openGiftModal({type:'all'})"><span>🎁</span><b>Presente para todos</b><span class="muted small" style="font-size:.85rem">Moedas, gemas, skins…</span></button>
+        <button onclick="go('codes')"><span>🔑</span><b>Criar código</b><span class="muted small" style="font-size:.85rem">Personalizado ou em lote</span></button>
+        <button onclick="go('challenges')"><span>🎬</span><b>Novo desafio</b><span class="muted small" style="font-size:.85rem">"Assista o vídeo e ganhe"</span></button>
+        <button onclick="go('players')"><span>👥</span><b>Ver jogadores</b><span class="muted small" style="font-size:.85rem">Buscar e presentear</span></button>
+        <button onclick="go('payments')"><span>💳</span><b>Pagamentos</b><span class="muted small" style="font-size:.85rem">Quem está pagando</span></button>
+      </div></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card" style="margin:0"><div class="card-head"><h3>🏆 Maiores recordes</h3></div>
+        ${s.top && s.top.length ? `<ul class="toplist">${s.top.map((p, i) => `<li><span>${['🥇', '🥈', '🥉', '4º', '5º'][i]} ${esc(p.name)}</span><b>${fmtN(p.best)}</b></li>`).join('')}</ul>` : '<div class="empty"><div>🌌</div>Nenhum jogador ainda</div>'}</div>
+      <div class="card" style="margin:0"><div class="card-head"><h3>📱 Plataformas</h3></div><div class="ch-meta">${plats}</div>
+        <p class="muted small" style="margin-top:14px">Códigos criados: <b>${fmtN(s.codes)}</b> · Desafios: <b>${fmtN(s.challenges)}</b></p></div>
+    </div>`;
+}
+
+/* ================= Jogadores ================= */
+const FILTER_OPTS = [['all', 'Todos'], ['active1', 'Ativos 24 h'], ['active7', 'Ativos 7 dias'], ['active30', 'Ativos 30 dias'], ['subs', '⭐ Assinantes do Clube'], ['payers', '💳 Já compraram'], ['beta', '🐞 Beta testers'], ['mod', '🛡️ Moderadores'], ['vip', '💎 VIP'], ['tester', '🧪 Testers internos'], ['creator', '🎬 Criadores'], ['banned', '🚫 Banidos']];
+const FLAG_LABEL = { beta: '🐞 Beta tester', mod: '🛡️ Moderador', vip: '💎 VIP', tester: '🧪 Tester interno', creator: '🎬 Criador de conteúdo' };
+const filterSelect = (id, val) => `<select id="${id}">${FILTER_OPTS.map(([v, l]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+const platLabel = (p) => (p === 'android' ? '🤖 Android' : p === 'web' ? '🌐 Web' : esc(p || '—'));
+function playerBadges(p) {
+  const now = Date.now();
+  const out = [];
+  if (p.banned) out.push('<span class="pill off">🚫 banido</span>');
+  if (p.clubUntil > now) out.push(`<span class="pill pink" title="Clube até ${fmtDay(p.clubUntil)}">⭐ Clube</span>`);
+  if (p.purchases) out.push(`<span class="pill warn">💳 ${fmtN(p.purchases)}</span>`);
+  for (const f of p.flags || []) out.push(`<span class="pill info">${esc((FLAG_LABEL[f] || f).split(' ')[0])} ${esc(f)}</span>`);
+  return out.join(' ') || '<span class="muted small">—</span>';
+}
+async function viewPlayers() {
+  view().innerHTML = `
+    <div class="page-head"><div><h2>👥 Jogadores</h2><p class="muted">Busque, abra o perfil ou marque vários para enviar um presente.</p></div>
+      <button class="btn" onclick="openGiftModal()">🎁 Enviar presente</button></div>
+    <div class="card">
+      <div class="row" style="margin-bottom:14px">
+        <label class="field" style="flex:2 1 220px">Buscar<input type="search" id="pq" placeholder="@nome, apelido ou começo do ID…" value="${esc(players.q)}" autocomplete="off" /></label>
+        <label class="field">Mostrar${filterSelect('pfilter', players.filter)}</label>
+        <label class="field">Ordenar<select id="psort">
+          <option value="lastSeen">Último acesso</option><option value="created">Mais novos</option><option value="coins">Moedas</option><option value="gems">Gemas</option><option value="purchases">Compras</option><option value="best">Recorde</option><option value="name">Apelido</option></select></label>
+      </div>
+      <div id="plist">${spinner()}</div>
+    </div>
+    <div id="pbar"></div>`;
+  $('#psort').value = players.sort;
+  let t;
+  $('#pq').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { players.q = e.target.value; players.page = 1; loadPlayers(); }, 300); });
+  $('#pfilter').addEventListener('change', (e) => { players.filter = e.target.value; players.page = 1; loadPlayers(); });
+  $('#psort').addEventListener('change', (e) => { players.sort = e.target.value; players.page = 1; loadPlayers(); });
+  loadPlayers();
+}
+async function loadPlayers() {
+  const qs = new URLSearchParams({ q: players.q, filter: players.filter, sort: players.sort, page: players.page, size: players.size });
+  try { players.data = await api('GET', '/players?' + qs); } catch (e) { if ($('#plist')) $('#plist').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  renderPlayers();
+}
+function renderPlayers() {
+  const d = players.data;
+  if (!$('#plist') || !d) return;
+  if (!d.items.length) {
+    $('#plist').innerHTML = `<div class="empty"><div>🌌</div>${players.q || players.filter !== 'all' ? 'Nenhum jogador encontrado.' : 'Ainda não há jogadores. Eles aparecem aqui quando abrem o jogo conectado à internet.'}</div>`;
+  } else {
+    const allSel = d.items.every((p) => players.selected.has(p.id));
+    const pages = Math.max(1, Math.ceil(d.total / d.size));
+    $('#plist').innerHTML = `<div class="row" style="margin:-4px 0 10px;gap:8px;align-items:center"><span class="muted small" style="flex:1 1 auto">${fmtN(d.total)} jogador${d.total === 1 ? '' : 'es'}${players.q || players.filter !== 'all' ? ' neste filtro' : ''}</span>
+        <button class="btn ghost sm" style="flex:0 0 auto" id="pselall">☑ Marcar todos do filtro (${fmtN(d.total)})</button></div>
+      <div class="table-wrap"><table class="ptable">
+      <thead><tr><th><input type="checkbox" class="ck" id="pall" ${allSel ? 'checked' : ''} title="Marcar a página" /></th><th>@ / Apelido</th><th class="hide-m">Criado em</th><th class="hide-m">Último acesso</th><th class="hide-m">Plataforma</th><th class="hide-m">🪙 / 💎</th><th>Status</th></tr></thead>
+      <tbody>${d.items.map((p) => `<tr class="${players.selected.has(p.id) ? 'sel' : ''}">
+        <td><input type="checkbox" class="ck" data-pid="${esc(p.id)}" ${players.selected.has(p.id) ? 'checked' : ''} aria-label="Selecionar ${esc(p.name)}" /></td>
+        <td class="clickable" data-open="${esc(p.id)}"><b>${p.handle ? '@' + esc(p.handle) : '<span class="muted">sem @</span>'}</b><div class="small">${esc(p.name)} <span class="muted mono">· ${esc(p.id.slice(0, 8))}</span></div>
+          <div class="muted small mobile-only">${ago(p.lastSeen)} · ${platLabel(p.platform)} · 🪙 ${fmtN(p.coins)} 💎 ${fmtN(p.gems)}</div></td>
+        <td class="hide-m small">${fmtDay(p.created)}</td>
+        <td class="hide-m small">${ago(p.lastSeen)}</td>
+        <td class="hide-m small">${platLabel(p.platform)}</td>
+        <td class="hide-m small">🪙 ${fmtN(p.coins)}<br>💎 ${fmtN(p.gems)}</td>
+        <td class="small">${playerBadges(p)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="pager"><span class="muted small">página ${d.page} de ${pages}</span>
+        <span class="row tight" style="flex:0 0 auto;gap:8px"><button class="btn ghost sm" id="pprev" ${d.page <= 1 ? 'disabled' : ''}>← Anterior</button><button class="btn ghost sm" id="pnext" ${d.page >= pages ? 'disabled' : ''}>Próxima →</button></span></div>`;
+    $('#pall').onchange = (e) => { d.items.forEach((p) => (e.target.checked ? players.selected.add(p.id) : players.selected.delete(p.id))); renderPlayers(); };
+    $$('#plist [data-pid]').forEach((c) => (c.onchange = () => { c.checked ? players.selected.add(c.dataset.pid) : players.selected.delete(c.dataset.pid); renderPlayers(); }));
+    $$('#plist [data-open]').forEach((c) => (c.onclick = () => openPlayer(c.dataset.open)));
+    $('#pprev').onclick = () => { players.page--; loadPlayers(); };
+    $('#pnext').onclick = () => { players.page++; loadPlayers(); };
+    $('#pselall').onclick = (e) => busy(e.currentTarget, async () => {
+      const r = await api('GET', '/players?' + new URLSearchParams({ q: players.q, filter: players.filter, ids: 1 }));
+      r.ids.forEach((id) => players.selected.add(id));
+      toast(`☑ ${fmtN(r.ids.length)} marcados`);
+      renderPlayers();
+    });
+  }
+  const n = players.selected.size;
+  $('#pbar').innerHTML = n ? `<div class="actionbar"><b>✅ ${fmtN(n)} selecionado${n > 1 ? 's' : ''}</b><span class="row tight" style="flex:0 0 auto;gap:8px">
+    <button class="btn sm" style="background:rgba(255,255,255,.2);color:#fff" id="pclear">Limpar</button><button class="btn sm" id="pgift">🎁 Enviar presente</button></span></div>` : '';
+  if (n) {
+    $('#pclear').onclick = () => { players.selected.clear(); renderPlayers(); };
+    $('#pgift').onclick = () => openGiftModal({ type: 'players' });
+  }
+}
+const giftState = (g) => (g.claimed ? `<span class="pill on">✅ pego ${g.claimed > 0 ? fmtDate(g.claimed) : ''}</span>` : g.seen ? `<span class="pill info">📬 entregue ${fmtDate(g.seen)}</span>` : '<span class="pill warn">⏳ ainda não abriu o jogo</span>');
+async function openPlayer(id) {
+  const m = modal(`<div class="modal-head"><h3>👤 Jogador</h3><button class="x" data-close>✕</button></div><div id="pd">${spinner()}</div>`, 'wide');
+  const render = async () => {
+    let d;
+    try { d = await api('GET', '/players/' + encodeURIComponent(id)); } catch (e) { $('#pd', m.el).innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    const p = d.player;
+    const now = Date.now();
+    const flags = p.flags || [];
+    $('#pd', m.el).innerHTML = `
+      <div class="phead"><div class="avatar">${esc((p.name || '?').slice(0, 1).toUpperCase())}</div>
+        <div><div class="big">${d.handle ? '@' + esc(d.handle) : '<span class="muted">sem @nome</span>'}</div><div>${esc(p.name)}</div>
+          <div class="ch-meta" style="margin-top:6px">${playerBadges({ ...p, flags, banned: !!p.banned, clubUntil: p.clubUntil || 0, purchases: p.purchases || 0 })}</div></div></div>
+      ${p.banned ? `<div class="notice bad">🚫 Banido em ${fmtDate(p.banned.t)} — ${esc(p.banned.reason)}</div>` : ''}
+      <dl class="kv" style="margin-top:14px">
+        <dt>ID</dt><dd class="mono small">${esc(p.id)} <button class="btn ghost sm icon" id="cpid" title="Copiar ID">📋</button></dd>
+        <dt>Criado em</dt><dd>${fmtDate(p.created)}</dd>
+        <dt>Último acesso</dt><dd>${fmtDate(p.lastSeen)} (${ago(p.lastSeen)})</dd>
+        <dt>Plataforma</dt><dd>${platLabel(p.platform)} ${esc(p.version)}</dd>
+        <dt>Moedas / Gemas</dt><dd>🪙 ${fmtN(p.coins)} · 💎 ${fmtN(p.gems)} <span class="muted small">(último sync do app)</span></dd>
+        <dt>Recorde / Partidas</dt><dd>${fmtN(p.best)} · ${fmtN(p.runs)}</dd>
+        <dt>Clube Bloop</dt><dd>${p.clubUntil > now ? '⭐ ativo até ' + fmtDate(p.clubUntil) : p.clubUntil ? 'acabou em ' + fmtDay(p.clubUntil) : '—'}</dd>
+        <dt>Passe premium</dt><dd>${p.passSeason !== undefined && p.passSeason !== null ? 'dado pelo painel: temporada ' + (p.passSeason + 1) : '—'}</dd>
+        <dt>Chat / ranking</dt><dd>${d.chatBan ? '🚫 banido do chat ' : ''}${d.lbBanned ? '🚫 bloqueado no ranking' : ''}${!d.chatBan && !d.lbBanned ? 'normal' : ''}</dd>
+      </dl>
+      <div class="sect-title" style="margin-top:18px">⚡ Ações</div>
+      <div class="actions-grid">
+        <button class="btn" id="pa-gift">🎁 Dar moedas / itens / passe / Clube</button>
+        <button class="btn ghost" id="pa-handle" ${d.handle ? '' : 'disabled'}>↺ Resetar @nome</button>
+        ${p.banned ? '<button class="btn cyan" id="pa-unban">✅ Desbanir</button>' : '<button class="btn danger" id="pa-ban">🚫 Banir</button>'}
+      </div>
+      <div class="sect-title" style="margin-top:18px">🏷️ Permissões e selos</div>
+      <div class="chips" id="pa-flags">${d.flagsAvailable.map((f) => `<label class="chip ${flags.includes(f) ? 'on' : ''}"><input type="checkbox" value="${esc(f)}" ${flags.includes(f) ? 'checked' : ''} />${esc(FLAG_LABEL[f] || f)}</label>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><label class="field" style="flex:3 1 220px">📝 Notas internas<input type="text" id="pa-notes" maxlength="500" value="${esc(p.notes || '')}" placeholder="só você vê" /></label>
+        <button class="btn ghost" id="pa-save" style="flex:0 0 auto">💾 Salvar selos e notas</button></div>
+      <div class="sect-title" style="margin-top:20px">💳 Compras (${fmtN(d.purchases.length)}) <span class="pill warn">reportado pelo app (não verificado)</span></div>
+      ${d.purchases.length ? `<div class="table-wrap"><table><thead><tr><th>Quando</th><th>Produto</th><th>Preço</th><th class="hide-m">Pedido</th><th>Status</th></tr></thead><tbody>
+        ${d.purchases.map((x) => `<tr><td class="small">${fmtDate(x.t)}</td><td>${esc(prodName(x.product))}</td><td class="small">${esc(x.price)}</td><td class="hide-m small mono">${esc(x.orderId || '—')}</td><td>${purchaseStatus(x)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhuma compra reportada.</p>'}
+      <div class="sect-title" style="margin-top:20px">🎁 Presentes (${fmtN(d.gifts.length)})</div>
+      ${d.gifts.length ? `<div class="table-wrap"><table><thead><tr><th>Presente</th><th class="hide-m">Enviado</th><th>Status</th></tr></thead><tbody>
+        ${d.gifts.map((g) => `<tr><td><b>${esc(g.title)}</b><div class="muted small">${esc(g.summary)}</div></td><td class="hide-m small">${g.sentAt ? fmtDate(g.sentAt) : '—'}</td><td>${giftState(g)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum presente.</p>'}
+      <div class="sect-title" style="margin-top:20px">🔑 Códigos resgatados (${fmtN(d.codes.length)})</div>
+      ${d.codes.length ? `<div class="table-wrap"><table><thead><tr><th>Código</th><th>Vezes</th><th>Quando</th></tr></thead><tbody>
+        ${d.codes.map((c) => `<tr><td><b class="mono">${esc(c.code)}</b><div class="muted small">${esc(c.summary)}</div></td><td>${fmtN(c.n)}</td><td class="small">${fmtDate(c.last)}</td></tr>`).join('')}</tbody></table></div>` : (p.redeemed.length ? p.redeemed.map((c) => `<span class="pill">${esc(c)}</span>`).join(' ') : '<p class="muted small">Nenhum.</p>')}
+      <div class="modal-foot"><button class="btn ghost" data-close2>Fechar</button></div>`;
+    $('[data-close2]', m.el).onclick = m.close;
+    $('#cpid', m.el).onclick = () => copy(p.id, 'ID copiado');
+    $('#pa-gift', m.el).onclick = () => openGiftModal({ type: 'players', ids: [p.id], label: (d.handle ? '@' + d.handle : p.name) });
+    $('#pa-flags', m.el).addEventListener('change', (e) => e.target.closest('.chip').classList.toggle('on', e.target.checked));
+    $('#pa-save', m.el).onclick = (e) => busy(e.currentTarget, async () => {
+      const fl = $$('#pa-flags input:checked', m.el).map((i) => i.value);
+      await api('POST', `/players/${encodeURIComponent(p.id)}/flags`, { flags: fl });
+      await api('POST', `/players/${encodeURIComponent(p.id)}/notes`, { notes: $('#pa-notes', m.el).value });
+      toast('💾 Selos e notas salvos'); render(); if (currentTab === 'players') loadPlayers();
+    });
+    const hb = $('#pa-handle', m.el);
+    if (hb) hb.onclick = async () => {
+      if (!(await ask('Resetar @nome?', `O @${d.handle} fica livre e o jogador escolhe outro no jogo (sem esperar 30 dias).`, 'Resetar', true))) return;
+      await busy(hb, () => api('POST', `/players/${encodeURIComponent(p.id)}/reset-handle`)); toast('@nome liberado'); render();
+    };
+    const bb = $('#pa-ban', m.el);
+    if (bb) bb.onclick = async () => {
+      const reason = prompt('Motivo do banimento (aparece só aqui no painel):', 'trapaça');
+      if (reason === null) return;
+      await busy(bb, () => api('POST', `/players/${encodeURIComponent(p.id)}/ban`, { reason })); toast('🚫 Jogador banido'); render(); if (currentTab === 'players') loadPlayers();
+    };
+    const ub = $('#pa-unban', m.el);
+    if (ub) ub.onclick = async () => { await busy(ub, () => api('POST', `/players/${encodeURIComponent(p.id)}/unban`)); toast('✅ Desbanido'); render(); if (currentTab === 'players') loadPlayers(); };
+  };
+  render();
+}
+
+/* ================= Presentes ================= */
+/** Escolher destinatários: busca + filtro + checkboxes (usa players.selected). */
+function recipientPicker(host, onChange) {
+  const st = { q: '', filter: 'all', page: 1, data: null };
+  host.innerHTML = `<div class="row" style="margin-bottom:8px"><label class="field" style="flex:2 1 180px">Buscar<input type="search" data-r="q" placeholder="@nome, apelido ou ID" autocomplete="off" /></label>
+      <label class="field">Filtro${filterSelect('rfilter' + (++peSeq), 'all').replace('<select', '<select data-r="filter"')}</label></div>
+    <div class="row" style="gap:8px;margin-bottom:8px"><button type="button" class="btn ghost sm" data-r="all" style="flex:0 0 auto">☑ Marcar todos do filtro</button><button type="button" class="btn ghost sm" data-r="none" style="flex:0 0 auto">Limpar seleção</button></div>
+    <div class="picker-list" data-r="list">${spinner()}</div>`;
+  const q = (k) => host.querySelector(`[data-r=${k}]`);
+  async function load() {
+    try { st.data = await api('GET', '/players?' + new URLSearchParams({ q: st.q, filter: st.filter, page: st.page, size: 50 })); } catch (e) { q('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    const d = st.data;
+    const pages = Math.max(1, Math.ceil(d.total / d.size));
+    q('list').innerHTML = (d.items.length ? d.items.map((p) => `<label><input type="checkbox" class="ck" value="${esc(p.id)}" ${players.selected.has(p.id) ? 'checked' : ''} />
+      <span style="flex:1 1 auto"><b>${p.handle ? '@' + esc(p.handle) : esc(p.name)}</b> <span class="muted small">${p.handle ? esc(p.name) + ' · ' : ''}${ago(p.lastSeen)}</span></span><span class="small">${playerBadges(p)}</span></label>`).join('') : '<div class="empty">Ninguém encontrado.</div>')
+      + (pages > 1 ? `<div class="pager" style="padding:8px 12px"><span class="muted small">${fmtN(d.total)} · pág. ${d.page}/${pages}</span><span class="row tight" style="gap:6px;flex:0 0 auto"><button type="button" class="btn ghost sm" data-pg="-1" ${d.page <= 1 ? 'disabled' : ''}>←</button><button type="button" class="btn ghost sm" data-pg="1" ${d.page >= pages ? 'disabled' : ''}>→</button></span></div>` : '');
+    $$('[data-pg]', host).forEach((b) => (b.onclick = () => { st.page += +b.dataset.pg; load(); }));
+  }
+  let t;
+  q('q').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { st.q = e.target.value; st.page = 1; load(); }, 300); });
+  q('filter').addEventListener('change', (e) => { st.filter = e.target.value; st.page = 1; load(); });
+  q('list').addEventListener('change', (e) => { if (e.target.type === 'checkbox') { e.target.checked ? players.selected.add(e.target.value) : players.selected.delete(e.target.value); onChange(); } });
+  q('all').onclick = (e) => busy(e.currentTarget, async () => {
+    const r = await api('GET', '/players?' + new URLSearchParams({ q: st.q, filter: st.filter, ids: 1 }));
+    r.ids.forEach((id) => players.selected.add(id)); onChange(); load();
+  });
+  q('none').onclick = () => { players.selected.clear(); onChange(); load(); };
+  load();
+}
+function openGiftModal(pre = {}) {
+  const fixed = !!pre.ids;
+  const selCount = () => (fixed ? pre.ids.length : players.selected.size);
+  const selLabel = () => (pre.label ? esc(pre.label) : `${fmtN(selCount())} jogador${selCount() === 1 ? '' : 'es'} selecionado${selCount() === 1 ? '' : 's'}`);
+  const def = pre.type || (selCount() ? 'players' : 'all');
+  const m = modal(`<div class="modal-head"><h3>🎁 Enviar presente</h3><button class="x" data-close>✕</button></div>
+    <p class="muted small" style="margin-top:-8px">Chega no <b>Correio</b> do jogo. Moedas, gemas, itens, skins, passe premium e dias de Clube são entregues quando o jogador toca em "Pegar".</p>
+    <div class="pack">
+      <div><div class="sect-title">Para quem?</div><div class="target-opts">
+        <label><input type="radio" name="tg" value="players" /> 👤 <span id="gsel">${selLabel()}</span></label>
+        ${fixed ? '' : `<details class="more" id="gpick"><summary>👥 Escolher jogadores da lista (busca, filtros, marcar todos)</summary><div id="gpicker" style="margin-top:10px"></div></details>
+        <label><input type="radio" name="tg" value="all" /> 🌍 Todos os jogadores</label>
+        <label style="flex-wrap:wrap"><input type="radio" name="tg" value="filter" /> 🔎 Todos do filtro ${filterSelect('gfilter', 'active7').replace('<select', '<select style="width:auto;flex:1 1 160px"')} <span class="muted small" id="gfcount"></span></label>`}
+      </div></div>
+      <div class="grid2">
+        <label class="field">Título<input type="text" id="gtitle" maxlength="60" placeholder="ex.: Presente de Natal 🎄" /></label>
+        <label class="field">Validade<select id="gexp"><option value="7">7 dias</option><option value="30" selected>30 dias</option><option value="90">90 dias</option><option value="0">Sem validade</option></select></label>
+      </div>
+      <label class="field">Mensagem (opcional)<input type="text" id="gmsg" maxlength="300" placeholder="ex.: Obrigado por jogar! 💜" /></label>
+      <div id="gpack"></div>
+    </div>
+    <div class="modal-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn" id="gsend">🎁 Enviar presente</button></div>`);
+  const radio = $(`input[name=tg][value=${def}]`, m.el);
+  if (radio) radio.checked = true;
+  const refreshSel = () => { $('#gsel', m.el).innerHTML = selLabel(); if (selCount()) $('input[name=tg][value=players]', m.el).checked = true; };
+  if (!fixed) {
+    $('#gpick', m.el).addEventListener('toggle', (e) => { if (e.target.open && !$('#gpicker', m.el).children.length) recipientPicker($('#gpicker', m.el), refreshSel); });
+    const countFilter = async () => {
+      try { const r = await api('GET', '/players?' + new URLSearchParams({ filter: $('#gfilter', m.el).value, ids: 1 })); $('#gfcount', m.el).textContent = `≈ ${fmtN(r.total)} jogador${r.total === 1 ? '' : 'es'}`; } catch (e) {}
+    };
+    $('#gfilter', m.el).addEventListener('change', () => { $('input[name=tg][value=filter]', m.el).checked = true; countFilter(); });
+    countFilter();
+  }
+  const ed = packEditor($('#gpack', m.el), {}, { noText: true });
+  $('#gsend', m.el).onclick = (e) => busy(e.currentTarget, async () => {
+    if (ed.isEmpty()) throw new Error('Escolha pelo menos uma recompensa.');
+    const type = $('input[name=tg]:checked', m.el).value;
+    if (type === 'players' && !selCount()) throw new Error('Nenhum jogador escolhido.');
+    const target = type === 'players' ? { type, ids: fixed ? pre.ids : [...players.selected] } : type === 'filter' ? { type, filter: $('#gfilter', m.el).value } : { type };
+    const who = type === 'players' ? selLabel() : type === 'all' ? 'TODOS os jogadores' : 'todos do filtro "' + $('#gfilter', m.el).selectedOptions[0].textContent + '"';
+    if (!(await ask('Confirmar envio', `Enviar ${packSummary(ed.get()).replace(/<[^>]+>/g, '')} para ${who.replace(/<[^>]+>/g, '')}?`, '🎁 Enviar'))) return;
+    const r = await api('POST', '/gifts', { target, title: $('#gtitle', m.el).value, message: $('#gmsg', m.el).value, reward: ed.get(), expiresDays: +$('#gexp', m.el).value });
+    m.close();
+    toast(`🎁 Presente enviado para ${fmtN(r.recipients)} jogador${r.recipients === 1 ? '' : 'es'}!`);
+    if (type === 'players' && !fixed) players.selected.clear();
+    if (currentTab === 'gifts') viewGifts(); else if (currentTab === 'players') renderPlayers();
+  });
+}
+async function viewGifts() {
+  view().innerHTML = `<div class="page-head"><div><h2>🎁 Presentes</h2><p class="muted">Chegam no Correio do jogo na próxima vez que o jogador abrir o app com internet.</p></div>
+    <button class="btn" onclick="openGiftModal()">＋ Novo presente</button></div><div id="glist">${spinner()}</div>`;
+  let r;
+  try { r = await api('GET', '/gifts'); } catch (e) { $('#glist').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+  if (!r.items.length) { $('#glist').innerHTML = `<div class="card empty"><div>🎁</div>Nenhum presente ativo. Que tal alegrar seus jogadores?</div>`; return; }
+  $('#glist').innerHTML = `<div class="list-grid">${r.items.map((g) => `<div class="card" style="margin:0"><div class="ch-card">
+    <div class="card-head" style="margin:0"><h3>${esc(g.title)}</h3><span class="pill ${g.expiresAt && g.expiresAt < Date.now() ? 'off' : 'on'}">${g.expiresAt ? 'até ' + fmtDay(g.expiresAt) : 'sem validade'}</span></div>
+    ${g.message ? `<div class="muted">${esc(g.message)}</div>` : ''}
+    <div class="summary">${packSummary(g.reward)}</div>
+    <div class="ch-meta"><span class="pill info">👥 ${esc(g.label)}</span><span class="pill">${fmtN(g.count)} jogador${g.count === 1 ? '' : 'es'}</span><span class="muted small">enviado ${fmtDate(g.sentAt)}</span></div>
+    <div class="ch-meta"><span class="pill info">📬 entregue ${fmtN(g.seen || 0)}</span><span class="pill on">✅ pego ${fmtN(g.claimed || 0)}${g.to === 'all' ? '' : ' / ' + fmtN(g.count)}</span></div>
+    <div class="row" style="gap:8px"><button class="btn ghost sm" data-who="${esc(g.id)}">👁 Destinatários</button><button class="btn danger sm" data-del="${esc(g.id)}">Cancelar presente</button></div></div></div>`).join('')}</div>`;
+  $$('#glist [data-who]').forEach((b) => (b.onclick = () => openGiftStatus(b.dataset.who)));
+  $$('#glist [data-del]').forEach((b) => (b.onclick = async () => {
+    if (!(await ask('Cancelar presente?', 'Quem ainda não pegou não vai mais receber. Quem já pegou fica com o prêmio.', 'Cancelar presente', true))) return;
+    await busy(b, () => api('DELETE', '/gifts/' + b.dataset.del)); toast('Presente cancelado'); viewGifts();
+  }));
+}
+async function openGiftStatus(id) {
+  const m = modal(`<div class="modal-head"><h3>📬 Entrega do presente</h3><button class="x" data-close>✕</button></div><div id="gs">${spinner()}</div>`);
+  try {
+    const d = await api('GET', '/gifts/' + encodeURIComponent(id));
+    const rows = d.recipients.sort((a, b) => (b.claimed || 0) - (a.claimed || 0) || (b.seen || 0) - (a.seen || 0));
+    $('#gs', m.el).innerHTML = `<div class="summary small">${esc(d.gift.title)} — ${packSummary(d.gift.reward)}</div>
+      <div class="ch-meta" style="margin:12px 0"><span class="pill info">📬 entregue ${fmtN(d.seen)}</span><span class="pill on">✅ pego ${fmtN(d.claimed)}</span>${d.gift.to === 'all' ? '<span class="muted small">Presente para todos: a lista mostra só quem já recebeu.</span>' : ''}</div>
+      ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Jogador</th><th>Status</th></tr></thead><tbody>${rows.map((x) => `<tr><td class="clickable" data-p="${esc(x.id)}"><b>${x.handle ? '@' + esc(x.handle) : esc(x.name)}</b><div class="muted small">${esc(x.name)}</div></td><td>${giftState(x)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Ninguém recebeu ainda.</div>'}`;
+    $$('[data-p]', m.el).forEach((c) => (c.onclick = () => openPlayer(c.dataset.p)));
+  } catch (e) { $('#gs', m.el).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+/* ================= Códigos ================= */
+function seasonLabel(i) {
+  const w = (SEASONS.list || []).find((s) => s.index === i);
+  return `Temporada ${i + 1}` + (w ? ` (${fmtDay(w.start)} a ${fmtDay(w.end - 1)})` : '');
+}
+/** Campos de limite (criar e editar). */
+function limitFields(c = {}) {
+  const unlimited = !c.maxUses;
+  const cur = SEASONS.current ? SEASONS.current.index : null;
+  return `<div class="row">
+      <div class="field">Usos no total<div style="display:flex;gap:10px;align-items:center"><input type="number" data-l="max" min="1" value="${c.maxUses || ''}" placeholder="ex.: 100" ${unlimited ? 'disabled' : ''} style="flex:1 1 auto;min-width:0" aria-label="Usos no total" />
+        <label class="switch small" style="flex:none" title="Sem limite total"><input type="checkbox" data-l="inf" ${unlimited ? 'checked' : ''} /><span class="track"></span>∞</label></div></div>
+      <label class="field">Usos por jogador<select data-l="per">${[1, 2, 3, 5, 10, 0].map((n) => `<option value="${n}" ${(c.perPlayer ?? 1) === n ? 'selected' : ''}>${n ? n + (n === 1 ? ' vez' : ' vezes') : 'ilimitado'}</option>`).join('')}</select></label>
+      <label class="field">Temporada do passe<select data-l="season">
+        <option value="">Qualquer data</option>
+        ${cur !== null ? `<option value="${cur}" ${c.season === cur ? 'selected' : ''}>Só esta temporada (${cur + 1})</option>` : ''}
+        ${SEASONS.next ? `<option value="${SEASONS.next.index}" ${c.season === SEASONS.next.index ? 'selected' : ''}>Só a próxima (${SEASONS.next.index + 1}, a partir de ${fmtDay(SEASONS.next.start)})</option>` : ''}
+        ${c.season !== null && c.season !== undefined && c.season !== cur && c.season !== (SEASONS.next && SEASONS.next.index) ? `<option value="${c.season}" selected>${esc(seasonLabel(c.season))}</option>` : ''}
+      </select></label>
+    </div>
+    <div class="row">
+      <label class="field">Começa em (opcional)<input type="datetime-local" data-l="start" value="${toLocalInput(c.startsAt)}" /></label>
+      <label class="field">Expira em (opcional)<input type="datetime-local" data-l="exp" value="${toLocalInput(c.expiresAt)}" /></label>
+      <label class="field" style="flex:2 1 220px">Só para estes jogadores (opcional)<input type="text" data-l="allow" value="${esc((c.allowHandles || []).join(' '))}" placeholder="@ana @beto (vazio = todos)" autocomplete="off" /></label>
+    </div>
+    <label class="switch"><input type="checkbox" data-l="one" /><span class="track"></span>⚡ Uso único (só 1 pessoa no total, 1 vez)</label>`;
+}
+function bindLimits(host) {
+  const q = (k) => host.querySelector(`[data-l=${k}]`);
+  q('inf').onchange = () => { q('max').disabled = q('inf').checked; if (!q('inf').checked && !q('max').value) q('max').value = 100; };
+  q('one').onchange = () => {
+    const on = q('one').checked;
+    if (on) { q('inf').checked = false; q('max').value = 1; q('per').value = '1'; }
+    q('max').disabled = on || q('inf').checked; q('per').disabled = on; q('inf').disabled = on;
+  };
+  return () => {
+    const one = q('one').checked;
+    return {
+      oneShot: one,
+      maxUses: one ? 1 : q('inf').checked ? 0 : Math.max(1, +q('max').value || 1),
+      perPlayer: one ? 1 : +q('per').value,
+      season: q('season').value === '' ? null : +q('season').value,
+      startsAt: fromLocalInput(q('start').value),
+      expiresAt: fromLocalInput(q('exp').value),
+      allowHandles: q('allow').value.trim(),
+    };
+  };
+}
+async function viewCodes() {
+  view().innerHTML = `<div class="page-head"><div><h2>🔑 Códigos</h2><p class="muted">Os jogadores digitam o código no jogo (Menu → Resgatar código) e ganham o pacote.</p></div></div>
+    <div class="card"><div class="card-head"><h3>✨ Gerador de códigos</h3>
+      <div class="seg" id="cmode"><button data-m="custom" class="on">Personalizado</button><button data-m="random">Aleatório</button><button data-m="batch">Lote</button></div></div>
+      <div class="pack">
+        <div class="row">
+          <label class="field" data-show="custom">Código<input type="text" id="ccode" maxlength="40" placeholder="ex.: BLOOP2026" style="text-transform:uppercase" autocomplete="off" /></label>
+          <label class="field hidden" data-show="random batch">Prefixo<input type="text" id="cprefix" maxlength="8" value="BLP" style="text-transform:uppercase" /></label>
+          <label class="field hidden" data-show="batch">Quantos códigos<input type="number" id="ccount" min="2" max="1000" value="20" /></label>
+          <label class="field" style="flex:2 1 220px">Anotações<input type="text" id="cnotes" maxlength="200" placeholder="ex.: Live de sexta, sorteio Instagram…" /></label>
+        </div>
+        <div id="climits">${limitFields({ maxUses: 0, perPlayer: 1 })}</div>
+        <p class="muted small" id="chint" style="margin:-6px 0 0">Todos os limites são conferidos no servidor, um resgate por vez (sem estourar o limite mesmo com muita gente ao mesmo tempo).</p>
+        <div id="cpack"></div>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <label class="switch" style="flex:0 0 auto"><input type="checkbox" id="cactive" checked /><span class="track"></span>Ativo</label>
+          <button class="btn" id="ccreate" style="flex:0 0 auto">🔑 Criar código</button></div>
+      </div></div>
+    <div class="card"><div class="card-head"><h3>📋 Seus códigos</h3><button class="btn ghost sm" id="ccsv">⬇ Exportar CSV</button></div>
+      <div class="row" style="margin-bottom:12px">
+        <label class="field" style="flex:2 1 200px">Buscar<input type="search" id="cq" placeholder="Código ou anotação…" value="${esc(codesState.q)}" /></label>
+        <label class="field">Mostrar<select id="cfilter"><option value="all">Todos</option><option value="active">Ativos</option><option value="inactive">Desativados</option><option value="expired">Expirados</option><option value="full">Esgotados</option></select></label>
+        <label class="field">Lote<select id="cbatch"><option value="">Todos</option></select></label>
+      </div>
+      <div id="clist">${spinner()}</div></div>`;
+  let mode = 'custom';
+  const getLimits = bindLimits($('#climits'));
+  $('#cmode').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    mode = b.dataset.m;
+    $$('#cmode button').forEach((x) => x.classList.toggle('on', x === b));
+    $$('[data-show]').forEach((el) => el.classList.toggle('hidden', !el.dataset.show.split(' ').includes(mode)));
+    if (mode === 'batch') { const one = $('#climits [data-l=one]'); if (!one.checked) { one.checked = true; one.onchange(); } }
+    $('#ccreate').innerHTML = mode === 'batch' ? '🔑 Gerar lote' : '🔑 Criar código';
+  };
+  const ed = packEditor($('#cpack'), {});
+  $('#ccreate').onclick = (e) => busy(e.currentTarget, async () => {
+    if (ed.isEmpty()) throw new Error('Escolha pelo menos uma recompensa.');
+    if (mode === 'custom' && !$('#ccode').value.trim()) throw new Error('Digite o código (ou use "Aleatório").');
+    const body = { reward: ed.get(), ...getLimits(), active: $('#cactive').checked, notes: $('#cnotes').value };
+    if (mode === 'custom') body.code = $('#ccode').value;
+    else body.prefix = $('#cprefix').value;
+    if (mode === 'batch') body.count = Math.max(2, Math.min(1000, +$('#ccount').value || 2));
+    const r = await api('POST', '/codes', body);
+    showCreatedCodes(r.codes, ed.get());
+    $('#ccode').value = '';
+    loadCodes();
+  });
+  $('#cq').oninput = (e) => { codesState.q = e.target.value; renderCodes(); };
+  $('#cfilter').value = codesState.filter;
+  $('#cfilter').onchange = (e) => { codesState.filter = e.target.value; renderCodes(); };
+  $('#cbatch').onchange = (e) => { codesState.batch = e.target.value; renderCodes(); };
+  $('#ccsv').onclick = () => {
+    const rows = filteredCodes();
+    const head = 'codigo;premio;usos;jogadores;limite_total;por_jogador;so_para;temporada;ativo;comeca;expira;lote;anotacoes;criado';
+    download('codigos-bloop.csv', head + '\n' + rows.map((c) => [c.code, c.summary, c.uses, c.players, c.maxUses || 'ilimitado', c.perPlayer || 'ilimitado', (c.allowHandles || []).join(' '), c.season === null || c.season === undefined ? '' : c.season + 1, c.active ? 'sim' : 'não', c.startsAt ? fmtDate(c.startsAt) : '', c.expiresAt ? fmtDate(c.expiresAt) : '', c.batch || '', c.notes, fmtDate(c.createdAt)].map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\n'));
+  };
+  loadCodes();
+}
+function showCreatedCodes(codes, pack) {
+  const many = codes.length > 1;
+  const m = modal(`<div class="modal-head"><h3>🎉 ${many ? fmtN(codes.length) + ' códigos criados' : 'Código criado'}</h3><button class="x" data-close>✕</button></div>
+    ${many ? `<textarea readonly class="mono" style="min-height:220px">${esc(codes.join('\n'))}</textarea>` : `<div style="text-align:center;padding:10px"><div class="codebig mono" style="font-size:clamp(1.2rem,6vw,2rem)">${esc(codes[0])}</div></div>`}
+    <div class="summary" style="margin-top:12px">🎁 ${packSummary(pack)}</div>
+    <div class="modal-foot">${many ? '<button class="btn ghost" id="mcsv">⬇ Baixar CSV</button>' : ''}<button class="btn cyan" id="mcopy">📋 Copiar</button></div>`);
+  $('#mcopy', m.el).onclick = () => copy(codes.join('\n'), many ? 'Códigos copiados' : 'Código copiado');
+  if (many) $('#mcsv', m.el).onclick = () => download('lote-codigos.csv', 'codigo\n' + codes.join('\n'));
+}
+async function loadCodes() {
+  try { codesState.items = (await api('GET', '/codes')).items; } catch (e) { if ($('#clist')) $('#clist').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  const batches = [...new Set(codesState.items.map((c) => c.batch).filter(Boolean))];
+  const sel = $('#cbatch');
+  if (sel) {
+    sel.innerHTML = '<option value="">Todos</option>' + batches.map((b) => { const n = codesState.items.filter((c) => c.batch === b).length; return `<option value="${esc(b)}">Lote ${esc(b)} (${n})</option>`; }).join('');
+    sel.value = batches.includes(codesState.batch) ? codesState.batch : '';
+    codesState.batch = sel.value;
+  }
+  renderCodes();
+}
+function codeStatus(c) {
+  const now = Date.now();
+  if (!c.active) return ['off', 'Desativado'];
+  if (c.expiresAt && c.expiresAt <= now) return ['off', 'Expirado'];
+  const w = c.season !== null && c.season !== undefined ? (SEASONS.list || []).find((s) => s.index === c.season) : null;
+  if (w && now >= w.end) return ['off', 'Temporada acabou'];
+  if (c.maxUses && c.uses >= c.maxUses) return ['warn', 'Esgotado'];
+  if ((c.startsAt && c.startsAt > now) || (w && now < w.start)) return ['info', 'Agendado'];
+  return ['on', 'Ativo'];
+}
+function codeRules(c) {
+  const r = [];
+  r.push(c.perPlayer ? `${c.perPlayer}× por jogador` : 'sem limite por jogador');
+  if (c.allowHandles && c.allowHandles.length) r.push('🔒 só ' + c.allowHandles.slice(0, 4).join(' ') + (c.allowHandles.length > 4 ? '…' : ''));
+  if (c.season !== null && c.season !== undefined) r.push('🗓️ temporada ' + (c.season + 1));
+  return r.join(' · ');
+}
+function filteredCodes() {
+  const q = codesState.q.trim().toLowerCase();
+  const now = Date.now();
+  return codesState.items.filter((c) => {
+    if (q && !(c.code.toLowerCase().includes(q) || c.notes.toLowerCase().includes(q) || c.key.toLowerCase().includes(q.replace(/[-\s]/g, '')))) return false;
+    if (codesState.batch && c.batch !== codesState.batch) return false;
+    const f = codesState.filter;
+    if (f === 'active') return codeStatus(c)[1] === 'Ativo';
+    if (f === 'inactive') return !c.active;
+    if (f === 'expired') return !!c.expiresAt && c.expiresAt <= now;
+    if (f === 'full') return !!c.maxUses && c.uses >= c.maxUses;
+    return true;
+  });
+}
+function renderCodes() {
+  const el = $('#clist'); if (!el) return;
+  const rows = filteredCodes();
+  if (!rows.length) { el.innerHTML = `<div class="empty"><div>🔑</div>${codesState.items.length ? 'Nenhum código com esse filtro.' : 'Nenhum código ainda. Crie o primeiro acima!'}</div>`; return; }
+  const shown = rows.slice(0, 300);
+  const totalUses = rows.reduce((s, c) => s + c.uses, 0);
+  el.innerHTML = `<p class="muted small" style="margin-top:-4px">${fmtN(rows.length)} código${rows.length === 1 ? '' : 's'} · ${fmtN(totalUses)} resgate${totalUses === 1 ? '' : 's'} no total</p>
+    ${codesState.batch ? `<div class="row" style="margin-bottom:10px;gap:8px"><span class="muted small" style="flex:1 1 auto">Ações para o lote inteiro:</span>
+      <button class="btn ghost sm" style="flex:0 0 auto" data-bulk="enable">Ativar todos</button><button class="btn ghost sm" style="flex:0 0 auto" data-bulk="disable">Desativar todos</button><button class="btn danger sm" style="flex:0 0 auto" data-bulk="delete">Excluir lote</button></div>` : ''}
+    <div class="table-wrap"><table><thead><tr><th>Código</th><th class="hide-m">Prêmio</th><th>Usos</th><th class="hide-m">Validade</th><th>Status</th><th></th></tr></thead><tbody>
+    ${shown.map((c) => { const [k, l] = codeStatus(c); const pct = c.maxUses ? Math.min(100, (c.uses / c.maxUses) * 100) : 0; return `<tr>
+      <td><b class="mono">${esc(c.code)}</b> <button class="btn ghost sm icon" data-copy="${esc(c.code)}" title="Copiar">📋</button>
+        <div class="muted small">${c.challengeId ? '🎬 ' : ''}${c.batch ? 'Lote ' + esc(c.batch) + ' · ' : ''}${esc(c.notes)}</div>
+        <div class="muted small">${esc(codeRules(c))}</div><div class="muted small mobile-only">${esc(c.summary)}</div></td>
+      <td class="hide-m small">${esc(c.summary)}</td>
+      <td><b>${fmtN(c.uses)}</b><span class="muted">${c.maxUses ? ' / ' + fmtN(c.maxUses) : ' / ∞'}</span>${c.maxUses ? `<div class="uses-bar"><i style="width:${pct}%"></i></div>` : ''}<div class="muted small">${fmtN(c.players)} jogador${c.players === 1 ? '' : 'es'}</div></td>
+      <td class="hide-m small">${c.startsAt ? 'de ' + fmtDate(c.startsAt) + '<br>' : ''}${c.expiresAt ? 'até ' + fmtDate(c.expiresAt) : '—'}</td>
+      <td><span class="pill ${k}">${l}</span></td>
+      <td class="acts"><button class="btn ghost sm icon" data-info="${esc(c.key)}" title="Detalhes">👁</button>
+        <button class="btn ghost sm icon" data-toggle="${esc(c.key)}" data-on="${c.active ? 1 : 0}" title="${c.active ? 'Desativar' : 'Ativar'}">${c.active ? 'Pausar' : 'Ativar'}</button>
+        <button class="btn danger sm icon" data-del="${esc(c.key)}" title="Excluir">🗑</button></td></tr>`; }).join('')}
+    </tbody></table></div>${rows.length > shown.length ? `<p class="muted small">Mostrando ${shown.length} de ${fmtN(rows.length)}. Use a busca ou exporte o CSV.</p>` : ''}`;
+  $$('[data-copy]', el).forEach((b) => (b.onclick = () => copy(b.dataset.copy, 'Código copiado')));
+  $$('[data-toggle]', el).forEach((b) => (b.onclick = () => busy(b, async () => { await api('PATCH', '/codes/' + encodeURIComponent(b.dataset.toggle), { active: b.dataset.on !== '1' }); toast(b.dataset.on === '1' ? 'Código desativado' : 'Código ativado'); await loadCodes(); })));
+  $$('[data-del]', el).forEach((b) => (b.onclick = async () => {
+    if (!(await ask('Excluir código?', 'O código deixa de funcionar imediatamente. Isso não pode ser desfeito.', 'Excluir', true))) return;
+    await busy(b, () => api('DELETE', '/codes/' + encodeURIComponent(b.dataset.del))); toast('Código excluído'); loadCodes();
+  }));
+  $$('[data-info]', el).forEach((b) => (b.onclick = () => openCode(b.dataset.info)));
+  $$('[data-bulk]', el).forEach((b) => (b.onclick = async () => {
+    const a = b.dataset.bulk;
+    if (a === 'delete' && !(await ask('Excluir o lote inteiro?', 'Todos os códigos deste lote deixam de funcionar.', 'Excluir lote', true))) return;
+    await busy(b, () => api('POST', '/codes/bulk', { action: a, batch: codesState.batch })); toast('Lote atualizado'); loadCodes();
+  }));
+}
+async function openCode(key) {
+  const m = modal(`<div class="modal-head"><h3>🔑 Código</h3><button class="x" data-close>✕</button></div><div id="cd">${spinner()}</div>`);
+  try {
+    const { code: c } = await api('GET', '/codes/' + encodeURIComponent(key));
+    $('#cd', m.el).innerHTML = `<div class="codebig mono" style="margin-bottom:6px">${esc(c.code)}</div>
+      <div class="ch-meta" style="margin-bottom:12px"><span class="pill ${codeStatus(c)[0]}">${codeStatus(c)[1]}</span><span class="pill pink">✅ ${fmtN(c.uses)}${c.maxUses ? ' / ' + fmtN(c.maxUses) : ' / ∞'} usos</span><span class="pill">${fmtN(c.players)} jogador${c.players === 1 ? '' : 'es'}</span></div>
+      <div class="pack">
+        <div id="eclimits">${limitFields(c)}</div>
+        <label class="field">Anotações<input type="text" id="ecnotes" maxlength="200" value="${esc(c.notes)}" /></label>
+        <div id="ecpack"></div>
+        <label class="switch"><input type="checkbox" id="ecactive" ${c.active ? 'checked' : ''} /><span class="track"></span>Ativo</label>
+        <div><div class="sect-title">Últimos resgates</div>
+          ${c.recent && c.recent.length ? `<ul class="toplist">${c.recent.slice(0, 30).map((r) => `<li class="clickable" data-p="${esc(r.p)}"><span>${esc(r.n)} <span class="muted small mono">${esc(r.p.slice(0, 8))}</span></span><span class="muted small">${fmtDate(r.t)}</span></li>`).join('')}</ul>` : '<span class="muted small">Ninguém usou ainda.</span>'}</div>
+      </div>
+      <div class="modal-foot"><button class="btn ghost" data-close2>Fechar</button><button class="btn" id="ecsave">💾 Salvar</button></div>`;
+    $('[data-close2]', m.el).onclick = m.close;
+    $$('[data-p]', m.el).forEach((li) => (li.onclick = () => openPlayer(li.dataset.p)));
+    const getLimits = bindLimits($('#eclimits', m.el));
+    const ed = packEditor($('#ecpack', m.el), c.reward);
+    $('#ecsave', m.el).onclick = (e) => busy(e.currentTarget, async () => {
+      if (ed.isEmpty()) throw new Error('O pacote está vazio.');
+      const l = getLimits();
+      await api('PATCH', '/codes/' + encodeURIComponent(c.key), { maxUses: l.maxUses, perPlayer: l.perPlayer, season: l.season, startsAt: l.startsAt, expiresAt: l.expiresAt, allowHandles: l.allowHandles, notes: $('#ecnotes', m.el).value, active: $('#ecactive', m.el).checked, reward: ed.get() });
+      m.close(); toast('💾 Código salvo'); loadCodes();
+    });
+  } catch (e) { $('#cd', m.el).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+/* ================= Desafios ================= */
+async function viewChallenges() {
+  const in7 = toLocalInput(Date.now() + 7 * 86400000);
+  view().innerHTML = `<div class="page-head"><div><h2>🎬 Desafios</h2><p class="muted">"Quem assistir o vídeo ganha um código." O código é criado automaticamente.</p></div></div>
+    <div class="card"><div class="card-head"><h3>✨ Novo desafio</h3></div>
+      <div class="pack">
+        <div class="grid2"><label class="field">Título<input type="text" id="xtitle" maxlength="80" placeholder="ex.: Vídeo novo no TikTok!" /></label>
+          <label class="field">Link do vídeo / post<input type="url" id="xlink" placeholder="https://www.tiktok.com/@…" /></label></div>
+        <label class="field">Descrição (aparece no jogo)<textarea id="xdesc" maxlength="600" placeholder="ex.: Assista até o final, o código aparece no fim do vídeo 👀"></textarea></label>
+        <div class="row">
+          <label class="field">Código (opcional)<input type="text" id="xcode" maxlength="40" placeholder="automático" style="text-transform:uppercase" /></label>
+          <label class="field">Usos no total<input type="number" id="xmax" min="0" placeholder="0 = ilimitado" /></label>
+          <label class="field">Começa em<input type="datetime-local" id="xstart" /></label>
+          <label class="field">Termina em<input type="datetime-local" id="xend" value="${in7}" /></label></div>
+        <div id="xpack"></div>
+        <div style="text-align:right"><button class="btn" id="xcreate">🎬 Criar desafio</button></div>
+      </div></div>
+    <h3 style="margin:22px 0 12px">📋 Seus desafios</h3><div id="xlist">${spinner()}</div>`;
+  const ed = packEditor($('#xpack'), {});
+  $('#xcreate').onclick = (e) => busy(e.currentTarget, async () => {
+    if (!$('#xtitle').value.trim()) throw new Error('Dê um título ao desafio.');
+    if (ed.isEmpty()) throw new Error('Escolha pelo menos uma recompensa.');
+    const r = await api('POST', '/challenges', { title: $('#xtitle').value, link: $('#xlink').value, description: $('#xdesc').value, code: $('#xcode').value, maxUses: +$('#xmax').value || 0, startsAt: fromLocalInput($('#xstart').value), endsAt: fromLocalInput($('#xend').value), reward: ed.get() });
+    ['#xtitle', '#xlink', '#xdesc', '#xcode', '#xmax'].forEach((s) => ($(s).value = ''));
+    showShare(r.challenge, r.shareText, true);
+    loadChallenges();
+  });
+  loadChallenges();
+}
+function showShare(ch, text, isNew) {
+  const m = modal(`<div class="modal-head"><h3>${isNew ? '🎉 Desafio criado!' : '📣 Texto para divulgar'}</h3><button class="x" data-close>✕</button></div>
+    <div style="text-align:center;margin-bottom:14px"><div class="muted small">Código do desafio</div><div class="codebig mono" style="font-size:clamp(1.2rem,6vw,2rem)">${esc(ch.code)}</div></div>
+    <div class="sect-title muted small">Texto pronto para as redes sociais:</div>
+    <textarea id="shtxt" style="min-height:210px">${esc(text)}</textarea>
+    <div class="modal-foot"><button class="btn ghost" id="shcode">📋 Copiar só o código</button><button class="btn cyan" id="shcopy">📋 Copiar texto</button></div>`);
+  $('#shcode', m.el).onclick = () => copy(ch.code, 'Código copiado');
+  $('#shcopy', m.el).onclick = () => copy($('#shtxt', m.el).value, 'Texto copiado');
+}
+async function loadChallenges() {
+  let r;
+  try { r = await api('GET', '/challenges'); } catch (e) { $('#xlist').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+  if (!r.items.length) { $('#xlist').innerHTML = `<div class="card empty"><div>🎬</div>Nenhum desafio ainda. Crie um acima e divulgue nas redes!</div>`; return; }
+  const now = Date.now();
+  $('#xlist').innerHTML = `<div class="list-grid">${r.items.map((c) => {
+    const st = !c.active ? ['off', 'Desativado'] : c.endsAt && c.endsAt <= now ? ['off', 'Encerrado'] : c.startsAt && c.startsAt > now ? ['info', 'Agendado'] : ['on', 'No ar'];
+    return `<div class="card" style="margin:0"><div class="ch-card">
+      <div class="card-head" style="margin:0"><h3>${esc(c.title)}</h3><span class="pill ${st[0]}">${st[1]}</span></div>
+      ${c.description ? `<div class="muted small">${esc(c.description)}</div>` : ''}
+      ${c.link ? `<a href="${esc(c.link)}" target="_blank" rel="noopener" class="small" style="word-break:break-all">🔗 ${esc(c.link)}</a>` : ''}
+      <div class="ch-meta"><span class="codebig mono">${esc(c.code)}</span><button class="btn ghost sm icon" data-copy="${esc(c.code)}">📋</button></div>
+      <div class="summary small">${packSummary(c.reward)}</div>
+      <div class="ch-meta"><span class="pill pink">✅ ${fmtN(c.uses)}${c.maxUses ? ' / ' + fmtN(c.maxUses) : ''} resgates</span>
+        <span class="muted small">${c.startsAt ? fmtDay(c.startsAt) : 'agora'} → ${c.endsAt ? fmtDay(c.endsAt) : 'sem fim'}</span></div>
+      <div class="row" style="gap:8px"><button class="btn cyan sm" data-share="${esc(c.id)}">📣 Divulgar</button>
+        <button class="btn ghost sm" data-toggle="${esc(c.id)}" data-on="${c.active ? 1 : 0}">${c.active ? 'Desativar' : 'Ativar'}</button>
+        <button class="btn danger sm" data-del="${esc(c.id)}">🗑 Excluir</button></div></div></div>`; }).join('')}</div>`;
+  const byId = Object.fromEntries(r.items.map((c) => [c.id, c]));
+  $$('#xlist [data-copy]').forEach((b) => (b.onclick = () => copy(b.dataset.copy, 'Código copiado')));
+  $$('#xlist [data-share]').forEach((b) => (b.onclick = () => showShare(byId[b.dataset.share], byId[b.dataset.share].shareText)));
+  $$('#xlist [data-toggle]').forEach((b) => (b.onclick = () => busy(b, async () => { await api('PATCH', '/challenges/' + b.dataset.toggle, { active: b.dataset.on !== '1' }); loadChallenges(); })));
+  $$('#xlist [data-del]').forEach((b) => (b.onclick = async () => {
+    if (!(await ask('Excluir desafio?', 'O desafio e o código dele serão apagados.', 'Excluir', true))) return;
+    await busy(b, () => api('DELETE', '/challenges/' + b.dataset.del)); toast('Desafio excluído'); loadChallenges();
+  }));
+}
+
+/* ================= Pacotes salvos ================= */
+async function viewPresets() {
+  view().innerHTML = `<div class="page-head"><div><h2>📦 Pacotes salvos</h2><p class="muted">Monte pacotes uma vez e reutilize em presentes, códigos e desafios.</p></div>
+    <button class="btn" onclick="openPreset()">＋ Novo pacote</button></div><div id="prlist">${spinner()}</div>`;
+  try { PRESETS = (await api('GET', '/presets')).items; } catch (e) { $('#prlist').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+  if (!PRESETS.length) { $('#prlist').innerHTML = `<div class="card empty"><div>📦</div>Nenhum pacote salvo.</div>`; return; }
+  $('#prlist').innerHTML = `<div class="list-grid">${PRESETS.map((p) => `<div class="card" style="margin:0"><div class="ch-card">
+    <div class="card-head" style="margin:0"><h3>📦 ${esc(p.name)}</h3>${p.updatedAt ? '' : '<span class="pill">exemplo</span>'}</div>
+    <div class="summary small">${packSummary(p.pack)}</div>
+    ${p.pack.message ? `<div class="muted small">💬 ${esc(p.pack.message)}</div>` : ''}
+    <div class="row" style="gap:8px"><button class="btn sm" data-gift="${esc(p.id)}">🎁 Presentear</button><button class="btn ghost sm" data-edit="${esc(p.id)}">✏️ Editar</button><button class="btn danger sm" data-del="${esc(p.id)}">🗑</button></div>
+  </div></div>`).join('')}</div>`;
+  $$('#prlist [data-edit]').forEach((b) => (b.onclick = () => openPreset(PRESETS.find((p) => p.id === b.dataset.edit))));
+  $$('#prlist [data-gift]').forEach((b) => (b.onclick = () => { openGiftModal({ type: 'all' }); const sel = $('.modal-bg:last-child [data-k=preset]'); if (sel) { sel.value = b.dataset.gift; sel.dispatchEvent(new Event('change', { bubbles: true })); } }));
+  $$('#prlist [data-del]').forEach((b) => (b.onclick = async () => {
+    if (!(await ask('Excluir pacote?', 'Códigos e presentes já criados não mudam.', 'Excluir', true))) return;
+    await busy(b, () => api('DELETE', '/presets/' + b.dataset.del)); toast('Pacote excluído'); viewPresets();
+  }));
+}
+function openPreset(p) {
+  const m = modal(`<div class="modal-head"><h3>${p ? '✏️ Editar pacote' : '📦 Novo pacote'}</h3><button class="x" data-close>✕</button></div>
+    <div class="pack"><label class="field">Nome do pacote<input type="text" id="prname" maxlength="40" placeholder="ex.: Pack Lendário" value="${esc(p ? p.name : '')}" /></label><div id="prpack"></div></div>
+    <div class="modal-foot"><button class="btn ghost" data-close>Cancelar</button><button class="btn" id="prsave">💾 Salvar pacote</button></div>`);
+  const ed = packEditor($('#prpack', m.el), p ? p.pack : {}, { noPresets: true });
+  $('#prsave', m.el).onclick = (e) => busy(e.currentTarget, async () => {
+    if (!$('#prname', m.el).value.trim()) throw new Error('Dê um nome ao pacote.');
+    if (ed.isEmpty()) throw new Error('Escolha pelo menos uma recompensa.');
+    await api('POST', '/presets', { id: p ? p.id : undefined, name: $('#prname', m.el).value, pack: ed.get() });
+    m.close(); toast('💾 Pacote salvo'); viewPresets();
+  });
+}
+
+/* ================= Pagamentos ================= */
+const payState = { days: 30, q: '', product: '', page: 1, data: null };
+const prodName = (id) => { const p = PRODUCTS[id]; return p && p.name !== id ? p.name : id; };
+const purchaseStatus = (x) => `<span class="pill ${x.status === 'pending' ? 'warn' : 'info'}" title="Reportado pelo app; ainda não conferido no Google Play">${x.status === 'pending' ? '⏳ pendente' : x.kind === 'subs' ? '🔁 assinatura' : '🛒 comprado'}</span>${x.source === 'restore' ? ' <span class="pill" title="Enviado ao restaurar compras">restaurada</span>' : ''} <span class="pill warn">não verificado</span>`;
+async function viewPayments() {
+  view().innerHTML = `<div class="page-head"><div><h2>💳 Pagamentos</h2><p class="muted">Quem está pagando: compras e assinaturas que o app avisou ao servidor.</p></div><button class="btn ghost sm" id="paycsv">⬇ Exportar CSV</button></div>
+    <div class="notice">⚠️ <b>Reportado pelo app (não verificado).</b> Cada linha é o que o celular do jogador informou depois de uma compra no Google Play.
+      Ainda não conferimos com a Google (isso precisa de uma conta de serviço — veja <i>docs/PAINEL-ADMIN.md §8</i>). Para valores oficiais, use o Play Console.</div>
+    <div class="card" style="margin-top:16px"><div class="row">
+      <label class="field">Período<select id="paydays"><option value="1">Hoje (24 h)</option><option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option><option value="0">Tudo</option></select></label>
+      <label class="field">Produto<select id="payprod"><option value="">Todos</option>${Object.entries(PRODUCTS).map(([id, p]) => `<option value="${esc(id)}">${esc(p.name !== id ? p.name : id)}</option>`).join('')}</select></label>
+      <label class="field" style="flex:2 1 200px">Buscar<input type="search" id="payq" placeholder="apelido, ID do jogador ou nº do pedido" value="${esc(payState.q)}" /></label></div></div>
+    <div id="paybody">${spinner()}</div>`;
+  $('#paydays').value = String(payState.days);
+  $('#payprod').value = payState.product;
+  $('#paydays').onchange = (e) => { payState.days = +e.target.value; payState.page = 1; loadPayments(); };
+  $('#payprod').onchange = (e) => { payState.product = e.target.value; payState.page = 1; loadPayments(); };
+  let t;
+  $('#payq').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { payState.q = e.target.value; payState.page = 1; loadPayments(); }, 300); };
+  $('#paycsv').onclick = (e) => busy(e.currentTarget, async () => {
+    const qs = new URLSearchParams({ q: payState.q, product: payState.product, size: 500, page: 1 });
+    if (payState.days) qs.set('from', Date.now() - payState.days * 86400000);
+    const d = await api('GET', '/purchases?' + qs);
+    download('pagamentos-bloop.csv', 'quando;jogador;id_jogador;produto;preco;tipo;origem;pedido;status;verificado\n' + d.items.map((x) => [fmtDate(x.t), x.name, x.pid, prodName(x.product), x.price, x.kind === 'subs' ? 'assinatura' : 'compra', x.source, x.orderId, x.status, 'não (reportado pelo app)'].map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\n'));
+  });
+  loadPayments();
+}
+async function loadPayments() {
+  const qs = new URLSearchParams({ q: payState.q, product: payState.product, page: payState.page, size: 50 });
+  if (payState.days) qs.set('from', Date.now() - payState.days * 86400000);
+  let d;
+  try { d = await api('GET', '/purchases?' + qs); } catch (e) { if ($('#paybody')) $('#paybody').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+  if (!$('#paybody')) return;
+  const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const maxDay = Math.max(1, ...d.byDay.map((x) => x.n));
+  const pages = Math.max(1, Math.ceil(d.total / d.size));
+  $('#paybody').innerHTML = `
+    <div class="stats" style="margin-top:16px">
+      <div class="stat" style="--glow:rgba(255,216,77,.3)"><div class="l">🛒 Compras</div><div class="v">${fmtN(d.total)}</div></div>
+      <div class="stat" style="--glow:rgba(255,79,216,.3)"><div class="l">👥 Pagantes</div><div class="v">${fmtN(d.payers)}</div></div>
+      <div class="stat" style="--glow:rgba(62,230,154,.3)"><div class="l">💰 Estimativa (tabela)</div><div class="v" style="font-size:1.5rem">${brl(d.estimate)}</div></div>
+    </div>
+    <div class="grid2">
+      <div class="card" style="margin:0"><div class="card-head"><h3>📅 Por dia</h3></div>
+        ${d.byDay.length ? `<div class="bars">${d.byDay.slice(0, 31).map((x) => `<div class="bar"><span class="small">${x.day.split('-').reverse().join('/')}</span><span><i style="width:${(x.n / maxDay) * 100}%"></i></span><b class="small">${fmtN(x.n)}</b></div>`).join('')}</div>` : '<div class="empty">Sem compras no período.</div>'}</div>
+      <div class="card" style="margin:0"><div class="card-head"><h3>📦 Por produto</h3></div>
+        ${d.byProduct.length ? `<div class="table-wrap"><table><thead><tr><th>Produto</th><th>Qtde</th><th>Estimativa</th></tr></thead><tbody>${d.byProduct.map((x) => `<tr><td>${esc(x.name)}<div class="muted small">${esc(x.listPrice)}</div></td><td><b>${fmtN(x.n)}</b></td><td class="small">${brl(x.estimate)}</td></tr>`).join('')}</tbody></table></div>
+          <p class="muted small">Estimativa = quantidade × preço de tabela (sem impostos, taxa da Google, reembolsos ou promoções).</p>` : '<div class="empty">—</div>'}</div>
+    </div>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h3>🧾 Compras e assinaturas</h3></div>
+      ${d.items.length ? `<div class="table-wrap"><table><thead><tr><th>Quando</th><th>Jogador</th><th>Produto</th><th class="hide-m">Preço</th><th>Status</th></tr></thead><tbody>
+        ${d.items.map((x) => `<tr><td class="small">${fmtDate(x.t)}</td><td class="clickable" data-p="${esc(x.pid)}"><b>${esc(x.name)}</b><div class="muted small mono">${esc(x.pid.slice(0, 8))}</div></td>
+          <td>${esc(prodName(x.product))}${x.kind === 'subs' && x.expires ? `<div class="muted small">até ${fmtDay(x.expires)}</div>` : ''}<div class="muted small mobile-only">${esc(x.price)}</div></td><td class="hide-m small">${esc(x.price)}<div class="muted mono">${esc(x.orderId || '')}</div></td><td class="small">${purchaseStatus(x)}</td></tr>`).join('')}</tbody></table></div>
+        <div class="pager"><span class="muted small">página ${d.page} de ${pages}</span><span class="row tight" style="flex:0 0 auto;gap:8px"><button class="btn ghost sm" id="payprev" ${d.page <= 1 ? 'disabled' : ''}>←</button><button class="btn ghost sm" id="paynext" ${d.page >= pages ? 'disabled' : ''}>→</button></span></div>` : '<div class="empty"><div>💳</div>Nenhuma compra reportada neste período.</div>'}</div>`;
+  $$('#paybody [data-p]').forEach((c) => (c.onclick = () => openPlayer(c.dataset.p)));
+  const pv = $('#payprev'), nx = $('#paynext');
+  if (pv) pv.onclick = () => { payState.page--; loadPayments(); };
+  if (nx) nx.onclick = () => { payState.page++; loadPayments(); };
+}
+
+/* ================= Registro (auditoria) ================= */
+const AUDIT_LABEL = [
+  [/^login$/, '🔓 Entrou no painel'], [/^login falhou$/, '⛔ Senha errada'],
+  [/^POST \/gifts$/, '🎁 Enviou presente'], [/^DELETE \/gifts\//, '🗑 Cancelou presente'],
+  [/^POST \/codes$/, '🔑 Criou código(s)'], [/^PATCH \/codes\//, '✏️ Editou código'], [/^DELETE \/codes\//, '🗑 Excluiu código'], [/^POST \/codes\/bulk$/, '🔑 Ação em lote de códigos'],
+  [/^POST \/players\/[^/]+\/ban$/, '🚫 Baniu jogador'], [/^POST \/players\/[^/]+\/unban$/, '✅ Desbaniu jogador'], [/^POST \/players\/[^/]+\/flags$/, '🏷️ Mudou selos'],
+  [/^POST \/players\/[^/]+\/reset-handle$/, '↺ Resetou @nome'], [/^POST \/players\/[^/]+\/notes$/, '📝 Notas do jogador'],
+  [/challenges/, '🎬 Desafio'], [/presets/, '📦 Pacote salvo'], [/leaderboard/, '🏆 Ranking'], [/^[A-Z]+ \/social\//, '🛡️ Moderação / campeonatos'], [/feedback/, '🐞 Beta / bugs'], [/^[A-Z]+ \/home\//, '🏠 Casas & @nomes'],
+];
+const auditLabel = (a) => { for (const [re, l] of AUDIT_LABEL) if (re.test(a)) return l; return a; };
+async function viewAudit() {
+  view().innerHTML = `<div class="page-head"><div><h2>📜 Registro</h2><p class="muted">Tudo que foi feito no painel: quem, quando e o quê. Entradas antigas somem depois de 1 ano.</p></div></div>
+    <div class="card"><div class="row" style="margin-bottom:12px"><label class="field" style="flex:2 1 220px">Buscar<input type="search" id="auq" placeholder="ação, detalhe ou nome" /></label></div><div id="aulist">${spinner()}</div></div>`;
+  let items = [];
+  const load = async (more) => {
+    const qs = new URLSearchParams({ q: $('#auq').value });
+    if (more && items.length) qs.set('before', items[items.length - 1].id);
+    let d;
+    try { d = await api('GET', '/audit?' + qs); } catch (e) { $('#aulist').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    items = more ? items.concat(d.items) : d.items;
+    $('#aulist').innerHTML = items.length ? `<div class="table-wrap"><table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th class="hide-m">Detalhes</th></tr></thead><tbody>
+      ${items.map((x) => `<tr><td class="small">${fmtDate(x.t)}</td><td class="small">${esc(x.who)}<div class="muted mono">${esc(x.ip)}</div></td>
+        <td><b>${esc(auditLabel(x.action))}</b>${x.status >= 400 ? ` <span class="pill off">erro ${x.status}</span>` : ''}<div class="muted small mono">${esc(x.action)}</div><div class="muted small mono mobile-only" style="word-break:break-all">${esc(x.detail.slice(0, 160))}</div></td>
+        <td class="hide-m small mono" style="word-break:break-all;max-width:420px">${esc(x.detail)}</td></tr>`).join('')}</tbody></table></div>
+      ${d.items.length >= 100 ? '<div style="text-align:center;margin-top:12px"><button class="btn ghost sm" id="aumore">Carregar mais</button></div>' : ''}` : '<div class="empty"><div>📜</div>Nada registrado ainda.</div>';
+    const mb = $('#aumore'); if (mb) mb.onclick = () => load(true);
+  };
+  let t;
+  $('#auq').oninput = () => { clearTimeout(t); t = setTimeout(() => load(false), 300); };
+  load(false);
+}
+
+start();
+</script>
+</body>
+</html>

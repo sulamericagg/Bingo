@@ -1,0 +1,70 @@
+Chaves: 11277 (9095 de t()/HTML + 2182 de dados: bichinhos/temporadas/skins/rastros/músicas/passes/peças)
+
+== Conflitos (mesma chave, textos diferentes): 0
+
+== Chamadas dinâmicas (chave ou texto não-literal): 41
+  src/creatures/collection.ts:36  t("creature.${c.id}", c.name)
+  src/creatures/collection.ts:37  t("creature.${c.id}.desc", c.desc)
+  src/creatures/collection.ts:38  t("season.${SEASONS[s].id}.theme", SEASONS[s].theme)
+  src/creatures/seasons.ts:97  t("season.${s.id}.theme", s.theme)
+  src/game/avatar.ts:213  t("part.${p.id}", p.name)
+  src/game/skins.ts:191  t("skin.${s.id}", s.name)
+  src/game/skins.ts:192  t("skin.${s.id}.desc", s.desc)
+  src/game/skins.ts:193  t("trail.${tr.id}", tr.name)
+  src/game/skins.ts:194  t("trail.${tr.id}.desc", tr.desc)
+  src/games/band/cosmetics.ts:144  t("band.cos.${c.kind}.${c.id}", c.name)
+  src/games/band/model.ts:83  t("band.style.${…}", + s, STYLE_NAMES[s]) : extStyle?.(s) ?? t('band.style.' + s)
+  src/games/band/model.ts:83  t("band.style.${…}", + s, s.charAt(0).toUpperCase() + s.slice(1)));)
+  src/games/band/model.ts:178  t("song.${…}", + s.id, s.title);)
+  src/home/catalog.ts:57  t("home.opt.${…}", + k, pt);)
+  src/home/catalog.ts:120  t("home.floor.${…}", + id, ({ wood: 'Taco', tile: 'Piso', carpet: 'Carpete', che)
+  src/home/catalog.ts:121  t("home.wall.${…}", + id, ({ paint: 'Pintura', stripes: 'Listras', dots: 'Bolin)
+  src/home/catalog.ts:173  t("home.furn.${…}", + kind, pt) + (v ? t('home.furn.v' + v, VNAME[v]) : ''),)
+  src/home/catalog.ts:173  t("home.furn.v${…}", + v, VNAME[v]) : ''),)
+  src/home/paint.ts:14  t("home.paint.fin.${…}", + f, ({ solid: 'Lisa', gradient: 'Degradê', stripes: 'Listr)
+  src/home/screen.ts:1009  t("home.tpl.${…}", + tp.id, tp.name))}</button>`).join('')}${passData())
+  src/home3d/activities/chores.ts:293  t("home3d.furn.${…}", + item.kind, item.info.name),)
+  src/home3d/activities/chores.ts:310  t("home3d.furn.${…}", + item.kind, item.info.name),)
+  src/home3d/activities/extras.ts:113  t("home3d.furn.${…}", + item.kind, item.info.name) + (this.on ? ' · ' + this.chNa)
+  src/home3d/activities/extras.ts:393  t("home3d.furn.${…}", + k, item.info.name) + ((k === 'speaker' || k === 'piano' |)
+  src/home3d/decor.ts:215  t("home3d.furn.${…}", + it.kind, KINDS[it.kind].name);)
+  src/home3d/fps.ts:764  t("home3d.furn.${…}", + tg.item.kind, KINDS[tg.item.kind].name) + (tg.item.state)
+  src/home3d/fps.ts:765  t("home3d.mess.${…}", + tg.decal.m.kind, messName(tg.decal.m.kind as MessKind));)
+  src/home3d/fps.ts:766  t("home3d.food.${…}", + tg.food.kind, foodName(tg.food.kind));)
+  src/music/season-music-data.ts:163  t("mtheme.s${String(season).padStart(2, '0')}", SEASON_MUSIC[season]?.split('|')
+  src/music/songs/index.ts:88  t("song.${s.id}", s.title)
+  src/music/songs/index.ts:89  t("song.${s.id}.band", s.band)
+  src/music/songs/index.ts:90  t("song.style.${style}", STYLES[style as StyleId]?.name ?? style)
+  src/music/songs/index.ts:91  t("song.stage.${stage}", STAGES[stage]?.name ?? stage)
+  src/pass/catalog.ts:110  t("pass.motif.${motifSlug(m)}", m)
+  src/pass/home/catalog.ts:131  t("home.furn.${…}", + it.furn!.kind, FURN_BASE[it.furn!.kind].pt), m: motif });)
+  src/pass/music/index.ts:329  t("mpass.kind.${r.kind}", r.name)
+  src/pass/music/index.ts:330  t("song.${r.id}", r.name)
+  src/pass/music/index.ts:337  t("mpass.fam.${a.family}", AURA_FAMILY_NAME[a.family])
+  src/pass/music/index.ts:339  t("mpass.move.${d.moves[0].k}", MOVE_NAME[d.moves[0].k])
+  src/pass/music/index.ts:341  t("mpass.inst.${k.inst}", INST_NAME[k.inst])
+  src/pass/music/index.ts:346  t("mpass.${r.id}", r.name)
+
+== Por idioma (faltando obrigatórias / faltando dados opcionais / órfãs / problemas)
+  en: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  es: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  de: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  fr: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  it: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  ja: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  ko: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  ru: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  tr: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  id: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
+  zh: 0 / 1120 / 193 / 0
+      órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …

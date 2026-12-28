@@ -1,0 +1,125 @@
+# Pedidos do dono — lote 2 (nov–dez/2026)
+
+Contrato de trabalho para os agentes. Tudo aqui foi pedido pelo dono (não técnico, muito exigente com o visual,
+testa em celulares Android reais e iPhone via web, com a família e crianças de 5 a 15 anos).
+Leia também `docs/DONO-PEDIDOS.md` (lote 1) e o doc do seu jogo.
+
+Vídeos/fotos de referência do dono: `/root/.claude/uploads/e54d9133-8537-568e-8e68-c111f8896d63/`
+(extraia quadros com `ffmpeg` para o scratchpad e veja com Read; não copie marca, nome, personagem ou arte de
+jogo existente — só a ideia de mecânica e o nível de qualidade).
+
+## 0. Regras que valem para todo mundo
+
+- Público infantil: interface por ícone e voz, texto curto em pt-BR, nada 18+, IP original (sem marcas reais).
+- Tela limpa no estilo Minecraft Bedrock mobile: nada sobreposto, pulo nunca em cima da hotbar, nenhum aviso
+  permanente no meio da tela, objetivo/avisos pequenos no topo e somem sozinhos.
+- 3D em primeira pessoa por padrão, botão de trocar câmera no topo, andar pelo `src/3d/fpkit`, avatar Bloop de papel 2D.
+- Menu inicial padrão (`src/ui/startmenu`) com 3 saves; a intro cinematográfica roda de novo em todo save NOVO.
+- **Ajudantes** (bots/seguidores/funcionários automáticos): sempre opcionais, **desligados por padrão**, com o nome
+  "Ajudantes" e quantidade escolhida pelo jogador.
+- Tem que rodar em tablet velho: tudo que é pesado entra por nível de qualidade (`src/3d/common/quality.ts`,
+  `docs/QUALIDADE.md`); o nível mais baixo não pode ficar feio nem quebrar.
+- Som e música próprios por jogo (`src/audio`).
+- Recompensa tem que ter peso (modo sobrevivência, não criativo): nada de ganhar tudo fácil.
+- Sempre mandar prints: gere folhas de contato PNG no scratchpad e cite o caminho completo no relatório.
+
+## 1. Gráficos (pedido novo, vale para todos os jogos 3D)
+
+"Deixar foda demais": geometria procedural, texturas PBR, dispersão atmosférica, nuvens volumétricas,
+partículas de GPU, motion blur. Reclamações que motivam: "modelagem por código está feia" (tsunami, lava,
+avião, aeroporto, construções), céu que muda de repente, água boa só na Jangada ("usar essa água em todos").
+Módulo compartilhado: `src/3d/gfx` (ver `docs/GFX.md` quando existir). Os jogos adotam por nível de qualidade.
+
+## 2. Jangada (virar "um Stranded Deep/Raft")
+
+Referência: `b87cfce4-*.mp4` ("Simplesmente Raft. Era assim que eu quero.").
+- Tubarão aparece logo no começo, ataca sem parar e não morre: as crianças não conseguem avançar. Tem que chegar
+  mais tarde, dar trégua, poder ser espantado e morto; armas que afastam o tubarão.
+- De cima da água dá para ver a sombra da ilha mas não o fundo: a ilha parece voar. Fundo do mar visível/sombreado.
+- Construir paredes para cima como no Minecraft, com física; barcos montáveis (e helicóptero) como no Stranded Deep.
+- Megalodon (chefe).
+- A água está ótima: extrair para módulo compartilhado e reusar nos outros jogos.
+
+## 3. Noites
+
+Foto: `1e9ee906-image.jpg`.
+- Não começar com a tocha na mão; machado está virado ao contrário.
+- Faixa "Encontre o bebê perdido" grande e no centro, itens da HUD sobrepostos.
+- Não dá para quebrar a cerca colocada e pegar os itens de volta.
+- Bebê perto e fácil demais: tem que estar longe, numa jaula guardada por lobo, com quebra-cabeças/minijogos
+  fáceis e variados (meta: ~100 tipos — ligar fios, manivela, combinação, etc.). Biblioteca compartilhada de
+  minijogos em `src/minigames`.
+
+## 4. Garimpo (ouro)
+
+Referências: `21c267b7-*.mp4` e `936c72bc-*.mp4` (escavadeira com física de cavar e quebrar o chão, terra que
+deforma, pilha de terra, cabine com monitor de nivelamento) — "só vai terminar o do ouro se ficar melhor que isso".
+- Máquina de peneira aparece desde o início (devia ser silhueta até liberar), flutua e fica torta.
+- Terreno não se adapta às construções.
+- Peneira difícil de entender / automática demais.
+- Trava de continuidade: depois do carrinho de mão o aviso de compra fica na tela para sempre e impede ganhar
+  ouro (save travado). Saves já travados têm que destravar sozinhos.
+
+## 5. Mundo (modo Minecraft)
+
+Vídeo do próprio dono jogando: `c24ec6f7-video.MOV`.
+- Menu/inventário igual ao Minecraft atual (busca de itens por categoria).
+- Carrinho que aparece é desconhecido e os controles não funcionam; veículo pisca no chão; não sobe rampa.
+- Uma casa que não devia existir, e o foguete sempre cai em cima dela.
+- Blocos bugados, terreno não encaixa na grade; a marca de quebrar tem que aparecer só na face/área mirada e
+  ficar fixa (hoje "dança" quando anda).
+- Geração do mundo horrível (paredões tipo Far Lands).
+- Mais mobs e funções; redstone, pistões, elevadores, carros (estilo Scrap Mechanic).
+
+## 6. Cava & Fala (igual ao LAVOICE)
+
+- Mapa "um lixo": usar o gerador de mapas. Não escuta direito ("trampolim" → "trapuline"); não pede permissão
+  do microfone; recusa itens ("arma" → oferece canhão). Pesquisar o tamanho do banco do LAVOICE e chegar perto.
+
+## 7. Pouso Forçado (Voo)
+
+- Avião feio (tem que parecer um jato comercial moderno, sem marca), aeroporto sem vida.
+- Cenas de abertura de alta qualidade. Emergências começam logo após decolar (cedo demais).
+- O avião para de andar no ar e as linhas de velocidade congelam.
+- Comissários (ajudantes) sentam nos assentos de tripulação quando ociosos e voltam depois do comando.
+
+## 8. Desastres
+
+- Fácil demais mesmo no mais difícil; escadas de telhado ruins.
+- Começar desorientado em outro lugar e correr contra o tempo.
+- Mais destruição (estilo Just Cause). Lava com textura/ondas feias; tsunami "grotescamente horrível".
+
+## 9. Plataforma
+
+- **Modo PC**: detectou teclado+mouse → esconder joystick/HUD de toque; HUD e ajustes iguais ao Minecraft;
+  Tab etc.; todo jogo com mira (pelo menos um ponto), mouse preso na mira e solto nos menus.
+- Todos os botões navegáveis por setas/controle; controles de PlayStation/Xbox funcionando em tudo (jogar na TV).
+- Botão de pulo ainda longe/no canto em alguns jogos. Perguntar a idade (5–6, 7–9, 10–15…) para dimensionar e
+  posicionar os controles (pesquisar como os grandes jogos fazem).
+- Anel de interação desalinhado em volta dos botões.
+- **Identidade na web/iPhone**: a versão web esquece o jogador; não há verificação além do apelido, a conta se
+  perde. Tem que lembrar o aparelho e permitir recuperar a conta.
+- **Online padrão**: início sincronizado (carregando 3-2-1) para todos verem a intro juntos, os outros aparecem
+  como personagens na intro; só o líder aperta jogar, os outros votam e veem as escolhas do líder em tempo real;
+  interface online padrão (chat, botões, diálogos) estilo Roblox; botão de convidar sempre no canto; quem sai
+  sem querer volta com os mesmos itens.
+- Notificação push no celular para convites.
+- Versão de teste que gera um ZIP de telemetria (com tela de consentimento; só os 3 testadores): áudio
+  transcrito, print a cada 30 s, tempo por jogo, logs, erros.
+- Estudo: publicar no PlayStation (custo; grátis com microtransações).
+
+## 10. Jogos novos
+
+- **Vôlei** (`519dca16-video.MOV`): realista, Bloops 2D de corpo inteiro (duas mãos, pernas), animação de pulo,
+  bola com marcador no chão (estilo Rocket League), ataques, ~50 arredores de estádio com a mesma quadra e
+  pisos diferentes (areia/madeira/quadra), sem escorregar, bots opcionais, lobby na casa do treinador com sala
+  vermelha/azul para escolher o time (veste o uniforme), área de treino, ranking, várias bolas.
+- **Barbearia** (`4561838a-*.mp4`): ultra realista.
+- **Asa-delta em dupla** (`833c2bff-*.mp4`, "quero esse jogo também só que melhor"): dois jogadores pendurados
+  na mesma asa, física de balanço, percurso de obstáculos.
+- Referência de apelo de anúncio (sem nada 18+): `089b458a-video.MOV`.
+
+## 11. Motor (virar "um Roblox")
+
+`docs/ENGINE-PLANO.md` (W1–W6) + tela de carregamento estilo Roblox para jogos criados + servidores com várias
+sessões de N jogadores (50–100 por servidor).
