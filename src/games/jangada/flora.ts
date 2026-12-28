@@ -17,3 +17,8 @@ export const FLORA: {
   /** árvore do bioma (tipo, escala) */
   tree: (k: TreeK, s: number) => THREE.BufferGeometry;
 } = { palm: palmGeo, tree: treeGeo };
+
+/** os três coqueiros das ilhas [altura, inclinação] (o nó usa id % 3) */
+export const PALMS: [number, number][] = [[4.6, 0.8], [5.4, 1.2], [4.2, 0.5]];
+/** meio do tronco do coqueiro `v` na altura `y`: deslocamento em x (antes de girar) */
+export const palmX = (v: number, y: number): number => Math.sin(Math.min(1, Math.max(0, y / PALMS[v][0] - 0.07)) * 1.2) * PALMS[v][1];

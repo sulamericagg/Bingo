@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accountVars, testAccount } from './test-account.mjs';
+import { testUgc } from './test-ugc.mjs';
 
 const PASSWORD = process.env.ADMIN_PASSWORD || 'senha-de-teste-' + Math.random().toString(36).slice(2);
 let BASE = process.env.BASE;
@@ -82,6 +83,13 @@ async function main() {
   if (process.env.ONLY === 'conta') {
     const l = await call('POST', '/api/admin/login', { password: PASSWORD });
     await testAccount({ BASE, call, check, T: l.data.token });
+    console.log(`\n${passed} ok, ${failed} falha(s)`);
+    return;
+  }
+
+  if (process.env.ONLY === 'ugc') {
+    const l = await call('POST', '/api/admin/login', { password: PASSWORD });
+    await testUgc({ BASE, call, check, T: l.data.token });
     console.log(`\n${passed} ok, ${failed} falha(s)`);
     return;
   }
@@ -344,6 +352,7 @@ async function main() {
   await socialTests(T);
   await homeTests(T);
   await testAccount({ BASE, call, check, T });
+  await testUgc({ BASE, call, check, T });
 
   console.log('\nRate limit');
   let last;

@@ -70,6 +70,7 @@ Item só vira ✅ com print ou teste automático que prove. Não apague itens: m
 - [ ] Quer mundo REDONDO e realista (terreno suave por baixo da grade), como a primeira versão; não cubos.
 - [ ] Miniaturas de item em 3D. Bichos próprios no lugar dos fantasmas. Água que enche, represa e vaza. Mundo plano, semente, pacífico, regras, códigos.
 - [ ] Construir veículos com peças (mesmo kit do Garimpo/Noites). Árvore cai e quebra galho nos blocos.
+- [ ] Criativo: dois toques no pular = voar (pular sobe, agachar desce, dois toques pousa). Botão de AGACHAR em seta para baixo, em todos os jogos 3D.
 - [ ] Servidores como no Minecraft: criar o seu, endereço/código, regras, modos, capa bonita.
 ## 6. Vôlei (`010d0ae3`, `91fa3dba`)
 - [ ] Muita coisa na tela: não vê a bola nem onde cai. Avisos gigantes no meio.
@@ -78,8 +79,70 @@ Item só vira ✅ com print ou teste automático que prove. Não apague itens: m
 - [ ] Torcida gritando, placar no ginásio, juiz na cadeira que levanta a mão, bem modelados. Som do tênis ruim. Replay para todos. Gostou: cor que muda do outro lado, câmera de TV.
 ## 7. Desastres: ver as duas fotos no lote 2 e `DESASTRES-3.md`.
 ## 8. Voo (`6f61c6b1`), Monta & Leva ("muito fácil").
-## 9. Jogo novo: transportadora com caminhões (referência de funções: Truck Simulator Ultimate; prints `5a76a7b6` … `a6abb62c`)
-Empresa própria, frota, garagem com vitrine, pintura e acessórios, lavagem com jato, funcionários, filiais, fretes e leilão, combustível, pedágio, multas, desgaste, oficina, GPS, clima, paradas com comida, comboio online, rádio. Mapa, marcas, interface e modelos PRÓPRIOS (nada de Mercedes, Scania etc.). Usa os caminhões do Garimpo.
+## 9. Jogo novo: transportadora com caminhões
+Referência SÓ de funções e nível (Truck Simulator Ultimate): prints `5a76a7b6` … `a6abb62c`, `7f054e11` `6a49eb8e` `466b092a` `16579170` `4d9f3d5a` `5cfce3a1` `129cc58e`; vídeos `c09e1933` `1ce742d7` `8d4fceb1` (folhas em `scratchpad/dono-2100/c09.jpg 1ce.jpg 8d4.jpg`). Nome, marcas, logotipos, caminhões, mapa, textos e interface são NOSSOS.
+O que ele mostrou, em ordem:
+- [ ] Lavagem: lavadora na mão, jato até o ponto mirado, sujeira que sai onde a água bate, porcentagem limpa, caminhão molhado e chão refletindo.
+- [ ] Garagem com vitrine: caminhão numa plataforma, gira com o dedo, piso que reflete, barras de potência, torque e tanque, fila de caminhões embaixo.
+- [ ] Mural de fretes: carga com desenho, de onde, para onde, distância, valor, botão pegar. Prancheta com três itens marcados ao entregar.
+- [ ] Cabine: mãos no volante, painel aceso, para-brisa com gotas e limpador que limpa de verdade, retrovisor que funciona, rádio, luzes por dentro à noite.
+- [ ] Estrada: asfalto molhado com reflexo e spray dos pneus, guard-rail, postes, placas, campos plantados, fábricas, trânsito, pedágio com cancela, posto, oficina.
+- [ ] Carga especial (barco na prancha, locomotiva, colheitadeira) com carro de escolta de luz girando.
+- [ ] Estacionar de ré na doca com linha guia e nota.
+- [ ] Empresa: escritório visto de cima, pobre no começo, com salas para comprar e móveis; contratar motorista e secretária; números da empresa.
+- [ ] Online: servidores, comboio (sala que espera os outros com contagem), nome sobre o caminhão, conversa.
+Tela dele: volante transparente à esquerda, pedais à direita, câmbio, painel de baixo com mapa pequeno no meio.
+
+### Ouro Truck: ordens do dono de 28/12 à noite (a mais nova vale sobre a antiga)
+**Fluidez e peso (primeiro)**
+- [ ] Viagem só para a frente; estrada montada em fatias, estoque fixo de malhas, zero travadinha. Prova: 10 min a 90 km/h com média, p95, p99, pior quadro e quantos passaram de 33 ms.
+- [ ] Limite de trás: placas de PARE fechando a pista ~1 km atrás, sempre seguindo, nunca vistas em viagem (nem no retrovisor), só de quem dirige (não vão para a rede), batida macia.
+- [ ] Peso de verdade: torque por rotação, marchas, inércia, freio motor, carga, suspensão por eixo, cabine e carreta que balançam, passo fixo com desenho interpolado.
+- [ ] Câmbio automático (padrão), sequencial ou em H, com embreagem opcional. Piloto automático, limite por trecho com placa, multa.
+
+**A. Erros que ele apontou (valem também para o frete do Garimpo)**
+- [ ] Lona só se puxa a pé, parado, ao lado da carreta; assenta por cima sem furar carga nem lateral.
+- [ ] Asfalto sem padrão repetido a 100 m; granulado, trilha de pneu, remendo raro e irregular; olho de gato que acende com o farol.
+- [ ] Nada em cima de nada nem duplicado: cada estado (menu, a pé, dirigindo, chegada) mostra só os seus controles; `toque.mjs` em cada um.
+- [ ] Pedais pequenos no canto direito, volante à esquerda, câmbio, piloto e faróis pequenos na borda, como nos vídeos dele; desenho nosso.
+
+**B. Combustível**
+- [ ] Consumo por peso, giro e subida; aviso na reserva.
+- [ ] Acabou: chama socorro; caminhonete nossa com tanque liga a mangueira e põe até o próximo posto + 15% (conta com a carga e o relevo do trecho). Parado esperando = fantasma.
+- [ ] Posto: paga com dinheiro do jogo ou anúncio opcional, tela escurece e volta cheio; minijogo de dosar opcional; bomba atende um por vez, com reserva no servidor e tempo limite.
+
+**C. Rede sem tranco**
+- [ ] Caminhão dos outros nunca volta para trás por correção; velocidade da batida é a suavizada; impulso com teto; rede ruim = fantasma; correção nunca cria sobreposição sólida.
+- [ ] Composições longas: cavalo + ângulo de cada engate. Testes com rede ruim simulada; tritrem 10 min sem dobrar nem tremer.
+- [ ] Perto da base o outro é fantasma; adiante colide; quem tranca a pista vira fantasma sozinho (decisão no servidor).
+
+**Caminhão**
+- [ ] Um só chassi + peças em pontos de encaixe (antena, buzina, milha, para-choque, defletor, escape, tanque, saia, retrovisor, roda, pneu, climatizador), a mesma peça em vários caminhões.
+
+### Regras do dono para o jogo de caminhão (28/12, ~21h UTC)
+- Nome: **Ouro Truck** (id `ouro`). Caminhão DOURADO bem chamativo na capa e na abertura.
+- 3D realista; o foco é a ESTRADA: prédios em volta, posto, saídas, parar onde quiser.
+- **Mundo contínuo**: no de referência o mapa vem em pedaços, dá uma travada ao carregar e não deixa voltar. No nosso NÃO: carrega adiante sem travar e dá para dar meia-volta sempre.
+- **MUDANÇA (21h50): só para a frente, de propósito.** Não tem volta; o trecho de trás some para o cenário ficar leve. O que não pode é a travadinha. Vale sobre a linha de cima. Limite de trás: ~1 km atrás, placas de PARE que vêm seguindo, nunca visíveis para quem segue viagem, e só valem para o próprio jogador (sem aviso na tela).
+- **Física e fluidez**: sente-se o peso; suspensão perfeita, torque, câmbio manual e automático, piloto automático de velocidade, limite de velocidade; imagem lisa como 60 quadros.
+- **Caminhão completo por peças** que servem em vários (antena, pneu, tudo), aproveitando os chassis e modelos prontos.
+- **Asfalto** com granulado, linhas e olho de gato que brilha à noite no farol.
+- **Lona** só a pé, com o caminhão parado, e sem atravessar a carga. **Asfalto** sem padrão repetido. **Pedais e botões** no arranjo e tamanho do jogo de referência; nada sobreposto nem duplicado.
+- **Combustível**: acabou no meio do caminho → caminhonete de socorro com tanque, mangueira ligada, põe até o próximo posto e mais um pouco. No posto: pagar ou ver anúncio; tela escurece e volta cheio; minijogo de dosar é opcional; uma pessoa por bomba.
+- **Rede ruim**: ninguém fica pulando para a frente e para trás, e encostar em quem está lagado não joga longe. Tritrem estável.
+- **Trânsito online**: perto da base o caminhão do amigo é fantasma; adiante tem colisão; quem trancar a pista parado vira fantasma e os outros passam.
+- **Online desde o começo** (no outro precisa jogar 3 viagens antes). Personagens são os nossos Bloops; quem não tem nome aparece "Anônimo 1234".
+- Botões nos tamanhos certos como no de referência: pequenos, nas bordas, nada gigante, "bate o olho e entende". O visual da tela pode ser muito melhor.
+- Usar tudo que já temos: nuvem volumétrica, água, reflexo, frota.
+- [ ] Conta: joga e ganha tudo sem login (fica salvo no celular; apagou o app, perdeu, e isso é avisado). Login obrigatório para comprar com dinheiro de verdade, receber presente e não perder o save.
+- [ ] Proteção contra trapaça (dinheiro mexido, app modificado): o servidor confere o que vale para ranking, mercado e presentes.
+- [ ] **Mundo está atrás do Garimpo e da Jangada em textura, nuvem e água: "é módulos, usou num, reutiliza em todos".**
+
+### Pedido de ~21h20 (28/12)
+- [ ] Texturas e modelos no máximo DESDE o começo: "tu gasta meus créditos fazendo caminhão low poly e depois refaz". Menos peças, cada uma já no padrão final; o nível de qualidade baixa em aparelho fraco.
+- [ ] Personalização completa do caminhão: costura e cor do banco, volante, espelhos, cor dos números do painel, pneu, roda, motor, potência, ar-condicionado (tempo para desembaçar), acessórios. Estética à venda; mecânica só com dinheiro do jogo.
+- [ ] Loja e **passe dos caminhões**.
+
 ## 10. Estúdio de criação
 Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, veículo, água, bola). "A ideia do jogo é que ele não morra, não dependa só de mim."
 
@@ -89,7 +152,7 @@ Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, ve�
 2. Ordem: o que IMPEDE de jogar → o que o dono fotografou → resto. Commits pequenos que já entram em APK; avise com hash a cada bloco, em 5 linhas no máximo.
 3. Régua visual: `docs/PADRAO-VISUAL.md` e o caminhão do Garimpo. Antes de avisar, abra cada print em tamanho cheio, na mesma posição da foto dele, e compare lado a lado. Se ele reprovaria, você reprova.
 4. Economia: a cota é dividida entre todas as frentes. Leia só o necessário, um navegador por vez, prints em folha única, sem relatório longo, sem documentação além de marcar os itens aqui.
-5. Tela: use `src/ui/hud3d` e `src/ui/touch`; nada encostado na borda direita ou de baixo sem as variáveis de área segura (`--sat --sar --sab --sal`). O teste `scripts/qa/toque.mjs` (botão sobre botão, botão na área do sistema) tem que passar no seu jogo em pé, deitado e tablet.
+5. Tela: use `src/ui/hud3d` e `src/ui/touch`; nada encostado na borda direita ou de baixo sem as variáveis de área segura (`--edge-t --edge-r --edge-b --edge-l`). O teste `scripts/qa/toque.mjs` (botão sobre botão, botão na área do sistema) tem que passar no seu jogo em pé, deitado e tablet.
 6. Dono de cada módulo comum (os outros USAM, não copiam):
    - água, fluido, fogo, fumaça, molhado: frente gfx (`src/3d/gfx`)
    - pedra, grama, arbusto, flor, árvore, palmeira, galho que dobra: frente natureza (`src/3d/nature`)
@@ -99,3 +162,29 @@ Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, ve�
    - derrubar, rachar, amassar, furar: frente desastres (`src/3d/break`)
    - Android, área segura, menus, capas, legendas, áudio, hub: principal
 7. Nada de marca, personagem ou jogo alheio copiado; referência é só de função e nível.
+
+## 12. Publicar no Estúdio (pedido de ~21h45): prioridade alta, "liberdade total para criar"
+**Capa da criação**
+- [ ] Modo foto dentro do mapa: câmera voando livre, tempo parado, pontos de luz que o criador coloca e move, lente (zoom, foco), esconder a tela de botões.
+- [ ] Editor de foto básico nosso: cortar, girar, brilho, contraste, cor, vinheta, texto e adesivos.
+- [ ] Ou enviar do aparelho. Tamanho fora do padrão: a pessoa escolhe **cortar** (move e aproxima) ou **esticar**.
+- [ ] Padrão decidido: capa **16:9** (1920×1080, obrigatória) e ícone **1:1** (512×512, sai do corte da capa e pode ser trocado). Mesmos formatos das capas do lobby.
+
+**Aprovação (dono e ADM)**
+- [ ] Toda criação e toda atualização tem código e entra na fila de aprovação; a versão aprovada anterior continua no ar enquanto isso.
+- [ ] O ADM abre qualquer código e JOGA, mesmo privado, pendente ou reprovado. Para os outros jogadores, código sem permissão responde "Não encontrado ou expirado", sem revelar que existe.
+- [ ] Versões V1, V2, V3...: o ADM joga cada uma, compara, aprova uma delas ou volta para uma anterior ("a V1 segue, a V2 não").
+- [ ] Reprovar com motivo escrito + foto e vídeo anexados; print direto de dentro do teste, com risco e seta por cima.
+- [ ] O criador recebe no próprio app (sino + aviso), abre, vê motivo, foto e vídeo, toca OK, corrige e envia outra versão. Sem e-mail.
+- [ ] Conteúdo proibido (+18, violência real, ofensa, dado pessoal): imagem e texto passam por filtro antes da fila; nada aparece em público sem aprovação.
+- [ ] Regras checadas no SERVIDOR (papel de ADM, dono da criação, versão), nunca só na tela.
+
+## 11. Lobby, deitado e Tubo (pedido de ~21h20)
+- [ ] **Lobby no lugar do menu atual** ("uma reconstrução"): deitado, o Bloop em cena no centro, abas em cima (Jogar, Passe, Loja, Garagem, Amigos), jogo escolhido + JOGAR no canto, e descendo aparecem os jogos em fileiras de capas. Organização como nos lobbies modernos; desenho, nomes e cores nossos.
+- [ ] **Os jogos são deitados.** Em pé só o do dedo (Orbit). O app abre deitado; em pé continua funcionando, sem ser o foco.
+- [ ] **Tubo**: pouco fluido, rachaduras à vista na roda que gira, difícil de entender. Refazer: malha sem fresta, giro com inércia, regra que se entende em 5 segundos, bem modelado.
+
+- [ ] **Tamanho dos botões em TODOS os jogos** (21h30, com a foto do Noites): pequenos e nas bordas, pela medida dos vídeos dele. Régua em `src/ui/touch/ergo.ts` (HUD_DRAW); `scripts/qa/toque.mjs` reprova quem passar.
+- [ ] **Todos os animais de todos os jogos** com a modelagem nova (tubarão, kraken, peixes de pescaria, vaca, coelho, tudo). Uma base de ossos por tipo, com níveis de detalhe.
+- [ ] **Mundo: comida ao alcance.** O coelho fugia para sempre; tem que dar para pegar. Animais mansos, arbusto com frutinhas e pesca perto do início.
+- **Ritmo** (22h20): todas as frentes ligadas até o fim do limite de uso; cada parte pronta entra logo na principal e no APK.

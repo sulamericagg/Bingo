@@ -20,6 +20,7 @@ export interface HudCb {
   detector(): void;
   /** CARRINHO: largar / pegar */
   barrow(): void;
+  map(): void;
 }
 export interface HudState {
   money: number;
@@ -38,10 +39,18 @@ export interface HudState {
   canEnter: boolean;
   /** dica do botão de ação 2 (ex.: perto da moega) */
   hot2: boolean;
-  /** garimpeiro com balde / na beira d'água: botão 1 vira água */
+  /** água ao alcance ou na mão: aparece o botão dela (a pá continua no botão da pá) */
   water: boolean;
-  /** CARRINHO: botão largar/pegar (null = escondido; far = largado longe) */
-  barrow: 'drop' | 'grab' | 'far' | null;
+  /** quanto leva de água 0..1 */
+  waterK: number;
+  /** nadando: some cavar/carrinho */
+  swim: boolean;
+  /** água funda embaixo: aparece o botão de mergulhar */
+  dive: boolean;
+  /** fôlego 1..0 (mergulhado) */
+  air: number;
+  /** CARRINHO: botão largar/pegar (null = longe: escondido) */
+  barrow: 'drop' | 'grab' | null;
 }
 
 const LBL = {
@@ -59,10 +68,13 @@ const LBL = {
   unload: () => t('gb.unload', 'Descarregar'),
   barDrop: () => t('gb.bar.drop', 'Largar carrinho'),
   barGrab: () => t('gb.bar.grab', 'Pegar carrinho'),
+  jump: () => t('gb.jump', 'Pular'),
+  duck: () => t('gb.dive', 'Mergulhar'),
+  scoop: () => t('gb.scoop', 'Pegar água'),
 };
 
 /** desenho da seta do caminho: os alvos do jogo → ícones do kit (o que não tem par usa o antigo) */
-const ARROW: Partial<Record<IconKey, H3Icon>> = { fire: 'fire', plant: 'plant', detector: 'detector', coin: 'coin', bar: 'gold', dig: 'shovel', shovel: 'shovel', water: 'drop' };
+const ARROW: Partial<Record<IconKey, H3Icon>> = { arrow: 'compass',  fire: 'fire', plant: 'plant', detector: 'detector', coin: 'coin', bar: 'gold', dig: 'shovel', shovel: 'shovel', water: 'drop' };
 /** fundo de escala do velocímetro (km/h) */
 const VMAX: Partial<Record<Kind, number>> = { pickup: 72, truck: 60, dozer: 24, excavator: 12, heli: 120 };
 
@@ -89,7 +101,8 @@ export class Hud {
   private more = false;
   private on = true;
   private keys = new Set<string>();
-  private held = { gas: false, brake: false, act: false, act2: false, up: false, down: false };
+  private held = { gas: false, brake: false, act: false, act2: false, up: false, down: false, wat: false, duck: false };
+  private jumpTap = false;
 
   constructor(
     private root: HTMLElement,
@@ -105,7 +118,7 @@ export class Hud {
         <div class="h3-cap"><span class="gb-money">${H3I.coin}<b>0</b></span><span class="gb-stock">${H3I.gold}<b>0</b></span></div>
       </div>
       <div class="gb-tr">
-        ${btn('sm gb-shop', 'shop', t('gb.shop', 'Loja'))}${btn('sm gb-det', 'detector', t('gb.detector', 'Detector de ouro'), ring('gb-detring'))}${btn('sm gb-cam', 'camera', '')}
+        ${btn('sm gb-map', 'map', t('gb.map', 'Mapa'))}${btn('sm gb-shop', 'shop', t('gb.shop', 'Loja'))}${btn('sm gb-det', 'detector', t('gb.detector', 'Detector de ouro'), ring('gb-detring'))}${btn('sm gb-cam', 'camera', '')}
       </div>
       <div class="gb-arrow h3-tag" hidden><div class="gb-arr">${H3I.compass}</div><span></span></div>
       <div class="gb-right">
@@ -113,6 +126,9 @@ export class Hud {
         ${btn('gb-drv', 'arm', LBL.dig())}
         ${btn('gb-up', 'up', t('gb.up', 'Subir'))}
         ${btn('gb-dn', 'down', t('gb.down', 'Descer'))}
+        ${btn('gb-jmp', 'jump', LBL.jump())}
+        ${btn('gb-duck', 'crouch', LBL.duck(), ring('gb-air'))}
+        ${btn('gb-wat blue', 'scoop', LBL.scoop(), ring('gb-wring'))}
         ${btn('gb-bar', 'barrowDrop', LBL.barDrop())}
         ${btn('gb-a2', 'dump', LBL.dump(), ring('gb-load'))}
         ${btn('gb-gst', 'gearstick', t('gb.shift', 'Câmbio'))}
@@ -150,7 +166,7 @@ export class Hud {
     }
     // esquerda: alavanca (a pé, esteira, braço, helicóptero) ou volante (rodas); direita: 2ª alavanca só no braço
     const leftZone = (x: number, y: number, r: DOMRect) => x < r.width * 0.42 && y > r.height * 0.3;
-    this.joy = createJoystick(root, { zone: leftZone, deadZone: 0.12 });
+    this.joy = createJoystick(root, { zone: leftZone, deadZone: 0.12, run: true });
     this.wheel = new SteerWheel(root, { zone: leftZone, lift: () => this.lift() });
     const rightX = (r: DOMRect) => r.width - edges().r - 104 * this.s;
     this.joyR = createJoystick(root, {
@@ -165,12 +181,16 @@ export class Hud {
     const hold = (s: string, k: keyof Hud['held']) => this.btns.push(bindButton(this.q(s), { onPress: () => (this.held[k] = true), onRelease: () => (this.held[k] = false) }));
     click('.gb-pause', () => cb.pause());
     click('.gb-shop', () => cb.shop());
+    click('.gb-map', () => cb.map());
     click('.gb-ent', () => cb.enterExit());
     click('.gb-cam', () => cb.cam());
     click('.gb-det', () => cb.detector());
     click('.gb-bar', () => cb.barrow());
     hold('.gb-gas', 'gas');
     hold('.gb-brk', 'brake');
+    this.btns.push(bindButton(this.q('.gb-jmp'), { onPress: () => (this.jumpTap = true) }));
+    hold('.gb-wat', 'wat');
+    hold('.gb-duck', 'duck');
     hold('.gb-a1', 'act');
     hold('.gb-a2', 'act2');
     hold('.gb-up', 'up');
@@ -219,7 +239,7 @@ export class Hud {
   /** tamanho dos controles (mesma conta do --s de hud3d.css) */
   private get s(): number {
     const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tc-scale')) || 1;
-    return Math.max(0.9, Math.min(1.25, k));
+    return Math.max(0.6, Math.min(1.1, k));
   }
   /** em pé, o painel fica no rodapé e os controles sobem */
   private lift(): number {
@@ -322,6 +342,12 @@ export class Hud {
     if (kind !== 'excavator') this.ctl.drive = true;
     this.layout();
   }
+  get root3d(): HTMLElement {
+    return this.root;
+  }
+  unlockRun(): void {
+    this.joy.unlock();
+  }
   /** 1ª pessoa na cabine: painel, mapa e volante são os do veículo; na tela ficam pedais e o essencial */
   setCab(on: boolean): void {
     if (on === this.cab) return;
@@ -354,7 +380,9 @@ export class Hud {
     this.q('.gb-more').classList.toggle('on', this.more);
     this.show('.gb-dash', k !== 'worker' && !exArm && !this.panelOpen);
     this.show('.gb-shop', k === 'worker');
-    this.show('.gb-det', k === 'worker');
+    // a pé, câmera e detector moram no mapa: menos botões no alto
+    this.show('.gb-det', false);
+    this.show('.gb-cam', k !== 'worker');
     this.show('.gb-drv', k === 'excavator');
     setIcon(this.q('.gb-drv'), this.ctl.drive ? 'arm' : 'tracks', this.ctl.drive ? LBL.dig() : LBL.gas());
     this.show('.gb-up', k === 'dozer' || k === 'heli');
@@ -363,6 +391,8 @@ export class Hud {
     setIcon(this.q('.gb-dn'), k === 'dozer' ? 'bladeDown' : 'down');
     const a1 = this.q('.gb-a1');
     const a2 = this.q('.gb-a2');
+    if (k !== 'worker') this.show('.gb-duck', false);
+    for (const c of ['.gb-jmp', '.gb-wat']) this.show(c, k === 'worker');
     this.show('.gb-a1', k === 'worker' || exArm || k === 'heli');
     this.show('.gb-a2', exArm || wheeled);
     if (k !== 'worker') this.show('.gb-bar', false);
@@ -407,6 +437,8 @@ export class Hud {
   private kd = (e: KeyboardEvent) => {
     this.keys.add(e.code);
     if (e.code === 'KeyE') this.cb.enterExit();
+    if (e.code === 'KeyM') this.cb.map();
+    if (e.code === 'KeyG') this.cb.barrow();
     if (e.code === 'KeyC') this.cb.cam();
     if (e.code === 'KeyT') {
       this.ctl.drive = !this.ctl.drive;
@@ -447,16 +479,25 @@ export class Hud {
       c.gas = Math.max(c.gas, -my > 0.12 ? -my : 0);
       c.brake = Math.max(c.brake, my > 0.12 ? my : 0);
     }
-    c.act = this.held.act || K.has('Space');
+    const foot = this.kind === 'worker';
+    c.act = this.held.act || K.has('KeyX') || (!foot && K.has('Space'));
+    c.jump = foot && (this.jumpTap || (K.has('Space') && !this.spaceWas));
+    this.spaceWas = K.has('Space');
+    this.jumpTap = false;
+    c.run = foot && (!!(j as { run?: boolean }).run || K.has('ShiftLeft') || K.has('ShiftRight'));
+    c.duck = foot && (this.held.duck || K.has('ControlLeft') || K.has('KeyZ'));
+    c.wat = foot && (this.held.wat || K.has('KeyR'));
     c.act2 = this.held.act2 || K.has('KeyF');
     c.up = this.held.up || K.has('KeyQ') || K.has('PageUp');
     c.down = this.held.down || K.has('KeyZ') || K.has('PageDown');
     return c;
   }
 
+  private spaceWas = false;
+
   update(s: HudState): void {
     const wk = this.kind === 'worker';
-    const txt = `${fmtN(s.money)}|${fmtN(s.stock)}|${Math.round(s.fill * 50)}|${s.canEnter}|${s.hot2}|${s.water}|${s.barrow}|${this.kind}`;
+    const txt = `${fmtN(s.money)}|${fmtN(s.stock)}|${Math.round(s.fill * 50)}|${s.canEnter}|${s.hot2}|${s.water}|${Math.round(s.waterK * 24)}|${s.swim}|${s.dive}|${Math.round(s.air * 24)}|${s.barrow}|${this.kind}`;
     if (txt !== this.lastTxt) {
       this.lastTxt = txt;
       this.q('.gb-money b').textContent = fmtN(s.money);
@@ -465,16 +506,26 @@ export class Hud {
       a2.classList.toggle('hot', s.hot2);
       const ent = this.q('.gb-ent');
       if (wk) {
-        setIcon(this.q('.gb-a1'), s.water ? 'drop' : 'shovel', s.water ? LBL.water() : LBL.dig());
-        this.q('.gb-a1').classList.toggle('blue', s.water);
-        this.q('.gb-a1').classList.toggle('amber', !s.water);
+        this.q('.gb-a1').hidden = s.swim;
+        this.q('.gb-duck').hidden = !s.dive;
+        const ar = this.q('.gb-air');
+        ar.hidden = s.air > 0.97;
+        ar.style.setProperty('--v', s.air.toFixed(2));
+        ar.style.setProperty('--c', s.air < 0.3 ? '#ff5a3c' : '#9fe4ff');
+        const wb = this.q('.gb-wat');
+        wb.hidden = !s.water || s.swim;
+        if (s.water) setIcon(wb, s.waterK > 0.02 ? 'drop' : 'scoop', s.waterK > 0.02 ? LBL.water() : LBL.scoop());
+        const wr = this.q('.gb-wring');
+        wr.hidden = s.waterK <= 0.02;
+        wr.style.setProperty('--v', s.waterK.toFixed(2));
+        wr.style.setProperty('--c', '#6fd0ff');
         ent.hidden = !s.canEnter;
         ent.classList.toggle('hot', s.canEnter);
         // despejar: só com terra na mão (o anel mostra o quanto encheu)
-        a2.hidden = !(s.hot2 || (s.fill > 0.01 && s.barrow !== 'grab' && s.barrow !== 'far'));
-        // carrinho: largar / pegar (longe também funciona: ele vem para as mãos)
+        a2.hidden = s.swim || !(s.hot2 || (s.fill > 0.01 && s.barrow === 'drop'));
+        // carrinho: largar / pegar, só com ele na mão ou ao lado
         const bb = this.q('.gb-bar');
-        bb.hidden = !s.barrow;
+        bb.hidden = !s.barrow || s.swim;
         if (s.barrow) setIcon(bb, s.barrow === 'drop' ? 'barrowDrop' : 'barrowGrab', s.barrow === 'drop' ? LBL.barDrop() : LBL.barGrab());
       } else ent.classList.remove('hot');
       const ld = this.q('.gb-load');

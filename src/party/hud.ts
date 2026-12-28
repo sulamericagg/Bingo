@@ -5,6 +5,7 @@
  *   - conexão caindo/voltando: a rodinha aparece no próprio botão (linkState)
  * Aparece em jogo com online ou quando estou em grupo. O painel é online-panel.ts.
  */
+import { edges } from '../ui/touch/css';
 import { bus } from '../core/events';
 import { listGames } from '../hub/registry';
 import { t } from '../i18n';
@@ -83,12 +84,11 @@ function hudRects(): DOMRect[] {
 function spots(): [number, number, string][] {
   const W = innerWidth;
   const H = innerHeight;
-  const cs = getComputedStyle(document.documentElement);
-  const v = (n: string) => parseFloat(cs.getPropertyValue(n)) || 0;
-  const T = 8 + v('--safe-top');
-  const B = H - SIZE - 8 - v('--safe-bot');
-  const L = 8 + v('--edge-l');
-  const R = W - SIZE - 8 - v('--edge-r');
+  const m = edges();
+  const T = m.t;
+  const B = H - SIZE - m.b;
+  const L = m.l;
+  const R = W - SIZE - m.r;
   const out: [number, number, string][] = [];
   const f = fixed.get(game);
   // cantos primeiro, depois desce/anda pelas bordas (nunca embaixo dos polegares antes de tentar o alto)

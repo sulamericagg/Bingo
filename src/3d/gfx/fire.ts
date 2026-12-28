@@ -197,6 +197,8 @@ export class Fire {
   /** chuva 0..1: abafa a chama, mais fumaça e vapor */
   rain = 0;
   blue: number;
+  /** 0..1 força da luz e do clarão no chão (de dia o sol ganha: use ~0,3) */
+  dim = 1;
   /** luz pontual (null no Mínimo ou com `light: false`); fica sempre na cena, só a intensidade muda */
   readonly light: THREE.PointLight | null;
   /** brilho atual 0..~1,2 já com a oscilação (para som, ou para clarear o que você quiser) */
@@ -348,12 +350,12 @@ export class Fire {
       bu.uTime.value = t;
       // brasa: mesmo sem chama continua acesa; vento atiça, chuva apaga aos poucos
       bu.uHeat.value = Math.min(1.25, (0.55 + 0.6 * lv + 0.25 * Math.min(1, windV / 6)) * (1 - 0.5 * this.rain));
-      bu.uGlow.value = this.glow * (this.hdr ? 0.55 : 0.4);
+      bu.uGlow.value = this.glow * this.dim * (this.hdr ? 0.55 : 0.4);
       bu.uGain.value = this.hdr ? 2.2 : 1.15;
       bu.uBlue.value = this.blue;
     }
     if (this.light) {
-      this.light.intensity = this.glow * S * S * 16;
+      this.light.intensity = this.glow * this.dim * S * S * 16;
       this.light.distance = S * (5 + 9 * lv);
       this.light.color.setRGB(1, 0.5 + 0.08 * fl, 0.2).lerp(_c.setRGB(0.35, 0.55, 1), this.blue);
       // a luz dança um pouco: as sombras mexem

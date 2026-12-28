@@ -44,6 +44,9 @@ const CSS = `
 .jg-ret.on:before,.jg-ret.on:after{background:#ffd34a}
 .jg-charge{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;display:none}
 .jg-hint{position:absolute;left:50%;top:calc(50% + 22px);transform:translateX(-50%);display:none;align-items:center;gap:5px;background:rgba(10,40,80,.6);border-radius:14px;padding:3px 10px 3px 5px;font:700 13px/1 inherit;white-space:nowrap}
+.jg-gains{position:absolute;left:50%;bottom:calc(50% + 26px);transform:translateX(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;pointer-events:none}
+.jg-gain{display:flex;align-items:center;gap:6px;background:rgba(20,70,50,.78);border:2px solid rgba(255,255,255,.75);border-radius:16px;padding:2px 12px 2px 5px;font:800 15px/1 inherit;white-space:nowrap;animation:jg-gain 2s ease-out forwards}
+@keyframes jg-gain{0%{transform:translateY(14px) scale(.6);opacity:0}12%{transform:translateY(0) scale(1.12);opacity:1}22%{transform:scale(1)}75%{opacity:1}100%{transform:translateY(-22px);opacity:0}}
 .jg-hint .hp{width:44px;height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
 .jg-hint .hp i{display:block;height:100%;background:#ff5c6a}
 /* barra de atalhos */
@@ -248,14 +251,15 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 @media (max-width:780px){.jg-bar>div{width:56px}}
 /* pulo ao alcance do polegar por faixa de idade (src/ui/touch/ergo.ts: --tc-jump-size / --tc-jump-lift):
    sai do canto da tela e o leque da direita sobe junto, sem encostar na barra de itens */
-.jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:var(--tc-jump-size,64px);--ja:76px}
+.jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:min(var(--tc-jump-size,52px),52px);--ja:58px}
 .jg-jump{bottom:calc(var(--sb) + var(--jl));width:var(--js);height:var(--js)}
 .jg-dive,.jg-sneak{right:calc(var(--sr) + var(--js) + 24px);bottom:calc(var(--sb) + var(--jl))}
-.jg-x{right:calc(var(--sr) + var(--js) + 28px);bottom:calc(var(--sb) + var(--jl) + 6px)}
+/* fechar a construção tem a casa DELE, à esquerda de mergulhar/agachar (antes os três caíam no mesmo lugar) */
+.jg-x{right:calc(var(--sr) + var(--js) + 24px + 56px + 14px);bottom:calc(var(--sb) + var(--jl) + 5px)}
 .jg-act{bottom:calc(var(--sb) + var(--jl) + var(--js) + 17px);width:var(--ja);height:var(--ja)}
 .jg-use{bottom:calc(var(--sb) + var(--jl) + var(--js) + 42px)}
 .jg-rot{bottom:calc(var(--sb) + var(--jl) + var(--js) + var(--ja) + 30px)}
-@media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,58px),68px);--ja:68px}}
+@media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,48px),48px);--ja:56px}}
 `;
 let done = false;
 export function injectCss(): void {

@@ -4,6 +4,7 @@
  *  eixo dianteiro em z 4,3; 5ª roda em z 0,35 (medidas de haul/rig.ts).
  * ============================================================ */
 import * as THREE from 'three';
+import type { GlassSpec } from '../../../3d/gfx/windshield';
 import { wing } from '../../../3d/model/auto';
 import { hull } from '../../../3d/model/hull';
 import { S } from '../../../3d/model/mats';
@@ -28,7 +29,22 @@ export interface SemiParts {
   /** rodas: [objeto, dianteira?] */
   wheels: { o: THREE.Object3D; steer: boolean }[];
   cockpit: Cockpit;
+  /** palhetas dos limpadores, cada uma no seu pivô */
+  wipers?: THREE.Object3D[];
+  /** vidro da frente (chuva, embaçado) */
+  screen?: GlassSpec;
 }
+/** vidro da frente do cavalo, um dedo para fora da chapa */
+export const SCREEN: GlassSpec = {
+  hw: 1.12,
+  y0: 2.24,
+  y1: 3.25,
+  z: (x, y) => 5.935 - (y - 2.2) * 0.213 - 0.2 * Math.min(1, Math.abs(x) / 1.245) ** 3 + 0.02,
+  arms: [
+    { x: 0.98, y: 2.2, r0: 0.16, r1: 0.93, a0: 0.1, a1: 1.62 },
+    { x: 0.02, y: 2.2, r0: 0.16, r1: 0.93, a0: 0.1, a1: 1.62 },
+  ],
+};
 
 function deck(b: Mb, x: number, y: number, z: number, w: number, d: number): void {
   b.use([0.4, 0.8, 0.12, 0.2], 0xa4a8ac).box(w, 0.03, d, x, y, z, 0.006);
@@ -39,7 +55,7 @@ function deck(b: Mb, x: number, y: number, z: number, w: number, d: number): voi
   });
 }
 
-function chassis(b: Mb, long: boolean): void {
+export function chassis(b: Mb, long: boolean): void {
   const back = long ? -2.75 : -1.35;
   const L = 5.5 - back;
   const zc = (5.5 + back) / 2;
@@ -145,7 +161,50 @@ const curve = (v: THREE.Vector3) => {
 /** meia-lua da frente (z em função de x) para grade e para-choque */
 const bow = (x: number, z: number) => z - 0.2 * Math.min(1, Math.abs(x) / HW) ** 3;
 
-function cab(b: Mb, color: number): void {
+export type Grille = 'laminas' | 'colmeia' | 'barras';
+/** grade com barra e emblema */
+export function grille(b: Mb, color: number, kind: Grille): void {
+  // grade: moldura preta com lâminas, barra cromada com emblema
+  const gr = (y0: number, y1: number, w: number, z: number, c: number, sf: typeof S.plastic | typeof S.chrome, th = 0.03) => {
+    b.use(sf, c);
+    b.surf((u, v) => [(v * 2 - 1) * w, mix(y1, y0, u), bow((v * 2 - 1) * w, z)], 1, b.lo ? 6 : 16, { two: th, crease: 40 });
+  };
+  if (kind === 'laminas') gr(1.2, 2.02, 0.92, 5.985, 0x111315, S.plastic);
+  else {
+    gr(1.2, 2.02, 0.92, 5.975, 0x08090a, S.plastic);
+    // moldura cromada
+    for (const y of [1.2, 2.02]) gr(y - 0.018, y + 0.018, 0.94, 6.012, K.chrome, S.chrome, 0.035);
+    for (const x of [-0.925, 0.925]) b.use(S.chrome, K.chrome).box(0.036, 0.85, 0.045, x, 1.61, bow(x, 6.0), 0.01);
+  }
+  if (kind === 'colmeia') {
+    // malha hexagonal em pé
+    const q = 0.052;
+    b.use(S.chrome, 0xc9ced2);
+    if (!b.far) for (let j = 0; j < 9; j++) for (let i = -11; i <= 11; i++) {
+      const x = (i + (j % 2) * 0.5) * q * 1.5;
+      const y = 1.25 + j * q * 1.72;
+      if (Math.abs(x) > 0.87 || (Math.abs(y - 1.625) < 0.13 && Math.abs(x) < 0.17)) continue;
+      const p: P3[] = Array.from({ length: 7 }, (_, k) => [x + Math.cos((k / 6) * 6.2832) * q * 0.88, y + Math.sin((k / 6) * 6.2832) * q * 0.95, bow(x, 5.995)] as P3);
+      for (let k = 0; k < (b.lo ? 3 : 6); k++) b.bar(p[k], p[k + 1], 0.0062, 6);
+    }
+  } else if (kind === 'barras') for (let i = -12; i <= 12; i++) {
+    const x = i * 0.071;
+    b.use(S.chrome, K.chrome).box(0.03, 0.79, 0.03, x, 1.61, bow(x, 6.0), 0.012);
+  }
+  const nb = b.lo ? 3 : 6;
+  if (kind === 'laminas') for (let i = 0; i < nb; i++) {
+    const y = 1.27 + ((i + 0.5) / nb) * 0.68;
+    gr(y - 0.028, y + 0.028, 0.87, 6.008, 0x3a3e43, S.plastic, 0.02);
+  }
+  if (kind !== 'colmeia') gr(1.585, 1.665, 0.9, 6.02, K.chrome, S.chrome, 0.02);
+  b.use(S.paint, color).cyl(0.13, 0.03, 'z', 0, 1.625, 6.03, 26, 0.008);
+  b.use(S.chrome, K.chrome).lathe([[0.13, 0], [0.145, 0], [0.145, 0.024], [0.13, 0.03]], 'z', 0, 1.625, 6.025, 26);
+  b.decal('gearW', 0.21, 0.21, 0, 1.625, 6.0465);
+  b.decal('logoWideW', 0.96, 0.16, 0, 2.115, 5.985);
+}
+
+/** bare = só a lataria (interior e enfeites são de quem monta) */
+export function cab(b: Mb, color: number, bare = false): void {
   b.mud = { y0: 0.5, y1: 1.5, k: 0.4 };
   b.warp = curve;
   const sill = 2.24;
@@ -156,7 +215,8 @@ function cab(b: Mb, color: number): void {
     r: 0.15,
     t: 0.06,
     color,
-    inner: 0x8b7f70,
+    inner: bare ? 0x34312f : 0x8b7f70,
+    ...(bare && { innerSurf: [0.85, 0, 0, 0] as const }),
     cz: 4.4,
     left: [door],
     right: [door],
@@ -171,14 +231,13 @@ function cab(b: Mb, color: number): void {
     for (const s of [1, -1]) b.bar([s * (HW - 0.002), sill + 0.04, 5.2], [s * (HW - 0.002), 3.2, 5.15], 0.014, 6);
   });
   // faixas pintadas (acompanham a chapa)
-  b.use([0.3, 0, 0.06, 0], CREAM);
-  for (const s of [1, -1])
+  if (!bare) for (const s of [1, -1])
     for (const [y, h, c] of [[1.98, 0.13, CREAM], [1.86, 0.045, 0xf2a51e]] as [number, number, number][]) {
       b.use([0.3, 0, 0.06, 0], c);
       b.surf((u, v) => [s * (HW + 0.0035), y - h / 2 + v * h + u * u * 0.1, mix(3.48, 5.62, u)], 10, 1, { flip: s > 0 });
     }
   b.warp = null;
-  b.decals2('logoW', 0.66, 0.33, HW + 0.004, 2.75, 3.86);
+  if (!bare) b.decals2('logoW', 0.66, 0.33, HW + 0.004, 2.75, 3.86);
   // defletor de teto varrido
   b.use(S.paint, color);
   const nu = b.lo ? 5 : 12;
@@ -195,22 +254,7 @@ function cab(b: Mb, color: number): void {
     { two: 0.02, crease: 40, flip: false },
   );
   
-  // grade: moldura preta com lâminas, barra cromada com emblema
-  const gr = (y0: number, y1: number, w: number, z: number, c: number, sf: typeof S.plastic | typeof S.chrome, th = 0.03) => {
-    b.use(sf, c);
-    b.surf((u, v) => [(v * 2 - 1) * w, mix(y1, y0, u), bow((v * 2 - 1) * w, z)], 1, b.lo ? 6 : 16, { two: th, crease: 40 });
-  };
-  gr(1.2, 2.02, 0.92, 5.985, 0x111315, S.plastic);
-  const nb = b.lo ? 3 : 6;
-  for (let i = 0; i < nb; i++) {
-    const y = 1.27 + ((i + 0.5) / nb) * 0.68;
-    gr(y - 0.028, y + 0.028, 0.87, 6.008, 0x3a3e43, S.plastic, 0.02);
-  }
-  gr(1.585, 1.665, 0.9, 6.02, K.chrome, S.chrome, 0.02);
-  b.use(S.paint, color).cyl(0.13, 0.03, 'z', 0, 1.625, 6.03, 26, 0.008);
-  b.use(S.chrome, K.chrome).lathe([[0.13, 0], [0.145, 0], [0.145, 0.024], [0.13, 0.03]], 'z', 0, 1.625, 6.025, 26);
-  b.decal('gearW', 0.21, 0.21, 0, 1.625, 6.0465);
-  b.decal('logoWideW', 0.96, 0.16, 0, 2.115, 5.985);
+  if (!bare) grille(b, color, 'laminas');
   // para-choque inteiriço que abraça a frente, com faróis embutidos
   const bp = (y0: number, y1: number, d: number, c: number, sf: typeof S.paint | typeof S.plastic) => {
     b.use(sf, c);
@@ -271,12 +315,9 @@ function cab(b: Mb, color: number): void {
     b.light(K.amber, 0.4).box(0.13, 0.05, 0.05, x, 3.5, bow(x, 5.565), 0.016, -0.7);
   }
   b.fine(() => {
-    // limpadores
-    b.use(S.rubber, K.black);
-    for (const x of [0.72, 0.0, -0.5]) b.bar([x, 2.2, bow(x, 5.98)], [x - 0.45, 2.32, bow(x - 0.45, 5.955)], 0.011, 5).bar([x, 2.16, bow(x, 5.99)], [x - 0.2, 2.26, bow(x - 0.2, 5.985)], 0.014, 5);
     // cortininha e pingentes no alto do para-brisa
     b.use(S.leather, 0x8a1f18);
-    for (let i = 0; i < 13; i++) b.box(0.12, 0.09 + (i % 2) * 0.02, 0.012, -0.84 + i * 0.14, 3.19 - (i % 2) * 0.01, bow(-0.84 + i * 0.14, 5.62), 0.004, 0.2);
+    if (!bare) for (let i = 0; i < 13; i++) b.box(0.12, 0.09 + (i % 2) * 0.02, 0.012, -0.84 + i * 0.14, 3.19 - (i % 2) * 0.01, bow(-0.84 + i * 0.14, 5.62), 0.004, 0.2);
     // buzinas
     b.use(S.chrome, K.chrome);
     for (const x of [0.5, -0.5]) b.lathe([[0, -0.4], [0.024, -0.4], [0.026, 0.1], [0.04, 0.2], [0.08, 0.28], [0.085, 0.29], [0.035, 0.18], [0, 0.16]], 'z', x, 4.12, 5.1, 14);
@@ -361,5 +402,20 @@ export function buildSemi(color = 0xc2261c, long = false): SemiParts {
     dash: { at: [0.56, 2.275, 5.316], w: 0.52, h: 0.2, rx: -0.34 },
     screen: { at: [0.0482, 2.3, 5.2325], w: 0.32, h: 0.23, rx: -0.05, ry: Math.PI - 0.32 },
   });
-  return { root, wheels: rolling(root), cockpit };
+  const wipers = SCREEN.arms.map((a) => {
+    const g = part((b) => {
+      if (b.far) return;
+      b.use(S.rubber, K.black).cyl(0.026, 0.05, 'z', 0, 0, 0.01, 12, 0.006);
+      b.use(S.plastic, 0x141517).bar([0, 0, 0.035], [-a.r0 - 0.25, 0, 0.04], 0.012, 6).bar([-a.r0 - 0.2, 0.012, 0.04], [-(a.r0 + a.r1) / 2, 0, 0.032], 0.008, 6);
+      b.use(S.rubber, 0x0c0c0d).box(a.r1 - a.r0, 0.022, 0.02, -(a.r0 + a.r1) / 2, 0, 0.016, 0.004);
+    }, 12, 0.02);
+    const pivot = new THREE.Group();
+    pivot.position.set(a.x, a.y, SCREEN.z(a.x, a.y));
+    pivot.rotation.x = -0.21;
+    g.rotation.z = -a.a0;
+    pivot.add(g);
+    root.add(pivot);
+    return g;
+  });
+  return { root, wheels: rolling(root), cockpit, wipers, screen: SCREEN };
 }

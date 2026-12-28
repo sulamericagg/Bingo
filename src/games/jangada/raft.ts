@@ -11,7 +11,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { bagAdd, MAX_LV, PIECE, PIECES, type Bag, type ItemId, type PieceDef, type PK } from './data';
-import { CELL, CHEST, DECK, FLOOR_H, MAT, RAFT_CHEST, armorGeo, chestGeos, flameTexture, floorGeo, foundationGeo, headGeo, initMats, linkGeo, merge, pieceGeo, roofGeo, sph, stairsGeo, box, cyl } from './models';
+import { CELL, CHEST, DECK, FLOOR_H, MAT, RAFT_CHEST, armorGeo, chestGeos, flameTexture, floorGeo, foundationGeo, fasciaGeo, headGeo, initMats, linkGeo, merge, pieceGeo, roofGeo, sph, stairsGeo, box, cyl } from './models';
 
 export interface RPiece {
   id: number;
@@ -662,7 +662,7 @@ export class RaftView {
     const list: THREE.BufferGeometry[] = [];
     for (const p of this.raft.pieces) {
       if (p.k !== 'found') continue;
-      const g = foundationGeo(Math.abs(p.x * 7 + p.z * 13) % 11).clone();
+      const g = foundationGeo(Math.abs(p.x * 7 + p.z * 13) % 11, p.x, p.z);
       const k = p.hp / this.raft.maxHp(p);
       if (k < 0.99) {
         // estragado: mais escuro e avermelhado
@@ -671,6 +671,9 @@ export class RaftView {
       }
       g.translate(p.x * CELL, 0, p.z * CELL);
       list.push(g);
+      // borda que dá para o mar: tábua de saia até dentro d'água
+      const sides: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (let s = 0; s < 4; s++) if (!this.raft.isFound(p.x + sides[s][0], p.z + sides[s][1])) list.push(fasciaGeo(s, p.x * 3 + p.z * 5 + s).translate(p.x * CELL, 0, p.z * CELL));
       if (p.d?.ar) list.push(cachedGeo('armor', armorGeo).clone().translate(p.x * CELL, 0, p.z * CELL));
     }
     if (!list.length) return;

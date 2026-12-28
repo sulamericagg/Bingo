@@ -23,7 +23,7 @@ const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 
 /** luva fechada; s = 1 esquerda, −1 direita; r = raio do cabo; color = cor do jogador (dorso) */
-function glove(b: Mb, s: number, r: number, color: number): void {
+function glove(b: Mb, s: number, r: number, color: number, open = false): void {
   const skin = [0.78, 0, 0.12, 0.05] as const;
   const tan = 0xd9a866;
   const fr = 0.0132;
@@ -48,7 +48,12 @@ function glove(b: Mb, s: number, r: number, color: number): void {
     const k = [0.9, 1, 1.02, 0.94][s > 0 ? i : 3 - i];
     const pts: P3[] = [];
     const n = b.lo ? 5 : 9;
-    for (let j = 0; j <= n; j++) {
+    for (let j = 0; open && j <= n; j++) {
+      // mão aberta: dedos juntos, esticados, com a curva de quem empurra ou segura água
+      const q = j / n;
+      pts.push([x * (1 - 0.1 * q), R * 0.94 - 0.03 * q * q, -0.004 + q * 0.082 * k]);
+    }
+    for (let j = 0; !open && j <= n; j++) {
       const a = 1.75 - (j / n) * 3.5 * k;
       const [y, z] = at(a, R * (1 + 0.1 * Math.cos(a * 2)));
       pts.push([x * (1 - 0.06 * (j / n)), y, z]);
@@ -59,7 +64,7 @@ function glove(b: Mb, s: number, r: number, color: number): void {
     b.fine(() => b.use(skin, color).ball(fr * 1.1, ...pts[1], 9).ball(fr * 1.06, ...pts[4], 9));
   }
   // polegar: abraça por baixo, para dentro
-  const t: P3[] = [[-s * 0.034, -0.004, -0.066], [-s * 0.052, -0.012, -0.036], [-s * 0.052, -R * 0.86, -R * 0.45], [-s * 0.036, -R * 1.02, R * 0.25], [-s * 0.018, -R * 0.9, R * 0.62]];
+  const t: P3[] = open ? [[-s * 0.034, 0.002, -0.066], [-s * 0.055, 0.004, -0.042], [-s * 0.068, 0.008, -0.018], [-s * 0.07, 0.01, 0.004], [-s * 0.066, 0.009, 0.02]] : [[-s * 0.034, -0.004, -0.066], [-s * 0.052, -0.012, -0.036], [-s * 0.052, -R * 0.86, -R * 0.45], [-s * 0.036, -R * 1.02, R * 0.25], [-s * 0.018, -R * 0.9, R * 0.62]];
   b.use(skin, tan).tube(t, 0.0152, b.lo ? 6 : 10, 4);
   b.ball(0.0152, ...t[4], 8).ball(0.0168, ...t[1], 9);
   // punho: elástico e velcro
@@ -89,8 +94,8 @@ function mesh(key: string, fn: (b: Mb) => void): THREE.Mesh {
   m.castShadow = true;
   return m;
 }
-export function handMesh(s: 1 | -1, color: number, r = 0.018): THREE.Mesh {
-  return mesh(`h${s}|${color}|${r}`, (b) => glove(b, s, r, color));
+export function handMesh(s: 1 | -1, color: number, r = 0.018, open = false): THREE.Mesh {
+  return mesh(`h${s}|${color}|${r}|${open ? 1 : 0}`, (b) => glove(b, s, r, color, open));
 }
 /** orienta a mão: polegar aponta para `thumb`, o punho sai para `wrist` (vetores no referencial do pai) */
 export function gripTo(o: THREE.Object3D, s: 1 | -1, p: P3 | THREE.Vector3, thumb: P3, wrist: P3): void {
@@ -119,13 +124,15 @@ export class Arms {
     private lb = 0.3,
     readonly k = 1.15,
     grip = 0.018,
+    /** mãos abertas (nadar, água em concha) */
+    open = false,
   ) {
     this.sh = [new THREE.Vector3(...shoulders[0]), new THREE.Vector3(...shoulders[1])];
     // camisa jeans de trabalho; a cor do jogador fica na luva
     const shirt = 0x3f5f88;
     const mk = (s: 1 | -1) => {
       const h = new THREE.Group();
-      const g = handMesh(s, color, grip / k);
+      const g = handMesh(s, color, grip / k, open);
       g.scale.setScalar(k);
       h.add(g);
       const f = mesh(`f|${shirt}`, (b) => sleeve(b, 0.05, 0.037, shirt, true));
