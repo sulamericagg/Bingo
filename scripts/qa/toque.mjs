@@ -10,6 +10,17 @@ const VIEWS = [
   { n: 'tablet', w: 1280, h: 800, inset: { top: 24, left: 0, right: 0, bottom: 48 } },
 ];
 const START = '^(jogar|continuar|começar|voar|novo jogo|3d|ok|pular|embarcar)';
+// partida com mais de um estado: cada passo leva ao estado seguinte (texto de função na página) e é medido também
+const STAGES = {
+  ouro: [
+    ['carregando', () => document.querySelector('.ot-take').click(), () => window.__ouro.stage === 'carga'],
+    ['dirigindo', () => {}, () => window.__ouro.stage === 'dirigir'],
+    ['cabine', () => { const o = window.__ouro; o.drive.view = 'cabine'; o.drive.pose(1, true); }, () => true],
+    ['pausa', () => window.__ouro.pause(true), () => true],
+    ['chegada', () => { const o = window.__ouro; o.pause(false); o.drive.rig.placeAt(o.drive.road.L - 4, -1.9); o.hud.held.brake = true; }, () => window.__ouro.arrived],
+    ['conta', () => window.__ouro.act(), () => window.__ouro.stage === 'conta'],
+  ],
+};
 const only = process.argv[2]?.split(',');
 
 function probe(ins) {
@@ -110,6 +121,13 @@ function probe(ins) {
       const where = await page.evaluate(() => (document.querySelector('#menu.on') ? 'o jogo fechou e voltou ao menu do app' : [...document.querySelectorAll('.sm-play')].some((b) => b.getBoundingClientRect().width > 4) ? 'parou no menu do jogo' : ''));
       if (where) { console.log(`✗ ${id}: não entrou na partida (${where})`); total.push({ id, bad: [where] }); await q.shot(page, `toque-${id}-naoentrou`); }
       await look(id, 'jogando');
+      for (const [name, go, ok] of STAGES[id] ?? []) {
+        await page.setViewportSize({ width: 915, height: 412 });
+        await page.evaluate(go);
+        await page.waitForFunction(ok, null, { timeout: 240000 });
+        await page.waitForTimeout(900);
+        await look(id, name);
+      }
     } catch (e) { console.log(`✗ ${id}: ${String(e).slice(0, 160)}`); total.push({ id, bad: [String(e)] }); }
     await page.evaluate(() => window.__bloop.closeHost());
   }

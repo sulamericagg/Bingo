@@ -62,8 +62,6 @@ export function treeGeo(k: TreeK, s = 1): THREE.BufferGeometry {
         const y = h * 0.3 + i * h * 0.17;
         const r = (1.7 - i * 0.36) * s;
         L.push(cone(r, h * 0.3, i % 2 ? '#2a7a5a' : '#226a4e', 0, y + h * 0.15, 0, 0, i * 0.4, 0, 7));
-        // neve por cima
-        L.push(cone(r * 0.72, h * 0.12, '#f4faff', 0, y + h * 0.25, 0, 0, i * 0.4, 0, 7));
       }
       break;
     }

@@ -119,6 +119,7 @@ export class Drive {
   /** troca de rota (com a tela fechada): estrada nova, conjunto no pátio de saída */
   async open(job: Job, at: number | null, tick: (k: number) => Promise<void>): Promise<void> {
     this.close();
+    this.tons = CARGO[job.cargo].t;
     const road = (this.road = route(job.seed, job.km));
     this.goal = TOWNS[job.to];
     this.group = new THREE.Group();
@@ -195,7 +196,7 @@ export class Drive {
     this.rain += (want - this.rain) * Math.min(1, dt * 0.08);
     this.atmos.drive({ hour: this.hour, rain: this.rain, storm: 0, cloud: this.sky === 'clear' ? 0.08 : this.sky === 'cloudy' ? 0.6 : 0.85, fog: 0, heat: 0, wind: 0.25, flash: 0 });
     if (this.load !== this.loadTo) this.setLoad(this.load < this.loadTo ? Math.min(this.loadTo, this.load + dt * 0.42) : Math.max(this.loadTo, this.load - dt * 0.42));
-    rig.loadT = CARGO[this.job.cargo].t * this.load;
+    rig.loadT = this.tons * this.load;
     rig.gripK = 1 - this.rain * 0.28;
     this.feel.advance(dt, (h) => {
       rig.step(h, ctl);

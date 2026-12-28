@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BlobShadows, GrassField, natureLeafCards, leafCardMat, natureBush, natureFlowers, natureMat, natureQ, natureRock, natureTree, natureTexture, splatAttributes, setSplat, terrainMaterial, TL, NL, windTime, natureAnisotropy, type GrassSource, type TreeKind } from '../../../3d/nature';
-import { createEnvironment, fluidMaterial, nearFade, setFluidLook, syncWater, Water, FLUIDS, type Environment, type FluidLook as GfxFluidLook } from '../../../3d/gfx';
+import { createEnvironment, fluidMaterial, nearFade, setFluidLook, syncWater, Underwater, Water, FLUIDS, type Environment, type FluidLook as GfxFluidLook } from '../../../3d/gfx';
 import type { Tier } from '../../../core/quality';
 import type { MapId, Scenario } from '../scenarios';
 import { flameSprite } from './extra3d';
@@ -479,6 +479,8 @@ const SKINS: Record<string, GfxFluidLook> = {
 /* ------------------------------ ambiente ------------------------------ */
 
 export interface EnvHost {
+  /** mapas com estruturas do kit já trazem os carros */
+  kit?: unknown;
   scene: THREE.Scene;
   level: THREE.Group;
   statics: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; oneWay?: boolean; ground?: boolean }[];
@@ -543,6 +545,11 @@ export class Env3D {
   gust = { value: new THREE.Vector3() };
   /** nível da enchente (o mar sobe junto nos mapas de ilha) */
   floodY = -99;
+  /** 0..1 lodo na água do jogo (onda, enchente) e correnteza (x, y = sentido no plano; z = força) */
+  turbid = 0;
+  readonly drift = new THREE.Vector3(1, 0, 0);
+  /** vista de dentro d'água (volume turvo em volta da câmera) */
+  under: Underwater | null = null;
   private seaCol: [THREE.Color, THREE.Color] | null = null;
 
   /**
@@ -565,6 +572,8 @@ export class Env3D {
     this.fluidMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: 0, shore: 0 });
     this.fluidTopMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: tier <= 0 ? 2 : 4, shore: 0 });
     if (old) this.setFluid(this.skin);
+    this.under?.dispose();
+    this.under = new Underwater(this.scene, this.gfx.quality);
     this.ocean?.setSky(this.gfx.sky);
     this.applyBiomeSky();
   }
@@ -1134,7 +1143,7 @@ export class Env3D {
       if (put('lamp', L.x, L.z, ry, lamps)) host.solid(L.x - 0.1, 0, L.z - 0.1, L.x + 0.1, 3.2, L.z + 0.1, 0, false, false);
     }
     // ---- carros estacionados (cidade/vila/porto) ----
-    if (b.props.includes('car'))
+    if (b.props.includes('car') && !host.kit)
       for (const P of town.parking) {
         if (r() < 0.25 || blocked(P.x, P.z, 1.2)) continue;
         if (put('car', P.x, P.z, P.ry + (r() < 0.5 ? 0 : Math.PI))) host.solid(P.x - 1.8, 0, P.z - 0.85, P.x + 1.8, 1.3, P.z + 0.85, 0, false, false);
@@ -1462,6 +1471,13 @@ export class Env3D {
     if (sp) fogObj.density *= 0.4;
     const L = g.sky.light;
     this.night = L.night;
+    // lodo e correnteza: só na água (lava, neve e gosma têm o próprio visual)
+    {
+      const tu = this.fluidTopMat.uniforms;
+      const wat = this.skin === 'water' || this.skin === 'mud';
+      tu.uSilt.value = wat ? this.turbid * 0.85 : 0;
+      (tu.uDrift.value as THREE.Vector3).set(this.drift.x, this.drift.y, wat ? this.drift.z * Math.min(1, this.turbid * 1.4) : 0);
+    }
     if (this.ocean) {
       this.ocean.amplitude = 0.8 + o.storm * 0.9;
       // enchente nos mapas de ilha: o mar sobe junto (a água da ilha emenda no mar, sem borda)
@@ -1472,6 +1488,9 @@ export class Env3D {
         const k = Math.min(1, Math.max(0, (this.floodY - this.seaY - 0.15) / 0.9));
         (this.ocean.material.uniforms.uShallow.value as THREE.Color).copy(this.seaCol[0]).lerp(MUD_SHALLOW, k * 0.75);
         (this.ocean.material.uniforms.uDeep.value as THREE.Color).copy(this.seaCol[1]).lerp(MUD_DEEP, k * 0.6);
+        // o mar que invadiu a ilha continua barrento e correndo enquanto está alto
+        this.ocean.material.uniforms.uSilt.value = k * 0.55;
+        (this.ocean.material.uniforms.uDrift.value as THREE.Vector3).set(this.drift.x, this.drift.y, k * 0.6 * this.drift.z);
       }
       this.ocean.update(dt, cam, fogObj.density);
     }
@@ -1498,6 +1517,8 @@ export class Env3D {
     this.ocean = null;
     this.fluidMat.dispose();
     this.fluidTopMat.dispose();
+    this.under?.dispose();
+    this.under = null;
     this.gfx.dispose();
   }
 
