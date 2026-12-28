@@ -52,7 +52,7 @@ export function zonesOf(k: FurnKind, x: number, z: number, r: number): Zone[] {
   };
   if (d.group === 'checkout') {
     add('cust', 1, 0.8);
-    if (k !== 'selfcheck') add('staff', -1, 0.75);
+    if (k !== 'selfcheck') add('staff', -1, 0.85);
   } else if (k === 'gondola' || k === 'table') {
     add('cust', 1, 0.55);
     add('cust', -1, 0.55);

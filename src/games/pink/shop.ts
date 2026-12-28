@@ -44,7 +44,7 @@ import { Vivos } from './vivos';
 import { Salas } from './salas';
 import { Lotes } from './lotes';
 import { buildTruck, type Truck } from './veiculos';
-import { BRAND_NAME, brandName } from './brand';
+import { BRAND_NAME, brandName, themed } from './brand';
 import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet, type ShopSpot } from './coop';
 import type { NetEvent } from '../jangada/net';
 
@@ -595,6 +595,7 @@ export class Shop implements TabletHost {
     this.refreshGoals(true);
   }
   buyFurniture(k: FurnKind): void {
+    if (this.build) return;
     const d = FURN[k];
     if (this.guest) {
       // convidado: paga quando o anfitrião colocar o móvel (o dinheiro é um só)
@@ -869,7 +870,7 @@ export class Shop implements TabletHost {
     // caminhos com os outros móveis (sem o que está sendo mexido): nada pode fechar a passagem
     const nav = new Nav(-16, -17, 16, 4.2);
     const box = move?.box;
-    nav.rebuild(this.colliders().filter((b) => b !== box && b.x1 - b.x0 < 30), 0.26);
+    nav.rebuild(this.colliders().filter((b) => b !== box && b.x1 - b.x0 < 30), 0.22);
     const fb = floorBounds(this.s.renov);
     const rooms: Area[] = [{ x0: fb.x0, x1: fb.x1, z0: fb.zB, z1: 0 }];
     if (d.stock && fb.stock) rooms.push({ x0: fb.x0, x1: fb.x1, z0: LAY.zBack, z1: fb.zB });
@@ -918,11 +919,14 @@ export class Shop implements TabletHost {
     const cl = (v: number, a: number, c: number) => (a > c ? (a + c) / 2 : Math.max(a, Math.min(c, v)));
     const snap = (v: number) => Math.round(v * 10) / 10;
     const at = (x: number, z: number): [number, number] => [cl(x, fb.x0 + hw + m, fb.x1 - hw - m), back ? cl(z, LAY.zBack + hd + m, fb.zB - hd - 0.12) : cl(z, fb.zB + hd + m, -0.3 - hd)];
+    const solid = !d.flat && !d.wall;
     const test = (x: number, z: number) => this.placeWhy(b.k, this.furnBox(b.k, x, z, r), zonesOf(b.k, x, z, r), b.move);
+    const cut = (x: number, z: number) => solid && this.cutsPath(b, this.furnBox(b.k, x, z, r), zonesOf(b.k, x, z, r));
     const [x0, z0] = at(snap(ax), snap(az));
-    const why = test(x0, z0);
+    let why = test(x0, z0);
+    if (!why && cut(x0, z0)) why = 'path';
     if (!why) return { x: x0, z: z0, why };
-    for (let R = 1; R <= 9; R++) {
+    for (let R = 1; R <= 15; R++) {
       let best: [number, number, number] | null = null;
       const n = R * 8;
       for (let i = 0; i < n; i++) {
@@ -931,7 +935,7 @@ export class Shop implements TabletHost {
         const dd = Math.hypot(x - ax, z - az);
         if ((!best || dd < best[2]) && !test(x, z)) best = [x, z, dd];
       }
-      if (best) return { x: best[0], z: best[1], why: '' };
+      if (best && !cut(best[0], best[1])) return { x: best[0], z: best[1], why: '' };
     }
     return { x: x0, z: z0, why };
   }
@@ -974,7 +978,6 @@ export class Shop implements TabletHost {
       const solid = !d.flat && !d.wall;
       // não em cima do jogador
       if (!why && solid && e.fp.x > box.x0 - 0.3 && e.fp.x < box.x1 + 0.3 && e.fp.z > box.z0 - 0.3 && e.fp.z < box.z1 + 0.3) why = 'me';
-      if (!why && solid && this.cutsPath(b, box, zonesOf(b.k, f.x, f.z, b.r))) why = 'path';
       b.why = why;
       b.ok = !why;
       b.x = f.x;
@@ -1004,7 +1007,7 @@ export class Shop implements TabletHost {
   }
   /** o móvel novo deixaria alguém (cliente, atendente, você) sem caminho até a porta? */
   private cutsPath(b: NonNullable<Shop['build']>, box: Area, zones: Zone[]): boolean {
-    const after = b.nav.flood(0, 1.3, box);
+    const after = b.nav.flood(0, 1.3, box, 0.22);
     const mid = (a: Area): [number, number] => [(a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2];
     if (zones.some((z) => !b.nav.near(after, ...mid(z)))) return true;
     const pts: [number, number][] = [[this.e.fp.x, this.e.fp.z], [this.binPos.x, this.binPos.y]];
@@ -2098,9 +2101,9 @@ export class Shop implements TabletHost {
         <div class="pk-stat">${ic('house', 30)}<span>${esc(t('pink.sum.rent', 'Aluguel + equipe'))}<b>−${esc(money(wages + rent))}</b></span></div>
         ${paidLoan || s.loan ? `<div class="pk-stat">${ic('bank', 30)}<span>${esc(t('pink.sum.loan', 'Banco (falta {v})', { v: money(s.loan ?? 0) }))}<b>−${esc(money(paidLoan))}</b></span></div>` : ''}
         <div class="pk-stat">${ic('card', 30)}<span>${esc(t('pink.sum.card', 'Cartão e Pix (conta)'))}<b>${esc(money(this.day.card))}</b></span></div>
-        <div class="pk-stat">${ic('note', 30)}<span>${esc(t('pink.sum.cash', 'Dinheiro no caixa'))}<b style="color:${drawerTotal(s.till) > 80000 ? '#e8336f' : 'inherit'}">${esc(money(drawerTotal(s.till) / 100))}</b></span></div>
+        <div class="pk-stat">${ic('note', 30)}<span>${esc(t('pink.sum.cash', 'Dinheiro no caixa'))}<b style="color:${drawerTotal(s.till) > 80000 ? 'var(--ke8336f)' : 'inherit'}">${esc(money(drawerTotal(s.till) / 100))}</b></span></div>
         ${this.day.stolen || this.day.caught || this.day.robbed ? `<div class="pk-stat">${ic('thief', 30)}<span>${esc(t('pink.sum.sec', 'Furtos / barrados'))}<b>${this.day.stolen} / ${this.day.caught}${this.day.robbed ? ` · −${esc(money(this.day.robbed))}` : ''}</b></span></div>` : ''}
-        <div class="pk-stat">${ic(prof >= 0 ? 'up' : 'sad', 30)}<span>${esc(t('pink.sum.profit', 'Lucro'))}<b style="color:${prof >= 0 ? '#2fa35a' : '#e8336f'}">${esc(money(prof))}</b></span></div>
+        <div class="pk-stat">${ic(prof >= 0 ? 'up' : 'sad', 30)}<span>${esc(t('pink.sum.profit', 'Lucro'))}<b style="color:${prof >= 0 ? '#2fa35a' : 'var(--ke8336f)'}">${esc(money(prof))}</b></span></div>
         <div class="pk-stat">${ic('coin', 30)}<span>${esc(t('pink.sum.coins', 'Moedas Bloop'))}<b>+${coins}</b></span></div>
         <div class="pk-stat">${ic('heart', 30)}<span>${esc(t('pink.t.rep', 'Reputação'))}<b>${Math.round(s.rep)}%</b></span></div>
       </div>
@@ -2337,7 +2340,8 @@ export class Shop implements TabletHost {
   /* =============================== clientes =============================== */
   private spawnCust(): void {
     const side = Math.random() < 0.5 ? -1 : 1;
-    const cols = ['#ff8cc0', '#c3a6ff', '#8fdcff', '#ffd34a', '#9fe6c8', '#ffb27a', '#ff6b8f', '#b48cff', '#7fd1c7', '#f7c1a8'];
+    // no Mercadinho ninguém vem de rosa: as roupas puxam para verde, azul e amarelo
+    const cols = this.s.kind === 'grocery' ? ['#e8604a', '#5f8fd0', '#8fdcff', '#ffd34a', '#9fe6c8', '#ffb27a', '#6aa84f', '#4f6fa8', '#7fd1c7', '#e8b46a'] : ['#ff8cc0', '#c3a6ff', '#8fdcff', '#ffd34a', '#9fe6c8', '#ffb27a', '#ff6b8f', '#b48cff', '#7fd1c7', '#f7c1a8'];
     const pri = cols[Math.floor(Math.random() * cols.length)];
     const sec = cols[Math.floor(Math.random() * cols.length)];
     const heads = ['h_none', 'h_bow', 'h_flower', 'h_crown', 'h_cap', 'h_bunny'];
@@ -3862,7 +3866,7 @@ function productMeshCached(sh: Shop, p: Product): THREE.Object3D {
 }
 /** confete em DOM (barato) */
 export function confetti(host: HTMLElement): void {
-  const cols = ['#ff5fa2', '#ffd34a', '#8fdcff', '#c3a6ff', '#5ee08a', '#ffffff'];
+  const cols = [themed('#ff5fa2'), '#ffd34a', '#8fdcff', '#c3a6ff', '#5ee08a', '#ffffff'];
   for (let i = 0; i < 40; i++) {
     const p = document.createElement('i');
     p.style.cssText = `position:absolute;left:${50 + (Math.random() - 0.5) * 20}%;top:40%;width:8px;height:12px;background:${cols[i % cols.length]};border-radius:2px;pointer-events:none;z-index:30`;

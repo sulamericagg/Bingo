@@ -1,9 +1,10 @@
 /* ============================================================
  *  BLOOP PINK — CSS (HUD estilo Minecraft mobile, tablet "site", caixa, resumo).
  * ============================================================ */
+import { themed, type Theme } from './brand';
 const CSS = `
 .pk-root{position:absolute;inset:0;overflow:hidden;background:#1a0f18;font-family:var(--font,'Fredoka',system-ui,sans-serif);color:#3a0d2a;user-select:none;-webkit-user-select:none;
-  --sb:var(--safe-bot, env(safe-area-inset-bottom,0px));--sl:max(10px,env(safe-area-inset-left,0px));--sr:max(10px,env(safe-area-inset-right,0px));--st:env(safe-area-inset-top,0px);--pk:#ff5fa2;--pk2:#d63384;--ink:#3a0d2a}
+  --sb:var(--safe-bot,var(--sab,env(safe-area-inset-bottom,0px)));--sl:max(10px,var(--sal,env(safe-area-inset-left,0px)));--sr:max(10px,var(--sar,env(safe-area-inset-right,0px)));--st:var(--sat,env(safe-area-inset-top,0px));--pk:#ff5fa2;--pk2:#d63384;--ink:#3a0d2a}
 .pk-root canvas.pk-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .pk-hud{position:absolute;inset:0;z-index:5;pointer-events:none}
 .pk-tag{position:absolute;left:0;top:0;z-index:1;pointer-events:none;background:rgba(40,10,32,.72);color:#fff;font-weight:800;font-size:13px;line-height:1;padding:4px 8px;border-radius:10px;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;box-shadow:inset 0 0 0 2px rgba(255,255,255,.2)}
@@ -46,7 +47,7 @@ const CSS = `
 /* plaquinha da porta: tábua pendurada por um cordão */
 .pk-hud .pk-open{position:relative;height:38px;min-width:86px;margin-top:9px;border-radius:9px;padding:0 13px;display:flex;align-items:center;justify-content:center;font:800 15px/1 var(--font,'Fredoka',system-ui,sans-serif);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35);
   background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,0) 45%),linear-gradient(#4fd39a,#1f8f5e);box-shadow:inset 0 0 0 3px rgba(255,255,255,.85),0 0 0 2.5px #16100b,0 5px 0 1px #0e4a30,0 9px 10px rgba(0,0,0,.35);transition:transform .07s}
-.pk-hud .pk-open.closed{background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,0) 45%),linear-gradient(#ff6a94,#c01c55);box-shadow:inset 0 0 0 3px rgba(255,255,255,.85),0 0 0 2.5px #16100b,0 5px 0 1px #6a0c2e,0 9px 10px rgba(0,0,0,.35)}
+.pk-hud .pk-open.closed{background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,0) 45%),linear-gradient(#ff7a66,#c0281c);box-shadow:inset 0 0 0 3px rgba(255,255,255,.85),0 0 0 2.5px #16100b,0 5px 0 1px #6a140c,0 9px 10px rgba(0,0,0,.35)}
 .pk-open>i{position:absolute;left:50%;top:-13px;width:30px;height:30px;margin-left:-15px;transform:rotate(45deg);border:2.5px solid #16100b;border-right-color:transparent;border-bottom-color:transparent;border-radius:4px 0 0 0;clip-path:polygon(0 0,100% 0,0 100%);z-index:-1}
 .pk-hud .pk-open:active,.pk-hud .pk-open.tc-pressed{transform:translateY(4px);filter:brightness(1.12)}
 .pk-open.pulse{animation:pkPulse 1.2s infinite}
@@ -75,13 +76,24 @@ const CSS = `
 .pk-btn small{position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;border-radius:9px;background:#3a0d2a;box-shadow:0 0 0 2px rgba(255,255,255,.75);font:800 12px/1 var(--font,'Fredoka',system-ui,sans-serif);color:#fff}
 .pk-use{right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 72px);transition:opacity .15s,transform .07s}
 .pk-hud .pk-use.off{opacity:.32}
-.pk-run{right:calc(var(--sr) + 116px);bottom:calc(var(--sb) + 24px)}
-.pk-drop{right:calc(var(--sr) + 122px);bottom:calc(var(--sb) + 104px)}
+.pk-run{right:calc(var(--sr) + 28px + 88px*var(--s,1));bottom:calc(var(--sb) + 24px)}
+.pk-drop{right:calc(var(--sr) + 34px + 88px*var(--s,1));bottom:calc(var(--sb) + 44px + 60px*var(--s,1))}
 .pk-line.pk-loan{background:linear-gradient(#fff6cf,#ffe59a);box-shadow:inset 0 0 0 2px #f2b83a}
-.pk-act2{right:calc(var(--sr) + 28px);bottom:calc(var(--sb) + 180px)}
-.pk-rot{right:calc(var(--sr) + 122px);bottom:calc(var(--sb) + 104px)}
-.pk-cancel{right:calc(var(--sr) + 116px);bottom:calc(var(--sb) + 24px)}
+.pk-act2{right:calc(var(--sr) + 28px);bottom:calc(var(--sb) + 92px + 88px*var(--s,1))}
+.pk-rot{right:calc(var(--sr) + 34px + 88px*var(--s,1));bottom:calc(var(--sb) + 44px + 60px*var(--s,1))}
+.pk-cancel{right:calc(var(--sr) + 28px + 88px*var(--s,1));bottom:calc(var(--sb) + 24px)}
 .pk-hud [hidden]{display:none!important}
+/* EM PÉ: a barra de itens fica embaixo, sozinha; os botões sobem uma fileira */
+@media (max-aspect-ratio:3/4){
+.pk-use{bottom:calc(var(--sb) + 150px)}
+.pk-run,.pk-cancel{right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 76px)}
+.pk-drop,.pk-rot{right:calc(var(--sr) + 118px);bottom:calc(var(--sb) + 160px)}
+.pk-act2{bottom:calc(var(--sb) + 256px)}
+.pk-hud .pk-hint{bottom:calc(var(--sb) + 330px)}
+.pk-meters{right:auto;left:50%;transform:translateX(-50%);bottom:calc(100% + 8px)}
+}
+/* 7 dígitos na conta não empurram a plaquinha para fora */
+@media (max-width:600px){.pk-top{flex-wrap:wrap;height:auto;row-gap:12px}.pk-top .pk-sp{display:none}.pk-hud .pk-cap{flex:1;min-width:0}.pk-right{width:100%;justify-content:flex-end}.pk-hud .pk-banner{top:calc(var(--st) + 116px)}.pk-goal{top:calc(var(--st) + 138px)}.pk-hud.ban .pk-goal{top:calc(var(--st) + 166px)}}
 .pk-hud.modal .pk-btn,.pk-hud.modal .pk-bot,.pk-hud.modal .pk-ret,.pk-hud.modal .pk-hint,.pk-hud.modal .pk-goal{visibility:hidden}
 .pk-bubbles{position:absolute;inset:0;overflow:hidden}
 .pk-bub{position:absolute;transform:translate(-50%,-100%);background:#fff;border-radius:14px;padding:3px 8px 3px 4px;display:flex;align-items:center;gap:4px;font-weight:700;font-size:13px;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.25);animation:pkPop .25s;max-width:42vw;overflow:hidden;text-overflow:ellipsis}
@@ -150,8 +162,8 @@ const CSS = `
 .pk-it .pr{font-weight:800;color:#d63384;font-size:13px;display:flex;align-items:center;gap:2px}
 .pk-it .tg{position:absolute;top:4px;left:4px;font-size:10px;background:#ffd34a;border-radius:6px;padding:1px 4px;color:#5a3a00}
 .pk-it .tg.hot{background:#ff5fa2;color:#fff}
-.pk-it.lock{filter:grayscale(.9);opacity:.6}
-.pk-it.lock:after{content:attr(data-lv);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;color:#3a0d2a;background:rgba(255,255,255,.4);border-radius:14px}
+.pk-it.lock>*{filter:grayscale(.9);opacity:.5}
+.pk-it.lock:after{content:attr(data-lv);position:absolute;right:5px;top:5px;padding:3px 7px;font-size:13px;line-height:1;color:#fff;background:#5a5560;border-radius:9px}
 .pk-it.owned{box-shadow:inset 0 0 0 3px #3ac48a}
 .pk-it .qty{display:flex;align-items:center;gap:4px;margin-top:2px}
 .pk-it .qty button{width:30px;height:30px;border-radius:50%;border:0;background:#ffe0ee;font:800 18px/1 var(--font,inherit);color:#d63384;cursor:pointer}
@@ -347,12 +359,35 @@ const CSS = `
 .pk-ck .chg .ok{color:#2fa35a}
 .pk-ck .chg .bad{color:#e8336f}
 `;
+/** cores usadas em `style=` no HTML dos painéis (var(--kRRGGBB)) */
+const INLINE = ['#3a0d2a', '#7a5a6a', '#b03a74', '#e8336f', '#ff5fa2', '#ffc6de', '#ffe3ef'];
+/** todo rosa do CSS vira variável; cada jogo (`.pk-root[data-m=…]`) define as suas */
+function themedCss(): string {
+  const used = new Map<string, string>();
+  const name = (c: string) => {
+    const n = '--k' + c.replace(/[^0-9a-z]/gi, '').toLowerCase();
+    used.set(n, c);
+    return n;
+  };
+  const hex2 = (r: string) => (+r).toString(16).padStart(2, '0');
+  const conv = (c: string, m: Theme): string => {
+    const q = /rgba\((\d+),(\d+),(\d+),([\d.]+)\)/.exec(c);
+    if (!q) return themed(c, m);
+    const h = themed('#' + hex2(q[1]) + hex2(q[2]) + hex2(q[3]), m);
+    const n = parseInt(h.slice(1), 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${q[4]})`;
+  };
+  const css = CSS.replace(/#[0-9a-fA-F]{6}\b|rgba\(\d+,\d+,\d+,[\d.]+\)/g, (c) => (conv(c, 'grocery') === c ? c : `var(${name(c)})`));
+  for (const c of INLINE) name(c);
+  const vars = (m: Theme) => [...used].map(([n, c]) => `${n}:${conv(c, m)}`).join(';');
+  return `.pk-root{${vars('shop')}}.pk-root[data-m=grocery]{${vars('grocery')}}.pk-root[data-m=factory]{${vars('factory')}}` + css;
+}
 let done = false;
 export function injectCss(): void {
   if (done) return;
   done = true;
   const st = document.createElement('style');
   st.id = 'pk-css';
-  st.textContent = CSS;
+  st.textContent = themedCss();
   document.head.appendChild(st);
 }
