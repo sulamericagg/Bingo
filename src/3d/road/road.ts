@@ -100,7 +100,7 @@ export class Road {
     const segs: [number, number, number][] = [];
     let dir = R() < 0.5 ? 1 : -1;
     while (s < this.L + 200) {
-      const straight = 120 + R() * 260;
+      const straight = plan ? 240 + R() * 520 : 120 + R() * 260;
       segs.push([s, s + straight, 0]);
       s += straight;
       const rad = (plan?.radius ?? 140) + R() * 300;

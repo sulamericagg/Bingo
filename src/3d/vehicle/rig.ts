@@ -44,6 +44,8 @@ export interface RigInput {
   simple: boolean;
   /** velocidade do piloto automático (m/s, 0 = desligado) */
   cruise: number;
+  /** alavanca na mão de quem dirige: 1 frente, 0 neutro, −1 ré (sem isto, a ré entra sozinha ao segurar o freio) */
+  sel?: -1 | 0 | 1;
 }
 
 const WB = 4.3; // entre-eixos do cavalo
@@ -190,15 +192,19 @@ export class Rig {
       gas = Math.max(0, Math.min(1, e * 0.5));
       if (e < -1.5) brake = Math.min(0.5, -e * 0.1);
     }
+    if (inp.sel !== undefined) {
+      if (Math.abs(this.v) < 1.6) this.gear = inp.sel < 0 ? -1 : Math.max(1, this.gear);
+      if (inp.sel === 0) gas = 0;
+    }
     // ré automática: parado + freio segurado
-    if (this.gear > 0 && brake > 0.1 && gas < 0.1 && this.v < 0.3) {
+    else if (this.gear > 0 && brake > 0.1 && gas < 0.1 && this.v < 0.3) {
       this.revT += dt;
       if (this.revT > 0.35) this.gear = -1;
     } else if (this.gear < 0 && gas > 0.1 && this.v > -0.3) {
       this.revT += dt;
       if (this.revT > 0.2) this.gear = 1;
     } else this.revT = 0;
-    if (this.gear < 0) {
+    if (this.gear < 0 && inp.sel === undefined) {
       const g2 = gas;
       gas = brake;
       brake = g2;
