@@ -10,7 +10,7 @@ export interface SeatLook {
   core: Layer;
 }
 /** pé no chão em (x, y, z), olhando para +z; assento a ~0,55 m do piso */
-export function truckSeat(b: Mb, x: number, y: number, z: number, o: SeatLook, inner: 1 | -1): void {
+export function truckSeat(b: Mb, x: number, y: number, z: number, o: SeatLook, inner: 1 | -1, armUp = false): void {
   if (b.far) return;
   b.edge = 0;
   b.at(x, y, z, () => {
@@ -69,8 +69,8 @@ export function truckSeat(b: Mb, x: number, y: number, z: number, o: SeatLook, i
     });
     // braço dobrável do lado de dentro
     b.use(tr('plastico', 'painel2'), 0xffffff).cyl(0.036, 0.05, 'x', inner * 0.285, 0.69, -0.19, 22, 0.008);
-    b.at(inner * 0.315, 0, 0, () =>
-      pad(b, { line: [[-0.22, 0.69], [-0.05, 0.695], [0.1, 0.7], [0.15, 0.69]], w: () => 0.034, t: 0.024, back: 0.026, split: 0.66, side: 0.002, quilt: 'liso', mat: o.mat, core: o.mat, coreSlot: 'banco', end: 6 }),
+    b.at(inner * 0.315, 0.69, -0.19, () =>
+      pad(b, { line: [[-0.03, 0], [0.14, 0.005], [0.29, 0.01], [0.34, 0]], w: () => 0.034, t: 0.024, back: 0.026, split: 0.66, side: 0.002, quilt: 'liso', mat: o.mat, core: o.mat, coreSlot: 'banco', end: 6 }), armUp ? -1.45 : 0,
     );
     // cinto: fita, passador e fecho vermelho
     b.fine(() => {

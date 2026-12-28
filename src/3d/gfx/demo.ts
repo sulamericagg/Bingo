@@ -7,7 +7,7 @@
  *  Textos de depuração (botões) não são traduzidos de propósito.
  * ============================================================ */
 import * as THREE from 'three';
-import { bevelBox, circleShape, cliffGeometry, createEnvironment, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
+import { bevelBox, circleShape, cliffGeometry, createEnvironment, Fire, fireLogs, type FireOptions, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
 
 const Q = new URLSearchParams(location.search);
 const TIER = Math.max(0, Math.min(3, Number(Q.get('tier') ?? 3))) as Tier;
@@ -276,17 +276,14 @@ const GX = 34;
 
 /* ------------------------------ vitrine de partículas ------------------------------ */
 const FX = new THREE.Vector3(-34, 1.6, 2);
+const fires: Fire[] = [];
 const fx = env.particles;
 fx.floorY = 1.6;
 {
-  // fogueira: toras + pedras
-  const logMat = pbrMaterial('wood', q, { color: '#8a6a4a' });
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const l = new THREE.Mesh(tube([new THREE.Vector3(Math.cos(a) * 0.9, 0.12, Math.sin(a) * 0.9), new THREE.Vector3(-Math.cos(a) * 0.1, 0.5, -Math.sin(a) * 0.1)], 0.13, { radial: 8 }), logMat);
-    l.position.copy(FX);
-    scene.add(shadow(l));
-  }
+  // fogueira: lenha em brasa + pedras + fogo do módulo
+  const logs = fireLogs(q, { scale: 1.25 });
+  logs.mesh.position.copy(FX);
+  scene.add(shadow(logs.mesh));
   const stMat = pbrMaterial('rock', q, { vertexColors: true });
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
@@ -294,15 +291,28 @@ fx.floorY = 1.6;
     s.position.set(FX.x + Math.cos(a) * 1.3, FX.y - 0.05, FX.z + Math.sin(a) * 1.3);
     scene.add(shadow(s));
   }
-  const fire = fx.emitter('fire', { rate: 42, radius: 0.35 });
-  fire.pos.set(FX.x, FX.y + 0.3, FX.z);
-  const smoke = fx.emitter('smoke', { rate: 9 });
-  smoke.pos.set(FX.x, FX.y + 1.5, FX.z);
-  const ember = fx.emitter('ember', { rate: 7 });
-  ember.pos.set(FX.x, FX.y + 0.6, FX.z);
-  const light = new THREE.PointLight(0xff8a3a, TIER >= 1 ? 14 : 0, 14, 1.6);
-  light.position.set(FX.x, FX.y + 1, FX.z);
-  scene.add(light);
+  const mk = (dx: number, dy: number, dz: number, o: FireOptions): Fire => {
+    const f = new Fire(q, { particles: fx, post: env.post, ...o });
+    f.object.position.set(FX.x + dx, FX.y + dy, FX.z + dz);
+    scene.add(f.object);
+    fires.push(f);
+    return f;
+  };
+  mk(0, 0.02, 0, { scale: 1.25, size: 0.6, seed: 3 });
+  // só brasa, tocha num poste, fogão a gás e frente de incêndio (parede em chamas)
+  mk(-4.2, 0.02, 1.5, { scale: 0.8, size: 0.05, seed: 5 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.7, 8), pbrMaterial('wood', q, { color: '#6a4a30' }));
+  pole.position.set(FX.x + 3.6, FX.y + 0.85, FX.z + 1.8);
+  scene.add(shadow(pole));
+  mk(3.6, 1.7, 1.8, { scale: 0.3, size: 0.55, embers: false, seed: 9 });
+  const stove = new THREE.Mesh(bevelBox(0.7, 0.8, 0.6, 0.03), pbrMaterial('metal', q, { color: '#d8dde4' }));
+  stove.position.set(FX.x + 6, FX.y + 0.4, FX.z + 2.2);
+  scene.add(shadow(stove));
+  mk(6, 0.81, 2.2, { scale: 0.14, size: 0.5, blue: 1, embers: false, smoke: 0, seed: 11 });
+  const wall = new THREE.Mesh(bevelBox(6, 2.6, 0.3, 0.03), pbrMaterial('planks', q, { color: '#3a2a20' }));
+  wall.position.set(FX.x + 1, FX.y + 1.3, FX.z - 7);
+  scene.add(shadow(wall));
+  mk(1, 2.3, -6.8, { scale: 2, size: 0.8, width: 3, billboard: false, embers: false, seed: 13 });
   // chaminé soltando vapor e fonte de respingos
   const chim = new THREE.Mesh(lathe([[0.5, 0], [0.5, 2.2], [0.62, 2.2], [0.62, 2.5], [0.4, 2.5], [0.4, 2.0]], { segments: 14, crease: 30 }), pbrMaterial('brick', q, { repeat: [1, 1] }));
   chim.position.set(FX.x - 6, FX.y, FX.z - 4);
@@ -344,7 +354,7 @@ function bursts(dt: number): void {
 }
 
 /* ------------------------------ câmera/vistas ------------------------------ */
-type View = 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
+type View = 'fire' | 'fireTop' | 'fires' | 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
 const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number, number] }> = {
   sky: { pos: [0, 3.2, 44], look: [-6, 9.5, 0] },
   eye: { pos: [-9, 3.3, 27], look: [1, 3.6, 0] },
@@ -357,6 +367,9 @@ const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number
   boat: { pos: [-3.2, 3.1, 97.5], look: [-8, 0.1, 104] },
   boatIn: { pos: [-8, 0.55, 105.6], look: [-8, -0.2, 102] },
   fx: { pos: [FX.x + 1.5, 4.2, FX.z + 12], look: [FX.x, 2.9, FX.z] },
+  fire: { pos: [FX.x + 0.4, FX.y + 1.25, FX.z + 4.6], look: [FX.x, FX.y + 0.95, FX.z] },
+  fireTop: { pos: [FX.x + 0.3, FX.y + 6.5, FX.z + 1.6], look: [FX.x, FX.y, FX.z] },
+  fires: { pos: [FX.x + 1.2, FX.y + 2.6, FX.z + 9.5], look: [FX.x + 1, FX.y + 1.3, FX.z - 2] },
   water: { pos: [-3, 6.5, -15], look: [8, 0.4, -36] },
   all: { pos: [-10, 24, 62], look: [0, 0, 0] },
 };
@@ -485,6 +498,7 @@ function step(dt: number): void {
   placeCamera(time);
   camera.updateMatrixWorld();
   bursts(dt);
+  for (const f of fires) f.update(dt, camera);
   floatBoat();
   // água viva: um "pleft" de 60 kg a cada 2,4 s ao lado do barco e vento de hélice mais adiante
   plopT += dt;
@@ -503,6 +517,15 @@ requestAnimationFrame(frame);
 
 const api = {
   env,
+  fires,
+  /** QA do fogo: tamanho da fogueira (0..1), vento (m/s em x) e chuva (0..1) */
+  fireSet: (size: number, wind = 0, rain = 0) => {
+    fires[0].size = size;
+    for (const f of fires) {
+      f.wind.set(wind, 0);
+      f.rain = rain;
+    }
+  },
   renderer,
   scene,
   camera,
@@ -525,6 +548,7 @@ const api = {
   /** solta tudo (ambiente, águas, caches e a cena de vitrine) e devolve o que sobrou na GPU: deve dar 0 */
   dispose: () => {
     frozen = true;
+    for (const f of fires) f.dispose();
     env.dispose();
     ocean.dispose();
     lake.dispose();

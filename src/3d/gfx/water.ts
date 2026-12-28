@@ -303,7 +303,7 @@ uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmbCol; uniform vec3 u
 uniform vec3 uDeep; uniform vec3 uShallow; uniform float uOpacity; uniform float uEmis; uniform float uSpec; uniform float uFlowK; uniform float uKind;
 uniform vec3 uFog; uniform float uFogD; uniform float uStorm; uniform float uCover; uniform vec2 uWindOff;
 uniform sampler2D uNrm; uniform sampler2D uCloud; uniform sampler2D uDepth; uniform vec4 uDepthRect; uniform float uDepthMax; uniform float uDepthAdd; uniform float uDepthLand; uniform float uShore;
-uniform vec4 uWake[8]; uniform vec4 uRing[8];
+uniform vec4 uWake[8]; uniform vec4 uRing[8]; uniform float uSilt; uniform vec3 uSiltCol; uniform vec3 uDrift;
 #if HULLS > 0
 uniform int uHullN; uniform mat4 uHullM[HULLS]; uniform vec4 uHullE[HULLS]; uniform vec2 uHullT[HULLS];
 #endif
@@ -480,8 +480,10 @@ void main(){
     float back = pow(max(dot(-V.xz / max(length(V.xz), 1e-3), Lh), 0.0), 3.0);
     float crestH = clamp(vH / (0.32 * uAmp + 0.01) * 0.5 + 0.5, 0.0, 1.0);
     body += uShallow * uSunCol * back * crestH * crestH * (0.4 + 0.6 * (1.0 - ndvG)) * 0.3;
+    // água barrenta (depois da onda, enchente): lodo em suspensão, opaca fora do raso
+    body = mix(body, uSiltCol * light * (0.8 + 0.4 * fn), uSilt);
     float path = dep / ndvG;
-    float absorb = 1.0 - exp(-path * 0.42);
+    float absorb = 1.0 - exp(-path * (0.42 + 1.6 * uSilt));
     absorb = mix(absorb, 1.0, smoothstep(5.0, 12.0, dep));
     absorb = max(absorb, uOpacity * smoothstep(0.0, 0.6, dep));
     // sol: brilho físico pelo meio-vetor
@@ -520,24 +522,35 @@ void main(){
     spec += clamp(rg, 0.0, 1.0) * 0.6;
     #endif
     foam += foamV * smoothstep(0.15, 0.7, fn + foamV * 0.6);
+    // correnteza: fios de espuma e sujeira esticados que correm no sentido do fluxo
+    if (uDrift.z > 0.001) {
+      vec2 dp = vec2(dot(vW.xz, uDrift.xy), dot(vW.xz, vec2(-uDrift.y, uDrift.x)));
+      float s1 = texture2D(uNrm, vec2(dp.x * 0.034 - uTime * 0.2, dp.y * 0.26)).a;
+      float s2 = texture2D(uNrm, vec2(dp.x * 0.071 - uTime * 0.33 + 0.5, dp.y * 0.11)).a;
+      foam += uDrift.z * smoothstep(0.6, 0.88, s1 * 0.62 + s2 * 0.5) * 0.8;
+      body *= 1.0 - uDrift.z * 0.3 * smoothstep(0.55, 0.3, s2);
+    }
     col = refl * F + body * (1.0 - F);
     #if VCOL == 1
     // parede d'água (frente de onda): azul do vértice = altura na face, 0 no pé … 1 na crista
     float wallV = clamp(vC.b, 0.0, 1.0);
     if (wallV > 0.002) {
-      vec3 wl = uAmbCol * 0.55 + uSunCol * (0.16 + 0.3 * max(dot(Ng, L), 0.0));
-      vec3 wb = mix(uDeep * 0.7, uShallow, smoothstep(0.1, 0.95, wallV)) * wl;
+      // luz pela forma: a face côncava fica em sombra, o dorso e o lábio pegam o céu
+      vec3 wl = uAmbCol * (0.4 + 0.3 * max(Ng.y, 0.0)) + uSunCol * (0.12 + 0.34 * max(dot(Ng, L), 0.0));
+      // dois ruídos subindo a face (a água sendo puxada para a crista), sem esticar em cortina
+      vec2 wu = vec2(vW.z, vW.y * 1.2 + vW.x * 0.45);
+      float w1 = texture2D(uNrm, wu * 0.043 + vec2(0.0, -uTime * 0.1)).a;
+      float w2 = texture2D(uNrm, wu * 0.12 + vec2(0.37, -uTime * 0.2)).a;
+      // corpo turvo e grosso: lodo no pé, verde-garrafa no meio, verde-água na crista fina
+      vec3 wb = mix(uDeep * vec3(0.46, 0.6, 0.56), uShallow * vec3(0.8, 1.0, 0.94), smoothstep(0.4, 1.0, wallV + (w1 - 0.5) * 0.35));
+      wb = mix(wb, vec3(0.36, 0.3, 0.19), (1.0 - smoothstep(0.0, 0.6, wallV)) * (0.5 + 0.45 * w1));
+      wb *= wl * (0.72 + 0.56 * w1);
       // luz atravessando a crista fina
-      wb += uShallow * (uAmbCol * 0.35 + uSunCol * 0.2) * smoothstep(0.6, 1.0, wallV) * 0.55;
-      // faixas que sobem a face (a água sendo puxada para a crista)
-      float band = texture2D(uNrm, vec2(vW.z * 0.07, vW.y * 0.05 - uTime * 0.16)).a;
-      wb *= 0.8 + 0.4 * band;
-      // água de tsunami: barrenta embaixo (lodo e areia levantados), mais limpa e translúcida na crista
-      vec3 silt = vec3(0.42, 0.34, 0.2) * wl;
-      wb = mix(wb, silt, (1.0 - smoothstep(0.05, 0.7, wallV)) * (0.5 + 0.3 * band));
-      col = mix(col, wb + refl * F * 0.3, min(1.0, wallV * 4.0));
-      float st = texture2D(uNrm, vec2(vW.z * 0.19 + 0.3, vW.y * 0.06 - uTime * 0.3)).a;
-      foam = max(foam, smoothstep(0.6, 0.86, st * 0.7 + foamV * 0.55));
+      wb += uShallow * (uAmbCol * 0.4 + uSunCol * 0.25) * smoothstep(0.74, 1.0, wallV) * 0.55;
+      col = mix(col, wb + refl * F * 0.35, min(1.0, wallV * 4.0));
+      // espuma em teia (veias onde os ruídos se cruzam) + a do vértice (lábio, pé)
+      float web = smoothstep(0.62, 0.96, 1.0 - abs(w1 - w2) * 3.4) * smoothstep(0.08, 0.45, wallV);
+      foam = max(foam, max(web * (0.25 + 0.5 * w2), smoothstep(0.5, 0.9, foamV * 0.85 + w2 * 0.4)));
     }
     #endif
     foam += hullEdge * smoothstep(0.25, 0.8, fn + 0.25 * sin(uTime * 1.7 + hullEdge * 7.0));
@@ -547,6 +560,11 @@ void main(){
     // volume: bolhas claras e vales em sombra azulada (branco puro sobre céu claro some)
     float fsh = smoothstep(0.25, 0.8, t2.a * 0.6 + t1.a * 0.4);
     foamCol *= mix(vec3(0.5, 0.62, 0.74), vec3(1.0), fsh);
+    #if VCOL == 1
+    // espuma grossa das frentes: bolhas (grão fino) e branco que não some contra céu de tempestade
+    float bub = texture2D(uNrm, (vW.xz + vW.y * vec2(0.7, 0.5)) * 0.55 + uTime * vec2(0.06, 0.03)).a;
+    foamCol *= (0.8 + 0.4 * bub) * (1.0 + 0.55 * foamV);
+    #endif
     col = mix(col, foamCol, foam);
     alpha = max(1.0 - (1.0 - F) * (1.0 - absorb), foam);
     #if VCOL == 1
@@ -655,6 +673,9 @@ function makeMaterial(q: GfxQ, sky: Sky | null, o: WaterOptions, nw: number): TH
     uShore: { value: o.shore ?? 0.6 },
     uWake: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) },
     uRing: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) },
+    uSilt: { value: 0 },
+    uSiltCol: { value: new THREE.Color(0.4, 0.33, 0.2) },
+    uDrift: { value: new THREE.Vector3(1, 0, 0) },
     uHullT: { value: Array.from({ length: Math.max(1, Math.min(8, o.hulls ?? 0)) }, () => new THREE.Vector2()) },
     uHullN: { value: 0 },
     uHullM: { value: Array.from({ length: Math.max(1, Math.min(8, o.hulls ?? 0)) }, () => new THREE.Matrix4()) },

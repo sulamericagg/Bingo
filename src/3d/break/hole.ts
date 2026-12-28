@@ -154,7 +154,7 @@ export class Holes {
       b.use(s as [number, number, number, number], col).surf((u, v) => {
         const a = u * Math.PI * 2;
         const m = Math.round(u * N) % N;
-        const j = (rnd(m, i + v * 1.7 + seed) - 0.5) * (i ? 0.16 : 0.03) * (v > 0 && v < 1 ? 1 : 0.7);
+        const j = (rnd(m, (i + v) * 1.7 + seed) - 0.5) * (i + v >= 1 ? 0.13 : 0.03);
         const inn = (in0 + (in1 - in0) * v) * k;
         const q = edge(a) * (1.004 - inn) + j * (i || v ? 1 : 0);
         const top = gy(a, edge(a));
@@ -164,7 +164,7 @@ export class Holes {
     // fundo com pedras soltas
     b.use([1, 0, 0, 0], deep ? 0x15120f : 0x4d3d30).surf((u, v) => {
       const a = u * Math.PI * 2;
-      const q = edge(a) * (deep ? 0.88 : 0.63) * v;
+      const q = edge(a) * (deep ? 0.94 : 0.74) * v;
       const m = Math.round(u * N) % N;
       return [Math.cos(a) * q, -depth - 0.04 + (rnd(m, v * 9 + seed) - 0.5) * 0.12 * v, Math.sin(a) * q];
     }, N, lo ? 2 : 4, { crease: 50 });
@@ -228,16 +228,16 @@ export class Holes {
           const m = Math.round(p * N);
           const f = Math.sqrt(Math.max(0, 1 - (2 * p - 1) ** 2));
           const y = y0 + (y1 - y0) * v;
-          const j = i || v ? (rnd(m * 1.3, i * 3 + v * 2.2 + sd) - 0.5) * 0.18 * f : 0;
+          const j = i || v ? (rnd(m * 1.3, (i + v) * 3 + sd) - 0.5) * 0.18 * f : 0;
           const vv = pt(u, 0.55 * (y / depth) ** 1.5) + j;
-          return [u, gy(u, pt(u, 0)) * (y < 0.1 ? 1 : 0) - y * (i ? Math.max(0.2, f) : 1), vv];
+          return [u, gy(u, pt(u, 0)) * (y < 0.1 ? 1 : 0) - y * Math.max(0.2, f), vv];
         }, N, lo ? 1 : i > 1 ? 2 : 1, { flip: sd < 0, crease: 28 });
       }
     }
     b.use([1, 0, 0, 0], 0x33291f).surf((p, v) => {
       const u = (p - 0.5) * len;
       const f = Math.max(0.2, Math.sqrt(Math.max(0, 1 - (2 * p - 1) ** 2)));
-      return [u, -depth * f + 0.03 * rnd(Math.round(p * N), v), fissC(u, seed, w) + (v * 2 - 1) * fissW(u, seed, w, len) * 0.52];
+      return [u, -depth * f + 0.03 * rnd(Math.round(p * N), v), fissC(u, seed, w) + (v * 2 - 1) * fissW(u, seed, w, len) * 0.75];
     }, N, 2, { flip: true, crease: 60 });
     // lascas de asfalto na beira
     const np = Math.round(len * (lo ? 0.5 : 1.3));
