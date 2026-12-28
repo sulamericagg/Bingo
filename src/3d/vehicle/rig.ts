@@ -6,6 +6,8 @@
  *  escorrega de lado → θ̇ = (V_pino · n) / L. Isso dá o "corte de curva" (off-tracking)
  *  de verdade. Engavetamento: frear forte descendo pesado empurra a articulação.
  * ============================================================ */
+import type { Driveline } from './driveline';
+
 /** estrada por onde o conjunto anda (s = distância, lat = lado; sample → [x, y, z, rumo, curvatura]) */
 export interface RigRoad {
   /** meia-largura do asfalto */
@@ -66,6 +68,15 @@ export class Rig {
   jack = false;
   offroad = 0;
   rpm = 0;
+  /** motor e câmbio de verdade (sem isto, força simples por potência) */
+  engine: Driveline | null = null;
+  clutch = 0;
+  /** freio do conjunto vazio (m/s²) e aderência do pneu (1 = seco, novo) */
+  bite = 6.4;
+  gripK = 1;
+  /** aceleração do último passo: para a frente e para a esquerda (m/s²) */
+  ax = 0;
+  ay = 0;
   /** potência (W): cada caminhão tem a sua */
   power = 330000;
   /** 1 = no sentido da estrada, −1 = voltando */
@@ -188,7 +199,19 @@ export class Rig {
     const dir = this.gear < 0 ? -1 : 1;
     const av = Math.abs(this.v);
     let F = 0;
-    if (gas > 0) {
+    if (this.engine) {
+      const E = this.engine;
+      if (E.box === 'auto') {
+        if (dir < 0) E.select(-1);
+        else if (E.gear < 1 && (gas > 0.05 || av > 1)) E.select(1);
+      }
+      F = E.step(dt, { gas: dir < 0 && av > 3 ? 0 : gas, brake, clutch: this.clutch, v: this.v, mass: m, grade });
+      brake = E.air;
+      // roda de tração só agarra o que tem de peso em cima
+      const mu = 0.78 * this.gripK * (9000 * 0.55 + (this.coupled ? Math.min(18000, this.loadT * 420 + this.tl.length * 2400) : 0)) * G;
+      F = Math.max(-mu, Math.min(mu, F));
+      if (av > this.vmax && F * this.v > 0) F = 0;
+    } else if (gas > 0) {
       const P = this.power * gas * (av > this.vmax ? 0 : 1);
       F = Math.min(95000 * gas, P / Math.max(3, av)) * dir;
       if (dir < 0 && av > 3.2) F = 0;
@@ -198,9 +221,10 @@ export class Rig {
     const aero = 0.5 * 1.2 * (6 + this.tl.length * 0.8 * (this.coupled ? 1 : 0)) * this.v * Math.abs(this.v);
     let a = (F - Math.sign(this.v) * roll - aero) / m - G * grade;
     // freio (ABS no simples) + freio-motor
-    const bk = Math.max(brake, gas < 0.05 && av > 1 ? 0.06 : 0);
+    const bk = Math.max(brake, !this.engine && gas < 0.05 && av > 1 ? 0.06 : 0);
     if (bk > 0) {
-      const dec = bk * (inp.simple ? 6.5 : 7.5);
+      // com motor de verdade, carregado para mais devagar
+      const dec = this.engine ? bk * Math.min(this.bite, 0.72 * this.gripK * G) * (1 - 0.3 * Math.min(1, (this.massT - 9) / 34)) : bk * (inp.simple ? 6.5 : 7.5);
       if (av < dec * dt) {
         if (a * this.v <= 0 || av < 0.2) {
           this.v = 0;
@@ -216,15 +240,21 @@ export class Rig {
       this.v = 0;
       a = 0;
     }
+    const v0 = this.v;
     this.v += a * dt;
+    this.ax = (this.v - v0) / dt;
     if (this.jack) this.v *= 1 - Math.min(1, dt * 2.5);
     // marcha (só para mostrar) e giro
     const sp = Math.abs(this.v) * 3.6;
     this.gear = this.gear < 0 ? -1 : Math.max(1, Math.min(12, 1 + Math.floor(sp / 9)));
-    const band = (sp % 9) / 9;
-    this.rpm += (Math.min(1, 0.25 + band * 0.6 + gas * 0.15) - this.rpm) * Math.min(1, dt * 5);
+    if (this.engine) this.rpm = this.engine.rpm / 3000;
+    else {
+      const band = (sp % 9) / 9;
+      this.rpm += (Math.min(1, 0.25 + band * 0.6 + gas * 0.15) - this.rpm) * Math.min(1, dt * 5);
+    }
     // ---- cinemática ----
     const yr = (this.v / WB) * Math.tan(delta) / (1 + (this.v * this.v) / 900);
+    this.ay = yr * this.v;
     t.yaw += yr * dt;
     const sx = Math.sin(t.yaw);
     const cz = Math.cos(t.yaw);
@@ -340,7 +370,11 @@ export class Rig {
       road.sample(p.s, this.tmp);
       const yc = road.ground(p.s, p.lat, this.tmp[1]);
       u.y = Math.max(yc, this.tmp[1] - 3);
-      u.pitch = -Math.atan(road.grade(p.s) * Math.cos(u.yaw - this.tmp[3]));
+      const c = Math.cos(u.yaw - this.tmp[3]);
+      const y0 = this.tmp[1];
+      road.sample(p.s + u.len * c, this.tmp);
+      // altura nos dois apoios: contínua (a rampa de cada pedaço de pista dava degrau)
+      u.pitch = -Math.atan((this.tmp[1] - y0) / u.len);
     };
     set(this.tr, 0);
     let back = 0;

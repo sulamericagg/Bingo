@@ -18,7 +18,7 @@ export const FINISH = {
   metalica: [0.55, 0.36, 1, 1],
   perola: [0.3, 0.3, 0.6, 1],
   fosca: [0.1, 0.62, 0, 0.08],
-  espelho: [1, 0.12, 0, 0.6],
+  espelho: [1, 0.15, 0, 0.6],
 } as const;
 export type FinishKind = keyof typeof FINISH;
 
@@ -123,6 +123,9 @@ float gbR; float gbMe;`,
   }`,
       )
       .replace('if (uLiv > 4.5) pin = mix(uP1, uP2, step(e_y(vGP), 0.0));', 'if (uLiv > 4.5) pin = uP2;')
+      // metal liso: o grão do relevo comum viraria quadradinho de perto
+      .replace('+ 0.0012 * gbMe;', ';')
+      .replace('(dA.b - 0.5) * 0.16 * (1.0 - soil)', '(dA.r - 0.5) * 0.12 * (1.0 - soil) * (1.0 - gbCoat)')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
   material.clearcoat *= gbCoat * (1.0 - smoothstep(0.35, 0.8, gbR));
