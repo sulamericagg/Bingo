@@ -3,6 +3,7 @@
  *  O jogo só diz onde fica a superfície (`surfaceAt`; seco = −1e9) e, se quiser, a correnteza.
  *   - raso: anda mais devagar quanto mais fundo;
  *   - fundo: boia com a cabeça de fora, nada para onde aponta, sobe na margem ou no cais sozinho;
+ *   - agachar nadando mergulha; soltando (ou sem fôlego) sobe de volta;
  *   - preso (empurra e não sai do lugar) ou fora do mundo: volta ao último chão seco.
  *  Sem THREE, sem DOM. Ver docs/FPKIT.md.
  * ============================================================ */
@@ -25,6 +26,9 @@ export interface FpSwimState {
   stroke: number;
   /** s acumulados empurrando sem sair do lugar */
   stuck: number;
+  /** quanto afundou de propósito (m abaixo de boiar) e fôlego 1..0 */
+  dive: number;
+  air: number;
   /** último chão seco */
   dryX: number;
   dryZ: number;
@@ -33,5 +37,5 @@ export interface FpSwimState {
 }
 
 export function newSwim(): FpSwimState {
-  return { swimming: false, depth: 0, wade: 0, stroke: 0, stuck: 0, dryX: 0, dryZ: 0, dryY: 0, hasDry: false };
+  return { swimming: false, depth: 0, wade: 0, stroke: 0, stuck: 0, dive: 0, air: 1, dryX: 0, dryZ: 0, dryY: 0, hasDry: false };
 }

@@ -16,6 +16,8 @@ export interface FpMoveInput {
   sprint?: boolean;
   /** pulo (borda de subida é tratada pelo chamador ou use jump()) */
   jump?: boolean;
+  /** agachar (nadando: mergulhar) */
+  crouch?: boolean;
 }
 
 const SW: SweepResult = { x: 0, z: 0, hitX: false, hitZ: false };
@@ -47,6 +49,12 @@ export class FpController {
   /** o resgate levou o corpo de volta ao seco; o chamador lê e zera (aviso, som, som de respingo) */
   rescued = false;
   private want = 0;
+  /** pedido de agachar (botão segurado ou `toggleDuck()`); no ar, na água e no voo o jogo pode ler à vontade */
+  duck = false;
+  /** agachado de verdade: continua agachado enquanto não cabe em pé */
+  crouched = false;
+  /** 0..1 suave (a câmera desce por ele) */
+  crouchK = 0;
   constructor(
     tune: FpTuning | Readonly<FpTuning> = fpTuning(),
     public collider: FpCollider | null = null,
@@ -77,6 +85,10 @@ export class FpController {
     // de costas não corre; nadando, correr = braçada forte
     this.running = sprint && mag > 0.5 && my > 0.2;
     let sp = this.running ? t.speed * (w.swimming ? 1 + (t.sprintMul - 1) * 0.6 : t.sprintMul) : t.speed;
+    if (this.crouched && !w.swimming) {
+      this.running = false;
+      sp = t.speed * t.crouchMul;
+    }
     if (this.water) sp *= w.swimming ? t.swimMul : 1 - 0.5 * w.wade;
     this.curSpeed = sp;
     const tvx = (fx * my + rx * mx) * sp;
@@ -87,8 +99,23 @@ export class FpController {
     this.vx += (tvx - this.vx) * Math.min(1, dt * k);
     this.vz += (tvz - this.vz) * Math.min(1, dt * k);
   }
-  /** pula se estiver no chão (precisa de tuning.jumpV > 0) */
+  /** botão de toque: um toque agacha, outro levanta */
+  toggleDuck(): boolean {
+    this.duck = !this.duck;
+    return this.duck;
+  }
+  /** cabe um corpo de altura `h` em (x, z) com os pés onde estão? */
+  private fits(x: number, z: number, h: number): boolean {
+    const c = this.collider;
+    return !c?.ceilingAt || c.ceilingAt(x, z, this.tune.radius, this.y) - this.y >= h;
+  }
+  /** pula se estiver no chão (precisa de tuning.jumpV > 0); agachado, levanta e pula se couber */
   jump(): boolean {
+    if (this.duck || this.crouched) {
+      this.duck = false;
+      if (!this.swim.swimming && !this.fits(this.x, this.z, this.tune.height)) return false;
+      this.crouched = false;
+    }
     if (!this.grounded || !(this.tune.jumpV > 0)) return false;
     // na água: impulso curto para fora (sobe em cais e barranco)
     this.vy = this.tune.jumpV * (this.swim.swimming ? 0.8 : 1);
@@ -103,7 +130,10 @@ export class FpController {
   /** o chão deixa pisar em (x, z)? Nadando, sobe em margem até `climbOut` acima da superfície */
   private canStep(x: number, z: number): boolean {
     const g = this.ground;
+    const t = this.tune;
+    if (this.collider?.ceilingAt && !this.fits(x, z, this.crouched ? t.crouchHeight : t.height) && this.fits(this.x, this.z, this.crouched ? t.crouchHeight : t.height)) return false;
     if (!g) return true;
+    if (this.crouched && this.grounded && !this.swim.swimming && this.y - g.heightAt(x, z) > t.ledge) return false;
     if (this.swim.swimming && this.water) {
       const top = Math.max(this.y, this.water.surfaceAt(this.x, this.z));
       return g.heightAt(x, z) <= top + this.tune.climbOut;
@@ -113,6 +143,8 @@ export class FpController {
   /** fase 2: aplica a velocidade com colisão (+ gravidade/chão) e atualiza speedK */
   move(dt: number): void {
     const t = this.tune;
+    this.crouched = this.duck || (this.crouched && !this.swim.swimming && !this.fits(this.x, this.z, t.height));
+    this.crouchK += ((this.crouched && !this.swim.swimming ? 1 : 0) - this.crouchK) * Math.min(1, dt * 12);
     const px = this.x;
     const pz = this.z;
     let dx = this.vx * dt;
@@ -211,14 +243,25 @@ export class FpController {
       // empurra e não anda: conta; saindo do lugar, esquece aos poucos
       const got = Math.hypot(this.x - px, this.z - pz);
       const ask = this.want * this.curSpeed * dt;
-      if (this.want > 0.3 && got < ask * 0.22) s.stuck += dt;
+      if (this.want > 0.3 && got < ask * 0.22 && s.dive < 0.3) s.stuck += dt;
       else if (got > ask * 0.5) s.stuck = Math.max(0, s.stuck - dt * 0.5);
       if (s.stuck > t.rescueAfter) this.rescue();
     }
     if (!(this.x === this.x && this.y === this.y && this.z === this.z)) this.rescue();
-    if (!s.swimming) return false;
+    if (!s.swimming) {
+      s.dive = 0;
+      s.air = Math.min(1, s.air + dt * 0.5);
+      return false;
+    }
+    // mergulho: agachar desce até o fundo; soltar, pular ou ficar sem fôlego sobe
+    if (s.dive > 0.45) {
+      s.air -= dt / t.breath;
+      if (s.air <= 0) this.duck = this.crouched = false;
+    } else s.air = Math.min(1, s.air + dt * 0.5);
+    if (this.crouched) s.dive = Math.min(s.dive + t.diveV * dt, Math.max(0, surf - t.swimDepth - h - 0.15));
+    else s.dive = Math.max(0, s.dive - t.diveV * 1.3 * dt);
     s.stroke += dt * (1.6 + this.speedK * 3.4);
-    const fl = Math.max(h, surf - t.swimDepth + Math.sin(s.stroke) * 0.035);
+    const fl = Math.max(h, surf - t.swimDepth - s.dive + Math.sin(s.stroke) * 0.035);
     if (this.vy > 0) {
       // impulso para fora da água
       this.vy -= t.gravity * dt;
@@ -226,7 +269,7 @@ export class FpController {
       this.grounded = false;
       return true;
     }
-    if (this.y > fl + 0.05 && !this.grounded) {
+    if (s.dive < 0.05 && this.y > fl + 0.05 && !this.grounded) {
       this.vy -= t.gravity * dt;
       this.y += this.vy * dt;
       if (this.y > surf - t.swimDepth * 0.4) return true;
@@ -247,6 +290,8 @@ export class FpController {
     this.place(s.dryX, s.dryZ, s.dryY);
     this.grounded = true;
     s.swimming = false;
+    s.dive = 0;
+    this.duck = this.crouched = false;
     s.depth = s.wade = 0;
     this.rescued = true;
   }
@@ -335,6 +380,7 @@ export class FpController {
   /** tudo de uma vez: direcional → velocidade → pulo → movimento */
   update(dt: number, inp: FpMoveInput, yaw: number): void {
     this.steer(dt, inp.x, inp.y, yaw, !!inp.sprint);
+    if (inp.crouch !== undefined) this.duck = inp.crouch;
     if (inp.jump) this.jump();
     this.move(dt);
   }

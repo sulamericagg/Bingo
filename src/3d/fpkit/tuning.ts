@@ -37,6 +37,19 @@ export interface FpTuning {
   climbOut: number;
   /** segundos empurrando sem sair do lugar até o resgate levar ao seco */
   rescueAfter: number;
+  /* ---- agachar (FpController.duck) ---- */
+  /** velocidade agachado (× speed) */
+  crouchMul: number;
+  /** quanto o olho desce agachado (m) */
+  crouchDrop: number;
+  /** altura do corpo em pé e agachado (m) — só com `collider.ceilingAt` */
+  height: number;
+  crouchHeight: number;
+  /** agachado não desce degrau maior que isto (m): dá para trabalhar na beirada sem cair */
+  ledge: number;
+  /** agachar nadando mergulha: descida (m/s) e segundos de fôlego (acabou, sobe sozinho) */
+  diveV: number;
+  breath: number;
   /* ---- câmera (FpCamera) ---- */
   /** altura dos olhos acima dos pés (m) */
   eye: number;
@@ -79,6 +92,13 @@ export const FP_COZINHA: Readonly<FpTuning> = Object.freeze({
   swimMul: 0.62,
   climbOut: 0.95,
   rescueAfter: 3,
+  crouchMul: 0.45,
+  crouchDrop: 0.55,
+  height: 1.7,
+  crouchHeight: 1.05,
+  ledge: 0.35,
+  diveV: 1.5,
+  breath: 18,
   eye: 1.45,
   pitchMin: -1.3,
   pitchMax: 1.1,

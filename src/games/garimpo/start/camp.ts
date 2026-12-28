@@ -481,7 +481,7 @@ export class CampBuild {
     audio.cash();
     sfx.sparkle();
     tap('medium');
-    bigMoment(t('gb.sold', 'Vendido! +{n}', { n: pay.toLocaleString('pt-BR') }), { icon: 'coins', sub: (pep < 10 ? pep.toFixed(1) : Math.round(pep)) + ' g' });
+    bigMoment(t('gb.sold', 'Vendido! +{n}', { n: pay.toLocaleString('pt-BR') }), { side: true, icon: 'coins', sub: (pep < 10 ? pep.toFixed(1) : Math.round(pep)) + ' g' });
     const first = this.st.log.sell === undefined;
     this.logAt('sell');
     if (first) window.setTimeout(() => this.say(t('gb.c.firstSale', 'Seu primeiro dinheiro! Junte mais para construir um carrinho de mão.')), 1600);
@@ -782,7 +782,7 @@ export class CampBuild {
     if (quiet) return;
     g.host?.event(['cbuild', id]);
     const d = this.def(id);
-    bigMoment(t('gb.c.built', 'Construído: {n}', { n: d.name() }), { icon: 'star' });
+    bigMoment(t('gb.c.built', 'Construído: {n}', { n: d.name() }), { side: true, icon: 'star' });
     window.setTimeout(() => this.say(d.done()), 900);
     this.goalK = '';
     g.persist();
@@ -796,7 +796,7 @@ export class CampBuild {
     }
     this.startFx('portal', () => {
       w.setBuilt('portal', true);
-      bigMoment(t('gb.c.mine', 'A mina abriu!'), { icon: 'star' });
+      bigMoment(t('gb.c.mine', 'A mina abriu!'), { side: true, icon: 'star' });
     });
   }
 
@@ -869,7 +869,7 @@ export class CampBuild {
       if (!this.celebrated && this.st.log.pickup !== undefined && !this.st.log.done) {
         this.celebrated = true;
         this.logAt('done');
-        bigMoment(t('gb.c.doneBig', 'Seu garimpo cresceu!'), { icon: 'star', sub: t('gb.c.doneSub', 'Agora é com você') });
+        bigMoment(t('gb.c.doneBig', 'Seu garimpo cresceu!'), { side: true, icon: 'star', sub: t('gb.c.doneSub', 'Agora é com você') });
         this.say(t('gb.c.s.done', 'Seu garimpo cresceu! Agora é com você: máquinas, mina e muito ouro.'));
       }
       el.hidden = true;

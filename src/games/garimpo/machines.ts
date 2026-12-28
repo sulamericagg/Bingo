@@ -46,13 +46,15 @@ export interface Ctl {
   run: boolean;
   jump: boolean;
   wat: boolean;
+  /** agachar; nadando, mergulhar */
+  duck: boolean;
   /** modo especialista (painel completo) */
   expert: boolean;
   /** escavadeira: andar (true) ou braço */
   drive: boolean;
 }
 export function newCtl(): Ctl {
-  return { mx: 0, my: 0, rx: 0, ry: 0, gas: 0, brake: 0, hand: false, auto: true, gearSel: 1, diff: false, mode4: 1, pressure: 1, act: false, act2: false, up: false, down: false, run: false, jump: false, wat: false, expert: false, drive: true };
+  return { mx: 0, my: 0, rx: 0, ry: 0, gas: 0, brake: 0, hand: false, auto: true, gearSel: 1, diff: false, mode4: 1, pressure: 1, act: false, act2: false, up: false, down: false, run: false, jump: false, wat: false, duck: false, expert: false, drive: true };
 }
 
 export interface Cargo {
@@ -859,7 +861,7 @@ export class Worker extends Machine {
   readonly kind = 'worker';
   private p: WorkerParts;
   private walk = 0;
-  private dig = -1;
+  dig = -1;
   /** água carregada agora, 0..1 de `waterCap` */
   water = 0;
   /** onde a água está: mãos em concha, balde ou caçamba do carrinho */
@@ -1305,6 +1307,7 @@ export class Worker extends Machine {
     fp.tune.decel = push ? 7 : 9;
     // FpController: frente = (−sin, −cos) da guinada → guinada da câmera = guinada do corpo + π
     const sw0 = fp.swim.swimming;
+    fp.duck = !!ctl?.duck;
     if (ctl?.jump && this.dig < 0) fp.jump();
     fp.steer(dt, side, fwd, yaw + Math.PI, !!ctl?.run && !this.dumping);
     fp.move(dt);
@@ -1397,6 +1400,10 @@ export class Worker extends Machine {
     // PAPER
     Worker.paperCam = env.world.camera;
     this.paperTick(dt, mv);
+  }
+  /** onde o carrinho ficou (largado) */
+  get barrowAtPos(): { x: number; z: number } {
+    return this.p.barrow.position;
   }
   /** onde a pá entra: na mira (1ª pessoa, ao alcance); empurrando, ao lado do carrinho; senão, bem na frente */
   digPoint(T: Terrain): [number, number] {

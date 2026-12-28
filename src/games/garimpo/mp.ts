@@ -279,6 +279,7 @@ export class MpHost {
     k.pressure = Math.max(0, Math.min(2, Math.round(num(c[17], 1)))) as 0 | 1 | 2;
     k.wat = !!c[18];
     k.run = !!c[19];
+    k.duck = !!c[20];
   }
   private action(m: NetMsg): void {
     const r = this.peers.get(String(m.from));
@@ -682,7 +683,7 @@ export class MpGuest {
     const k = e[0];
     if (k === 'sold') {
       const pay = num(e[1]);
-      bigMoment(t('gb.sold', 'Vendido! +{n}', { n: pay.toLocaleString('pt-BR') }), { icon: 'coins', sub: Math.round(num(e[2])) + ' g' });
+      bigMoment(t('gb.sold', 'Vendido! +{n}', { n: pay.toLocaleString('pt-BR') }), { side: true, icon: 'coins', sub: Math.round(num(e[2])) + ' g' });
       audio.cash();
     } else if (k === 'toast') g.toast(String(e[1] ?? '').slice(0, 16));
     else if (k === 'fire') g.say(t('gb.fireStart', 'FOGO na mata! Pegue água no lago e apague!'), 'fire');
@@ -692,13 +693,13 @@ export class MpGuest {
     } else if (k === 'stockBurn') notify(t('gb.stockBurn', 'O fogo chegou no estoque! Perdeu {n} g', { n: Math.round(num(e[1])) }), { icon: 'fire', kind: 'bad' });
     else if (k === 'buy') {
       const name = g.itemName(String(e[1]));
-      if (name) bigMoment(t('gb.mp.bought', '{p} comprou: {n}', { p: String(e[2] ?? ''), n: name }), { icon: 'gift' });
+      if (name) bigMoment(t('gb.mp.bought', '{p} comprou: {n}', { p: String(e[2] ?? ''), n: name }), { side: true, icon: 'gift' });
       audio.cash();
     } else if (k === 'cbuild') {
       g.camp?.netBuilt([String(e[1])]); // CAMP: o anfitrião construiu
     } else if (k === 'hostBuy') {
       const name = g.itemName(String(e[1]));
-      if (name) bigMoment(t('gb.bought', 'Comprou: {n}', { n: name }), { icon: 'gift' });
+      if (name) bigMoment(t('gb.bought', 'Comprou: {n}', { n: name }), { side: true, icon: 'gift' });
     }
   }
 
@@ -831,7 +832,7 @@ export class MpGuest {
       yaw: r3(wk.group.rotation.y),
       sp: r2(wk.speedNow),
       cy: r3(g.camYawNow),
-      c: [r2(ctl.mx), r2(ctl.my), r2(ctl.rx), r2(ctl.ry), r2(ctl.gas), r2(ctl.brake), b(this.latch.act || ctl.act), b(this.latch.act2 || ctl.act2), b(ctl.up), b(ctl.down), b(ctl.drive), b(ctl.expert), b(ctl.hand), b(ctl.auto), ctl.gearSel, b(ctl.diff), ctl.mode4, ctl.pressure, b(ctl.wat), b(ctl.run)],
+      c: [r2(ctl.mx), r2(ctl.my), r2(ctl.rx), r2(ctl.ry), r2(ctl.gas), r2(ctl.brake), b(this.latch.act || ctl.act), b(this.latch.act2 || ctl.act2), b(ctl.up), b(ctl.down), b(ctl.drive), b(ctl.expert), b(ctl.hand), b(ctl.auto), ctl.gearSel, b(ctl.diff), ctl.mode4, ctl.pressure, b(ctl.wat), b(ctl.run), b(ctl.duck)],
     });
     this.latch.act = this.latch.act2 = false;
   }
