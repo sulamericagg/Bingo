@@ -1,0 +1,77 @@
+[
+  {
+    "id": "jangada",
+    "errors": [],
+    "issues": [],
+    "notes": [
+      "voltar abriu a tela própria do jogo: Pausa | 1ª | Gancho | Martelo | Oficina | Segure | Pular | Mergulhar | Continuar | Câmera | Menu | Salvar e sair",
+      "WebGL em cache depois de sair: 1"
+    ],
+    "shots": [
+      "shots-qa/g-jangada-1-open.png",
+      "shots-qa/g-jangada-2-play.png",
+      "shots-qa/g-jangada-3-740x360.png",
+      "shots-qa/g-jangada-4-back.png",
+      "shots-qa/g-jangada-5-hub.png"
+    ],
+    "loadMs": 3361,
+    "started": [
+      "JOGAR Nova jangada",
+      "JOGAR Nova jangada"
+    ],
+    "orientation": "landscape",
+    "has3d": true,
+    "rotBtn": false,
+    "audit": [
+      "CUT button.jg-ib.tc-btn \"Pausa\" [10,-2,66,54]",
+      "CUT button.jg-ib.jg-cam \"Câmera\" [777,-2,834,54]"
+    ],
+    "debug": [],
+    "audit740": [
+      "CUT button.jg-ib.tc-btn \"Pausa\" [10,-2,66,54]",
+      "CUT button.jg-ib.jg-cam \"Câmera\" [673,-2,730,54]"
+    ],
+    "fps": {
+      "fps": 27,
+      "worstMs": 283
+    },
+    "badText": [],
+    "ownPause": [
+      "Pausa",
+      "1ª",
+      "Gancho",
+      "Martelo",
+      "Oficina",
+      "Segure",
+      "Pular",
+      "Mergulhar",
+      "Continuar",
+      "Câmera",
+      "Menu",
+      "Salvar e sair"
+    ],
+    "after": {
+      "menu": true,
+      "host": false,
+      "gameDom": 0,
+      "confirm": false,
+      "w": 412,
+      "h": 915,
+      "audio": {
+        "total": 2,
+        "running": 1
+      },
+      "speaking": false,
+      "orphanFixed": []
+    },
+    "res": {
+      "canvases": 28,
+      "nodes": 3228,
+      "heapMB": 26,
+      "audios": 0,
+      "glLive": 1,
+      "glAttached": 0
+    },
+    "totalMs": 38038
+  }
+]

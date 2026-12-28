@@ -198,7 +198,7 @@ export const RECIPES: Recipe[] = [
 ];
 
 /* ------------------------------ barcos ------------------------------ */
-export type BoatK = 0 | 1 | 2;
+export type BoatK = 0 | 1 | 2 | 3;
 export interface BoatDef {
   k: BoatK;
   icon: string;
@@ -211,6 +211,8 @@ export interface BoatDef {
   fuel?: boolean;
   /** usa o vento (veleiro) */
   wind?: boolean;
+  /** barco de montar: começa só o casco; as peças entram no Estaleiro (USAR no casco) */
+  custom?: boolean;
   n: () => string;
   say: () => string;
 }
@@ -218,7 +220,33 @@ export const BOATS: BoatDef[] = [
   { k: 0, icon: 'canoe', cost: { wood: 10, rope: 4, leaf: 4 }, speed: 5.5, hp: 60, n: () => t('jangada.b.canoe', 'Canoa'), say: () => t('jangada.b.canoeD', 'Remo devagar até as ilhas perto.') },
   { k: 1, icon: 'sailboat', cost: { hardwood: 8, bamboo: 6, rope: 8, leaf: 8 }, fire: 2, speed: 9.5, hp: 90, wind: true, n: () => t('jangada.b.sail', 'Veleiro'), say: () => t('jangada.b.sailD', 'Rápido com o vento a favor. Bom para ilhas do meio.') },
   { k: 2, icon: 'motorboat', cost: { iron: 8, hardwood: 6, scrap: 10, fuel: 2 }, fire: 3, speed: 15, hp: 140, fuel: true, n: () => t('jangada.b.motor', 'Lancha'), say: () => t('jangada.b.motorD', 'Muito rápida, gasta combustível. Chega nas ilhas lendárias.') },
+  { k: 3, icon: 'hull', cost: { wood: 8, rope: 3 }, speed: 4.2, hp: 50, custom: true, n: () => t('jangada.b.hull', 'Barco de montar'), say: () => t('jangada.b.hullD', 'Começa só o casco. Depois monte vela, leme, flutuadores, motor… e até hélice para voar!') },
 ];
+/** peças do barco de montar (Estaleiro). `bit` é guardado no barco; `need` = peça que precisa vir antes */
+export type BoatPartId = 'float' | 'sail' | 'rudder' | 'motor' | 'rotor';
+export interface BoatPart {
+  id: BoatPartId;
+  bit: number;
+  icon: string;
+  cost: Bag;
+  fire?: number;
+  need?: number;
+  n: () => string;
+  say: () => string;
+}
+export const BOAT_PARTS: BoatPart[] = [
+  { id: 'float', bit: 1, icon: 'bfloat', cost: { plastic: 6, rope: 2 }, n: () => t('jangada.bp.float', 'Flutuadores'), say: () => t('jangada.bp.floatD', 'Não vira e aguenta mais batidas.') },
+  { id: 'sail', bit: 2, icon: 'sail', cost: { wood: 4, leaf: 6, rope: 3 }, n: () => t('jangada.bp.sail', 'Vela'), say: () => t('jangada.bp.sailD', 'Rápido com o vento a favor.') },
+  { id: 'rudder', bit: 4, icon: 'rudder', cost: { wood: 3, scrap: 1 }, n: () => t('jangada.bp.rudder', 'Leme'), say: () => t('jangada.bp.rudderD', 'Vira muito melhor.') },
+  { id: 'motor', bit: 8, icon: 'motor', cost: { scrap: 8, iron: 4, fuel: 1 }, fire: 2, n: () => t('jangada.bp.motor', 'Motor'), say: () => t('jangada.bp.motorD', 'Muito rápido. Gasta combustível.') },
+  { id: 'rotor', bit: 16, icon: 'rotor', cost: { iron: 6, bamboo: 6, scrap: 6 }, fire: 3, need: 8, n: () => t('jangada.bp.rotor', 'Hélice'), say: () => t('jangada.bp.rotorD', 'Com motor vira girocóptero: acelere e voe por cima das ilhas!') },
+];
+/** números do barco de montar conforme as peças */
+export function customBoat(parts: number): { speed: number; hp: number; turn: number; fuel: boolean; wind: boolean; fly: boolean } {
+  const motor = !!(parts & 8);
+  const sail = !!(parts & 2);
+  return { speed: motor ? 13 : sail ? 8.5 : 4.2, hp: 50 + (parts & 1 ? 40 : 0) + (motor ? 20 : 0), turn: parts & 4 ? 1.4 : 0.85, fuel: motor, wind: sail, fly: motor && !!(parts & 16) };
+}
 /** segundos de motor por combustível */
 export const FUEL_SEC = 70;
 /** cozinhar (informativo na aba Comida: assa na fogueira) */
