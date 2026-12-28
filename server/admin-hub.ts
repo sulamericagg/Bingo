@@ -16,6 +16,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import type { RewardPack } from '../shared/reward';
+import { CLUB, productById } from '../src/config';
 import { seasonWindow } from '../shared/season-calendar';
 
 export interface CodeDef {
@@ -125,6 +126,10 @@ export class AdminHub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS pgifts (gid TEXT PRIMARY KEY, pid TEXT NOT NULL, src TEXT NOT NULL, title TEXT NOT NULL, message TEXT NOT NULL, coins INTEGER NOT NULL, t INTEGER NOT NULL, claimed INTEGER)`);
     sql.exec(`CREATE INDEX IF NOT EXISTS pgifts_pid ON pgifts(pid, claimed)`);
     sql.exec(`CREATE TABLE IF NOT EXISTS mods (name TEXT PRIMARY KEY, display TEXT NOT NULL, hash TEXT NOT NULL, created INTEGER NOT NULL, since INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, by TEXT NOT NULL DEFAULT '')`);
+    // conta (docs/CONTA.md): o que cada jogador ganhou (para restaurar em outro aparelho) e quem mais usa a mesma compra
+    sql.exec(`CREATE TABLE IF NOT EXISTS grants (pid TEXT NOT NULL, src TEXT NOT NULL, n INTEGER NOT NULL, j TEXT NOT NULL, PRIMARY KEY (pid, src)) WITHOUT ROWID`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS pur_own (tok TEXT NOT NULL, pid TEXT NOT NULL, PRIMARY KEY (tok, pid)) WITHOUT ROWID`);
+    sql.exec(`CREATE INDEX IF NOT EXISTS pur_own_pid ON pur_own(pid)`);
   }
 
   /* ---------------- limite de taxa (memória) ---------------- */
@@ -276,6 +281,7 @@ export class AdminHub extends DurableObject<Env> {
       now,
     );
     this.fails.delete('p:' + pid);
+    this.noteGrant(pid, 'c:' + key, d.reward, mine + 1);
     return { ok: true, reward: d.reward, key };
   }
 
@@ -430,6 +436,9 @@ export class AdminHub extends DurableObject<Env> {
   reportPurchase(p: PurchaseIn): 'new' | 'dup' | 'rate' {
     const sql = this.ctx.storage.sql;
     if (sql.exec('SELECT 1 FROM purchases WHERE tok = ?', p.tok).toArray().length) {
+      // comprou, trocou de conta e restaurou: a compra (não as gemas) vale também na conta nova — até 5
+      const own = sql.exec<{ pid: string }>('SELECT pid FROM purchases WHERE tok = ? UNION SELECT pid FROM pur_own WHERE tok = ?', p.tok, p.tok).toArray();
+      if (own.length < 5 && !own.some((o) => o.pid === p.pid)) sql.exec('INSERT OR IGNORE INTO pur_own (tok, pid) VALUES (?, ?)', p.tok, p.pid);
       // assinatura renovada / restaurada: atualiza a validade informada
       if (p.expires) sql.exec('UPDATE purchases SET expires = MAX(COALESCE(expires, 0), ?) WHERE tok = ?', p.expires, p.tok);
       return 'dup';
@@ -452,6 +461,45 @@ export class AdminHub extends DurableObject<Env> {
       p.expires,
     );
     return 'new';
+  }
+
+  /* ---------------- conta: o que é dele de verdade (docs/CONTA.md) ---------------- */
+
+  /** Lembra o prêmio entregue (o código/presente pode ser apagado do painel depois). */
+  noteGrant(pid: string, src: string, reward: RewardPack, n = 1): void {
+    this.ctx.storage.sql.exec('INSERT INTO grants (pid, src, n, j) VALUES (?, ?, ?, ?) ON CONFLICT(pid, src) DO UPDATE SET n = excluded.n, j = excluded.j', pid, src, n, JSON.stringify(reward));
+  }
+  /** Compras e prêmios que o servidor conhece deste jogador. */
+  entitlements(pid: string): { products: string[]; gems: number; noAds: boolean; subUntil: number } {
+    const sql = this.ctx.storage.sql;
+    const mine = sql.exec<{ product: string; kind: string; sub: number }>("SELECT product, kind, COALESCE(expires, t + ?) AS sub FROM purchases WHERE pid = ? AND status <> 'pending'", 31 * DAY, pid).toArray();
+    const also = sql.exec<{ product: string; kind: string; sub: number }>('SELECT p.product AS product, p.kind AS kind, COALESCE(p.expires, p.t + ?) AS sub FROM pur_own o JOIN purchases p ON p.tok = o.tok WHERE o.pid = ?', 31 * DAY, pid).toArray();
+    const packs = sql.exec<{ src: string; n: number; j: string }>('SELECT src, n, j FROM grants WHERE pid = ?', pid).toArray();
+    const seen = new Set(packs.map((g) => g.src));
+    // códigos usados antes de existir a tabela grants
+    for (const c of sql.exec<{ key: string; n: number; def: string }>('SELECT u.key AS key, u.n AS n, c.def AS def FROM code_uses u JOIN codes c ON c.key = u.key WHERE u.pid = ?', pid).toArray())
+      if (!seen.has('c:' + c.key)) packs.push({ src: 'c:' + c.key, n: c.n, j: JSON.stringify((JSON.parse(c.def) as CodeDef).reward) });
+    const out = { products: new Set<string>(), gems: 0, noAds: false, subUntil: 0 };
+    for (const p of [...mine, ...also]) {
+      out.products.add(p.product);
+      if (p.kind === 'subs') out.subUntil = Math.max(out.subUntil, p.sub);
+    }
+    for (const p of mine) out.gems += p.kind === 'subs' ? CLUB.gemsOnRenew : (productById(p.product)?.gems ?? 0);
+    for (const g of packs) {
+      const r = JSON.parse(g.j) as RewardPack;
+      out.gems += (r.gems ?? 0) * g.n;
+      if (r.noAds) out.noAds = true;
+      for (const x of [...(r.skins ?? []), ...(r.trails ?? [])]) out.products.add('item:' + x);
+    }
+    return { products: [...out.products], gems: out.gems, noAds: out.noAds, subUntil: out.subUntil };
+  }
+  /** Conta apagada: some com tudo do jogador. A compra fica sem dono (sem nome nem IP): o dinheiro existiu. */
+  forget(pid: string): void {
+    const sql = this.ctx.storage.sql;
+    this.ctx.storage.transactionSync(() => {
+      for (const t of ['code_uses', 'gift_claims', 'gift_seen', 'pgifts', 'grants', 'pur_own']) sql.exec(`DELETE FROM ${t} WHERE pid = ?`, pid);
+      sql.exec("UPDATE purchases SET pid = '', name = '', ip = '' WHERE pid = ?", pid);
+    });
   }
 
   private purchaseWhere(f: { from?: number; to?: number; q?: string; product?: string; pid?: string }): [string, unknown[]] {
