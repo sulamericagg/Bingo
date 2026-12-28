@@ -23,8 +23,11 @@ import { RI } from '../rp/icons';
 import { beam, beamU, glowTex, SkyRig } from '../rp/sky';
 import { Radio } from '../rp/sound';
 import type { Ctx } from '../rp/events';
-import { COMBOS, DESTS, RIG_TANK, type Trip } from './freight';
-import { buildCar, buildPump, buildShop, buildSign, buildTractor, buildTrailer, type TrailerParts } from './models';
+import { DESTS, RIG_TANK, type Trip } from './freight';
+import { type CargoKit, type Env, jobOf, makeKit } from './cargo';
+import { SEMI } from '../models/semi';
+import type { TrailerParts } from '../models/trailers';
+import { buildCar, buildPump, buildShop, buildSign } from './models';
 import { DS, HALF, Road, SHOULDER, YARD, type Stop } from './road';
 import { LANE, Rig } from './rig';
 import { hwRepair } from '../repair/highway'; // CONSERTOS: rampas de escape e freio que falha
@@ -149,6 +152,7 @@ export class Highway {
   private busy = false;
   private pr = { s: 0, lat: 0 };
   private uiT = 0;
+  private inCab = false;
   /** testes: sem eventos pelo caminho */
   noEvents = false;
   private lastHud = '';
@@ -157,7 +161,16 @@ export class Highway {
   private towT = 0;
   private hitchHelpT = 0;
   readonly trip: Trip;
-  private combo: (typeof COMBOS)[number];
+  /** o que vai no caminhão (haul/cargo.ts) */
+  readonly kit: CargoKit;
+  /** parado cuidando da carga: câmera perto, botões da carga */
+  work = false;
+  private unloading = false;
+  private env: Env = { dt: 0, v: 0, ax: 0, ay: 0, bump: 0, rain: 0, wind: 0, time: 0 };
+  private lastV = 0;
+  private lastYaw = 0;
+  private lastChips = '';
+  private cargoEl!: HTMLDivElement;
   private destName: string;
 
   constructor(
@@ -167,7 +180,6 @@ export class Highway {
     this.trip = trip;
     const dest = DESTS[trip.dest];
     this.destName = dest.name();
-    this.combo = COMBOS[trip.combo];
     this.road = new Road(host.seed ^ (trip.dest * 7919), dest.km);
     const tier = host.tier;
     this.ahead = [320, 400, 560, 720][tier];
@@ -214,16 +226,16 @@ export class Highway {
     }
     // cavalo + carretas
     setLod(tier <= 1 ? 1 : 0);
-    this.tractor = buildTractor();
-    this.scene.add(this.tractor);
-    const n = this.combo.n;
-    for (let i = 0; i < n; i++) {
-      const tp = buildTrailer(this.combo.len, i === n - 1, i);
+    const kit = (this.kit = makeKit(trip));
+    this.tractor = kit.truck.root;
+    this.scene.add(this.tractor, kit.world);
+    const n = kit.n;
+    for (const tp of kit.trailers) {
       this.scene.add(tp.root);
       this.trailers.push(tp);
     }
-    this.rig = new Rig(this.road, n, this.combo.len);
-    this.rig.loadT = trip.gold / 40;
+    this.rig = new Rig(this.road, n, kit.len);
+    this.rig.loadT = kit.load();
     this.rig.dmg = trip.dmg;
     this.rig.onHit = (k) => {
       if (k >= 1) {
@@ -235,7 +247,7 @@ export class Highway {
     this.beams = new THREE.Group();
     for (const sx of [1, -1]) {
       const b = beam(11, 2.4);
-      b.position.set(sx * 0.85, 1.45, 6.15);
+      b.position.set(sx * 0.95, 1.0, 5.95);
       this.beams.add(b);
     }
     this.tractor.add(this.beams);
@@ -257,7 +269,7 @@ export class Highway {
     } else {
       // carretas paradas atrás, cavalo 7 m à frente (dar ré para engatar)
       this.rig.coupled = false;
-      this.rig.placeAt(-YARD + 30 + n * this.combo.len + 10, LANE, 7);
+      this.rig.placeAt(-YARD + 30 + n * kit.len + 10, LANE, 7);
     }
     this.nextEv = Math.max(400, trip.s + 500 + Math.random() * 400);
     for (const st of this.road.stops) if (st.s < trip.s) this.visited.add(st.s);
@@ -274,12 +286,13 @@ export class Highway {
         .map((st) => `<div class="hw-st" style="left:${((st.s / this.road.L) * 100).toFixed(1)}%">${RI[st.kind === 'station' ? 'pump' : st.kind === 'rest' ? 'bed' : st.kind === 'town' ? 'station' : 'flag']}</div>`)
         .join('')}<div class="hw-me">${RI.truck}</div><div class="hw-km"></div></div>
       <div class="hw-risk">${RI.no}<span>${t('gb.haul.risk', 'Solte o freio!')}</span></div>
-      <div class="hw-hint" hidden></div>
+      <div class="hw-hint" hidden></div><div class="hw-cargo"></div>
       <div class="hw-dash"><div class="hw-gauge hw-fuel">${RI.fuel}<div class="hw-v"><i></i></div></div><div class="hw-spd"><b>0</b><small>km/h</small><em>A1</em></div><div class="hw-gauge hw-dmg">${RI.wrench}<div class="hw-v"><i></i></div></div></div>
       <div class="hw-pedals"><button class="hw-ped hw-brk" data-touch-ignore>${RI.no}<span>${t('gb.brake', 'Freio')}</span></button><button class="hw-ped hw-gas" data-touch-ignore>${RI.ff}<span>${t('gb.gas', 'Acelerar')}</span></button></div>`;
     host.root.appendChild(this.hud);
     this.hint = this.hud.querySelector('.hw-hint')!;
     this.riskEl = this.hud.querySelector('.hw-risk')!;
+    this.cargoEl = this.hud.querySelector('.hw-cargo')!;
     const q = (s: string) => this.hud.querySelector(s) as HTMLElement;
     const hold = (s: string, k: 'gas' | 'brake') =>
       this.btns.push(
@@ -329,11 +342,34 @@ export class Highway {
     this.joy = createJoystick(host.root, { zone: (x, y, r) => x < r.width * 0.42 && y > r.height * 0.22, deadZone: 0.08 });
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
+    host.root.addEventListener('pointerdown', this.tapAt);
+    if (trip.coupled && kit.hold()) window.setTimeout(() => this.setWork(true), 500);
     if (!trip.coupled) window.setTimeout(() => host.say(t('gb.haul.tipHitch', 'Dê ré devagar até encaixar na carreta. Segure o FREIO para ir de ré!')), 600);
   }
 
   private kd = (e: KeyboardEvent) => this.keys.add(e.code);
   private ku = (e: KeyboardEvent) => this.keys.delete(e.code);
+
+  /** toque nas argolas (gancho, volume, corrente) com a câmera da carga */
+  private tapAt = (e: PointerEvent) => {
+    if (!this.work || (e.target as HTMLElement).closest('button')) return;
+    const r = this.host.root.getBoundingClientRect();
+    const asp = r.width / r.height;
+    if (this.kit.tap(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, this.camera, asp)) this.uiT = 0;
+  };
+  /** entra/sai do modo de cuidar da carga */
+  setWork(on: boolean): void {
+    if (this.work === on) return;
+    this.work = on;
+    this.uiT = 0;
+    this.joy.setEnabled(!on);
+    this.hud.classList.toggle('work', on);
+    if (on) {
+      this.ctl.cruise = 0;
+      const m = this.kit.missing();
+      if (m) this.host.say(m);
+    } else this.snapCam();
+  }
 
   /** pátio: chão de concreto, galpão e placa */
   private yard(): void {
@@ -687,6 +723,22 @@ export class Highway {
     if (this.host.fuelOn && this.trip.fuel <= 0) this.ctl.gas = 0;
     // danificado: anda devagar
     if (this.rig.dmg > 70 && this.rig.v > 14) this.ctl.gas = Math.min(this.ctl.gas, 0.2);
+    // acelerou no meio do serviço: volta a dirigir (ou lembra do que falta no pátio)
+    if (this.ctl.gas > 0.25 && !this.unloading) {
+      if (this.kit.hold()) {
+        this.ctl.gas = 0;
+        if (this.held.gas) {
+          this.held.gas = false;
+          if (this.work) this.host.say(this.kit.missing() ?? '');
+          this.setWork(true);
+        }
+      } else if (this.work) this.setWork(false);
+    }
+    if (this.work || this.unloading) {
+      this.ctl.steer = 0;
+      if (this.unloading) this.ctl.gas = 0;
+      this.ctl.brake = Math.abs(this.rig.v) > 0.2 ? 1 : 0;
+    }
     hwRepair.input(this, this.ctl); // CONSERTOS: freio que falhou não segura
   }
 
@@ -711,6 +763,7 @@ export class Highway {
         const r = (Math.abs(this.rig.v) / 1000) * (10 + this.rig.massT * 0.35) * (0.45 + 0.55 * this.ctl.gas) * [0, 0.85, 1, 1.25][this.host.diff];
         this.trip.fuel = Math.max(0, this.trip.fuel - r * dt - 0.002 * dt);
       }
+      this.cargoStep(dt);
       this.logic(dt);
     }
     this.syncMeshes();
@@ -734,6 +787,42 @@ export class Highway {
     }
     audio.engineSet(Math.max(this.ctl.gas, 0.15), Math.min(1, 0.2 + Math.abs(this.rig.v) / 30));
     this.hudStep();
+  }
+
+  /** balanço, vento e chuva na carga; saída do pátio; descarga no destino */
+  private cargoStep(dt: number): void {
+    const rig = this.rig;
+    const e = this.env;
+    const k = Math.min(1, dt * 6);
+    let dy = rig.tr.yaw - this.lastYaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.lastYaw = rig.tr.yaw;
+    // guincho e "pular trecho" mudam o caminhão de lugar: não é tranco
+    const jump = Math.abs(rig.v - this.lastV) > 3 || Math.abs(dy) > 0.2;
+    const ax = jump ? 0 : (rig.v - this.lastV) / Math.max(1e-3, dt);
+    this.lastV = rig.v;
+    e.dt = dt;
+    e.v = rig.v;
+    e.ax += (Math.max(-9, Math.min(5, ax)) - e.ax) * k;
+    e.ay += ((jump ? 0 : (rig.v * dy) / Math.max(1e-3, dt)) - e.ay) * k;
+    e.bump = Math.min(1, rig.offroad * 0.5 + (Math.random() < Math.abs(rig.v) * dt * 0.03 ? 0.8 : 0));
+    e.rain = weather.rain;
+    e.wind = 0.8 + weather.storm * 6;
+    e.time = this.time;
+    this.kit.step(e, this.work);
+    rig.loadT = this.kit.load();
+    if (this.trip.yard && rig.s > 0) {
+      this.trip.yard = false;
+      const m = this.kit.missing();
+      if (m) {
+        this.host.say(m);
+        notify(m, { icon: 'warning', kind: 'warn' });
+      }
+    }
+    if (this.unloading && this.kit.unload(dt)) {
+      this.unloading = false;
+      this.host.arrive();
+    }
   }
 
   /** paradas, engate, eventos, guincho */
@@ -784,6 +873,20 @@ export class Highway {
         }
       }
     }
+    // carga: botões do serviço (só eles, com a câmera perto) ou o atalho para cuidar dela
+    if (this.unloading) {
+      ui && this.host.actions([]);
+      return;
+    }
+    if (this.work) {
+      if (ui) {
+        const l = this.kit.acts(!!this.trip.yard);
+        if (!this.kit.hold()) l.push({ id: 'drive', icon: 'truck', label: t('gb.haul.drive', 'Dirigir'), cls: this.kit.missing() ? 'dim' : 'green', run: () => this.setWork(false) });
+        this.host.actions(l);
+      }
+      return;
+    }
+    if (rig.coupled && slow) ui && acts.push({ id: 'cargo', icon: jobOf(this.trip).id === 'gold' ? 'tarp' : jobOf(this.trip).icon, label: t('gb.haul.care', 'Cuidar da carga'), cls: this.kit.missing() ? 'green' : '', run: () => this.setWork(true) });
     // paradas
     if (st && slow && rig.coupled) {
       if ((st.kind === 'station' || st.kind === 'rest') && this.host.fuelOn) {
@@ -798,7 +901,7 @@ export class Highway {
         if (nx) ui && acts.push({ id: 'skip', icon: 'ff', label: t('gb.haul.skip', 'Pular trecho'), cls: 'blue', run: () => void this.skip(nx) });
       }
     }
-    if (rig.coupled && rig.s > this.road.L - 45 && slow) ui && acts.push({ id: 'deliver', icon: 'box', label: t('gb.haul.deliver', 'Desengatar e entregar'), cls: 'green', run: () => this.host.arrive() });
+    if (rig.coupled && rig.s > this.road.L - 45 && slow) ui && acts.push({ id: 'deliver', icon: 'box', label: t('gb.haul.deliver2', 'Descarregar e entregar'), cls: 'green', run: () => this.startUnload() });
     if (this.host.fuelOn && this.trip.fuel <= 0 && slow) ui && acts.push({ id: 'tow', icon: 'sos', label: t('gb.rp.callHelp', 'Chamar socorro'), sub: ['coin', String(this.towFee())], run: () => this.tow(true) });
     if (ui) this.host.actions(acts);
     // eventos pelo caminho
@@ -819,6 +922,10 @@ export class Highway {
         this.tow(false);
       }
     } else this.towT = 0;
+  }
+  private startUnload(): void {
+    this.setWork(true);
+    this.unloading = true;
   }
   private async runEvent(c: Partial<Ctx>): Promise<void> {
     this.busy = true;
@@ -854,7 +961,8 @@ export class Highway {
     rig.v = 0;
     sfx.thunk();
     sfx.fix();
-    this.host.say(t('gb.haul.coupled', 'Engatado! Agora é estrada. Boa viagem!'));
+    if (this.kit.missing()) this.setWork(true);
+    else this.host.say(t('gb.haul.coupled', 'Engatado! Agora é estrada. Boa viagem!'));
   }
   private refuel(): void {
     const need = Math.max(0, RIG_TANK - this.trip.fuel);
@@ -898,13 +1006,18 @@ export class Highway {
     const rig = this.rig;
     const t0 = rig.tr;
     this.tractor.position.set(t0.x, t0.y, t0.z);
-    this.tractor.rotation.set(t0.pitch, t0.yaw, 0, 'YXZ');
+    // carroceria deita na curva e mergulha na freada
+    const e = this.env;
+    this.tractor.rotation.set(t0.pitch - e.ax * 0.0035, t0.yaw, e.ay * 0.006, 'YXZ');
+    const delta = -rig.steer * (0.62 / (1 + Math.max(0, rig.v) * 0.09));
+    for (const w of this.kit.truck.wheels) w.o.rotation.set(t0.spin, w.steer ? delta : 0, 0, 'YXZ');
+    this.kit.truck.steer.rotation.z = -delta * 7;
     rig.tl.forEach((u, i) => {
       const tp = this.trailers[i];
       tp.root.position.set(u.x, u.y, u.z);
-      tp.root.rotation.set(u.pitch, u.yaw, 0, 'YXZ');
-      tp.load.scale.y = Math.max(0.05, Math.min(1, rig.loadT / (this.combo.cap || 1)));
-      tp.load.visible = rig.loadT > 0.3;
+      tp.root.rotation.set(u.pitch, u.yaw, e.ay * 0.009, 'YXZ');
+      for (const w of tp.wheels) w.rotation.x = u.spin;
+      tp.legs.position.y = rig.coupled ? 0.42 : 0;
     });
   }
 
@@ -928,16 +1041,28 @@ export class Highway {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.camYaw += snap ? d : d * Math.min(1, dt * 2.2);
     const cam = this.camera;
-    if (this.camMode === 2) {
-      // cabine
-      _v.set(t0.x + Math.sin(t0.yaw) * 5.2, t0.y + 3.25, t0.z + Math.cos(t0.yaw) * 5.2);
-      cam.position.copy(_v);
-      this.camPos.copy(_v);
-      cam.lookAt(t0.x + Math.sin(t0.yaw) * 40, t0.y + 1.5 + Math.sin(t0.pitch) * -20, t0.z + Math.cos(t0.yaw) * 40);
-      this.tractor.visible = false;
+    this.inCab = false;
+    if (this.work) {
+      // cuidando da carga: chega suave, de lado e de cima
+      this.kit.view(_v, _v2);
+      const k = snap ? 1 : Math.min(1, dt * 3.2);
+      this.camPos.lerp(_v, k);
+      this.camLook.lerp(_v2, k);
+      cam.position.copy(this.camPos);
+      cam.lookAt(this.camLook);
       return;
     }
-    this.tractor.visible = true;
+    if (this.camMode === 2) {
+      // cabine: no banco, com painel, volante e capô de verdade
+      this.inCab = true;
+      this.tractor.updateMatrixWorld();
+      this.tractor.localToWorld(_v.set(...SEMI.eye));
+      cam.position.copy(_v);
+      this.camPos.copy(_v);
+      this.tractor.localToWorld(_v2.set(SEMI.eye[0] - 0.35, SEMI.eye[1] - 1.05, SEMI.eye[2] + 7));
+      cam.lookAt(this.camLook.copy(_v2));
+      return;
+    }
     if (this.camSide && n) {
       const mid = rig.tl[Math.floor(n / 2)];
       this.road.sample(rig.s - 12, P5);
@@ -1024,6 +1149,13 @@ export class Highway {
       q('.hw-km').textContent = Math.max(0, (L - rig.s) / 1000).toFixed(1) + ' km';
     }
     this.riskEl.classList.toggle('on', rig.risk > 0.35);
+    const ch = this.kit.chips();
+    let ck = '';
+    for (const c of ch) ck += c.icon + Math.round(c.k * 40) + (c.bad ? '!' : '') + '|';
+    if (ck !== this.lastChips) {
+      this.lastChips = ck;
+      this.cargoEl.innerHTML = ch.map((c) => `<span class="${c.bad ? 'bad' : ''}">${RI[c.icon]}<i><u style="width:${Math.round(Math.max(0, Math.min(1, c.k)) * 100)}%"></u></i></span>`).join('');
+    }
   }
 
   setVisible(on: boolean): void {
@@ -1034,7 +1166,8 @@ export class Highway {
 
   render(r: THREE.WebGLRenderer, W: number, H: number): void {
     this.camera.aspect = W / H;
-    this.camera.fov = W / H < 1.2 ? 70 : 58;
+    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 62 : 58;
+    this.camera.near = this.inCab ? 0.1 : 0.5;
     this.camera.far = 420;
     this.camera.updateProjectionMatrix();
     r.render(this.scene, this.camera);
@@ -1043,6 +1176,7 @@ export class Highway {
   dispose(): void {
     window.removeEventListener('keydown', this.kd);
     window.removeEventListener('keyup', this.ku);
+    this.host.root.removeEventListener('pointerdown', this.tapAt);
     this.radio.stop();
     for (const b of this.btns) b.destroy();
     this.joy.destroy();

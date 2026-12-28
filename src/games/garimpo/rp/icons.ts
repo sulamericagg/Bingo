@@ -80,6 +80,14 @@ export const RI = {
   sleep: S('<path d="M4 6h5L4 12h5M12 10h4l-4 5h4M18 14h3l-3 4h3" fill="none" stroke="#6b5ad8" stroke-width="1.8"/>'),
   sos: S('<circle cx="12" cy="12" r="10" fill="#e8442e"/><text x="12" y="15.5" font-size="8" text-anchor="middle" fill="#fff" stroke="none" font-weight="900" font-family="system-ui">SOS</text>'),
   music: S('<path d="M9 18V5l11-2v13" fill="none" stroke-width="1.8"/><circle cx="6.5" cy="18" r="2.6" fill="#5ac8ff"/><circle cx="17.5" cy="16" r="2.6" fill="#5ac8ff"/>'),
+  // carga da estrada (haul/cargo.ts)
+  tarp: S('<path d="M3 12c2-5 6-7 9-7s7 2 9 7l1 6-3-1.5L16 18l-4-1.5L8 18l-3-1.5L2 18z" fill="#e0a02e"/><path d="M12 5v11M7 7l-2 9M17 7l2 9" fill="none"/>'),
+  hook: S('<path d="M12 2v7" stroke-width="2.4"/><path d="M12 9c5 0 6 9 0 11-4 1-6-2-5.5-5" fill="none" stroke="#7c8791" stroke-width="3"/>'),
+  strap: S('<rect x="3" y="8" width="18" height="11" rx="1" fill="#c9852e"/><path d="M8 7v13M16 7v13" stroke="#e8442e" stroke-width="3"/><rect x="6" y="11" width="4" height="4" rx=".6" fill="#bfc6cf"/>'),
+  door2: S('<rect x="3" y="4" width="18" height="15" rx="1" fill="#eef2f6"/><path d="M12 4v15M9 9v5M15 9v5" stroke-width="1.8"/><path d="M3 21h18" stroke-width="2"/>'),
+  ramp2: S('<path d="M2 20L15 8h7v12z" fill="#bfc6cf"/><path d="M6 20l9-8M11 20l5-4" fill="none"/>'),
+  chain: S('<rect x="2" y="9" width="9" height="6" rx="3" fill="none" stroke="#7c8791" stroke-width="2.6"/><rect x="13" y="9" width="9" height="6" rx="3" fill="none" stroke="#7c8791" stroke-width="2.6"/><path d="M9 12h6" stroke-width="2.6"/>'),
+  digger: S('<rect x="2" y="17" width="13" height="4" rx="2" fill="#4c4f55"/><rect x="3" y="10" width="8" height="7" rx="1" fill="#f2b20f"/><path d="M10 12l6-8 5 7-2 5-3-3" fill="none" stroke="#f2b20f" stroke-width="2.6"/>'),
   close: S('<path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="2.6"/>'),
   // COMEÇO DO ZERO (start/camp.ts): construir e vender no barco
   hammer: S('<path d="M13 9l8 8-2.5 2.5-8-8z" fill="#b8875a"/><path d="M4 5l5-3 6 6-3 3-2-1-3 3-3-3 3-3z" fill="#bfc6cf"/>'),

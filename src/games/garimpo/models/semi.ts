@@ -333,11 +333,11 @@ function rolling(root: THREE.Group): SemiParts['wheels'] {
   const wheels: SemiParts['wheels'] = [];
   const rim = 0xcfd3d6;
   for (const s of [1, -1]) {
-    const f = wheelMesh(SEMI.r, 0.33, rim, 'truck');
+    const f = wheelMesh(SEMI.r, 0.33, rim, 'road');
     f.position.set(s * 1.05, SEMI.r, SEMI.front);
     wheels.push({ o: f, steer: true });
     for (const z of SEMI.rear) {
-      const w = wheelMesh(SEMI.r, 0.52, rim, 'dual');
+      const w = wheelMesh(SEMI.r, 0.52, rim, 'roadDual');
       w.position.set(s * 0.95, SEMI.r, z);
       wheels.push({ o: w, steer: false });
     }

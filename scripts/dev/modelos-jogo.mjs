@@ -18,6 +18,7 @@ try {
   await ctx.addInitScript((t) => { try { localStorage.setItem('bo-quality', t); } catch { /* ok */ } }, tier);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('erro', e.message.slice(0, 300)));
+  await ctx.addInitScript(() => { const e = console.error; console.error = (...a) => { e(a.join(' ') + (String(a[0]).includes('object not an instance') ? new Error().stack : '')); }; });
   p.on('console', (m) => (m.text().startsWith('clareira') ? console.log(m.text()) : 0) || m.type() === 'error' && !/Failed to load|net::|status of/.test(m.text()) && console.log('console', m.text().slice(0, 600)));
   for (let i = 0; i < 60; i++) { try { await p.goto(base + '?debug'); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   await p.waitForFunction(() => window.__garimpo, null, { timeout: 90000 });
@@ -39,8 +40,13 @@ try {
     window.__cam = (o) => { g.camOverride = o; g.camera(1, true); };
     // em volta de uma máquina: [guinada relativa, altura, distância, altura do alvo]
     window.__orb = (q, a, h, d, ty = 1) => { const P = q.pos; const y = q.yaw() + a; window.__cam([P.x + Math.sin(y) * d, P.y + h, P.z + Math.cos(y) * d, P.x, P.y + ty, P.z]); };
-    window.__draw = () => { g.w.scene.updateMatrixWorld(); g.w.T.flush(); g.r.info.autoReset = true; g.render(); const i = g.r.info.render; return [i.triangles, i.calls]; };
+    window.__draw = () => { g.w.scene.updateMatrixWorld(); g.w.T.flush(); g.r.info.autoReset = true; g.render(); if (g.rp.hw) g.rp.hw.render(g.r, innerWidth, innerHeight); const i = g.r.info.render; return [i.triangles, i.calls]; };
     window.__m = m;
+    // estrada: cria a viagem, anda à mão (n quadros com pedal/volante) e desenha
+    window.__trip = (dest, combo, gold, s, coupled, job) => { g.rp.hw?.dispose(); g.rp.debug.haul(dest, combo, gold, s, coupled, true, job); g.rp.P.paused = true; g.rp.hud.el.style.display = ''; };
+    window.__go = (n, c = {}) => { const h = g.rp.hw; h.held.gas = !!c.gas; h.held.brake = !!c.brake; for (let i = 0; i < n; i++) { if (c.v !== undefined) h.rig.v = c.v; h.frame(1 / 30, false); } h.held.gas = h.held.brake = false; };
+    window.__act = (id) => { const h = g.rp.hw; const a = h.kit.acts(!!h.trip.yard).find((q) => q.id === id); if (!a) { console.log('clareira sem ação ' + id + ' tem ' + h.kit.acts(!!h.trip.yard).map((q) => q.id)); return false; } a.run(); return true; };
+    window.__hcam = (x, y, z, a, b, c, i = -1) => { const h = g.rp.hw; const o = i < 0 ? h.kit.truck.root : h.kit.trailers[i].root; const f0 = h.cameraStep; h.cameraStep = function () { o.updateMatrixWorld(); const p = o.localToWorld(h.camera.position.clone().set(x, y, z)); const l = o.localToWorld(p.clone().set(a, b, c)); h.camera.position.copy(p); h.camPos.copy(p); h.camera.lookAt(l); }; h.__free = () => { h.cameraStep = f0; }; h.frame(1e-4, true); };
     // clareira plana no acampamento, longe de prédio e árvore
     let best = null;
     for (let a = 0; a < 64; a++) for (let r = 0; r < 26; r += 2) {
@@ -87,6 +93,28 @@ try {
     'lav': `const P=g.w.plant.root.position; __sit(null); __cam([P.x+11,P.y+6,P.z+13,P.x,P.y+1,P.z]);`,
     'gar': `const q=__m.garage; const y=g.w.T.heightAt(q.x,q.z); __cam([q.x+9,y+3.6,q.z+14,q.x,y+1.8,q.z]);`,
     'casa': `const q=__m.houses[0]; const y=g.w.T.heightAt(q.x,q.z); __cam([q.x+Math.sin(q.rot+.6)*9.5,y+3,q.z+Math.cos(q.rot+.6)*9.5,q.x,y+1.8,q.z]);`,
+    // --- estrada e carga (haul/) ---
+    'est-engate': `__trip(1,0,1000,0,false); __go(20);`,
+    'est-lona0': `__trip(1,0,1000,0,true); __go(10); g.rp.hw.setWork(true); __go(60);`,
+    'est-lona1': `__act('tarp'); __go(38);`,
+    'est-lona2': `__go(60);`,
+    'est-lona3': `for(let i=0;i<4;i++)__act('hook'); __go(40);`,
+    'est-lona4': `for(let i=0;i<9;i++)__act('hook'); __go(50); __hcam(5.5,3.2,2.5,0.8,2.2,6,0);`,
+    'est-solta': `__trip(1,0,1000,900,true); g.rp.hw.setWork(true); __act('tarp'); __go(90); __act('hook'); __act('hook'); g.rp.hw.setWork(false); __go(45,{v:17}); __hcam(7,4.6,-3,0,2,5,0);`,
+    'est-corre': `__trip(1,0,1000,900,true); g.rp.hw.kit.sv.tarp=1; g.rp.hw.kit.want=1; g.rp.hw.kit.tarps.forEach(q=>q.reset(1,true)); __go(60,{v:20}); g.rp.hw.snapCam(); __go(3,{v:20});`,
+    'est-cai': `__trip(1,0,1000,900,true); __go(80,{v:27}); __hcam(6.5,3.4,-6,0,1.6,3,0); __go(10,{v:27});`,
+    'est-tritrem': `__trip(3,2,2200,1200,true); __go(90,{v:19}); g.rp.hw.snapCam(); __go(3,{v:19});`,
+    'est-tri-lado': `g.rp.hw.camSide=true; __go(3,{v:19});`,
+    'est-cab': `__trip(1,0,1000,900,true); g.rp.hw.camMode=2; __go(30,{v:16});`,
+    'est-bau0': `__trip(0,0,0,0,true,'box'); __go(10); g.rp.hw.setWork(true); __act('open'); __go(50); __act('ramp'); __go(60);`,
+    'est-bau1': `for(let i=0;i<4;i++){__act('load'); __go(48);} __act('load'); __go(24);`,
+    'est-bau2': `__go(30); for(let i=0;i<6;i++){__act('load'); __go(48);} for(let i=0;i<3;i++)__act('strap'); __go(10); __hcam(1.2,3.4,-7.5,0,2.1,1);`,
+    'est-bau3': `g.rp.hw.__free(); __act('rampup'); __go(55); __act('shut'); __go(45);`,
+    'est-pipa': `__trip(0,0,0,0,true,'water'); __go(10); g.rp.hw.setWork(true); __act('lid'); __go(25); __act('fill'); __go(50);`,
+    'est-pipa2': `__go(160); __act('shut'); __go(30); __act('jet'); __go(30); __hcam(5,2.6,-7,0,1.4,-2);`,
+    'est-prancha0': `__trip(0,0,0,0,true,'machine'); __go(10); g.rp.hw.setWork(true); __act('ramp'); __go(55); __act('drive'); __go(70);`,
+    'est-prancha1': `__go(100); for(let i=0;i<4;i++)__act('chain'); __act('rampup'); __go(60);`,
+    'est-prancha2': `__hcam(5.2,2.6,0.2,0.4,1.4,3.4,0);`,
   };
   const im = [];
   for (const [id, js] of Object.entries(S)) {
@@ -94,7 +122,7 @@ try {
     const r = await p.evaluate((js) => { try { const g = window.__garimpo; new Function('g', js)(g); return { i: window.__draw() }; } catch (e) { return { err: String(e.stack || e).slice(0, 500) }; } }, js);
     if (r.err) { console.log(id, r.err); continue; }
     console.log(id, 'tris', r.i[0], 'desenhos', r.i[1]);
-    await p.evaluate(() => { const g = window.__garimpo; window.__raf = window.__raf || g.r; g.render(); });
+    await p.evaluate(() => { const g = window.__garimpo; window.__raf = window.__raf || g.r; if (g.rp.hw) g.rp.hw.render(g.r, innerWidth, innerHeight); else g.render(); });
     im.push([`${id} · N${tier} · ${Math.round(r.i[0] / 1000)}k · ${r.i[1]}`, (await p.screenshot({ type: 'jpeg', quality: 90 })).toString('base64')]);
   }
   const q = await b.newPage({ viewport: { width: 640 * +cols, height: 300 } });

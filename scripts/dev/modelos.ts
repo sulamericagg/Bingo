@@ -92,11 +92,11 @@ const box = (d: number, r: number): THREE.Object3D => {
   }
   return b.root;
 };
-const low = (rp: number, load: boolean): THREE.Object3D => {
+const low = (rp: number, load: boolean, b = 0.62, a = 1.95, c = 1.9): THREE.Object3D => {
   const l = buildLowboy(10.5);
   for (const q of l.ramps) q.rotation.x = -0.12 - rp * 2.0;
   if (load) {
-    const e = exc(0.62, 1.95, 1.9);
+    const e = exc(b, a, c);
     e.rotation.y = Math.PI;
     e.position.set(0, -new THREE.Box3().setFromObject(e).min.y - 0.02, 0.6);
     l.load.add(e);
@@ -145,6 +145,10 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-carreta': () => semiWith(1, 0.25),
   'g-tritrem': () => semiWith(3, 0.22),
   'g-prancha': () => low(0, true),
+  'g-pra1': () => low(0, true, 0.1, 2.5, 2.2),
+  'g-pra2': () => low(0, true, -0.05, 2.55, 1.2),
+  'g-pra3': () => low(0, true, 0.15, 2.55, 0.4),
+  'g-pra4': () => low(0, true, 0.25, 2.2, 2.2),
   'g-prancha-rampa': () => low(1, false),
   'g-bau': () => box(0, 0),
   'g-bau-aberto': () => box(1, 1),
