@@ -4,6 +4,9 @@
  *  fio do machado em +x, feixe da lanterna em +z.
  * ============================================================ */
 import * as THREE from 'three';
+import { axe } from '../../3d/model/camp';
+import * as food from '../../3d/model/food';
+import { geom, type Mb } from '../../3d/model/mb';
 import { bevelBox, extrudeShape, lathe, mergeColored, rockGeometry, tube } from '../../3d/gfx/procgeo';
 import { barkLog } from '../../3d/common/log';
 import { ITEM } from './data';
@@ -41,20 +44,15 @@ export class Kit {
 }
 
 const WOOD = '#9a6236';
-const DARK = '#5b3a20';
 
 
-/** machado: cabo curvo com pé, cinta, cabeça chanfrada e fio polido (+x) */
-export function axeGeo(col: string): THREE.BufferGeometry {
-  const head = mix(col, '#6d7681', 0.35);
-  return new Kit()
-    .rod(WOOD, [[0.012, -0.03, 0], [-0.006, 0.1, 0], [0.012, 0.28, 0], [0.004, 0.45, 0], [0, 0.63, 0]], (t) => 0.031 - 0.007 * Math.sin(t * Math.PI) + (t < 0.08 ? 0.008 : 0), 9, 14)
-    .turn(DARK, [[0.036, 0], [0.037, 0.13]], 0, 0.02, 0, 0, 0, 0, 9)
-    .plate(head, [[-0.075, 0.51], [-0.075, 0.61], [0.05, 0.605], [0.13, 0.655], [0.165, 0.63], [0.165, 0.49], [0.13, 0.455], [0.05, 0.515]], 0.062, 0.012)
-    .plate('#eef3f8', [[0.15, 0.462], [0.15, 0.648], [0.182, 0.668], [0.208, 0.615], [0.214, 0.555], [0.206, 0.495], [0.182, 0.442]], 0.026, 0.0105)
-    .box(mix(col, '#ffffff', 0.15), 0.03, 0.56, 0, 0.03, 0.082, 0.074, 0.006)
-    .turn('#d9c08c', [[0.024, 0], [0.02, 0.022]], 0, 0.606, 0, 0, 0, 0, 9)
-    .geo();
+const AXES = new Map<string, THREE.BufferGeometry>();
+/** machado forjado do módulo de acampamento (cabo em y, fio em +x); `lvl` 1 = visto de longe, na mão dos outros */
+export function axeGeo(col: string, lvl: 0 | 1 = 0): THREE.BufferGeometry {
+  const k = col + lvl;
+  let g = AXES.get(k);
+  if (!g) AXES.set(k, (g = geom((b) => axe(b, new THREE.Color(col).getHex()), lvl)));
+  return g.clone();
 }
 /** lanterna: corpo com frisos, botão, cabeça cônica com aro da cor, lente (+z) */
 export function lampGeo(col: string): THREE.BufferGeometry {
@@ -100,6 +98,25 @@ const mug = (k: Kit, col: string, drink: string) =>
   k.turn(col, [[0.08, 0], [0.095, 0.01], [0.1, 0.18], [0.09, 0.182], [0.086, 0.155]], 0, 0, 0, 0, 0, 0, 16).turn(drink, [[0.088, 0.15], [0.001, 0.156]], 0, 0, 0, 0, 0, 0, 14).add(new THREE.TorusGeometry(0.05, 0.014, 7, 14), col, 0.115, 0.095, 0);
 const rock = (r: number, seed: number, detail = 1) => rockGeometry({ radius: r, detail, seed, roughness: 0.35, squash: [1.1, 0.8, 1], flat: 0.15 });
 
+/** comida: módulo src/3d/model/food */
+const FOOD: Record<string, (b: Mb) => void> = {
+  berry: (b) => food.berries(b),
+  mush: food.mushroom,
+  apple: food.apple,
+  carrot: food.carrot,
+  pumpkin: food.pumpkin,
+  meat: (b) => food.roastMeat(b),
+  salad: food.salad,
+  skewer: food.skewer,
+  roast: food.roastPumpkin,
+  tea: (b) => food.mug(b, 0xe9e4d6, 0x9c4a18, false),
+  cocoa: (b) => food.mug(b, 0x3f6f8c, 0x4a2412, true),
+  stew: food.stew,
+  soup: food.soup,
+  pie: (b) => food.pie(b),
+  feast: food.feast,
+  heal: food.balm,
+};
 const MK: Record<string, (k: Kit, c: string) => Kit> = {
   twig: (k) =>
     k
@@ -203,6 +220,7 @@ export function itemModel(id: string): THREE.BufferGeometry | null {
   if (d?.lamp) return lampGeo(d.col).translate(0, 0.1, 0) as THREE.BufferGeometry;
   if (d?.bonk) return bonkGeo(d.col).translate(0, 0.05, 0) as THREE.BufferGeometry;
   if (id === 'torch') return torchGeo().rotateZ(-Math.PI / 2 + 0.06).translate(-0.28, 0.06, 0) as THREE.BufferGeometry;
+  if (FOOD[id]) return geom(FOOD[id]);
   const key = d?.wear?.slots ? 'sack' : d?.icon === 'boots' ? 'boots' : d?.icon === 'flare' ? 'flare' : id;
   const f = MK[key];
   return f ? f(new Kit(), d?.col ?? '#ffffff').geo() : null;

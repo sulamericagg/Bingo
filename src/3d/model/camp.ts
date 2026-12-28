@@ -5,7 +5,6 @@
 import { rnd, tone } from './build';
 import { S, type Surf } from './mats';
 import type { Mb, P2, P3 } from './mb';
-import { K } from './parts';
 
 const CLOTH: Surf = [0.94, 0, 0, 0];
 const OLDWOOD: Surf = [0.78, 0, 0.14, 0];
@@ -206,4 +205,3 @@ export function chest(b: Mb, o: ChestO): void {
     for (const x of [-0.33, 0.33]) b.cyl(0.016, 0.075, 'x', x, 0, -0.012, b.lo ? 6 : 12, 0.003);
   }, -o.open * 1.75, 0, 0);
 }
-void K;

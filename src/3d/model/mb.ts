@@ -77,6 +77,8 @@ export class Mb {
   /** deforma o ponto (no referencial da peça, antes da transformação): y,z,x livres */
   warp: ((v: THREE.Vector3) => void) | null = null;
   mud: Mud | null = null;
+  /** cor por ponto (referencial da peça, antes da deformação): mexe na cor já escolhida. Fruta madura, casca de pão… */
+  tint: ((x: number, y: number, z: number, c: THREE.Color) => void) | null = null;
   private cr = 1;
   private cg = 1;
   private cb = 1;
@@ -124,6 +126,15 @@ export class Mb {
   at(x: number, y: number, z: number, fn: (b: this) => void, rx = 0, ry = 0, rz = 0): this {
     this.st.push({ M: this.M.clone(), neg: this.neg });
     this.M.multiply(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _one));
+    this.N.getNormalMatrix(this.M);
+    fn(this);
+    this.pop();
+    return this;
+  }
+  /** roda fn em outra escala */
+  size(s: number, fn: (b: this) => void): this {
+    this.st.push({ M: this.M.clone(), neg: this.neg });
+    this.M.multiply(_m.makeScale(s, s, s));
     this.N.getNormalMatrix(this.M);
     fn(this);
     this.pop();
@@ -180,7 +191,10 @@ export class Mb {
     const id = B.p.length / 3;
     B.p.push(_p.x, _p.y, _p.z);
     B.n.push(_n.x, _n.y, _n.z);
-    B.c.push(this.cr, this.cg, this.cb, this.ca);
+    if (this.tint) {
+      this.tint(x, y, z, _col.setRGB(this.cr, this.cg, this.cb));
+      B.c.push(_col.r, _col.g, _col.b, this.ca);
+    } else B.c.push(this.cr, this.cg, this.cb, this.ca);
     const s = this.sf;
     let mud = s[3];
     const w = this.mud;

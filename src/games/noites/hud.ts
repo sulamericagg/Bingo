@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { grainMat } from '../../3d/common/grain';
 import { defineThumbs, itemThumb } from '../../ui/itemthumb';
 import { itemPose } from './itemmodels';
-import { benchGeo, glowMat, structModel, vcMat } from './models';
+import { benchGeo, glowMat, itemMat, structModel, vcMat } from './models';
 import { ic } from './icons';
 import { ensureHudDefs, H3I } from '../../ui/hud3d';
 import { speak } from './speak';
@@ -49,7 +49,7 @@ export function itemObj(id: string): THREE.Object3D | null {
   const add = (g: THREE.BufferGeometry, m: THREE.Material) => o.add(new THREE.Mesh(g, m));
   const q = itemPose(id);
   if (q) {
-    add(q.geo, vcMat());
+    add(q.geo, itemMat(q.geo, vcMat()));
     o.rotation.set(...q.rot);
     o.children[0].userData.own = true;
     const w = new THREE.Group();

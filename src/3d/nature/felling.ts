@@ -234,6 +234,15 @@ export class Felling {
   isLooked(id: number): boolean {
     return id === this.peek.id;
   }
+  private trunkLine(b: BendMat, id: number): void {
+    this.pose(id);
+    const k = _s.y;
+    b.trunk.value.forEach((v, i) => {
+      const t = this.trunkAt(id, Math.max(0.12, i * 0.5) * k);
+      v.set(t.lx, t.lz, t.lr);
+    });
+    this.pose(id);
+  }
   /** árvore em pé levando machadada */
   cut(id: number, bites: Bite[], side: number, k: number): void {
     let q = this.cuts.get(id);
@@ -252,6 +261,7 @@ export class Felling {
       const t = this.trunkAt(id, this.cutY * _s.y);
       this.pose(id);
       b.axis.value.set(t.lx, t.lz, t.lr);
+      this.trunkLine(b, id);
       b.clear.value = 1.75;
       b.see.value.w = 0;
       this.f.setVisible(id, false);
@@ -304,6 +314,7 @@ export class Felling {
     this.setOwn(id, sp.stump, p0, q0, s);
     const b = had?.b ?? this.mat();
     b.axis.value.set(sp.pivot.x, sp.pivot.z, sp.r);
+    this.trunkLine(b, id);
     b.clear.value = 1.3;
     b.see.value.w = 0;
     const m = had?.m ?? this.pair(c, b, id);

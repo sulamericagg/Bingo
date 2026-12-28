@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { natureMat } from '../../3d/nature';
 import type { Loot, Sim } from './sim';
-import { itemGeo, vcMat, woodLog } from './models';
+import { itemGeo, itemMat, vcMat, woodLog } from './models';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -89,7 +89,7 @@ export class LootView {
     let o = this.kinds.get(key);
     if (o) return o;
     const g = sp >= 0 ? woodLog(sp) : itemGeo(k);
-    const body = new THREE.InstancedMesh(g, sp >= 0 ? this.barkMat : this.bodyMat, 32);
+    const body = new THREE.InstancedMesh(g, sp >= 0 ? this.barkMat : itemMat(g, this.bodyMat), 32);
     body.frustumCulled = false;
     this.scene.add(body);
     o = { body, n: 0 };
@@ -111,7 +111,7 @@ export class LootView {
   /** pega: copia a peça e faz voar até a mão (destino dinâmico) */
   fly(k: string, x: number, y: number, z: number, to: () => THREE.Vector3, sp = -1): void {
     if (this.flies.length > 12) return;
-    const m = sp >= 0 ? new THREE.Mesh(woodLog(sp), this.barkMat) : new THREE.Mesh(itemGeo(k), this.bodyMat);
+    const m = sp >= 0 ? new THREE.Mesh(woodLog(sp), this.barkMat) : new THREE.Mesh(itemGeo(k), itemMat(itemGeo(k), this.bodyMat));
     m.position.set(x, y, z);
     this.scene.add(m);
     this.flies.push({ m, t: 0, x, y, z, to });

@@ -10,7 +10,8 @@ import { handColors } from '../../3d/common/hand';
 import { ITEM } from './data';
 import { heldKind } from './items';
 import { axeGeo, bonkGeo, torchGeo } from './itemmodels';
-import { G, glowMat, itemGeo, logGeo, toolMesh, vcMat } from './models';
+import { solidMat } from '../../3d/model/mats';
+import { G, glowMat, itemGeo, itemMat, logGeo, toolMesh, vcMat } from './models';
 
 export class FpView {
   scene = new THREE.Scene();
@@ -116,7 +117,7 @@ export class FpView {
         return;
       }
       // cabo na mão, inclinado para dentro; o fio do machado (e a cabeça do martelo) aponta para a FRENTE
-      const t = new THREE.Mesh(k === 'axe' ? axeGeo(d.col) : bonkGeo(d.col), vcMat());
+      const t = new THREE.Mesh(k === 'axe' ? axeGeo(d.col) : bonkGeo(d.col), k === 'axe' ? solidMat() : vcMat());
       t.position.set(0.32, -0.38, -0.62);
       t.rotation.set(0.18, 2.0, 0.12);
       t.scale.setScalar(k === 'axe' ? 0.68 : 0.64);
@@ -165,7 +166,7 @@ export class FpView {
       return;
     }
     // qualquer outra coisa: o modelinho na palma
-    const m = new THREE.Mesh(itemGeo(id), vcMat());
+    const m = new THREE.Mesh(itemGeo(id), itemMat(itemGeo(id), vcMat()));
     const big = id === 'pumpkin' || (d?.wear?.slots ?? 0) > 0;
     m.scale.setScalar(big ? 0.4 : 0.55);
     m.position.set(0.3, -0.3, -0.62);

@@ -5,6 +5,8 @@
  * ============================================================ */
 import { RescueView } from './rescueview';
 import * as THREE from 'three';
+import { setLod } from '../../3d/model/level';
+import { solidMat } from '../../3d/model/mats';
 import { Campfire } from '../../3d/common/campfire';
 import { grainMat } from '../../3d/common/grain';
 import { HoverHighlight } from '../../3d/common/interact/highlight';
@@ -35,6 +37,7 @@ import {
   hatMesh,
   iconSprite,
   itemGeo,
+  itemMat,
   logGeo,
   nodeGeo,
   shadowBodyGeo,
@@ -283,6 +286,7 @@ export class View {
     private sim: Sim,
     tier: Tier,
   ) {
+    setLod(tier <= 1 ? 1 : 0); // o kit de modelos monta para este aparelho
     this.tierNow = tier;
     this.q = vq(tier);
     const r = new THREE.WebGLRenderer({ antialias: this.q.aa, powerPreference: 'high-performance' });
@@ -382,9 +386,12 @@ export class View {
       sc.add(im);
       this.nodes.push(im);
     }
-    for (let i = 0; i < 6; i++) {
-      const im = new THREE.InstancedMesh(chestGeo(i >= 3, i % 3), vcMat(), W.chests.length);
+    // baús: 6 de perto (inteiros) e 6 de longe (só a forma)
+    for (let i = 0; i < 12; i++) {
+      const im = new THREE.InstancedMesh(chestGeo(i % 6 >= 3, i % 3, i < 6 ? undefined : 2), solidMat(), W.chests.length);
       im.count = 0;
+      im.frustumCulled = false;
+      im.castShadow = im.receiveShadow = i < 6;
       sc.add(im);
       this.chests.push(im);
     }
@@ -450,7 +457,7 @@ export class View {
     this.loot = new LootView(sc, sim);
     this.fp = new FpView(this.camera.aspect);
     // baú do acampamento
-    this.chestMesh = new THREE.Mesh(chestGeo(false, 0), vcMat());
+    this.chestMesh = new THREE.Mesh(chestGeo(false, 0), solidMat());
     this.chestMesh.scale.setScalar(1.25);
     this.chestMesh.position.set(CHEST_POS[0], 0, CHEST_POS[1]);
     this.chestMesh.rotation.y = Math.atan2(-CHEST_POS[0], -CHEST_POS[1]);
@@ -604,10 +611,12 @@ export class View {
       m.instanceMatrix.needsUpdate = true;
     });
   }
+  private chestAt = { x: 1e9, z: 1e9 };
   private rebuildChests(): void {
-    const cc = [0, 0, 0, 0, 0, 0];
+    const cc = new Array<number>(12).fill(0);
+    const { x: px, z: pz } = this.chestAt;
     this.sim.w.chests.forEach((c, i) => {
-      const k = (this.sim.chestOpen[i] ? 3 : 0) + c.tier;
+      const k = (this.sim.chestOpen[i] ? 3 : 0) + c.tier + (Math.hypot(c.x - px, c.z - pz) > 16 ? 6 : 0);
       this.chests[k].setMatrixAt(cc[k]++, _m.compose(_v.set(c.x, this.sim.w.height(c.x, c.z), c.z), _q.setFromAxisAngle(UP, c.rot), _s.setScalar(1)));
     });
     this.chests.forEach((m, k) => {
@@ -791,7 +800,7 @@ export class View {
             r.tool = gg;
             (r.paper ? g : r.rig.body).add(gg);
           } else {
-            const m = new THREE.Mesh(itemGeo(held.id), this.carryMat);
+            const m = new THREE.Mesh(itemGeo(held.id), itemMat(itemGeo(held.id), this.carryMat));
             m.scale.setScalar(0.7);
             r.tool = m;
             if (r.paper) {
@@ -1020,8 +1029,9 @@ export class View {
       lb.ver = s.verTrees;
       this.rebuild(camX, camZ);
     }
-    if (lb.verC !== s.verChest) {
+    if (lb.verC !== s.verChest || Math.hypot(camX - this.chestAt.x, camZ - this.chestAt.z) > 3) {
       lb.verC = s.verChest;
+      this.chestAt = { x: camX, z: camZ };
       this.rebuildChests();
     }
     if (lb.verS !== s.verStruct) {
@@ -1397,7 +1407,7 @@ export class View {
           if (c > topN) (topN = c), (top = k);
         }
         if (n > 0) {
-          const peek = new THREE.Mesh(itemGeo(top), this.carryMat);
+          const peek = new THREE.Mesh(itemGeo(top), itemMat(itemGeo(top), this.carryMat));
           peek.position.y = d.kind === 'crate' ? 0.8 : 0.84;
           fill.add(peek);
         }
@@ -1405,7 +1415,7 @@ export class View {
         let i = 0;
         for (const k in st.load) {
           for (let q = 0; q < Math.min(st.load[k], 12 - i); q++, i++) {
-            const m = new THREE.Mesh(k === 'wood' ? logGeo() : itemGeo(k), this.carryMat);
+            const m = new THREE.Mesh(k === 'wood' ? logGeo() : itemGeo(k), k === 'wood' ? this.carryMat : itemMat(itemGeo(k), this.carryMat));
             m.position.set(k === 'wood' ? 0 : ((i % 3) - 1) * 0.25, (d.kind === 'cart' ? 0.72 : 0.5) + Math.floor(i / 3) * 0.2, k === 'wood' ? 0.1 + ((i % 3) - 1) * 0.28 : 0.1);
             if (k === 'wood') m.scale.set(1, 0.9, 0.9);
             fill.add(m);

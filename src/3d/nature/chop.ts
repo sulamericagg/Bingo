@@ -753,6 +753,8 @@ export function fallAngle(height: (x: number, z: number) => number, x: number, y
   return a;
 }
 export interface BendMat {
+  /** meio e raio do tronco (x, z, raio) a cada 0,5 m de altura do modelo: o tronco é torto e nunca some */
+  trunk: { value: THREE.Vector3[] };
   /** ponto do golpe no mundo e raio do vão: a folhagem entre a câmera e ele abre (raio 0 = desligado) */
   see: { value: THREE.Vector4 };
   mat: THREE.MeshLambertMaterial;
@@ -785,13 +787,15 @@ export function bendMat(o: WindOpts = {}): BendMat {
   const clear = { value: 1 };
   const axis = { value: new THREE.Vector3(0, 0, 0.2) };
   const see = { value: new THREE.Vector4() };
+  const trunk = { value: Array.from({ length: 5 }, () => new THREE.Vector3(0, 0, 0.2)) };
   mat.onBeforeCompile = (sh, r) => {
     base.call(mat, sh, r);
     sh.uniforms.uGnd = ground;
     sh.uniforms.uAx = axis;
     sh.uniforms.uClear = clear;
     sh.uniforms.uSee = see;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uGnd;\nuniform vec3 uAx;\nuniform float uClear;\nuniform vec4 uSee;\nvarying float vNear;').replace(
+    sh.uniforms.uTk = trunk;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uGnd;\nuniform vec3 uAx;\nuniform float uClear;\nuniform vec4 uSee;\nuniform vec3 uTk[5];\nvarying float vNear;').replace(
       '#include <project_vertex>',
       `{
   vec4 gw = modelMatrix * vec4(transformed, 1.0);
@@ -820,7 +824,10 @@ if (uSee.w > 0.01) {
   vec3 sg = uSee.xyz - cameraPosition;
   vNear = min(vNear, length(wq - sg * clamp(dot(wq, sg) / dot(sg, sg), 0.0, 1.0)) / uSee.w);
 }
-vNear += 10.0 * step(0.5, aWind.w) * (1.0 - smoothstep(uAx.z * 1.6, uAx.z * 2.2, length(position.xz - uAx.xy)));`,
+float ty = clamp(position.y / 0.5, 0.0, 3.999);
+int ti = int(ty);
+vec3 tk = mix(uTk[ti], uTk[ti + 1], fract(ty));
+vNear += 10.0 * step(0.5, aWind.w) * (1.0 - smoothstep(tk.z * 1.7, tk.z * 2.4, length(position.xz - tk.xy)));`,
     );
     // folha colada no rosto some em pontinhos: quem corta enxerga o tronco
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNear;').replace(
@@ -833,6 +840,6 @@ vNear += 10.0 * step(0.5, aWind.w) * (1.0 - smoothstep(uAx.z * 1.6, uAx.z * 2.2,
     );
   };
   const k0 = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => 'bend3_' + k0();
-  return { mat, ground, axis, clear, see };
+  mat.customProgramCacheKey = () => 'bend4_' + k0();
+  return { mat, ground, axis, clear, see, trunk };
 }

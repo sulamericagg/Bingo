@@ -4,6 +4,9 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { ITEM } from './data';
+import { chest } from '../../3d/model/camp';
+import { solidMat } from '../../3d/model/mats';
+import { geom } from '../../3d/model/mb';
 import { axeGeo, bonkGeo, itemModel, Kit, lampGeo, logModel } from './itemmodels';
 import { TK, NK } from './world';
 import { natureBerryBush, natureRock, natureTree, natureTuft, trunkLog, type TreeSpec } from '../../3d/nature';
@@ -198,13 +201,14 @@ export function nodeGeo(k: NK): THREE.BufferGeometry {
   return b.geo();
 }
 
-export function chestGeo(open: boolean, tier: number): THREE.BufferGeometry {
-  const wood = ['#a8743c', '#7a8aa0', '#8a5cff'][tier];
-  const trim = ['#ffcf2e', '#e0f4ff', '#ffd34a'][tier];
-  const b = new PB().add(G.box, wood, 0, 0.3, 0, 1.1, 0.6, 0.7).add(G.box, trim, 0, 0.3, 0.36, 0.2, 0.25, 0.04);
-  if (open) b.add(G.box, wood, 0, 0.78, -0.45, 1.1, 0.5, 0.12, -0.3).add(G.box, '#ffe680', 0, 0.58, 0, 0.9, 0.06, 0.5);
-  else b.add(G.cyl, wood, 0, 0.6, 0, 0.7, 1.1, 0.7, 0, 0, Math.PI / 2).add(G.box, trim, 0, 0.62, 0, 1.14, 0.12, 0.74);
-  return b.geo();
+/** madeira, aço e tesouro roxo; `lvl` 2 = visto de longe */
+const CHESTS = [
+  { wood: 0x8a5a32, iron: 0x4a4e54 },
+  { wood: 0x66788a, iron: 0xb4bec6 },
+  { wood: 0x5d4a7a, iron: 0xc79a3a },
+];
+export function chestGeo(open: boolean, tier: number, lvl?: 0 | 1 | 2): THREE.BufferGeometry {
+  return geom((b) => chest(b, { ...CHESTS[tier], open: open ? 1 : 0 }), lvl);
 }
 
 /* ------------------------------ acampamento ------------------------------ */
@@ -569,8 +573,8 @@ const TG = new Map<string, THREE.BufferGeometry>();
 export function toolMesh(kind: 'axe' | 'lamp' | 'hammer', col: string): THREE.Object3D {
   const key = kind + col;
   let g = TG.get(key);
-  if (!g) TG.set(key, (g = kind === 'axe' ? axeGeo(col).translate(0, -0.07, 0) : kind === 'hammer' ? bonkGeo(col).translate(0, -0.05, 0) : lampGeo(col).translate(0, 0, 0.05)));
-  return new THREE.Mesh(g, vcMat());
+  if (!g) TG.set(key, (g = kind === 'axe' ? axeGeo(col, 1).translate(0, -0.07, 0) : kind === 'hammer' ? bonkGeo(col).translate(0, -0.05, 0) : lampGeo(col).translate(0, 0, 0.05)));
+  return new THREE.Mesh(g, kind === 'axe' ? solidMat() : vcMat());
 }
 
 /* ------------------------------ Sombrinhas ------------------------------ */
@@ -658,6 +662,8 @@ export function woodLog(k: number): THREE.BufferGeometry {
   }
   return g;
 }
+/** material do modelinho: os do kit novo (com superfície por vértice) têm o próprio */
+export const itemMat = (g: THREE.BufferGeometry, other: THREE.Material): THREE.Material => (g.hasAttribute('aM') ? solidMat() : other);
 /** modelinho 3D de um recurso/item (no chão e na mão). Centro perto do chão (y≈0 é a base). */
 export function itemGeo(id: string): THREE.BufferGeometry {
   let g = IG.get(id);
