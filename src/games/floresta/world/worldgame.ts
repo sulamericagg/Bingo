@@ -27,7 +27,7 @@ import { flIcon } from '../icons';
 import * as CANNON from 'cannon-es';
 import { Phys, LOG_R } from './phys';
 import type { SBox, MoveOut } from './collide';
-import { M as VM, MATS, BED_Y } from './vox';
+import { M as VM, MATS, BED_Y, TOP_Y } from './vox';
 import { Sandbox } from './survival';
 import type { GameMode } from './engine';
 import { iconURL } from './itemicons';
@@ -35,10 +35,13 @@ import { ITEM } from './items';
 import { Wreck, playIntro } from './intro';
 import { forestSolo, setForestSolo } from '../touchcfg';
 import { ajudantesCount, onAjudantes } from '../../../ui/ajudantes';
-import { FpCamera, FpController, HeightGround, fpTuning, type FpCollider } from '../../../3d/fpkit';
+import { FpCamera, FpController, FpFly, FpStance, HeightGround, fpTuning, type FpCollider } from '../../../3d/fpkit';
 
 const TAU = Math.PI * 2;
 const EYE = 1.6;
+/** alturas testadas na colisão do corpo: em pé e agachado (passa em vão de 1 bloco) */
+const BODY_TALL = [0.68, 1.2, 1.72];
+const BODY_LOW = [0.5, 0.9];
 /** altura do corte (o toco fica abaixo) e duração do "range" antes de tombar */
 const CUT_H = 0.45;
 const CREAK = 0.4;
@@ -352,7 +355,7 @@ export class WorldGame {
     // andar = kit compartilhado (o mesmo da Cozinha), preset de sobrevivência ajustado para o mundo de blocos:
     // passo de 1/2 bloco sem pular, bloco inteiro só pulando; olho suavizado em rampas/degraus (sem tremor)
     const tune = fpTuning('survival', { speed: 5.0, accel: 11, decel: 13, sprintMul: 1, radius: 0.32, gravity: 24, jumpV: 8.1, airControl: 0.6, eye: EYE, eyeSmooth: 18, eyeLag: 0.9, bobAmp: 0.022, bobRate: 8.5, rollAmp: 0.006, camMargin: 0 });
-    const fcol: FpCollider = { isFree: (x, z, r) => this.bodyFree(x, z, r) };
+    const fcol: FpCollider = { isFree: (x, z, r) => this.bodyFree(x, z, r) && (!this.fp.grounded || this.stance.edgeOk(this.fp.y, this.bodyFloor(x, z))) };
     this.fp = new FpController(tune, fcol, new HeightGround((x, z) => this.bodyFloor(x, z), { stepUp: 0.6, stepDown: 0.7, maxSlope: 1.0, probe: 0.3, bumpTol: 0.1 }));
     this.fpc = new FpCamera(tune);
     this.q = wq(opts.tier);
@@ -975,6 +978,7 @@ export class WorldGame {
     this.yaw = this.tYaw;
     this.pitch = this.tPitch;
 
+    this.walking = false;
     if (this.cine) {
       if (!this.cine(dt)) this.cine = null;
     } else if (this.driving >= 0) this.drive(dt);
@@ -984,6 +988,11 @@ export class WorldGame {
       this.sb.carts.ride(this);
       this.poseHand(dt, 0);
     } else this.walk(dt);
+    if (!this.walking) {
+      // dirigindo, montado ou em cena: o voo acaba e os toques no pular não ficam guardados
+      this.setFly(false);
+      c.jump2 = false;
+    }
     for (const v of this.vehs) if (this.vehs.indexOf(v) !== this.driving && v.m.g.visible) this.idleVeh(v, dt);
 
     // quem amassa a grama: o jogador a pé ou o veículo dirigido
@@ -1020,45 +1029,91 @@ export class WorldGame {
 
   /* ------------------------------ a pé ------------------------------ */
 
+  /** agachar e voar (src/3d/fpkit/stance.ts) */
+  readonly stance = new FpStance({ eye: EYE });
+  readonly fly = new FpFly();
+  private walking = false;
+  /** voar é do criativo (nos minijogos, só no de construção) */
+  private canFly(): boolean {
+    const mini = this.sb?.net?.meta?.mini;
+    return this.sb?.mode === 'criativo' && (!mini || mini === 'corrida');
+  }
+  private setFly(on: boolean): void {
+    if (on === this.fly.on) return;
+    if (on) this.fly.start(this.fp);
+    else this.fly.on = false;
+    this.hud.setFlying(on);
+  }
+  /** altura livre acima dos pés (até 1,85 m) em volta do corpo; ponto já dentro de parede não conta */
+  private clearance(): number {
+    const W = this.world;
+    const y = this.py;
+    const solid = (x: number, yy: number, z: number) => W.vox.dens(x, yy, z) > 0 || !!W.extraSolid?.(x, yy, z);
+    let best = 1.85;
+    for (let i = 0; i < 5; i++) {
+      const x = this.px + (i === 1 ? 0.4 : i === 2 ? -0.4 : 0);
+      const z = this.pz + (i === 3 ? 0.4 : i === 4 ? -0.4 : 0);
+      if (i && solid(x, y + 0.5, z)) continue;
+      for (let h = 1; h < best; h += 0.2) if (solid(x, y + h, z)) best = Math.max(0.95, W.cub ? Math.floor(y + h) - y : h - 0.1);
+    }
+    return Math.min(best, W.solids.ceiling(this.px, this.pz, y + 0.9, 0.3) - y);
+  }
+
   private walk(dt: number): void {
+    this.walking = true;
     const c = this.hud.ctl;
     const W = this.world;
     const fp = this.fp;
+    const st = this.stance;
+    if (c.jump2) {
+      c.jump2 = false;
+      this.setFly(!this.fly.on && this.canFly());
+    }
+    if (this.fly.on && !this.canFly()) this.setFly(false);
+    const flying = this.fly.on;
     const wl = W.waterLevel(this.px, this.pz);
-    const swim = this.py < wl - 1.0;
+    const swim = !flying && this.py < wl - 1.0;
+    const low = this.hud.crouch;
+    st.update(dt, low && !swim && !flying, this.clearance());
     const fl = W.vox.matAt(this.px, this.py + 0.7, this.pz);
     const inAq = fl === VM.Agua;
     const inLava = fl === VM.Lava;
     const T = fp.tune;
     // nadar: boia com a cabeça para fora; andando para a frente olhando para baixo, mergulha; solto, sobe de volta
     const surf = wl - 1.25;
-    const diving = swim && c.my < -0.3 && this.pitch < -0.35;
+    const diving = swim && (low || (c.my < -0.3 && this.pitch < -0.35));
     const under = swim && (diving || this.py < surf - 0.05);
     this.swimFloor = swim && !under ? surf : -Infinity;
-    T.speed = (swim || inAq ? 2.6 : 5.0) * (this.held ? 0.85 : 1) * (this.sb?.slowed ? 0.55 : 1);
-    T.gravity = inAq || inLava ? 4 : 24;
+    T.speed = (swim || inAq ? 2.6 : 5.0) * (this.held ? 0.85 : 1) * (this.sb?.slowed ? 0.55 : 1) * (flying ? this.fly.mul : st.mul);
+    T.gravity = flying ? 0 : inAq || inLava ? 4 : 24;
     T.jumpV = swim || inAq || inLava ? 3.2 : 8.1;
     // cabeça batendo (teto de terreno, bloco ou construção)
-    const head = (y: number) => W.vox.dens(this.px, y, this.pz) > 0 || !!W.extraSolid?.(this.px, y, this.pz) || W.solids.ceiling(this.px, this.pz, this.py + 1.0, 0.3) < y;
+    const tall = st.height;
+    const head = (y: number) => W.vox.dens(this.px, y, this.pz) > 0 || !!W.extraSolid?.(this.px, y, this.pz) || W.solids.ceiling(this.px, this.pz, this.py + (st.crouched ? 0.9 : 1.0), 0.3) < y;
     // direcional: x = direita, y = frente
     fp.steer(dt, c.mx, -c.my, this.yaw);
-    if (under) {
+    if (flying) {
+      // teto do voo: o limite de construção, ou 60 m acima do chão (dali para cima só se vê neblina)
+      const roof = Math.min(TOP_Y, W.heightAt(this.px, this.pz) + 60);
+      this.fly.step(dt, fp, c.jump && this.py < roof, low);
+    } else if (under) {
       T.gravity = 0;
       fp.grounded = false;
-      if (diving) fp.vy = Math.sin(this.pitch) * 2.4;
+      if (diving) fp.vy = low ? -2.2 : Math.sin(this.pitch) * 2.4;
       else fp.vy = Math.min(fp.vy + 5 * dt, c.jump || c.up ? 2.4 : 1.4);
     } else if ((inAq || inLava) && (c.up || c.jump)) {
       fp.vy = Math.min(fp.vy + 14 * dt, 3);
       fp.grounded = false;
     } else if (c.jump) fp.jump();
-    if (fp.vy > 0 && head(this.py + 1.85 + fp.vy * dt)) fp.vy = 0;
+    if (fp.vy > 0 && head(this.py + tall + 0.05 + fp.vy * dt)) fp.vy = 0;
     const x0 = fp.x;
     const y0 = fp.y;
     const z0 = fp.z;
     const up = fp.vy > 0;
     fp.move(dt);
+    if (flying && this.fly.settle(fp, low)) this.hud.setFlying(false);
     // não atravessa teto: pulando, a cabeça bate; subindo rampa/degrau sem altura livre, o passo não acontece
-    if (fp.y > y0 + 1e-4 && head(fp.y + 1.82)) {
+    if (fp.y > y0 + 1e-4 && head(fp.y + tall + 0.02)) {
       if (!up) {
         fp.x = x0;
         fp.z = z0;
@@ -1081,7 +1136,7 @@ export class WorldGame {
       p.x = this.px;
       p.z = this.pz;
       W.pushOutTrees(p, T.radius, this.py);
-      W.solids.resolve(p, this.py, 1.75, T.radius, 0.6, this.mv);
+      W.solids.resolve(p, this.py, tall - 0.05, T.radius, 0.6, this.mv);
       if (p.x !== this.px || p.z !== this.pz) {
         this.px = p.x;
         this.pz = p.z;
@@ -1092,9 +1147,11 @@ export class WorldGame {
       fp.place(this.px, this.pz, W.heightAt(this.px, this.pz) + 1);
     }
     if (inLava) this.hurt?.(dt * 18, 'lava');
+    if (this.fly.on) fp.speedK = 0; // sem balanço de passo no ar
     const len = fp.speedK;
     this.walkT += len * dt * 9;
     const fc = this.fpc;
+    fc.extraY = -st.eyeDrop;
     fc.yaw = this.yaw;
     fc.pitch = this.pitch;
     fc.apply(this.camera, dt, fp, null);
@@ -1110,7 +1167,15 @@ export class WorldGame {
   private swimFloor = -Infinity;
   /** chão debaixo do corpo em (x,z) — terreno/caverna, blocos, construções (procurando de pé + meio bloco) */
   private bodyFloor(x: number, z: number): number {
-    const f = this.world.floorAt(x, this.fp.y + (this.world.cub ? 1.1 : 0.65), z);
+    const y = this.fp.y;
+    const from = y + (this.world.cub ? 1.1 : 0.65);
+    let f = this.world.floorAt(x, from, z);
+    // agachado, a borda do pé ainda segura: dá para se debruçar na beirada e ver a face do bloco
+    if (this.stance.want && f < y - 0.05)
+      for (let i = 0; i < 4; i++) {
+        const g = this.world.floorAt(x + (i === 0 ? 0.24 : i === 1 ? -0.24 : 0), y + 0.05, z + (i === 2 ? 0.24 : i === 3 ? -0.24 : 0));
+        if (g > f && g >= y - 0.05) f = g;
+      }
     return f > this.swimFloor ? f : this.swimFloor;
   }
   /** corpo (cilindro de raio r, do joelho à cabeça) livre em (x,z)? — terreno, blocos */
@@ -1129,7 +1194,7 @@ export class WorldGame {
       }
       if (f - y <= 1.05) y = f;
     }
-    for (const h of [0.68, 1.2, 1.72]) {
+    for (const h of this.stance.crouched ? BODY_LOW : BODY_TALL) {
       const yy = y + h;
       // no joelho só meio raio: em encosta íngreme quem manda é o limite de rampa do chão (HeightGround)
       const rr = h < 1 ? r * 0.5 : r;
@@ -1144,7 +1209,7 @@ export class WorldGame {
     p.x = x;
     p.z = z;
     if (W.pushOutTrees(p, r, y)) return false;
-    W.solids.resolve(p, y, 1.75, r, 0.6, this.mv);
+    W.solids.resolve(p, y, this.stance.height - 0.05, r, 0.6, this.mv);
     return !this.mv.hit;
   }
   /** dano (sobrevivência liga isso) */

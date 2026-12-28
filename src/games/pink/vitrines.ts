@@ -281,18 +281,18 @@ export function drawMarket(x: X, w: number, h: number, time: number): void {
 /** Fábrica: galpão lilás, esteira andando com caixas e caminhão rosa */
 export function drawFactory(x: X, w: number, h: number, time: number): void {
   const g0 = x.createLinearGradient(0, 0, 0, h);
-  g0.addColorStop(0, '#d9ccff');
-  g0.addColorStop(1, '#fff4fb');
+  g0.addColorStop(0, '#bfe0ff');
+  g0.addColorStop(1, '#f6fbff');
   x.fillStyle = g0;
   x.fillRect(0, 0, w, h);
   const s = Math.min(w / 1.5, h);
   const cx = w / 2;
   const gy = h * 0.84;
-  x.fillStyle = '#cfc6d8';
+  x.fillStyle = '#c3ccd6';
   x.fillRect(0, gy, w, h - gy);
   // galpão
-  box(x, cx - s * 0.7, h * 0.24, s * 0.92, gy - h * 0.24, 6, '#f3edff');
-  x.fillStyle = '#b9a4ee';
+  box(x, cx - s * 0.7, h * 0.24, s * 0.92, gy - h * 0.24, 6, '#eef5fc');
+  x.fillStyle = '#5f95d0';
   for (let i = 0; i < 4; i++) {
     x.beginPath();
     x.moveTo(cx - s * 0.7 + i * s * 0.23, h * 0.24);
@@ -304,30 +304,30 @@ export function drawFactory(x: X, w: number, h: number, time: number): void {
   // estante com caixas
   for (let r = 0; r < 2; r++) {
     const y = h * 0.6 + r * s * 0.01 - s * 0.02 - (1 - r) * s * 0.1;
-    x.fillStyle = '#7a5ad8';
+    x.fillStyle = '#2f6bb0';
     x.fillRect(cx - s * 0.65, y, s * 0.8, 5);
-    for (let k = 0; k < 7; k++) box(x, cx - s * 0.63 + k * s * 0.112, y - s * 0.07, s * 0.085, s * 0.07, 3, ['#d9a865', '#ff9ac4', '#c3a6ff'][(k + r) % 3]);
+    for (let k = 0; k < 7; k++) box(x, cx - s * 0.63 + k * s * 0.112, y - s * 0.07, s * 0.085, s * 0.07, 3, ['#d9a865', '#ffb867', '#8fc0f0'][(k + r) % 3]);
   }
   // esteira
   const by = gy - s * 0.12;
-  box(x, cx - s * 0.68, by, s * 0.86, s * 0.045, s * 0.02, '#3a3448');
-  for (let i = 0; i < 9; i++) dot(x, cx - s * 0.65 + i * s * 0.1, by + s * 0.022, s * 0.013, '#8a84a0');
+  box(x, cx - s * 0.68, by, s * 0.86, s * 0.045, s * 0.02, '#2f3a48');
+  for (let i = 0; i < 9; i++) dot(x, cx - s * 0.65 + i * s * 0.1, by + s * 0.022, s * 0.013, '#7f8ea0');
   for (let k = 0; k < 4; k++) {
     const f = (k / 4 + time * 0.1) % 1;
     const bx = cx - s * 0.68 + f * s * 0.76;
     box(x, bx, by - s * 0.1, s * 0.11, s * 0.1, 4, '#d9a865');
-    x.fillStyle = '#ff5fa2';
+    x.fillStyle = '#ff9a2e';
     x.fillRect(bx, by - s * 0.062, s * 0.11, s * 0.02);
   }
   // caminhão
   const tx = cx + s * 0.27 + Math.sin(time * 1.6) * s * 0.006;
-  box(x, tx, gy - s * 0.3, s * 0.34, s * 0.26, 8, '#ff5fa2');
-  box(x, tx + s * 0.03, gy - s * 0.27, s * 0.28, s * 0.03, 4, '#ffb3d1');
+  box(x, tx, gy - s * 0.3, s * 0.34, s * 0.26, 8, '#ff9a2e');
+  box(x, tx + s * 0.03, gy - s * 0.27, s * 0.28, s * 0.03, 4, '#ffd09a');
   box(x, tx + s * 0.34, gy - s * 0.21, s * 0.14, s * 0.17, 10, '#fff');
   box(x, tx + s * 0.38, gy - s * 0.19, s * 0.09, s * 0.07, 6, '#8fdcff');
   for (const o of [0.08, 0.25, 0.41]) {
     dot(x, tx + s * o, gy - s * 0.03, s * 0.04, '#2a2436');
     dot(x, tx + s * o, gy - s * 0.03, s * 0.017, '#d8d0e6');
   }
-  bloop(x, cx - s * 0.36 + Math.sin(time) * s * 0.05, gy - s * 0.0 - Math.abs(Math.sin(time * 4)) * s * 0.03, s * 0.075, '#ff8fd8');
+  bloop(x, cx - s * 0.36 + Math.sin(time) * s * 0.05, gy - s * 0.0 - Math.abs(Math.sin(time * 4)) * s * 0.03, s * 0.075, '#ffd34a');
 }

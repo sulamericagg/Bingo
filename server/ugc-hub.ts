@@ -2,8 +2,11 @@
  * UgcHub — Durable Object (SQLite, instância única 'hub'): índice da LOJA DE CRIAÇÕES (Bloop Studio)
  * e da fila de MODERAÇÃO (criações + filmes da TV Bloop). docs/LOJA-TV.md.
  *
- *   items      metadados de cada envio (título, autor, estado da revisão, contadores, miniaturas pequenas)
- *              — o conteúdo grande (JSON da criação / filme + vozes) fica no KV: `ugc:c:<id>` / `ugc:f:<id>`
+ *   items      uma linha por criação/filme (autor, contadores, e uma cópia da versão que está NO AR;
+ *              sem versão no ar, da última enviada) — o conteúdo grande fica no KV: `ugc:c:…` / `ugc:f:<id>`
+ *   versions   V1, V2... de cada criação: o que foi enviado não muda nunca (gatilho no banco), só o resultado
+ *              da revisão. Filmes não têm versões.
+ *   reviews    respostas da revisão que o autor recebe no sino; atts = fotos e vídeos delas (KV `ugc:a:<id>`)
  *   likes      1 por jogador por item (a 1ª curtida de cada pessoa é a única que rende moedas)
  *   favs       favoritos
  *   uses       "Usar no meu mapa" (1× por pessoa) e "Jogar" (1× por pessoa por dia)
@@ -14,11 +17,16 @@
  *   scores     placar dos Jogos da Comunidade
  *   ubans      autores banidos da Loja/TV
  *
+ * `items.status` diz o que o PÚBLICO vê: 'approved' = há versão no ar, mesmo com outra esperando em `pend`.
+ * Quem pode abrir o quê é decidido só em `resolve()` e `isPub()`.
+ *
  * Contagens e tetos ficam aqui (atômicos, sem gastar escritas do KV). Métodos síncronos = sem corrida.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { UGC, type UgcStatus, type UgcType } from '../shared/ugc';
+import { UGC, UGC_CODE_RE, type UgcFile, type UgcReviewNote, type UgcStatus, type UgcType, type UgcVersionInfo, type UgcVersionStatus, type UgcVis } from '../shared/ugc';
 import { brDay } from './admin-hub';
+import { freeCode, setupUgc } from './ugc-schema';
+import { randomId, randomString } from './util';
 
 export interface ItemMeta {
   parts?: number;
@@ -52,6 +60,18 @@ export interface PublishIn {
   dailyLimit: number;
   /** recusa automática (IA): entra já recusado, com o motivo, e não gasta o limite diário */
   autoReject?: { reason: string; reviewer: string };
+  /** criação: chave do KV onde o conteúdo JÁ está gravado, e a impressão digital do envio */
+  kv?: string;
+  sum?: string;
+  /** só muda quando vem preenchido */
+  vis?: UgcVis;
+}
+
+/** Quem está pedindo. `proven` = mostrou o passe da conta (saber o id não basta para ver o que não é público). */
+export interface Viewer {
+  pid: string;
+  proven: boolean;
+  mod?: boolean;
 }
 
 type Row = {
@@ -79,7 +99,16 @@ type Row = {
   plays: number;
   favs: number;
   reports: number;
+  code: string;
+  vis: UgcVis;
+  live: number;
+  lastv: number;
+  pend: number;
 };
+type VRow = Pick<Row, 'id' | 'title' | 'descr' | 'category' | 'kind' | 'tags' | 'meta' | 'thumbs' | 'flags' | 'created' | 'reason' | 'reviewed' | 'reviewer'> & { v: number; kv: string; sum: string; status: UgcVersionStatus };
+/** o mesmo UgcFile, como linha do banco (o SQL do Worker não aceita interface) */
+type FileRow = Pick<UgcFile, keyof UgcFile>;
+type Att = UgcFile & { rid: string; item: string; v: number; by: string; t: number };
 
 /** Como o app vê um item (formato de StoreListing em src/studio/store-api.ts). */
 export interface ListingOut {
@@ -105,6 +134,12 @@ export interface ListingOut {
   review?: UgcStatus;
   reviewReason?: string;
   dur?: number;
+  /** criação: código para abrir */
+  code?: string;
+  /** só para o autor: última versão enviada, a que está no ar (0 = nenhuma) e se é particular */
+  v?: number;
+  live?: number;
+  vis?: UgcVis;
 }
 
 export interface BrowseIn {
@@ -122,30 +157,23 @@ export interface BrowseIn {
 export type Grant = { pid: string; coins: number } | null;
 
 const DAY = 86_400_000;
-const COLS = 'id, type, author, aid, aname, title, descr, category, kind, tags, meta, thumbs, status, reason, flags, created, updated, reviewed, reviewer, likes, uses, plays, favs, reports';
+const COLS = 'id, type, author, aid, aname, title, descr, category, kind, tags, meta, thumbs, status, reason, flags, created, updated, reviewed, reviewer, likes, uses, plays, favs, reports, code, vis, live, lastv, pend';
+const VCOLS = 'id, v, kv, sum, title, descr, category, kind, tags, meta, thumbs, flags, created, status, reason, reviewed, reviewer';
 
-/** URL relativa da miniatura (o app prefixa a base da API). */
-export const thumbUrl = (r: { id: string; updated: number }, n = 0) => `/api/ugc/thumb?id=${encodeURIComponent(r.id)}&n=${n}&v=${r.updated.toString(36)}`;
+/** Aberta para todo mundo: tem versão aprovada no ar e o autor não a deixou particular. */
+const isPub = (r: { status: string; vis: string }): boolean => r.status === 'approved' && r.vis !== 'private';
+/** URL relativa da miniatura (o app prefixa a base da API). O `v` troca quando a versão no ar troca (cache de 1 dia). */
+export const thumbUrl = (r: { id: string; updated: number; live: number; reviewed: number | null }, n = 0) => `/api/ugc/thumb?id=${encodeURIComponent(r.id)}&n=${n}&v=${r.live}-${(r.reviewed ?? r.updated).toString(36)}`;
+/** Chaves do KV com o conteúdo de um filme (criações: uma por versão, em `versions.kv`). */
+const filmKeys = (id: string) => ['ugc:f:' + id, 'ugc:fm:' + id];
+export const attKey = (aid: string) => 'ugc:a:' + aid;
 
 export class UgcHub extends DurableObject<Env> {
   private rl = new Map<string, { n: number; t: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const sql = ctx.storage.sql;
-    sql.exec(`CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, type TEXT NOT NULL, author TEXT NOT NULL, aid TEXT NOT NULL, aname TEXT NOT NULL, title TEXT NOT NULL, descr TEXT NOT NULL, category TEXT NOT NULL, kind TEXT NOT NULL, tags TEXT NOT NULL, meta TEXT NOT NULL, thumbs TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', flags TEXT NOT NULL DEFAULT '[]', created INTEGER NOT NULL, updated INTEGER NOT NULL, reviewed INTEGER, reviewer TEXT NOT NULL DEFAULT '', likes INTEGER NOT NULL DEFAULT 0, uses INTEGER NOT NULL DEFAULT 0, plays INTEGER NOT NULL DEFAULT 0, favs INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0)`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS items_list ON items(type, status, created)`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS items_author ON items(author)`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS likes (id TEXT NOT NULL, pid TEXT NOT NULL, onn INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, pid)) WITHOUT ROWID`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS favs (id TEXT NOT NULL, pid TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, pid)) WITHOUT ROWID`);
-    sql.exec(`CREATE INDEX IF NOT EXISTS favs_pid ON favs(pid)`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS uses (id TEXT NOT NULL, pid TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, pid, kind, day)) WITHOUT ROWID`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS reports (id TEXT NOT NULL, pid TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, pid)) WITHOUT ROWID`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS pubs (pid TEXT NOT NULL, day TEXT NOT NULL, type TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (pid, day, type)) WITHOUT ROWID`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS earn (pid TEXT PRIMARY KEY, pending INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0)`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS earn_day (pid TEXT NOT NULL, day TEXT NOT NULL, id TEXT NOT NULL, coins INTEGER NOT NULL, PRIMARY KEY (pid, day, id)) WITHOUT ROWID`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS scores (id TEXT NOT NULL, pid TEXT NOT NULL, name TEXT NOT NULL, score INTEGER NOT NULL, time REAL NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, pid)) WITHOUT ROWID`);
-    sql.exec(`CREATE TABLE IF NOT EXISTS ubans (pid TEXT PRIMARY KEY, reason TEXT NOT NULL, t INTEGER NOT NULL, by TEXT NOT NULL)`);
+    ctx.storage.transactionSync(() => setupUgc(ctx.storage.sql, () => randomString(8)));
   }
 
   /* ---------------- util ---------------- */
@@ -165,6 +193,37 @@ export class UgcHub extends DurableObject<Env> {
 
   private row(id: string): Row | undefined {
     return this.ctx.storage.sql.exec<Row>(`SELECT ${COLS} FROM items WHERE id = ?`, id).toArray()[0];
+  }
+
+  private ver(id: string, v: number): VRow | undefined {
+    return this.ctx.storage.sql.exec<VRow>(`SELECT ${VCOLS} FROM versions WHERE id = ? AND v = ?`, id, v).toArray()[0];
+  }
+
+  /** A criação como era na versão `x` (contadores e autor são da criação). */
+  private at(r: Row, x: VRow): Row {
+    const { v: _v, kv: _kv, sum: _sum, status, created: _c, ...rest } = x;
+    return { ...r, ...rest, status: r.status === 'hidden' && x.v === r.live ? 'hidden' : status === 'replaced' ? 'pending' : status };
+  }
+
+  /** Para o autor: a última versão enviada (é dela que ele quer saber). */
+  private newest(r: Row): Row {
+    const x = r.lastv ? this.ver(r.id, r.lastv) : undefined;
+    if (!x) return r;
+    return r.status === 'hidden' && !r.pend ? { ...this.at(r, x), status: 'hidden', reason: r.reason } : this.at(r, x);
+  }
+
+  /** Refaz a linha pública a partir das versões. `hidden` = tirada do ar por denúncia ou pelo ADM. */
+  private sync(id: string, live: number, hidden: boolean, reason = ''): void {
+    hidden &&= live > 0;
+    const sql = this.ctx.storage.sql;
+    const last = sql.exec<{ v: number }>('SELECT MAX(v) AS v FROM versions WHERE id = ?', id).one().v;
+    const pend = sql.exec<{ v: number | null }>(`SELECT MAX(v) AS v FROM versions WHERE id = ? AND status = 'pending'`, id).one().v ?? 0;
+    const x = this.ver(id, live || last)!;
+    const status: UgcStatus = live ? (hidden ? 'hidden' : 'approved') : x.status === 'pending' ? 'pending' : 'rejected';
+    sql.exec(
+      `UPDATE items SET title = ?, descr = ?, category = ?, kind = ?, tags = ?, meta = ?, thumbs = ?, flags = ?, status = ?, reason = ?, reviewed = ?, reviewer = ?, live = ?, lastv = ?, pend = ?, updated = ? WHERE id = ?`,
+      x.title, x.descr, x.category, x.kind, x.tags, x.meta, x.thumbs, x.flags, status, hidden ? reason : x.reason, x.reviewed, x.reviewer, live, last, pend, Date.now(), id,
+    );
   }
 
   private out(r: Row, pid = '', allThumbs = false, inlineThumb = false): ListingOut {
@@ -192,6 +251,8 @@ export class UgcHub extends DurableObject<Env> {
     if (meta.worldKind) o.worldKind = meta.worldKind;
     if (meta.game) o.game = { ...meta.game, thumbs: tUrls };
     if (meta.dur) o.dur = meta.dur;
+    if (r.code) o.code = r.code;
+    if (own && r.lastv) (o.v = r.lastv), (o.live = r.status === 'hidden' ? 0 : r.live), (o.vis = r.vis);
     if (own) {
       o.own = true;
       o.review = r.status;
@@ -206,16 +267,62 @@ export class UgcHub extends DurableObject<Env> {
 
   /* ---------------- publicar ---------------- */
 
-  publish(p: PublishIn): { ok: true; item: ListingOut; isNew: boolean } | { ok: false; error: 'banned' | 'taken' | 'daily-limit' } {
-    const sql = this.ctx.storage.sql;
+  /**
+   * Antes de gravar o conteúdo no KV: este envio vai ser aceito? `same` = é o MESMO envio que já está
+   * esperando revisão (resposta perdida, toque duplo): não vira outra versão.
+   */
+  canPublish(p: Pick<PublishIn, 'id' | 'type' | 'pid' | 'dailyLimit' | 'sum'>): { ok: true; same?: ListingOut } | { ok: false; error: 'banned' | 'taken' | 'daily-limit' } {
     if (this.isBanned(p.pid)) return { ok: false, error: 'banned' };
-    const now = Date.now();
-    const day = brDay(now);
     const cur = this.row(p.id);
-    if (cur && cur.author !== p.pid) return { ok: false, error: 'taken' };
-    if (cur && cur.type !== p.type) return { ok: false, error: 'taken' };
-    const done = sql.exec<{ n: number }>('SELECT n FROM pubs WHERE pid = ? AND day = ? AND type = ?', p.pid, day, p.type).toArray()[0]?.n ?? 0;
-    if (!cur && done >= p.dailyLimit) return { ok: false, error: 'daily-limit' };
+    if (cur && (cur.author !== p.pid || cur.type !== p.type)) return { ok: false, error: 'taken' };
+    if (!cur) return this.pubsToday(p.pid, p.type) >= p.dailyLimit ? { ok: false, error: 'daily-limit' } : { ok: true };
+    if (p.type !== 'criacao') return { ok: true };
+    const last = this.ver(p.id, cur.lastv);
+    if (p.sum && last?.sum === p.sum && last.status === 'pending') return { ok: true, same: this.out(this.newest(cur), p.pid, true, true) };
+    return this.pubsToday(p.pid, 'versao') >= UGC.maxVersionsPerDay ? { ok: false, error: 'daily-limit' } : { ok: true };
+  }
+
+  private pubsToday(pid: string, type: UgcType | 'versao'): number {
+    return this.ctx.storage.sql.exec<{ n: number }>('SELECT n FROM pubs WHERE pid = ? AND day = ? AND type = ?', pid, brDay(Date.now()), type).toArray()[0]?.n ?? 0;
+  }
+  private countPub(pid: string, type: UgcType | 'versao'): void {
+    this.ctx.storage.sql.exec('INSERT INTO pubs (pid, day, type, n) VALUES (?, ?, ?, 1) ON CONFLICT(pid, day, type) DO UPDATE SET n = n + 1', pid, brDay(Date.now()), type);
+  }
+
+  /** Criação: cada envio é uma versão nova na fila; a que está no ar continua lá. */
+  private addVersion(p: PublishIn, cur: Row | undefined): void {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    const v = (cur?.lastv ?? 0) + 1;
+    const cols = [p.title, p.descr, p.category, p.kind, JSON.stringify(p.tags), JSON.stringify(p.meta), JSON.stringify(p.thumbs), JSON.stringify(p.flags)] as const;
+    this.ctx.storage.transactionSync(() => {
+      sql.exec(`UPDATE versions SET status = 'replaced' WHERE id = ? AND status = 'pending'`, p.id);
+      sql.exec(`INSERT INTO versions (id, v, kv, sum, title, descr, category, kind, tags, meta, thumbs, flags, created, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`, p.id, v, p.kv!, p.sum ?? '', ...cols, now);
+      if (!cur) {
+        sql.exec(
+          `INSERT INTO items (id, type, author, aid, aname, title, descr, category, kind, tags, meta, thumbs, flags, status, created, updated, code, vis, live, lastv, pend) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, 0, 1, 1)`,
+          p.id, p.type, p.pid, p.aid, p.aname, ...cols, now, now, freeCode(sql, () => randomString(8)), p.vis ?? 'public',
+        );
+      } else {
+        sql.exec('UPDATE items SET aid = ?, aname = ?, vis = ? WHERE id = ?', p.aid, p.aname, p.vis ?? cur.vis, p.id);
+        this.sync(p.id, cur.live, cur.status === 'hidden', cur.reason);
+      }
+      this.countPub(p.pid, cur ? 'versao' : p.type);
+    });
+  }
+
+  publish(p: PublishIn): { ok: true; item: ListingOut; isNew: boolean; same?: boolean } | { ok: false; error: 'banned' | 'taken' | 'daily-limit' } {
+    const sql = this.ctx.storage.sql;
+    const can = this.canPublish(p);
+    if (!can.ok) return can;
+    // dois envios iguais ao mesmo tempo (toque duplo): só o primeiro vira versão
+    if (can.same) return { ok: true, item: can.same, isNew: false, same: true };
+    const now = Date.now();
+    const cur = this.row(p.id);
+    if (p.type === 'criacao') {
+      this.addVersion(p, cur);
+      return { ok: true, item: this.out(this.newest(this.row(p.id)!), p.pid, true, true), isNew: !cur };
+    }
     const ar = p.autoReject;
     const status: UgcStatus = ar ? 'rejected' : 'pending';
     this.ctx.storage.transactionSync(() => {
@@ -230,21 +337,21 @@ export class UgcHub extends DurableObject<Env> {
           p.id, p.type, p.pid, p.aid, p.aname, p.title, p.descr, p.category, p.kind, JSON.stringify(p.tags), JSON.stringify(p.meta), JSON.stringify(p.thumbs), status, ar?.reason ?? '', JSON.stringify(p.flags), now, now, ar ? now : null, ar?.reviewer ?? '',
         );
         // recusa automática não gasta o limite diário (a criança corrige e reenvia)
-        if (!ar) sql.exec('INSERT INTO pubs (pid, day, type, n) VALUES (?, ?, ?, 1) ON CONFLICT(pid, day, type) DO UPDATE SET n = n + 1', p.pid, day, p.type);
+        if (!ar) this.countPub(p.pid, p.type);
       }
     });
     return { ok: true, item: this.out(this.row(p.id)!, p.pid, true, true), isNew: !cur };
   }
 
   publishedToday(pid: string, type: UgcType): number {
-    return this.ctx.storage.sql.exec<{ n: number }>('SELECT n FROM pubs WHERE pid = ? AND day = ? AND type = ?', pid, brDay(Date.now()), type).toArray()[0]?.n ?? 0;
+    return this.pubsToday(pid, type);
   }
 
   /* ---------------- vitrine ---------------- */
 
   browse(q: BrowseIn, pid: string): { items: ListingOut[]; next?: string } {
     const sql = this.ctx.storage.sql;
-    const w = [`i.type = 'criacao'`, `i.status = 'approved'`];
+    const w = [`i.type = 'criacao'`, `i.status = 'approved'`, `i.vis != 'private'`];
     const a: unknown[] = [];
     if (q.category) w.push('i.category = ?'), a.push(q.category);
     if (q.kind) w.push('i.kind = ?'), a.push(q.kind);
@@ -275,27 +382,68 @@ export class UgcHub extends DurableObject<Env> {
     return { items, next: q.offset + q.limit < total ? String(q.offset + q.limit) : undefined };
   }
 
-  /** Um item: aprovado para todos; o autor vê o seu em qualquer estado; `mod` vê tudo. */
-  get(id: string, pid: string, mod = false): (ListingOut & { status: UgcStatus }) | null {
-    const r = this.row(id);
-    if (!r) return null;
-    if (!mod && r.status !== 'approved' && r.author !== pid) return null;
-    const liked = !!pid && this.ctx.storage.sql.exec('SELECT 1 FROM likes WHERE id = ? AND pid = ? AND onn = 1', id, pid).toArray().length > 0;
-    const fav = !!pid && this.ctx.storage.sql.exec('SELECT 1 FROM favs WHERE id = ? AND pid = ?', id, pid).toArray().length > 0;
-    return { ...this.out(r, pid, true), liked, fav, status: r.status };
+  /**
+   * ÚNICA porta para o conteúdo de uma criação, por id ou por código (`K7QM2PXA`, `K7QM2PXA-V2`).
+   *   todo mundo        só a versão que está no ar
+   *   autor (com passe) qualquer versão sua; sem pedir uma, a do ar ou a última
+   *   ADM/moderador     qualquer versão de qualquer um; sem pedir uma, a que espera revisão
+   * null = não existe OU não pode: quem chama responde a mesma coisa nos dois casos.
+   */
+  resolve(q: { id?: string; code?: string; v?: number }, who: Viewer): { listing: ListingOut & { status: UgcStatus }; kv: string; v: number; live: number } | null {
+    let r: Row | undefined;
+    let v = q.v ?? 0;
+    if (q.code !== undefined) {
+      const m = UGC_CODE_RE.exec(q.code);
+      if (!m) return null;
+      r = this.ctx.storage.sql.exec<Row>(`SELECT ${COLS} FROM items WHERE code = ?`, m[1]).toArray()[0];
+      if (m[2]) v = Number(m[2]);
+    } else r = this.row(q.id ?? '');
+    if (!r || r.type !== 'criacao') return null;
+    const all = !!who.mod || (who.proven && r.author === who.pid);
+    v ||= who.mod ? r.pend || r.live || r.lastv : r.live || r.lastv;
+    if (!all && !(isPub(r) && v === r.live)) return null;
+    const x = this.ver(r.id, v);
+    if (!x) return null;
+    const pid = who.pid;
+    const liked = !!pid && this.ctx.storage.sql.exec('SELECT 1 FROM likes WHERE id = ? AND pid = ? AND onn = 1', r.id, pid).toArray().length > 0;
+    const fav = !!pid && this.ctx.storage.sql.exec('SELECT 1 FROM favs WHERE id = ? AND pid = ?', r.id, pid).toArray().length > 0;
+    const shown = this.at(r, x);
+    // fora do ar a miniatura não tem endereço público: vai junto
+    return { listing: { ...this.out(shown, pid, true, v !== r.live || !isPub(r)), liked, fav, status: shown.status }, kv: x.kv, v, live: r.live };
   }
 
-  /** Miniatura n (data URL) — só de itens aprovados, ou para o autor/moderação. */
-  thumb(id: string, n: number, pid = '', mod = false): string | null {
-    const r = this.ctx.storage.sql.exec<{ thumbs: string; status: string; author: string }>('SELECT thumbs, status, author FROM items WHERE id = ?', id).toArray()[0];
-    if (!r || (!mod && r.status !== 'approved' && r.author !== pid)) return null;
+  /** Miniatura n (data URL) da versão no ar. Filme: o autor também vê o seu antes da aprovação. */
+  thumb(id: string, n: number, who: Viewer): string | null {
+    const r = this.row(id);
+    if (!r || !(isPub(r) || (r.author === who.pid && (r.type === 'filme' || who.proven)))) return null;
     return (JSON.parse(r.thumbs) as string[])[n] ?? null;
   }
 
-  /** Estado do item (para o Worker decidir se serve o conteúdo do KV). */
+  /** Todas as versões, da mais nova para a mais antiga (só o autor com passe). */
+  versions(id: string, who: Viewer): { code: string; vis: UgcVis; live: number; items: UgcVersionInfo[] } | null {
+    const r = this.row(id);
+    if (!r || r.type !== 'criacao' || !who.proven || r.author !== who.pid) return null;
+    return { code: r.code, vis: r.vis, live: r.status === 'hidden' ? 0 : r.live, items: this.verList(r).map(({ reviewer: _r, reviewed: _d, flags: _f, ...x }) => x) };
+  }
+
+  private verList(r: Row): (UgcVersionInfo & { reviewer: string; reviewed: number | null; flags: string[] })[] {
+    return this.ctx.storage.sql
+      .exec<VRow>(`SELECT ${VCOLS} FROM versions WHERE id = ? ORDER BY v DESC LIMIT 60`, r.id)
+      .toArray()
+      .map((x) => ({ v: x.v, status: x.status, reason: x.reason, title: x.title, created: x.created, live: x.v === r.live && r.status !== 'hidden', thumb: (JSON.parse(x.thumbs) as string[])[0], reviewer: x.reviewer, reviewed: x.reviewed, flags: JSON.parse(x.flags) as string[] }));
+  }
+
+  /** Particular ou pública. Não passa na frente da revisão: pública só aparece com versão aprovada. */
+  setVis(id: string, pid: string, vis: UgcVis): boolean {
+    return this.ctx.storage.sql.exec(`UPDATE items SET vis = ? WHERE id = ? AND author = ? AND type = 'criacao'`, vis, id, pid).rowsWritten > 0;
+  }
+
+  /** Estado para quem não é o autor: 'approved' só com versão no ar e pública (particular conta como escondida). */
   access(id: string): { type: UgcType; status: UgcStatus; author: string; aname: string; title: string; meta: ItemMeta; updated: number } | null {
-    const r = this.ctx.storage.sql.exec<{ type: UgcType; status: UgcStatus; author: string; aname: string; title: string; meta: string; updated: number }>('SELECT type, status, author, aname, title, meta, updated FROM items WHERE id = ?', id).toArray()[0];
-    return r ? { ...r, meta: JSON.parse(r.meta) as ItemMeta } : null;
+    const r = this.ctx.storage.sql.exec<{ type: UgcType; status: UgcStatus; author: string; aname: string; title: string; meta: string; updated: number; vis: string }>('SELECT type, status, author, aname, title, meta, updated, vis FROM items WHERE id = ?', id).toArray()[0];
+    if (!r) return null;
+    const { vis, ...o } = r;
+    return { ...o, status: vis === 'private' && r.status === 'approved' ? 'hidden' : r.status, meta: JSON.parse(r.meta) as ItemMeta };
   }
 
   /* ---------------- interações ---------------- */
@@ -326,7 +474,7 @@ export class UgcHub extends DurableObject<Env> {
   like(id: string, pid: string, on: boolean, trusted: boolean): { likes: number; liked: boolean; grant: Grant } | null {
     const sql = this.ctx.storage.sql;
     const r = this.row(id);
-    if (!r || r.status !== 'approved') return null;
+    if (!r || !isPub(r)) return null;
     if (r.author === pid) return { likes: r.likes, liked: false, grant: null };
     const cur = sql.exec<{ onn: number }>('SELECT onn FROM likes WHERE id = ? AND pid = ?', id, pid).toArray()[0];
     let grant: Grant = null;
@@ -345,7 +493,7 @@ export class UgcHub extends DurableObject<Env> {
   favorite(id: string, pid: string, on: boolean): number {
     const sql = this.ctx.storage.sql;
     const r = this.row(id);
-    if (!r || r.status !== 'approved') return 0;
+    if (!r || !isPub(r)) return 0;
     const had = sql.exec('SELECT 1 FROM favs WHERE id = ? AND pid = ?', id, pid).toArray().length > 0;
     if (on && !had) sql.exec('INSERT INTO favs (id, pid, t) VALUES (?, ?, ?)', id, pid, Date.now()), sql.exec('UPDATE items SET favs = favs + 1 WHERE id = ?', id);
     if (!on && had) sql.exec('DELETE FROM favs WHERE id = ? AND pid = ?', id, pid), sql.exec('UPDATE items SET favs = MAX(0, favs - 1) WHERE id = ?', id);
@@ -357,7 +505,7 @@ export class UgcHub extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     const r = this.row(id);
     const none = { counted: false, authorCoins: 0, grant: null };
-    if (!r || r.status !== 'approved' || r.author === pid) return none;
+    if (!r || !isPub(r) || r.author === pid) return none;
     const day = kind === 'play' ? brDay(Date.now()) : '-';
     if (!sql.exec('INSERT OR IGNORE INTO uses (id, pid, kind, day, t) VALUES (?, ?, ?, ?, ?)', id, pid, kind, day, Date.now()).rowsWritten) return none;
     sql.exec(`UPDATE items SET ${kind === 'place' ? 'uses = uses + 1' : 'plays = plays + 1'} WHERE id = ?`, id);
@@ -388,25 +536,33 @@ export class UgcHub extends DurableObject<Env> {
     return this.ctx.storage.sql
       .exec<Row>(`SELECT ${COLS} FROM items WHERE author = ? AND type = ? ORDER BY created DESC LIMIT 200`, pid, type)
       .toArray()
-      .map((r) => this.out(r, pid, false, true));
+      .map((r) => this.out(this.newest(r), pid, false, true));
   }
 
-  unpublish(id: string, pid: string): UgcType | null {
+  /** Apaga o item com versões, respostas e anexos. Devolve as chaves do KV para o Worker apagar. */
+  private drop(id: string, type: UgcType): string[] {
+    const sql = this.ctx.storage.sql;
+    const keys = type === 'filme' ? filmKeys(id) : sql.exec<{ kv: string }>('SELECT kv FROM versions WHERE id = ?', id).toArray().map((x) => x.kv);
+    for (const a of sql.exec<{ aid: string }>('SELECT aid FROM atts WHERE id = ?', id).toArray()) keys.push(attKey(a.aid));
+    for (const t of ['items', 'versions', 'reviews', 'atts']) sql.exec(`DELETE FROM ${t} WHERE id = ?`, id);
+    return keys;
+  }
+
+  unpublish(id: string, pid: string): { type: UgcType; keys: string[] } | null {
     const r = this.row(id);
     if (!r || r.author !== pid) return null;
-    this.ctx.storage.sql.exec('DELETE FROM items WHERE id = ?', id);
-    return r.type;
+    return { type: r.type, keys: this.ctx.storage.transactionSync(() => this.drop(id, r.type)) };
   }
 
   /** Conta apagada: tira as criações, curtidas, denúncias e recordes. Devolve o que apagar no KV/TV. */
-  forget(pid: string): { id: string; type: UgcType }[] {
+  forget(pid: string): { id: string; type: UgcType; keys: string[] }[] {
     const sql = this.ctx.storage.sql;
     const items = sql.exec<{ id: string; type: UgcType }>('SELECT id, type FROM items WHERE author = ?', pid).toArray();
-    this.ctx.storage.transactionSync(() => {
-      sql.exec('DELETE FROM items WHERE author = ?', pid);
+    return this.ctx.storage.transactionSync(() => {
+      const out = items.map((x) => ({ ...x, keys: this.drop(x.id, x.type) }));
       for (const t of ['likes', 'favs', 'uses', 'reports', 'pubs', 'earn', 'earn_day', 'scores']) sql.exec(`DELETE FROM ${t} WHERE pid = ?`, pid);
+      return out;
     });
-    return items;
   }
 
   earnings(pid: string): { pending: number; total: number } {
@@ -416,7 +572,7 @@ export class UgcHub extends DurableObject<Env> {
   submitScore(id: string, pid: string, name: string, score: number, time: number): { rank: number } | null {
     const sql = this.ctx.storage.sql;
     const r = this.row(id);
-    if (!r || r.status !== 'approved') return null;
+    if (!r || !isPub(r)) return null;
     const prev = sql.exec<{ score: number; time: number }>('SELECT score, time FROM scores WHERE id = ? AND pid = ?', id, pid).toArray()[0];
     if (!prev || score > prev.score || (score === prev.score && time < prev.time)) {
       sql.exec('INSERT INTO scores (id, pid, name, score, time, t) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id, pid) DO UPDATE SET name = excluded.name, score = excluded.score, time = excluded.time, t = excluded.t', id, pid, name, score, time, Date.now());
@@ -427,6 +583,8 @@ export class UgcHub extends DurableObject<Env> {
   }
 
   leaderboard(id: string, pid: string): { name: string; score: number; timeSec: number; me?: boolean }[] {
+    const r = this.row(id);
+    if (!r || !isPub(r)) return [];
     return this.ctx.storage.sql
       .exec<{ pid: string; name: string; score: number; time: number }>('SELECT pid, name, score, time FROM scores WHERE id = ? ORDER BY score DESC, time ASC LIMIT 20', id)
       .toArray()
@@ -437,7 +595,10 @@ export class UgcHub extends DurableObject<Env> {
 
   counts(): Record<string, Record<string, number>> {
     const out: Record<string, Record<string, number>> = { criacao: {}, filme: {} };
-    for (const r of this.ctx.storage.sql.exec<{ type: string; status: string; c: number }>('SELECT type, status, COUNT(*) AS c FROM items GROUP BY type, status').toArray()) (out[r.type] ??= {})[r.status] = r.c;
+    for (const r of this.ctx.storage.sql.exec<{ type: string; status: string; c: number }>(`SELECT type, CASE WHEN pend > 0 AND status != 'hidden' THEN 'pending' ELSE status END AS status, COUNT(*) AS c FROM items GROUP BY 1, 2 UNION ALL SELECT type, 'approved', COUNT(*) FROM items WHERE pend > 0 AND status = 'approved' GROUP BY 1`).toArray()) {
+      const o = (out[r.type] ??= {});
+      o[r.status] = (o[r.status] ?? 0) + r.c;
+    }
     return out;
   }
 
@@ -445,7 +606,8 @@ export class UgcHub extends DurableObject<Env> {
   queue(status: string, type: string, limit: number, before: number): unknown[] {
     const w: string[] = [];
     const a: unknown[] = [];
-    if (status === 'review') w.push(`status IN ('pending', 'hidden')`);
+    if (status === 'review') w.push(`(status IN ('pending', 'hidden') OR pend > 0)`);
+    else if (status === 'pending') w.push(`(status = 'pending' OR pend > 0)`);
     else if (status && status !== 'all') w.push('status = ?'), a.push(status);
     if (type) w.push('type = ?'), a.push(type);
     if (before) w.push('updated < ?'), a.push(before);
@@ -453,20 +615,32 @@ export class UgcHub extends DurableObject<Env> {
     return rows.map((r) => this.modRow(r));
   }
 
-  private modRow(r: Row) {
+  /** Linha da Moderação. Criação: mostra a versão pedida; sem pedir, a que espera, a do ar ou a última. */
+  private modRow(base: Row, want = 0) {
+    const v = want || base.pend || base.live || base.lastv;
+    const x = v ? this.ver(base.id, v) : undefined;
+    const r = x ? this.at(base, x) : base;
     return {
+      code: r.code,
+      vis: r.vis,
+      v,
+      live: base.live,
+      pend: base.pend,
+      lastv: base.lastv,
+      /** estado do item para o público (o `status` abaixo é o da versão mostrada) */
+      itemStatus: base.status,
       id: r.id,
       type: r.type,
       title: r.title,
       descr: r.descr,
       category: r.category,
       kind: r.kind,
-      tags: JSON.parse(r.tags),
-      meta: JSON.parse(r.meta),
-      thumbs: JSON.parse(r.thumbs),
+      tags: JSON.parse(r.tags) as string[],
+      meta: JSON.parse(r.meta) as ItemMeta,
+      thumbs: JSON.parse(r.thumbs) as string[],
       status: r.status,
-      reason: r.reason,
-      flags: JSON.parse(r.flags),
+      reason: base.status === 'hidden' && v === base.live ? base.reason : r.reason,
+      flags: JSON.parse(r.flags) as string[],
       author: r.author,
       aid: r.aid,
       aname: r.aname,
@@ -482,32 +656,133 @@ export class UgcHub extends DurableObject<Env> {
     };
   }
 
-  modItem(id: string): (ReturnType<UgcHub['modRow']> & { reportList: { reason: string; note: string; t: number }[] }) | null {
+  modItem(id: string, v = 0) {
     const r = this.row(id);
-    if (!r) return null;
-    const reportList = this.ctx.storage.sql.exec<{ reason: string; note: string; t: number }>('SELECT reason, note, t FROM reports WHERE id = ? ORDER BY t DESC LIMIT 50', id).toArray();
-    return { ...this.modRow(r), reportList };
+    if (!r || (v && !this.ver(id, v))) return null;
+    const sql = this.ctx.storage.sql;
+    const reportList = sql.exec<{ reason: string; note: string; t: number }>('SELECT reason, note, t FROM reports WHERE id = ? ORDER BY t DESC LIMIT 50', id).toArray();
+    const history = sql
+      .exec<{ rid: string; v: number; status: UgcStatus; reason: string; live: number; by: string; t: number; seen: number | null }>('SELECT rid, v, status, reason, live, by, t, seen FROM reviews WHERE id = ? ORDER BY t DESC LIMIT 60', id)
+      .toArray()
+      .map((h) => ({ ...h, files: this.files(h.rid) }));
+    const m = this.modRow(r, v);
+    return { ...m, kv: m.v ? this.ver(id, m.v)!.kv : filmKeys(id)[0], reportList, versions: this.verList(r), history };
   }
 
-  /** Aprovar / recusar / esconder. Devolve o estado anterior (o Worker atualiza a TV para filmes). */
-  review(id: string, status: UgcStatus, reason: string, reviewer: string): { type: UgcType; prev: UgcStatus; author: string } | null {
+  /** Existe essa versão (criação) ou esse filme (v = 0)? */
+  modHas(id: string, v: number): boolean {
     const r = this.row(id);
-    if (!r) return null;
-    this.ctx.storage.sql.exec('UPDATE items SET status = ?, reason = ?, reviewed = ?, reviewer = ? WHERE id = ?', status, reason, Date.now(), reviewer, id);
-    // aprovado de novo depois de denúncias: zera a contagem (as mesmas pessoas não conseguem esconder de novo sozinhas? conseguem: limpa a tabela)
-    if (status === 'approved' && r.status === 'hidden') {
-      this.ctx.storage.sql.exec('UPDATE items SET reports = 0 WHERE id = ?', id);
-      this.ctx.storage.sql.exec('DELETE FROM reports WHERE id = ?', id);
-    }
-    return { type: r.type, prev: r.status, author: r.author };
+    return !!r && (r.type === 'filme' ? v === 0 : !!this.ver(id, v));
+  }
+
+  /**
+   * Decisão da revisão. Criação: `v` é OBRIGATÓRIO (quem revisa aprova o que viu, não o que chegou depois).
+   *   approved  a versão vai (ou volta) para o ar; as outras ficam guardadas
+   *   rejected  se ela estava no ar, sai; com `back`, uma versão já aprovada assume na mesma hora
+   *   hidden    tira do ar a versão no ar, sem recusá-la     pending  devolve para a fila
+   * O autor recebe a resposta no sino (menos `pending`), com os anexos.
+   */
+  review(q: { id: string; v?: number; status: UgcStatus; reason: string; reviewer: string; attach?: string[]; back?: number }):
+    | { ok: true; type: UgcType; prev: UgcStatus; author: string; live: number; rid: string }
+    | { ok: false; error: 'not_found' | 'need_v' | 'not_live' | 'bad_back' | 'bad_attach' } {
+    const sql = this.ctx.storage.sql;
+    const r = this.row(q.id);
+    if (!r) return { ok: false, error: 'not_found' };
+    const isC = r.type === 'criacao';
+    const v = isC ? (q.v ?? 0) : 0;
+    if (isC && !v) return { ok: false, error: 'need_v' };
+    const x = isC ? this.ver(r.id, v) : undefined;
+    if (isC && !x) return { ok: false, error: 'not_found' };
+    if (isC && q.status === 'hidden' && v !== r.live) return { ok: false, error: 'not_live' };
+    const back = isC && q.status === 'rejected' ? (q.back ?? 0) : 0;
+    if (q.back && (!back || back === v || this.ver(r.id, back)?.status !== 'approved')) return { ok: false, error: 'bad_back' };
+    const files = [...new Set(q.attach ?? [])];
+    const okFile = (a: string) => sql.exec(`SELECT 1 FROM atts WHERE aid = ? AND id = ? AND v = ? AND rid = ''`, a, r.id, v).toArray().length > 0;
+    if (files.length > UGC.review.maxFiles || (files.length && q.status === 'pending') || !files.every(okFile)) return { ok: false, error: 'bad_attach' };
+    const now = Date.now();
+    const rid = q.status === 'pending' ? '' : randomId(16);
+    return this.ctx.storage.transactionSync(() => {
+      let live = 0;
+      if (isC) {
+        live = q.status === 'approved' ? v : back || (r.live === v && q.status !== 'hidden' ? 0 : r.live);
+        // "tirar do ar" não muda a versão: ela segue aprovada e pode voltar
+        if (q.status !== 'hidden') sql.exec('UPDATE versions SET status = ?, reason = ?, reviewed = ?, reviewer = ? WHERE id = ? AND v = ?', q.status, q.status === 'approved' ? '' : q.reason, now, q.reviewer, r.id, v);
+        const hidden = q.status === 'hidden' || (r.status === 'hidden' && q.status !== 'approved' && !back);
+        this.sync(r.id, live, hidden, q.status === 'hidden' ? q.reason : r.reason);
+        if (hidden) live = 0;
+      } else sql.exec('UPDATE items SET status = ?, reason = ?, reviewed = ?, reviewer = ? WHERE id = ?', q.status, q.reason, now, q.reviewer, r.id);
+      // voltou ao ar depois de denúncias: a contagem recomeça
+      if (r.status === 'hidden' && (q.status === 'approved' || back)) {
+        sql.exec('UPDATE items SET reports = 0 WHERE id = ?', r.id);
+        sql.exec('DELETE FROM reports WHERE id = ?', r.id);
+      }
+      if (rid) {
+        sql.exec('INSERT INTO reviews (rid, id, v, pid, status, reason, live, by, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', rid, r.id, v, r.author, q.status, q.reason, live, q.reviewer, now);
+        for (const a of files) sql.exec('UPDATE atts SET rid = ? WHERE aid = ?', rid, a);
+      }
+      return { ok: true as const, type: r.type, prev: r.status, author: r.author, live, rid };
+    });
+  }
+
+  /* ---------------- anexos e respostas ---------------- */
+
+  private files(rid: string): UgcFile[] {
+    return this.ctx.storage.sql.exec<FileRow>('SELECT aid AS id, kind, mime, bytes, w, h FROM atts WHERE rid = ? ORDER BY t', rid).toArray();
+  }
+
+  /** Registra um anexo já gravado no KV. Devolve também as chaves de anexos vencidos para apagar. */
+  addFile(a: Omit<Att, 'rid' | 't'>): { ok: boolean; drop: string[] } {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    const R = UGC.review;
+    const old = sql
+      .exec<{ aid: string }>(
+        `SELECT a.aid AS aid FROM atts a LEFT JOIN reviews r ON r.rid = a.rid WHERE a.t < ? OR (a.rid = '' AND a.t < ?) OR (r.seen IS NOT NULL AND r.seen < ?) LIMIT 40`,
+        now - R.keepDays * DAY, now - R.keepDraftDays * DAY, now - R.keepSeenDays * DAY,
+      )
+      .toArray();
+    for (const o of old) sql.exec('DELETE FROM atts WHERE aid = ?', o.aid);
+    const drop = old.map((o) => attKey(o.aid));
+    if (!this.modHas(a.item, a.v)) return { ok: false, drop };
+    sql.exec('INSERT INTO atts (aid, id, v, kind, mime, bytes, w, h, by, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', a.id, a.item, a.v, a.kind, a.mime, a.bytes, a.w, a.h, a.by, now);
+    return { ok: true, drop };
+  }
+
+  /** Pode abrir este arquivo? O autor só vê o que já foi ENVIADO para ele. */
+  fileInfo(aid: string, who: Viewer): UgcFile | null {
+    const f = this.ctx.storage.sql
+      .exec<FileRow & { pid: string | null }>('SELECT a.aid AS id, a.kind AS kind, a.mime AS mime, a.bytes AS bytes, a.w AS w, a.h AS h, r.pid AS pid FROM atts a LEFT JOIN reviews r ON r.rid = a.rid WHERE a.aid = ?', aid)
+      .toArray()[0];
+    if (!f || !(who.mod || (who.proven && f.pid === who.pid))) return null;
+    const { pid: _p, ...o } = f;
+    return o;
+  }
+
+  /** Respostas da revisão para o sino do autor (sem o nome de quem revisou). */
+  inbox(pid: string): UgcReviewNote[] {
+    return this.ctx.storage.sql
+      .exec<{ rid: string; item: string; type: UgcType; code: string; name: string; v: number; status: UgcStatus; reason: string; live: number; t: number; seen: number | null }>(
+        `SELECT r.rid AS rid, r.id AS item, i.type AS type, i.code AS code, COALESCE(x.title, i.title) AS name, r.v AS v, r.status AS status, r.reason AS reason, r.live AS live, r.t AS t, r.seen AS seen
+         FROM reviews r JOIN items i ON i.id = r.id LEFT JOIN versions x ON x.id = r.id AND x.v = r.v WHERE r.pid = ? ORDER BY r.t DESC LIMIT 30`, pid)
+      .toArray()
+      .map((n) => ({ ...n, seen: n.seen !== null, files: this.files(n.rid) }));
+  }
+
+  /** O autor tocou OK. */
+  ackReview(pid: string, rid: string): boolean {
+    return this.ctx.storage.sql.exec('UPDATE reviews SET seen = COALESCE(seen, ?) WHERE rid = ? AND pid = ?', Date.now(), rid, pid).rowsWritten > 0;
   }
 
   /** Bane o autor da Loja/TV: tudo dele sai do ar (recusado) e ele não publica mais. */
   banAuthor(pid: string, reason: string, by: string): { id: string; type: UgcType }[] {
     const sql = this.ctx.storage.sql;
     sql.exec('INSERT INTO ubans (pid, reason, t, by) VALUES (?, ?, ?, ?) ON CONFLICT(pid) DO UPDATE SET reason = excluded.reason, t = excluded.t, by = excluded.by', pid, reason, Date.now(), by);
-    const items = sql.exec<{ id: string; type: UgcType }>(`SELECT id, type FROM items WHERE author = ? AND status != 'rejected'`, pid).toArray();
-    sql.exec(`UPDATE items SET status = 'rejected', reason = ?, reviewed = ?, reviewer = ? WHERE author = ? AND status != 'rejected'`, 'autor banido: ' + reason, Date.now(), by, pid);
+    const items = sql.exec<{ id: string; type: UgcType }>(`SELECT id, type FROM items WHERE author = ? AND (status != 'rejected' OR pend > 0)`, pid).toArray();
+    const why = 'autor banido: ' + reason;
+    this.ctx.storage.transactionSync(() => {
+      sql.exec(`UPDATE versions SET status = 'rejected', reason = ?, reviewed = ?, reviewer = ? WHERE status != 'rejected' AND id IN (SELECT id FROM items WHERE author = ?)`, why, Date.now(), by, pid);
+      sql.exec(`UPDATE items SET status = 'rejected', reason = ?, reviewed = ?, reviewer = ?, live = 0, pend = 0 WHERE author = ? AND (status != 'rejected' OR pend > 0)`, why, Date.now(), by, pid);
+    });
     return items;
   }
 

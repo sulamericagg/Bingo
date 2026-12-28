@@ -57,6 +57,8 @@ export interface ShopSave {
   totalCust: number;
   nextId: number;
   coupons: number;
+  /** dívida com o banco (empréstimo que salva quem gastou tudo; ver regras.ts) */
+  loan?: number;
   created: number;
   /** gaveta do caixa (centavos → quantidade) */
   till: Drawer;
@@ -161,6 +163,11 @@ export function getShop(i: number, m: 'shop' | 'grocery' = 'shop'): ShopSave | n
       d.pw ??= { nb: false, gen: false };
     }
     d.nextId ??= 1000;
+    // conta negativa de versão antiga vira dívida
+    if (!(d.money >= 0)) {
+      d.loan = (d.loan ?? 0) + (d.money < 0 ? -d.money : 0);
+      d.money = 0;
+    }
     d.money = rico(d.money);
   }
   return d;

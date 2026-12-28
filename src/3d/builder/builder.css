@@ -1,5 +1,5 @@
 /* MONTAR MÁQUINAS — tela de montar (prefixo mt-). Botões e cores: src/ui/hud3d. Guia: docs/MONTAR.md */
-.mt-root{--s:clamp(.9,var(--tc-scale,1),1.25);--card:68px;--side:52px;position:absolute;inset:0;z-index:22;overflow:hidden;color:var(--h3-ink,#fff8ea);font-family:var(--font,'Fredoka',system-ui,sans-serif);user-select:none;-webkit-user-select:none;touch-action:none;
+.mt-root{--s:clamp(.6,var(--tc-scale,.76),1.1);--card:68px;--side:52px;position:absolute;inset:0;z-index:22;overflow:hidden;color:var(--h3-ink,#fff8ea);font-family:var(--font,'Fredoka',system-ui,sans-serif);user-select:none;-webkit-user-select:none;touch-action:none;
   --l:var(--edge-l,12px);--r:var(--edge-r,12px);--t:var(--edge-t,8px);--b:max(var(--edge-b,10px),calc(var(--safe-bot,env(safe-area-inset-bottom,0px)) + 6px))}
 .mt-stage{position:absolute;inset:0;touch-action:none;cursor:crosshair}
 .mt-root [hidden]{display:none!important}

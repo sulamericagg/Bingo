@@ -264,8 +264,79 @@ vec3 gfxWaves(vec2 xz, float dist, out vec3 n, out float j){
 }
 #endif
 `;
+
+/**
+ * Máscaras de volume seco, iguais no vértice e no fragmento:
+ *   casco analítico (superelipse afilada) e convés em grade (campo de distância numa textura pequena).
+ * `gfxHullD`/`gfxDeckD` devolvem a distância em metros até a borda da planta (< 0 = dentro).
+ */
+const WATER_MASK_GLSL = /* glsl */ `
+#if HULLS > 0
+uniform int uHullN; uniform mat4 uHullM[HULLS]; uniform vec4 uHullE[HULLS]; uniform vec4 uHullT[HULLS];
+float gfxHullD(int i, vec3 hq){
+  vec4 he = uHullE[i];
+  vec2 ha = abs(hq.xz) / he.xz;
+  float htz = hq.z / he.z;
+  ha.x /= max(0.06, 1.0 - (htz > 0.0 ? uHullT[i].x : uHullT[i].y) * smoothstep(0.25, 1.0, abs(htz)));
+  float hr = pow(pow(ha.x, he.w) + pow(ha.y, he.w), 1.0 / he.w);
+  return (hr - 1.0) * min(he.x, he.z);
+}
+#endif
+#if DECKS > 0
+uniform int uDeckN; uniform mat4 uDeckM[DECKS]; uniform vec4 uDeckR[DECKS]; uniform vec4 uDeckY[DECKS]; uniform vec2 uDeckS[DECKS];
+uniform sampler2D uDeck0;
+#if DECKS > 1
+uniform sampler2D uDeck1;
+#endif
+float gfxDeckD(int i, vec2 lxz){
+  vec2 uv = (lxz - uDeckR[i].xy) * uDeckR[i].zw;
+  if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return 99.0;
+  #if DECKS > 1
+  float s = i == 0 ? texture2D(uDeck0, uv).r : texture2D(uDeck1, uv).r;
+  #else
+  float s = texture2D(uDeck0, uv).r;
+  #endif
+  return (s * 2.0 - 1.0) * uDeckS[i].x;
+}
+#endif
+`;
+/**
+ * Leitura da lâmina d'água que escoa (`ShallowWater`, shallow.ts) em QUALQUER shader: grama que some debaixo
+ * d'água, chão que escurece molhado. Passe os uniforms de `shallow.uniforms` (uShA, uShB, uShRect, uShY).
+ *   gfxShallow(xz) → x = profundidade (m, < 0 = seco), y = molhado 0..1 (fica um tempo depois que a água sai)
+ */
+export const SHALLOW_GLSL = /* glsl */ `
+uniform sampler2D uShA; uniform sampler2D uShB; uniform vec4 uShRect; uniform vec4 uShY;
+vec2 gfxShallow(vec2 xz){
+  vec2 uv = (xz - uShRect.xy) * uShRect.zw;
+  if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return vec2(-1.0, 0.0);
+  vec4 a = texture2D(uShA, uv); vec4 b = texture2D(uShB, uv);
+  return vec2(((a.r - b.r) * 65280.0 + (a.g - b.g) * 255.0) / 65535.0 * uShY.y, b.b);
+}
+`;
+/**
+ * Espraiamento na praia: o nível d'água sobe e desce na beira, com fase diferente ao longo da praia.
+ * `gfxSwash(xz, t)` = quanto o nível subiu (0..uSwash.x m). A areia usa a mesma conta (`beachWet`).
+ */
+export const SWASH_GLSL = /* glsl */ `
+uniform vec3 uSwash;
+float gfxSwashPh(vec2 xz, float t){ return t * uSwash.y + sin(xz.x * 0.045 + xz.y * 0.031) * 2.4 + sin(xz.x * 0.021 - xz.y * 0.037) * 1.9; }
+float gfxSwash(vec2 xz, float t){ return uSwash.x * (0.5 - 0.5 * cos(gfxSwashPh(xz, t))); }
+`;
 const WATER_VS = /* glsl */ `
 ${WATER_WAVES_GLSL}
+${WATER_MASK_GLSL}
+#if DEPTHMAP == 1
+${SWASH_GLSL}
+uniform sampler2D uDepth; uniform vec4 uDepthRect; uniform float uDepthMax; uniform float uDepthAdd; uniform float uDepthLand;
+#endif
+varying float vRise;
+#if SHALLOW == 1
+${SHALLOW_GLSL}
+uniform vec2 uShTexel;
+varying vec2 vShUv;
+float gfxShEta(vec2 uv){ vec4 a = texture2D(uShA, uv); return uShY.x + (a.r * 65280.0 + a.g * 255.0) / 65535.0 * uShY.y; }
+#endif
 #if FLOW == 1
 attribute vec3 aFlow;
 varying vec3 vFlow;
@@ -285,11 +356,57 @@ void main(){
   wp.xyz += d * (1.0 - far);
   n = normalize(mix(n, vec3(0.0, 1.0, 0.0), far)); j *= 1.0 - far; hh = d.y;
   #endif
+  // praia: perto da beira o nível sobe e desce devagar (a onda sobe na areia, molha e volta)
+  vRise = 0.0;
+  #if DEPTHMAP == 1
+  if (uSwash.x > 0.0) {
+    vec2 du = (wp.xz - uDepthRect.xy) * uDepthRect.zw;
+    if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) {
+      float dep0 = texture2D(uDepth, du).r * (uDepthMax + uDepthLand) - uDepthLand + uDepthAdd;
+      vRise = gfxSwash(wp.xz, uTime) * (1.0 - smoothstep(uSwash.x * 2.0, uSwash.x * 16.0, dep0));
+      wp.y += vRise;
+    }
+  }
+  #endif
+  // casco pesa na água: perto dele a superfície desce até a linha de afundar (não lava o convés nem entra pela borda)
+  float press = 0.0;
+  #if HULLS > 0
+  for (int i = 0; i < HULLS; i++) {
+    if (i >= uHullN) break;
+    if (uHullT[i].z > 900.0) continue;
+    vec3 hq = (uHullM[i] * vec4(wp.xyz, 1.0)).xyz;
+    float over = hq.y - uHullT[i].z;
+    if (over <= 0.0) continue;
+    float w = 1.0 - smoothstep(0.3, 0.3 + uHullT[i].w, gfxHullD(i, hq));
+    wp.y -= over * w; press = max(press, w * min(1.0, over * 3.0));
+  }
+  #endif
+  #if DECKS > 0
+  for (int i = 0; i < DECKS; i++) {
+    if (i >= uDeckN) break;
+    if (uDeckY[i].z > 900.0) continue;
+    vec3 dq = (uDeckM[i] * vec4(wp.xyz, 1.0)).xyz;
+    float over = dq.y - uDeckY[i].z;
+    if (over <= 0.0) continue;
+    float w = 1.0 - smoothstep(0.3, 0.3 + uDeckY[i].w, gfxDeckD(i, dq.xz));
+    wp.y -= over * w; press = max(press, w * min(1.0, over * 3.0));
+  }
+  #endif
+  if (press > 0.0) { n = normalize(mix(n, vec3(0.0, 1.0, 0.0), press * 0.85)); j *= 1.0 - press; hh -= hh * press; }
   #if FLOW == 1
   vFlow = aFlow;
   #endif
   #if VCOL == 1
   vC = color;
+  #endif
+  #if SHALLOW == 1
+  // lâmina que escoa: a altura vem da simulação (nível d'água já estendido para dentro do barranco, então a
+  // margem é o encontro do plano d'água com o chão de verdade — nunca o quadrado da célula)
+  vShUv = (wp.xz - uShRect.xy) * uShRect.zw;
+  wp.y = gfxShEta(vShUv);
+  float eL = gfxShEta(vShUv - vec2(uShTexel.x, 0.0)); float eR = gfxShEta(vShUv + vec2(uShTexel.x, 0.0));
+  float eD = gfxShEta(vShUv - vec2(0.0, uShTexel.y)); float eU = gfxShEta(vShUv + vec2(0.0, uShTexel.y));
+  n = normalize(vec3(eL - eR, 2.0 / (uShRect.z / uShTexel.x), eD - eU));
   #endif
   vW = wp.xyz; vN = n; vFoam = j; vH = hh;
   gl_Position = projectionMatrix * viewMatrix * wp;
@@ -303,11 +420,13 @@ uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmbCol; uniform vec3 u
 uniform vec3 uDeep; uniform vec3 uShallow; uniform float uOpacity; uniform float uEmis; uniform float uSpec; uniform float uFlowK; uniform float uKind;
 uniform vec3 uFog; uniform float uFogD; uniform float uStorm; uniform float uCover; uniform vec2 uWindOff;
 uniform sampler2D uNrm; uniform sampler2D uCloud; uniform sampler2D uDepth; uniform vec4 uDepthRect; uniform float uDepthMax; uniform float uDepthAdd; uniform float uDepthLand; uniform float uShore;
-uniform vec4 uWake[8]; uniform vec4 uRing[8];
-#if HULLS > 0
-uniform int uHullN; uniform mat4 uHullM[HULLS]; uniform vec4 uHullE[HULLS]; uniform vec2 uHullT[HULLS];
+uniform vec4 uWake[8]; uniform vec4 uRing[8]; uniform float uSilt; uniform vec3 uSiltCol; uniform vec3 uDrift;
+#if SHALLOW == 1
+${SHALLOW_GLSL}
+varying vec2 vShUv;
 #endif
-varying vec3 vW; varying vec3 vN; varying float vFoam; varying float vH;
+${WATER_MASK_GLSL}
+varying vec3 vW; varying vec3 vN; varying float vFoam; varying float vH; varying float vRise;
 #if FLOW == 1
 varying vec3 vFlow;
 #endif
@@ -337,15 +456,18 @@ void main(){
   for (int i = 0; i < HULLS; i++) {
     if (i >= uHullN) break;
     vec3 hq = (uHullM[i] * vec4(vW, 1.0)).xyz;
-    vec4 he = uHullE[i];
-    vec2 ha = abs(hq.xz) / he.xz;
-    // proa/popa afiladas: a largura fecha perto das pontas
-    float htz = hq.z / he.z;
-    ha.x /= max(0.06, 1.0 - (htz > 0.0 ? uHullT[i].x : uHullT[i].y) * smoothstep(0.25, 1.0, abs(htz)));
-    float hr = pow(pow(ha.x, he.w) + pow(ha.y, he.w), 1.0 / he.w);
-    if (hr < 1.0 && abs(hq.y) < he.y) discard;
-    float hd = (hr - 1.0) * min(he.x, he.z);
-    hullEdge = max(hullEdge, (1.0 - smoothstep(0.0, 0.75, hd)) * step(abs(hq.y), he.y + 0.4));
+    float hd = gfxHullD(i, hq);
+    if (hd < 0.0 && abs(hq.y) < uHullE[i].y) discard;
+    hullEdge = max(hullEdge, (1.0 - smoothstep(0.0, 0.45, hd)) * step(abs(hq.y), uHullE[i].y + 0.4));
+  }
+  #endif
+  #if DECKS > 0
+  for (int i = 0; i < DECKS; i++) {
+    if (i >= uDeckN) break;
+    vec3 dq = (uDeckM[i] * vec4(vW, 1.0)).xyz;
+    float dd = gfxDeckD(i, dq.xz);
+    if (dd < 0.0 && dq.y > uDeckY[i].x && dq.y < uDeckY[i].y) discard;
+    hullEdge = max(hullEdge, (1.0 - smoothstep(0.0, 0.4, dd)) * step(uDeckY[i].x - 0.4, dq.y) * step(dq.y, uDeckY[i].y + 0.4) * uDeckS[i].y);
   }
   #endif
   vec3 toCam = cameraPosition - vW;
@@ -357,9 +479,19 @@ void main(){
   float dk = 1.0 - smoothstep(30.0, 260.0, dist);
   float farK = smoothstep(35.0, 170.0, dist);
   const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
-  #if FLOW == 1
+  #if SHALLOW == 1
+  vec4 shA = texture2D(uShA, vShUv); vec4 shB = texture2D(uShB, vShUv);
+  float shD = ((shA.r - shB.r) * 65280.0 + (shA.g - shB.g) * 255.0) / 65535.0 * uShY.y;
+  vec2 shV = (shA.ba * 2.0 - 1.0) * uShY.w;
+  float shSp = length(shV);
+  #endif
+  #if FLOW == 1 || SHALLOW == 1
   // rio: as normais correm no sentido da corrente (duas fases para não "esticar")
+  #if SHALLOW == 1
+  vec2 fl = shV * 0.4; p += t * vec2(0.05, 0.03);
+  #else
   vec2 fl = vFlow.xy;
+  #endif
   float ph = fract(t * 0.25);
   vec4 t1 = texture2D(uNrm, p * 0.11 - fl * ph * 1.6);
   vec4 tb = texture2D(uNrm, p * 0.11 + 0.37 - fl * fract(ph + 0.5) * 1.6);
@@ -391,6 +523,10 @@ void main(){
   #endif
   #endif
   float ns = (0.07 + 0.39 * dk) * (1.0 + uStorm * 0.7) * uRough;
+  #if SHALLOW == 1
+  // poça parada é espelho; correnteza enruga
+  ns *= 0.22 + 0.78 * smoothstep(0.05, 1.6, shSp);
+  #endif
   // base tangente simples em volta da normal geométrica (funciona em ondas inclinadas e paredes d'água)
   vec3 T1 = normalize(cross(Ng, vec3(0.0, 0.0, 1.0) + Ng.yzx * 0.001));
   vec3 T2 = cross(Ng, T1);
@@ -398,6 +534,14 @@ void main(){
   vec3 L = normalize(uSunDir);
   float fn = t1.a * 0.6 + t2.a * 0.4;
   float foamV = 0.0; float fadeV = 0.0;
+  #if SHALLOW == 1
+  // margem: onde o plano d'água encontra o chão (com um grão de ruído para não sair régua)
+  float shE = shD + (fn - 0.5) * 0.004;
+  if (shE < 0.002) discard;
+  fadeV = 1.0 - smoothstep(0.002, 0.03, shE);
+  // espuma só na correnteza funda o bastante para ter volume; filme fino é só chão molhado
+  foamV = (shB.a * 0.5 + smoothstep(1.6, 3.6, shSp) * 0.3) * smoothstep(0.02, 0.08, shD);
+  #endif
   #if VCOL == 1
   foamV = clamp(vC.r, 0.0, 1.0); fadeV = clamp(vC.g, 0.0, 1.0);
   #endif
@@ -446,7 +590,10 @@ void main(){
   float dep = uDepthMax;
   #if DEPTHMAP == 1
   vec2 du = (vW.xz - uDepthRect.xy) * uDepthRect.zw;
-  if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) dep = max(texture2D(uDepth, du).r * (uDepthMax + uDepthLand) - uDepthLand + uDepthAdd, 0.0);
+  if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) dep = max(texture2D(uDepth, du).r * (uDepthMax + uDepthLand) - uDepthLand + uDepthAdd + vRise, 0.0);
+  #endif
+  #if SHALLOW == 1
+  dep = max(shD, 0.0);
   #endif
   #if FLOW == 1
   // rio: a margem é rasa (vFlow.z = 0 no meio … 1 na margem)
@@ -480,20 +627,33 @@ void main(){
     float back = pow(max(dot(-V.xz / max(length(V.xz), 1e-3), Lh), 0.0), 3.0);
     float crestH = clamp(vH / (0.32 * uAmp + 0.01) * 0.5 + 0.5, 0.0, 1.0);
     body += uShallow * uSunCol * back * crestH * crestH * (0.4 + 0.6 * (1.0 - ndvG)) * 0.3;
+    // água barrenta (depois da onda, enchente): lodo em suspensão, opaca fora do raso
+    body = mix(body, uSiltCol * light * (0.8 + 0.4 * fn), uSilt);
     float path = dep / ndvG;
-    float absorb = 1.0 - exp(-path * 0.42);
+    float absorb = 1.0 - exp(-path * (0.42 + 1.6 * uSilt));
     absorb = mix(absorb, 1.0, smoothstep(5.0, 12.0, dep));
     absorb = max(absorb, uOpacity * smoothstep(0.0, 0.6, dep));
     // sol: brilho físico pelo meio-vetor
     vec3 H = normalize(L + V);
     float ndh = max(dot(N, H), 0.0);
     float Fs = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
-    float spec = (pow(ndh, 1100.0) * 60.0 + pow(ndh, 160.0) * 1.6) * (0.25 + Fs * 3.0);
+    // brilho do sol em faíscas (o lóbulo largo, inteiro, virava uma placa branca) e com teto: o bloom não pode
+    // transformar o reflexo num clarão
+    float glit = 0.22 + 0.78 * smoothstep(0.34, 0.66, t2.a);
+    float spec = (pow(ndh, 1100.0) * 60.0 + pow(ndh, 160.0) * 0.9) * (0.25 + Fs * 3.0) * glit;
+    spec = min(spec, 1.7);
+    #if SHALLOW == 1
+    spec *= smoothstep(0.004, 0.05, shD);
+    #endif
     #if DETAIL >= 1
     spec += pow(ndh, 300.0) * step(0.42, t2.a * t1.a) * 14.0 * dk;
     #endif
     // espuma: cristas + margem (faixas que vão e voltam) + esteiras + cor do vértice
-    float foam = smoothstep(0.6, 1.05, vFoam / (0.3 + 0.22 * uAmp) + (fn - 0.5) * 0.9 * (1.0 - farK * 0.6) + uStorm * 0.15) * 0.95 * (1.0 - farK * 0.55);
+    // a crista diz ONDE há espuma; o ruído diz a FORMA (renda de fios e bolhas). Sem isso a crista inteira
+    // vira uma mancha branca lisa, que com o brilho estoura num borrão
+    float crest = smoothstep(0.62, 1.3, vFoam / (0.3 + 0.22 * uAmp) + uStorm * 0.15);
+    float lace = smoothstep(0.8 - 0.5 * crest, 1.0 - 0.42 * crest, fn + (t2.a - 0.5) * 0.35);
+    float foam = mix(lace, crest * 0.45, farK * 0.8) * smoothstep(0.0, 0.2, crest) * 0.82 * (1.0 - farK * 0.5);
     if (dep < 3.0 * uShore) {
       float ds = dep / uShore;
       float band = sin(ds * 3.4 - uTime * 1.7 + fn * 3.0) * 0.5 + 0.5;
@@ -519,34 +679,54 @@ void main(){
     foam += clamp(rg, 0.0, 1.0) * smoothstep(0.2, 0.7, fn + 0.25) * 0.85;
     spec += clamp(rg, 0.0, 1.0) * 0.6;
     #endif
+    #if VCOL == 1 || SHALLOW == 1
     foam += foamV * smoothstep(0.15, 0.7, fn + foamV * 0.6);
+    #endif
+    // correnteza: fios de espuma e sujeira esticados que correm no sentido do fluxo
+    if (uDrift.z > 0.001) {
+      vec2 dp = vec2(dot(vW.xz, uDrift.xy), dot(vW.xz, vec2(-uDrift.y, uDrift.x)));
+      float s1 = texture2D(uNrm, vec2(dp.x * 0.034 - uTime * 0.2, dp.y * 0.26)).a;
+      float s2 = texture2D(uNrm, vec2(dp.x * 0.071 - uTime * 0.33 + 0.5, dp.y * 0.11)).a;
+      foam += uDrift.z * smoothstep(0.6, 0.88, s1 * 0.62 + s2 * 0.5) * 0.8;
+      body *= 1.0 - uDrift.z * 0.3 * smoothstep(0.55, 0.3, s2);
+    }
     col = refl * F + body * (1.0 - F);
     #if VCOL == 1
     // parede d'água (frente de onda): azul do vértice = altura na face, 0 no pé … 1 na crista
     float wallV = clamp(vC.b, 0.0, 1.0);
     if (wallV > 0.002) {
-      vec3 wl = uAmbCol * 0.55 + uSunCol * (0.16 + 0.3 * max(dot(Ng, L), 0.0));
-      vec3 wb = mix(uDeep * 0.7, uShallow, smoothstep(0.1, 0.95, wallV)) * wl;
+      // luz pela forma: a face côncava fica em sombra, o dorso e o lábio pegam o céu
+      vec3 wl = uAmbCol * (0.4 + 0.3 * max(Ng.y, 0.0)) + uSunCol * (0.12 + 0.34 * max(dot(Ng, L), 0.0));
+      // dois ruídos subindo a face (a água sendo puxada para a crista), sem esticar em cortina
+      vec2 wu = vec2(vW.z, vW.y * 1.2 + vW.x * 0.45);
+      float w1 = texture2D(uNrm, wu * 0.043 + vec2(0.0, -uTime * 0.1)).a;
+      float w2 = texture2D(uNrm, wu * 0.12 + vec2(0.37, -uTime * 0.2)).a;
+      // corpo turvo e grosso: lodo no pé, verde-garrafa no meio, verde-água na crista fina
+      vec3 wb = mix(uDeep * vec3(0.46, 0.6, 0.56), uShallow * vec3(0.8, 1.0, 0.94), smoothstep(0.4, 1.0, wallV + (w1 - 0.5) * 0.35));
+      wb = mix(wb, vec3(0.36, 0.3, 0.19), (1.0 - smoothstep(0.0, 0.6, wallV)) * (0.5 + 0.45 * w1));
+      wb *= wl * (0.72 + 0.56 * w1);
       // luz atravessando a crista fina
-      wb += uShallow * (uAmbCol * 0.35 + uSunCol * 0.2) * smoothstep(0.6, 1.0, wallV) * 0.55;
-      // faixas que sobem a face (a água sendo puxada para a crista)
-      float band = texture2D(uNrm, vec2(vW.z * 0.07, vW.y * 0.05 - uTime * 0.16)).a;
-      wb *= 0.8 + 0.4 * band;
-      // água de tsunami: barrenta embaixo (lodo e areia levantados), mais limpa e translúcida na crista
-      vec3 silt = vec3(0.42, 0.34, 0.2) * wl;
-      wb = mix(wb, silt, (1.0 - smoothstep(0.05, 0.7, wallV)) * (0.5 + 0.3 * band));
-      col = mix(col, wb + refl * F * 0.3, min(1.0, wallV * 4.0));
-      float st = texture2D(uNrm, vec2(vW.z * 0.19 + 0.3, vW.y * 0.06 - uTime * 0.3)).a;
-      foam = max(foam, smoothstep(0.6, 0.86, st * 0.7 + foamV * 0.55));
+      wb += uShallow * (uAmbCol * 0.4 + uSunCol * 0.25) * smoothstep(0.74, 1.0, wallV) * 0.55;
+      col = mix(col, wb + refl * F * 0.35, min(1.0, wallV * 4.0));
+      // espuma em teia (veias onde os ruídos se cruzam) + a do vértice (lábio, pé)
+      float web = smoothstep(0.62, 0.96, 1.0 - abs(w1 - w2) * 3.4) * smoothstep(0.08, 0.45, wallV);
+      foam = max(foam, max(web * (0.25 + 0.5 * w2), smoothstep(0.5, 0.9, foamV * 0.85 + w2 * 0.4)));
     }
     #endif
-    foam += hullEdge * smoothstep(0.25, 0.8, fn + 0.25 * sin(uTime * 1.7 + hullEdge * 7.0));
+    foam += hullEdge * smoothstep(0.38, 0.85, fn + 0.22 * sin(uTime * 1.7 + dot(vW.xz, vec2(2.1, 1.7)))) * 0.8;
     foam = clamp(foam, 0.0, 1.0);
     col += uSunCol * spec * uSpec * (1.0 - uStorm * 0.85);
     vec3 foamCol = uAmbCol * 0.6 + uSunCol * 0.5 * max(L.y, 0.15) + vec3(0.03);
+    // teto: espuma é branca, não é fonte de luz (acima disso o bloom faz dela um clarão)
+    foamCol *= min(1.0, 0.92 / max(max(foamCol.r, foamCol.g), max(foamCol.b, 1e-3)));
     // volume: bolhas claras e vales em sombra azulada (branco puro sobre céu claro some)
     float fsh = smoothstep(0.25, 0.8, t2.a * 0.6 + t1.a * 0.4);
     foamCol *= mix(vec3(0.5, 0.62, 0.74), vec3(1.0), fsh);
+    #if VCOL == 1
+    // espuma grossa das frentes: bolhas (grão fino) e branco que não some contra céu de tempestade
+    float bub = texture2D(uNrm, (vW.xz + vW.y * vec2(0.7, 0.5)) * 0.55 + uTime * vec2(0.06, 0.03)).a;
+    foamCol *= (0.8 + 0.4 * bub) * (1.0 + 0.55 * foamV);
+    #endif
     col = mix(col, foamCol, foam);
     alpha = max(1.0 - (1.0 - F) * (1.0 - absorb), foam);
     #if VCOL == 1
@@ -578,6 +758,10 @@ export interface WaterOptions {
   wakes?: boolean;
   /** quantos cascos podem recortar esta água ao mesmo tempo (máscara de casco; `Water` usa 6, material avulso 0) */
   hulls?: number;
+  /** quantos convéses em grade (`addDeckMask`) ao mesmo tempo: 0 a 2 (`Water` usa 2, material avulso 0) */
+  decks?: number;
+  /** lâmina que escoa: a malha lê altura, fundo e velocidade das texturas da simulação (uso interno de `ShallowWater`) */
+  shallow?: boolean;
   /** rio: usa o atributo aFlow (direção da corrente xz, z = 0 meio … 1 margem) */
   flow?: boolean;
   /** rugosidade das ondinhas (1 = mar, 0,4 = lago calmo) */
@@ -590,6 +774,7 @@ export interface WaterOptions {
 
 const _c = new THREE.Color();
 const _hm = new THREE.Matrix4();
+const _hv = new THREE.Vector3();
 const _hs: WaveSample = { y: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0, foam: 0 };
 /** o que `splash`/`rotorWash` precisam das partículas (`env.particles` serve) */
 export interface SplashFx {
@@ -606,7 +791,33 @@ export interface HullMask {
   power: number;
   /** 0..1: quanto a largura fecha na proa (+z) e na popa (−z); 0 = reta, 1 = bico */
   taper: THREE.Vector2;
+  /**
+   * Altura (no espaço do casco) até onde a água em volta pode subir: acima disso ela é empurrada para baixo,
+   * dentro da planta e até `reach` m por fora. `null` = não afunda, só recorta.
+   */
+  sink: number | null;
+  reach: number;
   enabled: boolean;
+  remove(): void;
+}
+/** planta seca em grade (jangada, balsa, píer flutuante, abrigo): ver `Water.addDeckMask` */
+export interface DeckMask {
+  /** convés → mundo (copie o `matrixWorld` da jangada a cada quadro) */
+  matrix: THREE.Matrix4;
+  /** faixa de altura (espaço do convés) em que a superfície NÃO é desenhada dentro da planta */
+  bottom: number;
+  top: number;
+  /** a água em volta desce até esta altura (espaço do convés); `null` = só recorta */
+  sink: number | null;
+  /** até quantos metros da borda a água é puxada para baixo */
+  reach: number;
+  /** espuma colada na borda (0 = nenhuma, 1 = padrão) */
+  foam: number;
+  enabled: boolean;
+  /** refaz a planta: `on(col, row)` diz se a célula tem piso. Chame só quando a jangada muda. */
+  setCells(on: (col: number, row: number) => boolean): void;
+  /** o ponto (mundo) está dentro do volume seco? */
+  contains(x: number, y: number, z: number): boolean;
   remove(): void;
 }
 
@@ -655,7 +866,23 @@ function makeMaterial(q: GfxQ, sky: Sky | null, o: WaterOptions, nw: number): TH
     uShore: { value: o.shore ?? 0.6 },
     uWake: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) },
     uRing: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) },
-    uHullT: { value: Array.from({ length: Math.max(1, Math.min(8, o.hulls ?? 0)) }, () => new THREE.Vector2()) },
+    uSilt: { value: 0 },
+    uSiltCol: { value: new THREE.Color(0.4, 0.33, 0.2) },
+    uDrift: { value: new THREE.Vector3(1, 0, 0) },
+    uHullT: { value: Array.from({ length: Math.max(1, Math.min(8, o.hulls ?? 0)) }, () => new THREE.Vector4(0, 0, 1e3, 1)) },
+    uDeckN: { value: 0 },
+    uDeckM: { value: [new THREE.Matrix4(), new THREE.Matrix4()].slice(0, Math.max(1, Math.min(2, o.decks ?? 0))) },
+    uDeckR: { value: [new THREE.Vector4(0, 0, 1, 1), new THREE.Vector4(0, 0, 1, 1)].slice(0, Math.max(1, Math.min(2, o.decks ?? 0))) },
+    uDeckY: { value: [new THREE.Vector4(0, 0, 1e3, 1), new THREE.Vector4(0, 0, 1e3, 1)].slice(0, Math.max(1, Math.min(2, o.decks ?? 0))) },
+    uDeckS: { value: [new THREE.Vector2(1, 1), new THREE.Vector2(1, 1)].slice(0, Math.max(1, Math.min(2, o.decks ?? 0))) },
+    uSwash: { value: new THREE.Vector3(0, 0.9, 0) },
+    uShA: { value: null },
+    uShB: { value: null },
+    uShRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uShY: { value: new THREE.Vector4(0, 1, 4, 4) },
+    uShTexel: { value: new THREE.Vector2(1, 1) },
+    uDeck0: { value: null },
+    uDeck1: { value: null },
     uHullN: { value: 0 },
     uHullM: { value: Array.from({ length: Math.max(1, Math.min(8, o.hulls ?? 0)) }, () => new THREE.Matrix4()) },
     uHullE: { value: Array.from({ length: Math.max(1, Math.min(8, o.hulls ?? 0)) }, () => new THREE.Vector4(1, 1, 1, 4)) },
@@ -663,7 +890,7 @@ function makeMaterial(q: GfxQ, sky: Sky | null, o: WaterOptions, nw: number): TH
   };
   const m = new THREE.ShaderMaterial({
     name: 'gfx-water',
-    defines: { NW: nw, DETAIL: q.waterDetail, DEPTHMAP: 0, FLOW: o.flow ? 1 : 0, VCOL: o.vertexColors ? 1 : 0, UNDER: o.underwater ? 1 : 0, WAKES: o.wakes ? 1 : 0, HULLS: Math.max(0, Math.min(8, o.hulls ?? 0)) },
+    defines: { NW: nw, DETAIL: q.waterDetail, DEPTHMAP: 0, FLOW: o.flow ? 1 : 0, VCOL: o.vertexColors ? 1 : 0, UNDER: o.underwater ? 1 : 0, WAKES: o.wakes ? 1 : 0, HULLS: Math.max(0, Math.min(8, o.hulls ?? 0)), DECKS: Math.max(0, Math.min(2, o.decks ?? 0)), SHALLOW: o.shallow ? 1 : 0 },
     uniforms,
     vertexShader: WATER_VS,
     fragmentShader: 'uniform float uRough;\n' + WATER_FS,
@@ -718,6 +945,109 @@ export function setFluidLook(mat: THREE.ShaderMaterial, look: keyof typeof FLUID
   u.uKind.value = L.kind;
 }
 
+/** alcance (m) guardado no campo de distância do convés: 8 bits em ±DECK_RANGE ≈ 2 cm por passo */
+const DECK_RANGE = 2.4;
+/** texels por célula: a borda reta sai exata (a distância é medida até o retângulo, não até o texel) */
+const DECK_SUB = 4;
+class DeckImpl implements DeckMask {
+  readonly matrix = new THREE.Matrix4();
+  readonly inv = new THREE.Matrix4();
+  bottom: number;
+  top: number;
+  sink: number | null;
+  reach: number;
+  foam: number;
+  enabled = true;
+  readonly tex: THREE.DataTexture;
+  /** canto e tamanho (m) da área coberta pela textura, no espaço do convés */
+  readonly x0: number;
+  readonly z0: number;
+  readonly sx: number;
+  readonly sz: number;
+  private readonly cols: number;
+  private readonly rows: number;
+  private readonly cell: number;
+  private readonly ox: number;
+  private readonly oz: number;
+  private readonly pad: number;
+  private readonly w: number;
+  private readonly h: number;
+  private readonly occ: Uint8Array;
+  private readonly data: Uint8Array<ArrayBuffer>;
+  constructor(
+    o: { cols: number; rows: number; cell: number; origin?: [number, number]; bottom?: number; top?: number; sink?: number | null; reach?: number; foam?: number },
+    readonly remove: () => void,
+  ) {
+    this.cols = Math.max(1, o.cols | 0);
+    this.rows = Math.max(1, o.rows | 0);
+    this.cell = o.cell;
+    this.ox = o.origin?.[0] ?? (-this.cols * o.cell) / 2;
+    this.oz = o.origin?.[1] ?? (-this.rows * o.cell) / 2;
+    this.bottom = o.bottom ?? -1;
+    this.top = o.top ?? 1.3;
+    this.sink = o.sink === undefined ? -0.1 : o.sink;
+    this.reach = o.reach ?? 1.2;
+    this.foam = o.foam ?? 1;
+    this.pad = Math.ceil(DECK_RANGE / o.cell) + 1;
+    this.w = (this.cols + 2 * this.pad) * DECK_SUB;
+    this.h = (this.rows + 2 * this.pad) * DECK_SUB;
+    this.x0 = this.ox - this.pad * o.cell;
+    this.z0 = this.oz - this.pad * o.cell;
+    this.sx = (this.cols + 2 * this.pad) * o.cell;
+    this.sz = (this.rows + 2 * this.pad) * o.cell;
+    this.occ = new Uint8Array(this.cols * this.rows);
+    this.data = new Uint8Array(new ArrayBuffer(this.w * this.h)).fill(255);
+    const t = new THREE.DataTexture(this.data, this.w, this.h, THREE.RedFormat, THREE.UnsignedByteType);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    this.tex = t;
+  }
+  private on(c: number, r: number): boolean {
+    return c >= 0 && r >= 0 && c < this.cols && r < this.rows && this.occ[r * this.cols + c] === 1;
+  }
+  setCells(on: (col: number, row: number) => boolean): void {
+    const { cols, rows, cell, pad, w, h, occ, data } = this;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) occ[r * cols + c] = on(c, r) ? 1 : 0;
+    const K = Math.ceil(DECK_RANGE / cell);
+    const tx = cell / DECK_SUB;
+    for (let j = 0; j < h; j++) {
+      // centro do texel em unidades de célula (0 = canto da célula 0)
+      const pz = ((j + 0.5) * tx) / cell - pad;
+      const cr = Math.floor(pz);
+      for (let i = 0; i < w; i++) {
+        const px = ((i + 0.5) * tx) / cell - pad;
+        const cc = Math.floor(px);
+        const inside = this.on(cc, cr);
+        // distância até a célula mais próxima do OUTRO tipo (retângulo exato), em células
+        let best = K + 1;
+        for (let dr = -K; dr <= K; dr++) {
+          const r = cr + dr;
+          const dz = dr === 0 ? 0 : dr > 0 ? r - pz : pz - (r + 1);
+          if (dz >= best) continue;
+          for (let dc = -K; dc <= K; dc++) {
+            const c = cc + dc;
+            if (this.on(c, r) === inside) continue;
+            const dx = dc === 0 ? 0 : dc > 0 ? c - px : px - (c + 1);
+            const d = Math.hypot(dx, dz);
+            if (d < best) best = d;
+          }
+        }
+        const m = Math.min(DECK_RANGE, best * cell) * (inside ? -1 : 1);
+        data[j * w + i] = Math.round((m / DECK_RANGE) * 127.5 + 127.5);
+      }
+    }
+    this.tex.needsUpdate = true;
+  }
+  contains(x: number, y: number, z: number): boolean {
+    _hm.copy(this.matrix).invert();
+    _hv.set(x, y, z).applyMatrix4(_hm);
+    if (_hv.y <= this.bottom || _hv.y >= this.top) return false;
+    return this.on(Math.floor((_hv.x - this.ox) / this.cell), Math.floor((_hv.z - this.oz) / this.cell));
+  }
+}
+
 export class Water {
   readonly mesh: THREE.Mesh;
   readonly material: THREE.ShaderMaterial;
@@ -742,7 +1072,7 @@ export class Water {
     this.nw = nw;
     this.follow = follow;
     this.amplitude = o.amplitude ?? 1;
-    this.material = makeMaterial(q, sky, { hulls: 6, wakes: true, ...o }, nw);
+    this.material = makeMaterial(q, sky, { hulls: 6, decks: 2, wakes: true, ...o }, nw);
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.name = 'gfx-water';
     this.mesh.frustumCulled = !follow && nw === 0;
@@ -888,6 +1218,14 @@ export class Water {
       this.material.needsUpdate = true;
     }
   }
+  /**
+   * Praia: perto da beira o nível sobe `rise` m e volta a cada `period` s, com fase diferente ao longo da
+   * praia (precisa de `setDepth`). Em rampa de 1:12, 0,25 m de subida = a água avança 3 m na areia.
+   * A areia molhada e o brilho de recém-molhada vêm de `beachWet(materialDaAreia, agua)`.
+   */
+  setBeach(rise: number, period = 7): void {
+    (this.material.uniforms.uSwash.value as THREE.Vector3).set(rise, (Math.PI * 2) / period, 0);
+  }
   /** água mansa perto de um ponto (ilha/cais): centro, raio calmo, raio onde as ondas voltam */
   setCalm(x: number, z: number, r0: number, r1: number): void {
     (this.material.uniforms.uCalm.value as THREE.Vector4).set(x, z, r0, r1);
@@ -990,7 +1328,7 @@ export class Water {
         const r = 1.5 + height * 0.3 + Math.random() * 2;
         const p = { x: x + Math.cos(a) * r, y: this.heightAt(x, z) + 0.15, z: z + Math.sin(a) * r };
         const out = { x: Math.cos(a), y: 0.25, z: Math.sin(a) };
-        fx.burst('steam', p, { count: Math.round(2 + 4 * k), size: 1.2 + k, speed: 2 + 4 * k, dir: out, dirK: 0.85, life: 0.7 });
+        fx.burst('steam', p, { count: Math.round(1 + 2 * k), size: 0.7 + 0.5 * k, speed: 2 + 4 * k, dir: out, dirK: 0.85, life: 0.6 });
         fx.burst('splash', p, { count: Math.round(3 + 6 * k), speed: 0.6 + k, dir: out, dirK: 0.7 });
       }
     }
@@ -1013,6 +1351,8 @@ export class Water {
   }
 
   /* ---- máscara de casco ---- */
+  /** nível do mar em repouso para os materiais de areia (`beachWet`) */
+  readonly beachLevels: { value: number }[] = [];
   private hulls: HullMask[] = [];
   /**
    * Recorta o mar dentro de um casco: volume centrado em `matrix` (copie o `matrixWorld` do casco a cada
@@ -1022,13 +1362,15 @@ export class Water {
    * e ganha espuma colada por fora. Compartimento encheu até o nível de fora → `enabled = false`.
    * Vale de cima, de dentro do porão e pela escotilha (o teste é no ponto da água, não na tela).
    */
-  addHullMask(o: { half: [number, number, number]; power?: number; offset?: [number, number, number]; taper?: [number, number] }): HullMask {
+  addHullMask(o: { half: [number, number, number]; power?: number; offset?: [number, number, number]; taper?: [number, number]; sink?: number | null; reach?: number }): HullMask {
     const m: HullMask = {
       matrix: new THREE.Matrix4(),
       half: new THREE.Vector3(o.half[0], o.half[1], o.half[2]),
       offset: new THREE.Vector3(o.offset?.[0] ?? 0, o.offset?.[1] ?? 0, o.offset?.[2] ?? 0),
       power: o.power ?? 3,
       taper: new THREE.Vector2(o.taper?.[0] ?? 0, o.taper?.[1] ?? 0),
+      sink: o.sink ?? null,
+      reach: o.reach ?? 1.2,
       enabled: true,
       remove: () => {
         const i = this.hulls.indexOf(m);
@@ -1058,11 +1400,69 @@ export class Water {
         _hm.makeTranslation(h.offset.x, h.offset.y, h.offset.z).premultiply(h.matrix);
         M[n].copy(_hm).invert();
         E[n].set(h.half.x, h.half.y, h.half.z, h.power);
-        (u.uHullT.value as THREE.Vector2[])[n].copy(h.taper);
+        (u.uHullT.value as THREE.Vector4[])[n].set(h.taper.x, h.taper.y, h.sink ?? 1e3, Math.max(0.05, h.reach));
         n++;
       }
     }
     u.uHullN.value = n;
+    // convéses em grade
+    const dmax = (this.material.defines.DECKS as number) | 0;
+    let dn = 0;
+    if (this.decks.length && dmax > 0) {
+      const list = this.decks.filter((d) => d.enabled);
+      if (list.length > dmax) {
+        const d = (k: DeckImpl): number => (k.matrix.elements[12] - this.camX) ** 2 + (k.matrix.elements[14] - this.camZ) ** 2;
+        list.sort((a, b) => d(a) - d(b));
+      }
+      for (const k of list) {
+        if (dn >= dmax) break;
+        k.inv.copy(k.matrix).invert();
+        (u.uDeckM.value as THREE.Matrix4[])[dn].copy(k.inv);
+        (u.uDeckR.value as THREE.Vector4[])[dn].set(k.x0, k.z0, 1 / k.sx, 1 / k.sz);
+        (u.uDeckY.value as THREE.Vector4[])[dn].set(k.bottom, k.top, k.sink ?? 1e3, Math.max(0.05, Math.min(k.reach, DECK_RANGE - 0.4)));
+        (u.uDeckS.value as THREE.Vector2[])[dn].set(DECK_RANGE, k.foam);
+        u[dn === 0 ? 'uDeck0' : 'uDeck1'].value = k.tex;
+        dn++;
+      }
+    }
+    u.uDeckN.value = dn;
+  }
+  private decks: DeckImpl[] = [];
+  /**
+   * Planta seca de QUALQUER formato, em grade: jangada montada peça a peça, balsa, píer flutuante, abrigo.
+   * `cols`×`rows` células de `cell` m; `origin` = canto da célula (0, 0) no espaço do convés (x, z).
+   * Dentro da planta a superfície não é desenhada entre `bottom` e `top` (alturas no espaço do convés) e,
+   * com `sink`, a água em volta desce até essa altura: a onda não lava o piso nem aparece dentro.
+   * Depois de montar ou tirar uma peça chame `setCells`. Até 2 por água (as mais perto da câmera).
+   */
+  addDeckMask(o: { cols: number; rows: number; cell: number; origin?: [number, number]; bottom?: number; top?: number; sink?: number | null; reach?: number; foam?: number }): DeckMask {
+    const k = new DeckImpl(o, () => {
+      const i = this.decks.indexOf(k);
+      if (i >= 0) this.decks.splice(i, 1);
+      k.tex.dispose();
+    });
+    this.decks.push(k);
+    return k;
+  }
+  /**
+   * O ponto (mundo) está num volume seco (dentro de um casco ou convés mascarado)? Use para NÃO ligar o efeito
+   * de dentro d'água nem o som abafado quando a câmera está no porão, no submarino ou no abrigo.
+   */
+  dryAt(x: number, y: number, z: number): boolean {
+    for (const h of this.hulls) {
+      if (!h.enabled) continue;
+      _hm.makeTranslation(h.offset.x, h.offset.y, h.offset.z).premultiply(h.matrix).invert();
+      _hv.set(x, y, z).applyMatrix4(_hm);
+      if (Math.abs(_hv.y) >= h.half.y) continue;
+      const tz = _hv.z / h.half.z;
+      const at = Math.abs(tz);
+      const st = Math.min(1, Math.max(0, (at - 0.25) / 0.75));
+      const tp = Math.max(0.06, 1 - (tz > 0 ? h.taper.x : h.taper.y) * st * st * (3 - 2 * st));
+      const ax = Math.abs(_hv.x) / h.half.x / tp;
+      if (Math.pow(ax, h.power) + Math.pow(at, h.power) < 1) return true;
+    }
+    for (const d of this.decks) if (d.enabled && d.contains(x, y, z)) return true;
+    return false;
   }
   /** Por quadro. Lê sol/ambiente/névoa do céu. */
   update(dt: number, camera: THREE.Camera, fogDensity?: number): void {
@@ -1078,6 +1478,7 @@ export class Water {
       this.mesh.position.x = e[12];
       this.mesh.position.z = e[14];
     }
+    for (const b of this.beachLevels) b.value = this.mesh.position.y + this.depthOffset;
     this.syncHulls();
     this.syncRings(dt);
     syncWater(this.material, this.sky, this.time, fogDensity);
@@ -1089,6 +1490,8 @@ export class Water {
     this.mesh.geometry.dispose();
     this.material.dispose();
     this.depthTex?.dispose();
+    for (const d of this.decks) d.tex.dispose();
+    this.decks.length = 0;
   }
 }
 /** solta os mapas de normal em cache (ao fechar o último jogo que usa água) */
@@ -1099,4 +1502,57 @@ export function disposeWater(): void {
 /** avança o relógio compartilhado dos fluidos animados (lava) quando não há `env` */
 export function tickFluids(dt: number): void {
   gfxTime.value += dt;
+}
+
+/**
+ * Areia da praia que reage ao espraiamento de `water.setBeach`: úmida (escura) até onde a água chega e
+ * espelhada logo atrás da lâmina que recua, secando até a próxima onda. Serve em qualquer material do three.
+ */
+export function beachWet<T extends THREE.Material>(mat: T, water: Water, o: { darken?: number } = {}): T {
+  const prev = mat.onBeforeCompile;
+  const dk = o.darken ?? 0.4;
+  const level = { value: 0 };
+  water.beachLevels.push(level);
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    sh.uniforms.uSwash = water.material.uniforms.uSwash;
+    sh.uniforms.uBeachT = water.material.uniforms.uTime;
+    sh.uniforms.uBeachY = level;
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vBeachW;\nvoid main() {').replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+  {
+    vec4 bwP = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+    bwP = instanceMatrix * bwP;
+    #endif
+    vBeachW = (modelMatrix * bwP).xyz;
+  }`,
+    );
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', `${SWASH_GLSL}\nuniform float uBeachT; uniform float uBeachY; varying vec3 vBeachW;\nfloat gBeachWet = 0.0; float gBeachFresh = 0.0;\nvoid main() {`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+  if (uSwash.x > 0.0) {
+    float by = vBeachW.y - uBeachY;
+    if (by < uSwash.x + 0.12) {
+      float bn = sin(vBeachW.x * 1.7 + vBeachW.z * 2.3) * 0.5 + sin(vBeachW.x * 4.1 - vBeachW.z * 3.3) * 0.5;
+      float bph = gfxSwashPh(vBeachW.xz, uBeachT);
+      float bs = clamp(by / uSwash.x, 0.0, 1.0);
+      // há quanto tempo (em fase) a lâmina que recua passou por aqui
+      float bel = mod(bph - (6.2832 - acos(1.0 - 2.0 * bs)), 6.2832);
+      gBeachFresh = exp(-bel * 0.8) * step(0.0, by) * (1.0 - smoothstep(uSwash.x * 0.92, uSwash.x * 1.02, by));
+      gBeachWet = max(gBeachFresh, 0.62 * (1.0 - smoothstep(uSwash.x - 0.02, uSwash.x + 0.07, by + bn * 0.025)));
+      if (by < 0.0) gBeachWet = 1.0;
+      diffuseColor.rgb *= 1.0 - ${dk.toFixed(3)} * gBeachWet;
+    }
+  }`,
+      )
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor *= 1.0 - 0.5 * gBeachWet - 0.38 * gBeachFresh;');
+  };
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.customProgramCacheKey = () => key() + `beach${dk}`;
+  mat.needsUpdate = true;
+  return mat;
 }

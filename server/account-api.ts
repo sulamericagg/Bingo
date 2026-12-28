@@ -66,11 +66,16 @@ export async function isBound(env: Env, pid: string): Promise<boolean> {
 /** corpo máximo que a guarda lê: maior que o de qualquer rota (filme da TV ≈ 3,3 MB) */
 const GUARD_MAX = 6 * 1024 * 1024;
 const GET_ID = new Set(['/api/friends', '/api/handle/mine', '/api/handles/search', '/api/voo/invites', '/api/mundo/invites', '/api/garimpo/invites', '/api/cava/invites', '/api/raft/invites']);
-const GET_PID = new Set(['/api/ugc/mine', '/api/ugc/earnings', '/api/tv/voted']);
+const GET_PID = new Set(['/api/ugc/mine', '/api/ugc/earnings', '/api/ugc/reviews', '/api/tv/voted']);
 /** o id aqui só acrescenta algo (ver o próprio item pendente, amigos primeiro): sem prova, ele é ignorado */
-const GET_SOFT: Record<string, string> = { '/api/tv/film': 'pid', '/api/ugc/get': 'pid', '/api/ugc/thumb': 'pid', '/api/ugc/browse': 'pid', '/api/ugc/board': 'pid', '/api/servers/list': 'id' };
+const GET_SOFT: Record<string, string> = { '/api/tv/film': 'pid', '/api/ugc/get': 'pid', '/api/ugc/open': 'pid', '/api/ugc/versions': 'pid', '/api/ugc/review/file': 'pid', '/api/ugc/thumb': 'pid', '/api/ugc/browse': 'pid', '/api/ugc/board': 'pid', '/api/servers/list': 'id' };
 /** id opcional, só para contar uso ou assinar o relatório */
 const POST_FREE = new Set(['/api/feedback', '/api/ai/story', '/api/ai/pet', '/api/cava/make']);
+
+/** Quem mostrou o passe da conta nesta requisição (guardado aqui, fora dela: ninguém consegue forjar por fora). */
+const proven = new WeakMap<Request, string>();
+/** Id do jogador PROVADO pelo passe, ou ''. Para o que não basta "saber o id": versões e respostas da revisão. */
+export const provenPid = (req: Request): string => proven.get(req) ?? '';
 
 const denied = () => json({ error: 'auth', message: 'Entre de novo na sua conta.' }, 401);
 
@@ -79,12 +84,19 @@ const denied = () => json({ error: 'auth', message: 'Entre de novo na sua conta.
  * WebSockets) ou a resposta de recusa. O id é lido EXATAMENTE como as rotas leem (JSON.parse + String).
  */
 export async function identityGuard(req: Request, env: Env, url: URL): Promise<Request | Response> {
+  const who = { pid: '' };
+  const r = await guard(req, env, url, who);
+  if (r instanceof Request && who.pid) proven.set(r, who.pid);
+  return r;
+}
+async function guard(req: Request, env: Env, url: URL, who: { pid: string }): Promise<Request | Response> {
   const path = url.pathname.replace(/\/+$/, '');
   if (!path.startsWith('/api/') || req.method === 'OPTIONS' || path.startsWith('/api/admin') || path.startsWith('/api/account/')) return req;
   const ws = req.headers.get('upgrade')?.toLowerCase() === 'websocket';
   const raw = req.headers.get(AUTH_HEADER) ?? url.searchParams.get(AUTH_PARAM);
   const dirty = url.searchParams.has(AUTH_PARAM) || url.searchParams.has('vp');
   const me = await tokenOf(env, raw);
+  who.pid = me?.p ?? '';
   const allowed = async (pid: string): Promise<boolean> => !PLAYER_ID_RE.test(pid) || me?.p === pid || !(await isBound(env, pid));
 
   if (ws || dirty) {
@@ -232,8 +244,9 @@ async function eraseAll(env: Env, aid: string, pid: string): Promise<void> {
     env.DATA.delete(`home:${pid}:mess`),
     (async () => {
       for (const it of await env.UGC.get(env.UGC.idFromName('hub')).forget(pid)) {
-        await env.DATA.delete((it.type === 'filme' ? 'ugc:f:' : 'ugc:c:') + it.id);
-        if (it.type === 'filme') await Promise.all([env.DATA.delete('ugc:fm:' + it.id), env.TV.get(env.TV.idFromName('main')).removeFilm(it.id)]);
+        // criação: todas as versões; os dois: anexos das respostas da revisão
+        await Promise.all(it.keys.map((k) => env.DATA.delete(k)));
+        if (it.type === 'filme') await env.TV.get(env.TV.idFromName('main')).removeFilm(it.id);
       }
     })(),
   ];

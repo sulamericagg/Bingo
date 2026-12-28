@@ -30,7 +30,7 @@ import { DISASTERS, MAPS, mulberry, type DisasterId, type MapId, type Scenario }
 import { buildScenario, drawNext, entries, entryByKey, HAZARDS, loadPedia, markSeen, starsFor, type DzEntry, type Tune } from '../catalog';
 import { showRoulette, openPedia } from '../roulette';
 import { Extra3D, softSprite, flameSprite } from './extra3d';
-import { lavaMaterial, volcanoGeometry, type Emitter, type Environment } from '../../../3d/gfx';
+import { lavaMaterial, volcanoGeometry, wetState, woodTex, type Emitter, type Environment, type WetState } from '../../../3d/gfx';
 import { Env3D, boxUV, biomeOf, facadeTex } from './env3d';
 import { Kit, type KBox, type Rig } from '../../../3d/break';
 import { buildCidade, type Cidade } from './cidade';
@@ -69,21 +69,25 @@ export type FluidKind = 'water' | 'lava' | 'goo' | 'snow';
  * Perfil da frente da onda, de trás para a frente: [x à frente da linha (m), altura, espuma/calor].
  * Altura ≥ 0: fração da crista acima do nível do fluido; < 0: −(fração da altura total a partir do chão).
  */
-const FRONT_NP = 13;
+const FRONT_NP = 16;
+/** x em metros para uma onda de ~4,5 m (a partir da crista o x escala com a altura da onda) */
 const FRONT_WATER: [number, number, number][] = [
   [-9.0, 0.0, 0.0],
   [-6.0, 0.12, 0.0],
-  [-3.6, 0.42, 0.08],
-  [-2.0, 0.8, 0.3],
-  [-0.9, 1.0, 0.75], // crista
-  [0.1, 0.98, 1.0], // lábio
-  [0.75, 0.8, 1.0], // ponta do lábio (pende para a frente)
-  [0.55, -0.74, 0.3], // por baixo do lábio: face côncava
-  [0.4, -0.5, 0.1],
-  [0.6, -0.26, 0.15],
-  [1.2, -0.09, 0.85],
-  [2.3, -0.02, 1.0], // espuma no pé
-  [3.8, -0.001, 0.7],
+  [-3.6, 0.45, 0.05],
+  [-1.8, 0.85, 0.25],
+  [-0.5, 1.0, 0.7], // crista
+  [0.7, 0.96, 1.0], // lábio saindo para a frente
+  [1.7, -0.86, 1.0], // lábio curvando para baixo
+  [2.15, -0.64, 1.0], // ponta do lábio: lâmina que cai
+  [1.85, -0.6, 0.55], // por baixo do lábio
+  [0.9, -0.72, 0.12], // teto do tubo
+  [0.15, -0.48, 0.04], // fundo do tubo (face côncava)
+  [0.5, -0.26, 0.1],
+  [1.5, -0.1, 0.6], // pé da face
+  [2.8, -0.15, 1.0], // rolo de espuma (ferve)
+  [4.4, -0.05, 1.0], // espuma se espalhando
+  [6.6, -0.001, 0.85], // lâmina que corre no chão
 ];
 /** lava, neve, gosma: frente grossa que embarriga e rola, sem lábio */
 const FRONT_THICK: [number, number, number][] = [
@@ -93,14 +97,24 @@ const FRONT_THICK: [number, number, number][] = [
   [-1.6, 0.85, 0.12],
   [-0.6, 1.0, 0.0],
   [0.2, 0.9, 0.08],
+  [0.6, -0.88, 0.1],
   [0.75, -0.72, 0.18],
   [1.05, -0.5, 0.3],
+  [1.1, -0.4, 0.38],
   [1.1, -0.3, 0.45],
   [1.0, -0.14, 0.6], // pé incandescente
+  [0.95, -0.09, 0.6],
   [0.9, -0.05, 0.6],
   [0.85, -0.01, 0.5],
   [0.8, -0.001, 0.3],
 ];
+
+const FLOT_ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _fM = new THREE.Matrix4();
+const _fQ = new THREE.Quaternion();
+const _fE = new THREE.Euler();
+const _fP = new THREE.Vector3();
+const _fS = new THREE.Vector3();
 
 export interface Box {
   x0: number;
@@ -514,9 +528,16 @@ export class Disaster3D implements MiniGameHandle {
   lavaLight: THREE.PointLight | null = null;
   /** a superfície do jogo saiu de cena: o mar do gfx é a água (enchente parada / depois da onda) */
   topOff = false;
+  /** marca de molhado/lama que a água deixa: aplique nos materiais com `wetMark(mat, jogo.wet)` */
+  readonly wet: WetState = wetState();
+  /** destroços boiando na água que entrou (tábua, caixote, tronco, porta) */
+  private flot!: THREE.InstancedMesh;
+  private flotIt: { x: number; y: number; z: number; vx: number; vz: number; rot: number; spin: number; tilt: number; sx: number; sy: number; sz: number; ph: number; at: number; on: boolean }[] = [];
+  private flotKey = '';
   volcTop = new THREE.Vector3();
   volcGfx: Environment | null = null;
   volcSmoke: Emitter | null = null;
+  volcPlume: Emitter | null = null;
   volcEmber: Emitter | null = null;
   // câmera: 1ª pessoa por padrão; botão no topo alterna 1ª → 3ª atrás → 3ª de frente (src/3d/camview.ts)
   yaw = Math.PI;
@@ -733,6 +754,25 @@ export class Disaster3D implements MiniGameHandle {
     this.fluidTop.renderOrder = 2;
     this.fluidTop.visible = false;
     this.scene.add(this.fluidTop);
+    {
+      const n = [14, 20, 28, 34][this.tier];
+      const fm = new THREE.MeshStandardMaterial({ map: woodTex(128, 2).map, roughness: 0.82 });
+      this.flot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fm, n);
+      this.flot.frustumCulled = false;
+      this.flot.castShadow = this.tier >= 2;
+      this.flot.visible = false;
+      const cols = [0x8a6a44, 0x6e5234, 0xa98a5c, 0x5c4630, 0x9a7a52, 0x3f6f9a, 0xa8483a, 0xc9b78a];
+      const shapes: [number, number, number][] = [[2.3, 0.07, 0.24], [0.62, 0.6, 0.62], [1.7, 0.2, 0.2], [0.95, 0.08, 1.95], [1.4, 0.06, 0.2], [0.5, 0.72, 0.5], [2.8, 0.26, 0.26], [0.9, 0.45, 0.6]];
+      const c = new THREE.Color();
+      for (let i = 0; i < n; i++) {
+        const sh = shapes[i % shapes.length];
+        const k = 0.8 + ((i * 7) % 5) * 0.1;
+        this.flotIt.push({ x: 0, y: -50, z: 0, vx: 0, vz: 0, rot: i * 1.7, spin: 0, tilt: 0, sx: sh[0] * k, sy: sh[1], sz: sh[2] * k, ph: i * 2.4, at: 0, on: false });
+        this.flot.setColorAt(i, c.setHex(i % shapes.length === 1 && i % 3 === 0 ? cols[5 + (i % 3)] : cols[i % 5]));
+        this.flot.setMatrixAt(i, FLOT_ZERO);
+      }
+      this.scene.add(this.flot);
+    }
     this.sea = new THREE.Mesh(new THREE.CircleGeometry(320, 40), new THREE.MeshStandardMaterial({ color: 0x1f6fb8, roughness: 0.5 }));
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.position.y = -0.9;
@@ -1595,6 +1635,10 @@ export class Disaster3D implements MiniGameHandle {
     this.fluidMesh.visible = false;
     this.baseMesh.visible = false;
     this.env.floodY = -99;
+    this.flotKey = '';
+    for (const it of this.flotIt) it.on = false;
+    this.flot.visible = false;
+    this.wet.reset();
     this.quake = 0;
     this.wind = 0;
     this.tornado.on = false;
@@ -3680,19 +3724,36 @@ export class Disaster3D implements MiniGameHandle {
       const xo = (0.6 * Math.sin(wz * 0.13 + t * 0.6 * sp) + 0.3 * Math.sin(wz * 0.41 - t * 1.1 * sp)) * (thick ? 1.6 : 1) + lobe * 2.4;
       const top = lv + cH;
       const fade = Math.max(gone, Math.min(1, Math.max(0, (Math.abs(wz) / LZ - 0.36) / 0.13)));
+      // água: a onda quebra por trechos (lábio mais adiantado aqui, mais atrasado ali) e o x do perfil
+      // acompanha a altura; o rolo de espuma ferve e a lâmina do chão avança em línguas
+      const S = thick ? 1 : Math.min(1.5, Math.max(0.5, (top - gy) / 4.5));
+      const brk = thick ? 1 : 0.8 + 0.3 * Math.sin(wz * 0.12 + t * 0.45) + 0.16 * Math.sin(wz * 0.37 - t * 0.8 + 2.0);
+      const boil = 0.5 + 0.3 * Math.sin(wz * 1.9 + t * 6.1) + 0.2 * Math.sin(wz * 3.3 - t * 4.2);
+      const run = 0.55 + 0.45 * Math.abs(Math.sin(wz * 0.33 + 0.7 * Math.sin(wz * 0.11 + t * 0.3) + t * 0.5)) + 0.25 * Math.sin(wz * 1.1 - t * 1.4);
       for (let k = 0; k < NP; k++) {
         const o = (z * NP + k) * 3;
         const q = P[k];
         // q = [x à frente, fração da crista acima do nível (ou −fração da altura total até o chão), espuma]
-        const y = q[1] >= 0 ? lv + q[1] * cH : gy + -q[1] * (top - gy);
-        pa[o] = d * (q[0] + xo * (k > 1 ? 1 : k * 0.5));
+        let qx = q[0];
+        let qy = q[1];
+        if (!thick && k >= 4) {
+          qx *= S;
+          if (k >= 5 && k <= 9) qx *= brk;
+          // lábio mais lançado cai mais
+          if (k === 7 || k === 8) qy = Math.min(-0.3, qy + 0.22 * (brk - 0.8));
+          if (k === 13) qy *= 0.55 + 0.9 * boil;
+          if (k === 14) qy *= 0.5 + boil;
+          if (k >= 14) qx += (k === 15 ? 3.2 : 1.4) * S * (run - 0.55);
+        }
+        const y = qy >= 0 ? lv + qy * cH : gy + -qy * (top - gy);
+        pa[o] = d * (qx + xo * (k > 1 ? 1 : k * 0.5));
         pa[o + 1] = k === NP - 1 ? gy - 0.08 : y;
         pa[o + 2] = wz;
         // espuma (água) / calor (lava) com estrias que correm pela face
         const streak = 0.75 + 0.25 * Math.sin(wz * 2.3 + k * 1.7 - t * 5 * sp);
-        ca[o] = Math.min(1, q[2] * streak);
+        ca[o] = Math.min(1, q[2] * (!thick && k >= 12 ? 1 : streak));
         // o dorso de trás some na superfície (que tem o próprio dorso): duas águas empilhadas viram um remendo claro
-        ca[o + 1] = Math.max(fade, k === 0 ? 0.999 : k === 1 ? 0.9 : k === 2 ? 0.5 : k === NP - 1 ? 1 : 0);
+        ca[o + 1] = Math.max(fade, k === 0 ? 0.999 : k === 1 ? 0.9 : k === 2 ? 0.5 : k === NP - 1 ? 1 : !thick && k === NP - 2 ? 0.2 : 0);
         // azul = altura na face (o shader do gfx pinta a parede d'água: fundo escuro, crista translúcida)
         ca[o + 2] = thick || k < 4 ? 0 : Math.min(1, Math.max(0.03, (pa[o + 1] - gy) / Math.max(0.2, top - gy)));
       }
@@ -3702,7 +3763,7 @@ export class Disaster3D implements MiniGameHandle {
     g.computeVertexNormals();
     // borrifo: só perto do jogador (o resto da frente está longe demais para ver gota)
     const fxp = this.env.gfx.particles;
-    this.sprayT += dt * (thick ? (lava ? 13 : 5) : 24) * (1 - gone) * this.q.particleBudget;
+    this.sprayT += dt * (thick ? (lava ? 13 : 5) : 34) * (1 - gone) * this.q.particleBudget;
     const me = this.me;
     const V = this.tmpV;
     while (this.sprayT >= 1) {
@@ -3718,14 +3779,20 @@ export class Disaster3D implements MiniGameHandle {
         else fxp.burst('fire', V, { count: 2, size: 0.8 });
       } else if (f.kind === 'water') {
         const r = Math.random();
-        if (r < 0.55) {
+        const S = Math.min(1.5, Math.max(0.5, (lv + crest - gy) / 4.5));
+        if (r < 0.3) {
           // crista: gotas lançadas para a frente e para cima
           V.set(x, lv + crest * (0.85 + Math.random() * 0.2), wz);
           fxp.burst('splash', V, { count: 4, speed: 1.1 + lv * 0.15, size: 1.4, dir: { x: d * 0.8, y: 0.6, z: 0 }, dirK: 0.6, vel: { x: d * f.speed, y: 0, z: 0 } });
+        } else if (r < 0.62) {
+          // onde o lábio bate: explosão de respingo e névoa branca
+          V.set(f.front + d * (2.2 + Math.random() * 1.2) * S, gy + 0.35 + Math.random() * 0.5, wz);
+          fxp.burst('splash', V, { count: 6, speed: 1.3 + lv * 0.2, size: 1.7, radius: 0.5, dir: { x: d * 0.5, y: 1, z: 0 }, dirK: 0.55, vel: { x: d * f.speed, y: 1.2, z: 0 } });
+          fxp.burst('steam', V, { count: 2, size: 2.2, life: 1.1, vel: { x: d * f.speed * 0.85, y: 0.8, z: 0 } });
         } else {
           // pé da onda: nuvem de espuma rolando
-          V.set(f.front + d * (1.0 + Math.random() * 1.6), gy + 0.25, wz);
-          fxp.burst('foam', V, { count: 3, size: 1.5, speed: 0.9, life: 0.9, vel: { x: d * f.speed * 0.9, y: 0.5, z: 0 } });
+          V.set(f.front + d * (2.4 + Math.random() * 2.6) * S, gy + 0.3, wz);
+          fxp.burst('foam', V, { count: 4, size: 1.9, speed: 1.0, life: 1.0, radius: 0.5, vel: { x: d * f.speed * 0.95, y: 0.5, z: 0 } });
           // sujeira que a onda arranca do chão (galho, terra)
           if (Math.random() < 0.25) fxp.burst('debris', V, { count: 2, speed: 0.5, color: 0x5a4632, vel: { x: d * f.speed * 0.8, y: 2.2, z: 0 } });
         }
@@ -3736,13 +3803,125 @@ export class Disaster3D implements MiniGameHandle {
     }
   }
 
+  /** altura da água em x (onda, lâmina que ficou, enchente, mar que subiu); −99 = seco */
+  waterSurfAt(x: number): number {
+    const f = this.fluid;
+    let surf = this.env.floodY > -50 ? this.env.floodY : -99;
+    if (f && f.kind === 'water' && this.fluidMesh.visible) {
+      const lv = Math.max(0.02, f.level);
+      if (f.dir) {
+        const df = (f.front - x) * f.dir;
+        if (df > 1.2) surf = Math.max(surf, lv + Math.min(3.4, 1 + 0.8 * lv) * Math.exp(-(df - 1.2) / 2.6) * 0.9);
+        else if (df > -2.4) surf = Math.max(surf, lv * 0.8);
+        else if (f.base > 0.05) surf = Math.max(surf, f.base);
+      } else surf = Math.max(surf, lv);
+    }
+    return surf;
+  }
+
+  /** o que a água faz além da superfície: vista de dentro, lodo e correnteza, destroços, marca de molhado */
+  waterLife(dt: number): void {
+    const fl = this.fluid;
+    // só água de verdade (lava, neve e gosma têm o próprio visual)
+    const f = fl && fl.kind === 'water' && this.fluidMesh.visible ? fl : null;
+    const cam = this.camera.position;
+    const env = this.env;
+    // lodo e correnteza na superfície: onda = barrenta e corrida; enchente parada = turva e lenta
+    env.turbid += ((f ? (f.dir ? 0.85 : 0.5) : 0) - env.turbid) * Math.min(1, dt * 1.5);
+    if (f) env.drift.set(f.dir || 0.7, f.dir ? 0 : 0.7, f.dir ? 1 : 0.3);
+    // de dentro d'água: volume turvo, bolhas e sujeira (não um borrão branco)
+    const depth = this.waterSurfAt(cam.x) - cam.y;
+    const wave = !!f && !!f.dir;
+    env.under?.setLook(wave ? '#171d10' : '#10241c', wave ? '#8a8e58' : '#5f9a84');
+    env.under?.update(dt, this.camera, depth, { flowX: f ? f.dir * f.speed : 0.4, flowZ: 0 });
+    // marca de molhado nas paredes: sobe com a água, fica quando ela baixa, seca devagar
+    if (f) {
+      const lv = Math.max(0.02, f.level);
+      if (f.dir) this.wet.front(lv + 0.35, f.front, f.dir);
+      else this.wet.level(lv + 0.12);
+    } else this.wet.dry(dt);
+    // destroços: a onda solta um por vez conforme avança; boiam, correm, encalham quando a água baixa
+    const it = this.flotIt;
+    const key = f ? `${f.dir}` : '';
+    if (f && key !== this.flotKey) {
+      this.flotKey = key;
+      for (let i = 0; i < it.length; i++) {
+        const q = it[i];
+        if (q.on) continue;
+        q.at = f.dir ? (-ISLAND_R + 4 + ((i * 37) % 100) * 0.01 * (ISLAND_R * 2 - 8)) * f.dir : 0;
+        q.z = (((i * 53) % 100) * 0.01 - 0.5) * ISLAND_R * 1.7;
+        q.x = f.dir ? 0 : (((i * 29) % 100) * 0.01 - 0.5) * ISLAND_R * 1.7;
+        q.y = -50;
+      }
+    }
+    let any = false;
+    for (let i = 0; i < it.length; i++) {
+      const q = it[i];
+      if (f && !q.on && this.flotKey) {
+        if (f.dir ? (f.front - q.at) * f.dir > 3 : f.level > 0.35) {
+          q.on = true;
+          if (f.dir) {
+            q.x = f.front - f.dir * 3;
+            q.vx = f.dir * f.speed * 0.8;
+          }
+          q.vz = Math.sin(i * 3.3) * 0.5;
+          q.spin = Math.sin(i * 1.9) * 0.9;
+        }
+      }
+      if (!q.on) {
+        this.flot.setMatrixAt(i, FLOT_ZERO);
+        continue;
+      }
+      any = true;
+      const surf = this.waterSurfAt(q.x);
+      const gy = env.hAt(q.x, q.z);
+      const afloat = surf > gy + 0.1;
+      if (afloat) {
+        // corre com a água e vai perdendo embalo até a deriva lenta
+        const want = f && f.dir ? f.dir * 0.7 : 0.15;
+        q.vx += (want - q.vx) * Math.min(1, dt * 0.35);
+        q.x += q.vx * dt;
+        q.z += q.vz * dt;
+        q.rot += q.spin * dt * Math.min(1, Math.abs(q.vx) * 0.25 + 0.15);
+        // não atravessa casa: escorrega pelo lado mais perto
+        for (const b of this.statics) {
+          if (b.ground || b.oneWay || b.y1 < surf - 0.2 || b.y0 > surf + 0.4) continue;
+          if (q.x > b.x0 - 0.5 && q.x < b.x1 + 0.5 && q.z > b.z0 - 0.5 && q.z < b.z1 + 0.5) {
+            if (q.z - b.z0 < b.z1 - q.z) q.z = b.z0 - 0.5;
+            else q.z = b.z1 + 0.5;
+            q.vx *= 0.6;
+          }
+        }
+        const bob = Math.sin(this.time * 1.7 + q.ph) * 0.06;
+        const want_y = surf - q.sy * 0.22 + bob;
+        q.y = q.y < gy - 1 ? want_y : q.y + (want_y - q.y) * Math.min(1, dt * 6);
+        q.tilt = Math.sin(this.time * 1.3 + q.ph) * 0.12;
+      } else {
+        // encalhado no chão, torto
+        q.vx = 0;
+        q.y += (gy + q.sy * 0.5 - q.y) * Math.min(1, dt * 4);
+        q.tilt += (0.05 * Math.sin(q.ph * 3) - q.tilt) * Math.min(1, dt * 3);
+      }
+      _fE.set(q.tilt, q.rot, q.tilt * 0.6);
+      _fQ.setFromEuler(_fE);
+      _fP.set(q.x, q.y, q.z);
+      _fS.set(q.sx, q.sy, q.sz);
+      _fM.compose(_fP, _fQ, _fS);
+      this.flot.setMatrixAt(i, _fM);
+    }
+    this.flot.visible = any;
+    if (any) this.flot.instanceMatrix.needsUpdate = true;
+  }
+
   /** fumaça, brasas e brilho da cratera (os emissores são do gfx atual: refeitos quando o nível muda) */
   volcFx(): void {
     const g = this.env.gfx;
     if (!g) return;
     if (this.volcGfx !== g) {
       this.volcGfx = g;
-      this.volcSmoke = g.particles.emitter('smoke', { rate: 4, size: 6, life: 2.6, speed: 1.7, radius: 2.2, color: 0x5a5050, dir: { x: 0, y: 1, z: 0 }, dirK: 0.6 });
+      // coluna que sobe rápido da cratera + pluma larga e lenta lá em cima (a coluna tem de passar da nuvem baixa)
+      this.volcSmoke = g.particles.emitter('smoke', { rate: 4, size: 7, life: 3.4, speed: 3.4, radius: 2.4, color: 0x5a5050, dir: { x: 0, y: 1, z: 0 }, dirK: 0.8 });
+      this.volcPlume = g.particles.emitter('smoke', { rate: 0, size: 15, life: 5.5, speed: 1.3, radius: 4.5, color: 0x6a6262, dir: { x: 0.35, y: 1, z: 0.1 }, dirK: 0.5 });
       this.volcEmber = g.particles.emitter('ember', { rate: 0, size: 3.2, speed: 3.2, life: 1.2, radius: 1.8, dir: { x: 0, y: 1, z: 0 }, dirK: 0.7 });
     }
     const on = this.volcano.visible;
@@ -3752,6 +3931,11 @@ export class Disaster3D implements MiniGameHandle {
     sm.on = on;
     sm.rate = act ? 11 : 3.5;
     sm.pos.copy(this.volcTop);
+    const pl = this.volcPlume!;
+    pl.on = on;
+    pl.rate = act ? 3.2 : 1;
+    pl.pos.copy(this.volcTop);
+    pl.pos.y += 11;
     em.on = act;
     em.rate = act ? 14 : 0;
     em.pos.copy(this.volcTop);
@@ -3767,6 +3951,8 @@ export class Disaster3D implements MiniGameHandle {
         const mz = this.me?.pos.z ?? 0;
         if (f.dir) ll.position.set(f.front - f.dir * 1.2, Math.max(0, f.base) + f.level + 1.3, mz);
         else ll.position.set(this.me?.pos.x ?? 0, f.level + 1.6, mz);
+        // ar tremendo em cima da frente de lava (o pós só aplica no Alto)
+        this.env.gfx.post.heat(f.dir ? f.front : (this.me?.pos.x ?? 0), Math.max(0, f.base) + f.level + 0.6, mz, 7, 0.75);
       }
     }
   }
@@ -3817,6 +4003,7 @@ export class Disaster3D implements MiniGameHandle {
       col.needsUpdate = true;
     }
     if (f && f.dir && this.fluidMesh.visible) this.waveFront(dt, f);
+    this.waterLife(dt);
     // mar perto da ilha (antigo: agora o mar da Jangada)
     if (this.sea2.visible) {
       const pos = this.sea2.geometry.getAttribute('position') as THREE.BufferAttribute;

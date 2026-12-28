@@ -1,4 +1,4 @@
-Chaves: 11884 (9702 de t()/HTML + 2182 de dados: bichinhos/temporadas/skins/rastros/músicas/passes/peças)
+Chaves: 11878 (9696 de t()/HTML + 2182 de dados: bichinhos/temporadas/skins/rastros/músicas/passes/peças)
 
 == Conflitos (mesma chave, textos diferentes): 0
 
@@ -46,25 +46,25 @@ Chaves: 11884 (9702 de t()/HTML + 2182 de dados: bichinhos/temporadas/skins/rast
   src/pass/music/index.ts:346  t("mpass.${r.id}", r.name)
 
 == Por idioma (faltando obrigatórias / faltando dados opcionais / órfãs / problemas)
-  en: 7 / 1120 / 240 / 0
+  en: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  es: 7 / 1120 / 240 / 0
+  es: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  de: 7 / 1120 / 240 / 0
+  de: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  fr: 7 / 1120 / 240 / 0
+  fr: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  it: 7 / 1120 / 240 / 0
+  it: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  ja: 7 / 1120 / 240 / 0
+  ja: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  ko: 7 / 1120 / 240 / 0
+  ko: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  ru: 7 / 1120 / 240 / 0
+  ru: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  tr: 7 / 1120 / 240 / 0
+  tr: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  id: 7 / 1120 / 240 / 0
+  id: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …
-  zh: 7 / 1120 / 240 / 0
+  zh: 7 / 1120 / 241 / 0
       órfãs: ano.back, ano.exit, ano.modes.pick, ano.nightLocked, caca.gps.denied, cavafala.help, cavafala.listening, cavafala.menu.noVoice, cavafala.menu.sub, cavafala.menu.town, cavafala.net.callFail, cavafala.net.callOne, cavafala.net.called, cavafala.net.create, cavafala.net.createGo, cavafala.net.invited, cavafala.net.joinHint, cavafala.net.joinTitle, cavafala.net.loading, cavafala.net.noFriends, cavafala.net.noneOnline, cavafala.obj.restore, cavafala.opt.diff, cavafala.opt.match, cavafala.type.maybe, cavafala.voice.maybe, cavafala.voice.nothing, cavafala.voice.perm, cavafala.voice.unknown, cin.home.local …

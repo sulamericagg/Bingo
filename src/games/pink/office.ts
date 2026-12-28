@@ -132,7 +132,7 @@ export class Office {
         <div class="pk-stat">${ic('card', 26)}<span>${esc(t('pink.bank.acc', 'Conta da loja'))}<b>${esc(money(s.money))}</b></span></div>
         <div class="pk-stat">${ic('register', 26)}<span>${esc(t('pink.bank.till', 'No caixa da loja'))}<b>${esc(money(drawerTotal(s.till) / 100))}</b></span></div>
         <div class="pk-stat">${ic('cash', 26)}<span>${esc(t('pink.of.today', 'Vendas hoje'))}<b>${esc(money(sh.day.rev))}</b></span></div>
-        <div class="pk-stat">${ic('up', 26)}<span>${esc(t('pink.of.week', 'Lucro 7 dias'))}<b style="color:${prof7 >= 0 ? '#2fa35a' : '#e8336f'}">${esc(money(prof7))}</b></span></div>
+        <div class="pk-stat">${ic('up', 26)}<span>${esc(t('pink.of.week', 'Lucro 7 dias'))}<b style="color:${prof7 >= 0 ? '#2fa35a' : 'var(--ke8336f)'}">${esc(money(prof7))}</b></span></div>
       </div>
       <canvas class="pk-chart" width="600" height="120"></canvas>
       <div class="pk-of-rows">
