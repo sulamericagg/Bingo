@@ -326,6 +326,7 @@ class TuboGame implements MiniGameHandle {
     void this.cena.prepara().then(() => (this.pronta = true));
   }
   private pronta = false;
+  private conta = 0;
 
   private applyQuality(tier: Tier, s: QualitySettings): void {
     this.q = s;
@@ -342,6 +343,11 @@ class TuboGame implements MiniGameHandle {
     this.trocaTier = null;
     this.cena.solta();
     this.montaCena();
+  }
+
+  private foca(): void {
+    const j = this.mode === 'ready' ? this.el.querySelector('.sm .sm-stage')?.getBoundingClientRect() : null;
+    this.cena.foco = j && j.width > 40 && j.height > 40 ? { x: j.left + j.width / 2, y: j.top + j.height * 0.42 } : null;
   }
 
   private resize(): void {
@@ -815,6 +821,7 @@ class TuboGame implements MiniGameHandle {
     q.treme = this.treme;
     q.parado = parado || this.mode === 'over';
     this.cena.desenha(q, parado ? 0 : Math.min(0.1, frameMs / 1000));
+    if (this.mode === 'ready' ? this.conta++ % 6 === 0 : this.cena.foco) this.foca();
     this.syncHud();
     const work = performance.now() - t0;
     if (this.medida && !parado) {

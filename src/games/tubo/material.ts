@@ -74,15 +74,25 @@ float janela(vec2 p){
 }
 vec3 ceu(vec3 d){
   float y = max(d.y, 0.0);
-  vec3 c = mix(uHor, uAlto, pow(y, 0.55));
+  vec3 c = mix(uHor, uAlto, pow(min(1.0, y * 1.7), 0.5));
   float sd = max(dot(d, uSolW), 0.0);
-  vec2 cu = d.xz / (y + 0.16) * 0.09 + vec2(uT * 0.0015, 0.0);
+  vec2 cu = d.xz / (y + 0.2) * 0.1 + vec2(uT * 0.0015, 0.0);
   float n = texture2D(uN, cu).b * 0.62 + texture2D(uN, cu * 2.7 + 0.3).b * 0.38;
-  float nu = smoothstep(0.47, 0.72, n) * smoothstep(0.02, 0.22, d.y);
-  c = mix(c, mix(uHor * 0.82, vec3(1.0), smoothstep(0.5, 0.85, n)) * 1.12, nu * 0.92);
-  c += uSolC * (pow(sd, 700.0) * 8.0 + pow(sd, 24.0) * 0.45);
-  vec3 m = mix(uHor, uMar, clamp(-d.y * 5.0, 0.0, 1.0));
-  return mix(m, c, smoothstep(-0.015, 0.015, d.y));
+  float nu = smoothstep(0.53, 0.68, n) * smoothstep(0.03, 0.2, d.y);
+  c = mix(c, mix(uAlto * 0.35 + uHor * 0.42, vec3(0.86), smoothstep(0.55, 0.74, n)), nu * 0.9);
+  c += uSolC * (pow(sd, 900.0) * 5.0 + pow(sd, 40.0) * 0.16);
+  /* mar com faixas de vento e ilhas no horizonte */
+  float fd = clamp(-d.y * 4.0, 0.0, 1.0);
+  vec2 mu = d.xz / (0.06 - min(d.y, 0.0)) * 0.11;
+  vec3 m = mix(mix(uMar, uHor, 0.45), uMar * 0.62, sqrt(fd));
+  m += uHor * 0.2 * smoothstep(0.56, 0.7, texture2D(uN, mu + uT * 0.004).b) * smoothstep(0.03, 0.2, fd);
+  c = mix(m, c, smoothstep(-0.006, 0.006, d.y));
+  float az = atan(d.x, -d.z);
+  float ih = 0.2 * smoothstep(0.42, 0.72, texture2D(uN, vec2(az * 0.29, 0.31)).b) + 0.018 * texture2D(uN, vec2(az * 1.7, 0.6)).b - 0.02;
+  float il = smoothstep(0.004, -0.004, d.y - ih) * smoothstep(-0.012, -0.006, d.y);
+  vec3 ic = mix(vec3(0.05, 0.22, 0.12), vec3(0.16, 0.36, 0.14), texture2D(uN, vec2(az * 2.3, d.y * 5.0)).b);
+  ic = mix(vec3(0.75, 0.62, 0.38), ic, smoothstep(0.0, 0.014, d.y));
+  return mix(c, mix(ic, uHor, 0.22), il);
 }
 #include <common>`;
 
@@ -97,7 +107,7 @@ float hx = fA / (2.0 * PIX) * 2.0 + fS / 24.0;
 float hf = fwidth(hx) * 1.5 + 0.002;
 float tri = abs(fract(hx) - 0.5) * 2.0;
 vec3 base = mix(vCA, vCB, smoothstep(0.5 - hf, 0.5 + hf, tri));
-base = mix(base, vec3(0.96), 0.85 * (1.0 - smoothstep(0.03, 0.03 + hf * 2.0, abs(tri - 0.5))));
+base = mix(base, vec3(0.88), 0.8 * (1.0 - smoothstep(0.03, 0.03 + hf * 2.0, abs(tri - 0.5))));
 vec4 nz = texture2D(uN, vec2(fA / (2.0 * PIX) * 6.0, fS / 4.0));
 base *= 0.93 + nz.b * 0.14;
 /* água correndo no fundo */
@@ -105,9 +115,10 @@ vec4 ag = texture2D(uN, vec2(fA / (2.0 * PIX) * 5.0, fS / 12.0 - uT * 0.75));
 vec4 ag2 = texture2D(uN, vec2(fA / (2.0 * PIX) * 9.0 + 0.37, fS / 8.0 - uT * 1.1));
 float beira = abs(fA) - 0.62 - (ag.b - 0.5) * 0.34;
 molhado = 1.0 - smoothstep(-0.03, 0.03, beira);
-float espuma = molhado * (smoothstep(-0.16, 0.0, beira) * smoothstep(0.35, 0.75, ag2.a + 0.15) + smoothstep(0.66, 0.86, ag.a * 0.6 + ag2.b * 0.5) * 0.7);
-base = mix(base, mix(base * vec3(0.42, 0.78, 0.92), vec3(0.32, 0.74, 0.88), 0.42), molhado * 0.85);
-base = mix(base, vec3(0.95, 0.99, 1.0), clamp(espuma, 0.0, 1.0) * 0.8);
+float espuma = molhado * (smoothstep(-0.13, 0.0, beira) * smoothstep(0.52, 0.85, ag2.a + 0.08) * 0.95 + smoothstep(0.8, 0.95, ag.a * 0.6 + ag2.b * 0.5) * 0.5);
+base = mix(base, mix(base * vec3(0.25, 0.66, 0.85), vec3(0.0, 0.2, 0.42), 0.72) * (0.8 + 0.4 * ag2.b), molhado * 0.96);
+base = mix(base, vec3(0.72, 0.86, 0.92), clamp(espuma, 0.0, 1.0) * 0.6);
+brilho += vec3(0.0, 0.055, 0.12) * molhado * (1.0 - espuma * 0.6);
 liso = mix(liso, 0.07 + espuma * 0.4, molhado);
 /* anéis à frente: encontro da parede com o tubo e setas verdes até o caminho livre */
 float oc = 1.0;
@@ -121,12 +132,10 @@ for (int i = 0; i < 3; i++) {
   float ff = clamp(fwidth(q) * 0.35, 0.01, 0.3);
   float seta = smoothstep(0.16 - ff, 0.16 + ff, fase) * (1.0 - smoothstep(0.56 - ff, 0.56 + ff, fase));
   float vis = g.w * dentro * smoothstep(0.8, 2.0, q) * (1.0 - smoothstep(15.0, 19.0, q));
-  base = mix(base, vec3(0.03, 0.62, 0.2), seta * vis);
-  brilho += vec3(0.02, 0.62, 0.17) * seta * vis;
-  base = mix(base, vec3(1.0), vis * smoothstep(0.62, 0.66, fase) * (1.0 - smoothstep(0.72, 0.76, fase)) * 0.7);
+  base = mix(base, vec3(0.0, 0.26, 0.05), seta * vis);
+  brilho += vec3(0.0, 0.15, 0.025) * seta * vis;
+  base = mix(base, vec3(0.85), vis * smoothstep(0.62, 0.66, fase) * (1.0 - smoothstep(0.72, 0.76, fase)) * 0.7);
 }
-/* sombra de contato do Bloop */
-{ vec2 h = vec2(volta(fA - uH.x) * RT, (fS - uH.y) * 0.9); oc *= 1.0 - uH.z * (1.0 - smoothstep(0.25, 1.5, length(h))); }
 /* luz do sol que entrou pela janela e bateu deste lado */
 vec2 pr = vec2(sin(fA), -cos(fA)) * RT;
 float lk = max(dot(uSolL.xy, uSolL.xy), 0.02);
@@ -139,7 +148,7 @@ float jd = janela(vec2(fA, fS));
 float jf = fwidth(jd) + 0.002;
 float moldura = 1.0 - smoothstep(0.3 - jf, 0.3 + jf, jd);
 float vidro = 1.0 - smoothstep(-jf, jf, jd);
-base = mix(base, vec3(0.93, 0.95, 0.97), moldura);
+base = mix(base, vec3(0.8, 0.84, 0.88), moldura);
 liso = mix(liso, 0.3, moldura);
 oc *= 1.0 - 0.35 * (1.0 - vidro) * (1.0 - smoothstep(0.3, 0.62, jd)) * smoothstep(0.24, 0.32, jd);
 if (vidro > 0.003) {
@@ -155,13 +164,15 @@ if (vidro > 0.003) {
   fora = mix(lado * mix(uHor, vec3(1.0), 0.5), fora, v2);
   /* reflexo inclinado do vidro */
   float rf = smoothstep(0.52, 0.56, fract((fA * RT + fS) / 7.0)) * (1.0 - smoothstep(0.7, 0.74, fract((fA * RT + fS) / 7.0)));
-  fora += vec3(0.05) * rf * v2;
+  fora += vec3(0.035) * rf * v2;
   #endif
   brilho = mix(brilho, fora, bv);
   base *= 1.0 - bv;
   liso = mix(liso, 0.06, bv);
   mancha *= 1.0 - bv;
 }
+/* sombra de contato do Bloop */
+{ vec2 h = vec2(volta(fA - uH.x) * RT, (fS - uH.y) * 0.9); float so = 1.0 - uH.z * (1.0 - smoothstep(0.55, 1.55, length(h))); base *= so; brilho *= so; }
 diffuseColor.rgb = base;`;
 
 const FS_NORMAL = /* glsl */ `
@@ -182,8 +193,10 @@ const FS_NORMAL = /* glsl */ `
 const FS_LUZ = /* glsl */ `
 #include <lights_fragment_end>
 /* a luz direta só existe onde o sol passou por uma janela */
-reflectedLight.directDiffuse = uSolC * (ndl * mancha * 1.05) * material.diffuseColor;
+reflectedLight.directDiffuse = uSolC * (ndl * mancha * 0.42) * material.diffuseColor;
 reflectedLight.directSpecular *= 0.0;
+/* visto de raspão o plástico viraria espelho branco: o reflexo fica só como um lustro */
+reflectedLight.indirectSpecular *= 0.22 + 0.3 * vidro;
 reflectedLight.indirectDiffuse *= oc;
 /* claridade das janelas e da cor do tubo rebatida */
 reflectedLight.indirectDiffuse += material.diffuseColor * uRef * (0.55 + 0.45 * smoothstep(9.0, 0.0, jd)) * oc;`;
@@ -220,7 +233,7 @@ export function materialDoTubo(tier: Tier): { mat: THREE.Material; u: TuboUnifor
     uH: { value: new THREE.Vector4() },
   };
   u.uN.value.anisotropy = [1, 2, 4, 8][tier];
-  const mat = rico ? new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0, envMapIntensity: 0.5 }) : new THREE.MeshLambertMaterial();
+  const mat = rico ? new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0, envMapIntensity: 0.34 }) : new THREE.MeshLambertMaterial();
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.defines = { ...(sh.defines ?? {}), RICO: rico ? 1 : 0 };

@@ -10,7 +10,7 @@ import { gfxQ } from '../../3d/gfx/quality';
 import { Caminho, novoQuadro } from './caminho';
 import { Esteira } from './malha';
 import { materialDoTubo, PERIODO, type TuboUniforms } from './material';
-import { Descedor, geoArco, geoColar, geoMoeda, geoParede, type Mat } from './pecas';
+import { Descedor, geoArco, geoColar, geoMoeda, geoParede, matBolha, type Mat } from './pecas';
 import { ARCOS, CORPO, PAREDES, RAIO, volta, type Anel } from './regras';
 import { ZONES } from './zones';
 
@@ -71,7 +71,7 @@ export class Cena {
   private heroi: Descedor;
   private sol = new THREE.DirectionalLight('#fff', 2);
   private hemi = new THREE.HemisphereLight('#fff', '#888', 1);
-  private luzAtras = new THREE.DirectionalLight('#fff', 0.7);
+  private luzAtras = new THREE.DirectionalLight('#fff', 0.45);
   private vistas: VistaAnel[] = [];
   private geoP: THREE.BufferGeometry[] = [];
   private geoA: THREE.BufferGeometry[] = [];
@@ -82,6 +82,7 @@ export class Cena {
   private q2 = novoQuadro();
   private t = 0;
   private solOlho = 1;
+  foco: { x: number; y: number } | null = null;
   private W = 1;
   private H = 1;
   private cores = ZONES.map((z) => ({ a: new THREE.Color(z.a), b: new THREE.Color(z.b), alto: new THREE.Color(z.alto), hor: new THREE.Color(z.hor), mar: new THREE.Color(z.mar), luz: new THREE.Color(z.luz), sol: new THREE.Color(z.sol) }));
@@ -101,10 +102,10 @@ export class Cena {
     const comPost = tier >= 3;
     this.r = new THREE.WebGLRenderer({ canvas: tela, antialias: st.antialias && !comPost, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.r.toneMapping = THREE.ACESFilmicToneMapping;
-    this.r.toneMappingExposure = 1.08;
+    this.r.toneMappingExposure = 0.95;
     this.r.info.autoReset = true;
     const gq = gfxQ(tier);
-    if (comPost) this.post = new Post(this.r, gq, { bloom: 0.4, bloomThreshold: 1.6, motionBlur: 0, vignette: 0.2 });
+    if (comPost) this.post = new Post(this.r, gq, { bloom: 0.1, bloomThreshold: 2.6, motionBlur: 0, vignette: 0.26 });
     const rico = tier >= 2;
     const det = [0.6, 0.75, 1, 1.35][tier];
 
@@ -122,13 +123,13 @@ export class Cena {
     const tubo = new THREE.Mesh(this.esteira.geo, mat);
     tubo.frustumCulled = false;
     this.cena.add(tubo);
-    this.cena.fog = new THREE.Fog('#fff', 34, FRENTE - 6);
+    this.cena.fog = new THREE.Fog('#fff', 58, FRENTE - 6);
     this.cena.background = new THREE.Color('#fff');
     this.cena.add(this.sol, this.sol.target, this.hemi, this.luzAtras, this.luzAtras.target);
 
     const M: Mat = (o) => {
       const p = { color: o.cor ?? '#ffffff', vertexColors: !!o.vert, emissive: new THREE.Color(o.brilho ?? '#000000'), emissiveIntensity: o.forca ?? 1 };
-      const m = rico ? new THREE.MeshStandardMaterial({ ...p, roughness: o.liso ?? 0.4, metalness: o.metal ?? 0, envMapIntensity: 0.75 }) : new THREE.MeshLambertMaterial(p);
+      const m = rico ? new THREE.MeshStandardMaterial({ ...p, roughness: o.liso ?? 0.4, metalness: o.metal ?? 0, envMapIntensity: 0.55 }) : new THREE.MeshLambertMaterial(p);
       this.lixo.push(m);
       return m;
     };
@@ -163,10 +164,8 @@ export class Cena {
     this.pedacos.count = 0;
     for (let i = 0; i < NP; i++) this.pedacos.setColorAt(i, _c.set(i % 2 ? '#fff4f0' : '#e0142f'));
     this.cena.add(this.pedacos);
-    const mB = M({ cor: '#9fe0ff', liso: 0.04, brilho: '#2aa8f0', forca: 0.4 });
-    mB.transparent = true;
-    mB.opacity = 0.5;
-    mB.depthWrite = false;
+    const mB = matBolha(0.5);
+    this.lixo.push(mB);
     const gB = new THREE.SphereGeometry(0.62, 24, 16);
     const gE = new THREE.IcosahedronGeometry(0.26, 0);
     const mE = M({ cor: '#ffffff', liso: 0.2, brilho: '#6fd0ff', forca: 0.6 });
@@ -314,14 +313,14 @@ export class Cena {
     u.uAlto.value.copy(A.alto).lerp(B.alto, k);
     u.uHor.value.copy(A.hor).lerp(B.hor, k);
     u.uMar.value.copy(A.mar).lerp(B.mar, k);
-    u.uSolC.value.copy(A.sol).lerp(B.sol, k).multiplyScalar(3.3);
+    u.uSolC.value.copy(A.sol).lerp(B.sol, k).multiplyScalar(2.7);
     const fog = this.cena.fog as THREE.Fog;
     fog.color.copy(A.luz).lerp(B.luz, k);
     (this.cena.background as THREE.Color).copy(fog.color);
     u.uRef.value.copy(A.b).lerp(B.b, k).lerp(_c.set('#ffffff'), 0.55).multiplyScalar(this.tier >= 2 ? 0.2 : 0.3);
     this.hemi.color.copy(u.uHor.value).lerp(_c.set('#ffffff'), 0.6);
     this.hemi.groundColor.copy(A.b).lerp(B.b, k).multiplyScalar(0.55);
-    this.hemi.intensity = this.tier >= 2 ? 1.15 : 1.9;
+    this.hemi.intensity = this.tier >= 2 ? 0.95 : 1.75;
 
     // câmera: atrás do Bloop, do lado de dentro, girando com ele (o tubo inteiro parece rodar)
     const q = this.via.em(f.s, this.q);
@@ -341,6 +340,9 @@ export class Cena {
     }
     const base = 60 + Math.min(12, (f.vel - 12) * 0.6) + f.turbo * 7;
     this.cam.fov = larg >= 1 ? base : Math.min(92, (2 * Math.atan(Math.tan((base * Math.PI) / 360) / Math.max(0.55, larg * 1.1)) * 180) / Math.PI);
+    // no menu, o Bloop aparece no meio da janela da tela de início (e não atrás dos botões)
+    if (this.foco) this.cam.setViewOffset(this.W, this.H, this.W / 2 - this.foco.x, this.H / 2 - this.foco.y, this.W, this.H);
+    else if (this.cam.view) this.cam.clearViewOffset();
     this.cam.updateProjectionMatrix();
 
     // Bloop
@@ -353,14 +355,14 @@ export class Cena {
     h.anima(dt, this.t, f.tomba, f.vira, f.amassa, f.tonto);
     h.bolha.visible = f.escudo > 0;
     if (h.bolha.visible) h.bolha.scale.setScalar(f.escudo * (1 + Math.sin(this.t * 4) * 0.02));
-    u.uH.value.set(f.a, f.s - s0, 0.72 / (1 + f.salto * 1.5), 0);
+    u.uH.value.set(f.a, f.s - s0, 0.68 / (1 + f.salto * 1.5), 0);
 
     // sol: o Bloop clareia quando passa embaixo de uma janela
     const L = u.uSolL.value;
     const jan = this.claridade(f.s, f.a, L);
     this.solOlho += (jan - this.solOlho) * Math.min(1, dt * 9);
-    this.sol.color.copy(u.uSolC.value).multiplyScalar(1 / 3.3);
-    this.sol.intensity = 0.9 + 1.7 * this.solOlho;
+    this.sol.color.copy(u.uSolC.value).multiplyScalar(1 / 2.7);
+    this.sol.intensity = 0.7 + 1.5 * this.solOlho;
     _v.setFromMatrixPosition(this.raizHeroi.matrix);
     this.sol.target.position.copy(_v);
     this.sol.position.copy(_v).addScaledVector(w, 20);

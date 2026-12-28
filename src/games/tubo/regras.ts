@@ -12,7 +12,7 @@ export const CORPO = 0.8;
 /** larguras (rad) das paredes: poucas medidas, malhas prontas e reaproveitadas */
 export const PAREDES = [1.0, 1.6, 2.2, 2.9, 3.6, 4.3, 4.9];
 /** meia largura (rad) dos arcos verdes */
-export const ARCOS = [0.78, 0.62, 0.5];
+export const ARCOS = [0.7, 0.6, 0.5];
 export const ZONA = 12;
 /** arcos seguidos que ligam o Turbo, e quanto ele dura (s) */
 export const TURBO_EM = 5;
