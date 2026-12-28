@@ -29,11 +29,12 @@ import { icon } from '../../../ui/icons';
 import { DISASTERS, MAPS, mulberry, type DisasterId, type MapId, type Scenario } from '../scenarios';
 import { buildScenario, drawNext, entries, entryByKey, HAZARDS, loadPedia, markSeen, starsFor, type DzEntry, type Tune } from '../catalog';
 import { showRoulette, openPedia } from '../roulette';
-import { Extra3D, softSprite, flameSprite } from './extra3d';
+import { Extra3D, softSprite } from './extra3d';
 import { lavaMaterial, volcanoGeometry, wetState, woodTex, type Emitter, type Environment, type WetState } from '../../../3d/gfx';
 import { Env3D, boxUV, biomeOf, facadeTex } from './env3d';
 import { Kit, type KBox, type Rig } from '../../../3d/break';
 import { buildCidade, type Cidade } from './cidade';
+import { Fire } from '../../../3d/gfx/fire';
 import { buildVila } from './casas';
 import type { Nav } from './nav';
 import { Prefab } from './prefab';
@@ -573,7 +574,7 @@ export class Disaster3D implements MiniGameHandle {
   /** areia: rajada (direção no mundo), aviso, duração */
   gust = { a: 0, t: 0, next: 0, warned: false };
   /** fogo no chão (meteoros/bombas) */
-  fires: { on: boolean; x: number; y: number; z: number; r: number; t: number; mesh: THREE.Mesh }[] = [];
+  fires: { f?: Fire; on: boolean; x: number; y: number; z: number; r: number; t: number; mesh: THREE.Mesh }[] = [];
   /** moedas no meio do desastre (risco × recompensa) */
   coins: { on: boolean; x: number; y: number; z: number; t: number; mesh: THREE.Mesh }[] = [];
   held = 0;
@@ -917,19 +918,8 @@ export class Disaster3D implements MiniGameHandle {
       this.holes.push({ on: false, x: 0, z: 0, r: 1, warn: 0, grow: 0, life: 0, mesh: m });
     }
     for (let i = 0; i < 10; i++) {
-      // fogo: chamas em sprite (aditivas) + brilho no chão
+      // fogo do módulo comum (src/3d/gfx/fire), criado quando acende
       const m = new THREE.Group() as unknown as THREE.Mesh;
-      for (let k = 0; k < 5; k++) {
-        const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameSprite(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-        const a = (k / 5) * Math.PI * 2;
-        f.position.set(k ? Math.cos(a) * 0.55 : 0, 0.6, k ? Math.sin(a) * 0.55 : 0);
-        f.scale.set(0.9, 1.6, 1);
-        m.add(f);
-      }
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: 0xff7a2a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
-      glow.scale.set(3.2, 2, 1);
-      glow.position.y = 0.4;
-      m.add(glow);
       m.visible = false;
       this.scene.add(m);
       this.fires.push({ on: false, x: 0, y: 0, z: 0, r: 1, t: 0, mesh: m });
@@ -1316,7 +1306,7 @@ export class Disaster3D implements MiniGameHandle {
     this.prefab.begin(facadeTex(biome.facade));
     this.prefab.finish();
     const kit = this.makeKit();
-    const c = buildVila(kit, plan, biome.facade === 'wood' || biome.facade === 'brick' || biome.facade === 'metal' ? biome.facade : 'plaster', biome.facade === 'adobe' || biome.facade === 'metal');
+    const c = buildVila(kit, plan, biome.facade === 'wood' || biome.facade === 'brick' || biome.facade === 'metal' ? biome.facade : 'plaster', biome.facade === 'adobe' || biome.facade === 'metal', biome.facade === 'candy' || m.id === 'parque');
     kit.finish();
     this.addPlan(c);
     const [hx, hz] = [plan.hill.x, plan.hill.z];
@@ -1405,6 +1395,16 @@ export class Disaster3D implements MiniGameHandle {
     kit.tele = this.tele;
     for (const b of this.statics) kit.grid.add(b as KBox);
     return kit;
+  }
+  private flames: Fire[] = [];
+  /** fogo do módulo comum preso a um grupo da cena */
+  makeFire(g: THREE.Object3D, scale: number, width = 1): Fire {
+    const e = this.env.gfx;
+    const f = new Fire(e.quality, { scale, width, size: 0.7, light: false, particles: e.particles, post: e.post });
+    f.dim = 0.45;
+    g.add(f.object);
+    this.flames.push(f);
+    return f;
   }
   private kitT = 0;
   private kitSound(k: 'crack' | 'break' | 'creak' | 'crash' | 'glass', x: number, z: number): void {
@@ -2581,9 +2581,10 @@ export class Disaster3D implements MiniGameHandle {
         fi.mesh.visible = false;
         continue;
       }
-      const fl2 = 0.6 + 0.4 * Math.sin(this.time * 17 + fi.x);
-      fi.mesh.scale.set(fi.r, (0.75 + 0.35 * fl2) * Math.min(1, fi.t), fi.r);
+      const f = (fi.f ??= this.makeFire(fi.mesh, 1.15, 1.7));
+      f.size = Math.min(1, fi.t * 0.8) * Math.min(1, 0.45 + fi.r * 0.3);
       fi.mesh.position.set(fi.x, fi.y, fi.z);
+      f.update(dt, this.camera);
     }
     for (const c of this.coins) {
       if (!c.on) continue;
@@ -4315,6 +4316,7 @@ export class Disaster3D implements MiniGameHandle {
     this.clearLevel();
     this.prefab.dispose();
     this.kit?.dispose();
+    for (const f of this.flames) f.dispose();
     this.env.dispose();
     this.scene.traverse((o) => {
       const mm = o as THREE.Mesh;

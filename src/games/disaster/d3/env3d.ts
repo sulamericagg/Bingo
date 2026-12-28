@@ -478,6 +478,14 @@ const SKINS: Record<string, GfxFluidLook> = {
 
 /* ------------------------------ ambiente ------------------------------ */
 
+/** grama de verdade é menos acesa que a tinta do mapa */
+const verde = (b: { tint: string; top: string; ring: string }) => {
+  const c = new THREE.Color(b.tint);
+  if ((b.top !== 'grass' && b.top !== 'forestFloor') || b.ring === 'candy') return c;
+  const h = { h: 0, s: 0, l: 0 };
+  c.getHSL(h);
+  return c.setHSL(h.h - 0.012, h.s * 0.72, h.l * 0.8);
+};
 export interface EnvHost {
   /** mapas com estruturas do kit já trazem os carros */
   kit?: unknown;
@@ -679,7 +687,7 @@ export class Env3D {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const SP = splatAttributes(geo, nV);
     const w = new Float32Array(NL);
-    const cTop = new THREE.Color(b.tint);
+    const cTop = verde(b);
     const cEdge = new THREE.Color(b.edgeTint);
     const cRing = new THREE.Color(b.ringTint);
     const cPath = new THREE.Color(b.paths === 'road' ? '#5a5e6a' : b.paths === 'candy' ? '#ffe0a0' : b.paths === 'metal' ? '#7a86a8' : '#b08a5a');
@@ -963,7 +971,7 @@ export class Env3D {
     this.blobs.end();
     // ---- grama de lâminas (Médio/Alto) ----
     if (b.grass && nq.grass) {
-      const base = new THREE.Color(b.tint);
+      const base = verde(b);
       const src: GrassSource = {
         height: (x, z) => hAt(x, z, Math.hypot(x, z)),
         cell: (x, z, out) => {

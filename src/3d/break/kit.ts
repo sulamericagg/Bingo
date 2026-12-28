@@ -1428,9 +1428,9 @@ export class Kit {
     if (!this.blocks[p.block].on.length) return true;
     if (!rem && (p.kind === 'slab' || p.kind === 'col' || p.kind === 'frame' || p.kind === 'roof')) return true;
     const y = p.cy - p.hy;
-    if (!rem && p.kind === 'deco') {
-      // pendurada ou encostada: basta tocar em algo de pé
-      for (const b of this.grid.near(p.cx, p.cz, Math.max(p.hx, p.hz) + 0.3, this.nb)) if (b.part !== i && b.x0 < p.cx + p.hx + 0.3 && b.x1 > p.cx - p.hx - 0.3 && b.z0 < p.cz + p.hz + 0.3 && b.z1 > p.cz - p.hz - 0.3 && b.y0 < p.cy + p.hy + 0.35 && b.y1 > y - 0.35) return true;
+    if (!rem && (p.kind === 'deco' || p.kind === 'stair')) {
+      // pendurada ou encostada: basta tocar em algo de pé (a escada, numa laje)
+      for (const b of this.grid.near(p.cx, p.cz, Math.max(p.hx, p.hz) + 0.3, this.nb)) if (b.part !== i && (p.kind === 'deco' || (b.part !== undefined && b.part >= 0 && this.parts[b.part].kind === 'slab')) && b.x0 < p.cx + p.hx + 0.3 && b.x1 > p.cx - p.hx - 0.3 && b.z0 < p.cz + p.hz + 0.3 && b.z1 > p.cz - p.hz - 0.3 && b.y0 < p.cy + p.hy + 0.35 && b.y1 > y - 0.35) return true;
       return false;
     }
     const ex = Math.max(p.hx - 0.1, 0.24);

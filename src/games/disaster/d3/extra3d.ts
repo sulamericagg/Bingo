@@ -198,6 +198,7 @@ interface Chaser {
   g: THREE.Object3D;
 }
 interface Camp {
+  f?: import('../../../3d/gfx/fire').Fire;
   on: boolean;
   x: number;
   z: number;
@@ -390,14 +391,6 @@ export class Extra3D {
         lg.position.y = 0.12;
         cg.add(lg);
       }
-      const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameSprite(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-      fl.scale.set(1.2, 2, 1);
-      fl.position.y = 0.95;
-      cg.add(fl);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: 0xff9a3a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
-      glow.scale.setScalar(5);
-      glow.position.y = 0.8;
-      cg.add(glow);
       const warmRing = new THREE.Mesh(new THREE.RingGeometry(2.05, 2.2, 40), new THREE.MeshBasicMaterial({ color: 0xffb03a, transparent: true, opacity: 0.6, depthWrite: false }));
       warmRing.rotation.x = -Math.PI / 2;
       warmRing.position.y = 0.04;
@@ -1223,9 +1216,9 @@ export class Extra3D {
     for (const c of this.camps) {
       if (!c.on) continue;
       c.t -= dt;
-      const fl = c.g.children[3] as THREE.Sprite;
-      const s = Math.min(1, c.t / 1.5);
-      fl.scale.set(1.2 * s * (0.9 + 0.1 * Math.sin(g.time * 13)), 2 * s, 1);
+      const f = (c.f ??= g.makeFire(c.g, 1.1));
+      f.size = 0.65 * Math.min(1, c.t / 1.5);
+      f.update(dt, g.camera);
       if (c.t <= 0) {
         c.on = false;
         c.g.visible = false;

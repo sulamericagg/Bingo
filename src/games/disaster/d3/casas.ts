@@ -16,7 +16,11 @@ const tinta = (c: string) => {
   const f = (q: number) => Math.round(Math.min(235, (q * 0.72 + m * 0.28) * 0.9));
   return (f(r) << 16) | (f(g) << 8) | f(b);
 };
-export function buildVila(kit: Kit, plan: TownPlan, estilo: 'plaster' | 'wood' | 'brick' | 'metal', plano: boolean): Cidade {
+const PAREDE = [0xe2d2ae, 0xcf9f58, 0xb3c4a8, 0xc48b68, 0xa5bcc8, 0xe4dccb, 0xc9b48c];
+const TABUA = [0xa67c52, 0x8f6a48, 0xb8a07c, 0x7f8a78, 0xc9bda4, 0x94573c, 0x6f7f88];
+const TELHA = [0xa8553a, 0x8f4a34, 0xb5694a, 0x5c6068, 0x9c5a3c];
+const JANELA = [0x3d5a4a, 0x6b3a2a, 0x35506b, 0x7a5a36, 0x5a5248];
+export function buildVila(kit: Kit, plan: TownPlan, estilo: 'plaster' | 'wood' | 'brick' | 'metal', plano: boolean, fantasia = false): Cidade {
   const c: Cidade = { houses: [], high: [], open: [], trees: [], beds: [], nav: new Nav((p) => kit.partOk(p)), climbs: [], muros: [] };
   plan.lots.forEach((L, i) => {
     const { w, d } = L;
@@ -24,7 +28,7 @@ export function buildVila(kit: Kit, plan: TownPlan, estilo: 'plaster' | 'wood' |
     const [cx, cz] = [L.x, zf + d / 2];
     const [n0, h0, g0, k0] = [c.nav.n.length, c.houses.length, c.high.length, c.climbs.length];
     kit.turn = { x: cx, z: cz };
-    sobrado(kit, c, cx - w / 2, cz + d / 2, w, d, { cor: tinta(L.wall), telha: plano || i % 3 === 2 ? undefined : tinta(L.roof), out: estilo === 'wood' ? 'board' : estilo === 'brick' ? 'brick' : 'plaster', venez: tinta(L.roof), piso: true });
+    sobrado(kit, c, cx - w / 2, cz + d / 2, w, d, { cor: fantasia ? tinta(L.wall) : (estilo === 'wood' ? TABUA : PAREDE)[i % 7], telha: plano || i % 3 === 2 ? undefined : fantasia ? tinta(L.roof) : TELHA[(i * 2) % 5], out: estilo === 'wood' ? 'board' : estilo === 'brick' ? 'brick' : 'plaster', venez: fantasia ? tinta(L.roof) : JANELA[(i * 3) % 5], piso: true });
     kit.turn = null;
     const vira = (p: { x: number; z: number }) => {
       p.x = cx * 2 - p.x;
