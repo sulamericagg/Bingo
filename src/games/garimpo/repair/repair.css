@@ -6,7 +6,7 @@
 .gbr-x{position:absolute;left:calc(var(--edge-l,10px) + 2px);top:calc(var(--edge-t,8px) + 4px);width:44px;height:44px;border-radius:14px;border:2px solid rgba(255,255,255,.6);background:rgba(36,20,10,.6);color:#fff;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
 .gbr-x svg{width:22px;height:22px}
 /* botão de conserto no HUD (máquina quebrada) */
-.gbr-fix{position:absolute;right:calc(var(--edge-r,12px) + 4px);bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 150px);transform-origin:100% 50%;z-index:23;display:flex;align-items:center;gap:8px;height:58px;padding:0 18px 0 8px;border-radius:29px;border:3px solid #fff;background:linear-gradient(#ff7a3a,#c8321f);color:#fff;font:800 16px var(--font,'Fredoka',sans-serif);box-shadow:0 4px 0 #6a160c,0 0 0 0 rgba(255,140,60,.6);animation:gbrPulse 1.1s ease-in-out infinite;cursor:pointer}
+.gbr-fix{position:absolute;right:calc(var(--edge-r,12px) + 4px);bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + var(--gb-lift,0px) + 182px*var(--s,1));transform-origin:100% 50%;z-index:23;display:flex;align-items:center;gap:8px;height:58px;padding:0 18px 0 8px;border-radius:29px;border:3px solid #fff;background:linear-gradient(#ff7a3a,#c8321f);color:#fff;font:800 16px var(--font,'Fredoka',sans-serif);box-shadow:0 4px 0 #6a160c,0 0 0 0 rgba(255,140,60,.6);animation:gbrPulse 1.1s ease-in-out infinite;cursor:pointer}
 .gbr-fix[hidden]{display:none}
 .gbr-fix i{display:flex;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.25);align-items:center;justify-content:center}
 .gbr-fix svg{width:30px;height:30px}
