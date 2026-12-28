@@ -13,13 +13,16 @@
  *              {type:'join', p}  {type:'leave', id}  {type:'s', id, s}  {type:'e', id, code}
  */
 import { DurableObject } from 'cloudflare:workers';
+import { helloOk } from './account-api';
 import { cleanName, json, PLAYER_ID_RE } from './util';
 import { safeName } from './moderation';
 
 export const SHARD_SIZE = 6;
 const HARD_MAX = 8;
 const MIN_STATE_MS = 120;
-const MAX_KEYS = 16;
+/** anfitriões que mandam o mundo inteiro (Cozinha: pedidos, estações, ajudantes) passam de 200 campos */
+const MAX_KEYS = 400;
+const MSG_MAX = 12_000;
 export const EMOTE_CODES = ['joinha', 'vamos', 'uau', 'oi', 'gg', 'rindo', 'coracao', 'boa'];
 export const GAME_RE = /^[a-z0-9-]{1,24}$/;
 
@@ -71,7 +74,8 @@ export class PresenceRoom extends DurableObject<Env> {
     await this.ctx.storage.put('meta', { game: this.gameId, shard: this.shard });
     if (this.members().length >= HARD_MAX) return json({ error: 'full' }, 503);
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    // quem a guarda provou que é (server/account-api.ts); vai na etiqueta para sobreviver à hibernação
+    this.ctx.acceptWebSocket(pair[1], ['vp:' + (new URL(req.url).searchParams.get('vp') ?? '')]);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -109,7 +113,7 @@ export class PresenceRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
-    if (typeof data !== 'string' || data.length > 2048) return;
+    if (typeof data !== 'string' || data.length > MSG_MAX) return;
     let msg: Record<string, unknown>;
     try {
       msg = JSON.parse(data);
@@ -121,7 +125,7 @@ export class PresenceRoom extends DurableObject<Env> {
     if (!a) {
       if (msg.type !== 'hello') return;
       const id = String(msg.id ?? '');
-      if (!PLAYER_ID_RE.test(id)) return ws.close(1008, 'bad_id');
+      if (!PLAYER_ID_RE.test(id) || !(await helloOk(this.env, this.ctx.getTags(ws)[0]?.slice(3), id))) return ws.close(1008, 'bad_id');
       // mesma pessoa em duas abas: derruba a antiga
       for (const m of this.members()) if (m.a.id === id) this.drop(m.ws, m.a);
       let avatar: unknown;

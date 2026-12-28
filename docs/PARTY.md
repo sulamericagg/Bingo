@@ -1,5 +1,7 @@
 # Grupo (party), amigos e avisos
 
+> Começar junto, votos no menu do líder, voltar para a partida, painel e botão no canto: **docs/ONLINE.md**.
+
 ## Amigos
 - **Busca de @**: `GET /api/handles/search?q=&id=` → até 10 `{ handle, name, skin, avatar?, creature?, online, rel }`.
   Prefixo, pedaço do meio (`star` acha `ana_star`), sem separadores (`anastar`), acentos/maiúsculas
@@ -64,7 +66,7 @@ servidor ("Seguindo o líder do grupo…"). Quem chega depois lê `cfg.srv` do e
 
 ### Duelo (`src/party/duel.ts`, servidor `server/duel.ts`, DO `DuelRoom`, migração `v9-duel`)
 Mesma semente para todos, contagem 3‑2‑1, placar ao vivo (`LiveBar`, reutilizável), "esperando os outros",
-pódio com Revanche. `rank: 'score' | 'time'`, limite de tempo (o servidor encerra por alarme).
+pódio com Revanche. Queda de sinal: o app volta sozinho para a rodada (até 1 min). `rank: 'score' | 'time'`, limite de tempo (o servidor encerra por alarme).
 WebSocket `/api/duel/<jogo>/<CÓDIGO>`. Fora do grupo: botão "Duelo online" no menu do jogo → sala com
 "Chamar amigo" (principal) e código/QR (secundário); link `bloopworld://duelo/<jogo>/<CÓDIGO>` ou `?duelo=<jogo>/<CÓDIGO>`.
 

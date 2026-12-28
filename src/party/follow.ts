@@ -1,6 +1,7 @@
 /**
  * GRUPO NO HUB, AO VIVO:
  *  - o LÍDER passa entre os jogos → o carrossel de todos acompanha, com o selo "♛ <líder> escolhendo…"
+ *  - SÓ O LÍDER APERTA JOGAR: para os outros o botão vira "Votar" (o voto aparece na hora na carta, para todos)
  *  - VOTAÇÃO (o líder liga no saguão): cada um escolhe o jogo na própria tela (o jogo do carrossel = o voto);
  *    os votos aparecem nas cartas (fotinhos); no JOGAR do líder vence o mais votado (empate: o do líder)
  * Carregado por register.ts (registerParty). O hub expõe selectGameById / cardEl / setLaunchFilter.
@@ -9,7 +10,11 @@ import { bus } from '../core/events';
 import { t } from '../i18n';
 import { cardEl, isHostActive, selectGameById, selectedGame, setLaunchFilter } from '../hub/hub';
 import { listGames } from '../hub/registry';
-import { isLeader, sendFocus, setVoteMode, squad, voteFor, voteWinner, type SquadView } from './squad';
+import { audio } from '../core/audio';
+import { tap } from '../core/haptics';
+import { icon } from '../ui/icons';
+import { goBack } from './rejoin';
+import { isLeader, isPulling, sendFocus, setVoteMode, squad, voteFor, voteWinner, type SquadView } from './squad';
 
 let thumb: ((skin: string, size?: number, avatar?: unknown) => HTMLImageElement) | null = null;
 void import('../social/sheet').then((m) => (thumb = m.skinThumb));
@@ -18,13 +23,35 @@ function clearMarks(): void {
   document.querySelectorAll('.pf-banner, .pf-votes').forEach((e) => e.remove());
 }
 
+/** o botão grande das cartas: JOGAR (líder ou sozinho) · Votar / Votei ✓ (os outros) · ENTRAR (o grupo já está jogando esse) */
+let btnKey = '';
+function renderPlayBtns(v: SquadView | null): void {
+  const group = !!v && !isLeader() && v.members.filter((m) => m.on).length > 1;
+  const mine = group ? (v!.votes?.[v!.you] ?? '') : '';
+  const live = group ? (v!.play?.game ?? '') : '';
+  const key = group ? mine + '|' + live : '';
+  if (key === btnKey && document.querySelector('.hub-play.pf-vote, .hub-play:not(.pf-vote)')?.classList.contains('pf-vote') === group) return;
+  btnKey = key;
+  for (const g of listGames()) {
+    const b = cardEl(g.id)?.querySelector<HTMLElement>('.hub-play');
+    if (!b) continue;
+    const join = group && live === g.id;
+    b.classList.toggle('pf-vote', group && !join);
+    b.classList.toggle('pf-voted', group && !join && mine === g.id);
+    const txt = !group ? t('hub.play', 'JOGAR') : join ? t('fp.enter', 'ENTRAR') : mine === g.id ? t('pf.voted', 'Votei!') : t('pf.doVote', 'Votar');
+    b.innerHTML = `<span></span>${icon(!group || join ? 'play' : mine === g.id ? 'check' : 'star', { size: 34 })}`;
+    (b.firstElementChild as HTMLElement).textContent = txt;
+  }
+}
+
 function render(): void {
   clearMarks();
   const v = squad();
+  renderPlayBtns(v);
   renderVoteBtn(v);
   if (!v || v.members.filter((m) => m.on).length < 2) return;
   const leader = v.members.find((m) => m.id === v.leader);
-  if (v.vote) {
+  {
     // votos: fotinhos de quem votou em cada carta
     const by = new Map<string, typeof v.members>();
     for (const [id, g] of Object.entries(v.votes ?? {})) {
@@ -40,8 +67,8 @@ function render(): void {
       el.appendChild(document.createTextNode(` ${ms.length}`));
       show.appendChild(el);
     }
-    return;
   }
+  if (v.vote) return;
   // líder escolhendo (só para os outros)
   if (!isLeader() && v.focus && leader) {
     const show = cardEl(v.focus)?.querySelector('.hc-show');
@@ -110,9 +137,12 @@ export function startFollow(): void {
       if (id !== lastVote) (lastVote = id), voteFor(id);
     } else if (isLeader()) sendFocus(id);
   });
+  // mexi no carrossel agora há pouco: não arranco da minha mão para seguir o líder
+  let touched = 0;
+  document.getElementById('menu')?.addEventListener('pointerdown', () => (touched = performance.now()), { capture: true, passive: true });
   bus.on('squad-focus', (f: { game: string }) => {
     const v = squad();
-    if (!v || isLeader() || v.vote || isHostActive()) return render();
+    if (!v || isLeader() || v.vote || isHostActive() || performance.now() - touched < 6000) return render();
     selectGameById(f.game);
     render();
   });
@@ -141,6 +171,18 @@ export function startFollow(): void {
   // JOGAR do líder na votação: abre o mais votado
   setLaunchFilter((def) => {
     const v = squad();
+    if (v && !isLeader() && !isPulling() && v.members.filter((m) => m.on).length > 1) {
+      if (v.play?.game === def.id) {
+        // o grupo já está jogando este: entro na mesma sala
+        void goBack({ game: def.id, room: v.play.room, host: false, leader: v.leader, n: v.members.length, at: Date.now() });
+        return null;
+      }
+      const off = v.votes?.[v.you] === def.id;
+      voteFor(off ? '' : def.id);
+      audio.click();
+      tap('light');
+      return null;
+    }
     if (!v?.vote || !isLeader()) return def;
     const w = voteWinner(def.id);
     if (w) setVoteMode(false);

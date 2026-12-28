@@ -90,6 +90,7 @@ export class NightsRoom extends DurableObject<Env> {
       // mesmo id reconectando: derruba a conexão antiga
       for (const x of all)
         if (x.a.id === m.id) {
+          x.ws.serializeAttachment(null); // a conexão nova vale: a velha não avisa "saiu" (nem encerra a sala)
           try {
             x.ws.close(1000, 'replaced');
           } catch {

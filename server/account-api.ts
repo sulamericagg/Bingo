@@ -106,7 +106,7 @@ export async function identityGuard(req: Request, env: Env, url: URL): Promise<R
       url.searchParams.delete(soft);
       return new Request(url.toString(), req);
     }
-    const k = GET_ID.has(path) ? 'id' : GET_PID.has(path) ? 'pid' : '';
+    const k = GET_ID.has(path) || path.startsWith('/api/match/') ? 'id' : GET_PID.has(path) ? 'pid' : '';
     return !k || (await allowed(url.searchParams.get(k) ?? '')) ? req : denied();
   }
 
