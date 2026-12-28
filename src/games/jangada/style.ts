@@ -17,18 +17,25 @@ const CSS = `
 .jg-day small{font-weight:600;opacity:.8;font-size:12px}
 .jg-cam{margin-left:auto;display:flex;align-items:center;gap:4px;padding:0 10px 0 6px;width:auto;font:700 13px/1 inherit;color:#fff}
 /* objetivos */
-.jg-obj{position:absolute;top:calc(var(--st) + 52px);right:var(--sr);max-width:min(300px,42vw);background:rgba(255,250,235,.94);color:var(--ink);border-radius:14px;padding:7px 9px;box-shadow:0 3px 10px rgba(0,0,0,.25);font:600 13px/1.2 inherit;transition:transform .25s, opacity .25s;transform-origin:top right;cursor:pointer}
+.jg-obj{position:absolute;top:calc(var(--st) + 58px);right:var(--sr);max-width:min(300px,42vw);background:rgba(255,250,235,.94);color:var(--ink);border-radius:14px;padding:7px 9px;box-shadow:0 3px 10px rgba(0,0,0,.25);font:600 13px/1.2 inherit;transition:transform .25s, opacity .25s;transform-origin:top right;cursor:pointer}
 .jg-obj .r{display:flex;align-items:center;gap:7px;padding:2px 0}
 .jg-obj .r b{flex:1;min-width:0}
 .jg-obj .r em{font-style:normal;font-weight:800;color:#2a8a4a;white-space:nowrap}
 .jg-obj .h{font:800 11px/1 inherit;opacity:.6;text-transform:uppercase;letter-spacing:.4px;margin:2px 0 3px;display:flex;gap:6px;align-items:center}
 .jg-obj.mini{padding:4px 8px 4px 5px;border-radius:20px;max-width:none}
+/* aberto: sai da coluna dos botões da direita (câmera em cima, gancho/pulo embaixo) — não encosta em nenhum */
+.jg-obj:not(.mini){right:calc(var(--sr) + 96px);max-width:min(290px,calc(100vw - 2 * var(--sr) - 300px))}
 .jg-obj.mini .full{display:none}
 .jg-obj:not(.mini) .mini{display:none}
 .jg-obj .mini{display:flex;align-items:center;gap:5px;font-weight:800}
 .jg-obj .bar{height:5px;border-radius:3px;background:#e6dcc4;overflow:hidden;margin-top:2px}
 .jg-obj .bar i{display:block;height:100%;background:#3ec05a;border-radius:3px}
 .jg-obj.done{animation:jgpop .5s}
+.jg-obj .st{border-top:1px solid #e6dcc4;margin-top:3px;padding-top:4px}
+.jg-obj .st>b{display:block;font-size:12px}
+.jg-obj .chips{display:flex;gap:5px;margin-top:3px;flex-wrap:wrap}
+.jg-obj .chips span{display:inline-flex;align-items:center;gap:3px;background:#f1e7cc;border-radius:10px;padding:2px 6px 2px 3px;font:800 12px/1 inherit;white-space:nowrap}
+.jg-obj .chips span.ok{background:#cdeecf;color:#2a8a4a}
 @keyframes jgpop{40%{transform:scale(1.08)}}
 /* mira */
 .jg-ret{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px}
@@ -88,11 +95,13 @@ const CSS = `
 .jg-help{gap:6px}.jg-help small{flex-basis:100%;text-align:center;font-size:12px;opacity:.75;max-width:440px;margin:0 auto}.jg-step{min-width:40px;min-height:40px;padding:0;font-size:22px;justify-content:center}.jg-hn{min-width:26px;text-align:center;font:800 22px/1 inherit}
 body.jg-panel #nt-root{visibility:hidden;opacity:0}
 .jg-ybars{display:flex;gap:8px;align-items:center;margin-left:auto}.jg-ybar{display:flex;align-items:center;gap:3px}.jg-ybar i{display:block;width:46px;height:8px;border-radius:5px;background:rgba(18,58,92,.18);overflow:hidden}.jg-ybar b{display:block;height:100%;border-radius:5px}.jg-ygo{min-height:36px;padding:4px 12px;margin-left:8px;margin-right:34px}
-.jg-banner{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%) scale(.6);opacity:0;display:flex;align-items:center;gap:10px;font:800 34px/1 inherit;text-shadow:0 3px 0 #123a5c,0 0 12px rgba(0,0,0,.4);transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .35s;white-space:nowrap}
-.jg-banner.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
-.jg-banner small{display:block;font-size:15px;font-weight:700;text-align:center;margin-top:4px}
+/* faixa de aviso: em cima, com fundo (lê em céu claro), entre os avisos da esquerda (até 300px) e os botões da direita; longe da mira */
+.jg-banner{--bw:min(420px,calc(100vw - 440px));position:absolute;left:max(50%,calc(318px + var(--bw) / 2));top:calc(var(--st) + 50px);max-width:var(--bw);box-sizing:border-box;transform:translate(-50%,0) scale(.6);transform-origin:50% 0;opacity:0;display:flex;align-items:center;gap:10px;font:800 26px/1.05 inherit;text-shadow:0 2px 0 rgba(10,30,60,.55);background:rgba(14,40,78,.72);border:2px solid rgba(255,255,255,.22);border-radius:18px;padding:8px 16px 9px 12px;box-shadow:0 4px 14px rgba(0,0,0,.28);transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .35s;pointer-events:none}
+.jg-banner svg{flex:none}
+.jg-banner.on{opacity:1;transform:translate(-50%,0) scale(1)}
+.jg-banner small{display:block;font-size:14px;line-height:1.15;font-weight:700;margin-top:3px;opacity:.95}
 /* telas baixas (celular deitado): aviso pequeno no alto, nunca no meio da tela */
-@media (max-height:520px){.jg-banner{top:max(112px,30%);font-size:22px;gap:7px}.jg-banner small{font-size:13px;margin-top:2px}.jg-banner svg{width:30px;height:30px}.jg-hud.bossOn .jg-banner{top:max(120px,36%)}}
+@media (max-height:520px){.jg-banner{font-size:19px;gap:7px;padding:6px 12px 7px 9px;border-radius:15px}.jg-banner small{font-size:12px;margin-top:2px}.jg-banner svg{width:28px;height:28px}}
 .jg-fade{position:absolute;inset:0;background:#05102a;opacity:0;pointer-events:none;transition:opacity .8s;z-index:8}
 .jg-fade.on{opacity:1}
 /* painéis */
@@ -170,7 +179,7 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 .jg-compass .dist{position:absolute;right:6px;top:50%;transform:translateY(-50%);font:800 11px/1 inherit;background:rgba(255,211,74,.9);color:#123a5c;border-radius:8px;padding:2px 5px}
 .jg-boss{position:absolute;top:calc(var(--st) + 50px);left:50%;transform:translateX(-50%) translateY(-20px);width:min(360px,52vw);opacity:0;transition:opacity .4s,transform .4s;text-align:center;pointer-events:none}
 .jg-boss.on{opacity:1;transform:translateX(-50%)}
-.jg-hud.bossOn .jg-banner{top:40%}
+.jg-hud.bossOn .jg-banner{top:calc(var(--st) + 104px)}
 .jg-boss b{font:800 15px/1.1 inherit;text-shadow:0 2px 0 #123a5c,0 0 8px rgba(0,0,0,.5);letter-spacing:.5px}
 .jg-boss>div{height:12px;border-radius:6px;background:rgba(0,10,30,.6);box-shadow:0 0 0 2px #fff;overflow:hidden;margin-top:3px}
 .jg-boss i{display:block;height:100%;background:linear-gradient(#ff8ab8,#d83a8a);transition:width .25s}

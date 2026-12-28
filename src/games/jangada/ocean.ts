@@ -707,16 +707,26 @@ void main(){
   }
   // nuvens procedurais
   if (y > 0.0) {
-    vec2 cu = d.xz / (y + 0.1) * 0.3 + uTime * vec2(0.0035, 0.0018);
-    float n = texture2D(uCloud, cu).r * 0.55 + texture2D(uCloud, cu * 2.07 + 0.31).r * 0.3;
+    // projeção em cúpula (não em plano): perto do horizonte as nuvens encolhem em vez de virar riscos
+    vec2 cu = d.xz / (y * 0.8 + 0.36) * 0.42 + uTime * vec2(0.0035, 0.0018);
+    // cada oitava girada e deslocada: quebra as faixas alinhadas da textura
+    vec2 c2 = mat2(0.8, -0.6, 0.6, 0.8) * cu * 2.07 + vec2(0.31, 0.17) + uTime * vec2(-0.0011, 0.0016);
+    float n = texture2D(uCloud, cu).r * 0.56 + texture2D(uCloud, c2).r * 0.3;
     #if CLOUD >= 2
-    n += texture2D(uCloud, cu * 4.3 + 0.77).r * 0.15;
+    n += texture2D(uCloud, mat2(0.6, 0.8, -0.8, 0.6) * cu * 4.3 + 0.77).r * 0.14;
     #else
-    n += 0.075;
+    n += 0.07;
     #endif
-    float cov = uCover;
-    float c = smoothstep(cov, cov + 0.22, n) * smoothstep(0.0, 0.14, y);
-    float thick = smoothstep(cov, cov + 0.45, n);
+    float cov = uCover + 0.02;
+    // some no horizonte dentro da bruma (sem linha de corte)
+    float hz = smoothstep(0.015, 0.2, y);
+    float c = smoothstep(cov, cov + 0.13, n) * hz;
+    float thick = smoothstep(cov + 0.02, cov + 0.4, n);
+    #if CLOUD >= 2
+    // lado do sol mais claro, lado de trás na sombra (volume barato: 1 amostra na direção do sol)
+    float nl = texture2D(uCloud, cu + L.xz * 0.035).r * 0.56 + texture2D(uCloud, c2 + L.xz * 0.07).r * 0.3 + 0.07;
+    thick = clamp(thick + (nl - n) * 2.2, 0.0, 1.0);
+    #endif
     vec3 lit = mix(vec3(1.0), uSunCol, 0.25) * (0.55 + 0.6 * uSunI) * (1.0 - uNight * 0.75);
     vec3 shade = mix(uHor, uZen, 0.4) * mix(0.82, 0.55, uStorm) + uAmb * 0.08;
     vec3 cc = mix(lit, shade, thick * 0.75);

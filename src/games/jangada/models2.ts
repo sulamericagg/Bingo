@@ -268,6 +268,8 @@ export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, 
   const L: THREE.BufferGeometry[] = [clean(g)];
   // mata: copas e coqueiros espalhados (espiral), só onde é terra firme
   const leaf = biome === 'snowy' ? '#eef6ff' : biome === 'volcanic' ? '#5a4a3a' : biome === 'jungle' ? '#1f8a3e' : '#3aa84e';
+  const leaf2 = biome === 'snowy' ? '#cfe2f4' : biome === 'volcanic' ? '#4a3c30' : biome === 'jungle' ? '#17742f' : '#2f9646';
+  const palmy = biome !== 'snowy' && biome !== 'jungle' && biome !== 'volcanic';
   const n = Math.round(Math.min(26, 8 + r * 0.5));
   for (let i = 0; i < n; i++) {
     const a = i * 2.399;
@@ -277,8 +279,17 @@ export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, 
     const y = h(x, z);
     if (y < 0.4) continue;
     const tall = 4.2 + ((i * 7) % 5) * 0.5;
-    L.push(cyl(0.16, 0.24, tall, '#8a6038', x, y + tall / 2, z, 0, 0, 0, 4));
-    L.push(sph(1.7 + (i % 3) * 0.3, leaf, x, y + tall + 0.4, z, 1.25, 0.55, 1.25, 5));
+    L.push(cyl(0.2, 0.3, tall, '#8a6038', x, y + tall / 2, z, 0, 0, 0, 4));
+    const cr = 1.7 + (i % 3) * 0.3;
+    if (palmy) {
+      // coqueiro de longe: guarda-chuva de folhas (cone baixo) + miolo redondo — copa cheia de qualquer ângulo
+      L.push(cone(cr * 1.35, cr * 0.75, i % 2 ? leaf : leaf2, x, y + tall + 0.2, z, 0, i, 0, 7));
+      L.push(sph(cr * 0.5, leaf2, x, y + tall + 0.1, z, 1, 0.8, 1, 5));
+    } else {
+      // árvore de longe: duas bolas de copa
+      L.push(sph(cr, leaf, x, y + tall + 0.3, z, 1.15, 0.85, 1.15, 6));
+      L.push(sph(cr * 0.7, leaf2, x + cr * 0.5, y + tall + 0.9, z + cr * 0.3, 1, 0.8, 1, 5));
+    }
   }
   if (biome === 'volcanic') L.push(clean(paint(new THREE.ConeGeometry(Math.max(4.4, r * 0.2), Math.max(4.4, r * 0.2) * 1.7, 10), '#3a3036', 0.15).translate(0, h(0, 0) + Math.max(4.4, r * 0.2) * 0.85 - 1.2, 0)));
   return merge(L);

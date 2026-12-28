@@ -545,6 +545,17 @@ export function pieceGeo(k: PK, data = 0): THREE.BufferGeometry {
       L.push(cyl(0.12, 0.16, 0.24, '#8a94a8', 0, y + 0.62, 0, 0, 0, 0, 8));
       L.push(cyl(0.04, 0.04, 0.5, '#8a94a8', 0.38, y + 0.25, 0.1, 0, 0, 0, 5));
       break;
+    case 'trap':
+      // lança-rede: cavalete, calha inclinada, mola e a rede enrolada com boias na ponta
+      L.push(box(0.78, 0.1, 0.62, '#8a5a2a', 0, y + 0.05, 0));
+      for (const sx of [-1, 1]) L.push(box(0.08, 0.5, 0.08, '#9a6a3a', sx * 0.28, y + 0.33, -0.16, 0.2), box(0.08, 0.3, 0.08, '#9a6a3a', sx * 0.28, y + 0.22, 0.2, -0.15));
+      L.push(box(0.5, 0.06, 0.74, '#b07a44', 0, y + 0.5, 0.02, -0.42));
+      for (const sx of [-1, 1]) L.push(box(0.05, 0.1, 0.74, '#7a4a22', sx * 0.25, y + 0.55, 0.02, -0.42));
+      L.push(cyl(0.07, 0.07, 0.26, '#8a94a8', 0, y + 0.34, -0.22, -0.42, 0, 0, 6));
+      L.push(sph(0.2, '#f4ecd2', 0, y + 0.66, 0.1, 1.05, 0.7, 1.2, 8), cyl(0.21, 0.21, 0.04, '#c8b890', 0, y + 0.66, 0.1, 1.15, 0, 0, 8));
+      for (const sx of [-1, 1]) L.push(sph(0.07, '#ff7a4a', sx * 0.17, y + 0.78, 0.26, 1, 1, 1, 6));
+      L.push(cyl(0.1, 0.1, 0.07, '#d8c8a0', 0.3, y + 0.14, 0.18, 0, 0, 0, 8));
+      break;
     case 'turret':
       L.push(box(0.7, 0.12, 0.7, '#8a5a2a', 0, y + 0.06, 0));
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push(box(0.08, 0.66, 0.08, '#9a6a3a', sx * 0.2, y + 0.36, sz * 0.2, sz * 0.25, 0, -sx * 0.25));
@@ -615,31 +626,54 @@ export function debrisGeo(k: DK): THREE.BufferGeometry {
 }
 
 /* ------------------------------ ilha: árvores, pedras, arbustos ------------------------------ */
-export function palmGeo(h: number, lean: number): THREE.BufferGeometry {
+/** folha de coqueiro: nervura no meio, folíolos caindo dos lados (dobra em V), ponta que pende; duas faces (vê por baixo) */
+function frond(len: number, wid: number, droop: number, col: string, under: string, sx: number): THREE.BufferGeometry[] {
+  const g = new THREE.PlaneGeometry(len, wid, sx, 2);
+  const p = g.getAttribute('position');
+  for (let v = 0; v < p.count; v++) {
+    const lx = p.getX(v) + len / 2;
+    const t = lx / len;
+    const ly = p.getY(v) * Math.pow(Math.max(0, Math.sin(Math.PI * (0.1 + 0.9 * t))), 0.7);
+    p.setXYZ(v, lx, ly, t * len * 0.22 - t * t * len * droop - Math.abs(ly) * 0.5);
+  }
+  g.rotateX(-Math.PI / 2);
+  const back = g.clone();
+  const ix = back.getIndex()!;
+  for (let i = 0; i < ix.count; i += 3) {
+    const q = ix.getX(i + 1);
+    ix.setX(i + 1, ix.getX(i + 2));
+    ix.setX(i + 2, q);
+  }
+  g.computeVertexNormals();
+  back.computeVertexNormals();
+  return [paint(g, col, 0.12), paint(back, under, 0.08)];
+}
+/** coqueiro de copa cheia. `lod` 0 = aparelho fraco (menos folhas e gomos) */
+export function palmGeo(h: number, lean: number, lod = 1): THREE.BufferGeometry {
   const L: THREE.BufferGeometry[] = [];
-  const seg = 6;
+  const seg = lod ? 7 : 4;
   for (let i = 0; i < seg; i++) {
     const t = i / seg;
     const x = Math.sin(t * 1.2) * lean;
-    L.push(cyl(0.16 - t * 0.05, 0.19 - t * 0.05, h / seg + 0.04, i % 2 ? '#a87a4a' : '#8a6038', x, (i + 0.5) * (h / seg), 0, 0, 0, -lean * 0.25, 6));
+    const fat = i === 0 ? 0.06 : 0;
+    L.push(cyl(0.17 - t * 0.05, 0.2 - t * 0.05 + fat, h / seg + 0.04, i % 2 ? '#a87a4a' : '#8a6038', x, (i + 0.5) * (h / seg), 0, 0, 0, -lean * 0.25, lod ? 6 : 5));
   }
   const tx = Math.sin(1.2) * lean;
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    const leaf = new THREE.PlaneGeometry(1.9, 0.5, 3, 1);
-    const p = leaf.getAttribute('position');
-    for (let v = 0; v < p.count; v++) {
-      const lx = p.getX(v) + 0.95;
-      p.setX(v, lx);
-      p.setY(v, p.getY(v));
-      p.setZ(v, -lx * lx * 0.18);
+  const n = lod ? 11 : 7;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.399 + lean;
+    // as de cima sobem, as de baixo pendem: copa redonda de qualquer lado
+    const tilt = 0.6 - (i / (n - 1)) * 0.85;
+    const len = 2.15 + ((i * 5) % 3) * 0.22;
+    for (const f of frond(len, 0.95, 0.42 + (i / n) * 0.2, i % 3 === 0 ? '#57c862' : i % 3 === 1 ? '#3aa84e' : '#2f9646', '#2a7a3c', lod ? 5 : 3)) {
+      f.rotateZ(tilt);
+      f.rotateY(a);
+      L.push(clean(f.translate(tx, h + 0.05, 0)));
     }
-    leaf.rotateX(-Math.PI / 2);
-    leaf.rotateY(a);
-    L.push(clean(place(paint(leaf, i % 2 ? '#4cc05a' : '#3aa84e', 0.1), tx, h, 0)));
   }
-  L.push(sph(0.14, '#7a4a28', tx + 0.12, h - 0.15, 0.1));
-  L.push(sph(0.14, '#7a4a28', tx - 0.1, h - 0.18, -0.08));
+  // miolo da copa e cocos
+  L.push(sph(0.3, '#3a9a4a', tx, h + 0.08, 0, 1, 0.85, 1, 6));
+  L.push(sph(0.15, '#7a4a28', tx + 0.16, h - 0.16, 0.1), sph(0.15, '#7a4a28', tx - 0.12, h - 0.2, -0.1), sph(0.14, '#8a5a32', tx + 0.02, h - 0.22, 0.17));
   return merge(L);
 }
 export function rockGeo(s: number): THREE.BufferGeometry {
@@ -773,43 +807,158 @@ export function ghostShipModel(): THREE.Group {
 }
 
 /* ------------------------------ ferramentas (na mão) ------------------------------ */
+/* ---------- itens de mão: cabo com veio, amarração de corda, metal com fio ---------- */
+/** cabo de madeira: facetado, levemente curvo, com veios claros e escuros correndo no comprimento */
+function haft(len: number, r0: number, r1: number, col: string, y = 0, bow = 0, seg = 7): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r1, r0, len, seg, 5).toNonIndexed();
+  const p = g.getAttribute('position');
+  _c.set(col);
+  const a = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i += 3) {
+    const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
+    const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
+    const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    const ang = Math.atan2(cz, cx);
+    // veio: faixas pelo ângulo, que "andam" um pouco com a altura (nó da madeira)
+    const k = 0.9 + (Math.sin(ang * 3 + 1.3 + cy * 4) * 0.6 + Math.sin(ang * 7 + cy * 23) * 0.4) * 0.14;
+    for (let q = 0; q < 3; q++) {
+      a[(i + q) * 3] = Math.min(1, _c.r * k);
+      a[(i + q) * 3 + 1] = Math.min(1, _c.g * k);
+      a[(i + q) * 3 + 2] = Math.min(1, _c.b * k);
+    }
+  }
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / len;
+    p.setX(i, p.getX(i) + bow * (0.25 - t * t));
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  g.translate(0, y, 0);
+  g.computeVertexNormals();
+  return clean(g);
+}
+/** amarração: voltas de corda empilhadas (dois tons) e um nó de lado */
+function lash(y: number, r: number, turns: number, col = '#ecdcae', col2 = '#c4ae76'): THREE.BufferGeometry[] {
+  const L: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < turns; i++) L.push(clean(place(paint(new THREE.TorusGeometry(r, 0.011, 4, 8), i % 2 ? col2 : col, 0.04), 0, y + i * 0.019, 0, Math.PI / 2 + (i % 2 ? 0.14 : -0.14), 0, 0)));
+  L.push(sph(0.02, col, r + 0.008, y + turns * 0.0095, 0.004, 1, 1, 1, 5), cyl(0.006, 0.008, 0.05, col2, r + 0.016, y + turns * 0.0095 - 0.03, 0.006, 0, 0, 0.35, 4));
+  return L;
+}
+/** metal por seções retangulares ao longo de Z (largura y0..y1, meia espessura t): a lâmina afina até o fio */
+function loftZ(sec: { z: number; y0: number; y1: number; t: number; col: string }[]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const quad = (p0: number[], p1: number[], p2: number[], p3: number[], c: string) => {
+    _c.set(c);
+    for (const v of [p0, p1, p2, p0, p2, p3]) {
+      pos.push(v[0], v[1], v[2]);
+      col.push(_c.r, _c.g, _c.b);
+    }
+  };
+  const ring = (s: { z: number; y0: number; y1: number; t: number }) => [
+    [-s.t, s.y0, s.z],
+    [s.t, s.y0, s.z],
+    [s.t, s.y1, s.z],
+    [-s.t, s.y1, s.z],
+  ];
+  for (let i = 0; i < sec.length - 1; i++) {
+    const A = ring(sec[i]);
+    const B = ring(sec[i + 1]);
+    for (let k = 0; k < 4; k++) quad(A[k], A[(k + 1) % 4], B[(k + 1) % 4], B[k], sec[i + 1].col);
+  }
+  const F = ring(sec[0]);
+  const E = ring(sec[sec.length - 1]);
+  quad(F[0], F[3], F[2], F[1], sec[0].col);
+  quad(E[0], E[1], E[2], E[3], sec[sec.length - 1].col);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return clean(g);
+}
 export function toolGeo(id: ItemId): THREE.BufferGeometry | null {
   const L: THREE.BufferGeometry[] = [];
   switch (id) {
     case 'hook':
     case 'hook2': {
-      const m = id === 'hook2' ? '#7fe0ff' : '#c8d0e0';
-      L.push(cyl(0.025, 0.03, 0.55, id === 'hook2' ? '#5a6a8a' : '#a8703a', 0, 0, 0));
+      // gancho de três pontas: cabo com veio, luva de metal, haste, garras curvas com ponta e argola com a corda
+      const two = id === 'hook2';
+      const m = two ? '#7fe0ff' : '#c8d0e0';
+      const md = two ? '#4aa8d8' : '#8a94a8';
+      L.push(haft(0.5, 0.031, 0.025, two ? '#5a6a8a' : '#a8703a', -0.03, 0.018));
+      L.push(cyl(0.034, 0.031, 0.05, md, 0, 0.225, 0, 0, 0, 0, 7), cyl(0.036, 0.036, 0.012, m, 0, 0.252, 0, 0, 0, 0, 7));
+      L.push(cyl(0.014, 0.017, 0.11, m, 0, 0.3, 0, 0, 0, 0, 6));
+      const R = 0.068;
       for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        L.push(clean(paint(new THREE.TorusGeometry(0.07, 0.014, 4, 8, Math.PI), m, 0).rotateY(a).rotateZ(Math.PI).translate(Math.cos(a) * 0.05, 0.3, Math.sin(a) * 0.05)));
+        const a = (i / 3) * Math.PI * 2 + 0.5;
+        const arc = paint(new THREE.TorusGeometry(R, 0.015, 5, 10, Math.PI + 0.4), m, 0.05).rotateZ(-0.4).translate(R, 0.35, 0);
+        L.push(clean(place(arc, 0, 0, 0, 0, a, 0)));
+        // ponta afiada (farpa) no fim da garra
+        const tx = R * Math.cos(-0.4) + R - 0.39 * 0.03;
+        const ty = 0.35 + R * Math.sin(-0.4) - 0.92 * 0.03;
+        const tip = paint(new THREE.ConeGeometry(0.02, 0.075, 5), '#f2f6fb', 0).rotateZ(Math.PI - 0.4).translate(tx, ty, 0);
+        L.push(clean(place(tip, 0, 0, 0, 0, a, 0)));
       }
-      L.push(cyl(0.03, 0.03, 0.06, '#e8c27a', 0, -0.2, 0));
+      L.push(sph(0.026, md, 0, 0.352, 0, 1, 0.8, 1, 6));
+      L.push(...lash(0.15, 0.031, 3));
+      // punho: corda enrolada, pomo e a argola onde a corda do gancho é presa
+      L.push(...lash(-0.25, 0.033, 5, '#e8c27a', '#c89a4a'));
+      L.push(cyl(0.036, 0.03, 0.03, two ? '#4a5a7a' : '#8a5a2a', 0, -0.292, 0, 0, 0, 0, 7));
+      L.push(clean(place(paint(new THREE.TorusGeometry(0.026, 0.008, 4, 8), m, 0), 0, -0.33, 0)));
       break;
     }
     case 'hammer':
-      L.push(cyl(0.025, 0.03, 0.45, '#a8703a', 0, 0, 0));
-      L.push(box(0.2, 0.08, 0.08, '#ffb03a', 0, 0.24, 0));
-      L.push(box(0.06, 0.09, 0.09, '#8a94a8', 0.11, 0.24, 0));
+      // marreta de obra: cabo com veio e punho de couro, cabeça de aço com faces de bater chanfradas, cunha e amarração
+      L.push(haft(0.5, 0.03, 0.024, '#b07a44', -0.02, 0.012));
+      L.push(cyl(0.034, 0.034, 0.13, '#6a4426', 0, -0.2, 0, 0, 0, 0, 7), cyl(0.038, 0.032, 0.03, '#4a2e1a', 0, -0.275, 0, 0, 0, 0, 7));
+      L.push(cyl(0.06, 0.06, 0.15, '#6c7686', 0, 0.24, 0, 0, 0, Math.PI / 2, 8));
+      L.push(cyl(0.064, 0.064, 0.05, '#ffb03a', 0, 0.24, 0, 0, 0, Math.PI / 2, 8));
+      for (const sx of [-1, 1]) {
+        L.push(cyl(0.07, 0.07, 0.04, '#8a94a4', sx * 0.095, 0.24, 0, 0, 0, Math.PI / 2, 8));
+        L.push(cyl(sx > 0 ? 0.07 : 0.056, sx > 0 ? 0.056 : 0.07, 0.018, '#dfe5ee', sx * 0.124, 0.24, 0, 0, 0, Math.PI / 2, 8));
+      }
+      L.push(box(0.03, 0.02, 0.04, '#ecd6a4', 0, 0.305, 0, 0, 0, 0, 0));
+      L.push(...lash(0.13, 0.03, 3));
       break;
     case 'spearf':
       // lança de dente: cabo escuro, dentão branco e dois dentinhos de lado
-      L.push(cyl(0.02, 0.025, 1.2, '#8a5a32', 0, 0.2, 0));
+      L.push(haft(1.2, 0.025, 0.02, '#8a5a32', 0.2, 0.01));
       L.push(cone(0.06, 0.26, '#fff6e0', 0, 0.93, 0, 0, 0, 0, 4));
       L.push(cone(0.03, 0.12, '#fff6e0', 0.05, 0.8, 0, 0, 0, -0.6, 4));
       L.push(cone(0.03, 0.12, '#fff6e0', -0.05, 0.8, 0, 0, 0, 0.6, 4));
-      L.push(box(0.07, 0.07, 0.07, '#ff4fa3', 0, 0.72, 0, 0, 0.7, 0));
+      L.push(...lash(0.7, 0.026, 4, '#ff4fa3', '#d83a86'));
       break;
     case 'spear':
-    case 'spear2':
-      L.push(cyl(0.02, 0.025, 1.2, id === 'spear2' ? '#5a6a8a' : '#c8a070', 0, 0.2, 0));
-      L.push(cone(0.05, 0.2, id === 'spear2' ? '#9ae0ff' : '#d8dce8', 0, 0.9, 0, 0, 0, 0, 4));
-      L.push(box(0.06, 0.06, 0.06, '#ff5c5c', 0, 0.75, 0, 0, 0.7, 0));
+    case 'spear2': {
+      // lança: ponta em folha com fio dos dois lados, amarrada com cordão vermelho
+      const two = id === 'spear2';
+      L.push(haft(1.2, 0.025, 0.02, two ? '#5a6a8a' : '#c8a070', 0.2, 0.01));
+      const st = two ? '#9ae0ff' : '#c4ccd8';
+      const blade = loftZ([
+        { z: 0, y0: -0.018, y1: 0.018, t: 0.014, col: two ? '#5aa8d0' : '#8a94a8' },
+        { z: 0.05, y0: -0.05, y1: 0.05, t: 0.011, col: st },
+        { z: 0.13, y0: -0.036, y1: 0.036, t: 0.008, col: st },
+        { z: 0.23, y0: -0.003, y1: 0.003, t: 0.002, col: '#f4f8fc' },
+      ]);
+      L.push(place(blade, 0, 0.79, 0, -Math.PI / 2, 0, 0));
+      L.push(...lash(0.71, 0.026, 5, '#ff5c5c', '#d83a3a'));
       break;
+    }
     case 'axe':
-      L.push(cyl(0.025, 0.03, 0.5, '#a8703a', 0, 0, 0));
-      L.push(box(0.04, 0.16, 0.18, '#ff7a5a', 0, 0.2, 0.08));
-      L.push(box(0.045, 0.14, 0.04, '#d8dce8', 0, 0.2, 0.18));
+      // machado: cabo curvo com veio, olho de aço, face pintada, lâmina que abre em leque e afina até o fio claro
+      L.push(haft(0.56, 0.03, 0.024, '#b07a44', -0.03, 0.03));
+      L.push(cyl(0.036, 0.03, 0.035, '#7a4a22', 0, -0.3, 0, 0, 0, 0, 7));
+      L.push(
+        loftZ([
+          { z: -0.075, y0: 0.168, y1: 0.232, t: 0.03, col: '#5c6676' },
+          { z: -0.03, y0: 0.158, y1: 0.242, t: 0.035, col: '#5c6676' },
+          { z: 0.035, y0: 0.162, y1: 0.238, t: 0.031, col: '#6c7686' },
+          { z: 0.1, y0: 0.132, y1: 0.262, t: 0.021, col: '#e0503a' },
+          { z: 0.165, y0: 0.092, y1: 0.298, t: 0.009, col: '#aeb8c6' },
+          { z: 0.195, y0: 0.104, y1: 0.286, t: 0.0015, col: '#f4f8fc' },
+        ]),
+      );
+      L.push(box(0.03, 0.018, 0.045, '#ecd6a4', 0, 0.25, -0.02, 0, 0, 0, 0));
+      L.push(...lash(0.1, 0.03, 3));
       break;
     case 'rod':
       L.push(cyl(0.012, 0.025, 1.1, '#7ad86a', 0, 0.3, 0));

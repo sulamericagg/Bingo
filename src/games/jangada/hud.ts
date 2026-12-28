@@ -243,14 +243,28 @@ export class Hud {
     const done = this.misKey && list[0] && !this.misKey.startsWith(list[0].txt);
     this.misKey = k;
     const m0 = list[0];
+    const rows = list.filter((m) => !m.stage);
+    const stage = list.filter((m) => m.stage);
     this.objEl.innerHTML =
       `<div class="mini">${m0 ? jIcon(m0.icon, 22) + `<span>${m0.n}/${m0.of}</span>` : jIcon('star', 20)}${jIcon('list', 18)}</div>` +
       `<div class="full"><div class="h">${jIcon('list', 14)}${esc(t('jangada.obj', 'Objetivos'))} · ${esc(t('jangada.objHide', 'toque para esconder'))}</div>` +
-      list.map((m) => `<div class="r">${jIcon(m.icon, 24)}<b>${esc(m.txt)}${m.daily ? ' <small style="opacity:.6">★</small>' : ''}<div class="bar"><i style="width:${Math.round((m.n / m.of) * 100)}%"></i></div></b><em>${m.n}/${m.of}</em></div>`).join('') +
+      rows.map((m) => `<div class="r">${jIcon(m.icon, 24)}<b>${esc(m.txt)}${m.daily ? ' <small style="opacity:.6">★</small>' : ''}<div class="bar"><i style="width:${Math.round((m.n / m.of) * 100)}%"></i></div></b><em>${m.n}/${m.of}</em></div>`).join('') +
+      // etapa da base: uma linha só, metas por ícone (não cresce por cima dos botões em tela baixa)
+      (stage.length ? `<div class="st"><b>${esc(stage[0].txt)}</b><div class="chips">${stage.map((m) => `<span class="${m.n >= m.of ? 'ok' : ''}">${jIcon(m.icon, 20)}${m.n >= m.of ? '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="#2a8a4a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : `${m.n}/${m.of}`}</span>`).join('')}</div></div>` : '') +
       `</div>`;
-    if (first || done) {
+    // abre sozinho só na primeiríssima vez (para a criança ver que existe); depois fica recolhido e só dá um pulinho
+    let seen = true;
+    try {
+      seen = !!localStorage.getItem('bw-jangada-obj');
+      if (!seen) localStorage.setItem('bw-jangada-obj', '1');
+    } catch {
+      /* sem armazenamento: recolhido */
+    }
+    if (first && !seen) {
       this.objEl.classList.remove('mini');
       this.objUntil = performance.now() + 3500;
+    }
+    if (first || done) {
       if (done) {
         this.objEl.classList.remove('done');
         void this.objEl.offsetWidth;
@@ -352,6 +366,9 @@ export class Hud {
     this.q('.jg-uw').classList.toggle('on', on);
   }
   banner(icon: string, text: string, sub = '', sec = 2.6): void {
+    // a faixa e os objetivos abertos dividem o topo: recolhe os objetivos
+    this.objEl.classList.add('mini');
+    this.objUntil = 0;
     const b = this.q('.jg-banner');
     b.innerHTML = `${jIcon(icon, 46)}<div>${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
     b.classList.remove('on');

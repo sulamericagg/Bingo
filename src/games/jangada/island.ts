@@ -213,8 +213,6 @@ export class Island {
     this.prof = isleProf(spec, r);
     this.peak = this.prof.peak;
     this.ph = this.prof.ph;
-    const pk0: Record<Biome, [number, number]> = { tropical: [2.2, 1.6], jungle: [3, 1.5], rocky: [4.2, 1.8], mangrove: [1.1, 0.5], snowy: [3.2, 1.6], volcanic: [2.6, 1], legend: [3, 1.2], megaIsle: [1.8, 0.8], krakenIsle: [2, 1] };
-    void pk0;
     this.planCave();
     this.buildGround(tier);
     this.spawnNodes(tier);
@@ -567,7 +565,8 @@ export class Island {
     tryPut('stone', 2, R * 1.05 + 7, R * 1.25 + 20, true);
     if (tier0 >= 2 || this.biome === 'mangrove') tryPut('pearl', tier0 >= 3 ? 3 : 2, R * 1.1 + 7, R * 1.25 + 20, true);
     // malhas
-    const palmVar = [palmGeo(4.6, 0.8), palmGeo(5.4, 1.2), palmGeo(4.2, 0.5)];
+    const lod = tier > 0 ? 1 : 0;
+    const palmVar = [palmGeo(4.6, 0.8, lod), palmGeo(5.4, 1.2, lod), palmGeo(4.2, 0.5, lod)];
     const treeVar = new Map<string, THREE.BufferGeometry>();
     const rockVar = [boulderGeo(D.rock, 0.85), boulderGeo(D.rock, 1.1)];
     const ore = D.ore ? oreGeo({ iron: '#d8885a', ice: '#bff0ff', obsidian: '#8a5ae8', gold: '#ffcf2e' }[D.ore as string] ?? '#ffffff', D.rock) : null;

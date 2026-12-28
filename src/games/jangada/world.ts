@@ -2354,6 +2354,18 @@ export class World {
             this.defShot(p, tg, tg.boss ? 0.6 : 1, 0);
           }
         }
+      } else if (p.k === 'trap') {
+        // lança-rede: quando ele vem morder perto, prende por uns segundos (dá tempo de bater/atirar)
+        if ((d.cd ?? 0) > 0) d.cd = Math.max(0, (d.cd ?? 0) - dt);
+        else {
+          const sh = this.shark;
+          if ((sh.st === 'approach' || sh.st === 'bite') && sh.netT <= 0 && Math.hypot(sh.x - p.x * CELL, sh.z - p.z * CELL) < 10) {
+            d.cd = 28;
+            sh.netT = 5;
+            this.shotTo = [sh.x, sh.y, sh.z];
+            this.sendFx('netThrow', p.x * CELL, DECK + p.lv * FLOOR_H + 0.9, p.z * CELL);
+          }
+        }
       } else if (p.k === 'planter') {
         if ((d.g ?? -1) >= 0 && (d.g ?? 0) < 1) {
           d.g = Math.min(1, (d.g ?? 0) + dt / (150 - this.storm * 60));
@@ -4140,6 +4152,17 @@ export class World {
         else this.au.whoosh(p);
         break;
       }
+      case 'netThrow': {
+        const to = this.isHost || !this.net ? this.shotTo : [this.shark.x, this.shark.y, this.shark.z];
+        for (let i = 1; i <= 6; i++) {
+          const f = i / 6;
+          this.fx.burst(x + (to[0] - x) * f, p.y + (to[1] + 0.3 - p.y) * f + Math.sin(f * Math.PI) * 1.6, z + (to[2] - z) * f, 2, 'poof', '#f6ecd0', 0.7);
+        }
+        this.fx.burst(to[0], to[1] + 0.4, to[2], 12, 'foam', '#ffffff', 2.2);
+        this.au.whoosh(p);
+        notify(t('jangada.netGot', 'Na rede! O Mordelão ficou preso um pouquinho.'), { icon: 'star', kind: 'good', ms: 2400, key: 'jg-net' });
+        break;
+      }
       case 'castaway':
         this.hud.banner('helper', t('jangada.castSeen', 'Náufrago à vista!'), t('jangada.castSeen2', 'Ele passa perto da jangada: mire e toque em RESGATAR.'), 3.2);
         this.au.ui1();
@@ -4363,7 +4386,7 @@ export class World {
       }
     // etapa da base: o que falta, por ícone
     const S = STAGES[this.baseLv];
-    if (S && (this.baseLv > 0 || this.mis >= 3 || this.raft.tiles >= 8)) this.stageGoals().forEach((g, i) => out.push({ icon: g.icon, txt: (i ? '' : `${S.n()} ${this.baseLv + 1}/${STAGES.length} · `) + PIECE[S.goals[i].k[0]].n(), n: g.n, of: g.of, stage: true }));
+    if (S && (this.baseLv > 0 || this.mis >= 3 || this.raft.tiles >= 8)) this.stageGoals().forEach((g) => out.push({ icon: g.icon, txt: `${S.n()} ${this.baseLv + 1}/${STAGES.length}`, n: g.n, of: g.of, stage: true }));
     return out;
   }
 
@@ -4744,7 +4767,7 @@ export class World {
       if (a.p.k === 'greenhouse') txt += ` · ${d?.n ?? 0}/${GREEN_MAX} · ${Math.round((d?.g ?? 0) * 100)}%`;
       if (a.p.k === 'desal') txt += ` · ${d?.w ?? 0}/${DESAL_MAX}`;
       if (a.p.k === 'solar' || a.p.k === 'battery' || a.p.k === 'desal' || a.p.k === 'cannon' || a.p.k === 'greenhouse') txt += ` · ⚡ ${Math.floor(this.power)}/${this.powerCap}`;
-      if (a.p.k === 'turret' && (d?.cd ?? 0) > 0) txt += ` · ${Math.ceil(d?.cd ?? 0)}s`;
+      if ((a.p.k === 'turret' || a.p.k === 'trap') && (d?.cd ?? 0) > 0) txt += ` · ${Math.ceil(d?.cd ?? 0)}s`;
       this.hud.setHint(a.p.k, txt, a.p.hp < def.hp * 0.98 ? a.p.hp / def.hp : -1);
     } else if (a?.k === 'piece' && a.p.hp < this.raft.maxHp(a.p) * 0.98) this.hud.setHint(a.p.d?.ar ? 'armor' : 'found', a.p.d?.ar ? PIECE.armor.n() : PIECE.found.n(), a.p.hp / this.raft.maxHp(a.p));
     else if (a?.k === 'node') {
@@ -4969,6 +4992,7 @@ export class World {
       this.off[1] += (off[1] - this.off[1]) * 0.3;
     }
     if (e.pw !== undefined) this.power = Number(e.pw) || 0;
+    if (e.bl !== undefined) this.baseLv = Number(e.bl) || 0;
     if (Array.isArray(e.hl)) this.applyHelpers(e.hl as number[][], (e.cs as number[] | null) ?? null);
     if (Array.isArray(e.sh)) this.shark.setPose(e.sh as number[]);
     if (Array.isArray(e.gh)) this.ghost.setPose(e.gh as number[]);
@@ -4996,7 +5020,7 @@ export class World {
     if (this.snapT <= 0) {
       this.snapT = 0.2;
       const bs = this.bosses.map((b, i) => (b.st !== 'off' && b.st !== 'gone' ? [i, ...b.pose()] : null)).filter((x) => x);
-      net.send({ t: 's', tod: Math.round(this.tod * 10000) / 10000, day: this.day, st: r2(this.storm), pw: Math.round(this.power), hl: this.helpers.map((h) => [h.skin, r1(h.x), r1(h.z), r2(h.yaw), h.job === 'fix' ? 2 : h.working ? 1 : 0]), cs: this.cast ? [r1(this.cast.x), r1(this.cast.z), this.cast.skin] : null, dr: [r2(this.drift[0]), r2(this.drift[1])], fl: [r2(this.flow[0]), r2(this.flow[1])], off: [r2(this.off[0]), r2(this.off[1])], sh: this.shark.pose(), gh: this.ghost.pose(), s2: this.sharks2.map((s) => s.pose()), bs, wd: r2(this.wind), bt: this.boatList() });
+      net.send({ t: 's', tod: Math.round(this.tod * 10000) / 10000, day: this.day, st: r2(this.storm), pw: Math.round(this.power), bl: this.baseLv, hl: this.helpers.map((h) => [h.skin, r1(h.x), r1(h.z), r2(h.yaw), h.job === 'fix' ? 2 : h.working ? 1 : 0]), cs: this.cast ? [r1(this.cast.x), r1(this.cast.z), this.cast.skin] : null, dr: [r2(this.drift[0]), r2(this.drift[1])], fl: [r2(this.flow[0]), r2(this.flow[1])], off: [r2(this.off[0]), r2(this.off[1])], sh: this.shark.pose(), gh: this.ghost.pose(), s2: this.sharks2.map((s) => s.pose()), bs, wd: r2(this.wind), bt: this.boatList() });
     }
     this.raftT -= dt;
     const key = `${this.raft.ver}|${this.raft.hpVer}`;

@@ -430,6 +430,7 @@ export class Raft {
         }
         case 'cannon':
         case 'turret':
+        case 'trap':
           add(p, cx, cz, 0.36, 0.36, 0, 0.9);
           break;
         case 'tower':
@@ -495,6 +496,8 @@ function initData(k: PK): PieceData | undefined {
     case 'cannon':
     case 'turret':
       return { cd: 0, yaw: 0 };
+    case 'trap':
+      return { cd: 0 };
     case 'planter':
       return { g: -1 };
     case 'chest':
@@ -545,7 +548,7 @@ interface PV {
   head?: THREE.Mesh;
 }
 let glassMat: THREE.MeshLambertMaterial | null = null;
-const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'spikes', 'bench', 'solar', 'battery', 'tower', 'bulwark']);
+const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'spikes', 'bench', 'solar', 'battery', 'tower', 'bulwark', 'trap']);
 const geoCache = new Map<string, THREE.BufferGeometry>();
 function cachedGeo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = geoCache.get(key);

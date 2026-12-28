@@ -111,7 +111,7 @@ export const COOK: Partial<Record<ItemId, ItemId>> = { fish: 'fishc', bigfish: '
 export const FUEL: Partial<Record<ItemId, number>> = { wood: 45, leaf: 15, seaweed: 20 };
 
 /* ------------------------------ peças da jangada ------------------------------ */
-export type PK = 'found' | 'net' | 'floor' | 'pillar' | 'wall' | 'rail' | 'stairs' | 'chest' | 'bed' | 'fire' | 'purifier' | 'planter' | 'sail' | 'anchor' | 'lamp' | 'flag' | 'roof' | 'armor' | 'spikes' | 'bench' | 'solar' | 'battery' | 'desal' | 'greenhouse' | 'tower' | 'bulwark' | 'cannon' | 'turret';
+export type PK = 'found' | 'net' | 'floor' | 'pillar' | 'wall' | 'rail' | 'stairs' | 'chest' | 'bed' | 'fire' | 'purifier' | 'planter' | 'sail' | 'anchor' | 'lamp' | 'flag' | 'roof' | 'armor' | 'spikes' | 'bench' | 'solar' | 'battery' | 'desal' | 'greenhouse' | 'tower' | 'bulwark' | 'cannon' | 'turret' | 'trap';
 export interface PieceDef {
   id: PK;
   idx: number;
@@ -166,9 +166,10 @@ export const PIECES: PieceDef[] = [
   P({ id: 'bulwark', idx: 25, cost: { stone: 4, scrap: 2, wood: 2 }, hp: 220, slot: 'obj', bench: true, col: '#8a94a8', n: () => t('jangada.p.bulwark', 'Muralha'), say: () => t('jangada.s.bulwark', 'Na beirada: mordida quase não estraga o piso.') }),
   P({ id: 'cannon', idx: 26, cost: { scrap: 8, plastic: 6, rope: 2 }, hp: 80, slot: 'obj', up: true, bench: true, col: '#4fb8ff', n: () => t('jangada.p.cannon', 'Canhão de água'), say: () => t('jangada.s.cannon', 'Com energia, esguicha no Mordelão sozinho.') }),
   P({ id: 'turret', idx: 27, cost: { wood: 8, rope: 6, scrap: 4 }, hp: 80, slot: 'obj', up: true, bench: true, col: '#d8a060', n: () => t('jangada.p.turret', 'Arpão de torre'), say: () => t('jangada.s.turret', 'Chegue perto e toque em ATIRAR quando ele rondar.') }),
+  P({ id: 'trap', idx: 28, cost: { rope: 8, wood: 4, scrap: 3 }, hp: 70, slot: 'obj', up: true, rot: true, bench: true, col: '#f0e0b0', n: () => t('jangada.p.trap', 'Lança-rede'), say: () => t('jangada.s.trap', 'Joga uma rede no Mordelão quando ele vem morder.') }),
 ];
 export const PIECE = Object.fromEntries(PIECES.map((d) => [d.id, d])) as Record<PK, PieceDef>;
-export const BUILD_ORDER: PK[] = ['found', 'rail', 'wall', 'floor', 'stairs', 'roof', 'pillar', 'fire', 'purifier', 'chest', 'bed', 'net', 'spikes', 'armor', 'planter', 'sail', 'anchor', 'lamp', 'flag', 'bench', 'solar', 'battery', 'desal', 'greenhouse', 'tower', 'bulwark', 'cannon', 'turret'];
+export const BUILD_ORDER: PK[] = ['found', 'rail', 'wall', 'floor', 'stairs', 'roof', 'pillar', 'fire', 'purifier', 'chest', 'bed', 'net', 'spikes', 'armor', 'planter', 'sail', 'anchor', 'lamp', 'flag', 'bench', 'solar', 'battery', 'desal', 'greenhouse', 'tower', 'bulwark', 'cannon', 'turret', 'trap'];
 /* ------------------------------ base flutuante: energia e etapas ------------------------------ */
 export const POWER = {
   /** sem bateria quase não guarda nada */
