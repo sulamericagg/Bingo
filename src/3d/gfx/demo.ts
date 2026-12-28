@@ -11,7 +11,8 @@ import { bevelBox, circleShape, cliffGeometry, createEnvironment, disposeNoise, 
 
 const Q = new URLSearchParams(location.search);
 const TIER = Math.max(0, Math.min(3, Number(Q.get('tier') ?? 3))) as Tier;
-const q = gfxQ(TIER);
+// depuração: &post=0 desliga a cadeia de pós, &pbr=0 força os materiais baratos, &vol=0 força nuvens 2D
+const q = gfxQ(TIER, { ...(Q.get('pbr') === '0' ? { pbr: false } : {}), ...(Q.get('vol') === '0' ? { clouds: 'flat' as const } : {}) });
 if (Q.has('mb')) setMotionBlurPref(Q.get('mb') !== '0');
 const errors: string[] = [];
 addEventListener('error', (e) => errors.push(String(e.message)));
@@ -27,7 +28,7 @@ app.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 900);
 
-const env = createEnvironment(renderer, scene, camera, { preset: 'day', quality: q, hour: Number(Q.get('hour') ?? 10.5), weather: (Q.get('weather') as WeatherName) ?? 'fair' });
+const env = createEnvironment(renderer, scene, camera, { preset: 'day', quality: q, hour: Number(Q.get('hour') ?? 10.5), weather: (Q.get('weather') as WeatherName) ?? 'fair', post: Q.get('post') !== '0' });
 env.sun.castShadow = TIER >= 2;
 env.sun.shadow.mapSize.set(TIER >= 3 ? 2048 : 1024, TIER >= 3 ? 2048 : 1024);
 env.sun.shadow.bias = -0.0005;
