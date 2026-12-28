@@ -479,6 +479,8 @@ const SKINS: Record<string, GfxFluidLook> = {
 /* ------------------------------ ambiente ------------------------------ */
 
 export interface EnvHost {
+  /** mapas com estruturas do kit já trazem os carros */
+  kit?: unknown;
   scene: THREE.Scene;
   level: THREE.Group;
   statics: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; oneWay?: boolean; ground?: boolean }[];
@@ -1134,7 +1136,7 @@ export class Env3D {
       if (put('lamp', L.x, L.z, ry, lamps)) host.solid(L.x - 0.1, 0, L.z - 0.1, L.x + 0.1, 3.2, L.z + 0.1, 0, false, false);
     }
     // ---- carros estacionados (cidade/vila/porto) ----
-    if (b.props.includes('car'))
+    if (b.props.includes('car') && !host.kit)
       for (const P of town.parking) {
         if (r() < 0.25 || blocked(P.x, P.z, 1.2)) continue;
         if (put('car', P.x, P.z, P.ry + (r() < 0.5 ? 0 : Math.PI))) host.solid(P.x - 1.8, 0, P.z - 0.85, P.x + 1.8, 1.3, P.z + 0.85, 0, false, false);
