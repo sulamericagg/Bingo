@@ -9,8 +9,8 @@ Módulo único de vegetação, chão e efeitos de árvore usado pelo **Mundo Abe
 | Tier | Grama de lâminas | Chão | Tufos de folha | Sombras de contato |
 |---|---|---|---|---|
 | 0 Mínimo | não | 1 amostra de textura (camada mais forte) | não | sim |
-| 1 Baixo | 4/m², 15 m, 1 tri/lâmina | 2 camadas misturadas | não | sim |
-| 2 Médio | 9/m², 22 m, 3 tri/lâmina | 2 camadas + manchas grandes | sim | sim |
+| 1 Baixo | 4/m², 15 m, 2 tri/touceira | 2 camadas misturadas | não | sim |
+| 2 Médio | 9/m², 22 m, 2 tri/touceira | 2 camadas + manchas grandes | sim | sim |
 | 3 Alto | 14/m², 30 m | idem (+ sombras reais do jogo) | sim | sim (mais leves) |
 
 Chame `GrassField.setQuality(natureQ(t).grass)` quando o `QualityGovernor` mudar de nível.
@@ -51,12 +51,18 @@ textura no mundo pela normal dominante (topo = XZ, paredes = XY/ZY) e faz
 
 ## Vegetação
 
-- `natureTree({ kind, h, trunk, leaf, leaf2, lod })` — `oak | broad | blossom | cloud | pine | snowpine | birch | acacia | palm | willow | twisty | bamboo`; ~190–360 tri perto, 48–144 longe (`lod: 1`). Copas de bolhas com normais "da copa inteira" e oclusão na cor.
-- `natureLeafCards(treeGeo, 5)` + `leafCardMat()` — tufos de folhas em billboard na borda da copa (Médio/Alto), mesma matriz de instância da árvore.
-- `natureBush`, `natureBerryBush`, `natureFlowers`, `natureFern`, `natureRock`, `natureTuft` — decoração instanciada; partes cinza recebem a cor da instância (`natureMat({ tintGray: true })`).
-- `natureMat({ amp, y0, rustle, wrap, tintGray })` / `natureWind(mat, …)` — vento no vertex shader (`windTime.value = tempo` por quadro) e luz envolvente.
-- `GrassField(scene, { height, cell }, natureQ(tier).grass)` — grama de lâminas em canteiros de 16 m (uma malha cada), `update(camX, camY, camZ, pushX, pushZ, pushR)` por quadro, `invalidate(x0,z0,x1,z1)` quando o chão muda.
-- `BlobShadows`, `SkyDome`, `groundDetail` — sombras de contato, céu em degradê, detalhe extra.
+- `Forest(scene, renderer | null, tier, opts)` é o jeito padrão de plantar: malha completa perto, simples no meio, cartaz de longe,
+  troca pontilhada e teto de triângulos por quadro. `species(spec, variantes)`, `plant(especie, x, y, z, { s, rot, tint })`,
+  `prop(perto, longe)` + `place(...)` para miudeza, `setVisible(id, on)`, `setTint(id, r, g, b)`, `trunks` (colisão, igual em todo nível).
+  `.auto(scene)` atualiza sozinha a cada desenho; sem ele, chamar `update(cam, dt)`.
+- `natureTree({ kind, h, seed, detail })`: oak, mango, ipe, eucalyptus, rubber, cherry, birch, acacia, willow, twisty, dead, pine, snowpine,
+  palm, coconut, acai, bamboo. `detail` 0 completa, 1 média, 2 simples (`lod: 1` = 2).
+- `natureBush`, `natureBerryBush`, `natureFlowers`, `natureFern`, `natureBanana`, `natureVine`, `natureLog`, `natureBoulder`: pedem `natureMat`.
+  `natureRock` é só posição/normal/cor (pode ser fundida com outra malha).
+- `natureMat` / `natureWind`: vento, folha com luz atravessada, `tintGray` pinta só o cinza pela cor da instância.
+- `GrassField`: capim em cartões recortados. `setAnchors([[x, z, raio], ...])` fecha o capim em volta de tronco, pedra e parede;
+  `setNaturePush(i, x, y, z, raio)` abre o mato para até 4 corpos.
+- Medir dentro do jogo: `scripts/dev/medir-jogo.mjs` (draws, triângulos e sombra por quadro).
 
 ## Corte de árvore (`fx.ts`)
 
