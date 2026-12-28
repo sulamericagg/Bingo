@@ -197,7 +197,7 @@ diffuseColor *= atl;`,
       return;
     }
     // cada cartão vale por uma dúzia de lâminas: menos peças e mato mais fechado que a lâmina solta
-    this.cap = Math.min(Math.floor(65535 / this.vpb), Math.ceil(q.density * 0.5 * P * P));
+    this.cap = Math.min(Math.floor(65535 / this.vpb), Math.ceil(q.density * 0.8 * P * P));
     const idx = new Uint16Array(this.cap * this.ipb);
     const shp = new Uint8Array(this.cap * this.vpb * 2);
     for (let b = 0; b < this.cap; b++) {

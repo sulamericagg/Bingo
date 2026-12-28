@@ -74,16 +74,16 @@ export class Vegetation {
         if (Math.abs(T.h[k] - T.h0[k]) > 0.04) return 0;
         if (map.lake && Math.hypot(x - map.lake.x, z - map.lake.z) < map.lake.r + 3) return 0;
         const tn = T.tint[k];
-        out[0] = 0.07 * (1 + tn * 3);
-        out[1] = 0.17 * (1 + tn * 2);
-        out[2] = 0.03;
+        out[0] = 0.125 * (1 + tn * 3);
+        out[1] = 0.2 * (1 + tn * 2);
+        out[2] = 0.045;
         out[3] = 0.75 + Math.max(0, tn) * 4;
         // menos grama perto das árvores e nas encostas
         const sl = Math.abs(T.h[k + 1] - T.h[k - 1]) + Math.abs(T.h[k + V] - T.h[k - V]);
         return Math.max(0, 0.95 - sl * 0.9);
       },
     };
-    this.grass = new GrassField(scene, src, nq.grass, { width: 1.4, height: 0.9 });
+    this.grass = new GrassField(scene, src, nq.grass, { width: 0.9, height: 0.75, contrast: 0.6 });
     // o capim fecha em volta do pé de cada árvore e pedra
     this.grass.setAnchors(map.trees.filter((t) => t.kind <= 2 || t.kind === 4).map((t) => [t.x, t.z, t.kind === 4 ? t.s * 1.2 : 0.4 * t.s] as const));
     // escavação: refaz os canteiros tocados
