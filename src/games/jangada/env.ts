@@ -88,15 +88,16 @@ export class JgEnv {
         this.raftMasks[i].enabled = false;
         continue;
       }
-      const m = (this.raftMasks[i] ??= this.water.addHullMask({ half: [1, 0.5, 1], power: 14, offset: [0, 0.2, 0] }));
+      const m = (this.raftMasks[i] ??= this.water.addHullMask({ half: [1, 0.8, 1], power: 14, offset: [0, 0.5, 0] }));
       m.enabled = true;
       m.matrix.copy(matrix);
       const x0 = r[0] + r[4];
       const x1 = r[2] - r[5];
       const z0 = r[1] + r[6];
       const z1 = r[3] - r[7];
-      m.half.set(Math.max(0.2, (x1 - x0) / 2), 0.5, Math.max(0.2, (z1 - z0) / 2));
-      m.offset.set((x0 + x1) / 2, 0.2, (z0 + z1) / 2);
+      // faixa de altura: de 0,3 m abaixo da linha d'água até 1,3 m acima do convés — onda nenhuma é desenhada dentro do casco
+      m.half.set(Math.max(0.2, (x1 - x0) / 2), 0.8, Math.max(0.2, (z1 - z0) / 2));
+      m.offset.set((x0 + x1) / 2, 0.5, (z0 + z1) / 2);
     }
   }
   /** relógio das ondas (antes da física do quadro) */

@@ -115,6 +115,7 @@ let crystalMat: THREE.MeshBasicMaterial | null = null;
 let coralMat: THREE.MeshLambertMaterial | null = null;
 const _gc = new THREE.Color();
 const _gc2 = new THREE.Color();
+const CAVES_OFF = true;
 const _dry = new THREE.Color('#b8b45a');
 const _soil: [number, number] = [0, 0];
 
@@ -239,7 +240,8 @@ export class Island {
   }
   private planCave(): void {
     // ilhas de perto: metade tem uma gruta pequena (mais um lugar para explorar)
-    if (!this.def.cave && (this.biome !== 'tropical' || this.seed % 2 === 0)) return;
+    // (lote 3 do dono) a gruta em "domo" saiu das ilhas até existir uma caverna de verdade no módulo comum de natureza
+    if (CAVES_OFF || (!this.def.cave && (this.biome !== 'tropical' || this.seed % 2 === 0))) return;
     const r = this.rnd;
     // no pé do morro, do lado oposto (chão quase plano), com a porta virada para a praia
     const a = (this.prof.hh > 1 ? Math.atan2(-this.prof.hz, -this.prof.hx) : r() * Math.PI * 2) + (r() - 0.5) * 0.8;

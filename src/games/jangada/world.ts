@@ -153,6 +153,9 @@ interface Debris {
   v: number;
   fl: FloatStyle;
   roll: number;
+  /** velocidade da correnteza (a atual muda quando bate no casco) */
+  bx: number;
+  bz: number;
   /** teste: fica parado aqui */
   hold?: [number, number];
 }
@@ -737,6 +740,24 @@ export class World {
   private bobY = 0;
   private tiltX = 0;
   private tiltZ = 0;
+  /** inclinação da jangada (giro em volta do centro dela, na altura do mar) e quanto EU estou sobre ela (0…1) */
+  private tiltQ = new THREE.Quaternion();
+  private tiltP = new THREE.Vector3();
+  private deckK = 1;
+  /** leva um ponto do espaço "plano" da jangada (onde a física roda) para onde ele aparece com ela inclinada */
+  private onDeck(v: THREE.Vector3, k = 1): THREE.Vector3 {
+    if (k <= 0) return v;
+    _dn.copy(v).sub(this.tiltP).applyQuaternion(this.tiltQ).add(this.tiltP);
+    return k >= 1 ? v.copy(_dn) : v.lerp(_dn, k);
+  }
+  /** quanto o convés sobe ou desce em (x, z) por causa da inclinação */
+  private deckDy(x: number, z: number): number {
+    return _dn.set(x - this.tiltP.x, 0, z - this.tiltP.z).applyQuaternion(this.tiltQ).y;
+  }
+  /** está sobre a jangada (pés nela ou no ar em cima dela)? */
+  private overRaft(x: number, z: number, y: number): boolean {
+    return this.raft.groundAt(x, z, y - this.bobY + 0.6) !== null;
+  }
 
   /* ============================== mundo (anfitrião) ============================== */
   private simWorld(dt: number): void {
@@ -837,6 +858,8 @@ export class World {
       back: D.sharkBack,
     });
     // missão "espante o Mordelão": ele aparece logo (a lança já está na mão), sem a ronda de apresentação
+    // sem grutas nas ilhas (por enquanto): a missão da caverna passa sozinha
+    if (this.mis < MISSIONS.length && MISSIONS[this.mis].k === 'cave') this.prog('cave', 1);
     if (this.mis < MISSIONS.length && MISSIONS[this.mis].k === 'shark' && this.shark.st === 'away' && this.shark.timer > 40) {
       this.shark.timer = 40;
       this.shark.visits = Math.max(1, this.shark.visits);
@@ -868,11 +891,53 @@ export class World {
     this.moveWorld(dt);
   }
   private moveWorld(dt: number): void {
+    const R = this.hullRects;
+    const PAD = 0.5;
     for (const d of this.debris) {
       if (d.hooked) continue;
+      // volta aos poucos para a velocidade da correnteza (depois de desviar do casco)
+      d.vx += (d.bx - d.vx) * Math.min(1, dt * 0.6);
+      d.vz += (d.bz - d.vz) * Math.min(1, dt * 0.6);
       d.x += d.vx * dt;
       d.z += d.vz * dt;
+      // bate no casco e desvia: não atravessa a jangada
+      for (const r of R) {
+        const x0 = r[0] - PAD;
+        const z0 = r[1] - PAD;
+        const x1 = r[2] + PAD;
+        const z1 = r[3] + PAD;
+        if (d.x <= x0 || d.x >= x1 || d.z <= z0 || d.z >= z1) continue;
+        const px = Math.min(d.x - x0, x1 - d.x);
+        const pz = Math.min(d.z - z0, z1 - d.z);
+        const sp = Math.max(0.35, Math.hypot(d.bx, d.bz));
+        if (px < pz) {
+          const s = d.x - x0 < x1 - d.x ? -1 : 1;
+          d.x = s < 0 ? x0 : x1;
+          if (d.vx * s < 0) {
+            if (d.vx * s < -0.25 && !d.hold) this.debBump(d);
+            d.vx = 0;
+          }
+          // escorrega pela lateral para o lado mais perto de sair
+          if (Math.abs(d.vz) < sp * 0.8) d.vz += (d.z > (z0 + z1) / 2 ? 1 : -1) * sp * Math.min(1, dt * 3);
+        } else {
+          const s = d.z - z0 < z1 - d.z ? -1 : 1;
+          d.z = s < 0 ? z0 : z1;
+          if (d.vz * s < 0) {
+            if (d.vz * s < -0.25 && !d.hold) this.debBump(d);
+            d.vz = 0;
+          }
+          if (Math.abs(d.vx) < sp * 0.8) d.vx += (d.x > (x0 + x1) / 2 ? 1 : -1) * sp * Math.min(1, dt * 3);
+        }
+      }
     }
+  }
+  /** item boiando bateu no casco: gira, espirra e faz "toc" */
+  private debBump(d: Debris): void {
+    d.rv = (d.id % 2 ? 1 : -1) * (0.8 + Math.random() * 0.8);
+    const y = this.waterAt(d.x, d.z);
+    this.fx.burst(d.x, y + 0.05, d.z, 4, 'foam', '#eaf8ff', 0.5);
+    this.env.water.disturb?.(d.x, d.z, 0.7, 0.5);
+    if (Math.hypot(d.x - this.me.x, d.z - this.me.z) < 9) this.au.splash({ x: d.x, y, z: d.z }, 0.15);
   }
   private dawn(): void {
     this.sendFx('dawn', this.day);
@@ -934,7 +999,7 @@ export class World {
       mesh.add(gl);
     }
     this.scene.add(mesh);
-    const d: Debris = { id, k, x, z, vx, vz, r: Math.random() * TAU, rv: (Math.random() - 0.5) * 0.4, ph: Math.random() * TAU, mesh, hooked: false, v, fl: floatStyle(k, v), roll: Math.random() * TAU };
+    const d: Debris = { id, k, x, z, vx, vz, r: Math.random() * TAU, rv: (Math.random() - 0.5) * 0.4, ph: Math.random() * TAU, mesh, hooked: false, v, fl: floatStyle(k, v), roll: Math.random() * TAU, bx: vx, bz: vz };
     this.debris.push(d);
     return d;
   }
@@ -970,6 +1035,7 @@ export class World {
         d.z = d.hold[1];
       }
       d.r += d.rv * dt;
+      if (Math.abs(d.rv) > 0.4) d.rv *= 1 - Math.min(1, dt * 0.8);
       // altura e inclinação da onda como ESTA tela desenha (o item é enfeite: a posição x,z é que vale no online)
       this.env.water.sampleAt(d.x, d.z, s, true);
       // cada um boia do seu jeito: a garrafa quica, o barril deita e rola, a tábua e a folha copiam a onda
@@ -1075,7 +1141,7 @@ export class World {
             t++;
             if (all.has(x + ',' + z)) f++;
           }
-        return f === t ? -0.02 : 0.4;
+        return f === t ? -0.02 : 0.28;
       };
       out.push([(best[0] - 0.5) * CELL, (best[1] - 0.5) * CELL, (best[2] + 0.5) * CELL, (best[3] + 0.5) * CELL, side(best[0] - 1, best[1], best[0] - 1, best[3]), side(best[2] + 1, best[1], best[2] + 1, best[3]), side(best[0], best[1] - 1, best[2], best[1] - 1), side(best[0], best[3] + 1, best[2], best[3] + 1)]);
     }
@@ -2495,7 +2561,7 @@ export class World {
         h.z += dz * Math.min(1, dt * 8);
         h.y = DECK;
       }
-      h.view(dt, this.cam, this.bobY);
+      h.view(dt, this.cam, this.bobY + this.deckDy(h.x, h.z));
     }
     if (this.cast) this.cast.view(dt, this.cam, this.waterAt(this.cast.x, this.cast.z), this.time);
   }
@@ -2907,6 +2973,7 @@ export class World {
     if (m.swim) k *= 0.45;
     fp.accelOverride = m.grounded && !m.swim ? null : k;
     fp.steer(dt, mx, my, m.yaw);
+    this.unstick();
     fp.move(dt);
     m.x = fp.x;
     m.z = fp.z;
@@ -2922,7 +2989,8 @@ export class World {
         this.au.jump();
       }
       this.jumpQ = false;
-      if (!m.grounded || g === null || m.y > g + 0.05) {
+      // no chão, gruda nele mesmo quando a jangada desce com a onda (senão fica "no ar" um quadro sim, outro não)
+      if (!m.grounded || g === null || m.y > g + 0.3) {
         m.vy -= GRAV * dt;
         m.y += m.vy * dt;
         const ceil = this.raft.ceilAt(m.x, m.z, m.y - this.bobY) + this.bobY;
@@ -3013,6 +3081,22 @@ export class World {
       m.x -= (m.x / far) * dt * 3;
       m.z -= (m.z / far) * dt * 3;
     }
+  }
+  /** ficou DENTRO de alguma coisa (caiu na quina da jangada, peça construída em cima): sai para o ponto livre mais perto */
+  private unstick(): void {
+    const m = this.me;
+    if (!this.collides(m.x, m.z, m.y)) return;
+    for (let r = 0.1; r <= 2.2; r += 0.1)
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU;
+        const x = m.x + Math.cos(a) * r;
+        const z = m.z + Math.sin(a) * r;
+        if (!this.collides(x, z, m.y)) {
+          m.x = x;
+          m.z = z;
+          return;
+        }
+      }
   }
   /** ponto do convés mais perto para subir (nadando na beirada) */
   private climbSpot(): [number, number] | null {
@@ -4715,7 +4799,6 @@ export class World {
     const fpc = this.fpc;
     const onRaft = !m.swim && !m.onIsl;
     let roll = 0;
-    if (onRaft) roll += this.tiltZ * 0.6;
     if (m.swim) roll += Math.sin(this.time * 1.4) * 0.03;
     if (this.camShake > 0) {
       fpc.addShake(this.camShake);
@@ -4724,7 +4807,7 @@ export class World {
     fpc.yaw = m.yaw;
     fpc.pitch = m.pitch;
     fpc.extraRoll = roll;
-    fpc.extraPitch = onRaft ? this.tiltX * 0.4 : 0;
+    fpc.extraPitch = 0;
     // o kit cuida do balanço (cabeça/rolagem), tremor e tranco
     fpc.apply(cam, dt, { x: m.x, z: m.z, y: m.y, speedK: m.speedK * (m.swim ? 0.3 : 1), grounded: m.grounded || m.swim });
     if (this.camMode === 0) {
@@ -4751,7 +4834,12 @@ export class World {
       cam.position.y += 0.35;
       cam.lookAt(tgt.x, tgt.y + 0.2, tgt.z);
       cam.rotation.z += roll * 0.5;
-
+    }
+    // em cima da jangada a câmera acompanha o chão: sobe, desce e inclina com ela
+    this.deckK += ((onRaft && this.overRaft(m.x, m.z, m.y) ? 1 : 0) - this.deckK) * Math.min(1, dt * 7);
+    if (this.deckK > 0.002) {
+      this.onDeck(cam.position, this.deckK);
+      cam.quaternion.premultiply(_dq2.identity().slerp(this.tiltQ, this.deckK));
     }
     cam.updateMatrixWorld();
   }
@@ -4800,16 +4888,24 @@ export class World {
     // jangada balança
     const [cx, cz] = this.raft.center();
     const b = this.raft.bounds();
-    const w0 = this.waterAt(cx, cz);
-    const wx = this.waterAt(b[2], cz) - this.waterAt(b[0], cz);
-    const wz = this.waterAt(cx, b[3]) - this.waterAt(cx, b[1]);
-    const size = Math.max(1, Math.sqrt(this.raft.tiles));
-    const damp = (this.anchored ? 0.35 : 0.55) / Math.sqrt(size);
-    this.bobY += (w0 * damp - this.bobY) * 0.15;
-    this.tiltZ += (-(wx / Math.max(2, b[2] - b[0])) * 0.5 - this.tiltZ) * 0.1;
-    this.tiltX += ((wz / Math.max(2, b[3] - b[1])) * 0.5 - this.tiltX) * 0.1;
-    this.raftG.position.y = this.bobY;
-    this.raftG.rotation.set(this.tiltX * 0.5, 0, this.tiltZ * 0.5);
+    // a jangada BOIA no plano do mar que está embaixo dela: sobe e desce com a onda (não fica parada enquanto a água
+    // passa por cima) e inclina inteira com a rampa da onda. Tudo o que está em cima (peças, jogador, câmera) vai junto.
+    const hx0 = this.waterAt(b[0], cz);
+    const hx1 = this.waterAt(b[2], cz);
+    const hz0 = this.waterAt(cx, b[1]);
+    const hz1 = this.waterAt(cx, b[3]);
+    const hc = this.waterAt(cx, cz);
+    // sobe um pouco mais que a média: a crista que passa pela borda não cobre o convés
+    const w0 = ((hc * 2 + hx0 + hx1 + hz0 + hz1) / 6) * 0.65 + Math.max(hc, hx0, hx1, hz0, hz1) * 0.35;
+    const lim = (v: number) => Math.max(-0.2, Math.min(0.2, v));
+    this.bobY += (w0 * (this.anchored ? 0.9 : 1) - this.bobY) * 0.22;
+    this.tiltZ += (lim(Math.atan((hx1 - hx0) / Math.max(3, b[2] - b[0]))) - this.tiltZ) * 0.16;
+    this.tiltX += (lim(-Math.atan((hz1 - hz0) / Math.max(3, b[3] - b[1]))) - this.tiltX) * 0.16;
+    this.tiltQ.setFromEuler(_de.set(this.tiltX, 0, this.tiltZ, 'XYZ'));
+    this.tiltP.set(cx, this.bobY, cz);
+    _dp.set(cx, 0, cz).applyQuaternion(this.tiltQ);
+    this.raftG.position.set(cx - _dp.x, this.bobY - _dp.y, cz - _dp.z);
+    this.raftG.quaternion.copy(this.tiltQ);
     this.placeCamera(dt);
     this.bossCamera();
     if (this.photo) {
@@ -4909,6 +5005,7 @@ export class World {
     this.paper.root.visible = this.camMode !== 0;
     if (this.camMode !== 0) {
       this.paper.root.position.set(m.x, m.y, m.z);
+      this.onDeck(this.paper.root.position, this.deckK);
       const tool: Partial<Record<ItemId, PaperTool>> = { hammer: 'hammer', axe: 'axe', lantern: 'lamp' };
       this.paper.setTool(tool[this.sel] ?? null);
       this.paper.update(dt, this.cam, { yaw: m.yaw + Math.PI, speed: m.speedK * SPEED, act: this.swingT > 0 ? 1 - this.swingT / 0.4 : -1, hurt: m.invT > 0.5 });
@@ -5421,6 +5518,7 @@ export class World {
       r.z += (r.tz - r.z) * k;
       r.yaw += Math.atan2(Math.sin(r.tyaw - r.yaw), Math.cos(r.tyaw - r.yaw)) * k;
       r.paper.root.position.set(r.x, r.y, r.z);
+      if (this.overRaft(r.x, r.z, r.y)) this.onDeck(r.paper.root.position);
       const tool: Record<string, PaperTool> = { hammer: 'hammer', axe: 'axe', lantern: 'lamp' };
       r.paper.setTool(tool[r.held] ?? null);
       r.paper.update(dt, this.cam, { yaw: r.yaw + Math.PI, speed: r.speed * SPEED, act: r.act ? 0.5 : -1 });

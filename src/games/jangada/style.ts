@@ -254,7 +254,8 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 .jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:var(--tc-jump-size,64px);--ja:76px}
 .jg-jump{bottom:calc(var(--sb) + var(--jl));width:var(--js);height:var(--js)}
 .jg-dive,.jg-sneak{right:calc(var(--sr) + var(--js) + 24px);bottom:calc(var(--sb) + var(--jl))}
-.jg-x{right:calc(var(--sr) + var(--js) + 28px);bottom:calc(var(--sb) + var(--jl) + 6px)}
+/* fechar a construção tem a casa DELE, à esquerda de mergulhar/agachar (antes os três caíam no mesmo lugar) */
+.jg-x{right:calc(var(--sr) + var(--js) + 24px + 56px + 14px);bottom:calc(var(--sb) + var(--jl) + 5px)}
 .jg-act{bottom:calc(var(--sb) + var(--jl) + var(--js) + 17px);width:var(--ja);height:var(--ja)}
 .jg-use{bottom:calc(var(--sb) + var(--jl) + var(--js) + 42px)}
 .jg-rot{bottom:calc(var(--sb) + var(--jl) + var(--js) + var(--ja) + 30px)}
