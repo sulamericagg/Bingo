@@ -198,7 +198,7 @@ export function trophyHtml(s: VSave): string {
   const w = s.st.games ? Math.round((s.st.wins / s.st.games) * 100) : 0;
   return `<h2>${ic('trophy', 34)}${esc(t('volei.shelf', 'Troféus'))}</h2><div class="vb-grid" style="grid-template-columns:repeat(6,1fr)">${DIVS.map((d, i) => `<div class="vb-it" style="cursor:default;background:${s.trophies[i] ? d.color : '#eee'}"><span style="opacity:${s.trophies[i] ? 1 : 0.25}">${ic('trophy', 46)}</span><span>${esc(divName(i))}</span><em>${s.trophies[i] ? '×' + s.trophies[i] : '&nbsp;'}</em></div>`).join('')}</div>
     <div class="vb-stats">${chip('ball', s.st.games, t('volei.st.games', 'jogos'))}${chip('trophy', w + '%', t('volei.st.wins', 'vitórias'))}${chip('spike', s.st.pts, t('volei.st.pts', 'pontos'))}${chip('over', s.st.ace, t('volei.st.ace', 'aces'))}${chip('block', s.st.blk, t('volei.st.blk', 'bloqueios'))}${chip('ball', s.st.rally, t('volei.st.rally', 'maior rali'))}</div>
-    <div class="vb-row"><button class="vb-b g" data-a="close">${ic('check', 24)}${esc(t('volei.ok', 'Certo!'))}</button></div>`;
+    <div class="vb-row"><button class="vb-b y" data-a="rank">${ic('table', 24)}${esc(t('volei.rk', 'Ranking'))}</button><button class="vb-b g" data-a="close">${ic('check', 24)}${esc(t('volei.ok', 'Certo!'))}</button></div>`;
 }
 export const drillHtml = (s: VSave): string => {
   const D: [string, string, string][] = [['serve', 'target', t('volei.t.serve', 'Saque no alvo')], ['recv', 'bump', t('volei.t.recv', 'Recepção')], ['atk', 'spike', t('volei.t.atk', 'Ataque')]];

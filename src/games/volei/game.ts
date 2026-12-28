@@ -14,6 +14,7 @@ import { ajudantesControl, ajudantesCount, setAjudantes } from '../../ui/ajudant
 import { clearNotify, notify, resetNotifyTop, setNotifyTop } from '../../ui/notify';
 import { openStartMenu, smDrawBloop, type SmDraw, type SmPage, smSlotName } from '../../ui/startmenu';
 import './audio';
+import { submitRank } from './rank';
 import { VENUES, venueById, YARD } from './arena/venues';
 import { ballById, ballCanvas, DIVS, divName, TEAMS, type TeamDef, teamById, uniById } from './data';
 import { shirtPattern } from './athlete';
@@ -458,7 +459,10 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     }
     save();
     addCoins(coins);
-    reportRun({ game: 'volei', score: r.me.pts * 10 + r.me.perf * 2 + (r.won ? 50 : 0), coins, durationSec: r.sec, won: r.won, stats: { pontos: r.me.pts, aces: r.me.ace, bloqueios: r.me.blk, rali: r.longest } });
+    // o ranking premia ponto, capricho, vitória e o nível escolhido
+    const score = Math.round((r.me.pts * 10 + r.me.ace * 5 + r.me.blk * 5 + r.me.perf * 2 + (r.won ? 50 : 0)) * [1, 1.5, 2][s.diff]);
+    void submitRank(score, r.sec);
+    reportRun({ game: 'volei', score, coins, durationSec: r.sec, won: r.won, stats: { pontos: r.me.pts, aces: r.me.ace, bloqueios: r.me.blk, rali: r.longest } });
     panel(resultHtml(r, p.o, medals, coins, season), {
       again: () => void startMatch(ctx),
       next: () => (season ? seasonBoard() : menu()),

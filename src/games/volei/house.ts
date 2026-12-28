@@ -20,6 +20,7 @@ import { ballById, DIVS, divName, UNIFORMS, uniById } from './data';
 import { esc } from './hud';
 import { ic } from './icons';
 import { drillHtml, nextHtml, openGym, openLocker, trophyHtml } from './panels';
+import { mountRank } from './rank';
 import { rival, seasonLen, seasonVenue, type VSave } from './save';
 import type { DrillId } from './training';
 import { BallMesh } from './view';
@@ -168,7 +169,7 @@ export class House {
     this.sts = [
       { id: 'uni', x: -8.9, z: -2.9, y: 2.5, icon: 'shirt', label: t('volei.lk.uni', 'Uniforme'), open: () => openLocker(this.hud, save, 'uni', this.close, this.wear) },
       { id: 'ball', x: -6.2, z: 1.7, y: 1.5, icon: 'ball', label: t('volei.lk.ball', 'Bolas'), open: () => openLocker(this.hud, save, 'ball', this.close, this.wear) },
-      { id: 'cup', x: -3.4, z: -2.9, y: 2.7, icon: 'trophy', label: t('volei.shelf', 'Troféus'), open: () => this.html(trophyHtml(save)) },
+      { id: 'cup', x: -3.4, z: -2.9, y: 2.7, icon: 'trophy', label: t('volei.shelf', 'Troféus'), open: () => this.cups() },
       { id: 'play', x: 1.3, z: -3, y: 2.9, icon: 'table', label: t('volei.goPlay', 'Entrar em quadra!'), open: () => this.board() },
       { id: 'gym', x: 8, z: -2.2, y: 2.3, icon: 'power', label: t('volei.gym', 'Treino de força'), open: () => openGym(this.hud, save, this.close, this.wear) },
       { id: 'yard', x: 10.9, z: 1.4, y: 2.5, icon: 'target', label: t('volei.train', 'Treino'), open: () => this.drills() },
@@ -421,6 +422,14 @@ export class House {
     const len = seasonLen(s);
     const d = this.html(nextHtml(s, this.o.name, rival(s).name, venueById(seasonVenue(s)).name, 1 + ajudantesCount('volei', 5), len.to, len.sets));
     d.querySelector('[data-a=play]')!.addEventListener('click', () => (sfx.play('volei.door'), this.o.onPlay()));
+  }
+  private cups(): void {
+    const d = this.html(trophyHtml(this.o.save));
+    d.querySelector('[data-a=rank]')!.addEventListener('click', () => {
+      sfx.play('volei.click');
+      const p = this.html(`<h2>${ic('table', 32)}${esc(t('volei.rk', 'Ranking'))}</h2><div data-rk style="width:min(440px,80vw)"></div><div class="vb-row"><button class="vb-b g" data-a="close">${ic('check', 24)}${esc(t('volei.ok', 'Certo!'))}</button></div>`);
+      mountRank(p.querySelector('[data-rk]') as HTMLElement);
+    });
   }
   private drills(): void {
     const d = this.html(drillHtml(this.o.save));
