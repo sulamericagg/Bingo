@@ -1900,16 +1900,18 @@ export class Garimpo implements MiniGameHandle, BotHost {
       this.lookYaw = 0;
     }
     const mul = [1, 1.6, 0.72][this.camMode];
-    const dist = c.cam.dist * mul * (front && c instanceof Worker ? 0.8 : 1) * (c instanceof Excavator && cam.aspect < 1 ? 1.35 : 1);
+    // a pé atrás: câmera baixa, nas costas do Bloop (corpo em pé, mãos no pegador, caminho à vista)
+    const foot = c instanceof Worker && !front;
+    const dist = (foot ? (cam.aspect < 1 ? 5.8 : 4.6) : c.cam.dist) * mul * (front && c instanceof Worker ? 0.8 : 1) * (c instanceof Excavator && cam.aspect < 1 ? 1.35 : 1);
     // de frente a pé: um pouco mais alto (olha por cima do carrinho e vê o Bloop)
-    const hgt = c.cam.height * mul * (front ? (c instanceof Worker ? 0.62 : 0.55) : 1) * (1 + this.lookPitch * 1.4);
+    const hgt = (foot ? 2.1 : c.cam.height) * mul * (front ? (c instanceof Worker ? 0.62 : 0.55) : 1) * (1 + this.lookPitch * 1.4);
     const p = c.pos;
     // a pé: mira um pouco à frente (o carrinho de mão aparece na tela)
     const arm = c instanceof Excavator && !front && !this.hud!.ctl.drive;
     const fwd = c instanceof Worker ? (front ? 0.3 : 1.6) : arm ? 4.6 : 0;
     const fy = arm ? (c as Excavator).headYaw() : c.yaw();
     const tx = p.x + Math.sin(fy) * fwd;
-    const ty = p.y + c.cam.look - (arm ? 1.5 : 0);
+    const ty = p.y + (foot ? 0.95 : c.cam.look) - (arm ? 1.5 : 0);
     const tz = p.z + Math.cos(fy) * fwd;
     let cx = tx - Math.sin(yaw) * dist;
     let cz = tz - Math.cos(yaw) * dist;
@@ -1920,8 +1922,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     }
     // a pé atrás: câmera "por cima do ombro" (o carrinho aparece ao lado do Bloop, não atrás dele)
     if (c instanceof Worker && !front) {
-      cx += Math.cos(yaw) * 2.2;
-      cz -= Math.sin(yaw) * 2.2;
+      cx += Math.cos(yaw) * 1.25;
+      cz -= Math.sin(yaw) * 1.25;
     }
     let cy = ty + hgt;
     // nunca dentro do terreno: sobe acima do chão na câmera e no meio do caminho
@@ -1970,7 +1972,11 @@ export class Garimpo implements MiniGameHandle, BotHost {
           roof = b.y;
         }
       }
-      if (tMin < 1) {
+      if (foot) {
+        // a pé: em vez de grudar nas costas do Bloop, a câmera sobe e olha por cima do prédio
+        const up = tMin < 1 ? Math.max(0, roof + 1 - this.camPos.y) : 0;
+        this.footUp += (up - this.footUp) * (snap ? 1 : Math.min(1, dt * 4));
+      } else if (tMin < 1) {
         const k = Math.max(0.35, tMin - 0.06);
         this.camPos.x = tx + dx * k;
         this.camPos.z = tz + dz * k;
@@ -1983,6 +1989,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       }
     }
     cam.position.copy(this.camPos);
+    if (foot) cam.position.y += this.footUp;
     cam.lookAt(tx, ty, tz);
     if (this.camOverride) {
       const o = this.camOverride;
@@ -1995,6 +2002,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.water?.camFx(cam, dt);
   }
   camOverride: number[] | null = null;
+  private footUp = 0;
   /** testes: passos de simulação por quadro */
   speedup = 1;
   private flipT = new Map<Machine, number>();
