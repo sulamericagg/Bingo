@@ -14,6 +14,7 @@ import { hush, speak } from '../voo/voice';
 import { pushBack } from '../../core/back';
 import { detectInitialTier } from '../../core/quality';
 import { icon, type IconName } from '../../ui/icons';
+import { bindIntroEnd, filmStart, partyTime, skipVote } from '../../3d/cine/together';
 
 export interface Sub {
   t: number;
@@ -121,10 +122,13 @@ export class Stage {
   private prevTheme: string | null;
   private flashK = 0;
   private ro: ResizeObserver | null = null;
+  /** abertura em grupo (src/3d/cine/together.ts) */
+  private t0 = 0;
+  private unbind: () => void = () => {};
   /** teclas não chegam ao jogo por baixo; Esc = pular */
   private onKey = (e: KeyboardEvent) => {
     e.stopPropagation();
-    if (e.key === 'Escape') this.finish();
+    if (e.key === 'Escape') this.ask();
   };
 
   constructor(parent: HTMLElement, spec: FilmSpec) {
@@ -163,12 +167,16 @@ export class Stage {
     el.querySelector('.i2-skip')!.addEventListener('click', (e) => {
       e.stopPropagation();
       sfx.click();
-      this.finish();
+      this.ask();
     });
     // toques não vazam para o jogo por baixo
     for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'click', 'wheel'])
       el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-    this.popBack = pushBack(() => this.finish());
+    const onBack = (): void => {
+      this.ask();
+      if (!this.ended) this.popBack = pushBack(onBack);
+    };
+    this.popBack = pushBack(onBack);
     window.addEventListener('keydown', this.onKey, true);
     this.resize();
     if (typeof ResizeObserver !== 'undefined') {
@@ -197,6 +205,8 @@ export class Stage {
   run(): Promise<void> {
     return new Promise((res) => {
       this.done = res;
+      this.t0 = filmStart();
+      this.unbind = bindIntroEnd(() => this.finish());
       if (this.spec.music) music.play(this.spec.music, 1.2);
       this.last = performance.now();
       this.render(0);
@@ -224,7 +234,7 @@ export class Stage {
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     if (this.hold) return;
-    this.time += dt;
+    this.time = partyTime(this.time + dt, this.t0);
     this.render(dt);
     if (this.time >= this.spec.dur) this.finish();
   };
@@ -300,9 +310,15 @@ export class Stage {
     this.el.querySelector('.i2-fade')!.classList.toggle('on', tt > sp.dur - 0.8);
   }
 
+  /** a pessoa pediu para pular: sozinha, pula; em grupo, vira voto */
+  private ask(): void {
+    if (!skipVote()) this.finish();
+  }
+
   finish(): void {
     if (this.ended) return;
     this.ended = true;
+    this.unbind();
     cancelAnimationFrame(this.raf);
     hush();
     this.popBack();
