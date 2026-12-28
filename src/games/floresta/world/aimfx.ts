@@ -118,7 +118,7 @@ export class AimFx {
     this.crackBox.scale.setScalar(1.012);
     this.crackBox.renderOrder = 5;
     this.crackBox.visible = false;
-    this.crackDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), cm(this.texD));
+    this.crackDecal = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), cm(this.texD));
     this.crackDecal.renderOrder = 5;
     this.crackDecal.visible = false;
     scene.add(this.outline, this.ghost, this.crackBox, this.crackDecal);

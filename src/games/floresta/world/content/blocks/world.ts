@@ -122,6 +122,11 @@ export class BlockWorld {
     if (ok) this.onEdit?.(x, y, z);
     return ok;
   }
+  /** mundo de blocos: materiais naturais sem chanfro (ver MeshOpts.flatNat) */
+  flatNat = false;
+  private get meshOpt(): MeshJob['opt'] {
+    return this.flatNat ? { ...this.q.mesh, flatNat: true } : this.q.mesh;
+  }
   /** só monta a malha dos pedaços que passam aqui (mundo de blocos: espera os vizinhos existirem) */
   gate: ((c: BlockChunk) => boolean) | null = null;
   /** avisa quando um bloco muda (a grama embaixo é refeita) */
@@ -194,7 +199,7 @@ export class BlockWorld {
         this.dropGfx(c.key);
         continue;
       }
-      const job = this.store.buildJob(c, this.q.mesh, this.terrain);
+      const job = this.store.buildJob(c, this.meshOpt, this.terrain);
       if (this.worker) {
         this.inflight.set(c.key, c.ver);
         const tr: Transferable[] = [job.ids.buffer, job.meta.buffer];
@@ -220,7 +225,7 @@ export class BlockWorld {
       this.dirty.delete(k);
       if (!c) continue;
       c.dirty = false;
-      const job: MeshJob = this.store.buildJob(c, this.q.mesh, this.terrain);
+      const job: MeshJob = this.store.buildJob(c, this.meshOpt, this.terrain);
       this.apply(c, meshChunk(job));
       n++;
     }

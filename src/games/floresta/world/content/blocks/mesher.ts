@@ -45,6 +45,8 @@ export interface MeshOpts {
   greedy: boolean;
   /** saia fina dos macios por cima do terreno do motor (emenda colorida; padrão desligada) */
   skirt?: boolean;
+  /** mundo de blocos: terra, areia, neve, pedra e minério saem em cubo de quina viva (encaixe limpo na grade, menos triângulos) */
+  flatNat?: boolean;
 }
 
 export interface MeshJob {
@@ -88,7 +90,10 @@ const GRP = new Uint8Array(N);
 const OCC = new Uint8Array(N);
 const EMIT = new Uint8Array(N);
 const BEV = new Float32Array(N);
+/** materiais naturais (solo, areia, gelo/neve, pedra, minério) */
+const NAT = new Uint8Array(N);
 for (const b of BLOCKS) {
+  NAT[b.num] = b.cat === 'solo' || b.cat === 'areia' || b.cat === 'gelo' || b.cat === 'pedra' || b.cat === 'minerio' ? 1 : 0;
   R[b.num] = b.render;
   GRP[b.num] = b.group;
   OCC[b.num] = b.occludes || b.shape === 'cube' ? 1 : 0;
@@ -270,7 +275,7 @@ function hardPass(job: MeshJob, solid: Uint8Array, bufs: Buf[], lights: number[]
           if (vis[f]) nv++;
         }
         if (!nv) continue;
-        const bev = bevelOn && BEV[n] > 0;
+        const bev = bevelOn && BEV[n] > 0 && !(opt.flatNat && NAT[n]);
         // AO por canto de cada face visível
         for (let f = 0; f < 6; f++) {
           if (!vis[f]) continue;
