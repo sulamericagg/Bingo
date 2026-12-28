@@ -224,6 +224,21 @@ export class World {
       }
       this.dens.push({ x: bb.x, z: bb.z, c1, c2, wolves: i < 3 ? 1 : i < 6 ? 2 : 3, trail });
     });
+    // arbustos e capim não entram na grade (atravessáveis), então podem ter nascido onde ficou a jaula, a placa ou o
+    // baú: empurra para fora, sem sorteio novo nem mudar o índice (o save guarda nós pelo índice)
+    const open = this.dens.flatMap((d) => [{ ...d, r: 3.4 }, { ...d.c1, r: 1.8 }, { ...d.c2, r: 1.8 }]);
+    this.nodes.forEach((n, i) => {
+      if (NODE_R[n.k] > 0) return;
+      for (const o of open) {
+        const dx = n.x - o.x;
+        const dz = n.z - o.z;
+        const d = Math.hypot(dx, dz);
+        if (d >= o.r) continue;
+        const a = d > 0.05 ? Math.atan2(dz, dx) : i;
+        n.x = o.x + Math.cos(a) * (o.r + 0.4);
+        n.z = o.z + Math.sin(a) * (o.r + 0.4);
+      }
+    });
   }
 
   /** altura do chão (m) — o acampamento é sempre plano */
