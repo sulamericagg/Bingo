@@ -73,8 +73,10 @@ export function ensureMusicSeason(): SeasonInfo | null {
   const p = MP();
   if (p.season !== s.index) {
     if (p.season >= 0 && (p.cur.xp > 0 || p.cur.premium || p.cur.free.length)) p.history[SEASONS[p.season]?.id ?? `s${p.season}`] = p.cur;
+    const carry = p.season === 0 && s.index === 1 && p.cur.premium; // lançamento (s00): vale também para a primeira troca
     p.season = s.index;
     p.cur = emptyPassSeason();
+    if (carry) p.cur.premium = true;
     persist();
   }
   if (!p.cur.premium && clubActive()) {

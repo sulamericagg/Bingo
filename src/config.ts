@@ -266,7 +266,7 @@ export const BOOST_PACKS = {
 };
 
 export const LINKS = {
-  playStore: 'https://play.google.com/store/apps/details?id=com.sulamericagg.blooporbit',
+  playStore: 'https://play.google.com/store/apps/details?id=com.teamross.bloopworld',
   privacy: './privacy.html',
 };
 

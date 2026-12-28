@@ -156,3 +156,10 @@ Nota de corte, por modelo:
 
 Efeitos que precisam impressionar: barragem estourando (trinca, jato, parede cedendo em pedaços, onda de lama que arrasta coisas, névoa,
 som grave, câmera tremendo, rio que baixa depois), poeira, faísca, fumaça de escapamento, água da lavadora, vento do helicóptero.
+
+## Recados do dono em 28/12 (tarde)
+- **Dois jogos novos:** `docs/JOGO-AGULHA.md` (online até 6) e `docs/JOGO-GRAMA.md` (online até 4). Todos os jogos são pensados para jogar juntos.
+- **APK novo, do zero:** nada foi para a Play Store; saves antigos podem se perder. Anúncios entram depois.
+- **Passe:** nada perdido importa; o de lançamento vale já e a troca começa na virada do ano.
+- **Modelos do jogo inteiro:** "praticamente todos os modelos do jogo eram mal feitos". Depois do Garimpo e do Pink, passar a nota de corte em
+  TODOS os jogos 3D (veículos, móveis, ferramentas, árvores, casas, bichos, itens de mão). Régua do carrinho: vídeo `001b585c-*`.
