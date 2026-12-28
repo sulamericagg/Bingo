@@ -9,6 +9,10 @@
  *  - livro de receitas: toque numa receita e ela se monta sozinha
  *  - fornalha: entrada, combustível e saída com chama de progresso
  *  - baú: casas do baú + mochila
+ *  - catálogo/receitas com ABAS por categoria (ícones) e BUSCA por nome
+ *  - teclado e mouse: 1–9 manda a casa apontada para a barra, Shift+clique
+ *    envia direto, botão direito pega metade/põe um, / foca a busca,
+ *    ←/→ trocam de aba, Esc/I/E/Tab fecham; rodinha troca a casa da barra
  * ============================================================ */
 import { t } from '../../../i18n';
 import { ITEM, ITEMS, RECIPES, cost, gridOf, itemName, layout, matchGrid, stationsFor, type Cat, type Recipe, type Station } from './items';
@@ -40,13 +44,31 @@ const CSS = `
 .mi-head{display:flex;align-items:center;gap:8px;font-weight:900;font-size:15px}
 .mi-head .sp{flex:1}
 .mi-body{display:flex;gap:10px;min-height:0}
-.mi-col{display:flex;flex-direction:column;gap:5px;align-items:center}
+.mi-col{display:flex;flex-direction:column;gap:5px;align-items:center;flex:none}
 .mi-grid{display:grid;gap:3px}
 .mi-row{display:flex;gap:6px;align-items:center}
 .mi-arrow{font-size:20px;font-weight:900;color:#ffd34a}
 .mi-lbl{font-size:10.5px;font-weight:800;opacity:.85;text-transform:uppercase;letter-spacing:.04em}
-.mi-book{width:260px;display:flex;flex-direction:column;gap:4px;min-height:0}
+.mi-book{width:260px;flex:0 1 260px;min-width:0;display:flex;flex-direction:column;gap:4px;min-height:0}
+.mi-book .mi-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mi-book .mi-chip{flex:none}
 .mi-chips{display:flex;gap:3px;flex-wrap:wrap}
+.mi-find{display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.3);border-radius:10px;padding:1px 6px}
+.mi-find:focus-within{border-color:#ffd34a}
+.mi-find svg{width:15px;height:15px;flex:none;opacity:.85}
+.mi-find input{flex:1;min-width:0;background:none;border:none;outline:none;color:#fff;font:inherit;font-size:13px;font-weight:700;padding:4px 0;touch-action:auto;user-select:text;-webkit-user-select:text}
+.mi-find input::placeholder{color:rgba(255,255,255,.55)}
+.mi-find button{font:inherit;font-weight:900;color:#fff;background:none;border:none;padding:2px 4px;opacity:.8}
+.mi-tabs{display:flex;gap:2px}
+.mi-tab{flex:1;min-width:0;height:32px;padding:0;border-radius:9px 9px 3px 3px;border:2px solid rgba(255,255,255,.22);border-bottom-width:3px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;color:#fff;font:inherit;font-weight:900;font-size:15px}
+.mi-tab img{width:22px;height:22px;pointer-events:none}
+.mi-tab.on{background:rgba(255,211,74,.3);border-color:#ffd34a}
+.mi-list.mi-cat{display:flex;flex-direction:row;flex-wrap:wrap;align-content:flex-start;gap:3px}
+.mi-cat .mi-s{background:rgba(255,255,255,.1)}
+.mi-book .mi-list{max-height:min(300px,calc(100vh - 196px))}
+.mi-tip{min-height:15px;font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.95}
+.mi-trash{background:rgba(255,90,106,.22);border-color:rgba(255,90,106,.7)}
+.mi-trash svg{width:22px;height:22px;pointer-events:none}
 .mi-chip{font:inherit;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:9px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff}
 .mi-chip.on{background:#ffd34a;color:#2a0b5c;border-color:#ffd34a}
 .mi-list{overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:3px;padding-right:2px;max-height:min(300px,calc(100vh - 110px));touch-action:pan-y}
@@ -60,7 +82,7 @@ const CSS = `
 .mi-prog{width:46px;height:8px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden}
 .mi-prog i{display:block;height:100%;background:#ffd34a;width:0}
 .mi-x{width:34px;height:34px}
-@media (max-height:380px){.mi-s{width:34px;height:34px}.mi-s img{width:27px;height:27px}.mi-book{width:230px}}
+@media (max-height:380px){.mi-s{width:34px;height:34px}.mi-s img{width:27px;height:27px}.mi-book{width:230px;flex-basis:230px}.mi-body{gap:7px}}
 `;
 let cssDone = false;
 function ensureCss(): void {
@@ -134,7 +156,19 @@ export class Hotbar {
       this.onSelect(i);
     });
     row.addEventListener('pointerdown', (e) => e.stopPropagation());
+    window.addEventListener('wheel', this.onWheel, { passive: true });
   }
+  /** rodinha do mouse troca a casa da barra (fora de telas abertas) */
+  private onWheel = (e: WheelEvent): void => {
+    if (!e.deltaY || this.el.style.display === 'none' || !this.el.isConnected) return;
+    const tg = e.target as HTMLElement | null;
+    if (tg?.closest?.('.mi-ov,.fw-panel,.fl-modal,.ui-modal,[role="dialog"]')) return;
+    const now = performance.now();
+    if (now - this.wheelT < 60) return;
+    this.wheelT = now;
+    this.onSelect((this.inv.sel + (e.deltaY > 0 ? 1 : HOTBAR - 1)) % HOTBAR);
+  };
+  private wheelT = 0;
   /** chame com frequência: só mexe no DOM quando algo mudou */
   refresh(dt = 0): void {
     const inv = this.inv;
@@ -166,6 +200,7 @@ export class Hotbar {
     this.el.style.display = on ? '' : 'none';
   }
   destroy(): void {
+    window.removeEventListener('wheel', this.onWheel);
     this.el.remove();
   }
 }
@@ -186,15 +221,32 @@ export interface InvOpts {
   onChange?: () => void;
 }
 
-const CATS: [Cat | 'all', () => string][] = [
-  ['all', () => t('mundo.cat.all', 'Tudo')],
-  ['ferr', () => t('mundo.cat.tools', 'Ferramentas')],
-  ['const', () => t('mundo.cat.build', 'Construir')],
-  ['movel', () => t('mundo.cat.furn', 'Móveis')],
-  ['comida', () => t('mundo.cat.food', 'Comida')],
-  ['maq', () => t('mundo.cat.mach', 'Máquinas')],
-  ['rec', () => t('mundo.cat.mat', 'Materiais')],
+/** abas do catálogo/livro: chave, nome e as categorias de item que entram */
+const TABS: { k: string; name: () => string; cats: Cat[] | null }[] = [
+  { k: 'all', name: () => t('mundo.cat.all', 'Tudo'), cats: null },
+  { k: 'const', name: () => t('mundo.cat.blocks', 'Blocos'), cats: ['const'] },
+  { k: 'deco', name: () => t('mundo.cat.deco', 'Decoração'), cats: ['movel', 'luz', 'deco'] },
+  { k: 'ferr', name: () => t('mundo.cat.tools', 'Ferramentas'), cats: ['ferr', 'arma', 'armad'] },
+  { k: 'comida', name: () => t('mundo.cat.food2', 'Comida e plantio'), cats: ['comida', 'fazenda'] },
+  { k: 'maq', name: () => t('mundo.cat.mach', 'Máquinas'), cats: ['maq', 'peca'] },
+  { k: 'rec', name: () => t('mundo.cat.mat', 'Materiais'), cats: ['rec'] },
 ];
+/** ícone da aba = primeiro item da categoria (não depende de um id fixo existir) */
+const tabIcon = new Map<string, string>();
+function tabIconOf(k: string): string {
+  let v = tabIcon.get(k);
+  if (v === undefined) {
+    const cats = TABS.find((x) => x.k === k)?.cats;
+    v = (cats && ITEMS.find((it) => cats.includes(it.cat))?.id) || '';
+    tabIcon.set(k, v);
+  }
+  return v;
+}
+/** busca sem acento nem maiúscula */
+const fold = (x: string): string => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const esc = (x: string): string => x.replace(/[&<>"]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'));
+const TRASH_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+const FIND_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>';
 
 export class InvScreen {
   el: HTMLDivElement;
@@ -202,7 +254,13 @@ export class InvScreen {
   private n: number;
   private cur: Stack | null = null;
   private ghost: HTMLDivElement;
-  private cat: Cat | 'all' = 'all';
+  private tab = 'all';
+  /** texto da busca */
+  private q = '';
+  /** casa/ítem sob o ponteiro do mouse (atalhos 1–9, Delete) */
+  private hover: { ref: string | null; give: string | null } = { ref: null, give: null };
+  private lastGive = { id: '', t: 0 };
+  private first: { give?: string; rec?: number } = {};
   private onlyOk = false;
   private down: { ref: string; x: number; y: number; t: number; pid: number; dragging: boolean; half: boolean } | null = null;
   private lastTap = { ref: '', t: 0 };
@@ -247,14 +305,39 @@ export class InvScreen {
       const a = d.el.dataset.a!;
       if (a === 'x') this.close();
       else if (a.startsWith('cat:')) {
-        this.cat = a.slice(4) as Cat | 'all';
+        this.tab = a.slice(4);
+        this.render();
+      } else if (a === 'qx') {
+        this.q = '';
         this.render();
       } else if (a === 'ok') {
         this.onlyOk = !this.onlyOk;
         this.render();
       } else if (a.startsWith('rec:')) this.autofill(+a.slice(4));
-      else if (a.startsWith('give:')) this.giveCreative(a.slice(5));
+      else if (a.startsWith('give:')) this.giveCreative(a.slice(5), e.shiftKey);
     });
+    // busca: só a lista é refeita (o campo não pode perder o foco a cada letra)
+    el.addEventListener('input', (e) => {
+      const inp = e.target as HTMLInputElement;
+      if (!inp.classList?.contains('mi-q')) return;
+      this.q = inp.value;
+      this.renderList();
+    });
+    // nome do que está sob o dedo/mouse + alvo dos atalhos do teclado
+    const over = (e: PointerEvent): void => {
+      const tg = e.target as HTMLElement;
+      const g = tg.closest?.('[data-a^="give:"]') as HTMLElement | null;
+      const sl = tg.closest?.('[data-s]') as HTMLElement | null;
+      this.hover.give = g ? g.dataset.a!.slice(5) : null;
+      this.hover.ref = sl && sl.dataset.s !== 'cur' ? sl.dataset.s! : null;
+      const st = this.hover.ref ? this.get(this.hover.ref) : null;
+      const id = this.hover.give ?? st?.id ?? null;
+      if (id) this.tip(itemName(id) + (st && st.n > 1 ? ' ×' + st.n : ''));
+    };
+    el.addEventListener('pointerover', over);
+    el.addEventListener('pointerdown', over);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('keydown', this.onKey, true);
     this.render();
   }
 
@@ -269,7 +352,7 @@ export class InvScreen {
     if (k === 'fin') return this.o.furnace?.inp ?? null;
     if (k === 'ffuel') return this.o.furnace?.fuel ?? null;
     if (k === 'fout') return this.o.furnace?.out ?? null;
-    return null;
+    return null; // 'trash' nunca guarda nada
   }
   private set(ref: string, st: Stack | null): void {
     const [k, i] = ref.split(':');
@@ -289,7 +372,7 @@ export class InvScreen {
     if (k === 'arm') return ITEM.get(st.id)?.armor?.slot === +i;
     if (k === 'ffuel') return !!ITEM.get(st.id)?.fuel;
     if (k === 'fout' || k === 'res') return false;
-    return true;
+    return true; // inclui 'trash' (criativo): o que cai ali some
   }
 
   /* ---------- toque / arrastar ---------- */
@@ -302,6 +385,17 @@ export class InvScreen {
     const ref = this.slotAt(e.clientX, e.clientY);
     if (!ref) return;
     e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    if (e.pointerType === 'mouse' && (e.button === 2 || e.shiftKey)) {
+      // mouse: Shift+clique envia direto; botão direito pega metade (mão vazia) ou põe um (mão cheia)
+      if (e.shiftKey) this.quickMove(ref);
+      else if (this.cur) this.dropOne(ref);
+      else if (this.get(ref) && ref !== 'res:0') this.takeFrom(ref, true);
+      this.down = null;
+      this.render();
+      if (this.cur) this.moveGhost(e.clientX, e.clientY);
+      return;
+    }
     this.down = { ref, x: e.clientX, y: e.clientY, t: performance.now(), pid: e.pointerId, dragging: false, half: false };
     clearTimeout(this.lpTimer);
     if (!this.cur && this.get(ref))
@@ -395,6 +489,36 @@ export class InvScreen {
       this.set(ref, c);
       this.cur = st;
     }
+    this.o.onChange?.();
+  }
+  /** põe UM item da mão na casa (botão direito) */
+  private dropOne(ref: string): void {
+    const c = this.cur;
+    if (!c || !this.accepts(ref, c)) return;
+    if (ref.startsWith('trash')) {
+      if (--c.n <= 0) this.cur = null;
+      return;
+    }
+    const st = this.get(ref);
+    const mx = ref.startsWith('arm') ? 1 : maxStack(c.id);
+    if (!st) this.set(ref, { ...c, n: 1 });
+    else if (st.id === c.id && st.n < mx) st.n++;
+    else return;
+    if (--c.n <= 0) this.cur = null;
+    this.o.onChange?.();
+  }
+  /** troca a casa apontada com a casa n da barra (tecla 1–9) */
+  private swapHot(ref: string, n: number): void {
+    const inv = this.o.inv;
+    const [k] = ref.split(':');
+    if (k === 'res' || k === 'fout' || k === 'trash') return;
+    if (ref === 'hot:' + n || ref === 'inv:' + n) return;
+    const a = this.get(ref);
+    const b = inv.s[n];
+    if (b && !this.accepts(ref, b)) return;
+    if (b && k === 'arm' && b.n > 1) return;
+    this.set(ref, b);
+    inv.s[n] = a;
     this.o.onChange?.();
   }
   private quickMove(ref: string): void {
@@ -514,10 +638,91 @@ export class InvScreen {
     this.o.onChange?.();
     this.render();
   }
-  private giveCreative(id: string): void {
-    this.cur = { id, n: maxStack(id) };
+  /** criativo: toque = pilha na mão; toque duplo ou Shift = direto para a barra/mochila; com a mão cheia, tocar no catálogo descarta */
+  private giveCreative(id: string, direct = false): void {
+    const now = performance.now();
+    const dbl = this.lastGive.id === id && now - this.lastGive.t < 340;
+    this.lastGive = { id, t: now };
+    if (direct || dbl) {
+      if (dbl && this.cur?.id === id) this.cur = null;
+      this.o.inv.give(id, maxStack(id));
+      this.o.onChange?.();
+    } else if (this.cur) this.cur = null;
+    else this.cur = { id, n: maxStack(id) };
+    this.tip(itemName(id));
     this.render();
   }
+  private tip(s: string): void {
+    const e = this.el.querySelector('.mi-tip');
+    if (e) e.textContent = s;
+  }
+
+  /* ---------- teclado ---------- */
+  private onKey = (e: KeyboardEvent): void => {
+    // com a mochila aberta nenhuma tecla chega ao jogo (o boneco não anda nem bate)
+    e.stopPropagation();
+    const k = e.key.toLowerCase();
+    const inp = this.el.querySelector('.mi-q') as HTMLInputElement | null;
+    const typing = !!inp && document.activeElement === inp;
+    if (k === 'escape') {
+      e.preventDefault();
+      if (typing && this.q) {
+        this.q = '';
+        inp!.value = '';
+        this.renderList();
+      } else if (typing) inp!.blur();
+      else this.close();
+      return;
+    }
+    if (typing) {
+      if (k === 'enter') {
+        e.preventDefault();
+        if (this.first.give) this.giveCreative(this.first.give, true);
+        else if (this.first.rec !== undefined) this.autofill(this.first.rec);
+      } else if (k === 'tab') {
+        e.preventDefault();
+        inp!.blur();
+      }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      if (k === 'f' && inp) {
+        e.preventDefault();
+        inp.focus();
+      }
+      return;
+    }
+    if (k === 'i' || k === 'e' || k === 'tab') {
+      e.preventDefault();
+      if (!e.repeat) this.close();
+    } else if (k === '/' || k === 'f') {
+      if (inp) {
+        e.preventDefault();
+        inp.focus();
+        inp.select();
+      }
+    } else if (k === 'arrowleft' || k === 'arrowright') {
+      if (this.o.chest) return;
+      const i = TABS.findIndex((x) => x.k === this.tab);
+      this.tab = TABS[(i + (k === 'arrowleft' ? TABS.length - 1 : 1)) % TABS.length].k;
+      this.render();
+    } else if (k >= '1' && k <= '9') {
+      const n = +k - 1;
+      if (this.hover.give && this.o.creative) {
+        this.o.inv.s[n] = { id: this.hover.give, n: maxStack(this.hover.give) };
+        this.o.onChange?.();
+      } else if (this.hover.ref && !this.cur) this.swapHot(this.hover.ref, n);
+      else this.o.inv.sel = n;
+      this.render();
+    } else if ((k === 'delete' || k === 'backspace') && this.o.creative && this.hover.ref && !this.cur) {
+      const kk = this.hover.ref.split(':')[0];
+      if (kk === 'inv' || kk === 'hot') {
+        this.set(this.hover.ref, null);
+        this.o.onChange?.();
+        this.render();
+      }
+    }
+  };
 
   /* ---------- desenho ---------- */
   render(): void {
@@ -552,25 +757,66 @@ export class InvScreen {
     for (let i = HOTBAR; i < inv.s.length; i++) bag += slotHTML(inv.s[i], 'inv:' + i);
     let hot = '';
     for (let i = 0; i < HOTBAR; i++) hot += slotHTML(inv.s[i], 'hot:' + i, i === inv.sel ? 'sel' : '');
-    const center = `<div class="mi-col"><div class="mi-lbl">${t('mundo.inv', 'Mochila')}</div><div class="mi-grid" style="grid-template-columns:repeat(9,auto)">${bag}</div><div class="mi-grid" style="grid-template-columns:repeat(9,auto);margin-top:4px">${hot}</div></div>`;
-    // livro / catálogo
+    const trash = o.creative ? `<div class="mi-s mi-trash" data-s="trash:0" title="${esc(t('mundo.trash', 'Lixeira'))}">${TRASH_SVG}</div>` : '';
+    const center = `<div class="mi-col"><div class="mi-lbl">${t('mundo.inv', 'Mochila')}</div><div class="mi-grid" style="grid-template-columns:repeat(9,auto)">${bag}</div><div class="mi-row" style="margin-top:4px;gap:4px"><div class="mi-grid" style="grid-template-columns:repeat(9,auto)">${hot}</div></div>${trash ? `<div class="mi-row" style="align-self:flex-end">${trash}</div>` : ''}</div>`;
+    // livro / catálogo: busca + abas + lista
+    const tabs = TABS.map((x) => {
+      const ic = tabIconOf(x.k);
+      return `<button class="mi-tab ${this.tab === x.k ? 'on' : ''}" data-a="cat:${x.k}" title="${esc(x.name())}" aria-label="${esc(x.name())}">${ic ? `<img src="${iconURL(ic)}" alt="">` : '★'}</button>`;
+    }).join('');
+    const tabName = TABS.find((x) => x.k === this.tab)?.name() ?? '';
+    const head = o.creative ? t('mundo.catalog2', 'Catálogo') : t('mundo.book2', 'Receitas');
+    const okChip = o.creative ? '' : `<button class="mi-chip ${this.onlyOk ? 'on' : ''}" data-a="ok">✓ ${t('mundo.canMake', 'Dá pra fazer')}</button>`;
+    const find = `<div class="mi-find">${FIND_SVG}<input class="mi-q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t('mundo.search', 'Buscar item…'))}" value="${esc(this.q)}" aria-label="${esc(t('mundo.search', 'Buscar item…'))}">${this.q ? `<button data-a="qx" aria-label="${esc(t('mundo.clear', 'Limpar'))}">✕</button>` : ''}</div>`;
+    const book = o.chest ? '' : `<div class="mi-book">${find}<div class="mi-tabs">${tabs}</div><div class="mi-row" style="justify-content:space-between"><div class="mi-lbl mi-bl" data-h="${esc(head)}" data-t="${esc(tabName)}">${head} · ${this.q.trim() ? t('mundo.searchAll', 'Busca em tudo') : tabName}</div>${okChip}</div><div class="mi-list${o.creative ? ' mi-cat' : ''}">${this.listHTML()}</div><div class="mi-tip"></div></div>`;
+    const title = o.title ?? (o.station === 'mao' ? t('mundo.inv', 'Mochila') : this.stName(o.station));
+    const scroll = (this.el.querySelector('.mi-list') as HTMLElement | null)?.scrollTop ?? 0;
+    const oldQ = this.el.querySelector('.mi-q') as HTMLInputElement | null;
+    const focus = !!oldQ && document.activeElement === oldQ;
+    const caret = oldQ?.selectionStart ?? this.q.length;
+    const tipTxt = this.el.querySelector('.mi-tip')?.textContent ?? '';
+    this.el.innerHTML = `<div class="mi-card"><div class="mi-head"><span>${title}</span><span class="sp"></span><button class="fl-btn round red mi-x" data-a="x" aria-label="${t('floresta.exit', 'Sair')}">✕</button></div><div class="mi-body">${left}${center}${book}</div></div>`;
+    this.el.appendChild(this.ghost);
+    const L = this.el.querySelector('.mi-list') as HTMLElement | null;
+    if (L) L.scrollTop = scroll;
+    if (tipTxt) this.tip(tipTxt);
+    if (focus) {
+      const nq = this.el.querySelector('.mi-q') as HTMLInputElement | null;
+      nq?.focus();
+      try {
+        nq?.setSelectionRange(caret, caret);
+      } catch {
+        /* type=search sem seleção em alguns navegadores */
+      }
+    }
+    this.ghost.innerHTML = this.cur ? slotHTML(this.cur, 'cur').replace(/^<div[^>]*>|<\/div>$/g, '') : '';
+    if (!this.cur) this.ghost.style.display = 'none';
+  }
+  /** itens do catálogo (criativo) ou receitas, filtrados pela aba e pela busca */
+  private listHTML(): string {
+    const o = this.o;
+    const inv = o.inv;
+    const cats = TABS.find((x) => x.k === this.tab)?.cats ?? null;
+    const q = fold(this.q);
+    // buscando, a aba não esconde nada: procura em tudo
+    const pass = (it: { cat: Cat; name: () => string }): boolean => (q ? fold(it.name()).includes(q) : !cats || cats.includes(it.cat));
+    this.first = {};
     let list = '';
     if (o.creative) {
       for (const it of ITEMS) {
-        if (this.cat !== 'all' && it.cat !== this.cat && !(this.cat === 'ferr' && (it.cat === 'arma' || it.cat === 'armad'))) continue;
-        list += `<div class="mi-rec ok" data-a="give:${it.id}"><img src="${iconURL(it.id)}" alt=""><span class="nm">${it.name()}</span><span class="ing">∞</span></div>`;
+        if (!pass(it)) continue;
+        if (!this.first.give) this.first.give = it.id;
+        list += `<div class="mi-s" data-a="give:${it.id}" title="${esc(it.name())}"><img src="${iconURL(it.id)}" alt=""></div>`;
       }
-    } else {
+    } else if (!o.chest) {
       const ok = stationsFor(o.station);
       const here = o.furnace ? ['fornalha'] : ok;
       const seen = new Set<string>();
       for (let i = 0; i < RECIPES.length; i++) {
         const rc = RECIPES[i];
-        if (!here.includes(rc.st) && !(this.onlyOk === false && !o.furnace && !o.chest)) continue;
-        if (o.chest) break;
+        if (!here.includes(rc.st) && o.furnace) continue;
         const it = ITEM.get(rc.out);
-        if (!it) continue;
-        if (this.cat !== 'all' && it.cat !== this.cat && !(this.cat === 'ferr' && (it.cat === 'arma' || it.cat === 'armad'))) continue;
+        if (!it || !pass(it)) continue;
         const can = here.includes(rc.st);
         const need = cost(rc);
         let have = can;
@@ -584,20 +830,21 @@ export class InvScreen {
         const key = rc.out + ':' + rc.st + ':' + ing;
         if (seen.has(key)) continue;
         seen.add(key);
+        if (this.first.rec === undefined && have) this.first.rec = i;
         const where = can ? '' : ` <small style="opacity:.7">(${this.stName(rc.st)})</small>`;
         list += `<div class="mi-rec ${have ? 'ok' : ''}" data-a="rec:${i}"><img src="${iconURL(rc.out)}" alt=""><span class="nm">${it.name()}${rc.n > 1 ? ' ×' + rc.n : ''}${where}</span><span class="ing">${ing}</span></div>`;
       }
     }
-    const chips = CATS.map(([k, nm]) => `<button class="mi-chip ${this.cat === k ? 'on' : ''}" data-a="cat:${k}">${nm()}</button>`).join('') + (o.creative || o.chest ? '' : `<button class="mi-chip ${this.onlyOk ? 'on' : ''}" data-a="ok">✓ ${t('mundo.canMake', 'Dá pra fazer')}</button>`);
-    const book = o.chest ? '' : `<div class="mi-book"><div class="mi-lbl">${o.creative ? t('mundo.catalog', 'Catálogo (criativo)') : t('mundo.book', 'Receitas — toque para montar')}</div><div class="mi-chips">${chips}</div><div class="mi-list">${list || `<div style="opacity:.7;font-size:12px">${t('mundo.noRec', 'Nada aqui ainda')}</div>`}</div></div>`;
-    const title = o.title ?? (o.station === 'mao' ? t('mundo.inv', 'Mochila') : this.stName(o.station));
-    const scroll = (this.el.querySelector('.mi-list') as HTMLElement | null)?.scrollTop ?? 0;
-    this.el.innerHTML = `<div class="mi-card"><div class="mi-head"><span>${title}</span><span class="sp"></span><button class="fl-btn round red mi-x" data-a="x" aria-label="${t('floresta.exit', 'Sair')}">✕</button></div><div class="mi-body">${left}${center}${book}</div></div>`;
-    this.el.appendChild(this.ghost);
+    return list || `<div style="opacity:.7;font-size:12px;grid-column:1/-1">${q ? t('mundo.noFind', 'Nada com esse nome') : t('mundo.noRec', 'Nada aqui ainda')}</div>`;
+  }
+  /** refaz só a lista (digitando na busca) */
+  private renderList(): void {
     const L = this.el.querySelector('.mi-list') as HTMLElement | null;
-    if (L) L.scrollTop = scroll;
-    this.ghost.innerHTML = this.cur ? slotHTML(this.cur, 'cur').replace(/^<div[^>]*>|<\/div>$/g, '') : '';
-    if (!this.cur) this.ghost.style.display = 'none';
+    if (!L) return this.render();
+    L.innerHTML = this.listHTML();
+    L.scrollTop = 0;
+    const bl = this.el.querySelector('.mi-bl') as HTMLElement | null;
+    if (bl) bl.textContent = bl.dataset.h + ' · ' + (this.q.trim() ? t('mundo.searchAll', 'Busca em tudo') : bl.dataset.t);
   }
   private stName(s: Station): string {
     return s === 'bancada' ? t('mundo.i.bancada', 'Bancada') : s === 'bigorna' ? t('mundo.i.bigorna', 'Bigorna') : s === 'oficina' ? t('mundo.i.oficina', 'Oficina de Máquinas') : s === 'fornalha' ? t('mundo.i.fornalha', 'Fornalha') : t('mundo.inv', 'Mochila');
@@ -621,6 +868,7 @@ export class InvScreen {
       this.cur = null;
     }
     this.clearGrid();
+    window.removeEventListener('keydown', this.onKey, true);
     this.el.remove();
     this.o.onChange?.();
     this.o.onClose();
