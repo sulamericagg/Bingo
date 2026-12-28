@@ -191,7 +191,7 @@ export interface DashState {
   speed: number;
   /** 0..1 (null = este jogo não gasta combustível: mostrador apagado) */
   fuel: number | null;
-  /** carga 0..1 (null = não tem) */
+  /** carga 0..1 (null = não tem); com `setup(…, 'health')` é o estado do veículo (1 = inteiro) */
   load: number | null;
   /** 'D', 'R', 'N', '1'… */
   gear: string;
@@ -212,6 +212,7 @@ const small = (cls: string, cx: number, icon: string, bands: [number, number, st
 export class Dash {
   readonly el: HTMLDivElement;
   private v: Record<string, string | number> = {};
+  private health = false;
   private q: (s: string) => SVGElement;
   /** `max`: fundo de escala do velocímetro (km/h); `loadIcon`: desenho do mostrador da direita */
   constructor(private max = 60, loadIcon: H3Icon = 'dirt') {
@@ -236,7 +237,7 @@ export class Dash {
       <path d="M14 32H70C80 9 101 2 125 2S170 9 180 32H236a12 12 0 0 1 12 12V79a11 11 0 0 1-11 11H13A11 11 0 0 1 2 79V44A12 12 0 0 1 14 32z" fill="url(#h3d-body)" stroke="#16100b" stroke-width="3"/>
       <path d="M14 35H72C82 12 102 5 125 5S168 12 178 35H236" stroke="#fff" stroke-width="1.600" opacity=".28"/>
       ${small('fu', 34, H3I.fuel, [[-110, -62, '#ff5a3c'], [-62, 0, '#ffcf2e'], [0, 110, '#5fd84a']])}
-      ${small('lo', 216, H3I[loadIcon], [[-110, 40, '#c98350'], [40, 84, '#ffcf2e'], [84, 110, '#ff7a2a']])}
+      ${small('lo', 216, H3I[loadIcon], this.health ? [[-110, -44, '#ff5a3c'], [-44, 10, '#ffcf2e'], [10, 110, '#5fd84a']] : [[-110, 40, '#c98350'], [40, 84, '#ffcf2e'], [84, 110, '#ff7a2a']])}
       ${face(125, 48, 42)}${ticks.join('')}
       ${needle('sp', 125, 48, 31)}
       <rect x="107" y="59" width="36" height="20" rx="5" fill="#0a1512" stroke="#3b454e" stroke-width="1.200"/><text class="kn" x="125" y="74.500" font-size="16" fill="#8dffc0" text-anchor="middle">0</text>
@@ -244,10 +245,11 @@ export class Dash {
       <g class="hb"><circle cx="174.500" cy="72" r="9" fill="#2a1512" stroke="#3b454e" stroke-width="1.200"/><text x="174.500" y="76.300" font-size="12" fill="#6a3a34" text-anchor="middle">P</text></g></svg>`;
   }
   /** outro veículo: troca o fundo de escala e o desenho da carga */
-  setup(max: number, loadIcon: H3Icon): void {
-    const k = max + loadIcon;
+  setup(max: number, loadIcon: H3Icon, right: 'load' | 'health' = 'load'): void {
+    const k = max + loadIcon + right;
     if (this.v.cfg === k) return;
     this.max = max;
+    this.health = right === 'health';
     this.build(loadIcon);
     this.v.cfg = k;
   }
@@ -271,7 +273,8 @@ export class Dash {
     this.rot('.fu .n', -110 + 220 * Math.max(0, Math.min(1, f ?? 1)));
     this.cls('.fu', 'low', f !== null && f < 0.18);
     this.rot('.lo .n', -110 + 220 * Math.max(0, Math.min(1, s.load ?? 0)));
-    this.cls('.lo', 'full', (s.load ?? 0) > 0.97);
+    this.cls('.lo', 'full', !this.health && (s.load ?? 0) > 0.97);
+    this.cls('.lo', 'low', this.health && (s.load ?? 1) < 0.3);
     if (this.v.hb !== +!!s.hand) {
       this.v.hb = +!!s.hand;
       const g = this.q('.hb');
