@@ -2,7 +2,7 @@
  * window.__m.ids · window.__m.show(id, yaw, pitch) — usada por scripts/dev/modelos-shots.mjs */
 import * as THREE from 'three';
 import * as G from '../../src/games/garimpo/models';
-import * as H from '../../src/games/garimpo/haul/models';
+import * as H from '../../src/3d/road/models';
 import { setGeoQuality } from '../../src/games/pink/geo';
 import { buildSemi, SEMI } from '../../src/games/garimpo/models/semi';
 import * as R from '../../src/3d/model/rig';

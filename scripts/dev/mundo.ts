@@ -43,6 +43,8 @@ if (qs.get('showcase')) {
   sv.pets = 0;
   sv.veh.owned = [];
   if (qs.get('intro') !== '1') sv.vehPlaced = true;
+  // mundo novo do jogador é de blocos; blocos=0 abre o terreno liso antigo
+  if (qs.get('blocos') !== '0') sv.gen = { ...(sv.gen ?? {}), cubic: true } as typeof sv.gen;
   let x = num('x', 0);
   let z = num('z', 30);
   if (qs.has('biome')) {

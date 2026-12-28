@@ -37,7 +37,7 @@ import { capKg, digMul, fixRp, invKg, ITEMS, SACK_VOL, STR_MAX, stamMax, systems
 import { bagScreen, freightScreen, resultScreen, shopScreen, type DeliveryResult } from './screens';
 import { buildFuel, buildStall } from '../models';
 import { type JobDef, jobOf, jobPay } from '../haul/cargo';
-import { YARD } from '../haul/road';
+import { YARD } from '../../../3d/road/road';
 import { triggerBreakdown } from './breakdown';
 
 /** campos privados do Garimpo que a camada lê (acesso por índice, sem mudar a classe) */
