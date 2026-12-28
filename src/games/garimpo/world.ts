@@ -10,6 +10,7 @@ import { buildFlag, buildGarage, buildHouse, buildPlant, buildStock, C } from '.
 import { Vegetation } from './veg';
 import { Kit, setLod } from './kit';
 import { CELL, MAT_DIRT, N, SIZE, Terrain, V } from './terrain';
+import { levelPad } from './pad';
 
 export interface Circle {
   x: number;
@@ -60,6 +61,8 @@ export class World {
   readonly bld = new Map<string, Bld>();
   /** registrando objetos/colisões numa construção (build) */
   private reg: Bld | null = null;
+  /** BASE DAS CONSTRUÇÕES (pad.ts): retângulos de assentamento de cada construção */
+  readonly pads = new Map<string, { x: number; z: number; yaw: number; hx: number; hz: number; y: number }[]>();
   plant!: ReturnType<typeof buildPlant>;
   /** portal da mina subterrânea e baia onde a esteira despeja */
   portal = { x: 0, z: 0, yaw: 0, obj: null as THREE.Object3D | null };
@@ -147,12 +150,17 @@ export class World {
     plant.root.rotation.y = m.plant.rot;
     this.plant = plant;
     this.addStatic(plant.root);
+    this.pads.clear();
+    this.T.lock.fill(0);
+    // base da lavadora: da boca da moega até antes do monte de rejeito (que cai atrás, em z ≈ −10)
+    this.addPad('plant', plant.root, 0, 0.25, 5.6, 8.25);
     this.solidBox(plant.root, 0, -1.8, 3.4, 5.6);
     this.regIn('stock');
     const st = buildStock();
     st.root.position.set(m.stock.x, this.T.heightAt(m.stock.x, m.stock.z), m.stock.z);
     this.stock = st;
     this.addStatic(st.root);
+    this.addPad('stock', st.root, 0, -1.5, 5.4, 3.2);
     this.solidBox(st.root, 0, -1.5, 4.6, 2.2);
     this.blocker({ x: st.root.position.x, z: st.root.position.z, r: 5.5, y: st.root.position.y + 4.2 });
     this.regIn('plant');
@@ -161,6 +169,7 @@ export class World {
     const gar = buildGarage();
     gar.position.set(m.garage.x, this.T.heightAt(m.garage.x, m.garage.z), m.garage.z);
     this.addStatic(gar);
+    this.addPad('garage', gar, 0, 0, 6.6, 5.0);
     this.blocker({ x: gar.position.x, z: gar.position.z, r: 7.5, y: gar.position.y + 5 });
     this.solidBox(gar, 0, -4.3, 6, 0.4);
     this.solidBox(gar, -5.9, 0, 0.4, 4.5);
@@ -170,6 +179,7 @@ export class World {
       hm.position.set(h.x, this.T.heightAt(h.x, h.z) + 0.4, h.z);
       hm.rotation.y = h.rot;
       this.addStatic(hm);
+      this.addPad('houses', hm, 0, 0, 3.1, 3.1, -0.4);
       this.addCircle({ x: h.x, z: h.z, r: 3.1 });
       this.blocker({ x: h.x, z: h.z, r: 3.6, y: hm.position.y + 4.5 });
     }
@@ -324,6 +334,24 @@ export class World {
   private blocker(b: Blocker): void {
     this.blockers.push(b);
     this.reg?.blockers.push(b);
+  }
+  /** BASE DAS CONSTRUÇÕES: registra o retângulo (no referencial do objeto) onde a construção `id` assenta */
+  addPad(id: string, o: THREE.Object3D, cx: number, cz: number, hx: number, hz: number, dy = 0): void {
+    const v = new THREE.Vector3(cx, 0, cz);
+    o.updateMatrixWorld(true);
+    o.localToWorld(v);
+    let a = this.pads.get(id);
+    if (!a) this.pads.set(id, (a = []));
+    a.push({ x: v.x, z: v.z, yaw: o.rotation.y, hx, hz, y: o.position.y + dy });
+  }
+  /** nivela e tranca a base da construção `id` (plataforma + talude). `skirt` = largura do talude:
+   *  na obra usa o talude inteiro; ao carregar só a base (não desfaz o que o jogador cavou ao lado) */
+  seat(id: string, skirt = 3): void {
+    for (const p of this.pads.get(id) ?? []) levelPad(this.T, p.x, p.z, p.yaw, p.hx, p.hz, { y: p.y, skirt, floor: false });
+  }
+  /** ao carregar: assenta tudo o que já está construído */
+  seatBuilt(): void {
+    for (const id of this.pads.keys()) if (this.built(id)) this.seat(id, 0.75);
   }
   /** anexa algo criado depois (ex.: tambor da lavadora) a uma construção */
   attach(id: string, o: { obj?: THREE.Object3D; circle?: Circle; blocker?: Blocker }): void {

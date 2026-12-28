@@ -12,7 +12,8 @@ export interface VooSave {
   crashes: number;
   livery: string;
   cabin: string;
-  bots: number;
+  /** 0 tranquilo · 1 normal · 2 agitado */
+  diff: 0 | 1 | 2;
   /** último papel escolhido (0..3) */
   role: number;
   mode: '' | '2d' | '3d';
@@ -23,7 +24,7 @@ export interface VooSave {
 const KEY = 'bw-voo';
 
 export function freshSave(): VooSave {
-  return { v: 1, best: 0, stars: 0, flights: 0, landings: 0, perfects: 0, crashes: 0, livery: 'classic', cabin: 'classic', bots: 3, role: 0, mode: '', daily: { day: 0, best: 0, stars: 0 }, seenIntro: false, tutDone: false };
+  return { v: 1, best: 0, stars: 0, flights: 0, landings: 0, perfects: 0, crashes: 0, livery: 'classic', cabin: 'classic', diff: 1, role: 0, mode: '', daily: { day: 0, best: 0, stars: 0 }, seenIntro: false, tutDone: false };
 }
 export function loadSave(): VooSave {
   try {

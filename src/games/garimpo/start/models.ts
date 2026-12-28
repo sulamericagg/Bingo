@@ -273,22 +273,26 @@ export function buildPlank(): THREE.Mesh {
   return m;
 }
 
-/** material "fantasma" (onde a construção vai ficar): azul-claro translúcido, sem sombra */
+/** material "fantasma" (a PRÓXIMA construção, já dá para fazer): azul-claro translúcido, sem sombra */
 export const ghostMat = new THREE.MeshBasicMaterial({ color: 0x8fe6ff, transparent: true, opacity: 0.3, depthWrite: false });
+/** silhueta "a liberar" (ainda trancada): contorno escuro bem apagado — só mostra o que vem depois */
+export const lockMat = new THREE.MeshBasicMaterial({ color: 0x22303f, transparent: true, opacity: 0.3, depthWrite: false });
 const GHOST_KEY = '__ghostOrig';
-export function setGhost(root: THREE.Object3D, on: boolean): void {
+export function setGhost(root: THREE.Object3D, on: boolean, mat: THREE.Material = ghostMat): void {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const u = m.userData as Record<string, unknown>;
     if (on) {
-      if (!u[GHOST_KEY]) u[GHOST_KEY] = { mat: m.material, cast: m.castShadow };
-      m.material = ghostMat;
+      if (!u[GHOST_KEY]) u[GHOST_KEY] = { mat: m.material, cast: m.castShadow, ro: m.renderOrder };
+      m.material = mat;
       m.castShadow = false;
+      m.renderOrder = 3;
     } else if (u[GHOST_KEY]) {
-      const o0 = u[GHOST_KEY] as { mat: THREE.Material; cast: boolean };
+      const o0 = u[GHOST_KEY] as { mat: THREE.Material; cast: boolean; ro: number };
       m.material = o0.mat;
       m.castShadow = o0.cast;
+      m.renderOrder = o0.ro;
       delete u[GHOST_KEY];
     }
   });

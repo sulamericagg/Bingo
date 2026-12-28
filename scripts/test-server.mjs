@@ -242,6 +242,12 @@ async function main() {
   check('pontuação impossível para a duração → 422', r.status === 422, r.data);
   r = await call('POST', '/api/score', { id: lbC, score: 30, skin: 'bloop' });
   check('sem duração → 422', r.status === 422, r.data);
+  r = await call('POST', '/api/score', { id: lbC, name: 'Empate', score: 90, skin: 'bloop', duration: 60000, game: 'volei' });
+  check('ranking por jogo: aceita o volei', r.status === 200 && r.data.rank.all === 1, r.data);
+  r = await call('GET', '/api/leaderboard?scope=week&game=volei&me=' + lbC);
+  check('ranking por jogo: separado do geral', r.status === 200 && r.data.total === 1 && r.data.me?.score === 90, r.data);
+  r = await call('GET', '/api/leaderboard?scope=all&game=inventado');
+  check('ranking por jogo: jogo desconhecido → 400', r.status === 400, r.data);
   r = await call('POST', '/api/score', { id: 'x', score: 30, duration: 9000 });
   check('id inválido → 400', r.status === 400, r.data);
   r = await call('GET', '/api/admin/leaderboard?scope=all', undefined, T);

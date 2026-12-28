@@ -10,8 +10,9 @@
 import * as THREE from 'three';
 import type { Bag, ItemId } from './data';
 import { BIOMES, chestLoot, mulberry, type Biome, type BiomeDef, type IsleSpec, type Rarity, type TreeK } from './biomes';
-import { MAT, initMats, merge, palmGeo, rockGeo, seabedGeo, clean } from './models';
-import { boulderGeo, caveCrystalsGeo, caveGeo, chestModel, fruitBushGeo, oreGeo, plantGeo, treeGeo, volcanoGeo } from './models2';
+import { MAT, initMats, merge, rockGeo, seabedGeo, clean } from './models';
+import { FLORA } from './flora';
+import { boulderGeo, caveCrystalsGeo, caveGeo, chestModel, fruitBushGeo, oreGeo, plantGeo, volcanoGeo, wreckGeo } from './models2';
 import { ISLE_DEEP, SEABED_SAND, patchSeabed, shoreDepth } from './ocean';
 import { groundDetail } from '../../3d/nature';
 import { coralCluster } from './coral';
@@ -33,6 +34,8 @@ export interface INode {
   guarded?: boolean;
   /** dentro da caverna */
   cave?: boolean;
+  /** baú do naufrágio (no fundo) */
+  wreck?: boolean;
   obj?: THREE.Object3D;
   lid?: THREE.Object3D;
   glow?: THREE.Object3D | null;
@@ -113,6 +116,55 @@ const _gc = new THREE.Color();
 const _gc2 = new THREE.Color();
 const _dry = new THREE.Color('#b8b45a');
 
+/** perfil da ilha (o mesmo para o chão de perto, a silhueta de longe e as contas de altura):
+ *  praia larga de areia → planalto → um morro fora do centro. */
+export interface IsleProf {
+  r: number;
+  peak: number;
+  ph: number[];
+  /** morro: centro local, raio e altura */
+  hx: number;
+  hz: number;
+  hr: number;
+  hh: number;
+  /** ponto mais alto (aprox.) */
+  top: number;
+}
+const PEAK: Record<Biome, [number, number]> = { tropical: [2.2, 1.6], jungle: [3, 1.5], rocky: [4.2, 1.8], mangrove: [1.1, 0.5], snowy: [3.2, 1.6], volcanic: [2.6, 1], legend: [3, 1.2], megaIsle: [1.8, 0.8], krakenIsle: [1.8, 0.8] };
+export function isleProf(spec: IsleSpec, r: () => number = mulberry(spec.seed * 9973 + 17)): IsleProf {
+  const peak = PEAK[spec.biome][0] + r() * PEAK[spec.biome][1];
+  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+  const ha = r() * Math.PI * 2;
+  const flat = spec.biome === 'mangrove' || spec.biome === 'megaIsle' || spec.biome === 'krakenIsle';
+  const hd = spec.biome === 'volcanic' ? 0 : spec.r * (0.2 + r() * 0.12);
+  const hr = spec.r * (0.44 + r() * 0.1);
+  const hh = Math.min(hr * 0.62, peak * (flat ? 0.6 : 1.5 + r() * 0.9));
+  return { r: spec.r, peak, ph, hx: Math.cos(ha) * hd, hz: Math.sin(ha) * hd, hr, hh, top: 0.5 + peak * 0.5 + hh };
+}
+const sstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+/** altura do terreno (m, 0 = mar parado) em coordenadas locais */
+export function profH(p: IsleProf, lx: number, lz: number): number {
+  const a = Math.atan2(lz, lx);
+  const re = p.r * (1 + 0.14 * Math.sin(3 * a + p.ph[0]) + 0.07 * Math.sin(5 * a + p.ph[1]));
+  const f = Math.hypot(lx, lz) / re;
+  // fora da margem: plataforma rasa (lagoa) e depois a encosta até o fundo — igual à conta da água (ocean.ts)
+  if (f >= 1) return -shoreDepth((f - 1) * p.r) - 0.05;
+  const t = 1 - f;
+  // praia: sobe devagar (faixa larga de areia acima da água)
+  const x = Math.min(1, t / 0.18);
+  let h = 0.55 * (1 - (1 - x) * (1 - x));
+  const inl = sstep(0.14, 0.42, t);
+  h += p.peak * 0.5 * inl + Math.sin(lx * 0.35 + p.ph[2]) * Math.cos(lz * 0.31) * 0.35 * inl;
+  const dx = lx - p.hx;
+  const dz = lz - p.hz;
+  const q = 1 - (dx * dx + dz * dz) / (p.hr * p.hr);
+  if (q > 0) h += p.hh * Math.pow(q, 1.7) * sstep(0.1, 0.34, t);
+  return h - 0.05;
+}
+
 export interface Cave {
   /** centro (local) */
   x: number;
@@ -136,6 +188,9 @@ export class Island {
   nodes: INode[] = [];
   readonly ph: number[];
   cave: Cave | null = null;
+  readonly prof: IsleProf;
+  /** naufrágio no fundo (local): motivo para mergulhar */
+  wreck: { x: number; z: number; y: number; yaw: number } | null = null;
   /** pontos dos donos (locais) */
   ownerSpots: [number, number][] = [];
   /** baú guardado */
@@ -156,29 +211,18 @@ export class Island {
     this.rnd = mulberry(spec.seed * 9973 + 17);
     const r = this.rnd;
     this.r = spec.r;
-    const pk: Record<Biome, [number, number]> = { tropical: [2.2, 1.6], jungle: [3, 1.5], rocky: [4.2, 1.8], mangrove: [1.1, 0.5], snowy: [3.2, 1.6], volcanic: [2.6, 1], legend: [3, 1.2], megaIsle: [1.8, 0.8], krakenIsle: [2, 1] };
-    this.peak = pk[this.biome][0] + r() * pk[this.biome][1];
-    this.ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+    this.prof = isleProf(spec, r);
+    this.peak = this.prof.peak;
+    this.ph = this.prof.ph;
     this.planCave();
     this.buildGround(tier);
     this.spawnNodes(tier);
     this.buildCorals(tier);
     this.group.position.set(this.x, 0, this.z);
   }
-  private shape(lx: number, lz: number): number {
-    const a = Math.atan2(lz, lx);
-    const re = this.r * (1 + 0.14 * Math.sin(3 * a + this.ph[0]) + 0.07 * Math.sin(5 * a + this.ph[1]));
-    return Math.hypot(lx, lz) / re;
-  }
   /** altura do terreno (m, 0 = mar parado) em coordenadas locais da ilha */
   hLocal(lx: number, lz: number): number {
-    const f = this.shape(lx, lz);
-    if (f < 1) {
-      const b = Math.pow(1 - f * f, 1.25);
-      return this.peak * b + Math.sin(lx * 0.7 + this.ph[2]) * Math.cos(lz * 0.6) * 0.25 * b - 0.05;
-    }
-    // fora da margem: plataforma rasa (lagoa) e depois a encosta até o fundo — igual à conta da água (ocean.ts)
-    return -shoreDepth((f - 1) * this.r) - 0.05;
+    return profH(this.prof, lx, lz);
   }
   heightAt(wx: number, wz: number): number {
     return this.hLocal(wx - this.x, wz - this.z);
@@ -191,13 +235,15 @@ export class Island {
     return { x: this.x, z: this.z, r: this.r, ph0: this.ph[0], ph1: this.ph[1], peak: this.peak };
   }
   private planCave(): void {
-    if (!this.def.cave) return;
+    // ilhas de perto: metade tem uma gruta pequena (mais um lugar para explorar)
+    if (!this.def.cave && (this.biome !== 'tropical' || this.seed % 2 === 0)) return;
     const r = this.rnd;
-    const a = r() * Math.PI * 2;
-    const d = this.r * 0.42;
+    // no pé do morro, do lado oposto (chão quase plano), com a porta virada para a praia
+    const a = (this.prof.hh > 1 ? Math.atan2(-this.prof.hz, -this.prof.hx) : r() * Math.PI * 2) + (r() - 0.5) * 0.8;
+    const d = this.r * 0.5;
     const x = Math.cos(a) * d;
     const z = Math.sin(a) * d;
-    this.cave = { x, z, y: this.hLocal(x, z), R: 4.3, H: 3.7, door: a, gap: 1.0 };
+    this.cave = { x, z, y: this.hLocal(x, z) - 0.25, R: 4.3, H: 3.7, door: a, gap: 1.0 };
   }
   /** dentro da caverna? (coordenadas do mundo) */
   inCave(wx: number, wz: number): boolean {
@@ -241,7 +287,7 @@ export class Island {
     const n = (Math.sin(lx * 1.3) * Math.cos(lz * 1.1) + 1) / 2;
     _gc.set(D.grass).lerp(_gc2.set(D.grass2), n);
     let dens = Math.min(1, (h - 0.85) / 0.2);
-    if (this.biome === 'rocky') dens *= Math.max(0, 1 - (h - this.peak * 0.5) / (this.peak * 0.3));
+    if (this.biome === 'rocky') dens *= Math.max(0, 1 - (h - this.prof.top * 0.5) / (this.prof.top * 0.3));
     out[0] = _gc.r * 0.9;
     out[1] = _gc.g * 0.9;
     out[2] = _gc.b * 0.9;
@@ -315,8 +361,8 @@ export class Island {
     this.group.add(new THREE.Mesh(merge(L), coralMat));
   }
   private buildGround(tier: number): void {
-    const R = tier <= 0 ? 24 : 36;
-    const S = tier <= 0 ? 40 : 64;
+    const R = tier <= 0 ? 28 : 44;
+    const S = tier <= 0 ? 48 : 80;
     const maxR = this.meshR;
     const pos: number[] = [];
     const col: number[] = [];
@@ -339,7 +385,7 @@ export class Island {
         const m2 = Math.sin(lx * 0.43 + lz * 0.17 + this.ph[0]) * Math.cos(lz * 0.39 - lx * 0.21 + this.ph[1]);
         c.multiplyScalar(0.86 + m2 * 0.14);
         if (m2 > 0.55) c.lerp(_dry, (m2 - 0.55) * 0.9);
-        const rk = this.biome === 'rocky' || this.biome === 'volcanic' || this.biome === 'snowy' ? Math.min(1, Math.max(0, (h - this.peak * 0.55) / (this.peak * 0.3))) : 0;
+        const rk = this.biome === 'rocky' || this.biome === 'volcanic' || this.biome === 'snowy' ? Math.min(1, Math.max(0, (h - this.prof.top * 0.55) / (this.prof.top * 0.3))) : this.biome === 'megaIsle' || this.biome === 'krakenIsle' ? 0 : Math.min(0.75, Math.max(0, (h - this.prof.top * 0.72) / (this.prof.top * 0.2)));
         if (rk > 0) c.lerp(rock, rk * (0.6 + n * 0.4));
       } else if (h > 0.45) c.copy(sand).lerp(grass, (h - 0.45) / 0.3);
       else if (h > -0.1) c.copy(sand);
@@ -407,7 +453,9 @@ export class Island {
         const lx = Math.cos(a) * d;
         const lz = Math.sin(a) * d;
         const h = this.hLocal(lx, lz);
-        if (under ? h > -1.6 : h < 0.6) continue;
+        if (under ? h > -1.6 : h < (k === 'palm' ? 0.38 : 0.6)) continue;
+        // nada pendurado no barranco do morro (baú e pedra rolam)
+        if (!under && (k === 'chest' || k === 'rock' || k === 'ore') && Math.abs(this.hLocal(lx + 0.8, lz) - h) + Math.abs(this.hLocal(lx, lz + 0.8) - h) > 0.9) continue;
         if (!free(lx, lz, under ? 1.6 : 2.4)) continue;
         const nd: INode = { id: id++, k, x: lx, z: lz, y: h, hp: NODE_HP[k], alive: true, ...extra };
         this.nodes.push(nd);
@@ -418,23 +466,26 @@ export class Island {
     };
     // vulcão no meio
     if (this.biome === 'volcanic') {
-      this.volcano = { x: 0, z: 0, r: 3.6 };
-      const vm = new THREE.Mesh(volcanoGeo(4.4, 7.5), MAT.vc);
-      vm.position.set(0, this.peak - 0.6, 0);
+      const vr = Math.max(4.4, R * 0.2);
+      this.volcano = { x: 0, z: 0, r: vr * 0.82 };
+      const vm = new THREE.Mesh(volcanoGeo(vr, vr * 1.7), MAT.vc);
+      vm.position.set(0, this.hLocal(0, 0) - 1.2, 0);
       this.group.add(vm);
     }
     const tier0 = D.tier;
     // árvores
     const nt = this.biome === 'mangrove' ? 7 : this.biome === 'jungle' ? 7 : this.biome === 'megaIsle' || this.biome === 'krakenIsle' ? 3 : 5;
-    for (let i = 0; i < nt; i++) {
+    // ilha maior = mais coisa (mata no meio, coqueiros na praia), sem passar do que um tablet aguenta
+    const big = Math.min(2.4, Math.max(1, R / 11));
+    for (let i = 0; i < Math.round(nt * big * 1.4); i++) {
       const tk = D.trees[i % D.trees.length];
-      if (tk === 'palm') tryPut('palm', 1, 0, R * 0.78, false);
+      if (tk === 'palm') tryPut('palm', 1, i % 2 ? R * 0.7 : 0, i % 2 ? R * 0.93 : R * 0.8, false);
       else tryPut('tree', 1, 0, R * 0.8, false, { tk });
     }
-    if (this.biome === 'jungle') tryPut('bamboo', 4, R * 0.2, R * 0.85, false);
-    tryPut('rock', 2 + Math.floor(r() * 2), R * 0.2, R * 0.85, false);
-    if (D.ore) tryPut('ore', this.biome === 'rocky' ? 4 : 2, R * 0.25, R * 0.85, false);
-    tryPut('bush', 2 + Math.floor(r() * 2), 0, R * 0.8, false);
+    if (this.biome === 'jungle') tryPut('bamboo', Math.round(4 * big), R * 0.2, R * 0.85, false);
+    tryPut('rock', Math.round((2 + Math.floor(r() * 2)) * (0.6 + big * 0.5)), R * 0.2, R * 0.85, false);
+    if (D.ore) tryPut('ore', Math.round((this.biome === 'rocky' ? 4 : 2) * (0.6 + big * 0.4)), R * 0.25, R * 0.85, false);
+    tryPut('bush', Math.round((2 + Math.floor(r() * 2)) * big), 0, R * 0.8, false);
     // baús
     const pk = (base: Rarity, n: number) => tryPut('chest', n, R * 0.15, R * 0.7, false, { r: base });
     if (tier0 === 1) {
@@ -489,15 +540,34 @@ export class Island {
       nd.y = this.hLocal(nd.x, nd.z);
       this.nodes.push(nd);
     }
+    // naufrágio na encosta (uns 6 m de fundo): baú bom + sucata em volta. Motivo para mergulhar.
+    if (this.biome !== 'megaIsle' && this.biome !== 'krakenIsle') {
+      const wa = r() * Math.PI * 2;
+      const re = R * (1 + 0.14 * Math.sin(3 * wa + this.ph[0]) + 0.07 * Math.sin(5 * wa + this.ph[1]));
+      const wd = re * (1 + 16.5 / R);
+      const wx = Math.cos(wa) * wd;
+      const wz = Math.sin(wa) * wd;
+      this.wreck = { x: wx, z: wz, y: this.hLocal(wx, wz), yaw: wa + 1.1 + r() * 0.8 };
+      const cy = Math.cos(this.wreck.yaw);
+      const sy = Math.sin(this.wreck.yaw);
+      const at = (fx: number, fz: number): [number, number] => [wx + fx * cy + fz * sy, wz - fx * sy + fz * cy];
+      const [cx, cz] = at(0, -1.6);
+      this.nodes.push({ id: id++, k: 'chest', x: cx, z: cz, y: this.hLocal(cx, cz) + 0.5, hp: 1, alive: true, r: Math.min(3, tier0) as Rarity, wreck: true });
+      for (const [fx, fz] of [[2.6, 1.5], [-2.4, 2.2], [1.2, -4.2]] as const) {
+        const [sx, sz] = at(fx, fz);
+        this.nodes.push({ id: id++, k: 'scrap', x: sx, z: sz, y: this.hLocal(sx, sz), hp: 1, alive: true });
+      }
+    }
     // fundo do mar
-    tryPut('seaweed', 5, R * 1.05 + 7, R * 1.25 + 20, true);
+    tryPut('seaweed', 7, R * 1.05 + 7, R * 1.25 + 20, true);
     tryPut('clay', 3, R * 1.05 + 7, R * 1.25 + 20, true);
     tryPut('scrap', 3, R * 1.1 + 7, R * 1.25 + 22, true);
-    tryPut('shell', 4, R * 1.02 + 7, R * 1.25 + 18, true);
+    tryPut('shell', 6, R * 1.02 + 7, R * 1.25 + 18, true);
     tryPut('stone', 2, R * 1.05 + 7, R * 1.25 + 20, true);
     if (tier0 >= 2 || this.biome === 'mangrove') tryPut('pearl', tier0 >= 3 ? 3 : 2, R * 1.1 + 7, R * 1.25 + 20, true);
     // malhas
-    const palmVar = [palmGeo(4.6, 0.8), palmGeo(5.4, 1.2), palmGeo(4.2, 0.5)];
+    const lod = tier > 0 ? 1 : 0;
+    const palmVar = [FLORA.palm(4.6, 0.8, lod), FLORA.palm(5.4, 1.2, lod), FLORA.palm(4.2, 0.5, lod)];
     const treeVar = new Map<string, THREE.BufferGeometry>();
     const rockVar = [boulderGeo(D.rock, 0.85), boulderGeo(D.rock, 1.1)];
     const ore = D.ore ? oreGeo({ iron: '#d8885a', ice: '#bff0ff', obsidian: '#8a5ae8', gold: '#ffcf2e' }[D.ore as string] ?? '#ffffff', D.rock) : null;
@@ -516,7 +586,7 @@ export class Island {
         if (n.k === 'palm') geo = palmVar[n.id % 3];
         else if (n.k === 'tree') {
           const key = `${n.tk}${n.id % 2}`;
-          if (!treeVar.has(key)) treeVar.set(key, treeGeo(n.tk!, n.id % 2 ? 1.1 : 0.9));
+          if (!treeVar.has(key)) treeVar.set(key, FLORA.tree(n.tk!, n.id % 2 ? 1.1 : 0.9));
           geo = treeVar.get(key)!;
         } else if (n.k === 'bamboo') geo = sb.bamboo ??= bambooGeo();
         else if (n.k === 'rock') geo = rockVar[n.id % 2];
@@ -527,11 +597,16 @@ export class Island {
         obj = new THREE.Mesh(geo, MAT.vc);
         obj.rotation.y = r() * Math.PI * 2;
         (obj as THREE.Mesh).castShadow = n.k === 'palm' || n.k === 'tree';
+        // desenhado junto com os outros (uma malha por ilha) até alguém mexer nele
+        obj.visible = false;
+        obj.userData.hidden = true;
       }
       obj.position.set(n.x, n.y - 0.05, n.z);
       this.group.add(obj);
       n.obj = obj;
     }
+    this.batchDirty = true;
+    this.rebuildBatch();
     // caverna
     if (c) {
       const cg = caveGeo(c.R, c.H, D.rock, this.biome === 'snowy' ? '#f0f6ff' : D.grass2, c.gap);
@@ -545,9 +620,16 @@ export class Island {
       cr.rotation.y = cm.rotation.y;
       this.group.add(cr);
     }
+    // naufrágio (malha única)
+    if (this.wreck) {
+      const wm = new THREE.Mesh(wreckGeo(), MAT.vc);
+      wm.position.set(this.wreck.x, this.wreck.y - 0.25, this.wreck.z);
+      wm.rotation.set(0.06, this.wreck.yaw, 0.2);
+      this.group.add(wm);
+    }
     // plantinhas (decoração, uma malha só)
     const deco: THREE.BufferGeometry[] = [];
-    const nd = tier <= 0 ? 6 : 14;
+    const nd = Math.round((tier <= 0 ? 6 : 14) * big * big * 0.7);
     const flower = { tropical: '#ff6ab8', jungle: '#ff4a4a', rocky: '#ffd34a', mangrove: '#ffffff', snowy: '#bfe8ff', volcanic: '#ff7a2a', legend: '#c89aff', megaIsle: '#ffd34a', krakenIsle: '#c89aff' }[this.biome];
     const leaf = this.biome === 'snowy' ? '#9ab8a8' : this.biome === 'volcanic' ? '#5a4a3a' : '#3a9a4a';
     for (let i = 0; i < nd; i++) {
@@ -562,10 +644,54 @@ export class Island {
     if (deco.length) this.group.add(new THREE.Mesh(merge(deco), MAT.vc));
   }
   /** pegou/derrubou/abriu */
+  /** árvores, pedras, moitas e coisas do fundo numa malha só (uma chamada de desenho por ilha em vez de dezenas).
+   *  Quem leva machadada/é pego sai da malha e volta a ser um objeto solto (para balançar/cair). */
+  private batch: THREE.Mesh | null = null;
+  private batchDirty = false;
+  private solo = new Set<number>();
+  private rebuildBatch(): void {
+    if (!this.batchDirty) return;
+    this.batchDirty = false;
+    const list: THREE.BufferGeometry[] = [];
+    for (const n of this.nodes) {
+      const o = n.obj as THREE.Mesh | undefined;
+      if (!o || n.k === 'chest' || !n.alive || this.solo.has(n.id)) continue;
+      list.push(o.geometry.clone().rotateY(o.rotation.y).translate(o.position.x, o.position.y, o.position.z));
+    }
+    let g: THREE.BufferGeometry | null = null;
+    try {
+      g = list.length ? merge(list) : null;
+    } catch {
+      g = null;
+    }
+    for (const q of list) q.dispose();
+    if (this.batch) {
+      this.group.remove(this.batch);
+      this.batch.geometry.dispose();
+      this.batch = null;
+    }
+    if (!g) {
+      // não deu para juntar: volta ao jeito antigo (cada um por si)
+      if (list.length) for (const n of this.nodes) if (n.obj && n.k !== 'chest' && n.alive) this.unbatch(n, false);
+      return;
+    }
+    this.batch = new THREE.Mesh(g, MAT.vc);
+    this.batch.castShadow = true;
+    this.batch.visible = this.detailOn;
+    this.group.add(this.batch);
+  }
+  private unbatch(n: INode, dirty = true): void {
+    if (n.k === 'chest' || this.solo.has(n.id) || !n.obj) return;
+    this.solo.add(n.id);
+    n.obj.userData.hidden = false;
+    n.obj.visible = this.detailOn;
+    if (dirty) this.batchDirty = true;
+  }
   kill(n: INode): void {
     n.alive = false;
     const o = n.obj;
     if (!o) return;
+    this.unbatch(n);
     if (n.k === 'chest') {
       // baú fica aberto
       const lid = n.lid;
@@ -585,10 +711,16 @@ export class Island {
         const k = Math.min(1, (performance.now() - t0) / 900);
         o.rotation.z = k * k * 1.45;
         if (k < 1) requestAnimationFrame(fall);
-        else o.visible = false;
+        else {
+          o.visible = false;
+          o.userData.hidden = true;
+        }
       };
       fall();
-    } else o.visible = false;
+    } else {
+      o.visible = false;
+      o.userData.hidden = true;
+    }
   }
   /** detalhe ligado (nós, plantas, donos); longe só o chão */
   detailOn = true;
@@ -601,6 +733,7 @@ export class Island {
   hit(n: INode): void {
     const o = n.obj;
     if (!o) return;
+    this.unbatch(n);
     const t0 = performance.now();
     const shake = () => {
       const k = (performance.now() - t0) / 250;
@@ -611,6 +744,7 @@ export class Island {
     shake();
   }
   animate(time: number): void {
+    if (this.batchDirty) this.rebuildBatch();
     for (const n of this.nodes) if (n.glow && n.alive) n.glow.scale.setScalar(1 + Math.sin(time * 3 + n.id) * 0.08);
   }
   nearest(wx: number, wz: number, wy: number, maxD: number, under: boolean | null): INode | null {

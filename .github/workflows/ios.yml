@@ -31,7 +31,7 @@ jobs:
     env:
       PROJECT: ios/App/App.xcodeproj
       SCHEME: App
-      BUNDLE_ID: com.sulamericagg.blooporbit
+      BUNDLE_ID: com.teamross.bloopworld
     steps:
       - uses: actions/checkout@v4
 

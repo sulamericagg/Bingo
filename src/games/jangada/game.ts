@@ -306,6 +306,11 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       <h2>${jIcon('sail', 30)}${esc(t('jangada.paused', 'Pausa'))}</h2>
       <p style="max-width:460px">${esc(t('jangada.help', 'Gancho: segure e solte para jogar, segure para puxar. Martelo: escolha a peça embaixo e toque em CONSTRUIR. USAR (mão azul) mexe na fogueira, purificador, baú, cama, vela e âncora.'))}</p>
       <p style="font-size:13px">${jIcon('sun', 18)} ${esc(t('jangada.day', 'Dia {n}', { n: w.day }))} · ${jIcon('found', 18)} ${w.raft.tiles} · ${jIcon('coin', 18)} +${fmt(pending)}${online ? ` · ${jIcon('people', 18)} ${online.net.peers.length}` : ''}</p>
+      <div class="jg-row jg-help" ${online && !w.isHost ? 'style="display:none"' : ''}>
+        ${jIcon('helper', 26)}<b>${esc(t('jangada.helpers', 'Ajudantes'))}</b>
+        <button class="jg-b w jg-step" data-h="-1" aria-label="${esc(t('jangada.less', 'Menos'))}">−</button><span class="jg-hn" aria-live="polite">${w.helpMax}</span><button class="jg-b w jg-step" data-h="1" aria-label="${esc(t('jangada.more', 'Mais'))}">+</button>
+        <small>${esc(t('jangada.helpersD', 'Desligado no 0. Náufragos resgatados pescam, consertam e espantam o Mordelão. Cada um precisa de uma cama.'))}</small>
+      </div>
       <div class="jg-row">
         <button class="jg-b g" data-a="go">${jIcon('jump', 22)}${esc(t('jangada.resume', 'Continuar'))}</button>
         <button class="jg-b" data-a="cam">${jIcon('eye', 22)}${esc(t('jangada.cam', 'Câmera'))}</button>
@@ -317,6 +322,12 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       w.setPaused(false);
       setBack(pause);
     };
+    d.querySelectorAll<HTMLButtonElement>('[data-h]').forEach((b) =>
+      b.addEventListener('click', () => {
+        w.setHelpMax(w.helpMax + Number(b.dataset.h));
+        d.querySelector('.jg-hn')!.textContent = String(w.helpMax);
+      }),
+    );
     d.querySelector('[data-a=go]')!.addEventListener('click', close);
     d.querySelector('[data-a=cam]')!.addEventListener('click', () => {
       w.cycleCam();

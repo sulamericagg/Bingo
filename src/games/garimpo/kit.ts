@@ -12,7 +12,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 export type Bucket = 'paint' | 'shiny' | 'glow';
 
 export const MAT = {
-  paint: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 28, specular: 0x262626 }),
+  paint: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x3a3a3a }),
   shiny: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x9a9a9a }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 };

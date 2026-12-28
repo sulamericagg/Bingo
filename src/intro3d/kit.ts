@@ -415,7 +415,14 @@ export class Kit {
     this.flashCol = col;
   }
 
+  private readonly bye: (() => void)[] = [];
+  /** modelo de fora com o próprio dispose (ex.: o jato do Pouso Forçado) */
+  onDispose(f: () => void): void {
+    this.bye.push(f);
+  }
+
   dispose(): void {
+    for (const f of this.bye) f();
     this.fx.dispose();
     this.fxAdd.dispose();
     for (const m of this.mats) m.dispose();

@@ -4,6 +4,7 @@
  * Chaves:
  *   lb:all              → LbBlob  (top 200 de todos os tempos)
  *   lb:week:<AAAA-Wnn>  → LbBlob  (top 200 da semana; expira sozinho após ~3 semanas)
+ *   lb:g:<jogo>:all / lb:g:<jogo>:week:<AAAA-Wnn> → o mesmo, só daquele jogo (LB_GAMES)
  *   lb:banned           → string[] (ids bloqueados pelo admin)
  *
  * Cada placar é UM valor no KV: ler o ranking custa 1 leitura e só gravamos quando
@@ -34,7 +35,14 @@ interface LbBlob {
 }
 
 
-const keyFor = (scope: LbScope, week = isoWeek()) => (scope === 'all' ? 'lb:all' : `lb:week:${week}`);
+const keyFor = (scope: LbScope, week = isoWeek(), game = '') => (game ? `lb:g:${game}:` : 'lb:') + (scope === 'all' ? 'all' : `week:${week}`);
+/** jogos com placar próprio (sem `game` = placar geral de sempre) */
+const LB_GAMES = new Set(['volei']);
+function gameOf(v: unknown): string {
+  const g = v == null ? '' : String(v);
+  if (g && !LB_GAMES.has(g)) throw new HttpError(400, 'bad_game', 'Jogo sem ranking');
+  return g;
+}
 
 const cache = new Map<string, { at: number; blob: LbBlob }>();
 
@@ -48,7 +56,7 @@ async function getBlob(env: Env, key: string, fresh = false): Promise<LbBlob> {
 
 async function putBlob(env: Env, key: string, blob: LbBlob): Promise<void> {
   blob.updated = Date.now();
-  await env.DATA.put(key, JSON.stringify(blob), key.startsWith('lb:week:') ? { expirationTtl: WEEK_TTL_S } : undefined);
+  await env.DATA.put(key, JSON.stringify(blob), key.includes(':week:') ? { expirationTtl: WEEK_TTL_S } : undefined);
   cache.set(key, { at: Date.now(), blob });
 }
 
@@ -88,11 +96,12 @@ async function offer(env: Env, key: string, e: LbEntry): Promise<{ rank: number 
   return { rank: r >= 0 ? r + 1 : null, best: e.score, wrote: true };
 }
 
-/** POST /api/score { id, score, skin, name?, duration (ms) } */
+/** POST /api/score { id, score, skin, name?, duration (ms), game? } */
 export async function submitScore(req: Request, env: Env): Promise<Response> {
   const body = await readJson(req);
   const id = String(body.id ?? '');
   if (!PLAYER_ID_RE.test(id)) throw new HttpError(400, 'bad_id', 'id do jogador inválido');
+  const game = gameOf(body.game);
   const score = num(body.score, 1e9);
   const durSec = num(body.duration, 1e9) / 1000;
   if (score <= 0) throw new HttpError(400, 'bad_score', 'Pontuação inválida');
@@ -104,17 +113,18 @@ export async function submitScore(req: Request, env: Env): Promise<Response> {
   const skin = SKIN_IDS.has(String(body.skin)) ? String(body.skin) : 'bloop';
   const name = cleanName(body.name) || 'Bloop';
   const e: LbEntry = { id, name, score, skin, t: Date.now() };
-  const [all, week] = await Promise.all([offer(env, keyFor('all'), { ...e }), offer(env, keyFor('week'), { ...e })]);
+  const [all, week] = await Promise.all([offer(env, keyFor('all', undefined, game), { ...e }), offer(env, keyFor('week', undefined, game), { ...e })]);
   return json({ ok: true, rank: { all: all.rank, week: week.rank }, best: { all: all.best, week: week.best } });
 }
 
-/** GET /api/leaderboard?scope=all|week&me=<id> → top 100 + posição do jogador */
+/** GET /api/leaderboard?scope=all|week&me=<id>[&game=<jogo>] → top 100 + posição do jogador */
 export async function getLeaderboard(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const scope: LbScope = url.searchParams.get('scope') === 'week' ? 'week' : 'all';
   const me = url.searchParams.get('me') ?? '';
+  const game = gameOf(url.searchParams.get('game'));
   const week = isoWeek();
-  const blob = await getBlob(env, keyFor(scope, week));
+  const blob = await getBlob(env, keyFor(scope, week, game));
   // ids NÃO são expostos (o id funciona como credencial do jogador)
   const entries = blob.entries.slice(0, LB_PUBLIC).map((x, i) => ({ rank: i + 1, name: x.name, score: x.score, skin: x.skin, ...(x.id === me ? { me: true } : {}) }));
   const mi = me ? blob.entries.findIndex((x) => x.id === me) : -1;
@@ -133,7 +143,7 @@ export async function adminLeaderboard(env: Env, scope: LbScope, week?: string):
 /** Remove o jogador do placar geral e da semana atual; opcionalmente bloqueia novos envios. */
 export async function adminRemove(env: Env, id: string, ban: boolean): Promise<{ removed: number }> {
   let removed = 0;
-  for (const key of [keyFor('all'), keyFor('week')]) {
+  for (const key of ['', ...LB_GAMES].flatMap((g) => [keyFor('all', undefined, g), keyFor('week', undefined, g)])) {
     const blob = await getBlob(env, key, true);
     const n = blob.entries.length;
     blob.entries = blob.entries.filter((x) => x.id !== id);

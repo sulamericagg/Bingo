@@ -7,6 +7,7 @@
 import { t } from '../../../i18n';
 import { pushBack } from '../../../core/back';
 import { bindButton, type BoundButton } from '../../../ui/touch';
+import { holdRing, type HoldRing } from '../../../ui/touch/ring';
 import type { ItemDef, RoomDef } from '../maps/types';
 import { IC, itemSvg } from './icons';
 import { esc } from './util';
@@ -33,7 +34,7 @@ export class Hud {
   private tasksEl: HTMLElement;
   private useEl: HTMLElement;
   private useIc: HTMLElement;
-  private ring: SVGCircleElement;
+  private ring: HoldRing;
   private carryEl: HTMLElement;
   private memEl: HTMLElement;
   private vig: HTMLElement;
@@ -64,7 +65,7 @@ export class Hud {
 <div class="ano-vf ano-ph"><i></i><i></i><i></i><i></i><span class="cross"></span><span class="rec">REC</span></div>
 <div class="ano-br ano-g">
   <div class="ano-carry"></div>
-  <button class="ano-btn ano-use ano-norm" data-k="use"><span class="ic"></span><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" stroke-dasharray="289" stroke-dashoffset="289"/></svg></button>
+  <button class="ano-btn ano-use ano-norm" data-k="use"><span class="ic"></span></button>
   <button class="ano-btn ano-cam ano-norm" data-k="cam" aria-label="${esc(t('ano.camera', 'Câmera'))}">${IC.camera()}</button>
   <button class="ano-btn ano-lower ano-ph" data-k="lower">${IC.down()}</button>
   <button class="ano-btn ano-shut ano-ph" data-k="shut" aria-label="${esc(t('ano.snap', 'Tirar foto'))}">${IC.shutter()}</button>
@@ -80,7 +81,7 @@ export class Hud {
     this.tasksEl = this.q('.ano-tasks');
     this.useEl = this.q('[data-k="use"]');
     this.useIc = this.q('[data-k="use"] .ic');
-    this.ring = this.el.querySelector('.ring circle') as SVGCircleElement;
+    this.ring = holdRing(this.q('.ano-use'), { color: '#fff', gap: 2, width: 5 }); // anel medido: centrado e no formato do botão
     this.carryEl = this.q('.ano-carry');
     this.memEl = this.q('.ano-mem');
     this.vig = this.q('.ano-vig');
@@ -131,7 +132,7 @@ export class Hud {
       this.useEl.classList.toggle('no', blocked);
       this.useIc.innerHTML = icon ? (icon.startsWith('<svg') ? icon : esc(icon)) : '';
     }
-    this.ring.style.strokeDashoffset = String(289 * (1 - Math.max(0, Math.min(1, prog))));
+    this.ring.set(icon ? prog : 0);
   }
   setPhoto(on: boolean): void {
     this.el.classList.toggle('photo', on);
@@ -314,6 +315,7 @@ export class Hud {
   dispose(): void {
     this.closePanel();
     for (const b of this.btns) b.destroy();
+    this.ring.destroy();
     this.el.remove();
   }
 }

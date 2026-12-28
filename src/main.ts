@@ -26,6 +26,7 @@ import { UI } from './ui/ui';
 import { initCreator } from './ui/creator';
 import { initLang, applyI18n } from './i18n/langs';
 import { closeHost, hubPause, initHub, launchGame } from './hub/hub';
+import { initInput } from './ui/input/boot';
 import { listGames, listPanels } from './hub/registry';
 import { registerOrbit } from './hub/orbit-def';
 import { registerCorePanels } from './hub/core-panels';
@@ -49,6 +50,7 @@ import { registerNoites } from './games/noites/register';
 import { registerCavaFala } from './games/cavafala/register';
 import { registerJangada } from './games/jangada/register';
 import { registerPink } from './games/pink/register';
+import { registerVolei } from './games/volei/register';
 import { registerStudio } from './studio/register';
 import { registerDesenho } from './games/desenho/register';
 import { registerGarimpo } from './games/garimpo/register';
@@ -121,6 +123,7 @@ async function boot(): Promise<void> {
 
   // ---------------- HUB Bloop World ----------------
   initHub({ getTier: () => game.quality.tier, setOrbitActive: (on) => game.setActive(on) });
+  initInput(); // teclado+mouse, controle e foco por cima de todos os jogos (src/ui/input)
   registerOrbit({ play: () => ui.playOrbit() });
   registerCorePanels(ui);
   // Minigames e painéis dos outros módulos (o líder liga depois do merge):
@@ -142,6 +145,7 @@ async function boot(): Promise<void> {
   registerCavaFala();
   registerJangada();
   registerPink();
+  registerVolei();
   registerStudio();
   registerLugar();
   registerDesenho();

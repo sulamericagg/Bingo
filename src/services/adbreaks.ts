@@ -144,6 +144,9 @@ const OFFER_CSS = `
 .ad-offer .ao-x{flex:none;border:0;background:transparent;color:#fff;opacity:.7;width:28px;height:28px;display:grid;place-items:center;cursor:pointer;padding:0}
 .ad-offer .ao-bar{position:absolute;left:14px;right:14px;bottom:4px;height:3px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}
 .ad-offer .ao-bar i{display:block;height:100%;background:#ffcf3f;transform-origin:left;animation:ao-t var(--ao-t,9s) linear forwards}
+/* deitado: no canto, sem cobrir o título da tela de resultado; some enquanto a confirmação de sair está aberta */
+@media (orientation:landscape){.ad-offer{left:auto;right:calc(env(safe-area-inset-right,0px) + 12px);width:min(46vw,330px);transform:translate(0,-140%)}.ad-offer.on{transform:translate(0,0)}}
+body:has(.gh-confirm.on) .ad-offer{opacity:0;pointer-events:none}
 @keyframes ao-t{to{transform:scaleX(0)}}`;
 
 let hideT = 0;

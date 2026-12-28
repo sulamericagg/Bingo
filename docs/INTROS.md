@@ -45,7 +45,7 @@ Quem chama decide o que é "jogo novo" (o gancho fica no caminho de começar do 
 | Garimpo Bruto | 3 espaços | espaço vazio → "Novo jogo" | próprio: `camp.st.intro` vive **no save** (save novo = abertura de novo); `garimpo/game.ts` → `start()` |
 | Mundo Bloop (blocos) | mundos | "Novo mundo" | próprio: `save.vehPlaced` no save do mundo (`floresta/world/worldgame.ts` → `introPending`, fora do online) |
 | Fábrica Estelar | Minha Fábrica | fábrica ainda não inaugurada (`tycoon.last = 0`) | `tycoon/index.ts`: `tycoonIntro.fresh(root)`; senão `.once` |
-| Pouso Forçado (voo) | — | cada voo | próprio (cena de decolagem a cada voo, fora do online/rápido) |
+| Pouso Forçado (voo) | histórico de voos | nenhum voo feito ainda (`flights = 0`) | `voo/game.ts` → `start()`: `introGate('voo', …, { fresh: flights === 0 })`; rever em Ajustes → Abertura. Além dela, cada voo sozinho abre com as câmeras externas da decolagem (puláveis) |
 | Cava & Fala, Anomalias, Monta & Leva, Cozinha, Desastres, Caça, Rally, Queda, Banda, Lugar, Cor, Desenho | — (fases/rodadas) | — | 1ª vez (`introGate(id, load)` / `.once`) |
 
 ## Base compartilhada: `src/3d/cine/`

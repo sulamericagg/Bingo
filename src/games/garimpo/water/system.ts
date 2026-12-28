@@ -24,6 +24,7 @@ import type { Garimpo } from '../game';
 import { TN, TS, WA, WCS, WN, WaterSim } from './sim';
 import { WaterRender } from './render';
 import { buildDynamite, buildPipe, buildPump, buildWell, WIC } from './props';
+import { levelPad } from '../pad';
 import { FloodFx } from './fx';
 
 type Diff = 0 | 1 | 2 | 3;
@@ -129,6 +130,7 @@ export class WaterSystem {
   private lakeVol = 0;
   private minCrest = 1e9;
   private spill0 = 0;
+  private sillNat = 1e9;
   /** 0 nada, 1 quase cheia, 2 transbordando, 3 brecha */
   state = 0;
   private stateShown = -1;
@@ -274,6 +276,12 @@ export class WaterSystem {
     for (const k of res) if (sim.b[k] < sim.b[best]) best = k;
     this.outlet = { x: ((best % WN) + 0.5) * WCS, z: (((best / WN) | 0) + 0.5) * WCS };
     this.spill0 = D.spill;
+    // ROMPIMENTO FALSO: em algumas sementes o gerador já deixa a soleira do vertedouro até ~0,8 m abaixo do
+    // projeto — o jogo começava com "A barragem rompeu!" e a cinemática escondendo a HUD. A referência da
+    // brecha passa a ser a soleira COMO FOI CONSTRUÍDA (terreno original), não só a cota de projeto.
+    let nat = 1e9;
+    for (const k of spill) nat = Math.min(nat, WaterSim.avg(this.T.h0, k % WN, (k / WN) | 0));
+    this.sillNat = spill.length ? nat : D.spill;
   }
 
   private poolVol(cells: Int32Array): number {
@@ -675,7 +683,7 @@ export class WaterSystem {
     const lvl = this.resLevel;
     // brecha: crista ou soleira do vertedouro bem abaixo do projeto e a água ainda passando
     const low = Math.min(this.minCrest, this.minSpill + 0.25);
-    if (low < this.spill0 - 0.3 && lvl > low + 0.1) st = 3;
+    if (low < Math.min(this.spill0, this.sillNat + 0.25) - 0.3 && lvl > low + 0.1) st = 3;
     else if (lvl > this.spill0 + 0.03 || (this.state === 2 && lvl > this.spill0 - 0.02)) st = 2;
     else if (lvl > this.spill0 - 0.15 || (this.state === 1 && lvl > this.spill0 - 0.3)) st = 1;
     if (st === 3 && this.state !== 3) {
@@ -797,7 +805,8 @@ export class WaterSystem {
   }
   private addWell(x: number, z: number, wv = WELL_CAP): Well {
     const mesh = buildWell();
-    mesh.position.set(x, this.T.heightAt(x, z), z);
+    // BASE: o poço assenta num chão nivelado (talude em volta), sem ficar torto/voando na encosta
+    mesh.position.set(x, levelPad(this.T, x, z, 0, 1.0, 1.0, { skirt: 1.5, floor: false }), z);
     this.group.add(mesh);
     const wl = { x, z, w: wv, mesh };
     this.wells.push(wl);
@@ -807,7 +816,7 @@ export class WaterSystem {
   }
   private addPump(x: number, z: number, fuel = 1): Pump {
     const mesh = buildPump();
-    mesh.position.set(x, this.T.heightAt(x, z), z);
+    mesh.position.set(x, levelPad(this.T, x, z, 0, 0.9, 0.9, { skirt: 1.5, floor: false }), z);
     this.group.add(mesh);
     const p: Pump = { x, z, fuel, to: null, mesh, pipe: null, run: false, why: 1 };
     this.pumps.push(p);
@@ -831,6 +840,8 @@ export class WaterSystem {
     this.clearTrees(ax, az, pl.x, pl.z);
     this.outletMesh = buildPipe(this.T, ax, az, pl.x, pl.z, true);
     this.group.add(this.outletMesh);
+    // o cano chega junto com a lavadora (antes aparecia sozinho no meio do mato desde o início)
+    this.g.w!.attach('plant', { obj: this.outletMesh });
   }
   /** um toque na barra de água (convidado: vira pedido ao anfitrião, como cavar/despejar) */
   private act(k: string): void {
