@@ -13,7 +13,8 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { DECK } from './models';
-import { ghostModel, ghostShipModel, sharkModel } from './models';
+import { ghostModel, ghostShipModel } from './models';
+import { sharkModel, type SharkModel } from './shark';
 
 export type SharkSt = 'away' | 'circle' | 'approach' | 'bite' | 'flee' | 'hunt' | 'dead';
 export const SHARK_ST: SharkSt[] = ['away', 'circle', 'approach', 'bite', 'flee', 'hunt', 'dead'];
@@ -57,12 +58,10 @@ export interface SharkCtx {
 }
 
 /** rede do lança-rede (uma geometria/material para todos) */
-const NET_GEO = new THREE.IcosahedronGeometry(1, 1).scale(0.62, 0.5, 1.55).translate(0, 0.05, 0.1);
-const NET_MAT = new THREE.MeshBasicMaterial({ color: '#f6ecd0', wireframe: true, transparent: true, opacity: 0.9 });
 
 export class Shark {
   readonly root: THREE.Group;
-  private tail: THREE.Object3D;
+  private model: SharkModel;
   private jaw: THREE.Object3D;
   st: SharkSt = 'away';
   x = 40;
@@ -94,24 +93,16 @@ export class Shark {
   cdT = 0;
   /** preso na rede do lança-rede (s): não anda nem morde */
   netT = 0;
-  private netMesh: THREE.Mesh;
   constructor(variant = 0) {
     this.variant = variant;
     const m = sharkModel();
     this.root = m.root;
-    this.tail = m.tail;
+    this.model = m;
     this.jaw = m.jaw;
     this.root.scale.setScalar(variant ? 1.35 : 0.95);
-    // rede por cima (só aparece quando o lança-rede acerta)
-    this.netMesh = new THREE.Mesh(NET_GEO, NET_MAT);
-    this.netMesh.visible = false;
-    this.root.add(this.netMesh);
     if (variant) {
       // listrado/cinza-azulado (material próprio, multiplica as cores)
-      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: '#8a9ab8' });
-      this.root.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.material = mat;
-      });
+      m.setMaterial(new THREE.MeshPhongMaterial({ vertexColors: true, color: '#8a9ab8', shininess: 46, specular: new THREE.Color('#3a4258') }));
     }
   }
   get maxHp(): number {
@@ -351,14 +342,15 @@ export class Shark {
     this.root.position.set(this.x, this.y, this.z);
     const dead = this.st === 'dead';
     const netted = this.netT > 0 && !dead;
-    this.netMesh.visible = netted;
+    this.model.net.visible = netted;
     if (netted) this.sw += dt * 2.5;
     this.roll += ((dead ? Math.PI : 0) - this.roll) * Math.min(1, dt * 3);
     const hurt = this.hurtT > 0 ? Math.sin(this.hurtT * 40) * 0.25 : 0;
     // de boca aberta antes de morder (aviso)
     const windup = this.st === 'bite' ? 0.35 : 0;
     this.root.rotation.set(this.st === 'bite' ? -0.32 - Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.15 : 0, this.yaw + hurt, this.roll + (dead ? 0 : Math.sin(this.sw * 2.2) * 0.06));
-    this.tail.rotation.y = dead ? 0.2 : Math.sin(this.sw * (this.st === 'flee' ? 14 : 7)) * 0.45;
+    // nado: onda que corre da barriga para a cauda (mais rápida fugindo; preso na rede só se debate de leve)
+    this.model.swim(dead ? 0.9 : this.sw * (this.st === 'flee' ? 12 : 6.5), dead ? 0.35 : netted ? 0.45 : this.st === 'flee' ? 1.25 : 1);
     this.jaw.rotation.x = Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.6 + (this.st === 'hunt' ? 0.12 : windup);
   }
   pose(): number[] {
