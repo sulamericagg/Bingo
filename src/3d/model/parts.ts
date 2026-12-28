@@ -423,7 +423,7 @@ export function mirror(b: Mb, p: P3, d: P3, w: number, h: number): void {
   b.use(S.chrome, 0xcfe0ec).box(w * 0.86, h * 0.9, 0.006, x + dx, y + dy, z + dz - 0.016, 0);
 }
 /** banco de operador com encosto, apoio de cabeça e braços; origem no chão, olhando +z */
-export function seat(b: Mb, x: number, y: number, z: number, o: { arms?: boolean; color?: number; base?: number; w?: number } = {}): void {
+export function seat(b: Mb, x: number, y: number, z: number, o: { arms?: boolean; sticks?: boolean; color?: number; base?: number; w?: number } = {}): void {
   if (b.far) return;
   const w = o.w ?? 0.46;
   const c = o.color ?? K.seat;
@@ -443,6 +443,7 @@ export function seat(b: Mb, x: number, y: number, z: number, o: { arms?: boolean
     if (o.arms)
       for (const s of [1, -1]) {
         b.use(S.plastic, 0x3a3e44).box(0.15, 0.12, 0.46, s * (w / 2 + 0.1), base + 0.2, 0.08, 0.03);
+        if (o.sticks === false) continue;
         b.use(S.rubber, K.black).tube([[s * (w / 2 + 0.1), base + 0.25, 0.24], [s * (w / 2 + 0.1), base + 0.38, 0.25]], 0.012, 6, 2);
         b.lathe([[0, 0], [0.022, 0], [0.026, 0.05], [0.03, 0.1], [0.018, 0.13], [0, 0.135]], 'y', s * (w / 2 + 0.1), base + 0.36, 0.25, 10);
       }

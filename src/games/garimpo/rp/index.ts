@@ -267,6 +267,10 @@ export class RpLayer {
   }
 
   /* ============================== utilidades ============================== */
+  /** diesel 0..1 para o painel da cabine (null = sem diesel nesta dificuldade) */
+  fuelK(m: Machine): number | null {
+    return this.sys.fuel && this.fuel.has(m) ? (this.fuel.get(m) ?? 0) / this.tank(m) : null;
+  }
   private tank(m: Machine): number {
     return TANK[m.kind]?.[0] ?? 0;
   }
@@ -1167,6 +1171,7 @@ export class RpLayer {
         pause: () => self.haulPause(),
         arrive: () => self.deliver(),
         say: (s) => self.say(s, null),
+        color: g.worker!.handColor.getHex(),
       },
       trip,
     );

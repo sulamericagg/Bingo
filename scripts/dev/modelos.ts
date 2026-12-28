@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import * as G from '../../src/games/garimpo/models';
 import { buildSemi, SEMI } from '../../src/games/garimpo/models/semi';
 import { buildBoxTruck, buildCargo, buildGrain, buildLowboy, buildTankTruck, CARGO, poseBox, type CargoKind } from '../../src/games/garimpo/models/trailers';
+import { buildShovel } from '../../src/games/garimpo/models/shovel';
+import { handMesh } from '../../src/3d/model/hands';
+import { S } from '../../src/3d/model/mats';
+import { part } from '../../src/3d/model/mb';
 import { makeMachine, type Kind, type Machine } from '../../src/games/garimpo/machines';
 import { setLod } from '../../src/games/garimpo/kit';
 import { Kit } from '../../src/games/pink/mats';
@@ -103,6 +107,16 @@ const low = (rp: number, load: boolean, b = 0.62, a = 1.95, c = 1.9): THREE.Obje
   }
   return l.root;
 };
+const maos = (): THREE.Object3D => {
+  const g = new THREE.Group();
+  g.add(part((b) => b.use(S.rubber, 0x222326).cyl(0.018, 0.6, 'x', 0, 0, 0, 14, 0)));
+  for (const s of [1, -1] as const) {
+    const h = handMesh(s, 0xe05a9a);
+    h.position.x = s * 0.13;
+    g.add(h);
+  }
+  return g;
+};
 const cargas = (): THREE.Object3D => {
   const g = new THREE.Group();
   (Object.keys(CARGO) as CargoKind[]).forEach((k, i) => {
@@ -145,15 +159,13 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-carreta': () => semiWith(1, 0.25),
   'g-tritrem': () => semiWith(3, 0.22),
   'g-prancha': () => low(0, true),
-  'g-pra1': () => low(0, true, 0.1, 2.5, 2.2),
-  'g-pra2': () => low(0, true, -0.05, 2.55, 1.2),
-  'g-pra3': () => low(0, true, 0.15, 2.55, 0.4),
-  'g-pra4': () => low(0, true, 0.25, 2.2, 2.2),
   'g-prancha-rampa': () => low(1, false),
   'g-bau': () => box(0, 0),
   'g-bau-aberto': () => box(1, 1),
   'g-pipa': () => buildTankTruck().root,
   'g-cargas': cargas,
+  'g-maos': maos,
+  'g-pa': () => buildShovel(),
   'g-garimpeiro': () => grp(G.buildWorker() as never),
 };
 for (const f of ['shelf', 'shelfLux', 'gondola', 'table', 'checkout', 'selfcheck', 'testPerfume', 'testMakeup', 'testNails', 'crate', 'fridge', 'freezer', 'butcher', 'desk', 'safe', 'sofa']) M['p-' + f] = () => buildFurniture(kit, f as never).group;
@@ -178,6 +190,8 @@ const VIEWS: Record<string, View[]> = {
   'g-graneleira': [[2.45, 0.25, 0.6, 0, 0, -0.3], [0.8, 0.35, 0.5, 0, 0, 0.4], [1.57, 0.02, 0.4, 0, -0.1, -0.7], [0.7, -0.1, 0.4, 0, -0.2, 0.6]],
   'g-tritrem': [[-0.9, 0.3, 0.62], [2.3, 0.35, 0.62], [0.8, 0.12, 0.3, 0.4, 0, 0.5], [2.2, 0.3, 0.3, 0.2, 0, 0.1]],
   'g-prancha': [[2.45, 0.22, 0.62], [0.85, 0.15, 0.6], [1.0, 0.25, 0.34, 0, -0.5, 0.75], [2.9, 0.25, 0.4, 0, -0.5, -0.7]],
+  'g-pa': [[0.9, 0.6, 0.8], [0.6, 0.5, 0.3, 0, 0, 0.45], [0.6, 0.5, 0.3, 0, 0, -0.45], [3.6, -0.5, 0.35, 0, 0, 0.4]],
+  'g-maos': [[0.5, 0.5, 0.8], [3.5, 0.5, 0.8], [2.6, -0.5, 0.8], [0.0, 0.1, 0.8]],
   'g-carrinho': [[0.75, 0.42, 0.85], [2.7, 0.5, 0.85], [1.57, 0.04, 0.8], [0.6, 0.12, 0.4, 0, -0.5, 0.75], [Math.PI, 0.75, 0.75], [2.2, -0.12, 0.7]],
 };
 const viewsOf = (id: string): View[] => VIEWS[id] ?? VIEWS[Object.keys(VIEWS).find((k) => k && id.startsWith(k)) ?? ''];

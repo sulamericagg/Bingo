@@ -184,6 +184,7 @@
 .hw-cargo i{display:block;width:44px;height:8px;border-radius:4px;background:rgba(0,0,0,.5);overflow:hidden}
 .hw-cargo u{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#3fbf5a,#8be05a)}
 .hw-cargo span.bad u{background:linear-gradient(90deg,#ff5a2e,#ffb02e)}
+.hw-hud.cab .hw-dash{opacity:0}
 .hw-hud.work .hw-dash,.hw-hud.work .hw-brk,.hw-hud.work .hw-prog{opacity:.25}
 .rp-combos[hidden]{display:none}
 .hw-gapm{display:flex;align-items:center;gap:6px}

@@ -27,6 +27,8 @@ import { camBadge, camLabel, CamViews, type CamCtx, type CamMode as CamView } fr
 // FPKIT: 1ª pessoa a pé (câmera da Cozinha: balanço, olho suave em rampa) + pá na mão
 import { FpCamera, fpTuning, HeldItem } from '../../3d/fpkit';
 import { IC, type IconKey } from './icons';
+import { Arms, gripTo } from '../../3d/model/hands';
+import { drawMap } from './models/cockpit';
 import { collide, Excavator, Heli, makeMachine, newCtl, Pickup, Truck, Worker, type Ctl, type Env, type Kind, type Machine, type Receiver } from './machines';
 import { buildExportTruck, buildShovel } from './models';
 import { setLod } from './kit';
@@ -1457,8 +1459,9 @@ export class Garimpo implements MiniGameHandle, BotHost {
       const ex = this.excav;
       ex.step(dt);
       const e = cur instanceof Excavator ? cur : null;
-      ex.present(dt, e, !!e && !this.hud!.ctl.drive, !!e && this.views.get(this.camCtx()) === 'fp', this.paused || !!this.camp?.busy, this.r?.domElement.clientHeight ?? 600);
+      ex.present(dt, e, !!e && !this.hud!.ctl.drive && this.views.get(this.camCtx()) !== 'fp', false, this.paused || !!this.camp?.busy, this.r?.domElement.clientHeight ?? 600);
     }
+    this.cabTick(dt, cur);
     w.rain.update(this.time, this.camPos, this.rainK);
     w.veg?.update(this.time, this.camPos.x, this.camPos.y, this.camPos.z, cur.pos.x, cur.pos.z, cur === this.worker ? 0.6 : cur.veh ? cur.rad * 1.2 : 0);
     const f0 = performance.now();
@@ -1563,7 +1566,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const fz = Math.cos(g.rotation.y);
     // empurrando o carrinho: olhos mais atrás e um pouco mais altos — a caçamba desce para o terço de
     // baixo da tela (borda + pegadores + mãos) e o caminho fica visível (antes tapava ~60% do centro)
-    const back = wk.held ? 0.4 : 0.12;
+    const back = wk.held ? 0.54 : 0.12;
     _fpv.x = g.position.x - fx * back;
     _fpv.z = g.position.z - fz * back;
     _fpv.y = g.position.y + (wk.held ? 0.22 : 0);
@@ -1588,7 +1591,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     cam.near = 0.12;
     cam.updateProjectionMatrix();
     this.fpc.reset();
-    this.fpc.pitch = this.inMine ? -0.2 : -0.24;
+    this.fpc.pitch = this.inMine ? -0.2 : this.worker?.held ? -0.33 : -0.2;
     this.lookYaw = this.lookPitch = 0;
   }
   private footFpOff(): void {
@@ -1599,38 +1602,56 @@ export class Garimpo implements MiniGameHandle, BotHost {
     cam.near = 0.3;
     cam.updateProjectionMatrix();
     if (this.heldRoot) this.heldRoot.visible = false;
+    for (const h of this.worker?.hands ?? []) h.children[0].visible = true;
   }
+  private heldHue = -1;
+  private heldItem: THREE.Group | null = null;
+  private heldGrips: THREE.Object3D[] = [];
+  private heldArms: Arms | null = null;
   /** pá na mão em 1ª pessoa (segue a câmera; balança no passo; golpe ao cavar). Sem o carrinho
    *  ela fica sempre na mão; empurrando o carrinho só aparece cavando */
   private heldTick(dt: number, wk: Worker, on: boolean): void {
     const w = this.w!;
-    if (!this.heldRoot) {
+    const hue = wk.handColor.getHex();
+    if (!this.heldRoot || this.heldHue !== hue) {
+      this.heldHue = hue;
+      if (this.heldRoot) w.scene.remove(this.heldRoot);
       const root = new THREE.Group();
       const item = new THREE.Group();
-      const sh = buildShovel(false);
-      // empunhadura (z = −0.2 da pá) na mão, embaixo à direita; a lâmina vai para a frente e
-      // para baixo, perto do centro (aparece na tela e "entra" no chão no golpe)
-      const d = new THREE.Vector3(0.05, -0.22, -0.97).normalize();
+      const sh = buildShovel();
+      // pá em diagonal: punho em D na mão direita (perto do quadril), a esquerda no meio do cabo,
+      // a lâmina à frente e para baixo ("entra" no chão no golpe)
+      const d = new THREE.Vector3(-0.17, -0.13, -0.97).normalize();
       sh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
       sh.position.copy(d).multiplyScalar(0.2);
+      const gr = [new THREE.Object3D(), new THREE.Object3D()];
+      gripTo(gr[0], 1, [0, 0.006, 0.3], [-0.35, 0.1, 1], [0.5, 0.45, -0.6]);
+      gripTo(gr[1], -1, [0, 0.002, -0.2], [1, 0, 0], [0, 0.28, -1]);
+      sh.add(...gr);
       item.add(sh);
-      const mitt = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), new THREE.MeshLambertMaterial({ color: wk.handColor }));
-      mitt.position.copy(d).multiplyScalar(0.05);
-      item.add(mitt);
-      item.traverse((o) => {
+      // braços no referencial da cabeça (+z = para a frente, +x = esquerda)
+      const arms = new Arms(hue, [[0.21, -0.34, -0.12], [-0.21, -0.34, -0.12]], 0.31, 0.29);
+      arms.group.rotation.y = Math.PI;
+      root.add(item, arms.group);
+      root.traverse((o) => {
         o.frustumCulled = false;
-        o.renderOrder = 5;
       });
-      root.add(item);
       w.scene.add(root);
       this.heldRoot = root;
-      this.held = new HeldItem(item, { base: [0.25, -0.22, -0.56], rot: [0, 0, 0] });
+      this.heldItem = item;
+      this.heldGrips = gr;
+      this.heldArms = arms;
+      this.held = new HeldItem(item, { base: [0.27, -0.25, -0.4], rot: [0, 0, 0] });
     }
     const root = this.heldRoot;
     const dk = wk.digK;
-    const show = on && wk.water <= 0 && (!wk.held || dk >= 0);
-    root.visible = show;
-    if (!show) {
+    const shovel = on && wk.water <= 0 && (!wk.held || dk >= 0);
+    // empurrando o carrinho: os braços vão até os punhos dele
+    const cart = on && wk.held && !shovel;
+    root.visible = shovel || cart;
+    this.heldItem!.visible = shovel;
+    for (const h of wk.hands) h.children[0].visible = !cart;
+    if (!root.visible) {
       this.heldDig = dk;
       return;
     }
@@ -1640,10 +1661,83 @@ export class Garimpo implements MiniGameHandle, BotHost {
     root.position.copy(cam.position);
     root.quaternion.copy(cam.quaternion);
     this.held!.update(dt, wk.body.speedK, this.fpc.lookDX, this.fpc.lookDY);
+    root.updateMatrixWorld(true);
+    const from = cart ? wk.hands : this.heldGrips;
+    this.heldArms!.follow(0, from[0]);
+    this.heldArms!.follow(1, from[1]);
+    this.heldArms!.solve();
   }
+  private cabIn: Machine | null = null;
+  private cabGear = 1;
+  private cabFov = 58;
+  private cabShift = 0;
+  /** posto do motorista: volante, alavancas, painel e mãos da máquina que o jogador dirige */
+  private cabTick(dt: number, cur: Machine): void {
+    const cam = this.w!.camera;
+    const fp = !this.inMine && !this.camOverride && this.views.get(this.camCtx()) === 'fp' && !!cur.cockpit;
+    if (this.cabIn && (this.cabIn !== cur || !fp)) {
+      this.cabIn.cockpit!.show(false);
+      this.cabIn = null;
+      cam.near = 0.3;
+      cam.fov = this.cabFov;
+      cam.updateProjectionMatrix();
+    }
+    if (fp && !this.cabIn) {
+      this.cabIn = cur;
+      cur.cockpit!.show(true, this.worker!.handColor.getHex());
+      cam.near = 0.09;
+      this.cabFov = cam.fov;
+      cam.fov = Math.max(cam.fov, cur.cockpit!.o.fov ?? 64);
+      cam.updateProjectionMatrix();
+    }
+    const cp = cur.cockpit;
+    if (!cp) return;
+    const v = cur.veh;
+    const ctl = this.hud!.ctl;
+    const gear = v ? v.gear : 1;
+    if (gear !== this.cabGear) {
+      this.cabGear = gear;
+      this.cabShift = 0.75;
+    }
+    this.cabShift = Math.max(0, this.cabShift - dt);
+    const dump = cur instanceof Truck && Math.abs((cur.raise ? 1 : 0) - Math.min(1, cur.tilt * 2)) > 0.05 && cur.raise;
+    const exc = cur instanceof Excavator ? cur : null;
+    cp.tick(dt, {
+      steer: v ? v.input.steer : 0,
+      gauges: { kmh: v ? Math.abs(v.speed) * 3.6 : 0, max: 100, rpm: v ? v.rpm : 0, gear: gear < 0 ? 'R' : String(gear), fuel: this.rp?.fuelK(cur) ?? null, temp: 0.5, load: cur.fill },
+      lever: this.cabShift > 0.12 || dump ? 1 : 0,
+      lz: dump ? -1 : gear % 2 ? 0.7 : -0.7,
+      lx: dump ? 0 : ((gear >> 1) % 3) - 1,
+      sl: [ctl.mx, ctl.my],
+      sr: ctl.act ? [Math.sin(this.time * 2.3), Math.cos(this.time * 1.7)] : [ctl.rx, ctl.ry],
+      map: !fp ? undefined : exc ? (x, w, h) => exc.drawMonitor(x, w, h) : this.yardMap,
+    });
+  }
+  /** mapa do pátio no painel: rumo à lavadora */
+  private yardMap = (x: CanvasRenderingContext2D, w: number, h: number): void => {
+    const c = this.cur!;
+    const m = this.w!.map;
+    const y = c.yaw();
+    const dx = m.plant.x - c.pos.x;
+    const dz = m.plant.z - c.pos.z;
+    const a = dx * Math.cos(y) - dz * Math.sin(y);
+    const b = dx * Math.sin(y) + dz * Math.cos(y);
+    const d = Math.hypot(dx, dz);
+    const k = d > 260 ? 260 / d : 1;
+    drawMap(x, w, h, [[0, 0, 0], [a * k * 0.35, 0, b * k * 0.45], [a * k, 0, b * k]], t('gb.plant', 'Lavadora'), `${Math.round(d)} m`);
+  };
   /** 1ª pessoa nas máquinas: capô/cabine */
   private fpCamera(dt: number, c: Machine): void {
     const cam = this.w!.camera;
+    // CABINE: no banco, com painel, volante, alavancas e mãos (models/cockpit.ts)
+    if (c.cockpit) {
+      if (this.lookIdle > 2.5) this.lookYaw *= 1 - Math.min(1, dt * 1.5);
+      c.cockpit.camera(cam, this.lookYaw, -this.lookPitch * 0.8);
+      this.camPos.copy(cam.position);
+      this.w!.follow(c.pos.x, c.pos.z);
+      this.water?.camFx(cam, dt);
+      return;
+    }
     // máquina: em cima do capô/cabine, olhando para a frente da máquina (+ o arrasto)
     let box = this.hood.get(c);
     if (!box) {

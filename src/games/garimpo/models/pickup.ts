@@ -9,6 +9,7 @@ import { archTrim, bumper, keys, side, well, type SideOpts } from '../../../3d/m
 import { hull } from '../../../3d/model/hull';
 import { clamp, mix, Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
 import { S } from '../../../3d/model/mats';
+import { Cockpit } from './cockpit';
 import { heapMesh, K, lamp, pile, seat, tailLamp } from '../../../3d/model/parts';
 
 const TEAL = 0x14807a;
@@ -203,12 +204,14 @@ function cabin(b: Mb): void {
   for (const s of [1, -1]) b.box(0.05, 0.72, 1.46, s * 0.83, 0.07, 0.03, 0.01);
   b.box(1.62, 0.7, 0.05, 0, 0.08, 0.76, 0.01).box(1.62, 0.7, 0.05, 0, 0.08, -0.67, 0.01);
   b.box(1.6, 0.2, 0.34, 0, 0.36, 0.6, 0.07);
-  b.decal('dash', 0.44, 0.15, 0.38, 0.4, 0.428, Math.PI);
+  b.use(S.plastic, 0x17181a).loft([[0.16, 0.46], [0.21, 0.525], [0.55, 0.525], [0.6, 0.46]].map(([x, y]) => [[x, 0.38, 0.43], [x, y, 0.455], [x, y - 0.015, 0.6], [x, 0.38, 0.6]] as P3[]), 30);
+  b.use(S.plastic, 0x101214).box(0.25, 0.17, 0.03, -0.03, 0.5, 0.425, 0.014, 0.08, -0.28);
+  b.use(S.plastic, 0x17181a).bar([0.38, 0.1, 0.52], [0.38, 0.42, 0.27], 0.028, 8);
   seat(b, 0.38, -0.24, -0.26, { color: 0x7a4a2c, w: 0.5, base: 0.26 });
   seat(b, -0.38, -0.24, -0.26, { color: 0x7a4a2c, w: 0.5, base: 0.26 });
   b.fine(() => {
-    b.use(S.steel, K.steel).bar([0.0, -0.2, 0.2], [0.02, 0.24, 0.12], 0.01, 6);
-    b.use(S.plastic, 0x101112).ball(0.028, 0.02, 0.27, 0.115, 10);
+    b.use(S.plastic, 0x0f1012);
+    for (const x of [-0.3, -0.68, 0.7]) b.lathe([[0.024, 0], [0.042, 0.0], [0.045, 0.01], [0.037, 0.013], [0.034, 0.003], [0, 0.003]], 'z', x, 0.41, 0.425, 16);
     b.use(S.plastic, 0x17191b).box(0.2, 0.055, 0.02, 0, 0.95, 0.19, 0.01);
     // limpadores
     b.use(S.rubber, K.black);
@@ -291,7 +294,7 @@ function extras(b: Mb): void {
 
 const HL = 0.82;
 const HW = 0.755;
-export function buildPickup(): { body: THREE.Group; heap: THREE.Object3D } {
+export function buildPickup(): { body: THREE.Group; heap: THREE.Object3D; cockpit: Cockpit } {
   const body = new THREE.Group();
   body.add(
     part((b) => {
@@ -309,7 +312,16 @@ export function buildPickup(): { body: THREE.Group; heap: THREE.Object3D } {
     pile(b, lp, 0.36, { seed: 5, skirt: 0.12, taper: 1, clods: 80, size: 0.055 });
   });
   body.add(heap);
-  return { body, heap };
+  const cockpit = new Cockpit(body, {
+    eye: [0.38, 0.83, -0.17],
+    pitch: 0.19,
+    yaw: -0.06,
+    wheel: { at: [0.38, 0.46, 0.22], r: 0.185, rx: 0.5, turn: 5 },
+    lever: { at: [0.0, -0.02, 0.17], h: 0.27, color: 0x101112 },
+    dash: { at: [0.38, 0.452, 0.4425], w: 0.32, h: 0.115, rx: -0.22 },
+    screen: { at: [-0.0262, 0.5, 0.4085], w: 0.215, h: 0.14, rx: -0.08, ry: Math.PI - 0.28 },
+  });
+  return { body, heap, cockpit };
 }
 export function posePickupHeap(heap: THREE.Object3D, f: number): void {
   heap.visible = f > 0.01;
