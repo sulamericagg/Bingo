@@ -246,19 +246,25 @@ const CSS = `
 .pk-tg .ask{display:flex;align-items:center;gap:8px;background:#fff3f8;border-radius:14px;padding:4px 12px;font-weight:800;font-size:15px}
 .pk-tg .ask b{display:flex;align-items:center;gap:4px;color:#d63384}
 .pk-tg .ask .dot{display:inline-block;width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 3px rgba(0,0,0,.2)}
-.pk-tg .bottles{display:flex;gap:10px;justify-content:center}
-.pk-tg .bt{display:flex;flex-direction:column;align-items:center;gap:3px;width:96px;padding:6px 4px;border-radius:14px;cursor:pointer;transition:transform .15s}
-.pk-tg .bt.pick{background:#e4ffe9;box-shadow:inset 0 0 0 3px #3ac48a;transform:translateY(-3px)}
-.pk-tg .glass{position:relative;width:44px;height:60px;border-radius:12px 12px 14px 14px;background:linear-gradient(90deg,rgba(255,255,255,.7),rgba(255,255,255,.25) 40%,rgba(255,255,255,.6));box-shadow:inset 0 0 0 2px rgba(0,0,0,.18);margin-top:12px}
-.pk-tg .glass .liq{position:absolute;left:4px;right:4px;bottom:4px;height:62%;border-radius:8px 8px 10px 10px;background:var(--c);opacity:.85}
-.pk-tg .glass .cap{position:absolute;left:12px;top:-12px;width:20px;height:14px;border-radius:5px;background:var(--cap);box-shadow:inset 0 0 0 2px rgba(0,0,0,.2)}
-.pk-tg .bt .nm{font-size:11px;font-weight:700;line-height:1.1;text-align:center;height:24px;overflow:hidden}
-.pk-tg .strip{position:relative;width:22px;height:54px;border-radius:4px;background:#fffdf8;box-shadow:0 1px 3px rgba(0,0,0,.25);display:flex;align-items:flex-start;justify-content:center;padding-top:4px}
-.pk-tg .strip .fam{opacity:0;transform:scale(.4);transition:all .3s .25s}
-.pk-tg .strip .mist{position:absolute;left:-14px;top:-6px;width:50px;height:40px;border-radius:50%;background:radial-gradient(rgba(255,180,215,.8),rgba(255,180,215,0) 70%);opacity:0}
+.pk-tg{position:relative}
+.pk-tg .fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.pk-tg .pk-x{position:absolute;right:-4px;top:-4px;width:48px;height:48px;border:0;border-radius:50%;background:#fff3f8;box-shadow:0 2px 0 rgba(58,13,42,.18);cursor:pointer}
+.pk-tg .nose{display:inline-flex}
+.pk-tg .bottles{display:flex;gap:8px;justify-content:center;align-items:flex-end}
+.pk-tg .bt{position:relative;display:grid;grid-template-columns:auto 26px;align-items:end;width:134px;padding:6px 6px 8px;border-radius:18px;cursor:pointer;background:linear-gradient(#fff,#ffeaf3);box-shadow:inset 0 0 0 2px #ffd3e4,0 3px 0 rgba(58,13,42,.12);touch-action:manipulation}
+.pk-tg .bt:active{transform:translateY(2px)}
+.pk-tg .bt.sprayed{box-shadow:inset 0 0 0 3px #ff8cc0,0 3px 0 rgba(58,13,42,.12)}
+.pk-tg .bt.no{opacity:.55}
+.pk-tg .ph{height:132px;display:flex;align-items:flex-end;justify-content:center}
+.pk-tg .ph img{height:132px;width:96px;object-fit:contain;transform-origin:50% 100%}
+.pk-tg .bt .nm{grid-column:1/3;font-size:13px;font-weight:800;line-height:1.1;text-align:center;min-height:29px;display:flex;align-items:center;justify-content:center}
+.pk-tg .bt .fn{grid-column:1/3;text-align:center;font-weight:900;font-size:13px;color:#d63384;opacity:0;transition:opacity .3s .3s}
+.pk-tg .bt.sprayed .fn{opacity:1}
+.pk-tg .strip{position:relative;width:26px;height:88px;border-radius:5px 5px 3px 3px;background:linear-gradient(90deg,#fffdf8,#f3ece2);box-shadow:0 2px 4px rgba(58,13,42,.28);display:flex;align-items:flex-start;justify-content:center;padding-top:5px;margin-bottom:8px}
+.pk-tg .strip::after{content:'';position:absolute;left:0;right:0;top:0;height:0;border-radius:5px 5px 0 0;background:var(--c);opacity:.32;transition:height .5s .15s}
+.pk-tg .bt.sprayed .strip::after{height:46%}
+.pk-tg .strip .fam{opacity:0;transform:scale(.4);transition:all .3s .25s;z-index:1}
 .pk-tg .bt.sprayed .fam{opacity:1;transform:scale(1)}
-.pk-tg .bt.sprayed .mist{animation:pkMist .9s ease-out}
-@keyframes pkMist{0%{opacity:0;transform:scale(.3)}25%{opacity:1}100%{opacity:0;transform:scale(1.6) translateY(-14px)}}
 .pk-tg .nwrap{display:flex;align-items:center;gap:14px}
 .pk-tg .hand{width:190px;height:220px;touch-action:none}
 .pk-tg .hand .nail{cursor:pointer;transition:fill .2s}
@@ -267,7 +273,7 @@ const CSS = `
 .pk-tg .bot i{width:24px;height:30px;border-radius:7px 7px 9px 9px;background:var(--c);box-shadow:inset 0 0 0 2px rgba(0,0,0,.2),0 -10px 0 -4px #2a2530}
 .pk-tg .bot.on{box-shadow:inset 0 0 0 3px #3ac48a;background:#e4ffe9}
 .pk-tg .hand .nail{stroke-width:3}
-@media (max-height:400px){.pk-tg h2{font-size:18px}.pk-tg .hand{width:158px;height:183px;margin:-6px 0}.pk-tg .glass{height:48px}.pk-tg .strip{height:40px}.pk-tg .bt .nm{display:none}}
+@media (max-height:400px){.pk-tg h2{font-size:18px}.pk-tg .hand{width:158px;height:183px;margin:-6px 0}.pk-tg .ph,.pk-tg .ph img{height:104px}.pk-tg .strip{height:70px}.pk-tg .bt{width:122px}.pk-tg .bt .nm{min-height:26px;font-size:12px}}
 .pk-shower{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:min(86vw,380px)}
 .pk-shower h2{margin:0}
 .pk-shower .ask{display:flex;align-items:center;gap:6px;font-weight:800;font-size:14px}

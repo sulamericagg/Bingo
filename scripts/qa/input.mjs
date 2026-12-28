@@ -21,6 +21,7 @@ const ROUTES = {
   voo: ['^voar', 'embarcar|pular'],
   jangada: ['^(jogar|continuar)', '^(jogar|continuar)', '^(jogar|pular|ok)'],
   pink: ['^(jogar|continuar)'],
+  mercadinho: ['^(jogar|continuar)'],
   cavafala: ['restaurar a vila', '^jogar'],
   anomalias: ['turno da noite', '^jogar', '^pronto'],
   disaster: ['^3d', '^jogar'],

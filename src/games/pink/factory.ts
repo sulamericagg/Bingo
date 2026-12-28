@@ -15,7 +15,7 @@ import { npcSpec } from '../../3d/paper';
 import type { Tier } from '../../core/quality';
 import { brandCanvas, BRAND_SITE } from './brand';
 import { money, PRODUCTS, PROD, type Product } from './catalog';
-import { capOf, FACTORY_UPS, SHAPE_DIM, slotCap, SLOT_D, TRUCKS, xpNeed, type FactoryUp } from './data';
+import { FACTORY_UPS, SHAPE_DIM, slotSpecs, TRUCKS, xpNeed, type FactoryUp } from './data';
 import { Engine } from './engine';
 import { buildFurniture } from './furniture';
 import { Hud } from './hud';
@@ -25,6 +25,7 @@ import type { Loose } from './phys';
 import { productMesh, ProductField, type PlacedItem } from './products';
 import type { FactorySave } from './save';
 import { Builder, rbox } from './shapes';
+import { slotItems } from './stack';
 import { thumbUrl } from './thumb';
 import { confetti } from './shop';
 import { drawCracks } from './store3d';
@@ -491,29 +492,10 @@ export class Factory {
   private refreshRackItems(): void {
     // produtos nas estantes (estoque infinito do fornecedor)
     const items: PlacedItem[] = [];
-    const q = new THREE.Quaternion();
-    const one = new THREE.Vector3(1, 1, 1);
     for (const rk of this.racks) {
-      const [w, hh, d] = SHAPE_DIM[rk.p.shape];
       const left = this.s.fst![rk.p.id] ?? RACK_MAX;
-      let shown = 0;
       const maxShow = Math.ceil((left / RACK_MAX) * 16);
-      const c = slotCap(rk.p.shape);
-      for (const y of [0.165, 0.545, 0.925, 1.305])
-        for (let sx = 0; sx < 4; sx++) {
-          if (shown++ >= maxShow) continue;
-          const yaw = (rk.r * Math.PI) / 2;
-          q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-          for (let n = 0; n < Math.min(capOf(rk.p.shape), c.nx * c.nz); n++) {
-            const col = n % c.nx;
-            const row = Math.floor(n / c.nx) % c.nz;
-            const lx = -0.45 + sx * 0.3 + (col - (c.nx - 1) / 2) * (w + 0.012);
-            const lz = 0.02 + SLOT_D / 2 - d / 2 - 0.02 - row * (d + 0.012);
-            const p = new THREE.Vector3(lx, y, lz).applyMatrix4(rk.g.matrixWorld);
-            items.push({ p: rk.p, m: new THREE.Matrix4().compose(p, q, one) });
-          }
-          void hh;
-        }
+      slotSpecs('shelf').slice(0, maxShow).forEach((sp) => items.push(...slotItems('shelf', sp, rk.p, 99, rk.g.matrixWorld)));
     }
     this.field.rebuild(items);
   }
@@ -1123,6 +1105,7 @@ export class Factory {
   /* ------------------------------ quadro ------------------------------ */
   private frame(dt: number): void {
     const e = this.e;
+    this.field.update(e.camera);
     const lock = !!this.hud.overlay;
     if (this.smashCd > 0) this.smashCd -= dt;
     if (this.useHeld && !lock && this.aim?.kind === 'smash') this.smash();

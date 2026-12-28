@@ -89,6 +89,8 @@ let MODE: 'beauty' | 'grocery' = 'beauty';
 export function setBrandMode(m: 'beauty' | 'grocery'): void {
   MODE = m;
 }
+/** estamos no Mercadinho? (cores e placas verdes) */
+export const isGrocery = (): boolean => MODE === 'grocery';
 export const brandName = () => (MODE === 'grocery' ? 'Bloop Mercadinho' : BRAND_NAME);
 export function drawBrandLogo(x: CanvasRenderingContext2D, cx: number, cy: number, h: number, o: LogoOpts = {}): number {
   const gro = MODE === 'grocery';
@@ -142,6 +144,15 @@ export function drawBrandLogo(x: CanvasRenderingContext2D, cx: number, cy: numbe
   return total;
 }
 
+/** logo inteiro, sempre: diminui se o nome (Bloop Mercadinho) não couber na largura */
+export function fitLogo(x: CanvasRenderingContext2D, cx: number, cy: number, h: number, maxW: number, o: LogoOpts = {}): void {
+  x.save();
+  x.globalAlpha = 0;
+  const w = drawBrandLogo(x, -9999, -9999, h, { ...o, glow: 0 });
+  x.restore();
+  drawBrandLogo(x, cx, cy, w > maxW ? (h * maxW) / w : h, o);
+}
+
 /** canvas pronto do logo (placas, sacolas, caixas). Retângulo transparente com o logo centralizado. */
 export function brandCanvas(w: number, h: number, o: LogoOpts & { bg?: string } = {}): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -152,7 +163,6 @@ export function brandCanvas(w: number, h: number, o: LogoOpts & { bg?: string } 
     x.fillStyle = o.bg;
     x.fillRect(0, 0, w, h);
   }
-  const lh = Math.min(h * 0.7, w / 4.6);
-  drawBrandLogo(x, w / 2, h / 2, lh, o);
+  fitLogo(x, w / 2, h / 2, Math.min(h * 0.7, w / 4.6), w * 0.94, o);
   return c;
 }
