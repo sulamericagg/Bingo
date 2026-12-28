@@ -66,11 +66,11 @@ export class Ambiente {
     const el = lerp(0.66, 0.15, clamp(k * 1.1, 0, 1));
     this.sunDir.set(-Math.cos(el) * 0.9, Math.sin(el), Math.cos(el) * 0.42).normalize();
     this.fog.color.copy(u.hor.value as THREE.Color);
-    this.sunL.color.set('#fff4e2').lerp(_a.set('#ff9a5a'), k);
+    this.sunL.color.set('#fff4e2').lerp(_a.set('#ffb585'), k);
     this.sunL.intensity = lerp(2.7, 2.2, k);
     this.sunL.position.copy(this.sunDir).multiplyScalar(1000).add(cam);
     this.sunL.target.position.copy(cam);
-    this.hemi.color.set('#e4eeff').lerp(_a.set('#ffc8b0'), k);
+    this.hemi.color.set('#e4eeff').lerp(_a.set('#f3cdd2'), k);
     this.hemi.intensity = lerp(1.25, 1.6, k);
     this.sky.position.copy(cam);
     // dentro da nuvem: neblina fechada (medido pelas nuvens no quadro anterior)

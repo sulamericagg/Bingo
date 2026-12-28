@@ -71,7 +71,7 @@
 .voo-flyb .voo-btn.warn{background:linear-gradient(#ff8aa0,#c21d3c);animation:vooPulse .5s infinite alternate}
 .voo-pfd{position:absolute;left:50%;bottom:calc(var(--edge-b,12px) + 6px);transform:translateX(-50%);width:min(300px,38vw);border-radius:16px;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 6px 18px rgba(0,0,0,.4)}
 .voo-flytop{position:absolute;right:calc(var(--edge-r,12px) + 74px);top:calc(var(--edge-t,8px) + 158px);display:flex;flex-direction:column;gap:6px;align-items:flex-end}
-.voo-banner{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-weight:900;font-size:26px;text-align:center;text-shadow:0 3px 0 #2a0b5c,0 0 20px rgba(0,0,0,.4);opacity:0;transition:opacity .3s;white-space:nowrap}
+.voo-banner{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-weight:900;font-size:26px;text-align:center;text-shadow:0 3px 0 #2a0b5c,0 0 20px rgba(0,0,0,.4);opacity:0;transition:opacity .3s;white-space:nowrap}
 .voo-banner small{display:block;font-size:14px;font-weight:700}
 .voo-banner.show{opacity:1}
 .voo-menu{position:absolute;right:var(--edge-r,12px);top:calc(var(--edge-t,8px) + 114px);pointer-events:auto;background:#fff9ec;color:#2a0b5c;border:3px solid #2a0b5c;border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:4px;max-height:60vh;overflow-y:auto;width:220px;box-shadow:0 6px 0 rgba(42,11,92,.4)}

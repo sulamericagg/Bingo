@@ -16,6 +16,7 @@ import { hubBack } from '../../hub/hub';
 import { introGate } from '../../3d/cine/gate';
 import { reportRun, type MiniGameHandle } from '../../hub/registry';
 import { ajudantesCount } from '../../ui/ajudantes';
+import { clearNotify } from '../../ui/notify';
 import { displayName } from '../../services/leaderboard';
 import { sfx } from '../../3d/common/sfx';
 import { play as playSound } from '../../audio/sound';
@@ -543,6 +544,7 @@ export class VooGame implements MiniGameHandle, HudHost {
     this.cut = 0;
     this.hud!.closeAll();
     this.hud!.hidden = true;
+    clearNotify();
     const skip = document.createElement('button');
     skip.className = 'voo-btn ghost voo-skip';
     skip.innerHTML = vIcon('throw', 22) + esc(t('voo.d.skip', 'Pular'));
@@ -681,7 +683,7 @@ export class VooGame implements MiniGameHandle, HudHost {
     for (const ev of s.ev) {
       this.view?.onEv(ev);
       if (ev.k === 'toast') {
-        this.hud?.toast(ev.msg, ev.ico, ev.tone);
+        if (this.cut < 0) this.hud?.toast(ev.msg, ev.ico, ev.tone); // nada por cima das cenas
         if (ev.tone === 'bad') tap('medium');
         // emergência nova: fala o nome (crianças que ainda não leem)
         if (ev.tone === 'bad' && ev.emer !== undefined) speak(ev.msg, { gap: 2500 });
@@ -692,6 +694,7 @@ export class VooGame implements MiniGameHandle, HudHost {
       else if (ev.k === 'touch') {
         this.endCutscene(true);
         this.hud?.closeAll();
+        clearNotify();
         this.hud!.hidden = true;
         const o = ev.out;
         if (o.kind === 'crash') {
