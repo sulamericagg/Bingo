@@ -1,0 +1,616 @@
+/* ============================================================
+ *  GARIMPO — beira da estrada: guarda-corpo de aço, ponte de concreto, balizador, placas,
+ *  rede elétrica, mata, moita, capim e pedra. Uma malha por pedaço para o que é fixo;
+ *  árvore e moita vão para o campo com níveis e cartaz (src/3d/nature + src/3d/vis).
+ * ============================================================ */
+import * as THREE from 'three';
+import type { Tier } from '../../../core/quality';
+import { BlobShadows, Forest, GrassField, hash3, natureFern, natureMat, natureQ, natureRock, natureTuft, vnoise2 } from '../../../3d/nature';
+import { geom, Mb, type P3 } from '../../../3d/model/mb';
+import { S, solidMat } from '../../../3d/model/mats';
+import { EDGE, type FarLand, nearRiver, woods } from './ground';
+import { DS, HALF, RAIL_LAT, RAMP_LEN, RIVER_Y, type Road, SHOULDER, YARD } from './road';
+
+const O = [0, 0, 0, 0, 0];
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _c = new THREE.Color();
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** ponto (lado, altura sobre o eixo da pista) em s */
+function at(road: Road, s: number, lat: number, y: number): P3 {
+  road.sample(s, O);
+  return [O[0] + Math.cos(O[3]) * lat, O[1] + y, O[2] - Math.sin(O[3]) * lat];
+}
+
+/** perfil varrido ao longo da pista: pts = [lado, altura][] */
+function run(b: Mb, road: Road, s0: number, s1: number, pts: [number, number][], step: number, o: { crease?: number; flip?: boolean; lift?: (s: number) => number; ground?: boolean } = {}): void {
+  const n = Math.max(1, Math.ceil((s1 - s0) / step));
+  b.surf(
+    (u, v) => {
+      const s = s0 + (s1 - s0) * u;
+      const p = pts[Math.round(v * (pts.length - 1))];
+      road.sample(s, O);
+      const y = (o.ground ? road.terrain(s, p[0], O[1]) - O[1] : 0) + p[1] + (o.lift?.(s) ?? 0);
+      return at(road, s, p[0], y);
+    },
+    n,
+    pts.length - 1,
+    { crease: o.crease ?? 32, flip: o.flip },
+  );
+}
+
+/** lâmina em W do guarda-corpo (lado +): [afastamento para a pista, altura] */
+const WB: [number, number][] = [[0.0, 0.16], [0.075, 0.135], [0.08, 0.1], [0.01, 0.05], [0.0, 0.0], [0.01, -0.05], [0.08, -0.1], [0.075, -0.135], [0.0, -0.16]];
+
+/** tudo que é fixo no pedaço [s0, s1): uma geometria */
+export function structures(road: Road, s0: number, s1: number, tier: Tier): THREE.BufferGeometry | null {
+  const lvl = tier >= 2 ? 0 : 1;
+  let any = false;
+  const g = geom(
+    (b) => {
+      // ---- guarda-corpo ----
+      for (const r of road.rails) {
+        const a = Math.max(s0, r.s0);
+        const z = Math.min(s1, r.s1);
+        if (z - a < 0.5) continue;
+        any = true;
+        const sg = r.side;
+        // a ponta deita e entra no chão
+        const lift = (s: number) => -0.62 * (1 - Math.min(1, (s - r.s0) / 7)) - 0.62 * (1 - Math.min(1, (r.s1 - s) / 7));
+        const gy = (s: number) => {
+          road.sample(s, O);
+          return road.terrain(s, sg * RAIL_LAT, O[1]) - O[1];
+        };
+        b.use([0.4, 0.75, 0.16, 0.1], 0xaab0b4);
+        run(b, road, a, z, WB.map(([d, y]) => [sg * (RAIL_LAT - d), y + 0.62]), 2, { crease: 55, flip: sg < 0, lift: (s) => lift(s) + gy(s) });
+        run(b, road, a, z, WB.map(([d, y]) => [sg * (RAIL_LAT - d + 0.012), y + 0.62]), 4, { crease: 55, flip: sg > 0, lift: (s) => lift(s) + gy(s) });
+        for (let s = Math.ceil(a / 4) * 4; s < z; s += 4) {
+          const p = at(road, s, sg * (RAIL_LAT + 0.1), gy(s) + lift(s) * 0.9);
+          b.use([0.5, 0.6, 0.2, 0.1], 0x8e9498).at(p[0], p[1], p[2], (q) => {
+            q.box(0.1, 1.3, 0.06, 0, 0.1, 0, 0.008);
+            q.box(0.12, 0.2, 0.05, -sg * 0.06, 0.62, 0, 0.008);
+          }, 0, O[3]);
+          if (Math.round(s / 4) % 2 === 0)
+            b.light(sg > 0 ? 0xffc23a : 0xff4a30, 0.25).at(p[0], p[1], p[2], (q) => q.box(0.012, 0.07, 0.1, -sg * 0.185, 0.62, 0, 0.004), 0, O[3]);
+        }
+      }
+      // ---- balizador (só onde não há guarda-corpo) ----
+      for (let s = Math.ceil(s0 / 32) * 32; s < s1; s += 32) {
+        if (s < 40 || road.stopAt(s, 60) || road.bridgeAt(s)) continue;
+        for (const sg of [1, -1]) {
+          if (road.rails.some((r) => r.side === sg && s > r.s0 - 3 && s < r.s1 + 3)) continue;
+          if (road.rampAt(s, sg * (SHOULDER + 0.6)) >= 0) continue;
+          any = true;
+          road.sample(s, O);
+          const gy = road.terrain(s, sg * 7.15, O[1]) - O[1];
+          const p = at(road, s, sg * 7.15, gy);
+          const tilt = (hash3(s, sg, 3) - 0.5) * 0.14;
+          b.at(p[0], p[1], p[2], (q) => {
+            q.use(S.plastic, 0xe9e7df).box(0.11, 0.95, 0.045, 0, 0.42, 0, 0.018);
+            q.use(S.plastic, 0x17181a).box(0.114, 0.2, 0.049, 0, 0.72, 0, 0.018);
+            q.light(sg > 0 ? 0xffffff : 0xffb02e, 0.3).box(0.05, 0.12, 0.056, 0, 0.72, 0, 0.006);
+          }, tilt, O[3], tilt * 0.6);
+        }
+      }
+      // ---- marco de quilômetro ----
+      for (let s = Math.ceil(Math.max(1, s0) / 1000) * 1000; s < s1; s += 1000) {
+        any = true;
+        const p = at(road, s, -7.6, -0.3);
+        b.use(S.concrete, 0xd8d3c6).at(p[0], p[1], p[2], (q) => q.box(0.34, 0.8, 0.14, 0, 0.35, 0, 0.05), 0, O[3]);
+      }
+      // ---- pontes ----
+      for (const br of road.bridges) {
+        const a = Math.max(s0, br.s0 - 5);
+        const z = Math.min(s1, br.s1 + 5);
+        if (z - a > 0.5) {
+          any = true;
+          const T = HALF + 0.35;
+          const E = T + 0.5;
+          for (const sg of [1, -1]) {
+            // barreira de concreto com pé inclinado
+            b.use(S.concrete, 0xb9b3a4);
+            run(b, road, a, z, ([[T - 0.12, 0.0], [T, 0.1], [T + 0.13, 0.32], [T + 0.19, 0.82], [T + 0.21, 0.86], [T + 0.37, 0.86], [T + 0.4, 0.82], [T + 0.42, 0.02], [E, 0.0], [E, -0.3], [E - 0.06, -0.36], [T - 0.5, -0.42]] as [number, number][]).map(([x, y]) => [sg * x, y]), 4, { crease: 30, flip: sg < 0 });
+            // cano de cima e pés
+            b.use([0.42, 0.8, 0.14, 0], 0xa4abb0);
+            b.tube(Array.from({ length: Math.max(2, Math.ceil((z - a) / 4) + 1) }, (_, i) => at(road, Math.min(z, a + i * 4), sg * (T + 0.29), 1.17)), 0.045, 8, 1);
+            for (let s = Math.ceil(a / 4) * 4; s < z; s += 4) {
+              const p = at(road, s, sg * (T + 0.29), 1.0);
+              b.at(p[0], p[1], p[2], (q) => q.box(0.03, 0.32, 0.1, 0, 0, 0, 0.006), 0, O[3]);
+            }
+          }
+          // longarinas e laje por baixo
+          b.use(S.concrete, 0x9c968a);
+          run(b, road, a, z, [[HALF - 0.1, -0.42], [-HALF + 0.1, -0.42]], 8, { flip: true });
+          for (const x of [-4.2, -1.4, 1.4, 4.2])
+            run(b, road, a, z, [[x + 0.28, -0.4], [x + 0.22, -1.45], [x + 0.36, -1.6], [x + 0.36, -1.78], [x - 0.36, -1.78], [x - 0.36, -1.6], [x - 0.22, -1.45], [x - 0.28, -0.4]], 8, { crease: 28 });
+          // juntas de dilatação
+          b.use(S.rubber, 0x1c1c1e);
+          for (const s of [br.s0, br.s1]) if (s >= s0 && s < s1) {
+            const p = at(road, s, 0, 0.035);
+            b.at(p[0], p[1], p[2], (q) => q.box(T * 2 - 0.3, 0.05, 0.12, 0, 0, 0, 0.004), 0, O[3]);
+          }
+        }
+        // encontros (parede e alas) e pilares
+        for (const [s, d] of [[br.s0 - 1, 1], [br.s1 + 1, -1]] as const) {
+          if (s < s0 || s >= s1) continue;
+          const p = at(road, s, 0, 0);
+          b.use(S.concrete, 0xa39d90).at(p[0], p[1], p[2], (q) => {
+            q.box(HALF * 2 + 1.5, 4.6, 1.1, 0, -2.75, 0, 0.05);
+            for (const sg of [1, -1]) q.box(0.45, 3.4, 5.2, sg * (HALF + 0.75), -2.1, -d * 2.6, 0.05);
+            q.box(HALF * 2 + 0.6, 0.35, 1.6, 0, -1.95, d * 0.5, 0.05);
+          }, 0, O[3]);
+        }
+        const nP = Math.max(1, Math.round((br.s1 - br.s0) / 24) - 1);
+        for (let i = 1; i <= nP; i++) {
+          const s = br.s0 + ((br.s1 - br.s0) * i) / (nP + 1);
+          if (s < s0 || s >= s1) continue;
+          const p = at(road, s, 0, 0);
+          b.use(S.concrete, 0x9f998c).at(p[0], p[1], p[2], (q) => {
+            q.box(10.6, 1.0, 1.5, 0, -2.28, 0, 0.12);
+            for (const x of [-3.4, 3.4]) q.lathe([[0.62, -2.7], [0.62, -9.2], [0.95, -9.4], [0.95, -11]], 'y', x, 0, 0, tier >= 2 ? 18 : 10);
+            // marca d'água da cheia
+            q.use(S.concrete, 0x5e5748);
+            for (const x of [-3.4, 3.4]) q.lathe([[0.628, -RIVER_Y + 0.55], [0.63, -RIVER_Y + 0.4], [0.63, -RIVER_Y - 1.2]], 'y', x, 0, 0, tier >= 2 ? 18 : 10);
+          }, 0, O[3]);
+        }
+      }
+    },
+    lvl,
+    0.05,
+  );
+  if (!any) {
+    g.dispose();
+    return null;
+  }
+  return g;
+}
+
+/* ------------------------------ placas ------------------------------ */
+type Face = 'curvaE' | 'curvaD' | 'v80' | 'v60' | 'bicho' | 'ponte' | 'declive';
+const FACE: Face[] = ['curvaE', 'curvaD', 'v80', 'v60', 'bicho', 'ponte', 'declive'];
+let faceMat: THREE.MeshLambertMaterial | null = null;
+function faces(): THREE.MeshLambertMaterial {
+  if (faceMat) return faceMat;
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = N * 4;
+  c.height = N * 2;
+  const x = c.getContext('2d')!;
+  const rr = (r: number, i: number, fill: string) => {
+    x.fillStyle = fill;
+    x.beginPath();
+    x.roundRect(-r + i, -r + i, (r - i) * 2, (r - i) * 2, 22 - i * 0.6);
+    x.fill();
+  };
+  FACE.forEach((f, i) => {
+    x.save();
+    x.translate((i % 4) * N + N / 2, Math.floor(i / 4) * N + N / 2);
+    if (f === 'v80' || f === 'v60') {
+      for (const [r, k] of [[124, '#f2f0ea'], [118, '#c4231c'], [92, '#f2f0ea']] as const) {
+        x.fillStyle = k;
+        x.beginPath();
+        x.arc(0, 0, r, 0, 7);
+        x.fill();
+      }
+      x.fillStyle = '#141416';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.font = '700 104px system-ui, sans-serif';
+      x.fillText(f.slice(1), 0, 2);
+      x.font = '700 30px system-ui, sans-serif';
+      x.fillText('km/h', 0, 62);
+    } else {
+      x.rotate(Math.PI / 4);
+      rr(88, 0, '#f4b81a');
+      rr(88, 5, '#17171a');
+      rr(88, 11, '#f4b81a');
+      x.rotate(-Math.PI / 4);
+      x.strokeStyle = x.fillStyle = '#17171a';
+      x.lineWidth = 17;
+      x.lineCap = 'butt';
+      x.lineJoin = 'round';
+      if (f === 'curvaE' || f === 'curvaD') {
+        x.scale(f === 'curvaE' ? 1 : -1, 1);
+        x.beginPath();
+        x.moveTo(24, 66);
+        x.lineTo(24, 12);
+        x.quadraticCurveTo(22, -28, -18, -30);
+        x.stroke();
+        x.beginPath();
+        x.moveTo(-62, -30);
+        x.lineTo(-16, -60);
+        x.lineTo(-16, 0);
+        x.fill();
+      } else if (f === 'ponte') {
+        for (const s of [1, -1]) {
+          x.beginPath();
+          x.moveTo(s * 62, -62 + 24);
+          x.lineTo(s * 30, -26);
+          x.lineTo(s * 30, 26);
+          x.lineTo(s * 62, 62 - 24);
+          x.stroke();
+        }
+      } else if (f === 'declive') {
+        x.beginPath();
+        x.moveTo(-64, -10);
+        x.lineTo(64, 44);
+        x.lineTo(-64, 44);
+        x.fill();
+        x.translate(4, -22);
+        x.rotate(0.4);
+        x.fillRect(-40, -26, 52, 30);
+        x.fillRect(14, -14, 22, 18);
+        for (const wx of [-26, 20]) {
+          x.beginPath();
+          x.arc(wx, 8, 9, 0, 7);
+          x.fill();
+        }
+      } else {
+        // capivara
+        x.beginPath();
+        x.ellipse(8, 4, 46, 27, 0, 0, 7);
+        x.fill();
+        x.beginPath();
+        x.ellipse(-42, -16, 24, 17, -0.35, 0, 7);
+        x.fill();
+        x.fillRect(-66, -22, 20, 21);
+        for (const lx of [-24, -8, 28, 44]) x.fillRect(lx, 22, 10, 26);
+        x.beginPath();
+        x.arc(-34, -34, 7, 0, 7);
+        x.fill();
+      }
+    }
+    x.restore();
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return (faceMat = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.5, side: THREE.FrontSide }));
+}
+/** placas do pedaço: poste e verso na malha de aço, frente com desenho */
+export function signs(road: Road, s0: number, s1: number, tier: Tier): THREE.Object3D[] {
+  const list: { s: number; f: Face }[] = [];
+  let prev = 0;
+  for (let i = 1; i < road.n; i++) {
+    const k = Math.abs(road.K[i]) > 1 / 420 ? Math.sign(road.K[i]) : 0;
+    if (k && !prev) list.push({ s: i * DS - YARD - 70, f: k > 0 ? 'curvaE' : 'curvaD' });
+    prev = k;
+  }
+  for (const b of road.bridges) list.push({ s: b.s0 - 130, f: 'ponte' });
+  for (const r of road.ramps) list.push({ s: r.s - 420, f: 'declive' });
+  for (let s = 260; s < road.L; s += 1150) list.push({ s, f: Math.round(s / 1150) % 3 === 1 ? 'v60' : 'v80' });
+  for (let s = 780; s < road.L; s += 1700) list.push({ s, f: 'bicho' });
+  const mine = list.filter((q) => q.s >= Math.max(30, s0) && q.s < s1 && !road.stopAt(q.s, 70) && !road.bridgeAt(q.s));
+  if (!mine.length) return [];
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  const back = geom((b) => {
+    for (const q of mine) {
+      const sq = q.f !== 'v80' && q.f !== 'v60';
+      road.sample(q.s, O);
+      const lat = -(SHOULDER + 1.1);
+      const gy = road.terrain(q.s, lat, O[1]) - O[1];
+      const p = at(road, q.s, lat, gy);
+      const yaw = O[3] + Math.PI - 0.06;
+      const tilt = (hash3(Math.round(q.s), 7, 1) - 0.5) * 0.07;
+      b.at(p[0], p[1], p[2], (m) => {
+        m.use([0.5, 0.6, 0.18, 0.15], 0x8d9296).box(0.075, 3.5, 0.075, 0, 1.3, -0.07, 0.012);
+        m.use([0.5, 0.6, 0.12, 0.05], 0x9aa0a4);
+        if (sq) m.box(1.06, 1.06, 0.02, 0, 2.55, 0, 0.09, 0, 0, Math.PI / 4);
+        else m.lathe([[0, -0.012], [0.6, -0.012], [0.612, 0], [0.6, 0.009], [0, 0.009]], 'z', 0, 2.55, 0, tier >= 2 ? 30 : 18);
+        m.box(0.5, 0.05, 0.05, 0, 2.55, -0.035, 0.008);
+      }, tilt, yaw, tilt * 0.7);
+      const c = Math.cos(yaw);
+      const sn = Math.sin(yaw);
+      const i = FACE.indexOf(q.f);
+      const r = sq ? 0.79 : 0.63;
+      for (const [a, b2] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+        const lx = a * r;
+        const ly = 2.55 + b2 * r;
+        const lz = 0.016;
+        const y = ly * Math.cos(tilt) - lz * Math.sin(tilt);
+        const z = ly * Math.sin(tilt) + lz * Math.cos(tilt);
+        pos.push(p[0] + lx * c + z * sn - ly * tilt * 0.7 * c, p[1] + y, p[2] - lx * sn + z * c + ly * tilt * 0.7 * sn);
+        nor.push(sn, 0, c);
+        uv.push(((i % 4) + (a + 1) / 2) / 4, 1 - (Math.floor(i / 4) + (1 - b2) / 2) / 2);
+      }
+    }
+  }, tier >= 2 ? 0 : 1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return [new THREE.Mesh(back, solidMat()), new THREE.Mesh(g, faces())];
+}
+
+/* ------------------------------ rede elétrica ------------------------------ */
+const SPAN = 40;
+const poleLat = (road: Road, s: number) => (road.seed % 2 ? 1 : -1) * (15.5 + 2 * Math.sin(s * 0.004));
+const poleOk = (road: Road, s: number) => s > 60 && s < road.L - 80 && !road.bridges.some((b) => s > b.s0 - 12 && s < b.s1 + 12);
+/** topo do poste em s: três fios na cruzeta */
+function wireAt(road: Road, s: number, k: number, out: P3): P3 {
+  road.sample(s, O);
+  const lat = poleLat(road, s);
+  const y = road.terrain(s, lat, O[1]);
+  const l = lat + [-0.95, 0.12, 0.95][k];
+  out[0] = O[0] + Math.cos(O[3]) * l;
+  out[1] = y + [8.42, 8.78, 8.42][k];
+  out[2] = O[2] - Math.sin(O[3]) * l;
+  return out;
+}
+export function powerline(road: Road, s0: number, s1: number, tier: Tier): THREE.Object3D[] {
+  const ps: number[] = [];
+  for (let s = Math.ceil(s0 / SPAN) * SPAN; s < s1; s += SPAN) if (poleOk(road, s)) ps.push(s);
+  if (!ps.length) return [];
+  const g = geom((b) => {
+    for (const s of ps) {
+      const lat = poleLat(road, s);
+      road.sample(s, O);
+      const p = at(road, s, lat, road.terrain(s, lat, O[1]) - O[1]);
+      const h = hash3(Math.round(s), 3, 5) - 0.5;
+      b.at(p[0], p[1], p[2], (q) => {
+        q.use(S.concrete, 0x9d978b).box(0.24, 9.4, 0.18, 0, 4.0, 0, 0.03);
+        q.use(S.wood, 0x5b4630).box(2.3, 0.12, 0.1, 0, 8.25, 0.13, 0.015);
+        q.use(S.chrome, 0x6a4a3a);
+        for (const [x, y] of [[-0.95, 8.31], [0.95, 8.31], [0.12, 8.66]]) q.lathe([[0.02, y - 0.02], [0.055, y + 0.015], [0.03, y + 0.05], [0.055, y + 0.08], [0.02, y + 0.13]], 'y', x, 0, x > 0.5 || x < -0.5 ? 0.13 : 0, 8);
+        q.fine(() => {
+          q.use(S.iron, 0x55585a).bar([0, 7.7, 0.08], [0.62, 8.2, 0.13], 0.014, 5).bar([0, 7.7, 0.08], [-0.62, 8.2, 0.13], 0.014, 5);
+        });
+        if (Math.round(s / SPAN) % 6 === 0) q.use(S.steel, 0x8b9298).lathe([[0, 6.4], [0.27, 6.42], [0.3, 6.5], [0.3, 7.15], [0.26, 7.24], [0, 7.28]], 'y', 0.02, 0, 0.42, 14);
+      }, 0, O[3] + h * 0.06, h * 0.035);
+    }
+  }, tier >= 2 ? 0 : 1);
+  const w: number[] = [];
+  const A: P3 = [0, 0, 0];
+  const B: P3 = [0, 0, 0];
+  for (const s of ps) {
+    if (!poleOk(road, s + SPAN)) continue;
+    for (let k = 0; k < 3; k++) {
+      wireAt(road, s, k, A);
+      wireAt(road, s + SPAN, k, B);
+      const n = tier ? 10 : 6;
+      for (let i = 0; i < n; i++) for (const u of [i / n, (i + 1) / n]) w.push(A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u - 0.95 * 4 * u * (1 - u), A[2] + (B[2] - A[2]) * u);
+    }
+  }
+  const out: THREE.Object3D[] = [new THREE.Mesh(g, solidMat())];
+  if (w.length) {
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(w, 3));
+    out.push(new THREE.LineSegments(lg, wireMat));
+  }
+  return out;
+}
+const wireMat = new THREE.LineBasicMaterial({ color: 0x2a2b2d, transparent: true, opacity: 0.75 });
+
+/* ------------------------------ mata e moita ------------------------------ */
+export class Green {
+  readonly mata: Forest;
+  readonly grass: GrassField | null;
+  private sp: { id: number; wet: number; open: number }[] = [];
+  private low: number[] = [];
+  private shrub: number[] = [];
+  private rocks: number[] = [];
+  private pr = { s: 0, lat: 0 };
+  private s = 0;
+  private blobs: BlobShadows;
+  private bx = 1e9;
+  private bz = 1e9;
+  private bm: THREE.MeshLambertMaterial;
+  private rm = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+  constructor(
+    private road: Road,
+    scene: THREE.Scene,
+    r: THREE.WebGLRenderer,
+    readonly tier: Tier,
+  ) {
+    this.blobs = new BlobShadows(scene, 220, 0.72);
+    const F = (this.mata = new Forest(scene, r, tier, { far: [430, 520, 640, 800][tier], models: 25, block: 48 }));
+    const v = 2;
+    const add = (kind: Parameters<Forest['species']>[0]['kind'], h: number, wet: number, open: number, extra = {}) => this.sp.push({ id: F.species({ kind, h, seed: this.sp.length + 3, ...extra }, v), wet, open });
+    add('broad', 11, 0.9, 0.5);
+    add('mango', 9, 0.8, 0.6);
+    add('ipe', 10, 0.35, 0.8);
+    add('acai', 12, 1, 0.2);
+    add('rubber', 16, 0.9, 0.2);
+    add('acacia', 7, 0.1, 1);
+    if (tier >= 1) add('eucalyptus', 15, 0.3, 0.4);
+    // moita: árvore baixa de copa cheia, com o tronco enterrado
+    this.shrub = [F.species({ kind: 'mango', h: 2.5, seed: 41, leaf: '#5c9a34', leaf2: '#2c5a1c' }, 2), F.species({ kind: 'broad', h: 2.1, seed: 47, leaf: '#8a9a3c', leaf2: '#4c5a1e' }, 1)];
+    // moita, samambaia, touceira e pedra no mesmo campo (longe viram cartaz)
+    this.bm = natureMat({ amp: 0.012, y0: 0.1 });
+    const dye = (g: THREE.BufferGeometry, r: number, gg: number, b: number) => {
+      const c = g.attributes.color as THREE.BufferAttribute;
+      for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * r, c.getY(i) * gg, c.getZ(i) * b);
+      return g;
+    };
+    const lowGeo = [dye(natureFern(5), 0.36, 0.6, 0.2), natureTuft('#5d7a2c', '#b9b04e', 11, 0.95, undefined, 6), natureTuft('#4d7a2e', '#9cc04e', 9, 0.7, undefined, 9)];
+    const mod = (g: THREE.BufferGeometry, mat: THREE.Material, px: number) => {
+      g.computeBoundingBox();
+      const bb = g.boundingBox!;
+      const c = new THREE.Vector3(0, (bb.min.y + bb.max.y) / 2, 0);
+      const r = Math.max(Math.hypot(bb.max.x, bb.max.z) * 0.9, (bb.max.y - bb.min.y) / 2);
+      return F.field.addModel({ levels: [{ parts: [{ geo: g, mat }], px }], c, r, slot: F.atlas.add(c, r, () => new THREE.Mesh(g, mat)) });
+    };
+    const px = [15, 12, 9, 7][tier];
+    for (const g of lowGeo) this.low.push(mod(g, this.bm, px));
+    for (const k of [2, 7]) this.rocks.push(mod(dye(natureRock(k, '#7a8a44', 0.3), 0.95, 0.82, 0.7), this.rm, px));
+    F.ready();
+    const gq = natureQ(tier).grass;
+    this.grass =
+      gq && tier >= 2
+        ? new GrassField(
+            scene,
+            {
+              height: (x, z) => {
+                this.at(x, z);
+                road.sample(this.pr.s, O);
+                return road.terrain(this.pr.s, this.pr.lat, O[1]);
+              },
+              cell: (x, z, out) => {
+                this.at(x, z);
+                const { s, lat } = this.pr;
+                const a = Math.abs(lat);
+                if (a < 8.4 || road.flatAt(s, a) > 0.25 || road.rampAt(s, lat) >= 0) return 0;
+                const br = nearRiver(road, s);
+                if (br) {
+                  road.sample(s, O);
+                  if (road.terrain(s, lat, O[1]) < road.Y[Math.round(((br.s0 + br.s1) / 2 + YARD) / DS)] - RIVER_Y + 1.6) return 0;
+                }
+                const n = vnoise2(x / 7.3, z / 7.3, 3);
+                const d = vnoise2(x / 23, z / 23, 4);
+                out[0] = 0.2 + d * 0.24;
+                out[1] = 0.33 + d * 0.06;
+                out[2] = 0.085;
+                out[3] = 0.75 + n * 0.8;
+                return Math.min(1, Math.max(0, (a - 9.5 + (n - 0.5) * 4) / 3)) * (0.35 + n * 0.75);
+              },
+            },
+            gq,
+            { width: 0.62, height: 0.6 },
+          )
+        : null;
+  }
+  private at(x: number, z: number): void {
+    this.road.project(x, z, this.s, this.pr);
+  }
+
+  /** planta o pedaço; devolve os números para tirar depois */
+  plant(ci: number, s0: number, s1: number, far: FarLand): number[] {
+    const road = this.road;
+    const F = this.mata;
+    const ids: number[] = [];
+    let k = 0;
+    const R = () => hash3(ci, k++, road.seed & 0xffff);
+    const T = this.tier;
+    const L = s1 - s0;
+    const ok = (s: number, lat: number, clear: number): number | null => {
+      const a = Math.abs(lat);
+      if (road.flatAt(s, a) > 0.12 || road.rampAt(s, lat) >= 0 || road.rampAt(s, lat * 0.7) >= 0) return null;
+      if (road.ramps.some((r) => r.side * lat > 0 && s > r.s - 60 && s < r.s + RAMP_LEN + 10 && a < 22)) return null;
+      road.sample(s, O);
+      const y = road.terrain(s, lat, O[1]);
+      const br = nearRiver(road, s);
+      if (br && y < road.Y[Math.round(((br.s0 + br.s1) / 2 + YARD) / DS)] - RIVER_Y + clear) return null;
+      return y;
+    };
+    // árvores: sorteio pela mancha de mata; beira da estrada tem as mais baixas e abertas
+    const N = Math.round((L / 160) * [150, 210, 300, 400][T]);
+    for (let i = 0; i < N; i++) {
+      const s = s0 + R() * L;
+      const sg = R() < 0.5 ? 1 : -1;
+      const lat = sg * (12.5 + Math.pow(R(), 1.25) * (EDGE - 15));
+      const pick = R();
+      const keep = R();
+      const y = ok(s, lat, 1.1);
+      if (y === null) continue;
+      const a = Math.abs(lat);
+      if (Math.abs(lat - poleLat(road, s)) < 3.4) continue;
+      const x = O[0] + Math.cos(O[3]) * lat;
+      const z = O[2] - Math.sin(O[3]) * lat;
+      const w = woods(x, z, road.seed);
+      if (keep > 0.2 + w * 0.85) continue;
+      let tot = 0;
+      for (const q of this.sp) tot += w * q.wet + (1 - w) * q.open * q.open;
+      let c = pick * tot;
+      let sp = this.sp[0];
+      for (const q of this.sp) {
+        c -= w * q.wet + (1 - w) * q.open * q.open;
+        if (c <= 0) {
+          sp = q;
+          break;
+        }
+      }
+      ids.push(F.plant(sp.id, x, y - 0.12, z, a < 19 ? { s: 0.55 + R() * 0.35 } : {}));
+    }
+    // mata dos morros, além da malha de perto (quase sempre cartaz de 2 triângulos)
+    const FN = Math.round((L / 160) * [60, 110, 200, 300][T]);
+    for (let i = 0; i < FN; i++) {
+      const s = s0 + R() * L;
+      const lat = (R() < 0.5 ? 1 : -1) * (EDGE + 2 + R() * 300);
+      const pick = R();
+      const keep = R();
+      road.sample(s, O);
+      const x = O[0] + Math.cos(O[3]) * lat;
+      const z = O[2] - Math.sin(O[3]) * lat;
+      if (keep > 0.12 + woods(x, z, road.seed)) continue;
+      // na curva o "lado" cai em cima de outro trecho: confere a distância de verdade
+      const h = far.height(x, z, s);
+      if (h[1] < EDGE - 6) continue;
+      ids.push(F.plant(this.sp[Math.floor(pick * Math.min(5, this.sp.length))].id, x, h[0] - 0.5, z, { s: 0.95 + pick * 0.5 }));
+    }
+    // moita e touceira: borda da mata, valeta e barranco
+    const M = Math.round((L / 160) * [70, 130, 240, 380][T]);
+    for (let i = 0; i < M; i++) {
+      const s = s0 + R() * L;
+      const lat = (R() < 0.5 ? 1 : -1) * (8.8 + Math.pow(R(), 2) * 46);
+      const pick = R();
+      const sz = R();
+      const h = R();
+      const y = ok(s, lat, 0.35);
+      if (y === null) continue;
+      const x = O[0] + Math.cos(O[3]) * lat;
+      const z = O[2] - Math.sin(O[3]) * lat;
+      const a = Math.abs(lat);
+      const w = woods(x, z, road.seed);
+      if (h > 0.5 + w * 0.5 + (a < 14 ? 0.2 : 0)) continue;
+      const rock = pick > 0.965;
+      const near = a < 11.5;
+      const v = 0.8 + sz * 0.35;
+      if (!rock && !near && pick < 0.6) {
+        const q = 0.5 + sz * 0.75;
+        ids.push(F.plant(this.shrub[pick < 0.42 ? 0 : 1], x, y - 0.62 * q, z, { s: q }));
+        continue;
+      }
+      // baixinhas: samambaia na sombra, touceira no aberto
+      const id = rock ? this.rocks[i & 1] : this.low[!near && w > 0.4 && pick < 0.8 ? 0 : 1 + (i & 1)];
+      const sc = rock ? 0.35 + sz * sz * 1.3 : near ? 0.55 + sz * 0.5 : 0.8 + sz * 0.7;
+      _m.compose(_p.set(x, y - (rock ? 0.2 * sc : 0.06), z), _q.setFromAxisAngle(UP, h * 60), _s.set(sc, sc * (0.8 + sz * 0.4), sc));
+      _c.setRGB(v, v, v * 0.95);
+      ids.push(F.field.add(id, _m, _c));
+    }
+    return ids;
+  }
+  drop(ids: number[]): void {
+    for (const i of ids) this.mata.remove(i);
+  }
+  update(cam: THREE.PerspectiveCamera, dt: number, s: number): void {
+    this.s = s;
+    this.mata.update(cam, dt);
+    const c = cam.position;
+    // sombra de contato das árvores perto (sem mapa de sombra em nenhum nível)
+    if (Math.hypot(c.x - this.bx, c.z - this.bz) > 7) {
+      this.bx = c.x;
+      this.bz = c.z;
+      const R = [55, 75, 95, 120][this.tier];
+      this.blobs.begin();
+      for (const t of this.mata.trunks) {
+        if (t.h < 0.9 && t.r < 0.05) continue;
+        const dx = t.x - c.x;
+        const dz = t.z - c.z;
+        if (dx * dx + dz * dz > R * R) continue;
+        const e = 1.6;
+        const h = (x: number, z: number) => {
+          this.at(x, z);
+          this.road.sample(this.pr.s, O);
+          return this.road.terrain(this.pr.s, this.pr.lat, O[1]);
+        };
+        const r = Math.min(7, 0.8 + t.r * 12);
+        this.blobs.push(t.x, t.y + 0.16, t.z, r, (h(t.x - e, t.z) - h(t.x + e, t.z)) / (2 * e), 1, (h(t.x, t.z - e) - h(t.x, t.z + e)) / (2 * e));
+      }
+      this.blobs.end();
+    }
+    this.grass?.update(c.x, c.y, c.z);
+  }
+  dispose(): void {
+    this.mata.dispose();
+    this.blobs.dispose();
+    this.grass?.dispose();
+    this.bm.dispose();
+    this.rm.dispose();
+  }
+}
