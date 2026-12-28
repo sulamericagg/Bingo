@@ -43,3 +43,13 @@ Longe, a simulação anda em passo mais largo (posição, velocidade, rota), e a
 5. Nunca se aplica a colisão, som, simulação, rede ou alvo de missão.
 6. **Prova automática:** em ~200 posições por mapa, com muros furados e quebrados, comparar a imagem com e sem oclusão. Diferença de pixel além da tolerância = reprovado.
 7. Se o ganho medido não pagar o custo naquele jogo, fica desligado nele.
+
+## 4. HUD (vale para todos os jogos, em pé e deitado)
+Dono, 28/12, sobre o Garimpo deitado: "olha o HUD, os bonecos de pau, credo… tá tudo cagado". Defeitos vistos: boneco de palito no botão de sair, rótulo escapando do botão,
+nove blocos em cima com tamanhos e formatos diferentes, duas barrinhas que ninguém entende, pedais que parecem botões de formulário.
+- **Teste do play:** olhando a tela deitada num celular de 6", dá vontade de jogar? Uma criança que não lê entende cada botão? Se não, refaz.
+- Na tela só o que se usa AGORA. Dirigindo: pedais, volante/direção, caçamba, sair, velocidade/combustível. O resto fica no menu de pausa ou aparece quando muda.
+- No máximo 3 blocos em cima; uma família só de formas, tamanhos, bordas e sombras; alinhados às margens e longe do entalhe do celular.
+- Ícones desenhados com volume e cor (Bloop, porta, caçamba, pedal), nunca palito nem linha fina; sem rótulo se o ícone já diz; se tiver rótulo, ele cabe.
+- Botão responde na hora: afunda, brilha, vibra leve. Pedal parece pedal; painel do veículo é um painel.
+- Centro da tela livre; nada em cima da mira nem do veículo.
