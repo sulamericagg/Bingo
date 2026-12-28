@@ -10,8 +10,9 @@
 import * as THREE from 'three';
 import type { Bag, ItemId } from './data';
 import { BIOMES, chestLoot, mulberry, type Biome, type BiomeDef, type IsleSpec, type Rarity, type TreeK } from './biomes';
-import { MAT, initMats, merge, palmGeo, rockGeo, seabedGeo, clean } from './models';
-import { boulderGeo, caveCrystalsGeo, caveGeo, chestModel, fruitBushGeo, oreGeo, plantGeo, treeGeo, volcanoGeo, wreckGeo } from './models2';
+import { MAT, initMats, merge, rockGeo, seabedGeo, clean } from './models';
+import { FLORA } from './flora';
+import { boulderGeo, caveCrystalsGeo, caveGeo, chestModel, fruitBushGeo, oreGeo, plantGeo, volcanoGeo, wreckGeo } from './models2';
 import { ISLE_DEEP, SEABED_SAND, patchSeabed, shoreDepth } from './ocean';
 import { groundDetail } from '../../3d/nature';
 import { coralCluster } from './coral';
@@ -566,7 +567,7 @@ export class Island {
     if (tier0 >= 2 || this.biome === 'mangrove') tryPut('pearl', tier0 >= 3 ? 3 : 2, R * 1.1 + 7, R * 1.25 + 20, true);
     // malhas
     const lod = tier > 0 ? 1 : 0;
-    const palmVar = [palmGeo(4.6, 0.8, lod), palmGeo(5.4, 1.2, lod), palmGeo(4.2, 0.5, lod)];
+    const palmVar = [FLORA.palm(4.6, 0.8, lod), FLORA.palm(5.4, 1.2, lod), FLORA.palm(4.2, 0.5, lod)];
     const treeVar = new Map<string, THREE.BufferGeometry>();
     const rockVar = [boulderGeo(D.rock, 0.85), boulderGeo(D.rock, 1.1)];
     const ore = D.ore ? oreGeo({ iron: '#d8885a', ice: '#bff0ff', obsidian: '#8a5ae8', gold: '#ffcf2e' }[D.ore as string] ?? '#ffffff', D.rock) : null;
@@ -585,7 +586,7 @@ export class Island {
         if (n.k === 'palm') geo = palmVar[n.id % 3];
         else if (n.k === 'tree') {
           const key = `${n.tk}${n.id % 2}`;
-          if (!treeVar.has(key)) treeVar.set(key, treeGeo(n.tk!, n.id % 2 ? 1.1 : 0.9));
+          if (!treeVar.has(key)) treeVar.set(key, FLORA.tree(n.tk!, n.id % 2 ? 1.1 : 0.9));
           geo = treeVar.get(key)!;
         } else if (n.k === 'bamboo') geo = sb.bamboo ??= bambooGeo();
         else if (n.k === 'rock') geo = rockVar[n.id % 2];

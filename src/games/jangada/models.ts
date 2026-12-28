@@ -41,6 +41,54 @@ export function woodTexture(): THREE.CanvasTexture {
       x.stroke();
     }
   }
+  // desgaste: pontas e bordas mais escuras (umidade), cabeças de prego, riscos claros e manchas de sal
+  const edge = (x0: number, y0: number, x1: number, y1: number, a0: number) => {
+    const g = x.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, `rgba(70,45,22,${a0})`);
+    g.addColorStop(1, 'rgba(70,45,22,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 128, 128);
+  };
+  edge(0, 0, 14, 0, 0.3);
+  edge(128, 0, 114, 0, 0.3);
+  edge(0, 0, 0, 9, 0.22);
+  edge(0, 128, 0, 119, 0.22);
+  for (let i = 0; i < 26; i++) {
+    x.strokeStyle = `rgba(255,250,235,${0.1 + Math.random() * 0.14})`;
+    x.lineWidth = 0.7;
+    const sx = Math.random() * 128;
+    const sy = Math.random() * 128;
+    x.beginPath();
+    x.moveTo(sx, sy);
+    x.lineTo(sx + 6 + Math.random() * 22, sy + (Math.random() - 0.5) * 3);
+    x.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    const sx = Math.random() * 128;
+    const sy = Math.random() * 128;
+    const r = 8 + Math.random() * 14;
+    const g = x.createRadialGradient(sx, sy, 1, sx, sy, r);
+    g.addColorStop(0, i % 2 ? 'rgba(255,255,245,0.16)' : 'rgba(60,40,20,0.14)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(sx - r, sy - r, r * 2, r * 2);
+  }
+  for (const [nx, ny] of [[9, 22], [9, 106], [119, 22], [119, 106]]) {
+    x.fillStyle = 'rgba(40,36,36,0.75)';
+    x.beginPath();
+    x.arc(nx, ny, 2.6, 0, 7);
+    x.fill();
+    x.fillStyle = 'rgba(235,235,240,0.55)';
+    x.beginPath();
+    x.arc(nx - 0.8, ny - 0.8, 1, 0, 7);
+    x.fill();
+    // ferrugem escorrendo do prego
+    const g = x.createLinearGradient(nx, ny, nx, ny + 11);
+    g.addColorStop(0, 'rgba(120,60,25,0.3)');
+    g.addColorStop(1, 'rgba(120,60,25,0)');
+    x.fillStyle = g;
+    x.fillRect(nx - 1.6, ny, 3.2, 11);
+  }
   woodTex = new THREE.CanvasTexture(c);
   woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
   woodTex.colorSpace = THREE.SRGBColorSpace;
@@ -633,10 +681,14 @@ function frond(len: number, wid: number, droop: number, col: string, under: stri
   for (let v = 0; v < p.count; v++) {
     const lx = p.getX(v) + len / 2;
     const t = lx / len;
-    const ly = p.getY(v) * Math.pow(Math.max(0, Math.sin(Math.PI * (0.1 + 0.9 * t))), 0.7);
+    // folíolos: a borda entra e sai a cada gomo (dentes), a nervura do meio fica inteira
+    const tooth = Math.round(t * sx) % 2 ? 0.58 : 1;
+    const ly = p.getY(v) * Math.pow(Math.max(0, Math.sin(Math.PI * (0.1 + 0.9 * t))), 0.7) * tooth;
     p.setXYZ(v, lx, ly, t * len * 0.22 - t * t * len * droop - Math.abs(ly) * 0.5);
   }
   g.rotateX(-Math.PI / 2);
+  g.computeVertexNormals();
+  // verso: mesmos vértices e MESMAS normais (folha fina deixa a luz passar: não fica preta por baixo), triângulos ao contrário
   const back = g.clone();
   const ix = back.getIndex()!;
   for (let i = 0; i < ix.count; i += 3) {
@@ -644,8 +696,6 @@ function frond(len: number, wid: number, droop: number, col: string, under: stri
     ix.setX(i + 1, ix.getX(i + 2));
     ix.setX(i + 2, q);
   }
-  g.computeVertexNormals();
-  back.computeVertexNormals();
   return [paint(g, col, 0.12), paint(back, under, 0.08)];
 }
 /** coqueiro de copa cheia. `lod` 0 = aparelho fraco (menos folhas e gomos) */
@@ -665,12 +715,14 @@ export function palmGeo(h: number, lean: number, lod = 1): THREE.BufferGeometry 
     // as de cima sobem, as de baixo pendem: copa redonda de qualquer lado
     const tilt = 0.6 - (i / (n - 1)) * 0.85;
     const len = 2.15 + ((i * 5) % 3) * 0.22;
-    for (const f of frond(len, 0.95, 0.42 + (i / n) * 0.2, i % 3 === 0 ? '#57c862' : i % 3 === 1 ? '#3aa84e' : '#2f9646', '#2a7a3c', lod ? 5 : 3)) {
+    for (const f of frond(len, 1.0, 0.42 + (i / n) * 0.2, i % 3 === 0 ? '#57c862' : i % 3 === 1 ? '#3aa84e' : '#2f9646', '#3a9448', lod ? 8 : 4)) {
       f.rotateZ(tilt);
       f.rotateY(a);
       L.push(clean(f.translate(tx, h + 0.05, 0)));
     }
   }
+  // raízes na areia (o tronco não nasce "colado" no chão)
+  if (lod) for (let i = 0; i < 5; i++) L.push(cone(0.09, 0.5, '#7a5430', Math.cos(i * 1.257) * 0.2, 0.1, Math.sin(i * 1.257) * 0.2, Math.sin(i * 1.257) * 0.9, 0, -Math.cos(i * 1.257) * 0.9, 5));
   // miolo da copa e cocos
   L.push(sph(0.3, '#3a9a4a', tx, h + 0.08, 0, 1, 0.85, 1, 6));
   L.push(sph(0.15, '#7a4a28', tx + 0.16, h - 0.16, 0.1), sph(0.15, '#7a4a28', tx - 0.12, h - 0.2, -0.1), sph(0.14, '#8a5a32', tx + 0.02, h - 0.22, 0.17));

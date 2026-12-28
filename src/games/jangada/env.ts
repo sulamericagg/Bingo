@@ -12,6 +12,8 @@
  *    materiais ......... `MAT` (models.ts: madeira, cor por vértice, rede, pano, água) e
  *                        `groundMat` (island.ts: chão das ilhas com cáusticas)
  *
+ *    plantas ........... `FLORA` (flora.ts: coqueiro e árvores das ilhas) → módulo comum de natureza
+ *
  *  Tudo por nível de qualidade (`tier` 0..3). Quem troca o céu/água só
  *  precisa devolver objetos com os mesmos métodos usados em
  *  World.updateEnv (`update`, `setIsles`, `setWake`, `cloudTex`).
