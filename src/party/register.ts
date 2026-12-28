@@ -64,6 +64,7 @@ export function registerParty(): void {
   });
   bus.on('notif-open', (n: Notif) => {
     if (n.invite) void import('../social/friends-ui').then((u) => u.acceptInvite(n.invite as Parameters<typeof u.acceptInvite>[0]));
+    else if (n.review) void import('../studio/review-note').then((r) => r.openReviewNote(n.review!));
     else void import('../social/register').then((r) => r.openSocial('friends'));
   });
 }

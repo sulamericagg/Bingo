@@ -8,7 +8,7 @@ const DENY = new RegExp(
   '^(' +
     [
       // identidade e credenciais: têm o próprio caminho
-      'bw-acc.*', 'bo-player', 'bo-flags', 'bo-purchases-reported', 'bo-pass-gift',
+      'bw-acc.*', 'bo-player', 'bo-admin.*', 'bo-flags', 'bo-purchases-reported', 'bo-pass-gift',
       // do aparelho, não do jogador
       'bo-quality.*', 'bo-gfx.*', 'bo-battery', 'bo-bench.*', 'bw-controls.*', 'bw-orient.*', 'bw-portrait3d', 'bw-bugbtn-pos', 'bw-mundo-touch', 'bw-solo',
       // filas, caches e contadores que se refazem

@@ -9,6 +9,9 @@ import { filterMessage } from '../../../shared/moderation';
 import { notify } from '../../ui/notify';
 import { openClub, openPass } from '../../pass/register';
 import { FINISHES, PRIMS, SOUNDS, deserialize, hashCreation, jsonBytes, serialize, validate, type Action, type ActionKind, type Creation, type Finish, type JointKind, type LogicRule, type PartRole, type PrimType, type TriggerKind } from '../format';
+import { bus } from '../../core/events';
+import { ApiErr, admToken, myReviews, myVersions, openCode, openVersion, setVisibility } from '../review-api';
+import './review.css';
 import { deleteMine, listMine, loadMine, markPublished, remember, type LibEntry } from '../library';
 import { isPro, jointLimit, publishLimit, type ProFeature, FREE } from '../pro';
 import { STORE_CATEGORIES, type StoreCategory, type StoreListing, type StoreSort } from '../store-api';
@@ -141,6 +144,29 @@ const tagName = (g: string): string =>
     aventura: t('studio.tag.adventure', 'Aventura'),
     coleta: t('studio.tag.collect', 'Coleta'),
   })[g] ?? g;
+
+/** enviou algo: o sino passa a procurar a resposta da revisão (src/social/friend-alerts.ts) */
+const sent = (): void => {
+  try {
+    localStorage.setItem('bs-sent', '1');
+  } catch {
+    /* */
+  }
+  bus.emit('ugc-sent');
+};
+/** etiqueta do estado de uma versão */
+const pill = (k: 'ok' | 'live' | 'wait' | 'bad' | 'kept' | 'old' | 'here', n = 0): string => {
+  const T = {
+    ok: () => ['ok', t('studio.rev.ok', 'Na loja')],
+    live: () => ['ok', t('studio.st.live', 'V{n} no ar', { n })],
+    wait: () => ['wait', t('studio.rev.wait', 'Em análise')],
+    bad: () => ['bad', t('studio.rev.bad', 'Recusada')],
+    kept: () => ['ok', t('studio.st.kept', 'Aprovada')],
+    old: () => ['wait', t('studio.st.old', 'Trocada por outra')],
+    here: () => ['wait', t('studio.st.here', 'Enviada deste aparelho')],
+  }[k]();
+  return `<i class="bs-rev ${T[0]}">${T[1]}</i>`;
+};
 
 const kindName = (k: Creation['kind']): string => (k === 'map' ? t('studio.kind.map', 'Mapa') : k === 'vehicle' ? t('studio.kind.vehicle', 'Veículo') : t('studio.kind.object', 'Objeto'));
 
@@ -846,6 +872,8 @@ export class Panels {
       if (this.s.dirty) await this.s.save(true);
       this.s.guide.start();
     });
+    const cd = this.h(`<button class="bs-btn bs-wide">${sicon('key', 18)}${t('studio.code.open', 'Abrir por código')}</button>`);
+    cd.addEventListener('click', () => this.codeSheet());
     const nw = this.h(`<div><h4>${t('studio.newTitle', 'Nova criação')}</h4><div class="bs-row3">
       <button class="bs-new" data-n="object">${sicon('box', 28)}<b>${kindName('object')}</b></button>
       <button class="bs-new" data-n="vehicle">${sicon('mech', 28)}<b>${kindName('vehicle')}</b></button>
@@ -922,7 +950,7 @@ export class Panels {
       ${games
         ? `<div class="bs-chips bs-cats"><button class="bs-chip${!q.tag && !q.fav ? ' on' : ''}" data-tag="">${t('studio.cat.all', 'Tudo')}</button><button class="bs-chip${q.fav ? ' on' : ''}" data-fav>★ ${t('studio.favs', 'Favoritos')}</button>${GAME_TAGS.map((g) => `<button class="bs-chip${q.tag === g ? ' on' : ''}" data-tag="${g}">${tagName(g)}</button>`).join('')}</div>`
         : `<div class="bs-chips bs-cats"><button class="bs-chip${!q.category ? ' on' : ''}" data-cat="">${t('studio.cat.all', 'Tudo')}</button>${STORE_CATEGORIES.filter((c) => c !== 'maps').map((c) => `<button class="bs-chip${q.category === c ? ' on' : ''}" data-cat="${c}">${catName(c)}</button>`).join('')}</div>`}
-      <div class="bs-row2"><button class="bs-btn bs-accent" data-pub>${sicon('upload', 18)}${t('studio.publishThis', 'Publicar a minha')}</button><button class="bs-btn" data-mine>${sicon('user', 18)}${t('studio.myPubs', 'Minhas publicações')}</button></div></div>`);
+      <div class="bs-row3"><button class="bs-btn" data-code>${sicon('key', 18)}${t('studio.code.short', 'Código')}</button><button class="bs-btn bs-accent" data-pub>${sicon('upload', 18)}${t('studio.publishThis', 'Publicar a minha')}</button><button class="bs-btn" data-mine>${sicon('user', 18)}${t('studio.myPubs', 'Minhas publicações')}</button></div></div>`);
     this.on(top, 'button', (b) => {
       if (b.dataset.sort) this.storeQ.sort = b.dataset.sort as StoreSort;
       else if (b.dataset.cat !== undefined) this.storeQ.category = (b.dataset.cat || undefined) as StoreCategory | undefined;
@@ -933,6 +961,7 @@ export class Panels {
         this.storeQ.fav = !this.storeQ.fav;
         this.storeQ.tag = undefined;
       }
+      else if (b.hasAttribute('data-code')) return this.codeSheet();
       else if (b.hasAttribute('data-pub')) return this.open('publish');
       else if (b.hasAttribute('data-mine')) return void this.renderMine();
       this.render();
@@ -1102,12 +1131,17 @@ export class Panels {
     back.addEventListener('click', () => this.render());
     const [mine, earn, hidden] = await Promise.all([store().mine(), store().earnings(), store().hiddenAuthors()]);
     this.h(`<div class="bs-earn"><b>${t('studio.earnTitle', 'Moedas de criador')}</b><span>${t('studio.earnMail', 'Quando outras pessoas curtem, usam ou jogam suas criações, você ganha moedas do jogo (nunca dinheiro). Elas chegam no Correio. Acumulando: {n} · Já recebidas: {m}', { n: earn.pending, m: earn.total })}</span></div>`);
-    const status = (l: StoreListing): string => {
-      if (!l.review || l.review === 'approved') return `<i class="bs-rev ok">${t('studio.rev.ok', 'Na loja')}</i>`;
-      if (l.review === 'rejected' || l.review === 'needs-changes') return `<i class="bs-rev bad">${t('studio.rev.bad', 'Recusada')}${l.reviewReason ? ': ' + esc(l.reviewReason) : ''}</i>`;
-      return `<i class="bs-rev wait">${t('studio.rev.wait', 'Em análise')}</i>`;
-    };
-    const list = this.h(`<div class="bs-cards">${mine.map((l) => `<div class="bs-lib" data-id="${l.id}"><div class="bs-thumb" style="${l.thumb ? `background-image:url(${l.thumb})` : ''}"></div><div class="bs-meta"><b>${esc(l.game?.title ?? l.name)}</b><small>${status(l)} ♥ ${l.likes} · ${t('studio.uses', '{n} usos', { n: l.uses })}</small></div><div class="bs-acts">${l.kind === 'map' && l.review !== 'rejected' && l.review !== 'needs-changes' ? `<button class="bs-mini" data-srv>${t('srv.publish', 'Criar servidor')}</button>` : ''}<button class="bs-mini" data-un>${t('studio.unpublish', 'Tirar da loja')}</button></div></div>`).join('') || `<p class="bs-hint">${t('studio.noPubs', 'Você ainda não publicou nada.')}</p>`}</div>`);
+    const bad = (l: StoreListing) => l.review === 'rejected' || l.review === 'needs-changes';
+    const status = (l: StoreListing): string =>
+      !l.review || l.review === 'approved' ? pill('ok') : bad(l) ? pill('bad') + (l.live ? pill('live', l.live) : '') : pill('wait') + (l.live ? pill('live', l.live) : '');
+    const list = this.h(`<div class="bs-cards">${mine.map((l) => `<div class="bs-lib" data-id="${l.id}"><div class="bs-thumb" style="${l.thumb ? `background-image:url(${l.thumb})` : ''}"></div><div class="bs-meta"><b>${esc(l.game?.title ?? l.name)}</b><small>${status(l)} ♥ ${l.likes} · ${t('studio.uses', '{n} usos', { n: l.uses })}</small></div><div class="bs-acts"><button class="bs-mini" data-ver>${t('studio.ver.btn', 'Versões')}</button>${l.kind === 'map' && (!bad(l) || l.live) ? `<button class="bs-mini" data-srv>${t('srv.publish', 'Criar servidor')}</button>` : ''}<button class="bs-mini" data-un>${t('studio.unpublish', 'Tirar da loja')}</button></div></div>`).join('')}</div>`);
+    // enviadas deste aparelho que o servidor não listou (sem conta ou sem internet): seguem abrindo daqui
+    const here = (await listMine()).filter((x) => x.published && !mine.some((l) => l.id === x.id));
+    if (here.length) {
+      const h = this.h(`<div class="bs-cards">${here.map((x) => `<div class="bs-lib" data-id="${x.id}"><div class="bs-thumb" style="${x.thumb ? `background-image:url(${x.thumb})` : ''}"></div><div class="bs-meta"><b>${esc(x.name)}</b><small>${pill('here')}</small></div><div class="bs-acts"><button class="bs-mini" data-ed>${t('studio.open', 'Abrir')}</button></div></div>`).join('')}</div>`);
+      this.on(h, '[data-ed]', (b) => void this.s.openForEdit(b.closest<HTMLElement>('[data-id]')!.dataset.id!));
+    } else if (!mine.length) this.h(`<p class="bs-hint">${t('studio.noPubs', 'Você ainda não publicou nada.')}</p>`);
+    this.on(list, '[data-ver]', (b) => void this.versionsSheet(b.closest<HTMLElement>('[data-id]')!.dataset.id!));
     // mapa publicado → servidor online (lista em Mundo → Servidores, depois da moderação)
     this.on(list, '[data-srv]', async (b) => {
       const l = mine.find((x) => x.id === b.closest<HTMLElement>('[data-id]')!.dataset.id);
@@ -1127,6 +1161,86 @@ export class Panels {
         void this.renderMine();
       });
     }
+  }
+
+  /** "Colar código": abre e joga a criação, ou diz "Não encontrado ou expirado" (a mesma frase para tudo o que não pode) */
+  codeSheet(): void {
+    const s = this.openSheet(`<h3>${sicon('key', 20)}${t('studio.code.open', 'Abrir por código')}</h3>
+      <input class="rv-codein" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7QM2PXA" aria-label="${t('studio.code.short', 'Código')}">
+      <p data-err>${t('studio.code.hint', 'Peça o código para quem criou. Também vale com a versão, como -V2.')}</p>
+      <div class="bs-row2"><button class="bs-btn" data-paste>${sicon('paste', 18)}${t('studio.code.paste', 'Colar')}</button><button class="bs-btn bs-accent" data-go>${sicon('play', 18)}${t('studio.open', 'Abrir')}</button></div>
+      ${admToken() ? `<button class="bs-btn" data-adm>${sicon('shield', 18)}ADM</button>` : ''}`);
+    const inp = s.querySelector('input')!;
+    const err = s.querySelector<HTMLElement>('[data-err]')!;
+    const go = async () => {
+      const code = inp.value.trim();
+      if (!code) return inp.focus();
+      if (code.toUpperCase() === 'ADM') return void (this.closeSheet(), this.s.openReview());
+      err.textContent = t('studio.code.wait', 'Procurando…');
+      try {
+        const r = await openCode(code);
+        const c = validate(r.creation).creation;
+        if (!c) throw new ApiErr(404, 'gone', '');
+        if (!s.isConnected) return;
+        this.closeSheet();
+        await this.playOne(c, !r.listing.own);
+      } catch (x) {
+        err.textContent = x instanceof ApiErr && x.status === 404 ? t('studio.code.gone', 'Não encontrado ou expirado') : t('studio.code.off', 'Sem internet agora. Tente de novo.');
+      }
+    };
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') void go();
+    });
+    s.querySelector('[data-go]')!.addEventListener('click', () => void go());
+    s.querySelector('[data-adm]')?.addEventListener('click', () => (this.closeSheet(), void this.s.openReview()));
+    s.querySelector('[data-paste]')!.addEventListener('click', async () => {
+      try {
+        inp.value = (await navigator.clipboard.readText()).trim().slice(0, 24);
+      } catch {
+        inp.focus();
+      }
+    });
+  }
+  private async playOne(c: Creation, listed: boolean): Promise<void> {
+    notify(t('studio.linkOpen', '“{n}” de {a}', { n: c.game?.title ?? c.name, a: c.author || '?' }), { icon: 'link' });
+    await this.s.playStoreMap(c.kind === 'map' ? c : { ...c, worldKind: c.kind === 'vehicle' ? 'infinite' : c.worldKind ?? 'flat' }, listed);
+  }
+
+  /** minhas versões: código, pública ou particular, estado de cada uma, resposta e corrigir */
+  async versionsSheet(id: string): Promise<void> {
+    const [r, notes] = await Promise.all([myVersions(id).catch(() => null), myReviews().catch(() => [])]);
+    if (!r) return void notify(t('studio.code.off', 'Sem internet agora. Tente de novo.'), { icon: 'warning', kind: 'warn' });
+    const priv = r.vis === 'private';
+    const s = this.openSheet(`<h3>${t('studio.ver.title', 'Minhas versões')}</h3>
+      <div class="bs-row2"><button class="bs-btn" data-copy><span class="rv-big">${r.code}</span>${sicon('copy', 18)}</button><button class="bs-btn" data-vis>${sicon(priv ? 'lock' : 'world', 18)}${priv ? t('studio.vis.private', 'Particular') : t('studio.vis.public', 'Pública')}</button></div>
+      <p>${priv ? t('studio.vis.privHint', 'Só você joga. Toque em Particular para deixar pública.') : t('studio.vis.pubHint', 'Todo mundo vê a versão que está no ar. Toque em Pública para guardar só para você.')}</p>
+      ${r.items.map((x) => {
+        const n = notes.find((y) => y.item === id && y.v === x.v);
+        const st = x.live ? pill('live', x.v) : x.status === 'rejected' ? pill('bad') : x.status === 'pending' ? pill('wait') : x.status === 'approved' ? pill('kept') : pill('old');
+        return `<div class="rv-mine" data-v="${x.v}"><div class="bs-thumb" style="${x.thumb ? `background-image:url(${x.thumb})` : ''}"></div><div><b>V${x.v}</b> ${st}${x.reason ? `<p>${esc(x.reason)}</p>` : `<p>${new Date(x.created).toLocaleDateString()}</p>`}</div><div class="bs-row2"><button class="bs-mini" data-play aria-label="${t('studio.playMap', 'Jogar mapa')}">${sicon('play', 16)}</button>${n ? `<button class="bs-mini" data-note="${n.rid}" aria-label="${t('studio.note.title', 'Resposta da revisão')}">${sicon('chat', 16)}</button>` : ''}</div></div>`;
+      }).join('')}
+      <div class="bs-row2"><button class="bs-btn bs-accent" data-edit>${sicon('pen', 18)}${t('studio.ver.edit', 'Mudar e enviar outra')}</button><button class="bs-btn" data-close>${t('studio.close', 'Fechar')}</button></div>`);
+    const edit = (cid: string, v: number) => (this.closeSheet(), void this.s.openForEdit(cid, v));
+    s.querySelector('[data-copy]')!.addEventListener('click', () =>
+      navigator.clipboard.writeText(r.code).then(
+        () => notify(t('studio.code.copied', 'Código copiado'), { icon: 'check', kind: 'good' }),
+        () => notify(t('studio.codeFail', 'Não deu para copiar'), { icon: 'warning', kind: 'warn' }),
+      ),
+    );
+    s.querySelector('[data-vis]')!.addEventListener('click', async () => {
+      await setVisibility(id, priv ? 'public' : 'private').catch(() => notify(t('studio.code.off', 'Sem internet agora. Tente de novo.'), { icon: 'warning', kind: 'warn' }));
+      void this.versionsSheet(id);
+    });
+    s.querySelector('[data-edit]')!.addEventListener('click', () => edit(id, 0));
+    this.on(s, '[data-note]', (b) => void import('../review-note').then((m) => m.openReviewNote(b.dataset.note!, edit)));
+    this.on(s, '[data-play]', async (b) => {
+      const v = Number(b.closest<HTMLElement>('[data-v]')!.dataset.v);
+      const c = await openVersion(id, v).then((x) => validate(x.creation).creation, () => null);
+      if (!c) return notify(t('studio.code.gone', 'Não encontrado ou expirado'), { icon: 'warning', kind: 'warn' });
+      this.closeSheet();
+      await this.playOne(c, false);
+    });
   }
 
   /* --------------------------------- publicar --------------------------------- */
@@ -1192,6 +1306,7 @@ export class Panels {
       if (asGame) {
         const tk = await store().submitForReview(full, this.s.thumbs3(), lim);
         if ('error' in tk) return tk.error === 'daily-limit' && !isPro() ? this.paywall('publish') : notify(t('studio.pubFail', 'Não deu para publicar'), { icon: 'warning', kind: 'warn' });
+        sent();
         await markPublished(doc.id, tk.id);
         notify(tk.status === 'approved' ? t('studio.gamePublished', 'Seu jogo está nos Jogos da Comunidade!') : t('studio.gamePending', 'Enviado para revisão — avisamos quando aprovar'), { icon: 'party', kind: 'good' });
         this.storeQ = { sort: 'new', section: 'games' };
@@ -1203,6 +1318,7 @@ export class Panels {
         if (r.error === 'daily-limit') return isPro() ? notify(t('studio.dailyLimit', 'Limite de publicações de hoje'), { icon: 'clock', kind: 'warn' }) : this.paywall('publish');
         return notify(r.error === 'name' ? t('studio.badName', 'Escolha outro nome') : r.error === 'empty' ? t('studio.emptyPub', 'Coloque algumas peças antes') : t('studio.pubFail', 'Não deu para publicar'), { icon: 'warning', kind: 'warn' });
       }
+      sent();
       await markPublished(doc.id, r.listing.id);
       if (r.listing.review && r.listing.review !== 'approved') {
         notify(t('studio.pubPending', 'Enviado! Fica "Em análise" até a equipe aprovar — veja em Minhas publicações'), { icon: 'clock', kind: 'good' });

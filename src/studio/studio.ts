@@ -40,6 +40,11 @@ export interface StudioOptions {
   link?: ShareLink;
   /** servidor do Bloop Studio escolhido no navegador de servidores do Mundo */
   server?: import('./register').StudioServer;
+  /** resposta da revisão → "Corrigir": abre esta criação já no editor */
+  edit?: { id: string; v: number };
+  /** código de criação; '' com `adm` = a fila da revisão */
+  code?: string;
+  adm?: boolean;
 }
 
 const LAST = 'bs-last';
@@ -88,6 +93,10 @@ export class Studio {
   private nameEl!: HTMLButtonElement;
   private disposed = false;
   private playingListing: string | null = null;
+  /** tela por cima de tudo (revisão, foto): recebe o "voltar" antes dos painéis; true = tratou */
+  overlay: (() => boolean) | null = null;
+  /** ao sair do teste de uma criação que não é a do editor (senão volta para a Loja) */
+  afterPlay: (() => void) | null = null;
   /** Bloop Engine: entrada unificada (teclado/mouse/controle/toque). W0: stub vazio (W3 implementa). */
   readonly input: InputSource;
 
@@ -192,6 +201,8 @@ export class Studio {
     await this.openDoc(doc);
     this.loop();
     if (o.server) await this.openServer(o.server);
+    else if (o.edit) await this.openForEdit(o.edit.id, o.edit.v);
+    else if (o.adm) await this.openReview(o.code);
     else if (o.link) await this.openLink(o.link);
     else if (first && !guideDone()) this.guide.start();
     else if (first) this.panels.open('library');
@@ -209,6 +220,49 @@ export class Studio {
     remember(c);
     notify(t('studio.linkOpen', '“{n}” de {a}', { n: c.game?.title ?? c.name, a: c.author || '?' }), { icon: 'link' });
     await this.playStoreMap(c.kind === 'map' ? c : { ...c, worldKind: c.kind === 'vehicle' ? 'infinite' : c.worldKind ?? 'flat' }, !!l.id);
+  }
+
+  /**
+   * Abre a MINHA criação no editor. A cópia do aparelho vem primeiro (funciona sem conta e sem internet e
+   * tem o que ainda não foi enviado); em outro aparelho, baixa a versão da resposta.
+   */
+  async openForEdit(id: string, v = 0): Promise<boolean> {
+    let c = await loadMine(id).catch(() => null);
+    const here = !!c;
+    if (!c) {
+      const { openVersion } = await import('./review-api');
+      c = await openVersion(id, v).then((r) => validate(r.creation).creation, () => null);
+    }
+    if (!c) {
+      notify(t('studio.code.gone', 'Não encontrado ou expirado'), { icon: 'warning', kind: 'warn' });
+      return false;
+    }
+    if (this.dirty) await this.save(true);
+    await this.openDoc(c);
+    this.panels.closeAll();
+    if (!here) this.dirty = true;
+    return true;
+  }
+
+  private review: import('./ui/review').AdmReview | null = null;
+  /** revisão do ADM (fila, código e versões); sem sessão, pede a senha do painel */
+  async openReview(code = ''): Promise<void> {
+    const { AdmReview } = await import('./ui/review');
+    if (this.disposed) return;
+    this.panels.closeAll();
+    this.review ??= new AdmReview(this);
+    await this.review.open(code);
+  }
+
+  /** foto do que está na tela, sem os botões (redesenha: o canvas não guarda o quadro anterior) */
+  snap(maxW: number, w = this.canvas.width, h = this.canvas.height): HTMLCanvasElement {
+    this.renderer.render(this.scene, this.camera);
+    const k = Math.min(1, maxW / w);
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(w * k);
+    cv.height = Math.round(h * k);
+    cv.getContext('2d')!.drawImage(this.canvas, 0, 0, cv.width, cv.height);
+    return cv;
   }
 
   /** servidor publicado (Mundo → Servidores): joga o mapa com outras pessoas; sair volta ao hub */
@@ -427,7 +481,10 @@ export class Studio {
       this.resume = null;
       this.syncWorld(r.doc);
       this.editor.setEnabled(true);
-      this.panels.open('store');
+      const next = this.afterPlay;
+      this.afterPlay = null;
+      if (next) next();
+      else this.panels.open('store');
     } else this.editor.setEnabled(true);
     this.refreshChrome();
   }
@@ -788,6 +845,7 @@ export class Studio {
 
   /** voltar (Android/Esc): fecha painel → sai do jogar → sai do estúdio */
   back(): void {
+    if (this.overlay?.()) return;
     if (this.panels.closeTop()) return;
     if (this.mode === 'play') {
       this.stopPlay();

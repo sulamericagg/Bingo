@@ -22,6 +22,8 @@ const POLL_LIVE_MS = 120_000;
 interface Seen {
   req: string[];
   inv: string[];
+  /** respostas da revisão do Estúdio já avisadas */
+  rev?: string[];
 }
 function load(): Seen {
   try {
@@ -35,7 +37,7 @@ function load(): Seen {
 const seen = load();
 function save(): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ req: seen.req.slice(-80), inv: seen.inv.slice(-80) }));
+    localStorage.setItem(KEY, JSON.stringify({ req: seen.req.slice(-80), inv: seen.inv.slice(-80), rev: (seen.rev ?? []).slice(-60) }));
   } catch {
     /* */
   }
@@ -67,10 +69,37 @@ async function setBadge(n: number): Promise<void> {
   }
 }
 
+/**
+ * Resposta da revisão do Bloop Studio → sino. Pergunta 1× ao abrir; depois só para quem já enviou algo ou tem
+ * resposta, no máximo a cada 60 s.
+ */
+let revAt = 0;
+let revOn = true;
+async function checkReviews(): Promise<void> {
+  if (!revOn || Date.now() - revAt < 60_000) return;
+  revAt = Date.now();
+  const { myReviews } = await import('../studio/review-api');
+  const items = await myReviews().catch(() => null);
+  if (!items) return;
+  revOn = items.length > 0 || !!localStorage.getItem('bs-sent');
+  const done = (seen.rev ??= []);
+  for (const n of items) {
+    if (n.seen || done.includes(n.rid)) continue;
+    done.push(n.rid);
+    const text = n.status === 'approved' ? t('bl.rev.ok', '“{n}” foi aprovada!', { n: n.name }) : t('bl.rev.bad', '“{n}” precisa de um ajuste. Veja a resposta.', { n: n.name });
+    notify(text, { icon: 'pencil', kind: n.status === 'approved' ? 'good' : 'warn', key: 'rev-' + n.rid });
+    pushNotif({ id: 'rev-' + n.rid, kind: 'review', text, review: n.rid, at: n.t });
+    if (document.hidden) void localNotif(text);
+  }
+  save();
+}
+bus.on('ugc-sent', () => (revOn = true));
+
 /** Uma checagem agora (também chamada ao voltar para o app). */
 let again = false;
 export async function checkFriends(force = false): Promise<void> {
   if (document.hidden && !force) return;
+  void checkReviews().catch(() => {});
   if (busy) {
     again = true; // chegou um "toque" no meio da leitura: lê de novo logo depois
     return;

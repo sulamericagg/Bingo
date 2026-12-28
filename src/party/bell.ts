@@ -6,7 +6,7 @@
 import { bus } from '../core/events';
 import { t } from '../i18n';
 
-export type NotifKind = 'request' | 'invite' | 'online' | 'squad';
+export type NotifKind = 'request' | 'invite' | 'online' | 'squad' | 'review';
 export interface Notif {
   id: string;
   kind: NotifKind;
@@ -15,6 +15,8 @@ export interface Notif {
   read: boolean;
   /** convite: dados para "Entrar" */
   invite?: unknown;
+  /** resposta da revisão do Estúdio (id da resposta) */
+  review?: string;
 }
 
 const KEY = 'bw-notif';
@@ -78,7 +80,7 @@ async function openList(): Promise<void> {
   for (const n of now) {
     const row = document.createElement('div');
     row.className = 'sc-row' + (n.read ? '' : ' unread');
-    row.innerHTML = `${icon(n.kind === 'request' ? 'heart' : n.kind === 'online' ? 'user' : 'party', { size: 24 })}<div class="lbl"><span></span><small class="bl-ago"></small></div>`;
+    row.innerHTML = `${icon(n.kind === 'request' ? 'heart' : n.kind === 'online' ? 'user' : n.kind === 'review' ? 'pencil' : 'party', { size: 24 })}<div class="lbl"><span></span><small class="bl-ago"></small></div>`;
     (row.querySelector('.lbl span') as HTMLElement).textContent = n.text;
     (row.querySelector('.bl-ago') as HTMLElement).textContent = ago(n.at);
     const go = document.createElement('button');

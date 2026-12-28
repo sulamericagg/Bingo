@@ -1,0 +1,56 @@
+/* Revisão do ADM, código, minhas versões e riscar foto (telas deitadas primeiro) */
+.rv-full{position:absolute;inset:0;z-index:20;pointer-events:auto;display:flex;flex-direction:column;gap:8px;padding:var(--edge-t,8px) var(--edge-r,10px) var(--edge-b,8px) var(--edge-l,10px);background:#1d1038;color:#fff}
+.rv-top{display:flex;align-items:center;gap:8px;flex:none}
+.rv-top h2{margin:0;font-size:16px;font-weight:800;white-space:nowrap}
+.rv-sp{flex:1}
+.rv-b{min-width:38px;min-height:38px;padding:0 12px;border-radius:11px;background:#34215c;color:#fff;font-weight:700;font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.rv-b.ic{padding:0;width:38px;flex:none}
+.rv-b.go{background:#12925a}.rv-b.no{background:#c22846}.rv-b.hi{background:#ff3fa3}
+.rv-b.on{background:#fff;color:#2a0b5c}
+.rv-b:disabled{opacity:.4}
+.rv-full input,.rv-full textarea,.rv-full select{height:38px;border-radius:11px;border:1.5px solid #5a438c;background:#2a1a4d;color:#fff;font:inherit;font-weight:600;font-size:14px;padding:0 10px;min-width:0;user-select:text;-webkit-user-select:text}
+.rv-full textarea{height:74px;padding:8px 10px;resize:none;width:100%;box-sizing:border-box}
+.rv-code{width:170px;text-transform:uppercase;letter-spacing:.5px}
+.rv-main{flex:1;min-height:0;display:grid;grid-template-columns:230px 1fr;gap:10px}
+.rv-col1,.rv-col2{overflow-y:auto;min-height:0;touch-action:pan-y;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px}
+.rv-it{display:grid;grid-template-columns:62px 1fr;gap:8px;align-items:center;text-align:left;padding:6px;border-radius:12px;background:#2a1a4d;color:#fff}
+.rv-it.on{box-shadow:inset 0 0 0 2px #ff7ad6}
+.rv-it b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-it small{display:block;font-size:11px;color:#cbbdf0}
+.rv-it>div:last-child{min-width:0}
+.rv-th{aspect-ratio:3/2;border-radius:8px;background:#4a357c center/cover no-repeat}
+.rv-vers{display:flex;gap:8px;overflow-x:auto;flex:none;padding-bottom:2px;touch-action:pan-x}
+.rv-v{flex:none;width:178px;border-radius:14px;background:#2a1a4d;padding:7px;display:flex;flex-direction:column;gap:5px}
+.rv-v.on{box-shadow:inset 0 0 0 2px #ff7ad6}
+.rv-v header{display:flex;align-items:center;gap:5px;font-weight:800;font-size:14px}
+.rv-v p{margin:0;font-size:11.5px;color:#cbbdf0;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-v .rv-b{min-height:34px}
+.rv-tag{font-style:normal;font-weight:800;font-size:10.5px;padding:2px 7px;border-radius:99px;background:#4a357c;color:#fff}
+.rv-tag.ok{background:#12925a}.rv-tag.wait{background:#ffd34a;color:#3d2a00}.rv-tag.bad{background:#c22846}
+.rv-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rv-chip{min-height:34px;padding:0 10px;border-radius:99px;background:#34215c;color:#fff;font-size:12px;font-weight:700}
+.rv-atts{display:flex;gap:6px;flex-wrap:wrap}
+.rv-att{position:relative;width:96px;aspect-ratio:3/2;border-radius:9px;overflow:hidden;background:#4a357c}
+.rv-att img,.rv-att video{width:100%;height:100%;object-fit:cover;display:block}
+.rv-att button{position:absolute;right:0;top:0;width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);color:#fff;border-radius:0 0 0 9px}
+.rv-note{margin:0;font-size:12.5px;color:#e5dcff;line-height:1.35}
+.rv-login{margin:auto;display:flex;flex-direction:column;gap:8px;width:min(320px,90%)}
+/* barra do ADM durante o teste: no meio de cima, longe de sair, do placar e dos controles */
+.rv-bar{position:absolute;z-index:12;top:var(--edge-t,8px);left:50%;transform:translateX(-50%);display:flex;gap:5px;pointer-events:auto;max-width:calc(100% - 330px)}
+.rv-bar .rv-b{background:rgba(20,8,48,.72);min-height:36px;min-width:36px}
+.rv-bar .rv-b.on{background:#fff}.rv-bar .rv-b.go{background:#12925a}.rv-bar .rv-b.rec{background:#c22846}
+.rv-mark{position:absolute;inset:0;z-index:30;pointer-events:auto;background:#0e0720;display:flex;gap:8px;padding:var(--edge-t,8px) var(--edge-r,10px) var(--edge-b,8px) var(--edge-l,10px)}
+.rv-mtools{display:flex;flex-direction:column;gap:7px;flex:none;justify-content:center}
+.rv-mtools button{width:40px;height:40px;border-radius:12px;background:#34215c;color:#fff;display:flex;align-items:center;justify-content:center}
+.rv-mtools button.on{box-shadow:0 0 0 2.5px #fff}
+.rv-mtools .rv-col{background:var(--c)}
+.rv-mtools .rv-go{background:#12925a}
+.rv-mstage{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.rv-mstage canvas{max-width:100%;max-height:100%;border-radius:10px;touch-action:none}
+/* jogador: linhas das versões (dentro do painel claro) */
+.rv-mine{display:grid;grid-template-columns:64px 1fr auto;gap:8px;align-items:center;padding:7px;border-radius:14px;background:#f7f3ff}
+.rv-mine .bs-thumb{width:64px;height:43px;border-radius:9px}
+.rv-mine p{margin:2px 0 0;font-size:12px;color:#6a5a90;line-height:1.3}
+.rv-big{font:800 20px/1.1 ui-monospace,monospace;letter-spacing:1px;user-select:text;-webkit-user-select:text}
+.rv-codein{height:44px;border-radius:12px;border:2px solid #e2d8ff;padding:0 12px;font:inherit;font-weight:800;font-size:18px;letter-spacing:1px;text-transform:uppercase;color:#2a0b5c;min-width:0;width:100%;box-sizing:border-box;user-select:text;-webkit-user-select:text}
+@media (max-aspect-ratio:1/1){.rv-top{flex-wrap:wrap}.rv-main{grid-template-columns:1fr;grid-template-rows:auto 1fr}.rv-col1{max-height:30vh}.rv-mark{flex-direction:column}.rv-mtools{flex-direction:row}.rv-bar{top:calc(var(--edge-t,8px) + 50px);max-width:94%}}
