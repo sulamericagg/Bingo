@@ -7,7 +7,7 @@
  *  Textos de depuração (botões) não são traduzidos de propósito.
  * ============================================================ */
 import * as THREE from 'three';
-import { bevelBox, circleShape, cliffGeometry, createEnvironment, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
+import { bevelBox, circleShape, cliffGeometry, createEnvironment, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
 
 const Q = new URLSearchParams(location.search);
 const TIER = Math.max(0, Math.min(3, Number(Q.get('tier') ?? 3))) as Tier;
@@ -158,6 +158,13 @@ const GX = 34;
     lod.rotation.y = i * 1.3;
     scene.add(lod);
   }
+  // vulcão: encosta com barrancos, cratera, lago e rios de lava
+  const vp = volcanoGeometry({ radius: 14, height: 17, spill: Math.PI * 0.6, seed: 5, detail: q.geoDetail });
+  const volc = new THREE.Mesh(vp.rock, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }));
+  volc.position.set(GX + 26, -0.4, -34);
+  volc.add(new THREE.Mesh(vp.lava, lavaMaterial({ scale: 0.3, edge: 0.25, heat: 1.2, flow: [0, 1], side: THREE.DoubleSide })));
+  scene.add(shadow(volc));
+  env.particles.emitter('smoke', { rate: 5, size: 5, life: 1.9, speed: 1.5, radius: 1.6, color: 0x5a5050, dir: { x: 0, y: 1, z: 0 }, dirK: 0.6, pos: { x: GX + 26, y: vp.craterY + 0.4, z: -34 } });
   const cliff = new THREE.Mesh(cliffGeometry({ width: 22, height: 7, depth: 1.5, seed: 4, density: 1.3 * q.geoDetail }), rockMat);
   cliff.position.set(GX, 1.4, -8.5);
   scene.add(shadow(cliff));
@@ -301,7 +308,7 @@ function bursts(dt: number): void {
 }
 
 /* ------------------------------ câmera/vistas ------------------------------ */
-type View = 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'fx' | 'water' | 'shore' | 'all';
+type View = 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'fx' | 'water' | 'shore' | 'all';
 const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number, number] }> = {
   sky: { pos: [0, 3.2, 44], look: [-6, 9.5, 0] },
   eye: { pos: [-9, 3.3, 27], look: [1, 3.6, 0] },
@@ -310,6 +317,7 @@ const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number
   lava: { pos: [-13.5, 5.6, 15.5], look: [-13.5, 1.9, 9.2] },
   shore: { pos: [4, 2.1, 55.5], look: [-8, 0.2, 80] },
   geo: { pos: [GX + 1, 6.5, 21], look: [GX, 3, 3] },
+  volcano: { pos: [GX + 9, 7.5, -10], look: [GX + 26, 8.5, -34] },
   fx: { pos: [FX.x + 1.5, 4.2, FX.z + 12], look: [FX.x, 2.9, FX.z] },
   water: { pos: [-3, 6.5, -15], look: [8, 0.4, -36] },
   all: { pos: [-10, 24, 62], look: [0, 0, 0] },

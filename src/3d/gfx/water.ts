@@ -274,7 +274,8 @@ void main(){
     float crust;
     // longe da frente (vermelho do vértice = 0) a lava já fez crosta: placas escuras com rachas em brasa
     gLavaCool = fadeV * 0.9 + 0.34 * (1.0 - smoothstep(0.0, 0.4, foamV));
-    vec4 lv = lavaColor(vW.xz + Ng.xz * vW.y, crust);
+    // a altura entra enviesada nas duas coordenadas: parede e barriga da frente não esticam a textura
+    vec4 lv = lavaColor(vW.xz + vW.y * vec2(0.72, 0.55), crust);
     // vermelho do vértice = calor extra (frente do rio de lava): a crosta fica em brasa, sem virar poça amarela
     vec3 col = lv.rgb + vec3(0.85, 0.16, 0.015) * foamV * (0.25 + 0.5 * crust);
     // a crosta pega um pouco da luz do céu (não fica preto chapado)

@@ -74,7 +74,10 @@ async function runTier(t) {
     await take('mats', 'close', 'mats-close', { view: 'matsClose', hour: 10.5, weather: 'fair' });
     await take('mats', 'lava', 'mats-lava', { view: 'lava', hour: 18.4, weather: 'fair', frames: 30 });
   }
-  if (groups.includes('geo')) await take('geo', 'geometria 15h', 'geo', { view: 'geo', hour: 15.5, weather: 'fair' });
+  if (groups.includes('geo')) {
+    await take('geo', 'geometria 15h', 'geo', { view: 'geo', hour: 15.5, weather: 'fair' });
+    await take('geo', 'vulcão 17h', 'volcano', { view: 'volcano', hour: 17.2, weather: 'cloudy', frames: 60 });
+  }
   if (groups.includes('fx')) {
     await take('fx', 'partículas 17h', 'fx', { view: 'fx', hour: 17.2, weather: 'fair', frames: 90 });
     await take('fx', 'chuva', 'fx-rain', { view: 'fx', hour: 14, weather: 'rain', frames: 50 });

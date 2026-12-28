@@ -623,15 +623,15 @@ export class Disaster3D implements MiniGameHandle {
     this.scene.add(this.sea2);
     // vulcão (visual)
     // encosta com barrancos, cratera, lago e rios de lava (procgeo do gfx); brilho e fumaça em volcFx()
-    const vp = volcanoGeometry({ radius: 12, height: 15, spill: Math.PI, seed: 5, detail: [0.5, 0.75, 1, 1.4][this.tier] });
+    const vp = volcanoGeometry({ radius: 17, height: 22, spill: Math.PI, seed: 5, detail: [0.5, 0.75, 1, 1.4][this.tier] });
     this.volcano = new THREE.Mesh(vp.rock, this.tier >= 2 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }) : new THREE.MeshLambertMaterial({ vertexColors: true }));
-    this.volcano.position.set(ISLAND_R + 12, -0.3, 0);
-    this.volcano.add(new THREE.Mesh(vp.lava, lavaMaterial({ scale: 0.3, edge: 0.45, flow: [-1, 0.15] })));
+    this.volcano.position.set(ISLAND_R + 17, -0.3, 0);
+    this.volcano.add(new THREE.Mesh(vp.lava, lavaMaterial({ scale: 0.3, edge: 0.25, heat: 1.25, flow: [-1, 0.15], side: THREE.DoubleSide })));
     this.volcGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: 0xff6a1a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
     this.volcGlow.position.set(0, vp.craterY + 2.2, 0);
-    this.volcGlow.scale.set(13, 9, 1);
+    this.volcGlow.scale.set(18, 12, 1);
     this.volcano.add(this.volcGlow);
-    this.volcTop.set(ISLAND_R + 12, vp.craterY + 0.6, 0);
+    this.volcTop.set(ISLAND_R + 17, vp.craterY + 0.6, 0);
     this.scene.add(this.volcano);
     // tornado
     this.tornadoMesh = new THREE.Group();
@@ -3351,7 +3351,7 @@ export class Disaster3D implements MiniGameHandle {
     if (!g) return;
     if (this.volcGfx !== g) {
       this.volcGfx = g;
-      this.volcSmoke = g.particles.emitter('smoke', { rate: 4, size: 5, life: 1.9, speed: 1.5, radius: 1.6, color: 0x5a5050, dir: { x: 0, y: 1, z: 0 }, dirK: 0.6 });
+      this.volcSmoke = g.particles.emitter('smoke', { rate: 4, size: 6, life: 2.6, speed: 1.7, radius: 2.2, color: 0x5a5050, dir: { x: 0, y: 1, z: 0 }, dirK: 0.6 });
       this.volcEmber = g.particles.emitter('ember', { rate: 0, size: 3.2, speed: 3.2, life: 1.2, radius: 1.8, dir: { x: 0, y: 1, z: 0 }, dirK: 0.7 });
     }
     const on = this.volcano.visible;

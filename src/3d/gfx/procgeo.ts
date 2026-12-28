@@ -863,10 +863,10 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
   const col: number[] = [];
   const idx: number[] = [];
   const c = new THREE.Color();
-  const rockLo = new THREE.Color('#4b3f3d');
-  const rockHi = new THREE.Color('#7d6f69');
-  const burnt = new THREE.Color('#2a1d1c');
-  const ember = new THREE.Color('#a8341a');
+  const rockLo = new THREE.Color('#5a4c48');
+  const rockHi = new THREE.Color('#a39388');
+  const burnt = new THREE.Color('#3a2a27');
+  const ember = new THREE.Color('#d2481c');
   for (let i = 0; i <= NR; i++) {
     for (let j = 0; j <= NS; j++) {
       const a = (j / NS) * Math.PI * 2;
@@ -874,7 +874,7 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
       pos.push(x, y, z);
       const n = fbm3(x * 0.35, y * 0.35, z * 0.35, 3, seed + 31);
       const gul = s > 0 ? ridged3(Math.cos(a) * 3.1, Math.sin(a) * 3.1, s * 0.6 + seed, 3, seed + 11) : 0.5;
-      c.copy(rockLo).lerp(rockHi, Math.min(1, Math.max(0, (gul - 0.35) * 1.5 + (n - 0.5) * 0.9)));
+      c.copy(rockLo).lerp(rockHi, Math.min(1, Math.max(0, (gul - 0.4) * 2.4 + (n - 0.5) * 1.2)));
       // topo queimado; dentro da cratera a rocha fica em brasa perto do lago
       const top = s < 0 ? 1 : Math.exp(-s * 5.5);
       c.lerp(burnt, top * 0.75);
@@ -898,6 +898,22 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
   rock.setIndex(idx);
   rock.computeVertexNormals();
 
+  // ponto da malha pronta em (ângulo, anel) fracionários
+  const onMesh = (a: number, i: number): [number, number, number] => {
+    const jf = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * NS;
+    const j0 = Math.floor(jf);
+    const fj = jf - j0;
+    const i0 = Math.min(NR - 1, Math.floor(i));
+    const fi = Math.min(1, i - i0);
+    const at = (ii: number, jj: number, c: number): number => pos[(ii * W + jj) * 3 + c];
+    const out: [number, number, number] = [0, 0, 0];
+    for (let c = 0; c < 3; c++) {
+      const p0 = at(i0, j0, c) + (at(i0, j0 + 1, c) - at(i0, j0, c)) * fj;
+      const p1 = at(i0 + 1, j0, c) + (at(i0 + 1, j0 + 1, c) - at(i0 + 1, j0, c)) * fj;
+      out[c] = p0 + (p1 - p0) * fi;
+    }
+    return out;
+  };
   // ---- lava: lago + rios ----
   const lp: number[] = [];
   const lu: number[] = [];
@@ -919,24 +935,20 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
   for (let k = 0; k < nStreams; k++) {
     const a0 = k === 0 ? spill : spill + (rs() - 0.5) * 4.6;
     const len = k === 0 ? 1 : 0.35 + rs() * 0.4;
-    const w0 = (k === 0 ? 0.11 : 0.06) * R;
+    const w0 = (k === 0 ? 0.075 : 0.045) * R;
     const base = lp.length / 3;
     for (let t = 0; t <= ST; t++) {
       const f = t / ST;
       const i = NC + f * len * NO * 0.98;
-      const a = a0 + Math.sin(f * 5 + k * 2.1) * 0.07 * f;
-      // amostra a encosta (interpola entre anéis) e levanta um pouco para não brigar com a rocha
-      const i0 = Math.floor(i);
-      const p0 = P(a, i0);
-      const p1 = P(a, Math.min(NR, i0 + 1));
-      const fr = i - i0;
-      const x = p0[0] + (p1[0] - p0[0]) * fr;
-      const y = p0[1] + (p1[1] - p0[1]) * fr + 0.12 + 0.1 * f;
-      const z = p0[2] + (p1[2] - p0[2]) * fr;
+      const a = a0 + Math.sin(f * 5 + k * 2.1) * 0.11 * f;
       const w = w0 * (0.75 + 0.5 * f) * (1 - 0.25 * Math.sin(f * 9 + k));
-      const tx = -Math.sin(a) * w;
-      const tz = Math.cos(a) * w;
-      lp.push(x - tx, y, z - tz, x, y + w * 0.16, z, x + tx, y, z + tz);
+      // os três pontos da fita seguem a MALHA da encosta (não a fórmula): nunca afundam num barranco
+      const c0 = onMesh(a, i);
+      const rr = Math.max(0.5, Math.hypot(c0[0], c0[2]));
+      for (let e = -1; e <= 1; e++) {
+        const m = onMesh(a + (e * w) / rr, i);
+        lp.push(m[0], m[1] + 0.16 + 0.1 * f + (e === 0 ? w * 0.2 : 0), m[2]);
+      }
       // v fecha a crosta só na ponta de baixo
       const v = 0.5 + Math.max(0, f - 0.75) * 2;
       lu.push(0, v, 0.5, v, 1, v);

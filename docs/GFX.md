@@ -7,7 +7,7 @@ WebView de tablet velho com um passe só; o nível 3 liga tudo. Sem dependência
 
 - Página de demonstração: `dev-gfx.html` (só no servidor de dev: `npx vite --port 5401`).
   `?tier=0..3&hour=13&weather=storm&view=sky|eye|mats|matsClose|lava|geo|fx|water|shore|all&mb=0|1&spin=1&ui=0`
-  e, para testar caminhos alternativos, `&gfxnofloat` (sem alvo meio-float) e `&gfxno3d` (sem textura 3D).
+  (também `view=volcano`) e, para testar caminhos alternativos, `&gfxnofloat` (sem alvo meio-float) e `&gfxno3d` (sem textura 3D).
 - Teste: `QA_URL=http://127.0.0.1:5401/ node scripts/qa/gfx.mjs [níveis] [grupos]`
   (grupos: `sky,clouds,mats,geo,fx,water,post,alt`). Tira os prints, monta as folhas, mede desenhos/triângulos/
   texturas/passes, confere transição de clima e de hora sem salto e vazamento no `dispose`.
@@ -52,6 +52,9 @@ Regras que evitam surpresa:
 - Ao sair do jogo: `env.dispose()` e, se ninguém mais usa o gfx, `disposeGfxCaches()` (texturas PBR, ruídos,
   atlas de partículas, normais da água).
 
+- Debaixo de céu fechado quase não sobra luz direta (`sky.minSun = 0.12`): se o jogo precisa ler volume em
+  tempestade (casas, árvores), suba para ~0,4 logo depois de criar o ambiente.
+
 ## Peças (todas exportadas por `src/3d/gfx/index.ts`)
 
 | Arquivo | O que tem |
@@ -64,9 +67,10 @@ Regras que evitam surpresa:
 | `pbr.ts` | `pbrMaterial(kind, opts)` para `grass dirt sand rock wood planks metal rust concrete asphalt brick tile fabric snow` (albedo + normal + ORM gerados e guardados em cache; nos níveis 0–1 vira Lambert com uma textura). `lavaMaterial`, `lavaTexture`, `LAVA_GLSL`. |
 | `particles.ts` | `GpuParticles`: quads instanciados, simulação no vertex shader, uma chamada de desenho para o pool. Tipos: `smoke fire sparks ember dust splash foam leaves debris steam snowpuff flash`. Clima: `setWeather({ rain, snow, dust, leaves, embers, wind })`. |
 | `post.ts` | `Post`: cena HDR + profundidade, partículas suaves (meia resolução), motion blur de câmera, bloom, FXAA, perspectiva aérea, ACES, vinheta, resolução dinâmica. |
-| `procgeo.ts` | `rockGeometry`, `cliffGeometry`, `bevelBox`, `lathe`, `sweep`, `tube`, `fuselage`, `extrudeShape`, `circleShape`, `mergeColored`, `smoothNormals`, `bakeAO`, `makeLOD`/`disposeLOD`. |
+| `procgeo.ts` | `volcanoGeometry` (encosta com barrancos, cratera, lago e rios de lava), `rockGeometry`, `cliffGeometry`, `bevelBox`, `lathe`, `sweep`, `tube`, `fuselage`, `extrudeShape`, `circleShape`, `mergeColored`, `smoothNormals`, `bakeAO`, `makeLOD`/`disposeLOD`. |
 | `water.ts` | `Water.ocean / lake / river` (ondas de Gerstner, espuma na margem por mapa de profundidade, reflexo do céu e das nuvens), `fluidMaterial` + `setFluidLook` + `syncWater` para malhas do jogo (enchente, lava, lama, neve), `FLUIDS`. |
 | `env.ts` | `createEnvironment` (acima). |
+| `fade.ts` | `nearFade(material, perto, longe)`: o que encosta na câmera (copa, toldo) some em pontilhado em vez de tapar a tela. |
 | `noise.ts` | Ruídos determinísticos (`fbm2/3`, `worley2`, `ridged3`), textura de nuvens, jitter. |
 
 ### Água e fluidos em malhas do jogo
