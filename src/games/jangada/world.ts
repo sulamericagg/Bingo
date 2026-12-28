@@ -39,6 +39,7 @@ import {
   FOOD,
   FUEL,
   BOATS,
+  BOAT_PARTS,
   FUEL_SEC,
   HOT_MAX,
   HOT_ORDER,
@@ -1045,6 +1046,7 @@ export class World {
     // barcos
     for (const b of this.boats) {
       if (b !== this.myBoat) b.follow(dt);
+      if (!b.drv && b.alt > 0) b.settle(dt, this.landH(b.x, b.z));
       b.view(dt, this.time, water, b === this.myBoat && Math.abs(b.v) > 0.3);
     }
     // baús boiando
@@ -1201,7 +1203,7 @@ export class World {
 
   /* ------------------------------ v2: barcos ------------------------------ */
   private addBoat(s: BoatSave): Boat {
-    const b = new Boat(s.id, s.k, s.x, s.z, s.yaw, s.hp, s.fuel);
+    const b = new Boat(s.id, s.k, s.x, s.z, s.yaw, s.hp, s.fuel, s.p ?? 0);
     this.scene.add(b.m.root);
     this.boats.push(b);
     this.boatSeq = Math.max(this.boatSeq, s.id + 1);
@@ -1226,6 +1228,14 @@ export class World {
     if (x > b[0] - 1.1 && x < b[2] + 1.1 && z > b[1] - 1.1 && z < b[3] + 1.1) return true;
     return false;
   }
+  /** altura do chão de ilha em (x, z) (−9 = mar aberto): o girocóptero não desce em cima de terra */
+  private landH(x: number, z: number): number {
+    let h = -9;
+    for (const isl of this.isles.values()) if (Math.hypot(isl.x - x, isl.z - z) < isl.outer) h = Math.max(h, isl.heightAt(x, z));
+    const b = this.raft.bounds();
+    if (x > b[0] - 1.1 && x < b[2] + 1.1 && z > b[1] - 1.1 && z < b[3] + 1.1) h = Math.max(h, DECK + this.raft.top() * FLOOR_H + 2.6);
+    return h;
+  }
   private buildBoat(k: BoatK): boolean {
     const D = BOATS[k];
     if ((D.fire ?? 0) > this.raft.fireLv() || !bagHas(this.inv, D.cost)) {
@@ -1235,8 +1245,8 @@ export class World {
     bagAdd(this.inv, D.cost, -1);
     this.act({ o: 'boat', k });
     this.au.fanfare();
-    this.hud.banner(D.icon, D.n(), t('jangada.boatReady', 'Está na água do lado da jangada! Toque em ENTRAR.'), 3);
-    this.prog('boat', k + 1);
+    this.hud.banner(D.icon, D.n(), D.custom ? t('jangada.hullReady', 'O casco está na água! Chegue perto e toque em MONTAR.') : t('jangada.boatReady', 'Está na água do lado da jangada! Toque em ENTRAR.'), 3);
+    if (!D.custom) this.prog('boat', k + 1);
     this.updateHot();
     this.hud.closePanel();
     this.setPaused(false);
@@ -1245,6 +1255,8 @@ export class World {
   private lastBoatYaw = 0;
   private paddleT = 0;
   private useBoat(b: Boat): void {
+    const go = this.yardGo;
+    this.yardGo = false;
     if (b.flip) {
       this.act({ o: 'boatFix', id: b.id, flip: 1 });
       this.au.splash(null, 0.8);
@@ -1257,10 +1269,12 @@ export class World {
       this.au.drink();
       notify(t('jangada.refueled', 'Tanque cheio!'), { icon: 'check', key: 'jgfuel', ms: 1400 });
       this.updateHot();
-      return;
+      // vindo do estaleiro (NAVEGAR): abastece e já embarca
+      if (!go) return;
     }
     const myId = this.net?.me.id ?? 'me';
     if (b.drv && b.drv !== myId) return this.au.nope();
+    if (b.k === 3 && !go) return this.openYard(b);
     this.myBoat = b;
     b.drv = myId;
     this.act({ o: 'board', id: b.id });
@@ -1278,11 +1292,61 @@ export class World {
     }
   }
   private boatTip = false;
+  /** vindo do botão NAVEGAR do estaleiro: embarca direto */
+  private yardGo = false;
+  /** estaleiro: monta peças no barco de montar (paga na hora) e embarca */
+  private openYard(b: Boat): void {
+    if (this.hud.overlay) return;
+    this.au.ui1();
+    this.setPaused(!this.net);
+    this.ctl.show(false);
+    const close = () => {
+      this.hud.closePanel();
+      this.setPaused(false);
+    };
+    this.hud.openYard({
+      parts: () => b.parts,
+      have: () => this.inv,
+      fireLv: () => this.raft.fireLv(),
+      hp: () => [b.hp, b.maxHp],
+      add: (bit) => {
+        const P = BOAT_PARTS.find((q) => q.bit === bit);
+        if (!P || b.parts & bit || (P.need && !(b.parts & P.need)) || (P.fire ?? 0) > this.raft.fireLv() || !bagHas(this.inv, P.cost)) {
+          this.au.nope();
+          return false;
+        }
+        bagAdd(this.inv, P.cost, -1);
+        this.act({ o: 'bpart', id: b.id, bit });
+        this.au.hammer({ x: b.x, y: b.y, z: b.z }, 3);
+        setTimeout(() => this.au.place({ x: b.x, y: b.y, z: b.z }), 300);
+        this.fx.burst(b.x, b.y + 0.8, b.z, 14, 'poof', '#fff6dc', 1.6);
+        tap('medium');
+        this.prog('yard', 1);
+        this.updateHot();
+        return true;
+      },
+      go: () => {
+        close();
+        this.yardGo = true;
+        this.useBoat(b);
+      },
+      close,
+    });
+  }
+  private flyTip = false;
+  /** testes: joystick falso [lado, frente] */
+  private dbgIn: [number, number] | null = null;
   private driveBoat(dt: number, mx: number, my: number): void {
     const b = this.myBoat!;
+    if (this.dbgIn) [mx, my] = this.dbgIn;
     const m = this.me;
-    const r = b.drive(dt, my, mx, this.wind, this.storm, (x, z) => this.boatBlocked(x, z));
+    const r = b.drive(dt, my, mx, this.wind, this.storm, (x, z) => this.boatBlocked(x, z), (x, z) => this.landH(x, z));
     void r;
+    if (b.flying && !this.flyTip) {
+      this.flyTip = true;
+      this.prog('fly', 1);
+      notify(t('jangada.flyTip', 'Voando! Solte o joystick para descer devagar.'), { icon: 'sparkle', ms: 4200, key: 'jgfly' });
+    }
     b.view(0, this.time, (x, z) => this.waterAt(x, z), Math.abs(b.v) > 0.3);
     const [sx, sy, sz] = b.seat();
     m.x = sx;
@@ -1352,6 +1416,8 @@ export class World {
   }
   /** casco levou pancada (anfitrião) */
   private boatHit(b: Boat, dmg: number, fx: number, fz: number): void {
+    // no ar ninguém morde
+    if (b.flying) return;
     b.hp = Math.max(0, b.hp - dmg);
     this.sendFx('boatHit', b.x, 0, b.z, 0, b.drv);
     if (b.hp <= 0 && !b.flip) {
@@ -1654,6 +1720,19 @@ export class World {
         this.sendBoats();
         return true;
       }
+      case 'bpart': {
+        const b = this.boats.find((q) => q.id === Number(op.id));
+        const P = BOAT_PARTS.find((q) => q.bit === (Number(op.bit) | 0));
+        if (!b || !P || b.k !== 3 || b.parts & P.bit) return true;
+        const was = b.maxHp;
+        b.setParts(b.parts | P.bit);
+        b.hp = Math.min(b.maxHp, b.hp + (b.maxHp - was));
+        // o motor já vem com um pouco de combustível
+        if (P.id === 'motor') b.fuel = Math.max(b.fuel, FUEL_SEC);
+        this.sendBoats();
+        if (!me) this.sendFx('place', b.x, 0.4, b.z);
+        return true;
+      }
       case 'board': {
         const b = this.boats.find((q) => q.id === Number(op.id));
         if (!b) return true;
@@ -1713,17 +1792,19 @@ export class World {
     if (this.net && this.isHost) this.net.send({ t: 'bts', l: this.boatList() });
   }
   private boatList(): unknown[] {
-    return this.boats.map((b) => [b.id, b.k, r1(b.x), r1(b.z), r2(b.yaw), Math.round(b.hp), Math.round(b.fuel), b.drv, b.flip]);
+    return this.boats.map((b) => [b.id, b.k, r1(b.x), r1(b.z), r2(b.yaw), Math.round(b.hp), Math.round(b.fuel), b.drv, b.flip, b.parts, r1(b.alt)]);
   }
   /** convidado: aplica a lista de barcos do anfitrião */
   private applyBoats(l: unknown): void {
     if (!Array.isArray(l)) return;
     const seen = new Set<number>();
     const myId = this.net?.me.id ?? 'me';
-    for (const a of l as [number, BoatK, number, number, number, number, number, string, number][]) {
+    for (const a of l as [number, BoatK, number, number, number, number, number, string, number, number?, number?][]) {
       seen.add(a[0]);
       let b = this.boats.find((q) => q.id === a[0]);
-      if (!b) b = this.addBoat({ id: a[0], k: a[1], x: a[2], z: a[3], yaw: a[4], hp: a[5], fuel: a[6] });
+      if (!b) b = this.addBoat({ id: a[0], k: a[1], x: a[2], z: a[3], yaw: a[4], hp: a[5], fuel: a[6], p: a[9] ?? 0 });
+      if (b.k === 3 && (a[9] ?? 0) !== b.parts) b.setParts(a[9] ?? 0);
+      if (b !== this.myBoat) b.alt = a[10] ?? 0;
       b.hp = a[5];
       b.flip = a[8] | 0;
       if (b !== this.myBoat) {
@@ -1926,7 +2007,7 @@ export class World {
     const myId = this.net?.me.id ?? 'me';
     if (this.me.swim) out.push([myId, this.me.x, this.me.y, this.me.z]);
     for (const r of this.remotes.values()) if (r.sw) out.push([r.id, r.x, r.y, r.z]);
-    if (boats) for (const b of this.boats) if (b.drv && !b.flip) out.push([b.drv, b.x, b.y - 0.6, b.z]);
+    if (boats) for (const b of this.boats) if (b.drv && !b.flip && !b.flying) out.push([b.drv, b.x, b.y - 0.6, b.z]);
     return out;
   }
   private sharkBite(id: number, x: number, z: number): boolean {
@@ -2470,7 +2551,7 @@ export class World {
       if (b === this.myBoat || (b.drv && b.drv !== (this.net?.me.id ?? 'me'))) continue;
       const to = new THREE.Vector3(b.x, b.y + 0.3, b.z).sub(o);
       const dist = to.length();
-      if (dist < 4.2 && to.normalize().dot(d) > 0.6) this.aim = { k: 'boat', b };
+      if (dist < 4.8 && to.normalize().dot(d) > 0.6) this.aim = { k: 'boat', b };
     }
     for (const c of this.dch) {
       const to = new THREE.Vector3(c.x, this.waterAt(c.x, c.z) + 0.3, c.z).sub(o);
@@ -3141,6 +3222,7 @@ export class World {
       const b = a.b;
       if (b.flip) return ['up', t('jangada.u.flip', 'Desvirar')];
       if (b.def.fuel && b.fuel < FUEL_SEC * 2 && (this.inv.fuel ?? 0) > 0) return ['fuel', t('jangada.u.refuel', 'Abastecer')];
+      if (b.k === 3) return ['build', t('jangada.u.yard', 'Montar')];
       return [b.def.icon, t('jangada.u.board', 'Entrar')];
     }
     if (a.k === 'dchest') return ['beacon', t('jangada.u.take', 'Pegar')];
@@ -3753,7 +3835,8 @@ export class World {
       if (m.k === 'up') cur = this.raft.count('floor');
       if (m.k === 'fireLv') cur = Math.max(cur, this.raft.fireLv());
       if (m.k === 'disc') cur = Math.max(cur, this.knownCount());
-      if (m.k === 'boat') cur = Math.max(cur, ...this.boats.map((b) => b.k + 1), 0);
+      if (m.k === 'boat') cur = Math.max(cur, ...this.boats.map((b) => (b.k === 3 ? (b.parts & 8 ? 3 : b.parts & 2 ? 2 : 1) : b.k + 1)), 0);
+      if (m.k === 'yard') cur = Math.max(cur, this.boats.some((b) => b.k === 3 && b.parts) ? 1 : 0);
       this.misN = Math.min(m.n, cur);
       if (this.misN >= m.n) this.completeMission(m);
     }
@@ -4407,7 +4490,7 @@ export class World {
       this.netT = 0.1;
       const m = this.me;
       const bt = this.myBoat;
-      net.send({ t: 'p', x: r2(m.x), y: r2(m.y), z: r2(m.z), yaw: r2(m.yaw), h: this.sel, sw: m.swim ? 1 : 0, a: this.swingT > 0 ? 1 : 0, sp: r2(m.speedK), ...(bt ? { bt: [bt.id, r1(bt.x), r1(bt.z), r2(bt.yaw), r1(bt.v), Math.round(bt.fuel)] } : {}) });
+      net.send({ t: 'p', x: r2(m.x), y: r2(m.y), z: r2(m.z), yaw: r2(m.yaw), h: this.sel, sw: m.swim ? 1 : 0, a: this.swingT > 0 ? 1 : 0, sp: r2(m.speedK), ...(bt ? { bt: [bt.id, r1(bt.x), r1(bt.z), r2(bt.yaw), r1(bt.v), Math.round(bt.fuel), r1(bt.alt)] } : {}) });
     }
     if (!this.isHost) return;
     this.snapT -= dt;
@@ -4461,6 +4544,7 @@ export class World {
         b.tyaw = bt[3];
         b.v = bt[4];
         b.fuel = bt[5];
+        b.alt = bt[6] ?? 0;
         if (this.isHost) b.drv = id;
       }
     }
@@ -4610,6 +4694,19 @@ export class World {
         return !!this.myBoat;
       },
       leave: () => this.leaveBoat(false),
+      /** joystick falso fixo (null = solta) */
+      joy: (steer: number | null = null, thr = 0) => (this.dbgIn = steer === null ? null : [steer, thr]),
+      /** estaleiro pelo caminho de verdade (paga material): monta a peça no barco i */
+      yardAdd: (i: number, bit: number) => {
+        const b = this.boats[i];
+        if (!b) return 'noboat';
+        this.openYard(b);
+        const ok = this.hud.yardAdd?.(bit) ?? false;
+        this.hud.closePanel();
+        this.setPaused(false);
+        return [ok, b.parts];
+      },
+      yardOpen: (i = 0) => this.boats[i] && this.openYard(this.boats[i]),
       /** coloca o barco que eu dirijo em (x, z) virado para yaw */
       boatTo: (x: number, z: number, yaw = 0) => {
         const b = this.myBoat ?? this.boats[0];
@@ -4625,11 +4722,11 @@ export class World {
       drive: (sec: number, thr = 1, steer = 0) => {
         const b = this.myBoat;
         if (!b) return null;
-        for (let t = 0; t < sec; t += 0.05) {
-          b.drive(0.05, thr, steer, this.wind, this.storm, (x, z) => this.boatBlocked(x, z));
-          this.step(0.05);
-        }
-        return { x: +b.x.toFixed(1), z: +b.z.toFixed(1), v: +b.v.toFixed(1), fuel: Math.round(b.fuel) };
+        // pelo caminho de verdade (driveBoat), só o joystick é falso
+        this.dbgIn = [steer, thr];
+        for (let t = 0; t < sec && this.myBoat === b; t += 0.05) this.step(0.05);
+        this.dbgIn = null;
+        return { x: +b.x.toFixed(1), z: +b.z.toFixed(1), v: +b.v.toFixed(1), fuel: Math.round(b.fuel), alt: +b.alt.toFixed(1), y: +b.y.toFixed(1) };
       },
       die: () => {
         this.me.hp = 0;

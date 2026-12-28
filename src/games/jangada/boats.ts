@@ -154,6 +154,13 @@ export class Boat {
     this.tyaw = this.yaw;
     return { fuelUsed };
   }
+  /** sem motorista: o girocóptero desce sozinho (em cima de terra fica pairando baixinho) */
+  settle(dt: number, gh: number): void {
+    if (this.alt <= 0) return;
+    const min = gh > -0.5 ? gh + 1.4 : 0;
+    this.alt += Math.max(-2.6 * dt, Math.min(3.2 * dt, min - this.alt));
+    if (this.alt < 0.02) this.alt = 0;
+  }
   /** convidados: segue a pose recebida */
   follow(dt: number): void {
     const k = Math.min(1, dt * 8);

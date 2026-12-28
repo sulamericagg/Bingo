@@ -235,7 +235,7 @@ export interface BoatPart {
   say: () => string;
 }
 export const BOAT_PARTS: BoatPart[] = [
-  { id: 'float', bit: 1, icon: 'bfloat', cost: { plastic: 6, rope: 2 }, n: () => t('jangada.bp.float', 'Flutuadores'), say: () => t('jangada.bp.floatD', 'Não vira e aguenta mais batidas.') },
+  { id: 'float', bit: 1, icon: 'bfloat', cost: { plastic: 6, rope: 2 }, n: () => t('jangada.bp.float', 'Flutuadores'), say: () => t('jangada.bp.floatD', 'Balança menos e aguenta mais batidas.') },
   { id: 'sail', bit: 2, icon: 'sail', cost: { wood: 4, leaf: 6, rope: 3 }, n: () => t('jangada.bp.sail', 'Vela'), say: () => t('jangada.bp.sailD', 'Rápido com o vento a favor.') },
   { id: 'rudder', bit: 4, icon: 'rudder', cost: { wood: 3, scrap: 1 }, n: () => t('jangada.bp.rudder', 'Leme'), say: () => t('jangada.bp.rudderD', 'Vira muito melhor.') },
   { id: 'motor', bit: 8, icon: 'motor', cost: { scrap: 8, iron: 4, fuel: 1 }, fire: 2, n: () => t('jangada.bp.motor', 'Motor'), say: () => t('jangada.bp.motorD', 'Muito rápido. Gasta combustível.') },
