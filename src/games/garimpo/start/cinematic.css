@@ -1,8 +1,8 @@
 /* ABERTURA do Garimpo: barras de cinema, gradação quente, legendas com ícones, carta, título com brilho */
 .gb-root.gbi-playing>:not(canvas):not(.gbi-root){visibility:hidden!important}
 .gb-root.gbi-playing>canvas{filter:sepia(.16) saturate(1.22) contrast(1.04)}
-.gbi-root{position:absolute;inset:0;z-index:70;pointer-events:none;overflow:hidden;font-family:var(--font,'Fredoka',sans-serif);transition:opacity .4s}
-.gbi-root.out{opacity:0}
+.gbi-root{position:absolute;inset:0;z-index:70;pointer-events:auto;overflow:hidden;font-family:var(--font,'Fredoka',sans-serif);transition:opacity .4s}
+.gbi-root.out{opacity:0;pointer-events:none}
 .gbi-grade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,rgba(255,190,120,0) 45%,rgba(60,25,8,.42) 100%);mix-blend-mode:multiply}
 .gbi-dream{position:absolute;inset:0;opacity:0;transition:opacity 1.2s;background:radial-gradient(ellipse at 50% 50%,rgba(255,255,255,0) 52%,rgba(200,220,255,.55) 100%)}
 .gbi-root.dream .gbi-dream{opacity:1}

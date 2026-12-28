@@ -6,6 +6,11 @@ import { save, persist } from '../../core/storage';
 
 export type JoySize = 'S' | 'M' | 'L';
 export type JoyMode = 'float' | 'fixed';
+/** Faixa de idade do jogador ('' = ainda não perguntada). Dimensiona e posiciona os controles — ver ./ergo.ts */
+export type AgeBand = '' | 'a5' | 'a7' | 'a10' | 'a13' | 'adult';
+export const AGE_BANDS: Exclude<AgeBand, ''>[] = ['a5', 'a7', 'a10', 'a13', 'adult'];
+/** Desenhos dos botões do controle: automático (pelo controle ligado) ou forçado */
+export type PadGlyphs = 'auto' | 'xbox' | 'ps' | 'switch';
 
 export interface ControlPrefs {
   /** sensibilidade do olhar (multiplicador; 1 = padrão, 0.4..2.5) */
@@ -25,10 +30,22 @@ export interface ControlPrefs {
   lefty: boolean;
   /** mira por giroscópio (1ª pessoa) */
   gyro: boolean;
+  /** faixa de idade (tamanho/posição dos controles e tolerâncias) */
+  age: AgeBand;
+  /** a pergunta da idade já apareceu (respondida ou pulada) */
+  ageAsked: boolean;
+  /** sensibilidade do mouse preso na mira (multiplicador 0.2..3) */
+  mouseSens: number;
+  /** sensibilidade do analógico direito do controle (multiplicador 0.4..2.5) */
+  padSens: number;
+  /** vibração do controle */
+  rumble: boolean;
+  /** desenhos dos botões do controle */
+  padGlyphs: PadGlyphs;
 }
 
 const KEY = 'bw-controls';
-const DEF: ControlPrefs = { lookSens: 1, joyMode: 'float', joyPos: { x: 0.2, y: 0.78 }, invertY: false, joySize: 'M', lefty: false, gyro: false };
+const DEF: ControlPrefs = { lookSens: 1, joyMode: 'float', joyPos: { x: 0.2, y: 0.78 }, invertY: false, joySize: 'M', lefty: false, gyro: false, age: '', ageAsked: false, mouseSens: 1, padSens: 1, rumble: true, padGlyphs: 'auto' };
 
 function load(): ControlPrefs {
   try {
@@ -41,6 +58,10 @@ function load(): ControlPrefs {
       const p = { ...DEF, ...o };
       p.lookSens = Math.max(0.4, Math.min(2.5, Number(p.lookSens) || 1));
       if (!p.joyPos || !(p.joyPos.x >= 0 && p.joyPos.x <= 1 && p.joyPos.y >= 0 && p.joyPos.y <= 1)) p.joyPos = { ...DEF.joyPos };
+      p.mouseSens = Math.max(0.2, Math.min(3, Number(p.mouseSens) || 1));
+      p.padSens = Math.max(0.4, Math.min(2.5, Number(p.padSens) || 1));
+      if (!['', ...AGE_BANDS].includes(p.age)) p.age = '';
+      if (!['auto', 'xbox', 'ps', 'switch'].includes(p.padGlyphs)) p.padGlyphs = 'auto';
       return p;
     }
   } catch {

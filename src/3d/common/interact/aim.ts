@@ -5,9 +5,11 @@
  *   - margem de assistência: errar por pouco ainda acerta (caixas "infladas");
  *   - histerese: o alvo atual só troca se o novo estiver claramente melhor
  *     (o rótulo/botão não pisca quando a mira passa entre dois objetos);
- *   - viés: controles pequenos (botões, maçanetas) ganham dos móveis atrás.
+ *   - viés: controles pequenos (botões, maçanetas) ganham dos móveis atrás;
+ *   - a margem cresce para as crianças menores (faixa de idade — src/ui/touch/ergo.ts: ×2 aos 5–6, ×1,5 aos 7–9).
  * ============================================================ */
 import * as THREE from 'three';
+import { ergo } from '../../../ui/touch/ergo';
 
 export interface AimTarget<T = unknown> {
   /** caixa no MUNDO (atualize quando o objeto se mover) */
@@ -72,7 +74,7 @@ export class AimPicker<T = unknown> {
         const cz = (c.min.z + c.max.z) / 2 - ray.origin.z;
         const far = Math.sqrt(cx * cx + cy * cy + cz * cz);
         if (far > this.reach + 0.6) continue;
-        const m = 0.03 + this.assist * far;
+        const m = (0.03 + this.assist * far) * ergo().aimAssist;
         BIG.min.set(c.min.x - m, c.min.y - m, c.min.z - m);
         BIG.max.set(c.max.x + m, c.max.y + m, c.max.z + m);
         if (ray.intersectBox(BIG, HIT)) {

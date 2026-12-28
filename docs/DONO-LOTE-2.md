@@ -137,3 +137,22 @@ A régua do dono: "só vai terminar o do ouro se ficar melhor que isso" (os dois
 - "Bicho na pista!" não pode pausar o jogo com a escavadeira parada cavando.
 - Tamanho da área: terminar em ~2–3 min para criança pequena.
 - Sala com 2 jogadores: convidado marca área e recebe bônus.
+- Primeira pessoa: o carrinho de mão em 1ª pessoa cobre o canto direito inteiro com interior preto chapado (visto em 1280×720); reposicionar e mostrar a caçamba com terra.
+- Árvores com tronco cônico liso e copa em blocos: trocar pela vegetação do módulo gráfico.
+
+## Versão final — modelos 3D e efeitos (pedido do dono, 28/12)
+
+"Carrinho de mão, barragem estourando, efeitos, caminhão, escavadeira e outras máquinas, helicóptero, casa: tudo tem que ser 3D muito
+bem feito. A loja estava incompleta: perfumes, Mercadinho. Tudo tem que estar nos trinques; criança se diverte e adulto se impressiona."
+
+Prova objetiva: `node scripts/dev/modelos-shots.mjs <saida.png> <regex> [colunas]` fotografa cada modelo de perto (antes × depois).
+Nota de corte, por modelo:
+- Silhueta certa e reconhecível sem cor; cantos chanfrados/arredondados; painéis, emendas, parafusos, dobradiças, borrachas e bocais.
+- Vidro que mostra o interior (banco, volante, painel); nada de vidro preto chapado. Farol e lanterna com lente e refletor.
+- Material PBR com pintura, aço, borracha, cromado, terra e desgaste na borda; cor certa (o GeoBuilder escurece e satura, ver `vc()`).
+- Letreiro inteiro (hoje sai "BLOOI" cortado), sem marca real.
+- Partes que mexem ligadas ao que o jogador faz: roda, suspensão, esteira, pistão, porta, limpador, rotor, ventoinha.
+- Nível de detalhe por distância e por qualidade; medir triângulos e draw calls no mínimo.
+
+Efeitos que precisam impressionar: barragem estourando (trinca, jato, parede cedendo em pedaços, onda de lama que arrasta coisas, névoa,
+som grave, câmera tremendo, rio que baixa depois), poeira, faísca, fumaça de escapamento, água da lavadora, vento do helicóptero.
