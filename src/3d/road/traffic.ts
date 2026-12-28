@@ -35,7 +35,7 @@ export class Traffic {
   private seed = 7;
   constructor(
     private road: Road,
-    scene: THREE.Scene,
+    scene: THREE.Object3D,
     n: number,
     /** limite (m/s) em s */
     private limit: (s: number) => number,
@@ -96,6 +96,10 @@ export class Traffic {
     c.s = c.s0 = s;
     c.v = this.limit(s) * c.k;
     c.a = 0;
+  }
+  /** tira da frente quem estiver neste trecho (guincho, engarrafamento sem saída) */
+  clear(a: number, b: number): void {
+    for (const c of this.cars) if (c.s > a && c.s < b) this.put(c, { s: b, lat: 0, v: 0, fore: 0, aft: 0 });
   }
   draw(k: number, from: number, to: number): void {
     for (const c of this.cars) {

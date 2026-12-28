@@ -1,0 +1,545 @@
+/* ============================================================
+ *  OURO TRUCK — o jogo: menu com 3 saves → pátio e mural de fretes → carrega → estrada → descarrega → recebe.
+ * ============================================================ */
+import './ouro.css';
+import * as THREE from 'three';
+import { sfx } from '../../3d/common/sfx';
+import { audio } from '../../core/audio';
+import { pushBack } from '../../core/back';
+import { addCoins } from '../../core/economy';
+import { loadMode, QualityGovernor, type Tier } from '../../core/quality';
+import { RICO_JOGO, TESTE } from '../../core/teste';
+import { reportRun, type MiniGameHandle } from '../../hub/registry';
+import { t } from '../../i18n';
+import { ensureHudDefs, H3I, type H3Icon } from '../../ui/hud3d';
+import { notify, setNotifyAlign, setNotifyTop } from '../../ui/notify';
+import { openStartMenu, type StartMenu } from '../../ui/startmenu';
+import { motor } from '../garimpo/sound';
+import { speak } from '../voo/voice';
+import { Drive, type View } from './drive';
+import { bill, board, TOWNS, type Cargo, type Job } from './freight';
+import { Hud, type Stage } from './hud';
+import { fresh, load, store, type SaveFile, type Slot } from './save';
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');
+const ICON: Record<Cargo, H3Icon> = { graos: 'bag', areia: 'dirt', adubo: 'bucket', brita: 'grizzly', cafe: 'barrel', minerio: 'gold' };
+const cargoName = (c: Cargo): string =>
+  ({ graos: t('ouro.c.graos', 'Grãos'), areia: t('ouro.c.areia', 'Areia'), adubo: t('ouro.c.adubo', 'Adubo'), brita: t('ouro.c.brita', 'Brita'), cafe: t('ouro.c.cafe', 'Café'), minerio: t('ouro.c.minerio', 'Minério de ouro') })[c];
+const VIEWS: View[] = ['fora', 'cabine', 'longe'];
+
+export async function launch(root: HTMLElement, exit: () => void): Promise<MiniGameHandle> {
+  const g = new Ouro(root, exit);
+  g.menu();
+  return g;
+}
+
+export class Ouro implements MiniGameHandle {
+  readonly wrap = document.createElement('div');
+  file: SaveFile = load();
+  sv: Slot | null = null;
+  drive: Drive | null = null;
+  hud: Hud | null = null;
+  job: Job | null = null;
+  stage: Stage = 'nada';
+  /** segundos de estrada deste frete */
+  sec = 0;
+  private menuEl: StartMenu | null = null;
+  private r: THREE.WebGLRenderer | null = null;
+  private cv: HTMLCanvasElement | null = null;
+  private gov: QualityGovernor;
+  private resK = 1;
+  private raf = 0;
+  private last = 0;
+  private paused = false;
+  private pop: (() => void) | null = null;
+  private dead = false;
+  private ro: ResizeObserver | null = null;
+  private wait = 0;
+  private saveT = 0;
+  private lostT = 0;
+  private horn: { stop(): void } | null = null;
+  /** testes: quantos passos por quadro */
+  speedup = 1;
+
+  constructor(
+    root: HTMLElement,
+    private exit: () => void,
+  ) {
+    this.wrap.className = 'ot-root h3-root';
+    ensureHudDefs();
+    root.appendChild(this.wrap);
+    this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, onChange: () => this.fit(), onResScale: (k) => ((this.resK = k), this.fit()) });
+    if (location.search.includes('debug')) (window as unknown as { __ouro: Ouro }).__ouro = this;
+  }
+
+  /* ------------------------------ menu ------------------------------ */
+  menu(): void {
+    this.leave();
+    this.menuEl?.destroy();
+    const f = this.file;
+    const go = (i: number) => {
+      f.sel = i;
+      const s = (f.slots[i] ??= fresh(TESTE ? RICO_JOGO : 0));
+      s.last = Date.now();
+      store(f);
+      sm.destroy();
+      this.menuEl = null;
+      this.pop?.();
+      this.pop = null;
+      void this.start(s);
+    };
+    const sm = openStartMenu(this.wrap, {
+      game: 'ouro',
+      onBack: () => this.exit(),
+      build: (p) => {
+        p.slots(
+          f.slots.map((s, i) => (s ? { empty: false, name: t('ouro.slot', 'Transportadora {n}', { n: i + 1 }), progress: fmt(s.money), progressIcon: H3I.coin, last: s.last, icon: H3I.truck, color: '#e8a01c' } : { empty: true })),
+          {
+            sel: f.sel,
+            newLabel: t('ouro.new', 'Nova'),
+            onSelect: (i) => ((f.sel = i), store(f), sm.refresh()),
+            onOpen: go,
+            onDelete: (i) => ((f.slots[i] = null), store(f), sm.refresh()),
+          },
+        );
+        const s = f.slots[f.sel];
+        p.play(s ? { label: t('gb.continue', 'Continuar'), sub: `${TOWNS[s.town]} · ${fmt(s.money)}`, tone: 'green', onTap: () => go(f.sel) } : { onTap: () => go(f.sel) });
+      },
+    });
+    this.menuEl = sm;
+    this.pop?.();
+    const arm = () => {
+      this.pop = pushBack(() => {
+        arm();
+        sm.back();
+      });
+    };
+    arm();
+  }
+
+  /* ------------------------------ entra na cena ------------------------------ */
+  private shut(): { set(k: number): Promise<void>; open(): void } {
+    const d = document.createElement('div');
+    d.className = 'ot-shut';
+    d.innerHTML = `${H3I.truck}<div class="ot-bar"><i></i></div>`;
+    this.wrap.appendChild(d);
+    const bar = d.querySelector('i')!;
+    return {
+      set: async (k) => {
+        bar.style.width = `${Math.round(k * 100)}%`;
+        await new Promise((q) => setTimeout(q, 0));
+      },
+      open: () => {
+        d.style.opacity = '0';
+        d.style.pointerEvents = 'none';
+        setTimeout(() => d.remove(), 420);
+      },
+    };
+  }
+  private async start(s: Slot): Promise<void> {
+    this.sv = s;
+    const sh = this.shut();
+    await sh.set(0.02);
+    const cv = document.createElement('canvas');
+    cv.className = 'ot-cv';
+    this.wrap.prepend(cv);
+    this.cv = cv;
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', stencil: false });
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    this.r = r;
+    this.fit();
+    this.drive = new Drive(r, s.look, this.gov.tier as Tier);
+    this.drive.onHit = (k) => {
+      if (k > 0.45) sfx.crash();
+      else sfx.bump();
+    };
+    this.drive.truck.glass.onPass = () => sfx.swish();
+    this.hud = new Hud(this.wrap, {
+      pause: () => this.pause(true),
+      cam: () => this.cycle(),
+      lamp: () => {
+        const d = this.drive!;
+        const on = d.lamp || (d.auto && d.dark > 0.12);
+        d.auto = false;
+        d.lamp = !on;
+      },
+      wiper: () => {
+        const w = this.drive!.truck.glass;
+        w.wipe = (w.wipe + 1) % 4;
+      },
+      horn: (on) => this.honk(on),
+      cruise: () => this.cruise(),
+      act: () => this.act(),
+      rescue: () => this.rescue(),
+      look: (dx, dy) => {
+        const l = this.drive!.look;
+        l.yaw = Math.max(-2.6, Math.min(2.6, l.yaw + dx * -0.006));
+        l.pitch = Math.max(-0.5, Math.min(0.9, l.pitch + dy * 0.003));
+        l.t = 0;
+      },
+    });
+    this.ro = new ResizeObserver(() => this.fit());
+    this.ro.observe(this.wrap);
+    setNotifyTop(58);
+    setNotifyAlign('center');
+    this.pop?.();
+    const arm = () => {
+      this.pop = pushBack(() => {
+        arm();
+        if (this.stage === 'conta') return;
+        this.pause(!this.paused);
+      });
+    };
+    arm();
+    const trip = s.trip;
+    if (trip) {
+      this.job = trip.job;
+      await this.drive.open(trip.job, trip.s, (k) => sh.set(k));
+      if (this.dead || !this.drive) return;
+      this.drive.rig.dmg = trip.dmg;
+      this.sec = trip.sec;
+      this.road();
+    } else {
+      await this.drive.open(board(s.day, s.town)[0], null, (k) => sh.set(k));
+      if (this.dead || !this.drive) return;
+      this.yard();
+    }
+    sh.open();
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+  private cycle(): void {
+    const d = this.drive!;
+    if (this.stage !== 'dirigir') return;
+    this.sv!.cam = (this.sv!.cam + 1) % VIEWS.length;
+    d.view = VIEWS[this.sv!.cam];
+    d.look.yaw = d.look.pitch = 0;
+    d.pose(1, true);
+  }
+  private honk(on: boolean): void {
+    this.horn?.stop();
+    this.horn = null;
+    const f = on ? audio.fxOut() : null;
+    if (!f) return;
+    // buzina a ar: três notas graves com ataque de sopro
+    const { ctx } = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, ctx.currentTime);
+    g.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 0.05);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1500;
+    lp.Q.value = 1.2;
+    g.connect(lp).connect(f.out);
+    const os = [185, 233, 277].map((h, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(h * 0.94, ctx.currentTime);
+      o.frequency.linearRampToValueAtTime(h, ctx.currentTime + 0.09 + i * 0.01);
+      o.connect(g);
+      o.start();
+      return o;
+    });
+    this.horn = {
+      stop: () => {
+        const n = ctx.currentTime;
+        g.gain.cancelScheduledValues(n);
+        g.gain.setTargetAtTime(0, n, 0.05);
+        for (const o of os) o.stop(n + 0.4);
+      },
+    };
+  }
+  private cruise(): void {
+    const d = this.drive!;
+    if (d.ctl.cruise > 0) d.ctl.cruise = 0;
+    else if (d.rig.v > 6) {
+      d.ctl.cruise = d.rig.v;
+      notify(t('gb.haul.cruiseOn', 'Piloto automático: {n} km/h', { n: Math.round(d.kmh) }), { icon: 'clock' });
+    }
+  }
+
+  /* ------------------------------ pátio ------------------------------ */
+  private yardEl: HTMLElement | null = null;
+  private yard(): void {
+    const s = this.sv!;
+    const d = this.drive!;
+    this.set('patio');
+    d.view = 'patio';
+    d.ctl.gas = d.ctl.cruise = d.ctl.steer = 0;
+    d.ctl.brake = 1;
+    d.setShift(true);
+    d.pose(1, true);
+    const jobs = board(s.day, s.town);
+    let sel = 0;
+    const el = (this.yardEl = document.createElement('div'));
+    el.className = 'ot-yard';
+    el.innerHTML = `<div class="ot-purse">${H3I.coin}<span>${fmt(s.money)}</span></div><div class="ot-board"><h2>${esc(t('ouro.board', 'Fretes em {n}', { n: TOWNS[s.town] }))}</h2><div class="ot-jobs">${jobs
+      .map(
+        (j, i) => `<button class="ot-job" data-i="${i}" data-touch-ignore>${H3I[ICON[j.cargo]]}<span class="ot-to">${esc(TOWNS[j.to])}</span><span class="ot-w">${j.sky === 'rain' ? H3I.rain : j.hour > 18 ? H3I.bed : H3I.sun}</span><small><span>${esc(cargoName(j.cargo))} · ${j.km.toFixed(1)} km</span><b>${fmt(j.pay)}</b></small></button>`,
+      )
+      .join('')}</div><button class="ot-take" data-touch-ignore>${esc(t('ouro.take', 'Carregar'))}</button></div>`;
+    const mark = () => el.querySelectorAll('.ot-job').forEach((b, i) => b.classList.toggle('sel', i === sel));
+    mark();
+    el.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.ot-job');
+      if (b) {
+        const i = Number(b.dataset.i);
+        sfx.click();
+        sel = i;
+        mark();
+        speak(`${cargoName(jobs[i].cargo)}, ${TOWNS[jobs[i].to]}`);
+      } else if ((e.target as HTMLElement).closest('.ot-take')) {
+        sfx.click();
+        void this.take(jobs[sel]);
+      }
+    });
+    this.wrap.appendChild(el);
+  }
+  private closeYard(): void {
+    this.yardEl?.remove();
+    this.yardEl = null;
+  }
+  private set(s: Stage): void {
+    this.stage = s;
+    this.hud?.set(s);
+    this.wrap.dataset.st = s;
+    this.wrap.classList.remove('ot-incab');
+  }
+  async take(j: Job): Promise<void> {
+    if (this.stage !== 'patio') return;
+    const d = this.drive!;
+    this.closeYard();
+    this.set('nada');
+    const sh = this.shut();
+    this.job = j;
+    this.sec = 0;
+    await d.open(j, null, (k) => sh.set(k));
+    if (this.dead || !this.drive) return;
+    d.setShift(false);
+    d.rig.dmg = 0;
+    d.view = 'carga';
+    d.ctl.brake = 1;
+    d.pose(1, true);
+    d.loadTo = 1;
+    this.set('carga');
+    sh.open();
+    this.last = performance.now();
+    sfx.thunk();
+  }
+  /** pé na estrada */
+  private road(): void {
+    const d = this.drive!;
+    d.setShift(false);
+    this.set('dirigir');
+    d.ctl.brake = 0;
+    d.view = VIEWS[this.sv!.cam] ?? 'fora';
+    d.pose(1, true);
+    this.hud!.route(d.road.stops, d.road.L);
+    this.keep();
+    speak(t('ouro.go', 'Carregado! Boa viagem até {n}.', { n: TOWNS[this.job!.to] }));
+    notify(t('ouro.go', 'Carregado! Boa viagem até {n}.', { n: TOWNS[this.job!.to] }), { icon: 'rocket' });
+  }
+
+  /* ------------------------------ chegada ------------------------------ */
+  private act(): void {
+    const d = this.drive!;
+    if (this.stage !== 'dirigir') return;
+    if (d.lost) return this.rescue();
+    if (!this.arrived) return;
+    this.set('fim');
+    d.view = 'carga';
+    d.ctl.gas = d.ctl.steer = d.ctl.cruise = 0;
+    d.ctl.brake = 1;
+    d.loadTo = 0;
+    sfx.thunk();
+  }
+  get arrived(): boolean {
+    const d = this.drive!;
+    return Math.abs(d.rig.s - d.road.L) < 62 && Math.abs(d.rig.v) < 0.6;
+  }
+  private rescue(): void {
+    this.drive!.rescue();
+    this.lostT = 0;
+    this.sv!.money = Math.max(0, this.sv!.money - 80);
+    notify(t('ouro.towed', 'O guincho endireitou o caminhão.'), { icon: 'warning' });
+  }
+  private pay(): void {
+    const s = this.sv!;
+    const j = this.job!;
+    const d = this.drive!;
+    const b = bill(j, d.rig.dmg, this.sec);
+    this.set('conta');
+    s.money += b.total;
+    s.trips++;
+    s.km += j.km;
+    s.town = j.to;
+    s.day++;
+    s.trip = null;
+    this.keep();
+    const coins = 20 + Math.round(j.km * 4);
+    addCoins(coins);
+    reportRun({ game: 'ouro', score: b.total, coins, durationSec: Math.round(this.sec), won: true, stats: { distance: Math.round(j.km * 1000) } });
+    audio.cash();
+    const line = (a: string, v: number) => (v ? `<div class="ot-line"><span>${esc(a)}</span><span>+${fmt(v)}</span></div>` : '');
+    const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.done', 'Entrega em {n}', { n: TOWNS[j.to] }))}</h2><div class="ot-stars">${[1, 2, 3].map((i) => `<span class="${i <= b.stars ? '' : 'no'}">${H3I.star}</span>`).join('')}</div>
+      ${line(`${cargoName(j.cargo)} · ${j.km.toFixed(1)} km`, b.base)}${line(t('ouro.care', 'Carga inteira'), b.care)}${line(t('ouro.time', 'No prazo'), b.time)}
+      <div class="ot-line sum"><span>${esc(t('ouro.total', 'Total'))}</span><span>${fmt(b.total)}</span></div>
+      <div class="ot-btns"><button class="ot-take" data-ok data-touch-ignore>${esc(t('ouro.next', 'Próximo frete'))}</button></div></div>`);
+    ov.querySelector('[data-ok]')!.addEventListener('click', () => {
+      ov.remove();
+      sfx.click();
+      void this.next();
+    });
+  }
+  private async next(): Promise<void> {
+    const d = this.drive!;
+    const s = this.sv!;
+    this.set('nada');
+    const sh = this.shut();
+    this.job = null;
+    await d.open(board(s.day, s.town)[0], null, (k) => sh.set(k));
+    if (this.dead || !this.drive) return;
+    d.rig.dmg = 0;
+    this.yard();
+    sh.open();
+    this.last = performance.now();
+  }
+
+  /* ------------------------------ pausa ------------------------------ */
+  private overlay(html: string): HTMLElement {
+    const d = document.createElement('div');
+    d.className = 'ot-ov';
+    d.innerHTML = html;
+    this.wrap.appendChild(d);
+    return d;
+  }
+  private pauseEl: HTMLElement | null = null;
+  pause(on = true): void {
+    if (!this.sv || !this.hud) return;
+    if (on === this.paused) return;
+    if (on && (this.stage === 'conta' || this.stage === 'nada')) return;
+    this.paused = on;
+    if (!on) {
+      this.pauseEl?.remove();
+      this.pauseEl = null;
+      this.last = performance.now();
+      return;
+    }
+    this.keep();
+    motor.stop();
+    this.honk(false);
+    this.hud.held.gas = this.hud.held.brake = false;
+    const d = (this.pauseEl = this.overlay(`<div class="ot-clip"><h2>${esc(t('gb.paused', 'Pausa'))}</h2><div class="ot-btns"><button class="ot-take ghost" data-x data-touch-ignore>${esc(t('gb.saveExit', 'Salvar e sair'))}</button><button class="ot-take" data-c data-touch-ignore>${esc(t('gb.continue', 'Continuar'))}</button></div></div>`));
+    d.querySelector('[data-c]')!.addEventListener('click', () => (sfx.click(), this.pause(false)));
+    d.querySelector('[data-x]')!.addEventListener('click', () => (sfx.click(), this.menu()));
+  }
+
+  /* ------------------------------ laço ------------------------------ */
+  private loop = (now: number): void => {
+    this.raf = requestAnimationFrame(this.loop);
+    const el = now - this.last;
+    this.last = now;
+    const d = this.drive;
+    if (!d || this.paused || this.stage === 'nada') return;
+    const w0 = performance.now();
+    const dt = Math.min(0.1, Math.max(0.001, el / 1000));
+    for (let i = 0; i < this.speedup; i++) this.step(dt);
+    d.pose(dt);
+    d.render(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, dt);
+    this.gov.sample(el, performance.now() - w0);
+  };
+  step(dt: number): void {
+    const d = this.drive!;
+    const hud = this.hud!;
+    if (this.stage === 'dirigir') {
+      const i = hud.read();
+      const c = d.ctl;
+      const ramp = (v: number, on: boolean, up: number) => (on ? Math.min(1, v + dt * up) : Math.max(0, v - dt * 5));
+      c.gas = ramp(c.gas, i.gas, 2.2);
+      c.brake = ramp(c.brake, i.brake, 2.6);
+      c.steer = i.steer;
+      if (c.brake > 0.15) c.cruise = 0;
+      this.sec += dt;
+      // chuva: o limpador liga sozinho na primeira vez
+      const w = d.truck.glass;
+      if (d.rain > 0.25 && !this.wet) {
+        this.wet = true;
+        if (!w.wipe) w.wipe = 2;
+      } else if (d.rain < 0.05 && this.wet) {
+        this.wet = false;
+        w.wipe = 0;
+      }
+    }
+    d.step(dt);
+    if (this.stage === 'carga' && d.load === 1) this.road();
+    if (this.stage === 'fim' && d.load === 0) this.pay();
+    if (this.stage !== 'dirigir') return;
+    this.lostT = d.lost ? this.lostT + dt : 0;
+    this.wait -= dt;
+    if (this.wait <= 0) {
+      this.wait = 0.1;
+      hud.action(this.lostT > 1 ? { icon: 'warning', label: t('gb.rp.callHelp', 'Chamar socorro') } : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : null);
+      const g = d.rig.gear < 0 ? 'R' : String(Math.max(1, d.engine.gear));
+      hud.show({ kmh: d.kmh, gear: g, s: d.rig.s, L: d.road.L, limit: d.limit, lamp: d.lamp || (d.auto && d.dark > 0.12), wipe: d.truck.glass.wipe, cruise: d.ctl.cruise, cab: d.view === 'cabine' });
+    }
+    this.saveT += dt;
+    if (this.saveT > 6) this.keep();
+  }
+  private wet = false;
+  private keep(): void {
+    const s = this.sv;
+    if (!s) return;
+    this.saveT = 0;
+    if (this.job && this.drive && (this.stage === 'dirigir' || this.stage === 'carga' || this.stage === 'fim')) s.trip = { job: this.job, s: this.drive.rig.s, dmg: this.drive.rig.dmg, sec: this.sec };
+    s.last = Date.now();
+    store(this.file);
+  }
+  private fit(): void {
+    if (!this.r) return;
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.75, 0.95, 1.2, 1.6][this.gov.tier]) * this.resK);
+    this.r.setSize(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, false);
+  }
+  private leave(): void {
+    this.keep();
+    cancelAnimationFrame(this.raf);
+    this.honk(false);
+    this.closeYard();
+    this.pauseEl?.remove();
+    this.pauseEl = null;
+    this.paused = false;
+    this.hud?.destroy();
+    this.hud = null;
+    this.drive?.dispose();
+    this.drive = null;
+    this.ro?.disconnect();
+    this.r?.dispose();
+    this.r?.forceContextLoss();
+    this.r = null;
+    this.cv?.remove();
+    this.cv = null;
+    this.sv = null;
+    this.job = null;
+    this.stage = 'nada';
+    this.wrap.querySelectorAll('.ot-ov,.ot-shut').forEach((e) => e.remove());
+    this.wrap.classList.remove('ot-incab');
+  }
+  saveNow(): void {
+    this.keep();
+  }
+  inMatch(): boolean {
+    return !!this.sv;
+  }
+  /** voltou ao aplicativo: continua na pausa até a pessoa tocar em continuar */
+  resume(): void {
+    this.last = performance.now();
+  }
+  destroy(): void {
+    this.dead = true;
+    this.leave();
+    this.menuEl?.destroy();
+    this.pop?.();
+    this.wrap.remove();
+  }
+}
