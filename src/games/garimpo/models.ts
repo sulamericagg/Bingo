@@ -4,7 +4,9 @@
  *  adesivos (logo, zebrado, placa), sujeira de terra nas partes baixas e LOD (kit.setLod).
  * ============================================================ */
 import * as THREE from 'three';
-import { Kit, lod, MAT, stretch } from './kit';
+import { Kit, lod, stretch } from './kit';
+import { buildBarrow, BW, poseBarrowHeap } from './models/barrow';
+import { C, Ram, wheelMesh } from './models/parts';
 import { natureTexture, type TerrainLayer } from '../../3d/nature';
 
 const SLAB_MAT = new Map<string, THREE.MeshLambertMaterial>();
@@ -43,107 +45,11 @@ export function texSlab(w: number, h: number, d: number, layer: TerrainLayer, ti
   return mesh;
 }
 
-export { stretch };
+export { stretch, C, Ram, wheelMesh, buildBarrow, BW, poseBarrowHeap };
+export { buildTruck, poseTruckHeap, TRUCK, type TeleRam } from './models/truck';
+export { buildExcavator, EXC, linkBucket, type ExcavatorParts } from './models/excavator';
 
-export const C = {
-  yellow: 0xf2b20f,
-  yellowD: 0xc98a08,
-  orange: 0xe8651e,
-  red: 0xd23a2a,
-  teal: 0x1f8f8a,
-  white: 0xf3efe6,
-  steel: 0x8b9096,
-  steelD: 0x4d5257,
-  chrome: 0xd9dde2,
-  dark: 0x2b2d31,
-  black: 0x18191b,
-  rubber: 0x1c1c1f,
-  glass: 0x24394a,
-  glassL: 0x5d86a0,
-  light: 0xfff4c8,
-  redL: 0xff3a2a,
-  amber: 0xffa21a,
-  dirt: 0x8a4a26,
-  wood: 0x7a5232,
-  woodL: 0xa8784c,
-  roof: 0xb5462e,
-  gold: 0xffcc33,
-  hat: 0xffc21a,
-  skin: 0xe0a77a,
-  shirt: 0x2f6fbf,
-  jeans: 0x34496e,
-  concrete: 0xa8a49a,
-};
 
-/* ------------------------------ cilindro hidráulico telescópico ------------------------------ */
-/** camisa fica no pino A, haste cromada no pino B; set() a cada quadro */
-export class Ram extends THREE.Group {
-  private barrel: THREE.Object3D;
-  private rod: THREE.Object3D;
-  constructor(
-    r: number,
-    private len: number,
-    color = C.yellowD,
-  ) {
-    super();
-    const kb = new Kit();
-    kb.cyl(r, r, len, color, 0, len / 2, 0, 10);
-    kb.cyl(r * 1.15, r * 1.15, 0.12, C.dark, 0, len - 0.05, 0, 10);
-    kb.cylX(r * 0.9, r * 2.4, C.steelD, 0, 0, 0, 8);
-    this.barrel = kb.build();
-    const kr = new Kit();
-    kr.use('shiny').cyl(r * 0.55, r * 0.55, len, C.chrome, 0, len / 2, 0, 8);
-    kr.use('paint').cylX(r * 0.8, r * 2.2, C.steelD, 0, 0, 0, 8);
-    this.rod = kr.build();
-    this.add(this.barrel, this.rod);
-  }
-  set(ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
-    stretch(this.barrel, ax, ay, az, bx, by, bz);
-    this.barrel.scale.y = 1;
-    stretch(this.rod, bx, by, bz, ax, ay, az);
-    this.rod.scale.y = 1;
-    void this.len;
-  }
-}
-
-/* ------------------------------ rodas ------------------------------ */
-/** pneu de borracha com ombro redondo, cravos em V, aro brilhante com parafusos */
-export function wheelMesh(r: number, w: number, rim = C.steel): THREE.Group {
-  const k = new Kit();
-  // perfil do pneu (torneado no eixo y, depois deitado)
-  const pts: THREE.Vector2[] = [];
-  const hw = w / 2;
-  const n = lod() ? 4 : 7;
-  pts.push(new THREE.Vector2(r * 0.6, -hw));
-  for (let i = 0; i <= n; i++) {
-    const a = -Math.PI / 2 + (i / n) * Math.PI;
-    pts.push(new THREE.Vector2(r - 0.12 * r + Math.cos(a) * 0.12 * r, Math.sin(a) * hw));
-  }
-  pts.push(new THREE.Vector2(r * 0.6, hw));
-  k.add(new THREE.LatheGeometry(pts, lod() ? 12 : 22), C.rubber, 0, 0, 0, 0, 0, Math.PI / 2);
-  k.fine((kk) => {
-    const lugs = 14;
-    for (let i = 0; i < lugs; i++) {
-      const a = (i / lugs) * Math.PI * 2;
-      const cy = Math.cos(a) * r * 0.99;
-      const cz = Math.sin(a) * r * 0.99;
-      kk.box(w * 0.42, r * 0.09, r * 0.2, C.rubber, w * 0.22, cy, cz, a, 0.5, 0);
-      kk.box(w * 0.42, r * 0.09, r * 0.2, C.rubber, -w * 0.22, cy, cz, a, -0.5, 0);
-    }
-  });
-  k.use('shiny');
-  k.cylX(r * 0.58, w * 0.9, rim, 0, 0, 0, 16);
-  k.use('paint');
-  k.cylX(r * 0.3, w * 1.02, C.steelD, 0, 0, 0, 10);
-  k.fine((kk) => {
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      kk.use('shiny').cylX(r * 0.04, w * 1.06, C.chrome, 0, Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2, 6);
-    }
-    kk.use('paint');
-  });
-  return k.build();
-}
 
 /** cabine com colunas, vidros e teto (frente em +z) */
 function cab(k: Kit, w: number, h: number, d: number, x: number, y: number, z: number, color: number, slope = 0.12): void {
@@ -226,86 +132,6 @@ export function buildPickup(color = C.teal): { body: THREE.Group } {
   k.decal('logoDark', 0.9, 0.45, 0.945, 0.12, 0.05, Math.PI / 2);
   k.decal('logoDark', 0.9, 0.45, -0.945, 0.12, 0.05, -Math.PI / 2);
   return { body: k.build() };
-}
-
-/* --------------------------- caminhão basculante 6x4 --------------------------- */
-export function buildTruck(color = C.orange): { body: THREE.Group; bed: THREE.Group; heap: THREE.Mesh; ram: Ram } {
-  const k = new Kit({ y: -0.2, k: 0.6 });
-  k.rbox(1.1, 0.32, 7.6, 0.04, C.dark, 0, -0.2, -0.3); // longarinas
-  k.fine((kk) => {
-    for (let i = 0; i < 5; i++) kk.box(1.0, 0.18, 0.12, C.dark, 0, -0.2, -3.6 + i * 1.6);
-  });
-  // cabine avançada
-  k.rbox(2.42, 0.95, 1.75, 0.14, color, 0, 0.62, 2.78);
-  cab(k, 2.36, 0.85, 1.6, 0, 1.52, 2.76, color, 0.08);
-  k.rbox(2.2, 0.22, 0.42, 0.08, color, 0, 2.08, 3.15); // pala
-  k.rbox(2.5, 0.42, 0.34, 0.08, C.black, 0, 0.12, 3.68);
-  k.decal('hazard', 2.3, 0.22, 0, 0.12, 3.86);
-  k.decal('grille', 1.7, 0.6, 0, 0.66, 3.66);
-  lamp(k, 0.95, 0.42, 3.66, 0.34, 0.18);
-  lamp(k, -0.95, 0.42, 3.66, 0.34, 0.18);
-  k.fine((kk) => {
-    // giroflex no teto
-    kk.use('glow').cyl(0.1, 0.1, 0.14, C.amber, 0.7, 2.06, 2.5, 8);
-    kk.cyl(0.1, 0.1, 0.14, C.amber, -0.7, 2.06, 2.5, 8);
-    kk.use('paint');
-    // degraus e alças
-    for (const s of [1, -1]) {
-      kk.box(0.4, 0.04, 0.32, C.steelD, s * 1.15, -0.05, 2.45);
-      kk.box(0.4, 0.04, 0.32, C.steelD, s * 1.15, 0.3, 2.45);
-      kk.use('shiny').cyl(0.025, 0.025, 0.9, C.chrome, s * 1.23, 1.3, 2.0).use('paint');
-    }
-  });
-  mirror(k, 1.42, 1.55, 3.3, 1.3);
-  mirror(k, -1.42, 1.55, 3.3, 1.3);
-  for (const s of [1, -1]) {
-    k.rbox(0.42, 0.42, 1.15, 0.12, C.black, s * 1.12, 0.12, 2.6); // para-lama dianteiro
-    k.rbox(0.42, 0.14, 2.7, 0.05, C.black, s * 1.12, 0.32, -2.05); // para-lama traseiro
-    k.decal('logoDark', 1.05, 0.52, s * 1.215, 0.68, 2.78, s * Math.PI / 2);
-  }
-  // tanque cromado, caixa de bateria
-  k.use('shiny').cylX(0.3, 1.0, C.chrome, 0, 0, 0).use('paint');
-  k.use('shiny').add(new THREE.CylinderGeometry(0.3, 0.3, 1.0, lod() ? 8 : 16), C.chrome, 0.95, 0.12, 1.25, Math.PI / 2, 0, 0).use('paint');
-  k.rbox(0.55, 0.5, 0.7, 0.05, C.dark, -0.95, 0.12, 1.25);
-  // escapamento vertical
-  k.use('shiny').cyl(0.08, 0.08, 1.9, C.chrome, -1.05, 1.5, 1.9).use('paint');
-  k.cyl(0.1, 0.1, 0.12, C.dark, -1.05, 2.48, 1.9);
-  k.rbox(1.0, 0.24, 0.2, 0.05, C.black, 0, 0.18, -4.05);
-  lamp(k, 0.7, 0.2, -4.16, 0.22, 0.14, C.redL);
-  lamp(k, -0.7, 0.2, -4.16, 0.22, 0.14, C.redL);
-  const body = k.build();
-  // caçamba (gira no pino traseiro)
-  const bk = new Kit({ y: 0.4, k: 0.65 });
-  const L = 3.6;
-  bk.rbox(2.35, 0.12, L, 0.04, C.yellowD, 0, 0.06, L / 2);
-  bk.rbox(0.1, 1.0, L, 0.03, color, 1.12, 0.56, L / 2);
-  bk.rbox(0.1, 1.0, L, 0.03, color, -1.12, 0.56, L / 2);
-  bk.rbox(2.35, 1.25, 0.12, 0.04, color, 0, 0.66, L - 0.05);
-  bk.rbox(2.35, 0.1, 0.65, 0.04, color, 0, 1.27, L + 0.27, 0.12);
-  bk.rbox(2.2, 0.9, 0.1, 0.04, C.yellowD, 0, 0.5, 0.0);
-  for (let i = 0; i < 5; i++) {
-    bk.rbox(0.07, 1.0, 0.12, 0.03, C.yellowD, 1.19, 0.55, 0.35 + i * 0.75);
-    bk.rbox(0.07, 1.0, 0.12, 0.03, C.yellowD, -1.19, 0.55, 0.35 + i * 0.75);
-  }
-  bk.rbox(2.4, 0.1, 0.1, 0.03, C.yellowD, 0, 1.06, L / 2 - 1.8 + 0.05);
-  bk.decal('hazard', 2.1, 0.2, 0, 0.35, -0.06, Math.PI);
-  bk.decal('stripe', L - 0.4, 0.07, 1.075, 0.78, L / 2, -Math.PI / 2);
-  bk.decal('stripe', L - 0.4, 0.07, -1.075, 0.78, L / 2, Math.PI / 2);
-  bk.decal('num1', 0.55, 0.55, 1.245, 0.55, L / 2 + 1.0, Math.PI / 2);
-  bk.decal('num1', 0.55, 0.55, -1.245, 0.55, L / 2 + 1.0, -Math.PI / 2);
-  const bed = new THREE.Group();
-  bed.add(bk.build());
-  bed.position.set(0, 0.42, -3.9);
-  const hk = new Kit();
-  hk.ball(1, C.dirt, 0, 0.32, 0, 1.05, 0.38, 1.7, 1);
-  const heap = new THREE.Mesh(hk.geometry(), MAT.paint);
-  heap.position.set(0, 0.12, L / 2);
-  heap.visible = false;
-  bed.add(heap);
-  body.add(bed);
-  const ram = new Ram(0.13, 1.0, C.steelD);
-  body.add(ram);
-  return { body, bed, heap, ram };
 }
 
 /* --------------------------- esteira --------------------------- */
@@ -406,133 +232,6 @@ export function buildDozer(): { body: THREE.Group; blade: THREE.Group; rams: Ram
   return { body, blade, rams };
 }
 
-/* --------------------------- escavadeira --------------------------- */
-export interface ExcavatorParts {
-  body: THREE.Object3D;
-  house: THREE.Group;
-  boom: THREE.Group;
-  arm: THREE.Group;
-  bucket: THREE.Group;
-  tip: THREE.Object3D;
-  heap: THREE.Mesh;
-  cylBoom: Ram;
-  cylArm: Ram;
-  cylBucket: Ram;
-}
-export const EXC = { boomL: 4.6, armL: 2.7, bucketL: 1.15 };
-export function buildExcavator(): ExcavatorParts {
-  // amarelo de máquina de obra (o amarelo geral do jogo fica alaranjado no sol da manhã)
-  const Y = 0xf7cd1c;
-  const YD = 0xd6a70f;
-  const k = new Kit({ y: -0.3, k: 0.6 });
-  trackPair(k, 1.15, 3.6, -0.6, 0.8, 0.6);
-  k.rbox(1.7, 0.45, 2.6, 0.08, C.dark, 0, -0.45, 0);
-  k.cyl(0.95, 0.95, 0.22, C.steelD, 0, -0.12, 0, 20);
-  const body = k.build();
-  // casa (gira)
-  const hk = new Kit({ y: 0.1, k: 0.4 });
-  hk.rbox(2.5, 0.85, 2.9, 0.16, Y, 0, 0.45, -0.35);
-  hk.rbox(2.5, 0.95, 1.05, 0.28, C.dark, 0, 0.5, -1.95); // contrapeso
-  hk.decal('logoDark', 1.6, 0.8, 0, 0.55, -2.485, Math.PI);
-  hk.decal('hazard', 2.2, 0.16, 0, 0.08, -2.485, Math.PI);
-  hk.rbox(1.25, 0.32, 1.7, 0.1, Y, -0.55, 1.0, -0.6);
-  hk.decal('grille', 0.9, 0.5, -1.255, 0.5, -0.9, -Math.PI / 2);
-  hk.decal('logo', 1.2, 0.6, 1.255, 0.5, -0.9, Math.PI / 2);
-  // cabine à esquerda
-  hk.rbox(1.0, 0.25, 1.3, 0.06, Y, 0.72, 0.98, 0.5);
-  cab(hk, 0.98, 1.2, 1.25, 0.72, 1.7, 0.5, Y, 0.08);
-  lamp(hk, 0.45, 2.15, 1.16, 0.12, 0.1);
-  hk.fine((kk) => {
-    kk.use('shiny').cyl(0.07, 0.07, 0.8, C.chrome, -0.85, 1.4, -1.0).use('paint');
-    kk.cyl(0.09, 0.09, 0.07, C.dark, -0.85, 1.82, -1.0);
-    kk.cyl(0.025, 0.025, 1.8, C.black, -1.18, 1.25, -0.5, 6, Math.PI / 2);
-    kk.cyl(0.025, 0.025, 0.3, C.black, -1.18, 1.1, 0.4, 6);
-    kk.cyl(0.025, 0.025, 0.3, C.black, -1.18, 1.1, -1.4, 6);
-    kk.use('glow').cyl(0.07, 0.07, 0.1, C.amber, 0.72, 2.37, 0.2, 8).use('paint');
-  });
-  hk.rbox(0.7, 0.55, 0.7, 0.08, YD, 0, 0.75, 1.05); // base da lança
-  const house = new THREE.Group();
-  house.add(hk.build());
-  body.add(house);
-  // lança (banana)
-  const boom = new THREE.Group();
-  boom.position.set(0, 0.95, 1.2);
-  const bk = new Kit({ y: -0.2, k: 0.3 });
-  const L = EXC.boomL;
-  bk.profile([[-0.2, -0.25], [L * 0.45, 0.35], [L + 0.15, -0.2], [L + 0.1, 0.18], [L * 0.45, 0.85], [-0.25, 0.3]], 0.5, Y, 0, 0, 0, 0.04);
-  bk.cylX(0.17, 0.72, C.steelD, 0, 0, 0);
-  bk.cylX(0.14, 0.62, C.steelD, 0, 0, L);
-  bk.fine((kk) => kk.cylX(0.1, 0.6, C.steelD, 0, 0.72, L * 0.42));
-  boom.add(bk.build());
-  house.add(boom);
-  const arm = new THREE.Group();
-  arm.position.set(0, 0, L);
-  const ak = new Kit({ y: -0.6, k: 0.4 });
-  const A = EXC.armL;
-  ak.profile([[-0.55, 0.15], [-0.2, 0.62], [A * 0.45, 0.28], [A + 0.05, 0.14], [A + 0.05, -0.16], [A * 0.4, -0.22], [-0.3, -0.18]], 0.4, Y, 0, 0, 0, 0.03);
-  ak.cylX(0.12, 0.52, C.steelD, 0, 0, A);
-  ak.fine((kk) => kk.cylX(0.09, 0.5, C.steelD, 0, 0.42, -0.3));
-  arm.add(ak.build());
-  boom.add(arm);
-  const bucket = new THREE.Group();
-  bucket.position.set(0, 0, A);
-  const uk = new Kit({ y: 0, k: 0.8 });
-  const BL = EXC.bucketL;
-  // casco curvo da caçamba (perfil em C), laterais e dentes
-  const shell: [number, number][] = [];
-  for (let i = 0; i <= 10; i++) {
-    const a = 0.2 + (i / 10) * 2.3;
-    shell.push([BL * 0.5 - Math.cos(a) * BL * 0.55, 0.15 - Math.sin(a) * 0.5]);
-  }
-  for (let i = 10; i >= 0; i--) {
-    const a = 0.2 + (i / 10) * 2.3;
-    shell.push([BL * 0.5 - Math.cos(a) * BL * 0.47, 0.15 - Math.sin(a) * 0.42]);
-  }
-  // CAÇAMBA de aço escuro, larga (1,3 m) e gasta de trabalho: casco, laterais com reforço, lâmina e dentes grandes
-  const BW = 1.3;
-  uk.use('shiny').profile(shell, BW, 0x5d636a, 0, 0, 0, 0.02).use('paint');
-  const side: [number, number][] = [[0, 0.2], [BL * 0.98, -0.3], [BL * 0.86, -0.47], [0.1, -0.37], [-0.12, 0.05]];
-  for (const sx of [1, -1]) {
-    uk.profile(side, 0.07, 0x454a50, sx * (BW / 2 + 0.02), 0, 0, 0.01);
-    // cortador lateral (chapa clara, gasta) e reforço
-    uk.use('shiny').box(0.05, 0.34, 0.16, C.steel, sx * (BW / 2 + 0.06), -0.2, BL * 0.9, 0.5).use('paint');
-    uk.box(0.05, 0.1, 0.7, 0x24272b, sx * (BW / 2 + 0.06), 0.12, 0.4, -0.25);
-  }
-  uk.use('shiny').box(BW + 0.1, 0.07, 0.22, C.steel, 0, -0.33, BL * 0.97, 0.3).use('paint');
-  for (let i = 0; i < 5; i++) {
-    const tx = -BW / 2 + 0.13 + (i * (BW - 0.26)) / 4;
-    uk.box(0.15, 0.1, 0.2, 0x2a2d31, tx, -0.35, BL * 1.0, 0.3); // porta-dente
-    uk.use('shiny').cyl(0.03, 0.075, 0.34, C.chrome, tx, -0.4, BL * 1.13, 6, Math.PI / 2 + 0.3).use('paint');
-  }
-  // orelhas do engate + pino
-  for (const sx of [1, -1]) uk.box(0.07, 0.34, 0.42, 0x454a50, sx * 0.2, 0.2, 0.08);
-  uk.use('shiny').cylX(0.07, 0.56, C.steel, 0, 0.26, 0.0).use('paint');
-  // costelas de desgaste no fundo
-  for (let i = 0; i < 3; i++) uk.box(0.06, 0.05, BL * 0.7, 0x2a2d31, -0.36 + i * 0.36, -0.37, BL * 0.42, -0.12);
-  bucket.add(uk.build());
-  // terra dentro da caçamba: monte irregular de terra crua (não uma bola lisa)
-  const hpk = new Kit();
-  hpk.ball(0.42, 0x6b3a1f, 0, 0, 0, 1.45, 0.62, 1.0, 1);
-  hpk.ball(0.26, 0x7d4424, 0.3, 0.14, 0.1, 1.1, 0.8, 1.0, 1);
-  hpk.ball(0.24, 0x5c3019, -0.32, 0.12, -0.08, 1.1, 0.8, 1.1, 1);
-  hpk.ball(0.2, 0x744023, 0.02, 0.2, 0.22, 1.2, 0.8, 1.0, 1);
-  const heap = new THREE.Mesh(hpk.geometry(), MAT.paint);
-  heap.position.set(0, -0.15, BL * 0.45);
-  heap.visible = false;
-  bucket.add(heap);
-  const tip = new THREE.Object3D();
-  tip.position.set(0, -0.36, BL * 1.12);
-  bucket.add(tip);
-  arm.add(bucket);
-  const cylBoom = new Ram(0.14, 1.9, 0x3a3e44);
-  const cylArm = new Ram(0.12, 1.6, 0x3a3e44);
-  const cylBucket = new Ram(0.1, 1.15, 0x3a3e44);
-  house.add(cylBoom);
-  boom.add(cylArm);
-  arm.add(cylBucket);
-  return { body, house, boom, arm, bucket, tip, heap, cylBoom, cylArm, cylBucket };
-}
-
 /* --------------------------- helicóptero --------------------------- */
 export function buildHeli(): { body: THREE.Group; rotor: THREE.Object3D; tail: THREE.Object3D; bucket: THREE.Object3D; water: THREE.Mesh } {
   const k = new Kit();
@@ -630,7 +329,7 @@ export interface WorkerParts {
   armL: THREE.Object3D;
   armR: THREE.Object3D;
   barrow: THREE.Group;
-  heap: THREE.Mesh;
+  heap: THREE.Object3D;
   shovel: THREE.Object3D;
   bucket: THREE.Object3D;
 }
@@ -681,7 +380,6 @@ export function buildWorker(shirt = C.shirt): WorkerParts {
   return { root, legL, legR, armL, armR, barrow, heap, shovel, bucket };
 }
 
-const BARROW_LIT = new Map<THREE.Material, THREE.MeshPhongMaterial>();
 /** pá (cabo ao longo de +Z, lâmina na ponta +Z; empunhadura em z ≈ −0.2) */
 export function buildShovel(grip = true): THREE.Group {
   const shovel = new THREE.Group();
@@ -691,107 +389,6 @@ export function buildShovel(grip = true): THREE.Group {
   if (grip) sk.box(0.16, 0.04, 0.04, C.dark, 0, 0, -0.2);
   shovel.add(sk.build());
   return shovel;
-}
-
-/* --------------------------- carrinho de mão --------------------------- */
-/** medidas do carrinho (origem = onde a roda toca o chão, +Z = frente, pegadores em −Z) */
-export const BW = {
-  /** raio da roda (eixo fica nesta altura) */
-  wheelR: 0.26,
-  /** pegadores (centro entre as duas mãos) */
-  grip: new THREE.Vector3(0, 0.5, -1.7),
-  /** meia distância entre os pegadores */
-  gripX: 0.3,
-  /** pé de apoio (parado no chão) */
-  leg: new THREE.Vector3(0, 0, -1.15),
-  /** fundo da caçamba */
-  tray: new THREE.Vector3(0, 0.46, -0.7),
-  /** boca da caçamba (onde a terra cai ao despejar) */
-  lip: new THREE.Vector3(0, 0.82, 0.12),
-};
-/** cilindro entre dois pontos (para o Kit) */
-function barGeo(ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): THREE.BufferGeometry {
-  const a = new THREE.Vector3(ax, ay, az);
-  const b = new THREE.Vector3(bx, by, bz);
-  const d = b.clone().sub(a);
-  const g = new THREE.CylinderGeometry(r, r, d.length(), 6);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-  g.translate((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
-  return g;
-}
-/** vira a malha do avesso (parede de dentro da caçamba: normais para dentro, sem ficar preta) */
-function inside(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  const n = g.index ? g.toNonIndexed() : g;
-  if (n !== g) g.dispose();
-  const P = n.getAttribute('position') as THREE.BufferAttribute;
-  const N = n.getAttribute('normal') as THREE.BufferAttribute;
-  for (let i = 0; i < P.count; i += 3) {
-    for (const A of [P, N]) {
-      const x = A.getX(i + 1), y = A.getY(i + 1), z = A.getZ(i + 1);
-      A.setXYZ(i + 1, A.getX(i + 2), A.getY(i + 2), A.getZ(i + 2));
-      A.setXYZ(i + 2, x, y, z);
-    }
-  }
-  for (let i = 0; i < N.count; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i));
-  return n;
-}
-/** carrinho de mão: caçamba aberta (por fora vermelha, por dentro metal gasto — antes uma
- *  tampa escura cobria a boca e a parede de dentro sumia: "caçamba preta"), roda na frente,
- *  dois cabos com pegadores e pés de apoio. Parado no chão: roda e pés tocam y = 0. */
-export function buildBarrow(): { root: THREE.Group; heap: THREE.Mesh } {
-  const root = new THREE.Group();
-  const B = BW;
-  const bk = new Kit({ y: 0.25, k: 0.35 });
-  const ty = 0.66;
-  const tz = B.tray.z;
-  const seg = lod() ? 10 : 18;
-  const shell = new THREE.CylinderGeometry(0.6, 0.36, 0.4, seg, 1, true);
-  shell.scale(1, 1, 1.3);
-  bk.add(shell, C.red, 0, ty, tz);
-  const inner = new THREE.CylinderGeometry(0.585, 0.35, 0.39, seg, 1, true);
-  inner.scale(1, 1, 1.3);
-  bk.add(inside(inner), 0xd8735a, 0, ty + 0.005, tz);
-  // fundo: por dentro (para cima) e por baixo (para baixo)
-  bk.add(new THREE.CircleGeometry(0.35, seg).rotateX(-Math.PI / 2), 0xc4664e, 0, ty - 0.19, tz, 0, 0, 0, 1, 1, 1.3);
-  bk.add(new THREE.CircleGeometry(0.36, seg).rotateX(Math.PI / 2), C.red, 0, ty - 0.2, tz, 0, 0, 0, 1, 1, 1.3);
-  // borda enrolada (aro)
-  bk.use('shiny');
-  bk.add(new THREE.TorusGeometry(0.6, 0.028, 5, seg * 2).rotateX(Math.PI / 2), C.steelD, 0, ty + 0.2, tz, 0, 0, 0, 1, 1, 1.3);
-  // cabos: do garfo da roda até os pegadores, por baixo da caçamba
-  for (const s of [1, -1]) {
-    bk.add(barGeo(s * 0.13, B.wheelR, 0.04, s * B.gripX, B.grip.y, B.grip.z - 0.08, 0.026), C.steel);
-    // pé de apoio
-    bk.add(barGeo(s * 0.25, 0.44, B.leg.z + 0.03, s * 0.27, 0.0, B.leg.z - 0.04, 0.022), C.steel);
-    bk.add(barGeo(s * 0.25, 0.42, B.leg.z + 0.02, s * 0.2, 0.42, tz - 0.05, 0.016), C.steel);
-  }
-  bk.cylX(0.025, 0.3, C.steel, 0, B.wheelR, 0, 6); // eixo
-  bk.use('paint');
-  for (const s of [1, -1]) bk.add(barGeo(s * B.gripX, B.grip.y + 0.004, B.grip.z + 0.14, s * B.gripX, B.grip.y - 0.01, B.grip.z - 0.12, 0.036), C.rubber);
-  // roda
-  bk.add(new THREE.TorusGeometry(0.2, 0.06, 6, lod() ? 10 : 16), C.rubber, 0, B.wheelR, 0, 0, Math.PI / 2, 0);
-  bk.cylX(0.1, 0.09, C.yellowD, 0, B.wheelR, 0, 10);
-  const bm = bk.build();
-  // luz própria fraca: a caçamba vista por baixo/à sombra (1ª pessoa, morro, sol baixo) não fica preta
-  bm.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh || !(m.material instanceof THREE.MeshPhongMaterial)) return;
-    const src = m.material;
-    let lit = BARROW_LIT.get(src);
-    if (!lit) {
-      lit = src.clone();
-      lit.emissive.setHex(0x2a1612);
-      BARROW_LIT.set(src, lit);
-    }
-    m.material = lit;
-  });
-  root.add(bm);
-  const hk = new Kit();
-  hk.ball(0.34, 0xa8673c, 0, 0, 0, 1.3, 0.42, 1.6, 1);
-  const heap = new THREE.Mesh(hk.geometry(), MAT.paint);
-  heap.position.set(0, ty - 0.02, tz);
-  heap.visible = false;
-  root.add(heap);
-  return { root, heap };
 }
 
 /* --------------------------- prédios --------------------------- */
