@@ -34,6 +34,7 @@ import { iconURL } from './itemicons';
 import { ITEM } from './items';
 import { Wreck, playIntro } from './intro';
 import { forestSolo, setForestSolo } from '../touchcfg';
+import { ajudantesCount, onAjudantes } from '../../../ui/ajudantes';
 import { FpCamera, FpController, HeightGround, fpTuning, type FpCollider } from '../../../3d/fpkit';
 
 const TAU = Math.PI * 2;
@@ -302,6 +303,8 @@ export class WorldGame {
   private pN = 0;
 
   phys: Phys;
+  /** luz de preenchimento do mundo de blocos (null no terreno suave) */
+  private fill: THREE.AmbientLight | null = null;
   sb: Sandbox | null = null;
   introPending = false;
   /** destroços da nave (marco do início) */
@@ -336,7 +339,16 @@ export class WorldGame {
     readonly opts: WorldOpts,
   ) {
     this.save = opts.save ?? loadWorld();
-    this.save.solo = forestSolo();
+    // Lenhadores: a escolha "jogar sozinho" de sempre. Mundo: API única de Ajudantes (0 por padrão)
+    this.save.solo = opts.mode ? ajudantesCount('mundo', 3) === 0 : forestSolo();
+    if (opts.mode)
+      this.offs.push(
+        onAjudantes((game, n) => {
+          if (game !== 'mundo') return;
+          this.save.solo = n === 0;
+          this.applySolo();
+        }),
+      );
     // andar = kit compartilhado (o mesmo da Cozinha), preset de sobrevivência ajustado para o mundo de blocos:
     // passo de 1/2 bloco sem pular, bloco inteiro só pulando; olho suavizado em rampas/degraus (sem tremor)
     const tune = fpTuning('survival', { speed: 5.0, accel: 11, decel: 13, sprintMul: 1, radius: 0.32, gravity: 24, jumpV: 8.1, airControl: 0.6, eye: EYE, eyeSmooth: 18, eyeLag: 0.9, bobAmp: 0.022, bobRate: 8.5, rollAmp: 0.006, camMargin: 0 });
@@ -377,15 +389,28 @@ export class WorldGame {
 
     this.world = new World(this.scene, this.save, this.q, opts.tier);
     this.leaves.ground = (x, z) => this.world.heightAt(x, z);
-    this.world.onCampLoad = (c, ch) => this.buildCamp(c, ch);
+    // a cabana da serraria é do modo Lenhadores: no Mundo (sandbox) ela não existe (era "a casa que não devia
+    // estar ali", bem onde a naveta cai) — vale também para mundos antigos; o chão plano do lugar fica
+    if (!opts.mode) this.world.onCampLoad = (c, ch) => this.buildCamp(c, ch);
     this.phys = new Phys();
     this.world.vox.phys = this.phys;
     this.world.vox.budgetMs = [2, 3, 4, 6][opts.tier];
     this.world.vox.natR = opts.tier <= 1 ? 1 : 2;
     this.world.onUnload = (c) => this.phys.forgetChunk(c);
+    this.world.onTops = (c) => this.phys.touchChunk(c);
+    if (this.world.cub) {
+      // luz de preenchimento: num mundo de cubos metade das faces é parede — sem isto as que ficam de
+      // costas para o sol saem quase pretas (terra escura virava "bloco bugado")
+      this.fill = new THREE.AmbientLight(0xfff6e6, 0.55);
+      this.scene.add(this.fill);
+      // mundo de blocos: degrau de 1 bloco sobe e desce andando (o olho suaviza); 2 blocos é parede
+      const gr = this.fp.ground!;
+      gr.stepUp = 1.05;
+      gr.stepDown = 1.05;
+    }
     // acampamentos (serraria) e a nave caída: o chão em volta não se cava (nada fica voando)
     this.world.vox.guard = (x, y, z, r) => {
-      const c = this.world.gen.nearestCamp(x, z, 24);
+      const c = opts.mode ? null : this.world.gen.nearestCamp(x, z, 24);
       if (c && Math.abs(x - (c.x + 1)) < 10 + r && Math.abs(z - c.z) < 5 + r && y > this.world.baseAt(c.x, c.z) - 6) return true;
       const w = this.save.wreck;
       return !!w && (x - w[0]) ** 2 + (z - w[2]) ** 2 < (3.8 + r) ** 2 && y > w[1] - 5;
@@ -655,7 +680,7 @@ export class WorldGame {
   }
 
   private applySolo(): void {
-    const n = this.save.solo ? 0 : Math.max(0, Math.min(3, this.save.pets));
+    const n = this.opts.mode ? ajudantesCount('mundo', 3) : this.save.solo ? 0 : Math.max(0, Math.min(3, this.save.pets));
     for (const p of this.pets) {
       const on = p.i < n;
       p.o.visible = on;
@@ -1085,14 +1110,25 @@ export class WorldGame {
   private swimFloor = -Infinity;
   /** chão debaixo do corpo em (x,z) — terreno/caverna, blocos, construções (procurando de pé + meio bloco) */
   private bodyFloor(x: number, z: number): number {
-    const f = this.world.floorAt(x, this.fp.y + 0.65, z);
+    const f = this.world.floorAt(x, this.fp.y + (this.world.cub ? 1.1 : 0.65), z);
     return f > this.swimFloor ? f : this.swimFloor;
   }
   /** corpo (cilindro de raio r, do joelho à cabeça) livre em (x,z)? — terreno, blocos */
   private bodyFree(x: number, z: number, r: number): boolean {
     const W = this.world;
-    const y = this.fp.y;
+    let y = this.fp.y;
     const ex = W.extraSolid;
+    if (W.cub) {
+      // degrau de 1 bloco à frente: testa o corpo já em cima dele (sobe andando se houver altura livre)
+      let f = y;
+      for (let i = 0; i < 5; i++) {
+        const ox = i === 1 ? r : i === 2 ? -r : 0;
+        const oz = i === 3 ? r : i === 4 ? -r : 0;
+        const ff = W.floorAt(x + ox, y + 1.1, z + oz);
+        if (ff > f) f = ff;
+      }
+      if (f - y <= 1.05) y = f;
+    }
     for (const h of [0.68, 1.2, 1.72]) {
       const yy = y + h;
       // no joelho só meio raio: em encosta íngreme quem manda é o limite de rampa do chão (HeightGround)
@@ -2207,7 +2243,9 @@ export class WorldGame {
       bg.lerp(_fog, 0.25);
       const f = this.scene.fog as THREE.Fog;
       f.color.copy(bg);
-      const far = (this.q.radius + 0.5) * CH * this.q.fogMul * Math.min(1.15, fogK);
+      let far = (this.q.radius + 0.5) * CH * this.q.fogMul * Math.min(1.15, fogK);
+      // mundo de blocos: a neblina fecha antes da borda dos blocos já montados
+      if (this.world.cub) far = Math.min(far, this.world.cub.viewDist);
       f.far += (far - f.far) * 0.3;
       f.near = f.far * 0.35;
       this.camera.far = f.far + 20;
@@ -2297,6 +2335,7 @@ export class WorldGame {
     this.lantern.intensity = u * 1.3 + (torch ? 1.1 * Math.max(u, night) : 0);
     this.lantern.color.setHex(torch ? 0xffb060 : 0xffd8a0);
     this.hemi.intensity = 1.25 * this.dayLight * (1 - u) + 0.62 * u;
+    if (this.fill) this.fill.intensity = 0.55 * this.dayLight * (1 - u) + 0.2 * u + 0.12 * (1 - this.dayLight) * (1 - u);
     this.sun.intensity = 1.7 * (1 - u) * this.dayLight;
     if (u > 0.01) {
       const f = this.scene.fog as THREE.Fog;
@@ -2454,6 +2493,8 @@ export class WorldGame {
     this.q.perFrame = 40;
     this.world.update(x, z, 0);
     this.q.perFrame = pf;
+    // mundo de blocos: o chão de destino existe antes de pousar
+    this.world.cub?.prime(x, z, 2);
     this.py = this.world.heightAt(x, z);
     if (this.driving >= 0) this.vehs[this.driving].y = Math.max(this.py, this.vehs[this.driving].k === VK.Boat ? this.world.waterLevel(x, z) : -99);
     for (const p of this.pets) {

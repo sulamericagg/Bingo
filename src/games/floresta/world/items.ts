@@ -406,6 +406,15 @@ S('vagonete', 1, 'oficina', ['F.F', 'FFF', 'R.R'], { F: 'barra_ferro', R: 'roda'
 // peças de máquina
 S('engrenagem', 2, 'bigorna', ['.F.', 'F.F', '.F.'], { F: 'barra_ferro' });
 L('fio', 4, 'bigorna', [['barra_cobre', 1]]);
+// circuitos de Faísca (os blocos vêm de content/blocks; a lógica, de circuits.ts)
+L('bateria', 1, 'bancada', [['barra_cobre', 2], ['carvao', 2]]);
+L('alavanca', 2, 'bancada', [['graveto', 1], ['pedra', 1]]);
+L('botao', 2, 'bancada', [['pedra', 1], ['fio', 1]]);
+L('lampada_faisca', 2, 'bancada', [['vidro', 1], ['fio', 1]]);
+L('repetidor', 1, 'bancada', [['pedra', 2], ['fio', 2]]);
+L('pistao', 1, 'bancada', [['tabua', 3], ['pedra', 4], ['barra_ferro', 1]]);
+L('pistao_cola', 1, 'bancada', [['pistao', 1], ['gosma', 1]]);
+L('elevador', 1, 'bancada', [['barra_ferro', 3], ['fio', 2], ['engrenagem', 1]]);
 S('roda', 2, 'oficina', ['.G.', 'GFG', '.G.'], { G: 'gosma', F: 'barra_ferro' });
 S('motor', 1, 'oficina', ['FEF', 'CFC', 'FEF'], { F: 'barra_ferro', E: 'engrenagem', C: 'fio' });
 S('chassi', 1, 'oficina', ['FFF', 'F.F'], { F: 'barra_ferro' });

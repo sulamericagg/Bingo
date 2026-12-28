@@ -16,6 +16,7 @@
 import { t } from '../../../i18n';
 import { flIcon } from '../icons';
 import { GEAR_SVG, openControls } from '../touchcfg';
+import { ajudantesControl } from '../../../ui/ajudantes';
 import { controls, createJoystick, createLook, onControlsChange, surfaceOf, type Joystick, type LookDrag } from '../../../ui/touch';
 import { clearNotify, notify, resetNotifyTop, setNotifyTop } from '../../../ui/notify';
 
@@ -567,8 +568,10 @@ export class WorldHud {
     this.xh.style.setProperty('--xs', String([0.8, 1, 1.35][p.xs - 1]));
   }
   private optsPanel(): HTMLElement {
+    const wrap = document.createElement('div');
     const d = document.createElement('div');
     d.className = 'fw-opts';
+    wrap.append(d, ajudantesControl('mundo', { max: 3, sub: t('mundo.ajuSub', 'Bloops que ajudam você') }));
     const draw = () => {
       const p = this.prefs;
       const b = (k: string, v: string, lbl: string, on: boolean) => `<button data-k="${k}" data-val="${v}" class="${on ? 'on' : ''}">${lbl}</button>`;
@@ -585,7 +588,7 @@ export class WorldHud {
       this.applyPrefs();
       draw();
     });
-    return d;
+    return wrap;
   }
 
   /* ------------------------------ mira ------------------------------ */

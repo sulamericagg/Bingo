@@ -12,6 +12,7 @@ import { createServer } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { accountVars, testAccount } from './test-account.mjs';
 
 const PASSWORD = process.env.ADMIN_PASSWORD || 'senha-de-teste-' + Math.random().toString(36).slice(2);
 let BASE = process.env.BASE;
@@ -31,8 +32,8 @@ async function startServer() {
   persist = mkdtempSync(join(tmpdir(), 'bo-kv-'));
   child = spawn(
     'npx',
-    ['wrangler', 'dev', '--local', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist, '--var', `ADMIN_PASSWORD:${PASSWORD}`, '--show-interactive-dev-session=false'],
-    { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
+    ['wrangler', 'dev', '--local', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist, '--var', `ADMIN_PASSWORD:${PASSWORD}`, ...accountVars(), '--show-interactive-dev-session=false'],
+    { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
   );
   let log = '';
   child.stdout.on('data', (d) => (log += d));
@@ -77,6 +78,13 @@ async function call(method, path, body, token, headers = {}) {
 async function main() {
   if (!BASE) await startServer();
   console.log('Servidor:', BASE);
+
+  if (process.env.ONLY === 'conta') {
+    const l = await call('POST', '/api/admin/login', { password: PASSWORD });
+    await testAccount({ BASE, call, check, T: l.data.token });
+    console.log(`\n${passed} ok, ${failed} falha(s)`);
+    return;
+  }
 
   console.log('\nJogador');
   const pid = crypto.randomUUID();
@@ -318,6 +326,7 @@ async function main() {
   await pinkRelayTests();
   await socialTests(T);
   await homeTests(T);
+  await testAccount({ BASE, call, check, T });
 
   console.log('\nRate limit');
   let last;
@@ -1021,7 +1030,11 @@ main()
     failed++;
   })
   .finally(() => {
-    if (child) child.kill('SIGTERM');
+    try {
+      if (child) process.kill(-child.pid, 'SIGTERM'); // o grupo todo: só o npx deixaria o wrangler órfão
+    } catch {
+      /* já saiu */
+    }
     if (persist) rmSync(persist, { recursive: true, force: true });
     process.exit(failed ? 1 : 0);
   });

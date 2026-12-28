@@ -398,6 +398,17 @@ export class UgcHub extends DurableObject<Env> {
     return r.type;
   }
 
+  /** Conta apagada: tira as criações, curtidas, denúncias e recordes. Devolve o que apagar no KV/TV. */
+  forget(pid: string): { id: string; type: UgcType }[] {
+    const sql = this.ctx.storage.sql;
+    const items = sql.exec<{ id: string; type: UgcType }>('SELECT id, type FROM items WHERE author = ?', pid).toArray();
+    this.ctx.storage.transactionSync(() => {
+      sql.exec('DELETE FROM items WHERE author = ?', pid);
+      for (const t of ['likes', 'favs', 'uses', 'reports', 'pubs', 'earn', 'earn_day', 'scores']) sql.exec(`DELETE FROM ${t} WHERE pid = ?`, pid);
+    });
+    return items;
+  }
+
   earnings(pid: string): { pending: number; total: number } {
     return this.ctx.storage.sql.exec<{ pending: number; total: number }>('SELECT pending, total FROM earn WHERE pid = ?', pid).toArray()[0] ?? { pending: 0, total: 0 };
   }

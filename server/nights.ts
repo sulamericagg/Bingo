@@ -13,6 +13,7 @@
  * Nomes passam por safeName; nada de texto livre além do apelido.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { helloOk } from './account-api';
 import { safeName } from './moderation';
 import { cleanName, json, PLAYER_ID_RE } from './util';
 
@@ -36,7 +37,7 @@ export class NightsRoom extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket' }, 426);
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    this.ctx.acceptWebSocket(pair[1], ['vp:' + (new URL(req.url).searchParams.get('vp') ?? '')]);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -80,7 +81,7 @@ export class NightsRoom extends DurableObject<Env> {
       } catch {
         return this.reject(ws, 'bad');
       }
-      if (m.t !== 'hello' || typeof m.id !== 'string' || !PLAYER_ID_RE.test(m.id)) return this.reject(ws, 'bad');
+      if (m.t !== 'hello' || typeof m.id !== 'string' || !PLAYER_ID_RE.test(m.id) || !(await helloOk(this.env, this.ctx.getTags(ws)[0]?.slice(3), m.id))) return this.reject(ws, 'bad');
       const all = this.members();
       const host = all.find((x) => x.a.host);
       const wantHost = m.host === true;

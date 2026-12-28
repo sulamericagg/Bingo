@@ -20,6 +20,7 @@ import { iconURL } from './itemicons';
 import { BED_Y, MATS } from './vox';
 import { Carts } from './rails';
 import { tntModel } from './wmodels';
+import { CIRCUIT_ITEMS, Circuits } from './circuits';
 import { BLUEPRINT, BLUEPRINTS, ChaseCam, DriveHud, EXTRA_ITEMS, PARTS, VEH_GROUP, VEH_RECIPES, VehicleManager, openGarage, type PartCat } from './content/vehicles';
 import { MobManager, MOB_ITEMS, type MobHost, type Mob as BigMob, type BiomeId } from './content/mobs';
 import { WBIOMES } from './biomes';
@@ -103,6 +104,8 @@ const CSS = `
 .ms-dmg{position:absolute;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 80px rgba(255,60,90,.0);transition:box-shadow .25s}
 `;
 
+const _brkP = new THREE.Vector3();
+const _brkN = new THREE.Vector3();
 export class Sandbox implements MundoAPI {
   inv = new Inventory();
   hp = 20;
@@ -163,6 +166,8 @@ export class Sandbox implements MundoAPI {
   private chase: ChaseCam;
   private dhud: DriveHud | null = null;
   private garageOpen = false;
+  /** circuitos de Faísca, pistões e elevador */
+  circ!: Circuits;
   private keyCodes = new Set<string>();
   /** bichos completos (animais, monstros, chefes) — no jogo solo */
   mm: MobManager | null = null;
@@ -202,12 +207,39 @@ export class Sandbox implements MundoAPI {
       this.flyGive(id, 1, x, g.world.floorAt(x, y + 0.5, z) + 0.3, z);
     };
     g.hud.sandbox = true;
-    this.blocks = new BlockWorld({ parent: g.scene, tier: g.opts.tier as 0 | 1 | 2 | 3, terrain: { density: (x: number, y: number, z: number) => g.world.vox.dens(x, y, z) } });
+    const cub = g.world.cub;
+    this.blocks = new BlockWorld({ parent: g.scene, tier: g.opts.tier as 0 | 1 | 2 | 3, terrain: cub ? null : { density: (x: number, y: number, z: number) => g.world.vox.dens(x, y, z) } });
+    if (cub) {
+      // mundo de blocos: o terreno natural mora no mesmo BlockWorld das construções
+      cub.attach(this.blocks);
+      cub.setHook = (x, y, z, num) => this.setBlock(x, y, z, num, 0);
+      cub.onRestored = (ch) => this.circ.scan(ch);
+    }
+    // circuitos de Faísca, pistões e elevador (blocos com lógica)
+    this.circ = new Circuits(this.blocks, {
+      player: () => ({ x: g.px, y: g.py, z: g.pz }),
+      movePlayer: (dx, dy, dz) => {
+        g.px += dx;
+        g.py += dy;
+        g.pz += dz;
+      },
+      blocked: cub ? undefined : (x, y, z) => g.world.vox.dens(x + 0.5, y + 0.5, z + 0.5) > 0.3,
+      sound: (k) => (k === 'push' || k === 'lift' ? audio.tick(1) : audio.click()),
+    });
+    {
+      const st = this.blocks.store;
+      const prev = st.onSet;
+      st.onSet = (x, y, z, num, meta, c, i) => {
+        prev?.(x, y, z, num, meta, c, i);
+        this.circ.note(x, y, z, num, meta);
+      };
+    }
+    if (cub) cub.prime(g.px, g.pz, 2);
     // itens dos blocos (os que o catálogo ainda não tem)
     for (const b of BLOCKS) {
       if (!b.num || ITEM.has(b.item)) continue;
       const id = b.item;
-      this.registerItem({ id, name: b.name, cat: 'const', stack: b.stack || 64, ic: { s: 'rock', c: '#a8a4b0' }, iconUrl: () => blockIconURL(blockForItem(id)?.id ?? id, 64) });
+      this.registerItem({ id, name: b.name, cat: CIRCUIT_ITEMS.includes(id) ? 'maq' : 'const', stack: b.stack || 64, ic: { s: 'rock', c: '#a8a4b0' }, iconUrl: () => blockIconURL(blockForItem(id)?.id ?? id, 64) });
     }
     // itens dos bichos (couro, carne, leite…) + receitas de cozinhar
     for (const mi of MOB_ITEMS) {
@@ -229,7 +261,7 @@ export class Sandbox implements MundoAPI {
       g.world.grassDirtyAt(x, z, 1.5);
       this.builds.settle(x + 0.5, z + 0.5, 2.5);
     };
-    g.world.extraFloor = (x, y, z) => {
+    if (!cub) g.world.extraFloor = (x, y, z) => {
       const ix = Math.floor(x);
       const iz = Math.floor(z);
       for (let iy = Math.floor(y); iy > y - 4; iy--) {
@@ -313,6 +345,8 @@ export class Sandbox implements MundoAPI {
         group: VEH_GROUP,
         waterLevel: (x, z) => g.world.waterLevel(x, z),
         heightAt: (x, z) => g.world.heightAt(x, z),
+        solidAt: (x, y, z) => g.world.vox.dens(x, y, z) > 0 || !!g.world.extraSolid?.(x, y, z),
+        floorAt: (x, y, z) => g.world.floorAt(x, y, z),
         dig: (x, y, z, r) => {
           const m = new Map<number, number>();
           g.world.vox.edit(x, y, z, r, -1, 4, m);
@@ -686,6 +720,8 @@ export class Sandbox implements MundoAPI {
     // online: veículo de outro → pede o volante (entra quando o servidor der)
     if (this.net?.veh && !this.net.veh.canDrive(v)) return;
     this.vm.enter(v);
+    this.fx.hideAll();
+    this.resetBreak();
     g.stowBody();
     // um analógico só: o HUD de dirigir traz o dele; o de andar some (e para de ouvir toques)
     g.hud.setControls(false);
@@ -875,9 +911,12 @@ export class Sandbox implements MundoAPI {
       this.grav = 0.15;
       this.blocks.tickGravity();
     }
+    // máquinas: só quem manda no mundo simula (o resto recebe os blocos prontos)
+    if (!this.net || this.net.isHost) this.circ.tick(dt);
     const dark = Math.max(1 - g.dayLight, g.under);
     this.builds.update(dt, g.px, g.py, g.pz, Math.min(1, dark * 1.3));
-    if (g.driving < 0 && !this.carts.riding) this.aim(dt);
+    // dirigindo um veículo montado: sem mira de bloco (o contorno/fantasma ficava solto ao lado do carro)
+    if (g.driving < 0 && !this.carts.riding && !this.vm.driving) this.aim(dt);
     else {
       this.hideGhost();
       this.actBtn.classList.add('hide');
@@ -1194,7 +1233,7 @@ export class Sandbox implements MundoAPI {
     }
     const rot = (Math.round(-g.yaw / (Math.PI / 2)) + 8) & 3;
     this.setBlock(x, y, z, def.num, rot);
-    this.supportBlock(x, y, z, tg);
+    if (!g.world.cub) this.supportBlock(x, y, z, tg);
     if (this.mode !== 'criativo') this.inv.useHeld();
     g.swing = 1;
     tap('light');
@@ -1269,6 +1308,13 @@ export class Sandbox implements MundoAPI {
       g.hud.hitMark();
       return;
     }
+    // 2b) alavanca/botão na mira: liga (mesmo com bloco na mão)
+    if (this.tgt?.kind === 'block' && !this.aimMob && this.circ.use(this.tgt.x, this.tgt.y, this.tgt.z)) {
+      this.useCd = 0.2;
+      g.swing = 1;
+      tap('light');
+      return;
+    }
     // 3) bloco na mão: coloca na face mirada
     if (bplace) {
       if (this.placeBlock(bplace)) this.useCd = 0.12;
@@ -1333,6 +1379,10 @@ export class Sandbox implements MundoAPI {
     if (this.brk.key !== key) {
       this.brk.key = key;
       this.brk.t = 0;
+      // a marca nasce onde a mira estava ao começar e fica PRESA ali até quebrar ou trocar de alvo
+      // (antes seguia o ponto da mira a cada quadro e "dançava" quando o jogador andava)
+      _brkP.set(tg.hx, tg.hy, tg.hz);
+      _brkN.copy(tg.n);
       let need: number | null;
       if (tg.kind === 'block') {
         const kind = it?.tool;
@@ -1354,7 +1404,7 @@ export class Sandbox implements MundoAPI {
     g.swing = Math.max(g.swing, 0.35 + 0.65 * Math.abs(Math.sin(this.brk.t * 9)));
     const k = Math.min(1, this.brk.t / this.brk.need);
     if (tg.kind === 'block') this.fx.crackBlock(tg.x, tg.y, tg.z, k);
-    else this.fx.crackSurface(tg.hx, tg.hy, tg.hz, tg.n, k);
+    else this.fx.crackSurface(_brkP.x, _brkP.y, _brkP.z, _brkN, k);
     if (this.holdCd <= 0) {
       this.holdCd = 0.22;
       audio.tick(0);
@@ -1824,7 +1874,8 @@ export class Sandbox implements MundoAPI {
     if (bp.trailer) this.vm.spawn(bp.trailer, x + Math.sin(yaw) * 5, z + Math.cos(yaw) * 5, yaw);
     if (this.mode !== 'criativo') this.inv.useHeld();
     this.burst(30, x, g.py + 1, z, '#ffd34a', 6);
-    this.toast(t('mundo.vehReady', '{v} montado!', { v: bp.name() }), 'good');
+    this.toast(t('mundo.vehReady2', '{v} montado! Chegue perto e toque em "Dirigir"', { v: bp.name() }), 'good');
+    if (v.fuel <= 0) v.refuel('carvao', 3);
     audio.cash();
   }
   /** veículo inicial (depois da queda da nave) */
@@ -1982,12 +2033,20 @@ export class Sandbox implements MundoAPI {
 
   private encodeBlocks(): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const [k, c] of this.blocks.store.chunks) {
-      const b = BlockStore.encode(c);
-      if (!b) continue;
+    const put = (k: string, b: Uint8Array) => {
       let s = '';
       for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
       out[k] = btoa(s);
+    };
+    const cub = this.g.world.cub;
+    if (cub) {
+      // mundo de blocos: só os pedaços mexidos (o terreno natural é gerado de novo pela semente)
+      cub.encode(put);
+      return out;
+    }
+    for (const [k, c] of this.blocks.store.chunks) {
+      const b = BlockStore.encode(c);
+      if (b) put(k, b);
     }
     return out;
   }
@@ -1999,7 +2058,13 @@ export class Sandbox implements MundoAPI {
         const s = atob(o[k]);
         const b = new Uint8Array(s.length);
         for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+        if (this.g.world.cub) {
+          this.g.world.cub.restore(p[0], p[1], p[2], b);
+          continue;
+        }
         this.blocks.loadChunk(p[0], p[1], p[2], b);
+        const lc = this.blocks.store.chunk(p[0], p[1], p[2]);
+        if (lc) this.circ.scan(lc);
         // blocos vindos do save (vidro, pisos): a grama embaixo é refeita
         this.g.world.grassDirtyAt((p[0] + 0.5) * BLOCK_CHUNK, (p[2] + 0.5) * BLOCK_CHUNK, BLOCK_CHUNK * 0.5 + 1);
       } catch {

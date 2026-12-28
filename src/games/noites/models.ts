@@ -633,6 +633,9 @@ export function itemGeo(id: string): THREE.BufferGeometry {
     case 'sap':
       b.add(G.sph, '#ffb02e', 0, 0.12, 0, 0.24, 0.26, 0.24).add(G.cone, '#ffb02e', 0, 0.3, 0, 0.12, 0.14, 0.12);
       break;
+    case 'meat':
+      b.add(G.sph, '#e8584a', 0.05, 0.13, 0, 0.36, 0.26, 0.3).add(G.sph, '#ff9a8a', 0.1, 0.2, 0.02, 0.18, 0.1, 0.16).add(G.cyl, '#fff6e0', -0.2, 0.12, 0, 0.07, 0.26, 0.07, 0, 0, Math.PI / 2).add(G.sph, '#fff6e0', -0.34, 0.12, 0, 0.13, 0.13, 0.13);
+      break;
     case 'seed':
       b.add(G.sph, '#c89a5a', 0, 0.08, 0, 0.16, 0.2, 0.16).add(G.sph, '#c89a5a', 0.1, 0.07, 0.06, 0.14, 0.16, 0.14).add(G.sph, '#6ac04a', 0.03, 0.2, 0, 0.1, 0.03, 0.06);
       break;

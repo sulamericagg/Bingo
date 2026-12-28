@@ -112,6 +112,8 @@ export function parseWorld(o: any): WorldSave {
     d.solo = o.solo === true;
     if (o.sb && typeof o.sb === 'object') d.sb = o.sb;
     d.vehPlaced = o.vehPlaced === true;
+    // destroços da naveta (marco do começo): antes sumiam ao recarregar porque este campo não era lido
+    if (Array.isArray(o.wreck) && o.wreck.length === 4) d.wreck = o.wreck.map((x: unknown) => num(x, 0)) as [number, number, number, number];
     if (o.gen && typeof o.gen === 'object') d.gen = o.gen;
   } catch {
     /* corrompido: recomeça */

@@ -70,7 +70,19 @@ export class ChaseCam {
     // colisão: terreno ao longo do segmento
     let k = 1;
     const hAt = this.host.heightAt;
-    if (hAt) {
+    const solid = this.host.solidAt;
+    const floor = this.host.floorAt;
+    if (solid) {
+      // chão DE VERDADE no caminho (não a altura da superfície): dentro de cova, caverna ou sob telhado a
+      // câmera não é mais jogada para cima da superfície a cada quadro (era o "pisca-pisca" ao dirigir)
+      for (let i = 2; i <= 8; i++) {
+        const s = i / 8;
+        if (solid(_t.x + (_d.x - _t.x) * s, _t.y + (_d.y - _t.y) * s - 0.3, _t.z + (_d.z - _t.z) * s)) {
+          k = Math.min(k, Math.max(0.25, s - 0.16));
+          break;
+        }
+      }
+    } else if (hAt) {
       for (let i = 1; i <= 6; i++) {
         const s = i / 6;
         const x = _t.x + (_d.x - _t.x) * s;
@@ -95,7 +107,8 @@ export class ChaseCam {
     const want = k;
     this.dist = this.first ? want : want < this.dist ? want : this.dist + (want - this.dist) * (1 - Math.exp(-dt * 1.5));
     _d.set(_t.x + (_d.x - _t.x) * this.dist, _t.y + (_d.y - _t.y) * this.dist, _t.z + (_d.z - _t.z) * this.dist);
-    if (hAt) _d.y = Math.max(_d.y, hAt(_d.x, _d.z) + 0.5);
+    if (floor) _d.y = Math.max(_d.y, floor(_d.x, _d.y + 0.8, _d.z) + 0.5);
+    else if (hAt) _d.y = Math.max(_d.y, hAt(_d.x, _d.z) + 0.5);
     if (this.first) {
       this.pos.copy(_d);
       this.look.copy(_t);

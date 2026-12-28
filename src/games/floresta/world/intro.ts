@@ -287,7 +287,9 @@ export function playIntro(g: WorldGame): void {
     if (boomed) return;
     boomed = true;
     // cratera, sem proteção ainda (o marco é registrado logo depois)
-    W.vox.edit(cx, gy - 0.9, cz, 3.2, -1, 3, new Map());
+    // (mundo de blocos: cova rasa de 1–2 blocos; no terreno suave, a cratera redonda de antes)
+    if (W.cub) W.vox.edit(cx, gy + 0.6, cz, 2.4, -1, 3, new Map());
+    else W.vox.edit(cx, gy - 0.9, cz, 3.2, -1, 3, new Map());
     W.grassDirtyAt(cx, cz, 6);
     ship.visible = false;
     ball.visible = ring.visible = true;

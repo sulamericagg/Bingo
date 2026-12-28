@@ -10,6 +10,7 @@
  * Nada é gravado no storage: o estado da sala vive na memória enquanto houver conexões.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { helloOk } from './account-api';
 import { CATALOG_SKINS } from '../shared/catalog';
 import {
   botName,
@@ -88,13 +89,14 @@ export class RaceRoom extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     server.accept();
-    this.onSocket(server);
+    this.onSocket(server, url.searchParams.get('vp'));
     return new Response(null, { status: 101, webSocket: client });
   }
 
   /* ---------------- conexões ---------------- */
 
-  private onSocket(ws: WebSocket): void {
+  private onSocket(ws: WebSocket, vp: string | null): void {
+    let joining = false;
     let me: Slot | null = null;
     const hello = setTimeout(() => {
       if (!me) this.close(ws, 'no_hello');
@@ -107,9 +109,16 @@ export class RaceRoom extends DurableObject<Env> {
         return;
       }
       if (!me) {
-        if (msg.type !== 'hello') return;
+        if (msg.type !== 'hello' || joining) return;
+        joining = true;
         clearTimeout(hello);
-        me = this.join(ws, msg);
+        // id de outra conta sem prova: corre como visitante (sem id), não derruba o dono
+        const h = msg;
+        void helloOk(this.env, vp, String(h.id ?? ''))
+          .catch(() => false)
+          .then((ok) => {
+            if (ws.readyState === WebSocket.READY_STATE_OPEN) me = this.join(ws, ok ? h : { ...h, id: '' });
+          });
         return;
       }
       if (msg.type === 'state') this.onState(me, msg);
