@@ -15,6 +15,7 @@ import type { Tier } from '../../core/quality';
 import { CAT, CATS, demand, money, PRODUCTS, PROD, seasonAt, unlocked, type CatId, type Product } from './catalog';
 import { capOf, FIX_DOOR, FIX_WALLS, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SIGNS, SLOT_W, STAFF, STAFF_NAMES, TABLET_UP, xpNeed, type FurnDef, type FurnKind, type Goal, type StaffKind } from './data';
 import { Engine } from './engine';
+import type { WallHit } from './pele';
 import { displayItems } from './moveis2';
 import { buildFurniture, type FurnModel } from './furniture';
 import { Hud } from './hud';
@@ -125,7 +126,7 @@ export interface ShopOpts {
   net?: ShopNet | null;
 }
 export type RenovAct = 'walls' | 'window' | 'door' | 'paint' | 'floor' | 'sign' | 'light' | 'grow' | 'own';
-type ActO = 'order' | 'renov' | 'hit' | 'sec' | 'hire' | 'fire' | 'lic' | 'tab' | 'price' | 'auto' | 'open' | 'place' | 'move' | 'mop';
+type ActO = 'order' | 'renov' | 'hit' | 'sec' | 'hire' | 'fire' | 'lic' | 'tab' | 'price' | 'auto' | 'open' | 'place' | 'move' | 'mop' | 'wipe';
 
 export class Shop implements TabletHost {
   readonly e: Engine;
@@ -156,7 +157,7 @@ export class Shop implements TabletHost {
   private useRep = 0;
   private tool = 0; // 0 mãos/caixa · 1 esfregão
   private mopT = 0;
-  private aimInfo: { kind: string; f?: Furn; si?: number; l?: Loose; d?: { x: number; z: number }; cu?: Cust } | null = null;
+  private aimInfo: { kind: string; f?: Furn; si?: number; l?: Loose; d?: { x: number; z: number }; w?: WallHit; cu?: Cust } | null = null;
   day = { rev: 0, cost: 0, cust: 0, happy: 0, sold: 0, cash: 0, card: 0, stolen: 0, caught: 0, robbed: 0 };
   readonly sec: Security;
   readonly office: Office;
@@ -238,6 +239,9 @@ export class Shop implements TabletHost {
     e.scene.add(this.bin);
     this.store.onRebuilt = () => this.rebuildColliders();
     this.store.apply(this.s.renov);
+    e.pele = this.store.pele;
+    e.pele.watch(() => e.dirt);
+    if (this.s.sk && !this.s.renov.walls) e.pele.decode(this.s.sk);
     // móveis salvos
     for (const f of this.s.furn) this.addFurn(f, false);
     // caixas salvas e sacos de lixo
@@ -516,6 +520,7 @@ export class Shop implements TabletHost {
       r.sz++;
       r.hits = 0;
     } else if (action === 'own') r.own = true;
+    this.store.waveFrom.set(this.e.fp.x, 1.4, this.e.fp.z);
     this.store.apply(r);
     sfx.play('sparkle');
     this.hud.flash();
@@ -1373,7 +1378,15 @@ export class Shop implements TabletHost {
         hint = t('pink.h.clean', 'Segure para limpar');
         hicon = 'mop';
         use = ['mop', t('pink.u.clean', 'Limpar'), true];
-      } else use = ['mop', t('pink.u.clean', 'Limpar'), false];
+      } else {
+        const w = this.store.pele.aim(ray);
+        if (w) {
+          info = { kind: 'mop', w };
+          hint = t('pink.h.clean', 'Segure para limpar');
+          hicon = 'mop';
+        }
+        use = ['mop', t('pink.u.clean', 'Limpar'), !!w];
+      }
     } else {
       // 2) vaga de produto (repor / tirar)
       let best: { f: Furn; si: number; d: number } | null = null;
@@ -1704,9 +1717,9 @@ export class Shop implements TabletHost {
     o.k = inside ? 1 : 0;
     // perfumaria: luz quente; mercado: luz mais branca e fria
     o.color.set(lv === 0 ? '#ffe0b0' : gro ? '#f2f7ff' : lv === 1 ? '#fff3ea' : '#ffe9d4');
-    o.ground.set(gro ? '#b9bfc0' : '#cdb0ac');
-    o.hemi = 0.5 + lv * 0.1;
-    o.lamp = 0.75 + lv * 0.18;
+    o.ground.set(gro ? '#cfd3d2' : '#e2ccc4');
+    o.hemi = 0.72 + lv * 0.16;
+    o.lamp = 0.7 + lv * 0.14;
     o.power = this.power.on ? 1 : 0.26;
     e.r.toneMappingExposure = this.power.on ? 0.95 : 0.7;
   }
@@ -2751,12 +2764,32 @@ export class Shop implements TabletHost {
     }
   }
 
+  /** passa o pano na parede: limpa onde a mão passou, escorre e seca (pele.ts) */
+  private scrubWall(w: WallHit, dt: number): void {
+    const P = this.store.pele;
+    P.scrub(w.p, w.n, dt);
+    this.mopT += dt;
+    if (this.mopT > 0.45) {
+      this.mopT = 0;
+      sfx.play('mop');
+      this.e.fpc.kick(0.18);
+      if (this.guest) this.wipes.push([r2(w.p.x), r2(w.p.y), r2(w.p.z)]);
+      if (P.finish(w.id, w.p)) {
+        sfx.play('sparkle');
+        this.addXp(8);
+        this.hud.flash();
+      }
+    }
+  }
+  private wipes: [number, number, number][] = [];
+  private lastSk = -1;
+
   /* =============================== pontuações =============================== */
   private computeScores(): void {
     const s = this.s;
     const r = s.renov;
     let b = 8;
-    b += r.walls ? 18 : 0;
+    b += r.walls ? 18 : 9 * (1 - this.store.pele.wallDirt(['L', 'R', 'B']));
     b += r.window ? 8 : 0;
     b += r.door ? 4 : 0;
     b += FLOORS.find((f) => f.id === r.floor)?.beauty ?? 0;
@@ -2826,7 +2859,8 @@ export class Shop implements TabletHost {
       this.aimUpdate();
       if (this.useHeld) {
         const a = this.aimInfo;
-        if (a?.kind === 'mop' && a.d) {
+        if (a?.kind === 'mop' && a.w) this.scrubWall(a.w, dt);
+        else if (a?.kind === 'mop' && a.d) {
           this.mopT += dt;
           e.cleanAt(a.d.x, a.d.z, dt * 1.6);
           if (this.guest) {
@@ -3045,6 +3079,7 @@ export class Shop implements TabletHost {
         this.lastMt = '';
         this.netT.sync = 1;
         this.netT.dirt = 1;
+        this.lastSk = -1;
       } else if (ev.t === 'want') this.sendInit(from);
       else if (ev.t === 'act') this.doAct(from, ev);
       return;
@@ -3130,6 +3165,12 @@ export class Shop implements TabletHost {
         if (Number.isFinite(x + z + am)) this.e.cleanAt(x, z, Math.min(2, Math.max(0, am)));
         break;
       }
+      case 'wipe':
+        for (let i = 0; i + 2 < a.length && i < 24; i += 3) {
+          const p = new THREE.Vector3(num(a[i]), num(a[i + 1]), num(a[i + 2]));
+          if (Number.isFinite(p.x + p.y + p.z)) this.store.pele.scrub(p, null, 0.4);
+        }
+        break;
     }
   }
   private applySt(ev: NetEvent): void {
@@ -3153,6 +3194,7 @@ export class Shop implements TabletHost {
     const ph = String(ev.ph) as Shop['phase'];
     if (['prep', 'open', 'closing', 'summary'].includes(ph) && ph !== this.phase) this.guestPhase(ph, num(ev.cn, 5));
     if (Array.isArray(ev.w)) this.ghosts?.sync(ev.w as GhostRow[]);
+    if (typeof ev.sk === 'string' && ev.sk.length < 12000 && !(this.aimInfo?.kind === 'mop' && this.useHeld)) this.store.pele.decode(ev.sk);
     if (Array.isArray(ev.dt)) this.e.syncDirt(ev.dt as [number, number, number, number][]);
     this.updateHudStatic(s.money > before + 0.5);
   }
@@ -3267,6 +3309,9 @@ export class Shop implements TabletHost {
         T.st = 0;
         net.send({ t: 'act', o: 'mop', a: [r2(m.x), r2(m.z), r2(m.a)] });
         this.mopAcc = null;
+      } else if (this.wipes.length && T.st >= 0.25) {
+        T.st = 0;
+        net.send({ t: 'act', o: 'wipe', a: this.wipes.splice(0, 8).flat() });
       }
       return;
     }
@@ -3285,6 +3330,11 @@ export class Shop implements TabletHost {
       T.dirt += 0.2;
       if (T.dirt >= 1) {
         T.dirt = 0;
+        const sk = this.store.pele.wallRev;
+        if (sk !== this.lastSk && !s.renov.walls) {
+          this.lastSk = sk;
+          msg.sk = this.store.pele.encode(0.5);
+        }
         msg.dt = e.dirt.slice(0, 80).map((d) => [r2(d.x), r2(d.z), r2(d.a), DIRT_K.indexOf(d.k)]);
       }
       net.send(msg);
@@ -3334,6 +3384,7 @@ export class Shop implements TabletHost {
     for (const l of this.e.phys.items) if (l.data.bag) s.bags.push({ k: l.data.bag as 'cash' | 'change', v: l.data.v as number, x: l.body.position.x, z: l.body.position.z });
     if (c?.data.bag) s.bags.push({ k: c.data.bag as 'cash' | 'change', v: c.data.v as number, x: this.e.fp.x, z: this.e.fp.z });
     if (c?.kind === 'trash') s.trash.push({ x: this.e.fp.x, z: this.e.fp.z });
+    s.sk = s.renov.walls ? undefined : this.store.pele.encode();
     s.dirt = this.e.dirt.map((d) => ({ x: d.x, z: d.z, a: d.a, k: d.k }));
     // pedidos ainda não entregues viram caixas na próxima vez
     const [bx, bz] = this.backSpot();

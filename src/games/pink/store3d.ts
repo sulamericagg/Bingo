@@ -9,6 +9,8 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { FpBox } from '../../3d/fpkit';
+import type { ChartDef } from '../../3d/surface';
+import { around, Pele } from './pele';
 import { fitLogo, isGrocery, PINK } from './brand';
 import { PAINTS, type FloorId, type SignId } from './data';
 import type { Kit } from './mats';
@@ -58,6 +60,10 @@ function diffRect(S: Stage, O: Stage): { x0: number; x1: number; z0: number; z1:
 }
 
 const T = 0.2; // espessura das paredes
+/** tinta velha que aparece quando se lava a parede antes da reforma */
+const OLD_PAINT = '#f6efdf';
+/** tom do encardido por cima do reboco */
+const GRIME = '#b3a692';
 /** portaria do prédio onde o dono mora */
 export const APT_DOOR = { x: 10.6, z: 0 };
 
@@ -345,7 +351,14 @@ export class Store3D {
   private signFlip = 0;
   signOpen = false;
 
+  /** sujeira contínua do prédio (paredes, fachada e chão) */
+  readonly pele: Pele;
+  /** de onde a onda de limpeza/pintura nasce (o dono, na hora da reforma) */
+  readonly waveFrom = new THREE.Vector3(0, 1.4, -2);
+  private wasR: Renov | null = null;
+
   constructor(private kit: Kit) {
+    this.pele = new Pele(kit);
     this.root.add(this.outside, this.shell, this.facade, this.signG, this.lightsG, this.floorG);
     this.buildOutside();
   }
@@ -359,7 +372,10 @@ export class Store3D {
       return;
     }
     this.lastKey = key;
+    this.wasR = this.first ? null : this.r;
+    this.first = false;
     this.r = { ...r };
+    this.layPele();
     for (const g of [this.shell, this.facade, this.signG, this.lightsG, this.floorG]) {
       for (const c of [...g.children]) {
         c.removeFromParent();
@@ -375,7 +391,50 @@ export class Store3D {
     this.buildSign();
     this.buildLights();
     this.buildFloor();
+    for (const g of [this.shell, this.facade, this.floorG]) this.pele.bind(g);
+    this.wave();
     this.onRebuilt?.();
+  }
+  private first = true;
+  /** quanto cada ponto deve estar sujo por natureza: antes da reforma tudo; depois só as lojas vizinhas */
+  private natural = (p: THREE.Vector3, id: string): number => {
+    if (id === 'P') return 0;
+    if (!this.r.walls) return 1;
+    return id === 'F' ? 1 - around(p.x, p.y, this.front.x0 - 0.35, this.front.x1 + 0.35) : 0;
+  };
+  static readonly WALLS = ['L', 'R', 'B', 'N', 'K'];
+  /** recortes da máscara: esquerda, direita, fundo, frente por dentro, costas da divisória, fachada e chão */
+  private layPele(): void {
+    const O = stageOf(this.r);
+    const S = ownedStage(this.r);
+    const zE = O.stock ? LAY.zBack : O.zB;
+    const W = O.x1 - O.x0;
+    const H = LAY.H;
+    this.front = { x0: O.x0, x1: O.x1 };
+    const defs: ChartDef[] = [
+      { id: 'L', o: [O.x0 + 0.02, 0, 0], u: [0, 0, -1], v: [0, 1, 0], w: -zE, h: H },
+      { id: 'R', o: [O.x1 - 0.02, 0, zE], u: [0, 0, 1], v: [0, 1, 0], w: -zE, h: H },
+      { id: 'B', o: [O.x0, 0, O.zB + 0.01], u: [1, 0, 0], v: [0, 1, 0], w: W, h: H, slack: 0.14 },
+      { id: 'N', o: [O.x1, 0, -T / 2 - 0.02], u: [-1, 0, 0], v: [0, 1, 0], w: W, h: H, slack: 0.06 },
+      { id: 'F', o: [-9.2, 0, T / 2], u: [1, 0, 0], v: [0, 1, 0], w: 18.4, h: 6 },
+      { id: 'P', o: [O.x0, 0, zE], u: [0, 0, 1], v: [1, 0, 0], w: -zE, h: W, slack: 0.05 },
+    ];
+    if (S.stock) defs.push({ id: 'K', o: [O.x1, 0, O.zB - T], u: [-1, 0, 0], v: [0, 1, 0], w: W, h: H, slack: 0.06 });
+    this.pele.layout(defs, [...Store3D.WALLS, 'F'], this.natural);
+  }
+  /** reforma: a pintura nova avança pela parede a partir de quem comprou, sem trocar o bloco inteiro */
+  private wave(): void {
+    const r = this.r;
+    const old = this.wasR;
+    const m = this.pele.mask;
+    const ids = [...Store3D.WALLS, 'F'];
+    if (!old) {
+      m.paint(2, this.natural, ids);
+      return;
+    }
+    if (r.walls === old.walls && r.paint === old.paint && r.op === old.op) return;
+    if (r.walls && old.walls && r.paint !== old.paint) m.paint(2, () => 1, Store3D.WALLS);
+    for (const ch of [0, 2] as const) m.settle(ch, this.natural, this.waveFrom, 3, { ids });
   }
 
   private wall(b: Builder, mat: THREE.Material, x0: number, z0: number, x1: number, z1: number, y0 = 0, y1 = LAY.H, collide = true): void {
@@ -421,8 +480,11 @@ export class Store3D {
     const r = this.r;
     const b = new Builder();
     const paint = PAINTS.find((p) => p.id === r.paint)?.c ?? '#f6f4f2';
-    this.wallMat = r.walls ? k.surf('wallPaint', 'plaster', { color: paint, rough: 1, envK: 0.35 }) : k.surf('wallDirty', 'plasterDirty', { rough: 1, envK: 0.2 });
-    if (r.walls) this.wallMat.color.set(paint);
+    // um material só: a pintura por baixo e o encardido por cima, misturados pela máscara
+    this.wallMat = k.surf('wallPaint', 'plaster', { color: r.walls ? paint : OLD_PAINT, rough: 1, envK: 0.35 });
+    const ph = this.pele.wall(this.wallMat, OLD_PAINT, GRIME);
+    const pc = new THREE.Color(r.walls ? paint : OLD_PAINT);
+    if (!this.wallMat.color.equals(pc)) ph.recolor(pc);
     const brick = k.surf('brickIn', 'brick', { rough: 1, envK: 0.2 });
     const con = k.surf('concreteWall', 'concrete', { rough: 1, color: '#d8d4cf' });
     const S = ownedStage(r);
@@ -437,7 +499,7 @@ export class Store3D {
     this.wall(b, brick, x1 + T / 2, zEnd, x1 + T / 2, 0);
     if (!S.stock) this.wall(b, brick, x0 - T, S.zB - T / 2, x1 + T, S.zB - T / 2);
     // camada pintada por dentro do salão aberto (menos onde está a parede quebrável)
-    const inner = (xa: number, za: number, xb: number, zb: number) => b.addW(new THREE.BoxGeometry(Math.max(0.02, Math.abs(xb - xa)), H, Math.max(0.02, Math.abs(zb - za))), this.wallMat, (xa + xb) / 2, H / 2, (za + zb) / 2);
+    const inner = (xa: number, za: number, xb: number, zb: number) => b.addW(new THREE.BoxGeometry(Math.max(0.02, Math.abs(xb - xa)), H + 0.04, Math.max(0.02, Math.abs(zb - za))), this.wallMat, (xa + xb) / 2, H / 2, (za + zb) / 2);
     const pw = P?.wall ?? null;
     const isP = (xa: number, za: number, xb: number, zb: number) => !!pw && Math.abs(pw.x0 - xa) < 0.01 && Math.abs(pw.x1 - xb) < 0.01 && Math.abs(pw.z0 - za) < 0.01 && Math.abs(pw.z1 - zb) < 0.01;
     if (!isP(O.x0, O.zB, O.x0, 0)) inner(O.x0 + 0.01, O.zB, O.x0 + 0.01, 0);
@@ -548,6 +610,7 @@ export class Store3D {
     const skirt = k.plain('skirt', '#ffffff', 0.35);
     b.add(new THREE.BoxGeometry(0.02, 0.1, -O.zB), skirt, O.x0 + 0.03, 0.05, O.zB / 2);
     b.add(new THREE.BoxGeometry(0.02, 0.1, -O.zB), skirt, O.x1 - 0.03, 0.05, O.zB / 2);
+    for (const [xa, xb] of S.stock ? [[O.x0, p0 - 0.04], [p1 + 0.04, O.x1]] : [[O.x0, O.x1]]) if (xb - xa > 0.05) b.add(new THREE.BoxGeometry(xb - xa, 0.1, 0.02), skirt, (xa + xb) / 2, 0.05, O.zB + 0.03);
     // teto
     const ceil = k.surf('ceiling', 'ceiling', { rough: 1, envK: 0.2 });
     ceil.emissive.set('#ffffff');
@@ -621,8 +684,11 @@ export class Store3D {
     const k = this.kit;
     const r = this.r;
     const b = new Builder();
-    const ext = k.surf('facadeExt' + (r.walls ? 1 : 0), r.walls ? 'plaster' : 'plasterDirty', { color: r.walls ? (isGrocery() ? '#f3f3df' : '#fbeef3') : '#e2dcd6', rough: 1, envK: 0.3 });
-    const extOld = k.surf('facadeExt0', 'plasterDirty', { color: '#e2dcd6', rough: 1, envK: 0.3 });
+    // o prédio inteiro é uma parede só; a máscara diz onde está pintado e onde está encardido (sem corte entre as lojas)
+    const extC = isGrocery() ? '#f3f3df' : '#fbeef3';
+    const ext = k.surf('facadeExt', 'plaster', { color: extC, rough: 1, envK: 0.3 });
+    const extOld = ext;
+    this.pele.wall(ext, '#d9cfbf', '#c6bcae');
     const metal = k.plain('frameMetal' + (r.window ? 1 : 0), r.window ? '#2c2a30' : '#5a5650', r.window ? 0.35 : 0.8, 0.6);
     const top = 5.2;
     const D = LAY.door;
@@ -631,7 +697,6 @@ export class Store3D {
     // parte da frente que é da loja (no bloco principal −5..5)
     const fx0 = Math.max(-5, O.x0);
     const fx1 = Math.min(5, O.x1);
-    this.front = { x0: O.x0, x1: O.x1 };
     const shutterM = k.surf('shutterFront', 'shutter', { rough: 1, envK: 0.6, metal: 0.5 });
     /** sala fechada (não é da loja): porta de aço + "aluga-se" */
     const closedUnit = (xa: number, xb: number) => {
@@ -725,6 +790,22 @@ export class Store3D {
       this.facade.add(this.doorL, this.doorR);
       // plaquinha ABERTO/FECHADO pendurada no vidro da porta (vira)
       this.buildDoorSign(D + 0.45, 0.12, true);
+    }
+    // por dentro, a frente também é pintada (antes aparecia o reboco da rua e um degrau no canto)
+    {
+      const z = -T / 2 - 0.01;
+      const fill = (xa: number, xb: number, y0: number, y1: number) => xb - xa > 0.02 && b.addW(new THREE.BoxGeometry(xb - xa, y1 - y0, 0.02), this.wallMat, (xa + xb) / 2, (y0 + y1) / 2, z);
+      fill(O.x0, O.x1, 2.8, LAY.H + 0.02);
+      const open: [number, number, number][] = garage ? [[lx0, lx1, 0]] : [[lx0, -D - 0.1, 0.45], [-D, D, 0], [D + 0.1, lx1, 0.45]];
+      if (O.x0 <= -9) open.unshift([-8.8, -5.2, 0.45]);
+      if (O.x1 >= 9) open.push([5.2, 8.8, 0.45]);
+      let x = O.x0;
+      for (const [xa, xb, sill] of open) {
+        fill(x, xa, -0.02, 2.8);
+        if (sill) fill(xa, xb, -0.02, sill);
+        x = xb;
+      }
+      fill(x, O.x1, -0.02, 2.8);
     }
     // toldo listrado sobre a frente da loja
     const aw = Math.min(9.6, lx1 - lx0 + 0.2);
@@ -841,7 +922,7 @@ export class Store3D {
     b.add(rbox(18.7, 0.16, 0.62, 0.03, 1), mol, 0, top + 0.02, 0.26);
     b.add(rbox(18.5, 0.12, 0.44, 0.03, 1), mol, 0, top - 0.12, 0.2);
     for (let i = 0; i < 42; i++) b.add(new THREE.BoxGeometry(0.17, 0.13, 0.2), mol, -9 + i * 0.439, top - 0.24, 0.2);
-    b.addW(new THREE.BoxGeometry(18.4, 0.7, 0.26), r.walls ? ext : extOld, 0, top + 0.4, 0);
+    b.addW(new THREE.BoxGeometry(18.4, 0.7, 0.26), ext, 0, top + 0.4, 0);
     b.add(rbox(18.6, 0.09, 0.4, 0.02, 1), mol, 0, top + 0.78, 0);
     this.facade.add(b.build({ receive: true, shadow: k.tier >= 3 }));
   }
@@ -1101,8 +1182,12 @@ export class Store3D {
       g.rotateX(-Math.PI / 2);
       b.addW(g, mat, (x0 + x1) / 2, y, (z0 + z1) / 2);
     };
-    rect(O.x0, O.x1, O.zB, 0, m);
     const con = k.surf('floor-concrete', 'concrete', { rough: 1, envK: 0.5, normalK: 0.8 });
+    this.pele.floor(m);
+    this.pele.floor(con);
+    rect(O.x0, O.x1, O.zB, 0, m);
+    // soleira de alumínio entre o piso da loja e o cimento do estoque
+    if (O.stock) b.add(rbox(LAY.part[1] - LAY.part[0], 0.012, 0.14, 0.004, 1), k.plain('soleira', '#c9c6c2', 0.35, 0.9), (LAY.part[0] + LAY.part[1]) / 2, 0.004, O.zB - T / 2);
     if (O.stock) rect(O.x0, O.x1, LAY.zBack, O.zB, con);
     const nr = diffRect(S, O);
     if (nr) rect(nr.x0, nr.x1, nr.z0, nr.z1, k.surf('floor-concreteBroken', 'concreteBroken', { rough: 1, envK: 0.5, normalK: 1.4 }), -0.002);
@@ -1161,6 +1246,7 @@ export class Store3D {
   }
 
   dispose(): void {
+    this.pele.dispose();
     disposeGroupGeo(this.root);
     this.crackTex?.dispose();
     this.root.removeFromParent();

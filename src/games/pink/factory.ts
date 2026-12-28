@@ -17,6 +17,8 @@ import { brandCanvas, BRAND_SITE } from './brand';
 import { money, PRODUCTS, PROD, type Product } from './catalog';
 import { FACTORY_UPS, SHAPE_DIM, slotSpecs, TRUCKS, xpNeed, type FactoryUp } from './data';
 import { Engine } from './engine';
+import { Pele, type WallHit } from './pele';
+import { worldNoise } from '../../3d/surface';
 import { buildFurniture } from './furniture';
 import { Hud } from './hud';
 import { ic } from './icons';
@@ -99,6 +101,7 @@ export interface FactoryOpts {
 }
 
 export class Factory {
+  private pele!: Pele;
   readonly e: Engine;
   readonly hud: Hud;
   readonly s: FactorySave;
@@ -116,7 +119,7 @@ export class Factory {
   private truck: { g: THREE.Group; phase: 'dock' | 'away' | 'back'; t: number; loaded: Loose[]; pay: number } | null = null;
   private tool = 0;
   private useHeld = false;
-  private aim: { kind: string; rack?: Rack; l?: Loose; d?: { x: number; z: number } } | null = null;
+  private aim: { kind: string; rack?: Rack; l?: Loose; d?: { x: number; z: number }; w?: WallHit } | null = null;
   private colliders: FpBox[] = [];
   private robots: { w: Walker; st: string; t: number; carry: Product[] }[] = [];
   private conveyor: { mesh: THREE.Group; items: { l: Loose | null; m: THREE.Object3D; k: number; ticketPay: number }[] } | null = null;
@@ -242,7 +245,11 @@ export class Factory {
     this.e = e;
     this.field = new ProductField(e.kit, false);
     e.scene.add(this.field.group);
+    this.pele = new Pele(e.kit);
+    e.pele = this.pele;
+    this.pele.watch(() => e.dirt);
     this.buildHall();
+    if (this.s.sk) this.pele.decode(this.s.sk);
     this.buildRacks();
     this.spawnTruck('dock');
     if (this.has('conveyor')) this.buildConveyor();
@@ -311,6 +318,28 @@ export class Factory {
     const floor = k.surf('fFloor', 'concrete', { rough: 1, envK: 0.8, normalK: 0.6, color: '#d8d4d0' });
     const wall = k.surf('fWall', 'plaster', { rough: 1, envK: 0.4, color: '#f3edf0' });
     const wallLow = k.surf('fWallLow', 'plaster', { color: '#ffd3e6', rough: 1 });
+    // encardido contínuo: sobe do rodapé, pesa nos cantos e perto da doca (dá para lavar com o esfregão)
+    const L = Z1 - Z0;
+    this.pele.layout(
+      [
+        { id: 'B', o: [X0, 0, Z0], u: [1, 0, 0], v: [0, 1, 0], w: X1 - X0, h: H },
+        { id: 'N', o: [X1, 0, Z1], u: [-1, 0, 0], v: [0, 1, 0], w: X1 - X0, h: H },
+        { id: 'L', o: [X0, 0, Z1], u: [0, 0, -1], v: [0, 1, 0], w: L, h: H },
+        { id: 'R', o: [X1, 0, Z0], u: [0, 0, 1], v: [0, 1, 0], w: L, h: H },
+        { id: 'P', o: [3.5 - (X1 - X0 + 14) / 2, 0, (Z0 + Z1) / 2 + 2 - (L + 8) / 2], u: [0, 0, 1], v: [1, 0, 0], w: L + 8, h: X1 - X0 + 14, slack: 0.05 },
+      ],
+      ['B', 'N', 'L', 'R'],
+      (p, id) => {
+        if (id === 'P') return 0;
+        const n = worldNoise(p.x * 0.9, p.y * 0.9, p.z * 0.9) * 0.65 + worldNoise(p.x * 3.1, p.y * 3.1, p.z * 3.1) * 0.35;
+        const cx = id === 'B' || id === 'N' ? Math.min(p.x - X0, X1 - p.x) : Math.min(p.z - Z0, Z1 - p.z);
+        const k = 0.95 - p.y * 0.62 + Math.max(0, 1 - cx / 1.2) * 0.35 + (n - 0.5) * 1.5;
+        return Math.max(0, Math.min(1, k)) * 0.9;
+      },
+    );
+    this.pele.wall(wall, '#f3edf0', '#efe6e2');
+    this.pele.wall(wallLow, '#ffd3e6', '#efe0e0');
+    this.pele.floor(floor);
     b.addW(new THREE.PlaneGeometry(X1 - X0 + 14, Z1 - Z0 + 8).rotateX(-Math.PI / 2), floor, 3.5, 0, (Z0 + Z1) / 2 + 2);
     // faixas amarelas de segurança
     const yel = k.plain('yellow', '#f2c21a', 0.7);
@@ -433,7 +462,9 @@ export class Factory {
       }
       this.colliders.push({ x0: cx - 1.25, z0: Z0, x1: cx + 1.25, z1: Z0 + 1.3 });
     }
-    e.scene.add(b.build({ receive: true }));
+    const hall = b.build({ receive: true });
+    this.pele.bind(hall);
+    e.scene.add(hall);
     e.env.setTime(15.4, 0);
     e.room.k = 1;
     e.room.color.set('#f6f4ff');
@@ -716,6 +747,13 @@ export class Factory {
         info = { kind: 'mop', d: { x: h.x, z: h.z } };
         hint = t('pink.h.clean', 'Segure para limpar');
         hicon = 'mop';
+      } else {
+        const w = this.pele.aim(e.ray);
+        if (w) {
+          info = { kind: 'mop', w };
+          hint = t('pink.h.clean', 'Segure para limpar');
+          hicon = 'mop';
+        }
       }
       use = ['mop', t('pink.u.clean', 'Limpar'), !!info];
     } else {
@@ -1127,7 +1165,14 @@ export class Factory {
     }
     if (!lock) {
       this.aimUpdate();
-      if (this.useHeld && this.aim?.kind === 'mop' && this.aim.d) {
+      if (this.useHeld && this.aim?.kind === 'mop' && this.aim.w) {
+        const w = this.aim.w;
+        this.pele.scrub(w.p, w.n, dt);
+        if (Math.random() < dt * 2.2) {
+          sfx.play('mop');
+          if (this.pele.finish(w.id, w.p)) sfx.play('sparkle');
+        }
+      } else if (this.useHeld && this.aim?.kind === 'mop' && this.aim.d) {
         e.cleanAt(this.aim.d.x, this.aim.d.z, dt * 1.6);
         if (Math.random() < dt * 2.2) sfx.play('mop');
       }
@@ -1225,6 +1270,7 @@ export class Factory {
   }
 
   toSave(): FactorySave {
+    this.s.sk = this.pele.encode();
     this.s.dirt = this.e.dirt.map((d) => ({ x: d.x, z: d.z, a: d.a, k: d.k }));
     return this.s;
   }
@@ -1286,6 +1332,7 @@ export class Factory {
     for (const r of this.robots) r.w.dispose();
     this.hud.dispose();
     this.field.dispose();
+    this.pele.dispose();
     this.e.dispose();
     void this.destroyed;
     music.play('pink');

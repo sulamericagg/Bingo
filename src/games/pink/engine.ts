@@ -14,6 +14,7 @@ import type { Tier } from '../../core/quality';
 import { Kit } from './mats';
 import { Phys, type Loose } from './phys';
 import { setTexQuality } from './tex';
+import type { Pele } from './pele';
 import { setGeoQuality } from './geo';
 import { setThumbStudio } from './thumb';
 import { disposeGroupGeo, productMesh, releaseFormGeo } from './products';
@@ -69,6 +70,8 @@ export class Engine {
   paused = false;
   time = 0;
   dirt: DirtSpot[] = [];
+  /** máscara de sujeira do prédio: as manchas do chão são pintadas nela (sem decalque) */
+  pele: Pele | null = null;
   private dirtGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private raf = 0;
   private last = 0;
@@ -118,7 +121,7 @@ export class Engine {
     this.lamp.position.set(1.6, 10, 2.4);
     if (tier >= 3) {
       this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(1024, 1024);
+      this.sun.shadow.mapSize.set(2048, 2048);
       const s = this.sun.shadow.camera;
       s.left = -14;
       s.right = 14;
@@ -127,8 +130,7 @@ export class Engine {
       s.near = 1;
       s.far = 70;
       this.sun.shadow.bias = -0.0008;
-      this.sun.shadow.normalBias = 0.045;
-      this.sun.shadow.normalBias = 0.03;
+      this.sun.shadow.normalBias = 0.07;
     }
     this.scene.add(this.hemi, this.amb, this.sun, this.sun.target, this.lamp);
     // céu, nuvens, sol, névoa e pós do módulo gfx; por quadro a luz da rua mistura com a de dentro
@@ -245,6 +247,7 @@ export class Engine {
       this.camv.pose({ x: this.fp.x, y: this.fp.y, z: this.fp.z, yaw: this.fpc.yaw + Math.PI, pitch: this.fpc.pitch, eye: 1.25, dist: 3.6, smooth: 0.08, dt, block: (x0, _y0, z0, x1, _y1, z1) => this.camBlock(x0, z0, x1, z1) }, this.camera);
     }
     this.me.root.position.set(this.fp.x, this.fp.y, this.fp.z);
+    this.pele?.update(dt);
     this.me.update(dt, this.camera, { yaw: this.fpc.yaw + Math.PI, speed: Math.hypot(this.fp.vx, this.fp.vz), act: -1, hurt: this.tripT > 0, lean: this.carry ? 0.1 : 0 });
     // mira do centro da tela
     this.camera.updateMatrixWorld();
@@ -619,7 +622,11 @@ export class Engine {
     this.styleDirt(d);
     return d;
   }
-  private styleDirt(d: DirtSpot): void {
+  private styleDirt(d: DirtSpot, paint = true): void {
+    if (this.pele && (paint ? this.pele.spot(d) : d.k !== 'glass' && this.pele.inside(d.x, d.z))) {
+      d.mesh.visible = false;
+      return;
+    }
     const s = d.r * (0.7 + Math.min(1, d.a) * 0.5);
     d.mesh.scale.set(s, 1, s);
     // opacidade por mancha: a geometria é compartilhada, então usa a escala + material compartilhado; some ao limpar
@@ -638,10 +645,12 @@ export class Engine {
     }
     if (!best) return null;
     best.a -= amt;
+    this.pele?.wipeFloor(x, z, amt);
     if (best.a <= 0.04) {
       best.mesh.removeFromParent();
       this.dirt.splice(this.dirt.indexOf(best), 1);
-    } else this.styleDirt(best);
+      this.pele?.spotGone(best);
+    } else this.styleDirt(best, false);
     return best;
   }
   /** convidado do grupo: a sujeira é a do anfitrião ([x, z, a, tipo]) */
@@ -665,14 +674,17 @@ export class Engine {
         d = { x, z, a, k, mesh, r: rr };
         this.dirt.push(d);
       }
+      const less = d.a - a;
       d.a = a;
-      this.styleDirt(d);
+      if (less > 0.01) this.pele?.wipeFloor(x, z, less);
+      this.styleDirt(d, less <= 0.01);
       used.add(d);
     }
     for (const d of [...this.dirt])
       if (!used.has(d)) {
         d.mesh.removeFromParent();
         this.dirt.splice(this.dirt.indexOf(d), 1);
+        this.pele?.spotGone(d);
       }
   }
   dirtAt(x: number, z: number): DirtSpot | null {

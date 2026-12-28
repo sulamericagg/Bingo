@@ -49,6 +49,8 @@ export interface ShopSave {
   tab: number;
   orders: { p: string; n: number }[];
   auto: boolean;
+  /** paredes lavadas à mão antes da reforma (máscara compactada, ver pele.ts) */
+  sk?: string;
   tut: number;
   bestCombo: number;
   totalCust: number;
@@ -88,6 +90,8 @@ export interface FactorySave {
   fhits?: number;
   /** estoque das estantes (produto → unidades) */
   fst?: Record<string, number>;
+  /** encardido das paredes (máscara compactada) */
+  sk?: string;
 }
 interface Slot<T> {
   data: T | null;
