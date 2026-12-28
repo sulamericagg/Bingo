@@ -42,5 +42,5 @@ export function store(f: File): void {
     /* sem espaço */
   }
 }
-export const fresh = (rich: boolean): Slot => ({ money: rich ? 500000 : 1500, day: 1, town: 0, trips: 0, km: 0, look: { ...LOOK_GOLD }, cam: 0, trip: null, last: Date.now(), v: 1 });
+export const fresh = (rich: number): Slot => ({ money: Math.max(rich, 1500), day: 1, town: 0, trips: 0, km: 0, look: { ...LOOK_GOLD }, cam: 0, trip: null, last: Date.now(), v: 1 });
 export type SaveFile = File;

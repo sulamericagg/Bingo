@@ -170,7 +170,35 @@ export class Road {
     this.guard();
   }
 
+  /** rota planejada: patamares nos lugares e pontes, ligados por subidas de estrada de verdade (até ~7%) */
+  private flats: [number, number, number][] | null = null;
+  private hill: number[] = [];
+  private profile(): void {
+    const z: [number, number, number][] = [
+      ...this.stops.map((t) => [t.s - (t.half ?? 45) - 18, t.s + (t.half ?? 45) + 18, this.elevRaw(t.s)] as [number, number, number]),
+      ...this.bridges.map((b) => [b.s0 - 24, b.s1 + 24, this.elevRaw((b.s0 + b.s1) / 2)] as [number, number, number]),
+    ].sort((a, b) => a[0] - b[0]);
+    const out: [number, number, number][] = [[-YARD, 40, 0]];
+    for (const q of z) {
+      const p = out[out.length - 1];
+      const gap = q[0] - p[1];
+      if (gap < 60) p[1] = Math.max(p[1], q[1]);
+      else out.push([q[0], q[1], p[2] + Math.max(-gap * 0.032, Math.min(gap * 0.032, q[2] - p[2]))]);
+    }
+    this.hill = out.map((q, i) => (i ? Math.sin(this.ph[i % 4] * 3 + i * 1.9) * Math.min(12, (q[0] - out[i - 1][1]) * 0.0075) : 0));
+    this.flats = out;
+  }
   private elev(s: number): number {
+    if (this.plan) {
+      if (!this.flats) this.profile();
+      const F = this.flats!;
+      let i = 0;
+      while (i < F.length - 1 && s > F[i][1]) i++;
+      if (s >= F[i][0] || !i) return F[i][2];
+      const p = F[i - 1];
+      const t = (s - p[1]) / (F[i][0] - p[1]);
+      return t < 0 ? p[2] : t > 1 ? F[i][2] : p[2] + (F[i][2] - p[2]) * t * t * (3 - 2 * t) + this.hill[i] * Math.sin(Math.PI * t) ** 2;
+    }
     if (s < 0) return 0;
     const p = this.ph;
     let y = Math.sin((s / 900) * 6.283 + p[0]) * 11 + Math.sin((s / 380) * 6.283 + p[1]) * 3.5 + Math.sin((s / 1700) * 6.283 + p[2]) * 9;
@@ -182,13 +210,6 @@ export class Road {
       const w = 1 - ss(0, 140, Math.abs(s - m) - (br.s1 - br.s0) / 2);
       if (w > 0) y = y * (1 - w) + this.elevRaw(m) * w;
     }
-    // pátio, pedágio e balança ficam no nível (caminhão parado não escorrega)
-    if (this.plan)
-      for (const st of this.stops) {
-        const h = st.half ?? 45;
-        const w = 1 - ss(h, h + 170, Math.abs(s - st.s));
-        if (w > 0) y = y * (1 - w) + this.elevRaw(st.s) * w;
-      }
     return y;
   }
   private elevRaw(s: number): number {

@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 Chaves: 11926 (9744 de t()/HTML + 2182 de dados: bichinhos/temporadas/skins/rastros/músicas/passes/peças)
+=======
+Chaves: 11948 (9766 de t()/HTML + 2182 de dados: bichinhos/temporadas/skins/rastros/músicas/passes/peças)
+>>>>>>> f34459c1590b145fc9f3b68929c776863470430d
 
 == Conflitos (mesma chave, textos diferentes): 0
 

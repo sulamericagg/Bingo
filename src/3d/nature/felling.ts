@@ -105,6 +105,14 @@ export class Felling {
     this.pool.push(b);
     c.dispose();
   }
+  private stumpGeo = new Map<number, THREE.BufferGeometry>();
+  /** toco padrão do modelo desta árvore, feito uma vez (chamar aos poucos no começo) */
+  stumpOf(id: number): THREE.BufferGeometry {
+    const k = this.f.field.modelOf(id);
+    let g = this.stumpGeo.get(k);
+    if (!g) this.stumpGeo.set(k, (g = treeStump(this.f.geometryOf(id), this.cutY)));
+    return g;
+  }
   private mat(): BendMat {
     const b = this.pool.pop() ?? bendMat(this.o.wind);
     b.ground.value.set(0, 0, -1e3);
@@ -145,6 +153,87 @@ export class Felling {
     return m;
   }
 
+  private ready: { id: number; c: ChopTree; at: string; step: number } | null = null;
+  /**
+   * A pessoa mirou nesta árvore: monta a malha de corte aos poucos (um pedaço por chamada), para a machadada não travar.
+   * `b` = onde o golpe cairia agora. Serve também entre um golpe e outro: adianta o próximo.
+   */
+  prep(id: number, b: Bite): void {
+    const rot = this.pose(id);
+    const q = this.cuts.get(id);
+    const l = this.local(b, rot, _s.y);
+    if (q) {
+      const near = q.c.bites.find((v) => Math.abs(v.y - l.y) < 0.14);
+      return q.c.prep(near ? { ...near, d: Math.min(0.95, near.d + b.d) } : l);
+    }
+    const r = this.ready;
+    if (!r || r.id !== id) {
+      r?.c.dispose();
+      this.ready = { id, c: new ChopTree(this.f.geometryOf(id)), at: '', step: 0 };
+      return;
+    }
+    // refaz só quando a mira andou de verdade
+    const at = Math.round(l.a / 0.35) + ',' + Math.round(l.y / 0.12);
+    if (r.at === at || r.step++ > 40) return;
+    r.at = at;
+    r.c.prep(l);
+  }
+  /** idem para o tronco caído */
+  prepLog(key: number, along: number, d: number): void {
+    const L = this.logs.get(key);
+    if (L && !L.moving) L.c.prep(this.logBite(L, along, d));
+  }
+  /** golpe perto de outro afunda o mesmo corte; o lado de cima do tronco é o oposto da queda */
+  private logBite(L: Fallen, along: number, d: number): Bite {
+    const y = L.y0 + Math.max(0.35, Math.min((L.len / L.s) * 0.7, (along - L.run) / L.s));
+    const near = L.c.bites.find((b) => Math.abs(b.y - y) < 0.22);
+    return near ? { ...near, d: Math.min(0.85, Math.max(near.d + 0.12, d)) } : { a: L.a + Math.PI - L.rot, y, d };
+  }
+  private newChop(id: number): ChopTree {
+    const r = this.ready;
+    this.ready = null;
+    if (r?.id === id) return r.c;
+    r?.c.dispose();
+    return new ChopTree(this.f.geometryOf(id));
+  }
+  private peek = { id: -1, w: 0, x: 0, y: 0, z: 0, on: false };
+  /**
+   * Quem está com o machado na mão mirando a árvore: a folhagem entre a câmera e o ponto do golpe abre.
+   * Chamar todo quadro com o ponto (mundo), ou `id` = -1 quando não mira nada.
+   */
+  look(id: number, x = 0, y = 0, z = 0): void {
+    const P = this.peek;
+    if (id >= 0 && id !== P.id) {
+      this.drop();
+      P.id = id;
+      P.w = 0;
+      if (!this.cuts.has(id)) this.cut(id, [], 0, 0);
+    }
+    P.on = id >= 0;
+    if (P.on) [P.x, P.y, P.z] = [x, y, z];
+  }
+  /** árvore só mirada, sem golpe nenhum: volta para a floresta */
+  private drop(): void {
+    const id = this.peek.id;
+    this.peek.id = -1;
+    const q = id >= 0 ? this.cuts.get(id) : undefined;
+    if (!q) return;
+    q.b.see.value.w = 0;
+    if (q.c.bites.length) return;
+    this.uncut(id);
+    this.f.setVisible(id, true);
+  }
+  private updLook(dt: number): void {
+    const P = this.peek;
+    if (P.id < 0) return;
+    P.w += ((P.on ? 0.62 : 0) - P.w) * Math.min(1, dt * 7);
+    this.cuts.get(P.id)?.b.see.value.set(P.x, P.y, P.z, P.w);
+    if (!P.on && P.w < 0.03) this.drop();
+  }
+  /** é a árvore que está sendo só olhada (ainda sem golpe)? */
+  isLooked(id: number): boolean {
+    return id === this.peek.id;
+  }
   /** árvore em pé levando machadada */
   cut(id: number, bites: Bite[], side: number, k: number): void {
     let q = this.cuts.get(id);
@@ -152,7 +241,7 @@ export class Felling {
     if (q && q.sig === sig) return;
     const rot = this.pose(id);
     if (!q) {
-      const c = new ChopTree(this.f.geometryOf(id));
+      const c = this.newChop(id);
       const b = this.mat();
       const m = this.pair(c, b, id);
       this.pose(id);
@@ -164,6 +253,7 @@ export class Felling {
       this.pose(id);
       b.axis.value.set(t.lx, t.lz, t.lr);
       b.clear.value = 1.75;
+      b.see.value.w = 0;
       this.f.setVisible(id, false);
     }
     for (const b of bites) q.c.bite(this.local(b, rot, _s.y));
@@ -198,7 +288,7 @@ export class Felling {
     const s = _s.y;
     const p0 = _p.clone();
     const had = this.cuts.get(id);
-    const c = had?.c ?? new ChopTree(this.f.geometryOf(id));
+    const c = had?.c ?? this.newChop(id);
     for (const b of bites) c.bite(this.local(b, rot, s));
     const D = c.deepest;
     if (!D) c.bite({ a: a - rot, y: this.cutY, d: 0.9 });
@@ -215,6 +305,7 @@ export class Felling {
     const b = had?.b ?? this.mat();
     b.axis.value.set(sp.pivot.x, sp.pivot.z, sp.r);
     b.clear.value = 1.3;
+    b.see.value.w = 0;
     const m = had?.m ?? this.pair(c, b, id);
     this.body(m, c);
     m.scale.setScalar(s);
@@ -258,19 +349,55 @@ export class Felling {
     const m = this.own.get(id);
     if (!m) return;
     this.sc.remove(m);
-    m.geometry.dispose();
+    if (!this.keepGeo) {
+      m.geometry.dispose();
+      this.low.get(id)?.dispose();
+      this.low.delete(id);
+      this.lowDone.delete(id);
+    }
     this.own.delete(id);
   }
 
+  private low = new Map<number, ChopTree>();
+  private lowDone = new Set<number>();
+  /** machadada no toco; `off` = saiu o pedaço de cima, fica rente ao chão */
+  stumpCut(id: number, bites: Bite[], off: boolean): void {
+    if (this.lowDone.has(id) || (!bites.length && !off)) return;
+    const rot = this.pose(id);
+    let c = this.low.get(id);
+    if (!c) {
+      const m = this.own.get(id);
+      this.low.set(id, (c = new ChopTree(m ? m.geometry : this.stumpOf(id), { band: 0.16 })));
+    }
+    for (const b of bites.length ? bites : [{ a: 0, y: 0.35, d: 0.6 }]) c.bite({ ...this.local(b, rot, _s.y), d: b.d });
+    const p = _p.clone();
+    const q = _q.clone();
+    const s = _s.y;
+    let g = c.geo;
+    if (off) {
+      const sp = c.split();
+      if (sp) g = sp.stump;
+      this.lowDone.add(id);
+      this.low.delete(id);
+    }
+    this.keepGeo = true;
+    this.setOwn(id, g, p, q, s);
+    this.keepGeo = false;
+    if (off) c.dispose();
+  }
+  private keepGeo = false;
+  /** faz o toco padrão deste modelo se faltar; true = fez agora */
+  needStump(id: number): boolean {
+    if (this.stumpGeo.has(this.f.field.modelOf(id))) return false;
+    this.stumpOf(id);
+    return true;
+  }
   /** machadada no tronco caído, a `along` metros do corte; d = fundura 0..1 */
   biteLog(key: number, along: number, d: number): void {
     const L = this.logs.get(key);
     if (!L) return;
     L.shake = 0.25;
-    const y = L.y0 + Math.max(0.35, Math.min((L.len / L.s) * 0.7, (along - L.run) / L.s));
-    // golpe perto de outro afunda o mesmo corte; o lado de cima do tronco é o oposto da queda
-    const near = L.c.bites.find((b) => Math.abs(b.y - y) < 0.22);
-    L.c.bite(near ? { ...near, d: Math.min(0.85, Math.max(near.d + 0.12, d)) } : { a: L.a + Math.PI - L.rot, y, d });
+    L.c.bite(this.logBite(L, along, d));
     this.body(L.m, L.c);
   }
   /** o tronco virou toras */
@@ -318,7 +445,7 @@ export class Felling {
     for (const [k, l] of by) {
       let im = this.inst.get(k);
       if (!im || im.instanceMatrix.count < l.length) {
-        const g = im?.geometry ?? treeStump(this.f.geometryOf(l[0]), this.cutY);
+        const g = this.stumpOf(l[0]);
         if (im) this.sc.remove(im), im.dispose();
         im = new THREE.InstancedMesh(g, this.f.mat, l.length + 8);
         im.castShadow = im.receiveShadow = !!this.o.shadow;
@@ -333,6 +460,7 @@ export class Felling {
   }
 
   update(dt: number): void {
+    this.updLook(dt);
     for (const [id, q] of this.cuts) {
       if (Math.abs(q.v) < 1e-4 && Math.abs(q.lean - q.to) < 1e-4) continue;
       q.v += ((q.to - q.lean) * 160 - q.v * 7) * Math.min(dt, 0.033);
@@ -376,10 +504,12 @@ export class Felling {
     }
   }
   dispose(): void {
+    this.ready?.c.dispose();
     for (const k of [...this.logs.keys()]) this.clear(k);
     for (const k of [...this.cuts.keys()]) this.uncut(k);
     for (const k of [...this.own.keys()]) this.dropOwn(k);
-    for (const im of this.inst.values()) this.sc.remove(im), im.geometry.dispose(), im.dispose();
+    for (const im of this.inst.values()) this.sc.remove(im), im.dispose();
+    for (const g of this.stumpGeo.values()) g.dispose();
     for (const b of this.pool) b.mat.dispose();
   }
 }
