@@ -79,11 +79,13 @@ import { Hud, type HotItem, type MisView } from './hud';
 import { iconImage } from './icons';
 import { Castaway, HELP_SKINS, Helper, type HelpJob } from './helpers';
 import { Island, axeNode, isleProf, nodeLoot, profH, solidNode, underwaterNode, type INode } from './island';
-import { CELL, DECK, FLOOR_H, MAT, debrisGeo, iconTexture, initMats, linkGeo, pieceGeo, floorGeo, foundationGeo, stairsGeo, toolGeo } from './models';
+import { CELL, DECK, FLOOR_H, MAT, setGeoLod, iconTexture, initMats, linkGeo, pieceGeo, floorGeo, foundationGeo, stairsGeo, toolGeo } from './models';
 import type { JNet, NetEvent } from './net';
 import { SEABED_U, skyAt, type SkyCols, type Underwater } from './ocean';
 import { type Seabed } from './seabed';
 import { JgEnv } from './env';
+import { impostorInit, impostorLight } from './impostor';
+import { DEBRIS_VARS, DebrisModel, FloatStyle, debrisModel, debrisName, floatStyle, foamRingTex } from './debris';
 import { Waterline } from './waterline';
 import { FishSchools } from './fish';
 import { GrassField, natureQ, windTime, type GrassSource } from '../../3d/nature';
@@ -103,6 +105,37 @@ const USE_R = 3.2;
 const CURRENT = 0.9;
 const SAIL = 1.7;
 const TAU = Math.PI * 2;
+/** o que boia é desenhado maior que o real: precisa dar para reconhecer de longe numa tela de celular */
+const DEB_SCALE = 1.5;
+const _up = new THREE.Vector3(0, 1, 0);
+const _dn = new THREE.Vector3();
+const _dp = new THREE.Vector3();
+const _ds = new THREE.Vector3();
+const _dq = new THREE.Quaternion();
+const _dq2 = new THREE.Quaternion();
+const _de = new THREE.Euler();
+const _dm = new THREE.Matrix4();
+/** ícone e nome do que está boiando */
+function debLabel(n: ReturnType<typeof debrisName>): [string, string] {
+  switch (n) {
+    case 'plank':
+      return ['plank', t('jangada.deb.plank', 'Tábua')];
+    case 'bottle':
+      return ['bottle', t('jangada.deb.bottle', 'Garrafa')];
+    case 'jerry':
+      return ['jerry', t('jangada.deb.jerry', 'Galão')];
+    case 'barrel':
+      return ['barrel', t('jangada.deb.barrel', 'Barril')];
+    case 'crate':
+      return ['crate', t('jangada.deb.crate', 'Caixote')];
+    case 'leaf':
+      return ['leaf', t('jangada.deb.leaf', 'Folha de coqueiro')];
+    case 'coco':
+      return ['coco', itemName('coco')];
+    case 'rope':
+      return ['rope', itemName('rope')];
+  }
+}
 
 interface Debris {
   id: number;
@@ -116,6 +149,15 @@ interface Debris {
   ph: number;
   mesh: THREE.Mesh;
   hooked: boolean;
+  /** variação do modelo (sai do id: igual para todos) e jeito de boiar */
+  v: number;
+  fl: FloatStyle;
+  roll: number;
+  /** velocidade da correnteza (a atual muda quando bate no casco) */
+  bx: number;
+  bz: number;
+  /** teste: fica parado aqui */
+  hold?: [number, number];
 }
 interface Remote {
   id: string;
@@ -147,6 +189,7 @@ type Aim =
   | { k: 'boss'; b: Boss; h: HitSphere }
   | { k: 'cast' }
   | { k: 'helper'; h: Helper }
+  | { k: 'deb'; d: Debris }
   | null;
 /** baú boiando: itens de quem desmaiou (kind 0) ou tesouro do chefe (kind 1) */
 interface DChest {
@@ -245,7 +288,12 @@ export class World {
   private biomeNear: BiomeDef | null = null;
   private wxT = 0;
   debris: Debris[] = [];
-  private debGeo = new Map<DK, THREE.BufferGeometry>();
+  private debGeo = new Map<string, DebrisModel>();
+  /** plástico transparente (garrafa), anéis de espuma (1 desenho para todos) e contorno do item na mira */
+  private debGlass = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.5, shininess: 110, specular: new THREE.Color('#ffffff') });
+  private debFoam: THREE.InstancedMesh | null = null;
+  private debOut: THREE.Mesh | null = null;
+  private debOutU = { uC: { value: new THREE.Vector3() }, uW: { value: 0.03 } };
   private remotes = new Map<string, Remote>();
   private paper: PaperChar;
   private hand = new THREE.Group();
@@ -346,6 +394,8 @@ export class World {
     r.shadowMap.enabled = this.tier >= 3;
     o.root.appendChild(r.domElement);
     this.renderer = r;
+    setGeoLod(this.tier > 0 ? 1 : 0);
+    impostorInit(r);
     this.touch = document.createElement('div');
     this.touch.className = 'jg-touch';
     o.root.appendChild(this.touch);
@@ -692,6 +742,24 @@ export class World {
   private bobY = 0;
   private tiltX = 0;
   private tiltZ = 0;
+  /** inclinação da jangada (giro em volta do centro dela, na altura do mar) e quanto EU estou sobre ela (0…1) */
+  private tiltQ = new THREE.Quaternion();
+  private tiltP = new THREE.Vector3();
+  private deckK = 1;
+  /** leva um ponto do espaço "plano" da jangada (onde a física roda) para onde ele aparece com ela inclinada */
+  private onDeck(v: THREE.Vector3, k = 1): THREE.Vector3 {
+    if (k <= 0) return v;
+    _dn.copy(v).sub(this.tiltP).applyQuaternion(this.tiltQ).add(this.tiltP);
+    return k >= 1 ? v.copy(_dn) : v.lerp(_dn, k);
+  }
+  /** quanto o convés sobe ou desce em (x, z) por causa da inclinação */
+  private deckDy(x: number, z: number): number {
+    return _dn.set(x - this.tiltP.x, 0, z - this.tiltP.z).applyQuaternion(this.tiltQ).y;
+  }
+  /** está sobre a jangada (pés nela ou no ar em cima dela)? */
+  private overRaft(x: number, z: number, y: number): boolean {
+    return this.raft.groundAt(x, z, y - this.bobY + 0.6) !== null;
+  }
 
   /* ============================== mundo (anfitrião) ============================== */
   private simWorld(dt: number): void {
@@ -733,7 +801,7 @@ export class World {
     const max = this.tier <= 0 ? 24 : 36;
     if (this.debT <= 0) {
       this.debT = 0.9 + Math.random() * 0.8 - Math.min(0.5, Math.hypot(...this.flow) * 0.15);
-      if (this.debris.length < max) this.spawnDebris();
+      if (this.debris.length < max && !this.debHold) this.spawnDebris();
     }
     const fl = Math.hypot(this.flow[0], this.flow[1]) || 1;
     const [cx, cz] = this.raft.center();
@@ -793,6 +861,8 @@ export class World {
       back: D.sharkBack,
     });
     // missão "espante o Mordelão": ele aparece logo (a lança já está na mão), sem a ronda de apresentação
+    // sem grutas nas ilhas (por enquanto): a missão da caverna passa sozinha
+    if (this.mis < MISSIONS.length && MISSIONS[this.mis].k === 'cave') this.prog('cave', 1);
     if (this.mis < MISSIONS.length && MISSIONS[this.mis].k === 'shark' && this.shark.st === 'away' && this.shark.timer > 40) {
       this.shark.timer = 40;
       this.shark.visits = Math.max(1, this.shark.visits);
@@ -824,11 +894,53 @@ export class World {
     this.moveWorld(dt);
   }
   private moveWorld(dt: number): void {
+    const R = this.hullRects;
+    const PAD = 0.5;
     for (const d of this.debris) {
       if (d.hooked) continue;
+      // volta aos poucos para a velocidade da correnteza (depois de desviar do casco)
+      d.vx += (d.bx - d.vx) * Math.min(1, dt * 0.6);
+      d.vz += (d.bz - d.vz) * Math.min(1, dt * 0.6);
       d.x += d.vx * dt;
       d.z += d.vz * dt;
+      // bate no casco e desvia: não atravessa a jangada
+      for (const r of R) {
+        const x0 = r[0] - PAD;
+        const z0 = r[1] - PAD;
+        const x1 = r[2] + PAD;
+        const z1 = r[3] + PAD;
+        if (d.x <= x0 || d.x >= x1 || d.z <= z0 || d.z >= z1) continue;
+        const px = Math.min(d.x - x0, x1 - d.x);
+        const pz = Math.min(d.z - z0, z1 - d.z);
+        const sp = Math.max(0.35, Math.hypot(d.bx, d.bz));
+        if (px < pz) {
+          const s = d.x - x0 < x1 - d.x ? -1 : 1;
+          d.x = s < 0 ? x0 : x1;
+          if (d.vx * s < 0) {
+            if (d.vx * s < -0.25 && !d.hold) this.debBump(d);
+            d.vx = 0;
+          }
+          // escorrega pela lateral para o lado mais perto de sair
+          if (Math.abs(d.vz) < sp * 0.8) d.vz += (d.z > (z0 + z1) / 2 ? 1 : -1) * sp * Math.min(1, dt * 3);
+        } else {
+          const s = d.z - z0 < z1 - d.z ? -1 : 1;
+          d.z = s < 0 ? z0 : z1;
+          if (d.vz * s < 0) {
+            if (d.vz * s < -0.25 && !d.hold) this.debBump(d);
+            d.vz = 0;
+          }
+          if (Math.abs(d.vx) < sp * 0.8) d.vx += (d.x > (x0 + x1) / 2 ? 1 : -1) * sp * Math.min(1, dt * 3);
+        }
+      }
     }
+  }
+  /** item boiando bateu no casco: gira, espirra e faz "toc" */
+  private debBump(d: Debris): void {
+    d.rv = (d.id % 2 ? 1 : -1) * (0.8 + Math.random() * 0.8);
+    const y = this.waterAt(d.x, d.z);
+    this.fx.burst(d.x, y + 0.05, d.z, 4, 'foam', '#eaf8ff', 0.5);
+    this.env.water.disturb?.(d.x, d.z, 0.7, 0.5);
+    if (Math.hypot(d.x - this.me.x, d.z - this.me.z) < 9) this.au.splash({ x: d.x, y, z: d.z }, 0.15);
   }
   private dawn(): void {
     this.sendFx('dawn', this.day);
@@ -875,14 +987,22 @@ export class World {
     if (this.net) this.net.send({ t: 'dAdd', l: [[d.id, DEBRIS.indexOf(k), r1(d.x), r1(d.z), r2(d.vx), r2(d.vz)]] });
   }
   private addDebris(id: number, k: DK, x: number, z: number, vx: number, vz: number): Debris {
-    let g = this.debGeo.get(k);
+    const v = Math.abs(id | 0) % DEBRIS_VARS[k];
+    const key = k + v;
+    let g = this.debGeo.get(key);
     if (!g) {
-      g = debrisGeo(k);
-      this.debGeo.set(k, g);
+      g = debrisModel(k, v, this.tier > 0 ? 1 : 0);
+      g.geo.computeBoundingBox();
+      this.debGeo.set(key, g);
     }
-    const mesh = new THREE.Mesh(g, MAT.vc);
+    const mesh = new THREE.Mesh(g.geo, MAT.vc);
+    if (g.glass) {
+      const gl = new THREE.Mesh(g.glass, this.debGlass);
+      gl.renderOrder = 7;
+      mesh.add(gl);
+    }
     this.scene.add(mesh);
-    const d: Debris = { id, k, x, z, vx, vz, r: Math.random() * TAU, rv: (Math.random() - 0.5) * 0.4, ph: Math.random() * TAU, mesh, hooked: false };
+    const d: Debris = { id, k, x, z, vx, vz, r: Math.random() * TAU, rv: (Math.random() - 0.5) * 0.4, ph: Math.random() * TAU, mesh, hooked: false, v, fl: floatStyle(k, v), roll: Math.random() * TAU, bx: vx, bz: vz };
     this.debris.push(d);
     return d;
   }
@@ -898,13 +1018,139 @@ export class World {
     if (broadcast && this.net) this.net.send({ t: 'dDel', ids });
   }
   private updateDebrisView(dt: number): void {
+    // anel de espuma em volta de cada item (1 desenho para todos)
+    if (!this.debFoam) {
+      const fm = new THREE.MeshBasicMaterial({ map: foamRingTex(), transparent: true, depthWrite: false, opacity: 0.62 });
+      this.debFoam = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), fm, 48);
+      this.debFoam.frustumCulled = false;
+      this.debFoam.renderOrder = 6;
+      this.scene.add(this.debFoam);
+    }
+    const night = this.env.gfx.sky.light.night ?? 0;
+    (this.debFoam.material as THREE.MeshBasicMaterial).color.setScalar(1 - 0.72 * night);
+    const s = this.debS;
+    const t = this.time;
+    let nf = 0;
     for (const d of this.debris) {
+      const f = d.fl;
+      if (d.hold) {
+        d.x = d.hold[0];
+        d.z = d.hold[1];
+      }
       d.r += d.rv * dt;
-      const y = this.waterAt(d.x, d.z);
-      d.mesh.position.set(d.x, y + (d.k === 'barrel' ? -0.05 : 0.02) + Math.sin(this.time * 1.7 + d.ph) * 0.02, d.z);
-      d.mesh.rotation.set(Math.sin(this.time * 1.1 + d.ph) * 0.12, d.r, Math.cos(this.time * 0.9 + d.ph) * 0.1);
+      if (Math.abs(d.rv) > 0.4) d.rv *= 1 - Math.min(1, dt * 0.8);
+      // altura e inclinação da onda como ESTA tela desenha (o item é enfeite: a posição x,z é que vale no online)
+      this.env.water.sampleAt(d.x, d.z, s, true);
+      // cada um boia do seu jeito: a garrafa quica, o barril deita e rola, a tábua e a folha copiam a onda
+      const bob = f.rate > 2.5 ? Math.abs(Math.sin(t * f.rate * 0.5 + d.ph)) * f.bob * 2 - f.bob : Math.sin(t * f.rate + d.ph) * f.bob;
+      // de longe (48–60 m) encolhe e some: nada de pontinho escuro piscando na linha do mar
+      const far = Math.hypot(d.x - this.cam.position.x, d.z - this.cam.position.z);
+      const vis = Math.max(0, Math.min(1, (60 - far) / 12));
+      d.mesh.visible = vis > 0.02;
+      d.mesh.scale.setScalar(DEB_SCALE * (0.4 + 0.6 * vis));
+      d.mesh.position.set(d.x, s.y - f.sink * DEB_SCALE + bob, d.z);
+      _dn.set(s.nx * f.tilt, 1, s.nz * f.tilt).normalize();
+      _dq.setFromUnitVectors(_up, _dn);
+      if (f.roll) d.roll += f.roll * dt * (0.55 + 0.45 * Math.sin(t * 0.37 + d.ph));
+      _de.set(f.roll ? d.roll : Math.sin(t * f.rate * 0.6 + d.ph) * f.rock, d.r, Math.cos(t * f.rate * 0.47 + d.ph) * f.rock, 'YXZ');
+      d.mesh.quaternion.setFromEuler(_de).premultiply(_dq);
+      if (nf < 48 && !d.hooked && vis > 0.3) {
+        _dp.set(d.x, s.y + 0.035, d.z);
+        const sc = f.foam * DEB_SCALE * 0.9 * vis * (1 + 0.07 * Math.sin(t * 1.3 + d.ph));
+        _ds.set(sc, 1, sc);
+        _dq2.setFromAxisAngle(_up, d.ph + t * 0.05).premultiply(_dq.setFromUnitVectors(_up, _dn.set(s.nx, s.ny, s.nz)));
+        this.debFoam.setMatrixAt(nf++, _dm.compose(_dp, _dq2, _ds));
+      }
+    }
+    this.debFoam.count = nf;
+    this.debFoam.instanceMatrix.needsUpdate = true;
+    // contorno do item na mira
+    const a = this.debAimT >= 0 ? (this.debris[this.debAimT] ?? null) : this.aim?.k === 'deb' ? this.aim.d : null;
+    if (a && !this.debOut) {
+      const om = new THREE.MeshBasicMaterial({ color: '#ffe680', side: THREE.BackSide, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 });
+      om.onBeforeCompile = (sh) => {
+        sh.uniforms.uC = this.debOutU.uC;
+        sh.uniforms.uW = this.debOutU.uW;
+        sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform vec3 uC; uniform float uW;\nvoid main() {').replace('#include <begin_vertex>', 'vec3 dd = position - uC; vec3 transformed = position + dd / (abs(dd) + 0.04) * uW;');
+      };
+      this.debOut = new THREE.Mesh(a.mesh.geometry, om);
+      this.debOut.matrixAutoUpdate = false;
+      this.debOut.frustumCulled = false;
+      this.scene.add(this.debOut);
+    }
+    if (this.debOut) {
+      this.debOut.visible = !!a;
+      if (a) {
+        this.debOut.geometry = a.mesh.geometry;
+        a.mesh.geometry.boundingBox!.getCenter(this.debOutU.uC.value);
+        this.debOutU.uW.value = Math.min(0.2, 0.02 + a.mesh.position.distanceTo(this.cam.position) * 0.007) / DEB_SCALE;
+        a.mesh.updateMatrixWorld();
+        this.debOut.matrix.copy(a.mesh.matrixWorld);
+        this.debOut.matrixWorld.copy(a.mesh.matrixWorld);
+      }
     }
   }
+  /** ajuste da claridade dos cartazes (medido contra as árvores 3D) */
+  debCardK = 0.4;
+  private debHold = false;
+  private debAimT = -1;
+  private hullVer = -1;
+  private hullRects: number[][] = [];
+  /** cobre o piso com até 4 retângulos (do maior para o menor); a borda que dá para o mar recua 0,4 m (o filete de espuma fica colado nela) */
+  private raftRects(): number[][] {
+    const cells = new Set<string>();
+    let x0 = 1e9;
+    let z0 = 1e9;
+    let x1 = -1e9;
+    let z1 = -1e9;
+    for (const p of this.raft.pieces)
+      if (p.k === 'found') {
+        cells.add(p.x + ',' + p.z);
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        z0 = Math.min(z0, p.z);
+        z1 = Math.max(z1, p.z);
+      }
+    const out: number[][] = [];
+    const has = (x: number, z: number) => cells.has(x + ',' + z);
+    const all = new Set(cells);
+    for (let n = 0; n < 4 && cells.size; n++) {
+      let best: number[] | null = null;
+      let ba = 0;
+      for (let ax = x0; ax <= x1; ax++)
+        for (let az = z0; az <= z1; az++) {
+          if (!has(ax, az)) continue;
+          let maxX = x1;
+          for (let bz = az; bz <= z1; bz++) {
+            let bx = ax;
+            while (bx <= maxX && has(bx, bz)) bx++;
+            maxX = bx - 1;
+            if (maxX < ax) break;
+            const area = (maxX - ax + 1) * (bz - az + 1);
+            if (area > ba) {
+              ba = area;
+              best = [ax, az, maxX, bz];
+            }
+          }
+        }
+      if (!best || (n > 0 && ba < 2)) break;
+      for (let x = best[0]; x <= best[2]; x++) for (let z = best[1]; z <= best[3]; z++) cells.delete(x + ',' + z);
+      // lado todo vizinho de piso → sem recuo (emenda); senão recua
+      const side = (xa: number, za: number, xb: number, zb: number) => {
+        let t = 0;
+        let f = 0;
+        for (let x = xa; x <= xb; x++)
+          for (let z = za; z <= zb; z++) {
+            t++;
+            if (all.has(x + ',' + z)) f++;
+          }
+        return f === t ? -0.02 : 0.28;
+      };
+      out.push([(best[0] - 0.5) * CELL, (best[1] - 0.5) * CELL, (best[2] + 0.5) * CELL, (best[3] + 0.5) * CELL, side(best[0] - 1, best[1], best[0] - 1, best[3]), side(best[2] + 1, best[1], best[2] + 1, best[3]), side(best[0], best[1] - 1, best[2], best[1] - 1), side(best[0], best[3] + 1, best[2], best[3] + 1)]);
+    }
+    return out;
+  }
+  private debS = { y: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0, foam: 0 };
 
   /* ------------------------------ ilhas ------------------------------ */
   /* ============================== v2: mapa, ilhas, barcos, chefes ============================== */
@@ -993,7 +1239,7 @@ export class World {
         else if (loaded && d > 300) this.dropIsle(s.id);
         // detalhe (árvores, baús, donos) só perto: longe fica só o chão
         const il = this.isles.get(s.id);
-        if (il) il.detail(Math.hypot((this.photo ? this.photo[0] : this.me.x) - s.x, (this.photo ? this.photo[2] : this.me.z) - s.z) < s.r + (this.tier >= 2 ? 150 : 110));
+        if (il) il.detail(Math.hypot((this.photo ? this.photo[0] : this.me.x) - s.x, (this.photo ? this.photo[2] : this.me.z) - s.z) < s.r + (this.tier >= 2 ? 85 : this.tier === 1 ? 65 : 50));
         // descobriu (chegou perto)
         const dm = Math.hypot(this.me.x - s.x, this.me.z - s.z);
         if (dm < 175 && !this.isleSt[s.id]?.k) this.discover(s);
@@ -2008,10 +2254,10 @@ export class World {
   /** piso livre mais perto de (x, z) (mundo) */
   /* ---- caminho dos Ajudantes: pelos pisos, contornando parede e móvel ---- */
   private sharkHold: number[] | null = null;
+  private photoSea = false;
   private wl!: Waterline;
   private wlCol = new THREE.Color();
   private uwFogC = new THREE.Color();
-  private waterFn = (x: number, z: number) => this.waterAt(x, z);
   private navC = { ver: -1, boxes: [] as { x0: number; z0: number; x1: number; z1: number }[] };
   private helpNav(): { ver: number; route: (x: number, z: number, tx: number, tz: number) => [number, number][] } {
     if (this.navC.ver !== this.raft.ver) {
@@ -2329,7 +2575,7 @@ export class World {
         h.z += dz * Math.min(1, dt * 8);
         h.y = DECK;
       }
-      h.view(dt, this.cam, this.bobY);
+      h.view(dt, this.cam, this.bobY + this.deckDy(h.x, h.z));
     }
     if (this.cast) this.cast.view(dt, this.cam, this.waterAt(this.cast.x, this.cast.z), this.time);
   }
@@ -2741,6 +2987,7 @@ export class World {
     if (m.swim) k *= 0.45;
     fp.accelOverride = m.grounded && !m.swim ? null : k;
     fp.steer(dt, mx, my, m.yaw);
+    this.unstick();
     fp.move(dt);
     m.x = fp.x;
     m.z = fp.z;
@@ -2756,7 +3003,8 @@ export class World {
         this.au.jump();
       }
       this.jumpQ = false;
-      if (!m.grounded || g === null || m.y > g + 0.05) {
+      // no chão, gruda nele mesmo quando a jangada desce com a onda (senão fica "no ar" um quadro sim, outro não)
+      if (!m.grounded || g === null || m.y > g + 0.3) {
         m.vy -= GRAV * dt;
         m.y += m.vy * dt;
         const ceil = this.raft.ceilAt(m.x, m.z, m.y - this.bobY) + this.bobY;
@@ -2847,6 +3095,22 @@ export class World {
       m.x -= (m.x / far) * dt * 3;
       m.z -= (m.z / far) * dt * 3;
     }
+  }
+  /** ficou DENTRO de alguma coisa (caiu na quina da jangada, peça construída em cima): sai para o ponto livre mais perto */
+  private unstick(): void {
+    const m = this.me;
+    if (!this.collides(m.x, m.z, m.y)) return;
+    for (let r = 0.1; r <= 2.2; r += 0.1)
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU;
+        const x = m.x + Math.cos(a) * r;
+        const z = m.z + Math.sin(a) * r;
+        if (!this.collides(x, z, m.y)) {
+          m.x = x;
+          m.z = z;
+          return;
+        }
+      }
   }
   /** ponto do convés mais perto para subir (nadando na beirada) */
   private climbSpot(): [number, number] | null {
@@ -3093,6 +3357,21 @@ export class World {
       const to = new THREE.Vector3(c.x, this.waterAt(c.x, c.z) + 0.3, c.z).sub(o);
       const dist = to.length();
       if (dist < 3.6 && to.normalize().dot(d) > 0.55) this.aim = { k: 'dchest', c };
+    }
+    // o que vem boiando: dá para saber o que é antes de jogar o gancho (a mira é mais larga de longe)
+    if (!this.aim) {
+      let bd = 26;
+      for (const q of this.debris) {
+        if (q.hooked) continue;
+        const to = _dp.set(q.x - o.x, q.mesh.position.y + 0.1 - o.y, q.z - o.z);
+        const along = to.dot(d);
+        if (along < 0.4 || along > bd) continue;
+        const perp = Math.sqrt(Math.max(0, to.lengthSq() - along * along));
+        if (perp < 0.5 + along * 0.045) {
+          bd = along;
+          this.aim = { k: 'deb', d: q };
+        }
+      }
     }
     // bichos (lança/machado/lanterna)
     for (const s of [this.shark, ...this.sharks2]) {
@@ -3497,7 +3776,8 @@ export class World {
     for (const id of keys) {
       if (id === 'shell') this.coins(2 * (b[id] ?? 0));
       if (popSound && keys.length <= 4) setTimeout(() => this.au.pop(['wood', 'plastic', 'leaf', 'scrap', 'rope'].indexOf(id) + 1), delayIdx * 110);
-      if (keys.length <= 4) notify(`+${b[id]} ${itemName(id)}`, { icon: 'gift', ms: 1400, key: 'jg+' + id });
+      // o que ganhou: ícone do item e quantidade, subindo perto da mira
+      if (keys.length <= 4) this.hud.gain(id, `+${b[id]} ${itemName(id)}`, delayIdx * 110 + keys.indexOf(id) * 140);
     }
     // muitas coisas de uma vez (baú): um aviso só
     if (keys.length > 4) {
@@ -4533,7 +4813,6 @@ export class World {
     const fpc = this.fpc;
     const onRaft = !m.swim && !m.onIsl;
     let roll = 0;
-    if (onRaft) roll += this.tiltZ * 0.6;
     if (m.swim) roll += Math.sin(this.time * 1.4) * 0.03;
     if (this.camShake > 0) {
       fpc.addShake(this.camShake);
@@ -4542,7 +4821,7 @@ export class World {
     fpc.yaw = m.yaw;
     fpc.pitch = m.pitch;
     fpc.extraRoll = roll;
-    fpc.extraPitch = onRaft ? this.tiltX * 0.4 : 0;
+    fpc.extraPitch = 0;
     // o kit cuida do balanço (cabeça/rolagem), tremor e tranco
     fpc.apply(cam, dt, { x: m.x, z: m.z, y: m.y, speedK: m.speedK * (m.swim ? 0.3 : 1), grounded: m.grounded || m.swim });
     if (this.camMode === 0) {
@@ -4569,7 +4848,12 @@ export class World {
       cam.position.y += 0.35;
       cam.lookAt(tgt.x, tgt.y + 0.2, tgt.z);
       cam.rotation.z += roll * 0.5;
-
+    }
+    // em cima da jangada a câmera acompanha o chão: sobe, desce e inclina com ela
+    this.deckK += ((onRaft && this.overRaft(m.x, m.z, m.y) ? 1 : 0) - this.deckK) * Math.min(1, dt * 7);
+    if (this.deckK > 0.002) {
+      this.onDeck(cam.position, this.deckK);
+      cam.quaternion.premultiply(_dq2.identity().slerp(this.tiltQ, this.deckK));
     }
     cam.updateMatrixWorld();
   }
@@ -4618,21 +4902,33 @@ export class World {
     // jangada balança
     const [cx, cz] = this.raft.center();
     const b = this.raft.bounds();
-    const w0 = this.waterAt(cx, cz);
-    const wx = this.waterAt(b[2], cz) - this.waterAt(b[0], cz);
-    const wz = this.waterAt(cx, b[3]) - this.waterAt(cx, b[1]);
-    const size = Math.max(1, Math.sqrt(this.raft.tiles));
-    const damp = (this.anchored ? 0.35 : 0.55) / Math.sqrt(size);
-    this.bobY += (w0 * damp - this.bobY) * 0.15;
-    this.tiltZ += (-(wx / Math.max(2, b[2] - b[0])) * 0.5 - this.tiltZ) * 0.1;
-    this.tiltX += ((wz / Math.max(2, b[3] - b[1])) * 0.5 - this.tiltX) * 0.1;
-    this.raftG.position.y = this.bobY;
-    this.raftG.rotation.set(this.tiltX * 0.5, 0, this.tiltZ * 0.5);
+    // a jangada BOIA no plano do mar que está embaixo dela: sobe e desce com a onda (não fica parada enquanto a água
+    // passa por cima) e inclina inteira com a rampa da onda. Tudo o que está em cima (peças, jogador, câmera) vai junto.
+    const hx0 = this.waterAt(b[0], cz);
+    const hx1 = this.waterAt(b[2], cz);
+    const hz0 = this.waterAt(cx, b[1]);
+    const hz1 = this.waterAt(cx, b[3]);
+    const hc = this.waterAt(cx, cz);
+    // sobe um pouco mais que a média: a crista que passa pela borda não cobre o convés
+    const w0 = ((hc * 2 + hx0 + hx1 + hz0 + hz1) / 6) * 0.65 + Math.max(hc, hx0, hx1, hz0, hz1) * 0.35;
+    const lim = (v: number) => Math.max(-0.2, Math.min(0.2, v));
+    this.bobY += (w0 * (this.anchored ? 0.9 : 1) - this.bobY) * 0.22;
+    this.tiltZ += (lim(Math.atan((hx1 - hx0) / Math.max(3, b[2] - b[0]))) - this.tiltZ) * 0.16;
+    this.tiltX += (lim(-Math.atan((hz1 - hz0) / Math.max(3, b[3] - b[1]))) - this.tiltX) * 0.16;
+    this.tiltQ.setFromEuler(_de.set(this.tiltX, 0, this.tiltZ, 'XYZ'));
+    this.tiltP.set(cx, this.bobY, cz);
+    _dp.set(cx, 0, cz).applyQuaternion(this.tiltQ);
+    this.raftG.position.set(cx - _dp.x, this.bobY - _dp.y, cz - _dp.z);
+    this.raftG.quaternion.copy(this.tiltQ);
     this.placeCamera(dt);
     this.bossCamera();
     if (this.photo) {
       // modo foto (testes): câmera livre
-      const [x, y, z, lx, ly, lz] = this.photo;
+      const [x, y0, z, lx, ly0, lz] = this.photo;
+      // (testes) `photoSea`: a altura passa a ser medida a partir do mar naquele ponto, quadro a quadro
+      const sea = this.photoSea ? this.waterAt(x, z) : 0;
+      const y = y0 + sea;
+      const ly = ly0 + sea;
       this.cam.position.set(x, y, z);
       this.cam.lookAt(lx, ly, lz);
       this.cam.updateMatrixWorld();
@@ -4648,13 +4944,19 @@ export class World {
     const dark = 1 - this.caveK * 0.95;
     // céu, luzes e névoa: módulo gráfico comum (hora e clima do jogo); a caverna só escurece por cima
     this.env.frame(dt, this.tod, this.storm, flash);
+    {
+      // cartazes das árvores de longe acompanham a claridade do dia
+      const L = this.env.gfx.sky.light;
+      const k = Math.min(1.15, 0.16 + (L.hemiIntensity + L.sunIntensity * 0.7) * this.debCardK);
+      impostorLight(k, k, k * (1 + 0.08 * (L.night ?? 0)));
+    }
     this.hemi.intensity *= dark;
     this.sun.intensity *= 1 - this.caveK * 0.99;
     const ld = c.night > 0.5 ? c.moon : c.dir;
     const wCam = this.waterAt(this.cam.position.x, this.cam.position.z);
     // linha d'água na câmera: só vira "debaixo d'água" (névoa azul, sem céu) quando a lente está INTEIRA mergulhada;
     // no meio do caminho o quadro é o de fora e a parte de baixo da tela ganha a cor/distorção de dentro (waterline.ts)
-    this.wl.measure(this.cam, this.waterFn, dt);
+    this.wl.measure(this.cam, this.env.surfaceAt, dt);
     const under = this.wl.full;
     const fog = this.scene.fog as THREE.FogExp2;
     const uwFog = this.env.underColor(this.uwFogC);
@@ -4686,12 +4988,13 @@ export class World {
     if (this.cast) wake.push([this.cast.x, this.cast.z, 1.3, 0.4]);
     for (const bs of this.bosses) if (bs.fighting && bs.kind === 'mega' && bs.y > this.waterAt(bs.x, bs.z) - 2) wake.push([bs.x, bs.z, 4, 0.9]);
     // restos boiando mais perto da câmera ocupam as vagas que sobrarem
-    if (wake.length < 8) {
-      const cx = this.cam.position.x;
-      const cz = this.cam.position.z;
-      const near = this.debris.filter((q) => !q.hooked && Math.hypot(q.x - cx, q.z - cz) < 26).sort((p, q) => Math.hypot(p.x - cx, p.z - cz) - Math.hypot(q.x - cx, q.z - cz));
-      for (const q of near.slice(0, 8 - wake.length)) wake.push([q.x, q.z, 0.8, 0.4]);
+    // jangada assentada na água: o piso em retângulos vira máscara de casco (refaz só quando a jangada muda)
+    if (this.hullVer !== this.raft.ver) {
+      this.hullVer = this.raft.ver;
+      this.hullRects = this.raftRects();
     }
+    if (this.hullRects.length) wake[0][3] = 0.1;
+    this.env.raftHull(this.raftG.matrixWorld, this.hullRects);
     this.env.setFoam(wake);
     // o fundo aberto (1 desenho, malha pequena) fica sempre: perto da câmera a água é um pouco transparente e, sem ele,
     // a encosta da ilha aparecia como um disco escuro solto ("sombra" da ilha, que parecia voar)
@@ -4701,7 +5004,7 @@ export class World {
     SEABED_U.uCSun.value = (c.night > 0.5 ? 0.15 : c.sunI * 0.7) * (1 - this.storm * 0.6);
     SEABED_U.uCDeep.value.copy(uwFog);
     this.env.skyVisible = !under;
-    this.uw.update(this.cam, under, this.time, dt, ld, (c.night > 0.5 ? 0.2 : c.sunI * (0.6 + this.landK * 0.35)) * (1 - this.storm * 0.6), wCam);
+    this.uw.update(this.cam, under, this.time, dt, ld, (c.night > 0.5 ? 0.2 : c.sunI * (0.6 + this.landK * 0.35)) * (1 - this.storm * 0.6), wCam, this.env.surfaceAt);
     const fi = this.isleAt(this.cam.position.x, this.cam.position.z);
     this.schools.update(this.cam, under, this.time, dt, wCam, Math.max(-16, fi ? fi.heightAt(this.cam.position.x, this.cam.position.z) : -16));
     windTime.value = this.time;
@@ -4716,6 +5019,7 @@ export class World {
     this.paper.root.visible = this.camMode !== 0;
     if (this.camMode !== 0) {
       this.paper.root.position.set(m.x, m.y, m.z);
+      this.onDeck(this.paper.root.position, this.deckK);
       const tool: Partial<Record<ItemId, PaperTool>> = { hammer: 'hammer', axe: 'axe', lantern: 'lamp' };
       this.paper.setTool(tool[this.sel] ?? null);
       this.paper.update(dt, this.cam, { yaw: m.yaw + Math.PI, speed: m.speedK * SPEED, act: this.swingT > 0 ? 1 - this.swingT / 0.4 : -1, hurt: m.invT > 0.5 });
@@ -4902,6 +5206,7 @@ export class World {
     const u = this.useWhat();
     this.hud.setUse(u ? u[0] : null, u ? u[1] : '');
     // dica na mira
+    if (this.debAimT >= 0 && this.debris[this.debAimT]) this.aim = { k: 'deb', d: this.debris[this.debAimT] };
     const a = this.aim;
     if (a?.k === 'piece' && a.p.k !== 'found') {
       const def = PIECE[a.p.k];
@@ -4922,6 +5227,7 @@ export class World {
       else this.hud.setHint(n.k === 'palm' ? 'leaf' : n.k === 'tree' ? (n.tk === 'jungle' || n.tk === 'mangrove' ? 'hardwood' : 'wood') : n.k === 'rock' ? 'stone' : n.k === 'ore' ? (a.i.def.ore ?? 'stone') : n.k === 'bush' ? a.i.def.fruit : n.k, '');
     } else if (a?.k === 'shark') this.hud.setHint('shark', a.s.variant ? t('jangada.shark2', 'Tubarão-tigre') : t('jangada.shark', 'Mordelão'), a.s.st === 'dead' ? 0 : Math.max(0.02, a.s.hp / a.s.maxHp));
     else if (a?.k === 'boat') this.hud.setHint(a.b.def.icon, a.b.def.n(), a.b.hp / a.b.maxHp);
+    else if (a?.k === 'deb') this.hud.setHint(...debLabel(debrisName(a.d.k, a.d.v)));
     else if (a?.k === 'cast') this.hud.setHint('helper', t('jangada.castaway', 'Náufrago: resgate para ganhar um ajudante'));
     else if (a?.k === 'helper') this.hud.setHint('helper', t('jangada.helper', 'Ajudante') + ' · ' + ({ idle: t('jangada.hj.idle', 'descansando'), walk: t('jangada.hj.walk', 'indo trabalhar'), bonk: t('jangada.hj.bonk', 'espantando o Mordelão'), fix: t('jangada.hj.fix', 'consertando'), fish: t('jangada.hj.fish', 'pescando'), stock: t('jangada.hj.stock', 'guardando no baú') } as Record<HelpJob, string>)[a.h.job]);
     else if (a?.k === 'dchest') this.hud.setHint('beacon', a.c.kind ? t('jangada.treasure', 'Tesouro do chefe') : t('jangada.rescue', 'Baú de resgate'));
@@ -5226,6 +5532,7 @@ export class World {
       r.z += (r.tz - r.z) * k;
       r.yaw += Math.atan2(Math.sin(r.tyaw - r.yaw), Math.cos(r.tyaw - r.yaw)) * k;
       r.paper.root.position.set(r.x, r.y, r.z);
+      if (this.overRaft(r.x, r.z, r.y)) this.onDeck(r.paper.root.position);
       const tool: Record<string, PaperTool> = { hammer: 'hammer', axe: 'axe', lantern: 'lamp' };
       r.paper.setTool(tool[r.held] ?? null);
       r.paper.update(dt, this.cam, { yaw: r.yaw + Math.PI, speed: r.speed * SPEED, act: r.act ? 0.5 : -1 });
@@ -5282,6 +5589,22 @@ export class World {
         this.stormT = 120;
       },
       // (testes) segura o Mordelão numa pose: [x, y, z, yaw, estado, mordida 0–1, rede]
+      photoSea: (on: boolean) => (this.photoSea = on),
+      /** teste: troca o que está boiando por uma fileira (tipo, variação) parada em (x, z); `aimAt` = índice para simular a mira */
+      debShow: (list: [number, number, number, number][]) => {
+        for (const q of [...this.debris]) this.scene.remove(q.mesh);
+        this.debris = [];
+        for (const [ki, v, x, z] of list) {
+          const k = DEBRIS[ki];
+          const q = this.addDebris(DEBRIS_VARS[k] * 1000 + v, k, x, z, 0, 0);
+          q.rv = 0;
+          q.r = 0.5;
+          q.hold = [x, z];
+        }
+        this.debHold = true;
+      },
+      debAim: (i: number) => (this.debAimT = i),
+      cardK: (k: number) => (this.debCardK = k),
       sharkPose: (p: number[] | null) => {
         this.sharkHold = p;
       },

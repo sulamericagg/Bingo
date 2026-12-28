@@ -101,6 +101,7 @@ export class Hud {
       <div class="jg-ret"></div>
       <svg class="jg-charge" viewBox="0 0 54 54"><circle cx="27" cy="27" r="23" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="6"/><circle class="arc" cx="27" cy="27" r="23" fill="none" stroke="#ffd34a" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 200" transform="rotate(-90 27 27)"/></svg>
       <div class="jg-hint"></div>
+      <div class="jg-gains"></div>
       <div class="jg-fishtxt"></div>
       <div class="jg-fish"><div class="z"></div><div class="n"></div></div>
       <div class="jg-banner"></div>
@@ -287,6 +288,18 @@ export class Hud {
     const u = this.q('.jg-use');
     u.style.display = icon ? 'grid' : 'none';
     if (icon) u.innerHTML = jIcon(icon, 36) + (label ? `<small>${esc(label)}</small>` : '');
+  }
+  /** o que acabou de ganhar: ícone do item e quantidade, subindo perto da mira */
+  gain(icon: string, text: string, delay = 0): void {
+    const box = this.q('.jg-gains');
+    const el = document.createElement('div');
+    el.className = 'jg-gain';
+    el.innerHTML = jIcon(icon, 26) + `<b>${esc(text)}</b>`;
+    setTimeout(() => {
+      box.appendChild(el);
+      while (box.children.length > 4) box.firstElementChild?.remove();
+      setTimeout(() => el.remove(), 2000);
+    }, delay);
   }
   setHint(icon: string | null, text = '', hp = -1): void {
     const k = (icon ?? '') + text + Math.round(hp * 20);
