@@ -13,7 +13,8 @@ import { t } from '../../../i18n';
 import { sfx } from '../../../3d/common/sfx';
 import { audio } from '../../../core/audio';
 import type { Tier } from '../../../core/quality';
-import { bindButton, createJoystick, type BoundButton, type Joystick } from '../../../ui/touch';
+import { bindButton, type BoundButton } from '../../../ui/touch';
+import { btn, Dash, ensureHudDefs, H3I, pedals, SteerWheel, type H3Icon } from '../../../ui/hud3d';
 import { BlobShadows } from '../../../3d/nature';
 import { gfxTime, syncWater, type Environment } from '../../../3d/gfx';
 import { geom } from '../../../3d/model/mb';
@@ -118,7 +119,8 @@ export class Highway {
   private ahead: number;
   // HUD
   private hud: HTMLDivElement;
-  private joy: Joystick;
+  private wheel: SteerWheel;
+  private dash = new Dash(120, 'wrench');
   private btns: BoundButton[] = [];
   private held = { gas: false, brake: false };
   private keys = new Set<string>();
@@ -227,15 +229,20 @@ export class Highway {
     // HUD
     this.hud = document.createElement('div');
     this.hud.className = 'hw-hud';
+    ensureHudDefs();
+    this.hud.classList.add('h3-root');
+    const pin: Record<string, H3Icon> = { station: 'fuel', rest: 'rest', town: 'home', dest: 'flag' };
     this.hud.innerHTML = `
-      <div class="hw-tr"><button class="hw-b hw-pause" data-touch-ignore>${RI.gear}</button><button class="hw-b hw-cruise" data-touch-ignore>${RI.ff}</button><button class="hw-b hw-radio" data-touch-ignore>${RI.radio}</button><button class="hw-b hw-cam" data-touch-ignore>${RI.camera}</button></div>
-      <div class="hw-prog"><div class="hw-line"></div><div class="hw-done"></div>${this.road.stops
-        .map((st) => `<div class="hw-st" style="left:${((st.s / this.road.L) * 100).toFixed(1)}%">${RI[st.kind === 'station' ? 'pump' : st.kind === 'rest' ? 'bed' : st.kind === 'town' ? 'station' : 'flag']}</div>`)
-        .join('')}<div class="hw-me">${RI.truck}</div><div class="hw-km"></div></div>
-      <div class="hw-risk">${RI.no}<span>${t('gb.haul.risk', 'Solte o freio!')}</span></div>
+      <div class="hw-tr">${btn('sm hw-radio', 'radio', t('gb.haul.radio', 'Rádio'))}${btn('sm hw-cam', 'camera', t('gb.haul.cam', 'Trocar câmera'))}${btn('sm hw-pause', 'pause', t('gb.paused', 'Pausa'))}</div>
+      <div class="hw-prog"><div class="hw-road"><i class="hw-done"></i>${this.road.stops
+        .map((st) => `<span class="hw-st" data-s="${st.s}" style="left:${((st.s / this.road.L) * 100).toFixed(1)}%">${H3I[pin[st.kind] ?? 'flag']}</span>`)
+        .join('')}<span class="hw-me">${H3I.truck}</span></div><b class="hw-km"></b></div>
+      <div class="hw-risk">${H3I.warning}<span>${t('gb.haul.risk', 'Solte o freio!')}</span></div>
       <div class="hw-hint" hidden></div><div class="hw-cargo"></div>
-      <div class="hw-dash"><div class="hw-gauge hw-fuel">${RI.fuel}<div class="hw-v"><i></i></div></div><div class="hw-spd"><b>0</b><small>km/h</small><em>A1</em></div><div class="hw-gauge hw-dmg">${RI.wrench}<div class="hw-v"><i></i></div></div></div>
-      <div class="hw-pedals"><button class="hw-ped hw-brk" data-touch-ignore>${RI.no}<span>${t('gb.brake', 'Freio')}</span></button><button class="hw-ped hw-gas" data-touch-ignore>${RI.ff}<span>${t('gb.gas', 'Acelerar')}</span></button></div>`;
+      <div class="h3-peds hw-pedals">${pedals('hw-brk', 'hw-gas', t('gb.brake', 'Freio'), t('gb.gas', 'Acelerar'))}</div>${btn('hw-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'))}`;
+    this.dash.el.classList.add('hw-dash');
+    this.dash.setup(120, 'wrench', 'health');
+    this.hud.appendChild(this.dash.el);
     host.root.appendChild(this.hud);
     this.hint = this.hud.querySelector('.hw-hint')!;
     this.riskEl = this.hud.querySelector('.hw-risk')!;
@@ -246,11 +253,11 @@ export class Highway {
         bindButton(q(s), {
           onPress: () => {
             this.held[k] = true;
-            q(s).classList.add('on');
+            q(s).classList.add('dn');
           },
           onRelease: () => {
             this.held[k] = false;
-            q(s).classList.remove('on');
+            q(s).classList.remove('dn');
           },
         }),
       );
@@ -280,19 +287,34 @@ export class Highway {
           if (this.ctl.cruise > 0) this.ctl.cruise = 0;
           else if (this.rig.v > 5) this.ctl.cruise = this.rig.v;
           else this.ctl.cruise = 0;
-          q('.hw-cruise').classList.toggle('on', this.ctl.cruise > 0);
+          this.lastHud = '';
           sfx.click();
           if (this.ctl.cruise > 0) notify(t('gb.haul.cruiseOn', 'Piloto automático: {n} km/h', { n: Math.round(this.ctl.cruise * 3.6) }), { icon: 'clock' });
         },
       }),
     );
-    this.joy = createJoystick(host.root, { zone: (x, y, r) => x < r.width * 0.42 && y > r.height * 0.22, deadZone: 0.08 });
+    this.wheel = new SteerWheel(host.root, { zone: (x, y, r) => x < r.width * 0.42 && y > r.height * 0.3, lift: () => this.lift() });
+    window.addEventListener('resize', this.layout);
+    this.layout();
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
     host.root.addEventListener('pointerdown', this.tapAt);
     if (trip.coupled && kit.hold()) window.setTimeout(() => this.setWork(true), 500);
     if (!trip.coupled) window.setTimeout(() => host.say(t('gb.haul.tipHitch', 'Dê ré devagar até encaixar na carreta. Segure o FREIO para ir de ré!')), 600);
   }
+
+  /** em pé, o painel fica no rodapé e volante e pedais sobem */
+  private lift(): number {
+    const s = Math.max(0.9, Math.min(1.25, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tc-scale')) || 1));
+    return this.host.root.clientHeight > this.host.root.clientWidth ? 84 * s : 0;
+  }
+  private layout = (): void => {
+    const r = this.host.root;
+    const tall = r.clientHeight > r.clientWidth;
+    r.style.setProperty('--hw-lift', this.lift() + 'px');
+    this.hud.classList.toggle('tall', tall);
+    this.wheel.layout();
+  };
 
   private kd = (e: KeyboardEvent) => this.keys.add(e.code);
   private ku = (e: KeyboardEvent) => this.keys.delete(e.code);
@@ -309,7 +331,7 @@ export class Highway {
     if (this.work === on) return;
     this.work = on;
     this.uiT = 0;
-    this.joy.setEnabled(!on);
+    this.wheel.setEnabled(!on);
     this.hud.classList.toggle('work', on);
     if (on) {
       this.ctl.cruise = 0;
@@ -517,10 +539,9 @@ export class Highway {
   /* ---------------- quadro ---------------- */
   private stepInput(dt: number): void {
     const K = this.keys;
-    const j = this.joy.read();
-    let st = j.x;
-    if (K.has('ArrowLeft') || K.has('KeyA')) st = -1;
-    if (K.has('ArrowRight') || K.has('KeyD')) st = 1;
+    const kl = K.has('ArrowLeft') || K.has('KeyA');
+    const kr = K.has('ArrowRight') || K.has('KeyD');
+    const st = this.wheel.read(kl || kr ? +kr - +kl : undefined);
     const ramp = (v: number, on: boolean) => (on ? Math.min(1, v + dt * 3) : Math.max(0, v - dt * 6));
     this.ctl.gas = ramp(this.ctl.gas, this.held.gas || K.has('ArrowUp') || K.has('KeyW'));
     this.ctl.brake = ramp(this.ctl.brake, this.held.brake || K.has('ArrowDown') || K.has('KeyS') || K.has('Space'));
@@ -528,7 +549,6 @@ export class Highway {
     this.ctl.simple = !this.host.expert();
     if (this.ctl.brake > 0.2 && this.ctl.cruise > 0) {
       this.ctl.cruise = 0;
-      this.hud.querySelector('.hw-cruise')!.classList.remove('on');
     }
     // sem diesel: motor apaga
     if (this.host.fuelOn && this.trip.fuel <= 0) this.ctl.gas = 0;
@@ -669,7 +689,7 @@ export class Highway {
         const key = `${Math.round(gap * 10)}|${Math.round(ang * 20)}`;
         if (this.hint.dataset.k !== key) {
           this.hint.dataset.k = key;
-          this.hint.innerHTML = `${RI.hitch}<div class="hw-gapm"><i><em></em><u style="left:${(50 + k * 50).toFixed(0)}%"></u></i><span>${Math.abs(gap).toFixed(1)} m</span></div>${Math.abs(ang) > 0.25 ? RI.no : RI.check}`;
+          this.hint.innerHTML = `${H3I.hitch}<div class="hw-gapm"><i><em></em><u style="left:${(50 + k * 50).toFixed(0)}%"></u></i><span>${Math.abs(gap).toFixed(1)} m</span></div>${Math.abs(ang) > 0.25 ? H3I.tilt : H3I.check}`;
         }
       }
       // simples: ajuda a alinhar na ré
@@ -991,6 +1011,7 @@ export class Highway {
       this.wasFp = fp;
       cp.show(fp, this.host.color);
       this.hud.classList.toggle('cab', fp);
+      this.host.root.classList.toggle('hw-cab', fp);
     }
     const g = Math.max(-1, rig.gear);
     if (g !== this.lastGear) {
@@ -1031,33 +1052,36 @@ export class Highway {
     const kmh = Math.round(Math.abs(rig.v) * 3.6);
     const fuelK = this.trip.fuel / RIG_TANK;
     const prog = Math.max(0, Math.min(1, rig.s / L));
-    const key = `${kmh}|${rig.gear}|${Math.round(fuelK * 50)}|${Math.round(prog * 400)}|${Math.round(rig.dmg)}|${this.ctl.cruise > 0}`;
+    const key = `${this.work}|${kmh}|${rig.gear}|${Math.round(fuelK * 50)}|${Math.round(prog * 400)}|${Math.round(rig.dmg)}|${this.ctl.cruise > 0}`;
     if (key !== this.lastHud) {
       this.lastHud = key;
       const q = (s: string) => this.hud.querySelector(s) as HTMLElement;
-      q('.hw-spd b').textContent = String(kmh);
-      q('.hw-spd em').textContent = rig.gear < 0 ? 'R' : 'A' + rig.gear;
-      (q('.hw-fuel i') as HTMLElement).style.height = Math.round(fuelK * 100) + '%';
-      q('.hw-fuel').classList.toggle('low', this.host.fuelOn && fuelK < 0.12);
-      q('.hw-fuel').hidden = !this.host.fuelOn;
-      (q('.hw-dmg i') as HTMLElement).style.height = Math.round(100 - rig.dmg) + '%';
+      this.dash.set({ speed: kmh, fuel: this.host.fuelOn ? fuelK : null, load: 1 - rig.dmg / 100, gear: rig.gear < 0 ? 'R' : String(rig.gear), hand: this.work });
       q('.hw-done').style.width = (prog * 100).toFixed(1) + '%';
       q('.hw-me').style.left = (prog * 100).toFixed(1) + '%';
+      this.hud.querySelectorAll<HTMLElement>('.hw-st').forEach((e) => e.classList.toggle('past', Number(e.dataset.s) < rig.s - 20));
       q('.hw-km').textContent = Math.max(0, (L - rig.s) / 1000).toFixed(1) + ' km';
+      // piloto automático: só aparece quando dá para usar
+      q('.hw-cruise').hidden = !(this.ctl.cruise > 0 || (rig.v > 5 && !this.work));
+      q('.hw-cruise').classList.toggle('on', this.ctl.cruise > 0);
     }
     this.riskEl.classList.toggle('on', rig.risk > 0.35);
     const ch = this.kit.chips();
-    let ck = '';
+    let ck = this.work ? 'w' : '';
     for (const c of ch) ck += c.icon + Math.round(c.k * 40) + (c.bad ? '!' : '') + '|';
     if (ck !== this.lastChips) {
       this.lastChips = ck;
-      this.cargoEl.innerHTML = ch.map((c) => `<span class="${c.bad ? 'bad' : ''}">${RI[c.icon]}<i><u style="width:${Math.round(Math.max(0, Math.min(1, c.k)) * 100)}%"></u></i></span>`).join('');
+      // na estrada só o que precisa de cuidado; cuidando da carga, tudo
+      this.cargoEl.innerHTML = ch
+        .filter((c) => this.work || c.bad || c.k < 0.97)
+        .map((c) => `<div class="h3-m${c.bad ? ' low' : ''}" style="--v:${Math.max(0, Math.min(1, c.k)).toFixed(2)};--c:${c.bad ? '#ff5a3c' : c.k < 0.6 ? '#ffb02e' : '#5fc94f'}">${RI[c.icon]}</div>`)
+        .join('');
     }
   }
 
   setVisible(on: boolean): void {
     this.hud.hidden = !on;
-    this.joy.setEnabled(on);
+    this.wheel.setEnabled(on && !this.work);
     if (!on) this.held.gas = this.held.brake = false;
   }
 
@@ -1090,7 +1114,10 @@ export class Highway {
     this.host.root.removeEventListener('pointerdown', this.tapAt);
     this.radio.stop();
     for (const b of this.btns) b.destroy();
-    this.joy.destroy();
+    this.wheel.destroy();
+    window.removeEventListener('resize', this.layout);
+    this.host.root.classList.remove('hw-cab');
+    this.host.root.style.removeProperty('--hw-lift');
     this.hud.remove();
     for (const c of this.chunks.values()) this.drop(c);
     this.chunks.clear();

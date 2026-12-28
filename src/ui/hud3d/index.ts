@@ -38,17 +38,14 @@ const pedSvg = (gas: boolean) => {
   const w = gas ? 62 : 78;
   const h = gas ? 132 : 92;
   const c = gas ? '#5fd84a' : '#ff5a3c';
-  const id = gas ? 'g' : 'b';
   const ribs: string[] = [];
   // acelerador: frisos em ponta (para a frente); freio: barras retas
   if (gas) for (let y = 34; y < h - 20; y += 15) ribs.push(`<path d="M15 ${y + 6}L31 ${y - 2}L47 ${y + 6}" />`);
   else for (let y = 27; y < h - 18; y += 14) ribs.push(`<path d="M17 ${y}H61" />`);
   const r = ribs.join('');
-  return `<svg viewBox="0 0 ${w} ${h}" fill="none" aria-hidden="true"><defs>
-    <linearGradient id="h3p-m${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#aab3bc"/><stop offset=".55" stop-color="#e8edf1"/><stop offset="1" stop-color="#5b646d"/></linearGradient>
-    <linearGradient id="h3p-r${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#575c63"/><stop offset=".35" stop-color="#31353a"/><stop offset="1" stop-color="#17191c"/></linearGradient></defs>
-    <rect x="1.500" y="1.500" width="${w - 3}" height="${h - 3}" rx="${gas ? 15 : 17}" fill="url(#h3p-m${id})" stroke="#16100b" stroke-width="3"/>
-    <rect x="7" y="7" width="${w - 14}" height="${h - 14}" rx="${gas ? 10 : 12}" fill="url(#h3p-r${id})" stroke="${c}" stroke-width="3"/>
+  return `<svg viewBox="0 0 ${w} ${h}" fill="none" aria-hidden="true">
+    <rect x="1.500" y="1.500" width="${w - 3}" height="${h - 3}" rx="${gas ? 15 : 17}" fill="url(#h3p-m)" stroke="#16100b" stroke-width="3"/>
+    <rect x="7" y="7" width="${w - 14}" height="${h - 14}" rx="${gas ? 10 : 12}" fill="url(#h3p-r)" stroke="${c}" stroke-width="3"/>
     <g stroke="#0c0d0f" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 2)">${r}</g>
     <g stroke="#7d858e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${r}</g>
     <g stroke="#c9d0d6" stroke-width="1.400" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -1.600)">${r}</g>
@@ -61,9 +58,7 @@ export function pedals(brakeCls: string, gasCls: string, brakeAria: string, gasA
 }
 
 /* ---------------- volante ---------------- */
-const WHEEL = `<svg viewBox="-70 -70 140 140" fill="none" aria-hidden="true"><defs>
-  <linearGradient id="h3w-r" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#6b7077"/><stop offset=".45" stop-color="#2e3237"/><stop offset="1" stop-color="#0f1113"/></linearGradient>
-  <linearGradient id="h3w-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f5f7"/><stop offset=".5" stop-color="#a3acb5"/><stop offset="1" stop-color="#59626b"/></linearGradient></defs>
+const WHEEL = `<svg viewBox="-70 -70 140 140" fill="none" aria-hidden="true">
   <g stroke="#16100b" stroke-width="3" fill="url(#h3w-s)" stroke-linejoin="round"><path d="M-53-9C-34-3-28-10-18-13L-16 11C-28 7-38 9-53 7z"/><path d="M53-9C34-3 28-10 18-13L16 11C28 7 38 9 53 7z"/><path d="M-9 14L-7 54H7L9 14z"/></g>
   <circle r="57" stroke="#16100b" stroke-width="19"/><circle r="57" stroke="url(#h3w-r)" stroke-width="13.500"/>
   <path d="M-40.500-40.500A57.300 57.300 0 0 1 14-55.500" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>
@@ -191,7 +186,7 @@ export interface DashState {
   speed: number;
   /** 0..1 (null = este jogo não gasta combustível: mostrador apagado) */
   fuel: number | null;
-  /** carga 0..1 (null = não tem) */
+  /** carga 0..1 (null = não tem); com `setup(…, 'health')` é o estado do veículo (1 = inteiro) */
   load: number | null;
   /** 'D', 'R', 'N', '1'… */
   gear: string;
@@ -212,6 +207,7 @@ const small = (cls: string, cx: number, icon: string, bands: [number, number, st
 export class Dash {
   readonly el: HTMLDivElement;
   private v: Record<string, string | number> = {};
+  private health = false;
   private q: (s: string) => SVGElement;
   /** `max`: fundo de escala do velocímetro (km/h); `loadIcon`: desenho do mostrador da direita */
   constructor(private max = 60, loadIcon: H3Icon = 'dirt') {
@@ -229,14 +225,11 @@ export class Dash {
       ticks.push(`<path d="M${pt(125, 48, 35.5, a)}L${pt(125, 48, i % 2 ? 32 : 28.5, a)}" stroke="${i > 9 ? '#ff7a5c' : '#e9edf0'}" stroke-width="${i % 2 ? 1.3 : 2.2}"/>`);
       if (i === 4 || i === 8) ticks.push(`<text x="${pt(125, 48, 21.5, a).replace(' ', '" y="')}" dy="2.800" font-size="8" fill="#cfd6dc" text-anchor="middle">${Math.round((this.max * i) / 12)}</text>`);
     }
-    this.el.innerHTML = `<svg viewBox="0 0 250 92" fill="none" aria-hidden="true"><defs>
-      <linearGradient id="h3d-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a5442"/><stop offset=".16" stop-color="#46362a"/><stop offset="1" stop-color="#1b130d"/></linearGradient>
-      <linearGradient id="h3d-rim" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#9aa3ac"/><stop offset=".7" stop-color="#dfe4e8"/><stop offset="1" stop-color="#4d555d"/></linearGradient>
-      <radialGradient id="h3d-face" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#2c333b"/><stop offset="1" stop-color="#0b0e11"/></radialGradient></defs>
+    this.el.innerHTML = `<svg viewBox="0 0 250 92" fill="none" aria-hidden="true">
       <path d="M14 32H70C80 9 101 2 125 2S170 9 180 32H236a12 12 0 0 1 12 12V79a11 11 0 0 1-11 11H13A11 11 0 0 1 2 79V44A12 12 0 0 1 14 32z" fill="url(#h3d-body)" stroke="#16100b" stroke-width="3"/>
       <path d="M14 35H72C82 12 102 5 125 5S168 12 178 35H236" stroke="#fff" stroke-width="1.600" opacity=".28"/>
       ${small('fu', 34, H3I.fuel, [[-110, -62, '#ff5a3c'], [-62, 0, '#ffcf2e'], [0, 110, '#5fd84a']])}
-      ${small('lo', 216, H3I[loadIcon], [[-110, 40, '#c98350'], [40, 84, '#ffcf2e'], [84, 110, '#ff7a2a']])}
+      ${small('lo', 216, H3I[loadIcon], this.health ? [[-110, -44, '#ff5a3c'], [-44, 10, '#ffcf2e'], [10, 110, '#5fd84a']] : [[-110, 40, '#c98350'], [40, 84, '#ffcf2e'], [84, 110, '#ff7a2a']])}
       ${face(125, 48, 42)}${ticks.join('')}
       ${needle('sp', 125, 48, 31)}
       <rect x="107" y="59" width="36" height="20" rx="5" fill="#0a1512" stroke="#3b454e" stroke-width="1.200"/><text class="kn" x="125" y="74.500" font-size="16" fill="#8dffc0" text-anchor="middle">0</text>
@@ -244,10 +237,11 @@ export class Dash {
       <g class="hb"><circle cx="174.500" cy="72" r="9" fill="#2a1512" stroke="#3b454e" stroke-width="1.200"/><text x="174.500" y="76.300" font-size="12" fill="#6a3a34" text-anchor="middle">P</text></g></svg>`;
   }
   /** outro veículo: troca o fundo de escala e o desenho da carga */
-  setup(max: number, loadIcon: H3Icon): void {
-    const k = max + loadIcon;
+  setup(max: number, loadIcon: H3Icon, right: 'load' | 'health' = 'load'): void {
+    const k = max + loadIcon + right;
     if (this.v.cfg === k) return;
     this.max = max;
+    this.health = right === 'health';
     this.build(loadIcon);
     this.v.cfg = k;
   }
@@ -271,7 +265,8 @@ export class Dash {
     this.rot('.fu .n', -110 + 220 * Math.max(0, Math.min(1, f ?? 1)));
     this.cls('.fu', 'low', f !== null && f < 0.18);
     this.rot('.lo .n', -110 + 220 * Math.max(0, Math.min(1, s.load ?? 0)));
-    this.cls('.lo', 'full', (s.load ?? 0) > 0.97);
+    this.cls('.lo', 'full', !this.health && (s.load ?? 0) > 0.97);
+    this.cls('.lo', 'low', this.health && (s.load ?? 1) < 0.3);
     if (this.v.hb !== +!!s.hand) {
       this.v.hb = +!!s.hand;
       const g = this.q('.hb');
