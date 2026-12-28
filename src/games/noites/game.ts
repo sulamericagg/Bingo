@@ -27,7 +27,11 @@ import { Hud, esc, itemIcon, itemName, whyText } from './hud';
 import { ic } from './icons';
 import { setVoice, speak, stopSpeak, voiceOn } from './speak';
 import { Garage } from './garage';
-import { stats, vName, type VDesign } from './vehicles';
+import { toWire } from '../../3d/builder';
+import { rawGameMap, setGameMap } from '../../ui/input/gamemap';
+import { Motor } from '../../audio';
+import { DriveHud } from './drivehud';
+import { FUEL_ITEM, info, vName, vYaw } from './vehicles';
 import { NightsNet, apply, encode, guestLoot, newSnapState, roomCode, type GuestMsg, type Peer, type SnapState } from './net';
 import { bestAxe, countOf, heldKind, isRes } from './items';
 import { BuildController } from './build/controller'; // BUILD
@@ -161,9 +165,12 @@ export class NoitesGame implements MiniGameHandle {
   private lastBlock = '';
   private botsN = 0;
   private garage: Garage | null = null;
-  private garageKey = '';
+  private drv: DriveHud | null = null;
+  private readonly map0 = rawGameMap('noites');
   private camAuto = 0;
   private driveIn: [number, number] = [0, 0];
+  /** ronco da máquina em que se está (id + som) */
+  private motor: { id: string; m: Motor } | null = null;
   private saveT = 0;
   private lastLook: [number, number] = [0, 0];
   private walkSpeed = 0;
@@ -434,8 +441,9 @@ export class NoitesGame implements MiniGameHandle {
     this.botsN = nb;
     if (res && res.seed === seed) {
       s.loadSave(res, this.myId);
+      if (!res.vh) s.gift();
       speak(t('noites.say.resume', 'Bem-vindo de volta! Noite {n}.', { n: s.night }), { cool: 1000, urgent: true });
-    } else speak(t('noites.say.start2', 'Dia 1! Corte árvores, pegue as toras e jogue na fogueira. À noite, fique na luz!'), { cool: 1000, urgent: true });
+    } else s.gift(), speak(t('noites.say.start2', 'Dia 1! Corte árvores, pegue as toras e jogue na fogueira. À noite, fique na luz!'), { cool: 1000, urgent: true });
     this.runSave = null;
     this.buildScene();
     this.save.runs++;
@@ -531,6 +539,9 @@ export class NoitesGame implements MiniGameHandle {
     this.wrap.querySelector('.nc-result')?.remove();
     this.garage?.destroy();
     this.garage = null;
+    this.drv?.destroy();
+    this.drv = null;
+    this.roar('', 'none', false, 0, 0);
     this.placing = null;
     this.build?.dispose(); // BUILD
     this.build = null;
@@ -839,12 +850,18 @@ export class NoitesGame implements MiniGameHandle {
     for (const v of s.vehView) {
       const d = s.designs.get(v.dk);
       if (!d) continue;
-      const st = stats(d);
-      const free = !v.driver || v.riders.length < d.seats - 1;
+      const I = info(d);
+      const S = I.spec;
+      const gap = s.vehGap(v.id, me);
+      if (gap > 2.8) continue;
+      const free = !v.driver || v.riders.length < S.seats.length - 1;
       const wood = countOf(me.slots, 'wood');
-      const sub: 'enter' | 'load' | 'fuel' = wood > 0 && st.cap > v.logs.length / 7 ? 'load' : st.energy && v.fuel < st.fuelCap * 0.6 && s.avail(st.energy, me) > 0 && (Math.hypot(v.x, v.z) < CAMP_R + 8 || !!s.nearGarage(v.x, v.z, 10)) ? 'fuel' : 'enter';
+      const fi = FUEL_ITEM[S.energy];
+      const near = Math.hypot(v.x, v.z) < CAMP_R + 8 || !!s.nearGarage(v.x, v.z, 10);
+      const can = fi ? (near ? s.avail(fi, me) : countOf(me.slots, fi)) > 0 : false;
+      const sub: 'enter' | 'load' | 'fuel' = wood > 0 && S.cap > v.logs ? 'load' : can && v.fuel < S.fuelCap * 0.6 ? 'fuel' : 'enter';
       if (sub === 'enter' && !free) continue;
-      add({ k: 'veh', i: v.id, x: v.x, z: v.z, r: st.l / 2 + 0.4, sub }, st.l / 2, v.y - 0.5, v.y + 1.5, st.lt / 2 + 2.6, 3.5);
+      add({ k: 'veh', i: v.id, x: v.x, z: v.z, r: gap + 1, sub }, I.half + 0.6, v.y - 0.8, v.y + 1.6, (I.z1 - I.z0) / 2 + I.half + 3, 3.5);
     }
     W.each(me.x, me.z, (i) => {
       if (i >= 0) {
@@ -1076,23 +1093,41 @@ export class NoitesGame implements MiniGameHandle {
     this.ctl?.show(true);
     if (ok) this.send({ a: 'puz', i: b, s: st });
   }
+  private roar(id: string, en: string, on: boolean, thr: number, sp: number): void {
+    if (!on || en === 'none') {
+      this.motor?.m.stop();
+      this.motor = null;
+      return;
+    }
+    if (this.motor?.id !== id) {
+      this.motor?.m.stop();
+      this.motor = { id, m: new Motor(en === 'coal' ? { kind: 'diesel', idle: 26, top: 62, vol: 0.1 } : en === 'battery' ? { kind: 'electric', idle: 90, top: 320, vol: 0.05 } : { kind: 'diesel', idle: 38, top: 104, vol: 0.09 }) };
+    }
+    this.motor.m.set(thr, Math.min(1, sp));
+  }
   private openGarage(): void {
-    if (this.garage || !this.sim) return;
+    if (this.garage || !this.sim || !this.view) return;
     this.ctl?.show(false);
+    this.hud!.el.style.display = 'none';
+    setGameMap('noites', { raw: true, cursor: true, pad: { 4: 'BracketLeft', 5: 'BracketRight', 3: 'KeyR', 2: 'KeyX', 6: 'KeyT', 8: 'KeyZ', 9: 'Enter' } });
     this.garage = new Garage(
+      this.view.renderer,
       this.wrap,
       this.sim,
       this.myId,
-      (d: VDesign) => {
-        this.send({ a: 'vbuild', d });
+      (d, edit) => {
+        this.send({ a: 'vbuild', d: toWire(d), v: edit });
         this.closeGarage();
       },
       () => this.closeGarage(),
     );
   }
   private closeGarage(): void {
-    this.garage?.destroy();
+    if (!this.garage) return;
+    this.garage.destroy();
     this.garage = null;
+    setGameMap('noites', this.map0);
+    this.hud!.el.style.display = '';
     this.ctl?.show(true);
   }
 
@@ -1432,6 +1467,20 @@ export class NoitesGame implements MiniGameHandle {
       case 'logfall':
         if (near) sfx.thud();
         break;
+      case 'horn':
+        if (near) sfx.horn();
+        break;
+      case 'winch':
+        if (near) sfx.fix();
+        break;
+      case 'vhit':
+        if (near) sfx.thud();
+        if (e.v === this.me?.seat && this.view) this.view.fp.shake = Math.max(this.view.fp.shake, 0.15 + (e.y ?? 0) * 0.35);
+        if (e.n !== undefined) this.view?.shakeTree(e.n, e.y ?? 0);
+        break;
+      case 'vflip':
+        if (near) sfx.boing();
+        break;
     }
   }
   private tut(k: keyof NSave['tut']): void {
@@ -1544,14 +1593,15 @@ export class NoitesGame implements MiniGameHandle {
     const el = now - this.last;
     this.last = now;
     if ((this.paused || this.puzzleOpen) && !this.net) return; // sozinho: o mundo espera o minijogo
-    const dt = Math.min(0.05, el / 1000);
+    const dt = Math.max(0, Math.min(0.05, el / 1000)); // o 1º quadro pode vir com hora anterior à montagem da cena
     const w0 = performance.now();
     try {
       this.step(dt);
     } catch (e) {
       console.error('[noites]', e);
     }
-    this.view?.render();
+    if (this.garage) this.garage.frame(dt);
+    else this.view?.render();
     this.gov.sample(el, performance.now() - w0);
   };
 
@@ -1576,13 +1626,20 @@ export class NoitesGame implements MiniGameHandle {
       const steer = Math.abs(rx) > 0.1 ? rx : 0;
       this.driveIn = [thr, steer];
       if (!this.isClient) s.drive(this.myId, thr, steer);
-      const vy = Math.atan2(2 * (vNow.q[1] * vNow.q[3] + vNow.q[0] * vNow.q[2]), 1 - 2 * (vNow.q[1] * vNow.q[1] + vNow.q[0] * vNow.q[0]));
+      const vy = vYaw(vNow.b);
       this.camAuto = dy || dp ? 1.5 : this.camAuto - dt;
       if (this.camAuto <= 0 && Math.abs(vNow.speed) > 1) v.camYaw += Math.atan2(Math.sin(vy - v.camYaw), Math.cos(vy - v.camYaw)) * Math.min(1, dt * 2.5);
       const d = s.designs.get(vNow.dk);
-      const st = d ? stats(d) : null;
-      hud.setDrive(st ? { fuel: st.fuelCap ? vNow.fuel / st.fuelCap : 1, inf: !st.energy, load: vNow.logs.length / 7, cap: st.cap } : null);
-    } else hud.setDrive(null);
+      const S = d && info(d).spec;
+      hud.setDrive(S ? { fuel: S.fuelCap ? vNow.fuel / S.fuelCap : 1, inf: S.energy === 'none', load: vNow.logs, cap: S.cap } : null);
+      this.roar(vNow.dk, S?.energy ?? 'none', S ? S.energy === 'none' || vNow.fuel > 0 : false, Math.abs(thr), Math.abs(vNow.speed) / Math.max(1, S?.top ?? 1));
+      this.drv ??= new DriveHud(this.wrap, v.renderer, { act: (id, on) => this.send({ a: 'vact', id, on }), exit: () => this.doAction() });
+      this.drv.set(d ?? null, vNow.on, vNow.driver === me.id);
+    } else {
+      hud.setDrive(null);
+      this.drv?.set(null, [], false);
+      this.roar('', 'none', false, 0, 0);
+    }
     // andar
     this.walkSpeed = 0;
     if (me && me.faint <= 0 && !hud.panel && !vNow && !this.garage) {
@@ -1666,7 +1723,11 @@ export class NoitesGame implements MiniGameHandle {
       this.build.camAssist = !fpNow;
       if (fpNow) this.build.aimY = 0;
     }
-    if (me && vNow) v.placeCamera(vNow.x, vNow.z, dt, vNow.y - 0.6, 9.5);
+    if (me && vNow) {
+      const d = s.designs.get(vNow.dk);
+      const I = d && info(d);
+      v.placeDrive(v.vv.smooth(vNow.id) ?? vNow.b, vNow.id, I ? I.z1 - I.z0 : 4, dt);
+    }
     else if (me && fpNow) {
       this.bobT += dt * Math.min(this.walkSpeed, 6) * 1.9;
       v.placeCameraFP(me.x, me.z, s.w.height(me.x, me.z), Math.abs(Math.sin(this.bobT)) * 0.045 * Math.min(1, this.walkSpeed / 4));
@@ -1706,16 +1767,7 @@ export class NoitesGame implements MiniGameHandle {
         if (Math.hypot(me.x - BENCH_POS[0], me.z - BENCH_POS[1]) > 5 && !s.build.benchNear(me.x, me.z, 5)) hud.closeCraft(); // BUILD: bancada extra
       }
     }
-    if (this.garage) {
-      const gk = JSON.stringify(s.stash) + s.bench + s.designs.size;
-      if (gk !== this.garageKey) {
-        this.garageKey = gk;
-        this.garage.refresh();
-      }
-      if (me && !s.nearGarage(me.x, me.z, 7)) this.closeGarage();
-    }
-    s.logCap = [20, 30, 45, 60][this.gov.tier];
-    if (s.veh) s.veh.maxLogs = s.logCap;
+    if (this.garage && me && (!s.nearGarage(me.x, me.z, 9) || me.faint > 0)) this.closeGarage();
     if (s.phase === 'night' !== this.wasNight) {
       this.wasNight = s.phase === 'night';
       audio.setIntensity(this.wasNight ? 0.6 : 0);
@@ -1816,7 +1868,7 @@ export class NoitesGame implements MiniGameHandle {
         const nm = d ? vName(d) : '';
         if (tg.sub === 'load') return A('cargo', t('noites.do.vload', 'Carregar'), t('noites.do.vloadS', 'Pôr a lenha na caçamba'));
         if (tg.sub === 'fuel') return A('gas', t('noites.do.vfuel', 'Abastecer'), t('noites.do.vfuelS', 'Abastecer o veículo'));
-        return A('car', t('noites.do.venter', 'Entrar'), t('noites.do.venterS', 'Entrar: {x}', { x: nm }), d?.col);
+        return A('car', t('noites.do.venter', 'Entrar'), t('noites.do.venterS', 'Entrar: {x}', { x: nm }), '#2f7fd6');
       }
     }
   }

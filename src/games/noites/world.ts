@@ -107,6 +107,8 @@ export class World {
   /** grade de colisão estática (árvores e nós sólidos) */
   private grid = new Map<number, number[]>();
   static readonly CELL = 4;
+  /** raio do mundo (m) */
+  readonly R: number = WORLD_R;
 
   constructor(readonly seed: number) {
     const r = rng(seed);
@@ -273,6 +275,19 @@ export class World {
         const l = this.grid.get(this.key(cx + a, cz + b));
         if (l) for (const i of l) f(i);
       }
+  }
+  /** como each, para um raio qualquer (m) */
+  around(x: number, z: number, r: number, f: (i: number) => void): void {
+    const C = World.CELL;
+    for (let a = Math.floor((x - r - 1) / C); a <= Math.floor((x + r + 1) / C); a++)
+      for (let b = Math.floor((z - r - 1) / C); b <= Math.floor((z + r + 1) / C); b++) {
+        const l = this.grid.get(this.key(a, b));
+        if (l) for (const i of l) f(i);
+      }
+  }
+  /** aderência do chão para pneus */
+  grip(_x: number, _z: number): number {
+    return 0.95;
   }
   private near(x: number, z: number, d: number): boolean {
     if (Math.hypot(x, z) < CAMP_R) return true;
