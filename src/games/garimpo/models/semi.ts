@@ -7,8 +7,9 @@ import * as THREE from 'three';
 import { wing } from '../../../3d/model/auto';
 import { hull } from '../../../3d/model/hull';
 import { S } from '../../../3d/model/mats';
+import { Cockpit } from './cockpit';
 import { clamp, mix, type Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
-import { K, lamp, seam, seat, steerNode, tailLamp, wheelMesh } from '../../../3d/model/parts';
+import { K, lamp, seam, seat, tailLamp, wheelMesh } from '../../../3d/model/parts';
 
 export const SEMI = {
   r: 0.52,
@@ -25,8 +26,7 @@ export interface SemiParts {
   root: THREE.Group;
   /** rodas: [objeto, dianteira?] */
   wheels: { o: THREE.Object3D; steer: boolean }[];
-  /** gira em z com o esterço */
-  steer: THREE.Object3D;
+  cockpit: Cockpit;
 }
 
 function deck(b: Mb, x: number, y: number, z: number, w: number, d: number): void {
@@ -292,9 +292,7 @@ function inside(b: Mb): void {
   // painel curvo com madeira, mostradores e saídas de ar
   b.use([0.35, 0, 0.02, 0], 0x7a4722).box(2.24, 0.07, 0.03, 0, 1.955, 5.247, 0.01, 0.22);
   b.use(S.plastic, 0x17181a).loft([[0.25, 2.33], [0.32, 2.41], [0.8, 2.41], [0.87, 2.33]].map(([x, y]) => [[x, 2.08, 5.3], [x, y, 5.36], [x, y - 0.02, 5.58], [x, 2.1, 5.6]] as P3[]), 30);
-  b.decal('dash', 0.5, 0.23, 0.56, 2.245, 5.329, Math.PI, 0.18);
   b.use(S.plastic, 0x101214).box(0.36, 0.27, 0.05, 0.04, 2.3, 5.26, 0.02, 0.05, -0.32);
-  b.decal('map', 0.32, 0.23, 0.0482, 2.3, 5.2335, Math.PI - 0.32, 0.05);
   b.fine(() => {
     b.use(S.plastic, 0x0f1012);
     for (const x of [1.02, -0.32, -1.0]) {
@@ -316,8 +314,6 @@ function inside(b: Mb): void {
   b.fine(() => {
     b.use(S.steel, K.steel);
     for (const x of [0.4, 0.58, 0.74]) b.box(0.07, 0.13, 0.015, x, 1.5, 5.32, 0.004, -0.6);
-    b.use(S.steel, K.steel).tube([[0.2, 1.72, 4.72], [0.21, 1.95, 4.75], [0.23, 2.08, 4.76]], 0.014, 8, 4);
-    b.use(S.plastic, 0x101112).ball(0.045, 0.23, 2.11, 4.765, 12, 0.85, 1.15, 0.85);
   });
   seat(b, 0.56, 1.32, 4.5, { color: 0x6a3f26, w: 0.56, base: 0.44, arms: false });
   seat(b, -0.56, 1.32, 4.5, { color: 0x6a3f26, w: 0.56, base: 0.44, arms: false });
@@ -333,11 +329,11 @@ function rolling(root: THREE.Group): SemiParts['wheels'] {
   const wheels: SemiParts['wheels'] = [];
   const rim = 0xcfd3d6;
   for (const s of [1, -1]) {
-    const f = wheelMesh(SEMI.r, 0.33, rim, 'truck');
+    const f = wheelMesh(SEMI.r, 0.33, rim, 'road');
     f.position.set(s * 1.05, SEMI.r, SEMI.front);
     wheels.push({ o: f, steer: true });
     for (const z of SEMI.rear) {
-      const w = wheelMesh(SEMI.r, 0.52, rim, 'dual');
+      const w = wheelMesh(SEMI.r, 0.52, rim, 'roadDual');
       w.position.set(s * 0.95, SEMI.r, z);
       wheels.push({ o: w, steer: false });
     }
@@ -350,8 +346,15 @@ function rolling(root: THREE.Group): SemiParts['wheels'] {
 export function buildSemi(color = 0xc2261c, long = false): SemiParts {
   const root = new THREE.Group();
   root.add(part((b) => chassis(b, long), 36), part((b) => cab(b, color), 36), part(inside, 16, 0.3));
-  const st = steerNode(0.23, 0.62);
-  st.position.set(...SEMI.steer);
-  root.add(st);
-  return { root, wheels: rolling(root), steer: st.userData.spin as THREE.Object3D };
+  const cockpit = new Cockpit(root, {
+    eye: SEMI.eye,
+    pitch: 0.25,
+    yaw: -0.14,
+    fov: 64,
+    wheel: { at: SEMI.steer, r: 0.23, rx: 0.62, turn: 6 },
+    lever: { at: [0.2, 1.73, 4.78], h: 0.36, color: 0x101112 },
+    dash: { at: [0.56, 2.24, 5.3275], w: 0.52, h: 0.2, rx: -0.34 },
+    screen: { at: [0.0482, 2.3, 5.2325], w: 0.32, h: 0.23, rx: -0.05, ry: Math.PI - 0.32 },
+  });
+  return { root, wheels: rolling(root), cockpit };
 }

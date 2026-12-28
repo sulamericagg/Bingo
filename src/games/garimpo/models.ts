@@ -5,6 +5,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { Kit, lod, stretch } from './kit';
+import { buildShovel } from './models/shovel';
 import { buildBarrow, BW, poseBarrowHeap } from './models/barrow';
 import { C, Ram, wheelMesh } from '../../3d/model/parts';
 import { natureTexture, type TerrainLayer } from '../../3d/nature';
@@ -46,6 +47,7 @@ export function texSlab(w: number, h: number, d: number, layer: TerrainLayer, ti
 }
 
 export { stretch, C, Ram, wheelMesh, buildBarrow, BW, poseBarrowHeap };
+export { buildShovel } from './models/shovel';
 export { buildPickup, PICK, posePickupHeap } from './models/pickup';
 export { buildTruck, poseTruckHeap, TRUCK, type TeleRam } from './models/truck';
 export { buildExcavator, EXC, linkBucket, type ExcavatorParts } from './models/excavator';
@@ -323,17 +325,6 @@ export function buildWorker(shirt = C.shirt): WorkerParts {
   bucket.visible = false;
   root.add(bucket);
   return { root, legL, legR, armL, armR, barrow, heap, shovel, bucket };
-}
-
-/** pá (cabo ao longo de +Z, lâmina na ponta +Z; empunhadura em z ≈ −0.2) */
-export function buildShovel(grip = true): THREE.Group {
-  const shovel = new THREE.Group();
-  const sk = new Kit();
-  sk.cyl(0.025, 0.025, 1.2, C.woodL, 0, 0, 0.4, 6, Math.PI / 2);
-  sk.use('shiny').rbox(0.26, 0.03, 0.32, 0.01, C.steel, 0, -0.02, 1.08, 0.2).use('paint');
-  if (grip) sk.box(0.16, 0.04, 0.04, C.dark, 0, 0, -0.2);
-  shovel.add(sk.build());
-  return shovel;
 }
 
 /* --------------------------- prédios --------------------------- */

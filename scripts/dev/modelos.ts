@@ -6,6 +6,10 @@ import * as H from '../../src/games/garimpo/haul/models';
 import { setGeoQuality } from '../../src/games/pink/geo';
 import { buildSemi, SEMI } from '../../src/games/garimpo/models/semi';
 import { buildBoxTruck, buildCargo, buildGrain, buildLowboy, buildTankTruck, CARGO, poseBox, type CargoKind } from '../../src/games/garimpo/models/trailers';
+import { buildShovel } from '../../src/games/garimpo/models/shovel';
+import { handMesh } from '../../src/3d/model/hands';
+import { S } from '../../src/3d/model/mats';
+import { part } from '../../src/3d/model/mb';
 import { makeMachine, type Kind, type Machine } from '../../src/games/garimpo/machines';
 import { setLod } from '../../src/games/garimpo/kit';
 import { Kit } from '../../src/games/pink/mats';
@@ -99,16 +103,26 @@ const box = (d: number, r: number): THREE.Object3D => {
   }
   return b.root;
 };
-const low = (rp: number, load: boolean): THREE.Object3D => {
+const low = (rp: number, load: boolean, b = 0.62, a = 1.95, c = 1.9): THREE.Object3D => {
   const l = buildLowboy(10.5);
   for (const q of l.ramps) q.rotation.x = -0.12 - rp * 2.0;
   if (load) {
-    const e = exc(0.62, 1.95, 1.9);
+    const e = exc(b, a, c);
     e.rotation.y = Math.PI;
     e.position.set(0, -new THREE.Box3().setFromObject(e).min.y - 0.02, 0.6);
     l.load.add(e);
   }
   return l.root;
+};
+const maos = (): THREE.Object3D => {
+  const g = new THREE.Group();
+  g.add(part((b) => b.use(S.rubber, 0x222326).cyl(0.018, 0.6, 'x', 0, 0, 0, 14, 0)));
+  for (const s of [1, -1] as const) {
+    const h = handMesh(s, 0xe05a9a);
+    h.position.x = s * 0.13;
+    g.add(h);
+  }
+  return g;
 };
 const cargas = (): THREE.Object3D => {
   const g = new THREE.Group();
@@ -157,6 +171,8 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-bau-aberto': () => box(1, 1),
   'g-pipa': () => buildTankTruck().root,
   'g-cargas': cargas,
+  'g-maos': maos,
+  'g-pa': () => buildShovel(),
   'g-garimpeiro': () => grp(G.buildWorker() as never),
 };
 for (const f of ['shelf', 'shelfLux', 'gondola', 'table', 'checkout', 'selfcheck', 'testPerfume', 'testMakeup', 'testNails', 'crate', 'bakery', 'carts', 'fridge', 'freezer', 'butcher', 'tableRound', 'desk', 'rack', 'safe', 'sofa', 'pouf', 'plant', 'flowers', 'mirror', 'lamp', 'neon', 'balloons', 'art', 'bin']) M['p-' + f] = () => buildFurniture(kit, f as never).group;
@@ -202,6 +218,8 @@ const VIEWS: Record<string, View[]> = {
   'g-graneleira': [[2.45, 0.25, 0.6, 0, 0, -0.3], [0.8, 0.35, 0.5, 0, 0, 0.4], [1.57, 0.02, 0.4, 0, -0.1, -0.7], [0.7, -0.1, 0.4, 0, -0.2, 0.6]],
   'g-tritrem': [[-0.9, 0.3, 0.62], [2.3, 0.35, 0.62], [0.8, 0.12, 0.3, 0.4, 0, 0.5], [2.2, 0.3, 0.3, 0.2, 0, 0.1]],
   'g-prancha': [[2.45, 0.22, 0.62], [0.85, 0.15, 0.6], [1.0, 0.25, 0.34, 0, -0.5, 0.75], [2.9, 0.25, 0.4, 0, -0.5, -0.7]],
+  'g-pa': [[0.9, 0.6, 0.8], [0.6, 0.5, 0.3, 0, 0, 0.45], [0.6, 0.5, 0.3, 0, 0, -0.45], [3.6, -0.5, 0.35, 0, 0, 0.4]],
+  'g-maos': [[0.5, 0.5, 0.8], [3.5, 0.5, 0.8], [2.6, -0.5, 0.8], [0.0, 0.1, 0.8]],
   'g-carrinho': [[0.75, 0.42, 0.85], [2.7, 0.5, 0.85], [1.57, 0.04, 0.8], [0.6, 0.12, 0.4, 0, -0.5, 0.75], [Math.PI, 0.75, 0.75], [2.2, -0.12, 0.7]],
 };
 const viewsOf = (id: string): View[] => VIEWS[id] ?? VIEWS[Object.keys(VIEWS).find((k) => k && id.startsWith(k)) ?? ''];

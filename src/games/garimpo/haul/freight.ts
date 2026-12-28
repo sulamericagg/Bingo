@@ -5,6 +5,7 @@
  * ============================================================ */
 import { t } from '../../../i18n';
 import type { RIcon } from '../rp/icons';
+import type { CargoSave, Job } from './cargo';
 
 export interface Dest {
   id: string;
@@ -54,6 +55,11 @@ export interface Trip {
   fuel: number;
   coupled: boolean;
   night: number;
+  /** tipo de frete (sem valor = ouro a granel) e estado da carga */
+  job?: Job;
+  cargo?: CargoSave;
+  /** parado no pátio (carga esperando no chão) */
+  yard?: boolean;
 }
 export interface HaulSave {
   /** composições compradas: 0 = nenhuma (sem cavalo), 1..4 */
@@ -61,6 +67,8 @@ export interface HaulSave {
   deliveries: number;
   earned: number;
   trip?: Trip | null;
+  /** caminhões comprados além do cavalo com graneleira */
+  fleet?: Job[];
   /** diesel no tanque do cavalo entre viagens */
   fuel?: number;
 }
