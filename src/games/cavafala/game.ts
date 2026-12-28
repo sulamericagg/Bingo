@@ -35,7 +35,8 @@ import { cavaSave, persist, type Diff } from './save';
 import { injectCss } from './style';
 import { Town } from './town';
 import { World } from './world';
-import { genArena, genTown, TOWN_WALK_R } from './worldgen';
+import { AGUA, genMundo, MUNDO_R } from './mundo';
+import { genArena } from './worldgen';
 import { voiceKind } from './voice';
 import { openStartMenu } from '../../ui/startmenu';
 
@@ -235,11 +236,12 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     if (g !== gen) return ld.el.remove();
     const th = themeById(themeId);
     const variant = init ? (init.variant ?? 0) : Math.floor(Math.random() * 1000);
-    const { T, L } = genTown(th, vs, tier >= 1, variant);
+    const { T, L, W } = genMundo(th, vs, tier >= 1, variant);
     ld.set(0.15);
     await frame();
     const town = new Town(th, L, th.seed * 31 + variant);
-    const w = new World(el, { arena: false, theme: th, tier, T, town, spawn: L.spawn, waterY: th.sea ? 7 : -100, bounds: { x0: T.ox + 0.6, z0: T.oz + 0.6, x1: -T.ox - 0.6, z1: -T.oz - 0.6, r: TOWN_WALK_R }, onPause: pause });
+    const cena = { W, seed: th.seed * 31 + variant };
+    const w = new World(el, { arena: false, theme: th, tier, T, town, spawn: L.spawn, waterY: AGUA, bounds: { x0: T.ox + 0.6, z0: T.oz + 0.6, x1: -T.ox - 0.6, z1: -T.oz - 0.6, r: MUNDO_R }, onPause: pause });
     world = w;
     w.hud.show(false);
     await bake(w, ld, g);
@@ -256,7 +258,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
         send: (e) => on.net.send(e),
       };
     }
-    restore = new RestoreMode(w, town, th, L, on ? true : isSolo('cavafala'), (r) => resultsRestore(th.id, r), ro);
+    restore = new RestoreMode(w, town, th, L, cena, on ? true : isSolo('cavafala'), (r) => resultsRestore(th.id, r), ro);
     w.mode = restore;
     if (on) on.binder = new Binder(on.net, w, { arena: null, restore });
     w.hud.show(true);

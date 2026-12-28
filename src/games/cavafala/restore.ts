@@ -11,8 +11,10 @@ import { t } from '../../i18n';
 import { icon } from '../../ui/icons';
 import { bigMoment, notify, objective } from '../../ui/notify';
 import { BloopModel, type Hat } from './bloop';
-import { M, type Inv, type Theme } from './data';
+import { Cenario } from './cenario';
+import { M, matName, type Inv, type Theme } from './data';
 import { GADGETS, costOf, gadgetById, noMods, type GDef, type Mods } from './gadgets';
+import type { Mundo } from './mundo';
 import type { NetEvent } from './net';
 import { rng } from './noise';
 import { cavaSave, discover, persist } from './save';
@@ -47,13 +49,6 @@ interface Pin {
   shown: number;
   y: number;
 }
-interface Tree {
-  o: THREE.Object3D;
-  x: number;
-  y: number;
-  z: number;
-  dead: boolean;
-}
 
 /** vila online (co-op): o anfitrião decide as restaurações; todos cavam a mesma terra */
 export interface RestoreOnline {
@@ -78,7 +73,6 @@ export class RestoreMode implements ModeCtl {
   private residents: Resident[] = [];
   private helpers: Helper[] = [];
   private pins: Pin[] = [];
-  private trees: Tree[] = [];
   private tut: number;
   private tutStart = new THREE.Vector3();
   private dug = 0;
@@ -87,10 +81,8 @@ export class RestoreMode implements ModeCtl {
   private ended = false;
   private warned = false;
   private pinT = 0;
-  private treeT = 0;
   private r = rng(99);
-  private sea: THREE.Mesh | null = null;
-  private clouds: THREE.Group = new THREE.Group();
+  private cena: Cenario;
   private clearQ: [number, number, number][] = [];
   private pzSent = new Set<number>();
   private clockT = 0;
@@ -104,6 +96,7 @@ export class RestoreMode implements ModeCtl {
     private town: Town,
     private th: Theme,
     private L: TownLayout,
+    mundo: { W: Mundo; seed: number },
     solo: boolean,
     private onEnd: (r: RestoreResult) => void,
     private net: RestoreOnline | null = null,
@@ -119,14 +112,10 @@ export class RestoreMode implements ModeCtl {
       });
     this.tutStart.copy(w.me.body.p);
     // aparência
-    if (th.sea) {
-      this.sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: '#3aa8e8', transparent: true, opacity: 0.93, emissive: new THREE.Color('#0a3a6a') }));
-      this.sea.rotation.x = -Math.PI / 2;
-      this.sea.position.y = 7;
-      w.scene.add(this.sea);
-    }
-    this.makeClouds();
-    this.makeTrees();
+    this.cena = new Cenario({ th, T: w.T, W: mundo.W, seed: mundo.seed, tier: w.tier, scene: w.scene, spawn: L.spawn });
+    w.phys.posts = this.cena.posts;
+    w.fixas = this.cena.boxes;
+    w.refreshBoxes();
     for (const b of town.list) this.makePin(b);
     if (!solo) {
       const hc = ['#ffb03a', '#5ad6a0'];
@@ -146,88 +135,6 @@ export class RestoreMode implements ModeCtl {
   }
 
   /* ------------------------------ cenário ------------------------------ */
-  private makeClouds(): void {
-    const m = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: new THREE.Color('#5a6a8a'), transparent: true, opacity: 0.92 });
-    const g = new THREE.SphereGeometry(1, 10, 8);
-    for (let i = 0; i < (this.th.cave ? 0 : 14); i++) {
-      const c = new THREE.Group();
-      for (let k = 0; k < 4; k++) {
-        const s = new THREE.Mesh(g, m);
-        s.position.set(k * 2.2 - 3, Math.sin(k) * 0.6, (k % 2) * 1.2);
-        s.scale.setScalar(2 + Math.random() * 1.6);
-        c.add(s);
-      }
-      const a = (i / 14) * Math.PI * 2;
-      const R = 70 + Math.random() * 40;
-      c.position.set(Math.cos(a) * R, 30 + Math.random() * 18, Math.sin(a) * R);
-      c.scale.y = 0.55;
-      this.clouds.add(c);
-    }
-    this.w.scene.add(this.clouds);
-  }
-
-  private makeTrees(): void {
-    const T = this.w.T;
-    const leaf = this.th.id === 'neve' ? '#2f7a4a' : this.th.id === 'caverna' ? '#ff6aa8' : '#4fae5a';
-    const trunkM = new THREE.MeshLambertMaterial({ color: '#8a5a3a' });
-    const leafM = new THREE.MeshLambertMaterial({ color: leaf });
-    const snowM = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-    for (let i = 0; i < 16; i++) {
-      const a = this.r() * Math.PI * 2;
-      const R = 20 + this.r() * 9;
-      const x = Math.cos(a) * R,
-        z = Math.sin(a) * R + 4;
-      if (Math.abs(z - this.L.ravZ) < 5) continue;
-      if (Math.abs(x) > 30 || Math.abs(z) > 30) continue;
-      const y = T.groundY(x, z, this.topY);
-      if (y < 8) continue;
-      const o = new THREE.Group();
-      const tp = this.th.tree;
-      if (tp === 'pine') {
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 1, 6), trunkM);
-        tr.position.y = 0.5;
-        o.add(tr);
-        for (let k = 0; k < 3; k++) {
-          const c = new THREE.Mesh(new THREE.ConeGeometry(1.3 - k * 0.3, 1.4, 8), leafM);
-          c.position.y = 1.3 + k * 0.8;
-          o.add(c);
-          const s = new THREE.Mesh(new THREE.ConeGeometry(0.9 - k * 0.25, 0.5, 8), snowM);
-          s.position.y = 1.75 + k * 0.8;
-          o.add(s);
-        }
-      } else if (tp === 'palm') {
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 3, 6), trunkM);
-        tr.position.y = 1.5;
-        tr.rotation.z = 0.15;
-        o.add(tr);
-        for (let k = 0; k < 6; k++) {
-          const f = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.45), leafM);
-          f.position.set(0.25 + Math.cos(k) * 0.7, 3, Math.sin(k) * 0.7);
-          f.rotation.y = -k;
-          f.rotation.z = -0.35;
-          o.add(f);
-        }
-      } else if (tp === 'mushroom') {
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8), new THREE.MeshLambertMaterial({ color: '#fff0e0' }));
-        tr.position.y = 0.8;
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: leaf, emissive: new THREE.Color(leaf).multiplyScalar(0.35) }));
-        cap.position.y = 1.5;
-        o.add(tr, cap);
-      } else {
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.4, 6), trunkM);
-        tr.position.y = 0.7;
-        const c = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), leafM);
-        c.position.y = 2;
-        o.add(tr, c);
-      }
-      o.position.set(x, y - 0.1, z);
-      o.rotation.y = this.r() * 6;
-      o.scale.setScalar(0.9 + this.r() * 0.5);
-      this.w.scene.add(o);
-      this.trees.push({ o, x, y, z, dead: false });
-    }
-  }
-
   private makePin(b: Building): void {
     const cv = document.createElement('canvas');
     cv.width = 128;
@@ -281,7 +188,7 @@ export class RestoreMode implements ModeCtl {
     const C1 = new THREE.Color(this.th.sky[0]).lerp(new THREE.Color(this.th.night[0]), dusk);
     const C2 = new THREE.Color(this.th.sky[1]).lerp(new THREE.Color(this.th.night[1]), dusk);
     const fog = new THREE.Color(this.th.fog).lerp(new THREE.Color(this.th.night[1]), dusk);
-    const light = this.th.cave ? 0.68 - dusk * 0.2 : 1 - dusk * 0.6;
+    const light = this.th.cave ? 0.85 - dusk * 0.25 : 1 - dusk * 0.6;
     this.w.setSky('#' + C1.getHexString(), '#' + C2.getHexString(), light, '#' + fog.getHexString());
     this.w.dayK = k;
   }
@@ -299,7 +206,6 @@ export class RestoreMode implements ModeCtl {
     if (this.ended) return;
     this.time += dt;
     this.sky();
-    this.clouds.rotation.y += dt * 0.004;
     // restaurações e quebra-cabeças
     for (const b of this.town.list) {
       if (b.restored) continue;
@@ -330,7 +236,7 @@ export class RestoreMode implements ModeCtl {
     this.updatePins(dt);
     this.updateHelpers(dt);
     this.updateResidents(dt);
-    this.updateTrees(dt);
+    this.updateCena(dt);
     if (this.tut < 99) this.tutCheck();
     if (!this.warned && DAY - this.time < 90) {
       this.warned = true;
@@ -691,23 +597,33 @@ export class RestoreMode implements ModeCtl {
     }
   }
 
-  private updateTrees(dt: number): void {
-    this.treeT -= dt;
-    if (this.treeT > 0) return;
-    this.treeT = 0.5;
-    for (const tr of this.trees) {
-      if (tr.dead) continue;
-      if (this.w.T.sample(tr.x, tr.y - 0.35, tr.z) <= 0) {
-        tr.dead = true;
-        this.w.scene.remove(tr.o);
-        this.w.fx.dust(tr.x, tr.y + 1, tr.z, '#9ad87a', 14);
-        this.w.fx.chunks(tr.x, tr.y + 1.5, tr.z, 0, 1, 0, '#4fae5a', 8, 4);
-        if (this.w.isNear(tr.x, tr.y, tr.z)) {
-          sfx.poof();
-          this.w.me.inv[M.Grama] = (this.w.me.inv[M.Grama] ?? 0) + 6;
-          this.w.hud.gain('+6 ' + t('cavafala.mat.grama', 'grama'), '#9ad87a');
-        }
-      }
+  private updateCena(dt: number): void {
+    const w = this.w;
+    this.cena.update(dt, w.ceu.luz, (p) => {
+      if (p.k === 'capim' || p.k === 'flor') return;
+      const madeira = p.k !== 'pedra' && p.k !== 'cristal' && p.k !== 'gelo';
+      w.fx.dust(p.x, p.y + 1, p.z, madeira ? '#9ad87a' : '#c8ccd8', 14);
+      w.fx.chunks(p.x, p.y + 1.5, p.z, 0, 1, 0, madeira ? '#4fae5a' : '#9a9ca8', 8, 4);
+      if (!w.isNear(p.x, p.y, p.z)) return;
+      sfx.poof();
+      const m = p.k === 'pedra' ? M.Pedra : madeira ? M.Grama : M.Cristal;
+      w.me.inv[m] = (w.me.inv[m] ?? 0) + 6;
+      w.hud.gain('+6 ' + matName(m, this.th), madeira ? '#9ad87a' : '#c8ccd8');
+    });
+    // baús escondidos nos marcos: chegou perto, abre
+    const me = w.me.body.p;
+    for (const b of this.cena.baus) {
+      if (b.aberto || Math.hypot(me.x - b.x, me.z - b.z) > 1.7 || Math.abs(me.y - b.y) > 1.8) continue;
+      this.cena.abre(b);
+      const n = this.cena.baus.filter((x) => x.aberto).length;
+      for (const m of [M.Pedra, M.Argila, M.Cristal, M.Ouro]) w.me.inv[m] = (w.me.inv[m] ?? 0) + 25;
+      this.coins += 5;
+      w.fx.confetti(b.x, b.y + 1, b.z, 40);
+      w.fx.sparkle(b.x, b.y + 0.8, b.z, 26);
+      sfx.sparkle();
+      bigMoment(t('cavafala.chest', 'Tesouro!'), { sub: `${n}/${this.cena.baus.length}` });
+      const g = this.nextRecipe();
+      if (g) discover(g.id);
     }
   }
 
@@ -796,9 +712,7 @@ export class RestoreMode implements ModeCtl {
       p.tex.dispose();
       p.sp.material.dispose();
     }
-    if (this.sea) {
-      this.sea.geometry.dispose();
-      (this.sea.material as THREE.Material).dispose();
-    }
+    this.cena.dispose();
+    this.w.phys.posts = null;
   }
 }

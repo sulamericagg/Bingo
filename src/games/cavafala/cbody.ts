@@ -7,7 +7,7 @@
  *  Sem efeitos/som (testável no Node).
  * ============================================================ */
 import * as THREE from 'three';
-import { pushBox, type OBox, type PhysWorld } from './phys';
+import { pushBox, pushPosts, type OBox, type PhysWorld } from './phys';
 import type { Voxels } from './voxel';
 
 export interface Contact {
@@ -173,6 +173,13 @@ export function stepCBody(w: PhysWorld, b: CBody, dt: number): void {
           }
         }
       }
+      if (w.posts && pushPosts(w.posts, C, c.r, N)) {
+        const vn = b.v.dot(N);
+        if (vn < 0) {
+          b.hitV = Math.max(b.hitV, -vn);
+          b.v.addScaledVector(N, -vn * (1 + b.bounce * 0.5));
+        }
+      }
       // a correção do contato move o corpo todo (no máx. 0,5 m por passo)
       const dx = C.x - C0.x,
         dy = C.y - C0.y,
@@ -191,6 +198,11 @@ export function stepCBody(w: PhysWorld, b: CBody, dt: number): void {
       if (b.p.x > B.x1) (b.p.x = B.x1), (b.v.x = Math.min(0, b.v.x));
       if (b.p.z < B.z0) (b.p.z = B.z0), (b.v.z = Math.max(0, b.v.z));
       if (b.p.z > B.z1) (b.p.z = B.z1), (b.v.z = Math.min(0, b.v.z));
+      const rr = B.r ? Math.hypot(b.p.x, b.p.z) : 0;
+      if (B.r && rr > B.r) {
+        b.p.x *= B.r / rr;
+        b.p.z *= B.r / rr;
+      }
     }
   }
   if (gnN) b.gn.copy(ACC).normalize();

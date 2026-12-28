@@ -117,6 +117,8 @@ export class Terrain {
   private sCol = new Float32Array(W * W * W * 3);
   private sGlow = new Float32Array(W * W * W);
   private sIdx = new Uint16Array(W * W * W * 18);
+  /** cor da grama por coluna (rgb linear), quando o mapa tem biomas */
+  tint: Float32Array | null = null;
   /** voxels sólidos (para medir quanto a ilha encolheu) */
   solidCount = 0;
 
@@ -247,6 +249,38 @@ export class Terrain {
   markAllDirty(): void {
     this.dirty.fill(1);
     this.dirtyN = this.dirty.length;
+  }
+  /** marca só os pedaços que têm superfície (os cheios e os vazios nem viram malha) */
+  markMixed(): void {
+    this.dirty.fill(0);
+    this.dirtyN = 0;
+    const { nx, ny, nz, d } = this;
+    for (let c = 0; c < this.ncz; c++)
+      for (let b = 0; b < this.ncy; b++)
+        for (let a = 0; a < this.ncx; a++) {
+          let ar = false,
+            so = false;
+          for (let k = Math.max(0, c * CS - 2); k < Math.min(nz, c * CS + CS + 1) && !(ar && so); k++)
+            for (let j = Math.max(0, b * CS - 2); j < Math.min(ny, b * CS + CS + 1) && !(ar && so); j++) {
+              const q = (k * ny + j) * nx;
+              for (let i = Math.max(0, a * CS - 2); i < Math.min(nx, a * CS + CS + 1); i++)
+                if (d[q + i] > 0) so = true;
+                else ar = true;
+            }
+          // a beirada da grade também é superfície (fora = ar)
+          if (so && (ar || a === 0 || c === 0 || a === this.ncx - 1 || c === this.ncz - 1)) {
+            this.dirty[(c * this.ncy + b) * this.ncx + a] = 1;
+            this.dirtyN++;
+          }
+        }
+  }
+  /** esconde os pedaços além da névoa (menos desenho nos aparelhos fracos) */
+  cull(x: number, z: number, far: number): void {
+    const f2 = (far + CS * this.vs) ** 2;
+    for (const m of this.meshes) {
+      const s = m?.geometry.boundingSphere;
+      if (m && s) m.visible = (s.center.x - x) ** 2 + (s.center.z - z) ** 2 < f2;
+    }
   }
   recount(): void {
     let n = 0;
@@ -544,7 +578,13 @@ export class Terrain {
               bv = v[bb];
               bm = mc[((k + (bb >> 2)) * WP + (j + ((bb >> 1) & 1))) * WP + (i + (bb & 1))];
             }
-          TC.set(cols[bm] ?? '#888');
+          const tn = this.tint;
+          if (tn && bm === M.Grama) {
+            const c3 = (Math.max(0, Math.min(this.nz - 1, z0 + k)) * this.nx + Math.max(0, Math.min(this.nx - 1, x0 + i))) * 3;
+            TC.setRGB(tn[c3], tn[c3 + 1], tn[c3 + 2]);
+          } else TC.set(cols[bm] ?? '#888');
+          // camadas de sedimento nas paredes de argila e pedra
+          if (tn && (bm === M.Argila || bm === M.Pedra) && nrm.y < 0.7) TC.multiplyScalar(0.9 + 0.16 * Math.sin(py * 2.3 + Math.sin(px * 0.3) + Math.cos(pz * 0.27)));
           // grama só no plano: encosta vira terra
           if (bm === M.Grama && nrm.y < 0.62) {
             const tt = Math.max(0, Math.min(1, (0.62 - nrm.y) / 0.3));

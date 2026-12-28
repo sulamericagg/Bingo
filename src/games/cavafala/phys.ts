@@ -134,7 +134,52 @@ export function makeBody(x: number, y: number, z: number, r = 0.38, h = 1.45): B
   return { p: new THREE.Vector3(x, y, z), v: new THREE.Vector3(), r, h, onGround: false, groundBox: null, groundN: new THREE.Vector3(0, 1, 0), air: 0, inWater: false, hitV: 0 };
 }
 
+/** troncos e pedras: cilindros em pé, achados por célula (barato com centenas) */
+export interface Poste {
+  x: number;
+  z: number;
+  r: number;
+  y0: number;
+  y1: number;
+  on: boolean;
+}
+export interface Postes {
+  cell: number;
+  map: Map<number, Poste[]>;
+}
+/** empurra a bola para fora dos postes por perto; devolve se encostou (normal em N) */
+export function pushPosts(ps: Postes, c: THREE.Vector3, r: number, n: THREE.Vector3): boolean {
+  const i = Math.floor(c.x / ps.cell),
+    k = Math.floor(c.z / ps.cell);
+  for (let a = i - 1; a <= i + 1; a++)
+    for (let b = k - 1; b <= k + 1; b++) {
+      const l = ps.map.get(a * 4096 + b);
+      if (!l) continue;
+      for (const p of l) {
+        if (!p.on || c.y < p.y0 - r || c.y > p.y1 + r * 0.7) continue;
+        const dx = c.x - p.x,
+          dz = c.z - p.z;
+        const d = Math.hypot(dx, dz);
+        const R = p.r + r;
+        if (d >= R || d < 1e-5) continue;
+        // por cima: apoia no topo
+        if (c.y > p.y1) {
+          n.set(0, 1, 0);
+          c.y = p.y1 + r * 0.7;
+          return true;
+        }
+        n.set(dx / d, 0, dz / d);
+        c.x = p.x + n.x * R;
+        c.z = p.z + n.z * R;
+        return true;
+      }
+    }
+  return false;
+}
+
 export interface PhysWorld {
+  /** troncos/pedras do cenário */
+  posts?: Postes | null;
   terrain: Terrain;
   boxes: OBox[];
   /** limites XZ (null = sem paredes: dá para cair no vazio) */
@@ -180,6 +225,15 @@ function collideSphere(w: PhysWorld, b: Body, cy: number, isFoot: boolean): void
         b.groundN.copy(N);
         b.groundBox = bx;
       }
+    }
+  }
+  if (w.posts && pushPosts(w.posts, C, r, N)) {
+    const vn = b.v.dot(N);
+    if (vn < 0) b.v.addScaledVector(N, -vn);
+    if (N.y > 0.5) {
+      b.onGround = true;
+      b.groundN.copy(N);
+      b.groundBox = null;
     }
   }
   b.p.set(C.x, C.y - cy, C.z);

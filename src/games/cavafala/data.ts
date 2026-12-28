@@ -100,7 +100,7 @@ export const THEMES: Theme[] = [
     name: () => t('cavafala.town.neve', 'Vila da Neve'),
     desc: () => t('cavafala.town.neveD', 'Chalés de telhado branco e uma torre de relógio debaixo da neve.'),
     seed: 2207,
-    mat: { 1: '#f4f9ff', 2: '#8d6a55', 4: '#e6e0d0', 5: '#7d8aa0' },
+    mat: { 1: '#f4f9ff', 2: '#8d6a55', 3: '#9fcbe8', 4: '#e6e0d0', 5: '#7d8aa0' },
     sky: ['#a9d4ff', '#f2f8ff'],
     night: ['#151a40', '#3b3f7a'],
     fog: '#e8f2ff',

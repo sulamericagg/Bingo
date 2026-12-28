@@ -24,6 +24,7 @@ import { decide, pedidoDe, type Decisao, type Opcao, type Pedido } from './escut
 import { openFiguras } from './figuras';
 import { Maker } from './maker';
 import { kidSafeRequest } from '../../../shared/cavaspec';
+import { Ceu } from './ceu';
 import { disposeCreationCache, disposeSolid } from './creation';
 import { nameFrom } from '../../../shared/cavagen';
 import { cavaSave, discover, persist } from './save';
@@ -268,12 +269,15 @@ function wq(tier: Tier) {
     budget: [1, 2, 3, 4][tier],
     particles: [0.35, 0.6, 0.85, 1][tier],
     lights: [0, 0, 3, 5][tier],
-    far: [70, 85, 110, 140][tier],
+    far: [90, 105, 130, 165][tier],
   };
 }
 
 /* ================================================================ */
 export class World {
+  get tier(): Tier {
+    return this.gov.tier;
+  }
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly cam: THREE.PerspectiveCamera;
@@ -316,9 +320,12 @@ export class World {
   private last = 0;
   private gov: QualityGovernor;
   private q: ReturnType<typeof wq>;
-  private hemi: THREE.HemisphereLight;
-  private sun: THREE.DirectionalLight;
-  private skyCol = new THREE.Color();
+  /** céu, luz e névoa (ponto único: ver ceu.ts) */
+  readonly ceu: Ceu;
+  private ceuT = 0;
+  private cullN = 0;
+  /** caixas fixas do cenário (barco, ruínas, árvore gigante) */
+  fixas: OBox[] = [];
   private digHeld = false;
   private useHeld = false;
   private useEdge = false;
@@ -369,23 +376,12 @@ export class World {
     this.cam = new THREE.PerspectiveCamera(74, 1, 0.08, this.q.far + 60);
     this.scene.add(this.cam);
     // luzes
-    this.hemi = new THREE.HemisphereLight('#ffffff', '#8a6a4a', 1.3);
-    this.sun = new THREE.DirectionalLight('#fff3d6', 1.7);
-    this.sun.position.set(28, 50, 18);
-    if (this.q.shadows) {
-      this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(1024, 1024);
-      const sc = this.sun.shadow.camera;
-      sc.left = sc.bottom = -36;
-      sc.right = sc.top = 36;
-      sc.near = 1;
-      sc.far = 140;
-    }
-    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.ceu = new Ceu(this.scene, { arena: o.arena, cave: !!o.theme?.cave, waterY: o.waterY, sombra: this.q.shadows });
     this.scene.add(this.T.group);
     if (this.town) {
       this.scene.add(this.town.group);
     }
+    this.cam.far = this.q.far + 110;
     this.phys = { terrain: this.T, boxes: [], bounds: o.bounds, waterY: o.waterY, gravity: 19 };
     this.refreshBoxes();
     this.fx = new Fx(this.scene, () => this.T);
@@ -520,6 +516,7 @@ export class World {
   }
   refreshBoxes(): void {
     const b: OBox[] = [];
+    b.push(...this.fixas);
     if (this.town) b.push(...this.town.colliders());
     for (const s of this.structs) for (const c of s.cols) b.push(c.box);
     if (this.objs) for (const o of this.objs.list) for (const c of o.cols) b.push(c.box);
@@ -668,8 +665,10 @@ export class World {
     this.handRig.position.copy(this.cam.position);
     this.handRig.quaternion.copy(this.cam.quaternion);
     this.handRig.updateMatrixWorld(true);
-    this.sun.position.set(a.body.p.x + 28, 50, a.body.p.z + 18);
-    this.sun.target.position.set(a.body.p.x, 0, a.body.p.z);
+    const agora = performance.now();
+    this.ceu.update(this.cam, Math.min(0.1, (agora - this.ceuT) / 1000), this.T.sample(this.cam.position.x, this.cam.position.y, this.cam.position.z) < 0);
+    this.ceuT = agora;
+    if (++this.cullN % 12 === 0) this.T.cull(this.cam.position.x, this.cam.position.z, this.q.far);
     this.renderer.autoClear = true;
     this.renderer.render(this.scene, this.cam);
     this.renderer.autoClear = false;
@@ -679,16 +678,7 @@ export class World {
 
   /** céu/luz pelo tempo do dia (0 = manhã, 1 = noite) */
   setSky(top: string, bottom: string, light: number, fog: string): void {
-    this.skyCol.set(top);
-    this.scene.background = this.skyCol;
-    const near = this.arena ? 40 : 34;
-    this.scene.fog = this.scene.fog instanceof THREE.Fog ? this.scene.fog : new THREE.Fog(fog, near, this.q.far);
-    (this.scene.fog as THREE.Fog).color.set(fog);
-    (this.scene.fog as THREE.Fog).far = this.q.far;
-    this.hemi.color.set(top).lerp(new THREE.Color('#ffffff'), 0.55);
-    this.hemi.groundColor.set(bottom).lerp(new THREE.Color('#6a4a3a'), 0.5);
-    this.hemi.intensity = 0.55 + 0.95 * light;
-    this.sun.intensity = 0.25 + 1.5 * light;
+    this.ceu.set(top, bottom, light, fog, this.q.far);
   }
 
   /* ---------------------------- entrada ---------------------------- */
@@ -2783,6 +2773,7 @@ export class World {
     this.fx.dispose();
     this.arm.dispose();
     this.T.dispose();
+    this.ceu.dispose();
     this.town?.dispose();
     this.thumbRT?.dispose();
     this.scene.traverse((o) => {
