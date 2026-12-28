@@ -53,6 +53,8 @@ export class LogBridge implements Platform {
     /** N por tora antes de começar a rachar */
     readonly cap = 92000,
     readonly r = 0.21,
+    /** altura na outra ponta (rampa suave) */
+    readonly y1 = y0,
   ) {
     this.L = Math.hypot(bx - ax, bz - az);
     this.ux = (bx - ax) / this.L;
@@ -60,6 +62,10 @@ export class LogBridge implements Platform {
     this.n = Math.floor(this.L / (r * 2.06));
     this.pitch = this.L / this.n;
     for (let i = 0; i < this.n; i++) this.logs.push({ y: 0, v: 0, roll: 0, tilt: 0, hp: 1, fall: 0, fv: 0, F: 0, Fl: 0, strong: false });
+  }
+  /** eixo da ponte em t 0..1, sem peso */
+  base(t: number): number {
+    return this.y0 + (this.y1 - this.y0) * t + this.sag(t);
   }
   /** barriga da ponte parada */
   private sag(t: number): number {
@@ -76,7 +82,7 @@ export class LogBridge implements Platform {
     const g = this.logs[i];
     const t = (i + 0.5) / this.n;
     const m = 4 * t * (1 - t);
-    return this.y0 + this.sag(t) + g.y - l * Math.sin(this.sway * m + g.tilt) + this.r;
+    return this.base(t) + g.y - l * Math.sin(this.sway * m + g.tilt) + this.r;
   }
   top(x: number, z: number, _y: number): number {
     const a = this.along(x, z);
@@ -96,7 +102,8 @@ export class LogBridge implements Platform {
     return this.logTop(i, l) * (1 - k) + this.logTop(j, l) * k - 0.025 * Math.sin(k * Math.PI);
   }
   normal(out: THREE.Vector3): THREE.Vector3 {
-    return out.set(this.uz * this.sway * 0.8, 1, -this.ux * this.sway * 0.8).normalize();
+    const k = (this.y1 - this.y0) / this.L;
+    return out.set(this.uz * this.sway * 0.8 - this.ux * k, 1, -this.ux * this.sway * 0.8 - this.uz * k).normalize();
   }
   load(x: number, z: number, F: number): void {
     const f = this.along(x, z) / this.pitch - 0.5;

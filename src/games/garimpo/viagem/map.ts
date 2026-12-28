@@ -80,6 +80,7 @@ export interface BridgeDef {
   bx: number;
   bz: number;
   y: number;
+  y1: number;
   hw: number;
 }
 
@@ -243,10 +244,10 @@ export class JourneyMap implements GroundBase {
     pile(5, -12.6, 3.2, 1.8, 0.95, 0.03);
     // ponte de tora sobre o córrego
     {
-      const sB = sOf(626, 747);
-      const a = road.at(sB - 9);
-      const b = road.at(sB + 9);
-      this.bridge = { ax: a[0], az: a[2], bx: b[0], bz: b[2], y: (a[1] + b[1]) / 2, hw: 2.5 };
+      const sB = sOf(626, 747) + 2.6;
+      const a = road.at(sB - 10.4);
+      const b = road.at(sB + 10.4);
+      this.bridge = { ax: a[0], az: a[2], bx: b[0], bz: b[2], y: this.height(a[0], a[2]), y1: this.height(b[0], b[2]), hw: 2.5 };
       this.stops.push({ kind: 'bridge', s: sB, x: (a[0] + b[0]) / 2, z: (a[2] + b[2]) / 2 });
     }
     const stop = (kind: StopKind, s: number) => {

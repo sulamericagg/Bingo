@@ -25,6 +25,8 @@ export interface DriveGround {
   normalAt(x: number, z: number, out: THREE.Vector3, y?: number): THREE.Vector3;
   /** roda i do veículo v apoiada: atrito e resistência */
   touch(v: Vehicle, i: number, x: number, z: number, out: WheelHit, dt: number): void;
+  /** vai calcular as forças de v (plataforma do próprio veículo não conta) */
+  begin?(v: Vehicle): void;
   /** depois do atrito: marca, sulco (vl = velocidade ao longo da roda; sx,sz = lado) */
   rolled?(v: Vehicle, i: number, x: number, z: number, vl: number, sx: number, sz: number, dt: number): void;
 }
@@ -281,7 +283,9 @@ export class Vehicle {
     _T.copy(this.extT);
     this.extF.set(0, 0, 0);
     this.extT.set(0, 0, 0);
+    T.begin?.(this);
     this.bellyF = 0;
+    this.sunk = 0;
     const W = s.wheels;
     const nW = W.length;
     const upY = Math.max(0.15, _up.y);
