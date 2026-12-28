@@ -171,8 +171,8 @@ gravados em campeonatos, salas de mundo ou bagunças da casa de amigos somem qua
 
 ## 8. Riscos conhecidos
 
-- As salas de grupo, squad e presença (`party.ts`, `squad.ts`, `presence.ts`) ainda não conferem o passe. A função
-  pronta é `helloOk` (`server/account-api.ts`).
+- Grupo, festa, presença e partida (`squad.ts`, `party.ts`, `presence.ts`, `match.ts`) conferem o passe no hello
+  (`helloOk`). Um id que ainda não tem conta (app v1.3.2) continua valendo só pelo id, até abrir a versão nova.
 - Conta antiga cuja hora de primeira abertura não bate fica com quem abrir primeiro.
 - Desligar um aparelho leva até 1 min para valer em tudo.
 - As compras do Google Play continuam sem verificação no servidor.

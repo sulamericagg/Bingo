@@ -71,7 +71,7 @@ function showBubble(id: string, fill: (el: HTMLElement) => void, ms: number): vo
   bubbles.set(id, { el, timer: window.setTimeout(() => el.classList.remove('on'), ms) });
 }
 
-function memberMenu(m: SquadMember, at: HTMLElement): void {
+export function memberMenu(m: SquadMember, at: HTMLElement): void {
   void import('../social/sheet').then(({ popMenu, toast }) => {
     const r = at.getBoundingClientRect();
     const muted = social.muted.includes(m.id);

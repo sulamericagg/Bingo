@@ -6,6 +6,7 @@
  * ============================================================ */
 import './pass.css';
 import { pushBack } from '../core/back';
+import { bus } from '../core/events';
 import { persist, save } from '../core/storage';
 import { hubIdle } from '../hub/hub';
 import { seasonTheme, type SeasonInfo } from '../creatures/seasons';
@@ -96,7 +97,10 @@ export async function maybeAnnounce(tries = 0): Promise<void> {
   ov.appendChild(card);
   document.body.appendChild(ov);
   const popB = pushBack(() => ov.remove());
+  // o grupo puxou para um jogo: o anúncio não fica por cima dele
+  const off = bus.on('host-open', () => close());
   const close = () => {
+    off();
     popB();
     ov.remove();
   };

@@ -11,7 +11,8 @@ Referência de qualidade: Garimpo (`src/games/garimpo/start/cinematic.ts`).
    começar outro. **Continuar** um save **não** toca. (Pedido do dono: "toda vez que eu excluir e iniciar
    um novo, tem que rodar as cutscenes".)
 2. **Jogos de fase/arcade** (sem save para continuar): só **na primeira vez** (+ "Abertura" no menu, onde houver).
-3. **Online/grupo**: quem **entra** no mundo de outro não vê. Para manter simples e robusto, os jogos com
+3. **Online/grupo**: jogo aberto pelo grupo = todos veem a abertura **juntos**, com a turma no filme e pular por maioria
+   (`startTogether`, docs/ONLINE.md). Fora dela, quem **entra** no mundo de outro não vê. Para manter simples e robusto, os jogos com
    save também **não** tocam quando o líder abre o mundo novo para o grupo (a sala já está esperando).
 4. Nunca toca sozinha com `?intro=0`, com a abertura desligada nos ajustes do hub
    (`bw-intro = '0'`, "Animação de abertura dos jogos") nem em navegador automatizado

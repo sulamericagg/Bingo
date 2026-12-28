@@ -64,9 +64,9 @@ export function panelIntro(id: string): IntroInfo | null {
  * Cobre `parent` com a intro do jogo. null = intro desligada.
  * fixed = cobre a tela toda (jogos embutidos e painéis, que não usam o game host).
  */
-export function startIntro(parent: HTMLElement, def: IntroInfo, tier: number, fixed = false): IntroRun | null {
+export function startIntro(parent: HTMLElement, def: IntroInfo, tier: number, fixed = false, brief?: boolean): IntroRun | null {
   if (!introEnabled()) return null;
-  const short = seen.has(def.id);
+  const short = brief ?? seen.has(def.id); // em grupo todos veem a mesma versão
   seen.add(def.id);
   const el = document.createElement('div');
   el.className = 'i3-root';

@@ -59,6 +59,8 @@ export class Engine {
   private heldPivot = new THREE.Group();
   running = false;
   paused = false;
+  /** coberto por outra tela (todos prontos? / abertura): não desenha, para a contagem não engasgar */
+  asleep = false;
   time = 0;
   dirt: DirtSpot[] = [];
   private dirtGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -158,6 +160,7 @@ export class Engine {
       this.raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
       this.last = now;
+      if (this.asleep) return;
       if (this.paused) {
         this.r.render(this.scene, this.camera);
         return;
