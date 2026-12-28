@@ -24,6 +24,7 @@ import type { Garimpo } from '../game';
 import { TN, TS, WA, WCS, WN, WaterSim } from './sim';
 import { WaterRender } from './render';
 import { buildDynamite, buildPipe, buildPump, buildWell, WIC } from './props';
+import { levelPad } from '../pad';
 import { FloodFx } from './fx';
 
 type Diff = 0 | 1 | 2 | 3;
@@ -797,7 +798,8 @@ export class WaterSystem {
   }
   private addWell(x: number, z: number, wv = WELL_CAP): Well {
     const mesh = buildWell();
-    mesh.position.set(x, this.T.heightAt(x, z), z);
+    // BASE: o poço assenta num chão nivelado (talude em volta), sem ficar torto/voando na encosta
+    mesh.position.set(x, levelPad(this.T, x, z, 0, 1.0, 1.0, { skirt: 1.5, floor: false }), z);
     this.group.add(mesh);
     const wl = { x, z, w: wv, mesh };
     this.wells.push(wl);
@@ -807,7 +809,7 @@ export class WaterSystem {
   }
   private addPump(x: number, z: number, fuel = 1): Pump {
     const mesh = buildPump();
-    mesh.position.set(x, this.T.heightAt(x, z), z);
+    mesh.position.set(x, levelPad(this.T, x, z, 0, 0.9, 0.9, { skirt: 1.5, floor: false }), z);
     this.group.add(mesh);
     const p: Pump = { x, z, fuel, to: null, mesh, pipe: null, run: false, why: 1 };
     this.pumps.push(p);
@@ -831,6 +833,8 @@ export class WaterSystem {
     this.clearTrees(ax, az, pl.x, pl.z);
     this.outletMesh = buildPipe(this.T, ax, az, pl.x, pl.z, true);
     this.group.add(this.outletMesh);
+    // o cano chega junto com a lavadora (antes aparecia sozinho no meio do mato desde o início)
+    this.g.w!.attach('plant', { obj: this.outletMesh });
   }
   /** um toque na barra de água (convidado: vira pedido ao anfitrião, como cavar/despejar) */
   private act(k: string): void {

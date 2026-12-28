@@ -21,14 +21,14 @@ import { sfx } from '../../../3d/common/sfx';
 import { bigMoment, notify } from '../../../ui/notify';
 import { speak } from '../../voo/voice';
 import { buildBarrow } from '../models';
-import { buildSluice } from '../proc/models';
+import { buildSluice, fitSluice } from '../proc/models';
 import { GOLD_PRICE, type SlotSave } from '../save';
 import { IC, type IconKey } from '../icons';
 import type { Garimpo } from '../game';
 import type { Action } from '../rp/hud';
 import { addPlacer, Site } from './site';
 import { SI, type SIcon } from './icons';
-import { buildPlank, buildScaffold, ghostMat, iconSprite, setGhost } from './models';
+import { buildPlank, buildScaffold, ghostMat, iconSprite, lockMat, setGhost } from './models';
 
 export type BId = 'barrow' | 'sluice' | 'stock' | 'plant' | 'garage' | 'houses';
 export interface CampSave {
@@ -123,7 +123,9 @@ export class CampBuild {
   private openT = 0;
   private chkT = 0;
   private ghostId: string | null = null;
-  private ghostObj: THREE.Object3D | null = null;
+  /** SILHUETAS "a liberar": tudo o que ainda não foi construído aparece só como contorno (com cadeado);
+   *  a PRÓXIMA construção fica azul-clara e com o martelo. temp = modelo próprio (carrinho, calha) */
+  private sil = new Map<BId, { temp: THREE.Object3D | null; tag: THREE.Sprite; next: boolean; n: number }>();
   private marker: THREE.Sprite;
   private fx: Fx | null = null;
   private time = 0;
@@ -140,8 +142,6 @@ export class CampBuild {
     const w = g.w!;
     this.site = new Site(w, w.tier);
     addPlacer(w, this.site.lay.placer);
-    // calha consertada: a velha some (a nova é uma calha de verdade do beneficiamento)
-    if (this.has('sluice')) this.site.broken.visible = false;
     for (const id of ['plant', 'stock', 'garage', 'houses'] as BId[]) w.setBuilt(id, this.has(id));
     w.setBuilt('portal', !!s.mineOpen);
     this.marker = iconSprite(SI.hammer, '#8fe6ff', 1.3);
@@ -258,65 +258,99 @@ export class CampBuild {
     return { x, z, r };
   }
 
-  /* ============================== fantasma do próximo prédio ============================== */
-  private refreshGhost(): void {
-    if (this.guest) return;
-    const want = this.fx ? null : (this.focus && !this.has(this.focus) ? this.focus : this.nextChain()?.id ?? null);
-    // antes do 1º ouro vendido o carrinho ainda não aparece (um passo de cada vez)
-    const show = want && (want !== 'barrow' || this.st.log.sell !== undefined) ? want : null;
-    if (show === this.ghostId) return;
-    this.clearGhost();
-    this.ghostId = show;
-    if (!show) return;
+  /* ============================== silhuetas "a liberar" + fantasma do próximo ============================== */
+  /** modelo próprio da silhueta (o que não é prédio do mundo): carrinho na bancada, calha na beira */
+  private silModel(id: BId): THREE.Object3D | null {
     const w = this.g.w!;
     const T = w.T;
-    if (show === 'barrow') {
+    if (id === 'barrow') {
       const b = buildBarrow().root;
       const p = this.site.lay.bench;
       b.position.set(p.x, T.heightAt(p.x, p.z), p.z);
       b.rotation.y = p.yaw;
-      setGhost(b, true);
       w.scene.add(b);
-      this.ghostObj = b;
-    } else if (show === 'sluice') {
+      return b;
+    }
+    if (id === 'sluice') {
       const sl = buildSluice();
       sl.water.visible = sl.heap.visible = sl.conc.visible = false;
       const p = this.site.lay.sluice;
-      sl.root.position.set(p.x, T.heightAt(p.x, p.z) + 0.05, p.z);
-      sl.root.rotation.y = p.yaw;
-      setGhost(sl.root, true);
+      // assentada: pernas até o chão/leito, sem flutuar (mesma função da calha de verdade)
+      fitSluice(sl, (x, z) => T.heightAt(x, z), p.x, p.z, p.yaw, 0.144);
       w.scene.add(sl.root);
-      this.ghostObj = sl.root;
-    } else {
-      const b = w.bld.get(show);
-      if (b)
+      return sl.root;
+    }
+    return null;
+  }
+  private refreshGhost(): void {
+    const w = this.g.w!;
+    const T = w.T;
+    const want = this.fx || this.guest ? null : (this.focus && !this.has(this.focus) ? this.focus : this.nextChain()?.id ?? null);
+    // antes do 1º ouro vendido o carrinho ainda é só silhueta (um passo de cada vez)
+    const next = want && (want !== 'barrow' || this.st.log.sell !== undefined) ? want : null;
+    this.ghostId = next;
+    for (const d of DEFS) {
+      const id = d.id;
+      const b = id === 'barrow' || id === 'sluice' ? null : w.bld.get(id);
+      const show = !this.has(id) && this.fx?.id !== id;
+      let e = this.sil.get(id);
+      if (!show) {
+        if (e) this.dropSil(id);
+        continue;
+      }
+      const isNext = next === id;
+      const n = b ? b.objs.length : 1;
+      if (e && e.next === isNext && e.n === n) continue;
+      if (!e) {
+        const tag = iconSprite(SI.lock, '#9aa7b5', 0.95);
+        w.scene.add(tag);
+        e = { temp: b ? null : this.silModel(id), tag, next: !isNext, n: 0 };
+        this.sil.set(id, e);
+      }
+      e.next = isNext;
+      e.n = n;
+      const mat = isNext ? ghostMat : lockMat;
+      if (e.temp) setGhost(e.temp, true, mat);
+      else if (b)
         for (const o of b.objs) {
           if ((o as THREE.Light).isLight || (o as THREE.Sprite).isSprite) continue;
           o.visible = true;
-          setGhost(o, true);
+          setGhost(o, true, mat);
         }
+      const si = this.siteOf(id);
+      const top = Math.max(...this.foots(id).map((f) => f.h));
+      e.tag.position.set(si.x, T.heightAt(si.x, si.z) + top + 0.9, si.z);
+      e.tag.visible = !isNext;
+      if (isNext) {
+        this.marker.position.set(si.x, T.heightAt(si.x, si.z) + top + 1.6, si.z);
+        this.marker.userData.y0 = this.marker.position.y;
+      }
     }
-    const si = this.siteOf(show);
-    const top = Math.max(...this.foots(show).map((f) => f.h));
-    this.marker.position.set(si.x, T.heightAt(si.x, si.z) + top + 1.6, si.z);
-    this.marker.visible = true;
+    this.marker.visible = !!next;
   }
-  private clearGhost(): void {
-    const id = this.ghostId;
-    this.ghostId = null;
-    this.marker.visible = false;
-    if (this.ghostObj) {
-      this.ghostObj.removeFromParent();
-      this.ghostObj.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-      this.ghostObj = null;
+  /** tira a silhueta de uma construção (vai começar a obra / ficou pronta) */
+  private dropSil(id: BId): void {
+    const e = this.sil.get(id);
+    if (!e) return;
+    this.sil.delete(id);
+    e.tag.removeFromParent();
+    (e.tag.material.map as THREE.Texture | null)?.dispose();
+    e.tag.material.dispose();
+    if (e.temp) {
+      e.temp.removeFromParent();
+      e.temp.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      return;
     }
-    if (!id || id === 'barrow' || id === 'sluice') return;
     const b = this.g.w!.bld.get(id);
     if (!b) return;
     for (const o of b.objs) {
       setGhost(o, false);
       o.visible = b.on;
     }
+  }
+  private clearGhost(): void {
+    this.ghostId = null;
+    this.marker.visible = false;
   }
 
   /* ============================== passo ============================== */
@@ -325,11 +359,18 @@ export class CampBuild {
     this.time += dt;
     const night = g.rp ? Math.max(0, Math.min(1, (g.rp as unknown as { sky: { dark: number } }).sky.dark ?? 0)) : 0;
     this.site.update(dt, g.w!.camera, night);
-    ghostMat.opacity = 0.22 + Math.sin(this.time * 3) * 0.08;
-    if (this.marker.visible) this.marker.position.y += Math.sin(this.time * 2.4) * 0.004;
+    ghostMat.opacity = 0.24 + Math.sin(this.time * 3) * 0.08;
+    if (this.marker.visible) this.marker.position.y = ((this.marker.userData.y0 as number) ?? this.marker.position.y) + Math.sin(this.time * 2.4) * 0.12;
     if (this.fx) this.fxStep(dt);
     if (this.s.mineOpen && !g.w!.built('portal') && !this.fx) g.w!.setBuilt('portal', true);
-    if (this.guest) return;
+    if (this.guest) {
+      this.chkT -= dt;
+      if (this.chkT <= 0) {
+        this.chkT = 0.5;
+        this.refreshGhost();
+      }
+      return;
+    }
     // objetivos (4×/s)
     this.chkT -= dt;
     if (this.chkT <= 0) {
@@ -465,6 +506,11 @@ export class CampBuild {
     const w = g.w!;
     const T = w.T;
     this.clearGhost();
+    if (id !== 'portal') {
+      this.dropSil(id);
+      // BASE DAS CONSTRUÇÕES: antes de subir o prédio, a obra nivela/aterra o chão dele (plataforma + talude)
+      w.seat(id);
+    }
     const foots = this.foots(id);
     const center = new THREE.Vector3();
     let y0 = 1e9;
@@ -491,12 +537,10 @@ export class CampBuild {
       const sl = buildSluice();
       sl.water.visible = sl.heap.visible = sl.conc.visible = false;
       const p = this.site.lay.sluice;
-      sl.root.position.set(p.x, T.heightAt(p.x, p.z) + 0.05, p.z);
-      sl.root.rotation.y = p.yaw;
+      fitSluice(sl, (x, z) => T.heightAt(x, z), p.x, p.z, p.yaw, 0.144);
       w.scene.add(sl.root);
       targets = [sl.root];
       temp = sl.root;
-      this.site.broken.visible = false;
     } else {
       const b = w.bld.get(id);
       if (b) targets = b.objs.filter((o) => !(o as THREE.Light).isLight && !(o as THREE.Sprite).isSprite);
@@ -726,10 +770,14 @@ export class CampBuild {
       // o pegava cavava sem ele, a terra ia para o lado e não dava mais para juntar ouro)
       if (!wk.held) wk.callBarrow(w);
     } else if (id === 'sluice') {
-      this.site.broken.visible = false;
       const p = this.site.lay.sluice;
       if (!this.guest && g.proc && !g.proc.hasSluiceNear(p.x, p.z, 1.5)) g.proc.placeSluice(p.x, p.z, p.yaw);
-    } else w.setBuilt(id, true);
+    } else {
+      this.dropSil(id);
+      w.seat(id);
+      w.setBuilt(id, true);
+    }
+    this.dropSil(id);
     if (quiet) return;
     g.host?.event(['cbuild', id]);
     const d = this.def(id);
@@ -919,6 +967,7 @@ export class CampBuild {
       this.fx = null;
     }
     this.clearGhost();
+    for (const id of [...this.sil.keys()]) this.dropSil(id);
     this.marker.removeFromParent();
     this.site.dispose();
     this.goalEl?.remove();

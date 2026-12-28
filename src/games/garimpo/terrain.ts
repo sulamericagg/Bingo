@@ -83,6 +83,8 @@ export class Terrain {
   readonly oreD = new Float32Array(V * V);
   /** teor (g/m³) da terra solta despejada por cima do terreno original */
   readonly pay = new Float32Array(V * V);
+  /** BASE DAS CONSTRUÇÕES (pad.ts): 1 = célula trancada — não corta, não aterra, não escorrega */
+  readonly lock = new Uint8Array(V * V);
   /** ouro (g) tirado pela última operação de corte (dig) */
   goldOut = 0;
   /** chuva acumulada 0..1 (umidade extra, maior nas baixadas) */
@@ -625,7 +627,7 @@ export class Terrain {
       // duas fileiras (lâmina tem espessura): na linha e meio passo atrás
       for (let r = 0; r < 2; r++) {
         const k = this.idx(x - dx * r * CELL * 0.7, z - dz * r * CELL * 0.7);
-        if (!this.once(k)) continue;
+        if (!this.once(k) || this.lock[k]) continue;
         const hk = h[k];
         if (hk > y + 0.004) {
           const c = Math.min(hk - y, maxCut);
@@ -670,7 +672,7 @@ export class Terrain {
           const t = s / m;
           // deixa as bordas mais baixas: a terra escapa um pouco pelas laterais
           const k = this.idx(ax + (bx - ax) * t + dx * off, az + (bz - az) * t + dz * off);
-          if (this.once(k)) ks[cnt++] = k;
+          if (this.once(k) && !this.lock[k]) ks[cnt++] = k;
         }
         const per = amt / Math.max(1, cnt) / CA;
         for (let q = 0; q < cnt; q++) {
@@ -701,14 +703,20 @@ export class Terrain {
     const i1 = clamp(Math.ceil((x + r) / CELL), 0, N);
     const j0 = clamp(Math.floor((z - r) / CELL), 0, N);
     const j1 = clamp(Math.ceil((z + r) / CELL), 0, N);
+    const lock = this.lock;
     let sw = 0;
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
         const d = Math.hypot(i * CELL - x, j * CELL - z);
-        if (d < r) sw += 1 - d / r;
+        if (d < r && !lock[j * V + i]) sw += 1 - d / r;
       }
     if (sw <= 0) {
       const k = this.idx(x, z);
+      if (lock[k]) {
+        // tudo trancado (base de construção): a terra escorre para a beira da base — nada some
+        if (r < 14) this.deposit(x, z, vol, r * 1.6 + CELL, grade);
+        return;
+      }
       this.mix(k, vol / CA, grade);
       this.h[k] += vol / CA;
       this.markK(k);
@@ -720,6 +728,7 @@ export class Terrain {
         const d = Math.hypot(i * CELL - x, j * CELL - z);
         if (d >= r) continue;
         const k = j * V + i;
+        if (lock[k]) continue;
         this.mix(k, f * (1 - d / r), grade);
         this.h[k] += f * (1 - d / r);
         if (this.mat[k] === MAT_GRASS || this.mat[k] === MAT_SAND) this.mat[k] = MAT_DIRT;
@@ -742,6 +751,7 @@ export class Terrain {
         const d = Math.hypot(i * CELL - x, j * CELL - z);
         if (d >= r) continue;
         const k = j * V + i;
+        if (this.lock[k]) continue;
         const tgt = y + (d / r) * (d / r) * r * 0.5;
         const hk = this.h[k];
         if (hk <= tgt) continue;
@@ -758,6 +768,7 @@ export class Terrain {
   /** pneu/esteira passando: afunda (sulco) e levanta um pouco as bordas. Devolve o afundamento aplicado. */
   rutAt(x: number, z: number, depth: number, sx: number, sz: number): number {
     const k = this.idx(x, z);
+    if (this.lock[k]) return 0;
     const w = this.wetK(k);
     const max = 0.025 + 0.36 * w * w;
     const room = max - this.rut[k];
@@ -791,6 +802,7 @@ export class Terrain {
         // vizinho da direita e de cima (cada par uma vez)
         for (let q = 0; q < 2; q++) {
           const n = q === 0 ? k + 1 : k + V;
+          if (this.lock[k] || this.lock[n]) continue;
           const d = h[k] - h[n];
           if (d > lim) {
             const m = (d - lim) * 0.25;

@@ -660,6 +660,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     };
     // CAMP: começo do zero (save novo) — esconde o que ainda não foi construído
     if (s.camp) this.camp = new CampBuild(this, s, s.camp, guest0);
+    // BASE DAS CONSTRUÇÕES: o que já existe assenta numa plataforma nivelada e trancada (pad.ts)
+    w.seatBuilt();
     // máquinas do save
     const m = w.map;
     for (const ms of s.machines) {
