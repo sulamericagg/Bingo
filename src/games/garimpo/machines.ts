@@ -888,7 +888,7 @@ export class Worker extends Machine {
     // moço de bigode que "não tem nada a ver com o meu boneco"; a opção 2D/3D vale só para ajudantes
     if (spec !== undefined || paperOn('garimpo')) {
       const sp = spec === 'me' ? mySpec() : (spec ?? (shirt !== undefined ? npcSpec('#' + shirt.toString(16).padStart(6, '0'), '#ffd34a', { head: 'h_cap' }) : npcSpec('#ffd34a', '#c87a2a', { head: 'h_cap', eyes: 'e_big' })));
-      this.paper = new PaperChar(sp, { radius: 0.52, cell: spec === 'me' ? 128 : 96, shadow: true });
+      this.paper = new PaperChar(sp, { radius: 0.52, cell: spec === 'me' ? 224 : 96, shadow: true });
       hand = paperBodyColor(sp);
       // esconde o corpo 3D (o carrinho, o balde e o monte de terra continuam 3D)
       const keep = new Set<THREE.Object3D>([this.p.bucket, this.p.shovel]);
@@ -1360,6 +1360,8 @@ export class Worker extends Machine {
     if (!pc || !Worker.paperCam) return;
     this.p.shovel.visible = false;
     if (this.fp) return;
+    // empurrando: corpo um palmo atrás do pegador (o cabo não fura o desenho)
+    pc.root.position.z = this.held && !this.noBarrow ? -0.2 : 0;
     // sem carrinho: a pá fica na mão; com terra, um baldinho marrom de terra
     if (this.hammer >= 0) {
       pc.setTool('hammer', '#bfc6cf');

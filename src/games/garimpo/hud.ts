@@ -85,6 +85,8 @@ export class Hud {
   private lastLed = -1;
   private lastTxt = '';
   private panelOpen = false;
+  /** console: em vez da alavanca, mostra automático, bloqueio, freio de mão e pneus */
+  private more = false;
   private on = true;
   private keys = new Set<string>();
   private held = { gas: false, brake: false, act: false, act2: false, up: false, down: false };
@@ -119,16 +121,20 @@ export class Hud {
       </div>
       <div class="gb-dash"></div>
       <div class="gb-panel" data-touch-ignore>
-        <div class="gb-tacho"><div class="gb-leds"></div><b class="gb-gear">1</b></div>
+        <div class="gb-tacho"><div class="gb-leds"></div><b class="gb-gear">1</b><b class="gb-kmh">0</b></div>
         <div class="gb-prow">
-          <div class="gb-shift"><div class="gb-hgrid"><svg viewBox="0 0 100 70"><path d="M14 12v46M38 12v46M62 12v46M86 12v46M14 35h72" stroke="#0b0907" stroke-width="13" stroke-linecap="round" fill="none"/><path d="M14 13v44M38 13v44M62 13v44M86 13v44M14 36h72" stroke="#5a5048" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+          <div class="gb-hgrid"><svg viewBox="0 0 100 70"><path d="M14 12v46M38 12v46M62 12v46M86 12v46M14 35h72" stroke="#0b0907" stroke-width="13" stroke-linecap="round" fill="none"/><path d="M14 13v44M38 13v44M62 13v44M86 13v44M14 36h72" stroke="#5a5048" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
             <em style="left:14%;top:-1%">R</em><em style="left:38%;top:-1%">1</em><em style="left:62%;top:-1%">3</em><em style="left:86%;top:-1%">5</em><em style="left:38%;top:101%">2</em><em style="left:62%;top:101%">4</em><em style="left:86%;top:101%">6</em>
-            <div class="gb-knob"></div></div><button class="gb-auto on" data-touch-ignore>AUTO</button></div>
+            <div class="gb-knob"></div></div>
           <div class="gb-togs">
-            <button class="gb-tog gb-4x4" data-touch-ignore aria-label="4x4">${H3I.drive4}<small>4H</small></button>
+            <button class="gb-auto on" data-touch-ignore>AUTO</button>
             <button class="gb-tog gb-diff" data-touch-ignore aria-label="${LBL.lock()}">${H3I.diff}<i></i></button>
             <button class="gb-tog gb-hand" data-touch-ignore aria-label="${LBL.hand()}">${H3I.handbrake}<i></i></button>
             <button class="gb-tog gb-tire" data-touch-ignore aria-label="${LBL.tire()}">${H3I.tire}<div class="gb-psi"><i></i><i></i><i></i></div></button>
+          </div>
+          <div class="gb-side">
+            <button class="gb-tog gb-4x4" data-touch-ignore aria-label="4x4">${H3I.drive4}<small>4H</small></button>
+            <button class="gb-tog gb-more" data-touch-ignore aria-label="${t('gb.shift', 'Câmbio')}">${H3I.gear}</button>
           </div>
         </div>
       </div>`;
@@ -178,6 +184,10 @@ export class Hud {
       this.panelOpen = !this.panelOpen;
       this.layout();
     });
+    click('.gb-more', () => {
+      this.more = !this.more;
+      this.layout();
+    });
     click('.gb-auto', () => {
       this.ctl.auto = !this.ctl.auto;
       if (!this.ctl.auto && this.ctl.gearSel === 0) this.ctl.gearSel = 1;
@@ -214,7 +224,7 @@ export class Hud {
   /** em pé, o painel fica no rodapé e os controles sobem */
   private lift(): number {
     const tall = this.root.clientHeight > this.root.clientWidth;
-    return tall ? (this.kind === 'worker' ? 46 : this.panelOpen ? 196 : 84) * this.s : 0;
+    return tall ? (this.kind === 'worker' ? 46 : this.panelOpen ? 162 : 84) * this.s : 0;
   }
   private relayout = () => this.layout();
 
@@ -333,6 +343,8 @@ export class Hud {
     this.show('.gb-gst', expert);
     this.q('.gb-gst').classList.toggle('on', this.panelOpen);
     this.show('.gb-panel', expert && this.panelOpen);
+    this.q('.gb-panel').classList.toggle('more', this.more);
+    this.q('.gb-more').classList.toggle('on', this.more);
     this.show('.gb-dash', k !== 'worker' && !exArm && !this.panelOpen);
     this.show('.gb-shop', k === 'worker');
     this.show('.gb-det', k === 'worker');
@@ -374,10 +386,15 @@ export class Hud {
     // painel e console: no vão entre os dois polegares
     const l = E.l + 150 * s;
     const r = E.r + (wheeled ? 246 : k === 'heli' ? 190 : k === 'dozer' ? 178 : 150) * s;
-    const bar = this.panelOpen ? 262 : 204;
-    const fit = tall ? Math.min(1, (w - E.l - E.r) / (bar * s)) : Math.min(1, (w - l - r) / (bar * s));
+    const bar = this.panelOpen ? 190 : 204;
+    // em pé com rodas: porta e caçamba ficam no rodapé, uma de cada lado do painel
+    const foot = E.l + E.r + (wheeled ? 2 * (60 * s + 12) : 0);
+    const fit = Math.min(1, ((tall ? w - foot : w - l - r) || 1) / (bar * s));
+    const half = (bar * s * Math.max(0.6, fit)) / 2;
     el.style.setProperty('--fit', Math.max(0.6, fit).toFixed(3));
-    el.style.setProperty('--mid', tall ? '50%' : Math.round(Math.max(l + (bar * s * fit) / 2, Math.min(w - r - (bar * s * fit) / 2, w / 2))) + 'px');
+    // deitado, o console encosta no volante: o caminhão fica à mostra no meio
+    el.style.setProperty('--mid', tall ? '50%' : Math.round(this.panelOpen ? l + half : Math.max(l + half, Math.min(w - r - half, w / 2))) + 'px');
+    el.style.setProperty('--rw', w - E.l - E.r - 12 + 'px');
   }
 
   private kd = (e: KeyboardEvent) => {
@@ -469,6 +486,9 @@ export class Hud {
       const gt = s.gear < 0 ? 'R' : s.gear === 0 ? 'N' : String(s.gear);
       const ge = this.q('.gb-gear');
       if (ge.textContent !== gt) ge.textContent = gt;
+      const km = String(Math.round(Math.abs(s.speed)));
+      const ke = this.q('.gb-kmh');
+      if (ke.textContent !== km) ke.textContent = km;
     }
     // detector: o anel enche e esquenta perto do ouro
     const dr = this.q('.gb-detring');
@@ -500,7 +520,8 @@ export class Hud {
   flash(sel: 'diff' | 'tire' | '4x4' | 'a2' | 'ent' | 'shop'): void {
     const m: Record<string, string> = { diff: '.gb-diff', tire: '.gb-tire', '4x4': '.gb-4x4', a2: '.gb-a2', ent: '.gb-ent', shop: '.gb-shop' };
     // console fechado: quem pisca é o botão que o abre
-    const e = this.q(!this.panelOpen && (sel === 'diff' || sel === 'tire' || sel === '4x4') ? '.gb-gst' : m[sel]);
+    const inMore = sel === 'diff' || sel === 'tire';
+    const e = this.q(!this.panelOpen && (inMore || sel === '4x4') ? '.gb-gst' : inMore && !this.more ? '.gb-more' : m[sel]);
     e.classList.remove('flash');
     void e.offsetWidth;
     e.classList.add('flash');
