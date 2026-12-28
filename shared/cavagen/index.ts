@@ -574,7 +574,8 @@ export function parsePlan(text: string, opts: GenOpts = {}): { plan: Plan | null
       }
       if (w in AMMO && mode === 'of' && cur && conceptById(cur.id)?.beh.some((x) => x.type === 'shoots')) {
         addBeh({ type: 'shoots', power: 0.6, kind: AMMO[w] });
-        const cor = AMMO_COR[AMMO[w]];
+        // fogo de brincadeira solta confete, mas a coisa fica da cor do fogo ("dragão de fogo" é vermelho, não rosa)
+        const cor = /^(fogo|fire|chamas|fuego)$/.test(w) ? (conceptById(cur.id)!.col.includes('orange') ? 'red' : 'orange') : AMMO_COR[AMMO[w]];
         if (cor && !cur.color) cur.color = cor;
         mode = 'main';
         known++;

@@ -143,7 +143,7 @@ const arma: Builder = (o) => {
   if (o.stock) p.push(wedge(0.28, 0.5, L * 0.42, 0, y - 0.12, -L * 0.44, 'b', 'deco', [0, 180, 0]));
   if (o.mag) p.push(box(0.22, 0.7, 0.3, 0, y - 0.55, L * 0.2, 'c', 'deco', [-12, 0, 0]));
   if (o.drum) p.push(cyl(0.7, 0.34, 0, y - 0.45, L * 0.2, 'c', 'deco', [0, 0, 90]));
-  if (o.tank) p.push(ball(0.75, 0.75, 0.75, 0, y + 0.55, -L * 0.06, (S(o, 'tank', 'sky') as ColorName) || 'sky', 'light', [0, 0, 0], 'glass'), cyl(0.3, 0.2, 0, y + 0.24, -L * 0.06, 'c', 'deco'));
+  if (o.tank) p.push(ball(0.5, 0.46, 0.62, 0, y + 0.45, L * 0.12, (S(o, 'tank', 'sky') as ColorName) || 'sky', 'light', [0, 0, 0], 'glass'), cyl(0.24, 0.16, 0, y + 0.24, L * 0.12, 'c', 'deco'));
   if (o.scope) p.push(cyl(0.22, 0.8, 0, y + 0.44, 0, 'black', 'deco', [90, 0, 0]), ball(0.24, 0.24, 0.1, 0, y + 0.44, 0.4, 'sky', 'light', [0, 0, 0], 'glass'));
   if (o.grip) p.push(cyl(0.2, 0.5, 0, y - 0.35, L * 0.36, 'b', 'deco'));
   if (o.neon) p.push(...[0.1, 0.3, 0.5].map((z) => ring(B * 1.6, 0.12, 0, y + 0.06, L * z + 0.2, 'c', 'light', [90, 0, 0], 'glow')));

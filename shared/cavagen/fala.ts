@@ -180,7 +180,12 @@ export function parecidas(txt: string, quantas = 6): Achado[] {
     const o = best.get(id);
     if (!o || k > o.nota) best.set(id, { id, palavra, nota: k });
   };
-  if (ex) put(ex.id, ex.w, 1);
+  if (ex) {
+    // falou a palavra certinha: nem procura parecidas (é o caso comum, e fica instantâneo)
+    const out = [{ id: ex.id, palavra: ex.w, nota: 1 }];
+    cache.set(f, out);
+    return out;
+  }
   // formas (plural, diminutivo...) da palavra falada, cada uma como soa
   const forms = nt === 1 ? variants(f, false).map(([v]) => v) : [f];
   const sons = [...new Set(forms.map(som))].filter((x) => x.length >= 2);
@@ -197,7 +202,7 @@ export function parecidas(txt: string, quantas = 6): Achado[] {
       if (k < 0.5) continue;
       if (COMUNS.has(e.id)) k += 0.025;
       if (a[0] === e.s[0]) k += 0.01;
-      put(e.id, e.w, Math.min(k, 0.985));
+      put(e.id, e.w, Math.min(k, nt > 1 ? 0.98 : 0.985));
     }
   }
   const out = [...best.values()].sort((a, b) => b.nota - a.nota).slice(0, quantas);
@@ -257,6 +262,8 @@ function corta(txt: string): { ps: Pedaco[]; nota: number } {
     for (let n = 1; n <= 3 && i + n <= N; n++) {
       const seg = toks.slice(i, i + n);
       const s = seg.join(' ');
+      // todas as palavras já são certas ("gato voador"): juntar para virar OUTRA coisa ("gancho voador") seria roubo
+      if (n > 1 && !EXATO!.has(s) && seg.every((w) => known.has(w) || EXATO!.has(w))) continue;
       const cand: Pedaco[] = [];
       if (n === 1 && known.has(s)) cand.push({ i, n, k: 1, txt: s });
       // pedaço só de ligações/enchimento não vira substantivo
@@ -265,7 +272,7 @@ function corta(txt: string): { ps: Pedaco[]; nota: number } {
       const a0 = ach[0];
       if (a0 && (a0.nota >= 0.985 || (a0.nota >= MIN && !soLig)) && !(n > 1 && (known.has(seg[0]) || known.has(seg[n - 1])) && a0.nota < 0.72)) {
         // juntar palavras custa um pouco, a não ser que o catálogo tenha a frase
-        const k = a0.nota * n + (n > 1 ? (a0.nota >= 0.985 ? 0.05 * n : a0.nota >= 0.84 ? 0.2 : -0.12 * (n - 1)) : 0) + 0.06;
+        const k = a0.nota * n + (n > 1 ? (a0.nota >= 0.985 ? 0.14 * n : a0.nota >= 0.84 ? 0.2 : -0.12 * (n - 1)) : 0) + 0.06;
         cand.push({ i, n, k, txt: a0.nota >= 0.985 && a0.nota < 1 && n === 1 ? s : a0.palavra, subs: ach });
       }
       if (n === 1 && !cand.length) {

@@ -143,7 +143,11 @@ export class Hud {
     this.listenEl.classList.remove('off');
     const s = this.listenEl.querySelector('span')!;
     clearTimeout(this.micOffT);
-    if (on) s.textContent = st === 'starting' ? t('cavafala.mic.starting', 'Ligando o microfone…') : t('cavafala.mic.on', 'Ouvindo… é só falar!');
+    if (on) {
+      s.textContent = st === 'starting' ? t('cavafala.mic.starting', 'Ligando o microfone…') : t('cavafala.mic.on', 'Ouvindo… é só falar!');
+      // aviso curto: depois quem mostra que está ouvindo é o botão aceso (e a legenda, quando a criança fala)
+      this.micOffT = window.setTimeout(() => this.listenEl.classList.remove('on'), st === 'starting' ? 6000 : 2600);
+    }
     else {
       this.level(0);
       this.subtitle(null);

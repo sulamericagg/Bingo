@@ -54,22 +54,25 @@ try {
   for (const [nome, f] of Object.entries(modos)) {
     console.log('\n' + (antigo ? '[ANTES] ' : '[AGORA] ') + nome);
     for (const [g, list] of [['A (ajuste)', A], ['B (conferência)', B], ['total', [...A, ...B]]]) {
-      let ok = 0, top = 0, wrongSure = 0;
+      let ok = 0, top = 0, wrongSure = 0, perdeu = 0, primeira = 0;
       const miss = [];
       for (const c of list) {
         const r = f(c.falado, fold(c.esperado));
-        if (r.ok) ok++;
+        // "direto" = criou sozinho e certo; "perguntou" = mostrou as figuras e a certa estava lá
+        if (r.ok) primeira++;
+        if (r.ok && r.sure) ok++;
         else miss.push(`${c.falado}→${r.got ?? '-'} (era ${c.esperado}${r.top3 ? ', está nas opções' : ''})`);
-        if (r.ok || r.top3) top++;
-        if (!r.ok && r.sure) wrongSure++;
+        if (r.ok || (r.top3 && !r.sure)) top++;
+        else if (r.sure) wrongSure++;
+        else perdeu++;
       }
       const pc = (n) => ((100 * n) / list.length).toFixed(1) + '%';
-      console.log(`  ${g.padEnd(16)} ${ok}/${list.length} = ${pc(ok)} certo direto · ${pc(top)} contando o "você quis dizer?" · ${pc(wrongSure)} entregou coisa errada sem perguntar`);
+      console.log(`  ${g.padEnd(16)} ${ok}/${list.length} = ${pc(ok)} certo direto · ${pc(top)} contando o "você quis dizer?" · ${pc(wrongSure)} entregou coisa errada sem perguntar · ${pc(perdeu)} perguntou sem ter a certa · (1ª opção certa, perguntando ou não: ${pc(primeira)})`);
       if (erros && g !== 'total') console.log('    ' + miss.join('\n    '));
-      if (novo && g === 'total' && ok / list.length < 0.85) piso = false;
+      if (novo && g === 'total' && (primeira / list.length < 0.85 || ok / list.length < 0.8)) piso = false;
     }
   }
-  if (!piso) { console.error('abaixo do piso de 85%'); process.exitCode = 1; }
+  if (!piso) { console.error('abaixo do piso (85% na 1ª opção, 80% criando direto)'); process.exitCode = 1; }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
