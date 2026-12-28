@@ -82,3 +82,20 @@ Item só vira ✅ com print ou teste automático que prove. Não apague itens: m
 Empresa própria, frota, garagem com vitrine, pintura e acessórios, lavagem com jato, funcionários, filiais, fretes e leilão, combustível, pedágio, multas, desgaste, oficina, GPS, clima, paradas com comida, comboio online, rádio. Mapa, marcas, interface e modelos PRÓPRIOS (nada de Mercedes, Scania etc.). Usa os caminhões do Garimpo.
 ## 10. Estúdio de criação
 Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, veículo, água, bola). "A ideia do jogo é que ele não morra, não dependa só de mim."
+
+---
+## Como as frentes trabalham neste lote
+1. Primeiro salve o que está solto no seu ramo (commit WIP), depois `git merge` da principal (`git -C /home/user/Bingo rev-parse HEAD`).
+2. Ordem: o que IMPEDE de jogar → o que o dono fotografou → resto. Commits pequenos que já entram em APK; avise com hash a cada bloco, em 5 linhas no máximo.
+3. Régua visual: `docs/PADRAO-VISUAL.md` e o caminhão do Garimpo. Antes de avisar, abra cada print em tamanho cheio, na mesma posição da foto dele, e compare lado a lado. Se ele reprovaria, você reprova.
+4. Economia: a cota é dividida entre todas as frentes. Leia só o necessário, um navegador por vez, prints em folha única, sem relatório longo, sem documentação além de marcar os itens aqui.
+5. Tela: use `src/ui/hud3d` e `src/ui/touch`; nada encostado na borda direita ou de baixo sem as variáveis de área segura (`--sat --sar --sab --sal`). O teste `scripts/qa/toque.mjs` (botão sobre botão, botão na área do sistema) tem que passar no seu jogo em pé, deitado e tablet.
+6. Dono de cada módulo comum (os outros USAM, não copiam):
+   - água, fluido, fogo, fumaça, molhado: frente gfx (`src/3d/gfx`)
+   - pedra, grama, arbusto, flor, árvore, palmeira, galho que dobra: frente natureza (`src/3d/nature`)
+   - bichos com osso e tentáculo, objetos de acampamento, baú, comida: frente modelos (`src/3d/creature`, `src/3d/model`)
+   - caminhada, pulo, nado, corrida, som de passo, mira: `src/3d/fpkit` (frente garimpo2 melhora; os outros adotam)
+   - parede, porta, tecido, interior com profundidade: frente pink (`src/3d/surface`, `src/3d/model/build.ts`)
+   - derrubar, rachar, amassar, furar: frente desastres (`src/3d/break`)
+   - Android, área segura, menus, capas, legendas, áudio, hub: principal
+7. Nada de marca, personagem ou jogo alheio copiado; referência é só de função e nível.
