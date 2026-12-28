@@ -164,7 +164,13 @@ vec4 flatClouds(vec3 d, vec3 skyC, float sd){
   n -= (1.0 - texture2D(uNoise, p * 3.1 - uWindOff * 1.7).g) * 0.14 - 0.05;
   #endif
   float th = mix(0.78, 0.12, uCover);
+  #if OCT < 4
+  // só onde há nuvem: rói a borda com uma oitava fina, senão a ponta fica um borrão
+  if (n > th) n -= (1.0 - texture2D(uNoise, p * 3.7 - uWindOff * 1.4).g) * 0.2 * (1.0 - smoothstep(th + 0.05, th + 0.34, n));
+  float dens = smoothstep(th, th + 0.15, n);
+  #else
   float dens = smoothstep(th, th + 0.26, n);
+  #endif
   if (dens < 0.002) return vec4(0.0, 0.0, 0.0, 1.0);
   // sombra própria: uma amostra em direção ao sol
   vec2 su = uSunDir.xz / (max(uSunDir.y, 0.0) + 0.07);

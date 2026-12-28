@@ -322,6 +322,13 @@ export class Hud {
     if (kind !== 'excavator') this.ctl.drive = true;
     this.layout();
   }
+  /** 1ª pessoa na cabine: painel, mapa e volante são os do veículo; na tela ficam pedais e o essencial */
+  setCab(on: boolean): void {
+    if (on === this.cab) return;
+    this.cab = on;
+    this.root.classList.toggle('gb-incab', on);
+  }
+  private cab = false;
   private show(s: string, on: boolean): void {
     this.q(s).hidden = !on;
   }

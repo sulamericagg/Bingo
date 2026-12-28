@@ -18,6 +18,7 @@
  * armazenamento do DO a cada ~5 s (barato) e no KV no fim da festa ou no máx. a cada 60 s.
  * Chat: SÓ códigos de atalho (PARTY_CODES), nada de texto livre.
  */
+import { helloOk } from './account-api';
 import { DurableObject } from 'cloudflare:workers';
 import { hub } from './friends';
 import { applyDesignChange, atLeast, cleanMess, DESIGN_MAX_BYTES, loadHome, loadMess, MESS_MAX, roleOf, saveHome, saveMess, validDesign, visitsAllowed, type HomeRec, type MessItem } from './home';
@@ -68,7 +69,8 @@ export class PartyRoom extends DurableObject<Env> {
     if (!PLAYER_ID_RE.test(host)) return json({ error: 'bad_host' }, 400);
     await this.setHost(host);
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    // quem a guarda provou que é (server/account-api.ts); vai na etiqueta para sobreviver à hibernação
+    this.ctx.acceptWebSocket(pair[1], ['vp:' + (new URL(req.url).searchParams.get('vp') ?? '')]);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -195,7 +197,7 @@ export class PartyRoom extends DurableObject<Env> {
 
   private async hello(ws: WebSocket, msg: Record<string, unknown>): Promise<void> {
     const id = String(msg.id ?? '');
-    if (!PLAYER_ID_RE.test(id)) return this.reject(ws, 'bad_id');
+    if (!PLAYER_ID_RE.test(id) || !(await helloOk(this.env, this.ctx.getTags(ws)[0]?.slice(3), id))) return this.reject(ws, 'bad_id');
     const host = await this.getHost();
     const others = this.members().filter((m) => m.a.id !== id);
     if (id !== host) {

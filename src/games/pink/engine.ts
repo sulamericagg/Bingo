@@ -69,6 +69,8 @@ export class Engine {
   private heldPivot = new THREE.Group();
   running = false;
   paused = false;
+  /** coberto por outra tela (todos prontos? / abertura): não desenha, para a contagem não engasgar */
+  asleep = false;
   time = 0;
   dirt: DirtSpot[] = [];
   /** esconde o que as paredes tapam, só durante o desenho (salas.ts) */
@@ -192,6 +194,7 @@ export class Engine {
       this.raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
       this.last = now;
+      if (this.asleep) return;
       if (this.paused) {
         this.draw(0);
         return;

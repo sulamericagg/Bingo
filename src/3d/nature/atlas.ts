@@ -315,13 +315,13 @@ const PAINT: Record<CellName, (p: Pen) => void> = {
       const bend = (R() - 0.5) * 0.3;
       const at = (t: number): [number, number] => [x0 + Math.cos(a + bend * t) * L * t, y0 + Math.sin(a + bend * t) * L * t];
       p.stem([at(0), at(0.33), at(0.66), at(1)], 2.6, 1.1, 0.34);
-      const cnt = Math.round(L * 1.5);
+      const cnt = Math.round(L * 1.15);
       for (let i = 0; i < cnt; i++) {
         const t = 0.08 + (i / cnt) * 0.94;
         const [x, y] = at(t);
         const s = i % 2 ? 1 : -1;
         const na = a + bend * t + s * (0.35 + R() * 0.75) * (1 - t * 0.4);
-        const nl = (12 + R() * 9) * (1 - t * 0.25);
+        const nl = (11 + R() * 11) * (1 - t * 0.25);
         const ex = x + Math.cos(na) * nl;
         const ey = y + Math.sin(na) * nl;
         if (ex < 3 || ex > 253 || ey < 3 || ey > 253) continue;
@@ -338,10 +338,10 @@ const PAINT: Record<CellName, (p: Pen) => void> = {
     };
     for (let layer = 0; layer < 2; layer++) {
       const lum = layer ? 0.96 : 0.56;
-      for (let k = 0; k < 6; k++)
+      for (let k = 0; k < 5; k++)
         for (const s of [-1, 1]) {
-          const y = 232 - k * 34 - (layer ? 14 : 0) + R() * 8;
-          arm(128, y, -Math.PI / 2 + s * (1.02 - k * 0.07 + (R() - 0.5) * 0.24), (112 - k * 12) * (0.78 + R() * 0.32), lum);
+          const y = 236 - k * 43 - (layer ? 20 : 0) + R() * 10;
+          arm(128, y, -Math.PI / 2 + s * (0.92 - k * 0.07 + (R() - 0.5) * 0.24), (122 - k * 17) * (0.78 + R() * 0.32), lum);
         }
       arm(128, 252, -Math.PI / 2, 238, lum);
     }
@@ -415,19 +415,19 @@ const PAINT: Record<CellName, (p: Pen) => void> = {
   // samambaia: fronde inteira em pé
   fern: (p) => {
     const R = p.R;
-    for (let i = 0; i < 24; i++) {
-      const t = 0.06 + (i / 24) * 0.92;
+    for (let i = 0; i < 17; i++) {
+      const t = 0.06 + (i / 17) * 0.92;
       for (const s of [-1, 1]) {
         const y = 252 - t * 244;
         const L = 104 * Math.min(1, 0.45 + t * 2.6) * Math.pow(Math.max(0.03, 1 - t), 0.72) * (0.92 + R() * 0.1);
         const a = -Math.PI / 2 + s * (1.25 - t * 0.35);
-        for (let k = 1; k < 11; k++)
+        for (let k = 1; k < 9; k++)
           for (const q of [-1, 1]) {
-            const f = k / 11;
+            const f = k / 9;
             const x = 128 + Math.cos(a) * L * f;
             const yy = y + Math.sin(a) * L * f;
-            const ll = 15 * (1 - f * 0.72) * Math.min(1, L / 60);
-            if (ll > 2 && yy > 4) p.leaf(x, yy, a + q * 1.1, ll, { l: (0.72 + f * 0.22) * (0.9 + R() * 0.14), r: 0.55, tip: 0.35 });
+            const ll = 12.5 * (1 - f * 0.72) * Math.min(1, L / 60);
+            if (ll > 2 && yy > 4) p.leaf(x, yy, a + q * 1.15, ll, { l: (0.72 + f * 0.22) * (0.9 + R() * 0.14), r: 0.46, tip: 0.35 });
           }
         p.stem([[128, y], [128 + Math.cos(a) * L, y + Math.sin(a) * L]], 1.6, 1, 0.7);
       }

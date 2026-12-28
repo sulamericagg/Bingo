@@ -361,7 +361,7 @@ export class WaterSim {
     // margens desmoronam no canal (alarga a brecha)
     if (this.relaxQ.length) {
       for (const k of this.relaxQ) {
-        T.relax(((k % WN) + 0.5) * WCS, (((k / WN) | 0) + 0.5) * WCS, 2.2, 0.85);
+        T.relax(((k % WN) + 0.5) * WCS, (((k / WN) | 0) + 0.5) * WCS, 2.2, 0.85, 1.1);
         this.mudRing(k % WN, (k / WN) | 0);
       }
       this.relaxQ.length = 0;

@@ -30,6 +30,9 @@ export interface HullOpts {
   color: number;
   surf?: Surf;
   inner?: number;
+  /** superfície e brilho próprio do forro (luz que rebate dentro da cabine) */
+  innerSurf?: Surf;
+  innerK?: number;
   /** espessura da parede */
   t?: number;
   /** janelas do lado +x e do lado −x */
@@ -61,6 +64,8 @@ export function hull(b: Mb, o: HullOpts): void {
   const { hw, r } = o;
   const sf = o.surf ?? S.paint;
   const inner = o.inner ?? 0x2c2f33;
+  const lining: Surf = o.innerSurf ?? [0.74, 0, 0.3, 0.1];
+  const lk = o.innerK ?? 0.1;
   const seal = o.seal ?? 0x141517;
   const ops = o.open ?? [];
   let sil = o.sil.slice();
@@ -184,7 +189,7 @@ export function hull(b: Mb, o: HullOpts): void {
     }
     if (b.far) continue;
     // forro
-    b.use(S.plastic, inner);
+    b.use(lining, inner, lk);
     if (!op) flat(-(hw - t), hw - t, in0, -1);
     else {
       flat(-(hw - t), -op.hx, in0, -1);
@@ -226,7 +231,7 @@ export function hull(b: Mb, o: HullOpts): void {
     b.use(sf, o.color);
     plate(insets[arcN], wins, sx * hw, sx, 'out');
     if (!b.far) {
-      b.use(S.plastic, inner);
+      b.use(lining, inner, lk);
       plate(in0, wins, sx * (hw - t), -sx, 'in');
     }
     for (const w0 of wins) {

@@ -64,7 +64,7 @@ Regras que evitam surpresa:
 | `atmosphere.ts` | Tabela 32×32 do céu (Rayleigh + Mie + ozônio) calculada na CPU, com acabamento de desenho (crepúsculo, azul fundo de dia). |
 | `sky.ts` | `Sky`: céu em triângulo de tela cheia, sol, lua, estrelas, camada de nuvens 2D, `WEATHER` (clear, fair, cloudy, overcast, rain, storm, snow, fog, sandstorm, ash), `setTime`, `setWeather`, `flash`, `setGround`, `light` (cores e forças já suavizadas), `applyLights`. |
 | `clouds.ts` | `Clouds`: nuvens volumétricas por raymarch em alvo de baixa resolução com reprojeção temporal (níveis 2–3). Cai para a camada 2D sem textura 3D. |
-| `pbr.ts` | `pbrMaterial(kind, opts)` para `grass dirt sand rock wood planks metal rust concrete asphalt brick tile fabric snow` (albedo + normal + ORM gerados e guardados em cache; nos níveis 0–1 vira Lambert com uma textura). `lavaMaterial`, `lavaTexture`, `LAVA_GLSL`. |
+| `pbr.ts` | `pbrMaterial(kind, opts)` para `grass dirt sand rock wood planks metal rust concrete asphalt brick tile fabric snow paint` (`paint` = tinta/esmalte/louça: a cor vem de `color` ou do vértice) (albedo + normal + ORM gerados e guardados em cache; nos níveis 0–1 vira Lambert com uma textura). `lavaMaterial`, `lavaTexture`, `LAVA_GLSL`. |
 | `particles.ts` | `GpuParticles`: quads instanciados, simulação no vertex shader, uma chamada de desenho para o pool. Tipos: `smoke fire sparks ember dust splash foam leaves debris steam snowpuff flash`. Clima: `setWeather({ rain, snow, dust, leaves, embers, wind })`. |
 | `post.ts` | `Post`: cena HDR + profundidade, partículas suaves (meia resolução), motion blur de câmera, bloom, FXAA, perspectiva aérea, ACES, vinheta, resolução dinâmica. |
 | `procgeo.ts` | `volcanoGeometry` (encosta com barrancos, cratera, lago e rios de lava), `rockGeometry`, `cliffGeometry`, `bevelBox`, `lathe`, `sweep`, `tube`, `fuselage`, `extrudeShape`, `circleShape`, `mergeColored`, `smoothNormals`, `bakeAO`, `makeLOD`/`disposeLOD`. |
@@ -90,6 +90,39 @@ syncWater(mat, env.sky, tempo);                                   // por quadro
 
 Cor por vértice do `fluidMaterial`: **R** = espuma (na lava: brasa), **G** = sumir (borda da malha),
 **B** = parede d'água (0 no pé … 1 na crista; 0 = superfície comum). É o que desenha a frente do tsunami.
+
+### Barcos: a mesma onda na física, casco sem mar dentro, água que reage
+
+```ts
+// empuxo: altura, normal e velocidade da água no ponto do mundo (já desfeito o deslocamento do Gerstner)
+const s = mar.sampleAt(x, z, out);          // { y, nx, ny, nz, vx, vy, vz, foam }
+const y = mar.heightAt(x, z);
+// sem instância (servidor, outro jogador): função pura; no online todos usam o mesmo `time`
+waveSample(x, z, mar.waveParams(), out);    // mar.time = relógioDaSala antes do update
+
+// casco: o mar some DENTRO do volume (um por compartimento) e ganha espuma colada por fora
+const m = mar.addHullMask({ half: [1.1, 0.6, 2.5], power: 3, taper: [0.6, 0.1], offset: [0, 0.2, 0] });
+m.matrix.copy(casco.matrixWorld);           // todo quadro
+m.enabled = false;                          // compartimento encheu até o nível de fora
+
+mar.disturb(x, z, raio, força);             // anel de ondulação (casco, nadador, tiro)
+const k = mar.splash(env.particles, x, z, massaKg, velocidade);   // "pleft": coroa, coluna, gotas, espuma, anel
+mar.rotorWash(env.particles, x, z, alturaDoRotor, potência, dt);  // vento de hélice na água
+rotorWashLand(env.particles, x, y, z, altura, potência, dt, { color, leaves: true });  // e na terra
+```
+
+- **Física igual em todo aparelho:** `sampleAt`/`heightAt` usam por padrão só as 3 ondas maiores (`PHYS_WAVES`),
+  que todos os níveis desenham, sem depender da câmera. `sampleAt(x, z, out, true)` é o que ESTA tela desenha.
+  Medido na demo (`waterCheck`): modo exato 0,0000 m de erro contra a soma do shader; modo de física até
+  1,6 cm no Mínimo e 7,7 cm no Alto (as ondinhas que a física ignora de propósito).
+- **Máscara de casco:** teste no ponto da água (superelipse orientada), não na tela: vale de cima, de dentro
+  do porão e pela escotilha, sem stencil, em todos os níveis. Até 6 cascos por água (os mais perto da câmera).
+  `half[1]` é o limite de cima: onda que passa da borda aparece entrando.
+- **Água que reage:** `disturb` é a versão desenhada (anéis de espuma e brilho, até 8 vivos) em todos os
+  níveis. Ainda NÃO há campo de altura com equação de onda, e os anéis não mudam a altura do empuxo.
+- `setDepth(depthAt, rect, res, land)`: com `land > 0` o mapa guarda também o chão acima da água; aí
+  `depthOffset` (maré, enchente) move a beira, o raso e a espuma, inclusive em volta de casas.
+- `WATER_WAVES_GLSL`: a soma das ondas em GLSL (`gfxWaves`) para outro shader acompanhar o mar.
 
 ### Motion blur
 
@@ -134,6 +167,10 @@ O que cada nível **não** paga:
   caminhos são testados pelo grupo `alt` do teste.
 
 ## Limites conhecidos
+
+- Ainda não existem no módulo: refração de tela na água (a transparência no raso é por alfa e profundidade
+  assada), oclusão ambiente de tela, profundidade de campo, campo de ondulação por equação de onda, ar
+  tremendo de calor.
 
 - Com a câmera girando rápido as nuvens volumétricas ficam mais macias (a reprojeção amostra o histórico
   com filtro bilinear).

@@ -6,7 +6,7 @@ import { registerPartyGame } from '../../party/contract';
 import { MUNDO_ID } from './id';
 
 export function registerMundo(): void {
-  registerPartyGame(MUNDO_ID, { mode: 'room' }); // grupo: todos no mesmo mundo online (o líder cria; código do grupo)
+  registerPartyGame(MUNDO_ID, { mode: 'room', start: 'self' }); // grupo: todos no mesmo mundo online (o líder cria; código do grupo)
   registerGame({
     id: MUNDO_ID,
     get name() {

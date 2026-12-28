@@ -43,7 +43,7 @@ import { Salas } from './salas';
 import { Lotes } from './lotes';
 import { buildTruck, type Truck } from './veiculos';
 import { BRAND_NAME, brandName } from './brand';
-import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet } from './coop';
+import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet, type ShopSpot } from './coop';
 import type { NetEvent } from '../jangada/net';
 
 const BANK = { x: 0, z: 15.2 };
@@ -196,6 +196,43 @@ export class Shop implements TabletHost {
   private fuIn: { q: number; parts: FurnSave[][]; got: number } | null = null;
   private mopAcc: { x: number; z: number; a: number } | null = null;
   private lastCoins = 0;
+  /* ---------------- voltar com as mesmas coisas (docs/ONLINE.md) ---------------- */
+  spot(): ShopSpot {
+    const e = this.e;
+    const c = e.carry;
+    return {
+      x: r2(e.fp.x), z: r2(e.fp.z), yaw: r2(e.fpc.yaw), tool: this.tool, h: r2(this.hour), ph: this.phase,
+      ...(c && !this.guest ? { c: { k: c.kind, p: String(c.data.p ?? c.data.bag ?? ''), n: Number(c.data.n) || 0 } } : {}),
+    };
+  }
+  /** volta para o lugar de antes, com a mesma coisa na mão (a caixa está na loja salva: não cria nada novo) */
+  restore(s: ShopSpot): void {
+    const e = this.e;
+    if (![s.x, s.z, s.yaw].every(Number.isFinite)) return;
+    e.fp.place(s.x, s.z);
+    e.fpc.yaw = s.yaw;
+    this.tool = s.tool;
+    if (!this.guest && Number.isFinite(s.h) && s.ph !== 'summary') {
+      this.hour = s.h;
+      this.phase = s.ph;
+    }
+    if (s.c && !this.guest) {
+      const c = s.c;
+      const same = e.phys.items.filter((l) => l.kind === c.k && (c.k === 'trash' || (String(l.data.p ?? l.data.bag ?? '') === c.p && (Number(l.data.n) || 0) === c.n)));
+      const d = (l: (typeof same)[number]) => Math.hypot(l.body.position.x - s.x, l.body.position.z - s.z);
+      const l = same.sort((a, b) => d(a) - d(b))[0];
+      if (l) {
+        this.trashL = this.trashL.filter((q) => q !== l);
+        e.pickUp(l);
+      }
+    }
+    this.updateHudStatic();
+  }
+  /** minha internet voltou: convidado pede a loja de novo; dono manda para todos */
+  relink(): void {
+    if (this.guest) this.net?.net.send({ t: 'rdy' });
+    else this.sendInit();
+  }
   /** convidado na loja de outra pessoa */
   get guest(): boolean {
     return !!this.net && !this.net.host;
@@ -2842,6 +2879,7 @@ export class Shop implements TabletHost {
   }
   private wipes: [number, number, number][] = [];
   private lastSk = -1;
+  private lateSk = '';
 
   /* =============================== pontuações =============================== */
   private computeScores(): void {
@@ -3125,6 +3163,7 @@ export class Shop implements TabletHost {
     this.lastMt = '';
     this.netT.sync = 0.8;
     this.netT.dirt = 1;
+    this.lastSk = -1; // quem entrou (ou voltou de uma queda) recebe a parede como está agora
   }
   private onNet(from: string, ev: NetEvent): void {
     const n = this.net;
@@ -3254,7 +3293,12 @@ export class Shop implements TabletHost {
     const ph = String(ev.ph) as Shop['phase'];
     if (['prep', 'open', 'closing', 'summary'].includes(ph) && ph !== this.phase) this.guestPhase(ph, num(ev.cn, 5));
     if (Array.isArray(ev.w)) this.ghosts?.sync(ev.w as GhostRow[]);
-    if (typeof ev.sk === 'string' && ev.sk.length < 12000 && !(this.aimInfo?.kind === 'mop' && this.useHeld)) this.store.pele.decode(ev.sk);
+    if (typeof ev.sk === 'string' && ev.sk.length < 12000) this.lateSk = ev.sk;
+    // esfregando agora: não desfaz o que acabei de limpar; aplica assim que eu soltar
+    if (this.lateSk && !(this.aimInfo?.kind === 'mop' && this.useHeld)) {
+      this.store.pele.decode(this.lateSk);
+      this.lateSk = '';
+    }
     if (Array.isArray(ev.dt)) this.e.syncDirt(ev.dt as [number, number, number, number][]);
     this.updateHudStatic(s.money > before + 0.5);
   }
