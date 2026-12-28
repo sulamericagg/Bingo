@@ -4,6 +4,7 @@
  *  adesivos (logo, zebrado, placa), sujeira de terra nas partes baixas e LOD (kit.setLod).
  * ============================================================ */
 export { buildHouse, buildStall } from './models/camp';
+export { buildPlant, buildPortal, waterTexture } from './models/plant';
 export { buildFuel, buildGarage, buildLampPost, buildStock } from './models/yard';
 import * as THREE from 'three';
 import { Kit, lod, stretch } from './kit';
@@ -233,121 +234,6 @@ export function buildWorker(shirt = C.shirt): WorkerParts {
 }
 
 /* --------------------------- prédios --------------------------- */
-/** lavadora: pátio de concreto com batente, moega com grelha, estrutura de aço com passarela
- *  e escada, trommel, calha com água correndo, caixa d'água e esteira de rejeito */
-export function buildPlant(): { root: THREE.Group; trommel: THREE.Object3D; belt: THREE.Object3D; water: THREE.Mesh } {
-  const root = new THREE.Group();
-  const k = new Kit({ y: 0.25, k: 0.5 });
-  // pátio de concreto e batente para o caminhão de ré
-  k.rbox(5.2, 0.3, 0.4, 0.06, C.steelD, 0, 0.25, 8.25);
-  k.decal('hazard', 5.0, 0.25, 0, 0.25, 8.46);
-  // moega (funil) sobre pilares de perfil I
-  k.rbox(4.4, 0.3, 4.4, 0.05, C.steelD, 0, 1.25, 6);
-  for (const [x, z, rz, rx] of [
-    [2.05, 6, -0.35, 0],
-    [-2.05, 6, 0.35, 0],
-    [0, 3.95, 0, -0.35],
-  ] as const)
-    k.rbox(x !== 0 ? 0.12 : 4.4, 1.3, x !== 0 ? 4.4 : 0.12, 0.03, C.yellowD, x, 1.95, z, rx, 0, rz);
-  k.fine((kk) => {
-    for (let i = 0; i < 9; i++) kk.box(0.05, 0.06, 4.0, C.dark, -1.8 + i * 0.45, 1.44, 6);
-    for (let i = 0; i < 9; i++) kk.box(4.0, 0.06, 0.05, C.dark, 0, 1.45, 4.2 + i * 0.45);
-  });
-  k.decal('warn', 0.6, 0.6, 0, 2.2, 8.13);
-  for (const [x, z] of [
-    [1.9, 4.2],
-    [-1.9, 4.2],
-    [1.9, 7.8],
-    [-1.9, 7.8],
-  ]) {
-    k.box(0.22, 1.25, 0.08, C.steelD, x, 0.62, z);
-    k.box(0.08, 1.25, 0.22, C.steelD, x, 0.62, z);
-  }
-  // estrutura do trommel: pórtico de aço com contraventamento
-  k.rbox(3.4, 0.25, 7, 0.04, C.steelD, 0, 1.0, 0);
-  for (const z of [-3, 0, 3])
-    for (const s of [1, -1]) {
-      k.box(0.2, 2.2, 0.2, C.yellowD, s * 1.55, 1.1, z);
-    }
-  k.fine((kk) => {
-    for (const s of [1, -1]) {
-      kk.box(0.06, 0.06, 3.4, C.yellowD, s * 1.55, 1.1, -1.5, 0.6);
-      kk.box(0.06, 0.06, 3.4, C.yellowD, s * 1.55, 1.1, 1.5, -0.6);
-    }
-    // passarela com guarda-corpo e escada
-    kk.box(1.0, 0.06, 7, C.steel, 2.25, 2.25, 0);
-    for (let i = 0; i < 8; i++) kk.cyl(0.025, 0.025, 1.0, C.yellow, 2.72, 2.75, -3.3 + i * 0.94, 6);
-    kk.cyl(0.03, 0.03, 7, C.yellow, 2.72, 3.25, 0, 6, Math.PI / 2);
-    for (let i = 0; i < 9; i++) kk.box(0.8, 0.05, 0.25, C.steel, 2.25, 0.25 * i, -3.6 - i * 0.22);
-  });
-  // calha (sluice) com carpete e riffles
-  k.rbox(1.25, 0.22, 5.2, 0.03, C.steel, -2.55, 0.75, -0.5, 0.12);
-  k.box(1.1, 0.04, 5.0, 0x2f5a34, -2.55, 0.85, -0.5, 0.12);
-  k.fine((kk) => {
-    for (let i = 0; i < 12; i++) kk.box(1.08, 0.06, 0.04, C.dark, -2.55, 0.88 + 0.6 - i * 0.12 * 0.5, 1.6 - i * 0.4);
-  });
-  // caixa d'água + bomba + cano
-  k.cyl(1.05, 1.05, 2.0, C.teal, 3.6, 1.6, -2.6, 16);
-  k.cyl(1.1, 1.1, 0.1, C.dark, 3.6, 2.62, -2.6, 16);
-  k.box(1.6, 0.6, 1.0, C.dark, 3.6, 0.3, -2.6);
-  k.fine((kk) => kk.cyl(0.1, 0.1, 4, C.dark, 1.6, 2.9, -1.0, 8, 0, 0, Math.PI / 2));
-  // cofre do ouro
-  k.rbox(0.95, 0.75, 0.95, 0.06, C.dark, -2.6, 0.38, -3.7);
-  k.decal('gold', 0.8, 0.4, -2.6, 0.45, -3.21);
-  k.decal('logo', 2.6, 1.3, 0, 1.6, 3.45);
-  root.add(k.build());
-  // água correndo na calha (textura rolando)
-  const wt = waterTexture();
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 5.0), new THREE.MeshPhongMaterial({ map: wt, color: 0x9ad8ff, transparent: true, opacity: 0.75, shininess: 80, depthWrite: false }));
-  water.rotation.x = -Math.PI / 2 + 0.12;
-  water.position.set(-2.55, 0.9, -0.5);
-  root.add(water);
-  const tk = new Kit();
-  tk.use('shiny').cylX(1.0, 5.6, C.steel, 0, 0, 0, 20).use('paint');
-  for (let i = 0; i < 6; i++) tk.cylX(1.06, 0.14, C.dark, -2.6 + i * 1.04, 0, 0, 20);
-  tk.fine((kk) => {
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      kk.box(5.4, 0.04, 0.04, C.steelD, 0, Math.cos(a) * 1.01, Math.sin(a) * 1.01);
-    }
-  });
-  tk.cylX(0.42, 5.8, C.dark, 0, 0, 0, 10);
-  const trommel = new THREE.Group();
-  trommel.add(tk.build());
-  trommel.rotation.y = Math.PI / 2;
-  trommel.position.set(0, 2.35, 0);
-  root.add(trommel);
-  const bk = new Kit();
-  bk.rbox(0.95, 0.12, 7, 0.04, C.black, 0, 0, 0);
-  bk.box(1.05, 0.3, 7, C.steelD, 0, -0.18, 0);
-  bk.fine((kk) => {
-    for (let i = 0; i < 12; i++) kk.cylX(0.06, 1.0, C.steel, 0, -0.06, -3.3 + i * 0.6, 6);
-  });
-  for (let i = 0; i < 3; i++) bk.box(0.14, 2.2, 0.14, C.yellowD, 0, -1.1 - i * 0.4, -2.5 + i * 2.5);
-  const belt = bk.build();
-  belt.position.set(0, 2.2, -6.2);
-  belt.rotation.x = -0.32;
-  root.add(belt);
-  return { root, trommel, belt, water };
-}
-let waterT: THREE.Texture | null = null;
-export function waterTexture(): THREE.Texture {
-  if (waterT) return waterT;
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 256;
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#7cc4ec';
-  x.fillRect(0, 0, 64, 256);
-  for (let i = 0; i < 60; i++) {
-    x.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.5})`;
-    x.fillRect(Math.random() * 64, Math.random() * 256, 2 + Math.random() * 10, 2 + Math.random() * 6);
-  }
-  waterT = new THREE.CanvasTexture(c);
-  waterT.wrapS = waterT.wrapT = THREE.RepeatWrapping;
-  waterT.repeat.set(1, 2);
-  return waterT;
-}
 
 /** caminhão-forte de exportação */
 export function buildExportTruck(): THREE.Group {
