@@ -11,10 +11,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BlobShadows, GrassField, natureLeafCards, leafCardMat, natureBush, natureFlowers, natureMat, natureQ, natureRock, natureTree, natureTexture, splatAttributes, setSplat, terrainMaterial, TL, NL, windTime, natureAnisotropy, type GrassSource, type TreeKind } from '../../../3d/nature';
-import { Ocean, Sky, skyAt, waterTex, type SkyCols } from '../../jangada/ocean';
+import { createEnvironment, fluidMaterial, nearFade, setFluidLook, syncWater, Water, FLUIDS, type Environment, type FluidLook as GfxFluidLook } from '../../../3d/gfx';
 import type { Tier } from '../../../core/quality';
 import type { MapId, Scenario } from '../scenarios';
-import { softSprite, flameSprite } from './extra3d';
+import { flameSprite } from './extra3d';
 import { segDist, type TownPlan } from './town';
 
 const TAU = Math.PI * 2;
@@ -461,170 +461,18 @@ function propGeo(kind: string, r: () => number, accent: string): THREE.BufferGeo
   return m;
 }
 
-/* ------------------------------ fluido estilizado ------------------------------ */
+/* ------------------------------ céu, mar e fluidos: src/3d/gfx ------------------------------ */
 
-const FLUID_VS = /* glsl */ `
-varying vec3 vW; varying vec3 vC; varying vec3 vN;
-void main(){
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  vW = w.xyz; vC = color; vN = normalize(mat3(modelMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`;
-const FLUID_FS = /* glsl */ `
-uniform float uTime; uniform vec3 uDeep; uniform vec3 uShal; uniform vec3 uSky; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uSunC;
-uniform float uEmis; uniform float uOpa; uniform float uSpec; uniform float uFlow; uniform sampler2D uNrm; uniform vec3 uFog; uniform float uFogD; uniform float uKind;
-varying vec3 vW; varying vec3 vC; varying vec3 vN;
-void main(){
-  vec3 V = normalize(cameraPosition - vW);
-  vec2 p = vW.xz;
-  vec3 n1 = texture2D(uNrm, p * 0.07 + uTime * vec2(0.03, 0.02) * uFlow).xyz * 2.0 - 1.0;
-  vec3 n2 = texture2D(uNrm, p * 0.21 - uTime * vec2(0.025, 0.04) * uFlow).xyz * 2.0 - 1.0;
-  vec3 N = normalize(vN + vec3(n1.x + n2.x, 0.0, n1.y + n2.y) * 0.32);
-  float F = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  vec3 R = reflect(-V, N);
-  vec3 refl = mix(uHor, uSky, clamp(R.y * 1.6, 0.0, 1.0));
-  float foam = clamp(vC.r, 0.0, 1.0);
-  vec3 body = mix(uDeep, uShal, 0.45 + 0.35 * n1.z);
-  vec3 col;
-  if (uKind > 1.5) {
-    // lava: brilho que pulsa + crosta escura em placas
-    float cr = smoothstep(0.55, 0.75, texture2D(uNrm, p * 0.05 + uTime * 0.006).a);
-    float hot = 0.6 + 0.4 * sin(uTime * 2.0 + p.x * 0.4) * sin(p.y * 0.5 - uTime * 1.3);
-    col = mix(uShal * (1.2 + hot * 0.6), uDeep * 0.35, cr * 0.85) + uShal * foam * 0.6;
-  } else if (uKind > 0.5) {
-    // opaco/fosco (neve, lama, chocolate): luz difusa simples
-    float d = 0.55 + 0.45 * max(dot(N, normalize(uSun)), 0.0);
-    col = body * d + vec3(1.0) * foam * 0.4;
-    col += uSunC * pow(max(dot(R, normalize(uSun)), 0.0), 40.0) * min(uSpec, 1.0);
-    if (uSpec > 1.5) {
-      // chocolate brilhante: reflexo fraco tingido + brilho estreito e forte (cobertura de bolo)
-      col = mix(col, refl * body * 2.2, F * 0.45);
-      col += uSunC * pow(max(dot(R, normalize(uSun)), 0.0), 160.0) * uSpec;
-      col += vec3(1.0, 0.85, 0.7) * pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.12;
-    }
-  } else {
-    col = mix(body, refl, F * 0.8);
-    col += uSunC * pow(max(dot(R, normalize(uSun)), 0.0), 120.0) * uSpec * 2.0;
-    col = mix(col, vec3(0.97, 0.99, 1.0), foam * 0.9);
-  }
-  col += uShal * uEmis;
-  float fd = length(cameraPosition - vW) * uFogD;
-  col = mix(col, uFog, clamp(1.0 - exp(-fd * fd), 0.0, 1.0));
-  // borda do plano (verde) some: a água "entra" no barranco/mar sem quina
-  gl_FragColor = vec4(col, clamp(uOpa + F * 0.3 + foam * 0.5, 0.0, 1.0) * (1.0 - clamp(vC.g, 0.0, 1.0)));
-  #include <colorspace_fragment>
-}`;
-
-export interface FluidLook {
-  deep: string;
-  shal: string;
-  opa: number;
-  emis: number;
-  spec: number;
-  flow: number;
-  /** 0 = água (reflexo), 1 = fosco, 2 = lava */
-  kind: number;
+/** hora do dia antiga (0 amanhecer · 0,4 meio-dia · 0,7 tarde · 0,88 noite) → hora do relógio do gfx */
+function hourOf(tod: number): number {
+  const K: [number, number][] = [[0, 6.4], [0.4, 12.2], [0.7, 16.9], [0.88, 21.8], [1, 23.5]];
+  for (let i = 1; i < K.length; i++) if (tod <= K[i][0]) return K[i - 1][1] + ((tod - K[i - 1][0]) / (K[i][0] - K[i - 1][0])) * (K[i][1] - K[i - 1][1]);
+  return 23.5;
 }
-export const FLUID_LOOK: Record<string, FluidLook> = {
-  water: { deep: '#0e4a8a', shal: '#3ab6e8', opa: 0.72, emis: 0, spec: 1, flow: 1, kind: 0 },
-  jelly: { deep: '#c82a8a', shal: '#ff8ad0', opa: 0.8, emis: 0.12, spec: 1.2, flow: 0.6, kind: 0 },
-  bubble: { deep: '#a8d8f8', shal: '#ffffff', opa: 0.9, emis: 0.15, spec: 0.8, flow: 0.4, kind: 1 },
-  choco: { deep: '#3a1808', shal: '#8a4e26', opa: 1, emis: 0.04, spec: 2.2, flow: 0.35, kind: 1 },
-  goo: { deep: '#2a8a2a', shal: '#9af04a', opa: 0.92, emis: 0.25, spec: 0.9, flow: 0.5, kind: 0 },
-  lava: { deep: '#3a0a04', shal: '#ff7a1a', opa: 1, emis: 0.9, spec: 0, flow: 0.25, kind: 2 },
-  snow: { deep: '#c8d8f0', shal: '#ffffff', opa: 1, emis: 0.05, spec: 0.2, flow: 0, kind: 1 },
-  mud: { deep: '#4a2e16', shal: '#8a6440', opa: 1, emis: 0, spec: 0.3, flow: 0.3, kind: 1 },
+/** peles de fluido que só o Desastres tem (as outras vêm de FLUIDS do gfx) */
+const SKINS: Record<string, GfxFluidLook> = {
+  water: { deep: '#0c4a86', shallow: '#2fb0dc', opacity: 0.78, emissive: 0, spec: 1, flow: 1.25, kind: 0 },
 };
-
-/* ------------------------------ partículas de clima ------------------------------ */
-
-class Weather {
-  rain: THREE.LineSegments;
-  snow: THREE.Points;
-  embers: THREE.Points;
-  private rv: Float32Array;
-  constructor(scene: THREE.Scene, tier: Tier) {
-    const nR = [300, 600, 1000, 1400][tier];
-    const rg = new THREE.BufferGeometry();
-    this.rv = new Float32Array(nR * 3);
-    for (let i = 0; i < nR; i++) {
-      this.rv[i * 3] = (Math.random() - 0.5) * 50;
-      this.rv[i * 3 + 1] = Math.random() * 24;
-      this.rv[i * 3 + 2] = (Math.random() - 0.5) * 50;
-    }
-    rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nR * 6), 3));
-    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xb8d0f0, transparent: true, opacity: 0.45, depthWrite: false }));
-    this.rain.frustumCulled = false;
-    this.rain.visible = false;
-    scene.add(this.rain);
-    const mk = (n: number, size: number, color: number, add: boolean, map: THREE.Texture) => {
-      const g = new THREE.BufferGeometry();
-      const a = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        a[i * 3] = (Math.random() - 0.5) * 50;
-        a[i * 3 + 1] = Math.random() * 20;
-        a[i * 3 + 2] = (Math.random() - 0.5) * 50;
-      }
-      g.setAttribute('position', new THREE.BufferAttribute(a, 3));
-      const p = new THREE.Points(g, new THREE.PointsMaterial({ map, color, size, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
-      p.frustumCulled = false;
-      p.visible = false;
-      scene.add(p);
-      return p;
-    };
-    this.snow = mk([250, 500, 800, 1100][tier], 0.22, 0xffffff, false, softSprite());
-    this.embers = mk([80, 160, 260, 360][tier], 0.28, 0xffa040, true, softSprite());
-  }
-  update(dt: number, cx: number, cz: number, wind: number, rain: number, snow: number, embers: number): void {
-    this.rain.visible = rain > 0.01;
-    if (this.rain.visible) {
-      const a = this.rain.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const o = a.array as Float32Array;
-      const rv = this.rv;
-      const n = rv.length / 3;
-      for (let i = 0; i < n; i++) {
-        rv[i * 3 + 1] -= dt * 22;
-        rv[i * 3] += wind * dt * 3;
-        if (rv[i * 3 + 1] < 0) {
-          rv[i * 3 + 1] += 24;
-          rv[i * 3] = (Math.random() - 0.5) * 50;
-          rv[i * 3 + 2] = (Math.random() - 0.5) * 50;
-        }
-        const x = cx + rv[i * 3];
-        const y = rv[i * 3 + 1];
-        const z = cz + rv[i * 3 + 2];
-        o[i * 6] = x;
-        o[i * 6 + 1] = y;
-        o[i * 6 + 2] = z;
-        o[i * 6 + 3] = x - wind * 0.08;
-        o[i * 6 + 4] = y + 0.7;
-        o[i * 6 + 5] = z;
-      }
-      a.needsUpdate = true;
-      (this.rain.material as THREE.LineBasicMaterial).opacity = 0.45 * rain;
-    }
-    const drift = (p: THREE.Points, vy: number, sw: number, on: number) => {
-      p.visible = on > 0.01;
-      if (!p.visible) return;
-      const a = p.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const o = a.array as Float32Array;
-      const n = o.length / 3;
-      for (let i = 0; i < n; i++) {
-        o[i * 3] += (wind * 2 + Math.sin(i + o[i * 3 + 1]) * sw) * dt;
-        o[i * 3 + 1] += vy * dt * (0.6 + (i % 5) * 0.12);
-        if (o[i * 3 + 1] < 0 || o[i * 3 + 1] > 22 || Math.abs(o[i * 3] - cx) > 26 || Math.abs(o[i * 3 + 2] - cz) > 26) {
-          o[i * 3] = cx + (Math.random() - 0.5) * 50;
-          o[i * 3 + 1] = vy < 0 ? 20 : Math.random() * 2;
-          o[i * 3 + 2] = cz + (Math.random() - 0.5) * 50;
-        }
-      }
-      a.needsUpdate = true;
-      (p.material as THREE.PointsMaterial).opacity = on;
-    };
-    drift(this.snow, -2.6, 0.8, snow);
-    drift(this.embers, 2.2, 1.6, embers);
-  }
-}
 
 /* ------------------------------ ambiente ------------------------------ */
 
@@ -639,19 +487,25 @@ export interface EnvHost {
 }
 
 export class Env3D {
-  sky: Sky;
-  ocean: Ocean | null = null;
-  cols: SkyCols;
+  /** céu, nuvens, luz, névoa, pós e partículas (src/3d/gfx) */
+  gfx!: Environment;
+  ocean: Water | null = null;
   biome: Biome = B.vila;
   tod = 0.4;
   private tier: Tier;
   private scene: THREE.Scene;
   private grass: GrassField | null = null;
   private blobs: BlobShadows | null = null;
-  private weather: Weather;
   private group = new THREE.Group();
-  private nrm: THREE.DataTexture;
-  fluidMat: THREE.ShaderMaterial;
+  private renderer: THREE.WebGLRenderer;
+  private wxKey = -1;
+  private flashWas = 0;
+  /** pele atual do fluido (água, lava, lama...) */
+  skin = 'water';
+  /** fluido para malhas com forma própria (frente da onda, lâmina que fica) */
+  fluidMat!: THREE.ShaderMaterial;
+  /** fluido da superfície grande: as ondas são feitas no shader (a malha é larga demais para ondas na CPU) */
+  fluidTopMat!: THREE.ShaderMaterial;
   wallMat: THREE.MeshStandardMaterial;
   glassMat: THREE.MeshStandardMaterial;
   lampMat: THREE.MeshBasicMaterial;
@@ -667,37 +521,8 @@ export class Env3D {
     this.scene = scene;
     this.tier = tier;
     natureAnisotropy(renderer);
-    this.sky = new Sky(tier);
-    scene.add(this.sky.group);
-    this.cols = skyAt(0.4, 0);
-    this.weather = new Weather(scene, tier);
+    this.renderer = renderer;
     scene.add(this.group);
-    this.nrm = waterTex(tier <= 1 ? 128 : 256);
-    this.fluidMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uDeep: { value: new THREE.Color() },
-        uShal: { value: new THREE.Color() },
-        uSky: { value: new THREE.Color() },
-        uHor: { value: new THREE.Color() },
-        uSun: { value: new THREE.Vector3(0.5, 0.8, 0.3) },
-        uSunC: { value: new THREE.Color() },
-        uEmis: { value: 0 },
-        uOpa: { value: 0.8 },
-        uSpec: { value: 1 },
-        uFlow: { value: 1 },
-        uKind: { value: 0 },
-        uNrm: { value: this.nrm },
-        uFog: { value: new THREE.Color() },
-        uFogD: { value: 0.006 },
-      },
-      vertexShader: FLUID_VS,
-      fragmentShader: FLUID_FS,
-      vertexColors: true,
-      transparent: true,
-      depthWrite: true,
-      side: THREE.DoubleSide,
-    });
     this.wallMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, map: facadeTex('plaster') });
     this.glassMat = new THREE.MeshStandardMaterial({ color: 0x8ac8f0, roughness: 0.08, metalness: 0.35, emissive: 0xffd88a, emissiveIntensity: 0 });
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0xfff2c0 });
@@ -716,17 +541,45 @@ export class Env3D {
   /** nível da enchente (o mar sobe junto nos mapas de ilha) */
   floodY = -99;
 
+  /**
+   * Liga o ambiente do gfx às luzes e à câmera do jogo (uma vez, depois de criá-las).
+   * Trocar de nível gráfico no meio da partida chama de novo: o ambiente é refeito e o
+   * material de fluido e o mar passam a ler o céu novo.
+   */
+  initGfx(camera: THREE.PerspectiveCamera, sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, tier: Tier = this.tier): void {
+    const old = this.gfx as Environment | undefined;
+    const hour = old ? old.sky.hour : hourOf(this.tod);
+    old?.dispose();
+    this.tier = tier;
+    this.gfx = createEnvironment(this.renderer, this.scene, camera, { quality: tier, hour, weather: 'fair', sun, hemi, fogBase: 0.0055, sunDistance: 60 });
+    // debaixo de tempestade ainda sobra luz direta: casas e árvores não viram cor chapada
+    this.gfx.sky.minSun = 0.42;
+    this.wxKey = -1;
+    // os materiais de fluido são do nível (detalhe do shader): refeitos na troca; quem usa reatribui (game3d.applyQuality)
+    this.fluidMat?.dispose();
+    this.fluidTopMat?.dispose();
+    this.fluidMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: 0, shore: 0 });
+    this.fluidTopMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: tier <= 0 ? 2 : 4, shore: 0 });
+    if (old) this.setFluid(this.skin);
+    this.ocean?.setSky(this.gfx.sky);
+    this.applyBiomeSky();
+  }
+
   /** visual do fluido (água, lava...) para o material da superfície */
   setFluid(skin: string): void {
-    const L = FLUID_LOOK[skin] ?? FLUID_LOOK.water;
-    const u = this.fluidMat.uniforms;
-    u.uDeep.value.set(L.deep);
-    u.uShal.value.set(L.shal);
-    u.uOpa.value = this.tier <= 0 ? Math.max(0.85, L.opa) : L.opa;
-    u.uEmis.value = L.emis;
-    u.uSpec.value = L.spec;
-    u.uFlow.value = L.flow;
-    u.uKind.value = L.kind;
+    this.skin = skin;
+    const look = SKINS[skin] ?? FLUIDS[skin] ?? SKINS.water;
+    setFluidLook(this.fluidMat, look, this.tier <= 0 ? 0.85 : 0);
+    setFluidLook(this.fluidTopMat, look, this.tier <= 0 ? 0.85 : 0);
+    // altura das ondas do shader: água agitada, gosma mole, lava quase parada, neve/lama lisas
+    this.fluidTopMat.uniforms.uAmp.value = look.kind === 2 ? 0.1 : look.kind === 1 ? 0.06 : skin === 'goo' || skin === 'jelly' ? 0.3 : 0.55;
+  }
+
+  /** cor do chão (luz rebatida) e hora do mapa atual */
+  private applyBiomeSky(): void {
+    const b = this.biome;
+    this.gfx.sky.setGround(b.top === 'snow' ? '#c8d2e6' : b.top === 'sand' ? '#c8ac78' : b.ring === 'space' ? '#4a5270' : '#5a6a40');
+    this.gfx.setTime(hourOf(this.tod), 0);
   }
 
   private clear(): void {
@@ -743,7 +596,6 @@ export class Env3D {
     this.blobs?.dispose();
     this.blobs = null;
     if (this.ocean) {
-      this.scene.remove(this.ocean.mesh);
       this.ocean.dispose();
       this.ocean = null;
     }
@@ -760,16 +612,16 @@ export class Env3D {
     const b = (this.biome = biomeOf(sc.map.id));
     const tn = sc.tune;
     this.tod = tn?.night || tn?.fog ? 0.89 : b.tod;
-    this.cols = skyAt(this.tod, 0, this.cols);
+    this.applyBiomeSky();
+    this.wxKey = -1;
     this.wallMat.map = facadeTex(b.facade);
     this.wallMat.needsUpdate = true;
     // ---- mar (Jangada) ----
     if (b.sea) {
-      this.ocean = new Ocean(this.tier, this.sky.cloudTex);
+      this.ocean = Water.ocean(this.gfx.quality, this.gfx.sky, { look: b.seaTint ? { ...FLUIDS.sea, shallow: b.seaTint[0], deep: b.seaTint[1] } : 'sea', depth: 9, shore: 0.8 });
       this.scene.add(this.ocean.mesh);
-      this.ocean.setIsles([{ x: 0, z: 0, r: (R + 3) / 0.82, ph0: r() * 6, ph1: r() * 6, peak: 1.2 }]);
       // mar manso na praia: as ondas não sobem acima do chão da ilha
-      (this.ocean.mat.uniforms.uCalm.value as THREE.Vector4).set(0, 0, R + 3, R + 26);
+      this.ocean.setCalm(0, 0, R + 3, R + 26);
     }
     const blocked = (x: number, z: number, m = 0.6) =>
       host.houses.some((h) => Math.abs(x - h.x) < h.w / 2 + m + 0.3 && Math.abs(z - h.z) < h.d / 2 + m + 0.3) || host.statics.some((s) => s.y1 > 0.05 && !s.ground && x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m);
@@ -827,6 +679,11 @@ export class Env3D {
       return bank + far * (0.05 + amp * (0.9 + n)) + (b.ring === 'dunes' ? Math.sin(rr * 0.12 + a * 3) * Math.min(6, far * 0.2) : 0);
     };
     this.hAt = (x: number, z: number) => hAt(x, z, Math.hypot(x, z));
+    // praia: profundidade assada (cor do raso + espuma na beira)
+    if (this.ocean) {
+      const E = R + 60;
+      this.ocean.setDepth((x, z) => this.seaY - this.hAt(x, z), { x0: -E, z0: -E, x1: E, z1: E }, this.tier <= 1 ? 96 : 160);
+    }
     for (let i = 0; i < rings.length; i++) {
       const rr = rings[i];
       for (let s = 0; s < segs; s++) {
@@ -969,8 +826,9 @@ export class Env3D {
     const nq = natureQ(this.tier);
     this.blobs = new BlobShadows(this.group, 128, nq.blobAlpha);
     this.blobs.begin();
-    const tmat = natureMat({ amp: 0.003, y0: 1.2, rustle: 0.02, wrap: 0.45, gust: this.gust });
-    const cmat = this.tier >= 2 ? leafCardMat({ amp: 0.003, y0: 1.2, rustle: 0.03, gust: this.gust }) : null;
+    // copa colada na câmera (3ª pessoa debaixo de palmeira) some em pontilhado em vez de tapar a tela
+    const tmat = nearFade(natureMat({ amp: 0.003, y0: 1.2, rustle: 0.02, wrap: 0.45, gust: this.gust }), 1.6, 4.2);
+    const cmat = this.tier >= 2 ? nearFade(leafCardMat({ amp: 0.003, y0: 1.2, rustle: 0.03, gust: this.gust }), 1.6, 4.2) : null;
     const treeK = this.tier <= 0 ? 0.55 : this.tier === 1 ? 0.75 : 1;
     // árvores da vila (planta): espécies em rodízio; o resto aleatório no parque
     const spots: [number, number, number][] = [];
@@ -1471,51 +1329,74 @@ export class Env3D {
   /** por quadro: céu, mar, luzes, grama, clima */
   update(dt: number, time: number, cam: THREE.PerspectiveCamera, o: { storm: number; flash: number; wind: number; rain: number; snow: number; embers: number; heat: number; fog: number; pushX: number; pushZ: number }, sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, fogObj: THREE.FogExp2): void {
     windTime.value = time;
-    const c = skyAt(this.tod, o.storm, this.cols);
-    this.night = c.night;
-    // calor: sol mais forte e céu esbranquiçado
-    if (o.heat > 0) {
-      c.hor.lerp(new THREE.Color('#fff2c8'), o.heat * 0.5);
-      c.sunI *= 1 + o.heat * 0.5;
+    void sun;
+    void hemi;
+    const g = this.gfx;
+    const sp = this.biome.ring === 'space';
+    // clima do jogo → clima do céu. Os valores já chegam amaciados pelo jogo; aqui só viram
+    // cobertura de nuvens, névoa, chuva e neve (a transição do céu é contínua, sem troca seca)
+    const cover0 = sp ? 0 : this.biome.top === 'snow' ? 0.5 : this.biome.top === 'sand' ? 0.22 : 0.38;
+    const closed = Math.max(o.storm, o.snow * 0.85, o.fog * 0.55, o.rain * 0.9, o.embers * 0.75);
+    const wx = {
+      cover: sp ? 0 : cover0 + (0.98 - cover0) * closed,
+      density: 0.9 + 0.7 * Math.max(o.storm, o.embers * 0.7),
+      // (céu fechado, mas o chão continua colorido: é jogo de criança, não filme de desastre)
+      storm: sp ? 0 : Math.max(o.storm * 0.7, o.embers * 0.45),
+      haze: 1.2 + o.storm * 2.2 + o.heat * 3.5 + o.embers * 2,
+      fog: o.fog * 1.5 + o.snow * 0.5,
+      rain: o.rain,
+      snow: o.snow,
+      dust: o.embers * 0.15,
+      wind: 3 + Math.min(14, Math.abs(o.wind) * 5),
+    };
+    const key = wx.cover * 3 + wx.density + wx.storm * 5 + wx.haze + wx.fog * 7 + wx.rain * 11 + wx.snow * 13 + wx.dust * 17 + wx.wind * 0.1;
+    if (this.wxKey < 0) {
+      g.sky.weather.tint.set('#5a4a44');
+      g.setWeather({ ...wx, tint: new THREE.Color('#5a4a44') }, 0);
+      this.wxKey = key;
+    } else if (Math.abs(key - this.wxKey) > 0.01) {
+      g.setWeather(wx, 0.35);
+      this.wxKey = key;
     }
-    this.sky.update(cam, time, dt, c, o.storm);
+    if (o.flash > this.flashWas + 0.2) g.sky.flash(Math.min(1, o.flash));
+    this.flashWas = o.flash;
+    g.particles.setWeather({ embers: o.embers });
+    g.particles.floorY = Math.max(-0.5, this.floodY);
+    g.update(dt);
+    if (sp) fogObj.density *= 0.4;
+    const L = g.sky.light;
+    this.night = L.night;
     if (this.ocean) {
-      this.ocean.update(cam, time, 0.8 + o.storm * 0.9, 0, 0, c, fogObj.density, o.storm, c.deep);
+      this.ocean.amplitude = 0.8 + o.storm * 0.9;
       // enchente nos mapas de ilha: o mar sobe junto (a água da ilha emenda no mar, sem borda)
       this.ocean.mesh.position.y = Math.max(this.seaY + this.seaLift, this.floodY - 0.04);
-      if (this.biome.seaTint) {
-        const u = this.ocean.mat.uniforms;
-        u.uShallow.value.set(this.biome.seaTint[0]);
-        u.uDeep.value.set(this.biome.seaTint[1]);
-      }
+      this.ocean.depthOffset = this.ocean.mesh.position.y - this.seaY;
+      this.ocean.update(dt, cam, fogObj.density);
     }
-    // luz do sol/ambiente do céu
-    const dir = c.night > 0.5 ? c.moon : c.dir;
-    sun.position.set(cam.position.x + dir.x * 60, Math.max(8, dir.y * 60), cam.position.z + dir.z * 60);
-    sun.color.copy(c.sun);
-    sun.intensity = (c.night > 0.5 ? 0.9 : c.sunI * 1.55) + o.flash * 2.5;
-    hemi.color.copy(c.zen).lerp(c.amb, 0.5);
-    hemi.groundColor.set(this.biome.top === 'snow' ? '#8a96b0' : this.biome.top === 'sand' ? '#a08a60' : '#5a6a40');
-    hemi.intensity = c.ambI * (c.night > 0.5 ? 1.5 : 1.55) + o.flash * 2;
-    fogObj.color.copy(c.fog);
-    fogObj.density = 0.0055 + o.storm * 0.006 + o.fog * 0.045 + o.snow * 0.02;
-    if (this.biome.ring === 'space') fogObj.density *= 0.4;
+    const c = { night: L.night };
     // janelas e postes acendem de noite / na tempestade
     const lit = Math.min(1, c.night + o.storm * 0.6);
     this.glassMat.emissiveIntensity = lit * 0.9;
     for (const m of this.litMats) m.emissiveIntensity = lit * 0.8;
-    // fluido
-    const u = this.fluidMat.uniforms;
-    u.uTime.value = time;
-    u.uSky.value.copy(c.zen);
-    u.uHor.value.copy(c.hor);
-    u.uSun.value.copy(dir);
-    u.uSunC.value.copy(c.sun).multiplyScalar(c.sunI);
-    u.uFog.value.copy(c.fog);
-    u.uFogD.value = fogObj.density;
+    // fluido (enchente, tsunami, lava...)
+    syncWater(this.fluidMat, g.sky, time, fogObj.density);
+    syncWater(this.fluidTopMat, g.sky, time, fogObj.density);
     this.grass?.update(cam.position.x, cam.position.y, cam.position.z, o.pushX, o.pushZ, 0.6);
-    this.weather.update(dt, cam.position.x, cam.position.z, o.wind, o.rain, o.snow, o.embers);
     if (this.planet) this.planet.rotation.y += dt * 0.01;
+  }
+
+  /** desenha o quadro (nuvens → cena → pós) */
+  render(): void {
+    this.gfx.render();
+  }
+
+  /** solta o que é do gfx (o resto da cena o jogo solta no dispose dele) */
+  dispose(): void {
+    this.ocean?.dispose();
+    this.ocean = null;
+    this.fluidMat.dispose();
+    this.fluidTopMat.dispose();
+    this.gfx.dispose();
   }
 
   /** material de fogo (aditivo) para quem precisar */

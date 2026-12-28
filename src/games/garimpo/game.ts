@@ -22,6 +22,7 @@ import { Driver, MinerBot, type BotHost } from './bots';
 import { Fire } from './fire';
 import { Underground, UG_PRICE, CS as UGCS, WALL_H, type Tool } from './underground';
 import { Hud } from './hud';
+import { ensureHudDefs, H3I, type H3Icon } from '../../ui/hud3d';
 import { camBadge, camLabel, CamViews, type CamCtx, type CamMode as CamView } from './camview';
 // FPKIT: 1ª pessoa a pé (câmera da Cozinha: balanço, olho suave em rampa) + pá na mão
 import { FpCamera, fpTuning, HeldItem } from '../../3d/fpkit';
@@ -235,7 +236,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     private exitCb: () => void,
   ) {
     this.wrap = document.createElement('div');
-    this.wrap.className = 'gb-root';
+    this.wrap.className = 'gb-root h3-root';
+    ensureHudDefs();
     root.appendChild(this.wrap);
     this.gov = new QualityGovernor({
       mode: loadMode(),
@@ -446,7 +448,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     }
     if (!this.netChip) {
       const b = document.createElement('button');
-      b.className = 'gb-chip gb-netc';
+      b.className = 'h3-tag gb-netc';
       b.setAttribute('data-touch-ignore', '');
       b.addEventListener('click', () => {
         sfx.click();
@@ -455,7 +457,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       this.hud.el.querySelector('.gb-top')?.appendChild(b);
       this.netChip = b as unknown as HTMLDivElement;
     }
-    this.netChip.innerHTML = `${IC.friends}<b>${n}/4</b>`;
+    this.netChip.innerHTML = `${H3I.friends}<b>${n}/4</b>`;
   }
   /** tela "entrar na sala de um amigo" */
   private joinUi(): void {
@@ -751,11 +753,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
       pause: () => this.openPause(),
       shop: () => this.openShop(),
       enterExit: () => this.enterExit(),
-      rain: () => {
-        this.rainOn = !this.rainOn;
-        this.hud?.setRainIcon(this.rainOn);
-        sfx.click();
-      },
       cam: () => {
         const v = this.views.cycle(this.camCtx());
         this.lookYaw = 0;
@@ -767,7 +764,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
         sfx.click();
       },
       barrow: () => this.toggleBarrow(),
-      mode: () => this.toggleExpert(),
       detector: () => {
         this.detOn = !this.detOn;
         sfx.click();
@@ -776,7 +772,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.hud = hud;
     this.camp?.attachUi(); // CAMP
     this.rp = new RpLayer(this); // RP
-    hud.setRainIcon(this.rainOn);
     hud.setKind(this.cur.kind, s.expert);
     setNotifyTop(114); // abaixo do chip de objetivo do acampamento (até ~106 px): não se sobrepõem no 1º minuto
     setNotifyAlign('center');
@@ -958,12 +953,12 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const d = document.createElement('div');
     d.className = 'gb-ugbar';
     d.setAttribute('data-touch-ignore', '');
-    const tools: [Tool, IconKey, number][] = [
-      ['rail', 'tracks', UG_PRICE.rail],
-      ['lamp', 'sun', UG_PRICE.lamp],
+    const tools: [Tool, H3Icon, number][] = [
+      ['rail', 'rail', UG_PRICE.rail],
+      ['lamp', 'lamp', UG_PRICE.lamp],
       ['gen', 'bolt', UG_PRICE.gen],
     ];
-    d.innerHTML = tools.map(([k, ic, pr]) => `<button class="gb-b" data-tool="${k}">${IC[ic]}<span>${pr}</span></button>`).join('');
+    d.innerHTML = tools.map(([k, ic, pr]) => `<button class="gb-b" data-tool="${k}">${H3I[ic]}<em>${pr}</em></button>`).join('');
     d.addEventListener('pointerdown', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tool]');
       if (!b) return;
@@ -1446,6 +1441,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       fill: this.inMine ? this.ug!.cargo.vol / this.ug!.cargo.cap : cur.fill,
       cargoGold: this.inMine ? this.ug!.cargo.gold : cur.cargo.gold,
       rpm: cur.veh ? cur.veh.rpm : 0,
+      speed: 3.6 * (cur.veh ? cur.veh.speed : cur instanceof Heli ? cur.vel.length() : 0),
       gear: cur.veh ? cur.veh.gear : 1,
       auto: cur.veh ? cur.veh.input.auto : true,
       det: det === null ? null : this.detV,
@@ -1998,21 +1994,30 @@ export class Garimpo implements MiniGameHandle, BotHost {
       this.lookYaw = 0;
     }
     const mul = [1, 1.6, 0.72][this.camMode];
-    const dist = c.cam.dist * mul * (front && c instanceof Worker ? 0.8 : 1);
+    // a pé atrás: câmera baixa, nas costas do Bloop (corpo em pé, mãos no pegador, caminho à vista)
+    const foot = c instanceof Worker && !front;
+    const dist = (foot ? (cam.aspect < 1 ? 5.8 : 4.6) : c.cam.dist) * mul * (front && c instanceof Worker ? 0.8 : 1) * (c instanceof Excavator && cam.aspect < 1 ? 1.35 : 1);
     // de frente a pé: um pouco mais alto (olha por cima do carrinho e vê o Bloop)
-    const hgt = c.cam.height * mul * (front ? (c instanceof Worker ? 0.62 : 0.55) : 1) * (1 + this.lookPitch * 1.4);
+    const hgt = (foot ? 2.1 : c.cam.height) * mul * (front ? (c instanceof Worker ? 0.62 : 0.55) : 1) * (1 + this.lookPitch * 1.4);
     const p = c.pos;
     // a pé: mira um pouco à frente (o carrinho de mão aparece na tela)
-    const fwd = c instanceof Worker ? (front ? 0.3 : 1.6) : 0;
-    const tx = p.x + Math.sin(c.yaw()) * fwd;
-    const ty = p.y + c.cam.look;
-    const tz = p.z + Math.cos(c.yaw()) * fwd;
+    const arm = c instanceof Excavator && !front && !this.hud!.ctl.drive;
+    const fwd = c instanceof Worker ? (front ? 0.3 : 1.6) : arm ? 4.6 : 0;
+    const fy = arm ? (c as Excavator).headYaw() : c.yaw();
+    const tx = p.x + Math.sin(fy) * fwd;
+    const ty = p.y + (foot ? 0.95 : c.cam.look) - (arm ? 1.5 : 0);
+    const tz = p.z + Math.cos(fy) * fwd;
     let cx = tx - Math.sin(yaw) * dist;
     let cz = tz - Math.cos(yaw) * dist;
+    // braço: câmera de lado e do alto, mirando onde a caçamba cava (a cabine não tapa a ponta)
+    if (arm) {
+      cx -= Math.cos(yaw) * 5;
+      cz += Math.sin(yaw) * 5;
+    }
     // a pé atrás: câmera "por cima do ombro" (o carrinho aparece ao lado do Bloop, não atrás dele)
     if (c instanceof Worker && !front) {
-      cx += Math.cos(yaw) * 2.2;
-      cz -= Math.sin(yaw) * 2.2;
+      cx += Math.cos(yaw) * 1.25;
+      cz -= Math.sin(yaw) * 1.25;
     }
     let cy = ty + hgt;
     // nunca dentro do terreno: sobe acima do chão na câmera e no meio do caminho
@@ -2061,7 +2066,11 @@ export class Garimpo implements MiniGameHandle, BotHost {
           roof = b.y;
         }
       }
-      if (tMin < 1) {
+      if (foot) {
+        // a pé: em vez de grudar nas costas do Bloop, a câmera sobe e olha por cima do prédio
+        const up = tMin < 1 ? Math.max(0, roof + 1 - this.camPos.y) : 0;
+        this.footUp += (up - this.footUp) * (snap ? 1 : Math.min(1, dt * 4));
+      } else if (tMin < 1) {
         const k = Math.max(0.35, tMin - 0.06);
         this.camPos.x = tx + dx * k;
         this.camPos.z = tz + dz * k;
@@ -2074,6 +2083,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       }
     }
     cam.position.copy(this.camPos);
+    if (foot) cam.position.y += this.footUp;
     cam.lookAt(tx, ty, tz);
     if (this.camOverride) {
       const o = this.camOverride;
@@ -2086,6 +2096,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.water?.camFx(cam, dt);
   }
   camOverride: number[] | null = null;
+  private footUp = 0;
   /** testes: passos de simulação por quadro */
   speedup = 1;
   private flipT = new Map<Machine, number>();

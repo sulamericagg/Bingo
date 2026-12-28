@@ -588,14 +588,12 @@ export class WaterSystem {
         this.wx.t = this.rnd(ev[0], ev[1]);
         if (g.rainOn) {
           g.rainOn = false;
-          g.hud?.setRainIcon(false);
         }
       } else {
         this.wx.auto = 1;
         this.wx.t = this.rnd(ev[2], ev[3]);
         if (!g.rainOn) {
           g.rainOn = true;
-          g.hud?.setRainIcon(true);
           notify(t('gb.w.rainComing', 'Vai chover! A represa vai encher.'), { icon: 'drop' });
         }
       }
@@ -974,8 +972,8 @@ export class WaterSystem {
     const wrap = this.g.w ? document.querySelector('.gb-root') : null;
     const root = (wrap as HTMLElement | null) ?? document.body;
     const chip = document.createElement('div');
-    chip.className = 'gbw-chip';
-    chip.innerHTML = `${WIC.dam}<i><u></u></i>${WIC.tank}<i><u></u></i>`;
+    chip.className = 'gbw-chip h3-tag';
+    chip.innerHTML = `<div class="h3-m">${WIC.tank}</div><span>${esc(t('gb.w.tankLow', 'Lavadora sem água'))}</span>`;
     const bar = document.createElement('div');
     bar.className = 'gbw-bar';
     bar.setAttribute('data-touch-ignore', '');
@@ -1000,17 +998,14 @@ export class WaterSystem {
     this.uiT = 6;
     const g = this.g;
     const hudOn = !!g.hud && !document.querySelector('.gb-scr[data-ov]');
-    ui.chip.hidden = !hudOn || g.inMine;
-    const res = Math.max(0, Math.min(1, this.resVol / this.resCap));
-    const us = ui.chip.querySelectorAll('u');
-    (us[0] as HTMLElement).style.width = Math.round(res * 100) + '%';
-    (us[1] as HTMLElement).style.width = Math.round((this.tank / TANK) * 100) + '%';
-    ui.chip.classList.toggle('low', this.tank < TANK * 0.2 && this.diff >= 1);
-    ui.chip.classList.toggle('hi', this.state >= 1);
+    // só aparece quando pede ação e com o nome do problema (a represa tem a faixa de aviso dela)
+    const tk = this.tank / TANK;
+    ui.chip.hidden = !hudOn || g.inMine || tk >= 0.2 || this.diff < 1 || !g.w?.built('plant');
+    (ui.chip.firstElementChild as HTMLElement).style.cssText = `--v:${tk.toFixed(2)};--c:#ff5a3c`;
     // barra de ferramentas (só a pé, fora da mina, anfitrião/sozinho)
     const foot = hudOn && g.cur === g.worker && !g.inMine;
     const btns: string[] = [];
-    const b = (k: string, ic: string, n: number | null) => btns.push(`<button class="gb-b" data-w="${k}">${ic}${n !== null ? `<span>${n}</span>` : ''}</button>`);
+    const b = (k: string, ic: string, n: number | null) => btns.push(`<button class="gb-b" data-w="${k}">${ic}${n !== null ? `<em>${n}</em>` : ''}</button>`);
     if (foot) {
       if (this.pipeFrom >= 0) {
         b('end', WIC.end, null);

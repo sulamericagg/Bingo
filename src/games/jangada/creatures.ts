@@ -56,6 +56,10 @@ export interface SharkCtx {
   back: [number, number];
 }
 
+/** rede do lança-rede (uma geometria/material para todos) */
+const NET_GEO = new THREE.IcosahedronGeometry(1, 1).scale(0.62, 0.5, 1.55).translate(0, 0.05, 0.1);
+const NET_MAT = new THREE.MeshBasicMaterial({ color: '#f6ecd0', wireframe: true, transparent: true, opacity: 0.9 });
+
 export class Shark {
   readonly root: THREE.Group;
   private tail: THREE.Object3D;
@@ -88,6 +92,9 @@ export class Shark {
   readonly variant: number;
   /** espera para morder de novo */
   cdT = 0;
+  /** preso na rede do lança-rede (s): não anda nem morde */
+  netT = 0;
+  private netMesh: THREE.Mesh;
   constructor(variant = 0) {
     this.variant = variant;
     const m = sharkModel();
@@ -95,6 +102,10 @@ export class Shark {
     this.tail = m.tail;
     this.jaw = m.jaw;
     this.root.scale.setScalar(variant ? 1.35 : 0.95);
+    // rede por cima (só aparece quando o lança-rede acerta)
+    this.netMesh = new THREE.Mesh(NET_GEO, NET_MAT);
+    this.netMesh.visible = false;
+    this.root.add(this.netMesh);
     if (variant) {
       // listrado/cinza-azulado (material próprio, multiplica as cores)
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: '#8a9ab8' });
@@ -108,6 +119,18 @@ export class Shark {
   }
   /** lado do anfitrião */
   sim(dt: number, c: SharkCtx): void {
+    // quem simula manda (convidado que virou anfitrião para de seguir a pose antiga)
+    this.np = null;
+    if (this.netT > 0) {
+      // enroscado: fica se debatendo no lugar (o relógio da visita não anda)
+      this.netT -= dt;
+      if (this.hurtT > 0) this.hurtT -= dt;
+      if (this.st === 'away' || this.st === 'dead' || this.st === 'flee') this.netT = 0;
+      else {
+        this.y = c.waterH(this.x, this.z) - 0.2;
+        return;
+      }
+    }
     this.timer -= dt;
     this.hpMax = c.hp;
     this.fleeN = c.fleeHits;
@@ -317,8 +340,19 @@ export class Shark {
     this.sw += dt * (this.st === 'bite' ? 2 : 1);
     if (this.chomp > 0) this.chomp = Math.max(0, this.chomp - dt * 2.5);
     this.root.visible = this.st !== 'away';
+    const np = this.np;
+    if (np) {
+      const k = 1 - Math.exp(-dt * 9);
+      this.x += (np[0] - this.x) * k;
+      this.y += (np[1] - this.y) * k;
+      this.z += (np[2] - this.z) * k;
+      this.yaw += angTo(this.yaw, np[3]) * k;
+    }
     this.root.position.set(this.x, this.y, this.z);
     const dead = this.st === 'dead';
+    const netted = this.netT > 0 && !dead;
+    this.netMesh.visible = netted;
+    if (netted) this.sw += dt * 2.5;
     this.roll += ((dead ? Math.PI : 0) - this.roll) * Math.min(1, dt * 3);
     const hurt = this.hurtT > 0 ? Math.sin(this.hurtT * 40) * 0.25 : 0;
     // de boca aberta antes de morder (aviso)
@@ -328,19 +362,26 @@ export class Shark {
     this.jaw.rotation.x = Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.6 + (this.st === 'hunt' ? 0.12 : windup);
   }
   pose(): number[] {
-    return [Math.round(this.x * 10) / 10, Math.round(this.y * 10) / 10, Math.round(this.z * 10) / 10, Math.round(this.yaw * 100) / 100, SHARK_ST.indexOf(this.st), Math.round(this.chomp * 10) / 10, this.hurtT > 0 ? 1 : 0, Math.round(this.hp * 10) / 10, this.hpMax];
+    return [Math.round(this.x * 10) / 10, Math.round(this.y * 10) / 10, Math.round(this.z * 10) / 10, Math.round(this.yaw * 100) / 100, SHARK_ST.indexOf(this.st), Math.round(this.chomp * 10) / 10, this.hurtT > 0 ? 1 : 0, Math.round(this.hp * 10) / 10, this.hpMax, this.netT > 0 ? 1 : 0];
   }
+  /** convidado: última pose do anfitrião; o bicho anda até ela a cada quadro (sem trancos de 5 Hz nem ficar para trás) */
+  private np: number[] | null = null;
   setPose(a: number[]): void {
-    const k = 0.35;
-    this.x += (a[0] - this.x) * k;
-    this.y += (a[1] - this.y) * k;
-    this.z += (a[2] - this.z) * k;
-    this.yaw += angTo(this.yaw, a[3]) * k;
-    this.st = SHARK_ST[a[4]] ?? 'away';
+    const st = SHARK_ST[a[4]] ?? 'away';
+    // apareceu agora ou está longe demais: pula direto
+    if (!this.np || this.st === 'away' || Math.hypot(a[0] - this.x, a[2] - this.z) > 14) {
+      this.x = a[0];
+      this.y = a[1];
+      this.z = a[2];
+      this.yaw = a[3];
+    }
+    this.np = a;
+    this.st = st;
     if (a[5] > this.chomp) this.chomp = a[5];
     if (a[6]) this.hurtT = 0.3;
     if (a[7] !== undefined) this.hp = a[7];
     if (a[8]) this.hpMax = a[8];
+    this.netT = a[9] ? 1 : 0;
   }
 }
 
