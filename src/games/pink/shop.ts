@@ -2879,6 +2879,7 @@ export class Shop implements TabletHost {
   }
   private wipes: [number, number, number][] = [];
   private lastSk = -1;
+  private lateSk = '';
 
   /* =============================== pontuações =============================== */
   private computeScores(): void {
@@ -3162,6 +3163,7 @@ export class Shop implements TabletHost {
     this.lastMt = '';
     this.netT.sync = 0.8;
     this.netT.dirt = 1;
+    this.lastSk = -1; // quem entrou (ou voltou de uma queda) recebe a parede como está agora
   }
   private onNet(from: string, ev: NetEvent): void {
     const n = this.net;
@@ -3291,7 +3293,12 @@ export class Shop implements TabletHost {
     const ph = String(ev.ph) as Shop['phase'];
     if (['prep', 'open', 'closing', 'summary'].includes(ph) && ph !== this.phase) this.guestPhase(ph, num(ev.cn, 5));
     if (Array.isArray(ev.w)) this.ghosts?.sync(ev.w as GhostRow[]);
-    if (typeof ev.sk === 'string' && ev.sk.length < 12000 && !(this.aimInfo?.kind === 'mop' && this.useHeld)) this.store.pele.decode(ev.sk);
+    if (typeof ev.sk === 'string' && ev.sk.length < 12000) this.lateSk = ev.sk;
+    // esfregando agora: não desfaz o que acabei de limpar; aplica assim que eu soltar
+    if (this.lateSk && !(this.aimInfo?.kind === 'mop' && this.useHeld)) {
+      this.store.pele.decode(this.lateSk);
+      this.lateSk = '';
+    }
     if (Array.isArray(ev.dt)) this.e.syncDirt(ev.dt as [number, number, number, number][]);
     this.updateHudStatic(s.money > before + 0.5);
   }
