@@ -183,7 +183,8 @@ async function runOne(page, id, mode, errs) {
   for (let i = 0; i < 5; i++) {
     s = await st(page); if (s.play) break;
     await page.waitForTimeout(1500); s = await st(page); if (s.play) break;
-    if (i >= 1) { await dev.confirm(); await page.waitForTimeout(2500); }
+    if (i === 3) { await dev.back(); await page.waitForTimeout(1500); } // álbum/ajuda que abre sozinho por cima (Anomalias): "voltar" fecha
+    else if (i >= 1) { await dev.confirm(); await page.waitForTimeout(2500); }
   }
   s = await st(page);
   r.enter = s.play ? (byDev ? '✓' : '~ (com clique)') : '✗ não chegou ao jogo';
@@ -193,6 +194,7 @@ async function runOne(page, id, mode, errs) {
 
   /* olhar */
   s = await st(page);
+  for (let i = 0; i < (id === 'mundo' ? 40 : 4) && !s.look3d && !s.cursor; i++) { await page.waitForTimeout(500); s = await st(page); } // o Mundo ainda gera o terreno com a tela já no ar
   if (s.look3d) {
     if (mode === 'kbm') {
       await page.mouse.click(640, 380); await page.waitForTimeout(500);
@@ -271,6 +273,7 @@ async function hubCheck(page, mode) {
   for (const d of ['down', 'down', 'right', 'right', 'up', 'left', 'up', 'up', 'right', 'down']) {
     const f = await page.evaluate(() => { const c = window.__nav.visible() ? window.__nav.current() : null; return c ? (c.textContent || c.getAttribute('aria-label') || c.className).trim().replace(/\s+/g, ' ').slice(0, 20) : ''; });
     if (f) seen.add(f);
+    if (process.env.QA_TRACE) console.log('   hub', mode, d, '← estava em', JSON.stringify(f));
     await dev.dir(d); await page.waitForTimeout(260);
   }
   await page.waitForTimeout(600);

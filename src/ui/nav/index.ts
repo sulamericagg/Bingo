@@ -266,6 +266,8 @@ export function navMove(dir: NavDir): boolean {
   const sign = dir === 'right' || dir === 'down' ? 1 : -1;
   let best: HTMLElement | null = null;
   let bs = Infinity;
+  let beam: HTMLElement | null = null;
+  let bsBeam = Infinity;
   for (const c of candidates()) {
     if (c.el === cur || c.el.contains(cur) || cur.contains(c.el)) continue;
     const r = c.r;
@@ -291,7 +293,14 @@ export function navMove(dir: NavDir): boolean {
       bs = s;
       best = c.el;
     }
+    // "na faixa": alinhado com o atual no eixo da seta. Quem está na fileira/coluna ganha de um vizinho
+    // mais perto na diagonal (na barra de cima, → vai até o fim da barra em vez de descer)
+    if (overlap > 0 && adv >= -2 && a < bsBeam) {
+      bsBeam = a;
+      beam = c.el;
+    }
   }
+  if (beam) best = beam;
   if (!best) {
     navShow(true);
     return false;
