@@ -135,6 +135,7 @@ export class ServerStore implements StudioStoreApi {
 
   async publish(c: Creation, category: StoreCategory, dailyLimit: number, thumbs?: string[]): Promise<PublishResult> {
     const pid = await this.pid();
+    this.mineCache = null;
     if (!pid) return { ok: false, error: 'offline' };
     const a = localAuthor();
     try {

@@ -18,9 +18,21 @@ export function setPendingServer(s: StudioServer): void {
   pendingServer = s;
 }
 
+let pendingEdit: { id: string; v: number } | null = null;
+/** resposta da revisão → "Corrigir": abre o Estúdio com a criação no editor */
+export async function editCreation(id: string, v: number): Promise<void> {
+  pendingEdit = { id, v };
+  const def = listGames().find((g) => g.id === 'studio');
+  if (def) await (await import('../hub/hub')).launchGame(def);
+}
+/** #/studio/adm ou #/studio/adm/<código> (botão "Jogar" do painel /admin) */
+let pendingAdm: string | null = null;
+
 export function registerStudio(): void {
-  pending = typeof location !== 'undefined' ? parseShareHash(location.hash) : null;
-  if (pending) void openWhenReady();
+  const hash = typeof location !== 'undefined' ? location.hash : '';
+  pending = parseShareHash(hash);
+  pendingAdm = /^#\/studio\/adm(?:\/([A-Za-z0-9-]{1,24}))?$/.exec(hash)?.slice(1).map((x) => x ?? '')[0] ?? null;
+  if (pending || pendingAdm !== null) void openWhenReady();
   registerGame({
     id: 'studio',
     get name() {
@@ -36,9 +48,13 @@ export function registerStudio(): void {
       const m = await import('./studio');
       const link = pending;
       const server = pendingServer;
+      const edit = pendingEdit;
+      const adm = pendingAdm;
       pending = null;
       pendingServer = null;
-      return m.launch(root, exit, { link: link ?? undefined, server: server ?? undefined });
+      pendingEdit = null;
+      pendingAdm = null;
+      return m.launch(root, exit, { link: link ?? undefined, server: server ?? undefined, edit: edit ?? undefined, adm: adm !== null, code: adm ?? undefined });
     },
   });
 }

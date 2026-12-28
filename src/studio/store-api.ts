@@ -80,6 +80,12 @@ export interface StoreListing {
   review?: ReviewStatus;
   /** motivo da recusa (só para o autor) */
   reviewReason?: string;
+  /** código para abrir (K7QM2PXA) */
+  code?: string;
+  /** minha: última versão enviada e a versão no ar (0 = nenhuma) */
+  v?: number;
+  live?: number;
+  vis?: 'public' | 'private';
   /** é minha (servidor) */
   own?: boolean;
 }
