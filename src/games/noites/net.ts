@@ -149,7 +149,8 @@ export function encode(s: Sim, st: SnapState, full: boolean, extra?: Record<stri
     pl: s.players.map((p): PRow => [p.id, p.name, p.skin, p.hat, +p.bot, r2(p.x), r2(p.z), r2(p.yaw), r2(p.aim), p.hearts, Math.round(p.hunger), Math.round(p.warmth), packSlots(p.slots), p.sel, p.wear as Record<string, string>, +p.lightOn, r1(p.faint), p.carry, r2(p.swing), p.seat, p.cmd, r1(p.scared)]),
     cr: s.creatures.map((c) => [c.id, c.k, r2(c.x), r2(c.z), r1(c.hp), r1(c.max), r2(c.lit), r1(c.drain), r1(c.t), r2(c.sz)]),
     fl: s.flashes.map((f) => [f.id, r1(f.x), r1(f.z), f.r, r1(f.t), f.k]),
-    bb: s.babies.map((b) => [b.st, r2(b.x), r2(b.z), b.by]),
+    bb: s.babies.map((b) => [b.st, r2(b.x), r2(b.z), b.by, b.q]),
+    wf: s.rescue.wolves.map((w) => [w.id, w.b, r2(w.x), r2(w.z), r2(w.yaw), w.st, r1(w.t), w.hp]),
     ev: s.events.filter((e) => e.s > st.evSent),
   };
   st.evSent = s.evHead;
@@ -262,7 +263,9 @@ export function apply(s: Sim, o: Record<string, any>, myId: string): void {
     b.x = r[1];
     b.z = r[2];
     b.by = r[3];
+    b.q = r[4] ?? 0;
   });
+  if (o.wf) s.rescue.wolves = (o.wf as number[][]).map((r) => ({ id: r[0], b: r[1], x: r[2], z: r[3], yaw: r[4], st: r[5], t: r[6], hp: r[7], cd: 0, tx: r[2], tz: r[3] }));
   s.vehView = ((o.vh as any[]) ?? []).map((r) => ({ id: r[0], dk: r[1], x: r[2], y: r[3], z: r[4], q: [r[5], r[6], r[7], r[8]] as [number, number, number, number], fuel: r[9], driver: r[10], riders: r[11], spin: r[12], steer: r[13], speed: r[14], logs: r[15] }));
   s.looseView = ((o.lo as any[]) ?? []).map((r) => ({ id: r[0], x: r[1], z: r[2] }));
   if (o.vd) for (const k in o.vd) {

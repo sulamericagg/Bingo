@@ -78,32 +78,44 @@ export class FpView {
     this.hand.clear();
     this.heldK = id ?? '';
     this.heldN = n;
-    if (!id) return;
+    if (!id) {
+      // mão vazia: a luvinha aparece no canto (dá retorno ao pegar/bater)
+      const pb = new PB().add(G.sph, '#ffd0a0', 0.46, -0.3, -0.6, 0.15, 0.13, 0.2).add(G.sph, '#f4bd8a', 0.39, -0.27, -0.67, 0.06, 0.06, 0.09);
+      this.hand.add(new THREE.Mesh(pb.geo(), vcMat()));
+      return;
+    }
     const k = heldKind(id);
     const d = ITEM[id];
     if (k === 'axe' || k === 'bonk' || k === 'lamp') {
-      const t = k === 'axe' ? fpAxe(d.col) : toolMesh(k === 'bonk' ? 'hammer' : 'lamp', d.col);
       if (k === 'lamp') {
-        t.rotation.set(0, Math.PI, 0);
-        t.position.set(0.24, -0.26, -0.42);
-        t.scale.setScalar(1.3);
+        // lanterna apontada para a frente, acima da barra de itens
+        const t = new THREE.Group();
+        t.add(toolMesh('lamp', d.col));
         const lens = new THREE.Mesh(G.cyl12, glowMat('#fff6c0'));
-        lens.scale.set(0.17, 0.02, 0.17);
+        lens.scale.set(0.115, 0.012, 0.115);
         lens.rotation.x = Math.PI / 2;
-        lens.position.set(0.24, -0.26, -0.75);
-        this.hand.add(lens);
-      } else {
-        // cabo na mão, lâmina para cima-frente
-        t.position.set(0.32, -0.44, -0.62);
-        t.rotation.set(0.15, -0.4, 0.22);
-        t.scale.setScalar(k === 'axe' ? 0.68 : 0.62);
+        lens.position.z = 0.268;
+        t.add(lens);
+        t.rotation.set(0.1, Math.PI + 0.2, 0);
+        t.position.set(0.47, -0.2, -0.6);
+        t.scale.setScalar(0.72);
+        this.hand.add(t);
+        const hm = new THREE.Mesh(G.sph, new THREE.MeshLambertMaterial({ color: '#ffd0a0' }));
+        hm.scale.set(0.11, 0.1, 0.13);
+        hm.position.set(0.48, -0.25, -0.57);
+        this.hand.add(hm);
+        return;
       }
+      // cabo na mão, inclinado para dentro; o fio do machado (e a cabeça do martelo) aponta para a FRENTE
+      const t = k === 'axe' ? fpAxe(d.col) : fpHammer(d.col);
+      t.position.set(0.32, -0.44, -0.62);
+      t.rotation.set(0.18, 2.0, 0.12);
+      t.scale.setScalar(k === 'axe' ? 0.68 : 0.64);
       this.hand.add(t);
       // mãozinha (bolinha) segurando
       const hm = new THREE.Mesh(G.sph, new THREE.MeshLambertMaterial({ color: '#ffd0a0' }));
       hm.scale.setScalar(0.13);
       hm.position.set(0.33, -0.31, -0.62);
-      if (k === 'lamp') hm.position.set(0.24, -0.3, -0.36);
       this.hand.add(hm);
       return;
     }
@@ -128,16 +140,25 @@ export class FpView {
       return;
     }
     if (d?.place?.kind === 'torch') {
+      // tocha pequena, em pé, com a chama acima da barra de itens (não tapa a tela)
       const t = new THREE.Group();
-      t.add(new THREE.Mesh(new PB().add(G.cyl, '#7a4a2a', 0, 0, 0, 0.07, 0.6, 0.07).add(G.cyl, '#5a3a20', 0, 0.3, 0, 0.11, 0.08, 0.11).geo(), vcMat()));
-      const f = new THREE.Mesh(G.cone, glowMat('#ffb040'));
-      f.scale.set(0.18, 0.32, 0.18);
-      f.position.y = 0.48;
+      t.add(new THREE.Mesh(new PB().add(G.cyl, '#7a4a2a', 0, 0, 0, 0.034, 0.36, 0.034, 0, 0, 0, 0.3).add(G.cyl, '#4a2e18', 0, 0.19, 0, 0.06, 0.05, 0.06).geo(), vcMat()));
+      const f = new THREE.Mesh(G.cone, glowMat('#ff9a2e'));
+      f.scale.set(0.07, 0.13, 0.07);
+      f.position.y = 0.275;
       f.name = 'flame';
       t.add(f);
-      t.position.set(0.3, -0.38, -0.55);
-      t.rotation.z = -0.15;
+      const f2 = new THREE.Mesh(G.cone, glowMat('#fff0a0'));
+      f2.scale.set(0.036, 0.07, 0.036);
+      f2.position.y = 0.25;
+      t.add(f2);
+      t.position.set(0.3, -0.3, -0.62);
+      t.rotation.set(0.1, 0, 0.14);
       this.hand.add(t);
+      const hm = new THREE.Mesh(G.sph, new THREE.MeshLambertMaterial({ color: '#ffd0a0' }));
+      hm.scale.setScalar(0.1);
+      hm.position.set(0.31, -0.36, -0.62);
+      this.hand.add(hm);
       return;
     }
     // qualquer outra coisa: o modelinho na palma
@@ -253,11 +274,11 @@ export class FpView {
       h.position.y += Math.sin((this.bump / 0.25) * Math.PI) * 0.03;
     }
     const fl = h.getObjectByName('flame');
-    if (fl) fl.scale.set(0.18, 0.32 + Math.sin(performance.now() / 60) * 0.04, 0.18);
+    if (fl) fl.scale.set(0.07 + Math.sin(performance.now() / 90) * 0.006, 0.13 + Math.sin(performance.now() / 60) * 0.02, 0.07);
   }
 
   render(r: THREE.WebGLRenderer): void {
-    if (!this.visible || !this.heldK) return;
+    if (!this.visible) return;
     r.autoClear = false;
     r.clearDepth();
     r.render(this.scene, this.cam);
@@ -274,5 +295,13 @@ function fpAxe(col: string): THREE.Object3D {
   b.add(G.cyl, '#8a5228', 0, 0.28, 0, 0.055, 0.62, 0.055, 0, 0, 0, 0.3).add(G.cyl, '#5a3418', 0, 0.02, 0, 0.065, 0.1, 0.065);
   // cabeça: bloco escuro + lâmina (cor do machado) + fio brilhante
   b.add(G.box, '#4a4a58', 0.0, 0.56, 0, 0.09, 0.11, 0.07).add(G.box, col, 0.1, 0.56, 0, 0.14, 0.15, 0.035).add(G.box, '#f4f8ff', 0.18, 0.56, 0, 0.025, 0.19, 0.03);
+  return new THREE.Mesh(b.geo(), vcMat());
+}
+
+/** martelo de travesseiro de 1ª pessoa: cabo + almofada fofinha (cor do item) com costura clara */
+function fpHammer(col: string): THREE.Object3D {
+  const b = new PB();
+  b.add(G.cyl, '#c08a52', 0, 0.26, 0, 0.05, 0.6, 0.05, 0, 0, 0, 0.3).add(G.cyl, '#8a5a30', 0, 0.02, 0, 0.06, 0.1, 0.06);
+  b.add(G.sph, col, 0.02, 0.56, 0, 0.34, 0.2, 0.2).add(G.sph, '#ffe3f2', 0.02, 0.56, 0, 0.05, 0.205, 0.205);
   return new THREE.Mesh(b.geo(), vcMat());
 }

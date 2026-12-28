@@ -125,6 +125,8 @@ export class DriveHud {
     this.add('wrench', '', { right: R + 176, top: e.t }, t('mveic.h.repair', 'Consertar'), { onPress: () => this.doRepair() }, () => v.hp < v.stats.hp);
     this.add('flip', 'big', { right: R + 98, bottom: B + 150 }, t('mveic.h.flip', 'Desvirar'), { onPress: () => v.unflip() }, () => v.upsideDown && Math.abs(v.speed) < 2);
     this.update(0);
+    // como dirigir, toda vez que senta (some sozinho)
+    this.flash(air ? t('mveic.h.howAir', 'Analógico: virar e acelerar • Subir/Descer • Sair para descer') : t('mveic.h.how', 'Analógico: para frente acelera, para os lados vira • Freio • Sair'), 6000);
   }
 
   private hold(k: keyof DriveHud['held']) {
@@ -133,7 +135,9 @@ export class DriveHud {
   private add(icon: UiIcon, size: string, pos: { right?: number; left?: number; top?: number; bottom?: number }, label: string, o: Parameters<typeof bindButton>[1], show: () => boolean, on?: () => boolean): void {
     const el = document.createElement('div');
     el.className = 'mv-b ' + size;
-    el.innerHTML = UI_ICONS[icon];
+    // ícone + nome curto embaixo (antes era só o ícone e ninguém sabia o que cada botão fazia)
+    const short = label.split(/[:(/•]/)[0].trim().split(' ').slice(0, 2).join(' ');
+    el.innerHTML = UI_ICONS[icon] + `<span class="mv-lb">${short}</span>`;
     el.setAttribute('aria-label', label);
     el.title = label;
     for (const k of ['right', 'left', 'top', 'bottom'] as const) if (pos[k] !== undefined) el.style[k] = pos[k] + 'px';
@@ -154,11 +158,11 @@ export class DriveHud {
     if (this.cb.repair()) notify(t('mveic.h.repaired', 'Consertado!'));
     else notify(t('mveic.h.noKit', 'Precisa de um kit de reparo'));
   }
-  private flash(s: string): void {
+  private flash(s: string, ms = 3000): void {
     this.hint.textContent = s;
     this.hint.style.display = '';
     clearTimeout((this.hint as unknown as { _t: number })._t);
-    (this.hint as unknown as { _t: number })._t = window.setTimeout(() => (this.hint.style.display = 'none'), 3000);
+    (this.hint as unknown as { _t: number })._t = window.setTimeout(() => (this.hint.style.display = 'none'), ms);
   }
 
   /** lê joystick + teclado e escreve em v.input (chame antes da física) */

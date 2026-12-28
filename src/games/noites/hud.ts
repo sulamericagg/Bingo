@@ -83,24 +83,22 @@ export class Hud {
       <div class="nc-dark"></div><div class="nc-hurt"></div>
       <div class="nc-cross"><i></i><div class="nc-prompt" data-v="prompt"></div></div>
       <div class="nc-top">
-        <button class="nc-btn round red" data-b="exit" data-say="${esc(t('noites.say.exit', 'Sair'))}">${ic('exit', 26)}</button>
-        <div class="nc-stats">
-          <div class="nc-hearts"></div>
-          <div class="nc-meters">
-            <div class="nc-meter" data-m="hunger">${ic('hunger', 20)}<div class="nc-bar"><i></i></div></div>
-            <div class="nc-meter" data-m="warm">${ic('warm', 20)}<div class="nc-bar"><i style="background:#ff6a3a"></i></div></div>
-          </div>
+        <div class="nc-left">
+          <button class="nc-btn round red" data-b="exit" data-say="${esc(t('noites.say.exit', 'Sair'))}">${ic('exit', 24)}</button>
+          <button class="nc-btn round" data-b="bots" hidden data-say="${esc(t('noites.say.bots', 'Ajudantes'))}">${ic('people', 24)}</button>
         </div>
         <div class="nc-mid">
-          <div class="nc-phase"><span data-v="pIcon"></span><span data-v="pNum">1</span><div class="pbar"><i data-v="pBar"></i></div><span data-v="pSpecial"></span></div>
-          <div class="nc-fire">${ic('fire', 20)}<b data-v="fireT">0:00</b><div class="nc-bar"><i data-v="fire"></i></div><span class="lv" data-v="fireLv">1</span><div class="nc-bar xp"><i data-v="fireXp"></i></div></div>
-          <div class="nc-drive" data-v="drive" hidden><span data-v="dIcon">${ic('gas', 20)}</span><div class="nc-bar"><i data-v="fuel"></i></div>${ic('wood', 20)}<span data-v="load">0</span></div>
-          <div class="nc-obj nc-pe" data-v="obj"><i class="arr" data-v="arr">${ic('arrow', 22)}</i><i data-v="objI"></i><span data-v="objT"></span></div>
+          <div class="nc-status">
+            <div class="nc-phase"><span data-v="pIcon"></span><span data-v="pNum">1</span><div class="pbar"><i data-v="pBar"></i></div><span data-v="pSpecial"></span></div>
+            <div class="nc-fire">${ic('fire', 18)}<b data-v="fireT">0:00</b><div class="nc-fbar"><i data-v="fire"></i></div><span class="lv" data-v="fireLv">1</span><div class="nc-fbar xp" hidden><i data-v="fireXp"></i></div></div>
+            <div class="nc-drive" data-v="drive" hidden><span data-v="dIcon">${ic('gas', 18)}</span><div class="nc-fbar"><i data-v="fuel"></i></div>${ic('wood', 18)}<span data-v="load">0</span></div>
+            <button class="nc-objchip" data-v="obj" hidden><i class="arr" data-v="arr">${ic('arrow', 16)}</i><i data-v="objI"></i></button>
+          </div>
+          <div class="nc-objtext" data-v="objBox"><i data-v="objI2"></i><span data-v="objT"></span></div>
         </div>
         <div class="nc-right">
+          <button class="nc-btn round" data-b="voice" data-say="${esc(t('noites.say.voice', 'Voz'))}"><span data-v="voice">${ic('speaker', 24, '#2a0b5c')}</span></button>
           <div class="nc-code" data-v="code" hidden></div>
-          <button class="nc-btn round" data-b="bots" hidden data-say="${esc(t('noites.say.bots', 'Ajudantes'))}">${ic('people', 28)}</button>
-          <button class="nc-btn round" data-b="voice" data-say="${esc(t('noites.say.voice', 'Voz'))}"><span data-v="voice">${ic('speaker', 26, '#2a0b5c')}</span></button>
         </div>
       </div>
       <div class="nc-bots">
@@ -109,10 +107,17 @@ export class Hud {
         <button class="nc-btn" data-bot="guard" data-say="${esc(t('noites.bot.guard', 'Ajudantes: protejam a fogueira!'))}">${ic('guard', 40)}</button>
         <button class="nc-btn" data-bot="stay" data-say="${esc(t('noites.bot.stay', 'Ajudantes: fiquem aí!'))}">${ic('stay', 40)}</button>
       </div>
+      <div class="nc-vitals">
+        <div class="nc-hearts"></div>
+        <div class="nc-meters">
+          <div class="nc-meter" data-m="hunger">${ic('hunger', 16)}<div class="nc-fbar"><i></i></div></div>
+          <div class="nc-meter" data-m="warm">${ic('warm', 16)}<div class="nc-fbar"><i style="background:#ff6a3a"></i></div></div>
+        </div>
+      </div>
       <div class="nc-hotwrap">
         <div class="nc-hname" data-v="hname"></div>
         <div class="nc-hotrow"><div class="nc-hot"></div>
-          <button class="nc-btn nc-bagbtn" data-b="bag" data-say="${esc(t('noites.say.bag', 'Mochila'))}">${ic('bag', 34)}<em data-v="bagN">0</em></button>
+          <button class="nc-btn nc-bagbtn" data-b="bag" data-say="${esc(t('noites.say.bag', 'Mochila'))}">${ic('bag', 30)}<em data-v="bagN">0</em></button>
         </div>
       </div>
       <div class="nc-place">
@@ -173,7 +178,7 @@ export class Hud {
   setStats(p: Player, s: Sim): void {
     this.set('hearts', String(p.hearts), () => {
       let h = '';
-      for (let i = 0; i < HEARTS; i++) h += `<span class="${i < p.hearts ? '' : 'off'}">${ic('heart', 20)}</span>`;
+      for (let i = 0; i < HEARTS; i++) h += `<span class="${i < p.hearts ? '' : 'off'}">${ic('heart', 17)}</span>`;
       this.q('.nc-hearts').innerHTML = h;
     });
     const m = (k: string, v: number) =>
@@ -238,26 +243,40 @@ export class Hud {
   showThrow(on: boolean): void {
     this.set('throw', String(on), () => (this.q('[data-b="throw"]').hidden = !on));
   }
-  setObjective(icon: string, text: string, angle: number | null): void {
+  /**
+   * Objetivo: fichinha pequena ao lado do relógio (ícone + seta que aponta o caminho). O texto aparece
+   * embaixo dela por ~4 s quando o objetivo muda (ou ao tocar na ficha) e some sozinho.
+   */
+  setObjective(icon: string, text: string, angle: number | null, dt = 0): void {
+    const chip = this.q('[data-v="obj"]');
+    const box = this.q('[data-v="objBox"]');
     this.set('obj', icon + text, () => {
-      this.q('[data-v="objI"]').innerHTML = ic(icon, 24);
+      chip.hidden = !text;
+      this.q('[data-v="objI"]').innerHTML = ic(icon, 20);
+      this.q('[data-v="objI2"]').innerHTML = ic(icon, 18);
       this.q('[data-v="objT"]').textContent = text;
-      const o = this.q('[data-v="obj"]');
-      o.dataset.say = text;
-      o.onclick = () => speak(text, { cool: 1000, urgent: true });
+      chip.dataset.say = text;
+      this.objT = text ? 4 : 0;
+      chip.onclick = () => {
+        this.objT = 4;
+        speak(text, { cool: 1000, urgent: true });
+      };
     });
+    this.objT = Math.max(0, this.objT - dt);
+    this.set('objOn', String(this.objT > 0 && !!text), () => box.classList.toggle('on', this.objT > 0 && !!text));
     const a = this.q('[data-v="arr"]');
-    a.style.display = angle === null ? 'none' : '';
-    if (angle !== null) a.style.transform = `rotate(${Math.round(angle)}deg)`;
+    this.set('objArr', angle === null ? 'x' : String(Math.round(angle / 3)), () => {
+      a.style.display = angle === null ? 'none' : '';
+      if (angle !== null) a.style.transform = `rotate(${Math.round(angle)}deg)`;
+    });
   }
-  /** marcador na tela (ícone em cima do alvo ou seta na borda) */
-  setMarker(x: number, y: number, icon: string, edge: boolean, angle: number): void {
+  private objT = 0;
+  /** marcador pequeno em cima do alvo (só quando ele está na tela; o caminho quem mostra é a seta da ficha do topo) */
+  setMarker(x: number, y: number, icon: string): void {
     this.marker.classList.add('on');
-    this.marker.style.left = x + 'px';
-    this.marker.style.top = y + 'px';
-    const k = (edge ? 'e' : 'i') + icon;
-    this.set('mk', k, () => (this.marker.innerHTML = edge ? `<div style="transform:rotate(${angle}deg)">${ic('arrow', 40)}</div>` : `<div style="animation:ncPulse 1s infinite">${ic(icon, 40)}</div>`));
-    if (edge) (this.marker.firstElementChild as HTMLElement).style.transform = `rotate(${Math.round(angle)}deg)`;
+    this.marker.style.left = Math.round(x) + 'px';
+    this.marker.style.top = Math.round(y) + 'px';
+    this.set('mk', icon, () => (this.marker.innerHTML = `<div style="animation:ncPulse 1s infinite">${ic(icon, 28)}</div>`));
   }
   hideMarker(): void {
     this.marker.classList.remove('on');
@@ -279,7 +298,7 @@ export class Hud {
       let html = '';
       for (let i = 0; i < HOT; i++) {
         const s = slots[i];
-        html += `<button class="nc-btn nc-slot ${i === sel ? 'sel' : ''} ${s ? '' : 'empty'}" data-slot="${i}" data-say="${s ? esc(itemName(s.id)) : ''}">${s ? itemIcon(s.id, 40) : ''}<em>${s && s.n > 1 ? s.n : ''}</em><u>${i + 1}</u></button>`;
+        html += `<button class="nc-btn nc-slot ${i === sel ? 'sel' : ''} ${s ? '' : 'empty'}" data-slot="${i}" data-say="${s ? esc(itemName(s.id)) : ''}">${s ? itemIcon(s.id, 36) : ''}<em>${s && s.n > 1 ? s.n : ''}</em><u>${i + 1}</u></button>`;
       }
       h.innerHTML = html;
       h.querySelectorAll<HTMLElement>('[data-slot]').forEach((b) =>
@@ -295,7 +314,7 @@ export class Hud {
         ),
       );
       if (prevSel !== String(sel)) {
-        const s = slots[sel];
+        const s = sel >= 0 ? slots[sel] : null;
         hn.innerHTML = s ? `<b>${esc(itemName(s.id))}</b>${itemStats(s.id) ? `<span>${itemStats(s.id)}</span>` : ''}` : '';
         this.nameT = s ? 1.6 : 0;
       }
@@ -317,6 +336,11 @@ export class Hud {
   setPlacing(on: boolean): void {
     this.q('.nc-place').classList.toggle('on', on);
     this.q('.nc-hotwrap').style.visibility = on ? 'hidden' : '';
+    this.q('.nc-vitals').classList.toggle('lift', on);
+  }
+  /** altura (px) da faixa do topo: avisos e placas do mundo ficam abaixo dela */
+  topBottom(): number {
+    return Math.max(this.q('.nc-status').getBoundingClientRect().bottom, this.q('.nc-left').getBoundingClientRect().bottom);
   }
   setVoice(on: boolean): void {
     this.q('[data-v="voice"]').innerHTML = ic(on ? 'speaker' : 'mute', 26, '#2a0b5c');
@@ -334,7 +358,7 @@ export class Hud {
     const d = document.createElement('div');
     d.className = 'nc-dusk';
     const cols = ['#3a2a6a', '#5a3a9a', '#2a1a3a', '#7a7aa0', '#6a1a8a'];
-    d.innerHTML = `<div class="n">${ic('moon', 30)}<b>${esc(t('noites.dusk.title', 'Noite {n}', { n }))}</b></div><div class="k">${kinds.length ? kinds.map((k) => ic('shadow', 30 + Math.min(k, 3) * 4, cols[k] ?? '#2a1a4a')).join('') : `${ic('star', 28)}<span>${esc(t('noites.dusk.calm', 'Noite calma'))}</span>`}</div>`;
+    d.innerHTML = `<div class="n">${ic('moon', 24)}<b>${esc(t('noites.dusk.title', 'Noite {n}', { n }))}</b></div><div class="k">${kinds.length ? kinds.map((k) => ic('shadow', 22 + Math.min(k, 3) * 3, cols[k] ?? '#2a1a4a')).join('') : `${ic('star', 22)}<span>${esc(t('noites.dusk.calm', 'Noite calma'))}</span>`}</div>`;
     this.el.appendChild(d);
     setTimeout(() => d.classList.add('out'), 4200);
     setTimeout(() => d.remove(), 5000);

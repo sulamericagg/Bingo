@@ -16,6 +16,7 @@ import type { Tier } from '../../../core/quality';
 import { BlobShadows, GrassField, hash2, terrainMaterial, natureBush, natureFern, natureFlowers, leafCardMat, natureLeafCards, natureMat, natureQ, natureRock, type GrassSource, type NatureQ } from '../../../3d/nature';
 import { Solids, type SBox } from './collide';
 import { VoxWorld } from './voxworld';
+import { CubTerrain } from './cubic';
 
 /** cores dos dados (strings) convertidas uma vez só: Color.set(string) por instância custa */
 const COLS = new Map<string, THREE.Color>();
@@ -162,6 +163,10 @@ export class World {
   private waterMesh = new Map<Chunk, THREE.Mesh>();
   onUnload: ((c: Chunk) => void) | null = null;
   readonly vox: VoxWorld;
+  /** mundo de blocos (mundos novos): o terreno são cubos na grade; null = terreno suave de antes */
+  readonly cub: CubTerrain | null;
+  /** o topo das colunas de um pedaço mudou (física dos veículos) */
+  onTops: ((c: Chunk) => void) | null = null;
   onLoad: ((c: Chunk) => void) | null = null;
 
   constructor(
@@ -176,7 +181,17 @@ export class World {
     // leito do trilho/estrada: faixa de cascalho com borda nítida (por pixel), sem grama nem enfeite em cima
     this.terrainMat = terrainMaterial({ tier, strips: { period: RAIL_Z, half: ROAD_HALF, layer: 'gravel', color: [0.62, 0.58, 0.54] } });
     this.groundMat = this.terrainMat;
+    this.cub = save.gen?.cubic ? new CubTerrain(this.gen, tier) : null;
     this.vox = new VoxWorld(this);
+    this.vox.cub = this.cub;
+    if (this.cub)
+      this.cub.onTops = (cx, cz) => {
+        const c = this.chunks.get(World.key(cx, cz));
+        if (!c) return;
+        this.cub!.fillPhys(c.x0, c.z0, VN, c.h);
+        this.onTops?.(c);
+        this.grassDirty(c);
+      };
     const cap = 64;
     for (let s = 0; s < WSPECIES.length; s++) {
       const tg = wTreeGeometry(s, 0, q.lite);
@@ -228,6 +243,8 @@ export class World {
    * posto em cima → some). Some de vez (não volta se o buraco for tapado) — nada flutuando nem dentro de bloco.
    */
   private decoOk(c: Chunk, x: number, y: number, z: number): boolean {
+    // mundo de blocos: o chão natural continua ali (ninguém cavou nem pôs bloco em cima)
+    if (this.cub) return y === this.cub.genTop(x, z);
     if (this.extraSolid && this.extraSolid(x, y + 0.3, z)) return false;
     // o chão daqui mudou (cavaram/encheram): a planta não "desce junto" para o fundo do buraco
     if (Math.abs(y - c.bAt(x - c.x0, z - c.z0)) > 0.3) return false;
@@ -242,6 +259,18 @@ export class World {
     cell: (x, z, out) => {
       const c = this.chunkAt(x, z);
       if (!c || c.lod < 0) return 0;
+      if (this.cub) {
+        // ponto da grade = canto de 4 colunas: só há lâminas onde as 4 têm grama em cima (borda limpa)
+        const cb = this.cub;
+        if (!cb.grassy(x, z) || !cb.grassy(x - 1, z) || !cb.grassy(x, z - 1) || !cb.grassy(x - 1, z - 1)) return 0;
+        const y = cb.top(x, z);
+        if (this.solids.groundAt(x, z, y + 3) > y + 0.08 || this.solids.staticAt(x, z, y - 0.2, y + 0.6)) return 0;
+        cb.topColor(x, z, out);
+        const i = Math.max(0, Math.min(RES, Math.round(x - c.x0)));
+        const j = Math.max(0, Math.min(RES, Math.round(z - c.z0)));
+        out[3] = c.grassH(i, j) * 0.8;
+        return 0.85;
+      }
       const i = Math.round(x - c.x0);
       const j = Math.round(z - c.z0);
       // corta a franja de mistura (sem lâminas soltas na neve/areia)
@@ -275,12 +304,14 @@ export class World {
 
   /** altura do chão (com escavações) — fora dos pedaços carregados usa o gerador */
   heightAt(x: number, z: number): number {
+    if (this.cub) return this.cub.top(x, z);
     const c = this.chunkAt(x, z);
     if (!c) return this.gen.height(x, z);
     return c.hAt(x - c.x0, z - c.z0);
   }
   /** altura natural (sem escavações) */
   baseAt(x: number, z: number): number {
+    if (this.cub) return this.cub.genTop(x, z);
     const c = this.chunkAt(x, z);
     if (!c) return this.gen.height(x, z);
     return c.bAt(x - c.x0, z - c.z0);
@@ -308,12 +339,14 @@ export class World {
   extraSolid: ((x: number, y: number, z: number) => boolean) | null = null;
   /** só o terreno (com volume escavado, se houver) */
   terrainFloor(x: number, y: number, z: number): number {
+    if (this.cub) return this.cub.floor(x, y, z);
     const c = this.chunkAt(x, z);
     if (!c) return this.gen.height(x, z);
     if (c.vol) return c.vol.floor(x, y, z);
     return c.hAt(x - c.x0, z - c.z0);
   }
   normalAt(x: number, z: number, out: THREE.Vector3): THREE.Vector3 {
+    if (this.cub) return out.set(0, 1, 0);
     const e = 0.8;
     const dx = this.heightAt(x + e, z) - this.heightAt(x - e, z);
     const dz = this.heightAt(x, z + e) - this.heightAt(x, z - e);
@@ -372,7 +405,7 @@ export class World {
         lodStep = step;
       }
     }
-    if (lodC && (this.loadedNow === 0 || lodD <= 1)) lodC.buildMesh(lodStep, this.terrainMat);
+    if (lodC && !this.cub && (this.loadedNow === 0 || lodD <= 1)) lodC.buildMesh(lodStep, this.terrainMat);
     // crescimento das mudas
     for (const c of this.chunks.values()) {
       for (let i = 0; i < c.nt; i++) {
@@ -420,6 +453,7 @@ export class World {
 
   private load(cx: number, cz: number, now = true): void {
     const c = new Chunk(cx, cz);
+    c.cub = this.cub;
     if (!now && !this.pending) {
       if (!c.generateStep(this.gen, 3)) {
         this.pending = c;
@@ -435,8 +469,8 @@ export class World {
     c.natVol = this.vox.natural(c);
     const rec = this.save.chunks[c.key()];
     if (rec) {
-      if (rec.e) c.decodeEdit(rec.e);
-      if (rec.v) this.vox.decode(c, rec.v);
+      if (rec.e && !this.cub) c.decodeEdit(rec.e);
+      if (rec.v && !this.cub) this.vox.decode(c, rec.v);
       if (rec.t)
         for (let k = 0; k + 2 < rec.t.length; k += 3) {
           const i = rec.t[k];
@@ -446,8 +480,14 @@ export class World {
         }
     }
     const d = Math.max(Math.abs(cx - this.pcx), Math.abs(cz - this.pcz));
-    const m = c.buildMesh(d <= 1 ? 1 : d <= 2 ? 2 : 4, this.terrainMat);
-    this.scene.add(m);
+    if (this.cub) {
+      // sem malha de chão: o terreno são os blocos; c.h vira o chão físico (topo das colunas)
+      c.lod = 1;
+      this.cub.fillPhys(c.x0, c.z0, VN, c.h);
+    } else {
+      const m = c.buildMesh(d <= 1 ? 1 : d <= 2 ? 2 : 4, this.terrainMat);
+      this.scene.add(m);
+    }
     this.chunks.set(c.key(), c);
     const wm = this.buildWater(c);
     if (wm) {
@@ -466,14 +506,14 @@ export class World {
   }
 
   private buildWater(c: Chunk): THREE.Mesh | null {
-    if (c.minBase >= WATER_Y - 0.02) return null;
+    if (c.minBase >= WATER_Y + (this.cub ? 0.6 : -0.02)) return null;
     const pos: number[] = [];
     const b = c.base;
-    const y = WATER_Y - 0.05;
+    const y = WATER_Y - (this.cub ? 0.12 : 0.05);
     for (let j = 0; j < RES; j++)
       for (let i = 0; i < RES; i++) {
         const k = j * VN + i;
-        if (Math.min(b[k], b[k + 1], b[k + VN], b[k + VN + 1]) >= WATER_Y + 0.05) continue;
+        if (this.cub ? this.cub.genTop(c.x0 + i, c.z0 + j) >= WATER_Y : Math.min(b[k], b[k + 1], b[k + VN], b[k + VN + 1]) >= WATER_Y + 0.05) continue;
         const x = c.x0 + i;
         const z = c.z0 + j;
         pos.push(x, y, z, x, y, z + 1, x + 1, y, z, x + 1, y, z, x, y, z + 1, x + 1, y, z + 1);
@@ -562,7 +602,8 @@ export class World {
         const x = T[o];
         const z = T[o + 2];
         if (anyHidden && st === TState.Grown && this.hidden.has(kp + i)) continue;
-        const y = c.hAt(x - c.x0, z - c.z0);
+        // blocos: o pé da árvore é o chão logo abaixo de onde ela nasceu (um teto por cima não a levanta)
+        const y = this.cub ? this.cub.floor(x, T[o + 1] + 1.2, z) : c.hAt(x - c.x0, z - c.z0);
         const d2 = (x - px) ** 2 + (z - pz) ** 2;
         const sp = T[o + 5];
         const rare = T[o + 6];
@@ -814,6 +855,12 @@ export class World {
    * Devolve o volume removido (m³ aproximados).
    */
   deform(x: number, z: number, r: number, dy: number, rim = 0, flattenTo: number | null = null): number {
+    if (this.cub) {
+      // mundo de blocos: aplainar/cavar/aterrar vira blocos inteiros
+      if (flattenTo !== null) this.cub.level(x, z, r, flattenTo);
+      else if (dy <= -0.5) this.cub.edit(x, this.cub.top(x, z) - 0.5, z, Math.max(1, r * 0.8), -1, 3, new Map());
+      return 0;
+    }
     let vol = 0;
     const touched = new Set<Chunk>();
     const minY = WATER_Y - 14;

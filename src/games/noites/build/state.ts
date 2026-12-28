@@ -11,7 +11,7 @@
 import { BENCH_POS, CDEFS, CK } from '../data';
 import type { Creature, LightSrc, Player, Sim } from '../sim';
 import { NODE_R, treeR } from '../world';
-import { BUILD_R, CELL, DIRS, E, LINE_MAX, N, PIECE, PIECES, REACH, S, W, byIdx, refundOf, repairOf, type PieceDef } from './pieces';
+import { BREAK_HITS, BUILD_R, CELL, DIRS, E, LINE_MAX, N, PIECE, PIECES, REACH, S, W, byIdx, refundOf, repairOf, type PieceDef } from './pieces';
 import { benchLevel, canAfford, give, missing, pay } from './res';
 
 export interface BPiece {
@@ -27,8 +27,8 @@ export interface BPiece {
   f: number;
 }
 
-/** ação de rede/local: o = p(ôr) | d(esmontar) | f(consertar) | u(melhorar); c = [x*10, z*10, ...] */
-export type BuildAction = { a: 'build'; o: 'p' | 'd' | 'f' | 'u'; k?: number; c: number[]; r?: number; f?: number };
+/** ação de rede/local: o = p(ôr) | d(esmontar) | f(consertar) | u(melhorar) | b(ater para quebrar); c = [x*10, z*10, ...] */
+export type BuildAction = { a: 'build'; o: 'p' | 'd' | 'f' | 'u' | 'b'; k?: number; c: number[]; r?: number; f?: number };
 
 export type Reason = '' | 'far' | 'fire' | 'edge' | 'occ' | 'block' | 'crowd' | 'tier' | 'res' | 'none' | 'full';
 
@@ -400,6 +400,8 @@ export class BuildState {
         return this.repair(p, pts);
       case 'u':
         return this.upgrade(p, pts);
+      case 'b':
+        return this.breakHit(p, pts[0]);
     }
   }
   place(p: Player, k: number, pts: [number, number][], ro: number, free: boolean): void {
@@ -461,13 +463,41 @@ export class BuildState {
     }
     return [...out];
   }
+  /** golpes já dados em cada peça (quebrar com o botão de ação) */
+  private brk = new Map<number, { n: number; t: number }>();
+  /** quanto já foi quebrado (0..1) — para o botão mostrar o progresso */
+  breakProg(id: number): number {
+    const b = this.brk.get(id);
+    return b && this.sim.time - b.t < 6 ? b.n / BREAK_HITS : 0;
+  }
+  /** tira a peça do chão e solta o material ali mesmo (para pegar de volta) */
+  private salvage(q: BPiece): void {
+    const d = this.def(q);
+    this.sim.pop(refundOf(d, Math.max(0, q.hp) / d.hp), q.x, q.z, 0, 0.55);
+    this.remove(q);
+    this.brk.delete(q.id);
+  }
+  /** bater numa peça com o botão de ação: no 3º golpe ela quebra e devolve o material */
+  breakHit(p: Player, pt: [number, number]): void {
+    const q = this.pieceAt(pt[0], pt[1]);
+    if (!q || Math.hypot(q.x - p.x, q.z - p.z) > 4.2 || p.swing > 0.1) return;
+    p.swing = 0.3;
+    const b = this.brk.get(q.id);
+    const n = (b && this.sim.time - b.t < 6 ? b.n : 0) + 1;
+    if (n < BREAK_HITS) {
+      this.brk.set(q.id, { n, t: this.sim.time });
+      this.sim.ev('bhitp', { x: q.x, z: q.z, p: p.id, n: q.id, y: n / BREAK_HITS });
+      return;
+    }
+    const id = this.def(q).id;
+    this.salvage(q);
+    this.sim.ev('bdel', { x: q.x, z: q.z, p: p.id, i: id, n: 1 });
+  }
   demolish(p: Player, pts: [number, number][]): void {
     let n = 0;
     let last: BPiece | null = null;
     for (const q of this.targets(p, pts)) {
-      const d = this.def(q);
-      give(this.sim, p, refundOf(d, Math.max(0, q.hp) / d.hp));
-      this.remove(q);
+      this.salvage(q);
       last = q;
       n++;
     }
