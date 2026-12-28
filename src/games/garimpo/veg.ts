@@ -5,9 +5,39 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
-import { BlobShadows, GrassField, leafCardMat, natureBush, natureFern, natureLeafCards, natureMat, natureQ, natureRock, natureTree, windTime, type GrassSource } from '../../3d/nature';
+import { BlobShadows, GrassField, leafCardMat, natureBush, natureFern, natureLeafCards, natureMat, natureQ, natureTree, windTime, type GrassSource } from '../../3d/nature';
+import { rockGeometry } from '../../3d/gfx';
 import type { MapInfo } from './gen';
 import { MAT_GRASS, V, type Terrain } from './terrain';
+
+/** matacão de granito manchado de terra: cor por face (claro em cima, barro embaixo, líquen) */
+function boulder(lod: 0 | 1): THREE.BufferGeometry {
+  const g = rockGeometry({ detail: lod ? 2 : 4, seed: 45, roughness: 0.62, squash: [1.05, 0.72, 0.92], flat: 0.16 });
+  const P = g.attributes.position;
+  const N = g.attributes.normal;
+  const C = g.attributes.color as THREE.BufferAttribute;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i);
+    const y = P.getY(i);
+    const z = P.getZ(i);
+    const ao = C.getX(i);
+    const m = 0.5 + 0.5 * Math.sin(x * 5.1 + z * 3.7) * Math.sin(z * 4.3 - y * 6.1);
+    const gr = 0.5 + 0.5 * Math.sin(x * 23 + y * 31) * Math.sin(z * 27 - x * 19);
+    let r = 0.25 + m * 0.07 + gr * 0.035;
+    let gg = 0.225 + m * 0.06 + gr * 0.03;
+    let b = 0.195 + m * 0.045 + gr * 0.03;
+    const mud = Math.max(0, 1 - y / 0.42) * (0.65 + m * 0.35);
+    r += (0.3 - r) * mud;
+    gg += (0.115 - gg) * mud;
+    b += (0.05 - b) * mud;
+    const li = Math.max(0, N.getY(i) - 0.55) * (m > 0.62 ? 1.2 : 0.15);
+    r += (0.17 - r) * li;
+    gg += (0.2 - gg) * li;
+    b += (0.075 - b) * li;
+    C.setXYZ(i, r * ao, gg * ao, b * ao);
+  }
+  return g;
+}
 
 /** espécies por tipo do gerador: 0 copa larga, 1 açaizeiro, 2 emergente alta, 3 arbusto, 4 pedra, 5 samambaia */
 function geoFor(kind: number, lod: 0 | 1): THREE.BufferGeometry {
@@ -21,7 +51,7 @@ function geoFor(kind: number, lod: 0 | 1): THREE.BufferGeometry {
     case 3:
       return natureBush(44, lod);
     case 4:
-      return natureRock(45, '#6a8a3a', 0.35);
+      return boulder(lod);
     default:
       return natureFern(46);
   }
@@ -41,7 +71,7 @@ export class Vegetation {
   ref: { kind: number; idx: number; burn: number }[] = [];
   private treeMat = natureMat({ amp: 0.0016, y0: 2, rustle: 0.03, wrap: 0.4 });
   private bushMat = natureMat({ amp: 0.004, y0: 0.2, rustle: 0.02, wrap: 0.4, tintGray: true });
-  private rockMat = natureMat({ amp: 0, y0: 100, rustle: 0 });
+  private rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   private cardMat = leafCardMat({ amp: 0.0016, y0: 2, rustle: 0.04, wrap: 0.45 });
   private grass: GrassField;
   private blobs: BlobShadows;

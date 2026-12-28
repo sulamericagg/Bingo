@@ -472,7 +472,7 @@ export class Terrain {
         else if (m === MAT_ROAD) {
           W[TL.redDirt] = 1;
           lerpSplat(W, TL.gravel, 0.45 + tn * 2);
-        } else if (m === MAT_MUD) W[TL.mud] = 1;
+        } else if (m === MAT_MUD) W[TL.redDirt] = 1;
         else W[TL.sand] = 1;
         if (inv < 0.8) {
           // barranco: grama dá lugar à terra, muito íngreme vira pedra
@@ -484,8 +484,7 @@ export class Terrain {
             lerpSplat(W, TL.redDirt, f);
           }
           // lama/erosão da água: barranco de terra vermelha e cascalho, não rocha
-          if (m === MAT_MUD) lerpSplat(W, TL.gravel, Math.min(0.45, (0.62 - inv) * 3));
-          else lerpSplat(W, TL.stone, Math.min(1, (0.62 - inv) * 4));
+          if (m !== MAT_MUD && inv < 0.62) lerpSplat(W, TL.stone, Math.min(1, (0.62 - inv) * 4));
         }
         const w = this.wet[k];
         const ru = this.rut[k];

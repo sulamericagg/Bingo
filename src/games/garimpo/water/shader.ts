@@ -57,8 +57,13 @@ void main(){
   float near = 1.0 - smoothstep(18.0, 90.0, dist);
   // normais correndo com a água (duas fases: não estica)
   vec2 p = vPos.xz;
-  float a = fract(uTime * 0.42); float b = fract(a + 0.5); float mx = abs(a * 2.0 - 1.0);
-  vec2 fo = fl * 0.62;
+  // na queda a textura é projetada de lado e desce com a água (no plano ela esticaria)
+  vec3 aN = abs(vNg);
+  float fall = smoothstep(0.86, 0.66, normalize(vNg).y);
+  if (fall > 0.5) { p = vec2(aN.x > aN.z ? vPos.z : vPos.x, vPos.y * 0.8); fl = vec2(0.0, -min(sp, 4.0)); }
+  float a = fract(uTime * 0.55); float b = fract(a + 0.5); float mx = abs(a * 2.0 - 1.0);
+  // passo da corrente limitado: correnteza muito desigual não torce a textura
+  vec2 fo = fl * min(0.62, 0.62 / max(sp, 0.01));
   vec4 A = mix(texture2D(uNrm, p * 0.21 - fo * a * 0.5), texture2D(uNrm, p * 0.21 + 0.37 - fo * b * 0.5), mx);
   vec4 B = mix(texture2D(uNrm, p.yx * 0.63 - fo.yx * a * 1.2), texture2D(uNrm, p.yx * 0.63 + 0.61 - fo.yx * b * 1.2), mx);
   vec4 C = texture2D(uNrm, p * 0.052 + vec2(uTime * 0.012, uTime * 0.008));
@@ -68,7 +73,7 @@ void main(){
   // vento do helicóptero: ondinhas em anel fugindo do centro
   float washF = 0.0;
   if (uWash.w > 0.01) {
-    vec2 d = p - uWash.xy; float l = length(d); float r = uWash.z;
+    vec2 d = vPos.xz - uWash.xy; float l = length(d); float r = uWash.z;
     float k = uWash.w * smoothstep(r * 1.6, r * 0.5, l);
     nd += d / max(l, 0.1) * sin(l * 3.4 - uTime * 16.0) * k * 0.6 + (B.xy * 2.0 - 1.0) * k * 0.5;
     washF = uWash.w * smoothstep(r * 0.35, r * 0.75, l) * smoothstep(r * 1.35, r * 0.8, l);
@@ -78,7 +83,7 @@ void main(){
   vec3 L = normalize(uSunDir);
   float ndv = max(dot(N, V), 0.0);
   float F = 0.02 + 0.8 * pow(1.0 - ndv, 5.0);
-  F *= 1.0 - mud * 0.3;
+  F *= (1.0 - mud * 0.45) * mix(0.25, 1.0, smoothstep(0.55, 0.95, Ng.y));
   vec3 R = reflect(-V, N);
   R = normalize(vec3(R.x, max(abs(R.y), 0.08), R.z));
   vec3 refl = skyLut(R);
@@ -93,22 +98,22 @@ void main(){
   vec3 body = mix(clear, brown, smoothstep(0.02, 0.55, mud)) * light;
   float absorb = 1.0 - exp(-path * mix(0.85, 6.0, smoothstep(0.0, 0.6, mud)));
   // espuma
-  float fn = A.a * 0.6 + B.a * 0.4;
+  float fn = A.a * 0.45 + B.a * 0.35 + texture2D(uNrm, p * 1.9 - fo * a * 2.2).a * 0.2;
   float foam = 0.0;
   float ds = dep / (0.10 + min(sp, 2.0) * 0.06);
   foam += (1.0 - smoothstep(0.0, 1.0, ds)) * smoothstep(0.42, 0.72, fn + 0.16 * sin(uTime * 1.4 + ds * 7.0 + C.a * 9.0)) * 0.75;
   foam += (1.0 - smoothstep(0.8, 2.6, ds)) * smoothstep(0.66, 0.84, fn + 0.10 * sin(ds * 4.0 - uTime * 1.5)) * 0.35;
   float fw = clamp(vW.w, 0.0, 1.0);
-  foam += smoothstep(0.78 - fw * 0.75, 1.02 - fw * 0.62, fn + fw * 0.12) * min(1.0, fw * 2.2);
+  foam += smoothstep(0.80 - fw * 0.44, 1.12 - fw * 0.40, fn + (B.a - 0.5) * 0.35) * min(1.0, fw * 2.0);
   // riscos compridos na correnteza
   if (sp > 0.5) {
-    vec2 dir = fl / sp; vec2 q = vec2(dot(p, vec2(-dir.y, dir.x)) * 0.9, dot(p, dir) * 0.09 - uTime * sp * 0.09);
+    vec2 dir = fl / sp; vec2 q = vec2(dot(vPos.xz, vec2(-dir.y, dir.x)) * 0.9, dot(vPos.xz, dir) * 0.09 - uTime * sp * 0.09);
     foam += smoothstep(0.66, 0.9, texture2D(uNrm, q).a) * smoothstep(0.5, 2.6, sp) * 0.55;
   }
   for (int i = 0; i < ${TOUCH}; i++) {
     vec4 t = uTouch[i];
     if (t.w <= 0.0) continue;
-    float l = length(p - t.xy);
+    float l = length(vPos.xz - t.xy);
     foam += t.w * smoothstep(t.z * 1.65, t.z * 0.95, l) * smoothstep(0.35, 0.7, fn + 0.12 * sin(l * 9.0 - uTime * 5.0));
   }
   foam += washF * smoothstep(0.4, 0.75, fn);
@@ -118,10 +123,12 @@ void main(){
   float ndh = max(dot(N, H), 0.0);
   float spec = pow(ndh, 700.0) * 14.0 + pow(ndh, 120.0) * 0.35;
   col += uSunCol * spec * (1.0 - uStorm * 0.85) * (1.0 - foam) * 0.6;
-  vec3 fc = mix(vec3(0.86, 0.88, 0.86), vec3(0.66, 0.50, 0.34), smoothstep(0.05, 0.7, mud));
+  vec3 fc = mix(vec3(0.86, 0.88, 0.86), vec3(0.52, 0.33, 0.18), smoothstep(0.05, 0.6, mud));
+  fc *= 0.72 + 0.5 * max(dot(N, L), 0.0);
   col = mix(col, fc * (uAmbCol * 0.42 + uSunCol * 0.32 * max(L.y, 0.12)), foam * 0.92);
   float al = max(1.0 - (1.0 - F) * (1.0 - absorb), foam * 0.95);
-  al *= smoothstep(0.0, 0.035, dep);
+  // beirada: some no raso com recorte irregular (não em dente de serra)
+  al *= smoothstep(0.0, 1.0, (dep + (fn - 0.5) * 0.12 * min(1.0, sp)) / (0.035 + min(0.32, sp * 0.09 + fw * 0.12)));
   float fd = dist * uFogD; float fog = 1.0 - exp(-fd * fd);
   col = mix(col, uFog, fog);
   gl_FragColor = vec4(col, al);

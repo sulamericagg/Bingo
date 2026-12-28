@@ -66,7 +66,7 @@ export class DamBurst {
     private surface: (x: number, z: number) => number,
   ) {
     const mk = (color: number, opacity: number) => {
-      const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -60, side: THREE.DoubleSide }));
       m.frustumCulled = false;
       m.visible = false;
       m.renderOrder = 1;
@@ -75,8 +75,8 @@ export class DamBurst {
     };
     this.halo = mk(0x2a1509, 0.5);
     this.crack = mk(0x060302, 0.96);
-    const g = rockGeometry({ detail: w.tier >= 2 ? 2 : 1, roughness: 0.75, seed: 7, squash: [1, 0.8, 0.9], flat: 0 });
-    this.chunks = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), NCH);
+    const g = rockGeometry({ detail: w.tier >= 2 ? 2 : 1, roughness: 1, seed: 7, squash: [1, 0.8, 0.9], flat: 0 });
+    this.chunks = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), NCH);
     this.chunks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NCH * 3).fill(1), 3);
     this.chunks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.chunks.frustumCulled = false;
@@ -123,15 +123,15 @@ export class DamBurst {
     const S: Strand[] = [];
     // risco principal: atravessa a crista e desce a face
     const main = walk(-1.6, 0, 0.34, 0, 30, 0.34);
-    S.push({ pts: main, a: 0.1, b: 0.7, w: 0.2 });
+    S.push({ pts: main, a: 0.08, b: 0.6, w: 0.34 });
     // ao longo da crista (arco do trecho que vai embora)
-    S.push({ pts: walk(0.6, 0, 0, 0.3, 13, 0.3), a: 0.3, b: 0.8, w: 0.15 });
-    S.push({ pts: walk(0.6, 0, 0, -0.3, 13, 0.3), a: 0.32, b: 0.82, w: 0.15 });
+    S.push({ pts: walk(0.6, 0, 0, 0.3, 13, 0.3), a: 0.25, b: 0.75, w: 0.24 });
+    S.push({ pts: walk(0.6, 0, 0, -0.3, 13, 0.3), a: 0.27, b: 0.77, w: 0.24 });
     // galhos na face
     for (let i = 0; i < 9; i++) {
       const q = main[5 + i * 2];
       const sg = i % 2 ? 1 : -1;
-      S.push({ pts: walk(q[0], q[1], 0.12 + rnd() * 0.12, sg * 0.24, 5 + Math.floor(rnd() * 6), 0.26), a: 0.34 + i * 0.04, b: 0.62 + i * 0.04, w: 0.09 });
+      S.push({ pts: walk(q[0], q[1], 0.12 + rnd() * 0.12, sg * 0.24, 5 + Math.floor(rnd() * 6), 0.26), a: 0.3 + i * 0.035, b: 0.55 + i * 0.04, w: 0.16 });
     }
     this.strands = S;
     this.shown = -1;
@@ -146,8 +146,8 @@ export class DamBurst {
     this.crack.visible = this.halo.visible = on;
     if (!on) return;
     for (const [mesh, wide, up] of [
-      [this.halo, 4.2, 0.05],
-      [this.crack, 1, 0.065],
+      [this.halo, 4.2, 0.1],
+      [this.crack, 1, 0.12],
     ] as [THREE.Mesh, number, number][]) {
       const pos: number[] = [];
       const nor: number[] = [];
@@ -317,13 +317,14 @@ export class DamBurst {
           const st = this.jetT;
           this.jetT = 0;
           for (let i = 0; i < n; i++) {
-            const s = 5.4 + i * 1.15;
+            // abaixo do nível da água: a face desce 1 m a cada 1,6 m
+            const s = 4.7 + Math.max(0, this.dam.crest - level) * 1.6 + i * 1.2;
             const p = this.at(s, [0.05, 0.75, -0.9][i], _p);
             if (p.y > level + 0.2) continue;
             const head = Math.sqrt(2 * 9.8 * Math.max(0.3, level - p.y)) * (0.35 + 0.65 * pw);
             const pos = { x: p.x, y: p.y + 0.16, z: p.z };
-            fx.burst('splash', pos, { count: 95 * st * (0.4 + pw), dir: { x: this.ox * 0.93, y: 0.3, z: this.oz * 0.93 }, dirK: 0.96, speed: head / 3.2, size: 0.8 + pw * 0.7, color: 0xb98a5c, radius: 0.05 });
-            if (pw > 0.4) fx.burst('foam', { x: pos.x + this.ox * head * 0.35, y: T.heightAt(pos.x + this.ox * head * 0.35, pos.z + this.oz * head * 0.35) + 0.1, z: pos.z + this.oz * head * 0.35 }, { count: 22 * st, color: 0xc8a076, size: 0.8 });
+            fx.burst('splash', pos, { count: 210 * st * (0.4 + pw), dir: { x: this.ox * 0.93, y: 0.3, z: this.oz * 0.93 }, dirK: 0.96, speed: head / 3.2, size: 1.5 + pw * 1.2, color: 0x9a6638, radius: 0.09 });
+            if (pw > 0.4) fx.burst('foam', { x: pos.x + this.ox * head * 0.35, y: T.heightAt(pos.x + this.ox * head * 0.35, pos.z + this.oz * head * 0.35) + 0.1, z: pos.z + this.oz * head * 0.35 }, { count: 16 * st, color: 0x94643a, size: 0.55 });
           }
         }
       }

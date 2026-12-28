@@ -8,6 +8,7 @@
  *  Sem alocação por quadro (vetores do módulo; malhas só ao carregar pedaço).
  * ============================================================ */
 import * as THREE from 'three';
+import { motor } from '../sound';
 import { t } from '../../../i18n';
 import { sfx } from '../../../3d/common/sfx';
 import { audio } from '../../../core/audio';
@@ -735,7 +736,13 @@ export class Highway {
       this.spot.position.set(tr.x + Math.sin(tr.yaw) * 6.3, tr.y + 1.6, tr.z + Math.cos(tr.yaw) * 6.3);
       this.spot.target.position.set(tr.x + Math.sin(tr.yaw) * 30, tr.y - 1, tr.z + Math.cos(tr.yaw) * 30);
     }
-    audio.engineSet(Math.max(this.ctl.gas, 0.15), Math.min(1, 0.2 + Math.abs(this.rig.v) / 30));
+    {
+      // giro sobe dentro da marcha e cai na troca; morro e carga pesam no motor
+      const sp = Math.abs(this.rig.v);
+      const g = Math.min(5, Math.floor(sp / 4.2));
+      const inG = (sp - g * 4.2) / 4.2;
+      motor.set(dt, 'truck', sp < 0.4 ? this.ctl.gas * 0.4 : 0.3 + inG * 0.62, this.ctl.gas, this.ctl.gas * (0.62 + (1 - inG) * 0.3), this.rig.v);
+    }
     this.hudStep();
   }
 
