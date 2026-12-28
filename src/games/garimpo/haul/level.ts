@@ -686,6 +686,8 @@ export class Highway {
         const off = (rig.tr.x - kx) * lx + (rig.tr.z - kz) * lz;
         rig.tr.x -= lx * off * Math.min(1, dt * 2);
         rig.tr.z -= lz * off * Math.min(1, dt * 2);
+        // chega devagar e encosta no pino em vez de passar por baixo
+        if (gap < 4) rig.v = Math.max(rig.v, gap < -0.15 ? 0 : -1.35);
       }
       if (Math.abs(gap) < 0.9 && Math.abs(ang) < 0.3 && slow) {
         ui && acts.push({ id: 'hitch', icon: 'hitch', label: t('gb.haul.hitch', 'Engatar'), cls: 'green', run: () => this.couple() });

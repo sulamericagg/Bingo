@@ -9,6 +9,7 @@ import { archTrim, bumper, keys, side, well, type SideOpts } from '../../../3d/m
 import { hull } from '../../../3d/model/hull';
 import { clamp, mix, Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
 import { S } from '../../../3d/model/mats';
+import { addHooks, buildWinch, type WinchParts } from '../../../3d/model/rig';
 import { Cockpit } from './cockpit';
 import { heapMesh, K, lamp, pile, seat, tailLamp } from '../../../3d/model/parts';
 
@@ -245,20 +246,11 @@ function gear(b: Mb): void {
   // para-choque dianteiro com guincho e quebra-mato
   b.use([0.5, 0.2, 0.14, 0.1], 0x232528);
   bumper(b, 2.56, 0.98, [[-0.34, -0.05], [-0.31, 0.0], [-0.18, 0.02], [-0.11, 0.005], [-0.1, -0.05]], { bow: 0.07, wrap: 0.3 });
-  b.use(S.iron, K.steel).cyl(0.06, 0.34, 'x', 0, -0.045, 2.52, 16, 0.008);
-  b.use(S.paintMatte, 0x232528);
-  for (const s of [1, -1]) b.cyl(0.085, 0.09, 'x', s * 0.2, -0.045, 2.52, 16, 0.012);
   b.use([0.35, 0.6, 0.05, 0.05], 0x2a2d30);
   b.tube([[0.46, -0.1, 2.6], [0.45, 0.12, 2.63], [0.4, 0.3, 2.61], [0.3, 0.35, 2.6], [-0.3, 0.35, 2.6], [-0.4, 0.3, 2.61], [-0.45, 0.12, 2.63], [-0.46, -0.1, 2.6]], 0.027, 10, 4);
   b.both(() => {
-    b.use(S.iron, K.red).tube([[0.52, -0.23, 2.54], [0.52, -0.23, 2.63], [0.52, -0.3, 2.64], [0.52, -0.31, 2.57]], 0.015, 7, 3);
     lamp(b, 0.2, 0.42, 2.6, 0.07);
     lamp(b, 0.76, -0.22, 2.52, 0.045, { ry: 0.35 });
-  });
-  b.fine(() => {
-    b.use(S.steel, K.steel);
-    for (let i = 0; i < 7; i++) b.lathe([[0.061, -0.012], [0.066, 0], [0.061, 0.012]], 'x', -0.13 + i * 0.043, -0.045, 2.52, 12);
-    b.use(S.iron, K.red).tube([[0, -0.03, 2.585], [0, -0.16, 2.6], [0.02, -0.2, 2.62], [-0.02, -0.21, 2.62]], 0.011, 6, 3);
   });
   b.decal('plate', 0.36, 0.13, 0, -0.235, 2.583);
   // traseira: para-choque com degrau, placa, engate, lameiras
@@ -294,7 +286,7 @@ function extras(b: Mb): void {
 
 const HL = 0.82;
 const HW = 0.755;
-export function buildPickup(): { body: THREE.Group; heap: THREE.Object3D; cockpit: Cockpit } {
+export function buildPickup(): { body: THREE.Group; heap: THREE.Object3D; cockpit: Cockpit; winch: WinchParts } {
   const body = new THREE.Group();
   body.add(
     part((b) => {
@@ -312,6 +304,11 @@ export function buildPickup(): { body: THREE.Group; heap: THREE.Object3D; cockpi
     pile(b, lp, 0.36, { seed: 5, skirt: 0.12, taper: 1, clods: 80, size: 0.055 });
   });
   body.add(heap);
+  // guincho no para-choque; ganchos na frente e atrás
+  const winch = buildWinch(0.52);
+  winch.root.position.set(0, -0.045, 2.5);
+  body.add(winch.root);
+  addHooks(body, [[0.5, -0.23, 2.66], [-0.5, -0.23, 2.66]], [[0.32, -0.33, -2.72], [-0.32, -0.33, -2.72]], 0.8);
   const cockpit = new Cockpit(body, {
     eye: [0.38, 0.83, -0.17],
     pitch: 0.19,
@@ -322,7 +319,7 @@ export function buildPickup(): { body: THREE.Group; heap: THREE.Object3D; cockpi
     dash: { at: [0.38, 0.452, 0.4425], w: 0.32, h: 0.115, rx: -0.22 },
     screen: { at: [-0.0262, 0.5, 0.4085], w: 0.215, h: 0.14, rx: -0.08, ry: Math.PI - 0.28 },
   });
-  return { body, heap, cockpit };
+  return { body, heap, cockpit, winch };
 }
 export function posePickupHeap(heap: THREE.Object3D, f: number): void {
   heap.visible = f > 0.01;
