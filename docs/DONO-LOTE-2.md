@@ -176,3 +176,12 @@ não há nada (as buscas por "oclusão" acham só sombra de canto).
 3. **Oclusão:** barata e por CPU: salas/portas em interiores (loja, casa, aeroporto, Anomalias, caverna), horizonte do terreno em mapa aberto (morro esconde o que está
    atrás) e prédio grande como tapador. Nunca esconder jogador, bicho ou som.
 4. Medir antes/depois por jogo e por nível de qualidade (`scripts/qa/perf.mjs`): draw calls, triângulos, ms de CPU. Sem ganho medido, não entra.
+
+## Recados do dono em 28/12 (16h UTC)
+- **Régua do Garimpo:** vídeo `2613a468-*` (quadros em `ref/v2613.png` do rascunho): cabine com alavancas, vidro, joystick e tela do veículo; braço com pistão e mangueira; barro que cai em pedaços; **água que
+  obedece à terra** (cava → entra; tapa com terra → represa; abre → corre com espuma e barro); mata e morro reais; som de motor, hidráulica, água e pedra.
+- **Frota que falta:** caminhão **baú**, carreta/cavalo com **tritrem** (articulado, manobra de verdade), caminhão-prancha para levar a escavadeira, caminhão-pipa. "Fez só o caçamba."
+- **Lona:** puxar a lona por cima da carga (tecido), prender com ganchos/cordas; sem lona a carga cai e molha na chuva; no baú, abrir porta, rampa, arrumar e amarrar carga.
+- **Embarcações:** jangada, barco e **navio** com física e construção por peças (casco, convés, motor, leme, vela): flutuam pelo peso e pela forma, adernam, furam e afundam.
+  Entram na Jangada, no Mundo e no Garimpo (**lagos grandes** onde se precisa de barco/navio e **draga** para tirar ouro do fundo).
+- **APK só quando estiver 100%.** "Só não enrola."

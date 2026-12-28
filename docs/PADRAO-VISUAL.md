@@ -53,3 +53,31 @@ nove blocos em cima com tamanhos e formatos diferentes, duas barrinhas que ningu
 - Ícones desenhados com volume e cor (Bloop, porta, caçamba, pedal), nunca palito nem linha fina; sem rótulo se o ícone já diz; se tiver rótulo, ele cabe.
 - Botão responde na hora: afunda, brilha, vibra leve. Pedal parece pedal; painel do veículo é um painel.
 - Centro da tela livre; nada em cima da mira nem do veículo.
+
+## 5. Técnicas pedidas pelo dono (28/12) e onde entram
+Uma implementação comum por técnica; os jogos só ligam. Tudo por nível de qualidade (Mínimo a Ultra), com custo medido. Se o nível não aguenta, a técnica cai, a arte não.
+
+| Técnica | Onde | Nível mínimo | Nível alto |
+|---|---|---|---|
+| Normal/bump, rugosidade, ruído procedural | `3d/gfx/pbr`, `3d/model/mats` | textura pequena com normal | detalhe em 2 escalas |
+| Céu HDR (gerado do nosso céu, sem foto de terceiros) | `3d/gfx/env` | luz de ambiente fixa | atualiza com a hora |
+| Luzes de verdade no cenário (poste, farol, lanterna) | cada jogo | 1–2 luzes + brilho falso | mais luzes, cone volumétrico |
+| Sombra suave, oclusão ambiente | `core/quality`, `gfx/post` | sombra de contato pintada/assada | cascata suave + AO de tela |
+| Reflexo plano, refração, absorção pela profundidade | `gfx/water` | céu refletido + cor por profundidade | reflexo da cena + refração |
+| Ondas de Gerstner, espuma pelo jacobiano, flutuação | `gfx/water` | 2–3 ondas, espuma nas bordas | 6–8 ondas, espuma na crista |
+| Luz atravessando folha, pele, cera (SSS barato) | materiais | termo simples no shader | com espessura |
+| Nuvem por ray marching | `gfx/clouds` | nuvem pintada | volumétrica em baixa resolução |
+| Partículas em GPU, instâncias espalhadas | `gfx/particles`, `3d/nature` | poucas | milhares |
+| Profundidade de campo, borrão de movimento, bloom, cor | `gfx/post` | só cor | tudo, com DOF só em filme e foto; borrão desligável |
+| Raio fractal | clima | linha ramificada | + clarão e som atrasado |
+| Fratura de Voronoi | destruição (Desastres, barragem, muro) | pedaços pré-calculados | mais pedaços e poeira |
+| Tecido | lona, vela, bandeira, capa | malha pequena | malha maior com vento e colisão |
+| Cinemática inversa | mãos em volante/alavanca/ferramenta, pés no chão, braço da escavadeira | mãos | mãos + pés |
+| Corpo rígido | carga, destroços, veículos | poucos corpos, dormem | mais corpos |
+| Fachada modular, trim sheet, decalque | construções e cidades | igual | + detalhe |
+| Trânsito com IA | Mundo, Desastres, aeroporto | poucos carros | mais carros |
+
+**Otimização:** luz assada (lightmap/vértice) em cenário parado; fila de objetos reaproveitados (sem criar lixo durante o jogo); malha quantizada (posição 16 bits, normal 8 bits);
+juntar desenhos (batch/instância/atlas); trim sheet; LOD, cartaz e oclusão (seção 3); código morto fora do pacote e jogo carregado só quando abre.
+**Som:** tudo sintetizado por nós (nossa síntese já faz o papel de jsfxr/Tone.js). Melhorar: som 3D com distância e direção, abafado atrás de parede e debaixo d'água, eco por ambiente,
+motor com camadas por rotação e carga, materiais diferentes ao bater/raspar/cavar. Steam Audio e Miniaudio são bibliotecas nativas de C/C++: não entram no app web; copiamos a ideia. LMMS é programa para compor.
