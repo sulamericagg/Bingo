@@ -164,7 +164,7 @@ function mulberry(a: number): () => number {
 }
 export { mulberry };
 /** distâncias dos anéis (m) */
-export const RING = { near: [85, 140], mid: [230, 360], far: [540, 690] } as const;
+export const RING = { near: [105, 160], mid: [250, 380], far: [560, 700] } as const;
 /** gera o mar da partida (determinístico pela semente) */
 export function worldMap(seed: number): IsleSpec[] {
   const r = mulberry(seed * 7919 + 3);
@@ -183,13 +183,13 @@ export function worldMap(seed: number): IsleSpec[] {
   };
   const a0 = r() * Math.PI * 2;
   // perto: 4 tropicais (uma é do Rei Caranguejo)
-  for (let i = 0; i < 4; i++) put('tropical', RING.near, a0 + (i / 4) * Math.PI * 2, [9, 13]);
+  for (let i = 0; i < 4; i++) put('tropical', RING.near, a0 + (i / 4) * Math.PI * 2, [20, 26]);
   const mids: Biome[] = ['jungle', 'rocky', 'mangrove', 'snowy', 'volcanic'];
   const a1 = r() * Math.PI * 2;
-  mids.forEach((b, i) => put(b, RING.mid, a1 + (i / mids.length) * Math.PI * 2, [13, 18]));
+  mids.forEach((b, i) => put(b, RING.mid, a1 + (i / mids.length) * Math.PI * 2, [27, 35]));
   const fars: Biome[] = ['legend', 'megaIsle', 'krakenIsle'];
   const a2 = r() * Math.PI * 2;
-  fars.forEach((b, i) => put(b, RING.far, a2 + (i / fars.length) * Math.PI * 2, [15, 20]));
+  fars.forEach((b, i) => put(b, RING.far, a2 + (i / fars.length) * Math.PI * 2, [30, 40]));
   return out;
 }
 /** zona do mar pela distância da jangada: 1 perto, 2 meio, 3 longe */

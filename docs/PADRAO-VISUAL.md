@@ -81,3 +81,17 @@ Uma implementação comum por técnica; os jogos só ligam. Tudo por nível de q
 juntar desenhos (batch/instância/atlas); trim sheet; LOD, cartaz e oclusão (seção 3); código morto fora do pacote e jogo carregado só quando abre.
 **Som:** tudo sintetizado por nós (nossa síntese já faz o papel de jsfxr/Tone.js). Melhorar: som 3D com distância e direção, abafado atrás de parede e debaixo d'água, eco por ambiente,
 motor com camadas por rotação e carga, materiais diferentes ao bater/raspar/cavar. Steam Audio e Miniaudio são bibliotecas nativas de C/C++: não entram no app web; copiamos a ideia. LMMS é programa para compor.
+
+## 6. Água viva e barcos (dono, 28/12)
+"Metade do barco está no fundo e não tem água ali dentro… senão a água passa dentro. Tem que ter peso. Helicóptero passou perto da água, carro caiu na água, aquele pleft."
+- **Máscara de água:** cada casco leva uma malha invisível que fecha o vão interno; onde ela aparece, a superfície do mar não é desenhada (stencil ou profundidade). Vista de dentro do porão, por escotilha,
+  de cima e com onda alta: nunca mar dentro do casco, e o mar continua visível por fora e pela janela. Vale para jangada com porão, bote, navio, carro e avião boiando.
+- **Água de dentro é outra água:** nível próprio por compartimento. Furo ou onda por cima enche; balança com a inclinação; pesa; dá para tirar com balde ou bomba; passou do limite, afunda.
+  Quando o compartimento enche até o nível de fora, a máscara dele some.
+- **Peso e empuxo:** calculados por pontos/volume do casco contra a MESMA onda que o shader mostra (a função da onda é uma só, em CPU e GPU). Carga, gente e canhão mudam a inclinação.
+- **Água que reage (campo de ondulação):** textura de altura em volta da câmera com equação de onda. Quem mexe nela: casco (esteira e onda de proa), nadador, peixe, chuva, objeto caindo, tiro, explosão.
+- **Queda ("pleft"):** pela velocidade e massa: coroa de água, coluna que sobe e cai, gotas, espuma que fica e some, onda em anel, som por tamanho, balanço de quem está perto. O objeto afunda, volta e boia, ou vai ao fundo.
+- **Vento do helicóptero:** perto da água, disco achatado com anéis correndo para fora, névoa e espuma; na terra, poeira e folhas; capim deita. Cresce conforme desce.
+- **Ragdoll:** corpo mole com juntas quando o Bloop, bicho ou passageiro é arremessado; mole na água, volta a se levantar. Carro na água: boia um pouco, embica pelo motor, enche, afunda; dá para sair pela porta/janela.
+- Nível Mínimo: máscara, peso, água interna e respingo simples continuam; o campo de ondulação vira anéis desenhados.
+Usam: Jangada, Mundo, Garimpo (lago, balsa, draga, helicóptero), Desastres (tsunami, carros), Voo (pouso na água).

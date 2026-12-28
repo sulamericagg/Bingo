@@ -185,3 +185,8 @@ não há nada (as buscas por "oclusão" acham só sombra de canto).
 - **Embarcações:** jangada, barco e **navio** com física e construção por peças (casco, convés, motor, leme, vela): flutuam pelo peso e pela forma, adernam, furam e afundam.
   Entram na Jangada, no Mundo e no Garimpo (**lagos grandes** onde se precisa de barco/navio e **draga** para tirar ouro do fundo).
 - **APK só quando estiver 100%.** "Só não enrola."
+
+## Vôlei 2 (depois de juntar `wip/online` e `wip/gfx`)
+Jogo junto na principal em 28/12, sozinho do começo ao fim. Falta: (1) online até 6×6 pela sala padrão (`docs/VOLEI.md`); (2) visual pela régua: areia com pegadas e relevo, piso com reflexo,
+palmeiras e árvores da natureza comum, arquibancada e postes modelados, luz e sombra suave, partículas de areia; hoje é liso e de poucos polígonos; (3) ícones de bonequinho de linha → Bloop com volume;
+(4) `ginasio`, `circo`, `grandearena` e `mundial` são a mesma arena; (5) dificuldade do topo: criança simulada vence 0/6 contra nível 0,5; (6) ouvir som e música.
