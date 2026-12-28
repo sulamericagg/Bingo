@@ -195,7 +195,11 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-carrinho-meio': () => barrow(0.45),
   'g-carrinho-cheio': () => barrow(1),
   'g-lavadora': () => grp(G.buildPlant()),
-  'g-casa': () => G.buildHouse(0xd8a24a),
+  'g-casa-tabua': () => G.buildHouse(0),
+  'g-casa-oficina': () => G.buildHouse(1),
+  'g-casa-caiada': () => G.buildHouse(2),
+  'g-casa-barraco': () => G.buildHouse(3),
+  'g-casa-barraca': () => G.buildStall(),
   'g-garagem': () => G.buildGarage(),
   'g-exportacao': () => G.buildExportTruck(),
   'g-cavalo': () => buildSemi().root,
@@ -225,6 +229,9 @@ sun.shadow.normalBias = 0.02;
 type View = [number, number, number, number?, number?, number?];
 const VIEWS: Record<string, View[]> = {
   '': [[0.7, 0.3, 1], [2.5, 0.35, 1], [-0.9, 0.18, 1], [0.35, 0.12, 0.5, 0, 0.1, 0.5]],
+  'g-casa-oficina': [[0.7, 0.2, 0.75], [0.1, 0.1, 0.5, -0.1, -0.2, 0.2], [-0.8, 0.12, 0.6, -0.2, -0.2, 0.3]],
+  'g-casa-barraca': [[0.7, 0.2, 0.8], [0.15, 0.2, 0.55, 0, 0, 0.3], [-0.9, 0.15, 0.6]],
+  'g-casa': [[0.7, 0.25, 0.8], [0.25, 0.08, 0.5, 0, -0.1, 0.4], [1.35, 0.1, 0.5, 0.3, 0, -0.1]],
   'g-ganchos': [[0.35, 0.1, 0.3, 0, -0.5, 1], [2.8, 0.15, 0.3, 0, -0.5, -1]],
   'g-puxar': [[0.6, 0.35, 0.8], [2.6, 0.5, 0.8], [0.5, 0.3, 0.35, -0.6, 0, 0], [0.5, 0.3, 0.4, 0.7, 0, 0.3]],
   'g-escavadeira': [[0.75, 0.22, 0.8], [-0.95, 0.3, 0.8], [2.6, 0.3, 0.62, 0, 0, -0.5], [1.45, 0.06, 0.8], [0.95, 0.12, 0.3, 0.45, 0.1, -0.35], [0.5, 0.2, 0.3, 0, -0.5, 0.75], [2.2, 0.25, 0.3, 0, -0.5, 0.75], [-1.3, 0.25, 0.34, -0.4, -0.4, -0.5], [1.2, 0.02, 0.32, 0.5, -0.75, -0.4]],
