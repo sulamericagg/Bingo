@@ -130,6 +130,7 @@ export class WaterSystem {
   private lakeVol = 0;
   private minCrest = 1e9;
   private spill0 = 0;
+  private sillNat = 1e9;
   /** 0 nada, 1 quase cheia, 2 transbordando, 3 brecha */
   state = 0;
   private stateShown = -1;
@@ -275,6 +276,12 @@ export class WaterSystem {
     for (const k of res) if (sim.b[k] < sim.b[best]) best = k;
     this.outlet = { x: ((best % WN) + 0.5) * WCS, z: (((best / WN) | 0) + 0.5) * WCS };
     this.spill0 = D.spill;
+    // ROMPIMENTO FALSO: em algumas sementes o gerador já deixa a soleira do vertedouro até ~0,8 m abaixo do
+    // projeto — o jogo começava com "A barragem rompeu!" e a cinemática escondendo a HUD. A referência da
+    // brecha passa a ser a soleira COMO FOI CONSTRUÍDA (terreno original), não só a cota de projeto.
+    let nat = 1e9;
+    for (const k of spill) nat = Math.min(nat, WaterSim.avg(this.T.h0, k % WN, (k / WN) | 0));
+    this.sillNat = spill.length ? nat : D.spill;
   }
 
   private poolVol(cells: Int32Array): number {
@@ -676,7 +683,7 @@ export class WaterSystem {
     const lvl = this.resLevel;
     // brecha: crista ou soleira do vertedouro bem abaixo do projeto e a água ainda passando
     const low = Math.min(this.minCrest, this.minSpill + 0.25);
-    if (low < this.spill0 - 0.3 && lvl > low + 0.1) st = 3;
+    if (low < Math.min(this.spill0, this.sillNat + 0.25) - 0.3 && lvl > low + 0.1) st = 3;
     else if (lvl > this.spill0 + 0.03 || (this.state === 2 && lvl > this.spill0 - 0.02)) st = 2;
     else if (lvl > this.spill0 - 0.15 || (this.state === 1 && lvl > this.spill0 - 0.3)) st = 1;
     if (st === 3 && this.state !== 3) {

@@ -181,10 +181,20 @@ async function cycle(page, tag) {
   check(c.pep > a.pep + 0.001, `${tag}: a bateia rende OURO`, `mochila ${a.pep} → ${c.pep} g (bateia: ${r ? r.got.toFixed(2) + ' de ' + r.total.toFixed(2) + ' g' : '?'})`);
   await page.evaluate(() => { const g = window.__garimpo; const l = g.camp.debug.layout(); g.debug.tp(l.buyer.x, l.buyer.z - 1.2, 0); });
   await page.waitForTimeout(900);
-  const sold = await page.evaluate(() => { const b = [...document.querySelectorAll('.rp-act')].find((e) => /vender/i.test(e.textContent)); if (b) b.click(); return !!b; });
+  await events(page);
+  let sold = false;
+  let acts = [];
+  for (let i = 0; i < 8 && !sold; i++) {
+    acts = await page.evaluate(() => [...document.querySelectorAll('.rp-act')].map((e) => e.textContent.trim()));
+    // clique de verdade (os botões usam eventos de ponteiro)
+    sold = await page.locator('.rp-act', { hasText: /vender/i }).first().click({ timeout: 800 }).then(() => true, () => false);
+    // o botão some na hora da venda (o clique pode "falhar" depois de já ter vendido): vale o dinheiro
+    if (!sold) await page.waitForTimeout(500);
+    if ((await state(page)).money > a.money) sold = true;
+  }
   await page.waitForTimeout(600);
   const d = await state(page);
-  check(sold && d.money > a.money, `${tag}: vender dá DINHEIRO`, `moedas ${a.money} → ${d.money}`);
+  check(sold && d.money > a.money, `${tag}: vender dá DINHEIRO`, `moedas ${a.money} → ${d.money}` + (sold ? '' : ` (sem botão de vender; botões: ${acts.join(', ') || 'nenhum'}; pausado=${d.paused}; janela=${d.ov}; ouro na mochila=${d.pep} g)`));
 }
 /** constrói pelo botão da tela (completa o dinheiro por debug se faltar) */
 async function build(page, id, price) {
@@ -192,14 +202,13 @@ async function build(page, id, price) {
   const topUp = Math.max(0, price - before.money);
   await page.evaluate(([id, n]) => {
     const g = window.__garimpo; if (n > 0) g.debug.money(n);
-    const l = g.camp.debug.layout(); const m = g.w.map;
-    const p = id === 'barrow' ? l.bench : id === 'sluice' ? l.sluice : id === 'houses' ? m.houses[0] : m[id];
-    g.debug.tp(p.x + (id === 'barrow' || id === 'sluice' ? 1.6 : 9), p.z + (id === 'barrow' || id === 'sluice' ? 1.2 : 9), 0);
+    const si = g.camp.siteOf(id); // { x, z, r }: o botão aparece a menos de r do sítio
+    g.debug.tp(si.x + si.r * 0.6, si.z + si.r * 0.6, 0);
   }, [id, topUp]);
   await page.waitForTimeout(1000);
   await events(page);
   if (id === 'houses') await page.evaluate(() => { const g = window.__garimpo; g.camp.debug.menu?.(); });
-  let clicked = await page.evaluate(() => { const b = [...document.querySelectorAll('.rp-act')].find((e) => /construir/i.test(e.textContent)); if (b) b.click(); return !!b; });
+  let clicked = await page.locator('.rp-act', { hasText: /construir/i }).first().click({ timeout: 1500 }).then(() => true, () => false);
   if (!clicked && id === 'houses') { await page.evaluate(() => window.__garimpo.closeOv?.()); await page.evaluate(() => window.__garimpo.camp.debug.build('houses')); clicked = true; }
   check(clicked, `${id}: botão "Construir" aparece com dinheiro (${price}${topUp ? ', ' + topUp + ' completados por debug' : ''})`);
   await page.evaluate(() => (window.__garimpo.speedup = 4));
@@ -220,6 +229,7 @@ log('\n== 1) save novo: progressão inteira ==');
   const defs = await page.evaluate(() => window.__garimpo.camp.debug.defs());
   const price = Object.fromEntries(defs.map((d) => [d.id, d.price]));
   for (const id of ['barrow', 'sluice', 'stock', 'plant', 'garage']) {
+    if (process.env.STOP_AFTER && fails.length) break;
     log(`\n-- compra: ${id} --`);
     await build(page, id, price[id]);
     s = await idleClean(page, 'depois-' + id);

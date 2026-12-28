@@ -437,7 +437,7 @@ export class MpHost {
     this.econT -= SNAP_DT;
     if (this.econT <= 0) {
       this.econT = 1;
-      msg.ec = [s.upg.shovel, s.upg.barrow, s.upg.plant, s.bots.drivers, s.bots.miners, s.mineOpen ? 1 : 0, g.ug?.carts.length ?? 0, g.ug?.bots.length ?? 0];
+      msg.ec = [s.upg.shovel, s.upg.barrow, s.upg.plant, s.bots.drivers, s.bots.miners, s.mineOpen ? 1 : 0, g.ug?.carts.length ?? 0, g.ug?.botsOwned ?? 0];
     }
     if (this.evs.length) {
       msg.ev = this.evs;

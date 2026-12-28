@@ -7,6 +7,7 @@
 import './garimpo.css';
 import * as THREE from 'three';
 import { t } from '../../i18n';
+import { ajudantesControl, ajudantesCount, onAjudantes, setAjudantes } from '../../ui/ajudantes';
 import { addCoins } from '../../core/economy';
 import { pushBack } from '../../core/back';
 import { audio } from '../../core/audio';
@@ -64,6 +65,8 @@ export const MACHINES: ShopItem[] = [
   { id: 'dozer', kind: 'dozer', icon: 'bladeDown', name: () => t('gb.m.dozer', 'Trator de esteira'), price: [9000], max: 1 },
   { id: 'heli', kind: 'heli', icon: 'water', name: () => t('gb.m.heli', 'Helicóptero com balde'), price: [16000], max: 1 },
 ];
+/** AJUDANTES: chaves da escolha guardada (0 = desligado; máximo = quantos foram contratados) */
+const AJ = { drivers: 'garimpo-motoristas', miners: 'garimpo-garimpeiros', ug: 'garimpo-mineiros' } as const;
 export const HELPERS: ShopItem[] = [
   { id: 'driver', icon: 'tip', name: () => t('gb.h.driver', 'Motorista (caminhão)'), price: [2500, 3500, 5000] },
   { id: 'miner', icon: 'shovel', name: () => t('gb.h.miner', 'Garimpeiro ajudante'), price: [800, 1400, 2200, 3200] },
@@ -707,8 +710,12 @@ export class Garimpo implements MiniGameHandle, BotHost {
     if (!guest) {
       // convidado: mina, ajudantes e fogo rodam no anfitrião
       if (s.mineOpen) this.openMine();
-      for (let i = 0; i < s.bots.drivers; i++) this.drivers.push(new Driver(this));
-      for (let i = 0; i < s.bots.miners; i++) this.addMiner();
+      // AJUDANTES (regra do dono): contratados ficam DESLIGADOS até o jogador ligar e escolher quantos
+      this.syncHelpers();
+      this.offHelpers?.();
+      this.offHelpers = onAjudantes((game) => {
+        if (game.startsWith('garimpo-')) this.syncHelpers();
+      });
     }
     this.rainOn = s.rain;
     this.rainK = s.rain ? 1 : 0;
@@ -812,6 +819,39 @@ export class Garimpo implements MiniGameHandle, BotHost {
     return mc;
   }
 
+  private offHelpers: (() => void) | null = null;
+  /** AJUDANTES: liga/desliga motoristas, garimpeiros e mineiros conforme a escolha guardada (src/ui/ajudantes) */
+  private syncHelpers(): void {
+    const s = this.sv;
+    if (!s || !this.w || this.guest) return;
+    const nd = ajudantesCount(AJ.drivers, s.bots.drivers);
+    while (this.drivers.length < nd) this.drivers.push(new Driver(this));
+    while (this.drivers.length > nd) {
+      this.drivers.pop(); // o caminhão fica onde está, parado (sem motorista a física usa o controle parado)
+    }
+    const nm = ajudantesCount(AJ.miners, s.bots.miners);
+    while (this.miners.length < nm) this.addMiner();
+    while (this.miners.length > nm) {
+      const b = this.miners.pop()!;
+      b.worker.group.removeFromParent();
+      b.worker.dispose();
+    }
+    this.ug?.setActiveBots(ajudantesCount(AJ.ug, this.ug.botsOwned));
+  }
+  /** AJUDANTES: controles "− N +" (um por tipo contratado) para a Pausa */
+  private helpersUi(host: HTMLElement): void {
+    const s = this.sv!;
+    const rows: [string, number, string][] = [
+      [AJ.drivers, s.bots.drivers, t('gb.aj.drivers', 'motoristas de caminhão')],
+      [AJ.miners, s.bots.miners, t('gb.aj.miners', 'garimpeiros')],
+      [AJ.ug, this.ug?.botsOwned ?? 0, t('gb.aj.ug', 'mineiros da mina')],
+    ];
+    for (const [key, own, sub] of rows) {
+      if (own <= 0) continue;
+      host.appendChild(ajudantesControl(key, { max: own, sub }));
+    }
+    if (!host.childElementCount) host.remove();
+  }
   private addMiner(): void {
     const b = new MinerBot(this, this.miners.length);
     b.worker.cargo.cap = 0.14;
@@ -2036,9 +2076,12 @@ export class Garimpo implements MiniGameHandle, BotHost {
       <div class="gb-row"><button class="gb-btn" data-c>${IC.play}${esc(t('gb.continue', 'Continuar'))}</button></div>
       <div class="gb-row"><button class="gb-btn ghost" data-m>${IC.wheel}${esc(s.expert ? t('gb.modeHard', 'Direção: DIFÍCIL') : t('gb.modeSimple', 'Direção: SIMPLES'))}</button>
       <button class="gb-btn blue" data-f>${IC.friends}${esc(this.mp ? t('gb.mp.room', 'Sala ({n}/4)', { n: this.mp.list().length }) : t('gb.mp.invite', 'Chamar amigos'))}</button>
-      <button class="gb-btn ghost" data-s>${IC.home}${esc(this.guest ? t('gb.mp.leave', 'Sair da sala') : t('gb.saveExit', 'Salvar e sair'))}</button></div>`,
+      <button class="gb-btn ghost" data-s>${IC.home}${esc(this.guest ? t('gb.mp.leave', 'Sair da sala') : t('gb.saveExit', 'Salvar e sair'))}</button></div>
+      ${this.guest ? '' : '<div class="gb-aju"></div>'}`,
       'clear',
     );
+    const aj = d.querySelector<HTMLElement>('.gb-aju');
+    if (aj) this.helpersUi(aj);
     d.addEventListener('click', (e) => {
       const el = e.target as HTMLElement;
       if (el.closest('[data-c]')) this.closeOverlays();
@@ -2065,7 +2108,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     if (!s) return;
     const owned = (k: Kind) => this.ms.filter((m) => m.kind === k).length;
     const item = (it: ShopItem, isUp: boolean) => {
-      const lvl = isUp ? (it.id === 'driver' ? s.bots.drivers : it.id === 'miner' ? s.bots.miners : it.id === 'mine' ? (s.mineOpen ? 1 : 0) : it.id === 'cart' ? (this.ug?.carts.length ?? this.netUg.carts) : it.id === 'ugbot' ? (this.ug?.bots.length ?? this.netUg.bots) : s.upg[it.id as 'shovel']) : owned(it.kind!);
+      const lvl = isUp ? (it.id === 'driver' ? s.bots.drivers : it.id === 'miner' ? s.bots.miners : it.id === 'mine' ? (s.mineOpen ? 1 : 0) : it.id === 'cart' ? (this.ug?.carts.length ?? this.netUg.carts) : it.id === 'ugbot' ? (this.ug?.botsOwned ?? this.netUg.bots) : s.upg[it.id as 'shovel']) : owned(it.kind!);
       const max = isUp ? it.price.length : it.max ?? 1;
       const price = isUp ? it.price[lvl] : it.price[0];
       const done = lvl >= max;
@@ -2137,7 +2180,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     }
     const mi2 = MINE.find((u) => u.id === id);
     if (mi2) {
-      const lvl = id === 'mine' ? (s.mineOpen ? 1 : 0) : id === 'cart' ? (this.ug?.carts.length ?? 0) : (this.ug?.bots.length ?? 0);
+      const lvl = id === 'mine' ? (s.mineOpen ? 1 : 0) : id === 'cart' ? (this.ug?.carts.length ?? 0) : (this.ug?.botsOwned ?? 0);
       if (lvl >= mi2.price.length || s.money < mi2.price[lvl]) return false;
       if (id !== 'mine' && !this.ug) {
         notify(t('gb.needMine', 'Abra a mina primeiro'), { icon: 'warning', kind: 'warn' });
@@ -2150,7 +2193,12 @@ export class Garimpo implements MiniGameHandle, BotHost {
         this.camp?.portalFx(); // CAMP: obra do portal da mina
         this.say(t('gb.mineOpen', 'A mina abriu! A entrada fica no pátio da mina, na montanha.'));
       } else if (id === 'cart') this.ug!.addCart();
-      else this.ug!.addBot();
+      else {
+        // contratou agora (escolha do jogador): este já entra trabalhando
+        this.ug!.rest++;
+        setAjudantes(AJ.ug, ajudantesCount(AJ.ug, this.ug!.botsOwned) + 1);
+        this.syncHelpers();
+      }
       audio.cash();
       this.persist();
       return true;
@@ -2166,8 +2214,9 @@ export class Garimpo implements MiniGameHandle, BotHost {
       }
       s.money -= hi.price[lvl];
       s.bots[k] = lvl + 1;
-      if (k === 'drivers') this.drivers.push(new Driver(this));
-      else this.addMiner();
+      // contratou agora (escolha do jogador): este já entra trabalhando; os outros seguem como estavam
+      setAjudantes(AJ[k], ajudantesCount(AJ[k], lvl) + 1);
+      this.syncHelpers();
       audio.cash();
       bigMoment(t('gb.hired', 'Contratou: {n}', { n: hi.name() }), { icon: 'user' });
       this.persist();
@@ -2264,6 +2313,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     }
     this.ms.length = 0;
     for (const b of this.miners) b.worker.dispose();
+    this.offHelpers?.();
+    this.offHelpers = null;
     this.miners = [];
     this.drivers = [];
     this.worker?.dispose();
