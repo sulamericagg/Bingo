@@ -6749,6 +6749,7 @@ export default {
   "mundo.introC": "Le petit chariot juste là est à toi !",
   "mundo.inv": "Sac à dos",
   "mundo.jump": "Sauter",
+  "mundo.crouch": "S'accroupir",
   "mundo.kit.0": "Kit quad",
   "mundo.kit.1": "Kit tracteur avec remorque",
   "mundo.kit.2": "Kit camion grumier",

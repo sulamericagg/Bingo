@@ -6749,6 +6749,7 @@ export default {
   "mundo.introC": "旁边的小车是你的!",
   "mundo.inv": "背包",
   "mundo.jump": "跳",
+  "mundo.crouch": "蹲下",
   "mundo.kit.0": "四轮摩托套件",
   "mundo.kit.1": "拖拉机套件",
   "mundo.kit.2": "运木卡车套件",

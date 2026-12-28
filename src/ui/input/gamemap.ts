@@ -87,9 +87,10 @@ const MAPS: Record<string, GameMap> = {
     // teclas do próprio Mundo (whud.ts): X segura = quebrar/usar · C = colocar · E = veículo · I = mochila
     // · Q = ferramenta · F = descer · R = subir. O clique esquerdo/direito vira X/C (vale com o mouse preso).
     acts: { primary: 'KeyX', secondary: 'KeyC', interact: 'KeyE', inventory: 'KeyI', drop: 'KeyQ', run: 'KeyF', camera: null },
+    hide: '.fw-crouch',
     hot: { sel: '.mi-hot .mi-slots .mi-s', on: '.sel' },
     crosshair: false,
-    runHint: false, // Shift = descer (voo/veículo)
+    runHint: false, // Shift / B = agachar, descer (voo, veículo)
   },
   garimpo: {
     acts: { interact: 'KeyE', primary: [{ sel: '[data-act=primary]' }, 'pass'], inventory: [{ sel: '.rp-bag' }, 'KeyI'] },

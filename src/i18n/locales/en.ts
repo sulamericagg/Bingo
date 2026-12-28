@@ -6749,6 +6749,7 @@ export default {
   "mundo.introC": "The cart right there is yours!",
   "mundo.inv": "Backpack",
   "mundo.jump": "Jump",
+  "mundo.crouch": "Crouch",
   "mundo.kit.0": "Quad Bike Kit",
   "mundo.kit.1": "Tractor & Trailer Kit",
   "mundo.kit.2": "Log Truck Kit",
