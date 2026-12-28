@@ -11,7 +11,7 @@
  *  1ª vez (ou antes, quando o pacote é ativado) e normalizada para um nível
  *  de referência (loudness por janela de 300 ms) → volumes consistentes.
  * ============================================================ */
-import { engine } from './engine';
+import { engine, holdParam } from './engine';
 import { hash, rng, type V } from './dsp';
 
 export type Recipe = (v: V) => void;
@@ -378,7 +378,7 @@ function kill(l: Live, fade = 0.03): void {
   if (!c) return;
   const t = c.currentTime;
   try {
-    l.g.gain.cancelScheduledValues(t);
+    holdParam(l.g.gain, t);
     l.g.gain.setValueAtTime(l.g.gain.value, t);
     l.g.gain.linearRampToValueAtTime(0, t + fade);
     l.src.stop(t + fade + 0.01);

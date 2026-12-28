@@ -2588,6 +2588,9 @@ export class Garimpo implements MiniGameHandle, BotHost {
   inMatch(): boolean {
     return !!this.sv;
   }
+  saveNow(): void {
+    this.persist();
+  }
   pause(): void {
     this.paused = true;
     motor.stop();
