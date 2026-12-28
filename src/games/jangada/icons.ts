@@ -54,6 +54,13 @@ const P: Record<string, string> = {
   anchor: `<circle cx="24" cy="9" r="4" fill="none" ${W}/><path d="M24 13v28M15 20h18" ${W}/><path d="M8 28c0 8 8 13 16 13s16-5 16-13" fill="none" ${W}/><path d="M8 28l-2 5M8 28l5 2M40 28l2 5M40 28l-5 2" ${W2}/>`,
   lamp: `<path d="M24 4v6" ${W}/><path d="M14 12h20l-3 20H17z" fill="#ffe45c" ${W}/><path d="M18 32h12v8H18z" fill="#8a94a8" ${W2}/><circle cx="24" cy="22" r="4" fill="#fff"/>`,
   flag: `<path d="M12 4v40" ${W}/><path d="M14 6h26l-6 8 6 8H14z" fill="#ff4fa3" ${W}/><circle cx="24" cy="14" r="3.4" fill="#fff"/><circle cx="25" cy="13.5" r="1.4" fill="${K}"/>`,
+  roof: `<path d="M4 30L24 8l20 22z" fill="#e6c866" ${W}/><path d="M12 30l12-13 12 13M24 8v22" stroke="#b8903a" stroke-width="2" fill="none"/><path d="M10 30v10M38 30v10" ${W}/>`,
+  armor: `<path d="M4 30l20-10 20 10-20 10z" fill="#aab4c8" ${W}/><path d="M4 30v5l20 10 20-10v-5" fill="#7f8aa0" ${W}/><circle cx="14" cy="30" r="1.8" fill="#ffd34a"/><circle cx="24" cy="25" r="1.8" fill="#ffd34a"/><circle cx="34" cy="30" r="1.8" fill="#ffd34a"/><circle cx="24" cy="35" r="1.8" fill="#ffd34a"/>`,
+  spikes: `<path d="M6 40L12 12l6 28zM18 40l6-30 6 30zM30 40l6-28 6 28z" fill="#e0c090" ${W}/><path d="M4 40h40" stroke="#9a6a3a" stroke-width="6" stroke-linecap="round"/><path d="M4 40h40" ${W2} fill="none"/>`,
+  fang: `<path d="M14 8h20c0 12-3 26-10 34C17 34 14 20 14 8z" fill="#fff6e0" ${W}/><path d="M19 13c1 7 2 13 5 19" stroke="#d8d0b8" stroke-width="2.2" fill="none"/>`,
+  sharkmeat: `<path d="M8 28c0-12 10-18 20-16s14 10 10 18-12 10-20 8-10-4-10-10z" fill="#ff9aa8" ${W}/><path d="M16 26c4-6 12-6 16 0" stroke="#fff" stroke-width="3" fill="none"/><circle cx="24" cy="30" r="3" fill="#fff" ${W2}/>`,
+  sharkmeatc: `<path d="M8 28c0-12 10-18 20-16s14 10 10 18-12 10-20 8-10-4-10-10z" fill="#e8884a" ${W}/><path d="M15 22l6 10M22 19l6 12M29 20l4 9" stroke="#8a3a1a" stroke-width="2.4"/><path d="M20 8c-2 3 2 4 0 7M28 6c-2 3 2 4 0 7" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>`,
+  spearf: `<path d="M8 42L32 16" stroke="#8a5a32" stroke-width="5" stroke-linecap="round"/><path d="M8 42L32 16" ${W2}/><path d="M28 12l15-8-7 16z" fill="#fff6e0" ${W}/><path d="M25 23l-4-2 2-4" stroke="#ff4fa3" stroke-width="3" fill="none"/>`,
   /* ---------- interface ---------- */
   sun: `<path d="M24 3v8M24 37v8M3 24h8M37 24h8M9 9l5 5M34 34l5 5M9 39l5-5M34 14l5-5" stroke="#ffd34a" stroke-width="4.5" stroke-linecap="round"/><circle cx="24" cy="24" r="10" fill="#ffd34a" ${W}/>`,
   moon: `<path d="M30 6a16 16 0 1 0 12 26A14 14 0 0 1 30 6z" fill="#fff3a8" ${W}/><circle cx="18" cy="20" r="2" fill="#e8d870"/><circle cx="22" cy="32" r="3" fill="#e8d870"/>`,

@@ -47,7 +47,10 @@ import {
   bagCount,
   isHarpoon,
   type BoatK,
+  MAX_LV,
   MISSIONS,
+  MIS_V,
+  misFromV1,
   NIGHT0,
   PIECE,
   bagAdd,
@@ -464,6 +467,8 @@ export class World {
       this.net.send({ t: 'hello' });
     }
     if (!d && this.isHost) this.spawnStartDebris();
+    // jogo novo: tempo de paz antes do Mordelão (por dificuldade)
+    if (!d) this.shark.timer = DIFFS[this.diff].sharkStart;
     this.updateHot();
   }
 
@@ -485,6 +490,10 @@ export class World {
     this.stats = { ...this.stats, ...(d.stats ?? {}) };
     this.bed = d.bed;
     this.shark.timer = d.sharkT ?? 60;
+    this.shark.hp = d.sharkHp ?? 0;
+    // quem já jogava antes já conheceu o Mordelão (sem a ronda de apresentação)
+    this.shark.visits = d.sharkN ?? 1;
+    if ((d.misV ?? 1) < MIS_V) this.mis = misFromV1(this.mis);
     this.stormT = d.stormT ?? 200;
     this.ghostNight = d.ghostDone ?? -1;
     this.coinsDay = d.coinsDay ?? 0;
@@ -528,6 +537,9 @@ export class World {
       pos: this.me.swim || this.myBoat ? [0.75, DECK, 0.75] : [this.me.x, this.me.y, this.me.z],
       bed: this.bed,
       sharkT: Math.max(20, this.shark.active ? 40 : this.shark.timer),
+      sharkHp: this.shark.st === 'dead' ? 0 : this.shark.hp,
+      sharkN: this.shark.visits,
+      misV: MIS_V,
       stormT: this.stormT,
       ghostDone: this.ghostNight,
       coinsDay: this.coinsDay,
@@ -624,6 +636,7 @@ export class World {
     this.rv.sync();
     this.rv.animate(this.time, this.sc.night, this.tier);
     this.fx.update(dt, this.cam.fov, this.renderer.domElement.height);
+    this.updateFalling(dt);
     this.updateAudio(dt);
     this.hud.update(dt);
     this.hudT -= dt;
@@ -725,6 +738,8 @@ export class World {
       }
     }
     if (gone.length) this.removeDebris(gone, true);
+    // sem apoio: cai na água (efeito) e o material volta num baú boiando
+    if (this.raft.fell.length) this.dropFell();
     // peças com estado
     this.simPieces(dt);
     void fl;
@@ -738,12 +753,23 @@ export class World {
       bite: (id, x, z) => this.sharkBite(id, x, z),
       biteMe: (who) => this.sharkBiteMe(who, this.shark),
       waterH: (x, z) => this.waterAt(x, z),
-      warn: () => this.sendFx('warn'),
+      warn: (peek) => this.sendFx('warn', 0, 0, 0, peek ? 1 : 0),
       fin: (x, z) => this.sendFx('fin', x, 0, z),
+      left: (why) => this.sendFx('sharkLeft', 0, 0, 0, why === 'look' ? 1 : why === 'spike' ? 2 : 0),
+      spike: (x, z) => this.sharkSpike(x, z),
       wait: D.shark,
-      enabled: this.day >= D.sharkDay,
-      cd: [2.2, 1.6, 1.15][this.diff],
+      enabled: true,
+      cd: D.sharkCd,
+      hp: D.sharkHp,
+      bites: D.sharkBites,
+      fleeHits: D.sharkFlee,
+      back: D.sharkBack,
     });
+    // missão "espante o Mordelão": ele aparece logo (a lança já está na mão), sem a ronda de apresentação
+    if (this.mis < MISSIONS.length && MISSIONS[this.mis].k === 'shark' && this.shark.st === 'away' && this.shark.timer > 40) {
+      this.shark.timer = 40;
+      this.shark.visits = Math.max(1, this.shark.visits);
+    }
     this.simSea(dt);
     // fantasma (uma visita por noite, a partir da 1ª noite)
     if (this.isNightNow() && this.ghostNight !== this.day && !this.ghost.active && this.tod > NIGHT0 + 0.06) {
@@ -1063,9 +1089,13 @@ export class World {
         waterH: (x, zz) => this.waterAt(x, zz),
         warn: () => this.sendFx('warn2'),
         fin: (x, zz) => this.sendFx('fin', x, 0, zz),
-        wait: z >= 3 ? [12, 25] : [25, 45],
+        wait: z >= 3 ? [20, 40] : [40, 70],
         enabled: !!p,
-        cd: [2.4, 1.8, 1.3][this.diff],
+        cd: [4, 2.6, 1.8][this.diff],
+        hp: [3, 5, 8][this.diff] + (z >= 3 ? 2 : 0),
+        bites: 0,
+        fleeHits: [1, 2, 3][this.diff],
+        back: [120, 200],
       });
     });
     // chefes
@@ -1899,19 +1929,58 @@ export class World {
     if (boats) for (const b of this.boats) if (b.drv && !b.flip) out.push([b.drv, b.x, b.y - 0.6, b.z]);
     return out;
   }
-  private sharkBite(id: number, x: number, z: number): void {
+  private sharkBite(id: number, x: number, z: number): boolean {
     const D = DIFFS[this.diff];
-    const broke = this.raft.damage(id, D.bite);
-    this.sendFx(broke ? 'crack' : 'bite', x, DECK, z);
+    const hard = !!this.raft.get(id)?.d?.ar;
+    const broke = this.raft.damage(id, hard ? D.bite * 0.3 : D.bite);
+    this.sendFx(broke ? 'crack' : hard ? 'clang' : 'bite', x, DECK, z);
     if (broke) {
       notify(t('jangada.broke', 'O Mordelão quebrou um piso!'), { icon: 'warning', kind: 'bad', key: 'jgbroke' });
       // quem estava em cima cai na água: a física cuida
-    } else if (Math.random() < 0.4) notify(t('jangada.biting', 'O Mordelão está mordendo a jangada! Use a lança!'), { icon: 'warning', kind: 'bad', key: 'jgbite' });
+    } else if (hard) notify(t('jangada.armorHit', 'Piso reforçado: o Mordelão quebrou um dente!'), { icon: 'star', kind: 'good', key: 'jgbite' });
+    else notify(t('jangada.biting2', 'O Mordelão mordeu a jangada! Bata nele!'), { icon: 'warning', kind: 'bad', key: 'jgbite' });
+    return hard;
+  }
+  /** peças que ficaram sem apoio (anfitrião): despencam; metade do material + o que havia nos baús boia num baú de resgate */
+  private dropFell(): void {
+    const list = this.raft.fell;
+    this.raft.fell = [];
+    const back: Bag = {};
+    const [cx, cz] = this.raft.center();
+    let sx = 0;
+    let sz = 0;
+    for (const p of list) {
+      for (const [id, n] of Object.entries(PIECE[p.k].cost)) back[id as ItemId] = (back[id as ItemId] ?? 0) + Math.ceil((n ?? 0) * 0.5);
+      if (p.d?.bag) bagAdd(back, p.d.bag);
+      sx += p.x * CELL;
+      sz += p.z * CELL;
+      this.sendFx('fall', p.x * CELL, DECK + p.lv * FLOOR_H, p.z * CELL, PIECE[p.k].idx);
+    }
+    sx /= list.length;
+    sz /= list.length;
+    // boia para fora da jangada, do lado em que caiu
+    const b = this.raft.bounds();
+    let ox = sx - cx;
+    let oz = sz - cz;
+    const l = Math.hypot(ox, oz);
+    if (l < 0.3) [ox, oz] = [1, 0];
+    else [ox, oz] = [ox / l, oz / l];
+    const far = Math.max(b[2] - b[0], b[3] - b[1]) / 2 + 2.6;
+    this.spawnDChest(0, cx + ox * far, cz + oz * far, back, 0);
+    notify(t('jangada.fell', 'Ficou sem apoio e caiu! O material está boiando num baú.'), { icon: 'warning', kind: 'bad', key: 'jgfell', ms: 3200 });
+  }
+  /** estacas perto do ponto de ataque: espetam o Mordelão (e gastam um pouco) */
+  private sharkSpike(x: number, z: number): boolean {
+    const sp = this.raft.pieces.find((p) => p.k === 'spikes' && Math.hypot(p.x * CELL - x, p.z * CELL - z) < CELL * 1.6);
+    if (!sp) return false;
+    const broke = this.raft.damage(sp.id, 20);
+    this.sendFx(broke ? 'crack' : 'clang', sp.x * CELL, 0, sp.z * CELL);
+    return true;
   }
   /** mordida em quem nada (~5% da vida por mordida; tubarão-tigre um pouco mais). Em barco: bate no casco. */
   private sharkBiteMe(who: string, s: Shark): void {
     const myId = this.net?.me.id ?? 'me';
-    const dmg = [4, 5, 6][this.diff] * (s.variant ? 1.4 : 1);
+    const dmg = DIFFS[this.diff].biteMe * (s.variant ? 1.4 : 1);
     const boat = this.boats.find((b) => b.drv === who);
     if (boat) {
       this.boatHit(boat, s.variant ? 12 : 8, s.x, s.z);
@@ -2362,8 +2431,8 @@ export class World {
     // peças (esferas aproximadas)
     let best = USE_R + 0.6;
     for (const p of this.raft.pieces) {
-      if (p.k === 'found' || p.k === 'floor') continue;
-      const c = new THREE.Vector3(p.x * CELL, DECK + p.lv * FLOOR_H + this.bobY + (p.k === 'sail' ? 1.2 : p.k === 'net' ? -0.1 : 0.5), p.z * CELL);
+      if (p.k === 'found' || p.k === 'floor' || p.k === 'roof') continue;
+      const c = new THREE.Vector3(p.x * CELL, DECK + p.lv * FLOOR_H + this.bobY + (p.k === 'sail' || p.k === 'wall' || p.k === 'pillar' ? 1.2 : p.k === 'net' || p.k === 'spikes' ? -0.1 : 0.5), p.z * CELL);
       const to = c.clone().sub(o);
       const along = to.dot(d);
       if (along < 0 || along > best) continue;
@@ -2374,15 +2443,16 @@ export class World {
       }
     }
     // piso (para consertar/desmontar): raio no plano do convés
-    if (!this.aim && (held === 'hammer' || this.buildSel === 'trash')) {
-      const y = DECK + this.bobY;
-      if (d.y < -0.05) {
-        const k = (y - o.y) / d.y;
-        if (k > 0 && k < REACH) {
-          const hx = o.x + d.x * k;
-          const hz = o.z + d.z * k;
-          const f = this.raft.surfAt(cellOf(hx), cellOf(hz), 0);
-          if (f) this.aim = { k: 'piece', p: f };
+    if (!this.aim && (held === 'hammer' || this.buildSel === 'trash') && Math.abs(d.y) > 0.05) {
+      // o piso/telhado mais perto ao longo da mira (qualquer andar; de cima ou de baixo)
+      let bt = REACH;
+      for (let lv = 0; lv <= this.raft.top(); lv++) {
+        const k = (DECK + lv * FLOOR_H + this.bobY - o.y) / d.y;
+        if (k <= 0 || k >= bt) continue;
+        const f = this.raft.surfAt(cellOf(o.x + d.x * k), cellOf(o.z + d.z * k), lv);
+        if (f) {
+          bt = k;
+          this.aim = { k: 'piece', p: f };
         }
       }
     }
@@ -2452,29 +2522,53 @@ export class World {
     }
     const def = PIECE[k];
     const fl = this.raft.fireLv();
-    const tryLv = (lv: number, y: number): [number, number, number] | null => {
-      if (d.y > -0.02) return null;
+    /** onde a mira cruza o plano de altura y (relativa à jangada); de cima ou de baixo */
+    const hitY = (y: number, down: boolean): [number, number] | null => {
+      if (down ? d.y > -0.02 : d.y < 0.02) return null;
       const t0 = (y + this.bobY - o.y) / d.y;
       if (t0 <= 0 || t0 > REACH + 2) return null;
       const hx = o.x + d.x * t0;
       const hz = o.z + d.z * t0;
       if (Math.hypot(hx - this.me.x, hz - this.me.z) > REACH) return null;
       this.ghostHit = [hx, hz];
-      return [cellOf(hx), cellOf(hz), lv];
+      return [cellOf(hx), cellOf(hz)];
     };
+    // andar em que estou (0 = convés)
+    const pl = Math.max(0, Math.min(MAX_LV - 1, Math.round((this.me.y - this.bobY - DECK) / FLOOR_H)));
+    const R = this.raft;
     let cell: [number, number, number] | null = null;
-    if (def.slot === 'found' || def.slot === 'water') cell = tryLv(0, 0.05);
-    else if (def.slot === 'surf') cell = tryLv(1, DECK + FLOOR_H - 0.3) ?? tryLv(1, DECK);
-    else {
-      const up = this.me.y - this.bobY > DECK + 1.2;
-      const c1 = up && def.up ? tryLv(1, DECK + FLOOR_H) : null;
-      cell = c1 && this.raft.surfAt(c1[0], c1[1], 1) ? c1 : tryLv(0, DECK);
+    if (def.slot === 'found' || def.slot === 'water') {
+      const h = hitY(def.upgrade ? DECK : 0.05, true);
+      if (h) cell = [h[0], h[1], 0];
+    } else if (def.slot === 'surf') {
+      // olhando para cima: o teto deste andar. Olhando para baixo: continua o andar em que estou (varanda) ou cobre a célula mirada
+      const upH = pl + 1 < MAX_LV ? hitY(DECK + (pl + 1) * FLOOR_H - 0.15, false) : null;
+      if (upH) cell = [upH[0], upH[1], pl + 1];
+      else {
+        const h = hitY(DECK + pl * FLOOR_H, true);
+        if (h) {
+          if (pl >= 1 && !R.surfAt(h[0], h[1], pl)) cell = [h[0], h[1], pl];
+          else if (pl + 1 < MAX_LV) cell = [h[0], h[1], pl + 1];
+        }
+      }
+    } else {
+      const h = hitY(DECK + pl * FLOOR_H, true);
+      if (h) cell = [h[0], h[1], pl];
+      // parede/pilar: mirando numa parede (de qualquer jeito), sobe em cima dela — como empilhar blocos
+      if (k === 'wall' || k === 'pillar') {
+        const ap = this.aim?.k === 'piece' && (this.aim.p.k === 'wall' || this.aim.p.k === 'pillar') ? this.aim.p : null;
+        const col: [number, number] | null = ap ? [ap.x, ap.z] : cell && R.objAt(cell[0], cell[1], cell[2]) ? [cell[0], cell[1]] : null;
+        if (col) {
+          let lv = ap ? ap.lv : cell![2];
+          while (lv < MAX_LV - 1 && R.objAt(col[0], col[1], lv)) lv++;
+          if (!R.canPlace(k, col[0], col[1], lv, fl)) cell = [col[0], col[1], lv];
+        }
+      }
     }
     if (!cell) {
       if (this.ghostMesh) this.ghostMesh.visible = false;
       return;
     }
-    if (def.slot === 'surf') cell[2] = 1;
     // perdoa a mira: se a célula não serve, pega a vizinha válida mais perto do ponto mirado
     if (this.raft.canPlace(k, cell[0], cell[1], cell[2], fl)) {
       const hit = this.ghostHit;
@@ -2518,13 +2612,15 @@ export class World {
         this.ghostMesh.geometry.dispose();
       }
       const geo = k === 'found' ? foundationGeo(1) : k === 'net' ? foundationGeo(2) : k === 'floor' ? floorGeo() : k === 'stairs' ? stairsGeo() : def.link ? linkGeo(k as 'rail' | 'wall', mask) : pieceGeo(k, 1);
+      // reforço: mostra um pouquinho acima do piso (sem brigar com as tábuas)
+      if (k === 'armor') geo.translate(0, 0.03, 0);
       this.ghostMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#5aff8a', transparent: true, opacity: 0.45, depthWrite: false }));
       this.ghostMesh.renderOrder = 3;
       this.raftG.add(this.ghostMesh);
     }
     const g = this.ghostMesh;
     g.visible = true;
-    g.position.set(cell[0] * CELL, (def.slot === 'surf' ? 0 : cell[2] * FLOOR_H) + (k === 'net' ? -DECK + 0.05 : 0) + Math.sin(this.time * 5) * 0.02, cell[1] * CELL);
+    g.position.set(cell[0] * CELL, (def.slot === 'surf' ? (cell[2] - 1) * FLOOR_H : cell[2] * FLOOR_H) + (k === 'net' ? -DECK + 0.05 : 0) + Math.sin(this.time * 5) * 0.02, cell[1] * CELL);
     g.rotation.y = def.link ? 0 : (-this.buildRo * Math.PI) / 2;
     (g.material as THREE.MeshBasicMaterial).color.set(this.ghostOk ? '#5aff8a' : '#ff5a6a');
   }
@@ -2570,6 +2666,7 @@ export class World {
   onAction(down: boolean): void {
     if (this.paused || this.hud.overlay) return;
     const id = this.sel;
+    if (this.hookTool() && down && this.hook.st === 'idle' && this.aim?.k === 'shark' && this.actCd <= 0) return this.swing(id);
     if (this.hookTool()) {
       const h = this.hook;
       if (down) {
@@ -2588,12 +2685,15 @@ export class World {
     // comida na mão mirando um guarda: joga de isca (distrai)
     if (ITEM[id]?.kind === 'food' && this.aim?.k === 'npc' && !this.aim.o.friendly) return this.throwBait(id, this.aim.o);
     if (id === 'hammer' && this.aim?.k === 'boat') return this.fixBoat(this.aim.b);
+    // martelo na mão e o Mordelão na mira: pancada (assusta)
+    if (id === 'hammer' && this.aim?.k === 'shark') return this.swing(id);
     switch (id) {
       case 'hammer':
         return this.hammerAct();
       case 'spear':
       case 'spear2':
       case 'spear3':
+      case 'spearf':
       case 'axe':
         return this.swing(id);
       case 'harpoon':
@@ -2799,7 +2899,7 @@ export class World {
     // consertar o que está estragado
     if (a?.k === 'piece' && this.buildSel !== 'trash') {
       const p = a.p;
-      const max = PIECE[p.k].hp;
+      const max = this.raft.maxHp(p);
       if (p.hp < max * 0.98 && Math.hypot(p.x * CELL - this.me.x, p.z * CELL - this.me.z) < USE_R + 1) {
         const cost: Bag = p.k === 'found' ? { wood: 1, plastic: 1 } : { wood: 1 };
         if (!bagHas(this.inv, cost)) {
@@ -2821,8 +2921,9 @@ export class World {
     if (k === 'trash') {
       const p = this.trashT;
       if (!p) return this.au.nope();
-      if (p.k === 'found' && (this.raft.tiles <= 1 || this.raft.objAt(p.x, p.z, 0) || this.raft.surfAt(p.x, p.z, 1))) {
+      if (p.k === 'found' && (this.raft.tiles <= 1 || this.raft.objAt(p.x, p.z, 0))) {
         this.au.nope();
+        notify(t('jangada.why.busy', 'Tire primeiro o que está em cima'), { icon: 'warning', key: 'jgwhy', ms: 1600 });
         return;
       }
       // devolve metade (o baú volta inteiro, com tudo o que tinha dentro: dá para montar de novo em outro lugar)
@@ -2854,10 +2955,10 @@ export class World {
         edge: t('jangada.why.edge', 'Pisos só na beirada da jangada'),
         occ: t('jangada.why.occ', 'Já tem coisa aqui'),
         nofloor: t('jangada.why.floor', 'Precisa de piso embaixo'),
-        support: t('jangada.why.support', 'Ponha um pilar ou parede embaixo'),
+        support: t('jangada.why.support2', 'Sem apoio: ponha parede ou pilar embaixo'),
         tier: t('jangada.why.tier', 'Precisa de fogueira maior'),
         low: t('jangada.why.low', 'Não cabe embaixo do andar de cima'),
-        max: t('jangada.why.max', 'Longe demais'),
+        max: t('jangada.why.max2', 'Não dá mais longe nem mais alto'),
       };
       notify(msg[why] ?? '', { icon: 'warning', key: 'jgwhy', ms: 1600 });
       return;
@@ -3332,7 +3433,7 @@ export class World {
       if (!def) return;
       const x = Number(op.x) | 0;
       const z = Number(op.z) | 0;
-      const lv = Number(op.lv) ? 1 : 0;
+      const lv = Math.max(0, Math.min(MAX_LV - 1, Number(op.lv) | 0));
       if (this.raft.canPlace(def.id, x, z, lv, this.raft.fireLv())) return give(def.cost);
       this.raft.place(def.id, x, z, lv, Number(op.ro) | 0);
       if (!me) this.sendFx('place', x * CELL, DECK + lv * FLOOR_H, z * CELL);
@@ -3349,10 +3450,14 @@ export class World {
     }
     if (o === 'shark') {
       const sh = [this.shark, ...this.sharks2][Number(op.s) | 0] ?? this.shark;
-      const fled = sh.hit(Number(op.dmg) || 1);
+      const res = sh.hit(Number(op.dmg) || 1);
+      if (!res) return;
       if (!me) this.sendFx('sharkHurt', sh.x, sh.y, sh.z);
-      if (fled) {
-        this.sendFx('sharkFlee', 0, 0, 0, 0, from);
+      if (res === 'flee') this.sendFx('sharkFlee', 0, 0, 0, sh.variant, from);
+      if (res === 'dead') {
+        // recompensa de peso: carne (assa na fogueira) e dente (lança de dente)
+        give({ sharkmeat: sh.variant ? 3 : 2, fang: Math.random() < 0.5 || sh.variant ? 2 : 1 });
+        this.sendFx('sharkDead', sh.x, sh.y, sh.z, sh.variant, from);
       }
       return;
     }
@@ -3500,7 +3605,29 @@ export class World {
         break;
       case 'warn':
         this.au.sharkWarn();
-        this.hud.banner('shark', t('jangada.sharkComing', 'O Mordelão está vindo!'), t('jangada.sharkTip', 'Pegue a lança e defenda a jangada'), 2.4);
+        if (v) this.hud.banner('shark', t('jangada.sharkPeek', 'O Mordelão está rondando…'), t('jangada.sharkPeekTip', 'Hoje ele só olha. Faça uma lança!'), 3.2);
+        else this.hud.banner('shark', t('jangada.sharkComing', 'O Mordelão está vindo!'), t('jangada.sharkTip2', 'Bata nele quando abrir a boca'), 2.8);
+        break;
+      case 'sharkLeft':
+        notify(v === 1 ? t('jangada.sharkLook', 'O Mordelão foi embora. Ele volta: faça uma lança!') : v === 2 ? t('jangada.sharkSpiked', 'Ai! O Mordelão se espetou nas estacas e fugiu!') : t('jangada.sharkTired', 'O Mordelão cansou e foi embora.'), { icon: 'star', kind: 'good', key: 'jgshark' });
+        break;
+      case 'fall':
+        this.fallFx(x, y, z, v);
+        break;
+      case 'clang':
+        this.au.crack(p);
+        this.fx.burst(x, p.y + 0.2, z, 10, 'spark', '#ffe45c', 2);
+        break;
+      case 'sharkDead':
+        this.au.fanfare();
+        this.fx.burst(x, p.y + 0.4, z, 22, 'foam', '#ffffff', 3);
+        this.fx.burst(x, p.y + 0.8, z, 12, 'spark', '#ffd34a', 2.4);
+        if (mine) {
+          this.hud.banner('shark', v ? t('jangada.shark2Dead', 'Tubarão-tigre derrotado!') : t('jangada.sharkDead', 'Mordelão derrotado!'), t('jangada.sharkLoot', 'Ganhou carne e dente de tubarão'), 3);
+          this.stats.sharks++;
+          this.prog('shark', 1);
+          this.prog('kill', 1);
+        } else notify(t('jangada.sharkDeadN', 'O tubarão foi derrotado!'), { icon: 'star', kind: 'good', key: 'jgshark' });
         break;
       case 'fin':
         this.au.fin(p);
@@ -3510,7 +3637,7 @@ export class World {
         break;
       case 'sharkFlee':
         this.au.mission();
-        notify(t('jangada.sharkGone', 'O Mordelão fugiu emburrado!'), { icon: 'star', kind: 'good', key: 'jgshark' });
+        notify(v ? t('jangada.shark2Gone', 'O tubarão-tigre fugiu!') : t('jangada.sharkGone', 'O Mordelão fugiu emburrado!'), { icon: 'star', kind: 'good', key: 'jgshark' });
         if (mine) {
           this.stats.sharks++;
           this.prog('shark', 1);
@@ -3722,11 +3849,42 @@ export class World {
     }
     cam.updateMatrixWorld();
   }
+  /** peça despencando (visual): cai, gira e espirra */
+  private falling: { m: THREE.Mesh; vy: number; rx: number; rz: number; t: number }[] = [];
+  private fallFx(x: number, y: number, z: number, idx: number): void {
+    const k = (Object.keys(PIECE) as PK[]).find((q) => PIECE[q].idx === idx);
+    if (!k) return;
+    if (this.falling.length > 24) return;
+    const geo = k === 'floor' ? floorGeo().translate(0, -FLOOR_H, 0) : k === 'roof' ? pieceGeo('roof').translate(0, -FLOOR_H, 0) : k === 'stairs' ? stairsGeo() : PIECE[k].link ? linkGeo(k as 'rail' | 'wall', 0) : k === 'chest' ? pieceGeo('chest') : pieceGeo(k, 1);
+    const m = new THREE.Mesh(geo, MAT.wood);
+    m.position.set(x, y + this.bobY, z);
+    this.scene.add(m);
+    this.falling.push({ m, vy: 0.5, rx: (Math.random() - 0.5) * 2.4, rz: (Math.random() - 0.5) * 2.4, t: 0 });
+    this.au.crack({ x, y, z });
+  }
+  private updateFalling(dt: number): void {
+    if (!this.falling.length) return;
+    this.falling = this.falling.filter((f) => {
+      f.t += dt;
+      f.vy -= 9.8 * dt;
+      f.m.position.y += f.vy * dt;
+      f.m.rotation.x += f.rx * dt;
+      f.m.rotation.z += f.rz * dt;
+      const w = this.waterAt(f.m.position.x, f.m.position.z);
+      if (f.m.position.y < w - 0.9 || f.t > 4) {
+        this.fx.burst(f.m.position.x, w + 0.05, f.m.position.z, 14, 'foam', '#ffffff', 2.6);
+        this.au.splash({ x: f.m.position.x, y: w, z: f.m.position.z }, 0.6);
+        this.scene.remove(f.m);
+        f.m.geometry.dispose();
+        return false;
+      }
+      return true;
+    });
+  }
   private camHit(p: THREE.Vector3): boolean {
     const by = this.bobY;
     for (const b of this.raft.boxes()) if (p.x > b.x0 - 0.15 && p.x < b.x1 + 0.15 && p.z > b.z0 - 0.15 && p.z < b.z1 + 0.15 && p.y > b.y0 + by && p.y < b.y1 + by) return true;
-    const c = this.raft.surfAt(cellOf(p.x), cellOf(p.z), 1);
-    if (c && Math.abs(p.y - (DECK + FLOOR_H + by)) < 0.25) return true;
+    for (let lv = 1; lv < MAX_LV; lv++) if (Math.abs(p.y - (DECK + lv * FLOOR_H + by)) < 0.25 && this.raft.surfAt(cellOf(p.x), cellOf(p.z), lv)) return true;
     return false;
   }
 
@@ -3803,9 +3961,10 @@ export class World {
     for (const bt of this.boats) wake.push(...bt.wake.slice(0, 3));
     for (const bs of this.bosses) if (bs.fighting && bs.kind === 'mega' && bs.y > this.waterAt(bs.x, bs.z) - 2) wake.push([bs.x, bs.z, 4, 0.9]);
     this.ocean.setWake(wake.slice(0, 8));
-    // o fundo aberto fica a 16 m: de cima d'água o mar já é opaco lá → nem desenha (economia nos tablets fracos)
-    this.seabed.mesh.visible = under;
-    if (under) this.seabed.update(this.cam.position.x, this.cam.position.z);
+    // o fundo aberto (1 desenho, malha pequena) fica sempre: perto da câmera a água é um pouco transparente e, sem ele,
+    // a encosta da ilha aparecia como um disco escuro solto ("sombra" da ilha, que parecia voar)
+    this.seabed.update(this.cam.position.x, this.cam.position.z);
+    SEABED_U.uCAbove.value = under ? 0 : 1;
     SEABED_U.uCTime.value = this.time;
     SEABED_U.uCSun.value = (c.night > 0.5 ? 0.15 : c.sunI * 0.7) * (1 - this.storm * 0.6);
     SEABED_U.uCDeep.value.copy(uwFog);
@@ -3980,10 +4139,12 @@ export class World {
     const id = this.sel;
     const h = this.hook;
     let act: [string, string, boolean] = [id, '', false];
-    if (this.hookTool()) act = [id, h.st === 'idle' ? t('jangada.a.throw', 'Segure') : h.st === 'charge' ? t('jangada.a.release', 'Solte!') : t('jangada.a.reel', 'Puxar'), false];
+    if (this.hookTool() && h.st === 'idle' && this.aim?.k === 'shark') act = ['spear', t('jangada.a.bonk', 'Bater!'), false];
+    else if (this.hookTool()) act = [id, h.st === 'idle' ? t('jangada.a.throw', 'Segure') : h.st === 'charge' ? t('jangada.a.release', 'Solte!') : t('jangada.a.reel', 'Puxar'), false];
+    else if (id === 'hammer' && this.aim?.k === 'shark') act = ['spear', t('jangada.a.bonk', 'Bater!'), false];
     else if (id === 'hammer') {
       const a = this.aim;
-      if (a?.k === 'piece' && this.buildSel !== 'trash' && a.p.hp < PIECE[a.p.k].hp * 0.98) act = ['fix', t('jangada.a.fix', 'Consertar'), false];
+      if (a?.k === 'piece' && this.buildSel !== 'trash' && a.p.hp < this.raft.maxHp(a.p) * 0.98) act = ['fix', t('jangada.a.fix', 'Consertar'), false];
       else if (this.buildSel === 'trash') act = ['trash', t('jangada.trash', 'Desmontar'), !this.trashT];
       else act = ['build', t('jangada.a.build', 'Construir'), !this.ghostOk];
     } else if (id === 'rod') act = ['rod', this.fish.st === 'idle' ? t('jangada.a.cast', 'Lançar') : this.fish.st === 'game' || this.fish.st === 'bite' ? t('jangada.a.tap', 'Puxa!') : t('jangada.a.reelIn', 'Recolher'), false];
@@ -4007,12 +4168,12 @@ export class World {
       if (a.p.k === 'purifier') txt += (d?.w ? ` · ${d.w}` : '') + ((d?.fuel ?? 0) > 0 ? ' · ' + t('jangada.boiling', 'fervendo') : '');
       if (a.p.k === 'planter' && (d?.g ?? -1) >= 0) txt += ` · ${Math.round((d?.g ?? 0) * 100)}%`;
       this.hud.setHint(a.p.k, txt, a.p.hp < def.hp * 0.98 ? a.p.hp / def.hp : -1);
-    } else if (a?.k === 'piece' && a.p.hp < PIECE.found.hp * 0.98) this.hud.setHint('found', PIECE.found.n(), a.p.hp / PIECE.found.hp);
+    } else if (a?.k === 'piece' && a.p.hp < this.raft.maxHp(a.p) * 0.98) this.hud.setHint(a.p.d?.ar ? 'armor' : 'found', a.p.d?.ar ? PIECE.armor.n() : PIECE.found.n(), a.p.hp / this.raft.maxHp(a.p));
     else if (a?.k === 'node') {
       const n = a.n;
       if (n.k === 'chest') this.hud.setHint(n.r ? 'chestR' : 'chest', `${t('jangada.p.chest', 'Baú')} · ${rarityName(n.r ?? 0)}${n.alive ? '' : ' ✓'}`);
       else this.hud.setHint(n.k === 'palm' ? 'leaf' : n.k === 'tree' ? (n.tk === 'jungle' || n.tk === 'mangrove' ? 'hardwood' : 'wood') : n.k === 'rock' ? 'stone' : n.k === 'ore' ? (a.i.def.ore ?? 'stone') : n.k === 'bush' ? a.i.def.fruit : n.k, '');
-    } else if (a?.k === 'shark') this.hud.setHint('shark', a.s.variant ? t('jangada.shark2', 'Tubarão-tigre') : t('jangada.shark', 'Mordelão'));
+    } else if (a?.k === 'shark') this.hud.setHint('shark', a.s.variant ? t('jangada.shark2', 'Tubarão-tigre') : t('jangada.shark', 'Mordelão'), a.s.st === 'dead' ? 0 : Math.max(0.02, a.s.hp / a.s.maxHp));
     else if (a?.k === 'boat') this.hud.setHint(a.b.def.icon, a.b.def.n(), a.b.hp / a.b.maxHp);
     else if (a?.k === 'dchest') this.hud.setHint('beacon', a.c.kind ? t('jangada.treasure', 'Tesouro do chefe') : t('jangada.rescue', 'Baú de resgate'));
     else if (a?.k === 'npc') this.hud.setHint(FACTIONS[a.o.faction as 'crab'].icon, a.n.chief ? FACTIONS[a.o.faction as 'crab'].boss() : a.o.name);
@@ -4029,7 +4190,7 @@ export class World {
   /* ============================== áudio ============================== */
   private updateAudio(dt: number): void {
     const night = this.isNightNow();
-    const danger = this.shark.danger || this.sharks2.some((s) => s.danger) || this.storm > 0.55 || (this.isl ? !!this.owners.get(this.isl.id)?.danger : false);
+    const danger = (this.shark.around && !this.shark.peek) || this.sharks2.some((s) => s.danger) || this.storm > 0.55 || (this.isl ? !!this.owners.get(this.isl.id)?.danger : false);
     const boss = this.bosses.find((q) => q.fighting && Math.hypot(q.x - this.me.x, q.z - this.me.z) < 130);
     this.au.setSong(boss ? (boss.kind === 'mega' ? 'mega' : 'kraken') : danger ? 'storm' : night ? 'night' : 'day');
     this.au.biome = this.biomeNear && Math.hypot(this.isl!.x - this.me.x, this.isl!.z - this.me.z) < this.isl!.r + 25 ? this.biomeNear.id : '';
@@ -4367,10 +4528,14 @@ export class World {
         this.storm = on ? 1 : 0;
         this.stormT = 120;
       },
-      shark: () => {
+      shark: (peek = false) => {
         this.shark.timer = 0;
         this.shark.st = 'away';
-        this.day = Math.max(this.day, 2);
+        if (!peek) this.shark.visits = Math.max(1, this.shark.visits);
+      },
+      sharkHit: (dmg = 1) => {
+        this.hitShark(this.shark, dmg);
+        return { st: this.shark.st, hp: this.shark.hp };
       },
       sharkBite: () => {
         const e = this.edges()[0];
@@ -4381,6 +4546,7 @@ export class World {
         this.shark.z = e[2] + e[4] * 2.1;
         this.shark.yaw = Math.atan2(-e[3], -e[4]);
         this.shark.timer = 30;
+        this.shark.bitesLeft = Math.max(1, this.shark.bitesLeft);
         return e;
       },
       ghost: () => {
@@ -4551,7 +4717,7 @@ export class World {
           .map((d) => ({ id: d.id, k: d.k, x: +d.x.toFixed(1), z: +d.z.toFixed(1), d: +Math.hypot(d.x - this.me.x, d.z - this.me.z).toFixed(1) }))
           .sort((a, b) => a.d - b.d)
           .slice(0, 5),
-        shark: { st: this.shark.st, hp: this.shark.hp, x: +this.shark.x.toFixed(1), z: +this.shark.z.toFixed(1), timer: +this.shark.timer.toFixed(1), cd: +this.shark.cdT.toFixed(2) },
+        shark: { st: this.shark.st, hp: this.shark.hp, max: this.shark.maxHp, visits: this.shark.visits, bites: this.shark.bitesLeft, peek: this.shark.peek, x: +this.shark.x.toFixed(1), z: +this.shark.z.toFixed(1), timer: +this.shark.timer.toFixed(1), cd: +this.shark.cdT.toFixed(2) },
         sharks2: this.sharks2.map((q) => ({ st: q.st, x: +q.x.toFixed(1), z: +q.z.toFixed(1) })),
         ghost: { st: this.ghost.st, x: +this.ghost.x.toFixed(1), z: +this.ghost.z.toFixed(1) },
         isl: this.isl ? { id: this.isl.id, biome: this.isl.biome, x: +this.isl.x.toFixed(1), z: +this.isl.z.toFixed(1), r: +this.isl.r.toFixed(1), alive: this.isl.nodes.filter((n) => n.alive).map((n) => [n.id, n.k, +(n.x + this.isl!.x).toFixed(1), +n.y.toFixed(1), +(n.z + this.isl!.z).toFixed(1), n.r ?? -1]) } : null,

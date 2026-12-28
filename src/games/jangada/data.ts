@@ -6,9 +6,9 @@
 import { t } from '../../i18n';
 
 /* ------------------------------ itens ------------------------------ */
-export type Mat = 'wood' | 'plastic' | 'leaf' | 'rope' | 'scrap' | 'stone' | 'clay' | 'seaweed' | 'shell' | 'seed' | 'bamboo' | 'hardwood' | 'iron' | 'ice' | 'obsidian' | 'gold' | 'pearl' | 'fuel' | 'tooth' | 'ink';
-export type Food = 'fish' | 'fishc' | 'bigfish' | 'bigfishc' | 'potato' | 'potatoc' | 'coco' | 'berry' | 'water' | 'banana' | 'mango' | 'caju' | 'snowberry' | 'pepper' | 'starfruit';
-export type Tool = 'hook' | 'hook2' | 'hammer' | 'spear' | 'spear2' | 'axe' | 'rod' | 'lantern' | 'spear3' | 'harpoon' | 'harpoon2';
+export type Mat = 'wood' | 'plastic' | 'leaf' | 'rope' | 'scrap' | 'stone' | 'clay' | 'seaweed' | 'shell' | 'seed' | 'bamboo' | 'hardwood' | 'iron' | 'ice' | 'obsidian' | 'gold' | 'pearl' | 'fuel' | 'tooth' | 'ink' | 'fang';
+export type Food = 'fish' | 'fishc' | 'bigfish' | 'bigfishc' | 'potato' | 'potatoc' | 'coco' | 'berry' | 'water' | 'banana' | 'mango' | 'caju' | 'snowberry' | 'pepper' | 'starfruit' | 'sharkmeat' | 'sharkmeatc';
+export type Tool = 'hook' | 'hook2' | 'hammer' | 'spear' | 'spear2' | 'axe' | 'rod' | 'lantern' | 'spear3' | 'harpoon' | 'harpoon2' | 'spearf';
 export type ItemId = Mat | Food | Tool;
 export type Bag = Partial<Record<ItemId, number>>;
 
@@ -40,6 +40,7 @@ export const ITEMS: ItemDef[] = [
   I('fuel', 'mat', '#ff7a3a', () => t('jangada.i.fuel', 'Combustível')),
   I('tooth', 'mat', '#fffbe8', () => t('jangada.i.tooth', 'Dente de Megalodonte')),
   I('ink', 'mat', '#7a4ad8', () => t('jangada.i.ink', 'Tinta mágica de polvo')),
+  I('fang', 'mat', '#fff6e0', () => t('jangada.i.fang', 'Dente de tubarão')),
   I('fish', 'food', '#8ad0ff', () => t('jangada.i.fish', 'Peixe cru')),
   I('fishc', 'food', '#ffb05a', () => t('jangada.i.fishc', 'Peixe assado')),
   I('bigfish', 'food', '#6aa8ff', () => t('jangada.i.bigfish', 'Peixão cru')),
@@ -55,6 +56,8 @@ export const ITEMS: ItemDef[] = [
   I('snowberry', 'food', '#8ab8ff', () => t('jangada.i.snowberry', 'Amora-da-neve')),
   I('pepper', 'food', '#ff3a2a', () => t('jangada.i.pepper', 'Pimenta-de-fogo')),
   I('starfruit', 'food', '#ffe86a', () => t('jangada.i.starfruit', 'Fruta-estrela')),
+  I('sharkmeat', 'food', '#ff9aa8', () => t('jangada.i.sharkmeat', 'Carne de tubarão')),
+  I('sharkmeatc', 'food', '#e8884a', () => t('jangada.i.sharkmeatc', 'Bife de tubarão')),
   I('hook', 'tool', '#c8d0e0', () => t('jangada.i.hook', 'Gancho')),
   I('hook2', 'tool', '#7fe0ff', () => t('jangada.i.hook2', 'Gancho de metal')),
   I('hammer', 'tool', '#ffb03a', () => t('jangada.i.hammer', 'Martelo')),
@@ -66,19 +69,21 @@ export const ITEMS: ItemDef[] = [
   I('spear3', 'tool', '#8a5ae8', () => t('jangada.i.spear3', 'Lança de obsidiana')),
   I('harpoon', 'tool', '#9aa8c8', () => t('jangada.i.harpoon', 'Arpão')),
   I('harpoon2', 'tool', '#fff4c8', () => t('jangada.i.harpoon2', 'Arpão lendário')),
+  I('spearf', 'tool', '#fff6e0', () => t('jangada.i.spearf', 'Lança de dente')),
 ];
 export const ITEM = Object.fromEntries(ITEMS.map((d) => [d.id, d])) as Record<ItemId, ItemDef>;
 export const isTool = (id: ItemId) => ITEM[id]?.kind === 'tool';
 export const isFood = (id: ItemId) => ITEM[id]?.kind === 'food';
 export const itemName = (id: ItemId) => ITEM[id]?.n() ?? id;
 /** ordem da barra de atalhos: ferramentas primeiro, depois comida */
-export const HOT_ORDER: ItemId[] = ['hook2', 'hook', 'hammer', 'harpoon2', 'harpoon', 'spear3', 'spear2', 'spear', 'axe', 'rod', 'lantern', 'water', 'starfruit', 'coco', 'banana', 'mango', 'caju', 'snowberry', 'pepper', 'berry', 'fishc', 'bigfishc', 'potatoc', 'fish', 'bigfish', 'potato'];
+export const HOT_ORDER: ItemId[] = ['hook2', 'hook', 'hammer', 'harpoon2', 'harpoon', 'spear3', 'spear2', 'spearf', 'spear', 'axe', 'rod', 'lantern', 'water', 'starfruit', 'coco', 'banana', 'mango', 'caju', 'snowberry', 'pepper', 'berry', 'sharkmeatc', 'fishc', 'bigfishc', 'potatoc', 'fish', 'bigfish', 'potato', 'sharkmeat'];
 /** quantos espaços cabem na barra de atalhos */
 export const HOT_MAX = 9;
 /** dano das armas (tubarão, guardas, chefes) */
-export const WEAPON: Partial<Record<ItemId, number>> = { spear: 1, spear2: 2, spear3: 3, harpoon: 3, harpoon2: 5, axe: 0.5 };
+/** martelo e gancho só dão um susto (bonk): espantam, quase não machucam */
+export const WEAPON: Partial<Record<ItemId, number>> = { spear: 1, spearf: 2, spear2: 2, spear3: 3, harpoon: 3, harpoon2: 5, axe: 0.5, hammer: 0.34, hook: 0.25, hook2: 0.34 };
 export const isHarpoon = (id: ItemId) => id === 'harpoon' || id === 'harpoon2';
-export const isSpear = (id: ItemId) => id === 'spear' || id === 'spear2' || id === 'spear3';
+export const isSpear = (id: ItemId) => id === 'spear' || id === 'spear2' || id === 'spear3' || id === 'spearf';
 
 /** comida: [fome, sede, vida] */
 export const FOOD: Record<Food, [number, number, number]> = {
@@ -97,14 +102,16 @@ export const FOOD: Record<Food, [number, number, number]> = {
   snowberry: [10, 12, 4],
   pepper: [14, -4, 6],
   starfruit: [40, 30, 40],
+  sharkmeat: [10, -3, 0],
+  sharkmeatc: [46, 0, 12],
 };
 /** cru → assado (fogueira) */
-export const COOK: Partial<Record<ItemId, ItemId>> = { fish: 'fishc', bigfish: 'bigfishc', potato: 'potatoc' };
+export const COOK: Partial<Record<ItemId, ItemId>> = { fish: 'fishc', bigfish: 'bigfishc', potato: 'potatoc', sharkmeat: 'sharkmeatc' };
 /** combustível (segundos de fogo por unidade) */
 export const FUEL: Partial<Record<ItemId, number>> = { wood: 45, leaf: 15, seaweed: 20 };
 
 /* ------------------------------ peças da jangada ------------------------------ */
-export type PK = 'found' | 'net' | 'floor' | 'pillar' | 'wall' | 'rail' | 'stairs' | 'chest' | 'bed' | 'fire' | 'purifier' | 'planter' | 'sail' | 'anchor' | 'lamp' | 'flag';
+export type PK = 'found' | 'net' | 'floor' | 'pillar' | 'wall' | 'rail' | 'stairs' | 'chest' | 'bed' | 'fire' | 'purifier' | 'planter' | 'sail' | 'anchor' | 'lamp' | 'flag' | 'roof' | 'armor' | 'spikes';
 export interface PieceDef {
   id: PK;
   idx: number;
@@ -120,6 +127,8 @@ export interface PieceDef {
   rot?: boolean;
   /** pode ficar no piso de cima também */
   up?: boolean;
+  /** melhoria de um piso que já existe (reforço) */
+  upgrade?: boolean;
   col: string;
   n: () => string;
   say: () => string;
@@ -128,11 +137,11 @@ const P = (d: PieceDef) => d;
 export const PIECES: PieceDef[] = [
   P({ id: 'found', idx: 0, cost: { wood: 2, plastic: 2 }, hp: 100, slot: 'found', col: '#c88a4a', n: () => t('jangada.p.found', 'Piso'), say: () => t('jangada.s.found', 'Aumente a jangada pela beirada!') }),
   P({ id: 'net', idx: 1, cost: { rope: 3, wood: 2 }, hp: 60, slot: 'water', col: '#e8c27a', n: () => t('jangada.p.net', 'Rede'), say: () => t('jangada.s.net', 'A rede pega o que passar boiando.') }),
-  P({ id: 'floor', idx: 2, cost: { wood: 4, rope: 1 }, hp: 80, slot: 'surf', col: '#d89a5a', n: () => t('jangada.p.floor', 'Andar de cima'), say: () => t('jangada.s.floor', 'Precisa de pilar, parede ou escada embaixo.') }),
-  P({ id: 'pillar', idx: 3, cost: { wood: 2, rope: 1 }, hp: 80, slot: 'obj', col: '#a8703a', n: () => t('jangada.p.pillar', 'Pilar'), say: () => t('jangada.s.pillar', 'Segura o andar de cima.') }),
-  P({ id: 'wall', idx: 4, cost: { wood: 4 }, hp: 90, slot: 'obj', link: true, up: true, col: '#b87a42', n: () => t('jangada.p.wall', 'Parede'), say: () => t('jangada.s.wall', 'Paredes se juntam sozinhas.') }),
+  P({ id: 'floor', idx: 2, cost: { wood: 4, rope: 1 }, hp: 80, slot: 'surf', col: '#d89a5a', n: () => t('jangada.p.floor', 'Andar de cima'), say: () => t('jangada.s.floor2', 'Precisa de parede ou pilar embaixo. Dá para subir vários andares!') }),
+  P({ id: 'pillar', idx: 3, cost: { wood: 2, rope: 1 }, hp: 80, slot: 'obj', up: true, col: '#a8703a', n: () => t('jangada.p.pillar', 'Pilar'), say: () => t('jangada.s.pillar', 'Segura o andar de cima.') }),
+  P({ id: 'wall', idx: 4, cost: { wood: 4 }, hp: 90, slot: 'obj', link: true, up: true, col: '#b87a42', n: () => t('jangada.p.wall', 'Parede'), say: () => t('jangada.s.wall2', 'Mire em cima de outra parede para subir, como blocos!') }),
   P({ id: 'rail', idx: 5, cost: { wood: 2, rope: 1 }, hp: 60, slot: 'obj', link: true, up: true, col: '#d8a060', n: () => t('jangada.p.rail', 'Cerca'), say: () => t('jangada.s.rail', 'Cerca na beirada: ninguém cai!') }),
-  P({ id: 'stairs', idx: 6, cost: { wood: 6, rope: 2 }, hp: 80, slot: 'obj', rot: true, col: '#c08048', n: () => t('jangada.p.stairs', 'Escada'), say: () => t('jangada.s.stairs', 'Sobe para o andar de cima.') }),
+  P({ id: 'stairs', idx: 6, cost: { wood: 6, rope: 2 }, hp: 80, slot: 'obj', rot: true, up: true, col: '#c08048', n: () => t('jangada.p.stairs', 'Escada'), say: () => t('jangada.s.stairs', 'Sobe para o andar de cima.') }),
   P({ id: 'chest', idx: 7, cost: { wood: 6, plastic: 2 }, hp: 60, slot: 'obj', up: true, rot: true, col: '#b0703a', n: () => t('jangada.p.chest', 'Baú'), say: () => t('jangada.s.chest', 'Guarde coisas. Cuidado com o fantasminha!') }),
   P({ id: 'bed', idx: 8, cost: { wood: 6, leaf: 6 }, hp: 60, slot: 'obj', up: true, rot: true, col: '#7ac8ff', n: () => t('jangada.p.bed', 'Cama'), say: () => t('jangada.s.bed', 'Durma à noite e acorde aqui.') }),
   P({ id: 'fire', idx: 9, cost: { wood: 5, rope: 2, leaf: 3 }, hp: 70, slot: 'obj', col: '#ff8a3a', n: () => t('jangada.p.fire', 'Fogueira'), say: () => t('jangada.s.fire', 'Assa comida. Fogo maior = mais receitas!') }),
@@ -142,9 +151,14 @@ export const PIECES: PieceDef[] = [
   P({ id: 'anchor', idx: 13, cost: { wood: 4, rope: 4, scrap: 2 }, hp: 90, slot: 'obj', col: '#8a94a8', n: () => t('jangada.p.anchor', 'Âncora'), say: () => t('jangada.s.anchor2', 'Baixe a âncora: a jangada balança menos.') }),
   P({ id: 'lamp', idx: 14, cost: { wood: 2, leaf: 2, scrap: 1 }, hp: 40, slot: 'obj', up: true, fire: 2, col: '#ffd34a', n: () => t('jangada.p.lamp', 'Lampião'), say: () => t('jangada.s.lamp', 'Luz à noite: o fantasminha não gosta!') }),
   P({ id: 'flag', idx: 15, cost: { wood: 2, plastic: 2 }, hp: 30, slot: 'obj', up: true, col: '#ff4fa3', n: () => t('jangada.p.flag', 'Bandeira Bloop'), say: () => t('jangada.s.flag', 'A bandeira da sua jangada!') }),
+  P({ id: 'roof', idx: 16, cost: { leaf: 4, wood: 2 }, hp: 60, slot: 'surf', col: '#d8b45a', n: () => t('jangada.p.roof', 'Telhado'), say: () => t('jangada.s.roof', 'Telhado de palha em cima das paredes.') }),
+  P({ id: 'armor', idx: 17, cost: { scrap: 2, wood: 2 }, hp: 100, slot: 'found', upgrade: true, col: '#8a94a8', n: () => t('jangada.p.armor', 'Reforço'), say: () => t('jangada.s.armor', 'Reforce um piso da beirada: o Mordelão quebra o dente!') }),
+  P({ id: 'spikes', idx: 18, cost: { wood: 5, rope: 2 }, hp: 60, slot: 'water', col: '#c8a070', n: () => t('jangada.p.spikes', 'Estacas'), say: () => t('jangada.s.spikes', 'Ponha na água: o Mordelão se espeta e vai embora.') }),
 ];
 export const PIECE = Object.fromEntries(PIECES.map((d) => [d.id, d])) as Record<PK, PieceDef>;
-export const BUILD_ORDER: PK[] = ['found', 'rail', 'wall', 'fire', 'purifier', 'chest', 'bed', 'net', 'planter', 'sail', 'anchor', 'pillar', 'stairs', 'floor', 'lamp', 'flag'];
+export const BUILD_ORDER: PK[] = ['found', 'rail', 'wall', 'floor', 'stairs', 'roof', 'pillar', 'fire', 'purifier', 'chest', 'bed', 'net', 'spikes', 'armor', 'planter', 'sail', 'anchor', 'lamp', 'flag'];
+/** andares: 0 = convés … MAX_LV − 1 */
+export const MAX_LV = 5;
 
 /** níveis da fogueira (custo para subir PARA o nível n) */
 export const FIRE_UP: Record<number, Bag> = {
@@ -180,6 +194,7 @@ export const RECIPES: Recipe[] = [
   { id: 'harpoon', out: 'harpoon', n: 1, cost: { iron: 2, bamboo: 3, rope: 2 }, fire: 2, cat: 'tool' },
   { id: 'spear3', out: 'spear3', n: 1, cost: { obsidian: 3, hardwood: 2, rope: 2 }, fire: 3, cat: 'tool' },
   { id: 'harpoon2', out: 'harpoon2', n: 1, cost: { tooth: 1, gold: 2, iron: 3 }, fire: 3, cat: 'tool' },
+  { id: 'spearf', out: 'spearf', n: 1, cost: { fang: 2, wood: 3, rope: 2 }, cat: 'tool' },
 ];
 
 /* ------------------------------ barcos ------------------------------ */
@@ -211,6 +226,7 @@ export const COOK_LIST: [ItemId, ItemId, number][] = [
   ['fish', 'fishc', 1],
   ['potato', 'potatoc', 1],
   ['bigfish', 'bigfishc', 2],
+  ['sharkmeat', 'sharkmeatc', 1],
 ];
 
 /* ------------------------------ dificuldade ------------------------------ */
@@ -225,10 +241,20 @@ export interface DiffDef {
   bite: number;
   /** dano no jogador nadando */
   biteMe: number;
-  /** espera do tubarão entre ataques (s) */
+  /** espera do tubarão entre visitas (s) */
   shark: [number, number];
-  /** primeiro dia com tubarão */
-  sharkDay: number;
+  /** paz no começo: segundos de jogo antes da 1ª visita */
+  sharkStart: number;
+  /** vida do Mordelão (lança de madeira = 1) */
+  sharkHp: number;
+  /** mordidas por visita (depois ele cansa e vai embora sozinho) */
+  sharkBites: number;
+  /** pancadas numa visita para ele fugir */
+  sharkFlee: number;
+  /** depois de derrotado: quanto demora para aparecer outro (s) */
+  sharkBack: [number, number];
+  /** espera entre mordidas em quem nada (s) */
+  sharkCd: number;
   /** chance de tempestade por dia */
   storm: number;
   /** quanto o fantasma rouba */
@@ -236,10 +262,12 @@ export interface DiffDef {
   /** perde metade dos materiais ao desmaiar */
   lose: boolean;
 }
+/* Tranquilo: o Mordelão quase não incomoda (chega no 3º dia, 1–2 mordidinhas, foge na 1ª pancada).
+ * Normal: paz no 1º dia, visitas espaçadas. Aventura: chega cedo, morde mais e aguenta mais. */
 export const DIFFS: Record<Diff, DiffDef> = {
-  0: { hunger: 0.12, thirst: 0.16, starve: 0, bite: 10, biteMe: 8, shark: [110, 170], sharkDay: 2, storm: 0.25, steal: 1, lose: false },
-  1: { hunger: 0.2, thirst: 0.28, starve: 1.2, bite: 16, biteMe: 15, shark: [70, 120], sharkDay: 1, storm: 0.4, steal: 2, lose: false },
-  2: { hunger: 0.28, thirst: 0.38, starve: 2.2, bite: 24, biteMe: 22, shark: [45, 80], sharkDay: 1, storm: 0.6, steal: 3, lose: true },
+  0: { hunger: 0.12, thirst: 0.16, starve: 0, bite: 6, biteMe: 3, shark: [260, 380], sharkStart: 780, sharkHp: 2, sharkBites: 2, sharkFlee: 2, sharkBack: [720, 960], sharkCd: 4, storm: 0.25, steal: 1, lose: false },
+  1: { hunger: 0.2, thirst: 0.28, starve: 1.2, bite: 12, biteMe: 5, shark: [150, 230], sharkStart: 400, sharkHp: 6, sharkBites: 3, sharkFlee: 3, sharkBack: [420, 600], sharkCd: 2.2, storm: 0.4, steal: 2, lose: false },
+  2: { hunger: 0.28, thirst: 0.38, starve: 2.2, bite: 20, biteMe: 7, shark: [80, 130], sharkStart: 170, sharkHp: 10, sharkBites: 5, sharkFlee: 4, sharkBack: [240, 360], sharkCd: 1.4, storm: 0.6, steal: 3, lose: true },
 };
 export const diffName = (d: Diff) => [t('jangada.diff.0', 'Tranquilo'), t('jangada.diff.1', 'Normal'), t('jangada.diff.2', 'Aventura')][d];
 
@@ -252,7 +280,7 @@ export const NIGHT1 = 0.96;
 export const isNight = (tod: number) => tod > NIGHT0 + 0.03 && tod < NIGHT1 - 0.01;
 
 /* ------------------------------ missões ------------------------------ */
-export type MisKind = 'hook' | 'found' | 'craft' | 'build' | 'drink' | 'catch' | 'cook' | 'shark' | 'island' | 'night' | 'ghost' | 'fireLv' | 'harvest' | 'tiles' | 'up' | 'eat' | 'dive' | 'boat' | 'disc' | 'chest' | 'cave' | 'trade' | 'boss' | 'tier';
+export type MisKind = 'hook' | 'found' | 'craft' | 'build' | 'drink' | 'catch' | 'cook' | 'shark' | 'island' | 'night' | 'ghost' | 'fireLv' | 'harvest' | 'tiles' | 'up' | 'eat' | 'dive' | 'boat' | 'disc' | 'chest' | 'cave' | 'trade' | 'boss' | 'tier' | 'kill' | 'yard' | 'fly';
 export interface Mission {
   k: MisKind;
   /** item/peça alvo (craft/build) */
@@ -261,8 +289,11 @@ export interface Mission {
   coins: number;
   icon: string;
   txt: () => string;
+  /** acrescentada depois da 1ª versão da lista (migração do índice salvo) */
+  nw?: boolean;
 }
 const M = (k: MisKind, n: number, coins: number, icon: string, txt: () => string, a?: string): Mission => ({ k, n, coins, icon, txt, a });
+const N = (m: Mission): Mission => ({ ...m, nw: true });
 export const MISSIONS: Mission[] = [
   M('hook', 3, 10, 'hook', () => t('jangada.m.hook', 'Pesque 3 coisas com o gancho')),
   M('found', 2, 10, 'found', () => t('jangada.m.found', 'Aumente a jangada: 2 pisos novos')),
@@ -274,7 +305,7 @@ export const MISSIONS: Mission[] = [
   M('catch', 1, 15, 'fish', () => t('jangada.m.catch', 'Pesque um peixe com a vara')),
   M('cook', 1, 15, 'fishc', () => t('jangada.m.cook', 'Asse comida na fogueira')),
   M('craft', 1, 10, 'spear', () => t('jangada.m.spear', 'Faça uma lança'), 'spear'),
-  M('shark', 1, 25, 'spear', () => t('jangada.m.shark', 'Espante o Mordelão com a lança')),
+  M('shark', 1, 25, 'spear', () => t('jangada.m.shark2', 'Espante o Mordelão: bata nele com a lança')),
   M('build', 1, 20, 'sail', () => t('jangada.m.sail', 'Construa uma vela'), 'sail'),
   M('island', 1, 25, 'island', () => t('jangada.m.island', 'Pise numa ilha')),
   M('dive', 3, 15, 'stone', () => t('jangada.m.dive', 'Mergulhe e pegue 3 coisas do fundo')),
@@ -286,8 +317,11 @@ export const MISSIONS: Mission[] = [
   M('harvest', 1, 20, 'potato', () => t('jangada.m.harvest', 'Plante e colha batatas')),
   M('tiles', 16, 25, 'found', () => t('jangada.m.tiles', 'Jangada com 16 pisos')),
   M('up', 1, 25, 'stairs', () => t('jangada.m.up', 'Construa um andar de cima')),
+  N(M('build', 1, 25, 'roof', () => t('jangada.m.roof', 'Construa um telhado'), 'roof')),
+  N(M('kill', 1, 60, 'shark', () => t('jangada.m.kill', 'Derrote o Mordelão (carne e dente!)'))),
   M('fireLv', 3, 40, 'fire', () => t('jangada.m.fireLv3', 'Fogueira nível 3')),
   M('boat', 1, 30, 'canoe', () => t('jangada.m.canoe', 'Faça uma canoa (Oficina › Barcos)')),
+  N(M('yard', 1, 50, 'yard', () => t('jangada.m.yard', 'Monte um barco no Estaleiro'))),
   M('disc', 3, 25, 'map', () => t('jangada.m.disc', 'Descubra 3 ilhas no mapa')),
   M('trade', 1, 25, 'crab', () => t('jangada.m.trade', 'Troque com um dono de ilha')),
   M('chest', 2, 25, 'chestR', () => t('jangada.m.chest2', 'Abra 2 baús de ilha')),
@@ -296,8 +330,16 @@ export const MISSIONS: Mission[] = [
   M('boat', 2, 40, 'sailboat', () => t('jangada.m.sailboat', 'Faça um veleiro')),
   M('boat', 3, 50, 'motorboat', () => t('jangada.m.motor', 'Faça uma lancha')),
   M('tier', 3, 60, 'legend', () => t('jangada.m.tier3', 'Chegue numa ilha lendária')),
+  N(M('fly', 1, 80, 'rotor', () => t('jangada.m.fly', 'Voe com o girocóptero'))),
   M('boss', 1, 100, 'mega', () => t('jangada.m.boss', 'Derrote um chefe: Megalodonte ou Polvo Gigante')),
 ];
+/** índice salvo na 1ª versão da lista → índice de hoje (quem já tinha terminado continua terminado) */
+export function misFromV1(i: number): number {
+  const map = MISSIONS.map((m, j) => (m.nw ? -1 : j)).filter((j) => j >= 0);
+  return i >= map.length ? MISSIONS.length : map[Math.max(0, i)];
+}
+/** versão da lista de missões (salva junto) */
+export const MIS_V = 2;
 /** missões do dia (depois da lista principal): sorteadas a cada amanhecer */
 export const DAILY: Mission[] = [
   M('hook', 12, 12, 'hook', () => t('jangada.d.hook', 'Pesque 12 coisas com o gancho')),
