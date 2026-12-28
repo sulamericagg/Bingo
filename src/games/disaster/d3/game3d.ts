@@ -11,6 +11,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { prepLabel } from '../hud';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { t } from '../../../i18n';
 import { save } from '../../../core/storage';
@@ -283,6 +284,8 @@ const CSS = `
 .d3-phase{display:flex;align-items:center;gap:6px;background:linear-gradient(180deg,#ffb03a,#ff6a2e);border:2px solid #2a0b5c;border-radius:14px;padding:2px 12px;font-weight:700;font-size:15px;box-shadow:0 3px 0 #2a0b5c}
 .d3-phase.calm{background:linear-gradient(180deg,#5ac8ff,#3f7cff)}
 .d3-phase .ico{width:22px;height:22px}
+.d3-phase .pl:empty{display:none}
+.d3-phase .pl{white-space:nowrap}
 .d3-phase b{font-size:18px;min-width:1.6em;text-align:right}
 .d3-right{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .d3-chip[hidden]{display:none}
@@ -827,7 +830,7 @@ export class Disaster3D implements MiniGameHandle {
     this.hud.innerHTML = `
       <div class="d3-top">
         <button class="d3-btn home" aria-label="${t('dz.exit', 'Sair')}">${icon('home', { size: 26 })}</button>
-        <div class="d3-mid"><div class="d3-scn"></div><div class="d3-phase"><span class="pi"></span><b></b></div></div><div class="d3-sp"></div>
+        <div class="d3-mid"><div class="d3-scn"></div><div class="d3-phase"><span class="pi"></span><span class="pl"></span><b></b></div></div><div class="d3-sp"></div>
         <div class="d3-right"><div class="d3-chip">${icon('user', { size: 18 })}<span class="al"></span></div><div class="d3-chip hd" hidden>${icon('coin', { size: 16 })}<span></span></div></div>
       </div>
       <div class="d3-warn" aria-hidden="true"><span class="di"></span><b></b><span class="d3-dir"><span class="ar">${icon('arrow-up')}</span></span><span class="safe"></span></div>
@@ -1452,6 +1455,8 @@ export class Disaster3D implements MiniGameHandle {
     this.phaseEl.classList.toggle('calm', p === 'intro' || p === 'prepare' || p === 'end');
     const d = this.sc.disasters[Math.min(this.dIndex, this.sc.disasters.length - 1)];
     (this.phaseEl.querySelector('.pi') as HTMLElement).innerHTML = p === 'end' ? icon('trophy', { size: 22 }) : p === 'intro' || p === 'prepare' ? icon('clock', { size: 22 }) : dzIcon(this.hzOf(d).icon, 22);
+    // o que fazer ANTES deste desastre fica escrito até ele começar (igual ao 2D)
+    (this.phaseEl.querySelector('.pl') as HTMLElement).textContent = p === 'intro' || p === 'prepare' || p === 'warn' ? prepLabel(d) : '';
     if (p === 'prepare') {
       this.hint(this.hzOf(d).tele());
       for (const pl of this.players) if (pl.bot) this.plan(pl, d);
