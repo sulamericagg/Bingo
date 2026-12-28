@@ -1,0 +1,84 @@
+# Lote 3 do dono — testou o 1.3.10 no celular (28/12, 17h40–20h40 UTC)
+
+Resumo dele: "Todos os jogos eu condenei." "Eu tô buscando realismo em tudo." "Todos os modelos vão ter que passar por aquela melhoria drástica" (o nível é o do caminhão). "No próximo APK tem que vir todas as correções que eu pedi." "Se chama game design: tu bate o olho e sabe o que é e o que fazer."
+
+Fotos e vídeos: `U=/root/.claude/uploads/e54d9133-8537-568e-8e68-c111f8896d63/`. Folhas de quadros dos vídeos: `Q=/tmp/claude-0/s/987691710419/scratchpad/dono-1800/<id>.jpg`. **Abra as do seu jogo antes de começar.**
+Aparelho dele: Samsung topo de linha, com barra de 3 botões. Deveria estar no Ultra.
+Item só vira ✅ com print ou teste automático que prove. Não apague itens: marque.
+
+## 0. Vale para TODOS os jogos
+- [ ] G1 Botão do jogo embaixo dos botões do Android e da barra de cima (`6f61c6b1`, `6e21cc0f`). "Corrigir em tudo que é jogo pra nunca acontecer."
+- [ ] G2 Um botão em cima do outro: Jangada (`c2f00e3f` pular/mergulhar/fechar), Garimpo (`64502cbe` relógio sobre martelo; `cb1b63da` rótulos empilhados), Noites (`b92ef33f` baú sobre relógio). "Erro gravíssimo que não pode acontecer."
+- [ ] G3 Sair pelo botão do meio e voltar: tem que voltar NO JOGO pausado, não no menu.
+- [ ] G4 Áudio engasga, estoura e morre (Jangada, Pink).
+- [ ] G5 Legenda de abertura pequena embaixo, como em filme. Aberturas rodam deitadas se o celular está deitado; nada de "tudo em pé".
+- [ ] G6 Tocar de novo no item selecionado guarda o item (mão vazia).
+- [ ] G7 Tela limpa: aviso pequeno no canto, nunca no meio; ação = ícone que se entende num olhar.
+- [ ] G8 Som de passo por piso: areia, grama, pedra, madeira, água (chapinha e arrasto).
+- [ ] G9 Colisão em tudo: poste, carro, mesa, cadeira, pedra. Nada entra em parede ou chão.
+- [ ] G10 Pedra poligonal, grama de "fotinha", arbusto e flor de bola, palmeira ruim (`8b73262c`, Q `8cb7f7f2`, `a0bd1829`). Encontro de pedra com terra em corte seco (`b4839fa3`, `bae6f542`).
+- [ ] G11 Água: "cada jogo tu faz uma água diferente". Uma água só, que escoa para o baixo e junta lá, some a grama, sem repetição visível. Casco fechado não tem água dentro (barco, submarino, bunker). Referência de comportamento: vídeo `0724f93f` (Q): rastro na areia, onda na praia que molha e volta, fumaça e poeira que reagem.
+- [ ] G12 Menu do hub e dos jogos treme, trava, muda a paleta; o anúncio de baixo achata o menu (`7864742b`, `ee84b4be`, `010d0ae3`).
+- [ ] G13 Capas dos jogos feias (Vôlei: "um pau com uma linha"). Capa = cena real do jogo.
+- [ ] G14 Tirar do ar: Cava & Fala e Caça. Os melhores jogos aparecem primeiro.
+- [ ] G15 Árvore nasce na cara, sombra some no fundo (Garimpo, Q `208e3443`).
+- [ ] G16 Todo sistema é módulo que o Estúdio também usa.
+- [ ] G17 APK de teste com tudo liberado e dinheiro cheio.
+
+## 1. Noites (`b3046384`, `4467f209`, `db65a840`, `3b0d6099`, `4bc9d4c7`, `b92ef33f`)
+- [ ] Ônibus, barracas, comida e bichos da abertura e do jogo mal feitos. Comida com alto detalhe.
+- [ ] Toco e tora não têm a madeira da árvore cortada. Corte da machadada: amassado que afunda onde bate, muda a textura, acumula no ponto; a árvore pende e cai para o lado do corte.
+- [ ] Baú feio; efeito de brilho feio; machado de caixas na mão.
+- [ ] Galho de árvore caída dobra ao encostar no chão, não atravessa.
+## 2. Jangada (`c2f00e3f`, `711bec54`, Q `8cb7f7f2` `a0bd1829` `2b36102d`)
+- [ ] Água passa por cima e por dentro da jangada a toda hora. A água tem que AFUNDAR onde está o casco.
+- [ ] Parede só encaixa no meio; tem que encaixar nas quinas/bordas, com giro. Paredes juntas piscam.
+- [ ] Preso dentro da madeira ao cair na quina. Coisas boiando atravessam o casco: devem bater e desviar.
+- [ ] Tempestade: a jangada inclina inteira, corta a onda; o jogador e a câmera acompanham o chão.
+- [ ] Caranguejo, macaco (tem que ficar na árvore jogando coisa), tubarão que entrou na terra, pinheiro com neve em ilha, "domo" de caverna, palmeiras, pedras em que não se sobe.
+- [ ] Onda na praia sem colisão, transparente.
+- [ ] Ilhas todas iguais e pequenas, sem vontade de explorar. Ele quer: ilhas diferentes, abrigo com código para descobrir, peça de motor, montar barco/helicóptero, planta que só tem em certas ilhas, medo de atravessar (risco real), abrigo submerso seco por dentro.
+- [ ] Pescaria: lançar, fisgar, peixe foge para um lado e o jogador puxa para o outro, não recolher enquanto ele puxa; anzol P/M/G; tolerância por dificuldade.
+## 3. Bloop Pink e Mercadinho (`6e21cc0f` `69ae16f8` `c50aeea5` `3184cad0` `81e4ad8a` `3e7d6507` `bd896396` `11de4b14` `937555bc` `8ba9f97e` `fd3c7ade` `6c9520d2` `d67e76b8` `f2a42392` `9c724f30` `970de2dd` `a2f9fb2c` `619a060e`, Q `e525331a` `876259c3` `dd3d43c2`)
+- [ ] Mercadinho é OUTRO jogo: fora do menu do Pink, cores próprias, nada rosa. Fábrica também com entrada própria.
+- [ ] Vassoura não aparece na mão, sem efeito. Saco de lixo flutua: física, assenta no chão, rola. Pegar 2 (duas mãos). Lixeira feia.
+- [ ] Reformar parede é MANUAL (esfregão, rolo, animação), começa caindo aos pedaços e melhora aos poucos. Tirar o botão que paga e pinta metade.
+- [ ] Buraco na parede com pixel à mostra: relevo de verdade.
+- [ ] Móvel entra na parede ao posicionar. Mostrar no chão a área livre e onde fica o atendente e o cliente.
+- [ ] Travas: gastar tudo sem comprar caixa; sem mercadoria; sem troco (moeda de 0,05 não existe e o troco fica negativo). Nunca pode ficar impossível.
+- [ ] Tela do monitor torta e solta. Loja fechada não fecha a porta. Dia acaba rápido demais.
+- [ ] Casa do dono horrível (cama, porta, corredor, escada). Elevador. Lençol de tecido.
+- [ ] Hall pintado de fundo: usar interior com profundidade (cubemap).
+- [ ] Caminhão de entrega feio; uma caixa por maçã: agrupar. Carregar pilha de caixas. Caixa abre as abas com animação (osso), por dentro sem estampa, um lado abre torto. Botão de descartar.
+- [ ] Café entrou no hortifrúti e não sai: cada móvel aceita seu tipo; dá para tirar. Preços confusos: nome, preço, recomendado.
+- [ ] Produtos piscam/somem na prateleira (Q `dd3d43c2`).
+- [ ] Caixa registradora em 3D: passar o item no leitor, bip; painel não tapa a tela. Cartão velho passa na máquina, Pix mira o QR (minijogos). Preso no caixa; ladrão rouba. Fechar o caixa com cliente não existe.
+- [ ] Ladrão comemora depois de roubar. Gerador com combustível, tomada, interruptor, estoque.
+## 4. Garimpo (`64502cbe` `b4839fa3` `28ac9db5` `7b444512` `ff991de7` `bae6f542` `b97b0b4e` `974d0690` `cb1b63da`, Q `208e3443` `80334123` `26dcfa49` `89e9dc59` `1404bfb0` `0402726f`)
+- [ ] Abertura: não entendeu a história, bolas de luz feias, água branca, barco sem afundar a água.
+- [ ] SEM BOTÃO DE PULAR. Sem corrida ao empurrar o direcional até o fim (trava de corrida).
+- [ ] Cai na água e não sai, não nada, perdeu o save. Água vazia por baixo.
+- [ ] Sem mapa. "Vizinho pediu ajuda" e não acha nem entende. Começo perdido, chuva e incêndio no 1º dia.
+- [ ] Rótulos do comprador empilhados e no meio da tela; carrinho puxado do além; ícone que não corresponde.
+- [ ] Barco, cais, tendinha, barraca com frestas, fogueira: refazer.
+- [ ] Barranco com textura esticada e quadriculada; ladeira quebrada.
+- [ ] Água na mão: não sai do lugar certo (saiu por cima), não junta no buraco, não escorre; sem mira no centro. Balde e carrinho levam mais. Mão com água não pode travar a pá.
+- [ ] "Guardar, dividir": dividir com quem? Explicar pelo desenho.
+- [ ] "O caminhão ficou tão bom que dá pra fazer um Euro Truck."
+## 5. Mundo (`1ba6d137` `b0a65537` `d8834eff` `8b73262c`, Q `e6e6e5eb` `e939faa0`)
+- [ ] Grama BRANCA. Nave de bolas. Pedra poligonal que não quebra. Tronco cortado com outra textura. Textura borrada. Ferramenta de papel.
+- [ ] Quer mundo REDONDO e realista (terreno suave por baixo da grade), como a primeira versão; não cubos.
+- [ ] Miniaturas de item em 3D. Bichos próprios no lugar dos fantasmas. Água que enche, represa e vaza. Mundo plano, semente, pacífico, regras, códigos.
+- [ ] Construir veículos com peças (mesmo kit do Garimpo/Noites). Árvore cai e quebra galho nos blocos.
+- [ ] Servidores como no Minecraft: criar o seu, endereço/código, regras, modos, capa bonita.
+## 6. Vôlei (`010d0ae3`, `91fa3dba`)
+- [ ] Muita coisa na tela: não vê a bola nem onde cai. Avisos gigantes no meio.
+- [ ] Bola passou por cima do teto do ginásio. Câmera de TV não acompanha quem joga atrás.
+- [ ] Toque curto no saque não pode passar a bola: tocar cancela, pouca força erra.
+- [ ] Torcida gritando, placar no ginásio, juiz na cadeira que levanta a mão, bem modelados. Som do tênis ruim. Replay para todos. Gostou: cor que muda do outro lado, câmera de TV.
+## 7. Desastres: ver as duas fotos no lote 2 e `DESASTRES-3.md`.
+## 8. Voo (`6f61c6b1`), Monta & Leva ("muito fácil").
+## 9. Jogo novo: transportadora com caminhões (referência de funções: Truck Simulator Ultimate; prints `5a76a7b6` … `a6abb62c`)
+Empresa própria, frota, garagem com vitrine, pintura e acessórios, lavagem com jato, funcionários, filiais, fretes e leilão, combustível, pedágio, multas, desgaste, oficina, GPS, clima, paradas com comida, comboio online, rádio. Mapa, marcas, interface e modelos PRÓPRIOS (nada de Mercedes, Scania etc.). Usa os caminhões do Garimpo.
+## 10. Estúdio de criação
+Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, veículo, água, bola). "A ideia do jogo é que ele não morra, não dependa só de mim."
