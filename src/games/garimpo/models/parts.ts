@@ -119,7 +119,7 @@ function wheelGeo(b: Mb, r: number, w: number, rim: number, style: RimStyle): vo
   const tire = (x0: number, h: number) => {
     b.use(S.rubber, K.rubber);
     const pr: P2[] = [[ri * 0.96, -h * 0.82], [ri * 1.04, -h * 0.94], [r * 0.78, -h], [r * 0.9, -h * 0.97], [r * 0.955, -h * 0.86], [r * 0.972, -h * 0.5], [r * 0.975, 0], [r * 0.972, h * 0.5], [r * 0.955, h * 0.86], [r * 0.9, h * 0.97], [r * 0.78, h], [ri * 1.04, h * 0.94], [ri * 0.96, h * 0.82]];
-    b.lathe(b.lo ? [pr[0], pr[2], pr[4], pr[8], pr[10], pr[12]] : pr, 'x', x0, 0, 0, b.lo ? 26 : 30);
+    b.lathe(b.lo ? [pr[0], pr[2], pr[4], pr[8], pr[10], pr[12]] : pr, 'x', x0, 0, 0, b.lo ? 32 : 28);
     b.fine(() => {
       const n = style === 'alloy' ? 26 : 20;
       const lw = h * 0.8;
@@ -159,7 +159,7 @@ function wheelGeo(b: Mb, r: number, w: number, rim: number, style: RimStyle): vo
       const a = (i / holes) * Math.PI * 2;
       const y = Math.cos(a) * ri * 0.66;
       const z = Math.sin(a) * ri * 0.66;
-      b.use(S.rubber, 0x101113).at(0, 0, 0, () => b.ball(ri * 0.115, s * (dish + hw * 0.055), ri * 0.665, 0, 10, 0.35, style === 'alloy' ? 1.35 : 1, style === 'alloy' ? 1.7 : 1.1), a, 0, 0);
+      b.use(S.rubber, 0x101113).at(0, 0, 0, () => b.ball(ri * 0.115, s * (dish + hw * 0.055), ri * 0.665, 0, 7, 0.35, style === 'alloy' ? 1.35 : 1, style === 'alloy' ? 1.7 : 1.1), a, 0, 0);
       void y;
       void z;
     }
@@ -605,7 +605,7 @@ export function clod(b: Mb, x: number, y: number, z: number, r: number, sd: numb
     v.set(x + v.x * k, y + v.y * k * 0.78, z + v.z * k);
     w?.(v);
   };
-  b.ball(r, 0, 0, 0, b.lo ? 6 : 8);
+  b.ball(r, 0, 0, 0, b.lo ? 12 : 8);
   b.warp = w;
 }
 /** monte como malha solta (some/cresce pela carga) */

@@ -30,6 +30,21 @@ const barrow = (f: number): THREE.Object3D => {
   G.poseBarrowHeap(b.heap, f);
   return b.root;
 };
+/** rodas na altura de parado (suspensão carregada) */
+const settle = (m: Machine): void => {
+  const v = m.veh!;
+  v.susp.fill(v.spec.rest - v.spec.sag);
+  m.sync(0);
+};
+const trk = (tilt: number, fill: number): THREE.Object3D =>
+  mach('truck', (m: never) => {
+    const x = m as unknown as Machine & { tilt: number; poseBed(): void; poseHeap(): void };
+    settle(x);
+    x.tilt = tilt;
+    x.cargo.vol = x.cargo.cap * fill;
+    x.poseBed();
+    x.poseHeap();
+  });
 type Any = Record<string, never> & { [k: string]: unknown };
 const exc = (b: number, a: number, c: number, fill = 0, swing = 0): THREE.Object3D =>
   mach('excavator', (m: never) => {
@@ -40,7 +55,9 @@ const exc = (b: number, a: number, c: number, fill = 0, swing = 0): THREE.Object
   });
 const M: Record<string, () => THREE.Object3D> = {
   'g-picape': () => grp(G.buildPickup()),
-  'g-caminhao': () => grp(G.buildTruck()),
+  'g-caminhao': () => trk(0, 0),
+  'g-caminhao-cheio': () => trk(0, 1),
+  'g-caminhao-despeja': () => trk(0.8, 0.3),
   'g-trator': () => grp(G.buildDozer()),
   'g-escavadeira': () => exc(0.35, 1.35, 0.9),
   'g-escavadeira-cava': () => exc(0.02, 1.25, 0.75, 0.4),
@@ -72,6 +89,7 @@ type View = [number, number, number, number?, number?, number?];
 const VIEWS: Record<string, View[]> = {
   '': [[0.7, 0.3, 1], [2.5, 0.35, 1], [-0.9, 0.18, 1], [0.35, 0.12, 0.5, 0, 0.1, 0.5]],
   'g-escavadeira': [[0.75, 0.22, 0.8], [-0.95, 0.3, 0.8], [2.6, 0.3, 0.62, 0, 0, -0.5], [1.45, 0.06, 0.8], [0.95, 0.12, 0.3, 0.45, 0.1, -0.35], [0.5, 0.2, 0.3, 0, -0.5, 0.75], [2.2, 0.25, 0.3, 0, -0.5, 0.75], [-1.3, 0.25, 0.34, -0.4, -0.4, -0.5], [1.2, 0.02, 0.32, 0.5, -0.75, -0.4]],
+  'g-caminhao': [[0.7, 0.2, 0.85], [-0.6, 0.12, 0.85], [2.5, 0.3, 0.85], [1.57, 0.04, 0.85], [0.75, 0.15, 0.36, 0.2, 0, 0.6], [0.1, 0.1, 0.4, 0, -0.1, 0.8], [-1.9, 0.35, 0.45, -0.4, -0.1, 0.05], [2.9, 0.15, 0.4, 0, -0.3, -0.8], [1.25, 0.12, 0.3, 0.4, 0.3, 0.45]],
   'g-carrinho': [[0.75, 0.42, 0.85], [2.7, 0.5, 0.85], [1.57, 0.04, 0.8], [0.6, 0.12, 0.4, 0, -0.5, 0.75], [Math.PI, 0.75, 0.75], [2.2, -0.12, 0.7]],
 };
 const viewsOf = (id: string): View[] => VIEWS[id] ?? VIEWS[Object.keys(VIEWS).find((k) => k && id.startsWith(k)) ?? ''];
@@ -129,4 +147,11 @@ const show = (id: string, yaw = 0.7, pitch = 0.32, w = 640, h = 400, v?: View, l
   r.render(sc, cam);
   return out;
 };
-(window as never as { __m: unknown }).__m = { ids: Object.keys(M), show, views: viewsOf };
+(window as never as { __m: unknown }).__m = { ids: Object.keys(M), show, views: viewsOf, parts: () => {
+  const a: string[] = [];
+  last!.o.traverse((c) => {
+    const m = c as THREE.InstancedMesh;
+    if (m.isMesh) a.push(`${Math.round((m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3)}${m.isInstancedMesh ? '×' + m.count : ''}`);
+  });
+  return a.join(' ');
+} };

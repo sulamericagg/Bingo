@@ -24,7 +24,7 @@ try {
     for (const v of vs) {
       const r = await p.evaluate(([id, v, lo]) => { try { const i = window.__m.show(id, undefined, undefined, 640, 400, v ?? undefined, lo); return { ...i, url: document.querySelector('canvas').toDataURL('image/jpeg', 0.92) }; } catch (e) { return { err: String(e.stack || e) }; } }, [id, v, lo]);
       if (r.err) { console.log(id, r.err); break; }
-      if (v === vs[0]) console.log(id, 'tris', r.tris, 'calls', r.calls, r.size.map((v) => v.toFixed(2)).join('x'));
+      if (v === vs[0]) console.log(id, 'tris', r.tris, 'calls', r.calls, r.size.map((v) => v.toFixed(2)).join('x'), process.env.PARTES ? await p.evaluate(() => window.__m.parts()) : '');
       im.push([id + ' · ' + Math.round(r.tris / 100) / 10 + 'k', r.url]);
     }
   }

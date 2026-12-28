@@ -4,9 +4,9 @@
  *  adesivos (logo, zebrado, placa), sujeira de terra nas partes baixas e LOD (kit.setLod).
  * ============================================================ */
 import * as THREE from 'three';
-import { Kit, lod, MAT, stretch } from './kit';
+import { Kit, lod, stretch } from './kit';
 import { buildBarrow, BW, poseBarrowHeap } from './models/barrow';
-import { C, Ram } from './models/parts';
+import { C, Ram, wheelMesh } from './models/parts';
 import { natureTexture, type TerrainLayer } from '../../3d/nature';
 
 const SLAB_MAT = new Map<string, THREE.MeshLambertMaterial>();
@@ -45,48 +45,11 @@ export function texSlab(w: number, h: number, d: number, layer: TerrainLayer, ti
   return mesh;
 }
 
-export { stretch, C, Ram, buildBarrow, BW, poseBarrowHeap };
+export { stretch, C, Ram, wheelMesh, buildBarrow, BW, poseBarrowHeap };
+export { buildTruck, poseTruckHeap, TRUCK, type TeleRam } from './models/truck';
 export { buildExcavator, EXC, linkBucket, type ExcavatorParts } from './models/excavator';
 
 
-/* ------------------------------ rodas ------------------------------ */
-/** pneu de borracha com ombro redondo, cravos em V, aro brilhante com parafusos */
-export function wheelMesh(r: number, w: number, rim = C.steel): THREE.Group {
-  const k = new Kit();
-  // perfil do pneu (torneado no eixo y, depois deitado)
-  const pts: THREE.Vector2[] = [];
-  const hw = w / 2;
-  const n = lod() ? 4 : 7;
-  pts.push(new THREE.Vector2(r * 0.6, -hw));
-  for (let i = 0; i <= n; i++) {
-    const a = -Math.PI / 2 + (i / n) * Math.PI;
-    pts.push(new THREE.Vector2(r - 0.12 * r + Math.cos(a) * 0.12 * r, Math.sin(a) * hw));
-  }
-  pts.push(new THREE.Vector2(r * 0.6, hw));
-  k.add(new THREE.LatheGeometry(pts, lod() ? 12 : 22), C.rubber, 0, 0, 0, 0, 0, Math.PI / 2);
-  k.fine((kk) => {
-    const lugs = 14;
-    for (let i = 0; i < lugs; i++) {
-      const a = (i / lugs) * Math.PI * 2;
-      const cy = Math.cos(a) * r * 0.99;
-      const cz = Math.sin(a) * r * 0.99;
-      kk.box(w * 0.42, r * 0.09, r * 0.2, C.rubber, w * 0.22, cy, cz, a, 0.5, 0);
-      kk.box(w * 0.42, r * 0.09, r * 0.2, C.rubber, -w * 0.22, cy, cz, a, -0.5, 0);
-    }
-  });
-  k.use('shiny');
-  k.cylX(r * 0.58, w * 0.9, rim, 0, 0, 0, 16);
-  k.use('paint');
-  k.cylX(r * 0.3, w * 1.02, C.steelD, 0, 0, 0, 10);
-  k.fine((kk) => {
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      kk.use('shiny').cylX(r * 0.04, w * 1.06, C.chrome, 0, Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2, 6);
-    }
-    kk.use('paint');
-  });
-  return k.build();
-}
 
 /** cabine com colunas, vidros e teto (frente em +z) */
 function cab(k: Kit, w: number, h: number, d: number, x: number, y: number, z: number, color: number, slope = 0.12): void {
@@ -169,86 +132,6 @@ export function buildPickup(color = C.teal): { body: THREE.Group } {
   k.decal('logoDark', 0.9, 0.45, 0.945, 0.12, 0.05, Math.PI / 2);
   k.decal('logoDark', 0.9, 0.45, -0.945, 0.12, 0.05, -Math.PI / 2);
   return { body: k.build() };
-}
-
-/* --------------------------- caminhão basculante 6x4 --------------------------- */
-export function buildTruck(color = C.orange): { body: THREE.Group; bed: THREE.Group; heap: THREE.Mesh; ram: Ram } {
-  const k = new Kit({ y: -0.2, k: 0.6 });
-  k.rbox(1.1, 0.32, 7.6, 0.04, C.dark, 0, -0.2, -0.3); // longarinas
-  k.fine((kk) => {
-    for (let i = 0; i < 5; i++) kk.box(1.0, 0.18, 0.12, C.dark, 0, -0.2, -3.6 + i * 1.6);
-  });
-  // cabine avançada
-  k.rbox(2.42, 0.95, 1.75, 0.14, color, 0, 0.62, 2.78);
-  cab(k, 2.36, 0.85, 1.6, 0, 1.52, 2.76, color, 0.08);
-  k.rbox(2.2, 0.22, 0.42, 0.08, color, 0, 2.08, 3.15); // pala
-  k.rbox(2.5, 0.42, 0.34, 0.08, C.black, 0, 0.12, 3.68);
-  k.decal('hazard', 2.3, 0.22, 0, 0.12, 3.86);
-  k.decal('grille', 1.7, 0.6, 0, 0.66, 3.66);
-  lamp(k, 0.95, 0.42, 3.66, 0.34, 0.18);
-  lamp(k, -0.95, 0.42, 3.66, 0.34, 0.18);
-  k.fine((kk) => {
-    // giroflex no teto
-    kk.use('glow').cyl(0.1, 0.1, 0.14, C.amber, 0.7, 2.06, 2.5, 8);
-    kk.cyl(0.1, 0.1, 0.14, C.amber, -0.7, 2.06, 2.5, 8);
-    kk.use('paint');
-    // degraus e alças
-    for (const s of [1, -1]) {
-      kk.box(0.4, 0.04, 0.32, C.steelD, s * 1.15, -0.05, 2.45);
-      kk.box(0.4, 0.04, 0.32, C.steelD, s * 1.15, 0.3, 2.45);
-      kk.use('shiny').cyl(0.025, 0.025, 0.9, C.chrome, s * 1.23, 1.3, 2.0).use('paint');
-    }
-  });
-  mirror(k, 1.42, 1.55, 3.3, 1.3);
-  mirror(k, -1.42, 1.55, 3.3, 1.3);
-  for (const s of [1, -1]) {
-    k.rbox(0.42, 0.42, 1.15, 0.12, C.black, s * 1.12, 0.12, 2.6); // para-lama dianteiro
-    k.rbox(0.42, 0.14, 2.7, 0.05, C.black, s * 1.12, 0.32, -2.05); // para-lama traseiro
-    k.decal('logoDark', 1.05, 0.52, s * 1.215, 0.68, 2.78, s * Math.PI / 2);
-  }
-  // tanque cromado, caixa de bateria
-  k.use('shiny').cylX(0.3, 1.0, C.chrome, 0, 0, 0).use('paint');
-  k.use('shiny').add(new THREE.CylinderGeometry(0.3, 0.3, 1.0, lod() ? 8 : 16), C.chrome, 0.95, 0.12, 1.25, Math.PI / 2, 0, 0).use('paint');
-  k.rbox(0.55, 0.5, 0.7, 0.05, C.dark, -0.95, 0.12, 1.25);
-  // escapamento vertical
-  k.use('shiny').cyl(0.08, 0.08, 1.9, C.chrome, -1.05, 1.5, 1.9).use('paint');
-  k.cyl(0.1, 0.1, 0.12, C.dark, -1.05, 2.48, 1.9);
-  k.rbox(1.0, 0.24, 0.2, 0.05, C.black, 0, 0.18, -4.05);
-  lamp(k, 0.7, 0.2, -4.16, 0.22, 0.14, C.redL);
-  lamp(k, -0.7, 0.2, -4.16, 0.22, 0.14, C.redL);
-  const body = k.build();
-  // caçamba (gira no pino traseiro)
-  const bk = new Kit({ y: 0.4, k: 0.65 });
-  const L = 3.6;
-  bk.rbox(2.35, 0.12, L, 0.04, C.yellowD, 0, 0.06, L / 2);
-  bk.rbox(0.1, 1.0, L, 0.03, color, 1.12, 0.56, L / 2);
-  bk.rbox(0.1, 1.0, L, 0.03, color, -1.12, 0.56, L / 2);
-  bk.rbox(2.35, 1.25, 0.12, 0.04, color, 0, 0.66, L - 0.05);
-  bk.rbox(2.35, 0.1, 0.65, 0.04, color, 0, 1.27, L + 0.27, 0.12);
-  bk.rbox(2.2, 0.9, 0.1, 0.04, C.yellowD, 0, 0.5, 0.0);
-  for (let i = 0; i < 5; i++) {
-    bk.rbox(0.07, 1.0, 0.12, 0.03, C.yellowD, 1.19, 0.55, 0.35 + i * 0.75);
-    bk.rbox(0.07, 1.0, 0.12, 0.03, C.yellowD, -1.19, 0.55, 0.35 + i * 0.75);
-  }
-  bk.rbox(2.4, 0.1, 0.1, 0.03, C.yellowD, 0, 1.06, L / 2 - 1.8 + 0.05);
-  bk.decal('hazard', 2.1, 0.2, 0, 0.35, -0.06, Math.PI);
-  bk.decal('stripe', L - 0.4, 0.07, 1.075, 0.78, L / 2, -Math.PI / 2);
-  bk.decal('stripe', L - 0.4, 0.07, -1.075, 0.78, L / 2, Math.PI / 2);
-  bk.decal('num1', 0.55, 0.55, 1.245, 0.55, L / 2 + 1.0, Math.PI / 2);
-  bk.decal('num1', 0.55, 0.55, -1.245, 0.55, L / 2 + 1.0, -Math.PI / 2);
-  const bed = new THREE.Group();
-  bed.add(bk.build());
-  bed.position.set(0, 0.42, -3.9);
-  const hk = new Kit();
-  hk.ball(1, C.dirt, 0, 0.32, 0, 1.05, 0.38, 1.7, 1);
-  const heap = new THREE.Mesh(hk.geometry(), MAT.paint);
-  heap.position.set(0, 0.12, L / 2);
-  heap.visible = false;
-  bed.add(heap);
-  body.add(bed);
-  const ram = new Ram(0.13, 1.0, C.steelD);
-  body.add(ram);
-  return { body, bed, heap, ram };
 }
 
 /* --------------------------- esteira --------------------------- */

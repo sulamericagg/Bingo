@@ -46,6 +46,7 @@ export interface HullOpts {
   seal?: number;
 }
 
+const mixN = (a: number, c: number, k: number) => a + (c - a) * k;
 const area = (p: P2[]): number => {
   let a = 0;
   for (let i = 0; i < p.length; i++) {
@@ -146,7 +147,12 @@ export function hull(b: Mb, o: HullOpts): void {
       }
     }
     // miolo da tira
-    const flat = (x0: number, x1: number, P: P2[], s: number) => {
+    const flat = (xa: number, xb: number, P: P2[], s: number) => {
+      // lataria deformada (warp): divide na largura para a curva aparecer
+      const nx = b.warp ? Math.max(1, Math.round(((xb - xa) / (2 * hw)) * (b.lo ? 3 : 10))) : 1;
+      for (let k = 0; k < nx; k++) strip(mixN(xa, xb, k / nx), mixN(xa, xb, (k + 1) / nx), P, s);
+    };
+    const strip = (x0: number, x1: number, P: P2[], s: number) => {
       const v = (x: number, k: number, m: P2) => b.vert(x, P[k][1], P[k][0], 0, m[1] * s, m[0] * s);
       const a0 = v(x0, i, n0);
       const a1 = v(x1, i, n0);

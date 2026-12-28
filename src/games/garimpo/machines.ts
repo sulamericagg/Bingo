@@ -4,7 +4,8 @@
  *  Toda terra carrega ouro (g): cargas são {vol m³, gold g}.
  * ============================================================ */
 import * as THREE from 'three';
-import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, linkBucket, poseBarrowHeap, wheelMesh, type ExcavatorParts, type Ram, type WorkerParts } from './models';
+import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, linkBucket, poseBarrowHeap, poseTruckHeap, TRUCK, wheelMesh, type ExcavatorParts, type Ram, type TeleRam, type WorkerParts } from './models';
+import type { RimStyle } from './models/parts';
 import { CELL, MAT_GRASS, type BladeState } from './terrain';
 import { Vehicle, type VehSpec, type WheelDef } from './vehicle';
 import type { World } from './world';
@@ -153,13 +154,17 @@ export abstract class Machine {
 abstract class Wheeled extends Machine {
   protected wheels: THREE.Object3D[] = [];
   protected body!: THREE.Object3D;
-  protected setup(spec: VehSpec, body: THREE.Object3D, rim?: number): void {
+  /** visual da roda i (largura, aro, afastamento lateral) — a física usa só o spec */
+  protected look: ((i: number) => { w: number; x?: number; rim?: number; style?: RimStyle }) | null = null;
+  protected setup(spec: VehSpec, body: THREE.Object3D): void {
     this.veh = new Vehicle(spec);
     this.body = body;
     this.group.add(body);
     if (!spec.tracked)
       for (const w of spec.wheels) {
-        const m = wheelMesh(w.r, 0.42, rim);
+        const l = this.look?.(this.wheels.length);
+        const m = wheelMesh(w.r, l?.w ?? 0.42, l?.rim, l?.style);
+        m.userData.x = l?.x ? Math.sign(w.x) * l.x : w.x;
         this.wheels.push(m);
         this.group.add(m);
       }
@@ -174,7 +179,7 @@ abstract class Wheeled extends Machine {
     for (let i = 0; i < this.wheels.length; i++) {
       const w = W[i];
       const m = this.wheels[i];
-      m.position.set(w.x, w.y - v.susp[i], w.z);
+      m.position.set(m.userData.x as number, w.y - v.susp[i], w.z);
       m.rotation.set(v.spin[i], -v.input.steer * v.spec.steerMax * w.steer, 0, 'YXZ');
     }
   }
@@ -293,7 +298,8 @@ export class Truck extends Wheeled {
   readonly kind = 'truck';
   private bed: THREE.Group;
   private heap: THREE.Mesh;
-  private ram: Ram;
+  private gate: THREE.Object3D;
+  private ram: TeleRam;
   tilt = 0;
   /** caçamba subindo (botão alterna) */
   raise = false;
@@ -301,6 +307,7 @@ export class Truck extends Wheeled {
     super();
     const t = buildTruck();
     const r = 0.56;
+    this.look = (i) => (i < 2 ? { ...TRUCK.front, rim: 0xd9d4c6, style: 'truck' } : { ...TRUCK.rear, rim: 0xd9d4c6, style: 'dual' });
     this.setup(
       {
         mass: 9500,
@@ -330,6 +337,7 @@ export class Truck extends Wheeled {
       t.body,
     );
     this.bed = t.bed;
+    this.gate = t.gate;
     this.heap = t.heap;
     this.ram = t.ram;
     this.cargo.cap = 8;
@@ -382,15 +390,14 @@ export class Truck extends Wheeled {
   private poseBed(): void {
     this.bed.rotation.x = -this.tilt;
     this.bed.updateMatrix();
-    _v3.set(0, 0.05, 2.0).applyMatrix4(this.bed.matrix);
-    this.ram.set(0, 0.0, -1.6, _v3.x, _v3.y, _v3.z);
+    // a tampa pende na vertical enquanto a caçamba sobe
+    this.gate.rotation.x = this.tilt;
+    _v3.set(0, TRUCK.ramB[0], TRUCK.ramB[1]).applyMatrix4(this.bed.matrix);
+    this.ram.set(0, TRUCK.ramA[0], TRUCK.ramA[1], _v3.x, _v3.y, _v3.z);
   }
   /** monte na caçamba: já aparece com uma caçambada (cresce em raiz: 1 de 9 já se vê) */
   private poseHeap(): void {
-    const f = Math.min(1.08, this.fill);
-    this.heap.visible = f > 0.004;
-    const k = Math.sqrt(f);
-    this.heap.scale.set(0.55 + 0.45 * k, 0.4 + 0.72 * k, 0.45 + 0.55 * k);
+    poseTruckHeap(this.heap, this.fill);
   }
   netExtra(): number[] {
     return [Math.round(this.tilt * 100) / 100];

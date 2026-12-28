@@ -18,7 +18,7 @@ import { lod } from '../kit';
 /** [rugosidade, metal, desgaste, barro] */
 export type Surf = readonly [number, number, number, number];
 export const S = {
-  paint: [0.34, 0, 0.05, 0],
+  paint: [0.29, 0, 0.05, 0],
   paintMatte: [0.55, 0, 0.12, 0],
   steel: [0.42, 0.85, 0.1, 0],
   iron: [0.62, 0.55, 0.22, 0],
@@ -126,9 +126,9 @@ function skyEnv(): THREE.Texture {
   }
   // linha da mata
   for (let i = 0; i < 170; i++) {
-    const h = 5 + rnd() * 13;
+    const h = 2 + rnd() * 6;
     const px = (i / 170) * 512;
-    x.fillStyle = rnd() < 0.5 ? '#33502c' : '#27401f';
+    x.fillStyle = rnd() < 0.5 ? '#6d7a5e' : '#58664c';
     x.beginPath();
     x.ellipse(px, 129, 4 + rnd() * 4, h, 0, 0, Math.PI * 2);
     x.fill();
