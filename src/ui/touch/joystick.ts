@@ -5,6 +5,8 @@
  */
 import { tap } from '../../core/haptics';
 import { edges, ensureTouchCss } from './css';
+import { padStick, vin } from '../input/state';
+import { ergo } from './ergo';
 import { controls, JOY_MUL, onControlsChange } from './settings';
 import { Spring2 } from './spring';
 import { surfaceOf, type TouchClaimer } from './surface';
@@ -54,7 +56,7 @@ export function joyRadius(): number {
   // px CSS por mm ≈ 96/25.4 em telas de celular Android (densidade normalizada pelo WebView)
   const mm = 96 / 25.4;
   const base = Math.max(46, Math.min(84, Math.max(11 * mm, short * 0.12)));
-  return base * JOY_MUL[controls.joySize];
+  return base * JOY_MUL[controls.joySize] * ergo().scale;
 }
 
 export class Joystick implements TouchClaimer {
@@ -188,7 +190,8 @@ export class Joystick implements TouchClaimer {
     this.ky = dy * cl;
     // radial: zona morta e curva sobre a magnitude, direção preservada
     const n = Math.min(1, dd / R);
-    const dz = this.o.deadZone;
+    // crianças pequenas: zona morta um pouco maior (dedo treme mais) — ./ergo.ts
+    const dz = Math.max(this.o.deadZone, ergo().deadZone);
     let m = n <= dz ? 0 : (n - dz) / (1 - dz);
     m = (1 - this.o.expo) * m + this.o.expo * m * m * m;
     this.tx = dd > 0 ? (dx / dd) * m : 0;
@@ -225,22 +228,64 @@ export class Joystick implements TouchClaimer {
     this.raf = requestAnimationFrame(tick);
   };
   private lastVis = 0;
+  /** o analógico do controle está mandando (ninguém toca na tela) */
+  private padOn = false;
+  /**
+   * Controle (Gamepad API): sem dedo na tela, o analógico do controle vira o alvo do joystick —
+   * esquerdo para joysticks do lado esquerdo, direito para os do lado direito (braço da escavadeira etc.).
+   * Só vale com o jogo "valendo" (src/ui/input/state.ts `vin.play`).
+   */
+  private padIn(): void {
+    if (!this.enabled) return;
+    const right = this.o.side === 'right';
+    const now = performance.now();
+    if (right) {
+      // joystick direito condicional (zona própria): só "pega" o analógico quando a zona dele está valendo
+      if (this.o.zone) {
+        const r = this.surface.getBoundingClientRect();
+        if (!this.o.zone(r.width * 0.78, r.height * 0.72, r)) return;
+      }
+      vin.rightJoyAt = now;
+    } else vin.joyReadAt = now;
+    if (this.pid >= 0) return;
+    const p = padStick(right ? 'right' : 'left');
+    if (p && (p.x !== 0 || p.y !== 0)) {
+      const m = Math.min(1, Math.hypot(p.x, p.y));
+      const c = ((1 - this.o.expo) * m + this.o.expo * m * m * m) / m;
+      this.tx = p.x * c;
+      this.ty = p.y * c;
+      this.padOn = true;
+    } else if (this.padOn) {
+      this.padOn = false;
+      this.tx = this.ty = 0;
+    }
+  }
   /** saída suavizada (avança a mola até o instante atual — pode chamar quantas vezes quiser) */
   read(): JoyState {
+    this.padIn();
     const now = performance.now();
     const dt = (now - this.last) / 1000;
     this.last = now;
     this.out.step(this.tx, this.ty, dt);
     const x = this.out.x,
       y = this.out.y;
-    return { x, y, mag: Math.min(1, Math.hypot(x, y)), active: this.pid >= 0 };
+    if (this.o.side !== 'right' && this.enabled) {
+      vin.jx = x;
+      vin.jy = y;
+    }
+    return { x, y, mag: Math.min(1, Math.hypot(x, y)), active: this.pid >= 0 || this.padOn };
   }
   /** saída crua (sem mola) — para quem já suaviza por conta própria */
   raw(): JoyState {
-    return { x: this.tx, y: this.ty, mag: Math.min(1, Math.hypot(this.tx, this.ty)), active: this.pid >= 0 };
+    this.padIn();
+    if (this.o.side !== 'right' && this.enabled) {
+      vin.jx = this.tx;
+      vin.jy = this.ty;
+    }
+    return { x: this.tx, y: this.ty, mag: Math.min(1, Math.hypot(this.tx, this.ty)), active: this.pid >= 0 || this.padOn };
   }
   get active(): boolean {
-    return this.pid >= 0;
+    return this.pid >= 0 || this.padOn;
   }
   /** recalcula tamanho e posição de descanso (o HUD do jogo mudou) */
   refresh(): void {
@@ -255,6 +300,7 @@ export class Joystick implements TouchClaimer {
   /** solta o dedo e zera a saída na hora */
   reset(): void {
     this.pid = -1;
+    this.padOn = false;
     this.tx = this.ty = this.kx = this.ky = 0;
     this.out.reset();
     this.vis.reset();

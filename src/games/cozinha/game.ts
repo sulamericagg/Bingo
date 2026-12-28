@@ -17,7 +17,8 @@ import type { PeerState } from '../../services/presence-api';
 import { openEmoteWheel, closeEmoteWheel } from '../../social/emotes';
 import { icon } from '../../ui/icons';
 import { clearNotify, notify, objective, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
-import { createJoystick, isSolo, setSolo } from '../../ui/touch';
+import { createJoystick, isSolo } from '../../ui/touch';
+import { ajudantesControl, ajudantesCount, setAjudantes } from '../../ui/ajudantes';
 import { charSprite, drawPetIcon } from './art';
 import { Brain, CMDS, type Cmd } from './bots';
 import { HIRE_COST, MAX_CREW, PACKS, RECIPES, ROLES, UPGRADES, dayParams, roleDesc, roleName, specialName, themeName, type Role, type Special, type Theme } from './data';
@@ -72,10 +73,21 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     sv.staff = ['cook']; // primeiro ajudante é grátis
     persistCz();
   }
-  const SOLO = () => isSolo('cozinha');
+  // Ajudantes (src/ui/ajudantes.ts): o jogador escolhe quantos robôs ajudam; padrão 0 (desligado)
+  const AJU = () => ajudantesCount('cozinha', MAX_CREW - 1);
+  const SOLO = () => AJU() === 0;
+  try {
+    if (!localStorage.getItem('bw-aju-mig-cozinha')) {
+      localStorage.setItem('bw-aju-mig-cozinha', '1');
+      // quem já jogava com a equipe continua com ela; jogador novo começa sem ajudantes
+      const played = sv.days > 0 || Object.keys(sv.lvStars ?? {}).length > 0;
+      if (played && !sv.solo && !isSolo('cozinha')) setAjudantes('cozinha', MAX_CREW - 1);
+    }
+  } catch {
+    /* sem storage: fica no padrão (0) */
+  }
   if (sv.solo) {
-    setSolo('cozinha', true); // migra a opção antiga
-    sv.solo = false;
+    sv.solo = false; // opção antiga: virou "Ajudantes: 0"
     persistCz();
   }
   const gov = new QualityGovernor({ emit: false, persist: false });
@@ -132,8 +144,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     if (SOLO()) return 0;
     if (!lv) return -1; // modo sem fim: equipe contratada
     if (lv.tutorial) return 0;
-    if (lv.n === 0) return 1;
-    return HELPER_AT.filter((a) => lv.n >= a).length;
+    if (lv.n === 0) return Math.min(1, AJU());
+    return Math.min(AJU(), HELPER_AT.filter((a) => lv.n >= a).length);
   };
   const endlessOpen = () => (sv.lvStars[ENDLESS_AT] ?? 0) > 0 || sv.days > 2;
   function map(): void {
@@ -187,7 +199,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       ],
       onBack: () => quit(),
       settings: (p) => {
-        p.toggle({ icon: czIcon('robot', 30), label: t('cozinha.soloS', 'Sem ajudantes'), say: t('cozinha.solo', 'Jogar sozinho (sem ajudantes)'), value: SOLO(), onChange: (v) => setSolo('cozinha', v) });
+        p.custom(ajudantesControl('cozinha', { max: MAX_CREW - 1, sub: t('cozinha.ajuSub', 'robôs que cozinham com você') }));
         p.cards([{ icon: czIcon('hat', 40), label: t('cozinha.tutorial', 'Treino'), color: '#ffe6a8', onTap: () => playLevel(level(1)) }], { size: 'small', cols: 1 });
       },
       build: (p) => {
@@ -266,7 +278,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     const humans = net.online ? net.humans.length : 0;
     const out: Role[] = [];
     sv.staff.forEach((r, i) => {
-      if (onShift[i] && out.length + 1 + humans < MAX_CREW) out.push(r);
+      if (onShift[i] && out.length < AJU() && out.length + 1 + humans < MAX_CREW) out.push(r);
     });
     return out;
   }
