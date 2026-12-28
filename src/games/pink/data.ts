@@ -220,7 +220,7 @@ export type StaffKind = 'cleaner' | 'cashier' | 'stocker' | 'guard' | 'finance' 
 export const STAFF: Record<StaffKind, { kind: StaffKind; name: string; lvl: number; hire: number; wage: number; color: string; robot?: boolean; icon: string; help?: string }> = {
   cleaner: { kind: 'cleaner', get name() { return t('pink.st.cleaner', 'Faxineira'); }, lvl: 2, hire: 150, wage: 40, color: '#7fd1c7', icon: 'mop' },
   cashier: { kind: 'cashier', get name() { return t('pink.st.cashier', 'Caixa'); }, lvl: 3, hire: 200, wage: 60, color: '#ff8cc0', icon: 'register' },
-  guard: { kind: 'guard', get name() { return t('pink.st.guard', 'Segurança'); }, get help() { return t('pink.st.guardH', 'Barra ladrões e assustam assaltantes (às vezes se distrai)'); }, lvl: 3, hire: 260, wage: 70, color: '#2c3e6a', icon: 'guard' },
+  guard: { kind: 'guard', get name() { return t('pink.st.guard', 'Segurança'); }, get help() { return t('pink.st.guardH', 'Barra ladrões e assusta assaltantes (às vezes se distrai)'); }, lvl: 3, hire: 260, wage: 70, color: '#2c3e6a', icon: 'guard' },
   finance: { kind: 'finance', get name() { return t('pink.st.finance', 'Financeiro'); }, get help() { return t('pink.st.financeH', 'Fica no escritório e dá alertas e dicas'); }, lvl: 6, hire: 420, wage: 110, color: '#7fd1a0', icon: 'office' },
   stockMgr: { kind: 'stockMgr', get name() { return t('pink.st.stockMgr', 'Gestor de estoque'); }, get help() { return t('pink.st.stockMgrH', 'Pede o que está acabando e leva caixas para os fundos'); }, lvl: 9, hire: 520, wage: 120, color: '#ffb27a', icon: 'pallet' },
   stocker: { kind: 'stocker', get name() { return t('pink.st.stocker', 'Repositora'); }, lvl: 7, hire: 260, wage: 70, color: '#b48cff', icon: 'box' },

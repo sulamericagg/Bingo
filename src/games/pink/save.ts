@@ -5,7 +5,7 @@ import type { FurnKind, Goal, StaffKind } from './data';
 import { RENOV0, type Renov } from './store3d';
 import { migrateGrow } from './grow';
 import { rico } from '../../core/teste';
-import { startFloat, type Drawer } from './money';
+import { fixDrawer, startFloat, type Drawer } from './money';
 import { HOME0, type HomeSave } from './home';
 import { REV0, type RevState } from './reviews';
 
@@ -151,7 +151,7 @@ export function getShop(i: number, m: 'shop' | 'grocery' = 'shop'): ShopSave | n
     migrateGrow(r);
     d.renov = { ...RENOV0, ...r };
     d.coupons ??= 0;
-    d.till ??= startFloat();
+    d.till = fixDrawer(d.till ?? startFloat());
     d.sec ??= 0;
     d.bags ??= [];
     d.home = { ...HOME0, ...(d.home ?? {}) };
