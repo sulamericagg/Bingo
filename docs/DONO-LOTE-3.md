@@ -158,3 +158,6 @@ Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, ve�
 - [ ] **Tubo**: pouco fluido, rachaduras à vista na roda que gira, difícil de entender. Refazer: malha sem fresta, giro com inércia, regra que se entende em 5 segundos, bem modelado.
 
 - [ ] **Tamanho dos botões em TODOS os jogos** (21h30, com a foto do Noites): pequenos e nas bordas, pela medida dos vídeos dele. Régua em `src/ui/touch/ergo.ts` (HUD_DRAW); `scripts/qa/toque.mjs` reprova quem passar.
+- [ ] **Todos os animais de todos os jogos** com a modelagem nova (tubarão, kraken, peixes de pescaria, vaca, coelho, tudo). Uma base de ossos por tipo, com níveis de detalhe.
+- [ ] **Mundo: comida ao alcance.** O coelho fugia para sempre; tem que dar para pegar. Animais mansos, arbusto com frutinhas e pesca perto do início.
+- **Ritmo** (22h20): todas as frentes ligadas até o fim do limite de uso; cada parte pronta entra logo na principal e no APK.
