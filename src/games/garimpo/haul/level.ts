@@ -231,7 +231,7 @@ export class Highway {
     this.hud.className = 'hw-hud';
     ensureHudDefs();
     this.hud.classList.add('h3-root');
-    const pin: Record<string, H3Icon> = { station: 'fuel', rest: 'bed', town: 'home', dest: 'flag' };
+    const pin: Record<string, H3Icon> = { station: 'fuel', rest: 'rest', town: 'home', dest: 'flag' };
     this.hud.innerHTML = `
       <div class="hw-tr">${btn('sm hw-radio', 'radio', t('gb.haul.radio', 'Rádio'))}${btn('sm hw-cam', 'camera', t('gb.haul.cam', 'Trocar câmera'))}${btn('sm hw-pause', 'pause', t('gb.paused', 'Pausa'))}</div>
       <div class="hw-prog"><div class="hw-road"><i class="hw-done"></i>${this.road.stops
@@ -293,7 +293,7 @@ export class Highway {
         },
       }),
     );
-    this.wheel = new SteerWheel(this.hud, { zone: (x, y, r) => x < r.width * 0.42 && y > r.height * 0.3, lift: () => this.lift() });
+    this.wheel = new SteerWheel(host.root, { zone: (x, y, r) => x < r.width * 0.42 && y > r.height * 0.3, lift: () => this.lift() });
     window.addEventListener('resize', this.layout);
     this.layout();
     window.addEventListener('keydown', this.kd);
@@ -1011,6 +1011,7 @@ export class Highway {
       this.wasFp = fp;
       cp.show(fp, this.host.color);
       this.hud.classList.toggle('cab', fp);
+      this.host.root.classList.toggle('hw-cab', fp);
     }
     const g = Math.max(-1, rig.gear);
     if (g !== this.lastGear) {
@@ -1115,6 +1116,8 @@ export class Highway {
     for (const b of this.btns) b.destroy();
     this.wheel.destroy();
     window.removeEventListener('resize', this.layout);
+    this.host.root.classList.remove('hw-cab');
+    this.host.root.style.removeProperty('--hw-lift');
     this.hud.remove();
     for (const c of this.chunks.values()) this.drop(c);
     this.chunks.clear();

@@ -96,7 +96,7 @@ const FLAT = {
 };
 /** desenhos com volume do kit (src/ui/hud3d) no lugar dos chapados, com o mesmo nome */
 const VOL: Partial<Record<keyof typeof FLAT, H3Icon>> = {
-  food: 'food', water: 'bottle', energy: 'energy', stamina: 'bolt', fuel: 'fuel', jerry: 'jerry', bag: 'bag', weight: 'weight', bed: 'energy',
+  food: 'food', water: 'bottle', energy: 'rest', stamina: 'bolt', fuel: 'fuel', jerry: 'jerry', bag: 'bag', weight: 'weight', bed: 'rest',
   sun: 'sun', moon: 'moon', cloud: 'cloud', sunCloud: 'sunCloud', rain: 'rain', storm: 'storm', bolt: 'bolt', clock: 'clock',
   truck: 'truck', trailer: 'trailer', hitch: 'hitch', pump: 'fuel', wrench: 'wrench', tire: 'tire', coin: 'coin', gold: 'gold',
   box: 'box', radio: 'radio', check: 'check', no: 'stop', horn: 'horn', camera: 'camera', star: 'star', flag: 'flag', map: 'map', gear: 'gear',

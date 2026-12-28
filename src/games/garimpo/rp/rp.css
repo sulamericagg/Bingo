@@ -166,8 +166,8 @@
 .hw-hud.tall .hw-cargo{top:calc(var(--edge-t,8px) + 128px)}
 .hw-hud.tall .hw-hint{top:calc(var(--edge-t,8px) + 128px)}
 .hw-hud.cab .hw-dash{display:none}
-.hw-hud.cab .h3-wheel svg{opacity:.16;filter:none}
-.hw-hud.cab .h3-wheel.on svg{opacity:.3}
+.hw-cab .h3-wheel svg{opacity:.16;filter:none}
+.hw-cab .h3-wheel.on svg{opacity:.3}
 .hw-hud.work .hw-dash,.hw-hud.work .hw-prog,.hw-hud.work .hw-brk{display:none}
 .hw-hud[hidden]{display:none}
 .hw-gapm{display:flex;align-items:center;gap:10px}
