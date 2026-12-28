@@ -31,7 +31,8 @@ import { toWire } from '../../3d/builder';
 import { rawGameMap, setGameMap } from '../../ui/input/gamemap';
 import { Motor } from '../../audio';
 import { DriveHud } from './drivehud';
-import { FUEL_ITEM, info, vName, vYaw } from './vehicles';
+import { FUEL_ITEM, info, vName, vPoint, vYaw } from './vehicles';
+import { paintThumbs } from '../../ui/itemthumb';
 import { NightsNet, apply, encode, guestLoot, newSnapState, roomCode, type GuestMsg, type Peer, type SnapState } from './net';
 import { bestAxe, countOf, heldKind, isRes } from './items';
 import { BuildController } from './build/controller'; // BUILD
@@ -119,6 +120,7 @@ const SNAP_HZ = 12;
 const _o = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _h = new THREE.Vector3();
+const FBOX = new THREE.Vector3();
 
 export async function launch(root: HTMLElement, exit: () => void): Promise<MiniGameHandle> {
   const g = new NoitesGame(root, exit);
@@ -166,6 +168,8 @@ export class NoitesGame implements MiniGameHandle {
   private botsN = 0;
   private garage: Garage | null = null;
   private drv: DriveHud | null = null;
+  /** alavanca de andar guardada (quem dirige usa volante) */
+  private joyOff = false;
   private readonly map0 = rawGameMap('noites');
   private camAuto = 0;
   private driveIn: [number, number] = [0, 0];
@@ -460,8 +464,10 @@ export class NoitesGame implements MiniGameHandle {
       const r = this.wrap.querySelector('.nc-hotrow')?.getBoundingClientRect();
       return r && r.width > 0 ? r.left - this.wrap.getBoundingClientRect().left : Infinity;
     };
+    this.joyOff = false;
     this.ctl = new FpsControls(this.wrap, { joystick: { zoneTop: 0.22, zoneWidth: 0.42, homeMax: hotLeft }, keyboard: true });
     this.hud = new Hud(this.wrap, {
+      ready: () => !this.joyOff && this.ctl?.enabled && this.ctl.joy.setEnabled(true),
       action: () => this.doAction(),
       throw: () => this.doThrow(),
       sel: (i) => this.select(i),
@@ -485,7 +491,7 @@ export class NoitesGame implements MiniGameHandle {
     // botão de câmera no topo (componente compartilhado)
     this.camv.onChange = () => this.camChanged();
     const right = this.wrap.querySelector('.nc-right') as HTMLElement;
-    const cb = this.camv.mountButton(right, { cls: 'nc-btn round nc-cam', label: t('noites.say.cam', 'Trocar câmera') });
+    const cb = this.camv.mountButton(right, { cls: 'h3-b sm nc-cam', label: t('noites.say.cam', 'Trocar câmera') });
     right.insertBefore(cb, right.querySelector('[data-b="voice"]'));
     this.view.hudTop = () => this.hud?.topBottom() ?? 60;
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); // o analógico se reposiciona já sabendo onde está a barra de itens
@@ -1600,11 +1606,27 @@ export class NoitesGame implements MiniGameHandle {
     } catch (e) {
       console.error('[noites]', e);
     }
+    if (this.view) paintThumbs(this.view.renderer);
     if (this.garage) this.garage.frame(dt);
     else this.view?.render();
     this.gov.sample(el, performance.now() - w0);
   };
 
+  /** o que acender na máquina: o banco (entrar, abastecer) ou a caçamba (carregar) */
+  private vehBox(id: number, sub?: string): Focus['box'] {
+    const s = this.sim!;
+    const v = s.vehView.find((q) => q.id === id);
+    const d = v && s.designs.get(v.dk);
+    if (!v || !d) return undefined;
+    const b = this.view!.vv.smooth(id) ?? v.b;
+    const c = sub === 'load' ? info(d).spec.cargo[0] : undefined;
+    if (c) {
+      vPoint(b, c.body, c.p, FBOX);
+      return { x: FBOX.x, y: FBOX.y, z: FBOX.z, s: [c.size[0], c.size[1], c.size[2]], yaw: vYaw(b, c.body) + c.yaw };
+    }
+    const q = s.seatAt({ ...v, b }, this.myId);
+    return { x: q.x, y: q.y + 0.25, z: q.z, s: [0.75, 0.95, 0.75], yaw: q.yaw };
+  }
   private step(dt: number): void {
     const s = this.sim;
     const v = this.view;
@@ -1621,7 +1643,10 @@ export class NoitesGame implements MiniGameHandle {
     // dirigir
     const vNow = me && me.seat >= 0 ? s.vehView.find((q) => q.id === me.seat) : undefined;
     if (me && vNow) {
-      const [rx, fw] = this.garage ? [0, 0] : ctl.dir();
+      const driver = vNow.driver === me.id;
+      this.drv ??= new DriveHud(this.wrap, v.renderer, { act: (id, on) => this.send({ a: 'vact', id, on }), exit: () => this.doAction() });
+      if (!this.joyOff) ctl.joy.setEnabled(!(this.joyOff = true));
+      const [rx, fw] = this.garage || !driver ? [0, 0] : this.drv.input((k) => ctl.key(k));
       const thr = Math.abs(fw) > 0.12 ? fw : 0;
       const steer = Math.abs(rx) > 0.1 ? rx : 0;
       this.driveIn = [thr, steer];
@@ -1631,13 +1656,14 @@ export class NoitesGame implements MiniGameHandle {
       if (this.camAuto <= 0 && Math.abs(vNow.speed) > 1) v.camYaw += Math.atan2(Math.sin(vy - v.camYaw), Math.cos(vy - v.camYaw)) * Math.min(1, dt * 2.5);
       const d = s.designs.get(vNow.dk);
       const S = d && info(d).spec;
-      hud.setDrive(S ? { fuel: S.fuelCap ? vNow.fuel / S.fuelCap : 1, inf: S.energy === 'none', load: vNow.logs, cap: S.cap } : null);
+      hud.setDrive(true);
       this.roar(vNow.dk, S?.energy ?? 'none', S ? S.energy === 'none' || vNow.fuel > 0 : false, Math.abs(thr), Math.abs(vNow.speed) / Math.max(1, S?.top ?? 1));
-      this.drv ??= new DriveHud(this.wrap, v.renderer, { act: (id, on) => this.send({ a: 'vact', id, on }), exit: () => this.doAction() });
-      this.drv.set(d ?? null, vNow.on, vNow.driver === me.id);
+      this.drv.set(d ?? null, vNow.on, driver);
+      if (S) this.drv.dash(S, vNow.speed, S.fuelCap ? vNow.fuel / S.fuelCap : null, S.cap ? vNow.logs / S.cap : null, thr);
     } else {
-      hud.setDrive(null);
+      hud.setDrive(false);
       this.drv?.set(null, [], false);
+      if (this.joyOff && ctl.enabled) ctl.joy.setEnabled(!(this.joyOff = false));
       this.roar('', 'none', false, 0, 0);
     }
     // andar
@@ -1737,7 +1763,7 @@ export class NoitesGame implements MiniGameHandle {
     this.target = me && me.faint <= 0 && me.seat < 0 && !hud.panel && !this.build?.active && !this.placing ? this.findTarget(me) : null;
     this.updAction(me);
     this.build?.update(dt); // BUILD: fantasma (antes da vista desenhar)
-    const focus: Focus | null = this.target && !this.build?.active && (!fpNow || this.target.k !== 'tree') ? { x: this.target.x, z: this.target.z, r: this.target.r } : null;
+    const focus: Focus | null = this.target && !this.build?.active && (!fpNow || this.target.k !== 'tree') ? { x: this.target.x, z: this.target.z, r: this.target.r, box: this.target.k === 'veh' ? this.vehBox(this.target.i, this.target.sub) : undefined } : null;
     v.update(dt, me ?? null, focus, this.ghost(), me?.x ?? 0, me?.z ?? 0);
     // mão em 1ª pessoa
     if (me) {
@@ -1897,6 +1923,12 @@ export class NoitesGame implements MiniGameHandle {
     if (d < 3) return hud.hideMarker();
     // marcador pequeno só quando o alvo está na tela e longe dos controles (o caminho é a seta da ficha do topo)
     const p = v.project(o.x, s.w.height(o.x, o.z) + 2.2, o.z);
+    // atrás da fogueira: o marcador sobe para não tapar o fogo
+    if (d > Math.hypot(me.x, me.z) && o.icon !== 'fire') {
+      const f0 = v.project(0, 0, 0);
+      const f1 = v.project(0, 2.9, 0);
+      if (f0.front && Math.abs(p.x - f0.x) < (f0.y - f1.y) * 0.45 + 22 && p.y > f1.y - 22) p.y = f1.y - 22;
+    }
     const w = this.wrap.clientWidth;
     const h = this.wrap.clientHeight;
     if (!this.build?.active && !this.placing && p.front && p.x > 70 && p.x < w - 170 && p.y > hud.topBottom() + 26 && p.y < h - 150) hud.setMarker(p.x, p.y, o.icon);

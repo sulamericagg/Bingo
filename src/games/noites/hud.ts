@@ -8,10 +8,18 @@ import { bindButton, type BoundButton } from '../../ui/touch';
 import { BENCH_BABIES, CATS, FIRE_LV, FIRE_MAX_LV, HEARTS, HOT, ITEM, ITEMS, RES, catName, resName, type Cat, type ItemDef, type Res } from './data';
 import { type Player, type Sim } from './sim';
 import { capSlots, usedSlots, type Stack } from './items';
+import * as THREE from 'three';
+import { grainMat } from '../../3d/common/grain';
+import { defineThumbs, itemThumb } from '../../ui/itemthumb';
+import { itemPose } from './itemmodels';
+import { benchGeo, glowMat, structModel, vcMat } from './models';
 import { ic } from './icons';
+import { ensureHudDefs, H3I } from '../../ui/hud3d';
 import { speak } from './speak';
 
 export interface HudCb {
+  /** a barra de itens apareceu (a alavanca se acomoda à esquerda dela) */
+  ready?(): void;
   action(): void;
   throw(): void;
   sel(i: number): void;
@@ -31,12 +39,32 @@ export interface HudCb {
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-/** ícone de um item/recurso */
+/** ícone de um item/recurso: a figurinha do próprio modelo 3D (src/ui/itemthumb) */
 export function itemIcon(id: string, size = 32): string {
-  const d = ITEM[id];
-  if (d) return ic(d.icon, size, d.col);
-  return ic(id, size);
+  return itemThumb('noites', id, size);
 }
+/** modelo que vira figurinha: item na mão ou construção */
+export function itemObj(id: string): THREE.Object3D | null {
+  const o = new THREE.Group();
+  const add = (g: THREE.BufferGeometry, m: THREE.Material) => o.add(new THREE.Mesh(g, m));
+  const q = itemPose(id);
+  if (q) {
+    add(q.geo, vcMat());
+    o.rotation.set(...q.rot);
+    o.children[0].userData.own = true;
+    const w = new THREE.Group();
+    w.add(o);
+    return w;
+  }
+  const d = ITEM[id];
+  if (d?.benchTo) return add(benchGeo(d.benchTo), grainMat('wood')), o;
+  if (!d?.place) return null;
+  const s = structModel(id);
+  add(s.geo, grainMat('wood'));
+  if (s.glow) add(s.glow, glowMat(s.glowCol ?? '#ffe680'));
+  return o;
+}
+defineThumbs('noites', 1, itemObj);
 export function itemName(id: string): string {
   return ITEM[id]?.n() ?? resName(id as Res);
 }
@@ -79,33 +107,34 @@ export class Hud {
   ) {
     const el = document.createElement('div');
     el.className = 'nc-hud';
+    ensureHudDefs();
+    root.classList.add('h3-root');
     el.innerHTML = `
       <div class="nc-dark"></div><div class="nc-hurt"></div>
       <div class="nc-cross"><i></i><div class="nc-prompt" data-v="prompt"></div></div>
       <div class="nc-top">
         <div class="nc-left">
-          <button class="nc-btn round red" data-b="exit" data-say="${esc(t('noites.say.exit', 'Sair'))}">${ic('exit', 24)}</button>
-          <button class="nc-btn round" data-b="bots" hidden data-say="${esc(t('noites.say.bots', 'Ajudantes'))}">${ic('people', 24)}</button>
+          <button class="h3-b sm" data-b="exit" data-say="${esc(t('noites.say.exit', 'Sair'))}">${H3I.pause}</button>
+          <button class="h3-b sm" data-b="bots" hidden data-say="${esc(t('noites.say.bots', 'Ajudantes'))}">${H3I.friends}</button>
         </div>
         <div class="nc-mid">
           <div class="nc-status">
             <div class="nc-phase"><span data-v="pIcon"></span><span data-v="pNum">1</span><div class="pbar"><i data-v="pBar"></i></div><span data-v="pSpecial"></span></div>
             <div class="nc-fire">${ic('fire', 18)}<b data-v="fireT">0:00</b><div class="nc-fbar"><i data-v="fire"></i></div><span class="lv" data-v="fireLv">1</span><div class="nc-fbar xp" hidden><i data-v="fireXp"></i></div></div>
-            <div class="nc-drive" data-v="drive" hidden><span class="g" data-v="dIcon">${ic('gas', 18)}</span><div class="nc-fbar g"><i data-v="fuel"></i></div><span class="c">${ic('wood', 18)}</span><span class="c" data-v="load">0</span></div>
             <button class="nc-objchip" data-v="obj" hidden><i class="arr" data-v="arr">${ic('arrow', 16)}</i><i data-v="objI"></i></button>
           </div>
           <div class="nc-objtext" data-v="objBox"><i data-v="objI2"></i><span data-v="objT"></span></div>
         </div>
         <div class="nc-right">
-          <button class="nc-btn round" data-b="voice" data-say="${esc(t('noites.say.voice', 'Voz'))}"><span data-v="voice">${ic('speaker', 24, '#2a0b5c')}</span></button>
+          <button class="h3-b sm" data-b="voice" data-say="${esc(t('noites.say.voice', 'Voz'))}"><span data-v="voice">${ic('speaker', 26, '#fff8ea')}</span></button>
           <div class="nc-code" data-v="code" hidden></div>
         </div>
       </div>
       <div class="nc-bots">
-        <button class="nc-btn" data-bot="follow" data-say="${esc(t('noites.bot.follow', 'Ajudantes: me sigam!'))}">${ic('follow', 40)}</button>
-        <button class="nc-btn" data-bot="wood" data-say="${esc(t('noites.bot.wood', 'Ajudantes: cortem lenha!'))}">${ic('axe', 40)}</button>
-        <button class="nc-btn" data-bot="guard" data-say="${esc(t('noites.bot.guard', 'Ajudantes: protejam a fogueira!'))}">${ic('guard', 40)}</button>
-        <button class="nc-btn" data-bot="stay" data-say="${esc(t('noites.bot.stay', 'Ajudantes: fiquem aí!'))}">${ic('stay', 40)}</button>
+        <button class="h3-b" data-bot="follow" data-say="${esc(t('noites.bot.follow', 'Ajudantes: me sigam!'))}">${ic('follow', 40)}</button>
+        <button class="h3-b" data-bot="wood" data-say="${esc(t('noites.bot.wood', 'Ajudantes: cortem lenha!'))}">${ic('axe', 40)}</button>
+        <button class="h3-b" data-bot="guard" data-say="${esc(t('noites.bot.guard', 'Ajudantes: protejam a fogueira!'))}">${ic('guard', 40)}</button>
+        <button class="h3-b" data-bot="stay" data-say="${esc(t('noites.bot.stay', 'Ajudantes: fiquem aí!'))}">${ic('stay', 40)}</button>
       </div>
       <div class="nc-vitals">
         <div class="nc-hearts"></div>
@@ -117,17 +146,17 @@ export class Hud {
       <div class="nc-hotwrap">
         <div class="nc-hname" data-v="hname"></div>
         <div class="nc-hotrow"><div class="nc-hot"></div>
-          <button class="nc-btn nc-bagbtn" data-b="bag" data-say="${esc(t('noites.say.bag', 'Mochila'))}">${ic('bag', 30)}<em data-v="bagN">0</em></button>
+          <button class="nc-btn nc-bagbtn" data-b="bag" data-say="${esc(t('noites.say.bag', 'Mochila'))}">${H3I.bag}<em data-v="bagN">0</em></button>
         </div>
       </div>
       <div class="nc-place">
-        <button class="nc-btn round red" data-p="no" data-say="${esc(t('noites.say.cancel', 'Cancelar'))}">${ic('close', 34)}</button>
-        <button class="nc-btn round dark" data-p="rot" data-say="${esc(t('noites.say.rotate', 'Girar'))}">${ic('rotate', 34)}</button>
-        <button class="nc-btn round green" data-p="ok" data-say="${esc(t('noites.say.placeHere', 'Colocar aqui'))}">${ic('check', 40, '#0a3a1a')}</button>
+        <button class="h3-b red" data-p="no" data-say="${esc(t('noites.say.cancel', 'Cancelar'))}">${H3I.close}</button>
+        <button class="h3-b" data-p="rot" data-say="${esc(t('noites.say.rotate', 'Girar'))}">${ic('rotate', 34)}</button>
+        <button class="h3-b green" data-p="ok" data-say="${esc(t('noites.say.placeHere', 'Colocar aqui'))}">${H3I.check}</button>
       </div>
       <div class="nc-act">
-        <button class="nc-btn round dark nc-throw" data-b="throw" hidden data-say="${esc(t('noites.say.throw', 'Jogar'))}">${ic('throw', 36)}</button>
-        <button class="nc-btn nc-use gold" data-b="use"><span data-v="useI">${ic('hand', 50)}</span><b data-v="useT"></b></button>
+        <button class="h3-b nc-throw" data-b="throw" hidden data-say="${esc(t('noites.say.throw', 'Jogar'))}">${ic('throw', 36)}</button>
+        <button class="h3-b big nc-use amber" data-b="use"><span data-v="useI">${ic('hand', 50)}</span><b data-v="useT"></b></button>
       </div>`;
     root.appendChild(el);
     this.el = el;
@@ -228,7 +257,7 @@ export class Hud {
       this.q('[data-v="useT"]').textContent = label;
       u.dataset.say = say;
       u.classList.toggle('pulse', icon !== 'hand');
-      u.classList.toggle('gold', icon !== 'hand');
+      u.classList.toggle('amber', icon !== 'hand');
     });
   }
   /** mira (1ª pessoa) + texto da ação no centro */
@@ -291,6 +320,7 @@ export class Hud {
     const hn = this.q('[data-v="hname"]');
     hn.classList.toggle('on', this.nameT > 0);
     this.set('hot', key, () => {
+      if (!this.last.hsel) requestAnimationFrame(() => this.cb.ready?.());
       const h = this.q('.nc-hot');
       const prevSel = this.last.hsel;
       for (const b of this.hotBound) b.destroy();
@@ -321,20 +351,9 @@ export class Hud {
       this.last.hsel = String(sel);
     });
   }
-  /** modo dirigindo: combustível e carga (null = a pé) */
-  setDrive(o: { fuel: number; inf: boolean; load: number; cap: number } | null): void {
-    const el = this.q('[data-v="drive"]');
-    // de pedal e sem caçamba não há o que mostrar
-    el.hidden = !o || (o.inf && !o.cap);
-    this.el.classList.toggle('driving', !!o);
-    el.classList.toggle('nogas', !!o?.inf);
-    el.classList.toggle('nocap', !o?.cap);
-    if (!o) return;
-    this.set('fuel', String(Math.round(o.fuel * 30)) + o.inf, () => {
-      (this.q('[data-v="fuel"]') as HTMLElement).style.width = (o.inf ? 100 : Math.round(o.fuel * 100)) + '%';
-      el.classList.toggle('low', !o.inf && o.fuel < 0.15);
-    });
-    this.set('load', o.load + '/' + o.cap, () => (this.q('[data-v="load"]').textContent = o.cap ? o.load + '/' + o.cap : '-'));
+  /** dirigindo: some o que é de quem anda (o painel da máquina é o DriveHud) */
+  setDrive(on: boolean): void {
+    this.set('driving', String(on), () => this.el.classList.toggle('driving', on));
   }
   setPlacing(on: boolean): void {
     this.q('.nc-place').classList.toggle('on', on);
@@ -346,7 +365,7 @@ export class Hud {
     return Math.max(this.q('.nc-status').getBoundingClientRect().bottom, this.q('.nc-left').getBoundingClientRect().bottom);
   }
   setVoice(on: boolean): void {
-    this.q('[data-v="voice"]').innerHTML = ic(on ? 'speaker' : 'mute', 26, '#2a0b5c');
+    this.q('[data-v="voice"]').innerHTML = ic(on ? 'speaker' : 'mute', 26, '#fff8ea');
   }
   showBotsBtn(on: boolean): void {
     this.q('[data-b="bots"]').hidden = !on;

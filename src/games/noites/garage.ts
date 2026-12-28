@@ -8,8 +8,8 @@ import { sfx } from '../../3d/common/sfx';
 import { ready, type Design } from '../../3d/builder';
 import { MachineEditor } from '../../3d/builder/editor';
 import { t } from '../../i18n';
-import { ITEM, resName, type Res } from './data';
-import { ic } from './icons';
+import { resName, type Res } from './data';
+import { itemIcon } from './hud';
 import type { Sim } from './sim';
 import { speak } from './speak';
 import { info, loadDesigns, partBench, saveDesigns } from './vehicles';
@@ -80,7 +80,7 @@ export class Garage {
     const no = new Set(this.missing(d));
     const items = Object.keys(c)
       .filter((k) => (c[k] ?? 0) > 0)
-      .map((k) => ({ icon: ic(ITEM[k]?.icon ?? k, 20), need: c[k]!, ok: !no.has(k) }));
+      .map((k) => ({ icon: itemIcon(k, 22), need: c[k]!, ok: !no.has(k) }));
     return { ok: !no.size, items };
   }
   frame(dt: number): void {
