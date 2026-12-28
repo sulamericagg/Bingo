@@ -36,6 +36,8 @@ export interface GameMap {
   moveHint?: 'all' | 'lr' | 'none';
   /** seletor do botão de pulo que a camada reposiciona no lugar padrão (alcance do polegar) */
   ergoJump?: string;
+  /** false = o jogo não tem "correr" (a tecla faz outra coisa ou nada): a dica "Correr" não aparece */
+  runHint?: boolean;
 }
 
 const JUMP = '[data-act=jump],[data-a=jump],[data-k=jump],[data-hold=jump],[data-b=jump]';
@@ -75,16 +77,19 @@ const MAPS: Record<string, GameMap> = {
     hot: { sel: '.nc-slot', on: '.sel' },
   },
   jangada: {
-    acts: { primary: [{ sel: '[data-a=act]' }, 'KeyF'], secondary: 'KeyE', interact: 'KeyE', inventory: 'Tab', drop: null, pause: [{ sel: '[data-a=pause]' }, 'Escape'], camera: [{ sel: '[data-a=cam]' }, 'KeyC'] },
+    acts: { primary: [{ sel: '[data-a=act]' }, 'KeyF'], secondary: 'KeyE', interact: 'KeyE', inventory: 'Tab', drop: null, run: [{ sel: '[data-a=sneak]' }, 'ShiftLeft'], pause: [{ sel: '[data-a=pause]' }, 'Escape'], camera: [{ sel: '[data-a=cam]' }, 'KeyC'] },
     hot: { sel: '.jg-slot:not(.craft)', on: '.on' },
     crosshair: false,
-    hide: '[data-a=jump],[data-a=dive]',
+    hide: '[data-a=jump],[data-a=dive],[data-a=sneak]',
+    runHint: false, // Shift = mergulhar/agachar
   },
   mundo: {
-    acts: { primary: 'pass', secondary: 'pass', interact: 'KeyE', inventory: [{ sel: '.mi-bag-btn' }, 'KeyI'], drop: 'KeyQ', camera: 'KeyC' },
-    hot: { sel: '.mi-hot [data-i], .mi-hot > *', on: '.sel, .on' },
+    // teclas do próprio Mundo (whud.ts): X segura = quebrar/usar · C = colocar · E = veículo · I = mochila
+    // · Q = ferramenta · F = descer · R = subir. O clique esquerdo/direito vira X/C (vale com o mouse preso).
+    acts: { primary: 'KeyX', secondary: 'KeyC', interact: 'KeyE', inventory: 'KeyI', drop: 'KeyQ', run: 'KeyF', camera: null },
+    hot: { sel: '.mi-hot .mi-slots .mi-s', on: '.sel' },
     crosshair: false,
-    ergoJump: '.fw-jump',
+    runHint: false, // Shift = descer (voo/veículo)
   },
   garimpo: {
     acts: { interact: 'KeyE', primary: [{ sel: '[data-act=primary]' }, 'pass'], inventory: [{ sel: '.rp-bag' }, 'KeyI'] },

@@ -156,7 +156,7 @@ function hintRows(m: GameMap, look3d: boolean): string {
     if (mh !== 'none') row(pad ? padGlyph(PAD.L3) : keys.map((a) => keyGlyph(codesOf(a)[0] || '')).join(''), mh === 'lr' ? t('in.h.turn', 'Girar') : t('in.h.move', 'Andar'));
     if (look3d) row(pad ? padGlyph(PAD.R3) : MOUSE_MOVE, t('in.h.look', 'Olhar'));
     const acts = m.acts ?? {};
-    for (const a of (mh === 'all' ? ['jump', 'run'] : ['jump']) as Action[]) if (acts[a]) row(glyph(a), actionLabel(a));
+    for (const a of (mh === 'all' && m.runHint !== false ? ['jump', 'run'] : ['jump']) as Action[]) if (acts[a]) row(glyph(a), actionLabel(a));
     if (look3d && acts.primary) row(glyph('primary'), actionLabel('primary'));
   }
   if (pad) row(padGlyph(PAD.R3), t('in.h.hud', 'Botões da tela'));

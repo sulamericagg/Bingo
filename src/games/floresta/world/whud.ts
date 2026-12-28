@@ -123,7 +123,8 @@ const CSS = `
 .fw-cmd .fl-btn{min-height:34px;font-size:13px;padding:4px 10px;justify-content:flex-start}
 /* grupo de botões: canto inferior direito. PULAR rente ao canto (nunca na barra de itens);
    botões de contexto empilhados ACIMA dele; esquema "Botões": Quebrar acima do pulo, Colocar à esquerda */
-.fw-btns{position:absolute;right:var(--edgeR);bottom:var(--edgeB);width:0;height:0;pointer-events:none;--jump:clamp(50px,calc(var(--slot)*1.45),64px)}
+/* pulo por faixa de idade (src/ui/touch/ergo.ts): tamanho e subida vêm de --tc-jump-*; o leque inteiro sai do canto */
+.fw-btns{position:absolute;right:calc(var(--edgeR) + 6px);bottom:calc(var(--edgeB) + var(--tc-jump-lift,30px) - 8px);width:0;height:0;pointer-events:none;--jump:max(clamp(50px,calc(var(--slot)*1.45),64px),calc(var(--tc-jump-size,60px)*.92))}
 .fw-btns>*{position:absolute;pointer-events:auto}
 .fw-btns .fl-btn.round{width:50px;height:50px}
 .fw-jump{right:0;bottom:0;width:var(--jump)!important;height:var(--jump)!important;background:rgba(255,255,255,.2)!important;border:2.5px solid rgba(255,255,255,.7)!important;box-shadow:0 3px 8px rgba(0,0,0,.25)!important}
@@ -150,7 +151,7 @@ const CSS = `
 /* modo blocos: nada do modo clássico (ferramenta fixa, ajudantes, vender, botão de usar) */
 .fw-hud.fw-sandbox .fw-use,.fw-hud.fw-sandbox .fw-tool,.fw-hud.fw-sandbox .fw-up,.fw-hud.fw-sandbox .fw-down,.fw-hud.fw-sandbox .fw-pets,.fw-hud.fw-sandbox .fw-sell,.fw-hud.fw-sandbox .fw-cmd{display:none!important}
 .fw-hud:not(.fw-sandbox) .fw-ctx{bottom:calc(var(--jump) + 98px)}
-.fw-hud.lefty .fw-btns{right:auto;left:var(--edgeL)}
+.fw-hud.lefty .fw-btns{right:auto;left:calc(var(--edgeL) + 6px)}
 .fw-hud.lefty .fw-btns>*{right:auto!important;left:0}
 .fw-hud.lefty .fw-ctx{align-items:flex-start}
 .fw-hud.lefty .fw-tool,.fw-hud.lefty .fw-up,.fw-hud.lefty .fw-down,.fw-hud.lefty .fw-put{left:calc(var(--jump) + 10px)!important}

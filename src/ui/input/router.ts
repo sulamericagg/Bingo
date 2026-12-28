@@ -185,7 +185,7 @@ export function inputBack(): void {
 }
 
 function look3d(): boolean {
-  return performance.now() - vin.lookReadAt < 500;
+  return performance.now() - vin.lookReadAt < 1500;
 }
 
 /* ------------------------------ teclado ------------------------------ */

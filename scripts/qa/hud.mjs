@@ -13,12 +13,12 @@ const SIZES = [[740, 360], [844, 390], [915, 412]];
 const ROUTES = {
   // telas de início padrão (src/ui/startmenu): cartões só escolhem; o JOGAR grande começa
   noites: ['^jogar'],
-  mundo: ['novo mundo', '^jogar'],
+  mundo: ['^jogar', '^jogar', '^(jogar|pular|ok)'],
   floresta: ['^3d', '^jogar'],
   garimpo: ['novo jogo', '^(começar|jogar|pular|ok)', '^(começar|jogar|pular|ok)'],
   cozinha: ['^3d', '^jogar', '^(jogar|começar)'],
   voo: ['^voar', 'embarcar|pular'],
-  jangada: ['nova jangada|^continuar', '^(jogar|continuar)'],
+  jangada: ['^(jogar|continuar)', '^(jogar|continuar)', '^(jogar|pular|ok)'],
   pink: ['^(jogar|continuar)'],
   cavafala: ['restaurar a vila', '^jogar'],
   anomalias: ['turno da noite', '^jogar'],
