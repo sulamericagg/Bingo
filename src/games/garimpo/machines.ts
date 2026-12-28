@@ -259,7 +259,7 @@ export class Pickup extends Wheeled {
     this.heap = hk;
     p.body.add(hk);
   }
-  private heap: THREE.Mesh;
+  private heap: THREE.Object3D;
   /** caçamba: caixa local onde cai a terra */
   inBed(p: THREE.Vector3, slack = 0): boolean {
     _v.copy(p).sub(this.veh!.pos).applyQuaternion(_q.copy(this.veh!.q).invert());
@@ -297,7 +297,7 @@ export class Pickup extends Wheeled {
 export class Truck extends Wheeled {
   readonly kind = 'truck';
   private bed: THREE.Group;
-  private heap: THREE.Mesh;
+  private heap: THREE.Object3D;
   private gate: THREE.Object3D;
   private ram: TeleRam;
   tilt = 0;

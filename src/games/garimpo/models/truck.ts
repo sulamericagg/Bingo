@@ -395,7 +395,7 @@ function gateMesh(b: Mb): void {
 }
 const HT = 0.94;
 const HL = 1.66;
-export function buildTruck(): { body: THREE.Group; bed: THREE.Group; gate: THREE.Object3D; heap: THREE.Mesh; ram: TeleRam } {
+export function buildTruck(): { body: THREE.Group; bed: THREE.Group; gate: THREE.Object3D; heap: THREE.Object3D; ram: TeleRam } {
   const body = new THREE.Group();
   body.add(part(chassis, 34), part((b) => (front(b), cab(b)), 34));
   const bed = new THREE.Group();

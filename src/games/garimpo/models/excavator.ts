@@ -18,7 +18,7 @@ export interface ExcavatorParts {
   arm: THREE.Group;
   bucket: THREE.Group;
   tip: THREE.Object3D;
-  heap: THREE.Mesh;
+  heap: THREE.Object3D;
   cylBoom: Ram;
   cylArm: Ram;
   cylBucket: Ram;

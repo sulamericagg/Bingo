@@ -94,7 +94,7 @@ const VIEWS: Record<string, View[]> = {
 };
 const viewsOf = (id: string): View[] => VIEWS[id] ?? VIEWS[Object.keys(VIEWS).find((k) => k && id.startsWith(k)) ?? ''];
 let last: { id: string; lo: boolean; o: THREE.Object3D } | null = null;
-const show = (id: string, yaw = 0.7, pitch = 0.32, w = 640, h = 400, v?: View, lo = false): { tris: number; calls: number; size: number[] } => {
+const show = (id: string, yaw = 0.7, pitch = 0.32, w = 640, h = 400, v?: View, lo = false, lvl = -1): { tris: number; calls: number; size: number[] } => {
   const game = id.startsWith('g-');
   setLod(lo ? 1 : 0);
   if (last?.id !== id || last.lo !== lo) last = { id, lo, o: M[id]() };
@@ -110,6 +110,12 @@ const show = (id: string, yaw = 0.7, pitch = 0.32, w = 640, h = 400, v?: View, l
   sun.intensity = game ? 2.6 : 3;
   sun.color.set(game ? 0xfff0d0 : '#fff2dc');
   o.traverse((c) => ((c.castShadow = true), game || (c.receiveShadow = true)));
+  o.traverse((c) => {
+    const L = c as THREE.LOD;
+    if (!L.isLOD) return;
+    L.autoUpdate = lvl < 0;
+    if (lvl >= 0) L.levels.forEach((q, i) => (q.object.visible = i === Math.min(lvl, L.levels.length - 1)));
+  });
   sc.add(o);
   o.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(o);
@@ -151,7 +157,9 @@ const show = (id: string, yaw = 0.7, pitch = 0.32, w = 640, h = 400, v?: View, l
   const a: string[] = [];
   last!.o.traverse((c) => {
     const m = c as THREE.InstancedMesh;
-    if (m.isMesh) a.push(`${Math.round((m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3)}${m.isInstancedMesh ? '×' + m.count : ''}`);
+    let v = true;
+    for (let q: THREE.Object3D | null = c; q; q = q.parent) v &&= q.visible;
+    if (m.isMesh && v) a.push(`${Math.round((m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3)}${m.isInstancedMesh ? '×' + m.count : ''}`);
   });
   return a.join(' ');
 } };

@@ -182,6 +182,7 @@ export function hull(b: Mb, o: HullOpts): void {
         flat(-op.hx, op.hx, inG, 1);
       }
     }
+    if (b.far) continue;
     // forro
     b.use(S.plastic, inner);
     if (!op) flat(-(hw - t), hw - t, in0, -1);
@@ -224,12 +225,14 @@ export function hull(b: Mb, o: HullOpts): void {
   for (const [sx, wins] of [[1, o.left ?? []], [-1, o.right ?? []]] as [number, P2[][]][]) {
     b.use(sf, o.color);
     plate(insets[arcN], wins, sx * hw, sx, 'out');
-    b.use(S.plastic, inner);
-    plate(in0, wins, sx * (hw - t), -sx, 'in');
+    if (!b.far) {
+      b.use(S.plastic, inner);
+      plate(in0, wins, sx * (hw - t), -sx, 'in');
+    }
     for (const w0 of wins) {
       const w = area(w0) > 0 ? w0 : w0.slice().reverse();
       b.use(S.rubber, seal);
-      for (let i = 0; i < w.length; i++) {
+      for (let i = 0; i < w.length && !b.far; i++) {
         const p = w[i];
         const q = w[(i + 1) % w.length];
         const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;

@@ -4,7 +4,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { lod } from '../kit';
-import { clamp, geom, lump, Mb, part, rpoly, type P2, type P3 } from './mb';
+import { clamp, geom, levels, lump, Mb, part, rpoly, type P2, type P3 } from './mb';
 import { S, solidMat } from './mats';
 
 export const C = {
@@ -178,22 +178,17 @@ export function wheelMesh(r: number, w: number, rim = K.steel, style: RimStyle =
   const key = [r, w, rim, style, lod()].join();
   let g = WHEELS.get(key);
   if (!g) {
-    g = lod() ? [geom((b) => wheelGeo(b, r, w, rim, style), true)] : [geom((b) => wheelGeo(b, r, w, rim, style), false), geom((b) => wheelGeo(b, r, w, rim, style), true)];
+    g = [0, 1, 2].map((l) => (l < lod() ? new THREE.BufferGeometry() : geom((b) => wheelGeo(b, r, w, rim, style), l as 0 | 1 | 2, r * 0.4)));
     WHEELS.set(key, g);
   }
   const out = new THREE.Group();
-  const ms = g.map((q) => {
-    const m = new THREE.Mesh(q, solidMat());
-    m.castShadow = true;
-    return m;
-  });
-  if (ms.length === 1) out.add(ms[0]);
-  else {
-    const L = new THREE.LOD();
-    L.addLevel(ms[0], 0);
-    L.addLevel(ms[1], 26, 0.08);
-    out.add(L);
-  }
+  out.add(
+    levels((l) => {
+      const m = new THREE.Mesh(g![l], solidMat());
+      m.castShadow = true;
+      return [m];
+    }, 26),
+  );
   return out;
 }
 
@@ -243,25 +238,18 @@ export class Track extends THREE.Group {
         for (const s of [1, -1]) for (const z of [-0.2, 0.2]) b.cyl(0.016, 0.02, 'y', s * 0.13, 0.034, z * p, 6, 0);
       }
     };
-    const levels = lod() ? [geom(shoe, true)] : [geom(shoe, false), geom(shoe, true)];
     let mat: THREE.InstancedBufferAttribute | null = null;
-    const ms = levels.map((g) => {
-      const m = new THREE.InstancedMesh(g, solidMat(), this.n * 2);
+    const L = levels((lvl) => {
+      const m = new THREE.InstancedMesh(geom(shoe, lvl, 0.1), solidMat(), this.n * 2);
       if (mat) m.instanceMatrix = mat;
       else mat = m.instanceMatrix;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.castShadow = true;
       m.receiveShadow = !lod();
       this.inst.push(m);
-      return m;
-    });
-    if (ms.length === 1) this.add(ms[0]);
-    else {
-      const L = new THREE.LOD();
-      L.addLevel(ms[0], 0);
-      L.addLevel(ms[1], 22, 0.08);
-      this.add(L);
-    }
+      return [m];
+    }, 28);
+    this.add(L);
     // roda motriz (atrás) com dentes: gira junto
     const sg = geom((b) => {
       const rr = R - 0.045;
@@ -282,7 +270,7 @@ export class Track extends THREE.Group {
           for (const s of [1, -1]) b.cyl(0.022, 0.02, 'x', s * 0.085, Math.cos(a) * rr * 0.55, Math.sin(a) * rr * 0.55, 6, 0);
         }
       });
-    });
+    }, 1);
     this.spr = new THREE.InstancedMesh(sg, solidMat(), 2);
     this.spr.castShadow = true;
     this.add(this.spr);
@@ -424,6 +412,7 @@ export function mirror(b: Mb, p: P3, d: P3, w: number, h: number): void {
 }
 /** banco de operador com encosto, apoio de cabeça e braços; origem no chão, olhando +z */
 export function seat(b: Mb, x: number, y: number, z: number, o: { arms?: boolean; color?: number; base?: number; w?: number } = {}): void {
+  if (b.far) return;
   const w = o.w ?? 0.46;
   const c = o.color ?? K.seat;
   const base = o.base ?? 0.34;
@@ -449,6 +438,7 @@ export function seat(b: Mb, x: number, y: number, z: number, o: { arms?: boolean
 }
 /** volante com 3 raios; (x,y,z) centro, rx = inclinação */
 export function steering(b: Mb, x: number, y: number, z: number, r = 0.2, rx = -0.6): void {
+  if (b.far) return;
   b.at(x, y, z, () => {
     b.use(S.plastic, K.black);
     const pts: P2[] = [];
@@ -608,12 +598,10 @@ export function clod(b: Mb, x: number, y: number, z: number, r: number, sd: numb
   b.ball(r, 0, 0, 0, b.lo ? 12 : 8);
   b.warp = w;
 }
-/** monte como malha solta (some/cresce pela carga) */
-export function heapMesh(fn: (b: Mb) => void): THREE.Mesh {
-  const m = new THREE.Mesh(geom(fn), solidMat());
-  m.castShadow = true;
-  m.receiveShadow = !lod();
-  m.visible = false;
-  return m;
+/** monte de terra (some/cresce pela carga): mexer em visible/scale/position do objeto devolvido */
+export function heapMesh(fn: (b: Mb) => void, far = 22, cut = 0.12): THREE.Object3D {
+  const g = part(fn, far, cut);
+  g.visible = false;
+  return g;
 }
 export { clamp };

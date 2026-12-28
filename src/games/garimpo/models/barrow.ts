@@ -60,10 +60,14 @@ function tray(b: Mb): void {
     b.surf((u, v) => R[Math.round(v * (R.length - 1))][Math.round(u * N) % N], N, R.length - 1, { flip, crease: 50, wear });
   };
   // por dentro: a terra raspou a tinta do fundo e dos cantos
-  b.use([0.4, 0, 0, 0.3], RED);
+  b.use([0.4, 0, 0, 0.22], RED);
   put(shell(0), false, (x, y, z) => {
-    const h = clamp((y - 0.47) / 0.3, 0, 1);
-    return clamp(1.05 - h * 0.7 + 0.16 * clamp((z + 0.35) / 0.4, 0, 1) + (Math.abs(x) > 0.26 && z > -0.2 ? 0.08 : 0), 0.1, 1);
+    // fundo raspado, subindo pelos cantos e pela rampa da frente; paredes quase inteiras; beira batida
+    const h = clamp((y - 0.468) / 0.3, 0, 1);
+    const front = clamp((z + 0.5) / 0.55, 0, 1);
+    const cor = clamp((Math.abs(x) - 0.17) / 0.14, 0, 1) * Math.max(clamp((z + 0.12) / 0.2, 0, 1), clamp((-1.0 - z) / 0.12, 0, 1));
+    const floor = Math.pow(1 - clamp(h * (1.75 - front * 0.75), 0, 1), 1.6);
+    return clamp(0.1 + 0.88 * floor + 0.26 * cor * (1 - h * 0.6) + 0.34 * clamp((h - 0.93) / 0.07, 0, 1), 0, 1);
   });
   // tampa do miolo do fundo
   b.use([0.4, 0, 0, 0.3], RED);
@@ -73,7 +77,7 @@ function tray(b: Mb): void {
   // por fora: pintura com pancadas e barro embaixo
   b.mud = { y0: 0.4, y1: 0.72, k: 0.42 };
   b.use(S.paint, RED);
-  put(shell(0.007), true, (_x, y) => 0.2 + 0.22 * clamp((0.6 - y) / 0.15, 0, 1));
+  put(shell(0.007), true, (_x, y) => 0.12 + 0.2 * clamp((0.54 - y) / 0.08, 0, 1) + 0.2 * clamp((y - 0.76) / 0.05, 0, 1));
   const c2 = b.vert(0, T0[5] - 0.007, (T0[0] + T0[1]) / 2, 0, -1, 0);
   const vo = shell(0.007)[0].map((p) => b.vert(p[0], p[1], p[2], 0, -1, 0));
   const up = (P3a: P3, P3b: P3) => P3a[2] * P3b[0] - P3a[0] * P3b[2];
@@ -180,7 +184,7 @@ function wheel(b: Mb): void {
 
 export interface BarrowParts {
   root: THREE.Group;
-  heap: THREE.Mesh;
+  heap: THREE.Object3D;
   /** roda (gira em x) */
   wheel: THREE.Object3D;
 }
@@ -188,15 +192,15 @@ export function buildBarrow(): BarrowParts {
   const root = part((b) => {
     tray(b);
     frame(b);
-  }, 16);
-  const w = part(wheel, 14);
+  }, 15, 0.05);
+  const w = part(wheel, 13, 0.05);
   w.position.y = BW.wheelR;
   root.add(w);
   const heap = heapMesh((b) => {
     const y = mix(T0[5], T1[5], HT);
     const lp = ring(HT, 0.001, b.lo ? 3 : 8).map((p) => [p[0], p[1] - y, p[2] - HZ] as P3);
-    pile(b, lp, 0.2, { seed: 7, skirt: 0.07, taper: 0.9, clods: 110, size: 0.034 });
-  });
+    pile(b, lp, 0.2, { seed: 7, skirt: 0.07, taper: 0.9, clods: 70, size: 0.036 });
+  }, 12, 0.05);
   root.add(heap);
   poseBarrowHeap(heap, 0.5);
   heap.visible = false;

@@ -8,6 +8,7 @@
  *  Eixos: +z frente, +y cima, +x lado ESQUERDO da máquina (o do motorista). Metros.
  * ============================================================ */
 import * as THREE from 'three';
+import { detectInitialTier } from '../../../core/quality';
 import { lod } from '../kit';
 import { decalMat, REG, type Region } from './decals';
 import { glassMat, S, solidMat, type Surf } from './mats';
@@ -83,8 +84,12 @@ export class Mb {
   private sf: Surf = S.paint;
   /** desgaste extra nas quinas (chanfros) */
   edge = 0.42;
-  constructor(lo: boolean) {
-    this.lo = lo;
+  /** silhueta de longe: sem miudezas, sem vidro/adesivo separados, poucos lados */
+  readonly far: boolean;
+  /** lvl 0 = completo, 1 = médio (~20%), 2 = silhueta; cut = tamanho (m) do que some de longe */
+  constructor(lvl: 0 | 1 | 2, private cut = 0.16) {
+    this.lo = lvl > 0;
+    this.far = lvl === 2;
   }
 
   /* ---------------- estado ---------------- */
@@ -101,6 +106,7 @@ export class Mb {
   }
   /** vidro (a = opacidade de frente) */
   glass(color = 0x9fc4cc, a = 0.2): this {
+    if (this.far) return this.use(S.chrome, 0x46565f);
     this.sf = S.chrome;
     this.buf = this.glassB;
     _col.setHex(color);
@@ -146,7 +152,7 @@ export class Mb {
     return this;
   }
   seg(n: number): number {
-    return this.lo ? Math.max(5, Math.round(n * 0.45)) : n;
+    return this.far ? Math.max(4, Math.min(8, Math.round(n * 0.27))) : this.lo ? Math.max(5, Math.round(n * 0.45)) : n;
   }
 
   /* ---------------- vértices ---------------- */
@@ -197,6 +203,11 @@ export class Mb {
   /* ---------------- caixa chanfrada ---------------- */
   /** centro (x,y,z); r = chanfro (a normal corre de face a face: parece arredondado) */
   box(w: number, h: number, d: number, x = 0, y = 0, z = 0, r = 0.02, rx = 0, ry = 0, rz = 0): this {
+    if (this.far) {
+      const mx = Math.max(w, h, d);
+      if (mx < this.cut * 1.7 || w + h + d - mx - Math.min(w, h, d) < this.cut * 0.42) return this;
+      r = 0;
+    }
     if (rx || ry || rz) return this.at(x, y, z, () => this.box(w, h, d, 0, 0, 0, r), rx, ry, rz);
     const H = [w / 2, h / 2, d / 2];
     const mn = Math.min(w, h, d);
@@ -266,6 +277,12 @@ export class Mb {
   /* ---------------- torno ---------------- */
   /** perfil [raio, posição] ao longo do eixo; vinco acima de ~35°. arc < 2π = parcial */
   lathe(prof: P2[], axis: 'x' | 'y' | 'z', x: number, y: number, z: number, seg = 16, wear = 0): this {
+    if (this.far) {
+      let mr = 0;
+      for (const p of prof) mr = Math.max(mr, p[0]);
+      if (mr * 2 < this.cut * 0.6) return this;
+      prof = thin(prof, this.cut * 0.14);
+    }
     const n = this.seg(seg);
     const L = prof.length;
     // sentido: perfil tem que ir com o "fora" à direita; calcula normais 2D por trecho
@@ -321,6 +338,7 @@ export class Mb {
     return this.lathe([[ri, h], [ri, -h], [r, -h], [r, h], [ri, h]], axis, x, y, z, seg);
   }
   ball(r: number, x = 0, y = 0, z = 0, seg = 12, sx = 1, sy = 1, sz = 1): this {
+    if (this.far && r * 2 * Math.max(sx, sy, sz) < this.cut) return this;
     const w = this.warp;
     const n = this.seg(seg);
     const pr: P2[] = [];
@@ -344,10 +362,11 @@ export class Mb {
   }
   /** tubo/mangueira por pontos (curva suave). sub = trechos entre pontos */
   tube(pts: P3[], r: number, radial = 8, sub = 5, caps = true): this {
-    const rad = this.lo ? Math.max(4, Math.round(radial * 0.6)) : radial;
+    if (this.far && r * 2 < this.cut * 0.3) return this;
+    const rad = this.far ? 3 : this.lo ? Math.max(4, Math.round(radial * 0.6)) : radial;
     const V = pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
     let path = V;
-    if (V.length > 2) path = new THREE.CatmullRomCurve3(V, false, 'centripetal').getPoints((V.length - 1) * (this.lo ? Math.max(1, sub >> 1) : sub));
+    if (V.length > 2) path = new THREE.CatmullRomCurve3(V, false, 'centripetal').getPoints((V.length - 1) * (this.far ? 1 : this.lo ? Math.max(1, sub >> 1) : sub));
     const T = new THREE.Vector3();
     const U = new THREE.Vector3();
     const W = new THREE.Vector3();
@@ -390,6 +409,16 @@ export class Mb {
   /* ---------------- chapa extrudada (contorno no plano ZY, espessura em X) ---------------- */
   /** poly = [z, y][]; holes = janelas; bev = chanfro nas duas faces */
   plate(poly: P2[], th: number, x = 0, y = 0, z = 0, bev = 0.012, holes: P2[][] = []): this {
+    if (this.far) {
+      const xs = poly.map((p) => p[0]);
+      const ys = poly.map((p) => p[1]);
+      const pw = Math.max(...xs) - Math.min(...xs);
+      const ph = Math.max(...ys) - Math.min(...ys);
+      if (Math.max(pw, ph) < this.cut * 1.7) return this;
+      poly = thin([...poly, poly[0]], this.cut * 0.14).slice(0, -1);
+      holes = holes.filter((h) => h.length > 3).map((h) => thin([...h, h[0]], this.cut * 0.14).slice(0, -1));
+      if (poly.length < 3) return this;
+    }
     const cont = poly.map(([a, b]) => new THREE.Vector2(a, b));
     if (THREE.ShapeUtils.area(cont) < 0) cont.reverse();
     const hs = holes.map((h) => {
@@ -532,6 +561,11 @@ export class Mb {
   }
   /** seções fechadas ligadas entre si (lataria, capô, carenagem); tampas nas pontas */
   loft(sec: P3[][], crease = 32, caps = true): this {
+    if (this.far) {
+      if (sec.length > 3) sec = sec.filter((_, i) => i % 2 === 0 || i === sec.length - 1);
+      if (sec[0].length > 9) sec = sec.map((q) => q.filter((_, i) => i % 2 === 0));
+      crease = Math.max(crease, 50);
+    }
     const pos: number[] = [];
     const idx: number[] = [];
     const n = sec[0].length;
@@ -560,6 +594,11 @@ export class Mb {
   }
   /** superfície paramétrica aberta (nu×nv); two = também por dentro (afastada `two` metros) */
   surf(f: (u: number, v: number) => P3, nu: number, nv: number, o: { two?: number; flip?: boolean; crease?: number; wear?: (x: number, y: number, z: number) => number } = {}): this {
+    if (this.far) {
+      nu = Math.max(1, nu > 3 ? Math.ceil(nu / 2) : nu);
+      nv = Math.max(1, nv > 3 ? Math.ceil(nv / 2) : nv);
+      if (o.two) o = { ...o, two: 0 };
+    }
     const grid: P3[][] = [];
     for (let i = 0; i <= nu; i++) {
       const r: P3[] = [];
@@ -622,6 +661,7 @@ export class Mb {
   /* ---------------- adesivos ---------------- */
   /** retângulo do atlas centrado em (x,y,z), virado para +z local e girado ry (0 frente, π/2 = lado +x) */
   decal(r: Region, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0): this {
+    if (this.far) return this;
     const R = REG[r];
     const D = this.dq;
     _m.compose(_a.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _one);
@@ -673,35 +713,67 @@ function noShadow<T extends THREE.Mesh>(m: T, order: number): T {
   return m;
 }
 
-/** distância em que a peça troca para a malha leve */
+/** distâncias de troca (m): completo → médio (~20%) → silhueta */
 export const FAR_M = 30;
-/** peça rígida: no nível alto vem com malha de perto e de longe (THREE.LOD); no baixo só a leve */
-export function part(fn: (b: Mb) => void, far = FAR_M): THREE.Group {
-  const g = new THREE.Group();
-  const make = (lo: boolean) => {
-    const b = new Mb(lo);
-    fn(b);
-    return b.build();
+/** aparelho médio: o completo só de bem perto (o mais forte segura até mais longe) */
+const nearK = (): number => (detectInitialTier() >= 3 ? 1 : 0.5);
+/** níveis de detalhe de uma peça; a malha de longe não faz sombra (a sombra some antes do modelo) */
+export function levels(make: (lvl: 0 | 1 | 2) => THREE.Object3D[], far = FAR_M): THREE.Object3D {
+  const L = new THREE.LOD();
+  const NEAR = nearK();
+  const put = (lvl: 0 | 1 | 2, d: number) => {
+    const g = new THREE.Group();
+    g.add(...make(lvl));
+    if (lvl === 2) g.traverse((o) => (o as THREE.Mesh).isMesh && noShadow(o as THREE.Mesh, 0));
+    L.addLevel(g, d, 0.1);
   };
   if (lod() === 1) {
-    g.add(...make(true));
-    return g;
+    put(1, 0);
+    put(2, far * 1.1);
+  } else {
+    put(0, 0);
+    put(1, far * 0.62 * NEAR);
+    put(2, far * 1.9 * (0.5 + 0.5 * NEAR));
   }
-  const L = new THREE.LOD();
-  const near = new THREE.Group();
-  near.add(...make(false));
-  const fr = new THREE.Group();
-  fr.add(...make(true));
-  L.addLevel(near, 0);
-  L.addLevel(fr, far, 0.08);
-  g.add(L);
+  return L;
+}
+/** peça rígida com 3 níveis (no nível baixo de qualidade, só os 2 leves). cut = miudeza que some de longe */
+export function part(fn: (b: Mb) => void, far = FAR_M, cut = 0.16): THREE.Group {
+  const g = new THREE.Group();
+  g.add(
+    levels((lvl) => {
+      const b = new Mb(lvl, cut);
+      fn(b);
+      return b.build();
+    }, far),
+  );
   return g;
 }
-/** geometria única (instâncias) no nível atual */
-export function geom(fn: (b: Mb) => void, lo = lod() === 1): THREE.BufferGeometry {
-  const b = new Mb(lo);
+/** geometria única (instâncias) num nível */
+export function geom(fn: (b: Mb) => void, lvl: 0 | 1 | 2 = lod(), cut = 0.16): THREE.BufferGeometry {
+  const b = new Mb(lvl, cut);
   fn(b);
   return b.geometry();
+}
+/** simplifica uma linha aberta (Douglas–Peucker) */
+export function thin(p: P2[], tol: number): P2[] {
+  if (p.length < 3) return p;
+  const a = p[0];
+  const c = p[p.length - 1];
+  const dx = c[0] - a[0];
+  const dy = c[1] - a[1];
+  const l = Math.hypot(dx, dy);
+  let k = 0;
+  let m = 0;
+  for (let i = 1; i < p.length - 1; i++) {
+    const d = l > 1e-9 ? Math.abs((p[i][0] - a[0]) * dy - (p[i][1] - a[1]) * dx) / l : Math.hypot(p[i][0] - a[0], p[i][1] - a[1]);
+    if (d > m) {
+      m = d;
+      k = i;
+    }
+  }
+  if (m <= tol) return [a, c];
+  return [...thin(p.slice(0, k + 1), tol).slice(0, -1), ...thin(p.slice(k), tol)];
 }
 
 /* ---------------- contornos 2D ---------------- */

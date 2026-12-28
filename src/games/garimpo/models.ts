@@ -329,7 +329,7 @@ export interface WorkerParts {
   armL: THREE.Object3D;
   armR: THREE.Object3D;
   barrow: THREE.Group;
-  heap: THREE.Mesh;
+  heap: THREE.Object3D;
   shovel: THREE.Object3D;
   bucket: THREE.Object3D;
 }

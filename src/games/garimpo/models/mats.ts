@@ -181,11 +181,20 @@ const SURF = (low: boolean) => /* glsl */ `
   // tom que varia de leve (nada de plástico liso) e aço escovado
   col *= mix(0.93 + 0.14 * dB.r, 0.78 + 0.44 * dA.a, gbMe * 0.5);
   col = mix(col, col * (0.42 + 0.75 * dA.r + 0.42 * dA.b), soil);
-  // lascas: a tinta sai e aparece o aço
-  float w = smoothstep(0.0, 0.07, vGM.z - (0.14 + 0.95 * mix(dA.g, dA.b, 0.35)));
-  col = mix(col, mix(vec3(0.17, 0.155, 0.14), vec3(0.44, 0.43, 0.41), max(gbMe, smoothstep(0.4, 0.85, vGM.z))), w * 0.9);
-  gbR = mix(gbR, 0.42, w);
-  gbMe = mix(gbMe, 0.75, w);
+  // desgaste: tinta afina (mancha com transição), lasca miúda nas quinas e risco fino comprido
+  float wn = mix(dA.g, dA.b, 0.5);
+  float wd = vGM.z - (0.14 + 0.95 * wn);
+  float big = smoothstep(0.35, 0.75, vGM.z);
+  float w = smoothstep(mix(0.0, -0.24, big), mix(0.07, 0.2, big), wd);
+  float sc = smoothstep(0.7, 0.86, ${low ? 'dA.a' : 'gbDet(2.1).a'}) * smoothstep(0.12, 0.5, vGM.z) * (1.0 - gbMe);
+  vec3 bare = mix(vec3(0.17, 0.155, 0.14), vec3(0.4, 0.385, 0.36), max(gbMe, big));
+  // borda da lasca: tinta mais escura e fosca antes de abrir
+  float halo = smoothstep(-0.34, 0.0, wd) * (1.0 - w) * big;
+  col *= 1.0 - 0.3 * halo;
+  w = max(w * (0.86 + 0.14 * dA.a), sc * 0.62);
+  col = mix(col, bare * (0.8 + 0.4 * dA.a), w * 0.92);
+  gbR = mix(gbR + halo * 0.2, 0.46, w);
+  gbMe = mix(gbMe, 0.6, w);
   // barro seco: borda irregular, tira o brilho
   float m = smoothstep(0.42, 0.78, vGM.w * 1.12 + (dB.r - 0.5) * 0.75 + (dA.r - 0.5) * 0.45) * min(1.0, vGM.w * 5.0);
   col = mix(col, uMud * (0.72 + 0.6 * dA.b), m * 0.88);

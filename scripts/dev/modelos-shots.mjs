@@ -18,11 +18,12 @@ try {
   const im = [];
   const lo = !!process.env.LEVE;
   const pick = process.env.VISTAS;
+  const lvl = process.env.MALHA ? +process.env.MALHA : -1; // MALHA=0|1|2 trava o nível de detalhe (completo, médio, silhueta)
   for (const id of ids) {
     let vs = pick ? await p.evaluate((id) => window.__m.views(id), id) : [null];
     if (pick && pick !== '1') vs = pick.split(',').map((i) => vs[+i]).filter(Boolean);
     for (const v of vs) {
-      const r = await p.evaluate(([id, v, lo]) => { try { const i = window.__m.show(id, undefined, undefined, 640, 400, v ?? undefined, lo); return { ...i, url: document.querySelector('canvas').toDataURL('image/jpeg', 0.92) }; } catch (e) { return { err: String(e.stack || e) }; } }, [id, v, lo]);
+      const r = await p.evaluate(([id, v, lo, lvl]) => { try { const i = window.__m.show(id, undefined, undefined, 640, 400, v ?? undefined, lo, lvl); return { ...i, url: document.querySelector('canvas').toDataURL('image/jpeg', 0.92) }; } catch (e) { return { err: String(e.stack || e) }; } }, [id, v, lo, lvl]);
       if (r.err) { console.log(id, r.err); break; }
       if (v === vs[0]) console.log(id, 'tris', r.tris, 'calls', r.calls, r.size.map((v) => v.toFixed(2)).join('x'), process.env.PARTES ? await p.evaluate(() => window.__m.parts()) : '');
       im.push([id + ' · ' + Math.round(r.tris / 100) / 10 + 'k', r.url]);
