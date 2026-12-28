@@ -12,7 +12,7 @@ import { RICO_JOGO, TESTE } from '../../core/teste';
 import { reportRun, type MiniGameHandle } from '../../hub/registry';
 import { t } from '../../i18n';
 import { ensureHudDefs, H3I, type H3Icon } from '../../ui/hud3d';
-import { notify, setNotifyAlign, setNotifyTop } from '../../ui/notify';
+import { clearNotify, notify, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
 import { openStartMenu, type StartMenu } from '../../ui/startmenu';
 import { motor } from '../garimpo/sound';
 import { speak } from '../voo/voice';
@@ -119,7 +119,7 @@ export class Ouro implements MiniGameHandle {
   }
 
   /* ------------------------------ entra na cena ------------------------------ */
-  private shut(): { set(k: number): Promise<void>; open(): void } {
+  private shut(): { set(k: number): Promise<void>; open(): Promise<void> } {
     const d = document.createElement('div');
     d.className = 'ot-shut';
     d.innerHTML = `${H3I.truck}<div class="ot-bar"><i></i></div>`;
@@ -130,7 +130,13 @@ export class Ouro implements MiniGameHandle {
         bar.style.width = `${Math.round(k * 100)}%`;
         await new Promise((q) => setTimeout(q, 0));
       },
-      open: () => {
+      // só abre com a cena já desenhada na tela (dois quadros: o primeiro compila os materiais)
+      open: async () => {
+        bar.parentElement!.remove();
+        for (let i = 0; i < 2 && this.drive; i++) {
+          this.paint(1 / 60);
+          await new Promise((q) => requestAnimationFrame(q));
+        }
         d.style.opacity = '0';
         d.style.pointerEvents = 'none';
         setTimeout(() => d.remove(), 420);
@@ -201,12 +207,13 @@ export class Ouro implements MiniGameHandle {
       this.drive.rig.dmg = trip.dmg;
       this.sec = trip.sec;
       this.road();
+      await sh.open();
     } else {
       await this.drive.open(board(s.day, s.town)[0], null, (k) => sh.set(k));
       if (this.dead || !this.drive) return;
-      this.yard();
+      await this.yard(sh);
     }
-    sh.open();
+    if (this.dead || !this.drive) return;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -262,7 +269,7 @@ export class Ouro implements MiniGameHandle {
 
   /* ------------------------------ pátio ------------------------------ */
   private yardEl: HTMLElement | null = null;
-  private yard(): void {
+  private async yard(sh: { open(): Promise<void> }): Promise<void> {
     const s = this.sv!;
     const d = this.drive!;
     this.set('patio');
@@ -271,6 +278,9 @@ export class Ouro implements MiniGameHandle {
     d.ctl.brake = 1;
     d.setShift(true);
     d.pose(1, true);
+    // a cena aparece antes; o mural entra por cima dela
+    await sh.open();
+    if (this.dead || this.drive !== d || this.stage !== 'patio') return;
     const jobs = board(s.day, s.town);
     let sel = 0;
     const el = (this.yardEl = document.createElement('div'));
@@ -324,7 +334,7 @@ export class Ouro implements MiniGameHandle {
     d.pose(1, true);
     d.loadTo = 1;
     this.set('carga');
-    sh.open();
+    await sh.open();
     this.last = performance.now();
     sfx.thunk();
   }
@@ -402,8 +412,7 @@ export class Ouro implements MiniGameHandle {
     await d.open(board(s.day, s.town)[0], null, (k) => sh.set(k));
     if (this.dead || !this.drive) return;
     d.rig.dmg = 0;
-    this.yard();
-    sh.open();
+    await this.yard(sh);
     this.last = performance.now();
   }
 
@@ -446,10 +455,14 @@ export class Ouro implements MiniGameHandle {
     const w0 = performance.now();
     const dt = Math.min(0.1, Math.max(0.001, el / 1000));
     for (let i = 0; i < this.speedup; i++) this.step(dt);
-    d.pose(dt);
-    d.render(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, dt);
+    this.paint(dt);
     this.gov.sample(el, performance.now() - w0);
   };
+  private paint(dt: number): void {
+    const d = this.drive!;
+    d.pose(dt);
+    d.render(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, dt);
+  }
   step(dt: number): void {
     const d = this.drive!;
     const hud = this.hud!;
@@ -500,9 +513,15 @@ export class Ouro implements MiniGameHandle {
     if (!this.r) return;
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.75, 0.95, 1.2, 1.6][this.gov.tier]) * this.resK);
     this.r.setSize(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, false);
+    // trocar o tamanho apaga a tela: desenha já, sem esperar o próximo quadro (girar o aparelho dava fundo preto)
+    if (this.drive && this.stage !== 'nada') this.paint(0.001);
   }
   private leave(): void {
     this.keep();
+    clearNotify();
+    resetNotifyTop();
+    setNotifyAlign('left');
+    document.getElementById('nt-root')?.remove();
     cancelAnimationFrame(this.raf);
     this.honk(false);
     this.closeYard();
