@@ -95,6 +95,9 @@ export class MundoGame implements MiniGameHandle {
     this.wrap.appendChild(d);
   }
 
+  saveNow(): void {
+    this.world?.persist();
+  }
   pause(): void {
     this.world?.pause();
   }

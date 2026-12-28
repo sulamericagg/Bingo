@@ -3,6 +3,7 @@
  *  Temporada: 6 divisões; em cada uma, 5 jogos (todos contra todos). Os outros times também jogam
  *  entre si a cada rodada (resultado sorteado pela força, semente guardada). 1º ou 2º lugar = sobe.
  * ============================================================ */
+import { TESTE } from '../../core/teste';
 import { BALLS, DIVS, oppLevel, TEAMS, type TeamDef, UNIFORMS } from './data';
 import { VENUES } from './arena/venues';
 
@@ -232,4 +233,4 @@ export function closeSeason(s: VSave): { place: number; end: SeasonEnd; medals: 
   return { place, end, medals };
 }
 export const skillPrice = (lv: number): number => 25 + lv * 25;
-export const unlockedVenue = (s: VSave, div: number): boolean => div <= s.best;
+export const unlockedVenue = (s: VSave, div: number): boolean => TESTE || div <= s.best;

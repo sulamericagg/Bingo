@@ -10,6 +10,7 @@
  * Tudo vive dentro de <section id="menu"> (index.html), então qualquer tela que
  * esconde o menu (partida do Orbit, Corrida) esconde o hub junto.
  */
+import { askContinue, markLeaving, takeLeft } from '../core/volta';
 import { narrationOn, setNarration } from '../core/narration';
 import { paperPref, setPaperPref } from '../3d/paper/settings';
 import { ensureLandscape, restorePortrait, setPrefersPortrait } from '../core/orientation';
@@ -179,7 +180,8 @@ export function cardEl(id: string): HTMLElement | null {
   return cards.find((c) => c.def.id === id)?.el ?? null;
 }
 
-export async function launchGame(def: MiniGameDef): Promise<void> {
+/** `back`: volta de uma partida interrompida: sem abertura, continua o save direto */
+export async function launchGame(def: MiniGameDef, back = false): Promise<void> {
   if (launching || hostActive) return;
   if (launchFilter) {
     const d = launchFilter(def);
@@ -202,6 +204,7 @@ export async function launchGame(def: MiniGameDef): Promise<void> {
     return;
   }
   launching = true;
+  askContinue(back ? def.id : null);
   hostActive = true;
   hostBackBase = backDepth();
   hostDef = def;
@@ -239,7 +242,7 @@ export async function launchGame(def: MiniGameDef): Promise<void> {
   }, 4000);
   syncOrbit();
   // intro 3D por cima enquanto o jogo carrega por baixo (o jogo fica pausado até ela acabar)
-  const intro = launchIntro?.(hostRoot, def, opts.getTier(), () => closeHost()) ?? startIntro(hostRoot, def, opts.getTier());
+  const intro = back ? null : launchIntro?.(hostRoot, def, opts.getTier(), () => closeHost()) ?? startIntro(hostRoot, def, opts.getTier());
   let introOn = !!intro;
   intro?.done.then(() => {
     introOn = false;
@@ -266,6 +269,13 @@ export async function launchGame(def: MiniGameDef): Promise<void> {
   }
 }
 
+/** App morto pelo Android no meio de uma partida: reabre o jogo e continua. Chamar quando o hub estiver pronto. */
+export function resumeLeft(): void {
+  const id = takeLeft();
+  const def = id ? listGames().find((g) => g.id === id) : undefined;
+  if (def && !hostActive && !launching && !inlineGames.has(def.id)) void launchGame(def, true);
+}
+
 /** Fecha o minigame aberto e volta para o hub. */
 export function closeHost(): void {
   // sair antes do jogo terminar de abrir (ex.: "Sair" na escolha 2D/3D) não pode travar o JOGAR
@@ -278,6 +288,7 @@ export function closeHost(): void {
   handle = null;
   hostActive = false;
   hostDef = null;
+  markLeaving(null);
   try {
     h?.destroy();
   } catch (e) {
@@ -328,6 +339,12 @@ function showConfirm(): void {
 /** App foi para segundo plano: pausa o minigame aberto. */
 export function hubPause(): void {
   if (!hostActive) return;
+  try {
+    handle?.saveNow?.();
+    markLeaving(handle?.inMatch?.() ? (hostDef?.id ?? null) : null);
+  } catch (e) {
+    console.warn('[hub] salvar ao sair', e);
+  }
   handle?.pause?.();
   // ao voltar o jogador vê "Pausado — Continuar / Sair" em vez de uma tela congelada
   if (handle) showConfirm();
@@ -427,6 +444,7 @@ export function initHub(o: HubOptions): void {
   bus.on('cosmetics', refreshProfile);
   bus.on('wallet', refreshNavBadges);
   window.addEventListener('resize', () => layout(false));
+  bus.on('ad-space', () => layout(false));
 
   buildCards();
   buildNav();
@@ -1008,7 +1026,7 @@ function remember(id: string): void {
 }
 function readLast(): string {
   try {
-    return localStorage.getItem(LAST_KEY) || 'orbit';
+    return localStorage.getItem(LAST_KEY) || (listGames()[0]?.id ?? 'orbit');
   } catch {
     return 'orbit';
   }
@@ -1043,8 +1061,15 @@ function bindGlGuard(): void {
     glLost = false;
     const d = hostDef;
     if (!d || !hostActive) return;
+    let live = false;
+    try {
+      live = !!handle?.inMatch?.();
+      handle?.saveNow?.();
+    } catch {
+      /* segue: reabre pelo menu do jogo */
+    }
     closeHost();
-    window.setTimeout(() => void launchGame(d), 60);
+    window.setTimeout(() => void launchGame(d, live), 60);
   };
   document.addEventListener('visibilitychange', () => window.setTimeout(recover, 250));
   window.addEventListener('focus', () => window.setTimeout(recover, 250));
@@ -1097,6 +1122,20 @@ function ensureRotBtn(show: boolean, game: string): void {
   // só aparece quando o 3D ficou EM PÉ (o giro automático falhou ou o jogador escolheu em pé);
   // deitado, o botão sumia por cima do botão de câmera dos jogos e o dono pediu tela limpa
   rotBtn.hidden = !show || isLand() || !!listGames().find((g) => g.id === game)?.noRotate;
+  if (!rotBtn.hidden) dodge(rotBtn);
+}
+/** desce o botão de girar até não cobrir nenhum botão do jogo */
+function dodge(b: HTMLElement): void {
+  const others = [...hostRoot.querySelectorAll<HTMLElement>('button, [role=button], svg, img, span, b, small')]
+    .filter((e) => !b.contains(e) && e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true } as CheckVisibilityOptions) !== false)
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width > 3 && r.height > 3 && r.width < window.innerWidth * 0.8);
+  for (let y = 0; y < window.innerHeight * 0.5; y += 26) {
+    b.style.marginTop = y + 'px';
+    const r = b.getBoundingClientRect();
+    if (!others.some((o) => o.left < r.right + 4 && o.right > r.left - 4 && o.top < r.bottom + 4 && o.bottom > r.top - 4)) return;
+  }
+  b.style.marginTop = '0px';
 }
 function watch3d(root: HTMLElement, game: string): void {
   unwatch3d();
