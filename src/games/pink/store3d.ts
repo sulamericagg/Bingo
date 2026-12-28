@@ -320,12 +320,12 @@ export interface BreakWall {
 
 export class Store3D {
   readonly root = new THREE.Group();
-  private outside = new THREE.Group();
+  readonly outside = new THREE.Group();
   private shell = new THREE.Group();
   private facade = new THREE.Group();
   private signG = new THREE.Group();
-  private lightsG = new THREE.Group();
-  private floorG = new THREE.Group();
+  readonly lightsG = new THREE.Group();
+  readonly floorG = new THREE.Group();
   colliders: FpBox[] = [];
   physBoxes: [number, number, number, number, number, number][] = [];
   wallMat!: THREE.MeshStandardMaterial;
@@ -512,6 +512,7 @@ export class Store3D {
     }
     // parede quebrável (comprou e ainda não abriu)
     if (P && pw) this.buildBreakWall(pw, P === STAGES[4] ? 2.4 : H, brick);
+    this.backs(b, S.stock ? [x0, x1] : null);
     // vigas/colunas onde ficavam as paredes já quebradas
     const col = k.plain('column', '#f4efec', 0.4);
     for (let i = 1; i <= r.op; i++) {
@@ -630,6 +631,67 @@ export class Store3D {
       b.add(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4), wire, cxm + 1.2, H - 0.45, -4.4, 0.3, 0, 0.2);
     }
     this.shell.add(b.build({ receive: true, shadow: k.tier >= 3 }));
+  }
+
+  /** fundos do prédio (beco): parede das salas vizinhas, portas de serviço, calha, medidores e exaustores */
+  private backs(b: Builder, own: [number, number] | null): void {
+    const k = this.kit;
+    const con = k.surf('concreteWall', 'concrete', { rough: 1, color: '#d8d4cf' });
+    const zc = LAY.zBack - T / 2;
+    const zf = LAY.zBack - T; // face de fora
+    const gaps: [number, number][] = own ? [[-9.2, own[0]], [own[1], 9.2]] : [[-9.2, 9.2]];
+    for (const [xa, xb] of gaps) if (xb - xa > 0.1) this.wall(b, con, xa, zc, xb, zc);
+    const alu = k.plain('fundoAlu', '#a9aeb2', 0.45, 0.7);
+    const esc = k.plain('ferroE', '#2a2b30', 0.7, 0.5);
+    const porta = k.plain('fundoPorta', '#5d6f68', 0.55, 0.3);
+    const cinza = k.plain('fundoCx', '#c3c5c2', 0.5, 0.3);
+    // barra de tinta e pingadeira do rodapé, rufo em cima
+    const bd = LAY.backDoor;
+    for (const [xa, xb] of own ? [[-9.2, -bd - 0.12], [bd + 0.12, 9.2]] : [[-9.2, 9.2]]) {
+      b.addW(new THREE.BoxGeometry(xb - xa, 1.05, 0.03), k.surf('fundoBarra', 'plaster', { rough: 1, envK: 0.25, color: isGrocery() ? '#7e9a78' : '#b98a9a' }), (xa + xb) / 2, 0.525, zf - 0.012);
+      b.add(rbox(xb - xa, 0.05, 0.05, 0.01, 1), cinza, (xa + xb) / 2, 1.07, zf - 0.02);
+    }
+    b.add(rbox(18.6, 0.1, 0.3, 0.02, 1), cinza, 0, LAY.H + 0.36, LAY.zBack - T + 0.02);
+    // calha e descidas
+    b.add(rbox(18.5, 0.12, 0.13, 0.03, 1), alu, 0, LAY.H + 0.12, zf - 0.12);
+    for (const x of [-9, -3.4, 3.4, 9]) {
+      b.add(new THREE.CylinderGeometry(0.045, 0.045, LAY.H - 0.1, 10), alu, x, LAY.H / 2 + 0.05, zf - 0.09);
+      for (const y of [0.6, 2.4]) b.add(rbox(0.14, 0.04, 0.1, 0.01, 1), esc, x, y, zf - 0.06);
+      b.add(new THREE.CylinderGeometry(0.045, 0.05, 0.16, 10), alu, x, 0.1, zf - 0.13, -0.7);
+    }
+    if (own) {
+      // moldura da porta de enrolar, caixa do rolo, luminária, protetores e soleira
+      for (const s of [-1, 1]) {
+        b.add(rbox(0.12, 2.86, 0.1, 0.02, 1), esc, s * (bd + 0.05), 1.43, zf - 0.03);
+        b.add(rbox(0.16, 0.9, 0.16, 0.03, 2), k.plain('yellow', '#f2c21a', 0.7), s * (bd + 0.24), 0.45, zf - 0.1);
+        for (const y of [0.25, 0.65]) b.add(rbox(0.165, 0.12, 0.165, 0.03, 2), esc, s * (bd + 0.24), y, zf - 0.1);
+      }
+      b.add(rbox(bd * 2 + 0.3, 0.34, 0.3, 0.05, 2), alu, 0, 2.98, zf - 0.13);
+      b.add(rbox(bd * 2 + 0.2, 0.05, 0.36, 0.01, 1), con, 0, 0.012, LAY.zBack - 0.1);
+    }
+    // luminárias
+    for (const x of [-6.2, 0, 6.2]) {
+      b.add(rbox(0.3, 0.1, 0.24, 0.03, 2), esc, x, x ? 2.75 : 3.28, zf - 0.13);
+      b.add(rbox(0.24, 0.03, 0.18, 0.01, 1), k.plain('streetLamp', '#fff6e0', 0.4, 0, { emissive: '#ffe8b0', ei: 0.4 }), x, x ? 2.69 : 3.22, zf - 0.13);
+    }
+    // portas de serviço das salas vizinhas, medidores, exaustor e ar-condicionado
+    for (const x of [-7.6, 7.6]) {
+      b.add(rbox(1.0, 2.14, 0.05, 0.015, 1), esc, x, 1.07, zf - 0.02);
+      b.add(rbox(0.88, 2.04, 0.05, 0.015, 1), porta, x, 1.04, zf - 0.045);
+      for (let i = 0; i < 5; i++) b.add(new THREE.BoxGeometry(0.5, 0.025, 0.02), esc, x, 0.3 + i * 0.05, zf - 0.075);
+      b.add(rbox(0.04, 0.16, 0.05, 0.012, 1), alu, x + 0.34, 1.05, zf - 0.09);
+      b.add(rbox(1.2, 0.05, 0.42, 0.015, 1), cinza, x, 2.28, zf - 0.2);
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = -5.5 + i * 0.42;
+      b.add(rbox(0.32, 0.42, 0.16, 0.03, 2), cinza, x, 1.6, zf - 0.09);
+      b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 18).rotateX(Math.PI / 2), k.glass('fundoVidro', '#bcd0d8', 0.5), x, 1.66, zf - 0.18);
+      b.add(new THREE.CylinderGeometry(0.014, 0.014, 1.2, 6), esc, x, 2.4, zf - 0.05);
+    }
+    b.add(rbox(0.94, 0.68, 0.36, 0.05, 2), cinza, 5.2, 2.5, zf - 0.24);
+    b.add(new THREE.CylinderGeometry(0.27, 0.27, 0.03, 24).rotateX(Math.PI / 2), esc, 5.05, 2.5, zf - 0.42);
+    for (let i = 0; i < 7; i++) b.add(new THREE.BoxGeometry(0.5, 0.012, 0.012), alu, 5.05, 2.29 + i * 0.07, zf - 0.44);
+    for (const s of [-1, 1]) b.add(rbox(0.04, 0.05, 0.42, 0.01, 1), esc, 5.2 + s * 0.36, 2.13, zf - 0.2);
   }
 
   /** parede que o jogador quebra com a marreta: caixa com tinta do lado da loja e tijolo do outro + rachaduras */
@@ -921,7 +983,10 @@ export class Store3D {
     const mol = k.plain('ruaMol', '#f3eee4', 0.6, 0, { envK: 0.4 });
     b.add(rbox(18.7, 0.16, 0.62, 0.03, 1), mol, 0, top + 0.02, 0.26);
     b.add(rbox(18.5, 0.12, 0.44, 0.03, 1), mol, 0, top - 0.12, 0.2);
-    for (let i = 0; i < 42; i++) b.add(new THREE.BoxGeometry(0.17, 0.13, 0.2), mol, -9 + i * 0.439, top - 0.24, 0.2);
+    // os dentes não fazem sombra própria: com o sol a pino ela virava um pontilhado na parede
+    const den = new Builder();
+    for (let i = 0; i < 42; i++) den.add(new THREE.BoxGeometry(0.17, 0.13, 0.2), mol, -9 + i * 0.439, top - 0.24, 0.2);
+    this.facade.add(den.build({ receive: true }));
     b.addW(new THREE.BoxGeometry(18.4, 0.7, 0.26), ext, 0, top + 0.4, 0);
     b.add(rbox(18.6, 0.09, 0.4, 0.02, 1), mol, 0, top + 0.78, 0);
     this.facade.add(b.build({ receive: true, shadow: k.tier >= 3 }));
@@ -1229,6 +1294,9 @@ export class Store3D {
   }
   get doorIsOpen(): boolean {
     return this.doorOpen > 0.7;
+  }
+  get backGap(): number {
+    return this.shutterOpen;
   }
   get backOpen(): boolean {
     return this.shutterOpen > 0.8;

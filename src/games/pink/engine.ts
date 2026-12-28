@@ -23,6 +23,7 @@ import { boxSideCanvas } from './tex';
 import { rbox } from './shapes';
 import { createEnvironment, disposeGfxCaches, type Environment } from '../../3d/gfx';
 
+const _neutral = new THREE.Color('#fff3e4');
 export type DirtKind = 'dirt' | 'spill' | 'glass' | 'mud';
 export interface DirtSpot {
   x: number;
@@ -70,6 +71,8 @@ export class Engine {
   paused = false;
   time = 0;
   dirt: DirtSpot[] = [];
+  /** esconde o que as paredes tapam, só durante o desenho (salas.ts) */
+  cull: { before(): void; after(): void } | null = null;
   /** máscara de sujeira do prédio: as manchas do chão são pintadas nela (sem decalque) */
   pele: Pele | null = null;
   private dirtGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -138,7 +141,7 @@ export class Engine {
       quality: tier,
       preset: 'day',
       ground: '#a8a098',
-      fogBase: 0.0042,
+      fogBase: 0.0078,
       sun: this.sun,
       hemi: this.hemi,
       followCamera: false,
@@ -213,13 +216,18 @@ export class Engine {
     const k = this.roomK;
     // com sombra (Alto) o telhado já tapa o sol; sem sombra, quem entra leva a luz da loja no lugar dele
     this.sun.intensity *= this.tier >= 3 ? 1 : 1 - 0.86 * k;
+    // a sombra da rua é clara e quase neutra (o azul do céu sozinho deixava tudo lilás)
+    this.hemi.color.lerp(_neutral, 0.55 * (1 - e.sky.light.night));
+    this.hemi.intensity *= 1.18;
     this.hemi.color.lerp(o.color, k);
     this.hemi.groundColor.lerp(o.ground, k);
     this.hemi.intensity += (o.hemi * o.power - this.hemi.intensity) * k;
     this.lamp.color.copy(o.color);
     this.lamp.intensity = o.lamp * o.power * k;
     this.amb.intensity = 0.05 * k * o.power;
+    this.cull?.before();
     e.render();
+    this.cull?.after();
   }
 
   /* ------------------------------ jogador ------------------------------ */

@@ -56,19 +56,10 @@ export function buildFurniture(kit: Kit, kind: FurnKind): FurnModel {
     g.scale(W / 2, 1, D / 2);
     b.add(g, kit.canvasMat('rug', kit.has('rug') ? (null as never) : rugCanvas(), { rough: 0.95 }), 0, 0.006, 0);
   }
-  const group = b.build({ shadow: kit.tier >= 3, receive: true });
+  // dentro da loja o telhado já tapa o sol: a sombra que assenta o móvel é a de contato (shop.syncContact)
+  const group = b.build({ receive: true });
+  for (const c of group.children) c.userData.fixa = true;
   for (const c of [...group0.children]) group.add(c);
-  // sombra de contato (AO assada)
-  if (!def.flat) {
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), kit.shadowMat());
-    sh.rotation.x = -Math.PI / 2;
-    sh.position.y = 0.004;
-    if (kind === 'art') sh.visible = false;
-    const round = kind === 'tableRound' || kind === 'plant' || kind === 'pouf' || kind === 'flowers' || kind === 'lamp';
-    sh.scale.set(W * (round ? 1.5 : 1.35) + 0.15, D * (round ? 1.5 : 1.5) + 0.15, 1);
-    sh.renderOrder = -1;
-    group.add(sh);
-  }
   group.userData.kind = kind;
   return { group, slots: slotSpecs(kind), open: mov?.open, belt: mov?.belt };
 }

@@ -6,7 +6,9 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { gameFont } from '../../i18n/font';
-import { windTime } from '../../3d/nature';
+import { natureMat, natureTexture, natureTree, setNatureTier, windTime, type TreeKind } from '../../3d/nature';
+import { isGrocery } from './brand';
+import type { Tier } from '../../core/quality';
 import { relief } from './letras';
 import type { Kit } from './mats';
 import { Builder, rbox } from './shapes';
@@ -365,6 +367,18 @@ interface Predio {
   tijolo?: boolean;
 }
 
+/** a rua reta vai de −LADO a LADO: à esquerda ela abre numa praça redonda, à direita dá numa avenida */
+const LADO = 38;
+/** asfalto gasto de sol: cinza médio, nem preto nem azul */
+function asfalto(k: Kit): THREE.MeshStandardMaterial {
+  const m = k.surf('asphalt', 'asphalt', { rough: 1, envK: 0.35 });
+  m.color.setRGB(2.5, 2.35, 2.2);
+  return m;
+}
+/** centro da praça */
+const PX = -LADO - 14;
+const PZ = 7.8;
+
 export class Rua {
   readonly root = new THREE.Group();
   private arte: THREE.MeshStandardMaterial;
@@ -396,6 +410,7 @@ export class Rua {
     buildCar(k, b, 13, 9.6, '#ece7dc', { yaw: Math.PI });
     const g = b.build({ receive: true, shadow: k.tier >= 3 });
     this.root.add(g);
+    this.pontas();
     this.arvores();
     this.longe();
   }
@@ -404,17 +419,17 @@ export class Rua {
   private chao(b: Builder): void {
     const k = this.k;
     const side = k.surf('sidewalk', 'sidewalk', { rough: 1, envK: 0.3 });
-    const asph = k.surf('asphalt', 'asphalt', { rough: 1, envK: 0.25, color: '#b9bcc2' });
+    const asph = asfalto(k);
     const curb = k.surf('curb', 'concrete', { rough: 1, color: '#d8d4ce' });
-    b.addW(new THREE.BoxGeometry(110, 0.15, 4.2), side, 0, -0.075, 2.1);
-    b.addW(new THREE.BoxGeometry(110, 0.15, 4), side, 0, -0.075, 13.4);
+    b.addW(new THREE.BoxGeometry(LADO * 2, 0.15, 4.2), side, 0, -0.075, 2.1);
+    b.addW(new THREE.BoxGeometry(LADO * 2, 0.15, 4), side, 0, -0.075, 13.4);
     for (const z of [4.2, 11.4]) {
-      b.addW(rbox(110, 0.18, 0.24, 0.05, 2), curb, 0, -0.06, z);
-      b.addW(new THREE.BoxGeometry(110, 0.01, 0.34), curb, 0, -0.147, z + (z < 8 ? 0.28 : -0.28));
+      b.addW(rbox(LADO * 2, 0.18, 0.24, 0.05, 2), curb, 0, -0.06, z);
+      b.addW(new THREE.BoxGeometry(LADO * 2, 0.01, 0.34), curb, 0, -0.147, z + (z < 8 ? 0.28 : -0.28));
     }
-    b.addW(new THREE.BoxGeometry(110, 0.1, 7.2), asph, 0, -0.2, 7.8);
+    b.addW(new THREE.BoxGeometry(LADO * 2, 0.1, 7.2), asph, 0, -0.2, 7.8);
     const tinta = k.plain('roadLine', '#e9e5d8', 0.85);
-    for (let i = -20; i <= 20; i++) if (Math.abs(i * 2.4 + 0.2) > 2.8) b.add(new THREE.BoxGeometry(1.5, 0.006, 0.13), tinta, i * 2.4, -0.147, 7.8);
+    for (let i = -15; i <= 15; i++) if (Math.abs(i * 2.4 + 0.2) > 2.8) b.add(new THREE.BoxGeometry(1.5, 0.006, 0.13), tinta, i * 2.4, -0.147, 7.8);
     // faixa de pedestres bem na frente da loja, até o banco
     for (let i = 0; i < 6; i++) b.add(new THREE.BoxGeometry(0.42, 0.006, 6.3), tinta, -2 + i * 0.8, -0.147, 7.8);
     for (const x of [-15, -9.3, 10.2, 15.8]) b.add(new THREE.BoxGeometry(0.1, 0.006, 2), tinta, x, -0.147, 10.2);
@@ -429,7 +444,7 @@ export class Rua {
       for (let i = 0; i < 6; i++) b.add(new THREE.BoxGeometry(0.03, 0.016, 0.28), fer, x - 0.28 + i * 0.112, -0.143, z);
     }
     // remendos: o asfalto não é novo
-    const rem = k.plain('remendo', '#3f4147', 0.95);
+    const rem = k.plain('remendo', '#4a4744', 0.95);
     b.add(rbox(1.9, 0.006, 1.1, 0.002, 1), rem, -7.6, -0.148, 6.6);
     b.add(rbox(1.1, 0.006, 1.6, 0.002, 1), rem, 11.6, -0.148, 6.2);
   }
@@ -698,7 +713,7 @@ export class Rua {
   /** beco dos fundos: asfalto, muro com pingadeira, caçamba e paletes */
   private beco(b: Builder): void {
     const k = this.k;
-    const asph = k.surf('asphalt', 'asphalt', { rough: 1, envK: 0.25, color: '#b9bcc2' });
+    const asph = asfalto(k);
     const brick = k.surf('brick', 'brick', { rough: 1, envK: 0.2 });
     b.addW(new THREE.BoxGeometry(30, 0.1, 11), asph, 0, -0.05, -21.6);
     b.addW(new THREE.BoxGeometry(30, 3, 0.3), brick, 0, 1.5, -27);
@@ -798,16 +813,118 @@ export class Rua {
     b.add(pic(MENU, 0.58, 0.86), this.arte, -15.8, 0.504, 1.788, -0.2);
   }
 
+  /** as duas pontas da rua: praça com fonte de um lado, avenida atravessando do outro */
+  private pontas(): void {
+    const k = this.k;
+    const b = new Builder();
+    const side = k.surf('sidewalk', 'sidewalk', { rough: 1, envK: 0.3 });
+    const asph = asfalto(k);
+    const curb = k.surf('curb', 'concrete', { rough: 1, color: '#d8d4ce' });
+    const tinta = k.plain('roadLine', '#e9e5d8', 0.85);
+    // chão da cidade por baixo de tudo: nenhuma fresta mostra o vazio
+    b.addW(new THREE.PlaneGeometry(200, 130).rotateX(-Math.PI / 2), k.surf('chaoCidade', 'concrete', { rough: 1, envK: 0.2, color: '#c8c2b8' }), 0, -0.27, 8);
+    // ---- praça: rua em anel, ilha com grama, fonte
+    const seg = k.tier >= 2 ? 56 : 32;
+    const anel = (r0: number, r1: number, y: number, m: THREE.Material, a0 = 0, a1 = Math.PI * 2) => b.addW(new THREE.RingGeometry(r0, r1, seg, 1, a0, a1).rotateX(-Math.PI / 2), m, PX, y, PZ);
+    anel(8.6, 15.2, -0.15, asph);
+    // calçada em volta, com a abertura da rua
+    const ab = 0.27;
+    anel(15, 20.5, 0, side, ab, Math.PI * 2 - ab * 2);
+    const meio = (r: number, y0: number, y1: number, a0: number, a1: number) => b.addW(new THREE.CylinderGeometry(r, r, y1 - y0, seg, 1, true, a0, a1).scale(1, 1, 1), curb, PX, (y0 + y1) / 2, PZ);
+    // a face de dentro do meio-fio de fora aparece: anel largo no topo dá a espessura
+    anel(14.9, 15.15, 0.005, curb, ab, Math.PI * 2 - ab * 2);
+    const dentro = new THREE.CylinderGeometry(14.92, 14.92, 0.2, seg, 1, true, Math.PI / 2 + ab, Math.PI * 2 - ab * 2);
+    const ix = dentro.index!;
+    for (let i = 0; i < ix.count; i += 3) {
+      const t = ix.getX(i);
+      ix.setX(i, ix.getX(i + 1));
+      ix.setX(i + 1, t);
+    }
+    dentro.computeVertexNormals();
+    b.addW(dentro, curb, PX, -0.09, PZ);
+    meio(8.75, -0.2, 0.06, 0, Math.PI * 2);
+    anel(8.4, 8.75, 0.06, curb);
+    anel(4.1, 5.3, 0.055, side);
+    for (let i = 0; i < 4; i++) b.addW(new THREE.PlaneGeometry(1.5, 3.6).rotateX(-Math.PI / 2), side, PX + Math.sin(i * 1.571 + 0.785) * 6.8, 0.052, PZ + Math.cos(i * 1.571 + 0.785) * 6.8, i * 1.571 + 0.785);
+    // faixas onde a rua chega na praça
+    for (let i = 0; i < 6; i++) b.add(new THREE.BoxGeometry(2.4, 0.006, 0.42), tinta, -LADO + 0.6, -0.147, 5 + i * 1.12);
+    // fonte: tanque, água, dois pratos e jatos
+    const pedra = k.surf('ruaPed', 'concrete', { color: '#e4dccf', rough: 0.9, envK: 0.35 });
+    const lathe = (p: [number, number][], n = 32) => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), n);
+    b.addW(lathe([[2.9, 0], [2.9, 0.5], [3.05, 0.56], [3.05, 0.68], [2.7, 0.68], [2.62, 0.6], [2.62, 0.1]]), pedra, PX, 0.04, PZ);
+    b.addW(lathe([[0.5, 0], [0.42, 0.3], [0.2, 0.6], [0.17, 1.2], [0.3, 1.35], [1.15, 1.62], [1.22, 1.74], [1.1, 1.74], [0.3, 1.52], [0.12, 1.6], [0.1, 2.1], [0.18, 2.2], [0.55, 2.36], [0.58, 2.44], [0.1, 2.36], [0.06, 2.7], [0, 2.78]]), pedra, PX, 0.04, PZ);
+    const agua = k.plain('fonteAgua', '#7fc4d8', 0.06, 0.1, { envK: 1.3 });
+    b.add(new THREE.CircleGeometry(2.63, 32).rotateX(-Math.PI / 2), agua, PX, 0.56, PZ);
+    const jato = k.plain('fonteJato', '#eaf8ff', 0.2, 0, { envK: 0.9, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const c = new THREE.QuadraticBezierCurve3(new THREE.Vector3(1.16, 1.76, 0), new THREE.Vector3(1.75, 1.95, 0), new THREE.Vector3(1.95, 0.56, 0));
+      b.add(new THREE.TubeGeometry(c, 7, 0.035, 5), jato, PX, 0, PZ, 0, a, 0);
+    }
+    // ---- avenida do outro lado
+    const ax = LADO + 4.2;
+    b.addW(new THREE.BoxGeometry(8.4, 0.1, 100), asph, ax, -0.2, 8);
+    b.addW(new THREE.BoxGeometry(4.4, 0.15, 100), side, LADO + 10.6, -0.075, 8);
+    b.addW(rbox(0.24, 0.18, 100, 0.05, 1), curb, LADO + 8.4, -0.06, 8);
+    for (const z of [-21, 37.3]) b.addW(rbox(0.24, 0.18, 43.8, 0.05, 1), curb, LADO, -0.06, z);
+    for (let i = -17; i <= 17; i++) b.add(new THREE.BoxGeometry(0.13, 0.006, 1.5), tinta, ax, -0.147, 8 + i * 2.8);
+    for (let i = 0; i < 6; i++) b.add(new THREE.BoxGeometry(2.4, 0.006, 0.42), tinta, LADO - 1.6, -0.147, 5 + i * 1.12);
+    // postes e carros parados fazem a escala
+    const pole = k.plain('pole', '#33363d', 0.45, 0.6);
+    for (const [x, z] of [[LADO + 8.9, -6], [LADO + 8.9, 21], [PX + 14, PZ + 9.6], [PX + 14, PZ - 9.6], [PX - 6, PZ + 15.8], [PX - 6, PZ - 15.8]]) {
+      b.add(new THREE.CylinderGeometry(0.05, 0.1, 4.6, 8), pole, x, 2.3, z);
+      b.add(new THREE.SphereGeometry(0.24, 12, 8), k.plain('streetLamp', '#fff6e0', 0.4, 0, { emissive: '#ffe8b0', ei: 0.4 }), x, 4.8, z);
+    }
+    buildCar(k, b, LADO + 7.2, 24, '#d9a23a', { yaw: Math.PI / 2 });
+    buildCar(k, b, LADO + 1.4, -13, '#8a9aa8', { yaw: -Math.PI / 2 });
+    this.root.add(b.build({ receive: true }));
+    const gr = natureTexture('grass');
+    const gm = k.track(new THREE.MeshLambertMaterial({ map: gr, color: '#d8e6b8' }));
+    const ilha = new THREE.CircleGeometry(8.45, 40).rotateX(-Math.PI / 2);
+    const u = ilha.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 7, u.getY(i) * 7);
+    const im = new THREE.Mesh(ilha, gm);
+    im.position.set(PX, 0.045, PZ);
+    im.receiveShadow = true;
+    this.root.add(im);
+  }
+
+  /** árvores do módulo de natureza: as da calçada com casca e galhos; as das pontas, simples */
   private arvores(): void {
     const k = this.k;
-    const pos: [number, number, number, number][] = [[-7.4, 3.3, 5.6, 1], [7.4, 3.3, 5.9, 2], [-16.6, 12.6, 5.4, 3], [15.4, 12.6, 5.8, 4], [18.6, 3.3, 5.5, 5]];
+    const flor: TreeKind = isGrocery() ? 'ipe' : 'cherry';
+    setNatureTier(k.tier as Tier);
+    const mat = k.track(natureMat({ amp: 0.0012, y0: 1.5, rustle: 0.03, wrap: 0.35 }));
+    const perto: [number, number, number, TreeKind][] = [[-7.4, 3.3, 5.7, flor], [7.4, 3.3, 6, flor], [-16.6, 12.6, 6.4, 'oak'], [15.4, 12.6, 6.8, 'oak'], [18.6, 3.3, 6.2, 'oak'], [-26, 3.3, 6.2, 'oak'], [27, 12.6, 6.4, flor], [-31, 12.6, 6, flor]];
+    const longe: [number, number, number, TreeKind][] = [];
+    for (let i = 0; i < 8; i++) longe.push([PX + Math.sin(i * 0.785 + 0.39) * 6.9, PZ + Math.cos(i * 0.785 + 0.39) * 6.9, 6 + rn(i, 60) * 1.6, i % 2 ? 'ipe' : 'oak']);
+    for (let i = 0; i < 7; i++) longe.push([PX + Math.sin(i * 0.7 + 2.62) * 17.6, PZ + Math.cos(i * 0.7 + 2.62) * 17.6, 6.4 + rn(i, 61) * 1.4, 'oak']);
+    for (let i = 0; i < 7; i++) longe.push([LADO + 10.8, -14 + i * 7.3, 6.6 + rn(i, 62) * 1.4, i % 3 === 1 ? 'ipe' : 'oak']);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const put = (l: typeof perto, detail: 0 | 1 | 2, shadow: boolean) => {
+      for (const kind of new Set(l.map((t) => t[3]))) {
+        const li = l.filter((t) => t[3] === kind);
+        const im = new THREE.InstancedMesh(natureTree({ kind, h: 6, seed: 7, detail }), mat, li.length);
+        li.forEach(([x, z, h], i) => {
+          const s = h / 6;
+          im.setMatrixAt(i, m.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, rn(i, h * 10) * 6.28), new THREE.Vector3(s, s * (0.95 + rn(i, 63) * 0.12), s)));
+          im.setColorAt(i, new THREE.Color().setScalar(0.88 + rn(i, 64) * 0.2));
+        });
+        im.castShadow = shadow;
+        im.receiveShadow = shadow;
+        im.computeBoundingSphere();
+        this.root.add(im);
+      }
+    };
+    put(perto, k.tier >= 3 ? 0 : 1, k.tier >= 3);
+    put(longe, k.tier >= 3 ? 1 : 2, false);
     const b = new Builder();
-    const tr = { casca: k.surf('ruaCasca', 'wood', { color: '#8a6a50', rough: 1, envK: 0.15 }), pos: [] as number[], nor: [] as number[], uv: [] as number[], col: [] as number[], idx: [] as number[], n: [46, 80, 150, 210][k.tier] };
     const terra = k.plain('terra', '#5a4030', 0.95);
     const fe = k.plain('ferroE', '#2a2b30', 0.7, 0.5);
     const verde = k.plain('ruaF2', '#6fae52', 0.7, 0, { envK: 0.4 });
-    for (const [x, z, h, s] of pos) {
-      arvore(b, tr, h, s, x, z);
+    perto.forEach(([x, z], s) => {
       // canteiro com guarda de ferro
       b.addW(rbox(1.24, 0.05, 1.24, 0.015, 1), k.surf('curb', 'concrete', { rough: 1, color: '#d8d4ce' }), x, 0.02, z);
       b.add(rbox(1.0, 0.02, 1.0, 0.008, 1), terra, x, 0.045, z);
@@ -818,28 +935,8 @@ export class Rua {
         b.add(rbox(0.022, 0.28, 0.022, 0.006, 1), fe, x + q * 0.57, 0.16, z);
       }
       for (let i = 0; i < 12; i++) folha(b, verde, x + (rn(i, s) - 0.5) * 0.8, 0.05, z + (rn(i, s + 3) - 0.5) * 0.8, i * 2.4, 0.4, 0.2, 0.05);
-    }
+    });
     this.root.add(b.build({ receive: true }));
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(tr.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(tr.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(tr.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(tr.col, 3));
-    g.setIndex(tr.idx);
-    const tx = k.track(new THREE.CanvasTexture(ramoCanvas()));
-    tx.colorSpace = THREE.SRGBColorSpace;
-    tx.anisotropy = 4;
-    const m = k.track(new THREE.MeshLambertMaterial({ map: tx, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide }));
-    // balanço leve e folha com a mesma luz dos dois lados (a normal é a da copa)
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uT = windTime;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sw = sin(uT * 1.3 + position.x * 0.8 + position.z) * 0.02 + sin(uT * 3.1 + position.y * 5. + position.x * 4.) * 0.008;\ntransformed.x += sw * max(0., position.y - 1.5); transformed.z += sw * 0.6 * max(0., position.y - 1.5);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal; float faceDirection = 1.;');
-    };
-    const tm = new THREE.Mesh(g, m);
-    tm.castShadow = k.tier >= 3;
-    if (tm.castShadow) tm.customDepthMaterial = k.track(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tx, alphaTest: 0.42 }));
-    this.root.add(tm);
   }
 
   /** o resto da cidade: rua que continua e prédios na névoa (caixas com janelas pintadas) */
@@ -863,35 +960,108 @@ export class Rua {
         x.fillStyle = 'rgba(0,0,0,.18)';
         x.fillRect(i * 64 + 10, j * 64 + 54, 44, 4);
       }
-    const cs = ['#e2c6a4', '#b8d0da', '#d89a7a', '#dcd2e2', '#c8d8b8', '#eadfc8'];
+    const cs = ['#dccbb4', '#c4ced2', '#c9a594', '#d3cdd6', '#c9cfc0', '#e0d8c8'];
+    const telha = ['#a8705a', '#8f8a88', '#9c7a62'];
     const pos: number[] = [];
     const nor: number[] = [];
     const uv: number[] = [];
     const col: number[] = [];
     const cc = new THREE.Color();
-    const caixa = (cx: number, cz: number, w: number, h: number, d: number, i: number) => {
-      const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    const mt = new THREE.Matrix4();
+    const nmt = new THREE.Matrix3();
+    const v = new THREE.Vector3();
+    /** junta uma peça já no lugar; `liso` = sem janela (textura branca) */
+    const peca = (g0: THREE.BufferGeometry, cor: string, liso: boolean, h: number) => {
+      const g = g0.index ? g0.toNonIndexed() : g0;
       const p = g.getAttribute('position');
       const n = g.getAttribute('normal');
-      cc.set(cs[i % cs.length]);
+      cc.set(cor);
       for (let q = 0; q < p.count; q++) {
-        pos.push(p.getX(q) + cx, p.getY(q) + h / 2 - 0.1, p.getZ(q) + cz);
-        nor.push(n.getX(q), n.getY(q), n.getZ(q));
-        const top = Math.abs(n.getY(q)) > 0.5;
-        uv.push(top ? 0.02 : (Math.abs(n.getX(q)) > 0.5 ? p.getZ(q) : p.getX(q)) / 3.6, top ? 0.02 : p.getY(q) / 5.8);
+        const px = p.getX(q);
+        const py = p.getY(q);
+        const pz = p.getZ(q);
+        const top = liso || Math.abs(n.getY(q)) > 0.5;
+        uv.push(top ? 0.02 : (Math.abs(n.getX(q)) > 0.5 ? pz : px) / 3.6, top ? 0.02 : (py + h / 2) / 5.8);
+        v.set(px, py, pz).applyMatrix4(mt);
+        pos.push(v.x, v.y, v.z);
+        v.set(n.getX(q), n.getY(q), n.getZ(q)).applyMatrix3(nmt);
+        nor.push(v.x, v.y, v.z);
         col.push(cc.r, cc.g, cc.b);
       }
       g.dispose();
+      g0.dispose();
     };
-    for (let i = 0; i < 4; i++)
-      for (const s of [-1, 1]) {
-        caixa(s * (26 + i * 8.2), -6, 8, 7.5 + rn(i, s + 2) * 6, 12, i + (s > 0 ? 2 : 0));
-        caixa(s * (27 + i * 8.2), 20.4, 8, 7.5 + rn(i, s + 5) * 7, 10, i + (s > 0 ? 4 : 1));
+    /** prédio de longe: paredes com janelas, rodapé, faixa, cornija e telhado de quatro águas */
+    const caixa = (cx: number, cz: number, w: number, h: number, d: number, i: number, ry = 0) => {
+      const at = (y: number) => {
+        mt.makeRotationY(ry).setPosition(cx, y, cz);
+        nmt.setFromMatrix4(mt);
+      };
+      at(h / 2 - 0.1);
+      peca(new THREE.BoxGeometry(w, h, d), cs[i % cs.length], false, h);
+      at(0.4);
+      peca(new THREE.BoxGeometry(w + 0.12, 1, d + 0.12), '#a39c92', true, h);
+      at(2.95);
+      peca(new THREE.BoxGeometry(w + 0.16, 0.2, d + 0.16), '#e9e4da', true, h);
+      at(h - 0.05);
+      peca(new THREE.BoxGeometry(w + 0.7, 0.28, d + 0.7), '#eae5dc', true, h);
+      if (i % 3 !== 1) {
+        const R0 = Math.SQRT1_2;
+        const g = new THREE.CylinderGeometry(R0 * 0.3, R0, 1, 4, 1).rotateY(Math.PI / 4).toNonIndexed();
+        const rh = 1.3 + rn(i, 40) * 1.2;
+        g.scale(w + 0.5, rh, d + 0.5);
+        g.computeVertexNormals();
+        at(h + rh / 2 + 0.08);
+        peca(g, telha[i % 3], true, h);
+      } else {
+        // laje: platibanda e casa de máquinas
+        at(h + 0.35);
+        peca(new THREE.BoxGeometry(w + 0.1, 0.6, d + 0.1), cs[(i + 2) % cs.length], true, h);
+        at(h + 1.1);
+        peca(new THREE.BoxGeometry(w * 0.3, 1.6, d * 0.3), '#cfc8bd', true, h);
       }
-    // segunda linha atrás do banco, atrás do beco e o fecho no fim da rua
-    for (let i = 0; i < 9; i++) caixa(-40 + i * 10, 34, 9, 12 + rn(i, 11) * 9, 8, i);
+    };
+    for (let i = 0; i < 2; i++)
+      for (const s of [-1, 1]) {
+        caixa(s * (25.8 + i * 8.2), -6, 8, 7.5 + rn(i, s + 2) * 4, 12, i + (s > 0 ? 2 : 0));
+        caixa(s * (26.6 + i * 7.6), 20.4, 7.5, 7.5 + rn(i, s + 5) * 4, 10, i + (s > 0 ? 4 : 1));
+      }
+    // segunda linha atrás do banco e atrás do beco
+    for (let i = 0; i < 7; i++) caixa(-30 + i * 10, 34, 9, 12 + rn(i, 11) * 7, 8, i);
     for (let i = 0; i < 5; i++) caixa(-24 + i * 12, -36, 10, 8 + rn(i, 17) * 6, 8, i + 2);
-    for (const s of [-1, 1]) caixa(s * 60, 8, 8, 13, 26, s > 0 ? 3 : 0);
+    // quem fecha a praça: prédios em roda; e a fila da avenida
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI / 2 + 0.62 + (i * (Math.PI * 2 - 1.24)) / 8;
+      caixa(PX + Math.sin(a) * 25.5, PZ + Math.cos(a) * 25.5, 14, 9 + rn(i, 23) * 6, 9, i + 1, a);
+    }
+    for (let i = 0; i < 8; i++) caixa(LADO + 17.4, -30 + i * 10.4, 10, 9.5 + rn(i, 29) * 6.5, 9, i, 0);
+    // torre do relógio no eixo de cada ponta: a rua sempre termina em alguma coisa para olhar
+    for (const [x, z, ry] of [[PX - 22, PZ, Math.PI / 2], [LADO + 13.6, PZ, -Math.PI / 2]] as const) {
+      const at = (y: number, dx = 0) => {
+        mt.makeRotationY(ry).setPosition(x + dx * Math.sin(ry), y, z);
+        nmt.setFromMatrix4(mt);
+      };
+      at(8);
+      peca(new THREE.BoxGeometry(4.6, 16, 4.6), '#d9cbb6', false, 16);
+      for (const y of [0.6, 3.4, 11.6, 16]) {
+        at(y);
+        peca(new THREE.BoxGeometry(5.1, y < 1 ? 1.4 : 0.34, 5.1), '#efe9de', true, 1);
+      }
+      at(13.9);
+      peca(new THREE.BoxGeometry(4.75, 3.4, 4.75), '#e6dccb', true, 1);
+      at(13.9, 2.42);
+      peca(new THREE.CylinderGeometry(1.3, 1.3, 0.14, 28).rotateX(Math.PI / 2), '#6a5038', true, 1);
+      at(13.9, 2.5);
+      peca(new THREE.CylinderGeometry(1.14, 1.14, 0.14, 28).rotateX(Math.PI / 2), '#fbf8ee', true, 1);
+      at(14.2, 2.59);
+      peca(new THREE.BoxGeometry(0.1, 0.8, 0.04), '#2c2a30', true, 1);
+      at(13.75, 2.59);
+      peca(new THREE.BoxGeometry(0.62, 0.1, 0.04).translate(0.26, 0.1, 0), '#2c2a30', true, 1);
+      at(18.3);
+      const cone = new THREE.ConeGeometry(3.5, 4.4, 4).rotateY(Math.PI / 4).toNonIndexed();
+      cone.computeVertexNormals();
+      peca(cone, '#7f5a4c', true, 1);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -942,147 +1112,6 @@ export function folha(b: Builder, m: THREE.Material, x: number, y: number, z: nu
   g.setAttribute('position', new THREE.Float32BufferAttribute(f.flatMap((i) => P[i]), 3));
   g.computeVertexNormals();
   b.add(g, m, x, y, z, 0, ry, 0);
-}
-interface Copa {
-  casca: THREE.Material;
-  pos: number[];
-  nor: number[];
-  uv: number[];
-  col: number[];
-  idx: number[];
-  n: number;
-}
-/** 2×2 ramos com folhas de verdade (fundo transparente) */
-function ramoCanvas(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const x = c.getContext('2d')!;
-  for (let q = 0; q < 4; q++) {
-    const ox = (q % 2) * 256;
-    const oy = Math.floor(q / 2) * 256;
-    x.save();
-    x.beginPath();
-    x.rect(ox + 2, oy + 2, 252, 252);
-    x.clip();
-    x.translate(ox + 128, oy + 128);
-    const leaf = (px: number, py: number, a: number, L: number, i: number) => {
-      x.save();
-      x.translate(px, py);
-      x.rotate(a);
-      const v = 176 + Math.floor(rn(i, q + 20) * 79);
-      const g = x.createLinearGradient(0, -L * 0.3, 0, L * 0.3);
-      g.addColorStop(0, `rgb(${v},${v},${v - 8})`);
-      g.addColorStop(0.5, `rgb(${v - 38},${v - 34},${v - 44})`);
-      g.addColorStop(1, `rgb(${v - 14},${v - 10},${v - 24})`);
-      x.fillStyle = g;
-      x.beginPath();
-      x.moveTo(0, 0);
-      x.quadraticCurveTo(L * 0.42, -L * 0.36, L, 0);
-      x.quadraticCurveTo(L * 0.42, L * 0.36, 0, 0);
-      x.fill();
-      x.strokeStyle = 'rgba(255,255,240,.4)';
-      x.lineWidth = 1.6;
-      x.beginPath();
-      x.moveTo(0, 0);
-      x.lineTo(L * 0.9, 0);
-      x.stroke();
-      x.restore();
-    };
-    // raminhos saindo do centro, folhas dos dois lados
-    let i = 0;
-    for (let r = 0; r < 8; r++) {
-      const a = (r / 8) * 6.283 + rn(r, q) * 0.6;
-      const len = 62 + rn(r, q + 4) * 30;
-      x.strokeStyle = '#6a5a48';
-      x.lineWidth = 3;
-      x.beginPath();
-      x.moveTo(0, 0);
-      x.lineTo(Math.cos(a) * len, Math.sin(a) * len);
-      x.stroke();
-      for (let j = 0; j < 7; j++) {
-        const u = 0.12 + (j / 7) * 0.88;
-        const s = j % 2 ? 1 : -1;
-        leaf(Math.cos(a) * len * u, Math.sin(a) * len * u, a + s * (0.7 + rn(i, q) * 0.4), 32 + rn(i, q + 9) * 14, i++);
-      }
-      leaf(Math.cos(a) * len, Math.sin(a) * len, a, 38, i++);
-    }
-    x.restore();
-  }
-  return c;
-}
-/** árvore de calçada: tronco com raiz, galhos que se dividem e centenas de ramos com folhas */
-function arvore(b: Builder, c: Copa, h: number, seed: number, X: number, Z: number): void {
-  const tr = h * 0.4;
-  const lx = (rn(seed, 1) - 0.5) * 0.24;
-  const galho = (p: THREE.Vector3[], r0: number, r1: number, seg: number) => {
-    const cv = new THREE.CatmullRomCurve3(p);
-    const n = 6;
-    const g = new THREE.TubeGeometry(cv, n, 1, seg, false);
-    const q = g.getAttribute('position');
-    const o = new THREE.Vector3();
-    for (let i = 0; i <= n; i++) {
-      cv.getPointAt(i / n, o);
-      const u = i / n;
-      const r = (r0 + (r1 - r0) * u) * (p === base ? 1 + Math.pow(1 - u, 7) * 0.8 : 1);
-      for (let j = 0; j <= seg; j++) {
-        const k = i * (seg + 1) + j;
-        const w = r * (1 + (j % seg % 2 ? 0.07 : -0.07));
-        q.setXYZ(k, o.x + (q.getX(k) - o.x) * w, o.y + (q.getY(k) - o.y) * w, o.z + (q.getZ(k) - o.z) * w);
-      }
-    }
-    g.computeVertexNormals();
-    b.addW(g, c.casca, X, 0, Z);
-  };
-  const base = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(lx * 0.4, tr * 0.4, 0.03), new THREE.Vector3(lx, tr, 0), new THREE.Vector3(lx * 1.2, tr * 1.5, 0.05)];
-  galho(base, 0.15, 0.08, 12);
-  const top = base[2];
-  const tufos: THREE.Vector4[] = [new THREE.Vector4(lx * 1.3, h * 0.8, 0, 0.95)];
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4 + seed;
-    const o = 0.75 + rn(i, seed) * 0.6;
-    const y = h * (0.5 + rn(i, seed + 2) * 0.28);
-    const e = new THREE.Vector3(lx + Math.sin(a) * o, y, Math.cos(a) * o);
-    galho([new THREE.Vector3(top.x, tr * (0.82 + (i % 3) * 0.14), top.z), new THREE.Vector3(lx + Math.sin(a) * o * 0.45, (tr + y) / 2 - 0.05, Math.cos(a) * o * 0.45), e], 0.06, 0.018, 6);
-    tufos.push(new THREE.Vector4(e.x, e.y + 0.12, e.z, 0.62 + rn(i, seed + 5) * 0.28));
-  }
-  const cy = h * 0.68;
-  const cA = new THREE.Color(seed % 2 ? '#8fbe58' : '#a2c763');
-  const cB = new THREE.Color(seed % 2 ? '#3c6e34' : '#47793a');
-  const col = new THREE.Color();
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const v = new THREE.Vector3();
-  const nn = new THREE.Vector3();
-  for (let i = 0; i < c.n; i++) {
-    const t = tufos[i % tufos.length];
-    // pontos espalhados na casca de cada tufo, mais para fora
-    const th = i * 2.39996 + seed;
-    const yy = 1 - 2 * ((Math.floor(i / tufos.length) + 0.5) / Math.ceil(c.n / tufos.length));
-    const rr = Math.sqrt(1 - yy * yy);
-    const k = t.w * (0.55 + rn(i, seed + 8) * 0.45);
-    const px = t.x + Math.cos(th) * rr * k;
-    const py = t.y + yy * k * 0.78;
-    const pz = t.z + Math.sin(th) * rr * k;
-    q.setFromEuler(new THREE.Euler((rn(i, seed + 11) - 0.5) * 2.4, rn(i, seed + 12) * 6.283, (rn(i, seed + 13) - 0.5) * 2.4));
-    m.makeRotationFromQuaternion(q);
-    const s = (0.42 + rn(i, seed + 14) * 0.2) * Math.min(1.7, Math.sqrt(150 / c.n));
-    nn.set(px - lx, (py - cy) * 1.1 + 0.35, pz).normalize();
-    // sombra dentro da copa e embaixo, claro no topo e na ponta
-    const out = Math.min(1, Math.hypot(px - lx, (py - cy) * 1.2, pz) / 1.5);
-    col.lerpColors(cB, cA, Math.max(0, Math.min(1, 0.05 + out * 0.45 + ((py - h * 0.45) / h) * 1.1 + (rn(i, seed + 15) - 0.5) * 0.25)));
-    const cell = Math.floor(rn(i, seed + 16) * 4);
-    const u0 = (cell % 2) * 0.5;
-    const v0 = Math.floor(cell / 2) * 0.5;
-    const at = c.pos.length / 3;
-    for (const [a, d] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      v.set(a * s, d * s, 0).applyMatrix4(m);
-      c.pos.push(X + px + v.x, py + v.y, Z + pz + v.z);
-      c.nor.push(nn.x, nn.y, nn.z);
-      c.uv.push(u0 + (a > 0 ? 0.498 : 0.002), v0 + (d > 0 ? 0.498 : 0.002));
-      c.col.push(col.r, col.g, col.b);
-    }
-    c.idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
-  }
 }
 /** despeja um grupo já posicionado dentro de outro Builder */
 export function despeja(b: Builder, g: THREE.Object3D): void {

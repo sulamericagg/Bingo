@@ -250,7 +250,7 @@ export interface Truck {
   g: THREE.Group;
   /** portas de trás: 0 fechadas … 1 abertas */
   doors(k: number): void;
-  /** rodas: metros rodados */
+  /** rodas: quantos metros andou desde a última chamada (negativo = de ré) */
   roll(m: number): void;
 }
 /** caminhão de entrega (frente = +z, traseira do baú em z ≈ −2,1). `box=false`: só a cabine e o chassi */
@@ -410,7 +410,7 @@ export function buildTruck(k: Kit, o: { box?: boolean; shadow?: boolean } = {}):
       for (const d of dl) d.rotation.y = -(d.userData.s as number) * q * 2.2;
     },
     roll: (m) => {
-      for (const a of axle) a.rotation.x = m / 0.43;
+      for (const a of axle) a.rotation.x += m / 0.43;
     },
   };
 }

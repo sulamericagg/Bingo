@@ -75,7 +75,7 @@ interface Bucket {
   cap: number;
 }
 /** distâncias (m) em que troca de detalhe, por nível de qualidade: [na cara, perto] */
-const LODS: [number, number][] = [[0, 1.5], [0, 2.3], [1.5, 4.2], [2.3, 6]];
+const LODS: [number, number][] = [[0, 1.4], [0, 2.1], [1.4, 3.6], [1.9, 4.8]];
 const _v = new THREE.Vector3();
 const _f = new THREE.Vector3();
 
@@ -85,6 +85,8 @@ export class ProductField {
   private cells: Cell[] = [];
   private kind: 'beauty' | 'grocery' = 'beauty';
   private seen = false;
+  /** bola visível daqui? (oclusão por salas) */
+  sees: ((x: number, y: number, z: number, r: number) => boolean) | null = null;
   constructor(
     private kit: Kit,
     private shadows = false,
@@ -194,7 +196,7 @@ export class ProductField {
       const g1 = d1 * (c.lod >= 1 ? 1.12 : 1);
       const lod = d < g2 ? 2 : d < g1 ? 1 : 0;
       const dot = (dx * _f.x + dy * _f.y + dz * _f.z) / (d || 1);
-      const hide = d < 0.9 ? false : c.hide ? dot < cIn : dot < cOut;
+      const hide = d < 0.9 ? false : (c.hide ? dot < cIn : dot < cOut) || (this.sees !== null && !this.sees(c.x + wm[12], c.y + wm[13], c.z + wm[14], 0.75));
       if (lod !== c.lod || hide !== c.hide) {
         c.lod = lod;
         c.hide = hide;

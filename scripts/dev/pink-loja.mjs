@@ -11,7 +11,7 @@ const W = +(process.env.W || 960), H = +(process.env.H || 540);
 const HUD = !!process.env.HUD;
 
 /** montagem de uma loja cheia no salão 10×12 (op 4) */
-const FULL = {
+export const FULL = {
   shop: [
     ...[-2.6, -3.9, -5.2, -6.5, -7.8, -9.1].flatMap((z) => [['shelfLux', -4.72, z, 1], ['shelf', 4.72, z, 3]]),
     ['gondola', -1.9, -5, 1], ['gondola', -1.9, -7.4, 1], ['gondola', 1.9, -5, 1], ['gondola', 1.9, -7.4, 1],
@@ -45,6 +45,10 @@ const CENAS = {
   perf: { m: 'shop', cam: eye(-0.55, -3.0, -0.38, -0.3) },
   unha: { m: 'shop', cam: eye(0.75, -9.9, 0.2, -0.42) },
   maqui: { m: 'shop', cam: eye(-1.7, -10.2, -0.05, -0.18) },
+  ruaE: { m: 'shop', cam: eye(-1.5, 6.6, 1.5, 0.05) },
+  ruaD: { m: 'shop', cam: eye(1.5, 9.2, -1.62, 0.05) },
+  praca: { m: 'shop', cam: eye(-14.6, 7.6, 1.57, 0.06) },
+  avenida: { m: 'shop', cam: eye(14.6, 7.8, -1.57, 0.06) },
   provador: { m: 'shop', cam: eye(0, -3.1, 0, -0.32) },
 };
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -57,6 +61,7 @@ try {
     if (cur !== c.m) {
       await page?.close();
       page = await b.newPage({ viewport: { width: W, height: H } });
+      await page.routeWebSocket(/./, () => {}); // sem recarregar quando um arquivo muda no meio
       page.on('pageerror', (e) => console.log('ERRO', e.message.slice(0, 300)));
       page.on('console', (m) => m.type() === 'error' && !/404|Failed to load/.test(m.text()) && console.log('console', m.text().slice(0, 300)));
       await page.goto(`${BASE}?debug&intro=0&pktier=${tier}`);
@@ -68,8 +73,9 @@ try {
         p.s.lvl = 40; p.s.tut = 9; p.s.money = 9999;
         p.s.lic = ['face', 'skin', 'hair', 'supl', 'acc', 'gift', 'dairy', 'bakery', 'meat', 'clean', 'frozen'];
         for (const t of [...p.shop.trashL]) p.shop.e.removeLoose(t); p.shop.trashL.length = 0;
-        for (const d of [...p.shop.e.dirt]) d.mesh.visible = false;
+        for (const d of [...p.shop.e.dirt]) p.shop.e.cleanAt(d.x, d.z, 9);
         p.renov({ walls: true, window: true, door: true, floor: 'tile', sign: 'box', light: 2, sz: 4, op: 4, hits: 0 });
+        for (let i = 0; i < 90; i++) p.shop.store.pele.update(0.1);
         for (const [k, x, z, r] of list) p.place(k, x, z, r);
         (p.fillGood ?? p.fill)();
         p.hour(11);
@@ -85,6 +91,7 @@ try {
       p.shop.store.update(0.5, 1, false, 0);
       p.shop.skyAt(p.shop.hour);
       e.env.setTime(p.shop.hour, 0); e.env.setWeather({}, 0);
+      p.shop.rebuildField(); p.shop.lookRooms(); p.shop.field.update(e.camera);
       e.draw(0); e.draw(0);
       const i = e.env.stats();
       if (!hud) document.querySelectorAll('.pk-hud,.tc-root,.joy').forEach((n) => (n.style.display = 'none'));

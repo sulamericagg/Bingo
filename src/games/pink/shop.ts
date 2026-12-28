@@ -39,7 +39,10 @@ import { Builder, rbox } from './shapes';
 import { slotItems } from './stack';
 import { PriceTags, tagSpecs, type TagItem } from './etiquetas';
 import { Vivos } from './vivos';
-import { BRAND_NAME, brandCanvas, brandName } from './brand';
+import { Salas } from './salas';
+import { Lotes } from './lotes';
+import { buildTruck, type Truck } from './veiculos';
+import { BRAND_NAME, brandName } from './brand';
 import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet } from './coop';
 import type { NetEvent } from '../jangada/net';
 
@@ -126,6 +129,7 @@ export interface ShopOpts {
   net?: ShopNet | null;
 }
 export type RenovAct = 'walls' | 'window' | 'door' | 'paint' | 'floor' | 'sign' | 'light' | 'grow' | 'own';
+const UP = new THREE.Vector3(0, 1, 0);
 type ActO = 'order' | 'renov' | 'hit' | 'sec' | 'hire' | 'fire' | 'lic' | 'tab' | 'price' | 'auto' | 'open' | 'place' | 'move' | 'mop' | 'wipe';
 
 export class Shop implements TabletHost {
@@ -168,7 +172,7 @@ export class Shop implements TabletHost {
   }
   combo = 0;
   private comboT = 0;
-  private truck: { g: THREE.Group; t: number; boxes: [string, number][]; wrong: boolean; phase: number; dropped: number } | null = null;
+  private truck: { g: THREE.Group; t: number; boxes: [string, number][]; wrong: boolean; phase: number; dropped: number; tk: Truck } | null = null;
   private pendingOrders: { boxes: [string, number][]; eta: number; wrong: boolean }[] = [];
   private saveT = 0;
   scores = { beauty: 0, clean: 100, stock: 0 };
@@ -228,7 +232,7 @@ export class Shop implements TabletHost {
     this.home = new Home(e.kit);
     e.scene.add(this.home.root);
     this.home.sync(this.s.home);
-    this.field = new ProductField(e.kit, o.tier >= 3);
+    this.field = new ProductField(e.kit);
     this.vivos = new Vivos(e.kit, e.scene, (f) => Math.hypot(f.sv.x - e.fp.x, f.sv.z - e.fp.z) < 7 && sfx.play(f.model.belt ? 'drawer' : 'pick', { db: -8 }));
     e.scene.add(this.field.group);
     this.tags = new PriceTags(e.kit);
@@ -242,6 +246,9 @@ export class Shop implements TabletHost {
     e.pele = this.store.pele;
     e.pele.watch(() => e.dirt);
     if (this.s.sk && !this.s.renov.walls) e.pele.decode(this.s.sk);
+    this.field.sees = (x, y, z, r) => this.salas.sees(x, y, z, r);
+    e.scene.add(this.lotes.group);
+    e.cull = { before: () => this.cullRooms(), after: () => this.salas.after() };
     // móveis salvos
     for (const f of this.s.furn) this.addFurn(f, false);
     // caixas salvas e sacos de lixo
@@ -301,6 +308,10 @@ export class Shop implements TabletHost {
 
   /* =============================== mundo / colisão =============================== */
   private rebuildColliders(): void {
+    {
+      const O = stageOf(this.s.renov);
+      this.salas.setPlan({ x0: O.x0, x1: O.x1, zB: O.zB, zBack: LAY.zBack, stock: O.stock, part: LAY.part, back: LAY.backDoor });
+    }
     const e = this.e;
     this.syncCams();
     // lixeira acompanha o tamanho da loja
@@ -398,8 +409,66 @@ export class Shop implements TabletHost {
     // frascos, batons e esmaltes de prova em cima dos provadores
     for (const f of this.furn) for (const it of displayItems(f.sv.k)) items.push({ p: it.p, shape: it.shape, m: new THREE.Matrix4().multiplyMatrices(f.g.matrixWorld, it.m) });
     this.field.rebuild(items);
+    this.syncContact();
+    this.lotes.sync(this.furn);
     this.tags.rebuild(tags);
     this.fieldDirty = false;
+  }
+  /* ------------------------------ oclusão por salas (salas.ts) ------------------------------ */
+  readonly salas = new Salas();
+  private lotes = new Lotes();
+  /** foto da fachada: outra câmera, então produtos e móveis são escolhidos para ela */
+  private photoPrep(c: THREE.PerspectiveCamera): void {
+    const S = this.salas;
+    const on = S.on;
+    S.on = false;
+    S.look(c, 0, false);
+    this.field.update(c);
+    this.lotes.update(null, () => true);
+    S.on = on;
+  }
+  private lookRooms(): void {
+    const c = this.e.camera.position;
+    this.salas.look(this.e.camera, this.store.backGap, this.home.inside(c.x, c.z));
+  }
+  private cullRooms(): void {
+    const S = this.salas;
+    this.lookRooms();
+    const ve = (f: Furn) => !S.on || S.sees(f.sv.x, f.def.h / 2, f.sv.z, Math.hypot(f.def.w, f.def.d, f.def.h) / 2 + 0.3);
+    this.lotes.update(this.e.camera, ve);
+    if (!S.on) return;
+    for (const f of this.furn) if (!ve(f)) S.hide(f.g);
+    const c = this.e.camera.position;
+    const casa = this.home.inside(c.x, c.z);
+    if (!casa) S.hide(this.home.root);
+    if (S.sala === 'livre') return;
+    if (!S.rua) S.hide(this.store.outside);
+    if (!S.dentro) for (const o of [this.field.group, this.tags.mesh, this.contact, this.store.lightsG, this.store.floorG]) if (o) S.hide(o);
+    const solto = (o: THREE.Object3D, x: number, y: number, z: number, r: number) => {
+      if (z > 0.35 || z < LAY.zBack - 0.6 ? !S.rua : !S.sees(x, y, z, r)) S.hide(o);
+    };
+    for (const l of [this.custs, this.staff]) for (const w of l) solto(w.w.char.root, w.w.x, 0.8, w.w.z, 1.2);
+    for (const l of this.e.phys.items) solto(l.mesh, l.mesh.position.x, l.mesh.position.y, l.mesh.position.z, 0.7);
+    if (this.truck) solto(this.truck.g, 0, 1.5, this.truck.g.position.z, 5);
+  }
+  /** sombra de contato: uma mancha macia debaixo de cada móvel que apoia no chão (1 chamada de desenho) */
+  private contact: THREE.InstancedMesh | null = null;
+  private syncContact(): void {
+    const l = this.furn.filter((f) => f.def.h > 0.2 && !['rug', 'neon', 'art', 'balloons', 'mirror'].includes(f.sv.k));
+    if (!this.contact || this.contact.instanceMatrix.count < l.length) {
+      this.contact?.removeFromParent();
+      this.contact?.dispose();
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), this.e.kit.contactMat(), l.length + 24);
+      m.renderOrder = -1;
+      m.frustumCulled = false;
+      this.contact = m;
+      this.e.scene.add(m);
+    }
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    l.forEach((f, i) => this.contact!.setMatrixAt(i, m.compose(new THREE.Vector3(f.sv.x, 0.0075, f.sv.z), q.setFromAxisAngle(UP, (f.sv.r * Math.PI) / 2), new THREE.Vector3(f.def.w * 1.36 + 0.1, 1, f.def.d * 1.36 + 0.12))));
+    this.contact.count = l.length;
+    this.contact.instanceMatrix.needsUpdate = true;
   }
   furnCount(k: FurnKind): number {
     return this.furn.filter((f) => f.sv.k === k).length;
@@ -2659,37 +2728,23 @@ export class Shop implements TabletHost {
   }
 
   /* =============================== caminhão =============================== */
-  private truckModel(): THREE.Group {
-    const k = this.e.kit;
-    const b = new Builder();
-    const pink = k.plain('truckPink', '#ff8cc0', 0.35, 0.2, { envK: 1.2 });
-    const white = k.plain('truckWhite', '#f7f4f2', 0.3, 0.2, { envK: 1.2 });
-    const dark = k.plain('truckDark', '#26222a', 0.6);
-    b.add(rbox(2.3, 2.4, 4.2, 0.12, 3), white, 0, 1.75, 0);
-    b.add(rbox(2.2, 1.6, 1.6, 0.25, 3), pink, 0, 1.25, 2.9);
-    b.add(rbox(2.0, 0.7, 0.05, 0.1, 2), k.glass('truckGlass', '#304050', 0.85), 0, 1.6, 3.71, -0.25);
-    b.add(new THREE.PlaneGeometry(3.6, 0.9), k.canvasMat('truckLogo', brandCanvas(800, 200)), 1.16, 2.1, 0, 0, Math.PI / 2, 0);
-    b.add(new THREE.PlaneGeometry(3.6, 0.9), k.canvasMat('truckLogo', brandCanvas(800, 200)), -1.16, 2.1, 0, 0, -Math.PI / 2, 0);
-    for (const sz of [-1.3, 1.5, 2.9]) for (const sx of [-1, 1]) b.add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 18).rotateZ(Math.PI / 2), dark, sx * 1.0, 0.42, sz);
-    b.add(rbox(2.3, 0.2, 0.1, 0.04, 1), dark, 0, 0.5, -2.12);
-    const g = b.build({ shadow: this.e.tier >= 3 });
-    const wrap = new THREE.Group();
-    wrap.add(g);
-    return wrap;
-  }
   private truckUpdate(dt: number): void {
     for (const o of this.pendingOrders) o.eta -= dt;
     if (!this.truck && this.pendingOrders.length && this.pendingOrders[0].eta <= 0) {
       const o = this.pendingOrders.shift()!;
-      const g = this.truckModel();
+      const tk = buildTruck(this.e.kit, { shadow: this.e.tier >= 3 });
+      const g = tk.g;
       this.e.scene.add(g);
-      this.truck = { g, t: 0, boxes: o.boxes, wrong: o.wrong, phase: 0, dropped: 0 };
+      this.truck = { g, tk, t: 0, boxes: o.boxes, wrong: o.wrong, phase: 0, dropped: 0 };
       sfx.play('truck');
     }
     const tr = this.truck;
     if (!tr) return;
     tr.t += dt;
     const g = tr.g;
+    const gx = g.position.x;
+    const gz = g.position.z;
+    tr.tk.doors(tr.phase === 2 ? Math.min(1, tr.t / 0.8) : tr.phase === 3 ? Math.max(0, 1 - tr.t / 0.5) : 0);
     const dock = floorBounds(this.s.renov).stock;
     // COM ESTOQUE (beco): 0 chega pelo beco, 1 dá ré até a porta de enrolar, 2 descarrega, 3 vai embora
     // GARAGEM/SEM ESTOQUE (rua): 0 vem pela rua, 1 encosta de ré no meio-fio, 2 joga as caixas na calçada, 3 vai embora
@@ -2762,6 +2817,10 @@ export class Shop implements TabletHost {
         this.truck = null;
       }
     }
+    // rodas giram com o quanto andou (de ré, ao contrário)
+    const mx = g.position.x - gx;
+    const mz = g.position.z - gz;
+    tr.tk.roll(Math.min(0.6, Math.hypot(mx, mz)) * (mx * Math.sin(g.rotation.y) + mz * Math.cos(g.rotation.y) < 0 ? -1 : 1));
   }
 
   /** passa o pano na parede: limpa onde a mão passou, escorre e seca (pele.ts) */
@@ -2907,6 +2966,7 @@ export class Shop implements TabletHost {
     }
     for (let i = this.fx.length - 1; i >= 0; i--) if (!this.fx[i](dt)) this.fx.splice(i, 1);
     if (this.fieldDirty) this.rebuildField();
+    this.lookRooms();
     this.field.update(e.camera);
     this.vivosTick(dt);
     e.phys.step(dt);

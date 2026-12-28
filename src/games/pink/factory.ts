@@ -23,6 +23,7 @@ import { buildFurniture } from './furniture';
 import { Hud } from './hud';
 import { ic } from './icons';
 import { Nav, Walker } from './npc';
+import { buildTruck, type Truck } from './veiculos';
 import type { Loose } from './phys';
 import { productMesh, ProductField, type PlacedItem } from './products';
 import type { FactorySave } from './save';
@@ -560,18 +561,32 @@ export class Factory {
     b.add(new THREE.PlaneGeometry(1.8, 0.45), k.canvasMat('fTruckLogo', brandCanvas(800, 200)), BED.x1 - 0.005, BED.y + 1.6, -4, 0, -Math.PI / 2, 0);
     // portas traseiras abertas encostadas nas laterais
     for (const z of [BED.z0 - 0.15, BED.z1 + 0.15]) b.add(new THREE.BoxGeometry(0.05, 2.3, 1.05), white, BED.x0 - 0.05, BED.y + 1.15, z + (z < -4 ? -0.52 : 0.52));
-    // cabine
-    b.add(rbox(1.7, 1.9, 2.3, 0.25, 3), pink, BED.x1 + 1.0, 1.3, -4);
-    b.add(rbox(0.05, 0.8, 2.0, 0.1, 2), k.glass('fTruckGlass', '#304050', 0.85), BED.x1 + 1.86, 1.7, -4);
-    // rodas e chassi
-    b.add(rbox(L + 1.8, 0.25, 1.8, 0.05, 1), dark, cx + 0.9, 0.55, -4);
-    for (const x of [BED.x0 + 0.9, BED.x0 + 1.9, BED.x1 + 1.2]) for (const z of [-5.1, -2.9]) b.add(new THREE.CylinderGeometry(0.45, 0.45, 0.32, 18).rotateX(Math.PI / 2), dark, x, 0.45, z);
+    // quina de alumínio, faixa da cor da marca, lanternas e para-choque de trás
+    for (const z of [BED.z0 - 0.12, BED.z1 + 0.12]) {
+      b.add(rbox(L, 0.07, 0.05, 0.02, 1), alu, cx, BED.y + 2.32, z);
+      b.add(rbox(L, 0.12, 0.05, 0.015, 1), alu, cx, BED.y - 0.02, z);
+      b.add(rbox(L - 0.1, 0.16, 0.012, 0.004, 1), pink, cx, BED.y + 0.22, z + Math.sign(z + 4) * 0.012);
+      for (const x of [BED.x0 + 0.03, BED.x1]) b.add(rbox(0.07, 2.34, 0.07, 0.02, 1), alu, x, BED.y + 1.15, z);
+      b.add(rbox(0.05, 0.12, 0.34, 0.015, 1), k.plain('carTl', '#c81c24', 0.15, 0, { envK: 1.4 }), BED.x0 - 0.02, 0.66, z - Math.sign(z + 4) * 0.25);
+      b.add(rbox(L * 0.45, 0.1, 0.05, 0.02, 1), alu, cx - 0.4, 0.5, z - Math.sign(z + 4) * 0.06);
+    }
+    b.add(rbox(3, 0.2, 0.09, 0.01, 1), dark, BED.x0 + 1.5, 0.78, -4.42);
+    b.add(rbox(3, 0.2, 0.09, 0.01, 1), dark, BED.x0 + 1.5, 0.78, -3.58);
+    b.add(rbox(0.08, 0.1, 2.2, 0.02, 1), dark, BED.x0 + 0.02, 0.44, -4);
     // rampa (prancha metálica)
     const ramp = new THREE.BoxGeometry(Math.hypot(RAMP.x1 - RAMP.x0, BED.y), 0.05, RAMP.z1 - RAMP.z0);
     b.add(ramp, k.plain('rampM', '#9aa0aa', 0.35, 0.9, { envK: 1.2 }), (RAMP.x0 + RAMP.x1) / 2, BED.y / 2, -4, 0, 0, Math.atan2(BED.y, RAMP.x1 - RAMP.x0));
     for (let i = 1; i < 6; i++) b.add(new THREE.BoxGeometry(0.03, 0.02, RAMP.z1 - RAMP.z0), dark, RAMP.x0 + i * 0.4, (i * 0.4 / (RAMP.x1 - RAMP.x0)) * BED.y + 0.035, -4, 0, 0, Math.atan2(BED.y, RAMP.x1 - RAMP.x0));
-    return b.build({ shadow: this.e.tier >= 3 });
+    // cabine, chassi e rodas do caminhão de entrega (veiculos.ts), virados para a rua
+    const g = b.build({ shadow: this.e.tier >= 3 });
+    const tk = buildTruck(k, { box: false, shadow: this.e.tier >= 3 });
+    tk.g.rotation.y = Math.PI / 2;
+    tk.g.position.set(BED.x1 + 0.12 - 2.22, 0, -4);
+    g.add(tk.g);
+    this.truckTk = tk;
+    return g;
   }
+  private truckTk: Truck | null = null;
   private truckBodies: import('cannon-es').Body[] = [];
   private spawnTruck(phase: 'dock' | 'back'): void {
     const g = this.truckModel();
@@ -630,6 +645,7 @@ export class Factory {
     const tr = this.truck;
     if (!tr) return;
     tr.t += dt;
+    const wx = tr.g.position.x;
     if (tr.phase === 'away') {
       const k = Math.min(1, tr.t / 3);
       tr.g.position.x = k * k * 30;
@@ -658,6 +674,8 @@ export class Factory {
         this.save();
       }
     }
+    const m = tr.g.position.x - wx;
+    if (Math.abs(m) < 1) this.truckTk?.roll(m);
   }
 
   /* ------------------------------ esteira (upgrade) ------------------------------ */

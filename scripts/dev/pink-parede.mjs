@@ -10,6 +10,7 @@ const BASE = process.env.PINK_URL || 'http://127.0.0.1:5414/scripts/dev/pink.htm
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
   const page = await b.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.routeWebSocket(/./, () => {}); // sem recarregar quando um arquivo muda no meio
   page.on('pageerror', (e) => console.log('ERRO', e.message.slice(0, 400)));
   page.on('console', (m) => m.type() === 'error' && !/404|Failed to load/.test(m.text()) && console.log('console', m.text().slice(0, 900)));
   await page.goto(`${BASE}?debug&intro=0&pktier=${tier}`);

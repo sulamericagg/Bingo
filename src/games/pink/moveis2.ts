@@ -374,7 +374,7 @@ export function buildMovel2(k: Kit, kind: FurnKind, W: number, D: number, H: num
 
   switch (kind) {
     case 'testPerfume': {
-      const vinho = k.plain('m2Vinho', gro ? '#2f6a3a' : '#a83a6c', 0.3, 0.05, { envK: 0.95 });
+      const vinho = k.plain('m2Vinho', gro ? '#4f7f56' : '#cf7f9f', 0.32, 0.05, { envK: 0.95 });
       // corpo canelado sobre base dourada
       b.add(stad(1.1, 0.62, 0.07, 0.3, 0.006), dark, 0, 0, 0);
       b.add(stad(1.16, 0.68, 0.014, 0.33, 0.004), gold, 0, 0.068, 0);

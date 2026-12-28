@@ -584,7 +584,7 @@ export const FORMS: Record<Shape, Form> = {
     },
   },
   banana: {
-    dim: [0.2, 0.1, 0.17], art: 's-banana', loose: true, asp: 0.3,
+    dim: [0.2, 0.085, 0.15], art: 's-banana', loose: true, asp: 0.3,
     build(g, w, h) {
       // penca: duas camadas de bananas quinadas saindo da mesma coroa
       const L = g.q === 0 ? [[4, 0]] : [[5, 0], [4, 1]];
@@ -595,7 +595,7 @@ export const FORMS: Record<Shape, Form> = {
       };
       for (const [n, k] of L)
         for (let i = 0; i < n; i++) {
-          g.pen(B(0.38)).tube([0, 0.16, 0.34, 0.55, 0.76, 0.92, 1].map((t) => pt(i, n, k, t)), (t) => (t < 0.16 ? 0.0055 + t * 0.075 : t > 0.86 ? Math.max(0.0035, 0.0175 * (1 - (t - 0.86) * 5.6)) : 0.0175), { seg: g.q === 0 ? 4 : 5, steps: [4, 7, 12][g.q], label: true });
+          g.pen(B(0.38)).tube([0, 0.16, 0.34, 0.55, 0.76, 0.92, 1].map((t) => pt(i, n, k, t)), (t) => (t < 0.16 ? 0.0065 + t * 0.09 : t > 0.86 ? Math.max(0.004, 0.021 * (1 - (t - 0.86) * 5.6)) : 0.021), { seg: g.q === 0 ? 4 : 5, steps: [4, 7, 12][g.q], label: true });
           if (g.q) g.pen(O('#4a3a22', 0.8)).ball(0.0046, { x: pt(i, n, k, 1)[0], y: pt(i, n, k, 1)[1] - 0.004, z: pt(i, n, k, 1)[2], seg: 0.6 });
         }
       g.pen(O('#7a6a26', 0.75)).tube([[-w * 0.52, h * 0.62, 0], [-w * 0.46, h * 0.44, 0], [-w * 0.4, h * 0.3, 0]], (t) => 0.011 + t * 0.008, { steps: 3 });
