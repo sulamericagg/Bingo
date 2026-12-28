@@ -8,6 +8,7 @@ import './garimpo.css';
 import * as THREE from 'three';
 import { t } from '../../i18n';
 import { ajudantesControl, ajudantesCount, onAjudantes, setAjudantes } from '../../ui/ajudantes';
+import { ExcavSystem } from './excav';
 import { addCoins } from '../../core/economy';
 import { pushBack } from '../../core/back';
 import { audio } from '../../core/audio';
@@ -661,6 +662,30 @@ export class Garimpo implements MiniGameHandle, BotHost {
       sfx: (n) => this.sound(n),
       others: this.ms,
     };
+    // ESCAVAÇÃO: terra solta com física, poeira, área com estacas, cabine com monitor, som hidráulico
+    this.excav?.dispose();
+    const ex = new ExcavSystem({
+      scene: w.scene,
+      T: w.T,
+      tier,
+      root: this.wrap,
+      receiverAt: (x, y, z) => this.receiverAt(x, y, z, null, 0.3, false),
+      waterY: (x, z) => w.waterY(x, z),
+      splash: () => this.sound('splash'),
+      crumb: (x, y, z) => w.clods.spawn(x, y, z, (Math.random() - 0.5) * 0.7, -0.6 - Math.random(), (Math.random() - 0.5) * 0.7, 0.05 + Math.random() * 0.07, 0.42, 0.2, 0.1),
+      reward: (coins) => {
+        if (!this.sv) return;
+        this.sv.money += coins;
+        this.earned += coins;
+        this.persist();
+      },
+      guest: guest0,
+    });
+    this.excav = ex;
+    this.env.pour = ex.pour;
+    this.env.dust = ex.dust;
+    this.env.digFloor = ex.digFloor;
+    this.env.digAim = ex.digAim;
     // CAMP: começo do zero (save novo) — esconde o que ainda não foi construído
     if (s.camp) this.camp = new CampBuild(this, s, s.camp, guest0);
     // BASE DAS CONSTRUÇÕES: o que já existe assenta numa plataforma nivelada e trancada (pad.ts)
@@ -819,6 +844,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     return mc;
   }
 
+  /** ESCAVAÇÃO (excav/) */
+  excav: ExcavSystem | null = null;
   private offHelpers: (() => void) | null = null;
   /** AJUDANTES: liga/desliga motoristas, garimpeiros e mineiros conforme a escolha guardada (src/ui/ajudantes) */
   private syncHelpers(): void {
@@ -1429,6 +1456,13 @@ export class Garimpo implements MiniGameHandle, BotHost {
     // partículas, terreno
     w.clods.update(dt, w.T, w.waterY);
     w.drops.update(dt, w.T, w.waterY);
+    // ESCAVAÇÃO: torrões/poeira + cabine, monitor e som da escavadeira que o jogador opera
+    if (this.excav) {
+      const ex = this.excav;
+      ex.step(dt);
+      const e = cur instanceof Excavator ? cur : null;
+      ex.present(dt, e, !!e && !this.hud!.ctl.drive, !!e && this.views.get(this.camCtx()) === 'fp', this.paused || !!this.camp?.busy, this.r?.domElement.clientHeight ?? 600);
+    }
     w.rain.update(this.time, this.camPos, this.rainK);
     w.veg?.update(this.time, this.camPos.x, this.camPos.y, this.camPos.z, cur.pos.x, cur.pos.z, cur === this.worker ? 0.6 : cur.veh ? cur.rad * 1.2 : 0);
     const f0 = performance.now();
@@ -1633,13 +1667,16 @@ export class Garimpo implements MiniGameHandle, BotHost {
     c.group.updateMatrixWorld();
     const exc = c instanceof Excavator;
     // escavadeira: cabine gira com a casa
-    const yaw = c.yaw() + c.cam.yawOff + this.lookYaw;
-    if (exc) _v.set(0, Math.min(box.max.y * 0.62, 2.9), 0).applyMatrix4(c.group.matrixWorld).addScaledVector(_v2.set(Math.sin(yaw), 0, Math.cos(yaw)), 0.5);
+    const yaw = (exc ? (c as Excavator).headYaw() : c.yaw() + c.cam.yawOff) + this.lookYaw;
+    // CABINE: olho do operador logo à frente do vidro (não dentro da lataria — antes a tela ficava preta);
+    // a moldura da cabine e o monitor são desenhados por cima (excav/cab.ts)
+    if (exc) (c as Excavator).cabEye(_v);
     else _v.set(0, box.max.y + 0.3, box.max.z * 0.3).applyMatrix4(c.group.matrixWorld);
     this.camPos.copy(_v);
     _v2.set(0, 0, 1).applyQuaternion(c.group.quaternion);
     const slope = Math.max(-0.5, Math.min(0.5, _v2.y));
-    const pd = 0.12 + this.lookPitch * 0.8 - slope;
+    // escavadeira: olha mais para baixo (a caçamba trabalha no chão, à frente)
+    const pd = (exc ? 0.36 : 0.12) + this.lookPitch * 0.8 - slope;
     cam.position.copy(this.camPos);
     cam.lookAt(_v.x + Math.sin(yaw) * Math.cos(pd), _v.y - Math.sin(pd), _v.z + Math.cos(yaw) * Math.cos(pd));
     this.w!.follow(c.pos.x, c.pos.z);
@@ -2315,6 +2352,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     for (const b of this.miners) b.worker.dispose();
     this.offHelpers?.();
     this.offHelpers = null;
+    this.excav?.dispose();
+    this.excav = null;
     this.miners = [];
     this.drivers = [];
     this.worker?.dispose();

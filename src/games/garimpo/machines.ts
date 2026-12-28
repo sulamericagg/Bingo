@@ -65,6 +65,14 @@ export interface Env {
   receiverAt(x: number, y: number, z: number, self: Machine | null, slack?: number, drop?: boolean): Receiver | null;
   /** som curto */
   sfx(name: 'dig' | 'dump' | 'splash' | 'full' | 'clank' | 'call'): void;
+  /** ESCAVAÇÃO (excav/): terra solta com física — o despejo vira torrões que caem e viram monte */
+  pour?(x: number, y: number, z: number, vol: number, gold: number, spread: number): void;
+  /** nuvem de poeira (k = força 0..1) */
+  dust?(x: number, y: number, z: number, k: number): void;
+  /** piso da área marcada com estacas em (x,z) — o CAVAR automático não passa dele (−∞ fora) */
+  digFloor?(x: number, z: number): number;
+  /** onde o CAVAR automático deve morder agora (ponto mais alto da área marcada ao alcance): rumo e distância */
+  digAim?(x: number, z: number): { yaw: number; dist: number } | null;
   others: Machine[];
 }
 
@@ -498,6 +506,8 @@ export class Dozer extends Wheeled {
 }
 
 /* ============================== ESCAVADEIRA ============================== */
+/** alcances (ângulo do braço) que o CAVAR automático alterna sem área marcada */
+const REACH = [1.0, 1.28, 0.82, 1.14];
 export class Excavator extends Wheeled {
   readonly kind = 'excavator';
   private p: ExcavatorParts;
@@ -507,6 +517,17 @@ export class Excavator extends Wheeled {
   bucketA = 0.8;
   private phase = 0;
   private bdug = 0;
+  /** ESCAVAÇÃO: quanto as articulações se mexem agora (0..1) e a força na terra (0..1) — som e monitor */
+  hyd = 0;
+  strain = 0;
+  /** quanto a ponta está enterrada (m) */
+  bury = 0;
+  private dustT = 0;
+  private cycle = 0;
+  private phaseT = 0;
+  private cutI = 0;
+  private aimR = 0;
+  private digY = 0;
   constructor() {
     super();
     const p = buildExcavator();
@@ -540,10 +561,22 @@ export class Excavator extends Wheeled {
   tip(out: THREE.Vector3): THREE.Vector3 {
     return this.p.tip.getWorldPosition(out);
   }
+  /** olho do operador (mundo): logo à frente do vidro da cabine, girando com a casa */
+  cabEye(out: THREE.Vector3): THREE.Vector3 {
+    return this.p.house.localToWorld(out.set(0.98, 2.0, 1.3));
+  }
+  /** direção para onde a casa (cabine + lança) aponta */
+  headYaw(): number {
+    return this.yaw() + this.swing;
+  }
   update(dt: number, ctl: Ctl | null, env: Env): void {
     const v = this.veh!;
     const i = v.input;
     const T = env.world.T;
+    const a0 = this.swing;
+    const a1 = this.boomA;
+    const a2 = this.armA;
+    const a3 = this.bucketA;
     if (ctl && ctl.drive) {
       i.steer = ctl.mx;
       i.gas = ctl.gas;
@@ -552,21 +585,25 @@ export class Excavator extends Wheeled {
     } else i.steer = i.gas = i.brake = 0;
     if (ctl && !ctl.drive) {
       // ISO: esquerdo = giro (x) + braço (y); direito = lança (y) + caçamba (x)
-      this.swing -= ctl.mx * dt * 0.9;
-      this.armA += ctl.my * dt * 0.9;
-      this.boomA -= ctl.ry * dt * 0.6;
-      this.bucketA -= ctl.rx * dt * 1.4;
+      // RESISTÊNCIA DA TERRA: com a caçamba enterrada o braço fica pesado (dá para sentir a força)
+      const res = this.cargo.vol < this.cargo.cap - 1e-3 ? 1 - 0.5 * Math.min(1, this.bury / 0.7) : 1;
+      this.swing -= ctl.mx * dt * 0.9 * (this.bury > 0.25 ? 0.35 : 1);
+      this.armA += ctl.my * dt * 0.9 * res;
+      this.boomA -= ctl.ry * dt * 0.6 * (ctl.ry > 0 ? res : 1);
+      this.bucketA -= ctl.rx * dt * 1.4 * res;
       // CAVAR automático (segura): estica, desce, puxa enchendo, levanta
-      if (ctl.act) this.autoDig(dt, T);
-      else this.phase = 0;
+      if (ctl.act) this.autoDig(dt, T, env);
+      else this.phase = this.phaseT = 0;
       if (ctl.act2) this.bucketA -= dt * 2.6; // despejar
     }
     this.cam.yawOff = this.swing + (ctl && !ctl.drive ? 0.38 : 0);
     this.poseArm();
-    const p = this.p;
+    // som hidráulico / monitor: velocidade das articulações (depois dos limites) e força na terra
+    const mv = (Math.abs(this.swing - a0) * 0.9 + Math.abs(this.boomA - a1) * 1.4 + Math.abs(this.armA - a2) + Math.abs(this.bucketA - a3) * 0.6) / Math.max(1e-3, dt);
+    this.hyd += (Math.min(1, mv / 0.9) - this.hyd) * Math.min(1, dt * 8);
     // cavar: ponta abaixo do chão enchendo a caçamba
     this.dirt(dt, env, T);
-    void p;
+    this.strain += ((mv > 0.05 ? Math.min(1, this.bury / 0.5) : 0) - this.strain) * Math.min(1, dt * 6);
   }
   /** articulações → malhas e pistões */
   private poseArm(): void {
@@ -609,16 +646,41 @@ export class Excavator extends Wheeled {
     const p = this.p;
     this.tip(_v);
     const gy = T.heightAt(_v.x, _v.z);
+    this.bury = Math.max(0, gy - _v.y);
     // boca da caçamba para baixo → derrama
     _v2.set(0, -1, 0).applyQuaternion(p.bucket.getWorldQuaternion(_q));
     const mouthDown = _v2.y < -0.55 && this.bucketA < 0.35;
     if (_v.y < gy - 0.04 && this.cargo.vol < this.cargo.cap && !mouthDown && this.bucketA > -0.3) {
-      const got = T.dig(_v.x, _v.y + 0.04, _v.z, 0.75, this.cargo.cap - this.cargo.vol, 0.05);
+      // CORTE NA LARGURA DA CAÇAMBA: três pontos ao longo do fio de corte (não uma bola na ponta) —
+      // a vala sai da largura da caçamba, com fundo plano. A terra RESISTE: entra no máximo
+      // ~0,42 m³/s (um balde cheio leva uns 2 s puxando), então dá para ver a vala abrindo.
+      _v2.set(1, 0, 0).applyQuaternion(p.house.getWorldQuaternion(_q));
+      let got = 0;
+      let gold = 0;
+      const budget = Math.min(this.cargo.cap - this.cargo.vol, 0.42 * dt);
+      this.cutI = (this.cutI + 1) % 3;
+      for (let q = 0; q < 3; q++) {
+        const o = (((q + this.cutI) % 3) - 1) * 0.34;
+        const x = _v.x + _v2.x * o;
+        const z = _v.z + _v2.z * o;
+        const room = Math.min(budget - got, (budget / 3) * 1.5);
+        if (room <= 1e-5 || _v.y >= T.heightAt(x, z) - 0.04) continue;
+        const gq = T.dig(x, _v.y + 0.04, z, 0.5, room, 0.6 * dt);
+        if (gq > 0) {
+          got += gq;
+          gold += T.goldOut;
+        }
+      }
       if (got > 0) {
         this.cargo.vol += got;
-        this.cargo.gold += T.goldOut;
+        this.cargo.gold += gold;
         T.relax(_v.x, _v.z, 2.5);
         this.bdug += got;
+        this.dustT -= dt;
+        if (this.dustT <= 0) {
+          this.dustT = 0.12;
+          env.dust?.(_v.x, gy + 0.15, _v.z, 0.6);
+        }
         if (this.bdug > 0.05) {
           this.bdug = 0;
           env.sfx('dig');
@@ -628,54 +690,113 @@ export class Excavator extends Wheeled {
       }
     }
     if (mouthDown && this.cargo.vol > 0) {
-      const amt = Math.min(this.cargo.vol, dt * 1.4);
+      const amt = Math.min(this.cargo.vol, dt * 0.95);
       const g = (this.cargo.gold * amt) / this.cargo.vol;
       p.heap.getWorldPosition(_v3);
-      // caçamba de caminhão embaixo (em qualquer altura, com folga): a terra cai dentro dela
-      const rc = env.receiverAt(_v3.x, _v3.y, _v3.z, this, 1.4, true);
-      let took = 0;
-      if (rc) took = rc.take(amt, g);
-      if (took < amt) {
-        T.deposit(_v3.x, _v3.z, amt - took, 1.1, g / amt);
-        T.relax(_v3.x, _v3.z, 2.6);
+      if (env.pour) {
+        // TERRA SOLTA COM FÍSICA: vira torrões que caem, rolam e empilham (ou entram na caçamba embaixo)
+        env.pour(_v3.x, _v3.y - 0.25, _v3.z, amt, g, 0.42);
+      } else {
+        // caçamba de caminhão embaixo (em qualquer altura, com folga): a terra cai dentro dela
+        const rc = env.receiverAt(_v3.x, _v3.y, _v3.z, this, 1.4, true);
+        let took = 0;
+        if (rc) took = rc.take(amt, g);
+        if (took < amt) {
+          T.deposit(_v3.x, _v3.z, amt - took, 1.1, g / amt);
+          T.relax(_v3.x, _v3.z, 2.6);
+        }
+        if (Math.random() < 0.8) env.world.clods.spawn(_v3.x + (Math.random() - 0.5) * 0.8, _v3.y - 0.3, _v3.z + (Math.random() - 0.5) * 0.8, 0, -1, 0, 0.1 + Math.random() * 0.14, 0.6, 0.28, 0.13);
       }
       this.cargo.vol -= amt;
       this.cargo.gold -= g;
       if (this.cargo.vol < 1e-4) this.cargo.vol = this.cargo.gold = 0;
-      if (Math.random() < 0.8) env.world.clods.spawn(_v3.x + (Math.random() - 0.5) * 0.8, _v3.y - 0.3, _v3.z + (Math.random() - 0.5) * 0.8, 0, -1, 0, 0.1 + Math.random() * 0.14, 0.6, 0.28, 0.13);
       if (Math.random() < dt * 4) env.sfx('dump');
     }
     p.heap.visible = this.cargo.vol > 0.02;
     p.heap.scale.setScalar(0.5 + this.fill * 0.6);
   }
-  /** sequência automática para crianças: alcança → desce → puxa → levanta */
-  private autoDig(dt: number, T: import('./terrain').Terrain): void {
+  /**
+   * CAVAR automático (segura o botão): mira → estica → desce até morder → PUXA enchendo → levanta.
+   * A terra tem resistência: a caçamba só avança na velocidade em que corta (ver dirt()), então dá
+   * para ver o balde enchendo e a vala abrindo. Com área marcada (estacas) ele mira sozinho o ponto
+   * mais alto que falta e não passa do piso da área.
+   */
+  private autoDig(dt: number, T: import('./terrain').Terrain, env: Env): void {
     this.tip(_v);
     const gy = T.heightAt(_v.x, _v.z);
-    const full = this.cargo.vol >= this.cargo.cap * 0.95;
+    const bury = Math.max(0, gy - _v.y);
+    // cheia — ou quase, depois de uma puxada (não abre a caçamba de novo: derramaria o que pegou)
+    const full = this.cargo.vol >= this.cargo.cap * 0.97 || (this.phase === 3 && this.cargo.vol >= this.cargo.cap * 0.5);
     if (full) this.phase = 3;
+    this.phaseT += dt;
+    const go = (ph: number) => {
+      this.phase = ph;
+      this.phaseT = 0;
+    };
+    const tipR = Math.hypot(_v.x - this.pos.x, _v.z - this.pos.z);
     switch (this.phase) {
-      case 0: // estica o braço e abre a caçamba
-        this.armA += Math.sign(1.0 - this.armA) * Math.min(Math.abs(1.0 - this.armA), dt * 1.2);
-        this.bucketA += Math.sign(0.15 - this.bucketA) * Math.min(Math.abs(0.15 - this.bucketA), dt * 1.6);
-        if (Math.abs(this.armA - 1.0) < 0.05) this.phase = 1;
+      case 0: {
+        // abre a caçamba, tira a ponta do chão e mira
+        const open = 0.42; // dentes para a frente; abaixo de 0,35 a caçamba derrama
+        this.bucketA += Math.sign(open - this.bucketA) * Math.min(Math.abs(open - this.bucketA), dt * 1.8);
+        if (_v.y < gy + 0.5) this.boomA += dt * 0.6;
+        const aim = bury > 0.02 ? null : env.digAim?.(this.pos.x, this.pos.z);
+        this.aimR = 0;
+        if (aim) {
+          let ds = aim.yaw - this.headYaw();
+          ds = Math.atan2(Math.sin(ds), Math.cos(ds));
+          this.swing += Math.sign(ds) * Math.min(Math.abs(ds), dt * 0.8);
+          this.aimR = aim.dist + 0.55;
+          const moved = this.reach(dt, tipR);
+          if (Math.abs(ds) < 0.04 && (Math.abs(tipR - this.aimR) < 0.35 || !moved)) go(1);
+        } else if (bury <= 0.02) {
+          // sem área: muda um pouco o alcance a cada balde (abre uma vala, não um poço)
+          const tgt = REACH[this.cycle % REACH.length];
+          this.armA += Math.sign(tgt - this.armA) * Math.min(Math.abs(tgt - this.armA), dt * 1.2);
+          if (Math.abs(this.armA - tgt) < 0.05) go(1);
+        }
         break;
-      case 1: // desce a lança até cravar
-        this.boomA -= dt * 0.55;
-        if (_v.y < gy - 0.35 || this.boomA <= -0.54) this.phase = 2;
+      }
+      case 1: {
+        // desce a lança; ao tocar a terra a descida fica pesada (só afunda o que corta)
+        if (this.aimR) this.reach(dt, tipR);
+        if (bury <= 0) this.digY = Math.max(gy - 0.45, env.digFloor?.(_v.x, _v.z) ?? -1e9);
+        this.boomA -= dt * 0.55 * Math.max(0.06, 1 - bury / 0.22);
+        if (_v.y <= this.digY + 0.06 || this.boomA <= -0.54 || (bury > 0 && this.phaseT > 4)) go(2);
         break;
-      case 2: // puxa o braço segurando a profundidade e fecha a caçamba
-        this.armA += dt * 0.65;
-        this.boomA += (_v.y - (gy - 0.4)) * dt * 1.2;
-        this.bucketA += dt * 0.55;
-        if (this.armA > 2.2) this.phase = 3;
+      }
+      case 2: {
+        // PUXA: recolhe o braço segurando a profundidade e vai fechando a caçamba
+        const k = Math.max(0.08, 1 - bury / 0.4);
+        const floor = env.digFloor?.(_v.x, _v.z) ?? -1e9;
+        // profundidade: 0,45 m abaixo da terra AINDA NÃO CORTADA logo à frente da caçamba (acompanha o morro)
+        const f = 0.9 / Math.max(0.5, tipR);
+        const ahead = T.heightAt(_v.x - (_v.x - this.pos.x) * f, _v.z - (_v.z - this.pos.z) * f);
+        const want = Math.max(Math.min(this.digY, ahead - 0.45), floor - 0.02);
+        this.armA += dt * 0.42 * k;
+        this.boomA -= Math.max(-dt * 0.5, Math.min(dt * 0.5, (_v.y - want) * dt * 2.2));
+        this.bucketA += dt * 0.3;
+        if (this.armA > 2.25 || this.phaseT > 6 || this.bucketA > 1.5) go(3);
         break;
+      }
       case 3: // levanta com a caçamba fechada
         this.bucketA += Math.sign(2.0 - this.bucketA) * Math.min(Math.abs(2.0 - this.bucketA), dt * 1.5);
-        this.boomA += Math.sign(0.75 - this.boomA) * Math.min(Math.abs(0.75 - this.boomA), dt * 0.6);
-        if (!full && this.boomA > 0.7) this.phase = 0;
+        // cheia: levanta bem alto (passa por cima da caçamba do caminhão); vazia: só o bastante para mirar de novo
+        const up = full ? 0.98 : 0.6;
+        this.boomA += Math.sign(up - this.boomA) * Math.min(Math.abs(up - this.boomA), dt * 0.6);
+        if (!full && this.boomA > 0.55 && this.bucketA > 1.9) {
+          go(0);
+          this.cycle++;
+        }
         break;
     }
+  }
+  /** ajusta o braço para a ponta ficar a `aimR` m do centro (mais ângulo = mais perto); devolve se mexeu */
+  private reach(dt: number, tipR: number): boolean {
+    const err = tipR - this.aimR;
+    const a0 = this.armA;
+    this.armA = Math.max(0.36, Math.min(2.2, this.armA + Math.sign(err) * Math.min(Math.abs(err) * 1.6, dt * 1.1)));
+    return Math.abs(this.armA - a0) > 1e-5;
   }
 }
 

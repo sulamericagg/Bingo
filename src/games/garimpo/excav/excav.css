@@ -1,0 +1,21 @@
+/* ESCAVAÇÃO — cabine (moldura) + monitor da cabine */
+.gbx-cab{position:absolute;inset:0;z-index:18;pointer-events:none;overflow:hidden}
+.gbx-cab[hidden],.gbx-mon[hidden]{display:none}
+.gbx-cab i{position:absolute;display:block}
+/* colunas do para-brisa, teto e painel: enquadram a vista sem tapar a caçamba */
+.gbx-pl{left:-3%;top:-6%;width:9%;height:112%;background:linear-gradient(90deg,#15181c,#2b3036 60%,#3c434b);transform:rotate(4deg);box-shadow:6px 0 18px rgba(0,0,0,.35)}
+.gbx-pr{right:-3%;top:-6%;width:9%;height:112%;background:linear-gradient(270deg,#15181c,#2b3036 60%,#3c434b);transform:rotate(-4deg);box-shadow:-6px 0 18px rgba(0,0,0,.35)}
+.gbx-roof{left:0;right:0;top:0;height:7%;background:linear-gradient(#111417,#2a2f35);box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.gbx-dash{left:0;right:0;bottom:0;height:11%;background:linear-gradient(#3a4047,#16191d);border-top:3px solid #f2a31b;box-shadow:0 -6px 18px rgba(0,0,0,.4)}
+.gbx-glass{inset:0;background:linear-gradient(160deg,rgba(255,255,255,.07),transparent 38%)}
+/* monitor: no painel, embaixo no meio (entre as duas alavancas) */
+.gbx-mon{position:absolute;left:50%;bottom:calc(var(--edge-b,10px) + var(--safe-bot,0px) + 4px);transform:translateX(-50%);z-index:21;display:flex;align-items:stretch;gap:6px;pointer-events:none}
+.gbx-scr{position:relative;padding:5px;border-radius:12px;background:linear-gradient(#2b3138,#14171b);border:2px solid #0b0d10;box-shadow:0 4px 14px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.12)}
+.gbx-scr canvas{display:block;width:clamp(176px,27vw,250px);height:clamp(92px,14.2vw,132px);border-radius:7px;background:#06110d}
+.gbx-stake{pointer-events:auto;align-self:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:54px;height:54px;padding:0;border-radius:16px;border:2px solid rgba(255,255,255,.7);background:rgba(36,20,10,.72);color:#fff;font:800 10px var(--font,'Fredoka',sans-serif);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gbx-stake svg{width:30px;height:30px}
+.gbx-stake.hot{border-color:#ffcf2e;animation:gbxPulse 1.1s ease-in-out infinite}
+.gbx-stake.on{background:rgba(255,122,42,.85);border-color:#fff}
+@keyframes gbxPulse{50%{transform:scale(1.1);box-shadow:0 0 0 6px rgba(255,207,46,.25)}}
+@media (max-height:400px){.gbx-stake{width:46px;height:46px}.gbx-stake svg{width:26px;height:26px}}
+@media (prefers-reduced-motion:reduce){.gbx-stake.hot{animation:none}}
