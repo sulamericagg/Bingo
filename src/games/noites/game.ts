@@ -33,6 +33,8 @@ import { bestAxe, countOf, heldKind, isRes } from './items';
 import { BuildController } from './build/controller'; // BUILD
 import { CamView } from '../../3d/camview';
 import { PIECE, PIECES } from './build/pieces'; // BUILD
+import { ajudantesControl, ajudantesCount } from '../../ui/ajudantes';
+import { runPuzzle } from './puzzle';
 import { consumePartySeat, partyRoomFor, partySeat } from '../../party/contract';
 import { joinStr, reportPlaying, stopPlaying } from '../../party/join';
 import { introGate, introWanted } from '../../3d/cine/gate';
@@ -88,7 +90,7 @@ function clearRun(): void {
   }
 }
 
-type TK = 'tree' | 'node' | 'chest' | 'baby' | 'proc' | 'pick' | 'garage' | 'loot' | 'felled' | 'store' | 'haul' | 'veh' | 'fire' | 'bench' | 'bpiece';
+type TK = 'tree' | 'node' | 'chest' | 'baby' | 'proc' | 'pick' | 'garage' | 'loot' | 'felled' | 'store' | 'haul' | 'veh' | 'fire' | 'bench' | 'bpiece' | 'clue' | 'keybox' | 'cage';
 interface Target {
   k: TK;
   i: number;
@@ -220,7 +222,7 @@ export class NoitesGame implements MiniGameHandle {
       onBack: () => this.exitCb(),
       settings: (p) => this.menuSettings(p, () => sm.refresh()),
       build: (p) => {
-        const H = this.save.helpers;
+        const H = ajudantesCount('noites', 4);
         const sum = [diffs[this.save.diff] ?? '', H ? t('noites.menu.bots', '{n} ajudantes', { n: H }) : t('noites.menu.aloneS', 'Sozinho')].join(' · ');
         if (run)
           p.play({
@@ -259,24 +261,8 @@ export class NoitesGame implements MiniGameHandle {
 
   /** folha de ajustes do menu: ajudantes e chapéu */
   private menuSettings(p: SmPage, again: () => void): void {
-    const H = this.save.helpers;
-    // Ajudantes (bots): opcionais, DESLIGADOS por padrão; a criança escolhe quantos (0 = desligado)
-    p.label(t('noites.say.bots', 'Ajudantes'), ic('baby', 20, '#8ad8ff'));
-    p.cards(
-      [0, 1, 2, 3, 4].map((n) => ({
-        label: n ? String(n) : t('noites.menu.helpOff', 'Desligado'),
-        icon: n ? ic('baby', 40, '#8ad8ff') : ic('person', 40),
-        say: n ? t('noites.menu.bots', '{n} ajudantes', { n }) : t('noites.menu.alone', 'Sozinho, sem ajudantes'),
-        sel: H === n,
-        onTap: () => {
-          this.save.helpers = n;
-          writeSave(this.save);
-          p.refresh();
-          again();
-        },
-      })),
-      { cols: 5 },
-    );
+    // Ajudantes (bots): API única do app (src/ui/ajudantes) — opcionais, DESLIGADOS por padrão, o jogador escolhe quantos
+    p.custom(ajudantesControl('noites', { max: 4, onChange: () => again() }));
     p.label(t('noites.menu.hat', 'Chapéu'), ic('star', 20));
     p.cards(
       HATS.map((h) => {
@@ -442,7 +428,7 @@ export class NoitesGame implements MiniGameHandle {
     s.addPlayer(this.myId, this.myName, appSave.skin, this.save.hat);
     // ajudantes só se o jogador pediu (o anfitrião escolhe também no online)
     const res = this.runSave;
-    const nb = res ? res.helpers : this.save.helpers;
+    const nb = res ? res.helpers : ajudantesCount('noites', 4);
     s.helpers = nb;
     for (let i = 0; i < nb; i++) s.addPlayer('bot' + i, t('noites.botName', 'Ajudante {n}', { n: i + 1 }), 'bloop', 'none', true);
     this.botsN = nb;
@@ -803,7 +789,15 @@ export class NoitesGame implements MiniGameHandle {
       if (Math.abs(tg.x - me.x) > reach + rr + 1 || Math.abs(tg.z - me.z) > reach + rr + 1) return;
       out.push({ tg, rr, y0, y1, reach, prio });
     };
-    s.babies.forEach((b, i) => b.st === 0 && me.carry < 0 && add({ k: 'baby', i, x: b.x, z: b.z, r: 0.8 }, 0.6, H(b.x, b.z), H(b.x, b.z) + 1, 3, 5));
+    s.babies.forEach((b, i) => b.st === 0 && b.q >= 3 && me.carry < 0 && add({ k: 'baby', i, x: b.x, z: b.z, r: 0.8 }, 0.6, H(b.x, b.z), H(b.x, b.z) + 1, 3, 5));
+    // resgate: placa da pista → baú da chave → jaula
+    W.dens.forEach((d, i) => {
+      const b = s.babies[i];
+      if (b.st !== 0) return;
+      if (b.q === 0) add({ k: 'clue', i, x: d.c1.x, z: d.c1.z, r: 1 }, 0.9, H(d.c1.x, d.c1.z), H(d.c1.x, d.c1.z) + 2, 3.4, 4);
+      else if (b.q === 1) add({ k: 'keybox', i, x: d.c2.x, z: d.c2.z, r: 1.1 }, 0.9, H(d.c2.x, d.c2.z), H(d.c2.x, d.c2.z) + 1.5, 3.4, 4);
+      else if (b.q === 2) add({ k: 'cage', i, x: d.x, z: d.z, r: 1.6 }, 1.3, H(d.x, d.z), H(d.x, d.z) + 2.5, 3.8, 4);
+    });
     W.chests.forEach((c, i) => !s.chestOpen[i] && add({ k: 'chest', i, x: c.x, z: c.z, r: 0.9 }, 0.7, H(c.x, c.z), H(c.x, c.z) + 1, 2.8, 4));
     add({ k: 'fire', i: -1, x: 0, z: 0, r: 1.6 }, 1.1, 0, 2.2, 4.5, 3);
     add({ k: 'bench', i: -1, x: BENCH_POS[0], z: BENCH_POS[1], r: 1.3 }, 1, 0, 1.4, 3.2, 3);
@@ -1010,6 +1004,16 @@ export class NoitesGame implements MiniGameHandle {
       case 'baby':
         this.send({ a: 'baby', i: tg.i });
         break;
+      case 'clue':
+        this.send({ a: 'clue', i: tg.i });
+        break;
+      case 'keybox':
+        void this.openPuzzle(tg.i, 1);
+        break;
+      case 'cage':
+        if (s.rescue.guarded(tg.i)) speak(t('noites.need.wolf', 'O lobo está de guarda! Jogue carne, acenda uma tocha perto ou use o martelo.'), { cool: 2500, urgent: true });
+        else void this.openPuzzle(tg.i, 2);
+        break;
       case 'fire': {
         if (s.fire.fuel <= 0) return this.send({ a: 'relight' });
         if (held && FIRE_TIME[held]) return this.doThrow();
@@ -1048,6 +1052,29 @@ export class NoitesGame implements MiniGameHandle {
         this.openGarage();
         break;
     }
+  }
+  /** minijogo do resgate (baú da chave / cadeado da jaula). Online: o jogador fica protegido enquanto resolve */
+  private puzzleOpen = false;
+  private async openPuzzle(b: number, st: 1 | 2): Promise<void> {
+    const s = this.sim;
+    if (!s || this.puzzleOpen) return;
+    this.puzzleOpen = true;
+    this.ctl?.show(false);
+    this.send({ a: 'busy' });
+    const iv = window.setInterval(() => this.send({ a: 'busy' }), 1000);
+    let ok = false;
+    try {
+      // dificuldade: Fácil/Normal/Difícil do jogo + bebês mais longe um pouco mais difíceis
+      const diff = Math.max(1, Math.min(3, 1 + (s.diff > 1 ? 1 : 0) + (b >= 4 ? 1 : 0) - (s.diff < 1 ? 1 : 0)));
+      ok = await runPuzzle(this.wrap, s.seed, b, st, diff, (x) => speak(x, { cool: 500, urgent: true }));
+    } catch (e) {
+      console.error('[noites] minijogo', e);
+    }
+    clearInterval(iv);
+    this.puzzleOpen = false;
+    if (this.destroyed) return;
+    this.ctl?.show(true);
+    if (ok) this.send({ a: 'puz', i: b, s: st });
   }
   private openGarage(): void {
     if (this.garage || !this.sim) return;
@@ -1116,8 +1143,43 @@ export class NoitesGame implements MiniGameHandle {
         speak(t('noites.say.rescue', 'Bebê resgatado! Que fofo!') + (lv > 1 ? ' ' + t('noites.say.unlock', 'Nova bancada liberada!') : ''), { cool: 500, urgent: true });
         sfx.sparkle();
         success();
+        // recompensa com peso: mostra o que entrou no baú do acampamento
+        if (e.i) notify(t('noites.ev.gift', 'Presente no baú!') + ' ' + e.i.split(',').map((q) => '+' + q.split(':')[1] + ' ' + resName(q.split(':')[0] as Res)).join(' · '), { iconHtml: ic('box', 18), kind: 'good', ms: 4500 });
         break;
       }
+      case 'clue':
+        if (near) sfx.sparkle();
+        if (mine) speak(t('noites.say.clue', 'Uma cesta de carne! Lobo adora carne. Agora siga as pegadas até o baú da chave.'), { cool: 500, urgent: true });
+        break;
+      case 'key':
+        if (near) sfx.sparkle();
+        if (mine) {
+          success();
+          notify(t('noites.ev.key', 'Chave da jaula!'), { iconHtml: ic('ckey', 18), kind: 'good' });
+          speak(t('noites.say.key', 'Você achou a chave! Siga as pegadas até a jaula. Cuidado com o lobo!'), { cool: 500, urgent: true });
+        }
+        break;
+      case 'cage':
+        if (near) sfx.sparkle();
+        if (mine) {
+          success();
+          speak(t('noites.say.cage', 'Jaula aberta! Pegue o bebê e corra para a fogueira.'), { cool: 500, urgent: true });
+        }
+        break;
+      case 'wolfsee':
+        if (mine) {
+          tap('medium');
+          sfx.thud();
+          speak(t('noites.say.wolf', 'Um lobo! Jogue carne para ele, fique perto do fogo ou use o martelo de travesseiro.'), { cool: 25000, urgent: true });
+        }
+        break;
+      case 'wolfeat':
+        if (near) speak(t('noites.say.wolfEat', 'O lobo está comendo. Aproveite!'), { cool: 12000 });
+        break;
+      case 'wolfrun':
+        if (near) sfx.poof();
+        if (mine) speak(t('noites.say.wolfRun', 'O lobo fugiu!'), { cool: 3000 });
+        break;
       case 'pickbaby':
         if (mine) speak(t('noites.say.carry', 'Ele vai te seguir! Leve o bebê até a fogueira.'), { cool: 3000, urgent: true });
         sfx.catch();
@@ -1241,7 +1303,11 @@ export class NoitesGame implements MiniGameHandle {
                         ? t('noites.need.seat', 'Não tem lugar livre.')
                         : w === 'camp'
                           ? t('noites.need.camp', 'Abasteça perto do acampamento ou da garagem.')
-                          : w === 'carry'
+                          : w === 'wolf'
+                            ? t('noites.need.wolf', 'O lobo está de guarda! Jogue carne, acenda uma tocha perto ou use o martelo.')
+                            : w === 'cage'
+                            ? t('noites.need.cage', 'A jaula está trancada. Ache a chave!')
+                            : w === 'carry'
                             ? t('noites.need.carry', 'Leve o bebê a pé até a fogueira.')
                             : w === 'garage'
                               ? t('noites.need.garage', 'Fique perto da garagem.')
@@ -1265,6 +1331,7 @@ export class NoitesGame implements MiniGameHandle {
           sfx.bump();
           if (e.i === 'cold') speak(t('noites.say.cold', 'Brrr, que frio! Volte para a fogueira.'), { cool: 15000 });
           else if (e.i === 'hungry') speak(t('noites.say.hungry', 'Que fome! Coma alguma coisa.'), { cool: 15000 });
+          else if (e.i === 'wolf') speak(t('noites.say.wolfBite', 'O lobo mordeu! Afaste-se, jogue carne ou acenda uma tocha.'), { cool: 9000 });
           else speak(t('noites.say.hurt2', 'Ai! Segure a lanterna e aponte para as Sombrinhas!'), { cool: 12000 });
         }
         break;
@@ -1432,16 +1499,18 @@ export class NoitesGame implements MiniGameHandle {
     }
     if (!this.save.tut.craft && s.avail('twig', me) >= 2) return { icon: 'craft', text: t('noites.obj.craft', 'Use a bancada para fazer coisas'), x: BENCH_POS[0], z: BENCH_POS[1] };
     if (s.phase === 'day') {
+      // resgate: o bebê mais adiantado (ou o mais perto da base) e a etapa dele
       let bi = -1;
-      let bd = 1e9;
       s.babies.forEach((b, i) => {
-        if (b.st !== 0) return;
-        const d = Math.hypot(b.x - me.x, b.z - me.z);
-        if (d < bd) (bd = d), (bi = i);
+        if (b.st === 0 && (bi < 0 || b.q > s.babies[bi].q)) bi = i;
       });
-      if (bi >= 0 && (s.compass || bd < 45 || bi === s.babies.findIndex((b) => b.st === 0))) {
+      if (bi >= 0) {
         const b = s.babies[bi];
-        return { icon: 'baby', text: t('noites.obj.baby', 'Encontre o bebê perdido'), x: b.x, z: b.z };
+        const d = s.w.dens[bi];
+        if (b.q === 0) return { icon: 'paw', text: t('noites.obj.trail', 'Siga as pegadas até a placa'), x: d.c1.x, z: d.c1.z };
+        if (b.q === 1) return { icon: 'ckey', text: t('noites.obj.keybox', 'Ache o baú da chave'), x: d.c2.x, z: d.c2.z };
+        if (b.q === 2) return s.rescue.guarded(bi) && Math.hypot(d.x - me.x, d.z - me.z) < 22 ? { icon: 'wolf', text: t('noites.obj.wolf', 'Tire o lobo de perto: carne, fogo ou martelo'), x: d.x, z: d.z } : { icon: 'cage', text: t('noites.obj.cage', 'Abra a jaula do bebê'), x: d.x, z: d.z };
+        return { icon: 'baby', text: t('noites.obj.baby2', 'Pegue o bebê'), x: b.x, z: b.z };
       }
       let ci = -1;
       let cd = 50;
@@ -1549,7 +1618,7 @@ export class NoitesGame implements MiniGameHandle {
     }
     // simulação
     if (!this.isClient) {
-      s.step(dt);
+      if (!(this.puzzleOpen && !this.net)) s.step(dt); // sozinho: o mundo espera enquanto resolve o minijogo
       for (const e of s.events) if (e.s > this.evSeen) this.onEvent(e);
       this.evSeen = s.evHead;
       if (this.net?.isHost) {
@@ -1691,6 +1760,12 @@ export class NoitesGame implements MiniGameHandle {
         return A('chest', t('noites.do.chest', 'Abrir'), t('noites.do.chestS', 'Abrir o baú'));
       case 'baby':
         return A('baby', t('noites.do.baby', 'Resgatar'), t('noites.do.babyS', 'Resgatar o bebê'));
+      case 'clue':
+        return A('paw', t('noites.do.look', 'Olhar'), t('noites.do.lookS', 'Olhar a pista'));
+      case 'keybox':
+        return A('ckey', t('noites.do.chest', 'Abrir'), t('noites.do.keyboxS', 'Abrir o baú da chave'));
+      case 'cage':
+        return s.rescue.guarded(tg.i) ? A('wolf', t('noites.do.wolf', 'Lobo!'), t('noites.need.wolf', 'O lobo está de guarda! Jogue carne, acenda uma tocha perto ou use o martelo.'), '#9a9aa0') : A('cage', t('noites.do.chest', 'Abrir'), t('noites.do.cageS', 'Abrir a jaula'));
       case 'fire': {
         if (s.fire.fuel <= 0) {
           const ok = Object.keys(RELIGHT).every((k) => s.avail(k, me) >= (RELIGHT[k as Res] ?? 0));

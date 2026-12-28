@@ -3,6 +3,7 @@
  *  neblina, fogueira com luz viva, lanternas, Sombrinhas e efeitos.
  *  Orçamento por nível de qualidade (src/core/quality.ts).
  * ============================================================ */
+import { RescueView } from './rescueview';
 import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { Particles } from '../../3d/common/particles';
@@ -249,6 +250,7 @@ export class View {
   private chestMesh: THREE.Mesh;
   private fireSign: THREE.Sprite;
   private fireSignKey = '';
+  private rescueV!: RescueView;
   /** base da faixa do HUD do topo em px (a placa da fogueira some se subir até lá) */
   hudTop: () => number = () => 60;
   private fireSignCtx: CanvasRenderingContext2D;
@@ -474,6 +476,7 @@ export class View {
     this.fireSign.renderOrder = 30;
     sc.add(this.fireSign);
     this.build = new BuildView(sc, sim, this.parts); // BUILD
+    this.rescueV = new RescueView(sc, sim);
 
     // vagalumes
     const ff: number[] = [];
@@ -995,6 +998,19 @@ export class View {
       case 'break':
         this.parts.burst(x, 0.6, z, 14, 'chunk', '#a8743c', 3);
         break;
+      case 'clue':
+      case 'key':
+      case 'cage':
+        this.parts.burst(x, 1.2 + this.sim.w.height(x, z), z, 26, 'spark', e.k === 'cage' ? '#ff8fd8' : '#ffe45c', 3.4);
+        break;
+      case 'wolfhit':
+      case 'wolfbite':
+        this.parts.burst(x, 1 + this.sim.w.height(x, z), z, 10, 'spark', '#ffffff', 2.6);
+        break;
+      case 'wolfrun':
+      case 'wolfflee':
+        this.parts.burst(x, 0.5 + this.sim.w.height(x, z), z, 10, 'poof', '#e8dcc0', 2);
+        break;
       case 'bhitp':
         this.parts.burst(x, 0.8 + this.sim.w.height(x, z), z, 8, 'chunk', '#d9b27a', 2.6);
         this.build.bump(e.n ?? -1);
@@ -1071,6 +1087,7 @@ export class View {
     this.vv.update(dt, 1 - this.sunAmt);
     this.build.update(dt, this.camera, me ? me.x : camX, me ? me.z : camZ); // BUILD
 
+    this.rescueV.update(dt);
     // bebês
     s.babies.forEach((b, i) => {
       const v = this.babies[i];
@@ -1083,7 +1100,7 @@ export class View {
         const p = s.player(b.by);
         if (p) v.rig.g.rotation.y = p.yaw;
       } else v.rig.g.rotation.y = Math.sin(this.time * 0.7 + i) * 0.6;
-      v.help.visible = b.st === 0;
+      v.help.visible = b.st === 0 && b.q >= 3;
       // PAPER
       if (v.paper) v.paper.update(dt, this.camera, { yaw: v.rig.g.rotation.y, speed: b.st === 1 ? 3 : 0, act: -1, happy: b.st === 2, hurt: b.st === 0 && Math.sin(this.time * 0.9 + i) > 0.6 });
       v.help.position.y = 2.2 + Math.sin(this.time * 3) * 0.15;
@@ -1624,6 +1641,7 @@ export class View {
     this.loot.dispose();
     this.fp.dispose();
     this.build.dispose(); // BUILD
+    this.rescueV.dispose();
     this.grass.dispose();
     this.blobs.dispose();
     this.leafFx.dispose();

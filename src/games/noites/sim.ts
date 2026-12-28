@@ -3,6 +3,7 @@
  *  Sem three nem DOM: o host avança tudo e manda instantâneos;
  *  convidados só aplicam (e movem o próprio boneco).
  * ============================================================ */
+import { Rescue } from './rescue';
 import {
   BENCH_BABIES,
   CHEST_POS,
@@ -69,6 +70,8 @@ export interface Player {
   lightOn: boolean;
   faint: number;
   invT: number;
+  /** resolvendo um minijogo (s): ninguém ataca */
+  safeT: number;
   starveT: number;
   /** bebê carregado (índice) ou -1 */
   carry: number;
@@ -185,6 +188,8 @@ export interface Ev {
 
 export interface Baby {
   st: 0 | 1 | 2;
+  /** etapa do resgate: 0 pista · 1 baú da chave · 2 jaula · 3 jaula aberta (ver rescue.ts) */
+  q: number;
   x: number;
   z: number;
   by: string;
@@ -230,6 +235,9 @@ export type Action =
   | { a: 'proc'; s: number }
   | { a: 'cmd'; c: BotCmd }
   | { a: 'pick'; s: number }
+  | { a: 'clue'; i: number }
+  | { a: 'puz'; i: number; s: number }
+  | { a: 'busy' }
   | { a: 'vbuild'; d: VDesign }
   | { a: 'venter'; v: number }
   | { a: 'vexit' }
@@ -364,7 +372,7 @@ export class Sim {
   private spawnT = 3;
   private bossDone = false;
   private bellT = 0;
-  private r = rng(1234567);
+  r = rng(1234567);
   private duskSent = false;
   time = 0;
   /** hook: veículos (opcional) */
@@ -380,14 +388,17 @@ export class Sim {
   logCap = 40;
   /** construção em grade (cercas, muros, portões...) — src/games/noites/build */
   build: BuildState = new BuildState(this); // BUILD
+  /** resgate: lobos, pistas e jaulas */
+  rescue!: Rescue;
 
   constructor(readonly seed: number) {
     this.w = new World(seed);
     this.treeT = new Int16Array(this.w.trees.length);
     this.nodeT = new Int16Array(this.w.nodes.length);
     this.chestOpen = new Uint8Array(this.w.chests.length);
-    this.babies = this.w.babies.map((b) => ({ st: 0, x: b.x, z: b.z, by: '' }));
+    this.babies = this.w.babies.map((b) => ({ st: 0, q: 0, x: b.x, z: b.z, by: '' }));
     this.clock = 0;
+    this.rescue = new Rescue(this);
   }
 
   /** a noite de hoje, já escalada por dificuldade, jogadores e ajudantes */
@@ -421,6 +432,7 @@ export class Sim {
       lightOn: false,
       faint: 0,
       invT: 0,
+      safeT: 0,
       starveT: 0,
       carry: -1,
       swing: 0,
@@ -683,6 +695,13 @@ export class Sim {
         return this.proc(p, A.s);
       case 'pick':
         return this.pickUp(p, A.s);
+      case 'clue':
+        return this.rescue.clue(p, A.i | 0);
+      case 'puz':
+        return this.rescue.solved(p, A.i | 0, A.s | 0);
+      case 'busy':
+        p.safeT = 2.5; // resolvendo um minijogo: ninguém ataca
+        return;
       case 'haul':
         return this.haul(p, A.s);
       case 'cargo':
@@ -1224,6 +1243,7 @@ export class Sim {
   pickBaby(p: Player, i: number): void {
     const b = this.babies[i];
     if (!b || b.st !== 0 || p.carry >= 0) return;
+    if (b.q < 3) return void this.ev('need', { p: p.id, i: 'cage' });
     if (Math.hypot(b.x - p.x, b.z - p.z) > 3) return;
     b.st = 1;
     b.by = p.id;
@@ -1366,6 +1386,7 @@ export class Sim {
         hit = true;
       }
     }
+    if (this.rescue.bonk(p, fx, fz)) hit = true;
     this.ev(hit ? 'bonk' : 'swish', { x: p.x + fx * 1.5, z: p.z + fz * 1.5, p: p.id });
   }
   /** processadores (forno, destilador, baterias, painel) e hortas */
@@ -1541,6 +1562,7 @@ export class Sim {
     const L = this.lights();
     this.stepPlayers(dt, L);
     this.stepBabies(dt);
+    this.rescue.step(dt, L);
     this.stepCreatures(dt, L);
     this.stepStructs(dt);
     this.build.step(dt); // BUILD
@@ -1613,6 +1635,7 @@ export class Sim {
     for (const p of this.players) {
       p.swing = Math.max(0, p.swing - dt);
       p.invT = Math.max(0, p.invT - dt);
+      p.safeT = Math.max(0, p.safeT - dt);
       p.fullT = Math.max(0, p.fullT - dt);
       if (p.faint > 0) {
         p.faint -= dt;
@@ -1634,7 +1657,7 @@ export class Sim {
         b.z = Math.sin(a) * 3.4;
         p.carry = -1;
         this.addStash('spark', 3);
-        this.ev('rescue', { p: p.id, n: this.rescued, x: b.x, z: b.z });
+        this.ev('rescue', { p: p.id, n: this.rescued, x: b.x, z: b.z, i: this.rescue.reward(this.rescued) });
       }
       // fome e calor
       p.hunger = Math.max(0, p.hunger - dt * 0.17);
@@ -1659,7 +1682,7 @@ export class Sim {
     }
   }
   hurt(p: Player, why: string): void {
-    if (p.invT > 0 || p.faint > 0) return;
+    if (p.invT > 0 || p.faint > 0 || p.safeT > 0) return;
     p.hearts--;
     p.invT = 1.6;
     this.ev('hurt', { p: p.id, x: p.x, z: p.z, i: why });
@@ -2096,7 +2119,7 @@ export class Sim {
       tr: nz(this.treeT),
       nd: nz(this.nodeT),
       ch: nz(this.chestOpen),
-      bb: this.babies.map((b) => (b.st === 2 ? [2, b.x, b.z] : [0])),
+      bb: this.babies.map((b) => (b.st === 2 ? [2, b.x, b.z] : [0, b.q])),
       sc: this.structs.map((q) => ({ ...q, by: '' })),
       lt: this.loot.filter((l) => l.d <= 0).map((l) => [l.k, l.n, Math.round(l.x * 10) / 10, Math.round(l.z * 10) / 10]),
       me: me ? { slots: packSlots(me.slots), sel: me.sel, wear: { ...me.wear }, hearts: me.hearts, hunger: Math.round(me.hunger), warmth: Math.round(me.warmth), x: me.x, z: me.z } : null,
@@ -2126,8 +2149,10 @@ export class Sim {
     unz(this.chestOpen, o.ch);
     o.bb.forEach((r, i) => {
       const b = this.babies[i];
-      if (b && r[0] === 2) [b.st, b.x, b.z] = [2, r[1], r[2]];
+      if (b && r[0] === 2) [b.st, b.x, b.z, b.q] = [2, r[1], r[2], 3];
+      else if (b) b.q = Math.max(0, Math.min(3, r[1] | 0));
     });
+    this.rescue.reset();
     this.structs = o.sc.filter((q) => ITEM[q.k]);
     this.nextId = Math.max(this.nextId, o.nextId ?? 1, ...this.structs.map((q) => q.id + 1));
     for (const [k, n, x, z] of o.lt) if ((ITEM[k] || isRes(k)) && n > 0) {
