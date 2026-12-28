@@ -56,7 +56,10 @@
       // Jangada Bloop online: jangada por código (relé; o anfitrião manda no mundo) + convites.
       { "name": "RAFT", "class_name": "RaftRoom" },
       // Navegador de servidores do Mundo (server/servers.ts): oficiais sempre no ar, de amigos e do Bloop Studio.
-      { "name": "SERVERS", "class_name": "ServerDir" }
+      { "name": "SERVERS", "class_name": "ServerDir" },
+      // Conta do jogador (docs/CONTA.md): aparelhos, recuperação e avisos + cofre de saves por conta.
+      { "name": "ACCOUNTS", "class_name": "AccountHub" },
+      { "name": "VAULT", "class_name": "SaveVault" }
     ]
   },
   "migrations": [
@@ -73,7 +76,8 @@
     { "tag": "v9-duel", "new_sqlite_classes": ["DuelRoom"] },
     { "tag": "v10-cava", "new_sqlite_classes": ["CavaRoom"] },
     { "tag": "v12-raft", "new_sqlite_classes": ["RaftRoom"] },
-    { "tag": "v13-servers", "new_sqlite_classes": ["ServerDir"] }
+    { "tag": "v13-servers", "new_sqlite_classes": ["ServerDir"] },
+    { "tag": "v14-conta", "new_sqlite_classes": ["AccountHub", "SaveVault"] }
   ],
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }]
   // O segredo ADMIN_PASSWORD NÃO fica aqui: configure em

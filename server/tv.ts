@@ -74,6 +74,12 @@ export class TvChannel extends DurableObject<Env> {
     if (curRow?.id === id) sql.exec('DELETE FROM sched WHERE start = ?', curRow.start);
   }
 
+  /** Conta apagada: os votos somem (a contagem do filme fica). */
+  forget(pid: string): void {
+    this.ctx.storage.sql.exec('DELETE FROM votes WHERE pid = ?', pid);
+    this.ctx.storage.sql.exec('DELETE FROM vday WHERE pid = ?', pid);
+  }
+
   list(): FilmRow[] {
     return this.ctx.storage.sql.exec<FilmRow>('SELECT id, author, aname, title, dur, votes, tvotes, approved, plays FROM films ORDER BY approved DESC').toArray();
   }

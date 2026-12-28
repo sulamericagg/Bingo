@@ -175,3 +175,13 @@ Freio de 8 m/s: 2,5 m vazia × 3,4 m carregada. 0→8 m/s: 0,8 s × 1,8 s.
 vindos do dono; o `RaycastVehicle` continua girando as rodas pela velocidade. `VehicleManager.onSpawn/onRemove`
 avisam a rede; `nearest()` ignora veículos com `netBusy` (outra pessoa dirigindo). Detalhes em `world/vnet.ts`
 e na tabela "Online" de `MUNDO-MOTOR.md`.
+
+## Ajustes de dirigibilidade (lote do Mundo cúbico)
+
+- **Ajuda de equilíbrio** (`Vehicle.preStep`, carros e esteiras): o chassi é puxado para a normal do chão
+  (até ~40°) e o giro de capotagem é amortecido; virado/de lado e quase parado, desvira sozinho em 1,2 s.
+- **Chão escavado dos mundos antigos** é trimesh e caixa × trimesh não colide no cannon-es. O corpo do
+  veículo leva cinco esferas de apoio com `collisionFilterMask = 2` (grupo de forma `SHAPE_DUG` de
+  `phys.ts`), que só colidem com esse chão.
+- **Câmera de perseguição** usa `host.solidAt/floorAt` (chão real) em vez da altura da superfície.
+- **HUD de dirigir**: cada botão mostra o nome embaixo e, ao sentar, aparece a dica de como dirigir.

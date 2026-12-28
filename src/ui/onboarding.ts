@@ -32,6 +32,8 @@ import {
   profile,
   saveProfile,
 } from '../services/profile';
+import { figureSvg } from '../account/figures';
+import { openHave } from '../account/ui';
 import { icon } from './icons';
 
 const QUICK_SKINS = ['bloop', 'mint', 'sunny'];
@@ -82,6 +84,7 @@ function openForm(o: FormOpts): Promise<void> {
         ${first ? `<div class="ob-hello">${icon('party', { size: 40 })}</div>` : `<button class="icon-btn close ob-x" aria-label="${esc(t('common.close', 'Fechar'))}">${icon('close')}</button>`}
         <h2 id="ob-title">${first ? t('ob.title', 'Como você quer ser chamado?') : t('ob.editTitle', 'Seu perfil')}</h2>
         ${first ? `<p class="ob-sub">${t('ob.sub', 'Esse é o nome que seus amigos vão ver no Bloop World.')}</p>` : ''}
+        ${first ? `<button class="ob-have" id="ob-have" type="button">${figureSvg(0)}${figureSvg(41)}<span>${t('conta.have', 'Já tenho conta')}</span></button>` : ''}
         <label class="ob-label" for="ob-nick">${t('ob.nickLabel', 'Apelido')}</label>
         <div class="ob-field">
           <input id="ob-nick" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="${esc(placeholder)}" value="${esc(currentNick())}" />
@@ -305,6 +308,10 @@ function openForm(o: FormOpts): Promise<void> {
 
     $('#ob-go').onclick = () => void go();
     $('#ob-later').onclick = () => skip();
+    $('#ob-have')?.addEventListener('click', () => {
+      haptics.tap('light');
+      openHave(true);
+    });
     $('.ob-x')?.addEventListener('click', () => close());
 
     onNick();

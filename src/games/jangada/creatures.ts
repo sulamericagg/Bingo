@@ -1,8 +1,11 @@
 /* ============================================================
  *  JANGADA BLOOP — bichos (originais, fofos):
- *   - MORDELÃO: tubarão roxinho de bochecha rosa. Rodeia a jangada,
- *     escolhe um piso da beirada e mordisca (crec crec!). Três lançadas
- *     e ele foge emburrado. Persegue quem estiver nadando.
+ *   - MORDELÃO: tubarão roxinho de bochecha rosa. Dá um tempo de paz no
+ *     começo; a 1ª visita é só uma ronda. Depois vem de vez em quando,
+ *     abre a boca (aviso), dá poucas mordidas e vai embora sozinho.
+ *     Qualquer pancada assusta; algumas e ele foge; com a vida zerada é
+ *     derrotado (carne + dente) e só aparece outro bem depois.
+ *     Estacas espetam; piso reforçado quebra o dente. Persegue quem nada.
  *   - CAPITÃO BU: fantasminha pirata que chega à noite num barquinho
  *     fantasma e tenta pegar coisas do baú (ou apagar a fogueira).
  *     Uma lançada ou a luz da lanterna e ele foge gritando "uiii!".
@@ -12,8 +15,10 @@ import * as THREE from 'three';
 import { DECK } from './models';
 import { ghostModel, ghostShipModel, sharkModel } from './models';
 
-export type SharkSt = 'away' | 'circle' | 'approach' | 'bite' | 'flee' | 'hunt';
-export const SHARK_ST: SharkSt[] = ['away', 'circle', 'approach', 'bite', 'flee', 'hunt'];
+export type SharkSt = 'away' | 'circle' | 'approach' | 'bite' | 'flee' | 'hunt' | 'dead';
+export const SHARK_ST: SharkSt[] = ['away', 'circle', 'approach', 'bite', 'flee', 'hunt', 'dead'];
+/** resultado de uma pancada */
+export type SharkHit = '' | 'hurt' | 'flee' | 'dead';
 
 const TAU = Math.PI * 2;
 const angTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -26,15 +31,29 @@ export interface SharkCtx {
   edges(): [number, number, number, number, number][];
   /** quem está nadando: [id, x, y, z] */
   swimmers(): [string, number, number, number][];
-  bite(tileId: number, x: number, z: number): void;
+  /** mordeu o piso; devolve true se o piso era reforçado (quebra o dente: ele recua) */
+  bite(tileId: number, x: number, z: number): boolean | void;
   biteMe(who: string): void;
   waterH(x: number, z: number): number;
-  warn(): void;
+  /** chegou (peek = 1ª visita: só ronda, não morde) */
+  warn(peek: boolean): void;
   fin(x: number, z: number): void;
+  /** foi embora sozinho: cansou / só olhou / espetou nas estacas */
+  left?(why: 'tired' | 'look' | 'spike'): void;
+  /** estacas perto de (x, z)? true = espetou (e gasta a estaca) */
+  spike?(x: number, z: number): boolean;
   wait: [number, number];
   enabled: boolean;
   /** espera entre mordidas em quem nada (s) */
   cd?: number;
+  /** vida cheia */
+  hp: number;
+  /** mordidas por visita */
+  bites: number;
+  /** pancadas numa visita para fugir */
+  fleeHits: number;
+  /** depois de derrotado: espera até aparecer outro */
+  back: [number, number];
 }
 
 export class Shark {
@@ -46,13 +65,22 @@ export class Shark {
   z = 40;
   y = -3;
   yaw = 0;
-  hp = 3;
+  hp = 0;
+  hpMax = 3;
   timer = 50;
   target: [number, number, number, number, number] | null = null;
   huntId = '';
+  /** visitas até hoje (a 1ª é só um passeio de reconhecimento) */
+  visits = 0;
+  /** nesta visita: só olhando? mordidas que faltam, pancadas levadas */
+  peek = false;
+  bitesLeft = 0;
+  hitsVisit = 0;
+  private fleeN = 3;
   private orbitA = 0;
   private biteT = 0;
   private sw = 0;
+  private roll = 0;
   /** pancada recente (anima) */
   hurtT = 0;
   chomp = 0;
@@ -76,11 +104,13 @@ export class Shark {
     }
   }
   get maxHp(): number {
-    return this.variant ? 5 : 3;
+    return this.hpMax;
   }
   /** lado do anfitrião */
   sim(dt: number, c: SharkCtx): void {
     this.timer -= dt;
+    this.hpMax = c.hp;
+    this.fleeN = c.fleeHits;
     if (this.hurtT > 0) this.hurtT -= dt;
     if (this.cdT > 0) this.cdT -= dt;
     const fast = this.variant ? 1.25 : 1;
@@ -90,6 +120,11 @@ export class Shark {
       this.x += Math.sin(this.yaw) * v * dt;
       this.z += Math.cos(this.yaw) * v * dt;
       return Math.hypot(tx - this.x, tz - this.z);
+    };
+    const leave = (why: 'tired' | 'look' | 'spike') => {
+      this.st = 'flee';
+      this.timer = 6;
+      c.left?.(why);
     };
     const swim = c.swimmers();
     switch (this.st) {
@@ -101,22 +136,36 @@ export class Shark {
           this.x = c.cx + Math.cos(a) * 32;
           this.z = c.cz + Math.sin(a) * 32;
           this.orbitA = a;
-          this.timer = 7 + Math.random() * 6;
-          this.hp = this.maxHp;
-          c.warn();
+          this.visits++;
+          // 1ª visita do Mordelão: só ronda (dá tempo de fazer a lança)
+          this.peek = !this.variant && this.visits === 1;
+          this.timer = this.peek ? 24 : 9 + Math.random() * 6;
+          // machucado de outra visita continua (sara um pouquinho); derrotado volta outro, inteiro
+          this.hp = this.hp <= 0 ? c.hp : Math.min(c.hp, this.hp + 0.5);
+          this.bitesLeft = c.bites;
+          this.hitsVisit = 0;
+          c.warn(this.peek);
         }
         break;
       case 'circle': {
         this.orbitA += dt * 0.32;
-        const R = 9 + Math.sin(this.orbitA * 2) * 1.5;
+        const R = (this.peek ? 12 : 9) + Math.sin(this.orbitA * 2) * 1.5;
         sp(c.cx + Math.cos(this.orbitA) * R, c.cz + Math.sin(this.orbitA) * R, 3.4);
         this.y = c.waterH(this.x, this.z) - 0.42;
-        const near = swim.filter((s) => Math.hypot(s[1] - this.x, s[3] - this.z) < (this.variant ? 30 : 18));
+        const near = this.peek ? [] : swim.filter((s) => Math.hypot(s[1] - this.x, s[3] - this.z) < (this.variant ? 30 : 18));
         if (near.length && this.cdT <= 0) {
           this.st = 'hunt';
           this.huntId = near[0][0];
           this.timer = 14;
         } else if (this.timer <= 0) {
+          if (this.peek) {
+            leave('look');
+            break;
+          }
+          if (this.bitesLeft <= 0 && !this.variant) {
+            leave('tired');
+            break;
+          }
           const e = c.edges();
           if (e.length) {
             this.target = e[Math.floor(Math.random() * e.length)];
@@ -130,10 +179,18 @@ export class Shark {
         const t = this.target!;
         const d = sp(t[1] + t[3] * 2.7, t[2] + t[4] * 2.7, 4);
         this.y = c.waterH(this.x, this.z) - 0.42;
+        if (d < 3.2 && c.spike?.(t[1] + t[3] * 1.2, t[2] + t[4] * 1.2)) {
+          // espetou nas estacas: ai! desiste desta visita
+          this.hp = Math.max(1, this.hp - 1);
+          this.hurtT = 0.5;
+          leave('spike');
+          break;
+        }
         if (d < 0.6 || this.timer <= 0) {
           this.st = 'bite';
-          this.timer = 16 + Math.random() * 6;
-          this.biteT = 0.6;
+          this.timer = 12;
+          // abre a boca antes: dá tempo de bater
+          this.biteT = 1.8;
         }
         break;
       }
@@ -146,16 +203,26 @@ export class Shark {
         this.y = c.waterH(this.x, this.z) - 0.02 + Math.sin(this.sw * 9) * 0.05;
         this.biteT -= dt;
         if (this.biteT <= 0) {
-          this.biteT = 1.7;
+          this.biteT = 2.6;
           this.chomp = 1;
-          c.bite(t[0], t[1], t[2]);
-          // o piso ainda existe? senão escolhe outro
-          if (!c.edges().some((e) => e[0] === t[0])) {
+          this.bitesLeft--;
+          const hard = c.bite(t[0], t[1], t[2]) === true;
+          if (hard) {
+            // piso reforçado: quebra o dente e recua
+            this.hp = Math.max(1, this.hp - 0.5);
+            this.hurtT = 0.5;
+          }
+          if (this.bitesLeft <= 0) {
+            leave('tired');
+            break;
+          }
+          // o piso ainda existe? senão escolhe outro; às vezes dá uma volta antes de morder de novo
+          if (hard || !c.edges().some((e) => e[0] === t[0]) || Math.random() < 0.5) {
             this.st = 'circle';
-            this.timer = 4 + Math.random() * 4;
+            this.timer = 6 + Math.random() * 5;
           }
         }
-        if (this.timer <= 0) {
+        if (this.timer <= 0 && this.st === 'bite') {
           this.st = 'circle';
           this.timer = 8;
         }
@@ -198,24 +265,42 @@ export class Shark {
         }
         break;
       }
+      case 'dead': {
+        // boia de barriga para cima e afunda devagar
+        this.y = c.waterH(this.x, this.z) - 0.15 - Math.max(0, 2.5 - this.timer) * 0.9;
+        if (this.timer <= 0) {
+          this.st = 'away';
+          this.hp = 0;
+          this.timer = c.back[0] + Math.random() * (c.back[1] - c.back[0]);
+        }
+        break;
+      }
     }
-    if (this.st !== 'away' && this.st !== 'bite' && Math.random() < dt * 0.6) c.fin(this.x, this.z);
+    if (this.st !== 'away' && this.st !== 'bite' && this.st !== 'dead' && Math.random() < dt * 0.6) c.fin(this.x, this.z);
   }
-  /** levou uma lançada; true = fugiu */
-  hit(dmg: number): boolean {
-    if (this.st === 'away' || this.st === 'flee') return false;
+  /** levou uma pancada: machucou / fugiu / foi derrotado */
+  hit(dmg: number): SharkHit {
+    if (this.st === 'away' || this.st === 'flee' || this.st === 'dead') return '';
     this.hp -= dmg;
     this.hurtT = 0.5;
+    this.hitsVisit++;
     if (this.hp <= 0) {
+      this.hp = 0;
+      this.st = 'dead';
+      this.timer = 7;
+      return 'dead';
+    }
+    if (this.hitsVisit >= this.fleeN) {
       this.st = 'flee';
       this.timer = 6;
-      return true;
+      return 'flee';
     }
-    if (this.st === 'bite') {
-      // recua um pouquinho
-      this.biteT = 2;
-    }
-    return false;
+    if (this.st === 'bite' || this.st === 'approach') {
+      // levou um susto: larga o piso e dá uma volta
+      this.st = 'circle';
+      this.timer = 5 + Math.random() * 3;
+    } else if (this.st === 'hunt') this.cdT = Math.max(this.cdT, 3);
+    return 'hurt';
   }
   get active(): boolean {
     return this.st !== 'away';
@@ -223,19 +308,27 @@ export class Shark {
   get danger(): boolean {
     return this.st === 'approach' || this.st === 'bite' || this.st === 'hunt';
   }
+  /** rondando ou atacando (música de perigo, barbatana) */
+  get around(): boolean {
+    return this.st !== 'away' && this.st !== 'dead' && this.st !== 'flee';
+  }
   /** visual (todos) */
   view(dt: number): void {
     this.sw += dt * (this.st === 'bite' ? 2 : 1);
     if (this.chomp > 0) this.chomp = Math.max(0, this.chomp - dt * 2.5);
     this.root.visible = this.st !== 'away';
     this.root.position.set(this.x, this.y, this.z);
+    const dead = this.st === 'dead';
+    this.roll += ((dead ? Math.PI : 0) - this.roll) * Math.min(1, dt * 3);
     const hurt = this.hurtT > 0 ? Math.sin(this.hurtT * 40) * 0.25 : 0;
-    this.root.rotation.set(this.st === 'bite' ? -0.32 - Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.15 : 0, this.yaw + hurt, Math.sin(this.sw * 2.2) * 0.06);
-    this.tail.rotation.y = Math.sin(this.sw * (this.st === 'flee' ? 14 : 7)) * 0.45;
-    this.jaw.rotation.x = Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.6 + (this.st === 'bite' || this.st === 'hunt' ? 0.12 : 0);
+    // de boca aberta antes de morder (aviso)
+    const windup = this.st === 'bite' ? 0.35 : 0;
+    this.root.rotation.set(this.st === 'bite' ? -0.32 - Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.15 : 0, this.yaw + hurt, this.roll + (dead ? 0 : Math.sin(this.sw * 2.2) * 0.06));
+    this.tail.rotation.y = dead ? 0.2 : Math.sin(this.sw * (this.st === 'flee' ? 14 : 7)) * 0.45;
+    this.jaw.rotation.x = Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.6 + (this.st === 'hunt' ? 0.12 : windup);
   }
   pose(): number[] {
-    return [Math.round(this.x * 10) / 10, Math.round(this.y * 10) / 10, Math.round(this.z * 10) / 10, Math.round(this.yaw * 100) / 100, SHARK_ST.indexOf(this.st), Math.round(this.chomp * 10) / 10, this.hurtT > 0 ? 1 : 0];
+    return [Math.round(this.x * 10) / 10, Math.round(this.y * 10) / 10, Math.round(this.z * 10) / 10, Math.round(this.yaw * 100) / 100, SHARK_ST.indexOf(this.st), Math.round(this.chomp * 10) / 10, this.hurtT > 0 ? 1 : 0, Math.round(this.hp * 10) / 10, this.hpMax];
   }
   setPose(a: number[]): void {
     const k = 0.35;
@@ -246,6 +339,8 @@ export class Shark {
     this.st = SHARK_ST[a[4]] ?? 'away';
     if (a[5] > this.chomp) this.chomp = a[5];
     if (a[6]) this.hurtT = 0.3;
+    if (a[7] !== undefined) this.hp = a[7];
+    if (a[8]) this.hpMax = a[8];
   }
 }
 

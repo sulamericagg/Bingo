@@ -85,10 +85,12 @@ const CSS = `
 .jg-flash.on{opacity:1;transition:none}
 .jg-uw{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 30%,rgba(60,200,220,.0),rgba(10,60,110,.45));opacity:0;transition:opacity .3s}
 .jg-uw.on{opacity:1}
+.jg-ybars{display:flex;gap:8px;align-items:center;margin-left:auto}.jg-ybar{display:flex;align-items:center;gap:3px}.jg-ybar i{display:block;width:46px;height:8px;border-radius:5px;background:rgba(18,58,92,.18);overflow:hidden}.jg-ybar b{display:block;height:100%;border-radius:5px}.jg-ygo{min-height:36px;padding:4px 12px;margin-left:8px;margin-right:34px}
 .jg-banner{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%) scale(.6);opacity:0;display:flex;align-items:center;gap:10px;font:800 34px/1 inherit;text-shadow:0 3px 0 #123a5c,0 0 12px rgba(0,0,0,.4);transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .35s;white-space:nowrap}
 .jg-banner.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 .jg-banner small{display:block;font-size:15px;font-weight:700;text-align:center;margin-top:4px}
-@media (max-height:520px){.jg-banner,.jg-hud.bossOn .jg-banner{top:52%;font-size:30px}}
+/* telas baixas (celular deitado): aviso pequeno no alto, nunca no meio da tela */
+@media (max-height:520px){.jg-banner{top:max(88px,24%);font-size:22px;gap:7px}.jg-banner small{font-size:13px;margin-top:2px}.jg-banner svg{width:30px;height:30px}.jg-hud.bossOn .jg-banner{top:max(120px,36%)}}
 .jg-fade{position:absolute;inset:0;background:#05102a;opacity:0;pointer-events:none;transition:opacity .8s;z-index:8}
 .jg-fade.on{opacity:1}
 /* painéis */
