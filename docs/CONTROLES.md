@@ -309,3 +309,44 @@ onAjudantes((game, n) => game === 'meujogo' && ajustar(n)); // mudou no meio da 
 ```
 
 Guardado em `bw-ajudantes` (por jogo). Já adotado: Cozinha (quem já jogava com a equipe continua com ela).
+
+## 14. Guia de adoção por jogo (estado e o que falta)
+
+A camada já funciona em todo jogo que usa `Joystick`/`LookDrag`/`bindButton` de `src/ui/touch` — nada a
+importar. O que cada jogo ainda pode fazer são retoques de poucas linhas. Medido com
+`node scripts/qa/input.mjs <id> kbm,pad` e `node scripts/qa/hud.mjs <id> ergo`.
+
+**Já adotados** (edições pequenas feitas na rodada de controles):
+
+| jogo | o que foi feito |
+|---|---|
+| Mundo (`src/games/floresta/world/whud.ts`) | mapa em `gamemap.ts` com as teclas do próprio jogo (X quebrar · C colocar · E veículo · I mochila · Q ferramenta · Shift descer); o leque `.fw-btns` usa `--tc-jump-size`/`--tc-jump-lift` (pulo sai do canto e cresce por idade) |
+| Jangada (`src/games/jangada/style.ts`) | pulo/ação/usar posicionados por `--jl`/`--js` (vêm de `--tc-jump-*`); Shift = agachar (em terra) ou mergulhar (na água) |
+| Noites | só o mapa (`[data-b=use]`, `[data-b=bag]`, `.nc-slot`); o jogo não tem botão de pular (Espaço = ação) |
+
+**Com dono — o que falta, em poucas linhas cada:**
+
+- **Garimpo** — a cinemática de abertura conta como "jogo" (canvas no meio da tela), então Enter/A não a pulam.
+  Marque o contêiner da cinemática com `data-input-ctx="menu"` (ou `role="dialog"`) e dê a ela um botão
+  "Pular" de verdade (`<button>`): o foco cai nele sozinho. O anel de `.gb-dr` deve virar
+  `holdRing(btn)` (`src/ui/touch/ring.ts`). Depois disso rode `input.mjs garimpo`.
+- **Disaster** — já passa em teclado+mouse e controle (mouse preso, mira no centro, câmera em `.camview-btn`).
+  Opcional: `data-act="jump"` no botão de pular para ganhar o selo da tecla.
+- **Voo** — o manche não lê o `LookDrag` compartilhado, então não há mouse preso/olhar pelo analógico
+  direito: troque a leitura do arrasto por `createLook(root)` + `look.consume(dt)` (ou leia `vin.rx/ry` e `vin.mdx/mdy`
+  de `src/ui/input/state.ts`). O "Abandonar o voo?" não fecha no Voltar: registre com
+  `pushBack(() => fechar())` de `src/core/back.ts`. `.voo-act svg.ring` → `holdRing`.
+- **Cava & Fala** — joga bem em teclado e controle. A pausa não fecha no Voltar (`pushBack`). O pulo
+  `.cf-jump` fica longe para 5–9 anos em celular (174 px do canto; limite 146/168): posicione com
+  `right: calc(var(--edge-r) + 6px); bottom: calc(var(--edge-b) + var(--tc-jump-lift)); width/height:
+  var(--tc-jump-size)` ou ponha a classe `tc-ergo-jump` no botão.
+
+**Receita geral (jogo novo):** (1) use `createJoystick`/`createLook`/`bindButton`; (2) marque os botões do
+HUD com `data-act="jump|primary|secondary|interact|inventory|drop|run|camera|pause"`; (3) telas por cima
+do jogo com `role="dialog"` (ou `data-input-ctx="menu"`) e fechamento registrado em `pushBack`. Só se as
+teclas nativas do jogo forem diferentes do padrão é preciso uma entrada em `src/ui/input/gamemap.ts`.
+
+**fpkit:** `FpController` com colisor `isFree` agora contorna obstáculos redondos ou em diagonal (tronco,
+pedra, caixa girada): quando os dois eixos batem ele acha a normal por amostragem e desliza pela tangente.
+Parede reta de frente continua parando sem escorregar. Só o caso de mira EXATA no centro (menos de ~0,4°)
+ainda para — qualquer desvio da mão já contorna.
