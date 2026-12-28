@@ -5,7 +5,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { Tier } from '../../../core/quality';
-import { BlobShadows, Forest, GrassField, hash3, natureFern, natureMat, natureQ, natureRock, natureTuft, vnoise2 } from '../../../3d/nature';
+import { BlobShadows, Forest, GrassField, hash3, natureFern, natureMat, natureQ, natureBoulder, setNatureSoil, natureTuft, vnoise2 } from '../../../3d/nature';
 import { geom, Mb, type P3 } from '../../../3d/model/mb';
 import { S, solidMat } from '../../../3d/model/mats';
 import { EDGE, type FarLand, nearRiver, woods } from './ground';
@@ -436,7 +436,7 @@ export class Green {
   private bx = 1e9;
   private bz = 1e9;
   private bm: THREE.MeshLambertMaterial;
-  private rm = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private rm = natureMat({ tintGray: true, rock: true });
 
   constructor(
     private road: Road,
@@ -474,7 +474,8 @@ export class Green {
     };
     const px = [15, 12, 9, 7][tier];
     for (const g of lowGeo) this.low.push(mod(g, this.bm, px));
-    for (const k of [2, 7]) this.rocks.push(mod(dye(natureRock(k, '#7a8a44', 0.3), 0.95, 0.82, 0.7), this.rm, px));
+    for (const k of [2, 7]) this.rocks.push(mod(natureBoulder(k, { stone: '#a59a8a', mossK: 0.5, lod: tier >= 2 ? 0 : 1 }), this.rm, px));
+    setNatureSoil('#9a5a30', 0.9);
     F.ready();
     const gq = natureQ(tier).grass;
     this.grass =

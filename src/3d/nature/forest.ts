@@ -84,7 +84,7 @@ export class Forest {
     this.r = r ?? last;
     setNatureTier(tier);
     this.mat = natureMat({ amp: 0.0012, y0: 1.5, rustle: 0.03, wrap: 0.35, ...o.wind });
-    this.low = natureMat({ amp: 0.02, y0: 0.15, rustle: 0.012, wrap: 0.4, tintGray: true });
+    this.low = natureMat({ amp: 0.02, y0: 0.15, rustle: 0.012, wrap: 0.4, tintGray: true, rock: true });
     this.atlas = new ImpostorAtlas({ ...IMPQ[tier], cap: o.models ?? 16 });
     this.field = new LodField(parent, { atlas: this.atlas, far: o.far, block: o.block ?? 32, shadowDist: tier >= 3 ? (o.shadowDist ?? 45) : 0, receiveShadow: tier >= 3, maxTris: o.maxTris ?? MAXT[tier] });
   }
@@ -150,6 +150,10 @@ export class Forest {
   /** malha mais completa da árvore plantada `id` (para a que cai, por exemplo) */
   geometryOf(id: number): THREE.BufferGeometry {
     return this.field.model(this.field.modelOf(id)).levels[0].parts[0].geo;
+  }
+
+  materialOf(id: number): THREE.Material {
+    return this.field.model(this.field.modelOf(id)).levels[0].parts[0].mat;
   }
 
   /** planta uma árvore. Tamanho, giro, inclinação, tom e variante vêm da posição: iguais em todos os aparelhos. */

@@ -5,7 +5,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
-import { BlobShadows, Forest, GrassField, natureBoulder, natureBush, natureFern, natureQ, windTime, type GrassSource, type TreeSpec } from '../../3d/nature';
+import { BlobShadows, Forest, GrassField, natureBoulder, setNatureSoil, natureBush, natureFern, natureQ, windTime, type GrassSource, type TreeSpec } from '../../3d/nature';
 import type { MapInfo } from './gen';
 import { MAT_GRASS, V, type Terrain } from './terrain';
 
@@ -40,6 +40,8 @@ export class Vegetation {
     this.wood = new Forest(scene, null, tier, { models: 14, wind: { amp: 0.0016, y0: 2, rustle: 0.03, wrap: 0.4 } }).auto(scene);
     const sp = SPECIES.map((l) => l.map((q, i) => this.wood.species(q, i || tier < 2 ? 1 : 2)));
     const prop = [this.wood.prop(natureBush(43), natureBush(43, 1)), this.wood.prop(natureBoulder(45, { stone: '#a8a49a' }), natureBoulder(45, { stone: '#a8a49a', lod: 1 })), this.wood.prop(natureFern(46), natureFern(46, 1), 14)];
+    // barro do garimpo subindo no pé das pedras
+    setNatureSoil('#9a5a30', 0.9);
     const nq = natureQ(tier);
     this.blobs = new BlobShadows(scene, 1024, nq.blobAlpha);
     this.blobs.begin();

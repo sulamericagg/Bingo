@@ -8,6 +8,7 @@
  *  Gigante (8 tentáculos com 10 ossos cada).
  * ============================================================ */
 import * as THREE from 'three';
+import { natureRock, vnoise3 } from '../../3d/nature';
 import { CHEST, MAT, box, chestGeos, clean, cone, cyl, initMats, merge, paint, place, sph } from './models';
 import { RARITY_COL, type Biome, type Faction, type Rarity, type TreeK } from './biomes';
 
@@ -107,10 +108,11 @@ export function fruitBushGeo(fruit: string, leaf = '#3aa84e'): THREE.BufferGeome
 }
 /** pedra com veios do minério (brilham) */
 export function oreGeo(col: string, rock: string): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(0.85, 0);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 0.75);
-  const L: THREE.BufferGeometry[] = [clean(paint(g, rock, 0.15))];
+  const g = natureRock(6, '#64802f', 0.35).toNonIndexed().scale(0.92, 0.85, 0.92);
+  const rc = new THREE.Color(rock).multiplyScalar(1.35);
+  const c = g.getAttribute('color');
+  for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * rc.r, c.getY(i) * rc.g, c.getZ(i) * rc.b);
+  const L: THREE.BufferGeometry[] = [clean(g)];
   for (let i = 0; i < 6; i++) {
     const a = i * 1.05;
     L.push(cone(0.14, 0.42, col, Math.cos(a) * 0.55, 0.35 + (i % 2) * 0.25, Math.sin(a) * 0.55, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9, 4));
@@ -165,54 +167,78 @@ export function chestModel(r: Rarity): { root: THREE.Group; lid: THREE.Object3D;
 
 /* ------------------------------ caverna ------------------------------ */
 /** monte de pedra oco com entrada (a porta aponta para +x local) */
-export function caveGeo(R: number, H: number, rock: string, rock2: string, gap: number): THREE.BufferGeometry {
-  const seg = 28;
-  const rings = 9;
+export function caveGeo(R: number, H: number, rock: string, gap: number, ground: (x: number, z: number) => number): THREE.BufferGeometry {
+  // rochedo oco: casca de fora e de dentro costuradas na boca em arco; chão em y = 0. Material: natureMat({ rock }) (grão, musgo, pé na terra)
+  const seg = 64;
+  const rings = 14;
+  const thick = 1.05;
   const pos: number[] = [];
   const col: number[] = [];
+  const wnd: number[] = [];
   const idx: number[] = [];
-  const thick = 0.9;
-  const vtx = (a: number, t: number, outer: boolean) => {
-    // t: 0 base → 1 topo
-    const rr = (R + (outer ? thick : 0)) * Math.cos(t * Math.PI * 0.5) * (1 + Math.sin(a * 3 + t * 4) * 0.06);
-    const y = (H + (outer ? thick * 0.8 : 0)) * Math.sin(t * Math.PI * 0.5) - 0.6;
-    pos.push(Math.cos(a) * rr, y, Math.sin(a) * rr);
-    col.push(...jitCol(outer && t > 0.55 ? (Math.sin(a * 5 + t * 7) > 0.2 ? rock2 : rock) : outer ? rock : '#4a4652', 0.22));
+  const cr = new THREE.Color(rock).multiplyScalar(0.95);
+  /** onde a casca começa nesta direção: 0 no chão; na boca, um arco irregular */
+  const foot = (a: number) => {
+    const d = Math.atan2(Math.sin(a), Math.cos(a)) / (gap * 0.5);
+    return Math.abs(d) < 1 ? 0.5 * Math.pow(1 - d * d, 0.42) * (0.93 + vnoise3(a * 5 + 9, 1, 4) * 0.14) : 0;
   };
-  const a0 = gap / 2;
-  const a1 = Math.PI * 2 - gap / 2;
-  for (const outer of [false, true]) {
-    const base = pos.length / 3;
-    for (let i = 0; i <= rings; i++) {
-      const t = i / rings;
-      // a porta só corta a parte de baixo
-      const door = t < 0.55;
+  const vtx = (a: number, t: number, outer: boolean) => {
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const cu = Math.pow(Math.cos(t * Math.PI * 0.5), 0.8);
+    const su = Math.sin(t * Math.PI * 0.5);
+    const n = vnoise3(ca * 1.7 + 3, su * 1.7, sa * 1.7) - 0.5;
+    const n2 = vnoise3(ca * 5, su * 5 + 7, sa * 5) - 0.5;
+    const k = outer ? 1 + n * 0.3 + n2 * 0.09 : 1 + n2 * 0.09;
+    const rr = (R + (outer ? thick + 0.7 * (1 - t) * (1 - t) : 0)) * cu * k;
+    const y = (H + (outer ? thick * 0.9 : 0)) * su * (outer ? 1 + n * 0.34 + n2 * 0.1 : 1) - 0.35;
+    // o pé acompanha o terreno: a casca desce até o chão de verdade de cada lado
+    const gh = Math.max(-3.9, Math.min(3.9, ground(ca * rr, sa * rr)));
+    pos.push(ca * rr, y + gh * Math.pow(1 - t, 1.5), sa * rr);
+    const v = outer ? 0.72 + 0.28 * Math.min(1, Math.max(0, y)) : 0.34 + 0.2 * (1 - t);
+    col.push(cr.r * v, cr.g * v, cr.b * v);
+    wnd.push(outer ? 0.85 : 0.1, (gh + 4) / 8, 1, 0.5);
+  };
+  for (const outer of [false, true])
+    for (let i = 0; i <= rings; i++)
       for (let s = 0; s <= seg; s++) {
-        const a = door ? a0 + (s / seg) * (a1 - a0) : (s / seg) * Math.PI * 2;
-        vtx(a, t, outer);
+        const a = (s / seg) * Math.PI * 2;
+        const t0 = foot(a);
+        vtx(a, t0 + (1 - t0) * (i / rings), outer);
       }
+  const N = (rings + 1) * (seg + 1);
+  for (let i = 0; i < rings; i++)
+    for (let s = 0; s < seg; s++) {
+      const a = i * (seg + 1) + s;
+      const b = a + seg + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1, N + a, N + a + 1, N + b, N + a + 1, N + b + 1, N + b);
     }
-    for (let i = 0; i < rings; i++)
-      for (let s = 0; s < seg; s++) {
-        const a = base + i * (seg + 1) + s;
-        const b = a + seg + 1;
-        if (outer) idx.push(a, a + 1, b, a + 1, b + 1, b);
-        else idx.push(a, b, a + 1, a + 1, b, b + 1);
+  // beiço da boca: liga dentro e fora
+  for (let s = 0; s < seg; s++) idx.push(s, s + 1, N + s, s + 1, N + s + 1, N + s);
+  // estalactites
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2.4;
+    const r = Math.sqrt((i + 0.5) / 12) * R * 0.62;
+    const top = H * Math.sqrt(1 - (r / R) * (r / R)) - 0.2;
+    const L = 0.5 + vnoise3(i * 3.1, 2, 5) * 0.9;
+    const b0 = pos.length / 3;
+    for (let j = 0; j <= 3; j++)
+      for (let q = 0; q < 7; q++) {
+        const w = 0.24 * Math.pow(1 - j / 3, 1.5) + 0.012;
+        pos.push(Math.cos(a) * r + Math.cos((q / 7) * 6.283) * w, top - (j / 3) * L, Math.sin(a) * r + Math.sin((q / 7) * 6.283) * w);
+        col.push(cr.r * 0.45, cr.g * 0.45, cr.b * 0.45);
+        wnd.push(0, 0, 1, 0.5);
       }
+    for (let j = 0; j < 3; j++) for (let q = 0; q < 7; q++) idx.push(b0 + j * 7 + q, b0 + j * 7 + ((q + 1) % 7), b0 + (j + 1) * 7 + q, b0 + j * 7 + ((q + 1) % 7), b0 + (j + 1) * 7 + ((q + 1) % 7), b0 + (j + 1) * 7 + q);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('aWind', new THREE.Float32BufferAttribute(wnd, 4));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const L: THREE.BufferGeometry[] = [clean(g)];
-  // estalactites e cristais lá dentro
-  for (let i = 0; i < 10; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.random() * R * 0.6;
-    L.push(cone(0.18, 0.9, rock, Math.cos(a) * r, H - 1.0 - Math.random() * 0.4, Math.sin(a) * r, Math.PI, 0, 0, 5));
-  }
-  return merge(L);
+  return g;
 }
 /** cristais que brilham dentro da caverna */
 export function caveCrystalsGeo(R: number, col: string): THREE.BufferGeometry {
@@ -226,7 +252,7 @@ export function caveCrystalsGeo(R: number, col: string): THREE.BufferGeometry {
 }
 
 /* ------------------------------ silhueta de ilha distante ------------------------------ */
-export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, sand: string, rock: string, h: (lx: number, lz: number) => number): THREE.BufferGeometry {
+export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, sand: string, rock: string, h: (lx: number, lz: number) => number, trees = true): THREE.BufferGeometry {
   // silhueta de longe feita com a MESMA conta de altura do chão de perto: praia de areia, planalto, morro
   const S = 20;
   const rings = [0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.97, 1.06, 1.22];
@@ -270,7 +296,7 @@ export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, 
   const leaf = biome === 'snowy' ? '#eef6ff' : biome === 'volcanic' ? '#5a4a3a' : biome === 'jungle' ? '#1f8a3e' : '#3aa84e';
   const leaf2 = biome === 'snowy' ? '#cfe2f4' : biome === 'volcanic' ? '#4a3c30' : biome === 'jungle' ? '#17742f' : '#2f9646';
   const palmy = biome !== 'snowy' && biome !== 'jungle' && biome !== 'volcanic';
-  const n = Math.round(Math.min(26, 8 + r * 0.5));
+  const n = trees ? Math.round(Math.min(26, 8 + r * 0.5)) : 0;
   for (let i = 0; i < n; i++) {
     const a = i * 2.399;
     const d = r * 0.9 * Math.sqrt((i + 0.5) / n);
@@ -333,21 +359,60 @@ export function wreckGeo(): THREE.BufferGeometry {
   return merge(L);
 }
 /** vulcão: cone com cratera e lava */
-export function volcanoGeo(r: number, h: number): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(r * 0.22, r, h, 14, 4, true);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const k = 1 + Math.sin(p.getX(i) * 1.7 + p.getZ(i) * 1.3) * 0.06;
-    p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+export function volcanoGeo(r: number, h: number, rock: string): THREE.BufferGeometry {
+  // cone de lava velha: sulcos que descem, boca quebrada e fios de lava viva nos sulcos mais fundos. Material: natureMat({ rock })
+  const seg = 56;
+  const rings = 18;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const wnd: number[] = [];
+  const idx: number[] = [];
+  const cr = new THREE.Color(rock).multiplyScalar(0.8);
+  const hot = new THREE.Color('#ff5a14');
+  const c = new THREE.Color();
+  for (let i = 0; i <= rings; i++)
+    for (let s = 0; s <= seg; s++) {
+      const t = i / rings;
+      const a = (s / seg) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      // sulcos: quase retos morro abaixo, tortos por ruído
+      const gu = vnoise3(ca * 3.2 + 5, t * 1.1, sa * 3.2);
+      const n = vnoise3(ca * 2 + 1, t * 3.5, sa * 2) - 0.5;
+      const rr = r * (0.2 + 0.86 * Math.pow(1 - t, 1.35)) * (1 + (gu - 0.5) * 0.34 + n * 0.16);
+      const y = h * t * (1 + (t > 0.8 ? (vnoise3(ca * 2.4, 8, sa * 2.4) - 0.5) * 0.34 * (t - 0.8) * 5 : 0));
+      pos.push(ca * rr, y, sa * rr);
+      const lava = Math.max(0, 0.3 - gu) * 9 * Math.min(1, t * 2.4);
+      c.copy(cr).multiplyScalar(0.7 + gu * 0.5).lerp(hot, Math.min(1, lava));
+      col.push(c.r, c.g, c.b);
+      wnd.push(0, 0, 0, lava > 0.5 ? 1 : 0.5);
+    }
+  for (let i = 0; i < rings; i++)
+    for (let s = 0; s < seg; s++) {
+      const a = i * (seg + 1) + s;
+      const b = a + seg + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  // lago de lava na boca
+  const b0 = pos.length / 3;
+  pos.push(0, h * 0.92, 0);
+  col.push(1, 0.42, 0.1);
+  wnd.push(0, 0, 0, 1);
+  for (let s = 0; s <= 16; s++) {
+    const a = (s / 16) * Math.PI * 2;
+    pos.push(Math.cos(a) * r * 0.26, h * 0.92, Math.sin(a) * r * 0.26);
+    col.push(1, 0.3, 0.05);
+    wnd.push(0, 0, 0, 1);
+    if (s) idx.push(b0, b0 + s + 1, b0 + s);
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('aWind', new THREE.Float32BufferAttribute(wnd, 4));
+  g.setIndex(idx);
   g.computeVertexNormals();
-  g.translate(0, h / 2, 0);
-  const L = [clean(paint(g, '#3a3036', 0.2)), cyl(r * 0.2, r * 0.2, 0.2, '#ff6a2a', 0, h - 0.3, 0, 0, 0, 0, 12)];
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.05;
-    L.push(box(0.35, h * 0.55, 0.12, '#ff7a2a', Math.cos(a) * r * 0.5, h * 0.62, Math.sin(a) * r * 0.5, Math.sin(a) * 0.55, -a, -Math.cos(a) * 0.55));
-  }
-  return merge(L);
+  return g;
 }
 
 /* ------------------------------ barcos ------------------------------ */

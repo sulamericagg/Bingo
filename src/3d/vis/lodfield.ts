@@ -262,6 +262,10 @@ export class LodField {
     this.setMatrix(id, m);
     return id;
   }
+  /** posição, giro e tamanho em vigor da peça */
+  matrixOf(id: number, out: THREE.Matrix4): THREE.Matrix4 {
+    return out.fromArray(this.mat, id * 16);
+  }
   setMatrix(id: number, m: THREE.Matrix4): void {
     m.toArray(this.mat, id * 16);
     m.decompose(_v, _q, _s);
@@ -290,6 +294,9 @@ export class LodField {
     if (!!this.on[id] === v) return;
     this.on[id] = v ? 1 : 0;
     this.dirty = true;
+  }
+  colorOf(id: number, out: THREE.Color): THREE.Color {
+    return out.fromArray(this.col, id * 3);
   }
   setColor(id: number, r: number, g: number, b: number): void {
     this.col[id * 3] = r;
