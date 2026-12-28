@@ -201,3 +201,4 @@
 .rp-result .rp-pay div.tot{font-size:17px}
 .rp-result .rp-go{margin-top:6px;padding:5px 18px 5px 8px;font-size:16px}
 .rp-result .rp-go svg{width:28px;height:28px}
+@media (max-width:790px) and (orientation:landscape){.rp-clock .rp-fc{display:none}}
