@@ -21,6 +21,7 @@ html:not([data-input=touch]) .in-hide{opacity:0!important;pointer-events:none!im
 .in-key.in-mouse{background:none;border:0;box-shadow:none;padding:0;min-width:0}
 .in-pad.in-face{width:22px;height:22px;border-radius:50%;background:var(--c,#3a3550);color:#fff;border:1.5px solid #fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);font:800 12.5px/1 var(--font,'Fredoka',system-ui,sans-serif)}
 .in-pad.in-pill{min-width:26px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:7px;background:#3a3550;color:#fff;border:1.5px solid #fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);font:800 10.5px/1 var(--font,'Fredoka',system-ui,sans-serif)}
+.in-hotnum{display:block;font:800 11px/1 var(--font,'Fredoka',system-ui,sans-serif);color:#fff;text-shadow:0 1px 0 #000,0 0 3px #000;opacity:.9}
 .in-badges{position:fixed;inset:0;z-index:2147479000;pointer-events:none}
 .in-badges>i{position:absolute;left:0;top:0;display:block;will-change:transform}
 .in-hints{position:fixed;left:calc(var(--edge-l,12px) + 4px);bottom:calc(var(--edge-b,12px) + 6px);z-index:2147479000;pointer-events:none;display:flex;flex-direction:column;gap:5px;opacity:0;transition:opacity .35s}

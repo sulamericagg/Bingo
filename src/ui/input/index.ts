@@ -16,6 +16,7 @@ import { controls } from '../touch/settings';
 import { codesOf, type Action } from './bindings';
 import { PAD, padHeld } from './gamepad';
 import { tryLock } from './lock';
+import { onRawKey } from './router';
 import { onInputMode, vin } from './state';
 
 export interface StudioInputOptions {
@@ -76,11 +77,13 @@ class StudioInput implements InputSource {
       w.addEventListener(t, f, opt);
       this.offs.push(() => w.removeEventListener(t, f, opt));
     };
-    add('keydown', (e) => {
-      if (!this.on || editable(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      this.keys.add(e.code);
-    });
-    add('keyup', (e) => this.keys.delete(e.code));
+    // teclas cruas pelo roteador (antes de ele traduzir/consumir a tecla para o HUD do jogo)
+    this.offs.push(
+      onRawKey((e, down) => {
+        if (!down) this.keys.delete(e.code);
+        else if (this.on && !editable(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) this.keys.add(e.code);
+      }),
+    );
     add('blur', () => this.clear());
     add('mousedown', (e) => {
       if (!this.on || !e.isTrusted) return;

@@ -5046,6 +5046,7 @@ export default {
   "in.a.run": "Koş",
   "in.a.secondary": "Eylem 2",
   "in.clickToAim": "Nişan almak için tıkla",
+  "in.close": "Kapat",
   "in.glyphs": "Düğme simgeleri",
   "in.glyphs.auto": "Oto",
   "in.h.cursor": "İmleci hareket ettir",

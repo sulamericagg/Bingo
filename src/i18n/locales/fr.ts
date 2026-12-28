@@ -5046,6 +5046,7 @@ export default {
   "in.a.run": "Courir",
   "in.a.secondary": "Action 2",
   "in.clickToAim": "Clique pour viser",
+  "in.close": "Fermer",
   "in.glyphs": "Icônes des boutons",
   "in.glyphs.auto": "Auto",
   "in.h.cursor": "Déplacer le curseur",

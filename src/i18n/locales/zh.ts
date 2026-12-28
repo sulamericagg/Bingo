@@ -5046,6 +5046,7 @@ export default {
   "in.a.run": "奔跑",
   "in.a.secondary": "动作2",
   "in.clickToAim": "点击瞄准",
+  "in.close": "关闭",
   "in.glyphs": "按键图标",
   "in.glyphs.auto": "自动",
   "in.h.cursor": "移动光标",

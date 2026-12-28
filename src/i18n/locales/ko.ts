@@ -5046,6 +5046,7 @@ export default {
   "in.a.run": "달리기",
   "in.a.secondary": "액션 2",
   "in.clickToAim": "클릭해서 조준",
+  "in.close": "닫기",
   "in.glyphs": "버튼 모양",
   "in.glyphs.auto": "자동",
   "in.h.cursor": "커서 움직이기",

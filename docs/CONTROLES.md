@@ -179,3 +179,133 @@ cam.pose({ x, y: chao, z, yaw, pitch, eye: 1.2, dist: 5.5, smooth: 0.08, dt, blo
   em árvores/paredes em vez de atravessar (Noites usa `Sim.collide` em 8 pontos).
 - Em 1ª pessoa: esconda o próprio avatar, desenhe o item na mão e use mira no centro da tela.
 - Exemplo completo: `src/games/noites/game.ts` (`camv`, `camBlock`, `placeCameraFP`).
+
+---
+
+## 9. Teclado, mouse e controle (`src/ui/input`) — vale para TODOS os jogos
+
+Uma camada só liga os três aparelhos (toque, teclado+mouse, controle) aos jogos **sem que o jogo precise mudar**.
+Liga sozinha em `src/main.ts` (`initInput()` — `src/ui/input/boot.ts`).
+
+| Peça | Arquivo | O que faz |
+|---|---|---|
+| Modo | `state.ts` | `html[data-input=touch\|kbm\|pad]` pelo último evento REAL de cada aparelho (troca na hora, nos dois sentidos). `onInputMode(fn)`. |
+| Teclas | `bindings.ts` | Ações lógicas remapeáveis (guardadas em `bw-keys`): W A S D, Espaço pular, Shift correr, clique esq./dir. ação 1/2, F usar, E mochila, Q largar, 1–9 e roda do mouse = barra de itens, Tab jogadores, F5 câmera, Esc pausa/voltar. |
+| Controle | `gamepad.ts` | Gamepad API (mapeamento *standard*): analógico esq. anda, dir. olha, A/✕ pular, B/○ correr, X/□ usar, Y/△ mochila, LB/RB itens, LT/RT ação 2/1, Start pausa, Select jogadores, R3 = "botões da tela". Família pelo `id` (Xbox / PlayStation / Switch / genérico) → `html[data-pad]` e desenhos `padGlyph()`. Vibração `padRumble()` (espelha `core/haptics`). |
+| Mapa por jogo | `gamemap.ts` | O que cada ação aciona em cada jogo: uma tecla que o jogo já escuta (evento sintético), um botão do HUD (`{ sel }` → pointerdown/up + click) ou `'pass'` (clique no centro). |
+| Roteador | `router.ts` | Decide jogo × menu (`context.ts`: o que está no meio da tela é o canvas/superfície de toque ou um overlay?), traduz e entrega. Em menu, setas/direcional/analógico andam o foco. |
+| Mouse preso | `lock.ts` | Jogo 3D de olhar: 1º clique prende o mouse na mira (ponto central `.in-xhair`); menu/inventário/diálogo solta sozinho; Esc com o mouse preso vira a pausa do jogo. |
+| Cursor | `cursor.ts` | Jogos de apontar (`cursor: true` no mapa): o analógico move um cursor e A/RT clicam/arrastam. |
+| HUD de PC | `src/ui/pc/hud.ts` | Some com o joystick e os botões só-de-toque (`.in-hide`), põe o selo da tecla/botão em cada botão de ação, dicas que somem, lista de jogadores (Tab/Select). |
+
+**Como os analógicos e o mouse chegam ao jogo:** pelo que o jogo já usa — `Joystick.read()/raw()` recebe o analógico
+esquerdo (e o teclado, com `kbJoy`) e `LookDrag.consume()` recebe o mouse preso e o analógico direito
+(sensibilidades em Ajustes → Controles). Quem usa `createJoystick`/`createLook`/`FpsControls` não faz nada.
+
+### Para o jogo ficar 100 % (3 passos, poucos minutos)
+
+1. **Marque os botões do HUD** com `data-act`: `jump · run · primary · secondary · interact · inventory · drop · camera · pause`
+   (ex.: `<button data-act="jump">`). O mapa padrão procura esses seletores; teclado e controle passam a apertar o
+   botão de verdade (mesmo código do toque) e o selo da tecla aparece nele.
+2. **Se o jogo escuta teclas próprias** diferentes do padrão, registre em `MAPS` de `gamemap.ts` (uma linha):
+   `meujogo: { acts: { interact: 'KeyE', inventory: [{ sel: '.bag' }, 'KeyI'] }, hot: { sel: '.slot', on: '.sel' } }`.
+   Opções: `hot` (barra de itens: roda/LB·RB/1–9), `hide` (botões só de toque a esconder), `crosshair: false` (o jogo já tem mira),
+   `cursor: true` (jogo de apontar), `kbJoy: true` (não escuta WASD: o teclado entra pelo Joystick), `raw: true`
+   (usa o teclado inteiro), `pad: { 2: 'KeyF' }` (botão do controle com função própria), `moveHint`.
+3. **Menus e diálogos**: use `<button>` de verdade (ou `role="button"`) e, em telas por cima do jogo, `role="dialog"`
+   (ou `data-input-ctx="menu"`) — o mouse solta e o foco entra sozinho. Registre o fechar com `pushBack()` (`core/back.ts`):
+   Esc / B / "voltar" do Android fecham pela mesma pilha.
+
+Não faça: `preventDefault` em teclas que o jogo não usa; listeners de `keydown` que ignoram `e.isTrusted === false`
+(as teclas sintéticas da camada têm `isTrusted = false`); `setPointerCapture` sem `try` fora dos helpers de `ui/touch`.
+
+### InputSource (Studio / Bloop Engine)
+
+`createStudioInput({ root, canvas })` (`src/ui/input/index.ts`) devolve o `InputSource` do contrato de
+`src/studio/play/hooks.ts`: `read()` por quadro dá `move`, `look`, `pressed`, `held` a partir do teclado+mouse (teclas
+remapeáveis, mouse preso no canvas), do controle e do toque (Joystick/LookDrag que já estão na tela + botões marcados
+com `data-in="jump|action|action2|run|interact|pause|photo|zoomIn|zoomOut"`). Não cria interface.
+
+## 10. Navegação por foco (`src/ui/nav`) — TV, teclado e controle
+
+Setas / direcional / analógico andam entre os elementos clicáveis **visíveis e não cobertos** da tela (teste com
+`elementFromPoint`: um diálogo por cima tira sozinho o que está atrás — não há armadilha de foco). Anel `.nav-ring`
+bem visível; Enter/Espaço/A confirmam; Esc/B "voltar" sempre fecha (pilha `pushBack`). Sem marcação obrigatória.
+Opcional: `data-nav-default` (foco inicial da tela) e `data-nav-skip`. No carrossel do hub ← → trocam de jogo.
+
+## 11. Ergonomia e idade (`src/ui/touch/ergo.ts`, `idade.ts`)
+
+Na primeira entrada em um jogo o app pergunta a idade **por ícones** (5–6 · 7–9 · 10–12 · 13+ · adulto; dá para pular;
+muda em Ajustes → Controles → Idade). A faixa só serve para os controles e fica no aparelho (`bw-controls`).
+
+| Faixa | alcance | tamanho | alvo mín. | vão | mira assistida | segurar | zona morta | olhar |
+|---|---|---|---|---|---|---|---|---|
+| 5–6 | 0,68 | ×1,18 | 64 px | 14 px | ×2 | ×0,75 | 0,16 | ×0,85 |
+| 7–9 | 0,78 | ×1,10 | 60 px | 12 px | ×1,5 | ×0,85 | 0,13 | ×0,92 |
+| 10–12 | 0,92 | ×1 | 56 px | 10 px | ×1,15 | ×1 | 0,10 | ×1 |
+| 13+ | 1 | ×1 | 56 px | 8 px | ×1 | ×1 | 0,10 | ×1 |
+| adulto | 1,06 | ×1 | 56 px | 8 px | ×1 | ×1 | 0,10 | ×1 |
+| (não disse) | 0,90 | ×1,05 | 56 px | 10 px | ×1,25 | ×1 | 0,10 | ×1 |
+
+Quem usa: `Joystick` (tamanho e zona morta), `LookDrag` (olhar), `bindButton` (tempo de segurar), `AimPicker`
+(mira assistida) e o CSS, pelas variáveis em `:root`: `--tc-scale`, `--tc-min`, `--tc-gap`, `--tc-jump-size`,
+`--tc-jump-lift` (+ `html[data-age]`).
+
+**Botão de pular — lugar padrão:** canto de baixo do lado da mão, **levantado** (nunca colado no canto nem em cima da
+barra de itens): `right: calc(var(--edge-r) + 6px); bottom: calc(var(--edge-b) + var(--tc-jump-lift)); width/height: var(--tc-jump-size)`.
+Atalho: dê a classe `tc-ergo-jump` ao botão (ou registre `ergoJump: '.seletor'` no `gamemap.ts`). A QA
+(`scripts/qa/hud.mjs`) mede, por faixa de idade em 740×360, 915×412 e 1280×800: pulo fora da barra de itens e centro
+do pulo entre `reachMin` e `reachMax` do canto.
+
+### Fontes pesquisadas e o que foi adotado
+
+- **Apple — Human Interface Guidelines, Game controls** (developer.apple.com/design/human-interface-guidelines/game-controls):
+  controles frequentes ≥ 44×44 pt (secundários ≥ 28 pt), perto do polegar e fora das áreas de andar/olhar; analógico
+  aparece onde o polegar encosta; câmera por toque direto; no controle A confirma, B cancela, direcional/analógico
+  movem a seleção, Menu pausa; mostrar os desenhos do próprio controle; deixar remapear teclas. → Adotado: tudo isso
+  (joystick flutuante já existia; foco por direcional; desenhos por família; remapear).
+- **Epic — Designing for mobile in Fortnite** (dev.epicgames.com/documentation/fortnite/designing-for-mobile-in-fortnite):
+  ações principais nos cantos de baixo, alvo mínimo 44×44, no máximo 5–6 controles ativos, joystick dinâmico.
+  → Adotado: pulo/ação no canto de baixo do lado da mão; botões só de contexto aparecem quando valem.
+- **Unity (citando as Xbox Accessibility Guidelines)** (unity.com/blog/video-game-controls-phone-or-computer): alvos de
+  ~15 mm no celular e espaço entre eles. → Adotado: mínimo de 56 px (≈ 9–10 mm num celular comum deitado) como piso
+  e 60–64 px para os menores; vão de 8–14 px.
+- **Material Design**: alvo de 48 dp com 8 dp de separação. → Piso de vão 8 px.
+- **Anthony, Brown, Woodward e colegas (Univ. da Flórida) — toque de crianças** (init.cise.ufl.edu, lisa-anthony.com):
+  crianças erram bem mais alvos que adultos (ordem de 23–46 % contra 17–32 % nos estudos, piores nos alvos menores e
+  perto da borda) e "sobram" toques fora do alvo. *Números lidos de resumos/slides dos autores, não dos artigos
+  completos.* → Adotado: alvos maiores e mais espaçados para 5–9, mira assistida ×1,5–2, segurar mais curto.
+- **Fórum de desenvolvedores do Roblox — "The correct way to design mobile buttons"**
+  (devforum.roblox.com/t/the-correct-way-to-design-mobile-buttons/2494558): botão de pulo de ~70 px em telas pequenas e
+  ~120 px nas grandes; botões extras posicionados em relação ao pulo; analógico dinâmico em ~20–25 % do lado esquerdo.
+  → Adotado: pulo como âncora, crescendo em tablet (até +25 %).
+- **Comprimento do antebraço por idade** (pmc.ncbi.nlm.nih.gov/articles/PMC7543216): ~16,7 cm aos 5 anos → ~25,6 cm
+  aos 13. → Usado como proporção para o fator de alcance (0,68 → 1).
+
+**Limite honesto:** não achei medida publicada de alcance do polegar de crianças segurando celular deitado nem guia
+oficial do sandbox de blocos mais famoso sobre isso; os fatores de alcance são uma estimativa proporcional ao tamanho
+do braço e precisam de teste com crianças de verdade.
+
+## 12. Anel de progresso em volta de botão (`src/ui/touch/ring.ts`)
+
+`holdRing(botao, { color, track, gap, width })` → `.set(0..1)`. O anel **mede o botão** (ResizeObserver), segue o
+formato dele (círculo, pílula, quadrado arredondado) e se ancora no centro da caixa de borda.
+
+Causa geral dos anéis tortos: eram desenhados com medidas fixas (`inset:-5px` + máscara radial de 31 px, SVG de
+100 px…) ancoradas na caixa de *padding*. Qualquer coisa que mudasse o tamanho real do botão (mínimo de 56 px do
+`.tc-btn`, rótulo traduzido mais largo, media query, escala por idade) ou uma borda mais grossa embaixo deslocava o anel.
+Já usam o helper: botão de arremesso do kit de interação (`handbtn.ts`) e o USAR das Anomalias.
+
+## 13. Ajudantes (`src/ui/ajudantes.ts`)
+
+Regra do Bloop World: bots/seguidores/trabalhadores automáticos chamam-se **Ajudantes**, são opcionais, nascem
+**desligados (0)** e o jogador escolhe quantos.
+
+```ts
+import { ajudantesControl, ajudantesCount, onAjudantes } from '../../ui/ajudantes';
+// menu inicial (src/ui/startmenu): p.custom(ajudantesControl('meujogo', { max: 3, sub: 'robôs que ajudam' }));
+const n = ajudantesCount('meujogo', vagasLivres); // 0 = nenhum
+onAjudantes((game, n) => game === 'meujogo' && ajustar(n)); // mudou no meio da partida
+```
+
+Guardado em `bw-ajudantes` (por jogo). Já adotado: Cozinha (quem já jogava com a equipe continua com ela).

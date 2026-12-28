@@ -5046,6 +5046,7 @@ export default {
   "in.a.run": "Бег",
   "in.a.secondary": "Действие 2",
   "in.clickToAim": "Нажми, чтобы целиться",
+  "in.close": "Закрыть",
   "in.glyphs": "Значки кнопок",
   "in.glyphs.auto": "Авто",
   "in.h.cursor": "Двигать курсор",

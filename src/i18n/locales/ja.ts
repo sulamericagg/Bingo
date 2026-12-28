@@ -5046,6 +5046,7 @@ export default {
   "in.a.run": "はしる",
   "in.a.secondary": "アクション2",
   "in.clickToAim": "クリックで ねらう",
+  "in.close": "とじる",
   "in.glyphs": "ボタンの えがら",
   "in.glyphs.auto": "じどう",
   "in.h.cursor": "カーソルを うごかす",

@@ -16,6 +16,7 @@ import { PAD, glyphFamily, padButtonOf, padGlyph } from '../input/gamepad';
 import { currentGame, setRouterHooks } from '../input/router';
 import { onInputMode, vin } from '../input/state';
 import { controls, onControlsChange } from '../touch/settings';
+import { ensureControlsButton } from './controls-panel';
 
 const HIDE_ACTS: Action[] = ['jump', 'run'];
 const BADGE_ACTS: Action[] = ['primary', 'interact', 'secondary', 'inventory', 'drop', 'camera', 'pause'];
@@ -102,6 +103,29 @@ function syncBadges(m: GameMap, on: boolean): void {
       b.style.display = '';
       b.style.transform = `translate(${Math.round(r.left - 4)}px,${Math.round(r.top - 6)}px)`;
       n++;
+    }
+    // barra de itens: o número da tecla em cada espaço (1–9), como no sandbox de blocos
+    if (vin.mode === 'kbm' && m.hot) {
+      const slots = q(m.hot.sel).filter((x) => x.getClientRects().length > 0).slice(0, 9);
+      slots.forEach((el, i) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 8) return;
+        let b = pool[n];
+        if (!b) {
+          b = document.createElement('i');
+          badges!.appendChild(b);
+          pool[n] = b;
+        }
+        const code = codesOf(('hot' + (i + 1)) as Action)[0] || '';
+        const key = 'hot' + i + code;
+        if (b.dataset.k !== key) {
+          b.dataset.k = key;
+          b.innerHTML = `<span class="in-hotnum">${code.replace(/^(Digit|Numpad|Key)/, '')}</span>`;
+        }
+        b.style.display = '';
+        b.style.transform = `translate(${Math.round(r.left + 3)}px,${Math.round(r.top + 2)}px)`;
+        n++;
+      });
     }
   }
   for (let i = n; i < pool.length; i++) pool[i].style.display = 'none';
@@ -200,7 +224,9 @@ export function initPcHud(): void {
   // pulo padrão: vale no toque, então tem relógio próprio (leve) enquanto há jogo aberto
   window.setInterval(() => {
     const g = currentGame();
-    if (g && vin.mode === 'touch') syncErgo(gameMap(g));
+    if (!g) return;
+    if (vin.mode === 'touch') syncErgo(gameMap(g));
+    ensureControlsButton(); // pausa → Controles, em qualquer jogo e aparelho
   }, 600);
   const redraw = () => {
     sig = '';

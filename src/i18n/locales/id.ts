@@ -5046,6 +5046,7 @@ export default {
   "in.a.run": "Lari",
   "in.a.secondary": "Aksi 2",
   "in.clickToAim": "Klik untuk membidik",
+  "in.close": "Tutup",
   "in.glyphs": "Ikon tombol",
   "in.glyphs.auto": "Otomatis",
   "in.h.cursor": "Gerakkan kursor",

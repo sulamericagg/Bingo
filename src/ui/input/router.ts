@@ -206,8 +206,24 @@ const ARROW: Record<string, NavDir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowL
 /** no carrossel do hub ← → trocam de jogo (o hub já faz); o foco volta para o JOGAR do jogo novo */
 function hubCarousel(dir: NavDir): boolean {
   if ((dir !== 'left' && dir !== 'right') || !navCurrent()?.matches('.hub-play')) return false;
-  window.setTimeout(() => navEnsure(), 380);
+  // o foco acompanha o jogo novo do centro (o JOGAR antigo continua na tela, de lado)
+  window.setTimeout(() => {
+    if (navCurrent()?.matches('.hub-card.on .hub-play')) return;
+    navReset();
+    navEnsure();
+  }, 380);
   return true;
+}
+
+/** tela sem nenhum botão ("toque para continuar / pular"): confirmar vira um toque no meio da tela */
+function menuTap(): void {
+  const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2) as HTMLElement | null;
+  if (el && el !== document.documentElement) pressElement(el);
+}
+/** Confirmar em menu (A / ✕): aciona o foco; sem foco mostra o padrão; sem botões, toca no meio. */
+function menuConfirm(): void {
+  if (navCurrent()) navActivate();
+  else if (!navEnsure()) menuTap();
 }
 
 function navKey(e: KeyboardEvent): void {
@@ -230,22 +246,34 @@ function navKey(e: KeyboardEvent): void {
     if (!navVisible() || !navCurrent()) {
       // Enter sem foco à vista: primeiro mostra onde está o foco (o botão principal da tela); o próximo aciona
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (e.code !== 'Space' && !e.repeat && tag !== 'BUTTON' && tag !== 'A' && navEnsure()) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
+      if (e.code !== 'Space' && !e.repeat && tag !== 'BUTTON' && tag !== 'A') {
+        if (navEnsure()) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        } else menuTap();
       }
       return;
     }
     e.stopImmediatePropagation();
-    if (navNativeKey()) return; // botão de verdade com foco: o navegador clica
+    // lista de escolha com foco: o navegador abre. O resto recebe o toque sintético completo
+    // (pointerdown/up + click): botões de `bindButton` não respondem ao "click" nativo do Enter.
+    if (navNativeKey() && navCurrent()!.tagName === 'SELECT') return;
     e.preventDefault();
     if (!e.repeat) navActivate();
   }
 }
 
+const rawSubs = new Set<(e: KeyboardEvent, down: boolean) => void>();
+/** Teclas REAIS antes de qualquer tradução (InputSource do Studio). Devolve "desinscrever". */
+export function onRawKey(fn: (e: KeyboardEvent, down: boolean) => void): () => void {
+  rawSubs.add(fn);
+  return () => rawSubs.delete(fn);
+}
+
 function onKey(e: KeyboardEvent): void {
   if (!e.isTrusted) return;
   const down = e.type === 'keydown';
+  if (rawSubs.size) rawSubs.forEach((f) => f(e, down));
   const src = 'k' + e.code;
   if (!down && held.has(src)) {
     release(src);
@@ -421,7 +449,7 @@ function navStep(dir: NavDir): void {
 function padDown(b: number): void {
   const play = vin.play;
   if (!play) {
-    if (b === PAD.A) navActivate();
+    if (b === PAD.A) menuConfirm();
     else if (b === PAD.B) {
       if (hudNav) setHudNav(false);
       else inputBack();

@@ -16,7 +16,7 @@ import { synthDispatch } from '../input/synth';
 export type NavDir = 'up' | 'down' | 'left' | 'right';
 
 const SEL =
-  'button,a[href],input:not([type=hidden]),select,textarea,[role=button],[role=tab],[role=option],[role=checkbox],[role=switch],[tabindex]:not([tabindex="-1"]),.sm-slot,[data-nav],[data-open],[data-close]';
+  'button,a[href],summary,input:not([type=hidden]),select,textarea,[role=button],[role=tab],[role=option],[role=checkbox],[role=switch],[tabindex]:not([tabindex="-1"]),.sm-slot,[data-nav],[data-open],[data-close]';
 const DEFAULTS = ['[data-nav-default]', '.sm-dlg .sm-yes', '.sm-play', '[data-gh=resume]', '.hub-card.on .hub-play', '.hub-play', '.btn-play', '.pc-primary'];
 
 const CSS = `
@@ -294,6 +294,11 @@ export function navMove(dir: NavDir): boolean {
   }
   focus(best);
   return true;
+}
+
+/** Depuração/QA: o que o foco enxerga agora. */
+export function navCandidates(): { text: string; x: number; y: number }[] {
+  return candidates().map((c) => ({ text: (c.el.textContent || c.el.getAttribute('aria-label') || c.el.className || '').trim().replace(/\s+/g, ' ').slice(0, 24), x: Math.round(c.r.left + c.r.width / 2), y: Math.round(c.r.top + c.r.height / 2) }));
 }
 
 /** Tab / Shift+Tab: próximo/anterior na ordem do documento (dá a volta). */

@@ -5046,6 +5046,7 @@ export default {
   "in.a.run": "Rennen",
   "in.a.secondary": "Aktion 2",
   "in.clickToAim": "Klicken zum Zielen",
+  "in.close": "Schließen",
   "in.glyphs": "Tastensymbole",
   "in.glyphs.auto": "Auto",
   "in.h.cursor": "Zeiger bewegen",
