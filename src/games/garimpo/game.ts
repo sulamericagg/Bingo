@@ -10,6 +10,7 @@ import { motor } from './sound';
 import { t } from '../../i18n';
 import { ajudantesControl, ajudantesCount, onAjudantes, setAjudantes } from '../../ui/ajudantes';
 import { ExcavSystem } from './excav';
+import { rico } from '../../core/teste';
 import { addCoins } from '../../core/economy';
 import { pushBack } from '../../core/back';
 import { audio } from '../../core/audio';
@@ -306,7 +307,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
             const s = freshSlot((Math.random() * 1e9) | 0, diff);
             // CAMP: começo do zero — acampamento vazio, pouco dinheiro
             s.camp = freshCamp();
-            s.money = CAMP_MONEY[diff];
+            s.money = rico(CAMP_MONEY[diff]);
             writeSlot(i, s);
             go(i, s, net);
           },

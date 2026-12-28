@@ -1,3 +1,5 @@
+import { RICO, TESTE } from './teste';
+
 const KEY = 'bloop-orbit-save-v1';
 
 export type MissionType = 'planets' | 'coins' | 'perfects' | 'score' | 'runs' | 'tubo_rings' | 'rally_dist' | 'dz_survive' | 'ty_play';
@@ -289,6 +291,13 @@ function load(): SaveData {
 }
 
 export const save: SaveData = load();
+/** APK de teste do dono: carteira sempre cheia (src/core/teste.ts) */
+function refill(): void {
+  if (!TESTE) return;
+  save.coins = Math.max(save.coins, RICO);
+  save.gems = Math.max(save.gems, RICO);
+}
+refill();
 
 let pending = 0;
 export function persist(): void {
@@ -303,6 +312,7 @@ export function persist(): void {
 const EVICTABLE = /^(bw-home-thumb|bw-home-cache|bo-cache|bw-cache|.*-thumb|.*-corrupt)/;
 
 function writeSave(): void {
+  refill();
   const json = JSON.stringify(save);
   try {
     localStorage.setItem(KEY, json);
