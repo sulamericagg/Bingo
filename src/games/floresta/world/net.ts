@@ -294,6 +294,7 @@ export class NetSession {
   /** veículos fabricáveis (dono simula) */
   veh: VehNet | null = null;
   private pendingVehs: VRec[] = [];
+  private early: Record<string, any>[] = [];
   private ghosts = new Map<number, GhostMob>();
   private sendT = 0;
   private entT = 0;
@@ -453,6 +454,7 @@ export class NetSession {
     // peças: cada aparelho numera numa faixa própria (dois jogadores não geram o mesmo uid)
     sb.builds.uidFrom((1 + Math.floor(Math.random() * 90000)) * 10000);
     for (const op of this.ops) this.apply(op);
+    for (const m of this.early.splice(0)) this.onMsg(m);
     for (const p of this.pendingPeers) this.addPeer(p.id, p.name, p.skin, p.p);
     this.pendingPeers = [];
     this.veh = new VehNet(this, g);
@@ -542,7 +544,11 @@ export class NetSession {
 
   private onMsg(m: Record<string, any>): void {
     const g = this.g;
-    if (!g) return;
+    if (!g) {
+      // o mundo ainda está montando: blocos e circuitos que mudarem agora entram logo depois
+      if ((m.t === 'op' || (m.t === 'mg' && m.k === 'cb')) && this.early.length < 3000) this.early.push(m);
+      return;
+    }
     if (this.veh?.onMsg(m)) return;
     switch (m.t) {
       case 'join':

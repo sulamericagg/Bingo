@@ -4,6 +4,7 @@ export default async function (T, A, B) {
   await T.launch(A, 'noites');
   T.ok('o amigo vê o menu do líder', await T.wait(B, () => document.querySelectorAll('.lp-lead').length === 1 && document.querySelectorAll('[data-pg] .sm-face, [data-pg] .sm-card').length >= 3, 60000));
   await T.wait(A, () => !document.querySelector('.on-start, .i3-root') && !!document.querySelector('.sm-play'), 60000);
+  T.ok('botão no canto no menu do grupo', await T.all(ps, () => !!document.querySelector('.on-pill:not(.hid)'), 6000));
   await T.shots(ps, 'noites-menu');
   await T.ev(A, () => document.querySelector('.sm-play').click());
   T.ok('os dois montam o acampamento e contam juntos', await T.all(ps, () => (window.__sync || []).some((s) => s.key.startsWith('noite-')), 90000));

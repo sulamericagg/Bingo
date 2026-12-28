@@ -23,6 +23,8 @@ export class PickBook {
     this.title = s;
   }
   add(box: HTMLElement, items: { id: string; l: string; s?: string; i?: string; c?: string; lock?: boolean; sel?: boolean }[], k?: string): void {
+    // o título só é destes cartões se está logo acima deles (não de uma lista de nomes no meio)
+    if (box.previousElementSibling && !box.previousElementSibling.classList.contains('sm-lbl')) this.title = '';
     const key = (k ?? 'p') + this.g.length;
     box.dataset.pg = key;
     [...box.children].forEach((c, i) => items[i] && ((c as HTMLElement).dataset.po = items[i].id));

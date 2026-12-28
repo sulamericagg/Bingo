@@ -3,6 +3,7 @@
  * 1ª vez de cada jogo na sessão = intro completa; depois = versão curta (1,5 s). Ajuste para desligar.
  */
 import { t } from '../i18n';
+import { skipVote } from '../3d/cine/together';
 import type { HubTheme } from './registry';
 
 const KEY = 'bw-intro';
@@ -75,7 +76,7 @@ export function startIntro(parent: HTMLElement, def: IntroInfo, tier: number, fi
   parent.appendChild(el);
   // toque antes do módulo chegar = pula a intro inteira
   let early = false;
-  const onEarly = () => (early = true);
+  const onEarly = () => void (skipVote() || (early = true)); // em grupo, é um voto
   el.addEventListener('pointerdown', onEarly);
   const done = import('../intro3d')
     .then((m) => {

@@ -152,6 +152,10 @@ function connect(sid: string, code: string): Promise<boolean> {
           retry.ok();
           setView({ ...m.s, you: view?.you ?? m.you ?? p.id });
           finish(true);
+          if (later.size && ws === sock) {
+            for (const x of later.values()) sock.send(JSON.stringify(x));
+            later.clear();
+          }
         } else if (m.t === 'hist') {
           chatLog.length = 0;
           chatLog.push(...(m.msgs as SquadMsg[]).filter((x) => !social.muted.includes(x.from) && !social.blocked.includes(x.from)));
@@ -205,6 +209,7 @@ function drop(): void {
   }
   ws = null;
   chatLog.length = 0;
+  later.clear();
   clearPartyRoom();
   setView(null);
 }
@@ -218,8 +223,12 @@ export function leaveSquad(): void {
   drop();
 }
 
-const send = (m: unknown): void => {
-  if (ws?.readyState === 1) ws.send(JSON.stringify(m));
+/** escolhas feitas enquanto o grupo reconecta (a última de cada tipo): vão assim que voltar */
+const later = new Map<string, unknown>();
+const KEEP = ['focus', 'vote', 'votemode', 'ready', 'home'];
+const send = (m: { t: string; [k: string]: unknown }): void => {
+  if (ws?.readyState === 1 && view) ws.send(JSON.stringify(m));
+  else if (saved && KEEP.includes(m.t)) later.set(m.t, m);
 };
 export const setReady = (on: boolean): void => send({ t: 'ready', on });
 export const sayText = (text: string): void => send({ t: 'chat', text });

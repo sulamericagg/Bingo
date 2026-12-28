@@ -246,6 +246,7 @@ export function openOnlinePanel(o: PanelOpts = {}): void {
     const box = document.createElement('div');
     box.className = 'on-list';
     body.appendChild(box);
+    let shown = '';
     const fill = (): void => {
       const inGroup = squad()?.members.map((m) => m.id) ?? [];
       const here = (f: FriendInfo) => {
@@ -255,6 +256,10 @@ export function openOnlinePanel(o: PanelOpts = {}): void {
       const fr = cachedSocial()
         .friends.filter((f) => !inGroup.includes(f.id))
         .sort((a, b) => Number(b.online && here(b)) - Number(a.online && here(a)) || Number(b.online) - Number(a.online));
+      // igual ao que já está na tela: não troca os botões (um toque no meio da troca se perdia)
+      const key = JSON.stringify(fr.slice(0, 30).map((f) => [f.id, f.handle, f.name, f.skin, f.avatar, f.online, f.online && here(f)]));
+      if (key === shown) return;
+      shown = key;
       box.innerHTML = '';
       if (!fr.length) {
         const p = document.createElement('p');

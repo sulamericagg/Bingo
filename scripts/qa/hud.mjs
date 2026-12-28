@@ -49,7 +49,7 @@ function overlapsInPage() {
   const host = document.querySelector('#game-host .gh-root');
   if (!host) return { items: 0, pairs: [] };
   const sel = 'button, [role=button], .tc-joy.on .tc-ring, .tc-joy.idle .tc-ring, [class*=hot], [class*=slot], [class*=bar]:not([class*=scroll]), [class*=bag], [class*=meter], [class*=hearts], [class*=vitals]';
-  let els = [...host.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 18 && r.height >= 18 && r.width < innerWidth * 0.8 && r.height < innerHeight * 0.6 && vis(e) && (getComputedStyle(e).pointerEvents !== 'none' || e.classList.contains('tc-ring') || !e.matches('button')); });
+  let els = [...host.querySelectorAll(sel), ...document.querySelectorAll('.on-pill')].filter((e) => { const r = e.getBoundingClientRect(); return r.width >= 18 && r.height >= 18 && r.width < innerWidth * 0.8 && r.height < innerHeight * 0.6 && vis(e) && (getComputedStyle(e).pointerEvents !== 'none' || e.classList.contains('tc-ring') || !e.matches('button')); });
   // ignora telas/menus por cima (modais) — só HUD de jogo
   const over = (e) => { for (let p = e; p && p !== host; p = p.parentElement) if (p.matches('[class*=modal], [class*=sheet], [class*=menu]:not([class*=hud]), [class*=dialog], [class*=panel]:not([class*=hud])')) return true; return false; };
   els = els.filter((e) => !over(e));

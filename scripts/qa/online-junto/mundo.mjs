@@ -3,6 +3,7 @@ export default async function (T, A, B) {
   const ps = [A, B];
   await T.launch(A, 'mundo');
   T.ok('os dois na lista de servidores', await T.all(ps, () => !!document.querySelector('.sv-root') && !document.querySelector('.on-start, .i3-root'), 90000));
+  T.ok('botão no canto na lista', await T.all(ps, () => !!document.querySelector('.on-pill:not(.hid)'), 6000));
   await T.shots(ps, 'mundo-lista');
   await T.ev(A, () => document.querySelector('.sv-root [data-new]').click());
   await A.page.waitForTimeout(400);

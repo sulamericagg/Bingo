@@ -108,15 +108,20 @@ function openPanel(): void {
   void import('./panel').then((p) => p.openSquadPanel());
 }
 
+let drawn = '';
 function render(): void {
   if (!root) return;
   const v = squad();
   const myId = getPlayer()?.id ?? '';
   const slots = root.querySelector('.pl-slots') as HTMLElement;
-  slots.innerHTML = '';
   const members: SquadMember[] = v
     ? [...v.members].sort((a, b) => Number(b.id === myId) - Number(a.id === myId))
     : [{ id: myId, name: displayName(), handle: profile.handleStatus === 'ok' ? profile.handle : '', skin: save.skin, ...(save.skin === 'custom' ? { avatar: save.avatar } : {}), ready: false, on: true }];
+  // nada mudou: não troca os botões (um toque no meio da troca se perdia)
+  const key = JSON.stringify([members, v?.leader, myId, save.skin, save.skin === 'custom' ? save.avatar : 0, t('sq.you', 'Você')]);
+  if (key === drawn && slots.childElementCount) return;
+  drawn = key;
+  slots.innerHTML = '';
   for (const m of members) {
     const el = document.createElement('button');
     el.className = 'pl-slot' + (m.id === myId ? ' me' : '') + (m.on ? '' : ' off') + (m.ready ? ' ready' : '') + (v && v.leader === m.id ? ' leader' : '');
