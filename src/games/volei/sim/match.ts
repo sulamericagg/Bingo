@@ -67,7 +67,7 @@ export interface DiffDef {
 }
 export const DIFFS: DiffDef[] = [
   { ballTime: 0.72, assist: { reach: 1.35, win: 1.1, magnet: 2.6, auto: true, autoJump: true, err: 1.1, safeServe: true } },
-  { ballTime: 0.84, assist: { reach: 1.15, win: 0.7, magnet: 1.3, auto: false, autoJump: true, err: 1.7, safeServe: false } },
+  { ballTime: 0.84, assist: { reach: 1.2, win: 0.75, magnet: 1.7, auto: false, autoJump: true, err: 1.7, safeServe: false } },
   { ballTime: 0.97, assist: { reach: 1, win: 0.42, magnet: 0, auto: false, autoJump: false, err: 2.3, safeServe: false } },
 ];
 
@@ -419,6 +419,11 @@ export class Match {
       this.ballTick(false);
       if (this.pt > 2.4) this.afterPoint();
     } else if (this.phase === 'end') this.ballTick(false);
+    // bordas valem por um passo só (o desenho pode dar 0, 1 ou 2 passos por quadro)
+    for (const i of this.ins) {
+      i.jump = i.act = i.set = i.block = i.dive = false;
+      i.sk = 0;
+    }
   }
   private ballAcc = 0;
   private ballTick(live: boolean): void {
@@ -431,6 +436,7 @@ export class Match {
         continue;
       }
       const v0 = Math.hypot(b.vx, b.vy, b.vz);
+      const fall = -b.vy;
       const hit = stepBall(b, this.spec, this.floor);
       this.ft += H;
       if (!(b.x === b.x && b.y === b.y && b.z === b.z && b.vx === b.vx)) {
@@ -446,8 +452,9 @@ export class Match {
         if (hit & CROSS_BAD) this.bad = true;
         if (hit & CROSS_OK) this.bad = false;
         if (hit & (HIT_WALL | HIT_POST) && v0 > 2) this.events.push({ k: 'wall' });
-        if (hit & HIT_FLOOR && v0 > 1) {
-          this.events.push({ k: 'floor', x: b.x, z: b.z, v: v0, first: !this.dead });
+        if (hit & HIT_FLOOR && (v0 > 1 || !this.dead)) {
+          // rolando não conta como quique
+          if (fall > 0.8 || !this.dead) this.events.push({ k: 'floor', x: b.x, z: b.z, v: v0, first: !this.dead });
           if (live && !this.dead) {
             this.dead = true;
             this.onFloor?.(b.x, b.z);
@@ -611,7 +618,14 @@ export class Match {
       if (p.arm === 'spike') {
         if (inp.hold || p.def.ctl === 'bot') p.charge = Math.min(1, p.charge + DT / 0.42);
         p.at = Math.min(p.at, 0.3); // braço armado atrás até o contato
-        if (!p.air && p.armLeft < 1.4 && !this.attackSpot(p)) p.armLeft = 0;
+        if (!p.air && p.armT > 0.1 && !this.attackSpot(p)) {
+          // a bola passou da altura de cortar: vira passe em vez de assistir a bola cair
+          if (p.def.ctl === 'human' && this.canTouch(p)) {
+            p.arm = 'smart';
+            p.armLeft = W;
+            this.setAnim(p, 'armed');
+          } else p.armLeft = 0;
+        }
       }
       if (p.armLeft <= 0) {
         if (p.arm !== 'smart' && p.arm !== 'set') this.events.push({ k: 'swing', p: p.i });
@@ -666,7 +680,8 @@ export class Match {
     }
     const d = this.flight.pz[i] * p.side;
     if (d < 0.05 || d > 6.5 || Math.abs(this.flight.px[i]) > 5.5) return null;
-    // time adversário ainda com a bola: não
+    // bola que vem do outro lado: só corta se vier de graça perto da rede; mais fundo é recepção
+    if (this.lastTeam !== p.team && d > 2.4) return null;
     const t = this.eta(i);
     if (t < 0.05) return null;
     i = Math.max(0, i);

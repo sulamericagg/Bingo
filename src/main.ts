@@ -49,6 +49,7 @@ import { registerNoites } from './games/noites/register';
 import { registerCavaFala } from './games/cavafala/register';
 import { registerJangada } from './games/jangada/register';
 import { registerPink } from './games/pink/register';
+import { registerVolei } from './games/volei/register';
 import { registerStudio } from './studio/register';
 import { registerDesenho } from './games/desenho/register';
 import { registerGarimpo } from './games/garimpo/register';
@@ -142,6 +143,7 @@ async function boot(): Promise<void> {
   registerCavaFala();
   registerJangada();
   registerPink();
+  registerVolei();
   registerStudio();
   registerLugar();
   registerDesenho();

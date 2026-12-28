@@ -16,6 +16,7 @@ const ROUTES = {
   voo: ['^voar', 'embarcar|pular'],
   jangada: ['nova jangada|^continuar', '^(jogar|continuar)'],
   pink: ['^(jogar|continuar)'],
+  volei: ['^amistoso', '^jogar'],
   cavafala: ['restaurar a vila', '^jogar'],
   anomalias: ['turno da noite', '^jogar'],
   disaster: ['^3d', '^jogar'],

@@ -738,6 +738,8 @@ export class AthleteSet {
     const rz = fx;
     const sp = Math.hypot(s.vx, s.vz);
     const wide = s.ready || s.anim === 'armed' || s.anim === 'bump' ? 0.2 : 0.13;
+    // pulo no tempo (replay, novo ponto): recoloca os pés em vez de esticar a perna
+    if (m.has && Math.hypot(m.f[0].x - s.x, m.f[0].z - s.z) > 1.7) m.has = false;
     if (!m.has || dive) {
       for (let i = 0; i < 2; i++) {
         const k = i ? 1 : -1;
