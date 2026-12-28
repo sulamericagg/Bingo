@@ -252,7 +252,7 @@ export class Clouds {
         uFrame: { value: 0 },
         uBlend: { value: 1 },
         uRes: { value: new THREE.Vector2(1, 1) },
-        uEncode: { value: caps.halfFloat ? 1 : 0.5 },
+        uEncode: { value: caps.halfFloat ? 1 : 0.5 }, // sem float: guarda metade (0..2 em 8 bits), o céu devolve
       },
       vertexShader: FS_VS,
       fragmentShader: MARCH_FS,
