@@ -108,6 +108,9 @@ class Batch {
       this.geos[i].setAttribute('aFade', this.F);
     });
   }
+  reserve(n: number): void {
+    if (n > this.cap) this.grow(n);
+  }
   push(mat: Float32Array, o: number, col: Float32Array, c: number, fade: number): void {
     if (this.n >= this.cap) this.grow(this.cap * 2);
     const i = this.n++;
@@ -310,10 +313,16 @@ export class LodField {
     const b = this.blocks.get(k)!;
     b.ids.splice(b.ids.indexOf(id), 1);
     b.dirty = true;
+    // mundo que anda para a frente: bloco que esvaziou sai da lista
+    if (!b.ids.length) this.blocks.delete(k);
     this.blk[id] = null;
     this.on[id] = 0;
     this.free.push(id);
     this.dirty = true;
+  }
+  /** já deixa lugar para n cópias de cada modelo (sem crescer no meio do jogo) */
+  reserve(n: number): void {
+    for (const m of this.models) for (const b of m.b) b.reserve(n);
   }
   /** nível em uso: 0..n (malha), 254 cartaz, 255 fora */
   levelOf(id: number): number {

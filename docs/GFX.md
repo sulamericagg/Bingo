@@ -91,6 +91,68 @@ syncWater(mat, env.sky, tempo);                                   // por quadro
 Cor por vértice do `fluidMaterial`: **R** = espuma (na lava: brasa), **G** = sumir (borda da malha),
 **B** = parede d'água (0 no pé … 1 na crista; 0 = superfície comum). É o que desenha a frente do tsunami.
 
+### Uma água para todos os jogos (resumo)
+
+| Preciso de… | Use | Custo |
+|---|---|---|
+| mar, lago, rio fixos | `Water.ocean / lake / river` | 1 desenho; 20 k a 52 k triângulos no mar (Mínimo → Alto) |
+| água que escoa pelo chão, empoça, enche buraco | `ShallowWater` (shallow.ts) | 1 desenho só quando há água; simulação 0,25 ms (Mínimo, 96²) a 1,0 ms (Alto, 140²) por passo no PC de teste |
+| jangada/barco sem água por cima nem por dentro | `mar.addDeckMask` (planta em grade) ou `mar.addHullMask` (casco) | 0 desenho; 1 textura de 8 bits por convés |
+| cabine, submarino, abrigo seco | `mar.addHullMask` + `mar.dryAt(x, y, z)` | 0 desenho |
+| praia: a onda sobe, molha e volta | `mar.setBeach(0.24, 7)` + `beachWet(matAreia, mar)` | 1 leitura de textura por vértice do mar |
+| chão/grama que reagem à lâmina | `shallowWet(matChao, lamina)`, `SHALLOW_GLSL` | 2 leituras de textura por pixel |
+| queda n'água, hélice, esteira | `mar.splash / rotorWash / disturb / setWakes` | partículas do `env` |
+| de dentro d'água | `Underwater` (underwater.ts) | 2 a 3 desenhos só submerso |
+
+Tudo vale do Mínimo ao Alto; o que muda por nível é a malha do mar, o número de ondas desenhadas e o
+tamanho da grade da lâmina. Nenhuma dessas peças usa passe extra de tela.
+
+```ts
+// JANGADA montada peça a peça: a planta é uma grade (qualquer formato, com buraco no meio)
+const conves = mar.addDeckMask({ cols: 16, rows: 16, cell: 1.5, bottom: -0.6, top: 1.5, sink: -0.1 });
+conves.setCells((c, r) => temPiso(c, r));     // só quando monta/tira peça
+conves.matrix.copy(jangada.matrixWorld);       // todo quadro
+// `sink`: a água em volta desce até essa altura (espaço da jangada) → a onda não lava o piso.
+// `bottom`…`top`: dentro da planta a superfície não é desenhada nessa faixa → nunca passa por dentro.
+// Jangada afundando: suba `sink`/`bottom` aos poucos, ou `enabled = false` para a água entrar.
+
+// CASCO de barco (analítico): agora também afunda a água em volta
+const m = mar.addHullMask({ half: [1.1, 0.6, 2.5], power: 3, taper: [0.6, 0.1], sink: 0.35, reach: 1.2 });
+
+// VOLUME SECO fechado (cabine abaixo da linha d'água, submarino, abrigo): caixa = power alto
+const seco = mar.addHullMask({ half: [1.45, 1.2, 2.95], power: 16 });
+seco.matrix.copy(abrigo.matrixWorld);
+if (mar.dryAt(cam.x, cam.y, cam.z)) { /* câmera no seco: não ligue o efeito submerso nem o som abafado */ }
+
+// LÂMINA QUE ESCOA (Garimpo, Mundo): desce a ladeira, junta no baixo, transborda
+const lamina = new ShallowWater(env.quality, env.sky, { rect, ground: (x, z) => alturaDoChao(x, z), cell: 0.5, silt: 0.3 });
+scene.add(lamina.mesh);
+lamina.add(x, z, 0.012, 0.3);                  // balde de 12 litros despejado
+const fonte = lamina.addSource(x, z, 0.05);    // nascente/cano: 50 L/s até fonte.remove()
+lamina.rain = 0.0001;                          // chuva empoçando
+lamina.rebake(x0, z0, x1, z1);                 // cavou/aterrou: a água escoa para o novo baixo
+const litros = lamina.take(x, z, 0.012) * 1000; // encher o balde
+lamina.depthAt(x, z); lamina.surfaceAt(x, z); lamina.flowAt(x, z, v2); lamina.wetAt(x, z);
+lamina.update(dt, camera);
+shallowWet(materialDoTerreno, lamina);         // chão escurece e brilha molhado; seca em ~40 s
+// grama some debaixo d'água: no shader da grama inclua SHALLOW_GLSL, passe lamina.uniforms e
+//   if (gfxShallow(raizDaFolha.xz).x > 0.03) descarte/encolha a folha
+
+// PRAIA
+mar.setDepth((x, z) => nivelDoMar - alturaDoChao(x, z), rect);
+mar.setBeach(0.24, 7);                         // sobe 24 cm a cada 7 s, fase diferente ao longo da praia
+beachWet(materialDaAreia, mar);                // areia úmida até onde a onda chega, espelhada atrás da lâmina que recua
+```
+
+- **Grade da lâmina por nível:** lado maior no máximo 96 / 128 / 176 / 224 células (Mínimo → Alto); se a área
+  pedir mais, a célula cresce sozinha. Só a caixa com água é processada; sem água o custo é zero e a malha
+  não é desenhada. Passo fixo de 1/60 s, no máximo 3 por quadro.
+- **Margem sem quadrado:** nas células secas vizinhas a textura guarda o nível da água ao lado, então a
+  margem é o encontro do plano d'água com o chão de verdade. O chão que você passa em `ground` precisa ser
+  o mesmo que a malha do terreno desenha.
+- **Espuma com teto:** a crista decide onde há espuma e o ruído decide a forma (renda); a cor da espuma e o
+  brilho do sol têm teto para o bloom não fazer deles um clarão branco.
+
 ### Barcos: a mesma onda na física, casco sem mar dentro, água que reage
 
 ```ts
@@ -115,14 +177,67 @@ rotorWashLand(env.particles, x, y, z, altura, potência, dt, { color, leaves: tr
   que todos os níveis desenham, sem depender da câmera. `sampleAt(x, z, out, true)` é o que ESTA tela desenha.
   Medido na demo (`waterCheck`): modo exato 0,0000 m de erro contra a soma do shader; modo de física até
   1,6 cm no Mínimo e 7,7 cm no Alto (as ondinhas que a física ignora de propósito).
-- **Máscara de casco:** teste no ponto da água (superelipse orientada), não na tela: vale de cima, de dentro
-  do porão e pela escotilha, sem stencil, em todos os níveis. Até 6 cascos por água (os mais perto da câmera).
-  `half[1]` é o limite de cima: onda que passa da borda aparece entrando.
+- **Máscara de casco/convés:** teste no ponto da água (superelipse orientada ou campo de distância da
+  planta), não na tela: vale de cima, de dentro do porão, por baixo e pela escotilha, sem stencil, em todos
+  os níveis. Até 6 cascos e 2 convéses por água (os mais perto da câmera). `half[1]`/`top` é o limite de
+  cima: onda que passa dele aparece entrando. O afundar é no vértice: perto da câmera a malha do mar tem
+  0,3 a 0,6 m; longe ela é mais grossa e quem garante o seco é o recorte por pixel.
 - **Água que reage:** `disturb` é a versão desenhada (anéis de espuma e brilho, até 8 vivos) em todos os
   níveis. Ainda NÃO há campo de altura com equação de onda, e os anéis não mudam a altura do empuxo.
 - `setDepth(depthAt, rect, res, land)`: com `land > 0` o mapa guarda também o chão acima da água; aí
   `depthOffset` (maré, enchente) move a beira, o raso e a espuma, inclusive em volta de casas.
 - `WATER_WAVES_GLSL`: a soma das ondas em GLSL (`gfxWaves`) para outro shader acompanhar o mar.
+
+### Fogo (`fire.ts`)
+
+```ts
+const fogo = new Fire(env.quality, { scale: 1, size: 0.6, particles: env.particles, post: env.post });
+fogo.object.position.set(x, yDoChao, z);
+scene.add(fogo.object);                 // crie na carga: a luz entra na cena uma vez só
+const lenha = fireLogs(env.quality, { scale: 1 });   // opcional: toras com brasa pulsando (1 chamada)
+// por quadro
+fogo.size = combustivel;                // 0 = só brasa … 1 = fogueirão
+fogo.wind.set(ventoX, ventoZ);          // m/s: deita a chama, leva fumaça e faíscas, atiça a brasa
+fogo.rain = chuva;                      // 0..1: abafa e fumega
+fogo.update(dt, camera);
+lenha.heat.value = 0.4 + 0.6 * fogo.level;
+// fogo.glow (0..~1,2) já vem com a oscilação: use no som do crepitar ou para clarear o rosto de quem está perto
+```
+
+- **O que desenha:** labaredas (placas viradas para a câmera cujo contorno é ruído animado: sobem, se
+  dividem, pedaços se soltam e somem), base azulada, faíscas no próprio shader, leito de brasa pulsando e
+  clarão no chão. **2 chamadas de desenho em todos os níveis** (1 sem `embers`), sem geometria de chama:
+  não existe triângulo, cone nem degrau de cor para aparecer. Vista de cima a placa deita para a câmera.
+- **Por nível:** Mínimo = 2 camadas de chama e clarão no chão, sem luz; Baixo = + luz pontual que oscila;
+  Médio = 3 camadas, brilho HDR no bloom; Alto = + ar tremendo (`post.heat`, sem passe extra).
+- **Com `particles`:** fumaça fina e brasas soltas do pool do ambiente (somem sozinhas com o orçamento).
+- **Receitas:** tocha `{ scale: 0.3, embers: false }` (filha da mão/poste; a chama sobe sempre no eixo do
+  mundo); fogão a gás `{ scale: 0.14, blue: 1, embers: false, smoke: 0 }`; incêndio de casa
+  `{ scale: 2, width: 3, billboard: false, embers: false }` (uma placa por parede ou janela, no plano XY do
+  objeto); jangada: a fogueira normal, filha do convés.
+- **Cuidado:** cada `Fire` com luz é uma luz pontual a mais para todos os materiais. Em cena com muitas
+  tochas passe `light: false` na maioria e deixe a luz só nas 2 ou 3 mais perto.
+- `post.heat(x, y, z, raio, força)` serve a qualquer fonte de calor (lava, escapamento): chame todo quadro;
+  valem as 4 mais perto; fora do Alto não custa nada.
+
+### De dentro d'água (`underwater.ts`) e marca de molhado (`wet.ts`)
+
+```ts
+const uw = new Underwater(scene, env.quality);
+uw.setLook('#171d10', '#8a8e58');                        // fundo turvo e luz que entra
+uw.update(dt, camera, superficie - camera.position.y, { flowX, flowZ });   // > 0 = dentro d'água
+
+const molhado = wetState();
+wetMark(paredeMat, molhado);                             // qualquer material embutido, com ou sem instâncias
+molhado.front(nivel, xDaFrente, dir);  /* ou */  molhado.level(nivel);  /* sem água: */  molhado.dry(dt);
+```
+
+- `Underwater`: cascas em volta da câmera que escurecem com a distância (volume), raios de luz, bolhas
+  (muitas logo depois do mergulho) e sujeira correndo com a correnteza. 2 desenhos no Mínimo, 3 nos outros,
+  sem textura, sem depender do pós.
+- `wetMark`: escurece e alisa até onde a água chegou, com faixa de lama na linha d'água e borda irregular.
+- Na água: `uSilt`/`uSiltCol` (lodo: água barrenta e opaca fora do raso) e `uDrift` (x, y = sentido no plano,
+  z = força: fios de espuma correndo) nos uniforms de `Water.material` e de `fluidMaterial`.
 
 ### Motion blur
 
@@ -169,8 +284,15 @@ O que cada nível **não** paga:
 ## Limites conhecidos
 
 - Ainda não existem no módulo: refração de tela na água (a transparência no raso é por alfa e profundidade
-  assada), oclusão ambiente de tela, profundidade de campo, campo de ondulação por equação de onda, ar
-  tremendo de calor.
+  assada), oclusão ambiente de tela, profundidade de campo, campo de ondulação por equação de onda.
+- Lâmina que escoa (`ShallowWater`): não empurra objetos, não erode o chão e não troca água com o mar/lago
+  (`Water`); em queda muito íngreme a superfície sai em degraus do tamanho da célula. A grama só some se o
+  shader da grama ler `SHALLOW_GLSL` (trabalho da frente natureza).
+- Convés/casco: `heightAt`/`sampleAt` (empuxo) NÃO sabem do afundar; o que boia encostado na jangada pode
+  ficar alguns centímetros acima da água desenhada. O afundar longe da câmera é grosso (malha do mar).
+- Praia: a subida é do NÍVEL (a água avança na rampa); não há onda quebrando com tubo. Em costa íngreme o
+  avanço é pequeno, como na vida real.
+- O ar tremendo (`post.heat`) não confere profundidade: uma fonte atrás de um muro ainda treme a imagem.
 
 - Com a câmera girando rápido as nuvens volumétricas ficam mais macias (a reprojeção amostra o histórico
   com filtro bilinear).

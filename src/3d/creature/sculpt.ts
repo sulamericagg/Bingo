@@ -73,6 +73,8 @@ interface Hard {
   metal: number;
   eye: V3 | null;
   minor: boolean;
+  /** brilho próprio (fica no 4º valor do pelo) */
+  glow: number;
 }
 /** cor/pelo finais por vértice: muda `c` (linear) e devolve o comprimento do pelo, se quiser outro */
 export type Paint = (p: THREE.Vector3, n: THREE.Vector3, c: THREE.Color, fur: number) => number | void;
@@ -247,12 +249,12 @@ export class Sculpt {
     return this;
   }
   /** olho vivo: íris, pupila e brilho saem no shader. `dir` = para onde olha */
-  eye(bone: string, c: V3, r: number, dir: V3, iris: string, irisR = 0.62): this {
+  eye(bone: string, c: V3, r: number, dir: V3, iris: string, irisR = 0.62, seg = 18, glow = 0): this {
     c = this.X(c);
     r *= this.zk;
-    const g = new THREE.SphereGeometry(r, 18, 14).translate(c[0], c[1], c[2]);
+    const g = new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)).translate(c[0], c[1], c[2]);
     const l = len3(...dir);
-    this.hards.push({ bone: this.id(bone), g, col: rgb(iris), rough: irisR, metal: 0, eye: [dir[0] / l, dir[1] / l, dir[2] / l], minor: false });
+    this.hards.push({ bone: this.id(bone), g, col: rgb(iris), rough: irisR, metal: 0, eye: [dir[0] / l, dir[1] / l, dir[2] / l], minor: false, glow });
     return this;
   }
   /** pálpebra de cima: meia casca em volta do olho, no osso próprio (gira em x para fechar) */
@@ -263,12 +265,12 @@ export class Sculpt {
     return this.hard(bone, g, col, { rough: 0.75 });
   }
   /** peça dura (dente, unha, metal, chifre) já no lugar de repouso */
-  hard(bone: string, g: THREE.BufferGeometry, col: string, o: { rough?: number; metal?: number; minor?: boolean } = {}): this {
-    this.hards.push({ bone: this.id(bone), g, col: rgb(col), rough: o.rough ?? 0.4, metal: o.metal ?? 0, eye: null, minor: !!o.minor });
+  hard(bone: string, g: THREE.BufferGeometry, col: string, o: { rough?: number; metal?: number; minor?: boolean; glow?: number } = {}): this {
+    this.hards.push({ bone: this.id(bone), g, col: rgb(col), rough: o.rough ?? 0.4, metal: o.metal ?? 0, eye: null, minor: !!o.minor, glow: o.glow ?? 0 });
     return this;
   }
   /** unha/dente/espinho curvo de a até b */
-  spike(bone: string, a: V3, b: V3, r: number, col: string, o: { bend?: V3; rough?: number; minor?: boolean; seg?: number; n?: number } = {}): this {
+  spike(bone: string, a: V3, b: V3, r: number, col: string, o: { bend?: V3; rough?: number; minor?: boolean; seg?: number; n?: number; glow?: number } = {}): this {
     a = this.X(a);
     b = this.X(b);
     r *= this.zk;
@@ -299,7 +301,7 @@ export class Sculpt {
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.setIndex(ix);
     g.computeVertexNormals();
-    return this.hard(bone, g, col, { rough: o.rough ?? 0.45, minor: o.minor });
+    return this.hard(bone, g, col, { rough: o.rough ?? 0.45, minor: o.minor, glow: o.glow });
   }
 
   /** malha com pele, pesos e pintura */
@@ -593,6 +595,7 @@ export class Sculpt {
         cl.set([u16(h.col[0] * (hc ? hc.getX(i) : 1)), u16(h.col[1] * (hc ? hc.getY(i) : 1)), u16(h.col[2] * (hc ? hc.getZ(i) : 1)), 0], v * 4);
         af.set([u8(h.rough), h.eye ? 255 : 128, 255, u8(h.metal)], v * 4);
         if (h.eye) fl.set([i8(h.eye[0]), i8(h.eye[1]), i8(h.eye[2]), 0], v * 4);
+        fl[v * 4 + 3] = i8(h.glow);
         si[v * 4] = h.bone;
         sw[v * 4] = 255;
       }

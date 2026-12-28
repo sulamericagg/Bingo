@@ -265,6 +265,21 @@ const IBL = /* glsl */ `
 #endif
 `;
 
+/** blocos da pele leve (Phong, uma amostra) para quem tem shader de movimento próprio: bichos em lote do Mundo.
+ *  O brilho próprio de cada vértice vem no 4º valor de aFlow. */
+export function skinChunks(kind: SkinKind, scale: number, sh: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }): string {
+  sh.uniforms.uTex = { value: detail() };
+  sh.uniforms.uScl = { value: scale };
+  sh.uniforms.uHurt = { value: 0 };
+  sh.uniforms.uGlowK = { value: 0 };
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <lights_phong_pars_fragment>', '#include <lights_phong_pars_fragment>\n#define UNDER 1.0\n' + F_PARS)
+    .replace('#include <color_fragment>', COLOR(kind, false))
+    .replace('#include <specularmap_fragment>', 'float specularStrength = (1.0 - cR) * (1.0 - cR) * 0.6;')
+    .replace('#include <emissivemap_fragment>', EMI + '\ntotalEmissiveRadiance += diffuseColor.rgb * max(0.0, vCL.w) * 1.2;');
+  return V_PARS;
+}
+
 export interface SkinMat {
   mat: THREE.Material;
   shell: THREE.Material | null;

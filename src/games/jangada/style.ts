@@ -3,21 +3,21 @@
  * joystick à esquerda, pular/ação à direita, mira no centro, topo mínimo. */
 const CSS = `
 .jg-root{position:absolute;inset:0;overflow:hidden;background:#0a3a6a;color:#fff;font-family:Fredoka,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;
-  --sb:var(--safe-bot, env(safe-area-inset-bottom,0px));--sl:max(10px,env(safe-area-inset-left,0px));--sr:max(10px,env(safe-area-inset-right,0px));--st:env(safe-area-inset-top,0px);--ink:#123a5c}
+  --sb:max(var(--safe-bot, 0px), var(--edge-b, env(safe-area-inset-bottom,0px)));--sl:var(--edge-l, max(10px,env(safe-area-inset-left,0px)));--sr:var(--edge-r, max(10px,env(safe-area-inset-right,0px)));--st:var(--edge-t, max(8px,env(safe-area-inset-top,0px)));--ink:#123a5c}
 .jg-root canvas.jg-gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 .jg-touch{position:absolute;inset:0;z-index:2}
 .jg-hud{position:absolute;inset:0;z-index:5;pointer-events:none}
 .jg-hud button,.jg-hud .jg-pe{pointer-events:auto}
 .jg-hud button{font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:none}
 /* topo */
-.jg-top{position:absolute;top:calc(var(--st) + 6px);left:var(--sl);right:var(--sr);display:flex;align-items:center;gap:6px;height:40px}
+.jg-top{position:absolute;top:var(--st);left:var(--sl);right:var(--sr);display:flex;align-items:center;gap:6px;min-height:40px}
 .jg-ib{width:40px;height:40px;border-radius:12px;border:0;background:rgba(10,40,80,.55);display:grid;place-items:center;padding:0;cursor:pointer;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
 .jg-ib:active{transform:scale(.92)}
 .jg-day{display:flex;align-items:center;gap:5px;height:34px;padding:0 11px 0 6px;border-radius:17px;background:rgba(10,40,80,.55);font:700 16px/1 inherit;box-shadow:inset 0 0 0 2px rgba(255,255,255,.2)}
 .jg-day small{font-weight:600;opacity:.8;font-size:12px}
 .jg-cam{margin-left:auto;display:flex;align-items:center;gap:4px;padding:0 10px 0 6px;width:auto;font:700 13px/1 inherit;color:#fff}
 /* objetivos */
-.jg-obj{position:absolute;top:calc(var(--st) + 58px);right:var(--sr);max-width:min(300px,42vw);background:rgba(255,250,235,.94);color:var(--ink);border-radius:14px;padding:7px 9px;box-shadow:0 3px 10px rgba(0,0,0,.25);font:600 13px/1.2 inherit;transition:transform .25s, opacity .25s;transform-origin:top right;cursor:pointer}
+.jg-obj{position:absolute;top:calc(var(--st) + 62px);right:var(--sr);max-width:min(300px,42vw);background:rgba(255,250,235,.94);color:var(--ink);border-radius:14px;padding:7px 9px;box-shadow:0 3px 10px rgba(0,0,0,.25);font:600 13px/1.2 inherit;transition:transform .25s, opacity .25s;transform-origin:top right;cursor:pointer}
 .jg-obj .r{display:flex;align-items:center;gap:7px;padding:2px 0}
 .jg-obj .r b{flex:1;min-width:0}
 .jg-obj .r em{font-style:normal;font-weight:800;color:#2a8a4a;white-space:nowrap}
@@ -44,6 +44,9 @@ const CSS = `
 .jg-ret.on:before,.jg-ret.on:after{background:#ffd34a}
 .jg-charge{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;display:none}
 .jg-hint{position:absolute;left:50%;top:calc(50% + 22px);transform:translateX(-50%);display:none;align-items:center;gap:5px;background:rgba(10,40,80,.6);border-radius:14px;padding:3px 10px 3px 5px;font:700 13px/1 inherit;white-space:nowrap}
+.jg-gains{position:absolute;left:50%;bottom:calc(50% + 26px);transform:translateX(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;pointer-events:none}
+.jg-gain{display:flex;align-items:center;gap:6px;background:rgba(20,70,50,.78);border:2px solid rgba(255,255,255,.75);border-radius:16px;padding:2px 12px 2px 5px;font:800 15px/1 inherit;white-space:nowrap;animation:jg-gain 2s ease-out forwards}
+@keyframes jg-gain{0%{transform:translateY(14px) scale(.6);opacity:0}12%{transform:translateY(0) scale(1.12);opacity:1}22%{transform:scale(1)}75%{opacity:1}100%{transform:translateY(-22px);opacity:0}}
 .jg-hint .hp{width:44px;height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
 .jg-hint .hp i{display:block;height:100%;background:#ff5c6a}
 /* barra de atalhos */
@@ -84,7 +87,11 @@ const CSS = `
 .jg-x{right:calc(var(--sr) + 90px);bottom:calc(var(--sb) + 16px);width:46px;height:46px;display:none;background:rgba(255,90,110,.6)}
 /* pesca */
 .jg-fish{position:absolute;left:50%;top:26%;transform:translateX(-50%);width:min(320px,60vw);height:26px;border-radius:13px;background:rgba(10,30,60,.7);box-shadow:0 0 0 3px #fff;display:none;overflow:hidden}
-.jg-fish .z{position:absolute;top:0;bottom:0;background:#3ec05a}
+.jg-fish .z{position:absolute;top:0;bottom:0;background:#3ec05a;border-radius:13px 0 0 13px}
+.jg-fish{background:linear-gradient(90deg,rgba(10,30,60,.7) 72%,#e0455a 72%)}
+.jg-fish .p{position:absolute;left:0;top:calc(100% + 7px);height:8px;border-radius:4px;background:#ffd34a;box-shadow:0 0 0 2px #123a5c;max-width:100%}
+.jg-fish.warn{box-shadow:0 0 0 3px #ff5a6a}
+.jg-fishtxt.warn{color:#ffd0d6}
 .jg-fish .n{position:absolute;top:-3px;bottom:-3px;width:6px;margin-left:-3px;background:#ffd34a;border-radius:3px;box-shadow:0 0 0 2px #123a5c}
 .jg-fishtxt{position:absolute;left:50%;top:calc(26% - 32px);transform:translateX(-50%);font:800 18px/1 inherit;text-shadow:0 2px 0 #123a5c;display:none;white-space:nowrap}
 /* efeitos de tela */
@@ -251,11 +258,17 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 .jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:min(var(--tc-jump-size,52px),52px);--ja:58px}
 .jg-jump{bottom:calc(var(--sb) + var(--jl));width:var(--js);height:var(--js)}
 .jg-dive,.jg-sneak{right:calc(var(--sr) + var(--js) + 24px);bottom:calc(var(--sb) + var(--jl))}
-.jg-x{right:calc(var(--sr) + var(--js) + 28px);bottom:calc(var(--sb) + var(--jl) + 6px)}
+/* fechar a construção tem a casa DELE, ao lado do girar, no alto do leque (antes caía em cima de mergulhar/agachar) */
+.jg-x{right:calc(var(--sr) + 20px + 50px + 12px);bottom:calc(var(--sb) + var(--jl) + var(--js) + 110px)}
 .jg-act{bottom:calc(var(--sb) + var(--jl) + var(--js) + 17px);width:var(--ja);height:var(--ja)}
 .jg-use{bottom:calc(var(--sb) + var(--jl) + var(--js) + 42px)}
 .jg-rot{bottom:calc(var(--sb) + var(--jl) + var(--js) + var(--ja) + 30px)}
 @media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,48px),48px);--ja:56px}}
+/* em pé (celular na vertical): a barra de itens ocupa a largura toda embaixo e o leque de botões sobe para cima dela */
+@media (orientation:portrait) and (max-width:640px){
+  .jg-root{--jl:calc(var(--tc-jump-lift,30px) + 142px)}
+  .jg-bot{max-width:calc(100vw - var(--sl) - var(--sr))}
+}
 `;
 let done = false;
 export function injectCss(): void {

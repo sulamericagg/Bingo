@@ -410,12 +410,13 @@ export async function ugcReport(req: Request, env: Env): Promise<Response> {
 /** GET /api/ugc/mine?pid=&type=criacao|filme → { items } (com o estado da revisão) */
 export async function ugcMine(req: Request, env: Env): Promise<Response> {
   const sp = new URL(req.url).searchParams;
-  const pid = sp.get('pid') ?? '';
-  if (!PLAYER_ID_RE.test(pid)) throw new HttpError(400, 'bad_id', 'id inválido');
+  const w = viewer(req, sp);
+  const pid = w.pid;
+  if (!pid) throw new HttpError(400, 'bad_id', 'id inválido');
   const type: UgcType = sp.get('type') === 'filme' ? 'filme' : 'criacao';
   const hub = ugcHub(env);
-  const [items, today, earn] = await Promise.all([hub.mine(pid, type), hub.publishedToday(pid, type), hub.earnings(pid)]);
-  return json({ items, today, earnings: earn });
+  const [items, today, earn] = await Promise.all([hub.mine(w, type), hub.publishedToday(pid, type), hub.earnings(pid)]);
+  return json({ items, today, earnings: earn, proven: w.proven });
 }
 
 /** POST /api/ugc/unpublish { id, item } */

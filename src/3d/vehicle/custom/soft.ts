@@ -202,13 +202,13 @@ export function pad(b: Mb, o: PadOpts): void {
     return [s * x * o.w(v) * kw(v), y + ny * h, z + nz * h];
   };
   const ve = (u: number) => 0.5 - 0.5 * Math.cos(Math.PI * (0.5 * u + 0.5 * (0.5 - 0.5 * Math.cos(Math.PI * u))));
-  const nu = Math.max(36, Math.round(len / 0.011));
+  const nu = Math.max(36, Math.min(110, Math.round(len / 0.0085)));
   const slot = o.slot ?? 'banco';
   b.use(tr(o.core ?? 'couro', o.coreSlot ?? 'miolo'), 0xffffff);
   // no plano (z, y) com x para a esquerda, a face de fora depende do lado para que a linha anda
-  smooth(b, (u, w) => top((w * 2 - 1) * split, ve(u)), nu, 44, o.flip);
+  smooth(b, (u, w) => top((w * 2 - 1) * split, ve(u)), nu, 54, o.flip);
   b.use(tr(o.mat ?? 'couro', slot), 0xffffff);
-  for (const s of [1, -1]) smooth(b, (u, w) => flank(w, ve(u), s), nu, 26, s > 0 ? o.flip : !o.flip);
+  for (const s of [1, -1]) smooth(b, (u, w) => flank(w, ve(u), s), nu, 32, s > 0 ? o.flip : !o.flip);
   if (b.lo) return;
   const nor = (v: number): P3 => {
     const f = frame(v);
@@ -246,7 +246,7 @@ export function pad(b: Mb, o: PadOpts): void {
           const qx = ((k - s * qv * n) * 2) / nx;
           if (Math.abs(qx) > 0.97) continue;
           const v = v0 + qv * (v1 - v0);
-          l.push(top(qx * split, v, 0.0004));
+          l.push(top(qx * split, v, 0.0032));
           vs.push(v);
         }
         if (l.length > 3) stitch(b, l, (i) => nor(vs[i]));
