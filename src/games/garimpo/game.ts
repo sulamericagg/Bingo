@@ -29,8 +29,10 @@ import { camBadge, camLabel, CamViews, type CamCtx, type CamMode as CamView } fr
 import { FpCamera, fpTuning, HeldItem } from '../../3d/fpkit';
 import { IC, type IconKey } from './icons';
 import { Arms, gripTo } from '../../3d/model/hands';
+import { part, rpoly } from '../../3d/model/mb';
+import { pile } from '../../3d/model/parts';
 import { drawMap } from './models/cockpit';
-import { collide, Excavator, Heli, makeMachine, newCtl, Pickup, Truck, Worker, type Ctl, type Env, type Kind, type Machine, type Receiver } from './machines';
+import { collide, Dozer, Excavator, Heli, makeMachine, newCtl, Pickup, Truck, Worker, type Ctl, type Env, type Kind, type Machine, type Receiver } from './machines';
 import { buildExportTruck, buildShovel } from './models';
 import { setLod } from './kit';
 import { natureAnisotropy } from '../../3d/nature';
@@ -116,6 +118,31 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
 }
 
 const _v = new THREE.Vector3();
+/** pá na mão: direção do cabo (do punho para a lâmina) no referencial da câmera */
+const HELD_D = new THREE.Vector3(-0.2, -0.22, -0.95).normalize();
+const _dg = new THREE.Vector3();
+const _dg2 = new THREE.Vector3();
+const _dq = new THREE.Quaternion();
+const _dd = new THREE.Vector3();
+const _dd2 = new THREE.Vector3();
+/** quadros do golpe: fase, posição, direção do cabo, 1 = posição do bico no alvo / 0 = do punho no olho */
+type DigKey = [number, number, number, number, number, number, number, 0 | 1];
+const DIG_FRONT: DigKey[] = [
+  [0, 0.27, -0.27, -0.4, -0.2, -0.22, -0.95, 0],
+  [0.18, 0.26, -0.26, -0.28, -0.16, -0.42, -0.89, 0],
+  [0.42, 0, -0.07, 0, -0.14, -0.72, -0.68, 1],
+  [0.56, 0, -0.03, -0.03, -0.14, -0.55, -0.82, 1],
+  [0.78, 0.26, -0.42, -0.36, -0.42, -0.2, -0.88, 0],
+  [1, 0.27, -0.27, -0.4, -0.2, -0.22, -0.95, 0],
+];
+const DIG_SIDE: DigKey[] = [
+  [0, 0.5, -0.85, -0.2, 0.2, -0.4, -0.88, 0],
+  [0.18, 0.5, -0.45, -0.22, 0.26, -0.4, -0.88, 0],
+  [0.42, 0, -0.07, 0, -0.34, -0.66, -0.67, 1],
+  [0.56, 0, -0.03, -0.03, -0.34, -0.5, -0.8, 1],
+  [0.78, 0.55, -0.4, -0.3, -0.38, -0.16, -0.91, 0],
+  [1, 0.5, -0.85, -0.2, 0.2, -0.4, -0.88, 0],
+];
 const _fpv = { x: 0, y: 0, z: 0, speedK: 0, grounded: true };
 const _v2 = new THREE.Vector3();
 const _ndc = new THREE.Vector2();
@@ -171,7 +198,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
   private fpOn = false;
   private held: HeldItem | null = null;
   private heldRoot: THREE.Group | null = null;
-  private heldDig = -1;
   private fpGrade = 0;
   private fpDump = 0;
   private viewKey = '';
@@ -1571,13 +1597,16 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.fpGrade += (gr - this.fpGrade) * Math.min(1, snap ? 1 : dt * 3);
     // despejando: ergue os pegadores — o olhar sobe junto para ver a terra cair na moega/caçamba
     this.fpDump += ((wk.dumping ? 0.32 : 0) - this.fpDump) * Math.min(1, dt * 4);
-    fpc.extraPitch = Math.atan(this.fpGrade) * 0.55 + this.fpDump;
+    fpc.extraPitch = Math.atan(this.fpGrade) * 0.55 + this.fpDump - this.fpDig * (wk.held ? 0.26 : 0.2);
     const b = wk.body;
     // olhos um pouco atrás do centro do corpo: pegadores e mãos embaixo, a caçamba na frente
     const fx = Math.sin(g.rotation.y);
     const fz = Math.cos(g.rotation.y);
     // empurrando o carrinho: olhos mais atrás e um pouco mais altos — a caçamba desce para o terço de
     // baixo da tela (borda + pegadores + mãos) e o caminho fica visível (antes tapava ~60% do centro)
+    // cavando: o olhar desce para onde a lâmina entra
+    const dg = wk.digK >= 0 ? 1 : 0;
+    this.fpDig += (dg - this.fpDig) * Math.min(1, dt * (dg ? 9 : 5));
     const back = wk.held ? 0.54 : 0.12;
     _fpv.x = g.position.x - fx * back;
     _fpv.z = g.position.z - fz * back;
@@ -1585,6 +1614,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     _fpv.speedK = b.speedK;
     _fpv.grounded = b.grounded;
     fpc.apply(cam, dt, _fpv, null);
+    // cavando ao lado do carrinho: o rosto vira para o buraco
+    if (wk.held && this.fpDig > 0.001) cam.quaternion.premultiply(_dq.setFromAxisAngle(_dg.set(0, 1, 0), -0.38 * this.fpDig));
     // nunca dentro do morro (descendo de costas, borda de buraco)
     const floor = w.T.heightAt(cam.position.x, cam.position.z) + 0.35;
     if (cam.position.y < floor) cam.position.y = floor;
@@ -1616,6 +1647,47 @@ export class Garimpo implements MiniGameHandle, BotHost {
     if (this.heldRoot) this.heldRoot.visible = false;
     for (const h of this.worker?.hands ?? []) h.children[0].visible = true;
   }
+  /** cavar: a lâmina entra no chão no MESMO ponto em que o jogo tira a terra (à frente; empurrando o
+   *  carrinho, à direita dele), faz alavanca, ergue a terra e joga no carrinho. Eixos: guinada do corpo */
+  private digPose(wk: Worker, dk: number, cam: THREE.PerspectiveCamera): void {
+    const root = this.heldRoot!;
+    const item = this.heldItem!;
+    const g = wk.group;
+    const yaw = g.rotation.y;
+    const cart = wk.held;
+    // alvo no chão, no referencial da câmera sem inclinação (x = direita, −z = frente)
+    const fw = cart ? 0.9 : 1.1;
+    const sd = cart ? 1.0 : 0;
+    const wx = g.position.x + Math.sin(yaw) * fw - Math.cos(yaw) * sd;
+    const wz = g.position.z + Math.cos(yaw) * fw + Math.sin(yaw) * sd;
+    const dx = wx - cam.position.x;
+    const dz = wz - cam.position.z;
+    const tx = -dx * Math.cos(yaw) + dz * Math.sin(yaw);
+    const tz = -(dx * Math.sin(yaw) + dz * Math.cos(yaw));
+    const ty = this.w!.T.heightAt(wx, wz) - cam.position.y;
+    const L = 1.44;
+    const K = cart ? DIG_SIDE : DIG_FRONT;
+    let i = 0;
+    while (i < K.length - 2 && dk > K[i + 1][0]) i++;
+    const u = Math.max(0, Math.min(1, (dk - K[i][0]) / (K[i + 1][0] - K[i][0])));
+    const e = u * u * (3 - 2 * u);
+    const at = (k: DigKey, G: THREE.Vector3, D: THREE.Vector3) => {
+      D.set(k[4], k[5], k[6]).normalize();
+      // chão = 1: a posição dada é a do bico, relativa ao alvo; 0: a do punho, relativa ao olho
+      if (k[7]) G.set(tx + k[1], ty + k[2], tz + k[3]).addScaledVector(D, -L);
+      else G.set(k[1], k[2], k[3]);
+    };
+    at(K[i], _dg, _dd);
+    at(K[i + 1], _dg2, _dd2);
+    item.position.copy(_dg).lerp(_dg2, e);
+    _dd.lerp(_dd2, e).normalize();
+    // o item foi montado com a pá na direção HELD_D
+    item.quaternion.setFromUnitVectors(HELD_D, _dd);
+    root.quaternion.setFromAxisAngle(_dg.set(0, 1, 0), yaw + Math.PI);
+    this.heldSoil!.visible = dk > 0.5 && dk < 0.84;
+  }
+  private fpDig = 0;
+  private heldSoil: THREE.Object3D | null = null;
   private heldHue = -1;
   private heldItem: THREE.Group | null = null;
   private heldGrips: THREE.Object3D[] = [];
@@ -1633,13 +1705,18 @@ export class Garimpo implements MiniGameHandle, BotHost {
       const sh = buildShovel();
       // pá em diagonal: punho em D na mão direita (perto do quadril), a esquerda no meio do cabo,
       // a lâmina à frente e para baixo ("entra" no chão no golpe)
-      const d = new THREE.Vector3(-0.17, -0.13, -0.97).normalize();
+      const d = HELD_D;
       sh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
       sh.position.copy(d).multiplyScalar(0.2);
       const gr = [new THREE.Object3D(), new THREE.Object3D()];
       gripTo(gr[0], 1, [0, 0.006, 0.3], [-0.35, 0.1, 1], [0.5, 0.45, -0.6]);
       gripTo(gr[1], -1, [0, 0.002, -0.2], [1, 0, 0], [0, 0.28, -1]);
       sh.add(...gr);
+      // terra na lâmina
+      const soil = part((b) => pile(b, rpoly([[-0.09, -0.15], [0.09, -0.15], [0.105, 0.03], [0.05, 0.13], [-0.05, 0.13], [-0.105, 0.03]], 0.03, 2).map(([x, z]) => [x, 0, z] as [number, number, number]), 0.085, { seed: 7, skirt: 0.02, taper: 0.7, clods: 26, size: 0.03 }), 9, 0.01);
+      soil.position.set(0, -0.045, 1.07);
+      sh.add(soil);
+      this.heldSoil = soil;
       item.add(sh);
       // braços no referencial da cabeça (+z = para a frente, +x = esquerda)
       const arms = new Arms(hue, [[0.21, -0.34, -0.12], [-0.21, -0.34, -0.12]], 0.31, 0.29);
@@ -1653,7 +1730,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       this.heldItem = item;
       this.heldGrips = gr;
       this.heldArms = arms;
-      this.held = new HeldItem(item, { base: [0.27, -0.25, -0.4], rot: [0, 0, 0] });
+      this.held = new HeldItem(item, { base: [0.27, -0.27, -0.4], rot: [0, 0, 0] });
     }
     const root = this.heldRoot;
     const dk = wk.digK;
@@ -1662,17 +1739,19 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const cart = on && wk.held && !shovel;
     root.visible = shovel || cart;
     this.heldItem!.visible = shovel;
-    for (const h of wk.hands) h.children[0].visible = !cart;
+    // em 1ª pessoa quem segura são os braços da câmera
+    for (const h of wk.hands) h.children[0].visible = !on;
     if (!root.visible) {
-      this.heldDig = dk;
       return;
     }
-    if (dk >= 0 && this.heldDig < 0) this.held!.swing('swing', 0.6);
-    this.heldDig = dk;
     const cam = w.camera;
     root.position.copy(cam.position);
-    root.quaternion.copy(cam.quaternion);
     this.held!.update(dt, wk.body.speedK, this.fpc.lookDX, this.fpc.lookDY);
+    if (dk >= 0 && shovel) this.digPose(wk, dk, cam);
+    else {
+      root.quaternion.copy(cam.quaternion);
+      this.heldSoil!.visible = false;
+    }
     root.updateMatrixWorld(true);
     const from = cart ? wk.hands : this.heldGrips;
     this.heldArms!.follow(0, from[0]);
@@ -1687,6 +1766,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
   private cabTick(dt: number, cur: Machine): void {
     const cam = this.w!.camera;
     const fp = !this.inMine && !this.camOverride && this.views.get(this.camCtx()) === 'fp' && !!cur.cockpit;
+    this.hud!.setCab(fp);
     if (this.cabIn && (this.cabIn !== cur || !fp)) {
       this.cabIn.cockpit!.show(false);
       this.cabIn = null;
@@ -1713,16 +1793,16 @@ export class Garimpo implements MiniGameHandle, BotHost {
     }
     this.cabShift = Math.max(0, this.cabShift - dt);
     const dump = cur instanceof Truck && Math.abs((cur.raise ? 1 : 0) - Math.min(1, cur.tilt * 2)) > 0.05 && cur.raise;
-    const exc = cur instanceof Excavator ? cur : null;
+    const doz = cur instanceof Dozer;
     cp.tick(dt, {
       steer: v ? v.input.steer : 0,
       gauges: { kmh: v ? Math.abs(v.speed) * 3.6 : 0, max: 100, rpm: v ? v.rpm : 0, gear: gear < 0 ? 'R' : String(gear), fuel: this.rp?.fuelK(cur) ?? null, temp: 0.5, load: cur.fill },
       lever: this.cabShift > 0.12 || dump ? 1 : 0,
       lz: dump ? -1 : gear % 2 ? 0.7 : -0.7,
       lx: dump ? 0 : ((gear >> 1) % 3) - 1,
-      sl: [ctl.mx, ctl.my],
-      sr: ctl.act ? [Math.sin(this.time * 2.3), Math.cos(this.time * 1.7)] : [ctl.rx, ctl.ry],
-      map: !fp ? undefined : exc ? (x, w, h) => exc.drawMonitor(x, w, h) : this.yardMap,
+      sl: doz ? [ctl.mx, ctl.brake - ctl.gas] : [ctl.mx, ctl.my],
+      sr: doz ? [0, (ctl.up ? 1 : 0) - (ctl.down ? 1 : 0)] : ctl.act ? [Math.sin(this.time * 2.3), Math.cos(this.time * 1.7)] : [ctl.rx, ctl.ry],
+      map: !fp ? undefined : cur instanceof Excavator || cur instanceof Dozer ? (x, w, h) => cur.drawMonitor(x, w, h) : this.yardMap,
     });
   }
   /** mapa do pátio no painel: rumo à lavadora */
@@ -2116,6 +2196,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
 
   private render(dt = 1 / 60): void {
     if (this.mp && this.w) this.mp.tags(this.w.camera);
+    if (!this.inMine) this.cabIn?.cockpit?.mirrorPass(this.r!, this.w!.scene, this.gov.tier);
     const r = this.r!;
     if (this.inMine && this.ug) {
       const tm = r.toneMapping;

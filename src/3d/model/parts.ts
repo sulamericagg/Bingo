@@ -111,12 +111,12 @@ export function aim(m: THREE.Object3D, ax: number, ay: number, az: number, bx: n
 
 /* ------------------------------ rodas ------------------------------ */
 /** road / roadDual = pneu de asfalto (sulcos corridos), nas rodas do cavalo e das carretas */
-export type RimStyle = 'steel' | 'alloy' | 'truck' | 'dual' | 'road' | 'roadDual';
+export type RimStyle = 'steel' | 'alloy' | 'truck' | 'dual' | 'road' | 'roadDual' | 'car';
 const WHEELS = new Map<string, THREE.BufferGeometry[]>();
 /** geometria da roda: pneu com ombro e garras em V, aro fundo com ventilação, cubo e porcas */
 function wheelGeo(b: Mb, r: number, w: number, rim: number, st: RimStyle): void {
-  const road = st === 'road' || st === 'roadDual';
-  const style = st === 'road' ? 'truck' : st === 'roadDual' ? 'dual' : st;
+  const road = st === 'road' || st === 'roadDual' || st === 'car';
+  const style = st === 'road' ? 'truck' : st === 'roadDual' ? 'dual' : st === 'car' ? 'alloy' : st;
   const hw = w / 2;
   const ri = r * (style === 'alloy' ? 0.62 : 0.58);
   const tire = (x0: number, h: number) => {

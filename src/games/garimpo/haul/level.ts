@@ -14,10 +14,13 @@ import { sfx } from '../../../3d/common/sfx';
 import { audio } from '../../../core/audio';
 import type { Tier } from '../../../core/quality';
 import { bindButton, createJoystick, type BoundButton, type Joystick } from '../../../ui/touch';
-import { groundDetailTexture, natureMat, natureTree } from '../../../3d/nature';
+import { BlobShadows } from '../../../3d/nature';
+import { gfxTime, syncWater, type Environment } from '../../../3d/gfx';
+import { geom } from '../../../3d/model/mb';
+import { S, solidMat } from '../../../3d/model/mats';
 import { notify } from '../../../ui/notify';
-import { Rain } from '../fx';
 import { Atmos } from '../atmos';
+import { buildLampPost, LAMP_H } from '../scenery';
 import { setLod } from '../kit';
 import { weather } from '../weather';
 import type { World } from '../world';
@@ -29,22 +32,27 @@ import { DESTS, RIG_TANK, type Trip } from './freight';
 import { type CargoKit, type Env, jobOf, makeKit } from './cargo';
 import { drawMap } from '../models/cockpit';
 import type { TrailerParts } from '../models/trailers';
-import { buildCar, buildPump, buildShop, buildSign } from './models';
-import { DS, HALF, Road, SHOULDER, YARD, type Stop } from './road';
+import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from './models';
+import { buildTraffic, type Car } from './cars';
+import { chunkGeo, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial } from './ground';
+import { Green, powerline, signs, structures } from './roadside';
+import { HALF, Road, SHOULDER, YARD, type Stop } from './road';
 import { LANE, Rig } from './rig';
 import { hwRepair } from '../repair/highway'; // CONSERTOS: rampas de escape e freio que falha
 
 const CH = 160;
+/** névoa de base do Atmos por nível: a estrada pede a mesma visibilidade em todos */
+const FOG_OF = [0.0155, 0.0115, 0.0085, 0.0058];
 const NAMES = ['Boa Vista', 'Água Clara', 'São Jorge', 'Pedra Lisa', 'Lagoa Seca', 'Serra Verde', 'Vale do Sol', 'Rio Fundo', 'Morro Alto', 'Bom Jardim', 'Ouro Fino', 'Campo Belo', 'Santa Rita', 'Três Pontes', 'Canaã', 'Buriti', 'Ipê Roxo', 'Jatobá', 'Taquara', 'Aroeira'];
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
-const _q = new THREE.Quaternion();
-const _e = new THREE.Euler();
-const _m = new THREE.Matrix4();
-const _s = new THREE.Vector3(1, 1, 1);
+const _qs = new THREE.Quaternion();
+const _es = new THREE.Euler();
+const _ms = new THREE.Matrix4();
 const P5 = [0, 0, 0, 0, 0];
 
 export interface HaulHost {
+  renderer: THREE.WebGLRenderer;
   root: HTMLElement;
   diff: number;
   expert: () => boolean;
@@ -73,69 +81,31 @@ export interface HaulHost {
 interface Chunk {
   i: number;
   grp: THREE.Group;
-  trees: THREE.Matrix4[][];
-}
-
-/* ---------------- texturas/materiais compartilhados ---------------- */
-let asphaltTex: THREE.CanvasTexture | null = null;
-function asphalt(): THREE.CanvasTexture {
-  if (asphaltTex) return asphaltTex;
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#4a4c50';
-  x.fillRect(0, 0, 128, 256);
-  for (let i = 0; i < 2600; i++) {
-    const v = 60 + Math.random() * 40;
-    x.fillStyle = `rgb(${v},${v},${v + 3})`;
-    x.fillRect(Math.random() * 128, Math.random() * 256, 1.5, 1.5);
-  }
-  // remendos
-  x.fillStyle = 'rgba(30,30,32,.35)';
-  x.fillRect(20, 40, 30, 50);
-  x.fillRect(80, 170, 22, 40);
-  // faixas brancas nas bordas, amarela tracejada no meio
-  x.fillStyle = '#e8e6de';
-  x.fillRect(5, 0, 4, 256);
-  x.fillRect(119, 0, 4, 256);
-  x.fillStyle = '#f2c21a';
-  x.fillRect(61, 0, 3, 140);
-  x.fillRect(65, 0, 3, 140);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.ClampToEdgeWrapping;
-  t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  asphaltTex = t;
-  return t;
+  /** árvores e moitas plantadas (números no campo da mata) */
+  green: number[];
 }
 
 export class Highway {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 420);
+  readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 1500);
   readonly road: Road;
   readonly rig: Rig;
   private sun = new THREE.DirectionalLight(0xfff0d0, 2.4);
   private hemi = new THREE.HemisphereLight(0xdfefff, 0x6a5a3a, 2);
-  private skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() } };
-  private skyMesh: THREE.Mesh;
   private sky: SkyRig;
-  /** o que o SkyRig enxerga como 'mundo' desta estrada */
-  private fake: World;
-  private rain: Rain;
+  private atmos: Atmos;
   private chunks = new Map<number, Chunk>();
-  private roadMat: THREE.MeshLambertMaterial;
-  private groundMat: THREE.MeshLambertMaterial;
-  private miscMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  private waterMat = new THREE.MeshLambertMaterial({ color: 0x3f7fa0, transparent: true, opacity: 0.85, emissive: 0x0a2232 });
+  private roadMat: ReturnType<typeof roadMaterial>;
+  private waterMat: THREE.ShaderMaterial;
+  private far: FarLand;
+  private green: Green;
+  private shade: BlobShadows;
   private haloMat: THREE.SpriteMaterial;
-  private treeMeshes: THREE.InstancedMesh[] = [];
   private tractor: THREE.Group;
   private trailers: TrailerParts[] = [];
   private beams: THREE.Group;
   private spot: THREE.SpotLight | null = null;
-  private cars: { g: THREE.Group; s: number; v: number; lat: number }[] = [];
+  private cars: { g: Car; s: number; v: number; lat: number; way: 1 | -1 }[] = [];
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camYaw = 0;
@@ -188,48 +158,19 @@ export class Highway {
     this.destName = dest.name();
     this.road = new Road(host.seed ^ (trip.dest * 7919), dest.km);
     const tier = host.tier;
-    this.ahead = [320, 400, 560, 720][tier];
-    // céu: o mesmo rig do garimpo usando um "mundo" daqui
-    this.scene.fog = new THREE.Fog(0xcfd9c8, 60, 200);
-    this.scene.background = new THREE.Color(0xcfd9c8);
-    this.skyMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 16, 10),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        uniforms: this.skyU,
-        vertexShader: 'varying float vY; void main(){ vY = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-        fragmentShader: 'uniform vec3 top; uniform vec3 bot; varying float vY; void main(){ gl_FragColor = vec4(mix(bot, top, smoothstep(-0.05, 0.45, vY)), 1.0); }',
-      }),
-    );
-    this.skyMesh.renderOrder = -10;
-    this.skyMesh.scale.setScalar(300);
-    this.scene.add(this.skyMesh, this.hemi, this.sun, this.sun.target);
-    const fake = (this.fake = { atmos: null, scene: this.scene, sun: this.sun, hemi: this.hemi, camera: this.camera, tier, skyU: this.skyU } as unknown as World);
+    this.ahead = [480, 560, 720, 800][tier];
+    // céu, luz, névoa e chuva do módulo comum; o SkyRig só cuida do raio e do escuro dos faróis
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.atmos = new Atmos(host.renderer, this.scene, this.camera, this.sun, this.hemi, tier, '#6a7048', 0.0021 / FOG_OF[tier]);
+    const fake = { atmos: this.atmos, scene: this.scene, sun: this.sun, hemi: this.hemi, camera: this.camera, tier } as unknown as World;
     this.sky = new SkyRig(fake, tier, []);
-    this.rain = new Rain([400, 600, 900, 1200][tier]);
-    this.scene.add(this.rain.mesh);
-    this.roadMat = new THREE.MeshLambertMaterial({ map: asphalt() });
-    this.groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: groundDetailTexture() });
+    this.roadMat = roadMaterial(tier);
+    this.waterMat = riverMaterial(this.gfx.quality, this.gfx.sky);
+    this.far = new FarLand(this.road, this.roadMat, tier);
+    this.scene.add(this.far.mesh);
+    this.shade = new BlobShadows(this.scene, 24, 0.8);
     this.haloMat = new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd890, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, opacity: 0 });
-    // árvores (geometria de longe, uma InstancedMesh por espécie)
-    setLod(1);
-    const specs = [
-      natureTree({ kind: 'broad', h: 9, trunk: '#6e4a2c', trunkDark: '#3e2614', leaf: '#4f9a35', leaf2: '#245a20', seed: 51, lod: 1 }),
-      natureTree({ kind: 'acacia', h: 7.5, trunk: '#7a5a3a', trunkDark: '#4a3420', leaf: '#6a9a2a', leaf2: '#355a18', seed: 52, lod: 1 }),
-      natureTree({ kind: 'palm', h: 10, trunk: '#8a7a5e', trunkDark: '#5a4a36', leaf: '#5aa83a', leaf2: '#2f6a24', seed: 53, lod: 1 }),
-      natureTree({ kind: 'cloud', h: 12, trunk: '#7d6347', trunkDark: '#4a3826', leaf: '#3f8a30', leaf2: '#1f5222', seed: 54, lod: 1 }),
-    ];
-    const tmat = natureMat({ amp: 0.003, y0: 1.5 });
-    const cap = [160, 260, 380, 520][tier];
-    for (const g of specs) {
-      const im = new THREE.InstancedMesh(g, tmat, cap);
-      im.count = 0;
-      im.frustumCulled = false;
-      this.scene.add(im);
-      this.treeMeshes.push(im);
-    }
+    this.green = new Green(this.road, this.scene, host.renderer, tier);
     // cavalo + carretas
     setLod(tier <= 1 ? 1 : 0);
     const kit = (this.kit = makeKit(trip));
@@ -261,12 +202,11 @@ export class Highway {
       this.spot = new THREE.SpotLight(0xfff0d0, 0, 70, 0.55, 0.5, 1);
       this.scene.add(this.spot, this.spot.target);
     }
-    // trânsito (mão contrária)
-    const cols = [0xd23a2a, 0xf3efe6, 0x2f6fbf, 0x3a3a44];
-    for (let i = 0; i < [2, 3, 4, 4][tier]; i++) {
-      const g = buildCar(cols[i % cols.length]);
-      this.scene.add(g);
-      this.cars.push({ g, s: 200 + i * 260, v: 19 + i * 2, lat: 1.9 });
+    // trânsito: os da mão contrária e um que vai na frente, devagar
+    for (let i = 0; i < [3, 4, 5, 6][tier]; i++) {
+      const g = buildTraffic(i);
+      this.scene.add(g.root);
+      this.cars.push({ g, s: trip.s + 160 + i * 190, v: 18 + ((i * 7) % 5) * 1.3, lat: 1.95, way: -1 });
     }
     // começo: pátio (engatar) ou retomada da viagem
     if (trip.coupled) {
@@ -377,13 +317,9 @@ export class Highway {
     } else this.snapCam();
   }
 
-  /** pátio: chão de concreto, galpão e placa */
+  /** pátio: galpão, placa e monte de concentrado (o piso é pintado no próprio chão) */
   private yard(): void {
     const g = new THREE.Group();
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(40, YARD + 40), new THREE.MeshLambertMaterial({ color: 0x9a968c }));
-    pad.rotation.x = -Math.PI / 2;
-    pad.position.set(0, 0.01, -YARD / 2 - 10);
-    g.add(pad);
     const shed = buildShop(0xe8e0d0, 0xf2b20f);
     shed.scale.setScalar(1.6);
     shed.position.set(-17, 0, -YARD / 2);
@@ -392,10 +328,12 @@ export class Highway {
     const sign = buildSign([t('gb.haul.yard', 'Pátio do Garimpo'), `→ ${this.destName}`]);
     sign.position.set(9, 0, -20);
     g.add(sign);
-    // montinho de concentrado (decoração)
-    const pile = new THREE.Mesh(new THREE.ConeGeometry(6, 4, 10), new THREE.MeshLambertMaterial({ color: 0x8a5a32 }));
-    pile.position.set(-13, 2, -YARD + 25);
-    g.add(pile);
+    const heap = new THREE.Mesh(
+      geom((b) => b.use(S.soil, 0x8a5a32).lathe([[0, 3.6], [0.5, 3.45], [1.4, 2.8], [3.2, 1.45], [4.8, 0.45], [6.2, -0.1]], 'y', 0, 0, 0, 26)),
+      solidMat(),
+    );
+    heap.position.set(-14, 0, -YARD + 25);
+    g.add(heap);
     this.scene.add(g);
   }
 
@@ -419,236 +357,62 @@ export class Highway {
       // no máximo um pedaço novo por quadro (sem engasgo), menos no começo
       if (!force) break;
     }
-    if (changed) this.fillTrees();
+    if (changed || force) {
+      const t = this.rig.tr;
+      this.far.update(t.x, t.z, s, i0 * CH - YARD, Math.min(this.road.L + 240, (Math.max(...this.chunks.keys()) + 1) * CH - YARD), true);
+    }
   }
   private drop(c: Chunk): void {
+    this.green.drop(c.green);
     c.grp.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.geometry && !(m as unknown as THREE.Sprite).isSprite) m.geometry.dispose();
+      // rodas, prédios e bombas dividem geometria: só o que é do pedaço vai embora
+      if (m.geometry && m.userData.own) m.geometry.dispose();
     });
     this.scene.remove(c.grp);
-  }
-  private fillTrees(): void {
-    const n = this.treeMeshes.map(() => 0);
-    for (const c of this.chunks.values())
-      c.trees.forEach((list, k) => {
-        const im = this.treeMeshes[k];
-        for (const m of list) {
-          if (n[k] >= im.instanceMatrix.count) break;
-          im.setMatrixAt(n[k]++, m);
-        }
-      });
-    this.treeMeshes.forEach((im, k) => {
-      im.count = n[k];
-      im.instanceMatrix.needsUpdate = true;
-    });
   }
 
   private build(ci: number): Chunk {
     const road = this.road;
+    const tier = this.host.tier;
     const grp = new THREE.Group();
     const sA = ci * CH - YARD;
-    const rows = CH / DS + 1;
+    const sB = sA + CH;
     const o = P5;
-    let rnd = (this.road.seed ^ (ci * 9301 + 49297)) >>> 0 || 1;
-    const R = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
-    // ---- asfalto ----
-    {
-      const pos = new Float32Array(rows * 2 * 3);
-      const uv = new Float32Array(rows * 2 * 2);
-      const idx: number[] = [];
-      for (let r = 0; r < rows; r++) {
-        const s = sA + r * DS;
-        road.sample(s, o);
-        const cx = Math.cos(o[3]);
-        const sz = -Math.sin(o[3]);
-        for (let k = 0; k < 2; k++) {
-          const lat = k === 0 ? HALF : -HALF;
-          pos.set([o[0] + cx * lat, o[1] + 0.03, o[2] + sz * lat], (r * 2 + k) * 3);
-          uv.set([k === 0 ? 0 : 1, s / 12], (r * 2 + k) * 2);
-        }
-        if (r < rows - 1) {
-          const a = r * 2;
-          idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      const m = new THREE.Mesh(g, this.roadMat);
-      m.receiveShadow = false;
-      grp.add(m);
-    }
-    // ---- chão dos dois lados ----
-    {
-      const OFF = [HALF - 0.05, HALF + 0.7, SHOULDER, 11, 17, 26, 40, 62, 95];
-      const nc = OFF.length * 2;
-      const pos = new Float32Array(rows * nc * 3);
-      const col = new Float32Array(rows * nc * 3);
-      const uv = new Float32Array(rows * nc * 2);
-      const idx: number[] = [];
-      const c = new THREE.Color();
-      for (let r = 0; r < rows; r++) {
-        const s = sA + r * DS;
-        road.sample(s, o);
-        const cx = Math.cos(o[3]);
-        const sz = -Math.sin(o[3]);
-        for (let side = 0; side < 2; side++)
-          for (let k = 0; k < OFF.length; k++) {
-            const lat = (side === 0 ? 1 : -1) * OFF[k];
-            const y = s < 0 && Math.abs(lat) < 22 ? -0.02 : road.ground(s, lat, o[1]);
-            const vi = r * nc + side * OFF.length + k;
-            const x = o[0] + cx * lat;
-            const z = o[2] + sz * lat;
-            pos.set([x, y, z], vi * 3);
-            uv.set([x / 9, z / 9], vi * 2);
-            const nz = Math.sin(x * 0.07) * Math.sin(z * 0.05);
-            if (k <= 1) c.setRGB(1.25, 1.12, 0.95);
-            else if (s < 0 && Math.abs(lat) < 22) c.setRGB(1.2, 1.18, 1.1);
-            else if (k === 2) c.setRGB(1.3, 0.85, 0.55);
-            else c.setRGB(0.62 + nz * 0.12, 1.05 + nz * 0.15 - k * 0.02, 0.42 + nz * 0.06);
-            // barranco perto do rio: terra
-            if (y < o[1] - 3) c.setRGB(1.1, 0.75, 0.5);
-            if (k >= 1 && road.rampAt(s, lat) >= 0) c.setRGB(1.45, 1.3, 1.02); // CONSERTOS: cascalho da rampa
-            col.set([c.r, c.g, c.b], vi * 3);
-            if (r < rows - 1 && k < OFF.length - 1) {
-              const a = vi;
-              const b = vi + 1;
-              const a2 = a + nc;
-              const b2 = b + nc;
-              if (side === 0) idx.push(a, a2, b, b, a2, b2);
-              else idx.push(a, b, a2, b, b2, a2);
-            }
-          }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      grp.add(new THREE.Mesh(g, this.groundMat));
-    }
-    // ---- miudezas: balizadores, pontes, paradas (uma malha de cor por vértice) ----
-    const parts: THREE.BufferGeometry[] = [];
-    const add = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, ry: number, sx = 1, sy = 1, sz = 1) => {
-      const gg = geo.index ? geo.toNonIndexed() : geo;
-      _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(sx, sy, sz));
-      gg.applyMatrix4(_m);
-      const n = gg.attributes.position.count;
-      const cc = new Float32Array(n * 3);
-      const c = new THREE.Color(color);
-      for (let i = 0; i < n; i++) cc.set([c.r, c.g, c.b], i * 3);
-      gg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
-      gg.deleteAttribute('uv');
-      parts.push(gg);
+    const own = (g: THREE.BufferGeometry | null, m: THREE.Material) => {
+      if (!g) return;
+      const q = new THREE.Mesh(g, m);
+      q.userData.own = true;
+      grp.add(q);
     };
-    const post = new THREE.BoxGeometry(0.14, 1.0, 0.14);
-    for (let s = Math.ceil(sA / 25) * 25; s < sA + CH; s += 25) {
-      if (s < 10 || road.bridgeAt(s) || road.stopAt(s, 60)) continue;
-      road.sample(s, o);
-      for (const lat of [SHOULDER - 0.4, -(SHOULDER - 0.4)]) {
-        const x = o[0] + Math.cos(o[3]) * lat;
-        const z = o[2] - Math.sin(o[3]) * lat;
-        add(post.clone(), 0xf3efe6, x, o[1] + 0.3, z, o[3]);
-        add(new THREE.BoxGeometry(0.16, 0.18, 0.16), lat > 0 ? 0xffb02e : 0xd23a2a, x, o[1] + 0.75, z, o[3]);
-      }
-    }
-    // pontes
+    own(chunkGeo(road, sA, CH, tier), this.roadMat);
+    own(structures(road, sA, sB, tier), solidMat());
     for (const br of road.bridges) {
-      if (br.s1 < sA - 20 || br.s0 > sA + CH + 20) continue;
-      const a = Math.max(sA, br.s0 - 6);
-      const b = Math.min(sA + CH, br.s1 + 6);
-      for (let s = a; s < b; s += 4) {
-        road.sample(s + 2, o);
-        // tabuleiro e guarda-corpo
-        add(new THREE.BoxGeometry(HALF * 2 + 1.2, 0.8, 4.05), 0x9a968c, o[0], o[1] - 0.42, o[2], o[3]);
-        for (const lat of [HALF + 0.4, -HALF - 0.4]) {
-          add(new THREE.BoxGeometry(0.3, 0.9, 4.05), 0xd8d4c8, o[0] + Math.cos(o[3]) * lat, o[1] + 0.45, o[2] - Math.sin(o[3]) * lat, o[3]);
-          add(new THREE.BoxGeometry(0.12, 0.12, 4.05), 0xf2b20f, o[0] + Math.cos(o[3]) * lat, o[1] + 0.95, o[2] - Math.sin(o[3]) * lat, o[3]);
-        }
-      }
-      // pilares
-      for (let s = br.s0 + 10; s < br.s1 - 4; s += 16) {
-        if (s < sA || s >= sA + CH) continue;
-        road.sample(s, o);
-        add(new THREE.CylinderGeometry(0.8, 1, 9, 8), 0x8a867c, o[0], o[1] - 5.2, o[2], o[3]);
-      }
-      // rio
+      if (br.s1 < sA - 20 || br.s0 > sB + 20) continue;
+      own(deckGeo(road, br, sA, sB, sA), this.roadMat);
       const m = (br.s0 + br.s1) / 2;
-      if (m >= sA && m < sA + CH) {
-        road.sample(m, o);
-        const wg = new THREE.PlaneGeometry(36, 220);
-        wg.rotateX(-Math.PI / 2);
-        const w = new THREE.Mesh(wg, this.waterMat);
-        w.rotation.y = o[3] + Math.PI / 2;
-        w.position.set(o[0], o[1] - 6.6, o[2]);
-        grp.add(w);
-      }
+      if (m >= sA && m < sB) own(riverGeo(road, br), this.waterMat);
     }
-    // paradas
-    const trees: THREE.Matrix4[][] = this.treeMeshes.map(() => []);
-    for (const st of road.stops) {
-      if (st.s < sA - 40 || st.s >= sA + CH - 40) continue;
-      if (st.s < sA) continue;
-      this.stopProps(st, grp);
+    for (const q of [...signs(road, sA, sB, tier), ...powerline(road, sA, sB, tier)]) {
+      q.userData.own = true;
+      grp.add(q);
     }
-    // placas antes das paradas e do destino
     for (const st of road.stops) {
+      if (st.s >= sA && st.s < sB) this.stopProps(st, grp);
+      // placa verde antes da parada e do destino
       const ps = st.s - 320;
-      if (ps < sA || ps >= sA + CH) continue;
+      if (ps < sA || ps >= sB) continue;
       road.sample(ps, o);
       const lines = st.kind === 'dest' ? [this.destName, '300 m'] : st.kind === 'station' ? [t('gb.haul.sign.station', 'Posto'), '300 m'] : st.kind === 'rest' ? [t('gb.haul.sign.rest', 'Parada de descanso'), '300 m'] : [NAMES[st.name], '300 m'];
       const sg = buildSign(lines);
-      sg.position.set(o[0] + Math.cos(o[3]) * -(SHOULDER + 1.5), o[1], o[2] - Math.sin(o[3]) * -(SHOULDER + 1.5));
+      const lat = -(SHOULDER + 3.2);
+      sg.position.set(o[0] + Math.cos(o[3]) * lat, road.terrain(ps, lat, o[1]), o[2] - Math.sin(o[3]) * lat);
       sg.rotation.y = o[3] + Math.PI;
       grp.add(sg);
     }
-    // árvores
-    const dens = [0.3, 0.45, 0.6, 0.75][this.host.tier];
-    for (let s = sA; s < sA + CH; s += 6) {
-      if (s < 0) continue;
-      if (R() > dens) continue;
-      const lat = (R() < 0.5 ? 1 : -1) * (14 + R() * 70);
-      if (road.stopAt(s, 70) && Math.abs(lat) < 40) continue;
-      if (road.bridgeAt(s) || road.bridges.some((b) => s > b.s0 - 30 && s < b.s1 + 30)) continue;
-      if (road.rampAt(s, lat) >= 0 || road.rampAt(s, lat * 0.6) >= 0) continue; // CONSERTOS
-      road.sample(s, o);
-      const x = o[0] + Math.cos(o[3]) * lat;
-      const z = o[2] - Math.sin(o[3]) * lat;
-      const y = road.ground(s, lat, o[1]);
-      const k = Math.floor(R() * this.treeMeshes.length);
-      const sc = 0.7 + R() * 0.6;
-      trees[k].push(new THREE.Matrix4().compose(_v.set(x, y - 0.1, z), _q.setFromEuler(_e.set(0, R() * 6.28, 0)), _v2.set(sc, sc, sc)));
-    }
-    if (parts.length) {
-      // junta tudo numa malha
-      let n = 0;
-      for (const p of parts) n += p.attributes.position.count;
-      const P = new Float32Array(n * 3);
-      const N = new Float32Array(n * 3);
-      const C = new Float32Array(n * 3);
-      let off = 0;
-      for (const p of parts) {
-        if (!p.attributes.normal) p.computeVertexNormals();
-        P.set(p.attributes.position.array as Float32Array, off * 3);
-        N.set(p.attributes.normal.array as Float32Array, off * 3);
-        C.set(p.attributes.color.array as Float32Array, off * 3);
-        off += p.attributes.position.count;
-        p.dispose();
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-      g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-      grp.add(new THREE.Mesh(g, this.miscMat));
-    }
-    post.dispose();
-    hwRepair.chunk(road, sA, sA + CH, grp); // CONSERTOS: placa, balizas e pneus da rampa de escape
+    hwRepair.chunk(road, sA, sB, grp); // CONSERTOS: placa, balizas e pneus da rampa de escape
     this.scene.add(grp);
-    return { i: ci, grp, trees };
+    return { i: ci, grp, green: this.green.plant(ci, sA, sB, this.far) };
   }
 
   /** posto / parada / cidade / destino ao lado da pista */
@@ -656,53 +420,59 @@ export class Highway {
     const o = P5;
     this.road.sample(st.s, o);
     const side = st.side;
-    const h = o[3];
     const at = (lat: number, along: number, obj: THREE.Object3D, rot = 0) => {
       this.road.sample(st.s + along, o);
       obj.position.set(o[0] + Math.cos(o[3]) * lat * side, o[1], o[2] - Math.sin(o[3]) * lat * side);
       obj.rotation.y = o[3] + rot;
       grp.add(obj);
     };
-    // pátio de chão batido
-    const pad = new THREE.Mesh(new THREE.PlaneGeometry(26, 90), new THREE.MeshLambertMaterial({ color: st.kind === 'dest' ? 0x9a968c : 0x8a8478 }));
-    pad.rotation.x = -Math.PI / 2;
-    this.road.sample(st.s, o);
-    pad.position.set(o[0] + Math.cos(h) * (HALF + 13) * side, o[1] + 0.02, o[2] - Math.sin(h) * (HALF + 13) * side);
-    pad.rotation.z = h;
-    grp.add(pad);
     const lamp = (lat: number, along: number) => {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 6, 6), this.miscMat);
-      at(lat, along, p);
-      p.position.y += 3;
+      const p = buildLampPost();
+      p.scale.setScalar(1.42);
+      at(lat, along, p, side > 0 ? Math.PI : 0);
       const hs = new THREE.Sprite(this.haloMat);
       hs.scale.setScalar(4);
       at(lat, along, hs);
-      hs.position.y += 6.1;
+      hs.position.y += LAMP_H * 1.42;
     };
     if (st.kind === 'station') {
-      at(HALF + 12, 0, buildPump(), Math.PI / 2);
-      at(HALF + 23, 18, buildShop(0xf3efe6, 0x2fa84a), side > 0 ? Math.PI / 2 : -Math.PI / 2);
+      const face = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      // duas ilhas sob coberturas encostadas, loja comprida, borracharia, totem e gente abastecendo
+      at(HALF + 12, -4.55, buildPump(), Math.PI / 2 + Math.PI / 2);
+      at(HALF + 12, 4.55, buildPump(), Math.PI / 2 + Math.PI / 2);
+      const shop = buildShop(0xf3efe6, 0x2fa84a);
+      shop.scale.setScalar(1.25);
+      at(HALF + 25, -2, shop, face);
+      at(HALF + 24, 17, buildShop(0xe8c27a, 0xd23a2a), face);
+      at(HALF + 19.5, 24, buildClutter(), face);
+      at(HALF + 18.5, -10, buildClutter(), face + 0.3);
+      at(HALF + 3.2, -17, buildTotem(t('gb.haul.sign.station', 'Posto')), 0);
+      if (this.host.tier >= 1 || st.s % 2 < 1) at(HALF + 9.3, 4.4, buildTraffic(1).root, 0.03);
+      at(HALF + 15.2, 27, buildTraffic(3).root, 2.7);
+      if (this.host.tier >= 1) at(HALF + 17.6, -17, buildTraffic(2).root, face - 0.2);
       lamp(HALF + 3, -25);
       lamp(HALF + 3, 25);
     } else if (st.kind === 'rest') {
-      at(HALF + 20, 0, buildShop(0xe8c27a, 0xd23a2a), side > 0 ? Math.PI / 2 : -Math.PI / 2);
-      at(HALF + 12, 30, buildPump(), Math.PI / 2);
+      at(HALF + 20, 0, buildShop(0xe8c27a, 0xd23a2a), side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      at(HALF + 12, 30, buildPump(), Math.PI);
+      at(HALF + 15.4, -9, buildClutter(), side > 0 ? -Math.PI / 2 : Math.PI / 2);
+      at(HALF + 15, 13, buildTraffic(2).root, 2.9);
       lamp(HALF + 3, -30);
       lamp(HALF + 3, 0);
       lamp(HALF + 3, 30);
     } else if (st.kind === 'town') {
       const cols = [0xe8c27a, 0x9ad0e8, 0xf3efe6, 0xe89a8a, 0xb8e08a];
       for (let i = 0; i < 5; i++) {
-        at(HALF + 16 + (i % 2) * 4, -50 + i * 25, buildShop(cols[i], cols[(i + 2) % 5]), side > 0 ? Math.PI / 2 : -Math.PI / 2);
+        at(HALF + 16 + (i % 2) * 4, -50 + i * 25, buildShop(cols[i], cols[(i + 2) % 5]), side > 0 ? -Math.PI / 2 : Math.PI / 2);
         const other = buildShop(cols[(i + 1) % 5], cols[(i + 3) % 5]);
-        at(-(HALF + 18), -40 + i * 22, other, side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        at(-(HALF + 18), -40 + i * 22, other, side > 0 ? Math.PI / 2 : -Math.PI / 2);
       }
       for (let i = 0; i < 4; i++) lamp(HALF + 2.5, -45 + i * 30);
     } else {
       // destino: galpão grande + bandeira
       const big = buildShop(0xd8d4c8, 0xf2b20f);
       big.scale.set(2.4, 2, 2.4);
-      at(HALF + 26, 0, big, side > 0 ? Math.PI / 2 : -Math.PI / 2);
+      at(HALF + 26, 0, big, side > 0 ? -Math.PI / 2 : Math.PI / 2);
       const sg = buildSign([this.destName, t('gb.haul.unload', 'Descarga')]);
       at(HALF + 6, -30, sg, Math.PI);
       for (let i = 0; i < 3; i++) lamp(HALF + 3, -30 + i * 30);
@@ -775,12 +545,11 @@ export class Highway {
     this.syncMeshes();
     this.cameraStep(dt);
     this.traffic(dt);
+    this.shades();
     this.stream();
     // céu
     this.sky.apply(dt, this.camera, [], null, null, weather.rain);
-    this.skyMesh.position.copy(this.camera.position);
     this.sun.target.position.set(this.camera.position.x, 0, this.camera.position.z);
-    this.rain.update(this.time, this.camPos, weather.rain);
     const dark = this.sky.dark;
     beamU.uK.value = dark * (this.host.tier >= 2 ? 0.5 : 1);
     this.beams.visible = dark > 0.05;
@@ -1015,6 +784,31 @@ export class Highway {
     this.busy = false;
   }
 
+  /** mancha de sombra embaixo de cada veículo (macia, em todos os níveis) */
+  private shades(): void {
+    const im = this.shade.mesh;
+    let n = 0;
+    const put = (x: number, y: number, z: number, yaw: number, pitch: number, w: number, l: number, fwd: number) => {
+      if (n >= im.instanceMatrix.count) return;
+      _qs.setFromEuler(_es.set(pitch, yaw, 0, 'YXZ'));
+      _v.set(0, 0.1, fwd).applyQuaternion(_qs);
+      im.setMatrixAt(n++, _ms.compose(_v.set(x + _v.x, y + _v.y, z + _v.z), _qs, _v2.set(w, 1, l)));
+    };
+    const t0 = this.rig.tr;
+    put(t0.x, t0.y, t0.z, t0.yaw, t0.pitch, 4.4, 9.6, 1.9);
+    put(t0.x, t0.y, t0.z, t0.yaw, t0.pitch, 3.4, 8, 1.9);
+    for (const u of this.rig.tl) {
+      put(u.x, u.y, u.z, u.yaw, u.pitch, 4.2, u.len + 6, u.len * 0.42);
+      put(u.x, u.y, u.z, u.yaw, u.pitch, 3.2, u.len + 4, u.len * 0.42);
+    }
+    for (const c of this.cars) {
+      const p = c.g.root;
+      if (p.visible) put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3.0, 6.4, 0);
+    }
+    im.count = n;
+    im.instanceMatrix.needsUpdate = true;
+  }
+
   private syncMeshes(): void {
     const rig = this.rig;
     const t0 = rig.tr;
@@ -1126,14 +920,21 @@ export class Highway {
   private traffic(dt: number): void {
     const o = P5;
     for (const c of this.cars) {
-      c.s -= c.v * dt;
-      if (c.s < this.rig.s - 60) c.s = this.rig.s + this.ahead * 0.9 + Math.random() * 120;
-      const near = this.road.stopAt(c.s, 60);
+      c.s += c.v * dt * c.way;
+      if (c.s < this.rig.s - 70) {
+        // volta lá na frente, longe dos outros
+        let s = this.rig.s + this.ahead * 0.95 + Math.random() * 160;
+        for (const q of this.cars) if (q !== c && Math.abs(q.s - s) < 45) s += 70;
+        c.s = s;
+      }
+      const { root, wheels, r } = c.g;
       this.road.sample(c.s, o);
-      const lat = near ? 1.9 : c.lat;
-      c.g.position.set(o[0] + Math.cos(o[3]) * lat, o[1], o[2] - Math.sin(o[3]) * lat);
-      c.g.rotation.y = o[3] + Math.PI;
-      c.g.visible = c.s > 30 && c.s < this.road.L + 100;
+      const x = o[0] + Math.cos(o[3]) * c.lat;
+      const z = o[2] - Math.sin(o[3]) * c.lat;
+      root.position.set(x, o[1] + 0.02, z);
+      root.rotation.set(Math.atan(this.road.grade(c.s)), o[3] + Math.PI, 0, 'YXZ');
+      for (const w of wheels) w.rotation.x += ((c.v * dt) / r) * (w.position.x < 0 ? -1 : 1);
+      root.visible = c.s > 30 && c.s < this.road.L + 100;
     }
   }
 
@@ -1219,18 +1020,24 @@ export class Highway {
   private drawn = 0;
   render(r: THREE.WebGLRenderer, W: number, H: number): void {
     this.camera.aspect = W / H;
-    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 64 : 58;
+    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 66 : 58;
     this.camera.near = this.inCab ? 0.1 : 0.5;
-    this.camera.far = 420;
+    this.camera.far = 1500;
     this.camera.updateProjectionMatrix();
-    if (!this.fake.atmos) {
-      this.scene.fog = null;
-      this.skyMesh.visible = this.rain.mesh.visible = false;
-      this.fake.atmos = new Atmos(r, this.scene, this.camera, this.sun, this.hemi, this.host.tier, '#6a7048', 0.62);
-    }
     const now = performance.now();
-    this.fake.atmos.render(Math.min(0.066, (now - this.drawn) / 1000));
+    const dt = Math.min(0.066, (now - this.drawn) / 1000);
     this.drawn = now;
+    this.green.update(this.camera, dt, this.rig.s);
+    // chuva: a pista escurece, brilha e demora para secar
+    const u = this.roadMat.u;
+    u.uWet.value += (Math.min(1, weather.rain * 1.4) - u.uWet.value) * Math.min(1, dt * (weather.rain > 0.1 ? 0.5 : 0.06));
+    u.uSkyC.value.copy(this.gfx.sky.light.fogColor);
+    syncWater(this.waterMat, this.gfx.sky, gfxTime.value);
+    if (this.inCab) this.kit.truck.cockpit.mirrorPass(r, this.scene, this.host.tier);
+    this.atmos.render(dt);
+  }
+  private get gfx(): Environment {
+    return this.atmos.env;
   }
 
   dispose(): void {
@@ -1243,9 +1050,13 @@ export class Highway {
     this.hud.remove();
     for (const c of this.chunks.values()) this.drop(c);
     this.chunks.clear();
-    this.fake.atmos?.dispose();
+    this.green.dispose();
+    this.shade.dispose();
+    this.far.dispose();
+    this.roadMat.dispose();
+    this.waterMat.dispose();
+    this.atmos.dispose();
     this.sky.dispose();
-    this.rain.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();

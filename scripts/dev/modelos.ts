@@ -5,6 +5,7 @@ import * as G from '../../src/games/garimpo/models';
 import * as H from '../../src/games/garimpo/haul/models';
 import { setGeoQuality } from '../../src/games/pink/geo';
 import { buildSemi, SEMI } from '../../src/games/garimpo/models/semi';
+import { buildCar } from '../../src/games/garimpo/models/car';
 import { buildBoxTruck, buildCargo, buildGrain, buildLowboy, buildTankTruck, CARGO, poseBox, type CargoKind } from '../../src/games/garimpo/models/trailers';
 import { buildShovel } from '../../src/games/garimpo/models/shovel';
 import { handMesh } from '../../src/3d/model/hands';
@@ -147,6 +148,7 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-caminhao': () => trk(0, 0),
   'g-caminhao-cheio': () => trk(0, 1),
   'g-caminhao-despeja': () => trk(0.8, 0.3),
+  'g-carro': () => buildCar(0xb52a1e),
   'g-trator': () => grp(G.buildDozer()),
   'g-escavadeira': () => exc(0.35, 1.35, 0.9),
   'g-escavadeira-cava': () => exc(0.02, 1.25, 0.75, 0.4),

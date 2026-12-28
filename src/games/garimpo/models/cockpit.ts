@@ -241,6 +241,53 @@ export function drawArm(x: CanvasRenderingContext2D, w: number, h: number, boom:
   x.fillText(`${Math.round(Math.min(1, fill) * 100)}%`, w * 0.97, h * 0.095);
 }
 
+/** monitor do trator: lâmina de lado, acima ou abaixo da linha do chão, e a terra empurrada */
+export function drawBlade(x: CanvasRenderingContext2D, w: number, h: number, lift: number, load: number): void {
+  x.fillStyle = '#0c1a16';
+  x.fillRect(0, 0, w, h);
+  const gy = h * 0.7;
+  const k = w / 5.6;
+  x.fillStyle = '#6a4326';
+  x.fillRect(0, gy, w, h - gy);
+  x.fillStyle = '#8a5a34';
+  x.fillRect(0, gy, w, h * 0.03);
+  const by = gy - (lift - 0.02) * k;
+  // terra empurrada
+  x.fillStyle = '#a5683f';
+  x.beginPath();
+  x.moveTo(w * 0.66, gy);
+  x.quadraticCurveTo(w * 0.72, gy - load * h * 0.42, w * (0.72 + load * 0.24), gy);
+  x.fill();
+  // trator
+  x.fillStyle = '#39424a';
+  x.beginPath();
+  x.roundRect(w * 0.06, gy - 0.8 * k, 2.6 * k, 0.8 * k, 0.38 * k);
+  x.fill();
+  x.fillStyle = '#f08a2a';
+  x.fillRect(w * 0.1, gy - 1.35 * k, 2.2 * k, 0.6 * k);
+  x.fillRect(w * 0.13, gy - 2.15 * k, 1.05 * k, 0.9 * k);
+  x.strokeStyle = '#f08a2a';
+  x.lineCap = 'round';
+  x.lineWidth = 0.14 * k;
+  x.beginPath();
+  x.moveTo(w * 0.3, gy - 0.45 * k);
+  x.lineTo(w * 0.63, by - 0.25 * k);
+  x.stroke();
+  x.strokeStyle = lift < 0 ? '#ff7a4a' : '#e8edf0';
+  x.lineWidth = 0.17 * k;
+  x.beginPath();
+  x.moveTo(w * 0.68, by);
+  x.quadraticCurveTo(w * 0.62, by - 0.6 * k, w * 0.68, by - 1.15 * k);
+  x.stroke();
+  x.fillStyle = 'rgba(4,10,8,.8)';
+  x.fillRect(0, 0, w, h * 0.2);
+  x.textBaseline = 'middle';
+  x.font = `800 ${h * 0.14}px ${FONT}`;
+  x.fillStyle = lift < 0 ? '#ff9a5a' : '#7dffb0';
+  x.textAlign = 'center';
+  x.fillText(`${lift < 0 ? '▼' : '▲'} ${Math.abs(Math.round(lift * 100))} cm`, w / 2, h * 0.105);
+}
+
 /* ------------------------------ posto do motorista ------------------------------ */
 export interface CockpitSpec {
   eye: P3;
@@ -257,6 +304,8 @@ export interface CockpitSpec {
   /** painel e telinha: centro, largura, altura, giro (yaw π = virado para −z) e inclinação */
   dash?: { at: P3; w: number; h: number; rx: number; ry?: number };
   screen?: { at: P3; w: number; h: number; rx: number; ry: number };
+  /** retrovisor: vidro (centro, medidas, giro) e o ponto de onde a câmera de trás olha; out = abre para fora (rad) */
+  mirror?: { at: P3; w: number; h: number; ry: number; from: P3; out: number; fov: number };
 }
 export interface CockpitIn {
   /** −1..1 (+ = direita) */
@@ -285,6 +334,7 @@ export class Cockpit {
   private grips: THREE.Object3D[] = [];
   private dash: Screen | null = null;
   private screen: Screen | null = null;
+  private mir: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; cam: THREE.PerspectiveCamera; rt: THREE.WebGLRenderTarget | null; n: number } | null = null;
   private g = [new THREE.Object3D(), new THREE.Object3D()];
   private st = 0;
   private lk = 0;
@@ -360,6 +410,56 @@ export class Cockpit {
     }
   }
 
+  /** RETROVISOR: antes de desenhar o quadro. A partir do nível 2, a vista de trás numa textura pequena, a
+   *  cada 3 quadros; abaixo disso, só o reflexo do céu (uma textura parada) */
+  mirrorPass(r: THREE.WebGLRenderer, scene: THREE.Scene, tier: number): void {
+    const o = this.o.mirror;
+    if (!o || !this.on) return;
+    if (!this.mir) {
+      const g = new THREE.PlaneGeometry(o.w, o.h);
+      const uv = g.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+      const mat = new THREE.MeshBasicMaterial({ map: skyTex() });
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.position.set(...o.at);
+      mesh.rotation.set(0, o.ry, 0);
+      this.root.add(mesh);
+      const cam = new THREE.PerspectiveCamera(o.fov, o.w / o.h, 0.15, 140);
+      cam.position.set(...o.from);
+      // olha para −z (para trás), um pouco para fora e para baixo
+      cam.rotation.set(-0.07, o.out, 0, 'YXZ');
+      this.root.add(cam);
+      this.mir = { mesh, mat, cam, rt: null, n: 0 };
+    }
+    const m = this.mir;
+    if (tier < 2) {
+      if (m.rt) {
+        m.mat.map = skyTex();
+        m.rt.dispose();
+        m.rt = null;
+      }
+      return;
+    }
+    if (!m.rt) {
+      const H = 160;
+      m.rt = new THREE.WebGLRenderTarget(Math.round((H * o.w) / o.h / 8) * 8, H, { type: THREE.HalfFloatType });
+      m.mat.map = m.rt.texture;
+      m.n = 0;
+    }
+    if (m.n++ % 3) return;
+    const su = r.shadowMap.autoUpdate;
+    const prev = r.getRenderTarget();
+    const arms = this.arms!.group.visible;
+    r.shadowMap.autoUpdate = false;
+    m.mesh.visible = this.arms!.group.visible = false;
+    r.setRenderTarget(m.rt);
+    r.render(scene, m.cam);
+    r.setRenderTarget(prev);
+    r.shadowMap.autoUpdate = su;
+    m.mesh.visible = true;
+    this.arms!.group.visible = arms;
+  }
+
   /** liga/desliga as mãos (só em 1ª pessoa) na cor do jogador */
   show(on: boolean, color = this.color): void {
     if (on && (!this.arms || color !== this.color)) {
@@ -373,6 +473,14 @@ export class Cockpit {
       this.root.add(this.arms.group);
     }
     if (this.arms) this.arms.group.visible = on;
+    if (this.mir) {
+      this.mir.mesh.visible = on;
+      if (!on && this.mir.rt) {
+        this.mir.mat.map = skyTex();
+        this.mir.rt.dispose();
+        this.mir.rt = null;
+      }
+    }
     this.on = on;
   }
 
@@ -443,6 +551,22 @@ export class Cockpit {
   }
 }
 const _q2 = new THREE.Quaternion();
+let SKY: THREE.Texture | null = null;
+/** reflexo parado: céu claro, linha da mata e chão */
+function skyTex(): THREE.Texture {
+  if (SKY) return SKY;
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 128;
+  const x = c.getContext('2d')!;
+  const g = x.createLinearGradient(0, 0, 0, 128);
+  for (const [k, col] of [[0, '#7fb2de'], [0.42, '#dfe9ec'], [0.47, '#5b7a4c'], [0.6, '#3f5a35'], [0.63, '#a5683f'], [1, '#7c4a2b']] as [number, string][]) g.addColorStop(k, col);
+  x.fillStyle = g;
+  x.fillRect(0, 0, 32, 128);
+  SKY = new THREE.CanvasTexture(c);
+  SKY.colorSpace = THREE.SRGBColorSpace;
+  return SKY;
+}
 /** sanfona de borracha na base das alavancas */
 function gaiter(b: Mb): void {
   b.use(S.rubber, 0x1a1b1e).lathe([[0.05, 0], [0.052, 0.008], [0.036, 0.016], [0.042, 0.026], [0.026, 0.034], [0.031, 0.044], [0.014, 0.056]], 'y', 0, 0, 0, 16);

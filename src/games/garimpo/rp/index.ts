@@ -1156,6 +1156,7 @@ export class RpLayer {
     this.hw = new Highway(
       {
         root: this.P.wrap,
+        renderer: this.P.r!,
         diff: g.sv!.diff,
         expert: () => g.sv!.expert,
         tier: this.P.gov.tier,

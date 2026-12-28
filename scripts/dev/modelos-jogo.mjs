@@ -42,6 +42,10 @@ try {
     window.__orb = (q, a, h, d, ty = 1) => { const P = q.pos; const y = q.yaw() + a; window.__cam([P.x + Math.sin(y) * d, P.y + h, P.z + Math.cos(y) * d, P.x, P.y + ty, P.z]); };
     window.__draw = () => { g.w.scene.updateMatrixWorld(); g.w.T.flush(); g.r.info.autoReset = true; g.render(); if (g.rp.hw) g.rp.hw.render(g.r, innerWidth, innerHeight); const i = g.r.info.render; return [i.triangles, i.calls]; };
     window.__m = m;
+    // quem gasta: triângulos e desenhos por ramo da cena (dentro da vista)
+    window.__cost = (n = 14) => { const cam = g.w.camera; cam.updateMatrixWorld(); const F = new cam.projectionMatrix.constructor().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const out = {}; const e = F.elements; const pl = [[3,0,1],[3,0,-1],[3,1,1],[3,1,-1],[3,2,1],[3,2,-1]].map(([a,b,s]) => { const v=[e[a]+s*e[b],e[a+4]+s*e[b+4],e[a+8]+s*e[b+8],e[a+12]+s*e[b+12]]; const l=Math.hypot(v[0],v[1],v[2]); return v.map((x)=>x/l); });
+      const walk = (o, key, d) => { if (!o.visible) return; const k = d === 0 ? '' : d <= 1 ? (o.name || o.userData.kind || o.constructor.name) + '#' + o.id : key; if (o.isMesh && o.geometry) { let ok = true; if (o.frustumCulled) { const s = (o.boundingSphere || o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere)).clone().applyMatrix4(o.matrixWorld); ok = pl.every((p) => p[0]*s.center.x+p[1]*s.center.y+p[2]*s.center.z+p[3] > -s.radius); } if (ok) { const G = o.geometry; const c = Math.min(G.drawRange.count, G.index ? G.index.count : G.getAttribute('position').count) / 3 * (o.isInstancedMesh ? o.count : 1); const r = (out[k] ??= [0, 0]); r[0] += c; r[1] += Array.isArray(o.material) ? o.material.length : 1; } } if (o.isLOD) { o.update(cam); } for (const c of o.children) walk(c, k, d + 1); };
+      walk(g.w.scene, '', 0); return Object.entries(out).sort((a, b) => b[1][0] - a[1][0]).slice(0, n).map(([k, v]) => k + ' ' + Math.round(v[0] / 1000) + 'k/' + v[1]).join(' | '); };
     // estrada: cria a viagem, anda à mão (n quadros com pedal/volante) e desenha
     window.__trip = (dest, combo, gold, s, coupled, job) => { g.rp.hw?.dispose(); g.rp.debug.haul(dest, combo, gold, s, coupled, true, job); g.rp.P.paused = true; g.rp.hud.el.style.display = ''; };
     window.__go = (n, c = {}) => { const h = g.rp.hw; h.held.gas = !!c.gas; h.held.brake = !!c.brake; for (let i = 0; i < n; i++) { if (c.v !== undefined) h.rig.v = c.v; h.frame(1 / 30, false); } h.held.gas = h.held.brake = false; };
@@ -85,6 +89,7 @@ try {
     'pic-lado': `__orb(__T('pickup'),0.7,1.7,7.5,0.5);`,
     'pic-1p': `g.camOverride=null; __view('fp'); __run(4); g.snapCam();`,
     'tra-3p': `const t=__T('dozer'); __put('dozer',__m.mine.x+5,__m.mine.z-4,2.4); __sit('dozer'); g.camOverride=null; __view('tp'); t.lift=-.12; __run(100,{gas:1}); g.snapCam();`,
+    'tra-1p': `__put('heli',__m.mine.x-40,__m.mine.z+30,0); __view('fp'); __run(12,{gas:1,down:true}); g.snapCam(); __run(4,{gas:1});`,
     'tra-lado': `__orb(__T('dozer'),0.8,2.4,9,0.7);`,
     'tra-1p': `g.camOverride=null; __view('fp'); __run(4); g.snapCam();`,
     'hel-chao': `const h=__T('heli'); __sit('heli'); __orb(h,0.7,1.6,11,1.2);`,
@@ -95,7 +100,10 @@ try {
     'casa': `const q=__m.houses[0]; const y=g.w.T.heightAt(q.x,q.z); __cam([q.x+Math.sin(q.rot+.6)*9.5,y+3,q.z+Math.cos(q.rot+.6)*9.5,q.x,y+1.8,q.z]);`,
     // --- estrada e carga (haul/) ---
     'pa-1p': `__sit(null); g.camOverride=null; __view('fp'); g.worker.dropBarrow(); g.worker.place(__P.x+3,__P.z+2,-0.6,g.w); __run(20); g.fpc.pitch=-.2; g.snapCam(); __run(10);`,
-    'pa-cava': `__run(22,{act:true});`,
+    'pa-crava': `__run(8,{act:true});`,
+    'pa-ergue': `__run(6,{act:true});`,
+    'pa-carro': `__run(12); g.worker.callBarrow(g.w); g.worker.cargo.vol=0; __run(20); g.fpc.pitch=-.33; g.snapCam(); __run(8,{act:true});`,
+    'pa-carro2': `__run(6,{act:true});`,
     'est-engate': `__trip(1,0,1000,0,false); __go(20);`,
     'est-lona0': `__trip(1,0,1000,0,true); __go(10); g.rp.hw.setWork(true); __go(60);`,
     'est-lona1': `__act('tarp'); __go(38);`,
@@ -110,6 +118,7 @@ try {
     'est-cab': `__trip(1,0,1000,900,true); g.rp.hw.camMode=2; __go(30,{v:16});`,
     'est-cab-curva': `g.rp.hw.joy.read=()=>({x:-.8,y:0}); __go(16,{v:9});`,
     'est-cab-marcha': `delete g.rp.hw.joy.read; g.rp.hw.shift=.75; __go(12,{v:12}); g.rp.hw.shift=.4; __go(3,{v:12});`,
+    'est-carro': `const c=g.rp.hw.cars[0]; c.s=g.rp.hw.rig.s+16; __go(1,{v:12}); g.rp.hw.camMode=2; g.rp.hw.snapCam();`,
     'est-bau0': `__trip(0,0,0,0,true,'box'); __go(10); g.rp.hw.setWork(true); __act('open'); __go(50); __act('ramp'); __go(60);`,
     'est-bau1': `for(let i=0;i<4;i++){__act('load'); __go(48);} __act('load'); __go(24);`,
     'est-bau2': `__go(30); for(let i=0;i<6;i++){__act('load'); __go(48);} for(let i=0;i<3;i++)__act('strap'); __go(10); __hcam(1.2,3.4,-7.5,0,2.1,1);`,
@@ -123,13 +132,16 @@ try {
   const im = [];
   for (const [id, js] of Object.entries(S)) {
     if (!new RegExp(re).test(id)) continue;
-    const r = await p.evaluate((js) => { try { const g = window.__garimpo; new Function('g', js)(g); return { i: window.__draw() }; } catch (e) { return { err: String(e.stack || e).slice(0, 500) }; } }, js);
+    const r = await p.evaluate((js) => { try { const g = window.__garimpo; new Function('g', js)(g); const i = window.__draw(); return { i, c: window.__cost() }; } catch (e) { return { err: String(e.stack || e).slice(0, 500) }; } }, js);
     if (r.err) { console.log(id, r.err); continue; }
     console.log(id, 'tris', r.i[0], 'desenhos', r.i[1]);
     await p.evaluate(() => { const g = window.__garimpo; window.__raf = window.__raf || g.r; if (g.rp.hw) g.rp.hw.render(g.r, innerWidth, innerHeight); else g.render(); });
+    if (process.env.CUSTO) console.log('  ', r.c);
     im.push([`${id} · N${tier} · ${Math.round(r.i[0] / 1000)}k · ${r.i[1]}`, (await p.screenshot({ type: 'jpeg', quality: 90 })).toString('base64')]);
   }
   const q = await b.newPage({ viewport: { width: 640 * +cols, height: 300 } });
+  // semRecarga: editar o código durante as fotos não reinicia a página
+  await q.addInitScript(() => { window.WebSocket = class extends EventTarget { send() {} close() {} }; });
   await q.setContent(`<style>body{margin:0;background:#111;display:grid;grid-template-columns:repeat(${cols},1fr);font:600 16px sans-serif;color:#fff}div{position:relative}img{width:100%;display:block}b{position:absolute;left:8px;bottom:6px;text-shadow:0 1px 3px #000}</style>` + im.map(([n, u]) => `<div><img src="data:image/jpeg;base64,${u}"><b>${n}</b></div>`).join(''));
   await q.waitForTimeout(500);
   await q.screenshot({ path: out, fullPage: true });
