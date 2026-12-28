@@ -25,7 +25,7 @@ import { Radio } from '../rp/sound';
 import type { Ctx } from '../rp/events';
 import { DESTS, RIG_TANK, type Trip } from './freight';
 import { type CargoKit, type Env, jobOf, makeKit } from './cargo';
-import { SEMI } from '../models/semi';
+import { drawMap } from '../models/cockpit';
 import type { TrailerParts } from '../models/trailers';
 import { buildCar, buildPump, buildShop, buildSign } from './models';
 import { DS, HALF, Road, SHOULDER, YARD, type Stop } from './road';
@@ -64,6 +64,8 @@ export interface HaulHost {
   /** fim: entregue (true) */
   arrive: () => void;
   say: (s: string) => void;
+  /** cor do jogador (luvas e manga na cabine) */
+  color: number;
 }
 
 interface Chunk {
@@ -786,6 +788,7 @@ export class Highway {
       this.spot.target.position.set(tr.x + Math.sin(tr.yaw) * 30, tr.y - 1, tr.z + Math.cos(tr.yaw) * 30);
     }
     audio.engineSet(Math.max(this.ctl.gas, 0.15), Math.min(1, 0.2 + Math.abs(this.rig.v) / 30));
+    this.cabStep(dt);
     this.hudStep();
   }
 
@@ -1011,7 +1014,6 @@ export class Highway {
     this.tractor.rotation.set(t0.pitch - e.ax * 0.0035, t0.yaw, e.ay * 0.006, 'YXZ');
     const delta = -rig.steer * (0.62 / (1 + Math.max(0, rig.v) * 0.09));
     for (const w of this.kit.truck.wheels) w.o.rotation.set(t0.spin, w.steer ? delta : 0, 0, 'YXZ');
-    this.kit.truck.steer.rotation.z = -delta * 7;
     rig.tl.forEach((u, i) => {
       const tp = this.trailers[i];
       tp.root.position.set(u.x, u.y, u.z);
@@ -1055,12 +1057,9 @@ export class Highway {
     if (this.camMode === 2) {
       // cabine: no banco, com painel, volante e capô de verdade
       this.inCab = true;
-      this.tractor.updateMatrixWorld();
-      this.tractor.localToWorld(_v.set(...SEMI.eye));
-      cam.position.copy(_v);
-      this.camPos.copy(_v);
-      this.tractor.localToWorld(_v2.set(SEMI.eye[0] - 0.35, SEMI.eye[1] - 1.05, SEMI.eye[2] + 7));
-      cam.lookAt(this.camLook.copy(_v2));
+      this.kit.truck.cockpit.camera(cam);
+      this.camPos.copy(cam.position);
+      this.camLook.copy(t0 as unknown as THREE.Vector3);
       return;
     }
     if (this.camSide && n) {
@@ -1128,6 +1127,49 @@ export class Highway {
     }
   }
 
+  /** volante, câmbio, painel e mapa da cabine; mãos só em 1ª pessoa */
+  private cabStep(dt: number): void {
+    const rig = this.rig;
+    const cp = this.kit.truck.cockpit;
+    const fp = this.camMode === 2 && !this.work;
+    if (fp !== this.wasFp) {
+      this.wasFp = fp;
+      cp.show(fp, this.host.color);
+      this.hud.classList.toggle('cab', fp);
+    }
+    const g = Math.max(-1, rig.gear);
+    if (g !== this.lastGear) {
+      this.lastGear = g;
+      this.shift = 0.75;
+    }
+    this.shift = Math.max(0, this.shift - dt);
+    cp.tick(dt, {
+      steer: rig.steer,
+      gauges: { kmh: Math.abs(rig.v) * 3.6, max: 120, rpm: rig.rpm, gear: rig.gear < 0 ? 'R' : String(rig.gear), fuel: this.host.fuelOn ? this.trip.fuel / RIG_TANK : null, temp: 0.5, load: Math.min(1, rig.loadT / 30), bad: rig.dmg > 40 },
+      lever: this.shift > 0.12 ? 1 : 0,
+      lz: g % 2 ? 0.7 : -0.7,
+      lx: ((g >> 1) % 3) - 1,
+      map: fp ? this.mapDraw : undefined,
+    });
+  }
+  private wasFp = false;
+  private lastGear = 1;
+  private shift = 0;
+  private mapPts: [number, number, number][] = Array.from({ length: 16 }, () => [0, 0, 0]);
+  private mapDraw = (x: CanvasRenderingContext2D, w: number, h: number): void => {
+    const t0 = this.rig.tr;
+    const c = Math.cos(t0.yaw);
+    const s = Math.sin(t0.yaw);
+    this.mapPts.forEach((p, i) => {
+      this.road.sample(Math.min(this.road.L + 60, this.rig.s - 60 + i * 26), P5);
+      const dx = P5[0] - t0.x;
+      const dz = P5[2] - t0.z;
+      p[0] = dx * c - dz * s;
+      p[2] = dx * s + dz * c;
+    });
+    drawMap(x, w, h, this.mapPts, this.destName, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`);
+  };
+
   private hudStep(): void {
     const rig = this.rig;
     const L = this.road.L;
@@ -1166,7 +1208,7 @@ export class Highway {
 
   render(r: THREE.WebGLRenderer, W: number, H: number): void {
     this.camera.aspect = W / H;
-    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 62 : 58;
+    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 64 : 58;
     this.camera.near = this.inCab ? 0.1 : 0.5;
     this.camera.far = 420;
     this.camera.updateProjectionMatrix();

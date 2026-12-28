@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { hull } from '../../../3d/model/hull';
 import { mix, Mb, part, rpoly, rrect, spl, type P2, type P3 } from '../../../3d/model/mb';
 import { S } from '../../../3d/model/mats';
+import { Cockpit } from './cockpit';
 import { aim, beacon, heapMesh, K, lamp, louvers, mirror, mound, rail, Ram, seam, seat, Track, trackFrame, type TrackSpec } from '../../../3d/model/parts';
 
 export interface ExcavatorParts {
@@ -26,6 +27,7 @@ export interface ExcavatorParts {
   /** balancim e tirante da caçamba */
   rocker: THREE.Object3D;
   link: THREE.Object3D;
+  cockpit: Cockpit;
 }
 export const EXC = {
   boomL: 4.6,
@@ -138,16 +140,24 @@ function cab(b: Mb): void {
     // forro escuro da parte baixa da porta, piso e base
     b.use(S.rubber, 0x26282b).box(0.82, 0.04, 1.32, 0, 0.23, 0, 0.01);
     // banco com consoles e manetes
-    seat(b, 0, 0.25, -0.14, { arms: true });
+    seat(b, 0, 0.25, -0.14, { arms: true, sticks: false });
+    // consoles dos manetes, um de cada lado do banco
+    b.use(S.plastic, 0x2c2f34);
+    for (const s of [1, -1]) {
+      b.box(0.13, 0.1, 0.5, s * 0.28, 0.67, 0.1, 0.03).box(0.12, 0.07, 0.17, s * 0.28, 0.69, 0.28, 0.025);
+      b.fine(() => {
+        for (let i = 0; i < 4; i++) b.use(S.plastic, [0xc8281e, 0x3a3e44, 0x37b05a, 0x3a3e44][i]).box(0.018, 0.012, 0.018, s * 0.28 + ((i % 2) - 0.5) * 0.04, 0.726, 0.04 + Math.floor(i / 2) * 0.05, 0.003);
+        b.use(S.plastic, 0x2c2f34);
+      });
+    }
     // pedais de translação
     b.fine(() => {
       b.use(S.iron, K.black);
       for (const s of [0.07, -0.07]) b.bar([s, 0.26, 0.4], [s, 0.72, 0.5], 0.012, 6).box(0.09, 0.02, 0.16, s, 0.3, 0.46, 0.006, -0.4);
     });
     // monitor na coluna da direita
-    b.use(S.plastic, K.black).box(0.04, 0.17, 0.24, -0.3, 1.18, 0.5, 0.012, 0, -0.75);
-    b.bar([-0.36, 0.98, 0.58], [-0.31, 1.14, 0.52], 0.014, 6);
-    b.decal('screen', 0.21, 0.145, -0.283, 1.18, 0.482, Math.PI - 0.75 + Math.PI / 2 - Math.PI / 2 + 0.0 + 0.8);
+    b.use(S.plastic, K.black).box(0.27, 0.2, 0.035, -0.26, 1.16, 0.5, 0.014, 0, -0.46);
+    b.bar([-0.3, 0.9, 0.6], [-0.27, 1.1, 0.53], 0.016, 6);
     b.fine(() => {
       // porta: emendas, dobradiças, maçaneta; limpador; apoios de mão
       seam(b, 0.4745, 1, rpoly([[-0.24, 0.24], [0.62, 0.24], [0.7, 0.62], [0.69, 1.2], [0.54, 2.24], [-0.24, 2.26]], 0.07, 3), 0.014);
@@ -475,6 +485,14 @@ export function buildExcavator(): ExcavatorParts {
   hs.add(cylBoom);
   boom.add(cylArm);
   arm.add(cylBucket);
-  const p: ExcavatorParts = { body, house: hs, boom, arm, bucket, tip, heap, cylBoom, cylArm, cylBucket, track, rocker, link };
+  const cockpit = new Cockpit(hs, {
+    eye: [0.74, 1.5, 0.34],
+    pitch: 0.33,
+    yaw: -0.1,
+    fov: 70,
+    sticks: { l: [1.02, 0.97, 0.72], r: [0.46, 0.97, 0.72], h: 0.14 },
+    screen: { at: [0.74 - 0.2512, 1.16, 0.44 + 0.4825], w: 0.24, h: 0.17, rx: 0, ry: Math.PI - 0.46 },
+  });
+  const p: ExcavatorParts = { body, house: hs, boom, arm, bucket, tip, heap, cylBoom, cylArm, cylBucket, track, rocker, link, cockpit };
   return p;
 }
