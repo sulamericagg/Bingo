@@ -101,9 +101,10 @@ function probe(ins) {
           const on = (b) => { const r = b.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(b).visibility !== 'hidden' && !b.disabled; };
           const all = [...document.querySelectorAll('#game-host button, #game-host [role=button]')].filter(on);
           const b = all.find((b) => b.classList.contains('sm-play')) || all.find((b) => new RegExp(re, 'i').test((b.textContent || b.getAttribute('aria-label') || '').trim()));
-          b?.click(); return !!b;
+          b?.click(); return b ? (b.textContent || b.getAttribute('aria-label') || b.className).trim().slice(0, 30) : '';
         }, START);
         quiet = hit ? 0 : quiet + 1;
+        if (hit && process.env.PASSOS) console.log('    toquei:', hit);
         await page.waitForTimeout(hit ? 2200 : 900);
       }
       // sem isto o teste media o menu e dizia "tudo certo" sem ter visto a partida
