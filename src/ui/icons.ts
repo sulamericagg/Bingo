@@ -77,6 +77,7 @@ export type IconName =
   | 'smile'
   | 'drop'
   | 'lamp'
+  | 'cart'
   | 'car'
   | 'camera'
   | 'mic'
@@ -670,6 +671,14 @@ const ICONS: Record<IconName, string> = {
     sil('<rect x="21.5" y="24" width="5" height="12"/>', 'silver', 2) +
     sil('<rect x="12" y="36" width="24" height="7" rx="3.5"/>', 'violet', 2.5) +
     hl('<path d="M16.5 9H21L17.5 21H12.5Z"/>', 0.55),
+
+  cart:
+    sil('<circle cx="17" cy="15" r="7"/>', 'red', 2.5) +
+    sil('<path d="M25 5H34V18H25Z"/>', 'white', 2.5) +
+    sil('<path d="M11 16H43L38.5 32H15.5Z"/>', 'green') +
+    `<path d="M3.5 8.5H9L15.5 32M21 17.5L23 30M29 17.5V30M36 17.5L34 30" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` +
+    sil('<circle cx="19" cy="39.5" r="4"/><circle cx="35" cy="39.5" r="4"/>', 'silver', 2.5) +
+    hl('<path d="M14 19H40L39.4 21.4H14.6Z"/>', 0.5),
 };
 
 export const ICON_NAMES = Object.keys(ICONS) as IconName[];

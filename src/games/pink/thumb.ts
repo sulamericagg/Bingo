@@ -1,186 +1,156 @@
 /* ============================================================
- *  BLOOP PINK — miniaturas 2D dos produtos (tablet, caixa, coleção), em cache (dataURL).
+ *  BLOOP PINK — miniaturas dos produtos (tablet, caixa, pedidos, provador): foto de estúdio do
+ *  próprio modelo 3D, tirada uma vez e guardada em cache (dataURL). Sem 3D ligado ainda
+ *  (não deve acontecer), cai para um cartãozinho com o desenho do rótulo.
  * ============================================================ */
+import * as THREE from 'three';
 import type { Product } from './catalog';
-import { drawBrandLogo } from './brand';
+import { SHAPE_DIM } from './data';
+import { emblem, emblemOf } from './labels';
+import type { Kit } from './mats';
+import { productMesh } from './products';
 
-const CACHE = new Map<string, string>();
-const W = 120;
-const H = 100;
+const CACHE = new Map<string, HTMLCanvasElement>();
+const URLS = new Map<string, string>();
+let R: THREE.WebGLRenderer | null = null;
+let K: Kit | null = null;
+let scene: THREE.Scene | null = null;
+let cam: THREE.PerspectiveCamera | null = null;
+const RT = new Map<number, THREE.WebGLRenderTarget>();
+/** linear → sRGB (o alvo de textura sai linear) */
+const LUT = new Uint8ClampedArray(256);
+for (let i = 0; i < 256; i++) LUT[i] = Math.round(255 * Math.min(1, 1.055 * Math.pow(i / 255, 1 / 2.4) - 0.055));
 
-function shade(hex: string, k: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
-  return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
-}
-function rr(x: CanvasRenderingContext2D, X: number, Y: number, w: number, h: number, r: number): void {
-  x.beginPath();
-  x.roundRect(X, Y, w, h, r);
-}
-function body(x: CanvasRenderingContext2D, col: string, X: number, Y: number, w: number, h: number, r: number): void {
-  const g = x.createLinearGradient(X, 0, X + w, 0);
-  g.addColorStop(0, shade(col, 0.82));
-  g.addColorStop(0.35, shade(col, 1.12));
-  g.addColorStop(1, shade(col, 0.75));
-  x.fillStyle = g;
-  rr(x, X, Y, w, h, r);
-  x.fill();
-  x.strokeStyle = 'rgba(58,13,42,.55)';
-  x.lineWidth = 2;
-  x.stroke();
-  x.fillStyle = 'rgba(255,255,255,.35)';
-  rr(x, X + w * 0.15, Y + h * 0.08, w * 0.12, h * 0.75, w * 0.06);
-  x.fill();
-}
-function label(x: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
-  x.fillStyle = 'rgba(255,248,251,.95)';
-  rr(x, cx - s, cy - s * 0.7, s * 2, s * 1.4, s * 0.25);
-  x.fill();
-  drawBrandLogo(x, cx, cy, s * 1.1, { badgeOnly: true });
-}
-
-export function drawProduct(x: CanvasRenderingContext2D, p: Product, w = W, h = H): void {
-  x.save();
-  x.scale(w / W, h / H);
-  // sombra
-  x.fillStyle = 'rgba(58,13,42,.12)';
-  x.beginPath();
-  x.ellipse(60, 92, 30, 5, 0, 0, Math.PI * 2);
-  x.fill();
-  const c = p.color;
-  const k = p.cap;
-  switch (p.shape) {
-    case 'splash':
-      body(x, c, 42, 26, 36, 64, 14);
-      body(x, k, 52, 12, 16, 16, 4);
-      label(x, 60, 60, 11);
-      break;
-    case 'perfume':
-      x.fillStyle = 'rgba(220,240,255,.6)';
-      rr(x, 34, 40, 52, 50, 10);
-      x.fill();
-      x.strokeStyle = 'rgba(58,13,42,.5)';
-      x.lineWidth = 2;
-      x.stroke();
-      body(x, c, 39, 46, 42, 40, 8);
-      body(x, k, 46, 16, 28, 24, 6);
-      label(x, 60, 66, 8);
-      break;
-    case 'lipstick':
-      body(x, k, 48, 50, 24, 40, 4);
-      body(x, '#e6dcd4', 50, 42, 20, 9, 2);
-      x.fillStyle = c;
-      x.beginPath();
-      x.moveTo(52, 42);
-      x.lineTo(52, 20);
-      x.quadraticCurveTo(60, 8, 68, 16);
-      x.lineTo(68, 42);
-      x.fill();
-      x.strokeStyle = 'rgba(58,13,42,.5)';
-      x.stroke();
-      break;
-    case 'gloss':
-    case 'mascara':
-      body(x, c, 51, 40, 18, 50, 6);
-      body(x, k, 50, 10, 20, 32, 6);
-      break;
-    case 'compact':
-      x.fillStyle = shade(k, 1);
-      x.beginPath();
-      x.ellipse(60, 70, 34, 16, 0, 0, Math.PI * 2);
-      x.fill();
-      x.fillRect(26, 58, 68, 12);
-      x.beginPath();
-      x.ellipse(60, 58, 34, 16, 0, 0, Math.PI * 2);
-      x.fillStyle = shade(k, 1.25);
-      x.fill();
-      x.fillStyle = c;
-      x.beginPath();
-      x.ellipse(60, 58, 24, 10, 0, 0, Math.PI * 2);
-      x.fill();
-      break;
-    case 'polish':
-      x.fillStyle = 'rgba(220,240,255,.7)';
-      rr(x, 40, 52, 40, 38, 12);
-      x.fill();
-      body(x, c, 44, 56, 32, 31, 9);
-      body(x, k, 51, 14, 18, 40, 4);
-      break;
-    case 'tube':
-      body(x, k, 48, 74, 24, 16, 3);
-      x.fillStyle = c;
-      x.beginPath();
-      x.moveTo(46, 76);
-      x.lineTo(40, 14);
-      x.lineTo(80, 14);
-      x.lineTo(74, 76);
-      x.closePath();
-      x.fill();
-      x.strokeStyle = 'rgba(58,13,42,.5)';
-      x.lineWidth = 2;
-      x.stroke();
-      label(x, 60, 44, 10);
-      break;
-    case 'dropper':
-      x.fillStyle = 'rgba(220,240,255,.7)';
-      rr(x, 40, 46, 40, 44, 10);
-      x.fill();
-      body(x, c, 44, 52, 32, 34, 8);
-      body(x, k, 50, 32, 20, 15, 3);
-      body(x, '#e6dcd4', 53, 12, 14, 21, 7);
-      break;
-    case 'jar':
-    case 'tub':
-      body(x, c, 30, p.shape === 'tub' ? 34 : 50, 60, p.shape === 'tub' ? 56 : 40, 8);
-      body(x, k, 28, p.shape === 'tub' ? 22 : 40, 64, 14, 5);
-      label(x, 60, p.shape === 'tub' ? 62 : 72, 11);
-      break;
-    case 'pump':
-      body(x, c, 38, 34, 44, 56, 10);
-      body(x, k, 54, 20, 12, 15, 2);
-      body(x, k, 46, 12, 30, 9, 3);
-      label(x, 60, 62, 11);
-      break;
-    case 'pills':
-      body(x, c, 40, 38, 40, 52, 8);
-      body(x, k, 42, 22, 36, 18, 4);
-      label(x, 60, 64, 11);
-      break;
-    case 'pouch':
-      body(x, c, 22, 36, 76, 52, 18);
-      x.fillStyle = k;
-      x.fillRect(28, 38, 64, 5);
-      break;
-    case 'brush':
-      body(x, c, 54, 46, 12, 44, 5);
-      body(x, '#e6dcd4', 52, 36, 16, 12, 2);
-      x.fillStyle = k;
-      x.beginPath();
-      x.ellipse(60, 26, 12, 16, 0, 0, Math.PI * 2);
-      x.fill();
-      break;
-    case 'giftbox':
-      body(x, c, 26, 40, 68, 48, 4);
-      body(x, c, 22, 32, 76, 14, 3);
-      x.fillStyle = k;
-      x.fillRect(55, 32, 10, 56);
-      x.beginPath();
-      x.ellipse(50, 28, 10, 6, -0.4, 0, Math.PI * 2);
-      x.ellipse(70, 28, 10, 6, 0.4, 0, Math.PI * 2);
-      x.fill();
-      break;
+/** liga o estúdio ao renderizador do jogo (Engine) — null ao fechar */
+export function setThumbStudio(r: THREE.WebGLRenderer | null, kit: Kit | null): void {
+  if (!r || r !== R) {
+    for (const t of RT.values()) t.dispose();
+    RT.clear();
+    scene = null;
   }
-  x.restore();
+  R = r;
+  K = kit;
+}
+function studio(): void {
+  if (scene) return;
+  scene = new THREE.Scene();
+  const hemi = new THREE.HemisphereLight('#ffffff', '#ffe2ee', 1.5);
+  const key = new THREE.DirectionalLight('#fff6ea', 2.4);
+  key.position.set(-1.4, 2, 2.2);
+  const rim = new THREE.DirectionalLight('#e8f0ff', 1.1);
+  rim.position.set(2, 1, -1.5);
+  scene.add(hemi, key, rim);
+  cam = new THREE.PerspectiveCamera(22, 1, 0.01, 5);
 }
 
-export function thumbUrl(p: Product): string {
-  let u = CACHE.get(p.id);
-  if (u) return u;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  drawProduct(c.getContext('2d')!, p);
-  u = c.toDataURL();
-  CACHE.set(p.id, u);
+function shoot(p: Product, w: number, h: number): HTMLCanvasElement | null {
+  if (!R || !K) return null;
+  studio();
+  const s = scene!;
+  const c = cam!;
+  const g = productMesh(K, p, { q: 2 });
+  const [a, b, d] = SHAPE_DIM[p.shape];
+  // três quartos para o que é deitado; quase de frente para frasco e caixa
+  const flat = b < Math.max(a, d) * 0.75;
+  g.rotation.y = flat ? 0.5 : 0.28;
+  s.add(g);
+  const rad = 0.5 * Math.hypot(a, b, d) * (flat ? 0.88 : 0.93);
+  c.aspect = w / h;
+  const fov = (c.fov * Math.PI) / 360;
+  const dist = rad / Math.sin(fov) / Math.min(1, c.aspect) / 1.02;
+  const el = flat ? 0.5 : 0.16;
+  c.position.set(0, b / 2 + Math.sin(el) * dist, Math.cos(el) * dist);
+  c.lookAt(0, b / 2, 0);
+  c.updateProjectionMatrix();
+  const key = w * 10000 + h;
+  let rt = RT.get(key);
+  if (!rt) RT.set(key, (rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 })));
+  const old = R.getRenderTarget();
+  const ocol = R.getClearColor(new THREE.Color());
+  const oa = R.getClearAlpha();
+  const oshadow = R.shadowMap.enabled;
+  R.shadowMap.enabled = false;
+  R.setRenderTarget(rt);
+  R.setClearColor(0x000000, 0);
+  R.clear();
+  R.render(s, c);
+  const px = new Uint8Array(w * h * 4);
+  R.readRenderTargetPixels(rt, 0, 0, w, h, px);
+  R.setRenderTarget(old);
+  R.setClearColor(ocol, oa);
+  R.shadowMap.enabled = oshadow;
+  s.remove(g);
+  g.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const x = cv.getContext('2d')!;
+  const im = x.createImageData(w, h);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const q = ((h - 1 - j) * w + i) * 4;
+      const o = (j * w + i) * 4;
+      const al = px[q + 3];
+      if (!al) continue;
+      for (let k = 0; k < 3; k++) im.data[o + k] = LUT[Math.min(255, Math.round((px[q + k] * 255) / al))];
+      im.data[o + 3] = al;
+    }
+  x.putImageData(im, 0, 0);
+  // sombrinha no chão, por trás
+  x.globalCompositeOperation = 'destination-over';
+  const gy = h * (flat ? 0.7 : 0.94);
+  const gr = x.createRadialGradient(w / 2, gy, 1, w / 2, gy, w * 0.36);
+  gr.addColorStop(0, 'rgba(60,20,45,.28)');
+  gr.addColorStop(1, 'rgba(60,20,45,0)');
+  x.save();
+  x.translate(0, gy * 0.84);
+  x.scale(1, 0.16);
+  x.translate(0, 0);
+  x.fillStyle = gr;
+  x.fillRect(0, gy - w, w, w * 2);
+  x.restore();
+  return cv;
+}
+function card(p: Product, w: number, h: number): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const x = cv.getContext('2d')!;
+  x.fillStyle = p.color;
+  x.beginPath();
+  x.roundRect(w * 0.14, h * 0.06, w * 0.72, h * 0.88, w * 0.12);
+  x.fill();
+  x.fillStyle = 'rgba(255,255,255,.88)';
+  x.beginPath();
+  x.arc(w / 2, h / 2, Math.min(w, h) * 0.3, 0, 7);
+  x.fill();
+  emblem(x, emblemOf(p), w / 2, h / 2, Math.min(w, h) * 0.2, p.cap);
+  return cv;
+}
+function photo(p: Product, w: number, h: number): HTMLCanvasElement {
+  const k = `${p.kind}|${p.id}|${w}x${h}`;
+  let c = CACHE.get(k);
+  if (c) return c;
+  try {
+    c = shoot(p, w, h) ?? undefined;
+  } catch {
+    c = undefined;
+  }
+  if (!c) return card(p, w, h);
+  CACHE.set(k, c);
+  return c;
+}
+
+export function drawProduct(x: CanvasRenderingContext2D, p: Product, w = 120, h = 100): void {
+  x.drawImage(photo(p, 144, 120), 0, 0, w, h);
+}
+/** endereço da miniatura (padrão 144×120; `big` = retrato grande para o provador) */
+export function thumbUrl(p: Product, big = false): string {
+  const k = `${p.kind}|${p.id}|${big}`;
+  let u = URLS.get(k);
+  if (!u) {
+    u = (big ? photo(p, 208, 264) : photo(p, 144, 120)).toDataURL();
+    if (CACHE.has(`${p.kind}|${p.id}|${big ? '208x264' : '144x120'}`)) URLS.set(k, u);
+  }
   return u;
 }

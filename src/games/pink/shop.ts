@@ -13,7 +13,7 @@ import { npcSpec } from '../../3d/paper';
 import type { FpBox } from '../../3d/fpkit';
 import type { Tier } from '../../core/quality';
 import { CAT, CATS, demand, money, PRODUCTS, PROD, seasonAt, unlocked, type CatId, type Product } from './catalog';
-import { capOf, FIX_DOOR, FIX_WALLS, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SHAPE_DIM, SIGNS, SLOT_D, SLOT_W, slotCap, STAFF, STAFF_NAMES, TABLET_UP, xpNeed, type FurnDef, type FurnKind, type Goal, type StaffKind } from './data';
+import { capOf, FIX_DOOR, FIX_WALLS, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SIGNS, SLOT_W, STAFF, STAFF_NAMES, TABLET_UP, xpNeed, type FurnDef, type FurnKind, type Goal, type StaffKind } from './data';
 import { Engine } from './engine';
 import { buildFurniture, type FurnModel } from './furniture';
 import { Hud } from './hud';
@@ -34,6 +34,7 @@ import { FAMS, NAIL_COLS, nailsGame, perfumeGame, type TestResult } from './test
 import { CheckoutUI, type CheckoutResult, type PayKind } from './checkout';
 import { addTo, robberyRisk, SECURITY, CHANGE_KIT, CHANGE_KIT_VALUE, customerNote, drawerTotal, makeChange, takeBag } from './money';
 import { Builder, rbox } from './shapes';
+import { slotItems } from './stack';
 import { BRAND_NAME, brandCanvas, brandName } from './brand';
 import { BoxViews, boxRow, chunks, Ghosts, r2, Remotes, type BoxRow, type GhostRow, type ShopNet } from './coop';
 import type { NetEvent } from '../jangada/net';
@@ -85,6 +86,8 @@ export interface Cust {
   loot?: Product | null;
   /** cliente no provador pedindo ajuda (perfume: família; unhas: cor) */
   help?: { fam: number; color: string } | null;
+  /** pagou: sai com a sacola */
+  bought?: boolean;
 }
 export interface Staff {
   i: number;
@@ -189,6 +192,21 @@ export class Shop implements TabletHost {
   }
   private wasNear = false;
   private fpsT = 0;
+  /** portas, gaveta e esteira acompanham quem está usando */
+  private vivosTick(dt: number): void {
+    const a = this.aimInfo;
+    if (a && (a.kind === 'stock' || a.kind === 'take') && !this.tablet) this.vivos.use(a.f, 0.35);
+    for (const ck of this.furn) {
+      if (!ck.model.belt) continue;
+      const c = ck.queue[0];
+      const on = c && (c.st === 'queue' || c.st === 'paying') ? c : null;
+      const per = ck.sv.k === 'checkout2' ? 0.8 : 1.3;
+      const mine = !!on && this.ckCust === on && !!this.ck;
+      this.vivos.belt(ck, on, on?.basket ?? [], mine ? this.ck!.done : Math.floor((ck.busy - 0.6) / per));
+      if (mine && this.ck!.drawerOpen) this.vivos.use(ck, 0.3);
+    }
+    this.vivos.update(dt, this.furn);
+  }
   private lastLock = false;
 
   constructor(private o: ShopOpts) {
@@ -355,33 +373,13 @@ export class Shop implements TabletHost {
   /** posições dos produtos nas vagas */
   private rebuildField(): void {
     const items: PlacedItem[] = [];
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    const one = new THREE.Vector3(1, 1, 1);
     for (const f of this.furn)
-      f.slots.forEach((sl) => {
+      for (const sl of f.slots) {
         const v = f.sv.s[sl.i];
-        if (!v || v[1] <= 0) return;
+        if (!v || v[1] <= 0) continue;
         const p = PROD[v[0]];
-        if (!p) return;
-        const [w, hh, d] = SHAPE_DIM[p.shape];
-        const c = slotCap(p.shape);
-        const cs = Math.cos(sl.yaw);
-        const sn = Math.sin(sl.yaw);
-        q.setFromAxisAngle(up, sl.yaw);
-        for (let i = 0; i < v[1]; i++) {
-          const col = i % c.nx;
-          const row = Math.floor(i / c.nx) % c.nz;
-          const lay = Math.floor(i / (c.nx * c.nz));
-          const lx = (col - (c.nx - 1) / 2) * (w + 0.012);
-          const lz = SLOT_D / 2 - d / 2 - 0.02 - row * (d + 0.012);
-          const wx = sl.pos.x + lx * cs + lz * sn;
-          const wz = sl.pos.z - lx * sn + lz * cs;
-          m.compose(new THREE.Vector3(wx, sl.pos.y + lay * hh, wz), q, one);
-          items.push({ p, m: m.clone() });
-        }
-      });
+        if (p) items.push(...slotItems(f.sv.k, { x: sl.pos.x, y: sl.pos.y, z: sl.pos.z, face: 1, yaw: sl.yaw }, p, v[1]));
+      }
     this.field.rebuild(items);
     this.fieldDirty = false;
   }
@@ -1165,7 +1163,7 @@ export class Shop implements TabletHost {
       this.hud.banner('fridge', p.cold === 2 ? t('pink.coldNeed2', 'Carne só no freezer ou no balcão do açougue!') : t('pink.coldNeed', 'Isso precisa de geladeira!'), 1800);
       return;
     }
-    const cap = capOf(p.shape);
+    const cap = capOf(p.shape, f.sv.k);
     const have = v && v[0] === pid ? v[1] : 0;
     // produto voando + contagem (a vaga reserva já)
     const pending = this.flies.filter((x) => x.p === p).length;
@@ -1275,28 +1273,12 @@ export class Shop implements TabletHost {
       perfumeGame(this.hud, stocked, help ? help.fam : null, after);
     } else nailsGame(this.hud, help ? help.color : null, after);
   }
-  private sprayFx(f: Furn): void {
-    const pos = new THREE.Vector3(0, 1.15, 0).applyMatrix4(f.g.matrixWorld);
-    const mat = this.e.kit.plain('mist', '#ffd3e6', 1, 0, { transparent: true, opacity: 0.5, emissive: '#ffb3d1', ei: 0.6 });
-    for (let i = 0; i < 10; i++) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.03 + Math.random() * 0.03, 6, 5), mat);
-      m.position.copy(pos);
-      this.e.scene.add(m);
-      const v = new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.6);
-      let life = 1.2;
-      const tick = (dt: number) => {
-        life -= dt;
-        m.position.addScaledVector(v, dt);
-        m.scale.multiplyScalar(1 + dt * 1.5);
-        if (life <= 0) {
-          m.removeFromParent();
-          m.geometry.dispose();
-          return false;
-        }
-        return true;
-      };
-      this.fx.push(tick);
-    }
+  /** borrifo saindo do móvel em direção a quem prova */
+  private sprayFx(f: Furn, w?: Walker, color = '#ffb3d1'): void {
+    const pos = new THREE.Vector3(0, 1.12, 0.05).applyMatrix4(f.g.matrixWorld);
+    if (w) pos.set(w.x + Math.sin(w.yaw) * 0.42, 0.8, w.z + Math.cos(w.yaw) * 0.42);
+    const to = w ? new THREE.Vector3(w.x, 0.95, w.z) : new THREE.Vector3(this.e.fp.x, 1.25, this.e.fp.z);
+    this.vivos.spray(pos, to.sub(pos).normalize().multiplyScalar(0.7), color);
   }
   fx: ((dt: number) => boolean)[] = [];
 
@@ -1403,7 +1385,7 @@ export class Shop implements TabletHost {
         const p = PROD[pid];
         const n = (c!.data.n as number) ?? 0;
         if (p) {
-          const cap = capOf(p.shape);
+          const cap = capOf(p.shape, best.f.sv.k);
           if (v && v[0] !== pid && v[1] > 0) {
             hint = t('pink.h.other', 'Aqui já tem outro produto');
             hicon = 'close';
@@ -2080,6 +2062,18 @@ export class Shop implements TabletHost {
     if (cat === 'nails') return 'testNails';
     return null;
   }
+  /** cliente pega um frasco (o segundo é o que veio buscar) e borrifa */
+  private tryBottle(c: Cust, f: Furn, n: number): void {
+    const like = c.wants[0];
+    if (f.sv.k !== 'testPerfume') {
+      if (like) this.vivos.hold(c.w, like, 1.8);
+      return this.sprayFx(f, c.w, like?.color);
+    }
+    const all = PRODUCTS.filter((p) => p.cat === 'perfume' && p !== like);
+    const p = n && like ? like : all[Math.floor(Math.random() * all.length)];
+    this.vivos.hold(c.w, p, 1.3);
+    this.sprayFx(f, c.w, FAMS[famOf(p)].c);
+  }
   private custUpdate(c: Cust, dt: number): void {
     const w = c.w;
     c.t += dt;
@@ -2155,11 +2149,11 @@ export class Shop implements TabletHost {
           // com o dono por perto, às vezes pede ajuda (minigame); senão prova sozinha
           const near = Math.hypot(this.e.fp.x - w.x, this.e.fp.z - w.z) < 9;
           if ((f.sv.k === 'testPerfume' || f.sv.k === 'testNails') && near && Math.random() < 0.55 && !this.guest) {
-            c.help = { fam: Math.floor(Math.random() * 4), color: NAIL_COLS[Math.floor(Math.random() * 6)] };
+            c.help = { fam: Math.floor(Math.random() * FAMS.length), color: NAIL_COLS[Math.floor(Math.random() * 6)] };
             this.say(c, 'help', f.sv.k === 'testPerfume' ? FAMS[c.help.fam].icon : 'nails', t('pink.say.help', 'Me ajuda?'), '', 6000);
           } else {
             sfx.play('spray', { db: -4 });
-            this.sprayFx(f);
+            this.tryBottle(c, f, 0);
             c.mood += 10;
             if (f.sv.k === 'testPerfume') this.say(c, 'test1', 'sad', t('pink.say.notThis', 'Hmm, esse não...'), 'bad', 1300);
             else this.say(c, 'test', 'sparkle', f.sv.k === 'testNails' ? t('pink.say.nails', 'Amei essa cor!') : t('pink.say.makeup', 'Ficou lindo em mim!'), 'good');
@@ -2183,7 +2177,7 @@ export class Shop implements TabletHost {
         if (f?.sv.k === 'testPerfume' && c.t > 1.4 && !c.said.has('test2')) {
           // borrifa o segundo: esse sim!
           sfx.play('spray', { db: -4 });
-          this.sprayFx(f);
+          this.tryBottle(c, f, 1);
           this.say(c, 'test2', 'love', t('pink.say.smell', 'Que cheiro bom!'), 'good', 1600);
           c.mood += 6;
         }
@@ -2208,6 +2202,7 @@ export class Shop implements TabletHost {
         const { f, si } = c.target;
         const sl = f.slots[si];
         w.face(sl.pos.x, sl.pos.z);
+        this.vivos.use(f, 0.9);
         if (c.t < 1.0) break;
         const p = c.wants.shift()!;
         const v = f.sv.s[si];
@@ -2400,11 +2395,13 @@ export class Shop implements TabletHost {
         if (Math.random() < 0.5) this.say(c, 'nochg', 'card', t('pink.say.noChange', 'Sem troco? Passa no cartão!'));
       }
     }
+    if (pay === 'cash') this.vivos.use(ck, 1.1);
     this.finishSale(c, { wrongChange: 0, secs: 6, pay });
   }
   private finishSale(c: Cust, r: CheckoutResult): void {
     let tot = 0;
     let cost = 0;
+    c.bought = c.basket.length > 0;
     for (const p of c.basket) {
       const pr = this.price(p);
       tot += pr;
@@ -2548,7 +2545,7 @@ export class Shop implements TabletHost {
           const pid = v?.[0];
           const have = v?.[1] ?? 0;
           if (pid) {
-            if (have >= capOf(PROD[pid].shape) * 0.6) continue;
+            if (have >= capOf(PROD[pid].shape, f.sv.k) * 0.6) continue;
             const l = boxes.find((b) => b.data.p === pid);
             if (l) {
               pick = { l, f, si: sl.i };
@@ -2605,13 +2602,14 @@ export class Shop implements TabletHost {
         return;
       }
       w.face(tk.f.slots[tk.si].pos.x, tk.f.slots[tk.si].pos.z);
+      this.vivos.use(tk.f, 0.9);
       if (st.box) st.box.mesh.position.set(w.x + Math.sin(w.yaw) * 0.3, 0.9, w.z + Math.cos(w.yaw) * 0.3);
       const rate = st.k === 'robotStock' ? 0.18 : 0.32;
       if (st.t > rate) {
         st.t = 0;
         const pid = l.data.p as string;
         const v = tk.f.sv.s[tk.si];
-        const cap = capOf(PROD[pid].shape);
+        const cap = capOf(PROD[pid].shape, tk.f.sv.k);
         if ((v && v[0] !== pid) || (v && v[1] >= cap) || (l.data.n as number) <= 0) {
           // terminou: caixa vazia → lixo; sobrando → devolve ao chão do estoque
           if ((l.data.n as number) <= 0) {
@@ -2773,7 +2771,7 @@ export class Shop implements TabletHost {
     for (const f of this.furn)
       for (const v of f.sv.s) {
         tot++;
-        if (v && v[1] > 0) full += Math.min(1, v[1] / Math.max(1, capOf(PROD[v[0]].shape) * 0.5));
+        if (v && v[1] > 0) full += Math.min(1, v[1] / Math.max(1, capOf(PROD[v[0]].shape, f.sv.k) * 0.5));
       }
     this.scores.stock = tot ? (full / tot) * 100 : 0;
     this.hud.meters(this.scores.beauty, this.scores.clean, this.scores.stock);
@@ -2867,6 +2865,8 @@ export class Shop implements TabletHost {
     }
     for (let i = this.fx.length - 1; i >= 0; i--) if (!this.fx[i](dt)) this.fx.splice(i, 1);
     if (this.fieldDirty) this.rebuildField();
+    this.field.update(e.camera);
+    this.vivosTick(dt);
     e.phys.step(dt);
     // clientes e equipe
     const walkers = [...this.custs.map((c) => c.w), ...this.staff.map((s) => s.w)];
@@ -2874,7 +2874,9 @@ export class Shop implements TabletHost {
       const c = this.custs[i];
       this.custUpdate(c, dt);
       c.w.update(dt, e.camera, walkers);
+      this.vivos.carry(c.w, c.thief ? null : c.st === 'leave' ? (c.bought ? 'bag' : null) : c.st === 'shop' || c.st === 'look' || c.st === 'toQueue' || (c.st === 'queue' && c.ck?.queue[0] !== c) ? 'basket' : null, c.basket, Math.hypot(c.w.x - e.fp.x, c.w.z - e.fp.z) < 9);
       if (c.st === 'gone') {
+        this.vivos.forget(c.w);
         c.w.dispose();
         this.hud.dropBubble('c' + c.id);
         this.custs.splice(i, 1);
@@ -3357,12 +3359,18 @@ export class Shop implements TabletHost {
       place: (k: FurnKind, x: number, z: number, r = 0) => this.addFurn({ id: this.s.nextId++, k, x, z, r, s: [] }, true),
       fill: (pid?: string) => {
         const list = PRODUCTS.filter((p) => unlocked(p, this.s.lvl, this.s.lic));
-        let i = 0;
-        for (const f of this.furn)
+        // cada produto no móvel dele: fruta no caixote, pão no cesto, gelado na geladeira…
+        const want: Partial<Record<FurnKind, string[]>> = { crate: ['fruit', 'veg'], bakery: ['bakery'], butcher: ['meat'], freezer: ['frozen'], fridge: ['dairy', 'drinks'] };
+        const at: Record<string, number> = {};
+        for (const f of this.furn) {
+          const w = want[f.sv.k];
+          const fit = list.filter((p) => coldOk(p, f.def) && (w ? w.includes(p.cat) : p.kind === 'beauty' || ['pantry', 'drinks', 'clean'].includes(p.cat)));
+          const l = fit.length ? fit : list;
           f.slots.forEach((sl) => {
-            const p = pid ? PROD[pid] : list[i++ % list.length];
-            f.sv.s[sl.i] = [p.id, capOf(p.shape)];
+            const p = pid ? PROD[pid] : l[(at[f.sv.k] = (at[f.sv.k] ?? -1) + 1) % l.length];
+            f.sv.s[sl.i] = [p.id, capOf(p.shape, f.sv.k)];
           });
+        }
         this.fieldDirty = true;
       },
       renov: (r: Partial<ShopSave['renov']>) => {

@@ -6,7 +6,7 @@ import * as H from '../../src/games/garimpo/haul/models';
 import { Kit } from '../../src/games/pink/mats';
 import { buildFurniture } from '../../src/games/pink/furniture';
 import { productMesh, SHAPES } from '../../src/games/pink/products';
-import { PRODUCTS } from '../../src/games/pink/catalog';
+import { PRODUCTS, useCatalog, type Product } from '../../src/games/pink/catalog';
 
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 r.shadowMap.enabled = true;
@@ -29,10 +29,16 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-carreta': () => H.buildTractor(),
   'g-garimpeiro': () => grp(G.buildWorker() as never),
 };
-for (const f of ['shelf', 'shelfLux', 'gondola', 'table', 'checkout', 'selfcheck', 'testPerfume', 'testMakeup', 'testNails', 'crate', 'fridge', 'freezer', 'butcher', 'desk', 'safe', 'sofa']) M['p-' + f] = () => buildFurniture(kit, f as never).group;
+for (const f of ['shelf', 'shelfLux', 'gondola', 'table', 'checkout', 'selfcheck', 'testPerfume', 'testMakeup', 'testNails', 'crate', 'bakery', 'carts', 'fridge', 'freezer', 'butcher', 'desk', 'safe', 'sofa']) M['p-' + f] = () => buildFurniture(kit, f as never).group;
+// cada forma com um produto do catálogo certo (mercado = cores e rótulos do mercado)
+const ALL: Product[] = [...PRODUCTS];
+useCatalog('grocery');
+ALL.push(...PRODUCTS);
+useCatalog('beauty');
+const Q = Number(new URLSearchParams(location.search).get('q') ?? 2) as 0 | 1 | 2;
 for (const s of SHAPES) {
-  const p = PRODUCTS.find((x) => x.shape === s) ?? { ...PRODUCTS[0], shape: s };
-  M['x-' + s] = () => productMesh(kit, p);
+  const p = ALL.find((x) => x.shape === s) ?? ALL.find((x) => x.cat === 'perfume')!;
+  M['x-' + s] = () => productMesh(kit, p, { shape: s, q: Q });
 }
 const sun = new THREE.DirectionalLight('#fff2dc', 3);
 sun.castShadow = true;

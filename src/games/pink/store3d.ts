@@ -9,12 +9,12 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { FpBox } from '../../3d/fpkit';
-import { brandCanvas, drawBrandLogo, PINK } from './brand';
+import { brandCanvas, fitLogo, isGrocery, PINK } from './brand';
 import { PAINTS, type FloorId, type SignId } from './data';
 import type { Kit } from './mats';
 import { Builder, rbox, uvMeters } from './shapes';
 import { buildFurniture } from './furniture';
-import { productMesh } from './products';
+import { disposeGroupGeo, productMesh } from './products';
 import { PRODUCTS } from './catalog';
 import { ownedStage, pendingWall, stageOf, STAGES, Z_BACK, type GrowState, type Seg, type Stage } from './grow';
 
@@ -64,25 +64,26 @@ function signCanvas(kind: SignId, w: number, h: number): HTMLCanvasElement {
   c.height = h;
   const x = c.getContext('2d')!;
   const lh = h * 0.62;
+  const gro = isGrocery();
   if (kind === 'simple') {
-    x.fillStyle = '#fff3f7';
+    x.fillStyle = gro ? '#f6fbe9' : '#fff3f7';
     x.fillRect(0, 0, w, h);
-    x.strokeStyle = PINK.rose;
+    x.strokeStyle = gro ? '#57b052' : PINK.rose;
     x.lineWidth = h * 0.05;
     x.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1);
-    drawBrandLogo(x, w / 2, h / 2, lh);
+    fitLogo(x, w / 2, h / 2, lh, w * 0.92);
   } else if (kind === 'box') {
     const g = x.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#ff8cc0');
-    g.addColorStop(1, '#ff5fa2');
+    g.addColorStop(0, gro ? '#6cc04e' : '#ff8cc0');
+    g.addColorStop(1, gro ? '#3a9440' : '#ff5fa2');
     x.fillStyle = g;
     x.fillRect(0, 0, w, h);
-    drawBrandLogo(x, w / 2, h / 2, lh, { light: true, color: '#ffffff' });
+    fitLogo(x, w / 2, h / 2, lh, w * 0.92, { light: true, color: gro ? '#8fd16a' : '#ffffff' });
   } else if (kind === 'neon') {
-    x.fillStyle = '#1e1020';
+    x.fillStyle = gro ? '#0f2016' : '#1e1020';
     x.fillRect(0, 0, w, h);
-    drawBrandLogo(x, w / 2, h / 2, lh, { light: true, glow: 1.2, color: '#ff4fa0' });
-    drawBrandLogo(x, w / 2, h / 2, lh, { light: true, glow: 0.6, color: '#ff4fa0' });
+    fitLogo(x, w / 2, h / 2, lh, w * 0.92, { light: true, glow: 1.2, color: gro ? '#5fe06a' : '#ff4fa0' });
+    fitLogo(x, w / 2, h / 2, lh, w * 0.92, { light: true, glow: 0.6, color: gro ? '#5fe06a' : '#ff4fa0' });
   } else if (kind === 'gold') {
     const g = x.createLinearGradient(0, 0, w, h);
     g.addColorStop(0, '#f6efe9');
@@ -93,7 +94,7 @@ function signCanvas(kind: SignId, w: number, h: number): HTMLCanvasElement {
     x.shadowColor = 'rgba(80,50,10,.45)';
     x.shadowBlur = h * 0.06;
     x.shadowOffsetY = h * 0.03;
-    drawBrandLogo(x, w / 2, h / 2, lh, { color: '#d9a85a' });
+    fitLogo(x, w / 2, h / 2, lh, w * 0.92, { color: '#d9a85a' });
     x.restore();
   } else if (kind === 'flowers') {
     x.fillStyle = '#4f7a3a';
@@ -109,7 +110,7 @@ function signCanvas(kind: SignId, w: number, h: number): HTMLCanvasElement {
     x.beginPath();
     x.roundRect(w * 0.18, h * 0.16, w * 0.64, h * 0.68, h * 0.2);
     x.fill();
-    drawBrandLogo(x, w / 2, h / 2, lh * 0.8, { glow: 0.5 });
+    fitLogo(x, w / 2, h / 2, lh * 0.8, w * 0.58, { glow: 0.5 });
   } else {
     // sem placa: chapa velha, furos de parafuso e marcas das letras antigas
     x.fillStyle = '#8a8076';
@@ -392,7 +393,7 @@ export class Store3D {
     for (const g of [this.shell, this.facade, this.signG, this.lightsG, this.floorG]) {
       for (const c of [...g.children]) {
         c.removeFromParent();
-        c.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+        disposeGroupGeo(c);
       }
     }
     this.colliders = [];
@@ -731,7 +732,7 @@ export class Store3D {
     cg.rotateX(Math.PI / 2);
     b.addW(cg, ceil, (x0 + x1) / 2, H, zEnd / 2);
     // laje acima do teto até a fachada (o prédio inteiro, x -9..9)
-    b.addW(new THREE.BoxGeometry(18.4, 0.3, -LAY.zBack + 0.2), con, 0, H + 0.15, LAY.zBack / 2);
+    b.addW(new THREE.BoxGeometry(18.4, 0.3, -LAY.zBack + 0.2), con, 0, H + 0.18, LAY.zBack / 2);
     if (!r.walls) {
       // placas do forro faltando + fios pendurados
       const hole = k.plain('ceilHole', '#141012', 1);
@@ -795,7 +796,7 @@ export class Store3D {
     const k = this.kit;
     const r = this.r;
     const b = new Builder();
-    const ext = k.surf('facadeExt' + (r.walls ? 1 : 0), r.walls ? 'plaster' : 'plasterDirty', { color: r.walls ? '#fbeef3' : '#e2dcd6', rough: 1, envK: 0.3 });
+    const ext = k.surf('facadeExt' + (r.walls ? 1 : 0), r.walls ? 'plaster' : 'plasterDirty', { color: r.walls ? (isGrocery() ? '#f3f3df' : '#fbeef3') : '#e2dcd6', rough: 1, envK: 0.3 });
     const extOld = k.surf('facadeExt0', 'plasterDirty', { color: '#e2dcd6', rough: 1, envK: 0.3 });
     const metal = k.plain('frameMetal' + (r.window ? 1 : 0), r.window ? '#2c2a30' : '#5a5650', r.window ? 0.35 : 0.8, 0.6);
     const top = 5.2;
@@ -837,13 +838,13 @@ export class Store3D {
       // GARAGEM: portão de enrolar inteiro (sobe quando abre)
       const gw = lx1 - lx0;
       b.add(rbox(gw + 0.1, 0.22, 0.24, 0.03, 1), k.plain('garageBox', r.door ? '#f4eef0' : '#8a847c', 0.5, 0.3), (lx0 + lx1) / 2, 2.72, 0.06);
-      const gm = r.door ? k.plain('garagePink', '#f7c6da', 0.5, 0.4, { envK: 0.8 }) : k.surf('shutterOld', 'shutter', { rough: 1, envK: 0.5, metal: 0.5, color: '#b8b0a6' });
+      const gm = r.door ? k.plain('garagePink', isGrocery() ? '#bfe3a6' : '#f7c6da', 0.5, 0.4, { envK: 0.8 }) : k.surf('shutterOld', 'shutter', { rough: 1, envK: 0.5, metal: 0.5, color: '#b8b0a6' });
       const gd = new THREE.Mesh(new THREE.BoxGeometry(gw, 2.6, 0.06), gm);
       uvMeters(gd.geometry);
       gd.position.set((lx0 + lx1) / 2, 1.3, 0.02);
       // frisos horizontais
       const ribs = new Builder();
-      for (let i = 0; i < 12; i++) ribs.add(new THREE.BoxGeometry(gw, 0.025, 0.03), k.plain('garageRib', r.door ? '#e8a8c4' : '#8a847c', 0.5, 0.4), 0, -1.25 + i * 0.22, 0.04);
+      for (let i = 0; i < 12; i++) ribs.add(new THREE.BoxGeometry(gw, 0.025, 0.03), k.plain('garageRib', r.door ? (isGrocery() ? '#8ecb74' : '#e8a8c4') : '#8a847c', 0.5, 0.4), 0, -1.25 + i * 0.22, 0.04);
       ribs.add(rbox(0.5, 0.06, 0.05, 0.02, 1), k.plain('chrome', '#e9e9ef', 0.12, 1, { envK: 1.4 }), 0, -1.15, 0.06);
       gd.add(ribs.build());
       this.facade.add(gd);
@@ -917,7 +918,7 @@ export class Store3D {
       stripe.height = 32;
       const sx = stripe.getContext('2d')!;
       for (let i = 0; i < nStripe; i++) {
-        sx.fillStyle = r.walls ? (i % 2 ? '#ffffff' : '#ff8cc0') : i % 2 ? '#d8d0c8' : '#b9a8a0';
+        sx.fillStyle = r.walls ? (i % 2 ? '#ffffff' : isGrocery() ? '#4fae4a' : '#ff8cc0') : i % 2 ? '#d8d0c8' : '#b9a8a0';
         sx.fillRect(i * 32, 0, 32, 32);
       }
       const am = k.canvasMat('awnStripes' + (r.walls ? 1 : 0) + ':' + nStripe, stripe, { rough: 0.85 }) as THREE.MeshStandardMaterial;
@@ -928,7 +929,7 @@ export class Store3D {
       val.height = 64;
       const vx = val.getContext('2d')!;
       for (let i = 0; i < nStripe; i++) {
-        vx.fillStyle = r.walls ? (i % 2 ? '#ffffff' : '#ff8cc0') : i % 2 ? '#d8d0c8' : '#b9a8a0';
+        vx.fillStyle = r.walls ? (i % 2 ? '#ffffff' : isGrocery() ? '#4fae4a' : '#ff8cc0') : i % 2 ? '#d8d0c8' : '#b9a8a0';
         vx.fillRect(i * 32, 0, 32, 36);
         vx.beginPath();
         vx.arc(i * 32 + 16, 34, 16, 0, Math.PI);
@@ -941,7 +942,12 @@ export class Store3D {
       vm.side = THREE.DoubleSide;
       b.add(new THREE.PlaneGeometry(aw, 0.3), vm, acx, 2.66, 1.27);
       const iron = k.plain('awnIron', '#2c2a30', 0.4, 0.7);
-      for (const x of [acx - aw / 2 + 0.2, acx, acx + aw / 2 - 0.2]) b.add(new THREE.CylinderGeometry(0.015, 0.015, 1.3, 6), iron, x, 2.95, 0.7, 1.2, 0, 0);
+      for (const x of [acx - aw / 2 + 0.06, acx + aw / 2 - 0.06]) {
+        // braço articulado por baixo da lona + barra da frente
+        b.add(new THREE.CylinderGeometry(0.014, 0.014, 1.12, 8), iron, x, 2.7, 0.7, 1.52, 0, 0);
+        b.add(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 8), iron, x, 2.95, 0.16);
+      }
+      b.add(new THREE.CylinderGeometry(0.016, 0.016, aw - 0.04, 8).rotateZ(Math.PI / 2), iron, acx, 2.78, 1.25);
     }
     if (r.walls) {
       // revestimento de mármore nos pilares + faixa (lintel) e rodapé de granito escuro
@@ -1042,7 +1048,7 @@ export class Store3D {
       x.strokeStyle = '#8a6420';
       x.lineWidth = 6;
       x.strokeRect(4, 4, 248, 88);
-      drawBrandLogo(x, 128, 48, 40);
+      fitLogo(x, 128, 48, 40, 226);
       b.add(new THREE.PlaneGeometry(0.7, 0.26), k.canvasMat('ownPlaque', c, { rough: 0.3 }), lx0 - 0.35, 1.9, 0.17);
     }
     // marquise de concreto (o prédio todo)
@@ -1140,7 +1146,7 @@ export class Store3D {
     const cx = (fx0 + fx1) / 2;
     const y = 3.95;
     const b = new Builder();
-    if (r.sign !== 'none' && r.sign !== 'simple') b.add(rbox(w + 0.1, h + 0.1, 0.18, 0.05, 2), k.plain('signBox', r.sign === 'neon' ? '#1e1020' : r.sign === 'gold' ? '#e8ddd4' : '#ffffff', 0.4), cx, y, 0.12);
+    if (r.sign !== 'none' && r.sign !== 'simple') b.add(rbox(w + 0.1, h + 0.1, 0.18, 0.05, 2), k.plain('signBox', r.sign === 'neon' ? (isGrocery() ? '#0f2016' : '#1e1020') : r.sign === 'gold' ? '#e8ddd4' : '#ffffff', 0.4), cx, y, 0.12);
     b.add(new THREE.PlaneGeometry(w, h), m, cx, y, r.sign === 'none' || r.sign === 'simple' ? 0.115 : 0.215);
     if (r.sign === 'flowers') {
       const fl = [k.plain('fl1', '#ff9ac4', 0.6), k.plain('fl2', '#ffffff', 0.6), k.plain('fl3', '#ff5fa2', 0.6)];
@@ -1317,7 +1323,7 @@ export class Store3D {
   }
 
   dispose(): void {
-    this.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    disposeGroupGeo(this.root);
     this.crackTex?.dispose();
     this.root.removeFromParent();
   }
