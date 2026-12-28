@@ -101,6 +101,7 @@ export interface FactoryOpts {
   onReload?(): void;
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
 export class Factory {
   private pele!: Pele;
   readonly e: Engine;
@@ -121,6 +122,7 @@ export class Factory {
   private tool = 0;
   private useHeld = false;
   private aim: { kind: string; rack?: Rack; l?: Loose; d?: { x: number; z: number }; w?: WallHit } | null = null;
+  private cleanLook: 'broom' | 'mop' = 'mop';
   private colliders: FpBox[] = [];
   private robots: { w: Walker; st: string; t: number; carry: Product[] }[] = [];
   private conveyor: { mesh: THREE.Group; items: { l: Loose | null; m: THREE.Object3D; k: number; ticketPay: number }[] } | null = null;
@@ -283,6 +285,7 @@ export class Factory {
       rotate() {},
       cancel() {},
       slot: (i) => {
+        if (i === this.tool) i = 0;
         if ((i === 1 || i === 2) && (e.carry || this.basket.length)) return;
         if (i === 2 && !this.pendingWall) return;
         this.tool = i;
@@ -1185,16 +1188,29 @@ export class Factory {
       this.aimUpdate();
       if (this.useHeld && this.aim?.kind === 'mop' && this.aim.w) {
         const w = this.aim.w;
-        this.pele.scrub(w.p, w.n, dt);
+        const m = e.mao;
+        this.pele.scrub(m.root.visible && m.tip.distanceToSquared(w.p) < 0.5 ? m.tip : w.p, w.n, dt);
         if (Math.random() < dt * 2.2) {
           sfx.play('mop');
+          e.mao.splash('#dff2ff', 5, w.n);
           if (this.pele.finish(w.id, w.p)) sfx.play('sparkle');
         }
       } else if (this.useHeld && this.aim?.kind === 'mop' && this.aim.d) {
         e.cleanAt(this.aim.d.x, this.aim.d.z, dt * 1.6);
-        if (Math.random() < dt * 2.2) sfx.play('mop');
+        if (Math.random() < dt * 2.2) {
+          const broom = this.cleanLook === 'broom';
+          sfx.play(broom ? 'broom' : 'mop');
+          e.mao.splash(broom ? '#8a7350' : '#cfe9f7', 6, UP);
+        }
       }
     }
+    // vassoura no pó, esfregão na poça e na parede: a certa aparece na mão
+    const am = !lock && this.aim?.kind === 'mop' ? this.aim : null;
+    if (am?.w) this.cleanLook = 'mop';
+    else if (am?.d) this.cleanLook = e.dirtAt(am.d.x, am.d.z)?.k === 'spill' ? 'mop' : 'broom';
+    e.mao.set(!lock && this.tool === 1 ? this.cleanLook : null);
+    e.toolAt = am?.w ?? (am?.d ? { p: new THREE.Vector3(am.d.x, 0.004, am.d.z), n: UP } : null);
+    e.toolUse = this.useHeld;
     e.phys.step(dt);
     this.truckUpdate(dt);
     // esteira: caixas andam até a doca e entram no caminhão

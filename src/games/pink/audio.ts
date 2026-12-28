@@ -99,6 +99,15 @@ const sounds = {
     noise(v, { kind: 'pink', dur: 0.32, vol: 0.28, f: 1200, f2: 700, q: 0.7, a: 0.05 });
     tone(v, { f: 1900, f2: 2400, dur: 0.08, vol: 0.05, type: 'sine', delay: 0.18 });
   }, 0.4, { max: 2 }),
+  // palha no piso (vai e volta) e rolo molhado na parede
+  broom: S((v) => {
+    noise(v, { kind: 'white', dur: 0.26, vol: 0.13, f: 2600, f2: 4200, q: 0.7, a: 0.06 });
+    grains(v, { n: 9, span: 0.24, dur: 0.02, vol: 0.07, f: [1800, 5200], q: 3, kind: 'white', decay: 0.8 });
+  }, 0.32, { max: 2 }),
+  roller: S((v) => {
+    noise(v, { kind: 'pink', dur: 0.6, vol: 0.2, f: 520, f2: 820, q: 1.1, a: 0.14 });
+    grains(v, { n: 14, span: 0.55, dur: 0.025, vol: 0.06, f: [700, 2200], q: 4, kind: 'pink', decay: 0.6 });
+  }, 0.7, { max: 2 }),
   sparkle: S((v) => arp(v, [88, 92, 95, 100], { step: 0.05, dur: 0.3, vol: 0.12, fm: true }), 0.6, { rev: 0.3 }),
   place: S((v) => {
     knock(v, { fs: [900, 1900], dur: 0.04, vol: 0.28, q: 9 });

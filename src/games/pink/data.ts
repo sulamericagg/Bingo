@@ -212,7 +212,6 @@ export const LIGHTS: { lvl: number; price: number; beauty: number; name: string 
   { lvl: 4, price: 1200, beauty: 9, get name() { return t('pink.light.2', 'Spots quentes'); } },
   { lvl: 11, price: 3000, beauty: 14, get name() { return t('pink.light.3', 'Pendentes de vidro'); } },
 ];
-export const FIX_WALLS = 400;
 export const FIX_WINDOW = 350;
 export const FIX_DOOR = 200;
 

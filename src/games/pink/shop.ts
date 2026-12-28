@@ -13,7 +13,7 @@ import { npcSpec } from '../../3d/paper';
 import type { FpBox } from '../../3d/fpkit';
 import type { Tier } from '../../core/quality';
 import { CAT, CATS, demand, money, PRODUCTS, PROD, seasonAt, unlocked, type CatId, type Product } from './catalog';
-import { capOf, FIX_DOOR, FIX_WALLS, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SIGNS, SLOT_W, STAFF, STAFF_NAMES, TABLET_UP, xpNeed, type FurnDef, type FurnKind, type Goal, type StaffKind } from './data';
+import { capOf, FIX_DOOR, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SIGNS, SLOT_W, STAFF, STAFF_NAMES, TABLET_UP, xpNeed, type FurnDef, type FurnKind, type Goal, type StaffKind } from './data';
 import { Engine } from './engine';
 import type { WallHit } from './pele';
 import { displayItems } from './moveis2';
@@ -132,9 +132,11 @@ export interface ShopOpts {
   /** loja em grupo (coop.ts): anfitrião = dono do save; convidado = só a vista + pedidos ao anfitrião */
   net?: ShopNet | null;
 }
+/** paredes de dentro que contam para a reforma */
+const INNER = ['L', 'R', 'B'];
 export type RenovAct = 'walls' | 'window' | 'door' | 'paint' | 'floor' | 'sign' | 'light' | 'grow' | 'own';
 const UP = new THREE.Vector3(0, 1, 0);
-type ActO = 'order' | 'renov' | 'hit' | 'sec' | 'hire' | 'fire' | 'lic' | 'tab' | 'price' | 'auto' | 'open' | 'place' | 'move' | 'mop' | 'wipe';
+type ActO = 'order' | 'renov' | 'hit' | 'sec' | 'hire' | 'fire' | 'lic' | 'tab' | 'price' | 'auto' | 'open' | 'place' | 'move' | 'mop' | 'wipe' | 'roll';
 
 export class Shop implements TabletHost {
   readonly e: Engine;
@@ -286,7 +288,9 @@ export class Shop implements TabletHost {
     this.store.apply(this.s.renov);
     e.pele = this.store.pele;
     e.pele.watch(() => e.dirt);
-    if (this.s.sk && !this.s.renov.walls) e.pele.decode(this.s.sk);
+    if (this.s.sk) e.pele.decode(this.s.sk);
+    if (this.s.pk) e.pele.decode(this.s.pk, 2);
+    this.checkWork();
     this.field.sees = (x, y, z, r) => this.salas.sees(x, y, z, r);
     e.scene.add(this.lotes.group);
     e.cull = { before: () => this.cullRooms(), after: () => this.salas.after() };
@@ -615,8 +619,8 @@ export class Shop implements TabletHost {
     const lv = this.s.lvl;
     switch (action) {
       case 'walls':
-        price = FIX_WALLS;
-        break;
+        // parede não se compra: limpa com o esfregão e pinta com o rolo
+        return false;
       case 'window':
         price = FIX_WINDOW;
         break;
@@ -624,8 +628,8 @@ export class Shop implements TabletHost {
         price = FIX_DOOR;
         break;
       case 'paint':
-        if (!r.walls || r.paint === v) return false;
-        price = 80;
+        if (r.paint === v || !PAINTS.some((p) => p.id === v)) return false;
+        price = r.walls ? 80 : 0;
         break;
       case 'floor': {
         const f = FLOORS.find((x) => x.id === v);
@@ -658,10 +662,12 @@ export class Shop implements TabletHost {
         break;
     }
     if (!this.pay(price)) return false;
-    if (action === 'walls') r.walls = true;
-    else if (action === 'window') r.window = true;
+    if (action === 'window') r.window = true;
     else if (action === 'door') r.door = true;
-    else if (action === 'paint') r.paint = v as string;
+    else if (action === 'paint') {
+      if (r.walls) r.old ??= r.paint;
+      r.paint = v as string;
+    }
     else if (action === 'floor') r.floor = v as typeof r.floor;
     else if (action === 'sign') r.sign = v as typeof r.sign;
     else if (action === 'light') r.light = v as number;
@@ -674,6 +680,7 @@ export class Shop implements TabletHost {
     sfx.play('sparkle');
     this.hud.flash();
     this.addXp(Math.round(price / 25));
+    if (action === 'paint') this.takeTool(r.walls || this.workLeft()[0] < 0.25 ? 3 : 1);
     if (action === 'grow') {
       this.closeTablet();
       this.tool = 2;
@@ -688,6 +695,94 @@ export class Shop implements TabletHost {
     }
     this.save();
     return true;
+  }
+  /* ------------------------------ reforma à mão ------------------------------ */
+  private left: [number, number] = [0, 0];
+  private leftT = 0;
+  /** parede de dentro: quanto falta limpar e pintar (0..1) */
+  workLeft(): [number, number] {
+    const r = this.s.renov;
+    if (r.walls && !r.old) return [0, 0];
+    const P = this.store.pele;
+    return [P.wallDirt(INNER), P.unpainted(INNER)];
+  }
+  /** pega a ferramenta (1 esfregão/vassoura · 3 rolo) e fecha o tablet */
+  takeTool(id: number): void {
+    this.closeTablet();
+    if (this.e.carry) return;
+    this.tool = id;
+    this.syncTool();
+    this.updateHudStatic();
+  }
+  private frontTodo = false;
+  /** tem parede para pintar? (o rolo só aparece na barra quando serve) */
+  private get toPaint(): boolean {
+    const r = this.s.renov;
+    return !r.walls || !!r.old || this.frontTodo;
+  }
+  /** a última parede ficou pronta: teto, toldo e decoração novos, festa */
+  private checkWork(): void {
+    const r = this.s.renov;
+    this.left = this.workLeft();
+    const F = this.store.front;
+    this.frontTodo = this.store.pele.frontLeft(F.x0, F.x1) > 0.05;
+    if (this.guest || (r.walls && !r.old) || this.left[1] > 0.02) return;
+    const first = !r.walls;
+    r.walls = true;
+    delete r.old;
+    this.store.waveFrom.set(this.e.fp.x, 1.4, this.e.fp.z);
+    this.store.apply(r);
+    if (!first) this.store.pele.mask.settle(2, 0, this.store.waveFrom, 2, { ids: ['N', 'K'] });
+    this.left = [0, 0];
+    sfx.play('levelup');
+    confetti(this.hud.el);
+    this.hud.flash();
+    this.addXp(first ? 40 : 10);
+    this.hud.banner('paint', first ? t('pink.work.done', 'Paredes novinhas! Você mesmo reformou!') : t('pink.work.color', 'Cor nova na loja!'), 2600);
+    this.syncTool();
+    this.updateHudStatic();
+    this.save();
+  }
+  private cleanLook: 'broom' | 'mop' = 'mop';
+  /** a ferramenta certa aparece na mão e encosta onde a mira está */
+  private syncMao(on: boolean): void {
+    const a = this.aimInfo;
+    const e = this.e;
+    const mop = on && a?.kind === 'mop';
+    if (mop && a.w) this.cleanLook = 'mop';
+    else if (mop && a.d) this.cleanLook = e.dirt.reduce((b, d) => (Math.hypot(d.x - a.d!.x, d.z - a.d!.z) < Math.hypot(b.x - a.d!.x, b.z - a.d!.z) ? d : b), e.dirt[0] ?? { x: 0, z: 0, k: 'dirt' }).k === 'spill' ? 'mop' : 'broom';
+    e.mao.set(!on ? null : this.tool === 1 ? this.cleanLook : this.tool === 3 ? 'roller' : null, this.tool === 3 ? (PAINTS.find((p) => p.id === this.s.renov.paint)?.c ?? '#ffffff') : undefined);
+    const roll = on && a?.kind === 'roll';
+    e.toolAt = (mop || roll) && a.w ? a.w : mop && a.d ? { p: new THREE.Vector3(a.d.x, 0.004, a.d.z), n: UP } : null;
+    e.toolUse = this.useHeld;
+  }
+  /** onde a cabeça da ferramenta está mesmo encostando */
+  private tipOn(w: WallHit): THREE.Vector3 {
+    const m = this.e.mao;
+    return m.root.visible && m.tip.distanceToSquared(w.p) < 0.5 ? m.tip : w.p;
+  }
+  private rollT = 0;
+  /** passa o rolo na parede */
+  private rollWall(w: WallHit, dt: number): void {
+    const P = this.store.pele;
+    const p = this.tipOn(w);
+    P.roll(p, w.n, dt);
+    this.mopT += dt;
+    this.rollT += dt;
+    if (this.rollT > 0.71) {
+      this.rollT = 0;
+      sfx.play('roller');
+      this.e.mao.splash(PAINTS.find((q) => q.id === this.s.renov.paint)?.c ?? '#ffffff', 4, w.n);
+    }
+    if (this.mopT > 0.3) {
+      this.mopT = 0;
+      if (this.guest) this.rolls.push([r2(p.x), r2(p.y), r2(p.z)]);
+      if (P.finishPaint(w.id, w.p)) {
+        sfx.play('sparkle');
+        this.addXp(8);
+        this.hud.flash();
+      }
+    }
   }
   hire(k: StaffKind): boolean {
     const d = STAFF[k];
@@ -826,7 +921,7 @@ export class Shop implements TabletHost {
     if (this.tablet || this.build) return;
     this.ck?.cancel();
     sfx.play('click');
-    this.tablet = new Tablet(this.o.root, this, tab ?? (this.s.tut <= 2 && !this.s.renov.walls ? 'renov' : this.s.tut === 2 ? 'furn' : 'shop'));
+    this.tablet = new Tablet(this.o.root, this, tab ?? (this.s.tut <= 2 ? 'furn' : 'shop'));
     if (this.s.tut === 1) this.setTut(2);
   }
   closeTablet(): void {
@@ -1108,10 +1203,18 @@ export class Shop implements TabletHost {
   }
 
   /* =============================== ações do jogador =============================== */
-  private selTool(i: number): void {
-    if (i === this.tool) return;
+  /** o que cada quadradinho da barra é (0 mãos · 1 limpar · 2 marreta · 3 rolo) */
+  private hotIds: number[] = [0, 1];
+  private selTool(slot: number): void {
+    let i = this.hotIds[slot];
+    if (i === undefined) return;
+    if (i === this.tool) {
+      // tocar de novo guarda a ferramenta
+      if (!i) return;
+      i = 0;
+    }
     if (i === 2 && !pendingWall(this.s.renov)) return;
-    if (i === 1 && this.e.carry) {
+    if (i && this.e.carry) {
       this.hud.banner('drop', t('pink.handsFull', 'Solte o que está carregando primeiro'), 1500);
       return;
     }
@@ -1123,6 +1226,7 @@ export class Shop implements TabletHost {
   /** marreta na mão (1ª pessoa) quando a ferramenta 2 está escolhida */
   private syncTool(): void {
     if (this.tool === 2 && !pendingWall(this.s.renov)) this.tool = 0;
+    if (this.tool === 3 && !this.toPaint) this.tool = 0;
     if (this.tool === 2) {
       if (!this.hammer) {
         const k = this.e.kit;
@@ -1651,6 +1755,20 @@ export class Shop implements TabletHost {
         hicon = 'hammer';
         use = ['hammer', t('pink.u.smash', 'Quebrar'), false];
       }
+    } else if (this.tool === 3 && !c) {
+      const h = this.store.pele.aimPaint(ray);
+      if (h?.dirty) {
+        hint = t('pink.h.cleanFirst', 'Limpe a parede antes');
+        hicon = 'mop';
+        use = ['paint', t('pink.u.paint', 'Pintar'), false];
+      } else {
+        if (h) {
+          info = { kind: 'roll', w: h.w };
+          hint = this.left[1] > 0 ? `${Math.round((1 - this.left[1]) * 100)}%` : t('pink.u.paint', 'Pintar');
+          hicon = 'paint';
+        }
+        use = ['paint', t('pink.u.paint', 'Pintar'), !!h];
+      }
     } else if (this.tool === 1 && !c) {
       const h = e.floorHit(3);
       const d = h ? e.dirtAt(h.x, h.z) ?? this.nearDirt(h.x, h.z) : null;
@@ -1663,7 +1781,7 @@ export class Shop implements TabletHost {
         const w = this.store.pele.aim(ray);
         if (w) {
           info = { kind: 'mop', w };
-          hint = t('pink.h.clean', 'Segure para limpar');
+          hint = this.left[0] > 0.02 && this.left[0] < 0.97 ? `${Math.round((1 - this.left[0]) * 100)}%` : t('pink.h.clean', 'Segure para limpar');
           hicon = 'mop';
         }
         use = ['mop', t('pink.u.clean', 'Limpar'), !!w];
@@ -3097,13 +3215,14 @@ export class Shop implements TabletHost {
   /** passa o pano na parede: limpa onde a mão passou, escorre e seca (pele.ts) */
   private scrubWall(w: WallHit, dt: number): void {
     const P = this.store.pele;
-    P.scrub(w.p, w.n, dt);
+    const at = this.tipOn(w);
+    P.scrub(at, w.n, dt);
     this.mopT += dt;
     if (this.mopT > 0.45) {
       this.mopT = 0;
       sfx.play('mop');
-      this.e.fpc.kick(0.18);
-      if (this.guest) this.wipes.push([r2(w.p.x), r2(w.p.y), r2(w.p.z)]);
+      this.e.mao.splash('#dff2ff', 5, w.n);
+      if (this.guest) this.wipes.push([r2(at.x), r2(at.y), r2(at.z)]);
       if (P.finish(w.id, w.p)) {
         sfx.play('sparkle');
         this.addXp(8);
@@ -3112,15 +3231,17 @@ export class Shop implements TabletHost {
     }
   }
   private wipes: [number, number, number][] = [];
+  private rolls: [number, number, number][] = [];
   private lastSk = -1;
   private lateSk = '';
+  private latePk = '';
 
   /* =============================== pontuações =============================== */
   private computeScores(): void {
     const s = this.s;
     const r = s.renov;
     let b = 8;
-    b += r.walls ? 18 : 9 * (1 - this.store.pele.wallDirt(['L', 'R', 'B']));
+    b += r.walls ? 18 : 9 * (1 - this.left[0]) + 7 * (1 - this.left[1]);
     b += r.window ? 8 : 0;
     b += r.door ? 4 : 0;
     b += FLOORS.find((f) => f.id === r.floor)?.beauty ?? 0;
@@ -3164,8 +3285,16 @@ export class Shop implements TabletHost {
     const c = this.e.carry;
     const slot0 = c ? { icon: c.data.bag ? (c.data.bag === 'cash' ? 'safe' : 'coin') : c.kind === 'trash' ? 'trash' : c.data.open ? 'boxOpen' : 'box', n: c.kind === 'box' ? ((c.data.n as number) ?? 0) : undefined, label: t('pink.hand', 'Mãos') } : { icon: 'hand', label: t('pink.hand', 'Mãos') };
     const hot = [slot0, { icon: 'mop', label: t('pink.mop', 'Esfregão') }];
-    if (pendingWall(s.renov)) hot.push({ icon: 'hammer', label: t('pink.hammer', 'Marreta') });
-    this.hud.hot(hot, this.tool);
+    this.hotIds = [0, 1];
+    if (this.toPaint) {
+      hot.push({ icon: 'paint', label: t('pink.roller', 'Rolo de tinta') });
+      this.hotIds.push(3);
+    }
+    if (pendingWall(s.renov)) {
+      hot.push({ icon: 'hammer', label: t('pink.hammer', 'Marreta') });
+      this.hotIds.push(2);
+    }
+    this.hud.hot(hot, this.hotIds.indexOf(this.tool));
     this.hud.carrying(!!c);
   }
 
@@ -3183,14 +3312,24 @@ export class Shop implements TabletHost {
       if (Math.random() < risk) e.trip();
     } else if (e.running && wet && e.fp.speedK > 0.7 && Math.random() < dt * 0.8) e.trip();
     // tutorial: entrou
-    if (this.s.tut === 0 && e.fp.z < -1) this.setTut(1);
+    if (this.s.tut === 0 && e.fp.z < -1) {
+      this.setTut(1);
+      // entrou na loja caindo aos pedaços: já com o esfregão na mão
+      if (!this.s.renov.walls && !e.carry && this.tool === 0) this.takeTool(1);
+    }
+    this.leftT -= dt;
+    if (this.leftT <= 0) {
+      this.leftT = 0.6;
+      this.checkWork();
+    }
     // ações contínuas (segurar)
     if (this.build) this.updateBuild();
     else if (!lock) {
       this.aimUpdate();
       if (this.useHeld) {
         const a = this.aimInfo;
-        if (a?.kind === 'mop' && a.w) this.scrubWall(a.w, dt);
+        if (a?.kind === 'roll' && a.w) this.rollWall(a.w, dt);
+        else if (a?.kind === 'mop' && a.w) this.scrubWall(a.w, dt);
         else if (a?.kind === 'mop' && a.d) {
           this.mopT += dt;
           e.cleanAt(a.d.x, a.d.z, dt * 1.6);
@@ -3202,8 +3341,10 @@ export class Shop implements TabletHost {
           }
           if (this.mopT > 0.45) {
             this.mopT = 0;
-            sfx.play('mop');
-            e.fpc.kick(0.25);
+            const broom = this.cleanLook === 'broom';
+            sfx.play(broom ? 'broom' : 'mop');
+            e.mao.splash(broom ? '#8a7350' : '#cfe9f7', broom ? 7 : 4, UP);
+            if (broom) this.puff(e.mao.tip.x, 0.06, e.mao.tip.z, '#cdbb9a', 2, 0.12);
           }
           if (!e.dirtAt(a.d.x, a.d.z) && !this.nearDirt(a.d.x, a.d.z)) {
             sfx.play('sparkle');
@@ -3220,6 +3361,7 @@ export class Shop implements TabletHost {
         }
       }
     }
+    this.syncMao(!lock && !this.build);
     if (this.smashCd > 0) this.smashCd -= dt;
     if (this.dishT > 0) this.dishT -= dt;
     // produtos voando para a prateleira
@@ -3500,6 +3642,12 @@ export class Shop implements TabletHost {
         if (Number.isFinite(x + z + am)) this.e.cleanAt(x, z, Math.min(2, Math.max(0, am)));
         break;
       }
+      case 'roll':
+        for (let i = 0; i + 2 < a.length && i < 24; i += 3) {
+          const p = new THREE.Vector3(num(a[i]), num(a[i + 1]), num(a[i + 2]));
+          if (Number.isFinite(p.x + p.y + p.z)) this.store.pele.roll(p, null, 0.4);
+        }
+        break;
       case 'wipe':
         for (let i = 0; i + 2 < a.length && i < 24; i += 3) {
           const p = new THREE.Vector3(num(a[i]), num(a[i + 1]), num(a[i + 2]));
@@ -3530,10 +3678,12 @@ export class Shop implements TabletHost {
     if (['prep', 'open', 'closing', 'summary'].includes(ph) && ph !== this.phase) this.guestPhase(ph, num(ev.cn, 5));
     if (Array.isArray(ev.w)) this.ghosts?.sync(ev.w as GhostRow[]);
     if (typeof ev.sk === 'string' && ev.sk.length < 12000) this.lateSk = ev.sk;
+    if (typeof ev.pk === 'string' && ev.pk.length < 12000) this.latePk = ev.pk;
     // esfregando agora: não desfaz o que acabei de limpar; aplica assim que eu soltar
-    if (this.lateSk && !(this.aimInfo?.kind === 'mop' && this.useHeld)) {
-      this.store.pele.decode(this.lateSk);
-      this.lateSk = '';
+    if ((this.lateSk || this.latePk) && !((this.aimInfo?.kind === 'mop' || this.aimInfo?.kind === 'roll') && this.useHeld)) {
+      if (this.lateSk) this.store.pele.decode(this.lateSk);
+      if (this.latePk) this.store.pele.decode(this.latePk, 2);
+      this.lateSk = this.latePk = '';
     }
     if (Array.isArray(ev.dt)) this.e.syncDirt(ev.dt as [number, number, number, number][]);
     this.updateHudStatic(s.money > before + 0.5);
@@ -3652,6 +3802,9 @@ export class Shop implements TabletHost {
       } else if (this.wipes.length && T.st >= 0.25) {
         T.st = 0;
         net.send({ t: 'act', o: 'wipe', a: this.wipes.splice(0, 8).flat() });
+      } else if (this.rolls.length && T.st >= 0.25) {
+        T.st = 0;
+        net.send({ t: 'act', o: 'roll', a: this.rolls.splice(0, 8).flat() });
       }
       return;
     }
@@ -3671,9 +3824,10 @@ export class Shop implements TabletHost {
       if (T.dirt >= 1) {
         T.dirt = 0;
         const sk = this.store.pele.wallRev;
-        if (sk !== this.lastSk && !s.renov.walls) {
+        if (sk !== this.lastSk && this.toPaint) {
           this.lastSk = sk;
           msg.sk = this.store.pele.encode(0.5);
+          msg.pk = this.store.pele.encode(0.5, 2);
         }
         msg.dt = e.dirt.slice(0, 80).map((d) => [r2(d.x), r2(d.z), r2(d.a), DIRT_K.indexOf(d.k)]);
       }
@@ -3724,7 +3878,8 @@ export class Shop implements TabletHost {
     for (const l of this.e.phys.items) if (l.data.bag) s.bags.push({ k: l.data.bag as 'cash' | 'change', v: l.data.v as number, x: l.body.position.x, z: l.body.position.z });
     if (c?.data.bag) s.bags.push({ k: c.data.bag as 'cash' | 'change', v: c.data.v as number, x: this.e.fp.x, z: this.e.fp.z });
     if (c?.kind === 'trash') s.trash.push({ x: this.e.fp.x, z: this.e.fp.z });
-    s.sk = s.renov.walls ? undefined : this.store.pele.encode();
+    s.sk = this.toPaint ? this.store.pele.encode() : undefined;
+    s.pk = this.toPaint ? this.store.pele.encode(0.35, 2) : undefined;
     s.dirt = this.e.dirt.map((d) => ({ x: d.x, z: d.z, a: d.a, k: d.k }));
     // pedidos ainda não entregues viram caixas na próxima vez
     const [bx, bz] = this.backSpot();

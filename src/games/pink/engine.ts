@@ -4,6 +4,7 @@
  *  de 3 modos (CamView) e o Bloop de papel, mira, carregar/soltar/tropeçar com física,
  *  sujeira no chão (manchas, poças, cacos) e esfregão.
  * ============================================================ */
+import { MaoFerramenta, type ToolTarget } from './ferramentas';
 import * as THREE from 'three';
 import { AabbCollider, FpAim, FpCamera, FpController, fpTuning, HeldItem, type FpBox } from '../../3d/fpkit';
 import { CamView } from '../../3d/camview';
@@ -169,6 +170,9 @@ export class Engine {
       this.reattachCarry();
     };
     this.camera.add(this.heldPivot);
+    this.mao = new MaoFerramenta(this.kit);
+    this.camera.add(this.mao.root);
+    this.scene.add(this.mao.drops);
     this.input = new FpsControls(root, { joystick: { zoneTop: 0.2, zoneWidth: 0.42 }, look: { mouse: true } });
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(root);
@@ -524,6 +528,10 @@ export class Engine {
       this.scene.add(m);
     }
   }
+  /** vassoura, esfregão e rolo: a cabeça toca `toolAt`; `toolUse` = botão segurado */
+  mao!: MaoFerramenta;
+  toolAt: ToolTarget | null = null;
+  toolUse = false;
   /* ferramenta na mão (marreta, borrifador...) quando as mãos estão livres */
   private tool: HeldItem | null = null;
   private toolObj: THREE.Object3D | null = null;
@@ -541,6 +549,7 @@ export class Engine {
     this.tool?.swing('swing', 0.34);
   }
   private updateCarry(dt: number): void {
+    this.mao.update(dt, this.camera, this.fp.speedK, this.toolAt, this.toolUse, this.fpc.lookDX, this.fpc.lookDY, !this.carryMesh && this.camv.mode === 'fp');
     if (this.tool && this.toolObj) {
       this.toolObj.visible = !this.carryMesh && this.camv.mode === 'fp';
       this.tool.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);

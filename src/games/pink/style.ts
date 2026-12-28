@@ -83,6 +83,7 @@ const CSS = `
 .pk-rot{right:calc(var(--sr) + 34px + 88px*var(--s,1));bottom:calc(var(--sb) + 44px + 60px*var(--s,1))}
 .pk-cancel{right:calc(var(--sr) + 28px + 88px*var(--s,1));bottom:calc(var(--sb) + 24px)}
 .pk-hud [hidden]{display:none!important}
+.pk-work{display:block;height:9px;margin-top:5px;border-radius:6px;background:rgba(0,0,0,.12);overflow:hidden}.pk-work i{display:block;height:100%;border-radius:6px;background:linear-gradient(#7fdc6a,#2fa35a)}
 /* EM PÉ: a barra de itens fica embaixo, sozinha; os botões sobem uma fileira */
 @media (max-aspect-ratio:3/4){
 .pk-use{bottom:calc(var(--sb) + 150px)}

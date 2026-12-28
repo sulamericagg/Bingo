@@ -52,6 +52,8 @@ export interface ShopSave {
   auto: boolean;
   /** paredes lavadas à mão antes da reforma (máscara compactada, ver pele.ts) */
   sk?: string;
+  /** onde ainda falta pintar */
+  pk?: string;
   tut: number;
   bestCombo: number;
   totalCust: number;

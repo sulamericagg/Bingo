@@ -7,7 +7,7 @@ import { fmt, t } from '../../i18n';
 import { sfx } from '../../audio';
 import { brandCanvas, brandSite } from './brand';
 import { CAT, CATS, demand, money, PRODUCTS, PROD, seasonAt, SEASONS, unlocked, YEAR, type CatId, type Product } from './catalog';
-import { GROCERY_FURN, FIX_DOOR, FIX_WALLS, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SHOP_FURN, SIGNS, STAFF, TABLET_UP, type FurnKind, type StaffKind } from './data';
+import { GROCERY_FURN, FIX_DOOR, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SHOP_FURN, SIGNS, STAFF, TABLET_UP, type FurnKind, type StaffKind } from './data';
 import { ic } from './icons';
 import type { ShopSave } from './save';
 import { BUILDING_LVL, BUILDING_PRICE, nextStage, ownedStage, pendingWall, rentOf, salesArea, stagePrice } from './grow';
@@ -26,6 +26,9 @@ export interface TabletHost {
   /** banco: quanto empresta agora (0 = não precisa) */
   loanOffer(): number;
   borrow(): boolean;
+  /** paredes: quanto falta limpar e pintar (0..1) */
+  workLeft(): [number, number];
+  takeTool(id: number): void;
   renov(action: RenovAct, v?: string | number): boolean;
   hire(k: StaffKind): boolean;
   fire(i: number): void;
@@ -230,12 +233,15 @@ export class Tablet {
         const fix = (id: string, icon: string, name: string, price: number, done: boolean) =>
           `<div class="pk-line">${ic(icon, 30)}<span class="grow">${esc(name)}</span>${done ? ic('check', 26) : `<button class="pk-b g" data-r="${id}" ${s.money >= price ? '' : 'disabled'}>${ic('coin', 18)}${esc(money(price))}</button>`}</div>`;
         html += `<div class="pk-sec">${ic('wall', 22)}${esc(t('pink.t.fix', 'Consertos'))}</div>`;
-        html += fix('walls', 'wall', t('pink.r.walls', 'Consertar paredes, teto e toldo'), FIX_WALLS, r.walls);
+        const wk = this.h.workLeft();
+        const bar = (icon: string, name: string, left: number, tool: number) =>
+          `<div class="pk-line">${ic(icon, 30)}<span class="grow">${esc(name)}<i class="pk-work"><i style="width:${Math.round((1 - left) * 100)}%"></i></i></span>${left < 0.02 ? ic('check', 26) : `<button class="pk-b g" data-tool="${tool}">${ic(icon, 20)}</button>`}</div>`;
+        html += bar('mop', t('pink.r.clean', 'Limpar as paredes'), wk[0], 1) + bar('paint', t('pink.r.paint', 'Pintar as paredes'), wk[1], 3);
         html += fix('window', 'window', t('pink.r.window', 'Vitrines novas'), FIX_WINDOW, r.window);
         html += fix('door', 'door', t('pink.r.door', 'Porta de vidro automática'), FIX_DOOR, r.door);
-        html += `<div class="pk-sec">${ic('paint', 22)}${esc(t('pink.t.paint', 'Cor das paredes'))} ${r.walls ? '' : `<small>(${esc(t('pink.r.needWalls', 'conserte as paredes antes'))})</small>`}</div>
-          <div class="pk-sw">${PAINTS.map((p) => `<button data-paint="${p.id}" class="${r.paint === p.id && r.walls ? 'on' : ''}" style="background:${p.c}" aria-label="${esc(p.name)}" ${r.walls ? '' : 'disabled'}></button>`).join('')}</div>
-          <div style="font-size:12px;font-weight:700;color:var(--k7a5a6a)">${ic('coin', 14)} ${esc(money(80))}</div>`;
+        html += `<div class="pk-sec">${ic('paint', 22)}${esc(t('pink.t.paint', 'Cor das paredes'))}</div>
+          <div class="pk-sw">${PAINTS.map((p) => `<button data-paint="${p.id}" class="${r.paint === p.id ? 'on' : ''}" style="background:${p.c}" aria-label="${esc(p.name)}"></button>`).join('')}</div>
+          <div style="font-size:12px;font-weight:700;color:var(--k7a5a6a)">${ic('coin', 14)} ${esc(r.walls ? money(80) : t('pink.t.free', 'grátis'))}</div>`;
         html += `<div class="pk-sec">${ic('floor', 22)}${esc(t('pink.t.floor', 'Piso'))}</div>`;
         for (const f of FLOORS.filter((x) => x.id !== 'broken')) html += this.opt('floor', f.id, 'floor', f.name, f.price, f.lvl, r.floor === f.id, f.beauty);
         html += `<div class="pk-sec">${ic('sign', 22)}${esc(t('pink.t.sign', 'Placa da fachada'))}</div>`;
@@ -440,6 +446,7 @@ export class Tablet {
       this.refresh();
       this.nav();
     });
+    on('[data-tool]', (e) => h.takeTool(+e.dataset.tool!));
     on('[data-a=loan]', () => h.borrow() && this.refresh());
     on('[data-a=order]', () => {
       if (h.order(this.cart)) {
