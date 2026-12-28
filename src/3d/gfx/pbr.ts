@@ -279,7 +279,8 @@ const SPEC: Record<PbrKind, { bump: number; gen: Gen }> = {
       const n = fbm2(u * 4, v * 4, 4, 4, 92);
       worley2(u * 5, v * 5, 5, 93, w3);
       const crack = sstep(0.035, 0.0, w3[1] - w3[0]) * sstep(0.45, 0.65, n);
-      const l = 0.13 + stone * (0.06 + tone * 0.16) + (n - 0.5) * 0.06 - crack * 0.1;
+      // cinza-escuro com brita visível (preto puro some na sombra e não lê como asfalto)
+      const l = 0.26 + stone * (0.05 + tone * 0.22) + (n - 0.5) * 0.1 - crack * 0.16;
       rgb(o, l, l, l * 1.04);
       o.h = stone * 0.5 + n * 0.2 - crack * 0.8;
       o.ro = 0.9 - stone * 0.12;

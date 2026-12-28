@@ -4262,6 +4262,8 @@ export default {
   "gfx.autoNow": "Auto ({tier})",
   "gfx.battery": "Akku sparen",
   "gfx.batteryHint": "Begrenzt auf 30 Bilder pro Sekunde",
+  "gfx.motionBlur": "Bewegungsunschärfe",
+  "gfx.motionBlurHint": "Nur auf Stufe Hoch. Ausschalten, wenn dir schwindelig wird",
   "gfx.recommended": "Empfohlen: {tier}",
   "gfx.retest": "Mein Gerät erneut testen",
   "gfx.thisDevice": "Dieses Gerät",

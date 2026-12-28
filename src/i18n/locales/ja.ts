@@ -4262,6 +4262,8 @@ export default {
   "gfx.autoNow": "自動（{tier}）",
   "gfx.battery": "バッテリー節約",
   "gfx.batteryHint": "1秒30フレームに制限",
+  "gfx.motionBlur": "モーションブラー",
+  "gfx.motionBlurHint": "「高」のみ。目が回るときはオフにしてね",
   "gfx.recommended": "おすすめ：{tier}",
   "gfx.retest": "もう一度端末をテスト",
   "gfx.thisDevice": "この端末",

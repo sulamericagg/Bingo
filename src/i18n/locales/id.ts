@@ -4262,6 +4262,8 @@ export default {
   "gfx.autoNow": "Otomatis ({tier})",
   "gfx.battery": "Hemat baterai",
   "gfx.batteryHint": "Batasi 30 bingkai per detik",
+  "gfx.motionBlur": "Blur gerakan",
+  "gfx.motionBlurHint": "Hanya di tingkat Tinggi. Matikan jika bikin pusing",
   "gfx.recommended": "Disarankan: {tier}",
   "gfx.retest": "Uji perangkatku lagi",
   "gfx.thisDevice": "Perangkat ini",

@@ -4262,6 +4262,8 @@ export default {
   "gfx.autoNow": "자동 ({tier})",
   "gfx.battery": "배터리 절약",
   "gfx.batteryHint": "초당 30프레임으로 제한",
+  "gfx.motionBlur": "모션 블러",
+  "gfx.motionBlurHint": "높음 단계에서만. 어지러우면 꺼 주세요",
   "gfx.recommended": "추천: {tier}",
   "gfx.retest": "내 기기 다시 테스트",
   "gfx.thisDevice": "이 기기",

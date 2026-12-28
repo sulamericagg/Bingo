@@ -4262,6 +4262,8 @@ export default {
   "gfx.autoNow": "Авто ({tier})",
   "gfx.battery": "Экономия батареи",
   "gfx.batteryHint": "Не больше 30 кадров в секунду",
+  "gfx.motionBlur": "Размытие в движении",
+  "gfx.motionBlurHint": "Только на высоком уровне. Выключи, если кружится голова",
   "gfx.recommended": "Рекомендуем: {tier}",
   "gfx.retest": "Проверить устройство ещё раз",
   "gfx.thisDevice": "Это устройство",

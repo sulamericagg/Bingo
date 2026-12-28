@@ -180,8 +180,13 @@ void main(){
     far = max(far, smoothstep(MAXD * 0.6, MAXD, dist));
     vec3 skyC = skyLut(d) * (1.0 - T);
     col = mix(col, skyC, clamp(far, 0.0, 1.0));
+    // e bem longe ela some de verdade (fica o céu limpo): sem isto a soma de nuvens miúdas no
+    // horizonte virava uma faixa cinza larga entre as nuvens e o mar
+    float gone = smoothstep(0.5, 0.97, far);
+    col *= 1.0 - gone; T = mix(T, 1.0, gone);
     // some suave na linha do horizonte
-    float hz = smoothstep(-0.01, 0.05, d.y + (o.y > H0 ? 1.0 : 0.0));
+    // (largo: vistas de lado, rente ao horizonte, as nuvens se empilham numa faixa cinza)
+    float hz = smoothstep(0.0, 0.12, d.y + (o.y > H0 ? 1.0 : 0.0));
     col *= hz; T = mix(1.0, T, hz);
   }
   vec4 cur = vec4(col * uEncode, T);
@@ -369,7 +374,7 @@ export class Clouds {
     const e = camera.matrixWorld.elements;
     (u.uCamKm.value as THREE.Vector3).set(e[12] * this.worldScale, Math.max(0, e[13] * this.worldScale + this.altitudeKm), e[14] * this.worldScale);
     u.uFrame.value = this.frame++ % 64;
-    u.uBlend.value = this.reset ? 1 : this.q.tier >= 3 ? 0.14 : 0.18;
+    u.uBlend.value = this.reset ? 1 : this.q.tier >= 3 ? 0.12 : 0.1;
     const dst = this.rt[this.cur];
     const src = this.rt[1 - this.cur];
     u.uHistory.value = src.texture;

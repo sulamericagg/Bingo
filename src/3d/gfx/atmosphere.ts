@@ -213,9 +213,11 @@ export class Atmosphere {
         const dayK = (1 - lowSun) * this.deepen;
         const hz = (1 - v) * (1 - v) * dayK;
         const l2 = r * 0.2126 + gg * 0.7152 + b * 0.0722;
-        r += (l2 * 0.6 - r) * 0.5 * hz;
-        gg += (l2 * 0.86 - gg) * 0.5 * hz;
-        b += (l2 * 1.22 - b) * 0.5 * hz;
+        const hk = 0.85 * hz;
+        const hl = l2 * (1 - 0.14 * hz);
+        r += (hl * 0.56 - r) * hk;
+        gg += (hl * 0.85 - gg) * hk;
+        b += (hl * 1.26 - b) * hk;
         const zk = 1 - 0.3 * v * dayK;
         r *= zk * (1 - 0.12 * v * dayK);
         gg *= zk;

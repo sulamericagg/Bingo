@@ -168,7 +168,9 @@ vec4 flatClouds(vec3 d, vec3 skyC, float sd){
   if (dens < 0.002) return vec4(0.0, 0.0, 0.0, 1.0);
   // sombra própria: uma amostra em direção ao sol
   vec2 su = uSunDir.xz / (max(uSunDir.y, 0.0) + 0.07);
-  vec2 ld = su - cu; ld /= max(length(ld), 1e-3);
+  // perto do ponto onde o sol fura a camada a direção gira 360° em poucos pixels (ponto de aperto):
+  // ali o deslocamento encolhe até zero em vez de ser normalizado
+  vec2 ld = su - cu; ld /= max(length(ld), 1.6);
   float n2 = texture2D(uNoise, p + ld * 0.022).r;
   float shade = clamp(0.62 + (n - n2) * 3.2, 0.0, 1.0);
   float thick = smoothstep(th, th + 0.5, n);
@@ -221,7 +223,10 @@ void main(){
   vec4 cl = flatClouds(d, col, sd);
   col = (col + extra * cl.a * cl.a) * cl.a + cl.rgb;
   #elif CLOUDS == 2
-  vec4 cl = texture2D(uCloudRT, gl_FragCoord.xy * uInvRes);
+  // 4 amostras em volta (o alvo das nuvens é de baixa resolução): some o granulado do jitter
+  vec2 cuv = gl_FragCoord.xy * uInvRes;
+  vec2 co = uInvRes * 1.6;
+  vec4 cl = 0.25 * (texture2D(uCloudRT, cuv + vec2(co.x, co.y * 0.4)) + texture2D(uCloudRT, cuv + vec2(-co.x * 0.4, co.y)) + texture2D(uCloudRT, cuv - vec2(co.x, co.y * 0.4)) + texture2D(uCloudRT, cuv + vec2(co.x * 0.4, -co.y)));
   cl.rgb = cl.rgb * uCloudGain + vec3(0.75, 0.8, 1.0) * uFlash * (1.0 - cl.a) * 0.8;
   col = (col + extra * cl.a * cl.a) * cl.a + cl.rgb;
   #else

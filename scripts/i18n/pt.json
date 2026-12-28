@@ -4772,6 +4772,8 @@
   "gfx.autoNow": "Auto ({tier})",
   "gfx.battery": "Economia de bateria",
   "gfx.batteryHint": "Limita a 30 quadros por segundo",
+  "gfx.motionBlur": "Desfoque de movimento",
+  "gfx.motionBlurHint": "Só no nível Alto. Desligue se der enjoo",
   "gfx.recommended": "Recomendado: {tier}",
   "gfx.retest": "Testar meu aparelho de novo",
   "gfx.thisDevice": "Este aparelho",

@@ -274,9 +274,21 @@ void main(){
   if (a < 0.004) discard;
   // tom e sRGB na cor "reta"; só depois multiplica pela opacidade (senão a borda translúcida estoura no caminho sem pós)
   gl_FragColor = vec4(vCol.rgb * tx.rgb, 1.0);
+  #ifdef TONE_MAPPING
+  // direto na tela (sem pós): a cor HDR do fogo estouraria canal a canal e viraria amarelo-esverdeado;
+  // comprime o brilho mantendo o matiz antes do tom
+  float gfxM = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
+  // (o ACES também dessatura laranja forte: o expoente devolve a saturação)
+  if (gfxM > 1.0) gl_FragColor.rgb = pow(gl_FragColor.rgb / gfxM, vec3(1.0 + 0.75 * min(gfxM - 1.0, 1.0))) * (1.0 + 0.3 * log(gfxM));
+  // e a soma de várias chamas acontece em espaço de tela (satura rápido para amarelo-claro):
+  // aqui as partículas aditivas cobrem mais do que somam
+  float gfxAdd = vAdd * 0.3;
+  #else
+  float gfxAdd = vAdd;
+  #endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vAdd));
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - gfxAdd));
 }`;
 
 const POOL_VS = /* glsl */ `
@@ -426,6 +438,7 @@ export class GpuParticles {
   }
   /** 0..1 fração das contagens pedidas (orçamento do nível) */
   budget: number;
+  private sizeK = 1;
   /** vento do pool (m/s) */
   readonly wind = new THREE.Vector3();
   /** luz ambiente+sol (linear) que tinge as partículas "iluminadas" */
@@ -461,6 +474,8 @@ export class GpuParticles {
   ) {
     this.max = o.max ?? q.particles;
     this.budget = [0.4, 0.65, 0.85, 1][q.tier];
+    // menos partículas nos níveis baixos → cada uma um pouco maior (o efeito mantém o volume)
+    this.sizeK = [1.4, 1.2, 1.06, 1][q.tier];
     this.soft = o.soft ?? null;
     this.softness = o.softness ?? 0.6;
     this.object.name = 'gfx-particles';
@@ -584,7 +599,7 @@ export class GpuParticles {
       a[b + 5] = (dy / l) * sp + (o.vel?.y ?? 0);
       a[b + 6] = (dz / l) * sp + (o.vel?.z ?? 0);
       a[b + 7] = (d.life[0] + (d.life[1] - d.life[0]) * r()) * lK;
-      a[b + 8] = (d.size[0] + (d.size[1] - d.size[0]) * r()) * zK;
+      a[b + 8] = (d.size[0] + (d.size[1] - d.size[0]) * r()) * zK * this.sizeK;
       a[b + 9] = d.grow;
       a[b + 10] = d.gravity;
       a[b + 11] = d.drag;

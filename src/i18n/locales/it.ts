@@ -4262,6 +4262,8 @@ export default {
   "gfx.autoNow": "Auto ({tier})",
   "gfx.battery": "Risparmio batteria",
   "gfx.batteryHint": "Limita a 30 fotogrammi al secondo",
+  "gfx.motionBlur": "Sfocatura di movimento",
+  "gfx.motionBlurHint": "Solo a livello Alto. Disattivala se ti gira la testa",
   "gfx.recommended": "Consigliato: {tier}",
   "gfx.retest": "Testa di nuovo il mio dispositivo",
   "gfx.thisDevice": "Questo dispositivo",
