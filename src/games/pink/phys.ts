@@ -20,6 +20,8 @@ export interface Loose {
   life?: number;
   /** maior impacto recente (m/s) */
   hit: number;
+  /** amassado de coisa mole (mola) */
+  soft?: { x: number; v: number };
 }
 
 let NEXT = 1;
@@ -60,13 +62,14 @@ export class Phys {
     if (i >= 0) this.statics.splice(i, 1);
   }
   /** objeto solto com caixa de colisão */
-  add(kind: LooseKind, mesh: THREE.Object3D, he: THREE.Vector3, pos: THREE.Vector3, o: { mass?: number; vel?: THREE.Vector3; spin?: number; data?: Record<string, unknown>; ry?: number; life?: number } = {}): Loose {
-    const b = new CANNON.Body({ mass: o.mass ?? 1, material: this.matD, shape: new CANNON.Box(new CANNON.Vec3(he.x, he.y, he.z)), linearDamping: 0.08, angularDamping: 0.25, allowSleep: true, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6 });
+  add(kind: LooseKind, mesh: THREE.Object3D, he: THREE.Vector3, pos: THREE.Vector3, o: { mass?: number; vel?: THREE.Vector3; spin?: number; data?: Record<string, unknown>; ry?: number; life?: number; /** corpo de bolas [raio, x, y, z]: rola e assenta */ balls?: [number, number, number, number][] } = {}): Loose {
+    const b = new CANNON.Body({ mass: o.mass ?? 1, material: this.matD, shape: o.balls ? undefined : new CANNON.Box(new CANNON.Vec3(he.x, he.y, he.z)), linearDamping: o.balls ? 0.12 : 0.08, angularDamping: o.balls ? 0.72 : 0.25, allowSleep: true, sleepSpeedLimit: 0.12, sleepTimeLimit: 0.6 });
+    for (const [r, x, y, z] of o.balls ?? []) b.addShape(new CANNON.Sphere(r), new CANNON.Vec3(x, y, z));
     b.position.set(pos.x, pos.y, pos.z);
     if (o.ry) b.quaternion.setFromEuler(0, o.ry, 0);
     if (o.vel) b.velocity.set(o.vel.x, o.vel.y, o.vel.z);
     if (o.spin) b.angularVelocity.set((Math.random() - 0.5) * o.spin, (Math.random() - 0.5) * o.spin, (Math.random() - 0.5) * o.spin);
-    const l: Loose = { id: NEXT++, kind, body: b, mesh, he: he.clone(), data: o.data ?? {}, life: o.life, hit: 0 };
+    const l: Loose = { id: NEXT++, kind, body: b, mesh, he: he.clone(), data: o.data ?? {}, life: o.life, hit: 0, soft: o.balls ? { x: 0, v: 0 } : undefined };
     b.addEventListener('collide', (e: { contact: CANNON.ContactEquation }) => {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (v > l.hit) l.hit = v;
@@ -93,6 +96,15 @@ export class Phys {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const l = this.items[i];
       this.sync(l);
+      // saco mole: amassa quando bate e volta
+      if (l.soft) {
+        const s = l.soft;
+        s.v += Math.min(4, l.hit) * 0.5 * (l.hit > 0.5 ? 1 : 0);
+        s.v += -s.x * 260 * Math.min(dt, 0.03);
+        s.v *= Math.exp(-dt * 13);
+        s.x = Math.max(-0.12, Math.min(0.24, s.x + s.v * Math.min(dt, 0.03)));
+        l.mesh.scale.set(1 + s.x * 0.5, 1 - s.x, 1 + s.x * 0.5);
+      }
       l.hit *= 0.8;
       if (l.life !== undefined) {
         l.life -= dt;

@@ -414,7 +414,7 @@ export class Engine {
     const mat = this.kit.plain('trashBag', '#30323a', 0.28, 0, { envK: 1.4 });
     const bag = new THREE.Mesh(geo, mat);
     bag.castShadow = true;
-    bag.position.y = 0.02;
+    bag.position.y = 0.002;
     const ear = new THREE.SphereGeometry(0.05, 8, 6);
     ear.scale(1.4, 0.6, 0.8);
     for (const s of [-1, 1]) {
@@ -425,7 +425,7 @@ export class Engine {
     }
     g.add(bag);
     this.scene.add(g);
-    return this.phys.add('trash', g, new THREE.Vector3(0.27, 0.28, 0.24), new THREE.Vector3(x, 0.3, z), { mass: 1.5 });
+    return this.phys.add('trash', g, new THREE.Vector3(0.27, 0.23, 0.24), new THREE.Vector3(x, 0.26, z), { mass: 1.5, ry: Math.random() * 6, balls: [[0.15, 0.1, -0.082, 0.08], [0.15, -0.1, -0.082, 0.08], [0.15, 0.1, -0.082, -0.08], [0.15, -0.1, -0.082, -0.08], [0.2, 0, 0, 0], [0.07, 0, 0.27, 0]] });
   }
   /** malote (dinheiro para o banco: azul com cadeado) / saquinho de troco (amarelo com moedinhas) */
   bagMesh(k: 'cash' | 'change'): THREE.Group {
@@ -505,6 +505,14 @@ export class Engine {
 
   /** pega um objeto solto (vai para a mão) */
   pickUp(l: Loose): void {
+    // um saco de lixo em cada mão
+    if (this.carry?.kind === 'trash' && l.kind === 'trash' && !this.carry2) {
+      this.phys.remove(l);
+      this.carry2 = l;
+      this.attach2();
+      sfx.play('pick');
+      return;
+    }
     if (this.carry) return;
     this.phys.remove(l);
     this.carry = l;
@@ -512,9 +520,48 @@ export class Engine {
     this.reattachCarry();
     sfx.play('pick');
   }
+  /** segundo saco (mão esquerda) */
+  carry2: Loose | null = null;
+  private held2: HeldItem | null = null;
+  private attach2(): void {
+    const m = this.carry2?.mesh;
+    this.held2 = null;
+    if (!m) return;
+    m.removeFromParent();
+    m.position.set(0, 0, 0);
+    m.rotation.set(0, 0, 0);
+    m.scale.setScalar(1);
+    if (this.camv.mode === 'fp') {
+      this.heldPivot.add(m);
+      this.held2 = new HeldItem(m, { base: [-0.4, -0.6, -0.86], rot: [0, -0.3, 0], lag: 0.9, bob: 1.5 });
+    } else this.scene.add(m);
+  }
+  /** a mão direita ficou livre: o saco da esquerda passa para ela */
+  private promote(): void {
+    const l = this.carry2;
+    if (!l) return;
+    this.carry2 = null;
+    this.held2 = null;
+    this.carry = l;
+    this.carryMesh = l.mesh;
+    this.reattachCarry();
+  }
+  /** tira da mão e devolve a peça solta na cena (para jogar na lixeira) */
+  releaseCarry(): THREE.Object3D | null {
+    const m = this.carryMesh;
+    if (!m) return null;
+    this.scene.attach(m);
+    this.carry = null;
+    this.carryMesh = null;
+    this.held = null;
+    this.promote();
+    return m;
+  }
   private reattachCarry(): void {
+    if (this.carry2) this.attach2();
     const m = this.carryMesh;
     if (!m) return;
+    m.scale.setScalar(1);
     m.removeFromParent();
     m.position.set(0, 0, 0);
     m.quaternion.identity();
@@ -522,7 +569,7 @@ export class Engine {
     if (this.camv.mode === 'fp') {
       const box = this.carry?.kind === 'box' || this.carry?.kind === 'parcel';
       this.heldPivot.add(m);
-      this.held = new HeldItem(m, { base: box ? [0.02, -0.5, -0.78] : this.carry?.kind === 'trash' ? [0.18, -0.45, -0.6] : [0.2, -0.24, -0.42], rot: box ? [0.12, 0.25, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
+      this.held = new HeldItem(m, { base: box ? [0.02, -0.5, -0.78] : this.carry?.kind === 'trash' ? [0.4, -0.58, -0.86] : [0.2, -0.24, -0.42], rot: box ? [0.12, 0.25, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
     } else {
       this.held = null;
       this.scene.add(m);
@@ -556,6 +603,11 @@ export class Engine {
     }
     const m = this.carryMesh;
     if (!m) return;
+    const m2 = this.carry2?.mesh;
+    if (m2) {
+      if (this.held2 && this.camv.mode === 'fp') this.held2.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
+      else m2.position.set(this.fp.x - Math.sin(this.fpc.yaw + 1.1) * 0.42, this.fp.y + 0.45, this.fp.z - Math.cos(this.fpc.yaw + 1.1) * 0.42);
+    }
     if (this.held && this.camv.mode === 'fp') this.held.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
     else {
       const yaw = this.fpc.yaw;
@@ -584,6 +636,7 @@ export class Engine {
     this.carry = null;
     this.carryMesh = null;
     this.held = null;
+    this.promote();
     sfx.play('drop');
     return l;
   }
@@ -597,6 +650,7 @@ export class Engine {
     this.carry = null;
     this.carryMesh = null;
     this.held = null;
+    this.promote();
   }
   removeLoose(l: Loose): void {
     this.phys.remove(l);

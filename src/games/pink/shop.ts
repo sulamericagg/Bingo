@@ -5,6 +5,7 @@
  *  caixa (troco) → sujeira/esfregão → fim do dia (resumo, metas, nível).
  *  ?debug expõe window.__pink.
  * ============================================================ */
+import { Lixeira } from './lixeira';
 import * as THREE from 'three';
 import type * as CANNON from 'cannon-es';
 import { fmt, t } from '../../i18n';
@@ -182,6 +183,7 @@ export class Shop implements TabletHost {
   private pendingOrders: { boxes: [string, number][]; eta: number; wrong: boolean }[] = [];
   private saveT = 0;
   scores = { beauty: 0, clean: 100, stock: 0 };
+  private lixo!: Lixeira;
   private trashL: Loose[] = [];
   private dirtT = 0;
   private bin: THREE.Group;
@@ -282,7 +284,8 @@ export class Shop implements TabletHost {
     e.scene.add(this.tags.mesh);
     this.nav = new Nav(-16, -17, 16, 4.2);
     // lixeira de caixas (no estoque, ou no fundo da garagem enquanto não tem estoque)
-    this.bin = buildFurniture(e.kit, 'bin').group;
+    this.lixo = new Lixeira(e.kit);
+    this.bin = this.lixo.group;
     e.scene.add(this.bin);
     this.store.onRebuilt = () => this.rebuildColliders();
     this.store.apply(this.s.renov);
@@ -1632,11 +1635,22 @@ export class Shop implements TabletHost {
     const wasTrash = c.kind === 'trash';
     if (c.data.home) this.s.home.trash = false;
     const leftover = (c.data.n as number) ?? 0;
-    this.e.consumeCarry();
-    sfx.play('drop');
+    // voa da mão para dentro da lixeira (com um em cada mão, vão os dois)
+    const two = wasTrash && this.e.carry2 ? 2 : 1;
+    if (this.e.carry2?.data.home) this.s.home.trash = false;
+    const byBin = Math.hypot(this.e.fp.x - this.binPos.x, this.e.fp.z - this.binPos.y) < 2.4;
+    for (let i = 0; i < two; i++) {
+      if (!byBin) {
+        this.e.consumeCarry();
+        continue;
+      }
+      const m = this.e.releaseCarry();
+      if (m) this.lixo.toss(m);
+    }
+    sfx.play('swoosh');
     if (wasTrash) {
       sfx.play('sparkle');
-      this.addXp(4);
+      this.addXp(4 * two);
       this.hud.banner('sparkle', t('pink.trashGone', 'Lixo fora! A loja ficou mais bonita.'), 1600);
     } else if (leftover > 0) this.hud.banner('box', t('pink.wasted', 'Opa! {n} produtos foram para o lixo.', { n: leftover }), 1800);
     this.save();
@@ -1845,7 +1859,7 @@ export class Shop implements TabletHost {
           hicon = 'shelf';
           act2 = ['up', t('pink.u.take', 'Tirar')];
         }
-      } else if (l && !c) {
+      } else if (l && (!c || (c.kind === 'trash' && l.kind === 'trash' && !e.carry2))) {
         info = { kind: 'pick', l };
         const lp = l.data.p ? PROD[l.data.p as string] : null;
         hint = l.data.bag ? (l.data.bag === 'cash' ? t('pink.h.cashBag', 'Malote') : t('pink.h.changeBag', 'Troco')) : l.data.rubble ? t('pink.h.rubble', 'Entulho') : l.kind === 'trash' ? t('pink.h.trash', 'Saco de lixo') : lp ? `${lp.name}${l.kind === 'box' ? ` · ${l.data.n}` : ''}` : t('pink.h.box', 'Caixa');
@@ -3283,7 +3297,7 @@ export class Shop implements TabletHost {
     this.hud.level(s.lvl, s.xp / xpNeed(s.lvl));
     this.hud.open(this.phase === 'open', this.phase === 'prep' && s.tut >= 5);
     const c = this.e.carry;
-    const slot0 = c ? { icon: c.data.bag ? (c.data.bag === 'cash' ? 'safe' : 'coin') : c.kind === 'trash' ? 'trash' : c.data.open ? 'boxOpen' : 'box', n: c.kind === 'box' ? ((c.data.n as number) ?? 0) : undefined, label: t('pink.hand', 'Mãos') } : { icon: 'hand', label: t('pink.hand', 'Mãos') };
+    const slot0 = c ? { icon: c.data.bag ? (c.data.bag === 'cash' ? 'safe' : 'coin') : c.kind === 'trash' ? 'trash' : c.data.open ? 'boxOpen' : 'box', n: c.kind === 'box' ? ((c.data.n as number) ?? 0) : this.e.carry2 ? 2 : undefined, label: t('pink.hand', 'Mãos') } : { icon: 'hand', label: t('pink.hand', 'Mãos') };
     const hot = [slot0, { icon: 'mop', label: t('pink.mop', 'Esfregão') }];
     this.hotIds = [0, 1];
     if (this.toPaint) {
@@ -3362,6 +3376,7 @@ export class Shop implements TabletHost {
       }
     }
     this.syncMao(!lock && !this.build);
+    this.lixo.update(dt, !!e.carry && !e.carry.data.bag && Math.hypot(e.fp.x - this.binPos.x, e.fp.z - this.binPos.y) < 1.9);
     if (this.smashCd > 0) this.smashCd -= dt;
     if (this.dishT > 0) this.dishT -= dt;
     // produtos voando para a prateleira
@@ -3878,6 +3893,7 @@ export class Shop implements TabletHost {
     for (const l of this.e.phys.items) if (l.data.bag) s.bags.push({ k: l.data.bag as 'cash' | 'change', v: l.data.v as number, x: l.body.position.x, z: l.body.position.z });
     if (c?.data.bag) s.bags.push({ k: c.data.bag as 'cash' | 'change', v: c.data.v as number, x: this.e.fp.x, z: this.e.fp.z });
     if (c?.kind === 'trash') s.trash.push({ x: this.e.fp.x, z: this.e.fp.z });
+    if (this.e.carry2) s.trash.push({ x: this.e.fp.x + 0.3, z: this.e.fp.z });
     s.sk = this.toPaint ? this.store.pele.encode() : undefined;
     s.pk = this.toPaint ? this.store.pele.encode(0.35, 2) : undefined;
     s.dirt = this.e.dirt.map((d) => ({ x: d.x, z: d.z, a: d.a, k: d.k }));
