@@ -1,6 +1,7 @@
 /* ============================================================
  *  BLOOP PINK — dados de jogo: móveis, reforma, equipe, níveis, metas.
  * ============================================================ */
+import { livre } from '../../core/teste';
 import { t } from '../../i18n';
 import { FORMS, type Shape } from './forms';
 
@@ -273,3 +274,5 @@ export const FACTORY_UPS = [
   { id: 'loader', lvl: 40, price: 40000, get name() { return t('pink.fu.loader', 'Carregador automático'); } },
 ] as const;
 export type FactoryUp = (typeof FACTORY_UPS)[number]['id'];
+
+for (const tab of [FURN, FLOORS, SIGNS, LIGHTS, STAFF, EXPANSIONS, TABLET_UP, TRUCKS, FACTORY_UPS]) livre(tab, 'lvl', 1);

@@ -70,6 +70,7 @@ Item só vira ✅ com print ou teste automático que prove. Não apague itens: m
 - [ ] Quer mundo REDONDO e realista (terreno suave por baixo da grade), como a primeira versão; não cubos.
 - [ ] Miniaturas de item em 3D. Bichos próprios no lugar dos fantasmas. Água que enche, represa e vaza. Mundo plano, semente, pacífico, regras, códigos.
 - [ ] Construir veículos com peças (mesmo kit do Garimpo/Noites). Árvore cai e quebra galho nos blocos.
+- [ ] Criativo: dois toques no pular = voar (pular sobe, agachar desce, dois toques pousa). Botão de AGACHAR em seta para baixo, em todos os jogos 3D.
 - [ ] Servidores como no Minecraft: criar o seu, endereço/código, regras, modos, capa bonita.
 ## 6. Vôlei (`010d0ae3`, `91fa3dba`)
 - [ ] Muita coisa na tela: não vê a bola nem onde cai. Avisos gigantes no meio.
@@ -91,6 +92,17 @@ O que ele mostrou, em ordem:
 - [ ] Empresa: escritório visto de cima, pobre no começo, com salas para comprar e móveis; contratar motorista e secretária; números da empresa.
 - [ ] Online: servidores, comboio (sala que espera os outros com contagem), nome sobre o caminhão, conversa.
 Tela dele: volante transparente à esquerda, pedais à direita, câmbio, painel de baixo com mapa pequeno no meio.
+### Regras do dono para o jogo de caminhão (28/12, ~21h UTC)
+- Nome: **Ouro Truck** (id `ouro`). Caminhão DOURADO bem chamativo na capa e na abertura.
+- 3D realista; o foco é a ESTRADA: prédios em volta, posto, saídas, parar onde quiser.
+- **Mundo contínuo**: no de referência o mapa vem em pedaços, dá uma travada ao carregar e não deixa voltar. No nosso NÃO: carrega adiante sem travar e dá para dar meia-volta sempre.
+- **Online desde o começo** (no outro precisa jogar 3 viagens antes). Personagens são os nossos Bloops; quem não tem nome aparece "Anônimo 1234".
+- Botões nos tamanhos certos como no de referência: pequenos, nas bordas, nada gigante, "bate o olho e entende". O visual da tela pode ser muito melhor.
+- Usar tudo que já temos: nuvem volumétrica, água, reflexo, frota.
+- [ ] Conta: joga e ganha tudo sem login (fica salvo no celular; apagou o app, perdeu, e isso é avisado). Login obrigatório para comprar com dinheiro de verdade, receber presente e não perder o save.
+- [ ] Proteção contra trapaça (dinheiro mexido, app modificado): o servidor confere o que vale para ranking, mercado e presentes.
+- [ ] **Mundo está atrás do Garimpo e da Jangada em textura, nuvem e água: "é módulos, usou num, reutiliza em todos".**
+
 ## 10. Estúdio de criação
 Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, veículo, água, bola). "A ideia do jogo é que ele não morra, não dependa só de mim."
 

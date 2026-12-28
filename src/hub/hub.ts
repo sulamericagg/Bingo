@@ -444,6 +444,7 @@ export function initHub(o: HubOptions): void {
   bus.on('cosmetics', refreshProfile);
   bus.on('wallet', refreshNavBadges);
   window.addEventListener('resize', () => layout(false));
+  bus.on('ad-space', () => layout(false));
 
   buildCards();
   buildNav();
@@ -1025,7 +1026,7 @@ function remember(id: string): void {
 }
 function readLast(): string {
   try {
-    return localStorage.getItem(LAST_KEY) || 'orbit';
+    return localStorage.getItem(LAST_KEY) || (listGames()[0]?.id ?? 'orbit');
   } catch {
     return 'orbit';
   }
@@ -1125,7 +1126,10 @@ function ensureRotBtn(show: boolean, game: string): void {
 }
 /** desce o botão de girar até não cobrir nenhum botão do jogo */
 function dodge(b: HTMLElement): void {
-  const others = [...hostRoot.querySelectorAll<HTMLElement>('button, [role=button]')].filter((e) => e !== b && e.offsetWidth > 0).map((e) => e.getBoundingClientRect());
+  const others = [...hostRoot.querySelectorAll<HTMLElement>('button, [role=button], svg, img, span, b, small')]
+    .filter((e) => !b.contains(e) && e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true } as CheckVisibilityOptions) !== false)
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width > 3 && r.height > 3 && r.width < window.innerWidth * 0.8);
   for (let y = 0; y < window.innerHeight * 0.5; y += 26) {
     b.style.marginTop = y + 'px';
     const r = b.getBoundingClientRect();

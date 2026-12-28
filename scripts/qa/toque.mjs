@@ -41,6 +41,20 @@ function probe(ins) {
       if (ix > 3 && iy > 3) bad.push(`um sobre o outro: ${name(els[i])} × ${name(els[j])} (${Math.round(ix)}×${Math.round(iy)} px)`);
     }
   }
+  // plaquinha (relógio, distância, dinheiro, rótulo) por cima de botão: não é botão, mas esconde o desenho dele
+  const chips = [...host.querySelectorAll('div, span, b, small, p')].filter((e) => {
+    const r = e.getBoundingClientRect();
+    if (r.width < 16 || r.height < 10 || r.width > innerWidth * 0.5 || r.height > innerHeight * 0.3 || !seen(e)) return false;
+    const c = getComputedStyle(e);
+    const paints = c.backgroundImage !== 'none' || !/rgba\(0, 0, 0, 0\)|transparent/.test(c.backgroundColor) || [...e.childNodes].some((k) => k.nodeType === 3 && k.textContent.trim());
+    return paints && !scrolls(e);
+  });
+  for (const e of chips) for (const b of els) {
+    if (b.contains(e) || e.contains(b)) continue;
+    const p = e.getBoundingClientRect(), r = b.getBoundingClientRect();
+    const ix = Math.min(p.right, r.right) - Math.max(p.left, r.left), iy = Math.min(p.bottom, r.bottom) - Math.max(p.top, r.top);
+    if (ix > 5 && iy > 5 && ix * iy > 0.12 * Math.min(p.width * p.height, r.width * r.height)) bad.push(`plaquinha sobre botão: ${name(e)} × ${name(b)} (${Math.round(ix)}×${Math.round(iy)} px)`);
+  }
   return { n: els.length, bad: [...new Set(bad)] };
 }
 

@@ -10,3 +10,11 @@ export const RICO_JOGO = 5_000_000;
 export function rico(n: number): number {
   return TESTE ? Math.max(n, RICO_JOGO) : n;
 }
+/** no APK de teste zera a exigência `key` (nível, estrelas, entregas) de uma tabela: tudo aberto para o dono ver */
+export function livre(tab: readonly object[] | Record<string, object>, key: string, to = 0): void {
+  if (!TESTE) return;
+  for (const row of Array.isArray(tab) ? tab : Object.values(tab)) {
+    const r = row as Record<string, unknown>;
+    if (typeof r[key] === 'number' && (r[key] as number) > to) r[key] = to;
+  }
+}
