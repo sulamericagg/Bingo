@@ -152,19 +152,20 @@ referência, o caminho principal **não usa IA**: um gerador determinístico no 
 objeto com **blocos** tirados do material cavado.
 
 ### Fluxo
-1. `world.ts → heardText`: pedido curto e certeiro ("ponte", "trampolim de ouro", "canhão de espuma duplo") continua
-   no catálogo fixo de engenhocas (`gadgets.ts`, balanceado para a arena). Qualquer frase descritiva vai para o
-   **Maker** (`src/games/cavafala/maker.ts`).
-2. `shared/cavaspec.ts → kidSafeRequest`: arma → "lançador de espuma", faca → "colher gigante de brinquedo", bomba →
-   "bomba de confete", sangue → "suco de morango", fogo → "faíscas de confete", marcas/personagens → genérico
-   ("pikachu" → "ratinho elétrico amarelo"). Palavrão/sexual/ódio/dado pessoal → bloqueado: vira "patinho de
-   borracha gigante" e o pedido (só texto) vai para Moderação → Denúncias (`report:…`, motivo `cava-ia:*`).
-3. `shared/cavagen` (gerador): ~300 conceitos (bichos, aves, mar, insetos, fantasia, veículos, construções, móveis,
-   comida, natureza, robôs, brinquedos) com ~1.700 palavras pt-BR/en/es, plural/diminutivo/aumentativo e erro de
-   digitação; adjetivos (tamanho, forma, cor, material, velocidade, quantidade, humor), verbos (voa, nada, pula, joga
-   bolhas, sopra, cava, gruda, cresce, brilha, segue, dá pra montar, sons) e composição "X de Y" (tema ou CASCO:
-   "barco de banana"), "X com Y" (acessórios: rodas, asas, hélice, molas, balões, luzes...), "X que Z", "X e Y",
-   "X no Y". Mesma frase + mesma variante = mesmo objeto em todos os aparelhos.
+1. `voice.ts` → `world.ts → heardText`: várias alternativas do reconhecedor vão para `escuta.ts → decide()`, que usa
+   `shared/cavagen/fala.ts → entende()` (som pt-BR + distância com os pesos da fala infantil: "trapuline" → trampolim).
+   Certeza alta cria direto; dúvida abre "você quis dizer?" com até 3 figuras + "Inventar!". Pedido curto de
+   engenhoca ("ponte", "trampolim de ouro") usa `gadgets.ts`; o resto vai para o **Maker** (`maker.ts`).
+   Medir: `node scripts/test-cava-fala.mjs [--antigo] [--erros]` (488 pares escritos à mão, não gravações).
+2. `shared/cavaspec.ts → kidSafeRequest`: **entrega o que foi pedido**. Arma, espada, bomba e canhão existem, de
+   brinquedo (tinta, água, espuma, plasma, confete), sem sangue. Marcas/personagens → genérico. Só sexual, drogas,
+   ódio, palavrão e dado pessoal são recusados: sugestão com figuras e o pedido (só texto) vai para Moderação →
+   Denúncias (`report:…`, motivo `cava-ia:*`).
+3. `shared/cavagen` (gerador): 885 conceitos com ~4.700 nomes pt-BR/en/es (`concepts.ts`, `concepts2.ts`,
+   `concepts3.ts`), 258 adjetivos, ~350 verbos/munições e 130 acessórios; composição "X de Y" (tema ou CASCO:
+   "barco de banana"), "X com Y", "X que Z", "X e Y", "X no Y". Cada conceito tem função (montar, voar, segurar e
+   usar, comer, abrir, tocar, sentar, fazer carinho...). `BEHAVIORS` só cresce no fim (a rede usa a posição). Mesma
+   frase + mesma variante = mesmo objeto em todos os aparelhos.
 4. `voxel.ts`: o objeto (peças primitivas) vira blocos; o custo é pelos blocos (`voxelCost`). Faltou um pouco? Faz
    menor (75%/55%). Peças com junta (roda/asa/hélice/mola) viram grupos animados.
 5. `creation.ts` + `cbody.ts`: monta com os blocos voando das costas do Bloop, física de corpo composto (de pé,

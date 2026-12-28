@@ -336,10 +336,8 @@ importar. O que cada jogo ainda pode fazer são retoques de poucas linhas. Medid
   direito: troque a leitura do arrasto por `createLook(root)` + `look.consume(dt)` (ou leia `vin.rx/ry` e `vin.mdx/mdy`
   de `src/ui/input/state.ts`). O "Abandonar o voo?" não fecha no Voltar: registre com
   `pushBack(() => fechar())` de `src/core/back.ts`. `.voo-act svg.ring` → `holdRing`.
-- **Cava & Fala** — joga bem em teclado e controle. A pausa não fecha no Voltar (`pushBack`). O pulo
-  `.cf-jump` fica longe para 5–9 anos em celular (174 px do canto; limite 146/168): posicione com
-  `right: calc(var(--edge-r) + 6px); bottom: calc(var(--edge-b) + var(--tc-jump-lift)); width/height:
-  var(--tc-jump-size)` ou ponha a classe `tc-ergo-jump` no botão.
+- **Cava & Fala** — feito: voltar/Esc fecha a pausa e os painéis (`pushBack`); `.cf-jump` usa `--tc-jump-lift` e
+  `--tc-jump-size`. Teclado/controle: "usar" sem nada na mão abre o painel de figuras; voltar fecha primeiro o painel.
 
 **Receita geral (jogo novo):** (1) use `createJoystick`/`createLook`/`bindButton`; (2) marque os botões do
 HUD com `data-act="jump|primary|secondary|interact|inventory|drop|run|camera|pause"`; (3) telas por cima

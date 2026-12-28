@@ -15,8 +15,8 @@
  * no máx. 24 peças, tamanho total limitado (encolhe para caber), cores só da paleta, comportamentos só da
  * lista, nome/descrição pelo filtro do chat. Nada de texto livre além de nome (≤28) e descrição (≤90).
  *
- * Também aqui: kidSafeRequest() — o pedido da criança vira uma versão boba e inofensiva quando pede arma,
- * explosivo, sangue, marca/personagem etc. ("arma" → "lançador de espuma").
+ * Também aqui: kidSafeRequest() — o pedido da criança vira uma versão boba e inofensiva quando pede sangue,
+ * marca/personagem etc. Arma, espada e bomba SÃO entregues (de brinquedo: tinta, água, espuma, confete).
  */
 import { maskLongText, scanText } from './moderation';
 
@@ -559,7 +559,7 @@ export function kidSafeRequest(input: string, lang = 'pt'): SafeReq {
   const hits: string[] = [];
   const sc = scanText(raw);
   let low = fold(raw);
-  if (sc.level === 'bad' || sc.level === 'pii' || HARD_BLOCK.test(low) || DROGAS.test(low)) {
+  if (sc.level === 'bad' || sc.level === 'pii' || HARD_BLOCK.test(low) || DROGAS.test(low.replace(/\bcor (de )?vinho\b|\b(que|e) pinga\b/g, ''))) {
     return { text: lang === 'pt' ? 'um patinho de borracha gigante' : 'a giant rubber duck', level: 'block', hits: sc.hits.length ? sc.hits : [(HARD_BLOCK.exec(low) ?? DROGAS.exec(low))?.[0] ?? '?'] };
   }
   const en = lang === 'en';
