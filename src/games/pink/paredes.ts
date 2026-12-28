@@ -217,11 +217,9 @@ export function decorar(k: Kit, b: Builder, s: Salao): void {
   const preto = k.plain('trilho', '#2b2830', 0.4, 0.3);
   /** trecho de parede: origem, comprimento, giro (a frente do trecho é +z local) */
   const trecho = (cx: number, cz: number, len: number, ry: number, paineis: boolean, seed: number, pula?: [number, number]) => {
-    const g = new Builder();
     const cos = Math.cos(ry);
     const sin = Math.sin(ry);
     const put = (geo: THREE.BufferGeometry, m: THREE.Material, u: number, y: number, z: number) => b.add(geo, m, cx + u * cos + z * sin, y, cz - u * sin + z * cos, 0, ry, 0);
-    void g;
     // lambri com almofadas + cordão
     put(new THREE.BoxGeometry(len, 0.94, 0.02), lamb, 0, 0.47, 0.03);
     const n = Math.max(1, Math.round(len / 0.95));

@@ -6,7 +6,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { gameFont } from '../../i18n/font';
-import { leafCardMat, natureLeafCards, natureMat, natureTree, windTime } from '../../3d/nature';
+import { windTime } from '../../3d/nature';
 import { relief } from './letras';
 import type { Kit } from './mats';
 import { Builder, rbox } from './shapes';
@@ -801,18 +801,13 @@ export class Rua {
   private arvores(): void {
     const k = this.k;
     const pos: [number, number, number, number][] = [[-7.4, 3.3, 5.6, 1], [7.4, 3.3, 5.9, 2], [-16.6, 12.6, 5.4, 3], [15.4, 12.6, 5.8, 4], [18.6, 3.3, 5.5, 5]];
-    const gs: THREE.BufferGeometry[] = [];
-    const cs: THREE.BufferGeometry[] = [];
     const b = new Builder();
+    const tr = { casca: k.surf('ruaCasca', 'wood', { color: '#8a6a50', rough: 1, envK: 0.15 }), pos: [] as number[], nor: [] as number[], uv: [] as number[], col: [] as number[], idx: [] as number[], n: [46, 80, 150, 210][k.tier] };
     const terra = k.plain('terra', '#5a4030', 0.95);
     const fe = k.plain('ferroE', '#2a2b30', 0.7, 0.5);
     const verde = k.plain('ruaF2', '#6fae52', 0.7, 0, { envK: 0.4 });
     for (const [x, z, h, s] of pos) {
-      const g = natureTree({ kind: 'oak', h, trunk: '#7a5a40', leaf: s % 2 ? '#7fb84e' : '#8cc25a', leaf2: s % 2 ? '#2f6a34' : '#3a7a3a', seed: s, lod: k.tier >= 1 ? 0 : 1 });
-      const c = k.tier >= 1 ? natureLeafCards(g, k.tier >= 2 ? 7 : 4, s) : null;
-      g.translate(x, 0, z);
-      gs.push(g);
-      if (c) cs.push(c.translate(x, 0, z));
+      arvore(b, tr, h, s, x, z);
       // canteiro com guarda de ferro
       b.addW(rbox(1.24, 0.05, 1.24, 0.015, 1), k.surf('curb', 'concrete', { rough: 1, color: '#d8d4ce' }), x, 0.02, z);
       b.add(rbox(1.0, 0.02, 1.0, 0.008, 1), terra, x, 0.045, z);
@@ -825,10 +820,26 @@ export class Rua {
       for (let i = 0; i < 12; i++) folha(b, verde, x + (rn(i, s) - 0.5) * 0.8, 0.05, z + (rn(i, s + 3) - 0.5) * 0.8, i * 2.4, 0.4, 0.2, 0.05);
     }
     this.root.add(b.build({ receive: true }));
-    const tm = new THREE.Mesh(junta(gs), k.track(natureMat()));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(tr.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(tr.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(tr.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(tr.col, 3));
+    g.setIndex(tr.idx);
+    const tx = k.track(new THREE.CanvasTexture(ramoCanvas()));
+    tx.colorSpace = THREE.SRGBColorSpace;
+    tx.anisotropy = 4;
+    const m = k.track(new THREE.MeshLambertMaterial({ map: tx, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide }));
+    // balanço leve e folha com a mesma luz dos dois lados (a normal é a da copa)
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uT = windTime;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat sw = sin(uT * 1.3 + position.x * 0.8 + position.z) * 0.02 + sin(uT * 3.1 + position.y * 5. + position.x * 4.) * 0.008;\ntransformed.x += sw * max(0., position.y - 1.5); transformed.z += sw * 0.6 * max(0., position.y - 1.5);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal; float faceDirection = 1.;');
+    };
+    const tm = new THREE.Mesh(g, m);
     tm.castShadow = k.tier >= 3;
+    if (tm.castShadow) tm.customDepthMaterial = k.track(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tx, alphaTest: 0.42 }));
     this.root.add(tm);
-    if (cs.length) this.root.add(new THREE.Mesh(junta(cs), k.track(leafCardMat())));
   }
 
   /** o resto da cidade: rua que continua e prédios na névoa (caixas com janelas pintadas) */
@@ -932,32 +943,146 @@ export function folha(b: Builder, m: THREE.Material, x: number, y: number, z: nu
   g.computeVertexNormals();
   b.add(g, m, x, y, z, 0, ry, 0);
 }
-/** cola geometrias com os mesmos atributos (árvores) */
-function junta(l: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const o = new THREE.BufferGeometry();
-  for (const n of Object.keys(l[0].attributes)) {
-    const a0 = l[0].getAttribute(n);
-    const T = a0.array.constructor as Float32ArrayConstructor;
-    const arr = new T(l.reduce((s, g) => s + g.getAttribute(n).array.length, 0));
-    let q = 0;
-    for (const g of l) {
-      arr.set(g.getAttribute(n).array as Float32Array, q);
-      q += g.getAttribute(n).array.length;
+interface Copa {
+  casca: THREE.Material;
+  pos: number[];
+  nor: number[];
+  uv: number[];
+  col: number[];
+  idx: number[];
+  n: number;
+}
+/** 2×2 ramos com folhas de verdade (fundo transparente) */
+function ramoCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d')!;
+  for (let q = 0; q < 4; q++) {
+    const ox = (q % 2) * 256;
+    const oy = Math.floor(q / 2) * 256;
+    x.save();
+    x.beginPath();
+    x.rect(ox + 2, oy + 2, 252, 252);
+    x.clip();
+    x.translate(ox + 128, oy + 128);
+    const leaf = (px: number, py: number, a: number, L: number, i: number) => {
+      x.save();
+      x.translate(px, py);
+      x.rotate(a);
+      const v = 176 + Math.floor(rn(i, q + 20) * 79);
+      const g = x.createLinearGradient(0, -L * 0.3, 0, L * 0.3);
+      g.addColorStop(0, `rgb(${v},${v},${v - 8})`);
+      g.addColorStop(0.5, `rgb(${v - 38},${v - 34},${v - 44})`);
+      g.addColorStop(1, `rgb(${v - 14},${v - 10},${v - 24})`);
+      x.fillStyle = g;
+      x.beginPath();
+      x.moveTo(0, 0);
+      x.quadraticCurveTo(L * 0.42, -L * 0.36, L, 0);
+      x.quadraticCurveTo(L * 0.42, L * 0.36, 0, 0);
+      x.fill();
+      x.strokeStyle = 'rgba(255,255,240,.4)';
+      x.lineWidth = 1.6;
+      x.beginPath();
+      x.moveTo(0, 0);
+      x.lineTo(L * 0.9, 0);
+      x.stroke();
+      x.restore();
+    };
+    // raminhos saindo do centro, folhas dos dois lados
+    let i = 0;
+    for (let r = 0; r < 8; r++) {
+      const a = (r / 8) * 6.283 + rn(r, q) * 0.6;
+      const len = 62 + rn(r, q + 4) * 30;
+      x.strokeStyle = '#6a5a48';
+      x.lineWidth = 3;
+      x.beginPath();
+      x.moveTo(0, 0);
+      x.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      x.stroke();
+      for (let j = 0; j < 7; j++) {
+        const u = 0.12 + (j / 7) * 0.88;
+        const s = j % 2 ? 1 : -1;
+        leaf(Math.cos(a) * len * u, Math.sin(a) * len * u, a + s * (0.7 + rn(i, q) * 0.4), 32 + rn(i, q + 9) * 14, i++);
+      }
+      leaf(Math.cos(a) * len, Math.sin(a) * len, a, 38, i++);
     }
-    o.setAttribute(n, new THREE.BufferAttribute(arr, a0.itemSize, a0.normalized));
+    x.restore();
   }
-  if (l[0].index) {
-    const idx: number[] = [];
-    let base = 0;
-    for (const g of l) {
-      for (let i = 0; i < g.index!.count; i++) idx.push(g.index!.getX(i) + base);
-      base += g.getAttribute('position').count;
+  return c;
+}
+/** árvore de calçada: tronco com raiz, galhos que se dividem e centenas de ramos com folhas */
+function arvore(b: Builder, c: Copa, h: number, seed: number, X: number, Z: number): void {
+  const tr = h * 0.4;
+  const lx = (rn(seed, 1) - 0.5) * 0.24;
+  const galho = (p: THREE.Vector3[], r0: number, r1: number, seg: number) => {
+    const cv = new THREE.CatmullRomCurve3(p);
+    const n = 6;
+    const g = new THREE.TubeGeometry(cv, n, 1, seg, false);
+    const q = g.getAttribute('position');
+    const o = new THREE.Vector3();
+    for (let i = 0; i <= n; i++) {
+      cv.getPointAt(i / n, o);
+      const u = i / n;
+      const r = (r0 + (r1 - r0) * u) * (p === base ? 1 + Math.pow(1 - u, 7) * 0.8 : 1);
+      for (let j = 0; j <= seg; j++) {
+        const k = i * (seg + 1) + j;
+        const w = r * (1 + (j % seg % 2 ? 0.07 : -0.07));
+        q.setXYZ(k, o.x + (q.getX(k) - o.x) * w, o.y + (q.getY(k) - o.y) * w, o.z + (q.getZ(k) - o.z) * w);
+      }
     }
-    o.setIndex(idx);
+    g.computeVertexNormals();
+    b.addW(g, c.casca, X, 0, Z);
+  };
+  const base = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(lx * 0.4, tr * 0.4, 0.03), new THREE.Vector3(lx, tr, 0), new THREE.Vector3(lx * 1.2, tr * 1.5, 0.05)];
+  galho(base, 0.15, 0.08, 12);
+  const top = base[2];
+  const tufos: THREE.Vector4[] = [new THREE.Vector4(lx * 1.3, h * 0.8, 0, 0.95)];
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4 + seed;
+    const o = 0.75 + rn(i, seed) * 0.6;
+    const y = h * (0.5 + rn(i, seed + 2) * 0.28);
+    const e = new THREE.Vector3(lx + Math.sin(a) * o, y, Math.cos(a) * o);
+    galho([new THREE.Vector3(top.x, tr * (0.82 + (i % 3) * 0.14), top.z), new THREE.Vector3(lx + Math.sin(a) * o * 0.45, (tr + y) / 2 - 0.05, Math.cos(a) * o * 0.45), e], 0.06, 0.018, 6);
+    tufos.push(new THREE.Vector4(e.x, e.y + 0.12, e.z, 0.62 + rn(i, seed + 5) * 0.28));
   }
-  for (const g of l) g.dispose();
-  o.computeBoundingSphere();
-  return o;
+  const cy = h * 0.68;
+  const cA = new THREE.Color(seed % 2 ? '#8fbe58' : '#a2c763');
+  const cB = new THREE.Color(seed % 2 ? '#3c6e34' : '#47793a');
+  const col = new THREE.Color();
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const v = new THREE.Vector3();
+  const nn = new THREE.Vector3();
+  for (let i = 0; i < c.n; i++) {
+    const t = tufos[i % tufos.length];
+    // pontos espalhados na casca de cada tufo, mais para fora
+    const th = i * 2.39996 + seed;
+    const yy = 1 - 2 * ((Math.floor(i / tufos.length) + 0.5) / Math.ceil(c.n / tufos.length));
+    const rr = Math.sqrt(1 - yy * yy);
+    const k = t.w * (0.55 + rn(i, seed + 8) * 0.45);
+    const px = t.x + Math.cos(th) * rr * k;
+    const py = t.y + yy * k * 0.78;
+    const pz = t.z + Math.sin(th) * rr * k;
+    q.setFromEuler(new THREE.Euler((rn(i, seed + 11) - 0.5) * 2.4, rn(i, seed + 12) * 6.283, (rn(i, seed + 13) - 0.5) * 2.4));
+    m.makeRotationFromQuaternion(q);
+    const s = (0.42 + rn(i, seed + 14) * 0.2) * Math.min(1.7, Math.sqrt(150 / c.n));
+    nn.set(px - lx, (py - cy) * 1.1 + 0.35, pz).normalize();
+    // sombra dentro da copa e embaixo, claro no topo e na ponta
+    const out = Math.min(1, Math.hypot(px - lx, (py - cy) * 1.2, pz) / 1.5);
+    col.lerpColors(cB, cA, Math.max(0, Math.min(1, 0.05 + out * 0.45 + ((py - h * 0.45) / h) * 1.1 + (rn(i, seed + 15) - 0.5) * 0.25)));
+    const cell = Math.floor(rn(i, seed + 16) * 4);
+    const u0 = (cell % 2) * 0.5;
+    const v0 = Math.floor(cell / 2) * 0.5;
+    const at = c.pos.length / 3;
+    for (const [a, d] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      v.set(a * s, d * s, 0).applyMatrix4(m);
+      c.pos.push(X + px + v.x, py + v.y, Z + pz + v.z);
+      c.nor.push(nn.x, nn.y, nn.z);
+      c.uv.push(u0 + (a > 0 ? 0.498 : 0.002), v0 + (d > 0 ? 0.498 : 0.002));
+      c.col.push(col.r, col.g, col.b);
+    }
+    c.idx.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
 }
 /** despeja um grupo já posicionado dentro de outro Builder */
 export function despeja(b: Builder, g: THREE.Object3D): void {

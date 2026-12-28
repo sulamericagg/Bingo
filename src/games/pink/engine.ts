@@ -126,7 +126,8 @@ export class Engine {
       s.bottom = -14;
       s.near = 1;
       s.far = 70;
-      this.sun.shadow.bias = -0.0005;
+      this.sun.shadow.bias = -0.0008;
+      this.sun.shadow.normalBias = 0.045;
       this.sun.shadow.normalBias = 0.03;
     }
     this.scene.add(this.hemi, this.amb, this.sun, this.sun.target, this.lamp);

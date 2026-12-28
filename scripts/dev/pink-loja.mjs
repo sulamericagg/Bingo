@@ -37,6 +37,14 @@ const CENAS = {
   freezer: { m: 'grocery', cam: eye(1.5, -5.2, 1.1, -0.5) },
   caixa: { m: 'grocery', cam: eye(0.9, -0.9, -0.75, -0.35) },
   fundos: { m: 'grocery', cam: eye(3.4, -9.8, 0.75, -0.12) },
+  rua: { m: 'shop', cam: eye(-4, 6.5, 0.95, 0.06) },
+  rua2: { m: 'shop', cam: eye(3, 2.2, -2.3, 0.08) },
+  banco: { m: 'shop', cam: eye(1.5, 6.4, 3.0, 0.1) },
+  beco: { m: 'shop', cam: eye(2, -19, 2.7, 0) },
+  predio: { m: 'shop', cam: eye(8.4, 6.6, -0.45, 0.1) },
+  perf: { m: 'shop', cam: eye(-0.55, -3.0, -0.38, -0.3) },
+  unha: { m: 'shop', cam: eye(0.75, -9.9, 0.2, -0.42) },
+  maqui: { m: 'shop', cam: eye(-1.7, -10.2, -0.05, -0.18) },
   provador: { m: 'shop', cam: eye(0, -3.1, 0, -0.32) },
 };
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

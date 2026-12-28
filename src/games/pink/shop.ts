@@ -15,6 +15,7 @@ import type { Tier } from '../../core/quality';
 import { CAT, CATS, demand, money, PRODUCTS, PROD, seasonAt, unlocked, type CatId, type Product } from './catalog';
 import { capOf, FIX_DOOR, FIX_WALLS, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SIGNS, SLOT_W, STAFF, STAFF_NAMES, TABLET_UP, xpNeed, type FurnDef, type FurnKind, type Goal, type StaffKind } from './data';
 import { Engine } from './engine';
+import { displayItems } from './moveis2';
 import { buildFurniture, type FurnModel } from './furniture';
 import { Hud } from './hud';
 import { ic } from './icons';
@@ -390,6 +391,8 @@ export class Shop implements TabletHost {
         items.push(...slotItems(f.sv.k, { x: sl.pos.x, y: sl.pos.y, z: sl.pos.z, face: 1, yaw: sl.yaw }, p, v[1]));
         tags.push({ p, price: this.price(p), m: new THREE.Matrix4().multiplyMatrices(f.g.matrixWorld, tagSpecs(f.sv.k)[sl.i]) });
       }
+    // frascos, batons e esmaltes de prova em cima dos provadores
+    for (const f of this.furn) for (const it of displayItems(f.sv.k)) items.push({ p: it.p, shape: it.shape, m: new THREE.Matrix4().multiplyMatrices(f.g.matrixWorld, it.m) });
     this.field.rebuild(items);
     this.tags.rebuild(tags);
     this.fieldDirty = false;
