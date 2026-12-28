@@ -8,7 +8,7 @@
  * ============================================================ */
 import { t } from '../../i18n';
 import { bindButton, type BoundButton } from '../../ui/touch';
-import { BOATS, BUILD_ORDER, COOK_LIST, FIRE_MAX, FIRE_UP, ITEM, PIECE, RECIPES, bagHas, itemName, type Bag, type BoatK, type Cat, type ItemId, type PK, type Recipe } from './data';
+import { BOATS, BOAT_PARTS, customBoat, BUILD_ORDER, COOK_LIST, FIRE_MAX, FIRE_UP, ITEM, PIECE, RECIPES, bagHas, itemName, type Bag, type BoatK, type Cat, type ItemId, type PK, type Recipe } from './data';
 import type { Trade } from './biomes';
 import { Compass } from './mapui';
 import { Qte } from './qte';
@@ -420,7 +420,7 @@ export class Hud {
           ${lock ? `<span class="jg-tag">${jIcon('fire', 14)}${esc(t('jangada.needFire', 'Fogueira {n}', { n: d.fire ?? 1 }))}</span>` : ''}
           <button class="jg-b o" data-build ${lock ? 'disabled' : ''}>${jIcon('hammer', 22)}${esc(t('jangada.build', 'Construir'))}</button>`;
       } else if (cat === 'boat') {
-        if (!/^b[0-2]$/.test(sel)) sel = 'b0';
+        if (!/^b[0-3]$/.test(sel)) sel = 'b0';
         grid = BOATS.map((b) => {
           const lock = (b.fire ?? 0) > fl;
           return `<button class="jg-rc${'b' + b.k === sel ? ' on' : ''}${!lock && bagHas(have, b.cost) ? ' can' : ''}${lock ? ' lock' : ''}" data-r="b${b.k}" aria-label="${esc(b.n())}">${jIcon(b.icon, 44)}</button>`;
@@ -461,6 +461,53 @@ export class Hud {
         if (o.boat(+sel.slice(1) as BoatK)) return o.close();
       }
       else if (b.dataset.up !== undefined) o.upFire();
+      draw();
+    });
+    draw();
+  }
+
+  /** estaleiro (barco de montar): peças com tenho/preciso, barras do barco e o botão de navegar */
+  yardAdd: ((bit: number) => boolean) | null = null;
+  openYard(o: { parts: () => number; have: () => Bag; fireLv: () => number; hp: () => [number, number]; add: (bit: number) => boolean; go: () => void; close: () => void }): void {
+    let sel = BOAT_PARTS.find((p) => !(o.parts() & p.bit))?.bit ?? 1;
+    const card = this.panel('', 'jg-craft jg-yard');
+    this.yardAdd = (bit) => o.add(bit);
+    const bar = (icon: string, v: number, col: string) => `<span class="jg-ybar">${jIcon(icon, 18)}<i><b style="width:${Math.round(Math.max(0.06, Math.min(1, v)) * 100)}%;background:${col}"></b></i></span>`;
+    const draw = () => {
+      const have = o.have();
+      const fl = o.fireLv();
+      const parts = o.parts();
+      const c = customBoat(parts);
+      const grid = BOAT_PARTS.map((p) => {
+        const on = !!(parts & p.bit);
+        const lock = !on && ((p.fire ?? 0) > fl || (!!p.need && !(parts & p.need)));
+        return `<button class="jg-rc${p.bit === sel ? ' on' : ''}${!on && !lock && bagHas(have, p.cost) ? ' can' : ''}${lock ? ' lock' : ''}" data-r="${p.bit}" aria-label="${esc(p.n())}">${jIcon(p.icon, 44)}${on ? '<i>✓</i>' : ''}</button>`;
+      }).join('');
+      const p = BOAT_PARTS.find((q) => q.bit === sel)!;
+      const on = !!(parts & p.bit);
+      const needFire = (p.fire ?? 0) > fl;
+      const needPart = !!p.need && !(parts & p.need);
+      const side = `${jIcon(p.icon, 52)}<b>${esc(p.n())}</b><small>${esc(p.say())}</small>${on ? '' : `<div class="jg-costs">${costChips(p.cost, have, 22)}</div>`}
+        ${needFire ? `<span class="jg-tag">${jIcon('fire', 14)}${esc(t('jangada.needFire', 'Fogueira {n}', { n: p.fire ?? 1 }))}</span>` : ''}
+        ${needPart ? `<span class="jg-tag">${jIcon('motor', 14)}${esc(t('jangada.needMotor', 'Precisa do motor'))}</span>` : ''}
+        ${on ? `<span class="jg-tag">✓ ${esc(t('jangada.mounted', 'Montado'))}</span>` : `<button class="jg-b o" data-add ${needFire || needPart || !bagHas(have, p.cost) ? 'disabled' : ''}>${jIcon('hammer', 22)}${esc(t('jangada.u.yard', 'Montar'))}</button>`}`;
+      card.innerHTML = `<button class="jg-close" data-x aria-label="${esc(t('jangada.close', 'Fechar'))}">${jIcon('close', 20)}</button>
+        <div class="jg-tabs"><span class="jg-tab on">${jIcon('hull', 28)}<span>${esc(t('jangada.yard', 'Estaleiro'))}</span></span>
+        <span class="jg-ybars">${bar('wind', c.speed / 13, '#5ec8ff')}${bar('rotate', c.turn / 1.4, '#ffd34a')}${bar('heart', c.hp / 110, '#ff6a8a')}</span>
+        <button class="jg-b g jg-ygo" data-go>${jIcon(c.fly ? 'rotor' : 'hull', 22)}${esc(c.fly ? t('jangada.u.fly', 'Voar') : t('jangada.u.sailGo', 'Navegar'))}</button></div>
+        <div class="jg-body"><div class="jg-grid">${grid}</div><div class="jg-side">${side}</div></div>`;
+    };
+    card.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+      if (!b) return;
+      if (b.dataset.x !== undefined) return o.close();
+      if (b.dataset.go !== undefined) return o.go();
+      if (b.dataset.r) sel = +b.dataset.r;
+      else if (b.dataset.add !== undefined) {
+        if (o.add(sel)) sel = BOAT_PARTS.find((p) => !((o.parts() | sel) & p.bit))?.bit ?? sel;
+        // o anfitrião aplica na hora; online a lista chega logo depois
+        setTimeout(draw, 250);
+      }
       draw();
     });
     draw();

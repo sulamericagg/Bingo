@@ -20,7 +20,8 @@ import { sfx } from '../../../3d/common/sfx';
 import { surfaceOf, type TouchClaimer } from '../../../ui/touch/surface';
 import { IGNORE_SEL } from '../../../ui/touch/surface';
 import { notify } from '../../../ui/notify';
-import { resName, type Res } from '../data';
+import { ITEM, resName, type Res } from '../data';
+import { ic } from '../icons';
 import type { Action, Ev, Player, Sim } from '../sim';
 import type { View } from '../view';
 import { speak } from '../speak';
@@ -95,6 +96,8 @@ export class BuildController {
   rawAim: [number, number] = [0, 0];
   private cells: GhostCell[] = [];
   private targets: BPiece[] = [];
+  /** desmontar: coisa colocada pelo inventário (barraca, forno, carrinho...) na mira */
+  private sTarget: { id: number; k: string; x: number; z: number } | null = null;
   private why: Reason = '';
   private whyRes: Res | null = null;
   private okCount = 0;
@@ -106,6 +109,7 @@ export class BuildController {
   constructor(private host: BuildHost) {
     this.ui = new BuildUI(host.wrap, {
       toggle: () => this.toggle(),
+      del: () => (this.mode === 'del' ? this.enterPlacement(this.piece) : this.tool('del')),
       pick: (id) => (id === 'del' || id === 'fix' || id === 'up' ? this.tool(id) : this.enterPlacement(id)),
       confirmDown: () => this.okDown(),
       confirmUp: () => this.okUp(),
@@ -430,6 +434,7 @@ export class BuildController {
       mode: this.mode,
       cells: this.cells,
       hl: this.targets.map((p) => p.id),
+      mark: this.sTarget ? [this.sTarget.x, this.sTarget.z] : null,
       reason: this.why ? (this.why === 'res' ? this.whyRes ?? 'wood' : REASON_ICON[this.why] ?? 'help') : '',
       rx: bad ? bad.x : this.aim[0],
       rz: bad ? bad.z : this.aim[1],
@@ -504,6 +509,21 @@ export class BuildController {
       }
       this.targets.push(p);
     }
+    this.sTarget = null;
+    if (this.mode === 'del' && !this.targets.length) {
+      // sem peça da grade na mira: vale qualquer coisa colocada (barraca, forno, carrinho, tocha...)
+      let bd = 1.5;
+      for (const st of s.structs) {
+        if (st.by) continue;
+        const dd = Math.min(Math.hypot(st.x - this.rawAim[0], st.z - this.rawAim[1]), Math.hypot(st.x - this.aim[0], st.z - this.aim[1]));
+        if (dd < bd && Math.hypot(st.x - me.x, st.z - me.z) < 3.8) (bd = dd), (this.sTarget = { id: st.id, k: st.k, x: st.x, z: st.z });
+      }
+    }
+    if (this.sTarget) {
+      this.why = '';
+      this.okCount = 1;
+      return;
+    }
     if (!this.targets.length) {
       this.why ||= 'none';
     } else if (this.mode !== 'del' && !resAfford(s, me, need)) {
@@ -525,6 +545,7 @@ export class BuildController {
     } else {
       const k = this.mode;
       html = `${bic(TOOL_ICON[k], 22)}<span>${toolName(k)}</span>`;
+      if (this.sTarget) html += `<span class="x">+</span><span class="nb-chip">${ic(ITEM[this.sTarget.k]?.icon ?? 'box', 16, ITEM[this.sTarget.k]?.col ?? '')}1</span>`;
       if (this.targets.length) {
         let c: Cost = {};
         for (const p of this.targets) {
@@ -564,6 +585,11 @@ export class BuildController {
       if (wasLine && ok.length > 1) speak(t('nbuild.say.line', '{n} peças!', { n: ok.length }), { cool: 1500 });
       return;
     }
+    if (this.sTarget && this.mode === 'del') {
+      this.host.send({ a: 'pick', s: this.sTarget.id });
+      tap('heavy');
+      return;
+    }
     if (!this.targets.length || (this.why && this.why !== 'full')) {
       speak(reasonText(this.why || 'none', this.def, this.whyRes), { cool: 1200, urgent: true });
       tap('heavy');
@@ -584,7 +610,7 @@ export class BuildController {
         if (mine && (e.n ?? 1) > 1) notify(t('nbuild.ev.placed', '{n} peças construídas!', { n: e.n ?? 1 }), { kind: 'good', iconHtml: bic(PIECE[e.i as PK]?.icon ?? 'build', 18) });
         break;
       case 'bdel':
-        if (mine) speak(t('nbuild.say.del', 'Desmontado! Metade do material voltou para o acampamento.'), { cool: 8000 });
+        if (mine) speak(t('nbuild.say.del2', 'Quebrou! O material caiu no chão. Pegue de volta.'), { cool: 8000 });
         break;
       case 'bfix':
         if (mine) speak(t('nbuild.say.fixed', 'Consertado!'), { cool: 3000 });

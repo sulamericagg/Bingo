@@ -63,6 +63,7 @@ import { registerHome } from './home/register';
 import { registerPass } from './pass/register';
 import { registerMirror } from './mirror/register';
 import { runOnboarding } from './ui/onboarding';
+import { initAccount, openAccountLink } from './account/ui';
 import { initBeta, openReportSheet } from './ui/beta';
 import { initProfileSync, profile } from './services/profile';
 import { setFeedbackProbes } from './services/feedback';
@@ -213,12 +214,13 @@ async function boot(): Promise<void> {
   // link/QR de amigo (?amigo=<@>) — abre Amigos com o @ preenchido
   // ?voo=<código> (QR da sala do Pouso Forçado) abre o jogo já entrando na sala
   openFriendLink(location.href) || openSquadLink(location.href) || openVooLink(location.href);
-  if (isNative) App.addListener('appUrlOpen', (e) => void (openFriendLink(e.url) || openSquadLink(e.url) || openVooLink(e.url)));
+  if (isNative) App.addListener('appUrlOpen', (e) => void (openAccountLink(e.url) || openFriendLink(e.url) || openSquadLink(e.url) || openVooLink(e.url)));
   initAds();
   initAdBreaks();
   initBilling();
   registerPass();
   initBeta();
+  initAccount();
 }
 
 boot().catch((e) => {

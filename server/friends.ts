@@ -25,6 +25,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { HttpError, json, PLAYER_ID_RE, readJson } from './util';
+import { notifyInvite } from './push';
 import { getHandleOwner, normalizeHandle } from './handles';
 import { editDistance, fuzzyBudget, prefixDistance, searchNorm, skeleton, tokens } from '../shared/handle-search';
 
@@ -336,7 +337,27 @@ export class FriendsHub extends DurableObject<Env> {
     const inv: Invite = { from, kind, ...(kind === 'game' && game ? { game } : {}), ...(kind === 'squad' && room ? { room } : {}), at: Date.now() };
     await this.ctx.storage.put('i:' + to, [...list.filter((x) => !(x.from === from && x.kind === kind)), inv].slice(-20));
     this.ping(to);
+    this.ctx.waitUntil(notifyInvite(this.env, from, to, kind, game, room));
     return 'sent';
+  }
+  /** Conta apagada: some da lista de todo mundo, do índice de @ e dos convites. */
+  async forget(id: string): Promise<void> {
+    const me = await this.rec(id);
+    for (const o of new Set([...me.friends, ...me.outbox, ...me.inbox.map((x) => x.from)])) {
+      const r = await this.rec(o);
+      r.friends = r.friends.filter((x) => x !== id);
+      r.outbox = r.outbox.filter((x) => x !== id);
+      r.inbox = r.inbox.filter((x) => x.from !== id);
+      await this.put(o, r);
+      await this.clearInvite(o, id);
+      this.ping(o);
+    }
+    this.indexHandle(id, '', false);
+    this.ctx.storage.sql.exec('DELETE FROM pc WHERE id = ?', id);
+    await this.ctx.storage.delete(['f:' + id, 's:' + id, 'm:' + id, 'i:' + id]);
+    this.seenMem.delete(id);
+    this.playMem.delete(id);
+    for (const ws of this.ctx.getWebSockets(id)) ws.close(1000, 'gone');
   }
   async setInvitePref(id: string, inv: 'friends' | 'nobody'): Promise<void> {
     await this.ctx.storage.put('s:' + id, { ...(await this.card(id)), inv });

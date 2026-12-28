@@ -5,6 +5,7 @@ import { nextSeasonIndex, seasonIndexAt, seasonWindow } from '../shared/season-c
 import { adminHub, type CodeDef } from './admin-hub';
 import { handleLogin, hashPassword, modKey, requireAdmin } from './auth';
 import { HANDLE_RE, myHandle, normalizeHandle, resetHandle } from './handles';
+import { accounts } from './account';
 import { adminLeaderboard, adminRemove, adminUnban } from './leaderboard';
 import { banKey } from './moderation';
 import { PRODUCT_INFO } from './purchases';
@@ -323,6 +324,14 @@ route('POST', '/players/([^/]+)/unban', async (_req, env, [id]) => {
 route('POST', '/players/([^/]+)/reset-handle', async (_req, env, [id]) => {
   await loadPlayer(env, id);
   return json({ ok: true, old: await resetHandle(env, id) });
+});
+
+/** Código de resgate (24 h, 1 uso): quem reinstalou e perdeu tudo volta a ser este jogador (docs/CONTA.md). */
+route('POST', '/players/([^/]+)/rescue', async (_req, env, [id]) => {
+  await loadPlayer(env, id);
+  const r = await accounts(env).adminLink(id);
+  if ('err' in r) throw new HttpError(r.err === 'gone' ? 410 : 429, r.err, r.err === 'gone' ? 'Este jogador apagou a conta.' : 'Muitos códigos seguidos. Espere um pouco.');
+  return json({ ok: true, code: r.token.replace(/(.{5})/, '$1-'), exp: r.exp });
 });
 
 /* ---- Temporadas (calendário replicado de src/creatures/seasons.ts) ---- */
