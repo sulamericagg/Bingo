@@ -104,7 +104,7 @@ export const FURN: Record<FurnKind, FurnDef> = {
   checkout: { kind: 'checkout', get name() { return t('pink.f.checkout', 'Caixa'); }, price: 300, lvl: 1, w: 1.6, d: 0.7, h: 1.0, beauty: 1, group: 'checkout', icon: 'register' },
   checkout2: { kind: 'checkout2', get name() { return t('pink.f.checkout2', 'Caixa com leitor'); }, price: 1400, lvl: 9, w: 1.6, d: 0.7, h: 1.0, beauty: 3, group: 'checkout', icon: 'scanner' },
   selfcheck: { kind: 'selfcheck', get name() { return t('pink.f.selfcheck', 'Autoatendimento'); }, price: 4200, lvl: 20, w: 0.8, d: 0.7, h: 1.5, beauty: 3, group: 'checkout', icon: 'kiosk' },
-  testPerfume: { kind: 'testPerfume', get name() { return t('pink.f.testPerfume', 'Provador de perfume'); }, price: 380, lvl: 3, w: 0.9, d: 0.6, h: 1.25, beauty: 5, group: 'tester', icon: 'perfume' },
+  testPerfume: { kind: 'testPerfume', get name() { return t('pink.f.testPerfume', 'Provador de perfume'); }, price: 380, lvl: 3, w: 1.24, d: 0.78, h: 1.8, beauty: 5, group: 'tester', icon: 'perfume' },
   testMakeup: { kind: 'testMakeup', get name() { return t('pink.f.testMakeup', 'Espelho de maquiagem'); }, price: 520, lvl: 5, w: 1.0, d: 0.6, h: 1.9, beauty: 6, group: 'tester', icon: 'mirror' },
   testNails: { kind: 'testNails', get name() { return t('pink.f.testNails', 'Mesa de unhas'); }, price: 460, lvl: 7, w: 1.1, d: 0.7, h: 0.9, beauty: 5, group: 'tester', icon: 'nails' },
   plant: { kind: 'plant', get name() { return t('pink.f.plant', 'Planta'); }, price: 60, lvl: 1, w: 0.5, d: 0.5, h: 1.3, beauty: 3, group: 'decor', icon: 'plant' },

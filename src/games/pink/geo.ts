@@ -702,13 +702,13 @@ export const outline = {
     const o: [number, number][] = [];
     const h = Math.floor(n * 0.6);
     for (let i = 0; i <= h; i++) {
-      const a = -0.62 - (i / h) * (Math.PI * 2 - 1.24);
+      const a = -0.72 - (i / h) * (Math.PI * 2 - 1.44);
       o.push([Math.cos(a), Math.sin(a)]);
     }
     const m = n - h;
     for (let i = 1; i < m; i++) {
-      const a = 0.98 + (i / m) * (Math.PI * 2 - 1.96);
-      o.push([0.42 + Math.cos(a) * 0.7, Math.sin(a) * 0.7]);
+      const a = 0.97 + (i / m) * (Math.PI * 2 - 1.94);
+      o.push([0.3 + Math.cos(a) * 0.8, Math.sin(a) * 0.8]);
     }
     return norm(n < 20 ? o : even(o, n));
   },
