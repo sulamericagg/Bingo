@@ -7,6 +7,7 @@
  *  Nível Mínimo ou WebGL indisponível → cartão 2D animado (sem 3D).
  *  Orçamento: ≤ 60 chamadas de desenho e ≤ 120k triângulos por cena no Alto.
  * ============================================================ */
+import { bindIntroEnd, filmStart, partyTime, skipVote } from '../3d/cine/together';
 import * as THREE from 'three';
 import type { HubTheme } from '../hub/registry';
 import { t } from '../i18n';
@@ -137,6 +138,7 @@ export function playIntro(el: HTMLElement, o: IntroOpts): Promise<void> {
       cancelAnimationFrame(raf);
       ro?.disconnect();
       el.removeEventListener('pointerdown', onTap);
+      unbind();
       try {
         painter!.dispose();
       } catch (e) {
@@ -147,6 +149,9 @@ export function playIntro(el: HTMLElement, o: IntroOpts): Promise<void> {
     };
     const onTap = (e: Event) => {
       e.preventDefault();
+      if (!skipVote()) cut(); // em grupo, o toque é um voto
+    };
+    const cut = () => {
       if (skipped >= 0 || tau >= dissIn) return;
       skipped = tau;
       skipWall = performance.now();
@@ -158,11 +163,13 @@ export function playIntro(el: HTMLElement, o: IntroOpts): Promise<void> {
       end = tau + 0.38;
     };
     el.addEventListener('pointerdown', onTap);
+    const t0 = filmStart();
+    const unbind = bindIntroEnd(cut);
 
     const step = (dt: number) => {
       if (finished) return;
       if (!el.isConnected) return finish(); // o host fechou (Voltar)
-      tau += dt;
+      tau = partyTime(tau + dt, t0);
       painter!.frame(off + tau, dt);
       const fl = painter!.flash?.();
       if (fl) {

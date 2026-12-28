@@ -49,6 +49,8 @@ export interface ShopSave {
   tab: number;
   orders: { p: string; n: number }[];
   auto: boolean;
+  /** paredes lavadas à mão antes da reforma (máscara compactada, ver pele.ts) */
+  sk?: string;
   tut: number;
   bestCombo: number;
   totalCust: number;
@@ -88,6 +90,8 @@ export interface FactorySave {
   fhits?: number;
   /** estoque das estantes (produto → unidades) */
   fst?: Record<string, number>;
+  /** encardido das paredes (máscara compactada) */
+  sk?: string;
 }
 interface Slot<T> {
   data: T | null;
@@ -227,7 +231,8 @@ export function newShop(): ShopSave {
   };
 }
 export function newGrocery(): ShopSave {
-  return { ...newShop(), kind: 'grocery', pw: { nb: false, gen: false } };
+  const s = newShop();
+  return { ...s, kind: 'grocery', pw: { nb: false, gen: false }, renov: { ...s.renov, paint: 'cream' } };
 }
 export function newFactory(): FactorySave {
   return { v: 1, money: 600, xp: 0, lvl: 1, day: 1, truck: 0, ups: [], shipped: 0, dirt: [], tut: 0, created: Date.now(), fsz: 0, fbuy: 0, fhits: 0, fst: {} };

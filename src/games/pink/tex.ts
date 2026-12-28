@@ -17,6 +17,7 @@ export type TexId =
   | 'concreteBroken'
   | 'plaster'
   | 'plasterDirty'
+  | 'grime'
   | 'brick'
   | 'sidewalk'
   | 'asphalt'
@@ -234,11 +235,14 @@ function genMarble(g: Gen, seed = 11): void {
   const cell = S / 2;
   each(g, (i, j, o) => {
     const t = fbm(i, j, seed, 3, 5);
-    const v = Math.abs(Math.sin(((i + j * 0.6) / S) * 9 + t * 11));
-    const v2 = Math.abs(Math.sin(((i * 0.3 - j) / S) * 5 + fbm(i, j, seed + 4, 4, 4) * 8));
+    // veios longos na diagonal, com ramos finos (sem os laços fechados de antes)
+    const tw = Math.PI * 2;
+    const v = Math.abs(Math.sin(((i + j) / S) * tw * 0.5 + (t - 0.5) * 3.4));
+    const v2 = Math.abs(Math.sin(((i * 2 + j) / S) * tw * 0.5 + (fbm(i, j, seed + 4, 4, 4) - 0.5) * 3.8 + 1));
     let c = mix(A, P, fbm(i, j, seed + 8, 2, 3) * 0.6);
-    c = mix(c, V, Math.pow(1 - Math.min(1, v * 6), 3) * 0.7);
-    c = mix(c, V, Math.pow(1 - Math.min(1, v2 * 10), 3) * 0.35);
+    const fade = Math.max(0, fbm(i, j, seed + 12, 3, 3) - 0.3) * 1.8;
+    c = mix(c, V, Math.pow(1 - Math.min(1, v * 2.2), 4) * 0.34 * fade + Math.pow(1 - Math.min(1, v * 14), 2) * 0.55 * fade);
+    c = mix(c, V, Math.pow(1 - Math.min(1, v2 * 18), 2) * 0.32 * fade);
     const lx = i % cell;
     const ly = j % cell;
     const e = Math.min(lx, ly);
@@ -357,6 +361,47 @@ function genPlaster(g: Gen, dirty: boolean, seed = 17): void {
       } else if (d < 1.12) {
         mulC(g, o, 0.72);
         g.ht[o] = 0.62;
+      }
+    });
+  }
+}
+/** sujeira de chão: terra seca com torrões, marcas de sola e arrasto */
+function genGrime(g: Gen, seed = 71): void {
+  each(g, (i, j, o) => {
+    const n = fbm(i, j, seed, 5, 5);
+    const n2 = fbm(i, j, seed + 4, 14, 3);
+    const sp = hash2(i, j, seed + 2);
+    let c = mix([150, 134, 114], [104, 88, 72], n * 1.1);
+    if (n2 > 0.6) c = mix(c, [138, 122, 100], (n2 - 0.6) * 2);
+    if (sp > 0.992) c = [54, 44, 34];
+    setC(g, o, c);
+    g.ht[o] = 0.4 + n * 0.4 + (sp > 0.992 ? 0.3 : 0);
+    g.ro[o] = 0.95;
+  });
+  const R = rnd(seed + 1);
+  for (let k = 0; k < 5; k++) {
+    // sola: duas elipses com ranhuras
+    const cx = R() * S;
+    const cy = R() * S;
+    const a = R() * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const u = S / 512;
+    each(g, (i, j, o) => {
+      let dx = i - cx;
+      let dy = j - cy;
+      if (dx > S / 2) dx -= S;
+      if (dx < -S / 2) dx += S;
+      if (dy > S / 2) dy -= S;
+      if (dy < -S / 2) dy += S;
+      const x = (dx * ca + dy * sa) / u;
+      const y = (-dx * sa + dy * ca) / u;
+      if (Math.abs(x) > 30 || Math.abs(y) > 70) return;
+      const front = Math.hypot(x / 21, (y + 18) / 38) < 1;
+      const heel = Math.hypot(x / 17, (y - 46) / 19) < 1;
+      if ((front || heel) && Math.floor(y / 6) % 2 === 0) {
+        mulC(g, o, 0.84);
+        g.ht[o] -= 0.08;
       }
     });
   }
@@ -551,6 +596,7 @@ const SPEC: Record<TexId, { gen: (g: Gen) => void; m: number; n: number; rough: 
   concreteBroken: { gen: (g) => genConcrete(g, true), m: 2.6, n: 4, rough: true },
   plaster: { gen: (g) => genPlaster(g, false), m: 2.0, n: 1.2, rough: false },
   plasterDirty: { gen: (g) => genPlaster(g, true), m: 3.0, n: 3, rough: false },
+  grime: { gen: (g) => genGrime(g), m: 1.6, n: 2, rough: false },
   brick: { gen: (g) => genBrick(g), m: 1.8, n: 3, rough: true },
   sidewalk: { gen: (g) => genSidewalk(g), m: 1.5, n: 3, rough: false },
   asphalt: { gen: (g) => genAsphalt(g), m: 3, n: 1.5, rough: false },

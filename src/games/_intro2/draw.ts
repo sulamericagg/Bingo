@@ -6,6 +6,7 @@
 import { drawPlayer, type PlayerPose } from '../../game/character';
 import { SKINS, skinById, type Skin } from '../../game/skins';
 import { save } from '../../core/storage';
+import { introCrew } from '../../3d/cine/together';
 
 export type X = CanvasRenderingContext2D;
 export const INK = '#2a0b5c';
@@ -214,8 +215,10 @@ export function mySkin(): Skin {
 }
 /** amigos coloridos que não repetem a skin do jogador */
 export function friendSkins(n: number): string[] {
+  // em grupo, os amigos da abertura são os amigos de verdade (na mesma ordem para todos)
+  const real = introCrew().map((m) => (m.skin === 'custom' ? 'bloop' : m.skin)).filter((s) => SKINS.some((k) => k.id === s));
   const pool = ['mint', 'sunny', 'ocean', 'kitty', 'bee', 'dj', 'capy', 'astro', 'unicorn', 'chef', 'devil', 'robot'].filter((s) => s !== save.skin && SKINS.some((k) => k.id === s));
-  return pool.slice(0, n);
+  return [...real, ...pool.filter((s) => !real.includes(s))].slice(0, n);
 }
 /** pisca sozinho de tempos em tempos (determinístico) */
 export function autoBlink(tt: number, ph = 0): number {

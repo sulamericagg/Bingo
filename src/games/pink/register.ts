@@ -5,10 +5,14 @@ import { registerGame } from '../../hub/registry';
 import { registerPartyGame } from '../../party/contract';
 import { t } from '../../i18n';
 import { BRAND_NAME, drawBrandLogo, PINK } from './brand';
+import { drawMarket } from './vitrines';
+
+/** cores do Mercadinho (carta do hub e tela de início) */
+export const MARKET_THEME = { bg: ['#a6e88a', '#1f7a44'] as [string, string], accent: '#3fa34a', accent2: '#ffd34a', title: ['#fbfff0', '#ffe27a'] as [string, string] };
 
 export function registerPink(): void {
   // GRUPO: o líder escolhe a loja (save dele) e todos entram nela (game.ts → partySeat, coop.ts)
-  registerPartyGame('pink', { mode: 'room' });
+  registerPartyGame('pink', { mode: 'room', start: 'self' });
   registerGame({
     id: 'pink',
     get name() {
@@ -23,6 +27,23 @@ export function registerPink(): void {
     async launch(root, exit) {
       const m = await import('./game');
       return m.launch(root, exit);
+    },
+  });
+  // MERCADINHO: carta própria — mesmo jogo, abre direto no modo Mercadinho (3 saves dele)
+  registerGame({
+    id: 'mercadinho',
+    get name() {
+      return t('pink.mode.grocery', 'Mercadinho');
+    },
+    get tagline() {
+      return t('pink.taglineG', 'Frutas, pães e geladeiras: monte o seu mercado!');
+    },
+    icon: 'cart',
+    theme: MARKET_THEME,
+    drawShowcase: drawMarket,
+    async launch(root, exit) {
+      const m = await import('./game');
+      return m.launch(root, exit, 'grocery');
     },
   });
 }

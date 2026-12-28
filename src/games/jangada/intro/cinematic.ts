@@ -23,6 +23,7 @@ import { Cine, bump, clamp, ease, ease5, easeOut, glowTex, lerp, seg, TAU, type 
 import { Ocean, Sky, skyAt, waveH, type SkyCols } from '../ocean';
 import { box, clean, cone, cyl, debrisGeo, foundationGeo, merge, paint, sph, toolGeo } from '../models';
 import { isleFarGeo } from '../models2';
+import { isleProf, profH } from '../island';
 import { JAudio } from '../audio';
 import { jIcon } from '../icons';
 
@@ -525,7 +526,8 @@ class JangadaIntro {
       [190, 70, 16, 4, 'rocky'],
     ];
     for (const [x, z, r, pk, b] of isl) {
-      const m = new THREE.Mesh(isleFarGeo(r, pk, b, b === 'rocky' ? '#7a8a6a' : '#3aa84e', '#f2deb0'), vc);
+      const pr = isleProf({ id: 0, biome: b, x: 0, z: 0, r, seed: Math.round(r * 131 + pk) });
+      const m = new THREE.Mesh(isleFarGeo(r, pr.top, b, b === 'rocky' ? '#7a8a6a' : '#3aa84e', '#f2deb0', '#8a8690', (lx, lz) => profH(pr, lx, lz)), vc);
       m.position.set(x, -0.3, z);
       this.isles.add(m);
     }

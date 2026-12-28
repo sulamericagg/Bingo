@@ -16,7 +16,7 @@ import { fireLvLabel } from './hud';
 import type { Ev, Player, Sim } from './sim';
 import { NK, TK, treeR } from './world';
 import { ic } from './icons';
-import { VehView } from './vehview';
+import { VehiclesView } from './vehview';
 import { BuildView } from './build/view'; // BUILD
 // PAPER: Bloops 2D de papel (src/3d/paper) — opção "Personagem 2D" + chave PAPER_GAMES.noites
 import { PaperChar, mySpec, npcSpec, paperOn, specOf, type PaperTool } from '../../3d/paper';
@@ -256,7 +256,7 @@ export class View {
   private storeKey = '';
   private shake = new Map<number, number>();
   private fireflies: THREE.Points;
-  private vv: VehView;
+  vv: VehiclesView;
   /** construção em grade (peças, fantasma, barras) */
   build: BuildView; // BUILD
   private lastBuild = { x: 1e9, z: 1e9, ver: -1, verC: -1, verS: -1 };
@@ -434,7 +434,7 @@ export class View {
     this.embers = new Particles(160, true);
     this.embers.budget = this.q.particles;
     sc.add(this.embers.obj);
-    this.vv = new VehView(sc, sim, this.parts);
+    this.vv = new VehiclesView(sc, sim, this.parts);
     this.loot = new LootView(sc, sim);
     this.fp = new FpView(this.camera.aspect);
     // baú do acampamento
@@ -734,13 +734,24 @@ export class View {
       r.walk += dt * Math.min(mv, 7) * 2.2;
       const bob = mv > 0.4 ? Math.abs(Math.sin(r.walk)) * 0.12 : Math.sin(this.time * 2.4) * 0.02;
       const vh = p.seat >= 0 ? s.vehView.find((q) => q.id === p.seat) : undefined;
-      const gy = vh ? vh.y - 0.1 : s.w.height(p.x, p.z);
-      g.position.set(p.x, (vh ? 0 : bob) + gy, p.z);
-      g.rotation.y = p.lightOn ? p.aim : p.yaw;
+      const seat = vh ? s.seatAt({ ...vh, b: this.vv.smooth(vh.id) ?? vh.b }, p.id) : null;
+      const gy = seat ? seat.y : s.w.height(p.x, p.z);
+      if (seat && vh) {
+        // sentado: acompanha o balanço da máquina
+        const b = this.vv.smooth(vh.id) ?? vh.b;
+        const k = seat.body * 7;
+        g.position.set(seat.x, seat.y, seat.z);
+        g.quaternion.set(b[k + 3], b[k + 4], b[k + 5], b[k + 6]);
+        const own = Math.atan2(2 * (g.quaternion.x * g.quaternion.z + g.quaternion.w * g.quaternion.y), 1 - 2 * (g.quaternion.x ** 2 + g.quaternion.y ** 2));
+        g.rotateY(seat.yaw - own);
+      } else {
+        g.position.set(p.x, bob + gy, p.z);
+        g.rotation.set(0, p.lightOn ? p.aim : p.yaw, 0);
+      }
       g.visible = true;
       g.scale.setScalar(vh ? 0.75 : 1);
       r.shadow.position.set(p.x, gy + 0.03, p.z);
-      r.shadow.visible = g.visible;
+      r.shadow.visible = g.visible && !vh;
       r.rig.feet[0].position.z = 0.05 + (mv > 0.4 ? Math.sin(r.walk) * 0.15 : 0);
       r.rig.feet[1].position.z = 0.05 - (mv > 0.4 ? Math.sin(r.walk) * 0.15 : 0);
       // desmaiado: achatado e dormindo
@@ -1039,7 +1050,7 @@ export class View {
     this.loot.night = 1 - this.sunAmt;
     this.loot.update(dt, camX, camZ, this.q.draw);
     this.updCreatures(dt);
-    this.vv.update(dt, 1 - this.sunAmt);
+    this.vv.update(dt, 1 - this.sunAmt, this.camera.position);
     this.build.update(dt, this.camera, me ? me.x : camX, me ? me.z : camZ); // BUILD
 
     this.rescueV.update(dt);
@@ -1577,6 +1588,34 @@ export class View {
     c.z += (tz - c.z) * k;
     this.camera.lookAt(x, y + 1.3, z);
   }
+
+  /** a máquina bateu nesta árvore */
+  shakeTree(i: number, k: number): void {
+    this.shake.set(i, 0.2 + k * 0.4);
+  }
+  /** câmera atrás da máquina: mais longe para as grandes, sobe com o morro e não entra no chão */
+  placeDrive(b: number[], id: number, len: number, dt: number): void {
+    const cp = Math.cos(this.camPitch);
+    const dist = 2.8 + len * 0.95;
+    const c = this.camera;
+    const x = b[0];
+    const y = b[1] + 1.6;
+    const z = b[2];
+    const tx = x - Math.sin(this.camYaw) * cp * dist;
+    const tz = z - Math.cos(this.camYaw) * cp * dist;
+    const ty = Math.max(this.sim.w.height(tx, tz) + 0.7, y + Math.sin(this.camPitch) * dist + 0.4);
+    // o giro é macio; a distância não estica com a velocidade
+    if (this.drvId !== id) {
+      this.drvId = id;
+      this.drvOff.set(tx - x, ty - y, tz - z);
+    }
+    this.drvOff.lerp(_v.set(tx - x, ty - y, tz - z), 1 - Math.exp(-dt * 9));
+    const sh = this.fp.shake;
+    c.position.set(x + this.drvOff.x + (Math.random() - 0.5) * sh * 0.3, y + this.drvOff.y + (Math.random() - 0.5) * sh * 0.3, z + this.drvOff.z);
+    c.lookAt(x, y + 0.2, z);
+  }
+  private drvId = -1;
+  private drvOff = new THREE.Vector3();
 
   render(): void {
     this.renderer.render(this.scene, this.camera);

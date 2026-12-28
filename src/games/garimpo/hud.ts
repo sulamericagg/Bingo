@@ -1,12 +1,14 @@
 /* ============================================================
- *  GARIMPO BRUTO — HUD de toque.
- *  Esquerda: analógico (createJoystick). Direita: pedais (veículos) ou ações (a pé).
- *  Modo SIMPLES: só pedais + direção. Modo DIFÍCIL: painel com câmbio H (1-6 + R,
- *  AUTO), 2H/4H/4L, BLOQUEIO, FREIO de mão, PNEUS e conta-giros de LEDs (recolhível).
+ *  GARIMPO BRUTO — HUD de toque (peças de src/ui/hud3d, guia em docs/HUD3D.md).
+ *  Em cima, no máximo três blocos: pausa + dinheiro/ouro · seta do caminho · loja, mochila, detector, câmera.
+ *  A pé: alavanca + ações em arco na mão direita. Com rodas: volante + pedais + painel.
+ *  Esteira e braço: alavancas. Modo DIFÍCIL: o botão do câmbio abre o console (H 1-6 + R, 4x4,
+ *  bloqueio, freio de mão, pneus) no lugar do painel.
  *  Arrastar no meio da tela gira a câmera (createLook).
  * ============================================================ */
 import { t } from '../../i18n';
 import { bindButton, createJoystick, createLook, edges, type BoundButton, type Joystick, type LookDrag } from '../../ui/touch';
+import { btn, Dash, ensureHudDefs, H3I, pedals, ring, setIcon, SteerWheel, type H3Icon } from '../../ui/hud3d';
 import { IC, type IconKey } from './icons';
 import { newCtl, type Ctl, type Kind } from './machines';
 
@@ -14,9 +16,7 @@ export interface HudCb {
   pause(): void;
   shop(): void;
   enterExit(): void;
-  rain(): void;
   cam(): void;
-  mode(): void;
   detector(): void;
   /** CARRINHO: largar / pegar */
   barrow(): void;
@@ -27,6 +27,8 @@ export interface HudState {
   fill: number;
   cargoGold: number;
   rpm: number;
+  /** km/h */
+  speed: number;
   gear: number;
   auto: boolean;
   /** 0..1 sinal do detector (null = desligado) */
@@ -59,6 +61,11 @@ const LBL = {
   barGrab: () => t('gb.bar.grab', 'Pegar carrinho'),
 };
 
+/** desenho da seta do caminho: os alvos do jogo → ícones do kit (o que não tem par usa o antigo) */
+const ARROW: Partial<Record<IconKey, H3Icon>> = { fire: 'fire', plant: 'plant', detector: 'detector', coin: 'coin', bar: 'gold', dig: 'shovel', shovel: 'shovel', water: 'drop' };
+/** fundo de escala do velocímetro (km/h) */
+const VMAX: Partial<Record<Kind, number>> = { pickup: 72, truck: 60, dozer: 24, excavator: 12, heli: 120 };
+
 const fmtN = (n: number) => Math.floor(n).toLocaleString('pt-BR');
 
 export class Hud {
@@ -66,65 +73,74 @@ export class Hud {
   readonly ctl: Ctl = newCtl();
   private joy: Joystick;
   private joyR: Joystick;
+  private wheel: SteerWheel;
+  private dash = new Dash();
   readonly look: LookDrag;
+  /** combustível 0..1 (rp/index.ts; null = não gasta) */
+  fuel: number | null = null;
   private btns: BoundButton[] = [];
   private kind: Kind = 'worker';
   private q = <T extends HTMLElement = HTMLElement>(s: string) => this.el.querySelector(s) as T;
   private leds: HTMLElement[] = [];
   private lastLed = -1;
   private lastTxt = '';
-  private panelOpen = true;
+  private panelOpen = false;
+  /** console: em vez da alavanca, mostra automático, bloqueio, freio de mão e pneus */
+  private more = false;
+  private on = true;
   private keys = new Set<string>();
   private held = { gas: false, brake: false, act: false, act2: false, up: false, down: false };
 
   constructor(
-    root: HTMLElement,
+    private root: HTMLElement,
     private cb: HudCb,
   ) {
+    ensureHudDefs();
+    root.classList.add('h3-root');
     const el = document.createElement('div');
     el.className = 'gb-hud';
-    const b = (cls: string, ic: IconKey, label = '') => `<button class="gb-b ${cls}" data-touch-ignore>${IC[ic]}${label ? `<span>${label}</span>` : ''}</button>`;
     el.innerHTML = `
       <div class="gb-top">
-        ${b('gb-pause', 'pause')}
-        <div class="gb-chip gb-money">${IC.coin}<b>0</b></div>
-        <div class="gb-chip gb-stock">${IC.bar}<b>0 g</b></div>
-        <div class="gb-chip gb-cargo">${IC.dirt}<i><u></u></i><b>0 g</b></div>
+        ${btn('sm gb-pause', 'pause', t('gb.paused', 'Pausa'))}
+        <div class="h3-cap"><span class="gb-money">${H3I.coin}<b>0</b></span><span class="gb-stock">${H3I.gold}<b>0</b></span></div>
       </div>
       <div class="gb-tr">
-        ${b('gb-shop', 'shop')}<button class="gb-b gb-det" data-touch-ignore>${IC.detector}<i class="gb-detring" hidden><i class="gb-dr"></i></i></button>${b('gb-mode', 'wheel')}${b('gb-rainb', 'rain')}<button class="gb-b gb-cam" data-touch-ignore>${IC.cam}<i class="gb-camb">1ª</i></button>
+        ${btn('sm gb-shop', 'shop', t('gb.shop', 'Loja'))}${btn('sm gb-det', 'detector', t('gb.detector', 'Detector de ouro'), ring('gb-detring'))}${btn('sm gb-cam', 'camera', '')}
       </div>
-      <div class="gb-arrow" hidden><div class="gb-arr">${IC.arrow}</div><span></span></div>
+      <div class="gb-arrow h3-tag" hidden><div class="gb-arr">${H3I.compass}</div><span></span></div>
       <div class="gb-right">
-        <div class="gb-acts">
-          ${b('gb-a gb-ent', 'enter', LBL.enter())}
-          ${b('gb-a gb-bar', 'barrowDrop', LBL.barDrop())}
-          ${b('gb-a gb-a2', 'dump', LBL.dump())}
-          ${b('gb-a gb-up', 'up')}
-          ${b('gb-a gb-dn', 'down')}
-          ${b('gb-a gb-a1 big', 'shovel', LBL.dig())}
-          ${b('gb-a gb-drv', 'arm')}
-        </div>
-        <div class="gb-pedals">
-          <button class="gb-ped gb-brk" data-touch-ignore>${IC.brake}<span>${LBL.brake()}</span></button>
-          <button class="gb-ped gb-gas" data-touch-ignore>${IC.gas}<span>${LBL.gas()}</span></button>
-        </div>
+        ${btn('gb-ent', 'enter', LBL.enter())}
+        ${btn('gb-drv', 'arm', LBL.dig())}
+        ${btn('gb-up', 'up', t('gb.up', 'Subir'))}
+        ${btn('gb-dn', 'down', t('gb.down', 'Descer'))}
+        ${btn('gb-bar', 'barrowDrop', LBL.barDrop())}
+        ${btn('gb-a2', 'dump', LBL.dump(), ring('gb-load'))}
+        ${btn('gb-gst', 'gearstick', t('gb.shift', 'Câmbio'))}
+        ${btn('big amber gb-a1', 'shovel', LBL.dig())}
+        <div class="h3-peds gb-pedals">${pedals('gb-brk', 'gb-gas', LBL.brake(), LBL.gas())}</div>
       </div>
+      <div class="gb-dash"></div>
       <div class="gb-panel" data-touch-ignore>
-        <button class="gb-ptab" data-touch-ignore>▾</button>
-        <div class="gb-tacho"><div class="gb-leds"></div><b class="gb-gear">A1</b></div>
+        <div class="gb-tacho"><div class="gb-leds"></div><b class="gb-gear">1</b><b class="gb-kmh">0</b></div>
         <div class="gb-prow">
-          <div class="gb-shift"><button class="gb-auto on" data-touch-ignore>AUTO</button><div class="gb-hgrid"><svg viewBox="0 0 100 70"><path d="M14 12v46M38 12v46M62 12v46M86 12v46M14 35h72" stroke="#c9b8a0" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
-            <em style="left:14%;top:6%">R</em><em style="left:38%;top:6%">1</em><em style="left:62%;top:6%">3</em><em style="left:86%;top:6%">5</em><em style="left:38%;top:94%">2</em><em style="left:62%;top:94%">4</em><em style="left:86%;top:94%">6</em>
-            <div class="gb-knob"></div></div></div>
-          <div class="gb-lever gb-4x4"><div class="gb-ltrack"><i></i></div><small>4H</small></div>
-          <button class="gb-tog gb-diff" data-touch-ignore>${IC.lock}<small>${LBL.lock()}</small></button>
-          <button class="gb-tog gb-hand" data-touch-ignore>${IC.hand}<small>${LBL.hand()}</small></button>
-          <button class="gb-tog gb-tire" data-touch-ignore><div class="gb-dial"><i></i></div><small>${LBL.tire()}</small></button>
+          <div class="gb-hgrid"><svg viewBox="0 0 100 70"><path d="M14 12v46M38 12v46M62 12v46M86 12v46M14 35h72" stroke="#0b0907" stroke-width="13" stroke-linecap="round" fill="none"/><path d="M14 13v44M38 13v44M62 13v44M86 13v44M14 36h72" stroke="#5a5048" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+            <em style="left:14%;top:-1%">R</em><em style="left:38%;top:-1%">1</em><em style="left:62%;top:-1%">3</em><em style="left:86%;top:-1%">5</em><em style="left:38%;top:101%">2</em><em style="left:62%;top:101%">4</em><em style="left:86%;top:101%">6</em>
+            <div class="gb-knob"></div></div>
+          <div class="gb-togs">
+            <button class="gb-auto on" data-touch-ignore>AUTO</button>
+            <button class="gb-tog gb-diff" data-touch-ignore aria-label="${LBL.lock()}">${H3I.diff}<i></i></button>
+            <button class="gb-tog gb-hand" data-touch-ignore aria-label="${LBL.hand()}">${H3I.handbrake}<i></i></button>
+            <button class="gb-tog gb-tire" data-touch-ignore aria-label="${LBL.tire()}">${H3I.tire}<div class="gb-psi"><i></i><i></i><i></i></div></button>
+          </div>
+          <div class="gb-side">
+            <button class="gb-tog gb-4x4" data-touch-ignore aria-label="4x4">${H3I.drive4}<small>4H</small></button>
+            <button class="gb-tog gb-more" data-touch-ignore aria-label="${t('gb.shift', 'Câmbio')}">${H3I.gear}</button>
+          </div>
         </div>
       </div>`;
     root.appendChild(el);
     this.el = el;
+    this.q('.gb-dash').appendChild(this.dash.el);
     const leds = this.q('.gb-leds');
     for (let i = 0; i < 12; i++) {
       const d = document.createElement('i');
@@ -132,12 +148,16 @@ export class Hud {
       leds.appendChild(d);
       this.leds.push(d);
     }
-    // analógicos: esquerdo na metade esquerda (fora do painel), direito só no braço da escavadeira
-    this.joy = createJoystick(root, {
-      zone: (x, y, r) => x < r.width * 0.42 && y > r.height * 0.22,
-      deadZone: 0.12,
+    // esquerda: alavanca (a pé, esteira, braço, helicóptero) ou volante (rodas); direita: 2ª alavanca só no braço
+    const leftZone = (x: number, y: number, r: DOMRect) => x < r.width * 0.42 && y > r.height * 0.3;
+    this.joy = createJoystick(root, { zone: leftZone, deadZone: 0.12 });
+    this.wheel = new SteerWheel(root, { zone: leftZone, lift: () => this.lift() });
+    const rightX = (r: DOMRect) => r.width - edges().r - 104 * this.s;
+    this.joyR = createJoystick(root, {
+      side: 'right',
+      zone: (x, y, r) => this.kind === 'excavator' && !this.ctl.drive && x > r.width * 0.5 && y > r.height * 0.3 && x < rightX(r),
+      homeAt: (r, R) => ({ x: rightX(r) - R - 6, y: r.height - R - edges().b - 8 }),
     });
-    this.joyR = createJoystick(root, { side: 'right', zone: (x, y, r) => this.kind === 'excavator' && !this.ctl.drive && x > r.width * 0.55 && y > r.height * 0.22 && x < r.width - 150 });
     this.joyR.setEnabled(false);
     this.look = createLook(root, { zone: (x, y, r) => y < r.height * 0.8 && x > r.width * 0.25 && x < r.width * 0.8 });
     // botões
@@ -146,9 +166,7 @@ export class Hud {
     click('.gb-pause', () => cb.pause());
     click('.gb-shop', () => cb.shop());
     click('.gb-ent', () => cb.enterExit());
-    click('.gb-rainb', () => cb.rain());
     click('.gb-cam', () => cb.cam());
-    click('.gb-mode', () => cb.mode());
     click('.gb-det', () => cb.detector());
     click('.gb-bar', () => cb.barrow());
     hold('.gb-gas', 'gas');
@@ -161,9 +179,13 @@ export class Hud {
       this.ctl.drive = !this.ctl.drive;
       this.layout();
     });
-    // painel
-    click('.gb-ptab', () => {
+    // console do modo difícil
+    click('.gb-gst', () => {
       this.panelOpen = !this.panelOpen;
+      this.layout();
+    });
+    click('.gb-more', () => {
+      this.more = !this.more;
       this.layout();
     });
     click('.gb-auto', () => {
@@ -190,9 +212,21 @@ export class Hud {
     this.shifter();
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
+    window.addEventListener('resize', this.relayout);
     this.layout();
     this.paint();
   }
+  /** tamanho dos controles (mesma conta do --s de hud3d.css) */
+  private get s(): number {
+    const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tc-scale')) || 1;
+    return Math.max(0.9, Math.min(1.25, k));
+  }
+  /** em pé, o painel fica no rodapé e os controles sobem */
+  private lift(): number {
+    const tall = this.root.clientHeight > this.root.clientWidth;
+    return tall ? (this.kind === 'worker' ? 46 : this.panelOpen ? 162 : 84) * this.s : 0;
+  }
+  private relayout = () => this.layout();
 
   /** câmbio H: arrasta a bola pelas canaletas; solta → engata a marcha mais perto */
   private shifter(): void {
@@ -268,6 +302,7 @@ export class Hud {
     this.q('.gb-hand').classList.toggle('on', c.hand);
     const l = this.q('.gb-4x4');
     l.dataset.m = String(c.mode4);
+    l.classList.toggle('on', c.mode4 > 0);
     l.querySelector('small')!.textContent = ['2H', '4H', '4L'][c.mode4];
     this.q('.gb-tire').dataset.p = String(c.pressure);
     const knob = this.q('.gb-knob');
@@ -287,60 +322,91 @@ export class Hud {
     if (kind !== 'excavator') this.ctl.drive = true;
     this.layout();
   }
+  /** 1ª pessoa na cabine: painel, mapa e volante são os do veículo; na tela ficam pedais e o essencial */
+  setCab(on: boolean): void {
+    if (on === this.cab) return;
+    this.cab = on;
+    this.root.classList.toggle('gb-incab', on);
+  }
+  private cab = false;
+  private show(s: string, on: boolean): void {
+    this.q(s).hidden = !on;
+  }
   layout(): void {
     const k = this.kind;
-    const veh = k !== 'worker' && k !== 'heli';
     const el = this.el;
-    el.dataset.kind = k;
     const exArm = k === 'excavator' && !this.ctl.drive;
-    const show = (s: string, on: boolean) => ((this.q(s).hidden = !on), undefined);
-    show('.gb-pedals', veh && !exArm);
     const wheeled = k === 'pickup' || k === 'truck';
-    show('.gb-panel', wheeled && this.ctl.expert);
-    el.classList.toggle('expert', wheeled && this.ctl.expert);
-    this.q('.gb-panel').classList.toggle('closed', !this.panelOpen);
-    show('.gb-drv', k === 'excavator');
-    this.q('.gb-drv').innerHTML = (this.ctl.drive ? IC.arm : IC.tracks) + '';
-    show('.gb-up', k === 'dozer' || k === 'heli');
-    show('.gb-dn', k === 'dozer' || k === 'heli');
+    const expert = wheeled && this.ctl.expert;
+    if (!expert) this.panelOpen = false;
+    const tall = this.root.clientHeight > this.root.clientWidth;
+    el.dataset.kind = exArm ? 'arm' : k;
+    this.root.dataset.gbk = el.dataset.kind;
+    el.classList.toggle('tall', tall);
+    this.root.classList.toggle('gb-tall', tall);
+    el.classList.toggle('expert', expert);
+    el.classList.toggle('foot', k === 'worker');
+    this.show('.gb-pedals', wheeled);
+    this.show('.gb-gst', expert);
+    this.q('.gb-gst').classList.toggle('on', this.panelOpen);
+    this.show('.gb-panel', expert && this.panelOpen);
+    this.q('.gb-panel').classList.toggle('more', this.more);
+    this.q('.gb-more').classList.toggle('on', this.more);
+    this.show('.gb-dash', k !== 'worker' && !exArm && !this.panelOpen);
+    this.show('.gb-shop', k === 'worker');
+    this.show('.gb-det', k === 'worker');
+    this.show('.gb-drv', k === 'excavator');
+    setIcon(this.q('.gb-drv'), this.ctl.drive ? 'arm' : 'tracks', this.ctl.drive ? LBL.dig() : LBL.gas());
+    this.show('.gb-up', k === 'dozer' || k === 'heli');
+    this.show('.gb-dn', k === 'dozer' || k === 'heli');
+    setIcon(this.q('.gb-up'), k === 'dozer' ? 'bladeUp' : 'up');
+    setIcon(this.q('.gb-dn'), k === 'dozer' ? 'bladeDown' : 'down');
     const a1 = this.q('.gb-a1');
     const a2 = this.q('.gb-a2');
-    show('.gb-a1', k === 'worker' || exArm || k === 'heli');
-    show('.gb-a2', k === 'worker' || exArm || k === 'truck' || k === 'pickup');
-    if (k !== 'worker') show('.gb-bar', false);
-    const set = (b: HTMLElement, ic: IconKey, label: string) => (b.innerHTML = IC[ic] + `<span>${label}</span>`);
+    this.show('.gb-a1', k === 'worker' || exArm || k === 'heli');
+    this.show('.gb-a2', exArm || wheeled);
+    if (k !== 'worker') this.show('.gb-bar', false);
     if (k === 'worker') {
-      set(a1, 'shovel', LBL.dig());
-      set(a2, 'dump', LBL.dump());
+      setIcon(a1, 'shovel', LBL.dig());
+      setIcon(a2, 'dump', LBL.dump());
     } else if (k === 'excavator') {
-      set(a1, 'dig', LBL.dig());
-      set(a2, 'dump', LBL.dump());
-    } else if (k === 'heli') set(a1, 'water', LBL.water());
-    else if (k === 'truck') set(a2, 'tip', LBL.bed());
-    else if (k === 'pickup') set(a2, 'dump', LBL.unload());
-    this.q('.gb-up').innerHTML = k === 'dozer' ? IC.bladeUp : IC.up;
-    this.q('.gb-dn').innerHTML = k === 'dozer' ? IC.bladeDown : IC.down;
+      setIcon(a1, 'bucket', LBL.dig());
+      setIcon(a2, 'bucketOpen', LBL.dump());
+    } else if (k === 'heli') setIcon(a1, 'bucketWater', LBL.water());
+    else if (wheeled) setIcon(a2, 'bed', k === 'truck' ? LBL.bed() : LBL.unload());
     const ent = this.q('.gb-ent');
     this.lastTxt = '';
-    if (k !== 'worker') ent.hidden = false;
-    ent.innerHTML = (k === 'worker' ? IC.enter : IC.exit) + `<span>${k === 'worker' ? LBL.enter() : LBL.exit()}</span>`;
-    this.q('.gb-mode').hidden = !wheeled;
-    this.q('.gb-mode').classList.toggle('on', this.ctl.expert);
-    this.joyR.setEnabled(exArm);
-    el.classList.toggle('arm', exArm);
-    // painel fica à esquerda do bloco da direita (ações + pedais), nunca por cima
-    requestAnimationFrame(() => {
-      const rr = this.q('.gb-right').getBoundingClientRect();
-      if (rr.width) el.style.setProperty('--rw', Math.round(rr.width + 10) + 'px');
-    });
-    el.classList.toggle('veh', veh);
-    void edges;
+    ent.hidden = k === 'worker';
+    setIcon(ent, k === 'worker' ? 'enter' : 'exit', k === 'worker' ? LBL.enter() : LBL.exit());
+    this.dash.setup(VMAX[k] ?? 60, k === 'heli' ? 'drop' : k === 'dozer' ? 'bladeDown' : 'dirt');
+    this.root.style.setProperty('--gb-lift', this.lift() + 'px');
+    this.joyR.setEnabled(this.on && exArm);
+    this.wheel.setEnabled(this.on && wheeled);
+    this.joy.setEnabled(this.on && !wheeled);
+    this.wheel.layout();
+    const s = this.s;
+    const w = this.root.clientWidth;
+    const E = edges();
+    // tela baixa: a coluna do braço encolhe para não encostar na bandeja de cima
+    const room = this.root.clientHeight - E.t - E.b - 74 - this.lift();
+    this.q('.gb-right').style.setProperty('--s', exArm ? Math.min(s, room / 304).toFixed(3) : '');
+    // painel e console: no vão entre os dois polegares
+    const l = E.l + 150 * s;
+    const r = E.r + (wheeled ? 246 : k === 'heli' ? 190 : k === 'dozer' ? 178 : 150) * s;
+    const bar = this.panelOpen ? 190 : 204;
+    // em pé com rodas: porta e caçamba ficam no rodapé, uma de cada lado do painel
+    const foot = E.l + E.r + (wheeled ? 2 * (60 * s + 12) : 0);
+    const fit = Math.min(1, ((tall ? w - foot : w - l - r) || 1) / (bar * s));
+    const half = (bar * s * Math.max(0.6, fit)) / 2;
+    el.style.setProperty('--fit', Math.max(0.6, fit).toFixed(3));
+    // deitado, o console encosta no volante: o caminhão fica à mostra no meio
+    el.style.setProperty('--mid', tall ? '50%' : Math.round(this.panelOpen ? l + half : Math.max(l + half, Math.min(w - r - half, w / 2))) + 'px');
+    el.style.setProperty('--rw', w - E.l - E.r - 12 + 'px');
   }
 
   private kd = (e: KeyboardEvent) => {
     this.keys.add(e.code);
     if (e.code === 'KeyE') this.cb.enterExit();
-    if (e.code === 'KeyR') this.cb.rain();
     if (e.code === 'KeyC') this.cb.cam();
     if (e.code === 'KeyT') {
       this.ctl.drive = !this.ctl.drive;
@@ -352,12 +418,15 @@ export class Hud {
   /** lê toques/teclado para this.ctl (uma vez por quadro) */
   read(dt: number): Ctl {
     const c = this.ctl;
-    const j = this.joy.read();
     const K = this.keys;
+    const lk = K.has('ArrowLeft') || K.has('KeyA');
+    const rk = K.has('ArrowRight') || K.has('KeyD');
+    const wheeled = this.kind === 'pickup' || this.kind === 'truck';
+    const j = wheeled ? { x: this.wheel.read(lk ? -1 : rk ? 1 : undefined), y: 0 } : this.joy.read();
     let mx = j.x;
     let my = j.y;
-    if (K.has('ArrowLeft') || K.has('KeyA')) mx = -1;
-    if (K.has('ArrowRight') || K.has('KeyD')) mx = 1;
+    if (lk) mx = -1;
+    if (rk) mx = 1;
     const gk = K.has('ArrowUp') || K.has('KeyW');
     const bk = K.has('ArrowDown') || K.has('KeyS');
     const veh = this.kind !== 'worker' && this.kind !== 'heli';
@@ -373,6 +442,11 @@ export class Hud {
     const ramp = (v: number, on: boolean) => (on ? Math.min(1, v + dt * 3.5) : Math.max(0, v - dt * 6));
     c.gas = ramp(c.gas, this.held.gas || (veh && gk));
     c.brake = ramp(c.brake, this.held.brake || (veh && bk));
+    // esteira: uma alavanca só — para a frente anda, para trás dá ré
+    if (veh && !wheeled && c.drive) {
+      c.gas = Math.max(c.gas, -my > 0.12 ? -my : 0);
+      c.brake = Math.max(c.brake, my > 0.12 ? my : 0);
+    }
     c.act = this.held.act || K.has('Space');
     c.act2 = this.held.act2 || K.has('KeyF');
     c.up = this.held.up || K.has('KeyQ') || K.has('PageUp');
@@ -381,87 +455,96 @@ export class Hud {
   }
 
   update(s: HudState): void {
-    const txt = `${fmtN(s.money)}|${fmtN(s.stock)}|${Math.round(s.fill * 100)}|${s.cargoGold.toFixed(1)}|${s.canEnter}|${s.hot2}|${s.water}|${s.barrow}|${this.kind}`;
+    const wk = this.kind === 'worker';
+    const txt = `${fmtN(s.money)}|${fmtN(s.stock)}|${Math.round(s.fill * 50)}|${s.canEnter}|${s.hot2}|${s.water}|${s.barrow}|${this.kind}`;
     if (txt !== this.lastTxt) {
       this.lastTxt = txt;
-      if (this.kind === 'worker') this.q('.gb-a1').innerHTML = s.water ? IC.water + `<span>${LBL.water()}</span>` : IC.shovel + `<span>${LBL.dig()}</span>`;
       this.q('.gb-money b').textContent = fmtN(s.money);
-      this.q('.gb-stock b').textContent = fmtN(s.stock) + ' g';
-      this.q('.gb-cargo b').textContent = (s.cargoGold < 10 ? s.cargoGold.toFixed(1) : fmtN(s.cargoGold)) + ' g';
-      const u = this.q('.gb-cargo u');
-      u.style.width = Math.round(s.fill * 100) + '%';
-      this.q('.gb-cargo').classList.toggle('full', s.fill > 0.97);
-      this.q('.gb-ent').classList.toggle('hot', s.canEnter);
-      this.q('.gb-ent').hidden = this.kind === 'worker' ? !s.canEnter : false;
-      this.q('.gb-a2').classList.toggle('hot', s.hot2);
-      // CARRINHO: largar (empurrando) / pegar (perto dele); longe = apagado
-      const bb = this.q('.gb-bar');
-      bb.hidden = this.kind !== 'worker' || !s.barrow;
-      if (s.barrow) {
-        bb.innerHTML = (s.barrow === 'drop' ? IC.barrowDrop : IC.barrowGrab) + `<span>${s.barrow === 'drop' ? LBL.barDrop() : LBL.barGrab()}</span>`;
-        // longe também funciona (o carrinho vem para as mãos): nunca apagado
-        bb.classList.toggle('hot', s.barrow !== 'drop');
+      this.q('.gb-stock b').textContent = fmtN(s.stock);
+      const a2 = this.q('.gb-a2');
+      a2.classList.toggle('hot', s.hot2);
+      const ent = this.q('.gb-ent');
+      if (wk) {
+        setIcon(this.q('.gb-a1'), s.water ? 'drop' : 'shovel', s.water ? LBL.water() : LBL.dig());
+        this.q('.gb-a1').classList.toggle('blue', s.water);
+        this.q('.gb-a1').classList.toggle('amber', !s.water);
+        ent.hidden = !s.canEnter;
+        ent.classList.toggle('hot', s.canEnter);
+        // despejar: só com terra na mão (o anel mostra o quanto encheu)
+        a2.hidden = !(s.hot2 || (s.fill > 0.01 && s.barrow !== 'grab' && s.barrow !== 'far'));
+        // carrinho: largar / pegar (longe também funciona: ele vem para as mãos)
+        const bb = this.q('.gb-bar');
+        bb.hidden = !s.barrow;
+        if (s.barrow) setIcon(bb, s.barrow === 'drop' ? 'barrowDrop' : 'barrowGrab', s.barrow === 'drop' ? LBL.barDrop() : LBL.barGrab());
+      } else ent.classList.remove('hot');
+      const ld = this.q('.gb-load');
+      ld.hidden = !wk || s.fill <= 0.01;
+      ld.style.setProperty('--v', s.fill.toFixed(2));
+      ld.style.setProperty('--c', s.fill > 0.97 ? '#5fe04a' : '#ffb02e');
+    }
+    if (!wk) this.dash.set({ speed: s.speed, fuel: this.fuel, load: s.fill, gear: s.gear < 0 ? 'R' : s.gear === 0 ? 'N' : this.ctl.expert ? String(s.gear) : 'D', hand: this.ctl.expert && this.ctl.hand });
+    // console: conta-giros e marcha
+    if (this.panelOpen) {
+      const n = Math.round(Math.max(0, Math.min(1, s.rpm)) * 12);
+      if (n !== this.lastLed) {
+        this.lastLed = n;
+        this.leds.forEach((d, i) => d.classList.toggle('on', i < n));
       }
-      // despejar só com o carrinho na mão
-      if (this.kind === 'worker') this.q('.gb-a2').hidden = s.barrow === 'grab' || s.barrow === 'far' ? !s.hot2 : false;
+      const gt = s.gear < 0 ? 'R' : s.gear === 0 ? 'N' : String(s.gear);
+      const ge = this.q('.gb-gear');
+      if (ge.textContent !== gt) ge.textContent = gt;
+      const km = String(Math.round(Math.abs(s.speed)));
+      const ke = this.q('.gb-kmh');
+      if (ke.textContent !== km) ke.textContent = km;
     }
-    // conta-giros
-    const n = Math.round(Math.max(0, Math.min(1, s.rpm)) * 12);
-    if (n !== this.lastLed) {
-      this.lastLed = n;
-      this.leds.forEach((d, i) => d.classList.toggle('on', i < n));
-    }
-    const gt = s.gear < 0 ? 'R' : s.gear === 0 ? 'N' : (s.auto ? 'A' : '') + s.gear;
-    const ge = this.q('.gb-gear');
-    if (ge.textContent !== gt) ge.textContent = gt;
-    // detector
+    // detector: o anel enche e esquenta perto do ouro
     const dr = this.q('.gb-detring');
     dr.hidden = s.det === null;
     if (s.det !== null) {
-      const v = s.det;
-      dr.style.setProperty('--det', v.toFixed(3));
+      dr.style.setProperty('--v', s.det.toFixed(3));
+      dr.style.setProperty('--c', `hsl(${Math.round(200 - s.det * 200)},95%,58%)`);
     }
     this.q('.gb-det').classList.toggle('hot', s.det !== null && s.det > 0.6);
     this.q('.gb-det').classList.toggle('on', s.det !== null);
     const ar = this.q('.gb-arrow');
     ar.hidden = !s.arrow;
     if (s.arrow) {
-      (ar.firstElementChild as HTMLElement).style.transform = `rotate(${s.arrow.a}rad)`;
+      (ar.firstElementChild as HTMLElement).style.transform = `rotate(${s.arrow.a.toFixed(2)}rad)`;
       const sp = ar.querySelector('span')!;
       const tx = Math.round(s.arrow.dist) + ' m';
       if (sp.dataset.k !== s.arrow.icon + tx) {
         sp.dataset.k = s.arrow.icon + tx;
-        sp.innerHTML = IC[s.arrow.icon] + tx;
+        const ic = ARROW[s.arrow.icon];
+        sp.innerHTML = (ic ? H3I[ic] : IC[s.arrow.icon]) + tx;
       }
     }
   }
-  /** selo da vista da câmera no botão do topo */
-  setCamBadge(txt: string, title: string): void {
-    const c = this.q('.gb-cam');
-    c.querySelector('i')!.textContent = txt;
-    c.setAttribute('aria-label', title);
-  }
-  setRainIcon(on: boolean): void {
-    this.q('.gb-rainb').innerHTML = on ? IC.sun : IC.rain;
+  /** nome da vista da câmera (para leitor de tela) */
+  setCamBadge(_txt: string, title: string): void {
+    this.q('.gb-cam').setAttribute('aria-label', title);
   }
   /** pisca um botão para chamar atenção (dica) */
   flash(sel: 'diff' | 'tire' | '4x4' | 'a2' | 'ent' | 'shop'): void {
     const m: Record<string, string> = { diff: '.gb-diff', tire: '.gb-tire', '4x4': '.gb-4x4', a2: '.gb-a2', ent: '.gb-ent', shop: '.gb-shop' };
-    const e = this.q(m[sel]);
+    // console fechado: quem pisca é o botão que o abre
+    const inMore = sel === 'diff' || sel === 'tire';
+    const e = this.q(!this.panelOpen && (inMore || sel === '4x4') ? '.gb-gst' : inMore && !this.more ? '.gb-more' : m[sel]);
     e.classList.remove('flash');
     void e.offsetWidth;
     e.classList.add('flash');
   }
   setVisible(on: boolean): void {
+    this.on = on;
     this.el.hidden = !on;
-    this.joy.setEnabled(on);
-    this.joyR.setEnabled(on && this.kind === 'excavator' && !this.ctl.drive);
+    this.layout();
     this.look.setEnabled?.(on);
     if (!on) for (const k of Object.keys(this.held) as (keyof Hud['held'])[]) this.held[k] = false;
   }
   destroy(): void {
     window.removeEventListener('keydown', this.kd);
     window.removeEventListener('keyup', this.ku);
+    window.removeEventListener('resize', this.relayout);
+    this.wheel.destroy();
     for (const b of this.btns) b.destroy();
     this.joy.destroy();
     this.joyR.destroy();

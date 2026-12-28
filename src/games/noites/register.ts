@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { registerPartyGame } from '../../party/contract';
 
 export function registerNoites(): void {
-  registerPartyGame('noites', { mode: 'room' }); // grupo: todos no acampamento do líder
+  registerPartyGame('noites', { mode: 'room', start: 'self' }); // grupo: todos no acampamento do líder
   registerGame({
     id: 'noites',
     get name() {

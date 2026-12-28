@@ -3,13 +3,12 @@
  *  - árvores/arbustos que a correnteza pega caem (somem da vegetação, chuva de folhas, viram
  *    troncos boiando);
  *  - entulho (troncos e pedras) levado pela água, boiando/rolando com a velocidade da simulação;
- *  - ronco grave (ruído marrom filtrado) e tremor de câmera conforme a força da água por perto;
+ *  - tremor de câmera conforme a força da água por perto (o ronco está em ../sound.ts);
  *  - câmera de cinema quando a barragem rompe: mostra a brecha, segue a frente da onda pelo riacho
  *    até o lago (árvores no caminho somem como na câmera normal). Toque para pular.
  * ============================================================ */
 import * as THREE from 'three';
 import { t } from '../../../i18n';
-import { audio } from '../../../core/audio';
 import { LeafBurst } from '../../../3d/nature';
 import type { World } from '../world';
 import type { DamInfo } from './dam';
@@ -35,10 +34,13 @@ export class FloodFx {
   readonly felled = new Set<number>();
   /** derrubadas desde o último retrato de rede */
   readonly fellNew: number[] = [];
-  private ctx: AudioContext | null = null;
-  private gain: GainNode | null = null;
-  private src: AudioBufferSourceNode | null = null;
+  /** força da enchente perto da câmera 0..1 (tremor e ronco) */
   rumbleK = 0;
+  /** correnteza comum por perto 0..1 (som do riacho) */
+  flowK = 0;
+  /** tremor da parede cedendo 0..1 */
+  quake = 0;
+  private at: { x: number; z: number; ox: number; oz: number } | null = null;
   private shake = 0;
   // cinema
   private cine: { t: number; phase: number; cam: THREE.Vector3; tgt: THREE.Vector3; front: number; el: HTMLDivElement } | null = null;
@@ -197,38 +199,6 @@ export class FloodFx {
     this.rocks.instanceMatrix.needsUpdate = nr > 0;
   }
 
-  /* ---------------- ronco ---------------- */
-  private rumble(k: number): void {
-    this.rumbleK += (k - this.rumbleK) * 0.08;
-    const o = audio.fxOut();
-    if (!o) return;
-    if (!this.ctx && this.rumbleK > 0.03) {
-      const ctx = o.ctx;
-      const len = ctx.sampleRate * 2;
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const ch = buf.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < len; i++) {
-        last = (last + (Math.random() * 2 - 1) * 0.02) / 1.02;
-        ch[i] = last * 3.5;
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 180;
-      const g = ctx.createGain();
-      g.gain.value = 0;
-      src.connect(lp).connect(g).connect(o.out);
-      src.start();
-      this.ctx = ctx;
-      this.gain = g;
-      this.src = src;
-    }
-    if (this.gain && this.ctx) this.gain.gain.setTargetAtTime(Math.min(0.9, this.rumbleK * 0.9), this.ctx.currentTime, 0.25);
-  }
-
   /** por quadro */
   update(dt: number, time: number, cam: THREE.Vector3): void {
     this.leaves.update(dt, 0.5);
@@ -236,21 +206,26 @@ export class FloodFx {
     // força da água perto da câmera: maior velocidade × proximidade
     const s = this.sim;
     let k = 0;
+    let f = 0;
     for (let t = 0; t < TN * TN; t++) {
-      if (!s.awake[t] || s.hotV[t] < 1.8) continue;
+      if (!s.awake[t] || s.hotV[t] < 0.35) continue;
       const c = s.hot[t];
       if (c < 0) continue;
       const dx = ((c % WN) + 0.5) * WCS - cam.x;
       const dz = (((c / WN) | 0) + 0.5) * WCS - cam.z;
       const near = Math.max(0, 1 - Math.hypot(dx, dz) / 90);
-      k = Math.max(k, Math.min(1, (s.hotV[t] - 1.8) / 4) * near);
+      f = Math.max(f, Math.min(1, (s.hotV[t] - 0.3) / 2) * Math.max(0, near * 1.6 - 0.6));
+      if (s.hotV[t] > 1.8) k = Math.max(k, Math.min(1, (s.hotV[t] - 1.8) / 4) * near);
     }
-    this.rumble(this.cine ? Math.max(k, 0.6) : k);
-    this.shake = this.rumbleK;
+    if (this.cine) k = Math.max(k, 0.6);
+    this.rumbleK += (k - this.rumbleK) * Math.min(1, dt * 4);
+    this.flowK += (f - this.flowK) * Math.min(1, dt * 3);
+    this.shake = Math.max(this.rumbleK, this.quake * 1.6);
   }
 
   /* ---------------- câmera ---------------- */
-  startCine(): void {
+  startCine(at: { x: number; z: number; ox: number; oz: number } | null = null): void {
+    this.at = at;
     if (this.cine) return;
     const el = document.createElement('div');
     el.className = 'gbw-cine';
@@ -284,12 +259,13 @@ export class FloodFx {
       const wantT = _t;
       if (c.phase === 0) {
         // a brecha de frente, girando devagar
-        const bx = D.x + D.ux * (D.A + 4);
-        const bz = D.z + D.uz * (D.A + 4);
-        const a = 0.5 - c.t * 0.06;
-        wantT.set(bx, D.crest - 2, bz);
-        wantC.set(bx + D.ux * 16 * Math.cos(a) + vx * 16 * Math.sin(a), D.crest + 6, bz + D.uz * 16 * Math.cos(a) + vz * 16 * Math.sin(a));
-        if (c.t > 4.5) c.phase = 1;
+        const q = this.at ?? { x: D.x + D.ux * D.A, z: D.z + D.uz * D.A, ox: D.ux, oz: D.uz };
+        const bx = q.x + q.ox * 4;
+        const bz = q.z + q.oz * 4;
+        const a = 0.62 - c.t * 0.05;
+        wantT.set(bx, D.crest - 2.2, bz);
+        wantC.set(bx + q.ox * 15 * Math.cos(a) - q.oz * 15 * Math.sin(a), D.crest + 2.6, bz + q.oz * 15 * Math.cos(a) + q.ox * 15 * Math.sin(a));
+        if (c.t > 6) c.phase = 1;
       } else if (c.phase === 1) {
         // segue a frente da onda pelo riacho
         let fi = 0;
@@ -346,11 +322,5 @@ export class FloodFx {
       im.geometry.dispose();
       (im.material as THREE.Material).dispose();
     }
-    try {
-      this.src?.stop();
-    } catch {
-      /* */
-    }
-    this.gain?.disconnect();
   }
 }

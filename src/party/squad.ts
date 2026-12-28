@@ -14,7 +14,8 @@ import { ONLINE } from '../config';
 import { apiBase, me, wsUrl } from '../social/net';
 import { social } from '../social/store';
 import { profile } from '../services/profile';
-import { clearPartyRoom, partyGame, partyLaunch } from './contract';
+import { clearPartyRoom, partyGame, partyLaunch, partyRoomFor } from './contract';
+import { dropOnOffline, makeRetry } from './backoff';
 
 export interface SquadMember {
   id: string;
@@ -24,6 +25,8 @@ export interface SquadMember {
   avatar?: unknown;
   ready: boolean;
   on: boolean;
+  /** versão da partida que o app dele conhece (0 = app antigo, até v1.3.2) */
+  v?: number;
 }
 export interface SquadView {
   id: string;
@@ -37,6 +40,8 @@ export interface SquadView {
   /** votação ligada: cada um escolhe; JOGAR leva o mais votado (empate: o do líder) */
   vote?: boolean;
   votes?: Record<string, string>;
+  /** partida do grupo em andamento (quem chega depois pode entrar) */
+  play?: { game: string; room: string; at: number };
 }
 export interface SquadMsg {
   id: string;
@@ -51,8 +56,8 @@ const KEY = 'bw-squad';
 let view: SquadView | null = null;
 let ws: WebSocket | null = null;
 let saved: { sid: string; code: string } | null = null;
-let retry = 0;
-let retryTimer = 0;
+/** caiu a conexão: tenta de novo com espera crescente (o servidor guarda o lugar por 10 min) */
+const retry = makeRetry(() => saved && !ws && void connect(saved.sid, saved.code));
 let hbTimer = 0;
 let closing = false;
 let pulling = false;
@@ -111,7 +116,6 @@ export async function joinSquad(sid: string, code = ''): Promise<boolean> {
 
 function connect(sid: string, code: string): Promise<boolean> {
   closing = false;
-  clearTimeout(retryTimer);
   saved = { sid, code };
   persist();
   return new Promise((resolve) => {
@@ -132,7 +136,7 @@ function connect(sid: string, code: string): Promise<boolean> {
       const timer = setTimeout(() => finish(false), 7000);
       sock.onopen = () => {
         const h = profile.handleStatus === 'ok' ? profile.handle : '';
-        sock.send(JSON.stringify({ t: 'hello', id: p.id, name: p.name, skin: p.skin, ...(p.avatar ? { avatar: p.avatar } : {}), handle: h, code }));
+        sock.send(JSON.stringify({ t: 'hello', id: p.id, name: p.name, skin: p.skin, ...(p.avatar ? { avatar: p.avatar } : {}), handle: h, code, v: 1 }));
         clearInterval(hbTimer);
         hbTimer = window.setInterval(() => sock.readyState === 1 && sock.send('{"t":"hb"}'), 30_000);
       };
@@ -145,9 +149,13 @@ function connect(sid: string, code: string): Promise<boolean> {
         }
         if (m.t === 'state') {
           clearTimeout(timer);
-          retry = 0;
+          retry.ok();
           setView({ ...m.s, you: view?.you ?? m.you ?? p.id });
           finish(true);
+          if (later.size && ws === sock) {
+            for (const x of later.values()) sock.send(JSON.stringify(x));
+            later.clear();
+          }
         } else if (m.t === 'hist') {
           chatLog.length = 0;
           chatLog.push(...(m.msgs as SquadMsg[]).filter((x) => !social.muted.includes(x.from) && !social.blocked.includes(x.from)));
@@ -175,6 +183,7 @@ function connect(sid: string, code: string): Promise<boolean> {
           finish(false);
         }
       };
+      dropOnOffline(sock);
       sock.onclose = () => {
         clearTimeout(timer);
         if (ws !== sock) return;
@@ -182,8 +191,7 @@ function connect(sid: string, code: string): Promise<boolean> {
         clearInterval(hbTimer);
         finish(false);
         if (closing || !saved) return;
-        // caiu a conexão: tenta de novo (o servidor guarda o lugar por 2 min)
-        retryTimer = window.setTimeout(() => saved && void connect(saved.sid, saved.code), Math.min(20_000, 1500 * 2 ** retry++));
+        retry.next();
       };
     });
   });
@@ -201,6 +209,7 @@ function drop(): void {
   }
   ws = null;
   chatLog.length = 0;
+  later.clear();
   clearPartyRoom();
   setView(null);
 }
@@ -214,8 +223,12 @@ export function leaveSquad(): void {
   drop();
 }
 
-const send = (m: unknown): void => {
-  if (ws?.readyState === 1) ws.send(JSON.stringify(m));
+/** escolhas feitas enquanto o grupo reconecta (a última de cada tipo): vão assim que voltar */
+const later = new Map<string, unknown>();
+const KEEP = ['focus', 'vote', 'votemode', 'ready', 'home'];
+const send = (m: { t: string; [k: string]: unknown }): void => {
+  if (ws?.readyState === 1 && view) ws.send(JSON.stringify(m));
+  else if (saved && KEEP.includes(m.t)) later.set(m.t, m);
 };
 export const setReady = (on: boolean): void => send({ t: 'ready', on });
 export const sayText = (text: string): void => send({ t: 'chat', text });
@@ -228,6 +241,8 @@ export const sendFocus = (game: string, cfg?: Record<string, string | number>): 
 /** líder: liga/desliga a votação */
 export const setVoteMode = (on: boolean): void => send({ t: 'votemode', on });
 export const voteFor = (game: string): void => send({ t: 'vote', game });
+/** líder: voltei ao menu, a partida do grupo acabou */
+export const sendHome = (): void => send({ t: 'home' });
 /** jogo mais votado (empate → o do líder; sem votos → null) */
 export function voteWinner(leaderPick: string): string | null {
   const v = view?.votes ?? {};
@@ -321,8 +336,10 @@ async function onLaunch(game: string, room: string, by: string): Promise<void> {
     notify(t('sq.solo', 'Esse jogo ainda é solo — {w} está jogando {g}.', { w: who, g: def?.name ?? game }), { icon: 'user', ms: 4500 });
     return;
   }
-  // 3‑2‑1 "Entrando no jogo do líder" (dá para ficar de fora)
-  if (!(await launchCountdown(who, def?.name ?? game))) return;
+  // já estou nesse jogo e nessa sala (voltei sozinho): nada a fazer
+  if (partyRoomFor(game) === room) return;
+  // o hub mostra "todos prontos?" → 3-2-1 com um relógio só (start.ts); os outros caminhos avisam antes de entrar
+  if ((!def || pg?.join || game === 'race' || game === 'orbit') && !(await launchCountdown(who, def?.name ?? game))) return;
   const n = view?.members.filter((m) => m.on).length ?? 2;
   partyLaunch(game === 'orbit' ? 'race' : game, room, { host: false, leader: by, n });
   pulling = true;
@@ -341,6 +358,17 @@ async function onLaunch(game: string, room: string, by: string): Promise<void> {
     pulling = false;
   }
 }
+
+/** abre um jogo sem levar (nem perguntar a) o grupo: puxado pelo líder ou voltando para a partida */
+export async function enterAlone(go: () => Promise<unknown> | void): Promise<void> {
+  pulling = true;
+  try {
+    await go();
+  } finally {
+    pulling = false;
+  }
+}
+export const isPulling = (): boolean => pulling;
 
 /** Tela cheia 3‑2‑1 antes de entrar no jogo do líder; false = a pessoa escolheu ficar. */
 function launchCountdown(who: string, game: string): Promise<boolean> {
@@ -380,4 +408,5 @@ export function initSquad(): void {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && saved && !ws) void connect(saved.sid, saved.code);
   });
+  bus.on('host-close', () => isLeader() && view?.play && sendHome());
 }

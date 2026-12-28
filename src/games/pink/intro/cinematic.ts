@@ -8,6 +8,7 @@
  *  Usa a base de cinema (src/3d/cine) e o mesmo prédio/móveis/produtos do jogo.
  * ============================================================ */
 import * as THREE from 'three';
+import { crewFor } from '../../../3d/cine/crew3d';
 import { t } from '../../../i18n';
 import { gameFont } from '../../../i18n/font';
 import { detectInitialTier } from '../../../core/quality';
@@ -16,12 +17,12 @@ import { mySpec, npcSpec, PaperChar } from '../../../3d/paper';
 import { MODES } from '../../../audio/music/player';
 import { BRAND_NAME, BRAND_SITE, drawBrandLogo, PINK } from '../brand';
 import { PRODUCTS } from '../catalog';
-import { capOf } from '../data';
 import { buildFurniture } from '../furniture';
 import { ic } from '../icons';
 import { Kit } from '../mats';
 import { ProductField, type PlacedItem } from '../products';
 import { Builder, rbox } from '../shapes';
+import { slotItems } from '../stack';
 import { RENOV0, Store3D } from '../store3d';
 import { setTexQuality } from '../tex';
 
@@ -358,31 +359,18 @@ export async function playIntro(root: HTMLElement): Promise<void> {
   const items: PlacedItem[] = [];
   const prods = PRODUCTS.filter((p) => p.tier >= 2);
   let pi = 0;
-  const q = new THREE.Quaternion();
-  const one = new THREE.Vector3(1, 1, 1);
   for (const f of furn) {
     const m = buildFurniture(kit, f.k);
     m.group.position.set(f.x, 0, f.z);
     m.group.rotation.y = (f.r * Math.PI) / 2;
     street.add(m.group);
-    m.group.updateMatrixWorld(true);
-    for (const sp of m.slots) {
-      const p = prods[pi++ % prods.length];
-      const n = Math.min(capOf(p.shape), 6);
-      const base = new THREE.Vector3(sp.x, sp.y, sp.z).applyMatrix4(m.group.matrixWorld);
-      const yaw = (f.r * Math.PI) / 2 + (sp.face > 0 ? 0 : Math.PI);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-      for (let i = 0; i < n; i++) {
-        const lx = (i % 3 - 1) * 0.09;
-        const lz = 0.1 - Math.floor(i / 3) * 0.1;
-        const pos = new THREE.Vector3(base.x + lx * Math.cos(yaw) + lz * Math.sin(yaw), base.y, base.z - lx * Math.sin(yaw) + lz * Math.cos(yaw));
-        items.push({ p, m: new THREE.Matrix4().compose(pos, q, one) });
-      }
-    }
+    m.group.updateMatrix();
+    for (const sp of m.slots) items.push(...slotItems(f.k, sp, prods[pi++ % prods.length], 99, m.group.matrix));
   }
   field.rebuild(items);
   // vitrine: Bloops clientes lá dentro (enfeite)
   const bloop = new PaperChar(mySpec(), { radius: 0.42, cell: 128, shadow: true });
+  const crew = crewFor(bloop);
   street.add(bloop.root);
   const extras: PaperChar[] = [];
   const npc = npcSpec;
@@ -475,6 +463,7 @@ export async function playIntro(root: HTMLElement): Promise<void> {
       bloop.root.position.set(bx, hop, 2.3);
       const yaw = tt < T_STOP ? Math.PI / 2 : lerp(Math.PI / 2, Math.PI, ease(seg(tt, T_STOP, T_STOP + 0.6)));
       bloop.update(dt, cam, { yaw, speed: tt < T_STOP ? 2.4 : 0, act: -1, happy: tt > T_THINK });
+      crew.update(dt, cam, { yaw, speed: tt < T_STOP ? 2.4 : 0, happy: tt > T_THINK });
       for (const [i, ch] of extras.entries()) ch.update(dt, cam, { yaw: i === 2 ? -Math.PI / 2 : Math.sin(tt + i) * 0.6, speed: 0, act: -1, happy: true });
       camT1.at(tt, v);
       lookT1.at(tt, l);
@@ -506,6 +495,7 @@ export async function playIntro(root: HTMLElement): Promise<void> {
       bloop.root.position.set(59.45, jump, -1.05);
       if (bloop.root.parent !== scene) scene.add(bloop.root);
       bloop.update(dt, cam, { yaw: 2.35, speed: 0, act: tt > T_CLICK - 0.3 && tt < T_CLICK + 0.2 ? 0.5 : -1, happy: tt > T_STAMP });
+      crew.update(dt, cam, { yaw: 2.35, happy: tt > T_STAMP, gap: 1.7 });
       if (tt > T_STAMP && !jumped) {
         jumped = true;
         c.flash(0.6, '#ffe0f0');
@@ -530,17 +520,20 @@ export async function playIntro(root: HTMLElement): Promise<void> {
       if (bloop.root.parent !== street) street.add(bloop.root);
       bloop.root.position.set(0.25, 0, 2.6);
       bloop.update(dt, cam, { yaw: Math.PI, speed: 0, act: -1, happy: true });
+      crew.update(dt, cam, { yaw: Math.PI, happy: true });
       camT3.at(tt, v);
       cam.position.copy(v);
       cam.lookAt(0, 2.1, -1);
       store.update(dt, tt, false, 0);
       if (tt > T_END - 1) c.fade(true);
     }
+    if (tt < T_HOME) field.update(cam);
     st.render();
   };
   c.onDispose = () => {
     think.remove();
     bloop.dispose();
+    crew.dispose();
     for (const ch of extras) ch.dispose();
     field.dispose();
     store.dispose();

@@ -27,6 +27,9 @@ definePack({
       for (let i = 0; i < 3; i++) knock(v, { fs: [520, 1300, 2600], dur: 0.08, vol: 0.4, q: 16, delay: i * 0.12 });
     }, 0.45),
     door: S(creak(14, 34, 0.45, 0.35), 0.55),
+    horn: S((v) => {
+      for (const f of [330, 415]) tone(v, { f, dur: 0.4, vol: 0.14, type: 'square', lp: 1500, a: 0.02 });
+    }, 0.5, { pitch: 0 }),
     bump: S(both(thud(75, 0.22, 0.5), growl(110, 0.12, 0.25)), 0.35),
     sparkle: S((v) => {
       // vagalumes / feitiço gentil

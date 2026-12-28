@@ -4,7 +4,11 @@
  *  Toda terra carrega ouro (g): cargas são {vol m³, gold g}.
  * ============================================================ */
 import * as THREE from 'three';
-import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, wheelMesh, type ExcavatorParts, type Ram, type WorkerParts } from './models';
+import type { Track } from '../../3d/model/parts';
+import { gripTo, handMesh } from '../../3d/model/hands';
+import { type Cockpit, drawArm, drawBlade } from './models/cockpit';
+import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, linkBucket, PICK, poseBarrowHeap, posePickupHeap, poseTruckHeap, TRUCK, wheelMesh, type ExcavatorParts, type Ram, type TeleRam, type WorkerParts } from './models';
+import type { RimStyle } from '../../3d/model/parts';
 import { CELL, MAT_GRASS, type BladeState } from './terrain';
 import { Vehicle, type VehSpec, type WheelDef } from './vehicle';
 import type { World } from './world';
@@ -107,6 +111,8 @@ export abstract class Machine {
   }
   /** distância e altura da câmera de perseguição; yaw extra (casa da escavadeira) */
   cam = { dist: 9, height: 3.6, look: 1.4, yawOff: 0 };
+  /** posto do motorista em 1ª pessoa (models/cockpit.ts) */
+  cockpit: Cockpit | null = null;
   /** raio de colisão e centros ao longo do comprimento */
   rad = 1;
   circles: number[] = [0];
@@ -153,13 +159,17 @@ export abstract class Machine {
 abstract class Wheeled extends Machine {
   protected wheels: THREE.Object3D[] = [];
   protected body!: THREE.Object3D;
-  protected setup(spec: VehSpec, body: THREE.Object3D, rim?: number): void {
+  /** visual da roda i (largura, aro, afastamento lateral) — a física usa só o spec */
+  protected look: ((i: number) => { w: number; x?: number; rim?: number; style?: RimStyle }) | null = null;
+  protected setup(spec: VehSpec, body: THREE.Object3D): void {
     this.veh = new Vehicle(spec);
     this.body = body;
     this.group.add(body);
     if (!spec.tracked)
       for (const w of spec.wheels) {
-        const m = wheelMesh(w.r, 0.42, rim);
+        const l = this.look?.(this.wheels.length);
+        const m = wheelMesh(w.r, l?.w ?? 0.42, l?.rim, l?.style);
+        m.userData.x = l?.x ? Math.sign(w.x) * l.x : w.x;
         this.wheels.push(m);
         this.group.add(m);
       }
@@ -174,7 +184,7 @@ abstract class Wheeled extends Machine {
     for (let i = 0; i < this.wheels.length; i++) {
       const w = W[i];
       const m = this.wheels[i];
-      m.position.set(w.x, w.y - v.susp[i], w.z);
+      m.position.set(m.userData.x as number, w.y - v.susp[i], w.z);
       m.rotation.set(v.spin[i], -v.input.steer * v.spec.steerMax * w.steer, 0, 'YXZ');
     }
   }
@@ -224,6 +234,8 @@ export class Pickup extends Wheeled {
   constructor() {
     super();
     const p = buildPickup();
+    this.cockpit = p.cockpit;
+    this.look = () => PICK.look;
     this.setup(
       {
         mass: 2100,
@@ -248,13 +260,9 @@ export class Pickup extends Wheeled {
     this.cargo.cap = 0.8;
     this.cam = { dist: 8.5, height: 3.2, look: 1.2, yawOff: 0 };
     this.door.set(1.5, 0, 0.3);
-    const hk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1, 1.5), new THREE.MeshLambertMaterial({ color: 0x8a4a26, flatShading: true }));
-    hk.position.set(0, 0.0, -1.6);
-    hk.visible = false;
-    this.heap = hk;
-    p.body.add(hk);
+    this.heap = p.heap;
   }
-  private heap: THREE.Mesh;
+  private heap: THREE.Object3D;
   /** caçamba: caixa local onde cai a terra */
   inBed(p: THREE.Vector3, slack = 0): boolean {
     _v.copy(p).sub(this.veh!.pos).applyQuaternion(_q.copy(this.veh!.q).invert());
@@ -265,10 +273,7 @@ export class Pickup extends Wheeled {
     this.pose();
   }
   private pose(): void {
-    const f = this.fill;
-    this.heap.visible = f > 0.01;
-    this.heap.scale.set(1, Math.max(0.05, f * 0.5), 1);
-    this.heap.position.y = 0.05 + f * 0.25;
+    posePickupHeap(this.heap, this.fill);
     this.syncLoad();
   }
   netApply(x: number, y: number, z: number, q: THREE.Quaternion, speed: number, steer: number, ex: number[], dt: number): void {
@@ -292,15 +297,18 @@ export class Pickup extends Wheeled {
 export class Truck extends Wheeled {
   readonly kind = 'truck';
   private bed: THREE.Group;
-  private heap: THREE.Mesh;
-  private ram: Ram;
+  private heap: THREE.Object3D;
+  private gate: THREE.Object3D;
+  private ram: TeleRam;
   tilt = 0;
   /** caçamba subindo (botão alterna) */
   raise = false;
   constructor() {
     super();
     const t = buildTruck();
+    this.cockpit = t.cockpit;
     const r = 0.56;
+    this.look = (i) => (i < 2 ? { ...TRUCK.front, rim: 0xd9d4c6, style: 'truck' } : { ...TRUCK.rear, rim: 0xd9d4c6, style: 'dual' });
     this.setup(
       {
         mass: 9500,
@@ -330,6 +338,7 @@ export class Truck extends Wheeled {
       t.body,
     );
     this.bed = t.bed;
+    this.gate = t.gate;
     this.heap = t.heap;
     this.ram = t.ram;
     this.cargo.cap = 8;
@@ -382,15 +391,14 @@ export class Truck extends Wheeled {
   private poseBed(): void {
     this.bed.rotation.x = -this.tilt;
     this.bed.updateMatrix();
-    _v3.set(0, 0.05, 2.0).applyMatrix4(this.bed.matrix);
-    this.ram.set(0, 0.0, -1.6, _v3.x, _v3.y, _v3.z);
+    // a tampa pende na vertical enquanto a caçamba sobe
+    this.gate.rotation.x = this.tilt;
+    _v3.set(0, TRUCK.ramB[0], TRUCK.ramB[1]).applyMatrix4(this.bed.matrix);
+    this.ram.set(0, TRUCK.ramA[0], TRUCK.ramA[1], _v3.x, _v3.y, _v3.z);
   }
   /** monte na caçamba: já aparece com uma caçambada (cresce em raiz: 1 de 9 já se vê) */
   private poseHeap(): void {
-    const f = Math.min(1.08, this.fill);
-    this.heap.visible = f > 0.004;
-    const k = Math.sqrt(f);
-    this.heap.scale.set(0.55 + 0.45 * k, 0.4 + 0.72 * k, 0.45 + 0.55 * k);
+    poseTruckHeap(this.heap, this.fill);
   }
   netExtra(): number[] {
     return [Math.round(this.tilt * 100) / 100];
@@ -416,6 +424,7 @@ export class Dozer extends Wheeled {
   readonly kind = 'dozer';
   private blade: THREE.Group;
   private rams: Ram[];
+  private track: Track;
   lift = 0.2;
   private bst: BladeState = { carry: 0, gold: 0 };
   constructor() {
@@ -443,6 +452,8 @@ export class Dozer extends Wheeled {
       d.body,
     );
     this.blade = d.blade;
+    this.track = d.track;
+    this.cockpit = d.cockpit;
     this.rams = d.rams;
     this.cam = { dist: 10, height: 4.5, look: 1.0, yawOff: 0 };
     this.door.set(1.9, 0, -0.9);
@@ -494,6 +505,16 @@ export class Dozer extends Wheeled {
       _v3.set(sx, 0.25, -0.2).applyMatrix4(this.blade.matrix);
       this.rams[i].set(sx, 0.62, 1.55, _v3.x, _v3.y, _v3.z);
     }
+  }
+  /** esteira anda com a rotação das rodas da física */
+  sync(): void {
+    super.sync();
+    const sp = this.veh!.spin;
+    this.track.set((sp[0] + sp[1] + sp[2]) / 3, (sp[3] + sp[4] + sp[5]) / 3);
+  }
+  /** telinha da cabine: altura da lâmina */
+  drawMonitor(x: CanvasRenderingContext2D, w: number, h: number): void {
+    drawBlade(x, w, h, this.lift, Math.min(1, this.bst.carry));
   }
   netExtra(): number[] {
     return [Math.round(this.lift * 100) / 100];
@@ -554,6 +575,7 @@ export class Excavator extends Wheeled {
       p.body,
     );
     this.cargo.cap = 0.9;
+    this.cockpit = this.p.cockpit;
     this.cam = { dist: 11, height: 5.5, look: 1.4, yawOff: 0 };
     this.door.set(2.1, 0, 0.5);
   }
@@ -564,6 +586,10 @@ export class Excavator extends Wheeled {
   /** olho do operador (mundo): logo à frente do vidro da cabine, girando com a casa */
   cabEye(out: THREE.Vector3): THREE.Vector3 {
     return this.p.house.localToWorld(out.set(0.98, 2.0, 1.3));
+  }
+  /** telinha da cabine: lança, braço e concha de lado, com a linha do chão */
+  drawMonitor(x: CanvasRenderingContext2D, w: number, h: number): void {
+    drawArm(x, w, h, this.boomA, this.armA, this.bucketA, this.fill, this.bury);
   }
   /** direção para onde a casa (cabine + lança) aponta */
   headYaw(): number {
@@ -623,9 +649,15 @@ export class Excavator extends Wheeled {
       par.worldToLocal(_v3);
       cyl.set(ax, ay, az, _v3.x, _v3.y, _v3.z);
     };
-    pin(p.cylBoom, p.house, 0, 0.45, 1.75, p.boom, 0, 0.62, 1.7);
-    pin(p.cylArm, p.boom, 0, 0.82, EXC.boomL * 0.42, p.arm, 0, 0.42, -0.3);
-    pin(p.cylBucket, p.arm, 0, 0.36, 0.5, p.bucket, 0, 0.3, 0.05);
+    const [[hy, hz], [by, bz]] = EXC.boomPin;
+    const [[ay, az], [ry, rz]] = EXC.armPin;
+    pin(p.cylBoom, p.house, 0, hy, hz, p.boom, 0, by, bz);
+    pin(p.cylArm, p.boom, 0, ay, az, p.arm, 0, ry, rz);
+    // caçamba: o pistão empurra o balancim, que puxa a concha pelo tirante
+    const [qy, qz] = linkBucket(p, this.bucketA);
+    p.cylBucket.set(0, EXC.bucketPin[0], EXC.bucketPin[1], 0, qy, qz);
+    const sp = this.veh!.spin;
+    p.track.set((sp[0] + sp[1] + sp[2]) / 3, (sp[3] + sp[4] + sp[5]) / 3);
     this.group.updateMatrixWorld(true);
     p.heap.visible = this.cargo.vol > 0.02;
     p.heap.scale.setScalar(0.5 + this.fill * 0.6);
@@ -674,8 +706,8 @@ export class Excavator extends Wheeled {
       if (got > 0) {
         this.cargo.vol += got;
         this.cargo.gold += gold;
-        // parede de corte em pé na terra firme (≈60°); a terra solta continua escorrendo a 36°
-        T.relax(_v.x, _v.z, 2.5, 0.72, 2.3);
+        // parede de corte em pé na terra firme (≈75°); a terra solta continua escorrendo a 36°
+        T.relax(_v.x, _v.z, 2.5, 0.72, 3.6);
         this.bdug += got;
         this.dustT -= dt;
         if (this.dustT <= 0) {
@@ -861,7 +893,9 @@ export class Worker extends Machine {
   private wheelX = 0;
   private wheelZ = 0;
   private snapB = true;
-  private hands: THREE.Mesh[] = [];
+  /** mãos de luva nos punhos do carrinho (esquerda, direita): nós com a base de gripTo() */
+  readonly hands: THREE.Object3D[] = [];
+  private hue = new THREE.Color();
   /** FPKIT: corpo (aceleração/frenagem, chão por altura sem tremor); colisão = empurra para fora */
   readonly body = new FpController(fpTuning('survival', { sprintMul: 1.3, jumpV: 0, radius: 0.35 }), null, null);
   private env: Env | null = null;
@@ -881,19 +915,20 @@ export class Worker extends Machine {
     // moço de bigode que "não tem nada a ver com o meu boneco"; a opção 2D/3D vale só para ajudantes
     if (spec !== undefined || paperOn('garimpo')) {
       const sp = spec === 'me' ? mySpec() : (spec ?? (shirt !== undefined ? npcSpec('#' + shirt.toString(16).padStart(6, '0'), '#ffd34a', { head: 'h_cap' }) : npcSpec('#ffd34a', '#c87a2a', { head: 'h_cap', eyes: 'e_big' })));
-      this.paper = new PaperChar(sp, { radius: 0.52, cell: spec === 'me' ? 128 : 96, shadow: true });
+      this.paper = new PaperChar(sp, { radius: 0.52, cell: spec === 'me' ? 224 : 96, shadow: true });
       hand = paperBodyColor(sp);
       // esconde o corpo 3D (o carrinho, o balde e o monte de terra continuam 3D)
       const keep = new Set<THREE.Object3D>([this.p.bucket, this.p.shovel]);
       for (const c of this.p.root.children) if (!keep.has(c)) c.visible = false;
       this.p.root.add(this.paper.root);
     }
-    // mãos (bolinhas da cor do Bloop) segurando os pegadores
-    const hm = new THREE.MeshLambertMaterial({ color: hand });
+    // mãos fechadas nos punhos do carrinho, luva da cor do Bloop
+    this.hue.set(hand);
     for (const sx of [1, -1]) {
-      const h = new THREE.Mesh(HAND_GEO, hm);
-      h.position.set(sx * BW.gripX, BW.grip.y + 0.035, BW.grip.z + 0.03);
-      h.castShadow = true;
+      const h = new THREE.Group();
+      gripTo(h, sx as 1 | -1, [sx * BW.gripX, BW.grip.y, BW.grip.z + 0.01], [0, 0.12, 1], [sx * 0.12, 1, -0.55]);
+      h.add(handMesh(sx as 1 | -1, this.hue.getHex(), 0.026));
+      h.scale.setScalar(1.12);
       this.p.barrow.add(h);
       this.hands.push(h);
     }
@@ -976,13 +1011,17 @@ export class Worker extends Machine {
   }
   /** cor das mãos (Bloop do jogador) */
   get handColor(): THREE.Color {
-    return (this.hands[0].material as THREE.MeshLambertMaterial).color;
+    return this.hue;
   }
   /** spec do Bloop de papel (online: o avatar do amigo chega depois) */
   setSpec(sp: PaperSpec): void {
     if (!this.paper) return;
     this.paper.setSpec(sp);
-    (this.hands[0].material as THREE.MeshLambertMaterial).color.set(paperBodyColor(sp));
+    this.hue.set(paperBodyColor(sp));
+    this.hands.forEach((h, i) => {
+      h.clear();
+      h.add(handMesh(i ? -1 : 1, this.hue.getHex(), 0.026));
+    });
   }
   place(x: number, z: number, yaw: number, env: World): void {
     this.group.position.set(x, env.T.heightAt(x, z), z);
@@ -1047,6 +1086,9 @@ export class Worker extends Machine {
     this.snapB = false;
     this.bp += (pitch - this.bp) * k;
     this.br += (roll - this.br) * k;
+    // a roda gira com o caminho andado
+    const roll2 = (wx - this.wheelX) * fx + (wz - this.wheelZ) * fz;
+    if (Math.abs(roll2) < 1) (this.p.barrow.userData.wheel as THREE.Object3D).rotation.x += roll2 / R;
     this.wheelX = wx;
     this.wheelZ = wz;
     // origem do carrinho = eixo − raio da roda (girado)
@@ -1340,11 +1382,7 @@ export class Worker extends Machine {
     this.paperTick(dt, mv);
   }
   private heapVis(f: number): void {
-    this.p.heap.visible = f > 0.025;
-    // o monte sobe dentro da caçamba (cheio: aparece acima da borda; nunca sai pelos lados)
-    const k = Math.min(1, f);
-    this.p.heap.scale.set(0.72 + k * 0.26, 0.4 + k * 0.75, 0.72 + k * 0.26);
-    this.p.heap.position.y = 0.5 + k * 0.28;
+    poseBarrowHeap(this.p.heap, f);
   }
   /** PAPER: anima o Bloop de papel (pá aparece só cavando; balde com água) */
   private paperTick(dt: number, mv: number): void {
@@ -1354,6 +1392,8 @@ export class Worker extends Machine {
     if (!pc || !Worker.paperCam) return;
     this.p.shovel.visible = false;
     if (this.fp) return;
+    // empurrando: corpo um palmo atrás do pegador (o cabo não fura o desenho)
+    pc.root.position.z = this.held && !this.noBarrow ? -0.2 : 0;
     // sem carrinho: a pá fica na mão; com terra, um baldinho marrom de terra
     if (this.hammer >= 0) {
       pc.setTool('hammer', '#bfc6cf');
@@ -1419,7 +1459,6 @@ export class Worker extends Machine {
   }
   sync(): void {}
 }
-const HAND_GEO = new THREE.SphereGeometry(0.075, 10, 8);
 
 /* ============================== HELICÓPTERO ============================== */
 export class Heli extends Machine {
