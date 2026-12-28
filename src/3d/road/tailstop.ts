@@ -124,7 +124,7 @@ export class TailStop {
   touch = 0;
   constructor(
     private road: Road,
-    scene: THREE.Scene,
+    scene: THREE.Object3D,
     /** começo da estrada: antes dele quem fecha é o lugar de partida */
     start = 0,
   ) {

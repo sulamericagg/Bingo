@@ -185,6 +185,10 @@ export class RoadWorld {
     if (ex) yield* ex;
     st.step = 'mata';
     yield;
+    for (const q of yield* this.green.fields(sA, sB)) {
+      q.userData.own = true;
+      grp.add(q);
+    }
     const green = yield* this.green.steps(ci, sA, sB, this.far);
     this.scene.add(grp);
     this.chunks.set(ci, { grp, green, ground });

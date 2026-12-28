@@ -56,6 +56,7 @@ import { registerVolei } from './games/volei/register';
 import { registerStudio } from './studio/register';
 import { registerDesenho } from './games/desenho/register';
 import { registerGarimpo } from './games/garimpo/register';
+import { registerOuro } from './games/ouro/register';
 import { registerAnomalias } from './games/anomalias/register';
 import { registerCreatures } from './creatures/register';
 import { wireGlue } from './hub/glue';
@@ -152,6 +153,7 @@ async function boot(): Promise<void> {
   registerLugar();
   registerDesenho();
   registerGarimpo();
+  registerOuro();
   registerAnomalias();
   registerPet();
   registerMirror({ getTier: () => game.quality.tier });
