@@ -58,9 +58,9 @@ try {
   await shot('canto1m', -4.2, -11.2, 0.79, -0.05);
   await page.evaluate(() => { const P = window.__pink.shop.store.pele; for (let i = 0; i < 60; i++) P.update(0.2); });
   await shot('seco', ...cam);
-  await page.evaluate(() => { const p = window.__pink; p.tp(-2.5, -9.5, 0.79, 0); p.shop.store.waveFrom.set(-3, 1.4, -10); p.renov({ walls: true, paint: 'pink' }); for (let i = 0; i < 24; i++) p.shop.store.pele.update(0.05); });
+  await page.evaluate(() => { const p = window.__pink; p.tp(-2.5, -9.5, 0.79, 0); p.shop.store.waveFrom.set(-3, 1.4, -10); p.shop.e.paused = true; p.renov({ walls: true, paint: 'blush' }); for (let i = 0; i < 9; i++) p.shop.store.pele.update(0.05); });
   await shot('p5', ...cam);
-  await page.evaluate(() => { const P = window.__pink.shop.store.pele; for (let i = 0; i < 60; i++) P.update(0.1); });
+  await page.evaluate(() => { const P = window.__pink.shop.store.pele; for (let i = 0; i < 60; i++) P.update(0.1); window.__pink.shop.e.paused = false; });
   await shot('p6', ...cam);
   await shot('fachada', 4.6, 6.2, 0.05, 0.12);
   await shot('fachada1m', 5.4, 1.5, 0.1, 0.1);

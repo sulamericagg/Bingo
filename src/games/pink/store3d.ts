@@ -457,12 +457,15 @@ export class Store3D {
     // a rua é atravessável (banco do outro lado); limites: prédios da frente, carros, laterais
     this.outsideColliders = [
       { x0: -24, z0: 15.3, x1: 24, z1: 16 },
-      { x0: -14.1, z0: 8.7, x1: -9.9, z1: 10.5 },
-      { x0: 10.9, z0: 8.7, x1: 15.1, z1: 10.5 },
+      { x0: -14, z0: 9.2, x1: -10, z1: 11.1 },
+      { x0: 11, z0: 9.2, x1: 15, z1: 11.1 },
       { x0: -24, z0: -0.4, x1: -9, z1: 0.2 },
       { x0: 9, z0: -0.4, x1: 24, z1: 0.2 },
       { x0: -16, z0: -6, x1: -15.8, z1: 16 },
       { x0: 15.8, z0: -6, x1: 16, z1: 16 },
+      // árvores da calçada
+      { x0: -9.75, z0: 3, x1: -9.05, z1: 3.7 },
+      { x0: 9.05, z0: 3, x1: 9.75, z1: 3.7 },
       { x0: -15, z0: -28, x1: 15, z1: -27 },
       { x0: -15.2, z0: -28, x1: -15, z1: -16 },
       { x0: 15, z0: -28, x1: 15.2, z1: -16 },
@@ -481,7 +484,7 @@ export class Store3D {
     const b = new Builder();
     const paint = PAINTS.find((p) => p.id === r.paint)?.c ?? '#f6f4f2';
     // um material só: a pintura por baixo e o encardido por cima, misturados pela máscara
-    this.wallMat = k.surf('wallPaint', 'plaster', { color: r.walls ? paint : OLD_PAINT, rough: 1, envK: 0.35 });
+    this.wallMat = k.surf('wallPaint', 'plaster', { color: r.walls ? paint : OLD_PAINT, rough: 1, envK: 0.5 });
     const ph = this.pele.wall(this.wallMat, OLD_PAINT, GRIME);
     const pc = new THREE.Color(r.walls ? paint : OLD_PAINT);
     if (!this.wallMat.color.equals(pc)) ph.recolor(pc);
@@ -621,7 +624,7 @@ export class Store3D {
     cg.rotateX(Math.PI / 2);
     b.addW(cg, ceil, (x0 + x1) / 2, H, zEnd / 2);
     // laje acima do teto até a fachada (o prédio inteiro, x -9..9)
-    b.addW(new THREE.BoxGeometry(18.4, 0.3, -LAY.zBack + 0.2), con, 0, H + 0.18, LAY.zBack / 2);
+    b.addW(new THREE.BoxGeometry(18.36, 0.3, -LAY.zBack), con, 0, H + 0.18, LAY.zBack / 2);
     if (!r.walls) {
       // placas do forro faltando + fios pendurados
       const hole = k.plain('ceilHole', '#141012', 1);
@@ -818,7 +821,7 @@ export class Store3D {
         b.add(rbox(xb - xa, 0.08, 0.14, 0.02, 1), metal, (xa + xb) / 2, 0.47, 0.02);
         b.add(rbox(xb - xa, 0.08, 0.14, 0.02, 1), metal, (xa + xb) / 2, 2.78, 0.02);
         for (const xm of [xa, (xa + xb) / 2, xb]) b.add(rbox(0.08, 2.4, 0.14, 0.02, 1), metal, xm, 1.62, 0.02);
-        if (r.window) b.add(new THREE.PlaneGeometry(xb - xa, 2.3), k.glass('shopGlass', '#e6f6ff', 0.16), (xa + xb) / 2, 1.62, 0.01);
+        if (r.window) b.add(new THREE.PlaneGeometry(xb - xa, 2.3), k.glass('shopGlass', '#e6f6ff', 0.09), (xa + xb) / 2, 1.62, 0.01);
         else {
           b.add(new THREE.PlaneGeometry(xb - xa, 2.3), k.glass('dirtyGlass', '#9a9078', 0.55), (xa + xb) / 2, 1.62, 0.01);
           const plank = k.surf('plank', 'wood', { rough: 1, color: '#b89a7a' });
@@ -955,7 +958,7 @@ export class Store3D {
       else {
         this.wall(b, ext, xa + 0.2, 0, xb - 0.2, 0, 2.8, top, false);
         b.addW(new THREE.BoxGeometry(xb - xa - 0.4, 0.45, T), ext, ex, 0.225, 0);
-        b.add(new THREE.PlaneGeometry(xb - xa - 0.4, 2.3), k.glass('shopGlass', '#e6f6ff', 0.16), ex, 1.62, 0.01);
+        b.add(new THREE.PlaneGeometry(xb - xa - 0.4, 2.3), k.glass('shopGlass', '#e6f6ff', 0.09), ex, 1.62, 0.01);
         b.add(rbox(xb - xa - 0.4, 0.08, 0.14, 0.02, 1), metal, ex, 2.78, 0.02);
         this.colliders.push({ x0: xa, z0: -0.15, x1: xb, z1: 0.15 });
         this.physBoxes.push([ex, 1.4, 0, 2, 1.4, 0.15]);
@@ -981,16 +984,16 @@ export class Store3D {
     // marquise de concreto (o prédio todo)
     // cimalha com dentes, platibanda e rufo (o prédio todo)
     const mol = k.plain('ruaMol', '#f3eee4', 0.6, 0, { envK: 0.4 });
-    // cimalha e dentes não fazem sombra própria: com o sol a pino ela virava um pontilhado na parede.
+    // cimalha e dentes não fazem sombra própria (a do mapa fica serrilhada nesse ângulo).
     // O escuro debaixo deles é uma faixa macia assada
     const den = new Builder();
     den.add(rbox(18.7, 0.16, 0.62, 0.03, 1), mol, 0, top + 0.02, 0.26);
     den.add(rbox(18.5, 0.12, 0.44, 0.03, 1), mol, 0, top - 0.12, 0.2);
     den.add(new THREE.PlaneGeometry(18.4, 0.6), k.aoMat(), 0, top - 0.48, 0.108);
     for (let i = 0; i < 42; i++) den.add(new THREE.BoxGeometry(0.17, 0.13, 0.2), mol, -9 + i * 0.439, top - 0.24, 0.2);
+    den.addW(new THREE.BoxGeometry(18.4, 0.7, 0.26), ext, 0, top + 0.4, 0);
+    den.add(rbox(18.6, 0.09, 0.4, 0.02, 1), mol, 0, top + 0.78, 0);
     this.facade.add(den.build({ receive: true }));
-    b.addW(new THREE.BoxGeometry(18.4, 0.7, 0.26), ext, 0, top + 0.4, 0);
-    b.add(rbox(18.6, 0.09, 0.4, 0.02, 1), mol, 0, top + 0.78, 0);
     this.facade.add(b.build({ receive: true, shadow: k.tier >= 3 }));
   }
   /** plaquinha "ABERTO"/"FECHADO" (frente/verso) — o jogador vira tocando nela */

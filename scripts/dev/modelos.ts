@@ -18,7 +18,8 @@ import { setLod } from '../../src/games/garimpo/kit';
 import { Kit } from '../../src/games/pink/mats';
 import { buildFurniture } from '../../src/games/pink/furniture';
 import { Builder } from '../../src/games/pink/shapes';
-import { buildCar, buildTruck as buildVan } from '../../src/games/pink/veiculos';
+import { buildTruck as buildVan } from '../../src/games/pink/veiculos';
+import { buildCarro } from '../../src/games/pink/carros';
 import { bagModel } from '../../src/games/pink/vivos';
 import { productMesh, SHAPES } from '../../src/games/pink/products';
 import { PRODUCTS, useCatalog, type Product } from '../../src/games/pink/catalog';
@@ -221,9 +222,15 @@ const M: Record<string, () => THREE.Object3D> = {
 };
 for (const f of ['shelf', 'shelfLux', 'gondola', 'table', 'checkout', 'selfcheck', 'testPerfume', 'testMakeup', 'testNails', 'crate', 'bakery', 'carts', 'fridge', 'freezer', 'butcher', 'tableRound', 'desk', 'rack', 'safe', 'sofa', 'pouf', 'plant', 'flowers', 'mirror', 'lamp', 'neon', 'balloons', 'art', 'bin']) M['p-' + f] = () => buildFurniture(kit, f as never).group;
 M['r-carro'] = () => {
-  const b = new Builder();
-  buildCar(kit, b, 0, 0, '#7ab8e8');
-  return b.build();
+  const g = buildCarro(3, 0, 0, 0x3f86bd);
+  return g;
+};
+M['r-carro-costas'] = () => {
+  const g = new THREE.Group();
+  const c = M['r-carro']();
+  c.rotation.y += Math.PI;
+  g.add(c);
+  return g;
 };
 M['r-caminhao'] = () => buildVan(kit).g;
 M['r-caminhao-costas'] = () => {
