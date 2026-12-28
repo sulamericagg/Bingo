@@ -69,19 +69,43 @@ function greedy(d: Drawer, c: number): number[] | null {
   }
   return r === 0 ? out : null;
 }
-/** a nota com que o cliente paga (redonda, acima do total) — às vezes paga "trocado" certinho */
+/** separa um valor nas notas que existem (só notas; o que passar de moeda é ignorado) */
+function notesOf(v: number): number[] {
+  const out: number[] = [];
+  for (const k of DENOMS) if (!isCoin(k)) while (v >= k) (v -= k), out.push(k);
+  return out;
+}
+/** o que o cliente põe no balcão: SEMPRE notas/moedas que cabem na gaveta, de valor acima do total;
+ *  às vezes paga quase certinho */
 export function customerNote(total: number): number[] {
-  const notes = [200, 500, 1000, 2000, 5000, 10000, 20000];
   if (Math.random() < 0.12) {
     // paga com notas menores que dão quase certinho
-    const out: number[] = [];
-    let r = total;
-    for (const k of [10000, 5000, 2000, 1000, 500, 200, 100]) while (r >= k) (r -= k), out.push(k);
-    if (r > 0) out.push(100);
+    const whole = Math.floor(total / 100) * 100;
+    const out = notesOf(whole);
+    const rest = whole - out.reduce((a, b) => a + b, 0) + (total > whole ? 100 : 0);
+    for (let i = 0; i < rest; i += 100) out.push(100);
     return out;
   }
-  const n = notes.find((v) => v >= total && v - total < v * 0.92) ?? Math.ceil(total / 1000) * 1000;
-  return [n === total ? n + 500 : n];
+  // arredonda para cima até uma nota redonda: compra pequena → uma nota só; compra grande → várias de 100
+  const tops = [200, 500, 1000, 2000, 5000, 10000].filter((k) => total < 10000 || k >= 2000).map((k) => Math.ceil(total / k) * k);
+  const fit = tops.filter((v) => {
+    const n = notesOf(v);
+    return n.reduce((a, b) => a + b, 0) === v && n.length <= (total > 10000 ? 99 : 2) && v - total < v * 0.92;
+  });
+  const v = fit.length ? fit[Math.floor(Math.random() * fit.length)] : Math.ceil(total / 1000) * 1000;
+  return notesOf(v);
+}
+/** gaveta de save antigo com "nota" que não existe: troca pelo mesmo valor em notas de verdade */
+export function fixDrawer(d: Drawer): Drawer {
+  for (const key of Object.keys(d)) {
+    const k = +key;
+    if (DENOMS.includes(k)) continue;
+    let v = k * (d[k] ?? 0);
+    delete d[k];
+    if (!(v > 0)) continue;
+    for (const x of DENOMS) while (v >= x) (v -= x), addTo(d, x);
+  }
+  return d;
 }
 /** separa o malote: notas grandes vão para o banco, fica o fundo de troco (moedas e notas pequenas) */
 export function takeBag(d: Drawer): number {
