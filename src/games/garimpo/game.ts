@@ -35,6 +35,7 @@ import { setLod } from './kit';
 import { natureAnisotropy } from '../../3d/nature';
 import { decodeTerrain, deleteSlot, encodeTerrain, EXPORT_EVERY, FIRE_EVERY, freshSlot, GOLD_PRICE, loadMeta, loadSlot, writeSlot, type Diff, type SlotSave } from './save';
 import { World } from './world';
+import { disposeGfxCaches } from './atmos';
 import { WaterSystem } from './water/system';
 import { ProcSystem } from './proc/system';
 import { RpLayer } from './rp'; // RP: vida de garimpeiro (clima, necessidades, diesel, eventos, estrada)
@@ -647,7 +648,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     cv.className = 'gb-cv';
     this.wrap.appendChild(cv);
     this.cv = cv;
-    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: tier >= 2, powerPreference: 'high-performance', stencil: false });
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     natureAnisotropy(r);
@@ -658,6 +659,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     decodeTerrain(w.T, s.terrain);
     w.T.markAll();
     w.T.flush();
+    w.attachGfx(r);
     this.applyTier(tier);
     this.env = {
       world: w,
@@ -1244,7 +1246,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const dt = Math.min(0.066, Math.max(0, el / 1000));
     for (let i = 0; i < this.speedup; i++) this.step(dt);
     const w1 = performance.now();
-    this.render();
+    this.render(dt);
     const w2 = performance.now();
     this.prof.step += (w1 - w0 - this.prof.step) * 0.05;
     this.prof.render += (w2 - w1 - this.prof.render) * 0.05;
@@ -2102,9 +2104,15 @@ export class Garimpo implements MiniGameHandle, BotHost {
   private flipT = new Map<Machine, number>();
   prof = { step: 0, render: 0, phys: 0, flush: 0 };
 
-  private render(): void {
+  private render(dt = 1 / 60): void {
     if (this.mp && this.w) this.mp.tags(this.w.camera);
-    this.r!.render(this.inMine && this.ug ? this.ug.scene : this.w!.scene, this.w!.camera);
+    const r = this.r!;
+    if (this.inMine && this.ug) {
+      const tm = r.toneMapping;
+      r.toneMapping = THREE.NoToneMapping;
+      r.render(this.ug.scene, this.w!.camera);
+      r.toneMapping = tm;
+    } else this.w!.draw(r, dt);
   }
 
   /* ---------------- qualidade ---------------- */
@@ -2421,6 +2429,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.earned = 0;
     this.soldSession = 0;
     this.teardown();
+    disposeGfxCaches();
   }
   private teardown(): void {
     cancelAnimationFrame(this.raf);

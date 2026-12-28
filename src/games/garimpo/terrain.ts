@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { groundMaterial, NL, TL, lerpSplat } from './ground';
 import { setSplat, splatAttributes } from '../../3d/nature';
+import { applyStrata, groundUniforms } from './strata';
 
 export const N = 384;
 export const SIZE = 192;
@@ -40,6 +41,10 @@ interface Chunk {
   pos: THREE.BufferAttribute;
   nrm: THREE.BufferAttribute;
   col: THREE.BufferAttribute;
+  /** corte: profundidade, prof. do filão, força do filão, sombra */
+  dig: THREE.BufferAttribute;
+  /** chão: baixada, meta da área (0 = fora; 2 + falta), trilho, umidade */
+  gnd: THREE.BufferAttribute;
   sp: Uint8Array[];
   dirty: boolean;
   i0: number;
@@ -96,7 +101,9 @@ export class Terrain {
   overlayTol = 0.12;
   readonly group = new THREE.Group();
   material: THREE.MeshLambertMaterial;
-  readonly uRain = { value: 0 };
+  /** céu, chuva e água que o chão enxerga (strata.ts) */
+  readonly u = groundUniforms();
+  readonly uRain = this.u.uRain;
   private chunks: Chunk[] = [];
   private stride = 1;
   /** células por bloco da malha (32 cheio, 64 no passo 2 → 4× menos draw calls) */
@@ -112,23 +119,7 @@ export class Terrain {
   /** material do chão (biblioteca compartilhada) + chuva/poças por cima */
   private makeMat(tier: number): THREE.MeshLambertMaterial {
     const m = groundMaterial(tier);
-    const uRain = this.uRain;
-    const prev = m.onBeforeCompile;
-    m.onBeforeCompile = (sh, r) => {
-      prev.call(m, sh, r);
-      sh.uniforms.uRain = uRain;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float basin;\nvarying float vBasin;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBasin = basin;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uRain;\nvarying float vBasin;').replace(
-        '#include <dithering_fragment>',
-        `#include <dithering_fragment>
-        float wr = uRain * (0.35 + 0.65 * vBasin);
-        gl_FragColor.rgb *= 1.0 - 0.3 * wr;
-        float pud = smoothstep(0.5, 0.85, uRain * vBasin);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.16, 0.15, 0.15), pud * 0.7);`,
-      );
-    };
-    const key = m.customProgramCacheKey.bind(m);
-    m.customProgramCacheKey = () => key() + '|garimpo-rain';
+    applyStrata(m, tier, this.u, SIZE);
     return m;
   }
   /** troca o material conforme a qualidade (0 = uma camada só) */
@@ -226,8 +217,8 @@ export class Terrain {
         const pos = new THREE.BufferAttribute(new Float32Array(cnt * 3), 3);
         const nrm = new THREE.BufferAttribute(new Float32Array(cnt * 3), 3);
         const col = new THREE.BufferAttribute(new Float32Array(cnt * 3), 3);
-        const uv = new Float32Array(cnt * 2);
-        const bas = new Float32Array(cnt);
+        const dig = new THREE.BufferAttribute(new Float32Array(cnt * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
+        const gnd = new THREE.BufferAttribute(new Float32Array(cnt * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute;
         pos.setUsage(THREE.DynamicDrawUsage);
         nrm.setUsage(THREE.DynamicDrawUsage);
         col.setUsage(THREE.DynamicDrawUsage);
@@ -238,15 +229,12 @@ export class Terrain {
             const p = b * nv + a;
             pos.array[p * 3] = gi * CELL;
             pos.array[p * 3 + 2] = gj * CELL;
-            uv[p * 2] = (gi * CELL) / 3.2;
-            uv[p * 2 + 1] = (gj * CELL) / 3.2;
-            bas[p] = this.basin[gj * V + gi];
           }
         geo.setAttribute('position', pos);
         geo.setAttribute('normal', nrm);
         geo.setAttribute('color', col);
-        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        geo.setAttribute('basin', new THREE.BufferAttribute(bas, 1));
+        geo.setAttribute('aDig', dig);
+        geo.setAttribute('aGnd', gnd);
         geo.setIndex(index);
         const sp = splatAttributes(geo, cnt);
         for (let q = 0; q < 3; q++) (geo.getAttribute('aSplat' + q) as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
@@ -266,7 +254,7 @@ export class Terrain {
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
         this.group.add(mesh);
-        const c: Chunk = { ci, cj, nv, geo, mesh, pos, nrm, col, sp, dirty: true, i0: ci * this.CHUNK, j0: cj * this.CHUNK, i1: (ci + 1) * this.CHUNK, j1: (cj + 1) * this.CHUNK };
+        const c: Chunk = { ci, cj, nv, geo, mesh, pos, nrm, col, dig, gnd, sp, dirty: true, i0: ci * this.CHUNK, j0: cj * this.CHUNK, i1: (ci + 1) * this.CHUNK, j1: (cj + 1) * this.CHUNK };
         this.chunks.push(c);
         this.writeChunk(c, true);
       }
@@ -444,6 +432,8 @@ export class Terrain {
     const P = c.pos.array as Float32Array;
     const Nn = c.nrm.array as Float32Array;
     const C = c.col.array as Float32Array;
+    const DG = c.dig.array as Float32Array;
+    const GD = c.gnd.array as Float32Array;
     const h = this.h;
     const ov = this.overlay;
     const tol = this.overlayTol;
@@ -503,34 +493,14 @@ export class Terrain {
         const dug = this.h0[k] - h[k];
         const loose = -dug;
         let ao = 1;
+        const q4 = (b * nv + a) * 4;
         if (dug > 0.03) {
-          // TERRA CRUA: o corte é mais escuro e úmido que a superfície seca
+          // TERRA CRUA: as camadas são pintadas por pixel (strata.ts); aqui só a cor de longe e o filão
           const f = Math.min(1, dug * 1.6);
-          const deep = Math.min(1, dug / 0.9); // mais fundo = mais escuro e úmido
-          r += (0.43 - 0.15 * deep - r) * f;
-          g += (0.18 - 0.065 * deep - g) * f;
-          bl += (0.09 - 0.03 * deep - bl) * f;
+          r += (0.4 - r) * f;
+          g += (0.14 - g) * f;
+          bl += (0.06 - bl) * f;
           lerpSplat(W, TL.redDirt, Math.min(1, dug * 3));
-          if (dug > 1.2 && m !== MAT_MUD) lerpSplat(W, TL.stone, Math.min(0.6, (dug - 1.2) * 0.4));
-          // PAREDE do buraco: mais escura ainda, com as camadas do solo aparecendo
-          const wall = Math.min(1, Math.max(0, (0.88 - inv) * 3.4)) * f;
-          if (wall > 0.02) {
-            const band = 0.5 + 0.5 * Math.sin(h[k] * 8.3 + gi * 0.9 + gj * 0.6);
-            const dkw = 1 - wall * (0.26 + 0.22 * band);
-            r *= dkw;
-            g *= dkw * 0.96;
-            bl *= dkw * 0.92;
-            lerpSplat(W, TL.dirt, wall * 0.45);
-          }
-          // CAMADA RICA (cascalho do ouro) aparecendo no corte: dá para VER onde cavar
-          const gr = this.grade(k, h[k]);
-          if (gr > 7) {
-            const q = Math.min(0.5, (gr - 7) / 45) * f;
-            r += (0.8 - r) * q;
-            g += (0.62 - g) * q;
-            bl += (0.32 - bl) * q;
-            lerpSplat(W, TL.gravel, q * 0.9);
-          }
         } else if (loose > 0.05) {
           // terra solta (monte da lâmina, pilhas): mais clara e granulada
           const f = Math.min(1, loose * 1.5);
@@ -548,43 +518,23 @@ export class Terrain {
           const j1 = gj + q > N ? N : gj + q;
           const avg = (h[gj * V + i0] + h[gj * V + i1] + h[j0 * V + gi] + h[j1 * V + gi]) * 0.25;
           const cav = avg - h[k];
-          if (cav > 0.02) ao = 1 - Math.min(dug > 0.15 ? 0.5 : 0.42, cav * 0.55);
+          if (cav > 0.02) ao = 1 - Math.min(dug > 0.15 ? 0.62 : 0.42, cav * 0.5);
         }
         if (ru > 0.01) lerpSplat(W, w > 0.4 ? TL.mud : TL.dirt, Math.min(0.8, ru * 4));
         setSplat(c.sp, b * nv + a, W);
-        const dk = (1 - 0.4 * w) * (1 - Math.min(0.32, ru * 1.6)) * (1 + tn) * ao;
+        const dk = (1 - Math.min(0.32, ru * 1.6)) * (1 + tn) * ao;
         r *= dk;
         g *= dk;
         bl *= dk;
-        if (ov) {
-          const d = ov(k);
-          if (d === d) {
-            let tr: number;
-            let tg: number;
-            let tb: number;
-            let f: number;
-            if (Math.abs(d) < tol) {
-              tr = 0.35;
-              tg = 0.9;
-              tb = 0.35;
-              f = 0.36;
-            } else if (d > 0) {
-              // falta cavar: tinta leve só na superfície ainda intacta — a terra crua do corte fica à mostra
-              tr = 1;
-              tg = 0.55;
-              tb = 0.12;
-              f = dug > 0.08 ? 0.07 : 0.24;
-            } else {
-              tr = 0.25;
-              tg = 0.5;
-              tb = 1;
-              f = Math.min(0.5, 0.25 - d * 0.5);
-            }
-            r += (tr - r) * f;
-            g += (tg - g) * f;
-            bl += (tb - bl) * f;
-          }
-        }
+        DG[q4] = dug;
+        DG[q4 + 1] = this.oreD[k];
+        DG[q4 + 2] = Math.min(1, Math.max(0, (this.oreR[k] - 5) / 22));
+        DG[q4 + 3] = (1 - Math.min(0.3, ru * 1.4)) * ao;
+        GD[q4] = this.basin[k];
+        const od = ov ? ov(k) : NaN;
+        GD[q4 + 1] = od === od ? 2 + (Math.abs(od) < tol ? 0 : clamp(od, -0.99, 0.99)) : 0;
+        GD[q4 + 2] = ru;
+        GD[q4 + 3] = w;
         C[p] = r;
         C[p + 1] = g;
         C[p + 2] = bl;
@@ -600,8 +550,7 @@ export class Terrain {
       }
       at.needsUpdate = true;
     }
-    for (let q = 0; q < 3; q++) {
-      const at = c.geo.getAttribute('aSplat' + q) as THREE.BufferAttribute;
+    for (const at of [c.dig, c.gnd, c.geo.getAttribute('aSplat0'), c.geo.getAttribute('aSplat1'), c.geo.getAttribute('aSplat2')] as THREE.BufferAttribute[]) {
       if (!all) {
         at.clearUpdateRanges();
         at.addUpdateRange((start / 3) * 4, (count / 3) * 4);
@@ -810,7 +759,7 @@ export class Terrain {
   }
 
   /** ângulo de repouso: terra solta escorre (só numa janela pequena em volta da ferramenta) */
-  relax(x: number, z: number, r: number, talus = 0.72, firm = talus): void {
+  relax(x: number, z: number, r: number, talus = 0.72, firm = 2.6): void {
     const i0 = clamp(Math.floor((x - r) / CELL), 1, N - 1);
     const i1 = clamp(Math.ceil((x + r) / CELL), 1, N - 1);
     const j0 = clamp(Math.floor((z - r) / CELL), 1, N - 1);
