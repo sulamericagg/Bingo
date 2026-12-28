@@ -10,7 +10,9 @@ export default async function (T, A, B, C) {
     const r = await Promise.all(ps.map((p) => T.ev(p, () => {
       const e = document.querySelector('.on-pill');
       if (!e) return 'sem botão';
-      if (e.classList.contains('hid')) return 'escondido';
+      if (e.classList.contains('hid')) {
+        return 'escondido ' + window.__pill().join(' ; ');
+      }
       const q = e.getBoundingClientRect();
       const hit = [...document.querySelectorAll('#game-host button, #game-host input, #game-host [role=button]')].filter((x) => x !== e && x.checkVisibility({ opacityProperty: true, visibilityProperty: true })).find((x) => { const s = x.getBoundingClientRect(); return s.width && s.width < innerWidth * 0.8 && s.left < q.right && s.right > q.left && s.top < q.bottom && s.bottom > q.top; });
       return hit ? 'cobre ' + (hit.className || hit.tagName) : 'ok ' + Math.round(q.left) + ',' + Math.round(q.top);

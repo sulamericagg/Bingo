@@ -9,6 +9,7 @@ const CSS = `
 .cz-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #2a0b5c}
 .cz-btn.cz-ic{width:42px;height:42px;padding:0}
 .cz-btn.cz-gold{background:linear-gradient(#fff3a0,#ffcf2e 50%,#e98f00);color:#2a0b5c}
+.cz-member [data-a=next],.cz-member [data-a=again]{display:none}
 .cz-btn.cz-green{background:linear-gradient(#c9ffdc,#3ee07a 50%,#17994a);color:#0b3a1e}
 .cz-btn.cz-pink{background:linear-gradient(#ffc7ee,#ff5cc8 50%,#c9268a)}
 .cz-btn.cz-orange{background:linear-gradient(#ffe680,#ff9a2e 55%,#e0501f)}

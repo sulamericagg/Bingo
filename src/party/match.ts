@@ -52,6 +52,20 @@ export interface Go {
 /** aparelho/rede lentos: a tela "todos prontos?" já está no ar enquanto conecta (servidor antigo responde na hora) */
 const OPEN_MS = 15_000;
 
+/**
+ * Prazo que só conta tempo com o aparelho respondendo: montar um jogo pesado trava a tela por segundos, e nesse
+ * tempo a resposta do servidor já chegou mas ainda não foi lida. Devolve a função que cancela.
+ */
+function awake(ms: number, fn: () => void): () => void {
+  let left = ms;
+  const iv = window.setInterval(() => {
+    if ((left -= 250) > 0) return;
+    clearInterval(iv);
+    fn();
+  }, 250);
+  return () => clearInterval(iv);
+}
+
 export class Match {
   you = '';
   leader = '';
@@ -102,7 +116,7 @@ export class Match {
   open(): Promise<boolean> {
     return new Promise((res) => {
       this.firstRes = res;
-      window.setTimeout(() => this.settle(false), OPEN_MS);
+      awake(OPEN_MS, () => this.settle(false));
       void this.connect();
     });
   }
@@ -253,14 +267,14 @@ export class Match {
   /** estou pronto: resolve com o horário comum (ou sozinho, se a rede sumir: ninguém fica preso) */
   ready(k: string, opt: { count: number; max: number }): Promise<Go> {
     return new Promise((res) => {
-      const solo = window.setTimeout(() => {
+      const solo = awake((opt.max + opt.count + 6) * 1000, () => {
         this.waits.delete(k);
         res({ at: this.now(), in: [this.you], late: true });
-      }, (opt.max + opt.count + 6) * 1000);
+      });
       this.waits.set(k, {
         opt,
         res: (g) => {
-          clearTimeout(solo);
+          solo();
           res(g);
         },
       });

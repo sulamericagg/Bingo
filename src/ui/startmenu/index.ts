@@ -773,9 +773,10 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
             onTap: () => m.votePick(g.k, o.id),
           };
         }),
-        g.o.length > 4 ? { scroll: true } : { size: 'big' },
+        g.o.length > 4 ? { scroll: true } : { size: pick.g.length > 1 ? 'small' : 'big' },
       );
       box.dataset.pg = g.k;
+      box.classList.toggle('lp-n3', pick.g.length > 1 && (g.o.length === 3 || g.o.length === 4));
       [...box.children].forEach((c, i) => ((c as HTMLElement).dataset.po = g.o[i].id));
     }
     const b = p.play({ label: t('on.leaderPlays', '{n} aperta jogar', { n: leaderName(m) }), sub: pick.go, icon: icon('crown', { size: 40 }), onTap: () => {} });

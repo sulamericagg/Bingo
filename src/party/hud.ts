@@ -32,6 +32,13 @@ export const setPillSpot = (g: string, spot: string): void => void fixed.set(g, 
 
 const host = (): HTMLElement | null => document.querySelector<HTMLElement>('#game-host.on');
 
+/** só a tinta: num rótulo largo vale o tamanho do texto, não o da caixa */
+function ink(e: Element): DOMRect {
+  if (e.childElementCount || !e.textContent?.trim()) return e.getBoundingClientRect();
+  const g = document.createRange();
+  g.selectNodeContents(e);
+  return g.getBoundingClientRect();
+}
 /** tem algo do jogo aqui? (o desenho em canvas não conta: por isso só bordas) */
 function busyAt(x: number, y: number): boolean {
   for (const e of document.elementsFromPoint(x, y)) {
@@ -47,7 +54,12 @@ function busyAt(x: number, y: number): boolean {
     if (r.width * r.height > innerWidth * innerHeight * 0.55) continue; // fundo / camada inteira
     if (r.width > innerWidth * 0.9 && !e.textContent?.trim()) continue; // faixa vazia
     const s = getComputedStyle(e);
-    if (s.pointerEvents !== 'none' || s.backgroundColor !== 'rgba(0, 0, 0, 0)' || s.backgroundImage !== 'none' || e.textContent?.trim()) return true;
+    // caixa invisível que só organiza os filhos (cabeçalho, linha): os filhos são medidos em hudRects
+    if ((s.pointerEvents !== 'none' && !e.childElementCount && !e.textContent?.trim()) || s.backgroundColor !== 'rgba(0, 0, 0, 0)' || (s.backgroundImage !== 'none' && s.backgroundClip !== 'text')) return true;
+    if (!e.childElementCount && e.textContent?.trim()) {
+      const q = ink(e);
+      if (x > q.left - 4 && x < q.right + 4 && y > q.top - 4 && y < q.bottom + 4) return true;
+    }
   }
   return false;
 }
@@ -60,8 +72,8 @@ function hudRects(): DOMRect[] {
   for (let i = 0; i < all.length && i < 1500; i++) {
     const e = all[i];
     if (e === el || el?.contains(e) || e === bub || bub?.contains(e)) continue;
-    if (!(e.tagName === 'BUTTON' || e.tagName === 'IMG' || e.tagName === 'svg' || (e.childElementCount === 0 && e.textContent?.trim()) || /joy|stick/i.test(String(e.className)))) continue;
-    const r = e.getBoundingClientRect();
+    if (!(e.tagName === 'BUTTON' || e.tagName === 'IMG' || e.tagName === 'svg' || e.classList.contains('sm-stagewin') || e.classList.contains('sm-stage') || (e.childElementCount === 0 && e.textContent?.trim()) || /joy|stick/i.test(String(e.className)))) continue;
+    const r = ['BUTTON', 'IMG', 'svg'].includes(e.tagName) || getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' ? e.getBoundingClientRect() : ink(e);
     if (!r.width || r.width > innerWidth * 0.7 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) continue;
     if (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true } as CheckVisibilityOptions)) continue;
     out.push(r);
@@ -94,6 +106,8 @@ let at: [number, number] | null = null;
 let misses = 0;
 function place(): void {
   if (!el) return;
+  // o jogo limpou a tela dele ao trocar de menu: volta para o lugar
+  if (!el.isConnected) host()?.appendChild(el);
   const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back');
   el.classList.toggle('hid', cover);
   if (cover) return;
@@ -115,6 +129,7 @@ function place(): void {
 
 /** balão ao lado do botão: quem falou + a frase/figurinha */
 function bubble(fill: (b: HTMLElement) => void, ms = 3200): void {
+  if (el?.classList.contains('hid')) place(); // o painel acabou de fechar
   if (!el || el.classList.contains('hid') || !at) return;
   bub?.remove();
   bub = document.createElement('div');
@@ -192,8 +207,26 @@ function unmount(): void {
 }
 
 export function startOnlineHud(): void {
+  // testes: por que cada lugar foi recusado
+  if (location.search.includes('debug'))
+    (window as unknown as { __pill: unknown }).__pill = () => {
+      const hud = hudRects();
+      return spots().map(([x, y]) => {
+        const r = hud.find((r) => r.left < x + SIZE + 3 && r.right > x - 3 && r.top < y + SIZE + 3 && r.bottom > y - 3);
+        return `${x | 0},${y | 0}:` + (r ? `peça ${r.left | 0},${r.top | 0} ${r.width | 0}x${r.height | 0}` : free(x, y, hud) ? 'livre' : 'camada');
+      });
+    };
   bus.on('host-ready', (id: string) => mount(id));
-  bus.on('host-close', unmount);
+  // jogo que só termina de abrir depois de escolher no menu (Bosque, Mundo): entra quando o menu aparecer
+  let wait = 0;
+  bus.on('host-open', (id: string) => {
+    clearInterval(wait);
+    wait = window.setInterval(() => {
+      if (el) return clearInterval(wait);
+      if (host()?.querySelector('.sm')) clearInterval(wait), mount(id);
+    }, 700);
+  });
+  bus.on('host-close', () => (clearInterval(wait), unmount()));
   bus.on('squad', () => !el && game && host() && mount(game));
   bus.on('match', () => !el && game && host() && mount(game));
   window.addEventListener('resize', () => ((at = null), window.setTimeout(place, 120)));

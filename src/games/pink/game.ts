@@ -538,7 +538,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     online = o;
     const nt = net;
     // sala por código (sem grupo): a mesma tela de prontos, votos e frases
-    if (!matchOf('pink')) await openMatch('pink', (party && partySeat('pink')?.room) || 'loja-' + code, { lead: nt.isHost });
+    if (!matchOf('pink')) await openMatch('pink', (party && seat?.room) || 'loja-' + code, { lead: nt.isHost });
     if (online !== o || dead) return;
     o.offs.push(() => linkState(''));
     o.offs.push(

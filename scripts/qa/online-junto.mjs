@@ -1,5 +1,5 @@
 // ONLINE PADRÃO com 3 jogadores (3 contextos, 3 tamanhos de tela) — docs/ONLINE.md
-//   npx vite build && node scripts/qa/online-junto.mjs [passos]     (padrão: inicio,votos,pink,cozinha,lider)
+//   npx vite build && node scripts/qa/online-junto.mjs [passos]     (padrão: inicio,votos,cozinha,pink,painel,cantos)
 // C tem o relógio do aparelho 7 min adiantado de propósito: a contagem usa o do servidor.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as q from './lib.mjs';
 
-const STEPS = (process.argv[2] || 'inicio,votos,pink,cozinha,lider').split(',');
+const STEPS = (process.argv[2] || 'inicio,votos,cozinha,pink,painel,cantos').split(',');
 const PORT = Number(process.env.QA_PORT || 8810);
 const checks = [];
 const ok = (name, pass, detail = '') => { checks.push({ name, pass: !!pass, detail }); console.log(`${pass ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`); };

@@ -59,6 +59,11 @@
 .lp-lead span { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
 .lp-lead b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-lead small { font-size: 14px; opacity: 0.85; }
+.sm .lp-n3 .sm-card { flex-direction: column; justify-content: center; gap: 1px; min-height: 0; padding: 3px 3px 5px; text-align: center; }
+.sm .lp-n3 .sm-art { width: 38px; }
+.sm .lp-n3 .sm-txt { align-items: center; width: 100%; }
+@media (min-height: 600px) { .sm .lp-n3 .sm-card { padding: 8px 4px 10px; } .sm .lp-n3 .sm-art { width: 72px; } .sm .lp-n3 .sm-txt b { font-size: 16px; } }
+.sm .lp-lead + * { margin-top: 4px; }
 .sm .sm-play.wait { filter: saturate(0.5); pointer-events: none; animation: none; }
 @keyframes onPop { from { transform: scale(0.2); } }
 /* ===== VOLTAR PARA A PARTIDA (back-card.ts) ===== */
