@@ -1,7 +1,7 @@
 /* ============================================================
- *  DESASTRES 3 — KIT DE CONSTRUÇÃO: estruturas com apoio de verdade.
+ *  QUEBRAR — estruturas com apoio de verdade (módulo comum: Desastres, Noites, Mundo, Garimpo).
  *
- *  Peça (Part)  = uma parede, laje, pilar, lance de escada, sofá… (modelo de pieces.ts) com vida e colisão.
+ *  Peça (Part)  = uma parede, laje, pilar, lance de escada, sofá… (modelo de mat.ts) com vida e colisão.
  *  Bloco (Block) = grupo rígido de peças (meio andar, lance de andaime, telhado) que se apoia em PILARES de
  *                  outros blocos. Pilar perdido → a carga passa para os vizinhos; se o peso sai de cima dos que
  *                  sobraram o bloco RANGE (aviso), INCLINA em volta da borda que ainda segura e CAI, levando tudo
@@ -14,8 +14,8 @@
  *  As decisões (o que quebra, para onde tomba) usam só o sorteio da partida em passo fixo de 0,1 s.
  * ============================================================ */
 import * as THREE from 'three';
-import type { Tier } from '../../../../core/quality';
-import { rnd } from '../../../../3d/model/build';
+import type { Tier } from '../../core/quality';
+import { rnd as rnd1 } from '../model/build';
 import { KINDS, KitMats, type Kind, type Model } from './mat';
 import { DEB_MODELS, type Deb } from './debris';
 
@@ -86,6 +86,8 @@ export interface PutO {
   boxes?: 'auto' | 'none' | LBox[];
   oneWay?: boolean;
   deb?: Deb;
+  /** peça furada no ponto do golpe: troca o modelo (rombo) antes de cair */
+  hole?: { md: Model; boxes: LBox[] };
   /** o que fica no lugar quando quebra (e a altura que ainda tapa) */
   rem?: Model;
   remBox?: LBox;
@@ -106,6 +108,8 @@ export interface Part {
   rest: THREE.Matrix4;
   ent: Ent;
   remEnt: Ent | null;
+  holeEnt: Ent | null;
+  holeBoxes: LBox[] | null;
   rem: Model | null;
   remBox: LBox | null;
   kind: PK;
@@ -207,6 +211,7 @@ interface Chunk {
   born: number;
 }
 
+const rnd = (i: number, s = 0) => rnd1(i + s * 31.7);
 const _m = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -495,6 +500,8 @@ export class Kit {
       rest,
       ent: this.ent(md, true, c),
       remEnt: o.rem ? this.ent(o.rem, false, c) : null,
+      holeEnt: o.hole ? this.ent(o.hole.md, false, c) : null,
+      holeBoxes: o.hole?.boxes ?? null,
       rem: o.rem ?? null,
       remBox: o.remBox ?? null,
       kind,
@@ -680,9 +687,33 @@ export class Kit {
     if (!p || p.st !== 0 || !(dmg > 0)) return;
     p.hp -= dmg * this.blocks[p.block].weak;
     if (p.hp <= 0) this.breakPart(i, vx, vy, vz);
-    else if (p.hp < p.max * 0.55) {
-      const k = 0.62 + 0.38 * (p.hp / p.max);
+    else {
+      // trincas crescem com o dano; golpe forte abre um rombo no meio da peça
+      if (p.holeEnt && !p.holeEnt.on && p.hp < p.max * 0.5 && dmg > p.max * 0.12) this.pierce(p, vx, vy, vz);
+      const k = 1 - 0.9 * (1 - p.hp / p.max);
       this.shade(p.ent, k);
+      if (p.holeEnt) this.shade(p.holeEnt, k);
+    }
+  }
+  /** abre o rombo: some o miolo, sobra a borda de tijolo e ferro, e os pedaços voam para o lado do golpe */
+  private pierce(p: Part, vx: number, vy: number, vz: number): void {
+    const id = this.parts.indexOf(p);
+    this.show(p.ent, false);
+    this.show(p.holeEnt!, true);
+    this.setM(p.holeEnt!, p.rest);
+    // os dois desenhos trocam de papel: daqui em diante a peça é a furada
+    [p.ent, p.holeEnt] = [p.holeEnt!, p.ent];
+    this.dropCol(p);
+    p.boxes = [];
+    for (const b of p.holeBoxes!) this.addBox(p, id, b, false);
+    p.holeEnt = null;
+    this.shatter(p, p.rest, vx, vy, vz, 0.8, 0.35);
+    this.host.sound('break', p.cx, p.cy, p.cz);
+  }
+  private dropCol(p: Part): void {
+    for (const b of p.boxes) {
+      b.y0 = -60;
+      b.y1 = -59;
     }
   }
   /** a peça sai do lugar: some a colisão, aparece o resto quebrado, voam pedaços */
@@ -708,10 +739,9 @@ export class Kit {
       }
   }
   private release(p: Part): void {
-    for (const b of p.boxes) {
-      b.y0 = -60;
-      b.y1 = -59;
-    }
+    this.dropCol(p);
+    // o que estava pousado em cima volta a cair
+    for (const c of this.chunks) if (c.on && !c.live && Math.abs(c.p.x - p.cx) < p.hx + 0.6 && Math.abs(c.p.z - p.cz) < p.hz + 0.6 && c.p.y > p.cy - p.hy - 0.3) c.live = true;
     for (const r of p.ramps) r.off = true;
     this.broken++;
     if (p.shelter >= 0) this.checkShelter(p.shelter);
@@ -989,15 +1019,15 @@ export class Kit {
     const f: Fly = { part: i, off: c.clone(), p: c.clone().applyMatrix4(m), q: _q.clone(), v: v.clone(), ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: spin * (0.4 + Math.random()), r: Math.hypot(p.hx, p.hy, p.hz), t: 0 };
     this.flies.push(f);
   }
-  private shatter(p: Part, m: THREE.Matrix4, vx: number, vy: number, vz: number, k: number): void {
+  private shatter(p: Part, m: THREE.Matrix4, vx: number, vy: number, vz: number, k: number, part = 1): void {
     const d = p.deb;
     const bx = p.model.box;
     const sx = bx.max.x - bx.min.x;
     const sy = bx.max.y - bx.min.y;
     const sz = bx.max.z - bx.min.z;
-    const vol = Math.min(sx * sy * sz, 3.2) * (p.kind === 'prop' || p.kind === 'deco' || p.kind === 'stair' || p.kind === 'frame' ? 0.12 : 1);
+    const vol = Math.min(sx * sy * sz, 3.2) * (p.kind === 'prop' || p.kind === 'deco' || p.kind === 'stair' || p.kind === 'frame' ? 0.12 : 1) * part;
     if (d !== 'none') {
-      const n = Math.max(1, Math.min(this.host.tier <= 0 ? 4 : 9, Math.round(1.5 + (sx * sy + sy * sz + sx * sz) * 0.35)));
+      const n = Math.max(1, Math.min(this.host.tier <= 0 ? 4 : 9, Math.round((1.5 + (sx * sy + sy * sz + sx * sz) * 0.35) * (0.4 + 0.6 * part))));
       for (let j = 0; j < n; j++) {
         _v.set(bx.min.x + sx * Math.random(), bx.min.y + sy * Math.random(), bx.min.z + sz * Math.random()).applyMatrix4(m);
         this.chunk(d, _v, vx * 0.6 + (Math.random() - 0.5) * 4, vy * 0.5 + Math.random() * 3.4, vz * 0.6 + (Math.random() - 0.5) * 4, k * (0.7 + Math.random() * 0.75));
@@ -1278,6 +1308,15 @@ export class Kit {
       c.q.premultiply(_q2.setFromAxisAngle(c.ax, c.w * dt));
       this.setM(c.ent, _m.compose(c.p, c.q, _s.setScalar(c.s)));
     }
+  }
+
+  /** prova: pedaços parados acima do apoio, peças quebradas ainda à vista e blocos de pé sem pilar */
+  floating(): number {
+    let n = 0;
+    for (const c of this.chunks) if (c.on && !c.live && c.p.y - c.h * c.s - this.floorAt(c.p.x, c.p.z, c.p.y) > 0.25) n++;
+    for (const p of this.parts) if (p.st === 3 && p.ent.on) n++;
+    for (const B of this.blocks) if (B.st === 'ok' && B.on.length && B.on.every((i) => this.parts[i].st !== 0)) n++;
+    return n;
   }
 
   /* ---------------- rede ---------------- */

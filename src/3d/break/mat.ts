@@ -1,13 +1,13 @@
 /* ============================================================
- *  DESASTRES 3 — modelos e material do kit. A malha sai do construtor comum (src/3d/model: Mb + build.ts);
+ *  QUEBRAR — modelos e material das peças que racham e caem. A malha sai do construtor comum (src/3d/model: Mb + build.ts);
  *  aqui entram só (1) a variação do material para BatchedMesh, com tijolo e fôrma de concreto desenhados no
  *  próprio referencial da peça (acompanham a queda) e (2) o cache de modelos em três níveis de detalhe.
  * ============================================================ */
 import * as THREE from 'three';
-import { setLod } from '../../../../3d/model/level';
-import { glassMat, S, solidMat, type Surf } from '../../../../3d/model/mats';
-import { Mb } from '../../../../3d/model/mb';
-import type { Tier } from '../../../../core/quality';
+import { setLod } from '../model/level';
+import { glassMat, S, solidMat, type Surf } from '../model/mats';
+import { Mb } from '../model/mb';
+import type { Tier } from '../../core/quality';
 
 /** superfícies com desenho próprio: a rugosidade serve de código (244/255 e 248/255) */
 export const KS = {
@@ -57,7 +57,39 @@ export function clearModels(): void {
   cache = new Map();
 }
 
+const CRACK = /* glsl */ `
+varying float vDmg;
+// trinca: beirada de células irregulares; quanto mais dano, mais trincas abertas e mais larga cada uma
+vec2 ckH(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+float crack(vec2 p) {
+  vec2 n = floor(p);
+  vec2 f = fract(p);
+  float a = 9.0;
+  float b = 9.0;
+  for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      float d = length(g + ckH(n + g) - f);
+      if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    }
+  return b - a;
+}
+`;
 const PAT = /* glsl */ `
+if (vDmg > 0.02) {
+  vec3 an = abs(vGN);
+  vec2 p = an.y > 0.7 ? vGP.xz : an.x > 0.7 ? vGP.zy : vGP.xy;
+  p += (vec2(dA.r, dB.g) - 0.5) * 0.22;
+  float w = 0.05 * vDmg;
+  float c = 1.0 - smoothstep(w * 0.35, w, crack(p * 1.15));
+  c *= smoothstep(0.75 - vDmg * 1.1, 0.95 - vDmg * 0.9, dA.r * 0.6 + dB.b * 0.6);
+  float c2 = (1.0 - smoothstep(w * 0.3, w * 0.9, crack(p * 3.4 + 7.0))) * smoothstep(0.35, 0.8, vDmg);
+  c = max(c, c2 * 0.7);
+  col = mix(col, vec3(0.045, 0.038, 0.032), c * 0.92);
+  col *= 1.0 - 0.16 * vDmg;
+  gbH -= 0.01 * c;
+  gbR = mix(gbR, 0.95, c);
+}
 {
   float isB = step(0.9645, vGM.x) * step(vGM.x, 0.9805);
   float isC = step(0.949, vGM.x) * step(vGM.x, 0.9645);
@@ -112,9 +144,14 @@ export class KitMats {
 #ifdef USE_BATCHING
   float bh = fract(sin(getIndirectIndex(gl_DrawID) * 12.9898) * 43758.5453);
   vGP += vec3(1.2 * floor(bh * 17.0), 2.4 * floor(fract(bh * 7.3) * 9.0), 1.2 * floor(fract(bh * 13.7) * 17.0));
+  vDmg = 1.0 - getBatchingColor(getIndirectIndex(gl_DrawID)).r;
+#else
+  vDmg = 0.0;
 #endif`,
         );
-        sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = col * (1.0 - gbGlow);', PAT + '\n  diffuseColor.rgb = col * (1.0 - gbGlow);');
+        // a cor por peça guarda o dano (1 = inteira), não uma tinta
+        sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_COLOR_ALPHA\n  vColor = color;\n#endif').replace('#include <common>', '#include <common>\nvarying float vDmg;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + CRACK).replace('diffuseColor.rgb = col * (1.0 - gbGlow);', PAT + '\n  diffuseColor.rgb = col * (1.0 - gbGlow);');
       };
       m.customProgramCacheKey = () => base.customProgramCacheKey() + '-kit3';
       return m;

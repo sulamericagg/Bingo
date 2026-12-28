@@ -1,7 +1,7 @@
 /* Pedaços de entulho: tijolo com argamassa, concreto com ferro torto, madeira lascada, metal amassado, caco e telha. */
-import { rnd } from '../../../../3d/model/build';
-import type { Surf } from '../../../../3d/model/mats';
-import type { Mb, P2, P3 } from '../../../../3d/model/mb';
+import { rnd } from '../model/build';
+import type { Surf } from '../model/mats';
+import type { Mb, P2, P3 } from '../model/mb';
 import { KS, model, S, type Model } from './mat';
 
 export type Deb = 'brick' | 'concrete' | 'wood' | 'metal' | 'glass' | 'tile' | 'none';
