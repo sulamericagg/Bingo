@@ -184,6 +184,9 @@ export class Engine {
     this.camera.updateProjectionMatrix();
   }
 
+  get boxes(): FpBox[] {
+    return this.col.boxes;
+  }
   setColliders(boxes: FpBox[]): void {
     this.col.boxes = boxes;
   }

@@ -1,0 +1,101 @@
+CAPAS DO BLOOP WORLD: PEDIDOS PARA O CHATGPT
+============================================
+
+COMO USAR
+1. Abra uma conversa nova no ChatGPT e cole o bloco "REGRAS GERAIS" primeiro.
+2. Depois cole um pedido por vez, na ordem. Um por mensagem sai melhor que vários juntos.
+3. Se sair letra, marca ou peça torta, responda: "Refaça sem nenhum texto ou marca e com a mecânica correta".
+4. Baixe o arquivo original (não faça print) e me mande aqui como arquivo.
+5. Se der, salve com o nome indicado (ex.: garimpo.png). Se não der, mande na ordem da lista.
+
+Os 12 primeiros são os mais importantes. Pode mandar em partes: cada uma que chegar já entra no jogo.
+O Bloop NÃO vai na imagem: eu coloco o nosso, por cima, na frente da cena.
+
+
+REGRAS GERAIS (cole primeiro)
+-----------------------------
+Você vai criar as capas de uma coleção de jogos. Todas precisam parecer da mesma família: mesmo realismo, mesma qualidade de luz. Vou mandar um pedido por vez; gere uma imagem para cada um seguindo SEMPRE estas regras:
+
+Fotografia publicitária ultrarrealista, qualidade de capa de jogo grande de console. Materiais com textura real (metal riscado, barro, madeira, vidro, água), luz natural de cinema, sombras corretas, profundidade de campo leve, cores ricas sem exagero. Nada de cara de IA: sem brilho plástico, sem excesso de HDR, sem peças tortas ou duplicadas, rodas e máquinas com mecânica correta.
+FORMATO: horizontal, 16:9, 1920×1080 (se não der, a maior horizontal disponível).
+ENQUADRAMENTO: o assunto principal inteiro, no centro ou um pouco à direita, na metade de cima. O quarto de baixo e a faixa da esquerda ficam calmos (chão, água, sombra), porque ali vão botões. Nada importante encostado nas bordas.
+PROIBIDO: qualquer texto, letra, número, logotipo, marca, placa escrita, marca d'água, moldura ou botão. Nada copiado de jogos, filmes ou marcas existentes. Sem pessoas.
+
+
+PEDIDOS
+-------
+
+1) Ouro Truck   →  salvar como ouro.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Ouro Truck", jogo de transportadora com caminhões grandes na estrada (não escreva o nome na imagem). Fim de tarde numa rodovia larga, asfalto levemente molhado refletindo o céu. Em primeiro plano, à direita do centro, um caminhão pesado DOURADO metálico, cavalo mecânico de cabine alta com baú, visto de frente em três quartos, câmera baixa quase no asfalto, faróis acesos, cromados e pneus com desenho nítido, respingo de água nas rodas. Atrás, mais dois caminhões (um vermelho escuro, um azul petróleo) em comboio. Ao fundo, um posto de combustível iluminado, prédios e serra.
+
+2) Garimpo Bruto   →  salvar como garimpo.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Garimpo Bruto", jogo de garimpo de ouro com máquinas pesadas (não escreva o nome na imagem). Manhã com sol baixo e poeira no ar num garimpo a céu aberto de terra vermelha. Em primeiro plano, uma escavadeira amarela enorme com a caçamba cheia de cascalho, dentes gastos e barro na esteira. Ao lado, um caminhão basculante amarelo e um caminhão prancha carregando um trator de esteira. No meio, uma calha de lavagem com água correndo e pepitas de ouro brilhando na lama, bem visíveis. Ao fundo, barrancos cortados em degraus, floresta e montanhas.
+
+3) Noites do Acampamento   →  salvar como noites.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Noites do Acampamento", jogo de sobreviver às noites na floresta mantendo a fogueira acesa (não escreva o nome na imagem). Noite de lua numa floresta fechada de pinheiros com neblina baixa. No centro, uma fogueira forte com brasas subindo, iluminando de laranja um acampamento: barraca de lona, bancos de tora, machado cravado num toco, lampião aceso e um jipe velho em conserto com peças em volta. Na escuridão entre as árvores, dois olhos brilhando ao longe. Contraste forte entre o fogo quente e a mata azul e fria. Clima de suspense, sem sangue.
+
+4) Jangada Bloop   →  salvar como jangada.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Jangada Bloop", jogo de sobrevivência no mar numa jangada que cresce (não escreva o nome na imagem). Mar aberto azul-turquesa e transparente, câmera metade dentro e metade fora da água. Em cima, uma jangada grande de madeira e barris com vela de lona remendada, vara de pesca, horta em caixote e um pequeno abrigo. Embaixo, a barbatana e o corpo de um tubarão passando, cardume e coral. No horizonte, uma ilha de palmeiras e um navio antigo encalhado, com nuvens altas de fim de tarde.
+
+5) Mundo Bloop   →  salvar como mundo.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Mundo Bloop", jogo de mundo aberto para cavar, construir e explorar (não escreva o nome na imagem). Vista do alto de uma colina ao nascer do sol sobre um mundo natural enorme: vale com rio, cachoeira, floresta densa, montanhas nevadas e a entrada de uma caverna com cristais azuis acesos. Em primeiro plano, uma casa de madeira e pedra em construção, com andaime, tábuas empilhadas, picareta e pá. Terreno natural e arredondado. NÃO fazer nada em cubos nem em blocos.
+
+6) Mercadinho   →  salvar como mercadinho.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Mercadinho", jogo de montar e cuidar de um mercado de bairro (não escreva o nome na imagem). Interior de um mercado de bairro caprichado, luz clara de manhã entrando pela vitrine. Em primeiro plano, bancas de madeira com frutas e verduras frescas com gotas de água, cestos de pão quente e um carrinho de compras cheio. Atrás, geladeiras de porta de vidro iluminadas, prateleiras cheias e bem organizadas, e um caixa. Embalagens lisas e coloridas, sem nenhuma marca ou letra.
+
+7) Bloop Pink   →  salvar como pink.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Bloop Pink", jogo de loja de beleza e fábrica de cosméticos (não escreva o nome na imagem). Loja de cosméticos elegante em tons de rosa, creme e dourado. Em primeiro plano, um balcão de mármore com frascos de perfume de vidro facetado, batons, pincéis e paletas, com reflexo e brilho reais. Atrás, estantes iluminadas por dentro, espelho com lâmpadas, flores frescas e lustre. Frascos lisos, sem marca ou letra.
+
+8) Sobreviva aos Desastres   →  salvar como disaster.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Sobreviva aos Desastres", jogo de escapar de desastres naturais (não escreva o nome na imagem). Centro de uma cidade à beira-mar sob tempestade. Um tornado enorme ao fundo arrancando telhados, uma onda gigante chegando entre os prédios, uma torre alta inclinando e soltando blocos de concreto, carros sendo arrastados e postes com faíscas. Rua molhada em perspectiva puxando o olhar para o centro. Escala de cinema de ação. Sem pessoas feridas.
+
+9) Vôlei Bloop   →  salvar como volei.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Vôlei Bloop", jogo de vôlei do bairro até a grande final (não escreva o nome na imagem). Quadra de vôlei de areia num estádio lotado à noite, refletores fortes. Câmera baixa junto da rede, com a bola em primeiro plano no ar, grande e nítida, grãos de areia voando em volta. Rede com textura visível, areia marcada, arquibancada desfocada e confete. Bola lisa com gomos azuis, amarelos e brancos, sem marca. Sem jogadores.
+
+10) Pouso Forçado   →  salvar como voo.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Pouso Forçado", jogo de salvar um avião e pousar (não escreva o nome na imagem). Avião de passageiros grande visto de frente em três quartos, voando baixo no pôr do sol sobre o mar, trem de pouso descendo, um dos motores soltando fumaça, luzes acesas, nuvens de tempestade se abrindo e uma pista iluminada ao fundo. Fuselagem branca com faixa rosa e dourada, sem nome nem logotipo. O nariz do avião com proporção de avião real.
+
+11) Anomalias & Cia   →  salvar como anomalias.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Anomalias & Cia", jogo de vigiar câmeras à noite e achar o que mudou (não escreva o nome na imagem). Sala de segurança escura à noite. Em primeiro plano, uma parede de monitores antigos acesos em verde azulado mostrando corredores e quartos vazios; num deles, uma silhueta alta e fina parada no fim do corredor. Mesa com lanterna, rádio e caneca. Atrás da mesa, uma porta entreaberta com luz fria e uma sombra no chão. Suspense que arrepia, sem sangue nem violência.
+
+12) Fundo do menu principal   →  salvar como lobby.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Fundo do menu principal", fundo do menu, onde o personagem fica em pé (não escreva o nome na imagem). Mirante largo de pedra e madeira ao entardecer, visto de frente, com piso liso e VAZIO no centro. Ao fundo, uma paisagem que mistura os mundos do jogo: garimpo com máquinas de um lado, mar com ilha do outro, floresta, montanhas e cidade iluminada longe. Céu com nuvens volumosas douradas e lilás.
+
+13) Monta & Leva   →  salvar como montaleva.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Monta & Leva", jogo de montar veículos malucos e entregar carga (não escreva o nome na imagem). Veículo improvisado e divertido, feito de chapas, molas, canos e rodas de tamanhos diferentes, saltando de uma rampa de terra num cânion com a caçamba cheia de caixas e uma melancia voando para fora. Peças com parafusos, ferrugem e tinta gasta. Atrás, uma ponte quebrada e outra rampa. Poeira e luz de meio-dia.
+
+14) Cozinha Maluca   →  salvar como cozinha.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Cozinha Maluca", jogo de cozinhar em equipe na correria (não escreva o nome na imagem). Cozinha de restaurante em plena correria: em primeiro plano, frigideira com fogo alto flambando, hambúrguer e legumes no ar, panelas com vapor, tábua com facas e tomates cortados. Bancadas de inox com reflexo, comandas em branco penduradas e forno a lenha aceso ao fundo. Cores apetitosas. Sem pessoas.
+
+15) Rally Lunar   →  salvar como rally.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Rally Lunar", jogo de acelerar por colinas na lua (não escreva o nome na imagem). Jipe lunar robusto de seis rodas saltando a crista de uma cratera, poeira cinza flutuando, faróis fortes, suspensão esticada, metal riscado. Ao fundo, a Terra enorme e azul no céu preto estrelado e uma base com cúpulas acesas.
+
+16) Bloop Orbit   →  salvar como orbit.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Bloop Orbit", jogo de pular de planeta em planeta (não escreva o nome na imagem). Espaço profundo com vários planetas próximos e bem diferentes: um de lava, um de gelo, um com anéis dourados e um coberto de floresta. Um rastro de luz faz a curva de um para o outro. Nebulosa roxa e rosa, asteroides com textura de rocha e brilho de estrela.
+
+17) Queda Giratória   →  salvar como tubo.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Queda Giratória", jogo de cair por dentro de uma torre giratória (não escreva o nome na imagem). Olhando de cima para o fundo de uma torre circular altíssima, com discos de vidro e metal girando em volta de uma coluna central, cada disco com uma abertura. Alguns trechos acesos em vermelho de perigo, os outros em azul e lilás. Uma esfera brilhante rosa caindo no meio com rastro de luz. Sensação de vertigem, acabamento liso e perfeito.
+
+18) Fábrica Estelar   →  salvar como tycoon.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Fábrica Estelar", jogo de construir uma fábrica de estrelas (não escreva o nome na imagem). Interior de uma fábrica futurista gigante: esteiras levando estrelas brilhantes recém-forjadas, braços robóticos, fornos com luz dourada, tubos de vidro com energia e uma janela enorme para o espaço.
+
+19) Bloop Banda   →  salvar como band.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Bloop Banda", jogo de montar uma banda e tocar no ritmo (não escreva o nome na imagem). Palco de show visto de perto: guitarra vermelha, bateria completa, teclado e microfone em primeiro plano com reflexo dos holofotes, fumaça, feixes de luz rosa, azul e dourada e plateia desfocada com luzes acesas. Instrumentos sem marca. Sem músicos.
+
+20) Lenhadores do Bosque   →  salvar como floresta.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Lenhadores do Bosque", jogo de cortar, serrar e replantar árvores (não escreva o nome na imagem). Clareira na floresta de manhã com raios de sol entre pinheiros altos. Em primeiro plano, uma serraria: serra circular cortando uma tora com serragem voando, casca e anéis da madeira bem nítidos. Ao lado, um trator florestal com garra segurando toras e uma fileira de mudas recém-plantadas. Ao fundo, cabana e lago.
+
+21) Pintou, Ganhou!   →  salvar como cor.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Pintou, Ganhou!", jogo de memorizar e misturar cores (não escreva o nome na imagem). Ateliê de pintura visto de perto: respingo de tintas vivas parado no ar em forma de coroa, potes abertos, pincéis grossos com tinta fresca, paleta de madeira e tela colorida ao fundo. Tinta com brilho e espessura reais.
+
+22) Bloop no Lugar   →  salvar como lugar.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Bloop no Lugar", jogo de lógica de encaixar peças em um tabuleiro (não escreva o nome na imagem). Tabuleiro de lógica de madeira nobre visto em três quartos, com quadrados de vidro colorido formando regiões de várias cores e pequenas esferas brilhantes encaixadas em algumas casas. Luz de estúdio, sombra macia, fundo desfocado em tons quentes.
+
+23) Desenha e Vira!   →  salvar como desenho.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Desenha e Vira!", jogo em que o desenho vira objeto 3D (não escreva o nome na imagem). Uma folha de papel numa mesa de madeira com um desenho infantil de foguete a lápis de cor; metade do foguete sai do papel e já é um foguete real, de metal, com fumaça e luz. Lápis, giz e apontador em volta.
+
+24) Bloop Studio   →  salvar como studio.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Bloop Studio", ferramenta para criar jogos, objetos e veículos (não escreva o nome na imagem). Oficina de criação com uma mesa grande onde uma maquete viva está sendo montada: pedaço de cidade, pista, montanha e lago em miniatura realista, um carro sendo montado com peças flutuando no lugar certo e linhas finas de luz mostrando o encaixe. Ferramentas organizadas na parede.
+
+25) Bloop Cinema   →  salvar como cinema.png
+Imagem horizontal 16:9, ultrarrealista, sem texto e sem marcas. Capa de "Bloop Cinema", ferramenta para criar filmes e novelinhas (não escreva o nome na imagem). Estúdio de gravação: câmera de cinema em primeiro plano, claquete em branco, trilhos, refletores acesos e, ao fundo, um cenário de rua à noite montado no palco. Luz de filme. Sem pessoas.

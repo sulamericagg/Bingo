@@ -5,6 +5,7 @@
  */
 import type { IconName } from '../ui/icons';
 import { bus } from '../core/events';
+import { CAPAS, fotoShowcase } from './capas';
 
 export interface HubTheme {
   /** gradiente do fundo do menu desse jogo */
@@ -66,7 +67,7 @@ const panels: HubPanelDef[] = [];
 /** Jogos fora do ar a pedido do dono (o código continua no projeto): nem aparecem no menu, nem abrem por link. */
 const OFF = new Set(['cavafala', 'caca']);
 /** Vitrine: os jogos mais completos primeiro. Quem não está na lista vem depois, na ordem de registro. */
-const ORDER = ['garimpo', 'noites', 'jangada', 'mundo', 'mercadinho', 'pink', 'fabrica', 'disaster', 'volei', 'voo', 'anomalias', 'montaleva', 'cozinha', 'rally', 'orbit', 'tubo'];
+const ORDER = ['ouro', 'garimpo', 'noites', 'jangada', 'mundo', 'mercadinho', 'pink', 'fabrica', 'disaster', 'volei', 'voo', 'anomalias', 'montaleva', 'cozinha', 'rally', 'orbit', 'tubo'];
 const rank = (id: string): number => {
   const i = ORDER.indexOf(id);
   return i < 0 ? ORDER.length : i;
@@ -74,6 +75,8 @@ const rank = (id: string): number => {
 
 export function registerGame(g: MiniGameDef): void {
   if (OFF.has(g.id)) return;
+  const foto = CAPAS.has(g.id) ? fotoShowcase(`capas/${g.id}.webp`, g.drawShowcase) : null;
+  if (foto) g.drawShowcase = foto;
   if (!games.find((x) => x.id === g.id)) {
     games.push(g);
     games.sort((a, b) => rank(a.id) - rank(b.id)); // sort é estável: empate mantém a ordem de registro

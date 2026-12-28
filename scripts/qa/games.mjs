@@ -182,7 +182,7 @@ async function hubState(page) {
       st = await hubState(page);
       r.after = st;
       if (!st.menu || st.host) r.issues.push('não voltou ao hub depois de Sair');
-      if (st.w > st.h) r.issues.push('hub ficou deitado depois de sair do jogo');
+      if (id !== 'orbit' && st.w < st.h) r.issues.push('hub ficou em pé depois de sair do jogo (o app é deitado)');
       if (st.gameDom) r.issues.push('restos do jogo no DOM do host: ' + st.gameDom);
       if (st.speaking) r.issues.push('narração continua falando depois de sair');
       if (st.orphanFixed.length) r.issues.push('elementos fixos sobrando no hub: ' + st.orphanFixed.join(', '));

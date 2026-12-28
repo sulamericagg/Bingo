@@ -417,6 +417,17 @@ export class World {
     return Math.hypot(x - l.x, z - l.z) < l.r + 3 ? l.level : -1e9;
   };
 
+  /** correnteza em (x,z) (m/s) — water/system.ts troca pela da simulação */
+  currentAt = (_x: number, _z: number, o: [number, number]): void => {
+    o[0] = o[1] = 0;
+  };
+  /** onde o pé apoia em (x,z) para quem está na altura `y`: piso de obra, varanda ou cais (por baixo do cais passa) */
+  floorAt(x: number, z: number, y: number): number {
+    const h = this.T.heightAt(x, z);
+    const f = this.floors.at(x, z, h);
+    return f > y + 1.9 ? h : f;
+  }
+
   setTier(t: Tier): void {
     const changed = (t <= 1) !== (this.tier <= 1);
     this.tier = t;

@@ -5,6 +5,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { themed } from './brand';
 import type { Bake } from './shapes';
 import { LabelAtlas } from './labels';
 import { aoStripCanvas, contactShadowCanvas, labelCanvas, makeTex, stainCanvas, type TexId, type TexSet } from './tex';
@@ -70,7 +71,7 @@ export class Kit {
       roughnessMap: cl(ts.rough),
       roughness: o.rough ?? 1,
       metalness: o.metal ?? 0,
-      color: new THREE.Color(o.color ?? '#ffffff'),
+      color: new THREE.Color(themed(o.color ?? '#ffffff')),
       envMap: this.env,
       envMapIntensity: (o.envK ?? 0.6) * ENVK,
     });
@@ -85,12 +86,12 @@ export class Kit {
     let m = this.mats.get(k) as THREE.MeshStandardMaterial | undefined;
     if (m) return m;
     m = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(color),
+      color: new THREE.Color(themed(color)),
       roughness: rough,
       metalness: metal,
       envMap: this.env,
       envMapIntensity: (o.envK ?? 0.8) * ENVK,
-      emissive: new THREE.Color(o.emissive ?? '#000000'),
+      emissive: new THREE.Color(themed(o.emissive ?? '#000000')),
       emissiveIntensity: o.ei ?? 1,
       transparent: !!o.transparent,
       opacity: o.opacity ?? 1,

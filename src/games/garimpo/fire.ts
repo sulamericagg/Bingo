@@ -4,6 +4,7 @@
  *  O fogo anda devagar na direção do acampamento; se chegar no ESTOQUE queima
  *  parte do ouro. Apaga com o balde do helicóptero ou baldes do lago (a pé).
  * ============================================================ */
+import { weather } from './weather';
 import { t } from '../../i18n';
 import { audio } from '../../core/audio';
 import { notify } from '../../ui/notify';
@@ -103,7 +104,7 @@ export class Fire {
     const s = host.sv!;
     if (!this.active) {
       s.fireT -= dt;
-      if (s.fireT <= 0 && s.played > 240) {
+      if (s.fireT <= 0 && s.played > 240 && weather.day > 1) {
         const [a, b] = FIRE_EVERY[s.diff];
         s.fireT = a + Math.random() * (b - a);
         this.ignite();

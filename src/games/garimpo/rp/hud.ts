@@ -155,7 +155,7 @@ export class RpHud {
     for (const b of this.actBtns) b.destroy();
     this.actBtns = [];
     this.actEl.innerHTML = list
-      .map((a, i) => `<button class="rp-act ${a.cls ?? ''}" data-a="${i}" data-touch-ignore><i>${RI[a.icon]}</i><span>${esc(a.label)}${a.sub ? `<small>${RI[a.sub[0]]}${esc(a.sub[1])}</small>` : ''}</span></button>`)
+      .map((a, i) => `<button class="rp-act ${a.cls ?? ''}" data-a="${i}" aria-label="${esc(a.label)}" data-touch-ignore><i>${RI[a.icon]}</i>${a.sub ? `<small>${RI[a.sub[0]]}${esc(a.sub[1])}</small>` : ''}</button>`)
       .join('');
     this.actEl.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => {
       this.actBtns.push(
@@ -235,6 +235,12 @@ export class RpHud {
     });
   }
   private resCard: HTMLDivElement | null = null;
+  /** fecha sem mostrar resultado (o resto acontece no mundo) */
+  closeCard(): void {
+    this.resCard?.remove();
+    this.resCard = null;
+    this.cardOpen = false;
+  }
   /** mostra o resultado no mesmo cartão; fecha no "OK" (ou sozinho em 6 s) */
   result(fx: Fx, good: boolean, diff: number, voice: boolean): Promise<void> {
     return new Promise((res) => {

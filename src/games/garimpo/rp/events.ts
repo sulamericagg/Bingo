@@ -19,6 +19,8 @@ export type Cat = 'road' | 'camp' | 'weather' | 'spooky' | 'town';
 
 /** efeitos (dinheiro já em R$ "base": o gerador escala pela dificuldade) */
 export interface Fx {
+  /** ajuda no mundo (rp/aid.ts): o resto do efeito só vale quando terminar lá */
+  aid?: boolean;
   m?: number;
   h?: number;
   fuel?: number;
@@ -187,6 +189,7 @@ const LABELS = {
   closeEyes: () => t('gb.ev.c.closeEyes', 'Fechar os olhos'),
   ok: () => t('gb.ev.c.ok', 'Entendi'),
   pose: () => t('gb.ev.c.pose', 'Posar para a foto'),
+  team: () => t('gb.ev.c.team', 'Cofre do time'),
   share: () => t('gb.ev.c.share', 'Dividir'),
   hide: () => t('gb.ev.c.hide', 'Guardar as máquinas'),
 };
@@ -637,10 +640,10 @@ export const TEMPLATES: Tpl[] = [
   {
     id: 'nugget', cat: 'camp', icon: 'nugget', where: ['mine'], veh: ['foot'], w: 6, cd: 6, gentle: true,
     title: () => t('gb.ev.nugget.t', 'Brilhou na pá!'),
-    text: () => t('gb.ev.nugget.x', 'Uma pepita de ouro apareceu no meio da terra!'),
+    text: () => t('gb.ev.nugget.x2', 'Uma pepita de 8 g! Fica só para você ou vai para o cofre do time?'),
     ch: () => [
       { ic: 'bag', l: 'keep', ok: { it: ['pepita', 8], xp: 10, say: 'lucky' } },
-      { ic: 'heart', l: 'share', ok: { gold: 6, heart: true, say: 'good' } },
+      { ic: 'gold', l: 'team', ok: { gold: 8, heart: true, xp: 14, say: 'good' } },
     ],
   },
   {
@@ -664,9 +667,9 @@ export const TEMPLATES: Tpl[] = [
   {
     id: 'neighbor', cat: 'camp', icon: 'user', where: ['mine', 'camp'], w: 5, cd: 8, gentle: true,
     title: () => t('gb.ev.neighbor.t', 'Vizinho atolado'),
-    text: () => t('gb.ev.neighbor.x', 'O garimpeiro vizinho atolou e pede uma mão.'),
+    text: () => t('gb.ev.neighbor.x2', 'A picape do vizinho atolou. Siga a seta até ele e cave a lama da roda.'),
     ch: () => [
-      { ic: 'arm', l: 'help', ok: { h: 0.5, m: 60, xp: 15, say: 'thanks' } },
+      { ic: 'arm', l: 'help', ok: { aid: true, m: 60, xp: 15, say: 'thanks' } },
       { ic: 'no', l: 'refuse', ok: { say: 'nothing' } },
     ],
   },

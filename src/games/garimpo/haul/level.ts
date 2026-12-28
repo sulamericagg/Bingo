@@ -288,7 +288,7 @@ export class Highway {
 
   /** em pé, o painel fica no rodapé e volante e pedais sobem */
   private lift(): number {
-    const s = Math.max(0.9, Math.min(1.25, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tc-scale')) || 1));
+    const s = Math.max(0.6, Math.min(1.1, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tc-scale')) || 1));
     return this.host.root.clientHeight > this.host.root.clientWidth ? 84 * s : 0;
   }
   private layout = (): void => {

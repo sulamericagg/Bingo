@@ -88,13 +88,14 @@ export class Power {
     let n = 0;
     for (const f of sh.furn) {
       if (!f.def.cold) continue;
+      const before = n;
       f.sv.s.forEach((v, i) => {
         if (!v || !PROD[v[0]]?.cold) return;
         lost += PROD[v[0]].cost * v[1];
         n += v[1];
         f.sv.s[i] = null;
       });
-      if (n) {
+      if (n > before) {
         // saco de lixo fedido + poça na frente do móvel
         const [x, z] = sh.frontOf(f, 0.9);
         sh.spawnTrashAt(x, z);

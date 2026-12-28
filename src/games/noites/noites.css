@@ -226,6 +226,7 @@
 .nc-root{--hot:56px;--hotg:4px;--hotx:0px}
 .nc-hot{gap:var(--hotg);padding:var(--hotg)}
 .nc-hotwrap{position:absolute;left:calc(50% + var(--hotx));transform:translateX(-50%);bottom:calc(var(--nb) + 2px);display:flex;flex-direction:column;align-items:center;gap:4px}
+.nc-slot,.nc-bagbtn{min-width:0;min-height:0}
 .nc-slot{width:var(--hot);height:var(--hot)}
 .nc-slot.sel{outline:3px solid #ffd34a;outline-offset:0;transform:translateY(-3px);box-shadow:0 5px 0 #9a5a00,0 0 12px rgba(255,211,74,.7)}
 .nc-bagbtn{width:var(--hot);height:var(--hot)}
@@ -323,3 +324,31 @@
 .nc-result{background:rgba(26,17,10,.9)}
 .nb-toggle{right:calc(var(--edge-r,12px) + 22px)!important}
 @media (max-width:780px){.nc-status{gap:7px}}
+/* ---------- tamanho pela régua do HUD (ergo.ts HUD_DRAW): a tela é do jogo, os botões ficam pequenos nas bordas ---------- */
+.nc-root{--hot:40px;--hotg:3px}
+.nc-hot{padding:4px;border-radius:12px}
+.nc-slot,.nc-bagbtn{border-radius:9px}
+.nc-slot svg,.nc-slot canvas,.nc-slot img{max-width:84%;max-height:84%}
+.nc-bagbtn .h3-ic{width:26px;height:26px}
+.nc-bagbtn em{font:800 9.5px/14px var(--font,Fredoka,sans-serif);padding:0 4px}
+.nc-top .nc-btn.round,.nc-top .h3-b{width:36px;height:36px}
+.h3-b.nc-use{--z:78px}
+.nc-use b{font-size:10.5px;padding:2px 7px}
+.h3-b.nc-throw{right:78px;bottom:84px}
+.nc-place .h3-b{--z:60px}
+.nc-vitals{bottom:calc(var(--nb) + var(--hot) + 14px)}
+.nc-hearts svg{width:13px;height:13px}
+@media (min-height:600px){.nc-root{--hot:46px}.nc-top .nc-btn.round,.nc-top .h3-b{width:42px;height:42px}}
+
+/* ---------- em pé: relógio e fogueira na 2ª linha; barra inteira na largura da tela; ação e analógico acima dela ---------- */
+@media (orientation:portrait){
+  .nc-root{--hot:min(48px,calc((100vw - 58px)/7))}
+  .nc-top{grid-template-columns:1fr 1fr}
+  .nc-mid{grid-column:1/-1;grid-row:2}
+  .nc-vitals{bottom:calc(var(--nb) + var(--hot) + 22px)}
+  .nc-hname{bottom:calc(var(--hot) + 50px)}
+  .nc-act{bottom:calc(var(--nb) + var(--hot) + 62px)}
+  .nc-root .nb-toggle,.nc-root .nb-col,.nc-root .nb-info{bottom:calc(var(--nb) + var(--hot) + 184px)}
+  .nc-root .nb-row{bottom:calc(var(--nb) + var(--hot) + 62px)}
+  .h3-b.nc-throw{bottom:calc(var(--nb) + var(--hot) + 78px)}
+}
