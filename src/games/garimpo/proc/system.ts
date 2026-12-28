@@ -34,7 +34,7 @@ import type { NetMsg } from '../net';
 import { PIC, type PicKey } from './icons';
 import { PanGame, type PanResult } from './pan';
 import { CleanGame } from './clean';
-import { Badge, buildBarrel, buildGoldRoom, buildGrizzly, buildRuns, buildShaker, buildSluice, buildStake, type SluiceMesh } from './models';
+import { Badge, buildBarrel, buildGoldRoom, buildGrizzly, buildRuns, buildShaker, buildSluice, buildStake, fitSluice, type SluiceMesh } from './models';
 
 type Diff = 0 | 1 | 2 | 3;
 export interface ProcSave {
@@ -154,6 +154,7 @@ export class ProcSystem {
   private nearSl = -1;
   private nearPlant = false;
   private canPan = false;
+  private fitT = 0;
   private time = 0;
   private netT = 0;
   private dirty = true;
@@ -279,6 +280,13 @@ export class ProcSystem {
       this.toastT = 1.5;
     }
     this.visuals(dt);
+    // calhas perto do jogador acompanham o chão (cavaram ao lado: as pernas esticam, nada fica no ar)
+    this.fitT -= dt;
+    if (this.fitT <= 0) {
+      this.fitT = 0.8;
+      const p = g.cur?.pos;
+      if (p) for (const sl of this.sl) if (Math.hypot(sl.x - p.x, sl.z - p.z) < 14) this.placeMesh(sl);
+    }
     this.tailT -= dt;
     if (this.tailT <= 0) {
       this.tailT = 2;
@@ -331,20 +339,8 @@ export class ProcSystem {
   }
   private placeMesh(sl: Sluice): void {
     const T = this.g.w!.T;
-    const m = sl.m;
-    // cabeça mais alta que a cauda: ângulo da inclinação
-    const hy = T.heightAt(sl.x + Math.sin(sl.yaw) * 1.6, sl.z + Math.cos(sl.yaw) * 1.6);
-    const ty = T.heightAt(sl.x - Math.sin(sl.yaw) * 1.6, sl.z - Math.cos(sl.yaw) * 1.6);
-    m.root.position.set(sl.x, Math.min(hy, ty) - 0.05, sl.z);
-    m.root.rotation.y = sl.yaw;
-    m.tilt.position.y = 0.95 + Math.max(0, hy - ty) * 0.5;
-    m.tilt.rotation.x = -SLOPE_A[sl.slope] * 1.6;
-    // pernas da cauda acompanham
-    const drop = Math.sin(SLOPE_A[sl.slope] * 1.6) * 3.2;
-    for (const l of m.legs) {
-      l.scale.y = Math.max(0.15, (m.tilt.position.y - drop) / 0.95);
-      l.position.y = m.tilt.position.y - drop;
-    }
+    // ASSENTADA: cada perna vai até o chão embaixo dela (proc/models.ts → fitSluice)
+    fitSluice(sl.m, (x, z) => T.heightAt(x, z), sl.x, sl.z, sl.yaw, SLOPE_A[sl.slope] * 1.6);
   }
   private headPos(sl: Sluice, out: THREE.Vector3): THREE.Vector3 {
     return out.set(sl.x + Math.sin(sl.yaw) * 1.6, 0, sl.z + Math.cos(sl.yaw) * 1.6);

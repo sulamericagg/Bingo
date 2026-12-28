@@ -421,6 +421,9 @@ export interface ExcavatorParts {
 }
 export const EXC = { boomL: 4.6, armL: 2.7, bucketL: 1.15 };
 export function buildExcavator(): ExcavatorParts {
+  // amarelo de máquina de obra (o amarelo geral do jogo fica alaranjado no sol da manhã)
+  const Y = 0xf7cd1c;
+  const YD = 0xd6a70f;
   const k = new Kit({ y: -0.3, k: 0.6 });
   trackPair(k, 1.15, 3.6, -0.6, 0.8, 0.6);
   k.rbox(1.7, 0.45, 2.6, 0.08, C.dark, 0, -0.45, 0);
@@ -428,16 +431,16 @@ export function buildExcavator(): ExcavatorParts {
   const body = k.build();
   // casa (gira)
   const hk = new Kit({ y: 0.1, k: 0.4 });
-  hk.rbox(2.5, 0.85, 2.9, 0.16, C.yellow, 0, 0.45, -0.35);
+  hk.rbox(2.5, 0.85, 2.9, 0.16, Y, 0, 0.45, -0.35);
   hk.rbox(2.5, 0.95, 1.05, 0.28, C.dark, 0, 0.5, -1.95); // contrapeso
   hk.decal('logoDark', 1.6, 0.8, 0, 0.55, -2.485, Math.PI);
   hk.decal('hazard', 2.2, 0.16, 0, 0.08, -2.485, Math.PI);
-  hk.rbox(1.25, 0.32, 1.7, 0.1, C.yellow, -0.55, 1.0, -0.6);
+  hk.rbox(1.25, 0.32, 1.7, 0.1, Y, -0.55, 1.0, -0.6);
   hk.decal('grille', 0.9, 0.5, -1.255, 0.5, -0.9, -Math.PI / 2);
   hk.decal('logo', 1.2, 0.6, 1.255, 0.5, -0.9, Math.PI / 2);
   // cabine à esquerda
-  hk.rbox(1.0, 0.25, 1.3, 0.06, C.yellow, 0.72, 0.98, 0.5);
-  cab(hk, 0.98, 1.2, 1.25, 0.72, 1.7, 0.5, C.yellow, 0.08);
+  hk.rbox(1.0, 0.25, 1.3, 0.06, Y, 0.72, 0.98, 0.5);
+  cab(hk, 0.98, 1.2, 1.25, 0.72, 1.7, 0.5, Y, 0.08);
   lamp(hk, 0.45, 2.15, 1.16, 0.12, 0.1);
   hk.fine((kk) => {
     kk.use('shiny').cyl(0.07, 0.07, 0.8, C.chrome, -0.85, 1.4, -1.0).use('paint');
@@ -447,7 +450,7 @@ export function buildExcavator(): ExcavatorParts {
     kk.cyl(0.025, 0.025, 0.3, C.black, -1.18, 1.1, -1.4, 6);
     kk.use('glow').cyl(0.07, 0.07, 0.1, C.amber, 0.72, 2.37, 0.2, 8).use('paint');
   });
-  hk.rbox(0.7, 0.55, 0.7, 0.08, C.yellowD, 0, 0.75, 1.05); // base da lança
+  hk.rbox(0.7, 0.55, 0.7, 0.08, YD, 0, 0.75, 1.05); // base da lança
   const house = new THREE.Group();
   house.add(hk.build());
   body.add(house);
@@ -456,7 +459,7 @@ export function buildExcavator(): ExcavatorParts {
   boom.position.set(0, 0.95, 1.2);
   const bk = new Kit({ y: -0.2, k: 0.3 });
   const L = EXC.boomL;
-  bk.profile([[-0.2, -0.25], [L * 0.45, 0.35], [L + 0.15, -0.2], [L + 0.1, 0.18], [L * 0.45, 0.85], [-0.25, 0.3]], 0.5, C.yellow, 0, 0, 0, 0.04);
+  bk.profile([[-0.2, -0.25], [L * 0.45, 0.35], [L + 0.15, -0.2], [L + 0.1, 0.18], [L * 0.45, 0.85], [-0.25, 0.3]], 0.5, Y, 0, 0, 0, 0.04);
   bk.cylX(0.17, 0.72, C.steelD, 0, 0, 0);
   bk.cylX(0.14, 0.62, C.steelD, 0, 0, L);
   bk.fine((kk) => kk.cylX(0.1, 0.6, C.steelD, 0, 0.72, L * 0.42));
@@ -466,7 +469,7 @@ export function buildExcavator(): ExcavatorParts {
   arm.position.set(0, 0, L);
   const ak = new Kit({ y: -0.6, k: 0.4 });
   const A = EXC.armL;
-  ak.profile([[-0.55, 0.15], [-0.2, 0.62], [A * 0.45, 0.28], [A + 0.05, 0.14], [A + 0.05, -0.16], [A * 0.4, -0.22], [-0.3, -0.18]], 0.4, C.yellow, 0, 0, 0, 0.03);
+  ak.profile([[-0.55, 0.15], [-0.2, 0.62], [A * 0.45, 0.28], [A + 0.05, 0.14], [A + 0.05, -0.16], [A * 0.4, -0.22], [-0.3, -0.18]], 0.4, Y, 0, 0, 0, 0.03);
   ak.cylX(0.12, 0.52, C.steelD, 0, 0, A);
   ak.fine((kk) => kk.cylX(0.09, 0.5, C.steelD, 0, 0.42, -0.3));
   arm.add(ak.build());
@@ -485,15 +488,34 @@ export function buildExcavator(): ExcavatorParts {
     const a = 0.2 + (i / 10) * 2.3;
     shell.push([BL * 0.5 - Math.cos(a) * BL * 0.47, 0.15 - Math.sin(a) * 0.42]);
   }
-  uk.profile(shell, 1.0, C.yellowD, 0, 0, 0, 0.02);
-  uk.profile([[0, 0.18], [BL * 0.98, -0.32], [BL * 0.85, -0.45], [0.1, -0.35], [-0.1, 0.05]], 0.06, C.yellow, 0.52, 0, 0, 0.01);
-  uk.profile([[0, 0.18], [BL * 0.98, -0.32], [BL * 0.85, -0.45], [0.1, -0.35], [-0.1, 0.05]], 0.06, C.yellow, -0.52, 0, 0, 0.01);
-  uk.use('shiny').box(1.04, 0.06, 0.18, C.steel, 0, -0.33, BL * 0.98, 0.3).use('paint');
-  for (let i = 0; i < 5; i++) uk.use('shiny').cyl(0.035, 0.06, 0.24, C.steel, -0.4 + i * 0.2, -0.37, BL * 1.07, 6, Math.PI / 2 + 0.3).use('paint');
-  uk.box(0.4, 0.2, 0.25, C.steelD, 0, 0.22, 0.05);
+  // CAÇAMBA de aço escuro, larga (1,3 m) e gasta de trabalho: casco, laterais com reforço, lâmina e dentes grandes
+  const BW = 1.3;
+  uk.use('shiny').profile(shell, BW, 0x5d636a, 0, 0, 0, 0.02).use('paint');
+  const side: [number, number][] = [[0, 0.2], [BL * 0.98, -0.3], [BL * 0.86, -0.47], [0.1, -0.37], [-0.12, 0.05]];
+  for (const sx of [1, -1]) {
+    uk.profile(side, 0.07, 0x454a50, sx * (BW / 2 + 0.02), 0, 0, 0.01);
+    // cortador lateral (chapa clara, gasta) e reforço
+    uk.use('shiny').box(0.05, 0.34, 0.16, C.steel, sx * (BW / 2 + 0.06), -0.2, BL * 0.9, 0.5).use('paint');
+    uk.box(0.05, 0.1, 0.7, 0x24272b, sx * (BW / 2 + 0.06), 0.12, 0.4, -0.25);
+  }
+  uk.use('shiny').box(BW + 0.1, 0.07, 0.22, C.steel, 0, -0.33, BL * 0.97, 0.3).use('paint');
+  for (let i = 0; i < 5; i++) {
+    const tx = -BW / 2 + 0.13 + (i * (BW - 0.26)) / 4;
+    uk.box(0.15, 0.1, 0.2, 0x2a2d31, tx, -0.35, BL * 1.0, 0.3); // porta-dente
+    uk.use('shiny').cyl(0.03, 0.075, 0.34, C.chrome, tx, -0.4, BL * 1.13, 6, Math.PI / 2 + 0.3).use('paint');
+  }
+  // orelhas do engate + pino
+  for (const sx of [1, -1]) uk.box(0.07, 0.34, 0.42, 0x454a50, sx * 0.2, 0.2, 0.08);
+  uk.use('shiny').cylX(0.07, 0.56, C.steel, 0, 0.26, 0.0).use('paint');
+  // costelas de desgaste no fundo
+  for (let i = 0; i < 3; i++) uk.box(0.06, 0.05, BL * 0.7, 0x2a2d31, -0.36 + i * 0.36, -0.37, BL * 0.42, -0.12);
   bucket.add(uk.build());
+  // terra dentro da caçamba: monte irregular de terra crua (não uma bola lisa)
   const hpk = new Kit();
-  hpk.ball(0.42, C.dirt, 0, 0, 0, 1.15, 0.6, 1.0, 1);
+  hpk.ball(0.42, 0x6b3a1f, 0, 0, 0, 1.45, 0.62, 1.0, 1);
+  hpk.ball(0.26, 0x7d4424, 0.3, 0.14, 0.1, 1.1, 0.8, 1.0, 1);
+  hpk.ball(0.24, 0x5c3019, -0.32, 0.12, -0.08, 1.1, 0.8, 1.1, 1);
+  hpk.ball(0.2, 0x744023, 0.02, 0.2, 0.22, 1.2, 0.8, 1.0, 1);
   const heap = new THREE.Mesh(hpk.geometry(), MAT.paint);
   heap.position.set(0, -0.15, BL * 0.45);
   heap.visible = false;
@@ -502,9 +524,9 @@ export function buildExcavator(): ExcavatorParts {
   tip.position.set(0, -0.36, BL * 1.12);
   bucket.add(tip);
   arm.add(bucket);
-  const cylBoom = new Ram(0.14, 1.9);
-  const cylArm = new Ram(0.12, 1.6);
-  const cylBucket = new Ram(0.1, 1.15);
+  const cylBoom = new Ram(0.14, 1.9, 0x3a3e44);
+  const cylArm = new Ram(0.12, 1.6, 0x3a3e44);
+  const cylBucket = new Ram(0.1, 1.15, 0x3a3e44);
   house.add(cylBoom);
   boom.add(cylArm);
   arm.add(cylBucket);

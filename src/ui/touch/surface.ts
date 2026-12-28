@@ -21,6 +21,8 @@ class Surface {
   private owner = new Map<number, TouchClaimer>();
   constructor(readonly el: HTMLElement) {
     el.style.touchAction = 'none';
+    // marca a superfície de jogo (a camada de entrada usa para saber se o jogo está "valendo": src/ui/input/context.ts)
+    el.dataset.tcSurface = '';
     el.addEventListener('pointerdown', this.onDown);
     el.addEventListener('pointermove', this.onMove);
     el.addEventListener('pointerup', this.onUp);
@@ -83,6 +85,7 @@ class Surface {
   destroy(): void {
     this.releaseAll();
     const el = this.el;
+    delete el.dataset.tcSurface;
     el.removeEventListener('pointerdown', this.onDown);
     el.removeEventListener('pointermove', this.onMove);
     el.removeEventListener('pointerup', this.onUp);

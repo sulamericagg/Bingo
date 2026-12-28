@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { npcSpec, PaperChar } from '../../../3d/paper';
 import type { World } from '../world';
-import { buildBrokenSluice, buildCampfire, buildPier, buildTent, iconSprite, type Campfire } from './models';
+import { buildCampfire, buildPier, buildTent, iconSprite, type Campfire } from './models';
+import { levelPad } from '../pad';
 import { SI } from './icons';
 import { CELL, N, V } from '../terrain';
 
@@ -136,7 +137,6 @@ export class Site {
   readonly group = new THREE.Group();
   readonly tent: THREE.Group;
   readonly fire: Campfire;
-  readonly broken: THREE.Group;
   readonly pier: THREE.Group;
   readonly buyer: PaperChar;
   private tags: THREE.Sprite[] = [];
@@ -157,12 +157,18 @@ export class Site {
       o.rotation.y = p.yaw;
       this.group.add(o);
     };
+    // BASE DAS CONSTRUÇÕES: barraca, fogueira e bancada do carrinho assentam em chão nivelado
+    // (a margem é inclinada: antes a barraca ficava torta/enterrada de um lado e voando do outro)
+    const minY = w.map.lake.level + 0.35;
+    levelPad(T, lay.tent.x, lay.tent.z, lay.tent.yaw, 1.7, 2.2, { skirt: 2.2, minY, floor: false });
+    levelPad(T, lay.fire.x, lay.fire.z, 0, 0.9, 0.9, { skirt: 1.6, minY, floor: false });
+    levelPad(T, lay.bench.x, lay.bench.z, lay.bench.yaw, 0.9, 1.3, { skirt: 1.6, minY, floor: false });
     this.tent = buildTent();
     put(this.tent, lay.tent, -0.05);
     this.fire = buildCampfire(tier);
     put(this.fire.root, lay.fire, -0.02);
-    this.broken = buildBrokenSluice();
-    put(this.broken, lay.sluice, -0.1);
+    // (a "calha velha quebrada" saiu: parecia uma máquina flutuando e torta. Antes de consertar/comprar
+    //  a calha é só uma SILHUETA "a liberar", assentada no lugar — start/camp.ts)
     this.pier = buildPier();
     // o píer fica na altura da margem (as estacas entram na água)
     this.pier.position.set(lay.pier.x, Math.max(T.heightAt(lay.pier.x, lay.pier.z) - 0.15, w.map.lake.level + 0.1), lay.pier.z);
