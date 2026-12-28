@@ -424,7 +424,7 @@ export class RpLayer {
     } else weather.step(dt);
     this.lastRain = g.rainOn;
     this.net(dt);
-    this.sky.apply(dt, w.camera, g.ms, g.inMine ? null : cur, wk, this.P.rainK, g.time);
+    this.sky.apply(dt, w.camera, g.ms, g.inMine ? null : cur, wk, this.P.rainK);
     if (this.flashHold > 0) {
       this.flashHold -= dt;
       weather.flash = Math.max(weather.flash, 0.7);
@@ -1231,6 +1231,7 @@ export class RpLayer {
     }
     hw.dispose();
     this.hw = null;
+    this.g.w?.atmos?.env.setTime(weather.hour, 0); // reflexos: o ambiente do garimpo volta a valer
     this.hud.el.classList.remove('road');
     audio.engineSet(0, 0);
     const m = g.w!.map;
@@ -1304,6 +1305,7 @@ export class RpLayer {
     for (const f of this.netOff) f();
     this.hw?.dispose();
     this.hw = null;
+    this.g.w?.atmos?.env.setTime(weather.hour, 0); // reflexos: o ambiente do garimpo volta a valer
     this.hud.destroy();
     this.sky.dispose();
     this.rumorEl.remove();

@@ -16,6 +16,7 @@ import { bindButton, createJoystick, type BoundButton, type Joystick } from '../
 import { groundDetailTexture, natureMat, natureTree } from '../../../3d/nature';
 import { notify } from '../../../ui/notify';
 import { Rain } from '../fx';
+import { Atmos } from '../atmos';
 import { setLod } from '../kit';
 import { weather } from '../weather';
 import type { World } from '../world';
@@ -114,6 +115,8 @@ export class Highway {
   private skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() } };
   private skyMesh: THREE.Mesh;
   private sky: SkyRig;
+  /** o que o SkyRig enxerga como 'mundo' desta estrada */
+  private fake: World;
   private rain: Rain;
   private chunks = new Map<number, Chunk>();
   private roadMat: THREE.MeshLambertMaterial;
@@ -188,7 +191,7 @@ export class Highway {
     this.skyMesh.renderOrder = -10;
     this.skyMesh.scale.setScalar(300);
     this.scene.add(this.skyMesh, this.hemi, this.sun, this.sun.target);
-    const fake = { scene: this.scene, sun: this.sun, hemi: this.hemi, camera: this.camera, tier, skyU: this.skyU } as unknown as World;
+    const fake = (this.fake = { atmos: null, scene: this.scene, sun: this.sun, hemi: this.hemi, camera: this.camera, tier, skyU: this.skyU } as unknown as World);
     this.sky = new SkyRig(fake, tier, []);
     this.rain = new Rain([400, 600, 900, 1200][tier]);
     this.scene.add(this.rain.mesh);
@@ -718,7 +721,7 @@ export class Highway {
     this.traffic(dt);
     this.stream();
     // céu
-    this.sky.apply(dt, this.camera, [], null, null, weather.rain, this.time);
+    this.sky.apply(dt, this.camera, [], null, null, weather.rain);
     this.skyMesh.position.copy(this.camera.position);
     this.sun.target.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.rain.update(this.time, this.camPos, weather.rain);
@@ -1032,12 +1035,20 @@ export class Highway {
     if (!on) this.held.gas = this.held.brake = false;
   }
 
+  private drawn = 0;
   render(r: THREE.WebGLRenderer, W: number, H: number): void {
     this.camera.aspect = W / H;
     this.camera.fov = W / H < 1.2 ? 70 : 58;
     this.camera.far = 420;
     this.camera.updateProjectionMatrix();
-    r.render(this.scene, this.camera);
+    if (!this.fake.atmos) {
+      this.scene.fog = null;
+      this.skyMesh.visible = this.rain.mesh.visible = false;
+      this.fake.atmos = new Atmos(r, this.scene, this.camera, this.sun, this.hemi, this.host.tier, '#6a7048', 0.62);
+    }
+    const now = performance.now();
+    this.fake.atmos.render(Math.min(0.066, (now - this.drawn) / 1000));
+    this.drawn = now;
   }
 
   dispose(): void {
@@ -1049,6 +1060,7 @@ export class Highway {
     this.hud.remove();
     for (const c of this.chunks.values()) this.drop(c);
     this.chunks.clear();
+    this.fake.atmos?.dispose();
     this.sky.dispose();
     this.rain.dispose();
     this.scene.traverse((o) => {

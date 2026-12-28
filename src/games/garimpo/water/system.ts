@@ -23,6 +23,7 @@ import type { DamInfo } from './dam';
 import type { Garimpo } from '../game';
 import { TN, TS, WA, WCS, WN, WaterSim } from './sim';
 import { WaterRender } from './render';
+import { WetMap } from './wet';
 import { buildDynamite, buildPipe, buildPump, buildWell, WIC } from './props';
 import { levelPad } from '../pad';
 import { FloodFx } from './fx';
@@ -93,11 +94,11 @@ interface Charge {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const _v = new THREE.Vector3();
 
 export class WaterSystem {
   readonly sim: WaterSim;
   readonly render: WaterRender;
+  readonly wet: WetMap;
   readonly fx: FloodFx;
   private T: Terrain;
   private dam: DamInfo;
@@ -173,6 +174,11 @@ export class WaterSystem {
     T.markRect = patched;
     this.markPatched = orig;
     this.render = new WaterRender(sim, T);
+    this.wet = new WetMap(sim);
+    const sky = () => w.atmos && this.render.setSky(w.atmos.env.sky);
+    w.onSky = sky;
+    sky();
+    T.u.uWet.value = this.wet.tex;
     this.render.setTier(w.tier);
     w.scene.add(this.render.group, this.group);
     this.fx = new FloodFx(w, sim, this.dam, (document.querySelector('.gb-root') as HTMLElement | null) ?? document.body);
@@ -352,13 +358,49 @@ export class WaterSystem {
     const g = this.g;
     const w = g.w!;
     const t0 = performance.now();
-    this.render.setLight(_v.copy(w.sun.position).sub(w.sun.target.position), (w.scene.fog as THREE.Fog).color, 1 - w.rainK * 0.35);
+    this.touch(dt);
     this.render.update(this.time, w.camera.position);
+    this.wet.update(dt, w.rainK);
     this.splashes(dt);
     this.fx.update(dt, this.time, w.camera.position);
     this.prof.render += (performance.now() - t0 - this.prof.render) * 0.05;
     if (this.pipeFrom >= 0) this.ghostPipe();
     this.uiUpdate();
+  }
+
+  /** o que está dentro d'água levanta espuma em volta; helicóptero baixo encrespa a superfície */
+  private touch(dt: number): void {
+    const g = this.g;
+    const u = this.render.u;
+    u.uRain.value = g.w!.rainK;
+    const T = u.uTouch.value as THREE.Vector4[];
+    const W = u.uWash.value as THREE.Vector4;
+    const cam = g.w!.camera.position;
+    let n = 0;
+    let wash = 0;
+    for (const m of [...g.ms, g.worker]) {
+      if (!m) continue;
+      const p = m.pos;
+      if (Math.abs(p.x - cam.x) + Math.abs(p.z - cam.z) > 110) continue;
+      const k = this.sim.cellOf(p.x, p.z);
+      const d = this.sim.d[k];
+      if (d < 0.05) continue;
+      const over = p.y - (this.sim.b[k] + d);
+      if (m.kind === 'heli' && over > -1) {
+        const f = Math.max(0, 1 - over / 14) * ((m as { alt?: number }).alt ? 1 : 0);
+        if (f > wash) {
+          wash = f;
+          W.x = p.x;
+          W.y = p.z;
+          W.z = 7 + over * 0.35;
+        }
+      }
+      if (over > 0.6 || n >= T.length) continue;
+      const sp = m.veh ? Math.hypot(m.veh.vel.x, m.veh.vel.z) : 0;
+      T[n++].set(p.x, p.z, m === g.worker ? 0.42 : 1.9, Math.min(1, 0.45 + sp * 0.12 + Math.hypot(this.sim.ux[k], this.sim.uz[k]) * 0.3));
+    }
+    for (; n < T.length; n++) T[n].w = 0;
+    W.w += (wash - W.w) * Math.min(1, dt * 3);
   }
 
   /* ---------------- máquinas e garimpeiro na correnteza ---------------- */
@@ -758,7 +800,7 @@ export class WaterSystem {
       const a = (q / 6) * Math.PI * 2 + Math.random() * 0.5;
       T.deposit(x + Math.cos(a) * 3.6, z + Math.sin(a) * 3.6, (vol * 0.6) / 6, 1.6, gr);
     }
-    T.relax(x, z, 5, 0.8);
+    T.relax(x, z, 5, 0.8, 0.9);
     for (let q = 0; q < 40; q++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 3 + Math.random() * 6;
@@ -1206,6 +1248,7 @@ export class WaterSystem {
     this.clearGhost();
     this.fx.dispose();
     this.render.dispose();
+    this.wet.dispose();
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.group.removeFromParent();
     this.ui?.chip.remove();

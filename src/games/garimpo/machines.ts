@@ -681,8 +681,8 @@ export class Excavator extends Wheeled {
       if (got > 0) {
         this.cargo.vol += got;
         this.cargo.gold += gold;
-        // parede de corte em pé na terra firme (≈60°); a terra solta continua escorrendo a 36°
-        T.relax(_v.x, _v.z, 2.5, 0.72, 2.3);
+        // parede de corte em pé na terra firme (≈75°); a terra solta continua escorrendo a 36°
+        T.relax(_v.x, _v.z, 2.5, 0.72, 3.6);
         this.bdug += got;
         this.dustT -= dt;
         if (this.dustT <= 0) {
