@@ -56,7 +56,7 @@ try {
       h.frame(1e-4, k === 'carro');
       for (let i = 0; i < 2; i++) h.render(window.__r, innerWidth, innerHeight);
       const t1 = performance.now(); h.frame(1 / 60, false); const cpu = performance.now() - t1;
-      const st = h.atmos.env.stats(); return { sombras: h.green.blobs.mesh.count, troncos: h.green.mata.trunks.length, veic: h.shade.mesh.count, s: Math.round(s), calls: st.calls, tris: st.triangles, montar: Math.round(ms), quadro: +cpu.toFixed(1) };
+      const st = h.atmos.env.stats(); return { sombras: h.land.green.blobs.mesh.count, troncos: h.land.green.mata.trunks.length, veic: h.shade.mesh.count, s: Math.round(s), calls: st.calls, tris: st.triangles, montar: Math.round(ms), quadro: +cpu.toFixed(1) };
     }, sc);
     const f = `${out}/${String(n++).padStart(2, '0')}-${sc.replace(/[^a-z0-9]/gi, '_').slice(0, 24)}-n${tier}.png`;
     await p.screenshot({ path: f });

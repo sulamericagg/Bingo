@@ -16,7 +16,7 @@ import type { Tier } from '../../../core/quality';
 import { bindButton, type BoundButton } from '../../../ui/touch';
 import { btn, Dash, ensureHudDefs, H3I, pedals, SteerWheel, type H3Icon } from '../../../ui/hud3d';
 import { BlobShadows } from '../../../3d/nature';
-import { gfxTime, syncWater, type Environment } from '../../../3d/gfx';
+import type { Environment } from '../../../3d/gfx';
 import { geom } from '../../../3d/model/mb';
 import { S, solidMat } from '../../../3d/model/mats';
 import { notify } from '../../../ui/notify';
@@ -33,16 +33,14 @@ import { DESTS, RIG_TANK, type Trip } from './freight';
 import { type CargoKit, type Env, jobOf, makeKit } from './cargo';
 import { drawMap } from '../models/cockpit';
 import type { TrailerParts } from '../models/trailers';
-import { buildHouse } from './buildings';
-import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from './models';
-import { buildTraffic, type Car } from './cars';
-import { chunkGeo, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial } from './ground';
-import { fence, Green, powerline, signs, structures } from './roadside';
-import { HALF, Road, SHOULDER, YARD, type Stop } from './road';
+import { buildHouse } from '../../../3d/road/buildings';
+import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from '../../../3d/road/models';
+import { buildTraffic, type Car } from '../../../3d/road/cars';
+import { RoadWorld } from '../../../3d/road/world';
+import { HALF, Road, SHOULDER, YARD, type Stop } from '../../../3d/road/road';
 import { LANE, Rig } from './rig';
 import { hwRepair } from '../repair/highway'; // CONSERTOS: rampas de escape e freio que falha
 
-const CH = 160;
 /** névoa de base do Atmos por nível: a estrada pede a mesma visibilidade em todos */
 const FOG_OF = [0.0155, 0.0115, 0.0085, 0.0058];
 const NAMES = ['Boa Vista', 'Água Clara', 'São Jorge', 'Pedra Lisa', 'Lagoa Seca', 'Serra Verde', 'Vale do Sol', 'Rio Fundo', 'Morro Alto', 'Bom Jardim', 'Ouro Fino', 'Campo Belo', 'Santa Rita', 'Três Pontes', 'Canaã', 'Buriti', 'Ipê Roxo', 'Jatobá', 'Taquara', 'Aroeira'];
@@ -80,13 +78,6 @@ export interface HaulHost {
   color: number;
 }
 
-interface Chunk {
-  i: number;
-  grp: THREE.Group;
-  /** árvores e moitas plantadas (números no campo da mata) */
-  green: number[];
-}
-
 export class Highway {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 1500);
@@ -96,11 +87,7 @@ export class Highway {
   private hemi = new THREE.HemisphereLight(0xdfefff, 0x6a5a3a, 2);
   private sky: SkyRig;
   private atmos: Atmos;
-  private chunks = new Map<number, Chunk>();
-  private roadMat: ReturnType<typeof roadMaterial>;
-  private waterMat: THREE.ShaderMaterial;
-  private far: FarLand;
-  private green: Green;
+  private land: RoadWorld;
   private shade: BlobShadows;
   private haloMat: THREE.SpriteMaterial;
   private tractor: THREE.Group;
@@ -167,13 +154,9 @@ export class Highway {
     this.atmos = new Atmos(host.renderer, this.scene, this.camera, this.sun, this.hemi, tier, '#6a7048', 0.0021 / FOG_OF[tier]);
     const fake = { atmos: this.atmos, scene: this.scene, sun: this.sun, hemi: this.hemi, camera: this.camera, tier } as unknown as World;
     this.sky = new SkyRig(fake, tier, []);
-    this.roadMat = roadMaterial(tier);
-    this.waterMat = riverMaterial(this.gfx.quality, this.gfx.sky);
-    this.far = new FarLand(this.road, this.roadMat, tier);
-    this.scene.add(this.far.mesh);
+    this.land = new RoadWorld(this.road, this.scene, host.renderer, this.gfx, tier, (a, b, g) => this.extra(a, b, g));
     this.shade = new BlobShadows(this.scene, 24, 0.8);
     this.haloMat = new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd890, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, opacity: 0 });
-    this.green = new Green(this.road, this.scene, host.renderer, tier);
     // cavalo + carretas
     setLod(tier <= 1 ? 1 : 0);
     const kit = (this.kit = makeKit(trip));
@@ -373,64 +356,13 @@ export class Highway {
 
   /* ---------------- pedaços ---------------- */
   private stream(force = false): void {
-    const s = this.rig.s;
-    const i0 = Math.floor((s + YARD) / CH) - 1;
-    const i1 = Math.floor((s + YARD + this.ahead) / CH);
-    let changed = force;
-    for (const [i, c] of this.chunks)
-      if (i < i0 || i > i1) {
-        this.drop(c);
-        this.chunks.delete(i);
-        changed = true;
-      }
-    for (let i = Math.max(0, i0); i <= i1; i++) {
-      if (this.chunks.has(i)) continue;
-      if (i * CH - YARD > this.road.L + 240) continue;
-      this.chunks.set(i, this.build(i));
-      changed = true;
-      // no máximo um pedaço novo por quadro (sem engasgo), menos no começo
-      if (!force) break;
-    }
-    if (changed || force) {
-      const t = this.rig.tr;
-      this.far.update(t.x, t.z, s, i0 * CH - YARD, Math.min(this.road.L + 240, (Math.max(...this.chunks.keys()) + 1) * CH - YARD), true);
-    }
+    const t = this.rig.tr;
+    this.land.stream(this.rig.s, t.x, t.z, force, this.rig.dir);
   }
-  private drop(c: Chunk): void {
-    this.green.drop(c.green);
-    c.grp.traverse((o) => {
-      const m = o as THREE.Mesh;
-      // rodas, prédios e bombas dividem geometria: só o que é do pedaço vai embora
-      if (m.geometry && m.userData.own) m.geometry.dispose();
-    });
-    this.scene.remove(c.grp);
-  }
-
-  private build(ci: number): Chunk {
+  /** paradas, placas e rampas de escape do pedaço */
+  private extra(sA: number, sB: number, grp: THREE.Group): void {
     const road = this.road;
-    const tier = this.host.tier;
-    const grp = new THREE.Group();
-    const sA = ci * CH - YARD;
-    const sB = sA + CH;
     const o = P5;
-    const own = (g: THREE.BufferGeometry | null, m: THREE.Material) => {
-      if (!g) return;
-      const q = new THREE.Mesh(g, m);
-      q.userData.own = true;
-      grp.add(q);
-    };
-    own(chunkGeo(road, sA, CH, tier), this.roadMat);
-    own(structures(road, sA, sB, tier), solidMat());
-    for (const br of road.bridges) {
-      if (br.s1 < sA - 20 || br.s0 > sB + 20) continue;
-      own(deckGeo(road, br, sA, sB, sA), this.roadMat);
-      const m = (br.s0 + br.s1) / 2;
-      if (m >= sA && m < sB) own(riverGeo(road, br), this.waterMat);
-    }
-    for (const q of [...signs(road, sA, sB, tier), ...powerline(road, sA, sB, tier), ...fence(road, sA, sB, tier)]) {
-      q.userData.own = true;
-      grp.add(q);
-    }
     for (const st of road.stops) {
       if (st.s >= sA && st.s < sB) this.stopProps(st, grp);
       // placa verde antes da parada e do destino
@@ -438,15 +370,9 @@ export class Highway {
       if (ps < sA || ps >= sB) continue;
       road.sample(ps, o);
       const lines = st.kind === 'dest' ? [this.destName, '300 m'] : st.kind === 'station' ? [t('gb.haul.sign.station', 'Posto'), '300 m'] : st.kind === 'rest' ? [t('gb.haul.sign.rest', 'Parada de descanso'), '300 m'] : [NAMES[st.name], '300 m'];
-      const sg = buildSign(lines);
-      const lat = -(SHOULDER + 3.2);
-      sg.position.set(o[0] + Math.cos(o[3]) * lat, road.terrain(ps, lat, o[1]), o[2] - Math.sin(o[3]) * lat);
-      sg.rotation.y = o[3] + Math.PI;
-      grp.add(sg);
+      this.land.place(grp, buildSign(lines), ps, -(SHOULDER + 3.2), Math.PI);
     }
     hwRepair.chunk(road, sA, sB, grp); // CONSERTOS: placa, balizas e pneus da rampa de escape
-    this.scene.add(grp);
-    return { i: ci, grp, green: this.green.plant(ci, sA, sB, this.far) };
   }
 
   /** posto / parada / cidade / destino ao lado da pista */
@@ -611,7 +537,7 @@ export class Highway {
     this.beams.visible = dark > 0.05 && !this.inCab;
     {
       const tr = this.rig.tr;
-      const u = this.roadMat.u;
+      const u = this.land.mat.u;
       u.uHeadD.value.set(Math.sin(tr.yaw), 0, Math.cos(tr.yaw));
       u.uHead.value.set(tr.x + u.uHeadD.value.x * 5.9, tr.y + 1, tr.z + u.uHeadD.value.z * 5.9, this.spot ? 0.35 * dark : 0.95 * dark);
     }
@@ -1095,12 +1021,7 @@ export class Highway {
     const now = performance.now();
     const dt = Math.min(0.066, (now - this.drawn) / 1000);
     this.drawn = now;
-    this.green.update(this.camera, dt, this.rig.s);
-    // chuva: a pista escurece, brilha e demora para secar
-    const u = this.roadMat.u;
-    u.uWet.value += (Math.min(1, weather.rain * 1.4) - u.uWet.value) * Math.min(1, dt * (weather.rain > 0.1 ? 0.5 : 0.06));
-    u.uSkyC.value.copy(this.gfx.sky.light.fogColor);
-    syncWater(this.waterMat, this.gfx.sky, gfxTime.value);
+    this.land.update(this.camera, dt, this.rig.s, weather.rain);
     if (this.inCab) this.kit.truck.cockpit.mirrorPass(r, this.scene, this.host.tier);
     this.atmos.render(dt);
   }
@@ -1119,13 +1040,8 @@ export class Highway {
     this.host.root.classList.remove('hw-cab');
     this.host.root.style.removeProperty('--hw-lift');
     this.hud.remove();
-    for (const c of this.chunks.values()) this.drop(c);
-    this.chunks.clear();
-    this.green.dispose();
+    this.land.dispose();
     this.shade.dispose();
-    this.far.dispose();
-    this.roadMat.dispose();
-    this.waterMat.dispose();
     this.atmos.dispose();
     this.sky.dispose();
     this.scene.traverse((o) => {

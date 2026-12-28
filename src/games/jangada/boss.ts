@@ -22,6 +22,7 @@
  *  QTE a quem é o alvo; todos veem a pose (rede 5 Hz).
  * ============================================================ */
 import * as THREE from 'three';
+import type { Tier } from '../../core/quality';
 import type { QteDir, QteKind, QteReq } from './qte';
 import { dizzyStars, krakenModel, megaModel, type KrakenModel, type MegaModel } from './models2';
 
@@ -158,9 +159,9 @@ export class Megalodon extends Boss {
   private tx = 0;
   private tz = 0;
   private leap = 0;
-  constructor(cx: number, cz: number, diff: number) {
+  constructor(cx: number, cz: number, diff: number, tier: Tier) {
     super(cx, cz, 40, diff);
-    this.m = megaModel();
+    this.m = megaModel(tier);
     this.root.add(this.m.root);
     this.root.visible = false;
     this.stars.position.set(0, 2.6, -1.6);
@@ -442,7 +443,7 @@ export class Megalodon extends Boss {
       if (this.exposedPart === 1)
         for (const g of this.m.gills) {
           g.getWorldPosition(_v);
-          const p = new THREE.Vector3(1.24 * Math.sign(g.position.x || 1), 0, -0.5);
+          const p = new THREE.Vector3(1.2 * Math.sign(g.position.x), 0, -0.95);
           g.localToWorld(p);
           out.push({ x: p.x, y: p.y, z: p.z, r: 1.1, w: 2.5, part: 1 });
         }
@@ -503,9 +504,9 @@ export class Kraken extends Boss {
   private eyesOpen = 0;
   inkT = 0;
   private shadow: THREE.Mesh;
-  constructor(cx: number, cz: number, diff: number) {
+  constructor(cx: number, cz: number, diff: number, tier: Tier) {
     super(cx, cz, 46, diff);
-    this.m = krakenModel();
+    this.m = krakenModel(tier);
     this.root.add(this.m.root);
     this.root.visible = false;
     for (let i = 0; i < 8; i++) this.tent.push([T_IDLE, 0, 0, 0]);
@@ -694,8 +695,8 @@ export class Kraken extends Boss {
     const head = this.m.head;
     head.scale.set(1 + Math.sin(time * 1.6) * 0.03, 1 - Math.sin(time * 1.6) * 0.03, 1);
     const def = this.st === 'defeated';
-    this.m.mat.emissive.setRGB(this.hurtT > 0 ? 0.4 : this.eyesOpen > 0 ? 0.12 + Math.sin(time * 9) * 0.08 : 0, this.hurtT > 0 ? 0.35 : 0, this.hurtT > 0 ? 0.1 : this.eyesOpen > 0 ? 0.15 : 0);
-    this.m.eyes.scale.setScalar(this.eyesOpen > 0 ? 1.15 + Math.sin(time * 8) * 0.05 : 1);
+    this.m.glow(this.hurtT > 0 ? 0.4 : this.eyesOpen > 0 ? 0.12 + Math.sin(time * 9) * 0.08 : 0, this.hurtT > 0 ? 0.35 : 0, this.hurtT > 0 ? 0.1 : this.eyesOpen > 0 ? 0.15 : 0);
+    this.m.open(this.st === 'defeated' ? -1.6 : this.eyesOpen > 0 ? 1 : 0.25 + Math.sin(time * 0.7) * 0.15);
     this.stars.visible = def;
     this.stars.rotation.y = time * 2;
     const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();

@@ -5,9 +5,9 @@
  *  faixa gasta. Também: a serra ao longe (malha de vértices fixos no mundo) e o rio com margem.
  * ============================================================ */
 import * as THREE from 'three';
-import type { Tier } from '../../../core/quality';
-import { fbm2, lerpSplat, NL, setSplat, splatAttributes, terrainMaterial, TL, vnoise2 } from '../../../3d/nature';
-import { fluidMaterial, type Sky, type GfxQ } from '../../../3d/gfx';
+import type { Tier } from '../../core/quality';
+import { fbm2, lerpSplat, NL, setSplat, splatAttributes, terrainMaterial, TL, vnoise2 } from '../nature';
+import { fluidMaterial, type Sky, type GfxQ } from '../gfx';
 import { DS, HALF, RIVER_Y, type Bridge, type Road, YARD } from './road';
 
 export const EDGE = 128;
@@ -273,6 +273,14 @@ export function cols(tier: Tier): number[] {
 
 /** altura do terreno visível (sem tabuleiro), a mesma das rodas fora da ponte */
 export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE.BufferGeometry {
+  const g = chunkSteps(road, sA, len, tier);
+  for (;;) {
+    const q = g.next();
+    if (q.done) return q.value;
+  }
+}
+/** o mesmo, em fatias: quem carrega à frente dá um pouco de tempo por quadro */
+export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier): Generator<void, THREE.BufferGeometry> {
   const step = tier >= 2 ? DS : DS * 2;
   const rows = len / step + 1;
   const C = cols(tier);
@@ -285,6 +293,7 @@ export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE
   const Z = new Float32Array(R * Q);
   const K = new Float32Array(R);
   for (let r = 0; r < R; r++) {
+    if (r % 3 === 2) yield;
     const s = sA + (r - 1) * step;
     road.sample(s, O);
     const cx = Math.cos(O[3]);
@@ -307,6 +316,7 @@ export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE
   const A = new Float32Array(n * 4);
   const sp = splatAttributes(g, n);
   for (let r = 0; r < rows; r++) {
+    if (r % 4 === 3) yield;
     const s = sA + r * step;
     const br = nearRiver(road, s);
     const water = br ? road.Y[Math.round(((br.s0 + br.s1) / 2 + YARD) / DS)] - RIVER_Y : -999;
@@ -394,12 +404,14 @@ function solid(k: number, grade: number): number {
 /** piso firme do pátio e das paradas (o pixel entorta a borda) */
 function padAt(road: Road, s: number, lat: number): number {
   let p = 0;
-  if (s < 8) p = (1 - ss(17, 23, Math.abs(lat))) * ss(-YARD - 10, -YARD + 6, s) * (1 - ss(-14, 2, s));
+  if (s < 8 && !road.plan) p = (1 - ss(17, 23, Math.abs(lat))) * ss(-YARD - 10, -YARD + 6, s) * (1 - ss(-14, 2, s));
   for (const st of road.stops) {
     const d = Math.abs(s - st.s);
-    if (d > 60) continue;
+    const h = st.half ?? 45;
+    if (d > h + 15 || st.kind === 'town' && st.half) continue;
     const l = lat * st.side;
-    p = Math.max(p, (1 - ss(38, 52, d)) * ss(2, 5, l) * (1 - ss(HALF + 17, HALF + 24, l)));
+    const w = HALF + (st.deep ?? 20);
+    p = Math.max(p, (1 - ss(h - 7, h + 7, d)) * ss(2, 5, l) * (1 - ss(w - 3, w + 4, l)));
   }
   return p;
 }
@@ -591,6 +603,11 @@ export class FarLand {
   }
   /** s0..s1 = trecho com a malha de perto montada (ali a de longe se esconde embaixo) */
   update(x: number, z: number, s: number, s0: number, s1: number, force = false): void {
+    const g = this.steps(x, z, s, s0, s1, force);
+    while (!g.next().done);
+  }
+  /** o mesmo, em fatias (a malha na tela só troca no fim) */
+  *steps(x: number, z: number, s: number, s0: number, s1: number, force = false): Generator<void, void> {
     const n = this.n;
     const ox = Math.round(x / CELL) - (n >> 1);
     const oz = Math.round(z / CELL) - (n >> 1);
@@ -601,7 +618,8 @@ export class FarLand {
     const N = this.geo.attributes.normal.array as Float32Array;
     const C = this.geo.attributes.color.array as Float32Array;
     const seed = this.road.seed;
-    for (let j = 0; j <= n; j++)
+    for (let j = 0; j <= n; j++) {
+      yield;
       for (let i = 0; i <= n; i++) {
         const gi = ox + i;
         const gj = oz + j;
@@ -630,6 +648,7 @@ export class FarLand {
         C[v + 2] = col[2];
         setSplat(this.sp, v / 3, W);
       }
+    }
     for (const k of ['position', 'normal', 'color', 'aSplat0', 'aSplat1', 'aSplat2']) this.geo.attributes[k].needsUpdate = true;
   }
   dispose(): void {

@@ -1,0 +1,200 @@
+/* ============================================================
+ *  CAMINHÃO COMPLETO E PERSONALIZÁVEL — carroceria da frota (semi.ts) com pintura especial, pneus e rodas
+ *  de catálogo e interior costurado. `apply(look)` troca só o que mudou, ao vivo.
+ *    const t = buildHauler(LOOK_GOLD);  cena.add(t.root);  t.apply({ ...look, stitch: '#f00' });
+ * ============================================================ */
+import * as THREE from 'three';
+import { Cockpit, Screen, drawMap } from '../../../games/garimpo/models/cockpit';
+import { cab, chassis, grille, SCREEN, SEMI } from '../../../games/garimpo/models/semi';
+import { S, solidMat } from '../../model/mats';
+import { type Mb, part } from '../../model/mb';
+import { GaugeCluster } from './gauges';
+import { CLUSTER, console_, dashboard, interiorPart, NAV, shell, trinket } from './interior';
+import type { TruckLook } from './look';
+import { PAINT, paintMat, type PaintMat } from './paint';
+import { truckSeat } from './seat';
+import { steerWheel } from './steer';
+import { bakeAO, trimMat, type TrimMat } from './trim';
+import { truckWheel } from './tyre';
+
+export interface Hauler {
+  root: THREE.Group;
+  /** rodas da física: suporte que gira/esterça */
+  wheels: { o: THREE.Object3D; steer: boolean }[];
+  cockpit: Cockpit;
+  cluster: GaugeCluster;
+  nav: Screen;
+  wipers: THREE.Object3D[];
+  paint: PaintMat;
+  trim: TrimMat;
+  look: TruckLook;
+  /** partes de dentro (não sujam, não aparecem no reflexo) */
+  inside: THREE.Object3D[];
+  /** partes com nome: 'volante', 'bancos', 'grade', 'enfeite'… */
+  nodes: Record<string, THREE.Object3D>;
+  apply(l: TruckLook): void;
+  dispose(): void;
+}
+const dress = (o: THREE.Object3D, m: THREE.Material): THREE.Object3D => {
+  o.traverse((q) => {
+    const k = q as THREE.Mesh;
+    if (k.isMesh && k.material === solidMat()) k.material = m;
+  });
+  return o;
+};
+const meshes = (o: THREE.Object3D, m: THREE.Material): THREE.Mesh[] => {
+  const l: THREE.Mesh[] = [];
+  o.traverse((q) => {
+    const k = q as THREE.Mesh;
+    if (k.isMesh && k.material === m) l.push(k);
+  });
+  return l;
+};
+export function buildHauler(look: TruckLook): Hauler {
+  const root = new THREE.Group();
+  const paint = paintMat();
+  const trim = trimMat();
+  const nodes: Record<string, THREE.Object3D> = {};
+  const put = (k: string, o: THREE.Object3D) => {
+    if (nodes[k]) nodes[k].parent?.remove(nodes[k]);
+    nodes[k] = o;
+    o.name = k;
+    return o;
+  };
+  const body = dress(new THREE.Group().add(part((b) => chassis(b, false), 40), part((b) => cab(b, PAINT.corpo, true), 40)), paint.mat);
+  root.add(put('lataria', body));
+  const inside = new THREE.Group();
+  root.add(inside);
+  const solid: THREE.Mesh[] = [];
+  body.traverse((q) => {
+    const L = q as THREE.LOD;
+    if (L.isLOD) L.levels[0].object.traverse((m) => ((m as THREE.Mesh).isMesh && (m as THREE.Mesh).material === paint.mat ? solid.push(m as THREE.Mesh) : 0));
+  });
+  const fixed = [dashboard, console_, shell].map((f) => interiorPart(f, trim.mat));
+  inside.add(...fixed);
+  put('painel', fixed[0]);
+
+  const cluster = new GaugeCluster(120, trim.mat);
+  cluster.group.position.set(...CLUSTER.at);
+  cluster.group.rotation.set(CLUSTER.rx, Math.PI, 0, 'YXZ');
+  inside.add(cluster.group);
+  const nav = new Screen(NAV.w, NAV.h, 640, undefined, 8);
+  nav.mesh.position.set(...NAV.at);
+  nav.mesh.rotation.set(0, NAV.ry, 0);
+  inside.add(nav.mesh);
+  nav.draw(9, (x, w, h) => drawMap(x, w, h, [[0, 0, 0], [4, 0, 120], [-20, 0, 300]], 'BLOOP', ''));
+
+  const mirror = (s: number) => ({ at: [s * 1.455, 2.88, 5.7] as [number, number, number], w: 0.22, h: 0.54, ry: Math.PI + s * 0.3, from: [s * 1.78, 2.95, 5.6] as [number, number, number], out: s * -0.1, fov: 46 });
+  const lever = interiorPart((b: Mb) => {
+    if (b.far) return;
+    b.edge = 0;
+    b.use([0.13, 1, 0, 0], 0xd5dade).cyl(0.0075, 0.2, 'y', 0, 0.1, 0, 14, 0);
+    b.use([0.35, 0, 1 / 16, 10 / 16], 0xffffff).lathe([[0, 0], [0.017, 0.002], [0.024, 0.022], [0.0265, 0.045], [0.022, 0.064], [0, 0.071]], 'y', 0, 0.17, 0, 30);
+    b.use([0.13, 1, 0, 0], 0xd5dade).lathe([[0.0245, 0.02], [0.0255, 0.022], [0.0248, 0.0245]], 'y', 0, 0.17, 0, 30);
+  }, trim.mat);
+  const cockpit = new Cockpit(root, {
+    eye: SEMI.eye,
+    pitch: 0.2,
+    yaw: -0.02,
+    fov: 62,
+    mirror: mirror(1),
+    mirror2: mirror(-1),
+    wheel: { at: SEMI.steer, r: 0.225, rx: 0.62, turn: 6, node: steerWheel(look.steer, 0.225, 0.62, trim.mat) },
+    lever: { at: [0.03, 1.82, 4.78], h: 0.21, color: 0x101112, node: lever },
+  });
+  const wipers = SCREEN.arms.map((a) => {
+    const g = part((b) => {
+      if (b.far) return;
+      b.use(S.rubber, 0x141517).cyl(0.026, 0.05, 'z', 0, 0, 0.01, 16, 0.006);
+      b.use(S.plastic, 0x141517).bar([0, 0, 0.035], [-a.r0 - 0.25, 0, 0.04], 0.011, 8).bar([-a.r0 - 0.2, 0.012, 0.04], [-(a.r0 + a.r1) / 2, 0, 0.032], 0.007, 8);
+      b.use(S.rubber, 0x0c0c0d).box(a.r1 - a.r0, 0.022, 0.02, -(a.r0 + a.r1) / 2, 0, 0.016, 0.004);
+    }, 12, 0.02);
+    const pv = new THREE.Group();
+    pv.position.set(a.x, a.y, SCREEN.z(a.x, a.y));
+    pv.rotation.x = -0.21;
+    g.rotation.z = -a.a0;
+    pv.add(g);
+    root.add(pv);
+    return g;
+  });
+
+  const wheels = [[SEMI.front, true], ...SEMI.rear.map((z) => [z, false] as [number, boolean])].flatMap(([z, st]) =>
+    [1, -1].map((s) => {
+      const o = new THREE.Group();
+      o.position.set(s * (st ? 1.05 : 0.93), SEMI.r, z as number);
+      o.userData.s = s;
+      o.userData.dual = !st;
+      root.add(o);
+      return { o, steer: st as boolean };
+    }),
+  );
+
+  let cur: TruckLook | null = null;
+  const bake = (o: THREE.Object3D[]) => bakeAO(root, o.flatMap((q) => meshes(q, trim.mat)), [...solid, ...meshes(inside, trim.mat).filter((m) => m.geometry.index!.count > 3000)]);
+  const apply = (l: TruckLook) => {
+    const ch = (...k: (keyof TruckLook)[]) => !cur || k.some((q) => cur![q] !== l[q]);
+    const fresh: THREE.Object3D[] = cur ? [] : [...fixed, cluster.group, lever];
+    paint.body.set(l.body);
+    paint.trim.set(l.trim);
+    paint.rim.set(l.rimColor);
+    paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish });
+    if (ch('grille')) root.add(put('grade', dress(part((b) => grille(b, PAINT.corpo, l.grille), 40), paint.mat)));
+    if (ch('tyre', 'rim'))
+      for (const w of wheels) {
+        w.o.clear();
+        const q = truckWheel(l.tyre, l.rim, !w.steer, paint.mat);
+        if (w.o.userData.s < 0) q.rotation.y = Math.PI;
+        w.o.add(q);
+      }
+    const P = trim.pal;
+    P.banco.set(l.seat);
+    P.miolo.set(l.core);
+    P.costura.set(l.stitch);
+    P.vivo.set(l.piping);
+    P.painel.set(l.dash);
+    P.painel2.set(l.dash2);
+    P.friso.set(l.woodColor);
+    P.forro.set(l.roof);
+    P.piso.set(l.floor);
+    P.volante.set(l.steerColor);
+    P.led.set(l.led);
+    P.cortina.set(l.curtain);
+    trim.lay('friso', l.wood);
+    cluster.look(l.nums, l.needle);
+    if (ch('quilt', 'seatMat')) {
+      const g = interiorPart((b) => {
+        const o = { quilt: l.quilt, mat: l.seatMat, core: l.seatMat === 'couro' ? ('couro' as const) : l.seatMat };
+        truckSeat(b, 0.56, 1.318, 4.52, o, -1);
+        truckSeat(b, -0.56, 1.318, 4.52, o, 1);
+      }, trim.mat);
+      inside.add(put('bancos', g));
+      fresh.push(g);
+    }
+    if (ch('steer')) {
+      if (cur) cockpit.setWheel(steerWheel(l.steer, 0.225, 0.62, trim.mat));
+      const w = cockpit.root.children.find((q) => q.userData.spin)!;
+      nodes.volante = w;
+      fresh.push(w);
+    }
+    if (ch('trinket')) {
+      const g = interiorPart((b) => trinket(b, l.trinket), trim.mat);
+      inside.add(put('enfeite', g));
+      fresh.push(g);
+    }
+    root.updateMatrixWorld(true);
+    if (fresh.length) bake(fresh);
+    cur = l;
+    out.look = l;
+  };
+  const out: Hauler = {
+    root, wheels, cockpit, cluster, nav, wipers, paint, trim, look, nodes, apply,
+    inside: [inside, cockpit.root],
+    dispose() {
+      cluster.dispose();
+      trim.dispose();
+      paint.mat.dispose();
+    },
+  };
+  apply(look);
+  return out;
+}

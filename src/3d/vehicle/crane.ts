@@ -24,6 +24,8 @@ const _d = new THREE.Vector3();
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const HOOK = 1500;
+/** medidas da lança (iguais às do modelo): altura e recuo do pino, polia abaixo do eixo, recolhida e aberta */
+export const BOOM = { y: 3.04, back: 0.5, drop: 0.24, min: 5.86, max: 18.46 };
 
 export class Crane {
   readonly pos = new THREE.Vector3();
@@ -34,7 +36,7 @@ export class Crane {
   pads = true;
   swing = 0;
   luff = 0.9;
-  ext = 11;
+  ext = 9;
   rope = 6;
   /** moitão */
   readonly hook = new THREE.Vector3();
@@ -55,7 +57,7 @@ export class Crane {
     this.legs = 0;
     this.swing = 0;
     this.luff = 0.95;
-    this.ext = 11;
+    this.ext = 9;
     this.rope = 5;
     this.slings.length = 0;
     this.sink.fill(0);
@@ -64,20 +66,22 @@ export class Crane {
     this.hv.set(0, 0, 0);
   }
   leg(i: number, out: THREE.Vector3): THREE.Vector3 {
-    const lx = i & 1 ? -2.9 : 2.9;
-    const lz = i & 2 ? -2.6 : 3.4;
+    const lx = i & 1 ? -2.67 : 2.67;
+    const lz = i & 2 ? -4.4 : -1.28;
     const s = Math.sin(this.yaw);
     const c = Math.cos(this.yaw);
     return out.set(this.pos.x + c * lx + s * lz, 0, this.pos.z - s * lx + c * lz);
   }
   /** pé da lança e ponta */
   foot(out: THREE.Vector3): THREE.Vector3 {
-    return out.set(this.pos.x, this.pos.y + 2.5, this.pos.z);
+    return out.set(this.pos.x, this.pos.y + BOOM.y, this.pos.z);
   }
   tip(out: THREE.Vector3): THREE.Vector3 {
     const a = this.yaw + this.swing;
-    const r = Math.cos(this.luff) * this.ext;
-    return out.set(this.pos.x + Math.sin(a) * r, this.pos.y + 2.5 + Math.sin(this.luff) * this.ext - this.roll * r, this.pos.z + Math.cos(a) * r);
+    const c = Math.cos(this.luff);
+    const n = Math.sin(this.luff);
+    const r = c * this.ext + n * BOOM.drop - BOOM.back;
+    return out.set(this.pos.x + Math.sin(a) * r, this.pos.y + BOOM.y + n * this.ext - c * BOOM.drop - this.roll * r, this.pos.z + Math.cos(a) * r);
   }
   sling(v: Vehicle, pts: THREE.Vector3[]): void {
     this.slings.length = 0;
@@ -99,9 +103,9 @@ export class Crane {
     }
     const over = this.moment > 1;
     this.swing += sw * dt * 0.22;
-    if (!(over && lf < 0)) this.luff = clamp(this.luff + lf * dt * 0.16, 0.18, 1.36);
-    if (!(over && tl > 0)) this.ext = clamp(this.ext + tl * dt * 1.6, 9, 24);
-    this.rope = clamp(this.rope - up * dt * 1.15, 1.5, 34);
+    if (!(over && lf < 0)) this.luff = clamp(this.luff + lf * dt * 0.16, 0.18, 1.32);
+    if (!(over && tl > 0)) this.ext = clamp(this.ext + tl * dt * 1.6, BOOM.min, BOOM.max);
+    this.rope = clamp(this.rope - up * dt * 1.15, 0.6, 34);
     this.tip(_p);
     // cabo: só puxa
     let F = 0;
@@ -154,10 +158,10 @@ export class Crane {
     const dx = x - this.pos.x;
     const dz = z - this.pos.z;
     const ds = wrap(Math.atan2(dx, dz) - this.yaw - this.swing);
-    const r = clamp(Math.hypot(dx, dz), 3, 21);
+    const r = clamp(Math.hypot(dx, dz) + BOOM.back, 2.6, 17.6);
     // altura da ponta: 6 m acima do moitão pedido
-    const h = Math.max(6.5, hookY + 4.5 - this.pos.y - 2.5);
-    const ext = clamp(Math.hypot(r, h), 9, 24);
+    const h = Math.max(4.5, hookY + 3 - this.pos.y - BOOM.y);
+    const ext = clamp(Math.hypot(r, h), BOOM.min + 0.4, BOOM.max);
     const lf = Math.acos(clamp(r / ext, 0.05, 0.98));
     const e = (v: number, w: number) => clamp(v / w, -1, 1) * k;
     this.tip(_p);
