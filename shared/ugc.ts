@@ -8,6 +8,12 @@ export type UgcType = 'criacao' | 'filme';
 /** pending = na fila de revisão; hidden = escondida por denúncias (volta para a fila); rejected = recusada;
  *  needs-changes = o admin pediu mudanças (Bloop Engine; o autor corrige e reenvia). */
 export type UgcStatus = 'pending' | 'approved' | 'rejected' | 'hidden' | 'needs-changes';
+/** Estado de UMA versão: `replaced` = o autor mandou outra antes de esta ser revisada (o ADM ainda pode aprová-la). */
+export type UgcVersionStatus = UgcStatus | 'replaced';
+/** `private` = só o autor e o ADM abrem, mesmo depois de aprovada. */
+export type UgcVis = 'public' | 'private';
+/** Código que se digita para abrir: `K7QM2PXA` ou `K7QM2PXA-V2`. */
+export const UGC_CODE_RE = /^([A-Z0-9]{8})(?:-?V([1-9]\d{0,4}))?$/;
 
 export const UGC = {
   /** JSON da criação (sem compressão) — igual a LIMITS.bytes do formato */
@@ -19,6 +25,20 @@ export const UGC = {
   maxThumbs: 3,
   /** teto do servidor por autor/dia (o app pede menos para quem não é Pro) */
   maxPublishPerDay: 20,
+  /** novas versões de criações que já existem, por autor/dia */
+  maxVersionsPerDay: 30,
+  /** resposta da revisão: motivo (letras), anexos e tamanho de cada um */
+  review: {
+    maxReason: 500,
+    maxFiles: 4,
+    maxImageBytes: 3 * 1024 * 1024,
+    /** o KV aceita até 25 MB por valor */
+    maxVideoBytes: 20 * 1024 * 1024,
+    /** anexos saem do servidor: não usados em 1 dia; 30 dias depois do OK do autor; 90 dias em qualquer caso */
+    keepDraftDays: 1,
+    keepSeenDays: 30,
+    keepDays: 90,
+  },
   /** denúncias de pessoas diferentes que escondem um item aprovado até a revisão */
   reportHide: 3,
   reward: {
@@ -111,3 +131,40 @@ export interface TvPayload {
 
 export type UgcReportReason = 'offensive' | 'scary' | 'copy' | 'spam' | 'other';
 export const UGC_REPORT_REASONS: UgcReportReason[] = ['offensive', 'scary', 'copy', 'spam', 'other'];
+
+/** Anexo de uma resposta da revisão. O arquivo vem de /api/ugc/review/file (só para o autor). */
+export interface UgcFile {
+  id: string;
+  kind: 'image' | 'video';
+  mime: string;
+  bytes: number;
+  w: number;
+  h: number;
+}
+/** Resposta da revisão que o autor recebe no sino. Nunca diz quem revisou. */
+export interface UgcReviewNote {
+  rid: string;
+  item: string;
+  type: UgcType;
+  code: string;
+  name: string;
+  /** versão a que a resposta se refere (0 = filme) */
+  v: number;
+  status: UgcStatus;
+  reason: string;
+  /** versão que ficou no ar depois da decisão (0 = nenhuma) */
+  live: number;
+  t: number;
+  seen: boolean;
+  files: UgcFile[];
+}
+/** Uma versão na lista do autor. */
+export interface UgcVersionInfo {
+  v: number;
+  status: UgcVersionStatus;
+  reason: string;
+  title: string;
+  created: number;
+  live: boolean;
+  thumb?: string;
+}
