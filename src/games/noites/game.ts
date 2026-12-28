@@ -99,7 +99,7 @@ function clearRun(): void {
   }
 }
 
-type TK = 'tree' | 'node' | 'chest' | 'baby' | 'proc' | 'pick' | 'garage' | 'loot' | 'felled' | 'store' | 'haul' | 'veh' | 'fire' | 'bench' | 'bpiece' | 'clue' | 'keybox' | 'cage';
+type TK = 'tree' | 'stump' | 'node' | 'chest' | 'baby' | 'proc' | 'pick' | 'garage' | 'loot' | 'felled' | 'store' | 'haul' | 'veh' | 'fire' | 'bench' | 'bpiece' | 'clue' | 'keybox' | 'cage';
 interface Target {
   k: TK;
   i: number;
@@ -1052,9 +1052,12 @@ export class NoitesGame implements MiniGameHandle {
     }
     W.each(me.x, me.z, (i) => {
       if (i >= 0) {
-        if (s.treeT[i]) return;
         const tr = W.trees[i];
         const y = H(tr.x, tr.z);
+        if (s.treeT[i]) {
+          if (s.canStump(i)) add({ k: 'stump', i, x: tr.x, z: tr.z, r: treeR(tr) + 0.4 }, treeR(tr), y, y + s.stumpH(i), treeR(tr) + 1.9, 2);
+          return;
+        }
         add({ k: 'tree', i, x: tr.x, z: tr.z, r: treeR(tr) + 0.5 }, treeR(tr), y, y + 4 * tr.s, treeR(tr) + 2.1, 0);
       } else if (i > -100000) {
         const n = -1 - i;
@@ -1149,7 +1152,7 @@ export class NoitesGame implements MiniGameHandle {
     const held = this.heldId();
     const hk = heldKind(held);
     const cart = s.hauling(me);
-    if (cart && (!tg || !['tree', 'felled', 'node', 'loot'].includes(tg.k))) {
+    if (cart && (!tg || !['tree', 'stump', 'felled', 'node', 'loot'].includes(tg.k))) {
       const dF = Math.hypot(cart.x, cart.z);
       if (dF < 5.5 || s.nearStore(me) || (hk === 'res' && cart)) return this.send({ a: 'cargo', s: cart.id });
       return this.send({ a: 'haul', s: cart.id });
@@ -1185,6 +1188,11 @@ export class NoitesGame implements MiniGameHandle {
         this.tut('chop');
         break;
       }
+      case 'stump':
+        axeIt();
+        this.swingFx(true);
+        this.send({ a: 'stump', i: tg.i, ...this.aimTree(tg.i) });
+        break;
       case 'felled':
         axeIt();
         this.swingFx(true);
@@ -1956,6 +1964,21 @@ export class NoitesGame implements MiniGameHandle {
     v.camera.updateMatrixWorld();
     // alvo e botão de ação
     this.target = me && me.faint <= 0 && me.seat < 0 && !hud.panel && !this.build?.active && !this.placing ? this.findTarget(me) : null;
+    // mirando com o machado: a malha do corte vai ficando pronta antes do golpe
+    const tq = this.target;
+    v.aimAt = null;
+    if (me && tq && (tq.k === 'tree' || tq.k === 'felled') && ITEM[me.slots[me.sel]?.id ?? '']?.axe) {
+      const ax = bestAxe(me.slots.slice(0, HOT));
+      if (tq.k === 'tree') {
+        const t = s.w.trees[tq.i];
+        const h = this.aimTree(tq.i);
+        v.aimAt = { k: 'tree', i: tq.i, a: Math.atan2(me.x - t.x, me.z - t.z) + (h.r ?? 0), y: h.y ?? 0.8, d: (Math.min(ax.pow, t.hp) / t.hp) * 0.9 };
+      } else {
+        const f = s.felled.find((q) => q.id === tq.i);
+        const t = f && s.w.trees[f.i];
+        if (f && t) v.aimAt = { k: 'log', i: f.id, a: 0, y: (me.x - t.x) * Math.sin(f.a) + (me.z - t.z) * Math.cos(f.a), d: 0.3 };
+      }
+    }
     this.updAction(me);
     this.build?.update(dt); // BUILD: fantasma (antes da vista desenhar)
     const focus: Focus | null = this.target && !this.build?.active && (!fpNow || this.target.k !== 'tree') ? { x: this.target.x, z: this.target.z, r: this.target.r, box: this.target.k === 'veh' ? this.vehBox(this.target.i, this.target.sub) : undefined } : null;
@@ -2010,7 +2033,7 @@ export class NoitesGame implements MiniGameHandle {
     const held = this.heldId();
     const hk = heldKind(held);
     const cart = s.hauling(me);
-    if (cart && (!tg || !['tree', 'felled', 'node', 'loot'].includes(tg.k))) {
+    if (cart && (!tg || !['tree', 'stump', 'felled', 'node', 'loot'].includes(tg.k))) {
       if (Math.hypot(cart.x, cart.z) < 5.5) return A('fire', t('noites.do.dumpFire', 'Despejar'), t('noites.do.dumpFireS', 'Despejar o carrinho na fogueira'));
       if (s.nearStore(me)) return A('box', t('noites.do.dumpStore', 'Guardar'), t('noites.do.dumpStoreS', 'Guardar a carga no baú'));
       if (hk === 'res') return A('cart', t('noites.do.cargo', 'Pôr'), t('noites.do.cargoS', 'Pôr no carrinho'));
@@ -2029,6 +2052,8 @@ export class NoitesGame implements MiniGameHandle {
         const h = s.treeHit.get(tg.i) ?? 0;
         return A('axe', h ? `${t('noites.do.chop', 'Cortar')} ${Math.round((h / hp) * 100)}%` : t('noites.do.chop', 'Cortar'), t('noites.do.chopS', 'Cortar a árvore'));
       }
+      case 'stump':
+        return A('axe', t('noites.do.chop', 'Cortar'), t('noites.do.stumpS', 'Cortar o toco'));
       case 'felled':
         return A('axe', t('noites.do.split', 'Rachar'), t('noites.do.splitS', 'Rachar o tronco em toras'));
       case 'node': {

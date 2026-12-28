@@ -7372,6 +7372,7 @@ export default {
   "noites.do.relightS": "Encender la fogata (3 ramas y 1 fibra)",
   "noites.do.split": "Partir",
   "noites.do.splitS": "Partir el tronco en leños",
+  "noites.do.stumpS": "Cortar el tocón",
   "noites.do.store": "Baúl",
   "noites.do.storeS": "Abrir el baúl del campamento",
   "noites.do.take": "Tomar",

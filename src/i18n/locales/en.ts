@@ -7372,6 +7372,7 @@ export default {
   "noites.do.relightS": "Light the fire (3 sticks and 1 fiber)",
   "noites.do.split": "Split",
   "noites.do.splitS": "Split the trunk into logs",
+  "noites.do.stumpS": "Cut the stump",
   "noites.do.store": "Chest",
   "noites.do.storeS": "Open the camp chest",
   "noites.do.take": "Take",

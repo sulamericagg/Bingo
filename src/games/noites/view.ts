@@ -240,6 +240,11 @@ export class View {
   private logSeen = new Map<number, { i: number; hp: number }>();
   private cutVer = -1;
   private warmIn = 5;
+  private stumpVer = -1;
+  private lastPrep = 0;
+  private stumpI = 0;
+  /** o que a pessoa mira com o machado na mão (árvore: ângulo e altura; tronco caído: metros do corte) */
+  aimAt: { k: 'tree' | 'log'; i: number; a: number; y: number; d: number } | null = null;
   loot: LootView;
   fp: FpView;
   /** câmera em 1ª pessoa (o próprio boneco some; o item aparece na mão) */
@@ -1097,7 +1102,8 @@ export class View {
 
     // foco (contorno pulsante no que dá para usar)
     const fr = this.focusRing;
-    fr.visible = !!focus && !focus.box;
+    // em 1ª pessoa a mira e o rótulo já dizem o alvo: sem anel no chão
+    fr.visible = !!focus && !focus.box && !this.firstPerson;
     const fb = focus?.box;
     if (fb) {
       _box.min.set(fb.x - fb.s[0] / 2, fb.y - fb.s[1] / 2, fb.z - fb.s[2] / 2);
@@ -1282,6 +1288,8 @@ export class View {
   private updFelled(dt: number): void {
     const s = this.sim;
     if (this.warmIn > 0 && --this.warmIn === 0) this.fell.warm(this.renderer, this.camera, this.scene);
+    // tocos padrão: um modelo por quadro, no começo
+    if (this.warmIn === 0 && this.stumpI < this.treeId.length && this.time > 1) for (let n = 0; n < 40 && this.stumpI < this.treeId.length; n++) if (this.fell.needStump(this.treeId[this.stumpI++])) break;
     // em pé, levando machadada
     if (this.cutVer !== s.verTrees) {
       this.cutVer = s.verTrees;
@@ -1293,13 +1301,30 @@ export class View {
         this.fell.cut(this.treeId[i], this.bitesOf(i), s.treeSide.get(i) ?? 0, Math.min(1, h / t.hp));
       }
       for (const id of [...this.fell.cutIds()])
-        if (!on.has(id)) {
+        if (!on.has(id) && !this.fell.isLooked(id)) {
           const i = this.treeId.indexOf(id);
           // caiu agora: quem tira é a queda, logo abaixo
           if (s.felled.some((f) => f.i === i && !this.logSeen.has(f.id))) continue;
           this.fell.uncut(id);
           this.wood.setVisible(id, !s.treeT[i]);
         }
+    }
+    // tocos levando machadada
+    if (this.stumpVer !== s.verTrees) {
+      this.stumpVer = s.verTrees;
+      for (const [i, q] of s.stumps) if (s.treeT[i]) this.fell.stumpCut(this.treeId[i], q.b.map(([a, y, d]) => ({ a, y: y + 0.15, d })), q.low);
+    }
+    // folga entre um golpe e outro: adianta o próximo
+    const P = this.aimAt;
+    if (P !== null && P.k === 'tree' && !s.treeT[P.i]) {
+      const t = s.w.trees[P.i];
+      const R = this.trunkAt(P.i, P.y).r;
+      this.fell.look(this.treeId[P.i], t.x + Math.sin(P.a) * R, s.w.height(t.x, t.z) + P.y, t.z + Math.cos(P.a) * R);
+    } else this.fell.look(-1);
+    if (P && this.time - this.lastPrep > 0.07) {
+      this.lastPrep = this.time;
+      if (P.k === 'tree') this.fell.prep(this.treeId[P.i], { a: P.a, y: P.y + 0.15, d: P.d });
+      else this.fell.prepLog(P.i, P.y, P.d);
     }
     const seen = new Set<number>();
     for (const f of s.felled) {
