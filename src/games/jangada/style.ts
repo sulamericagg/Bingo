@@ -44,6 +44,9 @@ const CSS = `
 .jg-ret.on:before,.jg-ret.on:after{background:#ffd34a}
 .jg-charge{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;display:none}
 .jg-hint{position:absolute;left:50%;top:calc(50% + 22px);transform:translateX(-50%);display:none;align-items:center;gap:5px;background:rgba(10,40,80,.6);border-radius:14px;padding:3px 10px 3px 5px;font:700 13px/1 inherit;white-space:nowrap}
+.jg-gains{position:absolute;left:50%;bottom:calc(50% + 26px);transform:translateX(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;pointer-events:none}
+.jg-gain{display:flex;align-items:center;gap:6px;background:rgba(20,70,50,.78);border:2px solid rgba(255,255,255,.75);border-radius:16px;padding:2px 12px 2px 5px;font:800 15px/1 inherit;white-space:nowrap;animation:jg-gain 2s ease-out forwards}
+@keyframes jg-gain{0%{transform:translateY(14px) scale(.6);opacity:0}12%{transform:translateY(0) scale(1.12);opacity:1}22%{transform:scale(1)}75%{opacity:1}100%{transform:translateY(-22px);opacity:0}}
 .jg-hint .hp{width:44px;height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
 .jg-hint .hp i{display:block;height:100%;background:#ff5c6a}
 /* barra de atalhos */

@@ -79,11 +79,13 @@ import { Hud, type HotItem, type MisView } from './hud';
 import { iconImage } from './icons';
 import { Castaway, HELP_SKINS, Helper, type HelpJob } from './helpers';
 import { Island, axeNode, isleProf, nodeLoot, profH, solidNode, underwaterNode, type INode } from './island';
-import { CELL, DECK, FLOOR_H, MAT, debrisGeo, iconTexture, initMats, linkGeo, pieceGeo, floorGeo, foundationGeo, stairsGeo, toolGeo } from './models';
+import { CELL, DECK, FLOOR_H, MAT, setGeoLod, iconTexture, initMats, linkGeo, pieceGeo, floorGeo, foundationGeo, stairsGeo, toolGeo } from './models';
 import type { JNet, NetEvent } from './net';
 import { SEABED_U, skyAt, type SkyCols, type Underwater } from './ocean';
 import { type Seabed } from './seabed';
 import { JgEnv } from './env';
+import { impostorInit, impostorLight } from './impostor';
+import { DEBRIS_VARS, DebrisModel, FloatStyle, debrisModel, debrisName, floatStyle, foamRingTex } from './debris';
 import { Waterline } from './waterline';
 import { FishSchools } from './fish';
 import { GrassField, natureQ, windTime, type GrassSource } from '../../3d/nature';
@@ -103,6 +105,37 @@ const USE_R = 3.2;
 const CURRENT = 0.9;
 const SAIL = 1.7;
 const TAU = Math.PI * 2;
+/** o que boia é desenhado maior que o real: precisa dar para reconhecer de longe numa tela de celular */
+const DEB_SCALE = 1.5;
+const _up = new THREE.Vector3(0, 1, 0);
+const _dn = new THREE.Vector3();
+const _dp = new THREE.Vector3();
+const _ds = new THREE.Vector3();
+const _dq = new THREE.Quaternion();
+const _dq2 = new THREE.Quaternion();
+const _de = new THREE.Euler();
+const _dm = new THREE.Matrix4();
+/** ícone e nome do que está boiando */
+function debLabel(n: ReturnType<typeof debrisName>): [string, string] {
+  switch (n) {
+    case 'plank':
+      return ['plank', t('jangada.deb.plank', 'Tábua')];
+    case 'bottle':
+      return ['bottle', t('jangada.deb.bottle', 'Garrafa')];
+    case 'jerry':
+      return ['jerry', t('jangada.deb.jerry', 'Galão')];
+    case 'barrel':
+      return ['barrel', t('jangada.deb.barrel', 'Barril')];
+    case 'crate':
+      return ['crate', t('jangada.deb.crate', 'Caixote')];
+    case 'leaf':
+      return ['leaf', t('jangada.deb.leaf', 'Folha de coqueiro')];
+    case 'coco':
+      return ['coco', itemName('coco')];
+    case 'rope':
+      return ['rope', itemName('rope')];
+  }
+}
 
 interface Debris {
   id: number;
@@ -116,6 +149,12 @@ interface Debris {
   ph: number;
   mesh: THREE.Mesh;
   hooked: boolean;
+  /** variação do modelo (sai do id: igual para todos) e jeito de boiar */
+  v: number;
+  fl: FloatStyle;
+  roll: number;
+  /** teste: fica parado aqui */
+  hold?: [number, number];
 }
 interface Remote {
   id: string;
@@ -147,6 +186,7 @@ type Aim =
   | { k: 'boss'; b: Boss; h: HitSphere }
   | { k: 'cast' }
   | { k: 'helper'; h: Helper }
+  | { k: 'deb'; d: Debris }
   | null;
 /** baú boiando: itens de quem desmaiou (kind 0) ou tesouro do chefe (kind 1) */
 interface DChest {
@@ -245,7 +285,12 @@ export class World {
   private biomeNear: BiomeDef | null = null;
   private wxT = 0;
   debris: Debris[] = [];
-  private debGeo = new Map<DK, THREE.BufferGeometry>();
+  private debGeo = new Map<string, DebrisModel>();
+  /** plástico transparente (garrafa), anéis de espuma (1 desenho para todos) e contorno do item na mira */
+  private debGlass = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: 0.5, shininess: 110, specular: new THREE.Color('#ffffff') });
+  private debFoam: THREE.InstancedMesh | null = null;
+  private debOut: THREE.Mesh | null = null;
+  private debOutU = { uC: { value: new THREE.Vector3() }, uW: { value: 0.03 } };
   private remotes = new Map<string, Remote>();
   private paper: PaperChar;
   private hand = new THREE.Group();
@@ -344,6 +389,8 @@ export class World {
     r.shadowMap.enabled = this.tier >= 3;
     o.root.appendChild(r.domElement);
     this.renderer = r;
+    setGeoLod(this.tier > 0 ? 1 : 0);
+    impostorInit(r);
     this.touch = document.createElement('div');
     this.touch.className = 'jg-touch';
     o.root.appendChild(this.touch);
@@ -731,7 +778,7 @@ export class World {
     const max = this.tier <= 0 ? 24 : 36;
     if (this.debT <= 0) {
       this.debT = 0.9 + Math.random() * 0.8 - Math.min(0.5, Math.hypot(...this.flow) * 0.15);
-      if (this.debris.length < max) this.spawnDebris();
+      if (this.debris.length < max && !this.debHold) this.spawnDebris();
     }
     const fl = Math.hypot(this.flow[0], this.flow[1]) || 1;
     const [cx, cz] = this.raft.center();
@@ -872,14 +919,22 @@ export class World {
     if (this.net) this.net.send({ t: 'dAdd', l: [[d.id, DEBRIS.indexOf(k), r1(d.x), r1(d.z), r2(d.vx), r2(d.vz)]] });
   }
   private addDebris(id: number, k: DK, x: number, z: number, vx: number, vz: number): Debris {
-    let g = this.debGeo.get(k);
+    const v = Math.abs(id | 0) % DEBRIS_VARS[k];
+    const key = k + v;
+    let g = this.debGeo.get(key);
     if (!g) {
-      g = debrisGeo(k);
-      this.debGeo.set(k, g);
+      g = debrisModel(k, v, this.tier > 0 ? 1 : 0);
+      g.geo.computeBoundingBox();
+      this.debGeo.set(key, g);
     }
-    const mesh = new THREE.Mesh(g, MAT.vc);
+    const mesh = new THREE.Mesh(g.geo, MAT.vc);
+    if (g.glass) {
+      const gl = new THREE.Mesh(g.glass, this.debGlass);
+      gl.renderOrder = 7;
+      mesh.add(gl);
+    }
     this.scene.add(mesh);
-    const d: Debris = { id, k, x, z, vx, vz, r: Math.random() * TAU, rv: (Math.random() - 0.5) * 0.4, ph: Math.random() * TAU, mesh, hooked: false };
+    const d: Debris = { id, k, x, z, vx, vz, r: Math.random() * TAU, rv: (Math.random() - 0.5) * 0.4, ph: Math.random() * TAU, mesh, hooked: false, v, fl: floatStyle(k, v), roll: Math.random() * TAU };
     this.debris.push(d);
     return d;
   }
@@ -895,13 +950,138 @@ export class World {
     if (broadcast && this.net) this.net.send({ t: 'dDel', ids });
   }
   private updateDebrisView(dt: number): void {
+    // anel de espuma em volta de cada item (1 desenho para todos)
+    if (!this.debFoam) {
+      const fm = new THREE.MeshBasicMaterial({ map: foamRingTex(), transparent: true, depthWrite: false, opacity: 0.62 });
+      this.debFoam = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), fm, 48);
+      this.debFoam.frustumCulled = false;
+      this.debFoam.renderOrder = 6;
+      this.scene.add(this.debFoam);
+    }
+    const night = this.env.gfx.sky.light.night ?? 0;
+    (this.debFoam.material as THREE.MeshBasicMaterial).color.setScalar(1 - 0.72 * night);
+    const s = this.debS;
+    const t = this.time;
+    let nf = 0;
     for (const d of this.debris) {
+      const f = d.fl;
+      if (d.hold) {
+        d.x = d.hold[0];
+        d.z = d.hold[1];
+      }
       d.r += d.rv * dt;
-      const y = this.waterAt(d.x, d.z);
-      d.mesh.position.set(d.x, y + (d.k === 'barrel' ? -0.05 : 0.02) + Math.sin(this.time * 1.7 + d.ph) * 0.02, d.z);
-      d.mesh.rotation.set(Math.sin(this.time * 1.1 + d.ph) * 0.12, d.r, Math.cos(this.time * 0.9 + d.ph) * 0.1);
+      // altura e inclinação da onda como ESTA tela desenha (o item é enfeite: a posição x,z é que vale no online)
+      this.env.water.sampleAt(d.x, d.z, s, true);
+      // cada um boia do seu jeito: a garrafa quica, o barril deita e rola, a tábua e a folha copiam a onda
+      const bob = f.rate > 2.5 ? Math.abs(Math.sin(t * f.rate * 0.5 + d.ph)) * f.bob * 2 - f.bob : Math.sin(t * f.rate + d.ph) * f.bob;
+      // de longe (48–60 m) encolhe e some: nada de pontinho escuro piscando na linha do mar
+      const far = Math.hypot(d.x - this.cam.position.x, d.z - this.cam.position.z);
+      const vis = Math.max(0, Math.min(1, (60 - far) / 12));
+      d.mesh.visible = vis > 0.02;
+      d.mesh.scale.setScalar(DEB_SCALE * (0.4 + 0.6 * vis));
+      d.mesh.position.set(d.x, s.y - f.sink * DEB_SCALE + bob, d.z);
+      _dn.set(s.nx * f.tilt, 1, s.nz * f.tilt).normalize();
+      _dq.setFromUnitVectors(_up, _dn);
+      if (f.roll) d.roll += f.roll * dt * (0.55 + 0.45 * Math.sin(t * 0.37 + d.ph));
+      _de.set(f.roll ? d.roll : Math.sin(t * f.rate * 0.6 + d.ph) * f.rock, d.r, Math.cos(t * f.rate * 0.47 + d.ph) * f.rock, 'YXZ');
+      d.mesh.quaternion.setFromEuler(_de).premultiply(_dq);
+      if (nf < 48 && !d.hooked && vis > 0.3) {
+        _dp.set(d.x, s.y + 0.035, d.z);
+        const sc = f.foam * DEB_SCALE * 0.9 * vis * (1 + 0.07 * Math.sin(t * 1.3 + d.ph));
+        _ds.set(sc, 1, sc);
+        _dq2.setFromAxisAngle(_up, d.ph + t * 0.05).premultiply(_dq.setFromUnitVectors(_up, _dn.set(s.nx, s.ny, s.nz)));
+        this.debFoam.setMatrixAt(nf++, _dm.compose(_dp, _dq2, _ds));
+      }
+    }
+    this.debFoam.count = nf;
+    this.debFoam.instanceMatrix.needsUpdate = true;
+    // contorno do item na mira
+    const a = this.debAimT >= 0 ? (this.debris[this.debAimT] ?? null) : this.aim?.k === 'deb' ? this.aim.d : null;
+    if (a && !this.debOut) {
+      const om = new THREE.MeshBasicMaterial({ color: '#ffe680', side: THREE.BackSide, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 });
+      om.onBeforeCompile = (sh) => {
+        sh.uniforms.uC = this.debOutU.uC;
+        sh.uniforms.uW = this.debOutU.uW;
+        sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform vec3 uC; uniform float uW;\nvoid main() {').replace('#include <begin_vertex>', 'vec3 dd = position - uC; vec3 transformed = position + dd / (abs(dd) + 0.04) * uW;');
+      };
+      this.debOut = new THREE.Mesh(a.mesh.geometry, om);
+      this.debOut.matrixAutoUpdate = false;
+      this.debOut.frustumCulled = false;
+      this.scene.add(this.debOut);
+    }
+    if (this.debOut) {
+      this.debOut.visible = !!a;
+      if (a) {
+        this.debOut.geometry = a.mesh.geometry;
+        a.mesh.geometry.boundingBox!.getCenter(this.debOutU.uC.value);
+        this.debOutU.uW.value = Math.min(0.2, 0.02 + a.mesh.position.distanceTo(this.cam.position) * 0.007) / DEB_SCALE;
+        a.mesh.updateMatrixWorld();
+        this.debOut.matrix.copy(a.mesh.matrixWorld);
+        this.debOut.matrixWorld.copy(a.mesh.matrixWorld);
+      }
     }
   }
+  /** ajuste da claridade dos cartazes (medido contra as árvores 3D) */
+  debCardK = 0.4;
+  private debHold = false;
+  private debAimT = -1;
+  private hullVer = -1;
+  private hullRects: number[][] = [];
+  /** cobre o piso com até 4 retângulos (do maior para o menor); a borda que dá para o mar recua 0,4 m (o filete de espuma fica colado nela) */
+  private raftRects(): number[][] {
+    const cells = new Set<string>();
+    let x0 = 1e9;
+    let z0 = 1e9;
+    let x1 = -1e9;
+    let z1 = -1e9;
+    for (const p of this.raft.pieces)
+      if (p.k === 'found') {
+        cells.add(p.x + ',' + p.z);
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        z0 = Math.min(z0, p.z);
+        z1 = Math.max(z1, p.z);
+      }
+    const out: number[][] = [];
+    const has = (x: number, z: number) => cells.has(x + ',' + z);
+    const all = new Set(cells);
+    for (let n = 0; n < 4 && cells.size; n++) {
+      let best: number[] | null = null;
+      let ba = 0;
+      for (let ax = x0; ax <= x1; ax++)
+        for (let az = z0; az <= z1; az++) {
+          if (!has(ax, az)) continue;
+          let maxX = x1;
+          for (let bz = az; bz <= z1; bz++) {
+            let bx = ax;
+            while (bx <= maxX && has(bx, bz)) bx++;
+            maxX = bx - 1;
+            if (maxX < ax) break;
+            const area = (maxX - ax + 1) * (bz - az + 1);
+            if (area > ba) {
+              ba = area;
+              best = [ax, az, maxX, bz];
+            }
+          }
+        }
+      if (!best || (n > 0 && ba < 2)) break;
+      for (let x = best[0]; x <= best[2]; x++) for (let z = best[1]; z <= best[3]; z++) cells.delete(x + ',' + z);
+      // lado todo vizinho de piso → sem recuo (emenda); senão recua
+      const side = (xa: number, za: number, xb: number, zb: number) => {
+        let t = 0;
+        let f = 0;
+        for (let x = xa; x <= xb; x++)
+          for (let z = za; z <= zb; z++) {
+            t++;
+            if (all.has(x + ',' + z)) f++;
+          }
+        return f === t ? -0.02 : 0.4;
+      };
+      out.push([(best[0] - 0.5) * CELL, (best[1] - 0.5) * CELL, (best[2] + 0.5) * CELL, (best[3] + 0.5) * CELL, side(best[0] - 1, best[1], best[0] - 1, best[3]), side(best[2] + 1, best[1], best[2] + 1, best[3]), side(best[0], best[1] - 1, best[2], best[1] - 1), side(best[0], best[3] + 1, best[2], best[3] + 1)]);
+    }
+    return out;
+  }
+  private debS = { y: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0, foam: 0 };
 
   /* ------------------------------ ilhas ------------------------------ */
   /* ============================== v2: mapa, ilhas, barcos, chefes ============================== */
@@ -990,7 +1170,7 @@ export class World {
         else if (loaded && d > 300) this.dropIsle(s.id);
         // detalhe (árvores, baús, donos) só perto: longe fica só o chão
         const il = this.isles.get(s.id);
-        if (il) il.detail(Math.hypot((this.photo ? this.photo[0] : this.me.x) - s.x, (this.photo ? this.photo[2] : this.me.z) - s.z) < s.r + (this.tier >= 2 ? 150 : 110));
+        if (il) il.detail(Math.hypot((this.photo ? this.photo[0] : this.me.x) - s.x, (this.photo ? this.photo[2] : this.me.z) - s.z) < s.r + (this.tier >= 2 ? 85 : this.tier === 1 ? 65 : 50));
         // descobriu (chegou perto)
         const dm = Math.hypot(this.me.x - s.x, this.me.z - s.z);
         if (dm < 175 && !this.isleSt[s.id]?.k) this.discover(s);
@@ -1994,10 +2174,10 @@ export class World {
   /** piso livre mais perto de (x, z) (mundo) */
   /* ---- caminho dos Ajudantes: pelos pisos, contornando parede e móvel ---- */
   private sharkHold: number[] | null = null;
+  private photoSea = false;
   private wl!: Waterline;
   private wlCol = new THREE.Color();
   private uwFogC = new THREE.Color();
-  private waterFn = (x: number, z: number) => this.waterAt(x, z);
   private navC = { ver: -1, boxes: [] as { x0: number; z0: number; x1: number; z1: number }[] };
   private helpNav(): { ver: number; route: (x: number, z: number, tx: number, tz: number) => [number, number][] } {
     if (this.navC.ver !== this.raft.ver) {
@@ -3080,6 +3260,21 @@ export class World {
       const dist = to.length();
       if (dist < 3.6 && to.normalize().dot(d) > 0.55) this.aim = { k: 'dchest', c };
     }
+    // o que vem boiando: dá para saber o que é antes de jogar o gancho (a mira é mais larga de longe)
+    if (!this.aim) {
+      let bd = 26;
+      for (const q of this.debris) {
+        if (q.hooked) continue;
+        const to = _dp.set(q.x - o.x, q.mesh.position.y + 0.1 - o.y, q.z - o.z);
+        const along = to.dot(d);
+        if (along < 0.4 || along > bd) continue;
+        const perp = Math.sqrt(Math.max(0, to.lengthSq() - along * along));
+        if (perp < 0.5 + along * 0.045) {
+          bd = along;
+          this.aim = { k: 'deb', d: q };
+        }
+      }
+    }
     // bichos (lança/machado/lanterna)
     for (const s of [this.shark, ...this.sharks2]) {
       if (!s.active) continue;
@@ -3483,7 +3678,8 @@ export class World {
     for (const id of keys) {
       if (id === 'shell') this.coins(2 * (b[id] ?? 0));
       if (popSound && keys.length <= 4) setTimeout(() => this.au.pop(['wood', 'plastic', 'leaf', 'scrap', 'rope'].indexOf(id) + 1), delayIdx * 110);
-      if (keys.length <= 4) notify(`+${b[id]} ${itemName(id)}`, { icon: 'gift', ms: 1400, key: 'jg+' + id });
+      // o que ganhou: ícone do item e quantidade, subindo perto da mira
+      if (keys.length <= 4) this.hud.gain(id, `+${b[id]} ${itemName(id)}`, delayIdx * 110 + keys.indexOf(id) * 140);
     }
     // muitas coisas de uma vez (baú): um aviso só
     if (keys.length > 4) {
@@ -4618,7 +4814,11 @@ export class World {
     this.bossCamera();
     if (this.photo) {
       // modo foto (testes): câmera livre
-      const [x, y, z, lx, ly, lz] = this.photo;
+      const [x, y0, z, lx, ly0, lz] = this.photo;
+      // (testes) `photoSea`: a altura passa a ser medida a partir do mar naquele ponto, quadro a quadro
+      const sea = this.photoSea ? this.waterAt(x, z) : 0;
+      const y = y0 + sea;
+      const ly = ly0 + sea;
       this.cam.position.set(x, y, z);
       this.cam.lookAt(lx, ly, lz);
       this.cam.updateMatrixWorld();
@@ -4634,13 +4834,19 @@ export class World {
     const dark = 1 - this.caveK * 0.95;
     // céu, luzes e névoa: módulo gráfico comum (hora e clima do jogo); a caverna só escurece por cima
     this.env.frame(dt, this.tod, this.storm, flash);
+    {
+      // cartazes das árvores de longe acompanham a claridade do dia
+      const L = this.env.gfx.sky.light;
+      const k = Math.min(1.15, 0.16 + (L.hemiIntensity + L.sunIntensity * 0.7) * this.debCardK);
+      impostorLight(k, k, k * (1 + 0.08 * (L.night ?? 0)));
+    }
     this.hemi.intensity *= dark;
     this.sun.intensity *= 1 - this.caveK * 0.99;
     const ld = c.night > 0.5 ? c.moon : c.dir;
     const wCam = this.waterAt(this.cam.position.x, this.cam.position.z);
     // linha d'água na câmera: só vira "debaixo d'água" (névoa azul, sem céu) quando a lente está INTEIRA mergulhada;
     // no meio do caminho o quadro é o de fora e a parte de baixo da tela ganha a cor/distorção de dentro (waterline.ts)
-    this.wl.measure(this.cam, this.waterFn, dt);
+    this.wl.measure(this.cam, this.env.surfaceAt, dt);
     const under = this.wl.full;
     const fog = this.scene.fog as THREE.FogExp2;
     const uwFog = this.env.underColor(this.uwFogC);
@@ -4672,12 +4878,13 @@ export class World {
     if (this.cast) wake.push([this.cast.x, this.cast.z, 1.3, 0.4]);
     for (const bs of this.bosses) if (bs.fighting && bs.kind === 'mega' && bs.y > this.waterAt(bs.x, bs.z) - 2) wake.push([bs.x, bs.z, 4, 0.9]);
     // restos boiando mais perto da câmera ocupam as vagas que sobrarem
-    if (wake.length < 8) {
-      const cx = this.cam.position.x;
-      const cz = this.cam.position.z;
-      const near = this.debris.filter((q) => !q.hooked && Math.hypot(q.x - cx, q.z - cz) < 26).sort((p, q) => Math.hypot(p.x - cx, p.z - cz) - Math.hypot(q.x - cx, q.z - cz));
-      for (const q of near.slice(0, 8 - wake.length)) wake.push([q.x, q.z, 0.8, 0.4]);
+    // jangada assentada na água: o piso em retângulos vira máscara de casco (refaz só quando a jangada muda)
+    if (this.hullVer !== this.raft.ver) {
+      this.hullVer = this.raft.ver;
+      this.hullRects = this.raftRects();
     }
+    if (this.hullRects.length) wake[0][3] = 0.1;
+    this.env.raftHull(this.raftG.matrixWorld, this.hullRects);
     this.env.setFoam(wake);
     // o fundo aberto (1 desenho, malha pequena) fica sempre: perto da câmera a água é um pouco transparente e, sem ele,
     // a encosta da ilha aparecia como um disco escuro solto ("sombra" da ilha, que parecia voar)
@@ -4687,7 +4894,7 @@ export class World {
     SEABED_U.uCSun.value = (c.night > 0.5 ? 0.15 : c.sunI * 0.7) * (1 - this.storm * 0.6);
     SEABED_U.uCDeep.value.copy(uwFog);
     this.env.skyVisible = !under;
-    this.uw.update(this.cam, under, this.time, dt, ld, (c.night > 0.5 ? 0.2 : c.sunI * (0.6 + this.landK * 0.35)) * (1 - this.storm * 0.6), wCam);
+    this.uw.update(this.cam, under, this.time, dt, ld, (c.night > 0.5 ? 0.2 : c.sunI * (0.6 + this.landK * 0.35)) * (1 - this.storm * 0.6), wCam, this.env.surfaceAt);
     const fi = this.isleAt(this.cam.position.x, this.cam.position.z);
     this.schools.update(this.cam, under, this.time, dt, wCam, Math.max(-16, fi ? fi.heightAt(this.cam.position.x, this.cam.position.z) : -16));
     windTime.value = this.time;
@@ -4888,6 +5095,7 @@ export class World {
     const u = this.useWhat();
     this.hud.setUse(u ? u[0] : null, u ? u[1] : '');
     // dica na mira
+    if (this.debAimT >= 0 && this.debris[this.debAimT]) this.aim = { k: 'deb', d: this.debris[this.debAimT] };
     const a = this.aim;
     if (a?.k === 'piece' && a.p.k !== 'found') {
       const def = PIECE[a.p.k];
@@ -4908,6 +5116,7 @@ export class World {
       else this.hud.setHint(n.k === 'palm' ? 'leaf' : n.k === 'tree' ? (n.tk === 'jungle' || n.tk === 'mangrove' ? 'hardwood' : 'wood') : n.k === 'rock' ? 'stone' : n.k === 'ore' ? (a.i.def.ore ?? 'stone') : n.k === 'bush' ? a.i.def.fruit : n.k, '');
     } else if (a?.k === 'shark') this.hud.setHint('shark', a.s.variant ? t('jangada.shark2', 'Tubarão-tigre') : t('jangada.shark', 'Mordelão'), a.s.st === 'dead' ? 0 : Math.max(0.02, a.s.hp / a.s.maxHp));
     else if (a?.k === 'boat') this.hud.setHint(a.b.def.icon, a.b.def.n(), a.b.hp / a.b.maxHp);
+    else if (a?.k === 'deb') this.hud.setHint(...debLabel(debrisName(a.d.k, a.d.v)));
     else if (a?.k === 'cast') this.hud.setHint('helper', t('jangada.castaway', 'Náufrago: resgate para ganhar um ajudante'));
     else if (a?.k === 'helper') this.hud.setHint('helper', t('jangada.helper', 'Ajudante') + ' · ' + ({ idle: t('jangada.hj.idle', 'descansando'), walk: t('jangada.hj.walk', 'indo trabalhar'), bonk: t('jangada.hj.bonk', 'espantando o Mordelão'), fix: t('jangada.hj.fix', 'consertando'), fish: t('jangada.hj.fish', 'pescando'), stock: t('jangada.hj.stock', 'guardando no baú') } as Record<HelpJob, string>)[a.h.job]);
     else if (a?.k === 'dchest') this.hud.setHint('beacon', a.c.kind ? t('jangada.treasure', 'Tesouro do chefe') : t('jangada.rescue', 'Baú de resgate'));
@@ -5268,6 +5477,22 @@ export class World {
         this.stormT = 120;
       },
       // (testes) segura o Mordelão numa pose: [x, y, z, yaw, estado, mordida 0–1, rede]
+      photoSea: (on: boolean) => (this.photoSea = on),
+      /** teste: troca o que está boiando por uma fileira (tipo, variação) parada em (x, z); `aimAt` = índice para simular a mira */
+      debShow: (list: [number, number, number, number][]) => {
+        for (const q of [...this.debris]) this.scene.remove(q.mesh);
+        this.debris = [];
+        for (const [ki, v, x, z] of list) {
+          const k = DEBRIS[ki];
+          const q = this.addDebris(DEBRIS_VARS[k] * 1000 + v, k, x, z, 0, 0);
+          q.rv = 0;
+          q.r = 0.5;
+          q.hold = [x, z];
+        }
+        this.debHold = true;
+      },
+      debAim: (i: number) => (this.debAimT = i),
+      cardK: (k: number) => (this.debCardK = k),
       sharkPose: (p: number[] | null) => {
         this.sharkHold = p;
       },
