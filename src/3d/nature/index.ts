@@ -11,7 +11,7 @@ export { PlantMesh } from './plant';
 export { natureBanana, natureBerryBush, natureBoulder, natureBush, natureFern, natureFlowers, natureLog, natureRock, natureTuft, natureVine } from './deco';
 export { GrassField, type GrassQ, type GrassSource } from './grass';
 export { groundDetail, groundDetailTexture, natureAnisotropy, SkyDome, BlobShadows } from './ground';
-export { natureWind, natureMat, windTime, windDir, naturePush, setNaturePush, type WindOpts } from './wind';
+export { natureWind, natureMat, windTime, windDir, naturePush, setNaturePush, setNatureSoil, natureSoil, natureMoss, type WindOpts } from './wind';
 export { natureQ, type NatureQ } from './quality';
 export { Mesher, blob, canopy, trunk, branch } from './mesher';
 export { fbm2, vnoise2, vnoise3, hash2, hash3, rng } from './noise';

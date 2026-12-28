@@ -21,7 +21,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { woodTex } from '../../../../3d/common/pbr';
-import { natureFern, natureMat, natureRock, natureTexture, natureTree, natureTuft } from '../../../../3d/nature';
+import { natureFern, natureMat, natureBoulder, setNatureSoil, natureTexture, natureTree, natureTuft } from '../../../../3d/nature';
 import type { MapBuild, MapDef } from '../types';
 import { creature, silhouette } from '../nightkit/bloops';
 import { all, animate, flicker, hide, moveBy, rotBy, scaleBy, show, swap, texSwap, tint, type H } from '../nightkit/fx';
@@ -857,8 +857,8 @@ function forest(k: MapKit, tier: Tier): void {
   }
   if (tier === 0) return;
   // vegetação rasteira
-  const deco = (geo: THREE.BufferGeometry, n: number, sc: number, cols: string[]) => {
-    const dm = k.baker.adopt(natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true }));
+  const deco = (geo: THREE.BufferGeometry, n: number, sc: number, cols: string[], rock = false) => {
+    const dm = k.baker.adopt(natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true, rock }));
     const xs: { x: number; z: number; s: number; r: number; c: string }[] = [];
     let guard = 0;
     while (xs.length < n && guard++ < 3000) {
@@ -882,7 +882,9 @@ function forest(k: MapKit, tier: Tier): void {
   };
   deco(natureFern(9), tier >= 2 ? 90 : 50, 0.9, ['#3a6a3a', '#4a7a40']);
   deco(natureTuft('#3a6030', '#8aa850', 9, 0.6), tier >= 2 ? 140 : 70, 0.9, ['#ffffff']);
-  deco(natureRock(2), 10, 0.45, ['#5a5a56', '#4a4a46']);
+  setNatureSoil('#2e2a1c', 0.85, '#3f5426');
+  deco(natureBoulder(2, { lod: tier <= 1 ? 1 : 0 }), 7, 0.55, ['#7a766c', '#66625a'], true);
+  deco(natureBoulder(7, { lod: tier <= 1 ? 1 : 0 }), 7, 0.4, ['#6e6a62'], true);
 }
 
 function sky(k: MapKit): void {

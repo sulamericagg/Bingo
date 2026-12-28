@@ -383,6 +383,7 @@ export class View {
     const W = sim.w;
     const tsp = [0, 1, 2, 3].map((k) => this.wood.species(treeSpec(k as TK), tier >= 2 ? 2 : 1));
     this.treeId = W.trees.map((t) => this.wood.plant(tsp[t.k], t.x, W.height(t.x, t.z) - 0.15, t.z, { s: t.s, rot: t.rot, lean: 0 }));
+    this.wood.ready(); // cartazes prontos antes do primeiro quadro
     this.stumps = new THREE.InstancedMesh(stumpGeo(), vcMat(), W.trees.length);
     this.stumps.count = 0;
     this.stumps.frustumCulled = false;
@@ -573,6 +574,7 @@ export class View {
     this.renderer.setPixelRatio(this.q.pr);
     this.parts.budget = this.embers.budget = this.q.particles;
     const nq = natureQ(tier);
+    this.wood.setTier(tier);
     this.grass.setQuality(nq.grass);
     this.blobs.opacity = nq.blobAlpha;
     this.lastBuild.x = 1e9;
