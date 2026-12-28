@@ -12,7 +12,9 @@ import { audio } from '../../core/audio';
 import { tap, success } from '../../core/haptics';
 import { QualityGovernor, detectInitialTier, loadMode } from '../../core/quality';
 import { save as globalSave } from '../../core/storage';
+import { hubBack } from '../../hub/hub';
 import { reportRun, type MiniGameHandle } from '../../hub/registry';
+import { ajudantesCount } from '../../ui/ajudantes';
 import { displayName } from '../../services/leaderboard';
 import { sfx } from '../../3d/common/sfx';
 import { play as playSound } from '../../audio/sound';
@@ -46,6 +48,8 @@ export interface LaunchOpts {
   seed?: number;
   /** pula dossiê e abertura (testes) */
   quick?: boolean;
+  /** começa no ar, com o comandante já desmaiado (testes) */
+  air?: boolean;
   /** força o tutorial guiado */
   tutorial?: boolean;
 }
@@ -87,7 +91,8 @@ export class VooGame implements MiniGameHandle, HudHost {
   private cutEls: HTMLElement[] = [];
   private flightKind: FlightKind = 'normal';
   private role = 0;
-  private bots = 3;
+  /** ajudantes neste voo (0 = desligado, o padrão): escolha do jogador em src/ui/ajudantes */
+  private bots = 0;
   private flightNo = '';
   private route: [string, string] = ['', ''];
   private weather = 0;
@@ -105,7 +110,7 @@ export class VooGame implements MiniGameHandle, HudHost {
     root.appendChild(this.wrap);
     this.sv = loadSave();
     this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, onChange: (tier) => this.view && 'setTier' in this.view && (this.view as View3D).setTier(tier), onResScale: (k) => this.view && 'setResScale' in this.view && (this.view as View3D).setResScale(k) });
-    this.bots = opts.bots ?? this.sv.bots;
+    this.bots = opts.bots ?? ajudantesCount('voo', 3);
     this.role = opts.role ?? this.sv.role ?? 0;
     if (location.search.includes('debug')) (window as unknown as { __voo: VooGame }).__voo = this;
   }
@@ -159,7 +164,7 @@ export class VooGame implements MiniGameHandle, HudHost {
       if (this.destroyed) return;
       if (pick.kind === 'exit') return this.finish();
       this.role = sv.role;
-      this.bots = sv.bots;
+      this.bots = ajudantesCount('voo', 3);
       if (pick.kind === 'friends') return void this.friends(pick.mode);
       this.flightKind = pick.flight;
       void this.brief(pick.mode);
@@ -319,6 +324,7 @@ export class VooGame implements MiniGameHandle, HudHost {
 
   /** voo online interrompido (anfitrião saiu ou caiu a conexão) */
   private netEnded(msg: string): void {
+    this.ended = true;
     this.paused = true;
     audio.engineStop();
     const d = document.createElement('div');
@@ -381,10 +387,12 @@ export class VooGame implements MiniGameHandle, HudHost {
       mode: this.flightKind,
       crew: crew.map((c, i) => ({ name: c.name, skin: c.me ? globalSave.skin : c.skin ?? skins[i % skins.length], bot: c.bot, local: c.me })),
       maxBags: [3, 5, 8, 12][tier],
+      // os dois primeiros voos são sempre tranquilos
+      diff: sv.flights < 2 && !this.net.online ? 0 : sv.diff,
+      takeoff: !this.opts.air,
     });
     // os papéis certos (crewLines já está em ordem de papel)
     this.sim.players.forEach((p, i) => (p.role = crew[i].role as 0));
-    if (this.weather === 1) this.sim.warnTurb(9);
     if (this.weather === 2) this.sim.wind *= 1.6;
     if (mode === '3d' && webglOk()) {
       try {
@@ -411,23 +419,20 @@ export class VooGame implements MiniGameHandle, HudHost {
     const ro = () => this.view?.resize();
     window.addEventListener('resize', ro);
     this.offs.push(() => window.removeEventListener('resize', ro));
-    this.setBack(() => this.onExit());
+    // voltar durante o voo: o "Sair do jogo?" do hub (um caminho só; o jogo fica pausado enquanto pergunta).
+    // Antes havia uma pergunta própria que comia o voltar, e o X ficava coberto por ela: preso no jogo.
+    this.popBack?.();
+    this.popBack = null;
     // primeiro voo: tutorial guiado (um objetivo por vez + seta)
     if (((!sv.tutDone && this.flightKind === 'normal') || this.opts.tutorial) && !this.net.online) {
       this.tut = 0;
       this.tutT = 0;
       this.sim.paused = true;
-      const me = this.sim.players[this.sim.me];
-      me.x = 0.1;
-      me.z = -1.7;
     }
     sv.flights++;
     writeSave(sv);
-    if (!this.opts.quick && !this.net.online) this.startCutscene();
-    else {
-      this.cut = -1;
-      if (this.net.online) this.hud?.showBanner(t('voo.go.title', 'Alguém no manche!'), t('voo.go.sub', 'Siga a seta rosa até a pista'), 3);
-    }
+    this.cut = -1;
+    if (this.sim.phase === 'takeoff' && !this.opts.quick) this.startCutscene('takeoff');
     this.startT = performance.now();
     this.last = performance.now();
     audio.engineStart();
@@ -450,7 +455,14 @@ export class VooGame implements MiniGameHandle, HudHost {
       sfx.swish();
     };
     const P = SPOTS.pilot;
-    if (s.phase !== 'cruise' && this.tut < 7) this.tut = 7; // passou do cruzeiro: encerra o tutorial
+    // voo tranquilo: o comandante pilota; o treino das emergências só começa quando ele desmaia
+    if (s.calm) {
+      this.tutT = 0;
+      hud.tutTarget = null;
+      hud.tutText = '';
+      return;
+    }
+    if (s.phase === 'final' && this.tut < 7) this.tut = 7; // já está chegando: encerra o tutorial
     switch (this.tut) {
       case 0:
         hud.tutText = t('voo.tut.sit', 'Sente no manche: vá até a cadeira da esquerda e toque em Pilotar');
@@ -460,7 +472,7 @@ export class VooGame implements MiniGameHandle, HudHost {
       case 1:
         hud.tutText = this.is3d ? t('voo.tut.fly', 'Arraste no lado esquerdo para mexer o manche. Siga a seta rosa!') : t('voo.tut.fly2d', 'Arraste no lado esquerdo para mexer o manche. Siga a seta rosa!');
         hud.tutTarget = null;
-        if (this.tutT > 7) {
+        if (this.tutT > 14) {
           const e = s.startEmer('fire', 'oven');
           if (e) (e.sev = 0.4), (this.tutFire = e.id);
           next();
@@ -514,55 +526,87 @@ export class VooGame implements MiniGameHandle, HudHost {
     hud.tutPoint = k < 0 || k >= 7 ? '' : k === 1 ? 'stick' : k === 2 ? 'stand' : k === 6 ? 'mate' : s.lastCtx.kind ? 'act' : '';
   }
 
-  private startCutscene(): void {
+  /** cenas dentro do voo: 'takeoff' (câmeras externas na decolagem de verdade) e 'faint' (o comandante desmaia) */
+  private cutKind: 'takeoff' | 'faint' = 'takeoff';
+  private startCutscene(kind: 'takeoff' | 'faint'): void {
+    this.endCutscene(true);
+    if (!this.is3d && kind === 'takeoff') return; // 2D: a decolagem já aparece de cima
+    this.cutKind = kind;
     this.cut = 0;
+    this.hud!.closeAll();
     this.hud!.hidden = true;
     const skip = document.createElement('button');
     skip.className = 'voo-btn ghost voo-skip';
     skip.innerHTML = vIcon('throw', 22) + esc(t('voo.d.skip', 'Pular'));
     skip.onclick = () => this.endCutscene();
-    const l1 = document.createElement('div');
-    l1.className = 'voo-letter';
-    l1.style.top = '0';
-    const l2 = document.createElement('div');
-    l2.className = 'voo-letter';
-    l2.style.bottom = '0';
+    const bar = (side: 'top' | 'bottom') => {
+      const d = document.createElement('div');
+      d.className = 'voo-letter';
+      d.style[side] = '0';
+      return d;
+    };
     const fade = document.createElement('div');
     fade.className = 'voo-fade';
-    this.wrap.append(skip, l1, l2, fade);
-    this.cutEls = [skip, l1, l2, fade];
-    if (!this.is3d) this.cut = 8.6; // 2D: só o cartão de título
+    this.cutEls = [skip, bar('top'), bar('bottom'), fade];
+    this.wrap.append(...this.cutEls);
+    if (this.is3d) (this.view as View3D).startShot(kind);
+    if (kind === 'takeoff') {
+      const p = document.createElement('div');
+      p.className = 'voo-lower';
+      p.innerHTML = `${vIcon('plane', 34)}<div><b>${esc(this.flightNo || 'BL-101')}</b><small>${esc(this.route[0] && this.route[1] ? `${this.route[0]} → ${this.route[1]}` : t('voo.p.takeoff', 'Decolagem'))}</small></div>`;
+      this.wrap.appendChild(p);
+      this.cutEls.push(p);
+      playSound('siren'); // no pacote do Voo é o ding-dong da cabine
+    }
   }
-  private endCutscene(): void {
+  private endCutscene(silent = false): void {
     if (this.cut < 0) return;
     this.cut = -1;
     for (const e of this.cutEls) e.remove();
     this.cutEls = [];
-    if (this.view && 'cut' in this.view) this.view.cut = -1;
+    if (this.is3d) (this.view as View3D).endShot();
     if (this.hud) this.hud.hidden = false;
-    this.hud?.showBanner(t('voo.go.title', 'Alguém no manche!'), t('voo.go.sub', 'Siga a seta rosa até a pista'), 3);
-    this.last = performance.now();
+    if (silent) return;
+    if (this.cutKind === 'takeoff') this.hud?.showBanner(t('voo.calm.title', 'Voo tranquilo'), t('voo.calm.sub', 'O comandante pilota. Passeie e sirva os lanches!'), 3);
+    else this.hud?.showBanner(t('voo.go.title', 'Alguém no manche!'), t('voo.go.sub', 'Siga a seta rosa até a pista'), 3);
   }
+  /** só a câmera e os letreiros: a simulação continua rodando por baixo */
   private stepCutscene(dt: number): void {
     const prev = this.cut;
     this.cut += dt;
-    const v = this.view as View3D;
-    if (this.is3d) v.cut = this.cut;
-    const fade = this.cutEls[3];
     const k = this.cut;
-    if (fade) fade.classList.toggle('on', (k > 5.75 && k < 6.05) || k > 11.2);
-    if (prev < 8.4 && k >= 8.4) {
+    const s = this.sim;
+    if (this.cutKind === 'takeoff') {
+      if (k > 34 || (s.phase === 'climb' && s.f.alt > 150) || !s.calm) this.endCutscene();
+      return;
+    }
+    if (prev < 2.4 && k >= 2.4) {
       sfx.boing();
       audio.siren(1.6);
     }
-    if (prev < 6.0 && k >= 6.0) sfx.whoosh();
-    if (prev < 8.9 && k >= 8.9) {
+    if (prev < 2.9 && k >= 2.9) {
       const tc = titleCard(this.wrap);
       this.cutEls.push(tc);
       sfx.crash();
       tap('heavy');
+      speak(t('voo.titleSub', 'O comandante desmaiou. Agora é com vocês!'), { urgent: true });
     }
-    if (k > 11.5) this.endCutscene();
+    this.cutEls[3]?.classList.toggle('on', k > 5.4);
+    if (k > 5.7) this.endCutscene();
+  }
+
+  /** avançar o voo tranquilo (sozinho): a simulação roda 12× até o cruzeiro */
+  private ff = false;
+  onFast(): void {
+    if (this.net.online) return;
+    this.ff = !this.ff;
+    sfx.swish();
+  }
+  canFast(): boolean {
+    return !this.net.online && this.sim.calm;
+  }
+  fast(): boolean {
+    return this.ff;
   }
 
   private loop = (now: number): void => {
@@ -576,12 +620,12 @@ export class VooGame implements MiniGameHandle, HudHost {
     const s = this.sim;
     if (this.cut >= 0) {
       this.stepCutscene(dt);
-      this.view!.frame(dt);
-      this.gov.sample(el, performance.now() - w0);
-      return;
+      s.input.mx = s.input.mz = 0;
+      s.input.act = s.input.tap = false;
+    } else {
+      this.hud!.readInput(dt);
+      if (this.tut >= 0) this.tutorial(dt);
     }
-    this.hud!.readInput(dt);
-    if (this.tut >= 0) this.tutorial(dt);
     if (this.snapSync) {
       // convidado: só o meu boneco anda aqui; o resto vem do anfitrião (já suavizado por quadro)
       s.savePose();
@@ -590,20 +634,32 @@ export class VooGame implements MiniGameHandle, HudHost {
       this.inOut?.tick(dt);
       s.lerpK = 1;
       s.input.tap = false;
-    } else if (!this.simHeld) {
+    } else {
       // passo FIXO de 1/60 s (estável e igual em qualquer celular); a vista interpola entre passos
       this.acc += dt;
       let n = 0;
+      if (!s.calm) this.ff = false;
+      const mul = this.ff ? 12 : 1;
       while (this.acc >= STEP && n < 6) {
-        s.step(STEP);
+        for (let i = 0; i < mul; i++) {
+          // uma exceção aqui não pode congelar o avião no ar: registra e segue o voo
+          try {
+            s.step(STEP);
+          } catch (e) {
+            if (!this.stepErr) console.error('[voo] passo da simulação', e);
+            this.stepErr = true;
+          }
+          s.input.tap = false;
+          if (!s.calm) break;
+        }
         this.acc -= STEP;
         n++;
-        s.input.tap = false;
       }
       if (n >= 6) this.acc = 0;
       s.lerpK = Math.min(1, this.acc / STEP);
-    } else s.input.tap = false;
+    }
     this.events();
+    if (this.destroyed) return;
     this.hostSync?.tick(dt);
     this.view!.frame(dt);
     this.hud!.update(dt);
@@ -621,10 +677,13 @@ export class VooGame implements MiniGameHandle, HudHost {
         if (ev.tone === 'bad') tap('medium');
         // emergência nova: fala o nome (crianças que ainda não leem)
         if (ev.tone === 'bad' && ev.emer !== undefined) speak(ev.msg, { gap: 2500 });
-      } else if (ev.k === 'say') this.hud?.say(ev.who, ev.msg);
+      } else if (ev.k === 'captain') this.startCutscene('faint');
+      else if (ev.k === 'liftoff') sfx.whoosh();
+      else if (ev.k === 'say') this.hud?.say(ev.who, ev.msg);
       else if (ev.k === 'sfx') this.sfx(ev.s);
       else if (ev.k === 'touch') {
-        this.hud?.closeMini(false);
+        this.endCutscene(true);
+        this.hud?.closeAll();
         this.hud!.hidden = true;
         const o = ev.out;
         if (o.kind === 'crash') {
@@ -768,12 +827,7 @@ export class VooGame implements MiniGameHandle, HudHost {
     const s = this.sim;
     s.setAP(!s.f.ap);
   }
-  holdSim(on: boolean): void {
-    if (this.net.online) return;
-    this.simHeld = on;
-    if (!on) this.last = performance.now();
-  }
-  private simHeld = false;
+  private stepErr = false;
   /** sobra de tempo do passo fixo */
   private acc = 0;
 
@@ -841,30 +895,22 @@ export class VooGame implements MiniGameHandle, HudHost {
     this.hud = null;
     this.reported = false;
     this.paused = false;
+    this.ended = false;
+    this.ff = false;
+    this.cut = -1;
+    this.tut = -1;
     this.seedCache = 0;
     this.wrap.innerHTML = '';
     this.lobby();
   }
 
+  /** X do HUD: a mesma pergunta do botão voltar ("Sair do jogo?" do hub, que pausa e retoma o voo) */
   onExit(): void {
-    if (!this.sim || this.reported) return this.finish();
-    // pergunta rápida: sair conta como desistência (sem moedas)
-    this.paused = true;
-    const d = document.createElement('div');
-    d.className = 'voo-scr';
-    d.style.background = 'rgba(20,8,48,.6)';
-    d.innerHTML = `<div class="voo-lcard" style="width:min(380px,100%);grid-template-columns:1fr;text-align:center"><h2 style="justify-content:center">${vIcon('warn', 30)}${esc(t('voo.quit.title', 'Abandonar o voo?'))}</h2><div class="voo-note">${esc(t('voo.quit.text', 'O voo não conta e você não ganha moedas.'))}</div><div class="voo-go" style="justify-content:center"><button class="voo-btn ghost" data-q>${esc(t('voo.quit.yes', 'Sair'))}</button><button class="voo-btn green" data-c>${esc(t('voo.quit.no', 'Continuar voando'))}</button></div></div>`;
-    this.wrap.appendChild(d);
-    d.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest('button');
-      if (!b) return;
-      d.remove();
-      if (b.dataset.q !== undefined) this.finish();
-      else {
-        this.paused = false;
-        this.last = performance.now();
-      }
-    });
+    if (!this.sim || this.reported || !hubBack()) this.finish(); // sem o hub em volta (página de testes): sai direto
+  }
+  /** voo valendo: o hub avisa que o progresso pode ser perdido */
+  inMatch(): boolean {
+    return !!this.sim && !!this.view && !this.reported;
   }
 
   private setBack(fn: () => void): void {
@@ -875,12 +921,16 @@ export class VooGame implements MiniGameHandle, HudHost {
   pause(): void {
     this.paused = true;
     this.actHeld = false;
+    audio.engineStop();
   }
   resume(): void {
-    if (this.reported) return;
+    if (this.reported || this.ended) return;
     this.paused = false;
     this.last = performance.now();
+    if (this.view) audio.engineStart();
   }
+  /** voo online interrompido: não volta a andar */
+  private ended = false;
   finish(): void {
     this.destroy();
     this.exitCb();

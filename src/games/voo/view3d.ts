@@ -405,8 +405,21 @@ export class View3D {
     this.orb.t = this.t;
   }
   private orb = { az: 0, el: 0.16, dist: 48, t: -99, hdg: 0, init: false };
-  /** intro: tempo (s) ou -1 */
-  cut = -1;
+  /** cena dentro do voo: câmera externa da decolagem ou o desmaio do comandante na cabine */
+  private shot: '' | 'takeoff' | 'faint' = '';
+  private shotT = 0;
+  private shotP = new THREE.Vector3();
+  private shotK = -1;
+  startShot(k: 'takeoff' | 'faint'): void {
+    this.shot = k;
+    this.shotT = 0;
+    this.shotK = -1;
+  }
+  endShot(): void {
+    this.shot = '';
+    this.resize();
+    this.camMode = 0;
+  }
   private ending: { t: number; kind: string; base: THREE.Vector3; hdg: number; poppers: Popper[] } | null = null;
   private shake = 0;
   private paxBump = 0;
@@ -759,7 +772,7 @@ export class View3D {
     const h = this.ch;
     // sempre a câmera que ACABOU de desenhar o quadro (frame() roda antes do HUD), com a matriz
     // de vista recalculada aqui: nada de matriz velha de um quadro antes (marcador "dançando")
-    const ext = this.extCam || !!this.ending || (this.cut >= 0 && this.cut < 6);
+    const ext = this.extCam || !!this.ending || this.shot === 'takeoff';
     const cam = ext ? this.wcam : this.cam;
     _v.set(x, y, z);
     if (ext) this.planeOff.localToWorld(_v);
@@ -803,21 +816,9 @@ export class View3D {
     let pz = ps.z;
     let gearPos = f.gearPos;
     let throttle = f.thr;
-    const intro = this.cut >= 0;
-    if (intro && this.cut < 6) {
-      const tt = this.cut;
-      const v = 18 + tt * 16;
-      pz = -30 - (18 * tt + 8 * tt * tt);
-      px = 0;
-      hdg = 0;
-      const lift = Math.max(0, tt - 2.6);
-      py = -WHEEL_Y + lift * lift * 9;
-      pitch = Math.min(0.16, lift * 0.25);
-      roll = Math.sin(tt * 0.8) * 0.03 * lift;
-      gearPos = 1 - clamp((tt - 4.2) / 1.5, 0, 1);
-      throttle = 1;
-      void v;
-    }
+    if (this.shot) this.shotT += dt;
+    const intro = this.shot === 'faint';
+    const outside = this.shot === 'takeoff';
     if (this.ending) {
       const e = this.ending;
       e.t += dt;
@@ -839,18 +840,18 @@ export class View3D {
     this.planeObj.quaternion.setFromEuler(_e.set(pitch, -hdg, -roll, 'YXZ'));
     this.planeObj.updateMatrixWorld(true);
     // ----- ambiente (hora do dia avança para o pôr do sol) -----
-    this.updateSky(intro && this.cut < 6 ? 0 : s.progress);
-    this.updateMotion(intro && this.cut < 6);
+    this.updateSky(s.progress);
+    this.updateMotion(outside);
     // ----- interior: personagens, objetos, efeitos -----
     this.updateCabin(dt, intro);
     // ----- câmera -----
     const me = s.players[s.me];
-    const ext = this.extCam || !!this.ending || (intro && this.cut < 6);
+    const ext = !intro && (this.extCam || !!this.ending || outside);
     this.setExtMode(ext);
-    if (ext) this.extCamera(dt, intro, me);
+    if (ext) this.extCamera(dt, me);
     else this.fpCamera(dt, intro);
     // anima o exterior (trem, superfícies de comando, ventoinhas, asas, farol, vórtices)
-    this.animExterior(dt, intro, gearPos, throttle);
+    this.animExterior(dt, gearPos, throttle);
     // PAPI e "coelho" das luzes de aproximação
     this.updateAirportLights();
     // instrumentos (texturas) ~12 Hz
@@ -867,7 +868,7 @@ export class View3D {
     this.wfx.update(dt, this.wcam.fov, h);
     // ----- nuvens (precisam da câmera do mundo já posicionada) -----
     this.wcam.updateMatrixWorld();
-    this.inCloud = this.cloudF.update(dt, this.wcam.position, this.planeObj.position, hdg, !(intro && this.cut < 6) && s.flying && f.alt > 150, this.t);
+    this.inCloud = this.cloudF.update(dt, this.wcam.position, this.planeObj.position, hdg, s.flying && f.alt > 150, this.t);
     // ----- render -----
     this.r.clear();
     this.r.render(this.world, this.wcam);
@@ -892,19 +893,19 @@ export class View3D {
   }
 
   /** superfícies seguem as entradas (suavizadas como um atuador hidráulico), ventoinhas giram com a rotação */
-  private animExterior(dt: number, intro: boolean, gearPos: number, throttle: number): void {
+  private animExterior(dt: number, gearPos: number, throttle: number): void {
     const s = this.sim;
     const f = s.f;
     const e = this.ext;
     const sm = this.ctlS;
     const k = Math.min(1, dt * 9);
-    const live = !intro && !this.ending;
+    const live = !this.ending;
     const ail = live ? f.ail : 0;
-    const elev = live ? f.elev : intro && this.cut > 2.4 && this.cut < 4.4 ? 0.6 : 0;
+    const elev = live ? f.elev : 0;
     sm.ail += (ail - sm.ail) * k;
     sm.elev += (elev - sm.elev) * k;
     sm.rud += ((live ? f.rud : 0) - sm.rud) * k;
-    const fp = intro ? 1 : f.flapPos;
+    const fp = f.flapPos;
     const spoil = this.ending ? Math.min(1, this.ending.t * 3) : live ? f.spoiler : 0;
     // ailerons: um sobe, o outro desce
     e.ailerons[0].rotation.x = sm.ail * 0.32;
@@ -918,13 +919,13 @@ export class View3D {
     for (const sp of e.spoilers) sp.rotation.x = -spoil * 0.95;
     for (const g of e.gear) g.rotation.x = (1 - gearPos) * 1.45;
     // flexão das asas com a carga g (no chão elas caem um pouquinho)
-    const gl = live && s.flying ? f.gload : intro && this.cut > 3 ? 1 : 0;
+    const gl = live && s.flying ? f.gload : clamp((f.spd - 40) / 45, 0, 1);
     this.flex += (clamp(0.009 * gl - 0.004, -0.006, 0.03) - this.flex) * Math.min(1, dt * 4);
     e.wings[0].rotation.z = -this.flex;
     e.wings[1].rotation.z = this.flex;
     // ventoinhas: rotação ∝ manete (N1), disco borrado quando rápido
     for (let i = 0; i < 2; i++) {
-      const rpm = live || intro ? clamp(0.25 + throttle * 0.75, 0, 1) * (f.fuel > 0 || intro ? f.eng[i] : 0.1) : this.ending?.kind === 'crash' ? 0 : 0.2;
+      const rpm = live ? clamp(0.25 + throttle * 0.75, 0, 1) * (f.fuel > 0 ? f.eng[i] : 0.1) : this.ending?.kind === 'crash' ? 0 : 0.2;
       this.fanRpm[i] += (rpm - this.fanRpm[i]) * Math.min(1, dt * 1.5);
       const r = this.fanRpm[i];
       e.fans[i].rotation.z += dt * (r * 70);
@@ -937,7 +938,7 @@ export class View3D {
     }
     e.beacon.visible = Math.floor(this.t * 1.4) % 2 === 0;
     // vórtices de ponta de asa (carga g / α alto / úmido) e rastros de condensação em altitude
-    const ext = this.extCam || !!this.ending || (intro && this.cut < 6);
+    const ext = this.extCam || !!this.ending || this.shot === 'takeoff';
     const spdK = clamp((f.spd - 55) / 40, 0, 1);
     const vort = live && s.flying ? clamp((f.gload - 1.08) * 2.2 + Math.max(0, f.alpha - 0.09) * 6 + this.inCloud * 0.6, 0, 1) * spdK : 0;
     const con = live && s.flying && f.alt > 2000 ? clamp((f.alt - 2000) / 300, 0, 1) * clamp(throttle * 1.6, 0, 1) * 0.55 : 0;
@@ -1054,7 +1055,7 @@ export class View3D {
     const look = this.lookD;
     if (intro) {
       // dentro da cabine: olhando o comandante
-      const k = this.cut;
+      const k = 6 + this.shotT;
       const sh = k > 8.4 ? Math.sin(k * 40) * 0.01 * Math.max(0, 9.4 - k) : 0;
       // de frente para o comandante (entre o painel e os assentos)
       const dolly = Math.min(1, Math.max(0, (k - 6) / 2.2));
@@ -1151,23 +1152,12 @@ export class View3D {
     }
   }
 
-  private extCamera(dt: number, intro: boolean, _me: unknown): void {
+  private extCamera(dt: number, _me: unknown): void {
     const c = this.wcam;
     const P = this.planeObj.position;
     this.hand.visible = false;
-    if (intro) {
-      const k = this.cut;
-      if (k < 3.4) {
-        // ao lado da pista, girando
-        const a = -0.9 + k * 0.32;
-        c.position.set(P.x + Math.sin(a) * 42, 3 + k * 1.2, P.z - Math.cos(a) * 42 + 8);
-        c.lookAt(P.x, P.y + 1, P.z);
-      } else {
-        // perseguição por trás e por baixo, rumo ao sol
-        const k2 = k - 3.4;
-        c.position.set(P.x + 22 - k2 * 4, Math.max(2.5, P.y - 6 + k2 * 2), P.z + 55 + k2 * 6);
-        c.lookAt(P.x, P.y + 2, P.z - 10);
-      }
+    if (this.shot === 'takeoff' && !this.ending) {
+      this.takeoffCam(c, P);
     } else if (this.ending) {
       const e = this.ending;
       const a = e.hdg + 1.9 + e.t * 0.18;
@@ -1214,6 +1204,50 @@ export class View3D {
     c.updateMatrixWorld();
   }
 
+  /** decolagem vista de fora (o avião é o da simulação; só a câmera é de cinema): 4 planos */
+  private takeoffCam(c: THREE.PerspectiveCamera, P: THREE.Vector3): void {
+    const T = this.shotT;
+    const n = T < 5 ? 0 : T < 11 ? 1 : T < 18.5 ? 2 : 3;
+    const fresh = n !== this.shotK;
+    this.shotK = n;
+    // respiração de câmera na mão, bem leve
+    const hx = Math.sin(this.t * 1.1) * 0.12 + Math.sin(this.t * 2.7) * 0.05;
+    const hy = Math.sin(this.t * 1.4 + 2) * 0.09;
+    let fov = 46;
+    if (n === 0) {
+      // baixinho, de frente em 3/4: motores acordando
+      const k = ease(T / 5);
+      c.position.set(P.x + 17 - k * 3.5 + hx, 2.1 + k * 1.2 + hy, P.z - 31 + k * 4);
+      c.lookAt(P.x - 1.5, P.y + 1.4, P.z - 3);
+      fov = 40 - k * 4;
+    } else if (n === 1) {
+      // colado na asa, correndo junto
+      const k = ease((T - 5) / 6);
+      c.position.set(P.x - 25 + k * 6 + hx, 3.2 + k * 2.2 + hy, P.z - 10 + k * 17);
+      c.lookAt(P.x + 1, P.y + 0.8, P.z - 4 + k * 3);
+      fov = 44;
+    } else if (n === 2) {
+      // parado na beira da pista: o avião vem, passa e vai embora
+      if (fresh) this.shotP.set(P.x + 36, 2.2, P.z - 270);
+      c.position.copy(this.shotP);
+      c.position.x += hx;
+      c.position.y += hy;
+      c.lookAt(P.x, P.y + 1, P.z - 4);
+      fov = clamp(26 + 2400 / Math.max(60, c.position.distanceTo(P)), 26, 56);
+    } else {
+      // atrás e por baixo, subindo junto rumo ao céu
+      const k = ease((T - 18.5) / 9);
+      c.position.set(P.x + 13 - k * 24 + hx, Math.max(2.4, P.y - 3 + k * 7 + hy), P.z + 46 + k * 10);
+      c.lookAt(P.x, P.y + 2.5, P.z - 12);
+      fov = 50;
+    }
+    const want = this.cw < this.ch ? fov * 1.5 : fov;
+    if (Math.abs(c.fov - want) > 0.05) {
+      c.fov = want;
+      c.updateProjectionMatrix();
+    }
+  }
+
   /* ------------------------------ interior ------------------------------ */
 
   private updateCabin(dt: number, intro: boolean): void {
@@ -1222,7 +1256,7 @@ export class View3D {
     const cab = this.cab;
     const act = s.active();
     const alarm = !intro && act.some((e) => e.kind !== 'turb' && e.kind !== 'panic');
-    const red = alarm || (intro && this.cut > 8.4) ? 0.5 + 0.5 * Math.sin(this.t * 7) : 0;
+    const red = alarm || (intro && this.shotT > 2.4) ? 0.5 + 0.5 * Math.sin(this.t * 7) : 0;
     (cab.alarmLamps.material as THREE.MeshBasicMaterial).color.setRGB(0.25 + red * 2.2, 0.05, 0.08 + red * 0.2);
     if (this.redLight) this.redLight.intensity = red * 2.2;
     else this.hemi.groundColor.set('#6a5a8a').lerp(_c.set('#a0303a'), red * 0.5);
@@ -1243,7 +1277,7 @@ export class View3D {
     // comandante
     const cap = this.captain;
     if (intro) {
-      const k = this.cut;
+      const k = 6 + this.shotT;
       const faint = ease((k - 8.2) / 0.5);
       cap.geometry = k < 7.6 ? this.capGeo[0] : this.capGeo[1];
       const sway = k > 7.6 && k < 8.3 ? Math.sin((k - 7.6) * 14) * 0.25 : 0;
@@ -1252,6 +1286,13 @@ export class View3D {
       cap.rotation.set(-faint * 0.75, sway * 0.3, sway - faint * 0.35);
       cap.scale.set(1 - yawn * 0.4, 1 + yawn, 1);
       cab.yokeR.rotation.z = Math.sin(k * 1.3) * 0.08 * (1 - faint) + faint * 0.3;
+    } else if (s.calm) {
+      // acordado, pilotando: mãos no manche, olhadinhas para os instrumentos
+      cap.geometry = this.capGeo[0];
+      cap.position.set(0.55, 0.42, -2.88);
+      cap.rotation.set(Math.sin(this.t * 0.7) * 0.03, Math.sin(this.t * 0.31) * 0.22, -f.roll * 0.25);
+      cap.scale.set(1, 1 + Math.sin(this.t * 1.7) * 0.015, 1);
+      cab.yokeR.rotation.z = -f.ail * 0.5 + Math.sin(this.t * 0.9) * 0.03;
     } else {
       cap.geometry = this.capGeo[1];
       // desmaiado recostado na poltrona e caído para a janela (fora da vista do piloto)
@@ -1276,6 +1317,10 @@ export class View3D {
         m.position.set(SPOTS.pilot.x, 0.42, SPOTS.pilot.z + 0.02);
         m.rotation.set(0, 0, Math.sin(this.t * 0.8) * 0.03);
         m.scale.setScalar(CREW_S);
+      } else if (p.jump) {
+        m.position.set(p.x, 0.46, p.z);
+        m.rotation.set(0, p.yaw + Math.PI, Math.sin(this.t * 0.9 + p.idx) * 0.03);
+        m.scale.set(CREW_S, CREW_S * (1 + Math.sin(this.t * 1.8 + p.idx) * 0.015), CREW_S);
       } else {
         const sp = Math.hypot(p.vx, p.vz);
         const hop = Math.abs(Math.sin(p.walk * 3.2)) * 0.07 * Math.min(1, sp);

@@ -549,3 +549,17 @@ body.voo-modal #nt-root{opacity:0;transition:opacity .2s}
 .voo-lever .hand{position:absolute;right:-26px;bottom:-22px;animation:vooTapHand 1s ease-in-out infinite;pointer-events:none}
 @keyframes vooTapHand{0%,100%{transform:translate(0,0) rotate(-20deg)}50%{transform:translate(-8px,-10px) rotate(-20deg) scale(.9)}}
 @media (max-height:420px){.voo-lever{top:calc(var(--edge-t,8px) + 52px);padding:5px 30px 5px 8px;gap:2px}.voo-lever .row .ico{width:26px;height:26px}}
+
+/* ---- voo tranquilo: avançar até o cruzeiro ---- */
+.voo-ff{pointer-events:auto;display:flex;align-items:center;gap:5px;min-height:34px;padding:3px 12px 3px 7px;border-radius:999px;border:2px solid rgba(255,255,255,.35);background:rgba(42,11,92,.78);color:#fff;font:inherit;font-weight:800;font-size:12.5px;cursor:pointer}
+.voo-ff.on{background:linear-gradient(#ffe680,#e98f00);color:#3a1a00;border-color:#fff}
+/* centro sempre livre: mira só aparece quando há algo para usar (o nome já está no botão de ação) */
+.voo-ret{opacity:0;transition:opacity .15s,transform .12s,border-color .12s}
+.voo-ret.hot{opacity:1}
+.voo-hud.is3d .voo-tgt{display:none}
+/* letreiro do voo na decolagem */
+.voo-lower{position:absolute;left:calc(var(--edge-l,12px) + 10px);bottom:calc(9% + 14px);z-index:16;display:flex;align-items:center;gap:10px;padding:6px 18px 6px 8px;border-radius:16px;background:rgba(42,11,92,.72);border-left:6px solid #ffd34a;animation:vooLower .7s .5s cubic-bezier(.2,1.2,.4,1) both,vooLowerOut .5s 7s forwards;pointer-events:none}
+.voo-lower b{display:block;font-size:19px;font-weight:900;line-height:1.1}
+.voo-lower small{font-size:14px;font-weight:700}
+@keyframes vooLower{from{transform:translateX(-120%)}}
+@keyframes vooLowerOut{to{opacity:0}}

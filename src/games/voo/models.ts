@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { GeoBuilder } from '../../3d/common/geo';
 import { canvas, shade, INK } from '../../3d/common/tex';
-import { HAT_COLS, SPOTS, WIN_Z, type Cabin, type ItemKind, type Livery } from './data';
+import { HAT_COLS, SPOTS, WIN_Z, type Cabin, type ItemKind, type Livery, JUMP_SEATS } from './data';
 
 const TAU = Math.PI * 2;
 export const FUSE_Y = 1.1;
@@ -201,6 +201,16 @@ export function buildCabin(cab: Cabin, standard: boolean, bevel: number, pfdTex:
   // parede de trás com porta aberta
   b.sharp(1.3, 2.4, 0.12, -1.1, 0, -1.2, '#d8cfe8');
   b.sharp(1.3, 2.4, 0.12, 1.1, 0, -1.2, '#d8cfe8');
+  // assentos de tripulação rebatíveis nas anteparas (os Ajudantes ociosos ficam neles)
+  for (const j of JUMP_SEATS) {
+    const f = j.yaw === 0 ? -1 : 1; // lado da antepara
+    const bz = j.z + f * 0.2;
+    b.box(0.5, 0.09, 0.42, j.x, 0.36, j.z + f * 0.02, cab.seat);
+    b.box(0.5, 0.62, 0.08, j.x, 0.5, bz, cab.seat);
+    b.box(0.34, 0.2, 0.09, j.x, 1.16, bz, cab.seat2);
+    for (const s of [-1, 1]) b.sharp(0.035, 0.56, 0.02, j.x + s * 0.13, 0.52, bz - f * 0.05, '#e8ecf6');
+    b.box(0.06, 0.06, 0.06, j.x, 0.66, bz - f * 0.06, '#ff4d6a');
+  }
   b.sharp(0.9, 0.4, 0.12, 0, 2.0, -1.2, '#d8cfe8');
   b.box(0.06, 1.95, 0.85, -0.47, 0, -1.6, '#c3b6dc', 0.0); // porta aberta encostada
   // pedestal central (manetes, flapes e trem ficam em cima dele)
