@@ -19,3 +19,4 @@ export { natureLeafCards, leafCardMat, leafAtlas } from './leaves';
 export { TERRAIN_LAYERS, TL, NL, natureTexture, natureTexCanvas, natureTextureArray, natureTexMeans, terrainMaterial, splatAttributes, setSplat, copySplat, lerpSplat, naturalSplat, type GroundInfo, markSplat, type TerrainLayer, type TerrainOpts } from './textures';
 export { LeafBurst, hitTreeShake, natureHit, natureTick } from './fx';
 export { Forest, type ForestO, type PlantO } from './forest';
+export { ChopTree, bendMat, fallAngle, groundPlane, treeStump, trunkLog, type BendMat, type Bite } from './chop';
