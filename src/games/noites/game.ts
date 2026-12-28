@@ -2174,6 +2174,9 @@ export class NoitesGame implements MiniGameHandle {
   inMatch(): boolean {
     return !!this.sim && !this.sim.over;
   }
+  saveNow(): void {
+    this.autosave();
+  }
   pause(): void {
     this.paused = true;
   }
