@@ -1497,7 +1497,8 @@ export class Worker extends Machine {
           tz = p.z + Math.cos(yaw) * 3.4;
         }
         const ty = env.world.T.heightAt(tx, tz);
-        const T0 = Math.max(0.22, Math.hypot(tx - s.x, tz - s.z) / 5.2);
+        // cai pelo peso: tempo de queda livre da mão até o ponto da mira
+        const T0 = Math.max(0.2, Math.sqrt(Math.max(0, s.y - ty) / 4.9), Math.hypot(tx - s.x, tz - s.z) / 5.2);
         const vy = (ty - s.y) / T0 + 4.9 * T0;
         const A = this.pourArc;
         A.x = s.x;
@@ -1510,7 +1511,7 @@ export class Worker extends Machine {
         A.r = this.vessel === 'hand' ? 0.026 : this.vessel === 'bucket' ? 0.045 : 0.085;
         for (let i = 0; i < 2; i++) {
           const j = 0.5;
-          env.world.drops.spawn(s.x + (Math.random() - 0.5) * 0.12, s.y + (Math.random() - 0.5) * 0.08, s.z + (Math.random() - 0.5) * 0.12, (tx - s.x) / T0 + (Math.random() - 0.5) * j, vy + (Math.random() - 0.5) * j, (tz - s.z) / T0 + (Math.random() - 0.5) * j, 0.012 + Math.random() * 0.014, 0.55, 0.74, 0.84);
+          env.world.drops.spawn(s.x + (Math.random() - 0.5) * 0.12, s.y + (Math.random() - 0.5) * 0.08, s.z + (Math.random() - 0.5) * 0.12, (tx - s.x) / T0 + (Math.random() - 0.5) * j, vy + (Math.random() - 0.5) * j, (tz - s.z) / T0 + (Math.random() - 0.5) * j, 0.004 + Math.random() * 0.006, 0.45, 0.62, 0.7);
         }
         if (!this.ghost) env.water?.(tx, tz, f * this.waterCap);
         if (this.water < 0.01) {

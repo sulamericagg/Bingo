@@ -293,7 +293,8 @@ export class CampBuild {
     for (const d of DEFS) {
       const id = d.id;
       const b = id === 'barrow' || id === 'sluice' ? null : w.bld.get(id);
-      const show = !this.has(id) && this.fx?.id !== id;
+      // só a próxima obra aparece (silhueta no lugar); o resto fica no mapa e no caderno, não na paisagem
+      const show = !this.has(id) && this.fx?.id !== id && next === id;
       let e = this.sil.get(id);
       if (!show) {
         if (e) this.dropSil(id);

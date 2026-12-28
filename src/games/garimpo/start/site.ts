@@ -256,6 +256,8 @@ export class Site {
   }
   update(dt: number, cam: THREE.Camera, night: number): void {
     this.t += dt;
+    // placa só orienta de longe: perto ela ficaria enorme e cortada na borda da tela
+    for (const s of this.tags) s.material.opacity = Math.max(0, Math.min(1, (s.position.distanceTo(cam.position) - 8) / 4));
     const w = this.w;
     const env = w.atmos?.env;
     // o fogo é do gfx: nasce (e renasce) com o ambiente do nível de qualidade

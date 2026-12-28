@@ -39,12 +39,27 @@ export class PourStream {
       for (let j = 0; j < RAD; j++) {
         const a = i * (RAD + 1) + j;
         const b = a + RAD + 1;
-        ix.push(a, b, a + 1, a + 1, b, b + 1);
+        ix.push(a, a + 1, b, a + 1, b + 1, b);
       }
     g.setIndex(ix);
     g.setAttribute('position', this.pos);
     g.setAttribute('color', this.col);
-    this.mesh = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, specular: 0xffffff, shininess: 130, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.FrontSide,
+        vertexShader: `attribute vec4 color; varying vec3 vN; varying vec3 vV; varying vec4 vC;
+void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; vC = color; gl_Position = projectionMatrix * p; }`,
+        // miolo quase transparente, borda com o reflexo do céu, risco de brilho que corre com a água
+        fragmentShader: `varying vec3 vN; varying vec3 vV; varying vec4 vC;
+void main(){ vec3 n = normalize(vN); vec3 v = normalize(vV); float c = clamp(abs(dot(n, v)), 0.0, 1.0);
+ float f = pow(1.0 - c, 2.4); float g = smoothstep(0.86, 0.97, dot(n, normalize(v + vec3(0.25, 0.8, 0.1))));
+ vec3 col = mix(vec3(0.10, 0.24, 0.29), vec3(0.62, 0.80, 0.90), f) * (0.75 + vC.g) + g * 0.8;
+ gl_FragColor = vec4(col, clamp(vC.a + f * 0.6 + g * 0.6, 0.0, 0.92));
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+}`,
+      }));
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.mesh.renderOrder = 3;
@@ -100,7 +115,7 @@ export class PourStream {
         C[o * 4] = 0.42 * b;
         C[o * 4 + 1] = 0.62 * b;
         C[o * 4 + 2] = 0.72 * b;
-        C[o * 4 + 3] = 0.3 + 0.14 * k;
+        C[o * 4 + 3] = (0.2 + 0.1 * k) * end;
       }
     }
     this.pos.needsUpdate = this.col.needsUpdate = true;
