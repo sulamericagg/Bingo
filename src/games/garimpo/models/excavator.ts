@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { hull } from '../../../3d/model/hull';
 import { mix, Mb, part, rpoly, rrect, spl, type P2, type P3 } from '../../../3d/model/mb';
 import { S } from '../../../3d/model/mats';
+import { addHooks } from '../../../3d/model/rig';
 import { Cockpit } from './cockpit';
 import { aim, beacon, heapMesh, K, lamp, louvers, mirror, mound, rail, Ram, seam, seat, Track, trackFrame, type TrackSpec } from '../../../3d/model/parts';
 
@@ -448,6 +449,7 @@ function bucketMesh(b: Mb): void {
 
 export function buildExcavator(): ExcavatorParts {
   const body = part(undercarriage);
+  addHooks(body, [[0, -0.5, 0.86]], [[0, -0.5, -0.86]], 1.2);
   const track = new Track(TRK);
   body.add(track);
   const hs = part(house, 34);

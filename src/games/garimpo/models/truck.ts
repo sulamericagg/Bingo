@@ -9,6 +9,7 @@ import { bonnet, bumper, wing } from '../../../3d/model/auto';
 import { hull } from '../../../3d/model/hull';
 import { clamp, mix, Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
 import { S } from '../../../3d/model/mats';
+import { addHooks } from '../../../3d/model/rig';
 import { Cockpit } from './cockpit';
 import { aim, beacon, clod, heapMesh, K, lamp, louvers, pile, seam, seat, tailLamp } from '../../../3d/model/parts';
 
@@ -194,7 +195,6 @@ function front(b: Mb): void {
   bumper(b, 3.86, 1.25, [[-0.66, -0.03], [-0.64, 0.012], [-0.5, 0.03], [-0.38, 0.035], [-0.28, 0.028], [-0.245, 0.0], [-0.24, -0.04]], { bow: 0.07, wrap: 0.34 });
   b.both(() => {
     lamp(b, 0.72, -0.44, 3.885, 0.07, { sq: 1.5 });
-    b.use(S.iron, K.red).tube([[0.36, -0.44, 3.84], [0.36, -0.44, 3.96], [0.36, -0.52, 3.985], [0.36, -0.57, 3.93]], 0.02, 8, 4);
   });
   b.use(S.paintMatte, K.charD).box(1.5, 0.16, 0.05, 0, -0.18, 3.7, 0.01);
   b.decal('plate', 0.42, 0.155, 0, -0.46, 3.9);
@@ -422,6 +422,7 @@ export function buildTruck(): { body: THREE.Group; bed: THREE.Group; gate: THREE
   });
   bed.add(heap);
   body.add(bed);
+  addHooks(body, [[0.36, -0.44, 3.97], [-0.36, -0.44, 3.97]], [[0.3, -0.36, -4.16], [-0.3, -0.36, -4.16]], 1.15);
   const ram = new TeleRam(0.13, 0.66, 6);
   body.add(ram);
   const cockpit = new Cockpit(body, {

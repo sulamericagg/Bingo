@@ -1031,7 +1031,8 @@ class MachineKit extends CargoKit {
     return this.want && !this.gone ? 21 : 0;
   }
   quality(): number {
-    return this.want ? Math.max(0, this.sv.hp![0]) : 0;
+    // descendo no destino (unl ≥ 0) ela sai da prancha, mas foi entregue
+    return this.want || this.unl >= 0 ? Math.max(0, this.sv.hp![0]) : 0;
   }
   protected focus(): THREE.Object3D {
     return this.p.root;
