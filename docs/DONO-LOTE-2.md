@@ -163,3 +163,16 @@ som grave, câmera tremendo, rio que baixa depois), poeira, faísca, fumaça de 
 - **Passe:** nada perdido importa; o de lançamento vale já e a troca começa na virada do ano.
 - **Modelos do jogo inteiro:** "praticamente todos os modelos do jogo eram mal feitos". Depois do Garimpo e do Pink, passar a nota de corte em
   TODOS os jogos 3D (veículos, móveis, ferramentas, árvores, casas, bichos, itens de mão). Régua do carrinho: vídeo `001b585c-*`.
+- **Nada fica de fora do APK final:** barbearia, asa-delta em dupla e motor/criação da comunidade entram ANTES do APK 1.4.0 (junto com tudo que já está nesta lista).
+
+## Otimização (ideias do dono: frustum culling, occlusion culling, LOD)
+Situação medida no código em 28/12: o three já corta objeto fora da câmera, mas há ~115 `frustumCulled = false` (Floresta 30, Garimpo 20,
+Noites 15, Jangada 14, Voo 10…) e cada InstancedMesh é cortado inteiro ou nada; LOD existe em parte (Garimpo, Floresta, natureza); de oclusão
+não há nada (as buscas por "oclusão" acham só sombra de canto).
+1. **Frustum:** módulo comum para instanciados em blocos (célula com esfera própria, some a célula fora da câmera); rever cada `frustumCulled=false`
+   (só fica onde o shader move o vértice, com esfera calculada à mão).
+2. **LOD:** 3 níveis com histerese (perto = modelo completo, médio ≈ 25%, longe = cartaz/silhueta), troca com pontilhado para não "pular"; sombra some antes do modelo.
+   Modelos novos (carrinho 17k, escavadeira 46k triângulos) só podem ir para o tablet com isso.
+3. **Oclusão:** barata e por CPU: salas/portas em interiores (loja, casa, aeroporto, Anomalias, caverna), horizonte do terreno em mapa aberto (morro esconde o que está
+   atrás) e prédio grande como tapador. Nunca esconder jogador, bicho ou som.
+4. Medir antes/depois por jogo e por nível de qualidade (`scripts/qa/perf.mjs`): draw calls, triângulos, ms de CPU. Sem ganho medido, não entra.
