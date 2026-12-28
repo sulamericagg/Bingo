@@ -4,8 +4,8 @@
  *  Origem no chão, no meio; frente em +z.
  * ============================================================ */
 import * as THREE from 'three';
-import { type Mb, part, type P3 } from '../../../3d/model/mb';
-import { S } from '../../../3d/model/mats';
+import { type Mb, part, type P3 } from '../model/mb';
+import { S } from '../model/mats';
 
 /** bomba de combustível: gabinete, visor, bico no suporte e mangueira */
 function pump(b: Mb, x: number, z: number, col: number): void {

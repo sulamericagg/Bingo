@@ -11,7 +11,7 @@ import { setLod } from '../kit';
 import { beamU, SkyRig } from '../rp/sky';
 import { weather } from '../weather';
 import type { World } from '../world';
-import { buildClutter, buildSign } from '../haul/models';
+import { buildClutter, buildSign } from '../../../3d/road/models';
 import { buildHouse } from '../models/camp';
 import { Land, waterMesh, Woods } from './land';
 import type { Journey } from './sim';

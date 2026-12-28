@@ -4,7 +4,7 @@ import '../../src/games/garimpo/garimpo.css';
 import * as THREE from 'three';
 import { Highway } from '../../src/games/garimpo/haul/level';
 import { weather } from '../../src/games/garimpo/weather';
-import { buildTraffic } from '../../src/games/garimpo/haul/cars';
+import { buildTraffic } from '../../src/3d/road/cars';
 
 const q = new URLSearchParams(location.search);
 const tier = +(q.get('n') ?? 2) as 0 | 1 | 2 | 3;

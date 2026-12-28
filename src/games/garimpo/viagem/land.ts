@@ -9,7 +9,7 @@ import type { Tier } from '../../../core/quality';
 import { BlobShadows, fbm2, Forest, GrassField, hash2, lerpSplat, natureFern, natureMat, natureQ, natureRock, natureTuft, NL, setSplat, splatAttributes, terrainMaterial, TL, vnoise2 } from '../../../3d/nature';
 import { BN, BS, CELL, type Block, type GroundField, type Soil } from '../../../3d/ground';
 import type { GfxQ, Sky } from '../../../3d/gfx';
-import { riverMaterial, roadNoise } from '../haul/ground';
+import { riverMaterial, roadNoise } from '../../../3d/road/ground';
 import { CREEK, CREEK_Y, D, type JourneyMap, type Prop, RIVER, RIVER_Y, W } from './map';
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);

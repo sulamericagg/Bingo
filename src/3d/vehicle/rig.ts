@@ -16,6 +16,10 @@ export interface RigRoad {
   ground(s: number, lat: number, y0: number): number;
   /** barreira do lado: |lat| máximo ali (0 = sem barreira) */
   wall?(s: number, lat: number): number;
+  /** faixa que o assistente segue: lado desejado em s para quem vai no sentido dir (sem isto, a da direita) */
+  lane?(s: number, lat: number, dir: 1 | -1): number;
+  /** piso firme fora da pista (pátio, posto): não segura nem estraga o caminhão */
+  pad?(s: number, lat: number): boolean;
 }
 
 const G = 9.81;
@@ -62,6 +66,12 @@ export class Rig {
   jack = false;
   offroad = 0;
   rpm = 0;
+  /** potência (W): cada caminhão tem a sua */
+  power = 330000;
+  /** 1 = no sentido da estrada, −1 = voltando */
+  dir: 1 | -1 = 1;
+  /** velocidade máxima (m/s) */
+  vmax = 40;
   private revT = 0;
   private proj = { s: 0, lat: 0 };
   private tmp = [0, 0, 0, 0, 0];
@@ -136,13 +146,19 @@ export class Rig {
     const m = this.massT * 1000;
     // ---- direção (assistente de faixa no simples) ----
     let st = inp.steer;
-    if (inp.simple && this.v > 3 && this.s > 5) {
-      road.sample(this.s + Math.max(8, this.v * 1.2), this.tmp);
-      const want = LANE;
-      const errLat = want - this.lat;
-      let he = this.tmp[3] - t.yaw;
+    const ry = Math.cos(this.relYaw());
+    if (Math.abs(ry) > 0.25) this.dir = ry < 0 ? -1 : 1;
+    if (inp.simple && this.v > 3 && (this.s > 5 || road.lane)) {
+      const D = this.dir;
+      const go = Math.max(8, this.v * 1.2);
+      road.sample(this.s + go * D, this.tmp);
+      const l0 = road.lane ? road.lane(this.s, this.lat, D) : LANE * D;
+      const l1 = road.lane ? road.lane(this.s + go * D, this.lat, D) : l0;
+      const errLat = ((l0 + l1) / 2 - this.lat) * D;
+      // rumo da pista (na volta, ao contrário) mais o da faixa que muda de lado
+      let he = this.tmp[3] + (D < 0 ? Math.PI : 0) + Math.atan(((l1 - l0) * D) / go) - t.yaw;
       he = Math.atan2(Math.sin(he), Math.cos(he));
-      const assist = Math.max(-1, Math.min(1, -errLat * 0.07 - he * 2.2 - this.tmp[4] * 40));
+      const assist = Math.max(-1, Math.min(1, -errLat * 0.07 - he * 2.2 - this.tmp[4] * 40 * D));
       st = st + (1 - Math.min(1, Math.abs(st) * 1.6)) * assist;
     }
     this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));
@@ -173,7 +189,7 @@ export class Rig {
     const av = Math.abs(this.v);
     let F = 0;
     if (gas > 0) {
-      const P = 330000 * gas;
+      const P = this.power * gas * (av > this.vmax ? 0 : 1);
       F = Math.min(95000 * gas, P / Math.max(3, av)) * dir;
       if (dir < 0 && av > 3.2) F = 0;
     }
@@ -193,7 +209,7 @@ export class Rig {
       } else a -= Math.sign(this.v) * dec;
     }
     // fora da pista: grama segura
-    this.offroad = Math.max(0, Math.abs(this.lat) - this.road.half - 0.6);
+    this.offroad = road.pad?.(this.s, this.lat) ? 0 : Math.max(0, Math.abs(this.lat) - this.road.half - 0.6);
     if (this.offroad > 0) a -= Math.sign(this.v) * Math.min(4, this.offroad * 1.2);
     // segura parado sem pedal (ladeira não arrasta o caminhão)
     if (gas < 0.05 && brake < 0.05 && Math.abs(this.v) < 0.6 && inp.cruise <= 0) {
@@ -283,6 +299,29 @@ export class Rig {
       this.dmg = Math.min(100, this.dmg + dt * av * 0.4);
       this.onHit?.(0.3);
     }
+    this.heights();
+  }
+
+  private bak: number[] = [];
+  /** guarda a pose (antes do passo); `back()` volta para ela quando algo sólido segura */
+  keep(): void {
+    const b = this.bak;
+    let i = 0;
+    for (const u of [this.tr, ...this.tl]) {
+      b[i++] = u.x;
+      b[i++] = u.z;
+      b[i++] = u.yaw;
+    }
+  }
+  back(): void {
+    const b = this.bak;
+    let i = 0;
+    for (const u of [this.tr, ...this.tl]) {
+      u.x = b[i++];
+      u.z = b[i++];
+      u.yaw = b[i++];
+    }
+    this.v = 0;
     this.heights();
   }
 
