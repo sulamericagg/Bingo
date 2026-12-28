@@ -10,11 +10,11 @@ mkdirSync(DIR, { recursive: true });
 (async () => {
   await q.ensureBaseState();
   const { page, ctx, errs } = await q.open(process.env.PERFIL || 'land915');
-  await page.evaluate((n) => { localStorage.setItem('bo-quality', n); }, nivel);
+  await page.evaluate((n) => { localStorage.setItem('bo-quality', n); localStorage.setItem('bloop-intro-tubo', '1'); }, nivel);
   await page.reload();
   await q.waitHub(page);
   await page.evaluate(() => void window.__bloop.launchGame(window.__bloop.listGames().find((g) => g.id === 'tubo')));
-  await page.waitForFunction(() => window.__tuboGame?.pronta, null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__tuboGame?.pronta && !document.querySelector('.i3-root'), null, { timeout: 120000 });
   await page.waitForTimeout(1500);
   const foto = async (n) => { await page.screenshot({ path: `${DIR}/${n}.png` }); console.log(`${DIR}/${n}.png`); };
   if (modo === 'prints') {
@@ -32,7 +32,7 @@ mkdirSync(DIR, { recursive: true });
       const [nome, cond] = c.split(/:(.*)/s);
       const r = await ate(cond, 200);
       await page.evaluate(() => { const g = window.__tuboGame; g.prevMode = 'play'; g.__lp = g.anda; g.anda = () => {}; });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(2500);
       await foto(`n${nivel}-${nome}`);
       await page.evaluate(() => { const g = window.__tuboGame; delete g.anda; });
       console.log(nome, JSON.stringify(r));

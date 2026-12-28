@@ -38,8 +38,8 @@ export function geoParede(larg: number, det: number): THREE.BufferGeometry {
   const np = Math.max(14, Math.round(30 * det));
   const pos = new Float32Array((na + 1) * np * 3);
   const col = new Float32Array((na + 1) * np * 3);
-  const verm = new THREE.Color('#e0142f');
-  const bran = new THREE.Color('#fff4f0');
+  const verm = new THREE.Color('#d80a26');
+  const bran = new THREE.Color('#ffe6df');
   const H = (R0 - R1) / 2;
   const rm = (R0 + R1) / 2;
   const c = new THREE.Color();
@@ -94,16 +94,16 @@ export function geoParede(larg: number, det: number): THREE.BufferGeometry {
   const ponta = new THREE.LatheGeometry([[0.0, 0.62], [0.05, 0.6], [0.1, 0.52], [0.17, 0.3], [0.25, 0.08], [0.33, -0.06]].map(([x, y]) => new THREE.Vector2(x, y)).reverse(), Math.max(8, Math.round(14 * det)));
   for (let k = 0; k < gomos; k++) {
     const a = ((k + 0.5) / gomos - 0.5) * larg;
-    const cor = k % 2 ? '#e0142f' : '#fff4f0';
+    const cor = k % 2 ? '#e0142f' : '#ffe6df';
     const lugar = (r: number, z: number, esc: number) => {
       const p = ponta.clone();
       p.rotateX(Math.PI / 2).scale(esc, esc, esc).translate(0, r, z).rotateZ(a + Math.PI);
       partes.push(pinta(p, cor));
     };
-    lugar(rm + 0.55, 0.52, 1);
-    if (det >= 1) lugar(rm - 0.62, 0.5, 0.82);
+    lugar(rm + 0.5, 0.5, 1.5);
+    if (det >= 1) lugar(rm - 0.62, 0.5, 1.15);
     // beirada: aponta para o centro do tubo
-    const q = ponta.clone().rotateZ(Math.PI).scale(0.9, 0.9, 0.9).translate(0, R1 + 0.12, 0).rotateZ(a + Math.PI);
+    const q = ponta.clone().rotateZ(Math.PI).scale(1.35, 1.2, 1.35).translate(0, R1 + 0.14, 0).rotateZ(a + Math.PI);
     partes.push(pinta(q, cor));
   }
   ponta.dispose();
@@ -119,19 +119,19 @@ export function geoArco(meia: number, det: number): THREE.BufferGeometry {
     const f = (Math.PI * i) / 40;
     const c = Math.cos(f);
     const a = -Math.sign(c) * Math.pow(Math.abs(c), 0.72) * meia;
-    const r = R0 - (R0 - 1.95) * Math.pow(Math.sin(f), 0.62);
+    const r = R0 - (R0 - 1.2) * Math.pow(Math.sin(f), 0.62);
     pts.push(new THREE.Vector3(Math.sin(a) * r, -Math.cos(a) * r, 0));
   }
   const nl = Math.round(56 * det) + 8;
   const nr = Math.max(8, Math.round(14 * det));
-  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), nl, 0.2, nr, false);
+  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), nl, 0.31, nr, false);
   const n = g.getAttribute('position').count;
   const a = new Float32Array(n * 3);
-  const v = new THREE.Color('#0fc04c');
+  const v = new THREE.Color('#06b43c');
   const b = new THREE.Color('#f4fff6');
   for (let i = 0; i < n; i++) {
     const l = Math.floor(i / (nr + 1)) / nl;
-    const k = Math.floor(l * 13) % 2 ? b : v;
+    const k = (l * 6.5) % 1 > 0.8 ? b : v;
     a.set([k.r, k.g, k.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
@@ -166,6 +166,23 @@ export function geoMoeda(det: number): THREE.BufferGeometry {
 
 export type Mat = (o: { cor?: string; vert?: boolean; liso?: number; metal?: number; brilho?: string; forca?: number }) => THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
 
+/** bolha de sabão: só a borda e um brilho aparecem, o que está dentro fica nítido */
+export function matBolha(cheia: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uC: { value: cheia } },
+    vertexShader: 'varying vec3 n; varying vec3 v; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; v = -m.xyz; gl_Position = projectionMatrix * m; }',
+    fragmentShader: `varying vec3 n; varying vec3 v; uniform float uC;
+void main(){ vec3 N = normalize(n); float f = pow(1.0 - abs(dot(N, normalize(v))), 4.2); float b = smoothstep(0.972, 0.985, dot(N, normalize(vec3(-0.5, 0.7, 0.55))));
+vec3 c = mix(vec3(0.12, 0.55, 0.95), vec3(0.75, 0.55, 1.0), 0.5 + 0.5 * N.y); c = mix(c, vec3(1.0), b + f * 0.35);
+gl_FragColor = vec4(c, clamp(f * 0.7 + b * 0.6 + uC * 0.3, 0.0, 1.0));
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`,
+  });
+}
+
 /** O Bloop sentado na boia. Frente = -Z, pés da boia em y = 0. */
 export class Descedor {
   readonly raiz = new THREE.Group();
@@ -175,6 +192,7 @@ export class Descedor {
   private bracos: THREE.Group[] = [];
   private ant = new THREE.Group();
   readonly bolha: THREE.Mesh;
+  private mb: THREE.Material;
   private geos: THREE.BufferGeometry[] = [];
   private pisca = 2;
 
@@ -230,7 +248,27 @@ export class Descedor {
       const f = -Math.PI / 2 + (i / 28) * Math.PI;
       perfil.push(new THREE.Vector2(Math.max(0, Math.cos(f)) * (0.6 - 0.05 * Math.sin(f)), Math.sin(f) * 0.58));
     }
-    add(new THREE.LatheGeometry(perfil, s(40)), pele, this.corpo);
+    // pele com volume: mais escura embaixo, onde entra na boia, e pintinhas nas costas (é o que se vê jogando)
+    const tronco = new THREE.LatheGeometry(perfil, s(40));
+    const tp = tronco.getAttribute('position');
+    const tc = new Float32Array(tp.count * 3);
+    const cl = new THREE.Color(c.light);
+    const cd = new THREE.Color(c.dark);
+    const cc = new THREE.Color();
+    for (let i = 0; i < tp.count; i++) {
+      const k = Math.min(1, Math.max(0, (tp.getY(i) + 0.3) / 0.75));
+      cc.copy(cd).lerp(cl, 0.15 + 0.85 * k * k * (3 - 2 * k));
+      tc.set([cc.r, cc.g, cc.b], i * 3);
+    }
+    tronco.setAttribute('color', new THREE.BufferAttribute(tc, 3));
+    add(tronco, m({ vert: true, liso: 0.38 }), this.corpo);
+    for (const [px, py, pr] of [[-0.2, 0.2, 0.1], [0.17, 0.27, 0.075], [0.03, 0.05, 0.12], [0.27, 0.04, 0.06], [-0.3, 0.0, 0.055]]) {
+      const v = new THREE.Vector3(px, py, Math.sqrt(Math.max(0, 0.335 - px * px - py * py))).normalize();
+      const pinta = add(new THREE.SphereGeometry(pr, s(16), s(10)), esc, this.corpo);
+      pinta.position.set(v.x * 0.565, v.y * 0.552, v.z * 0.565);
+      pinta.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v);
+      pinta.scale.z = 0.35;
+    }
     const b = add(new THREE.SphereGeometry(0.46, s(28), s(20)), bar, this.cara);
     b.scale.set(1, 0.86, 0.5);
     b.position.set(0, -0.12, -0.37);
@@ -277,10 +315,7 @@ export class Descedor {
       pe.position.set(l * 0.24, 0.72, -0.72);
       pe.rotation.x = 0.45;
     }
-    const mb = m({ cor: '#bfeaff', liso: 0.03, brilho: '#49b7e8', forca: 0.12 });
-    mb.transparent = true;
-    mb.opacity = 0.3;
-    mb.depthWrite = false;
+    const mb = (this.mb = matBolha(0));
     this.bolha = add(new THREE.SphereGeometry(1.18, s(36), s(24)), mb, this.raiz);
     this.bolha.position.y = 0.72;
     this.bolha.visible = false;
@@ -301,6 +336,7 @@ export class Descedor {
   }
   solta(): void {
     for (const g of this.geos) g.dispose();
+    this.mb.dispose();
   }
 }
 
