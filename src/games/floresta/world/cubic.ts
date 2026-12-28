@@ -12,7 +12,8 @@
  *  - alturas (topo da coluna) em cache para andar, bichos, árvores e física.
  *  Mundos antigos (sem gen.cubic) não passam por aqui.
  * ============================================================ */
-import { BLOCKS, BlockStore, blockDef, blockNum, chunkKey, type BlockChunk, type BlockWorld } from './content/blocks';
+import { hexLin, TILES } from './content/blocks/registry';
+import { BLOCKS, BlockStore, blockNum, chunkKey, type BlockChunk, type BlockWorld } from './content/blocks';
 import { fbm, hash2, vnoise } from './noise';
 import { NB, WBIOMES } from './biomes';
 import { CAMP_OFF, CH, WATER_Y, type WorldGen } from './gen';
@@ -83,6 +84,14 @@ const SOLID = new Uint8Array(BLOCKS.length);
 const GRASSY = new Uint8Array(BLOCKS.length);
 const MAT = new Uint8Array(BLOCKS.length);
 const TIER = new Uint8Array(BLOCKS.length);
+/** cor média de verdade do topo de cada bloco. `colTop` é só o multiplicador da textura (branco quando ela já tem cor): usado na lâmina, deixava a grama branca */
+const TOP_RGB = BLOCKS.map((b) => {
+  const q = TILES[b.tiles.top];
+  const a = hexLin(q.a);
+  const d = hexLin(q.b ?? q.a);
+  const m = b.colTop;
+  return [0, 1, 2].map((i) => (a[i] * 0.72 + d[i] * 0.28) * (b.tint ? m[i] : 1));
+});
 for (const b of BLOCKS) {
   SOLID[b.num] = b.num > 0 && b.solid ? 1 : 0;
   GRASSY[b.num] = /^grama/.test(b.id) ? 1 : 0;
@@ -290,7 +299,7 @@ export class CubTerrain {
   topColor(x: number, z: number, out: Float32Array): void {
     const t = this.top(x, z);
     const n = this.store?.getBlock(Math.floor(x), t - 1, Math.floor(z)) || TOP_OF[this.col(fdiv(x), fdiv(z)).kind[(Math.floor(z) - fdiv(z) * CS) * CS + (Math.floor(x) - fdiv(x) * CS)]];
-    const c = blockDef(n).colTop;
+    const c = TOP_RGB[n] ?? TOP_RGB[B_GRAMA];
     out[0] = c[0];
     out[1] = c[1];
     out[2] = c[2];
