@@ -104,7 +104,7 @@ function groundMat(tier: number): THREE.MeshLambertMaterial {
   if (!groundMats[tier]) {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true });
     // água mais clara perto da terra: absorção menor e cáusticas que chegam mais fundo
-    patchSeabed(m, tier, 0.12, 0.08);
+    patchSeabed(m, tier, 0.12, 0.08, true);
     // textura de detalhe da natureza (grama/areia com grão e manchas), projetada no mundo
     groundDetail(m, { amount: tier <= 0 ? 0.45 : 0.75, scale: 0.55, macro: tier >= 1 });
     groundMats[tier] = m;

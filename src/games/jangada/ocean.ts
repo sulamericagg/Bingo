@@ -301,7 +301,7 @@ export const SEABED_U = {
   uCAbove: { value: 0 },
 };
 /** liga cáusticas + absorção da água num material Lambert do fundo (ilhas) */
-export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb = 0.22, causFade = 0.16): void {
+export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb = 0.22, causFade = 0.16, swash = false): void {
   SEABED_U.uCaus.value = causticTex();
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, SEABED_U);
@@ -312,6 +312,20 @@ export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb
         // antes da neblina (era depois do dithering: o fundo/encosta nunca sumia na neblina e virava uma "mancha" escura ao longe)
         '#include <fog_fragment>',
         `float sbD = uCLevel - vSbW.y;
+  ${swash ? `// onda na praia: a lâmina d'água sobe na areia, deixa a areia molhada (escura) e volta
+  if (sbD > -0.6 && sbD < 0.12) {
+    float swH = -sbD;
+    float swPh = uCTime * 0.8 + sin(vSbW.x * 0.21 + vSbW.z * 0.17) * 1.4;
+    float swUp = 0.5 + 0.5 * sin(swPh);
+    float swTop = 0.03 + 0.34 * swUp * swUp;
+    float swWet = 1.0 - smoothstep(0.33, 0.47, swH);
+    gl_FragColor.rgb *= mix(1.0, 0.72, swWet);
+    float swSheet = 1.0 - smoothstep(swTop - 0.05, swTop, swH);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.6, 0.85, 0.92), swSheet * 0.34);
+    float swEdge = smoothstep(swTop - 0.075, swTop - 0.012, swH) * (1.0 - smoothstep(swTop, swTop + 0.03, swH));
+    float swLace = 0.55 + 0.45 * sin(vSbW.x * 5.3 + vSbW.z * 4.1 + sin(vSbW.x * 1.7 - vSbW.z * 2.3) * 2.0);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0), swEdge * swLace * (0.55 + 0.35 * cos(swPh)) );
+  }` : ''}
   if (sbD > -0.25) {
     float wet = smoothstep(-0.25, 0.15, sbD);
     gl_FragColor.rgb *= mix(1.0, 0.78, wet);
@@ -332,7 +346,7 @@ export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb
   #include <fog_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'seabed' + tier + '_' + absorb + '_' + causFade;
+  mat.customProgramCacheKey = () => 'seabed' + tier + '_' + absorb + '_' + causFade + (swash ? 's' : '');
 }
 
 /* ------------------------------ mar ------------------------------ */

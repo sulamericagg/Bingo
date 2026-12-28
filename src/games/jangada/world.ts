@@ -113,6 +113,7 @@ const _dp = new THREE.Vector3();
 const _ds = new THREE.Vector3();
 const _dq = new THREE.Quaternion();
 const _dq2 = new THREE.Quaternion();
+const _aimC = new THREE.Vector3();
 const _de = new THREE.Euler();
 const _dm = new THREE.Matrix4();
 /** ícone e nome do que está boiando */
@@ -350,6 +351,8 @@ export class World {
   private aim: Aim = null;
   private buildSel: PK | 'trash' | null = null;
   private buildRo = 0;
+  /** parede/cerca: bordas escolhidas pela prévia (máscara) */
+  private ghostRo = 1;
   private ghostOk = false;
   private ghostCell: [number, number, number] | null = null;
   private ghostHit: [number, number] = [0, 0];
@@ -358,7 +361,32 @@ export class World {
   private actCd = 0;
   /* ---------- gancho e pesca ---------- */
   hook = { st: 'idle' as 'idle' | 'charge' | 'fly' | 'water', p: new THREE.Vector3(), v: new THREE.Vector3(), charge: 0, caught: [] as Debris[], reel: false, tick: 0 };
-  fish = { st: 'idle' as 'idle' | 'cast' | 'wait' | 'bite' | 'game', p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, needle: 0, nv: 1, zone: [0.4, 0.6] as [number, number], big: false };
+  fish = {
+    st: 'idle' as 'idle' | 'cast' | 'wait' | 'bite' | 'game',
+    p: new THREE.Vector3(),
+    v: new THREE.Vector3(),
+    t: 0,
+    big: false,
+    /** tamanho do peixe: 0 pequeno, 1 médio, 2 grande */
+    size: 0,
+    /** cabo de guerra: lado para onde ele puxa (−1 esquerda, 1 direita), se está fugindo com força, tempo até mudar */
+    dir: 1,
+    run: false,
+    sw: 0,
+    /** tensão da linha 0–1 (1 = arrebenta) e distância 0–1 (0 = pegou, 1 = fugiu) */
+    ten: 0,
+    dist: 0.5,
+    /** botão de ação segurado = recolhendo */
+    held: false,
+    /** onde a boia caiu e o desvio lateral dela */
+    bx: 0,
+    bz: 0,
+    ox: 0,
+  };
+  /** anzol escolhido: 0 P, 1 M, 2 G (peixe maior que o anzol arrebenta fácil; peixe pequeno não morde anzol grande) */
+  hookSz = 0;
+  /** joystick para os lados neste quadro (cabo de guerra da pesca) */
+  private pullXRaw = 0;
   /* ---------- online ---------- */
   readonly net: JNet | null;
   private netT = 0;
@@ -836,7 +864,7 @@ export class World {
     this.simHelpers(dt);
     void fl;
     // tubarão (Mordelão: mora em volta da jangada)
-    const swimHome = () => this.swimmers().filter((s) => Math.hypot(s[1] - cx, s[3] - cz) < 70);
+    const swimHome = () => this.swimmers().filter((s) => Math.hypot(s[1] - cx, s[3] - cz) < 70 && !this.shallow(s[1], s[3]));
     if (!this.sharkHold) this.shark.sim(dt, {
       cx,
       cz,
@@ -857,6 +885,7 @@ export class World {
       fleeHits: D.sharkFlee,
       back: D.sharkBack,
     });
+    this.sharkKeep(this.shark);
     // missão "espante o Mordelão": ele aparece logo (a lança já está na mão), sem a ronda de apresentação
     // sem grutas nas ilhas (por enquanto): a missão da caverna passa sozinha
     if (this.mis < MISSIONS.length && MISSIONS[this.mis].k === 'cave') this.prog('cave', 1);
@@ -1356,7 +1385,7 @@ export class World {
         cx: p ? p.x : s.x,
         cz: p ? p.z : s.z,
         edges: () => [],
-        swimmers: () => this.swimmers(true).filter((q) => p && Math.hypot(q[1] - p.x, q[3] - p.z) < 45),
+        swimmers: () => this.swimmers(true).filter((q) => p && Math.hypot(q[1] - p.x, q[3] - p.z) < 45 && !this.shallow(q[1], q[3])),
         bite: () => {},
         biteMe: (who) => this.sharkBiteMe(who, s),
         waterH: (x, zz) => this.waterAt(x, zz),
@@ -1370,6 +1399,7 @@ export class World {
         fleeHits: [1, 2, 3][this.diff],
         back: [120, 200],
       });
+      this.sharkKeep(s);
     });
     // chefes
     this.bosses.forEach((b, idx) => {
@@ -2756,6 +2786,30 @@ export class World {
     }
     return out;
   }
+  /** água rasa perto de ilha (menos de ~1,7 m de fundo): tubarão não entra e quem está ali fica a salvo */
+  private shallow(x: number, z: number, d = 1.7): boolean {
+    const isl = this.isl;
+    return !!isl && Math.hypot(x - isl.x, z - isl.z) < isl.outer && isl.heightAt(x, z) > -d;
+  }
+  /** tubarão não sobe na praia nem atravessa a ilha: encostou no raso, volta para o fundo e segue contornando */
+  private sharkKeep(s: Shark): void {
+    const isl = this.isl;
+    if (!isl || !this.shallow(s.x, s.z)) return;
+    let dx = s.x - isl.x;
+    let dz = s.z - isl.z;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l;
+    dz /= l;
+    for (let i = 0; i < 80 && this.shallow(s.x, s.z); i++) {
+      s.x += dx * 0.5;
+      s.z += dz * 0.5;
+    }
+    // vira para a tangente (o lado para onde já ia) em vez de ficar empurrando a praia
+    const fx = Math.sin(s.yaw);
+    const fz = Math.cos(s.yaw);
+    const side = fx * -dz + fz * dx >= 0 ? 1 : -1;
+    s.yaw = Math.atan2(-dz * side + dx * 0.35, dx * side + dz * 0.35);
+  }
   private swimmers(boats = false): [string, number, number, number][] {
     const out: [string, number, number, number][] = [];
     const myId = this.net?.me.id ?? 'me';
@@ -2902,6 +2956,19 @@ export class World {
     if (this.isl) {
       const h = this.isl.heightAt(x, z);
       if (h > -1.05 && h <= y + 0.6 && (best === null || h > best)) best = h;
+      // pedra: dá para subir (o chão sobe em cima dela, em vez de ser uma parede redonda)
+      if (h > -1.05 && Math.hypot(x - this.isl.x, z - this.isl.z) < this.isl.r + 6) {
+        const ix = this.isl.x;
+        const iz = this.isl.z;
+        for (const n of this.isl.nodes) {
+          if (!n.alive || (n.k !== 'rock' && n.k !== 'ore')) continue;
+          const R = n.k === 'ore' ? 0.8 : n.id % 2 ? 1.1 : 0.85;
+          const dd = Math.hypot(x - n.x - ix, z - n.z - iz) / R;
+          if (dd >= 0.97) continue;
+          const top = n.y + R * 0.6 * Math.sqrt(1 - dd * dd);
+          if (top <= y + 0.6 && (best === null || top > best)) best = top;
+        }
+      }
     }
     return best;
   }
@@ -2929,7 +2996,7 @@ export class World {
     const isl = this.isl;
     if (isl && Math.hypot(x - isl.x, z - isl.z) < isl.r + 6) {
       for (const n of isl.nodes) {
-        if (!solidNode(n.k) || (!n.alive && n.k !== 'chest')) continue;
+        if (!solidNode(n.k) || (!n.alive && n.k !== 'chest') || n.k === 'rock' || n.k === 'ore') continue;
         const r = n.k === 'palm' ? 0.25 : n.k === 'tree' ? 0.4 : n.k === 'chest' ? 0.45 : 0.7;
         if (Math.hypot(x - (n.x + isl.x), z - (n.z + isl.z)) < r + RAD) return true;
       }
@@ -2949,6 +3016,7 @@ export class World {
     m.pitch = fpc.pitch;
     let [mx, my] = this.ctl.dir();
     if (this.hud.overlay || this.hud.qte.active) mx = my = 0;
+    this.pullXRaw = mx;
     if (this.keys.size) {
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) my = 1;
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) my = -1;
@@ -2961,9 +3029,10 @@ export class World {
     }
     const starving = (m.food <= 0 || m.water <= 0) && DIFFS[this.diff].starve === 0;
     const sneaking = this.sneak && !m.swim;
-    const sp = (m.swim ? SWIM_SPEED : SPEED) * (starving ? 0.6 : 1) * (this.fish.st !== 'idle' ? 0.5 : 1) * (sneaking ? 0.5 : 1);
+    const sp = (m.swim ? SWIM_SPEED : SPEED) * (starving ? 0.6 : 1) * (this.fish.st === 'game' ? 0 : this.fish.st !== 'idle' ? 0.5 : 1) * (sneaking ? 0.5 : 1);
     const fp = this.fp;
     fp.tune.speed = sp;
+    this.unstick();
     fp.x = m.x;
     fp.z = m.z;
     fp.vx = m.vx;
@@ -2973,7 +3042,6 @@ export class World {
     if (m.swim) k *= 0.45;
     fp.accelOverride = m.grounded && !m.swim ? null : k;
     fp.steer(dt, mx, my, m.yaw);
-    this.unstick();
     fp.move(dt);
     m.x = fp.x;
     m.z = fp.z;
@@ -3289,14 +3357,22 @@ export class World {
     let best = USE_R + 0.6;
     for (const p of this.raft.pieces) {
       if (p.k === 'found' || p.k === 'floor' || p.k === 'roof') continue;
-      const c = new THREE.Vector3(p.x * CELL, DECK + p.lv * FLOOR_H + this.bobY + (p.k === 'sail' || p.k === 'wall' || p.k === 'pillar' ? 1.2 : p.k === 'net' || p.k === 'spikes' ? -0.1 : 0.5), p.z * CELL);
-      const to = c.clone().sub(o);
-      const along = to.dot(d);
-      if (along < 0 || along > best) continue;
-      const perp = to.clone().addScaledVector(d, -along).length();
-      if (perp < (p.k === 'wall' || p.k === 'sail' ? 0.8 : 0.6)) {
-        best = along;
-        this.aim = { k: 'piece', p };
+      const cy = DECK + p.lv * FLOOR_H + this.bobY + (p.k === 'sail' || p.k === 'wall' || p.k === 'pillar' ? 1.2 : p.k === 'net' || p.k === 'spikes' ? -0.1 : 0.5);
+      const edge = p.k === 'wall' || p.k === 'rail';
+      // parede/cerca: um alvo no meio de cada borda que ela ocupa
+      for (let bit = edge ? 1 : 0; bit <= (edge ? 8 : 0); bit = bit ? bit << 1 : 16) {
+        if (edge && !(p.ro & bit)) continue;
+        const ex = bit === 2 ? CELL / 2 : bit === 8 ? -CELL / 2 : 0;
+        const ez = bit === 4 ? CELL / 2 : bit === 1 ? -CELL / 2 : 0;
+        _aimC.set(p.x * CELL + ex, cy, p.z * CELL + ez);
+        const to = _aimC.sub(o);
+        const along = to.dot(d);
+        if (along < 0 || along > best) continue;
+        const perp = to.addScaledVector(d, -along).length();
+        if (perp < (p.k === 'wall' || p.k === 'sail' ? 0.8 : 0.6)) {
+          best = along;
+          this.aim = { k: 'piece', p };
+        }
       }
     }
     // piso (para consertar/desmontar): raio no plano do convés
@@ -3415,6 +3491,7 @@ export class World {
       this.ghostHit = [hx, hz];
       return [cellOf(hx), cellOf(hz)];
     };
+    let stackMask = 0;
     // andar em que estou (0 = convés)
     const pl = Math.max(0, Math.min(MAX_LV - 1, Math.round((this.me.y - this.bobY - DECK) / FLOOR_H)));
     const R = this.raft;
@@ -3437,8 +3514,8 @@ export class World {
       const h = hitY(DECK + pl * FLOOR_H, true);
       if (h) cell = [h[0], h[1], pl];
       // parede/pilar: mirando numa parede (de qualquer jeito), sobe em cima dela — como empilhar blocos
-      if (k === 'wall' || k === 'pillar') {
-        const ap = this.aim?.k === 'piece' && (this.aim.p.k === 'wall' || this.aim.p.k === 'pillar') ? this.aim.p : null;
+      if (k === 'pillar') {
+        const ap = this.aim?.k === 'piece' && this.aim.p.k === 'pillar' ? this.aim.p : null;
         const col: [number, number] | null = ap ? [ap.x, ap.z] : cell && R.objAt(cell[0], cell[1], cell[2]) ? [cell[0], cell[1]] : null;
         if (col) {
           let lv = ap ? ap.lv : cell![2];
@@ -3446,13 +3523,39 @@ export class World {
           if (!R.canPlace(k, col[0], col[1], lv, fl)) cell = [col[0], col[1], lv];
         }
       }
+      // parede: mirando numa parede, sobe em cima dela com as MESMAS bordas
+      if (k === 'wall' && this.aim?.k === 'piece' && this.aim.p.k === 'wall') {
+        const ap = this.aim.p;
+        let lv = ap.lv;
+        let m = ap.ro;
+        while (lv < MAX_LV - 1 && R.edgeAt(ap.x, ap.z, lv)) m = R.edgeAt(ap.x, ap.z, lv++)!.ro;
+        if (!R.edgeAt(ap.x, ap.z, lv) && !R.canPlace(k, ap.x, ap.z, lv, fl, m)) {
+          cell = [ap.x, ap.z, lv];
+          stackMask = m;
+        }
+      }
     }
     if (!cell) {
       if (this.ghostMesh) this.ghostMesh.visible = false;
       return;
     }
+    // parede/cerca: a borda (ou a quina) da célula mais perto do ponto mirado; o botão de girar passa para a próxima
+    const edgeMask = (c: [number, number, number]): number => {
+      if (def.slot !== 'edge') return 1;
+      if (stackMask) return stackMask;
+      const fx = this.ghostHit[0] - c[0] * CELL;
+      const fz = this.ghostHit[1] - c[1] * CELL;
+      const T = CELL * 0.21;
+      const zx = fx > T ? 2 : fx < -T ? 8 : 0;
+      const zz = fz > T ? 4 : fz < -T ? 1 : 0;
+      let m = zx | zz;
+      if (!m) m = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 2 : 8) : fz > 0 ? 4 : 1;
+      for (let i = 0; i < this.buildRo; i++) m = ((m << 1) | (m >> 3)) & 15;
+      return m;
+    };
+    let gro = edgeMask(cell);
     // perdoa a mira: se a célula não serve, pega a vizinha válida mais perto do ponto mirado
-    if (this.raft.canPlace(k, cell[0], cell[1], cell[2], fl)) {
+    if (this.raft.canPlace(k, cell[0], cell[1], cell[2], fl, gro)) {
       const hit = this.ghostHit;
       let best: [number, number, number] | null = null;
       let bd = 1.25 * CELL;
@@ -3460,32 +3563,24 @@ export class World {
         for (let oz = -1; oz <= 1; oz++) {
           const cx = cell[0] + ox;
           const cz = cell[1] + oz;
-          if (this.raft.canPlace(k, cx, cz, cell[2], fl)) continue;
+          if (this.raft.canPlace(k, cx, cz, cell[2], fl, edgeMask([cx, cz, cell[2]]))) continue;
           const dd = Math.hypot(cx * CELL - hit[0], cz * CELL - hit[1]);
           if (dd < bd && Math.hypot(cx * CELL - this.me.x, cz * CELL - this.me.z) <= REACH) {
             bd = dd;
             best = [cx, cz, cell[2]];
           }
         }
-      if (best) cell = best;
+      if (best) {
+        cell = best;
+        gro = edgeMask(cell);
+      }
     }
-    const why = this.raft.canPlace(k, cell[0], cell[1], cell[2], fl);
+    this.ghostRo = gro;
+    const why = this.raft.canPlace(k, cell[0], cell[1], cell[2], fl, gro);
     this.ghostOk = why === '' && bagHas(this.inv, def.cost);
     this.ghostCell = cell;
     // malha
-    let mask = 0;
-    if (def.link) {
-      const bits: [number, number, number][] = [
-        [1, 0, -1],
-        [2, 1, 0],
-        [4, 0, 1],
-        [8, -1, 0],
-      ];
-      for (const [b, dx, dz] of bits) {
-        const n = this.raft.objAt(cell[0] + dx, cell[1] + dz, cell[2]);
-        if (n && (n.k === 'rail' || n.k === 'wall')) mask |= b;
-      }
-    }
+    const mask = def.link ? gro : 0;
     const key = `${k}|${mask}`;
     if (key !== this.ghostKey || !this.ghostMesh) {
       this.ghostKey = key;
@@ -3546,6 +3641,7 @@ export class World {
   }
 
   onAction(down: boolean): void {
+    if (this.sel === 'rod') this.fish.held = down;
     if (this.paused || this.hud.overlay) return;
     const id = this.sel;
     if (this.hookTool() && down && this.hook.st === 'idle' && this.aim?.k === 'shark' && this.actCd <= 0) return this.swing(id);
@@ -3805,7 +3901,7 @@ export class World {
     if (k === 'trash') {
       const p = this.trashT;
       if (!p) return this.au.nope();
-      if (p.k === 'found' && (this.raft.tiles <= 1 || this.raft.objAt(p.x, p.z, 0))) {
+      if (p.k === 'found' && (this.raft.tiles <= 1 || this.raft.objAt(p.x, p.z, 0) || this.raft.edgeAt(p.x, p.z, 0))) {
         this.au.nope();
         notify(t('jangada.why.busy', 'Tire primeiro o que está em cima'), { icon: 'warning', key: 'jgwhy', ms: 1600 });
         return;
@@ -3832,7 +3928,8 @@ export class World {
       this.au.nope();
       return;
     }
-    const why = this.raft.canPlace(k, c[0], c[1], c[2], this.raft.fireLv());
+    const ero = def.slot === 'edge' ? this.ghostRo : this.buildRo;
+    const why = this.raft.canPlace(k, c[0], c[1], c[2], this.raft.fireLv(), ero);
     if (why) {
       this.au.nope();
       const msg: Record<string, string> = {
@@ -3854,7 +3951,7 @@ export class World {
       return;
     }
     bagAdd(this.inv, def.cost, -1);
-    this.act({ o: 'build', k: PIECE[k].idx, x: c[0], z: c[1], lv: c[2], ro: this.buildRo });
+    this.act({ o: 'build', k: PIECE[k].idx, x: c[0], z: c[1], lv: c[2], ro: ero });
     this.au.hammer({ x: c[0] * CELL, y: DECK, z: c[1] * CELL }, 2);
     setTimeout(() => this.au.place({ x: c[0] * CELL, y: DECK, z: c[1] * CELL }), 380);
     this.swingT = 0.35;
@@ -3916,25 +4013,31 @@ export class World {
       this.swingT = 0.35;
     } else if (f.st === 'wait' || f.st === 'cast') this.endFish(false);
     else if (f.st === 'bite') {
+      // fisgou: começa o cabo de guerra
       f.st = 'game';
-      f.t = 4;
-      f.needle = 0;
-      f.nv = 1;
-      const w = 0.22 - (f.big ? 0.06 : 0);
-      const c = 0.2 + Math.random() * 0.6;
-      f.zone = [Math.max(0, c - w / 2), Math.min(1, c + w / 2)];
+      f.ten = 0.2;
+      f.dist = 0.5;
+      f.dir = Math.random() < 0.5 ? -1 : 1;
+      f.run = false;
+      f.sw = 1.4;
+      f.ox = 0;
       this.au.goodTap();
-    } else if (f.st === 'game') {
-      const ok = f.needle >= f.zone[0] - 0.02 && f.needle <= f.zone[1] + 0.02;
-      this.endFish(ok);
+      if (f.size > this.hookSz) notify(t('jangada.hookSmall', 'Peixe grande! Anzol pequeno arrebenta fácil.'), { icon: 'warning', key: 'jghook', ms: 2200 });
     }
+  }
+  /** troca o anzol (P → M → G): só com a linha recolhida */
+  private cycleHook(): void {
+    if (this.fish.st !== 'idle') return;
+    this.hookSz = (this.hookSz + 1) % 3;
+    this.au.goodTap();
+    notify([t('jangada.hookS', 'Anzol P: peixe pequeno'), t('jangada.hookM', 'Anzol M: peixe médio'), t('jangada.hookG', 'Anzol G: peixe grande')][this.hookSz], { icon: 'sparkle', key: 'jghook', ms: 1600 });
   }
   private endFish(caught: boolean): void {
     const f = this.fish;
     if (f.st === 'idle') return;
     if (caught) {
       const id: ItemId = f.big ? 'bigfish' : 'fish';
-      this.addItems({ [id]: 1 });
+      this.addItems({ [id]: f.size === 1 ? 2 : 1 });
       this.au.splash(null, 0.6);
       this.au.fanfare();
       this.hud.banner(id, t('jangada.gotFish', 'Pegou um peixe!'), '', 1.8);
@@ -3971,7 +4074,12 @@ export class World {
         if (f.t <= 0) {
           f.st = 'bite';
           f.t = 1.4;
-          f.big = Math.random() < 0.28;
+          // o anzol escolhe o peixe: P só pequeno; M pequeno ou médio (às vezes um grande); G só médio e grande
+          const rr = Math.random();
+          f.size = this.hookSz === 0 ? (rr < 0.85 ? 0 : 1) : this.hookSz === 1 ? (rr < 0.3 ? 0 : rr < 0.85 ? 1 : 2) : rr < 0.4 ? 1 : 2;
+          f.big = f.size === 2;
+          f.bx = f.p.x;
+          f.bz = f.p.z;
           this.au.bobber();
           this.au.splash({ x: f.p.x, y: w, z: f.p.z }, 0.3);
           tap('medium');
@@ -3984,17 +4092,59 @@ export class World {
           return;
         }
       } else if (f.st === 'game') {
-        f.needle += f.nv * dt * (f.big ? 1.25 : 0.9);
-        if (f.needle > 1) {
-          f.needle = 1;
-          f.nv = -1;
+        // CABO DE GUERRA: ele puxa para um lado, você puxa para o outro. Fugindo com força: NÃO recolha.
+        const tol = [0.6, 1, 1.4][this.diff] ?? 1;
+        const str = (1 + f.size * 0.4) * (f.size > this.hookSz ? 1.55 : 1);
+        f.sw -= dt;
+        if (f.sw <= 0) {
+          if (f.run) {
+            f.run = false;
+            f.sw = 1.7 + Math.random() * 1.5;
+          } else {
+            f.run = Math.random() < 0.5 + f.size * 0.1;
+            if (Math.random() < 0.65) f.dir = -f.dir;
+            f.sw = f.run ? 1.0 + Math.random() * 0.9 : 1.3 + Math.random() * 1.3;
+          }
+          this.au.bobber();
+          if (f.run) {
+            this.au.splash({ x: f.p.x, y: w, z: f.p.z }, 0.25);
+            tap('medium');
+          }
         }
-        if (f.needle < 0) {
-          f.needle = 0;
-          f.nv = 1;
+        const pull = this.pullXRaw;
+        const opp = pull * -f.dir > 0.3;
+        const reel = f.held;
+        let dT = f.run ? (reel ? 0.8 : -0.25) + (opp ? -0.2 : 0.3) : (reel ? 0.1 : -0.3) + (opp ? -0.25 : 0.22);
+        if (dT > 0) dT *= str * tol;
+        f.ten = Math.max(0, Math.min(1, f.ten + dT * dt));
+        let dD = 0;
+        if (f.run) dD = reel ? 0.03 : 0.07;
+        else dD = reel ? (-0.24 * (opp ? 1.3 : 0.65)) / (1 + f.size * 0.3) : 0.03;
+        f.dist = Math.max(0, Math.min(1, f.dist + dD * dt));
+        // a boia vai para o lado que ele puxa (e sacode quando foge)
+        f.ox += (f.dir * (f.run ? 1.6 : 0.8) - f.ox) * Math.min(1, dt * 4);
+        const rx = Math.cos(this.me.yaw);
+        const rz = -Math.sin(this.me.yaw);
+        f.p.x = f.bx + rx * f.ox + (f.run ? Math.sin(this.time * 31) * 0.05 : 0);
+        f.p.z = f.bz + rz * f.ox;
+        if (f.run && Math.random() < dt * 6) this.fx.burst(f.p.x, w + 0.05, f.p.z, 2, 'foam', '#ffffff', 0.6);
+        const left = f.dir > 0;
+        const txt = f.run
+          ? left
+            ? t('jangada.fishRunL', '◀ Ele foge! Solte e puxe para a esquerda')
+            : t('jangada.fishRunR', 'Ele foge! Solte e puxe para a direita ▶')
+          : left
+            ? t('jangada.fishReelL', '◀ Puxe para a esquerda e recolha')
+            : t('jangada.fishReelR', 'Puxe para a direita e recolha ▶');
+        this.hud.setFish({ txt, zone: [0, 0.72], needle: f.ten, prog: 1 - f.dist, warn: f.run });
+        if (f.ten >= 1) {
+          notify(t('jangada.fishSnap', 'A linha arrebentou!'), { icon: 'warning', key: 'jgfish', ms: 1600 });
+          this.au.miss();
+          f.st = 'wait';
+          return this.endFish(false);
         }
-        this.hud.setFish({ txt: t('jangada.fishTap', 'Toque no verde!'), zone: f.zone, needle: f.needle });
-        if (f.t <= 0) return this.endFish(false);
+        if (f.dist >= 1) return this.endFish(false);
+        if (f.dist <= 0) return this.endFish(true);
       }
     }
     this.bobber.position.copy(f.p);
@@ -4083,6 +4233,7 @@ export class World {
     if (this.paused || this.hud.overlay) return;
     const a = this.aim;
     const w = this.useWhat();
+    if (!w && this.sel === 'rod') return this.cycleHook();
     if (!a || !w) return;
     if (a.k === 'node') {
       if (a.n.k === 'bush' || a.n.k === 'chest' || underwaterNode(a.n.k)) {
@@ -4352,7 +4503,7 @@ export class World {
       const x = Number(op.x) | 0;
       const z = Number(op.z) | 0;
       const lv = Math.max(0, Math.min(MAX_LV - 1, Number(op.lv) | 0));
-      if (this.raft.canPlace(def.id, x, z, lv, this.raft.fireLv())) return give(def.cost);
+      if (this.raft.canPlace(def.id, x, z, lv, this.raft.fireLv(), Number(op.ro) | 0)) return give(def.cost);
       this.raft.place(def.id, x, z, lv, Number(op.ro) | 0);
       if (!me) this.sendFx('place', x * CELL, DECK + lv * FLOOR_H, z * CELL);
       return;
@@ -4849,7 +5000,7 @@ export class World {
     const k = (Object.keys(PIECE) as PK[]).find((q) => PIECE[q].idx === idx);
     if (!k) return;
     if (this.falling.length > 24) return;
-    const geo = k === 'floor' ? floorGeo().translate(0, -FLOOR_H, 0) : k === 'roof' ? pieceGeo('roof').translate(0, -FLOOR_H, 0) : k === 'stairs' ? stairsGeo() : PIECE[k].link ? linkGeo(k as 'rail' | 'wall', 0) : k === 'chest' ? pieceGeo('chest') : pieceGeo(k, 1);
+    const geo = k === 'floor' ? floorGeo().translate(0, -FLOOR_H, 0) : k === 'roof' ? pieceGeo('roof').translate(0, -FLOOR_H, 0) : k === 'stairs' ? stairsGeo() : PIECE[k].link ? linkGeo(k as 'rail' | 'wall', 1).translate(0, 0, CELL / 2) : k === 'chest' ? pieceGeo('chest') : pieceGeo(k, 1);
     const m = new THREE.Mesh(geo, MAT.wood);
     m.position.set(x, y + this.bobY, z);
     this.scene.add(m);
@@ -5180,7 +5331,7 @@ export class World {
       if (a?.k === 'piece' && this.buildSel !== 'trash' && a.p.hp < this.raft.maxHp(a.p) * 0.98) act = ['fix', t('jangada.a.fix', 'Consertar'), false];
       else if (this.buildSel === 'trash') act = ['trash', t('jangada.trash', 'Desmontar'), !this.trashT];
       else act = ['build', t('jangada.a.build', 'Construir'), !this.ghostOk];
-    } else if (id === 'rod') act = ['rod', this.fish.st === 'idle' ? t('jangada.a.cast', 'Lançar') : this.fish.st === 'game' || this.fish.st === 'bite' ? t('jangada.a.tap', 'Puxa!') : t('jangada.a.reelIn', 'Recolher'), false];
+    } else if (id === 'rod') act = ['rod', this.fish.st === 'idle' ? t('jangada.a.cast', 'Lançar') : this.fish.st === 'game' ? t('jangada.a.reelHold', 'Segure: recolher') : this.fish.st === 'bite' ? t('jangada.a.tap', 'Puxa!') : t('jangada.a.reelIn', 'Recolher'), false];
     else if (id === 'lantern') act = ['lantern', this.lanternOn ? t('jangada.u.off', 'Apagar') : t('jangada.u.on', 'Acender'), false];
     else if (ITEM[id]?.kind === 'food') act = [id === 'water' ? 'drop' : 'eat', id === 'water' || id === 'coco' ? t('jangada.a.drink', 'Beber') : t('jangada.a.eat', 'Comer'), false];
     else if (id === 'axe') act = ['axe', this.aim?.k === 'node' && (this.aim.n.k === 'palm' || this.aim.n.k === 'rock') ? t('jangada.a.chop', 'Cortar') : '', false];
@@ -5189,7 +5340,7 @@ export class World {
     if (ITEM[id]?.kind === 'food' && this.aim?.k === 'npc' && !this.aim.o.friendly) act = [id, t('jangada.a.bait', 'Jogar isca'), false];
     if (id === 'hammer' && this.aim?.k === 'boat') act = ['fix', t('jangada.a.fix', 'Consertar'), false];
     this.hud.setAction(act[0], act[1], act[2]);
-    const u = this.useWhat();
+    const u = this.useWhat() ?? (id === 'rod' && this.fish.st === 'idle' ? (['rod', [t('jangada.hookSb', 'Anzol P'), t('jangada.hookMb', 'Anzol M'), t('jangada.hookGb', 'Anzol G')][this.hookSz]] as [string, string]) : null);
     this.hud.setUse(u ? u[0] : null, u ? u[1] : '');
     // dica na mira
     if (this.debAimT >= 0 && this.debris[this.debAimT]) this.aim = { k: 'deb', d: this.debris[this.debAimT] };
@@ -5773,7 +5924,7 @@ export class World {
         return this.raft.tiles;
       },
       build: (k: PK, x: number, z: number, lv = 0, ro = 0) => {
-        const w = this.raft.canPlace(k, x, z, lv, 3);
+        const w = this.raft.canPlace(k, x, z, lv, 3, ro || 1);
         if (!w) this.raft.place(k, x, z, lv, ro);
         return w;
       },
@@ -5798,16 +5949,17 @@ export class World {
       /** base grande de teste (n×n pisos, muralha em volta, 2 andares no meio, peças de base) */
       bigBase: (n = 12) => {
         const P = (k: PK, x: number, z: number, lv = 0, ro = 0) => {
-          if (!this.raft.canPlace(k, x, z, lv, 3)) this.raft.place(k, x, z, lv, ro);
+          if (!this.raft.canPlace(k, x, z, lv, 3, ro || 1)) this.raft.place(k, x, z, lv, ro);
         };
+        const ring = (x: number, z: number) => (z === -2 ? 1 : 0) | (x === 2 ? 2 : 0) | (z === 2 ? 4 : 0) | (x === -2 ? 8 : 0);
         const a = -Math.floor(n / 2);
         const b = a + n - 1;
         for (let r = 0; r < n; r++) for (let x = a; x <= b; x++) for (let z = a; z <= b; z++) P('found', x, z);
         P('bench', 0, 1);
         for (let x = a; x <= b; x++) for (let z = a; z <= b; z++) if (x === a || x === b || z === a || z === b) P((x + z) % 5 === 0 ? 'cannon' : 'bulwark', x, z);
-        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) if (Math.abs(x) === 2 || Math.abs(z) === 2) if (!(x === 0 && z === -2)) P('wall', x, z);
+        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) if (Math.abs(x) === 2 || Math.abs(z) === 2) if (!(x === 0 && z === -2)) P('wall', x, z, 0, ring(x, z));
         for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) P('floor', x, z, 1);
-        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) if (Math.abs(x) === 2 || Math.abs(z) === 2) P('rail', x, z, 1);
+        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) if (Math.abs(x) === 2 || Math.abs(z) === 2) P('rail', x, z, 1, ring(x, z));
         for (let i = 0; i < 3; i++) P('solar', -1 + i, 0, 1), P('battery', -1 + i, 1, 1);
         P('greenhouse', -1, -1, 1), P('greenhouse', 1, -1, 1), P('desal', 0, -1, 1);
         P('tower', a + 2, a + 2), P('tower', b - 2, b - 2), P('turret', a + 2, b - 2), P('turret', b - 2, a + 2);
@@ -5872,9 +6024,12 @@ export class World {
         if (this.fish.st === 'wait') this.fish.t = 0;
       },
       fishNeedle: () => {
+        // (testes) peixe cansado e quase no barco: basta segurar o botão
         const f = this.fish;
-        f.needle = (f.zone[0] + f.zone[1]) / 2;
-        f.nv = 0;
+        f.dist = 0.03;
+        f.ten = 0;
+        f.run = false;
+        f.sw = 9;
       },
       setVitals: (hp: number, food: number, water: number) => {
         this.me.hp = hp;

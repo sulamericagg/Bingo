@@ -117,8 +117,9 @@ export interface PieceDef {
   idx: number;
   cost: Bag;
   hp: number;
-  /** onde fica: 'found' piso (nível 0), 'water' na água ao lado, 'surf' piso de cima (nível 1), 'obj' objeto sobre um piso */
-  slot: 'found' | 'water' | 'surf' | 'obj';
+  /** onde fica: 'found' piso (nível 0), 'water' na água ao lado, 'surf' piso de cima (nível 1), 'obj' objeto sobre um piso,
+   *  'edge' nas BORDAS do piso (parede, cerca): `ro` é a máscara das bordas ocupadas (1 −z, 2 +x, 4 +z, 8 −x); não ocupa o lugar do objeto */
+  slot: 'found' | 'water' | 'surf' | 'obj' | 'edge';
   /** liga com vizinhos iguais (cerca/parede) */
   link?: boolean;
   /** nível mínimo da fogueira para construir */
@@ -141,8 +142,8 @@ export const PIECES: PieceDef[] = [
   P({ id: 'net', idx: 1, cost: { rope: 3, wood: 2 }, hp: 60, slot: 'water', col: '#e8c27a', n: () => t('jangada.p.net', 'Rede'), say: () => t('jangada.s.net', 'A rede pega o que passar boiando.') }),
   P({ id: 'floor', idx: 2, cost: { wood: 4, rope: 1 }, hp: 80, slot: 'surf', col: '#d89a5a', n: () => t('jangada.p.floor', 'Andar de cima'), say: () => t('jangada.s.floor2', 'Precisa de parede ou pilar embaixo. Dá para subir vários andares!') }),
   P({ id: 'pillar', idx: 3, cost: { wood: 2, rope: 1 }, hp: 80, slot: 'obj', up: true, col: '#a8703a', n: () => t('jangada.p.pillar', 'Pilar'), say: () => t('jangada.s.pillar', 'Segura o andar de cima.') }),
-  P({ id: 'wall', idx: 4, cost: { wood: 4 }, hp: 90, slot: 'obj', link: true, up: true, col: '#b87a42', n: () => t('jangada.p.wall', 'Parede'), say: () => t('jangada.s.wall2', 'Mire em cima de outra parede para subir, como blocos!') }),
-  P({ id: 'rail', idx: 5, cost: { wood: 2, rope: 1 }, hp: 60, slot: 'obj', link: true, up: true, col: '#d8a060', n: () => t('jangada.p.rail', 'Cerca'), say: () => t('jangada.s.rail', 'Cerca na beirada: ninguém cai!') }),
+  P({ id: 'wall', idx: 4, cost: { wood: 4 }, hp: 90, slot: 'edge', link: true, rot: true, up: true, col: '#b87a42', n: () => t('jangada.p.wall', 'Parede'), say: () => t('jangada.s.wall2', 'Mire em cima de outra parede para subir, como blocos!') }),
+  P({ id: 'rail', idx: 5, cost: { wood: 2, rope: 1 }, hp: 60, slot: 'edge', link: true, rot: true, up: true, col: '#d8a060', n: () => t('jangada.p.rail', 'Cerca'), say: () => t('jangada.s.rail', 'Cerca na beirada: ninguém cai!') }),
   P({ id: 'stairs', idx: 6, cost: { wood: 6, rope: 2 }, hp: 80, slot: 'obj', rot: true, up: true, col: '#c08048', n: () => t('jangada.p.stairs', 'Escada'), say: () => t('jangada.s.stairs', 'Sobe para o andar de cima.') }),
   P({ id: 'chest', idx: 7, cost: { wood: 6, plastic: 2 }, hp: 60, slot: 'obj', up: true, rot: true, col: '#b0703a', n: () => t('jangada.p.chest', 'Baú'), say: () => t('jangada.s.chest', 'Guarde coisas. Cuidado com o fantasminha!') }),
   P({ id: 'bed', idx: 8, cost: { wood: 6, leaf: 6 }, hp: 60, slot: 'obj', up: true, rot: true, col: '#7ac8ff', n: () => t('jangada.p.bed', 'Cama'), say: () => t('jangada.s.bed', 'Durma à noite e acorde aqui.') }),
