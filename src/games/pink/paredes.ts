@@ -229,7 +229,7 @@ export function decorar(k: Kit, b: Builder, s: Salao): void {
     // sanca com fita de luz
     put(rbox(len, 0.14, 0.12, 0.03, 1), mold, 0, H - 0.07, 0.06);
     put(rbox(len, 0.05, 0.17, 0.015, 1), mold, 0, H - 0.17, 0.085);
-    if (s.light >= 1) put(new THREE.BoxGeometry(len, 0.012, 0.03), led, 0, H - 0.2, 0.14);
+    if (s.light >= 1) put(new THREE.BoxGeometry(len - 0.28, 0.012, 0.03), led, 0, H - 0.2, 0.14);
     if (!paineis) return;
     const w = 1.62;
     const h = (w * PH) / PW;

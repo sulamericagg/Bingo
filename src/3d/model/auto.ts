@@ -115,6 +115,9 @@ export interface SideOpts {
   arches: [number, number, number][];
   nz?: number;
   ny?: number;
+  /** o mesmo no nível de longe (padrão 8 e 3) */
+  nzLo?: number;
+  nyLo?: number;
 }
 /** altura de baixo da lateral, já com o recorte das rodas */
 export function underLine(o: SideOpts, z: number): number {
@@ -128,7 +131,7 @@ export function underLine(o: SideOpts, z: number): number {
 /** lateral (lado +x) com as caixas de roda recortadas */
 export function side(b: Mb, o: SideOpts): void {
   const zs: number[] = [];
-  const nz = b.lo ? 8 : (o.nz ?? 26);
+  const nz = b.lo ? (o.nzLo ?? 8) : (o.nz ?? 26);
   for (let i = 0; i <= nz; i++) zs.push(mix(o.z0, o.z1, i / nz));
   const na = b.lo ? 6 : 18;
   for (const [c, cy, r] of o.arches) {
@@ -141,7 +144,7 @@ export function side(b: Mb, o: SideOpts): void {
     zs.push(c - w - 0.002, c + w + 0.002);
   }
   const z = zs.filter((v) => v >= o.z0 - 1e-6 && v <= o.z1 + 1e-6).sort((p, q) => p - q);
-  const ny = b.lo ? 3 : (o.ny ?? 9);
+  const ny = b.lo ? (o.nyLo ?? 3) : (o.ny ?? 9);
   b.surf(
     (u, v) => {
       const zz = z[Math.round(u * (z.length - 1))];

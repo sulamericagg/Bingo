@@ -178,7 +178,7 @@ export function slotSpecs(kind: FurnKind): SlotSpec[] {
 export const PAINTS: { id: string; c: string; name: string }[] = [
   { id: 'blush', c: '#f8d7e3', get name() { return t('pink.paint.blush', 'Rosa bebê'); } },
   { id: 'rose', c: '#f2a7c3', get name() { return t('pink.paint.rose', 'Rosa'); } },
-  { id: 'cream', c: '#f7efe4', get name() { return t('pink.paint.cream', 'Creme'); } },
+  { id: 'cream', c: '#fbe8ca', get name() { return t('pink.paint.cream', 'Creme'); } },
   { id: 'lilac', c: '#ddd0f2', get name() { return t('pink.paint.lilac', 'Lilás'); } },
   { id: 'mint', c: '#d3efe4', get name() { return t('pink.paint.mint', 'Menta'); } },
   { id: 'peach', c: '#fbd9c4', get name() { return t('pink.paint.peach', 'Pêssego'); } },

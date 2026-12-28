@@ -185,59 +185,6 @@ function wheel(b: Builder, k: Kit, x: number, y: number, z: number, r: number, w
   b.add(cyl(r * 0.16, r * 0.14, 0.04, 12).rotateX((side * Math.PI) / 2), rim, x, y, face + side * 0.004);
 }
 
-/** carro compacto estacionado (frente = +x), ~4 m */
-export function buildCar(k: Kit, b: Builder, X: number, Z: number, color: string, o: { yaw?: number } = {}): void {
-  const hi = k.tier >= 2;
-  const paint = k.plain('car' + color, color, 0.22, 0.25, { envK: 1.35 });
-  const glass = k.plain('carGl', '#1d272e', 0.06, 0.3, { envK: 1.6 });
-  const dark = k.plain('carDk', '#1b1b1f', 0.7);
-  const chrome = k.plain('chrome', '#e9e9ef', 0.12, 1, { envK: 1.4 });
-  const p = new Builder();
-  const h: Hull = {
-    x0: -2,
-    x1: 2,
-    sill: 0.24,
-    wy: 0.32,
-    belt: smooth([[-2, 0.74], [-1.86, 0.9], [-1, 0.93], [0.6, 0.9], [1.1, 0.87], [1.7, 0.78], [1.94, 0.68], [2, 0.6]].map(([a, c]) => [a + 5, c]) as Prof, 4).map(([a, c]) => [a - 5, c]),
-    top: smooth([[-2, 0.8], [-1.9, 1.02], [-1.66, 1.26], [-1.2, 1.42], [-0.45, 1.475], [0.2, 1.42], [0.62, 1.2], [1.02, 0.95], [1.5, 0.87], [1.86, 0.76], [2, 0.64]].map(([a, c]) => [a + 5, c]) as Prof, 5).map(([a, c]) => [a - 5, c]),
-    half: [[-2, 0.7], [-1.9, 0.79], [-1.6, 0.85], [-0.8, 0.875], [0.8, 0.875], [1.5, 0.84], [1.85, 0.75], [2, 0.6]],
-    tuck: 0.24,
-    wheels: [{ x: -1.26, r: 0.39 }, { x: 1.24, r: 0.39 }],
-    side: [[-1.42, -0.98], [-0.92, -0.16], [-0.08, 0.62]],
-    screens: [[-1.84, -1.4], [0.3, 0.92]],
-  };
-  const [body, gl] = hull(h, hi ? 46 : 22, hi);
-  p.add(body, paint);
-  if (gl) p.add(gl, glass);
-  endCap(p, paint, h, 2, 1);
-  endCap(p, paint, h, -2, -1);
-  // assoalho, caixas de roda, para-choques com grade e placa
-  p.add(rbox(3.7, 0.12, 1.5, 0.03, 1), dark, 0, 0.24, 0);
-  for (const w of h.wheels) p.add(cyl(0.39, 0.39, 1.58, 18).rotateX(Math.PI / 2), dark, w.x, 0.34, 0);
-  for (const s of [1, -1]) {
-    p.add(rbox(0.16, 0.2, 1.46, 0.07, 3), dark, s * 1.96, 0.36, 0);
-    p.add(rbox(0.012, 0.1, 0.36, 0.003, 1), k.plain('mWhite', '#ffffff', 0.38, 0, { envK: 0.6 }), s * 2.045, 0.4, 0);
-  }
-  for (let i = 0; i < 3; i++) p.add(rbox(0.02, 0.018, 0.74, 0.006, 1), chrome, 2.012 - i * 0.004, 0.53 + i * 0.04, 0);
-  const lens = k.plain('carHl', '#f4f8ff', 0.08, 0.1, { envK: 1.7 });
-  const red = k.plain('carTl', '#c81c24', 0.15, 0, { envK: 1.4 });
-  for (const s of [-1, 1]) {
-    const e = new THREE.SphereGeometry(0.13, hi ? 16 : 8, hi ? 10 : 6);
-    e.scale(0.62, 0.6, 1.15);
-    p.add(e, lens, 1.88, 0.67, s * 0.58, 0, s * -0.4, 0.2);
-    p.add(rbox(0.07, 0.24, 0.13, 0.03, 2), red, -1.93, 0.82, s * 0.66);
-    // vãos das portas, maçanetas, friso e retrovisor
-    for (const x of [-0.95, -0.12, 0.7]) p.add(rbox(0.008, 0.5, 0.012, 0, 1), dark, x, 0.64, s * 0.866);
-    for (const x of [-0.72, 0.08]) p.add(rbox(0.13, 0.026, 0.03, 0.01, 2), chrome, x, 0.79, s * 0.872);
-    p.add(rbox(2.1, 0.035, 0.03, 0.01, 1), dark, -0.05, 0.4, s * 0.85);
-    p.add(rbox(0.09, 0.11, 0.17, 0.035, 3), paint, 0.62, 0.99, s * 0.93);
-    p.add(rbox(0.006, 0.08, 0.13, 0.002, 1), chrome, 0.572, 0.99, s * 0.935);
-    for (const w of h.wheels) wheel(p, k, w.x, 0.32, s * 0.77, 0.32, 0.2, s);
-  }
-  for (const z of [-0.3, 0.22]) p.add(rbox(0.012, 0.012, 0.46, 0.004, 1), dark, 0.94, 1.0, z, 0, 0.12, 0);
-  p.add(cyl(0.006, 0.004, 0.28, 5), dark, -1.35, 1.5, 0, 0, 0, 0.7);
-  place(b, p.build({ shadow: false }), X, -0.15, Z, o.yaw ?? 0);
-}
 function place(b: Builder, g: THREE.Group, x: number, y: number, z: number, yaw: number): void {
   const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
   for (const c of g.children as THREE.Mesh[]) {

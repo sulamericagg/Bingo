@@ -45,6 +45,8 @@ const CENAS = {
   perf: { m: 'shop', cam: eye(-0.55, -3.0, -0.38, -0.3) },
   unha: { m: 'shop', cam: eye(0.75, -9.9, 0.2, -0.42) },
   maqui: { m: 'shop', cam: eye(-1.7, -10.2, -0.05, -0.18) },
+  carro: { m: 'shop', cam: eye(-15.6, 7.4, -2.25, -0.12) },
+  carroT: { m: 'shop', cam: eye(9.6, 8.2, -2.35, -0.12) },
   ruaE: { m: 'shop', cam: eye(-1.5, 6.6, 1.5, 0.05) },
   ruaD: { m: 'shop', cam: eye(1.5, 9.2, -1.62, 0.05) },
   praca: { m: 'shop', cam: eye(-14.6, 7.6, 1.57, 0.06) },
