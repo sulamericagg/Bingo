@@ -37,7 +37,8 @@ async function player(url, profile, nick, extra = '') {
   await wait(p, () => !!window.__online, 15000);
   return p;
 }
-async function wait(p, fn, ms = 15000, arg) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await p.page.evaluate(fn, arg).catch(() => false)) return Date.now() - t0 || 1; await p.page.waitForTimeout(100); } return 0; }
+const LENTO = Number(process.env.QA_LENTO || 1); // máquina carregada: multiplica os prazos
+async function wait(p, fn, ms = 15000, arg) { ms *= LENTO; const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await p.page.evaluate(fn, arg).catch(() => false)) return Date.now() - t0 || 1; await p.page.waitForTimeout(100); } return 0; }
 const all = (ps, fn, ms, arg) => Promise.all(ps.map((p) => wait(p, fn, ms, arg))).then((r) => r.every(Boolean));
 const shots = (ps, name) => Promise.all(ps.map((p) => q.shot(p.page, `online-${name}-${p.nick}`)));
 const ev = (p, fn, arg) => p.page.evaluate(fn, arg);
