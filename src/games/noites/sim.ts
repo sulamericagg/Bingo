@@ -521,6 +521,21 @@ export class Sim {
     return this.fire.fuel / this.fireBurn();
   }
   /** fontes de luz que espantam Sombrinhas (fogueira, construções, sinalizadores, roupas, tocha na mão) */
+  /** luzes paradas no chão: fogueira, tochas e lampiões colocados, sinalizadores, peças de construção */
+  fixedLights(): LightSrc[] {
+    const out: LightSrc[] = [];
+    const fr = this.fireR();
+    if (fr > 0) out.push({ x: 0, z: 0, r: fr });
+    for (const s of this.structs) {
+      const d = ITEM[s.k]?.place;
+      if (!d?.light) continue;
+      if (d.burn && s.burn <= 0) continue;
+      out.push({ x: s.x, z: s.z, r: d.light });
+    }
+    for (const f of this.flashes) out.push({ x: f.x, z: f.z, r: f.r });
+    this.build.lights(out); // BUILD
+    return out;
+  }
   lights(): LightSrc[] {
     const out: LightSrc[] = [];
     const fr = this.fireR();

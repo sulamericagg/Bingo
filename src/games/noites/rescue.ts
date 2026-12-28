@@ -61,6 +61,9 @@ export class Rescue {
   /** tem lobo acordado de guarda perto da jaula? (trava o cadeado) */
   guarded(b: number): boolean {
     const d = this.sim.w.dens[b];
+    // jaula dentro de uma luz parada (tocha no chão, lampião, sinalizador): lobo nenhum chega perto.
+    // Tocha na mão só afasta o lobo de quem segura; para abrir a jaula é preciso deixar a luz no chão.
+    if (this.sim.fixedLights().some((l) => Math.hypot(l.x - d.x, l.z - d.z) < Math.max(l.r, 3.2))) return false;
     return this.wolves.some((w) => w.b === b && (w.st === WS.Guard || w.st === WS.Chase || w.st === WS.Flee || w.st === WS.Stun) && Math.hypot(w.x - d.x, w.z - d.z) < WOLF.guardR);
   }
 

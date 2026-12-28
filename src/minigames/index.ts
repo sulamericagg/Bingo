@@ -10,10 +10,12 @@
 import { t } from '../i18n';
 import { runStage } from './stage';
 import type { Diff, MechDef, MinigameOpts, MinigameResult } from './types';
+import { aneis } from './games/aneis';
 import { balanca } from './games/balanca';
 import { canos } from './games/canos';
 import { chave } from './games/chave';
 import { cofre } from './games/cofre';
+import { engrenagens } from './games/engrenagens';
 import { esfregar } from './games/esfregar';
 import { fios } from './games/fios';
 import { labirinto } from './games/labirinto';
@@ -43,8 +45,10 @@ const SAY: Record<string, () => string> = {
   esfregar: () => t('mg.say.esfregar', 'Esfregue até limpar tudo.'),
   pontos: () => t('mg.say.pontos', 'Ligue os pontos na ordem dos números.'),
   luzes: () => t('mg.say.luzes', 'Acenda todas as luzes.'),
+  engrenagens: () => t('mg.say.engrenagens', 'Ponha a engrenagem do tamanho certo em cada eixo.'),
+  aneis: () => t('mg.say.aneis', 'Gire os anéis até o desenho ficar inteiro.'),
 };
-const ALL: MechDef[] = [fios, manivela, cofre, canos, memoria, sequencia, chave, labirinto, trilho, balanca, pinos, esfregar, pontos, luzes].map((d) => ({ ...d, say: SAY[d.id] }));
+const ALL: MechDef[] = [fios, manivela, cofre, canos, memoria, sequencia, chave, labirinto, trilho, balanca, pinos, esfregar, pontos, luzes, engrenagens, aneis].map((d) => ({ ...d, say: SAY[d.id] }));
 const BY = new Map(ALL.map((d) => [d.id, d]));
 
 export type MinigameId = string;

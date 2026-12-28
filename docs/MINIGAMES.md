@@ -41,7 +41,7 @@ Textos: nenhum na tela. A instrução é uma frase curta falada (`say`), a mãoz
 (dificuldades 1 e 2), e a dica (lâmpada) repete o próximo passo certo. Parado por alguns segundos, a dica
 aparece sozinha. Som próprio sintetizado (`sfx.ts`) no barramento de efeitos do motor de áudio.
 
-## As 14 mecânicas
+## As 16 mecânicas
 
 Cada id é uma mecânica de verdade (regra e gesto próprios). O desafio muda com a semente e com a
 dificuldade — isso é variação, não outro minijogo.
@@ -62,6 +62,8 @@ dificuldade — isso é variação, não outro minijogo.
 | `esfregar` | esfregar | sujeira sai em 1 → 3 passadas | figura escondida |
 | `pontos` | traçar em ordem | 4–6 → 12–16 pontos; sem pista pontilhada no 3 | figura, giro, ponto inicial |
 | `luzes` | tocar (lógica) | fileira de 3 → grade 3×3; 1 → 4-5 toques | luzes acesas |
+| `engrenagens` | arrastar (comparar tamanhos) | 1 → 3 eixos vazios; no 3 some o contorno do tamanho | tamanhos e posição dos eixos |
+| `aneis` | tocar (girar para alinhar) | 2 → 4 anéis, 4 → 8 fatias; no 3 cada anel leva o de dentro junto | cores, símbolos e giros |
 
 ## Criar uma mecânica nova
 

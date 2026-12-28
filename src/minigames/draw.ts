@@ -19,9 +19,12 @@ export const ease = (k: number): number => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 
 /** diferença de ângulo em −π..π */
 export const angd = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-/** clareia (k>0) ou escurece (k<0) uma cor #rrggbb */
+/** clareia (k>0) ou escurece (k<0) uma cor #rgb / #rrggbb */
 export function shade(col: string, k: number): string {
-  const n = parseInt(col.slice(1), 16);
+  // aceita #rgb e #rrggbb; qualquer outra cor (rgba(), nomes) volta como veio
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(col)?.[1];
+  if (!h) return col;
+  const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
   const f = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
   return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }

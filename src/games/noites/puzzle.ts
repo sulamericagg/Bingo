@@ -10,7 +10,7 @@ import type { Diff } from '../../minigames';
 /** baú da chave: achar, montar, consertar */
 const CHEST = ['memoria', 'canos', 'luzes', 'pontos', 'esfregar', 'balanca', 'labirinto', 'sequencia'];
 /** cadeado da jaula: destrancar */
-const LOCK = ['chave', 'cofre', 'pinos', 'trilho', 'manivela', 'fios', 'chave', 'cofre'];
+const LOCK = ['chave', 'cofre', 'pinos', 'trilho', 'manivela', 'fios', 'aneis', 'engrenagens'];
 
 function order(list: string[], seed: number): string[] {
   const a = list.slice();
