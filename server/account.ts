@@ -39,14 +39,14 @@ export interface TokenData {
   d: string;
   e: number;
 }
-export interface PushSub {
+export type PushSub = {
   id: string;
   kind: 'web' | 'fcm';
   endpoint: string;
   p256dh: string;
   auth: string;
   lang: string;
-}
+};
 export interface PushPrefs {
   /** horário de dormir em minutos do dia local; iguais = desligado */
   from: number;
@@ -402,6 +402,10 @@ export class AccountHub extends DurableObject<Env> {
       'INSERT OR REPLACE INTO push (id, did, aid, kind, endpoint, p256dh, auth, lang, qf, qt, tz, dnd, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, did, aid, s.kind, s.endpoint, s.p256dh, s.auth, s.lang, p.from, p.to, p.tz, p.dnd, Date.now(),
     );
+  }
+  pushOf(did: string): PushPrefs | null {
+    const r = this.one<{ qf: number; qt: number; tz: number; dnd: number }>('SELECT qf, qt, tz, dnd FROM push WHERE did = ?', did);
+    return r ? { from: r.qf, to: r.qt, tz: r.tz, dnd: r.dnd } : null;
   }
   pushOff(did: string): void {
     this.sql.exec('DELETE FROM push WHERE did = ?', did);

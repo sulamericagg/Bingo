@@ -16,6 +16,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import type { RewardPack } from '../shared/reward';
+import { CLUB, productById } from '../src/config';
 import { seasonWindow } from '../shared/season-calendar';
 
 export interface CodeDef {
