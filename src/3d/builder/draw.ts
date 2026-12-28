@@ -317,7 +317,7 @@ export function drawPart(b: Mb, k: number, c: number, ch = 0, half: 'all' | 'bas
       return;
     }
     case 'farol':
-      b.use(S.iron, K.charD).box(0.16, 0.05, 0.18, 0, y0 - 0.02, 0, 0.012).box(0.05, 0.13, 0.06, 0, y0 + 0.06, -0.02, 0.01);
+      b.use(S.iron, K.charD).box(0.07, 0.07, 0.14, 0, -0.03, -0.14, 0.012).box(0.17, 0.17, 0.03, 0, -0.03, -l / 2 + 0.012, 0.01).box(0.05, 0.16, 0.05, 0, y0 + 0.05, -0.05, 0.01);
       lamp(b, 0, 0.02, 0.1, 0.145, { body: PAINT[c] || K.black, k: 0.6 });
       return;
     case 'buzina':

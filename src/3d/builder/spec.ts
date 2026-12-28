@@ -127,7 +127,7 @@ export function analyze(d: Design): Spec {
       // dobradiça gira em torno do "lado" da peça, no topo dela; rolamento e pistão, no "cima"
       const axis = type === 'hinge' ? apply(p.r, [1, 0, 0]) : ([up[0], up[1], up[2]] as V3);
       const at = local(p, 0, type === 'hinge' || type === 'ball' ? 0.5 * half : half, 0);
-      S.joints.push({ part: i, type, a: p.b, b: childOf(g, i), at, axis, range: type === 'hinge' ? (HINGE_DEG[p.m] * Math.PI) / 180 : type === 'piston' ? PISTON_EXT[p.m] * U : 0, mode: p.m, ch: p.ch });
+      S.joints.push({ part: i, type, a: p.b, b: childOf(g, i), at, axis, range: type === 'hinge' ? ((HINGE_DEG[p.m] ?? 60) * Math.PI) / 180 : type === 'piston' ? (PISTON_EXT[p.m] ?? 2) * U : 0, mode: p.m, ch: p.ch });
     } else if (pd.fn === 'seat' || pd.fn === 'rider') {
       const f = apply(p.r, [0, 0, 1]);
       const o = { part: i, body: p.b, p: local(p, 0, -0.35, -0.1), yaw: Math.atan2(f[0], f[2]) };

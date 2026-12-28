@@ -78,8 +78,8 @@ const D: PartDef[] = [
   { id: 'buzina', name: () => t('mont.p.buzina', 'Buzina'), cat: 'util', size: [1, 1, 1], mass: 3, mount: 'any', fn: 'horn' },
   { id: 'guincho', name: () => t('mont.p.guincho', 'Guincho'), cat: 'util', size: [2, 1, 1], mass: 20, mount: 'any', fn: 'winch' },
   { id: 'rolamento', name: () => t('mont.p.rolamento', 'Rolamento'), cat: 'movel', size: [1, 1, 1], mass: 10, mount: 'face', fn: 'spin', modes: 4 },
-  { id: 'dobradica', name: () => t('mont.p.dobradica', 'Dobradiça'), cat: 'movel', size: [1, 1, 1], mass: 10, mount: 'face', fn: 'hinge', modes: 4 },
-  { id: 'pistao', name: () => t('mont.p.pistao', 'Pistão'), cat: 'movel', size: [1, 2, 1], mass: 14, mount: 'face', fn: 'piston', modes: 4 },
+  { id: 'dobradica', name: () => t('mont.p.dobradica', 'Dobradiça'), cat: 'movel', size: [1, 1, 1], mass: 10, mount: 'face', fn: 'hinge', modes: 3 },
+  { id: 'pistao', name: () => t('mont.p.pistao', 'Pistão'), cat: 'movel', size: [1, 2, 1], mass: 14, mount: 'face', fn: 'piston', modes: 3 },
   { id: 'engate', name: () => t('mont.p.engate', 'Engate'), cat: 'movel', size: [1, 1, 1], mass: 12, mount: 'face', fn: 'ball' },
   { id: 'botao', name: () => t('mont.p.botao', 'Botão'), cat: 'movel', size: [1, 1, 1], mass: 2, mount: 'face', fn: 'button' },
   { id: 'serra', name: () => t('mont.p.serra', 'Serra'), cat: 'util', size: [2, 1, 2], mass: 30, mount: 'any', fn: 'saw' },
@@ -98,5 +98,5 @@ export const isActor = (fn: PartFn | undefined): boolean =>
   fn === 'spin' || fn === 'hinge' || fn === 'piston' || fn === 'lamp' || fn === 'horn' || fn === 'winch' || fn === 'saw' || fn === 'claw' || fn === 'turbo';
 
 /** cursos do pistão (células a mais) e dobradiça (graus) por modo */
-export const PISTON_EXT = [2, 1, 2, 3];
-export const HINGE_DEG = [60, 30, 60, 90];
+export const PISTON_EXT = [2, 1, 3];
+export const HINGE_DEG = [60, 30, 90];
