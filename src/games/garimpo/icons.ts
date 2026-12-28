@@ -1,7 +1,10 @@
 /* Ícones SVG do Garimpo Bruto (traço branco grosso, legíveis para quem ainda não lê). */
+import { H3I } from '../../ui/hud3d/icons';
+
 const S = (body: string, vb = 24) => `<svg viewBox="0 0 ${vb} ${vb}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
-export const IC = {
+/** traços simples: só para o que o kit ainda não desenha (QR, compartilhar) */
+const LINE = {
   pause: S('<rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/>'),
   coin: S('<circle cx="12" cy="12" r="9" fill="#ffcf2e" stroke="#9a6400"/><path d="M12 7v10M9.5 9.5h4a1.8 1.8 0 0 1 0 3.5h-3a1.8 1.8 0 0 0 0 3.5h4" stroke="#9a6400"/>'),
   bar: S('<path d="M3 17l3-7h12l3 7z" fill="#ffcf2e" stroke="#9a6400"/><path d="M7 10l1.5-3h7L17 10" fill="#ffe680" stroke="#9a6400"/>'),
@@ -54,4 +57,14 @@ export const IC = {
   pan: S('<ellipse cx="12" cy="13" rx="9.5" ry="4.5"/><ellipse cx="12" cy="12" rx="5.5" ry="2.2" fill="currentColor" opacity=".35"/><circle cx="12" cy="12" r="1.2" fill="#ffcf2e" stroke="none"/>'),
   film: S('<rect x="3" y="9" width="18" height="12" rx="1.5"/><path d="M3 9l16-5 1 3.5L4 12z"/><path d="M10 13l5 2.5-5 2.5z" fill="currentColor"/>'),
 };
-export type IconKey = keyof typeof IC;
+/** ícones do jogo: os do kit com volume (src/ui/hud3d) por cima dos de traço */
+export const IC: Record<keyof typeof LINE, string> = {
+  ...LINE,
+  pause: H3I.pause, coin: H3I.coin, bar: H3I.gold, dirt: H3I.dirt, shovel: H3I.shovel, dump: H3I.barrow, enter: H3I.pickup, exit: H3I.exit,
+  shop: H3I.shop, rain: H3I.rain, sun: H3I.lamp, cam: H3I.camera, wheel: H3I.gearstick, detector: H3I.detector, up: H3I.up, down: H3I.down,
+  bladeUp: H3I.bladeUp, bladeDown: H3I.dozer, tip: H3I.truck, water: H3I.heli, dig: H3I.excavator, arm: H3I.arm, tracks: H3I.minecart,
+  lock: H3I.lock, hand: H3I.handbrake, tire: H3I.tire, fire: H3I.fire, home: H3I.home, play: H3I.play, trash: H3I.trash, plus: H3I.plus,
+  star: H3I.star, close: H3I.close, bucket: H3I.bucketWater, plant: H3I.plant, user: H3I.miner, bolt: H3I.bolt, arrow: H3I.compass,
+  friends: H3I.friends, barrowDrop: H3I.barrowDrop, barrowGrab: H3I.barrowGrab, check: H3I.check, hammer: H3I.hammer, pan: H3I.pan, film: H3I.film,
+};
+export type IconKey = keyof typeof LINE;

@@ -61,6 +61,16 @@ export class PB {
     const pa = gg.getAttribute('position');
     const na = gg.getAttribute('normal');
     const ca = gg.getAttribute('color');
+    // planta: leva a folha recortada (uv) e o vento junto; o resto da peça fica no branco e parado
+    const ua = gg.getAttribute('uv');
+    const wa = gg.getAttribute('aWind');
+    if (wa && ua) {
+      this.pad();
+      for (let i = 0; i < pa.count; i++) {
+        this.uv.push(ua.getX(i), ua.getY(i));
+        this.wind.push(wa.getX(i), wa.getY(i), wa.getZ(i), wa.getW(i));
+      }
+    }
     for (let i = 0; i < pa.count; i++) {
       this.pos.push(pa.getX(i) * sc + x, pa.getY(i) * sc + y, pa.getZ(i) * sc + z);
       this.nor.push(na.getX(i), na.getY(i), na.getZ(i));
@@ -70,8 +80,19 @@ export class PB {
     if (gg !== g) gg.dispose();
     return this;
   }
+  private uv: number[] = [];
+  private wind: number[] = [];
+  private pad(): void {
+    while (this.uv.length < (this.pos.length / 3) * 2) this.uv.push(0, 0);
+    while (this.wind.length < (this.pos.length / 3) * 4) this.wind.push(0, 0, 0, 1);
+  }
   geo(): THREE.BufferGeometry {
     const out = new THREE.BufferGeometry();
+    if (this.uv.length) {
+      this.pad();
+      out.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+      out.setAttribute('aWind', new THREE.Float32BufferAttribute(this.wind, 4));
+    }
     out.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     out.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     out.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
