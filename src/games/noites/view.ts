@@ -1677,8 +1677,9 @@ export class View {
   /** câmera atrás da máquina: mais longe para as grandes, sobe com o morro e não entra no chão */
   placeDrive(b: number[], id: number, len: number, dt: number): void {
     const cp = Math.cos(this.camPitch);
-    const dist = 2.1 + len * 0.86;
     const c = this.camera;
+    const tall = c.aspect < 0.8;
+    const dist = (2.1 + len * 0.86) * (tall ? 1.55 : 1);
     const x = b[0];
     const y = b[1] + 1.15;
     const z = b[2];
@@ -1694,7 +1695,7 @@ export class View {
     const sh = this.fp.shake;
     c.position.set(x + this.drvOff.x + (Math.random() - 0.5) * sh * 0.3, y + this.drvOff.y + (Math.random() - 0.5) * sh * 0.3, z + this.drvOff.z);
     // olha um pouco à frente: a máquina fica no terço de baixo e o caminho aparece
-    c.lookAt(x + Math.sin(this.camYaw) * 1.4, y + 0.45, z + Math.cos(this.camYaw) * 1.4);
+    c.lookAt(x + Math.sin(this.camYaw) * 1.4, y + (tall ? -0.75 : 0.45), z + Math.cos(this.camYaw) * 1.4); // em pé: a máquina sobe para cima dos comandos
   }
   private drvId = -1;
   private drvOff = new THREE.Vector3();
