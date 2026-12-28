@@ -22,9 +22,11 @@ import { natureMat, type WindOpts } from './wind';
 const PX: Record<Tier, [number, number, number]> = {
   0: [1e9, 130, 58],
   1: [1e9, 130, 64],
-  2: [430, 140, 80],
-  3: [330, 120, 96],
+  2: [520, 170, 84],
+  3: [420, 150, 96],
 };
+/** teto de triângulos das árvores por quadro (o resto do orçamento é do jogo) */
+const MAXT: Record<Tier, number> = { 0: 45000, 1: 70000, 2: 130000, 3: 200000 };
 const IMPQ: Record<Tier, { n: number; px: number }> = { 0: { n: 6, px: 48 }, 1: { n: 6, px: 64 }, 2: { n: 8, px: 72 }, 3: { n: 8, px: 96 } };
 
 export interface ForestO {
@@ -34,6 +36,8 @@ export interface ForestO {
   wind?: WindOpts;
   shadowDist?: number;
   block?: number;
+  /** teto de triângulos por quadro */
+  maxTris?: number;
 }
 export interface PlantO {
   /** escala (padrão: 0,78–1,25 pela posição) */
@@ -58,6 +62,8 @@ export class Forest {
   readonly field: LodField;
   readonly atlas: ImpostorAtlas;
   readonly mat: THREE.MeshLambertMaterial;
+  /** material das plantas baixas (tinge só o que é cinza; abre caminho para quem passa) */
+  readonly low: THREE.MeshLambertMaterial;
   private sp: { spec: TreeSpec; ids: number[] }[] = [];
   private geos: THREE.BufferGeometry[] = [];
   /** colisão dos troncos (x, z, raio, altura) — igual em todo nível e para todos os jogadores */
@@ -65,14 +71,25 @@ export class Forest {
 
   constructor(
     parent: THREE.Object3D,
-    private r: THREE.WebGLRenderer,
+    /** null = descobre no primeiro desenho (com auto()) */
+    private r: THREE.WebGLRenderer | null,
     readonly tier: Tier,
     o: ForestO = {},
   ) {
     setNatureTier(tier);
     this.mat = natureMat({ amp: 0.0012, y0: 1.5, rustle: 0.03, wrap: 0.35, ...o.wind });
+    this.low = natureMat({ amp: 0.02, y0: 0.15, rustle: 0.012, wrap: 0.4, tintGray: true });
     this.atlas = new ImpostorAtlas({ ...IMPQ[tier], cap: o.models ?? 16 });
-    this.field = new LodField(parent, { atlas: this.atlas, far: o.far, block: o.block ?? 32, shadowDist: tier >= 3 ? (o.shadowDist ?? 45) : 0, receiveShadow: tier >= 3 });
+    this.field = new LodField(parent, { atlas: this.atlas, far: o.far, block: o.block ?? 32, shadowDist: tier >= 3 ? (o.shadowDist ?? 45) : 0, receiveShadow: tier >= 3, maxTris: o.maxTris ?? MAXT[tier] });
+  }
+
+  /** o campo se atualiza sozinho a cada desenho da cena (não chamar update) */
+  auto(sc: THREE.Scene): this {
+    this.field.attach(sc, (r) => {
+      this.r = r;
+      if (this.atlas.pending) this.atlas.shoot(r, 2);
+    });
+    return this;
   }
 
   /** espécie com `variants` formas diferentes; devolve o número dela */
@@ -96,10 +113,15 @@ export class Forest {
       for (let i = 0; i < pos.count; i++) if (pos.getY(i) > -0.15) r = Math.max(r, Math.hypot(pos.getX(i), pos.getY(i) - c.y, pos.getZ(i)));
       const best = levels[0].parts[0].geo;
       const slot = this.atlas.add(c, r, () => new THREE.Mesh(best, this.mat));
-      ids.push(this.field.addModel({ levels, c, r, slot, shadow: Math.min(levels.length - 1, this.tier >= 3 ? 1 : 2) }));
+      ids.push(this.field.addModel({ levels, c, r, slot, shadow: levels.length - 1 }));
     }
     this.sp.push({ spec, ids });
     return this.sp.length - 1;
+  }
+
+  /** malha mais completa da árvore plantada `id` (para a que cai, por exemplo) */
+  geometryOf(id: number): THREE.BufferGeometry {
+    return this.field.model(this.field.modelOf(id)).levels[0].parts[0].geo;
   }
 
   /** planta uma árvore. Tamanho, giro, inclinação, tom e variante vêm da posição: iguais em todos os aparelhos. */
@@ -112,7 +134,7 @@ export class Forest {
     const la = h(4) * Math.PI * 2;
     _q.setFromAxisAngle(UP, rot);
     _q2.setFromAxisAngle(_a.set(Math.cos(la), 0, Math.sin(la)), lean);
-    _m.compose(_p.set(x, y, z), _q2.multiply(_q), _s.set(s, s * (0.94 + h(5) * 0.12), s));
+    _m.compose(_p.set(x, y, z), _q2.multiply(_q), _s.set(s, o.s === undefined ? s * (0.94 + h(5) * 0.12) : s, s));
     if (o.tint) _c.copy(o.tint);
     else {
       const v = 0.84 + h(6) * 0.3;
@@ -125,9 +147,35 @@ export class Forest {
     return id;
   }
 
+  /**
+   * Vegetação baixa e miudezas (moita, samambaia, pedra, tronco caído…): malha de perto e de longe, sem cartaz;
+   * some quando fica com menos de `min` px na tela. Devolve o número para place().
+   */
+  prop(near: THREE.BufferGeometry, far: THREE.BufferGeometry | null = null, min = 9): number {
+    const levels: LodLevel[] = [];
+    if (far) {
+      this.geos.push(near, far);
+      if (this.tier >= 2) levels.push({ parts: [{ geo: near, mat: this.low }], px: 90 });
+      levels.push({ parts: [{ geo: far, mat: this.low }], px: min });
+    } else {
+      this.geos.push(near);
+      levels.push({ parts: [{ geo: near, mat: this.low }], px: min });
+    }
+    near.computeBoundingSphere();
+    const b = near.boundingSphere!;
+    return this.field.addModel({ levels, c: b.center.clone(), r: b.radius, minPx: min, shadow: -1 });
+  }
+  /** põe uma miudeza; `up` = normal do chão (assenta na encosta) */
+  place(prop: number, x: number, y: number, z: number, s: number, rot: number, tint: THREE.Color, up?: THREE.Vector3): number {
+    _q.setFromAxisAngle(UP, rot);
+    if (up) _q.premultiply(_q2.setFromUnitVectors(UP, up));
+    _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s));
+    return this.field.add(prop, _m, tint);
+  }
+
   /** tira as fotos dos cartazes que faltam (carregamento) */
   ready(): void {
-    this.atlas.shoot(this.r);
+    if (this.r) this.atlas.shoot(this.r);
   }
   setVisible(id: number, v: boolean): void {
     this.field.setVisible(id, v);
@@ -142,6 +190,7 @@ export class Forest {
   }
   /** por quadro, com a câmera já no lugar */
   update(cam: THREE.PerspectiveCamera, dt: number): void {
+    if (!this.r) return;
     if (this.atlas.pending) this.atlas.shoot(this.r, 1);
     this.field.update(cam, this.r.domElement.height, dt);
   }
@@ -149,6 +198,7 @@ export class Forest {
     this.field.dispose();
     this.atlas.dispose();
     this.mat.dispose();
+    this.low.dispose();
     for (const g of this.geos) g.dispose();
   }
 }

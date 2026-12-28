@@ -646,7 +646,7 @@ export class GpuParticles {
     if (f) return f;
     const W = this.q.weatherParticles;
     const cfg = {
-      rain: { n: W, box: [26, 18, 26], tile: T.streak, shape: [0.028, 0.05, 0.0, 0], color: [0.8, 0.88, 1.0, 0.5], add: 0.25 },
+      rain: { n: W, box: [26, 18, 26], tile: T.streak, shape: [0.014, 0.055, 0.0, 0], color: [0.8, 0.88, 1.0, 0.42], add: 0.25 },
       snow: { n: Math.round(W * 0.8), box: [26, 16, 26], tile: T.flake, shape: [0.075, 0, 0.35, 0], color: [1, 1, 1, 0.9], add: 0 },
       dust: { n: Math.round(W * 0.5), box: [28, 12, 28], tile: T.mote, shape: [0.16, 0.012, 0.25, 0], color: [0.85, 0.72, 0.52, 0.42], add: 0 },
       leaves: { n: Math.round(W * 0.12), box: [30, 12, 30], tile: T.leaf, shape: [0.15, 0, 0.5, 5], color: [0.4, 0.62, 0.22, 1], add: 0 },

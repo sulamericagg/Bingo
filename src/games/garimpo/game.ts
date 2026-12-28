@@ -6,6 +6,7 @@
  * ============================================================ */
 import './garimpo.css';
 import * as THREE from 'three';
+import { motor } from './sound';
 import { t } from '../../i18n';
 import { ajudantesControl, ajudantesCount, onAjudantes, setAjudantes } from '../../ui/ajudantes';
 import { ExcavSystem } from './excav';
@@ -223,7 +224,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
   private hintT = 0;
   private toastEl: HTMLDivElement | null = null;
   private alertEl: HTMLDivElement | null = null;
-  private engineOn = false;
   env!: Env;
   /* ---------------- online ---------------- */
   /** anfitrião (roda tudo e manda retratos) ou convidado (só mostra e manda entrada) */
@@ -815,8 +815,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.startAt = performance.now();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
-    audio.engineStart();
-    this.engineOn = true;
     // CAMP: abertura (1ª vez) — depois os objetivos falam
     if (this.camp && !this.camp.st.intro && !guest) {
       this.camp.st.intro = true;
@@ -1359,9 +1357,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.fire!.step(dt, this);
     this.rainStep(dt);
     // som do motor
-    if (cur.veh) audio.engineSet(Math.max(cur.veh.input.gas, cur.veh.input.brake), Math.min(1, cur.veh.rpm));
-    else if (cur instanceof Heli) audio.engineSet(0.6, 0.9);
-    else audio.engineSet(0, 0);
+    this.motorSound(dt, cur.veh ? Math.max(cur.veh.input.gas, cur.veh.input.brake) : ctl.gas);
     this.camp?.step(dt); // CAMP: objetivos e obra
     if (this.camp?.camera(dt, w.camera)) this.footFpOff();
     else if (this.camOverride && this.curView() === 'fp') {
@@ -1382,6 +1378,22 @@ export class Garimpo implements MiniGameHandle, BotHost {
       this.saveT = 0;
       this.persist();
     }
+  }
+
+  /** motor pela rotação e pela força: subida, carga, terra na lâmina ou na caçamba (sound.ts) */
+  private motorSound(dt: number, gas: number): void {
+    const cur = this.cur!;
+    const v = cur.veh;
+    if (this.inMine || cur === this.worker) return motor.set(dt, null, 0, 0, 0, 0);
+    if (!v) return motor.set(dt, cur.kind, 1, gas, 0, 0);
+    const up = Math.max(0, _v.set(0, 0, 1).applyQuaternion(v.q).y * Math.sign(v.speed || 1));
+    let rpm = this.guest ? 0.25 + Math.abs(v.speed) / 9 : v.rpm;
+    let load = gas * (0.42 + up * 2.2 + cur.fill * 0.3);
+    if (cur instanceof Excavator) {
+      rpm = Math.max(rpm, 0.34 + cur.hyd * 0.42) - cur.strain * 0.14;
+      load = Math.max(load, cur.hyd * 0.35 + cur.strain * 0.75);
+    }
+    motor.set(dt, cur.kind, rpm, gas, load, v.speed);
   }
 
   private rainStep(dt: number): void {
@@ -1412,9 +1424,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     else if (cur instanceof Excavator) cur.cam.yawOff = cur.swing + (ctl.drive ? 0 : 0.38);
     mp.sendInput(ctl, dt);
     this.rainStep(dt);
-    if (cur.veh) audio.engineSet(Math.max(ctl.gas, ctl.brake), Math.min(1, 0.25 + Math.abs(cur.veh.speed) / 9));
-    else if (cur instanceof Heli) audio.engineSet(0.6, 0.9);
-    else audio.engineSet(0, 0);
+    this.motorSound(dt, Math.max(ctl.gas, ctl.brake));
     this.camp?.step(dt); // CAMP (convidado: só o visual das obras)
     if (this.camp?.camera(dt, this.w!.camera)) this.footFpOff();
     else this.camera(dt);
@@ -2524,8 +2534,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.popB?.();
     this.popB = null;
     this.alert(null);
-    if (this.engineOn) audio.engineStop();
-    this.engineOn = false;
+    motor.stop();
     hush();
     resetNotifyTop();
     setNotifyAlign('left');
@@ -2580,7 +2589,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
   }
   pause(): void {
     this.paused = true;
-    if (this.engineOn) audio.engineSet(0, 0);
+    motor.stop();
+    this.water?.hush();
   }
   resume(): void {
     if (this.wrap.querySelector('[data-ov]') || this.introOn) return;

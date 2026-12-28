@@ -24,7 +24,7 @@ try {
   const p = await (await b.newContext({ viewport: { width: W, height: H }, locale: 'pt-BR' })).newPage(); p.setDefaultTimeout(240000);
   p.on('pageerror', (e) => { bad++; console.log('erro', (e.stack ?? e.message).slice(0, 600)); });
   p.on('console', (m) => m.type() === 'error' && !/Failed to load|net::|status of/.test(m.text()) && console.log('console', m.text().slice(0, 1200)));
-  await p.goto(`http://127.0.0.1:${sv.address().port}/?n=${tier}&h=${process.env.HORA ?? 9.5}&c=${process.env.CEU ?? 'clear'}&d=${process.env.DEST ?? 1}&seed=${process.env.SEED ?? 12345}`);
+  await p.goto(`http://127.0.0.1:${sv.address().port}/?n=${tier}&h=${process.env.HORA ?? 9.5}&c=${process.env.CEU ?? 'clear'}&d=${process.env.DEST ?? 1}&job=${process.env.JOB ?? 'gold'}&combo=${process.env.COMBO ?? 0}&eng=${process.env.ENG ?? ''}&seed=${process.env.SEED ?? 12345}`);
   await p.waitForFunction(() => window.__hw, null, { timeout: 200000 });
   console.log('montou em', await p.evaluate(() => window.__ms), 'ms');
   if (process.env.EVAL) console.log('eval', JSON.stringify(await p.evaluate(process.env.EVAL)));
@@ -32,17 +32,18 @@ try {
   for (const sc of scenes) {
     const r = await p.evaluate((sc) => {
       const h = window.__hw; const [k, at] = sc.split('@');
-      const rd = h.road; let s = +(at ?? 0);
+      const rd = h.road; let s = at === 'RAMPA' ? rd.ramps[0].s : k === 'engate' ? h.rig.s : +(at ?? 0);
       if (k.startsWith('ponte')) { const br = rd.bridges[+(at ?? 0)]; s = k === 'pontelonge' ? br.s0 - 70 : (br.s0 + br.s1) / 2; }
+      if (k.startsWith('partida')) { h.trip.yard = false; s = +(at ?? -60); } if (k.startsWith('chegada')) s = rd.L + +(at ?? -70);
       if (k.startsWith('parada') || k === 'posto') s = rd.stops[+(at ?? 0)].s - 45;
       h.__f0 ??= h.cameraStep; h.cameraStep = h.__f0;
-      h.rig.placeAt(s, -1.9); h.camMode = k.startsWith('cab') || k === 'pontelonge' || k === 'parada' ? 2 : 0; h.rig.v = 17;
+      if (k !== 'engate') h.rig.placeAt(s, -1.9); h.camMode = k.startsWith('cab') || k.endsWith('cab') || k === 'pontelonge' || k === 'parada' ? 2 : 0; if (k !== 'engate') h.rig.v = 17;
       const tb = performance.now(); h.stream(true); const ms = performance.now() - tb;
       h.cars.forEach((c, i) => { c.s = s + 38 + i * 85; });
-      for (let i = 0; i < 8; i++) { h.rig.v = 17; h.frame(1 / 60, false); }
+      for (let i = 0; i < 8; i++) { h.rig.v = k === 'engate' ? 0 : 17; h.frame(1 / 60, false); }
       const o = [0, 0, 0, 0, 0];
       const cam = (S, lat, y, S2, lat2, y2) => { h.cameraStep = function () { rd.sample(S, o); const c = h.camera.position.set(o[0] + Math.cos(o[3]) * lat, rd.terrain(S, lat, o[1]) + y, o[2] - Math.sin(o[3]) * lat); h.camPos.copy(c); rd.sample(S2, o); h.camera.lookAt(o[0] + Math.cos(o[3]) * lat2, o[1] + y2, o[2] - Math.sin(o[3]) * lat2); }; };
-      if (k === 'fora') h.snapCam();
+      if (k === 'fora' || k === 'partida' || k === 'chegada') h.snapCam();
       if (k === 'alto') cam(s - 60, 26, 22, s + 60, -4, 0);
       if (k === 'lado') cam(s + 26, 13, 2.2, s, -2, 1.6);
       if (k === 'chao') cam(s + 14, -9.5, 0.9, s + 40, -4, 0.2);
@@ -50,6 +51,7 @@ try {
       if (k === 'paradafora') cam(s + 10, -14 * rd.stops[+at].side, 5, s + 45, 16 * rd.stops[+at].side, 1);
       if (k === "carro") { h.cars.forEach((c, i) => { c.s = s + 22 + i * 7.5; }); cam(s + 15, -1.2, 1.7, s + 34, 1.4, 0.7); }
       if (k === 'posto') { const q = rd.stops[+at], S = q.s; cam(S - 24, -2 * q.side, 3.2, S + 2, 15 * q.side, 2.2); }
+      if (k === 'engate') { h.cars.forEach((c) => (c.s = 300)); }
       if (k === 'livre') { const v = sc.split('@')[2].split(',').map(Number); cam(s + v[0], v[1], v[2], s + v[3], v[4], v[5]); }
       h.frame(1e-4, k === 'carro');
       for (let i = 0; i < 2; i++) h.render(window.__r, innerWidth, innerHeight);

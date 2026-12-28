@@ -37,6 +37,7 @@ export class WaterRender {
   private foam = new Float32Array(WN * WN);
   private mud = new Float32Array(WN * WN);
   private budget = 4;
+  private now = 0;
   readonly u: Record<string, THREE.IUniform> = {};
   private sky: Sky | null = null;
 
@@ -83,6 +84,7 @@ export class WaterRender {
 
   /** consome os ladrilhos mudados da simulação e refaz até `budget` blocos (os mais perto da câmera) */
   update(time: number, cam: THREE.Vector3): void {
+    this.now = time;
     syncWater(this.mat, this.sky, time);
     const chg = this.sim.chgR;
     for (let t = 0; t < TN * TN; t++) {
@@ -291,6 +293,14 @@ export class WaterRender {
         if (ws > 0.02) {
           e /= ws;
           dep = e - g;
+          // frente e correnteza forte: a água embola, não é uma chapa
+          if (dep > 0 && fo / ws > 0.15) {
+            const X = P[v * 3];
+            const Z = P[v * 3 + 2];
+            const t = this.now;
+            e += Math.min(dep, 0.9) * (fo / ws) * 0.38 * (Math.sin(X * 2.1 + t * 4.3) * Math.sin(Z * 1.8 - t * 3.7) + 0.5 * Math.sin((X + Z) * 3.3 + t * 6.1) + 0.45);
+            dep = e - g;
+          }
           y = dep > 0 ? e : g - 0.12;
           vx /= ws;
           vz /= ws;

@@ -266,9 +266,9 @@ ${LAYERS.slice(1)
     vec3 R = reflect(-V, nP);
     float f = 0.03 + 0.97 * pow(1.0 - max(dot(nP, V), 0.0), 5.0);
     vec3 sky = mix(uHor, uZen, smoothstep(0.0, 0.7, R.y));
-    outgoingLight += sky * f * wk * (gPud > 0.4 ? 1.0 : 0.55);
+    outgoingLight += sky * f * wk * mix(0.22, 1.0, smoothstep(0.2, 0.6, gPud));
     float sp = pow(max(dot(R, uSunD), 0.0), mix(24.0, 420.0, gPud));
-    outgoingLight += uSunC * sp * wk * mix(0.10, 2.2, gPud);
+    outgoingLight += uSunC * sp * wk * mix(0.05, 2.2, gPud);
   }
 }
 #include <opaque_fragment>`,

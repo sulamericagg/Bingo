@@ -54,8 +54,8 @@ export function beam(len: number, rad: number): THREE.Mesh {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
-      vertexShader: 'varying float vL; void main(){ vL = -position.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform float uK; varying float vL; void main(){ float a = pow(1.0 - vL, 2.5) * 0.045 * uK; gl_FragColor = vec4(1.0, 0.93, 0.72, a); }',
+      vertexShader: 'varying float vL; varying float vE; void main(){ vL = position.z; vec4 v = modelViewMatrix * vec4(position,1.0); vec3 n = normalize(normalMatrix * normal); vE = abs(dot(n, normalize(v.xyz))); gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'uniform float uK; varying float vL; varying float vE; void main(){ float a = pow(clamp(1.0 - vL, 0.0, 1.0), 2.5) * vE * vE * 0.045 * uK; gl_FragColor = vec4(1.0, 0.93, 0.72, a); }',
     });
   const m = new THREE.Mesh(beamGeo, beamMat);
   m.scale.set(rad, rad * 0.55, len);
@@ -89,7 +89,7 @@ export class SkyRig {
 
   constructor(
     private w: World,
-    tier: Tier,
+    private tier: Tier,
     lamps: LampPost[],
     /** COMEÇO DO ZERO: postes de luz pertencem à lavadora (aparecem quando ela é construída) */
     own: (o: THREE.Object3D) => void = () => {},
@@ -203,7 +203,7 @@ export class SkyRig {
     // luzes: faróis/postes acendem no fim da tarde, na chuva forte e no temporal
     const dark = Math.max(night, Math.min(1, (rainK - 0.55) * 1.5 + weather.storm * 0.4));
     this.dark = dark;
-    beamU.uK.value = dark;
+    beamU.uK.value = dark * (this.tier >= 2 ? 0.5 : 1); // com HDR o mesmo feixe parece mais forte
     this.beamsFor(ms);
     for (const [m, g] of this.beams) g.visible = dark > 0.05 && (m === cur || !!m.veh?.input.gas || m.kind === 'heli' || m.veh !== null);
     if (worker) {

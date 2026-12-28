@@ -4,24 +4,24 @@
  *  Espaço local: frente = +z (lado do cliente), chão em y = 0.
  * ============================================================ */
 import * as THREE from 'three';
-import { brandCanvas, drawBrandLogo, PINK } from './brand';
+import { drawBrandLogo, PINK } from './brand';
 import { FURN, slotSpecs, type FurnKind, type SlotSpec } from './data';
 import type { Kit } from './mats';
+import { buildMovel } from './moveis';
 import { Builder, rbox } from './shapes';
 import { gameFont } from '../../i18n/font';
 
 export interface FurnModel {
   group: THREE.Group;
   slots: SlotSpec[];
-  /** partes animadas (tela, luz) */
-  anim?: (t: number) => void;
+  /** porta, tampa, gaveta: 0 fechado … 1 aberto */
+  open?: (k: number) => void;
+  /** esteira do caixa (metros andados) */
+  belt?: (m: number) => void;
 }
 
 const CYL = (rt: number, rb: number, h: number, seg = 20) => new THREE.CylinderGeometry(rt, rb, h, seg, 1);
 
-function headerCanvas(): HTMLCanvasElement {
-  return brandCanvas(512, 96, { bg: '#fff6fa' });
-}
 function screenCanvas(kind: 'pos' | 'self'): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -93,39 +93,6 @@ function artCanvas(): HTMLCanvasElement {
   x.globalAlpha = 1;
   return c;
 }
-function posterCanvas(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 320;
-  const x = c.getContext('2d')!;
-  const g = x.createLinearGradient(0, 0, 0, 320);
-  g.addColorStop(0, '#ffd3e6');
-  g.addColorStop(1, '#ff8cc0');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 256, 320);
-  // "foto" de produtos: frascos estilizados
-  const cols = ['#ffffff', '#ffe6f0', '#f2b45a', '#c3a6ff'];
-  for (let i = 0; i < 4; i++) {
-    const px = 40 + i * 50;
-    const h = 90 + (i % 2) * 40;
-    x.fillStyle = 'rgba(0,0,0,.12)';
-    x.beginPath();
-    x.ellipse(px + 16, 262, 22, 6, 0, 0, Math.PI * 2);
-    x.fill();
-    x.fillStyle = cols[i];
-    x.beginPath();
-    x.roundRect(px, 260 - h, 32, h, 10);
-    x.fill();
-    x.fillStyle = '#d6ad6a';
-    x.fillRect(px + 8, 248 - h, 16, 14);
-  }
-  x.fillStyle = 'rgba(255,255,255,.9)';
-  x.beginPath();
-  x.roundRect(16, 18, 224, 70, 18);
-  x.fill();
-  drawBrandLogo(x, 128, 53, 40);
-  return c;
-}
 function rugCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
@@ -168,63 +135,13 @@ export function buildFurniture(kit: Kit, kind: FurnKind): FurnModel {
   const gold = kit.plain('gold', '#d6ad6a', 0.26, 1, { envK: 1.2 });
   const chrome = kit.plain('chrome', '#e9e9ef', 0.12, 1, { envK: 1.4 });
   const black = kit.plain('black', '#2a2530', 0.45, 0.1);
-  const led = kit.plain('led', '#ffffff', 0.5, 0, { emissive: '#fff1f7', ei: 1.2 });
-  const glassShelf = kit.glass('shelfglass', '#e8fbff', 0.32);
-  let anim: FurnModel['anim'];
   const W = def.w;
   const D = def.d;
   const H = def.h;
 
-  const shelfUnit = (lux: boolean) => {
-    const sideW = 0.04;
-    const ys = lux ? [0.14, 0.52, 0.9, 1.28, 1.62] : [0.14, 0.52, 0.9, 1.28];
-    // laterais arredondadas
-    for (const sx of [-1, 1]) b.add(rbox(sideW, H, D, 0.018, 3), lux ? gold : lac, sx * (W / 2 - sideW / 2), H / 2, 0);
-    // fundo (laca rosa) + rodapé recuado
-    b.add(rbox(W - 0.06, H - 0.14, 0.03, 0.01, 2), lux ? kit.plain('backLux', '#f7d6e2', 0.3, 0, { emissive: '#ffd9e8', ei: 0.35 }) : lacPink, 0, (H - 0.14) / 2 + 0.1, -D / 2 + 0.03);
-    b.add(rbox(W - 0.08, 0.1, D - 0.06, 0.01, 2), black, 0, 0.05, -0.01);
-    // prateleiras com borda
-    for (const y of ys) {
-      b.add(rbox(W - 0.08, 0.025, D - 0.05, 0.008, 2), lux ? glassShelf : lac, 0, y, 0.005);
-      b.add(rbox(W - 0.08, 0.035, 0.012, 0.005, 2), lux ? gold : kit.plain('price', '#ffffff', 0.4), 0, y + 0.01, D / 2 - 0.02);
-      if (lux) b.add(rbox(W - 0.1, 0.006, 0.01, 0.002, 1), led, 0, y + 0.29, D / 2 - 0.05);
-    }
-    // topo + letreiro
-    b.add(rbox(W, 0.05, D, 0.015, 2), lux ? gold : lac, 0, H + 0.025, 0);
-    const hm = kit.canvasMat('shelfHead', headerCanvas(), { emissive: lux ? 0.5 : 0.15 });
-    b.add(new THREE.PlaneGeometry(W - 0.12, 0.2), hm, 0, H - 0.12, -D / 2 + 0.05);
-  };
-
-  switch (kind) {
-    case 'shelf':
-      shelfUnit(false);
-      break;
-    case 'shelfLux':
-      shelfUnit(true);
-      break;
-    case 'gondola': {
-      const W = 1.2; // corpo; a pegada (1,45) inclui as prateleiras das cabeceiras
-      // coluna central + prateleiras dos dois lados + cabeceiras arredondadas
-      b.add(rbox(W - 0.06, H, 0.05, 0.012, 2), lacPink, 0, H / 2, 0);
-      for (const sx of [-1, 1]) b.add(rbox(0.05, H, D, 0.022, 3), lac, sx * (W / 2 - 0.025), H / 2, 0);
-      b.add(rbox(W - 0.08, 0.1, D - 0.06, 0.01, 2), black, 0, 0.05, 0);
-      for (const y of [0.14, 0.52, 0.9]) {
-        b.add(rbox(W - 0.08, 0.025, D - 0.06, 0.008, 2), lac, 0, y, 0);
-        for (const sz of [-1, 1]) b.add(rbox(W - 0.08, 0.035, 0.012, 0.005, 2), kit.plain('price', '#ffffff', 0.4), 0, y + 0.01, sz * (D / 2 - 0.03));
-      }
-      b.add(rbox(W + 0.02, 0.05, D + 0.02, 0.02, 2), lac, 0, H + 0.025, 0);
-      const hm = kit.canvasMat('shelfHead', headerCanvas(), { emissive: 0.15 });
-      b.add(new THREE.BoxGeometry(W - 0.2, 0.18, 0.02), hm, 0, H + 0.16, 0);
-      b.add(rbox(0.04, 0.12, 0.04, 0.01, 1), chrome, 0, H + 0.05, 0);
-      // cabeceiras: pôster da marca + mini prateleira de acrílico com borda de preço
-      const pm = kit.canvasMat('gondPoster', posterCanvas(), { rough: 0.4, emissive: 0.12 });
-      for (const sx of [-1, 1]) {
-        b.add(new THREE.PlaneGeometry(D - 0.12, 0.95), pm, sx * (W / 2 + 0.002), 0.82, 0, 0, sx * (Math.PI / 2), 0);
-        b.add(rbox(0.16, 0.02, D - 0.14, 0.006, 1), glassShelf, sx * (W / 2 + 0.08), 0.32, 0);
-        b.add(rbox(0.012, 0.035, D - 0.14, 0.004, 1), kit.plain('price', '#ffffff', 0.4), sx * (W / 2 + 0.16), 0.335, 0);
-      }
-      break;
-    }
+  const group0 = new THREE.Group();
+  const mov = buildMovel(kit, kind, W, D, H, b, group0);
+  if (!mov) switch (kind) {
     case 'table': {
       b.add(rbox(W, 0.06, D, 0.03, 4), wood, 0, 0.79, 0);
       b.add(rbox(W - 0.16, 0.66, D - 0.16, 0.04, 3), lac, 0, 0.42, 0);
@@ -240,34 +157,6 @@ export function buildFurniture(kit: Kit, kind: FurnKind): FurnModel {
       b.add(CYL(0.5, 0.5, 0.04, 32), black, 0, 0.02, 0);
       b.add(CYL(0.24, 0.24, 0.26, 28), lac, 0, 1.03, 0);
       b.add(CYL(0.26, 0.26, 0.03, 28), marble, 0, 1.17, 0);
-      break;
-    }
-    case 'checkout':
-    case 'checkout2': {
-      const pro = kind === 'checkout2';
-      // balcão: frente arredondada rosa com logo, tampo de mármore
-      b.add(rbox(W, 0.92, D, 0.06, 4), pro ? lacPink : lac, 0, 0.46, 0);
-      b.add(rbox(W + 0.04, 0.05, D + 0.06, 0.02, 3), marble, 0, 0.945, 0);
-      b.add(rbox(W - 0.1, 0.06, 0.02, 0.01, 1), black, 0, 0.04, D / 2 - 0.02);
-      const lm = kit.canvasMat('ckLogo', brandCanvas(512, 128, { bg: pro ? '#f2b3c9' : '#f7f1ef' }), { rough: 0.35 });
-      b.add(new THREE.PlaneGeometry(1.0, 0.25), lm, 0, 0.6, D / 2 + 0.002);
-      // registradora: base + gaveta + tela
-      b.add(rbox(0.36, 0.1, 0.34, 0.02, 2), black, -0.45, 1.02, -0.08);
-      b.add(rbox(0.05, 0.22, 0.05, 0.01, 1), chrome, -0.45, 1.18, -0.16);
-      b.add(rbox(0.32, 0.22, 0.03, 0.012, 2), black, -0.45, 1.36, -0.15, -0.35);
-      const sm = kit.canvasMat('posScreen', screenCanvas('pos'), { emissive: 0.9 });
-      b.add(new THREE.PlaneGeometry(0.28, 0.18), sm, -0.45, 1.362, -0.13, -0.35);
-      // maquininha de cartão
-      b.add(rbox(0.08, 0.03, 0.15, 0.012, 2), black, -0.1, 0.985, 0.18, 0.15);
-      b.add(new THREE.PlaneGeometry(0.06, 0.05).rotateX(-Math.PI / 2 + 0.15), kit.plain('cardScr', '#9fe8ff', 0.3, 0, { emissive: '#7fd0ff', ei: 0.6 }), -0.1, 1.003, 0.16);
-      // área de passar (esteira/leitor)
-      if (pro) {
-        b.add(rbox(0.34, 0.03, 0.3, 0.01, 2), black, 0.38, 0.985, 0.02);
-        b.add(new THREE.PlaneGeometry(0.26, 0.2).rotateX(-Math.PI / 2), kit.glass('scanGlass', '#ff8a8a', 0.6), 0.38, 1.002, 0.02);
-        b.add(rbox(0.3, 0.002, 0.004, 0.001, 1), kit.plain('laser', '#ff2a2a', 0.5, 0, { emissive: '#ff2020', ei: 2 }), 0.38, 1.004, 0.02);
-      } else b.add(rbox(0.4, 0.012, 0.32, 0.005, 1), kit.plain('mat', '#3a3340', 0.8), 0.38, 0.976, 0.02);
-      // sacolinhas
-      b.add(rbox(0.22, 0.16, 0.12, 0.02, 2), kit.plain('bag', PINK.rose, 0.7), 0.7, 1.05, -0.2);
       break;
     }
     case 'selfcheck': {
@@ -425,62 +314,6 @@ export function buildFurniture(kit: Kit, kind: FurnKind): FurnModel {
       b.add(CYL(0.13, 0.2, 0.26, 24, ), kit.plain('shade', '#fff3f6', 0.8, 0, { emissive: '#ffe2c8', ei: 0.7, side: THREE.DoubleSide }), 0, 1.5, 0);
       break;
     }
-    case 'crate': {
-      // banca de feira: estrutura de madeira com caixotes inclinados
-      const crateW = kit.surf('crateWood', 'wood', { rough: 1, color: '#d8a868' });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(rbox(0.06, sz > 0 ? 0.62 : 0.9, 0.06, 0.01, 1), crateW, sx * (W / 2 - 0.05), (sz > 0 ? 0.62 : 0.9) / 2, sz * (D / 2 - 0.05));
-      for (let r = 0; r < 2; r++)
-        for (let i = 0; i < 3; i++) {
-          const x = -0.44 + i * 0.44;
-          const y = 0.56 + r * 0.26;
-          const z = 0.2 - r * 0.32;
-          b.add(rbox(0.42, 0.04, 0.34, 0.01, 1), crateW, x, y - 0.02, z, -0.25, 0, 0);
-          for (const sx of [-1, 1]) b.add(rbox(0.02, 0.12, 0.34, 0.005, 1), crateW, x + sx * 0.2, y + 0.04, z, -0.25, 0, 0);
-          b.add(rbox(0.42, 0.1, 0.02, 0.005, 1), crateW, x, y + 0.02, z + 0.17, -0.25, 0, 0);
-        }
-      b.add(rbox(W, 0.04, 0.2, 0.01, 1), kit.plain('crateSign', '#5aa056', 0.6), 0, 0.98, -D / 2 + 0.1);
-      break;
-    }
-    case 'fridge': {
-      // geladeira vertical com porta de vidro e luz interna
-      const body = kit.plain('fridgeBody', '#f4f6f8', 0.3, 0.2, { envK: 0.9 });
-      b.add(rbox(W, H, 0.06, 0.02, 2), body, 0, H / 2, -D / 2 + 0.03);
-      for (const sx of [-1, 1]) b.add(rbox(0.06, H, D, 0.02, 2), body, sx * (W / 2 - 0.03), H / 2, 0);
-      b.add(rbox(W, 0.12, D, 0.02, 2), body, 0, H - 0.06, 0);
-      b.add(rbox(W, 0.16, D, 0.02, 2), kit.plain('fridgeBase', '#3a3a44', 0.5), 0, 0.08, 0);
-      for (const y of [0.2, 0.62, 1.04, 1.46]) b.add(rbox(W - 0.14, 0.02, D - 0.12, 0.004, 1), kit.plain('wire', '#c8ccd4', 0.3, 0.8), 0, y, 0);
-      b.add(new THREE.PlaneGeometry(W - 0.14, H - 0.3), kit.plain('fridgeLight', '#eaf6ff', 0.4, 0, { emissive: '#dff2ff', ei: 0.45 }), 0, H / 2, -D / 2 + 0.065);
-      b.add(rbox(W - 0.04, H - 0.26, 0.03, 0.02, 2), kit.glass('fridgeGlass', '#e6f6ff', 0.18), 0, H / 2 + 0.02, D / 2 - 0.02);
-      b.add(rbox(0.03, 0.6, 0.04, 0.01, 1), chrome, W / 2 - 0.12, H / 2, D / 2 + 0.01);
-      b.add(new THREE.PlaneGeometry(W - 0.2, 0.08), kit.canvasMat('shelfHead', headerCanvas(), { emissive: 0.3 }), 0, H - 0.06, D / 2 + 0.002);
-      break;
-    }
-    case 'freezer': {
-      const body = kit.plain('fridgeBody', '#f4f6f8', 0.3, 0.2, { envK: 0.9 });
-      // caixa oca: paredes + fundo (os produtos ficam à vista pela tampa de vidro)
-      const hh = H - 0.1;
-      for (const sz of [-1, 1]) b.add(rbox(W, hh, 0.06, 0.02, 2), body, 0, hh / 2, sz * (D / 2 - 0.03));
-      for (const sx of [-1, 1]) b.add(rbox(0.06, hh, D, 0.02, 2), body, sx * (W / 2 - 0.03), hh / 2, 0);
-      b.add(rbox(W, 0.56, D, 0.02, 2), body, 0, 0.28, 0);
-      b.add(new THREE.PlaneGeometry(W - 0.12, D - 0.12).rotateX(-Math.PI / 2), kit.plain('freezerIn', '#cfe8f8', 0.5, 0, { emissive: '#bfe4ff', ei: 0.3 }), 0, 0.565, 0);
-      const lid = kit.glass('freezerLid', '#e6f6ff', 0.1);
-      lid.envMapIntensity = 0.25;
-      b.add(rbox(W - 0.06, 0.02, D - 0.06, 0.008, 1), lid, 0, H - 0.06, 0);
-      b.add(rbox(W, 0.05, 0.06, 0.02, 1), kit.plain('freezerRim', '#6aa8ff', 0.4), 0, H - 0.08, D / 2 - 0.03);
-      break;
-    }
-    case 'butcher': {
-      // balcão refrigerado: base, vitrine curva de vidro, bandejas
-      const body = kit.plain('butcherBody', '#f7f1ef', 0.35, 0.1, { envK: 0.7 });
-      b.add(rbox(W, 0.78, D, 0.03, 2), body, 0, 0.39, 0);
-      b.add(rbox(W, 0.1, D + 0.02, 0.02, 1), kit.plain('butcherRed', '#c8343a', 0.5), 0, 0.73, 0);
-      b.add(new THREE.PlaneGeometry(W - 0.08, D - 0.08).rotateX(-Math.PI / 2), kit.plain('butcherIce', '#f4fbff', 0.4, 0, { emissive: '#e8f6ff', ei: 0.25 }), 0, 0.79, 0);
-      const gl = new THREE.CylinderGeometry(0.45, 0.45, W - 0.06, 18, 1, true, 0, Math.PI / 2);
-      gl.rotateZ(Math.PI / 2).rotateX(Math.PI);
-      b.add(gl, kit.glass('fridgeGlass', '#e6f6ff', 0.18), 0, 0.8, -D / 2 + 0.06);
-      b.add(rbox(W, 0.03, 0.2, 0.01, 1), body, 0, 1.24, -D / 2 + 0.1);
-      break;
-    }
     case 'desk': {
       // mesa de escritório + computador (tela com gráfico) + cadeira
       b.add(rbox(W, 0.05, D, 0.015, 2), wood, 0, 0.74, 0);
@@ -557,6 +390,7 @@ export function buildFurniture(kit: Kit, kind: FurnKind): FurnModel {
     }
   }
   const group = b.build({ shadow: kit.tier >= 3, receive: true });
+  for (const c of [...group0.children]) group.add(c);
   // sombra de contato (AO assada)
   if (!def.flat) {
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), kit.shadowMat());
@@ -569,5 +403,5 @@ export function buildFurniture(kit: Kit, kind: FurnKind): FurnModel {
     group.add(sh);
   }
   group.userData.kind = kind;
-  return { group, slots: slotSpecs(kind), anim };
+  return { group, slots: slotSpecs(kind), open: mov?.open, belt: mov?.belt };
 }

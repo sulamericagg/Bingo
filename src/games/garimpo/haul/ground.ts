@@ -87,12 +87,15 @@ export interface RoadU {
   uWet: { value: number };
   /** cor do céu que a pista molhada devolve */
   uSkyC: { value: THREE.Color };
+  /** farol sem luz do three: ponto no mundo e força (0 = desligado) */
+  uHead: { value: THREE.Vector4 };
+  uHeadD: { value: THREE.Vector3 };
 }
 /** terreno + asfalto. A malha tem aSplat0..2, cor e aRoad (lado, s no pedaço, piso de pátio, faixa contínua) */
 export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU } {
   const m = terrainMaterial({ tier: Math.max(1, tier) }) as THREE.MeshLambertMaterial & { u: RoadU };
   const base = m.onBeforeCompile;
-  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) } };
+  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) } };
   m.u = u;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
@@ -100,12 +103,14 @@ export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU
     sh.uniforms.uRdN = { value: roadNoise() };
     sh.uniforms.uWet = u.uWet;
     sh.uniforms.uSkyC = u.uSkyC;
+    sh.uniforms.uHead = u.uHead;
+    sh.uniforms.uHeadD = u.uHeadD;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aRoad; varying vec4 vRd;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRd = aRoad;');
     sh.fragmentShader = sh.fragmentShader
       // três camadas no mesmo ponto: desconta a terceira, senão a troca da segunda risca uma linha no chão
       .replace('float f = b2 / max(b1 + b2, 1e-4);', `float b3 = 0.0; for (int i = 0; i < ${NL}; i++) if (i != i1 && i != i2) b3 = max(b3, w[i]);
   float f = (b2 - b3) / max(b1 + b2 - 2.0 * b3, 1e-3);`)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform float uWet; uniform vec3 uSkyC; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
       .replace(
         'diffuseColor.rgb *= col;',
         /* glsl */ `
@@ -175,7 +180,14 @@ export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU
       )
       .replace(
         '#include <opaque_fragment>',
-        `if (uWet > 0.01 && gRoad > 0.01) {
+        `if (uHead.w > 0.01) {
+  // dois fachos que se juntam, com corte macio em cima e queda com a distância
+  vec3 hv = vTW - uHead.xyz; float hl = dot(hv.xz, uHeadD.xz); float hs = dot(hv.xz, vec2(uHeadD.z, -uHeadD.x));
+  float w = 1.0 + hl * 0.3; float e1 = (hs - 0.8) / w; float e2 = (hs + 0.8) / w;
+  float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-hl * 0.042);
+  outgoingLight += diffuseColor.rgb * vec3(1.0, 0.92, 0.74) * hp * uHead.w;
+}
+if (uWet > 0.01 && gRoad > 0.01) {
   float fr = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
   outgoingLight += uSkyC * uWet * gRoad * fr * (0.12 + 0.5 * gPud);
 }

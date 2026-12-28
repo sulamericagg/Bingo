@@ -13,6 +13,7 @@
  * ============================================================ */
 import './rp.css';
 import * as THREE from 'three';
+import { motor } from '../sound';
 import { t } from '../../../i18n';
 import { sfx } from '../../../3d/common/sfx';
 import { audio } from '../../../core/audio';
@@ -1263,7 +1264,7 @@ export class RpLayer {
     this.hw = null;
     this.g.w?.atmos?.env.setTime(weather.hour, 0); // reflexos: o ambiente do garimpo volta a valer
     this.hud.el.classList.remove('road');
-    audio.engineSet(0, 0);
+    motor.stop();
     const m = g.w!.map;
     const a = Math.atan2(m.camp.x - m.gate.x, m.camp.z - m.gate.z);
     g.worker!.place(m.gate.x + Math.sin(a) * 10, m.gate.z + Math.cos(a) * 10, a, g.w!);

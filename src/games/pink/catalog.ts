@@ -6,10 +6,13 @@
  *  estação (multiplica a procura) e curva de popularidade (sino com pico num dia).
  * ============================================================ */
 import { t } from '../../i18n';
+import type { Shape } from './forms';
+export type { Shape } from './forms';
 
-export type CatId = 'splash' | 'perfume' | 'lips' | 'face' | 'nails' | 'skin' | 'hair' | 'supl' | 'acc' | 'gift' | 'fruit' | 'veg' | 'meat' | 'dairy' | 'bakery' | 'drinks' | 'pantry' | 'clean';
-export type Shape = 'splash' | 'perfume' | 'lipstick' | 'gloss' | 'compact' | 'mascara' | 'polish' | 'tube' | 'dropper' | 'jar' | 'pump' | 'tub' | 'pills' | 'pouch' | 'brush' | 'giftbox' | 'fruit' | 'veg' | 'tray' | 'carton' | 'bottle' | 'sack' | 'can' | 'loaf';
-export type SeasonId = 'maes' | 'namorados' | 'verao' | 'black' | 'natal';
+export type CatId = 'splash' | 'perfume' | 'lips' | 'face' | 'nails' | 'skin' | 'hair' | 'supl' | 'acc' | 'gift' | 'fruit' | 'veg' | 'meat' | 'dairy' | 'bakery' | 'drinks' | 'pantry' | 'clean' | 'frozen';
+export type SeasonId = 'maes' | 'namorados' | 'verao' | 'black' | 'natal' | 'junina';
+/** família do cheiro (perfumes e body splash) */
+export type Fam = 'floral' | 'fruit' | 'sweet' | 'fresh' | 'wood' | 'powder';
 
 export interface Category {
   id: CatId;
@@ -56,6 +59,16 @@ export const SEASONS: Season[] = [
   { id: 'natal', get name() { return t('pink.season.natal', 'Natal'); }, from: 95, to: 104, boost: { gift: 3, perfume: 1.8, acc: 1.6 }, color: '#2fa35a' },
   { id: 'verao', get name() { return t('pink.season.verao', 'Verão'); }, from: 105, to: 119, boost: { splash: 1.8, skin: 1.6, hair: 1.2 }, color: '#ffb84a' },
 ];
+/** estações do Mercadinho (mesmas épocas, outras categorias) */
+const G_SEASONS: Season[] = [
+  { id: 'verao', get name() { return t('pink.season.verao', 'Verão'); }, from: 0, to: 14, boost: { drinks: 1.9, fruit: 1.6, frozen: 1.6 }, color: '#ffb84a' },
+  { id: 'maes', get name() { return t('pink.season.maes', 'Dia das Mães'); }, from: 20, to: 27, boost: { bakery: 2, meat: 1.4 }, color: '#ff7aa8' },
+  { id: 'junina', get name() { return t('pink.season.junina', 'Festa Junina'); }, from: 40, to: 52, boost: { veg: 1.6, pantry: 1.6, bakery: 1.5 }, color: '#ff8a1e' },
+  { id: 'black', get name() { return t('pink.season.black', 'Black Friday'); }, from: 88, to: 92, boost: {}, all: 2, color: '#2a2a2a' },
+  { id: 'natal', get name() { return t('pink.season.natal', 'Natal'); }, from: 95, to: 104, boost: { meat: 2.2, bakery: 1.8, drinks: 1.6 }, color: '#2fa35a' },
+  { id: 'verao', get name() { return t('pink.season.verao', 'Verão'); }, from: 105, to: 119, boost: { drinks: 1.9, fruit: 1.6, frozen: 1.6 }, color: '#ffb84a' },
+];
+const B_SEASONS = [...SEASONS];
 export const YEAR = 120;
 export function seasonAt(day: number): Season | null {
   const d = ((day % YEAR) + YEAR) % YEAR;
@@ -92,41 +105,61 @@ export interface Product {
   season?: SeasonId;
   /** precisa de frio: 1 geladeira, 2 freezer/açougue (Mercadinho) */
   cold?: 1 | 2;
+  /** família do cheiro */
+  fam?: Fam;
+  /** catálogo e posição nele (célula do rótulo no atlas) */
+  kind: 'beauty' | 'grocery';
+  n: number;
 }
 
 /* [nome, tier, custo, cor, tampa, estação?] — por categoria; forma escolhida por linha */
-type Row = [string, 1 | 2 | 3, number, string, string, SeasonId?];
+interface RowX {
+  /** forma própria (padrão: a da linha) */
+  s?: Shape;
+  f?: Fam;
+}
+type Row = [string, 1 | 2 | 3, number, string, string, (SeasonId | null)?, RowX?];
 const ROWS: { cat: CatId; shape: Shape; glass?: boolean; box: number; cold?: 1 | 2; rows: Row[] }[] = [
   { cat: 'splash', shape: 'splash', box: 12, rows: [
-    ['Nuvem de Algodão', 1, 9, '#ffd6ec', '#ffffff'],
-    ['Chuva de Morango', 1, 9, '#ff6b8f', '#ffffff', 'verao'],
-    ['Pêssego Dourado', 1, 10, '#ffb27a', '#f7e3c5', 'verao'],
-    ['Melancia Gelada', 1, 10, '#ff5a6e', '#7fd16a', 'verao'],
-    ['Baunilha Bolha', 1, 9, '#f6e2b8', '#ffffff'],
-    ['Coco Praiano', 1, 11, '#f4efe6', '#c89a6a', 'verao'],
-    ['Lichia Neon', 2, 14, '#ff4fbf', '#ffffff'],
-    ['Maracujá Brisa', 2, 14, '#ffd84a', '#8bc34a', 'verao'],
-    ['Flor de Algodão-Doce', 2, 15, '#d7b8ff', '#ffffff'],
-    ['Pitaya Glow', 2, 16, '#ff3f9e', '#fff0f6'],
-    ['Céu Lilás', 2, 15, '#b9a2ff', '#ffffff'],
-    ['Brilho de Verão', 3, 22, '#ffcf6b', '#e8b86a', 'verao'],
-    ['Rosé Sorvete', 3, 22, '#ffb3cf', '#e8b86a', 'namorados'],
+    ['Nuvem de Algodão', 1, 9, '#ffd6ec', '#ffffff', null, { f: 'powder' }],
+    ['Chuva de Morango', 1, 9, '#ff6b8f', '#ffffff', 'verao', { f: 'fruit' }],
+    ['Pêssego Dourado', 1, 10, '#ffb27a', '#f7e3c5', 'verao', { f: 'fruit' }],
+    ['Melancia Gelada', 1, 10, '#ff5a6e', '#7fd16a', 'verao', { f: 'fresh' }],
+    ['Baunilha Bolha', 1, 9, '#f6e2b8', '#ffffff', null, { f: 'sweet' }],
+    ['Coco Praiano', 1, 11, '#f4efe6', '#c89a6a', 'verao', { f: 'sweet' }],
+    ['Lichia Neon', 2, 14, '#ff4fbf', '#ffffff', null, { f: 'fruit' }],
+    ['Maracujá Brisa', 2, 14, '#ffd84a', '#8bc34a', 'verao', { f: 'fruit' }],
+    ['Flor de Algodão-Doce', 2, 15, '#d7b8ff', '#ffffff', null, { f: 'sweet' }],
+    ['Pitaya Glow', 2, 16, '#ff3f9e', '#fff0f6', null, { f: 'fruit' }],
+    ['Céu Lilás', 2, 15, '#b9a2ff', '#ffffff', null, { f: 'floral' }],
+    ['Brilho de Verão', 3, 22, '#ffcf6b', '#e8b86a', 'verao', { f: 'fresh' }],
+    ['Rosé Sorvete', 3, 22, '#ffb3cf', '#e8b86a', 'namorados', { f: 'sweet' }],
   ] },
   { cat: 'perfume', shape: 'perfume', glass: true, box: 6, rows: [
-    ['Colônia Primavera', 1, 16, '#ffe1ee', '#d9a9c0'],
-    ['Colônia Brisa do Mar', 1, 16, '#c8ecff', '#a9c4d9'],
-    ['Água de Rosas Bloop', 1, 18, '#ffc9dc', '#e8b86a', 'maes'],
-    ['Jasmim da Tarde', 2, 34, '#fff3c4', '#e8b86a', 'maes'],
-    ['Segredo Rosa', 2, 38, '#ff9ac4', '#c99a5a', 'namorados'],
-    ['Âmbar Lunar', 2, 40, '#f2b45a', '#6a4a2a'],
-    ['Peônia Real', 2, 42, '#ff7fb2', '#e8b86a', 'maes'],
-    ['Noite em Paris-Bloop', 3, 70, '#5a2a6a', '#e8b86a', 'namorados'],
-    ['Cristal de Orquídea', 3, 76, '#e7d4ff', '#c0c0c8'],
-    ['Ouro Rosé Eau', 3, 82, '#f7c1a8', '#e8b86a', 'natal'],
-    ['Veludo Cereja', 3, 74, '#a4123f', '#e8b86a', 'namorados'],
-    ['Flor de Laranjeira Nobre', 3, 68, '#ffe0a8', '#e8b86a', 'maes'],
-    ['Musgo Branco', 2, 36, '#e9f2e6', '#9ab08a'],
-    ['Diamante Pink', 3, 96, '#ff5fa2', '#f2f2f2', 'natal'],
+    ['Colônia Primavera', 1, 16, '#ffb3d1', '#d9a9c0', null, { s: 'pfRound', f: 'floral' }],
+    ['Colônia Brisa do Mar', 1, 16, '#8fd6ff', '#a9c4d9', null, { s: 'pfTall', f: 'fresh' }],
+    ['Água de Rosas Bloop', 1, 18, '#ff9fc0', '#e8b86a', 'maes', { s: 'pfDrop', f: 'floral' }],
+    ['Jasmim da Tarde', 2, 34, '#ffe27a', '#e8b86a', 'maes', { s: 'pfFlower', f: 'floral' }],
+    ['Segredo Rosa', 2, 38, '#ff6fae', '#c99a5a', 'namorados', { s: 'pfHeart', f: 'powder' }],
+    ['Âmbar Lunar', 2, 40, '#f2a03a', '#6a4a2a', null, { s: 'pfMoon', f: 'wood' }],
+    ['Peônia Real', 2, 42, '#ff7fb2', '#e8b86a', 'maes', { s: 'pfFlower', f: 'floral' }],
+    ['Noite em Paris-Bloop', 3, 70, '#6a2a9a', '#e8b86a', 'namorados', { s: 'pfMoon', f: 'wood' }],
+    ['Cristal de Orquídea', 3, 76, '#c79aff', '#c0c0c8', null, { s: 'pfGem', f: 'floral' }],
+    ['Ouro Rosé Eau', 3, 82, '#f7a58a', '#e8b86a', 'natal', { s: 'perfume', f: 'sweet' }],
+    ['Veludo Cereja', 3, 74, '#c4124a', '#e8b86a', 'namorados', { s: 'pfHeart', f: 'fruit' }],
+    ['Flor de Laranjeira Nobre', 3, 68, '#ffb84a', '#e8b86a', 'maes', { s: 'pfRound', f: 'floral' }],
+    ['Musgo Branco', 2, 36, '#a8d8a0', '#9ab08a', null, { s: 'pfTall', f: 'wood' }],
+    ['Diamante Pink', 3, 96, '#ff3f92', '#f2f2f2', 'natal', { s: 'pfGem', f: 'sweet' }],
+    ['Bolinha de Sabão', 1, 15, '#a8f0ff', '#ffffff', null, { s: 'pfRound', f: 'powder' }],
+    ['Estrelinha Doce', 1, 17, '#ffd34a', '#ff8cc0', null, { s: 'pfStar', f: 'sweet' }],
+    ['Limonada no Pomar', 1, 16, '#d8f06a', '#5fb04a', 'verao', { s: 'pfDrop', f: 'fresh' }],
+    ['Pirulito de Framboesa', 2, 33, '#ff4f7a', '#ffffff', null, { s: 'pfStar', f: 'fruit' }],
+    ['Lagoa Azul', 2, 36, '#3aa8ff', '#e4e6ec', 'verao', { s: 'perfume', f: 'fresh' }],
+    ['Cedro do Bosque', 2, 39, '#b8742a', '#4a2a1a', null, { s: 'pfTall', f: 'wood' }],
+    ['Talquinho de Nuvem', 2, 32, '#dcd0ff', '#ffffff', null, { s: 'pfRound', f: 'powder' }],
+    ['Caramelo Estrelado', 3, 72, '#e88a2a', '#e8b86a', 'natal', { s: 'pfStar', f: 'sweet' }],
+    ['Jardim da Rainha', 3, 88, '#ff5f8f', '#e8b86a', 'maes', { s: 'pfFlower', f: 'floral' }],
+    ['Esmeralda da Mata', 3, 90, '#2fb47a', '#e8b86a', null, { s: 'pfGem', f: 'fresh' }],
   ] },
   { cat: 'lips', shape: 'lipstick', box: 24, rows: [
     ['Batom Beijinho', 1, 6, '#e8336f', '#ffd3e6', 'namorados'],
@@ -171,12 +204,12 @@ const ROWS: { cat: CatId; shape: Shape; glass?: boolean; box: number; cold?: 1 |
     ['Blush Bochechinha', 1, 9, '#ff8fa8', '#2a2a2a'],
     ['Blush Pêssego Luz', 1, 9, '#ffad8a', '#2a2a2a', 'verao'],
     ['Pó Solto Nuvem', 1, 10, '#f2d6c8', '#ffffff'],
-    ['Sombra Paleta Sunset', 2, 22, '#ff9a5a', '#2a2a2a'],
-    ['Sombra Paleta Galáxia', 2, 24, '#6a4aa8', '#2a2a2a'],
-    ['Sombra Paleta Rosé', 2, 24, '#e8a0b4', '#e8b86a', 'maes'],
+    ['Sombra Paleta Sunset', 2, 22, '#ff9a5a', '#2a2a2a', null, { s: 'palette' }],
+    ['Sombra Paleta Galáxia', 2, 24, '#6a4aa8', '#2a2a2a', null, { s: 'palette' }],
+    ['Sombra Paleta Rosé', 2, 24, '#e8a0b4', '#e8b86a', 'maes', { s: 'palette' }],
     ['Iluminador Pérola', 2, 18, '#fff3e6', '#e8b86a'],
-    ['Contorno Mágico', 2, 16, '#a8786a', '#2a2a2a'],
-    ['Paleta Festa Dourada', 3, 38, '#e8b86a', '#2a2a2a', 'natal'],
+    ['Contorno Mágico', 2, 16, '#a8786a', '#2a2a2a', null, { s: 'palette' }],
+    ['Paleta Festa Dourada', 3, 38, '#e8b86a', '#2a2a2a', 'natal', { s: 'palette' }],
   ] },
   { cat: 'face', shape: 'tube', box: 12, rows: [
     ['Base Leve Tom 1', 1, 12, '#f6dcc8', '#ffffff'],
@@ -241,17 +274,17 @@ const ROWS: { cat: CatId; shape: Shape; glass?: boolean; box: number; cold?: 1 |
   ] },
   { cat: 'acc', shape: 'brush', box: 12, rows: [
     ['Pincel Kabuki Fofo', 1, 10, '#ff8cc0', '#e8b86a'],
-    ['Kit Pincéis Nuvem', 2, 24, '#ffd6ec', '#e8b86a'],
-    ['Escova Desembaraça', 1, 12, '#b48cff', '#ffffff'],
-    ['Esponja Gota Mágica', 1, 5, '#ff5fa2', '#ff5fa2'],
-    ['Curvex Rosé', 1, 9, '#c0c0c8', '#ff8cc0'],
+    ['Kit Pincéis Nuvem', 2, 24, '#ffd6ec', '#e8b86a', null, { s: 'brushset' }],
+    ['Escova Desembaraça', 1, 12, '#b48cff', '#ffffff', null, { s: 'hairbrush' }],
+    ['Esponja Gota Mágica', 1, 5, '#ff5fa2', '#ff5fa2', null, { s: 'sponge' }],
+    ['Curvex Rosé', 1, 9, '#c0c0c8', '#ff8cc0', null, { s: 'curler' }],
   ] },
   { cat: 'acc', shape: 'pouch', box: 8, rows: [
     ['Necessaire Coração', 1, 14, '#ff8cc0', '#e8b86a'],
     ['Necessaire Viagem', 2, 22, '#6aa8ff', '#e8b86a', 'verao'],
     ['Bolsinha Glitter', 2, 18, '#e8d8ff', '#c0c0c8', 'natal'],
-    ['Kit Presilhas Laço', 1, 8, '#ffb3d1', '#ffffff'],
-    ['Espelhinho Bolso', 1, 7, '#ffd6ec', '#c0c0c8'],
+    ['Kit Presilhas Laço', 1, 8, '#ffb3d1', '#ffffff', null, { s: 'clips' }],
+    ['Espelhinho Bolso', 1, 7, '#ffd6ec', '#c0c0c8', null, { s: 'hmirror' }],
   ] },
   { cat: 'gift', shape: 'giftbox', box: 4, rows: [
     ['Kit Mãe Rainha', 2, 58, '#ff7aa8', '#e8b86a', 'maes'],
@@ -279,11 +312,11 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
-function buildRows(rows: typeof ROWS, cats: Category[]): Product[] {
+function buildRows(rows: typeof ROWS, cats: Category[], kind: 'beauty' | 'grocery'): Product[] {
   const PRODUCTS: Product[] = [];
 for (const grp of rows) {
   const cat = cats.find((c) => c.id === grp.cat)!;
-  for (const [name, tier, cost, color, cap, season] of grp.rows) {
+  for (const [name, tier, cost, color, cap, season, x] of grp.rows) {
     const id = slug(name);
     const markup = 1.6 + h(id, 1) * 0.6;
     const lvl = Math.max(cat.lvl, tier === 1 ? 1 : tier === 2 ? 4 : 15, grp.cat === 'perfume' && tier === 3 ? 15 : 0, grp.shape === 'giftbox' && grp.cat === 'nails' ? 7 : 0);
@@ -291,7 +324,7 @@ for (const grp of rows) {
       id,
       name,
       cat: grp.cat,
-      shape: grp.shape,
+      shape: x?.s ?? grp.shape,
       tier,
       cost,
       mkt: Math.round(cost * markup) - 0.1,
@@ -303,14 +336,17 @@ for (const grp of rows) {
       pop: 0.4 + h(id, 2) * 0.6 - (tier - 1) * 0.08,
       peak: Math.floor(h(id, 3) * YEAR),
       width: 10 + h(id, 4) * 25,
-      season,
+      season: season ?? undefined,
       cold: grp.cold,
+      fam: x?.f,
+      kind,
+      n: PRODUCTS.length,
     });
   }
 }
   return PRODUCTS;
 }
-const BEAUTY = buildRows(ROWS, CATS);
+const BEAUTY = buildRows(ROWS, CATS, 'beauty');
 const BEAUTY_CATS = [...CATS];
 export const PRODUCTS: Product[] = [...BEAUTY];
 export const PROD: Record<string, Product> = Object.fromEntries(PRODUCTS.map((p) => [p.id, p]));
@@ -324,70 +360,132 @@ export const G_CATS: Category[] = [
   { id: 'dairy', get name() { return t('pink.cat.dairy', 'Laticínios'); }, lvl: 2, price: 300, color: '#8fdcff', icon: 'milk' },
   { id: 'bakery', get name() { return t('pink.cat.bakery', 'Padaria'); }, lvl: 4, price: 700, color: '#e8b46a', icon: 'bread' },
   { id: 'meat', get name() { return t('pink.cat.meat', 'Açougue'); }, lvl: 5, price: 1200, color: '#ff7a7a', icon: 'meat' },
+  { id: 'frozen', get name() { return t('pink.cat.frozen', 'Congelados'); }, lvl: 6, price: 1000, color: '#8fc8ff', icon: 'fridge' },
   { id: 'clean', get name() { return t('pink.cat.clean', 'Limpeza'); }, lvl: 8, price: 1800, color: '#9fe6c8', icon: 'mop' },
 ];
-const G_ROWS: { cat: CatId; shape: Shape; glass?: boolean; box: number; cold?: 1 | 2; rows: Row[] }[] = [
-  { cat: 'fruit', shape: 'fruit', box: 20, rows: [
-    ['Maçã Vermelhinha', 1, 0.6, '#e8343a', '#5aa056'],
-    ['Laranja Suco Bom', 1, 0.5, '#ff9a2a', '#5aa056', 'verao'],
-    ['Limão Azedinho', 1, 0.4, '#8fd13a', '#4a8a2a', 'verao'],
-    ['Pêssego Aveludado', 2, 1.2, '#ffb27a', '#5aa056'],
-    ['Maçã Verde Crocante', 1, 0.7, '#9fd84a', '#5a3a2a'],
-    ['Tomate Rubi', 1, 0.5, '#e8302a', '#4a8a2a'],
+const G_ROWS: typeof ROWS = [
+  { cat: 'fruit', shape: 'apple', box: 20, rows: [
+    ['Maçã Vermelhinha', 1, 0.6, '#e0262e', '#5aa056'],
+    ['Laranja Suco Bom', 1, 0.5, '#ff8c1a', '#5aa056', 'verao', { s: 'orange' }],
+    ['Limão Azedinho', 1, 0.4, '#7cc42e', '#4a8a2a', 'verao', { s: 'lemon' }],
+    ['Pêssego Aveludado', 2, 1.2, '#ffab6a', '#5aa056', null, { s: 'peach' }],
+    ['Maçã Verde Crocante', 1, 0.7, '#8fd03a', '#5a3a2a'],
+    ['Tomate Rubi', 1, 0.5, '#e02a1e', '#4a8a2a', null, { s: 'tomato' }],
+    ['Banana Macaquinho', 1, 0.8, '#ffd21e', '#8a6a1e', null, { s: 'banana' }],
+    ['Uva Roxinha', 1, 1.4, '#6a2a8a', '#5aa056', null, { s: 'grape' }],
+    ['Uva Verde Docinha', 2, 1.6, '#a8d04a', '#5aa056', 'verao', { s: 'grape' }],
+    ['Pera Sininho', 1, 0.9, '#c8d84a', '#5a3a2a', null, { s: 'pear' }],
+    ['Manga Sol Poente', 2, 1.3, '#ffa82a', '#5aa056', 'verao', { s: 'mango' }],
+    ['Abacate Cremoso', 2, 1.5, '#4a7a2e', '#5a3a2a', null, { s: 'avocado' }],
   ] },
-  { cat: 'veg', shape: 'veg', box: 16, rows: [
-    ['Cenoura Laranjinha', 1, 0.4, '#ff8a2a', '#5aa056'],
-    ['Pepino Fresquinho', 1, 0.5, '#4a8a3a', '#6ab04a', 'verao'],
-    ['Abobrinha da Horta', 1, 0.6, '#6ab04a', '#3a6a2a'],
-    ['Milho Dourado', 2, 0.9, '#ffd34a', '#7ab04a'],
-    ['Berinjela Roxinha', 2, 1.0, '#5a2a6a', '#5aa056'],
+  { cat: 'fruit', shape: 'pineapple', box: 8, rows: [
+    ['Abacaxi Coroado', 1, 2.4, '#f0a82a', '#4a8a2a', 'verao'],
+    ['Morango na Caixinha', 1, 2.6, '#e8243a', '#4a8a2a', null, { s: 'berries' }],
+  ] },
+  { cat: 'fruit', shape: 'melon', box: 4, rows: [
+    ['Melancia Geladinha', 2, 4.2, '#2f8a3a', '#4a8a2a', 'verao'],
+  ] },
+  { cat: 'veg', shape: 'carrot', box: 16, rows: [
+    ['Cenoura Laranjinha', 1, 0.4, '#ff7a1a', '#5aa056'],
+    ['Pepino Fresquinho', 1, 0.5, '#3a7a32', '#6ab04a', 'verao', { s: 'cucumber' }],
+    ['Abobrinha da Horta', 1, 0.6, '#8ac05a', '#3a6a2a', null, { s: 'cucumber' }],
+    ['Milho Dourado', 2, 0.9, '#ffc92e', '#7ab04a', 'junina', { s: 'corn' }],
+    ['Berinjela Roxinha', 2, 1.0, '#4a1f5e', '#5aa056', null, { s: 'eggplant' }],
+    ['Batata da Terra', 1, 0.4, '#d8a868', '#8a6a3a', null, { s: 'potato' }],
+    ['Batata-Doce Rosada', 2, 0.7, '#b8586a', '#8a6a3a', 'junina', { s: 'potato' }],
+    ['Cebola Chorona', 1, 0.5, '#d88a3a', '#8a6a3a', null, { s: 'onion' }],
+    ['Pimentão Vermelho', 1, 0.8, '#d8221e', '#4a8a2a', null, { s: 'pepper' }],
+    ['Pimentão Amarelo', 2, 0.9, '#ffc21a', '#4a8a2a', null, { s: 'pepper' }],
+  ] },
+  { cat: 'veg', shape: 'lettuce', box: 8, rows: [
+    ['Alface Crespinha', 1, 0.9, '#7cc84a', '#4a8a2a'],
+    ['Brócolis Arvorezinha', 1, 1.3, '#3f8a3a', '#4a8a2a', null, { s: 'broccoli' }],
+    ['Abóbora da Bruxinha', 2, 2.8, '#f0801e', '#4a8a2a', 'junina', { s: 'pumpkin' }],
   ] },
   { cat: 'pantry', shape: 'sack', box: 8, rows: [
-    ['Arroz Soltinho 1kg', 1, 3, '#f4efe6', '#e8343a'],
-    ['Feijão Caseiro 1kg', 1, 4, '#7a4a3a', '#ffd34a'],
-    ['Farinha Nuvem', 1, 2.5, '#ffffff', '#6aa8ff'],
-    ['Açúcar Cristalzinho', 1, 2.8, '#ffffff', '#ff5fa2'],
-    ['Macarrão Parafuso', 1, 2.2, '#ffe14a', '#2a5aa8'],
+    ['Arroz Soltinho 1kg', 1, 3, '#fbf6ea', '#e8343a'],
+    ['Feijão Caseiro 1kg', 1, 4, '#7a3a2a', '#ffb52a'],
+    ['Farinha Nuvem', 1, 2.5, '#eaf4ff', '#4a90e8', null, { s: 'brick' }],
+    ['Açúcar Cristalzinho', 1, 2.8, '#ffe3ef', '#ff5fa2', null, { s: 'brick' }],
+    ['Macarrão Parafuso', 1, 2.2, '#ffcf4a', '#2a5aa8', null, { s: 'pasta' }],
+    ['Café Bom Dia', 1, 4.6, '#6a2f1a', '#e8b86a', null, { s: 'brick' }],
+    ['Pipoca Estourada', 1, 1.6, '#e8243a', '#ffd34a', 'junina', { s: 'snack' }],
+    ['Salgadinho Croc Croc', 1, 2.1, '#ff9a1e', '#e8343a', null, { s: 'snack' }],
   ] },
   { cat: 'pantry', shape: 'can', box: 12, rows: [
-    ['Milho em Lata Sol', 1, 1.8, '#ffd34a', '#c0c0c8'],
-    ['Ervilha Verdinha', 1, 1.8, '#5aa056', '#c0c0c8'],
-    ['Molho de Tomate Nona', 1, 2.0, '#e8302a', '#c0c0c8'],
-    ['Sardinha do Mar', 2, 3.2, '#2a5aa8', '#c0c0c8'],
+    ['Milho em Lata Sol', 1, 1.8, '#ffc92e', '#c0c0c8'],
+    ['Ervilha Verdinha', 1, 1.8, '#4a9a3a', '#c0c0c8'],
+    ['Molho de Tomate Nona', 1, 2.0, '#d8281e', '#c0c0c8'],
+    ['Sardinha do Mar', 2, 3.2, '#2a6ac8', '#c0c0c8', null, { s: 'tin' }],
+    ['Biscoito Recheado Lua', 1, 1.5, '#5a3ac8', '#ffd34a', null, { s: 'cookies' }],
+    ['Chocolate Barrinha', 1, 2.2, '#8a1e3a', '#e8b86a', null, { s: 'choc' }],
   ] },
-  { cat: 'drinks', shape: 'bottle', box: 6, rows: [
-    ['Água Cristalina 1,5L', 1, 1.2, '#bfe8ff', '#2a5aa8'],
-    ['Refri Guaraná Bloop', 1, 2.8, '#2fa35a', '#e8343a', 'verao'],
-    ['Refri Cola Bolha', 1, 2.8, '#3a1a14', '#e8343a', 'verao'],
-    ['Suco de Uva Vinhedo', 2, 4.5, '#5a2a6a', '#ffd34a'],
-    ['Chá Gelado Pêssego', 2, 3.6, '#ffb27a', '#ffffff', 'verao'],
+  { cat: 'pantry', shape: 'cereal', box: 8, rows: [
+    ['Cereal Argolinha', 1, 4.4, '#ff8a1e', '#2a8ae8'],
+    ['Óleo Dourado', 1, 3.4, '#ffd84a', '#e8b01e', null, { s: 'oil' }],
+    ['Geleia de Morango', 2, 3.9, '#d81e3a', '#ffffff', null, { s: 'jam' }],
+  ] },
+  { cat: 'drinks', shape: 'pet', box: 6, rows: [
+    ['Água Cristalina 1,5L', 1, 1.2, '#bfe8ff', '#2a7ae8'],
+    ['Refri Guaraná Bloop', 1, 2.8, '#2fa35a', '#e8343a', 'verao', { s: 'soda' }],
+    ['Refri Cola Bolha', 1, 2.8, '#4a1a10', '#e8343a', 'verao', { s: 'soda' }],
+    ['Suco de Uva Vinhedo', 2, 4.5, '#6a1f7a', '#ffd34a', null, { s: 'juice' }],
+    ['Chá Gelado Pêssego', 2, 3.6, '#ff9a4a', '#ffffff', 'verao', { s: 'juice' }],
+  ] },
+  { cat: 'drinks', shape: 'tetra', box: 12, rows: [
+    ['Suquinho de Laranja', 1, 1.4, '#ff9a1e', '#3fa34a'],
+    ['Água de Coco Praia', 1, 1.8, '#8ad8a0', '#2f8a4a', 'verao'],
+    ['Lata Guaraná Bloop', 1, 1.5, '#2fa35a', '#c0c0c8', 'verao', { s: 'sodacan' }],
+    ['Lata Limão Trovão', 1, 1.5, '#c8e01e', '#c0c0c8', null, { s: 'sodacan' }],
   ] },
   { cat: 'dairy', shape: 'carton', box: 12, cold: 1, rows: [
-    ['Leite Vaquinha 1L', 1, 1.8, '#ffffff', '#6aa8ff'],
-    ['Leite Chocolate Mu', 1, 2.4, '#7a4a3a', '#ffffff'],
-    ['Iogurte Morango Pote', 2, 3.0, '#ffb3d1', '#ff5fa2'],
-    ['Requeijão Cremosinho', 2, 3.8, '#fff3c4', '#2a5aa8'],
+    ['Leite Vaquinha 1L', 1, 1.8, '#ffffff', '#3a8ae8'],
+    ['Leite Chocolate Mu', 1, 2.4, '#7a4a3a', '#5a2a1a'],
+    ['Iogurte Morango Pote', 2, 3.0, '#ffb3d1', '#ff5fa2', null, { s: 'yogurt' }],
+    ['Requeijão Cremosinho', 2, 3.8, '#fff3c4', '#2a5aa8', null, { s: 'cup' }],
+    ['Queijo Furadinho', 1, 4.8, '#ffc93a', '#e8641e', null, { s: 'cheese' }],
+    ['Manteiga Fazendinha', 1, 3.4, '#ffe27a', '#3fa34a', null, { s: 'butter' }],
+    ['Ovos da Galinha Cocó', 1, 3.6, '#b8a890', '#ffffff', null, { s: 'eggs' }],
   ] },
   { cat: 'bakery', shape: 'loaf', box: 10, rows: [
-    ['Pão de Forma Fofinho', 1, 3.2, '#e8b46a', '#ffffff'],
-    ['Bolo de Cenoura Vovó', 2, 6.5, '#ff9a2a', '#7a4a3a'],
-    ['Pão Integral Grãos', 2, 4.2, '#a8743a', '#ffffff'],
+    ['Pão de Forma Fofinho', 1, 3.2, '#ffcf6a', '#ffffff'],
+    ['Bolo de Cenoura Vovó', 2, 6.5, '#ff9a3a', '#5a2a18', 'maes', { s: 'cake' }],
+    ['Pão Integral Grãos', 2, 4.2, '#b8804a', '#ffffff'],
+    ['Pão Francês Quentinho', 1, 0.5, '#e0a04e', '#f6dca8', null, { s: 'bun' }],
+    ['Baguete Crocante', 1, 1.6, '#d8923e', '#f6dca8', null, { s: 'baguette' }],
+    ['Croissant Folhadinho', 2, 1.9, '#d88a34', '#f6dca8', null, { s: 'croissant' }],
+    ['Rosquinha Glacê Rosa', 1, 1.4, '#ff7fb8', '#ffffff', null, { s: 'donut' }],
+    ['Rosquinha Chocolate', 2, 1.6, '#5a2a18', '#ffffff', null, { s: 'donut' }],
+    ['Bolo Formigueiro', 2, 6.8, '#f0dcb8', '#5a2a18', 'junina', { s: 'cake' }],
   ] },
-  { cat: 'meat', shape: 'tray', box: 8, cold: 2, rows: [
-    ['Bife Bovino Macio', 1, 9, '#c8343a', '#f4f4f4'],
-    ['Frango Coxinha', 1, 6, '#f2b8a0', '#f4f4f4'],
-    ['Linguiça Caipira', 1, 7, '#b04a3a', '#f4f4f4'],
-    ['Picanha de Domingo', 3, 22, '#b8303a', '#f4f4f4'],
-    ['Peixe Fresco Filé', 2, 12, '#f4e0d8', '#f4f4f4'],
-    ['Carne Moída Fina', 1, 8, '#c84a4a', '#f4f4f4'],
+  { cat: 'meat', shape: 'steak', box: 8, cold: 2, rows: [
+    ['Bife Bovino Macio', 1, 9, '#c4262e', '#f4f4f4'],
+    ['Frango Coxinha', 1, 6, '#f2b090', '#f4f4f4', null, { s: 'drum' }],
+    ['Linguiça Caipira', 1, 7, '#b8402e', '#f4f4f4', null, { s: 'sausage' }],
+    ['Picanha de Domingo', 3, 22, '#b01e2a', '#f4f4f4', null, { s: 'roast' }],
+    ['Peixe Fresco Filé', 2, 12, '#9ab8cc', '#f4f4f4', null, { s: 'fish' }],
+    ['Carne Moída Fina', 1, 8, '#c8403e', '#f4f4f4', null, { s: 'mince' }],
+    ['Frango Inteiro Fresco', 1, 8, '#f6c8a0', '#f4f4f4', 'natal', { s: 'chicken' }],
   ] },
-  { cat: 'clean', shape: 'bottle', box: 8, rows: [
-    ['Detergente Brilha Prato', 1, 1.6, '#9fe6a8', '#ffffff'],
-    ['Amaciante Nuvem Azul', 2, 5.5, '#8ccfff', '#ffffff'],
-    ['Desinfetante Lavanda', 1, 3.2, '#c3a6ff', '#ffffff'],
+  { cat: 'frozen', shape: 'frozenbox', box: 8, cold: 2, rows: [
+    ['Pizza Congelada Bolha', 1, 7, '#d8281e', '#3fa34a'],
+    ['Lasanha da Nona', 2, 9, '#c84a1e', '#ffd34a'],
+    ['Sorvete Napolitano', 1, 8, '#ff9ac4', '#ffffff', 'verao', { s: 'icetub' }],
+    ['Sorvete Flocos de Neve', 2, 9, '#bfe8ff', '#3a6ae8', 'verao', { s: 'icetub' }],
+    ['Batata Palito Gelada', 1, 6, '#ffc21a', '#d8281e', null, { s: 'snack' }],
+  ] },
+  { cat: 'clean', shape: 'cleaner', box: 8, rows: [
+    ['Detergente Brilha Prato', 1, 1.6, '#7ae08a', '#ffffff', null, { s: 'detergent' }],
+    ['Amaciante Nuvem Azul', 2, 5.5, '#6ab8ff', '#ffffff', null, { s: 'softener' }],
+    ['Desinfetante Lavanda', 1, 3.2, '#a884ff', '#ffffff'],
+    ['Limpa-Vidro Espelhinho', 1, 3.8, '#4ac8ff', '#ff8a1e', null, { s: 'trigger' }],
+    ['Sabão em Pó Espuminha', 1, 5.2, '#2a7ae8', '#ffd34a', null, { s: 'cereal' }],
+    ['Sabonete Florzinha', 1, 1.2, '#ff9ac4', '#ffffff', null, { s: 'soapbar' }],
+    ['Papel Higiênico Fofura', 1, 4.8, '#a8d8ff', '#ffffff', null, { s: 'tp' }],
+    ['Esponja Esfrega-Esfrega', 1, 1.8, '#2fa35a', '#ffd34a', null, { s: 'scourer' }],
   ] },
 ];
-const GROCERY = buildRows(G_ROWS, G_CATS);
+const GROCERY = buildRows(G_ROWS, G_CATS, 'grocery');
 /** troca o catálogo ativo (Minha Loja/Fábrica = beleza; Mercadinho = mercado) — mesmos arrays/mapas */
 export function useCatalog(kind: 'beauty' | 'grocery'): void {
   const list = kind === 'grocery' ? GROCERY : BEAUTY;
@@ -396,6 +494,8 @@ export function useCatalog(kind: 'beauty' | 'grocery'): void {
   PRODUCTS.push(...list);
   for (const k of Object.keys(PROD)) delete PROD[k];
   for (const p of list) PROD[p.id] = p;
+  SEASONS.length = 0;
+  SEASONS.push(...(kind === 'grocery' ? G_SEASONS : B_SEASONS));
   CATS.length = 0;
   CATS.push(...cats);
   for (const k of Object.keys(CAT)) delete (CAT as Record<string, Category>)[k];

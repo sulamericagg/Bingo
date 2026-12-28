@@ -342,6 +342,42 @@ function wireAt(road: Road, s: number, k: number, out: P3): P3 {
   out[2] = O[2] - Math.sin(O[3]) * l;
   return out;
 }
+/** cerca de arame: mourões tortos e quatro fios, dos dois lados, longe de parada, ponte e rampa */
+export function fence(road: Road, s0: number, s1: number, tier: Tier): THREE.Object3D[] {
+  const D = tier ? 4 : 5;
+  const w: number[] = [];
+  const posts: [P3, number][] = [];
+  const ok = (s: number, lat: number) => s > 95 && s < road.L - 130 && !road.stopAt(s, 104) && !road.bridges.some((q) => s > q.s0 - 34 && s < q.s1 + 34) && !road.ramps.some((r) => r.side === Math.sign(lat) && s > r.s - 12 && s < r.s + 190);
+  for (const sd of [1, -1]) {
+    let prev: P3 | null = null;
+    for (let s = Math.floor(s0 / D) * D; s <= s1 + D - 0.01; s += D) {
+      // o alinhamento respira um pouco: ninguém finca cerca com laser
+      const lat = sd * (15.2 + Math.sin(s * 0.013 + sd) * 0.9);
+      if (!ok(s, lat)) {
+        prev = null;
+        continue;
+      }
+      road.sample(s, O);
+      const p = at(road, s, lat, road.terrain(s, lat, O[1]) - O[1]);
+      if (s >= s0 && s < s1) posts.push([p, s]);
+      if (prev && s - D >= s0 - 0.01 && s - D < s1) for (const y of tier ? [0.34, 0.64, 0.92, 1.18] : [0.5, 0.85, 1.18]) w.push(prev[0], prev[1] + y, prev[2], p[0], p[1] + y, p[2]);
+      prev = p;
+    }
+  }
+  if (!posts.length) return [];
+  const g = geom((b) => {
+    for (const [p, s] of posts) {
+      const h = hash3(Math.round(s), Math.round(p[0]), 3);
+      b.use(S.wood, h > 0.5 ? 0x6f5b46 : 0x84715c);
+      b.at(p[0], p[1], p[2], (q) => (b.lo ? q.box(0.11, 1.62, 0.11, 0, 0.5, 0, 0) : q.lathe([[0.075, -0.3], [0.065, 1.2 + h * 0.14], [0.03, 1.25 + h * 0.14], [0, 1.26 + h * 0.14]], 'y', 0, 0, 0, 7)), (h - 0.5) * 0.16, h * 6, (hash3(Math.round(s), 1, 9) - 0.5) * 0.16);
+    }
+  }, tier >= 2 ? 0 : 1);
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.Float32BufferAttribute(w, 3));
+  return [new THREE.Mesh(g, solidMat()), new THREE.LineSegments(lg, FENCE)];
+}
+const FENCE = new THREE.LineBasicMaterial({ color: 0x5c5650, transparent: true, opacity: 0.7 });
+
 export function powerline(road: Road, s0: number, s1: number, tier: Tier): THREE.Object3D[] {
   const ps: number[] = [];
   for (let s = Math.ceil(s0 / SPAN) * SPAN; s < s1; s += SPAN) if (poleOk(road, s)) ps.push(s);
@@ -574,14 +610,14 @@ export class Green {
       ids.push(F.field.add(id, _m, _c));
     }
     // beira da pista (o que passa perto da câmera): tufo na emenda da terra com o capim, pedra solta e cascalho
-    const E = Math.round((L / 160) * [150, 210, 260, 320][T]);
+    const E = Math.round((L / 160) * [330, 420, 480, 560][T]);
     for (let i = 0; i < E; i++) {
       const s = s0 + R() * L;
       const g = R();
       const pick = R();
       const sz = R();
       const turn = R() * 60;
-      const lat = (R() < 0.5 ? 1 : -1) * (7.7 + g * g * 9);
+      const lat = (R() < 0.5 ? 1 : -1) * (7.6 + g * g * 12);
       const a = Math.abs(lat);
       const y = ok(s, lat, 0.3);
       if (y === null) continue;
@@ -589,13 +625,13 @@ export class Green {
       const z = O[2] - Math.sin(O[3]) * lat;
       // em moitas: o ruído junta os tufos em vez de espalhar por igual
       const n = vnoise2(x / 5.5, z / 5.5, 11);
-      const rock = pick < 0.24;
-      if (!rock && (a < 8.3 || n < 0.42)) continue;
+      const rock = pick < 0.2;
+      if (!rock && (a < 8.2 || n < 0.33)) continue;
       const id = rock ? this.rocks[i & 1] : this.low[1 + (i & 1)];
       const sc = rock ? 0.09 + sz * sz * 0.26 : 0.42 + sz * 0.5;
-      _m.compose(_p.set(x, y - (rock ? 0.15 * sc : 0.05), z), _q.setFromAxisAngle(UP, turn), _s.set(sc, sc * (0.75 + n * 0.5), sc));
-      const v = 0.75 + sz * 0.4;
-      _c.setRGB(v * (rock ? 1.12 : 1), v, v * 0.88);
+      _m.compose(_p.set(x, y - (rock ? 0.15 * sc : 0.07 + 0.1 * sc), z), _q.setFromAxisAngle(UP, turn), _s.set(sc, sc * (0.75 + n * 0.5), sc));
+      const v = (0.75 + sz * 0.4) * (rock ? 0.55 : 1);
+      _c.setRGB(v * (rock ? 1.18 : 1), v, v * 0.84);
       ids.push(F.field.add(id, _m, _c));
     }
     return ids;

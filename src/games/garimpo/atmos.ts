@@ -35,7 +35,7 @@ export class Atmos {
     private r: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
-    sun: THREE.DirectionalLight,
+    private sun: THREE.DirectionalLight,
     private hemi: THREE.HemisphereLight,
     readonly tier: Tier,
     ground: THREE.ColorRepresentation = '#8a5636',
@@ -93,6 +93,16 @@ export class Atmos {
     hc.r += (g * 1.06 - hc.r) * 0.55;
     hc.g += (g - hc.g) * 0.55;
     hc.b += (g * 0.95 - hc.b) * 0.55;
+    // sol baixo: tudo ganha o dourado do fim da tarde (e do nascer)
+    const el = this.env.sky.light.dir.y;
+    const gold = this.env.sky.light.night > 0.6 ? 0 : Math.max(0, 1 - Math.abs(el - 0.1) / 0.24);
+    if (gold > 0) {
+      hc.r *= 1 + gold * 0.16;
+      hc.g *= 1 - gold * 0.03;
+      hc.b *= 1 - gold * 0.24;
+      this.sun.intensity *= 1 + gold * 0.9;
+      this.sun.color.b *= 1 - gold * 0.3;
+    }
     // olho que se acostuma: cedo, no fim da tarde e de noite a imagem abre um pouco (nunca fica um breu)
     const L = this.env.sky.light;
     const lum = L.hemiIntensity * 0.75 + L.sunIntensity * Math.max(0.12, L.dir.y) * 0.8;

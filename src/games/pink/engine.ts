@@ -14,7 +14,9 @@ import type { Tier } from '../../core/quality';
 import { Kit } from './mats';
 import { Phys, type Loose } from './phys';
 import { setTexQuality } from './tex';
-import { productMesh } from './products';
+import { setGeoQuality } from './geo';
+import { setThumbStudio } from './thumb';
+import { disposeGroupGeo, productMesh, releaseFormGeo } from './products';
 import { PROD, type Product } from './catalog';
 import { boxSideCanvas } from './tex';
 import { rbox } from './shapes';
@@ -94,8 +96,10 @@ export class Engine {
       r.shadowMap.type = THREE.PCFSoftShadowMap;
     }
     this.r = r;
+    setGeoQuality(tier);
     this.kit = new Kit(tier);
     this.kit.makeEnv(r);
+    setThumbStudio(r, this.kit);
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.05, 140);
     this.scene.add(this.camera);
     this.scene.background = new THREE.Color('#bfe3ff');
@@ -639,11 +643,9 @@ export class Engine {
     this.input.dispose();
     this.phys.dispose();
     this.me.dispose();
-    markShared();
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.geometry && !SHARED.has(m.geometry)) m.geometry.dispose();
-    });
+    disposeGroupGeo(this.scene);
+    releaseFormGeo();
+    setThumbStudio(null, null);
     this.kit.dispose();
     this.r.dispose();
     this.r.forceContextLoss();
@@ -652,22 +654,10 @@ export class Engine {
 }
 
 import { SHAPE_DIM } from './data';
-import { shapeGeo } from './products';
-const SHARED = new Set<THREE.BufferGeometry>();
 function PRODS_H(p: Product): number {
   return SHAPE_DIM[p.shape][1];
 }
 function dims(p: Product): [number, number, number] {
   return SHAPE_DIM[p.shape];
 }
-/** geometrias compartilhadas (formas de produto) não são liberadas */
-export function markShared(): void {
-  for (const s of Object.keys(SHAPE_DIM) as Product['shape'][]) for (const g of shapeGeo(s).values()) SHARED.add(g);
-}
-function disposeGroupGeo(o: THREE.Object3D): void {
-  markShared();
-  o.traverse((x) => {
-    const m = x as THREE.Mesh;
-    if (m.geometry && !SHARED.has(m.geometry)) m.geometry.dispose();
-  });
-}
+export { disposeGroupGeo };
