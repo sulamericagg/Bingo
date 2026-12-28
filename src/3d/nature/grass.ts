@@ -113,11 +113,13 @@ uniform vec4 uGrass;
 uniform vec2 uWind;
 uniform vec2 uGrassC;
 attribute vec4 aBlade;
-attribute vec2 aShape;`,
+attribute vec2 aShape;
+varying vec2 vTuft;`,
         )
         .replace(
           '#include <color_vertex>',
-          `vColor = color * mix(uGrassC.x * 1.15, uGrassC.y * 1.65, aShape.x);`,
+          `vTuft = vec2(aShape.y * 2.0 - 1.0, aShape.x);
+vColor = color * mix(uGrassC.x * 1.5, uGrassC.y * 1.8, aShape.x);`,
         )
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace(
@@ -154,7 +156,7 @@ vMapUv = vec2(mix(CU.x, CU.y, aBlade.x > 0.5 ? aShape.y : 1.0 - aShape.y), mix(C
 float bl = min(1.0, length(bend));
 vec3 transformed = root + vec3(perp.x * side * w + bend.x * tb * hh, hh * t * (1.0 - 0.35 * bl * tb), perp.y * side * w + bend.y * tb * hh);`,
         );
-      sh.fragmentShader = sh.fragmentShader.replace(
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTuft;').replace(
         '#include <map_fragment>',
         `vec4 atl = texture2D( map, vMapUv );
 { // não emagrece ao longe
@@ -162,10 +164,14 @@ vec3 transformed = root + vec3(perp.x * side * w + bend.x * tb * hh, hh * t * (1
   vec2 tdx = dFdx( ts ); vec2 tdy = dFdy( ts );
   atl.a *= 1.0 + clamp( 0.25 * log2( max( dot( tdx, tdx ) * dot( tdy, tdy ), 1e-6 ) ), 0.0, 2.5 ) * 0.25;
 }
+// os lados baixam e a base se desfaz: nada de retângulo fincado no chão
+float edge = vTuft.x * vTuft.x;
+atl.a *= 1.0 - smoothstep( 0.95 - edge * 0.75, 1.1 - edge * 0.6, vTuft.y );
+atl.a *= smoothstep( -0.02, 0.16, vTuft.y - edge * 0.12 );
 diffuseColor *= atl;`,
       ).replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
     };
-    this.mat.customProgramCacheKey = () => 'natureGrass5';
+    this.mat.customProgramCacheKey = () => 'natureGrass6';
     const ct = look.contrast ?? 1;
     this.uniforms.uGrassC.value.set(1 - 0.22 * ct, 1 + 0.32 * ct);
     this.q = null;

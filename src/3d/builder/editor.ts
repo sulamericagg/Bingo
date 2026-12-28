@@ -771,6 +771,8 @@ export class MachineEditor {
   }
 
   /* ------------------------------ quadro ------------------------------ */
+  private cover = 0;
+  private layT = 0;
   /** chame no lugar do desenho do jogo, uma vez por quadro */
   frame(dt: number): void {
     this.time += dt;
@@ -796,7 +798,15 @@ export class MachineEditor {
     const k = 1 - Math.exp(-dt * 7);
     this.mid.lerp(this.wantMid, k);
     const asp = w / h;
-    this.dist += (this.wantDist * this.zoom * Math.max(1, 1.25 / asp) - this.dist) * k;
+    // o que sobra entre o painel de cima e a bandeja (que já respeita a faixa de baixo do aparelho)
+    if ((this.layT -= dt) <= 0) {
+      this.layT = 0.4;
+      const box = this.stage.getBoundingClientRect();
+      const tray = this.root.querySelector('.mt-tray')!.getBoundingClientRect();
+      this.cover = Math.max(0, box.bottom - tray.top);
+    }
+    const free = Math.max(0.45, (h - this.cover) / h);
+    this.dist += (this.wantDist * this.zoom * Math.max(1, 1.25 / asp) * (0.62 + 0.38 / free) - this.dist) * k;
     this.cam.aspect = asp;
     this.cam.updateProjectionMatrix();
     _v.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
@@ -805,7 +815,7 @@ export class MachineEditor {
     this.lift.visible = this.cam.position.y > 0.05;
     this.cam.lookAt(_w);
     // a bandeja cobre o rodapé: a máquina fica no meio do que sobra
-    this.cam.setViewOffset(w, h, 0, Math.min(70, h * 0.075), w, h);
+    this.cam.setViewOffset(w, h, 0, this.cover * 0.5 - Math.min(16, h * 0.03), w, h);
     this.cam.updateMatrixWorld();
     this.world.position.y = -this.baseY();
     // encaixe com quique

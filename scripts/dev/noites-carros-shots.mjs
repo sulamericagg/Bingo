@@ -30,17 +30,18 @@ const st = () => ev(() => { const g = window.__noites; const v = g.sim.vehView.f
 const face = (x, z, d = 2.6) => ev(([x, z, d]) => { const g = window.__noites; const l = Math.hypot(x, z) || 1; const out = d < 0 ? -1 : 1; d = Math.abs(d); g.me.x = x - (x / l) * d * out; g.me.z = z - (z / l) * d * out; g.me.yaw = g.view.camYaw = Math.atan2(x - g.me.x, z - g.me.z); g.view.fpPitch = -0.25; }, [x, z, d]);
 // o navegador de teste desenha a poucos quadros por segundo: adianta o jogo sem desenhar
 const fast = (sec) => ev((sec) => { const g = window.__noites; for (let t = 0; t < sec; t += 1 / 30) g.step(1 / 30); }, sec);
-const joy = async (dx, dy, ms) => { const x = W * 0.18, y = H * 0.62; await touch('touchStart', [[x, y]]); await wait(80); await touch('touchMove', [[x + dx, y + dy]]); await wait(150); await fast(ms / 1000); await wait(400); };
+// dirigir: um dedo no pedal, outro no volante (dx = quanto gira)
+const drive = async (dx, sec) => { const g = await (await p.$('.nc-gas')).boundingBox(); const x = W * 0.14, y = H - 90; const P = [g.x + g.width / 2, g.y + g.height / 2, 1]; await touch('touchStart', [P]); await wait(60); await touch('touchStart', [P, [x, y, 2]]); await wait(60); await touch('touchMove', [P, [x + dx, y, 2]]); await wait(150); await fast(sec); await wait(500); };
 if (has('kart')) {
   // carrinho que já vem no acampamento
   const k = await ev(() => { const v = window.__noites.sim.vehView[0]; return v && [v.x, v.z]; });
   console.log('presente', k); await face(k[0], k[1], 3); await wait(900); await shot('n1-kart'); console.log(JSON.stringify(await st()));
   await tapSel('[data-b=use]'); await wait(700); console.log(JSON.stringify(await st()));
-  await joy(0, -46, 2600); await shot('n2-dirigindo'); console.log(JSON.stringify(await st())); await touch('touchEnd', []);
+  await drive(0, 2.6); await shot('n2-dirigindo'); console.log(JSON.stringify(await st())); await touch('touchEnd', []);
   await tapSel('.nc-dexit'); await wait(500); console.log('desceu', JSON.stringify(await st()));
 }
 if (has('garagem')) {
-  await ev(() => { const s = window.__noites.sim; s.structs.push({ id: s.nextId++, k: 'garage', x: -7, z: 6, r: 0.8, hp: 9, burn: 0, a: 0, b: 0, t: 0 }); s.verStruct++; });
+  await ev(() => { const s = window.__noites.sim; s.structs.push({ id: s.nextId++, k: 'garage', x: -7, z: 6, r: -2.28, hp: 9, burn: 0, a: 0, b: 0, t: 0 }); s.verStruct++; });
   await face(-7, 6, 3.4); await wait(900); await shot('n3-garagem'); console.log(JSON.stringify(await st()));
   await tapSel('[data-b=use]'); await wait(1500);
   await p.waitForFunction(() => window.__noites.garage?.ed.thumbs.length === 0, null, { timeout: 40000 });
@@ -53,15 +54,16 @@ if (has('garagem')) {
   console.log('carros', await ev(() => window.__noites.sim.vehView.map((v) => [v.id, +v.x.toFixed(1), +v.z.toFixed(1)])));
   const v = await ev(() => { const v = window.__noites.sim.vehView.at(-1); return [v.x, v.z]; });
   await face(v[0], v[1], -3.4); await wait(700); await shot('n6-carro'); console.log(JSON.stringify(await st()));
-  await tapSel('[data-b=use]'); await wait(900); console.log(JSON.stringify(await st()));
-  await joy(14, -46, 2500); await shot('n7-volante'); console.log(JSON.stringify(await st())); await touch('touchEnd', []);
+  for (let k = 0; k < 4 && (await ev(() => window.__noites.me.seat)) < 0; k++) { await tapSel('[data-b=use]'); await wait(900); } // 1º toque abastece
+  console.log(JSON.stringify(await st()));
+  await drive(34, 2); await shot('n7-volante'); console.log(JSON.stringify(await st())); await touch('touchEnd', []);
   const acts = await p.$$('[data-act-id]'); console.log('comandos', acts.length);
   for (const a of acts) { const b = await a.boundingBox(); await tap(b.x + b.width / 2, b.y + b.height / 2); await wait(300); }
   await wait(1500); await shot('n8-comandos'); console.log(JSON.stringify(await st()));
 }
 if (has('mata')) {
   await ev(() => { const g = window.__noites; const v = g.sim.veh.list.at(-1); const s = g.sim; const [x, z] = s.veh.freeSpot(36, 22, 3); v.m.place(x, z, 0.9, s.veh.T); if (g.me.seat < 0) { s.step(0.02); g.me.x = v.x + 2; g.me.z = v.z; s.act(g.myId, { a: 'venter', v: v.id }); } s.veh.addLogs(v, 20); });
-  await wait(900); await joy(0, -46, 1500); await shot('n9-mata'); console.log(JSON.stringify(await st())); await touch('touchEnd', []);
+  await wait(900); await drive(0, 1.5); await shot('n9-mata'); console.log(JSON.stringify(await st())); await touch('touchEnd', []);
   await ev(() => { const s = window.__noites.sim; s.phase = 'night'; window.__clk = 30; }); await wait(2500); await shot('n10-noite'); console.log(JSON.stringify(await st()));
 }
 await B.close();
