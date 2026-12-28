@@ -147,7 +147,11 @@ void main() {`,
         '#include <specularmap_fragment>',
         `#include <specularmap_fragment>
 {
+  // normal do vértice misturada com a da face: num paredão de dente de serra o vértice "deitado" não vira fresta de capim
+  vec3 fn = cross(dFdx(vTW), dFdy(vTW));
+  fn = normalize(fn + vec3(0.0, 1e-7, 0.0)); fn *= fn.y < 0.0 ? -1.0 : 1.0;
   vec3 gn = normalize(vTN);
+  gn = normalize(mix(gn, fn, smoothstep(0.9, 0.7, fn.y) * 0.7));
   float wall = smoothstep(0.86, 0.6, gn.y);
   // plano de lado: anda ao longo da parede, sobe com a altura
   vec2 dirW = normalize(vec2(-gn.z, gn.x) + vec2(1e-4, 0.0));
@@ -280,5 +284,5 @@ ${LAYERS.slice(1)
       );
   };
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => key() + '|estrato3_' + (hi ? 2 : mid ? 1 : 0);
+  m.customProgramCacheKey = () => key() + '|estrato4_' + (hi ? 2 : mid ? 1 : 0);
 }
