@@ -151,16 +151,21 @@ void main() {`,
   float wall = smoothstep(0.86, 0.6, gn.y);
   // plano de lado: anda ao longo da parede, sobe com a altura
   vec2 dirW = normalize(vec2(-gn.z, gn.x) + vec2(1e-4, 0.0));
-  float along = abs(gn.x) > abs(gn.z) ? vTW.z : vTW.x;
+  // a troca de lado segue uma mancha, não uma linha reta
+  float along = abs(gn.x) + (gtx(vTW.xz * 0.21 + vTW.y * 0.17) - 0.5) * 0.5 > abs(gn.z) ? vTW.z : vTW.x;
   vec2 uvS = mix(vTW.xz, vec2(along, vTW.y), step(0.5, wall));
   float n1 = gtx(vTW.xz * 0.05 + 0.13) - 0.5;
   float n2 = gtx(uvS * 0.42) - 0.5;
   float n3 = gtx(uvS * 0.93 + 0.31) - 0.5;
   float dug = vDig.x;
   float cut = smoothstep(0.03, 0.13, dug + n3 * 0.12);
+  // BARRANCO de nascença: as mesmas camadas, deitadas pela altura (nada de textura de cima esticada na parede)
+  float nat = smoothstep(0.80, 0.64, gn.y + n2 * 0.16 + n3 * 0.08);
+  float cv = max(cut, nat);
   gCut = cut;
-  if (cut > 0.003) {
+  if (cv > 0.003) {
     float d = dug + n1 * 0.55 + n2 * 0.16;
+    if (nat > 0.003) d = mix(clamp(0.95 + (gtx(vec2(0.37 + along * 0.004, vTW.y * 0.052)) - 0.5) * 4.6 + n2 * 0.22, 0.42, 2.62), d, cut);
     vec3 c = ${v3(LAYERS[0].c)};
 ${LAYERS.slice(1)
   .map((l, i) => `    c = mix(c, ${v3(l.c)}, smoothstep(${(LAYERS[i].to - 0.035).toFixed(3)}, ${(LAYERS[i].to + 0.035).toFixed(3)}, d));`)
@@ -188,7 +193,7 @@ ${LAYERS.slice(1)
     }
     // dentes da caçamba: riscos de cima para baixo
     float teeth = gtx(vec2(along * 1.9, vTW.y * 0.12 + 0.2)) - 0.5;
-    c *= 1.0 + teeth * 0.45 * wall;
+    c *= 1.0 + teeth * mix(0.22, 0.45, cut) * wall;
     c *= 1.0 + n2 * 0.3;
     float stH = 0.0;
     ${
@@ -206,9 +211,9 @@ ${LAYERS.slice(1)
     // raízes e umidade na terra preta de cima
     float root = smoothstep(0.022, 0.008, abs(gtx(vec2(along * 0.55, vTW.y * 0.22)) - 0.5)) * step(d, 0.55) * wall;
     c = mix(c, vec3(0.20, 0.12, 0.06), root * 0.7);
-    diffuseColor.rgb = mix(diffuseColor.rgb, c * vDig.w, cut);
+    diffuseColor.rgb = mix(diffuseColor.rgb, c * vDig.w, cv);
     gH = vein * 0.06 * wall + stH;
-    gRel = cut;
+    gRel = cv;
   }
   // meta da área marcada: tinta fina com hachura
   float om = smoothstep(0.7, 1.0, vGnd.y);
@@ -275,5 +280,5 @@ ${LAYERS.slice(1)
       );
   };
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => key() + '|estrato2_' + (hi ? 2 : mid ? 1 : 0);
+  m.customProgramCacheKey = () => key() + '|estrato3_' + (hi ? 2 : mid ? 1 : 0);
 }

@@ -232,5 +232,6 @@
 .gb-under.on{opacity:1}
 /* avisos do garimpo: um de cada vez, estreitos, na faixa livre entre o dinheiro e os botões do alto */
 body:has(.gb-root) #nt-root.center .nt{max-width:min(292px,72vw)}
+@media (orientation:landscape) and (max-height:560px){body:has(.gb-root) #nt-root.center{left:calc(var(--edge-l,8px) + 282px);right:calc(var(--edge-r,8px) + 242px);padding:0}}
 body:has(.gb-root) #nt-root.center .nt:not(:last-child){display:none}
 body:has(.gb-root) .nt-big{max-width:min(300px,72vw);font-size:14px}

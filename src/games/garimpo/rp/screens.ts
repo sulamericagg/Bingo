@@ -53,7 +53,7 @@ export function bagScreen(root: HTMLElement, rp: RpLayer, onClose: () => void): 
     const kg = rp.kg;
     const cap = capKg(S.lvl);
     const usable: ItemId[] = ['marmita', 'lanche', 'agua', 'jerry'];
-    const order: ItemId[] = ['marmita', 'lanche', 'agua', 'jerry', 'kit', 'cinta', 'lanterna', 'saco', 'pepita'];
+    const order: ItemId[] = ['marmita', 'lanche', 'agua', 'jerry', 'kit', 'cinta', 'lanterna', 'balde', 'saco', 'pepita'];
     const need = (ic: keyof typeof RI, v: number, col: string) => `<div class="rp-stat">${RI[ic]}<div class="rp-bar"><i style="width:${Math.round(v)}%;background:${col}"></i></div></div>`;
     const sys = rp.sys;
     const html = `<h2>${RI.bag}${esc(t('gb.rp.bagTitle', 'Mochila e força'))}</h2>
@@ -116,7 +116,7 @@ export function bagScreen(root: HTMLElement, rp: RpLayer, onClose: () => void): 
 
 /* ---------------- mercadinho ---------------- */
 export function shopScreen(root: HTMLElement, rp: RpLayer, buy: (id: ItemId, price: number) => boolean, onClose: () => void): void {
-  const ids: ItemId[] = ['marmita', 'lanche', 'agua', 'jerry', 'kit', 'cinta', 'lanterna'];
+  const ids: ItemId[] = ['marmita', 'lanche', 'agua', 'jerry', 'kit', 'cinta', 'lanterna', 'balde'];
   let sc: { d: HTMLDivElement; close: () => void } | null = null;
   const draw = () => {
     const html = `<h2>${RI.cart}${esc(t('gb.rp.shop', 'Mercadinho'))} <span style="font-size:16px;display:flex;align-items:center;gap:4px">${RI.coin.replace('<svg ', '<svg style="width:22px;height:22px" ')}${fmt(rp.sv.money)}</span></h2>

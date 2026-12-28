@@ -89,6 +89,7 @@ const FLAT = {
   ramp2: S('<path d="M2 20L15 8h7v12z" fill="#bfc6cf"/><path d="M6 20l9-8M11 20l5-4" fill="none"/>'),
   chain: S('<rect x="2" y="9" width="9" height="6" rx="3" fill="none" stroke="#7c8791" stroke-width="2.6"/><rect x="13" y="9" width="9" height="6" rx="3" fill="none" stroke="#7c8791" stroke-width="2.6"/><path d="M9 12h6" stroke-width="2.6"/>'),
   digger: S('<rect x="2" y="17" width="13" height="4" rx="2" fill="#4c4f55"/><rect x="3" y="10" width="8" height="7" rx="1" fill="#f2b20f"/><path d="M10 12l6-8 5 7-2 5-3-3" fill="none" stroke="#f2b20f" stroke-width="2.6"/>'),
+  pail: S('<path d="M4 8h16l-2 12H6z" fill="#bfc6cf"/>'),
   close: S('<path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="2.6"/>'),
   // COMEÇO DO ZERO (start/camp.ts): construir e vender no barco
   hammer: S('<path d="M13 9l8 8-2.5 2.5-8-8z" fill="#b8875a"/><path d="M4 5l5-3 6 6-3 3-2-1-3 3-3-3 3-3z" fill="#bfc6cf"/>'),
@@ -96,7 +97,7 @@ const FLAT = {
 };
 /** desenhos com volume do kit (src/ui/hud3d) no lugar dos chapados, com o mesmo nome */
 const VOL: Partial<Record<keyof typeof FLAT, H3Icon>> = {
-  food: 'food', water: 'bottle', energy: 'rest', stamina: 'bolt', fuel: 'fuel', jerry: 'jerry', bag: 'bag', weight: 'weight', bed: 'rest',
+  food: 'food', water: 'bottle', energy: 'rest', stamina: 'bolt', fuel: 'fuel', jerry: 'jerry', pail: 'pail', bag: 'bag', weight: 'weight', bed: 'rest',
   sun: 'sun', moon: 'moon', cloud: 'cloud', sunCloud: 'sunCloud', rain: 'rain', storm: 'storm', bolt: 'bolt', clock: 'clock',
   truck: 'truck', trailer: 'trailer', hitch: 'hitch', pump: 'fuel', wrench: 'wrench', tire: 'tire', coin: 'coin', gold: 'gold',
   box: 'box', radio: 'radio', check: 'check', no: 'stop', horn: 'horn', camera: 'camera', star: 'star', flag: 'flag', map: 'map', gear: 'gear',

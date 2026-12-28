@@ -519,6 +519,8 @@ export class RpLayer {
       this.sys.weight && this.kg > this.cap,
     );
     if (ui) this.hud.actions(g.inMine || this.P.paused ? [] : this.actions());
+    // balde na mochila = leva mais água que as mãos
+    if (wk) wk.hasBucket = (this.st.inv.balde ?? 0) > 0;
     this.aidStep(dt);
     this.rumorStep();
     if (this.lvlPending && !this.hud.cardOpen && !this.P.paused) {

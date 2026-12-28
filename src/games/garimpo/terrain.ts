@@ -483,8 +483,8 @@ export class Terrain {
             bl += (BASE[0][2] - bl) * f;
             lerpSplat(W, TL.redDirt, f);
           }
-          // lama/erosão da água: barranco de terra vermelha e cascalho, não rocha
-          if (m !== MAT_MUD && inv < 0.62) lerpSplat(W, TL.stone, Math.min(1, (0.62 - inv) * 4));
+          // a parede em si é pintada por pixel, projetada de lado (strata.ts); aqui só a terra de base
+          if (m !== MAT_MUD) lerpSplat(W, TL.redDirt, Math.min(1, (0.8 - inv) * 5));
         }
         const w = this.wet[k];
         const ru = this.rut[k];

@@ -8,7 +8,7 @@ import type { WeatherSave } from '../weather';
 import type { RIcon } from './icons';
 import type { HaulSave } from '../haul/freight';
 
-export type ItemId = 'marmita' | 'lanche' | 'agua' | 'jerry' | 'kit' | 'cinta' | 'lanterna' | 'saco' | 'pepita';
+export type ItemId = 'marmita' | 'lanche' | 'agua' | 'jerry' | 'kit' | 'cinta' | 'lanterna' | 'balde' | 'saco' | 'pepita';
 
 export interface ItemDef {
   id: ItemId;
@@ -26,6 +26,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   kit: { id: 'kit', icon: 'tire', kg: 6, price: 120, name: () => t('gb.rp.it.kit', 'Kit de pneu') },
   cinta: { id: 'cinta', icon: 'hitch', kg: 3, price: 80, name: () => t('gb.rp.it.cinta', 'Cinta de reboque') },
   lanterna: { id: 'lanterna', icon: 'lights', kg: 0.4, price: 35, name: () => t('gb.rp.it.lanterna', 'Lanterna') },
+  balde: { id: 'balde', icon: 'pail', kg: 1.2, price: 30, name: () => t('gb.rp.it.balde', 'Balde') },
   saco: { id: 'saco', icon: 'bag', kg: 12, price: 0, name: () => t('gb.rp.it.saco', 'Saco de cascalho') },
   pepita: { id: 'pepita', icon: 'nugget', kg: 0.001, price: 0, name: () => t('gb.rp.it.pepita', 'Pepitas (g)') },
 };
