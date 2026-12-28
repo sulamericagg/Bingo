@@ -5,6 +5,7 @@
  *  Tudo com o Kit do jogo (geometria fundida, poucas chamadas de desenho).
  * ============================================================ */
 import * as THREE from 'three';
+import { iconDoc } from '../../../ui/hud3d/icons';
 import { Kit } from '../kit';
 import { C } from '../models';
 import { buildSluice } from '../proc/models';
@@ -317,7 +318,7 @@ export function iconSprite(svg: string, ring = '#ffcf2e', size = 1.1): THREE.Spr
     c.drawImage(img, 18, 18, 60, 60);
     tex.needsUpdate = true;
   };
-  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" '));
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconDoc(svg));
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
   sp.scale.setScalar(size);
   sp.renderOrder = 8;

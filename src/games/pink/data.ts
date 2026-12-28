@@ -104,7 +104,7 @@ export const FURN: Record<FurnKind, FurnDef> = {
   checkout: { kind: 'checkout', get name() { return t('pink.f.checkout', 'Caixa'); }, price: 300, lvl: 1, w: 1.6, d: 0.7, h: 1.0, beauty: 1, group: 'checkout', icon: 'register' },
   checkout2: { kind: 'checkout2', get name() { return t('pink.f.checkout2', 'Caixa com leitor'); }, price: 1400, lvl: 9, w: 1.6, d: 0.7, h: 1.0, beauty: 3, group: 'checkout', icon: 'scanner' },
   selfcheck: { kind: 'selfcheck', get name() { return t('pink.f.selfcheck', 'Autoatendimento'); }, price: 4200, lvl: 20, w: 0.8, d: 0.7, h: 1.5, beauty: 3, group: 'checkout', icon: 'kiosk' },
-  testPerfume: { kind: 'testPerfume', get name() { return t('pink.f.testPerfume', 'Provador de perfume'); }, price: 380, lvl: 3, w: 0.9, d: 0.6, h: 1.25, beauty: 5, group: 'tester', icon: 'perfume' },
+  testPerfume: { kind: 'testPerfume', get name() { return t('pink.f.testPerfume', 'Provador de perfume'); }, price: 380, lvl: 3, w: 1.24, d: 0.78, h: 1.8, beauty: 5, group: 'tester', icon: 'perfume' },
   testMakeup: { kind: 'testMakeup', get name() { return t('pink.f.testMakeup', 'Espelho de maquiagem'); }, price: 520, lvl: 5, w: 1.0, d: 0.6, h: 1.9, beauty: 6, group: 'tester', icon: 'mirror' },
   testNails: { kind: 'testNails', get name() { return t('pink.f.testNails', 'Mesa de unhas'); }, price: 460, lvl: 7, w: 1.1, d: 0.7, h: 0.9, beauty: 5, group: 'tester', icon: 'nails' },
   plant: { kind: 'plant', get name() { return t('pink.f.plant', 'Planta'); }, price: 60, lvl: 1, w: 0.5, d: 0.5, h: 1.3, beauty: 3, group: 'decor', icon: 'plant' },
@@ -178,7 +178,7 @@ export function slotSpecs(kind: FurnKind): SlotSpec[] {
 export const PAINTS: { id: string; c: string; name: string }[] = [
   { id: 'blush', c: '#f8d7e3', get name() { return t('pink.paint.blush', 'Rosa bebê'); } },
   { id: 'rose', c: '#f2a7c3', get name() { return t('pink.paint.rose', 'Rosa'); } },
-  { id: 'cream', c: '#f7efe4', get name() { return t('pink.paint.cream', 'Creme'); } },
+  { id: 'cream', c: '#fbe8ca', get name() { return t('pink.paint.cream', 'Creme'); } },
   { id: 'lilac', c: '#ddd0f2', get name() { return t('pink.paint.lilac', 'Lilás'); } },
   { id: 'mint', c: '#d3efe4', get name() { return t('pink.paint.mint', 'Menta'); } },
   { id: 'peach', c: '#fbd9c4', get name() { return t('pink.paint.peach', 'Pêssego'); } },
@@ -220,7 +220,7 @@ export type StaffKind = 'cleaner' | 'cashier' | 'stocker' | 'guard' | 'finance' 
 export const STAFF: Record<StaffKind, { kind: StaffKind; name: string; lvl: number; hire: number; wage: number; color: string; robot?: boolean; icon: string; help?: string }> = {
   cleaner: { kind: 'cleaner', get name() { return t('pink.st.cleaner', 'Faxineira'); }, lvl: 2, hire: 150, wage: 40, color: '#7fd1c7', icon: 'mop' },
   cashier: { kind: 'cashier', get name() { return t('pink.st.cashier', 'Caixa'); }, lvl: 3, hire: 200, wage: 60, color: '#ff8cc0', icon: 'register' },
-  guard: { kind: 'guard', get name() { return t('pink.st.guard', 'Segurança'); }, get help() { return t('pink.st.guardH', 'Barra ladrões e assustam assaltantes (às vezes se distrai)'); }, lvl: 3, hire: 260, wage: 70, color: '#2c3e6a', icon: 'guard' },
+  guard: { kind: 'guard', get name() { return t('pink.st.guard', 'Segurança'); }, get help() { return t('pink.st.guardH', 'Barra ladrões e assusta assaltantes (às vezes se distrai)'); }, lvl: 3, hire: 260, wage: 70, color: '#2c3e6a', icon: 'guard' },
   finance: { kind: 'finance', get name() { return t('pink.st.finance', 'Financeiro'); }, get help() { return t('pink.st.financeH', 'Fica no escritório e dá alertas e dicas'); }, lvl: 6, hire: 420, wage: 110, color: '#7fd1a0', icon: 'office' },
   stockMgr: { kind: 'stockMgr', get name() { return t('pink.st.stockMgr', 'Gestor de estoque'); }, get help() { return t('pink.st.stockMgrH', 'Pede o que está acabando e leva caixas para os fundos'); }, lvl: 9, hire: 520, wage: 120, color: '#ffb27a', icon: 'pallet' },
   stocker: { kind: 'stocker', get name() { return t('pink.st.stocker', 'Repositora'); }, lvl: 7, hire: 260, wage: 70, color: '#b48cff', icon: 'box' },

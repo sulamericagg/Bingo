@@ -110,20 +110,32 @@ export function aim(m: THREE.Object3D, ax: number, ay: number, az: number, bx: n
 }
 
 /* ------------------------------ rodas ------------------------------ */
-export type RimStyle = 'steel' | 'alloy' | 'truck' | 'dual';
+/** road / roadDual = pneu de asfalto (sulcos corridos), nas rodas do cavalo e das carretas */
+export type RimStyle = 'steel' | 'alloy' | 'truck' | 'dual' | 'road' | 'roadDual' | 'car';
 const WHEELS = new Map<string, THREE.BufferGeometry[]>();
 /** geometria da roda: pneu com ombro e garras em V, aro fundo com ventilação, cubo e porcas */
-function wheelGeo(b: Mb, r: number, w: number, rim: number, style: RimStyle): void {
+function wheelGeo(b: Mb, r: number, w: number, rim: number, st: RimStyle): void {
+  const road = st === 'road' || st === 'roadDual' || st === 'car';
+  const style = st === 'road' ? 'truck' : st === 'roadDual' ? 'dual' : st === 'car' ? 'alloy' : st;
   const hw = w / 2;
   const ri = r * (style === 'alloy' ? 0.62 : 0.58);
   const tire = (x0: number, h: number) => {
     b.use(S.rubber, K.rubber);
     const pr: P2[] = [[ri * 0.96, -h * 0.82], [ri * 1.04, -h * 0.94], [r * 0.78, -h], [r * 0.9, -h * 0.97], [r * 0.955, -h * 0.86], [r * 0.972, -h * 0.5], [r * 0.975, 0], [r * 0.972, h * 0.5], [r * 0.955, h * 0.86], [r * 0.9, h * 0.97], [r * 0.78, h], [ri * 1.04, h * 0.94], [ri * 0.96, h * 0.82]];
-    b.lathe(b.lo ? [pr[0], pr[2], pr[4], pr[8], pr[10], pr[12]] : pr, 'x', x0, 0, 0, b.lo ? 32 : 28);
+    if (road && !b.lo) {
+      // banda lisa com quatro sulcos corridos e ombro arredondado
+      const g: P2[] = [];
+      for (const c of [-0.62, -0.21, 0.21, 0.62]) g.push([r * 0.993, (c - 0.055) * h], [r * 0.962, (c - 0.04) * h], [r * 0.962, (c + 0.04) * h], [r * 0.993, (c + 0.055) * h]);
+      b.lathe([pr[0], pr[1], pr[2], [r * 0.9, -h * 0.985], [r * 0.955, -h * 0.95], [r * 0.984, -h * 0.86], ...g, [r * 0.984, h * 0.86], [r * 0.955, h * 0.95], [r * 0.9, h * 0.985], pr[10], pr[11], pr[12]], 'x', x0, 0, 0, 40);
+    } else b.lathe(b.lo ? [pr[0], pr[2], pr[4], pr[8], pr[10], pr[12]] : pr, 'x', x0, 0, 0, b.lo ? 32 : 28);
     b.fine(() => {
       const n = style === 'alloy' ? 26 : style === 'dual' ? 14 : 20;
       const lw = h * 0.8;
-      for (let i = 0; i < n; i++)
+      if (road) {
+        // cortes finos no ombro
+        b.use(S.rubber, 0x0c0d0e);
+        for (let i = 0; i < 36; i++) for (const s of [1, -1]) b.at(x0, 0, 0, () => b.box(h * 0.2, r * 0.012, r * 0.022, s * h * 0.8, r * 0.984, 0, 0), (i / 36) * Math.PI * 2, 0, 0);
+      } else for (let i = 0; i < n; i++)
         for (const s of [1, -1]) {
           const a = ((i + (s > 0 ? 0 : 0.5)) / n) * Math.PI * 2;
           // garra inclinada: vai do meio da banda até o ombro
@@ -174,7 +186,7 @@ function wheelGeo(b: Mb, r: number, w: number, rim: number, style: RimStyle): vo
   }
 }
 /** roda pronta (malha de perto e de longe; geometria dividida entre rodas iguais) */
-export function wheelMesh(r: number, w: number, rim = K.steel, style: RimStyle = 'steel'): THREE.Group {
+export function wheelMesh(r: number, w: number, rim = K.steel, style: RimStyle = 'steel', far = 26): THREE.Group {
   const key = [r, w, rim, style, lod()].join();
   let g = WHEELS.get(key);
   if (!g) {
@@ -187,7 +199,7 @@ export function wheelMesh(r: number, w: number, rim = K.steel, style: RimStyle =
       const m = new THREE.Mesh(g![l], solidMat());
       m.castShadow = true;
       return [m];
-    }, 26),
+    }, far),
   );
   return out;
 }
@@ -411,7 +423,7 @@ export function mirror(b: Mb, p: P3, d: P3, w: number, h: number): void {
   b.use(S.chrome, 0xcfe0ec).box(w * 0.86, h * 0.9, 0.006, x + dx, y + dy, z + dz - 0.016, 0);
 }
 /** banco de operador com encosto, apoio de cabeça e braços; origem no chão, olhando +z */
-export function seat(b: Mb, x: number, y: number, z: number, o: { arms?: boolean; color?: number; base?: number; w?: number } = {}): void {
+export function seat(b: Mb, x: number, y: number, z: number, o: { arms?: boolean; sticks?: boolean; color?: number; base?: number; w?: number } = {}): void {
   if (b.far) return;
   const w = o.w ?? 0.46;
   const c = o.color ?? K.seat;
@@ -431,6 +443,7 @@ export function seat(b: Mb, x: number, y: number, z: number, o: { arms?: boolean
     if (o.arms)
       for (const s of [1, -1]) {
         b.use(S.plastic, 0x3a3e44).box(0.15, 0.12, 0.46, s * (w / 2 + 0.1), base + 0.2, 0.08, 0.03);
+        if (o.sticks === false) continue;
         b.use(S.rubber, K.black).tube([[s * (w / 2 + 0.1), base + 0.25, 0.24], [s * (w / 2 + 0.1), base + 0.38, 0.25]], 0.012, 6, 2);
         b.lathe([[0, 0], [0.022, 0], [0.026, 0.05], [0.03, 0.1], [0.018, 0.13], [0, 0.135]], 'y', s * (w / 2 + 0.1), base + 0.36, 0.25, 10);
       }

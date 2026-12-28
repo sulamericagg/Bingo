@@ -139,6 +139,13 @@ export function toolViewModel(kind: HeldToolKind, c: string, c2: string): THREE.
     part(g, rb(0.2, 0.09, 0.09, 0.025), c, 0, top, 0);
     part(g, rb(0.05, 0.11, 0.11, 0.02), c2, 0.11, top, 0);
   }
+  if (kind === 'axe' || kind === 'hoe') {
+    // o modelo tem o fio em +x: vira para a FRENTE e um pouco para dentro (na direção do que se corta)
+    const turned = new THREE.Group();
+    turned.add(...g.children.slice());
+    turned.rotation.y = Math.PI * 0.72;
+    g.add(turned);
+  }
   return g;
 }
 

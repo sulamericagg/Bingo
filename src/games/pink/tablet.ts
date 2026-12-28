@@ -72,7 +72,7 @@ export class Tablet {
     o.className = 'pk-ov';
     o.innerHTML = `<div class="pk-tab"><button class="pk-tclose" aria-label="${esc(t('pink.close', 'Fechar'))}">${ic('close', 26)}</button>
       <div class="pk-scr">
-        <div class="pk-url"><button data-a="back" aria-label="${esc(t('pink.t.reload', 'Recarregar'))}">${ic('rotate', 20)}</button><div class="bar"><span class="lock">🔒</span><span>${esc(BRAND_SITE)}</span><span class="pth"></span></div></div>
+        <div class="pk-url"><button data-a="back" aria-label="${esc(t('pink.t.reload', 'Recarregar'))}">${ic('rotate', 20)}</button><div class="bar"><span class="lock">${ic('lock', 16)}</span><span>${esc(BRAND_SITE)}</span><span class="pth"></span></div></div>
         <div class="pk-site"><div class="pk-nav"></div><div class="pk-main"></div></div>
       </div></div>`;
     parent.appendChild(o);

@@ -13,7 +13,7 @@ import type { WorldSave } from './wsave';
 import { wTreeGeometry } from './wmodels';
 import { stumpGeometry } from '../fps/models';
 import type { Tier } from '../../../core/quality';
-import { BlobShadows, GrassField, hash2, terrainMaterial, natureBush, natureFern, natureFlowers, leafCardMat, natureLeafCards, natureMat, natureQ, natureRock, type GrassSource, type NatureQ } from '../../../3d/nature';
+import { BlobShadows, GrassField, hash2, terrainMaterial, natureBush, natureFern, natureFlowers, leafCardMat, natureLeafCards, natureMat, natureBoulder, natureQ, type GrassSource, type NatureQ } from '../../../3d/nature';
 import { Solids, type SBox } from './collide';
 import { VoxWorld } from './voxworld';
 import { CubTerrain } from './cubic';
@@ -201,8 +201,8 @@ export class World {
       this.farT.push(new Inst(wTreeGeometry(s, 1, true), this.treeMat, scene, cap * 2, false));
     }
     this.stumps = new Inst(stumpGeometry(), this.treeMat, scene, 32, false);
-    this.rocks = new Inst(natureRock(3, '#5f8f34', 0.6), this.rockMat, scene, 64, true);
-    this.rocksBare = new Inst(natureRock(5, '#ffffff', 0), this.rockMat, scene, 32, true);
+    this.rocks = new Inst(natureBoulder(3, { lod: tier >= 2 ? 0 : 1 }), this.rockMat, scene, 64, true);
+    this.rocksBare = new Inst(natureBoulder(5, { mossK: 0, lod: tier >= 2 ? 0 : 1 }), this.rockMat, scene, 32, true);
     this.bushes = new Inst(natureBush(1), this.decoMat, scene, 128, false);
     this.flowers = new Inst(natureFlowers(5), this.decoMat, scene, 128, false);
     this.ferns = new Inst(natureFern(9), this.decoMat, scene, 64, false);

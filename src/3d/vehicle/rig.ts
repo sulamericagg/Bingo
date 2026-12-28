@@ -14,6 +14,8 @@ export interface RigRoad {
   sample(s: number, out: Float32Array | number[]): void;
   grade(s: number): number;
   ground(s: number, lat: number, y0: number): number;
+  /** barreira do lado: |lat| máximo ali (0 = sem barreira) */
+  wall?(s: number, lat: number): number;
 }
 
 const G = 9.81;
@@ -40,6 +42,8 @@ export interface RigInput {
 
 const WB = 4.3; // entre-eixos do cavalo
 const FW = 0.35; // 5ª roda à frente do eixo traseiro
+/** meia-largura do cavalo */
+const HALF_W = 1.28;
 export const LANE = -1.9; // faixa da direita (lat + = esquerda)
 
 export class Rig {
@@ -211,6 +215,21 @@ export class Rig {
     t.x += sx * this.v * dt;
     t.z += cz * this.v * dt;
     t.spin += (this.v / 0.52) * dt;
+    // guarda-corpo e barreira de ponte: raspa, perde velocidade e endireita
+    const w = road.wall?.(this.s, this.lat) ?? 0;
+    if (w > 0) {
+      road.project(t.x, t.z, this.s, this.proj);
+      const over = Math.abs(this.proj.lat) + HALF_W - w;
+      if (over > 0 && over < 4) {
+        road.sample(this.proj.s, this.tmp);
+        const sg = Math.sign(this.proj.lat);
+        t.x -= Math.cos(this.tmp[3]) * sg * over;
+        t.z += Math.sin(this.tmp[3]) * sg * over;
+        const rel = Math.atan2(Math.sin(t.yaw - this.tmp[3]), Math.cos(t.yaw - this.tmp[3]));
+        if (rel * sg > 0) t.yaw -= rel * Math.min(1, dt * 6);
+        this.v *= 1 - Math.min(0.5, dt * 1.1);
+      }
+    }
     if (this.coupled) {
       // velocidade da 5ª roda: v·frente + ω × (FW·frente)
       let vx = sx * this.v + cz * yr * FW;

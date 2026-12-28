@@ -267,7 +267,7 @@ export const FORMS: Record<Shape, Form> = {
     dim: [0.105, 0.165, 0.05], asp: 0.9, art: 'lux',
     build(g, w, h, d) {
       const gh = h * 0.78;
-      cutVessel(g, fit(outline.moon([16, 30, 56][g.q]), w, gh), d, d * 0.36, { y0: gh * 0.28, y1: gh * 0.68, w: w * 0.165, cx: -w * 0.29 });
+      cutVessel(g, fit(outline.moon([16, 30, 56][g.q]), w, gh), d, d * 0.36, { y0: gh * 0.28, y1: gh * 0.68, w: w * 0.14, cx: -w * 0.34 });
       g.pen(C(0.2, 0.4)).cut(fit(outline.star(5, 0.5, g.q ? 3 : 1), w * 0.34, w * 0.34), 0.012, 0.003, { x: w * 0.2, y: gh * 0.4 });
       spray(g, gh * 0.985, w * 0.13, h - gh * 0.985, 'cyl');
       g.pen(GOLD).box(w * 0.4, 0.01, d * 0.9, 0.003);
@@ -584,7 +584,7 @@ export const FORMS: Record<Shape, Form> = {
     },
   },
   banana: {
-    dim: [0.2, 0.1, 0.17], art: 's-banana', loose: true, asp: 0.3,
+    dim: [0.2, 0.085, 0.15], art: 's-banana', loose: true, asp: 0.3,
     build(g, w, h) {
       // penca: duas camadas de bananas quinadas saindo da mesma coroa
       const L = g.q === 0 ? [[4, 0]] : [[5, 0], [4, 1]];
@@ -595,7 +595,7 @@ export const FORMS: Record<Shape, Form> = {
       };
       for (const [n, k] of L)
         for (let i = 0; i < n; i++) {
-          g.pen(B(0.38)).tube([0, 0.16, 0.34, 0.55, 0.76, 0.92, 1].map((t) => pt(i, n, k, t)), (t) => (t < 0.16 ? 0.0055 + t * 0.075 : t > 0.86 ? Math.max(0.0035, 0.0175 * (1 - (t - 0.86) * 5.6)) : 0.0175), { seg: g.q === 0 ? 4 : 5, steps: [4, 7, 12][g.q], label: true });
+          g.pen(B(0.38)).tube([0, 0.16, 0.34, 0.55, 0.76, 0.92, 1].map((t) => pt(i, n, k, t)), (t) => (t < 0.16 ? 0.0065 + t * 0.09 : t > 0.86 ? Math.max(0.004, 0.021 * (1 - (t - 0.86) * 5.6)) : 0.021), { seg: g.q === 0 ? 4 : 5, steps: [4, 7, 12][g.q], label: true });
           if (g.q) g.pen(O('#4a3a22', 0.8)).ball(0.0046, { x: pt(i, n, k, 1)[0], y: pt(i, n, k, 1)[1] - 0.004, z: pt(i, n, k, 1)[2], seg: 0.6 });
         }
       g.pen(O('#7a6a26', 0.75)).tube([[-w * 0.52, h * 0.62, 0], [-w * 0.46, h * 0.44, 0], [-w * 0.4, h * 0.3, 0]], (t) => 0.011 + t * 0.008, { steps: 3 });

@@ -88,6 +88,11 @@ async function runTier(t) {
     await take('water', 'beira-mar (olhos)', 'shore', { view: 'shore', hour: 10, weather: 'fair', frames: 20 });
     await take('water', 'visão geral pôr do sol', 'all-sunset', { view: 'all', hour: 17.7, weather: 'fair', frames: 20 });
     await take('water', 'visão geral 13h', 'all', { view: 'all', hour: 13, weather: 'fair', frames: 20 });
+    await take('water', 'barco: boia na onda, sem mar dentro', 'boat', { view: 'boat', hour: 15, weather: 'fair', frames: 20 });
+    await take('water', 'de dentro do casco', 'boat-in', { view: 'boatIn', hour: 15, weather: 'fair', frames: 20 });
+    // a onda da CPU (empuxo) é a mesma da GPU: erro máximo em metros
+    R.waterCheck = await page.evaluate(() => window.__gfx.waterCheck());
+    if (R.waterCheck.exact > 0.02) errs.push(`onda CPU ≠ GPU: ${JSON.stringify(R.waterCheck)}`);
   }
   if (groups.includes('post')) {
     await take('post', 'câmera girando (motion blur só no alto)', 'spin', { view: 'mats', hour: 16, weather: 'fair', frames: 8, spin: true, dt: 1 / 30 });
@@ -130,6 +135,7 @@ async function runTier(t) {
     return { before, afterDispose: after };
   });
   if (R.end.afterDispose.textures > 0 || R.end.afterDispose.geometries > 0) errs.push(`vazamento depois do dispose: ${JSON.stringify(R.end.afterDispose)}`);
+  if (R.waterCheck) console.log(`   onda CPU×GPU: ${JSON.stringify(R.waterCheck)}`);
   console.log(`nível ${t} (${TIER_NAME[t]}): erros=${errs.length} avisos=${warns.length} assar PBR=${R.bakeMs?.toFixed?.(0)}ms salto máx. clima=${R.transition.weather} dia=${R.transition.day} dispose: tex ${R.end.before.textures}→${R.end.afterDispose.textures} geo ${R.end.before.geometries}→${R.end.afterDispose.geometries}`);
   for (const [k, v] of Object.entries(R.views)) console.log(`   ${k.padEnd(12)} ${String(v.calls).padStart(4)} desenhos ${String(Math.round(v.triangles / 1000)).padStart(5)}k tri ${v.passes} passes ${v.textures} tex gl=${v.gl}`);
   for (const e of errs) report.errors.push(`t${t}: ${e}`);

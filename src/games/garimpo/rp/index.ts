@@ -13,6 +13,7 @@
  * ============================================================ */
 import './rp.css';
 import * as THREE from 'three';
+import { motor } from '../sound';
 import { t } from '../../../i18n';
 import { sfx } from '../../../3d/common/sfx';
 import { audio } from '../../../core/audio';
@@ -29,11 +30,14 @@ import { COMBOS, DESTS, deadline, freshHaul, G_PER_T, RIG_TANK, type Trip } from
 import { allowed, keyOf, pick, scaleMoney, TEMPLATES, type Choice, type Concrete, type Ctx, type Fx, type Loc, type Veh } from './events';
 import { RpHud, type Action } from './hud';
 import { RI, type RIcon } from './icons';
+import { iconDoc } from '../../../ui/hud3d/icons';
 import { SkyRig, type LampPost } from './sky';
 import { howl, thunder } from './sound';
 import { capKg, digMul, fixRp, invKg, ITEMS, SACK_VOL, STR_MAX, stamMax, systems, TANK, xpNeed, type ItemId, type RpSave, type Systems } from './state';
 import { bagScreen, freightScreen, resultScreen, shopScreen, type DeliveryResult } from './screens';
-import { buildPump, buildShop } from '../haul/models';
+import { buildFuel, buildStall } from '../models';
+import { type JobDef, jobOf, jobPay } from '../haul/cargo';
+import { YARD } from '../haul/road';
 import { triggerBreakdown } from './breakdown';
 
 /** campos privados do Garimpo que a camada lê (acesso por índice, sem mudar a classe) */
@@ -183,8 +187,7 @@ export class RpLayer {
     for (const ox of [-6, 0, 6, -12, 12, 18]) for (const oz of [13, 21]) spawn.push({ x: m.garage.x + ox, z: m.garage.z + oz });
     const pump = this.freeSpot(w, m.garage.x, m.garage.z, 9, 22, 3.2, spawn);
     this.pumpAt = pump;
-    const pm = buildPump();
-    pm.scale.setScalar(0.75);
+    const pm = buildFuel();
     pm.position.set(pump.x, w.T.heightAt(pump.x, pump.z), pump.z);
     pm.rotation.y = Math.atan2(m.camp.x - pump.x, m.camp.z - pump.z) + Math.PI / 2;
     w.scene.add(pm);
@@ -200,8 +203,7 @@ export class RpLayer {
     w.attach('garage', { obj: pm });
     const stall = this.freeSpot(w, m.camp.x, m.camp.z, 9, 16, 3.5, [pump, ...spawn]);
     this.stallAt = stall;
-    const sh = buildShop(0xe8c27a, 0xd23a2a);
-    sh.scale.setScalar(0.5);
+    const sh = buildStall();
     sh.position.set(stall.x, w.T.heightAt(stall.x, stall.z), stall.z);
     sh.rotation.y = Math.atan2(m.camp.x - stall.x, m.camp.z - stall.z);
     w.scene.add(sh);
@@ -254,7 +256,7 @@ export class RpLayer {
       c.drawImage(img, 18, 18, 60, 60);
       tex.needsUpdate = true;
     };
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(RI[ic].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" '));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconDoc(RI[ic]));
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
     sp.scale.setScalar(1.1);
     sp.position.set(x, w.T.heightAt(x, z) + y, z);
@@ -265,6 +267,10 @@ export class RpLayer {
   }
 
   /* ============================== utilidades ============================== */
+  /** diesel 0..1 para o painel da cabine (null = sem diesel nesta dificuldade) */
+  fuelK(m: Machine): number | null {
+    return this.sys.fuel && this.fuel.has(m) ? (this.fuel.get(m) ?? 0) / this.tank(m) : null;
+  }
   private tank(m: Machine): number {
     return TANK[m.kind]?.[0] ?? 0;
   }
@@ -424,7 +430,7 @@ export class RpLayer {
     } else weather.step(dt);
     this.lastRain = g.rainOn;
     this.net(dt);
-    this.sky.apply(dt, w.camera, g.ms, g.inMine ? null : cur, wk, this.P.rainK, g.time);
+    this.sky.apply(dt, w.camera, g.ms, g.inMine ? null : cur, wk, this.P.rainK);
     if (this.flashHold > 0) {
       this.flashHold -= dt;
       weather.flash = Math.max(weather.flash, 0.7);
@@ -956,8 +962,9 @@ export class RpLayer {
       if (fx.dmg) hw.rig.dmg = Math.min(100, hw.rig.dmg + fx.dmg);
       if (fx.repair) hw.rig.dmg = 0;
       if (fx.cargoK) {
-        hw.trip.gold *= 1 + fx.cargoK;
-        hw.rig.loadT = hw.trip.gold / G_PER_T;
+        if (fx.cargoK < 0) hw.kit.hurt(-fx.cargoK);
+        else hw.trip.gold *= 1 + fx.cargoK;
+        hw.rig.loadT = hw.kit.load();
       }
       if (fx.fuel) hw.trip.fuel = Math.max(0, Math.min(RIG_TANK, hw.trip.fuel + fx.fuel * 3));
       if (fx.fill) {
@@ -1094,12 +1101,14 @@ export class RpLayer {
       return;
     }
     this.P.paused = true;
-    freightScreen(this.P.wrap, this, hs, (dest, combo) => {
+    freightScreen(this.P.wrap, this, hs, (dest, combo, job) => {
       const s = g.sv!;
       const cap = COMBOS[combo].cap * G_PER_T;
-      const gold = Math.min(s.stock, cap);
+      const gold = job === 'gold' ? Math.min(s.stock, cap) : 0;
       s.stock -= gold;
-      const trip: Trip = { dest, combo, gold, s: 0, dmg: 0, day: weather.day, hour: weather.hour, fuel: Math.max(80, hs.fuel ?? RIG_TANK * 0.6), coupled: false, night: 0 };
+      const trip: Trip = { dest, combo, gold, s: 0, dmg: 0, day: weather.day, hour: weather.hour, fuel: Math.max(80, hs.fuel ?? RIG_TANK * 0.6), coupled: job === 'box' || job === 'water', night: 0, job, yard: true };
+      // baú e pipa já saem com o motor ligado no meio do pátio
+      if (trip.coupled) trip.s = -YARD + 45;
       hs.trip = trip;
       this.startHaul(trip);
     }, () => {
@@ -1116,6 +1125,18 @@ export class RpLayer {
     audio.cash();
     bigMoment(t('gb.bought', 'Comprou: {n}', { n: COMBOS[i].name() }), { icon: 'gift' });
     return true;
+  }
+  /** compra baú / pipa / prancha */
+  buyJob(j: JobDef): boolean {
+    const hs = this.st.haul!;
+    if (hs.fleet?.includes(j.id) || !this.spend(this.jobPrice(j))) return false;
+    (hs.fleet ??= []).push(j.id);
+    audio.cash();
+    bigMoment(t('gb.bought', 'Comprou: {n}', { n: j.name() }), { icon: 'gift' });
+    return true;
+  }
+  jobPrice(j: JobDef): number {
+    return Math.round(j.price * [0.6, 1, 1.15, 1.3][this.diff]);
   }
   comboPrice(i: number): number {
     return Math.round(COMBOS[i].price * [0.6, 1, 1.15, 1.3][this.diff]);
@@ -1134,6 +1155,7 @@ export class RpLayer {
     this.hw = new Highway(
       {
         root: this.P.wrap,
+        renderer: this.P.r!,
         diff: g.sv!.diff,
         expert: () => g.sv!.expert,
         tier: this.P.gov.tier,
@@ -1150,6 +1172,7 @@ export class RpLayer {
         pause: () => self.haulPause(),
         arrive: () => self.deliver(),
         say: (s) => self.say(s, null),
+        color: g.worker!.handColor.getHex(),
       },
       trip,
     );
@@ -1182,7 +1205,12 @@ export class RpLayer {
     const trip = hw.trip;
     const s = this.g.sv!;
     const dest = DESTS[trip.dest];
-    const base = Math.round(trip.gold * GOLD_PRICE[s.diff] * dest.mul);
+    const job = jobOf(trip);
+    const full = job.id === 'gold' ? Math.round((trip.gold + (trip.cargo?.lost ?? 0)) * GOLD_PRICE[s.diff] * dest.mul) : jobPay(job, dest.km, dest.mul, s.diff);
+    const base = job.id === 'gold' ? Math.round(trip.gold * GOLD_PRICE[s.diff] * dest.mul) : full;
+    // carga: o que caiu já não conta no ouro; molhada, quebrada ou derramada desconta
+    const q = hw.kit.quality();
+    const care = q > 0.97 && base > full * 0.97;
     const took = (weather.day - trip.day) * 24 + weather.hour - trip.hour;
     const onTime = took <= deadline(dest.km);
     const noDmg = hw.rig.dmg < 5;
@@ -1198,9 +1226,11 @@ export class RpLayer {
       boost: this.priceBoost ? Math.round(base * this.priceBoost) : 0,
       total: 0,
       hours: took,
-      stars: 1 + (onTime ? 1 : 0) + (noDmg ? 1 : 0),
+      stars: 1 + (onTime ? 1 : 0) + (noDmg && care ? 1 : 0),
+      job,
+      care: care ? Math.round(base * 0.1) : -Math.round(base * (1 - q)),
     };
-    res.total = Math.max(0, res.base + res.onTime + res.noDmg + res.night + res.dmg + res.boost);
+    res.total = Math.max(0, res.base + res.onTime + res.noDmg + res.night + res.dmg + res.boost + res.care);
     this.priceBoost = 0;
     s.money += res.total;
     s.sold += trip.gold;
@@ -1231,8 +1261,9 @@ export class RpLayer {
     }
     hw.dispose();
     this.hw = null;
+    this.g.w?.atmos?.env.setTime(weather.hour, 0); // reflexos: o ambiente do garimpo volta a valer
     this.hud.el.classList.remove('road');
-    audio.engineSet(0, 0);
+    motor.stop();
     const m = g.w!.map;
     const a = Math.atan2(m.camp.x - m.gate.x, m.camp.z - m.gate.z);
     g.worker!.place(m.gate.x + Math.sin(a) * 10, m.gate.z + Math.cos(a) * 10, a, g.w!);
@@ -1304,6 +1335,7 @@ export class RpLayer {
     for (const f of this.netOff) f();
     this.hw?.dispose();
     this.hw = null;
+    this.g.w?.atmos?.env.setTime(weather.hour, 0); // reflexos: o ambiente do garimpo volta a valer
     this.hud.destroy();
     this.sky.dispose();
     this.rumorEl.remove();
@@ -1336,9 +1368,10 @@ export class RpLayer {
     needs: (f: number, w: number, e: number) => Object.assign(this.st.needs, { food: f, water: w, energy: e }),
     fuel: (L: number) => this.fuel.set(this.g.cur!, L),
     item: (id: ItemId, n: number) => this.addItem(id, n),
-    haul: (dest: number, combo: number, gold: number, s = 0, coupled = false, noEvents = false) => {
+    haul: (dest: number, combo: number, gold: number, s = 0, coupled = false, noEvents = false, job: Trip['job'] = 'gold') => {
       this.st.haul!.owned = 4;
-      const trip: Trip = { dest, combo, gold, s, dmg: 0, day: weather.day, hour: weather.hour, fuel: 400, coupled, night: 0 };
+      const trip: Trip = { dest, combo, gold, s, dmg: 0, day: weather.day, hour: weather.hour, fuel: 400, coupled, night: 0, job, yard: s <= 0 };
+      if (s <= 0 && coupled && job !== 'gold') trip.s = -YARD + 45;
       this.st.haul!.trip = trip;
       this.startHaul(trip);
       if (noEvents && this.hw) this.hw.noEvents = true;

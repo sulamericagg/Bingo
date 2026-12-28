@@ -62,20 +62,18 @@ async function exitGame(page) {
   r = await api(B.page, '/friends/respond', { id: B.id, from: A.id, accept: true });
   ok('amizade A↔B', r.s === 200, JSON.stringify(r).slice(0, 120));
 
-  // A: Amigos → Criar grupo → Convidar B
-  await q.tapSel(A.page, '#pl-lobby .pl-add'); await A.page.waitForTimeout(2500); // espera a folha terminar de subir
-  const create = await A.page.evaluateHandle(() => [...document.querySelectorAll('button')].find((b) => /criar grupo/i.test(b.textContent) && b.getBoundingClientRect().width > 0) || null);
-  if (await create.evaluate((x) => !!x)) { await q.tapSel(A.page, create.asElement()); await A.page.waitForTimeout(3000); }
-  await q.shot(A.page, 'online-A-grupo');
-  ok('A criou o grupo e é líder', await A.page.evaluate(() => !!document.querySelector('.pl-crown, .sq-members')));
-  let invited = false;
-  for (let i = 0; i < 10 && !invited; i++) {
-    const inv = await A.page.evaluateHandle((h) => { const rows = [...document.querySelectorAll('button')].filter((b) => /^(convidar|chamar)$/i.test(b.textContent.trim()) && b.getBoundingClientRect().width > 0); return rows.find((b) => (b.closest('[class*=row], li, .sc-row, div')?.textContent || '').includes(h)) || rows[0] || null; }, B.handle);
-    if (await inv.evaluate((x) => !!x)) { await q.tapSel(A.page, inv.asElement()); invited = true; } else await A.page.waitForTimeout(1500);
-  }
-  if (!invited) { r = await api(A.page, '/squad/invite', { id: A.id, squad: await A.page.evaluate(() => null), to: B.id }); }
+  // A: botão Amigos do saguão → painel online, aba Chamar → "Chamar" o B (cria o grupo sozinho)
+  await A.page.evaluate(() => document.querySelectorAll('.pa-overlay').forEach((e) => e.click())); await A.page.waitForTimeout(600); // aviso do passe (1ª vez)
+  let taps = 0;
+  while (taps < 3 && !(await A.page.$('.on-panel'))) { taps++; await q.tapSel(A.page, '#pl-lobby .pl-add'); await A.page.waitForTimeout(1500); }
+  ok('painel online abre no 1º toque', taps === 1 && !!(await A.page.$('.on-panel')), `${taps} toque(s)`);
+  await q.tapSel(A.page, '.on-panel [data-t=call]');
+  const invited = await waitFor(A.page, (h) => [...document.querySelectorAll('.on-fr')].some((r) => r.textContent.includes(h)), 15000, B.handle);
+  const row = await A.page.evaluateHandle((h) => [...document.querySelectorAll('.on-fr')].find((r) => r.textContent.includes(h))?.querySelector('button') ?? null, B.handle);
+  if (invited) await q.tapSel(A.page, row.asElement());
+  ok('A achou o B na lista e tocou Chamar', invited);
+  ok('A criou o grupo e é líder', await waitFor(A.page, () => !!document.querySelector('#pl-lobby .pl-crown'), 8000));
   await q.shot(A.page, 'online-A-convidou');
-  ok('A achou o B na lista e tocou Convidar', invited);
   const t0 = Date.now();
   const popped = await waitFor(B.page, () => !!document.querySelector('.ip-pop .ip-yes'), 60000);
   ok('pop-up de convite apareceu em B', popped, `${Math.round((Date.now() - t0) / 1000)} s`, await q.shot(B.page, 'online-B-convite'));
@@ -104,7 +102,7 @@ async function exitGame(page) {
       // duelo: os dois jogam até cair; o pódio aparece para os dois
       const t1 = Date.now(); let podA = false, podB = false;
       while (Date.now() - t1 < 150000 && !(podA && podB)) {
-        for (const P of [A, B]) { const [W, H] = await P.page.evaluate(() => [innerWidth, innerHeight]); await P.page.touchscreen.tap(W * Math.random(), H * (0.3 + 0.5 * Math.random())).catch(() => {}); }
+        for (const P of [A, B]) { if (!(await P.page.evaluate(() => !!window.__duel?.playing))) continue; /* já caiu: um toque sorteado acertaria "Voltar" */ const [W, H] = await P.page.evaluate(() => [innerWidth, innerHeight]); await P.page.touchscreen.tap(W * Math.random(), H * (0.3 + 0.5 * Math.random())).catch(() => {}); }
         podA = await A.page.evaluate(() => !!document.querySelector('.dl-podium')); podB = await B.page.evaluate(() => !!document.querySelector('.dl-podium'));
         await A.page.waitForTimeout(700);
       }

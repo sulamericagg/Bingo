@@ -115,7 +115,7 @@ export const EXC_SPEC: VehSpec = {
   tracked: true,
   steerMax: 0,
   force: 0,
-  tops: [1.7, 1.7],
+  tops: [3.1, 3.1],
   drive2: [],
   drive4: [],
   grip: 1,

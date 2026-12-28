@@ -20,7 +20,8 @@ import { music } from '../../../audio';
 import { MODES } from '../../../audio/music/player';
 import { sfx } from '../../../3d/common/sfx';
 import { natureMat, natureTick } from '../../../3d/nature';
-import { mySpec, npcSpec, PaperChar } from '../../../3d/paper';
+import { mySpec, npcSpec, PaperChar, specOf } from '../../../3d/paper';
+import { introCrew } from '../../../3d/cine/together';
 import { Cine, bump, clamp, ease, ease5, glowTex, lerp, registerTheme, seg, TAU, type Stage3D } from '../../../3d/cine';
 import { Campfire } from '../../../3d/common/campfire';
 import { G, PB, shadowBodyGeo, treeGeo, vcMat } from '../models';
@@ -366,8 +367,10 @@ class NoitesIntro {
       ['#ffd34a', '#ff8a3a', { head: 'h_cap', eyes: 'e_star' }],
       ['#9ae07a', '#3aa84a', { head: 'h_cat', mouth: 'mo_cat' }],
     ];
-    for (const [a, b, p] of friends) {
-      const ch = new PaperChar(npcSpec(a, b, p), { radius: 0.38, cell: 96, shadow: true });
+    // em grupo, os outros jogadores são a turma do ônibus
+    const crew = introCrew();
+    for (const [i, [a, b, p]] of friends.entries()) {
+      const ch = new PaperChar(crew[i] ? specOf(crew[i].skin, crew[i].avatar) : npcSpec(a, b, p), { radius: 0.38, cell: 96, shadow: true });
       S.add(ch.root);
       this.kids.push(ch);
     }

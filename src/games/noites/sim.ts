@@ -461,14 +461,15 @@ export class Sim {
     this.players.push(p);
     return p;
   }
-  removePlayer(id: string): void {
+  /** `keep`: caiu a internet e as coisas estão guardadas para a volta (não vão para o baú, senão dobrariam) */
+  removePlayer(id: string, keep = false): void {
     const p = this.players.find((q) => q.id === id);
     if (!p) return;
     if (p.carry >= 0) this.dropBaby(p);
     if (p.seat >= 0) this.veh?.exit(p);
     this.unhaul(p);
     // o que estava na mochila vai para o baú (ninguém perde nada por cair a conexão)
-    for (const s of p.slots) if (s) this.addStash(s.id, s.n);
+    if (!keep) for (const s of p.slots) if (s) this.addStash(s.id, s.n);
     this.players = this.players.filter((q) => q !== p);
   }
   player(id: string): Player | undefined {

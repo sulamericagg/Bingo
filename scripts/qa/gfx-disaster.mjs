@@ -80,6 +80,27 @@ const CASES = [
         await page.waitForTimeout(250);
       }
       await snap('d' + tm);
+      // QA_TOP=1: mesmo instante visto de cima (acha buraco/emenda na água) + estado do fluido
+      if (process.env.QA_TOP) {
+        const st = await page.evaluate(() => {
+          const dz = window.__dz3;
+          if (!dz.__render) {
+            dz.__render = dz.env.render.bind(dz.env);
+            dz.env.render = () => {
+              if (dz.__top) { const c = dz.camera; c.position.set(dz.__top[0], dz.__top[1], dz.__top[2] + 0.01); c.lookAt(dz.__top[0], 0, dz.__top[2]); c.updateMatrixWorld(); }
+              dz.__render();
+            };
+          }
+          dz.__top = [0, 56, 0];
+          const f = dz.fluid; const T = dz.fluidTop; const o = dz.env.ocean;
+          const r = (v) => +v.toFixed(2);
+          return { f: f && { kind: f.kind, front: r(f.front), dir: f.dir, level: r(f.level), base: r(f.base), target: r(f.target) }, top: { vis: T.visible, pos: T.position.toArray().map(r), sc: T.scale.toArray().map(r) }, front: { vis: dz.fluidMesh.visible, pos: dz.fluidMesh.position.toArray().map(r) }, base: dz.baseMesh && { vis: dz.baseMesh.visible, pos: dz.baseMesh.position.toArray().map(r), sc: dz.baseMesh.scale.toArray().map(r) }, ocean: o && { y: r(o.mesh.position.y), off: r(o.depthOffset), vis: o.mesh.visible }, sea2: dz.sea2 && { vis: dz.sea2.visible, y: r(dz.sea2.position.y) } };
+        });
+        console.log('  estado d' + tm, JSON.stringify(st));
+        await page.waitForTimeout(500);
+        await snap('d' + tm + '-top');
+        await page.evaluate(() => { window.__dz3.__top = null; });
+      }
       // close no nível dos olhos: espera a frente entrar na ilha e põe o jogador no chão, de frente
       // para a onda/lava, a ~8 m (a câmera do jogo segue o jogador; só o ponto de vista é forçado)
       if (CLOSE.includes(name)) {
@@ -89,24 +110,31 @@ const CASES = [
             const dz = window.__dz3; const f = dz.fluid; const me = dz.me;
             if (!f || !f.dir || !me) return null;
             const R = 30;
-            if (Math.abs(f.front) > R - (f.kind === 'water' ? 2 : 9)) return null;
+            if (Math.abs(f.front) > R - (f.kind === 'water' ? -4 : 9)) return null;
             me.air = 99;
             if (nospray) dz.q = { ...dz.q, particleBudget: 0 };
-            const x = f.front + f.dir * ((f.kind === 'water' ? 11 : 6.5) + f.speed * 0.45);
+            const x = f.front + f.dir * ((f.kind === 'water' ? 17 : 6.5) + f.speed * 0.45);
             let z = 0;
             // lugar livre (fora das casas) ao longo da frente
-            const blocked = (zz) => dz.statics.some((s) => s.y1 > 0.3 && !s.ground && x > s.x0 - 1.2 && x < s.x1 + 1.2 && zz > s.z0 - 1.2 && zz < s.z1 + 1.2);
-            for (const c of [0, 3, -3, 6, -6, 9, -9, 12, -12]) if (!blocked(c)) { z = c; break; }
+            // nada entre o jogador e a frente (casa tapando a vista)
+            const xa = Math.min(x, f.front) - 1.2; const xb = Math.max(x, f.front) + 1.2;
+            const blocked = (zz) => dz.statics.some((s) => s.y1 > 0.6 && !s.ground && s.x1 - s.x0 < 30 && xb > s.x0 && xa < s.x1 && zz > s.z0 - 4.5 && zz < s.z1 + 4.5);
+            for (const c of [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15, 18, -18, 21, -21]) if (!blocked(c)) { z = c; break; }
             me.pos.set(x, (dz.env.hAt ? dz.env.hAt(x, z) : 0) + 0.15, z);
             me.vel.set(0, 0, 0);
             dz.yaw = Math.atan2(-f.dir, 0.18);
             dz.pitch = 0.02;
-            return { front: +f.front.toFixed(1), lv: +f.level.toFixed(2), x: +x.toFixed(1), z, alive: me.alive };
+            return { kind: f.kind, front: +f.front.toFixed(1), lv: +f.level.toFixed(2), x: +x.toFixed(1), z, alive: me.alive };
           }, !!process.env.QA_NOSPRAY);
           if (!okc) await page.waitForTimeout(250);
         }
         if (okc && process.env.QA_EVAL) console.log('  eval', JSON.stringify(await page.evaluate(`(function(dz){${process.env.QA_EVAL}})(window.__dz3)`)));
-        if (okc) { await page.waitForTimeout(400); await snap('close' + tm); c.close = okc; console.log('  close', JSON.stringify(okc)); }
+        if (okc) {
+          await page.waitForTimeout(400); await snap('close' + tm); c.close = okc; console.log('  close', JSON.stringify(okc));
+          // QA_SEQ=4: sequência (foto parada não prova movimento); o jogador fica onde está, a frente avança
+          const nseq = Number(process.env.QA_SEQ ?? 0);
+          for (let k = 1; k < nseq; k++) { await page.waitForTimeout(okc.kind === 'water' ? 170 : 1100); await page.evaluate(() => { window.__dz3.me.air = 99; }); await snap('seq' + k); }
+        }
       }
     }
     // QA_SWITCH=0,2: troca o nível gráfico no meio da partida (o governador faz isso sozinho em aparelho fraco)

@@ -13,6 +13,8 @@ export interface Platform {
   top(x: number, z: number, y: number): number;
   normal(out: THREE.Vector3): THREE.Vector3;
   mu: number;
+  /** quem carrega a plataforma e quem puxa (não pisam nela) */
+  skip?: Vehicle[];
   /** peso apoiado neste passo (N) */
   load?(x: number, z: number, F: number, dt: number): void;
 }
@@ -26,12 +28,17 @@ const TY_DRY = [1.05, 1, 0.94, 0.84];
 export class LiveDrive implements DriveGround {
   readonly platforms: Platform[] = [];
   private hitP: Platform | null = null;
+  private cur: Vehicle | null = null;
   constructor(readonly g: GroundField) {}
+  begin(v: Vehicle): void {
+    this.cur = v;
+  }
 
   private plat(x: number, z: number, y: number): number {
     this.hitP = null;
     let best = -1e9;
     for (const p of this.platforms) {
+      if (p.skip && this.cur && p.skip.includes(this.cur)) continue;
       const t = p.top(x, z, y);
       // só vale o que está abaixo do cubo da roda (passar por baixo não gruda no teto)
       if (t === t && t <= y + 0.12 && t > best) {
@@ -59,7 +66,6 @@ export class LiveDrive implements DriveGround {
   touch(v: Vehicle, i: number, x: number, z: number, o: WheelHit, dt: number): void {
     const s = v.spec;
     const w = s.wheels[i];
-    if (i === 0) v.sunk = 0;
     this.heightAt(x, z, v.cpy[i] + w.r);
     const inp = v.input;
     const ty = inp.tyre ?? 1;
@@ -91,6 +97,7 @@ export class LiveDrive implements DriveGround {
 
 /** plataforma retangular presa a um corpo (assoalho da prancha, rampa, balsa) */
 export class DeckPlatform implements Platform {
+  skip?: Vehicle[];
   mu = 0.7;
   readonly m = new THREE.Matrix4();
   private inv = new THREE.Matrix4();

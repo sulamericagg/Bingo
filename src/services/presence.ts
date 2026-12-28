@@ -20,6 +20,7 @@ import type { JoinPresence, PeerState, PresenceSession } from './presence-api';
 import { SKINS } from '../game/skins';
 import { me, wsUrl } from '../social/net';
 import { partyRoomFor } from '../party/contract';
+import { dropOnOffline, makeRetry } from '../party/backoff';
 
 const EMOTE_MS = 3000;
 const BOT_DELAY_MS = 3000;
@@ -58,11 +59,17 @@ class Session implements PresenceSession {
   private botChatter = 0;
   private closed = false;
 
+  /** sala do grupo de quando entrei (voltar é para a MESMA sala) */
+  private party: string | null;
+  private retry = makeRetry(() => void this.connect(), {});
+
   constructor(
     private gameId: string,
     private bots: number,
     private seed: number,
-  ) {}
+  ) {
+    this.party = partyRoomFor(gameId); // grupo jogando junto (docs/PARTY.md)
+  }
 
   async connect(): Promise<void> {
     let ident: Awaited<ReturnType<typeof me>>;
@@ -75,7 +82,7 @@ class Session implements PresenceSession {
       await new Promise<void>((resolve) => {
         let ws: WebSocket;
         try {
-          const pr = partyRoomFor(this.gameId); // grupo jogando junto (docs/PARTY.md)
+          const pr = this.party;
           ws = new WebSocket(wsUrl('/presence/' + this.gameId + (pr ? '?party=' + encodeURIComponent(pr) : '')));
         } catch {
           return resolve();
@@ -98,22 +105,29 @@ class Session implements PresenceSession {
           }
           if (m.type === 'welcome') {
             clearTimeout(to);
+            if (this.closed) return ws.close(1000, 'bye');
             this.ws = ws;
             this.online = true;
+            this.retry.ok();
+            for (const id of [...this.peers.keys()]) if (!id.startsWith('bot-')) this.peers.delete(id);
             for (const p of m.peers) this.peers.set(p.id, { ...p, s: p.s ?? {} });
             resolve();
             this.changed();
           } else this.onMsg(m);
         };
+        dropOnOffline(ws);
         ws.onclose = () => {
           clearTimeout(to);
           resolve();
-          if (this.ws === ws) {
+          const lost = this.ws === ws;
+          if (lost) {
             this.ws = null;
             this.online = false;
             for (const id of [...this.peers.keys()]) if (!id.startsWith('bot-')) this.peers.delete(id);
             this.changed();
           }
+          // caiu: volta sozinho com espera crescente
+          if (!this.closed && (lost || this.retry.waiting)) this.retry.next();
         };
         ws.onerror = () => {};
       });
@@ -220,6 +234,7 @@ class Session implements PresenceSession {
   }
   leave(): void {
     this.closed = true;
+    this.retry.stop();
     clearTimeout(this.botsTimer);
     clearInterval(this.botChatter);
     clearTimeout(this.emoteTimer);
