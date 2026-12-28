@@ -80,7 +80,8 @@ export function deleteWorld(id: string): void {
 export function createWorld(name: string, seed: number, mode: GameMode, gen: GenOpts): { meta: WorldMeta; save: WorldSave } {
   const id = Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
   const save = freshWorld(seed);
-  save.gen = gen;
+  // mundos novos nascem em blocos de verdade (terreno em cubos na grade); as ilhas flutuantes ainda usam o terreno de antes
+  save.gen = gen.type === 'flutuantes' ? gen : { ...gen, cubic: true };
   save.pets = mode === 'criativo' ? 0 : 3;
   save.solo = true;
   save.veh.owned = [];

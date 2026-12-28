@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { CH, RES, VN, WATER_Y, RAIL_Z, ROAD_HALF, type Camp, type WorldGen } from './gen';
+import type { CubTerrain } from './cubic';
 import { hash2, vnoise } from './noise';
 import { NL, TL, copySplat, lerpSplat, markSplat, setSplat, splatAttributes } from '../../../3d/nature/textures';
 import { NB, WBIOMES, WSPECIES } from './biomes';
@@ -108,6 +109,8 @@ const W = new Float32Array(NB);
 export class Chunk {
   readonly x0: number;
   readonly z0: number;
+  /** mundo de blocos: o chão é o topo das colunas de blocos (não a malha suave deste pedaço) */
+  cub: CubTerrain | null = null;
   base = new Float32Array(VN * VN);
   h = new Float32Array(VN * VN);
   edit: Float32Array | null = null;
@@ -262,7 +265,7 @@ export class Chunk {
     this.biome = gen.weights(this.x0 + CH / 2, this.z0 + CH / 2, W);
     // trilho que cruza este pedaço
     const k = Math.round((this.z0 + CH / 2) / RAIL_Z);
-    if (k * RAIL_Z >= this.z0 && k * RAIL_Z < this.z0 + CH) this.railK = k;
+    if (!this.cub && k * RAIL_Z >= this.z0 && k * RAIL_Z < this.z0 + CH) this.railK = k;
     // acampamento cujo centro está aqui
     for (let kk = k - 1; kk <= k + 1; kk++) {
       const j = Math.round((this.x0 + CH / 2) / 224);
@@ -276,6 +279,7 @@ export class Chunk {
 
   private genContent(gen: WorldGen): void {
     const s = gen.seed;
+    const cub = this.cub;
     this.nt = 0;
     const cell = 4;
     for (let gj = 0; gj < CH / cell; gj++)
@@ -283,8 +287,13 @@ export class Chunk {
         const wx = this.cx * 8 + gi;
         const wz = this.cz * 8 + gj;
         const r0 = hash2(wx, wz, s + 50);
-        const x = this.x0 + gi * cell + 0.6 + hash2(wx, wz, s + 51) * (cell - 1.2);
-        const z = this.z0 + gj * cell + 0.6 + hash2(wx, wz, s + 52) * (cell - 1.2);
+        let x = this.x0 + gi * cell + 0.6 + hash2(wx, wz, s + 51) * (cell - 1.2);
+        let z = this.z0 + gj * cell + 0.6 + hash2(wx, wz, s + 52) * (cell - 1.2);
+        if (cub) {
+          // no meio do bloco (o tronco não fica na emenda de dois cubos)
+          x = Math.floor(x) + 0.5;
+          z = Math.floor(z) + 0.5;
+        }
         gen.weights(x, z, W);
         let dens = 0;
         for (let b = 0; b < NB; b++) dens += W[b] * WBIOMES[b].dens;
@@ -294,12 +303,17 @@ export class Chunk {
         const y = this.hAt(x - this.x0, z - this.z0);
         if (y < WATER_Y + 0.5 && !(W[7] > 0.5 && y > WATER_Y - 0.4)) continue;
         if (this.slope(x - this.x0, z - this.z0) > 0.85) continue;
-        const k = Math.round(z / RAIL_Z);
-        if (Math.abs(z - k * RAIL_Z) < 9) continue;
-        if (Math.hypot(x, z - 14) < 22) continue;
-        if (Math.abs(x) < 30 && z > 34 && z < 58) continue; // garagem inicial
-        const cp = gen.nearestCamp(x, z, 30);
-        if (cp && Math.hypot(x - cp.x, z - cp.z) < 26) continue;
+        if (cub) {
+          // clareira do começo livre (a naveta cai ali) e nada pendurado em boca de caverna
+          if (Math.hypot(x, z - 14) < 13 || cub.holeNear(x, z) || !cub.plantOk(x, z)) continue;
+        } else {
+          const k = Math.round(z / RAIL_Z);
+          if (Math.abs(z - k * RAIL_Z) < 9) continue;
+          if (Math.hypot(x, z - 14) < 22) continue;
+          if (Math.abs(x) < 30 && z > 34 && z < 58) continue; // garagem inicial
+          const cp = gen.nearestCamp(x, z, 30);
+          if (cp && Math.hypot(x - cp.x, z - cp.z) < 26) continue;
+        }
         if (this.nt >= this.tstate.length) break;
         const { sp, b } = gen.pickSpecies(hash2(wx, wz, s + 54), hash2(wx, wz, s + 55), W);
         const q = hash2(wx, wz, s + 56);
@@ -326,7 +340,8 @@ export class Chunk {
       const x = this.x0 + 2 + hash2(this.cx * 7 + i, this.cz, s + 61) * (CH - 4);
       const z = this.z0 + 2 + hash2(this.cx, this.cz * 7 + i, s + 62) * (CH - 4);
       const y = this.hAt(x - this.x0, z - this.z0);
-      if (y < WATER_Y - 0.5 || Math.abs(z - Math.round(z / RAIL_Z) * RAIL_Z) < 6) continue;
+      if (y < WATER_Y - 0.5 || (!cub && Math.abs(z - Math.round(z / RAIL_Z) * RAIL_Z) < 6)) continue;
+      if (cub && (cub.holeNear(x, z) || Math.hypot(x, z - 14) < 8)) continue;
       const o = this.nr * 5;
       this.rocks[o] = x;
       this.rocks[o + 1] = y;
@@ -343,8 +358,10 @@ export class Chunk {
       const y = this.hAt(x - this.x0, z - this.z0);
       if (y < WATER_Y + 0.2) continue;
       // nada de moita/flor no leito da estrada nem no meio das trilhas de terra
-      if (Math.abs(z - Math.round(z / RAIL_Z) * RAIL_Z) < ROAD_HALF + 1) continue;
-      {
+      if (!cub && Math.abs(z - Math.round(z / RAIL_Z) * RAIL_Z) < ROAD_HALF + 1) continue;
+      if (cub) {
+        if (cub.holeNear(x, z) || !cub.plantOk(x, z)) continue;
+      } else {
         const li = Math.round(x - this.x0);
         const lj = Math.round(z - this.z0);
         if (li >= 0 && lj >= 0 && li <= RES && lj <= RES && this.nat[(lj * VN + li) * 4 + 3] > 0.35) continue;
@@ -364,10 +381,12 @@ export class Chunk {
 
   /** altura natural (sem escavação) bilinear */
   bAt(lx: number, lz: number): number {
+    if (this.cub) return this.cub.genTop(this.x0 + lx, this.z0 + lz);
     return this.interp(this.base, lx, lz);
   }
   /** altura bilinear em coordenadas locais (0..CH) */
   hAt(lx: number, lz: number): number {
+    if (this.cub) return this.cub.top(this.x0 + lx, this.z0 + lz);
     return this.interp(this.h, lx, lz);
   }
   private interp(h: Float32Array, lx: number, lz: number): number {

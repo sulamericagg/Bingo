@@ -383,6 +383,13 @@ export class WorldGame {
     this.world.vox.budgetMs = [2, 3, 4, 6][opts.tier];
     this.world.vox.natR = opts.tier <= 1 ? 1 : 2;
     this.world.onUnload = (c) => this.phys.forgetChunk(c);
+    this.world.onTops = (c) => this.phys.touchChunk(c);
+    if (this.world.cub) {
+      // mundo de blocos: degrau de 1 bloco sobe e desce andando (o olho suaviza); 2 blocos é parede
+      const gr = this.fp.ground!;
+      gr.stepUp = 1.05;
+      gr.stepDown = 1.05;
+    }
     // acampamentos (serraria) e a nave caída: o chão em volta não se cava (nada fica voando)
     this.world.vox.guard = (x, y, z, r) => {
       const c = this.world.gen.nearestCamp(x, z, 24);
@@ -1085,14 +1092,25 @@ export class WorldGame {
   private swimFloor = -Infinity;
   /** chão debaixo do corpo em (x,z) — terreno/caverna, blocos, construções (procurando de pé + meio bloco) */
   private bodyFloor(x: number, z: number): number {
-    const f = this.world.floorAt(x, this.fp.y + 0.65, z);
+    const f = this.world.floorAt(x, this.fp.y + (this.world.cub ? 1.1 : 0.65), z);
     return f > this.swimFloor ? f : this.swimFloor;
   }
   /** corpo (cilindro de raio r, do joelho à cabeça) livre em (x,z)? — terreno, blocos */
   private bodyFree(x: number, z: number, r: number): boolean {
     const W = this.world;
-    const y = this.fp.y;
+    let y = this.fp.y;
     const ex = W.extraSolid;
+    if (W.cub) {
+      // degrau de 1 bloco à frente: testa o corpo já em cima dele (sobe andando se houver altura livre)
+      let f = y;
+      for (let i = 0; i < 5; i++) {
+        const ox = i === 1 ? r : i === 2 ? -r : 0;
+        const oz = i === 3 ? r : i === 4 ? -r : 0;
+        const ff = W.floorAt(x + ox, y + 1.1, z + oz);
+        if (ff > f) f = ff;
+      }
+      if (f - y <= 1.05) y = f;
+    }
     for (const h of [0.68, 1.2, 1.72]) {
       const yy = y + h;
       // no joelho só meio raio: em encosta íngreme quem manda é o limite de rampa do chão (HeightGround)
@@ -2207,7 +2225,9 @@ export class WorldGame {
       bg.lerp(_fog, 0.25);
       const f = this.scene.fog as THREE.Fog;
       f.color.copy(bg);
-      const far = (this.q.radius + 0.5) * CH * this.q.fogMul * Math.min(1.15, fogK);
+      let far = (this.q.radius + 0.5) * CH * this.q.fogMul * Math.min(1.15, fogK);
+      // mundo de blocos: a neblina fecha antes da borda dos blocos já montados
+      if (this.world.cub) far = Math.min(far, this.world.cub.viewDist);
       f.far += (far - f.far) * 0.3;
       f.near = f.far * 0.35;
       this.camera.far = f.far + 20;

@@ -122,6 +122,8 @@ export class BlockWorld {
     if (ok) this.onEdit?.(x, y, z);
     return ok;
   }
+  /** só monta a malha dos pedaços que passam aqui (mundo de blocos: espera os vizinhos existirem) */
+  gate: ((c: BlockChunk) => boolean) | null = null;
   /** avisa quando um bloco muda (a grama embaixo é refeita) */
   onEdit: ((x: number, y: number, z: number) => void) | null = null;
   /** gravidade (areia cai): chame algumas vezes por segundo */
@@ -138,6 +140,14 @@ export class BlockWorld {
     this.dropGfx(c.key);
     this.dirty.delete(c.key);
     return data;
+  }
+  /** solta o pedaço sem codificar (mundo de blocos: o terreno é gerado de novo) */
+  dropChunk(cx: number, cy: number, cz: number): void {
+    const c = this.store.chunk(cx, cy, cz);
+    if (!c) return;
+    this.store.removeChunk(cx, cy, cz);
+    this.dropGfx(c.key);
+    this.dirty.delete(c.key);
   }
   /** carrega bytes salvos (encode) */
   loadChunk(cx: number, cy: number, cz: number, data: Uint8Array): void {
@@ -173,7 +183,7 @@ export class BlockWorld {
     const f = this.focus;
     const list = [...this.dirty]
       .map((k) => this.store.chunks.get(k))
-      .filter((c): c is BlockChunk => !!c && !this.inflight.has(c.key))
+      .filter((c): c is BlockChunk => !!c && !this.inflight.has(c.key) && (!this.gate || this.gate(c)))
       .sort((a, b) => dist2(a, f) - dist2(b, f));
     for (const c of list) {
       if (performance.now() - t0 > budgetMs) break;
@@ -206,6 +216,7 @@ export class BlockWorld {
     let n = 0;
     for (const k of [...this.dirty]) {
       const c = this.store.chunks.get(k);
+      if (c && this.gate && !this.gate(c)) continue;
       this.dirty.delete(k);
       if (!c) continue;
       c.dirty = false;

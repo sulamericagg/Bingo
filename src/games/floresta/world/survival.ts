@@ -202,7 +202,14 @@ export class Sandbox implements MundoAPI {
       this.flyGive(id, 1, x, g.world.floorAt(x, y + 0.5, z) + 0.3, z);
     };
     g.hud.sandbox = true;
-    this.blocks = new BlockWorld({ parent: g.scene, tier: g.opts.tier as 0 | 1 | 2 | 3, terrain: { density: (x: number, y: number, z: number) => g.world.vox.dens(x, y, z) } });
+    const cub = g.world.cub;
+    this.blocks = new BlockWorld({ parent: g.scene, tier: g.opts.tier as 0 | 1 | 2 | 3, terrain: cub ? null : { density: (x: number, y: number, z: number) => g.world.vox.dens(x, y, z) } });
+    if (cub) {
+      // mundo de blocos: o terreno natural mora no mesmo BlockWorld das construções
+      cub.attach(this.blocks);
+      cub.setHook = (x, y, z, num) => this.setBlock(x, y, z, num, 0);
+      cub.prime(g.px, g.pz, 2);
+    }
     // itens dos blocos (os que o catálogo ainda não tem)
     for (const b of BLOCKS) {
       if (!b.num || ITEM.has(b.item)) continue;
@@ -229,7 +236,7 @@ export class Sandbox implements MundoAPI {
       g.world.grassDirtyAt(x, z, 1.5);
       this.builds.settle(x + 0.5, z + 0.5, 2.5);
     };
-    g.world.extraFloor = (x, y, z) => {
+    if (!cub) g.world.extraFloor = (x, y, z) => {
       const ix = Math.floor(x);
       const iz = Math.floor(z);
       for (let iy = Math.floor(y); iy > y - 4; iy--) {
@@ -1194,7 +1201,7 @@ export class Sandbox implements MundoAPI {
     }
     const rot = (Math.round(-g.yaw / (Math.PI / 2)) + 8) & 3;
     this.setBlock(x, y, z, def.num, rot);
-    this.supportBlock(x, y, z, tg);
+    if (!g.world.cub) this.supportBlock(x, y, z, tg);
     if (this.mode !== 'criativo') this.inv.useHeld();
     g.swing = 1;
     tap('light');
@@ -1982,12 +1989,20 @@ export class Sandbox implements MundoAPI {
 
   private encodeBlocks(): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const [k, c] of this.blocks.store.chunks) {
-      const b = BlockStore.encode(c);
-      if (!b) continue;
+    const put = (k: string, b: Uint8Array) => {
       let s = '';
       for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
       out[k] = btoa(s);
+    };
+    const cub = this.g.world.cub;
+    if (cub) {
+      // mundo de blocos: só os pedaços mexidos (o terreno natural é gerado de novo pela semente)
+      cub.encode(put);
+      return out;
+    }
+    for (const [k, c] of this.blocks.store.chunks) {
+      const b = BlockStore.encode(c);
+      if (b) put(k, b);
     }
     return out;
   }
@@ -1999,6 +2014,10 @@ export class Sandbox implements MundoAPI {
         const s = atob(o[k]);
         const b = new Uint8Array(s.length);
         for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+        if (this.g.world.cub) {
+          this.g.world.cub.restore(p[0], p[1], p[2], b);
+          continue;
+        }
         this.blocks.loadChunk(p[0], p[1], p[2], b);
         // blocos vindos do save (vidro, pisos): a grama embaixo é refeita
         this.g.world.grassDirtyAt((p[0] + 0.5) * BLOCK_CHUNK, (p[2] + 0.5) * BLOCK_CHUNK, BLOCK_CHUNK * 0.5 + 1);
