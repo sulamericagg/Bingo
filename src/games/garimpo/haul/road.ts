@@ -5,6 +5,8 @@
  *  postos, paradas de descanso, cidades e o destino no fim. Pátio reto no começo.
  *  Consulta sem alocação: sample(s, out), project(x, z, guess) → s e deslocamento lateral.
  * ============================================================ */
+import { fbm2, vnoise2 } from '../../../3d/nature/noise';
+
 export const DS = 2;
 export const YARD = 140;
 export const HALF = 5.6; // meia-largura do asfalto (2 faixas + acostamento pintado)
@@ -26,6 +28,16 @@ export interface Bridge {
   s0: number;
   s1: number;
 }
+/** guarda-corpo de aço entre s0 e s1 (side: +1 esquerda / −1 direita) */
+export interface Rail {
+  s0: number;
+  s1: number;
+  side: 1 | -1;
+}
+/** distância do guarda-corpo ao eixo da pista */
+export const RAIL_LAT = 6.75;
+/** água do rio: tanto abaixo do tabuleiro */
+export const RIVER_Y = 6.4;
 
 function rng(seed: number): () => number {
   let s = seed >>> 0 || 1;
@@ -42,6 +54,7 @@ const ss = (a: number, b: number, x: number) => {
 };
 
 export class Road {
+  readonly half = HALF;
   readonly L: number;
   readonly n: number;
   readonly X: Float32Array;
@@ -51,6 +64,7 @@ export class Road {
   readonly K: Float32Array;
   readonly stops: Stop[] = [];
   readonly bridges: Bridge[] = [];
+  readonly rails: Rail[] = [];
   /** pontos para RAMPA DE ESCAPE (fim de descidas longas): s e lado livre (+1 esquerda / -1 direita) */
   readonly ramps: { s: number; side: 1 | -1; drop: number }[] = [];
   readonly seed: number;
@@ -136,6 +150,7 @@ export class Road {
         last = si;
       }
     }
+    this.guard();
   }
 
   private elev(s: number): number {
@@ -217,25 +232,107 @@ export class Road {
     }
     return -1;
   }
-  /** chão ao lado da pista (lat em m, + esquerda) */
+  /** chão onde as rodas pisam (lat em m, + esquerda): na ponte é o tabuleiro */
   ground(s: number, lat: number, y0: number): number {
     const ra = this.ramps.length ? this.rampAt(s, lat) : -1; // CONSERTOS
     if (ra >= 0) return y0 - 0.12 + ra; // CONSERTOS
+    if (Math.abs(lat) <= HALF + 0.4) return y0 - 0.02;
+    return this.terrain(s, lat, y0);
+  }
+  /** aterro que segura a rampa de escape: talude dos lados e no fim (nada de parede) */
+  private rampHill(s: number, lat: number): number {
+    for (const r of this.ramps) {
+      if (s < r.s || s > r.s + RAMP_LEN + 45) continue;
+      const l = lat * r.side;
+      if (l < HALF || l > HALF + 34) continue;
+      const h = RAMP_RISE * Math.pow(ss(r.s, r.s + RAMP_LEN, s), 1.2) * (1 - ss(r.s + RAMP_LEN, r.s + RAMP_LEN + 45, s));
+      return h * ss(HALF - 0.4, HALF + 1.4, l) * (1 - ss(HALF + RAMP_W, HALF + RAMP_W + 5 + h * 2.4, l));
+    }
+    return 0;
+  }
+  /** desvio do rio (em s) a `lat` m da pista: ele faz a curva e some atrás da mata */
+  riverBend(br: Bridge, lat: number): number {
     const a = Math.abs(lat);
-    if (a <= HALF + 0.4) return y0 - 0.02;
-    let g = y0 - 0.25;
-    const k = Math.min(1, (a - SHOULDER) / 26);
-    if (a > SHOULDER) {
-      const n = Math.sin(s * 0.013 + lat * 0.05 + this.ph[3]) * Math.sin(s * 0.007 - lat * 0.031) + 0.5 * Math.sin(s * 0.031 + lat * 0.09);
-      g += k * (n * 7 + (a - SHOULDER) * 0.08);
+    const k = ss(22, 135, a);
+    const g = Math.floor(br.s0) % 2 ? 1 : -1;
+    return (lat > 0 ? g : -g) * k * 46 + Math.sin(lat * 0.045 + br.s0) * 3.5 * ss(8, 40, a);
+  }
+  /** plano em volta do pátio e das paradas (1 = plano) */
+  flatAt(s: number, a: number): number {
+    let f = s < 60 ? (1 - ss(5, 60, s)) * (1 - ss(27, 55, a)) : 0;
+    for (const st of this.stops) {
+      const d = Math.abs(s - st.s);
+      if (d < 115) f = Math.max(f, (1 - ss(66, 115, d)) * (1 - ss(36, 64, a)));
+    }
+    return f;
+  }
+  /** relevo de verdade, sem o tabuleiro: contínuo em todo o corredor (a malha do chão usa este) */
+  terrain(s: number, lat: number, y0: number): number {
+    const a = Math.abs(lat);
+    // acostamento cai macio até a valeta e volta
+    let g = y0 + this.rampHill(s, lat) - 0.02 - 0.26 * ss(HALF + 0.2, SHOULDER + 1.2, a) - 0.42 * ss(7.4, 9.2, a) * (1 - ss(9.4, 12.6, a)) * (s > 10 ? 1 : 0);
+    if (a > 9) {
+      const [i, f] = this.at(s);
+      const h = this.H[i] + (this.H[i + 1] - this.H[i]) * f;
+      const x = this.X[i] + (this.X[i + 1] - this.X[i]) * f + Math.cos(h) * lat;
+      const z = this.Z[i] + (this.Z[i + 1] - this.Z[i]) * f - Math.sin(h) * lat;
+      g += this.relief(x, z, a) * (1 - this.flatAt(s, a));
     }
     for (const br of this.bridges) {
       const m = (br.s0 + br.s1) / 2;
+      if (Math.abs(s - m) > 170) continue;
       const w = (br.s1 - br.s0) / 2;
-      const d = Math.abs(s - m);
-      if (d < w + 40) g -= 7.5 * (1 - ss(w - 10, w + 40, d)) * (a > HALF ? 1 : 0.0);
+      const d = Math.abs(s - m - this.riverBend(br, lat));
+      if (d > w + 26) continue;
+      // fora do vão, o aterro da pista desce em talude; no vão o vale passa por baixo do tabuleiro
+      const gate = s > br.s0 + 0.5 && s < br.s1 - 0.5 ? 1 : ss(HALF + 0.8, HALF + 11, a);
+      const k = (1 - ss(9, w + 26, d)) * gate;
+      if (k <= 0) continue;
+      const yb = this.Y[Math.round((m + YARD) / DS)];
+      g += (yb - RIVER_Y - 1.9 + Math.sin(s * 0.21 + lat * 0.13) * 0.25 - g) * k;
     }
     return g;
+  }
+  /** morros em volta, por distância `a` da pista: talude, colinas e serra ao longe (coordenada do mundo) */
+  relief(x: number, z: number, a: number): number {
+    const sd = this.seed % 997;
+    let g = (vnoise2(x / 34, z / 34, sd) - 0.5) * 3.2 * ss(9, 30, a);
+    g += (vnoise2(x / 105, z / 105, sd + 1) - 0.42) * 11 * ss(9.5, 40, a);
+    if (a > 30) g += (fbm2(x / 300, z / 300, sd + 2, 3) - 0.34) * 62 * ss(30, 170, a);
+    if (a > 170) g += Math.max(0, fbm2(x / 820, z / 820, sd + 3, 3) - 0.36) * 330 * ss(170, 800, a);
+    return g;
+  }
+  /** guarda-corpo nas cabeceiras das pontes e do lado de fora das curvas com aterro */
+  private guard(): void {
+    const n = Math.floor(this.L / 8);
+    for (const side of [1, -1] as const) {
+      let a = -1;
+      const end = (b: number) => {
+        if (a >= 0 && b - a >= 32) this.rails.push({ s0: a, s1: b, side });
+        a = -1;
+      };
+      for (let i = 3; i < n; i++) {
+        const s = i * 8;
+        const br = this.bridges.some((q) => s > q.s0 - 52 && s < q.s1 + 52);
+        const deck = this.bridges.some((q) => s > q.s0 - 1 && s < q.s1 + 1);
+        const k = this.K[Math.round((s + YARD) / DS)];
+        const y0 = this.Y[Math.round((s + YARD) / DS)];
+        const fall = Math.abs(k) > 1 / 420 && k * side < 0 && this.terrain(s, side * 17, y0) < y0 - 0.9;
+        const no = this.stops.some((q) => Math.abs(q.s - s) < 105) || this.ramps.some((r) => r.side === side && s > r.s - 60 && s < r.s + RAMP_LEN + 15);
+        if ((br || fall) && !no && !deck) {
+          if (a < 0) a = s;
+        } else end(deck ? this.bridges.find((q) => s > q.s0 - 1 && s < q.s1 + 1)!.s0 - 0.5 : s);
+        if (deck) a = this.bridges.find((q) => s > q.s0 - 1 && s < q.s1 + 1)!.s1 + 0.5;
+      }
+      end(n * 8);
+    }
+    this.rails.sort((p, q) => p.s0 - q.s0);
+  }
+  /** até onde o caminhão vai para o lado (barreira da ponte, guarda-corpo): 0 = livre */
+  wall(s: number, lat: number): number {
+    if (this.bridges.some((b) => s > b.s0 - 1 && s < b.s1 + 1)) return HALF - 0.1;
+    for (const r of this.rails) if (r.side * lat > 0 && s > r.s0 && s < r.s1) return RAIL_LAT - 0.1;
+    return 0;
   }
   bridgeAt(s: number): Bridge | null {
     for (const b of this.bridges) if (s > b.s0 - 2 && s < b.s1 + 2) return b;

@@ -18,10 +18,13 @@
  *   servidor → os outros: {t:'join', id, name, skin} · {t:'leave', id}
  *   servidor → todos: {t:'host', id} quando o anfitrião sai e o mais antigo assume (o mundo continua).
  * Modo "auto" (?auto=1, grupo/party): cria se a sala não existe, senão entra.
+ * Dono (?auto=1&own=1): quem CRIOU a sala caiu e voltou → reassume sem derrubar ninguém (o servidor guarda quem
+ * criou; os outros recebem {t:'host'}). O 'welcome' traz `own` (id de quem criou) para quem entra no meio.
  * Sem texto livre (nomes vêm do servidor e passam por safeName).
  * Limites: 4 pessoas; mensagem ≤ 16 KB (anfitrião: a jangada inteira) / 4 KB (convidado); ~50 msg/s.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { helloOk } from './account-api';
 import { hub } from './friends';
 import { safeName } from './moderation';
 import { cleanName, HttpError, json, PLAYER_ID_RE, readJson } from './util';
@@ -76,24 +79,34 @@ export class RaftRoom extends DurableObject<Env> {
     const others = this.members().filter((m) => m.ws !== ws);
     let host = others.find((m) => m.a.host);
     if (auto) create = !host || host.a.id === id;
-    const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || 'Bloop', skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create, at: Date.now() };
-    if (create) {
+    const owner = host ? ((await this.ctx.storage.get<string>('own')) ?? host.a.id) : id;
+    const reclaim = !!host && host.a.id !== id && u.searchParams.get('own') === '1' && owner === id;
+    // dono que caiu e voltou antes de o servidor perceber: troca só a conexão dele
+    const swap = !!host && host.a.id === id && u.searchParams.get('own') === '1';
+    const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || 'Bloop', skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create || reclaim, at: Date.now() };
+    if (create && !swap) {
       if (host && host.a.id !== id) return fail('taken');
       // sala nova (ou o mesmo anfitrião reconectando): quem estava recomeça
       for (const m of others) this.close(m.ws, 'reset');
       host = undefined;
+      await this.ctx.storage.put('own', id);
     } else {
       if (!host) return fail('no_room');
       for (const m of others) if (m.a.id === id) this.close(m.ws, 'replaced');
       if (this.members().filter((m) => m.ws !== ws && m.a.id !== id).length >= RAFT_MAX) return fail('full');
+      if (reclaim) {
+        host.a.host = false;
+        host.ws.serializeAttachment(host.a);
+      }
     }
     ws.serializeAttachment(a);
     const peers = this.members()
       .filter((m) => m.ws !== ws)
       .map((m) => ({ id: m.a.id, name: m.a.name, skin: m.a.skin }));
-    ws.send(JSON.stringify({ t: 'welcome', host: create ? id : host!.a.id, you: id, peers }));
-    if (!create) {
+    ws.send(JSON.stringify({ t: 'welcome', host: a.host ? id : host!.a.id, own: owner, you: id, peers }));
+    if (!create || swap) {
       for (const m of this.members()) if (m.ws !== ws) this.send(m.ws, { t: 'join', id: a.id, name: a.name, skin: a.skin });
+      if (reclaim) for (const m of this.members()) if (m.ws !== ws) this.send(m.ws, { t: 'host', id });
       // quem navegou junto pode virar amigo depois (registro do servidor, não forjável)
       this.ctx.waitUntil(hub(this.env).met([host!.a.id, a.id]).catch(() => {}));
     }
@@ -196,6 +209,8 @@ export async function raftJoin(req: Request, env: Env, code: string, ns: RelayNs
   if (!RAFT_CODE_RE.test(code)) return json({ error: 'bad_code' }, 400);
   const url = new URL(req.url);
   url.searchParams.set('code', code);
+  // reassumir a sala é só para quem provou ser quem diz (conta) — server/account-api.ts
+  if (url.searchParams.get('own') === '1' && !(await helloOk(env, url.searchParams.get('vp') ?? '', url.searchParams.get('id') ?? ''))) url.searchParams.delete('own');
   return env.RAFT.get(env.RAFT.idFromName(relayRoomName(ns, code))).fetch(new Request(url.toString(), req));
 }
 

@@ -57,6 +57,8 @@
       { "name": "RAFT", "class_name": "RaftRoom" },
       // Navegador de servidores do Mundo (server/servers.ts): oficiais sempre no ar, de amigos e do Bloop Studio.
       { "name": "SERVERS", "class_name": "ServerDir" },
+      // Partida (docs/ONLINE.md): todo mundo pronto + 3-2-1 com um relógio só, votos, voltar com as mesmas coisas.
+      { "name": "MATCH", "class_name": "MatchRoom" },
       // Conta do jogador (docs/CONTA.md): aparelhos, recuperação e avisos + cofre de saves por conta.
       { "name": "ACCOUNTS", "class_name": "AccountHub" },
       { "name": "VAULT", "class_name": "SaveVault" }
@@ -77,7 +79,8 @@
     { "tag": "v10-cava", "new_sqlite_classes": ["CavaRoom"] },
     { "tag": "v12-raft", "new_sqlite_classes": ["RaftRoom"] },
     { "tag": "v13-servers", "new_sqlite_classes": ["ServerDir"] },
-    { "tag": "v14-conta", "new_sqlite_classes": ["AccountHub", "SaveVault"] }
+    { "tag": "v14-conta", "new_sqlite_classes": ["AccountHub", "SaveVault"] },
+    { "tag": "v15-match", "new_sqlite_classes": ["MatchRoom"] }
   ],
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }]
   // O segredo ADMIN_PASSWORD NÃO fica aqui: configure em

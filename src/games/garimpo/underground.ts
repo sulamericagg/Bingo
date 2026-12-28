@@ -13,7 +13,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { natureTexture } from '../../3d/nature';
-import { buildWorker, BW, C, type WorkerParts } from './models';
+import { buildWorker, BW, C, poseBarrowHeap, type WorkerParts } from './models';
 // PAPER: o mineiro é o Bloop 2D do jogador (como na superfície)
 import { mySpec, npcSpec, PaperChar, paperOn, type PaperSpec } from '../../3d/paper';
 import { paperBodyColor } from '../../3d/paper/paperAvatar';
@@ -735,8 +735,7 @@ export class Underground {
         w.shovel.visible = false;
       }
     }
-    w.heap.visible = this.cargo.vol > 0.01;
-    w.heap.scale.set(1, 0.4 + (this.cargo.vol / this.cargo.cap) * 0.8, 1);
+    poseBarrowHeap(w.heap, this.cargo.vol > 0.01 ? this.cargo.vol / this.cargo.cap : 0);
     // PAPER
     const pc = this.paper;
     if (pc && this.cam) {

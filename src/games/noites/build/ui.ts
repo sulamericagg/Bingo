@@ -10,6 +10,7 @@ import { bindButton, type BoundButton } from '../../../ui/touch';
 import { resName, type Res } from '../data';
 import { speak } from '../speak';
 import { bic } from './icons';
+import { itemIcon } from '../hud';
 import { GROUPS, PIECE, costText, type Cost, type PK } from './pieces';
 
 export type Tool = 'del' | 'fix' | 'up';
@@ -35,7 +36,7 @@ export interface CardInfo {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export function chips(c: Cost, have?: (r: Res) => number, mul = 1): string {
   return costText(c, mul)
-    .map(([r, n]) => `<span class="nb-chip ${have && have(r) < n ? 'no' : ''}">${bic(r, 16)}${n}</span>`)
+    .map(([r, n]) => `<span class="nb-chip ${have && have(r) < n ? 'no' : ''}">${itemIcon(r, 22)}${n}</span>`)
     .join('');
 }
 export const TOOL_ICON: Record<Tool, string> = { del: 'demolish', fix: 'repair', up: 'upgrade' };

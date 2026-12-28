@@ -11,6 +11,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { prepLabel } from '../hud';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { t } from '../../../i18n';
 import { save } from '../../../core/storage';
@@ -25,7 +26,7 @@ import { mySpec, PaperChar, paperOn, specOf } from '../../../3d/paper';
 import { bindButton, createJoystick, createLook, isSolo, type BoundButton, type Joystick, type LookDrag } from '../../../ui/touch';
 import { bigMoment, clearNotify, resetNotifyTop, setNotifyTop } from '../../../ui/notify';
 import { icon } from '../../../ui/icons';
-import { DISASTERS, mulberry, type DisasterId, type Scenario } from '../scenarios';
+import { DISASTERS, MAPS, mulberry, type DisasterId, type MapId, type Scenario } from '../scenarios';
 import { buildScenario, drawNext, entries, entryByKey, HAZARDS, loadPedia, markSeen, starsFor, type DzEntry, type Tune } from '../catalog';
 import { showRoulette, openPedia } from '../roulette';
 import { Extra3D, softSprite, flameSprite } from './extra3d';
@@ -132,6 +133,26 @@ export interface Ramp {
   h0: number;
   h1: number;
 }
+/** escada de mão: os degraus ficam FORA do beiral, com o vão livre até em cima */
+export interface Ladder {
+  /** pé da escada (plano dos degraus) */
+  x: number;
+  z: number;
+  /** para onde quem sobe fica (normal, unitária) */
+  nx: number;
+  nz: number;
+  /** meia-largura */
+  hw: number;
+  y0: number;
+  /** piso de chegada */
+  y1: number;
+}
+/** uma subida do mapa (escada, rampa, degraus): o robô de prova percorre todas (scripts/qa/subidas3d.mjs) */
+export interface Climb {
+  name: string;
+  /** pontos do caminho, do pé até a chegada (y do piso) */
+  path: { x: number; y: number; z: number }[];
+}
 export interface House {
   /** telhado (malha própria + caixas de colisão): o tornado arranca */
   roof: THREE.Mesh | null;
@@ -144,7 +165,7 @@ export interface House {
   h: number;
   /** interior (abrigo do tornado) */
   inner: Box;
-  ladder: Box;
+  ladder: Ladder;
   /** de que lado (x) fica a escada: -1 / 1 */
   side: number;
 }
@@ -190,6 +211,10 @@ export interface P3 {
   jhold: number;
   jumpHeld: boolean;
   climbing: boolean;
+  /** passando da escada para o piso de cima (s) e a direção */
+  mount?: number;
+  mdx?: number;
+  mdz?: number;
   alive: boolean;
   outT: number;
   sq: number;
@@ -273,6 +298,8 @@ const CSS = `
 .d3-phase{display:flex;align-items:center;gap:6px;background:linear-gradient(180deg,#ffb03a,#ff6a2e);border:2px solid #2a0b5c;border-radius:14px;padding:2px 12px;font-weight:700;font-size:15px;box-shadow:0 3px 0 #2a0b5c}
 .d3-phase.calm{background:linear-gradient(180deg,#5ac8ff,#3f7cff)}
 .d3-phase .ico{width:22px;height:22px}
+.d3-phase .pl:empty{display:none}
+.d3-phase .pl{white-space:nowrap}
 .d3-phase b{font-size:18px;min-width:1.6em;text-align:right}
 .d3-right{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .d3-chip[hidden]{display:none}
@@ -332,6 +359,8 @@ export class Disaster3D implements MiniGameHandle {
   level = new THREE.Group();
   statics: Box[] = [];
   ramps: Ramp[] = [];
+  ladders: Ladder[] = [];
+  climbs: Climb[] = [];
   houses: House[] = [];
   dyn: Dyn[] = [];
   dynBoxes: Box[] = [];
@@ -841,7 +870,7 @@ export class Disaster3D implements MiniGameHandle {
     this.hud.innerHTML = `
       <div class="d3-top">
         <button class="d3-btn home" aria-label="${t('dz.exit', 'Sair')}">${icon('home', { size: 26 })}</button>
-        <div class="d3-mid"><div class="d3-scn"></div><div class="d3-phase"><span class="pi"></span><b></b></div></div><div class="d3-sp"></div>
+        <div class="d3-mid"><div class="d3-scn"></div><div class="d3-phase"><span class="pi"></span><span class="pl"></span><b></b></div></div><div class="d3-sp"></div>
         <div class="d3-right"><div class="d3-chip">${icon('user', { size: 18 })}<span class="al"></span></div><div class="d3-chip hd" hidden>${icon('coin', { size: 16 })}<span></span></div></div>
       </div>
       <div class="d3-warn" aria-hidden="true"><span class="di"></span><b></b><span class="d3-dir"><span class="ar">${icon('arrow-up')}</span></span><span class="safe"></span></div>
@@ -1013,6 +1042,8 @@ export class Disaster3D implements MiniGameHandle {
     this.level.clear();
     this.statics = [];
     this.ramps = [];
+    this.ladders = [];
+    this.climbs = [];
     this.houses = [];
     this.openSpots = [];
     this.highSpots = [];
@@ -1143,6 +1174,30 @@ export class Disaster3D implements MiniGameHandle {
     return d;
   }
 
+  /** escada de mão com corrimão que passa do piso de chegada; `wallX` = parede em que ela se prende */
+  addLadder(x: number, z: number, nx: number, nz: number, y0: number, y1: number, wallX: number | null): Ladder {
+    const hw = 0.42;
+    const L: Ladder = { x, z, nx, nz, hw, y0, y1 };
+    const top = y1 + 0.95;
+    const len = top - y0;
+    const alongX = Math.abs(nz) > 0.5;
+    for (const s of [-1, 1]) {
+      const px = x + (alongX ? s * hw : 0);
+      const pz = z + (alongX ? 0 : s * hw);
+      this.batchBox(px, y0 + len / 2, pz, alongX ? 0.08 : 0.11, len, alongX ? 0.11 : 0.08, '#c98a4a');
+      // o corrimão dobra para dentro do piso
+      this.batchBox(px - nx * 0.24, top - 0.04, pz - nz * 0.24, alongX ? 0.08 : 0.56, 0.08, alongX ? 0.56 : 0.08, '#c98a4a');
+      this.batchBox(px - nx * 0.48, y1 + 0.46, pz - nz * 0.48, 0.08, 0.92, 0.08, '#c98a4a');
+      // presilhas na parede
+      if (wallX !== null) for (const k of [0.25, 0.75]) this.batchBox((x + wallX) / 2, y0 + (y1 - y0) * k, pz, Math.abs(wallX - x), 0.06, 0.06, '#7d7a80');
+    }
+    const n = Math.floor((y1 - y0 - 0.1) / 0.36);
+    for (let k = 0; k <= n; k++) this.batchBox(x, y0 + 0.28 + k * ((y1 - y0 - 0.3) / n), z, alongX ? hw * 2 : 0.07, 0.07, alongX ? 0.07 : hw * 2, '#8a5a2a');
+    this.ladders.push(L);
+    this.climbs.push({ name: `escada ${this.ladders.length}`, path: [{ x: x + nx * 1.6, y: y0, z: z + nz * 1.6 }, { x: x - nx * 1.1, y: y1, z: z - nz * 1.1 }] });
+    return L;
+  }
+
   build(): void {
     this.clearLevel();
     const sc = this.sc;
@@ -1169,12 +1224,8 @@ export class Disaster3D implements MiniGameHandle {
       const z0 = z - d / 2;
       const th = 0.24;
       this.prefab.addHouse({ x, z, w, d, h, side, wall: L.wall, roof: L.roof, facade: facadeTex(biome.facade) });
-      // escada de madeira do lado (fixa no chão: não quebra)
-      const lx = side < 0 ? x0 - 0.15 : x1 + 0.15;
-      this.batchBox(lx, (h + 0.4) / 2, z - 0.5, 0.2, h + 0.4, 0.1, '#c98a4a');
-      this.batchBox(lx, (h + 0.4) / 2, z + 0.5, 0.2, h + 0.4, 0.1, '#c98a4a');
-      for (let k = 0; k < Math.floor(h / 0.5); k++) this.batchBox(lx + side * 0.06, 0.4 + k * 0.5, z, 0.14, 0.09, 1.0, '#8a5a2a');
-      const ladder: Box = side < 0 ? { x0: x0 - 1.0, y0: -0.1, z0: z - 0.9, x1: x0 + 0.05, y1: h + 0.4, z1: z + 0.9 } : { x0: x1 - 0.05, y0: -0.1, z0: z - 0.9, x1: x1 + 1.0, y1: h + 0.4, z1: z + 0.9 };
+      // escada de madeira do lado (fixa no chão: não quebra), por fora do beiral
+      const ladder = this.addLadder((side < 0 ? x0 - 0.2 : x1 + 0.2) + side * 0.12, z, side, 0, 0, h + 0.3, side < 0 ? x0 : x1);
       const inner: Box = { x0: x0 + th, y0: 0, z0: z0 + th, x1: x1 - th, y1: h, z1: z + d / 2 - th };
       this.houses.push({ x, z, w, d, h, inner, ladder, side, roof: null, roofBoxes: [], ripped: false });
       this.highSpots.push({ x, z, y: h + 0.3, house: this.houses.length - 1 });
@@ -1198,9 +1249,25 @@ export class Disaster3D implements MiniGameHandle {
       rg.translate((ramp.x0 + ramp.x1) / 2, ramp.h0 / 2 - 0.1, hz);
       this.stoneBatch.push(rg);
     }
-    // plataforma de mão única por cima do morro (mirante de madeira)
-    this.solid(hx - 1.5, 4.0, hz + 5.2, hx + 1.5, 4.2, hz + 6.4, '#b8864f', true);
-    this.solid(hx - 0.2, 0, hz + 5.6, hx + 0.2, 4.0, hz + 6.0, '#8a5a2a', false, true);
+    this.climbs.push({ name: 'rampa do morro', path: [{ x: hx + 9, y: 0, z: hz }, { x: hx + 3.9, y: 0.9, z: hz }, { x: hx + 2.6, y: 1.8, z: hz }, { x: hx + 0.8, y: 2.7, z: hz }] });
+    this.climbs.push({ name: 'degraus do morro', path: [{ x: hx, y: 0, z: hz - 5.6 }, { x: hx, y: 0.9, z: hz - 3.9 }, { x: hx, y: 1.8, z: hz - 2.7 }, { x: hx, y: 2.7, z: hz - 0.8 }] });
+    // mirante de madeira ao lado do morro: quatro pés, piso, guarda-corpo e escada
+    {
+      const mx0 = hx - 1.7;
+      const mx1 = hx + 1.7;
+      const mz0 = hz + 5.2;
+      const mz1 = hz + 7.6;
+      this.solid(mx0, 4.0, mz0, mx1, 4.2, mz1, '#b8864f', true);
+      for (const px of [mx0 + 0.15, mx1 - 0.15]) for (const pz of [mz0 + 0.15, mz1 - 0.15]) this.solid(px - 0.11, 0, pz - 0.11, px + 0.11, 4.0, pz + 0.11, '#8a5a2a', false, true);
+      for (const y of [4.62, 5.05]) {
+        this.batchBox(hx, y, mz0 + 0.06, 3.4, 0.09, 0.09, '#a87442');
+        this.batchBox(mx0 + 0.06, y, (mz0 + mz1) / 2, 0.09, 0.09, 2.4, '#a87442');
+        this.batchBox(mx1 - 0.06, y, (mz0 + mz1) / 2, 0.09, 0.09, 2.4, '#a87442');
+      }
+      for (const [px, pz] of [[mx0, mz0], [mx1, mz0], [mx0, mz1], [mx1, mz1], [hx, mz0]]) this.batchBox(px + (px < hx ? 0.06 : px > hx ? -0.06 : 0), 4.65, pz + (pz === mz0 ? 0.06 : -0.06), 0.11, 0.95, 0.11, '#8a5a2a');
+      this.addLadder(hx, mz1 + 0.12, 0, 1, 0, 4.2, null);
+      this.highSpots.push({ x: hx, z: (mz0 + mz1) / 2, y: 4.2, house: -1 });
+    }
     // torres de blocos (desabam no terremoto/tornado)
     const nT = 2 + Math.min(3, m.towers);
     for (let i = 0; i < nT && i < plan.towers.length; i++) {
@@ -1329,6 +1396,16 @@ export class Disaster3D implements MiniGameHandle {
 
   /* ------------------------------ rodada ------------------------------ */
 
+  /** mapas do modo 3D (robôs de prova) */
+  mapIds(): MapId[] {
+    return MAPS.map((m) => m.id);
+  }
+  /** rodada com mapa, desastres e semente escolhidos (robôs, prints) */
+  forceRound(map: MapId, dis: DisasterId[], seed = 4242, difficulty = 2): void {
+    this.forced = { n: 0, seed, map: MAPS.find((m) => m.id === map) ?? MAPS[0], disasters: dis, mod: 'none', difficulty };
+    this.startRound();
+  }
+
   startRound(): void {
     let base: Scenario;
     const forcedNow = !!this.forced;
@@ -1422,6 +1499,8 @@ export class Disaster3D implements MiniGameHandle {
     this.phaseEl.classList.toggle('calm', p === 'intro' || p === 'prepare' || p === 'end');
     const d = this.sc.disasters[Math.min(this.dIndex, this.sc.disasters.length - 1)];
     (this.phaseEl.querySelector('.pi') as HTMLElement).innerHTML = p === 'end' ? icon('trophy', { size: 22 }) : p === 'intro' || p === 'prepare' ? icon('clock', { size: 22 }) : dzIcon(this.hzOf(d).icon, 22);
+    // o que fazer ANTES deste desastre fica escrito até ele começar (igual ao 2D)
+    (this.phaseEl.querySelector('.pl') as HTMLElement).textContent = p === 'intro' || p === 'prepare' || p === 'warn' ? prepLabel(d) : '';
     if (p === 'prepare') {
       this.hint(this.hzOf(d).tele());
       for (const pl of this.players) if (pl.bot) this.plan(pl, d);
@@ -2497,10 +2576,15 @@ export class Disaster3D implements MiniGameHandle {
     return false;
   }
 
-  onLadder(p: P3): House | null {
-    for (const h of this.houses) {
-      const b = h.ladder;
-      if (p.pos.x > b.x0 && p.pos.x < b.x1 && p.pos.z > b.z0 && p.pos.z < b.z1 && p.pos.y < b.y1 && p.pos.y > b.y0) return h;
+  onLadder(p: P3): Ladder | null {
+    for (const L of this.ladders) {
+      if (p.pos.y < L.y0 - 0.1 || p.pos.y > L.y1 + 0.02) continue;
+      const dx = p.pos.x - L.x;
+      const dz = p.pos.z - L.z;
+      const out = dx * L.nx + dz * L.nz;
+      if (out < -0.1 || out > PR + 0.6) continue;
+      if (Math.abs(dz * L.nx - dx * L.nz) > L.hw + 0.3) continue;
+      return L;
     }
     return null;
   }
@@ -2598,19 +2682,44 @@ export class Disaster3D implements MiniGameHandle {
         p.vel.z += (dz / (d || 1)) * k;
       }
     }
-    // escada
-    const lad = this.onLadder(p);
-    const wantUp = c.j || Math.hypot(mx, mz) > 0.3;
-    if (lad && !frozen && (p.climbing || (wantUp && !(pressed && p.onGround)))) {
-      p.climbing = true;
-      p.vel.y = wantUp ? CLIMB : 0;
-      if (p.pos.y > lad.h - 0.2) {
-        // topo: sobe no telhado
-        p.climbing = false;
-        p.vel.y = 4.5;
-        p.vel.x = -lad.side * 2.8;
+    // escada: empurrar contra ela (ou segurar o pulo) sobe, puxar desce; quem cai do piso em cima dela se segura
+    const lad = frozen || (p.mount ?? 0) > 0 ? null : this.onLadder(p);
+    if (lad) {
+      const into = -(mx * lad.nx + mz * lad.nz);
+      const ml = Math.hypot(mx, mz);
+      const away = into < -0.35 * ml && ml > 0.3;
+      if (!p.climbing) {
+        const falls = !p.onGround && p.vel.y <= 0 && p.pos.y > lad.y0 + 0.6;
+        if ((into > 0.2 && into > 0.35 * ml && !pressed) || falls || (c.j && !p.onGround)) p.climbing = true;
+      } else if (pressed && away) p.climbing = false;
+      else if (away && !c.j && p.pos.y <= lad.y0 + 0.05) p.climbing = false;
+      if (p.climbing) {
+        const up = c.j || (ml > 0.3 && !away);
+        p.vel.y = up ? CLIMB : away ? -CLIMB : 0;
+        // corpo preso na frente dos degraus, com a cabeça fora do beiral
+        const dx = p.pos.x - lad.x;
+        const dz = p.pos.z - lad.z;
+        const out = dx * lad.nx + dz * lad.nz;
+        const lat = dz * lad.nx - dx * lad.nz;
+        const vo = Math.max(-4, Math.min(4, (PR + 0.07 - out) * 14));
+        const vl = Math.max(-3, Math.min(3, -lat * 8));
+        p.vel.x = lad.nx * vo - lad.nz * vl;
+        p.vel.z = lad.nz * vo + lad.nx * vl;
+        if (up && p.pos.y > lad.y1 - 0.02) {
+          // topo: passa para o piso
+          p.climbing = false;
+          p.mount = 0.34;
+          p.mdx = -lad.nx;
+          p.mdz = -lad.nz;
+          p.vel.y = 2.2;
+        }
       }
-    } else if (p.climbing) p.climbing = false;
+    } else p.climbing = false;
+    if (p.mount && p.mount > 0) {
+      p.mount -= dt;
+      p.vel.x = p.mdx! * 3.6;
+      p.vel.z = p.mdz! * 3.6;
+    }
     if (p.swim && pressed && depth < 1.1) {
       // pulo para fora d'água
       p.vel.y = JUMP_V * 0.85;
@@ -2935,20 +3044,21 @@ export class Disaster3D implements MiniGameHandle {
     if (b.high && b.house >= 0) {
       const h = this.houses[b.house];
       if (p.pos.y < h.h - 0.1) {
-        tx = (h.ladder.x0 + h.ladder.x1) / 2;
-        tz = h.z;
+        const L = h.ladder;
+        tx = L.x + L.nx * 0.3;
+        tz = L.z + L.nz * 0.3;
         if (this.onLadder(p)) c.j = true;
         else {
           // a escada fica na lateral: quem está dentro sai pela porta; quem está na frente/atrás contorna pela quina
           const hw = h.w / 2;
           const hd = h.d / 2;
           const inside = Math.abs(p.pos.x - h.x) < hw && Math.abs(p.pos.z - h.z) < hd;
-          const sideOk = (p.pos.x - h.x) * h.side > hw + 0.2;
+          const sideOk = (p.pos.x - h.x) * h.side > hw + 0.45;
           if (inside) {
             tx = h.x;
             tz = h.z - hd - 1.4;
           } else if (!sideOk) {
-            tx = h.x + h.side * (hw + 0.8);
+            tx = h.x + h.side * (hw + 1.2);
             tz = p.pos.z < h.z ? h.z - hd - 0.9 : h.z + hd + 0.9;
           }
         }

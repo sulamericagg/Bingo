@@ -1,0 +1,49 @@
+/* MONTAR MÁQUINAS — tela de montar (prefixo mt-). Botões e cores: src/ui/hud3d. Guia: docs/MONTAR.md */
+.mt-root{--s:clamp(.9,var(--tc-scale,1),1.25);--card:68px;--side:52px;position:absolute;inset:0;z-index:22;overflow:hidden;color:var(--h3-ink,#fff8ea);font-family:var(--font,'Fredoka',system-ui,sans-serif);user-select:none;-webkit-user-select:none;touch-action:none;
+  --l:var(--edge-l,12px);--r:var(--edge-r,12px);--t:var(--edge-t,8px);--b:max(var(--edge-b,10px),calc(var(--safe-bot,env(safe-area-inset-bottom,0px)) + 6px))}
+.mt-stage{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+.mt-root [hidden]{display:none!important}
+/* em cima: sair | o que falta e a conta | pronto */
+.mt-close{position:absolute!important;left:var(--l);top:var(--t)}
+.mt-ok{position:absolute!important;right:var(--r);top:var(--t);--z:72px!important}
+.mt-top{position:absolute;left:50%;top:var(--t);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;max-width:calc(100% - var(--l) - var(--r) - 160px)}
+.mt-need{display:flex;gap:6px;align-items:center;padding:3px 10px 3px 5px;border-radius:22px;background:linear-gradient(rgba(74,54,38,.92),rgba(32,21,13,.92));box-shadow:inset 0 2px 1px rgba(255,255,255,.22),0 0 0 2.5px #16100b,0 4px 8px rgba(0,0,0,.3)}
+.mt-need i{position:relative;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 2.5px rgba(255,120,90,.9)}
+.mt-need i canvas{width:32px;height:32px;opacity:.45;filter:grayscale(.7)}
+.mt-need i.ok{box-shadow:inset 0 0 0 2.5px #5fd84a}
+.mt-need i.ok canvas{opacity:1;filter:none}
+.mt-need i.ok::after{content:'';position:absolute;right:-1px;bottom:1px;width:9px;height:5px;border:solid #5fd84a;border-width:0 0 4px 4px;transform:rotate(-45deg);filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}
+.mt-need .h3-ic{width:28px;height:28px}
+.mt-need b{font:800 16px/1 var(--font,inherit);display:flex;align-items:center;gap:2px}
+.mt-bill{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.mt-bill span{display:flex;align-items:center;gap:1px;height:24px;padding:0 7px 0 2px;border-radius:12px;background:rgba(28,18,11,.82);font:800 14px/1 var(--font,inherit)}
+.mt-bill span.no{background:#c62f22;box-shadow:0 0 0 2px #ffb0a0}
+.mt-bill svg{width:20px;height:20px}
+/* esquerda: gavetas · direita: ferramentas · embaixo: peças */
+.mt-cats{position:absolute;left:var(--l);bottom:var(--b);top:calc(var(--t) + 68px*var(--s));width:var(--side);display:flex;flex-direction:column;justify-content:flex-end;gap:4px}
+.mt-cat{flex:0 1 48px;min-height:28px!important;min-width:0!important;width:var(--side);padding:0;border:0;border-radius:13px;display:flex;align-items:center;justify-content:center;background:linear-gradient(#5a4433,#2f2116);box-shadow:inset 0 2px 1px rgba(255,255,255,.2),0 0 0 2px #16100b;cursor:pointer}
+.mt-cat canvas,.mt-cat .h3-ic{width:min(42px,100%);height:100%;object-fit:contain;max-height:42px}
+.mt-cat.on{background:linear-gradient(#ffe08a,#e8981c);box-shadow:inset 0 2px 1px rgba(255,255,255,.6),0 0 0 2px #16100b,0 0 0 4px rgba(255,210,58,.55)}
+.mt-cat.hot{animation:mtHot .8s ease-in-out infinite alternate}
+@keyframes mtHot{to{box-shadow:0 0 0 2px #16100b,0 0 0 6px #ffd23a,0 0 16px #ffd23a}}
+.mt-tools{position:absolute;right:var(--r);bottom:calc(var(--b) + var(--card) + 16px);display:flex;flex-direction:column-reverse;flex-wrap:wrap-reverse;gap:9px;max-height:calc(100% - var(--t) - var(--b) - var(--card) - 78px*var(--s) - 26px);align-content:flex-start}
+.mt-tray{position:absolute;left:calc(var(--l) + var(--side) + 8px);right:var(--r);bottom:var(--b);height:calc(var(--card) + 6px);display:flex;gap:7px;align-items:center;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;touch-action:none;scrollbar-width:none;padding:0 5px;border-radius:18px;background:linear-gradient(rgba(70,50,34,.86),rgba(28,18,11,.86));box-shadow:inset 0 2px 1px rgba(255,255,255,.16),0 0 0 2.5px #16100b;box-sizing:border-box}
+.mt-tray::-webkit-scrollbar{display:none}
+.mt-card{position:relative;flex:none;width:var(--card);height:calc(var(--card) - 6px);min-width:0!important;min-height:0!important;padding:0;border:0;border-radius:14px;background:radial-gradient(circle at 40% 25%,#fff9ea,#e2cfa8);box-shadow:inset 0 -4px 0 rgba(120,80,30,.35),0 0 0 2px #16100b;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none}
+.mt-card canvas{width:92%;height:92%;object-fit:contain;pointer-events:none}
+.mt-card.wide{width:calc(var(--card)*1.35)}
+.mt-card.on{box-shadow:inset 0 -4px 0 rgba(160,80,0,.35),0 0 0 2px #16100b,0 0 0 5px #ffb02e;transform:translateY(-3px)}
+.mt-card.lock canvas{opacity:.35;filter:grayscale(1)}
+.mt-card .lk{position:absolute;right:2px;bottom:2px;width:24px;height:24px}
+.mt-card.poor::after{content:'';position:absolute;right:4px;top:4px;width:11px;height:11px;border-radius:50%;background:#e23c2c;box-shadow:0 0 0 2px #fff}
+.mt-card .del{position:absolute;right:-3px;top:-3px;width:22px;height:22px;border-radius:50%;background:#c62f22;box-shadow:0 0 0 2px #16100b;padding:3px;box-sizing:border-box}
+.mt-mode{flex:none;display:flex;gap:4px;padding:3px;border-radius:16px;background:rgba(0,0,0,.35)}
+.mt-mode button{width:46px;height:50px;min-width:0!important;min-height:0!important;border:0;border-radius:12px;padding:5px;background:none;opacity:.6;cursor:pointer}
+.mt-mode button.on{background:#ffcf5a;opacity:1;box-shadow:0 0 0 2px #16100b}
+.mt-sw{flex:none;width:44px;height:44px;min-width:0!important;min-height:0!important;border:0;border-radius:50%;box-shadow:inset 0 3px 3px rgba(255,255,255,.45),inset 0 -5px 6px rgba(0,0,0,.3),0 0 0 2.5px #16100b;cursor:pointer}
+.mt-sw.on{box-shadow:inset 0 3px 3px rgba(255,255,255,.45),0 0 0 2.5px #16100b,0 0 0 6px #ffcf2e}
+.mt-name{position:absolute;left:50%;bottom:calc(var(--b) + var(--card) + 16px);transform:translateX(-50%);height:32px;padding:0 14px;border-radius:16px;background:rgba(28,18,11,.86);box-shadow:0 0 0 2px #16100b;font:800 15px/32px var(--font,inherit);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+.mt-name.on{opacity:1}
+.mt-name.bad{background:#c62f22}
+@media (max-height:430px){.mt-root{--card:62px;--side:48px}.mt-cat{border-radius:11px}}
+@media (min-width:900px) and (min-height:600px){.mt-root{--card:88px;--side:64px}.mt-cat{flex-basis:62px}.mt-cat canvas,.mt-cat .h3-ic{max-height:54px;width:54px}.mt-need i{width:44px;height:44px}.mt-need i canvas{width:40px;height:40px}}

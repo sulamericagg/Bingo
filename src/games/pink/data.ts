@@ -2,53 +2,39 @@
  *  BLOOP PINK — dados de jogo: móveis, reforma, equipe, níveis, metas.
  * ============================================================ */
 import { t } from '../../i18n';
-import type { Shape } from './catalog';
+import { FORMS, type Shape } from './forms';
 
 /* ------------------------------ produtos: tamanho no mundo ------------------------------ */
 /** largura, altura, profundidade (m) — um pouco maiores que o real para ler na prateleira */
-export const SHAPE_DIM: Record<Shape, [number, number, number]> = {
-  splash: [0.075, 0.22, 0.05],
-  perfume: [0.09, 0.14, 0.06],
-  lipstick: [0.036, 0.11, 0.036],
-  gloss: [0.032, 0.12, 0.032],
-  compact: [0.1, 0.032, 0.1],
-  mascara: [0.03, 0.15, 0.03],
-  polish: [0.046, 0.085, 0.046],
-  tube: [0.06, 0.17, 0.04],
-  dropper: [0.05, 0.13, 0.05],
-  jar: [0.09, 0.07, 0.09],
-  pump: [0.08, 0.24, 0.06],
-  tub: [0.14, 0.18, 0.14],
-  pills: [0.06, 0.11, 0.06],
-  pouch: [0.18, 0.12, 0.08],
-  brush: [0.04, 0.18, 0.04],
-  giftbox: [0.22, 0.12, 0.16],
-  fruit: [0.085, 0.08, 0.085],
-  veg: [0.06, 0.2, 0.06],
-  tray: [0.2, 0.05, 0.15],
-  carton: [0.08, 0.2, 0.08],
-  bottle: [0.085, 0.29, 0.085],
-  sack: [0.17, 0.25, 0.08],
-  can: [0.07, 0.11, 0.07],
-  loaf: [0.22, 0.11, 0.12],
-};
+export const SHAPE_DIM = Object.fromEntries(Object.entries(FORMS).map(([k, f]) => [k, f.dim])) as Record<Shape, [number, number, number]>;
 export const SLOT_W = 0.3;
 export const SLOT_D = 0.36;
-/** quantos itens cabem numa vaga (frentes × fundo) */
+/** quantos itens cabem numa vaga (frentes × fundo × camadas) */
 export function slotCap(s: Shape): { nx: number; nz: number; ny: number } {
-  const [w, hh, d] = SHAPE_DIM[s];
-  const nx = Math.max(1, Math.floor(SLOT_W / (w + 0.012)));
-  const nz = Math.max(1, Math.floor(SLOT_D / (d + 0.012)));
+  const [w, , d] = SHAPE_DIM[s];
+  const nx = Math.max(1, Math.floor((SLOT_W + 0.004) / (w + 0.01)));
+  const nz = Math.max(1, Math.floor((SLOT_D + 0.01) / (d + 0.012)));
   // embalagens baixas empilham
-  const ny = hh < 0.05 ? 3 : hh < 0.13 && s === 'giftbox' ? 1 : 1;
-  const tot = nx * nz * ny;
-  if (tot > 12) {
-    const nz2 = Math.max(1, Math.floor(12 / (nx * ny)));
-    return { nx, nz: nz2, ny };
-  }
+  const ny = FORMS[s].stack ?? (FORMS[s].loose && nx * nz < 6 ? 2 : 1);
+  if (nx * nz * ny > 12) return { nx, nz: Math.max(1, Math.floor(12 / (nx * ny))), ny };
   return { nx, nz, ny };
 }
-export const capOf = (s: Shape) => {
+/** pilha solta no caixote da feira e no cesto da padaria (monte cheio) */
+export function pileCap(s: Shape): { nx: number; nz: number; ny: number } {
+  const [w, h, d] = SHAPE_DIM[s];
+  const nx = Math.max(1, Math.floor(0.385 / (w * 0.98)));
+  const nz = Math.max(1, Math.floor(0.33 / (d * 0.98)));
+  const ny = nx * nz === 1 ? 1 : h > 0.13 ? 1 : nx * nz >= 9 ? 2 : nx * nz >= 4 ? 3 : 4;
+  return { nx, nz, ny };
+}
+/** móveis em que hortifruti e pães ficam em monte */
+export const PILE = new Set<string>(['crate', 'bakery']);
+/** quanto cabe numa vaga; em móvel de monte (caixote, cesto) o que é solto cabe mais */
+export const capOf = (s: Shape, k?: FurnKind): number => {
+  if (k && PILE.has(k) && FORMS[s].loose) {
+    const c = pileCap(s);
+    return Math.min(24, c.nx * c.nz * c.ny);
+  }
   const c = slotCap(s);
   return c.nx * c.nz * c.ny;
 };
@@ -75,6 +61,8 @@ export type FurnKind =
   | 'balloons'
   | 'lamp'
   | 'crate'
+  | 'bakery'
+  | 'carts'
   | 'fridge'
   | 'freezer'
   | 'butcher'
@@ -116,7 +104,7 @@ export const FURN: Record<FurnKind, FurnDef> = {
   checkout: { kind: 'checkout', get name() { return t('pink.f.checkout', 'Caixa'); }, price: 300, lvl: 1, w: 1.6, d: 0.7, h: 1.0, beauty: 1, group: 'checkout', icon: 'register' },
   checkout2: { kind: 'checkout2', get name() { return t('pink.f.checkout2', 'Caixa com leitor'); }, price: 1400, lvl: 9, w: 1.6, d: 0.7, h: 1.0, beauty: 3, group: 'checkout', icon: 'scanner' },
   selfcheck: { kind: 'selfcheck', get name() { return t('pink.f.selfcheck', 'Autoatendimento'); }, price: 4200, lvl: 20, w: 0.8, d: 0.7, h: 1.5, beauty: 3, group: 'checkout', icon: 'kiosk' },
-  testPerfume: { kind: 'testPerfume', get name() { return t('pink.f.testPerfume', 'Provador de perfume'); }, price: 380, lvl: 3, w: 0.9, d: 0.6, h: 1.25, beauty: 5, group: 'tester', icon: 'perfume' },
+  testPerfume: { kind: 'testPerfume', get name() { return t('pink.f.testPerfume', 'Provador de perfume'); }, price: 380, lvl: 3, w: 1.24, d: 0.78, h: 1.8, beauty: 5, group: 'tester', icon: 'perfume' },
   testMakeup: { kind: 'testMakeup', get name() { return t('pink.f.testMakeup', 'Espelho de maquiagem'); }, price: 520, lvl: 5, w: 1.0, d: 0.6, h: 1.9, beauty: 6, group: 'tester', icon: 'mirror' },
   testNails: { kind: 'testNails', get name() { return t('pink.f.testNails', 'Mesa de unhas'); }, price: 460, lvl: 7, w: 1.1, d: 0.7, h: 0.9, beauty: 5, group: 'tester', icon: 'nails' },
   plant: { kind: 'plant', get name() { return t('pink.f.plant', 'Planta'); }, price: 60, lvl: 1, w: 0.5, d: 0.5, h: 1.3, beauty: 3, group: 'decor', icon: 'plant' },
@@ -128,6 +116,8 @@ export const FURN: Record<FurnKind, FurnDef> = {
   balloons: { kind: 'balloons', get name() { return t('pink.f.balloons', 'Arco de balões'); }, price: 300, lvl: 12, w: 1.6, d: 0.5, h: 2.3, beauty: 8, group: 'decor', icon: 'balloon' },
   lamp: { kind: 'lamp', get name() { return t('pink.f.lamp', 'Luminária de chão'); }, price: 180, lvl: 8, w: 0.45, d: 0.45, h: 1.7, beauty: 5, group: 'decor', icon: 'lamp' },
   crate: { kind: 'crate', get name() { return t('pink.f.crate', 'Banca de hortifruti'); }, price: 200, lvl: 1, w: 1.4, d: 0.9, h: 1.0, beauty: 3, group: 'shelf', icon: 'apple' },
+  bakery: { kind: 'bakery', get name() { return t('pink.f.bakery', 'Cestos da padaria'); }, price: 420, lvl: 4, w: 1.4, d: 0.8, h: 1.7, beauty: 5, group: 'shelf', icon: 'bread' },
+  carts: { kind: 'carts', get name() { return t('pink.f.carts', 'Carrinhos e cestinhas'); }, price: 160, lvl: 1, w: 1.5, d: 0.7, h: 1.1, beauty: 3, group: 'decor', icon: 'cart' },
   fridge: { kind: 'fridge', get name() { return t('pink.f.fridge', 'Geladeira de porta de vidro'); }, price: 900, lvl: 2, w: 1.2, d: 0.7, h: 2.0, beauty: 3, group: 'shelf', icon: 'fridge', cold: 1 },
   freezer: { kind: 'freezer', get name() { return t('pink.f.freezer', 'Freezer horizontal'); }, price: 1100, lvl: 5, w: 1.6, d: 0.8, h: 0.9, beauty: 2, group: 'shelf', icon: 'fridge', cold: 2 },
   butcher: { kind: 'butcher', get name() { return t('pink.f.butcher', 'Balcão do açougue'); }, price: 1600, lvl: 5, w: 1.8, d: 0.9, h: 1.25, beauty: 5, group: 'shelf', icon: 'meat', cold: 2 },
@@ -139,7 +129,7 @@ export const FURN: Record<FurnKind, FurnDef> = {
   bin: { kind: 'bin', get name() { return t('pink.f.bin', 'Lixeira de caixas'); }, price: 0, lvl: 99, w: 0.7, d: 0.7, h: 1.0, beauty: 0, group: 'decor', icon: 'bin' },
 };
 /** móveis do Mercadinho */
-export const GROCERY_FURN: FurnKind[] = ['shelf', 'gondola', 'crate', 'fridge', 'freezer', 'butcher', 'table', 'checkout', 'checkout2', 'selfcheck', 'desk', 'rack', 'safe', 'plant', 'art', 'rug', 'flowers', 'lamp'];
+export const GROCERY_FURN: FurnKind[] = ['shelf', 'gondola', 'crate', 'bakery', 'fridge', 'freezer', 'butcher', 'table', 'checkout', 'checkout2', 'selfcheck', 'desk', 'rack', 'safe', 'carts', 'plant', 'art', 'rug', 'flowers', 'lamp'];
 export const SHOP_FURN: FurnKind[] = ['shelf', 'table', 'gondola', 'shelfLux', 'tableRound', 'checkout', 'checkout2', 'selfcheck', 'testPerfume', 'testMakeup', 'testNails', 'desk', 'rack', 'safe', 'plant', 'pouf', 'sofa', 'art', 'rug', 'flowers', 'mirror', 'lamp', 'neon', 'balloons'];
 
 /** vagas de produto de cada móvel (no espaço local do móvel, frente = +z) */
@@ -159,13 +149,16 @@ export function slotSpecs(kind: FurnKind): SlotSpec[] {
     for (const y of [0.14, 0.52, 0.9]) for (const f of [1, -1] as const) for (let i = 0; i < 4; i++) out.push({ x: -0.45 + i * 0.3, y: y + 0.025, z: f * 0.22, face: f });
   } else if (kind === 'crate') {
     // caixotes inclinados: 2 fileiras × 3
-    for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) out.push({ x: -0.44 + i * 0.44, y: 0.62 + r * 0.26, z: 0.2 - r * 0.32, face: 1 });
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) out.push({ x: -0.455 + i * 0.455, y: 0.5 + r * 0.3, z: 0.235 - r * 0.4, face: 1 });
+  } else if (kind === 'bakery') {
+    // cestos de vime inclinados: 3 andares × 3
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) out.push({ x: -0.44 + i * 0.44, y: 0.5 + r * 0.4, z: 0.16 - r * 0.15, face: 1 });
   } else if (kind === 'fridge') {
     for (const y of [0.2, 0.62, 1.04, 1.46]) for (let i = 0; i < 3; i++) out.push({ x: -0.36 + i * 0.36, y: y + 0.02, z: 0.02, face: 1 });
   } else if (kind === 'freezer') {
     for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) out.push({ x: -0.54 + i * 0.36, y: 0.57, z: 0.17 - r * 0.34, face: 1 });
   } else if (kind === 'butcher') {
-    for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) out.push({ x: -0.6 + i * 0.4, y: 0.82 + r * 0.06, z: 0.16 - r * 0.26, face: 1 });
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) out.push({ x: -0.6 + i * 0.4, y: 0.82 + r * 0.056, z: 0.18 - r * 0.29, face: 1 });
   } else if (kind === 'table') {
     for (const f of [1, -1] as const) for (let i = 0; i < 4; i++) out.push({ x: -0.48 + i * 0.32, y: 0.82, z: f * 0.18, face: f });
   } else if (kind === 'tableRound') {
@@ -185,7 +178,7 @@ export function slotSpecs(kind: FurnKind): SlotSpec[] {
 export const PAINTS: { id: string; c: string; name: string }[] = [
   { id: 'blush', c: '#f8d7e3', get name() { return t('pink.paint.blush', 'Rosa bebê'); } },
   { id: 'rose', c: '#f2a7c3', get name() { return t('pink.paint.rose', 'Rosa'); } },
-  { id: 'cream', c: '#f7efe4', get name() { return t('pink.paint.cream', 'Creme'); } },
+  { id: 'cream', c: '#fbe8ca', get name() { return t('pink.paint.cream', 'Creme'); } },
   { id: 'lilac', c: '#ddd0f2', get name() { return t('pink.paint.lilac', 'Lilás'); } },
   { id: 'mint', c: '#d3efe4', get name() { return t('pink.paint.mint', 'Menta'); } },
   { id: 'peach', c: '#fbd9c4', get name() { return t('pink.paint.peach', 'Pêssego'); } },
@@ -227,7 +220,7 @@ export type StaffKind = 'cleaner' | 'cashier' | 'stocker' | 'guard' | 'finance' 
 export const STAFF: Record<StaffKind, { kind: StaffKind; name: string; lvl: number; hire: number; wage: number; color: string; robot?: boolean; icon: string; help?: string }> = {
   cleaner: { kind: 'cleaner', get name() { return t('pink.st.cleaner', 'Faxineira'); }, lvl: 2, hire: 150, wage: 40, color: '#7fd1c7', icon: 'mop' },
   cashier: { kind: 'cashier', get name() { return t('pink.st.cashier', 'Caixa'); }, lvl: 3, hire: 200, wage: 60, color: '#ff8cc0', icon: 'register' },
-  guard: { kind: 'guard', get name() { return t('pink.st.guard', 'Segurança'); }, get help() { return t('pink.st.guardH', 'Barra ladrões e assustam assaltantes (às vezes se distrai)'); }, lvl: 3, hire: 260, wage: 70, color: '#2c3e6a', icon: 'guard' },
+  guard: { kind: 'guard', get name() { return t('pink.st.guard', 'Segurança'); }, get help() { return t('pink.st.guardH', 'Barra ladrões e assusta assaltantes (às vezes se distrai)'); }, lvl: 3, hire: 260, wage: 70, color: '#2c3e6a', icon: 'guard' },
   finance: { kind: 'finance', get name() { return t('pink.st.finance', 'Financeiro'); }, get help() { return t('pink.st.financeH', 'Fica no escritório e dá alertas e dicas'); }, lvl: 6, hire: 420, wage: 110, color: '#7fd1a0', icon: 'office' },
   stockMgr: { kind: 'stockMgr', get name() { return t('pink.st.stockMgr', 'Gestor de estoque'); }, get help() { return t('pink.st.stockMgrH', 'Pede o que está acabando e leva caixas para os fundos'); }, lvl: 9, hire: 520, wage: 120, color: '#ffb27a', icon: 'pallet' },
   stocker: { kind: 'stocker', get name() { return t('pink.st.stocker', 'Repositora'); }, lvl: 7, hire: 260, wage: 70, color: '#b48cff', icon: 'box' },

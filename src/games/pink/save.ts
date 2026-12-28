@@ -4,7 +4,8 @@
 import type { FurnKind, Goal, StaffKind } from './data';
 import { RENOV0, type Renov } from './store3d';
 import { migrateGrow } from './grow';
-import { startFloat, type Drawer } from './money';
+import { rico } from '../../core/teste';
+import { fixDrawer, startFloat, type Drawer } from './money';
 import { HOME0, type HomeSave } from './home';
 import { REV0, type RevState } from './reviews';
 
@@ -49,6 +50,8 @@ export interface ShopSave {
   tab: number;
   orders: { p: string; n: number }[];
   auto: boolean;
+  /** paredes lavadas à mão antes da reforma (máscara compactada, ver pele.ts) */
+  sk?: string;
   tut: number;
   bestCombo: number;
   totalCust: number;
@@ -88,6 +91,8 @@ export interface FactorySave {
   fhits?: number;
   /** estoque das estantes (produto → unidades) */
   fst?: Record<string, number>;
+  /** encardido das paredes (máscara compactada) */
+  sk?: string;
 }
 interface Slot<T> {
   data: T | null;
@@ -146,7 +151,7 @@ export function getShop(i: number, m: 'shop' | 'grocery' = 'shop'): ShopSave | n
     migrateGrow(r);
     d.renov = { ...RENOV0, ...r };
     d.coupons ??= 0;
-    d.till ??= startFloat();
+    d.till = fixDrawer(d.till ?? startFloat());
     d.sec ??= 0;
     d.bags ??= [];
     d.home = { ...HOME0, ...(d.home ?? {}) };
@@ -156,6 +161,7 @@ export function getShop(i: number, m: 'shop' | 'grocery' = 'shop'): ShopSave | n
       d.pw ??= { nb: false, gen: false };
     }
     d.nextId ??= 1000;
+    d.money = rico(d.money);
   }
   return d;
 }
@@ -172,6 +178,7 @@ export function getFactory(i: number): FactorySave | null {
     d.fbuy ??= d.fsz;
     d.fhits ??= 0;
     d.fst ??= {};
+    d.money = rico(d.money);
   }
   return d;
 }
@@ -189,7 +196,7 @@ export function dropSlot(m: Mode, i: number): void {
 export function newShop(): ShopSave {
   return {
     v: 1,
-    money: 1800,
+    money: rico(1800),
     xp: 0,
     lvl: 1,
     day: 1,
@@ -227,8 +234,9 @@ export function newShop(): ShopSave {
   };
 }
 export function newGrocery(): ShopSave {
-  return { ...newShop(), kind: 'grocery', pw: { nb: false, gen: false } };
+  const s = newShop();
+  return { ...s, kind: 'grocery', pw: { nb: false, gen: false }, renov: { ...s.renov, paint: 'cream' } };
 }
 export function newFactory(): FactorySave {
-  return { v: 1, money: 600, xp: 0, lvl: 1, day: 1, truck: 0, ups: [], shipped: 0, dirt: [], tut: 0, created: Date.now(), fsz: 0, fbuy: 0, fhits: 0, fst: {} };
+  return { v: 1, money: rico(600), xp: 0, lvl: 1, day: 1, truck: 0, ups: [], shipped: 0, dirt: [], tut: 0, created: Date.now(), fsz: 0, fbuy: 0, fhits: 0, fst: {} };
 }

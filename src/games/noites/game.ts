@@ -27,9 +27,14 @@ import { Hud, esc, itemIcon, itemName, whyText } from './hud';
 import { ic } from './icons';
 import { setVoice, speak, stopSpeak, voiceOn } from './speak';
 import { Garage } from './garage';
-import { stats, vName, type VDesign } from './vehicles';
+import { toWire } from '../../3d/builder';
+import { rawGameMap, setGameMap } from '../../ui/input/gamemap';
+import { Motor } from '../../audio';
+import { DriveHud } from './drivehud';
+import { FUEL_ITEM, info, vName, vPoint, vYaw } from './vehicles';
+import { paintThumbs } from '../../ui/itemthumb';
 import { NightsNet, apply, encode, guestLoot, newSnapState, roomCode, type GuestMsg, type Peer, type SnapState } from './net';
-import { bestAxe, countOf, heldKind, isRes } from './items';
+import { bestAxe, countOf, fitSlots, heldKind, isRes, packSlots, unpackSlots } from './items';
 import { BuildController } from './build/controller'; // BUILD
 import { CamView } from '../../3d/camview';
 import { PIECE, PIECES } from './build/pieces'; // BUILD
@@ -37,6 +42,10 @@ import { ajudantesControl, ajudantesCount } from '../../ui/ajudantes';
 import { closePuzzle, runPuzzle } from './puzzle';
 import { consumePartySeat, partyRoomFor, partySeat } from '../../party/contract';
 import { joinStr, reportPlaying, stopPlaying } from '../../party/join';
+import { makeRetry, type Retry } from '../../party/backoff';
+import { linkState } from '../../party/hud';
+import { closeMatch, matchOf, openMatch, whenMatch } from '../../party/match';
+import { rejoinState, REJOIN_MS, type Rejoin } from '../../party/rejoin';
 import { introGate, introWanted } from '../../3d/cine/gate';
 import { openStartMenu, type SmPage } from '../../ui/startmenu';
 
@@ -115,6 +124,7 @@ const SNAP_HZ = 12;
 const _o = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _h = new THREE.Vector3();
+const FBOX = new THREE.Vector3();
 
 export async function launch(root: HTMLElement, exit: () => void): Promise<MiniGameHandle> {
   const g = new NoitesGame(root, exit);
@@ -123,7 +133,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
   const seat = partySeat('noites');
   if (seat) {
     consumePartySeat('noites');
-    void g.partyStart(seat.host, seat.leader, seat.direct ? seat.code() : '');
+    if (seat.direct) void g.partyStart(false, '', seat.code());
+    else void g.groupMenu(seat.host, seat.leader);
   }
   return g;
 }
@@ -161,15 +172,30 @@ export class NoitesGame implements MiniGameHandle {
   private lastBlock = '';
   private botsN = 0;
   private garage: Garage | null = null;
-  private garageKey = '';
+  private drv: DriveHud | null = null;
+  /** alavanca de andar guardada (quem dirige usa volante) */
+  private joyOff = false;
+  private readonly map0 = rawGameMap('noites');
   private camAuto = 0;
   private driveIn: [number, number] = [0, 0];
+  /** ronco da máquina em que se está (id + som) */
+  private motor: { id: string; m: Motor } | null = null;
   private saveT = 0;
   private lastLook: [number, number] = [0, 0];
   private walkSpeed = 0;
   private bobT = 0;
   private stepT = 0;
   private runSave: RunSave | null = null;
+  /** online: voltar com as mesmas coisas, reconectar e começar junto (docs/ONLINE.md) */
+  private rj: Rejoin<NBack> | null = null;
+  private retry: Retry | null = null;
+  /** o que cada amigo que caiu tinha (o anfitrião devolve quando ele volta) */
+  private bags = new Map<string, NBag & { at: number }>();
+  /** turma ainda carregando / vendo a abertura: o acampamento espera */
+  private hold = false;
+  /** em grupo: o líder monta o acampamento pelo menu; os outros acompanham ao vivo */
+  private group = false;
+  private startedKey = '';
   /** construção em grade (API para o inventário: build.enterPlacement/rotate/place/cancel...) */
   build: BuildController | null = null; // BUILD
 
@@ -213,17 +239,18 @@ export class NoitesGame implements MiniGameHandle {
   /* ------------------------------ menu ------------------------------ */
   showMenu(): void {
     this.menuEl?.remove();
-    const run = loadRun();
+    const run = this.group ? null : loadRun();
     const diffs = [t('noites.diff.easy', 'Fácil'), t('noites.diff.normal', 'Normal'), t('noites.diff.hard', 'Difícil')];
     const sm = openStartMenu(this.wrap, {
       game: 'noites',
+      live: true,
       welcome: '', // a fala de boas-vindas é a do próprio jogo (speak abaixo)
       chips: [{ icon: ic('moon', 20), text: `${this.save.best}/${GOAL_NIGHTS}` }],
       onBack: () => this.exitCb(),
       settings: (p) => this.menuSettings(p, () => sm.refresh()),
       build: (p) => {
         const H = ajudantesCount('noites', 4);
-        const sum = [diffs[this.save.diff] ?? '', H ? t('noites.menu.bots', '{n} ajudantes', { n: H }) : t('noites.menu.aloneS', 'Sozinho')].join(' · ');
+        const sum = [diffs[this.save.diff] ?? '', H ? t('noites.menu.bots', '{n} ajudantes', { n: H }) : this.group ? t('on.team', 'Turma') : t('noites.menu.aloneS', 'Sozinho')].join(' · ');
         if (run)
           p.play({
             label: t('noites.menu.contS', 'Continuar'),
@@ -245,12 +272,14 @@ export class NoitesGame implements MiniGameHandle {
           },
         );
         const fresh = () => {
+          if (this.group) return void this.startHost();
           clearRun();
           this.runSave = null;
           this.startSolo();
         };
         if (run) p.cards([{ icon: ic('plus', 40), label: t('noites.menu.newS', 'Nova partida'), say: t('noites.menu.solo', 'Jogar sozinho'), color: '#ffcf6b', onTap: fresh }], { size: 'small', cols: 1 });
         else p.play({ sub: sum, say: t('noites.menu.solo', 'Jogar sozinho'), onTap: fresh });
+        if (this.group) return;
         p.friends({ game: 'noites', say: t('noites.menu.friends', 'Jogar com amigos'), onTap: () => void this.startHost() });
         p.link(t('fp.code', 'Entrar com código / QR'), () => this.showJoin());
       },
@@ -345,21 +374,112 @@ export class NoitesGame implements MiniGameHandle {
       return null;
     }
   }
+  /** grupo: volta para a partida que caiu, ou espera o líder escolher e apertar JOGAR */
+  async groupMenu(host: boolean, leader: string): Promise<void> {
+    const m = await whenMatch('noites');
+    if (this.destroyed) return;
+    // sem a partida (servidor antigo): como sempre foi, o líder já abre a sala
+    if (!m) return this.partyStart(host, leader);
+    this.rj = rejoinState<NBack>('noites', { collect: () => this.backup() });
+    const back = this.rj.saved;
+    if (host && back?.run) {
+      this.runSave = back.run;
+      for (const [id, b] of Object.entries(back.bags ?? {})) this.bags.set(id, { ...b, at: Date.now() });
+      return this.startHost(true);
+    }
+    this.group = true;
+    this.showMenu();
+    if (!host) void this.partyStart(false, leader);
+  }
+  /** retrato para voltar: o anfitrião guarda o acampamento inteiro; o convidado, nada (o anfitrião devolve) */
+  private backup(): NBack | null {
+    const s = this.sim;
+    if (!s || !this.net?.isHost) return null;
+    if (s.over) return { run: null, bags: {} };
+    const bags: Record<string, NBag> = {};
+    for (const p of s.players) if (!p.bot && p.id !== this.myId) bags[p.id] = bagOf(p);
+    for (const [id, b] of this.bags) if (!bags[id] && Date.now() - b.at < REJOIN_MS) bags[id] = b;
+    return { run: s.toSave(this.myId), bags };
+  }
+  /** todos prontos → 3-2-1 → abertura junto; quem chega depois entra em andamento */
+  private together(seed: number, build: () => void): void {
+    const key = 'noite-' + (seed >>> 0).toString(36);
+    const m = matchOf('noites');
+    if (!m?.online || this.startedKey === key) return build();
+    this.startedKey = key;
+    this.hold = true;
+    void import('../../party/start')
+      .then((st) =>
+        st.startTogether({
+          match: m, game: 'noites', key, title: t('noites.name', 'Noites do Acampamento'), bg: ['#3a2a7a', '#0a0a24'], max: 30,
+          load: async (p) => {
+            p(0.2);
+            await new Promise((r) => setTimeout(r, 60));
+            if (!this.destroyed) build();
+            p(0.7);
+            for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+          },
+          intro: () => (introWanted('noites', { fresh: true }) ? introGate('noites', () => import('./intro/cinematic').then((c) => (this.destroyed ? undefined : c.playIntro(this.wrap))), { fresh: true }) : Promise.resolve()),
+        }),
+      )
+      .catch((e) => {
+        console.error('[noites] começar junto', e);
+        if (!this.view && !this.destroyed) build();
+      })
+      .finally(() => {
+        this.hold = false;
+        this.last = performance.now();
+      });
+  }
+  /** a rede caiu: tenta voltar sozinho por 10 min, com o jogo na tela */
+  private relink(text: string): void {
+    if (this.retry || this.destroyed) return;
+    const host = !!this.net?.isHost;
+    linkState(text);
+    const go = async (): Promise<void> => {
+      const p = await this.me4net();
+      const net = new NightsNet();
+      const r = p && !this.destroyed ? await net.connect(this.code, p, host) : 'offline';
+      if (this.destroyed || !this.retry) return net.close();
+      if (r !== 'ok') {
+        net.close();
+        return this.retry.next();
+      }
+      this.retry.stop();
+      this.retry = null;
+      this.net = net;
+      this.snap = newSnapState();
+      this.fullT = 0;
+      this.bindNet();
+      linkState('');
+    };
+    this.retry = makeRetry(() => void go(), {
+      giveUpMs: REJOIN_MS,
+      giveUp: () => {
+        this.retry = null;
+        linkState('');
+        notify(t('noites.net.lost', 'A conexão caiu.'), { kind: 'warn' });
+        if (!host) this.finish(true);
+      },
+    });
+    this.retry.next();
+  }
   /** grupo: anfitrião = líder; convidados tentam por ~30 s até o líder abrir a sala */
   async partyStart(host: boolean, leader: string, direct = ''): Promise<void> {
     if (host || (!leader && !direct)) return this.startHost();
     const code = direct || roomCode(leader);
-    for (let i = 0; i < 25 && !this.destroyed && !this.net; i++) {
+    // em grupo o líder ainda está escolhendo no menu: espera o quanto for
+    for (let i = 0; (i < 25 || this.group) && !this.destroyed && !this.net && !this.sim; i++) {
       const p = await this.me4net();
       const net = new NightsNet();
       const r = p ? await net.connect(code, p, false) : 'offline';
       if (r === 'ok' && p) return this.startJoin(code, { net, p });
       net.close();
-      if (r !== 'no_host') return this.netFail(r);
-      await new Promise((res) => setTimeout(res, 1200));
+      if (r !== 'no_host' && !(this.group && r === 'offline')) return this.netFail(r);
+      await new Promise((res) => setTimeout(res, i < 25 ? 1200 : 2500));
     }
   }
-  private async startHost(): Promise<void> {
+  private async startHost(back = false): Promise<void> {
     const p = await this.me4net();
     const net = new NightsNet();
     const r = p ? await net.connect(roomCode(p.id), p, true) : 'offline';
@@ -375,12 +495,19 @@ export class NoitesGame implements MiniGameHandle {
     this.menuEl?.remove();
     this.menuEl = null;
     this.bindNet();
-    this.runSave = null;
-    this.newSim(Math.floor(Math.random() * 1e9));
+    // sala por código (sem grupo): a mesma partida (prontos, frases, voltar)
+    if (!matchOf('noites')) await openMatch('noites', 'sala-' + this.code, { lead: true });
+    if (this.destroyed || this.net !== net) return;
+    this.rj ??= rejoinState<NBack>('noites', { collect: () => this.backup() });
+    const seed = back && this.runSave ? this.runSave.seed : Math.floor(Math.random() * 1e9);
+    if (!back) this.runSave = null;
+    if (back) this.startedKey = 'noite-' + (seed >>> 0).toString(36); // voltei: a turma já está jogando
+    this.together(seed, () => this.newSim(seed));
+    if (back) return void reportPlaying('noites', this.code);
     speak(t('noites.say.hostedF', 'Sala criada! Chame seus amigos.'), { cool: 1000, urgent: true });
     reportPlaying('noites', this.code);
     // grupo: ninguém precisa chamar (já vem todo mundo); sozinho: abre a lista de amigos com "Chamar"
-    if (!partyRoomFor('noites'))
+    if (!this.group && !partyRoomFor('noites'))
       void import('../../party/friends-play').then((f) => {
         if (!this.destroyed) void f.openCallFriends({ game: 'noites', j: joinStr('noites', this.code), root: this.wrap });
       });
@@ -401,6 +528,7 @@ export class NoitesGame implements MiniGameHandle {
     this.menuEl?.remove();
     this.menuEl = null;
     this.bindNet();
+    if (!matchOf('noites')) void openMatch('noites', 'sala-' + code);
     speak(t('noites.say.joined', 'Entrou! Esperando o acampamento...'), { cool: 1000, urgent: true });
   }
   private netFail(r: string): void {
@@ -434,8 +562,9 @@ export class NoitesGame implements MiniGameHandle {
     this.botsN = nb;
     if (res && res.seed === seed) {
       s.loadSave(res, this.myId);
+      if (!res.vh) s.gift();
       speak(t('noites.say.resume', 'Bem-vindo de volta! Noite {n}.', { n: s.night }), { cool: 1000, urgent: true });
-    } else speak(t('noites.say.start2', 'Dia 1! Corte árvores, pegue as toras e jogue na fogueira. À noite, fique na luz!'), { cool: 1000, urgent: true });
+    } else s.gift(), speak(t('noites.say.start2', 'Dia 1! Corte árvores, pegue as toras e jogue na fogueira. À noite, fique na luz!'), { cool: 1000, urgent: true });
     this.runSave = null;
     this.buildScene();
     this.save.runs++;
@@ -452,8 +581,10 @@ export class NoitesGame implements MiniGameHandle {
       const r = this.wrap.querySelector('.nc-hotrow')?.getBoundingClientRect();
       return r && r.width > 0 ? r.left - this.wrap.getBoundingClientRect().left : Infinity;
     };
+    this.joyOff = false;
     this.ctl = new FpsControls(this.wrap, { joystick: { zoneTop: 0.22, zoneWidth: 0.42, homeMax: hotLeft }, keyboard: true });
     this.hud = new Hud(this.wrap, {
+      ready: () => !this.joyOff && this.ctl?.enabled && this.ctl.joy.setEnabled(true),
       action: () => this.doAction(),
       throw: () => this.doThrow(),
       sel: (i) => this.select(i),
@@ -477,7 +608,7 @@ export class NoitesGame implements MiniGameHandle {
     // botão de câmera no topo (componente compartilhado)
     this.camv.onChange = () => this.camChanged();
     const right = this.wrap.querySelector('.nc-right') as HTMLElement;
-    const cb = this.camv.mountButton(right, { cls: 'nc-btn round nc-cam', label: t('noites.say.cam', 'Trocar câmera') });
+    const cb = this.camv.mountButton(right, { cls: 'h3-b sm nc-cam', label: t('noites.say.cam', 'Trocar câmera') });
     right.insertBefore(cb, right.querySelector('[data-b="voice"]'));
     this.view.hudTop = () => this.hud?.topBottom() ?? 60;
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); // o analógico se reposiciona já sabendo onde está a barra de itens
@@ -531,6 +662,9 @@ export class NoitesGame implements MiniGameHandle {
     this.wrap.querySelector('.nc-result')?.remove();
     this.garage?.destroy();
     this.garage = null;
+    this.drv?.destroy();
+    this.drv = null;
+    this.roar('', 'none', false, 0, 0);
     this.placing = null;
     this.build?.dispose(); // BUILD
     this.build = null;
@@ -551,14 +685,8 @@ export class NoitesGame implements MiniGameHandle {
     const net = this.net!;
     net.onClose = () => {
       if (this.destroyed) return;
-      const msg = t('noites.net.lost', 'A conexão caiu.');
-      notify(msg, { kind: 'warn' });
-      speak(msg, { cool: 500 });
-      if (this.isClient) this.finish(true);
-      else {
-        this.net = null;
-        this.hud?.setCode('', 0);
-      }
+      if (!this.sim || this.net !== net) return;
+      this.relink(t('on.lost', 'Voltando…'));
     };
     net.onMsg = (m, from) => {
       if (!this.sim && m.t !== 's') return;
@@ -567,13 +695,15 @@ export class NoitesGame implements MiniGameHandle {
         if (m.t === 'join') {
           const p = m.p as Peer;
           s.addPlayer(p.id, p.name, p.skin, p.hat);
+          this.giveBack(s, p.id);
           this.fullT = 0;
           notify(t('noites.net.joinedP', '{n} entrou!', { n: p.name }), { kind: 'good', iconHtml: ic('people', 18) });
           sfx.catch();
         } else if (m.t === 'leave') {
           const p = s.player(String(m.id));
           if (p) notify(t('noites.net.leftP', '{n} saiu', { n: p.name }), { iconHtml: ic('people', 18) });
-          s.removePlayer(String(m.id));
+          if (p) this.bags.set(p.id, { ...bagOf(p), at: Date.now() });
+          s.removePlayer(String(m.id), true);
         } else if (from) {
           const g = m as unknown as GuestMsg;
           const p = s.player(from);
@@ -598,24 +728,29 @@ export class NoitesGame implements MiniGameHandle {
       }
       // convidado
       if (m.t === 'end') {
-        const msg = t('noites.net.hostLeft', 'O anfitrião saiu do acampamento.');
-        notify(msg, { kind: 'warn' });
-        speak(msg, { cool: 500 });
-        this.finish(true);
+        net.closed = true; // a sala fechou de propósito do lado do servidor: quem decide é o bloco abaixo
+        void this.hostGone(net);
         return;
       }
       if (m.t === 's') {
         const o = m as Record<string, any>;
         if (!this.sim || this.sim.seed !== o.sd) {
-          this.sim = new Sim(o.sd);
+          const s = (this.sim = new Sim(o.sd));
           this.resultShown = false;
-          apply(this.sim, o, this.myId);
-          if (!this.me) this.sim.addPlayer(this.myId, this.myName, appSave.skin, this.save.hat);
+          apply(s, o, this.myId);
+          // voltei: o anfitrião já me pôs onde eu estava
+          const row = (o.pl as any[]).find((r) => r[0] === this.myId);
+          if (row && this.me) [this.me.x, this.me.z, this.me.yaw, this.me.sel] = [row[5], row[6], row[7], row[13]];
+          if (!this.me) s.addPlayer(this.myId, this.myName, appSave.skin, this.save.hat);
           this.teardownRun();
-          this.buildScene();
-          this.started = performance.now();
+          this.together(o.sd, () => {
+            if (this.sim !== s) return;
+            this.buildScene();
+            this.started = performance.now();
+          });
           return;
         }
+        if (!this.view) return apply(this.sim, o, this.myId); // ainda montando
         const me = this.me;
         const keep = me ? { x: me.x, z: me.z, yaw: me.yaw, aim: me.aim } : null;
         apply(this.sim, o, this.myId);
@@ -627,6 +762,35 @@ export class NoitesGame implements MiniGameHandle {
         if (me2 && keep && me2.seat < 0 && !(o.ev as Ev[] | undefined)?.some((e) => e.k === 'vexit' && e.p === this.myId)) [me2.x, me2.z, me2.yaw, me2.aim] = [keep.x, keep.z, keep.yaw, keep.aim];
       }
     };
+  }
+  /** o amigo voltou: mochila, roupa, vida e lugar de antes */
+  private giveBack(s: Sim, id: string): void {
+    const b = this.bags.get(id);
+    this.bags.delete(id);
+    const p = s.player(id);
+    if (!p || !b || Date.now() - b.at > REJOIN_MS) return;
+    p.wear = { ...b.wear };
+    p.slots = fitSlots(unpackSlots(b.slots), s.cap(p));
+    p.sel = b.sel;
+    p.hearts = Math.max(1, b.hearts);
+    p.hunger = b.hunger;
+    p.warmth = b.warmth;
+    [p.x, p.z] = s.collide(b.x, b.z, 0.4);
+    p.safeT = 4; // um respiro para se situar
+    s.ev('respawn', { p: id, x: p.x, z: p.z });
+  }
+  /** o anfitrião sumiu: saiu de propósito (acaba) ou caiu (espera ele voltar)? */
+  private async hostGone(net: NightsNet): Promise<void> {
+    if (!this.sim) return;
+    await new Promise((r) => setTimeout(r, 1200));
+    if (this.destroyed || this.net !== net) return;
+    const m = matchOf('noites');
+    const h = m?.players.find((p) => p.id === net.hostId);
+    if (h && !h.out) return this.relink(t('on.waitBack', 'Esperando {n} voltar…', { n: h.handle ? '@' + h.handle : h.name }));
+    const msg = t('noites.net.hostLeft', 'O anfitrião saiu do acampamento.');
+    notify(msg, { kind: 'warn' });
+    speak(msg, { cool: 500 });
+    this.finish(true);
   }
   /** ação do jogador local: direto no Sim (solo/host) ou para o host */
   private send(a: Action): void {
@@ -839,12 +1003,18 @@ export class NoitesGame implements MiniGameHandle {
     for (const v of s.vehView) {
       const d = s.designs.get(v.dk);
       if (!d) continue;
-      const st = stats(d);
-      const free = !v.driver || v.riders.length < d.seats - 1;
+      const I = info(d);
+      const S = I.spec;
+      const gap = s.vehGap(v.id, me);
+      if (gap > 2.8) continue;
+      const free = !v.driver || v.riders.length < S.seats.length - 1;
       const wood = countOf(me.slots, 'wood');
-      const sub: 'enter' | 'load' | 'fuel' = wood > 0 && st.cap > v.logs.length / 7 ? 'load' : st.energy && v.fuel < st.fuelCap * 0.6 && s.avail(st.energy, me) > 0 && (Math.hypot(v.x, v.z) < CAMP_R + 8 || !!s.nearGarage(v.x, v.z, 10)) ? 'fuel' : 'enter';
+      const fi = FUEL_ITEM[S.energy];
+      const near = Math.hypot(v.x, v.z) < CAMP_R + 8 || !!s.nearGarage(v.x, v.z, 10);
+      const can = fi ? (near ? s.avail(fi, me) : countOf(me.slots, fi)) > 0 : false;
+      const sub: 'enter' | 'load' | 'fuel' = wood > 0 && S.cap > v.logs ? 'load' : can && v.fuel < S.fuelCap * 0.6 ? 'fuel' : 'enter';
       if (sub === 'enter' && !free) continue;
-      add({ k: 'veh', i: v.id, x: v.x, z: v.z, r: st.l / 2 + 0.4, sub }, st.l / 2, v.y - 0.5, v.y + 1.5, st.lt / 2 + 2.6, 3.5);
+      add({ k: 'veh', i: v.id, x: v.x, z: v.z, r: gap + 1, sub }, I.half + 0.6, v.y - 0.8, v.y + 1.6, (I.z1 - I.z0) / 2 + I.half + 3, 3.5);
     }
     W.each(me.x, me.z, (i) => {
       if (i >= 0) {
@@ -1076,23 +1246,41 @@ export class NoitesGame implements MiniGameHandle {
     this.ctl?.show(true);
     if (ok) this.send({ a: 'puz', i: b, s: st });
   }
+  private roar(id: string, en: string, on: boolean, thr: number, sp: number): void {
+    if (!on || en === 'none') {
+      this.motor?.m.stop();
+      this.motor = null;
+      return;
+    }
+    if (this.motor?.id !== id) {
+      this.motor?.m.stop();
+      this.motor = { id, m: new Motor(en === 'coal' ? { kind: 'diesel', idle: 26, top: 62, vol: 0.1 } : en === 'battery' ? { kind: 'electric', idle: 90, top: 320, vol: 0.05 } : { kind: 'diesel', idle: 38, top: 104, vol: 0.09 }) };
+    }
+    this.motor.m.set(thr, Math.min(1, sp));
+  }
   private openGarage(): void {
-    if (this.garage || !this.sim) return;
+    if (this.garage || !this.sim || !this.view) return;
     this.ctl?.show(false);
+    this.hud!.el.style.display = 'none';
+    setGameMap('noites', { raw: true, cursor: true, pad: { 4: 'BracketLeft', 5: 'BracketRight', 3: 'KeyR', 2: 'KeyX', 6: 'KeyT', 8: 'KeyZ', 9: 'Enter' } });
     this.garage = new Garage(
+      this.view.renderer,
       this.wrap,
       this.sim,
       this.myId,
-      (d: VDesign) => {
-        this.send({ a: 'vbuild', d });
+      (d, edit) => {
+        this.send({ a: 'vbuild', d: toWire(d), v: edit });
         this.closeGarage();
       },
       () => this.closeGarage(),
     );
   }
   private closeGarage(): void {
-    this.garage?.destroy();
+    if (!this.garage) return;
+    this.garage.destroy();
     this.garage = null;
+    setGameMap('noites', this.map0);
+    this.hud!.el.style.display = '';
     this.ctl?.show(true);
   }
 
@@ -1432,6 +1620,20 @@ export class NoitesGame implements MiniGameHandle {
       case 'logfall':
         if (near) sfx.thud();
         break;
+      case 'horn':
+        if (near) sfx.horn();
+        break;
+      case 'winch':
+        if (near) sfx.fix();
+        break;
+      case 'vhit':
+        if (near) sfx.thud();
+        if (e.v === this.me?.seat && this.view) this.view.fp.shake = Math.max(this.view.fp.shake, 0.15 + (e.y ?? 0) * 0.35);
+        if (e.n !== undefined) this.view?.shakeTree(e.n, e.y ?? 0);
+        break;
+      case 'vflip':
+        if (near) sfx.boing();
+        break;
     }
   }
   private tut(k: keyof NSave['tut']): void {
@@ -1543,18 +1745,43 @@ export class NoitesGame implements MiniGameHandle {
     this.raf = requestAnimationFrame(this.loop);
     const el = now - this.last;
     this.last = now;
+    if (this.hold) {
+      // turma carregando / na abertura: o relógio do acampamento espera, mas os amigos já recebem o mundo
+      if (this.net?.isHost && this.sim && (this.sendT -= el / 1000) <= 0) {
+        this.sendT = 0.5;
+        this.net.send(encode(this.sim, this.snap, true));
+      }
+      return;
+    }
     if ((this.paused || this.puzzleOpen) && !this.net) return; // sozinho: o mundo espera o minijogo
-    const dt = Math.min(0.05, el / 1000);
+    const dt = Math.max(0, Math.min(0.05, el / 1000)); // o 1º quadro pode vir com hora anterior à montagem da cena
     const w0 = performance.now();
     try {
       this.step(dt);
     } catch (e) {
       console.error('[noites]', e);
     }
-    this.view?.render();
+    if (this.view) paintThumbs(this.view.renderer);
+    if (this.garage) this.garage.frame(dt);
+    else this.view?.render();
     this.gov.sample(el, performance.now() - w0);
   };
 
+  /** o que acender na máquina: o banco (entrar, abastecer) ou a caçamba (carregar) */
+  private vehBox(id: number, sub?: string): Focus['box'] {
+    const s = this.sim!;
+    const v = s.vehView.find((q) => q.id === id);
+    const d = v && s.designs.get(v.dk);
+    if (!v || !d) return undefined;
+    const b = this.view!.vv.smooth(id) ?? v.b;
+    const c = sub === 'load' ? info(d).spec.cargo[0] : undefined;
+    if (c) {
+      vPoint(b, c.body, c.p, FBOX);
+      return { x: FBOX.x, y: FBOX.y, z: FBOX.z, s: [c.size[0], c.size[1], c.size[2]], yaw: vYaw(b, c.body) + c.yaw };
+    }
+    const q = s.seatAt({ ...v, b }, this.myId);
+    return { x: q.x, y: q.y + 0.25, z: q.z, s: [0.75, 0.95, 0.75], yaw: q.yaw };
+  }
   private step(dt: number): void {
     const s = this.sim;
     const v = this.view;
@@ -1571,18 +1798,29 @@ export class NoitesGame implements MiniGameHandle {
     // dirigir
     const vNow = me && me.seat >= 0 ? s.vehView.find((q) => q.id === me.seat) : undefined;
     if (me && vNow) {
-      const [rx, fw] = this.garage ? [0, 0] : ctl.dir();
+      const driver = vNow.driver === me.id;
+      this.drv ??= new DriveHud(this.wrap, v.renderer, { act: (id, on) => this.send({ a: 'vact', id, on }), exit: () => this.doAction() });
+      if (!this.joyOff) ctl.joy.setEnabled(!(this.joyOff = true));
+      const [rx, fw] = this.garage || !driver ? [0, 0] : this.drv.input((k) => ctl.key(k));
       const thr = Math.abs(fw) > 0.12 ? fw : 0;
       const steer = Math.abs(rx) > 0.1 ? rx : 0;
       this.driveIn = [thr, steer];
       if (!this.isClient) s.drive(this.myId, thr, steer);
-      const vy = Math.atan2(2 * (vNow.q[1] * vNow.q[3] + vNow.q[0] * vNow.q[2]), 1 - 2 * (vNow.q[1] * vNow.q[1] + vNow.q[0] * vNow.q[0]));
+      const vy = vYaw(vNow.b);
       this.camAuto = dy || dp ? 1.5 : this.camAuto - dt;
       if (this.camAuto <= 0 && Math.abs(vNow.speed) > 1) v.camYaw += Math.atan2(Math.sin(vy - v.camYaw), Math.cos(vy - v.camYaw)) * Math.min(1, dt * 2.5);
       const d = s.designs.get(vNow.dk);
-      const st = d ? stats(d) : null;
-      hud.setDrive(st ? { fuel: st.fuelCap ? vNow.fuel / st.fuelCap : 1, inf: !st.energy, load: vNow.logs.length / 7, cap: st.cap } : null);
-    } else hud.setDrive(null);
+      const S = d && info(d).spec;
+      hud.setDrive(true);
+      this.roar(vNow.dk, S?.energy ?? 'none', S ? S.energy === 'none' || vNow.fuel > 0 : false, Math.abs(thr), Math.abs(vNow.speed) / Math.max(1, S?.top ?? 1));
+      this.drv.set(d ?? null, vNow.on, driver);
+      if (S) this.drv.dash(S, vNow.speed, S.fuelCap ? vNow.fuel / S.fuelCap : null, S.cap ? vNow.logs / S.cap : null, thr);
+    } else {
+      hud.setDrive(false);
+      this.drv?.set(null, [], false);
+      if (this.joyOff && ctl.enabled) ctl.joy.setEnabled(!(this.joyOff = false));
+      this.roar('', 'none', false, 0, 0);
+    }
     // andar
     this.walkSpeed = 0;
     if (me && me.faint <= 0 && !hud.panel && !vNow && !this.garage) {
@@ -1646,6 +1884,12 @@ export class NoitesGame implements MiniGameHandle {
       this.saveT -= dt;
       if (this.saveT <= 0) {
         this.saveT = 20;
+        // não voltou em 10 min: as coisas dele vão para o baú do acampamento
+        for (const [id, b] of this.bags)
+          if (Date.now() - b.at > REJOIN_MS) {
+            for (const q of unpackSlots(b.slots)) if (q) s.addStash(q.id, q.n);
+            this.bags.delete(id);
+          }
         this.autosave();
       }
     } else if (me) {
@@ -1666,7 +1910,11 @@ export class NoitesGame implements MiniGameHandle {
       this.build.camAssist = !fpNow;
       if (fpNow) this.build.aimY = 0;
     }
-    if (me && vNow) v.placeCamera(vNow.x, vNow.z, dt, vNow.y - 0.6, 9.5);
+    if (me && vNow) {
+      const d = s.designs.get(vNow.dk);
+      const I = d && info(d);
+      v.placeDrive(v.vv.smooth(vNow.id) ?? vNow.b, vNow.id, I ? I.z1 - I.z0 : 4, dt);
+    }
     else if (me && fpNow) {
       this.bobT += dt * Math.min(this.walkSpeed, 6) * 1.9;
       v.placeCameraFP(me.x, me.z, s.w.height(me.x, me.z), Math.abs(Math.sin(this.bobT)) * 0.045 * Math.min(1, this.walkSpeed / 4));
@@ -1676,7 +1924,7 @@ export class NoitesGame implements MiniGameHandle {
     this.target = me && me.faint <= 0 && me.seat < 0 && !hud.panel && !this.build?.active && !this.placing ? this.findTarget(me) : null;
     this.updAction(me);
     this.build?.update(dt); // BUILD: fantasma (antes da vista desenhar)
-    const focus: Focus | null = this.target && !this.build?.active && (!fpNow || this.target.k !== 'tree') ? { x: this.target.x, z: this.target.z, r: this.target.r } : null;
+    const focus: Focus | null = this.target && !this.build?.active && (!fpNow || this.target.k !== 'tree') ? { x: this.target.x, z: this.target.z, r: this.target.r, box: this.target.k === 'veh' ? this.vehBox(this.target.i, this.target.sub) : undefined } : null;
     v.update(dt, me ?? null, focus, this.ghost(), me?.x ?? 0, me?.z ?? 0);
     // mão em 1ª pessoa
     if (me) {
@@ -1706,16 +1954,7 @@ export class NoitesGame implements MiniGameHandle {
         if (Math.hypot(me.x - BENCH_POS[0], me.z - BENCH_POS[1]) > 5 && !s.build.benchNear(me.x, me.z, 5)) hud.closeCraft(); // BUILD: bancada extra
       }
     }
-    if (this.garage) {
-      const gk = JSON.stringify(s.stash) + s.bench + s.designs.size;
-      if (gk !== this.garageKey) {
-        this.garageKey = gk;
-        this.garage.refresh();
-      }
-      if (me && !s.nearGarage(me.x, me.z, 7)) this.closeGarage();
-    }
-    s.logCap = [20, 30, 45, 60][this.gov.tier];
-    if (s.veh) s.veh.maxLogs = s.logCap;
+    if (this.garage && me && (!s.nearGarage(me.x, me.z, 9) || me.faint > 0)) this.closeGarage();
     if (s.phase === 'night' !== this.wasNight) {
       this.wasNight = s.phase === 'night';
       audio.setIntensity(this.wasNight ? 0.6 : 0);
@@ -1816,7 +2055,7 @@ export class NoitesGame implements MiniGameHandle {
         const nm = d ? vName(d) : '';
         if (tg.sub === 'load') return A('cargo', t('noites.do.vload', 'Carregar'), t('noites.do.vloadS', 'Pôr a lenha na caçamba'));
         if (tg.sub === 'fuel') return A('gas', t('noites.do.vfuel', 'Abastecer'), t('noites.do.vfuelS', 'Abastecer o veículo'));
-        return A('car', t('noites.do.venter', 'Entrar'), t('noites.do.venterS', 'Entrar: {x}', { x: nm }), d?.col);
+        return A('car', t('noites.do.venter', 'Entrar'), t('noites.do.venterS', 'Entrar: {x}', { x: nm }), '#2f7fd6');
       }
     }
   }
@@ -1845,6 +2084,12 @@ export class NoitesGame implements MiniGameHandle {
     if (d < 3) return hud.hideMarker();
     // marcador pequeno só quando o alvo está na tela e longe dos controles (o caminho é a seta da ficha do topo)
     const p = v.project(o.x, s.w.height(o.x, o.z) + 2.2, o.z);
+    // atrás da fogueira: o marcador sobe para não tapar o fogo
+    if (d > Math.hypot(me.x, me.z) && o.icon !== 'fire') {
+      const f0 = v.project(0, 0, 0);
+      const f1 = v.project(0, 2.9, 0);
+      if (f0.front && Math.abs(p.x - f0.x) < (f0.y - f1.y) * 0.45 + 22 && p.y > f1.y - 22) p.y = f1.y - 22;
+    }
     const w = this.wrap.clientWidth;
     const h = this.wrap.clientHeight;
     if (!this.build?.active && !this.placing && p.front && p.x > 70 && p.x < w - 170 && p.y > hud.topBottom() + 26 && p.y < h - 150) hud.setMarker(p.x, p.y, o.icon);
@@ -1887,7 +2132,10 @@ export class NoitesGame implements MiniGameHandle {
       b.addEventListener('click', () => {
         sfx.click();
         if (b.dataset.r === 'exit') this.finish(false);
-        else this.newSim(Math.floor(Math.random() * 1e9));
+        else {
+          const seed = Math.floor(Math.random() * 1e9);
+          this.together(seed, () => this.newSim(seed));
+        }
       }),
     );
   }
@@ -1903,6 +2151,15 @@ export class NoitesGame implements MiniGameHandle {
   private finish(toMenu: boolean): void {
     this.autosave();
     cancelAnimationFrame(this.raf);
+    this.retry?.stop();
+    this.retry = null;
+    linkState('');
+    if (toMenu) {
+      this.rj?.clear();
+      this.rj = null;
+      if (this.net) closeMatch(true);
+      this.group = false;
+    } else this.rj?.flush();
     this.net?.close();
     this.net = null;
     this.sim = null;
@@ -1927,6 +2184,10 @@ export class NoitesGame implements MiniGameHandle {
   destroy(): void {
     if (this.destroyed) return;
     this.autosave();
+    this.rj?.flush();
+    this.rj?.stop();
+    this.retry?.stop();
+    linkState('');
     this.destroyed = true;
     closePuzzle();
     cancelAnimationFrame(this.raf);
@@ -1942,6 +2203,24 @@ export class NoitesGame implements MiniGameHandle {
     this.wrap.remove();
   }
 }
+
+/** o que é de cada um (para devolver a quem caiu) */
+interface NBag {
+  slots: ReturnType<typeof packSlots>;
+  sel: number;
+  wear: Player['wear'];
+  hearts: number;
+  hunger: number;
+  warmth: number;
+  x: number;
+  z: number;
+}
+interface NBack {
+  /** null = a partida acabou */
+  run: RunSave | null;
+  bags: Record<string, NBag>;
+}
+const bagOf = (p: Player): NBag => ({ slots: packSlots(p.slots), sel: p.sel, wear: { ...p.wear }, hearts: p.hearts, hunger: Math.round(p.hunger), warmth: Math.round(p.warmth), x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 });
 
 const HAT_ICON: Record<string, string> = { leaf: 'fiber', acorn: 'pumpkin', mush: 'mush', star: 'star', crown: 'spark', moon: 'moon', sun: 'sun' };
 const BOT_ICON: Record<BotCmd, string> = { follow: 'follow', stay: 'stay', wood: 'axe', guard: 'guard' };

@@ -187,6 +187,7 @@ async function boot(): Promise<void> {
     restorePortrait(); // manifest já é retrato; a casa 3D trava paisagem via plugin quando abre
     App.addListener('pause', onHide);
     App.addListener('resume', () => {
+      StatusBar.hide().catch(() => {});
       audio.resume();
       bus.emit('app-resume');
       // de volta ao app: menu sempre em pé (só a casa 3D pede paisagem, e ela trava sozinha)

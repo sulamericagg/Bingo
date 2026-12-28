@@ -27,6 +27,13 @@ Approach:
 
 ---
 
+## 0.1 Shared systems the engine must expose (owner, 28/12)
+
+"Aquele motor de criar jogo… agora tem muita função." Every shared module becomes a block/part available to creators, with a kid-friendly icon, and each ships one ready-made template:
+`src/3d/gfx` (sky, water, volcano, weather) · `src/3d/nature` + `src/3d/vis` (forests) · `src/3d/ground` (mud, sand, digging) · `src/3d/vehicle` (gears, 4x4, winch) · `src/3d/builder` (part-by-part machines) ·
+`src/3d/buddy` (companions) · `src/3d/boat` · `src/3d/machine` (factories) · `src/3d/surface` (dirt, paint) · `src/minigames` · `src/ui/hud3d` (HUD kit) · online standard (leader, votes, rejoin).
+Rule: a new shared module is only "done" when it has a small declarative description the engine can read (name, icon, parameters with ranges, default).
+
 ## 1. Gap analysis
 
 | Requirement | What exists today (file) | Gap |
