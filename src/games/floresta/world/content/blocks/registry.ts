@@ -392,6 +392,30 @@ shape('trilho', () => t('blk.trilho', 'Trilho'), 'funcional', 'rail', T('rail', 
 shape('trilho_turbo', () => t('blk.trilhoTurbo', 'Trilho Turbo'), 'funcional', 'rail', T('rail', '#ffd02e', '#8a3a2e', '#ff4f6a'), { front: T('railx', '#ffd02e', '#8a3a2e', '#ff4f6a'), group: Group.Cutout, tool: 'pick', tier: 0, hardness: 0.6, solid: false, stack: 64, rotates: true, light: 3, lightColor: '#ffd02e' });
 shape('cama', () => t('blk.cama', 'Cama Fofa'), 'funcional', 'bed', T('weave', '#ffffff', '#e4e4e4', '#ffffff'), { tint: '#ff8ac8', top: T('bed', '#ff8ac8', '#ffffff', '#c8904a'), tool: 'mao', hardness: 0.4, flammable: 6, stack: 4, rotates: true });
 
+/* ============================== circuitos de Faísca, pistões, elevador ==============================
+ * SEMPRE NO FIM (os números são gravados nos saves). A lógica mora em world/circuits.ts; o estado
+ * ligado/desligado é o próprio bloco (o par *_on solta o item do bloco desligado). */
+const GREY = T('panel', '#8a90a0', '#5a6070', '#c8ccd8');
+shape('bateria', () => t('blk.bateria', 'Bateria de Faísca'), 'funcional', 'cube', T('metal', '#ffd34a', '#c89a1a', '#fff0a0'), { top: T('lamp', '#ff5a3a', '#ffd34a', '#c82a1a'), tool: 'pick', hardness: 0.8, light: 5, lightColor: '#ffd34a', stack: 16 });
+shape('fio', () => t('mundo.i.fio', 'Fio de Cobre'), 'funcional', 'carpet', T('weave', '#ffffff', '#e4e4e4', '#ffffff'), { tint: '#8a3a2a', solid: false, hardness: 0.1, stack: 99 });
+shape('fio_on', () => t('mundo.i.fio', 'Fio de Cobre'), 'funcional', 'carpet', T('weave', '#ffffff', '#e4e4e4', '#ffffff'), { tint: '#ffc02e', solid: false, hardness: 0.1, stack: 99, item: 'fio', light: 4, lightColor: '#ffb02e' });
+shape('alavanca', () => t('blk.alavanca', 'Alavanca'), 'funcional', 'post', T('planks', '#8a8696', '#5a5668', '#3a3648'), { top: T('lamp', '#ff5a6a', '#ffb0b8', '#c82a3a'), solid: false, hardness: 0.2, stack: 16 });
+shape('alavanca_on', () => t('blk.alavanca', 'Alavanca'), 'funcional', 'post', T('planks', '#8a8696', '#5a5668', '#3a3648'), { top: T('lamp', '#5aff7a', '#e0ffe8', '#1aa84a'), solid: false, hardness: 0.2, stack: 16, item: 'alavanca', light: 6, lightColor: '#5aff7a' });
+shape('botao', () => t('blk.botao', 'Botão'), 'funcional', 'slab', GREY, { top: T('lamp', '#ff5a6a', '#ffb0b8', '#c82a3a'), hardness: 0.3, stack: 16 });
+shape('botao_on', () => t('blk.botao', 'Botão'), 'funcional', 'slab', GREY, { top: T('lamp', '#5aff7a', '#e0ffe8', '#1aa84a'), hardness: 0.3, stack: 16, item: 'botao', light: 5, lightColor: '#5aff7a' });
+shape('lampada_faisca', () => t('blk.lampadaFaisca', 'Lâmpada de Faísca'), 'funcional', 'cube', T('lamp', '#6a6678', '#8a8696', '#4a4658'), { hardness: 0.4, stack: 64 });
+shape('lampada_faisca_on', () => t('blk.lampadaFaisca', 'Lâmpada de Faísca'), 'funcional', 'cube', T('lamp', '#fff0a0', '#ffffff', '#ffd34a'), { hardness: 0.4, stack: 64, item: 'lampada_faisca', light: 15, lightColor: '#fff0c0' });
+shape('repetidor', () => t('blk.repetidor', 'Repetidor'), 'funcional', 'cube', GREY, { front: T('furnace', '#8a90a0', '#ff5a6a', '#3a3648'), rotates: true, hardness: 0.5, stack: 16 });
+shape('repetidor_on', () => t('blk.repetidor', 'Repetidor'), 'funcional', 'cube', GREY, { front: T('furnace', '#8a90a0', '#5aff7a', '#3a3648'), rotates: true, hardness: 0.5, stack: 16, item: 'repetidor', light: 4, lightColor: '#5aff7a' });
+shape('pistao', () => t('blk.pistao', 'Pistão'), 'funcional', 'cube', T('cobble', '#8a8696', '#5a5668', '#b4b0ba'), { front: T('planks', '#d8a060', '#b07a40', '#5a3a20'), rotates: true, tool: 'pick', hardness: 1, stack: 16 });
+shape('pistao_on', () => t('blk.pistao', 'Pistão'), 'funcional', 'cube', T('cobble', '#8a8696', '#5a5668', '#b4b0ba'), { front: T('metal', '#c8ccd8', '#8a90a0', '#ffffff'), rotates: true, tool: 'pick', hardness: 1, stack: 16, item: 'pistao' });
+shape('pistao_cola', () => t('blk.pistaoCola', 'Pistão Grudento'), 'funcional', 'cube', T('cobble', '#8a8696', '#5a5668', '#b4b0ba'), { front: T('planks', '#8ad84a', '#5aa82a', '#3a6a1a'), rotates: true, tool: 'pick', hardness: 1, stack: 16 });
+shape('pistao_cola_on', () => t('blk.pistaoCola', 'Pistão Grudento'), 'funcional', 'cube', T('cobble', '#8a8696', '#5a5668', '#b4b0ba'), { front: T('metal', '#c8ccd8', '#8a90a0', '#ffffff'), rotates: true, tool: 'pick', hardness: 1, stack: 16, item: 'pistao_cola' });
+shape('pistao_braco', () => t('blk.pistaoBraco', 'Braço de Pistão'), 'funcional', 'cube', T('planks', '#d8a060', '#b07a40', '#5a3a20'), { hardness: 0.6, item: 'pistao', drops: [] });
+shape('elevador', () => t('blk.elevador', 'Elevador de Faísca'), 'funcional', 'cube', T('metal', '#6ab0ff', '#3a70c8', '#c8e4ff'), { top: T('panel', '#ffd34a', '#3a3648', '#fff0a0'), tool: 'pick', hardness: 1, stack: 16 });
+shape('elev_haste', () => t('blk.elevador', 'Elevador de Faísca'), 'funcional', 'post', T('metal', '#c8ccd8', '#8a90a0', '#ffffff'), { hardness: 0.6, item: 'elevador', drops: [] });
+shape('elev_plat', () => t('blk.elevador', 'Elevador de Faísca'), 'funcional', 'cube', T('metal', '#6ab0ff', '#3a70c8', '#c8e4ff'), { top: T('panel', '#ffd34a', '#3a3648', '#fff0a0'), hardness: 0.6, item: 'elevador', drops: [] });
+
 /** total de blocos (inclui o ar) */
 export const BLOCK_COUNT = BLOCKS.length;
 

@@ -20,6 +20,7 @@ import { iconURL } from './itemicons';
 import { BED_Y, MATS } from './vox';
 import { Carts } from './rails';
 import { tntModel } from './wmodels';
+import { CIRCUIT_ITEMS, Circuits } from './circuits';
 import { BLUEPRINT, BLUEPRINTS, ChaseCam, DriveHud, EXTRA_ITEMS, PARTS, VEH_GROUP, VEH_RECIPES, VehicleManager, openGarage, type PartCat } from './content/vehicles';
 import { MobManager, MOB_ITEMS, type MobHost, type Mob as BigMob, type BiomeId } from './content/mobs';
 import { WBIOMES } from './biomes';
@@ -165,6 +166,8 @@ export class Sandbox implements MundoAPI {
   private chase: ChaseCam;
   private dhud: DriveHud | null = null;
   private garageOpen = false;
+  /** circuitos de Faísca, pistões e elevador */
+  circ!: Circuits;
   private keyCodes = new Set<string>();
   /** bichos completos (animais, monstros, chefes) — no jogo solo */
   mm: MobManager | null = null;
@@ -210,13 +213,33 @@ export class Sandbox implements MundoAPI {
       // mundo de blocos: o terreno natural mora no mesmo BlockWorld das construções
       cub.attach(this.blocks);
       cub.setHook = (x, y, z, num) => this.setBlock(x, y, z, num, 0);
-      cub.prime(g.px, g.pz, 2);
+      cub.onRestored = (ch) => this.circ.scan(ch);
     }
+    // circuitos de Faísca, pistões e elevador (blocos com lógica)
+    this.circ = new Circuits(this.blocks, {
+      player: () => ({ x: g.px, y: g.py, z: g.pz }),
+      movePlayer: (dx, dy, dz) => {
+        g.px += dx;
+        g.py += dy;
+        g.pz += dz;
+      },
+      blocked: cub ? undefined : (x, y, z) => g.world.vox.dens(x + 0.5, y + 0.5, z + 0.5) > 0.3,
+      sound: (k) => (k === 'push' || k === 'lift' ? audio.tick(1) : audio.click()),
+    });
+    {
+      const st = this.blocks.store;
+      const prev = st.onSet;
+      st.onSet = (x, y, z, num, meta, c, i) => {
+        prev?.(x, y, z, num, meta, c, i);
+        this.circ.note(x, y, z, num, meta);
+      };
+    }
+    if (cub) cub.prime(g.px, g.pz, 2);
     // itens dos blocos (os que o catálogo ainda não tem)
     for (const b of BLOCKS) {
       if (!b.num || ITEM.has(b.item)) continue;
       const id = b.item;
-      this.registerItem({ id, name: b.name, cat: 'const', stack: b.stack || 64, ic: { s: 'rock', c: '#a8a4b0' }, iconUrl: () => blockIconURL(blockForItem(id)?.id ?? id, 64) });
+      this.registerItem({ id, name: b.name, cat: CIRCUIT_ITEMS.includes(id) ? 'maq' : 'const', stack: b.stack || 64, ic: { s: 'rock', c: '#a8a4b0' }, iconUrl: () => blockIconURL(blockForItem(id)?.id ?? id, 64) });
     }
     // itens dos bichos (couro, carne, leite…) + receitas de cozinhar
     for (const mi of MOB_ITEMS) {
@@ -888,6 +911,8 @@ export class Sandbox implements MundoAPI {
       this.grav = 0.15;
       this.blocks.tickGravity();
     }
+    // máquinas: só quem manda no mundo simula (o resto recebe os blocos prontos)
+    if (!this.net || this.net.isHost) this.circ.tick(dt);
     const dark = Math.max(1 - g.dayLight, g.under);
     this.builds.update(dt, g.px, g.py, g.pz, Math.min(1, dark * 1.3));
     // dirigindo um veículo montado: sem mira de bloco (o contorno/fantasma ficava solto ao lado do carro)
@@ -1281,6 +1306,13 @@ export class Sandbox implements MundoAPI {
       this.useCd = 0;
       this.use(it, st);
       g.hud.hitMark();
+      return;
+    }
+    // 2b) alavanca/botão na mira: liga (mesmo com bloco na mão)
+    if (this.tgt?.kind === 'block' && !this.aimMob && this.circ.use(this.tgt.x, this.tgt.y, this.tgt.z)) {
+      this.useCd = 0.2;
+      g.swing = 1;
+      tap('light');
       return;
     }
     // 3) bloco na mão: coloca na face mirada
@@ -2031,6 +2063,8 @@ export class Sandbox implements MundoAPI {
           continue;
         }
         this.blocks.loadChunk(p[0], p[1], p[2], b);
+        const lc = this.blocks.store.chunk(p[0], p[1], p[2]);
+        if (lc) this.circ.scan(lc);
         // blocos vindos do save (vidro, pisos): a grama embaixo é refeita
         this.g.world.grassDirtyAt((p[0] + 0.5) * BLOCK_CHUNK, (p[2] + 0.5) * BLOCK_CHUNK, BLOCK_CHUNK * 0.5 + 1);
       } catch {

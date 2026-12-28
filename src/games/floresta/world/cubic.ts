@@ -149,6 +149,8 @@ export class CubTerrain {
   private dirty32 = new Set<string>();
   /** o motor refaz o chão físico e a grama do pedaço de 32 m (cx32, cz32) */
   onTops: ((cx32: number, cz32: number) => void) | null = null;
+  /** um pedaço editado voltou do save (os circuitos procuram as peças dele) */
+  onRestored: ((ch: BlockChunk) => void) | null = null;
   /** trocar um bloco passando pelo jogo (rede, save); sem isso mexe direto */
   setHook: ((x: number, y: number, z: number, num: number) => void) | null = null;
   /** bloco arrancado por explosão/máquina (o jogo solta os itens) */
@@ -594,6 +596,7 @@ export class CubTerrain {
       }
       ch.edited = true;
       this.saved.delete(key);
+      this.onRestored?.(ch);
     } else if (!ch) {
       ch = st.createBlockChunk(c.cx, cy, c.cz);
       this.fill(c, cy, ch, seal);
