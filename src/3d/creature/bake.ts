@@ -4,6 +4,7 @@
  *  mesmo, uma espécie por vez.
  * ============================================================ */
 import * as THREE from 'three';
+import type { BodyPlan } from './plan';
 import { furShells, type BuildO, type Sculpt } from './sculpt';
 
 export interface BakeO {
@@ -68,6 +69,8 @@ export interface BakeMsg {
   key: string;
   id: string;
   o: BakeO;
+  /** bicho por molde (plan.ts): triângulos pedidos em cada nível */
+  mold?: { plan: BodyPlan; tri: number[]; monster: boolean };
 }
 export interface BakeAns {
   key: string;
@@ -79,14 +82,19 @@ export interface BakeAns {
 let wk: Worker | null = null;
 let bad = false;
 let off = 0;
-const wait = new Map<string, { m: BakeMsg; s: Sculpt; ok: (b: Baked) => void }>();
+interface Job {
+  m: BakeMsg;
+  now: () => Baked | Promise<Baked>;
+  ok: (b: Baked) => void;
+}
+const wait = new Map<string, Job>();
 let slow = Promise.resolve();
 /** esculpe nesta linha mesmo, uma espécie por vez, deixando quadros passarem no meio */
-function here(q: { m: BakeMsg; s: Sculpt; ok: (b: Baked) => void }): void {
+function here(q: Job): void {
   wait.delete(q.m.key);
-  slow = slow.then(() => new Promise<void>((r) => setTimeout(() => {
+  slow = slow.then(() => new Promise<void>((r) => setTimeout(async () => {
     try {
-      q.ok(bakeNow(q.s, q.m.o));
+      q.ok(await q.now());
     } finally {
       r();
     }
@@ -99,9 +107,19 @@ function broke(): void {
   for (const q of [...wait.values()]) here(q);
 }
 export function bake(key: string, id: string, s: Sculpt, o: BakeO): Promise<Baked> {
+  return ask({ key, id, o }, () => bakeNow(s, o));
+}
+/** bicho por molde; `geo.userData` traz neck/headY/headZ/cell */
+export function bakeMold(key: string, mold: NonNullable<BakeMsg['mold']>): Promise<Baked> {
+  return ask({ key, id: '', o: { cells: [0, 0, 0], lv: [], fur: 0 }, mold }, async () => {
+    const { moldAll } = await import('./plan');
+    return { geo: moldAll(mold), fur: null };
+  });
+}
+function ask(m: BakeMsg, now: Job['now']): Promise<Baked> {
   return new Promise((ok) => {
-    const q = { m: { key, id, o }, s, ok };
-    wait.set(key, q);
+    const q: Job = { m, now, ok };
+    wait.set(m.key, q);
     if (!bad && !wk) {
       try {
         wk = new Worker(new URL('./bake.worker.ts', import.meta.url), { type: 'module' });

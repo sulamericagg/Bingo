@@ -6362,6 +6362,7 @@ export default {
   "mob.brasalume": "灯笼龙 布拉萨卢梅",
   "mob.brasinha": "小火苗",
   "mob.burricote": "小驴驴",
+  "mob.malhada": "花斑奶牛",
   "mob.camelao": "驼驼大个",
   "mob.capivolta": "卡皮转转",
   "mob.caranguejito": "小螃蟹",

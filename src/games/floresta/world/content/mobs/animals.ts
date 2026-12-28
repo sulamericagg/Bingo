@@ -91,7 +91,7 @@ export const ANIMALS: MobDef[] = [
   a({
     id: 'porquinho_bolota', name: () => t('mob.porquinhoBolota', 'Porquinho-Bolota'), habitat: 'ground', temper: 'passive', hp: 12, speed: 1.2, run: 4.5, radius: 0.45,
     graze: true, sense: 5,
-    plan: { form: 'quad', body: [0.8, 0.6, 0.6], col: '#ffb0c0', pattern: 'patch', patCol: '#c8865a', head: { r: 0.27, snout: 0.7, snoutCol: '#ff8aa8', ears: 'pointy', blush: true }, legs: { n: 4, len: 0.22, w: 0.12 }, tail: { kind: 'puff', len: 0.12 } },
+    plan: { form: 'quad', coat: 'porco', body: [0.8, 0.6, 0.6], col: '#ffb0c0', pattern: 'patch', patCol: '#c8865a', head: { r: 0.27, snout: 0.7, snoutCol: '#ff8aa8', ears: 'pointy', blush: true }, legs: { n: 4, len: 0.22, w: 0.12 }, tail: { kind: 'puff', len: 0.12 } },
     drops: [{ id: 'carne_crua', min: 1, max: 3 }],
     spawn: [{ biomes: ['bosque', 'outono', 'tropical'], group: [2, 4], weight: 9, time: 'day' }],
     tame: { food: ['cenoura', 'batata', 'fruta'], chance: 0.5 }, breed: ['batata', 'cenoura'],
@@ -125,7 +125,7 @@ export const ANIMALS: MobDef[] = [
   a({
     id: 'bambolao', name: () => t('mob.bambolao', 'Bambolão'), habitat: 'ground', temper: 'passive', hp: 30, speed: 0.9, run: 3.5, radius: 0.8,
     graze: true, sense: 4,
-    plan: { form: 'quad', body: [1.1, 1.0, 1.0], col: '#fdfcf6', pattern: 'band', patCol: '#3a2a4a', head: { r: 0.42, snout: 0.4, ears: 'round', earCol: '#3a2a4a', eye: 1.15, blush: true }, legs: { n: 4, len: 0.3, w: 0.26, col: '#3a2a4a' }, tail: { kind: 'puff', len: 0.18 } },
+    plan: { form: 'quad', body: [1.1, 1.0, 1.0], col: '#fdfcf6', pattern: 'band', patCol: '#3a2a4a', head: { r: 0.42, snout: 0.4, ears: 'round', earCol: '#3a2a4a', mask: '#3a2a4a', eye: 1.15, blush: true }, legs: { n: 4, len: 0.3, w: 0.26, col: '#3a2a4a' }, tail: { kind: 'puff', len: 0.18 } },
     drops: [{ id: 'la', min: 1, max: 2 }, { id: 'carne_crua', min: 1, max: 2 }],
     spawn: [{ biomes: ['bambu'], group: [1, 3], weight: 9 }],
     tame: { food: ['graveto', 'fruta'], chance: 0.25 }, ride: { speed: 6, jump: 3, seatY: 1.35 }, breed: ['fruta'],
@@ -418,7 +418,7 @@ export const ANIMALS: MobDef[] = [
   a({
     id: 'pandoca', name: () => t('mob.pandoca', 'Pandoca'), habitat: 'ground', temper: 'passive', hp: 28, speed: 0.9, run: 4, radius: 0.7,
     browse: true, sense: 5,
-    plan: { form: 'quad', body: [1.1, 0.9, 0.9], col: '#fdfcf6', pattern: 'patch', patCol: '#3a3648', head: { r: 0.36, snout: 0.6, ears: 'round', blush: true, eye: 1.2 }, legs: { n: 4, len: 0.35, w: 0.2, col: '#3a3648' }, tail: { kind: 'puff', len: 0.14 } },
+    plan: { form: 'quad', body: [1.1, 0.9, 0.9], col: '#fdfcf6', pattern: 'patch', patCol: '#3a3648', head: { r: 0.36, snout: 0.6, ears: 'round', earCol: '#3a3648', mask: '#3a3648', blush: true, eye: 1.2 }, legs: { n: 4, len: 0.35, w: 0.2, col: '#3a3648' }, tail: { kind: 'puff', len: 0.14 } },
     drops: [{ id: 'couro', min: 1, max: 2 }, { id: 'folha', min: 1, max: 3 }],
     spawn: [{ biomes: ['bambu', 'tropical'], group: [1, 3], weight: 8, time: 'day' }],
     tame: { food: ['folha', 'fruta'], chance: 0.4 }, ride: { speed: 6, jump: 4, seatY: 1.25 }, breed: ['fruta'],
@@ -450,7 +450,7 @@ export const ANIMALS: MobDef[] = [
   a({
     id: 'ovelhuvem', name: () => t('mob.ovelhuvem', 'Ovelhuvem'), habitat: 'ground', temper: 'passive', hp: 14, speed: 1.1, run: 5, radius: 0.5,
     herd: true, graze: true, sense: 6,
-    plan: { form: 'quad', body: [0.95, 0.75, 0.75], col: '#fff4f8', belly: '#ffe0ec', head: { r: 0.24, col: '#6a5a7a', snout: 0.8, ears: 'tiny', blush: true }, legs: { n: 4, len: 0.3, w: 0.1, col: '#6a5a7a' }, tail: { kind: 'puff', len: 0.16 } },
+    plan: { form: 'quad', coat: 'la', body: [0.95, 0.75, 0.75], col: '#fff4f8', belly: '#ffe0ec', head: { r: 0.24, col: '#6a5a7a', snout: 0.8, ears: 'tiny', blush: true }, legs: { n: 4, len: 0.3, w: 0.1, col: '#6a5a7a' }, tail: { kind: 'puff', len: 0.16 } },
     drops: [{ id: 'la', min: 1, max: 2 }, { id: 'carne_crua', min: 1, max: 2 }],
     spawn: [{ biomes: ['cerejeiras', 'outono', 'bosque'], group: [3, 5], weight: 8, time: 'day' }],
     tame: { food: ['trigo', 'fruta'], chance: 0.5 }, breed: ['trigo'], shear: 'la', milk: 'leite',
@@ -462,5 +462,13 @@ export const ANIMALS: MobDef[] = [
     drops: [{ id: 'couro', min: 1, max: 2 }],
     spawn: [{ biomes: ['montanha', 'deserto', 'outono'], group: [2, 4], weight: 7, time: 'day' }],
     tame: { food: ['cenoura', 'trigo', 'fruta'], chance: 0.45 }, ride: { speed: 9, jump: 7, seatY: 1.35 }, breed: ['cenoura'],
+  }),
+  a({
+    id: 'malhada', name: () => t('mob.malhada', 'Vaca Malhada'), habitat: 'ground', temper: 'passive', hp: 28, speed: 1.0, run: 4.6, radius: 0.75,
+    herd: true, graze: true, sense: 5,
+    plan: { form: 'quad', body: [1.7, 1.0, 0.95], col: '#fbf6ea', pattern: 'patch', patCol: '#4a3428', belly: '#ffffff', udder: '#ffb0b8', head: { r: 0.33, snout: 1.1, snoutCol: '#ffb8bc', ears: 'tiny', earCol: '#4a3428', horns: 'stub', hornCol: '#efe2c4' }, neck: { len: 0.3, w: 0.27, tilt: 0.95 }, legs: { n: 4, len: 0.62, w: 0.18, col: '#efe6d6' }, tail: { kind: 'thin', len: 0.85, col: '#4a3428' } },
+    drops: [{ id: 'couro', min: 1, max: 2 }, { id: 'carne_crua', min: 1, max: 3 }],
+    spawn: [{ biomes: ['bosque', 'outono', 'cerejeiras'], group: [2, 5], weight: 9, time: 'day' }],
+    tame: { food: ['trigo'], chance: 0.45 }, breed: ['trigo'], milk: 'leite',
   }),
 ];

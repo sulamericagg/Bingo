@@ -6362,6 +6362,7 @@ export default {
   "mob.brasalume": "Fener Ejderha Brasalume",
   "mob.brasinha": "Korcuk",
   "mob.burricote": "Eşekçik",
+  "mob.malhada": "Benekli İnek",
   "mob.camelao": "Devecan",
   "mob.capivolta": "Kapitur",
   "mob.caranguejito": "Yengeçcik",

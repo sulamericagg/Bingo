@@ -6362,6 +6362,7 @@ export default {
   "mob.brasalume": "Brasalume, Naga Lentera",
   "mob.brasinha": "Bara Kecil",
   "mob.burricote": "Keledai Kecil",
+  "mob.malhada": "Sapi Belang",
   "mob.camelao": "Untagede",
   "mob.capivolta": "Kapibulat",
   "mob.caranguejito": "Kepiting Kecil",

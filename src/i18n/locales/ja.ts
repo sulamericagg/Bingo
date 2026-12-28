@@ -6362,6 +6362,7 @@ export default {
   "mob.brasalume": "ランタン竜ブラサルメ",
   "mob.brasinha": "ヒノコ",
   "mob.burricote": "ロバっこ",
+  "mob.malhada": "ぶちウシ",
   "mob.camelao": "ラクダドン",
   "mob.capivolta": "カピクルン",
   "mob.caranguejito": "カニちゃん",

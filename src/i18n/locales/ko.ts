@@ -6362,6 +6362,7 @@ export default {
   "mob.brasalume": "등불용 브라살루메",
   "mob.brasinha": "불씨꼬마",
   "mob.burricote": "꼬마당나귀",
+  "mob.malhada": "얼룩소",
   "mob.camelao": "낙타동",
   "mob.capivolta": "카피빙글",
   "mob.caranguejito": "꼬마게",

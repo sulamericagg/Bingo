@@ -6362,6 +6362,7 @@ export default {
   "mob.brasalume": "Brasalume, the Lantern Dragon",
   "mob.brasinha": "Emberling",
   "mob.burricote": "Donkito",
+  "mob.malhada": "Patches the Cow",
   "mob.camelao": "Camelump",
   "mob.capivolta": "Capyround",
   "mob.caranguejito": "Crablet",

@@ -6362,6 +6362,7 @@ export default {
   "mob.brasalume": "Brasalume, die Laternendrachin",
   "mob.brasinha": "Glutling",
   "mob.burricote": "Eselchen",
+  "mob.malhada": "Scheckkuh",
   "mob.camelao": "Kamelhöcker",
   "mob.capivolta": "Kapirunde",
   "mob.caranguejito": "Krabbchen",

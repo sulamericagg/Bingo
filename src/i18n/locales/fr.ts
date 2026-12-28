@@ -6362,6 +6362,7 @@ export default {
   "mob.brasalume": "Brasalume, la Dragonne-Lanterne",
   "mob.brasinha": "Braisette",
   "mob.burricote": "Bourricot",
+  "mob.malhada": "Vache Tachetée",
   "mob.camelao": "Chameloup",
   "mob.capivolta": "Capitour",
   "mob.caranguejito": "Crabinet",
