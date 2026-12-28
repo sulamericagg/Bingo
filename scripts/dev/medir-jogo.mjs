@@ -1,5 +1,5 @@
 // Mede um jogo em andamento: chamadas de desenho e triângulos por quadro (contados no WebGL, passe de sombra
-// incluído), quadros por segundo e uma captura. Serve para comparar duas versões servidas em portas diferentes.
+// incluído), parte da sombra e uma captura. Serve para comparar duas versões servidas em portas diferentes.
 //   QA_URL=http://127.0.0.1:5416/ node scripts/dev/medir-jogo.mjs <id,id> <nível,nível> <pasta>
 import * as q from '../qa/lib.mjs';
 
@@ -14,13 +14,16 @@ for (const id of ids.split(','))
     // soma o que cada quadro manda desenhar
     await ctx.addInitScript(([m]) => {
       localStorage.setItem('bo-quality', m);
-      const G = (window.__gl = { d: 0, t: 0, f: 0 });
+      const G = (window.__gl = { d: 0, t: 0, sd: 0, st: 0, f: 0, skip: false, sq: false });
       const P = WebGL2RenderingContext.prototype;
       const tri = (mode, n) => (mode === 4 ? n / 3 : mode === 5 || mode === 6 ? n - 2 : 0);
       for (const [k, f] of [['drawElements', (a) => tri(a[0], a[1])], ['drawArrays', (a) => tri(a[0], a[2])], ['drawElementsInstanced', (a) => tri(a[0], a[1]) * a[4]], ['drawArraysInstanced', (a) => tri(a[0], a[2]) * a[3]]]) {
         const o = P[k];
-        P[k] = function (...a) { G.d++; G.t += f(a); return o.apply(this, a); };
+        P[k] = function (...a) { const n = f(a); G.d++; G.t += n; if (G.sq) { G.sd++; G.st += n; } if (!G.skip) return o.apply(this, a); };
       }
+      // passe de sombra = alvo quadrado de 512 px ou mais
+      const vp = P.viewport;
+      P.viewport = function (x, y, w, h) { G.sq = w === h && w >= 512; return vp.call(this, x, y, w, h); };
       const loop = () => { G.f++; requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
     }, [MODE[+t]]);
@@ -36,8 +39,21 @@ for (const id of ids.split(','))
       await b.evaluate((x) => x.click());
       await page.waitForTimeout(2200);
     }
-    await page.waitForTimeout(3000);
-    const m = await page.evaluate(async () => { const G = window.__gl; const a = { ...G }; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 5000)); const f = Math.max(1, G.f - a.f); return { draws: Math.round((G.d - a.d) / f), tris: Math.round((G.t - a.t) / f), fps: +((f * 1000) / (performance.now() - t0)).toFixed(1) }; });
+    // aquece: conta sem desenhar (o navegador sem placa de vídeo faria 1 quadro por segundo) até o capim e os cartazes
+    // estarem prontos; só então mede. Menos de 200 quadros de aquecimento = medida não confiável.
+    const m = await page.evaluate(async () => {
+      const G = window.__gl;
+      const until = async (n, ms) => { const f0 = G.f; const t0 = performance.now(); while (G.f - f0 < n && performance.now() - t0 < ms) await new Promise((r) => setTimeout(r, 50)); return G.f - f0; };
+      await until(12, 15000);
+      G.skip = true;
+      const warm = await until(400, 50000);
+      const a = { ...G };
+      const f = await until(60, 15000);
+      const r = { draws: Math.round((G.d - a.d) / f), tris: Math.round((G.t - a.t) / f), sombraDraws: Math.round((G.sd - a.sd) / f), sombraTris: Math.round((G.st - a.st) / f), quadros: f, aquecimento: warm };
+      G.skip = false;
+      await until(3, 12000);
+      return r;
+    });
     console.log(id, 'nível', t, JSON.stringify(m), errs.slice(0, 3).join(' | '));
     if (out) await page.screenshot({ path: `${out}/${id}-${t}.png` });
     await ctx.close();
