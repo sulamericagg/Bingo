@@ -14,9 +14,11 @@ import { canvas, INK } from '../../3d/common/tex';
 import type { Tier } from '../../core/quality';
 import { BOXES, SPOTS, type Cabin, type Livery } from './data';
 import {
-  CG_Z, FUSE_Y, WHEEL_Y, airportGeo, bloopGeo, buildCabin, buildExterior, cartGeo, groundTexture, trayGeo, houseGeo, itemGeo, mat, mountainGeo,
-  runwayTexture, skyDome, tapeX, treeGeo, type CabinRefs, type ExtRefs,
+  airportGeo, bloopGeo, buildCabin, cartGeo, groundTexture, trayGeo, houseGeo, itemGeo, mat, mountainGeo,
+  runwayTexture, skyDome, tapeX, treeGeo, type CabinRefs,
 } from './models';
+import { skyEnv } from './ambiente';
+import { CG_Z, ENG, WHEEL_Y, buildPlane, gearPose, type ExtRefs } from './plane3d';
 import { DRINKS, EYE_CROUCH, EYE_STAND, GS, MAINS, RWY_HALF, RWY_LEN, seatLabel, smokeBottom, type Ev, type Order, type Sim } from './sim';
 import { GeoBuilder } from '../../3d/common/geo';
 import { vIconImg } from './icons';
@@ -561,10 +563,9 @@ export class View3D {
     this.navTex.colorSpace = THREE.SRGBColorSpace;
     this.cab = buildCabin(o.cabin, q.standard, q.seg, this.pfdTex, this.navTex);
     this.cabin.add(this.cab.group);
-    this.ext = buildExterior(o.livery, q.standard, q.tier < 2);
+    this.ext = buildPlane(o.livery, { standard: q.standard, tier: q.tier, env: q.standard ? skyEnv(this.r) : null });
     this.cabin.add(this.ext.group);
-    this.ext.wins.visible = false;
-    this.ext.darkWins.visible = false;
+    for (const m of this.ext.outer) m.visible = false;
     this.hemi = new THREE.HemisphereLight('#fff4e8', '#b8a8d8', q.standard ? 1.5 : 2.1);
     this.cabin.add(this.hemi, new THREE.AmbientLight('#ffffff', q.standard ? 0.35 : 0.55));
     if (q.standard) {
@@ -879,16 +880,16 @@ export class View3D {
     }
   }
 
+  private extMode = false;
   private setExtMode(ext: boolean): void {
+    this.extMode = ext;
     const inWorld = this.ext.group.parent === this.planeOff;
     if (ext && !inWorld) {
       this.planeOff.add(this.ext.group);
-      this.ext.wins.visible = true;
-      this.ext.darkWins.visible = true;
+      for (const m of this.ext.outer) m.visible = true;
     } else if (!ext && inWorld) {
       this.cabin.add(this.ext.group);
-      this.ext.wins.visible = false;
-      this.ext.darkWins.visible = false;
+      for (const m of this.ext.outer) m.visible = false;
     }
   }
 
@@ -914,10 +915,16 @@ export class View3D {
     e.rudder.rotation.x = sm.rud * 0.45;
     for (const fl of e.flaps) {
       fl.rotation.x = (fp / 2) * 0.62;
-      fl.children[0].position.z = (fp / 2) * 0.32; // Fowler: desliza para trás
+      fl.children[0].position.z = (fp / 2) * 0.42; // Fowler: desliza para trás
+    }
+    for (const sl of e.slats) {
+      const k2 = clamp(fp * 1.4, 0, 1);
+      sl.rotation.x = -k2 * 0.34;
+      sl.children[0].position.set(0, -k2 * 0.05, -k2 * 0.2);
     }
     for (const sp of e.spoilers) sp.rotation.x = -spoil * 0.95;
-    for (const g of e.gear) g.rotation.x = (1 - gearPos) * 1.45;
+    const rolling = s.phase === 'takeoff' ? f.alt < 0.5 : !!this.ending || s.phase === 'rollout';
+    gearPose(e, gearPos, rolling ? (f.spd * dt) / 0.58 : 0);
     // flexão das asas com a carga g (no chão elas caem um pouquinho)
     const gl = live && s.flying ? f.gload : clamp((f.spd - 40) / 45, 0, 1);
     this.flex += (clamp(0.009 * gl - 0.004, -0.006, 0.03) - this.flex) * Math.min(1, dt * 4);
@@ -936,7 +943,15 @@ export class View3D {
       fe.visible = live && f.eng[i] < 0.9 && s.flying;
       if (fe.visible) fe.scale.set(1 + Math.sin(this.t * 23 + i) * 0.15, 1 + Math.sin(this.t * 17) * 0.25, 1 + Math.sin(this.t * 19 + i) * 0.15);
     }
-    e.beacon.visible = Math.floor(this.t * 1.4) % 2 === 0;
+    if (this.extMode) {
+      e.beacon.visible = this.t % 1.1 < 0.12;
+      const st = this.t % 1.3;
+      const flash = st < 0.05 || (st > 0.14 && st < 0.19);
+      for (const q of e.strobes) q.visible = flash;
+      const low = gearPos > 0.5;
+      for (const q of e.landing) q.visible = low;
+      e.paint.emissiveIntensity = clamp((s.progress - 0.55) * 2.2, 0, 1) * 0.9;
+    }
     // vórtices de ponta de asa (carga g / α alto / úmido) e rastros de condensação em altitude
     const ext = this.extCam || !!this.ending || this.shot === 'takeoff';
     const spdK = clamp((f.spd - 55) / 40, 0, 1);
@@ -954,7 +969,7 @@ export class View3D {
   private flex = 0;
   private fanRpm = [0, 0];
   private trails: Ribbon[] = [];
-  private engTail = [new THREE.Vector3(-6, FUSE_Y - 2.35, 11.2), new THREE.Vector3(6, FUSE_Y - 2.35, 11.2)];
+  private engTail = [-1, 1].map((s) => new THREE.Vector3(s * ENG.x, ENG.y, ENG.z1 + 0.6));
   private inCloud = 0;
 
   private updateSky(k: number): void {
@@ -1609,8 +1624,8 @@ export class View3D {
         const n = Math.random() < dt * 60 * Math.min(1, e.sev) ? 2 : 1;
         for (let i = 0; i < n; i++) {
           if (eng) {
-            fl.emit(sd * 6 + (Math.random() - 0.5), -1.1, 11 + Math.random() * 1.2, (Math.random() - 0.5) * 2, 1 + Math.random(), 8 + Math.random() * 6, { tile: PT.Smoke, color: Math.random() < 0.5 ? '#ff8a2a' : '#ffd34a', life: 0.5, size: 0.9, grow: 1.2 });
-            ps.emit(sd * 6, -0.8, 12.4, 0, 0.5, 14, { tile: PT.Smoke, color: '#4a4a55', life: 1.2, size: 1.0, grow: 3 });
+            fl.emit(sd * ENG.x + (Math.random() - 0.5), ENG.y + 0.1, ENG.z1 - 0.4 + Math.random() * 1.2, (Math.random() - 0.5) * 2, 1 + Math.random(), 8 + Math.random() * 6, { tile: PT.Smoke, color: Math.random() < 0.5 ? '#ff8a2a' : '#ffd34a', life: 0.5, size: 0.9, grow: 1.2 });
+            ps.emit(sd * ENG.x, ENG.y + 0.3, ENG.z1 + 1, 0, 0.5, 14, { tile: PT.Smoke, color: '#4a4a55', life: 1.2, size: 1.0, grow: 3 });
           } else {
             const r = 0.25 + e.sev * 0.25;
             fl.emit(e.x + (Math.random() - 0.5) * r, e.y - 0.05, e.z + (Math.random() - 0.5) * r, (Math.random() - 0.5) * 0.3, 0.8 + Math.random() * 0.9, (Math.random() - 0.5) * 0.3, { tile: PT.Smoke, color: Math.random() < 0.4 ? '#ffd34a' : '#ff6a2a', life: 0.45 + Math.random() * 0.3, size: 0.2 + e.sev * 0.18, grow: -0.2 });
