@@ -24,6 +24,12 @@ export interface BlockChunk {
   dirty: boolean;
   /** muda a cada edição (descarta resultado velho do Worker) */
   ver: number;
+  /** mexido pelo jogo (setBlock) — nos mundos de blocos só estes entram no save; o resto é gerado de novo */
+  edited?: boolean;
+  /** mundo de blocos: o que mudou em relação ao terreno gerado (índice → num | meta << 16); null = salvar inteiro */
+  diff?: Map<number, number> | null;
+  /** mundo de blocos: a camada de baixo foi fechada porque o pedaço de baixo ainda não existe */
+  sealed?: boolean;
 }
 
 export interface FallMove {
@@ -48,6 +54,12 @@ export class BlockStore {
   readonly chunks = new Map<string, BlockChunk>();
   /** chamado quando um pedaço fica sujo */
   onDirty: ((c: BlockChunk) => void) | null = null;
+  /** pedaço vizinho que ainda não existe conta como este bloco na borda da malha (mundo de blocos: subsolo por gerar = pedra, sem parede escondida) */
+  missing: ((cx: number, cy: number, cz: number) => number) | null = null;
+  /** chamado a cada bloco trocado por setBlock (topo das colunas, física) */
+  onSet: ((x: number, y: number, z: number, num: number, meta: number, c: BlockChunk, i: number) => void) | null = null;
+  /** setBlock num pedaço que não existe (mundo de blocos: gera o terreno natural antes) */
+  onMissing: ((cx: number, cy: number, cz: number) => void) | null = null;
   private fallQ: number[] = [];
 
   createBlockChunk(cx: number, cy: number, cz: number): BlockChunk {
@@ -84,6 +96,11 @@ export class BlockStore {
     const cy = fdiv(y);
     const cz = fdiv(z);
     let c = this.chunks.get(chunkKey(cx, cy, cz));
+    if (!c && this.onMissing) {
+      // mundo de blocos: o terreno dali ainda não foi gerado — gera antes de mexer
+      this.onMissing(cx, cy, cz);
+      c = this.chunks.get(chunkKey(cx, cy, cz));
+    }
     if (!c) {
       if (!num) return false;
       c = this.createBlockChunk(cx, cy, cz);
@@ -93,6 +110,7 @@ export class BlockStore {
     if (old === num && c.meta[i] === meta) return false;
     c.ids[i] = num;
     c.meta[i] = meta;
+    c.edited = true;
     c.count += (num ? 1 : 0) - (old ? 1 : 0);
     // suja este pedaço e os vizinhos cuja borda (PAD) enxerga esta célula
     const lx = fmod(x);
@@ -111,6 +129,7 @@ export class BlockStore {
           if (n) this.markDirty(n);
         }
     if (GRAV[num] || !num) this.fallQ.push(x, y, z, x, y + 1, z);
+    this.onSet?.(x, y, z, num, meta, c, i);
     return true;
   }
 
@@ -169,7 +188,14 @@ export class BlockStore {
     const oz = c.cz * CS;
     // 27 vizinhos em vetor (evita Map por célula)
     const nb: (BlockChunk | undefined)[] = [];
-    for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) nb.push(dx || dy || dz ? this.chunk(c.cx + dx, c.cy + dy, c.cz + dz) : c);
+    const fillN: number[] = [];
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const n = dx || dy || dz ? this.chunk(c.cx + dx, c.cy + dy, c.cz + dz) : c;
+          nb.push(n);
+          fillN.push(!n && this.missing ? this.missing(c.cx + dx, c.cy + dy, c.cz + dz) : 0);
+        }
     let soft = false;
     for (let z = 0; z < P; z++) {
       const wz = z - PAD;
@@ -183,7 +209,11 @@ export class BlockStore {
           const wx = x - PAD;
           const cx = wx < 0 ? 0 : wx >= CS ? 2 : 1;
           const ch = nb[cx + 3 * (cy + 3 * cz)];
-          if (!ch) continue;
+          if (!ch) {
+            const f = fillN[cx + 3 * (cy + 3 * cz)];
+            if (f) ids[x + P * (y + P * z)] = f;
+            continue;
+          }
           const lx = wx - (cx - 1) * CS;
           const si = lx + CS * (ly + CS * lz);
           const di = x + P * (y + P * z);

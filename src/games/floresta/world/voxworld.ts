@@ -9,6 +9,7 @@ import { CH, RES, VN } from './gen';
 import { Chunk, TREE_STRIDE, TState } from './chunk';
 import { BED_Y, M, MATS, NSEC, SEC, Section, TOP_Y, VolChunk, VolGen, encodeSec, meshSection, takeFacetMesh, takeFluid, takeMesh, type MeshCtx } from './vox';
 import type { Phys } from './phys';
+import type { CubTerrain } from './cubic';
 
 export interface VoxHost {
   chunks: Map<string, Chunk>;
@@ -54,6 +55,8 @@ export class VoxWorld {
   /** edição feita (rede): centro, raio, material (−1 cava), dureza máxima */
   onEdit: ((x: number, y: number, z: number, r: number, fill: number, hard: number) => void) | null = null;
   private ctx: MeshCtx;
+  /** mundo de blocos: tudo (amostra, raio, edição) passa para o terreno em cubos; nada vira volume */
+  cub: CubTerrain | null = null;
 
   constructor(private h: VoxHost) {
     this.vg = new VolGen(h.gen.seed);
@@ -77,6 +80,11 @@ export class VoxWorld {
 
   /** densidade/material num ponto inteiro do mundo, em qualquer pedaço */
   sample(wx: number, wy: number, wz: number, out: { d: number; m: number }): void {
+    if (this.cub) {
+      out.d = this.cub.solid(wx, wy, wz) ? 1 : -1;
+      out.m = this.cub.matAt(wx, wy, wz);
+      return;
+    }
     const cx = Math.floor(wx / CH);
     const cz = Math.floor(wz / CH);
     const c = this.h.chunks.get(key(cx, cz));
@@ -116,6 +124,7 @@ export class VoxWorld {
 
   /** densidade contínua (m) em qualquer ponto */
   dens(x: number, y: number, z: number): number {
+    if (this.cub) return this.cub.solid(x, y, z) ? 1 : -1;
     const c = this.h.chunks.get(key(Math.floor(x / CH), Math.floor(z / CH)));
     if (!c) return this.h.gen.height(x, z) - y;
     if (c.vol) return c.vol.dens(x, y, z);
@@ -124,12 +133,14 @@ export class VoxWorld {
   }
   /** material da amostra mais próxima */
   matAt(x: number, y: number, z: number): number {
+    if (this.cub) return this.cub.matAt(x, y, z);
     this.sample(Math.round(x), Math.round(y), Math.round(z), _pt);
     return _pt.m;
   }
 
   /** raio contra o terreno/cavernas: distância até bater (ou -1) */
   ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
+    if (this.cub) return this.cub.ray(ox, oy, oz, dx, dy, dz, max);
     let prev = 0;
     let pd = this.dens(ox, oy, oz);
     if (pd > 0) return 0;
@@ -156,6 +167,7 @@ export class VoxWorld {
 
   /** boca de caverna ou ravina natural neste pedaço? (teste barato) */
   natural(c: Chunk): boolean {
+    if (this.cub) return false;
     if (this.vg.sky) {
       const o = new Float32Array(2);
       for (let j = 0; j <= RES; j += 8) for (let i = 0; i <= RES; i += 8) {
@@ -240,6 +252,10 @@ export class VoxWorld {
     this.px = px;
     this.py = py;
     this.pz = pz;
+    if (this.cub) {
+      this.cub.update(px, py, pz);
+      return;
+    }
     const pcx = Math.floor(px / CH);
     const pcz = Math.floor(pz / CH);
     this.wantT -= dt;
@@ -312,6 +328,7 @@ export class VoxWorld {
   }
 
   surfaceAt(x: number, z: number): number {
+    if (this.cub) return this.cub.top(x, z);
     const c = this.h.chunks.get(key(Math.floor(x / CH), Math.floor(z / CH)));
     if (!c) return this.h.gen.height(x, z);
     return c.hAt(x - c.x0, z - c.z0);
@@ -456,6 +473,11 @@ export class VoxWorld {
       stat.blocked++;
       stat.prot = (stat.prot ?? 0) + 1;
       return 0;
+    }
+    if (this.cub) {
+      const n = this.cub.edit(x, y, z, r, fill, maxHard, counts, stat);
+      if (n) this.onEdit?.(x, y, z, r, fill, maxHard);
+      return n;
     }
     const x0 = Math.floor(x - r - 1);
     const x1 = Math.ceil(x + r + 1);

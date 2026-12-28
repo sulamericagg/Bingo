@@ -47,6 +47,11 @@ export interface GenOpts {
   h: number;
   /** biomas desligados (índices) */
   off: number[];
+  /**
+   * mundo de blocos de verdade (terreno em cubos na grade, relevo novo, sem trilhos nem acampamentos).
+   * Mundos antigos não têm a marca e continuam no terreno suave de antes.
+   */
+  cubic?: boolean;
 }
 export const DEFAULT_GEN: GenOpts = { type: 'normal', h: 1, off: [] };
 
@@ -118,6 +123,7 @@ export class WorldGen {
 
   /** acampamento na célula (j,k), se existir */
   camp(j: number, k: number): Camp | null {
+    if (this.o.cubic) return null;
     const ok = (j === 0 && k === 0) || hash2(j, k, this.seed + 30) < 0.72;
     if (!ok) return null;
     const x = j * CAMP_X + (j === 0 && k === 0 ? 0 : (hash2(j, k, this.seed + 31) - 0.5) * 60);
@@ -164,7 +170,7 @@ export class WorldGen {
       const k = smoothstep(70, 40, r);
       return -26 + (3 - -26) * k;
     }
-    let h = this.height0(x, z);
+    let h = o.cubic ? this.height2(x, z) : this.height0(x, z);
     if (o.h !== 1) h = 1.5 + (h - 1.5) * o.h;
     if (o.type === 'ilhas') {
       const isl = smoothstep(0.47, 0.6, fbm(x / 240 + 9, z / 240 - 4, this.seed + 90, 3));
@@ -179,6 +185,64 @@ export class WorldGen {
     out[0] = m > 0.6 ? (m - 0.6) / 0.4 : 0;
     out[1] = 34 + fbm(x / 400, z / 400, this.seed + 96, 2) * 40;
   }
+
+  /**
+   * Relevo dos mundos de blocos: contínuo e natural — mar, praia, planície, colinas e serras,
+   * rios e lagos; nada de faixas retas (trilhos) nem platôs de acampamento. Devolve metros
+   * (o terreno de blocos arredonda para a grade).
+   */
+  private height2(x: number, z: number): number {
+    const s = this.seed;
+    // clima CONTÍNUO (não os pesos dos biomas, que mudam de repente na fronteira e viravam paredão)
+    const cl = this.cl2;
+    this.climate(x, z, cl);
+    const T = cl[0];
+    const H = cl[1];
+    const swamp = smoothstep(0.78, 0.94, H) * smoothstep(0.3, 0.45, T);
+    const desert = smoothstep(0.8, 0.94, T) * smoothstep(0.24, 0.1, H);
+    const savana = smoothstep(0.62, 0.78, T) * smoothstep(0.46, 0.32, H) * (1 - desert);
+    const cold = smoothstep(0.42, 0.2, T);
+    const r = Math.hypot(x, z - CAMP_OFF);
+    // continente (terra × mar), com distorção leve para a costa não seguir a grade do ruído;
+    // em volta do começo sempre há terra firme
+    const wx = x + (fbm(x / 210, z / 210, s + 7, 2) - 0.5) * 90;
+    const wz = z + (fbm(x / 210 + 13, z / 210 - 5, s + 8, 2) - 0.5) * 90;
+    const c = fbm(wx / 880, wz / 880, s + 1, 4) + 0.16 * smoothstep(520, 120, r);
+    const e = c - 0.44;
+    // mar raso perto da costa e fundo longe; em terra, planície que sobe devagar para o interior
+    // (praia estreita: a terra sobe logo para 3–4 m e depois devagar)
+    let h = e < 0 ? Math.max(-24, e * 150) : e < 0.04 ? 0.9 + 70 * e : 3.7 + 30 * (e - 0.04) + 60 * (e - 0.04) * (e - 0.04);
+    const inland = smoothstep(0, 0.07, e);
+    // colinas: há regiões planas e regiões onduladas
+    const roll = smoothstep(0.34, 0.62, fbm(x / 520 + 40, z / 520 - 40, s + 5, 2)) * (1 - swamp) * (1 - savana * 0.7);
+    h += (fbm(x / 150, z / 150, s + 2, 4) - 0.5) * (8 + 20 * roll) * (0.2 + 0.8 * inland);
+    h += (fbm(x / 34, z / 34, s + 6, 2) - 0.5) * 2.4 * inland;
+    // serras: cristas largas só no interior, mais altas onde é frio e seco
+    const mnt = ridged(x / 420, z / 420, s + 3, 4);
+    const mreg = Math.max(smoothstep(0.5, 0.68, fbm(x / 700 - 20, z / 700 + 9, s + 9, 2)), cold * smoothstep(0.5, 0.26, H));
+    const mmask = smoothstep(0.08, 0.2, e) * mreg * (1 - swamp) * (1 - desert * 0.6) * (1 - savana * 0.6) * smoothstep(90, 260, r);
+    h += mnt * mnt * 66 * mmask + mreg * mmask * 8;
+    // pântano baixo e alagadiço, deserto com dunas, savana mais plana
+    if (h > 0) {
+      h += (0.4 + (h - 0.4) * 0.12 - h) * swamp;
+      h += desert * (Math.sin(x * 0.05 + Math.sin(z * 0.033) * 2) * 1.6 + 1);
+      h += (1.5 + (h - 1.5) * 0.55 - h) * savana;
+    }
+    // rios: vale suave até a água onde o ruído cruza 0,5 (longe do começo)
+    const rv = fbm(x / 470 + 3.3, z / 470 - 1.7, s + 4, 3);
+    const d = Math.abs(rv - 0.5);
+    if (h > -2.5) {
+      const far = smoothstep(70, 150, r);
+      const bank = smoothstep(0.07, 0.022, d) * far;
+      h += (Math.min(h, 1.2) - h) * bank * 0.85;
+      h += (-2.6 - h) * smoothstep(0.02, 0.008, d) * far;
+    }
+    // começo: clareira seca e quase plana (a naveta cai aqui)
+    const k = smoothstep(110, 30, r);
+    if (k > 0) h += (Math.max(h, 3.5) * 0.25 + 3.2 + (fbm(x / 60, z / 60, s + 2, 2) - 0.5) * 2.5 - h) * k;
+    return h;
+  }
+  private cl2 = new Float32Array(3);
 
   private height0(x: number, z: number): number {
     const s = this.seed;
