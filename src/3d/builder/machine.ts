@@ -288,8 +288,21 @@ export class Machine {
       if (s > 32) v.vel.multiplyScalar(32 / s);
       const w = v.ang.length();
       if (w > 9) v.ang.multiplyScalar(9 / w);
+      // mola no fim do curso não arremessa: sobe no máximo o que o terreno sobe, mais um pulinho
+      if (v.vel.y > 1) {
+        const h = T.heightAt(v.pos.x, v.pos.z);
+        if (v.pos.y + b.min.y - h < 1) {
+          T.normalAt(v.pos.x, v.pos.z, _u);
+          const up = -(_u.x * v.vel.x + _u.z * v.vel.z) / Math.max(0.3, _u.y);
+          v.vel.y = Math.min(v.vel.y, Math.max(0, up) + 1);
+        } else v.vel.y -= 14 * dt; // no ar cai mais depressa: salto curto, sem flutuar
+      }
       v.move(dt, driven || moving);
     }
+    // braço que mergulha num morro: a máquina inteira sobe junto
+    let dig = 0;
+    for (const b of this.bodies) dig = Math.max(dig, T.heightAt(b.v.pos.x, b.v.pos.z) + 0.12 - b.v.pos.y);
+    if (dig > 0) this.shift(0, Math.min(0.04, dig), 0);
   }
 
   /** alvo de cada junta; devolve se alguma ainda se mexe */

@@ -8,6 +8,7 @@
 import { wsUrl } from '../../social/net';
 import { lootPhys, type Action, type Bag, type Player, type Sim } from './sim';
 import { packSlots, unpackSlots } from './items';
+import { toWire } from '../../3d/builder';
 import { validDesign } from './vehicles';
 
 /** código numérico estável de 6 dígitos para um id de jogador */
@@ -112,6 +113,7 @@ export class NightsNet {
 /* ------------------------------ instantâneos ------------------------------ */
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 type PRow = [string, string, string, string, number, number, number, number, number, number, number, number, (0 | [string, number])[], number, Record<string, string>, number, number, number, number, number, string, number];
 
@@ -186,13 +188,13 @@ export function encode(s: Sim, st: SnapState, full: boolean, extra?: Record<stri
     o.vc = s.verChest;
   }
   if (s.vehView.length || s.looseView.length) {
-    o.vh = s.vehView.map((v) => [v.id, v.dk, r2(v.x), r2(v.y), r2(v.z), r2(v.q[0]), r2(v.q[1]), r2(v.q[2]), r2(v.q[3]), r1(v.fuel), v.driver, v.riders, r1(v.spin), r2(v.steer), r1(v.speed), v.logs.map(r2)]);
+    o.vh = s.vehView.map((v) => [v.id, v.dk, r2(v.x), r2(v.y), r2(v.z), v.b.map((n, i) => (i % 7 < 3 ? r2(n) : r3(n))), r1(v.fuel), v.driver, v.riders, r2(v.steer), r1(v.speed), v.logs, v.on, v.rope ? v.rope.map(r1) : 0, v.owner]);
     o.lo = s.looseView.map((l) => [l.id, r1(l.x), r1(l.z)]);
   }
   if (full || st.verV !== s.verVeh) {
     st.verV = s.verVeh;
     const used = new Set(s.vehView.map((v) => v.dk));
-    o.vd = Object.fromEntries([...s.designs].filter(([k]) => used.has(k)));
+    o.vd = Object.fromEntries([...s.designs].filter(([k]) => used.has(k)).map(([k, d]) => [k, toWire(d)]));
   }
   Object.assign(o, s.build.netOut(st, full)); // BUILD: peças construídas (bd = lista, bh = vidas)
   if (extra) Object.assign(o, extra);
@@ -266,7 +268,7 @@ export function apply(s: Sim, o: Record<string, any>, myId: string): void {
     b.q = r[4] ?? 0;
   });
   if (o.wf) s.rescue.wolves = (o.wf as number[][]).map((r) => ({ id: r[0], b: r[1], x: r[2], z: r[3], yaw: r[4], st: r[5], t: r[6], hp: r[7], cd: 0, tx: r[2], tz: r[3] }));
-  s.vehView = ((o.vh as any[]) ?? []).map((r) => ({ id: r[0], dk: r[1], x: r[2], y: r[3], z: r[4], q: [r[5], r[6], r[7], r[8]] as [number, number, number, number], fuel: r[9], driver: r[10], riders: r[11], spin: r[12], steer: r[13], speed: r[14], logs: r[15] }));
+  s.vehView = ((o.vh as any[]) ?? []).map((r) => ({ id: r[0], dk: r[1], x: r[2], y: r[3], z: r[4], b: r[5], fuel: r[6], driver: r[7], riders: r[8], steer: r[9], speed: r[10], logs: r[11], on: r[12], rope: r[13] || null, owner: r[14] }));
   s.looseView = ((o.lo as any[]) ?? []).map((r) => ({ id: r[0], x: r[1], z: r[2] }));
   if (o.vd) for (const k in o.vd) {
     const d = validDesign(o.vd[k]);
