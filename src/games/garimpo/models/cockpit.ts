@@ -438,12 +438,20 @@ export class Cockpit {
         m.rt.dispose();
         m.rt = null;
       }
+      // o céu parado escurece com a hora: segue a luz do céu da cena (sem ela, a cor da névoa)
+      const F = scene.fog as THREE.Fog | null;
+      if (F) {
+        const L = F.color.r * 0.3 + F.color.g * 0.59 + F.color.b * 0.11;
+        const k = Math.min(1, L / 0.42);
+        m.mat.color.setRGB(k * (0.75 + 0.25 * k), k * (0.85 + 0.15 * k), k);
+      }
       return;
     }
     if (!m.rt) {
       const H = 160;
       m.rt = new THREE.WebGLRenderTarget(Math.round((H * o.w) / o.h / 8) * 8, H, { type: THREE.HalfFloatType });
       m.mat.map = m.rt.texture;
+      m.mat.color.set(0xffffff);
       m.n = 0;
     }
     if (m.n++ % 3) return;
