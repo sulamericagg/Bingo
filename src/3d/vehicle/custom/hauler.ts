@@ -164,7 +164,7 @@ export function buildHauler(look: TruckLook): Hauler {
     if (ch('quilt', 'seatMat')) {
       const g = interiorPart((b) => {
         const o = { quilt: l.quilt, mat: l.seatMat, core: l.seatMat === 'couro' ? ('couro' as const) : l.seatMat };
-        truckSeat(b, 0.56, 1.318, 4.52, o, -1);
+        truckSeat(b, 0.56, 1.318, 4.52, o, -1, true);
         truckSeat(b, -0.56, 1.318, 4.52, o, 1);
       }, trim.mat);
       inside.add(put('bancos', g));

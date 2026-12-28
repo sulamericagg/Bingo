@@ -51,7 +51,7 @@ export function roadEnv(): THREE.Texture {
     x.beginPath();
     x.moveTo(0, H * 0.51);
     const k = Math.round((f * W) / 6.2832) * 6.2832 / W;
-    for (let i = 0; i <= W; i += 3) x.lineTo(i, H * y - a * (0.5 + 0.5 * Math.sin(i * k + a)) * (0.6 + 0.4 * Math.sin(i * k * 3 + 1)) - (f > 0.02 ? rnd() * 6 : 0));
+    for (let i = 0; i <= W; i += 3) x.lineTo(i, H * y - a * (0.5 + 0.5 * Math.sin(i * k + a)) * (0.6 + 0.4 * Math.sin(i * k * 3 + 1)) - (f > 0.02 ? 3 * Math.sin(i * 0.05) + 2 * Math.sin(i * 0.13 + 1) : 0));
     x.lineTo(W, H * 0.51);
     x.fill();
   }
