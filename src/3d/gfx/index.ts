@@ -10,6 +10,7 @@ export * from './post';
 export * from './procgeo';
 export * from './water';
 export * from './env';
+export * from './fade';
 // mapas antigos (casa/cozinha) continuam valendo e podem ser misturados com os novos
 export { woodTex, stoneTex, tileTex, brushedTex, barkTex, fabricTex, roomEnv } from '../common/pbr';
 

@@ -10,11 +10,14 @@ const prefix = process.argv[2] || 'after';
 const tier = process.argv[3] ?? '3';
 const only = process.argv[4] ? process.argv[4].split(',') : null;
 const W = 844, H = 390;
+const CLOSE = ['tsunamiC', 'vulcaoC'];
 
 // [nome, mapa, desastres, instantes (s depois de começar a fase de desastre; negativo = antes)]
 const CASES = [
   ['calmo', 'vila', ['terremoto'], [-1]],
   ['tsunami', 'ilha', ['tsunami'], [3, 9, 15]],
+  ['tsunamiC', 'ilha', ['tsunami'], [2]],
+  ['vulcaoC', 'vila', ['vulcao'], [2]],
   ['vulcao', 'vila', ['vulcao'], [4, 12]],
   ['tornado', 'vila', ['tornado'], [5]],
   ['enchente', 'praia', ['enchente'], [8]],
@@ -40,7 +43,7 @@ const CASES = [
   await page.waitForTimeout(1500);
   const report = { prefix, tier, cases: [], errs, warns: warns.slice(0, 20) };
   for (const [name, mapId, dis, times] of CASES) {
-    const found = await page.evaluate(({ mapId, dis }) => {
+    const found = await page.evaluate(({ mapId, dis, keep }) => {
       const dz = window.__dz3;
       // acha o tema do mapa pedido sorteando cenários (o catálogo não é exposto)
       const base = dz.sc;
@@ -52,10 +55,13 @@ const CASES = [
         polo: T('polo', 'Polo Gelado', ['#8fd0ff', '#cdeaff', '#ffffff'], '#cfe3f7', '#a9cbe8', '#7fa3c4', '#ffffff', 'peaks', [3, 1, 3, 3, 2], ['#e8f4ff', '#cfe8ff'], ['#5a8fd6', '#e2574c'], '#2e8b6f', '#6b4423'),
       };
       dz.bench = true;
+      // (só nos closes) o jogador não é eliminado: o ponto de vista precisa ficar no chão
+      if (keep && !dz.__ko) { dz.__ko = dz.knockOut.bind(dz); dz.knockOut = (p) => { if (p !== dz.me) dz.__ko(p); }; }
+      if (!keep && dz.__ko) { dz.knockOut = dz.__ko; dz.__ko = null; }
       dz.forced = { ...base, map: MAPS[mapId] || base.map, disasters: dis, seed: 4242, key: undefined, mod: 'none', tune: null, difficulty: 2 };
       dz.startRound();
       return { map: dz.sc.map.id, want: mapId };
-    }, { mapId, dis });
+    }, { mapId, dis, keep: CLOSE.includes(name) });
     const c = { name, map: found.map, shots: [] };
     // espera a fase de desastre
     let t0 = Date.now();
@@ -74,6 +80,42 @@ const CASES = [
         await page.waitForTimeout(250);
       }
       await snap('d' + tm);
+      // close no nível dos olhos: espera a frente entrar na ilha e põe o jogador no chão, de frente
+      // para a onda/lava, a ~8 m (a câmera do jogo segue o jogador; só o ponto de vista é forçado)
+      if (CLOSE.includes(name)) {
+        let okc = null;
+        for (let i = 0; i < 200 && !okc; i++) {
+          okc = await page.evaluate((nospray) => {
+            const dz = window.__dz3; const f = dz.fluid; const me = dz.me;
+            if (!f || !f.dir || !me) return null;
+            const R = 30;
+            if (Math.abs(f.front) > R - (f.kind === 'water' ? 2 : 9)) return null;
+            me.air = 99;
+            if (nospray) dz.q = { ...dz.q, particleBudget: 0 };
+            const x = f.front + f.dir * ((f.kind === 'water' ? 11 : 6.5) + f.speed * 0.45);
+            let z = 0;
+            // lugar livre (fora das casas) ao longo da frente
+            const blocked = (zz) => dz.statics.some((s) => s.y1 > 0.3 && !s.ground && x > s.x0 - 1.2 && x < s.x1 + 1.2 && zz > s.z0 - 1.2 && zz < s.z1 + 1.2);
+            for (const c of [0, 3, -3, 6, -6, 9, -9, 12, -12]) if (!blocked(c)) { z = c; break; }
+            me.pos.set(x, (dz.env.hAt ? dz.env.hAt(x, z) : 0) + 0.15, z);
+            me.vel.set(0, 0, 0);
+            dz.yaw = Math.atan2(-f.dir, 0.18);
+            dz.pitch = 0.02;
+            return { front: +f.front.toFixed(1), lv: +f.level.toFixed(2), x: +x.toFixed(1), z, alive: me.alive };
+          }, !!process.env.QA_NOSPRAY);
+          if (!okc) await page.waitForTimeout(250);
+        }
+        if (okc && process.env.QA_EVAL) console.log('  eval', JSON.stringify(await page.evaluate(`(function(dz){${process.env.QA_EVAL}})(window.__dz3)`)));
+        if (okc) { await page.waitForTimeout(400); await snap('close' + tm); c.close = okc; console.log('  close', JSON.stringify(okc)); }
+      }
+    }
+    // QA_SWITCH=0,2: troca o nível gráfico no meio da partida (o governador faz isso sozinho em aparelho fraco)
+    for (const sw of (process.env.QA_SWITCH ?? '').split(',').filter(Boolean)) {
+      await page.evaluate((t) => window.__dz3.gov.setMode(Number(t)), sw);
+      await page.waitForTimeout(1500);
+      await snap('troca' + sw);
+      const st = c.shots[c.shots.length - 1];
+      console.log('  troca', sw, JSON.stringify({ tier: st.gfx?.tier, passes: st.gfx?.passes, clouds: st.gfx?.clouds?.mode, tex: st.tex, geo: st.geo, prog: st.prog }));
     }
     c.ms = Date.now() - t0;
     report.cases.push(c);

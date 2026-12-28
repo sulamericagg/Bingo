@@ -792,6 +792,168 @@ export function extrudeShape(outline: [number, number][], depth: number, o: { be
   return c;
 }
 
+/* ------------------------------ vulcão ------------------------------ */
+export interface VolcanoOptions {
+  /** raio da base e altura da borda da cratera */
+  radius?: number;
+  height?: number;
+  /** raio da cratera (fração do raio da base) e profundidade (fração da altura) */
+  crater?: number;
+  craterDepth?: number;
+  /** ângulo (rad, plano XZ) do lado por onde a lava escorre: a borda tem um rasgo ali */
+  spill?: number;
+  /** quantos rios de lava descem a encosta (o primeiro pelo rasgo) */
+  streams?: number;
+  seed?: number;
+  /** 0,5 (nível baixo) … 1,5 */
+  detail?: number;
+}
+export interface VolcanoParts {
+  /** encosta + cratera, com cor por vértice (rocha escura, cinza claro nas cristas, borda queimada) */
+  rock: THREE.BufferGeometry;
+  /** lago da cratera + rios na encosta, com UV (use `lavaMaterial({ edge: 0.35 })`) */
+  lava: THREE.BufferGeometry;
+  /** centro do lago de lava (para luz, brilho e fumaça) */
+  craterY: number;
+  craterR: number;
+}
+/**
+ * Vulcão: encosta côncava com barrancos radiais, borda irregular com um rasgo, cratera funda,
+ * lago de lava e rios descendo. Base em y = 0, eixo em Y.
+ */
+export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
+  const R = o.radius ?? 12;
+  const H = o.height ?? 15;
+  const cr = (o.crater ?? 0.2) * R;
+  const cd = (o.craterDepth ?? 0.2) * H;
+  const spill = o.spill ?? Math.PI;
+  const seed = o.seed ?? 3;
+  const dt = o.detail ?? 1;
+  const NS = Math.max(14, Math.round(44 * dt));
+  const NC = Math.max(2, Math.round(4 * dt));
+  const NO = Math.max(6, Math.round(18 * dt));
+  const NR = NC + NO;
+  const angD = (a: number): number => Math.abs(((a - spill + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  // altura e raio de um ponto (a = ângulo, u = 0 centro da cratera … 1 base)
+  const P = (a: number, i: number): [number, number, number, number] => {
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const notch = Math.exp(-((angD(a) / 0.34) ** 2));
+    const rimN = fbm3(ca * 1.7 + 5, sa * 1.7, seed * 0.37, 3, seed);
+    const rim = H * (0.9 + 0.2 * rimN) - notch * cd * 0.75;
+    if (i <= NC) {
+      const k = i / NC;
+      const r = cr * k * (0.92 + 0.16 * rimN);
+      return [ca * r, rim - cd * (1 - k * k) * (1 - notch * 0.6), sa * r, -1 + k];
+    }
+    const s = (i - NC) / NO;
+    // perfil côncavo (íngreme no topo, espraia na base) + barrancos que nascem na borda
+    const prof = (Math.exp(-2.6 * s) - Math.exp(-2.6)) / (1 - Math.exp(-2.6));
+    const gul = ridged3(ca * 3.1, sa * 3.1, s * 0.6 + seed, 3, seed + 11);
+    const lump = fbm3(ca * (1.5 + s * 3), sa * (1.5 + s * 3), s * 2.2, 3, seed + 23) - 0.5;
+    const env = Math.sin(Math.min(1, s * 1.15) * Math.PI);
+    let r = cr * (0.92 + 0.16 * rimN) + (R - cr) * s * (1 + 0.16 * (gul - 0.5) * env + 0.12 * lump * s);
+    let y = rim * prof + H * (0.1 * (gul - 0.55) + 0.07 * lump) * env;
+    // canal do rasgo: a lava cavou um sulco encosta abaixo
+    y -= notch * H * 0.035 * env;
+    if (i === NR) { y = -0.4; r *= 1.04; }
+    return [ca * r, y, sa * r, s];
+  };
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const c = new THREE.Color();
+  const rockLo = new THREE.Color('#4b3f3d');
+  const rockHi = new THREE.Color('#7d6f69');
+  const burnt = new THREE.Color('#2a1d1c');
+  const ember = new THREE.Color('#a8341a');
+  for (let i = 0; i <= NR; i++) {
+    for (let j = 0; j <= NS; j++) {
+      const a = (j / NS) * Math.PI * 2;
+      const [x, y, z, s] = P(a, i);
+      pos.push(x, y, z);
+      const n = fbm3(x * 0.35, y * 0.35, z * 0.35, 3, seed + 31);
+      const gul = s > 0 ? ridged3(Math.cos(a) * 3.1, Math.sin(a) * 3.1, s * 0.6 + seed, 3, seed + 11) : 0.5;
+      c.copy(rockLo).lerp(rockHi, Math.min(1, Math.max(0, (gul - 0.35) * 1.5 + (n - 0.5) * 0.9)));
+      // topo queimado; dentro da cratera a rocha fica em brasa perto do lago
+      const top = s < 0 ? 1 : Math.exp(-s * 5.5);
+      c.lerp(burnt, top * 0.75);
+      if (s < 0) c.lerp(ember, Math.min(1, -s * 1.1) * 0.85);
+      // faixa de cinza clara na meia encosta (lê como relevo de longe)
+      c.multiplyScalar(0.86 + 0.28 * n);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  const W = NS + 1;
+  for (let i = 0; i < NR; i++) {
+    for (let j = 0; j < NS; j++) {
+      const a = i * W + j;
+      const b = a + W;
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  const rock = new THREE.BufferGeometry();
+  rock.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  rock.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  rock.setIndex(idx);
+  rock.computeVertexNormals();
+
+  // ---- lava: lago + rios ----
+  const lp: number[] = [];
+  const lu: number[] = [];
+  const li: number[] = [];
+  const lakeY = H * 0.9 - cd * 0.62;
+  const lakeR = cr * 0.78;
+  const LS = Math.max(8, Math.round(16 * dt));
+  lp.push(0, lakeY, 0);
+  lu.push(0.5, 0.5);
+  for (let j = 0; j <= LS; j++) {
+    const a = (j / LS) * Math.PI * 2;
+    lp.push(Math.cos(a) * lakeR, lakeY, Math.sin(a) * lakeR);
+    lu.push(0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5);
+    if (j < LS) li.push(0, j + 2, j + 1);
+  }
+  const rs = rng(seed * 131 + 7);
+  const nStreams = o.streams ?? 3;
+  const ST = Math.max(6, Math.round(14 * dt));
+  for (let k = 0; k < nStreams; k++) {
+    const a0 = k === 0 ? spill : spill + (rs() - 0.5) * 4.6;
+    const len = k === 0 ? 1 : 0.35 + rs() * 0.4;
+    const w0 = (k === 0 ? 0.11 : 0.06) * R;
+    const base = lp.length / 3;
+    for (let t = 0; t <= ST; t++) {
+      const f = t / ST;
+      const i = NC + f * len * NO * 0.98;
+      const a = a0 + Math.sin(f * 5 + k * 2.1) * 0.07 * f;
+      // amostra a encosta (interpola entre anéis) e levanta um pouco para não brigar com a rocha
+      const i0 = Math.floor(i);
+      const p0 = P(a, i0);
+      const p1 = P(a, Math.min(NR, i0 + 1));
+      const fr = i - i0;
+      const x = p0[0] + (p1[0] - p0[0]) * fr;
+      const y = p0[1] + (p1[1] - p0[1]) * fr + 0.12 + 0.1 * f;
+      const z = p0[2] + (p1[2] - p0[2]) * fr;
+      const w = w0 * (0.75 + 0.5 * f) * (1 - 0.25 * Math.sin(f * 9 + k));
+      const tx = -Math.sin(a) * w;
+      const tz = Math.cos(a) * w;
+      lp.push(x - tx, y, z - tz, x, y + w * 0.16, z, x + tx, y, z + tz);
+      // v fecha a crosta só na ponta de baixo
+      const v = 0.5 + Math.max(0, f - 0.75) * 2;
+      lu.push(0, v, 0.5, v, 1, v);
+      if (t < ST) {
+        const q = base + t * 3;
+        li.push(q, q + 3, q + 1, q + 1, q + 3, q + 4, q + 1, q + 4, q + 2, q + 2, q + 4, q + 5);
+      }
+    }
+  }
+  const lava = new THREE.BufferGeometry();
+  lava.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+  lava.setAttribute('uv', new THREE.Float32BufferAttribute(lu, 2));
+  lava.setIndex(li);
+  lava.computeVertexNormals();
+  return { rock, lava, craterY: lakeY, craterR: lakeR };
+}
+
 /* ------------------------------ LOD ------------------------------ */
 /**
  * LOD simples: `build(detalhe)` é chamado uma vez por nível (detalhe 1 = cheio).

@@ -296,6 +296,11 @@ export class Sky {
   private ground = new THREE.Color('#5a6a48');
   private fogBase: number;
   private sunScale: number;
+  /**
+   * Fração da luz direta que sobra com o céu todo fechado (0,12 = nublado de verdade, quase sem sombra).
+   * Jogo que precisa ler volume debaixo de tempestade (casas, árvores) sobe para ~0,4.
+   */
+  minSun = 0.12;
   private ambScale: number;
   private exposure: number;
   private altScale: number;
@@ -528,7 +533,7 @@ export class Sky {
     (u.uSunDisc.value as THREE.Color).copy(T).multiplyScalar(60 * this.exposure * dayK);
     (u.uSunGlow.value as THREE.Color).copy(T).multiplyScalar(2.2 * this.exposure * dayK * (0.25 + 0.75 * sunVis) * Math.min(2.2, 0.6 + w.haze * 0.4));
     // luz direta: sol de dia, lua de noite (as duas passam por ~0 na troca: sem salto)
-    const sunI = lum(T) * 1.95 * dayK * (0.12 + 0.88 * sunVis) * this.sunScale;
+    const sunI = lum(T) * 1.95 * dayK * (this.minSun + (1 - this.minSun) * sunVis) * this.sunScale;
     const moonUp = THREE.MathUtils.smoothstep(L.moonDir.y, -0.05, 0.15);
     const moonI = THREE.MathUtils.smoothstep(-sy, 0.04, 0.14) * (0.42 + 0.5 * moonUp) * (1 - overcast * 0.5) * this.sunScale;
     if (sy > -0.05) {

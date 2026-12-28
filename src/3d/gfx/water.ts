@@ -191,7 +191,7 @@ uniform float uTime; uniform float uAmp; uniform vec2 uOff;
 uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmbCol; uniform vec3 uSunGlow; uniform vec3 uTrueSun;
 uniform vec3 uDeep; uniform vec3 uShallow; uniform float uOpacity; uniform float uEmis; uniform float uSpec; uniform float uFlowK; uniform float uKind;
 uniform vec3 uFog; uniform float uFogD; uniform float uStorm; uniform float uCover; uniform vec2 uWindOff;
-uniform sampler2D uNrm; uniform sampler2D uCloud; uniform sampler2D uDepth; uniform vec4 uDepthRect; uniform float uDepthMax; uniform float uShore;
+uniform sampler2D uNrm; uniform sampler2D uCloud; uniform sampler2D uDepth; uniform vec4 uDepthRect; uniform float uDepthMax; uniform float uDepthAdd; uniform float uShore;
 uniform vec4 uWake[8];
 varying vec3 vW; varying vec3 vN; varying float vFoam; varying float vH;
 #if FLOW == 1
@@ -272,9 +272,11 @@ void main(){
   // ---------- lava ----------
   if (uKind > 1.5) {
     float crust;
-    gLavaCool = fadeV * 0.9;
+    // longe da frente (vermelho do vértice = 0) a lava já fez crosta: placas escuras com rachas em brasa
+    gLavaCool = fadeV * 0.9 + 0.34 * (1.0 - smoothstep(0.0, 0.4, foamV));
     vec4 lv = lavaColor(vW.xz + Ng.xz * vW.y, crust);
-    vec3 col = lv.rgb + vec3(1.0, 0.5, 0.12) * foamV * 1.6;
+    // vermelho do vértice = calor extra (frente do rio de lava): a crosta fica em brasa, sem virar poça amarela
+    vec3 col = lv.rgb + vec3(0.85, 0.16, 0.015) * foamV * (0.25 + 0.5 * crust);
     // a crosta pega um pouco da luz do céu (não fica preto chapado)
     col += crust * (uAmbCol * 0.035 + uSunCol * 0.03 * max(dot(N, L), 0.0));
     float fd = dist * uFogD; float fog = 1.0 - exp(-fd * fd);
@@ -311,7 +313,7 @@ void main(){
   float dep = uDepthMax;
   #if DEPTHMAP == 1
   vec2 du = (vW.xz - uDepthRect.xy) * uDepthRect.zw;
-  if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) dep = texture2D(uDepth, du).r * uDepthMax;
+  if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) dep = max(texture2D(uDepth, du).r * uDepthMax + uDepthAdd, 0.0);
   #endif
   #if FLOW == 1
   // rio: a margem é rasa (vFlow.z = 0 no meio … 1 na margem)
@@ -375,12 +377,31 @@ void main(){
     foam += clamp(wk, 0.0, 1.2) * smoothstep(0.25, 0.75, fn + 0.15);
     #endif
     foam += foamV * smoothstep(0.15, 0.7, fn + foamV * 0.6);
-    foam = clamp(foam, 0.0, 1.0);
     col = refl * F + body * (1.0 - F);
+    #if VCOL == 1
+    // parede d'água (frente de onda): azul do vértice = altura na face, 0 no pé … 1 na crista
+    float wallV = clamp(vC.b, 0.0, 1.0);
+    if (wallV > 0.002) {
+      vec3 wl = uAmbCol * 0.55 + uSunCol * (0.16 + 0.3 * max(dot(Ng, L), 0.0));
+      vec3 wb = mix(uDeep * 0.7, uShallow, smoothstep(0.1, 0.95, wallV)) * wl;
+      // luz atravessando a crista fina
+      wb += uShallow * (uAmbCol * 0.35 + uSunCol * 0.2) * smoothstep(0.6, 1.0, wallV) * 0.55;
+      // faixas que sobem a face (a água sendo puxada para a crista)
+      float band = texture2D(uNrm, vec2(vW.z * 0.07, vW.y * 0.05 - uTime * 0.16)).a;
+      wb *= 0.8 + 0.4 * band;
+      col = mix(col, wb + refl * F * 0.3, min(1.0, wallV * 4.0));
+      float st = texture2D(uNrm, vec2(vW.z * 0.19 + 0.3, vW.y * 0.06 - uTime * 0.3)).a;
+      foam = max(foam, smoothstep(0.6, 0.86, st * 0.7 + foamV * 0.55));
+    }
+    #endif
+    foam = clamp(foam, 0.0, 1.0);
     col += uSunCol * spec * uSpec * (1.0 - uStorm * 0.85);
     vec3 foamCol = uAmbCol * 0.6 + uSunCol * 0.5 * max(L.y, 0.15) + vec3(0.03);
     col = mix(col, foamCol, foam);
     alpha = max(1.0 - (1.0 - F) * (1.0 - absorb), foam);
+    #if VCOL == 1
+    alpha = max(alpha, min(1.0, wallV * 4.0) * 0.95);
+    #endif
   }
   col += uShallow * uEmis;
   float fd = dist * uFogD;
@@ -399,7 +420,7 @@ export interface WaterOptions {
   waves?: number;
   /** multiplicador da altura das ondas */
   amplitude?: number;
-  /** a malha tem cor por vértice: R = espuma, G = sumir (borda) */
+  /** a malha tem cor por vértice: R = espuma (lava: calor), G = sumir (borda), B = parede d'água (0 pé … 1 crista; 0 = superfície comum) */
   vertexColors?: boolean;
   /** desenha também visto de baixo (janela de Snell) */
   underwater?: boolean;
@@ -457,9 +478,10 @@ function makeMaterial(q: GfxQ, sky: Sky | null, o: WaterOptions, nw: number): TH
     uDepth: { value: null },
     uDepthRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uDepthMax: { value: o.depth ?? 12 },
+    uDepthAdd: { value: 0 },
     uShore: { value: o.shore ?? 0.6 },
     uWake: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4()) },
-    ...lavaUniforms(0.09),
+    ...lavaUniforms(0.12),
   };
   const m = new THREE.ShaderMaterial({
     name: 'gfx-water',
@@ -488,6 +510,16 @@ export function syncWater(mat: THREE.ShaderMaterial, sky: Sky | null, time: numb
   u.uFogD.value = fogDensity ?? L.fogDensity;
 }
 
+const SKY_UNIFORMS: [string, string][] = [['uLut', 'uLut'], ['uSunAz', 'uSunAz'], ['uExposure', 'uExposure'], ['uNightZen', 'uNightZen'], ['uNightHor', 'uNightHor'], ['uNight', 'uNight'], ['uSunGlow', 'uSunGlow'], ['uTrueSun', 'uSunDir'], ['uCover', 'uCover'], ['uWindOff', 'uWindOff'], ['uStorm', 'uStorm']];
+/**
+ * Aponta um material de água/fluido para OUTRO céu (o jogo trocou de nível gráfico e refez o
+ * ambiente). Sem isto o material continuaria lendo a tabela do céu que foi descartado.
+ */
+export function rebindWaterSky(mat: THREE.ShaderMaterial, sky: Sky): void {
+  for (const [mine, theirs] of SKY_UNIFORMS) mat.uniforms[mine] = sky.uniforms[theirs];
+  mat.uniformsNeedUpdate = true;
+}
+
 /**
  * Material de fluido para uma malha DO JOGO (superfície de simulação, plano de enchente...).
  * Cor por vértice opcional: R = espuma, G = transparência da borda. Chame `syncWater` por quadro.
@@ -513,6 +545,8 @@ export class Water {
   readonly material: THREE.ShaderMaterial;
   /** altura das ondas (1 = mar calmo da Jangada; tempestade ~1,8) */
   amplitude: number;
+  /** quanto a água subiu (+) ou desceu (−) desde que o mapa de profundidade foi assado (maré, enchente): soma na profundidade */
+  depthOffset = 0;
   /** deslocamento do padrão (o mundo "anda" sob o barco) */
   readonly offset = new THREE.Vector2();
   time = 0;
@@ -686,6 +720,11 @@ export class Water {
   setLook(look: keyof typeof FLUIDS | FluidLook): void {
     setFluidLook(this.material, look);
   }
+  /** troca o céu de onde a água lê luz e reflexo (o ambiente foi refeito) */
+  setSky(sky: Sky): void {
+    this.sky = sky;
+    rebindWaterSky(this.material, sky);
+  }
   /** altura da superfície em (x, z) — a mesma conta do shader (ondas compridas), para boiar coisas */
   heightAt(x: number, z: number): number {
     let y = 0;
@@ -703,6 +742,7 @@ export class Water {
     this.time += dt;
     const u = this.material.uniforms;
     u.uAmp.value = this.amplitude;
+    u.uDepthAdd.value = this.depthOffset;
     (u.uOff.value as THREE.Vector2).copy(this.offset);
     if (this.follow) {
       const e = camera.matrixWorld.elements;

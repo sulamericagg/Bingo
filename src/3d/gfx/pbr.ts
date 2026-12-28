@@ -624,15 +624,17 @@ vec4 lavaColor(vec2 p, out float crust){
   float cw = mix(0.035, 0.5, smoothstep(0.3, 0.8, temp));
   float c1 = 1.0 - smoothstep(0.0, cw, a.r);
   float c2 = (1.0 - smoothstep(0.0, cw * 0.5, b.b)) * mix(0.45, 0.85, smoothstep(0.3, 0.7, temp));
-  float pool = smoothstep(0.72, 0.95, temp);
+  // poça quente: laranja com veias mais claras (um amarelo liso vira mancha chapada de perto e em escala grande)
+  float pool = smoothstep(0.8, 1.02, temp) * (0.4 + 0.3 * b.g + 0.22 * a.g);
   float pulse = 0.86 + 0.14 * sin(t * 1.25 + w.g * 9.0 + a.g * 5.0);
   float heat = clamp(max(max(c1, c2), pool) * pulse * (1.0 - gLavaCool * 0.5), 0.0, 1.0);
   crust = 1.0 - smoothstep(0.1, 0.5, heat);
   // corpo negro de desenho: vermelho fundo → laranja → amarelo-ouro (nunca branco)
   vec3 hot = mix(vec3(0.42, 0.02, 0.0), vec3(1.0, 0.17, 0.01), smoothstep(0.08, 0.5, heat));
   hot = mix(hot, vec3(1.0, 0.42, 0.03), smoothstep(0.45, 0.8, heat));
-  hot = mix(hot, vec3(1.0, 0.62, 0.1), smoothstep(0.8, 1.0, heat));
-  vec3 emis = hot * (0.22 + heat * heat * 1.7);
+  hot = mix(hot, vec3(1.0, 0.54, 0.07), smoothstep(0.8, 1.0, heat));
+  // teto baixo de propósito: acima disto o tom + bloom lavam a poça para amarelo-claro
+  vec3 emis = hot * (0.22 + heat * heat * 1.3);
   // crosta: escura, irregular em três escalas, mais clara no meio da placa; a racha esquenta a beirada
   float plate = a.r * 0.55 + b.b * 0.25 + b.g * 0.35;
   vec3 rock = vec3(0.017, 0.013, 0.0125) * (0.35 + 1.5 * plate) + vec3(0.009, 0.0075, 0.0075) * w.g;
