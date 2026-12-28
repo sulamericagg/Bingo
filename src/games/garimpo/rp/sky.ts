@@ -7,6 +7,7 @@
  *  Sem alocação por quadro: cores/vetores pré-alocados.
  * ============================================================ */
 import * as THREE from 'three';
+import { buildLampPost } from '../models';
 import type { Tier } from '../../../core/quality';
 import { windTime } from '../../../3d/nature';
 import { weather } from '../weather';
@@ -249,17 +250,18 @@ export class SkyRig {
       this.spot = sp;
     }
     // postes do acampamento
-    const pg = new THREE.CylinderGeometry(0.07, 0.09, 4.2, 6);
-    pg.translate(0, 2.1, 0);
-    const poleMat = new THREE.MeshLambertMaterial({ color: 0x4a3a2c });
-    const bg = new THREE.SphereGeometry(0.2, 8, 6);
+    const bg = new THREE.SphereGeometry(0.09, 10, 8);
     lamps.forEach((l, i) => {
-      const pole = new THREE.Mesh(pg, poleMat);
+      const pole = buildLampPost();
+      const a = Math.atan2(w.map.camp.x - l.x, w.map.camp.z - l.z); // braço para o meio do pátio
+      const bx = l.x + Math.sin(a) * 0.84;
+      const bz = l.z + Math.cos(a) * 0.84;
       pole.position.set(l.x, l.y, l.z);
+      pole.rotation.y = a;
       sc.add(pole);
       own(pole);
       const b = new THREE.Mesh(bg, this.bulbMat);
-      b.position.set(l.x, l.y + 4.25, l.z);
+      b.position.set(bx, l.y + 4.13, bz);
       sc.add(b);
       own(b);
       this.bulbs.push(b);
@@ -271,7 +273,7 @@ export class SkyRig {
       this.halos.push(h);
       if (tier >= 1 && i < (tier >= 3 ? 3 : 2)) {
         const pl = new THREE.PointLight(0xffc878, 0, 22, 1.4);
-        pl.position.set(l.x, l.y + 4, l.z);
+        pl.position.set(bx, l.y + 4, bz);
         sc.add(pl);
         own(pl);
         this.campL.push(pl);

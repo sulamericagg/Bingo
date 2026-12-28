@@ -4,6 +4,7 @@
  *  adesivos (logo, zebrado, placa), sujeira de terra nas partes baixas e LOD (kit.setLod).
  * ============================================================ */
 export { buildHouse, buildStall } from './models/camp';
+export { buildFuel, buildGarage, buildLampPost, buildStock } from './models/yard';
 import * as THREE from 'three';
 import { Kit, lod, stretch } from './kit';
 import { buildShovel } from './models/shovel';
@@ -346,69 +347,6 @@ export function waterTexture(): THREE.Texture {
   waterT.wrapS = waterT.wrapT = THREE.RepeatWrapping;
   waterT.repeat.set(1, 2);
   return waterT;
-}
-
-export function buildStock(): { root: THREE.Group; bars: THREE.InstancedMesh } {
-  const root = new THREE.Group();
-  const k = new Kit();
-  // piso de cascalho batido com meio-fio de concreto
-  const floor = texSlab(8.6, 0.3, 6.6, 'gravel', 0xd8d0c0);
-  floor.position.y = 0.15;
-  root.add(floor);
-  for (const sz of [1, -1]) k.rbox(9, 0.36, 0.22, 0.04, C.concrete, 0, 0.16, sz * 3.4);
-  for (const sx of [1, -1]) k.rbox(0.22, 0.36, 7, 0.04, C.concrete, sx * 4.4, 0.16, 0);
-  for (const [x, z] of [
-    [4.3, 3.3],
-    [-4.3, 3.3],
-    [4.3, -3.3],
-    [-4.3, -3.3],
-  ])
-    k.box(0.3, 3.6, 0.3, C.woodL, x, 1.8, z);
-  k.rbox(9.6, 0.22, 7.6, 0.05, C.red, 0, 3.7, 0, 0.08);
-  k.box(9, 2.6, 0.15, C.woodL, 0, 1.6, -3.3);
-  for (let i = -4; i <= 4; i++) k.box(0.08, 1.2, 0.08, C.steel, i, 0.6, 3.6);
-  k.box(9, 0.06, 0.06, C.steel, 0, 1.1, 3.6);
-  k.rbox(2.6, 1.1, 0.12, 0.04, C.dark, 0, 3.0, 3.4);
-  k.decal('gold', 2.3, 0.95, 0, 3.0, 3.47);
-  k.rbox(6, 0.1, 2.2, 0.03, C.wood, 0, 0.9, -1.6);
-  k.box(0.1, 0.75, 2, C.wood, 2.8, 0.5, -1.6);
-  k.box(0.1, 0.75, 2, C.wood, -2.8, 0.5, -1.6);
-  root.add(k.build());
-  const bg = new THREE.BoxGeometry(0.42, 0.14, 0.2);
-  const bars = new THREE.InstancedMesh(bg, new THREE.MeshPhongMaterial({ color: 0xffc933, emissive: 0x4a2a00, shininess: 100, specular: 0xffffff }), 200);
-  bars.count = 0;
-  root.add(bars);
-  return { root, bars };
-}
-
-export function buildGarage(): THREE.Group {
-  const k = new Kit();
-  for (const sz of [1, -1]) k.rbox(12.2, 0.26, 0.24, 0.04, C.concrete, 0, 0.12, sz * 4.5);
-  for (const sx of [1, -1]) k.rbox(0.24, 0.26, 9.2, 0.04, C.concrete, sx * 6, 0.12, 0);
-  for (const [x, z] of [
-    [5.8, 4.3],
-    [-5.8, 4.3],
-    [5.8, -4.3],
-    [-5.8, -4.3],
-    [0, -4.3],
-  ])
-    k.box(0.3, 4.2, 0.3, C.dark, x, 2.1, z);
-  k.rbox(12.6, 0.22, 9.6, 0.05, C.teal, 0, 4.4, 0, -0.06);
-  k.box(12, 3.8, 0.15, C.steel, 0, 2.1, -4.3);
-  k.box(0.15, 3.8, 9, C.steel, -5.9, 2.1, 0);
-  k.rbox(3.4, 1.4, 0.12, 0.04, C.dark, 0, 5.3, 4.6);
-  k.decal('logoDark', 3.1, 1.25, 0, 5.3, 4.67);
-  k.rbox(3, 0.9, 1, 0.04, C.wood, -3.5, 0.55, -3.5);
-  k.add(new THREE.TorusGeometry(0.4, 0.17, 6, 12), C.rubber, 3.8, 0.6, -3.4, 0, Math.PI / 2, 0);
-  k.cyl(0.35, 0.35, 0.9, C.red, 4.8, 0.55, -2.2, 12);
-  k.cyl(0.35, 0.35, 0.9, C.teal, 4.8, 0.55, -1.4, 12);
-  k.decal('hazard', 11.6, 0.3, 0, 0.35, -4.2);
-  const g = k.build();
-  // piso da garagem: cascalho compactado com textura (antes era um retângulo cinza liso)
-  const floor = texSlab(11.8, 0.2, 8.8, 'gravel', 0xc9c3b6);
-  floor.position.y = 0.1;
-  g.add(floor);
-  return g;
 }
 
 /** caminhão-forte de exportação */

@@ -43,6 +43,7 @@ try {
     window.__draw = () => { g.w.scene.updateMatrixWorld(); g.w.T.flush(); g.r.info.autoReset = true; g.render(); if (g.rp.hw) g.rp.hw.render(g.r, innerWidth, innerHeight); const i = g.r.info.render; return [i.triangles, i.calls]; };
     window.__m = m;
     const B = await import('/src/games/garimpo/models/camp.ts');
+    window.__obra = (c, ry, a, h, d) => { __view('tp'); const b = g.w.T.heightAt(c.x, c.z); const y = ry + a; __cam([c.x + Math.sin(y) * d, b + h, c.z + Math.cos(y) * d, c.x, b + 1.6, c.z]); };
     // casa de tipo `t` no lugar da casa i (o mapa pode ter só duas)
     window.__cas = (t, a, h, d, i = 0) => { const c = m.houses[i]; const b = g.w.T.heightAt(c.x, c.z); const ob = g.w.scene.children.find((o) => Math.abs(o.position.x - c.x) + Math.abs(o.position.z - c.z) < 0.01 && Math.abs(o.position.y - b - 0.4) < 0.6 && o.visible); if (ob) { ob.clear(); for (const q of [...B.buildHouse(t).children]) ob.add(q); } else console.log('clareira sem objeto da casa'); __view('tp'); const y = c.rot + Math.PI + a; __cam([c.x + Math.sin(y) * d, b + h, c.z + Math.cos(y) * d, c.x, b + 1.6, c.z]); };
     // quem gasta: triângulos e desenhos por ramo da cena (dentro da vista)
@@ -114,6 +115,11 @@ try {
     'acampo-barraca': `const q=g.rp.stallAt; const y=Math.atan2(__m.camp.x-q.x,__m.camp.z-q.z)+.5; const h=g.w.T.heightAt(q.x,q.z); __cam([q.x+Math.sin(y)*5.5,h+2,q.z+Math.cos(y)*5.5,q.x,h+1.2,q.z]);`,
     'acampo-patio': `__cas(0,0,2,8); const h=g.w.T.heightAt(__m.camp.x,__m.camp.z); const c=__m.houses[0]; const a=Math.atan2(c.x-__m.camp.x,c.z-__m.camp.z); __cam([__m.camp.x-Math.sin(a)*9,h+5,__m.camp.z-Math.cos(a)*9,c.x,h+1,c.z]);`,
     'acampo-patio2': `const h=g.w.T.heightAt(__m.camp.x,__m.camp.z); const c=__m.houses[1]; const a=Math.atan2(c.x-__m.camp.x,c.z-__m.camp.z)+.35; __cam([__m.camp.x-Math.sin(a)*12,h+7,__m.camp.z-Math.cos(a)*12,c.x,h+1,c.z]);`,
+    'acampo-galpao': `__obra(__m.stock,0,0.45,2.6,9);`,
+    'acampo-galpao1': `__obra(__m.stock,0,0.1,2.2,5.5);`,
+    'acampo-garagem': `__obra(__m.garage,0,-0.5,2.8,12);`,
+    'acampo-garagem1': `__obra(__m.garage,0,0.15,2.0,6.5);`,
+    'acampo-diesel': `const q=g.rp.pumpAt; __obra({x:q.x,z:q.z},Math.atan2(__m.camp.x-q.x,__m.camp.z-q.z),0.5,1.9,5);`,
     'est-engate': `__trip(1,0,1000,0,false); __go(20);`,
     'est-lona0': `__trip(1,0,1000,0,true); __go(10); g.rp.hw.setWork(true); __go(60);`,
     'est-lona1': `__act('tarp'); __go(38);`,
