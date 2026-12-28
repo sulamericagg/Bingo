@@ -71,7 +71,7 @@ const SUBS: Sub[] = [
   { t: 0.8, icons: ['sun', 'mountain'], text: () => t('gb.i.s1', 'Amanhece no vale de terra vermelha...') },
   { t: T_LETTER + 0.6, icons: ['grandpa', 'map', 'gold'], text: () => t('gb.i.s2', 'O vovô garimpeiro deixou um mapa: tem ouro na montanha!') },
   { t: T_CANOE + 0.8, icons: ['canoe', 'bag', 'pan', 'shovel'], text: () => t('gb.i.s3', 'Você chega de canoa, só com uma mochila, uma bateia e uma pá.') },
-  { t: T_LAND + 0.8, icons: ['tent'], text: () => t('gb.i.s4', 'Aqui ainda não tem nada... só o rio e uma calha velha.') },
+  { t: T_LAND + 0.8, icons: ['tent', 'canoe'], text: () => t('gb.i.s4b', 'Uma barraca, uma fogueira e o rio: é daqui que você começa.') },
   { t: T_DREAM + 0.6, icons: ['excavator', 'light', 'gold'], text: () => t('gb.i.s5', 'Mas um dia... máquinas grandes, luzes à noite e barras de ouro!') },
   { t: T_BACK + 0.3, icons: ['heart'], text: () => t('gb.i.s5b', 'E tudo começa agora, com você!') },
   { t: T_TITLE + 0.4, icons: ['hammer', 'heart'], text: () => t('gb.i.s6', 'Vamos construir tudo, do zero!') },
@@ -357,7 +357,7 @@ class Cinematic {
       const a0 = Math.atan2(P.shore.x - cx.x, P.shore.z - cx.z);
       const a = a0 - 0.5 + k * 1.1;
       const R = 46 - k * 16;
-      pos.set(cx.x + Math.sin(a) * R, cx.y + 26 - k * 14, cx.z + Math.cos(a) * R);
+      pos.set(cx.x + Math.sin(a) * R, cx.y + 30 - k * 12, cx.z + Math.cos(a) * R);
       look.set(cx.x, cx.y + 2, cx.z);
       grade = LOOKS.night;
     } else if (tt < T_TITLE) {
@@ -385,6 +385,7 @@ class Cinematic {
     w.follow(look.x, look.z);
     // árvores entre a câmera e o que importa somem (nada de folha na cara)
     w.veg?.occlude(pos.x, pos.z, tt >= T_LETTER && !(tt >= T_DREAM && tt < T_BACK) ? hp.x : look.x, tt >= T_LETTER && !(tt >= T_DREAM && tt < T_BACK) ? hp.z : look.z);
+    if (tt >= T_DREAM && tt < T_BACK) w.veg?.occlude(pos.x, pos.z, look.x, look.z, 5);
     // sol baixo no amanhecer/fim de tarde (sombras longas)
     const low = tt < T_CANOE || tt >= T_BACK ? 1 : 0.4;
     w.sun.position.set(look.x - f.x * 40 + s.x * 30, 26 + (1 - low) * 50, look.z - f.z * 40 + s.z * 30);

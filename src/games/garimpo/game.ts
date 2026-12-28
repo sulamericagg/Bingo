@@ -842,7 +842,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       const c = await import('./start/cinematic');
       this.cineMod = c;
       if (!this.w || !this.r || !this.camp) return;
-      await c.playInGame(this.wrap, this.r, this.w, this.camp.site, this.gov.tier, this.worker ? [this.worker.group] : []);
+      await c.playInGame(this.wrap, this.r, this.w, this.camp.site, this.gov.tier, [...(this.worker ? [this.worker.group] : []), ...(this.heldRoot ? [this.heldRoot] : [])]);
     } catch (e) {
       console.warn('[garimpo] abertura', e);
     }
