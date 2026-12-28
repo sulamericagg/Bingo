@@ -62,8 +62,11 @@ export function ensureSeason(): SeasonInfo | null {
   const p = P();
   if (p.season !== s.index) {
     if (p.season >= 0 && (p.cur.xp > 0 || p.cur.premium || p.cur.free.length)) p.history[SEASONS[p.season]?.id ?? `s${p.season}`] = p.cur;
+    // Premium comprado na temporada de lançamento (s00, poucos dias) vale também para a primeira troca (s01)
+    const carry = p.season === 0 && s.index === 1 && p.cur.premium;
     p.season = s.index;
     p.cur = emptyPassSeason();
+    if (carry) p.cur.premium = true;
     p.mprog = {};
     p.mdone = [];
     persist();

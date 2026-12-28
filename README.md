@@ -32,7 +32,7 @@ Na web: anúncios via **Google H5 Games Ads (AdSense)**; compras redirecionam pa
 3. **Google Play Console → Monetizar → Produtos no app**: crie os produtos com estes IDs exatos (tabela completa com preços em [docs/STORE.md](docs/STORE.md)):
    não consumíveis `starter_pack`, `remove_ads`, `skin_phoenix`, `skin_lava_golem`, `trail_neon`, `coin_doubler`, `vip_pack` ·
    consumíveis `gems_small`, `gems_medium`, `gems_large`, `gems_mega`, `boost_bundle`, `mega_bundle`, `flash_gems`.
-4. **`capacitor.config.ts` / `android/app/build.gradle`** → `appId` se quiser outro nome de pacote (`com.sulamericagg.blooporbit`).
+4. **`capacitor.config.ts` / `android/app/build.gradle`** → `appId` se quiser outro nome de pacote (`com.teamross.bloopworld`).
 5. Política de privacidade: `public/privacy.html` (publique a versão web e use a URL `/privacy.html` na Play Console).
 
 > ⚠️ Nunca clique nos seus próprios anúncios reais — o AdMob bane a conta. Teste sempre com `ADS_TEST_MODE = true`.
