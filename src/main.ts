@@ -11,7 +11,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { audio } from './core/audio';
 import { bus } from './core/events';
 import { isNative } from './core/platform';
-import { restorePortrait } from './core/orientation';
+import { restoreHome } from './core/orientation';
 import { installFrameCap } from './core/framecap';
 import { needsDeviceCheck } from './core/quality';
 import { persistNow, save } from './core/storage';
@@ -185,14 +185,14 @@ async function boot(): Promise<void> {
     StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
     StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
     StatusBar.hide().catch(() => {});
-    restorePortrait(); // manifest já é retrato; a casa 3D trava paisagem via plugin quando abre
+    restoreHome(); // o app é deitado; só o Orbit fica em pé
     App.addListener('pause', onHide);
     App.addListener('resume', () => {
       StatusBar.hide().catch(() => {});
       audio.resume();
       bus.emit('app-resume');
-      // de volta ao app: menu sempre em pé (só a casa 3D pede paisagem, e ela trava sozinha)
-      if (!document.querySelector('.gh-game, .h3-canvas')) restorePortrait();
+      // de volta ao app: menu sempre deitado
+      if (!document.querySelector('.gh-game, .h3-canvas')) restoreHome();
     });
     App.addListener('backButton', () => {
       if (!ui.back()) App.minimizeApp();

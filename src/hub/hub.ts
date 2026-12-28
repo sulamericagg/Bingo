@@ -13,7 +13,7 @@
 import { askContinue, markLeaving, takeLeft } from '../core/volta';
 import { narrationOn, setNarration } from '../core/narration';
 import { paperPref, setPaperPref } from '../3d/paper/settings';
-import { ensureLandscape, restorePortrait, setPrefersPortrait } from '../core/orientation';
+import { ensureLandscape, requestPortrait, restoreHome, setPrefersPortrait } from '../core/orientation';
 import './hub.css';
 import { audio } from '../core/audio';
 import { play } from '../audio/sound'; // AUDIO
@@ -29,6 +29,7 @@ import { renderSkinPreview } from '../game/preview';
 import { skinById } from '../game/skins';
 import { icon, iconDataUri, type IconName } from '../ui/icons';
 import { bestLabel } from './bests';
+import { buildShelves, initLobby, lobbyOn, place } from './lobby';
 import { introEnabled, panelIntro, setIntroEnabled, startIntro } from './intro-hook';
 import { listGames, listPanels, type HubTheme, type MiniGameDef, type MiniGameHandle } from './registry';
 
@@ -295,7 +296,7 @@ export function closeHost(): void {
     console.warn('[hub] destroy', e);
   }
   hostRoot.innerHTML = '';
-  restorePortrait();
+  restoreHome();
   host.classList.remove('on');
   menu.classList.add('on');
   refreshBests();
@@ -434,7 +435,7 @@ export function initHub(o: HubOptions): void {
       active: hostActive,
       game: hostDef?.id ?? null,
       inMatch: handle ? inMatch : true,
-      is3d: hostActive && (o3dState === 'landscape' || find3d(hostRoot)),
+      is3d: hostActive && (has3d || find3d(hostRoot)),
       confirm: hostConfirm?.classList.contains('on') ?? false,
       openMs: hostActive ? Date.now() - hostOpenAt : 0,
     };
@@ -446,6 +447,17 @@ export function initHub(o: HubOptions): void {
   window.addEventListener('resize', () => layout(false));
   bus.on('ad-space', () => layout(false));
 
+  initLobby({
+    menu,
+    nav,
+    games: () => cards.map((c) => c.def),
+    selected: () => cards[idx]?.def.id ?? '',
+    pick: (id) => {
+      const i = cards.findIndex((c) => c.def.id === id);
+      if (i >= 0) go(i);
+    },
+    draw: (def, x, w, h) => (def.drawShowcase ? def.drawShowcase(x, w, h, 1.3) : defaultShowcase(x, w, h, 1.3, def)),
+  });
   buildCards();
   buildNav();
   refreshBests();
@@ -458,6 +470,7 @@ function onShow(): void {
   refreshProfile();
   refreshBests();
   refreshNavBadges();
+  place();
   layout(false);
 }
 
@@ -475,9 +488,15 @@ function syncFxClass(): void {
   document.body.classList.toggle('hub-qhi', tier >= 3);
 }
 
+let orbitUp = false;
 function syncOrbit(): void {
   if (!opts) return;
   const on = !menu.classList.contains('on') && !hostActive;
+  if (on !== orbitUp) {
+    orbitUp = on;
+    if (on) void requestPortrait(); // o do dedo é em pé
+    else if (!hostActive) restoreHome();
+  }
   opts.setOrbitActive(on);
   document.body.classList.toggle('orbit-off', !on);
 }
@@ -557,6 +576,7 @@ function buildCards(): void {
   const found = cards.findIndex((c) => c.def.id === prevId);
   idx = found >= 0 ? found : 0;
   stage.classList.toggle('single', cards.length < 2);
+  buildShelves();
   select(idx, true);
 }
 
@@ -634,6 +654,7 @@ function mountExtras(): void {
 }
 
 function layout(animate: boolean): void {
+  if (lobbyOn()) return; // deitado: a carta fica parada no canto e a cena é uma foto
   const c = cards[idx];
   if (!c) return;
   const vw = track.parentElement!.clientWidth;
@@ -1085,7 +1106,8 @@ function bindGlGuard(): void {
  * "Gire o celular" e relatório ficam em core/orientation (ensureLandscape). */
 let o3d: MutationObserver | null = null;
 let o3dTimer = 0;
-let o3dState: 'portrait' | 'landscape' = 'portrait';
+/** há uma cena 3D na tela do jogo aberto */
+let has3d = false;
 let o3dOff: (() => void) | null = null;
 let rotBtn: HTMLButtonElement | null = null;
 const isLand = () => window.innerWidth > window.innerHeight;
@@ -1113,7 +1135,7 @@ function ensureRotBtn(show: boolean, game: string): void {
   rotBtn.onclick = () => {
     if (isLand()) {
       setPrefersPortrait(game, true);
-      restorePortrait();
+      void requestPortrait();
     } else {
       setPrefersPortrait(game, false);
       void ensureLandscape(game);
@@ -1139,27 +1161,14 @@ function dodge(b: HTMLElement): void {
 }
 function watch3d(root: HTMLElement, game: string): void {
   unwatch3d();
-  o3dState = 'portrait';
-  let lostAt = 0;
+  has3d = false;
   const check = () => {
     o3dTimer = 0;
     if (!hostActive) return;
-    const has = find3d(root);
-    if (has) lostAt = 0;
-    const want = has ? 'landscape' : 'portrait';
-    ensureRotBtn(has, game);
-    if (want === o3dState) return;
-    if (want === 'portrait') {
-      if (!lostAt) lostAt = performance.now();
-      if (performance.now() - lostAt < 600) {
-        o3dTimer = window.setTimeout(check, 650);
-        return;
-      }
-    }
-    o3dState = want;
-    if (want === 'landscape') void ensureLandscape(game);
-    else restorePortrait();
+    has3d = find3d(root);
+    ensureRotBtn(has3d, game);
   };
+  void ensureLandscape(game); // todo jogo é deitado; quem escolheu "em pé" neste jogo continua em pé
   const kick = () => {
     if (!o3dTimer) o3dTimer = window.setTimeout(check, 120);
   };
@@ -1169,7 +1178,7 @@ function watch3d(root: HTMLElement, game: string): void {
   window.addEventListener('resize', kick);
   // de volta ao app: reafirma a paisagem se o 3D está na tela
   const offResume = bus.on('app-resume', () => {
-    if (o3dState === 'landscape') void ensureLandscape(game);
+    void ensureLandscape(game);
   });
   o3dOff = () => {
     window.removeEventListener('resize', kick);
