@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { Flames, makeClods, makeDrops, Particles, Rain } from './fx';
 import { generate, type MapInfo } from './gen';
-import { buildFlag, buildGarage, buildHouse, buildPlant, buildStock, C } from './models';
+import { setLod } from './kit';
+import { buildFlag, buildGarage, buildHouse, buildPlant, buildPortal, buildStock, C } from './models';
 import { Vegetation } from './veg';
-import { Kit, setLod } from './kit';
 import { CELL, MAT_DIRT, N, SIZE, Terrain, V } from './terrain';
 import { levelPad } from './pad';
 import { Atmos } from './atmos';
@@ -194,39 +194,7 @@ export class World {
       const px = m.mine.x + Math.sin(a) * pr;
       const pz = m.mine.z + Math.cos(a) * pr;
       const py = this.T.heightAt(m.mine.x, m.mine.z);
-      const pk = new Kit({ y: 0.5, k: 0.5 });
-      for (const sx of [1.8, -1.8]) pk.rbox(0.45, 3.6, 0.45, 0.06, C.wood, sx, 1.8, 0);
-      pk.rbox(4.4, 0.5, 0.5, 0.06, C.wood, 0, 3.7, 0);
-      pk.box(3.2, 3.4, 0.2, 0x0b0705, 0, 1.7, -0.25);
-      pk.rbox(4.6, 0.6, 1.6, 0.1, 0x6e5a48, 0, 4.2, -0.6);
-      pk.decal('warn', 0.7, 0.7, 0, 4.2, 0.22);
-      pk.decal('logoDark', 2.0, 1.0, 0, 5.0, -0.3);
-      for (let i = 0; i < 4; i++) pk.box(1.3, 0.1, 0.22, C.wood, 0, 0.05, 0.6 + i * 0.75);
-      pk.use('shiny').box(0.08, 0.1, 3.2, C.steel, 0.42, 0.14, 1.7).box(0.08, 0.1, 3.2, C.steel, -0.42, 0.14, 1.7).use('paint');
-      // esteira saindo do portal até a baia (o caminhão para embaixo)
-      {
-        // correia subindo da boca do portal até a cabeça sobre a baia (o minério cai na caçamba)
-        const A = new THREE.Vector3(1.5, 0.55, 0.7);
-        const B = new THREE.Vector3(6.1, 3.25, 5.6);
-        const d = B.clone().sub(A);
-        const hl = Math.hypot(d.x, d.z);
-        const L = d.length();
-        const belt = new THREE.BoxGeometry(1.0, 0.16, L).rotateX(-Math.atan2(d.y, hl)).rotateY(Math.atan2(d.x, d.z));
-        const mid = A.clone().add(B).multiplyScalar(0.5);
-        pk.add(belt, C.black, mid.x, mid.y, mid.z);
-        const rail = () => new THREE.BoxGeometry(0.08, 0.22, L).rotateX(-Math.atan2(d.y, hl)).rotateY(Math.atan2(d.x, d.z));
-        for (const sd of [1, -1]) {
-          const ox = (Math.cos(Math.atan2(d.x, d.z)) * 0.54) * sd;
-          const oz = (-Math.sin(Math.atan2(d.x, d.z)) * 0.54) * sd;
-          pk.add(rail(), C.yellowD, mid.x + ox, mid.y + 0.08, mid.z + oz);
-        }
-        for (const f of [0.3, 0.62, 0.92]) {
-          const q = A.clone().lerp(B, f);
-          pk.box(0.14, q.y, 0.14, C.yellowD, q.x, q.y / 2, q.z);
-        }
-      }
-      pk.rbox(1.6, 0.8, 1.6, 0.06, C.yellowD, 6.1, 3.6, 5.6);
-      const portal = pk.build();
+      const portal = buildPortal();
       portal.position.set(px, py, pz);
       portal.rotation.y = a + Math.PI;
       this.addStatic(portal);

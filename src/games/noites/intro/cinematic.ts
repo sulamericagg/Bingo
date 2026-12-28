@@ -23,7 +23,8 @@ import { natureMat, natureTick } from '../../../3d/nature';
 import { mySpec, npcSpec, PaperChar, specOf } from '../../../3d/paper';
 import { introCrew } from '../../../3d/cine/together';
 import { Cine, bump, clamp, ease, ease5, glowTex, lerp, registerTheme, seg, TAU, type Stage3D } from '../../../3d/cine';
-import { G, PB, fireBaseGeo, shadowBodyGeo, treeGeo, vcMat } from '../models';
+import { Campfire } from '../../../3d/common/campfire';
+import { G, PB, shadowBodyGeo, treeGeo, vcMat } from '../models';
 import type { TK } from '../world';
 import { ic as nIc } from '../icons';
 
@@ -312,7 +313,7 @@ class NoitesIntro {
       S.add(im);
     });
     // acampamento
-    const fire = new THREE.Mesh(fireBaseGeo(true, false), vcMat());
+    const fire = new Campfire({ level: 2, ring: true, seats: 0 }).group;
     fire.position.copy(CAMP);
     S.add(fire);
     const fm = ['#ff5a1a', '#ffb030', '#fff3a0'].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: [0.85, 0.9, 0.95][i], blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));

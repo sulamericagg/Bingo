@@ -79,7 +79,7 @@ for (const R of READY) {
     }
     let steer = Math.max(-1, Math.min(1, -Math.atan2(Math.sin(bw - y), Math.cos(bw - y)) * 2.2));
     let thr = v.speed > 6 && ring < 7 ? -0.3 : 0.85;
-    if ((st += 1 / 60) > 1.6) { if (Math.hypot(v.x - sx, v.z - sz) < 0.7 && back <= 0) { back = 1.5; side = -side; } sx = v.x; sz = v.z; st = 0; }
+    if ((st += 1 / 60) > 1.6) { if (Math.hypot(v.x - sx, v.z - sz) < 1.3 && back <= 0) { back = 1.5; side = -side; } sx = v.x; sz = v.z; st = 0; }
     if (back > 0) { back -= 1 / 60; thr = -0.9; steer = side; }
     s.drive('a', thr, steer);
     v.fuel = Math.max(v.fuel, 5); me.hunger = 80; me.warmth = 80; s.clock = 20; s.phase = 'day';

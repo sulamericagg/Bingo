@@ -4,6 +4,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { ITEM } from './data';
+import { axeGeo, bonkGeo, itemModel, Kit, lampGeo, logModel } from './itemmodels';
 import { TK, NK } from './world';
 import { natureBerryBush, natureRock, natureTree, natureTuft, type TreeSpec } from '../../3d/nature';
 
@@ -210,20 +211,6 @@ export function chestGeo(open: boolean, tier: number): THREE.BufferGeometry {
 }
 
 /* ------------------------------ acampamento ------------------------------ */
-export function fireBaseGeo(ring: boolean, big: boolean): THREE.BufferGeometry {
-  const b = new PB();
-  const n = big ? 14 : 10;
-  const R = big ? 1.35 : 1.05;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU;
-    b.add(G.dodec, ring ? '#b8b8c8' : '#8a8a9a', Math.cos(a) * R, 0.12, Math.sin(a) * R, 0.45, 0.35, 0.45, 0, a, 0);
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU + 0.4;
-    b.add(G.cyl, '#6a3f22', Math.cos(a) * 0.35, 0.22, Math.sin(a) * 0.35, 0.2, 1.2, 0.2, Math.PI / 2 - 0.25, a, 0);
-  }
-  return b.geo();
-}
 export function benchGeo(level: number): THREE.BufferGeometry {
   const top = ['#c08a52', '#c08a52', '#9aa8c0', '#7ad0ff', '#ff9ff3'][level];
   const b = new PB().add(G.box, top, 0, 0.85, 0, 1.8, 0.14, 0.9);
@@ -244,6 +231,65 @@ export interface StructModel {
   ly: number;
 }
 const SM = new Map<string, StructModel>();
+/** galpão de oficina: tábuas, telhado de zinco, portão de enrolar aberto, bancada e ferramentas na parede (frente +z) */
+function garageModel(): StructModel {
+  const k = new Kit();
+  const W = ['#a8713f', '#b98350', '#9a6638', '#c08c58', '#a5733f'];
+  const W2 = 1.55; // meia largura
+  const D = 1.65; // meia profundidade
+  // piso de cimento com canaleta e mancha de óleo
+  k.box('#8f9298', 0, 0.03, 0, W2 * 2 + 0.2, 0.08, D * 2 + 0.3, 0.02).box('#4a4d52', 0, 0.072, 0.2, 0.5, 0.01, 2.2, 0.004).ball('#2c2a2a', -0.55, 0.068, 0.3, 0.26, 0.01, 0.2, 10);
+  // esteios e vigas
+  for (const x of [-W2, W2]) for (const z of [-D, 0, D]) k.box('#6a4426', x, 1.2, z, 0.17, 2.4 - z * 0.1, 0.17, 0.02);
+  for (const x of [-W2, W2]) k.box('#6a4426', x, 2.38, 0, 0.14, 0.15, D * 2 + 0.2, 0.02, 0.1);
+  k.box('#6a4426', 0, 2.24, D, W2 * 2 + 0.34, 0.24, 0.16, 0.02).box('#6a4426', 0, 2.45, -D, W2 * 2 + 0.3, 0.16, 0.14, 0.02);
+  // paredes de tábua (deitadas nos lados, em pé no fundo), cada uma com seu tom e folga
+  for (const s of [-1, 1]) for (let i = 0; i < 8; i++) k.box(W[(i * 3 + (s > 0 ? 1 : 0)) % 5], s * W2, 0.22 + i * 0.272, (i % 3) * 0.01, 0.06, 0.25, D * 2 - 0.1, 0.012, 0, 0, s * 0.02 * ((i % 2) - 0.5));
+  for (let i = 0; i < 11; i++) k.box(W[(i * 2) % 5], -W2 + 0.14 + i * 0.282, 1.22, -D, 0.262, 2.3 + (i % 3) * 0.02, 0.06, 0.012);
+  // telhado de zinco ondulado com remendo de ferrugem e beiral
+  const wave: [number, number][] = [];
+  const n = 22;
+  for (let i = 0; i <= n; i++) wave.push([((i / n) * 2 - 1) * (W2 + 0.22), (i % 2 ? 0.028 : -0.028) + 0.02]);
+  for (let i = n; i >= 0; i--) wave.push([((i / n) * 2 - 1) * (W2 + 0.22), (i % 2 ? 0.028 : -0.028) - 0.012]);
+  k.add(new THREE.ExtrudeGeometry(new THREE.Shape(wave.reverse().map((q) => new THREE.Vector2(q[0], q[1]))), { depth: D * 2 + 0.5, bevelEnabled: false }), '#c8593a', 0, 2.33, D + 0.28, 0.095, Math.PI, 0);
+  k.box('#a9452b', 0, 2.3, D + 0.29, W2 * 2 + 0.44, 0.09, 0.03, 0.008);
+  // portão de enrolar: rolo, réguas à mostra e trilhos
+  k.turn('#7f8a95', [[0.15, -W2 + 0.1], [0.16, -W2 + 0.13], [0.16, W2 - 0.13], [0.15, W2 - 0.1]], 0, 2.05, D - 0.18, 0, 0, Math.PI / 2, 14);
+  for (let i = 0; i < 2; i++) k.box(i % 2 ? '#b4bec8' : '#9aa5b0', 0, 1.98 - i * 0.075, D - 0.02, W2 * 2 - 0.2, 0.07, 0.035, 0.012);
+  k.box('#e9b32a', 0, 1.845, D - 0.02, W2 * 2 - 0.18, 0.05, 0.06, 0.012).box('#5b646e', 0, 1.81, D + 0.03, 0.3, 0.03, 0.05, 0.01);
+  for (const x of [-W2 + 0.12, W2 - 0.12]) k.box('#5b646e', x, 1.05, D, 0.05, 2, 0.07, 0.01);
+  // faixa zebrada na soleira
+  for (let i = 0; i < 8; i++) k.box(i % 2 ? '#2a2a2c' : '#f0b92a', -W2 + 0.35 + i * 0.355, 0.075, D + 0.02, 0.35, 0.012, 0.13, 0.003);
+  // bancada no fundo com morsa, lata e caixa de ferramentas
+  k.box('#c79b62', -0.35, 0.88, -D + 0.42, 2.0, 0.09, 0.62, 0.02).box('#7a5030', -0.35, 0.3, -D + 0.42, 1.9, 0.05, 0.54, 0.01);
+  for (const x of [-1.25, 0.55]) for (const z of [-D + 0.17, -D + 0.67]) k.box('#7a5030', x, 0.46, z, 0.1, 0.84, 0.1, 0.012);
+  k.box('#3d6fa8', -1.0, 1.0, -D + 0.45, 0.22, 0.13, 0.17, 0.02).box('#3d6fa8', -0.8, 1.02, -D + 0.45, 0.07, 0.16, 0.17, 0.015).rod('#c8d0d8', [[-0.72, 1.0, -D + 0.45], [-0.6, 1.0, -D + 0.45]], 0.018, 6);
+  k.box('#d23b2a', -0.2, 1.03, -D + 0.42, 0.46, 0.2, 0.24, 0.025).box('#a52a1c', -0.2, 1.09, -D + 0.42, 0.47, 0.02, 0.25, 0.005).rod('#2a2c30', [[-0.32, 1.13, -D + 0.42], [-0.3, 1.2, -D + 0.42], [-0.1, 1.2, -D + 0.42], [-0.08, 1.13, -D + 0.42]], 0.013, 6);
+  k.turn('#e8c23a', [[0.07, 0], [0.07, 0.17], [0.03, 0.2], [0.02, 0.24]], 0.35, 0.925, -D + 0.4, 0, 0, 0, 12);
+  // painel de ferramentas: chave de boca, martelo, serrote, chave de fenda
+  k.box('#5d7f96', -0.35, 1.62, -D + 0.05, 1.9, 0.82, 0.03, 0.01);
+  const zt = -D + 0.09;
+  k.plate('#c3ccd5', [[-0.03, -0.24], [0.03, -0.24], [0.035, 0.12], [0.085, 0.17], [0.08, 0.26], [0.035, 0.2], [-0.035, 0.2], [-0.08, 0.26], [-0.085, 0.17], [-0.035, 0.12]], 0.03, 0.007, -1.08, 1.62, zt, 0, 0, 0.12);
+  k.rod('#b98650', [[-0.72, 1.36, zt], [-0.72, 1.8, zt]], 0.024, 7).box('#59626c', -0.71, 1.82, zt, 0.26, 0.09, 0.08, 0.014);
+  k.plate('#c3ccd5', [[-0.42, 1.44], [0.12, 1.55], [0.12, 1.62], [-0.42, 1.72]], 0.016, 0.004, 0, 0.02, zt).box('#b8602a', 0.2, 1.6, zt, 0.16, 0.22, 0.04, 0.02);
+  k.rod('#c3ccd5', [[0.42, 1.36, zt], [0.42, 1.62, zt]], 0.013, 6).rod('#e2432f', [[0.42, 1.62, zt], [0.42, 1.8, zt]], 0.032, 8);
+  // canto direito: tambor, pilha de pneus; mangueira na parede
+  k.turn('#2f7fc4', [[0.26, 0.06], [0.27, 0.08], [0.27, 0.33], [0.285, 0.345], [0.27, 0.36], [0.27, 0.6], [0.285, 0.615], [0.27, 0.63], [0.27, 0.86], [0.25, 0.87], [0.24, 0.84]], 1.13, 0, -D + 0.42, 0, 0, 0, 18);
+  for (let i = 0; i < 3; i++) k.add(new THREE.TorusGeometry(0.2, 0.09, 8, 18), '#25272b', 1.12 + (i % 2) * 0.03, 0.16 + i * 0.165, -0.55, Math.PI / 2).turn('#9aa4af', [[0.12, -0.02], [0.12, 0.03]], 1.12 + (i % 2) * 0.03, 0.16 + i * 0.165, -0.55, 0, 0, 0, 12);
+  for (let i = 0; i < 3; i++) k.add(new THREE.TorusGeometry(0.2 - i * 0.025, 0.024, 6, 20), '#e07a22', W2 - 0.07, 1.55, 0.35 - i * 0.01, 0, Math.PI / 2, 0);
+  // placa da frente: engrenagem amarela
+  const gear: [number, number][] = [];
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * TAU;
+    const q = i % 4 < 2 ? 0.25 : 0.195;
+    gear.push([Math.cos(a) * q, Math.sin(a) * q]);
+  }
+  k.box('#3a2616', 0, 2.62, D + 0.24, 0.92, 0.6, 0.06, 0.03).plate('#f4bd2c', gear, 0.05, 0.012, 0, 2.62, D + 0.29).turn('#3a2616', [[0.095, 0], [0.095, 0.02]], 0, 2.62, D + 0.31, Math.PI / 2, 0, 0, 16);
+  // luminária de prato
+  k.rod('#2a2c30', [[0, 2.3, 0.35], [0, 2.02, 0.35]], 0.012, 5).turn('#2f7a5a', [[0.19, 0], [0.17, 0.04], [0.06, 0.13], [0.03, 0.16]], 0, 1.88, 0.35, 0, 0, 0, 16);
+  const g = new Kit().ball('#ffffff', 0, 1.88, 0.35, 0.075, 0.06, 0.075, 10);
+  return { geo: k.geo(), glow: g.geo(), glowCol: '#ffe39a', ly: 1.9 };
+}
 export function structModel(id: string): StructModel {
   let m = SM.get(id);
   if (m) return m;
@@ -355,11 +401,9 @@ export function structModel(id: string): StructModel {
       b.add(G.cyl, '#5a6478', 0, 0.5, 0, 0.12, 1, 0.12).add(G.box, '#2a5ac0', 0, 1.05, 0, 1.6, 0.06, 1.0, -0.5).add(G.box, '#c8d8f0', 0, 1.02, 0, 1.65, 0.04, 1.05, -0.5);
       break;
     case 'garage':
-      b.add(G.box, '#c08a52', -1.4, 1.1, 0, 0.15, 2.2, 3).add(G.box, '#c08a52', 1.4, 1.1, 0, 0.15, 2.2, 3).add(G.box, '#c08a52', 0, 1.1, -1.5, 2.9, 2.2, 0.15);
-      b.add(G.box, '#ff8a3a', 0, 2.35, 0, 3.2, 0.2, 3.3).add(G.box, '#5a6478', 0, 0.02, 0.2, 2.6, 0.04, 2.6);
-      g.add(G.sph, '#ffe39a', 0, 2.1, 1.3, 0.2, 0.15, 0.2);
-      ly = 2;
-      break;
+      m = garageModel();
+      SM.set(id, m);
+      return m;
     case 'rack':
       // estante: postes + travessas; as toras aparecem conforme o baú enche
       for (const x of [-0.75, 0.75]) for (const z of [-0.3, 0.3]) b.add(G.cyl, '#6a3f22', x, 0.75, z, 0.12, 1.5, 0.12);
@@ -524,12 +568,12 @@ export function hatMesh(id: string): THREE.Object3D | null {
 }
 
 /** ferramenta na mão */
+const TG = new Map<string, THREE.BufferGeometry>();
 export function toolMesh(kind: 'axe' | 'lamp' | 'hammer', col: string): THREE.Object3D {
-  const b = new PB();
-  if (kind === 'axe') b.add(G.cyl, '#8a5228', 0, 0.2, 0, 0.06, 0.6, 0.06).add(G.box, col, 0.08, 0.45, 0, 0.24, 0.18, 0.05).add(G.box, '#5a5a6a', -0.03, 0.45, 0, 0.06, 0.12, 0.07);
-  else if (kind === 'hammer') b.add(G.cyl, '#c08a52', 0, 0.2, 0, 0.05, 0.55, 0.05).add(G.cyl12, col, 0, 0.5, 0, 0.22, 0.38, 0.22, 0, 0, Math.PI / 2);
-  else b.add(G.cyl12, '#3a4250', 0, 0, 0.08, 0.1, 0.3, 0.1, Math.PI / 2).add(G.cyl12, col, 0, 0, 0.24, 0.14, 0.05, 0.14, Math.PI / 2);
-  return new THREE.Mesh(b.geo(), vcMat());
+  const key = kind + col;
+  let g = TG.get(key);
+  if (!g) TG.set(key, (g = kind === 'axe' ? axeGeo(col).translate(0, -0.07, 0) : kind === 'hammer' ? bonkGeo(col).translate(0, -0.05, 0) : lampGeo(col).translate(0, 0, 0.05)));
+  return new THREE.Mesh(g, vcMat());
 }
 
 /* ------------------------------ Sombrinhas ------------------------------ */
@@ -598,7 +642,7 @@ const IG = new Map<string, THREE.BufferGeometry>();
 export function logGeo(): THREE.BufferGeometry {
   let g = IG.get('#log');
   if (!g) {
-    g = new PB().add(G.cyl, '#8a5228', 0, 0, 0, 0.26, 0.8, 0.26, 0, 0, Math.PI / 2, 0.35).add(G.cyl, '#f3d9a8', 0.41, 0, 0, 0.22, 0.02, 0.22, 0, 0, Math.PI / 2).add(G.cyl, '#f3d9a8', -0.41, 0, 0, 0.22, 0.02, 0.22, 0, 0, Math.PI / 2).add(G.cyl, '#c89a6a', 0.42, 0, 0, 0.09, 0.02, 0.09, 0, 0, Math.PI / 2).geo();
+    g = logModel();
     IG.set('#log', g);
   }
   return g;
@@ -607,68 +651,7 @@ export function logGeo(): THREE.BufferGeometry {
 export function itemGeo(id: string): THREE.BufferGeometry {
   let g = IG.get(id);
   if (g) return g;
-  const b = new PB();
-  switch (id) {
-    case 'wood':
-      b.addGeo(logGeo(), 0, 0.13, 0);
-      break;
-    case 'twig':
-      b.add(G.cyl, '#8a5a2a', 0, 0.05, 0, 0.06, 0.75, 0.06, 0, 0, Math.PI / 2).add(G.cyl, '#8a5a2a', 0.15, 0.08, 0.1, 0.04, 0.35, 0.04, 0, 0.8, Math.PI / 2).add(G.cyl, '#8a5a2a', -0.12, 0.06, -0.08, 0.04, 0.3, 0.04, 0, -0.6, Math.PI / 2).add(G.sph, '#6ac04a', 0.3, 0.1, 0.18, 0.12, 0.06, 0.08);
-      break;
-    case 'stone':
-      b.add(G.dodec, '#a4a4b8', 0, 0.14, 0, 0.36, 0.28, 0.32).add(G.dodec, '#8a8aa0', 0.12, 0.1, 0.1, 0.18, 0.14, 0.18);
-      break;
-    case 'scrap':
-      b.add(G.torus, '#b8c4d8', 0, 0.06, 0, 0.36, 0.36, 0.5, Math.PI / 2).add(G.box, '#8a94a8', 0.12, 0.08, 0.05, 0.3, 0.05, 0.12, 0, 0.6, 0);
-      break;
-    case 'fiber':
-      for (let i = 0; i < 5; i++) b.add(G.cyl, i % 2 ? '#6aaa3a' : '#8ac04a', (i - 2) * 0.05, 0.04, 0, 0.03, 0.6, 0.03, 0, 0.3 * (i - 2), Math.PI / 2);
-      break;
-    case 'spark':
-      b.add(G.ico0, '#ffe45c', 0, 0.2, 0, 0.3, 0.3, 0.3);
-      break;
-    case 'berry':
-      b.add(G.sph, '#ff3a6a', 0, 0.09, 0, 0.18, 0.18, 0.18).add(G.sph, '#ff3a6a', 0.13, 0.09, 0.04, 0.18, 0.18, 0.18).add(G.sph, '#e02a5a', 0.06, 0.2, 0.02, 0.18, 0.18, 0.18).add(G.sph, '#3ec05a', 0.06, 0.3, 0.02, 0.12, 0.04, 0.06);
-      break;
-    case 'mush':
-      b.add(G.cyl, '#f6eedc', 0, 0.1, 0, 0.1, 0.2, 0.1).add(G.sph, '#e83a4a', 0, 0.22, 0, 0.32, 0.16, 0.32).add(G.sph, '#ffffff', 0.06, 0.27, 0.05, 0.06, 0.04, 0.06);
-      break;
-    case 'apple':
-      b.add(G.sph, '#ff3a3a', 0, 0.15, 0, 0.3, 0.28, 0.3).add(G.cyl, '#5a3a20', 0, 0.31, 0, 0.03, 0.08, 0.03).add(G.sph, '#3ec05a', 0.05, 0.32, 0, 0.1, 0.03, 0.06);
-      break;
-    case 'carrot':
-      b.add(G.cone, '#ff8a2a', 0, 0.08, 0, 0.14, 0.45, 0.14, 0, 0, Math.PI / 2).add(G.cone5, '#3ec05a', -0.27, 0.1, 0, 0.12, 0.2, 0.12, 0, 0, Math.PI / 2);
-      break;
-    case 'pumpkin':
-      b.add(G.sph, '#ff8a1a', 0, 0.22, 0, 0.55, 0.42, 0.55, 0, 0, 0, 0.3).add(G.cyl, '#5a7a2a', 0, 0.46, 0, 0.05, 0.12, 0.05);
-      break;
-    case 'coal':
-      b.add(G.dodec, '#3a3a48', 0, 0.12, 0, 0.3, 0.24, 0.28).add(G.dodec, '#2a2a34', 0.1, 0.08, 0.08, 0.16, 0.14, 0.16);
-      break;
-    case 'fuel':
-      b.add(G.box, '#3ec05a', 0, 0.2, 0, 0.3, 0.4, 0.18).add(G.cyl, '#ffffff', 0.08, 0.43, 0, 0.06, 0.08, 0.06);
-      break;
-    case 'battery':
-      b.add(G.box, '#7aff8a', 0, 0.12, 0, 0.36, 0.24, 0.22).add(G.box, '#3a4250', 0.2, 0.12, 0, 0.05, 0.1, 0.1);
-      break;
-    case 'sap':
-      b.add(G.sph, '#ffb02e', 0, 0.12, 0, 0.24, 0.26, 0.24).add(G.cone, '#ffb02e', 0, 0.3, 0, 0.12, 0.14, 0.12);
-      break;
-    case 'meat':
-      b.add(G.sph, '#e8584a', 0.05, 0.13, 0, 0.36, 0.26, 0.3).add(G.sph, '#ff9a8a', 0.1, 0.2, 0.02, 0.18, 0.1, 0.16).add(G.cyl, '#fff6e0', -0.2, 0.12, 0, 0.07, 0.26, 0.07, 0, 0, Math.PI / 2).add(G.sph, '#fff6e0', -0.34, 0.12, 0, 0.13, 0.13, 0.13);
-      break;
-    case 'seed':
-      b.add(G.sph, '#c89a5a', 0, 0.08, 0, 0.16, 0.2, 0.16).add(G.sph, '#c89a5a', 0.1, 0.07, 0.06, 0.14, 0.16, 0.14).add(G.sph, '#6ac04a', 0.03, 0.2, 0, 0.1, 0.03, 0.06);
-      break;
-    default: {
-      const d = ITEM[id];
-      if (d?.axe || d?.bonk || d?.lamp) b.addGeo((toolMesh(d.axe ? 'axe' : d.lamp ? 'lamp' : 'hammer', d.col) as THREE.Mesh).geometry, 0, 0.05, 0);
-      else if (d?.wear?.slots) b.add(G.sph, d.col, 0, 0.22, 0, 0.55, 0.45, 0.45, 0, 0, 0, 0.3).add(G.cyl, '#5a3a20', 0, 0.46, 0, 0.18, 0.06, 0.18);
-      else if (d?.place?.kind === 'torch') b.add(G.cyl, '#7a4a2a', 0, 0.06, 0, 0.07, 0.7, 0.07, 0, 0, Math.PI / 2).add(G.cyl, '#5a3a20', 0.36, 0.06, 0, 0.11, 0.1, 0.11, 0, 0, Math.PI / 2);
-      else b.add(G.box, d?.col ?? '#ffffff', 0, 0.14, 0, 0.3, 0.28, 0.3).add(G.box, '#ffffff', 0, 0.29, 0, 0.32, 0.03, 0.06);
-    }
-  }
-  g = b.geo();
+  g = itemModel(id) ?? new Kit().box(ITEM[id]?.col ?? '#c9a36a', 0, 0.14, 0, 0.3, 0.28, 0.3, 0.03).box('#f4ecd8', 0, 0.285, 0, 0.31, 0.02, 0.06, 0.006).geo();
   IG.set(id, g);
   return g;
 }
