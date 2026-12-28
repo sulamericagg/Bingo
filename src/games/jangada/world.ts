@@ -1154,7 +1154,8 @@ export class World {
     this.bossDone[b.kind] = this.day;
     const s = this.map.find((q) => q.biome === (b.kind === 'mega' ? 'megaIsle' : 'krakenIsle'));
     const L = chestLoot(3, s?.biome ?? 'legend', Math.random);
-    bagAdd(L.bag, b.kind === 'mega' ? { tooth: 1, gold: 2 } : { ink: 2, pearl: 3 });
+    // recompensa de peso: além do baú lendário, o Megalodonte deixa o dentão (arpão lendário), ouro, dentes e muita carne
+    bagAdd(L.bag, b.kind === 'mega' ? { tooth: 1, gold: 3, fang: 4, sharkmeat: 6 } : { ink: 2, pearl: 3 });
     const w = this.waterAt(b.x, b.z);
     void w;
     this.spawnDChest(1, b.x + 3, b.z, L.bag, 150);

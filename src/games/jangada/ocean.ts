@@ -318,7 +318,10 @@ export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb
     ${tier >= 1 ? `vec2 cu = vSbW.xz * 0.16;
     float c1 = texture2D(uCaus, cu + vec2(uCTime * 0.031, uCTime * 0.017)).r;
     float c2 = texture2D(uCaus, cu * 1.31 + vec2(-uCTime * 0.023, uCTime * 0.029)).r;
-    float cs = min(c1, c2) * 1.6 + c1 * c2 * 0.6;` : `float cs = 0.3 + 0.3 * sin(vSbW.x * 1.7 + uCTime * 1.3) * sin(vSbW.z * 1.9 - uCTime * 1.1);`}
+    float cs = min(c1, c2) * 1.6 + c1 * c2 * 0.6;` : `// sem textura: duas ondas tortas (não vira xadrez) que somem de longe
+    float w1 = sin(vSbW.x * 1.7 + sin(vSbW.z * 0.83 + uCTime * 0.7) * 1.9 + uCTime * 1.3);
+    float w2 = sin(vSbW.z * 1.9 + sin(vSbW.x * 1.07 - uCTime * 0.6) * 1.9 - uCTime * 1.1);
+    float cs = mix(0.3 + 0.3 * w1 * w2, 0.3, smoothstep(14.0, 40.0, distance(cameraPosition, vSbW)));`}
     float fadeC = smoothstep(0.0, 0.5, sbD) * exp(-max(sbD, 0.0) * ${causFade.toFixed(3)});
     gl_FragColor.rgb += vec3(0.75, 0.95, 1.0) * cs * fadeC * uCSun * 0.55;
     float ab = 1.0 - exp(-max(sbD, 0.0) * ${absorb.toFixed(3)});
