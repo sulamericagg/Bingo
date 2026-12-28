@@ -13,7 +13,7 @@ import { music, sfx } from '../../audio';
 import { HeightGround, type FpBox } from '../../3d/fpkit';
 import { npcSpec } from '../../3d/paper';
 import type { Tier } from '../../core/quality';
-import { brandCanvas, BRAND_SITE } from './brand';
+import { brandCanvas, brandSite } from './brand';
 import { money, PRODUCTS, PROD, type Product } from './catalog';
 import { FACTORY_UPS, SHAPE_DIM, slotSpecs, TRUCKS, xpNeed, type FactoryUp } from './data';
 import { Engine } from './engine';
@@ -363,7 +363,7 @@ export class Factory {
     b.addW(new THREE.BoxGeometry(X1 - X0, 1.2, 0.02), wallLow, (X0 + X1) / 2, 0.6, Z0 + 0.012);
     b.addW(new THREE.BoxGeometry(0.02, 1.2, Z1 - Z0), wallLow, X0 + 0.012, 0.6, (Z0 + Z1) / 2);
     // logo grande na parede do fundo
-    b.add(new THREE.PlaneGeometry(6, 1.5), k.canvasMat('fLogo', brandCanvas(1024, 256), { emissive: 0.15 }), Math.max(0, X0 + 3.4), 3.4, Z0 + 0.02);
+    b.add(new THREE.PlaneGeometry(4, 1), k.canvasMat('fLogo', brandCanvas(1024, 256, { bg: '#f4f8fc' }), { emissive: 0.15 }), X0 + 2.5, 3.4, Z0 + 0.02);
     // parede para quebrar (comprou mais galpão)
     if ((this.s.fbuy ?? 0) > (this.s.fsz ?? 0)) {
       this.crackCv = document.createElement('canvas');
@@ -551,14 +551,14 @@ export class Factory {
     b.add(new THREE.BoxGeometry(L, 2.3, 0.08), white, cx, BED.y + 1.15, BED.z1 + 0.08);
     b.add(new THREE.BoxGeometry(L, 0.08, BED.z1 - BED.z0 + 0.25), white, cx, BED.y + 2.3, -4);
     b.add(new THREE.BoxGeometry(0.08, 2.3, BED.z1 - BED.z0 + 0.25), white, BED.x1 + 0.04, BED.y + 1.15, -4);
-    b.add(new THREE.PlaneGeometry(L * 0.8, 0.9), k.canvasMat('fTruckLogo', brandCanvas(800, 200)), cx, BED.y + 1.3, BED.z0 - 0.125, 0, Math.PI, 0);
-    b.add(new THREE.PlaneGeometry(L * 0.8, 0.9), k.canvasMat('fTruckLogo', brandCanvas(800, 200)), cx, BED.y + 1.3, BED.z1 + 0.125);
+    b.add(new THREE.PlaneGeometry(L * 0.8, 0.9), k.canvasMat('fTruckLogo', brandCanvas(800, 200, { bg: '#f4f8fc' })), cx, BED.y + 1.3, BED.z0 - 0.125, 0, Math.PI, 0);
+    b.add(new THREE.PlaneGeometry(L * 0.8, 0.9), k.canvasMat('fTruckLogo', brandCanvas(800, 200, { bg: '#f4f8fc' })), cx, BED.y + 1.3, BED.z1 + 0.125);
     // nervuras de alumínio e trilhos de amarração dentro do baú, luz no teto, logo na parede da frente
     const alu = k.plain('fTruckAlu', '#c9ced6', 0.3, 0.8, { envK: 1.2 });
     for (let x = BED.x0 + 0.3; x < BED.x1; x += 0.6) for (const z of [BED.z0 - 0.03, BED.z1 + 0.03]) b.add(new THREE.BoxGeometry(0.05, 2.2, 0.03), alu, x, BED.y + 1.12, z);
     for (const y of [0.6, 1.5]) for (const z of [BED.z0 - 0.02, BED.z1 + 0.02]) b.add(new THREE.BoxGeometry(L, 0.06, 0.03), dark, cx, BED.y + y, z);
     b.add(rbox(1.2, 0.04, 0.2, 0.01, 1), k.plain('fTruckLight', '#ffffff', 0.4, 0, { emissive: '#fff6e8', ei: 1.4 }), cx, BED.y + 2.24, -4);
-    b.add(new THREE.PlaneGeometry(1.8, 0.45), k.canvasMat('fTruckLogo', brandCanvas(800, 200)), BED.x1 - 0.005, BED.y + 1.6, -4, 0, -Math.PI / 2, 0);
+    b.add(new THREE.PlaneGeometry(1.8, 0.45), k.canvasMat('fTruckLogo', brandCanvas(800, 200, { bg: '#f4f8fc' })), BED.x1 - 0.005, BED.y + 1.6, -4, 0, -Math.PI / 2, 0);
     // portas traseiras abertas encostadas nas laterais
     for (const z of [BED.z0 - 0.15, BED.z1 + 0.15]) b.add(new THREE.BoxGeometry(0.05, 2.3, 1.05), white, BED.x0 - 0.05, BED.y + 1.15, z + (z < -4 ? -0.52 : 0.52));
     // quina de alumínio, faixa da cor da marca, lanternas e para-choque de trás
@@ -731,7 +731,7 @@ export class Factory {
     let html = '';
     if (this.s.tut < 1) html += `<div class="row tut">${ic('ticket', 22)}<span>${esc(t('pink.f.tut', 'Pegue os produtos do bilhete nas estantes e leve à mesa de embalagem'))}</span></div>`;
     if (tk) {
-      html += `<div class="row">${ic('laptop', 22)}<b style="margin:0;color:#3a0d2a">${esc(BRAND_SITE.split('/')[0])} #${tk.id}</b><span style="margin-left:auto">${ic('coin', 16)}${esc(money(tk.pay))}</span></div>`;
+      html += `<div class="row">${ic('laptop', 22)}<b style="margin:0;color:var(--k3a0d2a)">${esc(brandSite().split('/')[0])} #${tk.id}</b><span style="margin-left:auto">${ic('coin', 16)}${esc(money(tk.pay))}</span></div>`;
       for (const l of tk.lines) {
         const have = Math.min(l.n, this.basket.filter((p) => p === l.p).length + this.pack.items.filter((p) => p === l.p).length);
         html += `<div class="row${have >= l.n ? ' done' : ''}"><img src="${thumbUrl(l.p)}" width="28" height="23" alt=""><span>${esc(l.p.name)}</span><b>${have}/${l.n}</b></div>`;

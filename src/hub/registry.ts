@@ -5,6 +5,7 @@
  */
 import type { IconName } from '../ui/icons';
 import { bus } from '../core/events';
+import { CAPAS, fotoShowcase } from './capas';
 
 export interface HubTheme {
   /** gradiente do fundo do menu desse jogo */
@@ -74,6 +75,8 @@ const rank = (id: string): number => {
 
 export function registerGame(g: MiniGameDef): void {
   if (OFF.has(g.id)) return;
+  const foto = CAPAS.has(g.id) ? fotoShowcase(`capas/${g.id}.webp`, g.drawShowcase) : null;
+  if (foto) g.drawShowcase = foto;
   if (!games.find((x) => x.id === g.id)) {
     games.push(g);
     games.sort((a, b) => rank(a.id) - rank(b.id)); // sort é estável: empate mantém a ordem de registro

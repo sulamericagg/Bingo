@@ -3,7 +3,7 @@
  *  joystick + olhar, botões de ação grandes, paleta, avisos.
  *  Todo texto via t('home3d.*'); fonte via var(--font).
  * ============================================================ */
-import { lockOrientation, reportFailure, restorePortrait } from '../core/orientation';
+import { lockOrientation, reportFailure, requestPortrait, restoreHome } from '../core/orientation';
 import { FpsControls } from '../ui/touch';
 import { clearNotify, notify, resetNotifyTop, setNotifyTop } from '../ui/notify';
 import { t } from '../i18n';
@@ -300,13 +300,13 @@ export async function askLandscape(root: HTMLElement, skip: boolean): Promise<bo
     anyway.onclick = () => {
       // joga em retrato: solta a trava de paisagem para a tela não girar no meio do jogo
       portraitChosen = true;
-      restorePortrait();
+      void requestPortrait();
       done(true);
     };
   });
 }
 export function unlockOrientation(): void {
-  restorePortrait();
+  restoreHome();
 }
 
 /* ---------------- carregando ---------------- */

@@ -2,6 +2,7 @@
 // /scripts/dev/mundo.html?mode=sobrevivencia|criativo|pacifico &seed= &biome=N &x= &z= &yaw= &tier=0..3
 // &hub=1 (abre pelo jogo de verdade, com a lista de mundos) &showcase=1 (só a vitrine)
 import '../../src/games/floresta/floresta.css';
+import { initErgo } from '../../src/ui/touch/ergo';
 import { saveMode } from '../../src/core/quality';
 import { listGames } from '../../src/hub/registry';
 import { registerMundo } from '../../src/games/mundo/register';
@@ -17,6 +18,7 @@ const num = (k: string, d: number) => (qs.has(k) ? Number(qs.get(k)) : d);
 const tier = num('tier', 2) as 0 | 1 | 2 | 3;
 saveMode(tier);
 registerMundo();
+initErgo(); // tamanho dos botões por faixa de idade, como no app
 const def = listGames().find((g) => g.id === 'mundo')!;
 
 if (qs.get('showcase')) {

@@ -248,14 +248,14 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 @media (max-width:780px){.jg-bar>div{width:56px}}
 /* pulo ao alcance do polegar por faixa de idade (src/ui/touch/ergo.ts: --tc-jump-size / --tc-jump-lift):
    sai do canto da tela e o leque da direita sobe junto, sem encostar na barra de itens */
-.jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:var(--tc-jump-size,64px);--ja:76px}
+.jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:min(var(--tc-jump-size,52px),52px);--ja:58px}
 .jg-jump{bottom:calc(var(--sb) + var(--jl));width:var(--js);height:var(--js)}
 .jg-dive,.jg-sneak{right:calc(var(--sr) + var(--js) + 24px);bottom:calc(var(--sb) + var(--jl))}
 .jg-x{right:calc(var(--sr) + var(--js) + 28px);bottom:calc(var(--sb) + var(--jl) + 6px)}
 .jg-act{bottom:calc(var(--sb) + var(--jl) + var(--js) + 17px);width:var(--ja);height:var(--ja)}
 .jg-use{bottom:calc(var(--sb) + var(--jl) + var(--js) + 42px)}
 .jg-rot{bottom:calc(var(--sb) + var(--jl) + var(--js) + var(--ja) + 30px)}
-@media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,58px),68px);--ja:68px}}
+@media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,48px),48px);--ja:56px}}
 `;
 let done = false;
 export function injectCss(): void {

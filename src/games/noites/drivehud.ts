@@ -60,7 +60,7 @@ export class DriveHud {
   }
   private s(): number {
     const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tc-scale')) || 1;
-    return Math.max(0.9, Math.min(1.25, k));
+    return Math.max(0.6, Math.min(1.1, k));
   }
   /** [direção -1..1, acelerador -1..1]: volante e pedais, teclas ou controle */
   input(key: (c: string) => boolean): [number, number] {

@@ -1,8 +1,8 @@
 /* ============ Garimpo: vida de garimpeiro (clima, necessidades, eventos, estrada) ============ */
 .rp-hud{position:absolute;inset:0;pointer-events:none;z-index:21;font-family:var(--font,'Fredoka',system-ui,sans-serif);color:#fff}
 .rp-hud svg{display:block}
-.rp-clock{position:absolute;left:calc(50% + 24px);top:calc(var(--edge-t,8px) + 6px);transform:translateX(-50%);animation:rpIn .3s ease-out}
-.gb-tall .rp-clock{left:50%;top:calc(var(--edge-t,8px) + 66px)}
+.rp-clock{position:absolute;right:calc(var(--edge-r,10px) + 4px);top:calc(var(--edge-t,8px) + 62px);animation:rpIn .3s ease-out}
+.gb-tall .rp-clock{right:calc(var(--edge-r,10px) + 62px)}
 .rp-clock svg{width:28px;height:28px}
 .rp-clock .rp-fc{display:flex;align-items:center;gap:2px;padding-left:7px;border-left:2px solid rgba(0,0,0,.35)}
 .rp-clock .rp-fc svg{width:22px;height:22px}
@@ -16,11 +16,15 @@
 .gb-tall .rp-acts{top:calc(var(--edge-t,8px) + 290px)}
 [data-gbk=arm] .rp-acts{--ah:16;right:calc(var(--edge-r,10px) + 16px + 92px*var(--s,1));bottom:auto}
 .rp-acts>*{pointer-events:auto}
-.rp-act{--h3-a:#ffd98a;--h3-b:#e58a1c;--h3-c:#95460a;display:flex;align-items:center;gap:8px;height:48px;min-height:0!important;padding:0 16px 0 4px;border:0;border-radius:24px;color:#fff;font:800 16px/1.05 var(--font,'Fredoka',sans-serif);text-align:left;text-shadow:0 2px 1px rgba(0,0,0,.45);cursor:pointer;background:linear-gradient(var(--h3-a),var(--h3-b) 45%,var(--h3-c));box-shadow:inset 0 2px 1px rgba(255,255,255,.5),inset 0 -4px 6px rgba(0,0,0,.28),0 0 0 2.5px #16100b,0 5px 0 2px #0e0a07,0 9px 12px rgba(0,0,0,.4);transition:transform .07s,filter .1s}
-.rp-act>i{flex:none;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#fffdf5,#e2d4bb);box-shadow:inset 0 -3px 4px rgba(120,80,30,.35),0 0 0 2px #16100b}
-.rp-act>i svg{width:30px;height:30px}
-.rp-act small{display:flex;align-items:center;gap:3px;margin-top:2px;font-size:13px}
+.rp-act{--h3-a:#ffd98a;--h3-b:#e58a1c;--h3-c:#95460a;position:relative;box-sizing:border-box;flex:none;width:58px;height:58px;min-width:0!important;min-height:0!important;padding:5px;border:0;border-radius:50%;color:#fff;cursor:pointer;background:linear-gradient(var(--h3-a),var(--h3-b) 45%,var(--h3-c));box-shadow:inset 0 2px 2px rgba(255,255,255,.5),0 0 0 2.5px #16100b,0 5px 0 1.5px #0e0a07,0 9px 12px rgba(0,0,0,.4)}
+.rp-act>i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#fffdf5,#e2d4bb);box-shadow:inset 0 -3px 4px rgba(120,80,30,.35),0 0 0 2px #16100b}
+.rp-act>i svg{width:37px;height:37px}
+.rp-act small{position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;height:20px;padding:0 7px 0 3px;border-radius:10px;background:#fff6de;color:#2e1a04;box-shadow:0 0 0 2px #16100b;font:800 13px/20px var(--font,'Fredoka',sans-serif);white-space:nowrap}
 .rp-act small svg{width:17px;height:17px}
+/* a pé, deitado: fileira ao lado dos botões da mão direita; em pé: coluna acima deles */
+.rp-acts{gap:22px}
+.gb-root:not(.gb-tall)[data-gbk=worker] .rp-acts{flex-direction:row-reverse;align-items:flex-end;justify-content:flex-start;top:auto;bottom:calc(var(--edge-b,12px) + 18px);right:calc(var(--edge-r,12px) + 8px + 240px*var(--s,1))}
+.gb-tall[data-gbk=worker] .rp-acts{--ah:252}
 .rp-act.blue{--h3-a:#a8dcff;--h3-b:#2f7fd6;--h3-c:#123f86}
 .rp-act.green{--h3-a:#b4f08e;--h3-b:#3faa3a;--h3-c:#17621e}
 .rp-act.dim{filter:grayscale(.7) brightness(.8)}
@@ -31,7 +35,7 @@
 .rp-fade{position:absolute;inset:0;z-index:60;background:#05060f;opacity:0;pointer-events:none;transition:opacity .7s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font:700 22px var(--font,'Fredoka',sans-serif)}
 .rp-fade.on{opacity:1;pointer-events:auto}
 .rp-fade svg{width:72px;height:72px}
-.rp-pop{position:absolute;z-index:40;left:50%;top:38%;transform:translate(-50%,0);display:flex;gap:8px;pointer-events:none;animation:rpUp 1.6s ease-out forwards}
+.rp-pop{position:absolute;z-index:40;left:50%;top:calc(var(--edge-t,8px) + 44px);transform:translate(-50%,0);display:flex;gap:8px;pointer-events:none;animation:rpUp 1.6s ease-out forwards}
 .rp-pop span{display:flex;align-items:center;gap:3px;padding:3px 9px 3px 4px;border-radius:14px;background:linear-gradient(rgba(74,54,38,.92),rgba(32,21,13,.92));box-shadow:0 0 0 2.5px #16100b;font:700 16px var(--font,'Fredoka',sans-serif)}
 .rp-pop svg{width:24px;height:24px}
 .rp-pop .neg{color:#ffb0a0}
@@ -177,7 +181,7 @@
 /* escolha de carretas */
 .rp-combos[hidden]{display:none}
 /* o relógio desce: em cima, na estrada, fica o caminho */
-.rp-hud.road .rp-clock{left:50%;top:calc(var(--edge-t,8px) + 62px)}
+.rp-hud.road .rp-clock{right:auto;left:50%;transform:translateX(-50%);top:calc(var(--edge-t,8px) + 62px)}
 .gb-tall .rp-hud.road .rp-clock{top:calc(var(--edge-t,8px) + 130px)}
 /* ações do lugar, na estrada: acima do acelerador */
 .rp-hud.road .rp-acts{--gb-lift:var(--hw-lift,0px);--ah:154;flex-wrap:wrap-reverse;align-content:flex-start;align-items:flex-start;gap:14px}
@@ -196,3 +200,5 @@
 .rp-result .rp-go{margin-top:6px;padding:5px 18px 5px 8px;font-size:16px}
 .rp-result .rp-go svg{width:28px;height:28px}
 @media (max-width:790px) and (orientation:landscape){.rp-clock .rp-fc{display:none}}
+
+.gb-tall .rp-pop{top:calc(var(--edge-t,8px) + 150px)}

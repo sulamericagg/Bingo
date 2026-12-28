@@ -39,6 +39,9 @@ export interface JoystickOptions {
   homeMax?: () => number;
   /** centro do anel em descanso escolhido pelo jogo (relativo à superfície); null = posição dos Ajustes */
   homeAt?: (rect: DOMRect, radius: number) => { x: number; y: number } | null;
+  /** corrida: empurrar para a frente além do anel = correr; arrastar até o cadeado e soltar = correr
+   *  sozinho até tocar no direcional de novo. Lido em JoyState.run. Padrão false */
+  run?: boolean;
 }
 
 export interface JoyState {
@@ -50,7 +53,18 @@ export interface JoyState {
   mag: number;
   /** dedo encostado */
   active: boolean;
+  /** correndo (só com a opção `run`): empurrou até o fim ou travou */
+  run: boolean;
 }
+
+/** distância do centro (× raio) em que começa a correr e em que trava */
+const RUN_AT = 1.02;
+const RUN_OFF = 0.86;
+const LOCK_AT = 1.72;
+/** centro do cadeado (× raio acima do centro) */
+const LOCK_Y = 1.95;
+const LOCK_SVG =
+  '<svg viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="rl-man" d="M27.5 9.5a3.6 3.6 0 1 0 .1 0M17 20l7-3.5 5 3 2.5 5h5M24 17l-3.5 9.5 6 4-1.5 9M20.5 27l-3.5 5.5H10" stroke="#fff" stroke-width="4.2"/><g class="rl-lock"><rect x="28" y="30" width="15" height="11.5" rx="3" fill="#ffcf2e" stroke="#2a1604" stroke-width="2.4"/><path d="M31.5 30v-3.2a4 4 0 0 1 8 0V30" stroke="#2a1604" stroke-width="3"/></g></svg>';
 
 /** raio máx. em px CSS: ~11 mm físicos, ajustado pelo tamanho da tela e pela preferência */
 export function joyRadius(): number {
@@ -58,7 +72,7 @@ export function joyRadius(): number {
   // px CSS por mm ≈ 96/25.4 em telas de celular Android (densidade normalizada pelo WebView)
   const mm = 96 / 25.4;
   const base = Math.max(46, Math.min(84, Math.max(11 * mm, short * 0.12)));
-  return base * JOY_MUL[controls.joySize] * ergo().scale;
+  return base * 1.2 * JOY_MUL[controls.joySize] * ergo().scale; // o analógico encolhe menos que os botões: precisa de curso
 }
 
 export class Joystick implements TouchClaimer {
@@ -80,6 +94,10 @@ export class Joystick implements TouchClaimer {
   private vis = new Spring2(36);
   private last = 0;
   private raf = 0;
+  private runEl: HTMLDivElement | null = null;
+  private runOn = false;
+  private arm = false;
+  private lockOn = false;
   private R = 60;
   private enabled = true;
   private unsub: () => void;
@@ -88,7 +106,7 @@ export class Joystick implements TouchClaimer {
     opts: JoystickOptions = {},
   ) {
     ensureTouchCss();
-    this.o = { side: 'left', zoneWidth: 0.5, zoneTop: 0.25, deadZone: 0.1, expo: 0.35, smoothing: 30, hint: true, mouse: false, priority: 10, haptic: true, homeMax: () => Infinity, ...opts };
+    this.o = { side: 'left', zoneWidth: 0.5, zoneTop: 0.25, deadZone: 0.1, expo: 0.35, smoothing: 30, hint: true, mouse: false, priority: 10, haptic: true, homeMax: () => Infinity, run: false, ...opts };
     this.priority = this.o.priority;
     this.out = new Spring2(this.o.smoothing);
     if (getComputedStyle(surface).position === 'static') surface.style.position = 'relative';
@@ -97,6 +115,12 @@ export class Joystick implements TouchClaimer {
     this.el.innerHTML = '<div class="tc-ring"></div><div class="tc-knob"></div>';
     this.ring = this.el.firstElementChild as HTMLDivElement;
     this.knob = this.el.lastElementChild as HTMLDivElement;
+    if (this.o.run) {
+      this.runEl = document.createElement('div');
+      this.runEl.className = 'tc-run';
+      this.runEl.innerHTML = LOCK_SVG;
+      this.el.appendChild(this.runEl);
+    }
     surface.appendChild(this.el);
     surfaceOf(surface).add(this);
     this.layout();
@@ -113,8 +137,27 @@ export class Joystick implements TouchClaimer {
       k = R * 0.46;
     Object.assign(this.ring.style, { width: R * 2 + 'px', height: R * 2 + 'px', left: -R + 'px', top: -R + 'px' });
     Object.assign(this.knob.style, { width: k * 2 + 'px', height: k * 2 + 'px', left: -k + 'px', top: -k + 'px' });
+    if (this.runEl) this.runEl.style.top = -R * LOCK_Y + 'px';
     if (this.pid < 0) this.placeHome();
   };
+  /** correndo travado (o dedo já saiu) */
+  get locked(): boolean {
+    return this.lockOn;
+  }
+  /** solta a trava de corrida (abriu menu, entrou na água, virou outro controle…) */
+  unlock(): void {
+    if (!this.lockOn && !this.runOn) return;
+    this.lockOn = this.runOn = this.arm = false;
+    if (this.pid < 0) this.tx = this.ty = this.kx = this.ky = 0;
+    this.paintRun();
+    this.loop();
+  }
+  private paintRun(): void {
+    const e = this.el.classList;
+    e.toggle('running', this.runOn);
+    e.toggle('arm', this.arm);
+    e.toggle('locked', this.lockOn);
+  }
   private homeX = 0;
   private homeY = 0;
   /** posição de descanso (Ajustes → Controles → Posição), sempre bem dentro da tela */
@@ -152,6 +195,7 @@ export class Joystick implements TouchClaimer {
   }
   down(e: PointerEvent, x: number, y: number): void {
     this.pid = e.pointerId;
+    if (this.lockOn) this.unlock();
     this.ox = x;
     this.oy = y;
     // Fixo: usa a base parada se o polegar caiu nela; caiu longe → base vem até o dedo
@@ -183,9 +227,22 @@ export class Joystick implements TouchClaimer {
       dy = y - this.oy;
     const d = Math.hypot(dx, dy),
       R = this.R;
+    if (this.o.run) {
+      // para a frente (até ~55° de lado); histerese para não piscar na borda
+      const fwd = -dy > d * 0.57;
+      const run = fwd && d > R * (this.runOn ? RUN_OFF : RUN_AT);
+      const arm = run && d > R * LOCK_AT && -dy > d * 0.85;
+      if (run !== this.runOn || arm !== this.arm) {
+        if ((run && !this.runOn) || (arm && !this.arm)) tap(arm ? 'medium' : 'light');
+        this.runOn = run;
+        this.arm = arm;
+        this.paintRun();
+      }
+    }
     // arrastou muito além do anel: o anel acompanha o dedo (não "trava" na borda)
-    if (d > R * 1.5) {
-      const f = (d - R * 1.5) / d;
+    const far = R * (this.o.run && -dy > d * 0.57 ? 2.4 : 1.5);
+    if (d > far) {
+      const f = (d - far) / d;
       this.ox += dx * f;
       this.oy += dy * f;
       dx = x - this.ox;
@@ -208,8 +265,13 @@ export class Joystick implements TouchClaimer {
   up(): void {
     this.read();
     this.pid = -1;
-    this.tx = this.ty = 0;
-    this.kx = this.ky = 0;
+    this.lockOn = this.arm;
+    this.runOn = this.lockOn;
+    this.arm = false;
+    this.tx = this.kx = 0;
+    this.ty = this.lockOn ? -1 : 0;
+    this.ky = this.lockOn ? -this.R : 0;
+    if (this.runEl) this.paintRun();
     this.el.classList.remove('on');
     this.loop();
   }
@@ -218,10 +280,16 @@ export class Joystick implements TouchClaimer {
     const tick = (ts: number) => {
       const dt = Math.min(0.05, (ts - (this.lastVis || ts)) / 1000);
       this.lastVis = ts;
-      if (this.pid >= 0) this.vis.reset(this.kx, this.ky);
+      if (this.pid >= 0 || this.lockOn) this.vis.reset(this.kx, this.ky);
       else this.vis.step(0, 0, dt || 1 / 60);
       this.knob.style.transform = `translate(${this.vis.x.toFixed(1)}px,${this.vis.y.toFixed(1)}px)`;
       this.read();
+      if (this.lockOn && this.pid < 0) {
+        // travado: parado na tela, sem laço rodando
+        this.lastVis = 0;
+        this.placeHome();
+        return;
+      }
       const settled = this.pid < 0 && Math.abs(this.vis.x) + Math.abs(this.vis.y) < 0.3 && Math.abs(this.out.x) + Math.abs(this.out.y) < 0.01;
       if (settled) {
         this.out.reset();
@@ -281,7 +349,7 @@ export class Joystick implements TouchClaimer {
       vin.jx = x;
       vin.jy = y;
     }
-    return { x, y, mag: Math.min(1, Math.hypot(x, y)), active: this.pid >= 0 || this.padOn };
+    return { x, y, mag: Math.min(1, Math.hypot(x, y)), active: this.pid >= 0 || this.padOn || this.lockOn, run: this.runOn };
   }
   /** saída crua (sem mola) — para quem já suaviza por conta própria */
   raw(): JoyState {
@@ -290,7 +358,7 @@ export class Joystick implements TouchClaimer {
       vin.jx = this.tx;
       vin.jy = this.ty;
     }
-    return { x: this.tx, y: this.ty, mag: Math.min(1, Math.hypot(this.tx, this.ty)), active: this.pid >= 0 || this.padOn };
+    return { x: this.tx, y: this.ty, mag: Math.min(1, Math.hypot(this.tx, this.ty)), active: this.pid >= 0 || this.padOn || this.lockOn, run: this.runOn };
   }
   get active(): boolean {
     return this.pid >= 0 || this.padOn;
@@ -309,6 +377,8 @@ export class Joystick implements TouchClaimer {
   reset(): void {
     this.pid = -1;
     this.padOn = false;
+    this.lockOn = this.runOn = this.arm = false;
+    if (this.runEl) this.paintRun();
     this.tx = this.ty = this.kx = this.ky = 0;
     this.out.reset();
     this.vis.reset();

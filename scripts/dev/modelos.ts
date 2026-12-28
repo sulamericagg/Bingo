@@ -212,7 +212,6 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-portal': () => G.buildPortal(),
   'g-galpao': () => G.buildStock().root,
   'g-diesel': () => G.buildFuel(),
-  'g-poste': () => G.buildLampPost(),
   'g-exportacao': () => G.buildExportTruck(),
   'g-cavalo': () => buildSemi().root,
   'g-graneleira': () => buildGrain(10.5, true, 0).root,

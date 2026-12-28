@@ -24,7 +24,7 @@ import { makeMachine, type Machine } from '../machines';
 import { setLod } from '../kit';
 import { World } from '../world';
 import { SI, type SIcon } from './icons';
-import { buildCanoe, buildPaddle, glowTexture } from './models';
+import { buildCanoe, buildPaddle } from './build';
 import { Site } from './site';
 
 const TAU = Math.PI * 2;
@@ -102,9 +102,7 @@ class Cinematic {
   private paddle: THREE.Group;
   private group = new THREE.Group();
   private birds: { g: THREE.Group; wl: THREE.Mesh; wr: THREE.Mesh; ph: number; off: THREE.Vector3 }[] = [];
-  private sparks: THREE.Sprite[] = [];
   private stars: THREE.Points;
-  private glows: THREE.Sprite[] = [];
   private lights: THREE.PointLight[] = [];
   private machines: Machine[] = [];
   private bldWas = new Map<string, boolean>();
@@ -158,7 +156,7 @@ class Cinematic {
     this.group.add(this.canoe);
     this.paddle = buildPaddle();
     this.canoe.add(this.paddle);
-    this.paddle.position.set(0.55, 0.9, 0.25);
+    this.paddle.position.set(0.6, 0.62, 0.25);
     // pássaros (V de duas asas)
     const nb = [4, 6, 9, 12][o.tier] ?? 8;
     const wingG = new THREE.BufferGeometry();
@@ -175,19 +173,6 @@ class Cinematic {
       const row = Math.ceil(i / 2);
       this.birds.push({ g, wl, wr, ph: Math.random() * TAU, off: new THREE.Vector3((i % 2 ? 1 : -1) * row * 1.6, Math.sin(i) * 0.6, -row * 1.8) });
       this.group.add(g);
-    }
-    // brilhos na água
-    const tex = glowTexture();
-    const ns = [16, 28, 44, 64][o.tier] ?? 30;
-    for (let i = 0; i < ns; i++) {
-      const a = Math.random() * TAU;
-      const rr = Math.sqrt(Math.random()) * (m.lake.r - 1);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xfff2c0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-      sp.position.set(m.lake.x + Math.cos(a) * rr, m.lake.level + 0.06, m.lake.z + Math.sin(a) * rr);
-      sp.userData.ph = Math.random() * TAU;
-      sp.userData.sp = 1.5 + Math.random() * 2.5;
-      this.sparks.push(sp);
-      this.group.add(sp);
     }
     // estrelas do sonho
     const NS = [150, 220, 320, 420][o.tier] ?? 250;
@@ -283,7 +268,7 @@ class Cinematic {
     else canoeK = ease2(Math.min(1, (tt - T_CANOE) / (T_LAND - T_CANOE - 0.6)));
     const cp = c0.clone().lerp(c1, canoeK);
     const bob = Math.sin(tt * 1.7) * 0.04;
-    this.canoe.position.set(cp.x, P.level - 0.12 + bob, cp.z);
+    this.canoe.position.set(cp.x, P.level + bob * 0.5, cp.z);
     this.canoe.rotation.set(Math.sin(tt * 1.3) * 0.03, Math.atan2(c1.x - c0.x, c1.z - c0.z), Math.sin(tt * 1.1) * 0.04);
     this.canoe.visible = tt >= T_LETTER;
     const rowing = tt >= T_CANOE && canoeK < 0.98;
@@ -299,13 +284,13 @@ class Cinematic {
     const stand = at(P.shore, 2.2, 0.6, 0);
     if (tt < walk0) {
       this.canoe.updateMatrixWorld();
-      hp.set(0, 0.18, -0.35).applyMatrix4(this.canoe.matrixWorld);
+      hp.set(0, 0.07, -0.25).applyMatrix4(this.canoe.matrixWorld);
       hyaw = this.canoe.rotation.y;
       act = rowing ? (tt * 1.5) % 1 : -1;
     } else if (tt < walk1) {
       const k = ease((tt - walk0) / (walk1 - walk0));
       this.canoe.updateMatrixWorld();
-      const from = new THREE.Vector3(0, 0.18, -0.35).applyMatrix4(this.canoe.matrixWorld);
+      const from = new THREE.Vector3(0, 0.07, -0.25).applyMatrix4(this.canoe.matrixWorld);
       hp.copy(from).lerp(stand, k);
       hp.y = Math.max(T.heightAt(hp.x, hp.z), P.level) + (k < 0.3 ? Math.sin((k / 0.3) * Math.PI) * 0.35 : 0);
       hspeed = 2.4;
@@ -420,21 +405,11 @@ class Cinematic {
       b.g.position.copy(fc).add(new THREE.Vector3(b.off.x * Math.cos(dir) + b.off.z * Math.sin(dir), b.off.y + Math.sin(b.ph * 0.13) * 0.3, -b.off.x * Math.sin(dir) + b.off.z * Math.cos(dir)));
       b.g.rotation.y = dir - Math.PI / 2;
     }
-    const sunny = dream ? 0 : tt < T_CANOE ? 0.7 : 1;
-    for (const sp of this.sparks) {
-      const k = Math.max(0, Math.sin(tt * sp.userData.sp + sp.userData.ph));
-      (sp.material as THREE.SpriteMaterial).opacity = k * k * k * 0.9 * sunny;
-      sp.scale.setScalar(0.25 + k * 0.45);
-    }
     this.o.site.update(dt, cam, dream ? 1 : tt < T_LETTER ? 0.4 : 0);
     if (dream) {
       const k = Math.min(1, (tt - T_DREAM) / 1.2);
       (this.stars.material as THREE.PointsMaterial).opacity = k;
       this.stars.position.copy(cam.position);
-      for (let i = 0; i < this.glows.length; i++) {
-        const g = this.glows[i];
-        (g.material as THREE.SpriteMaterial).opacity = k * (0.75 + Math.sin(tt * 2 + i) * 0.15);
-      }
       for (const l of this.lights) l.intensity = k * 3;
       for (const mc of this.machines) mc.sync(dt);
     }
@@ -521,8 +496,7 @@ class Cinematic {
       put('truck', m.camp.x + 4, m.camp.z + 2, Math.atan2(m.plant.x - m.camp.x, m.plant.z - m.camp.z));
       put('dozer', m.garage.x + 6, m.garage.z + 13, 0.4);
       if (this.o.tier >= 2) put('pickup', m.garage.x - 6, m.garage.z + 13, -0.3);
-      // luzes quentes: poucos pontos de luz (qualidade) + halos
-      const tex = glowTexture();
+      // luzes quentes: poucos pontos de luz conforme a qualidade
       const spots: [number, number, number][] = [
         [m.plant.x, m.plant.z, 7.5],
         [m.garage.x, m.garage.z, 6],
@@ -530,14 +504,7 @@ class Cinematic {
         [m.camp.x, m.camp.z, 5],
         ...m.houses.map((h) => [h.x, h.z, 4.6] as [number, number, number]),
       ];
-      for (const [x, z, y] of spots) {
-        const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xffcf7a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-        g.position.set(x, w.T.heightAt(x, z) + y, z);
-        g.scale.setScalar(7);
-        this.group.add(g);
-        this.glows.push(g);
-      }
-      const nl = [0, 1, 2, 3][this.o.tier] ?? 1;
+      const nl = [1, 2, 3, 5][this.o.tier] ?? 1;
       for (let i = 0; i < nl && i < spots.length; i++) {
         const [x, z, y] = spots[i];
         const l = new THREE.PointLight(0xffc070, 0, 40, 1.2);
@@ -563,11 +530,6 @@ class Cinematic {
       mc.dispose();
     }
     this.machines = [];
-    for (const g of this.glows) {
-      g.removeFromParent();
-      g.material.dispose();
-    }
-    this.glows = [];
     for (const l of this.lights) {
       l.removeFromParent();
       l.dispose();

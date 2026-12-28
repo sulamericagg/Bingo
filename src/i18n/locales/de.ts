@@ -6749,6 +6749,7 @@ export default {
   "mundo.introC": "Das Wägelchen da drüben gehört dir!",
   "mundo.inv": "Rucksack",
   "mundo.jump": "Springen",
+  "mundo.crouch": "Ducken",
   "mundo.kit.0": "Quad-Bausatz",
   "mundo.kit.1": "Traktor-mit-Anhänger-Bausatz",
   "mundo.kit.2": "Holztransporter-Bausatz",

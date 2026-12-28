@@ -8,6 +8,8 @@
  *  Gigante (8 tentáculos com 10 ossos cada).
  * ============================================================ */
 import * as THREE from 'three';
+import type { Tier } from '../../core/quality';
+import { megalodon, octopus, tentacle } from '../../3d/creature';
 import { CHEST, MAT, box, chestGeos, clean, cone, cyl, initMats, merge, paint, place, sph } from './models';
 import { RARITY_COL, type Biome, type Faction, type Rarity, type TreeK } from './biomes';
 
@@ -673,222 +675,86 @@ export function spear3Geo(): THREE.BufferGeometry {
   return merge([cyl(0.022, 0.027, 1.2, '#8a4a2a', 0, 0.2, 0), cone(0.07, 0.3, '#5a3a8a', 0, 0.95, 0, 0, 0, 0, 4), box(0.07, 0.07, 0.07, '#ff8ad8', 0, 0.76, 0, 0, 0.7, 0)]);
 }
 
-/* ------------------------------ esqueleto (SkinnedMesh) ------------------------------ */
-interface TubeOpts {
-  len: number;
-  bones: number;
-  rings: number;
-  radial: number;
-  /** raio em t (0 raiz → 1 ponta) */
-  r: (t: number) => number;
-  /** achatamento (x, y) da seção */
-  sx?: number;
-  sy?: number;
-  /** cor por (t, ângulo) */
-  col: (t: number, a: number) => string;
-  /** eixo do tubo: 'z-' (cabeça→cauda) ou 'y' (para cima) */
-  axis: 'z-' | 'y';
-}
-export function skinnedTube(o: TubeOpts, mat: THREE.Material): { mesh: THREE.SkinnedMesh; bones: THREE.Bone[] } {
-  const pos: number[] = [];
-  const col: number[] = [];
-  const si: number[] = [];
-  const sw: number[] = [];
-  const idx: number[] = [];
-  const B = o.bones;
-  const seg = o.len / (B - 1);
-  const at = (along: number, x: number, y: number) => (o.axis === 'y' ? [x, along, y] : [x, y, -along]);
-  const skin = (along: number) => {
-    const f = Math.min(B - 1.0001, Math.max(0, along / seg));
-    const i0 = Math.floor(f);
-    const w = f - i0;
-    si.push(i0, i0 + 1, 0, 0);
-    sw.push(1 - w, w, 0, 0);
-  };
-  for (let i = 0; i <= o.rings; i++) {
-    const t = i / o.rings;
-    const along = t * o.len;
-    const r = Math.max(0.01, o.r(t));
-    for (let s = 0; s <= o.radial; s++) {
-      const a = (s / o.radial) * Math.PI * 2;
-      pos.push(...at(along, Math.cos(a) * r * (o.sx ?? 1), Math.sin(a) * r * (o.sy ?? 1)));
-      col.push(...jitCol(o.col(t, a), 0.05));
-      skin(along);
-    }
-  }
-  for (let i = 0; i < o.rings; i++)
-    for (let s = 0; s < o.radial; s++) {
-      const a = i * (o.radial + 1) + s;
-      const b = a + o.radial + 1;
-      if (o.axis === 'y') idx.push(a, a + 1, b, a + 1, b + 1, b);
-      else idx.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  // tampas
-  for (const end of [0, 1]) {
-    const c = pos.length / 3;
-    const along = end * o.len;
-    pos.push(...at(along, 0, 0));
-    col.push(...jitCol(o.col(end, 0), 0));
-    skin(along);
-    const ring = end * o.rings * (o.radial + 1);
-    for (let s = 0; s < o.radial; s++) {
-      if ((end === 0) === (o.axis === 'y')) idx.push(c, ring + s + 1, ring + s);
-      else idx.push(c, ring + s, ring + s + 1);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const bones: THREE.Bone[] = [];
-  for (let i = 0; i < B; i++) {
-    const b = new THREE.Bone();
-    if (i > 0) {
-      const p = at(seg, 0, 0);
-      b.position.set(p[0], p[1], p[2]);
-      bones[i - 1].add(b);
-    }
-    bones.push(b);
-  }
-  const mesh = new THREE.SkinnedMesh(g, mat);
-  mesh.add(bones[0]);
-  mesh.bind(new THREE.Skeleton(bones));
-  mesh.frustumCulled = false;
-  return { mesh, bones };
-}
-
 /* ------------------------------ Megalodonte ------------------------------ */
 export interface MegaModel {
   root: THREE.Group;
   bones: THREE.Bone[];
   jaw: THREE.Object3D;
   gills: THREE.Mesh[];
-  eye: THREE.Mesh;
-  mat: THREE.MeshLambertMaterial;
+  eye: THREE.Object3D;
+  mat: Lit;
 }
-export function megaModel(): MegaModel {
-  initMats();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const L = 11;
-  const prof = (t: number) => {
-    // t: 0 focinho → 1 cauda
-    if (t < 0.12) return 0.3 + Math.sin((t / 0.12) * Math.PI * 0.5) * 1.05;
-    if (t < 0.45) return 1.35 + Math.sin(((t - 0.12) / 0.33) * Math.PI * 0.5) * 0.25;
-    return 1.6 * Math.pow(1 - (t - 0.45) / 0.55, 1.25) + 0.12;
-  };
-  const { mesh, bones } = skinnedTube(
-    {
-      len: L,
-      bones: 9,
-      rings: 30,
-      radial: 14,
-      r: prof,
-      sx: 0.82,
-      sy: 0.95,
-      axis: 'z-',
-      col: (t, a) => {
-        const s = Math.sin(a);
-        if (s < -0.25) return '#eef0f4';
-        if (s < 0.05) return t > 0.1 && t < 0.3 && Math.cos(a * 7) > 0.5 ? '#5a6878' : '#7a8898';
-        return t < 0.08 ? '#5a6878' : '#4a5a6c';
-      },
-    },
-    mat,
-  );
-  const root = new THREE.Group();
-  root.add(mesh);
-  // cabeça: mandíbula (osso 1), dentes de cima, olhos
-  const head = new THREE.Group();
-  head.position.set(0, 0, -1.6);
-  bones[0].add(head);
-  const jaw = new THREE.Group();
-  const jg: THREE.BufferGeometry[] = [sph(1.0, '#e8ecf2', 0, 0, 0.55, 0.95, 0.32, 1.1, 10)];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 8 - 0.5) * 2.2;
-    jg.push(cone(0.09, 0.32, '#ffffff', Math.sin(a) * 0.82, 0.22, 0.55 + Math.cos(a) * 0.95, 0, 0, 0, 4));
-  }
-  jaw.add(new THREE.Mesh(merge(jg), mat));
-  jaw.position.set(0, -0.5, 0);
-  head.add(jaw);
-  const tg: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 8 - 0.5) * 2.2;
-    tg.push(cone(0.09, 0.34, '#ffffff', Math.sin(a) * 0.9, -0.62, 0.5 + Math.cos(a) * 1.0, Math.PI, 0, 0, 4));
-  }
-  head.add(new THREE.Mesh(merge(tg), mat));
-  const eyeG = merge([sph(0.2, '#ffffff', 0.92, 0.3, 0.55, 0.6, 1, 1), sph(0.2, '#ffffff', -0.92, 0.3, 0.55, 0.6, 1, 1), sph(0.12, '#141820', 1.02, 0.3, 0.6, 0.6, 1, 1), sph(0.12, '#141820', -1.02, 0.3, 0.6, 0.6, 1, 1), box(0.5, 0.08, 0.1, '#2a3440', 0.85, 0.58, 0.55, 0, 0.2, -0.3), box(0.5, 0.08, 0.1, '#2a3440', -0.85, 0.58, 0.55, 0, -0.2, 0.3)]);
-  const eye = new THREE.Mesh(eyeG, mat);
-  head.add(eye);
-  // guelras (ponto fraco: brilham quando expostas)
+/** material com brilho próprio (clarão de dano/ponto fraco) */
+type Lit = THREE.Material & { emissive: THREE.Color };
+export function megaModel(tier: Tier): MegaModel {
+  const c = megalodon(tier);
+  const bones = c.chain();
+  // olho e guelras: pontos fracos (as guelras acendem quando expostas)
+  const eye = new THREE.Object3D();
+  eye.position.set(0, 0.2, -1.57);
+  bones[0].add(eye);
   const gills: THREE.Mesh[] = [];
-  const gm = new THREE.MeshBasicMaterial({ color: '#ff5a8a', transparent: true, opacity: 0.0, depthWrite: false });
+  const gm = new THREE.MeshBasicMaterial({ color: '#ff5a7a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   for (const s of [1, -1]) {
-    const g = new THREE.Mesh(merge([0, 1, 2].map((i) => box(0.06, 0.8, 0.12, '#ffffff', s * 1.24, 0, -0.2 - i * 0.28, 0, 0, s * 0.1))), gm);
+    const L = [0, 1, 2, 3, 4].map((i) => clean(paint(new THREE.SphereGeometry(1, 8, 8), '#ffffff', 0)).scale(0.05, 0.42 - i * 0.02, 0.07).rotateX(-0.12).translate(s * (1.14 + Math.min(i, 3) * 0.025), -0.05, -0.47 - i * 0.262));
+    const g = new THREE.Mesh(merge(L), gm);
+    g.position.x = s * 0.001;
     bones[2].add(g);
     gills.push(g);
   }
-  // nadadeiras
-  const dorsal = new THREE.Mesh(merge([clean(paint(new THREE.ConeGeometry(0.75, 2.4, 4), '#4a5a6c', 0.05)).scale(0.25, 1, 1).rotateX(-0.45).translate(0, 2.2, 0)]), mat);
-  bones[3].add(dorsal);
-  for (const s of [1, -1]) {
-    const pec = new THREE.Mesh(merge([box(2.2, 0.1, 0.9, '#4a5a6c', s * 1.6, -0.6, 0.1, 0, s * 0.35, -s * 0.45)]), mat);
-    bones[2].add(pec);
-  }
-  const tail = new THREE.Mesh(merge([box(0.16, 3.4, 1.1, '#4a5a6c', 0, 0.9, -0.35, 0.55, 0, 0), box(0.16, 2.0, 0.9, '#4a5a6c', 0, -0.7, -0.3, -0.7, 0, 0)]), mat);
-  bones[8].add(tail);
-  return { root, bones, jaw, gills, eye, mat };
+  return { root: c.root, bones, jaw: c.rig.b('jaw'), gills, eye, mat: c.skin.mat as Lit };
 }
 
 /* ------------------------------ Polvo Gigante ------------------------------ */
 export interface KrakenModel {
   root: THREE.Group;
   head: THREE.Group;
-  eyes: THREE.Mesh;
-  tentacles: { mesh: THREE.SkinnedMesh; bones: THREE.Bone[]; base: THREE.Group; glow: THREE.Mesh }[];
-  mat: THREE.MeshLambertMaterial;
+  /** meio dos olhos (alvo) */
+  eyes: THREE.Object3D;
+  /** abre os olhos (0 bravo, meio fechado … 1 arregalado) */
+  open(k: number): void;
+  tentacles: { bones: THREE.Bone[]; base: THREE.Group; glow: THREE.Mesh }[];
+  /** clarão em todas as peças */
+  glow(r: number, g: number, b: number): void;
 }
-export function krakenModel(): KrakenModel {
-  initMats();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+export function krakenModel(tier: Tier): KrakenModel {
   const root = new THREE.Group();
   const head = new THREE.Group();
-  const hg: THREE.BufferGeometry[] = [sph(2.4, '#8a4ad8', 0, 2.6, -0.4, 1, 1.25, 1.05, 16), sph(2.0, '#a86ae8', 0, 1.0, 0.2, 1.15, 0.7, 1.05, 14)];
-  for (let i = 0; i < 9; i++) {
-    const a = i * 0.9;
-    hg.push(sph(0.28 + (i % 3) * 0.08, '#c89aff', Math.cos(a) * 1.9, 3.0 + Math.sin(i * 1.7) * 1.0, Math.sin(a) * 1.4 - 0.6, 1, 1, 0.4, 7));
-  }
-  head.add(new THREE.Mesh(merge(hg), mat));
-  const eyes = new THREE.Mesh(merge([sph(0.62, '#fffbe0', 0.95, 1.6, 1.55, 1, 1.1, 0.6, 12), sph(0.62, '#fffbe0', -0.95, 1.6, 1.55, 1, 1.1, 0.6, 12), sph(0.32, '#1a1030', 1.0, 1.55, 1.85, 1, 1.4, 0.5, 10), sph(0.32, '#1a1030', -1.0, 1.55, 1.85, 1, 1.4, 0.5, 10), sph(0.09, '#ffffff', 1.1, 1.75, 2.0), sph(0.09, '#ffffff', -0.9, 1.75, 2.0), box(1.0, 0.16, 0.2, '#4a1a8a', 0.95, 2.35, 1.6, 0, 0, -0.3), box(1.0, 0.16, 0.2, '#4a1a8a', -0.95, 2.35, 1.6, 0, 0, 0.3)]), mat);
-  head.add(eyes);
+  const o = octopus(tier);
+  head.add(o.root);
   root.add(head);
+  const eyes = new THREE.Object3D();
+  eyes.position.set(0, 1.65, 1.75);
+  head.add(eyes);
+  const mats = [o.skin.mat as Lit];
   const tentacles: KrakenModel['tentacles'] = [];
   const gm = new THREE.MeshBasicMaterial({ color: '#ffe85a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   for (let i = 0; i < 8; i++) {
-    const { mesh, bones } = skinnedTube(
-      {
-        len: 10,
-        bones: 10,
-        rings: 34,
-        radial: 9,
-        r: (t) => 0.62 * Math.pow(1 - t, 0.9) + 0.06,
-        axis: 'y',
-        col: (t, a) => (Math.cos(a) > 0.55 ? (Math.sin(t * 60) > 0.2 ? '#ffd8f0' : '#f0b0e0') : t > 0.85 ? '#b07ae8' : '#9a5ae0'),
-      },
-      mat,
-    );
+    const c = tentacle(tier);
+    const bones = c.chain();
     const base = new THREE.Group();
     const a = (i / 8) * Math.PI * 2;
     base.position.set(Math.cos(a) * 3.4, -0.6, Math.sin(a) * 3.4);
     base.rotation.y = -a + Math.PI / 2;
-    base.add(mesh);
+    base.add(c.root);
     // ventosas brilhantes (ponto fraco depois do tapa)
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), gm.clone());
     bones[5].add(glow);
     root.add(base);
-    tentacles.push({ mesh, bones, base, glow });
+    mats.push(c.skin.mat as Lit);
+    tentacles.push({ bones, base, glow });
   }
-  return { root, head, eyes, tentacles, mat };
+  const lids = [o.rig.b('lidL'), o.rig.b('lidR')];
+  return {
+    root,
+    head,
+    eyes,
+    tentacles,
+    open(k) {
+      for (const l of lids) l.rotation.x = 0.35 - k * 0.6;
+    },
+    glow(r, g, b) {
+      for (const m of mats) m.emissive.setRGB(r, g, b);
+    },
+  };
 }

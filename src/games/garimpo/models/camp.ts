@@ -7,6 +7,7 @@
 import type * as THREE from 'three';
 import { boardWall, deckBoards, doorUnit, downpipe, drum, gableRoof, type Hole, plasterWall, post, railing, rnd, type RoofOpts, sheetWall, steps, tone, toolRack, turn, type WallOpts, windowUnit, type WindowOpts, wallShape } from '../../../3d/model/build';
 import { S } from '../../../3d/model/mats';
+import type { Walk } from '../floors';
 import { type Mb, part } from '../../../3d/model/mb';
 import { bed, bench, crate, firewood, lantern, pot, table, tyre, wallLamp, workbench } from './props';
 import { K } from '../../../3d/model/parts';
@@ -198,7 +199,7 @@ function plaster(b: Mb): void {
   const wall: Wall = (q, o) => plasterWall(q, { ...o, band: 0x2f6aa5, bandH: 0.7 });
   shell(b, { wall, color: 0xf2ebdc, inside: 0xb9ab90, fy, h, front: [[-0.42, 0, 0.42, 2.05], at(-1.45, 0.8), at(1.45, 0.8)], back: [at(0.8)], left: [at(0)], right: [at(0)] });
   turn(b, 0, fy, ZF, 0, () => {
-    doorUnit(b, 0, 0, { w: 0.84, h: 2.05, color: 0x2f6aa5, frame: 0x2b5f94, ajar: 1.15 });
+    doorUnit(b, 0, 0, { w: 0.84, h: 2.05, color: 0x2f6aa5, frame: 0x2b5f94, ajar: 1.5 });
     windowUnit(b, -1.45, 0.95, { ...win, w: 0.8 });
     windowUnit(b, 1.45, 0.95, { ...win, w: 0.8 });
     wallLamp(b, 0.62, 2.0, 0.02);
@@ -212,7 +213,6 @@ function plaster(b: Mb): void {
   b.use(S.wood, 0x5d3f2a).box(4.7, 0.13, 0.12, 0, eave(2.5) - 0.05, 2.5, b.lo ? 0 : 0.012);
   roof(b, { w: 5.3, front: 2.85 - ZC, back: 2.25, y: ry, pitch: PITCH, kind: 'tile', color: 0xc0623a, wood: 0x5d3f2a, gutter: true, seed: 6 });
   downpipe(b, 2.45, ry - Math.tan(PITCH) * (2.85 - ZC) - 0.08, 2.9, 2.62, GY + 0.1);
-  steps(b, 0, fy, 2.7, 1.3, 0xa39a8c, GY);
   // chaminé
   b.use([0.95, 0, 0.1, 0.1], 0xa4583c).box(0.42, 1.0, 0.42, -1.5, ry + 0.02, ZC - 0.75, b.lo ? 0 : 0.012);
   b.use([0.95, 0, 0, 0.1], 0xcfc6b4).box(0.54, 0.08, 0.54, -1.5, ry + 0.54, ZC - 0.75, b.lo ? 0 : 0.015);
@@ -280,6 +280,34 @@ function shack(b: Mb): void {
   table(b, 1.4, fy, -1.35);
   lantern(b, 1.4, fy + 0.745, -1.35);
 }
+/** onde se pisa e onde se esbarra em cada casinha */
+const BODY: [number, number, number, number] = [-2.33, -2.03, 2.33, 1.33];
+const WALK: Walk[] = [
+  {
+    floors: [[-2.4, 1.2, 2.4, 2.7, 0.08, 0.08], [-1.55, 2.7, -0.45, 3.24, 0.08, -0.3]],
+    walls: [BODY, [-0.3, 2.54, 2.33, 2.62], [2.24, 1.3, 2.33, 2.6], [-2.33, 1.3, -2.24, 2.6], [0.1, 1.75, 1.95, 2.35], [2.5, -1.15, 2.9, -0.65], [-2.95, -1.5, -2.4, -0.9]],
+  },
+  {
+    floors: [[-2.5, -2.13, 2.5, 2.77, -0.28, -0.28, 0.25]],
+    walls: [
+      [-2.36, -2.05, 2.36, -1.95], [2.24, -2, 2.36, 1.35], [-2.36, -2, -2.24, 1.35], [-2.33, 1.22, -1.75, 1.42], [1.0, 1.22, 2.33, 1.42],
+      [-1.9, -1.95, 1.1, -1.27], [1.35, -1.0, 2.05, -0.5], [1.4, 0.2, 2.1, 0.9], [1.1, 1.55, 2.28, 2.12], [-2.4, 1.6, -1.6, 2.38], [2.24, 2.54, 2.36, 2.66], [-2.36, 2.54, -2.24, 2.66],
+    ],
+  },
+  {
+    // casa caiada: porta aberta, dá para entrar
+    floors: [[-2.43, -2.1, 2.43, 2.7, -0.12, -0.12, 0.35]],
+    walls: [
+      [-2.36, -2.06, 2.36, -1.92], [2.2, -2, 2.36, 1.35], [-2.36, -2, -2.2, 1.35], [-2.33, 1.16, -0.44, 1.34], [0.44, 1.16, 2.33, 1.34], [-0.46, 0.45, -0.38, 1.2],
+      [1.15, -1.95, 2.15, 0.02], [-1.8, -1.25, -0.8, -0.55], [-0.6, -1.95, 0.4, -1.45], [0.85, 1.4, 2.05, 1.74], [-2.27, 2.43, -2.13, 2.57], [-0.82, 2.43, -0.68, 2.57], [0.68, 2.43, 0.82, 2.57], [2.13, 2.43, 2.5, 2.65],
+    ],
+  },
+  {
+    floors: [[-2.35, 1.2, 2.35, 2.62, 0, 0], [0.35, 2.62, 1.45, 2.92, 0, -0.25]],
+    walls: [BODY, [-1.72, 1.44, -0.48, 1.78], [-2.15, 1.92, -1.55, 2.38], [-2.27, 2.43, -2.13, 2.57], [0.03, 2.43, 0.17, 2.57], [2.13, 2.43, 2.27, 2.57], [-3.05, -1.75, -2.35, -0.85], [2.45, -0.65, 2.9, -0.15]],
+  },
+];
+export const houseWalk = (color: number): Walk => WALK[((color % 4) + 4) % 4];
 const KIND = [plank, workshop, plaster, shack];
 export function buildHouse(color: number): THREE.Group {
   const k = KIND[((color % 4) + 4) % 4];
