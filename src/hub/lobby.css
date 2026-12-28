@@ -5,7 +5,7 @@
 #menu.hub.lb::-webkit-scrollbar { display: none; }
 
 /* cena de fundo: fica parada enquanto as fileiras sobem */
-#menu.lb .hub-bg { position: sticky; inset: 0 auto auto 0; height: var(--lh); margin-bottom: calc(var(--lh) * -1); }
+#menu.lb .hub-bg { position: sticky; inset: 0 auto auto 0; height: var(--mh); margin-bottom: calc(var(--mh) * -1); }
 #menu.lb .hub-blob { display: none; }
 #menu.lb .hub-bg::after { background: linear-gradient(180deg, rgba(8, 4, 24, .62) 0, rgba(8, 4, 24, 0) 26%, rgba(8, 4, 24, 0) 58%, rgba(8, 4, 24, .72) 100%), linear-gradient(90deg, rgba(8, 4, 24, .45), rgba(8, 4, 24, 0) 24%, rgba(8, 4, 24, 0) 62%, rgba(8, 4, 24, .5)); mask-image: none; -webkit-mask-image: none; }
 #menu.lb.lb-down .hub-bg::after { background-color: rgba(8, 4, 24, .6); }

@@ -128,7 +128,7 @@ function render(): void {
     el.dataset.id = m.id;
     el.setAttribute('aria-label', m.handle ? '@' + m.handle : m.name);
     el.innerHTML = `<span class="pl-bub"></span><span class="pl-fig"><canvas></canvas></span><b class="pl-tag"></b>${v && v.leader === m.id ? '<i class="pl-crown">♛</i>' : ''}${m.ready ? '<i class="pl-ok">✓</i>' : ''}`;
-    (el.querySelector('.pl-tag') as HTMLElement).textContent = m.id === myId ? t('sq.you', 'Você') : m.handle ? '@' + m.handle : m.name;
+    (el.querySelector('.pl-tag') as HTMLElement).textContent = m.id === myId ? displayName() || t('sq.you', 'Você') : m.handle ? '@' + m.handle : m.name;
     drawBloop(el.querySelector('canvas')!, m.id === myId ? save.skin : m.skin, m.id === myId ? (save.skin === 'custom' ? save.avatar : undefined) : m.avatar);
     el.style.setProperty('--d', String(Math.random() * 1.6));
     el.onclick = () => {

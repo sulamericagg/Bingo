@@ -6,6 +6,7 @@ import './lobby.css';
 import { bus } from '../core/events';
 import { t } from '../i18n';
 import { icon } from '../ui/icons';
+import { edges } from '../ui/touch/css';
 import { CAPAS, capaUrl } from './capas';
 import type { MiniGameDef } from './registry';
 
@@ -49,8 +50,6 @@ export function initLobby(a: Api): void {
   a.menu.append(more, shelves);
   a.menu.addEventListener('scroll', () => a.menu.classList.toggle('lb-down', a.menu.scrollTop > 40), { passive: true });
   bus.on('hub-select', () => paint());
-  addEventListener('resize', place);
-  bus.on('ad-space', place);
   place();
 }
 
@@ -70,8 +69,10 @@ export function place(): void {
   }
   if (!on) return;
   const cs = getComputedStyle(api.menu);
-  const h = api.menu.clientHeight - (parseFloat(cs.paddingBottom) || 0);
+  // sem anúncio embaixo, o que é de tocar fica acima da barra do Android
+  const h = api.menu.clientHeight - Math.max(parseFloat(cs.paddingBottom) || 0, edges().b);
   api.menu.style.setProperty('--lh', `${h}px`);
+  api.menu.style.setProperty('--mh', `${api.menu.clientHeight}px`);
   api.menu.style.setProperty('--k', String(Math.max(0.9, Math.min(1.7, h / 400)).toFixed(3)));
   paint();
 }

@@ -444,8 +444,12 @@ export function initHub(o: HubOptions): void {
   bus.on('profile', refreshProfile);
   bus.on('cosmetics', refreshProfile);
   bus.on('wallet', refreshNavBadges);
-  window.addEventListener('resize', () => layout(false));
-  bus.on('ad-space', () => layout(false));
+  const relay = () => {
+    place(); // primeiro decide lobby (deitado) ou carrossel (em pé)
+    layout(false);
+  };
+  window.addEventListener('resize', relay);
+  bus.on('ad-space', relay);
 
   initLobby({
     menu,

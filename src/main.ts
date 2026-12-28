@@ -2,6 +2,7 @@ import '@fontsource/fredoka/500.css';
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
 import './ui/styles.css';
+import './ui/deitado.css';
 import { installErrorBoundary, showFatal } from './services/errors';
 installErrorBoundary(); // antes de tudo: erros vão para o buffer do relatório beta
 
