@@ -3,24 +3,25 @@
  *
  *  Passo fixo de 1/60 s (`step`). A bola anda em H (ball.ts) com `ballTime` (0,74 fácil … 1 difícil):
  *  a trajetória é a mesma, só o relógio dela muda — é o "tempo de reação justo".
- *  Quem joga: 'local' (a criança), 'bot' (Ajudante/time do treinador) ou 'remote' (outro aparelho).
+ *  Quem joga: 'human' (criança, deste ou de outro aparelho) ou 'bot' (Ajudante / time adversário).
  *  Quadro de time: `d` = distância da rede (0..9), `x` = direita de quem olha para a rede.
  *
- *  Online (net.ts): o anfitrião tem `auth = true` (placar, saque, robôs). Os outros simulam a bola igual
- *  (mesma tacada = mesma curva) e o PRÓPRIO jogador; o toque é decidido no aparelho de quem tocou.
+ *  DETERMINÍSTICA: mesma semente + mesmos comandos (`ins`) por passo = mesma partida em todo aparelho.
+ *  Nada aqui usa sorteio do sistema nem relógio. É isso que o online usa (lockstep.ts); `hash()` compara e
+ *  `snapshot()/restore()` corrige um aparelho que se afastou.
  * ============================================================ */
 import { FpController } from '../../../3d/fpkit/controller';
 import { fpTuning } from '../../../3d/fpkit/tuning';
 import type { FpCollider } from '../../../3d/fpkit/collide';
 import {
-  type BallSpec, type BallState, COURT_X, COURT_Z, CROSS_BAD, CROSS_OK, drive, Flight, type FloorPhys, H, HIT_FLOOR, HIT_NET, HIT_POST, HIT_TAPE, HIT_WALL, landing, lob, NET_TOP, newBall, STD_BALL, STD_FLOOR, stepBall,
+  type BallSpec, type BallState, copyBall, COURT_X, COURT_Z, CROSS_BAD, CROSS_OK, drive, Flight, type FloorPhys, H, HIT_FLOOR, HIT_NET, HIT_POST, HIT_TAPE, HIT_WALL, landing, lob, NET_TOP, newBall, STD_BALL, STD_FLOOR, stepBall,
 } from './ball';
 
 export type Team = 0 | 1;
 export type TouchKind = 'bump' | 'set' | 'spike' | 'tip' | 'block' | 'dive' | 'serve';
 export type ServeKind = 'under' | 'over' | 'jump';
 export type Phase = 'pre' | 'serve' | 'rally' | 'point' | 'end';
-export type Ctl = 'local' | 'bot' | 'remote';
+export type Ctl = 'human' | 'bot';
 /** animação que o desenho mostra (athlete.ts) */
 export type Anim = 'none' | 'bump' | 'set' | 'spike' | 'tip' | 'block' | 'dive' | 'serveHold' | 'serveUnder' | 'serveOver' | 'toss' | 'joy' | 'sad' | 'armed';
 
@@ -39,15 +40,17 @@ export interface PIn {
   /** mira no quadro do time: x direita +, d: fundo + / curta − */
   ax: number;
   ad: number;
+  /** saque escolhido: 0 não mudou · 1 por baixo · 2 por cima · 3 viagem */
+  sk: number;
 }
-export const newIn = (): PIn => ({ mx: 0, mz: 0, jump: false, act: false, set: false, block: false, dive: false, hold: false, ax: 0, ad: 0 });
+export const newIn = (): PIn => ({ mx: 0, mz: 0, jump: false, act: false, set: false, block: false, dive: false, hold: false, ax: 0, ad: 0, sk: 0 });
 
 export interface Assist {
   /** raio de alcance multiplicado */
   reach: number;
   /** janela (s) entre apertar e a bola chegar */
   win: number;
-  /** ímã: o jogador escorrega... não: DÁ PASSOS sozinho até a bola se estiver a menos disto (m) */
+  /** dá passinhos sozinho até a bola quando ela cai a menos disto (m) */
   magnet: number;
   /** toca sozinho (fraco) se a bola chega e a criança não apertou */
   auto: boolean;
@@ -107,11 +110,11 @@ export class Pl {
   readonly stats: PStats = { atk: 0, ace: 0, blk: 0, dig: 0, perf: 0, pts: 0, tch: 0 };
   /** passo para o robô (bot.ts) */
   mem = { react: 0, tx: 0, tz: 0, jumpAt: -1, next: 0, miss: 0, read: -1, free: 0, ox: 0, oz: 0 };
-  /** alvo de rede */
-  nx = 0;
-  ny = 0;
-  nz = 0;
-  nyaw = 0;
+  /** posição no passo anterior (o desenho interpola entre passos: 90/120 Hz lisos) */
+  px = 0;
+  py = 0;
+  pz = 0;
+  pyaw = 0;
   ax = 0;
   ad = 0;
   constructor(
@@ -163,7 +166,7 @@ export class Pl {
 }
 
 export type Ev =
-  | { k: 'touch'; p: number; kind: TouchKind; q: number; pow: number; seq: number; mine: boolean }
+  | { k: 'touch'; p: number; kind: TouchKind; q: number; pow: number; seq: number }
   | { k: 'floor'; x: number; z: number; v: number; first: boolean }
   | { k: 'net'; tape: boolean; v: number; x: number; y: number }
   | { k: 'wall' }
@@ -186,8 +189,6 @@ export interface MatchOpts {
   diff: 0 | 1 | 2;
   ball?: BallSpec;
   floor?: FloorPhys;
-  /** manda no placar/saque/robôs */
-  auth?: boolean;
   seed?: number;
   first?: Team;
   /** treino: sem placar, quem chama põe a bola em jogo */
@@ -249,7 +250,6 @@ export class Match {
   /** estatística para testes */
   stat = { rallies: 0, touches: 0, serves: 0, servesIn: 0, longest: 0, nan: 0, time: 0 };
   readonly ins: PIn[] = [];
-  auth: boolean;
   readonly drill: boolean;
   /** quem decide os robôs (bot.ts instala) */
   botThink: ((m: Match, p: Pl, inp: PIn) => void) | null = null;
@@ -269,7 +269,6 @@ export class Match {
     this.spec = o.ball ?? STD_BALL;
     this.floor = o.floor ?? STD_FLOOR;
     this.diff = DIFFS[o.diff];
-    this.auth = o.auth !== false;
     this.drill = !!o.drill;
     this.seed = (o.seed ?? 12345) | 0 || 1;
     this.srvTeam = o.first ?? 0;
@@ -364,6 +363,7 @@ export class Match {
       if (p.anim === 'joy' || p.anim === 'sad') p.anim = 'none';
     }
     this.flight.n = 0;
+    this.iBump = this.iSet = this.iAtk = -1;
   }
 
   /* ------------------------------ laço ------------------------------ */
@@ -374,8 +374,26 @@ export class Match {
       this.tick();
     }
   }
+  /** fração do próximo passo já passada (0..1) — o desenho interpola com ela */
+  get alpha(): number {
+    return this.acc / DT;
+  }
+  /** bola no passo anterior */
+  readonly prev = { x: 0, y: 0, z: 0 };
+  /** nº do passo (relógio da simulação) */
+  frame = 0;
   tick(): void {
+    this.frame++;
     this.time += DT;
+    this.prev.x = this.ball.x;
+    this.prev.y = this.ball.y;
+    this.prev.z = this.ball.z;
+    for (const p of this.pl) {
+      p.px = p.b.x;
+      p.py = p.b.y;
+      p.pz = p.b.z;
+      p.pyaw = p.yaw;
+    }
     this.pt += DT;
     this.stat.time += DT;
     for (const p of this.pl) this.player(p, this.ins[p.i]);
@@ -385,12 +403,12 @@ export class Match {
         const A = this.pl[a];
         const B = this.pl[b];
         if (A.team !== B.team || A.air || B.air) continue;
-        if (A.def.ctl !== 'remote') A.b.pushAway(B.x, B.z);
-        if (B.def.ctl !== 'remote') B.b.pushAway(A.x, A.z);
+        A.b.pushAway(B.x, B.z);
+        B.b.pushAway(A.x, A.z);
       }
     if (this.phase === 'pre') {
       this.holdBall();
-      if (this.auth && this.pt > (this.rally === 0 ? 1.6 : 1.5)) {
+      if (this.pt > (this.rally === 0 ? 1.6 : 1.5)) {
         this.setPhase('serve');
         this.events.push({ k: 'whistle', why: 'serve' });
         this.serveWait = 0;
@@ -399,7 +417,7 @@ export class Match {
     else if (this.phase === 'rally') this.ballTick(true);
     else if (this.phase === 'point') {
       this.ballTick(false);
-      if (this.auth && this.pt > 2.4) this.afterPoint();
+      if (this.pt > 2.4) this.afterPoint();
     } else if (this.phase === 'end') this.ballTick(false);
   }
   private ballAcc = 0;
@@ -433,16 +451,19 @@ export class Match {
           if (live && !this.dead) {
             this.dead = true;
             this.onFloor?.(b.x, b.z);
-            if (this.auth && !this.drill) this.judge(b.x, b.z);
+            if (!this.drill) this.judge(b.x, b.z);
           }
         }
       }
-      if (live && !this.dead) for (const p of this.pl) if (p.def.ctl !== 'remote' && this.contact(p)) break;
+      if (live && !this.dead) for (const p of this.pl) if (this.contact(p)) break;
       if (this.phase === 'rally' && !live) return;
     }
   }
+  /** de onde o voo previsto saiu (vai na foto do estado) */
+  private origin = newBall();
   /** recalcula o voo previsto */
   replan(): void {
+    copyBall(this.ball, this.origin);
     this.flight.run(this.ball, this.spec, this.floor);
     this.ft = 0;
     this.iBump = this.flight.descend(H_BUMP);
@@ -466,23 +487,6 @@ export class Match {
   private player(p: Pl, inp: PIn): void {
     p.at += DT;
     const c = p.b;
-    if (p.def.ctl === 'remote') {
-      // aproxima da posição recebida (o desenho e o robô usam p.x/p.z)
-      const k = Math.min(1, DT * 14);
-      const ox = c.x;
-      const oz = c.z;
-      c.x += (p.nx - c.x) * k;
-      c.z += (p.nz - c.z) * k;
-      c.y += (p.ny - c.y) * Math.min(1, DT * 20);
-      c.vx = (c.x - ox) / DT;
-      c.vz = (c.z - oz) / DT;
-      c.grounded = c.y < 0.04;
-      const dy = Math.atan2(Math.sin(p.nyaw - p.yaw), Math.cos(p.nyaw - p.yaw));
-      p.yaw += dy * Math.min(1, DT * 16);
-      if (p.anim === 'dive' && p.at > 1.05) this.setAnim(p, 'none');
-      this.animEnd(p);
-      return;
-    }
     if (p.def.ctl === 'bot') {
       inp.mx = inp.mz = 0;
       inp.jump = inp.act = inp.set = inp.block = inp.dive = inp.hold = false;
@@ -527,7 +531,7 @@ export class Match {
         mx *= 0.6;
         if (inp.hold) mx = 0;
       }
-    } else if (this.phase === 'pre' && p.def.ctl === 'local' && !mx && !mz) {
+    } else if (this.phase === 'pre' && p.def.ctl === 'human' && !mx && !mz) {
       // entre pontos volta para a posição se a criança não estiver andando
       const dx = p.mem.tx - p.x;
       const dz = p.mem.tz - p.z;
@@ -537,7 +541,7 @@ export class Match {
         mz = (dz / d) * Math.min(1, d);
       }
     }
-    if (p.def.ctl === 'local' && !serving) [mx, mz] = this.assist(p, mx, mz);
+    if (p.def.ctl === 'human' && !serving) [mx, mz] = this.assist(p, mx, mz);
     // o FpController anda em (direita, frente) de um yaw; aqui yaw 0 = −z é a frente
     c.steer(DT, mx, -mz, 0);
     if (inp.jump && !serving && c.grounded) {
@@ -585,7 +589,7 @@ export class Match {
       if (p.air) {
         p.arm = 'spike';
         p.armLeft = 0.7;
-      } else if (this.diff.assist.autoJump && p.def.ctl === 'local' && this.attackSpot(p)) {
+      } else if (this.diff.assist.autoJump && p.def.ctl === 'human' && this.attackSpot(p)) {
         // cortada armada do chão: o Bloop corre e pula na hora certa
         p.arm = 'spike';
         p.armLeft = 2;
@@ -624,7 +628,7 @@ export class Match {
   }
   dive(p: Pl, mx: number, mz: number): void {
     let l = Math.hypot(mx, mz);
-    if (l < 0.2 || (p.def.ctl === 'local' && this.o.diff < 2)) {
+    if (l < 0.2 || (p.def.ctl === 'human' && this.o.diff < 2)) {
       // mira no ponto onde a bola fica baixa
       const i = this.flight.descend(0.45);
       const t = i >= 0 ? i : this.flight.n - 1;
@@ -732,7 +736,7 @@ export class Match {
     const d = Math.hypot(dx, dz);
     if (d > 2.2) return false;
     const h = b.y - p.y;
-    const human = p.def.ctl === 'local';
+    const human = p.def.ctl === 'human';
     const a = this.diff.assist;
     const reach = human ? a.reach : 1.05;
     // ---- bloqueio ----
@@ -820,7 +824,7 @@ export class Match {
     const T = this.teams[p.team];
     const before = this.lastTeam === p.team ? this.touches : 0;
     const s = p.side;
-    const human = p.def.ctl === 'local';
+    const human = p.def.ctl === 'human';
     const errK = human ? this.diff.assist.err * (1 - q) : 0.45 + 2.6 * (1 - q);
     const inV = Math.hypot(b.vx, b.vy, b.vz);
     const ex = this.gauss() * errK * (kind === 'spike' ? 0.8 : 1);
@@ -922,7 +926,7 @@ export class Match {
       if (kind === 'spike' || kind === 'tip') p.at = 0.31;
     }
     this.replan();
-    this.events.push({ k: 'touch', p: p.i, kind, q, pow, seq: this.seq, mine: human });
+    this.events.push({ k: 'touch', p: p.i, kind, q, pow, seq: this.seq });
     for (const x of this.pl) x.mem.react = 0;
     this.owner[0] = this.owner[1] = -1;
   }
@@ -947,10 +951,7 @@ export class Match {
     const p = this.pl[this.held >= 0 ? this.held : this.server().i];
     const S = this.srv;
     const inp = this.ins[p.i];
-    if (p.def.ctl === 'remote') {
-      if (S.stage === 'aim') this.holdBall();
-      return;
-    }
+    if (inp.sk) this.setServe(inp.sk === 1 ? 'under' : inp.sk === 2 ? 'over' : 'jump');
     S.t += DT;
     this.serveWait += DT;
     if (S.stage === 'aim') {
@@ -1031,12 +1032,12 @@ export class Match {
     const S = this.srv;
     const b = this.ball;
     const s = p.side;
-    const safe = p.def.ctl === 'local' && this.diff.assist.safeServe;
+    const safe = p.def.ctl === 'human' && this.diff.assist.safeServe;
     let P = S.pow;
     if (safe) P = clamp(P, 0.34, 0.8);
     this.held = -1;
     this.tossLive = false;
-    const human = p.def.ctl === 'local';
+    const human = p.def.ctl === 'human';
     const acc = human ? 0.35 : lerp(1.3, 0.3, p.def.lvl);
     let d = 1.2 + P * 9.1 + this.gauss() * acc * 0.8;
     const x = clamp(p.ax * 3.6 + this.gauss() * acc, -5.2, 5.2);
@@ -1088,7 +1089,7 @@ export class Match {
     this.stat.serves++;
     this.setPhase('rally');
     this.replan();
-    this.events.push({ k: 'touch', p: p.i, kind: 'serve', q, pow, seq: this.seq, mine: p.def.ctl === 'local' });
+    this.events.push({ k: 'touch', p: p.i, kind: 'serve', q, pow, seq: this.seq });
     for (const x of this.pl) x.mem.react = 0;
     this.owner[0] = this.owner[1] = -1;
   }
@@ -1182,6 +1183,67 @@ export class Match {
     this.replan();
     for (const x of this.pl) x.mem.react = 0;
   }
+  /** resumo do estado (compara aparelhos no online e testa determinismo) */
+  hash(): number {
+    let h = 2166136261;
+    const f = (v: number) => (h = Math.imul(h ^ Math.round(v * 1000), 16777619));
+    const b = this.ball;
+    f(b.x), f(b.y), f(b.z), f(b.vx), f(b.vy), f(b.vz);
+    for (const p of this.pl) f(p.x), f(p.y), f(p.z);
+    f(this.score[0]), f(this.score[1]), f(this.sets[0]), f(this.sets[1]), f(this.touches), f(this.seq);
+    return h >>> 0;
+  }
+  /** estado completo em JSON (entrar no meio, corrigir quem se afastou, voltar depois de cair) */
+  snapshot(): MatchSnap {
+    const cp = <T>(o: T): T => ({ ...o });
+    return {
+      v: 1,
+      b: cp(this.ball),
+      fo: cp(this.origin),
+      ft: this.flight.n ? this.ft : -1,
+      p: this.pl.map((p) => ({
+        c: [p.b.x, p.b.y, p.b.z, p.b.vx, p.b.vy, p.b.vz, p.b.grounded ? 1 : 0],
+        s: [p.yaw, p.at, p.armT, p.armLeft, p.charge, p.diveT, p.dvx, p.dvz, p.ax, p.ad],
+        a: p.anim,
+        r: p.arm,
+        m: cp(p.mem),
+        t: cp(p.stats),
+      })),
+      g: SNAP_KEYS.map((k) => (this as unknown as Record<string, number | boolean | string>)[k]),
+      o: [...this.score, ...this.sets, ...this.rot, ...this.owner],
+      srv: cp(this.srv),
+      lp: this.lastPoint && cp(this.lastPoint),
+    };
+  }
+  restore(s: MatchSnap): void {
+    Object.assign(this.ball, s.b);
+    s.p.forEach((q, i) => {
+      const p = this.pl[i];
+      if (!p) return;
+      [p.b.x, p.b.y, p.b.z, p.b.vx, p.b.vy, p.b.vz] = q.c;
+      p.b.grounded = !!q.c[6];
+      [p.yaw, p.at, p.armT, p.armLeft, p.charge, p.diveT, p.dvx, p.dvz, p.ax, p.ad] = q.s;
+      p.anim = q.a;
+      p.arm = q.r;
+      Object.assign(p.mem, q.m);
+      Object.assign(p.stats, q.t);
+    });
+    SNAP_KEYS.forEach((k, i) => ((this as unknown as Record<string, unknown>)[k] = s.g[i]));
+    [this.score[0], this.score[1], this.sets[0], this.sets[1], this.rot[0], this.rot[1], this.owner[0], this.owner[1]] = s.o;
+    Object.assign(this.srv, s.srv);
+    this.lastPoint = s.lp;
+    // o voo previsto é refeito da mesma origem: mesma conta em todos
+    if (s.ft >= 0) {
+      const now = copyBall(this.ball, newBall());
+      copyBall(s.fo, this.ball);
+      this.replan();
+      copyBall(now, this.ball);
+      this.ft = s.ft;
+    } else {
+      this.flight.n = 0;
+      this.iBump = this.iSet = this.iAtk = -1;
+    }
+  }
   drain(): Ev[] {
     if (!this.events.length) return NONE;
     const e = this.events;
@@ -1189,6 +1251,19 @@ export class Match {
     return e;
   }
 }
+export interface MatchSnap {
+  v: 1;
+  b: BallState;
+  /** origem do voo previsto e tempo já voado (−1 = sem voo) */
+  fo: BallState;
+  ft: number;
+  p: { c: number[]; s: number[]; a: Anim; r: Pl['arm']; m: Pl['mem']; t: PStats }[];
+  g: (number | boolean | string)[];
+  o: number[];
+  srv: Match['srv'];
+  lp: Match['lastPoint'];
+}
+const SNAP_KEYS = ['frame', 'time', 'phase', 'pt', 'srvTeam', 'touches', 'lastTeam', 'lastP', 'lastKind', 'lastPow', 'seq', 'winner', 'rally', 'bad', 'dead', 'seed', 'held', 'serveWait', 'ballAcc', 'tossLive'];
 const NONE: Ev[] = [];
 const _spot = { x: 0, z: 0, t: 0 };
 export const ANIM_LEN: Record<Anim, number> = { none: 0, armed: 0, bump: 0.42, set: 0.42, spike: 0.75, tip: 0.6, block: 0.7, dive: 0, serveHold: 0, serveUnder: 0.8, serveOver: 0.8, toss: 0, joy: 0, sad: 0 };

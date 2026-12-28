@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const out = join(mkdtempSync(join(tmpdir(), 'volei-')), 'sim.mjs');
-await build({ stdin: { contents: `export * from './src/games/volei/sim/match'; export * from './src/games/volei/sim/ball'; export { botThink } from './src/games/volei/sim/bot';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' });
+await build({ stdin: { contents: `export * from './src/games/volei/sim/match'; export * from './src/games/volei/sim/ball'; export { botThink } from './src/games/volei/sim/bot'; export { Lockstep } from './src/games/volei/lockstep';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error' });
 const S = await import(pathToFileURL(out).href);
 const N = Number(process.argv[2] ?? 6);
 
@@ -65,7 +65,7 @@ for (const [diff, delay, press, oppL] of [[0, 0.7, 0, 0.12], [0, 0.45, 0.7, 0.12
     let w = 0, my = 0, their = 0, tch = 0, atk = 0, perf = 0, ral = 0, tm = 0; const pw = {};
     for (let g = 0; g < N; g++) {
       const players = [];
-      for (let t = 0; t < 2; t++) for (let i = 0; i < size; i++) players.push({ id: `${t}-${i}`, team: t, name: 'x', num: i + 1, ctl: t === 0 && i === 0 ? 'local' : 'bot', lvl: oppL });
+      for (let t = 0; t < 2; t++) for (let i = 0; i < size; i++) players.push({ id: `${t}-${i}`, team: t, name: 'x', num: i + 1, ctl: t === 0 && i === 0 ? 'human' : 'bot', lvl: oppL });
       const m = new S.Match({ players, to: 11, sets: 1, diff, seed: 31 + g * 13 });
       m.botThink = S.botThink;
       const me = m.pl[0], inp = m.ins[0];
@@ -96,3 +96,54 @@ for (const [diff, delay, press, oppL] of [[0, 0.7, 0, 0.12], [0, 0.45, 0.7, 0.12
     console.log(`criança dif=${diff} ${size}x${size} aperta ${press} reage ${delay}s vs n=${oppL}: vence ${w}/${N}, pontos ${(my / N).toFixed(1)}×${(their / N).toFixed(1)}, toques/rali ${(tch / ral).toFixed(1)}, cortadas ${atk}, perfeitos ${perf}, ${(tm / N / 60).toFixed(1)}min\n     ${JSON.stringify(pw)}`);
   }
 process.exitCode = bad ? 1 : 0;
+
+/* ---------- determinismo e ligação do online (lockstep) ---------- */
+{
+  const L = S;
+  const mk = (seed) => {
+    const players = [];
+    for (let t = 0; t < 2; t++) for (let i = 0; i < 2; i++) players.push({ id: `${t}-${i}`, team: t, name: 'x', num: i + 1, ctl: i === 0 ? 'human' : 'bot', lvl: 0.5 });
+    const m = new L.Match({ players, to: 7, sets: 1, diff: 1, seed });
+    m.botThink = L.botThink;
+    return m;
+  };
+  // dois aparelhos com atraso variável; no meio, um deles é adulterado e precisa se corrigir
+  const q = [];
+  let now = 0;
+  let bytes = 0;
+  let maxMsg = 0;
+  const A = mk(5), B = mk(5);
+  let r = 7;
+  const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const last = [0, 0];
+  const send = (to) => (m) => { const s = JSON.stringify(m); bytes += s.length; maxMsg = Math.max(maxMsg, s.length); const at = Math.max(last[to], now + 0.04 + rnd() * 0.06); last[to] = at; q.push({ at, to, m: JSON.parse(s) }); };
+  const la = new L.Lockstep({ match: A, me: 0, host: true, send: send(1) });
+  const lb = new L.Lockstep({ match: B, me: 2, host: false, send: send(0) });
+  const kid = (m, p) => { const i = L.newIn(); const me = m.pl[p]; const F = m.flight; if (m.phase === 'serve' && m.held === p) i.hold = m.srv.stage === 'aim' && !(m.srv.hold && m.srv.pow > 0.6); if (m.phase === 'rally' && F.n) { i.mx = Math.max(-1, Math.min(1, F.lx - me.x)); i.mz = F.lz * me.side > 0 ? Math.max(-1, Math.min(1, F.lz - me.z)) : 0; i.act = rnd() < 0.05; } return i; };
+  const hs = [new Map(), new Map()];
+  let cheat = false, stall = 0, steps = 0;
+  while (now < 240 && A.phase !== 'end') {
+    now += 1 / 60; steps++;
+    for (let i = q.length - 1; i >= 0; i--) if (q[i].at <= now) { /* em ordem */ }
+    q.sort((a, b) => a.at - b.at);
+    while (q.length && q[0].at <= now) { const x = q.shift(); (x.to ? lb : la).receive(x.m); }
+    const na = la.advance(1 / 60, kid(A, 0)), nb = lb.advance(1 / 60, kid(B, 2));
+    if (!na || !nb) stall++;
+    A.drain(); B.drain();
+    hs[0].set(A.frame, A.hash()); hs[1].set(B.frame, B.hash());
+    if (!cheat && now > 40) { cheat = true; B.ball.x += 0.5; B.pl[2].b.x += 0.3; }
+  }
+  let eq = 0, ne = 0;
+  for (const [f, h] of hs[0]) if (hs[1].has(f)) hs[1].get(f) === h ? eq++ : ne++;
+  console.log(`online simulado: ${now.toFixed(0)}s, passos iguais ${eq}, diferentes ${ne} (adulterado de propósito 1×), correções ${lb.repairs}, quadros parados ${((stall / steps) * 100).toFixed(1)}%, ${(bytes / now / 1024).toFixed(1)} KB/s, maior msg ${maxMsg} B, atraso ${la.delay}/${lb.delay} passos, placar ${A.score} × ${B.score}`);
+  if (lb.repairs !== 1 || ne > 200 || eq < 1000) process.exitCode = 1;
+  // foto no meio do jogo continua igual; saída de jogador vira Ajudante
+  const C = mk(9), D = mk(9);
+  for (let i = 0; i < 3000; i++) { for (const p of [0, 2]) Object.assign(C.ins[p], kid(C, p)); C.tick(); }
+  D.restore(JSON.parse(JSON.stringify(C.snapshot())));
+  D.ins.forEach((x, i) => Object.assign(x, C.ins[i]));
+  let same = 0;
+  for (let i = 0; i < 1200; i++) { C.ins[0].act = D.ins[0].act = i % 40 === 0; C.tick(); D.tick(); if (C.hash() === D.hash()) same++; }
+  console.log(`foto do estado: ${same}/1200 passos iguais depois de restaurar`);
+  if (same !== 1200) process.exitCode = 1;
+}
