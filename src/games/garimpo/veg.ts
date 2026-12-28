@@ -65,6 +65,7 @@ export class Vegetation {
       else if (t.kind === 4) this.blobs.push(t.x, y, t.z, 0.9 * t.s);
     });
     this.blobs.end();
+    this.wood.ready(); // cartazes prontos antes do primeiro quadro
     // grama de lâminas onde o chão é grama e não foi cavado
     const src: GrassSource = {
       height: (x, z) => T.heightAt(x, z),
@@ -156,6 +157,7 @@ export class Vegetation {
   }
 
   setTier(t: Tier): void {
+    this.wood.setTier(t);
     this.keep = [0.45, 0.7, 1, 1][t];
     this.ref.forEach((_r, n) => this.setVis(n, !this.hidden.has(n)));
     const nq = natureQ(t);

@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { ImpostorAtlas, LodField, type LodLevel } from '../vis';
 import { hash3 } from './noise';
-import { setNatureTier } from './tier';
+import { setNatureTier, takeNatureRenderer } from './tier';
 import { natureTree, trunkCollider, type TreeSpec } from './trees';
 import { natureMat, type WindOpts } from './wind';
 
@@ -27,6 +27,8 @@ const PX: Record<Tier, [number, number, number]> = {
 };
 /** teto de triângulos das árvores por quadro (o resto do orçamento é do jogo) */
 const MAXT: Record<Tier, number> = { 0: 45000, 1: 70000, 2: 130000, 3: 200000 };
+/** foto de cartaz com o jogo andando: triângulos e desenhos por quadro (na montagem do mundo sai tudo de uma vez) */
+const SHOT: Record<Tier, [number, number]> = { 0: [20000, 12], 1: [25000, 16], 2: [40000, 24], 3: [60000, 32] };
 const IMPQ: Record<Tier, { n: number; px: number }> = { 0: { n: 6, px: 48 }, 1: { n: 6, px: 64 }, 2: { n: 8, px: 72 }, 3: { n: 8, px: 96 } };
 
 export interface ForestO {
@@ -66,6 +68,8 @@ export class Forest {
   readonly low: THREE.MeshLambertMaterial;
   private sp: { spec: TreeSpec; ids: number[] }[] = [];
   private geos: THREE.BufferGeometry[] = [];
+  /** por modelo do campo: qual detalhe (0..2) é cada nível (miudeza não entra) */
+  private det = new Map<number, number[]>();
   /** colisão dos troncos (x, z, raio, altura) — igual em todo nível e para todos os jogadores */
   readonly trunks: { id: number; x: number; y: number; z: number; r: number; h: number }[] = [];
 
@@ -73,9 +77,11 @@ export class Forest {
     parent: THREE.Object3D,
     /** null = descobre no primeiro desenho (com auto()) */
     private r: THREE.WebGLRenderer | null,
-    readonly tier: Tier,
-    o: ForestO = {},
+    public tier: Tier,
+    private o: ForestO = {},
   ) {
+    const last = takeNatureRenderer();
+    this.r = r ?? last;
     setNatureTier(tier);
     this.mat = natureMat({ amp: 0.0012, y0: 1.5, rustle: 0.03, wrap: 0.35, ...o.wind });
     this.low = natureMat({ amp: 0.02, y0: 0.15, rustle: 0.012, wrap: 0.4, tintGray: true });
@@ -86,10 +92,27 @@ export class Forest {
   /** o campo se atualiza sozinho a cada desenho da cena (não chamar update) */
   auto(sc: THREE.Scene): this {
     this.field.attach(sc, (r) => {
+      // outro desenhista (cena refeita): as fotos eram do antigo
+      if (this.r && this.r !== r) this.atlas.redo();
       this.r = r;
-      if (this.atlas.pending) this.atlas.shoot(r, 2);
+      this.slice(r);
     });
     return this;
+  }
+
+  private slice(r: THREE.WebGLRenderer): void {
+    if (!this.atlas.pending) return;
+    this.atlas.shoot(r, 1, ...SHOT[this.tier]);
+    this.field.invalidate();
+  }
+
+  /** o jogador (ou o governador) mudou a qualidade: limites, teto e sombra acompanham sem refazer a mata */
+  setTier(t: Tier): void {
+    if (t === this.tier) return;
+    this.tier = t;
+    for (const [i, ds] of this.det) this.field.model(i).levels.forEach((l, k) => (l.px = PX[t][ds[k]]));
+    this.field.maxTris = this.o.maxTris ?? MAXT[t];
+    this.field.setShadow(t >= 3 ? (this.o.shadowDist ?? 45) : 0, t >= 3);
   }
 
   /** espécie com `variants` formas diferentes; devolve o número dela */
@@ -99,9 +122,11 @@ export class Forest {
       const sp: TreeSpec = { ...spec, seed: (spec.seed ?? 1) * 17 + v * 5 + 1, h: spec.h * (1 - (v % 3) * 0.09) };
       const geo = [0, 1, 2].map((d) => (d === 0 && this.tier < 2 ? null : natureTree({ ...sp, detail: d as 0 | 1 | 2 })));
       const levels: LodLevel[] = [];
+      const ds: number[] = [];
       geo.forEach((g, d) => {
         if (!g) return;
         this.geos.push(g);
+        ds.push(d);
         levels.push({ parts: [{ geo: g, mat: this.mat }], px: PX[this.tier][d] });
       });
       const ref = geo[1]!;
@@ -111,9 +136,12 @@ export class Forest {
       const pos = ref.attributes.position as THREE.BufferAttribute;
       let r = 0;
       for (let i = 0; i < pos.count; i++) if (pos.getY(i) > -0.15) r = Math.max(r, Math.hypot(pos.getX(i), pos.getY(i) - c.y, pos.getZ(i)));
-      const best = levels[0].parts[0].geo;
+      // foto de poucos px: a malha média basta (a completa custava ~1 milhão de triângulos por espécie)
+      const best = ref;
       const slot = this.atlas.add(c, r, () => new THREE.Mesh(best, this.mat));
-      ids.push(this.field.addModel({ levels, c, r, slot, shadow: levels.length - 1 }));
+      const mid = this.field.addModel({ levels, c, r, slot, shadow: levels.length - 1 });
+      this.det.set(mid, ds);
+      ids.push(mid);
     }
     this.sp.push({ spec, ids });
     return this.sp.length - 1;
@@ -173,7 +201,7 @@ export class Forest {
     return this.field.add(prop, _m, tint);
   }
 
-  /** tira as fotos dos cartazes que faltam (carregamento) */
+  /** tira todas as fotos que faltam. Chamar na montagem do mundo, depois das espécies e antes do primeiro quadro */
   ready(): void {
     if (this.r) this.atlas.shoot(this.r);
   }
@@ -191,7 +219,7 @@ export class Forest {
   /** por quadro, com a câmera já no lugar */
   update(cam: THREE.PerspectiveCamera, dt: number): void {
     if (!this.r) return;
-    if (this.atlas.pending) this.atlas.shoot(this.r, 1);
+    this.slice(this.r);
     this.field.update(cam, this.r.domElement.height, dt);
   }
   dispose(): void {

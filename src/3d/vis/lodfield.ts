@@ -176,6 +176,8 @@ export class LodField {
   private cur = new Uint8Array(0);
   private prev = new Uint8Array(0);
   private t = new Float32Array(0);
+  /** 1 = esperando a foto do cartaz */
+  private wait = new Uint8Array(0);
   private blk: (string | null)[] = [];
   private last = new Float64Array(32);
   private fading = 0;
@@ -242,6 +244,7 @@ export class LodField {
     this.cur = g(this.cur, 1);
     this.prev = g(this.prev, 1);
     this.t = g(this.t, 1);
+    this.wait = g(this.wait, 1);
     this.cap = n;
   }
 
@@ -252,6 +255,7 @@ export class LodField {
     this.kind[id] = model;
     this.on[id] = 1;
     this.cur[id] = this.prev[id] = NONE;
+    this.wait[id] = 0;
     this.t[id] = 1;
     this.setColor(id, color?.r ?? 1, color?.g ?? 1, color?.b ?? 1);
     this.blk[id] = null;
@@ -308,6 +312,20 @@ export class LodField {
   levelOf(id: number): number {
     return this.cur[id];
   }
+  /** liga, muda ou desliga (0) a sombra das malhas com o jogo andando */
+  setShadow(dist: number, receive: boolean): void {
+    this.o.shadowDist = dist;
+    for (const M of this.models) {
+      const sl = M.m.shadow ?? M.m.levels.length - 1;
+      if (dist > 0 && !M.sh && sl >= 0) M.sh = new Batch(M.m.levels[sl].parts, this.group, false, true);
+      if (!dist && M.sh) {
+        M.sh.dispose();
+        M.sh = null;
+      }
+      for (const b of M.b) for (const im of b.meshes) im.receiveShadow = receive;
+    }
+    this.dirty = true;
+  }
   invalidate(): void {
     this.dirty = true;
   }
@@ -354,10 +372,37 @@ export class LodField {
     const cy = w[13];
     const cz = w[14];
     const ortho = (cam as THREE.OrthographicCamera).isOrthographicCamera;
-    const f = p[5] * bufferH * this.bias * this.gov;
+    const step = this.fadeT > 0 ? dt / this.fadeT : 1;
+    const st = this.stats;
+    this.select(cx, cy, cz, p[5] * bufferH * this.bias, ortho, step, jump);
+    // entrou no jogo, teleportou ou girou para uma mata inteira: acerta o nível AGORA, antes de desenhar
+    for (let k = 0; this.maxTris > 0 && k < 7 && st.tris > this.maxTris * (jump ? 1 : 1.35) && this.gov > 0.12; k++) {
+      this.gov = Math.max(0.12, this.gov * Math.max(0.6, Math.sqrt(this.maxTris / st.tris) * 0.97));
+      this.select(cx, cy, cz, p[5] * bufferH * this.bias, ortho, 0, true);
+    }
+    for (const m of this.models) {
+      for (const b of m.b) b.end();
+      m.sh?.end();
+    }
+    this.imp?.end();
+    // governador: folga larga entre descer e subir, passo pequeno (não fica piscando)
+    if (this.maxTris > 0) {
+      if (st.tris > this.maxTris && this.gov > 0.12) {
+        this.gov = Math.max(0.12, this.gov * Math.max(0.8, Math.sqrt(this.maxTris / st.tris)));
+        this.dirty = true;
+      } else if (st.tris < this.maxTris * 0.6 && this.gov < 1 && !this.fading) {
+        this.gov = Math.min(1, this.gov * 1.02);
+        this.dirty = true;
+      }
+    }
+    st.ms = performance.now() - t0;
+  }
+
+  /** escolhe o nível de cada objeto e enche os lotes (não envia nada para a placa) */
+  private select(cx: number, cy: number, cz: number, f0: number, ortho: boolean, step: number, jump: boolean): void {
+    const f = f0 * this.gov;
     const minPx = this.o.minPx ?? 1.5;
     const sd = this.o.shadowDist ?? 0;
-    const step = this.fadeT > 0 ? dt / this.fadeT : 1;
     this.fading = 0;
     for (const m of this.models) {
       for (const b of m.b) b.n = 0;
@@ -397,7 +442,8 @@ export class LodField {
         const cur = this.cur[id];
         const nl = m.levels.length;
         const imp = this.imp && m.slot?.ready;
-        let want = imp ? IMP : nl - 1;
+        // cartaz ainda na fila: longe, espera (e entra pontilhada); malha só para quem está perto. Nunca a mata cheia em malha
+        let want = imp ? IMP : m.slot && this.imp ? NONE : nl - 1;
         for (let l = 0; l < nl; l++) {
           const th = m.levels[l].px;
           if (px >= (cur <= l ? th * 0.86 : th)) {
@@ -406,7 +452,7 @@ export class LodField {
           }
         }
         if (want !== cur) {
-          if (cur === NONE || !was || jump || this.fadeT <= 0) {
+          if ((cur === NONE && !this.wait[id]) || !was || jump || this.fadeT <= 0) {
             this.cur[id] = this.prev[id] = want;
             this.t[id] = 1;
           } else if (this.t[id] >= 1) {
@@ -415,13 +461,14 @@ export class LodField {
             this.t[id] = 0;
           }
         }
+        this.wait[id] = want === NONE ? 1 : 0;
         if (this.t[id] < 1) {
           this.t[id] = Math.min(1, this.t[id] + step);
           if (this.t[id] < 1) this.fading++;
         }
         const t = this.t[id];
         // malha: confere a esfera (cartaz custa 2 triângulos, nem vale a conta)
-        if (this.cur[id] !== IMP) {
+        if (this.cur[id] !== IMP && this.cur[id] !== NONE) {
           _sp.center.set(x, y, z);
           _sp.radius = (m.r + Math.hypot(m.c.x, m.c.z)) * s;
           if (!_fr.intersectsSphere(_sp)) continue;
@@ -431,34 +478,16 @@ export class LodField {
       }
     }
     st.tris = st.calls = 0;
-    for (const m of this.models) {
-      for (const b of m.b) {
-        b.end();
+    for (const m of this.models)
+      for (const b of m.b)
         if (b.n) {
           st.tris += b.n * b.tris;
           st.calls += b.meshes.length;
         }
-      }
-      m.sh?.end();
+    if (this.imp?.n) {
+      st.calls++;
+      st.tris += this.imp.n * 2;
     }
-    if (this.imp) {
-      this.imp.end();
-      if (this.imp.n) {
-        st.calls++;
-        st.tris += this.imp.n * 2;
-      }
-    }
-    // governador: folga larga entre descer e subir, passo pequeno (não fica piscando)
-    if (this.maxTris > 0) {
-      if (st.tris > this.maxTris && this.gov > 0.3) {
-        this.gov = Math.max(0.3, this.gov * Math.max(0.8, Math.sqrt(this.maxTris / st.tris)));
-        this.dirty = true;
-      } else if (st.tris < this.maxTris * 0.6 && this.gov < 1 && !this.fading) {
-        this.gov = Math.min(1, this.gov * 1.02);
-        this.dirty = true;
-      }
-    }
-    st.ms = performance.now() - t0;
   }
 
   /**
