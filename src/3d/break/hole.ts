@@ -167,7 +167,7 @@ export class Holes {
       const q = edge(a) * (deep ? 0.88 : 0.63) * v;
       const m = Math.round(u * N) % N;
       return [Math.cos(a) * q, -depth - 0.04 + (rnd(m, v * 9 + seed) - 0.5) * 0.12 * v, Math.sin(a) * q];
-    }, N, lo ? 2 : 4, { flip: true, crease: 50 });
+    }, N, lo ? 2 : 4, { crease: 50 });
     // terra jogada para fora: beira alta que morre no asfalto com contorno rasgado
     if (!deep)
       b.use([1, 0, 0, 0], 0x6d4c34).surf((u, v) => {
@@ -177,7 +177,7 @@ export class Holes {
         const q = edge(a) * out;
         const hgt = v <= 0 ? -0.05 : (1 - v) * (0.1 + 0.12 * rnd(m, seed + 3)) * Math.min(1, r / 1.6) + (v >= 1 ? -0.02 : 0);
         return [Math.cos(a) * q, gy(a, q) + hgt, Math.sin(a) * q];
-      }, N, lo ? 2 : 4, { flip: true, crease: 40 });
+      }, N, lo ? 2 : 4, { crease: 40 });
     // placas de asfalto partidas: erguidas na beira, tombadas para dentro e uma pendurada
     const np = Math.round((lo ? 7 : 13) * Math.min(1.5, r / 1.5));
     for (let i = 0; i < np; i++) {
@@ -231,7 +231,7 @@ export class Holes {
           const j = i || v ? (rnd(m * 1.3, i * 3 + v * 2.2 + sd) - 0.5) * 0.18 * f : 0;
           const vv = pt(u, 0.55 * (y / depth) ** 1.5) + j;
           return [u, gy(u, pt(u, 0)) * (y < 0.1 ? 1 : 0) - y * (i ? Math.max(0.2, f) : 1), vv];
-        }, N, lo ? 1 : i > 1 ? 2 : 1, { flip: sd > 0, crease: 28 });
+        }, N, lo ? 1 : i > 1 ? 2 : 1, { flip: sd < 0, crease: 28 });
       }
     }
     b.use([1, 0, 0, 0], 0x33291f).surf((p, v) => {

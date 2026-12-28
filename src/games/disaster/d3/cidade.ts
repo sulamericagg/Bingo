@@ -118,7 +118,21 @@ const nucleo = (w: number, jan: boolean): Model =>
   model(`nucleo${w}|${jan}`, (b) => {
     const h = FH - ST;
     b.use(KS.concrete, 0xaaa69b).face([[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]], 0.18, 0, 0, -0.09, 0, jan ? [[[-0.5, 1.1], [0.5, 1.1], [0.5, 2.2], [-0.5, 2.2]]] : []);
+    // por dentro: parede pintada com rodapé (o concreto fica só por fora)
+    b.use([0.9, 0, 0.02, 0.02], 0xe6ddcb).face([[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]], 0.02, 0, 0, -0.19, 0, jan ? [[[-0.5, 1.1], [0.5, 1.1], [0.5, 2.2], [-0.5, 2.2]]] : []);
+    if (!b.far) b.use([0.6, 0, 0.1, 0.03], 0x8a6a4c).box(w, 0.1, 0.02, 0, 0.05, -0.21, 0);
+    if (jan && !b.far) for (const y of [1.08, 2.22]) b.use([0.6, 0, 0.1, 0], 0xf2ede2).box(1.16, 0.06, 0.05, 0, y, -0.21, 0);
     if (jan) b.use([0.4, 0.5, 0.1, 0], 0x8a9195).box(1.0, 0.05, 0.06, 0, 1.64, -0.08, 0).glass(0x9fb4b6, 0.3).box(0.98, 1.08, 0.012, 0, 1.65, -0.09, 0);
+  });
+/** forro de gesso com luminárias embutidas */
+const forro = (w: number, d: number): Model =>
+  model(`forro${w}|${d}`, (b) => {
+    b.use([0.92, 0, 0.02, 0.01], 0xe9e5da).box(w, 0.03, d, 0, 0, 0, 0);
+    if (b.far) return;
+    for (const s of [-1, 1]) {
+      b.use([0.5, 0.2, 0.05, 0], 0xf4f2ec).box(1.3, 0.02, 0.36, s * w * 0.24, -0.022, 0, 0);
+      b.light(0xfff2d8, 0.9).box(1.2, 0.012, 0.28, s * w * 0.24, -0.032, 0, 0);
+    }
   });
 const deckPonte = (L: number, w: number): Model =>
   model(`dponte${L}|${w}`, (b) => {
@@ -256,6 +270,7 @@ function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
     }
     for (let i = 0; i < nl; i++) kit.put(b, nucleo(wl, i === 1), X(0), y, Z((i + 0.5) * wl), { ry: ry.nuc, kind: 'wall', deb: 'concrete', boxes: [[-wl / 2, 0, -0.18, wl / 2, hS, 0]], shelter: L === 0 ? sh : undefined });
     for (let i = 0; i < nf; i++) kit.put(b, nucleo(wf, i > 0), X((i + 0.5) * wf), y, Z(D), { ry: ry.fundo, kind: 'wall', deb: 'concrete', boxes: [[-wf / 2, 0, -0.18, wf / 2, hS, 0]], shelter: L === 0 ? sh : undefined });
+    kit.put(b, forro(+(T - 0.5).toFixed(2), VS - 0.7), X(T / 2), y + hS - 0.3, Z(VS / 2 + 0.05), { kind: 'deco', deb: 'concrete' });
     // móveis
     const mv = (md: Model, u: number, v: number, r = 0, kind: 'prop' | 'deco' = 'prop') => kit.put(b, md, X(u), y, Z(v), { ry: r, kind });
     if (L === 0) {
@@ -374,6 +389,12 @@ function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, d: numb
       kit.put(b, table(0.9, 0.9), cx - 1.6, y, z1 - 1.6, { kind: 'prop' });
       kit.put(b, chair(), cx - 2.4, y, z1 - 1.6, { kind: 'prop', ry: Math.PI / 2 });
       kit.put(b, shelf(), x0 + w - 0.5, y, z1 - 6.6, { kind: 'prop', ry: -Math.PI / 2 });
+      kit.put(b, table(0.9, 0.9), x0 + w - 3.6, y, z1 - 5.6, { kind: 'prop' });
+      kit.put(b, chair(), x0 + w - 3.6, y, z1 - 6.4, { kind: 'prop' });
+      kit.put(b, chair(), x0 + w - 2.8, y, z1 - 5.6, { kind: 'prop', ry: -Math.PI / 2 });
+      kit.put(b, plant(), x0 + 0.6, y, z1 - 0.7, { kind: 'prop' });
+      kit.put(b, picture(2), x0 + 0.24, y, z1 - 2.6, { kind: 'deco', ry: Math.PI / 2 });
+      kit.put(b, picture(5), x0 + w - 0.24, y, z1 - 2.2, { kind: 'deco', ry: -Math.PI / 2 });
     } else {
       const h1: Hole[] = [[-0.68, 0.85, 0.68, 2.35]];
       for (const s of [-1, 1]) W(b, { ...O, band: undefined, curtain: 0xefe0c4, shutters: 0x24485a }, h1, w2, cx + (s * w2) / 2, y, z1, 0, L, 3 + s);

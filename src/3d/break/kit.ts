@@ -708,7 +708,7 @@ export class Kit {
     if (p.hp <= 0) this.breakPart(i, vx, vy, vz);
     else {
       // trincas crescem com o dano; golpe forte abre um rombo no ponto do impacto
-      if (p.hole && p.hp < p.max * 0.62 && dmg > p.max * 0.1) this.pierce(p, i, vx, vy, vz, at);
+      if (p.hole?.length && p.hp < p.max * 0.62 && dmg > p.max * 0.1) this.pierce(p, i, vx, vy, vz, at);
       this.shade(p.ent, p.keep ? 1 : 1 - 0.9 * (1 - p.hp / p.max));
     }
   }
