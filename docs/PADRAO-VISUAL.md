@@ -1,0 +1,45 @@
+# Padrão visual e de visibilidade (vale para o jogo inteiro)
+
+Dono, 28/12: aprovou o caminhão, o carrinho e a escavadeira novos ("é essa qualidade que eu quero") e reprovou os cenários: "a água, tudo, dava
+pra deixar mais realista", "tirou um monte de print e tu não olhou". A régua do cenário é o caminhão (`wip/modelos`, `g-caminhao`): **se ele parecer
+colado de outro jogo quando entra na cena, a cena está reprovada.**
+
+## 1. Revisão de print (obrigatória antes de dizer "pronto")
+Abrir cada print sozinho, no tamanho cheio (nada de aprovar pela folha), e escrever uma linha por item: defeito achado ou "ok".
+1. **Buraco e emenda:** pedaço faltando, borda reta em água/lava/terreno, remendo de outra cor, objeto flutuando ou enterrado, piscada.
+2. **Encontros:** água × parede/areia/objeto, lava × chão, terreno × construção, tronco × chão. Sempre tem espuma, molhado, brasa, sujeira ou grama.
+3. **Material:** nada em cor chapada; madeira, telha, reboco, folha, pedra e metal têm textura, relevo e desgaste próprios.
+4. **Forma:** nada de pirâmide, caixa, bola ou tubo fazendo papel de coisa real (vulcão, casa, mão, copa, pedra).
+5. **Luz:** sombra de contato, céu combinando com a luz do chão, sem preto fechado nem branco estourado.
+6. **Repetição:** padrão que se repete, xadrez ao longe, serrilhado.
+7. **Câmera:** nada colado tapando a tela; objeto perto fica transparente.
+8. **HUD:** nada cobrindo botão, texto legível.
+9. **Movimento:** sequência de 4 quadros para água, lava, fumaça e destruição; foto parada não prova efeito.
+Olhar de dentro do jogo (altura dos olhos), de perto, de longe e de cima, no nível Alto E no Mínimo.
+
+## 2. Alvos de cenário
+- **Água:** cor pela profundidade, reflexo do céu, brilho do sol, transparência no raso com fundo visível, espuma na costa e em volta de TUDO que ela toca, molhado na parede,
+  objetos boiando. Tsunami: crista que quebra, parede grossa e turva com sujeira, base de espuma com volume e respingo (nunca branco sobre fundo branco), água marrom depois.
+- **Lava:** crosta escura rachada com brilho nas fendas, frente irregular que avança em blocos, luz laranja no que está perto, fumaça, brasa, ar tremendo; queima e derruba o que toca.
+- **Vulcão:** cratera, encosta com sulcos, rios de lava, coluna de fumaça.
+- **Árvore e planta:** tronco com casca e raiz, copa de folhas de verdade, variação de tamanho e cor, vento; nunca bola nem quatro tiras.
+- **Construção:** telha, beiral, calha, moldura e vidro com profundidade, reboco gasto, interior visível pela janela; quebra mostrando tijolo e ferro.
+- **Mão:** com dedos, segurando de verdade.
+
+## 3. Visibilidade (frustum, oclusão, LOD, cartaz)
+**O mundo existe sempre; só o desenho muda.** A simulação não sabe o que está na tela: veículo descendo o morro fora da vista continua descendo, bicho continua andando, som continua.
+Longe, a simulação anda em passo mais largo (posição, velocidade, rota), e ao chegar perto passa para a física completa no lugar certo.
+- **Colisão** independe do nível de detalhe: forma simples e fixa, igual para todos os jogadores no online.
+- **Distâncias:** completo → médio → simples → cartaz (foto do próprio modelo tirada de vários ângulos ao carregar, com normal para receber a luz) → mancha no terreno.
+  Troca pontilhada, com folga para não ficar indo e voltando. Vale para árvore, casa, veículo e jogador distante.
+- **Luneta, zoom e mira:** o nível de detalhe usa o tamanho na TELA (distância ÷ zoom), então o que a luneta mostra fica completo.
+- **Sombra e reflexo:** o que está fora da tela mas projeta sombra visível continua projetando.
+
+### Oclusão que não erra
+1. Na dúvida, **desenha**. Só esconde o que está 100% coberto, com folga, por tapador sólido.
+2. Tapador é declarado à mão ou calculado por DENTRO do sólido (menor que o objeto). Textura com transparência, grade, cerca, vidro, folha e porta aberta **nunca** tapam.
+3. Muro com furo vira vários tapadores em volta do furo, e o furo fica de fora. Quebrou um pedaço, o tapador muda **no mesmo quadro**.
+4. Câmera que vira rápido, teletransporta ou muda de zoom: um quadro desenhando tudo que está no frustum.
+5. Nunca se aplica a colisão, som, simulação, rede ou alvo de missão.
+6. **Prova automática:** em ~200 posições por mapa, com muros furados e quebrados, comparar a imagem com e sem oclusão. Diferença de pixel além da tolerância = reprovado.
+7. Se o ganho medido não pagar o custo naquele jogo, fica desligado nele.

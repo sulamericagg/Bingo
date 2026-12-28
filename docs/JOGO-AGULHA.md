@@ -36,3 +36,10 @@ Palheiro escala com o número de jogadores. Entrar no meio, sair e voltar com as
   com normal longe. Buraco aparece onde cavou, desmorona e escorre. Fios soltos com física limitada por nível de qualidade.
 - Simulação em passo fixo, com estado pequeno (delta de células) para a rede; servidor/anfitrião decide quem achou a agulha.
 - Metas: tablet velho 30 fps, até ~120 draw calls; contar palha por nível e medir.
+
+## Segundo vídeo do dono (28/12, `bc11cb35-*`): o que aproveitar
+- Detector com barra de sinal e telinha; a agulha não aparece de graça: cai no meio da palha, brilha, e dá para perder de novo (tensão boa).
+- Achou: cartão de comemoração com a agulha girando, raridade e o bônus que ela dá; mostra quantas faltam.
+- Garfo levanta um tufo que balança e solta fios; marca no monte onde cavou.
+- Montar plataforma e escada em volta do monte com prévia vermelha/verde, preço e altura; subir para cavar o topo.
+- Monte de vários metros, que ocupa o céu quando se olha de baixo.
