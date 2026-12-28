@@ -6749,6 +6749,7 @@ export default {
   "mundo.introC": "¡El carrito de al lado es tuyo!",
   "mundo.inv": "Mochila",
   "mundo.jump": "Saltar",
+  "mundo.crouch": "Agacharse",
   "mundo.kit.0": "Kit de cuatrimoto",
   "mundo.kit.1": "Kit de tractor con remolque",
   "mundo.kit.2": "Kit de camión maderero",

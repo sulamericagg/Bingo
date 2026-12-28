@@ -20,3 +20,5 @@ export { HeldItem, Spring, type HeldItemOptions, type HeldSwing } from './held';
 export { GridCollider, AabbCollider, combineColliders, type FpCollider, type FpBox, type SweepResult } from './collide';
 export { HeightGround, type FpGroundOptions, type FpGroundBody } from './ground';
 export { FP_COZINHA, FP_SURVIVAL, FP_INDOOR, FP_PRESETS, fpTuning, type FpTuning, type FpPresetName } from './tuning';
+// postura: agachar (vão baixo, beirada) e voar (criativo)
+export { DoubleTap, FpStance, FpFly, type FpStanceOptions, type FpFlyBody } from './stance';

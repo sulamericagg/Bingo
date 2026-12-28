@@ -6749,6 +6749,7 @@ export default {
   "mundo.introC": "Yandaki araba senin!",
   "mundo.inv": "Çanta",
   "mundo.jump": "Zıpla",
+  "mundo.crouch": "Çömel",
   "mundo.kit.0": "ATV Kiti",
   "mundo.kit.1": "Römorklu Traktör Kiti",
   "mundo.kit.2": "Kütük Kamyonu Kiti",
