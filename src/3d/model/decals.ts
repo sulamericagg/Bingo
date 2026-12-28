@@ -27,6 +27,8 @@ export const REG = {
   cross: [0.75, 0.375, 0.125, 0.0625],
   gauge: [0.625, 0.6875, 0.125, 0.09375],
   load: [0.75, 0.6875, 0.25, 0.09375],
+  drop: [0.75, 0.79, 0.1, 0.1],
+  map: [0.86, 0.79, 0.14, 0.1],
 } as const;
 export type Region = keyof typeof REG;
 
@@ -318,6 +320,56 @@ export function decalMat(): THREE.MeshLambertMaterial {
     x.lineTo(a + w * 0.62, b + h * 0.4);
     x.lineTo(a + w * 0.57, b + h * 0.7);
     x.stroke();
+  }
+  {
+    // gota d'água (pipa, tambor)
+    const [a, b, w, h] = rc('drop');
+    const g = x.createLinearGradient(a, b, a, b + h);
+    g.addColorStop(0, '#6cc7f5');
+    g.addColorStop(1, '#1c62b4');
+    x.fillStyle = g;
+    x.beginPath();
+    x.moveTo(a + w / 2, b + 4);
+    x.bezierCurveTo(a + w * 0.62, b + h * 0.32, a + w * 0.9, b + h * 0.48, a + w * 0.86, b + h * 0.7);
+    x.arc(a + w / 2, b + h * 0.64, w * 0.36, 0.15, Math.PI - 0.15);
+    x.bezierCurveTo(a + w * 0.1, b + h * 0.48, a + w * 0.38, b + h * 0.32, a + w / 2, b + 4);
+    x.fill();
+    x.strokeStyle = 'rgba(255,255,255,.85)';
+    x.lineWidth = 6;
+    x.lineCap = 'round';
+    x.beginPath();
+    x.arc(a + w / 2, b + h * 0.64, w * 0.22, 2.0, 3.0);
+    x.stroke();
+  }
+  {
+    // telinha com mapa da estrada
+    const [a, b, w, h] = rc('map');
+    x.fillStyle = '#17212b';
+    x.fillRect(a, b, w, h);
+    x.fillStyle = '#23402c';
+    x.fillRect(a, b, w * 0.36, h);
+    x.strokeStyle = '#39505f';
+    x.lineWidth = 5;
+    x.beginPath();
+    x.moveTo(a, b + h * 0.3);
+    x.lineTo(a + w, b + h * 0.18);
+    x.moveTo(a + w * 0.7, b);
+    x.lineTo(a + w * 0.82, b + h);
+    x.stroke();
+    x.strokeStyle = '#37b0ff';
+    x.lineWidth = 9;
+    x.lineCap = 'round';
+    x.beginPath();
+    x.moveTo(a + w * 0.44, b + h * 0.95);
+    x.bezierCurveTo(a + w * 0.44, b + h * 0.6, a + w * 0.62, b + h * 0.56, a + w * 0.58, b + h * 0.06);
+    x.stroke();
+    x.fillStyle = '#ffffff';
+    x.beginPath();
+    x.moveTo(a + w * 0.45, b + h * 0.62);
+    x.lineTo(a + w * 0.38, b + h * 0.84);
+    x.lineTo(a + w * 0.45, b + h * 0.79);
+    x.lineTo(a + w * 0.52, b + h * 0.84);
+    x.fill();
   }
   {
     const [a, b, w, h] = rc('gauge');
