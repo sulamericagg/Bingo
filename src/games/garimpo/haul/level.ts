@@ -782,7 +782,7 @@ export class Highway {
     this.sun.target.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.rain.update(this.time, this.camPos, weather.rain);
     const dark = this.sky.dark;
-    beamU.uK.value = dark;
+    beamU.uK.value = dark * (this.host.tier >= 2 ? 0.5 : 1);
     this.beams.visible = dark > 0.05;
     this.haloMat.opacity = Math.max(0, Math.min(1, (dark - 0.15) * 1.6)) * 0.85;
     if (this.spot) {
