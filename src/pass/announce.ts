@@ -47,7 +47,8 @@ export async function maybeAnnounce(tries = 0): Promise<void> {
   let kind: 'new' | 'end' | null = null;
   if (force) kind = /[?&]announce=end\b/.test(location.search) ? 'end' : 'new';
   else if (!seen.includes(s.id)) kind = 'new';
-  else if (left < 3 * DAY && !seen.includes(s.id + '-end')) kind = 'end';
+  // s00 é a temporada de lançamento: quem chega agora não leva "últimos dias!" logo de cara
+  else if (s.index > 0 && left < 3 * DAY && !seen.includes(s.id + '-end')) kind = 'end';
   if (!kind) return;
   // nunca por cima de um jogo/painel aberto: espera o hub ficar livre
   if (!hubIdle()) {

@@ -156,3 +156,37 @@ Nota de corte, por modelo:
 
 Efeitos que precisam impressionar: barragem estourando (trinca, jato, parede cedendo em pedaços, onda de lama que arrasta coisas, névoa,
 som grave, câmera tremendo, rio que baixa depois), poeira, faísca, fumaça de escapamento, água da lavadora, vento do helicóptero.
+
+## Recados do dono em 28/12 (tarde)
+- **Dois jogos novos:** `docs/JOGO-AGULHA.md` (online até 6) e `docs/JOGO-GRAMA.md` (online até 4). Todos os jogos são pensados para jogar juntos.
+- **APK novo, do zero:** nada foi para a Play Store; saves antigos podem se perder. Anúncios entram depois.
+- **Passe:** nada perdido importa; o de lançamento vale já e a troca começa na virada do ano.
+- **Modelos do jogo inteiro:** "praticamente todos os modelos do jogo eram mal feitos". Depois do Garimpo e do Pink, passar a nota de corte em
+  TODOS os jogos 3D (veículos, móveis, ferramentas, árvores, casas, bichos, itens de mão). Régua do carrinho: vídeo `001b585c-*`.
+- **Nada fica de fora do APK final:** barbearia, asa-delta em dupla e motor/criação da comunidade entram ANTES do APK 1.4.0 (junto com tudo que já está nesta lista).
+
+## Otimização (ideias do dono: frustum culling, occlusion culling, LOD)
+Situação medida no código em 28/12: o three já corta objeto fora da câmera, mas há ~115 `frustumCulled = false` (Floresta 30, Garimpo 20,
+Noites 15, Jangada 14, Voo 10…) e cada InstancedMesh é cortado inteiro ou nada; LOD existe em parte (Garimpo, Floresta, natureza); de oclusão
+não há nada (as buscas por "oclusão" acham só sombra de canto).
+1. **Frustum:** módulo comum para instanciados em blocos (célula com esfera própria, some a célula fora da câmera); rever cada `frustumCulled=false`
+   (só fica onde o shader move o vértice, com esfera calculada à mão).
+2. **LOD:** 3 níveis com histerese (perto = modelo completo, médio ≈ 25%, longe = cartaz/silhueta), troca com pontilhado para não "pular"; sombra some antes do modelo.
+   Modelos novos (carrinho 17k, escavadeira 46k triângulos) só podem ir para o tablet com isso.
+3. **Oclusão:** barata e por CPU: salas/portas em interiores (loja, casa, aeroporto, Anomalias, caverna), horizonte do terreno em mapa aberto (morro esconde o que está
+   atrás) e prédio grande como tapador. Nunca esconder jogador, bicho ou som.
+4. Medir antes/depois por jogo e por nível de qualidade (`scripts/qa/perf.mjs`): draw calls, triângulos, ms de CPU. Sem ganho medido, não entra.
+
+## Recados do dono em 28/12 (16h UTC)
+- **Régua do Garimpo:** vídeo `2613a468-*` (quadros em `ref/v2613.png` do rascunho): cabine com alavancas, vidro, joystick e tela do veículo; braço com pistão e mangueira; barro que cai em pedaços; **água que
+  obedece à terra** (cava → entra; tapa com terra → represa; abre → corre com espuma e barro); mata e morro reais; som de motor, hidráulica, água e pedra.
+- **Frota que falta:** caminhão **baú**, carreta/cavalo com **tritrem** (articulado, manobra de verdade), caminhão-prancha para levar a escavadeira, caminhão-pipa. "Fez só o caçamba."
+- **Lona:** puxar a lona por cima da carga (tecido), prender com ganchos/cordas; sem lona a carga cai e molha na chuva; no baú, abrir porta, rampa, arrumar e amarrar carga.
+- **Embarcações:** jangada, barco e **navio** com física e construção por peças (casco, convés, motor, leme, vela): flutuam pelo peso e pela forma, adernam, furam e afundam.
+  Entram na Jangada, no Mundo e no Garimpo (**lagos grandes** onde se precisa de barco/navio e **draga** para tirar ouro do fundo).
+- **APK só quando estiver 100%.** "Só não enrola."
+
+## Vôlei 2 (depois de juntar `wip/online` e `wip/gfx`)
+Jogo junto na principal em 28/12, sozinho do começo ao fim. Falta: (1) online até 6×6 pela sala padrão (`docs/VOLEI.md`); (2) visual pela régua: areia com pegadas e relevo, piso com reflexo,
+palmeiras e árvores da natureza comum, arquibancada e postes modelados, luz e sombra suave, partículas de areia; hoje é liso e de poucos polígonos; (3) ícones de bonequinho de linha → Bloop com volume;
+(4) `ginasio`, `circo`, `grandearena` e `mundial` são a mesma arena; (5) dificuldade do topo: criança simulada vence 0/6 contra nível 0,5; (6) ouvir som e música.
