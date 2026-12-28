@@ -56,6 +56,8 @@ export class Drive {
   private lamps: Lamps;
   private turned = 0;
   view: View = 'patio';
+  /** vista parada em que a câmera já está (pátio, carga) */
+  private still: View | '' = '';
   hour = 8;
   rain = 0;
   sky: Job['sky'] = 'clear';
@@ -401,6 +403,7 @@ export class Drive {
       this.camYaw = yaw;
       return;
     }
+    if (this.view !== 'patio' && this.view !== 'carga') this.still = '';
     if (this.view === 'patio' || this.view === 'carga') {
       const load = this.view === 'carga';
       const a = yaw + (load ? 2.35 : -0.62 + Math.sin(this.time * 0.12) * 0.22) + look.yaw;
@@ -408,7 +411,9 @@ export class Drive {
       const cx = load ? feel.at(0, 0) + Math.sin(yaw) * 5 : x + Math.sin(yaw) * 2.2;
       const cz = load ? feel.at(0, 2) + Math.cos(yaw) * 5 : z + Math.cos(yaw) * 2.2;
       _v.set(cx + Math.sin(a) * d, y + (load ? 7.5 : 3.1) + look.pitch * 6, cz + Math.cos(a) * d);
-      this.camPos.lerp(_v, snap ? 1 : Math.min(1, dt * 2.4));
+      // ao entrar na vista, corta direto: deslizar passava por dentro da carreta
+      this.camPos.lerp(_v, snap || this.still !== this.view ? 1 : Math.min(1, dt * 2.4));
+      this.still = this.view;
       cam.position.copy(this.camPos);
       cam.lookAt(cx, y + 1.9, cz);
       this.camYaw = yaw;
