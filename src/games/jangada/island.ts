@@ -13,7 +13,7 @@ import { BIOMES, chestLoot, mulberry, type Biome, type BiomeDef, type IsleSpec, 
 import { MAT, initMats, merge, rockGeo, seabedGeo, clean } from './models';
 import { FLORA, PALMS } from './flora';
 import { impostorGeo, impostorMat, impostorSlot, Slot } from './impostor';
-import { boulderGeo, caveCrystalsGeo, caveGeo, chestModel, fruitBushGeo, oreGeo, plantGeo, volcanoGeo, wreckGeo } from './models2';
+import { boulderGeo, caveCrystalsGeo, caveGeo, chestModel, clueGeo, fruitBushGeo, oreGeo, plantGeo, shelterGeo, volcanoGeo, wreckGeo } from './models2';
 import { ISLE_DEEP, SEABED_SAND, patchSeabed, shoreDepth } from './ocean';
 import { groundDetail } from '../../3d/nature';
 import { coralCluster } from './coral';
@@ -37,6 +37,8 @@ export interface INode {
   cave?: boolean;
   /** baú do naufrágio (no fundo) */
   wreck?: boolean;
+  /** baú do abrigo: trancado com o código da ilha */
+  lock?: boolean;
   obj?: THREE.Object3D;
   lid?: THREE.Object3D;
   glow?: THREE.Object3D | null;
@@ -195,6 +197,8 @@ export class Island {
   readonly prof: IsleProf;
   /** naufrágio no fundo (local): motivo para mergulhar */
   wreck: { x: number; z: number; y: number; yaw: number } | null = null;
+  /** abrigo trancado: código de 3 números e as 3 pistas espalhadas pela ilha (coordenadas locais) */
+  shelter: { x: number; z: number; y: number; yaw: number; code: number[]; clues: { x: number; z: number; y: number }[] } | null = null;
   /** pontos dos donos (locais) */
   ownerSpots: [number, number][] = [];
   /** baú guardado */
@@ -592,6 +596,41 @@ export class Island {
     tryPut('shell', 6, R * 1.02 + 7, R * 1.25 + 18, true);
     tryPut('stone', 2, R * 1.05 + 7, R * 1.25 + 20, true);
     if (tier0 >= 2 || this.biome === 'mangrove') tryPut('pearl', tier0 >= 3 ? 3 : 2, R * 1.1 + 7, R * 1.25 + 20, true);
+    // abrigo trancado (ilhas médias e grandes): sorteio próprio e nó por último, para não mexer no que já existia nos jogos salvos
+    if (this.biome !== 'megaIsle' && this.biome !== 'krakenIsle' && R >= 13) {
+      const sr = mulberry(this.seed * 31 + 7);
+      const land = (d0: number, d1: number, minH: number): [number, number] | null => {
+        for (let i = 0; i < 40; i++) {
+          const a = sr() * Math.PI * 2;
+          const d = R * (d0 + sr() * (d1 - d0));
+          const x = Math.cos(a) * d;
+          const z = Math.sin(a) * d;
+          const h = this.hLocal(x, z);
+          if (h < minH || Math.abs(this.hLocal(x + 1.2, z) - h) + Math.abs(this.hLocal(x, z + 1.2) - h) > 0.7) continue;
+          if (this.nodes.some((n) => n.alive && Math.hypot(n.x - x, n.z - z) < 2.6)) continue;
+          return [x, z];
+        }
+        return null;
+      };
+      const sp = land(0.25, 0.5, 0.7);
+      if (sp) {
+        const clues: { x: number; z: number; y: number }[] = [];
+        for (let i = 0; i < 3; i++) {
+          let c: [number, number] | null = null;
+          for (let k = 0; k < 6 && !c; k++) {
+            const q = land(0.5, 0.86, 0.35);
+            if (q && Math.hypot(q[0] - sp[0], q[1] - sp[1]) > R * 0.35 && clues.every((o) => Math.hypot(o.x - q[0], o.z - q[1]) > R * 0.4)) c = q;
+          }
+          c ??= land(0.4, 0.86, 0.3);
+          if (c) clues.push({ x: c[0], z: c[1], y: this.hLocal(c[0], c[1]) });
+        }
+        if (clues.length === 3) {
+          const yaw = Math.atan2(-sp[0], -sp[1]);
+          this.shelter = { x: sp[0], z: sp[1], y: this.hLocal(sp[0], sp[1]), yaw, code: [1 + Math.floor(sr() * 9), 1 + Math.floor(sr() * 9), 1 + Math.floor(sr() * 9)], clues };
+          this.nodes.push({ id: 9000, k: 'chest', x: sp[0] - Math.sin(yaw) * 0.5, z: sp[1] - Math.cos(yaw) * 0.5, y: this.shelter.y + 0.08, hp: 1, alive: true, r: 3, lock: true });
+        }
+      }
+    }
     // malhas
     const lod = tier > 0 ? 1 : 0;
     const palmVar = PALMS.map(([h, l]) => FLORA.palm(h, l, lod));
@@ -654,6 +693,21 @@ export class Island {
       wm.position.set(this.wreck.x, this.wreck.y - 0.25, this.wreck.z);
       wm.rotation.set(0.06, this.wreck.yaw, 0.2);
       this.group.add(wm);
+    }
+    // abrigo e as três tabuletas de pista
+    if (this.shelter) {
+      const s = this.shelter;
+      const hm = new THREE.Mesh(shelterGeo(), MAT.vc);
+      hm.position.set(s.x, s.y - 0.05, s.z);
+      hm.rotation.y = s.yaw;
+      hm.castShadow = true;
+      this.group.add(hm);
+      s.clues.forEach((c, i) => {
+        const cm = new THREE.Mesh(clueGeo(i, s.code[i]), MAT.vc);
+        cm.position.set(c.x, c.y - 0.1, c.z);
+        cm.rotation.y = Math.atan2(c.x, c.z);
+        this.group.add(cm);
+      });
     }
     // plantinhas (decoração, uma malha só)
     const deco: THREE.BufferGeometry[] = [];

@@ -215,6 +215,8 @@ interface Harpoon {
 interface IsleSt {
   /** nós mortos */
   d: number[];
+  /** pistas do abrigo já achadas (bits 1, 2, 4) */
+  c?: number;
   /** descoberta */
   k?: 1;
   /** pedido do dono feito */
@@ -707,6 +709,7 @@ export class World {
     if (host) this.simWorld(dt);
     else this.followWorld(dt);
     if (!this.paused && !this.waitingInit) this.controlMe(dt);
+    this.clueCheck();
     this.updateHook(dt);
     this.updateFish(dt);
     this.survival(dt);
@@ -2800,6 +2803,31 @@ export class World {
     }
     return out;
   }
+  /** chegou perto de uma tabuleta: aprende um número do código do abrigo desta ilha */
+  private clueCheck(): void {
+    const isl = this.isl;
+    const s = isl?.shelter;
+    if (!isl || !s) return;
+    const st = (this.isleSt[isl.id] ??= { d: [] });
+    const got = st.c ?? 0;
+    if (got === 7) return;
+    for (let i = 0; i < 3; i++) {
+      if (got & (1 << i)) continue;
+      const c = s.clues[i];
+      if (Math.hypot(this.me.x - isl.x - c.x, this.me.z - isl.z - c.z) > 2.3) continue;
+      st.c = got | (1 << i);
+      this.au.goodTap();
+      const n = [0, 1, 2].filter((k) => st.c! & (1 << k)).length;
+      this.hud.banner('chestR', t('jangada.clue', 'Pista {i}: número {d}', { i: i + 1, d: s.code[i] }), st.c === 7 ? t('jangada.clueAll', 'Código completo! Abra o abrigo.') : t('jangada.clueN', 'Código do abrigo: {n} de 3', { n }), 3);
+      return;
+    }
+  }
+  /** código do abrigo como o jogador conhece: "4 · ? · 2" */
+  private codeText(isl: Island): string {
+    const s = isl.shelter;
+    const got = this.isleSt[isl.id]?.c ?? 0;
+    return s ? s.code.map((d, i) => (got & (1 << i) ? String(d) : '?')).join(' · ') : '';
+  }
   /** água rasa perto de ilha (menos de ~1,7 m de fundo): tubarão não entra e quem está ali fica a salvo */
   private shallow(x: number, z: number, d = 1.7): boolean {
     const isl = this.isl;
@@ -4183,6 +4211,7 @@ export class World {
     if (a.k === 'node') {
       const n = a.n;
       if (n.k === 'bush') return [a.i.def.fruit, t('jangada.u.pick', 'Colher')];
+      if (n.k === 'chest' && n.lock && (this.isleSt[a.i.id]?.c ?? 0) !== 7) return ['chestR', this.codeText(a.i)];
       if (n.k === 'chest') return [n.r ? 'chestR' : 'chest', t('jangada.u.open', 'Abrir')];
       if (underwaterNode(n.k)) return [n.k === 'pearl' ? 'pearl' : n.k, t('jangada.u.grab', 'Pegar')];
       return this.sel === 'axe' ? null : ['axe', t('jangada.u.needAxe', 'Machado!')];
@@ -4260,6 +4289,14 @@ export class World {
             notify(t('jangada.guarded', 'Os guardas estão de olho! Distraia, esgueire ou derrote.'), { icon: 'warning', key: 'jgguard' });
             return;
           }
+        }
+        if (a.n.k === 'chest' && a.n.lock) {
+          if ((this.isleSt[a.i.id]?.c ?? 0) !== 7) {
+            this.au.nope();
+            notify(t('jangada.lockHint', 'Trancado! Ache as 3 tabuletas desta ilha para saber o código.'), { icon: 'warning', key: 'jglock', ms: 2600 });
+            return;
+          }
+          notify(t('jangada.codeOpen', 'Código {c}: abriu!', { c: this.codeText(a.i) }), { icon: 'sparkle', key: 'jglock', ms: 2400 });
         }
         if (a.n.k === 'chest') this.au.chestOpen(a.n.r ?? 0);
         this.act({ o: 'node', i: a.i.id, id: a.n.id });
@@ -4574,6 +4611,9 @@ export class World {
       if (n.k === 'palm' || n.k === 'tree') this.sendFx('timber', n.x + isl.x, n.y, n.z + isl.z);
       if (this.net) this.net.send({ t: 'node', i: isl.id, id: n.id });
       const L = nodeLoot(n, isl.biome, Math.random);
+      // o abrigo guarda a peça que falta para o motor
+      // (só nas ilhas do mar do meio para fora: tem de atravessar a zona dos tubarões para buscar)
+      if (n.lock && zoneAt(isl.x, isl.z) >= 2) L.bag.engpart = (L.bag.engpart ?? 0) + 1;
       give(L.bag);
       if (n.k === 'chest') this.sendFx('chest', n.x + isl.x, n.y, n.z + isl.z, (n.r ?? 0) * 1000 + L.coins, from);
       if (underwaterNode(n.k)) this.sendFx('divegrab', 0, 0, 0, 0, from);

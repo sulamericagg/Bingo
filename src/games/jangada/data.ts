@@ -6,7 +6,7 @@
 import { t } from '../../i18n';
 
 /* ------------------------------ itens ------------------------------ */
-export type Mat = 'wood' | 'plastic' | 'leaf' | 'rope' | 'scrap' | 'stone' | 'clay' | 'seaweed' | 'shell' | 'seed' | 'bamboo' | 'hardwood' | 'iron' | 'ice' | 'obsidian' | 'gold' | 'pearl' | 'fuel' | 'tooth' | 'ink' | 'fang';
+export type Mat = 'wood' | 'plastic' | 'leaf' | 'rope' | 'scrap' | 'stone' | 'clay' | 'seaweed' | 'shell' | 'seed' | 'bamboo' | 'hardwood' | 'iron' | 'ice' | 'obsidian' | 'gold' | 'pearl' | 'fuel' | 'tooth' | 'ink' | 'fang' | 'engpart';
 export type Food = 'fish' | 'fishc' | 'bigfish' | 'bigfishc' | 'potato' | 'potatoc' | 'coco' | 'berry' | 'water' | 'banana' | 'mango' | 'caju' | 'snowberry' | 'pepper' | 'starfruit' | 'sharkmeat' | 'sharkmeatc';
 export type Tool = 'hook' | 'hook2' | 'hammer' | 'spear' | 'spear2' | 'axe' | 'rod' | 'lantern' | 'spear3' | 'harpoon' | 'harpoon2' | 'spearf';
 export type ItemId = Mat | Food | Tool;
@@ -38,6 +38,7 @@ export const ITEMS: ItemDef[] = [
   I('gold', 'mat', '#ffcf2e', () => t('jangada.i.gold', 'Ouro')),
   I('pearl', 'mat', '#f4f0ff', () => t('jangada.i.pearl', 'Pérola')),
   I('fuel', 'mat', '#ff7a3a', () => t('jangada.i.fuel', 'Combustível')),
+  I('engpart', 'mat', '#9aa4b8', () => t('jangada.i.engpart', 'Peça de motor')),
   I('tooth', 'mat', '#fffbe8', () => t('jangada.i.tooth', 'Dente de Megalodonte')),
   I('ink', 'mat', '#7a4ad8', () => t('jangada.i.ink', 'Tinta mágica de polvo')),
   I('fang', 'mat', '#fff6e0', () => t('jangada.i.fang', 'Dente de tubarão')),
@@ -270,7 +271,7 @@ export interface BoatDef {
 export const BOATS: BoatDef[] = [
   { k: 0, icon: 'canoe', cost: { wood: 10, rope: 4, leaf: 4 }, speed: 5.5, hp: 60, n: () => t('jangada.b.canoe', 'Canoa'), say: () => t('jangada.b.canoeD', 'Remo devagar até as ilhas perto.') },
   { k: 1, icon: 'sailboat', cost: { hardwood: 8, bamboo: 6, rope: 8, leaf: 8 }, fire: 2, speed: 9.5, hp: 90, wind: true, n: () => t('jangada.b.sail', 'Veleiro'), say: () => t('jangada.b.sailD', 'Rápido com o vento a favor. Bom para ilhas do meio.') },
-  { k: 2, icon: 'motorboat', cost: { iron: 8, hardwood: 6, scrap: 10, fuel: 2 }, fire: 3, speed: 15, hp: 140, fuel: true, n: () => t('jangada.b.motor', 'Lancha'), say: () => t('jangada.b.motorD', 'Muito rápida, gasta combustível. Chega nas ilhas lendárias.') },
+  { k: 2, icon: 'motorboat', cost: { iron: 8, hardwood: 6, scrap: 10, fuel: 2, engpart: 1 }, fire: 3, speed: 15, hp: 140, fuel: true, n: () => t('jangada.b.motor', 'Lancha'), say: () => t('jangada.b.motorD', 'Muito rápida, gasta combustível. Chega nas ilhas lendárias.') },
   { k: 3, icon: 'hull', cost: { wood: 8, rope: 3 }, speed: 4.2, hp: 50, custom: true, n: () => t('jangada.b.hull', 'Barco de montar'), say: () => t('jangada.b.hullD', 'Começa só o casco. Depois monte vela, leme, flutuadores, motor… e até hélice para voar!') },
 ];
 /** peças do barco de montar (Estaleiro). `bit` é guardado no barco; `need` = peça que precisa vir antes */
@@ -289,7 +290,7 @@ export const BOAT_PARTS: BoatPart[] = [
   { id: 'float', bit: 1, icon: 'bfloat', cost: { plastic: 6, rope: 2 }, n: () => t('jangada.bp.float', 'Flutuadores'), say: () => t('jangada.bp.floatD', 'Balança menos e aguenta mais batidas.') },
   { id: 'sail', bit: 2, icon: 'sail', cost: { wood: 4, leaf: 6, rope: 3 }, n: () => t('jangada.bp.sail', 'Vela'), say: () => t('jangada.bp.sailD', 'Rápido com o vento a favor.') },
   { id: 'rudder', bit: 4, icon: 'rudder', cost: { wood: 3, scrap: 1 }, n: () => t('jangada.bp.rudder', 'Leme'), say: () => t('jangada.bp.rudderD', 'Vira muito melhor.') },
-  { id: 'motor', bit: 8, icon: 'motor', cost: { scrap: 8, iron: 4, fuel: 1 }, fire: 2, n: () => t('jangada.bp.motor', 'Motor'), say: () => t('jangada.bp.motorD', 'Muito rápido. Gasta combustível.') },
+  { id: 'motor', bit: 8, icon: 'motor', cost: { scrap: 8, iron: 4, fuel: 1, engpart: 1 }, fire: 2, n: () => t('jangada.bp.motor', 'Motor'), say: () => t('jangada.bp.motorD', 'Muito rápido. Gasta combustível.') },
   { id: 'rotor', bit: 16, icon: 'rotor', cost: { iron: 6, bamboo: 6, scrap: 6 }, fire: 3, need: 8, n: () => t('jangada.bp.rotor', 'Hélice'), say: () => t('jangada.bp.rotorD', 'Com motor vira girocóptero: acelere e voe por cima das ilhas!') },
 ];
 /** números do barco de montar conforme as peças */
