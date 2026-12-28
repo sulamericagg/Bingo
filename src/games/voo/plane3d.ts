@@ -1120,3 +1120,43 @@ export function gearPose(e: ExtRefs, k: number, spin: number): void {
   for (const d of e.gearDoors) d.g.rotation.z = d.open * (d.keep ? clamp(k * 8, 0, 1) : mid);
   if (spin) for (const w of e.wheels) w.rotation.x += spin;
 }
+
+/** avião de cenário (outras companhias): as mesmas formas em DUAS malhas (pintura + peças), para instanciar */
+export function buildParked(l: Livery, tier: number): { paint: THREE.BufferGeometry; map: THREE.CanvasTexture; parts: THREE.BufferGeometry } {
+  const fp = fusePaint(l, tier >= 2 ? 1024 : 512);
+  fp.glow.dispose();
+  const b = new GeoBuilder();
+  b.ao = false;
+  b.bevel = 0;
+  const [white, tail, stripe, belly] = [vc('#dfe3ec'), vc(l.tail), vc(l.stripe), vc(l.belly)];
+  const uv0 = (): [number, number] => [0, 0];
+  const at = (S: Sta[], ...xs: number[]) => xs.map((x) => staAt(S, x));
+  for (const s of [-1, 1]) {
+    const m: Map3 = (x, h, z, out) => out.set(s * x, h, z);
+    b.geo(foil(at(WING, 1.2, 6.2, 16.35), 0, 1, m, 0.035, uv0), white);
+    b.geo(foil([TIPW[0], TIPW[2], TIPW[3], TIPW[5]], 0, 1, m, 0.02, uv0), stripe);
+    b.geo(foil(at(TAILH, 0.5, 6.2), 0, 1, m, 0, uv0), white);
+    b.lathe([[0.95, 0.35], [1.12, 0], [1.24, 0.3], [1.31, 1.3], [1.2, 2.65], [0.98, 3.42], [0.7, 3.4]], s * ENG.x, ENG.y, ENG.z0, l.id === 'night' ? stripe : vc(l.body), 16, Math.PI / 2);
+    b.lathe([[0.7, 3.3], [0.5, 4.3], [0.05, 4.9]], s * ENG.x, ENG.y, ENG.z0, vc('#7d8496'), 10, Math.PI / 2);
+    b.cyl(0.99, 0.99, 0.05, s * ENG.x, ENG.y, ENG.z0 + 0.5, vc('#2d3242'), 16, Math.PI / 2);
+    b.sharp(0.3, 1.1, 4.2, s * ENG.x, ENG.y + 0.5, ENG.z0 + 3.6, vc(l.body));
+    b.cyl(0.13, 0.13, 2, s * 3.75, -2.3, 11.35, vc('#cfd4e2'), 6);
+    for (const k of [-0.4, 0.4]) b.cyl(0.58, 0.58, 0.38, s * 3.75 + k + 0.19, WHEEL_Y + 0.58, 11.35, vc('#2a2c36'), 12, 0, Math.PI / 2);
+    b.cyl(0.4, 0.4, 0.2, s * 0.22 + 0.1, WHEEL_Y + 0.4, -2.55, vc('#2a2c36'), 10, 0, Math.PI / 2);
+    b.geo(patchGeo([[-5.36, 0], [-4.9, 0.93], [-4.16, 0.74], [-4.42, 0]], s, 0.02, 5), vc('#1b2338'));
+    b.geo(patchGeo([[-4.9, 0.93], [-3.2, 1.2], [-3.55, 0.84], [-4.16, 0.74]], s, 0.02, 5), vc('#1b2338'));
+  }
+  b.cyl(0.1, 0.1, 1.9, 0, -2.3, -2.55, vc('#cfd4e2'), 6);
+  const fm: Map3 = (y, h, z, out) => out.set(h, y, z);
+  b.geo(foil([FIN[0], FIN[1], FIN[2], FIN[3]], 0, 1, fm, 0, uv0), tail);
+  // símbolo redondo na deriva
+  for (const s of [-1, 1]) b.sph(1, s * 0.12, FIN_Y + 2.95, 25.35, vc('#ffffff'), 0.14, 1, 1, 12);
+  const fair = new THREE.SphereGeometry(1, 12, 6);
+  fair.scale(2.02, 0.92, 5.6);
+  b.geo(fair, belly, 0, FUSE_Y - 1.78, 9.7);
+  const parts = b.build();
+  const paint = fuselageGeo(tier >= 2 ? 28 : 18, false);
+  // origem = ponto de giro no chão
+  for (const g of [parts, paint]) g.translate(0, -WHEEL_Y, -CG_Z);
+  return { paint, map: fp.map, parts };
+}

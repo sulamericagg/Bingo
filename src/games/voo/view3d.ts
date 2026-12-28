@@ -14,16 +14,16 @@ import { canvas, INK } from '../../3d/common/tex';
 import type { Tier } from '../../core/quality';
 import { BOXES, SPOTS, type Cabin, type Livery } from './data';
 import {
-  airportGeo, bloopGeo, buildCabin, cartGeo, groundTexture, trayGeo, houseGeo, itemGeo, mat, mountainGeo,
-  runwayTexture, skyDome, tapeX, treeGeo, type CabinRefs,
+  bloopGeo, buildCabin, cartGeo, groundTexture, trayGeo, itemGeo, mat, mountainGeo,
+  runwayTexture, tapeX, type CabinRefs,
 } from './models';
-import { skyEnv } from './ambiente';
+import { Airport } from './airport3d';
+import { Ambiente, GROUND_ORDER, skyEnv, worldMat } from './ambiente';
 import { CG_Z, ENG, WHEEL_Y, buildPlane, gearPose, type ExtRefs } from './plane3d';
-import { DRINKS, EYE_CROUCH, EYE_STAND, GS, MAINS, RWY_HALF, RWY_LEN, seatLabel, smokeBottom, type Ev, type Order, type Sim } from './sim';
+import { DEP_Z, DRINKS, EYE_CROUCH, EYE_STAND, GS, MAINS, RWY_HALF, RWY_LEN, seatLabel, smokeBottom, type Ev, type Order, type Sim } from './sim';
 import { GeoBuilder } from '../../3d/common/geo';
 import { vIconImg } from './icons';
 import { FpCamera, fpTuning, type FpCollider } from '../../3d/fpkit';
-import { CloudField } from './clouds';
 
 const TAU = Math.PI * 2;
 /** altura dos olhos a pé (balcões da copa ~0,9 m ficam na cintura) */
@@ -39,11 +39,8 @@ const _m = new THREE.Matrix4();
 const _e = new THREE.Euler();
 const _s = new THREE.Vector3(1, 1, 1);
 const _c = new THREE.Color();
-const _c2 = new THREE.Color();
-const _c3 = new THREE.Color();
 const PAX_SKINS = ['bloop', 'mint', 'sunny', 'ocean', 'kitty', 'bee', 'devil', 'astro'];
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
@@ -332,16 +329,12 @@ export class View3D {
   private planeOff = new THREE.Object3D();
   private cab: CabinRefs;
   private ext: ExtRefs;
-  private sky: THREE.Mesh;
-  private skyU: Record<string, THREE.IUniform>;
+  private amb: Ambiente;
+  private air: Airport;
   private sun: THREE.DirectionalLight;
-  private wSun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
-  private wHemi: THREE.HemisphereLight;
   private redLight: THREE.PointLight | null = null;
   private fireLight: THREE.PointLight | null = null;
-  private fog: THREE.Fog;
-  private cloudF: CloudField;
   private streaks: THREE.LineSegments;
   private streakPos: THREE.Vector3[] = [];
   private lights: THREE.Points;
@@ -465,72 +458,42 @@ export class View3D {
     this.cabin.add(this.cam);
 
     // ---------- mundo ----------
-    this.sky = skyDome();
-    this.skyU = (this.sky.material as THREE.ShaderMaterial).uniforms;
-    this.world.add(this.sky);
-    this.fog = new THREE.Fog('#ffd7a8', 2500, 70000);
-    this.world.fog = this.fog;
-    this.wHemi = new THREE.HemisphereLight('#ffe8d0', '#5a6a7a', 1.2);
-    this.wSun = new THREE.DirectionalLight('#ffd8a0', 2.2);
-    this.world.add(this.wHemi, this.wSun, this.wSun.target);
+    this.amb = new Ambiente(this.world, q.tier);
+    if (q.shadows) {
+      const s = this.amb.sunL;
+      s.castShadow = true;
+      s.shadow.mapSize.set(2048, 2048);
+      const sc = s.shadow.camera;
+      sc.left = sc.bottom = -62;
+      sc.right = sc.top = 62;
+      sc.near = 200;
+      sc.far = 1800;
+      s.shadow.bias = -0.0008;
+      s.shadow.normalBias = 0.12;
+      s.shadow.autoUpdate = false;
+    }
     const gTex = groundTexture(q.tier >= 2 ? 2048 : 1024);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(200000, 200000), new THREE.MeshLambertMaterial({ map: gTex }));
+    gTex.repeat.set(3, 3);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(200000, 200000), worldMat({ map: gTex, kind: 'terra' }));
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -4, 10000);
-    gTex.repeat.set(3, 3);
+    ground.renderOrder = GROUND_ORDER;
     this.world.add(ground);
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(9000, 12000), new THREE.MeshLambertMaterial({ color: '#7fb85e', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
-    grass.rotation.x = -Math.PI / 2;
-    grass.position.set(0, -0.5, -500);
-    this.world.add(grass);
-    const rwy = new THREE.Mesh(new THREE.PlaneGeometry(RWY_HALF * 2 + 6, RWY_LEN + 40), new THREE.MeshLambertMaterial({ map: runwayTexture(), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
-    rwy.rotation.x = -Math.PI / 2;
-    rwy.position.set(0, 0.05, -RWY_LEN / 2 + 10);
-    this.world.add(rwy);
-    const ap = new THREE.Mesh(airportGeo(q.tier < 2), mat(false));
-    (ap.material as THREE.MeshLambertMaterial).polygonOffset = true;
-    (ap.material as THREE.MeshLambertMaterial).polygonOffsetFactor = -2;
-    this.world.add(ap);
-    // árvores, casas e montanhas
-    const nT = [250, 450, 750, 1000][q.tier];
-    const trees = new THREE.InstancedMesh(treeGeo(), mat(false), nT);
+    const rwT = runwayTexture(q.tier >= 1);
+    this.air = new Airport(q.tier, gTex, rwT);
+    this.dispose.push(gTex, rwT, this.air);
+    this.world.add(this.air.group, this.air.blob);
     let seed = 99;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < nT; i++) {
-      let x = 0;
-      let z = 0;
-      for (let k = 0; k < 8; k++) {
-        x = (rnd() * 2 - 1) * 5000;
-        z = -3500 + rnd() * 16000;
-        if (!(Math.abs(x) < 220 && z > -2900 && z < 1600) && !(x > 60 && x < 760 && z < -150 && z > -2500)) break;
-      }
-      const s = 9 + rnd() * 12;
-      _m.compose(_v.set(x, -0.5, z), _q.setFromAxisAngle(UP, rnd() * TAU), _v2.set(s, s * (0.8 + rnd() * 0.6), s));
-      trees.setMatrixAt(i, _m);
-    }
-    this.world.add(trees);
-    const nH = [60, 120, 200, 280][q.tier];
-    const houses = new THREE.InstancedMesh(houseGeo(), mat(false), nH);
-    for (let i = 0; i < nH; i++) {
-      const cx = i % 3 === 0 ? -1800 : i % 3 === 1 ? 2600 : -900;
-      const cz = i % 3 === 0 ? 4000 : i % 3 === 1 ? 9000 : -4200;
-      const s = 12 + rnd() * 10;
-      _m.compose(_v.set(cx + (rnd() * 2 - 1) * 700, -0.5, cz + (rnd() * 2 - 1) * 700), _q.setFromAxisAngle(UP, Math.round(rnd() * 4) * (Math.PI / 2)), _v2.set(s, s, s * 1.3));
-      houses.setMatrixAt(i, _m);
-    }
-    this.world.add(houses);
-    const mts = new THREE.InstancedMesh(mountainGeo(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#3c4658' }), 30);
-    for (let i = 0; i < 30; i++) {
-      const a = (i / 30) * TAU + rnd() * 0.2;
-      const d = 38000 + rnd() * 22000;
-      const w = 3000 + rnd() * 4500;
-      _m.compose(_v.set(Math.cos(a) * d, -10, 12000 + Math.sin(a) * d), _q.identity(), _v2.set(w, 900 + rnd() * 2400, w));
+    const mts = new THREE.InstancedMesh(mountainGeo(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: '#3c4658' }), 34);
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * TAU + rnd() * 0.2;
+      const d = 52000 + rnd() * 22000;
+      const w = 3500 + rnd() * 5000;
+      _m.compose(_v.set(Math.cos(a) * d, -10, 30000 + Math.sin(a) * d * 1.25), _q.identity(), _v2.set(w, 1100 + rnd() * 2600, w));
       mts.setMatrixAt(i, _m);
     }
     this.world.add(mts);
-    // nuvens: cachos de bolotas macias (billboards ordenados), véu branco ao atravessar
-    this.cloudF = new CloudField(q.tier);
-    this.world.add(this.cloudF.mesh);
     // riscos de vento/velocidade
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STREAKS * 6), 3));
@@ -540,13 +503,13 @@ export class View3D {
     this.world.add(this.streaks);
     // luzes do aeroporto
     this.lights = this.buildLights();
-    this.world.add(this.lights);
+    this.air.group.add(this.lights);
     this.papi = lightPoints(4);
     for (let i = 0; i < 4; i++) {
       (this.papi.geometry.getAttribute('position') as THREE.BufferAttribute).setXYZ(i, -RWY_HALF - 14 - i * 10, 1.5, -330);
       (this.papi.geometry.getAttribute('size') as THREE.BufferAttribute).setX(i, 9);
     }
-    this.world.add(this.papi);
+    this.air.group.add(this.papi);
     this.world.add(this.planeObj);
     this.planeObj.add(this.planeOff);
     for (let i = 0; i < 4; i++) {
@@ -854,6 +817,7 @@ export class View3D {
     // anima o exterior (trem, superfícies de comando, ventoinhas, asas, farol, vórtices)
     this.animExterior(dt, gearPos, throttle);
     // PAPI e "coelho" das luzes de aproximação
+    this.updateSite(dt, ext, gearPos);
     this.updateAirportLights();
     // instrumentos (texturas) ~12 Hz
     this.instT -= dt;
@@ -869,11 +833,11 @@ export class View3D {
     this.wfx.update(dt, this.wcam.fov, h);
     // ----- nuvens (precisam da câmera do mundo já posicionada) -----
     this.wcam.updateMatrixWorld();
-    this.inCloud = this.cloudF.update(dt, this.wcam.position, this.planeObj.position, hdg, s.flying && f.alt > 150, this.t);
+    this.amb.inCloud = this.amb.clouds.update(dt, this.wcam.position, this.planeObj.position, hdg, s.flying && f.alt > 150, this.t);
     // ----- render -----
     this.r.clear();
     this.r.render(this.world, this.wcam);
-    if (this.cloudF.wash.visible) this.r.render(this.cloudF.washScene, this.cloudF.washCam);
+    if (this.amb.clouds.wash.visible) this.r.render(this.amb.clouds.washScene, this.amb.clouds.washCam);
     if (!ext) {
       this.r.clearDepth();
       this.r.render(this.cabin, this.cam);
@@ -955,7 +919,7 @@ export class View3D {
     // vórtices de ponta de asa (carga g / α alto / úmido) e rastros de condensação em altitude
     const ext = this.extCam || !!this.ending || this.shot === 'takeoff';
     const spdK = clamp((f.spd - 55) / 40, 0, 1);
-    const vort = live && s.flying ? clamp((f.gload - 1.08) * 2.2 + Math.max(0, f.alpha - 0.09) * 6 + this.inCloud * 0.6, 0, 1) * spdK : 0;
+    const vort = live && s.flying ? clamp((f.gload - 1.08) * 2.2 + Math.max(0, f.alpha - 0.09) * 6 + this.amb.inCloud * 0.6, 0, 1) * spdK : 0;
     const con = live && s.flying && f.alt > 2000 ? clamp((f.alt - 2000) / 300, 0, 1) * clamp(throttle * 1.6, 0, 1) * 0.55 : 0;
     for (let i = 0; i < this.trails.length; i++) {
       const tr = this.trails[i];
@@ -970,34 +934,16 @@ export class View3D {
   private fanRpm = [0, 0];
   private trails: Ribbon[] = [];
   private engTail = [-1, 1].map((s) => new THREE.Vector3(s * ENG.x, ENG.y, ENG.z1 + 0.6));
-  private inCloud = 0;
 
   private updateSky(k: number): void {
-    const u = this.skyU;
-    (u.top.value as THREE.Color).set('#4f74d6').lerp(_c.set('#3b3f96'), k);
-    (u.mid.value as THREE.Color).set('#a9cdf2').lerp(_c.set('#f2a0a6'), k);
-    (u.hor.value as THREE.Color).set('#ffe2b8').lerp(_c.set('#ffae6e'), k);
-    const el = lerp(0.24, 0.06, k);
-    const sd = u.sunDir.value as THREE.Vector3;
-    sd.set(-Math.cos(el) * 0.9, Math.sin(el), Math.cos(el) * 0.42).normalize();
-    this.fog.color.copy(u.hor.value as THREE.Color);
-    this.wSun.color.set('#fff0d8').lerp(_c.set('#ff9a5a'), k);
-    this.wSun.position.copy(sd).multiplyScalar(1000).add(this.wcam.position);
-    this.wSun.target.position.copy(this.wcam.position);
-    this.wHemi.color.set('#e8f0ff').lerp(_c.set('#ffc8b0'), k);
-    this.sky.position.copy(this.wcam.position);
-    // dentro da nuvem: neblina fechada (medido pelas nuvens no quadro anterior)
-    const inCloud = this.inCloud;
-    this.fog.near = lerp(2500, 20, inCloud);
-    this.fog.far = lerp(70000, 900, inCloud);
-    if (inCloud > 0) this.fog.color.lerp(_c.set('#f4eef2'), inCloud);
-    // nuvens: topo claro (pôr do sol rosado no fim), base lilás
-    this.cloudF.setColors(_c.set('#ffffff').lerp(_c2.set('#ffe2d2'), k), _c3.set('#b9c3e2').lerp(_c2.set('#c79aae'), k), this.fog);
+    this.amb.update(k, this.wcam.position);
+    const sd = this.amb.sunDir;
+    const inCloud = this.amb.inCloud;
     // sol dentro da cabine (direção local)
     _q.copy(this.planeObj.quaternion).invert();
     _v.copy(sd).applyQuaternion(_q);
     this.sun.position.set(0, 0, 8).addScaledVector(_v, 30);
-    this.sun.color.copy(this.wSun.color);
+    this.sun.color.copy(this.amb.sunL.color);
     this.sun.intensity = (this.q.standard ? 1.7 : 1.0) * (1 - inCloud * 0.7);
   }
 
@@ -1040,6 +986,47 @@ export class View3D {
     (st.material as THREE.LineBasicMaterial).opacity = Math.min(0.42, 0.12 + (v - 45) / 400 + this.sim.turb * 0.4);
   }
 
+  /** o mesmo aeroporto serve à partida e ao destino: muda de lugar no meio da viagem (31 km de cada um) */
+  private updateSite(dt: number, ext: boolean, _gear: number): void {
+    const P = this.planeObj.position;
+    const s = this.sim;
+    const g = this.air.group;
+    const dep = P.z > DEP_Z / 2;
+    const gx = dep ? s.dep.x : 0;
+    const gz = dep ? DEP_Z : 0;
+    if (g.position.x !== gx || g.position.z !== gz) g.position.set(gx, 0, gz);
+    const d = Math.hypot(P.x - gx, P.z - gz + 1000);
+    const near = P.y < 1400 && d < 9000;
+    this.air.update(dt, near, s.progress, s.f.wind, s.f.wind > 0 ? Math.PI / 2 : -Math.PI / 2);
+    // sombra do avião no chão: de verdade (nível alto) ou mancha (leve)
+    const low = P.y < 130 && near;
+    const sun = this.amb.sunL;
+    if (sun.castShadow) {
+      if (ext && low) {
+        sun.position.copy(P).addScaledVector(this.amb.sunDir, 900);
+        sun.target.position.copy(P);
+        sun.shadow.needsUpdate = true;
+        this.shadowOn = true;
+      } else if (this.shadowOn) {
+        // longe do chão: limpa o mapa uma vez (senão a sombra antiga fica "colada")
+        sun.position.set(0, 90000, 0);
+        sun.target.position.set(0, 0, 0);
+        sun.shadow.needsUpdate = true;
+        this.shadowOn = false;
+      }
+    }
+    const b = this.air.blob;
+    b.visible = low && ext && !sun.castShadow;
+    if (b.visible) {
+      const h = Math.max(0, P.y + WHEEL_Y);
+      const e = this.amb.sunDir;
+      b.position.set(P.x - (e.x / Math.max(0.3, e.y)) * h, 0.12, P.z - (e.z / Math.max(0.3, e.y)) * h);
+      b.rotation.y = this.planeObj.rotation.y;
+      b.scale.setScalar(1 + h / 120);
+      (b.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - h / 130);
+    }
+  }
+  private shadowOn = false;
   private updateAirportLights(): void {
     const ca = this.lights.geometry.getAttribute('color') as THREE.BufferAttribute;
     const ph = (this.t * 2.2) % 1;
@@ -1052,7 +1039,7 @@ export class View3D {
     // PAPI: brancas acima do ângulo, vermelhas abaixo
     const pa = this.papi.geometry.getAttribute('color') as THREE.BufferAttribute;
     const cp = this.wcam.position;
-    const ang = (Math.atan2(cp.y, Math.max(1, cp.z + 330)) * 180) / Math.PI;
+    const ang = (Math.atan2(cp.y, Math.max(1, cp.z - this.air.group.position.z + 330)) * 180) / Math.PI;
     const th = [3.5, 3.17, 2.83, 2.5];
     for (let i = 0; i < 4; i++) {
       if (ang > th[i]) pa.setXYZ(i, 1.4, 1.4, 1.3);
@@ -1232,8 +1219,8 @@ export class View3D {
     if (n === 0) {
       // baixinho, de frente em 3/4: motores acordando
       const k = ease(T / 5);
-      c.position.set(P.x + 17 - k * 3.5 + hx, 2.1 + k * 1.2 + hy, P.z - 31 + k * 4);
-      c.lookAt(P.x - 1.5, P.y + 1.4, P.z - 3);
+      c.position.set(P.x - 17 + k * 3 + hx, 1.9 + k * 1.3 + hy, P.z - 33 + k * 5);
+      c.lookAt(P.x + 2.5, P.y + 1.6, P.z - 3);
       fov = 40 - k * 4;
     } else if (n === 1) {
       // colado na asa, correndo junto
@@ -1243,7 +1230,7 @@ export class View3D {
       fov = 44;
     } else if (n === 2) {
       // parado na beira da pista: o avião vem, passa e vai embora
-      if (fresh) this.shotP.set(P.x + 36, 2.2, P.z - 270);
+      if (fresh) this.shotP.set(P.x - 38, 2.2, P.z - 300);
       c.position.copy(this.shotP);
       c.position.x += hx;
       c.position.y += hy;
@@ -1912,7 +1899,7 @@ export class View3D {
 
   destroy(): void {
     disposeEnv();
-    this.cloudF.dispose();
+    this.amb.dispose();
     this.r.dispose();
     this.fx.dispose();
     this.flames.dispose();

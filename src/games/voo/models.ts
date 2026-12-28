@@ -749,7 +749,10 @@ export function skyDome(): THREE.Mesh {
       void main(){ float h = vD.y; vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.02, 0.55, h)) : mix(hor, hor*0.75, smoothstep(0.0,-0.3,h));
         c = mix(hor, c, smoothstep(-0.02, 0.12, h) * (h>0.0?1.0:0.0) + (h>0.0?0.0:1.0));
         float s = max(0.0, dot(vD, sunDir)); c += sunCol * (pow(s, 900.0)*2.5 + pow(s, 24.0)*0.35 + pow(s,4.0)*0.12);
-        gl_FragColor = vec4(c, 1.0); }`,
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
@@ -834,33 +837,47 @@ export function groundTexture(size: number): THREE.CanvasTexture {
 }
 
 /** textura da pista (asfalto, eixo, cabeceira, zona de toque) */
-export function runwayTexture(): THREE.CanvasTexture {
-  const [cv, c] = canvas(128, 2048);
-  c.fillStyle = '#6e6f7c';
+export function runwayTexture(hi = true): THREE.CanvasTexture {
+  const S = hi ? 2 : 1;
+  const [cv, c] = canvas(128 * S, 2048 * S);
+  c.scale(S, S);
+  c.fillStyle = '#6a6c77';
   c.fillRect(0, 0, 128, 2048);
-  for (let i = 0; i < 3000; i++) {
-    c.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},0.05)`;
-    c.fillRect(Math.random() * 128, Math.random() * 2048, 2, 2);
+  // placas de asfalto e remendos
+  for (let y = 0; y < 2048; y += 24) {
+    c.fillStyle = `rgba(${Math.random() < 0.5 ? '20,22,34' : '200,205,220'},${Math.random() * 0.07})`;
+    c.fillRect(0, y, 128, 24);
   }
-  const W = '#f4f4f0';
-  c.fillStyle = W;
-  // bordas
-  c.fillRect(3, 0, 2, 2048);
-  c.fillRect(123, 0, 2, 2048);
-  // eixo tracejado
-  for (let y = 120; y < 1930; y += 36) c.fillRect(62, y, 4, 20);
+  // borracha dos pousos nas zonas de toque
+  for (const y0 of [2048 - 330, 330]) {
+    for (let i = 0; i < 260; i++) {
+      const s = Math.random() < 0.5 ? -1 : 1;
+      c.fillStyle = `rgba(18,18,26,${0.03 + Math.random() * 0.06})`;
+      c.fillRect(64 + s * (7 + Math.random() * 9), y0 - 170 + Math.random() * 300, 1.6, 20 + Math.random() * 70);
+    }
+  }
+  c.fillStyle = '#f4f4f0';
+  c.fillRect(4, 0, 2, 2048);
+  c.fillRect(122, 0, 2, 2048);
+  for (let y = 150; y < 1900; y += 36) c.fillRect(63, y, 2, 22);
   // "piano" das duas cabeceiras
-  for (const y0 of [8, 2040 - 50]) for (let k = 0; k < 8; k++) c.fillRect(10 + k * 7 + (k > 3 ? 44 : 0), y0, 4, 42);
-  // zona de toque e ponto de mira
-  for (const dir of [1, -1]) {
-    const base = dir > 0 ? 2048 - 110 : 110;
-    c.fillRect(30, base - dir * 160 - 30, 12, 60);
-    c.fillRect(86, base - dir * 160 - 30, 12, 60);
-    for (let k = 1; k < 4; k++) {
-      c.fillRect(26, base - dir * (230 + k * 60), 4, 22);
-      c.fillRect(34, base - dir * (230 + k * 60), 4, 22);
-      c.fillRect(90, base - dir * (230 + k * 60), 4, 22);
-      c.fillRect(98, base - dir * (230 + k * 60), 4, 22);
+  for (const y0 of [10, 2038 - 28]) for (let k = 0; k < 8; k++) c.fillRect(12 + k * 6.2 + (k > 3 ? 55 - 24.8 + 24 : 0), y0, 3.6, 28);
+  // números das cabeceiras
+  c.font = '900 26px Fredoka, system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('36', 64, 2048 - 62);
+  c.save();
+  c.translate(64, 62);
+  c.rotate(Math.PI);
+  c.fillText('18', 0, 0);
+  c.restore();
+  // ponto de mira e zona de toque
+  for (const d of [1, -1]) {
+    const y = (m: number) => (d > 0 ? 2048 - m : m);
+    for (const s of [-1, 1]) {
+      c.fillRect(64 + s * 24 - 5, y(270) - 18, 10, 36);
+      for (let k = 0; k < 4; k++) for (let q = 0; q < 3 - Math.min(2, k); q++) c.fillRect(64 + s * (22 + q * 5) - 1.6, y(150 + k * 115 + (k > 0 ? 35 : 0)) - 9, 3.2, 18);
     }
   }
   const tx = new THREE.CanvasTexture(cv);
@@ -870,32 +887,6 @@ export function runwayTexture(): THREE.CanvasTexture {
 }
 
 /** prédio/torre/hangares do aeroporto (geometria mesclada) */
-export function airportGeo(lite: boolean): THREE.BufferGeometry {
-  const b = new GeoBuilder();
-  b.bevel = lite ? 0 : 1;
-  b.ao = false;
-  // pista taxi e pátio
-  b.sharp(22, 0.2, 2600, 120, -0.1, -1300, '#5a5b66');
-  for (let z = -2400; z <= -200; z += 550) b.sharp(100, 0.2, 18, 70, -0.1, z, '#5a5b66');
-  b.sharp(420, 0.2, 520, 330, -0.1, -1300, '#6a6b76');
-  // terminal com vidros
-  b.box(60, 22, 300, 430, 0, -1300, '#f2ece2');
-  b.box(61, 6, 290, 430, 9, -1300, '#5fb8e0');
-  b.box(64, 3, 304, 430, 22, -1300, '#ff5cae');
-  // torre
-  b.cyl(9, 11, 70, 240, 0, -650, '#e8e2f0', 12);
-  b.cyl(18, 14, 14, 240, 70, -650, '#5fb8e0', 12);
-  b.cyl(20, 20, 4, 240, 84, -650, '#2b2f6b', 12);
-  // hangares
-  for (let i = 0; i < 3; i++) {
-    const z = -2100 + i * 180;
-    b.box(110, 32, 120, 360, 0, z, ['#c9d4e6', '#e6d6c8', '#d8d0e0'][i]);
-    b.cyl(60, 60, 110, 360, 32, z, ['#a6b4cc', '#d6b8a0', '#b8acd0'][i], 12, 0, Math.PI / 2);
-  }
-  // estacionamento e prédios menores
-  for (let i = 0; i < 10; i++) b.box(30 + (i % 3) * 10, 12 + (i % 4) * 5, 40, 540 + (i % 2) * 60, 0, -1700 + i * 90, ['#e6d6c8', '#f0b8a0', '#d8d0e0', '#c9d4e6'][i % 4]);
-  return b.build();
-}
 
 /** árvore e casinha para instanciar */
 export function treeGeo(): THREE.BufferGeometry {
