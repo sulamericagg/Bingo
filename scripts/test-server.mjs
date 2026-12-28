@@ -33,7 +33,7 @@ async function startServer() {
   child = spawn(
     'npx',
     ['wrangler', 'dev', '--local', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', persist, '--var', `ADMIN_PASSWORD:${PASSWORD}`, ...accountVars(), '--show-interactive-dev-session=false'],
-    { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
+    { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } },
   );
   let log = '';
   child.stdout.on('data', (d) => (log += d));
@@ -1030,7 +1030,11 @@ main()
     failed++;
   })
   .finally(() => {
-    if (child) child.kill('SIGTERM');
+    try {
+      if (child) process.kill(-child.pid, 'SIGTERM'); // o grupo todo: só o npx deixaria o wrangler órfão
+    } catch {
+      /* já saiu */
+    }
     if (persist) rmSync(persist, { recursive: true, force: true });
     process.exit(failed ? 1 : 0);
   });
