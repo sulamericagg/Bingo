@@ -58,12 +58,12 @@ const T = { q, ok, wait, all, shots, ev, launch, syncs, spread, errs, home };
   const url = await server();
   const A = await player(url, 'land915', 'Ana');
   const B = await player(url, 'land740', 'Beto');
-  const C = await player(url, 'tab', 'Caio');
-  const ps = [A, B, C];
+  const C = process.env.QA_N === '2' ? null : await player(url, 'tab', 'Caio'); // QA_N=2: só dois (jogos pesados)
+  const ps = [A, B, C].filter(Boolean);
   ok('A cria o grupo', await ev(A, () => window.__online.sq.createSquad()));
   const g = await ev(A, () => { const s = window.__online.sq.squad(); return { id: s.id, code: s.code }; });
-  for (const p of [B, C]) await ev(p, (g) => window.__online.sq.joinSquad(g.id, g.code), g);
-  ok('os 3 no grupo, A é a líder', await all(ps, () => { const s = window.__online.sq.squad(); return s?.members.filter((m) => m.on).length === 3; }));
+  for (const p of ps.slice(1)) await ev(p, (g) => window.__online.sq.joinSquad(g.id, g.code), g);
+  ok('todos no grupo, A é a líder', await all(ps, (n) => { const s = window.__online.sq.squad(); return s?.members.filter((m) => m.on).length === n; }, 15000, ps.length));
   for (const s of STEPS) {
     const m = await import(`./online-junto/${s}.mjs`);
     console.log(`\n— ${s}`);

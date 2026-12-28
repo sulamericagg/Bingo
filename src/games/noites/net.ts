@@ -5,6 +5,7 @@
  *  Código da sala = 6 dígitos derivados do id do anfitrião, então
  *  amigos entram pela lista de amigos sem digitar nada.
  * ============================================================ */
+import { dropOnOffline } from '../../party/backoff';
 import { wsUrl } from '../../social/net';
 import { lootPhys, type Action, type Bag, type Player, type Sim } from './sim';
 import { packSlots, unpackSlots } from './items';
@@ -81,6 +82,7 @@ export class NightsNet {
         else if (m.t === 'g') this.onMsg?.(m.m as Msg, String(m.f));
         else this.onMsg?.(m);
       };
+      dropOnOffline(ws);
       ws.onclose = () => {
         this.open = false;
         fin('offline');

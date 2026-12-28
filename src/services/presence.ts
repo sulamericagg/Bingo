@@ -20,7 +20,7 @@ import type { JoinPresence, PeerState, PresenceSession } from './presence-api';
 import { SKINS } from '../game/skins';
 import { me, wsUrl } from '../social/net';
 import { partyRoomFor } from '../party/contract';
-import { makeRetry } from '../party/backoff';
+import { dropOnOffline, makeRetry } from '../party/backoff';
 
 const EMOTE_MS = 3000;
 const BOT_DELAY_MS = 3000;
@@ -115,6 +115,7 @@ class Session implements PresenceSession {
             this.changed();
           } else this.onMsg(m);
         };
+        dropOnOffline(ws);
         ws.onclose = () => {
           clearTimeout(to);
           resolve();

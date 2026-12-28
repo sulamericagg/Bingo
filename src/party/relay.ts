@@ -8,7 +8,7 @@
  */
 import { wsUrl } from '../social/net';
 import type { JNet, Me, NetEvent, Peer } from '../games/jangada/net';
-import { makeRetry, type Retry } from './backoff';
+import { dropOnOffline, makeRetry, type Retry } from './backoff';
 
 export type Link = 'lost' | 'back' | 'away' | 'home';
 export const HOLD_MS = 10 * 60_000;
@@ -105,6 +105,7 @@ class Owned implements OwnedNet {
         }
         this.checkOwner();
       };
+      dropOnOffline(ws);
       ws.onclose = (e) => {
         if (!settled) return end('offline');
         if (this.ws !== ws) return;

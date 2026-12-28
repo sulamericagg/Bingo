@@ -15,7 +15,7 @@ import { apiBase, me, wsUrl } from '../social/net';
 import { social } from '../social/store';
 import { profile } from '../services/profile';
 import { clearPartyRoom, partyGame, partyLaunch, partyRoomFor } from './contract';
-import { makeRetry } from './backoff';
+import { dropOnOffline, makeRetry } from './backoff';
 
 export interface SquadMember {
   id: string;
@@ -179,6 +179,7 @@ function connect(sid: string, code: string): Promise<boolean> {
           finish(false);
         }
       };
+      dropOnOffline(sock);
       sock.onclose = () => {
         clearTimeout(timer);
         if (ws !== sock) return;

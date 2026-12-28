@@ -281,7 +281,7 @@ export function groupLaunchIntro(parent: HTMLElement, def: IntroInfo, tier: numb
     const a = bus.on('host-ready', (id: string) => id === def.id && end());
     const b = bus.on('host-close', () => ((gone = true), end()));
     // jogo cujo menu aparece antes de terminar de abrir: menu na tela já é "pronto"
-    const c = window.setInterval(() => document.querySelector('#game-host.on .sm') && end(), 500);
+    const c = window.setInterval(() => document.querySelector('#game-host.on .sm, #game-host.on .sv-root') && end(), 500);
     const end = () => (clearInterval(c), a(), b(), res());
   });
   const free = holdSync();

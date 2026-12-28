@@ -24,7 +24,7 @@ import { CIRCUIT_ITEMS, Circuits } from './circuits';
 import { BLUEPRINT, BLUEPRINTS, ChaseCam, DriveHud, EXTRA_ITEMS, PARTS, VEH_GROUP, VEH_RECIPES, VehicleManager, openGarage, type PartCat } from './content/vehicles';
 import { MobManager, MOB_ITEMS, type MobHost, type Mob as BigMob, type BiomeId } from './content/mobs';
 import { WBIOMES } from './biomes';
-import { BLOCKS, BLOCK_CHUNK, BlockStore, BlockWorld, blockDef, blockForItem, blockIconURL, breakInfo, rollDrops } from './content/blocks';
+import { BLOCKS, BLOCK_CHUNK, BlockStore, BlockWorld, blockDef, blockNum, blockForItem, blockIconURL, breakInfo, rollDrops } from './content/blocks';
 import { WSPECIES } from './biomes';
 import { AimFx } from './aimfx';
 import { TREE_STRIDE } from './chunk';
@@ -216,7 +216,14 @@ export class Sandbox implements MundoAPI {
       cub.onRestored = (ch) => this.circ.scan(ch);
     }
     // circuitos de Faísca, pistões e elevador (blocos com lógica)
-    this.circ = new Circuits(this.blocks, {
+    // as trocas feitas pelos circuitos também vão para os amigos (net.ts: circOut)
+    const cb = Object.create(this.blocks) as BlockWorld;
+    cb.setBlock = (x, y, z, num, meta = 0) => {
+      const r = this.blocks.setBlock(x, y, z, num, meta);
+      this.net?.circOut(x, y, z, typeof num === 'string' ? blockNum(num) : num, meta);
+      return r;
+    };
+    this.circ = new Circuits(cb, {
       player: () => ({ x: g.px, y: g.py, z: g.pz }),
       movePlayer: (dx, dy, dz) => {
         g.px += dx;
@@ -1309,7 +1316,7 @@ export class Sandbox implements MundoAPI {
       return;
     }
     // 2b) alavanca/botão na mira: liga (mesmo com bloco na mão)
-    if (this.tgt?.kind === 'block' && !this.aimMob && this.circ.use(this.tgt.x, this.tgt.y, this.tgt.z)) {
+    if (this.tgt?.kind === 'block' && !this.aimMob && this.useCirc(this.tgt.x, this.tgt.y, this.tgt.z)) {
       this.useCd = 0.2;
       g.swing = 1;
       tap('light');
@@ -1710,6 +1717,15 @@ export class Sandbox implements MundoAPI {
     // cavar/quebrar agora é "segurar" (holdUse), com rachaduras e 1 célula por vez
   }
 
+  /** alavanca/botão: o toque de qualquer jogador vale para todos */
+  useCirc(x: number, y: number, z: number): boolean {
+    if (this.net) this.net.circTouch = true;
+    try {
+      return this.circ.use(x, y, z);
+    } finally {
+      if (this.net) this.net.circTouch = false;
+    }
+  }
   /** muda um bloco (e avisa a rede) */
   setBlock(x: number, y: number, z: number, num: number, rot: number): void {
     this.blocks.setBlock(x, y, z, num, rot);

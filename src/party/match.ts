@@ -9,7 +9,7 @@ import { bus } from '../core/events';
 import { me, wsUrl } from '../social/net';
 import { social } from '../social/store';
 import { profile } from '../services/profile';
-import { makeRetry, type Retry } from './backoff';
+import { dropOnOffline, makeRetry, type Retry } from './backoff';
 
 export interface MatchPlayer {
   id: string;
@@ -153,6 +153,7 @@ export class Match {
         console.warn('[partida]', err);
       }
     };
+    dropOnOffline(ws);
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;

@@ -57,3 +57,25 @@ export function makeRetry(go: () => void, o: { giveUpMs?: number; giveUp?: () =>
     },
   };
 }
+
+/**
+ * O sinal caiu de vez (Wi-Fi desligado, túnel): o soquete pode passar minutos "aberto" sem ninguém do outro lado.
+ * Aqui ele é dado como fechado na hora, e a reconexão começa assim que a internet volta.
+ */
+export function dropOnOffline(ws: WebSocket): void {
+  const off = () => {
+    window.removeEventListener('offline', off);
+    if (ws.readyState > 1) return;
+    const h = ws.onclose;
+    ws.onclose = null;
+    ws.onmessage = null;
+    try {
+      ws.close();
+    } catch {
+      /* já fechado */
+    }
+    h?.call(ws, new CloseEvent('close', { code: 4000, reason: 'offline' }));
+  };
+  window.addEventListener('offline', off);
+  ws.addEventListener('close', () => window.removeEventListener('offline', off));
+}

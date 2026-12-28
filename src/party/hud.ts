@@ -223,7 +223,7 @@ export function startOnlineHud(): void {
     clearInterval(wait);
     wait = window.setInterval(() => {
       if (el) return clearInterval(wait);
-      if (host()?.querySelector('.sm')) clearInterval(wait), mount(id);
+      if (host()?.querySelector('.sm, .sv-root')) clearInterval(wait), mount(id);
     }, 700);
   });
   bus.on('host-close', () => (clearInterval(wait), unmount()));
