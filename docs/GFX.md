@@ -124,6 +124,57 @@ rotorWashLand(env.particles, x, y, z, altura, potência, dt, { color, leaves: tr
   `depthOffset` (maré, enchente) move a beira, o raso e a espuma, inclusive em volta de casas.
 - `WATER_WAVES_GLSL`: a soma das ondas em GLSL (`gfxWaves`) para outro shader acompanhar o mar.
 
+### Fogo (`fire.ts`)
+
+```ts
+const fogo = new Fire(env.quality, { scale: 1, size: 0.6, particles: env.particles, post: env.post });
+fogo.object.position.set(x, yDoChao, z);
+scene.add(fogo.object);                 // crie na carga: a luz entra na cena uma vez só
+const lenha = fireLogs(env.quality, { scale: 1 });   // opcional: toras com brasa pulsando (1 chamada)
+// por quadro
+fogo.size = combustivel;                // 0 = só brasa … 1 = fogueirão
+fogo.wind.set(ventoX, ventoZ);          // m/s: deita a chama, leva fumaça e faíscas, atiça a brasa
+fogo.rain = chuva;                      // 0..1: abafa e fumega
+fogo.update(dt, camera);
+lenha.heat.value = 0.4 + 0.6 * fogo.level;
+// fogo.glow (0..~1,2) já vem com a oscilação: use no som do crepitar ou para clarear o rosto de quem está perto
+```
+
+- **O que desenha:** labaredas (placas viradas para a câmera cujo contorno é ruído animado: sobem, se
+  dividem, pedaços se soltam e somem), base azulada, faíscas no próprio shader, leito de brasa pulsando e
+  clarão no chão. **2 chamadas de desenho em todos os níveis** (1 sem `embers`), sem geometria de chama:
+  não existe triângulo, cone nem degrau de cor para aparecer. Vista de cima a placa deita para a câmera.
+- **Por nível:** Mínimo = 2 camadas de chama e clarão no chão, sem luz; Baixo = + luz pontual que oscila;
+  Médio = 3 camadas, brilho HDR no bloom; Alto = + ar tremendo (`post.heat`, sem passe extra).
+- **Com `particles`:** fumaça fina e brasas soltas do pool do ambiente (somem sozinhas com o orçamento).
+- **Receitas:** tocha `{ scale: 0.3, embers: false }` (filha da mão/poste; a chama sobe sempre no eixo do
+  mundo); fogão a gás `{ scale: 0.14, blue: 1, embers: false, smoke: 0 }`; incêndio de casa
+  `{ scale: 2, width: 3, billboard: false, embers: false }` (uma placa por parede ou janela, no plano XY do
+  objeto); jangada: a fogueira normal, filha do convés.
+- **Cuidado:** cada `Fire` com luz é uma luz pontual a mais para todos os materiais. Em cena com muitas
+  tochas passe `light: false` na maioria e deixe a luz só nas 2 ou 3 mais perto.
+- `post.heat(x, y, z, raio, força)` serve a qualquer fonte de calor (lava, escapamento): chame todo quadro;
+  valem as 4 mais perto; fora do Alto não custa nada.
+
+### De dentro d'água (`underwater.ts`) e marca de molhado (`wet.ts`)
+
+```ts
+const uw = new Underwater(scene, env.quality);
+uw.setLook('#171d10', '#8a8e58');                        // fundo turvo e luz que entra
+uw.update(dt, camera, superficie - camera.position.y, { flowX, flowZ });   // > 0 = dentro d'água
+
+const molhado = wetState();
+wetMark(paredeMat, molhado);                             // qualquer material embutido, com ou sem instâncias
+molhado.front(nivel, xDaFrente, dir);  /* ou */  molhado.level(nivel);  /* sem água: */  molhado.dry(dt);
+```
+
+- `Underwater`: cascas em volta da câmera que escurecem com a distância (volume), raios de luz, bolhas
+  (muitas logo depois do mergulho) e sujeira correndo com a correnteza. 2 desenhos no Mínimo, 3 nos outros,
+  sem textura, sem depender do pós.
+- `wetMark`: escurece e alisa até onde a água chegou, com faixa de lama na linha d'água e borda irregular.
+- Na água: `uSilt`/`uSiltCol` (lodo: água barrenta e opaca fora do raso) e `uDrift` (x, y = sentido no plano,
+  z = força: fios de espuma correndo) nos uniforms de `Water.material` e de `fluidMaterial`.
+
 ### Motion blur
 
 Só existe no nível 3 (`motionBlurTaps > 0`) e obedece à chave **Ajustes > Gráficos > Desfoque de movimento**
@@ -169,8 +220,8 @@ O que cada nível **não** paga:
 ## Limites conhecidos
 
 - Ainda não existem no módulo: refração de tela na água (a transparência no raso é por alfa e profundidade
-  assada), oclusão ambiente de tela, profundidade de campo, campo de ondulação por equação de onda, ar
-  tremendo de calor.
+  assada), oclusão ambiente de tela, profundidade de campo, campo de ondulação por equação de onda.
+- O ar tremendo (`post.heat`) não confere profundidade: uma fonte atrás de um muro ainda treme a imagem.
 
 - Com a câmera girando rápido as nuvens volumétricas ficam mais macias (a reprojeção amostra o histórico
   com filtro bilinear).
