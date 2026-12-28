@@ -24,6 +24,8 @@ import type { CorredorRun, CResult } from '../modes/corredor/corredor';
 import { THEMES, THEME_META, themeName, type ThemeId } from '../modes/meta';
 import type { RResult } from '../modes/recepcao/data';
 import { Shift } from './shift';
+import type { Noite, NoiteResult } from '../noite/noite';
+import type { Kind } from '../noite/monstro';
 import { esc, hashStr } from './util';
 import { setVoiceOn, stopVoice } from './voice';
 import { introGate } from '../../../3d/cine/gate';
@@ -38,7 +40,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
 export function mapName(id: string): string {
   switch (id) {
     case 'hospital':
-      return t('ano.map.hospital', 'Hospital');
+      return t('ano3.map.hospital', 'Hospital Boa Noite');
     case 'creche':
       return t('ano.map.creche', 'Creche');
     case 'cabanas':
@@ -51,7 +53,7 @@ export function mapName(id: string): string {
   return MAP_META.find((m) => m.id === id)?.pt ?? id;
 }
 function diffName(d: Diff): string {
-  return d === 'facil' ? t('ano.diff.facil', 'Fácil') : d === 'normal' ? t('ano.diff.normal', 'Normal') : t('ano.diff.dificil', 'Difícil');
+  return d === 'facil' ? t('ano3.medinho', 'Medinho') : d === 'normal' ? t('ano3.medo', 'Medo') : t('ano3.medao', 'Medão');
 }
 
 /** cena 3D do menu: o Bocudo balançando num corredor escuro (mantém a tela deitada) */
@@ -134,6 +136,8 @@ class MenuScene {
 export class AnomaliasGame implements MiniGameHandle {
   readonly wrap: HTMLDivElement;
   shift: Shift | null = null;
+  /** partida nova (Hospital) */
+  noite: Noite | null = null;
   private menu: HTMLElement | null = null;
   private menuScene: MenuScene | null = null;
   private sv = anoSave();
@@ -184,6 +188,15 @@ export class AnomaliasGame implements MiniGameHandle {
           setVoiceOn(v);
           persist();
         } });
+        p.faces(DIFFS.map((d, k) => ({ id: d, level: k, label: diffName(d) })), this.sv.diff, (d) => {
+          this.sv.diff = d as Diff;
+          this.sv.fear = true;
+          persist();
+        });
+        p.toggle({ icon: IC.eye(), label: t('ano3.calma', 'Menos luz piscando'), value: !!this.sv.calm, onChange: (v) => {
+          this.sv.calm = v;
+          persist();
+        } });
       },
       build: (p) => {
         const card = (id: 'turno' | 'recepcao' | 'corredor', art: string, name: string, say: string, stars: string, col: string): SmCard => ({
@@ -231,7 +244,6 @@ export class AnomaliasGame implements MiniGameHandle {
   }
 
   private turnoPage(p: SmPage): void {
-    const sv = this.sv;
     p.cards(
       MAP_META.map((mm, i) => {
         const avail = mapAvailable(mm.id);
@@ -262,15 +274,27 @@ export class AnomaliasGame implements MiniGameHandle {
       }),
       { size: 'small', scroll: true },
     );
-    p.faces(
-      DIFFS.map((d, k) => ({ id: d, level: k, label: diffName(d) })),
-      sv.diff,
-      (d) => {
-        sv.diff = d as Diff;
-        persist();
-      },
-    );
-    p.play({ sub: `${mapName(this.selMap)} · ${t('ano.nightN', 'Noite {n}', { n: this.selNight })}`, say: t('ano.play', 'Começar turno'), onTap: () => void this.play(this.selMap, this.selNight) });
+    p.play({ sub: `${mapName(this.selMap)} · ${t('ano.nightN', 'Noite {n}', { n: this.selNight })}`, say: t('ano.play', 'Começar turno'), onTap: () => (this.sv.fear || this.selMap !== 'hospital' ? void this.play(this.selMap, this.selNight) : this.sm?.push((q) => this.fearPage(q), t('ano3.quanto', 'Quanto medo você quer?'))) });
+  }
+
+  /** 1ª vez: tamanho do medo + aviso de luz */
+  private fearPage(p: SmPage): void {
+    const d = this.sv.diff;
+    p.faces(DIFFS.map((x, k) => ({ id: x, level: k, label: diffName(x) })), d, (x) => {
+      this.sv.diff = x as Diff;
+      persist();
+      p.refresh();
+    });
+    p.hint(d === 'facil' ? t('ano3.f.facil', 'Mais luz e nenhum susto de repente.') : d === 'normal' ? t('ano3.f.normal', 'Escuro, com sustos. Fone de ouvido!') : t('ano3.f.dificil', 'Quase sem luz. Elas são rápidas.'), IC.eye());
+    p.toggle({ icon: IC.moon(), label: t('ano3.calmaAviso', 'Este jogo tem luz piscando. Diminuir?'), value: !!this.sv.calm, onChange: (v) => {
+      this.sv.calm = v;
+      persist();
+    } });
+    p.play({ sub: diffName(d), say: t('ano.play', 'Começar turno'), onTap: () => {
+      this.sv.fear = true;
+      persist();
+      void this.play(this.selMap, this.selNight);
+    } });
   }
 
   private recPage(p: SmPage): void {
@@ -314,6 +338,7 @@ export class AnomaliasGame implements MiniGameHandle {
     ld.className = 'ano-loading';
     ld.innerHTML = `<i>${IC.bocudo()}</i><span>${esc(t('ano.loading', 'Preparando o turno...'))}</span>`;
     this.wrap.appendChild(ld);
+    if (mapId === 'hospital') return this.playNoite(night, ld, seedOverride);
     let build: MapBuild;
     try {
       const def = await loadMap(mapId);
@@ -354,6 +379,84 @@ export class AnomaliasGame implements MiniGameHandle {
     ld.remove();
     this.selMap = mapId;
     this.selNight = night;
+  }
+
+  private async playNoite(night: number, ld: HTMLElement, seedOverride?: number): Promise<void> {
+    ld.innerHTML = `<b style="display:block;width:min(240px,50vw);height:8px;border-radius:4px;background:#1b232c;overflow:hidden"><u style="display:block;height:100%;width:4%;background:#e8dcc0;transition:width .25s"></u></b><span>${esc(t('ano3.carrega', 'Apagando as luzes…'))}</span>`;
+    const bar = ld.querySelector<HTMLElement>('u')!;
+    this.menuScene?.dispose();
+    this.menuScene = null;
+    const sv = this.sv;
+    sv.runs++;
+    this.runs++;
+    let n: Noite;
+    try {
+      const { Noite } = await import('../noite/noite');
+      n = await Noite.load({
+        root: this.wrap,
+        night,
+        diff: sv.diff,
+        seed: seedOverride ?? hashStr(`noite|${night}|${sv.runs}`),
+        tier: this.tier,
+        calm: !!sv.calm,
+        known: (sv.known ??= []) as Kind[],
+        tutorial: night === 1 && !sv.tut.noite,
+        load: (k) => (bar.style.width = `${4 + k * 96}%`),
+        onKnown: () => persist(),
+        coins: (r) => Math.round((r.won ? 20 + r.night * 8 : 4) + r.photos * 3),
+        onEnd: (r) => this.endNoite(r),
+        onMenu: () => this.showMenu(),
+        onNext: () => void this.play('hospital', night + 1),
+        onAgain: () => void this.play('hospital', night),
+        onPause: () => this.pauseNoite(),
+      });
+    } catch (e) {
+      console.warn('[anomalias] noite', e);
+      ld.remove();
+      this.showMenu();
+      return;
+    }
+    if (this.destroyed) return n.dispose();
+    this.noite = n;
+    n.start();
+    ld.remove();
+    this.menuMode = 'turno';
+    setLastMode('turno');
+    persist();
+    this.selMap = 'hospital';
+    this.selNight = night;
+    this.setBack(() => this.pauseNoite());
+  }
+  private endNoite(r: NoiteResult): void {
+    const coins = Math.round((r.won ? 20 + r.night * 8 : 4) + r.photos * 3);
+    addCoins(coins);
+    this.sv.photos += r.photos;
+    if (r.won) {
+      this.sv.tut.noite = true;
+      recordNight('hospital', r.night, r.stars);
+    } else this.sv.caught++;
+    persist();
+    this.setBack(() => this.showMenu());
+    reportRun({ game: GAME_ID, score: r.photos * 100 + (r.won ? 500 : 0), coins, durationSec: r.sec, won: r.won, stats: { night: r.night, reported: r.photos, caught: r.caught, stars: r.stars } });
+  }
+  private pauseNoite(): void {
+    const n = this.noite;
+    if (!n || !n.inMatch || n.hud.open) return;
+    n.pause();
+    n.hud.panel(
+      `<h2>${esc(t('ano.paused', 'Pausa'))}</h2><div class="nt-row"><button class="nt-bt go" data-a="ok">${esc(t('ano.continue', 'Continuar'))}</button><button class="nt-bt" data-a="voz" data-keep>${esc(t('ano.voice', 'Voz'))}: <b>${this.sv.voice ? '✓' : '✕'}</b></button><button class="nt-bt" data-a="menu">${esc(t('ano.leave', 'Sair do turno'))}</button></div>`,
+      {
+        voz: () => {
+          this.sv.voice = !this.sv.voice;
+          setVoiceOn(this.sv.voice);
+          persist();
+          const b = n.hud.el.querySelector('[data-a=voz] b');
+          if (b) b.textContent = this.sv.voice ? '✓' : '✕';
+        },
+        menu: () => this.showMenu(),
+      },
+      () => n.resume(),
+    );
   }
 
   /* ------------------------------ modos extras ------------------------------ */
@@ -493,6 +596,8 @@ export class AnomaliasGame implements MiniGameHandle {
     this.run = null;
     this.shift?.dispose();
     this.shift = null;
+    this.noite?.dispose();
+    this.noite = null;
     this.wrap.querySelectorAll('.ano-caught,.ano-dawn,.ano-panel').forEach((e) => e.remove());
   }
 
@@ -578,13 +683,15 @@ export class AnomaliasGame implements MiniGameHandle {
 
   /* ------------------------------ MiniGameHandle ------------------------------ */
   inMatch(): boolean {
-    return !!this.shift?.inMatch || !!this.run?.inMatch;
+    return !!this.noite?.inMatch || !!this.shift?.inMatch || !!this.run?.inMatch;
   }
   pause(): void {
+    this.noite?.pause();
     this.shift?.pause();
     this.run?.pause();
   }
   resume(): void {
+    this.noite?.resume();
     if (this.shift && !this.shift.hud.panelOpen) this.shift.resume();
     if (this.run && !this.run.panelOpen) this.run.resume();
   }

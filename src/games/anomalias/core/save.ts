@@ -18,8 +18,14 @@ export interface AnoSave {
   voice: boolean;
   /** modos extras: Recepção (noites) e Corredor (por tema) */
   modes?: { recepcao?: MapRec; corredor?: Record<string, CorRec>; last?: string; tutRec?: boolean };
+  /** já escolheu o tamanho do medo */
+  fear?: boolean;
+  /** menos luz piscando */
+  calm?: boolean;
+  /** criaturas já apresentadas (NOITE) */
+  known?: string[];
   /** já viu a explicação do caderno / câmera */
-  tut: { photo?: boolean; notebook?: boolean; monitor?: boolean };
+  tut: { noite?: boolean; photo?: boolean; notebook?: boolean; monitor?: boolean };
 }
 export interface CorRec {
   /** maior nível alcançado */
@@ -30,7 +36,7 @@ export interface CorRec {
 }
 const KEY = 'bw-anomalias';
 let cache: AnoSave | null = null;
-const fresh = (): AnoSave => ({ v: 1, diff: 'facil', maps: {}, runs: 0, photos: 0, caught: 0, voice: true, tut: {} });
+const fresh = (): AnoSave => ({ v: 1, diff: 'normal', maps: {}, runs: 0, photos: 0, caught: 0, voice: true, tut: {} });
 
 export function anoSave(): AnoSave {
   if (cache) return cache;
