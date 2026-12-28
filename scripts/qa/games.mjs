@@ -73,6 +73,9 @@ async function hubState(page) {
     if (await page.$('#game-host.on')) await page.evaluate(() => window.__bloop.closeHost());
     const t0 = Date.now();
     try {
+      // aviso da temporada (novo passe / últimos 3 dias) cobre o hub: fecha no "Depois", como o jogador
+      const later = await page.$('.pa-overlay .pa-later');
+      if (later) { await later.click(); r.notes.push('aviso da temporada fechado'); }
       // abre pelo hub: bolinha do carrossel até a carta do jogo, depois JOGAR de verdade
       const ok = await page.evaluate((id) => {
         const i = [...document.querySelectorAll('#hub-track > .hub-card')].findIndex((c) => c.dataset.game === id);
