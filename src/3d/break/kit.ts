@@ -505,7 +505,15 @@ export class Kit {
     this.ents.push(e);
     return e;
   }
+  /** meia-volta em torno de (x,z) para tudo o que for posto a seguir (casa de frente para o outro lado) */
+  turn: { x: number; z: number } | null = null;
   put(block: number, md: Model, x: number, y: number, z: number, o: PutO = {}): number {
+    if (this.turn) {
+      const [a, b] = [this.turn.x * 2, this.turn.z * 2];
+      x = a - x;
+      z = b - z;
+      o = { ...o, ry: (o.ry ?? 0) + Math.PI, ramp: o.ramp?.map((q) => ({ ...q, x0: a - q.x1, x1: a - q.x0, z0: b - q.z1, z1: b - q.z0, h0: q.h1, h1: q.h0 })) };
+    }
     const kind = o.kind ?? 'deco';
     const rest = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0, 'YXZ')), ONE);
     const bb = md.box.clone().applyMatrix4(rest);
@@ -1150,10 +1158,10 @@ export class Kit {
     this.show(c.ent, true);
   }
   /** piso para pedaços: terreno, entulho e lajes de pé */
-  private floorAt(x: number, z: number, y: number): number {
+  private floorAt(x: number, z: number, y: number, skip = -2): number {
     const dig = this.holes.at(x, z);
     let best = dig ?? (Math.hypot(x, z) < this.rubble.R ? this.rubble.at(x, z) * 0.85 : -2.5);
-    for (const b of this.grid.at(x, z)) if (!(dig !== null && b.ground) && b.y1 <= y + 0.35 && b.y1 > best && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) best = b.y1;
+    for (const b of this.grid.at(x, z)) if (!(dig !== null && b.ground) && b.part !== skip && b.y1 <= y + 0.35 && b.y1 > best && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) best = b.y1;
     return best;
   }
 
@@ -1229,6 +1237,7 @@ export class Kit {
     for (let i = this.falls.length - 1; i >= 0; i--) this.stepFall(this.falls[i], dt);
     this.stepFlies(dt);
     this.stepChunks(dt);
+    this.sweep(dt);
     this.rubble.update(dt, this.group, this.rubMat);
     const n = Math.min(this.ents.length, Math.max(60, Math.ceil(this.ents.length / 10)));
     for (let k = 0; k < n; k++) this.pick(this.ents[(this.lodI = (this.lodI + 1) % this.ents.length)]);
@@ -1413,11 +1422,58 @@ export class Kit {
     }
   }
 
+  /** a peça ainda tem em que se apoiar? (só as de andares: o térreo está no chão) */
+  private held(i: number, rem = false): boolean {
+    const p = this.parts[i];
+    if (!this.blocks[p.block].on.length) return true;
+    if (!rem && (p.kind === 'slab' || p.kind === 'col' || p.kind === 'frame' || p.kind === 'roof')) return true;
+    const y = p.cy - p.hy;
+    if (!rem && p.kind === 'deco') {
+      // pendurada ou encostada: basta tocar em algo de pé
+      for (const b of this.grid.near(p.cx, p.cz, Math.max(p.hx, p.hz) + 0.3, this.nb)) if (b.part !== i && b.x0 < p.cx + p.hx + 0.3 && b.x1 > p.cx - p.hx - 0.3 && b.z0 < p.cz + p.hz + 0.3 && b.z1 > p.cz - p.hz - 0.3 && b.y0 < p.cy + p.hy + 0.35 && b.y1 > y - 0.35) return true;
+      return false;
+    }
+    const ex = Math.max(p.hx - 0.1, 0.24);
+    const ez = Math.max(p.hz - 0.1, 0.24);
+    for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) if (this.floorAt(p.cx + a * ex, p.cz + b * ez, y + 0.05, i) > y - 0.3) return true;
+    return false;
+  }
+  private nb: KBox[] = [];
+  private sweepT = 0;
+  private sweepI = 0;
+  private seen = 0;
+  /** ronda: o que perdeu o apoio cai (pedaço pousado, móvel, parede, resto de pilar) */
+  private sweep(dt: number): void {
+    const n = this.broken + this.collapses * 1000;
+    if (n !== this.seen || this.falls.length) {
+      this.seen = n;
+      this.sweepT = 0.8;
+    }
+    if (!n) return;
+    // logo depois de quebrar olha tudo em 6 quadros; no sossego, em 15
+    const div = this.sweepT > 0 ? 6 : 15;
+    this.sweepT -= dt;
+    for (const c of this.chunks) if (c.on && !c.live && c.p.y - c.h * c.s - this.floorAt(c.p.x, c.p.z, c.p.y) > 0.12) c.live = true;
+    const P = this.parts;
+    for (let k = Math.ceil(P.length / div); k > 0; k--) {
+      const i = (this.sweepI = (this.sweepI + 1) % P.length);
+      const p = P[i];
+      if (p.st === 0 && !this.held(i)) this.fly(i, _m2.copy(p.rest), new THREE.Vector3((Math.random() - 0.5) * 0.8, 0, (Math.random() - 0.5) * 0.8), 0.7);
+      else if (p.st === 3 && p.remEnt?.on && !this.held(i, true)) {
+        this.show(p.remEnt, false);
+        this.dropCol(p);
+        this.shatter(p, p.rest, 0, 0, 0, 0.8, 0.2);
+      }
+    }
+  }
+
   /** prova: pedaços parados acima do apoio, peças quebradas ainda à vista e blocos de pé sem pilar */
   floating(): number {
     let n = 0;
     for (const c of this.chunks) if (c.on && !c.live && c.p.y - c.h * c.s - this.floorAt(c.p.x, c.p.z, c.p.y) > 0.25) n++;
-    for (const p of this.parts) if (p.st === 3 && p.ent.on) n++;
+    this.parts.forEach((p, i) => {
+      if ((p.st === 3 && p.ent.on) || (p.st === 0 && this.blocks[p.block].st === 'ok' && !this.held(i)) || (p.st === 3 && p.remEnt?.on && !this.held(i, true))) n++;
+    });
     for (const B of this.blocks) if (B.st === 'ok' && B.on.length && B.on.every((i) => this.parts[i].st !== 0)) n++;
     return n;
   }
