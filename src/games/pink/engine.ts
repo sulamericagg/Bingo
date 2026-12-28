@@ -14,11 +14,16 @@ import type { Tier } from '../../core/quality';
 import { Kit } from './mats';
 import { Phys, type Loose } from './phys';
 import { setTexQuality } from './tex';
-import { productMesh } from './products';
+import type { Pele } from './pele';
+import { setGeoQuality } from './geo';
+import { setThumbStudio } from './thumb';
+import { disposeGroupGeo, productMesh, releaseFormGeo } from './products';
 import { PROD, type Product } from './catalog';
 import { boxSideCanvas } from './tex';
 import { rbox } from './shapes';
+import { createEnvironment, disposeGfxCaches, type Environment } from '../../3d/gfx';
 
+const _neutral = new THREE.Color('#fff3e4');
 export type DirtKind = 'dirt' | 'spill' | 'glass' | 'mud';
 export interface DirtSpot {
   x: number;
@@ -51,6 +56,11 @@ export class Engine {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly amb: THREE.AmbientLight;
+  readonly lamp: THREE.DirectionalLight;
+  readonly env: Environment;
+  /** luz de dentro (quem usa a cena ajusta): cor, força do ambiente e das luminárias; `k` = 0 rua … 1 dentro */
+  readonly room = { k: 0, color: new THREE.Color('#fff1e2'), ground: new THREE.Color('#c9b6ae'), hemi: 0.95, lamp: 1.5, power: 1 };
+  private roomK = 0;
   ray = new THREE.Ray();
   /** objeto carregado (caixa, saco, produto) */
   carry: Loose | null = null;
@@ -59,8 +69,14 @@ export class Engine {
   private heldPivot = new THREE.Group();
   running = false;
   paused = false;
+  /** coberto por outra tela (todos prontos? / abertura): não desenha, para a contagem não engasgar */
+  asleep = false;
   time = 0;
   dirt: DirtSpot[] = [];
+  /** esconde o que as paredes tapam, só durante o desenho (salas.ts) */
+  cull: { before(): void; after(): void } | null = null;
+  /** máscara de sujeira do prédio: as manchas do chão são pintadas nela (sem decalque) */
+  pele: Pele | null = null;
   private dirtGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private raf = 0;
   private last = 0;
@@ -84,7 +100,7 @@ export class Engine {
     cv.className = 'pk-cv';
     root.appendChild(cv);
     this.cv = cv;
-    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: tier >= 2, powerPreference: 'high-performance', stencil: false });
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.7, 0.85, 1.1, 1.5][tier]));
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 0.95;
@@ -94,31 +110,51 @@ export class Engine {
       r.shadowMap.type = THREE.PCFSoftShadowMap;
     }
     this.r = r;
+    setGeoQuality(tier);
     this.kit = new Kit(tier);
     this.kit.makeEnv(r);
+    setThumbStudio(r, this.kit);
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.05, 140);
     this.scene.add(this.camera);
-    this.scene.background = new THREE.Color('#bfe3ff');
-    this.scene.fog = new THREE.Fog('#d8ecff', 30, 110);
     this.hemi = new THREE.HemisphereLight('#fff4f8', '#d8c4c8', 0.5);
     this.amb = new THREE.AmbientLight('#ffffff', 0.08);
     this.sun = new THREE.DirectionalLight('#fff3e0', 1.6);
     this.sun.position.set(-8, 14, 12);
-    this.sun.target.position.set(0, 0, -6);
+    this.sun.target.position.set(0, 0, -3);
+    // luz das luminárias da loja: vem de cima, só vale dentro (o sol fica na rua)
+    this.lamp = new THREE.DirectionalLight('#ffe9cf', 0);
+    this.lamp.position.set(1.6, 10, 2.4);
     if (tier >= 3) {
       this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(1024, 1024);
+      this.sun.shadow.mapSize.set(2048, 2048);
       const s = this.sun.shadow.camera;
       s.left = -14;
       s.right = 14;
       s.top = 14;
       s.bottom = -14;
       s.near = 1;
-      s.far = 50;
-      this.sun.shadow.bias = -0.0005;
-      this.sun.shadow.normalBias = 0.03;
+      s.far = 70;
+      this.sun.shadow.bias = -0.0008;
+      this.sun.shadow.normalBias = 0.07;
     }
-    this.scene.add(this.hemi, this.amb, this.sun, this.sun.target);
+    this.scene.add(this.hemi, this.amb, this.sun, this.sun.target, this.lamp);
+    // céu, nuvens, sol, névoa e pós do módulo gfx; por quadro a luz da rua mistura com a de dentro
+    this.env = createEnvironment(r, this.scene, this.camera, {
+      quality: tier,
+      preset: 'day',
+      ground: '#a8a098',
+      fogBase: 0.0078,
+      sun: this.sun,
+      hemi: this.hemi,
+      followCamera: false,
+      sunDistance: 34,
+      clouds: false,
+      envMap: false,
+      particles: false,
+      post: { bloom: 0.34, bloomThreshold: 1.25, vignette: 0.16 },
+      sky: { latitude: -34, north: 180 },
+    });
+    this.env.setWeather({ cover: 0.42, density: 1, haze: 1.6 }, 0);
     // jogador
     this.fp = new FpController(fpTuning('cozinha', { sprintMul: 1.75, radius: 0.27 }), this.col);
     this.fpc = new FpCamera(fpTuning('cozinha', { eye: 1.5, pitchMin: -1.35, pitchMax: 1.1, camMargin: 0.25 }));
@@ -158,8 +194,9 @@ export class Engine {
       this.raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
       this.last = now;
+      if (this.asleep) return;
       if (this.paused) {
-        this.r.render(this.scene, this.camera);
+        this.draw(0);
         return;
       }
       this.time += dt;
@@ -168,9 +205,32 @@ export class Engine {
       } catch (e) {
         console.warn('[pink]', e);
       }
-      this.r.render(this.scene, this.camera);
+      this.draw(dt);
     };
     this.raf = requestAnimationFrame(loop);
+  }
+
+  /** luz do céu + luz de dentro e desenha o quadro */
+  draw(dt: number): void {
+    const e = this.env;
+    e.update(dt);
+    const o = this.room;
+    this.roomK += (o.k - this.roomK) * (dt > 0 ? Math.min(1, dt * 3.5) : 1);
+    const k = this.roomK;
+    // com sombra (Alto) o telhado já tapa o sol; sem sombra, quem entra leva a luz da loja no lugar dele
+    this.sun.intensity *= this.tier >= 3 ? 1 : 1 - 0.86 * k;
+    // a sombra da rua é clara e quase neutra (o azul do céu sozinho deixava tudo lilás)
+    this.hemi.color.lerp(_neutral, 0.55 * (1 - e.sky.light.night));
+    this.hemi.intensity *= 1.18;
+    this.hemi.color.lerp(o.color, k);
+    this.hemi.groundColor.lerp(o.ground, k);
+    this.hemi.intensity += (o.hemi * o.power - this.hemi.intensity) * k;
+    this.lamp.color.copy(o.color);
+    this.lamp.intensity = o.lamp * o.power * k;
+    this.amb.intensity = 0.05 * k * o.power;
+    this.cull?.before();
+    e.render();
+    this.cull?.after();
   }
 
   /* ------------------------------ jogador ------------------------------ */
@@ -198,6 +258,7 @@ export class Engine {
       this.camv.pose({ x: this.fp.x, y: this.fp.y, z: this.fp.z, yaw: this.fpc.yaw + Math.PI, pitch: this.fpc.pitch, eye: 1.25, dist: 3.6, smooth: 0.08, dt, block: (x0, _y0, z0, x1, _y1, z1) => this.camBlock(x0, z0, x1, z1) }, this.camera);
     }
     this.me.root.position.set(this.fp.x, this.fp.y, this.fp.z);
+    this.pele?.update(dt);
     this.me.update(dt, this.camera, { yaw: this.fpc.yaw + Math.PI, speed: Math.hypot(this.fp.vx, this.fp.vz), act: -1, hurt: this.tripT > 0, lean: this.carry ? 0.1 : 0 });
     // mira do centro da tela
     this.camera.updateMatrixWorld();
@@ -572,7 +633,11 @@ export class Engine {
     this.styleDirt(d);
     return d;
   }
-  private styleDirt(d: DirtSpot): void {
+  private styleDirt(d: DirtSpot, paint = true): void {
+    if (this.pele && (paint ? this.pele.spot(d) : d.k !== 'glass' && this.pele.inside(d.x, d.z))) {
+      d.mesh.visible = false;
+      return;
+    }
     const s = d.r * (0.7 + Math.min(1, d.a) * 0.5);
     d.mesh.scale.set(s, 1, s);
     // opacidade por mancha: a geometria é compartilhada, então usa a escala + material compartilhado; some ao limpar
@@ -591,10 +656,12 @@ export class Engine {
     }
     if (!best) return null;
     best.a -= amt;
+    this.pele?.wipeFloor(x, z, amt);
     if (best.a <= 0.04) {
       best.mesh.removeFromParent();
       this.dirt.splice(this.dirt.indexOf(best), 1);
-    } else this.styleDirt(best);
+      this.pele?.spotGone(best);
+    } else this.styleDirt(best, false);
     return best;
   }
   /** convidado do grupo: a sujeira é a do anfitrião ([x, z, a, tipo]) */
@@ -618,14 +685,17 @@ export class Engine {
         d = { x, z, a, k, mesh, r: rr };
         this.dirt.push(d);
       }
+      const less = d.a - a;
       d.a = a;
-      this.styleDirt(d);
+      if (less > 0.01) this.pele?.wipeFloor(x, z, less);
+      this.styleDirt(d, less <= 0.01);
       used.add(d);
     }
     for (const d of [...this.dirt])
       if (!used.has(d)) {
         d.mesh.removeFromParent();
         this.dirt.splice(this.dirt.indexOf(d), 1);
+        this.pele?.spotGone(d);
       }
   }
   dirtAt(x: number, z: number): DirtSpot | null {
@@ -639,11 +709,11 @@ export class Engine {
     this.input.dispose();
     this.phys.dispose();
     this.me.dispose();
-    markShared();
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.geometry && !SHARED.has(m.geometry)) m.geometry.dispose();
-    });
+    this.env.dispose();
+    disposeGfxCaches();
+    disposeGroupGeo(this.scene);
+    releaseFormGeo();
+    setThumbStudio(null, null);
     this.kit.dispose();
     this.r.dispose();
     this.r.forceContextLoss();
@@ -652,22 +722,10 @@ export class Engine {
 }
 
 import { SHAPE_DIM } from './data';
-import { shapeGeo } from './products';
-const SHARED = new Set<THREE.BufferGeometry>();
 function PRODS_H(p: Product): number {
   return SHAPE_DIM[p.shape][1];
 }
 function dims(p: Product): [number, number, number] {
   return SHAPE_DIM[p.shape];
 }
-/** geometrias compartilhadas (formas de produto) não são liberadas */
-export function markShared(): void {
-  for (const s of Object.keys(SHAPE_DIM) as Product['shape'][]) for (const g of shapeGeo(s).values()) SHARED.add(g);
-}
-function disposeGroupGeo(o: THREE.Object3D): void {
-  markShared();
-  o.traverse((x) => {
-    const m = x as THREE.Mesh;
-    if (m.geometry && !SHARED.has(m.geometry)) m.geometry.dispose();
-  });
-}
+export { disposeGroupGeo };

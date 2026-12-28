@@ -114,6 +114,11 @@ const MAPS: Record<string, GameMap> = {
     acts: { primary: [{ sel: '[data-a=use]' }], interact: [{ sel: '[data-a=use]' }], secondary: [{ sel: '[data-a=use]' }], jump: [{ sel: '[data-a=use]' }], run: [{ sel: '[data-a=run]' }], inventory: [{ sel: '[data-a=tablet]' }], pause: [{ sel: '[data-a=pause]' }, 'Escape'] },
     hot: { sel: '.pk-slot', on: '.sel' },
   },
+  // mesma HUD do Bloop Pink (src/games/pink/register.ts)
+  mercadinho: {
+    acts: { primary: [{ sel: '[data-a=use]' }], interact: [{ sel: '[data-a=use]' }], secondary: [{ sel: '[data-a=use]' }], jump: [{ sel: '[data-a=use]' }], run: [{ sel: '[data-a=run]' }], inventory: [{ sel: '[data-a=tablet]' }], pause: [{ sel: '[data-a=pause]' }, 'Escape'] },
+    hot: { sel: '.pk-slot', on: '.sel' },
+  },
   anomalias: {
     acts: { jump: 'KeyF', primary: 'KeyF', secondary: 'KeyQ', interact: [{ sel: '[data-k=use]' }, 'KeyE'], inventory: 'KeyN', drop: 'KeyM' },
   },
@@ -155,6 +160,9 @@ export function gameMap(id: string): GameMap {
   }
   return m;
 }
+
+/** Mapa cru registrado de um jogo (para trocar por um tempo e devolver depois). */
+export const rawGameMap = (id: string): GameMap => MAPS[id] ?? {};
 
 /** Registra/ajusta o mapa de um jogo em tempo de execução (jogos criados no Studio, testes). */
 export function setGameMap(id: string, map: GameMap): void {

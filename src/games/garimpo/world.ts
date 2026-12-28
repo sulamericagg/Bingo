@@ -7,10 +7,12 @@ import type { Tier } from '../../core/quality';
 import { Flames, makeClods, makeDrops, Particles, Rain } from './fx';
 import { generate, type MapInfo } from './gen';
 import { setLod } from './kit';
-import { buildFlag, buildGarage, buildHouse, buildPlant, buildPortal, buildStock, C } from './models';
+import { buildFlag, buildGarage, buildHouse, buildPlant, buildPortal, buildStock, C, GARAGE_WALK, houseWalk, STOCK_WALK } from './models';
+import { Floors } from './floors';
 import { Vegetation } from './veg';
 import { CELL, MAT_DIRT, N, SIZE, Terrain, V } from './terrain';
 import { levelPad } from './pad';
+import { Atmos } from './atmos';
 
 export interface Circle {
   x: number;
@@ -18,6 +20,8 @@ export interface Circle {
   r: number;
   /** árvore: índice em world.trees (para o fogo) */
   tree?: number;
+  /** só para máquina e carrinho: a pé valem o piso e as paredes de floors.ts */
+  veh?: boolean;
   /** construção ainda não feita (start/camp.ts): sem colisão */
   off?: boolean;
 }
@@ -50,6 +54,9 @@ export class World {
   readonly rain: Rain;
   readonly flames: Flames;
   private sky: THREE.Mesh;
+  /** céu, luz, névoa e pós do módulo comum (null até attachGfx) */
+  atmos: Atmos | null = null;
+  private gfxR: THREE.WebGLRenderer | null = null;
   private skyU = { top: { value: new THREE.Color(0x4f9be0) }, bot: { value: new THREE.Color(0xf3d6a8) } };
   private water!: THREE.Mesh;
   private skirt: THREE.Mesh;
@@ -135,6 +142,7 @@ export class World {
     this.grid.clear();
     this.blockers = [];
     this.bld.clear();
+    this.floors.clear();
     const m = this.map;
     // lago
     const wg = new THREE.CircleGeometry(m.lake.r + 4, 40);
@@ -162,6 +170,7 @@ export class World {
     this.addStatic(st.root);
     this.addPad('stock', st.root, 0, -1.5, 5.4, 3.2);
     this.solidBox(st.root, 0, -1.5, 4.6, 2.2);
+    this.floors.add('stock', st.root, STOCK_WALK);
     this.blocker({ x: st.root.position.x, z: st.root.position.z, r: 5.5, y: st.root.position.y + 4.2 });
     this.regIn('plant');
     this.blocker({ x: m.plant.x, z: m.plant.z, r: 5, y: plant.root.position.y + 3.5 });
@@ -173,6 +182,7 @@ export class World {
     this.blocker({ x: gar.position.x, z: gar.position.z, r: 7.5, y: gar.position.y + 5 });
     this.solidBox(gar, 0, -4.3, 6, 0.4);
     this.solidBox(gar, -5.9, 0, 0.4, 4.5);
+    this.floors.add('garage', gar, GARAGE_WALK);
     this.regIn('houses');
     for (const h of m.houses) {
       const hm = buildHouse(h.color);
@@ -180,7 +190,8 @@ export class World {
       hm.rotation.y = h.rot + Math.PI; // a frente olha para o pátio
       this.addStatic(hm);
       this.addPad('houses', hm, 0, 0, 3.1, 3.1, -0.4);
-      this.addCircle({ x: h.x, z: h.z, r: 3.1 });
+      this.addCircle({ x: h.x, z: h.z, r: 3.1, veh: true });
+      this.floors.add('houses', hm, houseWalk(h.color));
       this.blocker({ x: h.x, z: h.z, r: 3.6, y: hm.position.y + 4.5 });
     }
     this.regIn('portal');
@@ -294,6 +305,8 @@ export class World {
 
   /* ---------------- construções do acampamento (start/camp.ts) ---------------- */
   /** passa a registrar o que for criado na construção `id` */
+  /** pisos e paredes para quem anda a pé (varanda, laje, cômodo) */
+  readonly floors = new Floors((id) => this.built(id));
   private regIn(id: string): void {
     let b = this.bld.get(id);
     if (!b) this.bld.set(id, (b = { objs: [], circles: [], blockers: [], on: true }));
@@ -414,9 +427,13 @@ export class World {
     this.camera.far = far + 40;
     this.sky.scale.setScalar(far + 30);
     this.camera.updateProjectionMatrix();
-    const f = this.scene.fog as THREE.Fog;
-    f.near = far * 0.45;
-    f.far = far;
+    if (this.atmos) {
+      if (this.atmos.tier !== t) this.attachGfx(this.gfxR!);
+    } else {
+      const f = this.scene.fog as THREE.Fog;
+      f.near = far * 0.45;
+      f.far = far;
+    }
     this.sun.castShadow = t >= 3;
     this.clods.budget = [0.35, 0.6, 0.85, 1][t];
     this.drops.budget = [0.5, 0.7, 0.9, 1][t];
@@ -424,9 +441,43 @@ export class World {
     this.veg?.setTier(t);
   }
 
+  /** liga o céu/luz/pós comum a este renderer (troca de nível: refaz) */
+  attachGfx(r: THREE.WebGLRenderer): void {
+    const hold = this.atmos?.hold ?? null;
+    this.atmos?.dispose();
+    this.gfxR = r;
+    this.sky.visible = false;
+    this.rain.mesh.visible = false;
+    this.scene.fog = null;
+    this.atmos = new Atmos(r, this.scene, this.camera, this.sun, this.hemi, this.tier);
+    this.atmos.hold = hold;
+    this.onSky?.();
+  }
+  /** avisado quando o céu do gfx nasce de novo (a água guarda referência dele) */
+  onSky: (() => void) | null = null;
+  /** desenha o quadro */
+  draw(r: THREE.WebGLRenderer, dt: number): void {
+    if (this.atmos) {
+      this.groundLight(dt);
+      this.atmos.render(dt);
+    } else r.render(this.scene, this.camera);
+  }
+
+  /** o chão molhado reflete este céu (strata.ts) */
+  private groundLight(dt: number): void {
+    const L = this.atmos!.env.sky.light;
+    const u = this.T.u;
+    u.uZen.value.copy(L.zenith);
+    u.uHor.value.copy(L.horizon);
+    u.uSunD.value.copy(L.dir);
+    u.uSunC.value.copy(L.sunColor).multiplyScalar(L.sunIntensity * L.sunVis);
+    u.uTime.value += dt;
+  }
+
   /** chuva 0..1: céu, luz e névoa */
   setRain(k: number): void {
     this.rainK = k;
+    if (this.atmos) return;
     this.skyU.top.value.setRGB(0.31 - k * 0.12, 0.61 - k * 0.25, 0.88 - k * 0.3);
     this.skyU.bot.value.setRGB(0.95 - k * 0.3, 0.84 - k * 0.22, 0.66 - k * 0.08);
     const f = this.scene.fog as THREE.Fog;
@@ -441,7 +492,12 @@ export class World {
   }
 
   /** abertura (start/cinematic.ts): cores do céu/névoa e luz do sol/céu direto */
-  grade(o: { top: THREE.Color; bot: THREE.Color; sun: THREE.Color; sunI: number; hemiI: number; hemiSky?: THREE.Color }): void {
+  grade(o: { top: THREE.Color; bot: THREE.Color; sun: THREE.Color; sunI: number; hemiI: number; hemiSky?: THREE.Color; hour: number }): void {
+    if (this.atmos) {
+      this.atmos.hold = o.hour;
+      this.atmos.drive({ hour: o.hour, rain: 0, storm: 0, cloud: 0.2, fog: 0, heat: 0, wind: 0.2, flash: 0 });
+      return;
+    }
     this.skyU.top.value.copy(o.top);
     this.skyU.bot.value.copy(o.bot);
     const f = this.scene.fog as THREE.Fog;
@@ -454,6 +510,10 @@ export class World {
   }
   /** estado do céu/luz para restaurar depois da abertura */
   gradeSnap(): () => void {
+    if (this.atmos)
+      return () => {
+        if (this.atmos) this.atmos.hold = null;
+      };
     const top = this.skyU.top.value.clone();
     const bot = this.skyU.bot.value.clone();
     const f = this.scene.fog as THREE.Fog;
@@ -487,6 +547,8 @@ export class World {
   }
 
   dispose(): void {
+    this.atmos?.dispose();
+    this.atmos = null;
     this.veg?.dispose();
     this.T.dispose();
     this.rain.dispose();

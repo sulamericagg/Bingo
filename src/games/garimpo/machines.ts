@@ -12,6 +12,7 @@ import type { RimStyle } from '../../3d/model/parts';
 import { CELL, MAT_GRASS, type BladeState } from './terrain';
 import { Vehicle, type VehSpec, type WheelDef } from './vehicle';
 import type { World } from './world';
+import type { Floors } from './floors';
 // PAPER: garimpeiro = Bloop 2D de papel (src/3d/paper; chave PAPER_GAMES.garimpo)
 import { mySpec, npcSpec, PaperChar, paperOn, type PaperSpec } from '../../3d/paper';
 import { paperBodyColor } from '../../3d/paper/paperAvatar';
@@ -706,8 +707,8 @@ export class Excavator extends Wheeled {
       if (got > 0) {
         this.cargo.vol += got;
         this.cargo.gold += gold;
-        // parede de corte em pé na terra firme (≈60°); a terra solta continua escorrendo a 36°
-        T.relax(_v.x, _v.z, 2.5, 0.72, 2.3);
+        // parede de corte em pé na terra firme (≈75°); a terra solta continua escorrendo a 36°
+        T.relax(_v.x, _v.z, 2.5, 0.72, 3.6);
         this.bdug += got;
         this.dustT -= dt;
         if (this.dustT <= 0) {
@@ -849,6 +850,7 @@ const _be = new THREE.Euler(0, 0, 0, 'YXZ');
 const _bo = new THREE.Vector3();
 const clampN = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
+const _w = { x: 0, z: 0 };
 export class Worker extends Machine {
   readonly kind = 'worker';
   private p: WorkerParts;
@@ -949,6 +951,8 @@ export class Worker extends Machine {
     if (env) {
       const rr = r;
       env.world.near(x, z, (c) => {
+        // casinha: a pé, quem manda é o piso e a parede; com o carrinho, contorna (se já estava dentro, sai andando)
+        if (c.veh && (!this.held || Math.hypot(fx - c.x, fz - c.z) < c.r + rr - 0.05)) return;
         const dx = x - c.x;
         const dz = z - c.z;
         const d = Math.hypot(dx, dz);
@@ -958,6 +962,11 @@ export class Worker extends Machine {
           z = c.z + (dz / d) * R;
         }
       });
+      _w.x = x;
+      _w.z = z;
+      env.world.floors.push(_w, rr);
+      x = _w.x;
+      z = _w.z;
       for (const m of env.others) {
         if (m === this || !m.veh) continue;
         const yaw = m.yaw();
@@ -1024,14 +1033,21 @@ export class Worker extends Machine {
     });
   }
   place(x: number, z: number, yaw: number, env: World): void {
-    this.group.position.set(x, env.T.heightAt(x, z), z);
+    this.group.position.set(x, env.floors.at(x, z, env.T.heightAt(x, z)), z);
     this.group.rotation.y = yaw;
+    Worker.floors = env.floors;
     Worker.terrain = env.T;
     this.snapB = true;
     if (this.held) this.holdPose(env.T, 0);
   }
 
   /* ------------------------------ CARRINHO ------------------------------ */
+  private static floors: Floors | null = null;
+  /** chão da roda do carrinho: terreno ou laje com rampa */
+  private static wheelY(T: Terrain, x: number, z: number): number {
+    const h = T.heightAt(x, z);
+    return Worker.floors ? Worker.floors.at(x, z, h, true) : h;
+  }
   /** empurrando: roda no chão na frente, pegadores nas mãos; inclina com a rampa (passo e lado),
    *  levanta os pegadores para a caçamba não raspar no morro; ao despejar, ergue e vira para a frente */
   private holdPose(T: Terrain, dt: number): void {
@@ -1056,7 +1072,7 @@ export class Worker extends Machine {
     for (let i = 0; i < 3; i++) {
       wx = gx + fx * D;
       wz = gz + fz * D;
-      hA = T.heightAt(wx, wz) + R;
+      hA = Worker.wheelY(T, wx, wz) + R;
       dy = clampN(Hg - hA, -0.7 * L, 0.7 * L);
       D = Math.sqrt(L * L - dy * dy);
     }
@@ -1068,7 +1084,7 @@ export class Worker extends Machine {
       const sn = Math.sin(pitch);
       const yy = y * c - lz * sn;
       const zz = y * sn + lz * c;
-      const need = T.heightAt(wx + fx * zz, wz + fz * zz) + 0.05 - (hA + yy);
+      const need = Worker.wheelY(T, wx + fx * zz, wz + fz * zz) + 0.05 - (hA + yy);
       if (need > 0) pitch += need / Math.max(0.3, Math.hypot(y, lz));
     };
     clear(BW.leg.y, BW.leg.z);
@@ -1081,7 +1097,7 @@ export class Worker extends Machine {
     const rz = -Math.sin(yaw);
     const cx = wx + fx * BW.tray.z;
     const cz = wz + fz * BW.tray.z;
-    const roll = clampN(Math.atan2(T.heightAt(cx + rx * 0.45, cz + rz * 0.45) - T.heightAt(cx - rx * 0.45, cz - rz * 0.45), 0.9) * 0.7, -0.35, 0.35);
+    const roll = clampN(Math.atan2(Worker.wheelY(T, cx + rx * 0.45, cz + rz * 0.45) - Worker.wheelY(T, cx - rx * 0.45, cz - rz * 0.45), 0.9) * 0.7, -0.35, 0.35);
     const k = this.snapB || dt <= 0 ? 1 : Math.min(1, dt * 12);
     this.snapB = false;
     this.bp += (pitch - this.bp) * k;
@@ -1110,14 +1126,14 @@ export class Worker extends Machine {
     const fx = Math.sin(this.by);
     const fz = Math.cos(this.by);
     const lz = -BW.leg.z;
-    const hW = T.heightAt(this.bx, this.bz);
+    const hW = Worker.wheelY(T, this.bx, this.bz);
     const lx = this.bx - fx * lz;
     const lzz = this.bz - fz * lz;
-    const hL = T.heightAt(lx, lzz);
+    const hL = Worker.wheelY(T, lx, lzz);
     const rx = Math.cos(this.by) * 0.27;
     const rz = -Math.sin(this.by) * 0.27;
     const pitch = clampN(Math.atan2(hL - hW, lz), -0.6, 0.6);
-    const roll = clampN(Math.atan2(T.heightAt(lx + rx, lzz + rz) - T.heightAt(lx - rx, lzz - rz), 0.54) * 0.8, -0.4, 0.4);
+    const roll = clampN(Math.atan2(Worker.wheelY(T, lx + rx, lzz + rz) - Worker.wheelY(T, lx - rx, lzz - rz), 0.54) * 0.8, -0.4, 0.4);
     const b = this.p.barrow;
     b.position.set(this.bx, hW, this.bz);
     b.rotation.set(pitch, this.by, roll, 'YXZ');
@@ -1225,7 +1241,8 @@ export class Worker extends Machine {
     // FPKIT: o corpo anda com o FpController (aceleração/frenagem da Cozinha) + chão por altura
     // (gruda no terreno sem tremer em rampa); posição de fora (rede, teleporte) vale sempre
     const fp = this.body;
-    if (!fp.ground) fp.ground = new HeightGround((x, z) => T.heightAt(x, z), { stepUp: 0.3, stepDown: 0.5, maxSlope: 1.0, probe: 0.35 });
+    Worker.floors = env.world.floors;
+    if (!fp.ground) fp.ground = new HeightGround((x, z) => env.world.floors.at(x, z, env.world.T.heightAt(x, z)), { stepUp: 0.34, stepDown: 0.5, maxSlope: 1.0, probe: 0.35 });
     if (Math.abs(fp.x - pos.x) + Math.abs(fp.z - pos.z) > 0.6) fp.place(pos.x, pos.z, pos.y);
     fp.x = pos.x;
     fp.z = pos.z;

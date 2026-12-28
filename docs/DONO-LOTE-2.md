@@ -190,3 +190,23 @@ não há nada (as buscas por "oclusão" acham só sombra de canto).
 Jogo junto na principal em 28/12, sozinho do começo ao fim. Falta: (1) online até 6×6 pela sala padrão (`docs/VOLEI.md`); (2) visual pela régua: areia com pegadas e relevo, piso com reflexo,
 palmeiras e árvores da natureza comum, arquibancada e postes modelados, luz e sombra suave, partículas de areia; hoje é liso e de poucos polígonos; (3) ícones de bonequinho de linha → Bloop com volume;
 (4) `ginasio`, `circo`, `grandearena` e `mundial` são a mesma arena; (5) dificuldade do topo: criança simulada vence 0/6 contra nível 0,5; (6) ouvir som e música.
+
+## Recados do dono em 28/12, ~16h40 UTC (sobre os prints do teste automático e da cabine)
+- **Jangada:** água com qualidade horrível de perto e submersa pela metade.
+- **Mundo:** dá para ver a junção dos blocos no chão (linhas). Não pode existir; textura feia. O print seguinte (machado) já achou bem melhor.
+- **Pink:** árvore é um palito com uma bola; fim da rua e céu feios.
+- **Vôlei:** cenário tem que subir de nível; no mínimo toda a região da quadra em alta qualidade com os módulos novos.
+- **Voo:** a frente do avião está estranha, avião não é assim (nariz, para-brisa).
+- **Anomalias:** monstros têm que **dar medo**; "muito ruim". Jogou e achou um lixo, não lembra o jogo de referência. Refazer (Anomalias 3): clima, criaturas, regra do jogo, sustos.
+- **Versões 2D** (Desastres 2D e outras): rever uma por uma; ou ficam boas ou saem da frente.
+- **Estrada do Garimpo (círculo verde):** dá para ver os quadrados do terreno e da água, neblina branca no fim da pista, morros lisos, carro que é uma caixa preta, poças de borda reta.
+Regra: print de teste automático (gráficos no Mínimo) também tem que ser bonito; é o que muita gente vai ver em tablet barato.
+
+## Recados do dono em 28/12, ~17h10 UTC (com 5 prints riscados)
+- Frete na estrada: ainda aparece a estrada velha (cinza, morro branco e verde borrado, quadrados no asfalto, telhado cortando a tela). Toda viagem tem que usar a estrada nova.
+- 99 Noites: fogo da fogueira é um triângulo. Refazer com fogo de verdade, e usar o mesmo em todos os jogos.
+- Ícones das ferramentas (machado, lanterna, tocha) e do frete estão feios.
+- Desastres: cenário praticamente todo refeito; escada bate a cabeça no teto; fácil demais; torres que caem. Plano em `docs/DESASTRES-3.md`.
+- Desastres: coqueiro nasce do meio da água, caixa de correio é um cubo amarelo.
+- Jangada: o que vem boiando são blocos e não dá para saber o que é; tambores embaixo da jangada todos iguais e tortos; textura ruim.
+- "Elevar o nível de tudo."

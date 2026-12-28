@@ -2,6 +2,8 @@
  * window.__m.ids · window.__m.show(id, yaw, pitch) — usada por scripts/dev/modelos-shots.mjs */
 import * as THREE from 'three';
 import * as G from '../../src/games/garimpo/models';
+import * as H from '../../src/games/garimpo/haul/models';
+import { setGeoQuality } from '../../src/games/pink/geo';
 import { buildSemi, SEMI } from '../../src/games/garimpo/models/semi';
 import * as R from '../../src/3d/model/rig';
 import { buildCraneTruck, craneRest, type CraneState } from '../../src/games/garimpo/models/crane';
@@ -15,14 +17,20 @@ import { makeMachine, type Kind, type Machine } from '../../src/games/garimpo/ma
 import { setLod } from '../../src/games/garimpo/kit';
 import { Kit } from '../../src/games/pink/mats';
 import { buildFurniture } from '../../src/games/pink/furniture';
+import { Builder } from '../../src/games/pink/shapes';
+import { buildTruck as buildVan } from '../../src/games/pink/veiculos';
+import { buildCarro } from '../../src/games/pink/carros';
+import { bagModel } from '../../src/games/pink/vivos';
 import { productMesh, SHAPES } from '../../src/games/pink/products';
-import { PRODUCTS } from '../../src/games/pink/catalog';
+import { PRODUCTS, useCatalog, type Product } from '../../src/games/pink/catalog';
 
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 r.shadowMap.enabled = true;
 r.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(r.domElement);
-const kit = new Kit(2);
+const TQ = Number(new URLSearchParams(location.search).get('q') ?? 2);
+setGeoQuality(TQ);
+const kit = new Kit(TQ);
 const env = kit.makeEnv(r);
 const grp = (o: { body?: THREE.Object3D; root?: THREE.Object3D } | THREE.Object3D): THREE.Object3D => (o instanceof THREE.Object3D ? o : (o.body ?? o.root)!);
 /** máquina inteira do jogo (rodas, pistões e carga nos lugares) */
@@ -204,7 +212,6 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-portal': () => G.buildPortal(),
   'g-galpao': () => G.buildStock().root,
   'g-diesel': () => G.buildFuel(),
-  'g-poste': () => G.buildLampPost(),
   'g-exportacao': () => G.buildExportTruck(),
   'g-cavalo': () => buildSemi().root,
   'g-graneleira': () => buildGrain(10.5, true, 0).root,
@@ -220,10 +227,37 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-pa': () => buildShovel(),
   'g-garimpeiro': () => grp(G.buildWorker() as never),
 };
-for (const f of ['shelf', 'shelfLux', 'gondola', 'table', 'checkout', 'selfcheck', 'testPerfume', 'testMakeup', 'testNails', 'crate', 'fridge', 'freezer', 'butcher', 'desk', 'safe', 'sofa']) M['p-' + f] = () => buildFurniture(kit, f as never).group;
+for (const f of ['shelf', 'shelfLux', 'gondola', 'table', 'checkout', 'selfcheck', 'testPerfume', 'testMakeup', 'testNails', 'crate', 'bakery', 'carts', 'fridge', 'freezer', 'butcher', 'tableRound', 'desk', 'rack', 'safe', 'sofa', 'pouf', 'plant', 'flowers', 'mirror', 'lamp', 'neon', 'balloons', 'art', 'bin']) M['p-' + f] = () => buildFurniture(kit, f as never).group;
+M['r-carro'] = () => {
+  const g = buildCarro(3, 0, 0, 0x3f86bd);
+  return g;
+};
+M['r-carro-costas'] = () => {
+  const g = new THREE.Group();
+  const c = M['r-carro']();
+  c.rotation.y += Math.PI;
+  g.add(c);
+  return g;
+};
+M['r-caminhao'] = () => buildVan(kit).g;
+M['r-caminhao-costas'] = () => {
+  const t = buildVan(kit);
+  t.doors(0.8);
+  t.g.rotation.y = Math.PI;
+  const g = new THREE.Group();
+  g.add(t.g);
+  return g;
+};
+M['r-sacola'] = () => bagModel(kit);
+// cada forma com um produto do catálogo certo (mercado = cores e rótulos do mercado)
+const ALL: Product[] = [...PRODUCTS];
+useCatalog('grocery');
+ALL.push(...PRODUCTS);
+useCatalog('beauty');
+const Q = Number(new URLSearchParams(location.search).get('q') ?? 2) as 0 | 1 | 2;
 for (const s of SHAPES) {
-  const p = PRODUCTS.find((x) => x.shape === s) ?? { ...PRODUCTS[0], shape: s };
-  M['x-' + s] = () => productMesh(kit, p);
+  const p = ALL.find((x) => x.shape === s) ?? ALL.find((x) => x.cat === 'perfume')!;
+  M['x-' + s] = () => productMesh(kit, p, { shape: s, q: Q });
 }
 const sun = new THREE.DirectionalLight('#fff2dc', 3);
 sun.castShadow = true;

@@ -51,13 +51,36 @@ export class Helper {
     this.paper = new PaperChar(npcSpec(c[0], c[1], { head: skin % 2 ? 'h_none' : 'h_none' }), { radius: 0.36, cell: 96, shadow: true });
     scene.add(this.paper.root);
   }
-  /** anda em linha reta até o destino; devolve true quando chegou */
-  walk(dt: number, speed = 1.7): boolean {
-    const dx = this.tx - this.x;
-    const dz = this.tz - this.z;
+  /** caminho até o destino (pontos no mundo), refeito quando o destino ou a jangada mudam */
+  private path: [number, number][] = [];
+  private pk = '';
+  /**
+   * Anda até o destino; devolve true quando chegou. Com `nav` vai pelo caminho livre
+   * (contorna parede e móvel, não corta por cima da água); sem ele, em linha reta.
+   */
+  walk(dt: number, speed = 1.7, nav?: { ver: number; route: (x: number, z: number, tx: number, tz: number) => [number, number][] }): boolean {
+    let gx = this.tx;
+    let gz = this.tz;
+    if (nav) {
+      const k = `${Math.round(this.tx * 4)}|${Math.round(this.tz * 4)}|${nav.ver}`;
+      if (k !== this.pk) {
+        this.pk = k;
+        this.path = nav.route(this.x, this.z, this.tx, this.tz);
+      }
+      while (this.path.length > 1 && Math.hypot(this.path[0][0] - this.x, this.path[0][1] - this.z) < 0.14) this.path.shift();
+      if (!this.path.length) {
+        this.moving = false;
+        return true;
+      }
+      gx = this.path[0][0];
+      gz = this.path[0][1];
+    }
+    const dx = gx - this.x;
+    const dz = gz - this.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.12) {
       this.moving = false;
+      if (nav) this.path.length = 0;
       return true;
     }
     const s = Math.min(d, speed * dt);

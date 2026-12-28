@@ -100,6 +100,8 @@ export interface Player {
   happy: number;
   speedMul: number;
   hid: number;
+  /** online: há quantos segundos saiu da sala */
+  gone?: number;
   /** ações úteis feitas (medir a parte dos ajudantes) */
   work: number;
   /** ajudante: ícone de estado acima da cabeça ('' = nada) */
@@ -1032,6 +1034,21 @@ export class Sim {
   }
 
   /* ------------------------------ passo ------------------------------ */
+  /** pratos que ainda vão voltar sujos (vai no estado: quem assumir o turno não perde pratos) */
+  get plateDebt(): number {
+    return this.returnQ.length;
+  }
+  /** o anfitrião caiu: este cliente assume o turno de onde a cópia dele está */
+  takeOver(plates: number): void {
+    this.o.client = false;
+    this.clientPick = null;
+    for (const o of this.orders) this.orderId = Math.max(this.orderId, o.id + 1);
+    this.nextOrder = 4;
+    for (let i = 0; i < Math.min(8, plates); i++) this.returnQ.push(this.time + 2 + i * 1.5);
+    if (this.time >= this.specialAt) this.specialShown = true;
+    // panela que estava cozinhando continua ligada
+    for (const s of this.st) if (s.item && s.item.prog > 0) s.heat = true;
+  }
   /** cliente online: chamado no lugar de pick() */
   clientPick: ((p: Player) => void) | null = null;
 

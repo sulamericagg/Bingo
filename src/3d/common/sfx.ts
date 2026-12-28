@@ -53,6 +53,7 @@ export const sfx = {
   splash: p('splash'),
   water: p('water'),
   press: p('press'),
+  horn: p('horn'),
   yay: p('yay'),
 };
 /** antes fechava um AudioContext próprio; agora o contexto é o único do app (não fecha). */

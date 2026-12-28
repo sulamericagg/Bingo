@@ -6,6 +6,7 @@
  * ============================================================ */
 import './garimpo.css';
 import * as THREE from 'three';
+import { motor } from './sound';
 import { t } from '../../i18n';
 import { ajudantesControl, ajudantesCount, onAjudantes, setAjudantes } from '../../ui/ajudantes';
 import { ExcavSystem } from './excav';
@@ -37,6 +38,7 @@ import { setLod } from './kit';
 import { natureAnisotropy } from '../../3d/nature';
 import { decodeTerrain, deleteSlot, encodeTerrain, EXPORT_EVERY, FIRE_EVERY, freshSlot, GOLD_PRICE, loadMeta, loadSlot, writeSlot, type Diff, type SlotSave } from './save';
 import { World } from './world';
+import { disposeGfxCaches } from './atmos';
 import { WaterSystem } from './water/system';
 import { ProcSystem } from './proc/system';
 import { RpLayer } from './rp'; // RP: vida de garimpeiro (clima, necessidades, diesel, eventos, estrada)
@@ -222,7 +224,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
   private hintT = 0;
   private toastEl: HTMLDivElement | null = null;
   private alertEl: HTMLDivElement | null = null;
-  private engineOn = false;
   env!: Env;
   /* ---------------- online ---------------- */
   /** anfitrião (roda tudo e manda retratos) ou convidado (só mostra e manda entrada) */
@@ -673,7 +674,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     cv.className = 'gb-cv';
     this.wrap.appendChild(cv);
     this.cv = cv;
-    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: tier >= 2, powerPreference: 'high-performance', stencil: false });
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     natureAnisotropy(r);
@@ -684,6 +685,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     decodeTerrain(w.T, s.terrain);
     w.T.markAll();
     w.T.flush();
+    w.attachGfx(r);
     this.applyTier(tier);
     this.env = {
       world: w,
@@ -813,8 +815,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.startAt = performance.now();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
-    audio.engineStart();
-    this.engineOn = true;
     // CAMP: abertura (1ª vez) — depois os objetivos falam
     if (this.camp && !this.camp.st.intro && !guest) {
       this.camp.st.intro = true;
@@ -1270,7 +1270,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const dt = Math.min(0.066, Math.max(0, el / 1000));
     for (let i = 0; i < this.speedup; i++) this.step(dt);
     const w1 = performance.now();
-    this.render();
+    this.render(dt);
     const w2 = performance.now();
     this.prof.step += (w1 - w0 - this.prof.step) * 0.05;
     this.prof.render += (w2 - w1 - this.prof.render) * 0.05;
@@ -1357,9 +1357,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.fire!.step(dt, this);
     this.rainStep(dt);
     // som do motor
-    if (cur.veh) audio.engineSet(Math.max(cur.veh.input.gas, cur.veh.input.brake), Math.min(1, cur.veh.rpm));
-    else if (cur instanceof Heli) audio.engineSet(0.6, 0.9);
-    else audio.engineSet(0, 0);
+    this.motorSound(dt, cur.veh ? Math.max(cur.veh.input.gas, cur.veh.input.brake) : ctl.gas);
     this.camp?.step(dt); // CAMP: objetivos e obra
     if (this.camp?.camera(dt, w.camera)) this.footFpOff();
     else if (this.camOverride && this.curView() === 'fp') {
@@ -1380,6 +1378,22 @@ export class Garimpo implements MiniGameHandle, BotHost {
       this.saveT = 0;
       this.persist();
     }
+  }
+
+  /** motor pela rotação e pela força: subida, carga, terra na lâmina ou na caçamba (sound.ts) */
+  private motorSound(dt: number, gas: number): void {
+    const cur = this.cur!;
+    const v = cur.veh;
+    if (this.inMine || cur === this.worker) return motor.set(dt, null, 0, 0, 0, 0);
+    if (!v) return motor.set(dt, cur.kind, 1, gas, 0, 0);
+    const up = Math.max(0, _v.set(0, 0, 1).applyQuaternion(v.q).y * Math.sign(v.speed || 1));
+    let rpm = this.guest ? 0.25 + Math.abs(v.speed) / 9 : v.rpm;
+    let load = gas * (0.42 + up * 2.2 + cur.fill * 0.3);
+    if (cur instanceof Excavator) {
+      rpm = Math.max(rpm, 0.34 + cur.hyd * 0.42) - cur.strain * 0.14;
+      load = Math.max(load, cur.hyd * 0.35 + cur.strain * 0.75);
+    }
+    motor.set(dt, cur.kind, rpm, gas, load, v.speed);
   }
 
   private rainStep(dt: number): void {
@@ -1410,9 +1424,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     else if (cur instanceof Excavator) cur.cam.yawOff = cur.swing + (ctl.drive ? 0 : 0.38);
     mp.sendInput(ctl, dt);
     this.rainStep(dt);
-    if (cur.veh) audio.engineSet(Math.max(ctl.gas, ctl.brake), Math.min(1, 0.25 + Math.abs(cur.veh.speed) / 9));
-    else if (cur instanceof Heli) audio.engineSet(0.6, 0.9);
-    else audio.engineSet(0, 0);
+    this.motorSound(dt, Math.max(ctl.gas, ctl.brake));
     this.camp?.step(dt); // CAMP (convidado: só o visual das obras)
     if (this.camp?.camera(dt, this.w!.camera)) this.footFpOff();
     else this.camera(dt);
@@ -2182,10 +2194,16 @@ export class Garimpo implements MiniGameHandle, BotHost {
   private flipT = new Map<Machine, number>();
   prof = { step: 0, render: 0, phys: 0, flush: 0 };
 
-  private render(): void {
+  private render(dt = 1 / 60): void {
     if (this.mp && this.w) this.mp.tags(this.w.camera);
-    this.cabIn?.cockpit?.mirrorPass(this.r!, this.w!.scene, this.gov.tier);
-    this.r!.render(this.inMine && this.ug ? this.ug.scene : this.w!.scene, this.w!.camera);
+    if (!this.inMine) this.cabIn?.cockpit?.mirrorPass(this.r!, this.w!.scene, this.gov.tier);
+    const r = this.r!;
+    if (this.inMine && this.ug) {
+      const tm = r.toneMapping;
+      r.toneMapping = THREE.NoToneMapping;
+      r.render(this.ug.scene, this.w!.camera);
+      r.toneMapping = tm;
+    } else this.w!.draw(r, dt);
   }
 
   /* ---------------- qualidade ---------------- */
@@ -2502,6 +2520,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.earned = 0;
     this.soldSession = 0;
     this.teardown();
+    disposeGfxCaches();
   }
   private teardown(): void {
     cancelAnimationFrame(this.raf);
@@ -2515,8 +2534,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.popB?.();
     this.popB = null;
     this.alert(null);
-    if (this.engineOn) audio.engineStop();
-    this.engineOn = false;
+    motor.stop();
     hush();
     resetNotifyTop();
     setNotifyAlign('left');
@@ -2571,7 +2589,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
   }
   pause(): void {
     this.paused = true;
-    if (this.engineOn) audio.engineSet(0, 0);
+    motor.stop();
+    this.water?.hush();
   }
   resume(): void {
     if (this.wrap.querySelector('[data-ov]') || this.introOn) return;

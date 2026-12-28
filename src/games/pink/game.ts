@@ -10,7 +10,7 @@ import { audio } from '../../core/audio';
 import { pushBack } from '../../core/back';
 import { addCoins } from '../../core/economy';
 import { detectInitialTier, type Tier } from '../../core/quality';
-import { reportRun, type MiniGameHandle } from '../../hub/registry';
+import { listGames, reportRun, type MiniGameHandle } from '../../hub/registry';
 import { t } from '../../i18n';
 import { clearNotify, notify, resetNotifyTop, setNotifyTop } from '../../ui/notify';
 import { openStartMenu, smDrawBloop, smSlotName, type SmDraw, type SmPage, type StartMenu } from '../../ui/startmenu';
@@ -18,13 +18,20 @@ import { icon } from '../../ui/icons';
 import { me as socialMe } from '../../social/net';
 import { displayName } from '../../services/leaderboard';
 import { consumePartySeat, partySeat } from '../../party/contract';
+import { matchOf, openMatch, whenMatch } from '../../party/match';
+import { rejoinState, type Rejoin } from '../../party/rejoin';
+import { openOwned, type OwnedNet } from '../../party/relay';
+import { linkState } from '../../party/hud';
+import type { ShopSpot } from './coop';
 import { joinStr, reportPlaying, stopPlaying } from '../../party/join';
-import { CODE_ALPHA, CODE_OK, MAX_PLAYERS, createNet, newCode, type JNet, type Me, type NetEvent } from '../jangada/net';
+import { CODE_ALPHA, CODE_OK, MAX_PLAYERS, newCode, type Me, type NetEvent } from '../jangada/net';
 import { PINK_NET_PATH } from './coop';
 import { enterGame } from '../../audio';
 import { BRAND_NAME, drawBrandLogo, setBrandMode } from './brand';
 import { money, useCatalog } from './catalog';
 import { ic } from './icons';
+import { drawShowcase, MARKET_THEME } from './register';
+import { drawFactory, drawMarket } from './vitrines';
 import { dropSlot, getFactory, getShop, newFactory, newGrocery, newShop, putFactory, putShop, selSlot, setSel, slots, type FactorySave, type Mode, type ShopSave } from './save';
 import { injectCss } from './style';
 import './audio';
@@ -56,8 +63,12 @@ function introAllowed(): boolean {
 }
 
 let mode: Mode = 'shop';
+/** último modo escolhido na carta do Bloop Pink (a carta do Mercadinho não mexe nele) */
+let pinkMode: Mode = 'shop';
 
-export async function launch(root: HTMLElement, exit: () => void): Promise<MiniGameHandle> {
+/** `only`: carta própria do hub (Mercadinho) — abre direto no modo, sem o seletor */
+export async function launch(root: HTMLElement, exit: () => void, only?: Mode): Promise<MiniGameHandle> {
+  mode = only ?? pinkMode;
   injectCss();
   enterGame('pink');
   const el = document.createElement('div');
@@ -75,12 +86,28 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
 
   /* ------------------------------ grupo ------------------------------ */
   interface Online {
-    net: JNet;
+    net: OwnedNet;
     party: boolean;
     sm: StartMenu | null;
     offs: (() => void)[];
   }
   let online: Online | null = null;
+  /* voltar com as mesmas coisas: lugar, ferramenta e caixa na mão (e a loja aberta, se é minha) */
+  interface PinkBack {
+    slot: number;
+    s: ShopSpot;
+  }
+  let rj: Rejoin<PinkBack> | null = null;
+  let backTo: PinkBack | null = null;
+  /** nº da abertura da loja nesta sala (todos contam o 3-2-1 da mesma) */
+  let openN = Math.floor(Date.now() / 1000) % 1_000_000;
+  const shopSpot = (): PinkBack | null => {
+    const g = game && isStore(mode) ? (game as Shop) : null;
+    if (!g || !online) return null;
+    // a caixa que está na minha mão também vai para o save da loja: as duas cópias combinam
+    if (!g.guest) saveGame();
+    return { slot, s: g.spot() };
+  };
   let meP: Promise<Me> | null = null;
   const myself = (): Promise<Me> =>
     (meP ??= socialMe()
@@ -129,18 +156,28 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     menuEl?.remove();
     audio.applySettings();
     enterGame('pink');
+    // cada modo tem a cara dele: palco, cores e título
+    const go = (m: Mode) => () => {
+      if (mode === m) return;
+      mode = pinkMode = m;
+      menu();
+    };
     const sm = openStartMenu(el, {
       game: 'pink',
       onBack: quit,
+      title: only === 'grocery' ? t('pink.mode.grocery', 'Mercadinho') : undefined,
+      theme: mode === 'grocery' ? MARKET_THEME : mode === 'factory' ? { bg: ['#d9ccff', '#6a4ab8'], accent: '#8a5cff', accent2: '#ffd34a', title: ['#fffaff', '#e3d6ff'] } : undefined,
+      stage: mode === 'grocery' ? drawMarket : mode === 'factory' ? drawFactory : drawShowcase,
       build: (p: SmPage) => {
-        p.cards(
-          [
-            { id: 'shop', icon: ic('store', 56), label: t('pink.mode.shop', 'Minha Loja'), color: '#ffd3e6', sel: mode === 'shop', onTap: () => ((mode = 'shop'), sm.refresh()) },
-            { id: 'factory', icon: ic('factory', 56), label: t('pink.mode.factory', 'Fábrica'), color: '#e3d6ff', sel: mode === 'factory', onTap: () => ((mode = 'factory'), sm.refresh()) },
-            { id: 'grocery', icon: ic('grocery', 56), label: t('pink.mode.grocery', 'Mercadinho'), color: '#d9f5c8', sel: mode === 'grocery', onTap: () => ((mode = 'grocery'), sm.refresh()) },
-          ],
-          { size: 'small' },
-        );
+        if (!only)
+          p.cards(
+            [
+              { id: 'shop', icon: ic('store', 56), label: t('pink.mode.shop', 'Minha Loja'), color: '#ffd3e6', sel: mode === 'shop', onTap: go('shop') },
+              { id: 'grocery', icon: ic('grocery', 56), label: t('pink.mode.grocery', 'Mercadinho'), color: '#d9f5c8', sel: mode === 'grocery', onTap: go('grocery') },
+              { id: 'factory', icon: ic('factory', 56), label: t('pink.mode.factory', 'Fábrica'), color: '#e3d6ff', sel: mode === 'factory', onTap: go('factory') },
+            ],
+            { size: 'small' },
+          );
         const list = slots(mode);
         const cur = selSlot(mode);
         slot = cur;
@@ -180,7 +217,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
         const d = list[cur]?.data as (ShopSave & FactorySave) | null;
         if (has && d) p.play({ label: t('pink.cont', 'Continuar'), sub: `${t('pink.dayShort', 'Dia {n}', { n: d.day })} · ★${d.lvl}`, tone: 'green', onTap: () => void start(cur, false) });
         else p.play({ say: newLbl(mode), onTap: () => void start(cur, true) });
-        // com amigos: a Minha Loja recebe até 4 Bloops (a Fábrica ainda é solo)
+        // com amigos: a Minha Loja recebe até 4 Bloops (Mercadinho e Fábrica ainda são solo)
+        if (mode !== 'shop') return;
         p.friends({
           game: 'pink',
           say: t('pink.net.friendsSay', 'Abrir a loja com amigos'),
@@ -281,7 +319,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     return { el: l, set: (v) => ((l.querySelector('b') as HTMLElement).style.width = Math.round(v * 100) + '%') };
   }
 
-  async function start(i: number, fresh: boolean, net: JNet | null = null, guestSave: ShopSave | null = null): Promise<void> {
+  async function start(i: number, fresh: boolean, net: OwnedNet | null = null, guestSave: ShopSave | null = null, go = 0): Promise<void> {
     if (!webglOk()) {
       notify(t('pink.noGl', 'Este aparelho não tem 3D (WebGL).'), { kind: 'bad' });
       return;
@@ -289,13 +327,20 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     if (net) mode = 'shop';
     slot = i;
     if (!guestSave) setSel(mode, i);
-    if (fresh && introAllowed() && !net && mode === 'shop') {
+    if (fresh && introAllowed() && !net) {
       menuEl?.remove();
       menuEl = null;
       setBack(null);
       try {
-        const m = await import('./intro/cinematic');
-        await m.playIntro(el);
+        // cada modo tem a sua abertura (a do mercado e a da fábrica usam o catálogo do modo)
+        const gro = mode === 'grocery';
+        useCatalog(gro ? 'grocery' : 'beauty');
+        setBrandMode(gro ? 'grocery' : 'beauty');
+        if (mode === 'shop') await (await import('./intro/cinematic')).playIntro(el);
+        else {
+          const m = await import('./intro/aberturas');
+          await (gro ? m.playMarketIntro(el) : m.playFactoryIntro(el));
+        }
       } catch (e) {
         console.warn('[pink] intro', e);
       }
@@ -304,6 +349,23 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     endGame();
     menuEl?.remove();
     menuEl = null;
+    // em grupo: todos montam a loja, contam 3-2-1 com o mesmo relógio e (loja nova) veem a abertura juntos
+    const m = net ? matchOf('pink') : null;
+    const at = backTo;
+    backTo = null;
+    let built = () => {};
+    let ready: Promise<unknown> | null = null;
+    if (m?.online && go && !at) {
+      const film = go < 0;
+      const loadDone = new Promise<void>((r) => (built = r));
+      const th = listGames().find((g) => g.id === 'pink');
+      ready = import('../../party/start').then((s) =>
+        s.startTogether({
+          match: m, game: 'pink', key: 'loja-' + Math.abs(go), title: BRAND_NAME, max: 40, bg: th?.theme.bg, load: () => Promise.all([loadDone, film ? import('./intro/cinematic') : null]).then(() => {}),
+          intro: film ? () => import('./intro/cinematic').then((c) => (dead || !introAllowed() ? undefined : c.playIntro(el))) : undefined,
+        }),
+      );
+    }
     const ld = loading();
     ld.set(0.2);
     await frame();
@@ -356,6 +418,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
         });
       }
     } catch (e) {
+      built();
       console.error('[pink]', e);
       ld.el.remove();
       notify(t('pink.err', 'Ops! Não deu para abrir a loja.'), { kind: 'bad' });
@@ -365,6 +428,19 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     ld.set(1);
     await frame();
     ld.el.remove();
+    if (at && net) (game as Shop).restore(at.s);
+    if (ready) {
+      const g = game;
+      if (!guestSave) g?.setPaused(true);
+      // os primeiros quadros (que engasgam) acontecem antes de eu dizer "pronto"
+      for (let i = 0; i < 3; i++) await frame();
+      if (g) g.e.asleep = true;
+      built();
+      await ready;
+      if (dead || game !== g || !g) return;
+      g.e.asleep = false;
+      if (!guestSave) g.setPaused(false);
+    }
     runStart = performance.now();
     setBack(onBack);
   }
@@ -415,7 +491,10 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
   }
 
   /* ------------------------------ online (coop.ts) ------------------------------ */
-  const hostName = () => online?.net.peers.find((p) => p.id === online!.net.hostId)?.name ?? 'Bloop';
+  let ownerName = 'Bloop';
+  const hostName = () => (ownerName = online?.net.peers.find((p) => p.id === online!.net.hostId)?.name ?? ownerName);
+  /** a loja está abrindo: o que mando a quem chegar agora */
+  let opening: NetEvent | null = null;
   const PCOLS = ['#ffd34a', '#7fd8ff', '#ff8ab8', '#7ad86a'];
   function leaveOnline(): void {
     const o = online;
@@ -423,7 +502,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     online = null;
     stopPlaying();
     for (const f of o.offs) f();
-    if (o.net.isHost) o.net.send({ t: 'end' });
+    // fechei de propósito (bye): os outros não ficam esperando eu voltar
+    if (o.net.isHost) o.net.send({ t: 'end', bye: 1 });
     o.net.close();
   }
   /** tela "Conectando…" (enquanto o relé responde) */
@@ -443,14 +523,14 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     setBack(() => sm.back());
     return sm;
   }
-  async function connect(code: string, how: 'create' | 'join', party: boolean, callNow = false, retryUntil = 0): Promise<void> {
+  async function connect(code: string, how: 'create' | 'join' | 'own', party: boolean, callNow = false, retryUntil = 0): Promise<void> {
     leaveOnline();
     const sm = connecting(code);
-    let net: JNet | null = null;
+    let net: OwnedNet | null = null;
     for (;;) {
       try {
         const m = await myself();
-        net = await createNet(code, how, m, 9000, PINK_NET_PATH);
+        net = await openOwned(code, how, m, PINK_NET_PATH);
         break;
       } catch (e) {
         if (menuEl !== sm.el || dead) return;
@@ -481,12 +561,31 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     const o: Online = { net, party, sm: null, offs: [] };
     online = o;
     const nt = net;
+    // sala por código (sem grupo): a mesma tela de prontos, votos e frases
+    if (!matchOf('pink')) await openMatch('pink', (party && seat?.room) || 'loja-' + code, { lead: nt.isHost });
+    if (online !== o || dead) return;
+    o.offs.push(() => linkState(''));
+    o.offs.push(
+      nt.onLink((s) => {
+        if (s === 'lost') linkState(t('on.lost', 'Voltando…'));
+        else if (s === 'away') linkState(t('on.waitBack', 'Esperando {n} voltar…', { n: ownerName }));
+        else {
+          if (!nt.away) linkState('');
+          if (game) (game as Shop).relink();
+          else if (!nt.isHost) nt.send({ t: 'want' });
+          o.sm?.refresh();
+        }
+      }),
+    );
     reportPlaying('pink', nt.code);
     o.offs.push(
       nt.onEvent((from, e) => {
         if (online !== o || from !== nt.hostId || nt.isHost) return;
-        if (e.t === 'init' && !game && e.s && typeof e.s === 'object') void startGuest(e);
-        else if (e.t === 'end') {
+        if ((e.t === 'init' || e.t === 'soon') && !game && e.s && typeof e.s === 'object') void startGuest(e);
+        else if (e.t === 'end' && e.bye && !o.party) {
+          notify(t('pink.net.hostLeft', 'O dono da loja saiu. Até a próxima!'), { icon: 'user', kind: 'bad', ms: 3600 });
+          menu();
+        } else if (e.t === 'end') {
           notify(t('pink.net.closed', '{n} fechou a loja. Esperando abrir de novo…', { n: hostName() }), { icon: 'user', ms: 3200 });
           if (game) showLobby();
         }
@@ -500,12 +599,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
           audio.click();
           notify(t('pink.net.joined', '{n} entrou na loja!', { n: p?.name ?? 'Bloop' }), { icon: 'user', kind: 'good' });
         } else if (why === 'leave') notify(t('pink.net.left', 'Um amigo saiu da loja'), { icon: 'user' });
-        else if (why === 'host' && nt.isHost && (!game || (game as Shop).guest)) {
-          // o dono saiu: a loja era dele — volta para o menu
-          notify(t('pink.net.hostLeft', 'O dono da loja saiu. Até a próxima!'), { icon: 'user', kind: 'bad', ms: 3600 });
-          menu();
-          return;
-        }
+        if (why === 'join' && nt.isHost && opening) nt.send(opening, id);
         o.sm?.refresh();
       }),
     );
@@ -533,8 +627,11 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     endGame();
     menuEl?.remove();
     const net = o.net;
+    opening = null;
+    hostName();
     const sm = openStartMenu(el, {
       game: 'pink',
+      live: true,
       title: o.party ? t('pink.net.partyTitle', 'Loja do grupo') : t('pink.net.title', 'Loja com amigos'),
       onBack: () => menu(),
       build: (p) => {
@@ -586,7 +683,15 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     mode = 'shop';
     const i = selSlot('shop');
     o.sm = null;
-    void start(i, !getShop(i), o.net);
+    const fresh = !getShop(i);
+    if (fresh) putShop(i, newShop(), 'shop');
+    openN++;
+    const go = fresh && introAllowed() ? -openN : openN;
+    // avisa já: todos montam a loja ao mesmo tempo (apps antigos esperam o 'init', como sempre)
+    const lite: ShopSave = { ...getShop(i)!, furn: [], boxes: [], trash: [], dirt: [], hist: [], sold: {} };
+    opening = { t: 'soon', s: lite, go };
+    if (matchOf('pink')) o.net.send(opening);
+    void start(i, false, o.net, null, go);
   }
   /** pausa → Sala: o dono salva e volta para a sala (os amigos esperam lá) */
   function backToRoom(): void {
@@ -603,7 +708,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     o.sm = null;
     joining = true;
     try {
-      await start(0, false, o.net, sv);
+      await start(0, false, o.net, sv, e.t === 'soon' ? Number(e.go) || 0 : 0);
     } finally {
       joining = false;
     }
@@ -632,10 +737,28 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     void connect(seat.code(5, CODE_ALPHA), 'join', false);
   } else if (seat) {
     mode = 'shop';
-    void connect(seat.code(5, CODE_ALPHA), seat.host ? 'create' : 'join', true, false, seat.host ? 0 : Date.now() + 25_000);
+    void (async () => {
+      const m = await whenMatch('pink');
+      if (dead) return;
+      if (m) {
+        rj = rejoinState<PinkBack>('pink', { collect: shopSpot });
+        backTo = rj.saved;
+      }
+      const again = backTo;
+      await connect(seat.code(5, CODE_ALPHA), seat.host ? 'own' : 'join', true, false, seat.host ? 0 : Date.now() + 25_000);
+      // a loja é minha e estava aberta quando caí: abre de novo, no mesmo lugar e com a mesma caixa na mão
+      const o = online as Online | null;
+      if (again && o?.net.isHost && !game && getShop(again.slot)) {
+        setSel('shop', again.slot);
+        backTo = again;
+        void start(again.slot, false, o.net);
+      }
+    })();
   } else menu();
   return {
     destroy() {
+      rj?.flush();
+      rj?.stop();
       dead = true;
       leaveOnline();
       endGame();

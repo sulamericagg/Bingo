@@ -3,14 +3,19 @@
  *  árvores estilizadas, decoração instanciada, grama de lâminas na GPU,
  *  vento no shader, chão com detalhe, céu em degradê, sombras de contato.
  * ============================================================ */
-export { natureTree, type TreeKind, type TreeSpec } from './trees';
-export { natureBush, natureBerryBush, natureFern, natureFlowers, natureRock, natureTuft } from './deco';
+export { natureTree, trunkCollider, type TreeKind, type TreeSpec } from './trees';
+export { classicTree } from './trees-classic';
+export { natureAtlas } from './atlas';
+export { setNatureTier, natureTier } from './tier';
+export { PlantMesh } from './plant';
+export { natureBanana, natureBerryBush, natureBoulder, natureBush, natureFern, natureFlowers, natureLog, natureRock, natureTuft, natureVine } from './deco';
 export { GrassField, type GrassQ, type GrassSource } from './grass';
 export { groundDetail, groundDetailTexture, natureAnisotropy, SkyDome, BlobShadows } from './ground';
-export { natureWind, natureMat, windTime, type WindOpts } from './wind';
+export { natureWind, natureMat, windTime, windDir, naturePush, setNaturePush, type WindOpts } from './wind';
 export { natureQ, type NatureQ } from './quality';
 export { Mesher, blob, canopy, trunk, branch } from './mesher';
 export { fbm2, vnoise2, vnoise3, hash2, hash3, rng } from './noise';
 export { natureLeafCards, leafCardMat, leafAtlas } from './leaves';
-export { TERRAIN_LAYERS, TL, NL, natureTexture, natureTexCanvas, natureTextureArray, natureTexMeans, terrainMaterial, splatAttributes, setSplat, copySplat, lerpSplat, markSplat, type TerrainLayer, type TerrainOpts } from './textures';
+export { TERRAIN_LAYERS, TL, NL, natureTexture, natureTexCanvas, natureTextureArray, natureTexMeans, terrainMaterial, splatAttributes, setSplat, copySplat, lerpSplat, naturalSplat, type GroundInfo, markSplat, type TerrainLayer, type TerrainOpts } from './textures';
 export { LeafBurst, hitTreeShake, natureHit, natureTick } from './fx';
+export { Forest, type ForestO, type PlantO } from './forest';

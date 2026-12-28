@@ -15,16 +15,20 @@ import { npcSpec } from '../../3d/paper';
 import type { Tier } from '../../core/quality';
 import { brandCanvas, BRAND_SITE } from './brand';
 import { money, PRODUCTS, PROD, type Product } from './catalog';
-import { capOf, FACTORY_UPS, SHAPE_DIM, slotCap, SLOT_D, TRUCKS, xpNeed, type FactoryUp } from './data';
+import { FACTORY_UPS, SHAPE_DIM, slotSpecs, TRUCKS, xpNeed, type FactoryUp } from './data';
 import { Engine } from './engine';
+import { Pele, type WallHit } from './pele';
+import { worldNoise } from '../../3d/surface';
 import { buildFurniture } from './furniture';
 import { Hud } from './hud';
 import { ic } from './icons';
 import { Nav, Walker } from './npc';
+import { buildTruck, type Truck } from './veiculos';
 import type { Loose } from './phys';
 import { productMesh, ProductField, type PlacedItem } from './products';
 import type { FactorySave } from './save';
 import { Builder, rbox } from './shapes';
+import { slotItems } from './stack';
 import { thumbUrl } from './thumb';
 import { confetti } from './shop';
 import { drawCracks } from './store3d';
@@ -98,6 +102,7 @@ export interface FactoryOpts {
 }
 
 export class Factory {
+  private pele!: Pele;
   readonly e: Engine;
   readonly hud: Hud;
   readonly s: FactorySave;
@@ -115,7 +120,7 @@ export class Factory {
   private truck: { g: THREE.Group; phase: 'dock' | 'away' | 'back'; t: number; loaded: Loose[]; pay: number } | null = null;
   private tool = 0;
   private useHeld = false;
-  private aim: { kind: string; rack?: Rack; l?: Loose; d?: { x: number; z: number } } | null = null;
+  private aim: { kind: string; rack?: Rack; l?: Loose; d?: { x: number; z: number }; w?: WallHit } | null = null;
   private colliders: FpBox[] = [];
   private robots: { w: Walker; st: string; t: number; carry: Product[] }[] = [];
   private conveyor: { mesh: THREE.Group; items: { l: Loose | null; m: THREE.Object3D; k: number; ticketPay: number }[] } | null = null;
@@ -241,7 +246,11 @@ export class Factory {
     this.e = e;
     this.field = new ProductField(e.kit, false);
     e.scene.add(this.field.group);
+    this.pele = new Pele(e.kit);
+    e.pele = this.pele;
+    this.pele.watch(() => e.dirt);
     this.buildHall();
+    if (this.s.sk) this.pele.decode(this.s.sk);
     this.buildRacks();
     this.spawnTruck('dock');
     if (this.has('conveyor')) this.buildConveyor();
@@ -310,6 +319,28 @@ export class Factory {
     const floor = k.surf('fFloor', 'concrete', { rough: 1, envK: 0.8, normalK: 0.6, color: '#d8d4d0' });
     const wall = k.surf('fWall', 'plaster', { rough: 1, envK: 0.4, color: '#f3edf0' });
     const wallLow = k.surf('fWallLow', 'plaster', { color: '#ffd3e6', rough: 1 });
+    // encardido contínuo: sobe do rodapé, pesa nos cantos e perto da doca (dá para lavar com o esfregão)
+    const L = Z1 - Z0;
+    this.pele.layout(
+      [
+        { id: 'B', o: [X0, 0, Z0], u: [1, 0, 0], v: [0, 1, 0], w: X1 - X0, h: H },
+        { id: 'N', o: [X1, 0, Z1], u: [-1, 0, 0], v: [0, 1, 0], w: X1 - X0, h: H },
+        { id: 'L', o: [X0, 0, Z1], u: [0, 0, -1], v: [0, 1, 0], w: L, h: H },
+        { id: 'R', o: [X1, 0, Z0], u: [0, 0, 1], v: [0, 1, 0], w: L, h: H },
+        { id: 'P', o: [3.5 - (X1 - X0 + 14) / 2, 0, (Z0 + Z1) / 2 + 2 - (L + 8) / 2], u: [0, 0, 1], v: [1, 0, 0], w: L + 8, h: X1 - X0 + 14, slack: 0.05 },
+      ],
+      ['B', 'N', 'L', 'R'],
+      (p, id) => {
+        if (id === 'P') return 0;
+        const n = worldNoise(p.x * 0.9, p.y * 0.9, p.z * 0.9) * 0.65 + worldNoise(p.x * 3.1, p.y * 3.1, p.z * 3.1) * 0.35;
+        const cx = id === 'B' || id === 'N' ? Math.min(p.x - X0, X1 - p.x) : Math.min(p.z - Z0, Z1 - p.z);
+        const k = 0.95 - p.y * 0.62 + Math.max(0, 1 - cx / 1.2) * 0.35 + (n - 0.5) * 1.5;
+        return Math.max(0, Math.min(1, k)) * 0.9;
+      },
+    );
+    this.pele.wall(wall, '#f3edf0', '#efe6e2');
+    this.pele.wall(wallLow, '#ffd3e6', '#efe0e0');
+    this.pele.floor(floor);
     b.addW(new THREE.PlaneGeometry(X1 - X0 + 14, Z1 - Z0 + 8).rotateX(-Math.PI / 2), floor, 3.5, 0, (Z0 + Z1) / 2 + 2);
     // faixas amarelas de segurança
     const yel = k.plain('yellow', '#f2c21a', 0.7);
@@ -432,10 +463,15 @@ export class Factory {
       }
       this.colliders.push({ x0: cx - 1.25, z0: Z0, x1: cx + 1.25, z1: Z0 + 1.3 });
     }
-    e.scene.add(b.build({ receive: true }));
-    e.scene.background = new THREE.Color('#cfe6ff');
-    e.hemi.intensity = 0.45;
-    e.sun.position.set(14, 12, 6);
+    const hall = b.build({ receive: true });
+    this.pele.bind(hall);
+    e.scene.add(hall);
+    e.env.setTime(15.4, 0);
+    e.room.k = 1;
+    e.room.color.set('#f6f4ff');
+    e.room.ground.set('#b8b2ac');
+    e.room.hemi = 0.7;
+    e.room.lamp = 1.25;
     if (this.e.tier >= 2)
       for (const x of [-5, 5]) {
         const pl = new THREE.PointLight('#fff4e4', 10, 14, 1.3);
@@ -491,29 +527,10 @@ export class Factory {
   private refreshRackItems(): void {
     // produtos nas estantes (estoque infinito do fornecedor)
     const items: PlacedItem[] = [];
-    const q = new THREE.Quaternion();
-    const one = new THREE.Vector3(1, 1, 1);
     for (const rk of this.racks) {
-      const [w, hh, d] = SHAPE_DIM[rk.p.shape];
       const left = this.s.fst![rk.p.id] ?? RACK_MAX;
-      let shown = 0;
       const maxShow = Math.ceil((left / RACK_MAX) * 16);
-      const c = slotCap(rk.p.shape);
-      for (const y of [0.165, 0.545, 0.925, 1.305])
-        for (let sx = 0; sx < 4; sx++) {
-          if (shown++ >= maxShow) continue;
-          const yaw = (rk.r * Math.PI) / 2;
-          q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-          for (let n = 0; n < Math.min(capOf(rk.p.shape), c.nx * c.nz); n++) {
-            const col = n % c.nx;
-            const row = Math.floor(n / c.nx) % c.nz;
-            const lx = -0.45 + sx * 0.3 + (col - (c.nx - 1) / 2) * (w + 0.012);
-            const lz = 0.02 + SLOT_D / 2 - d / 2 - 0.02 - row * (d + 0.012);
-            const p = new THREE.Vector3(lx, y, lz).applyMatrix4(rk.g.matrixWorld);
-            items.push({ p: rk.p, m: new THREE.Matrix4().compose(p, q, one) });
-          }
-          void hh;
-        }
+      slotSpecs('shelf').slice(0, maxShow).forEach((sp) => items.push(...slotItems('shelf', sp, rk.p, 99, rk.g.matrixWorld)));
     }
     this.field.rebuild(items);
   }
@@ -544,18 +561,32 @@ export class Factory {
     b.add(new THREE.PlaneGeometry(1.8, 0.45), k.canvasMat('fTruckLogo', brandCanvas(800, 200)), BED.x1 - 0.005, BED.y + 1.6, -4, 0, -Math.PI / 2, 0);
     // portas traseiras abertas encostadas nas laterais
     for (const z of [BED.z0 - 0.15, BED.z1 + 0.15]) b.add(new THREE.BoxGeometry(0.05, 2.3, 1.05), white, BED.x0 - 0.05, BED.y + 1.15, z + (z < -4 ? -0.52 : 0.52));
-    // cabine
-    b.add(rbox(1.7, 1.9, 2.3, 0.25, 3), pink, BED.x1 + 1.0, 1.3, -4);
-    b.add(rbox(0.05, 0.8, 2.0, 0.1, 2), k.glass('fTruckGlass', '#304050', 0.85), BED.x1 + 1.86, 1.7, -4);
-    // rodas e chassi
-    b.add(rbox(L + 1.8, 0.25, 1.8, 0.05, 1), dark, cx + 0.9, 0.55, -4);
-    for (const x of [BED.x0 + 0.9, BED.x0 + 1.9, BED.x1 + 1.2]) for (const z of [-5.1, -2.9]) b.add(new THREE.CylinderGeometry(0.45, 0.45, 0.32, 18).rotateX(Math.PI / 2), dark, x, 0.45, z);
+    // quina de alumínio, faixa da cor da marca, lanternas e para-choque de trás
+    for (const z of [BED.z0 - 0.12, BED.z1 + 0.12]) {
+      b.add(rbox(L, 0.07, 0.05, 0.02, 1), alu, cx, BED.y + 2.32, z);
+      b.add(rbox(L, 0.12, 0.05, 0.015, 1), alu, cx, BED.y - 0.02, z);
+      b.add(rbox(L - 0.1, 0.16, 0.012, 0.004, 1), pink, cx, BED.y + 0.22, z + Math.sign(z + 4) * 0.012);
+      for (const x of [BED.x0 + 0.03, BED.x1]) b.add(rbox(0.07, 2.34, 0.07, 0.02, 1), alu, x, BED.y + 1.15, z);
+      b.add(rbox(0.05, 0.12, 0.34, 0.015, 1), k.plain('carTl', '#c81c24', 0.15, 0, { envK: 1.4 }), BED.x0 - 0.02, 0.66, z - Math.sign(z + 4) * 0.25);
+      b.add(rbox(L * 0.45, 0.1, 0.05, 0.02, 1), alu, cx - 0.4, 0.5, z - Math.sign(z + 4) * 0.06);
+    }
+    b.add(rbox(3, 0.2, 0.09, 0.01, 1), dark, BED.x0 + 1.5, 0.78, -4.42);
+    b.add(rbox(3, 0.2, 0.09, 0.01, 1), dark, BED.x0 + 1.5, 0.78, -3.58);
+    b.add(rbox(0.08, 0.1, 2.2, 0.02, 1), dark, BED.x0 + 0.02, 0.44, -4);
     // rampa (prancha metálica)
     const ramp = new THREE.BoxGeometry(Math.hypot(RAMP.x1 - RAMP.x0, BED.y), 0.05, RAMP.z1 - RAMP.z0);
     b.add(ramp, k.plain('rampM', '#9aa0aa', 0.35, 0.9, { envK: 1.2 }), (RAMP.x0 + RAMP.x1) / 2, BED.y / 2, -4, 0, 0, Math.atan2(BED.y, RAMP.x1 - RAMP.x0));
     for (let i = 1; i < 6; i++) b.add(new THREE.BoxGeometry(0.03, 0.02, RAMP.z1 - RAMP.z0), dark, RAMP.x0 + i * 0.4, (i * 0.4 / (RAMP.x1 - RAMP.x0)) * BED.y + 0.035, -4, 0, 0, Math.atan2(BED.y, RAMP.x1 - RAMP.x0));
-    return b.build({ shadow: this.e.tier >= 3 });
+    // cabine, chassi e rodas do caminhão de entrega (veiculos.ts), virados para a rua
+    const g = b.build({ shadow: this.e.tier >= 3 });
+    const tk = buildTruck(k, { box: false, shadow: this.e.tier >= 3 });
+    tk.g.rotation.y = Math.PI / 2;
+    tk.g.position.set(BED.x1 + 0.12 - 2.22, 0, -4);
+    g.add(tk.g);
+    this.truckTk = tk;
+    return g;
   }
+  private truckTk: Truck | null = null;
   private truckBodies: import('cannon-es').Body[] = [];
   private spawnTruck(phase: 'dock' | 'back'): void {
     const g = this.truckModel();
@@ -614,6 +645,7 @@ export class Factory {
     const tr = this.truck;
     if (!tr) return;
     tr.t += dt;
+    const wx = tr.g.position.x;
     if (tr.phase === 'away') {
       const k = Math.min(1, tr.t / 3);
       tr.g.position.x = k * k * 30;
@@ -642,6 +674,8 @@ export class Factory {
         this.save();
       }
     }
+    const m = tr.g.position.x - wx;
+    if (Math.abs(m) < 1) this.truckTk?.roll(m);
   }
 
   /* ------------------------------ esteira (upgrade) ------------------------------ */
@@ -731,6 +765,13 @@ export class Factory {
         info = { kind: 'mop', d: { x: h.x, z: h.z } };
         hint = t('pink.h.clean', 'Segure para limpar');
         hicon = 'mop';
+      } else {
+        const w = this.pele.aim(e.ray);
+        if (w) {
+          info = { kind: 'mop', w };
+          hint = t('pink.h.clean', 'Segure para limpar');
+          hicon = 'mop';
+        }
       }
       use = ['mop', t('pink.u.clean', 'Limpar'), !!info];
     } else {
@@ -1123,6 +1164,7 @@ export class Factory {
   /* ------------------------------ quadro ------------------------------ */
   private frame(dt: number): void {
     const e = this.e;
+    this.field.update(e.camera);
     const lock = !!this.hud.overlay;
     if (this.smashCd > 0) this.smashCd -= dt;
     if (this.useHeld && !lock && this.aim?.kind === 'smash') this.smash();
@@ -1141,7 +1183,14 @@ export class Factory {
     }
     if (!lock) {
       this.aimUpdate();
-      if (this.useHeld && this.aim?.kind === 'mop' && this.aim.d) {
+      if (this.useHeld && this.aim?.kind === 'mop' && this.aim.w) {
+        const w = this.aim.w;
+        this.pele.scrub(w.p, w.n, dt);
+        if (Math.random() < dt * 2.2) {
+          sfx.play('mop');
+          if (this.pele.finish(w.id, w.p)) sfx.play('sparkle');
+        }
+      } else if (this.useHeld && this.aim?.kind === 'mop' && this.aim.d) {
         e.cleanAt(this.aim.d.x, this.aim.d.z, dt * 1.6);
         if (Math.random() < dt * 2.2) sfx.play('mop');
       }
@@ -1239,6 +1288,7 @@ export class Factory {
   }
 
   toSave(): FactorySave {
+    this.s.sk = this.pele.encode();
     this.s.dirt = this.e.dirt.map((d) => ({ x: d.x, z: d.z, a: d.a, k: d.k }));
     return this.s;
   }
@@ -1300,6 +1350,7 @@ export class Factory {
     for (const r of this.robots) r.w.dispose();
     this.hud.dispose();
     this.field.dispose();
+    this.pele.dispose();
     this.e.dispose();
     void this.destroyed;
     music.play('pink');

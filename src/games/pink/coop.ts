@@ -22,6 +22,16 @@ import type { JNet, NetEvent } from '../jangada/net';
 
 export const PINK_NET_PATH = '/pink/room/';
 
+/** onde eu estava e o que tinha na mão (para voltar depois de cair) */
+export interface ShopSpot {
+  x: number;
+  z: number;
+  yaw: number;
+  tool: number;
+  h: number;
+  ph: 'prep' | 'open' | 'closing' | 'summary';
+  c?: { k: string; p: string; n: number };
+}
 export interface ShopNet {
   net: JNet;
   /** sou o dono da loja (o save é meu) */

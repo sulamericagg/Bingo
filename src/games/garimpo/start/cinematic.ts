@@ -36,13 +36,13 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 /** paletas (gradação de cor do céu e da luz) */
 const LOOKS = {
-  dawn: { top: C(0x3d5f9e), bot: C(0xf4a37a), sun: C(0xffb27a), sunI: 1.7, hemiI: 1.25, hemiSky: C(0xffd2b0) },
-  morning: { top: C(0x4f9be0), bot: C(0xf6d6a2), sun: C(0xffe2b0), sunI: 2.5, hemiI: 1.8, hemiSky: C(0xdfefff) },
-  night: { top: C(0x0b1236), bot: C(0x2a2f5e), sun: C(0x8fa6ff), sunI: 0.35, hemiI: 0.55, hemiSky: C(0x6a7ad0) },
-  golden: { top: C(0x5a86c8), bot: C(0xffc88a), sun: C(0xffc070), sunI: 2.2, hemiI: 1.5, hemiSky: C(0xffe0c0) },
+  dawn: { top: C(0x3d5f9e), bot: C(0xf4a37a), sun: C(0xffb27a), sunI: 1.7, hemiI: 1.25, hemiSky: C(0xffd2b0), hour: 6.5 },
+  morning: { top: C(0x4f9be0), bot: C(0xf6d6a2), sun: C(0xffe2b0), sunI: 2.5, hemiI: 1.8, hemiSky: C(0xdfefff), hour: 8.4 },
+  night: { top: C(0x0b1236), bot: C(0x2a2f5e), sun: C(0x8fa6ff), sunI: 0.35, hemiI: 0.55, hemiSky: C(0x6a7ad0), hour: 22 },
+  golden: { top: C(0x5a86c8), bot: C(0xffc88a), sun: C(0xffc070), sunI: 2.2, hemiI: 1.5, hemiSky: C(0xffe0c0), hour: 17.3 },
 };
 type Look = (typeof LOOKS)['dawn'];
-const _lk: Look = { top: new THREE.Color(), bot: new THREE.Color(), sun: new THREE.Color(), sunI: 0, hemiI: 0, hemiSky: new THREE.Color() };
+const _lk: Look = { top: new THREE.Color(), bot: new THREE.Color(), sun: new THREE.Color(), sunI: 0, hemiI: 0, hemiSky: new THREE.Color(), hour: 7 };
 function mix(a: Look, b: Look, k: number): Look {
   _lk.top.copy(a.top).lerp(b.top, k);
   _lk.bot.copy(a.bot).lerp(b.bot, k);
@@ -50,6 +50,7 @@ function mix(a: Look, b: Look, k: number): Look {
   _lk.hemiSky.copy(a.hemiSky).lerp(b.hemiSky, k);
   _lk.sunI = lerp(a.sunI, b.sunI, k);
   _lk.hemiI = lerp(a.hemiI, b.hemiI, k);
+  _lk.hour = lerp(a.hour, b.hour, k);
   return _lk;
 }
 
@@ -143,7 +144,13 @@ class Cinematic {
       spawn: v(lay.spawn.x, lay.spawn.z),
       level: m.lake.level,
     };
-    this.restoreGrade = w.gradeSnap();
+    if (!w.atmos) w.attachGfx(o.r);
+    w.atmos!.env.setCamera(this.cam);
+    const back = w.gradeSnap();
+    this.restoreGrade = () => {
+      back();
+      w.atmos?.env.setCamera(w.camera);
+    };
     // personagens e objetos
     this.hero = new PaperChar(mySpec(), { radius: 0.52, cell: 128, shadow: true });
     this.group.add(this.hero.root);
@@ -433,7 +440,7 @@ class Cinematic {
     }
     // ---------------- telas (legendas, carta, título, clarões) ----------------
     this.overlays();
-    o.r.render(w.scene, cam);
+    w.draw(o.r, dt);
   }
 
   private overlays(): void {
