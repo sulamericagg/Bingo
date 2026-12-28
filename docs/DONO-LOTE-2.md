@@ -137,3 +137,5 @@ A régua do dono: "só vai terminar o do ouro se ficar melhor que isso" (os dois
 - "Bicho na pista!" não pode pausar o jogo com a escavadeira parada cavando.
 - Tamanho da área: terminar em ~2–3 min para criança pequena.
 - Sala com 2 jogadores: convidado marca área e recebe bônus.
+- Primeira pessoa: o carrinho de mão em 1ª pessoa cobre o canto direito inteiro com interior preto chapado (visto em 1280×720); reposicionar e mostrar a caçamba com terra.
+- Árvores com tronco cônico liso e copa em blocos: trocar pela vegetação do módulo gráfico.

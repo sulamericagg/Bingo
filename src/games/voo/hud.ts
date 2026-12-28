@@ -14,6 +14,7 @@ import { drawNav, drawPFD } from './instruments';
 import { MiniGame } from './minigames';
 import { Galley } from './galley';
 import { FpsControls, bindButton, createJoystick, type BoundButton, type Joystick } from '../../ui/touch';
+import { holdRing, type HoldRing } from '../../ui/touch/ring';
 import { clearNotify, notify, objective, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
 import type { IconName } from '../../ui/icons';
 import { seatLabel, type Cmd, type Ctx, type Sim } from './sim';
@@ -65,7 +66,7 @@ export class Hud {
   private fly!: HTMLElement;
   private act!: HTMLButtonElement;
   private thr!: HTMLButtonElement;
-  private ring!: SVGCircleElement;
+  private ring!: HoldRing;
   private tgt!: HTMLElement;
   private ret!: HTMLElement;
   private banner!: HTMLElement;
@@ -149,7 +150,7 @@ export class Hud {
         <div class="voo-acts">
           <button class="voo-act small hide" data-crouch aria-label="${t('voo.a.crouch', 'Abaixar')}">${vIcon('crouch', 28)}<span>${t('voo.a.crouch', 'Abaixar')}</span></button>
           <button class="voo-act small off" data-thr>${vIcon('throw', 26)}<span>${t('voo.a.throw', 'Jogar')}</span></button>
-          <button class="voo-act" data-act><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#5ef08a" stroke-width="7" stroke-dasharray="289" stroke-dashoffset="289" stroke-linecap="round"/></svg><span class="ic">${vIcon('hand', 30)}</span><span class="lb">${t('voo.a.use', 'Usar')}</span></button>
+          <button class="voo-act" data-act><span class="ic">${vIcon('hand', 30)}</span><span class="lb">${t('voo.a.use', 'Usar')}</span></button>
         </div>
       </div>
       <div class="voo-fly" style="display:none">
@@ -196,7 +197,8 @@ export class Hud {
     this.fly = this.q('.voo-fly');
     this.act = this.q('[data-act]');
     this.thr = this.q('[data-thr]');
-    this.ring = this.act.querySelector('circle')!;
+    this.ring = holdRing(this.act, { color: '#5ef08a', width: 6 });
+    this.offs.push(() => this.ring.destroy());
     this.tgt = this.q('.voo-tgt');
     this.ret = this.q('.voo-ret');
     this.banner = this.q('.voo-banner');
@@ -814,7 +816,7 @@ export class Hud {
         this.thr.classList.toggle('hide', !held);
       }
       const prog = me.actKind === 'spray' ? me.actProg : me.actProg;
-      this.ring.style.strokeDashoffset = String(289 * (1 - Math.max(0, Math.min(1, h.actHeld && c.hold ? prog : 0))));
+      this.ring.set(h.actHeld && c.hold ? prog : 0);
     } else {
       const ext = h.extCam();
       this.el.classList.toggle('ext', ext);
