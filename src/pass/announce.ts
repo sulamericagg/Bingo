@@ -47,16 +47,14 @@ export async function maybeAnnounce(tries = 0): Promise<void> {
   let kind: 'new' | 'end' | null = null;
   if (force) kind = /[?&]announce=end\b/.test(location.search) ? 'end' : 'new';
   else if (!seen.includes(s.id)) kind = 'new';
-  else if (left < 3 * DAY && !seen.includes(s.id + '-end')) kind = 'end';
+  // s00 é a temporada de lançamento: quem chega agora não leva "últimos dias!" logo de cara
+  else if (s.index > 0 && left < 3 * DAY && !seen.includes(s.id + '-end')) kind = 'end';
   if (!kind) return;
   // nunca por cima de um jogo/painel aberto: espera o hub ficar livre
   if (!hubIdle()) {
     if (tries < 60) setTimeout(() => void maybeAnnounce(tries + 1), 4000);
     return;
   }
-  seen.push(kind === 'new' ? s.id : s.id + '-end');
-  if (seen.length > 40) seen.splice(0, seen.length - 40);
-  persist();
   await loadSeasonCreatureNames(s.index);
   const king = passSeason(s.index).levels[49].prem;
   const ov = document.createElement('div');
@@ -68,6 +66,15 @@ export async function maybeAnnounce(tries = 0): Promise<void> {
   const kingBox = document.createElement('div');
   kingBox.className = 'pa-king';
   kingBox.appendChild(await creatureIcon(king.id, 120, s.palette, 'legendary'));
+  // enquanto a arte carregava o jogador pode ter aberto um jogo: volta a esperar (e só marca como visto ao mostrar)
+  if (!hubIdle() && !force) {
+    if (tries < 60) setTimeout(() => void maybeAnnounce(tries + 1), 4000);
+    return;
+  }
+  if (document.querySelector('.pa-overlay, .pass-panel')) return;
+  seen.push(kind === 'new' ? s.id : s.id + '-end');
+  if (seen.length > 40) seen.splice(0, seen.length - 40);
+  persist();
   const body = document.createElement('div');
   body.className = 'pa-body';
   const daysLeft = Math.max(1, Math.ceil(left / DAY));

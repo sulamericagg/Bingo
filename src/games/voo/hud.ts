@@ -14,6 +14,7 @@ import { drawNav, drawPFD } from './instruments';
 import { MiniGame } from './minigames';
 import { Galley } from './galley';
 import { FpsControls, bindButton, createJoystick, type BoundButton, type Joystick } from '../../ui/touch';
+import { holdRing, type HoldRing } from '../../ui/touch/ring';
 import { clearNotify, notify, objective, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
 import type { IconName } from '../../ui/icons';
 import { seatLabel, type Cmd, type Ctx, type Sim } from './sim';
@@ -41,8 +42,10 @@ export interface HudHost {
   orbit(dx: number, dy: number): void;
   zoom(k: number): void;
   onAP(): void;
-  /** pausa a simulação (só sozinho; online não pausa) */
-  holdSim?(on: boolean): void;
+  /** voo tranquilo: avançar rápido até o cruzeiro (só sozinho) */
+  canFast(): boolean;
+  fast(): boolean;
+  onFast(): void;
 }
 
 const TAU = Math.PI * 2;
@@ -63,7 +66,7 @@ export class Hud {
   private fly!: HTMLElement;
   private act!: HTMLButtonElement;
   private thr!: HTMLButtonElement;
-  private ring!: SVGCircleElement;
+  private ring!: HoldRing;
   private tgt!: HTMLElement;
   private ret!: HTMLElement;
   private banner!: HTMLElement;
@@ -106,6 +109,7 @@ export class Hud {
   set hidden(v: boolean) {
     this._hidden = v;
     this.el.style.display = v ? 'none' : '';
+    if (!v) setNotifyAlign('center'); // clearNotify() das cenas devolve os avisos ao canto (cobriam as barras)
     if (v) {
       objective(null);
       this.lastTip = '\u0000';
@@ -114,7 +118,7 @@ export class Hud {
       this.yoke?.setEnabled(false);
       this.fps?.show(false);
       this.joy2d?.setEnabled(false);
-    }
+    } else this.ctlSig = -1;
   }
   face2d: [number, number] = [0, -1];
   /** tutorial: texto do objetivo e alvo (seta amarela) */
@@ -146,7 +150,7 @@ export class Hud {
         <div class="voo-acts">
           <button class="voo-act small hide" data-crouch aria-label="${t('voo.a.crouch', 'Abaixar')}">${vIcon('crouch', 28)}<span>${t('voo.a.crouch', 'Abaixar')}</span></button>
           <button class="voo-act small off" data-thr>${vIcon('throw', 26)}<span>${t('voo.a.throw', 'Jogar')}</span></button>
-          <button class="voo-act" data-act><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#5ef08a" stroke-width="7" stroke-dasharray="289" stroke-dashoffset="289" stroke-linecap="round"/></svg><span class="ic">${vIcon('hand', 30)}</span><span class="lb">${t('voo.a.use', 'Usar')}</span></button>
+          <button class="voo-act" data-act><span class="ic">${vIcon('hand', 30)}</span><span class="lb">${t('voo.a.use', 'Usar')}</span></button>
         </div>
       </div>
       <div class="voo-fly" style="display:none">
@@ -174,6 +178,7 @@ export class Hud {
             <div>${t('voo.hud.panic', 'Pânico')}<b><i data-pan style="background:linear-gradient(90deg,#ffd34a,#ff4d6a)"></i></b></div>
           </div>
           <div class="voo-obj" style="display:none"></div>
+          <button class="voo-ff" data-ff style="display:none">${vIcon('throw', 20)}<span>${t('voo.ff', 'Avançar')}</span></button>
         </div>
         <div class="voo-right">
           <canvas class="voo-mini" width="440" height="116"></canvas>
@@ -192,7 +197,8 @@ export class Hud {
     this.fly = this.q('.voo-fly');
     this.act = this.q('[data-act]');
     this.thr = this.q('[data-thr]');
-    this.ring = this.act.querySelector('circle')!;
+    this.ring = holdRing(this.act, { color: '#5ef08a', width: 6 });
+    this.offs.push(() => this.ring.destroy());
     this.tgt = this.q('.voo-tgt');
     this.ret = this.q('.voo-ret');
     this.banner = this.q('.voo-banner');
@@ -218,9 +224,10 @@ export class Hud {
     const h = this.host;
     const s = h.sim;
     this.el.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest('[data-exit],[data-flaps],[data-gear],[data-stand],[data-cam],[data-ap],[data-mate],[data-cmd],[data-masks],[data-vent],[data-lv]') as HTMLElement | null;
+      const b = (e.target as HTMLElement).closest('[data-exit],[data-flaps],[data-gear],[data-stand],[data-cam],[data-ap],[data-mate],[data-cmd],[data-masks],[data-vent],[data-lv],[data-ff]') as HTMLElement | null;
       if (!b) return;
       if (b.dataset.exit !== undefined) h.onExit();
+      else if (b.dataset.ff !== undefined) h.onFast();
       else if (b.dataset.flaps !== undefined) s.setFlaps((s.f.flaps + 1) % 3);
       else if (b.dataset.gear !== undefined) this.toggleGear();
       else if (b.dataset.stand !== undefined) h.onStand();
@@ -489,6 +496,7 @@ export class Hud {
     }
     if (c === 'pilot') return { ico: 'yoke', say: t('voo.v.pilot', 'Segura o manche!') };
     if (c === 'masks') return { ico: 'mask', say: t('voo.v.masks', 'Solta as máscaras!') };
+    if (c === 'serve') return { ico: 'serve', say: t('voo.v.serve', 'Serve os lanches!') };
     if (c === 'calm') return { ico: 'calm', say: t('voo.v.calm', 'Acalma os passageiros!') };
     if (c === 'follow') return { ico: 'follow', say: t('voo.v.follow', 'Vem comigo!') };
     return { ico: 'stay', say: t('voo.v.stay', 'Fica aí!') };
@@ -575,10 +583,11 @@ export class Hud {
     const em = s.active().filter((e) => e.kind !== 'turb');
     // fumaça/pressão sem máscaras: dá para pedir só "solta as máscaras" (o ajudante vai ao botão amarelo)
     const needMask = !s.masks && (s.smoke > 0.08 || em.some((e) => e.kind === 'smoke' || e.kind === 'pressure'));
-    const cmds = [...(needMask ? ['masks'] : []), ...em.map((e) => 'fix:' + e.id), 'pilot', 'calm', 'follow', 'stay'];
+    const cmds = [...(needMask ? ['masks'] : []), ...em.map((e) => 'fix:' + e.id), ...(s.orders.length ? ['serve'] : []), 'pilot', 'calm', 'follow', 'stay'];
     const lbl = (c: string) => {
       if (c.startsWith('fix:')) return emerName(s.emer(+c.slice(4))?.kind ?? 'fire').replace('!', '');
       if (c === 'masks') return t('voo.cmd.masks', 'Soltar as máscaras');
+      if (c === 'serve') return t('voo.cmd.serve', 'Servir os lanches');
       return c === 'pilot' ? t('voo.cmd.pilot', 'Segurar o manche') : c === 'calm' ? t('voo.cmd.calm', 'Acalmar passageiros') : c === 'follow' ? t('voo.cmd.follow', 'Me seguir') : t('voo.cmd.stay', 'Parar');
     };
     m.innerHTML =
@@ -682,6 +691,17 @@ export class Hud {
       () => this.closeMini(true),
     );
   }
+  /** fecha tudo que estiver aberto por cima (menu, copa, minijogo, cartões): cena ou fim de voo */
+  closeAll(): void {
+    this.closeMenu();
+    this.closeMini(false);
+    this.hideLever();
+    this.closeFlyTut();
+    const s = this.host.sim;
+    if (s.prepOpen) s.prepClose(s.players[s.me]);
+    this.galley?.destroy();
+    this.galley = null;
+  }
   closeMini(user: boolean): void {
     if (!this.miniGame) return;
     this.miniGame.destroy();
@@ -726,7 +746,7 @@ export class Hud {
       );
     }
     if (this.galley) {
-      if (!s.prepOpen || !s.flying) {
+      if (!s.prepOpen || !s.flying || s.f.belt) {
         this.galley.destroy();
         this.galley = null;
         if (s.prepOpen) s.prepClose(me);
@@ -755,14 +775,21 @@ export class Hud {
     if (me.seated !== this.seated) {
       this.seated = me.seated;
       this.el.classList.toggle('seated', me.seated);
-      if (me.seated) this.maybeFlyTut();
       this.walk.style.display = me.seated ? 'none' : '';
       this.fly.style.display = me.seated ? '' : 'none';
       h.actHeld = false;
     }
+    if (me.seated && !s.calm) this.maybeFlyTut();
+    const ffB = this.q('[data-ff]') as HTMLElement;
+    const ffOn = h.canFast() ? (h.fast() ? 2 : 1) : 0;
+    if (ffB.dataset.s !== String(ffOn)) {
+      ffB.dataset.s = String(ffOn);
+      ffB.style.display = ffOn ? '' : 'none';
+      ffB.classList.toggle('on', ffOn === 2);
+    }
     // topo
     const phaseTxt =
-      s.phase === 'cruise' ? t('voo.p.cruise', 'Cruzeiro') : s.phase === 'descent' ? t('voo.p.descent', 'Descida') : s.phase === 'final' ? t('voo.p.final', 'Aproximação') : t('voo.p.land', 'Pouso');
+      s.phase === 'takeoff' ? t('voo.p.takeoff', 'Decolagem') : s.phase === 'climb' ? t('voo.p.climb', 'Subida') : s.phase === 'cruise' ? t('voo.p.cruise', 'Cruzeiro') : s.phase === 'descent' ? t('voo.p.descent', 'Descida') : s.phase === 'final' ? t('voo.p.final', 'Aproximação') : t('voo.p.land', 'Pouso');
     const ph = `${vIcon('plane', 22)}<span><b>${phaseTxt}</b><small>${(f.dist / 1000).toFixed(1)} km · ${Math.round(f.alt)} m</small></span>`;
     if (this.phase.dataset.v !== ph) {
       this.phase.dataset.v = ph;
@@ -789,7 +816,7 @@ export class Hud {
         this.thr.classList.toggle('hide', !held);
       }
       const prog = me.actKind === 'spray' ? me.actProg : me.actProg;
-      this.ring.style.strokeDashoffset = String(289 * (1 - Math.max(0, Math.min(1, h.actHeld && c.hold ? prog : 0))));
+      this.ring.set(h.actHeld && c.hold ? prog : 0);
     } else {
       const ext = h.extCam();
       this.el.classList.toggle('ext', ext);
@@ -822,7 +849,7 @@ export class Hud {
       }
       gb.classList.toggle('warn', (s.phase === 'final' && !f.gear && f.alt < 600) || s.gearStuck);
       // flapes e trem só fazem sentido na descida/aproximação
-      const late = s.phase !== 'cruise' || s.gearStuck;
+      const late = (s.phase !== 'cruise' && !s.calm) || s.gearStuck;
       gb.classList.toggle('hide', !late);
       this.q('[data-flaps]').classList.toggle('hide', !late);
       const ti = this.thrEl.querySelector('i') as HTMLElement;
@@ -872,7 +899,7 @@ export class Hud {
     this.crewEl.querySelectorAll<HTMLElement>('.voo-mate').forEach((b) => {
       const p = s.players[+b.dataset.mate!];
       const st = b.querySelector('.st') as HTMLElement;
-      const ic = p.seated ? 'yoke' : p.cmd ? (p.cmd.kind === 'fix' ? s.emer(p.cmd.emer ?? -1)?.kind ?? 'check' : p.cmd.kind === 'calm' ? 'calm' : p.cmd.kind === 'masks' ? 'mask' : p.cmd.kind === 'follow' ? 'follow' : 'stay') : 'stay';
+      const ic = p.seated ? 'yoke' : p.cmd ? (p.cmd.kind === 'fix' ? s.emer(p.cmd.emer ?? -1)?.kind ?? 'check' : p.cmd.kind === 'calm' ? 'calm' : p.cmd.kind === 'masks' ? 'mask' : p.cmd.kind === 'follow' ? 'follow' : p.cmd.kind === 'serve' ? 'serve' : 'stay') : 'stay';
       if (st.dataset.i !== ic) {
         st.dataset.i = ic;
         st.innerHTML = vIcon(ic, 16);
@@ -1026,23 +1053,33 @@ export class Hud {
       if (!(e.target as HTMLElement).closest('[data-n]')) return;
       i++;
       if (i < steps.length) return render();
-      d.remove();
-      this.flyTutEl = null;
-      this.host.holdSim?.(false);
-      try {
-        localStorage.setItem('bw-voo-flytut', '1');
-      } catch {
-        /* */
-      }
+      this.closeFlyTut();
     });
     this.el.appendChild(d);
     this.flyTutEl = d;
-    this.host.holdSim?.(true);
+    // o voo NÃO para enquanto o cartão está aberto (avião e riscos de vento congelavam até alguém
+    // tocar no último botão): o piloto automático segura as asas niveladas
+    this.host.sim.setAP(true, '');
+  }
+  private closeFlyTut(): void {
+    if (!this.flyTutEl) return;
+    this.flyTutEl.remove();
+    this.flyTutEl = null;
+    try {
+      localStorage.setItem('bw-voo-flytut', '1');
+    } catch {
+      /* */
+    }
   }
 
   private tipText(): string {
     const s = this.host.sim;
     const me = s.players[s.me];
+    if (s.calm) {
+      if (s.f.belt) return t('voo.tip.belt', 'Decolando: o comandante cuida de tudo');
+      if (me.seated) return t('voo.tip.co', 'Mexa no manche para experimentar: o comandante ajuda');
+      return s.orders.length ? t('voo.tip.serve', 'Alguém quer um lanche: vá até a copa e monte a bandeja') : t('voo.tip.calm', 'Tudo calmo. Passeie pelo avião');
+    }
     if (me.seated) {
       const f = s.f;
       if (s.phase === 'final') {

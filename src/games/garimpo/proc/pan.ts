@@ -48,8 +48,15 @@ export interface PanOpts {
   /** começa pela peneira (só 'full') */
   sieve: boolean;
   combo: number;
+  /** BATEIA CLARA (padrão no fácil/normal): um gesto só — GIRAR ou BALANÇAR a bateia; a água leva a
+   *  terra, o ouro aparece no fundo; depois é passar o dedo nele. Sem peneira/inclinar/medidor. */
+  simple?: boolean;
   done(r: PanResult): void;
 }
+/** primeira bateia: cartão de 3 desenhos + voz (guardado depois que a criança termina uma) */
+const TUT_KEY = 'bw-garimpo-pantut';
+/** segundos girando bem para a água levar toda a terra (bateia clara) */
+const SIMPLE_T = [6, 7.5, 8, 8];
 
 /* tipos de grão */
 const RK = 0;
@@ -220,6 +227,15 @@ export class PanGame {
   private lostSaid = 0;
   /** depois da revelação, só um toque novo pega ouro (quem ainda gira não chupa sem querer) */
   private pickArm = false;
+  /** BATEIA CLARA */
+  private simple = false;
+  private washAcc = 0;
+  private mile = 0;
+  private fastT = 0;
+  private auLost = 0;
+  private nAu0 = 0;
+  private tutEl: HTMLElement | null = null;
+  private tutT = 0;
   private vialG: CanvasGradient | null = null;
   private stageEls: HTMLElement[] = [];
   private gaugeKey = -1;
@@ -232,6 +248,7 @@ export class PanGame {
     o: PanOpts,
   ) {
     this.o = o;
+    this.simple = o.simple ?? o.diff <= 1;
     this.r = rng((Math.random() * 1e9) | 0);
     const el = document.createElement('div');
     el.className = 'gbp-pan';
@@ -245,7 +262,13 @@ export class PanGame {
     this.cv = el.querySelector('canvas')!;
     this.x = this.cv.getContext('2d', { alpha: false })!;
     this.stageEls = [...el.querySelectorAll<HTMLElement>('[data-st]')];
-    if (!o.sieve || o.mode === 'clean') (el.querySelector('[data-st="sieve"]') as HTMLElement).classList.add('off');
+    if (!o.sieve || o.mode === 'clean' || this.simple) (el.querySelector('[data-st="sieve"]') as HTMLElement).classList.add('off');
+    if (this.simple) {
+      // só dois passos na faixa de cima: GIRAR → PEGAR
+      (el.querySelector('[data-st="tilt"]') as HTMLElement).classList.add('off');
+      (el.querySelector('.gbp-tilt') as HTMLElement).hidden = true;
+      (el.querySelector('.gbp-skip') as HTMLElement).hidden = true;
+    }
     el.querySelector('.gbp-x')!.addEventListener('click', () => this.close());
     el.querySelector('.gbp-tilt')!.addEventListener('click', () => this.toggleTilt());
     el.querySelector('.gbp-skip')!.addEventListener('click', () => {
@@ -259,6 +282,7 @@ export class PanGame {
     window.addEventListener('resize', this.layout);
     this.layout();
     this.setup();
+    if (this.simple) this.tutorial();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -369,7 +393,18 @@ export class PanGame {
     if (o.nugget > 0) add(NG, o.nugget);
     this.n = i;
     this.nLight0 = nRock + nGv + nSd;
-    if (o.mode === 'full' && o.sieve) {
+    this.nAu0 = nAu;
+    if (this.simple) {
+      // BATEIA CLARA: a terra já está na bateia e ela afunda sozinha — o jogo começa no gesto que importa
+      this.ph = P_DIP;
+      for (let k = 0; k < this.n; k++) {
+        this.toPan(k);
+        this.pa[k] = A_IN;
+      }
+      this.sub = 0.01;
+      this.murk = clean ? 0.45 : 0.9;
+      sfx.splash();
+    } else if (o.mode === 'full' && o.sieve) {
       // tudo na peneira, misturado
       this.ph = P_SIEVE;
       for (let k = 0; k < this.n; k++) {
@@ -404,6 +439,7 @@ export class PanGame {
   };
 
   private step(dt: number): void {
+    if (this.tutEl && this.time > this.tutT) this.tutEl.click();
     if (!this.down) this.idle += dt;
     this.tiltSensor(dt);
     // giro: entrada → velocidade da água
@@ -524,7 +560,9 @@ export class PanGame {
     const sCut = 1.08 - (tl - 0.15) * 1.05;
     const sk = STRAT_K[diff];
     const black = ph === P_BLACK;
-    const gentle = black && Math.abs(this.wVel) > 0.4 && Math.abs(this.wVel) < 5.5;
+    const simple = this.simple;
+    const gentle = black && Math.abs(this.wVel) > 0.4 && (simple || Math.abs(this.wVel) < 5.5);
+    if (simple && ph === P_SWIRL && sub > 0.9) this.simpleWash(dt, swirlE);
     // grade para separação
     this.gHead.fill(-1);
     for (let i = 0; i < this.n; i++) {
@@ -681,6 +719,51 @@ export class PanGame {
     }
   }
 
+  /** BATEIA CLARA: girando/balançando, a água leva a terra pela borda (de fora para dentro, o mais
+   *  leve primeiro) e a lama clareia — o ouro, pesado, fica e vai aparecendo no fundo. */
+  private simpleWash(dt: number, swirlE: number): void {
+    const diff = this.o.diff;
+    if (swirlE > 0.22) {
+      this.washAcc += (dt * Math.min(1.25, swirlE) * this.nLight0) / SIMPLE_T[diff];
+      this.murk = Math.max(0.12, this.murk - dt * 0.14 * swirlE);
+      while (this.washAcc >= 1) {
+        this.washAcc -= 1;
+        let best = -1;
+        let bs = -1;
+        for (let i = 0; i < this.n; i++) {
+          if (this.pa[i] !== A_IN || this.pt[i] > SD) continue;
+          // quem está mais para fora e mais em cima sai primeiro; pedra grande por último
+          const sc = Math.hypot(this.px[i], this.py[i]) + this.ps[i] * 0.4 - (this.pt[i] === RK ? 0.5 : 0);
+          if (sc > bs) {
+            bs = sc;
+            best = i;
+          }
+        }
+        if (best < 0) break;
+        // sai pela borda, na direção em que está
+        const d = Math.hypot(this.px[best], this.py[best]) || 1;
+        this.px[best] *= RIM / d;
+        this.py[best] *= RIM / d;
+        this.spill(best);
+        this.fvx[best] = (this.px[best] / RIM) * this.R * (1.1 + this.r() * 0.7);
+        this.fvy[best] = (this.py[best] / RIM) * this.R * 0.9 - this.R * 0.2;
+      }
+    }
+    // normal: girar forte demais joga palheta para fora (dá para ver e ouvir); no fácil nunca perde
+    if (diff >= 1 && Math.abs(this.wVel) > 10.5) {
+      this.fastT += dt;
+      if (this.fastT > 0.55 && this.auLost < this.nAu0 * 0.3) {
+        this.fastT = 0;
+        for (let i = 0; i < this.n; i++)
+          if (this.pa[i] === A_IN && this.pt[i] === AU) {
+            this.auLost++;
+            this.spill(i);
+            break;
+          }
+      }
+    } else this.fastT = Math.max(0, this.fastT - dt);
+  }
+
   private spill(i: number): void {
     const ty = this.pt[i];
     this.pa[i] = A_SPILL;
@@ -700,7 +783,7 @@ export class PanGame {
       }
       if (this.lostSaid <= this.time) {
         this.lostSaid = this.time + 6;
-        this.voice('lost', ty === NG ? t('gb.pan.v.lostNug', 'Não! A pepita caiu! Incline devagar.') : t('gb.pan.v.lost', 'Opa! Devagar, o ouro caiu!'), true);
+        this.voice('lost', this.simple ? t('gb.pan.v.fast', 'Opa! Gire mais devagar, o ouro pulou fora!') : ty === NG ? t('gb.pan.v.lostNug', 'Não! A pepita caiu! Incline devagar.') : t('gb.pan.v.lost', 'Opa! Devagar, o ouro caiu!'), true);
       }
     }
   }
@@ -806,7 +889,8 @@ export class PanGame {
           this.ph = P_SWIRL;
           this.phT = 0;
           this.prog = 0;
-          this.voice('swirl', t('gb.pan.v.swirl', 'Gire, gire! O ouro é pesado e afunda.'));
+          if (this.simple) this.voice('swirl', t('gb.pan.v.swirl2', 'Gire a bateia com o dedo! A água leva a terra e o ouro fica.'));
+          else this.voice('swirl', t('gb.pan.v.swirl', 'Gire, gire! O ouro é pesado e afunda.'));
           this.stageUi();
         }
       }
@@ -835,7 +919,19 @@ export class PanGame {
     }
     strat = nn ? strat / nn : 1;
     const lightK = light / this.nLight0;
-    if (ph === P_SWIRL) {
+    if (ph === P_SWIRL && this.simple) {
+      // BATEIA CLARA: o anel enche conforme a terra sai; a cada terço um "plim" (dá para sentir o avanço)
+      const want = clamp(1 - (lightK - 0.04) / 0.96, 0, 1);
+      this.prog += (want - this.prog) * Math.min(1, dt * 6);
+      const m = Math.floor(this.prog * 3 + 0.02);
+      if (m > this.mile && m < 3) {
+        this.mile = m;
+        sfx.ding();
+        tap('light');
+        if (m === 2 && gold) this.voice('see', t('gb.pan.v.see', 'Olha! O ouro está aparecendo no fundo!'));
+      }
+      if (lightK < 0.04 || light <= 4) return this.toBlack();
+    } else if (ph === P_SWIRL) {
       this.prog += (clamp((strat - 0.45) / 0.45, 0, 1) - this.prog) * Math.min(1, dt * 4);
       if (this.prog > 0.97 || (strat > 0.9 && (lightK < LIGHT_DONE[diff] || light <= 4))) {
         if (lightK < LIGHT_DONE[diff] || light <= 4) return this.toBlack();
@@ -861,9 +957,9 @@ export class PanGame {
       this.gauge();
     } else if (ph === P_BLACK) {
       const w = Math.abs(this.wVel);
-      const ok = w > 0.4 && w < 5.5;
-      if (ok) this.prog = Math.min(1, this.prog + dt * (this.o.mode === 'clean' ? 0.3 : 0.26) * (diff === 0 ? 1.4 : 1));
-      if (w > 7) {
+      const ok = w > 0.4 && (this.simple || w < 5.5);
+      if (ok) this.prog = Math.min(1, this.prog + dt * (this.simple ? 0.42 : this.o.mode === 'clean' ? 0.3 : 0.26) * (diff === 0 ? 1.4 : 1));
+      if (w > 7 && !this.simple) {
         this.prog = Math.max(0, this.prog - dt * 0.25);
         this.voice('slow', t('gb.pan.v.slow', 'Mais devagar!'));
         this.wowTxt = '';
@@ -879,7 +975,7 @@ export class PanGame {
       }
       this.autoT += this.down ? 0 : dt;
       // ninguém pegou por um tempo: o frasco chupa o resto sozinho
-      if (this.autoT > 9) for (let i = 0; i < this.n; i++) if (this.pa[i] === A_IN && this.pt[i] >= AU) this.toVial(i);
+      if (this.autoT > (this.simple ? 14 : 9)) for (let i = 0; i < this.n; i++) if (this.pa[i] === A_IN && this.pt[i] >= AU) this.toVial(i);
     }
   }
 
@@ -891,7 +987,8 @@ export class PanGame {
     this.prog = 0;
     this.tiltIn = 0;
     sfx.ding();
-    this.voice('black', t('gb.pan.v.black', 'Agora bem devagar... a areia preta sai do caminho.'));
+    if (this.simple) this.voice('black', t('gb.pan.v.black2', 'Continue girando! A areia preta abre e o ouro aparece.'));
+    else this.voice('black', t('gb.pan.v.black', 'Agora bem devagar... a areia preta sai do caminho.'));
     this.stageUi();
   }
 
@@ -952,6 +1049,11 @@ export class PanGame {
     const stars = rec >= 0.95 ? 3 : rec >= 0.82 ? 2 : 1;
     const combo = this.lost < 0.001 && this.total > 0.001 ? this.o.combo + 1 : 0;
     const res: PanResult = { grams: this.got, lost: Math.max(0, this.total - this.got), total: this.total, nug: this.nugGot, stars, combo, cancelled: false };
+    try {
+      localStorage.setItem(TUT_KEY, '1');
+    } catch {
+      /* sem armazenamento */
+    }
     const box = this.el.querySelector('.gbp-res') as HTMLElement;
     const g = this.got < 10 ? this.got.toFixed(2).replace('.', ',') : Math.round(this.got).toString();
     box.innerHTML = `<div class="gbp-card"><div class="gbp-vial">${PIC.vial}</div><b>+${g} g</b>
@@ -1060,6 +1162,11 @@ export class PanGame {
         }
         this.lastA = a;
         this.haveA = true;
+      }
+      if (this.simple) {
+        // BALANÇAR também vale: qualquer vaivém do dedo em cima da bateia agita a água (até um giro médio)
+        const sp = clamp((Math.hypot(dx, dy) / dt / this.R) * 1.1, 0, 6.5);
+        if (sp > Math.abs(this.omega)) this.omega += ((this.omega < 0 ? -sp : sp) - this.omega) * 0.25;
       }
     } else if (ph === P_WASH) {
       this.tiltIn = clamp((p[0] - this.dx0) / (this.R * 0.9), 0, 1.3);
@@ -1286,7 +1393,7 @@ export class PanGame {
     }
     this.drawBucket();
     this.drawPan();
-    if (this.ph === P_SIEVE || (this.ph === P_DIP && this.phT < 0.6 && this.o.sieve && this.o.mode === 'full')) this.drawSieve();
+    if (this.ph === P_SIEVE || (this.ph === P_DIP && this.phT < 0.6 && this.o.sieve && this.o.mode === 'full' && !this.simple)) this.drawSieve();
     this.drawFly();
     this.drawVial();
     this.drawUi();
@@ -1810,12 +1917,55 @@ export class PanGame {
 
   private stageUi(): void {
     const ph = this.ph;
-    const cur = ph === P_SIEVE ? 0 : ph <= P_SWIRL ? 1 : ph === P_WASH ? 2 : 3;
+    const cur = this.simple ? (ph < P_PICK ? 1 : 3) : ph === P_SIEVE ? 0 : ph <= P_SWIRL ? 1 : ph === P_WASH ? 2 : 3;
     this.stageEls.forEach((e, i) => {
       e.classList.toggle('on', i === cur);
       e.classList.toggle('done', i < cur);
     });
     (this.el.querySelector('.gbp-skip') as HTMLElement).hidden = ph !== P_SIEVE;
+  }
+
+  /** TUTORIAL (1ª bateia, e pelo botão "?"): três desenhos grandes + voz — girar → ouro no fundo → pegar */
+  private tutorial(force = false): void {
+    let seen = false;
+    try {
+      seen = localStorage.getItem(TUT_KEY) === '1';
+    } catch {
+      /* sem armazenamento */
+    }
+    if (!force) {
+      const q = document.createElement('button');
+      q.className = 'gbp-b gbp-help';
+      q.textContent = '?';
+      q.setAttribute('aria-label', t('gb.pan.tut.help', 'Como bater a bateia'));
+      q.addEventListener('click', () => this.tutorial(true));
+      this.el.querySelector('.gbp-ptop')!.appendChild(q);
+      if (seen) return;
+    }
+    if (this.tutEl) return;
+    const d = document.createElement('div');
+    d.className = 'gbp-tut';
+    const step = (cls: string, art: string, txt: string) => `<div class="gbp-tc ${cls}"><div class="gbp-ta">${art}</div><span>${txt}</span></div>`;
+    const panSvg = '<svg viewBox="0 0 64 64"><ellipse cx="32" cy="36" rx="26" ry="18" fill="#8a8f96"/><ellipse cx="32" cy="34" rx="21" ry="13.5" fill="#5fb7e6"/>';
+    d.innerHTML = `<div class="gbp-tbox">
+      ${step('a', `${panSvg}<ellipse cx="32" cy="36" rx="12" ry="7" fill="#7a5332"/></svg><i class="gbp-tspin"><svg viewBox="0 0 64 64"><path d="M32 8a24 24 0 1 1-22 14" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M4 14l7 10 9-8z" fill="#fff"/></svg></i><i class="gbp-thand">${PIC.hand}</i>`, t('gb.pan.tut.1', 'Gire'))}
+      <b>➜</b>
+      ${step('b', `${panSvg}<circle cx="27" cy="36" r="3" fill="#ffd23a"/><circle cx="35" cy="33" r="2.4" fill="#ffd23a"/><circle cx="38" cy="38" r="2" fill="#ffd23a"/><circle cx="30" cy="31" r="1.8" fill="#ffe98a"/></svg><i class="gbp-tglint">✦</i>`, t('gb.pan.tut.2', 'O ouro fica'))}
+      <b>➜</b>
+      ${step('c', `<span class="gbp-tv">${PIC.vial}</span><i class="gbp-thand tap">${PIC.hand}</i>`, t('gb.pan.tut.3', 'Pegue'))}
+      <button class="gbp-b gbp-ok gbp-tok">${PIC.ok}</button></div>`;
+    this.el.appendChild(d);
+    this.tutEl = d;
+    this.tutT = this.time + 9;
+    const close = () => {
+      if (this.tutEl !== d) return;
+      this.tutEl = null;
+      d.remove();
+      this.idle = 9;
+    };
+    d.addEventListener('click', close);
+    d.dataset.auto = '1';
+    speak(t('gb.pan.tut.say', 'Gire a bateia com o dedo. A água leva a terra, e o ouro, que é pesado, fica no fundo. Depois passe o dedo no ouro!'), { gap: 0 });
   }
 
   private voice(key: string, text: string, again = false): void {
@@ -1856,7 +2006,7 @@ export class PanGame {
         if (this.pt[i] >= AU) au++;
         if (this.pt[i] <= SD) light++;
       }
-    return { ph: this.ph, prog: this.prog, tilt: this.tilt, got: this.got, lost: this.lost, total: this.total, au, light, sieve: this.sieveOut, sub: this.sub, murk: this.murk };
+    return { ph: this.ph, prog: this.prog, tilt: this.tilt, got: this.got, lost: this.lost, total: this.total, au, light, sieve: this.sieveOut, sub: this.sub, murk: this.murk, simple: this.simple ? 1 : 0, tut: this.tutEl ? 1 : 0, wVel: this.wVel };
   }
 }
 

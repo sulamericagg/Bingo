@@ -15,7 +15,7 @@ num lugar só e valem para o Orbit e para os minigames juntos.
 Enquanto `ADS_TEST_MODE = true` o app só mostra anúncios **de teste** do Google (não gera receita).
 
 1. Em <https://admob.google.com> → **Apps → Adicionar app** → Android → Bloop World
-   (pacote `com.sulamericagg.blooporbit`). Copie o **ID do app** (`ca-app-pub-XXXXXXXXXXXXXXXX~NNNNNNNNNN`, com **til**).
+   (pacote `com.teamross.bloopworld`). Copie o **ID do app** (`ca-app-pub-XXXXXXXXXXXXXXXX~NNNNNNNNNN`, com **til**).
 2. No app criado, **Blocos de anúncios → Adicionar** e crie 3 blocos:
 
    | Bloco | Formato no AdMob | Onde aparece |

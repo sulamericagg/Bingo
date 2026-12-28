@@ -66,6 +66,8 @@ async function hubState(page) {
   await page.evaluate(() => { const s = window.__bloop.save; s.coins = 50000; s.gems = 500; });
   const ids = await page.evaluate(() => window.__bloop.listGames().map((g) => g.id));
   const base = await q.resources(page, cdp);
+  // o aviso da temporada pode abrir ~2,5 s depois do hub: espera por ele uma vez
+  await page.waitForSelector('.pa-overlay .pa-later', { timeout: 6000 }).catch(() => {});
   for (const id of ids) {
     if (only && !only.includes(id)) continue;
     const r = { id, errors: [], issues: [], notes: [], shots: [] };
@@ -73,6 +75,9 @@ async function hubState(page) {
     if (await page.$('#game-host.on')) await page.evaluate(() => window.__bloop.closeHost());
     const t0 = Date.now();
     try {
+      // aviso da temporada (novo passe / últimos 3 dias) cobre o hub: fecha no "Depois", como o jogador
+      const later = await page.$('.pa-overlay .pa-later');
+      if (later) { await later.click(); r.notes.push('aviso da temporada fechado'); }
       // abre pelo hub: bolinha do carrossel até a carta do jogo, depois JOGAR de verdade
       const ok = await page.evaluate((id) => {
         const i = [...document.querySelectorAll('#hub-track > .hub-card')].findIndex((c) => c.dataset.game === id);

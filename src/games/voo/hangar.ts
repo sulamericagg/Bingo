@@ -16,7 +16,9 @@ import { drawPlayer, type PlayerPose } from '../../game/character';
 import { SKINS, type Skin } from '../../game/skins';
 import { icon } from '../../ui/icons';
 import { openStartMenu } from '../../ui/startmenu';
-import { BOT_SKINS, CABINS, LIVERIES, roleName, type Cabin, type Livery } from './data';
+import { introLabel } from '../../3d/cine/gate';
+import { ajudantesControl, ajudantesCount } from '../../ui/ajudantes';
+import { CABINS, LIVERIES, roleName, type Cabin, type Livery } from './data';
 import { hatIcon, vIcon } from './icons';
 import { cabinOf, dayIndex, liveryOf, writeSave, type VooSave } from './save';
 
@@ -36,10 +38,13 @@ export interface HangarOpts {
   dailyBonus: number;
   /** a folha de Ajustes abriu/fechou (o jogo registra o voltar só enquanto ela está aberta) */
   onSheet?(open: boolean): void;
+  /** rever a abertura */
+  onIntro?(): void;
 }
 
 /* ============================== arte 2D ============================== */
 
+const diffName = (n: number) => [t('voo.df.easy', 'Tranquilo'), t('voo.df.normal', 'Normal'), t('voo.df.hard', 'Agitado')][n];
 const skinOf = (id: string): Skin => SKINS.find((k) => k.id === id) ?? SKINS.find((k) => k.id === globalSave.skin) ?? SKINS[0];
 
 const hatImgs: (HTMLImageElement | null)[] = [null, null, null, null];
@@ -471,7 +476,7 @@ export function openHangar(root: HTMLElement, o: HangarOpts): HangarHandle {
     }
   };
 
-  const summary = () => [mode === '3d' ? '3D' : '2D', sv.bots === 0 ? t('voo.lobby.solo', 'Sozinho') : t('voo.hg.helpersN', '{n} ajudantes', { n: sv.bots }), liveryOf(sv).name()].join(' · ');
+  const summary = () => [mode === '3d' ? '3D' : '2D', diffName(sv.diff), ajudantesCount('voo', 3) === 0 ? t('voo.lobby.solo', 'Sozinho') : t('voo.hg.helpersN', '{n} ajudantes', { n: ajudantesCount('voo', 3) }), liveryOf(sv).name()].join(' · ');
   const roleArt =
     (r: number) =>
     (x: CanvasRenderingContext2D, w: number, h: number, time: number): void => {
@@ -545,8 +550,6 @@ export function openHangar(root: HTMLElement, o: HangarOpts): HangarHandle {
     if (sheet) return;
     const s = document.createElement('div');
     s.className = 'vh-sheetwrap';
-    const helperTile = (n: number) =>
-      `<button class="vh-tile help ${sv.bots === n ? 'sel' : ''}" data-b="${n}"><canvas width="132" height="64"></canvas><b>${n === 0 ? esc(t('voo.lobby.solo', 'Sozinho')) : esc(t('voo.hg.plusN', '+{n}', { n }))}</b></button>`;
     s.innerHTML = `<div class="vh-sheet" role="dialog" aria-label="${esc(t('voo.hg.settings', 'Ajustes'))}">
       <div class="vh-grab"></div>
       <h3>${icon('gear', { size: 26 })}${esc(t('voo.hg.settings', 'Ajustes'))}<button class="vh-ok" data-ok>${esc(t('voo.hg.done', 'Pronto'))}</button></h3>
@@ -554,8 +557,10 @@ export function openHangar(root: HTMLElement, o: HangarOpts): HangarHandle {
         <button class="vh-tile view ${mode === '3d' ? 'sel' : ''}" data-m="3d" ${o.gl ? '' : 'disabled'}><span class="vh-vthumb v3">${vIcon('cube', 40)}</span><b>3D</b><small>${esc(o.gl ? (o.weak ? t('voo.lobby.3dWeak', 'Primeira pessoa (pode pesar aqui)') : t('voo.lobby.3d', 'Primeira pessoa, dentro do avião')) : t('voo.lobby.no3d', 'Indisponível neste aparelho'))}</small></button>
         <button class="vh-tile view ${mode === '2d' ? 'sel' : ''}" data-m="2d"><span class="vh-vthumb v2">${vIcon('square', 40)}</span><b>2D</b><small>${esc(t('voo.lobby.2d', 'Vista de cima, leve'))}</small></button>
       </div></div>
-      <div class="vh-sec"><b>${esc(t('voo.lobby.helpers', 'Ajudantes Bloop'))}</b><div class="vh-tiles four">${[0, 1, 2, 3].map(helperTile).join('')}</div>
-        <div class="vh-note">${esc(t('voo.lobby.botsNote', 'Eles só agem quando você manda, e demoram um pouco. Pilotar e pousar é com você!'))}</div></div>
+      <div class="vh-sec"><b>${esc(t('voo.hg.mood', 'Como vai ser o voo'))}</b><div class="vh-tiles three">${([0, 1, 2] as const)
+        .map((n) => `<button class="vh-tile view ${sv.diff === n ? 'sel' : ''}" data-d="${n}"><span class="vh-vthumb">${vIcon(['calm', 'plane', 'turb'][n], 40)}</span><b>${esc(diffName(n))}</b></button>`)
+        .join('')}</div></div>
+      <div class="vh-sec" data-aju><div class="vh-note">${esc(t('voo.lobby.botsNote2', 'Eles ficam sentados e só agem quando você manda. Pilotar e pousar é com você!'))}</div></div>
       <div class="vh-sec"><b>${esc(t('voo.lobby.livery', 'Pintura do avião'))}</b><div class="vh-tiles three">${LIVERIES.map(
         (l) =>
           `<button class="vh-tile liv ${liveryOf(sv).id === l.id ? 'sel' : ''} ${sv.stars >= l.stars ? '' : 'lock'}" data-l="${l.id}"><canvas width="180" height="84"></canvas><b>${esc(l.name())}</b>${
@@ -568,7 +573,14 @@ export function openHangar(root: HTMLElement, o: HangarOpts): HangarHandle {
             sv.perfects >= c.perfect ? '' : `<em>${icon('lock', { size: 14 })}${vIcon('check', 14)}${c.perfect}</em>`
           }</button>`,
       ).join('')}</div></div>
+      <div class="vh-sec"><button class="voo-btn ghost" data-intro-replay>${vIcon('cam', 24)}${esc(introLabel())}</button></div>
     </div>`;
+    s.querySelector<HTMLButtonElement>('[data-intro-replay]')!.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSheet();
+      o.onIntro?.();
+    };
+    s.querySelector('[data-aju]')!.prepend(ajudantesControl('voo', { max: 3 }));
     el.appendChild(s);
     sheet = s;
     o.onSheet?.(true);
@@ -583,25 +595,6 @@ export function openHangar(root: HTMLElement, o: HangarOpts): HangarHandle {
       const cb = CABINS.find((q) => q.id === b.dataset.c)!;
       const c = b.querySelector('canvas')!;
       drawCabinThumb(c.getContext('2d')!, c.width, c.height, cb);
-    });
-    s.querySelectorAll<HTMLButtonElement>('.vh-tile.help').forEach((b) => {
-      const n = +b.dataset.b!;
-      const c = b.querySelector('canvas')!;
-      const cx = c.getContext('2d')!;
-      const all = [globalSave.skin, ...BOT_SKINS.slice(0, n)];
-      const step = 30;
-      const x0 = 66 - ((all.length - 1) * step) / 2;
-      all.forEach((sk, i) => {
-        const pose: PlayerPose = { t: 0, blink: 0, lookX: 0, lookY: 0.1, sx: 1, sy: 1, mood: 'happy', lx: -0.5, ly: -0.7, still: true };
-        cx.save();
-        cx.translate(x0 + i * step, 36);
-        try {
-          drawPlayer(cx, skinOf(sk), i === 0 ? 19 : 15, pose);
-        } catch {
-          /* */
-        }
-        cx.restore();
-      });
     });
     requestAnimationFrame(() => s.classList.add('in'));
     s.addEventListener('click', (e) => {
@@ -618,12 +611,13 @@ export function openHangar(root: HTMLElement, o: HangarOpts): HangarHandle {
         tap('light');
         return;
       }
+      if (b.closest('[data-aju]')) return; // o componente cuida de si
       const group = b.parentElement!;
       if (b.dataset.m) {
         mode = b.dataset.m as '2d' | '3d';
         sv.mode = mode;
       }
-      if (b.dataset.b) sv.bots = +b.dataset.b;
+      if (b.dataset.d) sv.diff = +b.dataset.d as 0 | 1 | 2;
       if (b.dataset.l) {
         if (sv.livery !== b.dataset.l) {
           repaint = 1;

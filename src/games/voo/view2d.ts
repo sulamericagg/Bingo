@@ -38,6 +38,8 @@ export class View2D {
   private puffs: Puff[] = [];
   private clouds: { x: number; y: number; r: number; s: number }[] = [];
   private shake = 0;
+  private scroll = 0;
+  private lastZ: number | null = null;
   private ending = 0;
   private dpr = 1;
 
@@ -137,19 +139,37 @@ export class View2D {
     if (alt < 800 || this.ending) {
       // campos quando baixo
       const sc = 0.05 + (1 - alt / 800) * 0.4;
-      const off = (-f.z * sc) % 80;
+      // anda pelo que o avião andou neste quadro: z × escala dispararia ao mudar de altitude (z chega a 62 mil)
+      if (this.lastZ !== null && Math.abs(f.z - this.lastZ) < 2000) this.scroll += (this.lastZ - f.z) * sc;
+      const off = this.scroll % 80;
       x.fillStyle = 'rgba(70,120,60,0.35)';
       for (let i = -2; i < W / 80 + 2; i++) for (let j = -2; j < H / 80 + 2; j++) if ((i + j) % 2 === 0) x.fillRect(i * 80 + off, j * 80 + ((f.x * sc) % 80), 78, 78);
-      if (s.phase === 'final' || this.ending) {
-        // pista aparecendo
-        const rz = (f.z - 0) * sc;
+      if (s.phase === 'final' || s.phase === 'takeoff' || s.phase === 'climb' || this.ending) {
+        // pista (de partida ou de chegada); perto do chão ela alarga até caber o avião
+        const dep = s.phase === 'takeoff' || s.phase === 'climb';
+        const near = Math.max(0, Math.min(1, 1 - alt / 160)) ** 2;
+        const w = 46 * sc + (H * 1.02 - 46 * sc) * near;
+        const x1 = W / 2 + ((dep ? s.dep.z : 0) - f.z) * sc;
+        const x0 = x1 - 2600 * sc;
+        const cy = H / 2 + (f.x - (dep ? s.dep.x : 0)) * sc;
         x.fillStyle = '#4a4b55';
-        x.fillRect(W / 2 - rz - 2600 * sc, H / 2 + f.x * sc - 23 * sc, 2600 * sc, 46 * sc);
+        x.fillRect(x0, cy - w / 2, x1 - x0, w);
+        x.fillStyle = 'rgba(255,255,255,.8)';
+        x.fillRect(x0, cy - w * 0.46, x1 - x0, Math.max(1, w * 0.012));
+        x.fillRect(x0, cy + w * 0.45, x1 - x0, Math.max(1, w * 0.012));
+        const dw = Math.max(1, w * 0.02);
+        for (let i = -1; i < W / 80 + 1; i++) {
+          const dx = i * 80 + off;
+          if (dx > x0 && dx + 44 < x1) x.fillRect(dx, cy - dw / 2, 44, dw);
+        }
       }
     }
+    this.lastZ = f.z;
     for (const c of this.clouds) {
-      c.x -= dt * (0.02 + f.spd / 3000) * c.s;
-      if (c.x < -0.3) c.x = 1.3;
+      // o nariz aponta para a esquerda: as nuvens passam para a direita
+      c.x += dt * (0.02 + f.spd / 3000) * c.s;
+      if (c.x > 1.3) c.x = -0.3;
+      if (alt < 120) continue;
       x.fillStyle = `rgba(255,255,255,${alt > 1200 ? 0.75 : 0.35})`;
       x.beginPath();
       x.arc(c.x * W, c.y * H, c.r, 0, TAU);
@@ -384,8 +404,8 @@ export class View2D {
         x.fillText('!', this.sx(p.standing ? p.z : p.sz), this.sy(p.standing ? p.x : p.sx) - R - jump);
       }
     }
-    // comandante desmaiado
-    const capC = this.sprite('chef', true, -1);
+    // comandante: acordado na decolagem e no cruzeiro, desmaiado só depois da cena
+    const capC = this.sprite('chef', s.captain === 1, -1);
     x.drawImage(capC, this.sx(SPOTS.copilot.z) - R, this.sy(SPOTS.copilot.x) - R, R * 2, R * 2);
     // tripulação
     const RC = k * 0.5;

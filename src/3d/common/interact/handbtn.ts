@@ -7,6 +7,7 @@
  *  e de reaproveitar em outro modo.
  * ============================================================ */
 import { bindButton, type BoundButton } from '../../../ui/touch';
+import { holdRing, type HoldRing } from '../../../ui/touch/ring';
 import { IX_ICON } from './icons';
 
 export interface VerbDef {
@@ -44,9 +45,9 @@ const CSS = `
 @keyframes ixPop{0%{transform:scale(.86)}60%{transform:scale(1.08)}100%{transform:none}}
 .ix-alt{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.78);font-size:9px!important;flex-direction:column!important;gap:1px!important}
 .ix-alt svg{width:20px;height:20px}
-.ix-thr{width:58px;height:58px;border-radius:50%;background:rgba(255,155,190,.9);position:relative;font-size:10px!important;flex-direction:column!important;gap:1px!important;margin-bottom:46px}
-.ix-thr svg{width:22px;height:22px}
-.ix-thr i{position:absolute;inset:-5px;border-radius:50%;background:conic-gradient(#ff3e6a calc(var(--p,0)*1turn),transparent 0);-webkit-mask:radial-gradient(circle,transparent 31px,#000 32px);mask:radial-gradient(circle,transparent 31px,#000 32px);pointer-events:none}
+.ix-thr{width:58px;height:58px;flex:none;border-radius:50%;background:rgba(255,155,190,.9);position:relative;font-size:10px!important;flex-direction:column!important;gap:1px!important;margin-bottom:46px}
+.ix-thr>svg:not(.tc-hold){width:22px;height:22px}
+.ix-thr>span{max-width:50px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ix-hb .hid{display:none}
 .ix-hb button.tc-pressed{transform:scale(.9)}
 `;
@@ -57,6 +58,7 @@ export class HandButtons {
   private main: HTMLButtonElement;
   private alt: HTMLButtonElement;
   private thr: HTMLButtonElement;
+  private ring!: HoldRing;
   private bm: BoundButton;
   private ba: BoundButton;
   private bt: BoundButton;
@@ -87,7 +89,8 @@ export class HandButtons {
     this.alt.className = 'ix-alt hid';
     this.thr = document.createElement('button');
     this.thr.className = 'ix-thr hid';
-    this.thr.innerHTML = `<i></i>${IX_ICON.throw}<span>${throwLabel}</span>`;
+    this.thr.innerHTML = `${IX_ICON.throw}<span>${throwLabel}</span>`;
+    this.ring = holdRing(this.thr, { color: '#ff3e6a', gap: 2, width: 4 }); // mede o botão: centrado em qualquer tamanho/DPR
     this.box.append(this.main, this.alt, this.thr);
     layer.appendChild(this.box);
     this.bm = bindButton(this.main, { onPress: () => this.cur && this.onMain?.(this.cur.id) });
@@ -139,7 +142,7 @@ export class HandButtons {
     const p = k < 0 ? 0 : Math.round(k * 20) / 20;
     if (p === this.pct) return;
     this.pct = p;
-    this.thr.style.setProperty('--p', String(p));
+    this.ring.set(p);
   }
   show(on: boolean): void {
     this.box.style.display = on ? '' : 'none';
@@ -152,6 +155,7 @@ export class HandButtons {
     this.bm.destroy();
     this.ba.destroy();
     this.bt.destroy();
+    this.ring.destroy();
     this.box.remove();
   }
 }
