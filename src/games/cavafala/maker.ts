@@ -20,7 +20,9 @@ import { clubActive, passPremiumActive } from '../../services/ads';
 import { kidSafeRequest, packSpec, unpackSpec, validateSpec, type ObjSpec, type PackedSpec } from '../../../shared/cavaspec';
 import { generate, type Fn, type NounPlan } from '../../../shared/cavagen';
 import { M, matColor, matName, type Inv } from './data';
-import { Creation, buildBlocks } from './creation';
+import { Creation, buildSolid, disposeSolid } from './creation';
+import { deSegurar, gdefDaMao } from './mao';
+import { noMods } from './gadgets';
 import { voxelCost, voxelize } from './voxel';
 import type { Actor, World } from './world';
 
@@ -108,6 +110,7 @@ export async function askServer(text: string, lang: string, seed: number, arena:
   }
 }
 
+type Acao = 'ride' | 'eat' | 'open' | 'play' | 'pet';
 interface Made {
   c: Creation;
   text: string;
@@ -142,7 +145,7 @@ export class Maker {
     this.card.dataset.touchIgnore = '';
     this.mountBtn = document.createElement('button');
     this.mountBtn.className = 'cf-mount';
-    this.mountBtn.addEventListener('click', () => (this.riding ? this.dismount() : this.mountNear()));
+    this.mountBtn.addEventListener('click', () => this.agir());
     hud.append(this.pill, this.card, this.mountBtn);
   }
 
@@ -152,10 +155,11 @@ export class Maker {
     const w = this.w;
     const lang = getLang();
     const safe = kidSafeRequest(text, lang === 'en' ? 'en' : 'pt');
-    if (safe.level !== 'ok') {
-      notify(t('cavafala.obj.safe', 'Vamos criar algo divertido no lugar! ✨'), { icon: 'sparkle', key: 'objsafe' });
-      // registra o pedido barrado (só texto) para a moderação
+    if (safe.level === 'block') {
+      // só o que não é para criança mesmo: recusa com graça, mostra ideias e registra (só texto) para a moderação
       void askServer(text, lang, 0, w.arena).catch(() => null);
+      w.recusa();
+      return false;
     }
     const gen = generate(safe.text, { lang, learned: this.learned });
     const cached = this.phrases[cacheKeyLocal(safe.text, lang)];
@@ -176,7 +180,7 @@ export class Maker {
     this.showPill(spec.name, false);
     if (how === 'voice') tap('light');
     // palavra desconhecida e com internet: a IA tenta melhorar em segundo plano
-    if (src === 'lib' && safe.level !== 'block' && (gen.confidence < 0.6 || gen.unknown.length) && navigator.onLine !== false) this.improve(m, gen.unknown);
+    if (src === 'lib' && (gen.confidence < 0.6 || gen.unknown.length) && navigator.onLine !== false) this.improve(m, gen.unknown);
     return true;
   }
 
@@ -275,6 +279,7 @@ export class Maker {
     }
     const from = a ? w.backpackOf(a, new THREE.Vector3()) : null;
     const c = new Creation(w, { uid, spec, owner: a, pos, yaw, animate, fn, text, variant, from });
+    c.paraMao = deSegurar(spec);
     this.list.push(c);
     w.refreshBoxes();
     // limite: arena 2 por Bloop, vila 10 (o mais velho some)
@@ -330,8 +335,21 @@ export class Maker {
     this.renderCard(m);
   }
   thumb(spec: ObjSpec): string {
-    const b = buildBlocks(voxelize(spec));
-    return this.w.renderThumb(b.tilt, 2.4);
+    const o = buildSolid(voxelize(spec));
+    const u = this.w.renderThumb(o, 0.6);
+    disposeSolid(o);
+    return u;
+  }
+  private thumbs = new Map<string, string>();
+  /** figura do que a frase criaria (guardada) */
+  thumbOf(texto: string): string {
+    let u = this.thumbs.get(texto);
+    if (!u) {
+      u = this.thumb(generate(kidSafeRequest(texto, getLang() === 'en' ? 'en' : 'pt').text, { lang: getLang(), learned: this.learned }).spec);
+      if (this.thumbs.size > 240) this.thumbs.clear();
+      this.thumbs.set(texto, u);
+    }
+    return u;
   }
   /** painel da galeria */
   openGallery(): void {
@@ -406,6 +424,71 @@ export class Maker {
     this.cardT = 8;
   }
 
+  /** objeto de segurar vai para a barra de itens, já na mão */
+  pegar(a: Actor, spec: ObjSpec, uid: string): void {
+    this.w.giveSlot(a, gdefDaMao(spec, uid), noMods());
+    if (a.isPlayer) {
+      sfx.catch();
+      tap('medium');
+    }
+  }
+
+  /* ------------------------------ usar o que está perto ------------------------------ */
+  private readonly ACOES = ['ride', 'eat', 'open', 'play', 'pet'] as const;
+  /** a coisa mais perto que dá para usar, e como (montar, comer, abrir, tocar, fazer carinho) */
+  private perto(): { c: Creation; a: Acao } | null {
+    const me = this.w.me;
+    let best: { c: Creation; a: Acao } | null = null;
+    let bd = 2.6;
+    for (const c of this.list) {
+      if (c.dead || c.vanish > 0 || c.rider || c.assembling > 0 || c.paraMao) continue;
+      const a = this.ACOES.find((k) => c.beh.has(k) && !(k === 'open' && c.aberto) && !(k === 'eat' && c.beh.has('ride')));
+      if (!a) continue;
+      const d = Math.hypot(c.pos.x - me.body.p.x, c.pos.z - me.body.p.z) - Math.max(c.vx.max[0], c.vx.max[2]) * 0.8;
+      if (d < bd && Math.abs(c.pos.y - me.body.p.y) < 4) (bd = d), (best = { c, a });
+    }
+    return best;
+  }
+  /** botão de ação / tecla G */
+  agir(): void {
+    if (this.riding) return this.dismount();
+    const p = this.perto();
+    if (!p || p.c.usoCd > 0) return;
+    const { c, a } = p;
+    const w = this.w;
+    const me = w.me;
+    const top = c.pos.y + (c.vx.max[1] - c.vx.min[1]) * 0.8;
+    if (a === 'ride') return this.mountNear(c);
+    c.aperta();
+    tap('light');
+    if (a === 'eat') {
+      c.mordidas++;
+      sfx.eat();
+      const col = c.vx.groups[0]?.cells[0]?.col ?? 0xffb35a;
+      w.fx.chunks(c.pos.x, top, c.pos.z, 0, 1, 0, '#' + col.toString(16).padStart(6, '0'), 8, 3);
+      me.comeT = 20;
+      if (w.arena) me.pct = Math.max(0, me.pct - 15);
+      if (c.mordidas >= 3) {
+        c.poof();
+        w.fx.sparkle(me.body.p.x, me.body.p.y + 1, me.body.p.z, 18, '#ffe14a');
+        notify(t('cavafala.act.yum', 'Que delícia! Você ficou mais rápido!'), { key: 'yum', ms: 2200, icon: 'bolt' });
+      }
+    } else if (a === 'open') {
+      c.aberto = true;
+      sfx.door();
+      sfx.sparkle();
+      w.fx.confetti(c.pos.x, top, c.pos.z, 36);
+      const got: Inv = { [M.Terra]: 14, [M.Pedra]: 5, ...(Math.random() < 0.35 ? { [M.Cristal]: 2 } : { [M.Areia]: 6 }) };
+      for (const [k, v] of Object.entries(got)) me.inv[+k] = (me.inv[+k] ?? 0) + v!;
+      w.hud.setInv(me.inv);
+    } else if (a === 'play') w.tocar(c.pos.clone().setY(top - 1), c.beh.get('sound')?.kind ?? 'music');
+    else {
+      for (let i = 0; i < 8; i++) w.fx.parts.emit(c.pos.x + (Math.random() - 0.5) * 1.2, top + Math.random() * 0.5, c.pos.z + (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 1.4 + Math.random(), (Math.random() - 0.5) * 1.2, { tile: 1, color: i % 2 ? '#ff6fa8' : '#ffd0e4', life: 1, size: 0.14 });
+      if (c.body?.onGround) c.body.v.y = 4.5;
+      w.tocar(c.pos.clone().setY(top - 1.4), c.beh.get('sound')?.kind ?? 'chirp');
+    }
+  }
+
   /* ------------------------------ montar ------------------------------ */
   private nearRide(): Creation | null {
     const me = this.w.me;
@@ -418,15 +501,15 @@ export class Maker {
     }
     return best;
   }
-  mountNear(): void {
-    const c = this.nearRide();
+  mountNear(alvo?: Creation): void {
+    const c = alvo ?? this.nearRide();
     if (!c) return;
     this.riding = c;
     c.rider = this.w.me;
     this.w.me.mounted = true;
     sfx.boing();
     tap('medium');
-    notify(t('cavafala.obj.rideHint', 'Use o direcional para dirigir. Olhe para cima/baixo para subir ou descer voando.'), { key: 'ridehint', ms: 3000 });
+    if (!c.fixed) notify(t('cavafala.obj.rideHint', 'Use o direcional para dirigir. Olhe para cima/baixo para subir ou descer voando.'), { key: 'ridehint', ms: 3000 });
   }
   dismount(): void {
     const c = this.riding;
@@ -473,6 +556,12 @@ export class Maker {
         c.body.v.set(0, 0, 0);
       }
       c.update(dt);
+      // coisa de segurar: montou na frente da criança → pula para a mão
+      if (c.paraMao && c.assembling === 0 && c.vanish === 0 && c.age > c.asmDur + 0.35) {
+        c.paraMao = false;
+        if (c.owner && !c.owner.remote) this.pegar(c.owner, c.spec, c.uid);
+        c.poof();
+      }
       if (c.dead) {
         if (this.riding === c) this.dismount();
         c.dispose();
@@ -491,7 +580,7 @@ export class Maker {
       if (bar) bar.style.width = Math.round(Math.min(1, k) * 100) + '%';
       if (f.c.assembling === 0 && !f.improving) {
         this.pill.classList.remove('on');
-        this.renderCard(f);
+        if (!deSegurar(f.c.spec)) this.renderCard(f);
       }
     }
     if (this.cardT > 0) {
@@ -499,12 +588,16 @@ export class Maker {
       if (this.cardT <= 0) this.card.classList.remove('on');
     }
     // botão Montar/Descer
-    const near = !this.riding && !w.hud.overlay ? this.nearRide() : null;
+    const near = !this.riding && !w.hud.overlay ? this.perto() : null;
     const show = !!this.riding || !!near;
     this.mountBtn.classList.toggle('on', show);
     if (show) {
-      const label = this.riding ? t('cavafala.obj.getOff', 'Descer') : t('cavafala.obj.ride', 'Montar');
-      if (this.mountBtn.textContent !== label) this.mountBtn.textContent = label;
+      const k = this.riding ? 'desce' : near!.a === 'ride' && near!.c.fixed ? 'senta' : near!.a;
+      if (this.mountBtn.dataset.k !== k) {
+        this.mountBtn.dataset.k = k;
+        const L: Record<string, [string, string]> = { desce: ['⬇', t('cavafala.obj.getOff', 'Descer')], senta: ['🪑', t('cavafala.act.sit', 'Sentar')], ride: ['🏇', t('cavafala.obj.ride', 'Montar')], eat: ['😋', t('cavafala.act.eat', 'Comer')], open: ['🎁', t('cavafala.act.open', 'Abrir')], play: ['🎵', t('cavafala.act.play', 'Tocar')], pet: ['💗', t('cavafala.act.pet', 'Carinho')] };
+        this.mountBtn.innerHTML = `<i>${L[k][0]}</i>${esc(L[k][1])}`;
+      }
     }
   }
 

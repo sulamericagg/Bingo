@@ -10,7 +10,7 @@
  *    palavra do vocabulário que soa mais parecida; ganha o corte/alternativa de maior nota.
  * 4. `certo` = nota alta E sem rival perto. Sem certeza, o jogo mostra `opcoes` (figuras para tocar).
  */
-import { CONCEPTS } from './concepts';
+import { CONCEPTS } from './concepts3';
 import { fold, palavrasConhecidas, variants } from './index';
 
 const VOG = 'aeiou';

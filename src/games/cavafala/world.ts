@@ -20,18 +20,22 @@ import { Fx } from './fx';
 import { GADGETS, gadgetById, buildModel, disposeGadgetCache, canPay, costOf, fullName, missing, modStats, noMods, pay, type Built, type GDef, type Mods } from './gadgets';
 import { Hud, SVG } from './hud';
 import { OBox, makeBody, rayBox, stepBody, type Body, type PhysWorld } from './phys';
-import { norm, parseBest, type Parsed } from './parser';
+import { decide, pedidoDe, type Decisao, type Opcao, type Pedido } from './escuta';
+import { openFiguras } from './figuras';
 import { Maker } from './maker';
-import { disposeCreationCache } from './creation';
-import { isCommand } from '../../../shared/cavagen';
+import { kidSafeRequest } from '../../../shared/cavaspec';
+import { disposeCreationCache, disposeSolid } from './creation';
+import { nameFrom } from '../../../shared/cavagen';
 import { cavaSave, discover, persist } from './save';
 import type { Terrain } from './terrain';
 import type { Town } from './town';
-import { askMicPermission, listen, listenContinuous, openAppSettings, voiceKind, withTimeout, type ContSession, type VoiceFail, type VoiceSession } from './voice';
+import { askMicPermission, IOS_WEB, listen, listenContinuous, micPermission, onde, openAppSettings, pedeNoToque, voiceKind, withTimeout, type ContSession, type Onde, type VoiceFail, type VoiceSession } from './voice';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const TAU = Math.PI * 2;
 export const EYE = 1.45;
+const TINTAS = ['#ff4f6a', '#ffb52e', '#ffe14a', '#4fd66b', '#3fb8ff', '#a05aff', '#ff6fc8'];
+const PLASMAS = ['#ff5af0', '#7a5aff', '#4affe0'];
 
 /* ---------------------------- tipos ---------------------------- */
 export interface Slot {
@@ -92,6 +96,8 @@ export interface Actor {
   netG?: string;
   /** online: quando falou por último (balão) */
   voiceAt?: number;
+  /** comeu algo gostoso: corre e pula mais por alguns segundos */
+  comeT?: number;
 }
 
 /** retrato de um Bloop de outro aparelho (interpolação) */
@@ -152,6 +158,8 @@ interface Proj {
   slow: boolean;
   grav: number;
   confetti: boolean;
+  /** tinta/plasma: cor do respingo */
+  col?: string;
 }
 
 interface BuildAnim {
@@ -335,8 +343,9 @@ export class World {
   private keyH: (e: KeyboardEvent) => void;
   private keyU: (e: KeyboardEvent) => void;
   private stepT = 0;
+  private tintaN = 0;
   /** chamado quando a criação por voz/texto resolve (testes) */
-  lastParsed: Parsed | null = null;
+  lastDecision: Decisao | null = null;
   lastCreated = '';
   created = 0;
 
@@ -523,7 +532,8 @@ export class World {
     const c = this.thumbs.get(key);
     if (c) return c;
     const b = buildModel(g, mods, g.kind !== 'struct');
-    const url = this.renderThumb(b.group, g.kind === 'struct' ? 2.5 : 2.2);
+    const url = this.renderThumb(b.group, g.modelo ? -0.9 : g.kind === 'struct' ? 2.5 : 2.2);
+    if (g.modelo) disposeSolid(b.group);
     this.thumbs.set(key, url);
     return url;
   }
@@ -716,6 +726,9 @@ export class World {
           this.openType();
         }
         break;
+      case 'KeyG':
+        if (down && !e.repeat) this.objs.agir();
+        break;
       case 'KeyR':
         if (down) this.openRing();
         break;
@@ -804,7 +817,11 @@ export class World {
     const sel = a.slots[a.sel];
     const st = sel ? modStats(sel.mods) : null;
     const mods = sel?.mods.modules ?? [];
-    let speed = 5.4 * (a.slowT > 0 ? 0.5 : 1) * (mods.includes('rodas') ? 1.3 : 1);
+    let speed = 5.4 * (a.slowT > 0 ? 0.5 : 1) * (mods.includes('rodas') ? 1.3 : 1) * ((a.comeT ?? 0) > 0 ? 1.35 : 1);
+    if (a.comeT) {
+      a.comeT = Math.max(0, a.comeT - dt);
+      if (Math.random() < 0.12) this.fx.sparkle(b.p.x, b.p.y + 0.4, b.p.z, 1, '#ffe14a');
+    }
     if (a.mounted) speed = 11 * (st?.speed ?? 1) * (mods.includes('foguete') ? 1.4 : 1);
     if (!a.isPlayer) speed *= (a.ai as { speedK?: number } | null)?.speedK ?? 0.9;
     // bolha: flutua presa
@@ -842,6 +859,7 @@ export class World {
         if (sel?.g.beh === 'spring') j *= 1.65 * (st?.power ?? 1);
         if (mods.includes('mola')) j *= 1.3;
         if (a.mounted) j *= 0.8;
+        if ((a.comeT ?? 0) > 0) j *= 1.2;
         b.v.y = j;
         b.onGround = false;
         b.air = 0.2;
@@ -1066,7 +1084,10 @@ export class World {
     const key = s ? s.g.id + JSON.stringify(s.mods) : '';
     if (key === a.heldKey) return;
     a.heldKey = key;
-    if (a.held) a.model!.hand.remove(a.held);
+    if (a.held) {
+      a.model!.hand.remove(a.held);
+      if (a.held.userData.solid) disposeSolid(a.held);
+    }
     a.held = null;
     if (!s) return;
     const b = buildModel(s.g, s.mods, true);
@@ -1200,20 +1221,21 @@ export class World {
   }
   /** projétil mole (bolha/espuma/confete/água/neve) que uma criação atira */
   shootSoft(owner: Actor, o: THREE.Vector3, d: THREE.Vector3, kind: string, power: number): void {
-    const beh = kind === 'bubbles' ? 'bubble' : kind === 'confetti' ? 'confetti' : kind === 'snow' ? 'snow' : 'foam';
+    const beh = kind === 'bubbles' ? 'bubble' : kind === 'confetti' || kind === 'snow' || kind === 'water' || kind === 'paint' || kind === 'plasma' ? kind : 'foam';
+    const tinta = beh === 'paint' ? TINTAS[(this.tintaN = (this.tintaN + 1) % TINTAS.length)] : beh === 'plasma' ? PLASMAS[Math.floor(Math.random() * PLASMAS.length)] : beh === 'water' ? '#6ec6ff' : undefined;
     const n = beh === 'confetti' ? 4 : 1;
     for (let i = 0; i < n; i++) {
       const dir = V2.copy(d);
       if (n > 1) dir.applyAxisAngle(UP, (i - (n - 1) / 2) * 0.15).normalize();
       const speed = beh === 'bubble' ? 10 : beh === 'confetti' ? 18 : 20;
       const r = beh === 'bubble' ? 0.38 : beh === 'confetti' ? 0.12 : 0.24;
-      const col = kind === 'water' ? '#8fd3ff' : beh === 'bubble' ? '#bff4ff' : beh === 'snow' ? '#ffffff' : beh === 'confetti' ? ['#ff4f6a', '#ffd34a', '#5ab0ff', '#5ad6a0'][i % 4] : '#fff4e6';
+      const col = tinta ?? (beh === 'bubble' ? '#bff4ff' : beh === 'snow' ? '#ffffff' : beh === 'confetti' ? ['#ff4f6a', '#ffd34a', '#5ab0ff', '#5ad6a0'][i % 4] : '#fff4e6');
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), beh === 'bubble' ? new THREE.MeshLambertMaterial({ color: col, transparent: true, opacity: 0.5, depthWrite: false }) : lam(col, 0.2));
       mesh.position.copy(o);
       this.scene.add(mesh);
-      this.projs.push({ p: o.clone(), v: dir.clone().multiplyScalar(speed).add(V3.set(0, 1, 0)), kind: beh, power, owner, life: 2.6, r, mesh, bounces: 0, homing: false, trap: beh === 'bubble', slow: beh === 'snow', grav: beh === 'bubble' ? 1 : 4, confetti: beh === 'confetti' });
+      this.projs.push({ p: o.clone(), v: dir.clone().multiplyScalar(speed).add(V3.set(0, 1, 0)), kind: beh, power, owner, life: 2.6, r, mesh, bounces: 0, homing: false, trap: beh === 'bubble', slow: beh === 'snow', grav: beh === 'bubble' ? 1 : beh === 'plasma' ? 0 : 4, confetti: beh === 'confetti', col: tinta });
     }
-    if (this.isNear(o.x, o.y, o.z)) (beh === 'bubble' ? sfx.bubble : kind === 'water' ? sfx.spray : sfx.throw)();
+    if (this.isNear(o.x, o.y, o.z)) (beh === 'bubble' ? sfx.bubble : kind === 'water' ? sfx.spray : beh === 'plasma' ? sfx.ignite : sfx.throw)();
   }
   isNear(x: number, y: number, z: number): boolean {
     const c = this.cam.position;
@@ -1229,29 +1251,51 @@ export class World {
   private visH = () => document.hidden && this.micOff(true);
   /** 'toggle' (padrão): toque liga/desliga · 'hold': segurar para falar */
   micMode(): 'toggle' | 'hold' {
-    return cavaSave().micMode ?? 'toggle';
+    // Safari: ouvir só começa ao SOLTAR o toque (regra dele) → segurar para falar não funciona lá
+    return pedeNoToque() ? 'toggle' : (cavaSave().micMode ?? 'toggle');
   }
   get micOn(): boolean {
     return !!this.cont || this.contStarting;
   }
+  private micSeguro = false;
   private micBtn(down: boolean): void {
+    this.micSeguro = down;
     if (this.micMode() === 'hold') {
       void (down ? this.micDown() : this.micUp());
       return;
     }
-    if (!down) return;
+    if (down === pedeNoToque()) return;
     if (this.micOn) this.micOff();
     else void this.micStart();
   }
-  /** liga: ouve sem parar até desligar (o reconhecedor reinicia sozinho depois de cada frase) */
+  private micVendo = false;
+  /** pode ouvir? Primeira vez: cartão com o desenho ANTES da janela do sistema; negado: como reativar */
+  private async micPode(): Promise<boolean> {
+    if (this.micVendo || this.hud.overlay) return false;
+    if (voiceKind() === 'none') {
+      this.noVoiceCard();
+      return false;
+    }
+    this.micVendo = true;
+    const st = await micPermission();
+    this.micVendo = false;
+    if (this.dead || this.hud.overlay) return false;
+    if (st === 'granted' || (st !== 'denied' && cavaSave().micOk)) return true;
+    this.permCard(st === 'denied' ? 'denied' : 'ask');
+    return false;
+  }
+  /** botão: liga (com a permissão resolvida antes) */
   async micStart(): Promise<void> {
     if (this.micOn || this.dead) return;
     audio.unlock();
     sfx.pick();
-    if (voiceKind() === 'none') {
-      this.noVoiceCard();
-      return;
-    }
+    // Safari: nada de esperar entre o toque e começar a ouvir
+    if (pedeNoToque() && cavaSave().micOk && !this.hud.overlay) return this.micLiga();
+    if (await this.micPode()) await this.micLiga();
+  }
+  /** liga: ouve sem parar até desligar (o reconhecedor reinicia sozinho depois de cada frase) */
+  private async micLiga(): Promise<void> {
+    if (this.micOn || this.dead) return;
     this.contStarting = true;
     this.hud.micState('starting');
     let why: VoiceFail | null = null;
@@ -1259,33 +1303,26 @@ export class World {
       listenContinuous({
         onPartial: (txt) => {
           this.lastSpeech = performance.now();
+          this.micFuncionou();
           if (txt.trim()) this.hud.subtitle(txt, 'live');
         },
         onFinal: (alts) => this.contFinal(alts),
         onLevel: (lv) => this.hud.level(lv),
-        onAskPerm: () => {
-          this.hud.micState('off', true);
-          this.permCard('ask');
-        },
         onError: (w) => {
           why = w;
-          if (w === 'perm' && this.cont) {
-            this.micOff(true);
-            this.permCard('denied');
-          }
+          // o navegador só conta que não pode ouvir DEPOIS de começar
+          if (this.cont) this.micCaiu(w);
         },
       }),
-      35000,
+      65000,
       null,
     );
-    if ((this.hud.overlay as HTMLDivElement | null)?.dataset.perm === 'ask') this.closePanelGo();
     this.contStarting = false;
     if (!s || this.dead || this.paused) {
       s?.stop();
       this.hud.micState('off', true);
       if (this.dead || this.paused) return;
-      if (why === 'perm') this.permCard('denied');
-      else this.noVoiceCard(why === 'unavailable' ? 'none' : why ? 'err' : 'slow');
+      this.micCaiu(why ?? 'slow');
       return;
     }
     this.cont = s;
@@ -1302,6 +1339,27 @@ export class World {
       }
     }, 500);
   }
+  /** não deu para ouvir: desliga e mostra o cartão certo (sempre com digitar e figuras) */
+  private micCaiu(w: VoiceFail | 'slow'): void {
+    this.micOff(true);
+    if (this.dead || this.hud.overlay) return;
+    if (w === 'gesto') {
+      this.hud.subtitle(t('cavafala.mic.again', 'Toque no microfone para falar de novo'), 'hint');
+      window.setTimeout(() => !this.micOn && this.hud.subtitle(null), 3000);
+      return;
+    }
+    if (w === 'perm') {
+      cavaSave().micOk = false;
+      persist();
+      this.permCard('denied');
+    } else this.noVoiceCard(w === 'unavailable' ? 'none' : w === 'slow' ? 'slow' : w === 'net' ? 'net' : 'err');
+  }
+  /** ouviu de verdade: nunca mais mostra o cartão de explicação */
+  private micFuncionou(): void {
+    if (cavaSave().micOk) return;
+    cavaSave().micOk = true;
+    persist();
+  }
   /** desliga (botão, pausa, app no fundo, sair) — sempre funciona */
   micOff(silent = false): void {
     clearInterval(this.silenceT);
@@ -1315,32 +1373,11 @@ export class World {
       if (!silent) sfx.drop();
     }
   }
-  /** frase completa no modo contínuo: destaca o comando e monta; senão sugere (sem parar de ouvir) */
+  /** frase completa no modo contínuo (não para de ouvir) */
   private contFinal(alts: string[]): void {
     this.lastSpeech = performance.now();
-    const heard = alts[0]?.trim() ?? '';
-    if (!heard || this.dead) return;
-    if (this.hud.overlay) return;
-    const p = parseBest(alts);
-    this.lastParsed = p;
-    this.net?.voice(this.me, p.heard || heard);
-    if (p.g && (p.sure || p.score >= 0.78)) {
-      this.hud.subtitle(p.heard || heard, 'ok', fullName(p.g, p.mods));
-      const ok = this.create(this.me, p.g, p.mods, 'voice');
-      if (ok) {
-        cavaSave().spoken++;
-        persist();
-      }
-      return;
-    }
-    this.logMiss(p);
-    const opts = [...(p.g ? [p.g] : []), ...p.suggest].filter((g, i, a) => a.indexOf(g) === i).slice(0, 3);
-    this.hud.subtitle(
-      p.heard || heard,
-      'no',
-      '',
-      opts.map((g) => ({ label: g.name(), go: () => this.create(this.me, g, g === p.g ? p.mods : noMods(), 'radial') })),
-    );
+    if (!alts[0]?.trim() || this.dead || this.hud.overlay) return;
+    this.heardText(alts, 'voice', true);
   }
 
   /** teste do microfone (pausa): barras do nível + o que ouviu, para ver se o aparelho escuta */
@@ -1377,8 +1414,8 @@ export class World {
       },
       onFinal: (alts) => {
         live = '';
-        const p = parseBest(alts);
-        lines.push(`“${alts[0]}”` + (p.g ? ` → ${fullName(p.g, p.mods)}` : ''));
+        const r = decide(alts);
+        lines.push(`“${alts[0]}”` + (r.k === 'vai' ? ` → ${this.nomePedido(r.p)}` : r.k === 'choose' ? ` → ${r.opcoes.map((o) => this.nomePedido(o.p)).join(' / ')}?` : ''));
         lines = lines.slice(-6);
         draw();
       },
@@ -1404,8 +1441,9 @@ export class World {
     if (this.voiceBusy || this.hud.overlay) return;
     audio.unlock();
     sfx.pick();
-    if (voiceKind() === 'none') {
-      this.noVoiceCard();
+    if (!(await this.micPode())) return;
+    if (!this.micSeguro) {
+      notify(t('cavafala.voice.hold', 'Segure FALAR enquanto fala!'), { icon: 'hand-tap', key: 'hold' });
       return;
     }
     this.voiceBusy = true;
@@ -1414,23 +1452,16 @@ export class World {
     this.hud.listening(true);
     let why: VoiceFail | null = null;
     let slow = false;
-    let askedPerm = false;
     // nunca fica infinito: sem resposta do reconhecedor em 8 s → cai para digitar/escolher
-    let dog = window.setTimeout(() => (slow = true), 8000);
+    const dog = window.setTimeout(() => (slow = true), 8000);
     const v = await Promise.race([
       listen({
         onPartial: (s) => {
           this.lastPartial = s;
+          this.micFuncionou();
           this.hud.listening(true, s);
         },
         onLevel: (lv) => this.hud.level(lv),
-        onAskPerm: () => {
-          askedPerm = true;
-          clearTimeout(dog);
-          dog = window.setTimeout(() => (slow = true), 32000);
-          this.hud.listening(false);
-          this.permCard('ask');
-        },
         onError: (w) => (why = w),
       }),
       new Promise<null>((r) => {
@@ -1443,28 +1474,18 @@ export class World {
       }),
     ]);
     clearTimeout(dog);
-    if ((this.hud.overlay as HTMLDivElement | null)?.dataset.perm === 'ask') this.closePanelGo();
     if (!v || slow || this.dead) {
       v?.cancel();
       this.hud.listening(false);
       this.voiceBusy = false;
       if (this.dead) return;
-      if (why === 'perm') this.permCard('denied');
-      else this.noVoiceCard(slow ? 'slow' : why === 'unavailable' ? 'none' : 'err');
-      return;
-    }
-    if (this.micCancel && !askedPerm) {
-      // soltou rápido (antes do reconhecedor abrir): segue normal com o que ouviu
-      this.voice = v;
-      void this.micUp();
+      this.micCaiu(slow ? 'slow' : (why ?? 'error'));
       return;
     }
     if (this.micCancel) {
-      // soltou o botão enquanto pedia a permissão: agora já pode falar
-      v.cancel();
-      this.hud.listening(false);
-      this.voiceBusy = false;
-      notify(t('cavafala.voice.ready', 'Microfone pronto! Segure FALAR e diga o que quer.'), { kind: 'good', icon: 'check' });
+      // soltou rápido (antes do reconhecedor abrir): segue normal com o que ouviu
+      this.voice = v;
+      void this.micUp();
       return;
     }
     this.voice = v;
@@ -1483,47 +1504,57 @@ export class World {
     if (!alts.length && this.lastPartial) alts = [this.lastPartial];
     if (!alts.length) {
       this.hud.heard('', false);
-      this.chooseCard(null);
+      this.quisDizer('', []);
       return;
     }
     this.heardText(alts, 'voice');
   }
 
-  /** o que ouviu/leu → engenhoca (certeza), ou "você quis dizer?" com 3 opções (nunca "nada acontece") */
-  private heardText(alts: string[], how: 'voice' | 'type'): boolean {
-    const p = parseBest(alts);
-    this.lastParsed = p;
-    this.net?.voice(this.me, p.heard || alts[0]);
-    const said = (p.heard || alts[0] || '').trim();
-    // receita do catálogo só para pedidos curtos e certeiros; o resto vira OBJETO FALADO (qualquer coisa!)
-    const recipe = !!p.g && (p.sure || how === 'type') && p.rest.length === 0 && isCommand(said);
-    if (!recipe && said && norm(said).length >= 2) {
-      this.hud.heard(said, true, '✨');
-      const ok = this.objs.make(said, how);
-      if (ok && how === 'voice') {
-        cavaSave().spoken++;
-        persist();
-      }
-      return ok;
+  private nomePedido(p: Pedido): string {
+    return p.k === 'gadget' ? fullName(p.g, p.mods) : nameFrom(p.texto);
+  }
+  /** o que ouviu/leu → cria na hora (certeza) ou mostra "você quis dizer?" com figuras (nunca "nada acontece") */
+  private heardText(alts: string[], how: 'voice' | 'type', cont = false): boolean {
+    // palavrão etc.: nem aparece na legenda; se outra alternativa do microfone serve, vale ela
+    const ok = alts.filter((a) => kidSafeRequest(a).level !== 'block');
+    if (alts.length && !ok.length) {
+      this.hud.subtitle(null);
+      this.recusa();
+      return false;
     }
-    if (p.g && (p.sure || how === 'type')) {
-      this.hud.heard(p.heard, true, fullName(p.g, p.mods));
-      const ok = this.create(this.me, p.g, p.mods, how);
-      if (ok && how === 'voice') {
-        cavaSave().spoken++;
-        persist();
-      }
-      return ok;
+    const r = decide(ok, how === 'type');
+    this.lastDecision = r;
+    this.net?.voice(this.me, r.k === 'vai' ? r.texto : r.ouvido);
+    if (r.k === 'vai') {
+      this.hud.closeQuis();
+      const nome = this.nomePedido(r.p);
+      if (cont) this.hud.subtitle(r.ouvido, 'ok', nome);
+      else if (how === 'voice') this.hud.heard(r.ouvido, true, nome);
+      return this.atende(r.p, how);
     }
-    this.hud.heard(p.heard, false);
-    this.logMiss(p);
-    this.chooseCard(p);
+    this.logMiss(r);
+    // conversa de fundo com o microfone ligado: nada parecido = só a legenda, sem abrir figuras
+    if (cont && (r.k === 'nada' || r.nota < 0.6)) {
+      this.hud.subtitle(r.ouvido, 'no');
+      return false;
+    }
+    this.hud.subtitle(null);
+    this.quisDizer(r.ouvido, r.k === 'choose' ? r.opcoes : []);
     return false;
   }
+  /** monta o pedido (engenhoca ou objeto falado) */
+  atende(p: Pedido, how: 'voice' | 'type'): boolean {
+    const ok = p.k === 'gadget' ? this.create(this.me, p.g, p.mods, how) : this.objs.make(p.texto, how);
+    if (ok && how === 'voice') {
+      cavaSave().spoken++;
+      persist();
+    }
+    return ok;
+  }
   /** guarda o que não entendeu (só texto) e manda em lote para o serviço de relatórios */
-  private logMiss(p: Parsed): void {
-    if (!p.heard.trim()) return;
-    this.misses.push(`“${p.heard.slice(0, 60)}” → ${p.g ? '?' + p.g.id : '-'} [${p.suggest.map((g) => g.id).join(',')}]`);
+  private logMiss(r: Decisao): void {
+    if (!r.ouvido || r.k === 'vai') return;
+    this.misses.push(`“${r.ouvido.slice(0, 60)}” → [${r.k === 'choose' ? r.opcoes.map((o) => o.texto).join(', ') : '-'}]`);
     if (this.misses.length >= 5) this.flushMisses();
   }
   private flushMisses(): void {
@@ -1537,103 +1568,133 @@ export class World {
     this.hud.closePanel();
     this.paused = false;
   }
-  /** "Você quis dizer?": até 3 engenhocas grandes para tocar + falar de novo / digitar */
-  chooseCard(p: Parsed | null): void {
-    if (this.hud.overlay) return;
-    const opts: { g: GDef; mods: Mods }[] = [];
-    if (p?.g) opts.push({ g: p.g, mods: p.mods });
-    for (const g of p?.suggest ?? []) if (opts.length < 3 && !opts.some((o) => o.g === g)) opts.push({ g, mods: noMods() });
-    const found = cavaSave().found;
-    for (const id of ['trampolim', 'ponte', 'escada', 'canhao', 'escudo']) {
-      const g = GADGETS.find((x) => x.id === id);
-      if (opts.length < 3 && g && found.includes(id) && (!this.arena || g.arena || g.kind === 'weapon') && !opts.some((o) => o.g === g)) opts.push({ g, mods: noMods() });
-    }
-    this.paused = true;
-    this.digHeld = this.useHeld = false;
-    const heard = p?.heard.trim() ?? '';
-    const d = this.hud.panel(
-      `<div class="cf-card cf-choose">
-        <h2>${heard ? `${esc(t('cavafala.voice.heard', 'Ouvi:'))} <q>${esc(heard)}</q>` : esc(t('cavafala.voice.nothing2', 'Não ouvi direito...'))}</h2>
-        <p>${esc(p?.g ? t('cavafala.voice.meant', 'Você quis dizer?') : t('cavafala.voice.pick', 'Toque no que você quer criar:'))}</p>
-        <div class="cf-opts3">${opts
-          .map((o, i) => `<button class="cf-opt" data-i="${i}"><img src="${this.thumb(o.g, o.mods)}" alt=""/><b>${esc(fullName(o.g, o.mods))}</b><span>${Hud.costChips(o.g, o.mods, this.me.inv, this.theme)}</span></button>`)
-          .join('')}</div>
-        <div class="cf-row"><button class="cf-btn p" data-a="mic">${SVG.mic}${esc(t('cavafala.voice.again', 'Falar de novo'))}</button><button class="cf-btn w" data-a="kb">${SVG.kb}${esc(t('cavafala.btn.type', 'Digitar'))}</button><button class="cf-btn w" data-a="x">${esc(t('cavafala.close', 'Fechar'))}</button></div>
-      </div>`,
+  /** pedido que não é para criança: sai com graça e mostra 3 ideias (nada é construído) */
+  recusa(): void {
+    this.fx.confetti(this.me.body.p.x, this.me.body.p.y + 1.5, this.me.body.p.z, 14);
+    sfx.squeak();
+    const ideias = ['dragão de chocolate', 'foguete', 'gato astronauta', 'carro voador', 'arma de tinta', 'castelo', 'robô gigante', 'dinossauro', 'trampolim'].sort(() => Math.random() - 0.5).slice(0, 3);
+    this.hud.quisDizer(
+      t('cavafala.nope', 'Hihi, esse não cabe aqui! Que tal…'),
+      ideias.map((x) => ({ x, p: pedidoDe(x, x) })).map(({ p }) => ({ nome: this.nomePedido(p), thumb: () => (p.k === 'gadget' ? this.thumb(p.g, p.mods) : this.objs.thumbOf(p.texto)), go: () => this.atende(p, 'voice') })),
+      null,
+      true,
     );
-    d.querySelectorAll<HTMLButtonElement>('.cf-opt').forEach((b) =>
-      b.addEventListener('click', () => {
-        const o = opts[+b.dataset.i!];
-        this.closePanelGo();
-        this.create(this.me, o.g, o.mods, 'radial');
-      }),
-    );
-    d.querySelector('[data-a=mic]')!.addEventListener('click', () => {
-      this.closePanelGo();
-      notify(t('cavafala.voice.hold', 'Segure FALAR enquanto fala!'), { icon: 'hand-tap', key: 'hold' });
-    });
-    d.querySelector('[data-a=kb]')!.addEventListener('click', () => {
-      this.closePanelGo();
-      this.openType();
-    });
-    d.querySelector('[data-a=x]')!.addEventListener('click', () => this.closePanelGo());
   }
-  /** microfone: pedindo permissão (ask) ou bloqueado (denied) */
+  /**
+   * "Você quis dizer?": faixa com até 3 figuras para tocar (não pausa nem para de ouvir) + ✨ inventar com o que ouviu.
+   * Sem nada ouvido: mostra ideias que a criança já conhece.
+   */
+  quisDizer(ouvido: string, opcoes: Opcao[]): void {
+    if (this.hud.overlay) return;
+    const ops = [...opcoes];
+    if (!ouvido) for (const tx of ['trampolim', 'carro', 'cachorro', 'ponte', 'dragão', 'foguete']) if (ops.length < 3 && Math.random() < 0.6) ops.push({ texto: tx, p: pedidoDe(tx, tx) });
+    this.hud.quisDizer(
+      ouvido,
+      ops.map((o) => ({ nome: this.nomePedido(o.p), thumb: () => (o.p.k === 'gadget' ? this.thumb(o.p.g, o.p.mods) : this.objs.thumbOf(o.p.texto)), go: () => this.atende(o.p, 'voice') })),
+      ouvido ? () => this.atende({ k: 'obj', texto: ouvido }, 'voice') : null,
+    );
+  }
+  /**
+   * microfone: 'ask' = explica com desenho ANTES da janela do sistema · 'denied' = como reativar (passos do aparelho certo).
+   * Sempre dá para seguir sem voz: figuras/teclado.
+   */
   private permCard(mode: 'ask' | 'denied'): void {
     this.hud.closePanel();
+    this.hud.closeQuis();
     this.paused = true;
+    const o = onde();
+    const passos: Record<Onde, string[]> = {
+      android: [t('cavafala.perm.a1', 'Abrir ajustes'), t('cavafala.perm.a2', 'Permissões'), t('cavafala.perm.a3', 'Microfone: Permitir')],
+      ios: [t('cavafala.perm.a1', 'Abrir ajustes'), t('cavafala.perm.i2', 'Ligue Microfone'), t('cavafala.perm.i3', 'Ligue Reconhecimento de Fala')],
+      'safari-ios': [t('cavafala.perm.s1', 'Toque em aA na barra do endereço'), t('cavafala.perm.s2', 'Ajustes do Site'), t('cavafala.perm.a3', 'Microfone: Permitir')],
+      'chrome-android': [t('cavafala.perm.c1', 'Toque no cadeado do endereço'), t('cavafala.perm.a2', 'Permissões'), t('cavafala.perm.a3', 'Microfone: Permitir')],
+      desktop: [t('cavafala.perm.d1', 'Clique no cadeado do endereço'), t('cavafala.perm.a3', 'Microfone: Permitir'), t('cavafala.perm.d3', 'Recarregue a página')],
+    };
+    const app = o === 'android' || o === 'ios';
     const d = this.hud.panel(
-      `<div class="cf-card cf-perm"><div class="cf-permic">${SVG.mic}</div>
-        <h2>${esc(mode === 'ask' ? t('cavafala.perm.askT', 'Deixa o Bloop ouvir você?') : t('cavafala.perm.deniedT', 'O microfone está desligado'))}</h2>
-        <p>${esc(mode === 'ask' ? t('cavafala.perm.ask', 'Toque em PERMITIR na janelinha. O som só é usado para entender o que você quer criar.') : t('cavafala.perm.denied', 'Sem o microfone, o Bloop não escuta. Libere nos ajustes do aparelho ou crie digitando.'))}</p>
-        <div class="cf-row">${
-          mode === 'denied'
-            ? `<button class="cf-btn g" data-a="retry">${esc(t('cavafala.perm.retry', 'Permitir microfone'))}</button><button class="cf-btn" data-a="settings">${esc(t('cavafala.perm.settings', 'Abrir ajustes'))}</button>`
-            : ''
-        }<button class="cf-btn w" data-a="kb">${SVG.kb}${esc(t('cavafala.btn.type', 'Digitar'))}</button><button class="cf-btn w" data-a="ring">${SVG.book}${esc(t('cavafala.btn.recipes', 'Receitas'))}</button></div>
-      </div>`,
+      mode === 'ask'
+        ? `<div class="cf-card cf-perm"><div class="cf-permfig"><span class="cf-permic">${SVG.mic}</span><i></i><i></i><i></i><img alt="" src="${this.objs.thumbOf('dragão')}"/></div>
+        <h2>${esc(t('cavafala.perm.askT', 'Deixa o Bloop ouvir você?'))}</h2>
+        <p>${esc(t('cavafala.perm.ask2', 'Fale “dragão” e ele aparece! Depois toque em PERMITIR.'))}</p>
+        <div class="cf-row"><button class="cf-btn g big" data-a="ok">${SVG.mic}${esc(t('cavafala.perm.yes', 'Pode ouvir!'))}</button><button class="cf-btn w" data-a="kb">${SVG.kb}${esc(t('cavafala.perm.pics', 'Usar figuras'))}</button></div></div>`
+        : `<div class="cf-card cf-perm"><div class="cf-permic off">${SVG.mic}</div>
+        <h2>${esc(t('cavafala.perm.deniedT', 'O microfone está desligado'))}</h2>
+        <ol class="cf-passos">${passos[o].map((x, i) => `<li><b>${i + 1}</b>${esc(x)}</li>`).join('')}</ol>
+        <div class="cf-row">${app ? `<button class="cf-btn g" data-a="settings">${esc(t('cavafala.perm.settings', 'Abrir ajustes'))}</button>` : `<button class="cf-btn g" data-a="ok">${SVG.mic}${esc(t('cavafala.perm.again', 'Tentar de novo'))}</button>`}<button class="cf-btn w" data-a="kb">${SVG.kb}${esc(t('cavafala.perm.pics', 'Usar figuras'))}</button></div></div>`,
     );
     d.dataset.perm = mode;
-    d.querySelector('[data-a=retry]')?.addEventListener('click', async () => {
-      const r = await askMicPermission();
-      this.closePanelGo();
-      if (r === 'granted') notify(t('cavafala.voice.ready', 'Microfone pronto! Segure FALAR e diga o que quer.'), { kind: 'good', icon: 'check' });
-      else this.permCard('denied');
+    // voltou dos ajustes com o microfone liberado: já liga
+    const volta = () => {
+      if (!d.isConnected) return document.removeEventListener('visibilitychange', volta);
+      if (document.hidden) return;
+      void micPermission().then((r) => {
+        if (r !== 'granted' || !d.isConnected) return;
+        document.removeEventListener('visibilitychange', volta);
+        this.closePanelGo();
+        this.micPronto();
+      });
+    };
+    if (mode === 'denied') document.addEventListener('visibilitychange', volta);
+    d.querySelector('[data-a=ok]')?.addEventListener('click', () => {
+      if (pedeNoToque()) {
+        // Safari: tem que começar a ouvir agora, dentro do toque (ele mesmo abre a janelinha)
+        this.closePanelGo();
+        this.micPronto();
+        return;
+      }
+      void askMicPermission().then((r) => {
+        if (this.dead || !d.isConnected) return;
+        this.closePanelGo();
+        if (r === 'granted' || r === 'unknown') this.micPronto();
+        else if (r === 'denied') this.permCard('denied');
+      });
     });
     d.querySelector('[data-a=settings]')?.addEventListener('click', async () => {
-      const ok = await openAppSettings();
-      if (!ok) notify(t('cavafala.perm.howto', 'Ajustes → Apps → Bloop World → Permissões → Microfone'), { ms: 6000, icon: 'gear' });
+      if (!(await openAppSettings())) notify(t('cavafala.perm.howto', 'Ajustes → Apps → Bloop World → Permissões → Microfone'), { ms: 6000, icon: 'gear' });
     });
     d.querySelector('[data-a=kb]')!.addEventListener('click', () => {
       this.closePanelGo();
       this.openType();
     });
-    d.querySelector('[data-a=ring]')!.addEventListener('click', () => {
-      this.closePanelGo();
-      this.openRing();
+    d.addEventListener('pointerdown', (e) => {
+      if (e.target === d) this.closePanelGo();
     });
   }
-  /** sem voz agora (aparelho sem reconhecedor, demorou ou deu erro): digitar ou escolher */
-  private noVoiceCard(why: 'none' | 'slow' | 'err' = 'none'): void {
+  /** permissão resolvida: no modo liga/desliga já começa; no de segurar, avisa que é só segurar */
+  private micPronto(): void {
+    if (this.micMode() === 'toggle') void this.micLiga();
+    else {
+      cavaSave().micOk = true;
+      persist();
+      notify(t('cavafala.voice.ready', 'Microfone pronto! Segure FALAR e diga o que quer.'), { kind: 'good', icon: 'check' });
+    }
+  }
+  /** sem voz agora (aparelho sem reconhecedor, sem internet, demorou ou deu erro): figuras ou teclado */
+  private noVoiceCard(why: 'none' | 'slow' | 'err' | 'net' = 'none'): void {
     if (this.hud.overlay) return;
+    this.hud.closeQuis();
     this.paused = true;
     const msg =
       why === 'slow'
-        ? t('cavafala.voice.slow', 'O reconhecimento de voz não respondeu. Crie digitando ou escolhendo:')
-        : why === 'err'
-          ? t('cavafala.voice.err', 'Não deu para ouvir. Tente de novo ou digite.')
-          : t('cavafala.voice.none', 'Voz indisponível aqui: digite o que quer criar.');
+        ? t('cavafala.voice.slow2', 'O microfone não respondeu. Escolha uma figura!')
+        : why === 'net'
+          ? t('cavafala.voice.net', 'Aqui a voz precisa de internet. Escolha uma figura!')
+          : why === 'err'
+            ? t('cavafala.voice.err2', 'Não deu para ouvir agora. Escolha uma figura!')
+            : IOS_WEB
+              ? t('cavafala.voice.siri', 'Para falar, ligue a Siri ou o Ditado nos Ajustes do iPhone. Ou escolha uma figura!')
+              : t('cavafala.voice.none2', 'Este aparelho não entende fala. Escolha uma figura!');
     const d = this.hud.panel(
       `<div class="cf-card cf-perm"><div class="cf-permic off">${SVG.mic}</div><h2>${esc(msg)}</h2>
-        <div class="cf-row"><button class="cf-btn g" data-a="kb">${SVG.kb}${esc(t('cavafala.btn.type', 'Digitar'))}</button><button class="cf-btn" data-a="ring">${SVG.book}${esc(t('cavafala.btn.recipes', 'Receitas'))}</button><button class="cf-btn w" data-a="x">${esc(t('cavafala.close', 'Fechar'))}</button></div></div>`,
+        <div class="cf-row"><button class="cf-btn g big" data-a="kb">${SVG.kb}${esc(t('cavafala.perm.pics', 'Usar figuras'))}</button>${why === 'none' ? '' : `<button class="cf-btn p" data-a="mic">${SVG.mic}${esc(t('cavafala.perm.again', 'Tentar de novo'))}</button>`}<button class="cf-btn w" data-a="x">${esc(t('cavafala.close', 'Fechar'))}</button></div></div>`,
     );
     d.querySelector('[data-a=kb]')!.addEventListener('click', () => {
       this.closePanelGo();
       this.openType();
     });
-    d.querySelector('[data-a=ring]')!.addEventListener('click', () => {
+    d.querySelector('[data-a=mic]')?.addEventListener('click', () => {
       this.closePanelGo();
-      this.openRing();
+      this.micPronto();
     });
     d.querySelector('[data-a=x]')!.addEventListener('click', () => this.closePanelGo());
   }
@@ -1643,63 +1704,10 @@ export class World {
     return this.heardText([text], 'type');
   }
 
+  /** digitar OU escolher por figura (categorias do catálogo) */
   openType(): void {
-    if (this.hud.overlay) return;
-    this.paused = true;
     this.digHeld = this.useHeld = false;
-    const found = cavaSave().found;
-    const d = this.hud.panel(
-      `<div class="cf-card" style="width:min(520px,92vw)">
-        <h2>${t('cavafala.type.title', 'O que você quer criar?')}</h2>
-        <div class="cf-input"><input type="text" maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${t('cavafala.type.ph', 'ex.: ponte grande de pedra')}"/><button class="cf-btn g" data-a="go">${t('cavafala.type.go', 'Criar')}</button></div>
-        <div class="cf-preview"></div>
-        <div class="cf-sugs">${found
-          .slice(0, 14)
-          .map((id) => GADGETS.find((g) => g.id === id))
-          .filter(Boolean)
-          .map((g) => `<button class="cf-sug" data-w="${g!.name()}">${g!.name()}</button>`)
-          .join('')}</div>
-        <div class="cf-row"><button class="cf-btn o" data-a="gal">${esc(t('cavafala.obj.gallery', 'Minhas criações'))}</button><button class="cf-btn w" data-a="x">${t('cavafala.close', 'Fechar')}</button></div>
-      </div>`,
-    );
-    d.querySelector('[data-a=gal]')!.addEventListener('click', () => this.objs.openGallery());
-    const inp = d.querySelector('input')!;
-    const prev = d.querySelector<HTMLDivElement>('.cf-preview')!;
-    const upd = () => {
-      const p = parseBest([inp.value]);
-      if (!inp.value.trim()) prev.innerHTML = '';
-      else if (p.g && p.rest.length === 0 && isCommand(inp.value)) prev.innerHTML = `<b>${fullName(p.g, p.mods)}</b> · ${Hud.costChips(p.g, p.mods, this.me.inv, this.theme)}`;
-      else prev.innerHTML = `<b>✨ ${esc(t('cavafala.obj.willMake', 'Vou criar:'))}</b> ${esc(inp.value.trim().slice(0, 40))}`;
-    };
-    inp.addEventListener('input', upd);
-    const close = () => {
-      this.hud.closePanel();
-      this.paused = false;
-    };
-    const go = () => {
-      const v = inp.value.trim();
-      if (!v) return;
-      close();
-      this.say(v);
-    };
-    inp.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Enter') go();
-      if (e.key === 'Escape') close();
-    });
-    d.querySelector('[data-a=go]')!.addEventListener('click', go);
-    d.querySelector('[data-a=x]')!.addEventListener('click', close);
-    d.querySelectorAll<HTMLButtonElement>('.cf-sug').forEach((b) =>
-      b.addEventListener('click', () => {
-        inp.value = b.dataset.w!;
-        upd();
-        inp.focus();
-      }),
-    );
-    d.addEventListener('pointerdown', (e) => {
-      if (e.target === d) close();
-    });
-    setTimeout(() => inp.focus(), 30);
+    openFiguras(this);
   }
 
   openRing(page = 0): void {
@@ -2185,10 +2193,11 @@ export class World {
       case 'weapon': {
         if (a.useCd > 0) return;
         const beh = s.g.beh;
-        const cd = (beh === 'glove' || beh === 'hammer' ? 0.55 : beh === 'confetti' ? 0.6 : beh === 'tornado' ? 2.2 : beh === 'digbomb' ? 0.8 : beh === 'bubble' ? 0.7 : 0.38) / st.speed;
+        const cd = (beh === 'glove' || beh === 'hammer' ? 0.55 : beh === 'slash' ? 0.42 : beh === 'wind' ? 0.5 : beh === 'water' ? 0.12 : beh === 'paint' ? 0.24 : beh === 'plasma' ? 0.3 : beh === 'confetti' ? 0.6 : beh === 'tornado' ? 2.2 : beh === 'digbomb' ? 0.8 : beh === 'bubble' ? 0.7 : 0.38) / st.speed;
         a.useCd = cd;
         this.useAnim = 1;
-        if (beh === 'glove' || beh === 'hammer') this.melee(a, s, o, dir);
+        if (beh === 'glove' || beh === 'hammer' || beh === 'slash') this.melee(a, s, o, dir);
+        else if (beh === 'wind') this.sopro(a, o, dir, st.power);
         else if (beh === 'tornado') this.spawnTornado(a, s, o, dir);
         else this.shoot(a, s, o, dir);
         if (!a.remote) this.net?.fire(a, s, o, dir);
@@ -2266,6 +2275,11 @@ export class World {
             this.mode?.onUse?.(a, s, V3.copy(o).addScaledVector(dir, 3));
             break;
           }
+          case 'music':
+            if (!edge) return;
+            this.tocar(b.p, s.g.som ?? 'music');
+            this.useAnim = 1;
+            break;
           case 'rocket':
             if (!edge) return;
             b.v.y = 21 * st.power;
@@ -2302,10 +2316,11 @@ export class World {
       const spread = beh === 'confetti' ? 0.16 : st.count > 1 ? 0.06 : 0;
       const d = V2.copy(dir);
       if (spread) d.applyAxisAngle(UP, (i - (n - 1) / 2) * spread).add(V3.set(0, (Math.random() - 0.5) * spread, 0)).normalize();
-      const speed = (beh === 'bubble' ? 11 : beh === 'digbomb' ? 15 : beh === 'confetti' ? 20 : 24) * st.speed * (mods.includes('foguete') ? 1.6 : 1);
-      const r = (beh === 'bubble' ? 0.4 : beh === 'confetti' ? 0.12 : 0.24) * Math.sqrt(st.scale);
-      const col = beh === 'bubble' || mods.includes('bolhas') ? '#bff4ff' : beh === 'snow' ? '#ffffff' : beh === 'digbomb' ? '#5a5f78' : beh === 'confetti' ? ['#ff4f6a', '#ffd34a', '#5ab0ff', '#5ad6a0', '#b05aff'][i % 5] : s.mods.mat === M.Ouro ? '#ffe680' : '#fff4e6';
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), beh === 'bubble' || mods.includes('bolhas') ? new THREE.MeshLambertMaterial({ color: col, transparent: true, opacity: 0.5, depthWrite: false }) : lam(col, beh === 'confetti' ? 0.3 : 0.15));
+      const speed = (beh === 'bubble' ? 11 : beh === 'plasma' ? 34 : beh === 'water' ? 19 : beh === 'digbomb' ? 15 : beh === 'confetti' ? 20 : 24) * st.speed * (mods.includes('foguete') ? 1.6 : 1);
+      const tinta = beh === 'paint' ? TINTAS[(this.tintaN = (this.tintaN + 1) % TINTAS.length)] : beh === 'plasma' ? PLASMAS[Math.floor(Math.random() * PLASMAS.length)] : beh === 'water' ? '#6ec6ff' : '';
+      const r = (beh === 'bubble' ? 0.4 : beh === 'water' ? 0.13 : beh === 'plasma' ? 0.17 : beh === 'paint' ? 0.2 : beh === 'confetti' ? 0.12 : 0.24) * Math.sqrt(st.scale);
+      const col = tinta || (beh === 'bubble' || mods.includes('bolhas') ? '#bff4ff' : beh === 'snow' ? '#ffffff' : beh === 'digbomb' ? '#5a5f78' : beh === 'confetti' ? ['#ff4f6a', '#ffd34a', '#5ab0ff', '#5ad6a0', '#b05aff'][i % 5] : s.mods.mat === M.Ouro ? '#ffe680' : '#fff4e6');
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), beh === 'plasma' ? new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92 }) : beh === 'bubble' || mods.includes('bolhas') ? new THREE.MeshLambertMaterial({ color: col, transparent: true, opacity: 0.5, depthWrite: false }) : lam(col, beh === 'confetti' ? 0.3 : 0.15));
       const start = V1.copy(o).addScaledVector(d, 0.8);
       if (a.isPlayer) start.add(V3.set(0.2, -0.15, 0).applyQuaternion(this.cam.quaternion));
       mesh.position.copy(start);
@@ -2314,8 +2329,9 @@ export class World {
         p: start.clone(),
         v: d.clone().multiplyScalar(speed).add(V3.set(0, beh === 'digbomb' ? 3 : 1, 0)),
         kind: beh,
-        power: st.power * (mods.includes('espuma') ? 1.2 : 1) * (beh === 'confetti' ? 0.35 : beh === 'bubble' ? 0.4 : beh === 'snow' ? 0.6 : 1),
+        power: st.power * (mods.includes('espuma') ? 1.2 : 1) * (beh === 'confetti' ? 0.35 : beh === 'bubble' ? 0.4 : beh === 'snow' ? 0.6 : beh === 'water' ? 0.22 : beh === 'paint' ? 0.6 : beh === 'plasma' ? 0.75 : 1),
         owner: a,
+        col: tinta || undefined,
         life: 3,
         r,
         mesh,
@@ -2323,13 +2339,13 @@ export class World {
         homing: mods.includes('ima'),
         trap: beh === 'bubble' || mods.includes('bolhas'),
         slow: beh === 'snow' || mods.includes('gelo'),
-        grav: mods.includes('helice') ? 0 : beh === 'bubble' ? 1 : beh === 'digbomb' ? 14 : 4,
+        grav: mods.includes('helice') || beh === 'plasma' ? 0 : beh === 'water' ? 11 : beh === 'bubble' ? 1 : beh === 'digbomb' ? 14 : 4,
         confetti: beh === 'confetti' || mods.includes('confete'),
       });
     }
-    if (a.isPlayer || this.isNear(o.x, o.y, o.z)) (beh === 'bubble' ? sfx.bubble : beh === 'digbomb' ? sfx.throw : sfx.throw)();
+    if (a.isPlayer || this.isNear(o.x, o.y, o.z)) (beh === 'bubble' ? sfx.bubble : beh === 'water' ? sfx.spray : beh === 'plasma' ? sfx.ignite : beh === 'paint' ? sfx.pop : sfx.throw)();
     if (a.isPlayer) {
-      this.fx.addShake(0.05);
+      if (beh !== 'water') this.fx.addShake(0.05);
       tap('light');
     }
   }
@@ -2349,8 +2365,27 @@ export class World {
       hitAny = true;
     }
     const p = V1.copy(o).addScaledVector(dir, 1.6);
-    this.fx.foam(p.x, p.y, p.z, hitAny ? 14 : 5, s.g.beh === 'hammer' ? '#ffe680' : '#ffd0d0');
+    if (s.g.beh === 'slash') this.fx.sparkle(p.x, p.y, p.z, hitAny ? 16 : 7, s.g.main);
+    else this.fx.foam(p.x, p.y, p.z, hitAny ? 14 : 5, s.g.beh === 'hammer' ? '#ffe680' : '#ffd0d0');
     if (a.isPlayer || this.isNear(o.x, o.y, o.z)) (hitAny ? sfx.kick : sfx.swish)();
+  }
+
+  /** leque, soprador: rajada que empurra quem está na frente */
+  private sopro(a: Actor, o: THREE.Vector3, dir: THREE.Vector3, power: number): void {
+    for (const t2 of this.actors) {
+      if (t2 === a || !t2.alive) continue;
+      V1.copy(t2.body.p).add(V3.set(0, 0.8, 0)).sub(o);
+      const d = V1.length();
+      if (d < 9 && V1.normalize().dot(dir) > 0.8) this.knock(t2, dir.x, 0.3, dir.z, 0.8 * power * (1 - d / 11), a);
+    }
+    for (let i = 0; i < 10; i++) this.fx.parts.emit(o.x + dir.x + (Math.random() - 0.5), o.y + dir.y - 0.2 + (Math.random() - 0.5), o.z + dir.z + (Math.random() - 0.5), dir.x * 12, dir.y * 12, dir.z * 12, { tile: 2, color: '#ffffff', life: 0.5, size: 0.1, grow: 0.5 });
+    if (this.isNear(o.x, o.y, o.z)) sfx.whoosh();
+  }
+  /** som de instrumento/bicho com notinhas subindo */
+  tocar(p: THREE.Vector3, kind: string): void {
+    const f: Record<string, () => void> = { honk: sfx.press, boing: sfx.boing, roar: sfx.bump, beep: sfx.knob, music: sfx.yay, splash: sfx.splash, moo: sfx.thud, meow: sfx.squeak, woof: sfx.kick, whoosh: sfx.whoosh, chirp: sfx.squeak, pop: sfx.pop };
+    if (this.isNear(p.x, p.y, p.z)) (f[kind] ?? sfx.ding)();
+    for (let i = 0; i < 9; i++) this.fx.parts.emit(p.x + (Math.random() - 0.5) * 1.4, p.y + 1 + Math.random(), p.z + (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.5, 1.6 + Math.random() * 1.6, (Math.random() - 0.5) * 1.5, { tile: 1, color: TINTAS[i % TINTAS.length], life: 1.1, size: 0.13 });
   }
 
   private spawnTornado(a: Actor, s: Slot, _o: THREE.Vector3, dir: THREE.Vector3): void {
@@ -2474,7 +2509,7 @@ export class World {
             this.knock(a, v.x, 0.3, v.z, p.power, p.owner);
             if (p.trap && a.shieldT <= 0) a.trapT = 1.8;
             if (p.slow) a.slowT = 2.5;
-            this.fx.foam(p.p.x, p.p.y, p.p.z, 16, p.trap ? '#bff4ff' : '#ffffff');
+            this.fx.foam(p.p.x, p.p.y, p.p.z, 16, p.col ?? (p.trap ? '#bff4ff' : '#ffffff'));
             if (p.confetti) this.fx.confetti(p.p.x, p.p.y, p.p.z, 16);
             if (this.isNear(p.p.x, p.p.y, p.p.z)) sfx.splat();
           }
@@ -2550,7 +2585,9 @@ export class World {
       return;
     }
     if (near) {
-      this.fx.foam(x, y, z, p.kind === 'confetti' ? 4 : 14, p.trap ? '#bff4ff' : p.slow ? '#ffffff' : '#fff4e6');
+      this.fx.foam(x, y, z, p.kind === 'confetti' ? 4 : p.kind === 'water' ? 6 : 14, p.col ?? (p.trap ? '#bff4ff' : p.slow ? '#ffffff' : '#fff4e6'));
+      if (p.kind === 'plasma') this.fx.sparkle(x, y, z, 10, p.col);
+      if (p.kind === 'paint' && p.col) this.fx.splat(x, y, z, p.v, p.col);
       if (p.confetti) this.fx.confetti(x, y, z, 12);
       sfx.splat();
     }
@@ -2631,13 +2668,14 @@ export class World {
       a.heldKey = key;
       if (a.held) {
         this.hand.remove(a.held);
+        if (a.held.userData.solid) disposeSolid(a.held);
         a.held = null;
       }
       if (s) {
         const b = buildModel(s.g, s.mods, true);
         const g = b.group;
         const big = s.g.kind === 'vehicle';
-        g.scale.multiplyScalar(big ? 0.07 : s.g.beh === 'balloon' || s.g.beh === 'umbrella' ? 0.4 : 0.42);
+        g.scale.multiplyScalar(s.g.modelo ? 0.27 : big ? 0.07 : s.g.beh === 'balloon' || s.g.beh === 'umbrella' ? 0.4 : 0.42);
         if (s.g.beh === 'jetpack' || s.g.beh === 'spring') g.scale.multiplyScalar(0.8);
         a.held = g;
         this.hand.add(g);
@@ -2656,12 +2694,14 @@ export class World {
     const bx = Math.sin(this.bob) * 0.012 * Math.min(1, sp / 5);
     const by = -Math.abs(Math.cos(this.bob)) * 0.014 * Math.min(1, sp / 5);
     this.hand.position.set(0.15 + bx, -0.2 + by - dg * 0.05 + (a.body.onGround ? 0 : 0.02), -0.42 - dg * 0.1 + ug * 0.06);
-    this.hand.rotation.set(-0.15 - dg * 0.9 + ug * 0.35, 0.12, 0.05 + dg * 0.2);
+    // espada, martelo...: golpe de lado a lado; o resto dá só um tranco
+    const golpe = s && (s.g.beh === 'slash' || s.g.beh === 'hammer') ? Math.sin(ug * Math.PI) : 0;
+    this.hand.rotation.set(-0.15 - dg * 0.9 + (golpe ? -golpe * 1.1 : ug * 0.35), 0.12 + golpe * 0.7, 0.05 + dg * 0.2 + golpe * 0.5);
     // pazinha vira para baixo ao cavar
     V1.copy(this.hand.position).add(V2.set(0.02, -0.04, 0.06));
     this.arm.set(V1, this.cam, 0.75, 0.3, 0.8);
     // escudo visível na tela
-    if (a.held) a.held.position.set(0, 0.02, 0);
+    if (a.held) a.held.position.set(s?.g.modelo ? -0.03 : 0, s?.g.modelo ? 0.05 : 0.02, s?.g.modelo ? -0.05 : 0);
     this.hookLine.visible = !!a.hook;
     if (a.hook) {
       const pa = this.hookLine.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -2683,7 +2723,9 @@ export class World {
       !s || s.g.beh === 'shovel' || s.g.beh === 'drill'
         ? t('cavafala.btn.create', 'CRIAR')
         : s.g.kind === 'weapon'
-          ? t('cavafala.btn.fire', 'JOGAR')
+          ? ['slash', 'hammer', 'glove'].includes(s.g.beh)
+            ? t('cavafala.btn.hit', 'BATER')
+            : t('cavafala.btn.fire', 'JOGAR')
           : s.g.kind === 'vehicle'
             ? this.me.mounted
               ? t('cavafala.btn.off', 'DESCER')

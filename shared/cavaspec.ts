@@ -39,7 +39,7 @@ export const BEHAVIORS = {
   floats: [] as string[],
   bounces: [] as string[],
   jumps: [] as string[],
-  shoots: ['bubbles', 'foam', 'confetti', 'water', 'snow'],
+  shoots: ['bubbles', 'foam', 'confetti', 'water', 'snow', 'paint', 'plasma'],
   pushes: [] as string[],
   digs: [] as string[],
   carries: [] as string[],
@@ -49,6 +49,17 @@ export const BEHAVIORS = {
   follows: [] as string[],
   ride: [] as string[],
   sound: ['honk', 'boing', 'roar', 'beep', 'music', 'splash', 'moo', 'meow', 'woof', 'whoosh', 'chirp', 'pop'],
+  /* --- ações do jogador perto do objeto (sempre no FIM: packSpec grava pelo índice) --- */
+  /** comida: dá para comer (cura e dá energia) */
+  eat: [] as string[],
+  /** dá para pegar na mão e usar */
+  hold: [] as string[],
+  /** abre (baú, porta, presente) */
+  open: [] as string[],
+  /** toca música quando mexe */
+  play: [] as string[],
+  /** bicho/pessoa: carinho */
+  pet: [] as string[],
 } as const;
 export type BehType = keyof typeof BEHAVIORS;
 export const BEH_TYPES = Object.keys(BEHAVIORS) as BehType[];
@@ -499,19 +510,11 @@ const fold = (s: string) =>
     .replace(/[̀-ͯ]/g, '');
 /** [raiz (regex sem acento), troca pt, troca en] — a ordem importa (frases longas antes) */
 const SOFTEN: [RegExp, string, string][] = [
-  [/\b(metralhadora|fuzil|rifle|ak ?47|escopeta|espingarda|shotgun|machine ?gun|bazuca|bazooka|lanca[ -]?missil|lanca[ -]?granada)s?\b/g, 'lançador de espuma gigante', 'giant foam blaster'],
-  [/\b(arma|armas|revolver|pistola|gun|guns|pistol|sniper|trabuco|berro)\b/g, 'lançador de espuma', 'foam blaster'],
-  [/\b(granada|grenade|bomba atomica|bomba nuclear|nuclear|atomica|dinamite|dynamite|explosivo|explosive|c4|tnt|bomb|bombs|bomba|bombas|missil|missile|missel)\b/g, 'bomba de confete', 'confetti popper'],
-  [/\b(faca|facao|punhal|adaga|canivete|knife|knives|dagger|machete|navalha|bisturi|serra eletrica|motosserra|chainsaw)s?\b/g, 'colher gigante de brinquedo', 'giant toy spoon'],
-  [/\b(espada|sword|katana|sabre|machado|axe|lanca|spear)s?\b/g, 'espada de espuma', 'foam sword'],
-  [/\b(sangue|blood|sangrento|bloody|tripa|tripas|gore)\b/g, 'suco de morango', 'strawberry juice'],
-  [/\b(veneno|poison|venenoso|toxico|toxic)\b/g, 'xarope de groselha', 'berry syrup'],
-  [/\b(tanque de guerra|war tank|tanque militar|carro de guerra|blindado)\b/g, 'tanque de bolhas', 'bubble tank'],
-  [/\b(caveira|skull|esqueleto assustador|zumbi sangrento)\b/g, 'abóbora sorridente', 'smiling pumpkin'],
-  [/\b(matar|mata|mate|kill|killer|assassino|assassina|morte|morrer|death|dead|murder|atirar em|shoot at)\b/g, 'fazer cócegas', 'tickle'],
-  [/\b(cigarro|cigar|cigarette|vape|cerveja|beer|vodka|whisky|cachaca|vinho|wine|droga|drogas|drug|drugs|maconha|weed)\b/g, 'pirulito', 'lollipop'],
-  [/\b(fogo|fire|chamas|flames|lanca[ -]?chamas|flamethrower|incendio)\b/g, 'faíscas de confete', 'confetti sparks'],
-  [/\b(prisao|cadeia|jail|prison|algema|algemas|handcuffs)\b/g, 'casinha de brinquedo', 'toy house'],
+  // arma, espada, bomba... SÃO entregues (de brinquedo/ficção: tinta, água, espuma, plasma). Só o sangue vira suco.
+  [/\b(sangue|blood|sangrento|sangrenta|bloody|tripas?|gore)\b/g, 'suco de morango', 'strawberry juice'],
+  [/\b(veneno|poison|venenos[oa]|toxic[oa]?)\b/g, 'poção verde', 'green potion'],
+  [/\bque (mata|matam|matar|assassina|kills?)\b/g, 'que espanta', 'that scares'],
+  [/\b(matar|mata|mate|kill|killer|murder)\b/g, 'espantar', 'scare'],
 ];
 /** marcas e personagens → visual genérico parecido, nome genérico */
 const BRANDS: [RegExp, string, string][] = [
@@ -542,8 +545,10 @@ const BRANDS: [RegExp, string, string][] = [
   [/\b(titanic)\b/g, 'navio grandão', 'big ship'],
   [/\b(thomas)\b/g, 'trenzinho', 'little train'],
 ];
-/** palavras de ódio/adultas que não têm versão boba (vão para 'block') */
-const HARD_BLOCK = /\b(nazi|nazista|hitler|suastica|swastika|kkk|terroris|estupr|rape|porn|sex|nude|nud|pelad|bunda|peito|seio|boob|penis|vagina|suicid|se matar|kill (my|your)self)\w*/;
+/** palavras de ódio/adultas: recusa com graça (vão para 'block') */
+const HARD_BLOCK = /\b(nazi\w*|hitler|suastica|swastika|ku ?klux|racis\w+|terroris\w+|estupr\w*|rape|porno?\w*|sexo|sexy|sexual\w*|sex|nudes?|nudez|pelad[oa]s?|bunda\w*|peitos|boobs?|penis|vagina|suicid\w*|se matar|enforcad[oa]|kill (my|your)self)\b/;
+/** álcool, cigarro e drogas: não entram no mundo das crianças */
+const DROGAS = /\b(cigarros?|cigars?|cigarettes?|vapes?|narguile|cervejas?|beer|vodka|whisky|cachaca|vinhos?|wine|drogas?|drugs?|maconha|weed|cocaina|crack|baseado|bebida alcoolica|pinga|charutos?|cachimbo de fumar)\b/;
 
 export function kidSafeRequest(input: string, lang = 'pt'): SafeReq {
   const raw = String(input ?? '')
@@ -554,8 +559,8 @@ export function kidSafeRequest(input: string, lang = 'pt'): SafeReq {
   const hits: string[] = [];
   const sc = scanText(raw);
   let low = fold(raw);
-  if (sc.level === 'bad' || sc.level === 'pii' || HARD_BLOCK.test(low)) {
-    return { text: lang === 'pt' ? 'um patinho de borracha gigante' : 'a giant rubber duck', level: 'block', hits: sc.hits.length ? sc.hits : [HARD_BLOCK.exec(low)?.[0] ?? '?'] };
+  if (sc.level === 'bad' || sc.level === 'pii' || HARD_BLOCK.test(low) || DROGAS.test(low)) {
+    return { text: lang === 'pt' ? 'um patinho de borracha gigante' : 'a giant rubber duck', level: 'block', hits: sc.hits.length ? sc.hits : [(HARD_BLOCK.exec(low) ?? DROGAS.exec(low))?.[0] ?? '?'] };
   }
   const en = lang === 'en';
   for (const [re, pt, e] of [...SOFTEN, ...BRANDS]) {

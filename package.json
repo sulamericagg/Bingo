@@ -19,7 +19,7 @@
     "test:server": "node scripts/test-server.mjs",
     "test:format": "node scripts/test-format.mjs",
     "test:ai": "node scripts/test-ai-pet.mjs",
-    "test:cava": "node scripts/test-cava-make.mjs",
+    "test:cava": "node scripts/test-cava-fala.mjs && node scripts/test-cava-voz.mjs && node scripts/test-cava-make.mjs",
     "qa": "node scripts/qa/run.mjs",
     "i18n:extract": "node scripts/i18n/extract.mjs",
     "i18n:check": "node scripts/i18n/extract.mjs --check",

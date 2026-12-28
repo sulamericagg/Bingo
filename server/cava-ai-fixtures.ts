@@ -4,8 +4,8 @@
  */
 const F: [RegExp, Record<string, unknown>][] = [
   [
-    /ornitorrinco|platypus/,
-    { safe: true, name: 'Ornitorrinco', desc: 'Nada e tem bico de pato!', base: 'lontra', theme: '', with: [], colors: ['brown', 'orange', 'tan'], size: 'normal', behaviors: [{ type: 'floats', power: 0.6 }, { type: 'walks', power: 0.4 }], extra: [{ shape: 'box', size: [0.7, 0.15, 0.6], pos: [0, 0.5, 1.2], rot: [0, 0, 0], color: 'orange', mat: 'rubber' }], learn: 'ornitorrinco' },
+    /zumbrulho|platypus/,
+    { safe: true, name: 'Ornitorrinco', desc: 'Nada e tem bico de pato!', base: 'lontra', theme: '', with: [], colors: ['brown', 'orange', 'tan'], size: 'normal', behaviors: [{ type: 'floats', power: 0.6 }, { type: 'walks', power: 0.4 }], extra: [{ shape: 'box', size: [0.7, 0.15, 0.6], pos: [0, 0.5, 1.2], rot: [0, 0, 0], color: 'orange', mat: 'rubber' }], learn: 'zumbrulho' },
   ],
   [
     /axolote|axolotl/,

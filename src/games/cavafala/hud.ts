@@ -85,6 +85,7 @@ export class Hud {
       <div class="cf-listen"><div class="cf-wave">${'<i></i>'.repeat(9)}</div><span></span></div>
       <div class="cf-heard"></div>
       <div class="cf-subt"><span></span><div class="cf-subt-sug"></div></div>
+      <div class="cf-quis" data-touch-ignore></div>
       <div class="cf-hot"></div>
       <button class="cf-b cf-mic" data-k="mic">${SVG.mic}<small>${esc(t('cavafala.btn.talk', 'FALAR'))}</small></button>
       <button class="cf-b cf-dig" data-k="dig">${SVG.dig}<small>${esc(t('cavafala.btn.dig', 'CAVAR'))}</small></button>
@@ -179,6 +180,34 @@ export class Hud {
     }
     if (kind === 'ok') this.subT = window.setTimeout(() => el.classList.remove('on'), 2600);
     if (kind === 'no') this.subT = window.setTimeout(() => el.classList.remove('on'), 5000);
+  }
+  private quisT = 0;
+  /** faixa "você quis dizer…?": figuras grandes para tocar (não pausa); ✨ = inventar com o que ouviu */
+  quisDizer(ouvido: string, ops: { nome: string; thumb: () => string; go: () => void }[], inventar: (() => void) | null, titulo = false): void {
+    const el = this.el.querySelector<HTMLDivElement>('.cf-quis')!;
+    clearTimeout(this.quisT);
+    el.innerHTML = `<div class="cf-qt"><b>${esc(titulo ? ouvido : ops.length ? (ouvido ? t('cavafala.voice.meant', 'Você quis dizer?') : t('cavafala.voice.pick', 'Toque no que você quer criar:')) : t('cavafala.voice.nothing2', 'Não ouvi direito...'))}</b>${ouvido && !titulo ? `<q>${esc(ouvido.slice(0, 40))}</q>` : ''}</div>
+      <div class="cf-qo">${ops.map((o, i) => `<button class="cf-qb" data-i="${i}"><img alt=""/><b>${esc(o.nome)}</b></button>`).join('')}${inventar ? `<button class="cf-qb inv" data-i="inv"><span>✨</span><b>${esc(t('cavafala.voice.invent', 'Inventar!'))}</b></button>` : ''}<button class="cf-qx" aria-label="${esc(t('cavafala.close', 'Fechar'))}">×</button></div>`;
+    el.classList.add('on');
+    const run = (f: () => void) => {
+      this.closeQuis();
+      f();
+    };
+    el.querySelectorAll<HTMLButtonElement>('.cf-qb').forEach((b) => b.addEventListener('click', () => run(b.dataset.i === 'inv' ? inventar! : ops[+b.dataset.i!].go)));
+    el.querySelector('.cf-qx')!.addEventListener('click', () => this.closeQuis());
+    // uma figura por quadro: não engasga o jogo
+    const imgs = [...el.querySelectorAll('img')];
+    const next = (i: number) => {
+      if (i >= imgs.length || !imgs[i].isConnected) return;
+      imgs[i].src = ops[i].thumb();
+      requestAnimationFrame(() => next(i + 1));
+    };
+    requestAnimationFrame(() => next(0));
+    this.quisT = window.setTimeout(() => this.closeQuis(), 12000);
+  }
+  closeQuis(): void {
+    clearTimeout(this.quisT);
+    this.el.querySelector('.cf-quis')!.classList.remove('on');
   }
   private bag: HTMLButtonElement;
   private waveBars: HTMLElement[] = [];

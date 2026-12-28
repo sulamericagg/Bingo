@@ -16,6 +16,7 @@ import type { Fx } from './fx';
 import { OBox, type PhysWorld } from './phys';
 import type { Terrain } from './terrain';
 import { voxelize, type Cell, type Voxels } from './voxel';
+import { disposeMalha, meshGroup } from './malha';
 import type { Actor, WorldNet } from './world';
 
 /** o que a criação precisa do motor (World implementa) */
@@ -71,6 +72,7 @@ function blockGeo(v: number): THREE.BoxGeometry {
   return g;
 }
 export function disposeCreationCache(): void {
+  disposeMalha();
   geoCache.forEach((g) => g.dispose());
   geoCache.clear();
   if (MATS) for (const m of Object.values(MATS)) m.dispose();
@@ -137,6 +139,21 @@ export function buildBlocks(vx: Voxels): { tilt: THREE.Group; meshes: BlockMesh[
   return { tilt, meshes, joints };
 }
 
+/** o mesmo objeto já pronto, em malha enxuta (miniatura, mão, parado no mundo) */
+export function buildSolid(vx: Voxels): THREE.Group {
+  const tilt = new THREE.Group();
+  for (const g of vx.groups) {
+    const h = new THREE.Object3D();
+    h.position.set(g.pivot[0], g.pivot[1], g.pivot[2]);
+    h.add(...meshGroup(g, vx.v));
+    tilt.add(h);
+  }
+  return tilt;
+}
+export function disposeSolid(o: THREE.Object3D): void {
+  o.traverse((c) => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).geometry.dispose());
+}
+
 export interface CreationOpts {
   uid: string;
   spec: ObjSpec;
@@ -162,6 +179,8 @@ export class Creation {
   tilt!: THREE.Group;
   meshes: BlockMesh[] = [];
   joints: JointObj[] = [];
+  /** malha enxuta depois de montado */
+  private solid: THREE.Mesh[] = [];
   body: CBody | null = null;
   cols: { box: OBox; lx: number; ly: number; lz: number; yaw: number }[] = [];
   fixed: boolean;
@@ -178,6 +197,14 @@ export class Creation {
   grow = 1;
   light: THREE.PointLight | null = null;
   rider: Actor | null = null;
+  /** pulinho de alegria/aperto quando alguém usa (0..1) */
+  private squash = 0;
+  /** mordidas dadas (comida some na terceira) */
+  mordidas = 0;
+  /** vai para a mão assim que montar */
+  paraMao = false;
+  aberto = false;
+  usoCd = 0;
   /** material gasto (blocos) */
   cost = 0;
   /** tempos dos comportamentos */
@@ -245,7 +272,10 @@ export class Creation {
     this.joints = b.joints;
     this.root.add(this.tilt);
     this.root.updateMatrixWorld(true);
-    if (!animate) return;
+    if (!animate) {
+      this.solidify();
+      return;
+    }
     // de onde os blocos vêm: costas do dono (ou o próprio centro: "pop")
     const src = from ? this.root.worldToLocal(from.clone()) : new THREE.Vector3(0, (this.vx.max[1] - this.vx.min[1]) * 0.5, 0);
     let lo = Infinity,
@@ -270,10 +300,27 @@ export class Creation {
     this.applyAssembly(0);
   }
 
+  /** montou: troca os cubinhos soltos por uma malha só com as faces visíveis */
+  private solidify(): void {
+    const holders = [...new Set(this.meshes.map((m) => m.im.parent!))];
+    this.vx.groups.forEach((g, i) => {
+      const ms = meshGroup(g, this.vx.v);
+      this.solid.push(...ms);
+      holders[i]?.add(...ms);
+    });
+    for (const m of this.meshes) {
+      m.im.parent?.remove(m.im);
+      m.im.dispose();
+    }
+    this.meshes = [];
+  }
+
   private applyAssembly(t: number): void {
     for (const m of this.meshes) {
       const { im, cells, from, delay } = m;
       for (let i = 0; i < cells.length; i++) {
+        // já encaixou (ou ainda nem saiu): não mexe de novo
+        if (t > 0.03 && t < 90 && (t - delay[i] > 0.48 || t < delay[i])) continue;
         const k = Math.max(0, Math.min(1, (t - delay[i]) / 0.38));
         const c = cells[i];
         if (k <= 0) {
@@ -388,7 +435,7 @@ export class Creation {
       this.applyAssembly(this.assembling);
       if (this.assembling >= this.asmDur) {
         this.assembling = 0;
-        this.applyAssembly(99);
+        this.solidify();
         const p = this.root.position;
         h.fx.sparkle(p.x, p.y + (this.vx.max[1] - this.vx.min[1]) * 0.6, p.z, 22);
         if (h.isNear(p.x, p.y, p.z)) sfx.fix();
@@ -401,6 +448,13 @@ export class Creation {
       return;
     }
     if (this.age > this.life) this.poof();
+    this.usoCd = Math.max(0, this.usoCd - dt);
+    if (this.squash > 0) {
+      this.squash = Math.max(0, this.squash - dt * 2.4);
+      const q = Math.sin(this.squash * 9) * this.squash * 0.22;
+      const m = this.grow * (1 - this.mordidas * 0.2);
+      this.root.scale.set(m * (1 + q), m * (1 - q), m * (1 + q));
+    }
     const t = h.time;
     // juntas
     const b = this.body;
@@ -651,6 +705,11 @@ export class Creation {
     }
   }
 
+  /** alguém usou: aperta e solta feito gelatina */
+  aperta(): void {
+    this.squash = 1;
+    this.usoCd = 0.45;
+  }
   /** some com um "puf" */
   poof(): void {
     if (this.vanish > 0 || this.dead) return;
@@ -673,12 +732,14 @@ export class Creation {
     return this.body ? this.body.p : this.root.position;
   }
   get rideable(): boolean {
-    return this.beh.has('ride') && !this.fixed;
+    return this.beh.has('ride');
   }
 
   private clearMeshes(): void {
     this.root.remove(this.tilt);
     for (const m of this.meshes) m.im.dispose();
+    for (const m of this.solid) m.geometry.dispose();
+    this.solid = [];
     this.meshes = [];
     this.joints = [];
   }

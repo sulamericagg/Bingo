@@ -848,7 +848,7 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
           slots: w.me.slots.map((s) => s.g.id),
           created: w.created,
           last: w.lastCreated,
-          parsed: w.lastParsed ? { g: w.lastParsed.g?.id ?? null, mods: w.lastParsed.mods, heard: w.lastParsed.heard } : null,
+          heard: w.lastDecision ? { k: w.lastDecision.k, ouvido: w.lastDecision.ouvido, texto: w.lastDecision.k === 'vai' ? w.lastDecision.texto : '', opcoes: w.lastDecision.k === 'choose' ? w.lastDecision.opcoes.map((o) => o.texto) : [] } : null,
           structs: w.structs.map((s) => s.g.id),
           buildings: w.town?.list.map((b) => ({ i: b.i, kind: b.kind, name: b.name, x: b.x, y: b.y, z: b.z, unc: +b.uncovered.toFixed(2), restored: b.restored, puzzle: b.puzzle, done: b.puzzleDone })),
           actors: w.actors.map((a) => ({ name: a.name, alive: a.alive, pct: Math.round(a.pct), x: +a.body.p.x.toFixed(1), y: +a.body.p.y.toFixed(1), z: +a.body.p.z.toFixed(1) })),

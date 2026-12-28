@@ -14,10 +14,13 @@
  */
 import { BEHAVIORS, COLOR_NAMES, snapColor, validateSpec, type BehType, type ColorName, type ObjBehavior, type ObjMat, type ObjPart, type ObjSpec, type V3 } from '../cavaspec';
 import { BUILDERS } from './builders';
-import { CONCEPTS, type Concept, type Fn } from './concepts';
+import { acentua } from './acentos';
+import { BUILDERS2 } from './builders2';
+import { CONCEPTS } from './concepts3';
+import type { Concept, Fn } from './concepts';
 import { bboxOf, ball, box, cone, cyl, eyes, hashStr, joint, mat as setMat, ring, rng, rotor, toObjParts, wheel, wing, xform, type GPart } from './kit';
 
-export { CONCEPTS } from './concepts';
+export { CONCEPTS } from './concepts3';
 export type { Concept, Fn } from './concepts';
 
 /* ================================ vocabulário ================================ */
@@ -109,9 +112,12 @@ const AMMO: Record<string, string> = {
   bolha: 'bubbles', bolhas: 'bubbles', bolinha: 'bubbles', bubble: 'bubbles', bubbles: 'bubbles', burbujas: 'bubbles', sabao: 'bubbles',
   espuma: 'foam', foam: 'foam', espumas: 'foam', creme: 'foam', chantilly: 'foam', marshmallow: 'foam', algodao: 'foam',
   confete: 'confetti', confetes: 'confetti', confetti: 'confetti', serpentina: 'confetti', faiscas: 'confetti', faisca: 'confetti', sparks: 'confetti', estrelinhas: 'confetti', glitter: 'confetti', purpurina: 'confetti', fogos: 'confetti', fogo: 'confetti', fire: 'confetti', chamas: 'confetti', doces: 'confetti', balas: 'confetti', flores: 'confetti', petalas: 'confetti',
-  agua: 'water', water: 'water', jato: 'water', chuva: 'water', rain: 'water', suco: 'water', leite: 'water', tinta: 'water', paint: 'water',
+  agua: 'water', water: 'water', jato: 'water', chuva: 'water', rain: 'water', suco: 'water', leite: 'water', tinta: 'paint', tintas: 'paint', paint: 'paint', pintura: 'paint', cores: 'paint',
+  plasma: 'plasma', laser: 'plasma', lasers: 'plasma', raio: 'plasma', raios: 'plasma', energia: 'plasma', eletricidade: 'plasma', choque: 'plasma',
   neve: 'snow', snow: 'snow', gelo: 'snow', ice: 'snow', granizo: 'snow', nieve: 'snow', snowballs: 'snow',
 };
+
+const AMMO_COR: Record<string, ColorName> = { bubbles: 'lavender', foam: 'lime', confetti: 'pink', water: 'blue', snow: 'sky', paint: 'orange', plasma: 'purple' };
 
 /* ================================ catálogo indexado ================================ */
 interface Entry {
@@ -127,7 +133,10 @@ function index() {
     for (const w of c.words) {
       const f = fold(w);
       if (!f) continue;
-      const toks = f.split(' ');
+      let toks = f.split(' ');
+      // a frase chega sem as palavras de enchimento: "estátua da liberdade" → "estatua liberdade"
+      const lean = toks.filter((t) => !FILLER.has(t));
+      if (lean.length >= 2) toks = lean;
       if (toks.length === 1) {
         if (!one.has(f)) one.set(f, c);
       } else multi.push({ c, toks });
@@ -422,7 +431,16 @@ const newNoun = (id: string, k = 1): NounPlan => ({ id, scale: [k, k, k], with: 
 export function parsePlan(text: string, opts: GenOpts = {}): { plan: Plan | null; unknown: string[]; known: number } {
   const ix = index();
   const raw = fold(text).replace(/\barco iris\b/g, 'arco-iris');
-  const toks = raw.split(' ').filter((t) => t && !FILLER.has(t));
+  const all = raw.split(' ').filter(Boolean);
+  // "faça um carro" × "uma faca": enchimento que também é coisa só fica quando não há outra coisa na frase
+  const temCoisa = all.some((t) => !FILLER.has(t) && !(t in CONN) && ix.one.has(t));
+  const toks = all.filter((t) => !FILLER.has(t) || (!temCoisa && ix.one.has(t)));
+  /** "laranja", "pedra", "bebê"... sozinhas são a COISA; antes de outra coisa são cor/material/jeito */
+  const soloNoun = (i: number, w: string): boolean => {
+    if (!(ix.one.has(w) || w === 'arco-iris') || (w in VERBS && toks[i + 1] in AMMO)) return false;
+    for (let j = i + 1; j < toks.length && !(toks[j] in CONN); j++) if (ix.one.has(toks[j]) || (!isVocab(toks[j]) && lookupWord(toks[j]))) return false;
+    return true;
+  };
   const unknown: string[] = [];
   let known = 0;
   let main: NounPlan | null = null;
@@ -499,6 +517,8 @@ export function parsePlan(text: string, opts: GenOpts = {}): { plan: Plan | null
       else if (conn === 'and') mode = mode === 'with' ? 'with' : mode === 'that' ? 'that' : 'main';
       continue;
     }
+    const solo = !hit && !main && soloNoun(i, w0);
+    if (solo) hit = w0 === 'arco-iris' ? [conceptById('arco_iris')!, 1, 1] : [...lookupWord(w0)!, 1];
     if (!hit) {
       // adjetivos / verbos / acessórios
       if (w0 in PATTERN) {
@@ -552,6 +572,14 @@ export function parsePlan(text: string, opts: GenOpts = {}): { plan: Plan | null
         known++;
         continue;
       }
+      if (w in AMMO && mode === 'of' && cur && conceptById(cur.id)?.beh.some((x) => x.type === 'shoots')) {
+        addBeh({ type: 'shoots', power: 0.6, kind: AMMO[w] });
+        const cor = AMMO_COR[AMMO[w]];
+        if (cor && !cur.color) cur.color = cor;
+        mode = 'main';
+        known++;
+        continue;
+      }
       if (w in MATS && !(mode === 'that' && lv()?.type === 'shoots' && w in AMMO)) {
         const m = MATS[w];
         if (cur && mode !== 'with') {
@@ -576,7 +604,9 @@ export function parsePlan(text: string, opts: GenOpts = {}): { plan: Plan | null
         if (t === 'shoots' && (w === 'faz' || w === 'fazer' || w === 'bota') && !(toks[i + 1] in AMMO)) continue;
         const b: ObjBehavior = { type: t, power: 0.5 };
         const kinds = BEHAVIORS[t] as readonly string[];
-        if (kinds.length && t !== 'flies') b.kind = k ?? (t === 'shoots' && toks[i + 1] in AMMO ? AMMO[toks[i + 1]] : kinds[0]);
+        // "arma que atira": quem já tem munição própria (tinta, plasma...) fica com ela
+        const propria = t === 'shoots' && !k && !(toks[i + 1] in AMMO) ? conceptById((cur ?? main)?.id ?? '')?.beh.find((x) => x.type === 'shoots')?.kind : undefined;
+        if (kinds.length && t !== 'flies') b.kind = k ?? propria ?? (t === 'shoots' && toks[i + 1] in AMMO ? AMMO[toks[i + 1]] : kinds[0]);
         addBeh(b);
         if (mode !== 'that') mode = 'that';
         known++;
@@ -650,7 +680,7 @@ function buildConcept(id: string, r: () => number, variant: number, extra?: Reco
   const o: typeof c.o = { ...c.o, ...(extra ?? {}) };
   // variações (Refazer): proporções e opções mudam um pouco
   if (variant > 0) for (const k of Object.keys(o)) if (typeof o[k] === 'number' && !['seg', 'legs', 'scoops', 'tiers'].includes(k)) o[k] = (o[k] as number) * (0.85 + r() * 0.3);
-  const f = BUILDERS[c.build] ?? BUILDERS.blob;
+  const f = BUILDERS2[c.build] ?? BUILDERS[c.build] ?? BUILDERS.blob;
   return { parts: f(o, r), c };
 }
 
@@ -819,14 +849,14 @@ function resolveCols(parts: GPart[], colors: [ColorName, ColorName, ColorName]):
 }
 
 const DESC: Record<string, Partial<Record<BehType | 'still', string>>> = {
-  pt: { flies: 'voa', floats: 'flutua na água', rolls: 'anda sobre rodas', walks: 'anda por aí', jumps: 'pula', bounces: 'quica', shoots: 'solta {a}', pushes: 'sopra vento', digs: 'cava buracos', carries: 'carrega coisas', sticks: 'gruda e puxa', grows: 'cresce', glows: 'brilha', follows: 'segue você', ride: 'dá pra montar', still: 'feito de blocos, do seu jeito' },
-  en: { flies: 'flies', floats: 'floats on water', rolls: 'rolls on wheels', walks: 'walks around', jumps: 'jumps', bounces: 'bounces', shoots: 'shoots {a}', pushes: 'blows wind', digs: 'digs holes', carries: 'carries stuff', sticks: 'sticks and pulls', grows: 'grows', glows: 'glows', follows: 'follows you', ride: 'you can ride it', still: 'made of blocks, your way' },
-  es: { flies: 'vuela', floats: 'flota en el agua', rolls: 'rueda', walks: 'camina', jumps: 'salta', bounces: 'rebota', shoots: 'lanza {a}', pushes: 'sopla viento', digs: 'cava hoyos', carries: 'lleva cosas', sticks: 'se pega', grows: 'crece', glows: 'brilla', follows: 'te sigue', ride: 'puedes montarlo', still: 'hecho de bloques, a tu manera' },
+  pt: { flies: 'voa', floats: 'flutua na água', rolls: 'anda sobre rodas', walks: 'anda por aí', jumps: 'pula', bounces: 'quica', shoots: 'solta {a}', pushes: 'sopra vento', digs: 'cava buracos', carries: 'carrega coisas', sticks: 'gruda e puxa', grows: 'cresce', glows: 'brilha', follows: 'segue você', ride: 'dá pra montar', hold: 'é de segurar', eat: 'dá pra comer', open: 'dá pra abrir', play: 'dá pra tocar', pet: 'adora carinho', still: 'feito de blocos, do seu jeito' },
+  en: { flies: 'flies', floats: 'floats on water', rolls: 'rolls on wheels', walks: 'walks around', jumps: 'jumps', bounces: 'bounces', shoots: 'shoots {a}', pushes: 'blows wind', digs: 'digs holes', carries: 'carries stuff', sticks: 'sticks and pulls', grows: 'grows', glows: 'glows', follows: 'follows you', ride: 'you can ride it', hold: 'you can hold it', eat: 'you can eat it', open: 'you can open it', play: 'you can play it', pet: 'loves cuddles', still: 'made of blocks, your way' },
+  es: { flies: 'vuela', floats: 'flota en el agua', rolls: 'rueda', walks: 'camina', jumps: 'salta', bounces: 'rebota', shoots: 'lanza {a}', pushes: 'sopla viento', digs: 'cava hoyos', carries: 'lleva cosas', sticks: 'se pega', grows: 'crece', glows: 'brilla', follows: 'te sigue', ride: 'puedes montarlo', hold: 'se puede agarrar', eat: 'se come', open: 'se abre', play: 'se toca', pet: 'le gustan los mimos', still: 'hecho de bloques, a tu manera' },
 };
 const AMMO_NAME: Record<string, Record<string, string>> = {
-  pt: { bubbles: 'bolhas', foam: 'espuma', confetti: 'confete', water: 'água', snow: 'neve' },
-  en: { bubbles: 'bubbles', foam: 'foam', confetti: 'confetti', water: 'water', snow: 'snow' },
-  es: { bubbles: 'burbujas', foam: 'espuma', confetti: 'confeti', water: 'agua', snow: 'nieve' },
+  pt: { bubbles: 'bolhas', foam: 'espuma', confetti: 'confete', water: 'água', snow: 'neve', paint: 'tinta', plasma: 'plasma' },
+  en: { bubbles: 'bubbles', foam: 'foam', confetti: 'confetti', water: 'water', snow: 'snow', paint: 'paint', plasma: 'plasma' },
+  es: { bubbles: 'burbujas', foam: 'espuma', confetti: 'confeti', water: 'agua', snow: 'nieve', paint: 'pintura', plasma: 'plasma' },
 };
 export function describe(beh: ObjBehavior[], lang: string): string {
   const L = DESC[lang] ? lang : lang === 'pt' ? 'pt' : 'en';
@@ -864,6 +894,11 @@ export function nameFrom(text: string): string {
   if (out.join(' ').length > 40) s = s.replace(/\s+\S*$/, '');
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 }
+
+/** função de coisas que a categoria não diz sozinha */
+const USO: Record<string, BehType> = {};
+for (const id of 'violao guitarra tambor piano bateria flauta trompete saxofone violino harpa sanfona pandeiro maraca xilofone gaita sino microfone radio caixa_de_som teclado apito triangulo baixo cavaquinho berimbau clarinete tuba chocalho caixinha_de_musica jukebox vitrola buzina corneta'.split(' ')) USO[id] = 'play';
+for (const id of 'bau presente porta geladeira armario caixa mochila mala tesouro cofre caixa_de_pizza caixa_surpresa ovo_surpresa saco_de_presentes bolsa carteira caixa_de_correio lancheira pinhata'.split(' ')) USO[id] = 'open';
 
 /** plano → objeto (determinístico pela semente) */
 export function fromPlan(plan: Plan, seed: number, variant = 0, lang = 'pt'): { spec: ObjSpec; fn?: Fn } | null {
@@ -927,12 +962,15 @@ export function fromPlan(plan: Plan, seed: number, variant = 0, lang = 'pt'): { 
   const sh = beh.find((b) => b.type === 'shoots');
   if (sh && !m.c.beh.some((b) => b.type === 'shoots') && !parts.some((p) => p.tag === 'prop' && p.shape === 'cylinder')) {
     const bb = bboxOf(parts);
-    const col = sh.kind === 'bubbles' ? 'sky' : sh.kind === 'water' ? 'blue' : sh.kind === 'snow' ? 'white' : sh.kind === 'confetti' ? 'pink' : 'lime';
+    const col = sh.kind === 'bubbles' ? 'sky' : sh.kind === 'water' ? 'blue' : sh.kind === 'snow' ? 'white' : sh.kind === 'confetti' ? 'pink' : sh.kind === 'paint' ? 'orange' : sh.kind === 'plasma' ? 'magenta' : 'lime';
     const cx = (bb.min[0] + bb.max[0]) / 2;
     const k = Math.max(0.6, Math.min(1.4, (bb.max[1] - bb.min[1]) / 3));
     parts.push(cyl(0.45 * k, 1.0 * k, cx + (bb.max[0] - bb.min[0]) * 0.32, bb.max[1] - 0.25 * k, bb.max[2] - 0.4 * k, col, 'prop', [70, 0, 0], 'metal'));
     parts.push(setMat(ball(0.55 * k, 0.55 * k, 0.55 * k, cx + (bb.max[0] - bb.min[0]) * 0.32, bb.max[1] - 0.45 * k, bb.max[2] - 0.75 * k, col, 'deco'), sh.kind === 'bubbles' ? 'glass' : 'plastic'));
   }
+  // toda coisa tem uma FUNÇÃO: comida se come, bicho/gente gosta de carinho, instrumento toca, caixa abre
+  const uso = USO[m.c.id] ?? (m.c.cat === 'food' ? 'eat' : ['animal', 'bird', 'sea', 'bug', 'fantasy', 'robot'].includes(m.c.cat) ? 'pet' : undefined);
+  if (uso && beh.length < 6 && !beh.some((b) => b.type === uso || b.type === 'hold')) beh.push({ type: uso, power: 0.5 });
   if (plan.speed) for (const b of beh) if (['rolls', 'walks', 'flies', 'floats', 'follows'].includes(b.type)) b.power = Math.max(0.1, Math.min(1, b.power + plan.speed));
   parts = prune(parts, 24 - (plan.extra?.length ?? 0));
   const objParts: ObjPart[] = toObjParts(parts, m.colors);
@@ -962,7 +1000,7 @@ export function generate(text: string, opts: GenOpts = {}): GenResult {
   const variant = opts.variant ?? 0;
   const { plan, unknown, known } = parsePlan(text, opts);
   const seed = hashStr(fold(text));
-  const name = nameFrom(text);
+  const name = acentua(nameFrom(text));
   if (plan) {
     plan.name = name;
     const out = fromPlan(plan, seed, variant, lang)!;
@@ -989,6 +1027,11 @@ export function generate(text: string, opts: GenOpts = {}): GenResult {
   return { spec: out.spec, plan: p2, confidence: 0.15, unknown, fn: out.fn };
 }
 
+export { acentua };
+/** nome bonito de um conceito (cartões de figuras) */
+export function conceptName(c: Concept): string {
+  return nameFrom(acentua(c.words[0]));
+}
 export function conceptIds(): string[] {
   return CONCEPTS.map((c) => c.id);
 }

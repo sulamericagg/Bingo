@@ -8,6 +8,7 @@ import { Particles, PT } from '../../3d/common/particles';
 import type { Terrain } from './terrain';
 
 const MAXD = 90;
+const MAXT = 70;
 const M4 = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
 const E = new THREE.Euler();
@@ -15,10 +16,15 @@ const V = new THREE.Vector3();
 const SC = new THREE.Vector3();
 const CC = new THREE.Color();
 const C2 = new THREE.Color();
+const CC2 = new THREE.Vector3();
+const CC3 = new THREE.Vector3();
 
 export class Fx {
   readonly debris: THREE.InstancedMesh;
   readonly parts: Particles;
+  /** manchas de tinta no chão e nas paredes (as mais velhas somem) */
+  readonly tinta: THREE.InstancedMesh;
+  private tN = 0;
   private d = new Float32Array(MAXD * 10); // x y z vx vy vz life rot rs size
   private n = 0;
   private head = 0;
@@ -35,6 +41,18 @@ export class Fx {
     this.debris.frustumCulled = false;
     for (let i = 0; i < MAXD; i++) this.debris.setColorAt(i, CC.set('#ffffff'));
     scene.add(this.debris);
+    const bl = new THREE.CircleGeometry(0.5, 12);
+    const bp = bl.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 1; i < bp.count; i++) {
+      const k = i % 3 === 0 ? 1.45 : i % 2 ? 0.8 : 1.05;
+      bp.setXYZ(i, bp.getX(i) * k, bp.getY(i) * k, 0);
+    }
+    this.tinta = new THREE.InstancedMesh(bl, new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MAXT);
+    this.tinta.frustumCulled = false;
+    M4.makeScale(0, 0, 0);
+    for (let i = 0; i < MAXT; i++) (this.tinta.setMatrixAt(i, M4), this.tinta.setColorAt(i, CC.set('#ffffff')));
+    this.tinta.visible = false;
+    scene.add(this.tinta);
     this.parts = new Particles(700);
     this.parts.floorY = -1e9;
     scene.add(this.parts.obj);
@@ -65,6 +83,25 @@ export class Fx {
       this.debris.setColorAt(i, CC);
     }
     if (this.debris.instanceColor) this.debris.instanceColor.needsUpdate = true;
+  }
+  /** mancha de tinta onde a bola bateu (v = de onde veio) */
+  splat(x: number, y: number, z: number, v: THREE.Vector3, col: string): void {
+    const T = this.T();
+    // volta um pouco até sair da parede e gruda na superfície
+    V.copy(v).normalize();
+    let k = 0;
+    while (k < 12 && T.sample(x, y, z) > -0.02) (x -= V.x * 0.12), (y -= V.y * 0.12), (z -= V.z * 0.12), k++;
+    if (k === 0) return; // bateu em objeto que anda: só respinga
+    T.normal(x, y, z, V);
+    const i = this.tN++ % MAXT;
+    Q.setFromUnitVectors(CC2.set(0, 0, 1), V.normalize());
+    const s = 0.8 + Math.random() * 0.7;
+    M4.compose(SC.set(x, y, z), Q, CC3.set(s, s, 1));
+    this.tinta.setMatrixAt(i, M4);
+    this.tinta.setColorAt(i, CC.set(col));
+    this.tinta.instanceMatrix.needsUpdate = true;
+    if (this.tinta.instanceColor) this.tinta.instanceColor.needsUpdate = true;
+    this.tinta.visible = true;
   }
   dust(x: number, y: number, z: number, col: string, n = 8): void {
     this.parts.budget = this.budget;
@@ -147,6 +184,9 @@ export class Fx {
     this.debris.geometry.dispose();
     (this.debris.material as THREE.Material).dispose();
     this.debris.dispose();
+    this.tinta.geometry.dispose();
+    (this.tinta.material as THREE.Material).dispose();
+    this.tinta.dispose();
     this.parts.obj.parent?.remove(this.parts.obj);
     this.parts.dispose();
   }

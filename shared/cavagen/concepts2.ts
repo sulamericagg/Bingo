@@ -106,7 +106,7 @@ menina | garota, girl, guria, moca, filha, irma, amiguinha, crianca menina | fan
 bebe | nenem, neném, nene, baby, recem nascido, criancinha | fantasy | k | O 1.3 1.1 1.1 0 .6 0 a;S 1.2 0 1.6 .1 pe;Sx .16 .25 1.7 .65 bk;O .3 .24 .2 0 1.4 .7 re;Ox .4 .3 .7 .5 .25 .5 pe;Ox .3 .6 .3 .65 .8 .2 pe @0,0,40;O .5 .3 .5 0 2.2 0 br;O 1.2 .5 1 0 .35 0 wh | sky white red | follows@0.2 sound:chirp
 vovo | avo, vovozinha, vovó, grandma, velhinha, idosa, senhora, vo | fantasy | gente | long:true,hair:silver,skin:peach,tool:C .12 1.8 .75 .9 .3 br %w | lavender white purple | ${A}
 vovo_homem | vovozinho, vovô, grandpa, velhinho, idoso, velho | fantasy | gente | hair:silver,beard:true,tool:C .12 1.8 .75 .9 .3 br %w | tan brown chocolate | ${A}
-mamae | mae, mãe, mamãe, mom, mommy, mulher, woman, moca bonita, tia, professora | fantasy | gente | long:true,hair:brown,skin:tan | coral red gold | ${A}
+mamae | mae, mãe, mamãe, mom, mommy, mulher, woman, moca bonita, tia, professora | fantasy | gente | long:true,hair:brown,skin:tan | peach red gold | ${A}
 papai | pai, dad, daddy, homem, man, tio, cara grande, moco | fantasy | gente | hair:black,skin:tan,beard:true,beardCol:black | navy brown black | ${A}
 bombeiro | bombeira, firefighter, fireman, bombeirinho | fantasy | gente | hat:capacete,hatCol:red,tool:C .24 1 .75 1 .5 bk @70,0,0 | red navy yellow | follows shoots:water@0.4
 policial | policia, police, cop, guarda, delegado, xerife policial, guarda de transito | fantasy | gente | hat:bone,hatCol:navy,tool:B .2 .2 .1 -.2 1.45 .3 go | blue navy black | follows

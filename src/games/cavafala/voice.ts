@@ -16,6 +16,17 @@
  *  (cartão amigável se negar); o medidor da onda usa o nível REAL do microfone quando dá
  *  (web: getUserMedia + AnalyserNode) e, no Android (o reconhecedor do Google segura o
  *  microfone), pulsa com a atividade dos resultados parciais.
+ *
+ *  PERMISSÃO (na hora em que a criança toca no microfone, depois do cartão com o desenho):
+ *   Android/iOS nativo: requestPermissions() do plugin · navegador: getUserMedia() abre a janelinha, solta o
+ *   microfone e só então o reconhecedor começa · Safari (iPhone/iPad/Mac): o reconhecedor PRECISA começar
+ *   dentro do toque, então ele mesmo pede; se falhar, getUserMedia diz se foi "negado".
+ *
+ *  ARMADILHAS DO PLUGIN NO ANDROID (lidas no código dele, e que faziam o jogo "não escutar direito"):
+ *   · stop() nunca responde quando dá certo → não esperar por ele;
+ *   · 'stopped' sai no fim da fala, ANTES do resultado final (que é o que traz as 5 alternativas) e começar de
+ *     novo nessa hora joga o resultado fora → espera o final chegar e só depois reinicia;
+ *   · erro/silêncio não avisa ninguém → perguntamos isListening() de tempos em tempos.
  * ============================================================ */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { getLang } from '../../i18n';
@@ -24,6 +35,7 @@ interface SpeechPlugin {
   available(): Promise<{ available: boolean }>;
   start(o: { language?: string; maxResults?: number; prompt?: string; popup?: boolean; partialResults?: boolean }): Promise<{ matches?: string[] } | void>;
   stop(): Promise<void>;
+  isListening(): Promise<{ listening: boolean }>;
   checkPermissions(): Promise<{ speechRecognition: string }>;
   requestPermissions(): Promise<{ speechRecognition: string }>;
   addListener(ev: 'partialResults', f: (d: { matches?: string[] }) => void): Promise<PluginListenerHandle>;
@@ -66,10 +78,23 @@ function webCtor(): (new () => WebRec) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+const PLAT = Capacitor.getPlatform();
+const UA = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+/** iPhone/iPad (no iPad o Safari finge ser Mac) */
+export const IOS_WEB = PLAT === 'web' && (/iP(hone|ad|od)/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1));
+/** Safari: o reconhecedor só começa dentro do toque */
+const SAFARI = PLAT === 'web' && (IOS_WEB || (/Safari\//.test(UA) && !/Chrome|Chromium|Edg|Android/.test(UA)));
+const MOVEL_WEB = PLAT === 'web' && (IOS_WEB || /Android/.test(UA));
+/** onde a criança está (para explicar como reativar o microfone) */
+export type Onde = 'android' | 'ios' | 'safari-ios' | 'chrome-android' | 'desktop';
+export function onde(): Onde {
+  return PLAT === 'android' ? 'android' : PLAT === 'ios' ? 'ios' : IOS_WEB ? 'safari-ios' : MOVEL_WEB ? 'chrome-android' : 'desktop';
+}
+
 let nativeOk: boolean | null = null;
 export function voiceKind(): VoiceKind {
   if (mock()) return 'mock';
-  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('SpeechRecognition') && nativeOk !== false) return 'native';
+  if (Capacitor.isNativePlatform()) return Capacitor.isPluginAvailable('SpeechRecognition') && nativeOk !== false ? 'native' : 'none';
   if (webCtor()) return 'web';
   return 'none';
 }
@@ -81,7 +106,8 @@ export interface VoiceSession {
 }
 
 /** por que não deu para ouvir */
-export type VoiceFail = 'perm' | 'unavailable' | 'error';
+/** perm = negado · unavailable = aparelho sem reconhecedor (ou Ditado/Siri desligado) · net = sem internet · gesto = o Safari quer outro toque · error = outro */
+export type VoiceFail = 'perm' | 'unavailable' | 'net' | 'gesto' | 'error';
 export interface ListenHooks {
   /** texto parcial (o que já ouviu) */
   onPartial(s: string): void;
@@ -109,25 +135,61 @@ export function withTimeout<T>(p: Promise<T>, ms: number, fb: T): Promise<T> {
   });
 }
 
-/* ------------------------------ permissão (Android) ------------------------------ */
+/* ------------------------------ permissão ------------------------------ */
 export type PermState = 'granted' | 'denied' | 'prompt' | 'unknown';
-/** estado da permissão do reconhecedor nativo (sem pedir) */
+/** estado da permissão (sem pedir nada) */
 export async function micPermission(): Promise<PermState> {
-  if (voiceKind() !== 'native') return 'unknown';
-  const r = await withTimeout(Native.checkPermissions(), 3000, null);
-  const v = r?.speechRecognition;
-  return v === 'granted' ? 'granted' : v === 'denied' ? 'denied' : v ? 'prompt' : 'unknown';
+  const k = voiceKind();
+  if (k === 'mock') return 'granted';
+  if (k === 'native') {
+    const r = await withTimeout(Native.checkPermissions(), 3000, null);
+    const v = r?.speechRecognition;
+    return v === 'granted' ? 'granted' : v === 'denied' ? 'denied' : v ? 'prompt' : 'unknown';
+  }
+  try {
+    const q = await withTimeout(navigator.permissions.query({ name: 'microphone' as PermissionName }), 400, null);
+    return q ? q.state : 'unknown';
+  } catch {
+    return 'unknown';
+  }
 }
-/** pede a permissão do microfone (a janela do sistema espera a criança: até 30 s) */
+/** o navegador exige começar a ouvir DENTRO do toque (Safari): não dá para pedir antes */
+export function pedeNoToque(): boolean {
+  return voiceKind() === 'web' && SAFARI;
+}
+/** abre o pedido do sistema/navegador (a janela espera a criança: até 60 s) */
 export async function askMicPermission(): Promise<PermState> {
-  if (voiceKind() !== 'native') return 'unknown';
-  const r = await withTimeout(Native.requestPermissions(), 30000, null);
-  const v = r?.speechRecognition;
-  return v === 'granted' ? 'granted' : v === 'denied' ? 'denied' : 'unknown';
+  const k = voiceKind();
+  if (k === 'mock') return 'granted';
+  if (k === 'native') {
+    const r = await withTimeout(Native.requestPermissions(), 60000, null);
+    const v = r?.speechRecognition;
+    return v === 'granted' ? 'granted' : v === 'denied' ? 'denied' : v ? 'prompt' : 'unknown';
+  }
+  if (!navigator.mediaDevices?.getUserMedia) return 'unknown';
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // solta na hora: no celular só um por vez segura o microfone (o reconhecedor vem a seguir)
+    st.getTracks().forEach((x) => x.stop());
+    await new Promise((r) => setTimeout(r, 150));
+    return 'granted';
+  } catch (e) {
+    const n = (e as { name?: string }).name;
+    return n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : 'unknown';
+  }
 }
 /** abre os ajustes do app (Android: BloopDevice.openAppSettings) para liberar o microfone; false se não deu */
 export async function openAppSettings(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
+  if (PLAT === 'ios') {
+    // iOS: o endereço app-settings: abre a página do Bloop World nos Ajustes
+    try {
+      window.open('app-settings:', '_system');
+      return true;
+    } catch {
+      return false;
+    }
+  }
   try {
     const Dev = registerPlugin<{ openAppSettings(): Promise<void> }>('BloopDevice');
     let ok = true;
@@ -148,9 +210,9 @@ export async function openAppSettings(): Promise<boolean> {
 interface Meter {
   stop(): void;
 }
-/** nível real do microfone pelo navegador (web). No Android nativo NÃO abre (disputa o microfone com o reconhecedor). */
+/** nível real do microfone: só no computador. No celular (app ou navegador) abrir outro microfone deixa o reconhecedor SURDO. */
 async function startMeter(onLevel: (v: number) => void): Promise<Meter | null> {
-  if (Capacitor.isNativePlatform() || !navigator.mediaDevices?.getUserMedia) return null;
+  if (Capacitor.isNativePlatform() || MOVEL_WEB || SAFARI || !navigator.mediaDevices?.getUserMedia) return null;
   try {
     const stream = await withTimeout(navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true } }), 4000, null);
     if (!stream) return null;
@@ -258,25 +320,10 @@ export async function listen(hk: ListenHooks): Promise<VoiceSession | null> {
 }
 
 async function listenNative(hk: ListenHooks): Promise<VoiceSession | null> {
-  // 1) tem reconhecedor? (sem os serviços de voz do Google: não)
-  if (nativeOk === null) nativeOk = (await withTimeout(Native.available(), 3000, { available: false })).available;
-  if (!nativeOk) {
-    hk.onError?.('unavailable');
-    return null;
-  }
-  // 2) permissão ANTES de ouvir
-  let perm = await micPermission();
-  if (perm !== 'granted') {
-    hk.onAskPerm?.();
-    perm = await askMicPermission();
-  }
-  if (perm !== 'granted') {
-    hk.onError?.('perm', perm);
-    return null;
-  }
-  // 3) ouvir (com tempo-limite em tudo)
+  if (!(await nativeReady(hk))) return null;
   let latest: string[] = [];
   let stopped = false;
+  let eventos = 0;
   const act = hk.onLevel ? activityMeter(hk.onLevel) : { bump() {}, stop() {} };
   const subs: PluginListenerHandle[] = [];
   const add = async (p: Promise<PluginListenerHandle>) => {
@@ -286,6 +333,7 @@ async function listenNative(hk: ListenHooks): Promise<VoiceSession | null> {
   await add(
     Native.addListener('partialResults', (d) => {
       if (d.matches?.length) {
+        eventos++;
         if (d.matches[0] !== latest[0]) act.bump(Math.min(1.5, Math.abs((d.matches[0]?.length ?? 0) - (latest[0]?.length ?? 0)) / 6 + 0.4));
         latest = d.matches;
         hk.onPartial(d.matches[0]);
@@ -297,8 +345,8 @@ async function listenNative(hk: ListenHooks): Promise<VoiceSession | null> {
       if (d.status === 'started') act.bump(0.3);
     }),
   );
-  // sessão anterior presa
-  await withTimeout(Native.stop(), 800, undefined);
+  // iOS recusa começar com uma sessão anterior aberta; no Android start() já troca a anterior (e stop() nunca responde)
+  if (PLAT === 'ios') await withTimeout(Native.stop(), 500, undefined);
   let failed = false;
   const started = Native.start({ language: speechLang(), maxResults: 5, partialResults: true, popup: false }).then(
     (r) => {
@@ -321,16 +369,18 @@ async function listenNative(hk: ListenHooks): Promise<VoiceSession | null> {
         cleanup();
         return latest;
       }
-      // dá um respiro para o resultado final chegar
-      await new Promise((r) => setTimeout(r, 450));
-      await withTimeout(Native.stop(), 1500, undefined);
-      await withTimeout(started, 900, undefined);
+      // para e espera o resultado FINAL (é ele que traz as alternativas)
+      const n0 = eventos;
+      void started;
+      void Native.stop().catch(() => {});
+      const t0 = Date.now();
+      while (Date.now() - t0 < 1500 && eventos === n0) await new Promise((r) => setTimeout(r, 40));
       cleanup();
       return latest;
     },
     cancel() {
       cleanup();
-      void withTimeout(Native.stop(), 1500, undefined);
+      void Native.stop().catch(() => {});
     },
   };
 }
@@ -379,7 +429,9 @@ function listenWeb(hk: ListenHooks): VoiceSession | null {
     hk.onPartial((interim[0] ?? finals[0] ?? '').trim());
   };
   rec.onerror = (e) => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') hk.onError?.('perm', e.error);
+    if (e.error === 'not-allowed') hk.onError?.('perm', e.error);
+    else if (e.error === 'service-not-allowed') hk.onError?.('unavailable', e.error);
+    else if (e.error === 'network') hk.onError?.('net', e.error);
     else if (e.error !== 'aborted' && e.error !== 'no-speech') hk.onError?.('error', e.error);
   };
   rec.onend = () => {
@@ -429,8 +481,13 @@ export interface ContSession {
 
 /** permissão + reconhecedor nativo prontos? (com tempo-limite) */
 async function nativeReady(hk: ListenHooks): Promise<boolean> {
-  if (nativeOk === null) nativeOk = (await withTimeout(Native.available(), 3000, { available: false })).available;
-  if (!nativeOk) {
+  if (nativeOk !== true) {
+    const r = await withTimeout<{ available: boolean } | null>(Native.available(), 3000, null);
+    // sem resposta não é "não tem": tenta assim mesmo (e pergunta de novo da próxima vez)
+    if (r) nativeOk = r.available;
+  }
+  if (nativeOk === false) {
+    nativeOk = null; // o reconhecedor pode voltar (iPhone sem rede, serviço atualizando)
     hk.onError?.('unavailable');
     return false;
   }
@@ -505,43 +562,74 @@ function contWeb(hk: ContHooks): ContSession | null {
   const act = bothMeters(hk.onLevel);
   let alive = true;
   let rec: WebRec | null = null;
-  let backoff = 250;
+  let backoff = 60;
+  let falhas = 0;
+  let jaAbriu = false;
   let tm = 0;
+  /** ouvido mas ainda não fechado (o Safari quase nunca fecha sozinho) */
+  let pend: string[] = [];
+  let mudou = 0;
+  const fecha = (alts: string[]) => {
+    pend = [];
+    const a = alts.map((x) => x.trim()).filter(Boolean);
+    if (a.length) hk.onFinal(a);
+  };
+  const morre = (why: VoiceFail, det?: string) => {
+    alive = false;
+    clearInterval(sil);
+    act.stop();
+    hk.onError?.(why, det);
+  };
   const start = () => {
     if (!alive) return;
     try {
       rec = new C();
     } catch {
-      hk.onError?.('unavailable');
-      alive = false;
-      act.stop();
+      morre('unavailable');
       return;
     }
     const r = rec;
+    const t0 = Date.now();
     r.lang = speechLang();
     r.interimResults = true;
-    r.continuous = true;
+    // Chrome do Android repete a frase inteira a cada pedaço no modo contínuo: lá é uma frase por vez
+    r.continuous = !/Android/.test(UA);
     r.maxAlternatives = 5;
     r.onresult = (e) => {
-      backoff = 250;
+      backoff = 60;
+      falhas = 0;
+      let parcial = '';
       for (let i = e.resultIndex ?? 0; i < e.results.length; i++) {
         const res = e.results[i];
         const alts: string[] = [];
         for (let j = 0; j < res.length; j++) alts.push(res[j].transcript.trim());
         act.bump();
-        if (res.isFinal) hk.onFinal(alts.filter(Boolean));
-        else hk.onPartial(alts[0] ?? '');
+        if (res.isFinal) fecha(alts);
+        else {
+          parcial += (parcial ? ' ' : '') + (alts[0] ?? '');
+          pend = parcial === alts[0] ? alts : [parcial];
+        }
+      }
+      if (parcial) {
+        mudou = Date.now();
+        hk.onPartial(parcial);
       }
     };
     r.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        alive = false;
-        act.stop();
-        hk.onError?.('perm', e.error);
-      } else if (e.error !== 'no-speech' && e.error !== 'aborted') backoff = Math.min(4000, backoff * 2);
+      if (e.error === 'not-allowed') morre(jaAbriu ? 'gesto' : 'perm', e.error);
+      else if (e.error === 'service-not-allowed' || e.error === 'language-not-supported') morre('unavailable', e.error);
+      else if (e.error === 'audio-capture') morre('error', e.error);
+      else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        backoff = Math.min(4000, Math.max(400, backoff * 2));
+        if (++falhas >= 3) morre(e.error === 'network' ? 'net' : 'error', e.error);
+      }
     };
     r.onend = () => {
       if (!alive) return;
+      if (pend.length) fecha(pend);
+      // fechou na hora, várias vezes seguidas: não está ouvindo de verdade
+      if (Date.now() - t0 > 1500) jaAbriu = true;
+      if (Date.now() - t0 < 300 && ++falhas >= 5) return morre('error', 'fecha sozinho');
       hk.onRestart?.();
       tm = window.setTimeout(start, backoff);
     };
@@ -552,11 +640,22 @@ function contWeb(hk: ContHooks): ContSession | null {
       tm = window.setTimeout(start, backoff);
     }
   };
+  // parou de falar e a frase não fechou: fecha nós mesmos (stop() entrega o resultado final com as alternativas)
+  const sil = window.setInterval(() => {
+    if (!alive || !pend.length || Date.now() - mudou < (SAFARI ? 850 : 1800)) return;
+    mudou = Date.now() + 1500;
+    try {
+      rec?.stop();
+    } catch {
+      /* */
+    }
+  }, 120);
   start();
   return {
     stop() {
       alive = false;
       clearTimeout(tm);
+      clearInterval(sil);
       act.stop();
       try {
         rec?.abort();
@@ -567,42 +666,55 @@ function contWeb(hk: ContHooks): ContSession | null {
   };
 }
 
-/** Android: o reconhecedor do Google para sozinho depois de cada frase/silêncio → recomeça (com espera crescente) */
+/** app Android/iOS: uma frase por sessão do reconhecedor; ele fecha → espera o resultado FINAL → recomeça na hora */
 function contNative(hk: ContHooks): ContSession {
   const act = hk.onLevel ? activityMeter(hk.onLevel) : { bump() {}, stop() {} };
+  const IOS = PLAT === 'ios';
   let alive = true;
+  let st: 'parado' | 'ouvindo' | 'fechando' = 'parado';
   let latest: string[] = [];
-  let backoff = 300;
+  let sessao = 0;
+  let t0 = 0;
+  let mudou = 0;
+  let comecou = false;
+  let visto = 0;
+  let backoff = 80;
   let tm = 0;
-  let lastStart = 0;
-  let lastEvt = 0;
-  let running = false;
+  let fim = 0;
   const subs: PluginListenerHandle[] = [];
-  const flush = () => {
-    if (latest.length) hk.onFinal(latest);
-    latest = [];
-  };
-  const restart = (delay = backoff) => {
-    if (!alive) return;
+  const comeca = (espera = backoff) => {
     clearTimeout(tm);
-    tm = window.setTimeout(() => {
-      tm = 0;
-      void start();
-    }, delay);
+    if (alive) tm = window.setTimeout(start, espera);
   };
-  const start = async () => {
-    if (!alive || running) return;
-    running = true;
-    lastStart = lastEvt = Date.now();
-    await withTimeout(Native.stop(), 600, undefined);
-    if (!alive) return;
+  const entrega = () => {
+    clearTimeout(fim);
+    if (!alive || st === 'parado') return;
+    st = 'parado';
+    const a = latest;
+    latest = [];
+    if (a.length) hk.onFinal(a);
+    hk.onRestart?.();
+    comeca();
+  };
+  const fechaEm = (ms: number) => {
+    st = 'fechando';
+    clearTimeout(fim);
+    fim = window.setTimeout(entrega, ms);
+  };
+  const start = () => {
+    if (!alive || st !== 'parado') return;
+    st = 'ouvindo';
+    latest = [];
+    comecou = false;
+    t0 = mudou = Date.now();
+    const s = ++sessao;
     Native.start({ language: speechLang(), maxResults: 5, partialResults: true, popup: false }).then(
-      (r) => {
-        if (r && 'matches' in r && r.matches?.length) latest = r.matches;
-      },
+      () => {},
       () => {
-        // "não ouvi nada" / ocupado: tenta de novo, cada vez esperando um pouco mais
-        backoff = Math.min(4000, backoff * 1.6);
+        if (s !== sessao || st !== 'ouvindo') return;
+        st = 'parado';
+        backoff = Math.min(4000, Math.max(300, backoff * 1.7));
+        comeca();
       },
     );
   };
@@ -613,47 +725,56 @@ function contNative(hk: ContHooks): ContSession {
     };
     await add(
       Native.addListener('partialResults', (d) => {
-        if (!d.matches?.length) return;
-        lastEvt = Date.now();
-        backoff = 300;
-        if (d.matches[0] !== latest[0]) act.bump(0.8);
+        if (!d.matches?.length || !d.matches[0]?.trim() || st === 'parado') return;
+        backoff = 80;
+        if (d.matches[0] !== latest[0]) {
+          act.bump(0.8);
+          mudou = Date.now();
+          hk.onPartial(d.matches[0]);
+        }
         latest = d.matches;
-        hk.onPartial(d.matches[0]);
+        // já tinha parado de falar: este é o resultado final (com as alternativas)
+        if (st === 'fechando') fechaEm(120);
       }),
     );
     await add(
       Native.addListener('listeningState', (d) => {
-        lastEvt = Date.now();
-        if (d.status === 'started') act.bump(0.3);
-        else {
-          running = false;
-          flush();
-          hk.onRestart?.();
-          restart();
-        }
+        if (d.status === 'started') {
+          comecou = true;
+          act.bump(0.3);
+        } else if (st === 'ouvindo' && comecou) fechaEm(1400);
       }),
     );
-    void start();
+    start();
   })();
-  // vigia: preso sem eventos? para e recomeça
-  const dog = window.setInterval(() => {
-    if (!alive) return;
+  const vigia = window.setInterval(() => {
+    if (!alive || st !== 'ouvindo') return;
     const now = Date.now();
-    if (running && now - lastStart > 12000 && now - lastEvt > 6000) {
-      running = false;
-      flush();
-      void withTimeout(Native.stop(), 800, undefined).then(() => restart(200));
-    } else if (!running && !tm) restart();
-  }, 1000);
+    const cala = latest.length ? now - mudou > (IOS ? 850 : 1800) : IOS && now - t0 > 50000;
+    if (cala) {
+      // parou de falar (o iPhone não fecha a frase sozinho) ou sessão longa demais
+      fechaEm(1400);
+      void Native.stop().catch(() => {});
+      return;
+    }
+    if (now - t0 < 1500 || now - visto < 700) return;
+    visto = now;
+    const s = sessao;
+    void withTimeout(Native.isListening(), 800, null).then((r) => {
+      // deu erro ou cansou de esperar (o plugin não avisa): recomeça
+      if (r && !r.listening && alive && s === sessao && st === 'ouvindo') fechaEm(latest.length ? 900 : 0);
+    });
+  }, 150);
   return {
     stop() {
       alive = false;
       clearTimeout(tm);
-      clearInterval(dog);
+      clearTimeout(fim);
+      clearInterval(vigia);
       act.stop();
       for (const h of subs) void h.remove().catch(() => {});
       subs.length = 0;
-      void withTimeout(Native.stop(), 1500, undefined);
+      void Native.stop().catch(() => {});
     },
   };
 }

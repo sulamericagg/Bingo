@@ -44,7 +44,7 @@ export function cleanMods(m: unknown): Mods {
 function flags(a: Actor): number {
   return (a.shieldT > 0 ? 1 : 0) | (a.trapT > 0 ? 2 : 0) | (a.mounted ? 4 : 0);
 }
-const held = (a: Actor): string => a.slots[a.sel]?.g.id ?? '';
+const held = (a: Actor): string => a.slots[a.sel]?.g.rede ?? a.slots[a.sel]?.g.id ?? '';
 
 export interface BindModes {
   arena: ArenaMode | null;
@@ -99,7 +99,7 @@ export class Binder implements WorldNet {
   }
   fire(a: Actor, s: Slot, o: THREE.Vector3, d: THREE.Vector3): void {
     if (!a.nid || a.remote) return;
-    this.net.send({ t: 'fire', a: a.nid, id: s.g.id, mods: s.mods, o: r3(o), d: [Math.round(d.x * 1000) / 1000, Math.round(d.y * 1000) / 1000, Math.round(d.z * 1000) / 1000] });
+    this.net.send({ t: 'fire', a: a.nid, id: s.g.rede ?? s.g.id, mods: s.mods, o: r3(o), d: [Math.round(d.x * 1000) / 1000, Math.round(d.y * 1000) / 1000, Math.round(d.z * 1000) / 1000] });
   }
   hit(target: Actor, dx: number, dy: number, dz: number, power: number, by: Actor): void {
     if (!target.nid) return;

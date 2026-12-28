@@ -106,23 +106,18 @@ try {
   }
   {
     const k = (t) => S.kidSafeRequest(t);
-    let r = k('uma arma gigante');
-    assert.equal(r.level, 'soft');
-    assert.match(r.text, /lancador de espuma|lançador de espuma/);
-    r = k('uma faca de cozinha');
-    assert.match(r.text, /colher/);
-    r = k('bomba que explode tudo');
-    assert.match(r.text, /confete/);
-    r = k('um tanque de guerra com metralhadora');
-    assert.match(r.text, /bolhas/);
-    assert.match(r.text, /espuma/);
+    // o que a criança pede é o que ela recebe: arma, espada, bomba... (de brinquedo/ficção)
+    let r;
+    for (const t of ['uma arma gigante', 'uma faca de cozinha', 'bomba que explode tudo', 'um tanque de guerra com metralhadora', 'espada', 'bazuca', 'lança chamas', 'zumbi', 'caveira']) assert.equal(k(t).level, 'ok', t);
     r = k('pikachu gigante');
     assert.match(r.text, /ratinho eletrico amarelo|ratinho elétrico amarelo/);
     assert.ok(!/pikachu/.test(r.text));
     r = k('a ferrari car');
     assert.ok(!/ferrari/.test(r.text));
     r = k('dragão que cospe fogo e sangue');
-    assert.ok(!/fogo|sangue/.test(r.text.replace('faiscas', '')));
+    assert.ok(/fogo/.test(r.text) && !/sangue/.test(r.text));
+    for (const t of ['uma cerveja', 'cigarro', 'maconha', 'mulher pelada', 'sexo']) assert.equal(k(t).level, 'block', t);
+    for (const t of ['sexta feira', 'peito de frango', 'rapel', 'kkkk um gato']) assert.equal(k(t).level, 'ok', t);
     r = k('uma buceta');
     assert.equal(r.level, 'block');
     assert.equal(r.text, 'um patinho de borracha gigante');
@@ -132,7 +127,7 @@ try {
     assert.equal(r.level, 'block');
     r = k('um gatinho fofo');
     assert.equal(r.level, 'ok');
-    ok('pedido seguro: arma/faca/bomba/sangue/marca → versão boba; palavrão/dado pessoal/ódio → bloqueado');
+    ok('pedido seguro: arma/faca/bomba/espada → ENTREGUES; sangue → suco; marca → genérico; palavrão/dado pessoal/drogas/ódio → recusados');
   }
 
   /* ============================== 2. gerador ============================== */
@@ -195,8 +190,8 @@ try {
     chk('dois cachorros', (r) => r.plan.main.count === 2);
     chk('um gato no barco', (r) => r.plan.base?.id === 'barco' && r.spec.behaviors.some((b) => b.type === 'floats'));
     chk('vaquinha de ouro', (r) => r.plan.main.id === 'vaca' && r.spec.parts.some((p) => p.color === 'gold'));
-    chk('ornitorrinco', (r) => r.confidence < 0.6 && r.unknown.includes('ornitorrinco'));
-    chk('ornitorrinco', (r) => G.generate('ornitorrinco', { learned: { ornitorrinco: { id: 'lontra' } } }).plan.main.id === 'lontra');
+    chk('zumbrulho', (r) => r.confidence < 0.6 && r.unknown.includes('zumbrulho'));
+    chk('zumbrulho', (r) => G.generate('zumbrulho', { learned: { zumbrulho: { id: 'lontra' } } }).plan.main.id === 'lontra');
     ok('composição: X de Y (tema/casco), X com Y, X que Z, X no Y, cor/tamanho/quantidade, palavra aprendida');
     assert.equal(G.isCommand('ponte'), true);
     assert.equal(G.isCommand('trampolim de ouro'), true);
@@ -253,7 +248,7 @@ try {
       if (r.confidence > 0.15) head++;
       for (const u of r.unknown) unk.set(u, (unk.get(u) ?? 0) + 1);
     }
-    console.log(`  cobertura em lista separada (não usada para ajustar o catálogo): ${good}/300 entendidas por completo (${Math.round((good / 300) * 100)}%), ${head}/300 com o objeto principal reconhecido (${Math.round((head / 300) * 100)}%); o resto vira bichinho-mistério até a IA ensinar`);
+    console.log(`  cobertura em lista separada (as palavras que faltavam foram acrescentadas depois da 1ª medida, 77% → hoje; não é mais amostra independente): ${good}/300 entendidas por completo (${Math.round((good / 300) * 100)}%), ${head}/300 com o objeto principal reconhecido (${Math.round((head / 300) * 100)}%); o resto vira bichinho-mistério até a IA ensinar`);
     console.log('  desconhecidas mais comuns:', [...unk.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([w, n]) => w + '×' + n).join(', '));
     assert.ok(good >= 120);
     ok('cobertura em lista separada (relatório)');
@@ -395,20 +390,20 @@ try {
     assert.equal(b.source, 'lib');
     ok('frase conhecida → gerador (sem custo de IA)');
     // sem IA configurada
-    r = await A.cavaMake(req({ text: 'um ornitorrinco', lang: 'pt' }), env);
+    r = await A.cavaMake(req({ text: 'um zumbrulho', lang: 'pt' }), env);
     assert.equal(r.status, 503);
     ok('palavra nova sem IA configurada → 503 (app fica com o objeto do aparelho)');
     // fixtures (mock)
     env = { DATA: mkKv(), CAVA_AI_MOCK: 'fixtures' };
-    r = await A.cavaMake(req({ text: 'um ornitorrinco que nada', lang: 'pt', pid: 'player-12345678', seed: 5 }), env);
+    r = await A.cavaMake(req({ text: 'um zumbrulho que nada', lang: 'pt', pid: 'player-12345678', seed: 5 }), env);
     b = await r.json();
     assert.equal(r.status, 200, JSON.stringify(b));
     assert.equal(b.source, 'mock');
     assert.ok(A.CAVA_MODEL === 'claude-haiku-5-5');
-    assert.equal(b.learn.ornitorrinco.id, 'lontra');
+    assert.equal(b.learn.zumbrulho.id, 'lontra');
     assert.ok(b.spec.parts.length <= 24);
     assert.ok(b.spec.parts.some((p) => p.color === 'orange'));
-    r = await A.cavaMake(req({ text: 'um ornitorrinco que nada', lang: 'pt', pid: 'player-12345678', seed: 5 }), env);
+    r = await A.cavaMake(req({ text: 'um zumbrulho que nada', lang: 'pt', pid: 'player-12345678', seed: 5 }), env);
     b = await r.json();
     assert.equal(b.source, 'cache');
     ok('IA (fixtures) → plano com ids do catálogo + bico extra; palavra aprendida; 2º pedido sai do cache');
@@ -424,13 +419,12 @@ try {
     assert.ok(reports(env.DATA).some((m) => m.reason === 'cava-ia:block' && m.text.includes('voadora')));
     r = await A.cavaMake(req({ text: 'uma arma que atira', lang: 'pt', pid: 'player-12345678' }), env);
     b = await r.json();
-    assert.ok(reports(env.DATA).some((m) => m.reason === 'cava-ia:soft'));
-    assert.ok(!/arma/i.test(b.spec.name));
-    ok('palavrão → bloqueado + registro; arma → lançador de espuma + registro (só texto)');
+    assert.ok(/arma/i.test(b.spec.name) && b.spec.behaviors.some((x) => x.type === 'shoots' && x.kind === 'paint') && b.spec.behaviors.some((x) => x.type === 'hold'));
+    ok('palavrão → recusado + registro; arma → arma de tinta de segurar (entregue)');
     // limite por minuto
     env = { DATA: mkKv(), CAVA_AI_MOCK: 'fixtures' };
     let last = 200;
-    for (let i = 0; i < 25; i++) last = (await A.cavaMake(req({ text: 'um axolote numero ' + 'abcdefghijklmnopqrstuvwxyz'[i], lang: 'pt', pid: 'player-12345678' }), env)).status;
+    for (let i = 0; i < 25; i++) last = (await A.cavaMake(req({ text: 'um zumbrulho numero ' + 'abcdefghijklmnopqrstuvwxyz'[i], lang: 'pt', pid: 'player-12345678' }), env)).status;
     assert.equal(last, 429);
     ok('limite por jogador → 429');
     // Claude falso (SDK oficial com fetch injetado)
@@ -441,14 +435,14 @@ try {
       sent = { url: String(url), body: JSON.parse(init.body) };
       return new Response(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content: [{ type: 'text', text: JSON.stringify(plan) }], stop_reason: 'end_turn', stop_details: null, usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200, headers: { 'content-type': 'application/json', 'request-id': 'req_1' } });
     };
-    r = await A.cavaMake(req({ text: 'um axolote', lang: 'pt', pid: 'player-12345678' }), env, { fetch: fakeFetch });
+    r = await A.cavaMake(req({ text: 'um zumbrulho', lang: 'pt', pid: 'player-12345678' }), env, { fetch: fakeFetch });
     b = await r.json();
     assert.equal(r.status, 200, JSON.stringify(b));
     assert.equal(b.source, 'claude');
     assert.equal(sent.body.model, 'claude-haiku-5-5');
     assert.equal(sent.body.output_config.format.type, 'json_schema');
     assert.ok(sent.body.system[0].cache_control);
-    assert.match(sent.body.messages[0].content, /axolote/);
+    assert.match(sent.body.messages[0].content, /zumbrulho/);
     assert.equal(b.spec.name, 'Axolote Feliz');
     ok('Claude (SDK, fetch falso): modelo claude-haiku-5-5, saída estruturada, prompt em cache, plano → objeto');
     // Claude recusa → 422; Workers AI falso
@@ -457,7 +451,7 @@ try {
     assert.equal(r.status, 422);
     let waiCall = null;
     const AI = { run: async (m, i) => ((waiCall = { m, i }), { response: { ...plan, name: 'Axolote WAI' } }) };
-    r = await A.cavaMake(req({ text: 'um axolote', lang: 'pt' }), { DATA: mkKv(), AI });
+    r = await A.cavaMake(req({ text: 'um zumbrulho', lang: 'pt' }), { DATA: mkKv(), AI });
     b = await r.json();
     assert.equal(b.source, 'workers-ai');
     assert.equal(waiCall.m, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');

@@ -125,9 +125,42 @@ const CSS = `
 .cf-opt b{font:800 15px/1.1 inherit}
 .cf-opt span{font-size:11px;line-height:1.2}
 .cf-opt:active{transform:translateY(3px);box-shadow:0 1px 0 #c8b8ff}
+.cf-fig{width:min(760px,96vw);height:min(560px,96%);max-width:none;max-height:none;display:flex;flex-direction:column;gap:8px;overflow:hidden;padding:10px 12px}
+.cf-btn.sq{padding:0;width:44px;min-width:44px;justify-content:center;font-size:22px}
+.cf-abas{display:flex;gap:6px;overflow-x:auto;flex:none;touch-action:pan-x;scrollbar-width:none}
+.cf-aba{flex:1 0 64px;border:0;border-radius:14px;background:#f3eeff;color:#2a0b5c;padding:2px 2px 5px;display:flex;flex-direction:column;align-items:center;cursor:pointer;min-height:56px}
+.cf-aba img{width:40px;height:40px;object-fit:contain}
+.cf-aba small{font:700 10.5px/1 inherit;white-space:nowrap}
+.cf-aba.on{background:#ffd34a}
+.cf-figs{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;align-content:start;padding:2px 2px 8px}
+.cf-figs .cf-qb{width:auto;min-height:92px}
+.cf-quis{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 54px);transform:translate(-50%,-10px);display:none;flex-direction:column;align-items:center;gap:6px;padding:8px 12px 10px;border-radius:20px;background:rgba(255,255,255,.96);color:#2a0b5c;box-shadow:0 6px 22px rgba(0,0,0,.35);z-index:6;pointer-events:auto;max-width:min(520px,70vw)}
+.cf-quis.on{display:flex;transform:translate(-50%,0);animation:cfqin .18s ease-out}
+@keyframes cfqin{from{opacity:0;transform:translate(-50%,-14px)}}
+.cf-qt{display:flex;gap:8px;align-items:baseline;font:800 15px/1.1 inherit;max-width:100%}
+.cf-qt b{white-space:nowrap}
+.cf-qt q{font:700 13px/1.1 inherit;color:#d8329a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cf-qo{display:flex;gap:8px;align-items:stretch}
+.cf-qb{width:92px;border:0;border-radius:16px;padding:4px 4px 7px;background:#f3eeff;box-shadow:0 3px 0 #c8b8ff;color:#2a0b5c;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;cursor:pointer}
+.cf-qb img,.cf-qb span{width:64px;height:64px;object-fit:contain}
+.cf-qb span{display:grid;place-items:center;font-size:34px}
+.cf-qb b{font:800 12.5px/1.1 inherit;text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cf-qb.inv{background:#fff3d0;box-shadow:0 3px 0 #ffd34a}
+.cf-qb:active{transform:translateY(2px)}
+.cf-qx{position:absolute;right:-10px;top:-10px;width:34px;height:34px;min-width:34px!important;min-height:34px!important;border:0;border-radius:50%;background:#2a0b5c;color:#fff;font:800 20px/1 inherit}
 .cf-btn svg{width:22px;height:22px}
 .cf-perm{text-align:center;max-width:min(460px,92vw)}
 .cf-permic{width:72px;height:72px;margin:0 auto 6px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff8fd8,#d8329a);display:grid;place-items:center;box-shadow:0 0 0 6px rgba(255,79,163,.25);animation:cfrec .7s ease-in-out infinite alternate}
+.cf-permfig{display:flex;align-items:center;justify-content:center;gap:7px;margin-bottom:4px}
+.cf-permfig .cf-permic{margin:0}
+.cf-permfig i{width:9px;height:9px;border-radius:50%;background:#ff8fd8;animation:cfdot 1s infinite}
+.cf-permfig i:nth-of-type(2){animation-delay:.15s}.cf-permfig i:nth-of-type(3){animation-delay:.3s}
+@keyframes cfdot{0%,100%{opacity:.25}40%{opacity:1;transform:scale(1.3)}}
+.cf-permfig img{width:104px;height:104px;object-fit:contain}
+.cf-btn.big{font-size:18px;padding:14px 22px;min-height:54px}
+.cf-passos{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:6px;align-items:flex-start;width:max-content;max-width:100%;margin-inline:auto;font:700 15px/1.2 inherit;text-align:left}
+.cf-passos li{display:flex;align-items:center;gap:8px}
+.cf-passos b{flex:none;width:26px;height:26px;border-radius:50%;background:#ffd34a;display:grid;place-items:center;font:800 14px/1 inherit}
 .cf-permic svg{width:42px;height:42px}
 .cf-permic.off{filter:grayscale(1);animation:none}
 .cf-mic.live{animation:cflive 1.1s ease-in-out infinite;box-shadow:0 0 0 5px #fff,0 0 0 11px rgba(255,79,163,.55),0 0 30px #ff4fa3}

@@ -22,6 +22,8 @@ export interface VGroup {
   joint: ObjJoint | null;
   pivot: V3;
   cells: Cell[];
+  /** todos os blocos do grupo na grade (com os escondidos) — para a malha enxuta */
+  occ: { col: number; mat: ObjMat; i: number; j: number; k: number }[];
   /** maior distância do pivô (raio da roda etc.) */
   radius: number;
 }
@@ -101,7 +103,7 @@ const MAX_CELLS = 9000;
 /** escolhe o tamanho do bloco pelo tamanho do objeto */
 export function voxelSize(ext: number, bvol = ext ** 3): number {
   // objetos compridos/finos (girafa, foguete) ganham bloco menor para não "quebrar"
-  return Math.max(0.09, Math.min(0.4, ext / 24, Math.cbrt(bvol) / 16));
+  return Math.max(0.06, Math.min(0.36, ext / 30, Math.cbrt(bvol) / 20));
 }
 
 export function voxelize(spec: ObjSpec, vForce?: number): Voxels {
@@ -218,8 +220,10 @@ export function voxelize(spec: ObjSpec, vForce?: number): Voxels {
       cells.push({ x, y, z, col: c.col, mat: c.mat, ord: cy + Math.abs(cx) * 0.15 + Math.abs(cz) * 0.15 });
     }
     shown += cells.length;
-    if (cells.length) out.push({ joint: g.joint, pivot: g.pivot, cells, radius });
+    if (cells.length) out.push({ joint: g.joint, pivot: g.pivot, cells, occ: [...g.map.values()], radius });
   }
+  // teto de blocos à vista (tablet antigo): refaz com bloco um pouco maior
+  if (!vForce && shown > 4200) return voxelize(spec, v * Math.min(1.45, Math.sqrt(shown / 3700)));
   return { v, groups: out, count, shown, min: omin, max: omax, vol: count * v ** 3, byKind };
 }
 

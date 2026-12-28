@@ -20,6 +20,8 @@ export interface CavaSave {
   spoken: number;
   /** microfone: 'toggle' = toque liga/desliga (ouve sem parar) · 'hold' = segurar para falar */
   micMode?: 'toggle' | 'hold';
+  /** já ouviu com sucesso neste aparelho: não mostra mais o cartão de explicação */
+  micOk?: boolean;
   /** dicas já mostradas (uma vez só) */
   tips?: string[];
 }

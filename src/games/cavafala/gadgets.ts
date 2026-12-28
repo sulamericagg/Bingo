@@ -16,7 +16,8 @@ export type GKind = 'struct' | 'tool' | 'weapon' | 'vehicle';
 export type Beh =
   | 'bridge' | 'stairs' | 'ramp' | 'trampoline' | 'wall' | 'tower' | 'platform' | 'catapult' | 'fan' | 'teleport' | 'pump' | 'slide' | 'jelly' | 'shelter' | 'lamp' | 'elevator' | 'fence' | 'block' | 'decoy'
   | 'balloon' | 'umbrella' | 'jetpack' | 'hook' | 'drill' | 'shovel' | 'shield' | 'magnet' | 'spring' | 'flashlight' | 'watering' | 'rocket' | 'digbot'
-  | 'foam' | 'bubble' | 'snow' | 'confetti' | 'tornado' | 'glove' | 'hammer' | 'digbomb' | 'cart';
+  | 'foam' | 'bubble' | 'snow' | 'confetti' | 'tornado' | 'glove' | 'hammer' | 'digbomb' | 'cart'
+  | 'paint' | 'water' | 'plasma' | 'slash' | 'wind' | 'music';
 
 export type ModuleId = 'rodas' | 'mola' | 'helice' | 'foguete' | 'luz' | 'bolhas' | 'ima' | 'espuma' | 'gelo' | 'confete';
 
@@ -53,6 +54,10 @@ export interface GDef {
   uses?: number;
   /** mostra no início (receitas "descobertas") */
   starter?: boolean;
+  /** objeto falado de segurar (mao.ts): modelo próprio, id que vai pela rede e som */
+  modelo?: () => THREE.Group;
+  rede?: string;
+  som?: string;
 }
 
 /* ------------------------------ ajudantes ------------------------------ */
@@ -617,6 +622,10 @@ export interface Built {
 
 /** monta o modelo (peças separadas para animar a construção) */
 export function buildModel(g: GDef, m: Mods, held = false): Built {
+  if (g.modelo) {
+    const group = g.modelo();
+    return { group, parts: [], spinners: [], box: new THREE.Box3().setFromObject(group) };
+  }
   const { scale } = modStats(m);
   let list = g.parts();
   const bb = bbox(list);
