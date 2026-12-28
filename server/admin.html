@@ -1254,6 +1254,7 @@ async function openPlayer(id) {
       <div class="sect-title" style="margin-top:18px">⚡ Ações</div>
       <div class="actions-grid">
         <button class="btn" id="pa-gift">🎁 Dar moedas / itens / passe / Clube</button>
+        <button class="btn ghost" id="pa-rescue">🛟 Código de resgate</button>
         <button class="btn ghost" id="pa-handle" ${d.handle ? '' : 'disabled'}>↺ Resetar @nome</button>
         ${p.banned ? '<button class="btn cyan" id="pa-unban">✅ Desbanir</button>' : '<button class="btn danger" id="pa-ban">🚫 Banir</button>'}
       </div>
@@ -1281,6 +1282,12 @@ async function openPlayer(id) {
       await api('POST', `/players/${encodeURIComponent(p.id)}/notes`, { notes: $('#pa-notes', m.el).value });
       toast('💾 Selos e notas salvos'); render(); if (currentTab === 'players') loadPlayers();
     });
+    const rb = $('#pa-rescue', m.el);
+    rb.onclick = async () => {
+      if (!(await ask('Gerar código de resgate?', 'Para quem reinstalou o jogo e perdeu a conta. Quem digitar este código (em "Já tenho conta") VIRA este jogador: só mande para quem você tem certeza de que é o dono. Vale 24 horas e uma vez só.', 'Gerar'))) return;
+      const r = await busy(rb, () => api('POST', `/players/${encodeURIComponent(p.id)}/rescue`));
+      if (r?.code) prompt('Código de resgate (24 h, 1 uso):', r.code);
+    };
     const hb = $('#pa-handle', m.el);
     if (hb) hb.onclick = async () => {
       if (!(await ask('Resetar @nome?', `O @${d.handle} fica livre e o jogador escolhe outro no jogo (sem esperar 30 dias).`, 'Resetar', true))) return;

@@ -242,6 +242,11 @@ export class ServerDir extends DurableObject<Env> {
     await this.saveRooms(true);
     return true;
   }
+  /** Conta apagada: tira do ar os servidores que ela publicou. */
+  async forget(owner: string): Promise<void> {
+    await this.load();
+    for (const p of [...this.pubs!.values()]) if (p.owner === owner) await this.unpublish(owner, p.code);
+  }
   async pub(code: string): Promise<Pub | null> {
     await this.load();
     return this.pubs!.get(code) ?? null;

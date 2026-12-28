@@ -14,6 +14,7 @@
  * banidos/silenciados no KV (chatban:<id> / chatmute:<id>), lidos com cache de 60 s.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { helloOk } from './account-api';
 import { banKey, buildExtra, filterMessage, loadExtraWords, muteKey, REASON_TEXT, safeName, type Extra } from './moderation';
 import { cleanName, json, PLAYER_ID_RE, randomId } from './util';
 
@@ -51,7 +52,8 @@ export class ChatRoom extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket' }, 426);
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    // quem a guarda provou que é (server/account-api.ts); vai na etiqueta para sobreviver à hibernação
+    this.ctx.acceptWebSocket(pair[1], ['vp:' + (new URL(req.url).searchParams.get('vp') ?? '')]);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -119,7 +121,7 @@ export class ChatRoom extends DurableObject<Env> {
     if (!att) {
       if (msg.type !== 'hello') return;
       const pid = String(msg.id ?? '');
-      if (!PLAYER_ID_RE.test(pid)) return ws.close(1008, 'bad_id');
+      if (!PLAYER_ID_RE.test(pid) || !(await helloOk(this.env, this.ctx.getTags(ws)[0]?.slice(3), pid))) return ws.close(1008, 'bad_id');
       const st = await this.userStatus(pid);
       if (st.banned) {
         this.reject(ws, 'banned');

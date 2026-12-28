@@ -16,6 +16,7 @@ import { CATEGORIES, buildReport, initFeedbackSync, queuedCount, submitReport, t
 import { setErrorPrompt, type ErrEntry } from '../services/errors';
 import { profile, saveProfile } from '../services/profile';
 import { icon } from './icons';
+import { openAccount } from '../account/ui';
 import { openProfileEditor } from './onboarding';
 
 const BUG_SVG = `<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><ellipse cx="16" cy="19" rx="8" ry="9.5" fill="#ff5c7a" stroke="#2a0b5c" stroke-width="2.4"/><circle cx="16" cy="9" r="5" fill="#2a0b5c"/><path d="M16 10v18M8 15l-5-3M24 15l5-3M8 21H2M24 21h6M9 26l-4 4M23 26l4 4M13 5l-2-3M19 5l2-3" stroke="#2a0b5c" stroke-width="2.2" stroke-linecap="round" fill="none"/><circle cx="12.5" cy="17" r="1.6" fill="#fff"/><circle cx="19.5" cy="22" r="1.6" fill="#fff"/></svg>`;
@@ -227,6 +228,7 @@ function rowsHtml(): string {
         : '';
   return `
     <button class="toggle acc-row" data-acc-edit><span><span class="plate round sm plate-cyan">${icon('user', { size: 22 })}</span><span>${h ? `<b class="acc-at">@${h}</b>` : t('acc.noHandle', 'Escolha seu @')} ${chip}</span></span><b class="acc-edit">${icon('pencil', { size: 20 })}</b></button>
+    <button class="toggle acc-row" data-acc-open><span><span class="plate round sm plate-green">${icon('shield', { size: 22 })}</span><span>${t('conta.title', 'Minha conta')}</span></span><b class="acc-edit">${icon('lock', { size: 20 })}</b></button>
     <label class="toggle"><span><span class="plate round sm plate-pink beta-plate">${BUG_SVG}</span><span>${t('beta.program', 'Programa Beta')}<small class="acc-sub">${t('beta.programSub', 'Teste novidades e reporte bugs')}</small></span></span><input type="checkbox" data-beta ${profile.beta ? 'checked' : ''} /><i></i></label>
     ${
       profile.beta
@@ -258,6 +260,7 @@ function renderAccount(): void {
   } else if (!profile.beta) badge?.remove();
 
   box.querySelector<HTMLElement>('[data-acc-edit]')!.onclick = () => void openProfileEditor().then(renderAccount);
+  box.querySelector<HTMLElement>('[data-acc-open]')!.onclick = () => openAccount();
   box.querySelector<HTMLInputElement>('[data-beta]')!.onchange = (e) => {
     const on = (e.target as HTMLInputElement).checked;
     profile.beta = on;

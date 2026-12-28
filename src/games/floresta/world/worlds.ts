@@ -6,6 +6,7 @@
  *  modificados (diffs) entram no save.
  * ============================================================ */
 import { coverFor } from './covers';
+import { ajudantesControl } from '../../../ui/ajudantes';
 import { t } from '../../../i18n';
 import { WBIOMES } from './biomes';
 import type { GenOpts } from './gen';
@@ -80,7 +81,8 @@ export function deleteWorld(id: string): void {
 export function createWorld(name: string, seed: number, mode: GameMode, gen: GenOpts): { meta: WorldMeta; save: WorldSave } {
   const id = Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
   const save = freshWorld(seed);
-  save.gen = gen;
+  // mundos novos nascem em blocos de verdade (terreno em cubos na grade); as ilhas flutuantes ainda usam o terreno de antes
+  save.gen = gen.type === 'flutuantes' ? gen : { ...gen, cubic: true };
   save.pets = mode === 'criativo' ? 0 : 3;
   save.solo = true;
   save.veh.owned = [];
@@ -275,6 +277,8 @@ export function pickWorld(root: HTMLElement, opts: { servers?: boolean; classic?
         if (ws.length > 3) more.push({ icon: SM_ICONS.globe, label: t('mundo.allWorlds', 'Todos ({n})', { n: ws.length }), say: t('mundo.worlds', 'Meus Mundos'), onTap: () => sm?.push(all, t('mundo.worlds', 'Meus Mundos')) });
         if (opts.classic) more.push({ icon: SM_ICONS.play, label: t('mundo.classicS', 'Clássico'), say: t('mundo.classic', 'Mundo dos Lenhadores (clássico)'), onTap: () => done({ kind: 'classic' }) });
         if (more.length) p.cards(more, { size: 'small', cols: more.length });
+        // ajudantes: opcionais e desligados por padrão; a quantidade vale para todos os mundos deste aparelho
+        if ((opts.gameId ?? 'mundo') === 'mundo') p.custom(ajudantesControl('mundo', { max: 3, sub: t('mundo.ajuSub', 'Bloops que ajudam você') }));
       },
     });
   });

@@ -10,9 +10,9 @@
 import * as THREE from 'three';
 import type { Bag, ItemId } from './data';
 import { BIOMES, chestLoot, mulberry, type Biome, type BiomeDef, type IsleSpec, type Rarity, type TreeK } from './biomes';
-import { MAT, initMats, merge, palmGeo, rockGeo, seabedGeo } from './models';
+import { MAT, initMats, merge, palmGeo, rockGeo, seabedGeo, clean } from './models';
 import { boulderGeo, caveCrystalsGeo, caveGeo, chestModel, fruitBushGeo, oreGeo, plantGeo, treeGeo, volcanoGeo } from './models2';
-import { ISLE_DEEP, SEABED_SAND, patchSeabed } from './ocean';
+import { ISLE_DEEP, SEABED_SAND, patchSeabed, shoreDepth } from './ocean';
 import { groundDetail } from '../../3d/nature';
 import { coralCluster } from './coral';
 
@@ -177,7 +177,8 @@ export class Island {
       const b = Math.pow(1 - f * f, 1.25);
       return this.peak * b + Math.sin(lx * 0.7 + this.ph[2]) * Math.cos(lz * 0.6) * 0.25 * b - 0.05;
     }
-    return -Math.min(ISLE_DEEP, (f - 1) * this.r * 0.42) - 0.05;
+    // fora da margem: plataforma rasa (lagoa) e depois a encosta até o fundo — igual à conta da água (ocean.ts)
+    return -shoreDepth((f - 1) * this.r) - 0.05;
   }
   heightAt(wx: number, wz: number): number {
     return this.hLocal(wx - this.x, wz - this.z);
@@ -247,21 +248,66 @@ export class Island {
     out[3] = this.biome === 'jungle' ? 1.25 : this.biome === 'mangrove' ? 1.1 : 0.9;
     return dens;
   }
-  /** corais e algas na encosta submersa (enfeite, uma malha; sorteio próprio: não muda o resto da ilha) */
+  /** corais, pedras e capim-marinho na plataforma rasa e na encosta (enfeite, uma malha; sorteio próprio: não muda o resto da ilha).
+   *  É o que se vê de cima através da água clara: a base da ilha desce até o fundo, não "voa". */
   private buildCorals(tier: number): void {
-    const n = [8, 16, 26, 34][tier] ?? 16;
+    const n = [10, 20, 32, 42][tier] ?? 20;
     const r = mulberry(this.seed * 7919 + 101);
     const L: THREE.BufferGeometry[] = [];
+    const freeAt = (lx: number, lz: number) => !this.nodes.some((q) => underwaterNode(q.k) && Math.hypot(q.x - lx, q.z - lz) < 1.6);
     for (let i = 0, tries = 0; i < n && tries < n * 6; tries++) {
       const a = r() * Math.PI * 2;
       const d = this.r * (0.95 + r() * 0.5) + r() * 22;
       const lx = Math.cos(a) * d;
       const lz = Math.sin(a) * d;
       const h = this.hLocal(lx, lz);
-      if (h > -1.8 || h < -14) continue;
-      if (this.nodes.some((q) => underwaterNode(q.k) && Math.hypot(q.x - lx, q.z - lz) < 1.6)) continue;
-      L.push(coralCluster(r, lx, h - 0.05, lz, 0.8 + r() * 0.7));
+      if (h > -0.9 || h < -14) continue;
+      if (!freeAt(lx, lz)) continue;
+      // na lagoa rasa: corais baixinhos (não furam a água)
+      L.push(coralCluster(r, lx, h - 0.05, lz, h > -1.8 ? 0.35 + r() * 0.2 : 0.8 + r() * 0.7));
       i++;
+    }
+    // pedras escuras e tufos de capim-marinho: manchas no fundo claro
+    const rocks = [8, 14, 22, 28][tier] ?? 14;
+    const rock = new THREE.Color(this.def.rock).multiplyScalar(0.62);
+    for (let i = 0, tries = 0; i < rocks && tries < rocks * 5; tries++) {
+      const a = r() * Math.PI * 2;
+      const d = this.r * (1.02 + r() * 0.25) + 1.5 + r() * 26;
+      const lx = Math.cos(a) * d;
+      const lz = Math.sin(a) * d;
+      const h = this.hLocal(lx, lz);
+      if (h > -0.7 || h < -13) continue;
+      if (!freeAt(lx, lz)) continue;
+      i++;
+      const s = Math.min(0.3 + r() * 0.5, -h * 0.55);
+      if (i % 3) {
+        const g = new THREE.IcosahedronGeometry(s, 0);
+        g.scale(1 + r() * 0.5, 0.55 + r() * 0.3, 1 + r() * 0.5);
+        g.rotateY(r() * 6.28);
+        g.translate(lx, h + s * 0.2, lz);
+        const c = rock.clone().multiplyScalar(0.85 + r() * 0.3);
+        const col = new Float32Array(g.getAttribute('position').count * 3);
+        for (let k = 0; k < col.length; k += 3) col.set([c.r, c.g, c.b], k);
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        L.push(clean(g));
+      } else {
+        // capim-marinho: leque de lâminas
+        const blades = 5;
+        for (let b = 0; b < blades; b++) {
+          const ba = r() * 6.28;
+          const bh = Math.min(0.35 + r() * 0.5, -h * 0.7);
+          const g = new THREE.PlaneGeometry(0.16, bh, 1, 2);
+          g.translate(0, bh / 2, 0);
+          g.rotateX((r() - 0.5) * 0.5);
+          g.rotateY(ba);
+          g.translate(lx + Math.cos(ba) * 0.2, h, lz + Math.sin(ba) * 0.2);
+          const c = new THREE.Color(b % 2 ? '#2f9a5e' : '#3fb86a');
+          const col = new Float32Array(g.getAttribute('position').count * 3);
+          for (let k = 0; k < col.length; k += 3) col.set([c.r, c.g, c.b], k);
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+          L.push(clean(g));
+        }
+      }
     }
     if (!L.length) return;
     // cores vivas (sem a absorção do fundo: o coral é o "colorido" do mergulho; a neblina já esfria a distância)
@@ -297,8 +343,8 @@ export class Island {
         if (rk > 0) c.lerp(rock, rk * (0.6 + n * 0.4));
       } else if (h > 0.45) c.copy(sand).lerp(grass, (h - 0.45) / 0.3);
       else if (h > -0.1) c.copy(sand);
-      else if (h > -1.2) c.copy(wet).lerp(sand, 0.3);
-      else if (h > -9) c.copy(wet).lerp(deep, Math.min(1, (-h - 1.2) / 7));
+      else if (h > -1.6) c.copy(wet).lerp(sand, 0.55);
+      else if (h > -9) c.copy(wet).lerp(sand, 0.3).lerp(deep, Math.min(1, (-h - 1.6) / 7.4));
       else c.copy(deep).lerp(seabed, Math.min(1, (-h - 9) / 6));
       // manchinhas
       const sp = Math.sin(lx * 3.7 + lz * 2.3) * Math.sin(lz * 4.1 - lx * 1.7);
@@ -444,12 +490,12 @@ export class Island {
       this.nodes.push(nd);
     }
     // fundo do mar
-    tryPut('seaweed', 5, R * 1.05, R * 1.25 + 14, true);
-    tryPut('clay', 3, R * 1.05, R * 1.25 + 14, true);
-    tryPut('scrap', 3, R * 1.1, R * 1.25 + 16, true);
-    tryPut('shell', 4, R * 1.02, R * 1.25 + 10, true);
-    tryPut('stone', 2, R * 1.05, R * 1.25 + 14, true);
-    if (tier0 >= 2 || this.biome === 'mangrove') tryPut('pearl', tier0 >= 3 ? 3 : 2, R * 1.1, R * 1.25 + 14, true);
+    tryPut('seaweed', 5, R * 1.05 + 7, R * 1.25 + 20, true);
+    tryPut('clay', 3, R * 1.05 + 7, R * 1.25 + 20, true);
+    tryPut('scrap', 3, R * 1.1 + 7, R * 1.25 + 22, true);
+    tryPut('shell', 4, R * 1.02 + 7, R * 1.25 + 18, true);
+    tryPut('stone', 2, R * 1.05 + 7, R * 1.25 + 20, true);
+    if (tier0 >= 2 || this.biome === 'mangrove') tryPut('pearl', tier0 >= 3 ? 3 : 2, R * 1.1 + 7, R * 1.25 + 20, true);
     // malhas
     const palmVar = [palmGeo(4.6, 0.8), palmGeo(5.4, 1.2), palmGeo(4.2, 0.5)];
     const treeVar = new Map<string, THREE.BufferGeometry>();

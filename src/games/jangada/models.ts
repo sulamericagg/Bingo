@@ -246,6 +246,36 @@ export function floorGeo(): THREE.BufferGeometry {
   L.push(box(CELL, 0.12, 0.12, '#8a5a2a', 0, DECK + FLOOR_H - 0.14, h - 0.08));
   return merge(L);
 }
+/** telhado de palha (uma água-furtada por célula; cumeeira ao longo de Z local — gire com ro). Feito na altura do andar, como o piso */
+export function roofGeo(): THREE.BufferGeometry {
+  const L: THREE.BufferGeometry[] = [];
+  const h = CELL / 2;
+  const y = DECK + FLOOR_H;
+  L.push(box(CELL, 0.08, CELL, '#b88a48', 0, y - 0.04, 0));
+  const run = h + 0.16;
+  const rise = 0.66;
+  const len = Math.hypot(run, rise);
+  const ang = Math.atan2(rise, run);
+  for (const s of [-1, 1]) {
+    L.push(box(len, 0.1, CELL + 0.06, s > 0 ? '#e6c866' : '#d8b856', (s * run) / 2, y + rise / 2 + 0.02, 0, 0, 0, -s * ang));
+    // franja de palha na beirada
+    L.push(box(0.1, 0.16, CELL + 0.06, '#c8a040', s * (run + 0.01), y - 0.02, 0, 0, 0, -s * 0.3));
+  }
+  L.push(cyl(0.07, 0.07, CELL + 0.1, '#a8783a', 0, y + rise + 0.05, 0, Math.PI / 2, 0, 0, 5));
+  return merge(L);
+}
+/** reforço do piso: cinta de chapa em volta + tiras por cima */
+export function armorGeo(): THREE.BufferGeometry {
+  const L: THREE.BufferGeometry[] = [];
+  const h = CELL / 2;
+  for (const s of [-1, 1]) {
+    L.push(box(CELL + 0.05, 0.3, 0.05, '#8a94a8', 0, DECK - 0.17, s * (h + 0.005), 0, 0, 0, 0.05));
+    L.push(box(0.05, 0.3, CELL + 0.05, '#7f8aa0', s * (h + 0.005), DECK - 0.17, 0, 0, 0, 0, 0.05));
+    L.push(box(CELL - 0.08, 0.025, 0.14, '#aab4c8', 0, DECK + 0.014, s * 0.5, 0, 0, 0, 0.04));
+  }
+  for (const x of [-1, 1]) for (const z of [-1, 1]) L.push(cyl(0.05, 0.05, 0.05, '#ffd34a', x * (h - 0.12), DECK + 0.035, z * 0.5, 0, 0, 0, 6));
+  return merge(L);
+}
 /** escada: sobe para +Z local (gire com ro) */
 export function stairsGeo(): THREE.BufferGeometry {
   const L: THREE.BufferGeometry[] = [];
@@ -404,6 +434,21 @@ export function pieceGeo(k: PK, data = 0): THREE.BufferGeometry {
       L.push(cyl(0.04, 0.05, 2.6, '#8a5a2a', 0, y + 1.3, 0, 0, 0, 0, 5));
       L.push(sph(0.07, '#ffd34a', 0, y + 2.62, 0));
       break;
+    case 'spikes': {
+      // estacas na água: duas toras boiando amarradas + pontas afiadas para fora e para cima
+      for (const z of [-0.38, 0.38]) L.push(cyl(0.12, 0.12, CELL * 0.95, '#9a6a3a', 0, 0.03, z, 0, 0, Math.PI / 2, 6));
+      for (const x of [-0.5, 0.5]) L.push(box(0.07, 0.07, 0.9, '#e8c27a', x, 0.12, 0));
+      for (let i = 0; i < 5; i++) {
+        const x = -0.56 + i * 0.28;
+        const s = i % 2 ? 1 : -1;
+        L.push(cyl(0.01, 0.075, 1.0, '#e0c090', x, 0.42, s * 0.2, s * 0.55, 0, 0, 5));
+      }
+      break;
+    }
+    case 'roof':
+      return roofGeo();
+    case 'armor':
+      return armorGeo();
   }
   return merge(L);
 }
@@ -620,6 +665,14 @@ export function toolGeo(id: ItemId): THREE.BufferGeometry | null {
       L.push(cyl(0.025, 0.03, 0.45, '#a8703a', 0, 0, 0));
       L.push(box(0.2, 0.08, 0.08, '#ffb03a', 0, 0.24, 0));
       L.push(box(0.06, 0.09, 0.09, '#8a94a8', 0.11, 0.24, 0));
+      break;
+    case 'spearf':
+      // lança de dente: cabo escuro, dentão branco e dois dentinhos de lado
+      L.push(cyl(0.02, 0.025, 1.2, '#8a5a32', 0, 0.2, 0));
+      L.push(cone(0.06, 0.26, '#fff6e0', 0, 0.93, 0, 0, 0, 0, 4));
+      L.push(cone(0.03, 0.12, '#fff6e0', 0.05, 0.8, 0, 0, 0, -0.6, 4));
+      L.push(cone(0.03, 0.12, '#fff6e0', -0.05, 0.8, 0, 0, 0, 0.6, 4));
+      L.push(box(0.07, 0.07, 0.07, '#ff4fa3', 0, 0.72, 0, 0, 0.7, 0));
       break;
     case 'spear':
     case 'spear2':
