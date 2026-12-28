@@ -181,7 +181,7 @@ export class World {
     for (const h of m.houses) {
       const hm = buildHouse(h.color);
       hm.position.set(h.x, this.T.heightAt(h.x, h.z) + 0.4, h.z);
-      hm.rotation.y = h.rot;
+      hm.rotation.y = h.rot + Math.PI; // a frente olha para o pátio
       this.addStatic(hm);
       this.addPad('houses', hm, 0, 0, 3.1, 3.1, -0.4);
       this.addCircle({ x: h.x, z: h.z, r: 3.1 });

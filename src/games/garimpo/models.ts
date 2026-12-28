@@ -3,6 +3,7 @@
  *  Peças arredondadas com normais suaves, vidro e cromados brilhantes, faróis acesos,
  *  adesivos (logo, zebrado, placa), sujeira de terra nas partes baixas e LOD (kit.setLod).
  * ============================================================ */
+export { buildHouse, buildStall } from './models/camp';
 import * as THREE from 'three';
 import { Kit, lod, stretch } from './kit';
 import { buildShovel } from './models/shovel';
@@ -345,36 +346,6 @@ export function waterTexture(): THREE.Texture {
   waterT.wrapS = waterT.wrapT = THREE.RepeatWrapping;
   waterT.repeat.set(1, 2);
   return waterT;
-}
-
-export function buildHouse(color: number): THREE.Group {
-  const k = new Kit();
-  const cols = [0xe9c46a, 0x90be6d, 0xf4a261, 0x8ecae6];
-  const wall = cols[color % cols.length];
-  k.rbox(5, 0.35, 4.4, 0.04, C.woodL, 0, 0.2, 0);
-  for (const [x, z] of [
-    [2.3, 2],
-    [-2.3, 2],
-    [2.3, -2],
-    [-2.3, -2],
-  ])
-    k.box(0.25, 0.8, 0.25, C.wood, x, -0.1, z);
-  k.rbox(4.6, 2.4, 4.0, 0.05, wall, 0, 1.6, 0);
-  k.fine((kk) => {
-    for (let i = 0; i < 10; i++) kk.box(4.62, 0.03, 4.02, 0xffffff, 0, 0.6 + i * 0.24, 0);
-  });
-  k.add(new THREE.CylinderGeometry(0.01, 3.9, 1.7, 4), C.roof, 0, 3.65, 0, 0, Math.PI / 4, 0, 1.0, 1, 0.85);
-  k.rbox(1.0, 1.8, 0.08, 0.02, C.wood, 0.8, 1.3, 2.02);
-  k.rbox(1.0, 0.8, 0.08, 0.02, C.white, -1.2, 1.9, 2.02);
-  k.use('shiny').box(0.85, 0.65, 0.04, C.glass, -1.2, 1.9, 2.06).use('paint');
-  k.rbox(5, 0.1, 1.4, 0.02, C.woodL, 0, 0.42, 2.7);
-  k.box(0.12, 1.2, 0.12, C.wood, 2.4, 1.0, 3.3);
-  k.box(0.12, 1.2, 0.12, C.wood, -2.4, 1.0, 3.3);
-  k.fine((kk) => {
-    for (let i = 0; i < 9; i++) kk.box(0.05, 0.6, 0.05, C.wood, -2.3 + i * 0.57, 0.75, 3.35);
-    kk.box(4.8, 0.05, 0.05, C.wood, 0, 1.05, 3.35);
-  });
-  return k.build();
 }
 
 export function buildStock(): { root: THREE.Group; bars: THREE.InstancedMesh } {

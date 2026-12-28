@@ -42,6 +42,9 @@ try {
     window.__orb = (q, a, h, d, ty = 1) => { const P = q.pos; const y = q.yaw() + a; window.__cam([P.x + Math.sin(y) * d, P.y + h, P.z + Math.cos(y) * d, P.x, P.y + ty, P.z]); };
     window.__draw = () => { g.w.scene.updateMatrixWorld(); g.w.T.flush(); g.r.info.autoReset = true; g.render(); if (g.rp.hw) g.rp.hw.render(g.r, innerWidth, innerHeight); const i = g.r.info.render; return [i.triangles, i.calls]; };
     window.__m = m;
+    const B = await import('/src/games/garimpo/models/camp.ts');
+    // casa de tipo `t` no lugar da casa i (o mapa pode ter só duas)
+    window.__cas = (t, a, h, d, i = 0) => { const c = m.houses[i]; const b = g.w.T.heightAt(c.x, c.z); const ob = g.w.scene.children.find((o) => Math.abs(o.position.x - c.x) + Math.abs(o.position.z - c.z) < 0.01 && Math.abs(o.position.y - b - 0.4) < 0.6 && o.visible); if (ob) { ob.clear(); for (const q of [...B.buildHouse(t).children]) ob.add(q); } else console.log('clareira sem objeto da casa'); __view('tp'); const y = c.rot + Math.PI + a; __cam([c.x + Math.sin(y) * d, b + h, c.z + Math.cos(y) * d, c.x, b + 1.6, c.z]); };
     // quem gasta: triângulos e desenhos por ramo da cena (dentro da vista)
     window.__cost = (n = 14) => { const cam = g.w.camera; cam.updateMatrixWorld(); const F = new cam.projectionMatrix.constructor().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const out = {}; const e = F.elements; const pl = [[3,0,1],[3,0,-1],[3,1,1],[3,1,-1],[3,2,1],[3,2,-1]].map(([a,b,s]) => { const v=[e[a]+s*e[b],e[a+4]+s*e[b+4],e[a+8]+s*e[b+8],e[a+12]+s*e[b+12]]; const l=Math.hypot(v[0],v[1],v[2]); return v.map((x)=>x/l); });
       const walk = (o, key, d) => { if (!o.visible) return; const k = d === 0 ? '' : d <= 1 ? (o.name || o.userData.kind || o.constructor.name) + '#' + o.id : key; if (o.isMesh && o.geometry) { let ok = true; if (o.frustumCulled) { const s = (o.boundingSphere || o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere)).clone().applyMatrix4(o.matrixWorld); ok = pl.every((p) => p[0]*s.center.x+p[1]*s.center.y+p[2]*s.center.z+p[3] > -s.radius); } if (ok) { const G = o.geometry; const c = Math.min(G.drawRange.count, G.index ? G.index.count : G.getAttribute('position').count) / 3 * (o.isInstancedMesh ? o.count : 1); const r = (out[k] ??= [0, 0]); r[0] += c; r[1] += Array.isArray(o.material) ? o.material.length : 1; } } if (o.isLOD) { o.update(cam); } for (const c of o.children) walk(c, k, d + 1); };
@@ -104,6 +107,13 @@ try {
     'pa-ergue': `__run(6,{act:true});`,
     'pa-carro': `__run(12); g.worker.callBarrow(g.w); g.worker.cargo.vol=0; __run(20); g.fpc.pitch=-.33; g.snapCam(); __run(8,{act:true});`,
     'pa-carro2': `__run(6,{act:true});`,
+    'acampo-casa0': `__sit(null); __cas(0,0.5,2.2,8);`,
+    'acampo-casa1': `__cas(1,-0.3,2.0,7.5);`,
+    'acampo-casa2': `__cas(2,0.5,2.2,8);`,
+    'acampo-casa3': `__cas(3,-0.6,2.2,8);`,
+    'acampo-barraca': `const q=g.rp.stallAt; const y=Math.atan2(__m.camp.x-q.x,__m.camp.z-q.z)+.5; const h=g.w.T.heightAt(q.x,q.z); __cam([q.x+Math.sin(y)*5.5,h+2,q.z+Math.cos(y)*5.5,q.x,h+1.2,q.z]);`,
+    'acampo-patio': `__cas(0,0,2,8); const h=g.w.T.heightAt(__m.camp.x,__m.camp.z); const c=__m.houses[0]; const a=Math.atan2(c.x-__m.camp.x,c.z-__m.camp.z); __cam([__m.camp.x-Math.sin(a)*9,h+5,__m.camp.z-Math.cos(a)*9,c.x,h+1,c.z]);`,
+    'acampo-patio2': `const h=g.w.T.heightAt(__m.camp.x,__m.camp.z); const c=__m.houses[1]; const a=Math.atan2(c.x-__m.camp.x,c.z-__m.camp.z)+.35; __cam([__m.camp.x-Math.sin(a)*12,h+7,__m.camp.z-Math.cos(a)*12,c.x,h+1,c.z]);`,
     'est-engate': `__trip(1,0,1000,0,false); __go(20);`,
     'est-lona0': `__trip(1,0,1000,0,true); __go(10); g.rp.hw.setWork(true); __go(60);`,
     'est-lona1': `__act('tarp'); __go(38);`,
