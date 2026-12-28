@@ -65,7 +65,7 @@ export const PARTICLE_DEFS: Record<ParticleKind, ParticleDef> = {
   ember: { tiles: [T.ember], life: [2.2, 4.5], size: [0.05, 0.09], grow: 0.6, speed: [0.3, 1.1], up: 0.7, gravity: -0.7, drag: 0.5, turb: 0.7, rot: 0, c0: [3.4, 1.4, 0.3, 1], c1: [1.6, 0.25, 0.03, 0], additive: 1, stretch: 0, lit: 0, wind: 1, radius: 0.4, count: 4 },
   dust: { tiles: [T.mote, T.puff2], life: [1.2, 2.4], size: [0.35, 0.6], grow: 3.2, speed: [0.5, 1.7], up: 0.15, gravity: -0.12, drag: 1.6, turb: 0.2, rot: 0.6, c0: [0.62, 0.54, 0.42, 0.42], c1: [0.7, 0.64, 0.54, 0], additive: 0, stretch: 0, lit: 1, wind: 1, radius: 0.2, count: 8 },
   splash: { tiles: [T.drop], life: [0.5, 0.95], size: [0.06, 0.11], grow: 0.7, speed: [2, 4.8], up: 0.7, gravity: 9.8, drag: 0.3, turb: 0, rot: 0, c0: [0.86, 0.93, 1, 0.85], c1: [0.9, 0.96, 1, 0], additive: 0.15, stretch: 0.045, lit: 0.8, wind: 0.2, radius: 0.12, count: 12 },
-  foam: { tiles: [T.puff, T.mote], life: [0.8, 1.6], size: [0.25, 0.45], grow: 2.2, speed: [0.4, 1.6], up: 0.5, gravity: 1.2, drag: 1.4, turb: 0.1, rot: 0.6, c0: [0.95, 0.98, 1, 0.75], c1: [1, 1, 1, 0], additive: 0, stretch: 0, lit: 0.9, wind: 0.5, radius: 0.25, count: 8 },
+  foam: { tiles: [T.puff, T.mote], life: [0.8, 1.6], size: [0.25, 0.45], grow: 2.2, speed: [0.4, 1.6], up: 0.5, gravity: 1.2, drag: 1.4, turb: 0.1, rot: 0.6, c0: [0.84, 0.9, 0.96, 0.9], c1: [0.97, 0.99, 1, 0], additive: 0, stretch: 0, lit: 1, wind: 0.5, radius: 0.25, count: 8 },
   leaves: { tiles: [T.leaf], life: [2.6, 4.8], size: [0.11, 0.17], grow: 1, speed: [0.8, 2.2], up: 0.4, gravity: 1.3, drag: 1.7, turb: 0.9, rot: 4.5, c0: [0.32, 0.62, 0.2, 1], c1: [0.46, 0.5, 0.14, 0], additive: 0, stretch: 0, lit: 1, wind: 1, radius: 0.5, count: 8 },
   debris: { tiles: [T.chunk], life: [1.3, 2.4], size: [0.08, 0.2], grow: 1, speed: [3, 7], up: 0.55, gravity: 13, drag: 0.25, turb: 0, rot: 9, c0: [0.5, 0.4, 0.3, 1], c1: [0.42, 0.34, 0.27, 0], additive: 0, stretch: 0, lit: 1, wind: 0.1, radius: 0.2, count: 12 },
   steam: { tiles: [T.puff, T.mote], life: [1.0, 1.9], size: [0.3, 0.5], grow: 3, speed: [0.6, 1.4], up: 0.9, gravity: -0.9, drag: 0.9, turb: 0.2, rot: 0.5, c0: [0.92, 0.94, 0.97, 0.4], c1: [1, 1, 1, 0], additive: 0, stretch: 0, lit: 0.9, wind: 1, radius: 0.12, count: 6 },
@@ -773,6 +773,27 @@ export class GpuParticles {
   }
 }
 /** libera o atlas compartilhado (fim do app/troca de contexto) */
+const _wash = { t: 0 };
+/**
+ * Vento de hélice no chão: poeira (e folhas) correndo para fora em disco; cresce conforme desce.
+ * `height` = altura do rotor sobre o chão (some acima de ~12 m), `power` 0..1. Chame todo quadro; devolve a
+ * força 0..1 (para deitar o capim e balançar a câmera). Na água use `water.rotorWash`.
+ */
+export function rotorWashLand(fx: GpuParticles, x: number, y: number, z: number, height: number, power: number, dt: number, o: { color?: THREE.ColorRepresentation; leaves?: boolean } = {}): number {
+  const k = Math.max(0, 1 - height / 12) * power;
+  if (k <= 0.02) return 0;
+  _wash.t += dt * (6 + 14 * k);
+  while (_wash.t >= 1) {
+    _wash.t -= 1;
+    const a = Math.random() * Math.PI * 2;
+    const r = 1.2 + height * 0.35 + Math.random() * 2.5;
+    const p = { x: x + Math.cos(a) * r, y: y + 0.12, z: z + Math.sin(a) * r };
+    const out = { x: Math.cos(a), y: 0.12, z: Math.sin(a) };
+    fx.burst('dust', p, { count: 2, size: 1.2 + k, speed: 2.5 + 5 * k, dir: out, dirK: 0.9, life: 0.8, color: o.color });
+    if (o.leaves && Math.random() < 0.3) fx.burst('leaves', p, { count: 2, speed: 2 + 4 * k, dir: out, dirK: 0.7 });
+  }
+  return k;
+}
 export function disposeParticleAtlas(): void {
   atlasTex?.dispose();
   atlasTex = null;

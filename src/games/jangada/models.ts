@@ -755,47 +755,6 @@ export function seabedGeo(k: 'seaweed' | 'clay' | 'scrap' | 'shell' | 'stone'): 
 }
 
 /* ------------------------------ Mordelão (tubarão fofo) ------------------------------ */
-export function sharkModel(): { root: THREE.Group; tail: THREE.Object3D; jaw: THREE.Object3D } {
-  initMats();
-  const root = new THREE.Group();
-  const body = merge([
-    sph(0.6, '#8a7ae8', 0, 0, 0, 1, 0.75, 2.4, 12),
-    sph(0.52, '#f0ecff', 0, -0.2, 0.15, 0.9, 0.5, 2.1, 10),
-    // barbatana dorsal
-    clean(place(paint(new THREE.ConeGeometry(0.32, 0.9, 4), '#7a6ad8', 0.05), 0, 0.72, -0.1, -0.35, Math.PI / 4, 0)),
-    // nadadeiras laterais
-    box(0.9, 0.06, 0.35, '#7a6ad8', 0.55, -0.25, 0.4, 0, 0.3, -0.4),
-    box(0.9, 0.06, 0.35, '#7a6ad8', -0.55, -0.25, 0.4, 0, -0.3, 0.4),
-    // olhos grandes e bochechas
-    sph(0.17, '#ffffff', 0.32, 0.18, 1.0, 1, 1, 0.6),
-    sph(0.17, '#ffffff', -0.32, 0.18, 1.0, 1, 1, 0.6),
-    sph(0.085, '#1a1440', 0.34, 0.2, 1.08, 1, 1, 0.6),
-    sph(0.085, '#1a1440', -0.34, 0.2, 1.08, 1, 1, 0.6),
-    sph(0.035, '#ffffff', 0.37, 0.24, 1.12),
-    sph(0.035, '#ffffff', -0.31, 0.24, 1.12),
-    sph(0.1, '#ff8ab8', 0.42, -0.02, 0.95, 1, 0.6, 0.5),
-    sph(0.1, '#ff8ab8', -0.42, -0.02, 0.95, 1, 0.6, 0.5),
-    // sobrancelhas bravinhas
-    box(0.2, 0.04, 0.04, '#3a2a8a', 0.3, 0.38, 1.05, 0, 0, -0.35),
-    box(0.2, 0.04, 0.04, '#3a2a8a', -0.3, 0.38, 1.05, 0, 0, 0.35),
-  ]);
-  root.add(new THREE.Mesh(body, MAT.vc));
-  const jaw = new THREE.Group();
-  const jg: THREE.BufferGeometry[] = [sph(0.4, '#f0ecff', 0, -0.05, 0.25, 1, 0.3, 0.7, 10)];
-  for (let i = 0; i < 6; i++) jg.push(cone(0.05, 0.12, '#ffffff', (i - 2.5) * 0.11, 0.06, 0.62 - Math.abs(i - 2.5) * 0.06, 0, 0, 0, 4));
-  jaw.add(new THREE.Mesh(merge(jg), MAT.vc));
-  jaw.position.set(0, -0.2, 0.75);
-  root.add(jaw);
-  // dentes de cima
-  const top: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 6; i++) top.push(cone(0.05, 0.12, '#ffffff', (i - 2.5) * 0.11, -0.22, 1.32 - Math.abs(i - 2.5) * 0.06, Math.PI, 0, 0, 4));
-  root.add(new THREE.Mesh(merge(top), MAT.vc));
-  const tail = new THREE.Group();
-  tail.add(new THREE.Mesh(merge([sph(0.3, '#8a7ae8', 0, 0, -0.2, 0.7, 0.7, 1.4), box(0.08, 1.0, 0.5, '#7a6ad8', 0, 0.15, -0.65, 0.3, 0, 0)]), MAT.vc));
-  tail.position.set(0, 0, -1.3);
-  root.add(tail);
-  return { root, tail, jaw };
-}
 
 /* ------------------------------ Capitão Bu (fantasminha pirata) ------------------------------ */
 export function ghostModel(): { root: THREE.Group; body: THREE.Mesh; bag: THREE.Mesh } {

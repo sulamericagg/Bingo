@@ -19,8 +19,8 @@ import * as THREE from 'three';
 import { fbm2, hash2, vnoise2, worley2 } from './noise';
 import type { GfxQ } from './quality';
 
-export type PbrKind = 'grass' | 'dirt' | 'sand' | 'rock' | 'wood' | 'planks' | 'metal' | 'rust' | 'concrete' | 'asphalt' | 'brick' | 'tile' | 'fabric' | 'snow';
-export const PBR_KINDS: PbrKind[] = ['grass', 'dirt', 'sand', 'rock', 'wood', 'planks', 'metal', 'rust', 'concrete', 'asphalt', 'brick', 'tile', 'fabric', 'snow'];
+export type PbrKind = 'grass' | 'dirt' | 'sand' | 'rock' | 'wood' | 'planks' | 'metal' | 'rust' | 'concrete' | 'asphalt' | 'brick' | 'tile' | 'fabric' | 'snow' | 'paint';
+export const PBR_KINDS: PbrKind[] = ['grass', 'dirt', 'sand', 'rock', 'wood', 'planks', 'metal', 'rust', 'concrete', 'asphalt', 'brick', 'tile', 'fabric', 'snow', 'paint'];
 
 export interface PbrMaps {
   map: THREE.DataTexture;
@@ -84,6 +84,7 @@ const LOOK: Record<PbrKind, { f90: number; env: number; refl: number }> = {
   tile: { f90: 1, env: 0.8, refl: 0.2 },
   fabric: { f90: 0.05, env: 0.12, refl: 0 },
   snow: { f90: 0.25, env: 0.3, refl: 0 },
+  paint: { f90: 1, env: 0.75, refl: 0.14 },
 };
 
 /* ---- mapa de ambiente dos materiais do gfx (o `env` entrega; ver createEnvironment) ---- */
@@ -124,7 +125,9 @@ const SPEC: Record<PbrKind, { bump: number; gen: Gen }> = {
       const blades = vnoise2(u * 64, v * 220, 64, 2) * 0.6 + vnoise2(u * 220, v * 64, 220, 3) * 0.4;
       const tuft = fbm2(u * 40, v * 40, 2, 40, 4);
       const t = sat(n * 0.45 + blades * 0.5 + tuft * 0.2 - 0.05);
-      rgb(o, mix(0.2, 0.4, t), mix(0.36, 0.58, t), mix(0.11, 0.19, t));
+      // verde de campo (não neon) com tufos amarelados/secos
+      const dry = sstep(0.5, 0.78, tuft) * 0.55;
+      rgb(o, mix(mix(0.19, 0.34, t), 0.4, dry), mix(mix(0.3, 0.46, t), 0.42, dry), mix(mix(0.12, 0.19, t), 0.17, dry));
       o.h = n * 0.4 + blades * 0.6;
       o.ro = 0.88 + blades * 0.1;
       o.me = 0;
@@ -164,12 +167,14 @@ const SPEC: Record<PbrKind, { bump: number; gen: Gen }> = {
       const n = fbm2(u * 5, v * 5, 5, 5, 31);
       const rdg = 1 - Math.abs(fbm2(u * 4, v * 4, 4, 4, 32) * 2 - 1);
       worley2(u * 6, v * 6, 6, 33, w3);
-      const crack = sstep(0.07, 0.0, w3[1] - w3[0]);
+      // rachadura: fio fino e interrompido (só em parte das emendas), mais relevo e sombra do que tinta
+      const cm = sstep(0.42, 0.62, fbm2(u * 3, v * 3, 2, 3, 35));
+      const crack = sstep(0.028 + 0.02 * n, 0.0, w3[1] - w3[0]) * cm;
       const strata = Math.sin((v * 9 + n * 2.5) * Math.PI * 2) * 0.5 + 0.5;
-      const t = sat(n * 0.7 + rdg * 0.35 - crack * 0.5);
+      const t = sat(n * 0.7 + rdg * 0.35 - crack * 0.16);
       const warm = fbm2(u * 3, v * 3, 2, 3, 34);
       rgb(o, mix(0.3, 0.62, t) + warm * 0.06, mix(0.29, 0.6, t) + warm * 0.03, mix(0.28, 0.58, t) - warm * 0.03 + strata * 0.02);
-      o.h = n * 0.55 + rdg * 0.4 - crack * 0.6 + strata * 0.08 + w3[2] * 0.15;
+      o.h = n * 0.55 + rdg * 0.4 - crack * 0.45 + strata * 0.08 + w3[2] * 0.15;
       o.ro = 0.82 + (1 - t) * 0.12;
       o.me = 0;
     },
@@ -374,6 +379,21 @@ const SPEC: Record<PbrKind, { bump: number; gen: Gen }> = {
       rgb(o, l * 0.97, l * 0.985, Math.min(1, l * 1.02));
       o.h = n * 0.6 + drift * 0.3 + sp * 0.06;
       o.ro = 0.62 - (sp > 0.82 ? 0.3 : 0);
+      o.me = 0;
+    },
+  },
+  // tinta/esmalte/louça: quase branco (a cor vem de `color` ou da cor por vértice), casca de laranja
+  // bem fina, poeira nas partes baixas do relevo. Para veículo, brinquedo, vaso, placa.
+  paint: {
+    bump: 0.5,
+    gen: (u, v, o) => {
+      const peel = vnoise2(u * 90, v * 90, 90, 141);
+      const dust = fbm2(u * 5, v * 5, 4, 5, 142);
+      const scuff = sstep(0.72, 0.86, fbm2(u * 9, v * 3, 3, 3, 143));
+      const l = 0.93 - dust * 0.07 - scuff * 0.06;
+      rgb(o, l, l, l);
+      o.h = peel * 0.35 + dust * 0.3;
+      o.ro = 0.3 + dust * 0.16 + scuff * 0.25;
       o.me = 0;
     },
   },

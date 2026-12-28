@@ -390,6 +390,9 @@ export class Disaster3D implements MiniGameHandle {
   shake = 0;
   volcano: THREE.Mesh;
   volcGlow!: THREE.Sprite;
+  lavaLight: THREE.PointLight | null = null;
+  /** a superfície do jogo saiu de cena: o mar do gfx é a água (enchente parada / depois da onda) */
+  topOff = false;
   volcTop = new THREE.Vector3();
   volcGfx: Environment | null = null;
   volcSmoke: Emitter | null = null;
@@ -632,6 +635,11 @@ export class Disaster3D implements MiniGameHandle {
     this.volcGlow.scale.set(18, 12, 1);
     this.volcano.add(this.volcGlow);
     this.volcTop.set(ISLAND_R + 17, vp.craterY + 0.6, 0);
+    // a lava ilumina o que está perto (Médio/Alto): uma luz que acompanha a frente junto do jogador
+    if (this.tier >= 2) {
+      this.lavaLight = new THREE.PointLight(0xff5a1a, 0, 18, 1.6);
+      this.scene.add(this.lavaLight);
+    }
     this.scene.add(this.volcano);
     // tornado
     this.tornadoMesh = new THREE.Group();
@@ -1314,6 +1322,7 @@ export class Disaster3D implements MiniGameHandle {
     }
     this.active.clear();
     this.fluid = null;
+    this.topOff = false;
     this.fluidMesh.visible = false;
     this.baseMesh.visible = false;
     this.env.floodY = -99;
@@ -1997,13 +2006,19 @@ export class Disaster3D implements MiniGameHandle {
       // água que ficou das ondas anteriores: lâmina na ilha toda
       const bm = this.baseMesh;
       const SPAN = ISLAND_R * 2 + 90;
-      if (f.dir && f.base > 0.05) {
+      // mapa com mar: UMA água por lugar. O mar do gfx sobe e vira a água que fica (base) e a enchente
+      // parada; a superfície do jogo só cobre a onda enquanto ela está mais alta que o mar. Antes eram três
+      // superfícies quase na mesma altura (mar, base e superfície) brigando: o "remendo ciano de borda reta".
+      const seaWater = !!this.env.ocean && f.kind === 'water';
+      const gonePast = f.dir > 0 ? f.front > ISLAND_R + 10 : f.front < -ISLAND_R - 10;
+      this.topOff = seaWater && (!f.dir || (gonePast && f.level - f.base < 0.12));
+      if (f.dir && f.base > 0.05 && !seaWater) {
         bm.visible = true;
         bm.scale.set(SPAN, 1, SPAN);
         bm.position.set(0, f.base, 0);
       } else bm.visible = false;
       // mapas de ilha: o mar sobe junto com a enchente (a borda da água emenda no mar)
-      this.env.floodY = f.kind === 'water' ? (f.dir ? f.base : lv) : -99;
+      this.env.floodY = f.kind === 'water' ? (f.dir ? (f.base < 0.05 ? -99 : this.topOff ? f.base : Math.min(f.base, lv - 0.3)) : lv) : -99;
       if (f.dir) {
         // região coberta: atrás da frente (tsunami vem de −x; lava vem de +x) + o nível que ficou no resto
         const x0 = f.dir > 0 ? -SPAN / 2 : f.front;
@@ -2048,6 +2063,7 @@ export class Disaster3D implements MiniGameHandle {
       }
       if (f.level <= 0.01 && f.target <= 0 && f.base <= 0 && !this.wave.n) {
         this.fluid = null;
+        this.topOff = false;
         this.fluidMesh.visible = false;
         this.baseMesh.visible = false;
         this.env.floodY = -99;
@@ -3336,7 +3352,9 @@ export class Disaster3D implements MiniGameHandle {
         } else {
           // pé da onda: nuvem de espuma rolando
           V.set(f.front + d * (1.0 + Math.random() * 1.6), gy + 0.25, wz);
-          fxp.burst('foam', V, { count: 2, size: 1.2, speed: 0.8, life: 0.8, vel: { x: d * f.speed * 0.9, y: 0.4, z: 0 } });
+          fxp.burst('foam', V, { count: 3, size: 1.5, speed: 0.9, life: 0.9, vel: { x: d * f.speed * 0.9, y: 0.5, z: 0 } });
+          // sujeira que a onda arranca do chão (galho, terra)
+          if (Math.random() < 0.25) fxp.burst('debris', V, { count: 2, speed: 0.5, color: 0x5a4632, vel: { x: d * f.speed * 0.8, y: 2.2, z: 0 } });
         }
       } else {
         V.set(x + d, gy + lv * 0.5, wz);
@@ -3366,6 +3384,18 @@ export class Disaster3D implements MiniGameHandle {
     em.pos.copy(this.volcTop);
     const k = act ? 1 : 0.45;
     this.volcGlow.material.opacity = k * (0.42 + 0.12 * Math.sin(this.time * 2.3) + 0.06 * Math.sin(this.time * 7.1));
+    const ll = this.lavaLight;
+    if (ll) {
+      const f = this.fluid;
+      const lava = !!f && f.kind === 'lava' && this.fluidMesh.visible;
+      const want = lava ? 26 * (0.85 + 0.15 * Math.sin(this.time * 3.1) + 0.08 * Math.sin(this.time * 8.3)) : 0;
+      ll.intensity += (want - ll.intensity) * 0.08;
+      if (lava && f) {
+        const mz = this.me?.pos.z ?? 0;
+        if (f.dir) ll.position.set(f.front - f.dir * 1.2, Math.max(0, f.base) + f.level + 1.3, mz);
+        else ll.position.set(this.me?.pos.x ?? 0, f.level + 1.6, mz);
+      }
+    }
   }
 
   /** água com ondas e espuma, mar, funil do tornado e luz de tempestade (só visual) */
@@ -3373,7 +3403,7 @@ export class Disaster3D implements MiniGameHandle {
     const t = this.time;
     this.volcFx();
     const f = this.fluid;
-    this.fluidTop.visible = !!f && this.fluidMesh.visible;
+    this.fluidTop.visible = !!f && this.fluidMesh.visible && !this.topOff;
     if (f && this.fluidTop.visible) {
       const g = this.fluidTop.geometry;
       const pos = g.getAttribute('position') as THREE.BufferAttribute;

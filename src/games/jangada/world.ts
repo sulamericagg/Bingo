@@ -81,9 +81,10 @@ import { Castaway, HELP_SKINS, Helper, type HelpJob } from './helpers';
 import { Island, axeNode, isleProf, nodeLoot, profH, solidNode, underwaterNode, type INode } from './island';
 import { CELL, DECK, FLOOR_H, MAT, debrisGeo, iconTexture, initMats, linkGeo, pieceGeo, floorGeo, foundationGeo, stairsGeo, toolGeo } from './models';
 import type { JNet, NetEvent } from './net';
-import { SEABED_U, skyAt, waveH, type Ocean, type Sky, type SkyCols, type Underwater } from './ocean';
+import { SEABED_U, skyAt, type SkyCols, type Underwater } from './ocean';
 import { type Seabed } from './seabed';
-import { createEnv } from './env';
+import { JgEnv } from './env';
+import { Waterline } from './waterline';
 import { FishSchools } from './fish';
 import { GrassField, natureQ, windTime, type GrassSource } from '../../3d/nature';
 import { Raft, RaftView, bagMove, cellOf, pieceBag, type RPiece } from './raft';
@@ -203,8 +204,7 @@ export class World {
   private tier: Tier;
   private ctl: FpsControls;
   private touch: HTMLDivElement;
-  private ocean: Ocean;
-  private sky: Sky;
+  private env: JgEnv;
   private hemi: THREE.HemisphereLight;
   private sun: THREE.DirectionalLight;
   private fx: Particles;
@@ -350,13 +350,16 @@ export class World {
     this.cam = new THREE.PerspectiveCamera(72, 1, 0.1, 1400);
     this.scene.add(this.cam);
     // céu, luz, névoa, água e fundo: um ponto só (env.ts) — é onde entra o módulo gráfico compartilhado
-    const env = createEnv(this.scene, this.tier, () => this.map.map((q) => ({ x: q.x, z: q.z, r: q.r * 1.25 + 40 })));
-    this.hemi = env.hemi;
-    this.sun = env.sun;
-    this.sky = env.sky;
-    this.ocean = env.ocean;
-    this.uw = env.uw;
-    this.seabed = env.seabed;
+    this.env = new JgEnv(r, this.scene, this.cam, this.tier, () => this.map.map((q) => ({ x: q.x, z: q.z, r: q.r * 1.25 + 40 })), (x, z) => {
+      let h = -30;
+      for (const isl of this.isles.values()) if (Math.hypot(isl.x - x, isl.z - z) < isl.outer) h = Math.max(h, isl.heightAt(x, z));
+      return -h;
+    });
+    this.hemi = this.env.hemi;
+    this.wl = new Waterline(this.tier);
+    this.sun = this.env.sun;
+    this.uw = this.env.uw;
+    this.seabed = this.env.seabed;
     this.schools = new FishSchools(this.tier);
     this.scene.add(this.schools.group);
     // grama de lâminas nas ilhas (natureza compartilhada; nível mínimo = só a textura do chão)
@@ -618,6 +621,8 @@ export class World {
       return;
     }
     this.time += dt;
+    // relógio das ondas antes de qualquer conta de boiar deste quadro
+    this.env.waves(this.time, this.amp, this.off[0], this.off[1]);
     const host = this.isHost;
     if (host) this.simWorld(dt);
     else this.followWorld(dt);
@@ -635,6 +640,18 @@ export class World {
       }
     }
     this.updateRemotes(dt);
+    if (this.sharkHold) {
+      const p = this.sharkHold;
+      const sk = this.shark;
+      sk.x = p[0];
+      sk.y = p[1];
+      sk.z = p[2];
+      sk.yaw = p[3];
+      sk.st = (['away', 'circle', 'approach', 'bite', 'flee', 'hunt', 'dead'] as const)[p[4] ?? 1] as typeof sk.st;
+      sk.chomp = p[5] ?? 0;
+      sk.netT = p[6] ? 9 : 0;
+      sk.timer = 99;
+    }
     this.shark.view(dt);
     this.stepV2(dt);
     this.ghost.view(dt, (x, z) => this.waterAt(x, z));
@@ -664,7 +681,7 @@ export class World {
     return isNight(this.tod);
   }
   waterAt(x: number, z: number): number {
-    return waveH(x, z, this.time, this.amp, this.off[0], this.off[1]);
+    return this.env.heightAt(x, z);
   }
   get amp(): number {
     return 1 + this.storm * 1.7;
@@ -752,7 +769,7 @@ export class World {
     void fl;
     // tubarão (Mordelão: mora em volta da jangada)
     const swimHome = () => this.swimmers().filter((s) => Math.hypot(s[1] - cx, s[3] - cz) < 70);
-    this.shark.sim(dt, {
+    if (!this.sharkHold) this.shark.sim(dt, {
       cx,
       cz,
       edges: () => this.edges(),
@@ -1975,6 +1992,101 @@ export class World {
     this.cast = null;
   }
   /** piso livre mais perto de (x, z) (mundo) */
+  /* ---- caminho dos Ajudantes: pelos pisos, contornando parede e móvel ---- */
+  private sharkHold: number[] | null = null;
+  private wl!: Waterline;
+  private wlCol = new THREE.Color();
+  private uwFogC = new THREE.Color();
+  private waterFn = (x: number, z: number) => this.waterAt(x, z);
+  private navC = { ver: -1, boxes: [] as { x0: number; z0: number; x1: number; z1: number }[] };
+  private helpNav(): { ver: number; route: (x: number, z: number, tx: number, tz: number) => [number, number][] } {
+    if (this.navC.ver !== this.raft.ver) {
+      const R = 0.2;
+      this.navC = {
+        ver: this.raft.ver,
+        // só o que barra um boneco em pé no piso de baixo (o resto ele passa por baixo ou por cima)
+        boxes: this.raft.boxes().filter((q) => q.y0 < DECK + 1.3 && q.y1 > DECK + 0.4).map((q) => ({ x0: q.x0 - R, z0: q.z0 - R, x1: q.x1 + R, z1: q.z1 + R })),
+      };
+    }
+    return { ver: this.raft.ver, route: this.helpRoute };
+  }
+  /** o trecho (x0,z0)→(x1,z1) não bate em nada? (caixas onde ele JÁ está dentro não contam: dá para sair) */
+  private navFree(x0: number, z0: number, x1: number, z1: number, deck: boolean): boolean {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    for (const q of this.navC.boxes) {
+      if (x0 > q.x0 && x0 < q.x1 && z0 > q.z0 && z0 < q.z1) continue;
+      let t0 = 0;
+      let t1 = 1;
+      let hit = true;
+      for (const [o, dd, lo, hi] of [[x0, dx, q.x0, q.x1], [z0, dz, q.z0, q.z1]] as const) {
+        if (Math.abs(dd) < 1e-9) {
+          if (o <= lo || o >= hi) hit = false;
+        } else {
+          const ta = (lo - o) / dd;
+          const tb = (hi - o) / dd;
+          t0 = Math.max(t0, Math.min(ta, tb));
+          t1 = Math.min(t1, Math.max(ta, tb));
+          if (t0 >= t1) hit = false;
+        }
+        if (!hit) break;
+      }
+      if (hit) return false;
+    }
+    if (deck) {
+      const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.4));
+      for (let i = 1; i < n; i++) if (!this.raft.isFound(cellOf(x0 + (dx * i) / n), cellOf(z0 + (dz * i) / n))) return false;
+    }
+    return true;
+  }
+  private helpRoute = (x: number, z: number, tx: number, tz: number): [number, number][] => {
+    if (this.navFree(x, z, tx, tz, true)) return [[tx, tz]];
+    const sx = cellOf(x);
+    const sz = cellOf(z);
+    const gx = cellOf(tx);
+    const gz = cellOf(tz);
+    if (!this.raft.isFound(sx, sz)) return [[tx, tz]];
+    const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
+    const prev = new Map<number, number>([[key(sx, sz), -1]]);
+    const q: [number, number][] = [[sx, sz]];
+    let best: [number, number] = [sx, sz];
+    let bd = Math.hypot(sx - gx, sz - gz);
+    for (let qi = 0; qi < q.length; qi++) {
+      const [cx, cz] = q[qi];
+      const d = Math.hypot(cx - gx, cz - gz);
+      if (d < bd) {
+        bd = d;
+        best = [cx, cz];
+      }
+      if (d === 0) break;
+      for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + ox;
+        const nz = cz + oz;
+        const k = key(nx, nz);
+        if (prev.has(k) || !this.raft.isFound(nx, nz) || !this.navFree(cx * CELL, cz * CELL, nx * CELL, nz * CELL, false)) continue;
+        prev.set(k, key(cx, cz));
+        q.push([nx, nz]);
+      }
+    }
+    const pts: [number, number][] = [];
+    for (let k = key(best[0], best[1]); k !== -1; k = prev.get(k) ?? -1) pts.unshift([(Math.floor(k / 4096) - 2048) * CELL, ((k % 4096) - 2048) * CELL]);
+    // o destino mesmo, se der para chegar nele (ex.: do lado do baú, não dentro)
+    const last = pts[pts.length - 1];
+    if (bd === 0 && this.navFree(last[0], last[1], tx, tz, true)) pts.push([tx, tz]);
+    // corta as quinas desnecessárias
+    const out: [number, number][] = [];
+    let px = x;
+    let pz = z;
+    for (let i = 0; i < pts.length; ) {
+      let j = pts.length - 1;
+      while (j > i && !this.navFree(px, pz, pts[j][0], pts[j][1], true)) j--;
+      out.push(pts[j]);
+      px = pts[j][0];
+      pz = pts[j][1];
+      i = j + 1;
+    }
+    return out;
+  };
   private helpTile(x: number, z: number, edge = false): RPiece | null {
     let best: RPiece | null = null;
     let bd = 1e9;
@@ -2062,7 +2174,7 @@ export class World {
         h.t = 0.8;
       }
       if (h.job === 'walk') {
-        if (h.walk(dt, h.next === 'bonk' ? 2.6 : 1.7)) {
+        if (h.walk(dt, h.next === 'bonk' ? 2.6 : 1.7, this.helpNav())) {
           h.job = h.next;
           h.t = h.job === 'fix' ? 2 : h.job === 'fish' ? 2.4 : h.job === 'bonk' ? 0.6 : h.job === 'stock' ? 1.2 : 1 + Math.random() * 3;
         }
@@ -2080,7 +2192,7 @@ export class World {
         if (e && Math.hypot(e.x * CELL - h.x, e.z * CELL - h.z) > 0.9) {
           h.tx = e.x * CELL;
           h.tz = e.z * CELL;
-          h.walk(dt, 2.8);
+          h.walk(dt, 2.8, this.helpNav());
         } else h.moving = false;
         const near = Math.hypot(sh.x - h.x, sh.z - h.z) < 4.6;
         h.working = near;
@@ -2831,7 +2943,6 @@ export class World {
   private camShake = 0;
   private uwCol = new THREE.Color();
   /** cor da neblina já em sRGB (o shader do mar escreve a cor direto, sem conversão) */
-  private uwFogS = new THREE.Color();
   private photo: [number, number, number, number, number, number] | null = null;
   private handHidden = false;
   /** kit de 1ª pessoa: corpo (aceleração/frenagem da Cozinha, deslizar nas paredes) e câmera (balanço, tremor) */
@@ -4521,18 +4632,19 @@ export class World {
     const inCave = !!this.isl?.inCave(this.cam.position.x, this.cam.position.z) && !this.me.swim;
     this.caveK += ((inCave ? 1 : 0) - this.caveK) * 0.08;
     const dark = 1 - this.caveK * 0.95;
-    this.hemi.color.copy(c.amb);
-    this.hemi.groundColor.set(c.night > 0.5 ? '#0a1a3a' : '#2a6a8a');
-    this.hemi.intensity = (c.ambI + flash * 2) * dark;
+    // céu, luzes e névoa: módulo gráfico comum (hora e clima do jogo); a caverna só escurece por cima
+    this.env.frame(dt, this.tod, this.storm, flash);
+    this.hemi.intensity *= dark;
+    this.sun.intensity *= 1 - this.caveK * 0.99;
     const ld = c.night > 0.5 ? c.moon : c.dir;
-    this.sun.position.set(ld.x * 40 + this.me.x, Math.max(4, ld.y * 40), ld.z * 40 + this.me.z);
-    this.sun.target.position.set(this.me.x, 0, this.me.z);
-    this.sun.color.copy(c.sun);
-    this.sun.intensity = (c.night > 0.5 ? 0.35 : c.sunI) * (1 - this.caveK * 0.99);
     const wCam = this.waterAt(this.cam.position.x, this.cam.position.z);
-    const under = this.cam.position.y < wCam;
+    // linha d'água na câmera: só vira "debaixo d'água" (névoa azul, sem céu) quando a lente está INTEIRA mergulhada;
+    // no meio do caminho o quadro é o de fora e a parte de baixo da tela ganha a cor/distorção de dentro (waterline.ts)
+    this.wl.measure(this.cam, this.waterFn, dt);
+    const under = this.wl.full;
     const fog = this.scene.fog as THREE.FogExp2;
-    const uwFog = this.uwCol.copy(c.shallow).lerp(c.deep, 0.55).multiplyScalar(0.62 + c.sunI * 0.12);
+    const uwFog = this.env.underColor(this.uwFogC);
+    this.wlCol.copy(uwFog).multiplyScalar(1.3);
     // perto das ilhas a água é clara (vê o fundo a 25–35 m); no mar aberto fica mais fechada e escura
     let lk = 0;
     for (const i of this.isles.values()) lk = Math.max(lk, 1 - Math.max(0, Math.hypot(i.x - this.cam.position.x, i.z - this.cam.position.z) - i.r * 1.25 - 25) / 70);
@@ -4541,25 +4653,32 @@ export class World {
       // mais escuro quanto mais fundo
       const depth = Math.max(0, wCam - this.cam.position.y);
       const lkk = this.landK;
-      fog.color.copy(uwFog).multiplyScalar(Math.max(0.4, 1 - depth * (0.04 - lkk * 0.022)));
+      fog.color.copy(uwFog).multiplyScalar(Math.max(0.55, 1 - depth * (0.03 - lkk * 0.018)));
       fog.density = 0.06 - lkk * 0.03 + depth * (0.0018 - lkk * 0.0008);
     } else if (this.caveK > 0.02) {
-      fog.color.copy(c.fog).lerp(this.uwCol.set('#0a0a14'), this.caveK);
-      fog.density = 0.0045 + this.caveK * 0.06;
-    } else {
-      fog.color.copy(c.fog);
-      fog.density = 0.0036 + this.storm * 0.011 + c.night * 0.002;
+      fog.color.lerp(this.uwCol.set('#0a0a14'), this.caveK);
+      fog.density += this.caveK * 0.06;
     }
+    // (fora d'água e da caverna a névoa é a do céu: cor do horizonte, mais densa com tempo fechado)
     this.renderer.setClearColor(fog.color);
     // debaixo d'água: o lado de baixo da superfície usa a MESMA cor/densidade da neblina (sem faixa clara no horizonte)
-    this.ocean.update(this.cam, this.time, this.amp, this.off[0], this.off[1], c, fog.density, this.storm, under ? this.uwFogS.copy(fog.color).convertLinearToSRGB() : uwFog);
-    const ou = this.ocean.mat.uniforms;
-    ou.uRaft.value.set(b[0], b[1], b[2], b[3]);
-    this.ocean.setIsles([...this.isles.values()].sort((p, q) => Math.hypot(p.x - this.cam.position.x, p.z - this.cam.position.z) - Math.hypot(q.x - this.cam.position.x, q.z - this.cam.position.z)).map((i) => i.shapeU()));
-    const wake: [number, number, number, number][] = [];
-    for (const bt of this.boats) wake.push(...bt.wake.slice(0, 3));
+    this.env.waterFrame(this.cam, under);
+    this.env.setIsles([...this.isles.values()].sort((p, q) => Math.hypot(p.x - this.cam.position.x, p.z - this.cam.position.z) - Math.hypot(q.x - this.cam.position.x, q.z - this.cam.position.z)), this.cam.position.x, this.cam.position.z);
+    // espuma em volta de tudo que toca o mar: a jangada primeiro, depois barcos e chefão
+    const wake: [number, number, number, number][] = [[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, (Math.max(b[2] - b[0], b[3] - b[1]) / 2) * 1.15 + 0.6, 0.38]];
+    for (const bt of this.boats) wake.push(...(bt.wake.length ? bt.wake.slice(0, 2) : ([[bt.x, bt.z, 2.4, 0.35]] as [number, number, number, number][])));
+    if (this.me.swim) wake.push([this.me.x, this.me.z, 1.0, 0.45]);
+    if (this.shark.st !== 'away' && this.shark.y > this.waterAt(this.shark.x, this.shark.z) - 0.9) wake.push([this.shark.x, this.shark.z, 1.5, 0.4]);
+    if (this.cast) wake.push([this.cast.x, this.cast.z, 1.3, 0.4]);
     for (const bs of this.bosses) if (bs.fighting && bs.kind === 'mega' && bs.y > this.waterAt(bs.x, bs.z) - 2) wake.push([bs.x, bs.z, 4, 0.9]);
-    this.ocean.setWake(wake.slice(0, 8));
+    // restos boiando mais perto da câmera ocupam as vagas que sobrarem
+    if (wake.length < 8) {
+      const cx = this.cam.position.x;
+      const cz = this.cam.position.z;
+      const near = this.debris.filter((q) => !q.hooked && Math.hypot(q.x - cx, q.z - cz) < 26).sort((p, q) => Math.hypot(p.x - cx, p.z - cz) - Math.hypot(q.x - cx, q.z - cz));
+      for (const q of near.slice(0, 8 - wake.length)) wake.push([q.x, q.z, 0.8, 0.4]);
+    }
+    this.env.setFoam(wake);
     // o fundo aberto (1 desenho, malha pequena) fica sempre: perto da câmera a água é um pouco transparente e, sem ele,
     // a encosta da ilha aparecia como um disco escuro solto ("sombra" da ilha, que parecia voar)
     this.seabed.update(this.cam.position.x, this.cam.position.z);
@@ -4567,8 +4686,7 @@ export class World {
     SEABED_U.uCTime.value = this.time;
     SEABED_U.uCSun.value = (c.night > 0.5 ? 0.15 : c.sunI * 0.7) * (1 - this.storm * 0.6);
     SEABED_U.uCDeep.value.copy(uwFog);
-    this.sky.update(this.cam, this.time, dt, c, this.storm);
-    this.sky.group.visible = !under;
+    this.env.skyVisible = !under;
     this.uw.update(this.cam, under, this.time, dt, ld, (c.night > 0.5 ? 0.2 : c.sunI * (0.6 + this.landK * 0.35)) * (1 - this.storm * 0.6), wCam);
     const fi = this.isleAt(this.cam.position.x, this.cam.position.z);
     this.schools.update(this.cam, under, this.time, dt, wCam, Math.max(-16, fi ? fi.heightAt(this.cam.position.x, this.cam.position.z) : -16));
@@ -4599,7 +4717,8 @@ export class World {
       this.lanternLight.position.set(m.x - Math.sin(m.yaw) * 0.8, m.y + 1.4, m.z - Math.cos(m.yaw) * 0.8);
 
     }
-    this.renderer.render(this.scene, this.cam);
+    this.env.render();
+    if (this.wl.active) this.wl.draw(this.renderer, this.time, this.wlCol, this.env.glint, this.cam.aspect, 1 - this.landK);
     this.updateLabels();
   }
   private updateHand(dt: number): void {
@@ -5148,6 +5267,10 @@ export class World {
         this.storm = on ? 1 : 0;
         this.stormT = 120;
       },
+      // (testes) segura o Mordelão numa pose: [x, y, z, yaw, estado, mordida 0–1, rede]
+      sharkPose: (p: number[] | null) => {
+        this.sharkHold = p;
+      },
       shark: (peek = false) => {
         this.shark.timer = 0;
         this.shark.st = 'away';
@@ -5334,6 +5457,17 @@ export class World {
       /** ajudantes: estado, quantidade e náufrago na hora */
       helpers: () => ({ max: this.helpMax, n: this.helpers.length, list: this.helpers.map((h) => [h.skin, +h.x.toFixed(1), +h.z.toFixed(1), h.job, h.next]), cast: this.cast ? [+this.cast.x.toFixed(1), +this.cast.z.toFixed(1)] : null, castT: Math.round(this.castT), beds: this.raft.count('bed') }),
       setHelpMax: (n: number) => this.setHelpMax(n),
+      helpAdd: (x: number, z: number) => this.addHelper(this.helpers.length, x * CELL, z * CELL).skin,
+      helpGo: (i: number, x: number, z: number) => {
+        const h = this.helpers[i];
+        if (!h) return;
+        h.tx = x * CELL;
+        h.tz = z * CELL;
+        h.job = 'walk';
+        h.next = 'idle';
+      },
+      /** (testes) o ponto está dentro de parede/móvel do piso de baixo? */
+      navHit: (x: number, z: number) => this.raft.boxes().some((q) => q.y0 < DECK + 1.3 && q.y1 > DECK + 0.4 && x > q.x0 - 0.05 && x < q.x1 + 0.05 && z > q.z0 - 0.05 && z < q.z1 + 0.05),
       castNow: () => (this.castT = 0),
       /** base: energia, etapa e o que falta */
       base: () => ({ power: +this.power.toFixed(1), cap: this.powerCap, lv: this.baseLv, goals: this.stageGoals(), night: this.isNightNow() }),
@@ -5451,13 +5585,11 @@ export class World {
     this.ctl.dispose();
     this.hud.dispose();
     this.rv.dispose();
-    this.ocean.dispose();
-    this.sky.dispose();
     this.fx.dispose();
     for (const id of [...this.isles.keys()]) this.dropIsle(id);
     for (const b of this.boats) b.dispose();
-    this.uw.dispose();
-    this.seabed.dispose();
+    this.env.dispose();
+    this.wl.dispose();
     this.schools.dispose();
     this.grass.dispose();
     for (const r of this.remotes.values()) r.label.remove();

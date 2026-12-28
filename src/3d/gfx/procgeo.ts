@@ -807,6 +807,8 @@ export interface VolcanoOptions {
   seed?: number;
   /** 0,5 (nível baixo) … 1,5 */
   detail?: number;
+  /** cor do chão em volta: o pé do vulcão puxa para ela */
+  ground?: THREE.ColorRepresentation;
 }
 export interface VolcanoParts {
   /** encosta + cratera, com cor por vértice (rocha escura, cinza claro nas cristas, borda queimada) */
@@ -824,7 +826,7 @@ export interface VolcanoParts {
 export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
   const R = o.radius ?? 12;
   const H = o.height ?? 15;
-  const cr = (o.crater ?? 0.2) * R;
+  const cr = (o.crater ?? 0.26) * R;
   const cd = (o.craterDepth ?? 0.2) * H;
   const spill = o.spill ?? Math.PI;
   const seed = o.seed ?? 3;
@@ -839,8 +841,9 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
     const ca = Math.cos(a);
     const sa = Math.sin(a);
     const notch = Math.exp(-((angD(a) / 0.34) ** 2));
-    const rimN = fbm3(ca * 1.7 + 5, sa * 1.7, seed * 0.37, 3, seed);
-    const rim = H * (0.9 + 0.2 * rimN) - notch * cd * 0.75;
+    // borda quebrada: dentes largos + lascas
+    const rimN = fbm3(ca * 1.7 + 5, sa * 1.7, seed * 0.37, 3, seed) * 0.7 + fbm3(ca * 5.3, sa * 5.3, seed * 0.11 + 3, 2, seed + 5) * 0.3;
+    const rim = H * (0.86 + 0.3 * rimN) - notch * cd * 0.75;
     if (i <= NC) {
       const k = i / NC;
       const r = cr * k * (0.92 + 0.16 * rimN);
@@ -853,7 +856,14 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
     const lump = fbm3(ca * (1.5 + s * 3), sa * (1.5 + s * 3), s * 2.2, 3, seed + 23) - 0.5;
     const env = Math.sin(Math.min(1, s * 1.15) * Math.PI);
     let r = cr * (0.92 + 0.16 * rimN) + (R - cr) * s * (1 + 0.16 * (gul - 0.5) * env + 0.12 * lump * s);
-    let y = rim * prof + H * (0.1 * (gul - 0.55) + 0.07 * lump) * env;
+    let y = rim * prof + H * (0.13 * (gul - 0.55) + 0.07 * lump) * env;
+    // camadas de derrame: degraus baixos em volta do cone
+    const band = s * 11 + lump * 2.2;
+    y += H * 0.014 * (Math.min(1, (band - Math.floor(band)) * 5) - 0.5) * env;
+    // pé: pedra solta e entulho, espraiando até encontrar o chão
+    const talus = Math.max(0, s - 0.72) / 0.28;
+    y += H * 0.05 * talus * (1 - talus) * 4 * (vnoise3(ca * 9 * (1 + s), sa * 9 * (1 + s), s * 14, seed + 41) - 0.35);
+    r *= 1 + 0.1 * talus * talus;
     // canal do rasgo: a lava cavou um sulco encosta abaixo
     y -= notch * H * 0.035 * env;
     if (i === NR) { y = -0.4; r *= 1.04; }
@@ -867,6 +877,9 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
   const rockHi = new THREE.Color('#a39388');
   const burnt = new THREE.Color('#3a2a27');
   const ember = new THREE.Color('#d2481c');
+  const ash = new THREE.Color('#b9b2ac');
+  const glow = new THREE.Color('#8a3414');
+  const soil = new THREE.Color(o.ground ?? '#6f6048');
   for (let i = 0; i <= NR; i++) {
     for (let j = 0; j <= NS; j++) {
       const a = (j / NS) * Math.PI * 2;
@@ -879,7 +892,15 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
       const top = s < 0 ? 1 : Math.exp(-s * 5.5);
       c.lerp(burnt, top * 0.75);
       if (s < 0) c.lerp(ember, Math.min(1, -s * 1.1) * 0.85);
-      // faixa de cinza clara na meia encosta (lê como relevo de longe)
+      if (s > 0) {
+        // camadas (faixas claras/escuras), cinza solta no terço de cima, brilho da lava no lado do rasgo
+        const lay = Math.sin((s * 11 + n * 2.2) * Math.PI * 2);
+        c.multiplyScalar(1 + 0.09 * lay);
+        c.lerp(ash, Math.max(0, 0.55 - s) * Math.max(0, gul - 0.45) * 1.6);
+        c.lerp(glow, Math.exp(-((angD(a) / 0.42) ** 2)) * (0.5 - 0.3 * s));
+        // pé: terra e pedra que emendam no chão
+        c.lerp(soil, Math.min(1, Math.max(0, (s - 0.78) / 0.2)) * 0.75);
+      }
       c.multiplyScalar(0.86 + 0.28 * n);
       col.push(c.r, c.g, c.b);
     }
@@ -933,14 +954,19 @@ export function volcanoGeometry(o: VolcanoOptions = {}): VolcanoParts {
   const nStreams = o.streams ?? 3;
   const ST = Math.max(6, Math.round(14 * dt));
   for (let k = 0; k < nStreams; k++) {
-    const a0 = k === 0 ? spill : spill + (rs() - 0.5) * 4.6;
-    const len = k === 0 ? 1 : 0.35 + rs() * 0.4;
-    const w0 = (k === 0 ? 0.075 : 0.045) * R;
+    // 0 = rio principal pelo rasgo; 1 e 2 = braços que saem dele encosta abaixo; os outros, soltos
+    const branch = k === 1 || k === 2;
+    const a0 = k === 0 || branch ? spill : spill + (rs() - 0.5) * 4.6;
+    const start = k === 1 ? 0.3 : k === 2 ? 0.52 : 0;
+    const drift = k === 1 ? 0.55 : k === 2 ? -0.5 : 0;
+    const len = k === 0 ? 1 : branch ? 1 - start : 0.35 + rs() * 0.4;
+    const w0 = (k === 0 ? 0.07 : 0.04) * R;
     const base = lp.length / 3;
     for (let t = 0; t <= ST; t++) {
       const f = t / ST;
-      const i = NC + f * len * NO * 0.98;
-      const a = a0 + Math.sin(f * 5 + k * 2.1) * 0.11 * f;
+      const g = start + f * len;
+      const i = NC + g * NO * 0.98;
+      const a = a0 + Math.sin(g * 5) * 0.11 * g + drift * f * (0.6 + 0.4 * f);
       const w = w0 * (0.75 + 0.5 * f) * (1 - 0.25 * Math.sin(f * 9 + k));
       // os três pontos da fita seguem a MALHA da encosta (não a fórmula): nunca afundam num barranco
       const c0 = onMesh(a, i);
