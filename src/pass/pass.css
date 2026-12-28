@@ -240,3 +240,10 @@
 .pp-seg-b { font-size: 13px; padding: 9px 4px; }
 @keyframes pp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pv-music.song { animation: none; } }
+/* deitado e baixo: desenho à esquerda, texto e botões à direita (inteiro na vertical cortava em cima e embaixo) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .pa-card { max-width: 620px; max-height: calc(100vh - 24px); display: grid; grid-template-columns: 46% 1fr; align-items: center; }
+  .pa-card > canvas { grid-area: 1 / 1; width: 100% !important; height: 100% !important; object-fit: cover; }
+  .pa-card > .pa-king { grid-area: 1 / 1; align-self: center; margin: 0; z-index: 1; }
+  .pa-card > .pa-body { grid-area: 1 / 2; }
+}
