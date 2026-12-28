@@ -19,12 +19,19 @@ import { detectInitialTier } from '../../../core/quality';
 import { music } from '../../../audio';
 import { MODES } from '../../../audio/music/player';
 import { sfx } from '../../../3d/common/sfx';
-import { natureMat, natureTick } from '../../../3d/nature';
+import { Forest, GrassField, lerpSplat, naturalSplat, natureQ, natureTick, NL, setSplat, splatAttributes, terrainMaterial, TL } from '../../../3d/nature';
+import { createEnvironment, Fire, type Environment } from '../../../3d/gfx';
+import { deer, rabbit, type Creature } from '../../../3d/creature';
+import { BUS, bus as busBody, chair, chest, tent } from '../../../3d/model/camp';
+import { setLod } from '../../../3d/model/level';
+import { part } from '../../../3d/model/mb';
+import { wheelMesh } from '../../../3d/model/parts';
+import type { Tier } from '../../../core/quality';
 import { mySpec, npcSpec, PaperChar, specOf } from '../../../3d/paper';
 import { introCrew } from '../../../3d/cine/together';
 import { Cine, bump, clamp, ease, ease5, glowTex, lerp, registerTheme, seg, TAU, type Stage3D } from '../../../3d/cine';
 import { Campfire } from '../../../3d/common/campfire';
-import { G, PB, shadowBodyGeo, treeGeo, vcMat } from '../models';
+import { shadowBodyGeo, treeSpec } from '../models';
 import type { TK } from '../world';
 import { ic as nIc } from '../icons';
 
@@ -76,87 +83,83 @@ const SUBS = [
 ];
 
 /* ------------------------------ modelos ------------------------------ */
-function busModel(): { g: THREE.Group; wheels: THREE.Mesh[]; seats: THREE.Vector3[]; head: THREE.Mesh } {
+/** ônibus da colônia (src/3d/model/camp), com a frente em +x; assentos do lado da câmera (+z) */
+function busModel(): { g: THREE.Group; wheels: THREE.Object3D[]; seats: THREE.Vector3[] } {
   const g = new THREE.Group();
-  const Y = '#ffc21a';
-  const b = new PB();
-  // carroceria: parte de baixo, colunas entre as janelas, teto arredondado
-  b.add(G.box, Y, 0, 0.95, 0, 6.2, 1.1, 2.3);
-  b.add(G.box, '#1a1a22', 0, 1.42, 0, 6.24, 0.08, 2.34);
-  b.add(G.box, '#1a1a22', 0, 0.72, 0, 6.24, 0.06, 2.34);
-  for (let i = 0; i <= 5; i++) b.add(G.box, Y, -2.9 + i * 1.16, 1.95, 0, 0.18, 1.0, 2.3);
-  b.add(G.box, Y, 0, 2.5, 0, 6.2, 0.14, 2.3);
-  b.add(G.cyl12, Y, 0, 2.55, 0, 2.3, 6.2, 0.5, 0, 0, Math.PI / 2);
-  b.add(G.box, '#f4f4f0', 0, 2.82, 0, 5.4, 0.08, 1.6);
-  // frente (capô) e para-choques
-  b.add(G.box, Y, 3.75, 0.85, 0, 1.3, 0.9, 2.2);
-  b.add(G.box, '#2a2a30', 4.45, 0.45, 0, 0.16, 0.3, 2.3);
-  b.add(G.box, '#2a2a30', -3.15, 0.45, 0, 0.16, 0.3, 2.3);
-  b.add(G.box, '#dfe4ec', 4.42, 0.9, 0, 0.06, 0.4, 1.5);
-  // placa de PARE e espelhos
-  b.add(G.cyl12, '#e83a3a', -1.6, 1.15, 1.22, 0.42, 0.04, 0.42, Math.PI / 2, 0, 0);
-  b.add(G.box, '#2a2a30', 3.3, 1.9, 1.3, 0.06, 0.4, 0.22);
-  b.add(G.box, '#2a2a30', 3.3, 1.9, -1.3, 0.06, 0.4, 0.22);
-  // bandeirinha da colônia no teto
-  b.add(G.cyl, '#8a8a90', -2.6, 3.3, 0, 0.04, 1.2, 0.04);
-  b.add(G.box, '#3fae5a', -2.95, 3.65, 0, 0.7, 0.4, 0.03);
-  const body = new THREE.Mesh(b.geo(), vcMat());
-  g.add(body);
-  // vidros (sem tampar a turma)
-  const glass = new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
-  const gl = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.92, 2.28), glass);
-  gl.position.set(0, 1.95, 0);
-  g.add(gl);
-  const ws = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.9), glass);
-  ws.position.set(3.1, 1.9, 0);
-  ws.rotation.y = Math.PI / 2;
-  g.add(ws);
-  // faróis
-  const head = new THREE.Mesh(new PB().add(G.sph, '#fff6c0', 4.5, 0.85, 0.75, 0.22, 0.22, 0.1).add(G.sph, '#fff6c0', 4.5, 0.85, -0.75, 0.22, 0.22, 0.1).geo(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
-  g.add(head);
-  // rodas
-  const wg = new PB().add(G.cyl12, '#1c1c22', 0, 0, 0, 0.9, 0.36, 0.9, Math.PI / 2).add(G.cyl12, '#b8bcc8', 0, 0, 0, 0.42, 0.38, 0.42, Math.PI / 2).geo();
-  const wm = vcMat();
-  const wheels: THREE.Mesh[] = [];
-  for (const [x, z] of [
-    [2.9, 1.05],
-    [2.9, -1.05],
-    [-1.9, 1.05],
-    [-1.9, -1.05],
-  ]) {
-    const w = new THREE.Mesh(wg, wm);
-    w.position.set(x, 0.45, z);
-    g.add(w);
-    wheels.push(w);
+  const q = part((b) => busBody(b), 60);
+  // a porta fica do lado do acampamento (−z do mundo)
+  q.rotation.y = Math.PI / 2;
+  g.add(q);
+  const wheels: THREE.Object3D[] = [];
+  for (const z of [BUS.front, BUS.back])
+    for (const s of [1, -1]) {
+      const hub = new THREE.Group();
+      const w = wheelMesh(BUS.wheelR, BUS.wheelW, 0xd8dade, 'truck');
+      w.rotation.y = s > 0 ? 0 : Math.PI;
+      hub.position.set(s * BUS.track, BUS.wheelR, z);
+      hub.add(w);
+      q.add(hub);
+      wheels.push(hub);
+    }
+  const seats = [-3.16, -2.3, -1.44, -0.58, 0.28].map((x) => new THREE.Vector3(x + 0.14, 1.27, 0.66));
+  return { g, wheels, seats };
+}
+/* ------------------------------ terreno ------------------------------ */
+const sm = (a: number, b: number, v: number) => {
+  const k = clamp((v - a) / (b - a));
+  return k * k * (3 - 2 * k);
+};
+/** 0 na estrada e na clareira … 1 no mato */
+const wild = (x: number, z: number) => Math.min(sm(5, 17, x < STOP + 8 ? Math.abs(z) : Math.hypot(x - STOP - 8, z)), sm(11, 24, Math.hypot(x - CAMP.x, z - CAMP.z)));
+function height(x: number, z: number): number {
+  const k = wild(x, z);
+  const far = Math.max(0, Math.hypot(x * 0.55, z) - 34);
+  const n = Math.sin(x * 0.052 + 1.1) * Math.sin(z * 0.047 - 0.6) + 0.45 * Math.sin(x * 0.13 + z * 0.09);
+  // vala rasa na beira da estrada e trilhos das rodas
+  const rut = x < STOP + 8 ? -0.05 * Math.exp(-((Math.abs(z) - 1) ** 2) * 9) - 0.22 * Math.exp(-((Math.abs(z) - 4.6) ** 2) * 1.6) : 0;
+  return k * (0.9 + n * 1.5 + far * 0.24 * (0.75 + 0.5 * Math.sin(x * 0.021 + 2) * Math.cos(z * 0.017))) + rut;
+}
+const _w = new Float32Array(NL);
+const _g = new THREE.Color();
+const _g2 = new THREE.Color();
+/** pesos das camadas do chão + cor da grama; devolve quanto de capim nasce ali */
+function groundAt(x: number, z: number): number {
+  const jag = 0.45 * Math.sin(x * 0.9 + Math.sin(z * 1.7)) + 0.3 * Math.sin(x * 2.3 - z * 1.1);
+  const road = x < STOP + 9 ? 1 - sm(2.5, 3.7, Math.abs(z) + jag * 0.6) : 0;
+  const camp = 1 - sm(6.2, 9.4, Math.hypot(x - CAMP.x, z - CAMP.z) + jag);
+  // passagem do ônibus até a clareira
+  const way = (1 - sm(1.2, 2.4, Math.abs(x - 47.5 + z * 0.35) + jag * 0.5)) * (z < 0 && z > -10 ? 1 : 0);
+  const path = Math.max(road, camp, way);
+  naturalSplat(_w, x, z, { slope: 0.04, wet: 0.35, shade: sm(14, 40, Math.abs(z)) * 0.6 });
+  lerpSplat(_w, TL.dirt, path);
+  // capim ralo no meio da estrada
+  lerpSplat(_w, TL.dryGrass, road * 0.5 * Math.exp(-z * z * 7));
+  const n = 0.5 + 0.5 * Math.sin(x * 0.13) * Math.sin(z * 0.11);
+  _g.set('#5aa64a').lerp(_g2.set('#3f8a40'), n).lerp(_g2.set('#a88a5a'), path * 0.6);
+  return clamp(1 - path * 1.25);
+}
+function groundMesh(tier: Tier): THREE.Mesh {
+  const N = [96, 128, 176, 210][tier];
+  const M = Math.round(N * 0.8);
+  // malha fechada perto da estrada, larga no horizonte
+  const st = (u: number, near: number, far: number) => Math.sign(u) * (Math.abs(u) * near + Math.pow(Math.abs(u), 5) * far);
+  const g = new THREE.PlaneGeometry(2, 2, N, M).rotateX(-Math.PI / 2);
+  const pa = g.getAttribute('position');
+  const col = new Float32Array(pa.count * 3);
+  const SP = splatAttributes(g, pa.count);
+  for (let i = 0; i < pa.count; i++) {
+    const x = 10 + st(pa.getX(i), 92, 330);
+    const z = -4 + st(pa.getZ(i), 46, 360);
+    pa.setXYZ(i, x, height(x, z), z);
+    groundAt(x, z);
+    setSplat(SP, i, _w);
+    col.set([_g.r, _g.g, _g.b], i * 3);
   }
-  // assentos da turma (janela do lado da câmera, +z)
-  const seats = [-2.3, -1.15, 0, 1.15, 2.2].map((x) => new THREE.Vector3(x, 1.1, 0.55));
-  return { g, wheels, seats, head };
-}
-function tentGeo(col: string, col2: string): THREE.BufferGeometry {
-  const s = new THREE.Shape([new THREE.Vector2(-1.1, 0), new THREE.Vector2(1.1, 0), new THREE.Vector2(0, 1.5)]);
-  const g = new THREE.ExtrudeGeometry(s, { depth: 2, bevelEnabled: false });
-  g.translate(0, 0, -1);
-  const b = new PB().add(g, col, 0, 0, 0, 1, 1, 1);
-  b.add(G.box, col2, 0, 0.55, 1.01, 0.7, 1.0, 0.02);
-  b.add(G.cyl, '#6a3f22', 0, 0.85, 1.1, 0.05, 1.8, 0.05);
-  g.dispose();
-  return b.geo();
-}
-function logSeatGeo(): THREE.BufferGeometry {
-  return new PB().add(G.cyl12, '#7a4a2a', 0, 0.28, 0, 0.56, 2.0, 0.56, 0, 0, Math.PI / 2).add(G.cyl12, '#f3d9a8', 1.0, 0.28, 0, 0.5, 0.02, 0.5, 0, 0, Math.PI / 2).add(G.cyl12, '#f3d9a8', -1.0, 0.28, 0, 0.5, 0.02, 0.5, 0, 0, Math.PI / 2).geo();
-}
-function hillsGeo(): THREE.BufferGeometry {
-  const b = new PB();
-  let s = 3;
-  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * TAU + r() * 0.2;
-    const d = 150 + r() * 60;
-    const w = 40 + r() * 40;
-    b.add(G.sph, i % 3 ? '#4f8a4a' : '#3f7a48', Math.cos(a) * d, -6, Math.sin(a) * d, w, 22 + r() * 30, w * 0.8, 0, a, 0, 0.5);
-  }
-  return b.geo();
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, terrainMaterial({ tier }));
+  m.receiveShadow = true;
+  return m;
 }
 function noteTex(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -175,38 +178,27 @@ function noteTex(): THREE.CanvasTexture {
   return t;
 }
 
-/** paletas do céu e da luz */
-const LOOK = {
-  gold: { top: '#5a9ae0', bot: '#ffd8a0', sun: '#ffd8a0', sunI: 1.9, hemi: '#ffe8c8', hemiI: 1.25, fog: '#f2c890' },
-  dusk: { top: '#3a2a7a', bot: '#ff8a62', sun: '#ff9a60', sunI: 1.0, hemi: '#d8a0c0', hemiI: 0.85, fog: '#a86a7a' },
-  night: { top: '#070b26', bot: '#1c2458', sun: '#8aa0ff', sunI: 0.32, hemi: '#5a6ac0', hemiI: 0.42, fog: '#141a40' },
-};
-type Look = (typeof LOOK)['gold'];
-const _a = new THREE.Color();
-const _b = new THREE.Color();
-const mixC = (out: THREE.Color, a: string, b: string, k: number) => out.copy(_a.set(a)).lerp(_b.set(b), k);
+/** hora do céu ao longo do filme: fim de tarde, poente, noite */
+const hourAt = (tt: number) => (tt < T_ARRIVE - 1 ? 16.9 : tt < T_LIGHT + 1 ? lerp(16.9, 17.85, ease(seg(tt, T_ARRIVE - 1, T_LIGHT + 1))) : lerp(17.85, 20.6, ease(seg(tt, T_LIGHT + 1, T_NIGHT + 1.2))));
 
 class NoitesIntro {
   private c: Cine;
-  private tier: number;
+  private tier: Tier;
+  private env: Environment;
+  private forest: Forest;
+  private grass: GrassField;
+  private fire: Fire;
+  private herd: { c: Creature; x: number; z: number; yaw: number; run: number; seen: number }[] = [];
   private st: Stage3D;
-  private hemi = new THREE.HemisphereLight('#ffe8c8', '#3a5a2a', 1.2);
-  private sun = new THREE.DirectionalLight('#ffd8a0', 1.8);
   private fireL = new THREE.PointLight('#ff9a40', 0, 26, 1.3);
   private lampL = new THREE.PointLight('#fff2c0', 0, 9, 1.4);
-  private skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(1, 0.1, 0).normalize() }, sunC: { value: new THREE.Color() } };
-  private stars: THREE.Points;
-  private moon: THREE.Mesh;
   private bus: ReturnType<typeof busModel>;
   private kids: PaperChar[] = [];
   private hero: PaperChar;
   private boss: PaperChar;
-  private flames: THREE.Mesh[] = [];
-  private embers: THREE.Sprite[] = [];
   private notes: THREE.Sprite[] = [];
   private glowT: THREE.CanvasTexture;
   private noteT: THREE.CanvasTexture;
-  private fireGlow: THREE.Sprite;
   private shadows: { g: THREE.Group; eyes: THREE.Mesh[]; p: THREE.Vector3; ph: number }[] = [];
   private fireflies: THREE.Points | null = null;
   private beam: THREE.Mesh;
@@ -221,7 +213,7 @@ class NoitesIntro {
       music: 'noitesIntro',
       subs: SUBS,
       vignette: 'rgba(30,10,40,.5)',
-      grade: 'saturate(1.12) contrast(1.05)',
+      grade: 'saturate(1.06)',
       iconBg: '#fff1d6',
       title: {
         at: T_TITLE,
@@ -231,132 +223,100 @@ class NoitesIntro {
         top: '14%',
       },
     });
-    const st = this.c.stage3d(this.tier, { fov: 50, far: 600 });
+    const tier = this.tier;
+    setLod(tier <= 1 ? 1 : 0);
+    const st = this.c.stage3d(tier, { fov: 46, far: 900, near: 0.15, shadows: true });
     this.st = st;
     const S = st.scene;
-    S.fog = new THREE.Fog('#f2c890', 40, 230);
-    S.add(this.hemi, this.sun, this.sun.target, this.fireL, this.lampL);
-    // céu
-    const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(400, 24, 14),
-      new THREE.ShaderMaterial({
-        uniforms: this.skyU,
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader:
-          'uniform vec3 top; uniform vec3 bot; uniform vec3 sunDir; uniform vec3 sunC; varying vec3 vD; void main(){ float h = vD.y; vec3 c = mix(bot, top, smoothstep(-0.05, 0.55, h)); float s = max(dot(vD, normalize(sunDir)), 0.0); c += sunC * (pow(s, 40.0) * 0.9 + pow(s, 5.0) * 0.25); gl_FragColor = vec4(c, 1.0); }',
-      }),
-    );
-    sky.renderOrder = -10;
-    sky.name = 'sky';
-    S.add(sky);
-    const sp: number[] = [];
-    const NS = [250, 400, 600, 800][this.tier] ?? 400;
-    for (let i = 0; i < NS; i++) {
-      const a = Math.random() * TAU;
-      const e = 0.08 + Math.random() * 1.4;
-      sp.push(Math.cos(a) * Math.cos(e) * 380, Math.sin(e) * 380, Math.sin(a) * Math.cos(e) * 380);
+    this.env = createEnvironment(st.r, S, st.cam, { quality: tier, hour: 16.9, weather: 'fair', ground: '#5c6b45', fogBase: 0.0028, weatherParticles: false, sky: { ambientScale: 1.25 } });
+    const sun = this.env.sun;
+    if (tier >= 2) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.setScalar(tier >= 3 ? 2048 : 1024);
+      sun.shadow.normalBias = 0.04;
+      const c = sun.shadow.camera;
+      c.left = c.bottom = -24;
+      c.right = c.top = 24;
+      c.far = 140;
     }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#fff8e0', size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
-    S.add(this.stars);
-    this.moon = new THREE.Mesh(new THREE.SphereGeometry(10, 16, 12), new THREE.MeshBasicMaterial({ color: '#f4f2ff', fog: false, transparent: true, opacity: 0 }));
-    S.add(this.moon);
-    // chão: grama com estrada de terra e a clareira
-    const gg = new THREE.PlaneGeometry(500, 500, 100, 100).rotateX(-Math.PI / 2);
-    const pa = gg.getAttribute('position');
-    const col: number[] = [];
-    const cg = new THREE.Color();
-    for (let i = 0; i < pa.count; i++) {
-      const x = pa.getX(i);
-      const z = pa.getZ(i);
-      const road = Math.abs(z) < 3.2 && x < STOP + 6 ? 1 : 0;
-      const dc = Math.hypot(x - CAMP.x, z - CAMP.z);
-      const clear = dc < 9 ? 1 - dc / 9 : 0;
-      const n = Math.sin(x * 0.31) * Math.sin(z * 0.27) * 0.5 + Math.sin(x * 0.07 + z * 0.11) * 0.5;
-      cg.set(n > 0.2 ? '#5aa04a' : '#4a9040').lerp(_a.set('#b08a5a'), Math.max(road * 0.9, clear * 0.85));
-      col.push(cg.r, cg.g, cg.b);
-      pa.setY(i, Math.max(0, Math.hypot(x, z) - 120) * 0.08);
-    }
-    gg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    gg.computeVertexNormals();
-    S.add(new THREE.Mesh(gg, vcMat()));
-    S.add(new THREE.Mesh(hillsGeo(), vcMat()));
-    // árvores (instâncias): ao longo da estrada e em volta da clareira
-    const tm = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 });
-    const per: THREE.Matrix4[][] = [[], [], [], []];
+    S.add(this.fireL, this.lampL);
+    S.add(groundMesh(tier));
+    // mata: a mesma floresta do jogo (perto em malha, longe em cartaz)
+    this.forest = new Forest(S, st.r, tier, { models: 8, far: 260, wind: { amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 } }).auto(S);
+    const sp = [0, 1, 2, 3].map((k) => this.forest.species(treeSpec(k as TK), tier >= 2 ? 2 : 1));
     let s = 11;
     const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    const NT = [140, 220, 320, 420][this.tier] ?? 220;
-    const q = new THREE.Quaternion();
-    for (let i = 0; i < NT * 3 && per.reduce((a, l) => a + l.length, 0) < NT; i++) {
-      const x = -90 + r() * 180;
-      const z = -70 + r() * 140;
-      if (Math.abs(z) < 6.5 && x < STOP + 8) continue;
+    const NT = [230, 380, 620, 800][tier];
+    const feet: [number, number, number][] = [];
+    for (let i = 0, n = 0; i < NT * 4 && n < NT; i++) {
+      const x = -110 + r() * 230;
+      const z = (r() < 0.5 ? -1 : 1) * (7 + Math.pow(r(), 1.5) * 92) - 4;
+      if (Math.abs(z) < 7.5 && x < STOP + 10) continue;
       const dc = Math.hypot(x - CAMP.x, z - CAMP.z);
-      if (dc < 12.5) continue;
-      if (Math.hypot(x - STOP, z) < 9) continue;
-      const near = dc < 30;
-      const k = near ? (r() < 0.6 ? 1 : r() < 0.5 ? 2 : 0) : r() < 0.45 ? 0 : r() < 0.5 ? 1 : 3;
-      const sc = 0.85 + r() * 0.6;
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * TAU);
-      per[k].push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(sc, sc * (0.9 + r() * 0.3), sc)));
+      if (dc < 13 || Math.hypot(x - STOP, z) < 10) continue;
+      // janela para a câmera ver o vale dos dois lados da estrada
+      if (z > 0 && z < 24 && x < 36 && r() < 0.75) continue;
+      if (feet.some((f) => Math.hypot(f[0] - x, f[1] - z) < 2.4)) continue;
+      const near = dc < 34;
+      const k = near ? (r() < 0.55 ? 1 : r() < 0.4 ? 2 : 0) : r() < 0.45 ? 0 : r() < 0.55 ? 1 : 3;
+      const sc = 1 + r() * 0.75;
+      this.forest.plant(sp[k], x, height(x, z) - 0.15, z, { s: sc, rot: r() * TAU, lean: 0 });
+      feet.push([x, z, 0.35 * sc]);
+      n++;
     }
-    per.forEach((list, k) => {
-      if (!list.length) return;
-      const im = new THREE.InstancedMesh(treeGeo(k as TK, this.tier === 0 ? 1 : 0), tm, list.length);
-      list.forEach((m, i) => im.setMatrixAt(i, m));
-      im.frustumCulled = false;
-      S.add(im);
-    });
+    this.forest.ready();
+    this.grass = new GrassField(S, {
+      height,
+      cell: (x, z, out) => {
+        const k = groundAt(x, z);
+        out[0] = _g.r;
+        out[1] = _g.g;
+        out[2] = _g.b;
+        out[3] = 0.9 + 0.25 * Math.sin(x * 0.21 + z * 0.17);
+        return k;
+      },
+    }, natureQ(tier).grass, { width: 1.1, height: 0.95 });
+    this.grass.setAnchors(feet);
     // acampamento
-    const fire = new Campfire({ level: 2, ring: true, seats: 0 }).group;
-    fire.position.copy(CAMP);
-    S.add(fire);
-    const fm = ['#ff5a1a', '#ffb030', '#fff3a0'].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: [0.85, 0.9, 0.95][i], blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    for (let i = 0; i < 3; i++) {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 8), fm[i]);
-      f.visible = false;
-      S.add(f);
-      this.flames.push(f);
-    }
+    const put = (o: THREE.Object3D, x: number, z: number, ry: number) => {
+      o.position.set(CAMP.x + x, height(CAMP.x + x, CAMP.z + z), CAMP.z + z);
+      o.rotation.y = ry;
+      o.traverse((m) => (m.castShadow = m.receiveShadow = true));
+      S.add(o);
+    };
+    const pit = new Campfire({ level: 2, ring: true, seats: 4, seatR: 2.7, detail: tier > 0 ? 2 : 1 }).group;
+    put(pit, 0, 0, 0);
+    this.fire = new Fire(this.env.quality, { scale: 1.15, size: 0, particles: this.env.particles, post: this.env.post, seed: 3 });
+    this.fire.object.position.copy(CAMP).y += 0.12;
+    S.add(this.fire.object);
     this.glowT = glowTex();
-    this.fireGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowT, color: '#ff9a40', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    this.fireGlow.position.copy(CAMP).setY(1.2);
-    this.fireGlow.scale.setScalar(9);
-    S.add(this.fireGlow);
-    const NE = [10, 16, 26, 34][this.tier] ?? 16;
-    for (let i = 0; i < NE; i++) {
-      const e = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowT, color: '#ffc060', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      e.userData.ph = Math.random();
-      e.userData.a = Math.random() * TAU;
-      S.add(e);
-      this.embers.push(e);
-    }
-    const tents: [number, number, number, string, string][] = [
-      [-6.5, -3.5, 0.9, '#ff6a8a', '#ffd34a'],
-      [-2.5, -7, 0.2, '#4aa8ff', '#ffffff'],
-      [4.8, -6, -0.5, '#ffb02e', '#7a3a10'],
-      [7, 1.5, -1.2, '#7ad86a', '#2a6a2a'],
+    const tents: [number, number, number, number, number][] = [
+      [-7.4, -3.2, 0.25, 0xc8553d, 0xf0d9a0],
+      [-3.1, -7.6, 0.1, 0x3f7d8c, 0xf2c14e],
+      [4.3, -7.2, -0.15, 0xd99a2b, 0x7a3a1c],
+      [8.0, -1.0, -0.2, 0x5f8a45, 0xf0e2b8],
     ];
-    for (const [x, z, ry, a, b] of tents) {
-      const m = new THREE.Mesh(tentGeo(a, b), vcMat());
-      m.position.set(CAMP.x + x, 0, CAMP.z + z);
-      m.rotation.y = ry + Math.atan2(-x, -z);
-      S.add(m);
-    }
-    for (let i = 0; i < 3; i++) {
-      const a = 0.6 + i * 1.9;
-      const m = new THREE.Mesh(logSeatGeo(), vcMat());
-      m.position.set(CAMP.x + Math.cos(a) * 3.1, 0, CAMP.z + Math.sin(a) * 3.1);
-      m.rotation.y = -a + Math.PI / 2;
-      S.add(m);
-    }
+    for (const [x, z, ry, a, b] of tents) put(part((q) => tent(q, a, b)), x, z, ry + Math.atan2(-x, -z));
+    put(part((q) => chair(q, 0x3f7d8c)), 3.9, 2.2, -2.3);
+    put(part((q) => chair(q, 0xc8553d)), 4.6, 0.9, -1.9);
+    put(part((q) => chest(q, { wood: 0x8a5a32, iron: 0x4a4e54, open: 1, full: true })), -4.6, 1.3, 1.9);
+    // bichos do mato, olhando o ônibus passar
+    const wildlife: [(t: Tier) => Creature, number, number, number][] = [
+      [deer, -38, -7.8, 0.9],
+      [deer, -33.5, -10.5, 0.2],
+      [deer, 2, -8.6, 0.5],
+      [rabbit, -24, 5.4, 2.6],
+      [rabbit, -20.5, -4.9, 0.3],
+      [rabbit, 38, -6.4, 0.8],
+    ];
+    wildlife.slice(0, tier === 0 ? 3 : 6).forEach(([mk, x, z, yaw]) => {
+      const c = mk(tier);
+      S.add(c.root);
+      this.herd.push({ c, x, z, yaw, run: 0, seen: 0 });
+    });
     // ônibus
     this.bus = busModel();
+    this.bus.g.traverse((o) => (o.castShadow = o.receiveShadow = true));
     S.add(this.bus.g);
     // turma (o SEU Bloop + amigos) e a monitora
     this.hero = new PaperChar(mySpec(), { radius: 0.42, cell: 128, shadow: true });
@@ -470,39 +430,8 @@ class NoitesIntro {
     const cam = st.cam;
     natureTick(dt);
     // ---------------- luz / céu ----------------
-    const kDusk = ease(seg(tt, T_ARRIVE - 2, T_LIGHT + 2));
     const kNight = ease(seg(tt, T_LIGHT + 2, T_NIGHT + 1.5));
-    const L1: Look = LOOK.gold;
-    const L2: Look = LOOK.dusk;
-    const L3: Look = LOOK.night;
-    const pick = (k: keyof Look) => (kNight > 0 ? [L2[k], L3[k], kNight] : [L1[k], L2[k], kDusk]) as [string, string, number];
-    const mc = (key: keyof Look, out: THREE.Color) => {
-      const [a, b, k] = pick(key);
-      return mixC(out, a, b, k);
-    };
-    mc('top', this.skyU.top.value);
-    mc('bot', this.skyU.bot.value);
-    mc('sun', this.skyU.sunC.value).multiplyScalar(1 - kNight);
-    mc('sun', this.sun.color);
-    mc('hemi', this.hemi.color);
-    const fog = st.scene.fog as THREE.Fog;
-    mc('fog', fog.color);
-    fog.near = lerp(40, 25, kNight);
-    fog.far = lerp(230, 110, kNight);
-    st.r.setClearColor(fog.color);
-    const num = (k: 'sunI' | 'hemiI') => (kNight > 0 ? lerp(L2[k], L3[k], kNight) : lerp(L1[k], L2[k], kDusk));
-    this.sun.intensity = num('sunI');
-    this.hemi.intensity = num('hemiI');
-    this.hemi.groundColor.set(kNight > 0.5 ? '#141a30' : '#3a5a2a');
-    // sol baixo no oeste (+x) descendo; lua no leste
-    const sunA = lerp(0.2, -0.06, kDusk);
-    this.skyU.sunDir.value.set(Math.cos(sunA) * 0.9, Math.sin(sunA), -0.42).normalize();
-    this.sun.position.set(cam.position.x + 60, 40 * Math.max(0.15, Math.sin(sunA) + 0.25), cam.position.z - 30);
-    this.sun.target.position.copy(cam.position).setY(0);
-    (this.stars.material as THREE.PointsMaterial).opacity = kNight;
-    this.stars.position.copy(cam.position);
-    this.moon.position.set(cam.position.x + 190, cam.position.y + 130, cam.position.z - 150);
-    (this.moon.material as THREE.MeshBasicMaterial).opacity = kNight;
+    this.env.setTime(hourAt(tt));
     // ---------------- ônibus ----------------
     const bx = this.busX(tt);
     const moving = tt < T_ARRIVE + 1.5;
@@ -510,8 +439,24 @@ class NoitesIntro {
     this.bus.g.position.set(bx, bounce, 0);
     this.bus.g.rotation.z = moving ? Math.sin(tt * 3.3) * 0.012 : 0;
     const spd = moving ? 7.5 * (1 - seg(tt, T_ARRIVE - 0.4, T_ARRIVE + 1.6)) : 0;
-    for (const w of this.bus.wheels) w.rotation.z -= (spd * dt) / 0.45;
+    for (const w of this.bus.wheels) w.rotation.x += (spd * dt) / BUS.wheelR;
     this.bus.g.updateMatrixWorld();
+    // ---------------- bichos ----------------
+    for (const h of this.herd) {
+      const near = Math.hypot(bx - h.x, h.z) < 11 && tt < T_ARRIVE + 1;
+      if (near) h.seen += dt;
+      // levanta a cabeça; se o ônibus chega perto, corre para o mato
+      h.run += ((near && h.seen > 0.5 ? 1 : 0) - h.run) * Math.min(1, dt * 3);
+      const away = h.z < 0 ? Math.PI : 0;
+      if (h.run > 0.05) {
+        h.yaw += Math.atan2(Math.sin(away - h.yaw), Math.cos(away - h.yaw)) * Math.min(1, dt * 3);
+        const v = h.run * 4.2 * dt;
+        h.x += Math.sin(h.yaw) * v;
+        h.z += Math.cos(h.yaw) * v;
+      }
+      h.c.act = h.run > 0.1 || Math.hypot(bx - h.x, h.z) < 20 ? 'live' : 'eat';
+      h.c.place(h.x, height(h.x, h.z), h.z, h.yaw, dt);
+    }
     // ---------------- turma ----------------
     const out = tt >= T_ARRIVE + 2;
     const kids = [this.hero, ...this.kids];
@@ -520,7 +465,7 @@ class NoitesIntro {
       const a = Math.PI + 0.35 + i * 0.6;
       return new THREE.Vector3(CAMP.x + Math.cos(a) * R, 0, CAMP.z + Math.sin(a) * R);
     };
-    const door = new THREE.Vector3(1.8, 0, -1.6).applyMatrix4(this.bus.g.matrixWorld).setY(0);
+    const door = new THREE.Vector3(1.6, 0, -1.75).applyMatrix4(this.bus.g.matrixWorld).setY(0);
     kids.forEach((ch, i) => {
       const p = new THREE.Vector3();
       let yaw = Math.PI / 2;
@@ -576,24 +521,15 @@ class NoitesIntro {
     // ---------------- fogo ----------------
     const lit = ease(seg(tt, T_LIGHT + 0.5, T_LIGHT + 1.6));
     const fs = lit * (1 + bump(seg(tt, T_LIGHT + 0.5, T_LIGHT + 1.4)) * 0.6);
-    this.flames.forEach((f, i) => {
-      f.visible = lit > 0.01;
-      const w = [1, 0.7, 0.4][i];
-      const h = [1.8, 1.4, 0.9][i] * Math.pow(Math.max(0.001, fs), 0.65) * (1 + Math.sin(tt * (9 + i * 3) + i) * 0.12);
-      f.scale.set(w * fs, h, w * fs);
-      f.position.set(CAMP.x + Math.sin(tt * 3 + i) * 0.05, h / 2 + 0.15, CAMP.z + Math.cos(tt * 2.6 + i) * 0.05);
-      f.rotation.y = tt * (0.6 + i * 0.4);
-    });
     const flick = 1 + Math.sin(tt * 13) * 0.08 + Math.sin(tt * 7.3) * 0.06;
-    this.fireL.position.copy(CAMP).setY(1.6);
-    this.fireL.intensity = lit * (2.2 + kNight * 2.5) * flick;
-    (this.fireGlow.material as THREE.SpriteMaterial).opacity = lit * (0.25 + kNight * 0.45) * flick;
-    for (const e of this.embers) {
-      const u = (e.userData.ph + tt * 0.45) % 1;
-      e.position.set(CAMP.x + Math.cos(e.userData.a + u * 3) * (0.2 + u * 0.6), 0.6 + u * 4.5, CAMP.z + Math.sin(e.userData.a + u * 3) * (0.2 + u * 0.6));
-      e.scale.setScalar(0.18 * (1 - u) + 0.04);
-      (e.material as THREE.SpriteMaterial).opacity = lit * (1 - u) * 0.95;
-    }
+    this.fire.object.visible = lit > 0.01;
+    this.fire.size = Math.min(1, fs * 0.62);
+    this.fire.dim = 0.5 + kNight * 0.5;
+    this.fire.wind.set(0.35, 0.2);
+    this.fire.update(dt, cam);
+    // rebatida quente nas barracas e na turma (existe em todos os níveis)
+    this.fireL.position.copy(CAMP).setY(1.7);
+    this.fireL.intensity = lit * (4 + kNight * 9) * flick;
     if (tt >= T_LIGHT + 0.5) this.cue('whoosh', () => {
       sfx.ignite();
       sfx.fire();
@@ -660,8 +596,8 @@ class NoitesIntro {
     } else if (tt < T_ARRIVE) {
       // 2. pertinho das janelas (a turma cantando)
       const k = ease(seg(tt, T_WIN, T_ARRIVE));
-      pos.set(bx + lerp(-2.2, 1.6, k), 2.2, 4.1);
-      look.set(bx + lerp(-1.4, 0.4, k), 1.95, 0.4);
+      pos.set(bx + lerp(-3.4, 0.6, k), 2.25, 3.7);
+      look.set(bx + lerp(-2.5, -0.5, k), 1.92, 0.4);
     } else if (tt < T_LIGHT) {
       // 3. chegada: plano aberto da clareira, a turma descendo
       const k = ease(seg(tt, T_ARRIVE, T_LIGHT));
@@ -702,10 +638,22 @@ class NoitesIntro {
     cam.position.copy(pos);
     cam.lookAt(look);
     cam.rotation.z += Math.sin(tt * 0.8) * 0.004;
-    st.render();
+    this.forestTick(dt);
+    this.env.update(dt);
+    this.env.render();
+  }
+
+  private forestTick(_dt: number): void {
+    const c = this.st.cam.position;
+    this.grass.update(c.x, c.y, c.z);
   }
 
   private dispose(): void {
+    this.fire.dispose();
+    for (const h of this.herd) h.c.dispose();
+    this.grass.dispose();
+    this.forest.dispose();
+    this.env.dispose();
     this.hero.dispose();
     this.boss.dispose();
     for (const k of this.kids) k.dispose();

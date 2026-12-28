@@ -4,6 +4,7 @@ import * as camp from '../../src/3d/model/camp';
 import { setLod } from '../../src/3d/model/level';
 import { geom, part } from '../../src/3d/model/mb';
 import { solidMat } from '../../src/3d/model/mats';
+import { wheelMesh } from '../../src/3d/model/parts';
 import { itemModel } from '../../src/games/noites/itemmodels';
 import { vcMat } from '../../src/games/noites/models';
 const Q = new URLSearchParams(location.search);
@@ -48,8 +49,21 @@ if (q === 'machado') {
   C.position.set(0, 1.25, 2);
   C.lookAt(0, 0.05, 0);
 } else {
-  const f = (camp as never as Record<string, (b: never, o?: never) => void>)[Q.get('f') ?? q];
-  add(part((b) => f(b as never)), 0, 0, 0, +(Q.get('ry') ?? 0.6));
+  const ry = +(Q.get('ry') ?? 0.6);
+  if (q === 'onibus') {
+    const g = part((b) => camp.bus(b));
+    for (const z of [camp.BUS.front, camp.BUS.back]) for (const s of [1, -1]) {
+      const w = wheelMesh(camp.BUS.wheelR, camp.BUS.wheelW, 0xd8dade, 'truck');
+      w.position.set(s * camp.BUS.track, camp.BUS.wheelR, z);
+      w.rotation.y = s > 0 ? 0 : Math.PI;
+      g.add(w);
+    }
+    add(g, 0, 0, 0, ry);
+  } else {
+    add(part((b) => camp.tent(b, 0xc8553d, 0xf0d9a0)), -1.6, 0, 0, 0.35);
+    add(part((b) => camp.tent(b, 0x3f7d8c, 0xf2c14e, { shut: true })), 1.8, 0, -0.6, -0.5);
+    add(part((b) => camp.chair(b, 0x3f8f5a)), 0.2, 0, 1.6, 0.3);
+  }
   const d = +(Q.get('d') ?? 7);
   C.position.set(0, d * 0.3, d);
   C.lookAt(0, +(Q.get('h') ?? 1), 0);

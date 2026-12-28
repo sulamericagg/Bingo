@@ -181,7 +181,7 @@ function bowl(b: Mb, soup: number, inside: () => void): void {
   tinted(b, (x, y, z, c) => (mixTo(c, 0x5f3018, 0.35 * Math.max(0, wob(x, y, z, 20)) + (y < 0.02 ? 0.4 : 0)), mixTo(c, 0xe0c79a, Math.abs(y - 0.105) < 0.009 ? 0.8 : 0)), () => b.use(CLAY, 0x9c5a30).lathe(smooth([[0, 0.012], [0.068, 0.01], [0.075, 0], [0.09, 0.004], [0.145, 0.05], [0.182, 0.115], [0.186, 0.148], [0.176, 0.153], [0.166, 0.14]], b.lo ? 2 : 5).concat([[0.158, 0.118]]), 'y', 0, 0, 0, 36));
   tinted(b, (x, _y, z, c) => (mixTo(c, 0x000000, 0.22 * Math.max(0, (Math.hypot(x, z) - 0.12) / 0.05)), mixTo(c, 0xffe0a0, 0.28 * Math.max(0, wob(x, 0, z, 44)))), () => b.use([0.14, 0, 0, 0], soup).surf((u, v) => {
     const r = v * 0.172;
-    return [Math.cos(u * 6.2832) * r, 0.127 + 0.0018 * Math.sin(r * 90) + (v > 0.98 ? 0.004 : 0), -Math.sin(u * 6.2832) * r] as P3;
+    return [Math.cos(u * 6.2832) * r, 0.127 + 0.0018 * Math.sin(r * 90) + (v > 0.98 ? 0.004 : 0), Math.sin(u * 6.2832) * r] as P3;
   }, b.lo ? 12 : 32, b.lo ? 2 : 9));
   inside();
 }
@@ -254,7 +254,7 @@ export function salad(b: Mb): void {
 export function skewer(b: Mb): void {
   b.at(0, 0.075, 0, () => {
     b.use(WOOD, 0x8a5c34).tube([[-0.36, 0, 0.004], [-0.1, 0.006, -0.004], [0.14, -0.004, 0.004], [0.34, 0.004, 0]], 0.0105, 8, 5);
-    b.use(FLESH, 0xe6cf9f).lathe([[0, 0.375], [0.0105, 0.335]], 'x', 0, 0, 0, 8);
+    b.use(FLESH, 0xe6cf9f).lathe([[0.0105, 0.335], [0, 0.375]], 'x', 0, 0, 0, 8);
     for (let i = 0; i < 4; i++) {
       const x = -0.16 + i * 0.125;
       b.at(x, 0, 0, () => {
@@ -262,8 +262,8 @@ export function skewer(b: Mb): void {
           tinted(b, (_x, y, z, c) => mixTo(c, 0x2a1408, 0.75 * Math.max(0, Math.sin(z * 70 + y * 20)) ** 4), () => b.use([0.4, 0, 0, 0], 0xd87a22).cyl(0.052, 0.045, 'x', 0, 0, 0, 24, 0.009));
           b.use(FLESH, 0xf2ab54).cyl(0.022, 0.047, 'x', 0, 0, 0, 14, 0.001);
         } else {
-          tinted(b, (_x, y, z, c) => (mixTo(c, 0x2a1408, 0.7 * Math.max(0, Math.sin(z * 66 - y * 12)) ** 4), mixTo(c, 0xe2b478, 0.3)), () => b.use([0.38, 0, 0, 0], 0x9a5a2a).lathe(smooth([[0, 0.062], [0.045, 0.05], [0.074, 0.012], [0.07, -0.006]], 4), 'x', 0, 0, 0, 24));
-          b.use(FLESH, 0xe8d2a6).lathe([[0.07, -0.006], [0.028, -0.002], [0.026, -0.036], [0, -0.038]], 'x', 0, 0, 0, 18);
+          tinted(b, (_x, y, z, c) => (mixTo(c, 0x2a1408, 0.7 * Math.max(0, Math.sin(z * 66 - y * 12)) ** 4), mixTo(c, 0xe2b478, 0.3)), () => b.use([0.38, 0, 0, 0], 0x9a5a2a).lathe(smooth([[0.07, -0.006], [0.074, 0.012], [0.045, 0.05], [0, 0.062]], 4), 'x', 0, 0, 0, 24));
+          b.use(FLESH, 0xe8d2a6).lathe([[0, -0.038], [0.026, -0.036], [0.028, -0.002], [0.07, -0.006]], 'x', 0, 0, 0, 18);
         }
       }, i * 1.1, 0, 0);
     }
@@ -297,7 +297,7 @@ export function mug(b: Mb, enamel: number, drink: number, cream: boolean): void 
       b.use([0.3, 0, 0, 0], 0x23303c).ball(0.0022 + rnd(i) * 0.0028, Math.cos(a) * 0.0995, 0.02 + rnd(i + 70) * 0.15, Math.sin(a) * 0.0995, 5);
     }
   });
-  tinted(b, (x, _y, z, c) => (mixTo(c, 0x000000, 0.3 * Math.max(0, (Math.hypot(x, z) - 0.07) / 0.022)), mixTo(c, 0xffe2b0, 0.22 * Math.max(0, wob(x, 0, z, 60)))), () => b.use([0.1, 0, 0, 0], drink).surf((u, v) => [Math.cos(u * 6.2832) * v * 0.0935, 0.164, -Math.sin(u * 6.2832) * v * 0.0935] as P3, b.lo ? 12 : 28, b.lo ? 2 : 5));
+  tinted(b, (x, _y, z, c) => (mixTo(c, 0x000000, 0.3 * Math.max(0, (Math.hypot(x, z) - 0.07) / 0.022)), mixTo(c, 0xffe2b0, 0.22 * Math.max(0, wob(x, 0, z, 60)))), () => b.use([0.1, 0, 0, 0], drink).surf((u, v) => [Math.cos(u * 6.2832) * v * 0.0935, 0.164, Math.sin(u * 6.2832) * v * 0.0935] as P3, b.lo ? 12 : 28, b.lo ? 2 : 5));
   if (cream) for (let i = 0; i < 6; i++) b.at(Math.cos(i * 1.25) * (i ? 0.045 : 0), 0.172 + rnd(i) * 0.006, Math.sin(i * 1.25) * (i ? 0.045 : 0), () => tinted(b, (_x, y, _z, c) => mixTo(c, 0xc98d50, (y - 0.004) * 45), () => b.use([0.75, 0, 0, 0], i % 3 === 1 ? 0xf7c9cf : 0xfdf6ea).cyl(0.0185, 0.03, 'y', 0, 0, 0, 14, 0.006)), rnd(i + 3) - 0.5, i, rnd(i + 5) * 1.2);
   else {
     b.at(0.02, 0.166, 0.02, () => leaf(b, 0.055, 0.032, 0x4f9a35, 0.06), 0, 1, 0);
@@ -360,7 +360,7 @@ export function balm(b: Mb): void {
   tinted(b, (x, _y, z, c) => mixTo(c, 0xc94a44, Math.sin(x * 120) > 0.2 !== Math.sin(z * 120) > 0.2 ? 0.85 : 0), () => bent(b, (v) => {
     const r = Math.hypot(v.x, v.z);
     if (r > 0.086) v.y += 0.012 * Math.cos(Math.atan2(v.z, v.x) * 9) * ((r - 0.086) / 0.03);
-  }, () => b.use(CRUST, 0xf6ecd8).lathe(smooth([[0, 0.176], [0.06, 0.172], [0.084, 0.156], [0.083, 0.146], [0.118, 0.118]], 5), 'y', 0, 0, 0, 54)));
+  }, () => b.use(CRUST, 0xf6ecd8).lathe(smooth([[0.118, 0.118], [0.083, 0.146], [0.084, 0.156], [0.06, 0.172], [0, 0.176]], 5), 'y', 0, 0, 0, 54)));
   b.use(WOOD, 0xb89868).lathe([[0.083, 0.14], [0.09, 0.146], [0.083, 0.152]], 'y', 0, 0, 0, 24);
   b.use(FLESH, 0xf6ecd8).box(0.075, 0.055, 0.004, 0, 0.065, 0.101, 0.002);
   b.at(0, 0.055, 0.105, () => leaf(b, 0.05, 0.035, 0x3f8a34, 0.05), Math.PI / 2, 0, 0.9);
