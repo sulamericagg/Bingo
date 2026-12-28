@@ -408,6 +408,27 @@ export class World {
     return Math.hypot(x - l.x, z - l.z) < l.r + 3 ? l.level : -1e9;
   };
 
+  /** correnteza em (x,z) (m/s) — water/system.ts troca pela da simulação */
+  currentAt = (_x: number, _z: number, o: [number, number]): void => {
+    o[0] = o[1] = 0;
+  };
+  /** pisos de madeira em cima da água ou do chão (cais, barco): retângulo girado, altura do tampo */
+  readonly decks: { x: number; z: number; yaw: number; hx: number; hz: number; y: number }[] = [];
+  /** onde o pé apoia em (x,z) para quem está na altura `y` (por baixo do cais passa) */
+  floorAt(x: number, z: number, y: number): number {
+    let h = this.T.heightAt(x, z);
+    for (const d of this.decks) {
+      if (d.y <= h || d.y > y + 1.9) continue;
+      const dx = x - d.x;
+      const dz = z - d.z;
+      if (dx * dx + dz * dz > d.hx * d.hx + d.hz * d.hz) continue;
+      const c = Math.cos(d.yaw);
+      const s = Math.sin(d.yaw);
+      if (Math.abs(dx * c - dz * s) < d.hx && Math.abs(dx * s + dz * c) < d.hz) h = d.y;
+    }
+    return h;
+  }
+
   setTier(t: Tier): void {
     const changed = (t <= 1) !== (this.tier <= 1);
     this.tier = t;

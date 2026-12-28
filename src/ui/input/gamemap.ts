@@ -92,7 +92,7 @@ const MAPS: Record<string, GameMap> = {
     runHint: false, // Shift = descer (voo/veículo)
   },
   garimpo: {
-    acts: { interact: 'KeyE', primary: [{ sel: '[data-act=primary]' }, 'pass'], inventory: [{ sel: '.rp-bag' }, 'KeyI'] },
+    acts: { interact: 'KeyE', jump: 'Space', run: 'ShiftLeft', primary: [{ sel: '[data-act=primary]' }, 'KeyX'], secondary: [{ sel: '[data-act=secondary]' }, 'KeyF'], inventory: [{ sel: '.rp-bag' }, 'KeyI'] },
   },
   disaster: {
     acts: { camera: [{ sel: '.camview-btn' }, 'KeyC'] },

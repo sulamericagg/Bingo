@@ -27,7 +27,9 @@ import { Hud } from './hud';
 import { ensureHudDefs, H3I, type H3Icon } from '../../ui/hud3d';
 import { camBadge, camLabel, CamViews, type CamCtx, type CamMode as CamView } from './camview';
 // FPKIT: 1ª pessoa a pé (câmera da Cozinha: balanço, olho suave em rampa) + pá na mão
-import { FpCamera, fpTuning, HeldItem } from '../../3d/fpkit';
+import { FpCamera, FpSteps, fpTuning, HeldItem, Reticle, type StepFloor } from '../../3d/fpkit';
+import { S as SURF } from '../../3d/model/mats';
+import { MAT_GRASS, MAT_MUD, MAT_ROAD, MAT_SAND } from './terrain';
 import { IC, type IconKey } from './icons';
 import { Arms, gripTo } from '../../3d/model/hands';
 import { part, rpoly } from '../../3d/model/mb';
@@ -693,6 +695,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       camYaw: 0,
       receiverAt: (x, y, z, self, slack, drop) => this.receiverAt(x, y, z, self, slack ?? 0, !!drop),
       sfx: (n) => this.sound(n),
+      water: (x, z, v) => this.water?.pour(x, z, v) ?? 0,
       others: this.ms,
     };
     // ESCAVAÇÃO: terra solta com física, poeira, área com estacas, cabine com monitor, som hidráulico
@@ -734,6 +737,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const guest = this.guest;
     const wk = new Worker(guest ? PCOL[color] : undefined, 'me'); // PAPER: 'me' = meu Bloop
     wk.ghost = guest;
+    wk.canSwim = true;
     this.worker = wk;
     // CAMP: sem carrinho ainda (pá + baldinho)
     if (this.camp && !this.camp.has('barrow')) wk.setNoBarrow(true);
@@ -747,7 +751,14 @@ export class Garimpo implements MiniGameHandle, BotHost {
       const a = Math.atan2(d0.x - m.camp.x, d0.z - m.camp.z);
       wk.place(m.camp.x + Math.sin(a) * 8, m.camp.z + Math.cos(a) * 8, a, w);
     }
-    else wk.place(s.worker.x, s.worker.z, s.worker.yaw, w);
+    else {
+      // save feito dentro da água ou fora do mapa: volta para a terra firme (nunca prende a partida)
+      const q = s.worker;
+      const bad = !(q.x > 9 && q.z > 9 && q.x < 183 && q.z < 183) || w.waterY(q.x, q.z) - w.T.heightAt(q.x, q.z) > 0.5;
+      const sp = this.camp ? this.camp.site.lay.spawn : { x: m.camp.x, z: m.camp.z, yaw: q.yaw };
+      if (bad) wk.place(sp.x, sp.z, sp.yaw, w);
+      else wk.place(q.x, q.z, q.yaw, w);
+    }
     wk.cargo.vol = s.worker.vol;
     wk.cargo.gold = s.worker.gold;
     w.scene.add(wk.group);
@@ -804,6 +815,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     hud.setKind(this.cur.kind, s.expert);
     setNotifyTop(114); // abaixo do chip de objetivo do acampamento (até ~106 px): não se sobrepõem no 1º minuto
     setNotifyAlign('center');
+    this.reticle = new Reticle(this.wrap);
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'gb-toast';
     this.wrap.appendChild(this.toastEl);
@@ -1447,6 +1459,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const s = this.sv!;
     const hud = this.hud!;
     const cur = this.cur!;
+    if (cur === this.worker && !this.inMine) this.bodyFx(dt, this.worker);
     // detector
     const det = !this.inMine && this.detOn && (cur === this.worker || cur.kind === 'excavator' || cur.kind === 'pickup') ? this.detect(cur.pos.x, cur.pos.z) : null;
     if (det !== null) {
@@ -1487,8 +1500,10 @@ export class Garimpo implements MiniGameHandle, BotHost {
       arrow,
       canEnter: this.inMine ? Math.hypot(this.ug!.pos.x - this.ug!.cx(this.ug!.entrance), this.ug!.pos.z - this.ug!.cz(this.ug!.entrance)) < UGCS * 2.3 : cur === this.worker ? !!this.nearMachine() || this.nearPortal() : false,
       hot2: (nearHopper && cur.fill > 0.01 && (cur !== this.worker || this.worker.held)) || (cur === this.worker && this.worker.held && cur.fill > 0.01 && !!this.bedNear()),
-      water: cur === this.worker && (this.worker!.water > 0 || this.atWater()),
-      barrow: cur === this.worker && !this.inMine && !this.worker!.noBarrow ? (this.worker!.held ? 'drop' : this.worker!.canGrab() ? 'grab' : 'far') : null,
+      water: cur === this.worker && !this.inMine && (this.worker!.water > 0 || !!this.worker!.waterNear(this.w!)),
+      barrow: cur === this.worker && !this.inMine && !this.worker!.noBarrow ? (this.worker!.held ? 'drop' : this.worker!.canGrab() ? 'grab' : null) : null,
+      waterK: cur === this.worker ? this.worker!.water : 0,
+      swim: cur === this.worker && this.worker!.body.swim.swimming,
     });
     // partículas, terreno
     w.clods.update(dt, w.T, w.waterY);
@@ -1509,12 +1524,6 @@ export class Garimpo implements MiniGameHandle, BotHost {
     this.rp?.post(dt); // RP
   }
 
-  private atWater(): boolean {
-    const g = this.worker!.group;
-    const x = g.position.x + Math.sin(g.rotation.y) * 1.3;
-    const z = g.position.z + Math.cos(g.rotation.y) * 1.3;
-    return this.w!.waterY(x, z) > this.w!.T.heightAt(x, z) + 0.15;
-  }
   private bedNear(): Machine | null {
     const wk = this.worker!;
     // boca da caçamba do carrinho de mão
@@ -1540,12 +1549,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       wk.grabBarrow(this.w);
       sfx.click();
       tap('light');
-    } else {
-      // TRAVA DO CARRINHO: longe (ou preso na água / num buraco) = ele vem para as mãos — nunca fica inalcançável
-      if (!wk.callBarrow(this.w)) return;
-      sfx.whoosh();
-      tap('light');
-    }
+    } else return;
     if (this.mp instanceof MpGuest) this.mp.action('barrow', { b: wk.netBarrow() });
   }
 
@@ -1618,14 +1622,93 @@ export class Garimpo implements MiniGameHandle, BotHost {
     // cavando ao lado do carrinho: o rosto vira para o buraco
     if (wk.held && this.fpDig > 0.001) cam.quaternion.premultiply(_dq.setFromAxisAngle(_dg.set(0, 1, 0), -0.38 * this.fpDig));
     // nunca dentro do morro (descendo de costas, borda de buraco)
-    const floor = w.T.heightAt(cam.position.x, cam.position.z) + 0.35;
+    const floor = Math.max(w.T.heightAt(cam.position.x, cam.position.z) + 0.35, w.waterY(cam.position.x, cam.position.z) + 0.16);
     if (cam.position.y < floor) cam.position.y = floor;
     this.camPos.copy(cam.position);
     this.heldTick(dt, wk, true);
     w.follow(g.position.x, g.position.z);
     w.veg?.occlude(cam.position.x, cam.position.z, g.position.x + fx * 3, g.position.z + fz * 3);
+    this.aimStep(wk, cam);
     this.water?.camFx(cam, dt);
   }
+  /** mira: onde o centro da tela bate no chão ou na água (a pá corta e a água cai exatamente ali) */
+  private aimStep(wk: Worker, cam: THREE.PerspectiveCamera): void {
+    const w = this.w!;
+    const A = wk.aim;
+    A.ok = false;
+    const o = cam.position;
+    const d = cam.getWorldDirection(_dg2);
+    const p = wk.group.position;
+    let pt = 0;
+    for (let t = 0.3; t < 5.2; t += 0.12) {
+      const x = o.x + d.x * t;
+      const z = o.z + d.z * t;
+      const y = o.y + d.y * t;
+      const h = w.T.heightAt(x, z);
+      const wy = w.waterY(x, z);
+      if (y > Math.max(h, wy)) {
+        pt = t;
+        continue;
+      }
+      // refina entre os dois últimos passos
+      let lo = pt;
+      let hi = t;
+      for (let i = 0; i < 5; i++) {
+        const m = (lo + hi) / 2;
+        const mx = o.x + d.x * m;
+        const mz = o.z + d.z * m;
+        if (o.y + d.y * m > Math.max(w.T.heightAt(mx, mz), w.waterY(mx, mz))) lo = m;
+        else hi = m;
+      }
+      A.x = o.x + d.x * hi;
+      A.z = o.z + d.z * hi;
+      A.y = o.y + d.y * hi;
+      A.wet = wy > h + 0.05;
+      const r = Math.hypot(A.x - p.x, A.z - p.z);
+      A.ok = r < 3.1;
+      break;
+    }
+    // empurrando o carrinho a pá corta ao lado: sem mira na caçamba
+    const cart = wk.held && !wk.noBarrow;
+    const st = this.paused || this.camp?.busy ? 'off' : !A.ok ? 'idle' : A.wet || (wk.water > 0 && wk.pouring > 0.1) ? 'hot' : 'aim';
+    this.reticle?.set(cart && !A.wet && wk.water <= 0 ? 'off' : st, A.wet || wk.water > 0 ? '#8fdcff' : '#fff');
+  }
+  private reticle: Reticle | null = null;
+  private steps = new FpSteps();
+  /** piso embaixo do pé */
+  private floorKind(x: number, z: number, y: number): StepFloor {
+    const T = this.w!.T;
+    if (y > T.heightAt(x, z) + 0.25) return 'wood';
+    const m = T.mat[T.idx(x, z)];
+    if (m === MAT_GRASS) return 'grass';
+    if (m === MAT_SAND) return 'sand';
+    if (m === MAT_MUD || T.wetAt(x, z) > 0.55) return 'mud';
+    return m === MAT_ROAD ? 'gravel' : 'dirt';
+  }
+  /** passo, pouso, resgate e trava de corrida do garimpeiro do jogador */
+  private bodyFx(dt: number, wk: Worker): void {
+    const b = wk.body;
+    const p = wk.group.position;
+    const fk = this.floorKind(p.x, p.z, p.y);
+    if (!this.fpOn) this.walkBob += dt * 8 * b.speedK;
+    this.steps.update(this.fpOn ? this.fpc.bob : this.walkBob, b, fk);
+    if (b.landed > 0) {
+      this.steps.land(b.landed, b.swim.depth > 0.1 ? 'water' : fk);
+      if (this.fpOn) this.fpc.kick(Math.min(1, b.landed / 9));
+      b.landed = 0;
+    }
+    if (b.rescued) {
+      b.rescued = false;
+      p.set(b.x, b.y, b.z);
+      this.hud?.unlockRun();
+      sfx.whoosh();
+      notify(t('gb.w.outWater', 'De volta à margem!'), { icon: 'refresh' });
+      this.snapCam();
+    }
+    const hud = this.hud!;
+    hud.root3d.classList.toggle('gb-swim', b.swim.swimming);
+  }
+  private walkBob = 0;
   /** entrando na 1ª pessoa: olhando um pouco para baixo (a caçamba e os pegadores aparecem) */
   private fpEnter(snap: boolean): void {
     if (this.fpOn && !snap) return;
@@ -1646,6 +1729,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     cam.near = 0.3;
     cam.updateProjectionMatrix();
     if (this.heldRoot) this.heldRoot.visible = false;
+    this.reticle?.set('off');
+    if (this.worker) this.worker.aim.ok = false;
     for (const h of this.worker?.hands ?? []) h.children[0].visible = true;
   }
   /** cavar: a lâmina entra no chão no MESMO ponto em que o jogo tira a terra (à frente; empurrando o
@@ -1655,12 +1740,10 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const item = this.heldItem!;
     const g = wk.group;
     const yaw = g.rotation.y;
-    const cart = wk.held;
+    const cart = wk.held && !wk.noBarrow;
     // alvo no chão, no referencial da câmera sem inclinação (x = direita, −z = frente)
-    const fw = cart ? 0.9 : 1.1;
-    const sd = cart ? 1.0 : 0;
-    const wx = g.position.x + Math.sin(yaw) * fw - Math.cos(yaw) * sd;
-    const wz = g.position.z + Math.cos(yaw) * fw + Math.sin(yaw) * sd;
+    const wx = wk.digX;
+    const wz = wk.digZ;
     const dx = wx - cam.position.x;
     const dz = wz - cam.position.z;
     const tx = -dx * Math.cos(yaw) + dz * Math.sin(yaw);
@@ -1722,7 +1805,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
       // braços no referencial da cabeça (+z = para a frente, +x = esquerda)
       const arms = new Arms(hue, [[0.21, -0.34, -0.12], [-0.21, -0.34, -0.12]], 0.31, 0.29);
       arms.group.rotation.y = Math.PI;
-      root.add(item, arms.group);
+      this.cupObj = this.buildCup();
+      root.add(item, arms.group, this.cupObj);
       root.traverse((o) => {
         o.frustumCulled = false;
       });
@@ -1735,10 +1819,13 @@ export class Garimpo implements MiniGameHandle, BotHost {
     }
     const root = this.heldRoot;
     const dk = wk.digK;
-    const shovel = on && wk.water <= 0 && (!wk.held || dk >= 0);
+    const swim = on && wk.body.swim.swimming;
+    // com água nas mãos ela aparece; cavar traz a pá de volta na hora
+    const cup = on && !swim && dk < 0 && wk.water > 0 && wk.vessel !== 'barrow';
+    const shovel = on && !swim && !cup && (!wk.held || wk.noBarrow || dk >= 0);
     // empurrando o carrinho: os braços vão até os punhos dele
-    const cart = on && wk.held && !shovel;
-    root.visible = shovel || cart;
+    const cart = on && wk.held && !wk.noBarrow && !shovel && !cup && !swim;
+    root.visible = shovel || cart || cup || swim;
     this.heldItem!.visible = shovel;
     // em 1ª pessoa quem segura são os braços da câmera
     for (const h of wk.hands) h.children[0].visible = !on;
@@ -1753,11 +1840,64 @@ export class Garimpo implements MiniGameHandle, BotHost {
       root.quaternion.copy(cam.quaternion);
       this.heldSoil!.visible = false;
     }
+    if (cup || swim) this.handPose(wk, swim);
+    this.cupObj!.visible = cup;
     root.updateMatrixWorld(true);
-    const from = cart ? wk.hands : this.heldGrips;
+    const from = cart ? wk.hands : cup || swim ? this.freeGrips : this.heldGrips;
     this.heldArms!.follow(0, from[0]);
     this.heldArms!.follow(1, from[1]);
     this.heldArms!.solve();
+  }
+  /** mãos livres: braçada nadando; em concha (ou com o balde) levando água */
+  private freeGrips = [new THREE.Object3D(), new THREE.Object3D()];
+  private cupObj: THREE.Group | null = null;
+  private cupWater: THREE.Mesh | null = null;
+  private cupPail: THREE.Object3D | null = null;
+  private handPose(wk: Worker, swim: boolean): void {
+    const [L, R] = this.freeGrips;
+    if (swim) {
+      // peito: estica juntas na frente, abre para os lados e recolhe
+      const ph = wk.body.swim.stroke;
+      const k = wk.body.speedK;
+      const open = Math.max(0, Math.sin(ph));
+      const z = -0.44 - 0.16 * Math.cos(ph) * (0.35 + k * 0.65);
+      const x = 0.12 + open * 0.24 * (0.5 + k * 0.5);
+      const y = -0.27 - open * 0.05 + Math.sin(ph * 2) * 0.012;
+      gripTo(L, 1, [-x, y, z], [-0.5 - open * 0.6, 0, -1], [0.25, 1, -0.1]);
+      gripTo(R, -1, [x, y, z], [0.5 + open * 0.6, 0, -1], [-0.25, 1, -0.1]);
+      return;
+    }
+    const b = Math.sin(this.fpc.bob * 2) * 0.008 * wk.body.speedK;
+    const p = wk.pouring;
+    const c = this.cupObj!;
+    const pail = wk.vessel === 'bucket';
+    this.cupPail!.visible = pail;
+    c.position.set(0.02, -0.3 + b + p * 0.06, -0.5 - p * 0.05);
+    c.rotation.set(-p * (pail ? 1.05 : 0.5), 0, 0);
+    const lv = 0.25 + wk.water * 0.75;
+    this.cupWater!.scale.set(pail ? 1.75 : lv, 1, pail ? 1.75 : lv);
+    this.cupWater!.position.y = pail ? -0.1 + wk.water * 0.13 : 0.004 + wk.water * 0.012;
+    this.cupWater!.visible = wk.water > 0.03;
+    if (pail) {
+      gripTo(L, 1, [-0.135, -0.29 + b + p * 0.08, -0.47], [0, 1, 0.25], [1, 0, 0]);
+      gripTo(R, -1, [0.175, -0.29 + b + p * 0.08, -0.47], [0, 1, 0.25], [-1, 0, 0]);
+    } else {
+      gripTo(L, 1, [-0.035, -0.325 + b + p * 0.05, -0.49], [0.42, 0.1, -1], [-0.55, -1, 0]);
+      gripTo(R, -1, [0.075, -0.325 + b + p * 0.05, -0.49], [-0.42, 0.1, -1], [0.55, -1, 0]);
+    }
+  }
+  private buildCup(): THREE.Group {
+    const c = new THREE.Group();
+    const w = new THREE.Mesh(new THREE.CircleGeometry(0.062, 20).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ color: 0x7fc4e0, specular: 0xffffff, shininess: 140, transparent: true, opacity: 0.82 }));
+    w.renderOrder = 3;
+    this.cupWater = w;
+    const pail = part((b) => {
+      b.use(SURF.steel, 0xaab4ba);
+      b.lathe([[0, -0.13], [0.088, -0.13], [0.094, -0.126], [0.108, -0.03], [0.112, -0.026], [0.111, -0.02], [0.119, 0.055], [0.126, 0.06], [0.125, 0.068], [0.118, 0.069], [0.111, 0.058], [0.088, -0.118], [0, -0.118]], 'y', 0, 0, 0, 28);
+    }, 9, 0.004);
+    this.cupPail = pail;
+    c.add(w, pail);
+    return c;
   }
   private cabIn: Machine | null = null;
   private cabGear = 1;

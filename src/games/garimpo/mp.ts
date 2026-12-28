@@ -181,6 +181,7 @@ export class MpHost {
     const name = String(m.name ?? 'Bloop').slice(0, 24);
     const skin = typeof m.skin === 'string' ? m.skin : 'bloop';
     const wk = new Worker(PCOL[slot], peerSpec(id, skin));
+    wk.canSwim = true;
     wk.cargo.cap = g.barrowCap();
     wk.digPow = g.shovelPow();
     const hp = g.cur!.pos;
@@ -276,6 +277,8 @@ export class MpHost {
     k.diff = !!c[15];
     k.mode4 = Math.max(0, Math.min(2, Math.round(num(c[16], 1)))) as 0 | 1 | 2;
     k.pressure = Math.max(0, Math.min(2, Math.round(num(c[17], 1)))) as 0 | 1 | 2;
+    k.wat = !!c[18];
+    k.run = !!c[19];
   }
   private action(m: NetMsg): void {
     const r = this.peers.get(String(m.from));
@@ -828,7 +831,7 @@ export class MpGuest {
       yaw: r3(wk.group.rotation.y),
       sp: r2(wk.speedNow),
       cy: r3(g.camYawNow),
-      c: [r2(ctl.mx), r2(ctl.my), r2(ctl.rx), r2(ctl.ry), r2(ctl.gas), r2(ctl.brake), b(this.latch.act || ctl.act), b(this.latch.act2 || ctl.act2), b(ctl.up), b(ctl.down), b(ctl.drive), b(ctl.expert), b(ctl.hand), b(ctl.auto), ctl.gearSel, b(ctl.diff), ctl.mode4, ctl.pressure],
+      c: [r2(ctl.mx), r2(ctl.my), r2(ctl.rx), r2(ctl.ry), r2(ctl.gas), r2(ctl.brake), b(this.latch.act || ctl.act), b(this.latch.act2 || ctl.act2), b(ctl.up), b(ctl.down), b(ctl.drive), b(ctl.expert), b(ctl.hand), b(ctl.auto), ctl.gearSel, b(ctl.diff), ctl.mode4, ctl.pressure, b(ctl.wat), b(ctl.run)],
     });
     this.latch.act = this.latch.act2 = false;
   }

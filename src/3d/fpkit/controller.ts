@@ -7,6 +7,7 @@
 import type { FpCollider, SweepResult } from './collide';
 import type { HeightGround } from './ground';
 import { fpTuning, type FpTuning } from './tuning';
+import { newSwim, type FpWater } from './water';
 
 export interface FpMoveInput {
   /** direcional: x = direita, y = FRENTE (−1..1, módulo ≤ 1) — FpsControls.dir() */
@@ -18,6 +19,7 @@ export interface FpMoveInput {
 }
 
 const SW: SweepResult = { x: 0, z: 0, hitX: false, hitZ: false };
+const CUR: [number, number] = [0, 0];
 
 export class FpController {
   x = 0;
@@ -35,6 +37,16 @@ export class FpController {
   /** velocidade-alvo usada no último steer() */
   curSpeed = 0;
   tune: FpTuning;
+  /** água do mundo (null = não existe): vadear, nadar, sair e resgate */
+  water: FpWater | null = null;
+  readonly swim = newSwim();
+  /** correndo de verdade neste quadro (corrida pedida, andando e fora da água funda) */
+  running = false;
+  /** velocidade (m/s, positiva) do último toque no chão ou na água; o chamador lê e zera */
+  landed = 0;
+  /** o resgate levou o corpo de volta ao seco; o chamador lê e zera (aviso, som, som de respingo) */
+  rescued = false;
+  private want = 0;
   constructor(
     tune: FpTuning | Readonly<FpTuning> = fpTuning(),
     public collider: FpCollider | null = null,
@@ -59,11 +71,18 @@ export class FpController {
     const fz = -Math.cos(yaw);
     const rx = Math.cos(yaw);
     const rz = -Math.sin(yaw);
-    const sp = sprint ? t.speed * t.sprintMul : t.speed;
+    const w = this.swim;
+    const mag = Math.hypot(mx, my);
+    this.want = mag;
+    // de costas não corre; nadando, correr = braçada forte
+    this.running = sprint && mag > 0.5 && my > 0.2;
+    let sp = this.running ? t.speed * (w.swimming ? 1 + (t.sprintMul - 1) * 0.6 : t.sprintMul) : t.speed;
+    if (this.water) sp *= w.swimming ? t.swimMul : 1 - 0.5 * w.wade;
     this.curSpeed = sp;
     const tvx = (fx * my + rx * mx) * sp;
     const tvz = (fz * my + rz * mx) * sp;
     let k = this.accelOverride ?? (mx || my ? t.accel : t.decel);
+    if (w.swimming) k = Math.min(k, 3.2); // a água solta e segura devagar
     if (!this.grounded && t.gravity > 0) k *= t.airControl;
     this.vx += (tvx - this.vx) * Math.min(1, dt * k);
     this.vz += (tvz - this.vz) * Math.min(1, dt * k);
@@ -71,29 +90,55 @@ export class FpController {
   /** pula se estiver no chão (precisa de tuning.jumpV > 0) */
   jump(): boolean {
     if (!this.grounded || !(this.tune.jumpV > 0)) return false;
-    this.vy = this.tune.jumpV;
+    // na água: impulso curto para fora (sobe em cais e barranco)
+    this.vy = this.tune.jumpV * (this.swim.swimming ? 0.8 : 1);
     this.grounded = false;
     return true;
   }
   private free(x: number, z: number): boolean {
     const c = this.collider;
     if (c?.isFree && !c.isFree(x, z, this.tune.radius)) return false;
+    return this.canStep(x, z);
+  }
+  /** o chão deixa pisar em (x, z)? Nadando, sobe em margem até `climbOut` acima da superfície */
+  private canStep(x: number, z: number): boolean {
     const g = this.ground;
-    return !g || g.canWalk(this.x, this.z, x, z, this.y);
+    if (!g) return true;
+    if (this.swim.swimming && this.water) {
+      const top = Math.max(this.y, this.water.surfaceAt(this.x, this.z));
+      return g.heightAt(x, z) <= top + this.tune.climbOut;
+    }
+    return g.canWalk(this.x, this.z, x, z, this.y);
   }
   /** fase 2: aplica a velocidade com colisão (+ gravidade/chão) e atualiza speedK */
   move(dt: number): void {
     const t = this.tune;
-    const dx = this.vx * dt;
-    const dz = this.vz * dt;
+    const px = this.x;
+    const pz = this.z;
+    let dx = this.vx * dt;
+    let dz = this.vz * dt;
+    if (this.water?.currentAt && this.swim.depth > 0.25) {
+      this.water.currentAt(this.x, this.z, CUR);
+      const f = Math.min(1, (this.swim.depth - 0.25) * 2) * 0.55 * dt;
+      dx += CUR[0] * f;
+      dz += CUR[1] * f;
+    }
     const c = this.collider;
     if (c && !c.isFree && c.sweep) {
       c.sweep(this.x, this.z, this.x + dx, this.z + dz, t.radius, SW);
       if (SW.hitX) this.vx *= -t.bounce;
       if (SW.hitZ) this.vz *= -t.bounce;
-      if (!this.ground || this.ground.canWalk(this.x, this.z, SW.x, SW.z, this.y)) {
-        this.x = SW.x;
-        this.z = SW.z;
+      const { x, z } = SW;
+      if (this.canStep(x, z)) {
+        this.x = x;
+        this.z = z;
+      } else if (Math.abs(x - this.x) > 1e-5 && this.canStep(x, this.z)) {
+        // barranco no caminho: escorrega ao longo dele em vez de travar
+        this.x = x;
+        this.vz = 0;
+      } else if (Math.abs(z - this.z) > 1e-5 && this.canStep(this.x, z)) {
+        this.z = z;
+        this.vx = 0;
       } else this.vx = this.vz = 0;
     } else {
       // desliza eixo a eixo (moveGrid da Cozinha)
@@ -121,7 +166,14 @@ export class FpController {
       }
     }
     // vertical
-    if (this.ground) this.ground.settle(this, dt, t.gravity, this.x, this.z);
+    const vy0 = this.vy;
+    const air = !this.grounded;
+    if (this.water && this.swimStep(dt, px, pz)) {
+      if (air && this.grounded && vy0 < -1) this.landed = -vy0;
+    } else if (this.ground) {
+      this.ground.settle(this, dt, t.gravity, this.x, this.z);
+      if (air && this.grounded && vy0 < -1) this.landed = -vy0;
+    }
     else if (t.gravity > 0 || this.y > 0) {
       if (!this.grounded || this.vy > 0) {
         this.vy -= t.gravity * dt;
@@ -134,6 +186,69 @@ export class FpController {
       }
     }
     this.speedK = Math.min(1, Math.hypot(this.vx, this.vz) / (this.curSpeed || t.speed));
+  }
+  /** água neste quadro: devolve true se ela cuidou da altura do corpo (boiando) */
+  private swimStep(dt: number, px: number, pz: number): boolean {
+    const t = this.tune;
+    const s = this.swim;
+    const h = this.ground ? this.ground.heightAt(this.x, this.z) : 0;
+    const surf = this.water!.surfaceAt(this.x, this.z);
+    const depth = Math.max(0, surf - h);
+    s.depth = Math.max(0, Math.min(depth, surf - this.y));
+    s.wade = Math.min(1, s.depth / t.swimDepth);
+    // último lugar seco (ou que dá pé), para o resgate
+    if (depth < 0.12 && this.grounded && Math.abs(this.y - h) < 0.4) {
+      s.dryX = this.x;
+      s.dryZ = this.z;
+      s.dryY = h;
+      s.hasDry = true;
+      s.stuck = 0;
+    }
+    const was = s.swimming;
+    // histerese: começa a nadar em swimDepth, volta a andar um palmo antes
+    s.swimming = depth > t.swimDepth - (was ? 0.18 : 0) && this.y < surf - t.swimDepth * 0.5 + (was ? 0.6 : 0);
+    if (depth > 0.5) {
+      // empurra e não anda: conta; saindo do lugar, esquece aos poucos
+      const got = Math.hypot(this.x - px, this.z - pz);
+      const ask = this.want * this.curSpeed * dt;
+      if (this.want > 0.3 && got < ask * 0.22) s.stuck += dt;
+      else if (got > ask * 0.5) s.stuck = Math.max(0, s.stuck - dt * 0.5);
+      if (s.stuck > t.rescueAfter) this.rescue();
+    }
+    if (!(this.x === this.x && this.y === this.y && this.z === this.z)) this.rescue();
+    if (!s.swimming) return false;
+    s.stroke += dt * (1.6 + this.speedK * 3.4);
+    const fl = Math.max(h, surf - t.swimDepth + Math.sin(s.stroke) * 0.035);
+    if (this.vy > 0) {
+      // impulso para fora da água
+      this.vy -= t.gravity * dt;
+      this.y += this.vy * dt;
+      this.grounded = false;
+      return true;
+    }
+    if (this.y > fl + 0.05 && !this.grounded) {
+      this.vy -= t.gravity * dt;
+      this.y += this.vy * dt;
+      if (this.y > surf - t.swimDepth * 0.4) return true;
+    }
+    // mergulha um pouco com o embalo da queda e volta a boiar
+    this.vy *= Math.max(0, 1 - dt * 6);
+    this.y += this.vy * dt + (fl - this.y) * Math.min(1, dt * 5);
+    if (this.y < h) this.y = h;
+    if (this.vy > -0.4) this.vy = 0;
+    this.grounded = true;
+    return true;
+  }
+  /** volta ao último chão seco (preso na água, caiu do mundo). Também serve para um botão do jogo */
+  rescue(): void {
+    const s = this.swim;
+    s.stuck = 0;
+    if (!s.hasDry) return;
+    this.place(s.dryX, s.dryZ, s.dryY);
+    this.grounded = true;
+    s.swimming = false;
+    s.depth = s.wade = 0;
+    this.rescued = true;
   }
   /**
    * Corpo preso num obstáculo que o "eixo a eixo" não contorna (redondo ou em diagonal): amostra em volta

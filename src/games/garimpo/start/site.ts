@@ -200,6 +200,11 @@ export class Site {
       };
       c(lay.tent.x, lay.tent.z, 1.5);
       c(lay.fire.x, lay.fire.z, 0.7);
+      // o tampo do cais é chão: anda-se por cima e sobe-se nele saindo da água
+      const PL = 6.5;
+      const dk = new THREE.Vector3(0, 0.655, -PL / 2 + 0.17);
+      this.pier.localToWorld(dk);
+      w.decks.push({ x: dk.x, z: dk.z, yaw: this.pier.rotation.y, hx: 0.9, hz: PL / 2, y: dk.y });
     }
   }
   /** testes/abertura: esconde as plaquinhas */

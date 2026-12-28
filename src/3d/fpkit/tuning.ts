@@ -28,6 +28,15 @@ export interface FpTuning {
   jumpV: number;
   /** controle no ar (0..1 da resposta normal) */
   airControl: number;
+  /* ---- água (só com FpController.water) ---- */
+  /** profundidade em que deixa de dar pé (m); boiando, os pés ficam isto abaixo da superfície */
+  swimDepth: number;
+  /** velocidade nadando (× speed) */
+  swimMul: number;
+  /** altura de margem/cais que ele sobe saindo da água (m acima da superfície) */
+  climbOut: number;
+  /** segundos empurrando sem sair do lugar até o resgate levar ao seco */
+  rescueAfter: number;
   /* ---- câmera (FpCamera) ---- */
   /** altura dos olhos acima dos pés (m) */
   eye: number;
@@ -66,6 +75,10 @@ export const FP_COZINHA: Readonly<FpTuning> = Object.freeze({
   gravity: 0,
   jumpV: 0,
   airControl: 1,
+  swimDepth: 1.05,
+  swimMul: 0.62,
+  climbOut: 0.95,
+  rescueAfter: 3,
   eye: 1.45,
   pitchMin: -1.3,
   pitchMax: 1.1,
