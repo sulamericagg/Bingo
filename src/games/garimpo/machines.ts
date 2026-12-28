@@ -3,6 +3,7 @@
  *  caminhão basculante 6x4, escavadeira, trator de esteira e helicóptero com balde.
  *  Toda terra carrega ouro (g): cargas são {vol m³, gold g}.
  * ============================================================ */
+import type { PourArc } from './water/pour';
 import * as THREE from 'three';
 import type { Track } from '../../3d/model/parts';
 import { gripTo, handMesh } from '../../3d/model/hands';
@@ -874,6 +875,9 @@ export class Worker extends Machine {
   /** ponto que esta pazada corta */
   digX = 0;
   digZ = 0;
+  readonly pourArc: PourArc = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, T: 0.4, r: 0.03 };
+  /** o jorro está saindo neste quadro */
+  pourOn = false;
   /** derramando água agora (0..1, suave) */
   pouring = 0;
   private scoopT = 0;
@@ -1476,9 +1480,18 @@ export class Worker extends Machine {
         const ty = env.world.T.heightAt(tx, tz);
         const T0 = Math.max(0.22, Math.hypot(tx - s.x, tz - s.z) / 5.2);
         const vy = (ty - s.y) / T0 + 4.9 * T0;
-        for (let i = 0; i < 4; i++) {
-          const j = 0.28;
-          env.world.drops.spawn(s.x + (Math.random() - 0.5) * 0.12, s.y + (Math.random() - 0.5) * 0.08, s.z + (Math.random() - 0.5) * 0.12, (tx - s.x) / T0 + (Math.random() - 0.5) * j, vy + (Math.random() - 0.5) * j, (tz - s.z) / T0 + (Math.random() - 0.5) * j, 0.05 + Math.random() * 0.05, 0.62, 0.8, 0.95);
+        const A = this.pourArc;
+        A.x = s.x;
+        A.y = s.y;
+        A.z = s.z;
+        A.vx = (tx - s.x) / T0;
+        A.vy = vy;
+        A.vz = (tz - s.z) / T0;
+        A.T = T0;
+        A.r = this.vessel === 'hand' ? 0.026 : this.vessel === 'bucket' ? 0.045 : 0.085;
+        for (let i = 0; i < 2; i++) {
+          const j = 0.5;
+          env.world.drops.spawn(s.x + (Math.random() - 0.5) * 0.12, s.y + (Math.random() - 0.5) * 0.08, s.z + (Math.random() - 0.5) * 0.12, (tx - s.x) / T0 + (Math.random() - 0.5) * j, vy + (Math.random() - 0.5) * j, (tz - s.z) / T0 + (Math.random() - 0.5) * j, 0.012 + Math.random() * 0.014, 0.55, 0.74, 0.84);
         }
         if (!this.ghost) env.water?.(tx, tz, f * this.waterCap);
         if (this.water < 0.01) {
@@ -1487,6 +1500,7 @@ export class Worker extends Machine {
         }
       }
     }
+    this.pourOn = pour;
     this.pouring += ((pour ? 1 : 0) - this.pouring) * Math.min(1, dt * 12);
     if (this.pouring > 0.1) {
       this.p.armR.rotation.x = -1.4;

@@ -22,6 +22,7 @@ import { CELL, V, type Terrain } from '../terrain';
 import type { DamInfo } from './dam';
 import type { Garimpo } from '../game';
 import { TN, TS, WA, WCS, WN, WaterSim } from './sim';
+import { PourStream } from './pour';
 import { Trickle } from './trickle';
 import { WaterRender } from './render';
 import { WetMap } from './wet';
@@ -105,6 +106,7 @@ export class WaterSystem {
   readonly fx: FloodFx;
   readonly burst: DamBurst;
   readonly trickle: Trickle;
+  private pourFx = new PourStream();
   private snd = new WaterSound();
   private stage = 0;
   private netBurst = '';
@@ -189,7 +191,7 @@ export class WaterSystem {
     T.u.uWet.value = this.wet.tex;
     this.render.setTier(w.tier);
     this.trickle = new Trickle(T);
-    w.scene.add(this.render.group, this.group, this.trickle.mesh);
+    w.scene.add(this.render.group, this.group, this.trickle.mesh, this.pourFx.mesh);
     this.fx = new FloodFx(w, sim, this.dam, (document.querySelector('.gb-root') as HTMLElement | null) ?? document.body);
     this.burst = new DamBurst(w, this.dam, (x, z) => sim.surfaceAt(x, z));
     this.burst.onSound = (k, v) => {
@@ -385,6 +387,9 @@ export class WaterSystem {
     this.wet.update(dt, w.rainK);
     this.splashes(dt);
     this.trickle.update(dt, w.waterY);
+    // um jorro por vez na tela (o meu tem prioridade)
+    const pw = g.worker?.pourOn ? g.worker : g.host ? [...g.host.peers.values()].find((r) => r.worker.pourOn)?.worker : null;
+    this.pourFx.update(dt, pw ? pw.pourArc : null);
     this.burst.update(dt, g.guest ? this.dam.spill : this.resLevel, !g.guest);
     this.fx.quake = this.burst.shake * Math.max(0.15, 1 - Math.hypot(this.burst.x - w.camera.position.x, this.burst.z - w.camera.position.z) / 110);
     this.fx.update(dt, this.time, w.camera.position);
@@ -424,7 +429,9 @@ export class WaterSystem {
       }
       if (over > 0.6 || n >= T.length) continue;
       const sp = m.veh ? Math.hypot(m.veh.vel.x, m.veh.vel.z) : 0;
-      T[n++].set(p.x, p.z, m === g.worker ? 0.42 : 1.9, Math.min(1, 0.45 + sp * 0.12 + Math.hypot(this.sim.ux[k], this.sim.uz[k]) * 0.3));
+      // na 1ª pessoa o anel do próprio corpo cobriria a tela de branco
+      if (m === g.worker && g.inFoot) continue;
+      T[n++].set(p.x, p.z, m === g.worker ? 0.42 : 1.9, Math.min(1, (m === g.worker ? 0.12 + g.worker.body.speedK * 0.4 : 0.45) + sp * 0.12 + Math.hypot(this.sim.ux[k], this.sim.uz[k]) * 0.3));
     }
     for (; n < T.length; n++) T[n].w = 0;
     W.w += (wash - W.w) * Math.min(1, dt * 3);
@@ -1382,6 +1389,7 @@ export class WaterSystem {
   }
   dispose(): void {
     this.trickle.dispose();
+    this.pourFx.dispose();
     this.snd.stop();
     this.burst.dispose();
     if (this.markPatched) {

@@ -230,3 +230,7 @@
 .gb-under::before{content:'';position:absolute;inset:-10% -20%;background:repeating-linear-gradient(101deg,transparent 0 7%,rgba(214,255,236,.16) 9%,transparent 12% 19%,rgba(214,255,236,.09) 21%,transparent 23%);-webkit-mask:linear-gradient(#000,transparent 70%);mask:linear-gradient(#000,transparent 70%);animation:gbRay 7s ease-in-out infinite alternate}
 @keyframes gbRay{to{transform:translateX(9%) skewX(-5deg)}}
 .gb-under.on{opacity:1}
+/* avisos do garimpo: um de cada vez, estreitos, na faixa livre entre o dinheiro e os botões do alto */
+body:has(.gb-root) #nt-root.center .nt{max-width:min(292px,72vw)}
+body:has(.gb-root) #nt-root.center .nt:not(:last-child){display:none}
+body:has(.gb-root) .nt-big{max-width:min(300px,72vw);font-size:14px}

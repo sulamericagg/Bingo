@@ -1674,6 +1674,10 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const st = this.paused || this.camp?.busy ? 'off' : !A.ok ? 'idle' : A.wet || (wk.water > 0 && wk.pouring > 0.1) ? 'hot' : 'aim';
     this.reticle?.set(cart && !A.wet && wk.water <= 0 ? 'off' : st, A.wet || wk.water > 0 ? '#8fdcff' : '#fff');
   }
+  /** 1ª pessoa a pé agora */
+  get inFoot(): boolean {
+    return this.fpOn;
+  }
   private reticle: Reticle | null = null;
   private steps = new FpSteps();
   /** piso embaixo do pé */
@@ -1826,7 +1830,7 @@ export class Garimpo implements MiniGameHandle, BotHost {
       const arms = new Arms(hue, [[0.21, -0.34, -0.12], [-0.21, -0.34, -0.12]], 0.31, 0.29);
       arms.group.rotation.y = Math.PI;
       this.cupObj = this.buildCup();
-      root.add(item, arms.group, this.cupObj);
+      root.add(item, arms.group, this.cupObj, ...this.freeGrips);
       root.traverse((o) => {
         o.frustumCulled = false;
       });
@@ -1880,9 +1884,9 @@ export class Garimpo implements MiniGameHandle, BotHost {
       const ph = wk.body.swim.stroke;
       const k = wk.body.speedK;
       const open = Math.max(0, Math.sin(ph));
-      const z = -0.44 - 0.16 * Math.cos(ph) * (0.35 + k * 0.65);
+      const z = -0.52 - 0.16 * Math.cos(ph) * (0.35 + k * 0.65);
       const x = 0.12 + open * 0.24 * (0.5 + k * 0.5);
-      const y = -0.27 - open * 0.05 + Math.sin(ph * 2) * 0.012;
+      const y = -0.17 - open * 0.06 + Math.sin(ph * 2) * 0.012;
       gripTo(L, 1, [-x, y, z], [-0.5 - open * 0.6, 0, -1], [0.25, 1, -0.1]);
       gripTo(R, -1, [x, y, z], [0.5 + open * 0.6, 0, -1], [-0.25, 1, -0.1]);
       return;
@@ -1892,18 +1896,18 @@ export class Garimpo implements MiniGameHandle, BotHost {
     const c = this.cupObj!;
     const pail = wk.vessel === 'bucket';
     this.cupPail!.visible = pail;
-    c.position.set(0.02, -0.3 + b + p * 0.06, -0.5 - p * 0.05);
+    c.position.set(0.02, (pail ? -0.27 : -0.19) + b + p * 0.05, -0.5 - p * 0.05);
     c.rotation.set(-p * (pail ? 1.05 : 0.5), 0, 0);
     const lv = 0.25 + wk.water * 0.75;
     this.cupWater!.scale.set(pail ? 1.75 : lv, 1, pail ? 1.75 : lv);
     this.cupWater!.position.y = pail ? -0.1 + wk.water * 0.13 : 0.004 + wk.water * 0.012;
     this.cupWater!.visible = wk.water > 0.03;
     if (pail) {
-      gripTo(L, 1, [-0.135, -0.29 + b + p * 0.08, -0.47], [0, 1, 0.25], [1, 0, 0]);
-      gripTo(R, -1, [0.175, -0.29 + b + p * 0.08, -0.47], [0, 1, 0.25], [-1, 0, 0]);
+      gripTo(L, 1, [-0.115, -0.26 + b + p * 0.08, -0.47], [0, 1, 0.25], [1, 0, 0]);
+      gripTo(R, -1, [0.155, -0.26 + b + p * 0.08, -0.47], [0, 1, 0.25], [-1, 0, 0]);
     } else {
-      gripTo(L, 1, [-0.035, -0.325 + b + p * 0.05, -0.49], [0.42, 0.1, -1], [-0.55, -1, 0]);
-      gripTo(R, -1, [0.075, -0.325 + b + p * 0.05, -0.49], [-0.42, 0.1, -1], [0.55, -1, 0]);
+      gripTo(L, 1, [-0.035, -0.215 + b + p * 0.05, -0.49], [0.42, 0.1, -1], [-0.55, -1, 0]);
+      gripTo(R, -1, [0.075, -0.215 + b + p * 0.05, -0.49], [-0.42, 0.1, -1], [0.55, -1, 0]);
     }
   }
   private buildCup(): THREE.Group {
