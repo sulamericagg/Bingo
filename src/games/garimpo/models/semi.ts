@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { wing } from '../../../3d/model/auto';
 import { hull } from '../../../3d/model/hull';
 import { S } from '../../../3d/model/mats';
+import { addHooks } from '../../../3d/model/rig';
 import { Cockpit } from './cockpit';
 import { clamp, mix, type Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
 import { K, lamp, seam, seat, tailLamp, wheelMesh } from '../../../3d/model/parts';
@@ -348,6 +349,7 @@ function rolling(root: THREE.Group): SemiParts['wheels'] {
 export function buildSemi(color = 0xc2261c, long = false): SemiParts {
   const root = new THREE.Group();
   root.add(part((b) => chassis(b, long), 36), part((b) => cab(b, color), 36), part(inside, 16, 0.3));
+  addHooks(root, [[0.42, 0.62, 6.12], [-0.42, 0.62, 6.12]], long ? [[0.34, 0.66, -2.9], [-0.34, 0.66, -2.9]] : [[0.3, 0.78, -1.5]], 1.2);
   const cockpit = new Cockpit(root, {
     eye: SEMI.eye,
     pitch: 0.25,

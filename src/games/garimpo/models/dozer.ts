@@ -10,6 +10,7 @@ import { hull } from '../../../3d/model/hull';
 import { S } from '../../../3d/model/mats';
 import { type Mb, mix, part, type P2, type P3, rpoly } from '../../../3d/model/mb';
 import { beacon, K, lamp, louvers, mirror, Ram, rail, seam, seat, Track, trackFrame, type TrackSpec } from '../../../3d/model/parts';
+import { addHooks } from '../../../3d/model/rig';
 import { Cockpit } from './cockpit';
 
 export interface DozerParts {
@@ -180,9 +181,8 @@ function bladeMesh(b: Mb): void {
   const nv = b.lo ? 5 : 16;
   const wob = (u: number) => 0.07 * Math.abs(u * 2 - 1) ** 6;
   // frente polida pela terra no meio, tinta nas pontas e em cima
-  b.use([0.36, 0.5, 0.35, 0.6], ORG).surf((u, v) => [(0.5 - u) * 3.5, BH(v), bz(v) + wob(u)], b.lo ? 4 : 22, nv, { crease: 40 });
-  b.use([0.3, 0.9, 0.2, 0.3], 0xa8acb0).surf((u, v) => [(0.5 - u) * 3.1, BH(0.08 + v * 0.34), bz(0.08 + v * 0.34) + wob(0.5 + (u - 0.5) * 0.886) + 0.004], b.lo ? 3 : 16, b.lo ? 2 : 7, { crease: 40 });
-  b.use(S.paint, ORG).surf((u, v) => [(0.5 - u) * 3.5, BH(v), bz(v) + wob(u) - 0.05], b.lo ? 4 : 12, nv, { crease: 40, flip: true });
+  b.use([0.36, 0.5, 0.35, 0.6], ORG).surf((u, v) => [(0.5 - u) * 3.5, BH(v), bz(v) + wob(u)], b.lo ? 6 : 34, nv + 4, { crease: 40, flip: true, wear: (x, y) => Math.max(0, Math.min(1, (0.02 + 0.09 * Math.sin(x * 3.1) + 0.05 * Math.sin(x * 7.7 + 1) - y) / 0.3)) * Math.min(1, (1.78 - Math.abs(x)) / 0.35) });
+  b.use(S.paint, ORG).surf((u, v) => [(0.5 - u) * 3.5, BH(v), bz(v) + wob(u) - 0.05], b.lo ? 4 : 12, nv, { crease: 40 });
   // topo, pontas em caixa
   b.box(3.5, 0.07, 0.13, 0, BH(1) + 0.01, bz(1) - 0.03, 0.02);
   const side: P2[] = [];
@@ -214,6 +214,7 @@ function bladeMesh(b: Mb): void {
 }
 export function buildDozer(): DozerParts {
   const bd = part(body, 34);
+  addHooks(bd, [[0, -0.36, 1.86]], [[0.55, -0.2, -2.72], [-0.55, -0.2, -2.72]], 1.2);
   const track = new Track(TRK);
   bd.add(track);
   const blade = new THREE.Group();
