@@ -214,19 +214,19 @@ function cab(b: Mb): void {
   b.mud = { y0: -0.6, y1: 0.3, k: 0.5 };
   b.warp = roofW;
   const wy = 1.12;
-  const door: P2[] = rpoly([[0.66, wy, 0.05], [1.7, wy, 0.06], [1.45, 1.83, 0.07], [0.66, 1.86, 0.08]], 0.07, 4);
+  const door: P2[] = rpoly([[0.66, wy, 0.05], [1.83, wy, 0.06], [1.55, 1.85, 0.07], [0.66, 1.87, 0.08]], 0.07, 4);
   hull(b, {
     sil: rpoly([[0.32, -0.04, 0.06], [1.94, -0.04, 0.1], [2.03, 0.4, 0.4], [2.02, 1.1, 0.06], [1.62, 2.0, 0.16], [0.52, 2.07, 0.2], [0.3, 1.2, 0.5]], 0.1, b.lo ? 2 : 5),
     hw: 1.06,
     r: 0.13,
     t: 0.055,
     color: ORANGE,
-    inner: 0x3b3431,
+    inner: 0x84786a,
     cz: 1.1,
     left: [door],
     right: [door],
     open: [
-      { by: 'y', a: 1.17, b: 1.88, side: 'f', hx: 0.86 },
+      { by: 'y', a: 1.17, b: 1.9, side: 'f', hx: 0.945 },
       { by: 'y', a: 1.18, b: 1.82, side: 'b', hx: 0.56 },
     ],
   });
@@ -236,7 +236,7 @@ function cab(b: Mb): void {
       // emenda e dobradiças da porta, quebra-vento, maçaneta, calha
       b.warp = roofW;
       seam(b, 1.0635, 1, rpoly([[0.58, 0.06, 0.05], [1.88, 0.06, 0.12], [1.93, 0.5, 0.3], [1.83, 1.06, 0.06], [1.5, 1.92, 0.08], [0.58, 1.94, 0.08]], 0.07, 4), 0.016);
-      b.use(S.rubber, K.black).bar([1.055, 1.14, 1.36], [1.055, 1.84, 1.3], 0.012, 6);
+      b.use(S.rubber, K.black).bar([1.055, 1.14, 1.42], [1.055, 1.85, 1.37], 0.012, 6);
       b.warp = null;
       b.use(S.chrome, K.chrome);
       for (const y of [0.35, 0.86]) b.cyl(0.018, 0.1, 'y', 1.075, y, 1.905, 8, 0.004);
@@ -278,6 +278,11 @@ function cab(b: Mb): void {
   // interior: piso, painel, volante, bancos, câmbio
   b.use(S.rubber, 0x26282b).box(1.92, 0.05, 1.5, 0, 0.22, 1.12, 0.01);
   b.use(S.plastic, 0x2e2a28).box(1.9, 0.3, 0.32, 0, 0.98, 1.78, 0.09).box(1.86, 0.6, 0.12, 0, 0.6, 1.88, 0.03);
+  // alça e alto-falante nas colunas
+  b.both(() => {
+    b.use(S.rubber, 0x1c1d1f).tube([[0.965, 1.3, 1.74], [0.93, 1.34, 1.7], [0.9, 1.6, 1.55], [0.925, 1.64, 1.56]], 0.013, 8, 3);
+    b.fine(() => b.use(S.plastic, 0x2a2826).cyl(0.045, 0.012, 'z', 0.93, 1.13, 1.7, 18, 0.004));
+  });
   // capela do painel (os mostradores são a tela viva do cockpit)
   b.use(S.plastic, 0x17181a).loft([[0.12, 1.1], [0.18, 1.19], [0.66, 1.19], [0.72, 1.1]].map(([x, y]) => [[x, 0.98, 1.62], [x, y, 1.66], [x, y - 0.02, 1.84], [x, 0.98, 1.84]] as P3[]), 30);
   b.use(S.plastic, 0x101214).box(0.3, 0.22, 0.04, -0.12, 1.22, 1.62, 0.018, 0.08, -0.3);
@@ -422,7 +427,8 @@ export function buildTruck(): { body: THREE.Group; bed: THREE.Group; gate: THREE
   const cockpit = new Cockpit(body, {
     eye: [0.42, 1.52, 0.9],
     pitch: 0.2,
-    yaw: -0.07,
+    yaw: -0.02,
+    mirror: { at: [1.35, 1.45, 1.865], w: 0.15, h: 0.385, ry: Math.PI + 0.3, from: [1.62, 1.52, 1.75], out: -0.1, fov: 46 },
     wheel: { at: [0.42, 1.1, 1.42], r: 0.23, rx: 0.72, turn: 5 },
     lever: { at: [0.02, 0.5, 1.28], h: 0.44, color: 0xb3261a },
     dash: { at: [0.42, 1.09, 1.638], w: 0.46, h: 0.17, rx: -0.2 },

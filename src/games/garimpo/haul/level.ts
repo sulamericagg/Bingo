@@ -27,7 +27,8 @@ import { DESTS, RIG_TANK, type Trip } from './freight';
 import { type CargoKit, type Env, jobOf, makeKit } from './cargo';
 import { drawMap } from '../models/cockpit';
 import type { TrailerParts } from '../models/trailers';
-import { buildCar, buildPump, buildShop, buildSign } from './models';
+import { buildCar } from '../models/car';
+import { buildPump, buildShop, buildSign } from './models';
 import { DS, HALF, Road, SHOULDER, YARD, type Stop } from './road';
 import { LANE, Rig } from './rig';
 import { hwRepair } from '../repair/highway'; // CONSERTOS: rampas de escape e freio que falha
@@ -258,7 +259,7 @@ export class Highway {
       this.scene.add(this.spot, this.spot.target);
     }
     // trânsito (mão contrária)
-    const cols = [0xd23a2a, 0xf3efe6, 0x2f6fbf, 0x3a3a44];
+    const cols = [0xb52a1e, 0xdfe0dc, 0x2a5f9e, 0x6d7378];
     for (let i = 0; i < [2, 3, 4, 4][tier]; i++) {
       const g = buildCar(cols[i % cols.length]);
       this.scene.add(g);
@@ -1123,6 +1124,7 @@ export class Highway {
       const lat = near ? 1.9 : c.lat;
       c.g.position.set(o[0] + Math.cos(o[3]) * lat, o[1], o[2] - Math.sin(o[3]) * lat);
       c.g.rotation.y = o[3] + Math.PI;
+      for (const w of c.g.children) if (w.name === 'wheel') w.rotation.x += ((w.rotation.y ? -1 : 1) * c.v * dt) / 0.325;
       c.g.visible = c.s > 30 && c.s < this.road.L + 100;
     }
   }
@@ -1208,10 +1210,11 @@ export class Highway {
 
   render(r: THREE.WebGLRenderer, W: number, H: number): void {
     this.camera.aspect = W / H;
-    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 64 : 58;
+    this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 66 : 58;
     this.camera.near = this.inCab ? 0.1 : 0.5;
     this.camera.far = 420;
     this.camera.updateProjectionMatrix();
+    if (this.inCab) this.kit.truck.cockpit.mirrorPass(r, this.scene, this.host.tier);
     r.render(this.scene, this.camera);
   }
 

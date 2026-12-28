@@ -1,14 +1,12 @@
 /* ============================================================
- *  GARIMPO — modelos da estrada: bomba de posto, placa, casinhas de cidade e carros do trânsito
- *  (caminhões e carretas estão em ../models/).
+ *  GARIMPO — modelos da estrada: bomba de posto, placa, casinhas de cidade
+ *  (caminhões, carretas e carros do trânsito estão em ../models/).
  *  Tudo no Kit (cantos arredondados, vidro/cromo, luzes acesas, sujeira embaixo).
  *  Origem: centro do eixo traseiro no chão; frente em +z.
  * ============================================================ */
 import * as THREE from 'three';
 import { Kit } from '../kit';
 import { C } from '../models';
-
-const TIRE = 0x1c1c1f;
 
 /** bomba de combustível com cobertura (posto) */
 export function buildPump(): THREE.Group {
@@ -38,20 +36,6 @@ export function buildShop(col: number, sign: number): THREE.Group {
   k.fine((kk) => {
     for (const x of [-3, 3]) kk.use('glow').box(0.25, 0.25, 0.1, 0xffe0a0, x, 2.6, 3.1).use('paint');
   });
-  return k.build();
-}
-
-/** carro do trânsito (pequeno, uma malha) */
-export function buildCar(col: number): THREE.Group {
-  const k = new Kit({ y: 0.4, k: 0.3 });
-  k.rbox(1.8, 0.6, 4.2, 0.18, col, 0, 0.6, 0);
-  k.rbox(1.6, 0.55, 2.2, 0.2, col, 0, 1.15, -0.2);
-  k.use('shiny').box(1.5, 0.45, 0.04, C.glass, 0, 1.15, 0.92, -0.4).box(1.5, 0.45, 0.04, C.glass, 0, 1.15, -1.32, 0.3).use('paint');
-  for (const x of [0.8, -0.8]) for (const z of [1.3, -1.3]) k.cylX(0.33, 0.24, TIRE, x, 0.33, z, 10);
-  for (const s of [1, -1]) {
-    k.use('glow').box(0.32, 0.14, 0.03, C.light, s * 0.6, 0.7, 2.1).use('paint');
-    k.use('glow').box(0.3, 0.14, 0.03, C.redL, s * 0.6, 0.75, -2.11).use('paint');
-  }
   return k.build();
 }
 

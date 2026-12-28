@@ -4,8 +4,9 @@
  *  Toda terra carrega ouro (g): cargas são {vol m³, gold g}.
  * ============================================================ */
 import * as THREE from 'three';
+import type { Track } from '../../3d/model/parts';
 import { gripTo, handMesh } from '../../3d/model/hands';
-import { type Cockpit, drawArm } from './models/cockpit';
+import { type Cockpit, drawArm, drawBlade } from './models/cockpit';
 import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, linkBucket, PICK, poseBarrowHeap, posePickupHeap, poseTruckHeap, TRUCK, wheelMesh, type ExcavatorParts, type Ram, type TeleRam, type WorkerParts } from './models';
 import type { RimStyle } from '../../3d/model/parts';
 import { CELL, MAT_GRASS, type BladeState } from './terrain';
@@ -423,6 +424,7 @@ export class Dozer extends Wheeled {
   readonly kind = 'dozer';
   private blade: THREE.Group;
   private rams: Ram[];
+  private track: Track;
   lift = 0.2;
   private bst: BladeState = { carry: 0, gold: 0 };
   constructor() {
@@ -450,6 +452,8 @@ export class Dozer extends Wheeled {
       d.body,
     );
     this.blade = d.blade;
+    this.track = d.track;
+    this.cockpit = d.cockpit;
     this.rams = d.rams;
     this.cam = { dist: 10, height: 4.5, look: 1.0, yawOff: 0 };
     this.door.set(1.9, 0, -0.9);
@@ -501,6 +505,16 @@ export class Dozer extends Wheeled {
       _v3.set(sx, 0.25, -0.2).applyMatrix4(this.blade.matrix);
       this.rams[i].set(sx, 0.62, 1.55, _v3.x, _v3.y, _v3.z);
     }
+  }
+  /** esteira anda com a rotação das rodas da física */
+  sync(): void {
+    super.sync();
+    const sp = this.veh!.spin;
+    this.track.set((sp[0] + sp[1] + sp[2]) / 3, (sp[3] + sp[4] + sp[5]) / 3);
+  }
+  /** telinha da cabine: altura da lâmina */
+  drawMonitor(x: CanvasRenderingContext2D, w: number, h: number): void {
+    drawBlade(x, w, h, this.lift, Math.min(1, this.bst.carry));
   }
   netExtra(): number[] {
     return [Math.round(this.lift * 100) / 100];
