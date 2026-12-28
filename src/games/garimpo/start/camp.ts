@@ -421,7 +421,10 @@ export class CampBuild {
       if (d.chain && this.nextChain()?.id !== d.id) continue;
       const si = this.siteOf(d.id);
       if (Math.hypot(p.x - si.x, p.z - si.z) > si.r) continue;
-      out.push({ id: 'cb-' + d.id, icon: 'hammer', label: t('gb.c.build', 'Construir'), sub: ['coin', String(d.price)], cls: this.money >= d.price ? 'green' : '', run: () => this.tryBuild(d) });
+      // AVISO DE COMPRA PRESO: sem dinheiro o botão NÃO aparece (ficava para sempre na tela em cima do
+      // cascalho bom, que fica ao lado da calha). O que falta juntar está no chip do objetivo, no topo.
+      if (this.money < d.price) continue;
+      out.push({ id: 'cb-' + d.id, icon: 'hammer', label: t('gb.c.build', 'Construir'), sub: ['coin', String(d.price)], cls: 'green', run: () => this.tryBuild(d) });
     }
     return out;
   }
@@ -719,8 +722,9 @@ export class CampBuild {
       const wk = g.worker!;
       wk.setNoBarrow(false);
       wk.cargo.cap = g.barrowCap();
-      const p = this.site.lay.bench;
-      if (!this.guest) wk.dropAt(p.x, p.z, p.yaw);
+      // TRAVA DO CARRINHO: o carrinho novo já nasce NAS MÃOS (antes ficava largado na bancada: quem não
+      // o pegava cavava sem ele, a terra ia para o lado e não dava mais para juntar ouro)
+      if (!wk.held) wk.callBarrow(w);
     } else if (id === 'sluice') {
       this.site.broken.visible = false;
       const p = this.site.lay.sluice;

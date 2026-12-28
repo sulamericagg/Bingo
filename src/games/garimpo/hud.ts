@@ -400,8 +400,8 @@ export class Hud {
       bb.hidden = this.kind !== 'worker' || !s.barrow;
       if (s.barrow) {
         bb.innerHTML = (s.barrow === 'drop' ? IC.barrowDrop : IC.barrowGrab) + `<span>${s.barrow === 'drop' ? LBL.barDrop() : LBL.barGrab()}</span>`;
-        bb.classList.toggle('dim', s.barrow === 'far');
-        bb.classList.toggle('hot', s.barrow === 'grab');
+        // longe também funciona (o carrinho vem para as mãos): nunca apagado
+        bb.classList.toggle('hot', s.barrow !== 'drop');
       }
       // despejar só com o carrinho na mão
       if (this.kind === 'worker') this.q('.gb-a2').hidden = s.barrow === 'grab' || s.barrow === 'far' ? !s.hot2 : false;

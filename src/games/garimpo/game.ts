@@ -688,7 +688,14 @@ export class Garimpo implements MiniGameHandle, BotHost {
     wk.cargo.vol = s.worker.vol;
     wk.cargo.gold = s.worker.gold;
     w.scene.add(wk.group);
-    if (s.barrow && s.barrow.length >= 3 && !guest && !wk.noBarrow) wk.dropAt(s.barrow[0], s.barrow[1], s.barrow[2]); // CARRINHO largado
+    if (s.barrow && s.barrow.length >= 3 && !guest && !wk.noBarrow) {
+      wk.dropAt(s.barrow[0], s.barrow[1], s.barrow[2]); // CARRINHO largado
+      // TRAVA DO CARRINHO (saves já travados destravam sozinhos): largado longe de onde o garimpeiro está,
+      // dentro d'água ou fora do mapa → volta para as mãos ao carregar
+      const [bx, bz] = s.barrow;
+      const lost = !(bx > 8 && bz > 8 && bx < 184 && bz < 184) || w.waterY(bx, bz) - w.T.heightAt(bx, bz) > 0.5 || wk.barrowDist() > 6;
+      if (lost && wk.callBarrow(w)) delete s.barrow;
+    }
     this.cur = wk;
     if (s.driving >= 0 && this.ms[s.driving] && !guest) this.enter(this.ms[s.driving]);
     this.fire = new Fire(w, s);
@@ -1420,8 +1427,10 @@ export class Garimpo implements MiniGameHandle, BotHost {
       sfx.click();
       tap('light');
     } else {
-      notify(t('gb.bar.far', 'O carrinho ficou a {n} m. Vá até ele!', { n: Math.round(wk.barrowDist()) }), { icon: 'warning' });
-      return;
+      // TRAVA DO CARRINHO: longe (ou preso na água / num buraco) = ele vem para as mãos — nunca fica inalcançável
+      if (!wk.callBarrow(this.w)) return;
+      sfx.whoosh();
+      tap('light');
     }
     if (this.mp instanceof MpGuest) this.mp.action('barrow', { b: wk.netBarrow() });
   }
@@ -1936,8 +1945,13 @@ export class Garimpo implements MiniGameHandle, BotHost {
   }
 
   /* ---------------- sons / falas / avisos ---------------- */
-  private sound(n: 'dig' | 'dump' | 'splash' | 'full' | 'clank'): void {
-    if (n === 'dig') sfx.thud();
+  private sound(n: 'dig' | 'dump' | 'splash' | 'full' | 'clank' | 'call'): void {
+    if (n === 'call') {
+      // TRAVA DO CARRINHO: o carrinho veio sozinho para as mãos
+      sfx.whoosh();
+      tap('light');
+      if (this.mp instanceof MpGuest && this.worker) this.mp.action('barrow', { b: this.worker.netBarrow() });
+    } else if (n === 'dig') sfx.thud();
     else if (n === 'dump') sfx.splat();
     else if (n === 'splash') sfx.splash();
     else if (n === 'clank') sfx.knob();

@@ -64,7 +64,7 @@ export interface Env {
   /** drop: a terra cai de cima (caçamba da escavadeira) — vale a caçamba de caminhão embaixo, em qualquer altura */
   receiverAt(x: number, y: number, z: number, self: Machine | null, slack?: number, drop?: boolean): Receiver | null;
   /** som curto */
-  sfx(name: 'dig' | 'dump' | 'splash' | 'full' | 'clank'): void;
+  sfx(name: 'dig' | 'dump' | 'splash' | 'full' | 'clank' | 'call'): void;
   others: Machine[];
 }
 
@@ -992,6 +992,18 @@ export class Worker extends Machine {
   canGrab(): boolean {
     return !this.held && this.barrowDist() < 2.4;
   }
+  /** TRAVA DO CARRINHO: o carrinho largado vem para as mãos onde o garimpeiro estiver (a carga vem junto).
+   *  Sem isto a criança cavava longe dele, a terra ia para o lado e nunca mais dava para ganhar ouro. */
+  callBarrow(env: World | null = null): boolean {
+    if (this.held || this.noBarrow || !this.group.parent) return false;
+    const T = env?.T ?? Worker.terrain;
+    this.held = true;
+    this.group.add(this.p.barrow);
+    for (const h of this.hands) h.visible = true;
+    this.snapB = true;
+    if (T) this.holdPose(T, 0);
+    return true;
+  }
   /** pega o carrinho: o garimpeiro vai para trás dos pegadores */
   grabBarrow(env: World | null = null): boolean {
     if (this.held || !this.group.parent) return false;
@@ -1124,8 +1136,14 @@ export class Worker extends Machine {
       if (this.water <= 0) env.sfx('splash');
       this.water = 1;
     } else if (ctl && ctl.act && this.dig < 0) {
-      // carrinho cheio (na mão ou largado ao lado): avisa; sem carrinho perto, a pá joga a terra de lado
-      const into = this.held || this.barrowAt(pos.x + Math.sin(g.rotation.y) * 1.1, pos.z + Math.cos(g.rotation.y) * 1.1, 2.4);
+      // carrinho cheio (na mão ou largado ao lado): avisa
+      let into = this.held || this.barrowAt(pos.x + Math.sin(g.rotation.y) * 1.1, pos.z + Math.cos(g.rotation.y) * 1.1, 2.4);
+      // TRAVA DO CARRINHO: cavando longe do carrinho largado (e ele ainda tem espaço), ele vem sozinho
+      // para as mãos — antes a terra ia para o lado e a criança não conseguia mais juntar ouro
+      if (!into && !this.ghost && this.cargo.vol < this.cargo.cap - 1e-3 && this.callBarrow(env.world)) {
+        into = true;
+        env.sfx('call');
+      }
       if (into && this.cargo.vol >= this.cargo.cap - 1e-3) env.sfx('full');
       else this.dig = 0;
     }
