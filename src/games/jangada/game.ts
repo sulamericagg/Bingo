@@ -524,6 +524,9 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       el.remove();
       audio.applySettings();
     },
+    saveNow() {
+      if (world) saveWorld();
+    },
     pause() {
       if (world && !world.paused) pause();
     },

@@ -769,6 +769,9 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
       el.remove();
       audio.applySettings();
     },
+    saveNow() {
+      if (game) saveGame();
+    },
     pause() {
       if (game && !game.e.paused) pause();
     },

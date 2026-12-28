@@ -45,6 +45,28 @@ function loadMix(): Mix {
 /** curva perceptiva do slider (0..1 → ganho) */
 const curve = (v: number) => (v <= 0 ? 0 : v * v);
 
+/** linear até 0,7 e dobra suave até 0,98 */
+function softClip(): Float32Array<ArrayBuffer> {
+  const n = 2049;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    const a = Math.abs(x);
+    out[i] = Math.sign(x) * (a <= 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28));
+  }
+  return out;
+}
+
+/** limpa o que estava agendado SEM salto: cancelar no meio de uma rampa faz o ganho pular (estalo) */
+export function holdParam(p: AudioParam, t: number): void {
+  if (typeof p.cancelAndHoldAtTime === 'function') p.cancelAndHoldAtTime(t);
+  else {
+    const v = p.value;
+    p.cancelScheduledValues(t);
+    p.setValueAtTime(v, t);
+  }
+}
+
 export function makeImpulse(c: BaseAudioContext, sec: number, decay = 2.8, bright = 0.5): AudioBuffer {
   const len = Math.floor(c.sampleRate * sec);
   const buf = c.createBuffer(2, len, c.sampleRate);
@@ -94,7 +116,8 @@ export class Engine {
     if (!AC) return null;
     let c: AudioContext;
     try {
-      c = new AC({ latencyHint: 'interactive' });
+      // celular: buffer maior (~60 ms). Com 'interactive' qualquer quadro pesado do 3D esvazia o buffer e o som estala.
+      c = new AC({ latencyHint: matchMedia('(pointer: coarse)').matches ? 0.06 : 'interactive' });
     } catch {
       return null;
     }
@@ -107,7 +130,11 @@ export class Engine {
     this.limiter.ratio.value = 8;
     this.limiter.attack.value = 0.003;
     this.limiter.release.value = 0.22;
-    this.master.connect(this.limiter).connect(c.destination);
+    // o compressor do navegador devolve ganho (makeup) e deixa passar o ataque: a curva suave no fim
+    // garante que a soma nunca passa de 1 (passar de 1 = estouro no alto-falante).
+    const clip = c.createWaveShaper();
+    clip.curve = softClip();
+    this.master.connect(this.limiter).connect(clip).connect(c.destination);
 
     // música
     this.musicIn = g();
@@ -204,11 +231,11 @@ export class Engine {
     const lvl = Math.max(0.05, 1 - amount);
     const p = this.musicDuck.gain;
     const until = t + hold;
-    p.cancelScheduledValues(t);
+    holdParam(p, t);
     p.setTargetAtTime(lvl, t, 0.03);
     p.setTargetAtTime(1, Math.max(until, this.duckUntil), release / 3);
     const a = this.ambDuck.gain;
-    a.cancelScheduledValues(t);
+    holdParam(a, t);
     a.setTargetAtTime(Math.max(0.3, lvl), t, 0.05);
     a.setTargetAtTime(1, Math.max(until, this.duckUntil), release / 3);
     this.duckUntil = Math.max(until, this.duckUntil);
@@ -248,13 +275,28 @@ export class Engine {
     this.bound = true;
     // pausa em segundo plano (o Capacitor dispara visibilitychange no WebView; main.ts cobre o 'pause' nativo)
     document.addEventListener('visibilitychange', () => (document.hidden ? this.suspend() : this.resume()));
+    // Ligação, alarme, fone que desconecta: o sistema tira o áudio e ninguém devolvia (a música "morria").
+    this.ctx!.addEventListener('statechange', () => {
+      if (!document.hidden && this.ctx?.state !== 'running') window.setTimeout(() => this.resume(), 300);
+    });
+    // Saída travada: diz que está tocando, mas o relógio não anda. Suspender e retomar religa a saída.
+    let last = -1;
+    window.setInterval(() => {
+      const c = this.ctx;
+      if (!c || document.hidden) {
+        last = -1;
+        return;
+      }
+      if (c.state !== 'running') this.resume();
+      else if (c.currentTime === last) void c.suspend().then(() => this.resume(), () => {});
+      last = c.currentTime;
+    }, 2000);
   }
 
   /** 1º toque/tecla em qualquer lugar destrava o áudio (Android/iOS exigem gesto) */
   bindUnlock(): void {
     const go = () => {
-      this.unlock();
-      if (this.running) for (const ev of EVS) window.removeEventListener(ev, go, true);
+      if (!this.running) this.unlock(); // fica ligado: o sistema pode suspender o áudio de novo a qualquer hora
     };
     const EVS = ['pointerdown', 'touchend', 'keydown'] as const;
     for (const ev of EVS) window.addEventListener(ev, go, { capture: true, passive: true });
