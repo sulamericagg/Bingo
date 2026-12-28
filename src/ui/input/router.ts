@@ -609,9 +609,9 @@ export function captureInput(cb: (code: string) => void): () => void {
 }
 
 /** Estado para testes/depuração (`window.__input` com ?debug). */
-export function inputDebug(): { mode: string; game: string; play: boolean; locked: boolean; look3d: boolean; cursor: boolean; hudNav: boolean; held: string[]; family: string; mapCursor: boolean; moveHint: string; raw: boolean } {
+export function inputDebug(): { mode: string; game: string; play: boolean; locked: boolean; look3d: boolean; cursor: boolean; hudNav: boolean; held: string[]; family: string; mapCursor: boolean; moveHint: string; raw: boolean; joyLive: boolean } {
   const m = gameMap(game);
-  return { mode: vin.mode, game, play: vin.mode === 'touch' ? inPlay() : vin.play, locked: vin.locked, look3d: look3d(), cursor: vin.cursor, hudNav, held: [...held.keys()], family: vin.family, mapCursor: !!m.cursor, moveHint: m.moveHint ?? 'all', raw: !!m.raw };
+  return { mode: vin.mode, game, play: vin.mode === 'touch' ? inPlay() : vin.play, locked: vin.locked, look3d: look3d(), cursor: vin.cursor, hudNav, held: [...held.keys()], family: vin.family, mapCursor: !!m.cursor, moveHint: m.moveHint ?? 'all', raw: !!m.raw, joyLive: performance.now() - vin.joyReadAt < 400 };
 }
 
 let started = false;

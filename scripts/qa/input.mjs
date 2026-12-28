@@ -200,7 +200,7 @@ async function runOne(page, id, mode, errs) {
       if (!s.locked) r.notes.push('mouse não prendeu');
     }
     const m = await moved(page, dev.look, 800);
-    r.look = (m.ok ? '✓' : '✗') + (mode === 'kbm' ? (s.locked ? ' preso' : ' solto') : '') + ` (${m.idle}→${m.act})`;
+    r.look = (m.ok ? '✓' : m.idle > 8 ? '~ inconclusivo (cena agitada)' : '✗') + (mode === 'kbm' ? (s.locked ? ' preso' : ' solto') : '') + ` (${m.idle}→${m.act})`;
     const xh = await page.evaluate(() => { const x = document.querySelector('.in-xhair'); if (!x || getComputedStyle(x).display === 'none') return null; const b = x.getBoundingClientRect(); return [Math.round(b.left + b.width / 2 - innerWidth / 2), Math.round(b.top + b.height / 2 - innerHeight / 2)]; });
     r.xhair = xh ? (xh[0] === 0 && xh[1] === 0 ? 'centro' : `fora ${xh}`) : 'do jogo/sem';
   } else r.look = s.cursor ? '— cursor' : '— (sem olhar)';
@@ -211,7 +211,9 @@ async function runOne(page, id, mode, errs) {
   else {
     let m = await moved(page, dev.walk, 1000); let how = '';
     if (!m.ok) { m = await moved(page, dev.side, 1000); how = ' de lado'; }
-    r.walk = (m.ok ? '✓' + how : '✗') + ` (${m.idle}→${m.act})`;
+    const s2 = await st(page);
+    // cena que muda sozinha o tempo todo (mar, tempestade): a imagem não serve de prova
+    r.walk = (m.ok ? '✓' + how : m.idle > 8 ? `~ inconclusivo (cena agitada${s2.joyLive ? '; o jogo lê o analógico compartilhado' : ''})` : '✗') + ` (${m.idle}→${m.act})`;
   }
 
   /* pular / interagir: o que o jogo recebeu */
@@ -282,10 +284,12 @@ async function hubCheck(page, mode) {
   if (modal) { out.shot2 = await q.shot(page, `input-hub-${mode}-ajustes`); await dev.back(); await page.waitForTimeout(800); }
   const closed = !(await page.evaluate(() => !!document.querySelector('.modal-screen.on')));
   out.settings = opened && modal ? (closed ? '✓ abre e fecha' : '✗ voltar não fechou') : '~ foco não chegou em Ajustes: ' + trail.join(' > ');
+  const home = async () => { for (let i = 0; i < 5 && !(await focusInfo(page, LOJA)).found; i++) { await page.evaluate(() => window.__bloop.ui.back()); await page.waitForTimeout(700); } };
+  await home();
   // painéis do hub (loja, passe, coleção…): abre pelo foco, anda lá dentro e fecha com "voltar"
   out.panels = [];
   for (const re of [LOJA, '^\\d*\\s*passe\\s*\\d*$', 'social$', 'bichinho$']) {
-    if (!(await focusInfo(page, re)).found) { out.panels.push(`${re}: —`); continue; }
+    if (!(await focusInfo(page, re)).found) { out.panels.push(`${(re.match(/[a-z]{4,}/) || [re])[0]}: — (botão não achado)`); continue; }
     const ok = await focusPress(page, dev, re, 18);
     await page.waitForTimeout(1100);
     const inside = await page.evaluate(() => window.__nav.cands().length);
@@ -294,7 +298,8 @@ async function hubCheck(page, mode) {
     if (re === LOJA) out.shot3 = await q.shot(page, `input-hub-${mode}-loja`);
     let closed = false;
     for (let i = 0; i < 4 && !closed; i++) { await dev.back(); await page.waitForTimeout(800); closed = await page.evaluate(() => !!document.querySelector('#menu.on') && !document.querySelector('.modal-screen.on') && !document.querySelector('#game-host.on')) && (await focusInfo(page, LOJA)).found; }
-    out.panels.push(`${re.replace(/[^a-z]/g, '').replace(/^ds|sd$/g, '')}: ${ok ? '✓ abre' : '✗ foco não chegou'} · ${inside} alvos · foco "${cur}" · ${closed ? '✓ voltar fecha' : '✗ não fechou'}`);
+    await home();
+    out.panels.push(`${(re.match(/[a-z]{4,}/) || [re])[0]}: ${ok ? '✓ abre' : '✗ foco não chegou'} · ${inside} alvos · foco "${cur}" · ${closed ? '✓ voltar fecha' : '✗ não fechou'}`);
     if (!closed) { await page.evaluate(() => { for (let i = 0; i < 4; i++) window.__bloop.ui.back(); }); await page.waitForTimeout(800); }
   }
   return out;

@@ -275,6 +275,10 @@ export function navMove(dir: NavDir): boolean {
     const adv = horiz ? (sign > 0 ? r.left - from.right : from.left - r.right) : sign > 0 ? r.top - from.bottom : from.top - r.bottom;
     const cAdv = horiz ? (cx - fx) * sign : (cy - fy) * sign;
     if (cAdv < 4) continue; // não está naquele lado
+    // ainda "em cima" do atual no eixo da seta (vizinho na diagonal, colado): não é para lá —
+    // numa barra, → segue a fileira em vez de cair no botão de baixo
+    const side = Math.min(horiz ? from.width : from.height, horiz ? r.width : r.height);
+    if (adv < -side * 0.35) continue;
     const lo = horiz ? Math.max(r.top, from.top) : Math.max(r.left, from.left);
     const hi = horiz ? Math.min(r.bottom, from.bottom) : Math.min(r.right, from.right);
     const overlap = hi - lo;
