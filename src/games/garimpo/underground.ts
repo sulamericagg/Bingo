@@ -620,6 +620,23 @@ export class Underground {
     this.scene.add(g);
     this.carts.push({ mesh: g, load: 0, gold: 0, path: [], pi: 0, st: 'load', t: 0, x: this.cx(this.entrance), z: this.cz(this.entrance) });
   }
+  /** AJUDANTES: mineiros contratados que estão descansando (desligados) */
+  rest = 0;
+  get botsOwned(): number {
+    return this.bots.length + this.rest;
+  }
+  /** AJUDANTES: quantos mineiros contratados trabalham agora (o resto descansa) */
+  setActiveBots(n: number): void {
+    const own = this.botsOwned;
+    n = Math.max(0, Math.min(own, Math.floor(n)));
+    while (this.bots.length < n) this.addBot();
+    while (this.bots.length > n) {
+      const b = this.bots.pop()!;
+      b.p.root.removeFromParent();
+      b.paper?.dispose();
+    }
+    this.rest = own - n;
+  }
   addBot(): void {
     const p = buildWorker(0x3f7a3f);
     p.shovel.visible = true;
@@ -950,7 +967,7 @@ export class Underground {
   }
 
   save(): UgSave {
-    return { cells: b64(this.cells), rails: b64(this.rail), lamps: [...this.lamps], gen: this.gen, carts: this.carts.length, bots: this.bots.length };
+    return { cells: b64(this.cells), rails: b64(this.rail), lamps: [...this.lamps], gen: this.gen, carts: this.carts.length, bots: this.botsOwned };
   }
   load(s: UgSave): void {
     unb64(s.cells, this.cells);
@@ -958,7 +975,8 @@ export class Underground {
     this.lamps = [...(s.lamps || [])];
     this.gen = s.gen ?? -1;
     for (let i = 0; i < (s.carts || 0); i++) this.addCart();
-    for (let i = 0; i < (s.bots || 0); i++) this.addBot();
+    // AJUDANTES: contratados começam descansando; quem liga é a escolha do jogador (game.syncHelpers)
+    this.rest = Math.max(0, Math.floor(s.bots || 0));
     this.rebuild();
   }
   dispose(): void {

@@ -88,6 +88,12 @@ export const SPOTS: Record<Exclude<SpotId, 'win'>, Spot> = {
   /** chave "ventilar" no painel de cima da cabine de comando (o piloto também tem no HUD) */
   vent: { x: 0.45, z: -2.45, y: 1.9 },
 };
+/** assentos de tripulação (rebatíveis, nas anteparas): onde os Ajudantes ociosos ficam. yaw 0 = olhando para trás */
+export const JUMP_SEATS: { x: number; z: number; yaw: number }[] = [
+  { x: 0.95, z: -0.86, yaw: 0 },
+  { x: -0.95, z: 16.24, yaw: Math.PI },
+  { x: -0.95, z: -0.86, yaw: 0 },
+];
 /** janelas da econômica (pássaros) */
 export const WIN_Z = [6.6, 7.5, 8.4, 9.3, 11.4, 12.3, 13.2, 14.1];
 

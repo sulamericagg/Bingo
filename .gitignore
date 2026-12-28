@@ -21,3 +21,4 @@ release/
 
 # render de áudio (scripts/dev/audio-render.mjs)
 audio-out/
+shots-qa/

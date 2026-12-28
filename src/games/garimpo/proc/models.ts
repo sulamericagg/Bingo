@@ -80,22 +80,87 @@ export function buildSluice(): SluiceMesh {
   heap.position.set(0, 0.35, 0.05);
   heap.scale.set(1, 0.01, 1);
   tilt.add(heap);
-  // pernas (ajustam com a inclinação)
+  // pernas: 4, cada uma do comprimento que o chão embaixo dela pede (fitSluice) + sapata
   const legs: THREE.Object3D[] = [];
   const lk = new Kit({ y: 0.3, k: 0.5 });
-  lk.box(0.08, 1, 0.08, C.wood, 0, -0.5, 0);
+  lk.box(0.09, 1, 0.09, C.wood, 0, -0.5, 0);
   const lg = lk.build();
-  for (const s of [1, -1]) {
-    const head = lg.clone();
-    head.position.set(s * 0.36, 0.95, 1.5);
-    root.add(head);
-    const tail = lg.clone();
-    tail.position.set(s * 0.36, 0.95, -1.5);
-    root.add(tail);
-    legs.push(tail);
+  const fk = new Kit({ y: 0.3, k: 0.5 });
+  fk.box(0.26, 0.05, 0.26, C.woodL, 0, 0.025, 0);
+  const foot = fk.build();
+  for (const z of [1.5, -1.5])
+    for (const s of [1, -1]) {
+      const leg = lg.clone();
+      leg.position.set(s * 0.36, 0.95, z);
+      leg.userData.sx = s * 0.36;
+      leg.userData.sz = z;
+      const ft = foot.clone();
+      ft.userData.foot = true;
+      leg.userData.foot = ft;
+      root.add(leg, ft);
+      legs.push(leg);
+    }
+  // travessas (a armação fica firme, não "voando")
+  const bk = new Kit({ y: 0.3, k: 0.5 });
+  bk.box(0.78, 0.06, 0.06, C.wood, 0, 0, 0);
+  const brace = bk.build();
+  const braces: THREE.Object3D[] = [];
+  for (const z of [1.5, -1.5]) {
+    const b = brace.clone();
+    b.position.set(0, 0.3, z);
+    b.userData.sz = z;
+    root.add(b);
+    braces.push(b);
   }
+  root.userData.braces = braces;
   root.traverse((o) => (o.castShadow = true));
   return { root, tilt, water, conc, heap, legs };
+}
+
+/**
+ * ASSENTA a calha no terreno: põe a raiz no chão mais baixo embaixo dela, a calha na altura certa
+ * (cabeça 0,6 m acima do chão mais alto; a cauda nunca enterra) com a inclinação `tiltA` (rad) e
+ * estica cada uma das 4 pernas até o chão que está embaixo DELA (margem inclinada, leito do rio).
+ * `groundAt` = altura do chão (terreno). Antes as pernas tinham tamanho fixo e a calha "flutuava".
+ */
+export function fitSluice(m: SluiceMesh, groundAt: (x: number, z: number) => number, x: number, z: number, yaw: number, tiltA: number): void {
+  const sy = Math.sin(yaw);
+  const cy = Math.cos(yaw);
+  const at = (lx: number, lz: number) => groundAt(x + cy * lx + sy * lz, z - sy * lx + cy * lz);
+  let lo = 1e9;
+  let hiHead = -1e9;
+  let hiTail = -1e9;
+  const gs: number[] = [];
+  for (const l of m.legs) {
+    const g = at(l.userData.sx as number, l.userData.sz as number);
+    gs.push(g);
+    if (g < lo) lo = g;
+    if ((l.userData.sz as number) > 0) hiHead = Math.max(hiHead, g);
+    else hiTail = Math.max(hiTail, g);
+  }
+  const L = 3.2;
+  const drop = Math.sin(tiltA) * L;
+  // altura do fundo da calha na cabeça (acima do chão mais alto da cabeça; a cauda livra o chão dela)
+  const head = Math.max(hiHead + 0.62, hiTail + 0.2 + drop, at(0, 0) + 0.3 + drop * 0.5);
+  m.root.position.set(x, lo, z);
+  m.root.rotation.y = yaw;
+  m.tilt.position.y = head - lo;
+  m.tilt.rotation.x = -tiltA;
+  m.legs.forEach((l, i) => {
+    const lz = l.userData.sz as number;
+    // topo da perna encosta no fundo da calha naquele ponto (cabeça em z=+1.6)
+    const top = head - Math.sin(tiltA) * (1.6 - lz) - lo;
+    const g = gs[i] - lo;
+    l.position.y = top;
+    l.scale.y = Math.max(0.08, top - g + 0.04);
+    const ft = l.userData.foot as THREE.Object3D | undefined;
+    if (ft) ft.position.set(l.userData.sx as number, g, lz);
+  });
+  for (const b of (m.root.userData.braces as THREE.Object3D[] | undefined) ?? []) {
+    const lz = b.userData.sz as number;
+    const top = head - Math.sin(tiltA) * (1.6 - lz) - lo;
+    b.position.y = Math.max(0.12, top - 0.28);
+  }
 }
 
 /** tambor d'água (bateia sem rio) */

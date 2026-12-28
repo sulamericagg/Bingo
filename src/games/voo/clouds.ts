@@ -276,6 +276,17 @@ export class CloudField {
    * Por quadro: recicla as nuvens de passagem à frente do avião, mede se a câmera está dentro
    * de alguma (véu branco) e reordena de tempos em tempos.
    */
+  /** espalha todas as nuvens num tapete logo abaixo do ponto (abertura: "acima das nuvens") */
+  sea(p: THREE.Vector3): void {
+    const r = this.rnd;
+    this.cl.forEach((c, i) => {
+      const k = (i + 0.5) / this.cl.length;
+      c.x = p.x + (r() * 2 - 1) * (240 + k * 2600);
+      c.z = p.z + 250 - k * 4600 + (r() - 0.5) * 500;
+      c.y = p.y - 120 - r() * 110 - c.ry * 0.6;
+    });
+    this.sortT = 0;
+  }
   update(dt: number, cam: THREE.Vector3, plane: THREE.Vector3, hdg: number, air: boolean, t: number): number {
     const fx = Math.sin(hdg);
     const fz = -Math.cos(hdg);

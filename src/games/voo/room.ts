@@ -3,7 +3,7 @@
  *  Um toque cria a sala (código de 5 letras). A tela mostra os 4
  *  lugares com chapéus, a lista de amigos online com "Chamar" e o
  *  código para mandar. Cada um toca no lugar que quer; lugar vazio
- *  vira ajudante Bloop. Quando todo mundo marca "Pronto", decola
+ *  só vira ajudante se o anfitrião ligou. Quando todo mundo marca "Pronto", decola
  *  sozinho em 3 s (o anfitrião também pode decolar na hora).
  *  O ANFITRIÃO é o dono do estado da sala (lugares/pronto).
  * ============================================================ */
@@ -20,6 +20,7 @@ import { drawBloopHat } from './hangar';
 import { vIcon } from './icons';
 import { CODE_OK, type FlightNet, type Me, type NetMsg } from './net';
 import { speak } from './voice';
+import { ajudantesCount } from '../../ui/ajudantes';
 import { bloopLink, drawBloopQr, scanBloopLink } from '../../ui/scan';
 import { joinInvite, joinStr } from '../../party/join';
 
@@ -121,7 +122,7 @@ export function openRoom(root: HTMLElement, o: RoomOpts): RoomHandle {
   el.className = 'voo-scr vr';
   el.innerHTML = `<div class="vr-in">
     <header class="vh-top"><button class="vh-icb" data-x aria-label="${esc(t('voo.hg.exit', 'Sair'))}">${vIcon('close', 30)}</button>
-      <div class="vh-ttl"><b>${esc(t('voo.hg.friends', 'Voar com amigos'))}</b><small>${esc(t('voo.r.sub', 'Até 4 no mesmo avião. Lugar vazio vira ajudante.'))}</small></div></header>
+      <div class="vh-ttl"><b>${esc(t('voo.hg.friends', 'Voar com amigos'))}</b><small>${esc(t('voo.r.sub', 'Até 4 no mesmo avião. Lugar vazio só vira ajudante se você ligar os Ajudantes.'))}</small></div></header>
     <div class="vr-seats"></div>
     <div class="vr-friends"><div class="vh-lbl">${esc(t('voo.r.call', 'Chamar amigos'))}</div><div class="vr-flist"><div class="vr-note">${esc(t('voo.r.loading', 'Procurando amigos online…'))}</div></div></div>
     <details class="vr-more"><summary>${esc(t('fp.code', 'Entrar com código / QR'))}</summary>
@@ -164,7 +165,7 @@ export function openRoom(root: HTMLElement, o: RoomOpts): RoomHandle {
     seatsEl.innerHTML = seats
       .map((s, r) => {
         const mine = s.id === me.id;
-        const tag = s.id ? (mine ? t('voo.r.you', 'Você') : s.ready ? t('voo.r.ready', 'Pronto!') : t('voo.r.here', 'Na sala')) : t('voo.r.bot', 'Ajudante Bloop');
+        const tag = s.id ? (mine ? t('voo.r.you', 'Você') : s.ready ? t('voo.r.ready', 'Pronto!') : t('voo.r.here', 'Na sala')) : t('voo.r.free', 'Lugar livre');
         return `<button class="vr-seat ${s.id ? 'taken' : 'free'} ${mine ? 'mine' : ''} ${s.ready ? 'ready' : ''}" data-r="${r}"><canvas width="120" height="104"></canvas><b>${esc(s.id ? s.name : roleName(r))}</b><small>${s.ready && s.id ? vIcon('check', 14) : ''}${esc(tag)}</small></button>`;
       })
       .join('');
@@ -181,7 +182,7 @@ export function openRoom(root: HTMLElement, o: RoomOpts): RoomHandle {
     const n = humans();
     if (host) {
       mainB.textContent = t('voo.r.takeoff', 'DECOLAR');
-      mainS.textContent = n > 1 ? t('voo.r.nPlayers', '{n} jogadores · {b} ajudantes', { n, b: 4 - n }) : t('voo.r.aloneHint', 'Sem amigos ainda? Decola com ajudantes');
+      mainS.textContent = n > 1 ? t('voo.r.nPlayers', '{n} jogadores · {b} ajudantes', { n, b: Math.min(4 - n, ajudantesCount('voo', 3)) }) : t('voo.r.aloneHint2', 'Sem amigos ainda? Dá para decolar assim mesmo');
     } else {
       mainB.textContent = ready ? t('voo.r.notReady', 'ESPERA') : t('voo.r.imReady', 'PRONTO!');
       mainS.textContent = ready ? t('voo.r.waitHost', 'Esperando os outros…') : t('voo.r.tapReady', 'Toque quando estiver pronto');
@@ -227,9 +228,11 @@ export function openRoom(root: HTMLElement, o: RoomOpts): RoomHandle {
     clearTimeout(cdTimer);
     const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
     let nb = 0;
-    const crew: StartCrew[] = seats.map((s, r) =>
-      s.id ? { r, id: s.id, name: s.name, skin: s.skin, bot: false } : { r, id: '', name: names[nb++ % names.length], skin: BOT_SKINS[(r + nb) % BOT_SKINS.length], bot: true },
-    );
+    // lugares vazios só ganham ajudante se o anfitrião ligou os Ajudantes (padrão: desligado)
+    const maxB = ajudantesCount('voo', 3);
+    const crew = seats.map((s, r): StartCrew | null =>
+      s.id ? { r, id: s.id, name: s.name, skin: s.skin, bot: false } : nb < maxB ? { r, id: '', name: names[nb++ % names.length], skin: BOT_SKINS[(r + nb) % BOT_SKINS.length], bot: true } : null,
+    ).filter((c): c is StartCrew => !!c);
     const msg: NetMsg = { t: 'start', seed: (Math.random() * 1e9) | 0, crew, mode: o.mode };
     net.send(msg);
     finish({ kind: 'start', start: msg });

@@ -123,3 +123,17 @@ Vídeo do próprio dono jogando: `c24ec6f7-video.MOV`.
 
 `docs/ENGINE-PLANO.md` (W1–W6) + tela de carregamento estilo Roblox para jogos criados + servidores com várias
 sessões de N jogadores (50–100 por servidor).
+
+## Garimpo 2 (revisão dos prints da escavadeira, na fila — depois do módulo gráfico)
+
+A régua do dono: "só vai terminar o do ouro se ficar melhor que isso" (os dois vídeos de escavadeira).
+- Buraco raso e borrado: malha fina local (≤ 0,15 m) na área de escavação, parede quase reta e nítida, 1,5–2,5 m de fundo.
+- Caçamba parece placas pretas soltas: concha fechada, arredondada, de aço claro com desgaste, cheia de terra visível.
+- Torrões poucos e lisos; monte parece textura pintada: mais torrões, pedras, raízes, sombra de contato.
+- Monitor: acrescentar o perfil em corte (lateral) ao mapa de cima.
+- Lâminas de grama dentro do buraco: remover onde cavou.
+- Terra, rocha e pintura com os materiais PBR do `src/3d/gfx`; céu do meio-dia hoje é azul saturado demais.
+- Sair do buraco a pé andou só 1,7–2,7 m em 5 s: investigar (risco de criança presa).
+- "Bicho na pista!" não pode pausar o jogo com a escavadeira parada cavando.
+- Tamanho da área: terminar em ~2–3 min para criança pequena.
+- Sala com 2 jogadores: convidado marca área e recebe bônus.

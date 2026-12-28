@@ -92,10 +92,9 @@ export class Hud {
         <div class="gb-chip gb-cargo">${IC.dirt}<i><u></u></i><b>0 g</b></div>
       </div>
       <div class="gb-tr">
-        ${b('gb-shop', 'shop')}${b('gb-det', 'detector')}${b('gb-mode', 'wheel')}${b('gb-rainb', 'rain')}<button class="gb-b gb-cam" data-touch-ignore>${IC.cam}<i class="gb-camb">1ª</i></button>
+        ${b('gb-shop', 'shop')}<button class="gb-b gb-det" data-touch-ignore>${IC.detector}<i class="gb-detring" hidden><i class="gb-dr"></i></i></button>${b('gb-mode', 'wheel')}${b('gb-rainb', 'rain')}<button class="gb-b gb-cam" data-touch-ignore>${IC.cam}<i class="gb-camb">1ª</i></button>
       </div>
       <div class="gb-arrow" hidden><div class="gb-arr">${IC.arrow}</div><span></span></div>
-      <div class="gb-detring" hidden><div class="gb-dr"><i></i></div>${IC.detector}</div>
       <div class="gb-right">
         <div class="gb-acts">
           ${b('gb-a gb-ent', 'enter', LBL.enter())}
@@ -400,8 +399,8 @@ export class Hud {
       bb.hidden = this.kind !== 'worker' || !s.barrow;
       if (s.barrow) {
         bb.innerHTML = (s.barrow === 'drop' ? IC.barrowDrop : IC.barrowGrab) + `<span>${s.barrow === 'drop' ? LBL.barDrop() : LBL.barGrab()}</span>`;
-        bb.classList.toggle('dim', s.barrow === 'far');
-        bb.classList.toggle('hot', s.barrow === 'grab');
+        // longe também funciona (o carrinho vem para as mãos): nunca apagado
+        bb.classList.toggle('hot', s.barrow !== 'drop');
       }
       // despejar só com o carrinho na mão
       if (this.kind === 'worker') this.q('.gb-a2').hidden = s.barrow === 'grab' || s.barrow === 'far' ? !s.hot2 : false;
@@ -421,8 +420,8 @@ export class Hud {
     if (s.det !== null) {
       const v = s.det;
       dr.style.setProperty('--det', v.toFixed(3));
-      dr.classList.toggle('hot', v > 0.6);
     }
+    this.q('.gb-det').classList.toggle('hot', s.det !== null && s.det > 0.6);
     this.q('.gb-det').classList.toggle('on', s.det !== null);
     const ar = this.q('.gb-arrow');
     ar.hidden = !s.arrow;

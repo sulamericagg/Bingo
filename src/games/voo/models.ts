@@ -5,17 +5,14 @@
  *  cor por vértice (GeoBuilder) para poucas chamadas de desenho.
  * ============================================================ */
 import * as THREE from 'three';
+import { vc } from './plane3d';
 import { GeoBuilder } from '../../3d/common/geo';
 import { canvas, shade, INK } from '../../3d/common/tex';
-import { HAT_COLS, SPOTS, WIN_Z, type Cabin, type ItemKind, type Livery } from './data';
+import { HAT_COLS, SPOTS, WIN_Z, type Cabin, type ItemKind, JUMP_SEATS } from './data';
 
 const TAU = Math.PI * 2;
-export const FUSE_Y = 1.1;
-export const FUSE_R = 2.05;
 /** centro de giro do avião (CG) em coordenadas locais */
-export const CG_Z = 10;
 /** altura das rodas abaixo do piso (trem baixado) */
-export const WHEEL_Y = -2.67;
 
 export function mat(standard: boolean, opts: { rough?: number; metal?: number; emissive?: boolean; side?: THREE.Side } = {}): THREE.Material {
   const side = opts.side ?? THREE.FrontSide;
@@ -81,6 +78,8 @@ const WIN_Y = 1.25;
 const WALL_X = 1.78;
 
 export function buildCabin(cab: Cabin, standard: boolean, bevel: number, pfdTex: THREE.Texture, navTex: THREE.Texture): CabinRefs {
+  // o construtor de malhas escurece as cores: compensa (poltronas e carpete na cor escolhida)
+  cab = { ...cab, seat: vc(cab.seat), seat2: vc(cab.seat2), carpet: vc(cab.carpet) };
   const group = new THREE.Group();
   const b = new GeoBuilder();
   b.bevel = bevel;
@@ -201,6 +200,16 @@ export function buildCabin(cab: Cabin, standard: boolean, bevel: number, pfdTex:
   // parede de trás com porta aberta
   b.sharp(1.3, 2.4, 0.12, -1.1, 0, -1.2, '#d8cfe8');
   b.sharp(1.3, 2.4, 0.12, 1.1, 0, -1.2, '#d8cfe8');
+  // assentos de tripulação rebatíveis nas anteparas (os Ajudantes ociosos ficam neles)
+  for (const j of JUMP_SEATS) {
+    const f = j.yaw === 0 ? -1 : 1; // lado da antepara
+    const bz = j.z + f * 0.2;
+    b.box(0.5, 0.09, 0.42, j.x, 0.36, j.z + f * 0.02, cab.seat);
+    b.box(0.5, 0.62, 0.08, j.x, 0.5, bz, cab.seat);
+    b.box(0.34, 0.2, 0.09, j.x, 1.16, bz, cab.seat2);
+    for (const s of [-1, 1]) b.sharp(0.035, 0.56, 0.02, j.x + s * 0.13, 0.52, bz - f * 0.05, '#e8ecf6');
+    b.box(0.06, 0.06, 0.06, j.x, 0.66, bz - f * 0.06, '#ff4d6a');
+  }
   b.sharp(0.9, 0.4, 0.12, 0, 2.0, -1.2, '#d8cfe8');
   b.box(0.06, 1.95, 0.85, -0.47, 0, -1.6, '#c3b6dc', 0.0); // porta aberta encostada
   // pedestal central (manetes, flapes e trem ficam em cima dele)
@@ -722,412 +731,6 @@ export function cartGeo(standard: boolean): THREE.Mesh {
 
 /* ============================== AVIÃO POR FORA ============================== */
 
-export interface ExtRefs {
-  group: THREE.Group;
-  gear: THREE.Group[];
-  beacon: THREE.Mesh;
-  fans: THREE.Mesh[];
-  /** disco borrado na frente de cada ventoinha (opacidade ∝ rotação) */
-  fanBlur: THREE.Mesh[];
-  /** asas (pivô na raiz: flexão sob carga g) — [esquerda, direita] */
-  wings: THREE.Group[];
-  /** superfícies articuladas (girar em rotation.x; + = bordo de fuga para baixo / leme para a direita) */
-  ailerons: THREE.Group[];
-  flaps: THREE.Group[];
-  spoilers: THREE.Group[];
-  elevators: THREE.Group[];
-  rudder: THREE.Group;
-  /** pontas das asas (local do avião) para os vórtices */
-  tips: THREE.Vector3[];
-  /** chamas dos motores (escala/visível) */
-  engFire: THREE.Mesh[];
-  wins: THREE.InstancedMesh;
-  darkWins: THREE.Mesh;
-}
-export function buildExterior(l: Livery, standard: boolean, lite: boolean): ExtRefs {
-  const group = new THREE.Group();
-  const b = new GeoBuilder();
-  b.bevel = lite ? 1 : 2;
-  b.ao = false;
-  const seg = lite ? 18 : 28;
-  // fuselagem (torno ao longo de z), cauda levantada
-  const prof: [number, number][] = [
-    [0.0, -6.6],
-    [0.55, -6.45],
-    [1.1, -6.0],
-    [1.55, -5.3],
-    [1.85, -4.4],
-    [2.02, -3.3],
-    [FUSE_R, -2.2],
-    [FUSE_R, 18.0],
-    [1.95, 19.6],
-    [1.65, 21.2],
-    [1.2, 22.8],
-    [0.6, 24.3],
-    [0.15, 25.2],
-    [0, 25.3],
-  ];
-  const fg = new THREE.LatheGeometry(
-    prof.map(([r, z]) => new THREE.Vector2(r, z)),
-    seg,
-  );
-  fg.rotateX(Math.PI / 2);
-  const p = fg.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const z = p.getZ(i);
-    let y = p.getY(i);
-    if (z > 17.5) y = y * (1 - (z - 17.5) * 0.02) + (z - 17.5) * 0.17;
-    if (z < -3.3) y += (-3.3 - z) * -0.08;
-    p.setY(i, y + FUSE_Y);
-  }
-  fg.computeVertexNormals();
-  // cores por vértice: barriga, faixa, corpo
-  const fuse = fg.toNonIndexed();
-  fg.dispose();
-  const fp = fuse.getAttribute('position');
-  const cols = new Float32Array(fp.count * 3);
-  const C = new THREE.Color();
-  const cb = new THREE.Color(l.body).convertSRGBToLinear();
-  const cbe = new THREE.Color(l.belly).convertSRGBToLinear();
-  const cs = new THREE.Color(l.stripe).convertSRGBToLinear();
-  const rainbow = l.id === 'rainbow';
-  for (let i = 0; i < fp.count; i++) {
-    const y = fp.getY(i) - FUSE_Y;
-    const z = fp.getZ(i);
-    const ty = z > 17.5 ? (z - 17.5) * 0.17 : 0;
-    const yy = y - ty;
-    if (yy < -0.55) C.copy(cbe);
-    else if (yy > 0.45 && yy < 0.7 && z > -5) {
-      if (rainbow) C.setHSL((((z + 6) / 30) % 1) * 0.85, 0.85, 0.6).convertSRGBToLinear();
-      else C.copy(cs);
-    } else C.copy(cb);
-    cols[i * 3] = C.r;
-    cols[i * 3 + 1] = C.g;
-    cols[i * 3 + 2] = C.b;
-  }
-  fuse.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const fuseMesh = new THREE.Mesh(fuse, mat(standard, { rough: 0.35, metal: 0.1 }));
-  fuseMesh.castShadow = true;
-  group.add(fuseMesh);
-  // janelas (pontinhos escuros) e para-brisa
-  const wg = new THREE.SphereGeometry(0.13, 8, 6);
-  wg.scale(0.35, 1.35, 1);
-  const wins = new THREE.InstancedMesh(wg, new THREE.MeshBasicMaterial({ color: '#2a3050' }), 64);
-  const m4 = new THREE.Matrix4();
-  let wn = 0;
-  for (const s of [-1, 1])
-    for (let z = -1.6; z < 16.4; z += 0.9) {
-      m4.makeTranslation(s * (FUSE_R - 0.01), FUSE_Y + 0.17, z);
-      wins.setMatrixAt(wn++, m4);
-    }
-  wins.count = wn;
-  group.add(wins);
-  const dk = new GeoBuilder();
-  dk.ao = false;
-  dk.bevel = 1;
-  dk.box(1.9, 0.42, 0.9, 0, FUSE_Y + 0.55, -4.75, '#1e2440', 0, -0.62);
-  for (const s of [-1, 1]) dk.box(0.3, 0.38, 0.7, s * 1.72, FUSE_Y + 0.42, -3.6, '#1e2440', s * 0.3);
-  const darkWins = new THREE.Mesh(dk.build(), new THREE.MeshBasicMaterial({ vertexColors: true }));
-  group.add(darkWins);
-  // asas (planta com recortes para ailerons/flapes, diedro) — cada asa é um grupo com pivô na raiz (flexão)
-  const extrudePlan = (gb: GeoBuilder, pts: [number, number][], s: number, y: number, x0: number, dih: number, col: string, th: number) => {
-    const shape = new THREE.Shape();
-    pts.forEach(([x, z], i) => (i ? shape.lineTo(x, z) : shape.moveTo(x, z)));
-    shape.closePath();
-    const g = new THREE.ExtrudeGeometry(shape, { depth: th, bevelEnabled: true, bevelThickness: th * 0.4, bevelSize: th * 0.4, bevelSegments: 1, steps: 1 });
-    g.rotateX(Math.PI / 2);
-    const pa = g.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < pa.count; i++) {
-      const x = pa.getX(i);
-      pa.setY(i, pa.getY(i) + y + Math.max(0, x - x0) * dih + th);
-      pa.setX(i, x * s);
-    }
-    const ng = s < 0 ? flipWinding(g) : g;
-    ng.computeVertexNormals();
-    gb.geo(ng, col);
-  };
-  const surfMat = mat(standard, { rough: 0.4, metal: 0.12 });
-  const _x = new THREE.Vector3();
-  const _y = new THREE.Vector3();
-  const _z = new THREE.Vector3();
-  const _mm = new THREE.Matrix4();
-  /** superfície articulada: pivô na linha de articulação (a→b, sempre no sentido +x ou para cima), corda para trás */
-  const hinged = (parent: THREE.Object3D, a: THREE.Vector3, bb: THREE.Vector3, c0: number, c1: number, th: number, col: string, up: THREE.Vector3): THREE.Group => {
-    const L = a.distanceTo(bb);
-    _x.subVectors(bb, a).normalize();
-    _y.copy(up).addScaledVector(_x, -up.dot(_x)).normalize();
-    _z.crossVectors(_x, _y);
-    const pivot = new THREE.Group();
-    pivot.position.copy(a);
-    pivot.quaternion.setFromRotationMatrix(_mm.makeBasis(_x, _y, _z));
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.lineTo(L, 0);
-    shape.lineTo(L, c1);
-    shape.lineTo(0, c0);
-    shape.closePath();
-    const g = new THREE.ExtrudeGeometry(shape, { depth: th, bevelEnabled: true, bevelThickness: th * 0.3, bevelSize: Math.min(th * 0.4, 0.04), bevelSegments: 1, steps: 1 });
-    g.rotateX(Math.PI / 2);
-    g.translate(0, th / 2, 0);
-    // afina no bordo de fuga
-    const pa = g.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < pa.count; i++) {
-      const z = pa.getZ(i);
-      const c = c0 + (c1 - c0) * (pa.getX(i) / L);
-      pa.setY(i, pa.getY(i) * (1 - 0.7 * Math.min(1, Math.max(0, z / Math.max(0.05, c)))));
-    }
-    g.computeVertexNormals();
-    const gb = new GeoBuilder();
-    gb.ao = false;
-    gb.bevel = 0;
-    gb.geo(g, col);
-    const m = new THREE.Mesh(gb.build(), surfMat);
-    m.castShadow = true;
-    pivot.add(m);
-    parent.add(pivot);
-    return pivot;
-  };
-  const UPV = new THREE.Vector3(0, 1, 0);
-  const wings: THREE.Group[] = [];
-  const ailerons: THREE.Group[] = [];
-  const flaps: THREE.Group[] = [];
-  const spoilers: THREE.Group[] = [];
-  const elevators: THREE.Group[] = [];
-  const fans: THREE.Mesh[] = [];
-  const fanBlur: THREE.Mesh[] = [];
-  const engFire: THREE.Mesh[] = [];
-  // asa principal
-  const W = { x0: 1.6, x1: 16.5, zr0: 7.6, zr1: 12.8, zt0: 12.4, zt1: 13.9, y: FUSE_Y - 1.55, dih: 0.06, th: 0.22 };
-  const te = (x: number) => W.zr1 + ((W.zt1 - W.zr1) * (x - W.x0)) / (W.x1 - W.x0);
-  const midY = (x: number) => W.y + W.th / 2 + Math.max(0, x - W.x0) * W.dih;
-  const XA0 = 10.6;
-  const XA1 = 15.6;
-  const CA = 0.6;
-  const XF0 = 2.2;
-  const XF1 = 10.3;
-  const CF = 0.9;
-  const plan: [number, number][] = [
-    [W.x0, W.zr0],
-    [W.x1, W.zt0],
-    [W.x1, te(W.x1)],
-    [XA1, te(XA1)],
-    [XA1, te(XA1) - CA],
-    [XA0, te(XA0) - CA],
-    [XA0, te(XA0)],
-    [XF1, te(XF1)],
-    [XF1, te(XF1) - CF],
-    [XF0, te(XF0) - CF],
-    [XF0, te(XF0)],
-    [W.x0, te(W.x0)],
-  ];
-  // flapes (cor das asas) e ailerons/spoilers (faixa) — ficam na asa e se mexem pelas entradas
-  const fanG = new GeoBuilder();
-  fanG.ao = false;
-  fanG.bevel = 0;
-  fanG.cyl(0.62, 0.62, 0.04, 0, 0, 0, '#3a3f5a', 18, Math.PI / 2);
-  for (let i = 0; i < 8; i++) fanG.box(0.08, 0.58, 0.03, 0, 0, -0.04, '#c6c9d8', 0, 0, (i / 8) * TAU);
-  fanG.sph(0.18, 0, 0, -0.08, '#e8ecf6', 1, 1, 1.4, 10);
-  const fanGeo = fanG.build();
-  const blurMat = new THREE.MeshBasicMaterial({ map: fanBlurTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const flameMat = new THREE.MeshBasicMaterial({ color: '#ff9a3a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  for (const s of [-1, 1]) {
-    const root = new THREE.Vector3(s * W.x0, midY(W.x0), 10.5);
-    const wg = new THREE.Group();
-    wg.position.copy(root);
-    group.add(wg);
-    wings.push(wg);
-    const gb = new GeoBuilder();
-    gb.bevel = lite ? 1 : 2;
-    gb.ao = false;
-    extrudePlan(gb, plan, s, W.y, W.x0, W.dih, '#e8ecf6', W.th);
-    // winglet
-    gb.box(0.12, 1.4, 1.2, s * 16.5, FUSE_Y - 0.6, 13.3, l.stripe, 0, 0.35, -s * 0.1);
-    // motor (nacele) + pilone
-    const ex = s * 6.0;
-    gb.lathe(
-      [
-        [0.62, 0],
-        [0.78, 0.25],
-        [0.82, 1.2],
-        [0.74, 2.6],
-        [0.5, 3.2],
-        [0.38, 3.4],
-      ],
-      ex,
-      FUSE_Y - 2.35,
-      7.3,
-      l.body,
-      seg,
-      Math.PI / 2,
-    );
-    gb.torus(0.7, 0.07, ex, FUSE_Y - 2.35, 7.32, l.stripe, 0, seg);
-    gb.box(0.22, 0.7, 2.4, ex, FUSE_Y - 1.85, 8.9, '#d9dde8');
-    const wgeo = gb.build();
-    wgeo.translate(-root.x, -root.y, -root.z);
-    const wm = new THREE.Mesh(wgeo, mat(standard, { rough: 0.4, metal: 0.12 }));
-    wm.castShadow = true;
-    wg.add(wm);
-    const loc = (x: number, y: number, z: number) => new THREE.Vector3(x - root.x, y - root.y, z - root.z);
-    // pontos de articulação (sempre do -x para o +x)
-    const pair = (xi: number, xo: number, c: number): [THREE.Vector3, THREE.Vector3] => {
-      const pi = loc(s * xi, midY(xi), te(xi) - c);
-      const po = loc(s * xo, midY(xo), te(xo) - c);
-      return s > 0 ? [pi, po] : [po, pi];
-    };
-    const [a0, a1] = pair(XA0 + 0.04, XA1 - 0.04, CA);
-    ailerons.push(hinged(wg, a0, a1, CA, CA, W.th * 0.8, l.stripe, UPV));
-    const [f0, f1] = pair(XF0 + 0.04, XF1 - 0.04, CF);
-    flaps.push(hinged(wg, f0, f1, CF, CF, W.th * 0.8, '#d9dde8', UPV));
-    // spoilers em cima da asa (dois painéis), à frente dos flapes
-    for (const [xs0, xs1] of [
-      [3.3, 6.0],
-      [6.4, 9.6],
-    ]) {
-      const sp0 = loc(s * xs0, midY(xs0) + W.th * 0.62, te(xs0) - CF - 0.6);
-      const sp1 = loc(s * xs1, midY(xs1) + W.th * 0.62, te(xs1) - CF - 0.6);
-      spoilers.push(hinged(wg, s > 0 ? sp0 : sp1, s > 0 ? sp1 : sp0, 0.58, 0.58, 0.05, '#cfd4e2', UPV));
-    }
-    // ventoinha (gira com a rotação) + disco borrado
-    const fan = new THREE.Mesh(fanGeo, mat(standard));
-    fan.position.copy(loc(ex, FUSE_Y - 2.35, 7.55));
-    wg.add(fan);
-    fans.push(fan);
-    const bl = new THREE.Mesh(new THREE.CircleGeometry(0.66, 24), blurMat);
-    bl.position.copy(loc(ex, FUSE_Y - 2.35, 7.47));
-    bl.rotation.y = Math.PI;
-    wg.add(bl);
-    fanBlur.push(bl);
-    // chama do motor
-    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.55, 3.2, 10, 1, true), flameMat);
-    fl.rotation.x = Math.PI / 2;
-    fl.position.copy(loc(ex, FUSE_Y - 2.1, 12.2));
-    fl.visible = false;
-    wg.add(fl);
-    engFire.push(fl);
-    // luz de navegação na ponta
-    const nl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: s < 0 ? '#ff3040' : '#30ff70', toneMapped: false }));
-    nl.position.copy(loc(s * 16.5, FUSE_Y - 0.6, 13.4));
-    wg.add(nl);
-  }
-  // estabilizadores (com profundor)
-  const S = { x0: 0.4, x1: 6.3, zr0: 20.6, zr1: 23.4, zt0: 23.0, zt1: 24.2, y: FUSE_Y + 1.5, dih: 0.08, th: 0.14 };
-  const ste = (x: number) => S.zr1 + ((S.zt1 - S.zr1) * (x - S.x0)) / (S.x1 - S.x0);
-  const smid = (x: number) => S.y + S.th / 2 + Math.max(0, x - S.x0) * S.dih;
-  const CE = 0.55;
-  const XE0 = 0.55;
-  const XE1 = 6.1;
-  const splan: [number, number][] = [
-    [S.x0, S.zr0],
-    [S.x1, S.zt0],
-    [S.x1, ste(S.x1)],
-    [XE1, ste(XE1)],
-    [XE1, ste(XE1) - CE],
-    [XE0, ste(XE0) - CE],
-    [XE0, ste(XE0)],
-    [S.x0, ste(S.x0)],
-  ];
-  for (const s of [-1, 1]) {
-    extrudePlan(b, splan, s, S.y, S.x0, S.dih, '#e8ecf6', S.th);
-    const pi = new THREE.Vector3(s * XE0, smid(XE0), ste(XE0) - CE);
-    const po = new THREE.Vector3(s * XE1, smid(XE1), ste(XE1) - CE);
-    elevators.push(hinged(group, s > 0 ? pi : po, s > 0 ? po : pi, CE, CE, S.th * 0.8, '#d9dde8', UPV));
-  }
-  // deriva com rosto de Bloop (o leme é separado)
-  const fin = new THREE.Shape();
-  fin.moveTo(0, 0);
-  fin.lineTo(3.5, 0);
-  fin.lineTo(4.7, 4.8);
-  fin.lineTo(4.0, 4.8);
-  fin.closePath();
-  const fing = new THREE.ExtrudeGeometry(fin, { depth: 0.24, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 1 });
-  fing.rotateY(-Math.PI / 2);
-  fing.translate(0.12, FUSE_Y + 1.9, 19.4);
-  b.geo(fing, l.tail);
-  // leme: articulação do pé ao topo da deriva, corda para trás
-  const rudder = hinged(group, new THREE.Vector3(0, FUSE_Y + 1.95, 19.4 + 3.5), new THREE.Vector3(0, FUSE_Y + 1.9 + 4.75, 19.4 + 4.7), 0.9, 0.85, 0.2, l.tail, new THREE.Vector3(-1, 0, 0));
-  for (const s of [-1, 1]) {
-    b.sph(0.8, s * 0.2, FUSE_Y + 4.1, 22.7, l.belly === '#1c1f4a' ? '#ffd34a' : '#ffffff', 0.15, 1, 1, 14);
-    b.sph(0.2, s * 0.27, FUSE_Y + 4.3, 22.35, '#ffffff', 0.12, 1.2, 1, 8);
-    b.sph(0.1, s * 0.31, FUSE_Y + 4.28, 22.3, INK, 0.1, 1.2, 1, 8);
-    b.sph(0.2, s * 0.27, FUSE_Y + 4.3, 23.0, '#ffffff', 0.12, 1.2, 1, 8);
-    b.sph(0.1, s * 0.31, FUSE_Y + 4.28, 22.95, INK, 0.1, 1.2, 1, 8);
-    b.torus(0.18, 0.04, s * 0.29, FUSE_Y + 3.85, 22.65, INK, Math.PI, 10, Math.PI / 2, Math.PI);
-  }
-  const body = new THREE.Mesh(b.build(), mat(standard, { rough: 0.4, metal: 0.12 }));
-  body.castShadow = true;
-  group.add(body);
-  // trem de pouso
-  const gear: THREE.Group[] = [];
-  const gearG = (x: number, z: number, two: boolean) => {
-    const g = new THREE.Group();
-    g.position.set(x, FUSE_Y - 1.4, z);
-    const gb = new GeoBuilder();
-    gb.bevel = 1;
-    gb.ao = false;
-    gb.cyl(0.09, 0.09, 1.95, 0, -1.95, 0, '#c6c9d8', 8);
-    const ws = two ? [-0.28, 0.28] : [0];
-    for (const dx of ws) {
-      gb.cyl(0.32, 0.32, 0.22, dx + 0.11, -2.05, 0, '#2a2d40', 14, 0, Math.PI / 2);
-      gb.cyl(0.16, 0.16, 0.24, dx + 0.12, -2.05, 0, '#c6c9d8', 10, 0, Math.PI / 2);
-    }
-    const m = new THREE.Mesh(gb.build(), mat(standard));
-    g.add(m);
-    group.add(g);
-    gear.push(g);
-  };
-  gearG(-2.7, 11.4, true);
-  gearG(2.7, 11.4, true);
-  gearG(0, -3.4, false);
-  // farol giratório
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff2020', toneMapped: false }));
-  beacon.position.set(0, FUSE_Y + FUSE_R + 0.05, 9);
-  group.add(beacon);
-  // pontas das asas (para os vórtices) em coordenadas locais do avião
-  const tips = [new THREE.Vector3(-16.5, FUSE_Y - 0.1, 13.6), new THREE.Vector3(16.5, FUSE_Y - 0.1, 13.6)];
-  return { group, gear, beacon, fans, fanBlur, engFire, wins, darkWins, wings, ailerons, flaps, spoilers, elevators, rudder, tips };
-}
-
-/** disco borrado da ventoinha (listras radiais suaves) */
-function fanBlurTexture(): THREE.CanvasTexture {
-  const [cv, c] = canvas(128, 128);
-  const g = c.createRadialGradient(64, 64, 8, 64, 64, 64);
-  g.addColorStop(0, 'rgba(220,224,236,0.9)');
-  g.addColorStop(0.3, 'rgba(160,166,190,0.55)');
-  g.addColorStop(0.92, 'rgba(120,126,150,0.45)');
-  g.addColorStop(1, 'rgba(120,126,150,0)');
-  c.fillStyle = g;
-  c.beginPath();
-  c.arc(64, 64, 64, 0, TAU);
-  c.fill();
-  c.strokeStyle = 'rgba(255,255,255,0.35)';
-  c.lineWidth = 3;
-  for (let i = 0; i < 8; i++) {
-    c.beginPath();
-    c.arc(64, 64, 22 + i * 5, (i * 0.7) % TAU, (i * 0.7 + 1.1) % TAU);
-    c.stroke();
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function flipWinding(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  const ng = g.index ? g.toNonIndexed() : g;
-  for (const name of Object.keys(ng.attributes)) {
-    const a = ng.getAttribute(name) as THREE.BufferAttribute;
-    const n = a.itemSize;
-    const arr = a.array as Float32Array;
-    for (let i = 0; i < a.count; i += 3) {
-      for (let k = 0; k < n; k++) {
-        const t1 = arr[(i + 1) * n + k];
-        arr[(i + 1) * n + k] = arr[(i + 2) * n + k];
-        arr[(i + 2) * n + k] = t1;
-      }
-    }
-  }
-  return ng;
-}
-
 /* ============================== MUNDO ============================== */
 
 /** céu em degradê com sol (shader leve) */
@@ -1149,7 +752,10 @@ export function skyDome(): THREE.Mesh {
       void main(){ float h = vD.y; vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.02, 0.55, h)) : mix(hor, hor*0.75, smoothstep(0.0,-0.3,h));
         c = mix(hor, c, smoothstep(-0.02, 0.12, h) * (h>0.0?1.0:0.0) + (h>0.0?0.0:1.0));
         float s = max(0.0, dot(vD, sunDir)); c += sunCol * (pow(s, 900.0)*2.5 + pow(s, 24.0)*0.35 + pow(s,4.0)*0.12);
-        gl_FragColor = vec4(c, 1.0); }`,
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
@@ -1234,33 +840,47 @@ export function groundTexture(size: number): THREE.CanvasTexture {
 }
 
 /** textura da pista (asfalto, eixo, cabeceira, zona de toque) */
-export function runwayTexture(): THREE.CanvasTexture {
-  const [cv, c] = canvas(128, 2048);
-  c.fillStyle = '#6e6f7c';
+export function runwayTexture(hi = true): THREE.CanvasTexture {
+  const S = hi ? 2 : 1;
+  const [cv, c] = canvas(128 * S, 2048 * S);
+  c.scale(S, S);
+  c.fillStyle = '#6a6c77';
   c.fillRect(0, 0, 128, 2048);
-  for (let i = 0; i < 3000; i++) {
-    c.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},0.05)`;
-    c.fillRect(Math.random() * 128, Math.random() * 2048, 2, 2);
+  // placas de asfalto e remendos
+  for (let y = 0; y < 2048; y += 24) {
+    c.fillStyle = `rgba(${Math.random() < 0.5 ? '20,22,34' : '200,205,220'},${Math.random() * 0.07})`;
+    c.fillRect(0, y, 128, 24);
   }
-  const W = '#f4f4f0';
-  c.fillStyle = W;
-  // bordas
-  c.fillRect(3, 0, 2, 2048);
-  c.fillRect(123, 0, 2, 2048);
-  // eixo tracejado
-  for (let y = 120; y < 1930; y += 36) c.fillRect(62, y, 4, 20);
+  // borracha dos pousos nas zonas de toque
+  for (const y0 of [2048 - 330, 330]) {
+    for (let i = 0; i < 260; i++) {
+      const s = Math.random() < 0.5 ? -1 : 1;
+      c.fillStyle = `rgba(18,18,26,${0.03 + Math.random() * 0.06})`;
+      c.fillRect(64 + s * (7 + Math.random() * 9), y0 - 170 + Math.random() * 300, 1.6, 20 + Math.random() * 70);
+    }
+  }
+  c.fillStyle = '#f4f4f0';
+  c.fillRect(4, 0, 2, 2048);
+  c.fillRect(122, 0, 2, 2048);
+  for (let y = 150; y < 1900; y += 36) c.fillRect(63, y, 2, 22);
   // "piano" das duas cabeceiras
-  for (const y0 of [8, 2040 - 50]) for (let k = 0; k < 8; k++) c.fillRect(10 + k * 7 + (k > 3 ? 44 : 0), y0, 4, 42);
-  // zona de toque e ponto de mira
-  for (const dir of [1, -1]) {
-    const base = dir > 0 ? 2048 - 110 : 110;
-    c.fillRect(30, base - dir * 160 - 30, 12, 60);
-    c.fillRect(86, base - dir * 160 - 30, 12, 60);
-    for (let k = 1; k < 4; k++) {
-      c.fillRect(26, base - dir * (230 + k * 60), 4, 22);
-      c.fillRect(34, base - dir * (230 + k * 60), 4, 22);
-      c.fillRect(90, base - dir * (230 + k * 60), 4, 22);
-      c.fillRect(98, base - dir * (230 + k * 60), 4, 22);
+  for (const y0 of [10, 2038 - 28]) for (let k = 0; k < 8; k++) c.fillRect(12 + k * 6.2 + (k > 3 ? 55 - 24.8 + 24 : 0), y0, 3.6, 28);
+  // números das cabeceiras
+  c.font = '900 26px Fredoka, system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('36', 64, 2048 - 62);
+  c.save();
+  c.translate(64, 62);
+  c.rotate(Math.PI);
+  c.fillText('18', 0, 0);
+  c.restore();
+  // ponto de mira e zona de toque
+  for (const d of [1, -1]) {
+    const y = (m: number) => (d > 0 ? 2048 - m : m);
+    for (const s of [-1, 1]) {
+      c.fillRect(64 + s * 24 - 5, y(270) - 18, 10, 36);
+      for (let k = 0; k < 4; k++) for (let q = 0; q < 3 - Math.min(2, k); q++) c.fillRect(64 + s * (22 + q * 5) - 1.6, y(150 + k * 115 + (k > 0 ? 35 : 0)) - 9, 3.2, 18);
     }
   }
   const tx = new THREE.CanvasTexture(cv);
@@ -1270,32 +890,6 @@ export function runwayTexture(): THREE.CanvasTexture {
 }
 
 /** prédio/torre/hangares do aeroporto (geometria mesclada) */
-export function airportGeo(lite: boolean): THREE.BufferGeometry {
-  const b = new GeoBuilder();
-  b.bevel = lite ? 0 : 1;
-  b.ao = false;
-  // pista taxi e pátio
-  b.sharp(22, 0.2, 2600, 120, -0.1, -1300, '#5a5b66');
-  for (let z = -2400; z <= -200; z += 550) b.sharp(100, 0.2, 18, 70, -0.1, z, '#5a5b66');
-  b.sharp(420, 0.2, 520, 330, -0.1, -1300, '#6a6b76');
-  // terminal com vidros
-  b.box(60, 22, 300, 430, 0, -1300, '#f2ece2');
-  b.box(61, 6, 290, 430, 9, -1300, '#5fb8e0');
-  b.box(64, 3, 304, 430, 22, -1300, '#ff5cae');
-  // torre
-  b.cyl(9, 11, 70, 240, 0, -650, '#e8e2f0', 12);
-  b.cyl(18, 14, 14, 240, 70, -650, '#5fb8e0', 12);
-  b.cyl(20, 20, 4, 240, 84, -650, '#2b2f6b', 12);
-  // hangares
-  for (let i = 0; i < 3; i++) {
-    const z = -2100 + i * 180;
-    b.box(110, 32, 120, 360, 0, z, ['#c9d4e6', '#e6d6c8', '#d8d0e0'][i]);
-    b.cyl(60, 60, 110, 360, 32, z, ['#a6b4cc', '#d6b8a0', '#b8acd0'][i], 12, 0, Math.PI / 2);
-  }
-  // estacionamento e prédios menores
-  for (let i = 0; i < 10; i++) b.box(30 + (i % 3) * 10, 12 + (i % 4) * 5, 40, 540 + (i % 2) * 60, 0, -1700 + i * 90, ['#e6d6c8', '#f0b8a0', '#d8d0e0', '#c9d4e6'][i % 4]);
-  return b.build();
-}
 
 /** árvore e casinha para instanciar */
 export function treeGeo(): THREE.BufferGeometry {
