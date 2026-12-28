@@ -3,23 +3,10 @@
 // Uso: node scripts/dev/pink-oclusao.mjs [n=200] [tier] [shop|grocery] [pasta para gravar os quadros ruins]
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { FULL } from './pink-cenas.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , n = '200', tier = '3', modo = 'shop', dir = ''] = process.argv;
 const BASE = process.env.PINK_URL || 'http://127.0.0.1:5414/scripts/dev/pink.html';
-const FULL = {
-  shop: [
-    ...[-2.6, -3.9, -5.2, -6.5, -7.8, -9.1].flatMap((z) => [['shelfLux', -4.72, z, 1], ['shelf', 4.72, z, 3]]),
-    ['gondola', -1.9, -5, 1], ['gondola', -1.9, -7.4, 1], ['gondola', 1.9, -5, 1], ['gondola', 1.9, -7.4, 1],
-    ['tableRound', -2.5, -2.3, 0], ['table', 2.4, -2.6, 0], ['testPerfume', 0, -4.4, 0], ['testMakeup', -1.6, -11.5, 0], ['testNails', 0.4, -11.3, 0], ['checkout2', 2.9, -10.4, 2], ['plant', -4.4, -0.8, 0], ['flowers', 4.4, -0.8, 0],
-  ],
-  grocery: [
-    ...[-2.6, -3.9, -5.2].map((z) => ['fridge', 4.6, z, 3]), ['shelf', 4.72, -6.6, 3], ['shelf', 4.72, -7.9, 3],
-    ...[-5.2, -6.5, -7.8, -9.1].map((z) => ['shelf', -4.72, z, 1]),
-    ['crate', -4.4, -1.9, 1], ['crate', -4.4, -3.5, 1], ['crate', -2.0, -2.2, 0], ['freezer', 0.2, -5, 1], ['freezer', 0.2, -7, 1],
-    ['gondola', -2.3, -6, 1], ['gondola', -2.3, -8.2, 1], ['gondola', 2.5, -6, 1], ['butcher', -2.6, -11.3, 0], ['butcher', -0.6, -11.3, 0], ['checkout2', 2.2, -2.2, 2],
-  ],
-};
-
 if (dir) mkdirSync(dir, { recursive: true });
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {

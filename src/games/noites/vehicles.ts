@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { analyze, bill, centre, cloneDesign, fromWire, Machine, PARTS, ready, toWire, type Design, type Solids, type Spec } from '../../3d/builder';
 import type { DriveGround, WheelHit } from '../../3d/vehicle';
 import { t } from '../../i18n';
-import { CAMP_R, CDEFS, CK, ITEM, type Res } from './data';
+import { seatSpots } from '../../3d/common/campfire';
+import { BENCH_POS, CAMP_R, CDEFS, CHEST_POS, CK, ITEM, SEATS, SEAT_R, type Res } from './data';
 import type { Bag, LightSrc, Player, Sim, VehView } from './sim';
 import { NODE_R, treeR } from './world';
 
@@ -237,6 +238,9 @@ export function vGap(v: VehView, d: Design, x: number, z: number): number {
   return best;
 }
 
+/** baú e troncos de sentar: [x, z, raio] (cada tronco são dois círculos) */
+export const CAMP_SOLID: [number, number, number][] = [[CHEST_POS[0], CHEST_POS[1], 0.75]];
+for (const q of seatSpots(SEATS, SEAT_R)) for (const k of [-0.42, 0.42]) CAMP_SOLID.push([q.x - Math.sin(q.a) * k, q.z + Math.cos(q.a) * k, 0.3]);
 export class Vehicles {
   list: Veh[] = [];
   loose: Loose[] = [];
@@ -282,7 +286,11 @@ export class Vehicles {
         put(c.x, c.z, 0.5, 0.8, i);
       }
     });
-    if (Math.hypot(x, z) < CAMP_R + r) put(0, 0, 1.15, 0.7, -200000);
+    if (Math.hypot(x, z) < CAMP_R + r) {
+      put(0, 0, 1.15, 0.7, -200000);
+      put(BENCH_POS[0], BENCH_POS[1], 0.85, 1, -200000);
+      for (const q of CAMP_SOLID) put(q[0], q[1], q[2], 0.5, -200000);
+    }
     for (const q of s.structs) {
       const d = ITEM[q.k]?.place;
       if (!d || q.by || ['torch', 'glowshroom', 'trap', 'bedroll'].includes(d.kind)) continue;

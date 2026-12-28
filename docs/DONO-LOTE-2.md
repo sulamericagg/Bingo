@@ -210,3 +210,10 @@ Regra: print de teste automático (gráficos no Mínimo) também tem que ser bon
 - Desastres: coqueiro nasce do meio da água, caixa de correio é um cubo amarelo.
 - Jangada: o que vem boiando são blocos e não dá para saber o que é; tambores embaixo da jangada todos iguais e tortos; textura ruim.
 - "Elevar o nível de tudo."
+
+### Jogando o 1.3.10 no celular (28/12, ~17h40 UTC, 2 fotos do Desastres)
+- App novo não atualiza o antigo (outro nome de pacote): modo teste com dinheiro ilimitado no APK de teste.
+- 3D precisa dizer o que fazer durante a contagem; abrir em 3D por padrão.
+- Cidade: prédios de fundo em caixa boiando no mar, cubos, morro em degraus. Refazer primeiro.
+- Queda: laje parada no ar, furo é mancha pintada, nada amassa, casa vira caixa aberta. Ruas se encontram errado.
+- Barras do Android aparecem por cima do jogo.
