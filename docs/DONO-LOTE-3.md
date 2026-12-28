@@ -70,6 +70,7 @@ Item só vira ✅ com print ou teste automático que prove. Não apague itens: m
 - [ ] Quer mundo REDONDO e realista (terreno suave por baixo da grade), como a primeira versão; não cubos.
 - [ ] Miniaturas de item em 3D. Bichos próprios no lugar dos fantasmas. Água que enche, represa e vaza. Mundo plano, semente, pacífico, regras, códigos.
 - [ ] Construir veículos com peças (mesmo kit do Garimpo/Noites). Árvore cai e quebra galho nos blocos.
+- [ ] Criativo: dois toques no pular = voar (pular sobe, agachar desce, dois toques pousa). Botão de AGACHAR em seta para baixo, em todos os jogos 3D.
 - [ ] Servidores como no Minecraft: criar o seu, endereço/código, regras, modos, capa bonita.
 ## 6. Vôlei (`010d0ae3`, `91fa3dba`)
 - [ ] Muita coisa na tela: não vê a bola nem onde cai. Avisos gigantes no meio.
@@ -78,8 +79,30 @@ Item só vira ✅ com print ou teste automático que prove. Não apague itens: m
 - [ ] Torcida gritando, placar no ginásio, juiz na cadeira que levanta a mão, bem modelados. Som do tênis ruim. Replay para todos. Gostou: cor que muda do outro lado, câmera de TV.
 ## 7. Desastres: ver as duas fotos no lote 2 e `DESASTRES-3.md`.
 ## 8. Voo (`6f61c6b1`), Monta & Leva ("muito fácil").
-## 9. Jogo novo: transportadora com caminhões (referência de funções: Truck Simulator Ultimate; prints `5a76a7b6` … `a6abb62c`)
-Empresa própria, frota, garagem com vitrine, pintura e acessórios, lavagem com jato, funcionários, filiais, fretes e leilão, combustível, pedágio, multas, desgaste, oficina, GPS, clima, paradas com comida, comboio online, rádio. Mapa, marcas, interface e modelos PRÓPRIOS (nada de Mercedes, Scania etc.). Usa os caminhões do Garimpo.
+## 9. Jogo novo: transportadora com caminhões
+Referência SÓ de funções e nível (Truck Simulator Ultimate): prints `5a76a7b6` … `a6abb62c`, `7f054e11` `6a49eb8e` `466b092a` `16579170` `4d9f3d5a` `5cfce3a1` `129cc58e`; vídeos `c09e1933` `1ce742d7` `8d4fceb1` (folhas em `scratchpad/dono-2100/c09.jpg 1ce.jpg 8d4.jpg`). Nome, marcas, logotipos, caminhões, mapa, textos e interface são NOSSOS.
+O que ele mostrou, em ordem:
+- [ ] Lavagem: lavadora na mão, jato até o ponto mirado, sujeira que sai onde a água bate, porcentagem limpa, caminhão molhado e chão refletindo.
+- [ ] Garagem com vitrine: caminhão numa plataforma, gira com o dedo, piso que reflete, barras de potência, torque e tanque, fila de caminhões embaixo.
+- [ ] Mural de fretes: carga com desenho, de onde, para onde, distância, valor, botão pegar. Prancheta com três itens marcados ao entregar.
+- [ ] Cabine: mãos no volante, painel aceso, para-brisa com gotas e limpador que limpa de verdade, retrovisor que funciona, rádio, luzes por dentro à noite.
+- [ ] Estrada: asfalto molhado com reflexo e spray dos pneus, guard-rail, postes, placas, campos plantados, fábricas, trânsito, pedágio com cancela, posto, oficina.
+- [ ] Carga especial (barco na prancha, locomotiva, colheitadeira) com carro de escolta de luz girando.
+- [ ] Estacionar de ré na doca com linha guia e nota.
+- [ ] Empresa: escritório visto de cima, pobre no começo, com salas para comprar e móveis; contratar motorista e secretária; números da empresa.
+- [ ] Online: servidores, comboio (sala que espera os outros com contagem), nome sobre o caminhão, conversa.
+Tela dele: volante transparente à esquerda, pedais à direita, câmbio, painel de baixo com mapa pequeno no meio.
+### Regras do dono para o jogo de caminhão (28/12, ~21h UTC)
+- Nome: **Ouro Truck** (id `ouro`). Caminhão DOURADO bem chamativo na capa e na abertura.
+- 3D realista; o foco é a ESTRADA: prédios em volta, posto, saídas, parar onde quiser.
+- **Mundo contínuo**: no de referência o mapa vem em pedaços, dá uma travada ao carregar e não deixa voltar. No nosso NÃO: carrega adiante sem travar e dá para dar meia-volta sempre.
+- **Online desde o começo** (no outro precisa jogar 3 viagens antes). Personagens são os nossos Bloops; quem não tem nome aparece "Anônimo 1234".
+- Botões nos tamanhos certos como no de referência: pequenos, nas bordas, nada gigante, "bate o olho e entende". O visual da tela pode ser muito melhor.
+- Usar tudo que já temos: nuvem volumétrica, água, reflexo, frota.
+- [ ] Conta: joga e ganha tudo sem login (fica salvo no celular; apagou o app, perdeu, e isso é avisado). Login obrigatório para comprar com dinheiro de verdade, receber presente e não perder o save.
+- [ ] Proteção contra trapaça (dinheiro mexido, app modificado): o servidor confere o que vale para ranking, mercado e presentes.
+- [ ] **Mundo está atrás do Garimpo e da Jangada em textura, nuvem e água: "é módulos, usou num, reutiliza em todos".**
+
 ## 10. Estúdio de criação
 Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, veículo, água, bola). "A ideia do jogo é que ele não morra, não dependa só de mim."
 
@@ -89,7 +112,7 @@ Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, ve�
 2. Ordem: o que IMPEDE de jogar → o que o dono fotografou → resto. Commits pequenos que já entram em APK; avise com hash a cada bloco, em 5 linhas no máximo.
 3. Régua visual: `docs/PADRAO-VISUAL.md` e o caminhão do Garimpo. Antes de avisar, abra cada print em tamanho cheio, na mesma posição da foto dele, e compare lado a lado. Se ele reprovaria, você reprova.
 4. Economia: a cota é dividida entre todas as frentes. Leia só o necessário, um navegador por vez, prints em folha única, sem relatório longo, sem documentação além de marcar os itens aqui.
-5. Tela: use `src/ui/hud3d` e `src/ui/touch`; nada encostado na borda direita ou de baixo sem as variáveis de área segura (`--sat --sar --sab --sal`). O teste `scripts/qa/toque.mjs` (botão sobre botão, botão na área do sistema) tem que passar no seu jogo em pé, deitado e tablet.
+5. Tela: use `src/ui/hud3d` e `src/ui/touch`; nada encostado na borda direita ou de baixo sem as variáveis de área segura (`--edge-t --edge-r --edge-b --edge-l`). O teste `scripts/qa/toque.mjs` (botão sobre botão, botão na área do sistema) tem que passar no seu jogo em pé, deitado e tablet.
 6. Dono de cada módulo comum (os outros USAM, não copiam):
    - água, fluido, fogo, fumaça, molhado: frente gfx (`src/3d/gfx`)
    - pedra, grama, arbusto, flor, árvore, palmeira, galho que dobra: frente natureza (`src/3d/nature`)

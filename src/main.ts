@@ -25,7 +25,8 @@ import { initRace } from './ui/race';
 import { UI } from './ui/ui';
 import { initCreator } from './ui/creator';
 import { initLang, applyI18n } from './i18n/langs';
-import { closeHost, hubPause, initHub, launchGame } from './hub/hub';
+import { markLeaving } from './core/volta';
+import { closeHost, hubPause, initHub, launchGame, resumeLeft } from './hub/hub';
 import { initInput } from './ui/input/boot';
 import { listGames, listPanels } from './hub/registry';
 import { registerOrbit } from './hub/orbit-def';
@@ -178,7 +179,7 @@ async function boot(): Promise<void> {
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('pointerdown', wake, { once: true });
   }
-  document.addEventListener('visibilitychange', () => (document.hidden ? onHide() : audio.resume()));
+  document.addEventListener('visibilitychange', () => (document.hidden ? onHide() : (markLeaving(null), audio.resume())));
 
   if (isNative) {
     StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
@@ -216,7 +217,7 @@ async function boot(): Promise<void> {
   }
   // link/QR de amigo (?amigo=<@>) — abre Amigos com o @ preenchido
   // ?voo=<código> (QR da sala do Pouso Forçado) abre o jogo já entrando na sala
-  openFriendLink(location.href) || openSquadLink(location.href) || openVooLink(location.href);
+  if (!(openFriendLink(location.href) || openSquadLink(location.href) || openVooLink(location.href))) resumeLeft();
   if (isNative) App.addListener('appUrlOpen', (e) => void (openAccountLink(e.url) || openFriendLink(e.url) || openSquadLink(e.url) || openVooLink(e.url)));
   initAds();
   initAdBreaks();

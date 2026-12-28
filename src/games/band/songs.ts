@@ -4,6 +4,7 @@
  *    então o jogo compila mesmo antes do módulo existir.
  *  - Demos embutidas + criações do Estúdio tocam no sintetizador de reserva.
  * ============================================================ */
+import { TESTE } from '../../core/teste';
 import type { SongDef, SongPlayer, SongsModule } from '../../music/api';
 import { t } from '../../i18n';
 import { arrangementSong, decodeArrangement, DEMO_ARRS, type Score } from './arrange';
@@ -87,7 +88,7 @@ export function songById(id: string): SongDef | undefined {
 }
 
 export function isUnlocked(s: SongDef): boolean {
-  if (s.tier === 'free' || s.tier === 'creator') return true;
+  if (TESTE || s.tier === 'free' || s.tier === 'creator') return true;
   const m = mod as (SongsModule & { isUnlocked?: (s: SongDef) => boolean }) | null;
   if (m?.isUnlocked) return m.isUnlocked(s);
   if ((save.passItems ?? []).includes(s.id) || (save.passItems ?? []).includes('song-' + s.id)) return true;

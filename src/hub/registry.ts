@@ -5,6 +5,7 @@
  */
 import type { IconName } from '../ui/icons';
 import { bus } from '../core/events';
+import { CAPAS, fotoShowcase } from './capas';
 
 export interface HubTheme {
   /** gradiente do fundo do menu desse jogo */
@@ -21,6 +22,8 @@ export interface MiniGameHandle {
   destroy(): void;
   pause?(): void;
   resume?(): void;
+  /** grava a partida agora (o app está indo para o fundo e pode ser morto) */
+  saveNow?(): void;
   /**
    * Há uma partida em andamento agora? Com true, o "Sair do jogo?" avisa que o progresso pode ser
    * perdido; sem o método (ou false: menu, garagem, resultado) o texto é neutro.
@@ -61,8 +64,23 @@ export interface HubPanelDef {
 const games: MiniGameDef[] = [];
 const panels: HubPanelDef[] = [];
 
+/** Jogos fora do ar a pedido do dono (o código continua no projeto): nem aparecem no menu, nem abrem por link. */
+const OFF = new Set(['cavafala', 'caca']);
+/** Vitrine: os jogos mais completos primeiro. Quem não está na lista vem depois, na ordem de registro. */
+const ORDER = ['garimpo', 'noites', 'jangada', 'mundo', 'mercadinho', 'pink', 'fabrica', 'disaster', 'volei', 'voo', 'anomalias', 'montaleva', 'cozinha', 'rally', 'orbit', 'tubo'];
+const rank = (id: string): number => {
+  const i = ORDER.indexOf(id);
+  return i < 0 ? ORDER.length : i;
+};
+
 export function registerGame(g: MiniGameDef): void {
-  if (!games.find((x) => x.id === g.id)) games.push(g);
+  if (OFF.has(g.id)) return;
+  const foto = CAPAS.has(g.id) ? fotoShowcase(`capas/${g.id}.webp`, g.drawShowcase) : null;
+  if (foto) g.drawShowcase = foto;
+  if (!games.find((x) => x.id === g.id)) {
+    games.push(g);
+    games.sort((a, b) => rank(a.id) - rank(b.id)); // sort é estável: empate mantém a ordem de registro
+  }
   bus.emit('hub-registry');
 }
 export function registerPanel(p: HubPanelDef): void {

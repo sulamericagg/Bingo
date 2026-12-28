@@ -12,6 +12,7 @@
  *    });
  *    m.refresh();  m.push(build, título);  m.back();  m.el.remove()  // ou m.destroy()
  * ============================================================ */
+import { askContinue, willContinue } from '../../core/volta';
 import { t } from '../../i18n';
 import { audio } from '../../core/audio';
 import { tap } from '../../core/haptics';
@@ -455,6 +456,12 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
   let book: PickBook | null = null;
   /** ícones do meu próprio menu (os desenhos não viajam): id → cartão */
   let icons: Map<string, SmCard> | null = null;
+  /** volta de uma partida interrompida (core/volta): continua sem o jogador tocar em nada */
+  const goOn = (fn: () => void) => {
+    if (!willContinue(spec.game)) return;
+    askContinue(null);
+    window.setTimeout(() => dead || fn(), 0);
+  };
   function makePage(host: HTMLElement, artList: typeof arts, rerender: () => void): SmPage {
     const addArt = (c: HTMLCanvasElement, draw: SmDraw, live: boolean) => artList.push({ cv: c, draw, live, drawn: false });
     const thumbInto = (wrap: HTMLElement, th: string | SmDraw | undefined, ic?: string, live = false) => {
@@ -530,6 +537,8 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
         const box = document.createElement('div');
         box.className = 'sm-slots';
         box.style.setProperty('--n', String(slots.length));
+        const cur = o.sel ?? 0;
+        if (o.onOpen && slots[cur] && !slots[cur].empty) goOn(() => o.onOpen!(cur));
         slots.forEach((s, i) => {
           const b = document.createElement('div');
           b.className = 'sm-slot' + (s.empty ? ' empty' : '') + (o.sel === i ? ' sel' : '');
@@ -650,6 +659,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
           fx(o.say ?? label);
           o.onTap();
         });
+        if (o.tone === 'green') goOn(() => o.onTap());
         host.appendChild(b);
         return b;
       },
