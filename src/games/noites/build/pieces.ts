@@ -15,8 +15,10 @@ export const BUILD_R = 30;
 export const REACH = 11;
 /** fila arrastada: máximo de células */
 export const LINE_MAX = 16;
-/** devolução ao desmontar */
-export const REFUND = 0.5;
+/** devolução ao desmontar/quebrar: tudo volta (peça muito danificada devolve metade) */
+export const REFUND = 1;
+/** golpes para quebrar uma peça com o botão de ação (fora do modo construção) */
+export const BREAK_HITS = 3;
 
 export type PK = 'fence' | 'rfence' | 'wall' | 'gate' | 'tower' | 'spikes' | 'torch' | 'campfire' | 'chest' | 'bed' | 'bench';
 export type Cost = Partial<Record<Res, number>>;
@@ -124,12 +126,12 @@ export function addCost(a: Cost, b: Cost, mul = 1): Cost {
   for (const k in b) o[k as Res] = (o[k as Res] ?? 0) + (b[k as Res] ?? 0) * mul;
   return o;
 }
-/** devolução ao desmontar (arredonda para baixo, mínimo 1 do recurso principal) */
+/** devolução ao desmontar/quebrar: o material todo; peça com menos de metade da vida devolve metade (mínimo 1) */
 export function refundOf(d: PieceDef, hpFrac = 1): Cost {
   const o: Cost = {};
-  const k = REFUND * (0.5 + 0.5 * hpFrac);
+  const k = REFUND * (hpFrac >= 0.5 ? 1 : 0.5);
   for (const r in d.cost) {
-    const n = Math.floor((d.cost[r as Res] ?? 0) * k);
+    const n = Math.ceil((d.cost[r as Res] ?? 0) * k - 1e-6);
     if (n > 0) o[r as Res] = n;
   }
   if (!Object.keys(o).length) o[d.fix] = 1;

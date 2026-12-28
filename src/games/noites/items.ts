@@ -12,7 +12,7 @@ export interface Stack {
 export type Slots = (Stack | null)[];
 
 /** quanto cabe em um espaço */
-const STACK_RES: Record<Res, number> = { wood: 4, twig: 10, stone: 8, scrap: 10, fiber: 15, spark: 25, berry: 15, mush: 10, apple: 10, carrot: 8, pumpkin: 3, coal: 10, fuel: 5, battery: 5, sap: 6, seed: 12 };
+const STACK_RES: Record<Res, number> = { wood: 4, twig: 10, stone: 8, scrap: 10, fiber: 15, spark: 25, berry: 15, mush: 10, apple: 10, carrot: 8, pumpkin: 3, coal: 10, fuel: 5, battery: 5, sap: 6, seed: 12, meat: 6 };
 export function stackMax(id: string): number {
   const r = STACK_RES[id as Res];
   if (r) return r;

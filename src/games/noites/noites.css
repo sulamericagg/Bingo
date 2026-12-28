@@ -12,32 +12,8 @@
 .nc-btn.gold{background:linear-gradient(#fff3a0,#ffc02e);box-shadow:0 4px 0 #9a5a00}
 .nc-btn.on{outline:4px solid #fff36b;outline-offset:2px}
 .nc-btn:disabled{filter:grayscale(.8) brightness(.8)}
-.nc-top{position:absolute;left:var(--edge-l,12px);right:var(--edge-r,12px);top:var(--edge-t,8px);display:flex;align-items:flex-start;gap:8px}
-.nc-stats{display:flex;flex-direction:column;gap:4px;background:rgba(20,10,50,.55);border-radius:16px;padding:5px 8px}
-.nc-hearts{display:flex;gap:1px}
-.nc-hearts svg{filter:drop-shadow(0 1px 0 #000)}
-.nc-hearts .off{opacity:.25;filter:grayscale(1)}
-.nc-meters{display:flex;gap:8px;align-items:center}
-.nc-meter{display:flex;align-items:center;gap:3px}
-.nc-bar{width:46px;height:10px;border-radius:6px;background:rgba(255,255,255,.2);overflow:hidden;border:2px solid #2a0b5c}
-.nc-bar i{display:block;height:100%;background:#ffd34a;transition:width .3s}
-.nc-meter.low{animation:ncBlink .6s infinite}
 
-.nc-mid{flex:1;transform:translateX(56px);display:flex;flex-direction:column;align-items:center;gap:4px}
-.nc-phase{display:flex;align-items:center;gap:6px;background:rgba(20,10,50,.6);border-radius:20px;padding:3px 12px 3px 6px;font-weight:700;font-size:22px}
-.nc-phase .pbar{width:70px;height:8px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden}
-.nc-phase .pbar i{display:block;height:100%;background:linear-gradient(90deg,#ffd34a,#ff8a3a)}
-.nc-phase.night .pbar i{background:linear-gradient(90deg,#8a7aff,#c8d8ff)}
-.nc-fire{display:flex;align-items:center;gap:4px;background:rgba(20,10,50,.6);border-radius:16px;padding:2px 8px}
 
-.nc-fire .nc-bar i{background:linear-gradient(90deg,#ff5a1a,#ffd34a)}
-.nc-fire.low{animation:ncBlink .5s infinite}
-.nc-obj{display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.92);color:#2a0b5c;border-radius:18px;padding:3px 10px 3px 4px;font-weight:700;font-size:13px;max-width:44vw}
-.nc-obj span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nc-obj .arr{transition:transform .15s}
-.nc-right{display:flex;gap:6px}
-.nc-right .nc-btn.round{width:48px;height:48px}
-.nc-code{background:rgba(20,10,50,.7);border-radius:14px;padding:4px 8px;font-weight:700;font-size:16px;display:flex;align-items:center;gap:4px;letter-spacing:2px}
 
 .nc-use{width:104px;height:104px;border-radius:50%;flex-direction:column;gap:0;font-size:12px;padding:4px}
 .nc-use.pulse{animation:ncPulse 1s infinite}
@@ -50,11 +26,8 @@
 
 .nc-place.on{display:flex}
 .nc-place .nc-btn.round{width:70px;height:70px}
-.nc-bots{position:absolute;left:var(--edge-l,12px);top:110px;display:none;flex-direction:column;gap:6px}
 .nc-bots.on{display:flex}
 .nc-bots .nc-btn{width:58px;height:58px;padding:0;border-radius:16px}
-.nc-mark{position:absolute;left:0;top:0;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));display:none}
-.nc-mark.on{display:block}
 .nc-dark{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(5,0,20,.55));opacity:0;transition:opacity 1s}
 .nc-hurt{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 80px 20px rgba(140,90,255,.0);transition:box-shadow .3s}
 .nc-hurt.on{box-shadow:inset 0 0 90px 30px rgba(140,90,255,.65)}
@@ -113,26 +86,20 @@
 .nc-vstats{display:flex;gap:10px;font-weight:700;color:#ffd34a}
 .nc-vstats span{display:flex;align-items:center;gap:2px}
 .nc-vside .cost{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
-.nc-drive{display:flex;align-items:center;gap:6px;background:rgba(20,10,50,.6);border-radius:16px;padding:2px 8px;font-weight:700}
-.nc-drive .nc-bar i{background:linear-gradient(90deg,#3ec05a,#ffd34a)}
 @media (max-height:380px){.nc-vside{width:220px}.nc-vprev{width:210px;height:96px}.nc-vopt{width:44px;height:36px}}
 
 /* ---------- noites2: mão, mira, barra, mochila, bancada ---------- */
 .nc-act{position:absolute;right:calc(var(--edge-r,12px) + 6px);bottom:calc(var(--nb) + 4px);display:flex;align-items:flex-end}
-.nc-throw{position:absolute;right:104px;bottom:96px;width:58px!important;height:58px!important}
-.nc-hotwrap{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--nb) + 2px);display:flex;flex-direction:column;align-items:center;gap:4px}
 .nc-hotrow{display:flex;gap:8px;align-items:flex-end}
 .nc-hot{display:flex;gap:4px;padding:4px;background:rgba(20,10,50,.55);border-radius:16px}
 .nc-slot{width:54px;height:54px;border-radius:12px;position:relative;padding:0;background:linear-gradient(#ffffff,#e4dcff);box-shadow:0 3px 0 #2a0b5c}
 .nc-slot.empty{background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
-.nc-slot.sel{outline:4px solid #ffd34a;outline-offset:1px;transform:translateY(-6px);box-shadow:0 6px 0 #9a5a00,0 0 14px rgba(255,211,74,.7)}
 .nc-slot em{position:absolute;right:3px;bottom:1px;font-style:normal;font-weight:800;font-size:15px;color:#fff;text-shadow:0 0 3px #2a0b5c,0 0 3px #2a0b5c,0 0 3px #2a0b5c}
 .nc-slot u{position:absolute;left:4px;top:1px;text-decoration:none;font-size:10px;font-weight:700;color:#7a6a9a}
 .nc-slot.empty u{color:rgba(255,255,255,.6)}
 .nc-bagbtn{width:62px;height:62px;border-radius:16px;flex-direction:column;gap:0;padding:2px;position:relative}
 .nc-bagbtn em{font-style:normal;font-size:12px;font-weight:800}
 .nc-bagbtn.full{background:linear-gradient(#ffd0d8,#ff8aa0);animation:ncPulse 1s infinite}
-.nc-hname{display:flex;align-items:center;gap:8px;background:rgba(20,10,50,.78);padding:3px 12px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;white-space:nowrap}
 .nc-hname.on{opacity:1}
 .nc-hname span{display:flex;align-items:center;gap:3px;color:#ffe45c;font-weight:700;font-size:13px}
 .nc-cross{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
@@ -141,19 +108,6 @@
 .nc-prompt{position:absolute;left:0;top:22px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;white-space:nowrap;font-weight:700;font-size:14px;background:rgba(20,10,50,.72);border-radius:12px;padding:0 10px 0 4px}
 .nc-prompt:empty{display:none}
 .nc-place{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--nb) + 8px);display:none;gap:14px}
-.nc-fire{display:flex;align-items:center;gap:4px;background:rgba(20,10,50,.6);border-radius:16px;padding:2px 8px}
-.nc-fire b{font-size:15px;min-width:38px}
-.nc-fire .nc-bar{width:56px}
-.nc-fire .nc-bar i{background:linear-gradient(90deg,#ff5a1a,#ffd34a)}
-.nc-fire .lv{background:#9ffcff;color:#2a0b5c;border-radius:8px;padding:0 5px;font-weight:800;font-size:13px}
-.nc-fire .nc-bar.xp{width:34px;height:7px}
-.nc-fire .nc-bar.xp i{background:#9ffcff}
-.nc-fire.low{animation:ncBlink .5s infinite;background:rgba(160,20,30,.7)}
-.nc-dusk{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;background:linear-gradient(#3a2a7a,#1a0e40);border:3px solid #8a7aff;border-radius:22px;padding:10px 22px;box-shadow:0 8px 24px rgba(0,0,0,.5);animation:ncPop .35s ease-out;transition:opacity .6s}
-.nc-dusk.out{opacity:0}
-.nc-dusk .n{display:flex;align-items:center;gap:8px;font-size:24px}
-.nc-dusk .k{display:flex;align-items:flex-end;gap:6px;font-weight:700}
-@keyframes ncPop{from{transform:translate(-50%,-50%) scale(.6);opacity:0}}
 /* painéis (mochila, bancada): cabem na tela, rolam por dentro */
 .nc-panel{position:absolute;inset:0;background:rgba(10,4,30,.9);z-index:20;display:flex;flex-direction:column;padding:calc(var(--edge-t,8px) + 4px) calc(var(--edge-r,12px) + 6px) calc(var(--nb) + 4px) calc(var(--edge-l,12px) + 6px);gap:6px;pointer-events:auto;box-sizing:border-box}
 .nc-panel .row{display:flex;align-items:center;gap:8px;flex:none}
@@ -228,6 +182,68 @@
 /* amigos primeiro (src/party/friends-play.ts): código só como link pequeno */
 .nc-codelink{border:0;background:none;color:#cbb8ff;font:inherit;font-size:14px;text-decoration:underline;padding:6px;cursor:pointer}
 .nc-playing:empty{display:none}
-/* celular deitado estreito (740×360): a barra de itens encostava no analógico (QA) */
-@media (max-width:900px) and (max-height:430px){.nc-hotwrap{left:calc(50% + 18px)}}
-@media (max-width:780px) and (max-height:400px){.nc-hot .nc-slot{width:46px;height:46px;min-width:46px;min-height:46px}.nc-hotrow .nc-bagbtn{width:50px;height:50px;min-width:50px;min-height:50px}.nc-hot{gap:3px;padding:3px}.nc-hotwrap{left:calc(50% + 16px)}}
+
+/* ---------- HUD v3 (lote 2): limpo, estilo Bedrock mobile ----------
+   topo: sair | relógio + fogueira + fichinha do objetivo | câmera, voz
+   embaixo: corações/fome/calor logo acima da barra de itens; ação à direita; nada se sobrepõe
+   (conferido em 740×360, 844×390, 915×412 e 1024×768 por scripts/qa/hud.mjs). */
+.nc-top{position:absolute;left:var(--edge-l,12px);right:var(--edge-r,12px);top:var(--edge-t,8px);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:6px}
+.nc-left{display:flex;gap:6px;justify-self:start}
+.nc-right{display:flex;gap:6px;justify-self:end;flex-wrap:wrap;justify-content:flex-end}
+.nc-top .nc-btn.round{width:56px;height:56px;box-shadow:0 3px 0 #2a0b5c,0 4px 10px rgba(0,0,0,.3)}
+.nc-top .nc-btn.round.red{box-shadow:0 3px 0 #7a1020}
+.nc-mid{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.nc-status{display:flex;align-items:center;gap:5px}
+.nc-phase,.nc-fire,.nc-drive{display:flex;align-items:center;gap:4px;background:rgba(20,10,50,.58);border-radius:14px;padding:2px 9px 2px 5px;font-weight:700;font-size:15px;height:28px;box-sizing:border-box}
+.nc-phase .pbar,.nc-fbar{width:44px;height:7px;border-radius:5px;background:rgba(255,255,255,.22);overflow:hidden}
+.nc-phase .pbar i,.nc-fbar i{display:block;height:100%;background:linear-gradient(90deg,#ffd34a,#ff8a3a);transition:width .3s}
+.nc-phase.night .pbar i{background:linear-gradient(90deg,#8a7aff,#c8d8ff)}
+.nc-phase svg{width:22px;height:22px}
+.nc-fire b{font-size:14px;min-width:34px}
+.nc-fire .nc-fbar i{background:linear-gradient(90deg,#ff5a1a,#ffd34a)}
+.nc-fire .lv{background:#9ffcff;color:#2a0b5c;border-radius:7px;padding:0 5px;font-weight:800;font-size:12px;line-height:16px}
+.nc-fire.low{animation:ncBlink .5s infinite;background:rgba(160,20,30,.72)}
+.nc-drive .nc-fbar i{background:linear-gradient(90deg,#3ec05a,#ffd34a)}
+.nc-drive.low{animation:ncBlink .5s infinite}
+.nc-objchip{pointer-events:auto;border:0;display:flex;align-items:center;gap:1px;height:28px;padding:0 7px 0 4px;border-radius:14px;background:rgba(255,255,255,.88);color:#2a0b5c;cursor:pointer;font:inherit}
+.nc-objchip i{display:flex}
+.nc-objchip .arr{transition:transform .15s}
+.nc-objtext{display:flex;align-items:center;gap:4px;max-width:min(46vw,300px);background:rgba(20,10,50,.72);border-radius:11px;padding:1px 9px 1px 5px;font-weight:600;font-size:12px;line-height:18px;opacity:0;transform:translateY(-4px);transition:opacity .3s,transform .3s;pointer-events:none}
+.nc-objtext.on{opacity:1;transform:none}
+.nc-objtext span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nc-objtext i{display:flex}
+.nc-code{flex-basis:100%;display:flex;justify-content:flex-end;align-items:center;gap:3px;font-weight:700;font-size:12px;letter-spacing:1px;text-shadow:0 1px 2px #000;margin-top:-2px}
+.nc-code svg{width:14px;height:14px}
+.nc-bots{position:absolute;left:var(--edge-l,12px);top:calc(var(--edge-t,8px) + 64px);display:none;flex-direction:column;gap:6px}
+.nc-mark{position:absolute;left:0;top:0;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));display:none;opacity:.9}
+.nc-mark.on{display:block}
+.nc-dusk{position:absolute;left:50%;top:calc(var(--edge-t,8px) + 62px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:linear-gradient(#3a2a7a,#1a0e40);border:2px solid #8a7aff;border-radius:16px;padding:4px 14px;box-shadow:0 6px 16px rgba(0,0,0,.45);animation:ncPop .35s ease-out;transition:opacity .6s}
+.nc-dusk.out{opacity:0}
+.nc-dusk .n{display:flex;align-items:center;gap:6px;font-size:17px}
+.nc-dusk .k{display:flex;align-items:flex-end;gap:4px;font-weight:700;font-size:13px}
+@keyframes ncPop{from{transform:translateX(-50%) scale(.6);opacity:0}}
+/* embaixo */
+.nc-root{--hot:56px;--hotg:4px;--hotx:0px}
+.nc-hot{gap:var(--hotg);padding:var(--hotg)}
+.nc-hotwrap{position:absolute;left:calc(50% + var(--hotx));transform:translateX(-50%);bottom:calc(var(--nb) + 2px);display:flex;flex-direction:column;align-items:center;gap:4px}
+.nc-slot{width:var(--hot);height:var(--hot)}
+.nc-slot.sel{outline:3px solid #ffd34a;outline-offset:0;transform:translateY(-3px);box-shadow:0 5px 0 #9a5a00,0 0 12px rgba(255,211,74,.7)}
+.nc-bagbtn{width:var(--hot);height:var(--hot)}
+.nc-vitals{position:absolute;left:calc(50% + var(--hotx));transform:translateX(-50%);bottom:calc(var(--nb) + var(--hot) + 20px);width:calc(var(--hot) * 7 + var(--hotg) * 7 + 8px);box-sizing:border-box;padding:0 4px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;transition:bottom .2s}
+.nc-vitals.lift{bottom:calc(var(--nb) + 92px)}
+.nc-hearts{display:flex;gap:1px}
+.nc-hearts svg{filter:drop-shadow(0 1px 0 #000)}
+.nc-hearts .off{opacity:.3;filter:grayscale(1)}
+.nc-meters{display:flex;gap:6px;align-items:center}
+.nc-meter{display:flex;align-items:center;gap:2px}
+.nc-meter svg{filter:drop-shadow(0 1px 0 #000)}
+.nc-meter .nc-fbar{width:38px;height:8px;border:1.5px solid rgba(20,10,50,.85);background:rgba(20,10,50,.5)}
+.nc-meter.low{animation:ncBlink .6s infinite}
+.nc-hname{position:absolute;left:50%;bottom:calc(var(--hot) + 44px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(20,10,50,.78);padding:2px 10px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none}
+.nc-throw{position:absolute;right:92px;bottom:120px;width:54px!important;height:54px!important}
+.nc-act{align-items:flex-end}
+.nb-on .nc-hotrow{display:none}
+.nb-on .nc-vitals{left:var(--edge-l,12px);top:calc(var(--edge-t,8px) + 64px);bottom:auto;transform:none;width:auto;gap:8px}
+@media (max-height:430px){.nc-use{width:88px;height:88px}}
+@media (max-width:780px){.nc-root{--hotg:3px}.nc-phase .pbar,.nc-fire .nc-fbar{width:34px}.nc-phase,.nc-fire,.nc-drive{font-size:14px;padding:2px 7px 2px 4px}}
+@media (min-height:600px){.nc-root{--hot:62px}.nc-top .nc-btn.round{width:60px;height:60px}.nc-phase,.nc-fire,.nc-drive,.nc-objchip{height:34px;font-size:18px}.nc-objtext{font-size:14px;line-height:22px}.nc-meter .nc-fbar{width:54px;height:10px}}
