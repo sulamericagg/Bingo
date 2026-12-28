@@ -2,7 +2,7 @@
  *  NATUREZA — grama de lâminas na GPU.
  *  O chão em volta da câmera é dividido em "canteiros" (P×P m);
  *  cada canteiro é UMA malha (uma chamada de desenho) com milhares de
- *  lâminas. A CPU só grava a raiz, a cor e 4 bytes aleatórios por
+ *  touceirinhas (cartão recortado do atlas: ~12 lâminas em 2 triângulos). A CPU só grava a raiz, a cor e 4 bytes aleatórios por
  *  lâmina quando o canteiro entra no raio (≤ 1 por quadro, buffers
  *  reaproveitados: nada é alocado no laço). Forma, curvatura, vento,
  *  empurrão do jogador e a rarefação com a distância são calculados
@@ -10,7 +10,9 @@
  *  terreno e a raiz tem a mesma cor dele (some na emenda).
  * ============================================================ */
 import * as THREE from 'three';
-import { windTime } from './wind';
+import { cellUV, natureAtlas } from './atlas';
+import { hash2, vnoise2 } from './noise';
+import { WIND_GLSL, naturePush, windDir, windTime } from './wind';
 
 export interface GrassQ {
   /** lâminas por m² (densidade máxima, perto) */
@@ -67,13 +69,14 @@ export class GrassField {
   private active: Patch[] = [];
   private pool: Patch[] = [];
   private cap = 0;
-  private vpb = 5;
-  private ipb = 9;
+  private vpb = 4;
+  private ipb = 6;
   private index: THREE.BufferAttribute | null = null;
   private shape: THREE.BufferAttribute | null = null;
   private grid = new Float32Array(G * G * 5);
   private tmp = new Float32Array(4);
   private group = new THREE.Group();
+  private near = new Map<number, number[]>();
   /** canteiros montados (estatística) */
   built = 0;
 
@@ -86,10 +89,12 @@ export class GrassField {
   ) {
     this.group.name = 'grass';
     parent.add(this.group);
-    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: natureAtlas().map, alphaTest: 0.42 });
     const U = this.uniforms;
     this.mat.onBeforeCompile = (sh) => {
       sh.uniforms.uWindT = windTime;
+      sh.uniforms.uWindD = windDir;
+      sh.uniforms.uPushN = naturePush;
       sh.uniforms.uCam = U.uCam;
       sh.uniforms.uPush = U.uPush;
       sh.uniforms.uGrass = U.uGrass;
@@ -99,7 +104,9 @@ export class GrassField {
         .replace(
           '#include <common>',
           `#include <common>
-uniform float uWindT;
+#define CU vec4(${cellUV('grass').map((v) => v.toFixed(6)).join(', ')})
+${WIND_GLSL}
+uniform vec4 uPushN[4];
 uniform vec3 uCam;
 uniform vec3 uPush;
 uniform vec4 uGrass;
@@ -110,7 +117,7 @@ attribute vec2 aShape;`,
         )
         .replace(
           '#include <color_vertex>',
-          `vColor = color * mix(uGrassC.x, uGrassC.y, aShape.x) + vec3(0.06, 0.055, 0.0) * aShape.x * aShape.x;`,
+          `vColor = color * mix(uGrassC.x * 1.15, uGrassC.y * 1.65, aShape.x);`,
         )
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace(
@@ -120,27 +127,45 @@ float dCam = length(root.xz - uCam.xz);
 // rarefação: perto todas as lâminas; perto do fim só as de rank baixo, que encolhem até sumir
 float dens = 1.0 - smoothstep(uGrass.y, uGrass.x, dCam);
 float vis = clamp((dens - aBlade.z) * 7.0, 0.0, 1.0);
-float hh = (0.22 + aBlade.y * 0.55) * uGrass.w * vis;
+float hh = (0.24 + aBlade.y * 0.5) * uGrass.w * vis;
 float ang = aBlade.x * 6.2831853;
 vec2 dir = vec2(cos(ang), sin(ang));
 vec2 perp = vec2(-dir.y, dir.x);
 float t = aShape.x;
 float side = aShape.y * 2.0 - 1.0;
-float w = uGrass.z * (1.0 - t * 0.92) * (0.35 + 0.65 * vis);
+float w = uGrass.z * (3.2 + aBlade.w * 2.6) * (0.5 + 0.5 * vis);
 float ph = root.x * 0.21 + root.z * 0.17;
-float gust = 0.5 + 0.5 * sin(uWindT * 0.6 + root.x * 0.045 + root.z * 0.03);
+float gust = windGust(root.xz);
 float sway = sin(uWindT * 2.2 + ph * 2.0) * 0.55 + sin(uWindT * 3.6 + ph * 3.3) * 0.2;
-vec2 bend = uWind * (0.55 + sway) * (0.5 + gust) + dir * (aBlade.w - 0.5) * 0.7;
+vec2 bend = uWindD.xy * length(uWind) * ((0.15 + gust * 1.0) + sway * (0.3 + gust * 0.6)) + dir * (aBlade.w - 0.5) * 0.75;
 vec2 dp = root.xz - uPush.xy;
 float pd = length(dp) + 1e-4;
 bend += dp / pd * smoothstep(uPush.z, 0.0, pd) * 1.2;
+for (int i = 0; i < 4; i++) {
+  vec4 P = uPushN[i];
+  if (P.z > 0.0 && abs(root.y - P.w) < 2.0) {
+    vec2 q = root.xz - P.xy;
+    float l = length(q) + 1e-4;
+    bend += q / l * smoothstep(P.z, P.z * 0.2, l) * 1.6;
+  }
+}
 float tb = t * t;
+vMapUv = vec2(mix(CU.x, CU.y, aBlade.x > 0.5 ? aShape.y : 1.0 - aShape.y), mix(CU.z, CU.w, t));
 float bl = min(1.0, length(bend));
 vec3 transformed = root + vec3(perp.x * side * w + bend.x * tb * hh, hh * t * (1.0 - 0.35 * bl * tb), perp.y * side * w + bend.y * tb * hh);`,
         );
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec4 atl = texture2D( map, vMapUv );
+{ // não emagrece ao longe
+  vec2 ts = vMapUv * vec2( textureSize( map, 0 ) );
+  vec2 tdx = dFdx( ts ); vec2 tdy = dFdy( ts );
+  atl.a *= 1.0 + clamp( 0.25 * log2( max( dot( tdx, tdx ) * dot( tdy, tdy ), 1e-6 ) ), 0.0, 2.5 ) * 0.25;
+}
+diffuseColor *= atl;`,
+      ).replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
     };
-    this.mat.customProgramCacheKey = () => 'natureGrass2';
+    this.mat.customProgramCacheKey = () => 'natureGrass5';
     const ct = look.contrast ?? 1;
     this.uniforms.uGrassC.value.set(1 - 0.22 * ct, 1 + 0.32 * ct);
     this.q = null;
@@ -171,26 +196,33 @@ vec3 transformed = root + vec3(perp.x * side * w + bend.x * tb * hh, hh * t * (1
       this.cap = 0;
       return;
     }
-    this.vpb = q.segs === 1 ? 3 : 5;
-    this.ipb = q.segs === 1 ? 3 : 9;
-    this.cap = Math.min(Math.floor(65535 / this.vpb), Math.ceil(q.density * P * P));
+    // cada cartão vale por uma dúzia de lâminas: menos peças e mato mais fechado que a lâmina solta
+    this.cap = Math.min(Math.floor(65535 / this.vpb), Math.ceil(q.density * 0.5 * P * P));
     const idx = new Uint16Array(this.cap * this.ipb);
     const shp = new Uint8Array(this.cap * this.vpb * 2);
     for (let b = 0; b < this.cap; b++) {
       const v = b * this.vpb;
       const i = b * this.ipb;
-      if (q.segs === 1) {
-        idx[i] = v;
-        idx[i + 1] = v + 1;
-        idx[i + 2] = v + 2;
-        shp.set([0, 0, 0, 255, 255, 128], v * 2);
-      } else {
-        idx.set([v, v + 1, v + 2, v + 1, v + 3, v + 2, v + 2, v + 3, v + 4], i);
-        shp.set([0, 0, 0, 255, 128, 0, 128, 255, 255, 128], v * 2);
-      }
+      idx.set([v, v + 1, v + 3, v, v + 3, v + 2], i);
+      shp.set([0, 0, 0, 255, 255, 0, 255, 255], v * 2);
     }
     this.index = new THREE.BufferAttribute(idx, 1);
     this.shape = new THREE.BufferAttribute(shp, 2, true);
+  }
+
+  /**
+   * Coisas fincadas no chão (tronco, pedra, poste, quina de parede): o capim cresce mais alto e mais fechado
+   * no contorno, em vez de a peça "pousar" no chão liso. Lista de x, z, raio. Chamar uma vez (ou ao mudar).
+   */
+  setAnchors(list: Iterable<readonly [number, number, number]>): void {
+    this.near.clear();
+    for (const [x, z, r] of list) {
+      const k = keyOf(Math.floor(x / P), Math.floor(z / P));
+      let a = this.near.get(k);
+      if (!a) this.near.set(k, (a = []));
+      a.push(x, z, r);
+    }
+    this.invalidateAll();
   }
 
   /** marca para refazer os canteiros que tocam o retângulo (escavação, construção) */
@@ -316,6 +348,8 @@ vec3 transformed = root + vec3(perp.x * side * w + bend.x * tb * hh, hh * t * (1
     let n = 0;
     let ymin = 1e9;
     let ymax = -1e9;
+    const an = this.near.get(p.key);
+    const na = an ? an.length / 3 : 0;
     if (any) {
       // gerador simples por canteiro
       let s = (Math.imul(p.ix, 73856093) ^ Math.imul(p.iz, 19349663)) | 0;
@@ -329,9 +363,20 @@ vec3 transformed = root + vec3(perp.x * side * w + bend.x * tb * hh, hh * t * (1
       const pos = p.pos;
       const col = p.col;
       const bl = p.bl;
+      const ring = na ? Math.min(Math.floor(this.cap * 0.22), na * 46) : 0;
       for (let b = 0; b < this.cap; b++) {
-        const fx = rnd() * P;
-        const fz = rnd() * P;
+        let fx = rnd() * P;
+        let fz = rnd() * P;
+        let hug = 0;
+        if (b < ring) {
+          const q = (b % na) * 3;
+          const a = rnd() * 6.2832;
+          const d = an![q + 2] * 0.92 + rnd() * rnd() * 0.42;
+          fx = an![q] - x0 + Math.cos(a) * d;
+          fz = an![q + 1] - z0 + Math.sin(a) * d;
+          if (fx < 0 || fz < 0 || fx >= P || fz >= P) continue;
+          hug = 1;
+        }
         const acc = rnd();
         const a0 = rnd();
         const a1 = rnd();
@@ -356,9 +401,13 @@ vec3 transformed = root + vec3(perp.x * side * w + bend.x * tb * hh, hh * t * (1
           if (kmin <= 0 && acc > 0.15) continue;
         }
         const k = g[o00] * w00 + g[o10] * w10 + g[o01] * w01 + g[o11] * w11;
-        if (acc > k) continue;
         const x = x0 + fx;
         const z = z0 + fz;
+        // tufos e falhas: a borda do caminho desmancha em vez de acabar numa linha
+        const cl = vnoise2(x * 1.15, z * 1.15, 61);
+        const kk = k + (cl - 0.5) * 2.4 * k * (1 - k) - (cl < 0.3 ? (0.3 - cl) * 1.4 : 0);
+        if (!hug && acc > kk) continue;
+        if (hug && k <= 0) continue;
         const y = this.src.height(x, z) - 0.02;
         if (y < ymin) ymin = y;
         if (y > ymax) ymax = y;
@@ -367,11 +416,13 @@ vec3 transformed = root + vec3(perp.x * side * w + bend.x * tb * hh, hh * t * (1
         const cb = g[o00 + 3] * w00 + g[o10 + 3] * w10 + g[o01 + 3] * w01 + g[o11 + 3] * w11;
         const hm = g[o00 + 4] * w00 + g[o10 + 4] * w10 + g[o01 + 4] * w01 + g[o11 + 4] * w11;
         // pequena variação de tom por lâmina
-        const tone = 0.9 + a3 * 0.2;
-        const R = Math.min(255, cr * tone * 255) | 0;
-        const Gc = Math.min(255, cg * tone * 255) | 0;
-        const B = Math.min(255, cb * tone * 255) | 0;
-        const hB = Math.min(255, a1 * hm * 200) | 0;
+        const tone = 0.86 + a3 * 0.2 + cl * 0.1;
+        // uma lâmina ou outra seca
+        const dry = hash2(b, p.ix * 7 + p.iz, 5) < 0.09 ? 1 : 0;
+        const R = Math.min(255, cr * tone * (1 + dry * 0.7) * 255) | 0;
+        const Gc = Math.min(255, cg * tone * (1 + dry * 0.12) * 255) | 0;
+        const B = Math.min(255, cb * tone * (1 + dry * 0.3) * 255) | 0;
+        const hB = Math.min(255, (a1 * (0.55 + cl * 0.9) + hug * 0.3) * hm * 200) | 0;
         for (let v = 0; v < vpb; v++) {
           const vi = n * vpb + v;
           pos[vi * 3] = x;

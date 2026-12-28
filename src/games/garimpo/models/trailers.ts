@@ -33,11 +33,11 @@ export interface TrailerParts {
 }
 
 /* ------------------------------ chassi comum ------------------------------ */
-function rolling(root: THREE.Group, axles: number[], r: number, w = 0.52, x = 0.95): THREE.Object3D[] {
+function rolling(root: THREE.Group, axles: number[], r: number, w = 0.52, x = 0.95, far = 26): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];
   for (const z of axles)
     for (const s of [1, -1]) {
-      const m = wheelMesh(r, w, RIM, 'dual');
+      const m = wheelMesh(r, w, RIM, 'roadDual', far);
       m.position.set(s * x, r, z);
       root.add(m);
       out.push(m);
@@ -126,6 +126,8 @@ export function buildGrain(len: number, last: boolean, idx: number): TrailerPart
   const col = TRAILER_COLORS[idx % 4];
   const { floor: F, h: H, hw: W } = GRAIN;
   const axles = len > 9 ? [1.3, 0, -1.3] : [0.65, -0.65];
+  // o comboio inteiro aparece de uma vez: só a 1ª carreta fica no completo até longe
+  const near = idx ? 9 : 24;
   const nP = Math.max(3, Math.round(L / 1.35));
   const zP = (i: number) => back + 0.05 + (i / nP) * (L - 0.1);
   root.add(
@@ -174,8 +176,8 @@ export function buildGrain(len: number, last: boolean, idx: number): TrailerPart
       b.mud = null;
       // letreiro, faixas refletivas, luzes laterais
       for (const s of [1, -1]) {
-        b.use(S.paint, col).box(0.012, 0.42, 1.98, s * (W + 0.072), F + 0.92, (front + back) / 2 + (nP % 2 ? 0 : L / nP / 2), 0.004);
-        b.decal('logoWideW', 1.86, 0.31, s * (W + 0.0795), F + 0.92, (front + back) / 2 + (nP % 2 ? 0 : L / nP / 2), (s * Math.PI) / 2);
+        // pintado direto na chapa, dentro de um vão entre colunas
+        b.decal(idx % 4 === 1 ? 'logo' : 'logoW', 1.08, 0.54, s * (W + 0.062), F + 0.8, (front + back) / 2 + (nP % 2 ? 0 : L / nP / 2), (s * Math.PI) / 2);
         for (let z = back + 0.6; z < front - 0.4; z += 1.5) {
           b.decal('reflect', 0.6, 0.06, s * (W + 0.1115), F - 0.1, z, (s * Math.PI) / 2);
           b.light(K.amber, 0.3).box(0.02, 0.035, 0.07, s * (W + 0.115), F - 0.1, z + 0.6, 0.006);
@@ -193,23 +195,23 @@ export function buildGrain(len: number, last: boolean, idx: number): TrailerPart
         b.use(S.paintMatte, CH).box(0.9, 0.18, 0.07, 0, 1.18, -1.36, 0.012);
         b.both(() => tailLamp(b, 0.36, 1.18, -1.41, 0.13, 0.11, K.red));
       }
-    }, 36),
+    }, near === 9 ? 9 : 36),
   );
   // arcos de tubo galvanizado
   root.add(
     part((b) => {
       b.use([0.35, 0.8, 0.05, 0], 0xaeb3b7);
       for (let i = 0; i <= nP; i++) b.tube(arcPts(W + 0.02, F + H, 0.4, b.lo ? 5 : 9).map(([x, y]) => [x, y, zP(i)] as P3), 0.018, 6, 2);
-    }, 28, 0.1),
+    }, near, 0.1),
   );
-  const wheels = rolling(root, axles, r);
+  const wheels = rolling(root, axles, r, 0.52, 0.95, near);
   const legs = landing(len - 1.7, 1.3);
   root.add(legs);
   const hz = (L - 0.16) / 2;
   const load = heapMesh((b) => {
     const lp = rrect(0, 0, (W - 0.01) * 2, hz * 2, 0.05, b.lo ? 1 : 3).map(([x, z]) => [x, 0, z] as P3);
     pile(b, lp, 0.5, { seed: 11 + idx, skirt: 0.4, taper: 0.8, clods: Math.round(L * 14), size: 0.09, color: 0x8a5a36 });
-  }, 30, 0.2);
+  }, near, 0.2);
   root.add(load);
   const setLoad = (f: number) => {
     load.visible = f > 0.01;
