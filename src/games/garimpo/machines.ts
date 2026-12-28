@@ -3,6 +3,7 @@
  *  caminhão basculante 6x4, escavadeira, trator de esteira e helicóptero com balde.
  *  Toda terra carrega ouro (g): cargas são {vol m³, gold g}.
  * ============================================================ */
+import type { PourArc } from './water/pour';
 import * as THREE from 'three';
 import type { Track } from '../../3d/model/parts';
 import { gripTo, handMesh } from '../../3d/model/hands';
@@ -12,6 +13,7 @@ import type { RimStyle } from '../../3d/model/parts';
 import { CELL, MAT_GRASS, type BladeState } from './terrain';
 import { Vehicle, type VehSpec, type WheelDef } from './vehicle';
 import type { World } from './world';
+import type { Floors } from './floors';
 // PAPER: garimpeiro = Bloop 2D de papel (src/3d/paper; chave PAPER_GAMES.garimpo)
 import { mySpec, npcSpec, PaperChar, paperOn, type PaperSpec } from '../../3d/paper';
 import { paperBodyColor } from '../../3d/paper/paperAvatar';
@@ -42,13 +44,19 @@ export interface Ctl {
   act2: boolean;
   up: boolean;
   down: boolean;
+  /** a pé: correr, pular (toque) e água (segurado: enche na beira, derrama onde mira) */
+  run: boolean;
+  jump: boolean;
+  wat: boolean;
+  /** agachar; nadando, mergulhar */
+  duck: boolean;
   /** modo especialista (painel completo) */
   expert: boolean;
   /** escavadeira: andar (true) ou braço */
   drive: boolean;
 }
 export function newCtl(): Ctl {
-  return { mx: 0, my: 0, rx: 0, ry: 0, gas: 0, brake: 0, hand: false, auto: true, gearSel: 1, diff: false, mode4: 1, pressure: 1, act: false, act2: false, up: false, down: false, expert: false, drive: true };
+  return { mx: 0, my: 0, rx: 0, ry: 0, gas: 0, brake: 0, hand: false, auto: true, gearSel: 1, diff: false, mode4: 1, pressure: 1, act: false, act2: false, up: false, down: false, run: false, jump: false, wat: false, duck: false, expert: false, drive: true };
 }
 
 export interface Cargo {
@@ -69,6 +77,8 @@ export interface Env {
   receiverAt(x: number, y: number, z: number, self: Machine | null, slack?: number, drop?: boolean): Receiver | null;
   /** som curto */
   sfx(name: 'dig' | 'dump' | 'splash' | 'full' | 'clank' | 'call'): void;
+  /** tira (vol < 0) ou põe água de verdade no mundo; devolve o volume que mudou */
+  water?(x: number, z: number, vol: number): number;
   /** ESCAVAÇÃO (excav/): terra solta com física — o despejo vira torrões que caem e viram monte */
   pour?(x: number, y: number, z: number, vol: number, gold: number, spread: number): void;
   /** nuvem de poeira (k = força 0..1) */
@@ -849,13 +859,32 @@ const _be = new THREE.Euler(0, 0, 0, 'YXZ');
 const _bo = new THREE.Vector3();
 const clampN = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
+const _w = { x: 0, z: 0 };
 export class Worker extends Machine {
   readonly kind = 'worker';
   private p: WorkerParts;
   private walk = 0;
-  private dig = -1;
-  /** balde de água (fogo) */
+  dig = -1;
+  /** cavando para ajudar alguém: a terra vai para o lado, não para o carrinho */
+  helpDig = false;
+  /** água carregada agora, 0..1 de `waterCap` */
   water = 0;
+  /** onde a água está: mãos em concha, balde ou caçamba do carrinho */
+  vessel: 'hand' | 'bucket' | 'barrow' = 'hand';
+  hasBucket = false;
+  /** pessoa de verdade: entra na água, nada e sai. Ajudante não entra em água funda */
+  canSwim = false;
+  /** onde a mira bate no chão ou na água (1ª pessoa; `ok` = ao alcance do braço) */
+  readonly aim = { x: 0, y: 0, z: 0, ok: false, wet: false };
+  /** ponto que esta pazada corta */
+  digX = 0;
+  digZ = 0;
+  readonly pourArc: PourArc = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, T: 0.4, r: 0.03 };
+  /** o jorro está saindo neste quadro */
+  pourOn = false;
+  /** derramando água agora (0..1, suave) */
+  pouring = 0;
+  private scoopT = 0;
   speedNow = 0;
   digPow = 1;
   /** convidado online: anda e anima aqui, mas cavar/despejar acontece no anfitrião */
@@ -897,7 +926,7 @@ export class Worker extends Machine {
   readonly hands: THREE.Object3D[] = [];
   private hue = new THREE.Color();
   /** FPKIT: corpo (aceleração/frenagem, chão por altura sem tremor); colisão = empurra para fora */
-  readonly body = new FpController(fpTuning('survival', { sprintMul: 1.3, jumpV: 0, radius: 0.35 }), null, null);
+  readonly body = new FpController(fpTuning('survival', { sprintMul: 1.55, jumpV: 5.4, radius: 0.35 }), null, null);
   private env: Env | null = null;
   /** terreno (para quem só recebe pose da rede) */
   static terrain: Terrain | null = null;
@@ -949,6 +978,8 @@ export class Worker extends Machine {
     if (env) {
       const rr = r;
       env.world.near(x, z, (c) => {
+        // casinha: a pé, quem manda é o piso e a parede; com o carrinho, contorna (se já estava dentro, sai andando)
+        if (c.veh && (!this.held || Math.hypot(fx - c.x, fz - c.z) < c.r + rr - 0.05)) return;
         const dx = x - c.x;
         const dz = z - c.z;
         const d = Math.hypot(dx, dz);
@@ -958,6 +989,11 @@ export class Worker extends Machine {
           z = c.z + (dz / d) * R;
         }
       });
+      _w.x = x;
+      _w.z = z;
+      env.world.floors.push(_w, rr);
+      x = _w.x;
+      z = _w.z;
       for (const m of env.others) {
         if (m === this || !m.veh) continue;
         const yaw = m.yaw();
@@ -974,8 +1010,8 @@ export class Worker extends Machine {
           }
         }
       }
-      // o próprio carrinho largado é um obstáculo
-      if (!this.held) {
+      // o próprio carrinho largado é um obstáculo (nadando não: a água leva o corpo por cima)
+      if (!this.held && !this.body.swim.swimming) {
         const bx = this.bx + Math.sin(this.by) * (BW.tray.z + 0.1);
         const bz = this.bz + Math.cos(this.by) * (BW.tray.z + 0.1);
         const dx = x - bx;
@@ -986,8 +1022,8 @@ export class Worker extends Machine {
           z = bz + (dz / d) * 0.95;
         }
       }
-      // lago fundo: não entra (desliza pela margem)
-      const deep = (a: number, b: number) => env.world.waterY(a, b) - env.world.T.heightAt(a, b) > 0.9;
+      // ajudante não entra em água funda (desliza pela margem); jogador entra e nada
+      const deep = this.canSwim ? () => false : (a: number, b: number) => env.world.waterY(a, b) - env.world.T.heightAt(a, b) > 0.9;
       if (deep(x, z)) {
         if (!deep(x, fz)) z = fz;
         else if (!deep(fx, z)) x = fx;
@@ -1024,14 +1060,23 @@ export class Worker extends Machine {
     });
   }
   place(x: number, z: number, yaw: number, env: World): void {
-    this.group.position.set(x, env.T.heightAt(x, z), z);
+    this.group.position.set(x, env.floors.at(x, z, env.T.heightAt(x, z)), z);
+    this.body.place(x, z, this.group.position.y);
+    this.body.swim.swimming = false;
     this.group.rotation.y = yaw;
+    Worker.floors = env.floors;
     Worker.terrain = env.T;
     this.snapB = true;
     if (this.held) this.holdPose(env.T, 0);
   }
 
   /* ------------------------------ CARRINHO ------------------------------ */
+  private static floors: Floors | null = null;
+  /** chão da roda do carrinho: terreno ou laje com rampa */
+  private static wheelY(T: Terrain, x: number, z: number): number {
+    const h = T.heightAt(x, z);
+    return Worker.floors ? Worker.floors.at(x, z, h, true) : h;
+  }
   /** empurrando: roda no chão na frente, pegadores nas mãos; inclina com a rampa (passo e lado),
    *  levanta os pegadores para a caçamba não raspar no morro; ao despejar, ergue e vira para a frente */
   private holdPose(T: Terrain, dt: number): void {
@@ -1056,7 +1101,7 @@ export class Worker extends Machine {
     for (let i = 0; i < 3; i++) {
       wx = gx + fx * D;
       wz = gz + fz * D;
-      hA = T.heightAt(wx, wz) + R;
+      hA = Worker.wheelY(T, wx, wz) + R;
       dy = clampN(Hg - hA, -0.7 * L, 0.7 * L);
       D = Math.sqrt(L * L - dy * dy);
     }
@@ -1068,7 +1113,7 @@ export class Worker extends Machine {
       const sn = Math.sin(pitch);
       const yy = y * c - lz * sn;
       const zz = y * sn + lz * c;
-      const need = T.heightAt(wx + fx * zz, wz + fz * zz) + 0.05 - (hA + yy);
+      const need = Worker.wheelY(T, wx + fx * zz, wz + fz * zz) + 0.05 - (hA + yy);
       if (need > 0) pitch += need / Math.max(0.3, Math.hypot(y, lz));
     };
     clear(BW.leg.y, BW.leg.z);
@@ -1081,7 +1126,7 @@ export class Worker extends Machine {
     const rz = -Math.sin(yaw);
     const cx = wx + fx * BW.tray.z;
     const cz = wz + fz * BW.tray.z;
-    const roll = clampN(Math.atan2(T.heightAt(cx + rx * 0.45, cz + rz * 0.45) - T.heightAt(cx - rx * 0.45, cz - rz * 0.45), 0.9) * 0.7, -0.35, 0.35);
+    const roll = clampN(Math.atan2(Worker.wheelY(T, cx + rx * 0.45, cz + rz * 0.45) - Worker.wheelY(T, cx - rx * 0.45, cz - rz * 0.45), 0.9) * 0.7, -0.35, 0.35);
     const k = this.snapB || dt <= 0 ? 1 : Math.min(1, dt * 12);
     this.snapB = false;
     this.bp += (pitch - this.bp) * k;
@@ -1110,14 +1155,14 @@ export class Worker extends Machine {
     const fx = Math.sin(this.by);
     const fz = Math.cos(this.by);
     const lz = -BW.leg.z;
-    const hW = T.heightAt(this.bx, this.bz);
+    const hW = Worker.wheelY(T, this.bx, this.bz);
     const lx = this.bx - fx * lz;
     const lzz = this.bz - fz * lz;
-    const hL = T.heightAt(lx, lzz);
+    const hL = Worker.wheelY(T, lx, lzz);
     const rx = Math.cos(this.by) * 0.27;
     const rz = -Math.sin(this.by) * 0.27;
     const pitch = clampN(Math.atan2(hL - hW, lz), -0.6, 0.6);
-    const roll = clampN(Math.atan2(T.heightAt(lx + rx, lzz + rz) - T.heightAt(lx - rx, lzz - rz), 0.54) * 0.8, -0.4, 0.4);
+    const roll = clampN(Math.atan2(Worker.wheelY(T, lx + rx, lzz + rz) - Worker.wheelY(T, lx - rx, lzz - rz), 0.54) * 0.8, -0.4, 0.4);
     const b = this.p.barrow;
     b.position.set(this.bx, hW, this.bz);
     b.rotation.set(pitch, this.by, roll, 'YXZ');
@@ -1225,7 +1270,12 @@ export class Worker extends Machine {
     // FPKIT: o corpo anda com o FpController (aceleração/frenagem da Cozinha) + chão por altura
     // (gruda no terreno sem tremer em rampa); posição de fora (rede, teleporte) vale sempre
     const fp = this.body;
-    if (!fp.ground) fp.ground = new HeightGround((x, z) => T.heightAt(x, z), { stepUp: 0.3, stepDown: 0.5, maxSlope: 1.0, probe: 0.35 });
+    Worker.floors = env.world.floors;
+    if (!fp.ground) {
+      const w = env.world;
+      fp.ground = new HeightGround((x, z) => w.floorAt(x, z, fp.y), { stepUp: 0.36, stepDown: 0.5, maxSlope: 1.0, probe: 0.35 });
+      if (this.canSwim) fp.water = { surfaceAt: (x, z) => w.waterY(x, z), currentAt: (x, z, o) => w.currentAt(x, z, o) };
+    }
     if (Math.abs(fp.x - pos.x) + Math.abs(fp.z - pos.z) > 0.6) fp.place(pos.x, pos.z, pos.y);
     fp.x = pos.x;
     fp.z = pos.z;
@@ -1279,8 +1329,17 @@ export class Worker extends Machine {
     fp.tune.accel = push ? 5 : 7;
     fp.tune.decel = push ? 7 : 9;
     // FpController: frente = (−sin, −cos) da guinada → guinada da câmera = guinada do corpo + π
-    fp.steer(dt, side, fwd, yaw + Math.PI);
+    const sw0 = fp.swim.swimming;
+    fp.duck = !!ctl?.duck;
+    if (ctl?.jump && this.dig < 0) fp.jump();
+    fp.steer(dt, side, fwd, yaw + Math.PI, !!ctl?.run && !this.dumping);
     fp.move(dt);
+    // entrou na água funda empurrando o carrinho: ele fica na margem
+    if (fp.swim.swimming && this.held && !this.noBarrow) {
+      this.dropBarrow();
+      if (fp.swim.hasDry) this.dropAt(fp.swim.dryX, fp.swim.dryZ, yaw);
+    }
+    if (fp.swim.swimming && !sw0) env.sfx('splash');
     pos.set(fp.x, fp.y, fp.z);
     let mv = Math.hypot(fp.vx, fp.vz);
     if (mv < 0.05) mv = 0;
@@ -1291,31 +1350,18 @@ export class Worker extends Machine {
     const sw = Math.sin(this.walk) * Math.min(1, mv) * 0.6;
     this.p.legL.rotation.x = sw;
     this.p.legR.rotation.x = -sw;
-    // balde d'água (incêndio): na beira do lago enche; cheio, joga para a frente
-    const fx0 = pos.x + Math.sin(g.rotation.y) * 1.3;
-    const fz0 = pos.z + Math.cos(g.rotation.y) * 1.3;
-    const atWater = env.world.waterY(fx0, fz0) > T.heightAt(fx0, fz0) + 0.15;
-    if (ctl && ctl.act && this.dig < 0 && this.water > 0) {
-      const amt = Math.min(this.water, dt * 1.2);
-      this.water -= amt;
-      for (let i = 0; i < 3; i++)
-        env.world.drops.spawn(pos.x + Math.sin(g.rotation.y) * 0.6, pos.y + 1.3, pos.z + Math.cos(g.rotation.y) * 0.6, Math.sin(g.rotation.y) * (5 + Math.random() * 2) + (Math.random() - 0.5), 3 + Math.random(), Math.cos(g.rotation.y) * (5 + Math.random() * 2) + (Math.random() - 0.5), 0.1, 0.55, 0.75, 1);
-      this.p.armR.rotation.x = -1.4;
-      this.p.armL.rotation.x = -1.4;
-    } else if (ctl && ctl.act && this.dig < 0 && atWater) {
-      if (this.water <= 0) env.sfx('splash');
-      this.water = 1;
-    } else if (ctl && ctl.act && this.dig < 0) {
-      // carrinho cheio (na mão ou largado ao lado): avisa
-      let into = this.held || this.barrowAt(pos.x + Math.sin(g.rotation.y) * 1.1, pos.z + Math.cos(g.rotation.y) * 1.1, 2.4);
-      // TRAVA DO CARRINHO: cavando longe do carrinho largado (e ele ainda tem espaço), ele vem sozinho
-      // para as mãos — antes a terra ia para o lado e a criança não conseguia mais juntar ouro
-      if (!into && !this.ghost && this.cargo.vol < this.cargo.cap - 1e-3 && this.callBarrow(env.world)) {
-        into = true;
-        env.sfx('call');
-      }
+    this.waterStep(dt, ctl, env);
+    if (ctl && ctl.act && this.dig < 0 && !fp.swim.swimming) {
+      const dp = this.digPoint(T);
+      // carrinho cheio (na mão ou largado ao lado): avisa. Longe dele a terra vai para o lado e o jogo
+      // aponta onde o carrinho ficou (ele não vem sozinho)
+      const into = !this.helpDig && (this.held || this.barrowAt(dp[0], dp[1], 2.4));
       if (into && this.cargo.vol >= this.cargo.cap - 1e-3) env.sfx('full');
-      else this.dig = 0;
+      else {
+        this.dig = 0;
+        this.digX = dp[0];
+        this.digZ = dp[1];
+      }
     }
     const sh = this.p.shovel;
     if (this.dig >= 0) {
@@ -1326,13 +1372,10 @@ export class Worker extends Machine {
       this.p.armR.rotation.x = -0.6 - Math.sin(k * Math.PI) * 0.9;
       if (k >= 0.5 && k - dt / 0.6 < 0.5 && !this.ghost) {
         const yaw = g.rotation.y;
-        // empurrando: cava do lado do carrinho; sem carrinho: bem na frente
-        const fw = this.held && !this.noBarrow ? 0.9 : 1.1;
-        const sd = this.held && !this.noBarrow ? 1.0 : 0;
-        const fx = pos.x + Math.sin(yaw) * fw - Math.cos(yaw) * sd;
-        const fz = pos.z + Math.cos(yaw) * fw + Math.sin(yaw) * sd;
+        const fx = this.digX;
+        const fz = this.digZ;
         const y = T.heightAt(fx, fz);
-        const into = this.held || this.barrowAt(fx, fz, 2.4);
+        const into = !this.helpDig && (this.held || this.barrowAt(fx, fz, 2.4));
         const want = 0.03 * this.digPow;
         const got = T.dig(fx, y - 0.2 * this.digPow, fz, 0.55, into ? Math.min(want, this.cargo.cap - this.cargo.vol) : want, 0.12);
         if (got > 0) {
@@ -1353,13 +1396,13 @@ export class Worker extends Machine {
         this.dig = -1;
         sh.visible = false;
       }
-    } else if (!(ctl && ctl.act && this.water > 0)) {
+    } else if (this.pouring < 0.1) {
       this.p.armR.rotation.x = -0.5;
       this.p.armL.rotation.x = -0.5;
     }
     // despejar o carrinho (só empurrando): ergue os pegadores e a terra cai pela frente
-    this.dumping = !!(ctl && ctl.act2 && this.cargo.vol > 0 && this.held);
-    if (this.dumping && !this.ghost && this.lift > 0.3) {
+    this.dumping = !!(ctl && ctl.act2 && this.cargo.vol > 0 && this.held) || (this.vessel === 'barrow' && this.pouring > 0.3 && this.held);
+    if (this.dumping && this.cargo.vol > 0 && !this.ghost && this.lift > 0.3) {
       const fx = this.lipW.x;
       const fz = this.lipW.z;
       const rc = env.receiverAt(fx, Math.max(this.lipW.y, T.heightAt(fx, fz) + 1.0), fz, this, 1.8);
@@ -1376,10 +1419,113 @@ export class Worker extends Machine {
     if (this.held) this.holdPose(T, dt);
     else this.restPose(T);
     this.heapVis(this.fill);
-    this.p.bucket.visible = this.water > 0 && !this.paper;
+    this.p.bucket.visible = this.water > 0 && this.vessel === 'bucket' && !this.paper;
     // PAPER
     Worker.paperCam = env.world.camera;
     this.paperTick(dt, mv);
+  }
+  /** onde o carrinho ficou (largado) */
+  get barrowAtPos(): { x: number; z: number } {
+    return this.p.barrow.position;
+  }
+  /** onde a pá entra: na mira (1ª pessoa, ao alcance); empurrando, ao lado do carrinho; senão, bem na frente */
+  digPoint(T: Terrain): [number, number] {
+    const p = this.group.position;
+    const yaw = this.group.rotation.y;
+    const cart = this.held && !this.noBarrow;
+    if (this.fp && !cart && this.aim.ok && !this.aim.wet) return [this.aim.x, this.aim.z];
+    const fw = cart ? 0.9 : 1.1;
+    const sd = cart ? 1.0 : 0;
+    void T;
+    return [p.x + Math.sin(yaw) * fw - Math.cos(yaw) * sd, p.z + Math.cos(yaw) * fw + Math.sin(yaw) * sd];
+  }
+  /** m³ de água que cabem no que ele tem na mão */
+  static readonly WATER = { hand: 0.02, bucket: 0.07, barrow: 0.2 } as const;
+  get waterCap(): number {
+    return Worker.WATER[this.vessel];
+  }
+  /** água ao alcance da mão: onde mira ou logo à frente do corpo (ou em volta, se está dentro dela) */
+  waterNear(w: World): [number, number] | null {
+    const p = this.group.position;
+    const y = this.group.rotation.y;
+    const has = (x: number, z: number) => w.waterY(x, z) > w.T.heightAt(x, z) + 0.05;
+    if (this.aim.ok && this.aim.wet) return [this.aim.x, this.aim.z];
+    for (const d of [1.1, 0.6, 0]) {
+      const x = p.x + Math.sin(y) * d;
+      const z = p.z + Math.cos(y) * d;
+      if (has(x, z)) return [x, z];
+    }
+    return null;
+  }
+  /** botão da água: na água enche (carrinho vazio na mão > balde > mãos); com água, derrama onde mira.
+   *  Nunca prende a pá: cavar é outro botão e continua valendo */
+  private waterStep(dt: number, ctl: Ctl | null, env: Env): void {
+    const p = this.group.position;
+    const yaw = this.group.rotation.y;
+    const on = !!ctl?.wat && this.dig < 0;
+    this.scoopT = Math.max(0, this.scoopT - dt);
+    let pour = false;
+    if (on) {
+      const src = this.waterNear(env.world);
+      if (src && (this.water < 0.98 || this.scoopT > 0) && this.pouring < 0.05) {
+        if (this.scoopT <= 0) {
+          const cart = this.held && !this.noBarrow && this.cargo.vol < 0.005;
+          this.vessel = cart ? 'barrow' : this.hasBucket ? 'bucket' : 'hand';
+          if (!this.ghost) env.water?.(src[0], src[1], -this.waterCap * (1 - this.water));
+          this.water = 1;
+          env.sfx('splash');
+        }
+        this.scoopT = 0.5; // segurando na beira continua cheio, não derrama de volta
+      } else if (this.water > 0 && this.scoopT <= 0 && (this.vessel !== 'barrow' || this.held)) {
+        pour = true;
+        const len = this.vessel === 'hand' ? 0.8 : this.vessel === 'bucket' ? 1.3 : 1.8;
+        const f = Math.min(this.water, dt / len);
+        this.water -= f;
+        // sai da mão (ou da boca do carrinho) e cai no ponto da mira
+        const s = this.vessel === 'barrow' ? this.lipW : _v.set(p.x + Math.sin(yaw) * 0.45, p.y + 0.95, p.z + Math.cos(yaw) * 0.45);
+        let tx = p.x + Math.sin(yaw) * 1.4;
+        let tz = p.z + Math.cos(yaw) * 1.4;
+        if (this.vessel === 'barrow') {
+          tx = s.x + Math.sin(yaw) * 0.35;
+          tz = s.z + Math.cos(yaw) * 0.35;
+        } else if (this.aim.ok) {
+          tx = this.aim.x;
+          tz = this.aim.z;
+        } else if (this.fp) {
+          // mira longe: vai o mais longe que o braço joga, na mesma direção
+          tx = p.x + Math.sin(yaw) * 3.4;
+          tz = p.z + Math.cos(yaw) * 3.4;
+        }
+        const ty = env.world.T.heightAt(tx, tz);
+        // cai pelo peso: tempo de queda livre da mão até o ponto da mira
+        const T0 = Math.max(0.2, Math.sqrt(Math.max(0, s.y - ty) / 4.9), Math.hypot(tx - s.x, tz - s.z) / 5.2);
+        const vy = (ty - s.y) / T0 + 4.9 * T0;
+        const A = this.pourArc;
+        A.x = s.x;
+        A.y = s.y;
+        A.z = s.z;
+        A.vx = (tx - s.x) / T0;
+        A.vy = vy;
+        A.vz = (tz - s.z) / T0;
+        A.T = T0;
+        A.r = this.vessel === 'hand' ? 0.026 : this.vessel === 'bucket' ? 0.045 : 0.085;
+        for (let i = 0; i < 2; i++) {
+          const j = 0.5;
+          env.world.drops.spawn(s.x + (Math.random() - 0.5) * 0.12, s.y + (Math.random() - 0.5) * 0.08, s.z + (Math.random() - 0.5) * 0.12, (tx - s.x) / T0 + (Math.random() - 0.5) * j, vy + (Math.random() - 0.5) * j, (tz - s.z) / T0 + (Math.random() - 0.5) * j, 0.004 + Math.random() * 0.006, 0.45, 0.62, 0.7);
+        }
+        if (!this.ghost) env.water?.(tx, tz, f * this.waterCap);
+        if (this.water < 0.01) {
+          this.water = 0;
+          this.scoopT = 0.35;
+        }
+      }
+    }
+    this.pourOn = pour;
+    this.pouring += ((pour ? 1 : 0) - this.pouring) * Math.min(1, dt * 12);
+    if (this.pouring > 0.1) {
+      this.p.armR.rotation.x = -1.4;
+      this.p.armL.rotation.x = -1.4;
+    }
   }
   private heapVis(f: number): void {
     poseBarrowHeap(this.p.heap, f);

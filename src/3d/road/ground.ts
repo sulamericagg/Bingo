@@ -5,9 +5,9 @@
  *  faixa gasta. Também: a serra ao longe (malha de vértices fixos no mundo) e o rio com margem.
  * ============================================================ */
 import * as THREE from 'three';
-import type { Tier } from '../../../core/quality';
-import { fbm2, lerpSplat, NL, setSplat, splatAttributes, terrainMaterial, TL, vnoise2 } from '../../../3d/nature';
-import { fluidMaterial, type Sky, type GfxQ } from '../../../3d/gfx';
+import type { Tier } from '../../core/quality';
+import { fbm2, lerpSplat, NL, setSplat, splatAttributes, terrainMaterial, TL, vnoise2 } from '../nature';
+import { fluidMaterial, type Sky, type GfxQ } from '../gfx';
 import { DS, HALF, RIVER_Y, type Bridge, type Road, YARD } from './road';
 
 export const EDGE = 128;
@@ -273,6 +273,18 @@ export function cols(tier: Tier): number[] {
 
 /** altura do terreno visível (sem tabuleiro), a mesma das rodas fora da ponte */
 export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE.BufferGeometry {
+  const g = chunkSteps(road, sA, len, tier);
+  for (;;) {
+    const q = g.next();
+    if (q.done) return q.value;
+  }
+}
+let SX = new Float32Array(0);
+let SY = SX;
+let SZ = SX;
+/** o mesmo, em fatias: quem carrega à frente dá um pouco de tempo por quadro. `reuse` = malha de um pedaço
+ *  que ficou para trás, regravada no lugar (nada novo na memória nem na placa) */
+export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reuse?: THREE.BufferGeometry): Generator<void, THREE.BufferGeometry> {
   const step = tier >= 2 ? DS : DS * 2;
   const rows = len / step + 1;
   const C = cols(tier);
@@ -280,11 +292,17 @@ export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE
   // uma linha e uma coluna a mais em cada ponta: a normal de um pedaço continua no outro
   const R = rows + 2;
   const Q = nc + 2;
-  const X = new Float32Array(R * Q);
-  const Y = new Float32Array(R * Q);
-  const Z = new Float32Array(R * Q);
+  if (SX.length < R * Q) {
+    SX = new Float32Array(R * Q);
+    SY = new Float32Array(R * Q);
+    SZ = new Float32Array(R * Q);
+  }
+  const X = SX;
+  const Y = SY;
+  const Z = SZ;
   const K = new Float32Array(R);
   for (let r = 0; r < R; r++) {
+    if (r & 1) yield;
     const s = sA + (r - 1) * step;
     road.sample(s, O);
     const cx = Math.cos(O[3]);
@@ -299,14 +317,16 @@ export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE
       Y[i] = ra >= 0 ? O[1] - 0.12 + ra : road.terrain(s, lat, O[1]);
     }
   }
-  const g = new THREE.BufferGeometry();
   const n = rows * nc;
-  const P = new Float32Array(n * 3);
-  const N = new Float32Array(n * 3);
-  const CC = new Float32Array(n * 3);
-  const A = new Float32Array(n * 4);
-  const sp = splatAttributes(g, n);
+  const g = reuse ?? new THREE.BufferGeometry();
+  const buf = (k: string, d: number) => (reuse ? (g.attributes[k].array as Float32Array) : new Float32Array(n * d));
+  const P = buf('position', 3);
+  const N = buf('normal', 3);
+  const CC = buf('color', 3);
+  const A = buf('aRoad', 4);
+  const sp = reuse ? [0, 1, 2].map((k) => g.attributes['aSplat' + k].array as Uint8Array) : splatAttributes(g, n);
   for (let r = 0; r < rows; r++) {
+    if (r & 1) yield;
     const s = sA + r * step;
     const br = nearRiver(road, s);
     const water = br ? road.Y[Math.round(((br.s0 + br.s1) / 2 + YARD) / DS)] - RIVER_Y : -999;
@@ -363,7 +383,14 @@ export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE
       A[v * 4 + 3] = solid(K[r + 1], road.grade(s));
     }
   }
-  const idx: number[] = [];
+  yield;
+  const idx = reuse ? (g.index!.array as Uint16Array) : new Uint16Array((rows - 1) * (nc - 1) * 6);
+  let q = 0;
+  const tri = (a: number, b: number, c: number) => {
+    idx[q++] = a;
+    idx[q++] = b;
+    idx[q++] = c;
+  };
   for (let r = 0; r < rows - 1; r++)
     for (let c = 0; c < nc - 1; c++) {
       const a = r * nc + c;
@@ -371,14 +398,25 @@ export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE
       const d = a + nc;
       const e = d + 1;
       // diagonal pelo lado mais plano: sem dente de serra no barranco
-      if (Math.abs(P[a * 3 + 1] - P[e * 3 + 1]) < Math.abs(P[b * 3 + 1] - P[d * 3 + 1])) idx.push(a, d, e, a, e, b);
-      else idx.push(a, d, b, b, d, e);
+      if (Math.abs(P[a * 3 + 1] - P[e * 3 + 1]) < Math.abs(P[b * 3 + 1] - P[d * 3 + 1])) {
+        tri(a, d, e);
+        tri(a, e, b);
+      } else {
+        tri(a, d, b);
+        tri(b, d, e);
+      }
     }
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(CC, 3));
-  g.setAttribute('aRoad', new THREE.BufferAttribute(A, 4));
-  g.setIndex(idx);
+  yield;
+  if (reuse) {
+    for (const k in g.attributes) (g.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
+    g.index!.needsUpdate = true;
+  } else {
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(CC, 3));
+    g.setAttribute('aRoad', new THREE.BufferAttribute(A, 4));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
   g.computeBoundingSphere();
   return g;
 }
@@ -394,12 +432,14 @@ function solid(k: number, grade: number): number {
 /** piso firme do pátio e das paradas (o pixel entorta a borda) */
 function padAt(road: Road, s: number, lat: number): number {
   let p = 0;
-  if (s < 8) p = (1 - ss(17, 23, Math.abs(lat))) * ss(-YARD - 10, -YARD + 6, s) * (1 - ss(-14, 2, s));
+  if (s < 8 && !road.plan) p = (1 - ss(17, 23, Math.abs(lat))) * ss(-YARD - 10, -YARD + 6, s) * (1 - ss(-14, 2, s));
   for (const st of road.stops) {
     const d = Math.abs(s - st.s);
-    if (d > 60) continue;
+    const h = st.half ?? 45;
+    if (d > h + 15 || st.kind === 'town' && st.half) continue;
     const l = lat * st.side;
-    p = Math.max(p, (1 - ss(38, 52, d)) * ss(2, 5, l) * (1 - ss(HALF + 17, HALF + 24, l)));
+    const w = HALF + (st.deep ?? 20);
+    p = Math.max(p, (1 - ss(h - 7, h + 7, d)) * ss(2, 5, l) * (1 - ss(w - 3, w + 4, l)));
   }
   return p;
 }
@@ -591,6 +631,11 @@ export class FarLand {
   }
   /** s0..s1 = trecho com a malha de perto montada (ali a de longe se esconde embaixo) */
   update(x: number, z: number, s: number, s0: number, s1: number, force = false): void {
+    const g = this.steps(x, z, s, s0, s1, force);
+    while (!g.next().done);
+  }
+  /** o mesmo, em fatias (a malha na tela só troca no fim) */
+  *steps(x: number, z: number, s: number, s0: number, s1: number, force = false): Generator<void, void> {
     const n = this.n;
     const ox = Math.round(x / CELL) - (n >> 1);
     const oz = Math.round(z / CELL) - (n >> 1);
@@ -601,7 +646,8 @@ export class FarLand {
     const N = this.geo.attributes.normal.array as Float32Array;
     const C = this.geo.attributes.color.array as Float32Array;
     const seed = this.road.seed;
-    for (let j = 0; j <= n; j++)
+    for (let j = 0; j <= n; j++) {
+      yield;
       for (let i = 0; i <= n; i++) {
         const gi = ox + i;
         const gj = oz + j;
@@ -630,6 +676,7 @@ export class FarLand {
         C[v + 2] = col[2];
         setSplat(this.sp, v / 3, W);
       }
+    }
     for (const k of ['position', 'normal', 'color', 'aSplat0', 'aSplat1', 'aSplat2']) this.geo.attributes[k].needsUpdate = true;
   }
   dispose(): void {

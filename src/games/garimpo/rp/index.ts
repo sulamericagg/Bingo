@@ -29,6 +29,8 @@ import { Highway } from '../haul/level';
 import { COMBOS, DESTS, deadline, freshHaul, G_PER_T, RIG_TANK, type Trip } from '../haul/freight';
 import { allowed, keyOf, pick, scaleMoney, TEMPLATES, type Choice, type Concrete, type Ctx, type Fx, type Loc, type Veh } from './events';
 import { RpHud, type Action } from './hud';
+import { Aid } from './aid';
+import { H3I } from '../../../ui/hud3d';
 import { RI, type RIcon } from './icons';
 import { iconDoc } from '../../../ui/hud3d/icons';
 import { SkyRig, type LampPost } from './sky';
@@ -37,7 +39,7 @@ import { capKg, digMul, fixRp, invKg, ITEMS, SACK_VOL, STR_MAX, stamMax, systems
 import { bagScreen, freightScreen, resultScreen, shopScreen, type DeliveryResult } from './screens';
 import { buildFuel, buildStall } from '../models';
 import { type JobDef, jobOf, jobPay } from '../haul/cargo';
-import { YARD } from '../haul/road';
+import { YARD } from '../../../3d/road/road';
 import { triggerBreakdown } from './breakdown';
 
 /** campos privados do Garimpo que a camada lê (acesso por índice, sem mudar a classe) */
@@ -104,11 +106,11 @@ export class RpLayer {
     this.lastSold = s.sold;
     const w = g.w!;
     this.camp(w);
+    this.calm = !!g.camp && !g.guest;
     this.sky = new SkyRig(w, this.P.gov.tier, this.lamps(w), (o) => w.attach('plant', { obj: o }));
     this.hud = new RpHud(this.P.wrap, () => this.openBag());
     this.rumorEl = document.createElement('div');
-    this.rumorEl.className = 'gb-arrow';
-    this.rumorEl.style.top = 'calc(var(--edge-t,8px) + 92px)';
+    this.rumorEl.className = 'gb-arrow h3-tag two';
     this.rumorEl.hidden = true;
     this.rumorEl.innerHTML = `<div class="gb-arr" style="color:#ffcf2e"><svg viewBox="0 0 24 24"><path d="M12 3l7 16-7-4-7 4z" fill="currentColor"/></svg></div><span></span>`;
     this.P.wrap.appendChild(this.rumorEl);
@@ -422,6 +424,11 @@ export class RpLayer {
     const wk = g.worker!;
     if (!g.guest) {
       weather.step(dt);
+      if (this.calm) {
+        if (weather.day > 1) this.calm = false;
+        else if (weather.sky === 'rain' || weather.sky === 'storm') weather.force('clear', 6);
+        else if (weather.next === 'rain' || weather.next === 'storm') weather.next = 'cloudy';
+      }
       // a chuva do jogo segue o clima
       const want = weather.rain > 0.35;
       if (g.rainOn !== want) {
@@ -512,16 +519,17 @@ export class RpLayer {
       this.sys.weight && this.kg > this.cap,
     );
     if (ui) this.hud.actions(g.inMine || this.P.paused ? [] : this.actions());
+    this.aidStep(dt);
     this.rumorStep();
     if (this.lvlPending && !this.hud.cardOpen && !this.P.paused) {
-      bigMoment(t('gb.rp.lvlUp', 'Força nível {n}!', { n: this.lvlPending }), { icon: 'trophy', sub: t('gb.rp.lvlSub', 'Carrega mais e cava mais rápido') });
+      bigMoment(t('gb.rp.lvlUp', 'Força nível {n}!', { n: this.lvlPending }), { side: true, icon: 'trophy', sub: t('gb.rp.lvlSub', 'Carrega mais e cava mais rápido') });
       sfx.yay();
       speak(t('gb.rp.lvlUp', 'Força nível {n}!', { n: this.lvlPending }), { gap: 300 });
       this.lvlPending = 0;
     }
     // ---- eventos ----
     if (!this.hud.cardOpen && !g.inMine && !this.P.paused && !this.fading) {
-      this.evT -= hours;
+      this.evT = this.calm ? Math.max(this.evT, 0.6) : this.evT - hours;
       if (this.evT <= 0) {
         this.evT = this.nextEvIn();
         const loc: Loc = Math.hypot(cur.pos.x - w.map.camp.x, cur.pos.z - w.map.camp.z) < 32 ? 'camp' : 'mine';
@@ -605,7 +613,7 @@ export class RpLayer {
   private actions(): Action[] {
     // COMEÇO DO ZERO: vender no barco, construir aqui (start/camp.ts)
     const extra = this.g.camp?.actions() ?? [];
-    return [...extra, ...this.actions0()];
+    return [...extra, ...this.actions0()].slice(0, 3);
   }
   private actions0(): Action[] {
     const g = this.g;
@@ -635,10 +643,11 @@ export class RpLayer {
       if (this.sys.fuel && dist(this.pumpAt) < 5 && this.item('jerry') < 3) out.push({ id: 'jfill', icon: 'jerry', label: t('gb.rp.buyJerry', 'Galão de diesel'), sub: ['coin', String(ITEMS.jerry.price)], run: () => this.buy('jerry', ITEMS.jerry.price, false) });
       // COMEÇO DO ZERO: antes do galpão, o barco do comprador também vende comida e água
       if ((dist(this.stallAt) < 6 && g.w!.built('stock')) || !!g.camp?.nearPier()) {
-        out.push({ id: 'eat', icon: 'food', label: t('gb.rp.eat', 'Comer'), sub: ['coin', String(ITEMS.marmita.price)], run: () => this.eatMeal() });
-        out.push({ id: 'drink', icon: 'water', label: t('gb.rp.drink', 'Beber água'), run: () => this.drink(true) });
+        // só o que faz falta agora: com fome, comida; com sede, água; o resto está no mercadinho
+        if (this.needsOn() && this.st.needs.food < 75) out.push({ id: 'eat', icon: 'food', label: t('gb.rp.eat', 'Comer'), sub: ['coin', String(ITEMS.marmita.price)], run: () => this.eatMeal() });
+        if (this.needsOn() && this.st.needs.water < 75) out.push({ id: 'drink', icon: 'water', label: t('gb.rp.drink', 'Beber água'), run: () => this.drink(true) });
         out.push({ id: 'shop', icon: 'cart', label: t('gb.rp.shop', 'Mercadinho'), cls: 'blue', run: () => this.openShop() });
-      } else if (this.needsOn() && this.atWater()) out.push({ id: 'drink', icon: 'water', label: t('gb.rp.drink', 'Beber água'), run: () => this.drink(false) });
+      } else if (this.needsOn() && this.st.needs.water < 90 && this.atWater()) out.push({ id: 'drink', icon: 'water', label: t('gb.rp.drink', 'Beber água'), run: () => this.drink(false) });
       const house = (g.camp ? g.camp.sleepSpots() : m.houses).find((h) => dist(h) < 6.5);
       if (house && (weather.isNight || (this.needsOn() && this.energyLow()))) out.push({ id: 'sleep', icon: 'bed', label: t('gb.rp.sleep', 'Dormir'), cls: 'blue', run: () => void this.sleep(null) });
       else if (house && this.needsOn() && this.st.needs.energy < 90) out.push({ id: 'rest', icon: 'bed', label: t('gb.rp.rest', 'Descansar'), cls: 'blue', run: () => void this.sleep(1) });
@@ -810,9 +819,54 @@ export class RpLayer {
     if (lose > 0) this.hud.pop([['coin', -lose]]);
   }
 
+  /* ============================== vizinho atolado ============================== */
+  private aid: Aid | null = null;
+  private aidFx: Fx | null = null;
+  /** onde o vizinho espera (mapa) */
+  get aidAt(): { x: number; z: number } | null {
+    return this.aid && this.aid.out < 0 ? this.aid : null;
+  }
+  get rumorAt(): { x: number; z: number } | null {
+    return this.rumor;
+  }
+  startAid(fx: Fx): boolean {
+    const g = this.g;
+    const w = g.w!;
+    const m = w.map;
+    const p = g.cur!.pos;
+    this.aid?.dispose();
+    const lay = g.camp?.site.lay;
+    this.aid = Aid.place(w, p.x, p.z, [m.plant, m.stock, m.garage, m.deposits[0], ...m.houses, ...(lay ? [lay.tent, lay.fire, lay.pier, lay.pan, lay.placer] : []), ...g.ms.map((q) => q.pos)]);
+    this.aidFx = fx;
+    return !!this.aid;
+  }
+  private aidStep(dt: number): void {
+    const A = this.aid;
+    if (!A) return;
+    const g = this.g;
+    const wk = g.worker!;
+    wk.helpDig = A.out < 0 && Math.hypot(A.x - wk.group.position.x, A.z - wk.group.position.z) < 5.4;
+    const e = A.step(dt, g.w!.camera, wk.group.position, g.cur === wk && wk.dig >= 0);
+    if (e === 'dig') sfx.thunk();
+    else if (e === 'free') {
+      sfx.yay();
+      const fx = this.aidFx!;
+      this.apply({ ...fx, aid: undefined });
+      this.hud.pop([['coin', scaleMoney(fx.m ?? 0, g.sv!.diff)]]);
+      this.say(t('gb.rp.aidDone', 'Valeu, vizinho! Desatolou!'), null);
+    } else if (e === 'gone') {
+      wk.helpDig = false;
+      A.dispose();
+      this.aid = null;
+    }
+  }
+  /** começo do zero: no 1º dia não chove, não pega fogo e ninguém interrompe */
+  calm = false;
+
   /* ============================== boato (seta) ============================== */
   private rumorStep(): void {
-    const r = this.rumor;
+    const aid = this.aid && this.aid.out < 0 ? this.aid : null;
+    const r = aid ?? this.rumor;
     const g = this.g;
     if (!r || g.inMine) {
       this.rumorEl.hidden = true;
@@ -820,7 +874,7 @@ export class RpLayer {
     }
     const p = g.cur!.pos;
     const d = Math.hypot(r.x - p.x, r.z - p.z);
-    if (d < 6 || weather.day * 24 + weather.hour > r.until) {
+    if (!aid && (d < 6 || weather.day * 24 + weather.hour > this.rumor!.until)) {
       this.rumor = null;
       this.rumorEl.hidden = true;
       if (d < 6) this.say(t('gb.rp.rumorHere', 'É aqui! Use o detector e cave.'), null);
@@ -830,10 +884,13 @@ export class RpLayer {
     const a = Math.atan2(r.x - p.x, r.z - p.z) - g.camYawNow;
     (this.rumorEl.firstElementChild as HTMLElement).style.transform = `rotate(${-a}rad)`;
     const sp = this.rumorEl.querySelector('span')!;
-    const tx = Math.round(d) + ' m';
-    if (sp.dataset.k !== tx) {
-      sp.dataset.k = tx;
-      sp.innerHTML = RI.rumor.replace('<svg ', '<svg style="width:20px;height:20px;vertical-align:-5px" ') + ' ' + tx;
+    // perto do vizinho a seta vira o que fazer: pá e quantas faltam
+    const dig = aid && d < 5.5;
+    const tx = dig ? '×' + aid.left : Math.round(d) + ' m';
+    const k = (aid ? 'a' : 'r') + tx;
+    if (sp.dataset.k !== k) {
+      sp.dataset.k = k;
+      sp.innerHTML = (dig ? H3I.shovel : aid ? RI.hiker : RI.nugget) + tx;
     }
   }
   private setRumor(): void {
@@ -904,7 +961,8 @@ export class RpLayer {
     const good = ch.p === undefined || this.rnd() < ch.p;
     const fx = good ? ch.ok : ch.bad ?? ch.ok;
     this.apply(fx);
-    await this.hud.result(fx, good, s.diff, true);
+    if (fx.aid && this.aid) this.hud.closeCard();
+    else await this.hud.result(fx, good, s.diff, true);
     if (this.solo && !this.hw && !wasPaused) {
       this.P.paused = false;
       (g as unknown as { last: number }).last = performance.now();
@@ -912,6 +970,7 @@ export class RpLayer {
   }
   private apply(fx: Fx): void {
     const g = this.g;
+    if (fx.aid && this.startAid(fx)) return;
     const s = g.sv!;
     const n = this.st.needs;
     if (fx.m) {
@@ -1123,7 +1182,7 @@ export class RpLayer {
     if (hs.owned !== i || !this.spend(price)) return false;
     hs.owned = i + 1;
     audio.cash();
-    bigMoment(t('gb.bought', 'Comprou: {n}', { n: COMBOS[i].name() }), { icon: 'gift' });
+    bigMoment(t('gb.bought', 'Comprou: {n}', { n: COMBOS[i].name() }), { side: true, icon: 'gift' });
     return true;
   }
   /** compra baú / pipa / prancha */
@@ -1132,7 +1191,7 @@ export class RpLayer {
     if (hs.fleet?.includes(j.id) || !this.spend(this.jobPrice(j))) return false;
     (hs.fleet ??= []).push(j.id);
     audio.cash();
-    bigMoment(t('gb.bought', 'Comprou: {n}', { n: j.name() }), { icon: 'gift' });
+    bigMoment(t('gb.bought', 'Comprou: {n}', { n: j.name() }), { side: true, icon: 'gift' });
     return true;
   }
   jobPrice(j: JobDef): number {
@@ -1338,6 +1397,7 @@ export class RpLayer {
     this.g.w?.atmos?.env.setTime(weather.hour, 0); // reflexos: o ambiente do garimpo volta a valer
     this.hud.destroy();
     this.sky.dispose();
+    this.aid?.dispose();
     this.rumorEl.remove();
     for (const p of this.props) p.removeFromParent();
     document.querySelectorAll('.rp-scr').forEach((e) => e.remove());

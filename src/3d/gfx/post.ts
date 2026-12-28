@@ -108,6 +108,9 @@ precision highp float;
 uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tPart; uniform sampler2D tDepth;
 uniform vec2 uTexel; uniform float uBloom; uniform float uExposure; uniform float uVignette; uniform float uTime; uniform float uGain;
 uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform vec3 uSunDir; uniform vec3 uSunFog; uniform float uFogD; uniform float uNear; uniform float uFar;
+#if HEAT == 1
+uniform vec4 uHeat[4];
+#endif
 varying vec2 vUv;
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 squash(vec3 c){ return c / (1.0 + max(c.r, max(c.g, c.b))); }
@@ -124,25 +127,38 @@ vec3 aces(vec3 color){
   return clamp(color, 0.0, 1.0);
 }
 void main(){
+  vec2 sUv = vUv;
+  #if HEAT == 1
+  // ar tremendo sobre fontes de calor (fogo, lava): desloca a leitura da cena numa coluna acima da fonte
+  float asp = uTexel.y / uTexel.x;
+  for (int i = 0; i < 4; i++) {
+    vec4 hs = uHeat[i];
+    if (hs.w <= 0.0) continue;
+    vec2 dq = (vUv - hs.xy) * vec2(asp, 1.0) / hs.z;
+    float m = exp(-dq.x * dq.x) * smoothstep(-0.6, 0.3, dq.y) * exp(-max(dq.y, 0.0) / 3.2);
+    float ph = dq.y * 9.0 - uTime * 7.0 + sin(dq.x * 5.0 + uTime * 3.1) * 1.6;
+    sUv += vec2(sin(ph), 0.35 * cos(ph * 1.3 + 1.0)) * m * hs.w * hs.z * 0.03 * vec2(1.0 / asp, 1.0);
+  }
+  #endif
   #if FXAA == 1
-  vec3 cM = fetch(vUv);
+  vec3 cM = fetch(sUv);
   float lM = luma(cM);
-  float lNW = luma(fetch(vUv + uTexel * vec2(-1.0, -1.0))), lNE = luma(fetch(vUv + uTexel * vec2(1.0, -1.0)));
-  float lSW = luma(fetch(vUv + uTexel * vec2(-1.0, 1.0))), lSE = luma(fetch(vUv + uTexel * vec2(1.0, 1.0)));
+  float lNW = luma(fetch(sUv + uTexel * vec2(-1.0, -1.0))), lNE = luma(fetch(sUv + uTexel * vec2(1.0, -1.0)));
+  float lSW = luma(fetch(sUv + uTexel * vec2(-1.0, 1.0))), lSE = luma(fetch(sUv + uTexel * vec2(1.0, 1.0)));
   float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
   vec3 col = cM;
   if (lMax - lMin > max(0.03, lMax * 0.11)) {
     vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
     float red = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
     dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -8.0, 8.0) * uTexel;
-    vec3 a = 0.5 * (fetch(vUv + dir * (1.0 / 3.0 - 0.5)) + fetch(vUv + dir * (2.0 / 3.0 - 0.5)));
-    vec3 b = a * 0.5 + 0.25 * (fetch(vUv - dir * 0.5) + fetch(vUv + dir * 0.5));
+    vec3 a = 0.5 * (fetch(sUv + dir * (1.0 / 3.0 - 0.5)) + fetch(sUv + dir * (2.0 / 3.0 - 0.5)));
+    vec3 b = a * 0.5 + 0.25 * (fetch(sUv - dir * 0.5) + fetch(sUv + dir * 0.5));
     float lB = luma(b);
     col = (lB < lMin || lB > lMax) ? a : b;
   }
   col = unsquash(col);
   #else
-  vec3 col = texture2D(tScene, vUv).rgb * uGain;
+  vec3 col = texture2D(tScene, sUv).rgb * uGain;
   #endif
   #if AERIAL == 1
   // perspectiva aérea direcional: névoa mais clara/quente olhando para o sol
@@ -160,7 +176,7 @@ void main(){
   }
   #endif
   #if SOFT == 1
-  vec4 p = texture2D(tPart, vUv);
+  vec4 p = texture2D(tPart, sUv);
   col = col * (1.0 - p.a) + p.rgb * uGain;
   #endif
   #if BLOOM == 1
@@ -201,6 +217,8 @@ export interface PostStats {
 
 const _vp = new THREE.Matrix4();
 
+const _hv = new THREE.Vector3();
+
 export class Post {
   /** false = sem cadeia: `render` desenha direto (níveis Mínimo/Baixo) */
   readonly enabled: boolean;
@@ -235,6 +253,8 @@ export class Post {
   private mUp: THREE.ShaderMaterial;
   private mMB: THREE.ShaderMaterial | null = null;
   private mFinal: THREE.ShaderMaterial;
+  private heatOn = false;
+  private heatSrc: number[] = [];
   private prevVP = new THREE.Matrix4();
   private hasPrev = false;
   private mbPref = motionBlurPref();
@@ -260,6 +280,7 @@ export class Post {
     this.motionBlur = o.motionBlur ?? 0.55;
     this.dynamic = o.dynamic ?? true;
     this.bloomThreshold = o.bloomThreshold ?? 2.0;
+    this.heatOn = this.enabled && q.tier >= 3;
     this.softScene = this.enabled && q.softParticles ? new THREE.Scene() : null;
     const soft = this.softScene ? 1 : 0;
     const g = new THREE.BufferGeometry();
@@ -293,8 +314,9 @@ export class Post {
         uFogD: { value: 0 },
         uNear: { value: 0.1 },
         uFar: { value: 500 },
+        uHeat: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       },
-      { FXAA: q.fxaa ? 1 : 0, BLOOM: q.bloom ? 1 : 0, SOFT: soft, AERIAL: q.aerial ? 1 : 0 },
+      { FXAA: q.fxaa ? 1 : 0, BLOOM: q.bloom ? 1 : 0, SOFT: soft, AERIAL: q.aerial ? 1 : 0, HEAT: this.heatOn ? 1 : 0 },
     );
     this.quad = new THREE.Mesh(g, this.mFinal);
     this.quad.frustumCulled = false;
@@ -375,6 +397,39 @@ export class Post {
   }
 
   /** Desenha o quadro. `dt` em segundos (resolução dinâmica e animação do dither). */
+  /**
+   * Ar tremendo sobre uma fonte de calor neste quadro (fogo, lava, escapamento): ponto do mundo, raio (m) e
+   * força 0..1. Chame todo quadro; valem as 4 fontes mais perto. Só existe no Alto (nos outros é de graça).
+   */
+  heat(x: number, y: number, z: number, radius: number, strength = 1): void {
+    if (this.heatOn && this.heatSrc.length < 80) this.heatSrc.push(x, y, z, radius, strength);
+  }
+
+  private syncHeat(camera: THREE.Camera): void {
+    const U = this.mFinal.uniforms.uHeat.value as THREE.Vector4[];
+    const src = this.heatSrc;
+    const cam = camera as THREE.PerspectiveCamera;
+    const tan = Math.tan((((cam.fov ?? 60) * Math.PI) / 180) * 0.5);
+    const best: [number, number, number, number, number][] = [];
+    for (let i = 0; i < src.length; i += 5) {
+      _hv.set(src[i], src[i + 1], src[i + 2]);
+      const dist = _hv.distanceTo(camera.position);
+      _hv.project(camera);
+      if (_hv.z > 1 || _hv.z < -1 || Math.abs(_hv.x) > 1.4 || Math.abs(_hv.y) > 1.6) continue;
+      // raio na tela (fração da altura); some com a distância
+      const rad = src[i + 3] / Math.max(0.3, dist * tan * 2);
+      const k = src[i + 4] * Math.min(1, Math.max(0, 1.3 - dist / 45));
+      if (k > 0.01) best.push([dist, _hv.x * 0.5 + 0.5, _hv.y * 0.5 + 0.5, Math.min(0.5, rad), k]);
+    }
+    best.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < 4; i++) {
+      const b = best[i];
+      if (b) U[i].set(b[1], b[2], b[3], b[4]);
+      else U[i].set(0, 0, 1, 0);
+    }
+    src.length = 0;
+  }
+
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera | THREE.Camera, dt = 1 / 60): void {
     const r = this.renderer;
     if (!this.enabled) {
@@ -462,6 +517,7 @@ export class Post {
       }
     }
     // 5) final → tela
+    if (this.heatOn) this.syncHeat(camera);
     const f = this.mFinal.uniforms;
     f.tScene.value = src.texture;
     f.tBloom.value = this.mips[0]?.texture ?? null;

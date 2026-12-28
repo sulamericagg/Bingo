@@ -5,21 +5,24 @@
  * o autor aparece como @nome ou um apelido público derivado (aid).
  *
  * Armazenamento:
- *   KV  ugc:c:<id>  JSON da criação (≤ 512 KB)          ugc:f:<id>  filme { project, clips } (≤ 3 MB)
+ *   KV  ugc:c:<id>:<envio>  JSON de UMA versão da criação (≤ 512 KB; nunca regravado; as antigas: ugc:c:<id>)
+ *       ugc:f:<id>  filme { project, clips } (≤ 3 MB)    ugc:a:<id>  foto/vídeo de resposta da revisão
  *   DO  UgcHub      índice, fila de moderação, curtidas/usos/denúncias, moedas do criador
  *   DO  TvChannel   grade da TV, votos
  *   DO  AdminHub    Correio (presentes pessoais com as moedas)
  */
 import { buildExtra, filterMessage, maskLongText, safeName, type Extra } from '../shared/moderation';
-import { TV, UGC, UGC_REPORT_REASONS, type TvAiReject, type TvPayload, type UgcType } from '../shared/ugc';
+import { TV, UGC, UGC_CODE_RE, UGC_REPORT_REASONS, type TvAiReject, type TvPayload, type UgcType } from '../shared/ugc';
 import { hashCreation, jsonBytes, validate, type Creation } from '../src/studio/format';
+import { provenPid } from './account-api';
 import { adminHub } from './admin-hub';
+import { readMedia } from './media';
 import { loadExtraWords } from './moderation';
 import { getPlayer } from './store';
 import { tvChannel } from './tv';
 import { moderateFilm } from './voice-mod';
-import { ugcHub, type BrowseIn, type Grant } from './ugc-hub';
-import { HttpError, json, PLAYER_ID_RE, sha256 } from './util';
+import { attKey, ugcHub, type BrowseIn, type Grant, type Viewer } from './ugc-hub';
+import { b64url, fromB64url, HttpError, json, PLAYER_ID_RE, randomId, sha256 } from './util';
 
 const CATEGORIES = ['vehicles', 'buildings', 'nature', 'gadgets', 'furniture', 'maps', 'art'];
 const GAME_TAGS = ['corrida', 'obstaculos', 'fisica', 'captura', 'enigma', 'festa', 'aventura', 'coleta'];
@@ -143,31 +146,66 @@ function autoFlags(texts: string[], ex: Extra): string[] {
   return flags;
 }
 
-/** A imagem começa com a assinatura do formato declarado? (base64 válido mas lixo virava imagem quebrada na Moderação) */
-function realImage(t: string): boolean {
-  const m = THUMB_RE.exec(t);
-  if (!m) return false;
-  let head: string;
+/** Confere a imagem pelos bytes e tira os metadados (uma foto do aparelho pode trazer o GPS). null = não serve. */
+function cleanImage(t: string): string | null {
+  if (!THUMB_RE.test(t)) return null;
   try {
-    head = atob(t.slice(t.indexOf(',') + 1, t.indexOf(',') + 1 + 24));
+    const m = readMedia(fromB64url(t.slice(t.indexOf(',') + 1).replace(/=+$/, '')));
+    if (m?.kind !== 'image') return null;
+    return `data:${m.mime};base64,${b64url(m.data).replace(/-/g, '+').replace(/_/g, '/')}${'='.repeat((3 - (m.data.length % 3)) % 3)}`;
   } catch {
-    return false;
+    return null;
   }
-  if (m[1] === 'jpeg') return head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8;
-  if (m[1] === 'png') return head.startsWith('\x89PNG');
-  return head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP';
 }
 
 function cleanThumbs(v: unknown): string[] {
   return (Array.isArray(v) ? v : [])
+    .slice(0, 12)
     .map(String)
-    .filter((t) => t.length > 64 && t.length <= UGC.maxThumbBytes * 1.37 && realImage(t))
+    .filter((t) => t.length > 64 && t.length <= UGC.maxThumbBytes * 1.37)
+    .map(cleanImage)
+    .filter((t) => t !== null)
     .slice(0, UGC.maxThumbs);
+}
+
+/**
+ * A ÚNICA resposta para criação inexistente, apagada, particular, em análise ou recusada: quem não pode ver
+ * não fica sabendo nem que existe.
+ */
+export const gone = () => new HttpError(404, 'not_found', 'Não encontrado ou expirado');
+
+/** Quem pede, para as leituras. Sem o passe da conta, o id sozinho não abre nada que não seja público. */
+function viewer(req: Request, sp: URLSearchParams): Viewer {
+  const raw = sp.get('pid') ?? '';
+  const pid = PLAYER_ID_RE.test(raw) ? raw : '';
+  return { pid, proven: !!pid && provenPid(req) === pid };
+}
+
+/** Código digitado: aceita minúsculas, espaços e traços (`k7qm 2pxa v2`). '' = não é um código. */
+export function cleanCode(v: unknown): string {
+  const m = UGC_CODE_RE.exec(String(v ?? '').slice(0, 40).toUpperCase().replace(/[\s-]/g, ''));
+  return m ? m[1] + (m[2] ? '-V' + m[2] : '') : '';
+}
+
+/** `v=` da URL: 0 = não pediu; -1 = pediu algo que não é versão. */
+export function verParam(sp: URLSearchParams): number {
+  const s = sp.get('v');
+  return s === null || s === '' ? 0 : /^[1-9]\d{0,4}$/.test(s) ? Number(s) : -1;
+}
+
+/** Arquivo de um anexo, do jeito que o navegador não consegue interpretar como outra coisa. */
+export async function sendFile(env: Env, f: { id: string; mime: string } | null): Promise<Response> {
+  const data = f ? await env.DATA.get(attKey(f.id), 'arrayBuffer') : null;
+  if (!f || !data) throw gone();
+  return new Response(data, { headers: { 'content-type': f.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } });
 }
 
 /* ================= LOJA ================= */
 
-/** POST /api/ugc/publish { id, creation, category, thumbs[], dailyLimit } → { ok, listing } | { ok:false, error } */
+/**
+ * POST /api/ugc/publish { id, creation, category, thumbs[], dailyLimit, vis? } → { ok, listing } | { ok:false, error }
+ * Id novo = criação nova (V1). Id que já é meu = versão nova: espera revisão enquanto a aprovada segue no ar.
+ */
 export async function ugcPublish(req: Request, env: Env): Promise<Response> {
   const body = await readBody(req, UGC.maxCreationBytes + UGC.maxThumbs * UGC.maxThumbBytes * 1.4 + 64 * 1024);
   const w = await who(env, body.id);
@@ -193,7 +231,17 @@ export async function ugcPublish(req: Request, env: Env): Promise<Response> {
   let thumbs = cleanThumbs(body.thumbs);
   if (!thumbs.length && pc.thumbnail) thumbs = cleanThumbs([pc.thumbnail]);
   const dailyLimit = Math.max(1, Math.min(UGC.maxPublishPerDay, Math.floor(Number(body.dailyLimit) || 3)));
-  const r = await ugcHub(env).publish({
+  const hub = ugcHub(env);
+  const contentJson = JSON.stringify(pc);
+  const sum = b64url(await sha256(JSON.stringify([contentJson, category, thumbs])));
+  const fails = (e: 'banned' | 'taken' | 'daily-limit') => fail(e === 'taken' ? 'invalid' : e);
+  const can = await hub.canPublish({ id: pc.id, type: 'criacao', pid: w.pid, dailyLimit, sum });
+  if (!can.ok) return fails(can.error);
+  if (can.same) return json({ ok: true, listing: can.same });
+  // o conteúdo vai primeiro, numa chave só dele: uma versão registrada sempre tem o que abrir, e nunca muda
+  const kv = `ugc:c:${pc.id}:${randomId(12)}`;
+  await env.DATA.put(kv, contentJson);
+  const r = await hub.publish({
     id: pc.id,
     type: 'criacao',
     pid: w.pid,
@@ -208,9 +256,12 @@ export async function ugcPublish(req: Request, env: Env): Promise<Response> {
     thumbs,
     flags,
     dailyLimit,
+    kv,
+    sum,
+    vis: body.vis === 'private' || body.vis === 'public' ? body.vis : undefined,
   });
-  if (!r.ok) return fail(r.error === 'taken' ? 'invalid' : r.error === 'banned' ? 'banned' : r.error);
-  await env.DATA.put('ugc:c:' + pc.id, JSON.stringify(pc));
+  if (!r.ok || r.same) await env.DATA.delete(kv).catch(() => {});
+  if (!r.ok) return fails(r.error);
   return json({ ok: true, listing: r.item });
 }
 
@@ -234,25 +285,76 @@ export async function ugcBrowse(req: Request, env: Env): Promise<Response> {
   return json(await ugcHub(env).browse(q, pid));
 }
 
-/** GET /api/ugc/get?id=&pid= → { listing, creation } */
-export async function ugcGet(req: Request, env: Env): Promise<Response> {
-  const sp = new URL(req.url).searchParams;
-  const id = itemId(sp.get('id'));
-  const pid = PLAYER_ID_RE.test(sp.get('pid') ?? '') ? sp.get('pid')! : '';
-  const listing = await ugcHub(env).get(id, pid);
-  if (!listing || listing.type !== 'criacao') throw new HttpError(404, 'not_found', 'Criação não encontrada');
-  const creation = await env.DATA.get('ugc:c:' + id, 'json');
-  if (!creation) throw new HttpError(404, 'not_found', 'Criação não encontrada');
-  return json({ listing, creation });
+/** Conteúdo de uma versão, se quem pede puder ver (UgcHub.resolve). Usada pelo jogo e pela Moderação. */
+export async function openCreation(env: Env, q: { id?: string; code?: string; v?: number }, who: Viewer) {
+  const r = (q.v ?? 0) >= 0 ? await ugcHub(env).resolve(q, who) : null;
+  const creation = r ? await env.DATA.get(r.kv, 'json') : null;
+  if (!r || !creation) throw gone();
+  return { listing: r.listing, creation, v: r.v, live: r.live };
 }
 
-/** GET /api/ugc/thumb?id=&n= → imagem (só de itens aprovados; ?pid= do autor vê as suas) */
+/** GET /api/ugc/get?id=&pid=[&v=] → { listing, creation, v }. Sem `v`: a versão no ar (autor sem nada no ar: a última). */
+export async function ugcGet(req: Request, env: Env): Promise<Response> {
+  const sp = new URL(req.url).searchParams;
+  const { live: _l, ...r } = await openCreation(env, { id: itemId(sp.get('id')), v: verParam(sp) }, viewer(req, sp));
+  return json(r);
+}
+
+/** GET /api/ugc/open?code=K7QM2PXA[-V2]&pid= → { listing, creation, v } */
+export async function ugcOpen(req: Request, env: Env): Promise<Response> {
+  const sp = new URL(req.url).searchParams;
+  await limit(env, 'openip:' + ip(req), 60, 60_000);
+  const { live: _l, ...r } = await openCreation(env, { code: cleanCode(sp.get('code')) }, viewer(req, sp));
+  return json(r);
+}
+
+/** GET /api/ugc/versions?id=&pid= → { code, vis, live, items } (só o autor, com o passe) */
+export async function ugcVersions(req: Request, env: Env): Promise<Response> {
+  const sp = new URL(req.url).searchParams;
+  const r = await ugcHub(env).versions(itemId(sp.get('id')), viewer(req, sp));
+  if (!r) throw gone();
+  return json(r);
+}
+
+/** POST /api/ugc/visibility { id, item, vis: 'public'|'private' } */
+export async function ugcVisibility(req: Request, env: Env): Promise<Response> {
+  const body = await readBody(req, 4096);
+  const w = await who(env, body.id);
+  await limit(env, 'vis:' + w.pid, 30, 600_000);
+  const vis = body.vis === 'private' ? 'private' : body.vis === 'public' ? 'public' : null;
+  if (!vis) throw new HttpError(400, 'bad_vis', 'Escolha pública ou particular.');
+  if (!(await ugcHub(env).setVis(itemId(body.item), w.pid, vis))) throw gone();
+  return json({ ok: true, vis });
+}
+
+/** GET /api/ugc/reviews?pid= → { items } (respostas da revisão para o sino; exige o passe) */
+export async function ugcReviews(req: Request, env: Env): Promise<Response> {
+  const w = viewer(req, new URL(req.url).searchParams);
+  return json({ items: w.proven ? await ugcHub(env).inbox(w.pid) : [] });
+}
+
+/** POST /api/ugc/reviews/ok { id, rid } — o autor viu */
+export async function ugcReviewOk(req: Request, env: Env): Promise<Response> {
+  const body = await readBody(req, 4096);
+  const pid = String(body.id ?? '');
+  if (!PLAYER_ID_RE.test(pid) || provenPid(req) !== pid || !(await ugcHub(env).ackReview(pid, String(body.rid ?? '').slice(0, 40)))) throw gone();
+  return json({ ok: true });
+}
+
+/** GET /api/ugc/review/file?f=&pid= → foto ou vídeo que o revisor mandou para MIM */
+export async function ugcReviewFile(req: Request, env: Env): Promise<Response> {
+  const sp = new URL(req.url).searchParams;
+  return sendFile(env, await ugcHub(env).fileInfo(String(sp.get('f') ?? '').slice(0, 40), viewer(req, sp)));
+}
+
+/** GET /api/ugc/thumb?id=&n= → imagem da versão no ar (o autor, com o passe, vê a sua antes disso) */
 export async function ugcThumb(req: Request, env: Env): Promise<Response> {
   const sp = new URL(req.url).searchParams;
   const id = itemId(sp.get('id'));
   const n = Math.max(0, Math.min(UGC.maxThumbs - 1, Number(sp.get('n')) || 0));
-  const pid = PLAYER_ID_RE.test(sp.get('pid') ?? '') ? sp.get('pid')! : '';
-  const t = await ugcHub(env).thumb(id, n, pid);
+  const w = viewer(req, sp);
+  const pid = w.pid;
+  const t = await ugcHub(env).thumb(id, n, w);
   const m = t ? /^data:(image\/[a-z]+);base64,(.+)$/.exec(t) : null;
   if (!m) return new Response('não encontrado', { status: 404 });
   const bin = atob(m[2]);
@@ -321,13 +423,12 @@ export async function ugcUnpublish(req: Request, env: Env): Promise<Response> {
   const body = await readBody(req, 4096);
   const w = await who(env, body.id);
   const id = itemId(body.item);
-  const type = await ugcHub(env).unpublish(id, w.pid);
-  if (type) {
-    await env.DATA.delete((type === 'filme' ? 'ugc:f:' : 'ugc:c:') + id);
-    if (type === 'filme') await env.DATA.delete('ugc:fm:' + id).catch(() => {});
-    if (type === 'filme') await tvChannel(env).removeFilm(id);
+  const r = await ugcHub(env).unpublish(id, w.pid);
+  if (r) {
+    if (r.type === 'filme') await tvChannel(env).removeFilm(id);
+    await Promise.all(r.keys.map((k) => env.DATA.delete(k)));
   }
-  return json({ ok: !!type });
+  return json({ ok: !!r });
 }
 
 /** GET /api/ugc/earnings?pid= → { pending, total } */

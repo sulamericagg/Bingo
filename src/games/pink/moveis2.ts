@@ -201,7 +201,7 @@ function screenCanvas(kind: 'self' | 'desk'): HTMLCanvasElement {
   fitLogo(x, 80, 21, 26, 140);
   if (kind === 'self') {
     for (let i = 0; i < 3; i++) {
-      x.fillStyle = ['#ffd3e6', '#ffe2a8', '#cfe8ff'][i];
+      x.fillStyle = [gro ? '#d8f0c0' : '#ffd3e6', '#ffe2a8', '#cfe8ff'][i];
       x.beginPath();
       x.roundRect(14, 52 + i * 36, 28, 28, 7);
       x.fill();

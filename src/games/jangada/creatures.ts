@@ -1,6 +1,6 @@
 /* ============================================================
  *  JANGADA BLOOP — bichos (originais, fofos):
- *   - MORDELÃO: tubarão roxinho de bochecha rosa. Dá um tempo de paz no
+ *   - MORDELÃO: tubarão cinza-azulado (corpo do módulo de bichos). Não entra no raso. Dá um tempo de paz no
  *     começo; a 1ª visita é só uma ronda. Depois vem de vez em quando,
  *     abre a boca (aviso), dá poucas mordidas e vai embora sozinho.
  *     Qualquer pancada assusta; algumas e ele foge; com a vida zerada é
@@ -14,7 +14,11 @@
 import * as THREE from 'three';
 import { DECK } from './models';
 import { ghostModel, ghostShipModel } from './models';
+import type { Tier } from '../../core/quality';
 import { sharkModel, type SharkModel } from './shark';
+
+/** água mais rasa que isto: o tubarão não entra (m) */
+const SHOAL = 1.15;
 
 export type SharkSt = 'away' | 'circle' | 'approach' | 'bite' | 'flee' | 'hunt' | 'dead';
 export const SHARK_ST: SharkSt[] = ['away', 'circle', 'approach', 'bite', 'flee', 'hunt', 'dead'];
@@ -36,6 +40,8 @@ export interface SharkCtx {
   bite(tileId: number, x: number, z: number): boolean | void;
   biteMe(who: string): void;
   waterH(x: number, z: number): number;
+  /** fundura do mar ali (m); sem isto, mar aberto */
+  depth?(x: number, z: number): number;
   /** chegou (peek = 1ª visita: só ronda, não morde) */
   warn(peek: boolean): void;
   fin(x: number, z: number): void;
@@ -93,17 +99,13 @@ export class Shark {
   cdT = 0;
   /** preso na rede do lança-rede (s): não anda nem morde */
   netT = 0;
-  constructor(variant = 0) {
+  constructor(tier: Tier, variant = 0) {
     this.variant = variant;
-    const m = sharkModel();
+    const m = sharkModel(tier, variant > 0);
     this.root = m.root;
     this.model = m;
     this.jaw = m.jaw;
     this.root.scale.setScalar(variant ? 1.35 : 0.95);
-    if (variant) {
-      // listrado/cinza-azulado (material próprio, multiplica as cores)
-      m.setMaterial(new THREE.MeshPhongMaterial({ vertexColors: true, color: '#8a9ab8', shininess: 46, specular: new THREE.Color('#3a4258') }));
-    }
   }
   get maxHp(): number {
     return this.hpMax;
@@ -128,11 +130,27 @@ export class Shark {
     if (this.hurtT > 0) this.hurtT -= dt;
     if (this.cdT > 0) this.cdT -= dt;
     const fast = this.variant ? 1.25 : 1;
+    /** anda para onde está virado sem encalhar: no raso desvia para o lado mais fundo */
+    const go = (v: number) => {
+      const deep = (a: number, d: number) => c.depth?.(this.x + Math.sin(a) * d, this.z + Math.cos(a) * d) ?? 99;
+      if (deep(this.yaw, 2.6) < SHOAL) {
+        const l = deep(this.yaw + 0.9, 2.6);
+        const r = deep(this.yaw - 0.9, 2.6);
+        this.yaw += (l > r ? 1 : -1) * dt * 4.5;
+      }
+      const nx = this.x + Math.sin(this.yaw) * v * dt;
+      const nz = this.z + Math.cos(this.yaw) * v * dt;
+      const now = deep(0, 0);
+      const nxt = c.depth?.(nx, nz) ?? 99;
+      if (nxt >= SHOAL || nxt > now) {
+        this.x = nx;
+        this.z = nz;
+      }
+    };
     const sp = (tx: number, tz: number, v: number) => {
       const a = Math.atan2(tx - this.x, tz - this.z);
       this.yaw += angTo(this.yaw, a) * Math.min(1, dt * 3);
-      this.x += Math.sin(this.yaw) * v * dt;
-      this.z += Math.cos(this.yaw) * v * dt;
+      go(v);
       return Math.hypot(tx - this.x, tz - this.z);
     };
     const leave = (why: 'tired' | 'look' | 'spike') => {
@@ -254,8 +272,7 @@ export class Shark {
           // acabou de morder: passa direto, faz a curva e volta
           const a = Math.atan2(s[1] - this.x, s[3] - this.z);
           this.yaw += angTo(this.yaw, a) * Math.min(1, dt * 0.9);
-          this.x += Math.sin(this.yaw) * 4.2 * fast * dt;
-          this.z += Math.cos(this.yaw) * 4.2 * fast * dt;
+          go(4.2 * fast);
           break;
         }
         const d = sp(s[1], s[3], 4.8 * fast);
@@ -270,8 +287,7 @@ export class Shark {
       case 'flee': {
         const a = Math.atan2(this.x - c.cx, this.z - c.cz);
         this.yaw += angTo(this.yaw, a) * Math.min(1, dt * 4);
-        this.x += Math.sin(this.yaw) * 7 * dt;
-        this.z += Math.cos(this.yaw) * 7 * dt;
+        go(7);
         this.y = c.waterH(this.x, this.z) - 0.6 - Math.max(0, 3 - this.timer) * 0.8;
         if (this.timer <= 0) {
           this.st = 'away';
@@ -351,6 +367,7 @@ export class Shark {
     this.root.rotation.set(this.st === 'bite' ? -0.32 - Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.15 : 0, this.yaw + hurt, this.roll + (dead ? 0 : Math.sin(this.sw * 2.2) * 0.06));
     // nado: onda que corre da barriga para a cauda (mais rápida fugindo; preso na rede só se debate de leve)
     this.model.swim(dead ? 0.9 : this.sw * (this.st === 'flee' ? 12 : 6.5), dead ? 0.35 : netted ? 0.45 : this.st === 'flee' ? 1.25 : 1);
+    this.model.hurt(this.hurtT > 0 ? Math.min(1, this.hurtT * 2) : 0);
     this.jaw.rotation.x = Math.sin(Math.min(1, this.chomp) * Math.PI) * 0.6 + (this.st === 'hunt' ? 0.12 : windup);
   }
   pose(): number[] {

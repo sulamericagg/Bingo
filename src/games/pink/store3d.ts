@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import type { FpBox } from '../../3d/fpkit';
 import type { ChartDef } from '../../3d/surface';
 import { around, Pele } from './pele';
-import { fitLogo, isGrocery, PINK } from './brand';
+import { fitLogo, isGrocery, PINK, themed } from './brand';
 import { PAINTS, type FloorId, type SignId } from './data';
 import type { Kit } from './mats';
 import { Builder, rbox, uvMeters } from './shapes';
@@ -75,24 +75,24 @@ function signCanvas(kind: SignId, w: number, h: number): HTMLCanvasElement {
   const lh = h * 0.62;
   const gro = isGrocery();
   if (kind === 'simple') {
-    x.fillStyle = gro ? '#f6fbe9' : '#fff3f7';
+    x.fillStyle = gro ? '#f6fbe9' : themed('#fff3f7');
     x.fillRect(0, 0, w, h);
-    x.strokeStyle = gro ? '#57b052' : PINK.rose;
+    x.strokeStyle = gro ? '#57b052' : themed(PINK.rose);
     x.lineWidth = h * 0.05;
     x.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1);
     fitLogo(x, w / 2, h / 2, lh, w * 0.92);
   } else if (kind === 'box') {
     const g = x.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, gro ? '#6cc04e' : '#ff8cc0');
-    g.addColorStop(1, gro ? '#3a9440' : '#ff5fa2');
+    g.addColorStop(0, gro ? '#6cc04e' : themed('#ff8cc0'));
+    g.addColorStop(1, gro ? '#3a9440' : themed('#ff5fa2'));
     x.fillStyle = g;
     x.fillRect(0, 0, w, h);
     fitLogo(x, w / 2, h / 2, lh, w * 0.92, { light: true, color: gro ? '#8fd16a' : '#ffffff' });
   } else if (kind === 'neon') {
-    x.fillStyle = gro ? '#0f2016' : '#1e1020';
+    x.fillStyle = gro ? '#0f2016' : themed('#1e1020');
     x.fillRect(0, 0, w, h);
-    fitLogo(x, w / 2, h / 2, lh, w * 0.92, { light: true, glow: 1.2, color: gro ? '#5fe06a' : '#ff4fa0' });
-    fitLogo(x, w / 2, h / 2, lh, w * 0.92, { light: true, glow: 0.6, color: gro ? '#5fe06a' : '#ff4fa0' });
+    fitLogo(x, w / 2, h / 2, lh, w * 0.92, { light: true, glow: 1.2, color: gro ? '#5fe06a' : themed('#ff4fa0') });
+    fitLogo(x, w / 2, h / 2, lh, w * 0.92, { light: true, glow: 0.6, color: gro ? '#5fe06a' : themed('#ff4fa0') });
   } else if (kind === 'gold') {
     const g = x.createLinearGradient(0, 0, w, h);
     g.addColorStop(0, '#f6efe9');
@@ -110,7 +110,7 @@ function signCanvas(kind: SignId, w: number, h: number): HTMLCanvasElement {
     x.fillRect(0, 0, w, h);
     const R = (n: number) => ((Math.sin(n * 91.7) * 43758.5453) % 1 + 1) % 1;
     for (let i = 0; i < 900; i++) {
-      x.fillStyle = ['#ff9ac4', '#ffffff', '#ff5fa2', '#ffd3e6', '#6aa84f', '#8fcf6a'][Math.floor(R(i) * 6)];
+      x.fillStyle = (gro ? ['#ffd34a', '#ffffff', '#ff9a2e', '#fff0c0', '#6aa84f', '#8fcf6a'] : ['#ff9ac4', '#ffffff', '#ff5fa2', '#ffd3e6', '#6aa84f', '#8fcf6a'])[Math.floor(R(i) * 6)];
       x.beginPath();
       x.arc(R(i + 0.3) * w, R(i + 0.7) * h, h * (0.02 + R(i + 0.9) * 0.03), 0, Math.PI * 2);
       x.fill();
@@ -287,7 +287,7 @@ function logoRelevo(k: Kit, id: string, w: number, depth: number): { g: { front:
   const light = id !== 'simple' && id !== 'mural';
   const W = 1024;
   const H = 220;
-  const col = light ? (gro ? '#7ac85a' : '#ff5fa2') : undefined;
+  const col = light ? (gro ? '#7ac85a' : themed('#ff5fa2')) : undefined;
   const draw = (x: CanvasRenderingContext2D) => fitLogo(x, W / 2, H / 2, H * 0.74, W * 0.985, { light, color: col });
   const key = 'logoR' + id;
   let front: THREE.Material;
@@ -1008,7 +1008,7 @@ export class Store3D {
       g.beginPath();
       g.roundRect(4, 4, 248, 120, 18);
       g.fill();
-      g.fillStyle = open ? '#2fa35a' : '#e8336f';
+      g.fillStyle = open ? '#2fa35a' : isGrocery() ? '#d8412f' : '#e8336f';
       g.beginPath();
       g.roundRect(14, 14, 228, 100, 12);
       g.fill();
@@ -1016,7 +1016,7 @@ export class Store3D {
       // ícone: porta aberta / cadeado (sem texto: criança não precisa ler)
       if (open) {
         g.fillRect(70, 30, 70, 70);
-        g.fillStyle = open ? '#2fa35a' : '#e8336f';
+        g.fillStyle = open ? '#2fa35a' : isGrocery() ? '#d8412f' : '#e8336f';
         g.fillRect(80, 40, 50, 60);
         g.fillStyle = '#fff';
         g.beginPath();
@@ -1110,7 +1110,7 @@ export class Store3D {
       c.height = 110;
       const q = c.getContext('2d')!;
       q.filter = 'blur(9px)';
-      fitLogo(q, 256, 55, 70, 470, { light: true, color: gro ? '#5fe06a' : '#ff4fa0' });
+      fitLogo(q, 256, 55, 70, 470, { light: true, color: gro ? '#5fe06a' : themed('#ff4fa0') });
       const gm = k.canvasMat('signGlow' + id, c, { basic: true, transparent: true }) as THREE.MeshBasicMaterial;
       gm.blending = THREE.AdditiveBlending;
       gm.depthWrite = false;
@@ -1118,7 +1118,7 @@ export class Store3D {
       b.add(new THREE.PlaneGeometry(w * 0.95, (w * 0.95 * 220) / 1024), gm, cx, y, 0.2235);
     }
     if (id === 'flowers') {
-      const fl = [k.plain('fl1', '#ff9ac4', 0.6), k.plain('fl2', '#ffffff', 0.6), k.plain('fl3', '#ff5fa2', 0.6)];
+      const fl = [k.plain('fl1', isGrocery() ? '#ffd34a' : '#ff9ac4', 0.6), k.plain('fl2', '#ffffff', 0.6), k.plain('fl3', isGrocery() ? '#ff9a2e' : '#ff5fa2', 0.6)];
       const lf = [k.plain('ruaF1', '#4f8f42', 0.7, 0, { envK: 0.4 }), k.plain('ruaF2', '#6fae52', 0.7, 0, { envK: 0.4 })];
       const n = 64;
       for (let i = 0; i < n; i++) {
