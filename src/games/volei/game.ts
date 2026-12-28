@@ -255,6 +255,10 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
   function quickPage(p: SmPage): void {
     const s = sv ?? ensure();
     const q = s.q;
+    // sozinho é 1×1; maior que isso precisa dos Ajudantes (desligados por padrão)
+    const n = 1 + ajudantesCount('volei', 5);
+    // JOGAR primeiro: dá para começar sem rolar a página
+    p.play({ sub: `${n}×${n} · ${teamById(q.team).name}`, onTap: () => void startMatch({ kind: 'quick' }) });
     p.label(t('volei.q.foe', 'Contra quem?'), ic('people', 22));
     p.cards(
       TEAMS.slice(0, s.best + 1)
@@ -262,8 +266,6 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
         .map((tm) => ({ id: tm.id, art: teamArt(tm), label: tm.name, sub: '★'.repeat(stars(tm.id)), sel: q.team === tm.id, onTap: () => ((q.team = tm.id), save(), p.refresh()) })),
       { size: 'big', scroll: true },
     );
-    // sozinho é 1×1; maior que isso precisa dos Ajudantes (desligados por padrão)
-    const n = 1 + ajudantesCount('volei', 5);
     p.label(t('volei.q.size', 'Tamanho do time'), ic('shirt', 22));
     p.cards(
       SIZES.map((k) => ({ id: 's' + k, icon: `<svg viewBox="0 0 64 40" width="60" height="38"><text x="32" y="30" text-anchor="middle" font-family="'Lilita One',sans-serif" font-size="30" fill="#2a1650">${k}×${k}</text></svg>`, label: k === 1 ? t('volei.q.solo', 'Só eu') : t('volei.q.plus', '+{n} ajudantes', { n: k - 1 }), color: '#e6dcff', sel: n === k, onTap: () => (setAjudantes('volei', k - 1), p.refresh()) })),
@@ -285,7 +287,6 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
       { size: 'small' },
     );
     faces(p, s, slot);
-    p.play({ sub: `${n}×${n} · ${teamById(q.team).name}`, onTap: () => void startMatch({ kind: 'quick' }) });
   }
   function trainPage(p: SmPage): void {
     const s = sv ?? ensure();

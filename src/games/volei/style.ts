@@ -44,8 +44,8 @@ const CSS = `
 .vb-act.now{animation:vbNow .34s infinite alternate}
 @keyframes vbNow{to{transform:scale(1.07);filter:brightness(1.18)}}
 .vb-set{--b:linear-gradient(#7ac8ff,#2f86e8);right:calc(var(--sr) + var(--u)*1.52);bottom:calc(var(--sb) + 10px)}
-.vb-blk{--b:linear-gradient(#c79aff,#8a4ae8);right:calc(var(--sr) + var(--u)*1.46);bottom:calc(var(--sb) + var(--u)*1.02)}
-.vb-div{--b:linear-gradient(#ffa8d0,#ee4f97);right:calc(var(--sr) + var(--u)*.62);bottom:calc(var(--sb) + var(--u)*1.56)}
+.vb-blk{--b:linear-gradient(#c79aff,#8a4ae8);right:calc(var(--sr) + var(--u)*1.46);bottom:calc(var(--sb) + var(--u)*1.14)}
+.vb-div{--b:linear-gradient(#ffa8d0,#ee4f97);right:calc(var(--sr) + var(--u)*.62);bottom:calc(var(--sb) + var(--u)*1.66)}
 .vb-jmp{--b:linear-gradient(#fff2a0,#f2b52a);right:calc(var(--sr) + var(--u)*2.46);bottom:calc(var(--sb) + var(--u)*.42);width:calc(var(--u)*.76);height:calc(var(--u)*.76)}
 .vb-lefty .vb-act{right:auto;left:calc(var(--sl) + 6px)}.vb-lefty .vb-set{right:auto;left:calc(var(--sl) + var(--u)*1.52)}.vb-lefty .vb-blk{right:auto;left:calc(var(--sl) + var(--u)*1.46)}.vb-lefty .vb-div{right:auto;left:calc(var(--sl) + var(--u)*.62)}.vb-lefty .vb-jmp{right:auto;left:calc(var(--sl) + var(--u)*2.46)}
 /* saque */
