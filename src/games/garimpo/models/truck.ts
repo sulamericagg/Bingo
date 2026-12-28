@@ -135,9 +135,10 @@ function stepPlate(b: Mb, x: number, y: number, z: number, w: number, d: number)
 }
 
 /* ------------------------------ frente ------------------------------ */
-function front(b: Mb): void {
+/** capô, para-lamas e faróis */
+export function hood(b: Mb, color: number): void {
   b.mud = { y0: -0.7, y1: 0.15, k: 0.42 };
-  b.use(S.paint, ORANGE);
+  b.use(S.paint, color);
   // capô: ombro largo na cabine, afina e desce até o nariz
   bonnet(b, {
     k: [
@@ -155,7 +156,7 @@ function front(b: Mb): void {
   });
   // para-lamas dianteiros: um arco só, da frente até o degrau
   b.both(() => {
-    b.use(S.paint, ORANGE);
+    b.use(S.paint, color);
     wing(
       b,
       [[3.43, -0.6], [3.485, -0.32], [3.42, -0.02], [3.18, 0.2], [2.78, 0.285], [2.4, 0.245], [2.05, 0.08], [1.85, -0.18], [1.77, -0.42], [1.75, -0.58]],
@@ -173,6 +174,9 @@ function front(b: Mb): void {
       b.use(S.chrome, K.chrome).box(0.035, 0.03, 0.05, 0.86, 0.38, 2.18, 0.008);
     });
   });
+}
+function front(b: Mb): void {
+  hood(b, ORANGE);
   // grade cromada em V com lâminas verticais
   const g: P2[] = rpoly([[-0.44, 0.0, 0.05], [0.44, 0.0, 0.05], [0.47, 0.6, 0.14], [-0.47, 0.6, 0.14]], 0.1, b.lo ? 2 : 6);
   b.at(0, 0, 3.735, () => {
@@ -210,7 +214,8 @@ const roofW = (v: THREE.Vector3) => {
   if (y > 1.75) v.y -= 0.075 * k * k * Math.min(1, (y - 1.75) / 0.2);
   if (y > 1.05) v.x *= 1 - 0.085 * (y - 1.05) ** 1.15;
 };
-function cab(b: Mb): void {
+/** casca da cabine: portas, dobradiças, calhas e vidro */
+export function snub(b: Mb, color: number): void {
   b.mud = { y0: -0.6, y1: 0.3, k: 0.5 };
   b.warp = roofW;
   const wy = 1.12;
@@ -220,7 +225,7 @@ function cab(b: Mb): void {
     hw: 1.06,
     r: 0.13,
     t: 0.055,
-    color: ORANGE,
+    color: color,
     inner: 0x84786a,
     cz: 1.1,
     left: [door],
@@ -242,6 +247,36 @@ function cab(b: Mb): void {
       for (const y of [0.35, 0.86]) b.cyl(0.018, 0.1, 'y', 1.075, y, 1.905, 8, 0.004);
       b.box(0.03, 0.035, 0.17, 1.085, 0.98, 0.76, 0.012).box(0.012, 0.055, 0.2, 1.066, 0.98, 0.76, 0.005);
     });
+  });
+}
+/** piso, painel, coluna e bancos */
+export function snubInside(b: Mb): void {
+  // interior: piso, painel, volante, bancos, câmbio
+  b.use(S.rubber, 0x26282b).box(1.92, 0.05, 1.5, 0, 0.22, 1.12, 0.01);
+  b.use(S.plastic, 0x2e2a28).box(1.9, 0.3, 0.32, 0, 0.98, 1.78, 0.09).box(1.86, 0.6, 0.12, 0, 0.6, 1.88, 0.03);
+  // alça e alto-falante nas colunas
+  b.both(() => {
+    b.use(S.rubber, 0x1c1d1f).tube([[0.965, 1.3, 1.74], [0.93, 1.34, 1.7], [0.9, 1.6, 1.55], [0.925, 1.64, 1.56]], 0.013, 8, 3);
+    b.fine(() => b.use(S.plastic, 0x2a2826).cyl(0.045, 0.012, 'z', 0.93, 1.13, 1.7, 18, 0.004));
+  });
+  // capela do painel (os mostradores são a tela viva do cockpit)
+  b.use(S.plastic, 0x17181a).loft([[0.12, 1.1], [0.18, 1.19], [0.66, 1.19], [0.72, 1.1]].map(([x, y]) => [[x, 0.98, 1.62], [x, y, 1.66], [x, y - 0.02, 1.84], [x, 0.98, 1.84]] as P3[]), 30);
+  b.use(S.plastic, 0x101214).box(0.3, 0.22, 0.04, -0.12, 1.22, 1.62, 0.018, 0.08, -0.3);
+  b.bar([-0.12, 1.06, 1.68], [-0.12, 1.2, 1.64], 0.018, 8);
+  b.use(S.plastic, 0x17181a).bar([0.42, 0.66, 1.74], [0.42, 1.04, 1.47], 0.035, 10);
+  b.fine(() => {
+    b.use(S.plastic, 0x0f1012);
+    for (const x of [-0.44, -0.78, 0.84]) b.lathe([[0.03, 0], [0.055, 0.0], [0.058, 0.012], [0.048, 0.016], [0.044, 0.004], [0, 0.004]], 'z', x, 1.04, 1.61, 18);
+    for (let i = 0; i < 5; i++) b.use(S.plastic, i % 2 ? 0xc8281e : 0x2e3136).box(0.035, 0.026, 0.02, -0.02 - i * 0.05, 0.93, 1.615, 0.004);
+    b.use(S.steel, K.steel);
+    for (const x of [0.28, 0.44, 0.58]) b.box(0.07, 0.12, 0.014, x, 0.42, 1.68, 0.004, -0.6);
+  });
+  seat(b, 0.42, 0.26, 0.78, { color: 0x6a3f26, w: 0.54 });
+  seat(b, -0.42, 0.26, 0.78, { color: 0x6a3f26, w: 0.54 });
+}
+function cab(b: Mb): void {
+  snub(b, ORANGE);
+  b.both(() => {
     // alça comprida, degrau da porta e soleira
     b.use(S.chrome, K.chrome).tube([[1.065, 0.42, 0.45], [1.13, 0.45, 0.45], [1.13, 1.3, 0.44], [1.05, 1.34, 0.44]], 0.016, 8, 4);
     b.use(S.paint, CREAM).box(0.022, 0.09, 1.5, 1.066, 0.62, 1.16, 0.008);
@@ -275,28 +310,7 @@ function cab(b: Mb): void {
     for (const x of [0.2, -0.2]) b.lathe([[0, -0.3], [0.02, -0.3], [0.022, 0.05], [0.035, 0.14], [0.065, 0.2], [0.07, 0.21], [0.03, 0.12], [0, 0.1]], 'z', x, 2.12, 0.98, 14);
   });
   beacon(b, 0.62, 2.03, 0.72, 0.075);
-  // interior: piso, painel, volante, bancos, câmbio
-  b.use(S.rubber, 0x26282b).box(1.92, 0.05, 1.5, 0, 0.22, 1.12, 0.01);
-  b.use(S.plastic, 0x2e2a28).box(1.9, 0.3, 0.32, 0, 0.98, 1.78, 0.09).box(1.86, 0.6, 0.12, 0, 0.6, 1.88, 0.03);
-  // alça e alto-falante nas colunas
-  b.both(() => {
-    b.use(S.rubber, 0x1c1d1f).tube([[0.965, 1.3, 1.74], [0.93, 1.34, 1.7], [0.9, 1.6, 1.55], [0.925, 1.64, 1.56]], 0.013, 8, 3);
-    b.fine(() => b.use(S.plastic, 0x2a2826).cyl(0.045, 0.012, 'z', 0.93, 1.13, 1.7, 18, 0.004));
-  });
-  // capela do painel (os mostradores são a tela viva do cockpit)
-  b.use(S.plastic, 0x17181a).loft([[0.12, 1.1], [0.18, 1.19], [0.66, 1.19], [0.72, 1.1]].map(([x, y]) => [[x, 0.98, 1.62], [x, y, 1.66], [x, y - 0.02, 1.84], [x, 0.98, 1.84]] as P3[]), 30);
-  b.use(S.plastic, 0x101214).box(0.3, 0.22, 0.04, -0.12, 1.22, 1.62, 0.018, 0.08, -0.3);
-  b.bar([-0.12, 1.06, 1.68], [-0.12, 1.2, 1.64], 0.018, 8);
-  b.use(S.plastic, 0x17181a).bar([0.42, 0.66, 1.74], [0.42, 1.04, 1.47], 0.035, 10);
-  b.fine(() => {
-    b.use(S.plastic, 0x0f1012);
-    for (const x of [-0.44, -0.78, 0.84]) b.lathe([[0.03, 0], [0.055, 0.0], [0.058, 0.012], [0.048, 0.016], [0.044, 0.004], [0, 0.004]], 'z', x, 1.04, 1.61, 18);
-    for (let i = 0; i < 5; i++) b.use(S.plastic, i % 2 ? 0xc8281e : 0x2e3136).box(0.035, 0.026, 0.02, -0.02 - i * 0.05, 0.93, 1.615, 0.004);
-    b.use(S.steel, K.steel);
-    for (const x of [0.28, 0.44, 0.58]) b.box(0.07, 0.12, 0.014, x, 0.42, 1.68, 0.004, -0.6);
-  });
-  seat(b, 0.42, 0.26, 0.78, { color: 0x6a3f26, w: 0.54 });
-  seat(b, -0.42, 0.26, 0.78, { color: 0x6a3f26, w: 0.54 });
+  snubInside(b);
   // limpadores
   b.fine(() => {
     b.use(S.rubber, K.black);

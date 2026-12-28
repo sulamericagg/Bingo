@@ -295,7 +295,7 @@ vec3 tSky() {
 {
   float ao = smoothstep(0.0, 0.8, vAO);
   // canto fechado: pouca luz, e a que chega vem rebatida e quente
-  reflectedLight.indirectDiffuse *= mix(vec3(0.24, 0.21, 0.18), vec3(1.5, 1.42, 1.3), ao);
+  reflectedLight.indirectDiffuse *= mix(vec3(0.42, 0.37, 0.32), vec3(1.75, 1.64, 1.5), ao);
   reflectedLight.indirectSpecular *= mix(0.12, 1.0, ao);
   reflectedLight.directDiffuse *= smoothstep(0.02, 0.35, vAO);
   // fio de luz do painel lava o que está perto dele

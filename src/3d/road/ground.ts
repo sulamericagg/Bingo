@@ -279,8 +279,12 @@ export function chunkGeo(road: Road, sA: number, len: number, tier: Tier): THREE
     if (q.done) return q.value;
   }
 }
-/** o mesmo, em fatias: quem carrega à frente dá um pouco de tempo por quadro */
-export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier): Generator<void, THREE.BufferGeometry> {
+let SX = new Float32Array(0);
+let SY = SX;
+let SZ = SX;
+/** o mesmo, em fatias: quem carrega à frente dá um pouco de tempo por quadro. `reuse` = malha de um pedaço
+ *  que ficou para trás, regravada no lugar (nada novo na memória nem na placa) */
+export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reuse?: THREE.BufferGeometry): Generator<void, THREE.BufferGeometry> {
   const step = tier >= 2 ? DS : DS * 2;
   const rows = len / step + 1;
   const C = cols(tier);
@@ -288,12 +292,17 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier): Ge
   // uma linha e uma coluna a mais em cada ponta: a normal de um pedaço continua no outro
   const R = rows + 2;
   const Q = nc + 2;
-  const X = new Float32Array(R * Q);
-  const Y = new Float32Array(R * Q);
-  const Z = new Float32Array(R * Q);
+  if (SX.length < R * Q) {
+    SX = new Float32Array(R * Q);
+    SY = new Float32Array(R * Q);
+    SZ = new Float32Array(R * Q);
+  }
+  const X = SX;
+  const Y = SY;
+  const Z = SZ;
   const K = new Float32Array(R);
   for (let r = 0; r < R; r++) {
-    if (r % 3 === 2) yield;
+    if (r & 1) yield;
     const s = sA + (r - 1) * step;
     road.sample(s, O);
     const cx = Math.cos(O[3]);
@@ -308,15 +317,16 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier): Ge
       Y[i] = ra >= 0 ? O[1] - 0.12 + ra : road.terrain(s, lat, O[1]);
     }
   }
-  const g = new THREE.BufferGeometry();
   const n = rows * nc;
-  const P = new Float32Array(n * 3);
-  const N = new Float32Array(n * 3);
-  const CC = new Float32Array(n * 3);
-  const A = new Float32Array(n * 4);
-  const sp = splatAttributes(g, n);
+  const g = reuse ?? new THREE.BufferGeometry();
+  const buf = (k: string, d: number) => (reuse ? (g.attributes[k].array as Float32Array) : new Float32Array(n * d));
+  const P = buf('position', 3);
+  const N = buf('normal', 3);
+  const CC = buf('color', 3);
+  const A = buf('aRoad', 4);
+  const sp = reuse ? [0, 1, 2].map((k) => g.attributes['aSplat' + k].array as Uint8Array) : splatAttributes(g, n);
   for (let r = 0; r < rows; r++) {
-    if (r % 4 === 3) yield;
+    if (r & 1) yield;
     const s = sA + r * step;
     const br = nearRiver(road, s);
     const water = br ? road.Y[Math.round(((br.s0 + br.s1) / 2 + YARD) / DS)] - RIVER_Y : -999;
@@ -373,7 +383,14 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier): Ge
       A[v * 4 + 3] = solid(K[r + 1], road.grade(s));
     }
   }
-  const idx: number[] = [];
+  yield;
+  const idx = reuse ? (g.index!.array as Uint16Array) : new Uint16Array((rows - 1) * (nc - 1) * 6);
+  let q = 0;
+  const tri = (a: number, b: number, c: number) => {
+    idx[q++] = a;
+    idx[q++] = b;
+    idx[q++] = c;
+  };
   for (let r = 0; r < rows - 1; r++)
     for (let c = 0; c < nc - 1; c++) {
       const a = r * nc + c;
@@ -381,14 +398,25 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier): Ge
       const d = a + nc;
       const e = d + 1;
       // diagonal pelo lado mais plano: sem dente de serra no barranco
-      if (Math.abs(P[a * 3 + 1] - P[e * 3 + 1]) < Math.abs(P[b * 3 + 1] - P[d * 3 + 1])) idx.push(a, d, e, a, e, b);
-      else idx.push(a, d, b, b, d, e);
+      if (Math.abs(P[a * 3 + 1] - P[e * 3 + 1]) < Math.abs(P[b * 3 + 1] - P[d * 3 + 1])) {
+        tri(a, d, e);
+        tri(a, e, b);
+      } else {
+        tri(a, d, b);
+        tri(b, d, e);
+      }
     }
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(CC, 3));
-  g.setAttribute('aRoad', new THREE.BufferAttribute(A, 4));
-  g.setIndex(idx);
+  yield;
+  if (reuse) {
+    for (const k in g.attributes) (g.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
+    g.index!.needsUpdate = true;
+  } else {
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(CC, 3));
+    g.setAttribute('aRoad', new THREE.BufferAttribute(A, 4));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
   g.computeBoundingSphere();
   return g;
 }

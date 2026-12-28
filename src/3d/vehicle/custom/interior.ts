@@ -17,7 +17,7 @@ export const HX = 1.165;
 /** centro e inclinação do quadro de instrumentos */
 export const CLUSTER = { at: [0.56, 2.298, 5.322] as P3, rx: -0.36 };
 /** tela do meio */
-export const NAV = { at: [0.045, 2.215, 5.243] as P3, w: 0.27, h: 0.165, rx: -0.2, ry: Math.PI - 0.34 };
+export const NAV = { at: [0.02, 2.24, 5.168] as P3, w: 0.27, h: 0.165, rx: -0.2, ry: Math.PI - 0.34 };
 
 /** corcova sobre os instrumentos */
 const hood = (x: number) => ss(0.16, 0.3, x) * (1 - ss(0.82, 0.96, x));
@@ -31,7 +31,7 @@ function dashP(x: number, k: number): [number, number] {
   const w = wrap(x);
   const e = ends(x);
   const P: [number, number][] = [
-    [2.13, 5.9 - e * 0.18],
+    [2.19, 5.93 - e * 0.18],
     [2.17 + 0.05 * h, 5.68 - e * 0.12],
     [2.19 + 0.19 * h + 0.02 * w, 5.46 - 0.03 * h - 0.03 * w],
     [2.185 + 0.235 * h + 0.02 * w, 5.345 - 0.085 * h - 0.06 * w],
@@ -314,6 +314,9 @@ export function shell(b: Mb): void {
       for (let i = 0; i < 4; i++) b.use(tr('plastico'), 0x1c1f22).box(0.03, 0.01, 0.034, 1.098, 1.935, 5.2 - i * 0.04, 0.003);
       b.use(tr('liso', 'led'), 0xffffff, 1).tube([[1.146, 1.79, 4.55], [1.146, 1.79, 5.0], [1.146, 1.79, 5.5]], 0.0016, 6, 1);
     });
+    // lateral atrás da porta, com emenda costurada
+    b.use(tr('couro', 'painel2'), 0xffffff).box(0.03, 0.98, 0.86, HX - 0.004, 1.8, 3.9, 0.012);
+    stitch(b, Array.from({ length: 60 }, (_, i): P3 => [HX - 0.0195, 1.36 + (i / 59) * 0.9, 4.29]), () => [-1, 0, 0]);
     // coluna da frente: capa e alça de subir
     b.use(tr('feltro', 'forro'), 0xffffff);
     b.loft([[2.2, 5.62], [2.7, 5.5], [3.2, 5.42]].map(([y, z], i) => [[1.2 - i * 0.012, y, z + 0.08], [1.1 - i * 0.012, y, z + 0.13], [1.085 - i * 0.012, y, z + 0.06], [1.11 - i * 0.012, y, z - 0.02], [1.2 - i * 0.012, y, z - 0.05]] as P3[]), 50);

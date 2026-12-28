@@ -281,7 +281,7 @@ function askLink(token: string): void {
 /* ============================== cópias guardadas ============================== */
 
 const GAME_OF: [RegExp, string][] = [
-  [/garimpo/, 'garimpo'], [/jangada/, 'jangada'], [/noites/, 'noites'], [/mundo|floresta|mveic/, 'mundo'], [/pink/, 'pink'], [/voo/, 'voo'], [/cavafala/, 'cavafala'], [/disaster|dz-/, 'disaster'], [/anomalias/, 'anomalias'], [/band/, 'band'], [/lugar/, 'lugar'], [/bw-cor$/, 'cor'], [/desenho/, 'desenho'], [/cozinha/, 'cozinha'], [/montaleva/, 'montaleva'], [/caca/, 'caca'], [/studio|^bs-/, 'studio'], [/cinema|cin-/, 'cinema'],
+  [/garimpo/, 'garimpo'], [/ouro/, 'ouro'], [/jangada/, 'jangada'], [/noites/, 'noites'], [/mundo|floresta|mveic/, 'mundo'], [/pink/, 'pink'], [/voo/, 'voo'], [/cavafala/, 'cavafala'], [/disaster|dz-/, 'disaster'], [/anomalias/, 'anomalias'], [/band/, 'band'], [/lugar/, 'lugar'], [/bw-cor$/, 'cor'], [/desenho/, 'desenho'], [/cozinha/, 'cozinha'], [/montaleva/, 'montaleva'], [/caca/, 'caca'], [/studio|^bs-/, 'studio'], [/cinema|cin-/, 'cinema'],
 ];
 
 async function openCopies(): Promise<void> {

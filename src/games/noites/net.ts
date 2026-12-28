@@ -169,6 +169,7 @@ export function encode(s: Sim, st: SnapState, full: boolean, extra?: Record<stri
     o.th = [...s.treeHit].flatMap(([i, h]) => [i, r1(h), r2(s.treeSide.get(i) ?? 0)]);
     // corte de cada árvore tocada: golpes no toco e em quem está em pé
     o.tb = [...s.treeBites].map(([i, L]) => [i, ...L.flatMap((b) => [r2(b[0]), r2(b[1]), r2(b[2])])]);
+    o.sk = [...s.stumps].map(([i, q]) => [i, r1(q.hit), +q.low, ...(q.b[0] ?? []).map(r2)]);
     o.vt = s.verTrees;
   }
   if (full || st.verL !== s.verLoot) {
@@ -298,6 +299,8 @@ export function apply(s: Sim, o: Record<string, any>, myId: string): void {
       for (let q = 1; q + 2 < r.length; q += 3) L.push([r[q], r[q + 1], r[q + 2]]);
       s.treeBites.set(r[0], L);
     }
+    s.stumps.clear();
+    for (const r of (o.sk as number[][]) ?? []) s.stumps.set(r[0], { hit: r[1], low: !!r[2], b: r.length > 5 ? [[r[3], r[4], r[5]]] : [] });
     s.verTrees = o.vt + 1e6; // força a vista a reconstruir
   }
   if (o.lt) {
