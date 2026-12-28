@@ -9,7 +9,7 @@
  *  [cansaço, x, z, tempo desde o estouro] e mostra igual.
  * ============================================================ */
 import * as THREE from 'three';
-import { rockGeometry } from '../../../3d/gfx';
+import { rockGeometry, type GpuParticles } from '../../../3d/gfx';
 import { CELL, MAT_MUD, N, V } from '../terrain';
 import type { World } from '../world';
 import type { DamInfo } from './dam';
@@ -55,6 +55,7 @@ export class DamBurst {
   private jetT = 0;
   private fallT = 0;
   private bits = 0;
+  private boilT = 0;
   /** tremor pedido à câmera 0..1 */
   shake = 0;
   /** som: (nome, força) — quem toca é system.ts */
@@ -73,7 +74,7 @@ export class DamBurst {
       w.scene.add(m);
       return m;
     };
-    this.halo = mk(0x2a1509, 0.5);
+    this.halo = mk(0x3a1e0e, 0.36);
     this.crack = mk(0x060302, 0.96);
     const g = rockGeometry({ detail: w.tier >= 2 ? 2 : 1, roughness: 1, seed: 7, squash: [1, 0.8, 0.9], flat: 0 });
     this.chunks = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), NCH);
@@ -123,15 +124,15 @@ export class DamBurst {
     const S: Strand[] = [];
     // risco principal: atravessa a crista e desce a face
     const main = walk(-1.6, 0, 0.34, 0, 30, 0.34);
-    S.push({ pts: main, a: 0.08, b: 0.6, w: 0.34 });
+    S.push({ pts: main, a: 0.08, b: 0.6, w: 0.21 });
     // ao longo da crista (arco do trecho que vai embora)
-    S.push({ pts: walk(0.6, 0, 0, 0.3, 13, 0.3), a: 0.25, b: 0.75, w: 0.24 });
-    S.push({ pts: walk(0.6, 0, 0, -0.3, 13, 0.3), a: 0.27, b: 0.77, w: 0.24 });
+    S.push({ pts: walk(0.6, 0, 0, 0.3, 13, 0.3), a: 0.25, b: 0.75, w: 0.13 });
+    S.push({ pts: walk(0.6, 0, 0, -0.3, 13, 0.3), a: 0.27, b: 0.77, w: 0.13 });
     // galhos na face
     for (let i = 0; i < 9; i++) {
       const q = main[5 + i * 2];
       const sg = i % 2 ? 1 : -1;
-      S.push({ pts: walk(q[0], q[1], 0.12 + rnd() * 0.12, sg * 0.24, 5 + Math.floor(rnd() * 6), 0.26), a: 0.3 + i * 0.035, b: 0.55 + i * 0.04, w: 0.16 });
+      S.push({ pts: walk(q[0], q[1], 0.12 + rnd() * 0.12, sg * 0.24, 5 + Math.floor(rnd() * 6), 0.26), a: 0.3 + i * 0.035, b: 0.55 + i * 0.04, w: 0.1 });
     }
     this.strands = S;
     this.shown = -1;
@@ -146,7 +147,7 @@ export class DamBurst {
     this.crack.visible = this.halo.visible = on;
     if (!on) return;
     for (const [mesh, wide, up] of [
-      [this.halo, 4.2, 0.1],
+      [this.halo, 3.4, 0.1],
       [this.crack, 1, 0.12],
     ] as [THREE.Mesh, number, number][]) {
       const pos: number[] = [];
@@ -174,7 +175,7 @@ export class DamBurst {
           const l = Math.hypot(ds, dv) || 1;
           ds /= l;
           dv /= l;
-          const taper = Math.min(1, (1 - i / steps) * 3) * (0.65 + 0.35 * Math.sin(i * 2.3 + st.a * 40));
+          const taper = Math.min(1, (1 - i / steps) * 3) * (0.58 + 0.42 * Math.sin(i * 2.3 + st.a * 40));
           const hw = st.w * (0.35 + 0.65 * g) * (0.5 + k * 0.7) * taper * wide * 0.5;
           const A = this.at(a[0] - dv * hw, a[1] + ds * hw, _p);
           const cur = [A.x, A.y + up, A.z];
@@ -228,6 +229,7 @@ export class DamBurst {
     this.t = 0;
     this.stress = 1;
     this.fallT = 0;
+    this.boilT = 0;
     this.blast();
   }
   private blast(): void {
@@ -297,6 +299,7 @@ export class DamBurst {
         fx.burst('dust', { x: p.x, y: p.y + 0.8, z: p.z }, { count: 60 * dt, color: 0xb0764a, size: 3, radius: 1.6, dir: { x: this.ox, y: 0.55, z: this.oz }, dirK: 0.5, speed: 2.6, life: 1.5 });
         fx.burst('splash', { x: p.x, y: p.y + 0.6, z: p.z }, { count: 130 * dt, color: 0xc89a6a, size: 1.5, radius: 1.2, dir: { x: this.ox, y: 0.6, z: this.oz }, dirK: 0.75, speed: 2.2 });
       }
+      if (fx && this.t < 26) this.boil(dt, level, fx);
     } else if (k > 0.1) {
       // pingos de terra e pedaços da crista
       if (k > 0.6) {
@@ -325,12 +328,47 @@ export class DamBurst {
             const pos = { x: p.x, y: p.y + 0.16, z: p.z };
             fx.burst('splash', pos, { count: 210 * st * (0.4 + pw), dir: { x: this.ox * 0.93, y: 0.3, z: this.oz * 0.93 }, dirK: 0.96, speed: head / 3.2, size: 1.5 + pw * 1.2, color: 0x9a6638, radius: 0.09 });
             if (pw > 0.4) fx.burst('foam', { x: pos.x + this.ox * head * 0.35, y: T.heightAt(pos.x + this.ox * head * 0.35, pos.z + this.oz * head * 0.35) + 0.1, z: pos.z + this.oz * head * 0.35 }, { count: 16 * st, color: 0x94643a, size: 0.55 });
+            // onde o jato bate, a água sobe de volta
+            if (pw > 0.25) {
+              const hx = pos.x + this.ox * head * 0.42;
+              const hz = pos.z + this.oz * head * 0.42;
+              const hit = { x: hx, y: Math.max(T.heightAt(hx, hz), this.surface(hx, hz)) + 0.08, z: hz };
+              fx.burst('splash', hit, { count: 90 * st * pw, dir: { x: this.ox * 0.3, y: 1, z: this.oz * 0.3 }, dirK: 0.45, speed: 0.55 + pw * 0.4, size: 1.3, color: 0xb98652, radius: 0.35 });
+              fx.burst('steam', hit, { count: 9 * st * pw, color: 0xd9b48c, size: 1.4, radius: 0.4, speed: 0.7 });
+            }
           }
         }
       }
     }
     this.draw();
     this.fly(dt, fx ?? null);
+  }
+
+  /**
+   * Pé da brecha: a água que despenca bate no fundo e levanta em volume — cristas de barro, gotas
+   * grossas, espuma rolando para a frente e névoa. A força vem da queda e da altura de água de verdade.
+   */
+  private boil(dt: number, level: number, fx: GpuParticles): void {
+    this.boilT += dt;
+    if (this.boilT < 0.05) return;
+    const st = Math.min(0.12, this.boilT);
+    this.boilT = 0;
+    const T = this.w.T;
+    const n = this.w.tier >= 2 ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      const v = ((i + Math.random()) / n - 0.5) * HALF * 1.7;
+      const p = this.at(8.5 + Math.random() * 5, v, _p);
+      const sf = this.surface(p.x, p.z);
+      const d = sf - T.heightAt(p.x, p.z);
+      if (d < 0.12) continue;
+      const pw = Math.min(1, Math.max(0, level - sf) / 2.2) * Math.min(1, d / 0.6);
+      if (pw < 0.06) continue;
+      const pos = { x: p.x, y: sf + 0.1, z: p.z };
+      const k = (st * pw * 5) / n;
+      fx.burst('splash', pos, { count: 85 * k, dir: { x: this.ox * 0.55, y: 1, z: this.oz * 0.55 }, dirK: 0.55, speed: 0.6 + pw * 0.75, size: 1.6 + pw * 1.6, color: 0xb07c4c, radius: 0.7 });
+      fx.burst('foam', pos, { count: 34 * k, dir: { x: this.ox, y: 0.45, z: this.oz }, dirK: 0.7, speed: 1.3 + pw, size: 1.5 + pw * 1.7, color: 0xc49a6c, radius: 0.8, life: 1.2 });
+      fx.burst('steam', { x: pos.x, y: sf + 0.5, z: pos.z }, { count: 9 * k, dir: { x: this.ox * 0.6, y: 1, z: this.oz * 0.6 }, dirK: 0.5, speed: 1.2, size: 3.2, color: 0xdcc0a0, radius: 1.1, life: 1.5 });
+    }
   }
 
   /** pedaços: caem, quicam, rolam no declive e a água leva */

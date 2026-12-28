@@ -37,6 +37,13 @@ export function ensureHudDefs(): void {
   d.innerHTML = `<svg width="0" height="0"><defs>${GRAD.map(([n, a, b, c]) => `<linearGradient id="h3-${n}" x1=".2" y1="0" x2=".75" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".45" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`).join('')}<radialGradient id="h3-ball" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#ffe3f6"/><stop offset=".4" stop-color="#ff86cf"/><stop offset="1" stop-color="#b52a80"/></radialGradient><radialGradient id="h3-shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs></svg>`;
   document.body.appendChild(d);
 }
+/** ícone como SVG independente (para virar imagem ou textura): leva junto os degradês que usa */
+export function iconDoc(svg: string, px = 96): string {
+  const defs = GRAD.filter(([n]) => svg.includes(`#h3-${n})`))
+    .map(([n, a, b, c]) => `<linearGradient id="h3-${n}" x1=".2" y1="0" x2=".75" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".45" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`)
+    .join('');
+  return svg.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" `).replace('>', `><defs>${defs}<radialGradient id="h3-shade"><stop offset="0" stop-opacity=".45"/><stop offset="1" stop-opacity="0"/></radialGradient></defs>`);
+}
 const g = (n: string) => `url(#h3-${n})`;
 const K = '#24150c';
 const S = (body: string) => `<svg class="h3-ic" viewBox="0 0 64 64" fill="none" stroke="${K}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
