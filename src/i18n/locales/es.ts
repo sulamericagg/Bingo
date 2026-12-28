@@ -4338,6 +4338,8 @@ export default {
   "gfx.autoNow": "Auto ({tier})",
   "gfx.battery": "Ahorro de batería",
   "gfx.batteryHint": "Limita a 30 cuadros por segundo",
+  "gfx.motionBlur": "Desenfoque de movimiento",
+  "gfx.motionBlurHint": "Solo en nivel Alto. Apágalo si te marea",
   "gfx.recommended": "Recomendado: {tier}",
   "gfx.retest": "Probar mi aparato otra vez",
   "gfx.thisDevice": "Este aparato",

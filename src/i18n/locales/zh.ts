@@ -4338,6 +4338,8 @@ export default {
   "gfx.autoNow": "自动（{tier}）",
   "gfx.battery": "省电模式",
   "gfx.batteryHint": "限制为每秒30帧",
+  "gfx.motionBlur": "动态模糊",
+  "gfx.motionBlurHint": "仅限高画质。头晕就关掉",
   "gfx.recommended": "推荐：{tier}",
   "gfx.retest": "重新测试我的设备",
   "gfx.thisDevice": "这台设备",
