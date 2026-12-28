@@ -6749,6 +6749,7 @@ export default {
   "mundo.introC": "옆에 있는 카트는 네 거야!",
   "mundo.inv": "가방",
   "mundo.jump": "점프",
+  "mundo.crouch": "웅크리기",
   "mundo.kit.0": "사륜 바이크 키트",
   "mundo.kit.1": "트레일러 트랙터 키트",
   "mundo.kit.2": "통나무 트럭 키트",

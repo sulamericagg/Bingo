@@ -1,6 +1,6 @@
 /* ============================================================
  *  BLOOP PINK — entrada do jogo (chunk sob demanda).
- *  Tela de início padrão: modo (Minha Loja · Fábrica · Mercadinho em breve),
+ *  Três cartas no hub (Bloop Pink, Mercadinho, Fábrica), cada uma com menu, cor e
  *  3 espaços salvos por modo, JOGAR. Save novo → abertura de cinema (pulável).
  *  Pausa pelo botão/voltar. Moedas do app no fim de cada dia (reportRun).
  *  Com amigos / grupo (coop.ts): sala de até 4 Bloops; o líder escolhe a loja
@@ -27,10 +27,10 @@ import { joinStr, reportPlaying, stopPlaying } from '../../party/join';
 import { CODE_ALPHA, CODE_OK, MAX_PLAYERS, newCode, type Me, type NetEvent } from '../jangada/net';
 import { PINK_NET_PATH } from './coop';
 import { enterGame } from '../../audio';
-import { BRAND_NAME, drawBrandLogo, setBrandMode } from './brand';
+import { BRAND_NAME, drawBrandLogo, setBrandMode, setTheme, themed } from './brand';
 import { money, useCatalog } from './catalog';
 import { ic } from './icons';
-import { drawShowcase, MARKET_THEME } from './register';
+import { drawShowcase, FACTORY_THEME, MARKET_THEME } from './register';
 import { drawFactory, drawMarket } from './vitrines';
 import { dropSlot, getFactory, getShop, newFactory, newGrocery, newShop, putFactory, putShop, selSlot, setSel, slots, type FactorySave, type Mode, type ShopSave } from './save';
 import { injectCss } from './style';
@@ -63,16 +63,20 @@ function introAllowed(): boolean {
 }
 
 let mode: Mode = 'shop';
-/** último modo escolhido na carta do Bloop Pink (a carta do Mercadinho não mexe nele) */
-let pinkMode: Mode = 'shop';
+/** id no hub de cada jogo (cada um tem a sua carta, o seu menu e os seus 3 espaços) */
+const HUB_ID: Record<Mode, string> = { shop: 'pink', grocery: 'mercadinho', factory: 'fabrica' };
 
-/** `only`: carta própria do hub (Mercadinho) — abre direto no modo, sem o seletor */
-export async function launch(root: HTMLElement, exit: () => void, only?: Mode): Promise<MiniGameHandle> {
-  mode = only ?? pinkMode;
+/** três jogos no mesmo motor: Bloop Pink (loja), Mercadinho e Fábrica — o modo vem da carta do hub */
+export async function launch(root: HTMLElement, exit: () => void, only: Mode = 'shop'): Promise<MiniGameHandle> {
+  mode = only;
+  const gid = HUB_ID[only];
+  setTheme(only);
+  setBrandMode(only === 'shop' ? 'beauty' : only);
   injectCss();
   enterGame('pink');
   const el = document.createElement('div');
   el.className = 'pk-root';
+  el.dataset.m = only;
   root.appendChild(el);
   let game: Shop | Factory | null = null;
   let slot = 0;
@@ -120,7 +124,8 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
   const defName = (m: Mode, i: number) => (m === 'shop' ? t('pink.slot', 'Loja {n}', { n: i + 1 }) : m === 'grocery' ? t('pink.slotG', 'Mercadinho {n}', { n: i + 1 }) : t('pink.slotF', 'Fábrica {n}', { n: i + 1 }));
   const newLbl = (m: Mode) => (m === 'shop' ? t('pink.newShop', 'Nova loja') : m === 'grocery' ? t('pink.newGrocery', 'Novo mercadinho') : t('pink.newFactory', 'Nova fábrica'));
   const isStore = (m: Mode) => m === 'shop' || m === 'grocery';
-  const slotLabel = (m: Mode, i: number) => smSlotName('pink', i, m) ?? defName(m, i);
+  const slotName = (m: Mode, i: number) => smSlotName(gid, i, m) ?? smSlotName('pink', i, m);
+  const slotLabel = (m: Mode, i: number) => slotName(m, i) ?? defName(m, i);
 
   const setBack = (fn: (() => void) | null) => {
     popBack?.();
@@ -152,32 +157,16 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
   function menu(): void {
     leaveOnline();
     endGame();
-    setBrandMode('beauty');
     menuEl?.remove();
     audio.applySettings();
     enterGame('pink');
-    // cada modo tem a cara dele: palco, cores e título
-    const go = (m: Mode) => () => {
-      if (mode === m) return;
-      mode = pinkMode = m;
-      menu();
-    };
     const sm = openStartMenu(el, {
-      game: 'pink',
+      game: gid,
       onBack: quit,
-      title: only === 'grocery' ? t('pink.mode.grocery', 'Mercadinho') : undefined,
-      theme: mode === 'grocery' ? MARKET_THEME : mode === 'factory' ? { bg: ['#d9ccff', '#6a4ab8'], accent: '#8a5cff', accent2: '#ffd34a', title: ['#fffaff', '#e3d6ff'] } : undefined,
+      title: mode === 'grocery' ? t('pink.mode.grocery', 'Mercadinho') : mode === 'factory' ? t('pink.mode.factory', 'Fábrica') : undefined,
+      theme: mode === 'grocery' ? MARKET_THEME : mode === 'factory' ? FACTORY_THEME : undefined,
       stage: mode === 'grocery' ? drawMarket : mode === 'factory' ? drawFactory : drawShowcase,
       build: (p: SmPage) => {
-        if (!only)
-          p.cards(
-            [
-              { id: 'shop', icon: ic('store', 56), label: t('pink.mode.shop', 'Minha Loja'), color: '#ffd3e6', sel: mode === 'shop', onTap: go('shop') },
-              { id: 'grocery', icon: ic('grocery', 56), label: t('pink.mode.grocery', 'Mercadinho'), color: '#d9f5c8', sel: mode === 'grocery', onTap: go('grocery') },
-              { id: 'factory', icon: ic('factory', 56), label: t('pink.mode.factory', 'Fábrica'), color: '#e3d6ff', sel: mode === 'factory', onTap: go('factory') },
-            ],
-            { size: 'small' },
-          );
         const list = slots(mode);
         const cur = selSlot(mode);
         slot = cur;
@@ -186,12 +175,12 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
             const d = s.data as (ShopSave & FactorySave) | null;
             return {
               empty: !d,
-              name: d ? defName(mode, i) : undefined,
+              name: d ? slotLabel(mode, i) : undefined,
               progress: d ? `${t('pink.dayShort', 'Dia {n}', { n: d.day })} · ★${d.lvl}` : undefined,
               progressIcon: ic('sun', 16),
               last: s.last,
               thumb: d ? slotThumb(mode, d.lvl, d.money) : undefined,
-              color: mode === 'shop' ? '#ffc6de' : mode === 'grocery' ? '#c8f0b0' : '#d6c6ff',
+              color: mode === 'shop' ? '#ffc6de' : mode === 'grocery' ? '#c8f0b0' : '#bcdcff',
             };
           }),
           {
@@ -295,12 +284,12 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
   function slotThumb(m: Mode, lvl: number, cash: number): SmDraw {
     return (x, w, h, time) => {
       const g = x.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, m === 'shop' ? '#ffe3ef' : m === 'grocery' ? '#dff5d0' : '#ece4ff');
+      g.addColorStop(0, m === 'shop' ? '#ffe3ef' : m === 'grocery' ? '#dff5d0' : '#dcecff');
       g.addColorStop(1, '#ffffff');
       x.fillStyle = g;
       x.fillRect(0, 0, w, h);
       drawBrandLogo(x, w / 2, h * 0.22, h * 0.17);
-      x.fillStyle = '#b03a74';
+      x.fillStyle = themed('#b03a74');
       x.font = `700 ${Math.round(h * 0.12)}px sans-serif`;
       x.textAlign = 'center';
       x.fillText(`★${lvl} · ${money(cash)}`, w / 2, h * 0.92);
@@ -311,8 +300,8 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
   function loading(): { el: HTMLDivElement; set(v: number): void } {
     const l = document.createElement('div');
     l.className = 'pk-ov';
-    l.style.background = 'linear-gradient(#ffe3ef,#ffc6de)';
-    l.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:10px;font-weight:800;color:#b03a74"><canvas width="360" height="80" style="width:270px;height:60px"></canvas><div>${esc(t('pink.loading', 'Arrumando a loja…'))}</div><div style="width:200px;height:10px;border-radius:5px;background:#fff;overflow:hidden"><b style="display:block;height:100%;width:0;background:#ff5fa2;transition:width .2s"></b></div></div>`;
+    l.style.background = 'linear-gradient(var(--kffe3ef),var(--kffc6de))';
+    l.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:10px;font-weight:800;color:var(--kb03a74)"><canvas width="360" height="80" style="width:270px;height:60px"></canvas><div>${esc(t('pink.loading', 'Arrumando a loja…'))}</div><div style="width:200px;height:10px;border-radius:5px;background:#fff;overflow:hidden"><b style="display:block;height:100%;width:0;background:var(--kff5fa2);transition:width .2s"></b></div></div>`;
     el.appendChild(l);
     const cv = l.querySelector('canvas') as HTMLCanvasElement;
     drawBrandLogo(cv.getContext('2d')!, 180, 40, 56);
@@ -335,7 +324,7 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
         // cada modo tem a sua abertura (a do mercado e a da fábrica usam o catálogo do modo)
         const gro = mode === 'grocery';
         useCatalog(gro ? 'grocery' : 'beauty');
-        setBrandMode(gro ? 'grocery' : 'beauty');
+        setBrandMode(gro ? 'grocery' : mode === 'factory' ? 'factory' : 'beauty');
         if (mode === 'shop') await (await import('./intro/cinematic')).playIntro(el);
         else {
           const m = await import('./intro/aberturas');
@@ -374,7 +363,7 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
     try {
       const gro = mode === 'grocery' || guestSave?.kind === 'grocery';
       useCatalog(gro ? 'grocery' : 'beauty');
-      setBrandMode(gro ? 'grocery' : 'beauty');
+      setBrandMode(gro ? 'grocery' : mode === 'factory' ? 'factory' : 'beauty');
       if (isStore(mode)) {
         const gm = mode as 'shop' | 'grocery';
         const mk = () => (gm === 'grocery' ? newGrocery() : newShop());
@@ -391,11 +380,11 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
           onSave: (s) => !guestSave && putShop(slot, s, gm),
           onCoins: (n) => {
             addCoins(n);
-            reportRun({ game: 'pink', score: Math.round(sv.money), coins: n, durationSec: Math.round((performance.now() - runStart) / 1000), won: true, stats: { day: sv.day, level: sv.lvl, customers: sv.totalCust } });
+            reportRun({ game: gid, score: Math.round(sv.money), coins: n, durationSec: Math.round((performance.now() - runStart) / 1000), won: true, stats: { day: sv.day, level: sv.lvl, customers: sv.totalCust } });
             runStart = performance.now();
           },
           net: net ? { net, host: !guestSave } : null,
-          name: smSlotName('pink', i, gm) ?? undefined,
+          name: slotName(gm, i) ?? undefined,
         });
       } else {
         const sv = fresh ? newFactory() : getFactory(i) ?? newFactory();
@@ -412,7 +401,7 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
           onReload: () => void start(slot, false),
           onCoins: (n) => {
             addCoins(n);
-            reportRun({ game: 'pink', score: sv.shipped, coins: n, durationSec: Math.round((performance.now() - runStart) / 1000), won: true, stats: { day: sv.day, level: sv.lvl, shipped: sv.shipped } });
+            reportRun({ game: gid, score: sv.shipped, coins: n, durationSec: Math.round((performance.now() - runStart) / 1000), won: true, stats: { day: sv.day, level: sv.lvl, shipped: sv.shipped } });
             runStart = performance.now();
           },
         });
@@ -464,7 +453,7 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
     if (!online) g.setPaused(true);
     const d = g.hud.panel(`
       <h2>${ic('pause', 30)}${esc(t('pink.paused', 'Pausa'))}</h2>
-      <div style="font-weight:700">${esc(BRAND_NAME)} · ${esc(guest ? t('pink.net.guestOf', 'Loja de {n}', { n: hostName() }) : slotLabel(mode, slot))}${online ? ` · ${ic('people', 18)} ${online.net.peers.length}` : ''}</div>
+      <div style="font-weight:700">${esc(mode === 'shop' ? BRAND_NAME : mode === 'grocery' ? t('pink.mode.grocery', 'Mercadinho') : t('pink.mode.factory', 'Fábrica'))} · ${esc(guest ? t('pink.net.guestOf', 'Loja de {n}', { n: hostName() }) : slotLabel(mode, slot))}${online ? ` · ${ic('people', 18)} ${online.net.peers.length}` : ''}</div>
       <div class="pk-row">
         <button class="pk-b g" data-a="go">${ic('check', 22)}${esc(t('pink.resume', 'Continuar'))}</button>
         <button class="pk-b w" data-a="cam">${ic('house', 22)}${esc(t('pink.cam', 'Câmera'))}</button>
@@ -718,6 +707,8 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
     (window as unknown as Record<string, unknown>).__pinkGame = {
       start: (m: Mode, i = 0, fresh = true) => {
         mode = m;
+        el.dataset.m = m;
+        setTheme(m);
         return start(i, fresh);
       },
       menu,
@@ -768,6 +759,9 @@ export async function launch(root: HTMLElement, exit: () => void, only?: Mode): 
       clearNotify();
       el.remove();
       audio.applySettings();
+    },
+    saveNow() {
+      if (game) saveGame();
     },
     pause() {
       if (game && !game.e.paused) pause();

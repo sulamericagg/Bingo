@@ -734,6 +734,10 @@ export class Island {
   /** plantados na mata comum: por nó (cai/colhe) e enfeites */
   private planted = new Map<number, number>();
   private deco: number[] = [];
+  /** eixo do tronco do coqueiro `n` na altura `y` acima do pé: x, z = desvio; y = altura da copa */
+  trunkAt(n: INode, y: number, out: THREE.Vector3): THREE.Vector3 {
+    return this.wood.trunkAt(this.planted.get(n.id)!, y, out);
+  }
   /** normal do chão, amaciada (pedra e moita assentam na encosta) */
   private up(lx: number, lz: number): THREE.Vector3 {
     const e = 0.6;
@@ -789,6 +793,12 @@ export class Island {
     n.alive = false;
     const o = n.obj;
     if (!o) return;
+    if (n.k === 'bush') {
+      // colheu: o mesmo arbusto continua ali, sem as frutas
+      const id = this.planted.get(n.id)!;
+      this.planted.set(n.id, this.wood.picked(id));
+      return;
+    }
     this.unbatch(n);
     if (n.k === 'chest') {
       // baú fica aberto

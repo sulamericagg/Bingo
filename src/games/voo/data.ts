@@ -4,6 +4,7 @@
  *  Coordenadas do avião: x = direita(+)/esquerda(-), z = para trás
  *  (nariz em -z), y = para cima, piso em y = 0. Unidades: metros.
  * ============================================================ */
+import { livre } from '../../core/teste';
 import { t } from '../../i18n';
 
 export const HALF_W = 1.75;
@@ -248,3 +249,6 @@ export function weatherName(i: number): string {
       return t('voo.w.wind', 'Vento cruzado forte');
   }
 }
+
+livre(LIVERIES, 'stars');
+livre(CABINS, 'perfect');

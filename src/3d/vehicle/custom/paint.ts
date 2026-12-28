@@ -1,0 +1,144 @@
+/* ============================================================
+ *  PINTURA DE CAMINHÃO — tinta com verniz, metálica com purpurina, fosca ou espelhada, e desenhos na
+ *  lataria (onda, chama, faixas, lapidado). Quem modela marca a cor com um código (PAINT.*); o resto são
+ *  números que mudam na hora, em todos os níveis de detalhe.
+ * ============================================================ */
+import * as THREE from 'three';
+import { lod } from '../../model/level';
+import { solidMat } from '../../model/mats';
+import { roadEnv } from './env';
+
+/** cores-código que a modelagem usa no lugar da cor final */
+export const PAINT = { corpo: 0xff00ff, detalhe: 0xff0080, roda: 0xff00bc } as const;
+export const LIVERIES = ['liso', 'onda', 'chama', 'faixas', 'lapidado', 'nobre'] as const;
+export type Livery = (typeof LIVERIES)[number];
+/** [metal, aspereza, purpurina, verniz] */
+export const FINISH = {
+  brilho: [0, 0.32, 0, 1],
+  metalica: [0.55, 0.36, 1, 1],
+  perola: [0.3, 0.3, 0.6, 1],
+  fosca: [0.1, 0.62, 0, 0.08],
+  espelho: [1, 0.12, 0, 0.6],
+} as const;
+export type FinishKind = keyof typeof FINISH;
+
+export interface PaintMat {
+  mat: THREE.Material;
+  body: THREE.Color;
+  trim: THREE.Color;
+  rim: THREE.Color;
+  set(o: { finish: FinishKind; livery: Livery; rimFinish: FinishKind }): void;
+}
+export function paintMat(): PaintMat {
+  const base = solidMat();
+  const hi = lod() === 0;
+  const body = new THREE.Color(0xc2261c);
+  const trim = new THREE.Color(0xf3ead6);
+  const rim = new THREE.Color(0xcfd3d6);
+  const fin = { value: new THREE.Vector4(0, 0.3, 0, 1) };
+  const rf = { value: new THREE.Vector4(1, 0.2, 0, 0) };
+  const liv = { value: 0 };
+  let mat: THREE.Material;
+  if (hi) {
+    mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, envMap: roadEnv(), envMapIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.05 });
+  } else mat = base.clone();
+  mat.onBeforeCompile = (sh, r) => {
+    base.onBeforeCompile(sh, r);
+    Object.assign(sh.uniforms, { uP1: { value: body }, uP2: { value: trim }, uP3: { value: rim }, uPF: fin, uPR: rf, uLiv: liv });
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        'float gbR; float gbMe;',
+        /* glsl */ `uniform vec3 uP1; uniform vec3 uP2; uniform vec3 uP3; uniform vec4 uPF; uniform vec4 uPR; uniform float uLiv;
+float gbCoat = 0.0;
+float pLine(float d, float w) { float a = fwidth(d) + 1e-5; return smoothstep(w + a, w - a, abs(d)); }
+float pStep(float d) { float a = fwidth(d) + 1e-5; return smoothstep(-a, a, d); }
+float pH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+// x = cor de detalhe, y = filete claro
+vec2 gbLivery(vec3 p) {
+  float z = p.z; float y = p.y; float ax = abs(p.x);
+  // na frente o desenho segue pela largura em vez de seguir pelo fundo
+  float t = z < 5.55 ? 5.55 - z : -(1.2 - ax) * 0.8;
+  if (uLiv < 0.5) return vec2(0.0);
+  if (uLiv < 1.5) {
+    float e = 1.62 + 0.30 * smoothstep(-0.8, 2.2, t) + 0.10 * sin(t * 2.6 + 0.6);
+    float d = e - y;
+    return vec2(pStep(d), max(pLine(d + 0.06, 0.016), pLine(d + 0.115, 0.006)));
+  }
+  if (uLiv < 2.5) {
+    float u = (t + 0.9) * 0.62;
+    float f = 1.55 + 0.33 * sin(y * 0.0 + u * 9.0) * exp(-u * 0.5) ;
+    float tongue = 0.0;
+    float d = -9.0;
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i); float yc = 1.36 + fi * 0.33; float len = 1.25 + 0.75 * fract(fi * 0.618 + 0.3);
+      float k = clamp((t + 1.0) / (len + 1.0), 0.0, 1.2);
+      float w = 0.21 * (1.0 - k) * (1.0 + 0.35 * sin(k * 7.0)) - 0.02 * step(1.0, k);
+      float c = yc + 0.09 * sin(k * 6.0 + fi * 2.0) + 0.16 * k;
+      d = max(d, w - abs(y - c));
+    }
+    return vec2(pStep(d), pLine(d + 0.022, 0.0075));
+  }
+  if (uLiv < 3.5) {
+    float s = y - 1.42 - 0.34 * smoothstep(0.0, 2.1, t) - 0.05 * t;
+    float a = pStep(0.13 - abs(s - 0.13)); float b = pStep(0.045 - abs(s - 0.36)); float c = pStep(0.02 - abs(s - 0.46));
+    return vec2(max(a, b), c);
+  }
+  if (uLiv < 4.5) {
+    vec2 q = vec2(t * 1.5 + ax * 0.6, y * 1.5); vec2 g = floor(q); vec2 f = fract(q);
+    float s = mod(g.x + g.y, 2.0) < 1.0 ? f.x - f.y : f.x + f.y - 1.0;
+    float id = pH(vec3(g, s > 0.0 ? 1.0 : 5.0));
+    float k = smoothstep(2.9, 1.3, y + 0.35 * sin(t * 1.4));
+    return vec2(step(id, k) * (0.35 + 0.65 * fract(id * 7.3)), pLine(s, 0.012) * step(id, k + 0.1) * 0.5);
+  }
+  // nobre: saia escura com volutas finas
+  float e = 1.56 + 0.16 * smoothstep(0.2, 2.0, t); float d = e - y;
+  float sc = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec2 c = vec2(0.42 + float(i) * 0.62, e + 0.2 - 0.02 * float(i)); vec2 q = vec2(t, y) - c; q.x *= mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0;
+    float r = length(q); float a = atan(q.y, q.x); float w = r - (0.022 + (a + 3.1416) * 0.0165);
+    sc = max(sc, pLine(w, 0.005 + 0.002 * a) * step(r, 0.14));
+    sc = max(sc, pLine(q.y + 0.13 - 0.05 * cos(q.x * 5.0), 0.005) * step(abs(q.x), 0.31));
+  }
+  return vec2(pStep(d), max(max(pLine(d + 0.035, 0.0085), pLine(d + 0.062, 0.003)), sc));
+}
+float gbR; float gbMe;`,
+      )
+      .replace(
+        'vec3 col = vColor.rgb;',
+        /* glsl */ `vec3 col = vColor.rgb;
+  if (col.r > 0.995 && col.g < 0.004 && col.b > 0.12) {
+    if (col.b > 0.9) {
+      vec2 lv = gbLivery(vGP);
+      vec4 f = uPF; col = mix(uP1, uP2, lv.x);
+      // filete: claro sobre tinta escura, dourado quando a tinta é clara
+      vec3 pin = mix(vec3(0.95, 0.93, 0.86), vec3(0.75, 0.42, 0.08), step(0.45, dot(uP1, vec3(0.33))));
+      if (uLiv > 4.5) pin = mix(uP1, uP2, step(e_y(vGP), 0.0));
+      col = mix(col, pin, lv.y);
+      gbR = f.y; gbMe = f.x * (1.0 - 0.6 * lv.x) * (1.0 - lv.y); gbCoat = f.w;
+      // purpurina: grãos que piscam conforme o ângulo; somem de longe
+      float px = length(fwidth(vGP)); float nr = 1.0 - smoothstep(0.0008, 0.004, px);
+      if (f.z > 0.0 && nr > 0.0) { float h = pH(floor(vGP * 520.0) + 3.0); vec3 V = normalize(vViewPosition); float s = pow(fract(h * 13.7 + dot(V, vec3(3.1, 5.3, 1.7)) * 2.0), 14.0); col *= 1.0 + nr * f.z * ((h - 0.5) * 0.3 + s * 1.6); }
+    } else if (col.b < 0.35) { col = uP2; gbR = 0.3; gbCoat = uPF.w; }
+    else { col = uP3; gbR = uPR.y; gbMe = uPR.x; gbCoat = uPR.w; }
+  }`,
+      )
+      .replace('if (uLiv > 4.5) pin = mix(uP1, uP2, step(e_y(vGP), 0.0));', 'if (uLiv > 4.5) pin = uP2;')
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+#ifdef USE_CLEARCOAT
+  material.clearcoat *= gbCoat * (1.0 - smoothstep(0.35, 0.8, gbR));
+#endif`)
+      .replace('radiance *= gbSky();', 'radiance *= gbSky();\n#ifdef USE_CLEARCOAT\n clearcoatRadiance *= gbSky();\n#endif');
+  };
+  mat.customProgramCacheKey = () => 'gb-paint-' + (hi ? 'hi' : 'lo');
+  return {
+    mat,
+    body,
+    trim,
+    rim,
+    set(o) {
+      fin.value.fromArray(FINISH[o.finish]);
+      rf.value.fromArray(FINISH[o.rimFinish]);
+      liv.value = LIVERIES.indexOf(o.livery);
+    },
+  };
+}

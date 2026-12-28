@@ -2,6 +2,7 @@ import '@fontsource/fredoka/500.css';
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
 import './ui/styles.css';
+import './ui/deitado.css';
 import { installErrorBoundary, showFatal } from './services/errors';
 installErrorBoundary(); // antes de tudo: erros vão para o buffer do relatório beta
 
@@ -11,7 +12,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { audio } from './core/audio';
 import { bus } from './core/events';
 import { isNative } from './core/platform';
-import { restorePortrait } from './core/orientation';
+import { restoreHome } from './core/orientation';
 import { installFrameCap } from './core/framecap';
 import { needsDeviceCheck } from './core/quality';
 import { persistNow, save } from './core/storage';
@@ -25,7 +26,8 @@ import { initRace } from './ui/race';
 import { UI } from './ui/ui';
 import { initCreator } from './ui/creator';
 import { initLang, applyI18n } from './i18n/langs';
-import { closeHost, hubPause, initHub, launchGame } from './hub/hub';
+import { markLeaving } from './core/volta';
+import { closeHost, hubPause, initHub, launchGame, resumeLeft } from './hub/hub';
 import { initInput } from './ui/input/boot';
 import { listGames, listPanels } from './hub/registry';
 import { registerOrbit } from './hub/orbit-def';
@@ -178,20 +180,20 @@ async function boot(): Promise<void> {
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('pointerdown', wake, { once: true });
   }
-  document.addEventListener('visibilitychange', () => (document.hidden ? onHide() : audio.resume()));
+  document.addEventListener('visibilitychange', () => (document.hidden ? onHide() : (markLeaving(null), audio.resume())));
 
   if (isNative) {
     StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
     StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
     StatusBar.hide().catch(() => {});
-    restorePortrait(); // manifest já é retrato; a casa 3D trava paisagem via plugin quando abre
+    restoreHome(); // o app é deitado; só o Orbit fica em pé
     App.addListener('pause', onHide);
     App.addListener('resume', () => {
       StatusBar.hide().catch(() => {});
       audio.resume();
       bus.emit('app-resume');
-      // de volta ao app: menu sempre em pé (só a casa 3D pede paisagem, e ela trava sozinha)
-      if (!document.querySelector('.gh-game, .h3-canvas')) restorePortrait();
+      // de volta ao app: menu sempre deitado
+      if (!document.querySelector('.gh-game, .h3-canvas')) restoreHome();
     });
     App.addListener('backButton', () => {
       if (!ui.back()) App.minimizeApp();
@@ -216,7 +218,7 @@ async function boot(): Promise<void> {
   }
   // link/QR de amigo (?amigo=<@>) — abre Amigos com o @ preenchido
   // ?voo=<código> (QR da sala do Pouso Forçado) abre o jogo já entrando na sala
-  openFriendLink(location.href) || openSquadLink(location.href) || openVooLink(location.href);
+  if (!(openFriendLink(location.href) || openSquadLink(location.href) || openVooLink(location.href))) resumeLeft();
   if (isNative) App.addListener('appUrlOpen', (e) => void (openAccountLink(e.url) || openFriendLink(e.url) || openSquadLink(e.url) || openVooLink(e.url)));
   initAds();
   initAdBreaks();

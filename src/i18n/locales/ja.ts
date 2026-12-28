@@ -6749,6 +6749,7 @@ export default {
   "mundo.introC": "となりのカートはきみのものだよ!",
   "mundo.inv": "リュック",
   "mundo.jump": "ジャンプ",
+  "mundo.crouch": "しゃがむ",
   "mundo.kit.0": "バギーキット",
   "mundo.kit.1": "トラクターキット",
   "mundo.kit.2": "まるたトラックキット",

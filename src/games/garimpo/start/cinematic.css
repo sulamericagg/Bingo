@@ -1,6 +1,5 @@
 /* ABERTURA do Garimpo: barras de cinema, gradação quente, legendas com ícones, carta, título com brilho */
 .gb-root.gbi-playing>:not(canvas):not(.gbi-root){visibility:hidden!important}
-.gb-root.gbi-playing>canvas{filter:sepia(.16) saturate(1.22) contrast(1.04)}
 .gbi-root{position:absolute;inset:0;z-index:70;pointer-events:auto;overflow:hidden;font-family:var(--font,'Fredoka',sans-serif);transition:opacity .4s}
 .gbi-root.out{opacity:0;pointer-events:none}
 .gbi-grade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,rgba(255,190,120,0) 45%,rgba(60,25,8,.42) 100%);mix-blend-mode:multiply}
@@ -8,10 +7,10 @@
 .gbi-root.dream .gbi-dream{opacity:1}
 .gbi-bar{position:absolute;left:0;right:0;height:9%;background:#000}
 .gbi-bar.t{top:0}.gbi-bar.b{bottom:0}
-.gbi-sub{position:absolute;left:50%;bottom:calc(9% + 10px + var(--safe-bot,0px));transform:translate(-50%,8px);display:flex;align-items:center;gap:10px;max-width:min(760px,92vw);padding:6px 16px 6px 8px;border-radius:22px;background:rgba(20,10,4,.6);color:#fff;font-weight:700;font-size:clamp(14px,2.2vw + 6px,20px);line-height:1.2;text-shadow:0 2px 4px #000;opacity:0;transition:opacity .5s,transform .5s}
+.gbi-sub{position:absolute;left:50%;bottom:calc(var(--edge-b,0px) + 6px);transform:translate(-50%,6px);display:flex;align-items:center;gap:8px;max-width:min(620px,86vw);min-height:calc(9vh - 8px);color:#fff;font-weight:600;font-size:clamp(12px,1.1vw + 6px,16px);line-height:1.2;text-shadow:0 1px 3px #000;opacity:0;transition:opacity .5s,transform .5s}
 .gbi-sub.on{opacity:1;transform:translate(-50%,0)}
 .gbi-ic{display:flex;gap:4px;flex:0 0 auto}
-.gbi-ic svg{width:34px;height:34px;padding:3px;border-radius:50%;background:#fff3c0}
+.gbi-ic svg{width:22px;height:22px;padding:2px;border-radius:50%;background:#fff3c0}
 .gbi-letter{position:absolute;left:50%;top:50%;width:min(56vw,74vh*1.37);aspect-ratio:520/380;transform:translate(-50%,-46%) rotate(-8deg) scale(.6);opacity:0;transition:opacity .7s,transform 1.1s cubic-bezier(.2,1.4,.4,1);filter:drop-shadow(0 12px 20px rgba(0,0,0,.55))}
 .gbi-letter.on{opacity:1;transform:translate(-50%,-56%) rotate(-3deg) scale(1)}
 .gbi-letter canvas{width:100%;height:100%}

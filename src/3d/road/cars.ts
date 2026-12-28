@@ -4,11 +4,11 @@
  *  e roda (src/3d/model). Origem no chão, no meio do carro; frente em +z.
  * ============================================================ */
 import * as THREE from 'three';
-import { archTrim, bumper, keys, side, well, type SideOpts } from '../../../3d/model/auto';
-import { hull } from '../../../3d/model/hull';
-import { clamp, mix, Mb, part, rpoly, type P2, type P3 } from '../../../3d/model/mb';
-import { S } from '../../../3d/model/mats';
-import { K, lamp, seat, tailLamp, wheelMesh } from '../../../3d/model/parts';
+import { archTrim, bumper, keys, side, well, type SideOpts } from '../model/auto';
+import { hull } from '../model/hull';
+import { clamp, mix, Mb, part, rpoly, type P2, type P3 } from '../model/mb';
+import { S } from '../model/mats';
+import { K, lamp, seat, tailLamp, wheelMesh } from '../model/parts';
 
 interface Look {
   /** meia largura, comprimento da frente ao meio, do meio à traseira */
