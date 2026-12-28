@@ -4,6 +4,7 @@
  *    const t = buildHauler(LOOK_GOLD);  cena.add(t.root);  t.apply({ ...look, stitch: '#f00' });
  * ============================================================ */
 import * as THREE from 'three';
+import { Windshield } from '../../gfx/windshield';
 import { Cockpit, Screen, drawMap } from '../../../games/garimpo/models/cockpit';
 import { cab, chassis, grille, SCREEN, SEMI } from '../../../games/garimpo/models/semi';
 import { S, solidMat } from '../../model/mats';
@@ -19,6 +20,11 @@ import { truckWheel } from './tyre';
 
 export interface Hauler {
   root: THREE.Group;
+  /** tudo o que vai em cima das molas (as rodas ficam no root) e a cabine, com suspensão própria */
+  body: THREE.Group;
+  cab: THREE.Group;
+  /** para-brisa com chuva e embaçado */
+  glass: Windshield;
   /** rodas da física: suporte que gira/esterça */
   wheels: { o: THREE.Object3D; steer: boolean }[];
   cockpit: Cockpit;
@@ -61,12 +67,17 @@ export function buildHauler(look: TruckLook): Hauler {
     o.name = k;
     return o;
   };
-  const body = dress(new THREE.Group().add(part((b) => chassis(b, false), 40), part((b) => cab(b, PAINT.corpo, true), 40)), paint.mat);
-  root.add(put('lataria', body));
+  const body = new THREE.Group();
+  const cabG = new THREE.Group();
+  root.add(body);
+  const frame = dress(part((b) => chassis(b, false), 40), paint.mat);
+  const skin = dress(part((b) => cab(b, PAINT.corpo, true), 40), paint.mat);
+  body.add(put('chassi', frame), cabG);
+  cabG.add(put('lataria', skin));
   const inside = new THREE.Group();
-  root.add(inside);
+  cabG.add(inside);
   const solid: THREE.Mesh[] = [];
-  body.traverse((q) => {
+  for (const o of [frame, skin]) o.traverse((q) => {
     const L = q as THREE.LOD;
     if (L.isLOD) L.levels[0].object.traverse((m) => ((m as THREE.Mesh).isMesh && (m as THREE.Mesh).material === paint.mat ? solid.push(m as THREE.Mesh) : 0));
   });
@@ -92,7 +103,7 @@ export function buildHauler(look: TruckLook): Hauler {
     b.use([0.35, 0, 1 / 16, 10 / 16], 0xffffff).lathe([[0, 0], [0.017, 0.002], [0.024, 0.022], [0.0265, 0.045], [0.022, 0.064], [0, 0.071]], 'y', 0, 0.17, 0, 30);
     b.use([0.13, 1, 0, 0], 0xd5dade).lathe([[0.0245, 0.02], [0.0255, 0.022], [0.0248, 0.0245]], 'y', 0, 0.17, 0, 30);
   }, trim.mat);
-  const cockpit = new Cockpit(root, {
+  const cockpit = new Cockpit(cabG, {
     eye: SEMI.eye,
     pitch: 0.2,
     yaw: -0.02,
@@ -114,9 +125,12 @@ export function buildHauler(look: TruckLook): Hauler {
     pv.rotation.x = -0.21;
     g.rotation.z = -a.a0;
     pv.add(g);
-    root.add(pv);
+    cabG.add(pv);
     return g;
   });
+
+  const glass = new Windshield(SCREEN, wipers);
+  cabG.add(glass.mesh);
 
   const wheels = [[SEMI.front, true], ...SEMI.rear.map((z) => [z, false] as [number, boolean])].flatMap(([z, st]) =>
     [1, -1].map((s) => {
@@ -138,7 +152,7 @@ export function buildHauler(look: TruckLook): Hauler {
     paint.trim.set(l.trim);
     paint.rim.set(l.rimColor);
     paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish });
-    if (ch('grille')) root.add(put('grade', dress(part((b) => grille(b, PAINT.corpo, l.grille), 40), paint.mat)));
+    if (ch('grille')) cabG.add(put('grade', dress(part((b) => grille(b, PAINT.corpo, l.grille), 40), paint.mat)));
     if (ch('tyre', 'rim'))
       for (const w of wheels) {
         w.o.clear();
@@ -181,16 +195,27 @@ export function buildHauler(look: TruckLook): Hauler {
       inside.add(put('enfeite', g));
       fresh.push(g);
     }
+    // a sombra de contato é assada com o corpo no lugar de repouso
+    const keep = [body, cabG].map((g) => [g.position.clone(), g.quaternion.clone()] as const);
+    for (const g of [body, cabG]) {
+      g.position.set(0, 0, 0);
+      g.quaternion.identity();
+    }
     root.updateMatrixWorld(true);
     if (fresh.length) bake(fresh);
+    [body, cabG].forEach((g, i) => {
+      g.position.copy(keep[i][0]);
+      g.quaternion.copy(keep[i][1]);
+    });
     cur = l;
     out.look = l;
   };
   const out: Hauler = {
-    root, wheels, cockpit, cluster, nav, wipers, paint, trim, look, nodes, apply,
+    root, body, cab: cabG, glass, wheels, cockpit, cluster, nav, wipers, paint, trim, look, nodes, apply,
     inside: [inside, cockpit.root],
     dispose() {
       cluster.dispose();
+      glass.dispose();
       trim.dispose();
       paint.mat.dispose();
     },

@@ -1,7 +1,8 @@
 /* ============================================================
  *  ESTRADA COMUM — o mundo em volta da pista, em pedaços carregados à frente: chão com asfalto,
  *  rio e ponte, guarda-corpo, placas, rede elétrica, cerca, mata e serra ao longe.
- *  Mundo contínuo: nada carrega de uma vez e nada some logo atrás (dá para fazer meia-volta).
+ *  Mundo contínuo: nada carrega de uma vez e nada some logo atrás. Com `tail`, viagem só para a frente:
+ *  o chão que ficou para trás dele vira o chão da frente (a mesma malha, regravada).
  *  Quem usa: `stream()` por quadro, `update()` por quadro (chuva molha a pista) e
  *  `extra()` para pôr as próprias construções no pedaço.
  * ============================================================ */
@@ -17,7 +18,10 @@ export const CH = 160;
 interface Chunk {
   grp: THREE.Group;
   green: number[];
+  ground: THREE.Mesh;
 }
+/** construções de quem usa, no pedaço [sA, sB): função simples ou gerador (em fatias) */
+export type Extra = (sA: number, sB: number, grp: THREE.Group) => void | Generator<void, void>;
 const O = [0, 0, 0, 0, 0];
 
 export class RoadWorld {
@@ -36,7 +40,7 @@ export class RoadWorld {
     private env: Environment,
     readonly tier: Tier,
     /** construções de quem usa, no pedaço [sA, sB) */
-    private extra: (sA: number, sB: number, grp: THREE.Group) => void = () => undefined,
+    private extra: Extra = () => undefined,
   ) {
     this.ahead = [480, 560, 720, 800][tier];
     this.mat = roadMaterial(tier);
@@ -52,6 +56,11 @@ export class RoadWorld {
   /** tempo por quadro para montar o que vem (ms) */
   budget = 2.2;
   private dir: 1 | -1 = 1;
+  /** viagem só para a frente: quantos metros de pista ficam montados atrás (0 = igual para os dois lados) */
+  tail = 0;
+  private spare: THREE.Mesh[] = [];
+  /** medição: pedaços montados e a fatia mais demorada (ms) por etapa */
+  readonly stat = { built: 0, slice: 0, at: '', step: '' };
 
   private span(): [number, number] {
     const k = [...this.chunks.keys()];
@@ -80,10 +89,17 @@ export class RoadWorld {
       return;
     }
     const end = performance.now() + this.budget;
-    while (performance.now() < end) {
+    for (let now = performance.now(); now < end; ) {
       if (!this.job) this.job = this.next(c0, nA, last, s, x, z);
       if (!this.job) return;
+      const at = this.stat.step;
       if (this.job.next().done) this.job = null;
+      const t = performance.now();
+      if (t - now > this.stat.slice) {
+        this.stat.slice = t - now;
+        this.stat.at = at;
+      }
+      now = t;
     }
   }
   private next(c0: number, nA: number, last: number, s: number, x: number, z: number): Generator<void, void> | null {
@@ -92,7 +108,8 @@ export class RoadWorld {
         const i = c0 + k * d;
         if (i >= 0 && i <= last && !this.chunks.has(i)) return this.build(i);
       }
-    for (const [i, c] of this.chunks) if (Math.abs(i - c0) > nA + 2) return this.leave(i, c, s, x, z);
+    const back = this.tail ? Math.ceil(this.tail / CH) : nA + 2;
+    for (const [i, c] of this.chunks) if (i - c0 > nA + 2 || c0 - i > back) return this.leave(i, c, s, x, z);
     const [p, q] = this.span();
     const f = this.farAt;
     if (f[2] !== p || f[3] !== q || Math.hypot(x - f[0], z - f[1]) > 90) return this.distant(s, x, z, p, q);
@@ -107,10 +124,18 @@ export class RoadWorld {
     this.chunks.delete(i);
     const [p, q] = this.span();
     yield* this.distant(s, x, z, p, q);
+    this.stat.step = 'sair';
+    while (c.green.length) {
+      yield;
+      this.green.drop(c.green.splice(-40));
+    }
+    yield;
     this.drop(c);
   }
   private drop(c: Chunk): void {
     this.green.drop(c.green);
+    c.grp.remove(c.ground);
+    this.spare.push(c.ground);
     // rodas, prédios e bombas dividem geometria: só o que é do pedaço vai embora
     c.grp.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -123,15 +148,22 @@ export class RoadWorld {
     const grp = new THREE.Group();
     const sA = ci * CH - YARD;
     const sB = sA + CH;
+    const st = this.stat;
     const own = (g: THREE.BufferGeometry | null, m: THREE.Material) => {
       if (!g) return;
       const q = new THREE.Mesh(g, m);
       q.userData.own = true;
       grp.add(q);
     };
-    own(yield* chunkSteps(road, sA, CH, tier), this.mat);
+    st.step = 'chão';
+    const ground = this.spare.pop() ?? new THREE.Mesh(undefined, this.mat);
+    const had = ground.geometry.index ? ground.geometry : undefined;
+    ground.geometry = yield* chunkSteps(road, sA, CH, tier, had);
+    grp.add(ground);
+    st.step = 'fixo';
     yield;
     own(structures(road, sA, sB, tier), solidMat());
+    st.step = 'ponte';
     yield;
     for (const br of road.bridges) {
       if (br.s1 < sA - 20 || br.s0 > sB + 20) continue;
@@ -140,18 +172,23 @@ export class RoadWorld {
       if (m >= sA && m < sB) own(riverGeo(road, br), this.water);
     }
     for (const f of [signs, powerline, fence]) {
+      st.step = f.name;
       yield;
       for (const q of f(road, sA, sB, tier)) {
         q.userData.own = true;
         grp.add(q);
       }
     }
+    st.step = 'lugar';
     yield;
-    this.extra(sA, sB, grp);
+    const ex = this.extra(sA, sB, grp);
+    if (ex) yield* ex;
+    st.step = 'mata';
     yield;
     const green = yield* this.green.steps(ci, sA, sB, this.far);
     this.scene.add(grp);
-    this.chunks.set(ci, { grp, green });
+    this.chunks.set(ci, { grp, green, ground });
+    st.built++;
   }
 
   /** mata, grama, água e pista molhada (rain 0..1) */
@@ -172,6 +209,7 @@ export class RoadWorld {
   dispose(): void {
     for (const c of this.chunks.values()) this.drop(c);
     this.chunks.clear();
+    for (const m of this.spare) m.geometry.dispose();
     this.green.dispose();
     this.far.dispose();
     this.mat.dispose();

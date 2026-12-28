@@ -370,7 +370,11 @@ export class Rig {
       road.sample(p.s, this.tmp);
       const yc = road.ground(p.s, p.lat, this.tmp[1]);
       u.y = Math.max(yc, this.tmp[1] - 3);
-      u.pitch = -Math.atan(road.grade(p.s) * Math.cos(u.yaw - this.tmp[3]));
+      const c = Math.cos(u.yaw - this.tmp[3]);
+      const y0 = this.tmp[1];
+      road.sample(p.s + u.len * c, this.tmp);
+      // altura nos dois apoios: contínua (a rampa de cada pedaço de pista dava degrau)
+      u.pitch = -Math.atan((this.tmp[1] - y0) / u.len);
     };
     set(this.tr, 0);
     let back = 0;

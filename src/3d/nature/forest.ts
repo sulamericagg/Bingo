@@ -66,6 +66,7 @@ export class Forest {
   readonly low: THREE.MeshLambertMaterial;
   private sp: { spec: TreeSpec; ids: number[] }[] = [];
   private geos: THREE.BufferGeometry[] = [];
+  private at: number[] = [];
   /** colisão dos troncos (x, z, raio, altura) — igual em todo nível e para todos os jogadores */
   readonly trunks: { id: number; x: number; y: number; z: number; r: number; h: number }[] = [];
 
@@ -143,6 +144,7 @@ export class Forest {
     }
     const id = this.field.add(S.ids[Math.floor(h(8) * S.ids.length)], _m, _c);
     const t = trunkCollider(S.spec);
+    this.at[id] = this.trunks.length;
     this.trunks.push({ id, x, y, z, r: t.r * s, h: t.h * s });
     return id;
   }
@@ -185,8 +187,14 @@ export class Forest {
   }
   remove(id: number): void {
     this.field.remove(id);
-    const i = this.trunks.findIndex((t) => t.id === id);
-    if (i >= 0) this.trunks.splice(i, 1);
+    // troca pelo último: tirar mil árvores não pode varrer a lista mil vezes
+    const i = this.at[id] ?? -1;
+    if (i < 0) return;
+    this.at[id] = -1;
+    const t = this.trunks.pop()!;
+    if (t.id === id) return;
+    this.trunks[i] = t;
+    this.at[t.id] = i;
   }
   /** por quadro, com a câmera já no lugar */
   update(cam: THREE.PerspectiveCamera, dt: number): void {

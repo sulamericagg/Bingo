@@ -91,6 +91,33 @@ O que ele mostrou, em ordem:
 - [ ] Empresa: escritório visto de cima, pobre no começo, com salas para comprar e móveis; contratar motorista e secretária; números da empresa.
 - [ ] Online: servidores, comboio (sala que espera os outros com contagem), nome sobre o caminhão, conversa.
 Tela dele: volante transparente à esquerda, pedais à direita, câmbio, painel de baixo com mapa pequeno no meio.
+
+### Ouro Truck: ordens do dono de 28/12 à noite (a mais nova vale sobre a antiga)
+**Fluidez e peso (primeiro)**
+- [ ] Viagem só para a frente; estrada montada em fatias, estoque fixo de malhas, zero travadinha. Prova: 10 min a 90 km/h com média, p95, p99, pior quadro e quantos passaram de 33 ms.
+- [ ] Limite de trás: placas de PARE fechando a pista ~1 km atrás, sempre seguindo, nunca vistas em viagem (nem no retrovisor), só de quem dirige (não vão para a rede), batida macia.
+- [ ] Peso de verdade: torque por rotação, marchas, inércia, freio motor, carga, suspensão por eixo, cabine e carreta que balançam, passo fixo com desenho interpolado.
+- [ ] Câmbio automático (padrão), sequencial ou em H, com embreagem opcional. Piloto automático, limite por trecho com placa, multa.
+
+**A. Erros que ele apontou (valem também para o frete do Garimpo)**
+- [ ] Lona só se puxa a pé, parado, ao lado da carreta; assenta por cima sem furar carga nem lateral.
+- [ ] Asfalto sem padrão repetido a 100 m; granulado, trilha de pneu, remendo raro e irregular; olho de gato que acende com o farol.
+- [ ] Nada em cima de nada nem duplicado: cada estado (menu, a pé, dirigindo, chegada) mostra só os seus controles; `toque.mjs` em cada um.
+- [ ] Pedais pequenos no canto direito, volante à esquerda, câmbio, piloto e faróis pequenos na borda, como nos vídeos dele; desenho nosso.
+
+**B. Combustível**
+- [ ] Consumo por peso, giro e subida; aviso na reserva.
+- [ ] Acabou: chama socorro; caminhonete nossa com tanque liga a mangueira e põe até o próximo posto + 15% (conta com a carga e o relevo do trecho). Parado esperando = fantasma.
+- [ ] Posto: paga com dinheiro do jogo ou anúncio opcional, tela escurece e volta cheio; minijogo de dosar opcional; bomba atende um por vez, com reserva no servidor e tempo limite.
+
+**C. Rede sem tranco**
+- [ ] Caminhão dos outros nunca volta para trás por correção; velocidade da batida é a suavizada; impulso com teto; rede ruim = fantasma; correção nunca cria sobreposição sólida.
+- [ ] Composições longas: cavalo + ângulo de cada engate. Testes com rede ruim simulada; tritrem 10 min sem dobrar nem tremer.
+- [ ] Perto da base o outro é fantasma; adiante colide; quem tranca a pista vira fantasma sozinho (decisão no servidor).
+
+**Caminhão**
+- [ ] Um só chassi + peças em pontos de encaixe (antena, buzina, milha, para-choque, defletor, escape, tanque, saia, retrovisor, roda, pneu, climatizador), a mesma peça em vários caminhões.
+
 ## 10. Estúdio de criação
 Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, veículo, água, bola). "A ideia do jogo é que ele não morra, não dependa só de mim."
 
