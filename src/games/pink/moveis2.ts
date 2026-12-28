@@ -399,10 +399,10 @@ export function buildMovel2(k: Kit, kind: FurnKind, W: number, D: number, H: num
       b.add(tor(R, 0.013, 56), gold, 0, 1.37, 0);
       b.add(tor(R - 0.0135, 0.0055, 56), quente, 0, 1.37, 0);
       for (const s of [-1, 1]) b.add(cyl(0.012, 0.012, 0.14, 10), gold, s * 0.24, 1.07, 0, 0, 0, s * 0.42);
-      b.add(rbox(0.46, 0.125, 0.022, 0.01, 2), gold, 0, 1.735, 0);
+      b.add(rbox(0.46, 0.125, 0.022, 0.01, 2), gold, 0, 1.8, 0);
       const pm = k.canvasMat('m2Perf', k.has('m2Perf') ? (null as never) : plateCanvas(t('pink.cat.perfume', 'Perfumes'), (x) => bottle(x, 66, 104, 46, 62, '#ffb0cf', 12)), { rough: 0.35, emissive: 0.5 });
-      b.add(new THREE.PlaneGeometry(0.436, 0.109), pm, 0, 1.735, 0.0115);
-      b.add(new THREE.PlaneGeometry(0.436, 0.109), pm, 0, 1.735, -0.0115, 0, Math.PI, 0);
+      b.add(new THREE.PlaneGeometry(0.436, 0.109), pm, 0, 1.8, 0.0115);
+      b.add(new THREE.PlaneGeometry(0.436, 0.109), pm, 0, 1.8, -0.0115, 0, Math.PI, 0);
       // luz das lâmpadas na bandeja
       const gl = k.canvasMat('m2Glow', k.has('m2Glow') ? (null as never) : glowCanvas(), { basic: true, transparent: true }) as THREE.MeshBasicMaterial;
       gl.blending = THREE.AdditiveBlending;

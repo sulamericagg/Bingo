@@ -318,7 +318,7 @@ export function buildMovel(kit: Kit, kind: FurnKind, W: number, D: number, H: nu
       // berço refrigerado: laterais de inox, fundo inclinado com gelo
       for (const sx of [-1, 1]) b.add(rbox(0.035, 0.2, D - 0.04, 0.012, 1), inox, sx * (W / 2 - 0.018), 0.78, -0.02);
       b.add(rbox(W, 0.13, 0.045, 0.018, 2), inox, 0, 0.75, D / 2 - 0.03);
-      const iceM = kit.plain('butcherIce', '#f4fbff', 0.4, 0, { emissive: '#e8f6ff', ei: 0.25 });
+      const iceM = kit.plain('butcherIce', '#b9d3e2', 0.35, 0, { envK: 0.9 });
       const ydeck = 0.846; // meio do fundo inclinado em z = 0.03
       b.add(new THREE.PlaneGeometry(W - 0.07, 0.66).rotateX(-Math.PI / 2), iceM, 0, ydeck - 0.018, 0.03, A);
       if (mid) {
@@ -350,7 +350,8 @@ export function buildMovel(kit: Kit, kind: FurnKind, W: number, D: number, H: nu
         cp.setXYZ(i, cp.getX(i), y, z);
       }
       cg.computeVertexNormals();
-      b.add(cg, m.glass);
+      const vg = kit.glass('meatGlass', '#eaf6fb', 0.055);
+      b.add(cg, vg);
       for (const sx of [-1, 1]) {
         const sh = new THREE.Shape();
         sh.moveTo(-zT, 0.86);
@@ -360,7 +361,7 @@ export function buildMovel(kit: Kit, kind: FurnKind, W: number, D: number, H: nu
         }
         sh.lineTo(-zF, 0.8);
         const sg = new THREE.ShapeGeometry(sh);
-        b.add(sg, m.glass, sx * (W / 2 - 0.018), 0, 0, 0, Math.PI / 2, 0);
+        b.add(sg, vg, sx * (W / 2 - 0.018), 0, 0, 0, Math.PI / 2, 0);
         if (mid) b.add(pipe(Array.from({ length: 7 }, (_, i) => [sx * (W / 2 - 0.016), curve(i / 6)[0], curve(i / 6)[1]] as [number, number, number]), 0.008, 6), m.chrome);
       }
       b.add(rbox(W, 0.022, 0.03, 0.008, 1), m.chrome, 0, 0.822, zF);

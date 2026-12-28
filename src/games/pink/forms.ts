@@ -267,7 +267,7 @@ export const FORMS: Record<Shape, Form> = {
     dim: [0.105, 0.165, 0.05], asp: 0.9, art: 'lux',
     build(g, w, h, d) {
       const gh = h * 0.78;
-      cutVessel(g, fit(outline.moon([16, 30, 56][g.q]), w, gh), d, d * 0.36, { y0: gh * 0.28, y1: gh * 0.68, w: w * 0.165, cx: -w * 0.29 });
+      cutVessel(g, fit(outline.moon([16, 30, 56][g.q]), w, gh), d, d * 0.36, { y0: gh * 0.28, y1: gh * 0.68, w: w * 0.14, cx: -w * 0.34 });
       g.pen(C(0.2, 0.4)).cut(fit(outline.star(5, 0.5, g.q ? 3 : 1), w * 0.34, w * 0.34), 0.012, 0.003, { x: w * 0.2, y: gh * 0.4 });
       spray(g, gh * 0.985, w * 0.13, h - gh * 0.985, 'cyl');
       g.pen(GOLD).box(w * 0.4, 0.01, d * 0.9, 0.003);

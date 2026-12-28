@@ -981,10 +981,12 @@ export class Store3D {
     // marquise de concreto (o prédio todo)
     // cimalha com dentes, platibanda e rufo (o prédio todo)
     const mol = k.plain('ruaMol', '#f3eee4', 0.6, 0, { envK: 0.4 });
-    b.add(rbox(18.7, 0.16, 0.62, 0.03, 1), mol, 0, top + 0.02, 0.26);
-    b.add(rbox(18.5, 0.12, 0.44, 0.03, 1), mol, 0, top - 0.12, 0.2);
-    // os dentes não fazem sombra própria: com o sol a pino ela virava um pontilhado na parede
+    // cimalha e dentes não fazem sombra própria: com o sol a pino ela virava um pontilhado na parede.
+    // O escuro debaixo deles é uma faixa macia assada
     const den = new Builder();
+    den.add(rbox(18.7, 0.16, 0.62, 0.03, 1), mol, 0, top + 0.02, 0.26);
+    den.add(rbox(18.5, 0.12, 0.44, 0.03, 1), mol, 0, top - 0.12, 0.2);
+    den.add(new THREE.PlaneGeometry(18.4, 0.6), k.aoMat(), 0, top - 0.48, 0.108);
     for (let i = 0; i < 42; i++) den.add(new THREE.BoxGeometry(0.17, 0.13, 0.2), mol, -9 + i * 0.439, top - 0.24, 0.2);
     this.facade.add(den.build({ receive: true }));
     b.addW(new THREE.BoxGeometry(18.4, 0.7, 0.26), ext, 0, top + 0.4, 0);
