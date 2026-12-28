@@ -4,8 +4,9 @@
  *  de longe, pilhas que crescem e o "voo até a mão" ao pegar.
  * ============================================================ */
 import * as THREE from 'three';
+import { natureMat } from '../../3d/nature';
 import type { Loot, Sim } from './sim';
-import { itemGeo, vcMat } from './models';
+import { itemGeo, vcMat, woodLog } from './models';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -46,6 +47,8 @@ function pileSpot(k: string, i: number, out: THREE.Vector3): number {
 export class LootView {
   private kinds = new Map<string, Kind>();
   private bodyMat = vcMat();
+  /** casca da mata (o mesmo atlas das árvores) */
+  private barkMat = natureMat({ amp: 0, rustle: 0 });
   private edgeMat = new THREE.MeshBasicMaterial({ color: '#fff7c0', side: THREE.BackSide, transparent: true, opacity: 0.75, fog: false, depthWrite: false });
   private flies: Fly[] = [];
   private time = 0;
@@ -57,17 +60,19 @@ export class LootView {
     private sim: Sim,
   ) {}
 
-  private kind(k: string): Kind {
-    let o = this.kinds.get(k);
+  /** `sp`: árvore de onde a tora saiu */
+  private kind(k: string, sp = -1): Kind {
+    const key = sp >= 0 ? k + sp : k;
+    let o = this.kinds.get(key);
     if (o) return o;
-    const g = itemGeo(k);
-    const body = new THREE.InstancedMesh(g, this.bodyMat, 32);
+    const g = sp >= 0 ? woodLog(sp) : itemGeo(k);
+    const body = new THREE.InstancedMesh(g, sp >= 0 ? this.barkMat : this.bodyMat, 32);
     const edge = new THREE.InstancedMesh(g, this.edgeMat, 32);
     body.frustumCulled = edge.frustumCulled = false;
     edge.renderOrder = -1;
     this.scene.add(edge, body);
     o = { body, edge, n: 0 };
-    this.kinds.set(k, o);
+    this.kinds.set(key, o);
     return o;
   }
   private grow(o: Kind, need: number): void {
@@ -77,7 +82,8 @@ export class LootView {
     this.scene.remove(o.body, o.edge);
     o.body.dispose();
     o.edge.dispose();
-    o.body = new THREE.InstancedMesh(g, this.bodyMat, cap);
+    const mat = o.body.material;
+    o.body = new THREE.InstancedMesh(g, mat, cap);
     o.edge = new THREE.InstancedMesh(g, this.edgeMat, cap);
     o.body.frustumCulled = o.edge.frustumCulled = false;
     o.edge.renderOrder = -1;
@@ -85,9 +91,9 @@ export class LootView {
   }
 
   /** pega: copia a peça e faz voar até a mão (destino dinâmico) */
-  fly(k: string, x: number, y: number, z: number, to: () => THREE.Vector3): void {
+  fly(k: string, x: number, y: number, z: number, to: () => THREE.Vector3, sp = -1): void {
     if (this.flies.length > 12) return;
-    const m = new THREE.Mesh(itemGeo(k), this.bodyMat);
+    const m = sp >= 0 ? new THREE.Mesh(woodLog(sp), this.barkMat) : new THREE.Mesh(itemGeo(k), this.bodyMat);
     m.position.set(x, y, z);
     this.scene.add(m);
     this.flies.push({ m, t: 0, x, y, z, to });
@@ -101,7 +107,7 @@ export class LootView {
     for (const l of L) {
       if (l.d > 0) continue;
       if (Math.abs(l.x - camX) > maxD || Math.abs(l.z - camZ) > maxD) continue;
-      const o = this.kind(l.k);
+      const o = this.kind(l.k, l.sp);
       const pieces = Math.min(l.n, l.k === 'wood' ? 6 : 5);
       this.grow(o, o.n + pieces);
       for (let i = 0; i < pieces; i++) this.put(o, l, i, pulse);
@@ -152,6 +158,7 @@ export class LootView {
     }
     for (const f of this.flies) this.scene.remove(f.m);
     this.bodyMat.dispose();
+    this.barkMat.dispose();
     this.edgeMat.dispose();
   }
 }

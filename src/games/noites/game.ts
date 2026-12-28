@@ -581,8 +581,14 @@ export class NoitesGame implements MiniGameHandle {
       const r = this.wrap.querySelector('.nc-hotrow')?.getBoundingClientRect();
       return r && r.width > 0 ? r.left - this.wrap.getBoundingClientRect().left : Infinity;
     };
+    // em pé a barra ocupa a largura toda: o analógico sobe para cima dela
+    const homeAt = (r: DOMRect, R: number) => {
+      if (r.width > r.height) return null;
+      const v = this.wrap.querySelector('.nc-vitals')?.getBoundingClientRect();
+      return v && v.height > 0 ? { x: R + 22, y: v.top - r.top - R - 26 } : null;
+    };
     this.joyOff = false;
-    this.ctl = new FpsControls(this.wrap, { joystick: { zoneTop: 0.22, zoneWidth: 0.42, homeMax: hotLeft }, keyboard: true });
+    this.ctl = new FpsControls(this.wrap, { joystick: { zoneTop: 0.22, zoneWidth: 0.42, homeMax: hotLeft, homeAt }, keyboard: true });
     this.hud = new Hud(this.wrap, {
       ready: () => !this.joyOff && this.ctl?.enabled && this.ctl.joy.setEnabled(true),
       action: () => this.doAction(),
@@ -860,6 +866,34 @@ export class NoitesGame implements MiniGameHandle {
   }
   private yawNow(): number {
     return this.fp ? this.view!.camYaw : this.me!.yaw;
+  }
+  /** onde a mira pega no tronco: altura do chão (m) e desvio do lado */
+  private aimTree(i: number): { y?: number; r?: number } {
+    const me = this.me;
+    const s = this.sim;
+    if (!this.fp || !me || !s) return {};
+    const t = s.w.trees[i];
+    const yaw = this.view!.camYaw;
+    const eye = s.w.height(me.x, me.z) + 1.22 - s.w.height(t.x, t.z);
+    // o tronco é torto: acha a altura e depois o meio dele naquela altura
+    let y = 0.8;
+    let lat = 0;
+    let R = 0.2;
+    let q = t as { x: number; z: number };
+    for (let n = 0; n < 3; n++) {
+      const c = this.view!.trunkAt(i, y);
+      q = c;
+      R = c.r;
+      const dx = c.x - me.x;
+      const dz = c.z - me.z;
+      lat = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+      const go = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+      y = Math.max(0.35, Math.min(1.45, eye + Math.tan(this.view!.fpPitch) * Math.max(0.2, go - R * 0.9)));
+    }
+    // ângulo do golpe em volta do meio do tronco, contado do lado em que a pessoa está
+    const at = Math.atan2(me.x - q.x, me.z - q.z) + Math.asin(Math.max(-0.75, Math.min(0.75, lat / R)));
+    const r = at - Math.atan2(me.x - t.x, me.z - t.z);
+    return { y: +(y - 0.03).toFixed(2), r: +Math.atan2(Math.sin(r), Math.cos(r)).toFixed(2) };
   }
   /** mira assistida: fogueira à frente, ou um amigo; senão para onde olha */
   private aimPoint(): { tx?: number; ty?: number; tz?: number; yaw: number; pitch: number } {
@@ -1147,7 +1181,7 @@ export class NoitesGame implements MiniGameHandle {
       case 'tree': {
         const pow = axeIt();
         this.swingFx(true, 0.8 + pow * 0.15);
-        this.send({ a: 'hit', i: tg.i });
+        this.send({ a: 'hit', i: tg.i, ...this.aimTree(tg.i) });
         this.tut('chop');
         break;
       }
@@ -1385,7 +1419,7 @@ export class NoitesGame implements MiniGameHandle {
           const p = s.player(e.p ?? '');
           const tgt = new THREE.Vector3();
           const cart = e.a !== undefined ? s.structs.find((q) => q.id === e.a) : undefined;
-          v.loot.fly(e.i ?? 'wood', e.x ?? 0, e.y ?? 0, e.z ?? 0, () => (cart ? tgt.set(cart.x, s.w.height(cart.x, cart.z) + 0.9, cart.z) : mine && this.fp ? v.fp.handWorld(v.camera, tgt) : tgt.set(p?.x ?? 0, s.w.height(p?.x ?? 0, p?.z ?? 0) + 0.8, p?.z ?? 0)));
+          v.loot.fly(e.i ?? 'wood', e.x ?? 0, e.y ?? 0, e.z ?? 0, () => (cart ? tgt.set(cart.x, s.w.height(cart.x, cart.z) + 0.9, cart.z) : mine && this.fp ? v.fp.handWorld(v.camera, tgt) : tgt.set(p?.x ?? 0, s.w.height(p?.x ?? 0, p?.z ?? 0) + 0.8, p?.z ?? 0)), e.sp ?? -1);
         }
         if (mine) {
           sfx.pop();
@@ -2026,7 +2060,7 @@ export class NoitesGame implements MiniGameHandle {
         return A('throw', t('noites.do.feed2', 'Jogar lenha'), t('noites.do.feedS2', 'Jogar lenha na fogueira'), can ? '#c03a00' : '#9a9aa0');
       }
       case 'store':
-        return A('box', t('noites.do.store', 'Baú'), t('noites.do.storeS', 'Abrir o baú do acampamento'));
+        return A('box', `${t('noites.do.store', 'Baú')} · ${Object.values(s.stash).reduce((a, b) => a + b, 0)}`, t('noites.do.storeS', 'Abrir o baú do acampamento'));
       case 'bench':
         return A('craft', t('noites.do.bench', 'Bancada'), t('noites.do.benchS', 'Abrir a bancada'));
       case 'proc': {
