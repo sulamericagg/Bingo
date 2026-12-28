@@ -17,7 +17,7 @@ import { Hud, type HudTeam } from './hud';
 import { VInput } from './input';
 import { COURT_X, COURT_Z } from './sim/ball';
 import { botThink } from './sim/bot';
-import { type Ev, Match, type PIn, type PlayerDef, type PointWhy } from './sim/match';
+import { type Ev, Match, newIn, type PIn, type PlayerDef, type PointWhy } from './sim/match';
 import { CAMS, type CamMode, VoleiView } from './view';
 
 export interface PlaySetup {
@@ -40,6 +40,8 @@ export interface PlaySetup {
   /** nº de partidas já jogadas: até 2 mostra as dicas passo a passo */
   tut: number;
   drill?: boolean;
+  /** online: elenco pronto (igual em todos os aparelhos, na mesma ordem), qual deles sou eu e o nome dos times */
+  net?: { players: PlayerDef[]; defs: AthleteDef[]; me: number; names: [string, string]; colors: [string, string] };
 }
 export interface PlayResult {
   won: boolean;
@@ -75,11 +77,15 @@ export class Play {
   readonly view: VoleiView;
   readonly hud: Hud;
   readonly inp: VInput;
-  readonly me = 0;
+  readonly me: number;
+  /** meu time (0 ou 1) */
+  readonly my: number;
+  /** comando deste aparelho neste quadro */
+  private cmd: PIn;
   paused = false;
   over = false;
   /** quem anda o relógio (online troca) */
-  drive: (dt: number) => void;
+  drive: (dt: number, cmd: PIn) => void;
   onEnd: (r: PlayResult) => void = () => {};
   onPause: () => void = () => {};
   onCam: (c: CamMode) => void = () => {};
@@ -99,16 +105,21 @@ export class Play {
     readonly root: HTMLElement,
     readonly o: PlaySetup,
   ) {
-    const { players, defs } = buildPlayers(o);
+    const { players, defs } = o.net ?? buildPlayers(o);
+    this.me = o.net?.me ?? 0;
     this.m = new Match({ players, to: o.to, sets: o.sets, diff: o.diff, ball: o.ball.spec, floor: FLOORS[o.venue.floor].phys, seed: o.seed, first: 0, drill: o.drill });
     this.m.botThink = botThink;
     this.side = this.m.pl[this.me].side;
+    this.my = this.m.pl[this.me].team;
+    // sozinho o comando vai direto; no online ele viaja (Lockstep.advance) e volta para todos no mesmo passo
+    this.cmd = o.net ? newIn() : this.m.ins[this.me];
     this.view = new VoleiView({ root, tier: o.tier, venue: o.venue, ball: o.ball, defs, me: this.me });
     this.view.mode = o.cam;
     const teams: [HudTeam, HudTeam] = [
       { name: o.helpers ? t('volei.myTeam', 'Meu time') : displayName() || 'Bloop', color: o.uni.a },
       { name: o.foe.name, color: o.foe.uni.a === '#ffffff' ? o.foe.uni.b : o.foe.uni.a },
     ];
+    if (o.net) teams.forEach((x, i) => ((x.name = o.net!.names[i]), (x.color = o.net!.colors[i])));
     this.hud = new Hud(root, teams, { jump: !this.m.diff.assist.autoJump, sets: o.sets, to: o.to, drill: o.drill });
     this.inp = new VInput(this.hud.layer);
     this.inp.spaceJumps = !this.m.diff.assist.autoJump;
@@ -147,23 +158,31 @@ export class Play {
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    if (this.paused) return;
+    // online o relógio é de todos: menu aberto ou replay não seguram os outros
+    if (this.paused && !this.o.net) return;
     this.advance(dt);
     this.view.frame(this.m, dt);
   };
   /** um quadro de jogo (também usado pelos testes sem relógio real) */
   advance(dt: number): void {
     const { m, view } = this;
-    if (view.replaying) return;
+    const inp = this.cmd;
+    if (view.replaying) {
+      if (this.o.net) {
+        this.drive(dt, newIn());
+        for (const e of m.drain()) this.event(e);
+      }
+      return;
+    }
     const p = m.pl[this.me];
-    const inp: PIn = m.ins[this.me];
     this.inp.read(inp, this.side);
     if (view.mode === 'fp') {
       const [y, pi] = this.inp.ctl.consumeLook(dt);
       view.lookYaw = clamp(view.lookYaw + y, -1.4, 1.4);
       view.lookPitch = clamp(view.lookPitch + pi, -0.9, 0.9);
     } else this.inp.ctl.consumeLook(dt);
-    this.drive(dt);
+    this.drive(dt, inp);
+    if (this.o.net) (inp.jump = inp.act = inp.set = inp.block = inp.dive = false), (inp.sk = 0);
     for (const e of m.drain()) this.event(e);
     this.feet(dt);
     this.serveUi(p.i);
@@ -276,7 +295,7 @@ export class Play {
         this.point(e.team, e.why, e.by);
         break;
       case 'set':
-        if (m.o.sets > 1) this.hud.big(e.team === 0 ? t('volei.setWon', 'Set nosso!') : t('volei.setLost', 'Set deles'), `${m.sets[0]} × ${m.sets[1]}`, e.team === 0 ? '#ffe04a' : '#cfe2ff');
+        if (m.o.sets > 1) this.hud.big(e.team === this.my ? t('volei.setWon', 'Set nosso!') : t('volei.setLost', 'Set deles'), `${m.sets[0]} × ${m.sets[1]}`, e.team === this.my ? '#ffe04a' : '#cfe2ff');
         break;
       case 'end':
         this.end(e.team);
@@ -294,11 +313,11 @@ export class Play {
     const w = pt(a, b) ? 0 : 1;
     const last = m.sets[w] === m.o.sets - 1;
     this.decisive = last;
-    this.hud.big(last ? t('volei.matchPoint', 'Bola do jogo!') : t('volei.setPoint', 'Bola do set!'), '', w === 0 ? '#ffe04a' : '#ff9a8a');
+    this.hud.big(last ? t('volei.matchPoint', 'Bola do jogo!') : t('volei.setPoint', 'Bola do set!'), '', w === this.my ? '#ffe04a' : '#ff9a8a');
   }
   private point(team: number, why: PointWhy, by: number): void {
     const { m, view } = this;
-    const us = team === 0;
+    const us = team === this.my;
     this.hud.score(m.score, team);
     const mine = by === this.me;
     const say: Record<PointWhy, string> = {
@@ -338,7 +357,7 @@ export class Play {
     sfx.play('volei.air');
   }
   private end(team: number): void {
-    const us = team === 0;
+    const us = team === this.my;
     this.over = true;
     this.hud.noChip();
     this.hud.hint('');
@@ -354,9 +373,9 @@ export class Play {
   result(): PlayResult {
     const s = this.m.pl[this.me].stats;
     return {
-      won: this.m.winner === 0,
-      score: [...this.m.score] as [number, number],
-      sets: [...this.m.sets] as [number, number],
+      won: this.m.winner === this.my,
+      score: [this.m.score[this.my], this.m.score[1 - this.my]],
+      sets: [this.m.sets[this.my], this.m.sets[1 - this.my]],
       sec: Math.round((performance.now() - this.t0) / 1000),
       longest: this.m.stat.longest,
       me: { pts: s.pts, atk: s.atk, ace: s.ace, blk: s.blk, dig: s.dig, perf: s.perf },

@@ -60,7 +60,7 @@ for (const size of process.argv[3] === 'c' ? [] : [1, 2, 3, 6])
     }
 
 // "criança": reage tarde, anda até o marcador e aperta quando a bola está perto (ou nem aperta, no fácil)
-for (const [diff, delay, press, oppL] of [[0, 0.7, 0, 0.12], [0, 0.45, 0.7, 0.12], [1, 0.35, 0.8, 0.4], [2, 0.22, 0.95, 0.75]])
+for (const [diff, delay, press, oppL] of [[0, 0.7, 0, 0.1], [0, 0.45, 0.7, 0.5], [1, 0.35, 0.8, 0.02], [1, 0.3, 0.92, 0.3], [1, 0.25, 0.95, 0.5], [2, 0.18, 1, 0.12]])
   for (const size of [1, 2]) {
     let w = 0, my = 0, their = 0, tch = 0, atk = 0, perf = 0, ral = 0, tm = 0; const pw = {};
     for (let g = 0; g < N; g++) {

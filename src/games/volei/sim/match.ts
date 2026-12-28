@@ -52,23 +52,25 @@ export interface Assist {
   win: number;
   /** dá passinhos sozinho até a bola quando ela cai a menos disto (m) */
   magnet: number;
-  /** toca sozinho (fraco) se a bola chega e a criança não apertou */
-  auto: boolean;
+  /** toca sozinho (fraco) se a bola chega e a criança não apertou: qualidade do toque (0 = não ajuda) */
+  auto: number;
   /** corre e pula sozinho na hora certa quando a cortada foi armada */
   autoJump: boolean;
   /** erro da mira (m) com qualidade 0 */
   err: number;
   /** saque nunca sai errado por força */
   safeServe: boolean;
+  /** força da cortada dos robôs contra time com criança */
+  soft: number;
 }
 export interface DiffDef {
   ballTime: number;
   assist: Assist;
 }
 export const DIFFS: DiffDef[] = [
-  { ballTime: 0.72, assist: { reach: 1.35, win: 1.1, magnet: 2.6, auto: true, autoJump: true, err: 1.1, safeServe: true } },
-  { ballTime: 0.84, assist: { reach: 1.2, win: 0.75, magnet: 1.7, auto: false, autoJump: true, err: 1.7, safeServe: false } },
-  { ballTime: 0.97, assist: { reach: 1, win: 0.42, magnet: 0, auto: false, autoJump: false, err: 2.3, safeServe: false } },
+  { ballTime: 0.72, assist: { reach: 1.35, win: 1.1, magnet: 2.6, auto: 0.45, autoJump: true, err: 1.1, safeServe: true, soft: 0.74 } },
+  { ballTime: 0.78, assist: { reach: 1.28, win: 0.95, magnet: 2.4, auto: 0.28, autoJump: true, err: 1.7, safeServe: false, soft: 0.86 } },
+  { ballTime: 0.97, assist: { reach: 1, win: 0.42, magnet: 0, auto: 0, autoJump: false, err: 2.3, safeServe: false, soft: 1 } },
 ];
 
 export interface PStats {
@@ -215,6 +217,8 @@ export const H_SPIKE = 1.92;
 export class Match {
   readonly pl: Pl[] = [];
   readonly teams: [Pl[], Pl[]] = [[], []];
+  /** time com gente jogando (não só robô) */
+  private kids: [boolean, boolean] = [false, false];
   readonly ball: BallState = newBall();
   readonly spec: BallSpec;
   readonly floor: FloorPhys;
@@ -280,6 +284,7 @@ export class Match {
       p.role = this.teams[d.team].length;
       this.pl.push(p);
       this.teams[d.team].push(p);
+      if (d.ctl !== 'bot') this.kids[d.team] = true;
       this.ins.push(newIn());
     });
     if (!this.drill) this.toPre();
@@ -618,6 +623,8 @@ export class Match {
       if (p.arm === 'spike') {
         if (inp.hold || p.def.ctl === 'bot') p.charge = Math.min(1, p.charge + DT / 0.42);
         p.at = Math.min(p.at, 0.3); // braço armado atrás até o contato
+        // apertou cedo: espera a bola descer (não perde o comando no caminho)
+        if (!p.air && p.def.ctl === 'human' && this.attackSpot(p)) p.armLeft = Math.max(p.armLeft, 0.3);
         if (!p.air && p.armT > 0.1 && !this.attackSpot(p)) {
           // a bola passou da altura de cortar: vira passe em vez de assistir a bola cair
           if (p.def.ctl === 'human' && this.canTouch(p)) {
@@ -716,6 +723,22 @@ export class Match {
         }
       }
     }
+    // bola levantada para mim: o Bloop se posiciona sozinho e o direcional fica livre para MIRAR
+    if (a.autoJump && p.arm !== 'spike' && p.def.ctl === 'human' && this.lastTeam === p.team && this.touches > 0) {
+      const s = this.attackSpot(p);
+      if (s) {
+        const dx = s.x - p.x;
+        const dz = s.z - p.z;
+        const d = Math.hypot(dx, dz);
+        const solo = this.teams[p.team].length === 1;
+        const l = Math.hypot(mx, mz);
+        // em time, só se a bola veio para perto e a criança não está saindo dela
+        if (solo ? d < 5 : d < 2 && (l < 0.15 || (dx * mx + dz * mz) / ((d || 1) * l) > -0.3)) {
+          const k = Math.min(1, d / 0.35);
+          return [(dx / (d || 1)) * k, (dz / (d || 1)) * k];
+        }
+      }
+    }
     if (a.magnet > 0 && this.canTouch(p)) {
       const i = p.arm === 'set' || (this.touches > 0 && this.iSet >= 0 && this.lastTeam === p.team) ? this.iSet : this.iBump;
       if (i >= 0 && this.eta(i) > 0) {
@@ -800,12 +823,12 @@ export class Match {
     if (d > R || h > hi + 0.3 || h < 0.06) return false;
     if (!(h <= hi || away)) return false;
     // sem apertar (fácil): só na última hora
-    if (!armed && h > 0.55) return false;
+    if (!armed && (h > 0.55 || (a.auto < 0.4 && d > R * 0.72))) return false;
     const kind: TouchKind = h > 1.25 ? 'set' : 'bump';
     let q: number;
     if (human) {
       const pos = clamp(1.2 - d / (1.1 * R), 0.25, 1);
-      const tq = armed ? (p.armT < 0.32 ? 1 : lerp(1, 0.5, (p.armT - 0.32) / Math.max(0.1, a.win - 0.32))) : 0.45;
+      const tq = armed ? (p.armT < 0.32 ? 1 : lerp(1, 0.5, (p.armT - 0.32) / Math.max(0.1, a.win - 0.32))) : a.auto;
       q = pos * tq * (fast ? 0.88 : 1);
     } else q = lerp(0.42, 0.96, p.def.lvl) - this.rnd() * 0.3 - (fast ? lerp(0.3, 0.14, p.def.lvl) * this.rnd() * 1.6 : 0);
     this.touch(p, kind, clamp(q, 0.05, 1));
@@ -878,7 +901,7 @@ export class Match {
         const [wx, wz] = this.over(p, clamp(tx + ex, -5.8, 5.8), clamp(td + ez * 1.3, 1.6, 11));
         const bo = p.def.bonus?.power ?? 0;
         pow = clamp(0.35 + p.charge * 0.5 + (q - 0.5) * 0.3 + bo * 0.12, 0.2, 1);
-        const sp = lerp(11.5, 21, pow) * (human ? 1 : lerp(0.7, 1, p.def.lvl));
+        const sp = lerp(11.5, 21, pow) * (human ? 1 : lerp(0.7, 1, p.def.lvl) * (this.kids[1 - p.team] ? this.diff.assist.soft : 1));
         // giro para a frente: a bola "mergulha"
         const dx = wx - b.x;
         const dz = wz - b.z;

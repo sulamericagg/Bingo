@@ -235,7 +235,7 @@ export const DIVS: DivDef[] = [
 export const divName = (i: number): string =>
   [t('volei.div.0', 'Várzea'), t('volei.div.1', 'Bairro'), t('volei.div.2', 'Cidade'), t('volei.div.3', 'Estado'), t('volei.div.4', 'País'), t('volei.div.5', 'Mundo')][Math.max(0, Math.min(5, i))];
 /** dificuldade escolhida pela criança mexe no nível dos robôs do outro lado */
-export const oppLevel = (base: number, diff: 0 | 1 | 2): number => Math.max(0, base * [0.55, 0.72, 1][diff] + [0, 0.02, 0.12][diff]);
+export const oppLevel = (base: number, diff: 0 | 1 | 2): number => Math.max(0, base * [0.6, 0.6, 1][diff] + [0, 0, 0.1][diff]);
 
 /** Ajudantes: visual fixo (paleta própria) */
 export const HELPERS: PaperSpec[] = [npcSpec('#7ad0ff', '#ffffff'), npcSpec('#ffd34a', '#ffffff'), npcSpec('#a8e07a', '#ffffff'), npcSpec('#ffa8d8', '#ffffff'), npcSpec('#ffb07a', '#ffffff')];
