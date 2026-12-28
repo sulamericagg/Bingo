@@ -32,7 +32,9 @@ export interface LodModel {
   c: THREE.Vector3;
   r: number;
   slot?: ImpostorSlot | null;
-  /** nível usado na sombra (padrão: o último) */
+  /** some abaixo disto na tela (px); padrão do campo */
+  minPx?: number;
+  /** nível usado na sombra (padrão: o último; −1 = não projeta) */
   shadow?: number;
 }
 export interface LodFieldO {
@@ -48,6 +50,8 @@ export interface LodFieldO {
   shadowDist?: number;
   receiveShadow?: boolean;
   atlas?: ImpostorAtlas | null;
+  /** teto de triângulos do campo por quadro: passou, os níveis descem um pouco (e voltam sozinhos) */
+  maxTris?: number;
 }
 
 class Batch {
@@ -180,6 +184,13 @@ export class LodField {
   far: number;
   /** multiplica o tamanho na tela na hora de escolher (governador de qualidade: <1 = mais econômico) */
   bias = 1;
+  /** teto de triângulos (0 = sem teto) */
+  maxTris: number;
+  private gov = 1;
+  private clock = 0;
+  private main: THREE.Camera | null = null;
+  private mainT = 0;
+  private hook: { sc: THREE.Scene; old: THREE.Scene['onBeforeRender'] } | null = null;
   /** oclusão (opcional): devolve true só se a caixa está TODA tapada */
   hide: ((b: THREE.Box3) => boolean) | null = null;
   readonly stats = { full: 0, near: 0, imp: 0, tris: 0, calls: 0, ms: 0, blocks: 0 };
@@ -191,11 +202,20 @@ export class LodField {
     this.bs = o.block ?? 32;
     this.fadeT = o.fade ?? 0.35;
     this.far = o.far ?? 1e9;
+    this.maxTris = o.maxTris ?? 0;
     this.group.name = 'lodfield';
     this.group.matrixAutoUpdate = false;
     parent.add(this.group);
     if (o.atlas) this.imp = new ImpostorMesh(o.atlas, this.group);
     if (this.imp) this.imp.mesh.receiveShadow = false;
+  }
+
+  /** modelos cadastrados (para mudar os limites de px ao trocar a qualidade) */
+  model(i: number): LodModel {
+    return this.models[i].m;
+  }
+  modelOf(id: number): number {
+    return this.kind[id];
   }
 
   addModel(m: LodModel): number {
@@ -334,7 +354,7 @@ export class LodField {
     const cy = w[13];
     const cz = w[14];
     const ortho = (cam as THREE.OrthographicCamera).isOrthographicCamera;
-    const f = p[5] * bufferH * this.bias;
+    const f = p[5] * bufferH * this.bias * this.gov;
     const minPx = this.o.minPx ?? 1.5;
     const sd = this.o.shadowDist ?? 0;
     const step = this.fadeT > 0 ? dt / this.fadeT : 1;
@@ -369,7 +389,10 @@ export class LodField {
         if (inSh && M.sh && d < sd) M.sh.push(this.mat, o, this.col, id * 3, 0);
         if (!vis || d > this.far) continue;
         const px = (m.r * s * f) / (ortho ? 1 : d);
-        if (px < minPx) continue;
+        if (px < (m.minPx ?? minPx)) {
+          this.cur[id] = NONE;
+          continue;
+        }
         // escolha com folga de 14%: só volta para o mais simples quando encolheu de verdade
         const cur = this.cur[id];
         const nl = m.levels.length;
@@ -425,7 +448,45 @@ export class LodField {
         st.tris += this.imp.n * 2;
       }
     }
+    // governador: folga larga entre descer e subir, passo pequeno (não fica piscando)
+    if (this.maxTris > 0) {
+      if (st.tris > this.maxTris && this.gov > 0.3) {
+        this.gov = Math.max(0.3, this.gov * Math.max(0.8, Math.sqrt(this.maxTris / st.tris)));
+        this.dirty = true;
+      } else if (st.tris < this.maxTris * 0.6 && this.gov < 1 && !this.fading) {
+        this.gov = Math.min(1, this.gov * 1.02);
+        this.dirty = true;
+      }
+    }
     st.ms = performance.now() - t0;
+  }
+
+  /**
+   * Liga o campo à cena: escolhe os níveis sozinho antes de cada desenho (o jogo não precisa passar câmera).
+   * Só a câmera principal conta; espelho d'água, miniatura e sombra usam a mesma escolha. `before` roda antes (fotos).
+   */
+  attach(sc: THREE.Scene, before?: (r: THREE.WebGLRenderer) => void): void {
+    this.detach();
+    const old = sc.onBeforeRender;
+    const size = new THREE.Vector2();
+    this.hook = { sc, old };
+    sc.onBeforeRender = (r, scene, cam, ...rest) => {
+      (old as (...a: unknown[]) => void).call(sc, r, scene, cam, ...rest);
+      const c = cam as THREE.PerspectiveCamera;
+      if (!c.isPerspectiveCamera) return;
+      const now = performance.now();
+      if (c !== this.main && now - this.mainT < 1000) return;
+      this.main = c;
+      const dt = Math.min(0.1, (now - this.clock) / 1000);
+      this.mainT = this.clock = now;
+      before?.(r);
+      const rt = r.getRenderTarget();
+      this.update(c, rt ? rt.height : r.getDrawingBufferSize(size).y, dt);
+    };
+  }
+  detach(): void {
+    if (this.hook) this.hook.sc.onBeforeRender = this.hook.old;
+    this.hook = null;
   }
 
   private put(M: { b: Batch[] }, m: LodModel, id: number, l: number, fade: number): void {
@@ -442,6 +503,7 @@ export class LodField {
   }
 
   dispose(): void {
+    this.detach();
     for (const m of this.models) {
       m.b.forEach((b) => b.dispose());
       m.sh?.dispose();

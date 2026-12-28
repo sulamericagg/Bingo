@@ -21,7 +21,7 @@ import { BuildView } from './build/view'; // BUILD
 // PAPER: Bloops 2D de papel (src/3d/paper) — opção "Personagem 2D" + chave PAPER_GAMES.noites
 import { PaperChar, mySpec, npcSpec, paperOn, specOf, type PaperTool } from '../../3d/paper';
 import { squad } from '../../party/squad';
-import { BlobShadows, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, leafCardMat, natureAnisotropy, natureLeafCards, natureMat, natureQ, type GrassSource } from '../../3d/nature';
+import { BlobShadows, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, natureQ, type GrassSource } from '../../3d/nature';
 import {
   G,
   PB,
@@ -40,9 +40,9 @@ import {
   stumpGeo,
   structModel,
   toolMesh,
-  treeGeo,
+  treeSpec,
   vcMat,
-  wallTreeGeo,
+  WALL_TREE,
   type BloopRig,
 } from './models';
 
@@ -207,12 +207,10 @@ export class View {
   private moon: THREE.Mesh;
   private sunDisc: THREE.Mesh;
   private ground: THREE.Mesh;
-  private trees: THREE.InstancedMesh[] = [];
-  private treeIdx: number[][] = [];
-  private farTrees: THREE.InstancedMesh[] = [];
-  private cards: THREE.InstancedMesh[] = [];
+  /** todas as árvores do mapa (níveis de detalhe, cartaz, sombra) e o número de cada uma */
+  private wood: Forest;
+  private treeId: number[] = [];
   private leafFx: LeafBurst;
-  private cardMat = leafCardMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 });
   private stumps: THREE.InstancedMesh;
   private nodes: THREE.InstancedMesh[] = [];
   private chests: THREE.InstancedMesh[] = [];
@@ -275,7 +273,6 @@ export class View {
   /** grama de lâminas (canteiros em volta da câmera) */
   private grass: GrassField;
   private blobs: BlobShadows;
-  private treeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 });
   /** nós de recurso: os que são planta trazem folha recortada; os demais caem no branco do atlas */
   private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3 });
 
@@ -349,40 +346,19 @@ export class View {
     this.ground = this.buildGround();
     sc.add(this.ground);
     // muralha de árvores escuras
-    const wall = new THREE.InstancedMesh(wallTreeGeo(), this.treeMat, 220);
+    // (as árvores todas moram na mesma mata: completa perto, simples no meio, cartaz de longe)
+    this.wood = new Forest(sc, r, tier, { models: 12, far: 135, wind: { amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 } }).auto(sc);
+    const wsp = this.wood.species(WALL_TREE, 1);
     for (let i = 0; i < 220; i++) {
       const a = (i / 220) * TAU + Math.sin(i * 7.1) * 0.01;
       const d = WORLD_R + 3 + (i % 3) * 3.5;
-      const s = 1 + ((i * 37) % 10) / 12;
-      wall.setMatrixAt(i, _m.compose(_v.set(Math.cos(a) * d, 0, Math.sin(a) * d), _q.identity(), _s.set(s, s * 1.3, s)));
+      this.wood.plant(wsp, Math.cos(a) * d, 0, Math.sin(a) * d, { s: 1.15 + ((i * 37) % 10) / 10 });
     }
-    sc.add(wall);
 
     // árvores e nós (instâncias)
     const W = sim.w;
-    for (let k = 0; k < 4; k++) {
-      const n = W.trees.filter((t) => t.k === k).length;
-      const im = new THREE.InstancedMesh(treeGeo(k as TK, tier === 0 ? 1 : 0), this.treeMat, Math.max(1, n));
-      im.count = 0;
-      im.frustumCulled = false;
-      sc.add(im);
-      this.trees.push(im);
-      this.treeIdx.push([]);
-      // cartões de folhas na borda das copas (Médio/Alto)
-      const cg = tier >= 2 ? natureLeafCards(im.geometry, 5, k + 3) : null;
-      const cm = new THREE.InstancedMesh(cg ?? new THREE.BufferGeometry(), this.cardMat, Math.max(1, n));
-      cm.count = 0;
-      cm.frustumCulled = false;
-      cm.visible = !!cg;
-      sc.add(cm);
-      this.cards.push(cm);
-      // longe: modelo leve (~70 tri)
-      const fm = new THREE.InstancedMesh(treeGeo(k as TK, 1), this.treeMat, Math.max(1, n));
-      fm.count = 0;
-      fm.frustumCulled = false;
-      sc.add(fm);
-      this.farTrees.push(fm);
-    }
+    const tsp = [0, 1, 2, 3].map((k) => this.wood.species(treeSpec(k as TK), tier >= 2 ? 2 : 1));
+    this.treeId = W.trees.map((t) => this.wood.plant(tsp[t.k], t.x, W.height(t.x, t.z) - 0.15, t.z, { s: t.s, rot: t.rot, lean: 0 }));
     this.stumps = new THREE.InstancedMesh(stumpGeo(), vcMat(), W.trees.length);
     this.stumps.count = 0;
     this.stumps.frustumCulled = false;
@@ -590,40 +566,18 @@ export class View {
     const W = s.w;
     const D = this.q.draw;
     const D2 = D * D;
-    const cnt = [0, 0, 0, 0];
-    const fcnt = [0, 0, 0, 0];
-    const near2 = (this.tierNow >= 3 ? 40 : this.tierNow === 2 ? 30 : 22) ** 2;
-    this.treeIdx.forEach((a) => (a.length = 0));
     let st = 0;
     this.blobs.begin();
     W.trees.forEach((t, i) => {
+      this.wood.setVisible(this.treeId[i], !s.treeT[i]);
       const dx = t.x - cx;
       const dz = t.z - cz;
       if (dx * dx + dz * dz > D2) return;
       const ty = W.height(t.x, t.z) - 0.15;
       if (!s.treeT[i] && dx * dx + dz * dz < 45 * 45) this.blobs.push(t.x, ty + 0.15, t.z, t.s * (t.k === TK.Pine ? 1.25 : 1.55));
-      _m.compose(_v.set(t.x, ty, t.z), _q.setFromAxisAngle(UP, t.rot), _s.set(t.s, t.s, t.s));
       if (s.treeT[i]) {
         this.stumps.setMatrixAt(st++, _m.compose(_v.set(t.x, ty, t.z), _q.setFromAxisAngle(UP, t.rot), _s.set(t.s * 0.9, (CUT_Y * t.s + 0.15) / 0.46, t.s * 0.9)));
-        return;
       }
-      if (dx * dx + dz * dz > near2) {
-        this.farTrees[t.k].setMatrixAt(fcnt[t.k]++, _m);
-        return;
-      }
-      this.trees[t.k].setMatrixAt(cnt[t.k], _m);
-      this.cards[t.k].setMatrixAt(cnt[t.k], _m);
-      this.treeIdx[t.k][cnt[t.k]++] = i;
-    });
-    this.trees.forEach((m, k) => {
-      m.count = cnt[k];
-      m.instanceMatrix.needsUpdate = true;
-      this.cards[k].count = cnt[k];
-      this.cards[k].instanceMatrix.needsUpdate = true;
-    });
-    this.farTrees.forEach((m, k) => {
-      m.count = fcnt[k];
-      m.instanceMatrix.needsUpdate = true;
     });
     this.stumps.count = st;
     this.stumps.instanceMatrix.needsUpdate = true;
@@ -1061,16 +1015,9 @@ export class View {
     // árvores tremendo
     for (const [i, t] of this.shake) {
       const tr = s.w.trees[i];
-      const k = tr.k;
-      const ii = this.treeIdx[k].indexOf(i);
       const nt = t - dt;
-      if (ii >= 0) {
-        const a = nt > 0 ? Math.sin(nt * 60) * 0.05 * nt * 3 : 0;
-        this.trees[k].setMatrixAt(ii, _m.compose(_v.set(tr.x, s.w.height(tr.x, tr.z) - 0.15, tr.z), _q.setFromAxisAngle(UP, tr.rot).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), a)), _s.setScalar(tr.s)));
-        this.trees[k].instanceMatrix.needsUpdate = true;
-        this.cards[k].setMatrixAt(ii, _m);
-        this.cards[k].instanceMatrix.needsUpdate = true;
-      }
+      const a = nt > 0 ? Math.sin(nt * 60) * 0.05 * nt * 3 : 0;
+      this.wood.field.setMatrix(this.treeId[i], _m.compose(_v.set(tr.x, s.w.height(tr.x, tr.z) - 0.15, tr.z), _q.setFromAxisAngle(UP, tr.rot).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), a)), _s.setScalar(tr.s)));
       if (nt <= 0) this.shake.delete(i);
       else this.shake.set(i, nt);
     }
@@ -1313,8 +1260,7 @@ export class View {
       let f = this.falls.get(fe.id);
       const t = s.w.trees[fe.i];
       if (!f) {
-        const m = new THREE.Mesh(this.trees[t.k].geometry, this.trees[t.k].material as THREE.Material);
-        if (this.cards[t.k].visible) m.add(new THREE.Mesh(this.cards[t.k].geometry, this.cardMat));
+        const m = new THREE.Mesh(this.wood.geometryOf(this.treeId[fe.i]), this.wood.mat);
         // gira no entalhe (o toco fica embaixo); o tronco começa no corte
         m.position.set(t.x, s.w.height(t.x, t.z) - 0.15 + CUT_Y * t.s, t.z);
         m.scale.setScalar(t.s);
@@ -1361,7 +1307,7 @@ export class View {
   /** raio real do tronco na altura do corte (medido na malha de cada tipo) */
   private trunkR(k: number): number {
     if (this.trunkRs[k]) return this.trunkRs[k];
-    const pa = this.trees[k].geometry.getAttribute('position');
+    const pa = this.wood.geometryOf(this.treeId[this.sim.w.trees.findIndex((t) => t.k === k)]).getAttribute('position');
     let sum = 0;
     let n = 0;
     for (let i = 0; i < pa.count; i++) {
@@ -1646,6 +1592,7 @@ export class View {
     this.rescueV.dispose();
     this.grass.dispose();
     this.blobs.dispose();
+    this.wood.dispose();
     this.leafFx.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
