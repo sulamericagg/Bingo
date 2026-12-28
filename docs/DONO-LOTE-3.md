@@ -103,6 +103,11 @@ Tela dele: volante transparente à esquerda, pedais à direita, câmbio, painel 
 - [ ] Proteção contra trapaça (dinheiro mexido, app modificado): o servidor confere o que vale para ranking, mercado e presentes.
 - [ ] **Mundo está atrás do Garimpo e da Jangada em textura, nuvem e água: "é módulos, usou num, reutiliza em todos".**
 
+### Pedido de ~21h20 (28/12)
+- [ ] Texturas e modelos no máximo DESDE o começo: "tu gasta meus créditos fazendo caminhão low poly e depois refaz". Menos peças, cada uma já no padrão final; o nível de qualidade baixa em aparelho fraco.
+- [ ] Personalização completa do caminhão: costura e cor do banco, volante, espelhos, cor dos números do painel, pneu, roda, motor, potência, ar-condicionado (tempo para desembaçar), acessórios. Estética à venda; mecânica só com dinheiro do jogo.
+- [ ] Loja e **passe dos caminhões**.
+
 ## 10. Estúdio de criação
 Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, veículo, água, bola). "A ideia do jogo é que ele não morra, não dependa só de mim."
 
@@ -122,3 +127,24 @@ Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, ve�
    - derrubar, rachar, amassar, furar: frente desastres (`src/3d/break`)
    - Android, área segura, menus, capas, legendas, áudio, hub: principal
 7. Nada de marca, personagem ou jogo alheio copiado; referência é só de função e nível.
+
+## 12. Publicar no Estúdio (pedido de ~21h45): prioridade alta, "liberdade total para criar"
+**Capa da criação**
+- [ ] Modo foto dentro do mapa: câmera voando livre, tempo parado, pontos de luz que o criador coloca e move, lente (zoom, foco), esconder a tela de botões.
+- [ ] Editor de foto básico nosso: cortar, girar, brilho, contraste, cor, vinheta, texto e adesivos.
+- [ ] Ou enviar do aparelho. Tamanho fora do padrão: a pessoa escolhe **cortar** (move e aproxima) ou **esticar**.
+- [ ] Padrão decidido: capa **16:9** (1920×1080, obrigatória) e ícone **1:1** (512×512, sai do corte da capa e pode ser trocado). Mesmos formatos das capas do lobby.
+
+**Aprovação (dono e ADM)**
+- [ ] Toda criação e toda atualização tem código e entra na fila de aprovação; a versão aprovada anterior continua no ar enquanto isso.
+- [ ] O ADM abre qualquer código e JOGA, mesmo privado, pendente ou reprovado. Para os outros jogadores, código sem permissão responde "Não encontrado ou expirado", sem revelar que existe.
+- [ ] Versões V1, V2, V3...: o ADM joga cada uma, compara, aprova uma delas ou volta para uma anterior ("a V1 segue, a V2 não").
+- [ ] Reprovar com motivo escrito + foto e vídeo anexados; print direto de dentro do teste, com risco e seta por cima.
+- [ ] O criador recebe no próprio app (sino + aviso), abre, vê motivo, foto e vídeo, toca OK, corrige e envia outra versão. Sem e-mail.
+- [ ] Conteúdo proibido (+18, violência real, ofensa, dado pessoal): imagem e texto passam por filtro antes da fila; nada aparece em público sem aprovação.
+- [ ] Regras checadas no SERVIDOR (papel de ADM, dono da criação, versão), nunca só na tela.
+
+## 11. Lobby, deitado e Tubo (pedido de ~21h20)
+- [ ] **Lobby no lugar do menu atual** ("uma reconstrução"): deitado, o Bloop em cena no centro, abas em cima (Jogar, Passe, Loja, Garagem, Amigos), jogo escolhido + JOGAR no canto, e descendo aparecem os jogos em fileiras de capas. Organização como nos lobbies modernos; desenho, nomes e cores nossos.
+- [ ] **Os jogos são deitados.** Em pé só o do dedo (Orbit). O app abre deitado; em pé continua funcionando, sem ser o foco.
+- [ ] **Tubo**: pouco fluido, rachaduras à vista na roda que gira, difícil de entender. Refazer: malha sem fresta, giro com inércia, regra que se entende em 5 segundos, bem modelado.

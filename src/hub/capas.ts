@@ -6,6 +6,8 @@ export type Showcase = (x: CanvasRenderingContext2D, w: number, h: number, t: nu
 /** jogos com foto em public/capas */
 export const CAPAS: ReadonlySet<string> = new Set<string>([]);
 
+export const capaUrl = (id: string): string => `capas/${id}.webp`;
+
 export function fotoShowcase(url: string, fallback?: Showcase): Showcase {
   let img: HTMLImageElement | null = null;
   let ok = false;

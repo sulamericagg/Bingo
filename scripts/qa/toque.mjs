@@ -75,7 +75,10 @@ function probe(ins) {
       total.push({ id, where, view: v.n, ...r });
     }
   };
-  if (!only) await look('hub', 'menu');
+  if (!only || only.includes('hub')) {
+    await page.waitForSelector('.pa-later', { timeout: 9000 }).then(() => page.evaluate(() => document.querySelector('.pa-later').click())).catch(() => {});
+    await look('hub', 'menu');
+  }
   for (const id of ids) {
     try {
       await page.setViewportSize({ width: 412, height: 915 });
