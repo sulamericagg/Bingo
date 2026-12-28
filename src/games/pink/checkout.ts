@@ -67,6 +67,14 @@ export class CheckoutUI {
     this.render();
     if (job.auto) this.autoScan();
   }
+  /** itens que já passaram no leitor (a esteira 3D acompanha) */
+  get done(): number {
+    return this.scanned;
+  }
+  /** gaveta aberta: está no troco */
+  get drawerOpen(): boolean {
+    return this.stage === 'pay' && this.pay === 'cash';
+  }
   private get paidSum(): number {
     return this.paid.reduce((a, b) => a + b, 0);
   }

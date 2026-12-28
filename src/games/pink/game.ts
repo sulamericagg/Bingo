@@ -30,6 +30,8 @@ import { enterGame } from '../../audio';
 import { BRAND_NAME, drawBrandLogo, setBrandMode } from './brand';
 import { money, useCatalog } from './catalog';
 import { ic } from './icons';
+import { drawShowcase, MARKET_THEME } from './register';
+import { drawFactory, drawMarket } from './vitrines';
 import { dropSlot, getFactory, getShop, newFactory, newGrocery, newShop, putFactory, putShop, selSlot, setSel, slots, type FactorySave, type Mode, type ShopSave } from './save';
 import { injectCss } from './style';
 import './audio';
@@ -61,8 +63,12 @@ function introAllowed(): boolean {
 }
 
 let mode: Mode = 'shop';
+/** último modo escolhido na carta do Bloop Pink (a carta do Mercadinho não mexe nele) */
+let pinkMode: Mode = 'shop';
 
-export async function launch(root: HTMLElement, exit: () => void): Promise<MiniGameHandle> {
+/** `only`: carta própria do hub (Mercadinho) — abre direto no modo, sem o seletor */
+export async function launch(root: HTMLElement, exit: () => void, only?: Mode): Promise<MiniGameHandle> {
+  mode = only ?? pinkMode;
   injectCss();
   enterGame('pink');
   const el = document.createElement('div');
@@ -150,18 +156,28 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     menuEl?.remove();
     audio.applySettings();
     enterGame('pink');
+    // cada modo tem a cara dele: palco, cores e título
+    const go = (m: Mode) => () => {
+      if (mode === m) return;
+      mode = pinkMode = m;
+      menu();
+    };
     const sm = openStartMenu(el, {
       game: 'pink',
       onBack: quit,
+      title: only === 'grocery' ? t('pink.mode.grocery', 'Mercadinho') : undefined,
+      theme: mode === 'grocery' ? MARKET_THEME : mode === 'factory' ? { bg: ['#d9ccff', '#6a4ab8'], accent: '#8a5cff', accent2: '#ffd34a', title: ['#fffaff', '#e3d6ff'] } : undefined,
+      stage: mode === 'grocery' ? drawMarket : mode === 'factory' ? drawFactory : drawShowcase,
       build: (p: SmPage) => {
-        p.cards(
-          [
-            { id: 'shop', icon: ic('store', 56), label: t('pink.mode.shop', 'Minha Loja'), color: '#ffd3e6', sel: mode === 'shop', onTap: () => ((mode = 'shop'), sm.refresh()) },
-            { id: 'factory', icon: ic('factory', 56), label: t('pink.mode.factory', 'Fábrica'), color: '#e3d6ff', sel: mode === 'factory', onTap: () => ((mode = 'factory'), sm.refresh()) },
-            { id: 'grocery', icon: ic('grocery', 56), label: t('pink.mode.grocery', 'Mercadinho'), color: '#d9f5c8', sel: mode === 'grocery', onTap: () => ((mode = 'grocery'), sm.refresh()) },
-          ],
-          { size: 'small' },
-        );
+        if (!only)
+          p.cards(
+            [
+              { id: 'shop', icon: ic('store', 56), label: t('pink.mode.shop', 'Minha Loja'), color: '#ffd3e6', sel: mode === 'shop', onTap: go('shop') },
+              { id: 'grocery', icon: ic('grocery', 56), label: t('pink.mode.grocery', 'Mercadinho'), color: '#d9f5c8', sel: mode === 'grocery', onTap: go('grocery') },
+              { id: 'factory', icon: ic('factory', 56), label: t('pink.mode.factory', 'Fábrica'), color: '#e3d6ff', sel: mode === 'factory', onTap: go('factory') },
+            ],
+            { size: 'small' },
+          );
         const list = slots(mode);
         const cur = selSlot(mode);
         slot = cur;
@@ -201,7 +217,8 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
         const d = list[cur]?.data as (ShopSave & FactorySave) | null;
         if (has && d) p.play({ label: t('pink.cont', 'Continuar'), sub: `${t('pink.dayShort', 'Dia {n}', { n: d.day })} · ★${d.lvl}`, tone: 'green', onTap: () => void start(cur, false) });
         else p.play({ say: newLbl(mode), onTap: () => void start(cur, true) });
-        // com amigos: a Minha Loja recebe até 4 Bloops (a Fábrica ainda é solo)
+        // com amigos: a Minha Loja recebe até 4 Bloops (Mercadinho e Fábrica ainda são solo)
+        if (mode !== 'shop') return;
         p.friends({
           game: 'pink',
           say: t('pink.net.friendsSay', 'Abrir a loja com amigos'),
@@ -310,13 +327,20 @@ export async function launch(root: HTMLElement, exit: () => void): Promise<MiniG
     if (net) mode = 'shop';
     slot = i;
     if (!guestSave) setSel(mode, i);
-    if (fresh && introAllowed() && !net && mode === 'shop') {
+    if (fresh && introAllowed() && !net) {
       menuEl?.remove();
       menuEl = null;
       setBack(null);
       try {
-        const m = await import('./intro/cinematic');
-        await m.playIntro(el);
+        // cada modo tem a sua abertura (a do mercado e a da fábrica usam o catálogo do modo)
+        const gro = mode === 'grocery';
+        useCatalog(gro ? 'grocery' : 'beauty');
+        setBrandMode(gro ? 'grocery' : 'beauty');
+        if (mode === 'shop') await (await import('./intro/cinematic')).playIntro(el);
+        else {
+          const m = await import('./intro/aberturas');
+          await (gro ? m.playMarketIntro(el) : m.playFactoryIntro(el));
+        }
       } catch (e) {
         console.warn('[pink] intro', e);
       }

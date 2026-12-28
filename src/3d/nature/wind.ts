@@ -1,13 +1,29 @@
 /* ============================================================
  *  NATUREZA — vento no vertex shader (nada na CPU por quadro além
- *  de um uniform de tempo compartilhado) e tingimento seletivo
- *  da cor da instância.
+ *  de um uniform de tempo compartilhado), luz de folha (sol atravessando,
+ *  brilho leve), recorte que não some ao longe e tingimento seletivo.
+ *
+ *  O vento é UM campo no mundo: a rajada caminha pelo terreno e empurra
+ *  tronco → galho → folha → capim no mesmo sentido, cada um no seu tempo.
+ *  Pesos por vértice em aWind (Uint8): x folha treme, y fase do galho,
+ *  z galho balança, w = 1 NÃO é folha (ausente = 0,0,0,1 = parado e sem luz atravessando).
  * ============================================================ */
 import * as THREE from 'three';
 import { natureHit } from './fx';
+import { natureAtlas } from './atlas';
+import { natureTier } from './tier';
 
 /** tempo do vento (s) — um só objeto para todos os materiais; o jogo escreve .value por quadro */
 export const windTime = { value: 0 };
+/** direção do vento no chão (x, z; norma 1) e força geral (z: 1 = brisa) */
+export const windDir = { value: new THREE.Vector3(0.86, 0.51, 1) };
+
+/** quem passa e amassa o mato: até 4 (x, z, raio, altura do pé). raio 0 = livre */
+export const naturePush = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) };
+/** marca o corpo i (jogador, bicho, veículo) — capim, samambaia e moita abrem em volta dele */
+export function setNaturePush(i: number, x: number, y: number, z: number, r: number): void {
+  naturePush.value[i & 3].set(x, z, r, y);
+}
 
 export interface WindOpts {
   /** balanço do topo: deslocamento = amp · max(0, y - y0)² */
@@ -22,13 +38,29 @@ export interface WindOpts {
   wrap?: number;
   /** dois lados sem inverter a normal no verso (cartões de folhas) */
   noFlip?: boolean;
+  /** abre caminho para quem passa (ligado sozinho nas plantas baixas tingidas) */
+  push?: boolean;
+  /** false = não pendura o atlas da natureza no material */
+  atlas?: boolean;
   /** vento forte do jogo (opcional): x,z = inclinação na direção do vento (m por m² de altura), y = ganho do balanço */
   gust?: { value: THREE.Vector3 };
 }
 
+/** vento em GLSL (compartilhado com o capim): deslocamento horizontal do mundo para um ponto */
+export const WIND_GLSL = `
+uniform float uWindT;
+uniform vec3 uWindD;
+/** rajada: frente larga que caminha + turbulência; ~0..1.4 */
+float windGust(vec2 p) {
+  float a = dot(p, uWindD.xy);
+  float b = dot(p, vec2(-uWindD.y, uWindD.x));
+  float f = 0.5 + 0.5 * sin(uWindT * 0.9 - a * 0.075 + sin(b * 0.05 + uWindT * 0.21) * 1.4);
+  return (0.35 + 0.75 * f * f + 0.2 * sin(uWindT * 2.3 - a * 0.31 + b * 0.17)) * uWindD.z;
+}`;
+
 /**
- * Aplica vento (e opcionalmente o tingimento seletivo) num material Lambert/Standard/Phong.
- * A fase vem da posição da instância (cada planta balança no seu ritmo).
+ * Aplica vento, luz de folha e (opcionalmente) o tingimento seletivo num material Lambert/Standard/Phong.
+ * Sem mapa próprio, o material recebe o atlas da natureza: geometria sem uv cai no branco e fica como era.
  */
 export function natureWind(mat: THREE.Material, o: WindOpts = {}): THREE.Material {
   const amp = o.amp ?? 0.0022;
@@ -36,26 +68,67 @@ export function natureWind(mat: THREE.Material, o: WindOpts = {}): THREE.Materia
   const rus = o.rustle ?? 0.03;
   const tint = !!o.tintGray;
   const wrap = o.wrap ?? 0;
-  const noFlip = !!o.noFlip;
   const gust = o.gust;
+  const mm = mat as THREE.MeshLambertMaterial;
+  const atl = !mm.map && o.atlas !== false;
+  if (atl) {
+    const A = natureAtlas();
+    mm.map = A.map;
+    mm.alphaTest = 0.5;
+    mm.side = THREE.DoubleSide;
+    mm.shadowSide = THREE.DoubleSide;
+    if (natureTier() >= 2 && A.normal) {
+      mm.normalMap = A.normal;
+      mm.normalScale.set(1, 1);
+    }
+  }
+  const noFlip = !!o.noFlip || atl;
+  const gloss = natureTier() >= 2;
   mat.onBeforeCompile = (sh) => {
-    if (wrap > 0)
-      sh.fragmentShader = sh.fragmentShader.replace(
-        '#include <lights_lambert_pars_fragment>',
-        THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
-          'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
-          `float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + ${wrap.toFixed(3)} ) / ${(1 + wrap).toFixed(3)} );`,
-        ),
-      );
-    if (noFlip) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
     sh.uniforms.uWindT = windTime;
+    sh.uniforms.uWindD = windDir;
     sh.uniforms.uHit = natureHit;
+    sh.uniforms.uPush = naturePush;
     if (gust) sh.uniforms.uGust = gust;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWindT;\nuniform vec4 uHit;' + (gust ? '\nuniform vec3 uGust;' : ''));
-    if (tint)
-      sh.vertexShader = sh.vertexShader.replace(
-        '#include <color_vertex>',
-        `#if defined( USE_COLOR )
+    let fs = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeafK;');
+    fs = fs.replace(
+      '#include <lights_lambert_pars_fragment>',
+      THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+        'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+        `float nl = dot( geometryNormal, directLight.direction );
+	float dotNL = saturate( ( nl + ${wrap.toFixed(3)} ) / ${(1 + wrap).toFixed(3)} );
+	if ( vLeafK > 0.5 ) {
+		// sol atravessando a folha: mais forte olhando contra a luz, puxando para o amarelo-verde
+		float vb = saturate( dot( geometryViewDir, - directLight.direction ) );
+		float tr = 0.22 * saturate( 0.35 - nl ) + 0.85 * vb * vb * vb;
+		reflectedLight.directDiffuse += directLight.color * tr * BRDF_Lambert( material.diffuseColor * vec3( 1.25, 1.2, 0.5 ) + material.diffuseColor.g * vec3( 0.16, 0.2, 0.0 ) );
+		${gloss ? 'float hs = saturate( dot( geometryNormal, normalize( directLight.direction + geometryViewDir ) ) );\n		reflectedLight.directDiffuse += directLight.color * ( pow( hs, 20.0 ) * ( 0.012 + 0.12 * material.diffuseColor ) );' : ''}
+	}`,
+      ),
+    );
+    if (atl)
+      fs = fs.replace(
+        '#include <map_fragment>',
+        `vec4 atl = texture2D( map, vMapUv );
+{ // recorte com cobertura constante: a folhagem não "emagrece" nos mipmaps
+  vec2 ts = vMapUv * vec2( textureSize( map, 0 ) );
+  vec2 tdx = dFdx( ts ); vec2 tdy = dFdy( ts );
+  float lv = 0.25 * log2( max( dot( tdx, tdx ) * dot( tdy, tdy ), 1e-6 ) );
+  atl.a *= 1.0 + clamp( lv, 0.0, 2.5 ) * 0.25;
+  if ( vLeafK > 0.5 ) { // cartão visto de quina some (senão vira um risco)
+    vec3 fN = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+    atl.a *= smoothstep( 0.08, 0.42, abs( dot( fN, normalize( vViewPosition ) ) ) );
+  }
+}
+diffuseColor *= atl;`,
+      );
+    if (noFlip) fs = fs.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', '').replace('tbn[0] *= faceDirection;', '').replace('tbn[1] *= faceDirection;', ''));
+    sh.fragmentShader = fs;
+    let vs = sh.vertexShader.replace('#include <common>', '#include <common>\n' + WIND_GLSL + '\nuniform vec4 uHit;\nuniform vec4 uPush[4];\nattribute vec4 aWind;\nvarying float vLeafK;' + (gust ? '\nuniform vec3 uGust;' : ''));
+    vs = vs.replace(
+      '#include <color_vertex>',
+      tint
+        ? `#if defined( USE_COLOR )
   vColor = vec3( 1.0 );
   vColor *= color;
   #ifdef USE_INSTANCING_COLOR
@@ -66,40 +139,70 @@ export function natureWind(mat: THREE.Material, o: WindOpts = {}): THREE.Materia
   #endif
 #else
   #include <color_vertex>
+#endif`
+        : `#if defined( USE_COLOR ) && defined( USE_INSTANCING_COLOR ) && !defined( USE_COLOR_ALPHA )
+  // a cor da instância pinta a folha; a casca só clareia/escurece junto
+  vColor = color * mix( vec3( dot( instanceColor.rgb, vec3( 0.333 ) ) ), instanceColor.rgb, 1.0 - aWind.w );
+#else
+  #include <color_vertex>
 #endif`,
-      );
-    sh.vertexShader = sh.vertexShader.replace(
+    );
+    sh.vertexShader = vs.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
+vLeafK = 1.0 - aWind.w;
 {
 #ifdef USE_INSTANCING
-  vec3 ip = instanceMatrix[3].xyz;
+  mat4 wM = modelMatrix * instanceMatrix;
 #else
-  vec3 ip = modelMatrix[3].xyz;
+  mat4 wM = modelMatrix;
 #endif
+  vec3 ip = wM[3].xyz;
   float ph = ip.x * 0.37 + ip.z * 0.29;
+  float gu = windGust(ip.xz);
   float h = max(0.0, transformed.y - ${y0.toFixed(3)});
   float w = h * h * ${amp.toFixed(5)};
-  float g = sin(uWindT * 1.7 + ph) + 0.35 * sin(uWindT * 4.3 + ph * 2.1);
-  ${gust ? 'w *= 1.0 + uGust.y; transformed.xz += uGust.xz * h * h * (0.85 + 0.15 * sin(uWindT * 3.1 + ph));' : ''}
-  transformed.x += g * w;
-  transformed.z += cos(uWindT * 1.3 + ph) * w * 0.6;
+  float side = sin(uWindT * 1.7 + ph) + 0.35 * sin(uWindT * 4.3 + ph * 2.1);
+  // tronco: cede para o lado do vento e volta; galho: atrasa e balança; folha: treme
+  vec2 wd = uWindD.xy * (gu * 1.6 + side * 0.45) * w + vec2(-uWindD.y, uWindD.x) * side * w * 0.35;
+  ${gust ? 'wd *= 1.0 + uGust.y; wd += uGust.xz * h * h * (0.85 + 0.15 * sin(uWindT * 3.1 + ph));' : ''}
+  float bp = aWind.y * 6.2831853 + ph;
+  float bs = aWind.z * (0.35 + gu);
+  wd += uWindD.xy * bs * (0.05 + 0.055 * sin(uWindT * 2.1 + bp)) ;
   // golpe de machado: a copa da árvore atingida chacoalha
   float hk = uHit.z * (1.0 - smoothstep(0.4, 1.2, length(ip.xz - uHit.xy)));
-  transformed.x += sin(uWindT * 47.0) * hk * h * 0.045;
-  transformed.z += cos(uWindT * 39.0) * hk * h * 0.035;
-  float r = ${rus.toFixed(4)} * smoothstep(${(y0 + 1).toFixed(2)}, ${(y0 + 3).toFixed(2)}, transformed.y);
-  transformed += r * vec3(sin(uWindT * 5.3 + dot(position, vec3(3.1, 1.7, 2.3)) + ph),
-                          0.5 * sin(uWindT * 4.1 + dot(position, vec3(1.3, 2.9, 1.1))),
-                          cos(uWindT * 4.7 + dot(position, vec3(2.3, 1.1, 3.7)) + ph));
+  wd += vec2(sin(uWindT * 47.0), cos(uWindT * 39.0)) * hk * h * 0.045;
+  float r = ${rus.toFixed(4)} * aWind.x * (0.4 + gu);
+  vec3 dw = vec3(wd.x, bs * 0.045 * sin(uWindT * 2.6 + bp * 1.7) - dot(wd, wd) * 0.12 / max(h, 0.5), wd.y);
+  dw += r * vec3(sin(uWindT * 6.3 + dot(position, vec3(3.1, 1.7, 2.3)) + bp),
+                 0.7 * sin(uWindT * 5.1 + dot(position, vec3(1.3, 2.9, 1.1)) + bp),
+                 cos(uWindT * 5.7 + dot(position, vec3(2.3, 1.1, 3.7)) + bp));
+  ${
+    tint || o.push
+      ? `for (int i = 0; i < 4; i++) {
+    vec4 P = uPush[i];
+    if (P.z > 0.0) {
+      vec3 wp = (wM * vec4(transformed, 1.0)).xyz;
+      vec2 d = wp.xz - P.xy;
+      float l = length(d) + 1e-4;
+      float k = (1.0 - smoothstep(P.z * 0.35, P.z, l)) * smoothstep(3.0, 1.2, abs(wp.y - P.w)) * min(transformed.y * 1.4, 0.8);
+      k = max(k, 0.0);
+      dw += vec3(d.x / l * k, -0.45 * k, d.y / l * k);
+    }
+  }`
+      : ''
+  }
+  // do mundo para o espaço da instância (o vento é o mesmo em árvores giradas)
+  mat3 m3 = mat3(wM);
+  transformed += transpose(m3) * dw / max(dot(m3[0], m3[0]), 1e-6);
 }`,
     );
   };
-  mat.customProgramCacheKey = () => `nwindH${amp}_${y0}_${rus}_${tint ? 1 : 0}_${wrap}_${noFlip ? 1 : 0}_${gust ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `nwind4_${amp}_${y0}_${rus}_${tint ? 1 : 0}_${wrap}_${noFlip ? 1 : 0}_${gust ? 1 : 0}_${atl ? 1 : 0}_${gloss ? 1 : 0}_${o.push ? 1 : 0}`;
   return mat;
 }
 
-/** material padrão da vegetação: Lambert com cor por vértice + vento */
+/** material padrão da vegetação: Lambert com cor por vértice + atlas + vento */
 export function natureMat(o: WindOpts = {}): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   natureWind(m, o);

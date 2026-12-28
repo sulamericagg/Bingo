@@ -884,7 +884,7 @@ export class ProcSystem {
     }
     // botões
     const btns: string[] = [];
-    const b = (k: string, ic: PicKey, hot = false, n: number | null = null) => btns.push(`<button class="gbp-b ${hot ? 'hot' : ''}" data-p="${k}">${PIC[ic]}${n !== null ? `<small>${n}</small>` : ''}</button>`);
+    const b = (k: string, ic: PicKey, hot = false, n: number | null = null) => btns.push(`<button class="gbp-b ${hot ? 'hot' : ''}" data-p="${k}">${PIC[ic]}${n !== null ? `<em>${n}</em>` : ''}</button>`);
     if (foot) {
       if (this.canPan) b('pan', 'pan', true);
       if (this.inv > 0 && this.sl.length < SLUICE_MAX) b('place', 'sluice', false, this.inv);
@@ -905,28 +905,28 @@ export class ProcSystem {
       if (this.panelKey !== pk) {
         ui.panel.className = 'gbp-panel';
         ui.panel.innerHTML = `<span class="gbp-gw"></span><button class="gbp-b" data-p="dn">${PIC.slopeDn}</button><div class="gbp-rpct"><b></b></div><button class="gbp-b" data-p="up">${PIC.slopeUp}</button>
-          <div class="gbp-meter" data-m="w">${PIC.barrel}<i><u></u></i></div><span></span><div class="gbp-meter" data-m="m">${PIC.clean}<i><u></u></i></div>`;
+          <div class="h3-m" data-m="w">${PIC.barrel}</div><span></span><div class="h3-m" data-m="m">${PIC.clean}</div>`;
         ui.panel.querySelector('.gbp-gw')!.appendChild(ui.gauge);
       }
       this.drawGauge(sl.speed, sl.rec);
-      const us = ui.panel.querySelectorAll<HTMLElement>('.gbp-meter u');
+      const us = ui.panel.querySelectorAll<HTMLElement>('.h3-m');
       const wl = sl.flow > 0.25 && sl.water <= 0 ? Math.min(1, sl.flow) : Math.max(sl.water, Math.min(1, sl.flow));
-      us[0].style.width = Math.round(wl * 100) + '%';
-      us[0].style.background = wl < 0.15 ? '#ff6a3a' : '#5ab8ff';
+      us[0].style.setProperty('--v', wl.toFixed(2));
+      us[0].style.setProperty('--c', wl < 0.15 ? '#ff6a3a' : '#5ab8ff');
+      us[0].classList.toggle('low', wl < 0.15);
       const mk = sl.mat / SL_MAT;
-      us[1].style.width = Math.round(Math.min(1, mk) * 100) + '%';
-      us[1].style.background = mk > 1 ? '#ff3a2a' : mk > 0.8 ? '#ffb31a' : '#5fd36a';
+      us[1].style.setProperty('--v', Math.min(1, mk).toFixed(2));
+      us[1].style.setProperty('--c', mk > 1 ? '#ff3a2a' : mk > 0.8 ? '#ffb31a' : '#5fd36a');
+      us[1].classList.toggle('low', mk > 0.8);
       ui.panel.querySelector('.gbp-rpct b')!.textContent = Math.round(sl.rec * 100) + '%';
     } else if (this.nearPlant && hudOn) {
       pk = 'p' + (this.manual ? 1 : 0) + this.upg.join('');
       if (this.panelKey !== pk) {
-        const icons = UPG.map((u, i) => `<i class="${this.upg[i] ? 'on' : ''}" style="display:flex;opacity:${this.upg[i] ? 1 : 0.3}">${PIC[u.icon]}</i>`).join('');
         ui.panel.className = 'gbp-panel plant';
-        ui.panel.innerHTML = `<div class="gbp-rpct">${PIC.vial}<b></b></div><span class="gbp-ups">${icons}</span><div class="gbp-meter" data-m="b">${PIC.goldroom}<i><u></u></i></div><button class="gbp-b ${this.manual ? 'on' : ''}" data-p="mode">${this.manual ? PIC.hand : PIC.auto}</button>`;
+        ui.panel.innerHTML = `<div class="gbp-rpct">${PIC.vial}<b></b></div><div class="h3-m" data-m="b">${PIC.goldroom}</div><button class="gbp-b ${this.manual ? 'on' : ''}" data-p="mode">${this.manual ? PIC.hand : PIC.auto}</button>`;
       }
       ui.panel.querySelector('.gbp-rpct b')!.textContent = Math.round(this.totalRec() * 100) + '%';
-      const u = ui.panel.querySelector<HTMLElement>('.gbp-meter u');
-      if (u) u.style.width = Math.round(Math.min(1, this.bin / 30) * 100) + '%';
+      ui.panel.querySelector<HTMLElement>('.h3-m')?.style.setProperty('--v', Math.min(1, this.bin / 30).toFixed(2));
     }
     if (pk !== this.panelKey) this.panelKey = pk;
     ui.panel.hidden = !pk;

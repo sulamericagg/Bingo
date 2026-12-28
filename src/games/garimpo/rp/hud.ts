@@ -11,6 +11,7 @@ import { sfx } from '../../../3d/common/sfx';
 import { bindButton, type BoundButton } from '../../../ui/touch';
 import { speak } from '../../voo/voice';
 import { weather, type SkyKind } from '../weather';
+import { btn } from '../../../ui/hud3d';
 import { RI, type RIcon } from './icons';
 import { label, LOC_ICON, LOC_NAME, outText, render, scaleMoney, SKY_ICON, SKY_NAME, type Choice, type Concrete, type Fx } from './events';
 import { ITEMS, type ItemId } from './state';
@@ -36,7 +37,6 @@ export interface Meters {
   water: number | null;
   energy: number | null;
   stam: number | null;
-  fuel: number | null;
   /** peso: kg/cap (null = esconde) */
   kg: [number, number] | null;
 }
@@ -64,15 +64,21 @@ export class RpHud {
   ) {
     const el = document.createElement('div');
     el.className = 'rp-hud';
-    el.innerHTML = `<div class="rp-clock" data-touch-ignore></div>
-      <div class="rp-meters" data-touch-ignore><button class="rp-bag" data-touch-ignore>${RI.bag}</button>
-        ${(['food', 'water', 'energy', 'stam', 'fuel', 'kg'] as const).map((k) => `<div class="rp-m" data-m="${k}" hidden>${RI[k === 'kg' ? 'weight' : k === 'stam' ? 'stamina' : k]}<b></b></div>`).join('')}</div>
+    el.innerHTML = `<div class="rp-clock h3-tag" hidden></div>
+      <div class="rp-meters">
+        ${(['food', 'water', 'energy', 'stam', 'kg'] as const).map((k) => `<div class="rp-m h3-m" data-m="${k}" hidden>${RI[k === 'kg' ? 'weight' : k === 'stam' ? 'stamina' : k]}<b></b></div>`).join('')}</div>
       <div class="rp-acts" data-touch-ignore></div>`;
     root.appendChild(el);
     this.el = el;
     this.clockEl = el.querySelector('.rp-clock')!;
     this.actEl = el.querySelector('.rp-acts')!;
-    this.bag = el.querySelector('.rp-bag')!;
+    // a mochila mora na bandeja de cima, ao lado da loja
+    const box = document.createElement('div');
+    box.innerHTML = btn('sm rp-bag', 'bag', t('gb.rp.bag', 'Mochila'));
+    this.bag = box.firstElementChild as HTMLButtonElement;
+    const shop = root.querySelector('.gb-tr .gb-shop');
+    if (shop) shop.after(this.bag);
+    else el.appendChild(this.bag);
     this.btns.push(bindButton(this.bag, { onPress: onBag }));
     el.querySelectorAll<HTMLDivElement>('[data-m]').forEach((d) => (this.m[d.dataset.m!] = d));
     this.vig = document.createElement('div');
@@ -88,30 +94,36 @@ export class RpHud {
     this.el.hidden = !on;
   }
 
-  /** relógio e previsão (agora → depois) */
-  clock(): void {
+  /** relógio e previsão: aparece 6 s quando a hora vira ou o tempo muda, e na pausa */
+  clock(always = false): void {
     const w = weather;
     const night = w.isNight;
-    // a largura entra na chave: girar/redimensionar reposiciona (antes ficava em cima da carga "0.0 g")
-    const k = `${hhmm(w.hour)}|${w.sky}|${w.next}|${night}|${innerWidth}x${innerHeight}`;
-    if (k === this.lastClock) return;
-    this.lastClock = k;
-    // fica logo à direita dos chips do topo (dinheiro/estoque/carga)
-    const top = this.root.querySelector('.gb-top') as HTMLElement | null;
-    const r = top && !top.closest('[hidden]') ? top.getBoundingClientRect() : null;
-    const rr = this.root.getBoundingClientRect();
-    if (r && r.width) {
-      this.clockEl.style.left = Math.round(r.right - rr.left + 8) + 'px';
-      this.clockEl.style.transform = 'none';
-    } else {
-      this.clockEl.style.left = '';
-      this.clockEl.style.transform = '';
+    const k = `${Math.floor(w.hour)}|${w.sky}|${w.next}|${night}`;
+    const now = performance.now();
+    if (k !== this.lastClock) {
+      this.lastClock = k;
+      this.clockT = now + 6000;
     }
-    const now: SkyKind = w.sky;
-    const ic = night && (now === 'clear' || now === 'cloudy') ? RI.moon : RI[SKY_ICON[now]];
-    const nx = w.next;
-    this.clockEl.innerHTML = `${ic}<span>${hhmm(w.hour)}</span><span class="rp-fc" title="${esc(SKY_NAME[now]())}"><i>›</i>${RI[SKY_ICON[nx]]}</span>`;
+    const on = always || now < this.clockT;
+    if (this.clockEl.hidden === on) {
+      this.clockEl.hidden = !on;
+      this.root.classList.toggle('rp-clk', on);
+    }
+    if (!on) return;
+    const h = this.clockHtml();
+    if (h === this.lastHtml) return;
+    this.lastHtml = h;
+    this.clockEl.innerHTML = h;
     this.clockEl.classList.toggle('night', night);
+  }
+  private clockT = 0;
+  private lastHtml = '';
+  /** desenho do tempo agora, hora e o que vem depois */
+  clockHtml(): string {
+    const w = weather;
+    const now: SkyKind = w.sky;
+    const ic = w.isNight && (now === 'clear' || now === 'cloudy') ? RI.moon : RI[SKY_ICON[now]];
+    return `${ic}<span>${hhmm(w.hour)}</span><span class="rp-fc" title="${esc(SKY_NAME[now]())}"><i>›</i>${RI[SKY_ICON[w.next]]}</span>`;
   }
 
   meters(v: Meters, bagOver: boolean): void {
@@ -131,7 +143,6 @@ export class RpHud {
     set('water', v.water, '#2f9be8');
     set('energy', v.energy, '#9a8cff');
     set('stam', v.stam, '#7ee05a');
-    set('fuel', v.fuel, '#ffcf2e', v.fuel === null ? '' : Math.round(v.fuel * 100) + '%');
     set('kg', v.kg ? Math.min(1, v.kg[0] / v.kg[1]) : null, v.kg && v.kg[0] > v.kg[1] ? '#e8442e' : '#c8a070', v.kg ? `${Math.round(v.kg[0])}/${v.kg[1]}` : '');
     this.bag.classList.toggle('over', bagOver);
   }
@@ -144,7 +155,7 @@ export class RpHud {
     for (const b of this.actBtns) b.destroy();
     this.actBtns = [];
     this.actEl.innerHTML = list
-      .map((a, i) => `<button class="rp-act ${a.cls ?? ''}" data-a="${i}" data-touch-ignore>${RI[a.icon]}<span>${esc(a.label)}${a.sub ? `<small>${RI[a.sub[0]]}${esc(a.sub[1])}</small>` : ''}</span></button>`)
+      .map((a, i) => `<button class="rp-act ${a.cls ?? ''}" data-a="${i}" data-touch-ignore><i>${RI[a.icon]}</i><span>${esc(a.label)}${a.sub ? `<small>${RI[a.sub[0]]}${esc(a.sub[1])}</small>` : ''}</span></button>`)
       .join('');
     this.actEl.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => {
       this.actBtns.push(

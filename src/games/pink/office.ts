@@ -38,7 +38,7 @@ export class Office {
     if (till > 600) out.push({ icon: 'bank', txt: t('pink.of.till', 'Muito dinheiro no caixa ({v})! Leve ao banco.', { v: money(till) }) });
     const low: string[] = [];
     for (const f of sh.furn)
-      for (const v of f.sv.s) if (v && PROD[v[0]] && v[1] <= Math.max(1, capOf(PROD[v[0]].shape) * 0.2) && !low.includes(v[0])) low.push(v[0]);
+      for (const v of f.sv.s) if (v && PROD[v[0]] && v[1] <= Math.max(1, capOf(PROD[v[0]].shape, f.sv.k) * 0.2) && !low.includes(v[0])) low.push(v[0]);
     for (const id of low.slice(0, 2)) if (sh.stockOf(id) <= 3) out.push({ icon: 'cart', txt: t('pink.of.buy', 'Compre {p}! Está acabando.', { p: PROD[id].name }) });
     const last = s.hist.slice(-3);
     if (last.length >= 2 && last.every((d) => d.prof < 0)) out.push({ icon: 'sad', txt: t('pink.of.loss', 'Prejuízo nos últimos dias: venda mais ou corte gastos.') });

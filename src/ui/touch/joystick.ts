@@ -37,6 +37,8 @@ export interface JoystickOptions {
   /** limite (px a partir da borda do lado do joystick) para a borda de dentro do anel em descanso —
    *  ex.: não encostar na barra de itens centralizada. Padrão: sem limite */
   homeMax?: () => number;
+  /** centro do anel em descanso escolhido pelo jogo (relativo à superfície); null = posição dos Ajustes */
+  homeAt?: (rect: DOMRect, radius: number) => { x: number; y: number } | null;
 }
 
 export interface JoyState {
@@ -64,7 +66,7 @@ export class Joystick implements TouchClaimer {
   readonly el: HTMLDivElement;
   private ring: HTMLDivElement;
   private knob: HTMLDivElement;
-  private o: Required<Omit<JoystickOptions, 'zone'>> & { zone?: JoystickOptions['zone'] };
+  private o: Required<Omit<JoystickOptions, 'zone' | 'homeAt'>> & Pick<JoystickOptions, 'zone' | 'homeAt'>;
   private pid = -1;
   private ox = 0;
   private oy = 0;
@@ -120,6 +122,12 @@ export class Joystick implements TouchClaimer {
     const r = this.surface.getBoundingClientRect();
     const R = this.R,
       p = controls.joyPos;
+    const h = this.o.homeAt?.(r, R);
+    if (h) {
+      this.homeX = h.x;
+      this.homeY = h.y;
+      return;
+    }
     const E = edges();
     const ed = this.side === 'left' ? E.l : E.r;
     const fx = Math.max(R + ed + 8, Math.min(r.width / 2 - R * 0.5, p.x * r.width, this.o.homeMax() - R - 6));
