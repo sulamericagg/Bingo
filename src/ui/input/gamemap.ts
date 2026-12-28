@@ -161,6 +161,9 @@ export function gameMap(id: string): GameMap {
   return m;
 }
 
+/** Mapa cru registrado de um jogo (para trocar por um tempo e devolver depois). */
+export const rawGameMap = (id: string): GameMap => MAPS[id] ?? {};
+
 /** Registra/ajusta o mapa de um jogo em tempo de execução (jogos criados no Studio, testes). */
 export function setGameMap(id: string, map: GameMap): void {
   MAPS[id] = map;

@@ -23,6 +23,7 @@ import { THEMES } from '../../audio/music/themes';
 import type { StingId, Theme } from '../../audio/music/player';
 import { hush, speak } from '../../games/voo/voice';
 import { markIntroSeen } from './gate';
+import { bindIntroEnd, filmStart, introParty, partyTime, skipVote } from './together';
 
 export interface CineSub {
   /** instante (s) em que a legenda entra (fica até a próxima ou até `end`) */
@@ -130,6 +131,9 @@ export class Cine {
   private fadeEl: HTMLElement;
   private titleEl: HTMLElement | null = null;
   private ro: ResizeObserver | null = null;
+  /** abertura em grupo: instante do relógio comum em que este filme começou */
+  private t0 = 0;
+  private unbind: () => void = () => {};
 
   constructor(o: CineOpts) {
     this.o = o;
@@ -164,7 +168,7 @@ export class Cine {
     }
     el.querySelector('.cine-skip')!.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.skip();
+      this.ask();
     });
     // nada passa para o jogo por baixo
     for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
@@ -256,10 +260,14 @@ export class Cine {
     current = this;
     this.prevTheme = music.theme;
     if (this.o.music) music.play(this.o.music, 1.2);
-    this.popBack = pushBack(() => {
+    this.t0 = filmStart();
+    this.unbind = bindIntroEnd(() => this.finish());
+    const onBack = (): void => {
       this.popBack = null;
-      this.skip();
-    });
+      this.ask();
+      if (!this.ended) this.popBack = pushBack(onBack);
+    };
+    this.popBack = pushBack(onBack);
     if (location.search.includes('debug'))
       (window as unknown as { __cine: unknown }).__cine = {
         id: this.o.id,
@@ -267,6 +275,14 @@ export class Cine {
         skip: () => this.skip(),
         get time() {
           return current?.time ?? -1;
+        },
+        /** abertura em grupo: [começo no relógio comum, segundos desde o "já"] */
+        get party() {
+          return [current?.t0 ?? -1, introParty()?.elapsed() ?? -1, current?.last ?? -1];
+        },
+        /** [tempo do filme, hora do aparelho em que ele foi calculado] */
+        get mark() {
+          return [current?.time ?? -1, performance.timeOrigin + (current?.markAt ?? 0)];
         },
         get playing() {
           return !!current;
@@ -289,12 +305,15 @@ export class Cine {
     });
   }
 
+  /** quando `time` foi calculado (o `now` do quadro pode ser bem antes, se algo travou no mesmo quadro) */
+  private markAt = 0;
   private loop = (now: number): void => {
     if (this.ended) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    this.time += dt;
+    this.time = partyTime(this.time + dt, this.t0);
+    this.markAt = performance.now();
     this.resize();
     try {
       this.onFrame(this.time, dt);
@@ -350,12 +369,17 @@ export class Cine {
   skip(): void {
     this.finish();
   }
+  /** a pessoa pediu para pular: sozinha, pula; em grupo, vira voto */
+  private ask(): void {
+    if (!skipVote()) this.finish();
+  }
 
   private finish(): void {
     if (this.ended) return;
     this.ended = true;
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
+    this.unbind();
     this.popBack?.();
     this.popBack = null;
     hush();

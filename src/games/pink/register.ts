@@ -12,7 +12,7 @@ export const MARKET_THEME = { bg: ['#a6e88a', '#1f7a44'] as [string, string], ac
 
 export function registerPink(): void {
   // GRUPO: o líder escolhe a loja (save dele) e todos entram nela (game.ts → partySeat, coop.ts)
-  registerPartyGame('pink', { mode: 'room' });
+  registerPartyGame('pink', { mode: 'room', start: 'self' });
   registerGame({
     id: 'pink',
     get name() {

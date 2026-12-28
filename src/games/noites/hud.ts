@@ -91,7 +91,7 @@ export class Hud {
           <div class="nc-status">
             <div class="nc-phase"><span data-v="pIcon"></span><span data-v="pNum">1</span><div class="pbar"><i data-v="pBar"></i></div><span data-v="pSpecial"></span></div>
             <div class="nc-fire">${ic('fire', 18)}<b data-v="fireT">0:00</b><div class="nc-fbar"><i data-v="fire"></i></div><span class="lv" data-v="fireLv">1</span><div class="nc-fbar xp" hidden><i data-v="fireXp"></i></div></div>
-            <div class="nc-drive" data-v="drive" hidden><span data-v="dIcon">${ic('gas', 18)}</span><div class="nc-fbar"><i data-v="fuel"></i></div>${ic('wood', 18)}<span data-v="load">0</span></div>
+            <div class="nc-drive" data-v="drive" hidden><span class="g" data-v="dIcon">${ic('gas', 18)}</span><div class="nc-fbar g"><i data-v="fuel"></i></div><span class="c">${ic('wood', 18)}</span><span class="c" data-v="load">0</span></div>
             <button class="nc-objchip" data-v="obj" hidden><i class="arr" data-v="arr">${ic('arrow', 16)}</i><i data-v="objI"></i></button>
           </div>
           <div class="nc-objtext" data-v="objBox"><i data-v="objI2"></i><span data-v="objT"></span></div>
@@ -324,8 +324,11 @@ export class Hud {
   /** modo dirigindo: combustível e carga (null = a pé) */
   setDrive(o: { fuel: number; inf: boolean; load: number; cap: number } | null): void {
     const el = this.q('[data-v="drive"]');
-    el.hidden = !o;
-    this.q('.nc-hotwrap').style.visibility = o || this.q('.nc-place').classList.contains('on') ? 'hidden' : '';
+    // de pedal e sem caçamba não há o que mostrar
+    el.hidden = !o || (o.inf && !o.cap);
+    this.el.classList.toggle('driving', !!o);
+    el.classList.toggle('nogas', !!o?.inf);
+    el.classList.toggle('nocap', !o?.cap);
     if (!o) return;
     this.set('fuel', String(Math.round(o.fuel * 30)) + o.inf, () => {
       (this.q('[data-v="fuel"]') as HTMLElement).style.width = (o.inf ? 100 : Math.round(o.fuel * 100)) + '%';

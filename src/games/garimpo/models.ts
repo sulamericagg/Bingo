@@ -3,8 +3,10 @@
  *  Peças arredondadas com normais suaves, vidro e cromados brilhantes, faróis acesos,
  *  adesivos (logo, zebrado, placa), sujeira de terra nas partes baixas e LOD (kit.setLod).
  * ============================================================ */
+export { buildHouse, buildStall } from './models/camp';
 import * as THREE from 'three';
 import { Kit, lod, stretch } from './kit';
+import { buildShovel } from './models/shovel';
 import { buildBarrow, BW, poseBarrowHeap } from './models/barrow';
 import { C, Ram, wheelMesh } from '../../3d/model/parts';
 import { natureTexture, type TerrainLayer } from '../../3d/nature';
@@ -46,6 +48,8 @@ export function texSlab(w: number, h: number, d: number, layer: TerrainLayer, ti
 }
 
 export { stretch, C, Ram, wheelMesh, buildBarrow, BW, poseBarrowHeap };
+export { buildShovel } from './models/shovel';
+export { buildDozer } from './models/dozer';
 export { buildPickup, PICK, posePickupHeap } from './models/pickup';
 export { buildTruck, poseTruckHeap, TRUCK, type TeleRam } from './models/truck';
 export { buildExcavator, EXC, linkBucket, type ExcavatorParts } from './models/excavator';
@@ -78,104 +82,6 @@ function lamp(k: Kit, x: number, y: number, z: number, w: number, h: number, col
 }
 
 /* --------------------------- pickup 4x4 --------------------------- */
-
-/* --------------------------- esteira --------------------------- */
-function trackPair(k: Kit, gauge: number, len: number, y: number, h = 0.75, w = 0.6): void {
-  for (const s of [1, -1]) {
-    const x = s * gauge;
-    // quadro da esteira
-    k.rbox(w * 0.7, h * 0.5, len - h * 0.4, 0.06, C.dark, x, y, 0);
-    k.cylX(h / 2, w, C.black, x, y, len / 2, 16);
-    k.cylX(h / 2, w, C.black, x, y, -len / 2, 16);
-    k.box(w, 0.08, len, C.black, x, y + h / 2 - 0.04, 0);
-    k.box(w, 0.08, len, C.black, x, y - h / 2 + 0.04, 0);
-    // sapatas com garra
-    k.fine((kk) => {
-      const n = Math.round(len / 0.24);
-      for (let i = 0; i <= n; i++) {
-        const z = -len / 2 + (i * len) / n;
-        kk.box(w * 1.04, 0.06, 0.09, 0x2c2c30, x, y + h / 2 + 0.01, z);
-        kk.box(w * 1.04, 0.06, 0.09, 0x2c2c30, x, y - h / 2 - 0.01, z);
-      }
-      // garras nas pontas arredondadas
-      for (const zc of [len / 2, -len / 2])
-        for (let i = 1; i < 6; i++) {
-          const a = (i / 6) * Math.PI;
-          const sgn = zc > 0 ? 1 : -1;
-          kk.box(w * 1.04, 0.09, 0.06, 0x2c2c30, x, y + Math.cos(a) * (h / 2 + 0.01), zc + sgn * Math.sin(a) * (h / 2 + 0.01), sgn * a);
-        }
-    });
-    // roda-guia, roda motriz com dentes, roletes
-    k.cylX(h * 0.38, w * 1.08, C.yellowD, x, y, len / 2, 14);
-    k.cylX(h * 0.4, w * 1.08, C.steelD, x, y, -len / 2, 14);
-    k.fine((kk) => {
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        kk.box(w * 1.1, 0.07, 0.1, C.steelD, x, y + Math.cos(a) * h * 0.42, -len / 2 + Math.sin(a) * h * 0.42, a);
-      }
-      for (let i = 1; i < 5; i++) kk.cylX(h * 0.17, w * 1.06, C.steel, x, y - h * 0.18, -len / 2 + (i * len) / 5, 8);
-      for (let i = 1; i < 3; i++) kk.cylX(h * 0.1, w * 0.5, C.steel, x, y + h * 0.3, -len / 2 + (i * len) / 3, 8);
-    });
-  }
-}
-
-/* --------------------------- trator de esteira --------------------------- */
-export function buildDozer(): { body: THREE.Group; blade: THREE.Group; rams: Ram[] } {
-  const k = new Kit({ y: -0.3, k: 0.6 });
-  trackPair(k, 1.08, 3.3, -0.62, 0.78, 0.62);
-  k.rbox(1.6, 0.5, 3.4, 0.08, C.yellowD, 0, -0.35, 0);
-  // capô do motor (inclinado) e grade
-  k.rbox(1.5, 0.9, 2.1, 0.16, C.yellow, 0, 0.32, 0.72);
-  k.rbox(1.42, 0.12, 1.9, 0.08, C.yellow, 0, 0.78, 0.7, -0.04);
-  k.decal('grille', 1.2, 0.7, 0, 0.32, 1.78);
-  k.decal('logo', 1.4, 0.7, 0.755, 0.35, 0.7, Math.PI / 2);
-  k.decal('logo', 1.4, 0.7, -0.755, 0.35, 0.7, -Math.PI / 2);
-  // escapamento com chapéu e pré-filtro
-  k.use('shiny').cyl(0.08, 0.08, 0.9, C.chrome, 0.42, 1.2, 1.2).use('paint');
-  k.cyl(0.11, 0.11, 0.08, C.dark, 0.42, 1.66, 1.2);
-  k.fine((kk) => kk.cyl(0.12, 0.12, 0.3, C.dark, -0.4, 0.98, 1.3, 10));
-  // deck e para-lamas
-  k.rbox(2.25, 0.2, 1.7, 0.06, C.yellow, 0, 0.0, -0.85);
-  k.decal('hazardV', 0.12, 0.6, 1.13, 0.0, -0.3, Math.PI / 2, -Math.PI / 2);
-  // cabine ROPS
-  k.rbox(1.45, 0.5, 1.35, 0.1, C.yellow, 0, 0.35, -0.95);
-  cab(k, 1.42, 0.95, 1.3, 0, 1.08, -0.95, C.yellow, 0.05);
-  k.rbox(1.62, 0.1, 1.5, 0.05, C.yellowD, 0, 1.62, -0.95);
-  lamp(k, 0.55, 1.55, -0.18, 0.14, 0.12);
-  lamp(k, -0.55, 1.55, -0.18, 0.14, 0.12);
-  k.fine((kk) => {
-    kk.use('glow').cyl(0.08, 0.08, 0.12, C.amber, 0, 1.73, -0.95, 8).use('paint');
-    for (const s of [1, -1]) kk.cyl(0.025, 0.025, 1.0, C.black, s * 0.78, 0.55, -0.3, 6);
-  });
-  // escarificador traseiro
-  k.rbox(1.6, 0.25, 0.25, 0.05, C.yellowD, 0, -0.2, -2.1);
-  k.rbox(0.16, 0.95, 0.2, 0.04, C.steelD, 0, -0.55, -2.35, 0.3);
-  k.box(0.14, 0.12, 0.18, C.steel, 0, -1.0, -2.5, 0.3);
-  const body = k.build();
-  // lâmina curva (perfil extrudado) + braços
-  const bk = new Kit({ y: -0.4, k: 0.7 });
-  // aiveca côncava para a frente: pé e topo avançados, meio recuado
-  const prof: [number, number][] = [];
-  const zc = (t: number) => 0.2 * (2 * t - 1) * (2 * t - 1) + (t > 0.85 ? (t - 0.85) * 0.9 : 0) - 0.05;
-  for (let i = 0; i <= 10; i++) prof.push([zc(i / 10), -0.62 + (i / 10) * 1.22]);
-  for (let i = 10; i >= 0; i--) prof.push([zc(i / 10) - 0.12, -0.62 + (i / 10) * 1.22]);
-  bk.profile(prof, 3.5, C.yellow, 0, 0, 0.12, 0.02);
-  bk.use('shiny').box(3.52, 0.07, 0.24, C.steel, 0, -0.62, 0.08).use('paint');
-  bk.rbox(0.14, 1.25, 0.5, 0.04, C.yellowD, 1.74, -0.05, -0.05);
-  bk.rbox(0.14, 1.25, 0.5, 0.04, C.yellowD, -1.74, -0.05, -0.05);
-  bk.decal('hazard', 3.2, 0.18, 0, 0.5, -0.13, Math.PI);
-  for (const s of [1, -1]) {
-    bk.rbox(0.2, 0.24, 2.0, 0.06, C.yellowD, s * 1.25, -0.38, -1.1);
-    bk.fine((kk) => kk.box(0.3, 0.3, 0.3, C.steelD, s * 0.5, 0.25, -0.18));
-  }
-  const blade = new THREE.Group();
-  blade.add(bk.build());
-  blade.position.set(0, 0, 2.55);
-  body.add(blade);
-  const rams = [new Ram(0.09, 0.9), new Ram(0.09, 0.9)];
-  for (const r of rams) body.add(r);
-  return { body, blade, rams };
-}
 
 /* --------------------------- helicóptero --------------------------- */
 export function buildHeli(): { body: THREE.Group; rotor: THREE.Object3D; tail: THREE.Object3D; bucket: THREE.Object3D; water: THREE.Mesh } {
@@ -325,17 +231,6 @@ export function buildWorker(shirt = C.shirt): WorkerParts {
   return { root, legL, legR, armL, armR, barrow, heap, shovel, bucket };
 }
 
-/** pá (cabo ao longo de +Z, lâmina na ponta +Z; empunhadura em z ≈ −0.2) */
-export function buildShovel(grip = true): THREE.Group {
-  const shovel = new THREE.Group();
-  const sk = new Kit();
-  sk.cyl(0.025, 0.025, 1.2, C.woodL, 0, 0, 0.4, 6, Math.PI / 2);
-  sk.use('shiny').rbox(0.26, 0.03, 0.32, 0.01, C.steel, 0, -0.02, 1.08, 0.2).use('paint');
-  if (grip) sk.box(0.16, 0.04, 0.04, C.dark, 0, 0, -0.2);
-  shovel.add(sk.build());
-  return shovel;
-}
-
 /* --------------------------- prédios --------------------------- */
 /** lavadora: pátio de concreto com batente, moega com grelha, estrutura de aço com passarela
  *  e escada, trommel, calha com água correndo, caixa d'água e esteira de rejeito */
@@ -451,36 +346,6 @@ export function waterTexture(): THREE.Texture {
   waterT.wrapS = waterT.wrapT = THREE.RepeatWrapping;
   waterT.repeat.set(1, 2);
   return waterT;
-}
-
-export function buildHouse(color: number): THREE.Group {
-  const k = new Kit();
-  const cols = [0xe9c46a, 0x90be6d, 0xf4a261, 0x8ecae6];
-  const wall = cols[color % cols.length];
-  k.rbox(5, 0.35, 4.4, 0.04, C.woodL, 0, 0.2, 0);
-  for (const [x, z] of [
-    [2.3, 2],
-    [-2.3, 2],
-    [2.3, -2],
-    [-2.3, -2],
-  ])
-    k.box(0.25, 0.8, 0.25, C.wood, x, -0.1, z);
-  k.rbox(4.6, 2.4, 4.0, 0.05, wall, 0, 1.6, 0);
-  k.fine((kk) => {
-    for (let i = 0; i < 10; i++) kk.box(4.62, 0.03, 4.02, 0xffffff, 0, 0.6 + i * 0.24, 0);
-  });
-  k.add(new THREE.CylinderGeometry(0.01, 3.9, 1.7, 4), C.roof, 0, 3.65, 0, 0, Math.PI / 4, 0, 1.0, 1, 0.85);
-  k.rbox(1.0, 1.8, 0.08, 0.02, C.wood, 0.8, 1.3, 2.02);
-  k.rbox(1.0, 0.8, 0.08, 0.02, C.white, -1.2, 1.9, 2.02);
-  k.use('shiny').box(0.85, 0.65, 0.04, C.glass, -1.2, 1.9, 2.06).use('paint');
-  k.rbox(5, 0.1, 1.4, 0.02, C.woodL, 0, 0.42, 2.7);
-  k.box(0.12, 1.2, 0.12, C.wood, 2.4, 1.0, 3.3);
-  k.box(0.12, 1.2, 0.12, C.wood, -2.4, 1.0, 3.3);
-  k.fine((kk) => {
-    for (let i = 0; i < 9; i++) kk.box(0.05, 0.6, 0.05, C.wood, -2.3 + i * 0.57, 0.75, 3.35);
-    kk.box(4.8, 0.05, 0.05, C.wood, 0, 1.05, 3.35);
-  });
-  return k.build();
 }
 
 export function buildStock(): { root: THREE.Group; bars: THREE.InstancedMesh } {

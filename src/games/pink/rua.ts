@@ -12,7 +12,7 @@ import type { Tier } from '../../core/quality';
 import { relief } from './letras';
 import type { Kit } from './mats';
 import { Builder, rbox } from './shapes';
-import { buildCar } from './veiculos';
+import { buildCarro } from './carros';
 
 type X = CanvasRenderingContext2D;
 export type Loja = 'cup' | 'book' | 'bread' | 'flower';
@@ -375,9 +375,58 @@ function asfalto(k: Kit): THREE.MeshStandardMaterial {
   m.color.setRGB(2.5, 2.35, 2.2);
   return m;
 }
+/** remendo do asfalto: mancha de contorno irregular, borda gasta que some no asfalto velho e trincas em volta */
+function remendo(k: Kit): THREE.Material {
+  let c = null as never as HTMLCanvasElement;
+  if (!k.has('remendo')) {
+    const n = 256;
+    c = document.createElement('canvas');
+    c.width = c.height = n;
+    const x = c.getContext('2d')!;
+    const im = x.createImageData(n, n);
+    const lat = (u: number, v: number, f: number, s: number) => {
+      const X = u * f;
+      const Y = v * f;
+      const i = Math.floor(X);
+      const j = Math.floor(Y);
+      const a = X - i;
+      const e = Y - j;
+      const h = (p: number, q: number) => rn(p * 57 + q * 131, s);
+      const sm = (t: number) => t * t * (3 - 2 * t);
+      return mix2(mix2(h(i, j), h(i + 1, j), sm(a)), mix2(h(i, j + 1), h(i + 1, j + 1), sm(a)), sm(e));
+    };
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const u = i / n;
+        const v = j / n;
+        const f = lat(u, v, 5, 1) * 0.5 + lat(u, v, 13, 2) * 0.3 + lat(u, v, 41, 3) * 0.2;
+        // distância até um retângulo bem arredondado, torta pelo ruído
+        const dx = Math.max(0, Math.abs(u - 0.5) * 2 - 0.42);
+        const dy = Math.max(0, Math.abs(v - 0.5) * 2 - 0.36);
+        const d = 0.4 - Math.hypot(dx, dy) + (f - 0.5) * 0.42;
+        const grao = rn(i * 7 + j * 263, 5);
+        const cobre = Math.max(0, Math.min(1, d / 0.13 + (grao - 0.5) * 0.7));
+        // trinca fina que acompanha a beirada
+        const tr = Math.max(0, 1 - Math.abs(d + 0.035 + (lat(u, v, 23, 7) - 0.5) * 0.05) / 0.012) * (lat(u, v, 7, 9) > 0.42 ? 1 : 0);
+        const o = (j * n + i) * 4;
+        const t = 48 + grao * 26 + f * 18;
+        im.data[o] = t;
+        im.data[o + 1] = t * 0.97;
+        im.data[o + 2] = t * 0.95;
+        im.data[o + 3] = Math.max(cobre * 150, tr * 130);
+      }
+    x.putImageData(im, 0, 0);
+  }
+  const m = k.canvasMat('remendo', c, { rough: 1, transparent: true });
+  m.depthWrite = false;
+  return m;
+}
+const mix2 = (a: number, b: number, t: number) => a + (b - a) * t;
 /** centro da praça */
 const PX = -LADO - 14;
 const PZ = 7.8;
+
+const LIXO: [number, number][] = [[-7.2, 3.4], [6.4, 12.4]];
 
 export class Rua {
   readonly root = new THREE.Group();
@@ -406,10 +455,10 @@ export class Rua {
     this.banco(b);
     this.beco(b);
     this.mobilia(b);
-    buildCar(k, b, -12, 9.6, '#5fa8dc');
-    buildCar(k, b, 13, 9.6, '#ece7dc', { yaw: Math.PI });
     const g = b.build({ receive: true, shadow: k.tier >= 3 });
     this.root.add(g);
+    this.root.add(buildCarro(k.tier, -12, 10.15, 0x3f86bd), buildCarro(k.tier, 13, 10.15, 0xe6e1d6));
+    this.sombras();
     this.pontas();
     this.arvores();
     this.longe();
@@ -444,9 +493,8 @@ export class Rua {
       for (let i = 0; i < 6; i++) b.add(new THREE.BoxGeometry(0.03, 0.016, 0.28), fer, x - 0.28 + i * 0.112, -0.143, z);
     }
     // remendos: o asfalto não é novo
-    const rem = k.plain('remendo', '#4a4744', 0.95);
-    b.add(rbox(1.9, 0.006, 1.1, 0.002, 1), rem, -7.6, -0.148, 6.6);
-    b.add(rbox(1.1, 0.006, 1.6, 0.002, 1), rem, 11.6, -0.148, 6.2);
+    const rem = remendo(k);
+    for (const [x, z, w, d, r] of [[-7.6, 6.4, 3.1, 1.5, 0.12], [11.8, 6.5, 2.3, 1.7, 1.9], [-22, 8.6, 3.4, 1.6, 0.3]]) b.add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), rem, x, -0.1475, z, 0, r, 0);
   }
 
   /** janela: moldura, montante, peitoril com pingadeira, sala atrás do vidro */
@@ -763,14 +811,14 @@ export class Rua {
     };
     banco(-11.5, 3.3, 1);
     banco(-7, 12.5, -1);
-    for (const [x, z] of [[-10.1, 3.4], [6.4, 12.4]]) {
+    for (const [x, z] of LIXO) {
       b.add(new THREE.CylinderGeometry(0.24, 0.2, 0.78, 18), k.plain('lixo', '#3f7a5c', 0.5, 0.1), x, 0.44, z);
       for (let i = 0; i < 12; i++) b.add(new THREE.BoxGeometry(0.03, 0.72, 0.02), k.plain('lixoE', '#336650', 0.5, 0.1), x + Math.sin(i * 0.5236) * 0.235, 0.44, z + Math.cos(i * 0.5236) * 0.235, 0, i * 0.5236, 0);
       b.add(new THREE.CylinderGeometry(0.1, 0.27, 0.12, 18), pole, x, 0.9, z);
     }
     // hidrante
     const r = k.plain('hidr', '#d8382e', 0.4, 0.1, { envK: 0.8 });
-    const hx = 9.6;
+    const hx = 12.1;
     const hz = 3.6;
     b.add(new THREE.CylinderGeometry(0.17, 0.18, 0.07, 16), r, hx, 0.035, hz);
     b.add(new THREE.CylinderGeometry(0.115, 0.125, 0.5, 16), r, hx, 0.3, hz);
@@ -811,6 +859,28 @@ export class Rua {
     }
     for (const s of [-1, 1]) b.add(rbox(0.66, 0.96, 0.03, 0.01, 1), tab, -15.8, 0.5, 1.65 + s * 0.12, -s * 0.2);
     b.add(pic(MENU, 0.58, 0.86), this.arte, -15.8, 0.504, 1.788, -0.2);
+  }
+
+  /** sombra macia onde cada coisa encosta no chão (uma chamada para a rua toda) */
+  private sombras(): void {
+    const b = new Builder();
+    const m = this.k.contactMat();
+    const s = (x: number, z: number, w: number, d: number, y = 0.008) => b.add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m, x, y, z);
+    for (const [x, z, r] of [[-12, 10.15, 0], [13, 10.15, 0], [LADO + 7.2, 24, 1], [LADO + 1.4, -13, 1]]) {
+      // duas camadas: penumbra larga e o escuro entre as rodas
+      s(x, z, r ? 2.5 : 4.9, r ? 4.9 : 2.5, -0.1435);
+      s(x, z, r ? 1.7 : 3.9, r ? 3.9 : 1.7, -0.142);
+    }
+    for (const [x, z] of [[-13.4, 3.75], [13.6, 3.75], [-9, 11.9], [9, 11.9]]) s(x, z, 0.85, 0.85);
+    for (const [x, z] of [[-11.5, 3.35], [-7, 12.45]]) s(x, z, 2.1, 0.95);
+    for (const [x, z] of LIXO) s(x, z, 0.95, 0.95);
+    s(12.1, 3.6, 0.7, 0.7);
+    for (const z of [3.95, 11.65]) for (const x of [-3, 3]) s(x, z, 0.42, 0.42);
+    for (const x of [-20, -17.8]) s(x, 2.3, 2.3, 1.1);
+    s(-15.8, 1.65, 0.95, 0.6);
+    const g = b.build();
+    g.renderOrder = -1;
+    this.root.add(g);
   }
 
   /** as duas pontas da rua: praça com fonte de um lado, avenida atravessando do outro */
@@ -875,8 +945,7 @@ export class Rua {
       b.add(new THREE.CylinderGeometry(0.05, 0.1, 4.6, 8), pole, x, 2.3, z);
       b.add(new THREE.SphereGeometry(0.24, 12, 8), k.plain('streetLamp', '#fff6e0', 0.4, 0, { emissive: '#ffe8b0', ei: 0.4 }), x, 4.8, z);
     }
-    buildCar(k, b, LADO + 7.2, 24, '#d9a23a', { yaw: Math.PI / 2 });
-    buildCar(k, b, LADO + 1.4, -13, '#8a9aa8', { yaw: -Math.PI / 2 });
+    this.root.add(buildCarro(k.tier, LADO + 7.2, 24, 0xc98a1e, Math.PI / 2), buildCarro(k.tier, LADO + 1.4, -13, 0x7d8d9a, -Math.PI / 2));
     this.root.add(b.build({ receive: true }));
     const gr = natureTexture('grass');
     const gm = k.track(new THREE.MeshLambertMaterial({ map: gr, color: '#d8e6b8' }));
@@ -895,11 +964,11 @@ export class Rua {
     const flor: TreeKind = isGrocery() ? 'ipe' : 'cherry';
     setNatureTier(k.tier as Tier);
     const mat = k.track(natureMat({ amp: 0.0012, y0: 1.5, rustle: 0.03, wrap: 0.35 }));
-    const perto: [number, number, number, TreeKind][] = [[-7.4, 3.3, 5.7, flor], [7.4, 3.3, 6, flor], [-16.6, 12.6, 6.4, 'oak'], [15.4, 12.6, 6.8, 'oak'], [18.6, 3.3, 6.2, 'oak'], [-26, 3.3, 6.2, 'oak'], [27, 12.6, 6.4, flor], [-31, 12.6, 6, flor]];
+    const perto: [number, number, number, TreeKind][] = [[-9.4, 3.35, 4.3, flor], [9.4, 3.35, 4.5, flor], [-16.6, 12.6, 6.4, 'oak'], [15.4, 12.6, 6.8, 'oak'], [18.6, 3.3, 6.2, 'oak'], [-26, 3.3, 6.2, 'oak'], [27, 12.6, 6.4, flor], [-31, 12.6, 6, flor]];
     const longe: [number, number, number, TreeKind][] = [];
     for (let i = 0; i < 8; i++) longe.push([PX + Math.sin(i * 0.785 + 0.39) * 6.9, PZ + Math.cos(i * 0.785 + 0.39) * 6.9, 6 + rn(i, 60) * 1.6, i % 2 ? 'ipe' : 'oak']);
     for (let i = 0; i < 7; i++) longe.push([PX + Math.sin(i * 0.7 + 2.62) * 17.6, PZ + Math.cos(i * 0.7 + 2.62) * 17.6, 6.4 + rn(i, 61) * 1.4, 'oak']);
-    for (let i = 0; i < 7; i++) longe.push([LADO + 10.8, -14 + i * 7.3, 6.6 + rn(i, 62) * 1.4, i % 3 === 1 ? 'ipe' : 'oak']);
+    for (let i = 0; i < 7; i++) longe.push([LADO + 10.8, PZ + (i < 3 ? -11 - (2 - i) * 7 : 11 + (i - 3) * 7), 6.6 + rn(i, 62) * 1.4, i % 3 === 1 ? 'ipe' : 'oak']);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
@@ -1034,9 +1103,12 @@ export class Rua {
       const a = Math.PI / 2 + 0.62 + (i * (Math.PI * 2 - 1.24)) / 8;
       caixa(PX + Math.sin(a) * 25.5, PZ + Math.cos(a) * 25.5, 14, 9 + rn(i, 23) * 6, 9, i + 1, a);
     }
-    for (let i = 0; i < 8; i++) caixa(LADO + 17.4, -30 + i * 10.4, 10, 9.5 + rn(i, 29) * 6.5, 9, i, 0);
-    // torre do relógio no eixo de cada ponta: a rua sempre termina em alguma coisa para olhar
-    for (const [x, z, ry] of [[PX - 22, PZ, Math.PI / 2], [LADO + 13.6, PZ, -Math.PI / 2]] as const) {
+    for (let i = 0; i < 8; i++) {
+      const z = i < 4 ? PZ - 16.4 - (3 - i) * 10.2 : PZ + 16.4 + (i - 4) * 10.2;
+      caixa(LADO + 17.4, z, 10, 9.5 + rn(i, 29) * 6.5, 9.4, i, 0);
+    }
+    // torre do relógio no eixo da praça: a rua sempre termina em alguma coisa para olhar
+    for (const [x, z, ry] of [[PX - 22, PZ, Math.PI / 2]] as const) {
       const at = (y: number, dx = 0) => {
         mt.makeRotationY(ry).setPosition(x + dx * Math.sin(ry), y, z);
         nmt.setFromMatrix4(mt);
@@ -1061,6 +1133,95 @@ export class Rua {
       const cone = new THREE.ConeGeometry(3.5, 4.4, 4).rotateY(Math.PI / 4).toNonIndexed();
       cone.computeVertexNormals();
       peca(cone, '#7f5a4c', true, 1);
+    }
+    // na avenida, um teatro: arcada, janelão em arco, frontão curvo e cúpula de cobre
+    {
+      const fx = LADO + 13.2; // fachada, virada para a rua (−x)
+      const at = (x: number, y: number, z: number, ry = 0) => {
+        mt.makeRotationY(ry).setPosition(x, y, z);
+        nmt.setFromMatrix4(mt);
+      };
+      const pedra = '#e3d3b8';
+      const claro = '#f3ecdd';
+      const vidro = '#51718a';
+      const cobre = '#6fae9c';
+      const cx = (x: number, y: number, z: number, w: number, h: number, d: number, cor: string) => {
+        at(x, y, PZ + z);
+        peca(new THREE.BoxGeometry(w, h, d), cor, true, 1);
+      };
+      // corpo, alas e degraus
+      cx(fx + 6, 4.6, 0, 12, 9.4, 13, pedra);
+      for (const s of [-1, 1]) {
+        cx(fx + 6.4, 3.7, s * 8.6, 11, 7.6, 4.4, '#d9c6a8');
+        cx(fx + 6.4, 7.6, s * 8.6, 11.5, 0.3, 4.9, claro);
+        for (const y of [2, 5.2]) {
+          cx(fx + 0.88, y, s * 8.6, 0.12, 2, 1.5, claro);
+          cx(fx + 0.82, y, s * 8.6, 0.12, 1.7, 1.2, vidro);
+          cx(fx + 0.74, y, s * 8.6, 0.08, 1.7, 0.08, claro);
+        }
+      }
+      for (let i = 0; i < 3; i++) cx(fx - 0.5 - i * 0.4, 0.38 - i * 0.14, 0, 0.8 + i * 0.1, 0.14, 11.4 + i * 0.7, claro);
+      // meia-lua (contorno em z,y; espessura para a rua)
+      const arco = (r: number, reto: number, fundo: number, x: number, y: number, z: number, cor: string) => {
+        const f = new THREE.Shape();
+        f.moveTo(-r, 0);
+        f.lineTo(r, 0);
+        f.lineTo(r, reto);
+        f.absarc(0, reto, r, 0, Math.PI, false);
+        at(x, y, PZ + z, -Math.PI / 2);
+        const e = new THREE.ExtrudeGeometry(f, { depth: fundo, bevelEnabled: false, curveSegments: 14 });
+        peca(e, cor, true, 1);
+      };
+      // três portas em arco embaixo e o janelão em cima
+      for (const z of [-3.6, 0, 3.6]) {
+        arco(1.32, 1.9, 0.2, fx, 0.45, z, claro);
+        arco(1.08, 1.86, 0.24, fx, 0.45, z, '#6b4632');
+        cx(fx - 0.27, 1.75, z, 0.06, 2.6, 0.08, '#3f281c');
+        arco(0.86, 0.02, 0.29, fx, 2.42, z, vidro);
+      }
+      cx(fx - 0.2, 4.15, 0, 0.7, 0.28, 13.3, claro);
+      arco(3.0, 1.1, 0.22, fx, 4.55, 0, claro);
+      arco(2.66, 1.05, 0.27, fx, 4.6, 0, vidro);
+      for (const z of [-1.3, 0, 1.3]) cx(fx - 0.32, 6.1, z, 0.08, z ? 3 : 3.6, 0.12, claro);
+      cx(fx - 0.32, 5.7, 0, 0.08, 0.12, 5.3, claro);
+      // colunas dos lados, cornija e frontão curvo
+      for (const z of [-5.9, -4.3, 4.3, 5.9]) {
+        at(fx - 0.35, 6.45, PZ + z);
+        peca(new THREE.CylinderGeometry(0.26, 0.3, 4.1, 12), claro, true, 1);
+        cx(fx - 0.35, 4.45, z, 0.8, 0.3, 0.8, claro);
+        cx(fx - 0.35, 8.6, z, 0.8, 0.24, 0.8, claro);
+      }
+      cx(fx + 0.1, 9.0, 0, 1.6, 0.5, 13.6, claro);
+      const fr = new THREE.Shape();
+      fr.moveTo(-5.4, 0);
+      fr.lineTo(5.4, 0);
+      fr.quadraticCurveTo(2.7, 2.5, 0, 2.5);
+      fr.quadraticCurveTo(-2.7, 2.5, -5.4, 0);
+      at(fx + 0.5, 9.2, PZ, -Math.PI / 2);
+      peca(new THREE.ExtrudeGeometry(fr, { depth: 0.7, bevelEnabled: false, curveSegments: 10 }), pedra, true, 1);
+      at(fx - 0.24, 10.35, PZ);
+      peca(new THREE.CylinderGeometry(0.72, 0.72, 0.16, 24).rotateZ(Math.PI / 2), '#d8ab55', true, 1);
+      // tambor e cúpula com lanterna
+      at(fx + 6, 10.3, PZ);
+      peca(new THREE.CylinderGeometry(4, 4.2, 2.6, 24), claro, true, 1);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + 0.26;
+        at(fx + 6 + Math.sin(a) * 4.06, 10.5, PZ + Math.cos(a) * 4.06, a);
+        peca(new THREE.BoxGeometry(0.9, 1.5, 0.2), vidro, true, 1);
+      }
+      at(fx + 6, 11.6, PZ);
+      peca(new THREE.CylinderGeometry(4.5, 4.4, 0.3, 24), claro, true, 1);
+      peca(new THREE.SphereGeometry(4.15, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.92, 1), cobre, true, 1);
+      for (let i = 0; i < 12; i++) {
+        at(fx + 6, 11.6, PZ, (i / 12) * Math.PI * 2);
+        peca(new THREE.TorusGeometry(4.17, 0.07, 4, 10, Math.PI / 2).scale(1, 0.92, 1), '#5a9584', true, 1);
+      }
+      at(fx + 6, 15.9, PZ);
+      peca(new THREE.CylinderGeometry(0.75, 0.85, 1.3, 12), claro, true, 1);
+      at(fx + 6, 16.5, PZ);
+      peca(new THREE.SphereGeometry(0.95, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), cobre, true, 1);
+      at(fx + 6, 17.9, PZ);
+      peca(new THREE.CylinderGeometry(0.03, 0.09, 1.4, 6), '#d8ab55', true, 1);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

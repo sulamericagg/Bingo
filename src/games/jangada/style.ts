@@ -24,7 +24,7 @@ const CSS = `
 .jg-obj .h{font:800 11px/1 inherit;opacity:.6;text-transform:uppercase;letter-spacing:.4px;margin:2px 0 3px;display:flex;gap:6px;align-items:center}
 .jg-obj.mini{padding:4px 8px 4px 5px;border-radius:20px;max-width:none}
 /* aberto: sai da coluna dos botões da direita (câmera em cima, gancho/pulo embaixo) — não encosta em nenhum */
-.jg-obj:not(.mini){right:calc(var(--sr) + 96px);max-width:min(290px,calc(50vw - var(--sr) - 110px))}
+.jg-obj:not(.mini){right:calc(var(--sr) + 96px);max-width:min(290px,calc(50vw - var(--sr) - 150px))}
 .jg-obj.mini .full{display:none}
 .jg-obj:not(.mini) .mini{display:none}
 .jg-obj .mini{display:flex;align-items:center;gap:5px;font-weight:800}

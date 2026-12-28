@@ -8,6 +8,7 @@
  *  Usa a base de cinema (src/3d/cine) e o mesmo prédio/móveis/produtos do jogo.
  * ============================================================ */
 import * as THREE from 'three';
+import { crewFor } from '../../../3d/cine/crew3d';
 import { t } from '../../../i18n';
 import { gameFont } from '../../../i18n/font';
 import { detectInitialTier } from '../../../core/quality';
@@ -369,6 +370,7 @@ export async function playIntro(root: HTMLElement): Promise<void> {
   field.rebuild(items);
   // vitrine: Bloops clientes lá dentro (enfeite)
   const bloop = new PaperChar(mySpec(), { radius: 0.42, cell: 128, shadow: true });
+  const crew = crewFor(bloop);
   street.add(bloop.root);
   const extras: PaperChar[] = [];
   const npc = npcSpec;
@@ -461,6 +463,7 @@ export async function playIntro(root: HTMLElement): Promise<void> {
       bloop.root.position.set(bx, hop, 2.3);
       const yaw = tt < T_STOP ? Math.PI / 2 : lerp(Math.PI / 2, Math.PI, ease(seg(tt, T_STOP, T_STOP + 0.6)));
       bloop.update(dt, cam, { yaw, speed: tt < T_STOP ? 2.4 : 0, act: -1, happy: tt > T_THINK });
+      crew.update(dt, cam, { yaw, speed: tt < T_STOP ? 2.4 : 0, happy: tt > T_THINK });
       for (const [i, ch] of extras.entries()) ch.update(dt, cam, { yaw: i === 2 ? -Math.PI / 2 : Math.sin(tt + i) * 0.6, speed: 0, act: -1, happy: true });
       camT1.at(tt, v);
       lookT1.at(tt, l);
@@ -492,6 +495,7 @@ export async function playIntro(root: HTMLElement): Promise<void> {
       bloop.root.position.set(59.45, jump, -1.05);
       if (bloop.root.parent !== scene) scene.add(bloop.root);
       bloop.update(dt, cam, { yaw: 2.35, speed: 0, act: tt > T_CLICK - 0.3 && tt < T_CLICK + 0.2 ? 0.5 : -1, happy: tt > T_STAMP });
+      crew.update(dt, cam, { yaw: 2.35, happy: tt > T_STAMP, gap: 1.7 });
       if (tt > T_STAMP && !jumped) {
         jumped = true;
         c.flash(0.6, '#ffe0f0');
@@ -516,6 +520,7 @@ export async function playIntro(root: HTMLElement): Promise<void> {
       if (bloop.root.parent !== street) street.add(bloop.root);
       bloop.root.position.set(0.25, 0, 2.6);
       bloop.update(dt, cam, { yaw: Math.PI, speed: 0, act: -1, happy: true });
+      crew.update(dt, cam, { yaw: Math.PI, happy: true });
       camT3.at(tt, v);
       cam.position.copy(v);
       cam.lookAt(0, 2.1, -1);
@@ -528,6 +533,7 @@ export async function playIntro(root: HTMLElement): Promise<void> {
   c.onDispose = () => {
     think.remove();
     bloop.dispose();
+    crew.dispose();
     for (const ch of extras) ch.dispose();
     field.dispose();
     store.dispose();

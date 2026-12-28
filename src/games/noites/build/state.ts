@@ -167,6 +167,27 @@ export class BuildState {
       }
     for (const p of this.pieces) if (p.f && Math.abs(p.x - x) < rad + 1 && Math.abs(p.z - z) < rad + 1) f(p, this.def(p));
   }
+  /** as peças perto de (x,z) como fileiras de círculos (máquinas) */
+  solids(x: number, z: number, r: number, f: (x: number, z: number, r: number) => void): void {
+    if (!this.pieces.length) return;
+    this.ensureBoxes();
+    this.near(x, z, r, (p, d) => {
+      if (d.friendly) return;
+      const b = this.boxes.get(p.id);
+      if (!b) return;
+      for (let i = 0; i < b.length; i += 4) {
+        const w = (b[i + 2] - b[i]) / 2;
+        const h = (b[i + 3] - b[i + 1]) / 2;
+        const q = Math.max(0.12, Math.min(w, h));
+        const L = Math.max(w, h) - q;
+        const n = L > 0.05 ? Math.ceil(L / Math.max(q, 0.25)) : 0;
+        for (let k = -n; k <= n; k++) {
+          const o = n ? (k / n) * L : 0;
+          f((b[i] + b[i + 2]) / 2 + (w > h ? o : 0), (b[i + 1] + b[i + 3]) / 2 + (w > h ? 0 : o), q);
+        }
+      }
+    });
+  }
   /** empurra o círculo para fora de uma caixa; devolve a normal (ou null) */
   private static push(o: { x: number; z: number }, r: number, b: number[], i: number): [number, number] | null {
     const qx = Math.max(b[i], Math.min(o.x, b[i + 2]));

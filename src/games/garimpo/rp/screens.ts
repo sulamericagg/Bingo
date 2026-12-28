@@ -11,6 +11,7 @@ import { speak } from '../../voo/voice';
 import { weather } from '../weather';
 import { GOLD_PRICE } from '../save';
 import { COMBOS, DESTS, G_PER_T, type HaulSave } from '../haul/freight';
+import { JOBS, type Job, type JobDef, jobPay } from '../haul/cargo';
 import { RI } from './icons';
 import { capKg, digMul, ITEMS, stamMax, STR_MAX, xpNeed, type ItemId } from './state';
 import type { RpLayer } from './index';
@@ -142,30 +143,38 @@ export function shopScreen(root: HTMLElement, rp: RpLayer, buy: (id: ItemId, pri
 }
 
 /* ---------------- fretes ---------------- */
-export function freightScreen(root: HTMLElement, rp: RpLayer, hs: HaulSave, start: (dest: number, combo: number) => void, onClose: () => void): void {
+export function freightScreen(root: HTMLElement, rp: RpLayer, hs: HaulSave, start: (dest: number, combo: number, job: Job) => void, onClose: () => void): void {
   let dest = 0;
   let combo = Math.max(0, hs.owned - 1);
+  let job = JOBS[0];
   let sc: { d: HTMLDivElement; close: () => void } | null = null;
   const draw = () => {
     const s = rp.sv;
     const cap = COMBOS[combo].cap * G_PER_T;
     const gold = Math.min(s.stock, cap);
-    const pay = Math.round(gold * GOLD_PRICE[s.diff] * DESTS[dest].mul);
+    const isGold = job.id === 'gold';
+    const has = isGold ? hs.owned > 0 : !!hs.fleet?.includes(job.id);
+    const pay = isGold ? Math.round(gold * GOLD_PRICE[s.diff] * DESTS[dest].mul) : jobPay(job, DESTS[dest].km, DESTS[dest].mul, s.diff);
+    const no = (isGold && gold < 20) || hs.deliveries < DESTS[dest].need;
     const html = `<h2>${RI.truck}${esc(t('gb.haul.title', 'Fretes'))}</h2>
       <div class="rp-dests">${DESTS.map((d, i) => {
         const lock = hs.deliveries < d.need;
         return `<button class="rp-dest ${i === dest ? 'on' : ''} ${lock ? 'lock' : ''}" data-dest="${i}">${RI[lock ? 'no' : d.icon]}<b>${esc(d.name())}</b><small>${RI.road}${d.km} km</small><small>${RI.coin}×${d.mul.toFixed(2)}</small>${lock ? `<small>${RI.trailer}${d.need}</small>` : ''}</button>`;
       }).join('')}</div>
-      <div class="rp-combos">${COMBOS.map((c, i) => {
+      <div class="rp-combos rp-jobs">${JOBS.map((j, i) => {
+        const own = j.id === 'gold' || !!hs.fleet?.includes(j.id);
+        return `<button class="rp-combo ${j === job ? 'on' : ''} ${own ? '' : 'buy'}" data-job="${i}"><div class="rp-rigs">${RI[j.icon]}</div>${esc(j.name())}<small>${own ? RI.check : `${RI.coin}${fmt(rp.jobPrice(j))}`}</small></button>`;
+      }).join('')}</div>
+      <div class="rp-combos" ${isGold ? '' : 'hidden'}>${COMBOS.map((c, i) => {
         const owned = hs.owned > i;
         const next = hs.owned === i;
         if (!owned && !next) return `<div class="rp-combo" style="opacity:.35"><div class="rp-rigs">${RI.truck}${RI.trailer.repeat(c.n)}</div>${esc(c.name())}<small>${RI.no}</small></div>`;
         return `<button class="rp-combo ${owned && i === combo ? 'on' : ''} ${next ? 'buy' : ''}" data-combo="${i}"><div class="rp-rigs">${RI.truck}${RI.trailer.repeat(c.n)}</div>${esc(c.name())}<small>${owned ? `${RI.weight}${c.cap} t` : `${RI.coin}${fmt(rp.comboPrice(i))}`}</small></button>`;
       }).join('')}</div>
-      ${hs.owned > 0
-        ? `<div class="rp-sum"><span>${RI.gold}${fmt(gold)} g</span><span>${RI.weight}${(gold / G_PER_T).toFixed(1)} t</span><span>${RI.coin}≈ ${fmt(pay)}</span><span>${RI.clock}${DESTS[dest].km * 1.2 | 0}–${Math.ceil(DESTS[dest].km * 2)} min</span></div>
-          <button class="rp-go" data-go ${gold < 20 || hs.deliveries < DESTS[dest].need ? 'disabled' : ''}>${RI.road}${esc(gold < 20 ? t('gb.haul.noGold', 'Pouco ouro no estoque') : t('gb.haul.go', 'Carregar e partir'))}</button>`
-        : `<div class="rp-sum"><span>${RI.truck}${esc(t('gb.haul.needRig', 'Compre um cavalo mecânico com carreta para fazer fretes!'))}</span></div>`}`;
+      ${has
+        ? `<div class="rp-sum">${isGold ? `<span>${RI.gold}${fmt(gold)} g</span><span>${RI.weight}${(gold / G_PER_T).toFixed(1)} t</span>` : ''}<span>${RI.coin}≈ ${fmt(pay)}</span><span>${RI.clock}${DESTS[dest].km * 1.2 | 0}–${Math.ceil(DESTS[dest].km * 2)} min</span></div>
+          <button class="rp-go" data-go ${no ? 'disabled' : ''}>${RI.road}${esc(isGold && gold < 20 ? t('gb.haul.noGold', 'Pouco ouro no estoque') : t('gb.haul.go', 'Carregar e partir'))}</button>`
+        : `<div class="rp-sum"><span>${RI.truck}${esc(isGold ? t('gb.haul.needRig', 'Compre um cavalo mecânico com carreta para fazer fretes!') : t('gb.haul.needJob', 'Toque de novo no caminhão para comprar!'))}</span></div>`}`;
     if (!sc) sc = screen(root, html, onClose);
     else sc.d.innerHTML = `<button class="rp-x" data-x>${RI.close}</button>` + html;
   };
@@ -182,6 +191,16 @@ export function freightScreen(root: HTMLElement, rp: RpLayer, hs: HaulSave, star
       draw();
       return;
     }
+    const jb = el.closest<HTMLElement>('[data-job]');
+    if (jb) {
+      const j = JOBS[Number(jb.dataset.job)];
+      // primeiro toque mostra quanto paga; o segundo compra
+      if (j === job && j.id !== 'gold' && !hs.fleet?.includes(j.id) && !rp.buyJob(j)) sfx.knob();
+      job = j;
+      sfx.click();
+      draw();
+      return;
+    }
     const cb = el.closest<HTMLElement>('[data-combo]');
     if (cb) {
       const i = Number(cb.dataset.combo);
@@ -194,7 +213,7 @@ export function freightScreen(root: HTMLElement, rp: RpLayer, hs: HaulSave, star
     if (el.closest('[data-go]') && !(el.closest('[data-go]') as HTMLButtonElement).disabled) {
       sfx.click();
       const s2 = sc!;
-      start(dest, combo);
+      start(dest, combo, job.id);
       s2.close();
     }
   });
@@ -213,6 +232,9 @@ export interface DeliveryResult {
   total: number;
   hours: number;
   stars: number;
+  job: JobDef;
+  /** + capricho com a carga / − perdas */
+  care: number;
 }
 export function resultScreen(root: HTMLElement, r: DeliveryResult, unlocked: string | null, done: () => void): void {
   const row = (ic: keyof typeof RI, label: string, v: number, i: number, on = true) =>
@@ -220,7 +242,8 @@ export function resultScreen(root: HTMLElement, r: DeliveryResult, unlocked: str
   const html = `<h2>${RI.flag}${esc(t('gb.haul.delivered', 'Entregue em {d}!', { d: r.dest }))}</h2>
     <div class="rp-stars">${[0, 1, 2].map((i) => `<span style="animation-delay:${0.2 + i * 0.25}s">${RI.star.replace('<svg ', `<svg class="${i < r.stars ? '' : 'off'}" `)}</span>`).join('')}</div>
     <div class="rp-pay">
-      ${row('gold', t('gb.haul.r.gold', '{g} g de ouro', { g: fmt(r.gold) }), r.base, 0)}
+      ${r.job.id === 'gold' ? row('gold', t('gb.haul.r.gold', '{g} g de ouro', { g: fmt(r.gold) }), r.base, 0) : row(r.job.icon, r.job.name(), r.base, 0)}
+      ${row(r.care < 0 ? 'broken' : 'tarp', r.care < 0 ? t('gb.haul.r.lost', 'Carga estragada') : t('gb.haul.r.care', 'Carga bem cuidada'), r.care, 1, r.care !== 0)}
       ${row('clock', t('gb.haul.r.onTime', 'No prazo'), r.onTime, 1, r.onTime > 0)}
       ${row('shield', t('gb.haul.r.noDmg', 'Sem estragos'), r.noDmg, 2, r.noDmg > 0)}
       ${row('moon', t('gb.haul.r.night', 'Viagem de noite'), r.night, 3, r.night > 0)}

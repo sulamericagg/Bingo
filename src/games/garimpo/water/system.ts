@@ -23,6 +23,9 @@ import type { DamInfo } from './dam';
 import type { Garimpo } from '../game';
 import { TN, TS, WA, WCS, WN, WaterSim } from './sim';
 import { WaterRender } from './render';
+import { WetMap } from './wet';
+import { DamBurst } from './burst';
+import { thump, WaterSound } from '../sound';
 import { buildDynamite, buildPipe, buildPump, buildWell, WIC } from './props';
 import { levelPad } from '../pad';
 import { FloodFx } from './fx';
@@ -93,12 +96,16 @@ interface Charge {
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const _v = new THREE.Vector3();
 
 export class WaterSystem {
   readonly sim: WaterSim;
   readonly render: WaterRender;
+  readonly wet: WetMap;
   readonly fx: FloodFx;
+  readonly burst: DamBurst;
+  private snd = new WaterSound();
+  private stage = 0;
+  private netBurst = '';
   private T: Terrain;
   private dam: DamInfo;
   private diff: Diff;
@@ -173,9 +180,21 @@ export class WaterSystem {
     T.markRect = patched;
     this.markPatched = orig;
     this.render = new WaterRender(sim, T);
+    this.wet = new WetMap(sim);
+    const sky = () => w.atmos && this.render.setSky(w.atmos.env.sky);
+    w.onSky = sky;
+    sky();
+    T.u.uWet.value = this.wet.tex;
     this.render.setTier(w.tier);
     w.scene.add(this.render.group, this.group);
     this.fx = new FloodFx(w, sim, this.dam, (document.querySelector('.gb-root') as HTMLElement | null) ?? document.body);
+    this.burst = new DamBurst(w, this.dam, (x, z) => sim.surfaceAt(x, z));
+    this.burst.onSound = (k, v) => {
+      const c = w.camera.position;
+      const near = Math.max(0, 1 - Math.hypot(this.burst.x - c.x, this.burst.z - c.z) / 130);
+      if (k === 'burst') thump('collapse', 0.35 + near * 0.6);
+      else thump(k === 'crack' ? 'crack' : 'stone', near * 0.4 * v);
+    };
     // o disco estático do lago sai: a água simulada assume
     const lakeMesh = (w as unknown as { water?: THREE.Mesh }).water;
     if (lakeMesh) lakeMesh.visible = false;
@@ -343,6 +362,7 @@ export class WaterSystem {
       this.quarter(this.qT);
       this.qT = 0;
     }
+    this.stressStep(dt);
     this.chargesStep(dt);
     this.present(dt);
   }
@@ -352,13 +372,53 @@ export class WaterSystem {
     const g = this.g;
     const w = g.w!;
     const t0 = performance.now();
-    this.render.setLight(_v.copy(w.sun.position).sub(w.sun.target.position), (w.scene.fog as THREE.Fog).color, 1 - w.rainK * 0.35);
+    this.touch(dt);
     this.render.update(this.time, w.camera.position);
+    this.wet.update(dt, w.rainK);
     this.splashes(dt);
+    this.burst.update(dt, g.guest ? this.dam.spill : this.resLevel, !g.guest);
+    this.fx.quake = this.burst.shake * Math.max(0.15, 1 - Math.hypot(this.burst.x - w.camera.position.x, this.burst.z - w.camera.position.z) / 110);
     this.fx.update(dt, this.time, w.camera.position);
+    this.snd.set(dt, g.inMine ? 0 : this.fx.flowK, g.inMine ? 0 : this.fx.rumbleK);
     this.prof.render += (performance.now() - t0 - this.prof.render) * 0.05;
+    this.stageStep();
     if (this.pipeFrom >= 0) this.ghostPipe();
     this.uiUpdate();
+  }
+
+  /** o que está dentro d'água levanta espuma em volta; helicóptero baixo encrespa a superfície */
+  private touch(dt: number): void {
+    const g = this.g;
+    const u = this.render.u;
+    u.uRain.value = g.w!.rainK;
+    const T = u.uTouch.value as THREE.Vector4[];
+    const W = u.uWash.value as THREE.Vector4;
+    const cam = g.w!.camera.position;
+    let n = 0;
+    let wash = 0;
+    for (const m of [...g.ms, g.worker]) {
+      if (!m) continue;
+      const p = m.pos;
+      if (Math.abs(p.x - cam.x) + Math.abs(p.z - cam.z) > 110) continue;
+      const k = this.sim.cellOf(p.x, p.z);
+      const d = this.sim.d[k];
+      if (d < 0.05) continue;
+      const over = p.y - (this.sim.b[k] + d);
+      if (m.kind === 'heli' && over > -1) {
+        const f = Math.max(0, 1 - over / 14) * ((m as { alt?: number }).alt ? 1 : 0);
+        if (f > wash) {
+          wash = f;
+          W.x = p.x;
+          W.y = p.z;
+          W.z = 7 + over * 0.35;
+        }
+      }
+      if (over > 0.6 || n >= T.length) continue;
+      const sp = m.veh ? Math.hypot(m.veh.vel.x, m.veh.vel.z) : 0;
+      T[n++].set(p.x, p.z, m === g.worker ? 0.42 : 1.9, Math.min(1, 0.45 + sp * 0.12 + Math.hypot(this.sim.ux[k], this.sim.uz[k]) * 0.3));
+    }
+    for (; n < T.length; n++) T[n].w = 0;
+    W.w += (wash - W.w) * Math.min(1, dt * 3);
   }
 
   /* ---------------- máquinas e garimpeiro na correnteza ---------------- */
@@ -675,18 +735,78 @@ export class WaterSystem {
     if (i1 >= 0 && (i1 - i0) * (j1 - j0) < 90000) this.markPatched?.(i0, j0, i1, j1);
   }
 
+  /** cansaço da parede (burst.ts): parede cavada fina demais ou água passando por cima */
+  private stressStep(dt: number): void {
+    const B = this.burst;
+    if (this.resLevel < -1e8) return;
+    const ref = Math.min(this.spill0, this.sillNat + 0.25);
+    if (B.t >= 0) {
+      // refizeram a parede com terra: volta a valer
+      if (B.t > 40 && Math.min(this.minCrest, this.minSpill + 0.25) > ref - 0.15) {
+        B.t = -1;
+        B.stress = 0;
+        this.stage = 0;
+      }
+      return;
+    }
+    const low = Math.min(this.minCrest, this.minSpill + 0.25);
+    const lvl = this.resLevel;
+    let r = -1 / 45;
+    const gap = low - lvl;
+    if (low < ref - 0.3 && gap < 0.7) r = 1 / (gap < -0.2 ? 11 : gap < 0.1 ? 18 : 40);
+    else if (this.diff >= 2 && lvl > this.spill0 + 0.06) r = 1 / 80;
+    const was = B.stress;
+    if (r > 0 && was < 0.02) {
+      // o ponto mais baixo da parede é onde ela cede
+      let k = -1;
+      for (const set of [this.crestCells, this.spillCells]) for (const c of set) if (k < 0 || this.sim.b[c] < this.sim.b[k]) k = c;
+      if (k >= 0) {
+        // empurra para o meio da crista: a rachadura nasce sempre no topo
+        const D = this.dam;
+        const x = ((k % WN) + 0.5) * WCS - D.x;
+        const z = (((k / WN) | 0) + 0.5) * WCS - D.z;
+        const e = Math.hypot((x * D.ux + z * D.uz) / D.A, (x * -D.uz + z * D.ux) / D.B) || 1;
+        B.aim(D.x + x / e, D.z + z / e);
+      }
+    }
+    B.stress = Math.max(0, Math.min(1, was + r * dt));
+    if (B.stress >= 1) {
+      B.break();
+      this.warnings();
+    }
+  }
+  /** avisos por etapa (anfitrião e convidado) */
+  private stageStep(): void {
+    const s = this.burst.t >= 0 ? 4 : this.burst.stress > 0.8 ? 3 : this.burst.stress > 0.42 ? 2 : this.burst.stress > 0.12 ? 1 : 0;
+    if (s === this.stage) return;
+    const up = s > this.stage;
+    this.stage = s;
+    if (!up) return;
+    this.burst.onSound?.('crack', 0.4 + s * 0.15);
+    if (s === 1) {
+      audio.siren(1.2);
+      this.g.say(t('gb.w.crack1', 'A barragem rachou! Tire a pressão: abra outra saída ou jogue terra na parede.'));
+    } else if (s === 2) {
+      audio.siren(2);
+      this.g.say(t('gb.w.crack2', 'A rachadura cresceu e está vazando! Saia de perto do riacho.'));
+    } else if (s === 3) {
+      audio.siren(3.2);
+      this.g.say(t('gb.w.crack3', 'VAI ROMPER! Corra para um lugar alto!'));
+    }
+  }
+
   private warnings(): void {
     const g = this.g;
     let st = 0;
     const lvl = this.resLevel;
     // brecha: crista ou soleira do vertedouro bem abaixo do projeto e a água ainda passando
     const low = Math.min(this.minCrest, this.minSpill + 0.25);
-    if (low < Math.min(this.spill0, this.sillNat + 0.25) - 0.3 && lvl > low + 0.1) st = 3;
+    if (this.burst.t >= 0 && (this.burst.t < 15 || (low < Math.min(this.spill0, this.sillNat + 0.25) - 0.3 && lvl > low + 0.1))) st = 3;
     else if (lvl > this.spill0 + 0.03 || (this.state === 2 && lvl > this.spill0 - 0.02)) st = 2;
     else if (lvl > this.spill0 - 0.15 || (this.state === 1 && lvl > this.spill0 - 0.3)) st = 1;
     if (st === 3 && this.state !== 3) {
       audio.siren(3.2);
-      if (!g.inMine) this.fx.startCine();
+      if (!g.inMine) this.fx.startCine(this.burst);
       g.say(t('gb.w.breach', 'A barragem rompeu! Fique longe do riacho e das baixadas!'));
     } else if (st === 2 && this.state < 2) {
       audio.siren(1.6);
@@ -721,7 +841,15 @@ export class WaterSystem {
       const uz = sim.uz[k];
       const sp = sim.hotV[t];
       const nq = sp > 3.5 ? 4 : 2;
-      for (let q = 0; q < nq; q++) w.drops.spawn(x, y + 0.05, z, ux * 0.6 + (Math.random() - 0.5) * 2, 1.5 + Math.random() * sp * 0.7, uz * 0.6 + (Math.random() - 0.5) * 2, 0.08 + Math.random() * 0.1, 0.88, 0.9, 0.9);
+      if (!w.atmos) for (let q = 0; q < nq; q++) w.drops.spawn(x, y + 0.05, z, ux * 0.6 + (Math.random() - 0.5) * 2, 1.5 + Math.random() * sp * 0.7, uz * 0.6 + (Math.random() - 0.5) * 2, 0.08 + Math.random() * 0.1, 0.88, 0.9, 0.9);
+      // spray e bruma da frente da onda (módulo comum)
+      const px = w.atmos?.env.particles;
+      if (px && sp > 2.6) {
+        const p = { x, y: y + 0.1, z };
+        const sk = Math.min(1.6, sp / 3.5);
+        px.burst('splash', p, { count: 5 * sk, dir: { x: ux / sp, y: 0.7, z: uz / sp }, dirK: 0.6, speed: 0.6 + sk * 0.7, size: 1 + sk * 0.5, color: 0xa87848, radius: 0.6 });
+        px.burst('foam', p, { count: 1.6 * sk, color: 0xb08858, size: 1.4 + sk, radius: 0.7, vel: { x: ux * 0.6, y: 0.6, z: uz * 0.6 } });
+      }
       n--;
     }
   }
@@ -758,7 +886,7 @@ export class WaterSystem {
       const a = (q / 6) * Math.PI * 2 + Math.random() * 0.5;
       T.deposit(x + Math.cos(a) * 3.6, z + Math.sin(a) * 3.6, (vol * 0.6) / 6, 1.6, gr);
     }
-    T.relax(x, z, 5, 0.8);
+    T.relax(x, z, 5, 0.8, 0.9);
     for (let q = 0; q < 40; q++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 3 + Math.random() * 6;
@@ -1099,6 +1227,7 @@ export class WaterSystem {
   }
   /** anfitrião: alguém entrou → o próximo retrato manda a água toda e as peças */
   netReset(): void {
+    this.netBurst = this.burst.stress > 0 || this.burst.t >= 0 ? 'x' : '';
     this.sim.netStart();
     this.netProps = -1;
     this.netBan = -1;
@@ -1132,18 +1261,33 @@ export class WaterSystem {
       this.netBan = this.state;
       o.s = this.state;
     }
+    const B = this.burst;
+    const b = [Math.round(B.stress * 50), Math.round(B.x * 10), Math.round(B.z * 10), B.t >= 0 ? 1 : 0];
+    const bs = b.join();
+    if (bs !== this.netBurst && (B.stress > 0 || this.netBurst)) {
+      this.netBurst = bs;
+      o.b = b;
+    }
     return Object.keys(o).length ? o : null;
   }
   netApply(o: unknown): void {
     if (!o || typeof o !== 'object') return;
-    const m = o as { d?: unknown; p?: unknown; s?: unknown; i?: unknown; f?: unknown };
+    const m = o as { d?: unknown; p?: unknown; s?: unknown; i?: unknown; f?: unknown; b?: unknown };
     if (typeof m.d === 'string') this.sim.netApply(m.d);
+    if (Array.isArray(m.b) && m.b.length === 4) {
+      const [k, x, z, broke] = (m.b as unknown[]).map((v) => Number(v) || 0);
+      const B = this.burst;
+      if (Math.abs(B.x - x / 10) > 0.2 || Math.abs(B.z - z / 10) > 0.2) B.aim(x / 10, z / 10);
+      B.stress = Math.max(0, Math.min(1, k / 50));
+      if (broke && B.t < 0) B.t = 0;
+      else if (!broke) B.t = -1;
+    }
     if (Array.isArray(m.i)) [this.inv.dyn, this.inv.well, this.inv.pump, this.inv.pipe] = (m.i as number[]).map((v) => Math.max(0, Number(v) | 0));
     if (Array.isArray(m.f)) for (const n of m.f as number[]) if (Number.isInteger(n) && !this.fx.felled.has(n)) this.fx.fell(n, true);
     if (typeof m.s === 'number') {
       if (m.s === 3 && this.state !== 3) {
         audio.siren(3);
-        if (!this.g.inMine) this.fx.startCine();
+        if (!this.g.inMine) this.fx.startCine(this.burst);
       }
       this.state = m.s;
     }
@@ -1170,6 +1314,7 @@ export class WaterSystem {
 
   /** testes */
   debug = {
+    stress: (v: number) => (this.burst.stress = v),
     breach: (w = 3) => {
       // abre uma brecha no meio do aterro (como uma escavadeira faria)
       const D = this.dam;
@@ -1198,7 +1343,12 @@ export class WaterSystem {
     dam: () => this.dam,
   };
 
+  hush(): void {
+    this.snd.stop();
+  }
   dispose(): void {
+    this.snd.stop();
+    this.burst.dispose();
     if (this.markPatched) {
       this.T.markRect = this.markPatched;
       this.markPatched = null;
@@ -1206,6 +1356,7 @@ export class WaterSystem {
     this.clearGhost();
     this.fx.dispose();
     this.render.dispose();
+    this.wet.dispose();
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.group.removeFromParent();
     this.ui?.chip.remove();

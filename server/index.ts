@@ -26,6 +26,7 @@ import { garimpoInvite, garimpoInvites, garimpoJoin } from './garimpo';
 import { cavaInvite, cavaInvites, cavaJoin } from './cava';
 import { raftInvite, raftInvites, raftJoin } from './raft';
 import { duelJoin } from './duel';
+import { matchJoin } from './match';
 import { serversList, serversMatch, serversPublish, serversThumb, serversUnpublish } from './servers';
 import { feedbackPost, handleFeedbackAdmin } from './feedback';
 import { aiStory } from './ai';
@@ -258,6 +259,7 @@ export { GarimpoRoom } from './garimpo';
 export { CavaRoom } from './cava';
 export { RaftRoom } from './raft';
 export { DuelRoom } from './duel';
+export { MatchRoom } from './match';
 export { ServerDir } from './servers';
 export { UgcHub } from './ugc-hub';
 export { TvChannel } from './tv';
@@ -376,6 +378,18 @@ export default {
         return await raftJoin(req, env, pk[1], 'pink');
       } catch (e) {
         return errorResponse(e);
+      }
+    }
+
+    // Partida (WebSocket ou GET): /api/match/<jogo>/<sala> — pronto?/3-2-1/votos/voltar (docs/ONLINE.md)
+    const mt = /^\/api\/match\/([a-z0-9-]{1,24})\/([A-Za-z0-9-]{4,48})$/.exec(path);
+    if (mt && req.method !== 'OPTIONS') {
+      const wsUp = req.headers.get('upgrade')?.toLowerCase() === 'websocket';
+      try {
+        const res = await matchJoin(req, env, mt[1], mt[2]);
+        return wsUp ? res : withHeaders(res, corsHeaders(req, url));
+      } catch (e) {
+        return withHeaders(errorResponse(e), corsHeaders(req, url));
       }
     }
 

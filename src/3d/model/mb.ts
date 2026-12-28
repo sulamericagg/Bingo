@@ -723,7 +723,8 @@ export function levels(make: (lvl: 0 | 1 | 2) => THREE.Object3D[], far = FAR_M):
   const NEAR = nearK();
   const put = (lvl: 0 | 1 | 2, d: number) => {
     const g = new THREE.Group();
-    g.add(...make(lvl));
+    const ms = make(lvl);
+    if (ms.length) g.add(...ms);
     if (lvl === 2) g.traverse((o) => (o as THREE.Mesh).isMesh && noShadow(o as THREE.Mesh, 0));
     L.addLevel(g, d, 0.1);
   };

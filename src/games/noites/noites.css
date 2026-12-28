@@ -247,3 +247,13 @@
 @media (max-height:430px){.nc-use{width:88px;height:88px}}
 @media (max-width:780px){.nc-root{--hotg:3px}.nc-phase .pbar,.nc-fire .nc-fbar{width:34px}.nc-phase,.nc-fire,.nc-drive{font-size:14px;padding:2px 7px 2px 4px}}
 @media (min-height:600px){.nc-root{--hot:62px}.nc-top .nc-btn.round{width:60px;height:60px}.nc-phase,.nc-fire,.nc-drive,.nc-objchip{height:34px;font-size:18px}.nc-objtext{font-size:14px;line-height:22px}.nc-meter .nc-fbar{width:54px;height:10px}}
+/* ---------- dirigindo ---------- */
+.nc-drv{position:absolute;z-index:6;right:calc(var(--edge-r,12px) + 8px);bottom:calc(var(--nb) + 10px);display:grid;grid-template-columns:auto auto;gap:14px;justify-items:center;align-items:center;direction:rtl;pointer-events:none}
+.nc-drv[hidden]{display:none}
+.nc-dact{--z:72px;--ring:transparent}
+.nc-dact::after{content:'';position:absolute;inset:3px;border-radius:50%;border:3px solid var(--ring);pointer-events:none}
+.nc-dact canvas{width:82%;height:82%;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.nc-dexit{--z:56px}
+.nc-hud.driving .nc-act,.nc-hud.driving .nc-hotwrap,.nc-hud.driving .nc-cross{display:none!important}
+.nc-drive.nogas .g,.nc-drive.nocap .c{display:none!important}
+.nc-hud.driving .nc-vitals{bottom:calc(var(--nb) + 12px)}

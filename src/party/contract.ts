@@ -19,6 +19,8 @@ export interface PartyGame {
   join?(room: string): void | Promise<void>;
   /** como o grupo joga junto (só para o relatório/ajuda): 'room' sala própria · 'presence' · 'duel' · 'together' */
   mode?: 'room' | 'presence' | 'duel' | 'together';
+  /** 'self': o jogo faz a própria contagem (startTogether); o hub só junta todo mundo e toca a abertura curta */
+  start?: 'self';
 }
 
 /** Jogos que já usam presença (services/presence.ts): entram na sala do grupo sozinhos. */

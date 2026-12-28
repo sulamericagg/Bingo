@@ -25,9 +25,12 @@ import { ALL_MOBS, MOB_INDEX, type Mob as BigMob } from './content/mobs';
 import { VehNet, type VRec } from './vnet';
 import type { BossView } from './content/mobs';
 import { ITEM } from './items';
+import { blockNum } from './content/blocks';
 import { joinInvite, joinStr, reportPlaying, stopPlaying } from '../../../party/join';
 import { CROPS, PDEFS, type Piece } from './build';
 import { bus } from '../../../core/events';
+import { dropOnOffline, makeRetry, type Retry } from '../../../party/backoff';
+import { linkState } from '../../../party/hud';
 import { tap } from '../../../core/haptics';
 const ITEM_OK = (id: string) => ITEM.has(id);
 
@@ -291,6 +294,7 @@ export class NetSession {
   /** veículos fabricáveis (dono simula) */
   veh: VehNet | null = null;
   private pendingVehs: VRec[] = [];
+  private early: Record<string, any>[] = [];
   private ghosts = new Map<number, GhostMob>();
   private sendT = 0;
   private entT = 0;
@@ -314,6 +318,7 @@ export class NetSession {
   /** id do jogo no hub (grupo: o líder leva todos ao servidor) */
   gameId = 'floresta';
   private offFocus: (() => void) | null = null;
+  private offHide: (() => void) | null = null;
 
   constructor(
     readonly code: string,
@@ -324,7 +329,9 @@ export class NetSession {
     return this.you === this.host;
   }
 
+  private who: [string, string] = ['', ''];
   connect(id: string, skin: string, create: Record<string, unknown> | null): Promise<void> {
+    this.who = [id, skin];
     return new Promise((resolve, reject) => {
       const q = new URLSearchParams({ id, name: this.myName, skin });
       if (create) q.set('create', JSON.stringify(create));
@@ -362,23 +369,67 @@ export class NetSession {
         }
         this.onMsg(m);
       };
+      dropOnOffline(ws);
       ws.onclose = () => {
         if (!ok) {
           clearTimeout(timer);
           reject(new Error('closed'));
-        } else this.lost('closed');
+        } else if (this.ws === ws) this.lost('closed');
       };
     });
   }
   private pendingPeers: { id: string; name: string; skin: string; p: number[] | null }[] = [];
 
   send(m: unknown): void {
-    if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m));
+    if (this.ws?.readyState === 1 && !this.retry) this.ws.send(JSON.stringify(m));
+    // sem rede: o que eu construir/cavar vai quando voltar
+    else if (this.retry && (m as { t?: string }).t === 'op' && this.late.length < 600) this.late.push(m);
+  }
+  private late: unknown[] = [];
+  private retry: Retry | null = null;
+  /** a rede caiu: volta sozinho (até 10 min) sem sair do mundo (docs/ONLINE.md) */
+  private relink(): void {
+    if (this.retry) return;
+    linkState(t('on.lost', 'Voltando…'));
+    this.g?.persist();
+    this.retry = makeRetry(
+      () =>
+        void this.connect(this.who[0], this.who[1], null).then(
+          () => this.relinked(),
+          (e: Error) => {
+            if (this.closed) return;
+            if (['closed', 'timeout'].includes(e.message)) return this.retry?.next();
+            this.lost(e.message);
+          },
+        ),
+      { giveUpMs: 10 * 60_000, giveUp: () => this.lost('timeout') },
+    );
+    this.retry.next();
+  }
+  private relinked(): void {
+    const g = this.g;
+    this.retry?.stop();
+    this.retry = null;
+    linkState('');
+    if (!g || this.closed) return;
+    for (const a of this.peers.values()) g.sb!.removeEntity(a);
+    this.peers.clear();
+    // a lista do servidor é a verdade: repetir na ordem dá o mesmo mundo (o que já estava feito não muda)
+    for (const op of this.ops) this.apply(op);
+    for (const p of this.pendingPeers) this.addPeer(p.id, p.name, p.skin, p.p);
+    this.pendingPeers = [];
+    this.veh?.attach(this.pendingVehs);
+    this.pendingVehs = [];
+    for (const m of this.late.splice(0)) (this.send(m), this.apply((m as { op: Op }).op));
+    this.onPeers?.();
   }
 
   private lost(reason: string): void {
     if (this.closed) return;
+    if (reason === 'closed' && this.g) return this.relink();
     this.closed = true;
+    this.retry?.stop();
+    linkState('');
     notify(reason === 'kicked' ? t('mundo.net.kicked', 'O anfitrião tirou você do mundo') : t('mundo.net.lost', 'Conexão com o mundo caiu'), { kind: 'bad' });
     this.g?.goHome();
   }
@@ -403,12 +454,16 @@ export class NetSession {
     // peças: cada aparelho numera numa faixa própria (dois jogadores não geram o mesmo uid)
     sb.builds.uidFrom((1 + Math.floor(Math.random() * 90000)) * 10000);
     for (const op of this.ops) this.apply(op);
+    for (const m of this.early.splice(0)) this.onMsg(m);
     for (const p of this.pendingPeers) this.addPeer(p.id, p.name, p.skin, p.p);
     this.pendingPeers = [];
     this.veh = new VehNet(this, g);
     this.veh.attach(this.pendingVehs);
     this.pendingVehs = [];
     // grupo: o líder foi para outro servidor → vou junto (src/party; focus com cfg.srv)
+    const hide = () => g.persist(); // fechou o app sem sair: lugar e mochila ficam guardados
+    window.addEventListener('pagehide', hide);
+    this.offHide = () => window.removeEventListener('pagehide', hide);
     this.offFocus = bus.on('squad-focus', (f: { cfg?: Record<string, string | number> }) => {
       const code = String(f.cfg?.srv ?? '');
       if (this.closed || !MCODE_OK.test(code) || code === this.code) return;
@@ -489,11 +544,19 @@ export class NetSession {
 
   private onMsg(m: Record<string, any>): void {
     const g = this.g;
-    if (!g) return;
+    if (!g) {
+      // o mundo ainda está montando: blocos e circuitos que mudarem agora entram logo depois
+      if ((m.t === 'op' || (m.t === 'mg' && m.k === 'cb')) && this.early.length < 3000) this.early.push(m);
+      return;
+    }
     if (this.veh?.onMsg(m)) return;
     switch (m.t) {
       case 'join':
         this.addPeer(m.p.id, m.p.name, m.p.skin, null);
+        if (this.isHost) {
+          const all = [...this.circNow.values()];
+          for (let i = 0; i < all.length; i += 150) this.send({ t: 'mg', k: 'cb', to: m.p.id, l: all.slice(i, i + 150) });
+        }
         g.hud.toast(t('mundo.net.joined', '{n} entrou no mundo', { n: m.p.name }), 'gold');
         break;
       case 'leave': {
@@ -544,6 +607,10 @@ export class NetSession {
         g.hud.toast(this.pvp ? t('mundo.net.pvpOn', 'PvP ligado') : t('mundo.net.pvpOff', 'PvP desligado'), 'warn');
         break;
       case 'mg':
+        if (m.k === 'cb') {
+          this.circIn(m);
+          break;
+        }
         if (this.mobMsg(m)) break;
         if (m.k === 'hitm' && this.isHost) {
           const e = g.sb!.entities().find((x) => x.id === m.id);
@@ -912,6 +979,7 @@ export class NetSession {
       if (this.thumbT <= 0) this.thumbT = this.sendThumb() ? 90 : 20;
     }
     if (this.isHost) {
+      this.circFlush(dt);
       this.timersT -= dt;
       if (this.timersT <= 0) {
         this.timersT = 1;
@@ -1044,6 +1112,57 @@ export class NetSession {
     }
   }
 
+  /* ---- circuitos de Faísca: o anfitrião calcula; os outros recebem os blocos prontos ----
+   * A alavanca vira operação guardada no servidor (é escolha do jogador). O resto (fio aceso, pistão, elevador)
+   * vai só ao vivo: um pisca-pisca encheria o mundo salvo. Quem entra depois recebe o estado atual. */
+  circTouch = false;
+  private circQ: number[][] = [];
+  private circT = 0;
+  private circNow = new Map<string, number[]>();
+  circOut(x: number, y: number, z: number, n: number, r: number): void {
+    if (this.applying) return;
+    const btn = n === blockNum('botao_on');
+    if (this.circTouch && !btn) return this.send({ t: 'op', op: { k: 'b', x, y, z, n, r } });
+    if (this.isHost) this.circPush([x, y, z, n, r]);
+    else if (btn) this.send({ t: 'mg', k: 'cb', l: [[x, y, z, n, r]] });
+  }
+  private circPush(c: number[]): void {
+    this.circQ.push(c);
+    this.circNow.set(c.slice(0, 3).join(), c);
+    if (this.circNow.size > 4000) this.circNow.delete(this.circNow.keys().next().value!);
+  }
+  private circFlush(dt: number): void {
+    this.circT -= dt;
+    if (this.circT > 0 || !this.circQ.length) return;
+    this.circT = 0.1;
+    this.send({ t: 'mg', k: 'cb', l: this.circQ.splice(0, 150) });
+  }
+  private circIn(m: Record<string, any>): void {
+    const g = this.g!;
+    const sb = g.sb!;
+    const l = (Array.isArray(m.l) ? m.l : []).slice(0, 200) as number[][];
+    if (this.isHost) {
+      // convidado só aperta botão: o anfitrião confere e aperta aqui
+      const [x, y, z] = l[0] ?? [];
+      if ([x, y, z].every(Number.isInteger) && sb.blocks.getBlock(x, y, z) === blockNum('botao')) sb.circ.use(x, y, z);
+      return;
+    }
+    const plat = blockNum('elev_plat');
+    this.applying = true;
+    try {
+      for (const c of l) {
+        const [x, y, z, n, r] = c;
+        if (![x, y, z, n, r].every(Number.isInteger)) continue;
+        sb.blocks.setBlock(x, y, z, n, r);
+        this.circNow.set(x + ',' + y + ',' + z, c);
+        // o elevador subiu comigo em cima
+        if (n === plat && Math.floor(g.px) === x && Math.floor(g.pz) === z && g.py > y - 0.6 && g.py < y + 1) g.py = y + 1.01;
+      }
+    } finally {
+      this.applying = false;
+    }
+  }
+
   hitPlayer(pid: string, d: number): void {
     if (!this.pvp) {
       this.g?.hud.toast(t('mundo.net.noPvp', 'PvP desligado neste mundo'));
@@ -1056,7 +1175,10 @@ export class NetSession {
 
   close(): void {
     this.closed = true;
+    this.retry?.stop();
+    linkState('');
     this.offFocus?.();
+    this.offHide?.();
     this.offFocus = null;
     try {
       this.ws?.close();

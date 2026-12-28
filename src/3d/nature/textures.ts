@@ -17,7 +17,7 @@
  *  Documentação: docs/NATURE.md
  * ============================================================ */
 import * as THREE from 'three';
-import { hash2 } from './noise';
+import { hash2, vnoise2 } from './noise';
 import { groundDetailTexture } from './ground';
 
 /** camadas (a ordem é o índice na DataArrayTexture e nos pesos) */
@@ -104,14 +104,14 @@ function rnd(seed: number): () => number {
 }
 
 /** tracinhos de capim vistos de cima/de lado */
-function blades(x: CanvasRenderingContext2D, n: number, cols: string[], seed: number, len: [number, number], w = 1.6): void {
+function blades(x: CanvasRenderingContext2D, n: number, cols: string[], seed: number, len: [number, number], w = 1.6, fan = 1.3): void {
   const R = rnd(seed);
   x.lineCap = 'round';
   for (let k = 0; k < n; k++) {
     const px = R() * S;
     const py = R() * S;
     const L = len[0] + R() * (len[1] - len[0]);
-    const a = -Math.PI / 2 + (R() - 0.5) * 1.3;
+    const a = -Math.PI / 2 + (R() - 0.5) * fan;
     const bend = (R() - 0.5) * L * 0.6;
     x.strokeStyle = cols[Math.floor(R() * cols.length)];
     x.lineWidth = w * (0.7 + R() * 0.6);
@@ -234,12 +234,17 @@ function specks(x: CanvasRenderingContext2D, n: number, cols: string[], seed: nu
 
 const RECIPES: Record<TerrainLayer, (x: CanvasRenderingContext2D) => void> = {
   grass: (x) => {
-    base(x, '#3f7a2a', '#68a83e', 11, 14);
-    blades(x, 2600, ['#2f6a22', '#4a8a30', '#6cb042', '#86c450', '#a4d062', '#3d7a28'], 12, [5, 12], 1.5);
+    // terra escura aparecendo entre as folhinhas, capim em todas as direções (visto de cima), palha e trevo
+    base(x, '#3a3a1e', '#4a5a26', 11, 16);
+    specks(x, 260, ['rgba(70,52,30,0.5)', 'rgba(30,34,16,0.5)'], 13, [1, 3.5]);
+    blades(x, 1500, ['#3a5a22', '#45682a', '#527632'], 12, [4, 10], 1.7, 6.3);
+    blades(x, 1700, ['#4f7a2e', '#5f8a38', '#6f9a42', '#7ea54c', '#8a9a4a'], 14, [4, 11], 1.3, 6.3);
+    blades(x, 170, ['#b0a062', '#a08c50', '#c2b478'], 15, [4, 10], 1.1, 6.3);
+    specks(x, 170, ['rgba(110,150,70,0.8)', 'rgba(70,110,46,0.8)'], 16, [0.8, 1.9]);
   },
   dryGrass: (x) => {
-    base(x, '#9a8040', '#c8ad62', 21, 14);
-    blades(x, 2200, ['#8a6e34', '#b8984c', '#d8c070', '#e8d48a', '#a88a44', '#7a8a3a'], 22, [5, 13], 1.4);
+    base(x, '#6e5c34', '#a08c52', 21, 16);
+    blades(x, 2200, ['#8a6e34', '#a88c4c', '#c4ac68', '#d4c084', '#a88a44', '#7a8a3a'], 22, [5, 13], 1.4, 6.3);
   },
   forestFloor: (x) => {
     base(x, '#4a3a26', '#5e4c30', 31, 12);
@@ -411,6 +416,40 @@ export function lerpSplat(w: Float32Array, layer: number, s: number): void {
 
 /* ------------------------------ material ------------------------------ */
 
+/** o que a natureza sabe de um ponto do chão */
+export interface GroundInfo {
+  /** 0 plano … 1 paredão (1 − normal.y) */
+  slope: number;
+  /** 0 seco … 1 encharcado (beira de água, fundo de vale) */
+  wet?: number;
+  /** 0 aberto … 1 debaixo de copa fechada */
+  shade?: number;
+  /** 0 fora … 1 no meio do caminho batido */
+  path?: number;
+}
+/**
+ * Pesos naturais de um vértice: grama no plano úmido, capim seco em manchas, folha caída debaixo das copas,
+ * terra onde inclina, pedra no paredão, lama na beira da água, caminho de terra. Zera `w` e preenche.
+ */
+export function naturalSplat(w: Float32Array, x: number, z: number, g: GroundInfo): void {
+  w.fill(0);
+  w[TL.grass] = 1;
+  const st = (a: number, b: number, v: number) => {
+    const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const wet = g.wet ?? 0.35;
+  const n = vnoise2(x * 0.055, z * 0.055, 71);
+  const m = vnoise2(x * 0.21, z * 0.21, 72);
+  const f = vnoise2(x * 0.7, z * 0.7, 73);
+  lerpSplat(w, TL.dryGrass, st(0.55, 0.85, n + (0.35 - wet) * 0.8 + (m - 0.5) * 0.3) * 0.85);
+  lerpSplat(w, TL.forestFloor, st(0.3, 0.75, (g.shade ?? 0) + (m - 0.5) * 0.5));
+  lerpSplat(w, TL.dirt, Math.max(st(0.16, 0.36, g.slope + (f - 0.5) * 0.12), st(0.8, 0.95, m) * 0.7));
+  lerpSplat(w, TL.mud, st(0.6, 0.9, wet + (f - 0.5) * 0.3) * (1 - st(0.2, 0.4, g.slope)));
+  lerpSplat(w, TL.stone, st(0.34, 0.56, g.slope + (m - 0.5) * 0.14));
+  if (g.path) lerpSplat(w, wet > 0.7 ? TL.mud : TL.dirt, st(0.2, 0.8, g.path + (f - 0.5) * 0.4));
+}
+
 export interface TerrainOpts {
   /** nível de qualidade: 0 = só a camada mais forte, sem manchas grandes */
   tier: number;
@@ -484,8 +523,9 @@ uniform float uOwn[${NL}];
 uniform float uScl[${NL}];
 varying vec4 vS0; varying vec4 vS1; varying vec4 vS2;
 varying vec3 vTW; varying vec3 vTN;
-vec3 terrLayer(int i, vec2 uv, vec3 base) {
+vec3 terrLayer(int i, vec2 uv, vec3 base, float mk) {
   vec3 t = texture(uTerr, vec3(uv * uScl[i], float(i))).rgb;
+  ${macro ? '// segunda leitura girada e maior, em manchas: o olho não acha a repetição\n  vec2 r = mat2(0.809, 0.588, -0.588, 0.809) * uv * uScl[i] * 0.43 + 0.31;\n  t = mix(t, texture(uTerr, vec3(r, float(i))).rgb, smoothstep(0.38, 0.62, mk) * 0.75);' : ''}
   return mix(base * t / max(uMean[i], vec3(0.02)), t, uOwn[i]);
 }`,
       )
@@ -504,9 +544,17 @@ vec3 terrLayer(int i, vec2 uv, vec3 base) {
   }
   vec3 an = abs(vTN);
   vec2 uv = an.y > 0.6 ? vTW.xz : (an.x > an.z ? vTW.zy : vTW.xy);
-  vec3 col = terrLayer(i1, uv, vColor);
-  ${one ? '' : 'float f = b2 / max(b1 + b2, 1e-4); if (f > 0.02) col = mix(col, terrLayer(i2, uv, vColor), f);'}
-  ${macro ? 'col *= 0.84 + texture2D(uGTex, uv * 0.045 + vec2(0.37, 0.71)).r * 0.32;' : ''}
+  // emenda de duas camadas: desfeita por ruído (terra entra na grama aos dentes), nunca um degradê liso
+  int lo = min(i1, i2); int hi = max(i1, i2);
+  float g = (i1 > i2 ? b1 : b2) / max(b1 + b2, 1e-4);
+  float n1 = texture2D(uGTex, uv * 0.31).r;
+  ${one ? '' : 'float n2 = texture2D(uGTex, uv * 0.045 + vec2(0.37, 0.71)).r; n1 = n1 * 0.7 + texture2D(uGTex, uv * 1.7).r * 0.3;'}
+  float e = clamp(g + (n1 - 0.5) * 5.2 * g * (1.0 - g), 0.0, 1.0);
+  ${one ? 'vec3 col = terrLayer(e > 0.5 ? hi : lo, uv, vColor, 0.0);' : `e = smoothstep(0.3, 0.7, e);
+  vec3 col = e < 0.98 ? terrLayer(lo, uv, vColor, n2) : vec3(0.0);
+  if (e > 0.02) col = mix(col, terrLayer(hi, uv, vColor, n2), e);
+  // manchas largas: mais seco aqui, mais úmido ali
+  col *= mix(vec3(0.84, 0.9, 0.92), vec3(1.2, 1.1, 0.96), n2);`}
   ${
     o.strips
       ? `{
@@ -514,7 +562,7 @@ vec3 terrLayer(int i, vec2 uv, vec3 base) {
     float aa = max(fwidth(sd), 0.02);
     float sm = (1.0 - smoothstep(${o.strips.half.toFixed(2)} - aa, ${o.strips.half.toFixed(2)} + aa, sd)) * smoothstep(0.55, 0.75, an.y);
     if (sm > 0.0) {
-      vec3 rc = terrLayer(${TL[o.strips.layer]}, vTW.xz, vec3(${o.strips.color.map((v) => v.toFixed(3)).join(',')}));
+      vec3 rc = terrLayer(${TL[o.strips.layer]}, vTW.xz, vec3(${o.strips.color.map((v) => v.toFixed(3)).join(',')}), 0.0);
       // meio-fio escuro fininho na borda (pintura limpa)
       float edge = smoothstep(${(o.strips.half - 0.25).toFixed(2)}, ${o.strips.half.toFixed(2)}, sd);
       col = mix(col, rc * (1.0 - edge * 0.25), sm);
@@ -526,6 +574,6 @@ vec3 terrLayer(int i, vec2 uv, vec3 base) {
 }`,
       );
   };
-  m.customProgramCacheKey = () => `terrain3_${one ? 1 : 0}_${macro ? 1 : 0}_${o.noSplat ? 'n' + top : 's'}${o.strips ? '_r' + o.strips.period + o.strips.half : ''}`;
+  m.customProgramCacheKey = () => `terrain4_${one ? 1 : 0}_${macro ? 1 : 0}_${o.noSplat ? 'n' + top : 's'}${o.strips ? '_r' + o.strips.period + o.strips.half : ''}`;
   return m;
 }
