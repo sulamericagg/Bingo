@@ -25,6 +25,10 @@ const GRAD: [string, string, string, string][] = [
   ['leather', '#e6a45e', '#a9642b', '#5f3212'],
   ['purple', '#d8c6ff', '#8f6af0', '#4a2fa8'],
 ];
+/** metal e fundo do volante (h3w), do painel (h3d) e dos pedais (h3p): ficam aqui porque um degradê
+ *  dentro de um HUD escondido não pinta o HUD que está à mostra */
+const PARTS =
+  '<linearGradient id="h3w-r" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#6b7077"/><stop offset=".45" stop-color="#2e3237"/><stop offset="1" stop-color="#0f1113"/></linearGradient><linearGradient id="h3w-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f5f7"/><stop offset=".5" stop-color="#a3acb5"/><stop offset="1" stop-color="#59626b"/></linearGradient><linearGradient id="h3d-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a5442"/><stop offset=".16" stop-color="#46362a"/><stop offset="1" stop-color="#1b130d"/></linearGradient><linearGradient id="h3d-rim" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#9aa3ac"/><stop offset=".7" stop-color="#dfe4e8"/><stop offset="1" stop-color="#4d555d"/></linearGradient><radialGradient id="h3d-face" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#2c333b"/><stop offset="1" stop-color="#0b0e11"/></radialGradient><linearGradient id="h3p-m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#aab3bc"/><stop offset=".55" stop-color="#e8edf1"/><stop offset="1" stop-color="#5b646d"/></linearGradient><linearGradient id="h3p-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#575c63"/><stop offset=".35" stop-color="#31353a"/><stop offset="1" stop-color="#17191c"/></linearGradient>';
 const ID = 'h3-defs';
 /** cria (uma vez) os degradês usados pelos ícones */
 export function ensureHudDefs(): void {
@@ -34,7 +38,7 @@ export function ensureHudDefs(): void {
   d.setAttribute('aria-hidden', 'true');
   // largura 0 (e não display:none): vários navegadores ignoram degradê de um SVG escondido
   d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
-  d.innerHTML = `<svg width="0" height="0"><defs>${GRAD.map(([n, a, b, c]) => `<linearGradient id="h3-${n}" x1=".2" y1="0" x2=".75" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".45" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`).join('')}<radialGradient id="h3-ball" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#ffe3f6"/><stop offset=".4" stop-color="#ff86cf"/><stop offset="1" stop-color="#b52a80"/></radialGradient><radialGradient id="h3-shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs></svg>`;
+  d.innerHTML = `<svg width="0" height="0"><defs>${GRAD.map(([n, a, b, c]) => `<linearGradient id="h3-${n}" x1=".2" y1="0" x2=".75" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".45" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`).join('')}${PARTS}<radialGradient id="h3-ball" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#ffe3f6"/><stop offset=".4" stop-color="#ff86cf"/><stop offset="1" stop-color="#b52a80"/></radialGradient><radialGradient id="h3-shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs></svg>`;
   document.body.appendChild(d);
 }
 /** ícone como SVG independente (para virar imagem ou textura): leva junto os degradês que usa */

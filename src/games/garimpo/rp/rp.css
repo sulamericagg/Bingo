@@ -168,7 +168,7 @@
 .hw-hud.cab .hw-dash{display:none}
 .hw-cab .h3-wheel svg{opacity:.16;filter:none}
 .hw-cab .h3-wheel.on svg{opacity:.3}
-.hw-hud.work .hw-dash,.hw-hud.work .hw-prog,.hw-hud.work .hw-brk{display:none}
+.hw-hud.work .hw-dash,.hw-hud.work .hw-prog,.hw-hud.work .hw-pedals{display:none}
 .hw-hud[hidden]{display:none}
 .hw-gapm{display:flex;align-items:center;gap:10px}
 .hw-gapm i{display:block;width:130px;height:12px;border-radius:6px;background:linear-gradient(#15100c,#3a2c20);box-shadow:0 0 0 2px #16100b;position:relative}
@@ -180,7 +180,11 @@
 .rp-hud.road .rp-clock{left:50%;top:calc(var(--edge-t,8px) + 62px)}
 .gb-tall .rp-hud.road .rp-clock{top:calc(var(--edge-t,8px) + 130px)}
 /* ações do lugar, na estrada: acima do acelerador */
-.rp-hud.road .rp-acts{--gb-lift:var(--hw-lift,0px);--ah:154}
+.rp-hud.road .rp-acts{--gb-lift:var(--hw-lift,0px);--ah:154;flex-wrap:wrap-reverse;align-content:flex-start;align-items:flex-start;gap:14px}
+.rp-act{flex:none}
+.gb-root:not(:has(.rp-meters>:not([hidden]))) .hw-cargo{left:calc(var(--edge-l,10px) + 6px)}
+.hw-hud.cab .hw-cruise{right:calc(var(--edge-r,10px) + 9px);bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + var(--hw-lift,0px) + 148px*var(--s))}
+.hw-hud.cab.tall .hw-cruise{bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + var(--hw-lift,0px) + 310px*var(--s))}
 .rp-hud.road .rp-meters{top:calc(var(--edge-t,8px) + 6px)}
 .rp-scr.rp-result{padding-top:6px}
 .rp-result h2{margin:0 0 2px;font-size:19px}
