@@ -6,7 +6,9 @@
  *  - sensibilidade / inverter Y das preferências; giroscópio opcional;
  *  - multitoque seguro (convive com joystick e botões; um dedo por controle).
  */
+import { vin } from '../input/state';
 import { ensureTouchCss } from './css';
+import { ergo } from './ergo';
 import { Gyro } from './gyro';
 import { controls, onControlsChange } from './settings';
 import { surfaceOf, type TouchClaimer } from './surface';
@@ -148,9 +150,30 @@ export class LookDrag implements TouchClaimer {
     this.py -= oy;
     if (Math.abs(this.px) < 0.01) this.px = 0;
     if (Math.abs(this.py) < 0.01) this.py = 0;
-    const s = this.o.baseSens * controls.lookSens;
+    const inv = controls.invertY ? -1 : 1;
+    const s = this.o.baseSens * controls.lookSens * ergo().lookMul;
     let yaw = ox * s,
-      pitch = oy * s * (controls.invertY ? -1 : 1);
+      pitch = oy * s * inv;
+    if (this.enabled) {
+      vin.lookReadAt = now;
+      // escala do jogo (quem pede baseSens maior/menor quer o mesmo no mouse e no controle)
+      const g = this.o.baseSens / 0.0055;
+      // MOUSE PRESO NA MIRA (pointer lock): movimento cru, sem suavização nem aceleração
+      if (vin.locked && (vin.mdx !== 0 || vin.mdy !== 0)) {
+        const k = 0.0024 * controls.mouseSens * g;
+        yaw += vin.mdx * k;
+        pitch += vin.mdy * k * inv;
+        vin.mdx = vin.mdy = 0;
+      }
+      // CONTROLE: analógico direito = velocidade de giro (curva fina perto do centro)
+      if (vin.mode === 'pad' && vin.play && (vin.rx !== 0 || vin.ry !== 0) && now - vin.rightJoyAt > 250) {
+        const m = Math.min(1, Math.hypot(vin.rx, vin.ry));
+        const c = Math.pow(m, 1.7) / m;
+        const k = controls.padSens * ergo().lookMul * g * dt;
+        yaw += vin.rx * c * 3.1 * k;
+        pitch += vin.ry * c * 2.0 * k * inv;
+      }
+    }
     if (this.gyro) {
       const [gy, gp] = this.gyro.consume(dt);
       yaw += gy;

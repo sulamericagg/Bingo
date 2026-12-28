@@ -4,6 +4,7 @@
  */
 import { tap } from '../../core/haptics';
 import { ensureTouchCss } from './css';
+import { ergo } from './ergo';
 
 export interface ButtonOptions {
   /** no toque (pointerdown) */
@@ -55,7 +56,7 @@ export function bindButton(el: HTMLElement, o: ButtonOptions): BoundButton {
     window.addEventListener('blur', blurUp);
     if (o.haptic !== false) tap(o.haptic || 'light');
     o.onPress?.(e);
-    if (o.onHold) holdT = window.setTimeout(() => pid >= 0 && o.onHold!(), o.holdMs ?? 450);
+    if (o.onHold) holdT = window.setTimeout(() => pid >= 0 && o.onHold!(), (o.holdMs ?? 450) * ergo().holdMul); // segurar: mais curto para os pequenos
     if (o.repeatMs) repT = window.setInterval(() => pid >= 0 && o.onPress?.(e), o.repeatMs);
   };
   const up = (e: PointerEvent | null) => {
