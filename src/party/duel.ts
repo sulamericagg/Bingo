@@ -26,6 +26,8 @@ import { me, wsUrl } from '../social/net';
 import { type DuelEntry, newDuelCode, DUEL_CODE_RE, FRIENDS_SVG } from './duel-link';
 import { joinStr, reportPlaying, stopPlaying } from './join';
 import { syncBusy } from './sync-state';
+import { dropOnOffline, makeRetry, type Retry } from './backoff';
+import { linkState } from './hud';
 import './duel.css';
 
 export { freshDuel, takeDuel, registerDuelGame } from './duel-link';
@@ -54,6 +56,7 @@ interface RoomState {
   rank: 'score' | 'time';
   n: number;
   players: DuelPlayer[];
+  ranks?: Rank[];
 }
 interface Rank {
   id: string;
@@ -79,13 +82,56 @@ class DuelNet {
   onRes: ((r: Rank[]) => void) | null = null;
   onClose: (() => void) | null = null;
   closed = false;
+  /** a conexão caiu e estou tentando voltar (true) / voltei ou desisti (false) */
+  onLink: ((down: boolean) => void) | null = null;
+  get relinked(): boolean {
+    return !!this.retry;
+  }
+  private who: Who | null = null;
+  private retry: Retry | null = null;
+  /** último "terminei": se a conexão caiu bem na hora, vai de novo na volta */
+  private fin: { round: number; m: unknown } | null = null;
 
   constructor(
     readonly game: string,
     readonly code: string,
   ) {}
 
+  /** caiu no meio: a rodada continua aqui e o lugar fica guardado no servidor; tenta por até 1 min */
+  private relink(): void {
+    if (this.closed) return;
+    if (!this.retry) {
+      this.onLink?.(true);
+      const end = () => {
+        this.retry?.stop();
+        this.retry = null;
+        this.onLink?.(false);
+        if (!this.closed) this.onClose?.();
+      };
+      this.retry = makeRetry(
+        () => {
+          const s = this.state;
+          this.open(this.who!, s?.phase === 'lobby' && s.host === this.you).then(
+            () => {
+              if (this.closed) return this.close();
+              this.retry?.stop();
+              this.retry = null;
+              this.onLink?.(false);
+              const n = this.state!;
+              if (this.fin && this.fin.round === n.round && (n.phase === 'count' || n.phase === 'play') && !n.players.find((p) => p.id === this.you)?.done) this.send(this.fin.m);
+            },
+            // a sala não existe mais / a rodada é outra: não adianta insistir
+            (e) => (/offline|timeout/.test((e as Error).message) ? this.retry?.next() : end()),
+          );
+        },
+        { giveUpMs: 60_000, giveUp: end, max: 6000 },
+      );
+    }
+    this.retry.next();
+  }
+
   open(who: Who, create: boolean): Promise<void> {
+    this.who = who;
     return new Promise((resolve, reject) => {
       let ws: WebSocket;
       try {
@@ -137,7 +183,8 @@ class DuelNet {
           this.onPeer?.(m.id, m.s, m.p, m.x);
         } else if (m.t === 'res') this.onRes?.(m.ranks as Rank[]);
       };
-      ws.onclose = () => {
+      dropOnOffline(ws);
+      ws.onclose = (e) => {
         clearTimeout(timer);
         if (!settled) {
           settled = true;
@@ -146,17 +193,24 @@ class DuelNet {
         }
         if (this.ws === ws) {
           this.ws = null;
-          if (!this.closed) this.onClose?.();
+          if (this.closed) return;
+          // entrei por outro aparelho: aqui acabou
+          if (e.reason === 'replaced') this.onClose?.();
+          else this.relink();
         }
       };
       ws.onerror = () => {};
     });
   }
   send(m: unknown): void {
+    if ((m as { t: string }).t === 'fin') this.fin = { round: this.state?.round ?? 0, m };
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m));
   }
   close(): void {
     this.closed = true;
+    if (this.retry) this.onLink?.(false);
+    this.retry?.stop();
+    this.retry = null;
     try {
       this.ws?.close();
     } catch {
@@ -383,6 +437,7 @@ export function startDuel(o: DuelOpts): DuelCtl {
       if (x !== undefined) o.onGhost?.(id, x);
     };
     n.onRes = (r) => showResults(r);
+    n.onLink = (down) => linkState(down ? t('on.lost', 'Voltando…') : '');
     n.onClose = () => {
       if (dead) return;
       notify(t('duel.lost', 'A conexão do duelo caiu.'), { icon: 'cloud-off', kind: 'warn' });
@@ -403,7 +458,9 @@ export function startDuel(o: DuelOpts): DuelCtl {
       else refreshBar();
     } else if (s.phase === 'done') {
       // entrou numa sala que acabou de terminar: fica na sala até a revanche
-      if (!lastRanks && !playing) showLobby(s);
+      // a rodada acabou enquanto eu estava sem sinal: mostra o pódio
+      if (!lastRanks && playing && s.ranks && net?.relinked) showResults(s.ranks);
+      else if (!lastRanks && !playing) showLobby(s);
       else refreshBar();
     }
   };
