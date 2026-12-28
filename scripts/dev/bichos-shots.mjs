@@ -5,14 +5,14 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const [, , out, cols = '3', js] = process.argv;
 const W = +(process.env.W ?? 640), H = +(process.env.H ?? 440);
-const sv = spawn('npx', ['vite', '--port', '5397', '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore', detached: true });
+const sv = spawn('npx', ['vite', '--port', '5732', '--host', '127.0.0.1', '--strictPort'], { stdio: 'ignore', detached: true });
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
   const p = await b.newPage({ viewport: { width: W, height: H } });
   await p.addInitScript(() => { window.WebSocket = class extends EventTarget { send() {} close() {} }; });
   p.on('pageerror', (e) => console.log('erro', e.message.slice(0, 300)));
   p.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 900)); });
-  for (let i = 0; i < 40; i++) { try { await p.goto('http://127.0.0.1:5397/scripts/dev/bichos.html'); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+  for (let i = 0; i < 40; i++) { try { await p.goto('http://127.0.0.1:5732/scripts/dev/bichos.html'); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   await p.waitForFunction(() => window.__b, null, { timeout: 60000 });
   const im = [];
   for (const s of eval(js)) {

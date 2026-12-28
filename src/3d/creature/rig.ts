@@ -7,7 +7,8 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
-import { furShells, type BuildO, type Sculpt, type V3 } from './sculpt';
+import { bake } from './bake';
+import type { BuildO, Sculpt, V3 } from './sculpt';
 import { skinMat, type SkinMat, type SkinO } from './skin';
 
 const TAU = Math.PI * 2;
@@ -160,9 +161,11 @@ interface Kitted {
   geo: THREE.BufferGeometry[];
   fur: THREE.BufferGeometry | null;
   s: Sculpt;
+  ready: boolean;
+  wait: Promise<void>;
 }
 const CACHE = new Map<string, Kitted>();
-/** tempo gasto esculpindo (ms), para medir */
+/** tempo entre pedir e chegar (ms), para medir */
 export const sculptMs: Record<string, number> = {};
 function kit(sp: Species, tier: Tier): Kitted {
   const q = tier >= 2 ? 1 : 0;
@@ -170,17 +173,21 @@ function kit(sp: Species, tier: Tier): Kitted {
   let c = CACHE.get(key);
   if (c) return c;
   const t0 = performance.now();
-  const s = sp.sculpt();
-  const lv = q ? [0, 1, 2] : [1, 2];
-  const geo = lv.map((i) => s.build({ cell: sp.cells[i], fine: i < 2 ? sp.fine : undefined, far: i === 2 }));
   const n = tier === 3 ? (sp.shells?.[1] ?? 0) : tier === 2 ? (sp.shells?.[0] ?? 0) : 0;
-  const fur = n && sp.skin.furLen ? furShells(geo[1], n) : null;
-  c = { geo, fur, s };
-  CACHE.set(key, c);
-  sculptMs[key] = Math.round(performance.now() - t0);
-  sculptInfo[key] = geo.map((g) => [g.userData.grid, g.userData.ms]);
+  const s = sp.sculpt();
+  const k: Kitted = { geo: [], fur: null, s, ready: false, wait: Promise.resolve() };
+  k.wait = bake(key, sp.id, s, { cells: sp.cells, fine: sp.fine, lv: q ? [0, 1, 2] : [1, 2], fur: n && sp.skin.furLen ? n : 0 }).then((b) => {
+    k.geo = b.geo;
+    k.fur = b.fur;
+    k.ready = true;
+    sculptMs[key] = Math.round(performance.now() - t0);
+    sculptInfo[key] = b.geo.map((g) => [g.userData.grid, g.userData.ms]);
+  });
+  CACHE.set(key, (c = k));
   return c;
 }
+/** já vai esculpindo (tela de carregar) */
+export const warm = (sp: Species, tier: Tier): Promise<void> => kit(sp, tier).wait;
 
 export type Act = 'live' | 'eat' | 'sleep' | 'sit' | 'climb' | 'hang' | 'stun' | 'dead' | 'wave' | 'guard' | 'alert';
 
@@ -189,8 +196,11 @@ export abstract class Creature {
   readonly rig: Rig;
   readonly lod = new THREE.LOD();
   readonly skin: SkinMat;
-  /** multiplica o tamanho do modelo */
-  readonly scale: number;
+  /** multiplica o tamanho do modelo (ver `resize`) */
+  scale: number;
+  /** o corpo chegou (a malha é esculpida fora do quadro) */
+  readonly ready: Promise<void>;
+  private gone = false;
   act: Act = 'live';
   /** m/s no chão, do próprio deslocamento */
   speed = 0;
@@ -224,6 +234,25 @@ export abstract class Creature {
     if (look !== undefined) (this.skin.mat as THREE.MeshStandardMaterial).color.set(look);
     if (look !== undefined && this.skin.shell) (this.skin.shell as THREE.MeshStandardMaterial).color.set(look);
     this.root.add(this.rig.bones[0], this.lod);
+    this.root.scale.setScalar(sp.scale);
+    if (k.ready) this.dress(k, sp);
+    this.ready = k.wait.then(() => {
+      if (!this.lod.levels.length && !this.gone) this.dress(k, sp);
+    });
+  }
+  /** clareia/escurece a pele para a luz do jogo (1 = como esculpido) */
+  tint(k: number): this {
+    (this.skin.mat as THREE.MeshStandardMaterial).color.setScalar(k);
+    if (this.skin.shell) (this.skin.shell as THREE.MeshStandardMaterial).color.setScalar(k);
+    return this;
+  }
+  /** tamanho próprio deste bicho (1 = o da espécie) */
+  resize(k: number): this {
+    this.scale *= k;
+    this.root.scale.setScalar(this.scale);
+    return this;
+  }
+  private dress(k: Kitted, sp: Species): void {
     const d = sp.dist ?? [9, 24];
     const I = new THREE.Matrix4();
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material, cast: boolean) => {
@@ -241,7 +270,6 @@ export abstract class Creature {
       if (i === 0 && k.fur && this.skin.shell) o.add(mesh(k.fur, this.skin.shell, false));
       this.lod.addLevel(o, i === 0 ? 0 : k.geo.length === 2 ? d[1] * 0.7 : d[i - 1]);
     });
-    this.root.scale.setScalar(sp.scale);
   }
   /** peso macio da atitude `a` */
   protected w(a: Act): number {
@@ -307,6 +335,7 @@ export abstract class Creature {
   }
   protected abstract pose(dt: number, lx: number, ly: number): void;
   dispose(): void {
+    this.gone = true;
     this.root.removeFromParent();
     this.rig.skeleton.dispose();
     this.skin.dispose();

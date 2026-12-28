@@ -229,7 +229,7 @@ const COLOR = (kind: SkinKind, shell: boolean) => /* glsl */ `
   }
   col *= mix(1.0, vCF.z, 0.8);
   col = mix(col, vec3(0.95, 0.2, 0.14), uHurt * 0.55);
-  diffuseColor.rgb = col;
+  diffuseColor.rgb = col * diffuse;
 }
 `;
 const BUMP = /* glsl */ `

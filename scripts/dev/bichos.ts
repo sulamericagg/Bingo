@@ -25,10 +25,11 @@ const cam = new THREE.PerspectiveCamera(32, 1.6, 0.02, 200);
 export interface Shot { id: string; act?: Act; speed?: number; t?: number; yaw?: number; pitch?: number; dist?: number; tier?: Tier; lod?: number; atk?: number; hit?: number; at?: [number, number, number]; o?: Record<string, unknown>; night?: boolean; y?: number; rot?: Record<string, [number, number, number]> }
 const make = C.MAKERS as Record<string, (t: Tier) => Creature>;
 let cur: Creature | null = null;
-const shot = (s: Shot, w = 640, h = 440): { tris: number; calls: number; ms: number; url: string } => {
+const shot = async (s: Shot, w = 640, h = 440): Promise<{ tris: number; calls: number; ms: number; url: string }> => {
   if (cur) cur.dispose();
   const c = (cur = make[s.id](s.tier ?? 3));
   sc.add(c.root);
+  await c.ready;
   Object.assign(c, s.o ?? {});
   c.act = s.act ?? 'live';
   c.t = 1;
