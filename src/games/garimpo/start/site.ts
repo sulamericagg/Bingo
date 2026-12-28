@@ -9,7 +9,9 @@
 import * as THREE from 'three';
 import { npcSpec, PaperChar } from '../../../3d/paper';
 import type { World } from '../world';
-import { buildCampfire, buildPier, buildTent, iconSprite, type Campfire } from './models';
+import { Fire } from '../../../3d/gfx/fire';
+import { buildBuyerBoat, buildFirepit, buildPier, buildTent, PIER } from './build';
+import { iconSprite } from './models';
 import { levelPad } from '../pad';
 import { SI } from './icons';
 import { CELL, N, V } from '../terrain';
@@ -28,7 +30,8 @@ export interface SiteLayout {
   tent: P3;
   fire: P3;
   sluice: P3;
-  pier: P3;
+  /** entrada do cais (z local 0); o tampo segue `len` metros para dentro da água (−z local) */
+  pier: P3 & { y: number; len: number; down: number };
   /** onde o Bloop nasce e onde se lava a bateia */
   spawn: P3;
   pan: { x: number; z: number };
@@ -87,7 +90,30 @@ export function siteLayout(w: World): SiteLayout {
       const tent = at(7.5, 4);
       const fire = at(4.6, 0.8);
       const sl = at(0.9, -4);
-      const pier = at(1.4, -10);
+      // cais: começa onde a margem fica a ~40 cm da água e vai até ter fundo para o barco
+      // (aponta para o meio do lago; das direções perto do acampamento fica a que chega antes no fundo)
+      let pier = sh;
+      let pd = [fx, fz];
+      let plen = 9;
+      let pbest = 1e9;
+      for (let q = 0; q < 9; q++) {
+        const a2 = a - (8.5 + q * 0.7) / rs;
+        const dx = Math.sin(a2);
+        const dz = Math.cos(a2);
+        const hh = (r: number) => T.heightAt(L.x + dx * r, L.z + dz * r) - L.level;
+        let r0 = L.r + 9;
+        while (r0 > 3 && hh(r0) > 0.45) r0 -= 0.25;
+        let r1 = r0 - 4;
+        while (r1 > 1 && hh(r1) > -0.7) r1 -= 0.25;
+        const sc = r0 - r1 + (hh(r1) > -0.7 ? 20 : 0) + q * 0.25;
+        if (sc < pbest) {
+          pbest = sc;
+          pier = { x: L.x + dx * r0, z: L.z + dz * r0 };
+          pd = [dx, dz];
+          plen = r0 - r1 + 3.2;
+        }
+      }
+      const pierY = Math.max(L.level + 0.4, T.heightAt(pier.x, pier.z) + 0.03);
       const spawn = at(6, -1.5);
       best = {
         shore: sh,
@@ -98,12 +124,12 @@ export function siteLayout(w: World): SiteLayout {
         // cabeça da calha (lado +yaw) virada para a água
         sluice: { ...sl, yaw: yawOf(-fx, -fz) },
         // píer entra na água (−z local = para a água)
-        pier: { ...pier, yaw: yawOf(fx, fz) },
+        pier: { ...pier, yaw: yawOf(pd[0], pd[1]), y: pierY, len: Math.max(8.2, Math.min(13, plen)), down: pierY - (L.level - 1.7) },
         spawn: face(spawn, sh.x + fx * 5 - sx * 7.5, sh.z + fz * 5 - sz * 7.5),
         pan: at(-0.4, -1.2),
         placer: { ...at(5, -7.5), r: 4.5 },
         bench: face(at(9.5, 0), sh.x, sh.z),
-        buyer: at(2.2, -10),
+        buyer: { x: pier.x + pd[0] * 0.35 + pd[1] * 0.86, z: pier.z + pd[1] * 0.35 - pd[0] * 0.86 },
       };
       if (bad === 0 && slope < 1.4) break;
     }
@@ -136,8 +162,11 @@ export class Site {
   readonly lay: SiteLayout;
   readonly group = new THREE.Group();
   readonly tent: THREE.Group;
-  readonly fire: Campfire;
+  readonly pit: THREE.Group;
   readonly pier: THREE.Group;
+  readonly boat: THREE.Group;
+  private fire: Fire | null = null;
+  private fireQ: unknown = null;
   readonly buyer: PaperChar;
   private tags: THREE.Sprite[] = [];
   private t = 0;
@@ -145,8 +174,8 @@ export class Site {
   readonly circles: { x: number; z: number; r: number }[] = [];
 
   constructor(
-    w: World,
-    tier: number,
+    private w: World,
+    _tier: number,
     collide = true,
   ) {
     const lay = siteLayout(w);
@@ -164,20 +193,27 @@ export class Site {
     levelPad(T, lay.fire.x, lay.fire.z, 0, 0.9, 0.9, { skirt: 1.6, minY, floor: false });
     levelPad(T, lay.bench.x, lay.bench.z, lay.bench.yaw, 0.9, 1.3, { skirt: 1.6, minY, floor: false });
     this.tent = buildTent();
-    put(this.tent, lay.tent, -0.05);
-    this.fire = buildCampfire(tier);
-    put(this.fire.root, lay.fire, -0.02);
+    put(this.tent, lay.tent, -0.01);
+    this.pit = buildFirepit();
+    put(this.pit, lay.fire, -0.02);
     // (a "calha velha quebrada" saiu: parecia uma máquina flutuando e torta. Antes de consertar/comprar
     //  a calha é só uma SILHUETA "a liberar", assentada no lugar — start/camp.ts)
-    this.pier = buildPier();
-    // o píer fica na altura da margem (as estacas entram na água)
-    this.pier.position.set(lay.pier.x, Math.max(T.heightAt(lay.pier.x, lay.pier.z) - 0.15, w.map.lake.level + 0.1), lay.pier.z);
-    this.pier.rotation.y = lay.pier.yaw + Math.PI;
+    const L = lay.pier;
+    this.pier = buildPier(L.len, L.down);
+    this.pier.position.set(L.x, L.y, L.z);
+    this.pier.rotation.y = L.yaw;
     this.group.add(this.pier);
-    // comprador de ouro (Bloop de chapéu) na mesinha do píer
-    this.buyer = new PaperChar(npcSpec('#3a6a8a', '#e8c27a', { head: 'h_cap' }), { radius: 0.5, cell: 96, shadow: true });
-    const bp = new THREE.Vector3(0.55, 0.66, -1.2);
+    // barco do comprador encostado na passarela, de proa para a terra, boiando na linha d'água
+    this.boat = buildBuyerBoat();
+    const at = new THREE.Vector3(PIER.walkX + PIER.walkW / 2 + 1.22, 0, -L.len + 2.9);
     this.pier.updateMatrixWorld(true);
+    this.pier.localToWorld(at);
+    this.boat.position.set(at.x, w.map.lake.level, at.z);
+    this.boat.rotation.y = L.yaw;
+    this.group.add(this.boat);
+    // comprador de ouro atrás da mesa, na sombra do toldo
+    this.buyer = new PaperChar(npcSpec('#3a6a8a', '#e8c27a', { head: 'h_cap' }), { radius: 0.48, cell: 128, shadow: true });
+    const bp = new THREE.Vector3(0.86, 0, -1.72);
     this.pier.localToWorld(bp);
     this.buyer.root.position.copy(bp);
     this.group.add(this.buyer.root);
@@ -189,7 +225,7 @@ export class Site {
       this.tags.push(sp);
       return sp;
     };
-    tag(SI.sell, bp.x, bp.z, 2.6);
+    tag(SI.sell, bp.x, bp.z, L.y - T.heightAt(bp.x, bp.z) + 2.75);
     tag(SI.tent, lay.tent.x, lay.tent.z, 2.9, '#9fd0ff');
     w.scene.add(this.group);
     if (collide) {
@@ -200,6 +236,18 @@ export class Site {
       };
       c(lay.tent.x, lay.tent.z, 1.5);
       c(lay.fire.x, lay.fire.z, 0.7);
+      // cais: tampo é chão (anda-se por cima e sobe-se nele saindo da água), mesa é parede, barco é sólido
+      const { wide, deep, walkX, walkW } = PIER;
+      w.floors.add('pier', this.pier, {
+        floors: [
+          [-wide / 2, -deep, wide / 2, 0.06, 0, 0, 0.45],
+          [walkX - walkW / 2, -L.len, walkX + walkW / 2, -deep + 0.1, 0, 0],
+        ],
+        walls: [[0.21, -1.28, 1.51, -0.62]],
+      });
+      const s = Math.sin(L.yaw);
+      const k = Math.cos(L.yaw);
+      for (const o of [-1.8, -0.6, 0.6, 1.7]) c(at.x + s * o, at.z + k * o, o > 1 ? 0.6 : 0.9);
     }
   }
   /** testes/abertura: esconde as plaquinhas */
@@ -208,12 +256,36 @@ export class Site {
   }
   update(dt: number, cam: THREE.Camera, night: number): void {
     this.t += dt;
-    this.fire.update(this.t, night);
+    // placa só orienta de longe: perto ela ficaria enorme e cortada na borda da tela
+    for (const s of this.tags) s.material.opacity = Math.max(0, Math.min(1, (s.position.distanceTo(cam.position) - 8) / 4));
+    const w = this.w;
+    const env = w.atmos?.env;
+    // o fogo é do gfx: nasce (e renasce) com o ambiente do nível de qualidade
+    if (env && this.fireQ !== env.quality) {
+      this.fire?.dispose();
+      this.fireQ = env.quality;
+      this.fire = new Fire(env.quality, { scale: 0.8, size: 0.5, particles: env.particles, post: env.post, seed: 5 });
+      this.fire.object.position.copy(this.pit.position).y += 0.1;
+      this.group.add(this.fire.object);
+    }
+    if (this.fire) {
+      this.fire.size = 0.42 + night * 0.25;
+      this.fire.dim = 0.25 + night * 0.75;
+      this.fire.rain = w.rainK;
+      this.fire.wind.set(0.5, 0.25);
+      this.fire.update(dt, cam);
+    }
+    // barco sobe e desce com a água de verdade (enchente, seca) e balança de leve
+    const B = this.boat.position;
+    const wy = w.waterY(B.x, B.z);
+    if (wy > -1e8) B.y += (wy + Math.sin(this.t * 1.1) * 0.018 - B.y) * Math.min(1, dt * 3);
+    this.boat.rotation.z = Math.sin(this.t * 0.9) * 0.016;
+    this.boat.rotation.x = Math.sin(this.t * 0.7 + 1) * 0.008;
     const p = this.buyer.root.position;
     this.buyer.update(dt, cam, { yaw: Math.atan2(cam.position.x - p.x, cam.position.z - p.z), speed: 0, act: -1, happy: Math.sin(this.t * 0.7) > 0.6 });
   }
   dispose(): void {
-    this.fire.dispose();
+    this.fire?.dispose();
     this.buyer.dispose();
     this.group.removeFromParent();
     this.group.traverse((o) => {

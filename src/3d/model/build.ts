@@ -479,20 +479,6 @@ export function signBoard(b: Mb, x: number, y: number, z: number, w: number, h: 
     b.light(0xffe2a8, 0.7).ball(0.03, lx, top + 0.115, z + 0.3, b.lo ? 4 : 8);
   }
 }
-/** poste de luz de madeira ou aço, com braço, luminária e isoladores; devolve a altura da lâmpada */
-export function lampPost(b: Mb, x: number, z: number, h = 4.6, wood = true): number {
-  if (wood) b.use([0.85, 0, 0.2, 0.08], 0x6d533c).cyl(0.085, h, 'y', x, h / 2, z, b.lo ? 6 : 14, 0.01);
-  else b.use([0.45, 0.5, 0.2, 0.1], 0x8d9498).cyl(0.06, h, 'y', x, h / 2, z, b.lo ? 6 : 14, 0.008).cyl(0.13, 0.05, 'y', x, 0.03, z, b.lo ? 6 : 14, 0.008);
-  if (b.far) return h - 0.3;
-  b.use(S.iron, K.charD).tube([[x, h - 0.45, z + 0.06], [x, h - 0.2, z + 0.35], [x, h - 0.16, z + 0.8]], 0.022, b.lo ? 4 : 8, b.lo ? 1 : 5);
-  b.use([0.4, 0.4, 0.15, 0], 0x4a5b52).lathe([[0.03, 0.06], [0.06, 0.04], [0.19, -0.07], [0.185, -0.075], [0.05, 0.02]], 'y', x, h - 0.2, z + 0.84, b.lo ? 8 : 20);
-  b.light(0xffe2a8, 0.8).ball(0.055, x, h - 0.25, z + 0.84, b.lo ? 5 : 12);
-  b.fine(() => {
-    b.use(S.wood, 0x6d533c).box(0.9, 0.08, 0.08, x, h - 0.12, z - 0.09, 0.008);
-    for (const s of [-0.38, 0.38]) b.use(S.chrome, 0x7fa79a).lathe([[0.012, 0], [0.012, 0.03], [0.035, 0.04], [0.022, 0.07], [0.032, 0.08], [0.015, 0.12]], 'y', x + s, h - 0.08, z - 0.09, 10);
-  });
-  return h - 0.25;
-}
 /** tambor de 200 L em pé, com aros, tampas, bujão e escorrido */
 export function drum(b: Mb, x: number, y: number, z: number, color: number, ry = 0): void {
   const r = 0.29;
