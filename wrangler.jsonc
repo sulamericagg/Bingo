@@ -56,7 +56,9 @@
       // Jangada Bloop online: jangada por código (relé; o anfitrião manda no mundo) + convites.
       { "name": "RAFT", "class_name": "RaftRoom" },
       // Navegador de servidores do Mundo (server/servers.ts): oficiais sempre no ar, de amigos e do Bloop Studio.
-      { "name": "SERVERS", "class_name": "ServerDir" }
+      { "name": "SERVERS", "class_name": "ServerDir" },
+      // Partida (docs/ONLINE.md): todo mundo pronto + 3-2-1 com um relógio só, votos, voltar com as mesmas coisas.
+      { "name": "MATCH", "class_name": "MatchRoom" }
     ]
   },
   "migrations": [
@@ -73,7 +75,8 @@
     { "tag": "v9-duel", "new_sqlite_classes": ["DuelRoom"] },
     { "tag": "v10-cava", "new_sqlite_classes": ["CavaRoom"] },
     { "tag": "v12-raft", "new_sqlite_classes": ["RaftRoom"] },
-    { "tag": "v13-servers", "new_sqlite_classes": ["ServerDir"] }
+    { "tag": "v13-servers", "new_sqlite_classes": ["ServerDir"] },
+    { "tag": "v14-match", "new_sqlite_classes": ["MatchRoom"] }
   ],
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }]
   // O segredo ADMIN_PASSWORD NÃO fica aqui: configure em

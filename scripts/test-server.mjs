@@ -316,6 +316,8 @@ async function main() {
   check('jogador sozinho: 4 bots e resultado', cs.start?.players?.length === 5 && cs.start.players.filter((p) => p.bot).length === 4 && cs.end?.results?.length === 5, cs.start?.players);
 
   await pinkRelayTests();
+  await matchTests();
+  await squadTests();
   await socialTests(T);
   await homeTests(T);
 
@@ -364,6 +366,166 @@ function wsClient(path) {
   });
 }
 
+/* ======================= PARTIDA (server/match.ts): pronto?, contagem, pular, votos, voltar ======================= */
+async function matchTests() {
+  console.log('\nPartida (WebSocket, MatchRoom)');
+  const room = 'sala' + Math.random().toString(36).slice(2, 10);
+  const path = '/api/match/teste/' + room;
+  const ids = ['a', 'b', 'c'].map((x) => `match-${x}-` + Math.random().toString(36).slice(2, 10));
+  const enter = async (i, extra = {}) => {
+    const c = await wsClient(path);
+    c.sent = Date.now();
+    c.send({ t: 'hello', id: ids[i], name: 'P' + i, skin: 'bloop', ...extra });
+    c.w = await c.wait((m) => m.t === 'welcome' || m.t === 'reject');
+    return c;
+  };
+  const last = (c, t) => c.msgs.filter((m) => m.t === t).at(-1);
+  const until = async (fn, ms = 4000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      if (fn()) return true;
+      await sleep(40);
+    }
+    return false;
+  };
+  const a = await enter(0, { lead: true, expect: ids });
+  check('partida: quem abre é o líder', a.w?.leader === ids[0] && a.w.you === ids[0], a.w);
+  const b = await enter(1);
+  check('partida: os outros veem o líder e os jogadores', b.w?.leader === ids[0] && b.w.players.length === 2, b.w);
+  a.send({ t: 'sync', c: 7 });
+  const sy = await a.wait((m) => m.t === 'sync');
+  check('partida: relógio do servidor (sync)', sy?.c === 7 && Math.abs(sy.now - Date.now()) < 2000, sy);
+  // barreira espera quem o líder levou, mesmo que ainda não tenha conectado
+  a.send({ t: 'ready', k: 'start', c: 3, mx: 20 });
+  b.send({ t: 'load', k: 'start', p: 0.5 });
+  b.send({ t: 'ready', k: 'start', c: 3 });
+  await sleep(500);
+  check('partida: ninguém começa enquanto falta um', !last(a, 'go') && last(a, 'bar')?.need.length === 3 && last(a, 'bar')?.ready.length === 2, a.msgs.slice(-2));
+  const c = await enter(2);
+  c.send({ t: 'ready', k: 'start', c: 3 });
+  await until(() => last(a, 'go') && last(b, 'go') && last(c, 'go'));
+  const gos = [a, b, c].map((x) => last(x, 'go'));
+  check('partida: todos recebem o MESMO horário de início (3-2-1)', gos.every((g) => g && g.at === gos[0].at && g.at - g.now >= 3000 && g.in.length === 3), gos);
+  // pular a abertura: maioria
+  a.send({ t: 'skip', k: 'start' });
+  await until(() => last(b, 'skip'));
+  check('partida: 1 de 3 pedindo não pula a abertura', last(b, 'skip')?.all === false && last(b, 'skip').need === 2, last(b, 'skip'));
+  b.send({ t: 'skip', k: 'start' });
+  await until(() => last(c, 'skip')?.all);
+  check('partida: 2 de 3 pula para todos', last(c, 'skip')?.all === true, last(c, 'skip'));
+  // escolhas do líder e votos
+  b.send({ t: 'pick', p: { g: [{ k: 'mode', o: ['x'] }] } });
+  await sleep(200);
+  check('partida: quem não é líder não escolhe', !last(a, 'pick') && !last(c, 'pick'));
+  a.send({ t: 'pick', p: { g: [{ k: 'mode', o: ['facil', 'dificil'] }] } });
+  await until(() => last(b, 'pick'));
+  b.send({ t: 'pv', k: 'mode', id: 'dificil' });
+  c.send({ t: 'pv', k: 'mode', id: 'dificil' });
+  await until(() => Object.keys(last(a, 'pv')?.v?.mode ?? {}).length === 2);
+  check('partida: o líder vê os votos em cada opção', Object.values(last(a, 'pv')?.v?.mode ?? {}).filter((x) => x === 'dificil').length === 2, last(a, 'pv'));
+  // só frases prontas
+  b.send({ t: 'q', code: 'vamos' });
+  b.send({ t: 'q', code: 'texto livre' });
+  await until(() => last(a, 'q'));
+  check('partida: só passam frases prontas', a.msgs.filter((m) => m.t === 'q').length === 1 && last(a, 'q').code === 'vamos', a.msgs.filter((m) => m.t === 'q'));
+  // cai e volta com as mesmas coisas
+  b.send({ t: 'save', d: { x: 3, bag: ['peixe', 'balde'] } });
+  await sleep(200);
+  b.ws.close();
+  await until(() => last(a, 'roster')?.players.some((p) => p.id === ids[1] && !p.on));
+  check('partida: quem cai continua com o lugar', last(a, 'roster')?.players.length === 3, last(a, 'roster'));
+  let r = await call('GET', path + '?id=' + ids[1]);
+  check('partida: "voltar para a partida" sabe que ela existe', r.data?.alive === true && r.data.on === 2 && r.data.saved === true, r.data);
+  r = await call('GET', path + '?id=estranho-12345678');
+  check('partida: estranho não espia a sala', r.data?.alive === false && !r.data.players?.length, r.data);
+  const b2 = await enter(1);
+  check('partida: volta com as mesmas coisas', b2.w?.back === true && b2.w.saved?.d?.bag?.join() === 'peixe,balde' && b2.w.saved.d.x === 3, b2.w);
+  b2.send({ t: 'ready', k: 'start', c: 3 });
+  // o 3-2-1 (3,5 s) já passou? espera e pede de novo: entra em andamento
+  await until(() => Date.now() > gos[0].at + 200, 6000);
+  b2.send({ t: 'ready', k: 'start', c: 3 });
+  await until(() => last(b2, 'go')?.late);
+  check('partida: quem chega depois entra em andamento', last(b2, 'go')?.late === true, last(b2, 'go'));
+  // líder cai: passa sozinho; volta: recebe a coroa
+  a.ws.close();
+  await sleep(1500);
+  check('partida: líder que só piscou não perde a coroa', last(c, 'roster')?.leader === ids[0], last(c, 'roster'));
+  await until(() => last(c, 'roster')?.leader === ids[1], 9000);
+  check('partida: líder caiu → a liderança passa sozinha', last(c, 'roster')?.leader === ids[1], last(c, 'roster'));
+  const a2 = await enter(0);
+  check('partida: líder voltou → recebe a coroa de volta', a2.w?.leader === ids[0], a2.w);
+  // quem demora não trava: prazo curto
+  a2.send({ t: 'ready', k: 'round2', c: 0, mx: 5 });
+  const t0 = Date.now();
+  await until(() => a2.msgs.some((m) => m.t === 'go' && m.k === 'round2'), 9000);
+  const g2 = a2.msgs.find((m) => m.t === 'go' && m.k === 'round2');
+  check('partida: quem demora não trava o grupo (prazo)', g2 && Date.now() - t0 < 7500 && g2.in.length === 1, [g2, Date.now() - t0]);
+  // sair de propósito
+  c.send({ t: 'bye' });
+  await until(() => !last(a2, 'roster')?.players.some((p) => p.id === ids[2]));
+  r = await call('GET', path + '?id=' + ids[2]);
+  check('partida: quem sai de propósito some da lista (e pode voltar)', r.data?.left === true && !last(a2, 'roster').players.some((p) => p.id === ids[2]), r.data);
+  for (const x of [a2, b2, c]) x.ws.close();
+}
+
+/* ======================= GRUPO (server/squad.ts) ======================= */
+async function squadTests() {
+  console.log('\nGrupo (WebSocket, SquadRoom)');
+  const ids = ['a', 'b', 'c'].map((x) => `squad-${x}-` + Math.random().toString(36).slice(2, 10));
+  const r = await call('POST', '/api/squad/create', { id: ids[0] });
+  check('grupo: cria', r.status === 200 && r.data.squad && r.data.code, r.data);
+  const enter = async (i, extra = {}) => {
+    const c = await wsClient('/api/squad/' + r.data.squad);
+    c.send({ t: 'hello', id: ids[i], name: 'P' + i, skin: 'bloop', code: r.data.code, ...extra });
+    c.w = await c.wait((m) => m.t === 'state' || m.t === 'error');
+    return c;
+  };
+  const st = (c) => c.msgs.filter((m) => m.t === 'state').at(-1)?.s;
+  const until = async (fn, ms = 4000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      if (fn()) return true;
+      await sleep(40);
+    }
+    return false;
+  };
+  const a = await enter(0, { v: 1 });
+  const b = await enter(1); // app antigo (v1.3.2): não manda `v`
+  const c = await enter(2, { v: 1 });
+  await until(() => st(a)?.members.length === 3);
+  check('grupo: 3 membros, líder é quem criou', st(a)?.leader === ids[0] && st(a).members.length === 3, st(a));
+  check('grupo: app antigo aparece como v0', st(a)?.members.find((m) => m.id === ids[1])?.v === 0 && st(a).members.find((m) => m.id === ids[2])?.v === 1, st(a)?.members);
+  b.send({ t: 'launch', game: 'pink', room: 'sala-x' });
+  await sleep(250);
+  check('grupo: só o líder começa o jogo', !c.msgs.some((m) => m.t === 'launch'));
+  b.send({ t: 'vote', game: 'pink' });
+  c.send({ t: 'vote', game: 'pink' });
+  await until(() => Object.keys(st(a)?.votes ?? {}).length === 2);
+  check('grupo: sugestões chegam ao líder sem ligar o modo votação', Object.values(st(a)?.votes ?? {}).join() === 'pink,pink', st(a)?.votes);
+  a.send({ t: 'launch', game: 'pink', room: 'sala-x' });
+  const lb = await b.wait((m) => m.t === 'launch');
+  check('grupo: todos recebem o mesmo começo (formato de sempre)', lb?.game === 'pink' && lb.room === 'sala-x' && lb.by === ids[0], lb);
+  await until(() => st(c)?.play);
+  check('grupo: a partida em andamento fica no estado', st(c)?.play?.room === 'sala-x', st(c)?.play);
+  a.ws.close();
+  await until(() => st(c)?.leader === ids[1], 9000);
+  check('grupo: líder caiu → a coroa passa sozinha', st(c)?.leader === ids[1] && st(c).members.length === 3, st(c));
+  const a2 = await enter(0, { v: 1 });
+  await until(() => st(c)?.leader === ids[0]);
+  check('grupo: líder voltou → recebe a coroa', st(c)?.leader === ids[0], st(c));
+  a2.send({ t: 'promote', id: ids[2] });
+  await until(() => st(b)?.leader === ids[2]);
+  a2.ws.close();
+  await sleep(300);
+  const a3 = await enter(0, { v: 1 });
+  await sleep(200);
+  check('grupo: quem passou a coroa de propósito não a toma de volta', st(a3)?.leader === ids[2], st(a3));
+  c.send({ t: 'home' });
+  await until(() => !st(b)?.play);
+  check('grupo: líder no menu encerra a partida do grupo', !st(b)?.play);
+  for (const x of [a3, b, c]) x.send({ t: 'leave' });
+}
+
 /* ======================= BLOOP PINK EM GRUPO (relé da Jangada, salas à parte) ======================= */
 async function pinkRelayTests() {
   console.log('\nBloop Pink em grupo (WebSocket, relé RaftRoom)');
@@ -397,6 +559,24 @@ async function pinkRelayTests() {
 }
 
 async function socialTests(T) {
+  console.log('\nPresença: anfitrião com muitos campos (Cozinha)');
+  {
+    const party = '?party=cz' + Math.random().toString(36).slice(2, 10);
+    const h = await wsClient('/api/presence/cozinha' + party);
+    h.send({ type: 'hello', id: 'cz-host-' + Math.random().toString(36).slice(2, 10), name: 'H', skin: 'bloop' });
+    await h.wait((m) => m.type === 'welcome');
+    const g = await wsClient('/api/presence/cozinha' + party);
+    g.send({ type: 'hello', id: 'cz-guest-' + Math.random().toString(36).slice(2, 10), name: 'G', skin: 'bloop' });
+    await g.wait((m) => m.type === 'welcome');
+    const s = {};
+    for (let i = 0; i < 260; i++) s['k' + i] = i * 1000.25;
+    s.T = 42;
+    h.send({ type: 's', s });
+    const got = await g.wait((m) => m.type === 's');
+    check('presença: o mundo do anfitrião chega inteiro (261 campos)', got && Object.keys(got.s).length === 261 && got.s.T === 42, got && Object.keys(got.s).length);
+    h.ws.close();
+    g.ws.close();
+  }
   console.log('\nPresença (drop-in)');
   const ida = crypto.randomUUID();
   const idb = crypto.randomUUID();

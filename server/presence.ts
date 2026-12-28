@@ -19,7 +19,9 @@ import { safeName } from './moderation';
 export const SHARD_SIZE = 6;
 const HARD_MAX = 8;
 const MIN_STATE_MS = 120;
-const MAX_KEYS = 16;
+/** anfitriões que mandam o mundo inteiro (Cozinha: pedidos, estações, ajudantes) passam de 200 campos */
+const MAX_KEYS = 400;
+const MSG_MAX = 12_000;
 export const EMOTE_CODES = ['joinha', 'vamos', 'uau', 'oi', 'gg', 'rindo', 'coracao', 'boa'];
 export const GAME_RE = /^[a-z0-9-]{1,24}$/;
 
@@ -109,7 +111,7 @@ export class PresenceRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
-    if (typeof data !== 'string' || data.length > 2048) return;
+    if (typeof data !== 'string' || data.length > MSG_MAX) return;
     let msg: Record<string, unknown>;
     try {
       msg = JSON.parse(data);

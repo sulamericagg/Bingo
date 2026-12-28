@@ -7,15 +7,17 @@
  *   GET  /api/squad/<squad>?id=&code=  (WebSocket) → entra (membro, convidado ou com o código do link/QR)
  *
  * WebSocket (JSON):
- *   cliente → {t:'hello', id, name, skin, avatar?, handle?, code?}  {t:'ready', on}  {t:'chat', text}  {t:'quick', code}
+ *   cliente → {t:'hello', id, name, skin, avatar?, handle?, code?, v?}  {t:'ready', on}  {t:'chat', text}  {t:'quick', code}
  *             {t:'emote', code}  {t:'kick', id}  {t:'promote', id}  {t:'launch', game, room}  {t:'leave'}  {t:'hb'}
  *             {t:'focus', game, cfg?} (líder: jogo/ajustes que está olhando)  {t:'votemode', on} (líder)  {t:'vote', game}
- *   servidor → {t:'state', s:{id, code, leader, members:[{id,name,handle,skin,avatar?,ready,on}], focus, cfg, vote, votes}, you}
+ *             {t:'home'} (líder: voltou ao menu, a partida do grupo acabou)
+ *   servidor → {t:'state', s:{id, code, leader, members:[{id,name,handle,skin,avatar?,ready,on,v}], focus, cfg, vote, votes, play?}, you}
  *              {t:'focus', game, cfg, by}
  *              {t:'chat', m:{id, from, name, text?|q?, at}}  {t:'emote', from, code}  {t:'launch', game, room, by}
  *              {t:'kicked'}  {t:'error', code}  {t:'reject', reason}
  *
- * Membros ficam guardados (reconectar não tira do grupo); quem fica 2 min desconectado sai sozinho (alarme).
+ * Membros ficam guardados (reconectar não tira do grupo); quem fica 10 min desconectado sai sozinho (alarme).
+ * Líder que cai passa a coroa em ~5 s para o próximo conectado e a recebe de volta se voltar.
  * Chat: mesmo filtro do chat global (shared/moderation), banidos/silenciados do chat não falam, limite de ritmo.
  */
 import { DurableObject } from 'cloudflare:workers';
@@ -27,7 +29,14 @@ import { requireId } from './friends';
 
 export const SQUAD_MAX = 4;
 const INVITE_TTL = 20 * 60_000;
-const OFFLINE_KICK_MS = 2 * 60_000;
+/** quem cai tem 10 min para voltar ao grupo (e à partida) */
+const OFFLINE_KICK_MS = 10 * 60_000;
+/** grupo cheio: quem está fora há mais que isto cede a vaga a quem quer entrar */
+const EVICT_MS = 2 * 60_000;
+/** o líder pode piscar (troca de rede) sem perder a coroa */
+const LEAD_GRACE_MS = 5_000;
+/** depois disso a partida do grupo não é mais oferecida a quem volta */
+const PLAY_TTL = 3 * 3600_000;
 const CHAT_KEEP = 30;
 export const SQUAD_RE = /^[a-z0-9]{8,16}$/;
 
@@ -40,6 +49,8 @@ interface Member {
   ready: boolean;
   /** desconectou em (0 = conectado) */
   off: number;
+  /** versão do protocolo de partida do app (0 = app antigo, até v1.3.2: não espera por ele na contagem) */
+  v?: number;
 }
 interface ChatMsg {
   id: string;
@@ -62,6 +73,10 @@ interface State {
   /** votação ligada pelo líder: cada um escolhe um jogo; JOGAR leva o mais votado */
   vote?: boolean;
   votes?: Record<string, string>;
+  /** líder que caiu: se voltar (e ninguém foi promovido no meio-tempo), recebe a coroa de volta */
+  was?: string;
+  /** partida em andamento: quem voltar para o grupo pode entrar nela */
+  play?: { game: string; room: string; at: number };
 }
 interface Att {
   id: string;
@@ -81,6 +96,27 @@ export class SquadRoom extends DurableObject<Env> {
     if (this.st) await this.ctx.storage.put('st', this.st);
   }
 
+  /** Um alarme só: passar a coroa (rápido) ou tirar quem sumiu (10 min). */
+  private async schedule(): Promise<void> {
+    const s = this.st;
+    if (!s) return;
+    const on = new Set(this.sockets().map((x) => x.a.id));
+    const now = Date.now();
+    const t = [now + OFFLINE_KICK_MS];
+    for (const m of s.members) if (!on.has(m.id) && m.off) t.push(m.id === s.leader && on.size ? m.off + LEAD_GRACE_MS : m.off + OFFLINE_KICK_MS);
+    await this.ctx.storage.setAlarm(Math.max(now + 50, Math.min(...t)));
+  }
+  /** O líder caiu de verdade: a coroa passa para o membro conectado mais antigo do grupo. */
+  private passLead(s: State): boolean {
+    const on = new Set(this.sockets().map((x) => x.a.id));
+    if (on.has(s.leader)) return false;
+    const next = s.members.find((m) => on.has(m.id));
+    if (!next) return false;
+    if (!s.was) s.was = s.leader;
+    s.leader = next.id;
+    return true;
+  }
+
   /* ---------- RPC (rotas HTTP) ---------- */
 
   async init(id: string, code: string, leader: string): Promise<void> {
@@ -94,10 +130,19 @@ export class SquadRoom extends DurableObject<Env> {
     const s = await this.load();
     if (!s || !s.members.some((m) => m.id === from)) return 'not_member';
     if (s.members.some((m) => m.id === to)) return 'already';
-    if (s.members.length >= SQUAD_MAX) return 'full';
+    if (!this.hasRoom(s)) return 'full';
     s.invited[to] = Date.now();
     await this.save();
     return 'ok';
+  }
+  /** Há vaga? Quem está desconectado há mais de 2 min cede o lugar para quem quer entrar agora. */
+  private hasRoom(s: State, evict = false): boolean {
+    if (s.members.length < SQUAD_MAX) return true;
+    const on = new Set(this.sockets().map((x) => x.a.id));
+    const gone = s.members.filter((m) => !on.has(m.id) && m.off && Date.now() - m.off > EVICT_MS).sort((a, b) => a.off - b.off)[0];
+    if (!gone) return false;
+    if (evict) s.members = s.members.filter((m) => m !== gone);
+    return true;
   }
   async dropInvite(to: string): Promise<void> {
     const s = await this.load();
@@ -149,11 +194,12 @@ export class SquadRoom extends DurableObject<Env> {
       id: s.id,
       code: s.code,
       leader: s.leader,
-      members: s.members.map((m) => ({ id: m.id, name: m.name, handle: m.handle, skin: m.skin, ...(m.avatar ? { avatar: m.avatar } : {}), ready: m.ready, on: on.has(m.id) })),
+      members: s.members.map((m) => ({ id: m.id, name: m.name, handle: m.handle, skin: m.skin, ...(m.avatar ? { avatar: m.avatar } : {}), ready: m.ready, on: on.has(m.id), v: m.v ?? 0 })),
       focus: s.focus ?? '',
       cfg: s.cfg ?? {},
       vote: !!s.vote,
       votes: s.votes ?? {},
+      ...(s.play && Date.now() - s.play.at < PLAY_TTL ? { play: s.play } : {}),
     };
   }
   private pushState(): void {
@@ -189,8 +235,9 @@ export class SquadRoom extends DurableObject<Env> {
         const invited = s.invited[id] && now - s.invited[id] < INVITE_TTL;
         const byCode = typeof msg.code === 'string' && msg.code === s.code;
         if (!invited && !byCode) return this.reject(ws, 'not_invited');
-        if (s.members.length >= SQUAD_MAX) return this.reject(ws, 'full');
+        if (!this.hasRoom(s)) return this.reject(ws, 'full');
         if (await this.blockedWith(id, s.members.map((m) => m.id))) return this.reject(ws, 'not_invited');
+        this.hasRoom(s, true);
       }
       const banned = await this.env.DATA.get(banKey(id));
       const muted = !!banned || !!(await this.env.DATA.get(muteKey(id)));
@@ -209,12 +256,16 @@ export class SquadRoom extends DurableObject<Env> {
         ...(avatar ? { avatar } : {}),
         ready: member?.ready ?? false,
         off: 0,
+        v: Math.max(0, Math.min(99, Math.floor(Number(msg.v) || 0))),
       };
       // mesma pessoa em outra aba/aparelho: derruba a conexão antiga
       for (const o of this.sockets()) if (o.a.id === id) o.ws.close(1000, 'replaced');
       if (member) Object.assign(member, me);
       else s.members.push(me);
-      if (!s.members.some((m) => m.id === s.leader)) s.leader = id;
+      if (s.was === id || !s.members.some((m) => m.id === s.leader)) {
+        s.leader = id;
+        s.was = undefined;
+      }
       delete s.invited[id];
       a = { id, tokens: 3, at: now, muted };
       ws.serializeAttachment(a);
@@ -272,8 +323,10 @@ export class SquadRoom extends DurableObject<Env> {
       case 'promote': {
         const target = String(msg.id ?? '');
         if (!leader || target === me.id || !s.members.some((m) => m.id === target)) return;
-        if (msg.t === 'promote') s.leader = target;
-        else {
+        if (msg.t === 'promote') {
+          s.leader = target;
+          s.was = undefined; // passou de propósito: não volta sozinha
+        } else {
           s.members = s.members.filter((m) => m.id !== target);
           for (const o of this.sockets())
             if (o.a.id === target) {
@@ -307,8 +360,11 @@ export class SquadRoom extends DurableObject<Env> {
       }
       case 'vote': {
         const game = String(msg.game ?? '');
-        if (!s.vote || !/^[a-z0-9-]{1,24}$/.test(game)) return;
-        s.votes = { ...(s.votes ?? {}), [me.id]: game };
+        // sugestão vale sempre (o "modo votação" só deixa o JOGAR levar o mais votado); vazio = tirar o voto
+        if (game && !/^[a-z0-9-]{1,24}$/.test(game)) return;
+        s.votes = { ...(s.votes ?? {}) };
+        if (game) s.votes[me.id] = game;
+        else delete s.votes[me.id];
         await this.save();
         return this.pushState();
       }
@@ -319,8 +375,16 @@ export class SquadRoom extends DurableObject<Env> {
         const room = String(msg.room ?? '');
         if (!/^[a-z0-9-]{1,24}$/.test(game) || !/^[a-z0-9-]{4,48}$/.test(room)) return;
         for (const m of s.members) m.ready = false;
+        s.play = { game, room, at: Date.now() };
         await this.save();
         this.broadcast({ t: 'launch', game, room, by: me.id }, ws);
+        return this.pushState();
+      }
+      case 'home': {
+        // o líder voltou para o menu: a partida do grupo acabou
+        if (!leader || !s.play) return;
+        s.play = undefined;
+        await this.save();
         return this.pushState();
       }
       case 'leave':
@@ -339,6 +403,7 @@ export class SquadRoom extends DurableObject<Env> {
     const s = this.st;
     if (!s) return;
     s.members = s.members.filter((m) => m.id !== id);
+    if (s.was === id) s.was = undefined;
     if (s.leader === id && s.members.length) s.leader = (s.members.find((m) => !m.off) ?? s.members[0]).id;
     if (!s.members.length) {
       // grupo vazio: acaba (o link/QR para de funcionar)
@@ -362,7 +427,7 @@ export class SquadRoom extends DurableObject<Env> {
       m.ready = false;
       await this.save();
       this.pushState();
-      await this.ctx.storage.setAlarm(Date.now() + OFFLINE_KICK_MS + 1000);
+      await this.schedule();
     }
   }
   async webSocketError(ws: WebSocket): Promise<void> {
@@ -375,6 +440,11 @@ export class SquadRoom extends DurableObject<Env> {
     if (!s) return;
     const on = new Set(this.sockets().map((x) => x.a.id));
     const now = Date.now();
+    const lead = s.members.find((m) => m.id === s.leader);
+    if (lead?.off && now - lead.off >= LEAD_GRACE_MS - 100 && this.passLead(s)) {
+      await this.save();
+      this.pushState();
+    }
     for (const m of [...s.members]) if (!on.has(m.id) && (m.off ? now - m.off >= OFFLINE_KICK_MS : true)) await this.removeMember(m.id);
     if (!this.st) return;
     if (!this.st.members.length && !Object.values(this.st.invited).some((t) => now - t < OFFLINE_KICK_MS)) {
@@ -382,7 +452,7 @@ export class SquadRoom extends DurableObject<Env> {
       this.st = null;
       return;
     }
-    await this.ctx.storage.setAlarm(now + OFFLINE_KICK_MS);
+    await this.schedule();
   }
 }
 

@@ -42,6 +42,8 @@ interface Env {
   DUEL: DurableObjectNamespace<import('./duel').DuelRoom>;
   /** Navegador de servidores do Mundo (oficiais, de amigos, do Bloop Studio) — instância única 'hub' (server/servers.ts). */
   SERVERS: DurableObjectNamespace<import('./servers').ServerDir>;
+  /** Partida: barreira de carregamento, contagem única, votos e estado para voltar — uma por jogo+sala (server/match.ts). */
+  MATCH: DurableObjectNamespace<import('./match').MatchRoom>;
   /** Horas mínimas de conta para gerar moedas a criadores (padrão 72; .dev.vars usa 0 no teste local). */
   UGC_MIN_AGE_H?: string;
   /** Segredo definido no painel da Cloudflare (Settings → Variables and Secrets). */
