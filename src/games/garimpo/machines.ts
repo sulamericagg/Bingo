@@ -4,8 +4,8 @@
  *  Toda terra carrega ouro (g): cargas são {vol m³, gold g}.
  * ============================================================ */
 import * as THREE from 'three';
-import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, linkBucket, poseBarrowHeap, poseTruckHeap, TRUCK, wheelMesh, type ExcavatorParts, type Ram, type TeleRam, type WorkerParts } from './models';
-import type { RimStyle } from './models/parts';
+import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, linkBucket, PICK, poseBarrowHeap, posePickupHeap, poseTruckHeap, TRUCK, wheelMesh, type ExcavatorParts, type Ram, type TeleRam, type WorkerParts } from './models';
+import type { RimStyle } from '../../3d/model/parts';
 import { CELL, MAT_GRASS, type BladeState } from './terrain';
 import { Vehicle, type VehSpec, type WheelDef } from './vehicle';
 import type { World } from './world';
@@ -229,6 +229,7 @@ export class Pickup extends Wheeled {
   constructor() {
     super();
     const p = buildPickup();
+    this.look = () => PICK.look;
     this.setup(
       {
         mass: 2100,
@@ -253,11 +254,7 @@ export class Pickup extends Wheeled {
     this.cargo.cap = 0.8;
     this.cam = { dist: 8.5, height: 3.2, look: 1.2, yawOff: 0 };
     this.door.set(1.5, 0, 0.3);
-    const hk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1, 1.5), new THREE.MeshLambertMaterial({ color: 0x8a4a26, flatShading: true }));
-    hk.position.set(0, 0.0, -1.6);
-    hk.visible = false;
-    this.heap = hk;
-    p.body.add(hk);
+    this.heap = p.heap;
   }
   private heap: THREE.Object3D;
   /** caçamba: caixa local onde cai a terra */
@@ -270,10 +267,7 @@ export class Pickup extends Wheeled {
     this.pose();
   }
   private pose(): void {
-    const f = this.fill;
-    this.heap.visible = f > 0.01;
-    this.heap.scale.set(1, Math.max(0.05, f * 0.5), 1);
-    this.heap.position.y = 0.05 + f * 0.25;
+    posePickupHeap(this.heap, this.fill);
     this.syncLoad();
   }
   netApply(x: number, y: number, z: number, q: THREE.Quaternion, speed: number, steer: number, ex: number[], dt: number): void {

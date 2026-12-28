@@ -6,10 +6,10 @@
  *  A caçamba é movida por balancim + tirante de verdade: ver linkBucket().
  * ============================================================ */
 import * as THREE from 'three';
-import { hull } from './hull';
-import { mix, Mb, part, rpoly, rrect, spl, type P2, type P3 } from './mb';
-import { S } from './mats';
-import { aim, beacon, heapMesh, K, lamp, louvers, mirror, mound, rail, Ram, seam, seat, Track, trackFrame, type TrackSpec } from './parts';
+import { hull } from '../../../3d/model/hull';
+import { mix, Mb, part, rpoly, rrect, spl, type P2, type P3 } from '../../../3d/model/mb';
+import { S } from '../../../3d/model/mats';
+import { aim, beacon, heapMesh, K, lamp, louvers, mirror, mound, rail, Ram, seam, seat, Track, trackFrame, type TrackSpec } from '../../../3d/model/parts';
 
 export interface ExcavatorParts {
   body: THREE.Object3D;

@@ -1,5 +1,5 @@
 /* ============================================================
- *  GARIMPO — construtor de malha das máquinas (indexado, sem cópias intermediárias).
+ *  MODELAGEM — construtor de malha das máquinas (indexado, sem cópias intermediárias).
  *  Tudo cai em até 3 malhas por peça rígida: sólido, vidro e adesivos (ver mats.ts).
  *   - caixa com chanfro de luz contínua e quina lascada; torno; tubo; chapa extrudada com furos;
  *     casca livre com vinco automático; cabine oca com janelas de verdade (cabin.ts);
@@ -8,8 +8,8 @@
  *  Eixos: +z frente, +y cima, +x lado ESQUERDO da máquina (o do motorista). Metros.
  * ============================================================ */
 import * as THREE from 'three';
-import { detectInitialTier } from '../../../core/quality';
-import { lod } from '../kit';
+import { detectInitialTier } from '../../core/quality';
+import { lod } from './level';
 import { decalMat, REG, type Region } from './decals';
 import { glassMat, S, solidMat, type Surf } from './mats';
 

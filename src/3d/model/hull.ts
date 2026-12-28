@@ -1,5 +1,5 @@
 /* ============================================================
- *  GARIMPO — casca oca de cabine: contorno lateral + janelas de verdade.
+ *  MODELAGEM — casca oca de cabine: contorno lateral + janelas de verdade.
  *  A lateral é uma chapa com furos; o contorno (frente, teto, traseira) é uma tira com a quina
  *  arredondada e aberturas (para-brisa, vigia, teto solar). Tem parede com espessura, borracha
  *  no vão, vidro transparente e forro por dentro: dá para ver o banco e o painel.

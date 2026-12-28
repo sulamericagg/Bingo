@@ -1,9 +1,9 @@
 /* ============================================================
- *  GARIMPO — peças comuns das máquinas: cores, cilindro hidráulico, roda, esteira com sapatas,
+ *  MODELAGEM — peças comuns das máquinas: cores, cilindro hidráulico, roda, esteira com sapatas,
  *  farol, espelho, banco, volante, corrimão, monte de terra.
  * ============================================================ */
 import * as THREE from 'three';
-import { lod } from '../kit';
+import { lod } from './level';
 import { clamp, geom, levels, lump, Mb, part, rpoly, type P2, type P3 } from './mb';
 import { S, solidMat } from './mats';
 

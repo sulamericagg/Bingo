@@ -1,5 +1,5 @@
 /* ============================================================
- *  GARIMPO — atlas de adesivos das máquinas (marca própria "Bloop Máquinas", placas, avisos,
+ *  MODELAGEM — atlas de adesivos das máquinas (marca própria "Bloop Máquinas", placas, avisos,
  *  mostradores do painel). O texto é medido antes de desenhar: nunca sai cortado.
  * ============================================================ */
 import * as THREE from 'three';

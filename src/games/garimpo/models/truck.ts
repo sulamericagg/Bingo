@@ -5,11 +5,11 @@
  *  e pistão telescópico na frente. Pivôs da física em machines.ts: caçamba gira em (0, .42, −3.9).
  * ============================================================ */
 import * as THREE from 'three';
-import { bonnet, bumper, wing } from './auto';
-import { hull } from './hull';
-import { clamp, mix, Mb, part, rpoly, rrect, type P2, type P3 } from './mb';
-import { S } from './mats';
-import { aim, beacon, clod, heapMesh, K, lamp, louvers, pile, seam, seat, steering, tailLamp } from './parts';
+import { bonnet, bumper, wing } from '../../../3d/model/auto';
+import { hull } from '../../../3d/model/hull';
+import { clamp, mix, Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
+import { S } from '../../../3d/model/mats';
+import { aim, beacon, clod, heapMesh, K, lamp, louvers, pile, seam, seat, steering, tailLamp } from '../../../3d/model/parts';
 
 /** cano telescópico: a camisa fica no pino A; os estágios saem até o pino B */
 export class TeleRam extends THREE.Group {

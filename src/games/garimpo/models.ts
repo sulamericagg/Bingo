@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { Kit, lod, stretch } from './kit';
 import { buildBarrow, BW, poseBarrowHeap } from './models/barrow';
-import { C, Ram, wheelMesh } from './models/parts';
+import { C, Ram, wheelMesh } from '../../3d/model/parts';
 import { natureTexture, type TerrainLayer } from '../../3d/nature';
 
 const SLAB_MAT = new Map<string, THREE.MeshLambertMaterial>();
@@ -46,6 +46,7 @@ export function texSlab(w: number, h: number, d: number, layer: TerrainLayer, ti
 }
 
 export { stretch, C, Ram, wheelMesh, buildBarrow, BW, poseBarrowHeap };
+export { buildPickup, PICK, posePickupHeap } from './models/pickup';
 export { buildTruck, poseTruckHeap, TRUCK, type TeleRam } from './models/truck';
 export { buildExcavator, EXC, linkBucket, type ExcavatorParts } from './models/excavator';
 
@@ -70,14 +71,6 @@ function cab(k: Kit, w: number, h: number, d: number, x: number, y: number, z: n
   k.box(0.03, h * 0.88, d - p * 2, C.glassL, x - w / 2 + 0.04, y, z);
   k.use('paint');
 }
-function mirror(k: Kit, x: number, y: number, z: number, s = 1): void {
-  k.fine((kk) => {
-    kk.box(0.25 * s, 0.03, 0.03, C.dark, x - Math.sign(x) * 0.1 * s, y, z);
-    kk.rbox(0.07 * s, 0.26 * s, 0.16 * s, 0.02, C.black, x, y, z);
-    kk.use('shiny').box(0.075 * s, 0.22 * s, 0.01, C.glassL, x, y, z - 0.08 * s);
-    kk.use('paint');
-  });
-}
 function lamp(k: Kit, x: number, y: number, z: number, w: number, h: number, col = C.light): void {
   k.rbox(w + 0.04, h + 0.04, 0.06, 0.02, C.black, x, y, z - 0.02);
   k.use('glow').box(w, h, 0.03, col, x, y, z + 0.015);
@@ -85,54 +78,6 @@ function lamp(k: Kit, x: number, y: number, z: number, w: number, h: number, col
 }
 
 /* --------------------------- pickup 4x4 --------------------------- */
-export function buildPickup(color = C.teal): { body: THREE.Group } {
-  const k = new Kit({ y: -0.1, k: 0.55 });
-  k.rbox(1.45, 0.22, 4.5, 0.05, C.dark, 0, -0.28, 0);
-  k.rbox(1.88, 0.5, 1.7, 0.12, color, 0, 0.12, 1.6); // capô
-  k.rbox(1.8, 0.1, 1.5, 0.08, color, 0, 0.38, 1.55, 0.05); // tampa do capô
-  k.rbox(1.88, 0.55, 1.65, 0.1, color, 0, 0.1, 0.02); // base da cabine
-  cab(k, 1.78, 0.62, 1.55, 0, 0.66, 0.05, color, 0.3);
-  k.rbox(1.88, 0.55, 1.8, 0.08, color, 0, 0.12, -1.62); // caçamba
-  k.box(1.6, 0.5, 1.66, 0x163a3b, 0, 0.2, -1.62);
-  k.rbox(1.88, 0.06, 0.1, 0.02, C.dark, 0, 0.41, -2.5);
-  // para-lamas alargados
-  for (const z of [1.52, -1.45]) for (const s of [1, -1]) k.rbox(0.18, 0.2, 1.2, 0.08, C.black, s * 0.98, 0.0, z);
-  // para-choques, guincho, grade
-  k.rbox(2.0, 0.24, 0.24, 0.06, C.black, 0, -0.08, 2.48);
-  k.fine((kk) => {
-    kk.cylX(0.1, 0.5, C.steelD, 0, -0.06, 2.62);
-    kk.use('shiny').box(0.04, 0.04, 0.2, C.chrome, 0, -0.06, 2.75).use('paint');
-  });
-  k.rbox(1.3, 0.3, 0.06, 0.03, C.black, 0, 0.22, 2.44);
-  k.decal('grille', 1.24, 0.28, 0, 0.22, 2.48);
-  lamp(k, 0.68, 0.26, 2.46, 0.3, 0.14);
-  lamp(k, -0.68, 0.26, 2.46, 0.3, 0.14);
-  k.rbox(2.0, 0.22, 0.2, 0.06, C.black, 0, -0.12, -2.5);
-  lamp(k, 0.82, 0.2, -2.53, 0.14, 0.24, C.redL);
-  lamp(k, -0.82, 0.2, -2.53, 0.14, 0.24, C.redL);
-  k.decal('plate', 0.5, 0.17, 0, -0.08, -2.61, Math.PI);
-  // barra de luzes, santo-antônio, snorkel, estribos
-  k.rbox(1.4, 0.1, 0.14, 0.04, C.black, 0, 1.06, 0.45);
-  k.fine((kk) => {
-    for (let i = 0; i < 4; i++) {
-      kk.use('glow').box(0.22, 0.06, 0.02, C.light, -0.48 + i * 0.32, 1.06, 0.53);
-    }
-    kk.use('paint');
-    kk.cyl(0.04, 0.04, 1.6, C.black, 0, 0.98, -0.9, 8, 0, 0, Math.PI / 2);
-    kk.cyl(0.04, 0.04, 0.55, C.black, 0.8, 0.7, -0.9, 8);
-    kk.cyl(0.04, 0.04, 0.55, C.black, -0.8, 0.7, -0.9, 8);
-    kk.cyl(0.06, 0.06, 1.0, C.black, 1.0, 0.55, 1.0, 8);
-    kk.rbox(0.14, 0.12, 0.2, 0.04, C.black, 1.0, 1.08, 1.04);
-    kk.rbox(0.22, 0.05, 1.5, 0.02, C.steelD, 1.0, -0.3, 0.1);
-    kk.rbox(0.22, 0.05, 1.5, 0.02, C.steelD, -1.0, -0.3, 0.1);
-    kk.box(0.03, 0.04, 0.22, C.steelD, 0.94, 0.25, 0.25);
-  });
-  mirror(k, 1.08, 0.58, 0.78);
-  mirror(k, -1.08, 0.58, 0.78);
-  k.decal('logoDark', 0.9, 0.45, 0.945, 0.12, 0.05, Math.PI / 2);
-  k.decal('logoDark', 0.9, 0.45, -0.945, 0.12, 0.05, -Math.PI / 2);
-  return { body: k.build() };
-}
 
 /* --------------------------- esteira --------------------------- */
 function trackPair(k: Kit, gauge: number, len: number, y: number, h = 0.75, w = 0.6): void {

@@ -1,5 +1,5 @@
 /* ============================================================
- *  GARIMPO — MATERIAIS das máquinas e construções (único lugar que cria material).
+ *  MODELAGEM — MATERIAIS das máquinas e construções (único lugar que cria material).
  *
  *  Um material "sólido" serve pintura, aço, cromado, borracha, plástico, madeira e terra: o que muda
  *  vai em atributos por vértice — cor (RGB) + brilho próprio (A) e aM = (rugosidade, metal, desgaste,
@@ -13,7 +13,7 @@
  *  Para trocar pelo src/3d/gfx basta trocar as fábricas deste arquivo.
  * ============================================================ */
 import * as THREE from 'three';
-import { lod } from '../kit';
+import { lod } from './level';
 
 /** [rugosidade, metal, desgaste, barro] */
 export type Surf = readonly [number, number, number, number];

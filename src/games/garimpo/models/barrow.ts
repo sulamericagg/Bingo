@@ -5,9 +5,9 @@
  *  Origem = onde a roda toca o chão, +z = frente. Parado, roda e pés tocam y = 0.
  * ============================================================ */
 import * as THREE from 'three';
-import { clamp, mix, Mb, part, rrect, type P2, type P3 } from './mb';
-import { S } from './mats';
-import { heapMesh, K, pile } from './parts';
+import { clamp, mix, Mb, part, rrect, type P2, type P3 } from '../../../3d/model/mb';
+import { S } from '../../../3d/model/mats';
+import { heapMesh, K, pile } from '../../../3d/model/parts';
 
 /** medidas que a física usa (não mudar sem conferir holdPose/restPose em machines.ts) */
 export const BW = {

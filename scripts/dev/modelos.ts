@@ -45,6 +45,13 @@ const trk = (tilt: number, fill: number): THREE.Object3D =>
     x.poseBed();
     x.poseHeap();
   });
+const pic = (fill: number): THREE.Object3D =>
+  mach('pickup', (m: never) => {
+    const x = m as unknown as Machine & { pose(): void };
+    settle(x);
+    x.cargo.vol = x.cargo.cap * fill;
+    x.pose();
+  });
 type Any = Record<string, never> & { [k: string]: unknown };
 const exc = (b: number, a: number, c: number, fill = 0, swing = 0): THREE.Object3D =>
   mach('excavator', (m: never) => {
@@ -54,7 +61,8 @@ const exc = (b: number, a: number, c: number, fill = 0, swing = 0): THREE.Object
     x.poseArm();
   });
 const M: Record<string, () => THREE.Object3D> = {
-  'g-picape': () => grp(G.buildPickup()),
+  'g-picape': () => pic(0),
+  'g-picape-cheia': () => pic(0.9),
   'g-caminhao': () => trk(0, 0),
   'g-caminhao-cheio': () => trk(0, 1),
   'g-caminhao-despeja': () => trk(0.8, 0.3),
@@ -90,6 +98,7 @@ const VIEWS: Record<string, View[]> = {
   '': [[0.7, 0.3, 1], [2.5, 0.35, 1], [-0.9, 0.18, 1], [0.35, 0.12, 0.5, 0, 0.1, 0.5]],
   'g-escavadeira': [[0.75, 0.22, 0.8], [-0.95, 0.3, 0.8], [2.6, 0.3, 0.62, 0, 0, -0.5], [1.45, 0.06, 0.8], [0.95, 0.12, 0.3, 0.45, 0.1, -0.35], [0.5, 0.2, 0.3, 0, -0.5, 0.75], [2.2, 0.25, 0.3, 0, -0.5, 0.75], [-1.3, 0.25, 0.34, -0.4, -0.4, -0.5], [1.2, 0.02, 0.32, 0.5, -0.75, -0.4]],
   'g-caminhao': [[0.7, 0.2, 0.85], [-0.6, 0.12, 0.85], [2.5, 0.3, 0.85], [1.57, 0.04, 0.85], [0.75, 0.15, 0.36, 0.2, 0, 0.6], [0.1, 0.1, 0.4, 0, -0.1, 0.8], [-1.9, 0.35, 0.45, -0.4, -0.1, 0.05], [2.9, 0.15, 0.4, 0, -0.3, -0.8], [1.25, 0.12, 0.3, 0.4, 0.3, 0.45]],
+  'g-picape': [[0.7, 0.2, 0.85], [-0.75, 0.1, 0.85], [2.5, 0.35, 0.85], [1.57, 0.03, 0.85], [0.6, 0.15, 0.45, 0.1, -0.1, 0.55], [0.05, 0.08, 0.6, 0, 0, 0.6], [3.0, 0.2, 0.6, 0, 0, -0.6], [1.2, 0.2, 0.36, 0.4, 0.3, 0.1]],
   'g-carrinho': [[0.75, 0.42, 0.85], [2.7, 0.5, 0.85], [1.57, 0.04, 0.8], [0.6, 0.12, 0.4, 0, -0.5, 0.75], [Math.PI, 0.75, 0.75], [2.2, -0.12, 0.7]],
 };
 const viewsOf = (id: string): View[] => VIEWS[id] ?? VIEWS[Object.keys(VIEWS).find((k) => k && id.startsWith(k)) ?? ''];

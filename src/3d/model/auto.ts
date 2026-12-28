@@ -1,5 +1,5 @@
 /* ============================================================
- *  GARIMPO — LATARIA de carros e caminhões: superfícies curvas de verdade.
+ *  MODELAGEM — LATARIA de carros e caminhões: superfícies curvas de verdade.
  *   - bonnet(): capô por seções varridas (ombro redondo, tampo abaulado, ressalto);
  *   - wing(): para-lama varrido por cima da roda, com a borda de fora virada;
  *   - side(): lateral inteira com caixa de roda recortada e vinco de cintura;
