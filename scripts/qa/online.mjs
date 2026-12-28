@@ -102,7 +102,7 @@ async function exitGame(page) {
       // duelo: os dois jogam até cair; o pódio aparece para os dois
       const t1 = Date.now(); let podA = false, podB = false;
       while (Date.now() - t1 < 150000 && !(podA && podB)) {
-        for (const P of [A, B]) { const [W, H] = await P.page.evaluate(() => [innerWidth, innerHeight]); await P.page.touchscreen.tap(W * Math.random(), H * (0.3 + 0.5 * Math.random())).catch(() => {}); }
+        for (const P of [A, B]) { if (!(await P.page.evaluate(() => !!window.__duel?.playing))) continue; /* já caiu: um toque sorteado acertaria "Voltar" */ const [W, H] = await P.page.evaluate(() => [innerWidth, innerHeight]); await P.page.touchscreen.tap(W * Math.random(), H * (0.3 + 0.5 * Math.random())).catch(() => {}); }
         podA = await A.page.evaluate(() => !!document.querySelector('.dl-podium')); podB = await B.page.evaluate(() => !!document.querySelector('.dl-podium'));
         await A.page.waitForTimeout(700);
       }

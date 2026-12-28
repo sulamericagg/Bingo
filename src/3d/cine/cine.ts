@@ -279,6 +279,10 @@ export class Cine {
         get party() {
           return [current?.t0 ?? -1, introParty()?.elapsed() ?? -1, current?.last ?? -1];
         },
+        /** [tempo do filme, hora do aparelho em que ele foi calculado] */
+        get mark() {
+          return [current?.time ?? -1, performance.timeOrigin + (current?.markAt ?? 0)];
+        },
         get playing() {
           return !!current;
         },
@@ -300,12 +304,15 @@ export class Cine {
     });
   }
 
+  /** quando `time` foi calculado (o `now` do quadro pode ser bem antes, se algo travou no mesmo quadro) */
+  private markAt = 0;
   private loop = (now: number): void => {
     if (this.ended) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.time = partyTime(this.time + dt, this.t0);
+    this.markAt = performance.now();
     this.resize();
     try {
       this.onFrame(this.time, dt);

@@ -6,7 +6,9 @@ export default async function (T, A, B, C) {
   T.ok('B e C veem as lojas da líder', await T.all([B, C], () => document.querySelectorAll('.lp-lead').length === 1 && document.querySelectorAll('[data-pg] .sm-card').length >= 3, 9000), JSON.stringify(await Promise.all([B, C].map((p) => T.ev(p, () => { const m = window.__online.mt.currentMatch(); return { m: !!m, on: m?.online, lead: m?.leader === m?.you, pick: m?.pick?.g?.length, others: m?.others().map((o) => o.name + o.on), lp: document.querySelectorAll('.lp-lead').length, cards: document.querySelectorAll('[data-pg] .sm-card').length }; })))));
   await T.shots(ps, 'pink-sala');
   // cada aparelho anota por conta própria um ponto do filme (as fotos demoram demais para comparar na hora)
-  for (const p of ps) await T.ev(p, () => { const iv = setInterval(() => { const c = window.__cine; if (c && c.playing && c.time > 0.3) { window.__film = [c.time, performance.timeOrigin + c.party[2], window.__sync.at(-1).in, c.party, c.id]; if ((window.__fn = (window.__fn ?? 0) + 1) > 3) clearInterval(iv); } }, 60); });
+  for (const p of ps) await T.ev(p, () => { const iv = setInterval(() => { const c = window.__cine; if (c && c.playing && c.time > 0.3) { window.__film = [...c.mark, window.__sync.at(-1).in, performance.timeOrigin + c.party[2], c.id]; if ((window.__fn = (window.__fn ?? 0) + 1) > 3) clearInterval(iv); } }, 60); });
+  // C trava 1,4 s dentro dos quadros do filme (aparelho engasgando): o filme dele continua no ponto certo
+  await T.ev(C, () => { const f = () => { if (!window.__cine?.playing) return requestAnimationFrame(f); const t = performance.now(); while (performance.now() - t < 1400); if ((window.__trava = (window.__trava ?? 0) + 1) < 12) requestAnimationFrame(f); }; requestAnimationFrame(f); });
   await T.ev(A, () => window.__pinkGame.host());
   T.ok('3-2-1 da loja nos três', await T.all(ps, () => !!document.querySelector('.on-big b'), 60000));
   T.ok('a abertura (loja nova) toca nos três', await T.all(ps, () => document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-band.film'), 20000));
@@ -14,7 +16,7 @@ export default async function (T, A, B, C) {
   const ft = await Promise.all(ps.map((p) => T.ev(p, () => window.__film ?? null)));
   const zero = ft.map((x) => (x ? x[1] / 1000 - x[0] : NaN));
   const gap = Math.max(...zero) - Math.min(...zero);
-  T.ok('os três no mesmo ponto do filme (±0,6 s)', gap < 0.6 && ft.every((x) => x[2] === 3), JSON.stringify(ft.map((x) => x && [Math.round(x[0] * 10) / 10, x[2], x[3], x[4]])) + ` diferença ${gap.toFixed(2)} s`);
+  T.ok('os três no mesmo ponto do filme (±0,6 s)', gap < 0.6 && ft.every((x) => x[2] === 3), JSON.stringify(ft.map((x) => x && [Math.round(x[0] * 10) / 10, x[2], x[3], x[4]])) + ` diferença ${gap.toFixed(2)} s (pelo início do quadro: ${((z) => (Math.max(...z) - Math.min(...z)).toFixed(2))(ft.map((x) => x[3] / 1000 - x[0]))} s)`);
   await T.shots(ps, 'pink-filme');
   T.spread('loja', await T.syncs(ps, await T.ev(A, () => window.__sync.at(-1).key)));
   for (const p of [A, B]) await T.ev(p, () => window.__online.mt.currentMatch().voteSkip(window.__sync.at(-1).key));
