@@ -104,7 +104,12 @@ export class ExcavSystem {
     const k = T.idx(cx, cz);
     const dug = Math.max(0, T.h0[k] - T.h[k]);
     const peak = T.oreR[k] > 0 ? T.oreD[k] : 1;
-    const depth = Math.max(0.5, Math.min(0.75, peak + 0.3 - dug));
+    if (dug > 1.9) {
+      // o braço não alcança mais fundo que isso daqui de cima
+      notify(t('gb.x.deep', 'Aqui já está bem fundo! Marque em outro lugar.'), { icon: 'target', ms: 3200 });
+      return;
+    }
+    const depth = Math.max(0.65, Math.min(0.9, peak + 0.3 - dug));
     this.site = new DigSite(T, this.h.scene, cx, cz, yaw, depth);
     this.prog = 0;
     this.progT = 0;

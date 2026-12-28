@@ -504,18 +504,39 @@ export class Terrain {
         const loose = -dug;
         let ao = 1;
         if (dug > 0.03) {
-          const f = Math.min(1, dug * 1.4);
-          r += (0.62 - r) * f;
-          g += (0.25 - g) * f;
-          bl += (0.12 - bl) * f;
+          // TERRA CRUA: o corte é mais escuro e úmido que a superfície seca
+          const f = Math.min(1, dug * 1.6);
+          const deep = Math.min(1, dug / 0.9); // mais fundo = mais escuro e úmido
+          r += (0.43 - 0.15 * deep - r) * f;
+          g += (0.18 - 0.065 * deep - g) * f;
+          bl += (0.09 - 0.03 * deep - bl) * f;
           lerpSplat(W, TL.redDirt, Math.min(1, dug * 3));
           if (dug > 1.2 && m !== MAT_MUD) lerpSplat(W, TL.stone, Math.min(0.6, (dug - 1.2) * 0.4));
+          // PAREDE do buraco: mais escura ainda, com as camadas do solo aparecendo
+          const wall = Math.min(1, Math.max(0, (0.88 - inv) * 3.4)) * f;
+          if (wall > 0.02) {
+            const band = 0.5 + 0.5 * Math.sin(h[k] * 8.3 + gi * 0.9 + gj * 0.6);
+            const dkw = 1 - wall * (0.26 + 0.22 * band);
+            r *= dkw;
+            g *= dkw * 0.96;
+            bl *= dkw * 0.92;
+            lerpSplat(W, TL.dirt, wall * 0.45);
+          }
+          // CAMADA RICA (cascalho do ouro) aparecendo no corte: dá para VER onde cavar
+          const gr = this.grade(k, h[k]);
+          if (gr > 7) {
+            const q = Math.min(0.5, (gr - 7) / 45) * f;
+            r += (0.8 - r) * q;
+            g += (0.62 - g) * q;
+            bl += (0.32 - bl) * q;
+            lerpSplat(W, TL.gravel, q * 0.9);
+          }
         } else if (loose > 0.05) {
           // terra solta (monte da lâmina, pilhas): mais clara e granulada
           const f = Math.min(1, loose * 1.5);
-          r += (0.86 - r) * f * 0.6;
-          g += (0.45 - g) * f * 0.6;
-          bl += (0.24 - bl) * f * 0.6;
+          r += (0.7 - r) * f * 0.6;
+          g += (0.35 - g) * f * 0.6;
+          bl += (0.18 - bl) * f * 0.6;
           lerpSplat(W, TL.dirt, f * 0.5);
         }
         {
@@ -527,7 +548,7 @@ export class Terrain {
           const j1 = gj + q > N ? N : gj + q;
           const avg = (h[gj * V + i0] + h[gj * V + i1] + h[j0 * V + gi] + h[j1 * V + gi]) * 0.25;
           const cav = avg - h[k];
-          if (cav > 0.02) ao = 1 - Math.min(0.42, cav * 0.55);
+          if (cav > 0.02) ao = 1 - Math.min(dug > 0.15 ? 0.5 : 0.42, cav * 0.55);
         }
         if (ru > 0.01) lerpSplat(W, w > 0.4 ? TL.mud : TL.dirt, Math.min(0.8, ru * 4));
         setSplat(c.sp, b * nv + a, W);
@@ -546,17 +567,18 @@ export class Terrain {
               tr = 0.35;
               tg = 0.9;
               tb = 0.35;
-              f = 0.5;
+              f = 0.36;
             } else if (d > 0) {
+              // falta cavar: tinta leve só na superfície ainda intacta — a terra crua do corte fica à mostra
               tr = 1;
               tg = 0.55;
               tb = 0.12;
-              f = Math.min(0.75, 0.35 + d * 0.5);
+              f = dug > 0.08 ? 0.07 : 0.24;
             } else {
               tr = 0.25;
               tg = 0.5;
               tb = 1;
-              f = Math.min(0.75, 0.35 - d * 0.5);
+              f = Math.min(0.5, 0.25 - d * 0.5);
             }
             r += (tr - r) * f;
             g += (tg - g) * f;
@@ -788,13 +810,15 @@ export class Terrain {
   }
 
   /** ângulo de repouso: terra solta escorre (só numa janela pequena em volta da ferramenta) */
-  relax(x: number, z: number, r: number, talus = 0.72): void {
+  relax(x: number, z: number, r: number, talus = 0.72, firm = talus): void {
     const i0 = clamp(Math.floor((x - r) / CELL), 1, N - 1);
     const i1 = clamp(Math.ceil((x + r) / CELL), 1, N - 1);
     const j0 = clamp(Math.floor((z - r) / CELL), 1, N - 1);
     const j1 = clamp(Math.ceil((z + r) / CELL), 1, N - 1);
-    const lim = talus * CELL;
+    const limL = talus * CELL;
+    const limF = firm * CELL;
     const h = this.h;
+    const h0 = this.h0;
     let moved = false;
     for (let j = j0; j < j1; j++)
       for (let i = i0; i < i1; i++) {
@@ -804,6 +828,9 @@ export class Terrain {
           const n = q === 0 ? k + 1 : k + V;
           if (this.lock[k] || this.lock[n]) continue;
           const d = h[k] - h[n];
+          // terra firme (nunca mexida: o lado ALTO ainda está no nível original ou abaixo) segura parede
+          // mais em pé que terra solta — o buraco da escavadeira fica com parede de corte
+          const lim = firm !== talus && (d > 0 ? h[k] <= h0[k] + 0.03 : h[n] <= h0[n] + 0.03) ? limF : limL;
           if (d > lim) {
             const m = (d - lim) * 0.25;
             h[k] -= m;
@@ -820,6 +847,35 @@ export class Terrain {
         }
       }
     if (moved) this.markRect(i0, j0, i1, j1);
+  }
+
+  /**
+   * GRAMA ARRANCADA: em volta de um corte (x,z) a beirada fica irregular — placas de grama viram terra
+   * e levantam um pouquinho (leiva rasgada). Sorteio fixo por célula (não pisca).
+   */
+  tear(x: number, z: number, r: number): void {
+    const i0 = clamp(Math.floor((x - r) / CELL), 1, N - 1);
+    const i1 = clamp(Math.ceil((x + r) / CELL), 1, N - 1);
+    const j0 = clamp(Math.floor((z - r) / CELL), 1, N - 1);
+    const j1 = clamp(Math.ceil((z + r) / CELL), 1, N - 1);
+    const h = this.h;
+    const h0 = this.h0;
+    let any = false;
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const k = j * V + i;
+        if (this.mat[k] !== MAT_GRASS || this.lock[k]) continue;
+        // vizinho cortado?
+        const cut = Math.max(h0[k - 1] - h[k - 1], h0[k + 1] - h[k + 1], h0[k - V] - h[k - V], h0[k + V] - h[k + V]);
+        if (cut < 0.12) continue;
+        const rnd = ((k * 2654435761) >>> 0) % 100;
+        if (rnd < 62) {
+          this.mat[k] = MAT_DIRT;
+          if (rnd < 30 && h[k] <= h0[k] + 0.01) h[k] += 0.05;
+          any = true;
+        }
+      }
+    if (any) this.markRect(i0, j0, i1, j1);
   }
 
   dispose(): void {

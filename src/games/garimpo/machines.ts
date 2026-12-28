@@ -5,7 +5,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { buildDozer, buildExcavator, buildHeli, buildPickup, buildTruck, buildWorker, BW, C, EXC, wheelMesh, type ExcavatorParts, type Ram, type WorkerParts } from './models';
-import { CELL, type BladeState } from './terrain';
+import { CELL, MAT_GRASS, type BladeState } from './terrain';
 import { Vehicle, type VehSpec, type WheelDef } from './vehicle';
 import type { World } from './world';
 // PAPER: garimpeiro = Bloop 2D de papel (src/3d/paper; chave PAPER_GAMES.garimpo)
@@ -660,7 +660,7 @@ export class Excavator extends Wheeled {
       const budget = Math.min(this.cargo.cap - this.cargo.vol, 0.42 * dt);
       this.cutI = (this.cutI + 1) % 3;
       for (let q = 0; q < 3; q++) {
-        const o = (((q + this.cutI) % 3) - 1) * 0.34;
+        const o = (((q + this.cutI) % 3) - 1) * 0.4;
         const x = _v.x + _v2.x * o;
         const z = _v.z + _v2.z * o;
         const room = Math.min(budget - got, (budget / 3) * 1.5);
@@ -674,7 +674,8 @@ export class Excavator extends Wheeled {
       if (got > 0) {
         this.cargo.vol += got;
         this.cargo.gold += gold;
-        T.relax(_v.x, _v.z, 2.5);
+        // parede de corte em pé na terra firme (≈60°); a terra solta continua escorrendo a 36°
+        T.relax(_v.x, _v.z, 2.5, 0.72, 2.3);
         this.bdug += got;
         this.dustT -= dt;
         if (this.dustT <= 0) {
@@ -684,13 +685,19 @@ export class Excavator extends Wheeled {
         if (this.bdug > 0.05) {
           this.bdug = 0;
           env.sfx('dig');
-          env.world.clods.spawn(_v.x, gy + 0.2, _v.z, (Math.random() - 0.5) * 1.5, 1.5 + Math.random(), (Math.random() - 0.5) * 1.5, 0.12 + Math.random() * 0.12, 0.6, 0.28, 0.13);
+          const grassy = T.mat[T.idx(_v.x + _v2.x * 1.2, _v.z + _v2.z * 1.2)] === MAT_GRASS;
+          T.tear(_v.x, _v.z, 1.8);
+          for (let q = 0; q < 3; q++) {
+            // torrões pulando do corte; em cima de grama saem leivas verdes (grama arrancada)
+            const sod = grassy && q > 0;
+            env.world.clods.spawn(_v.x + (Math.random() - 0.5) * 0.9, gy + 0.15, _v.z + (Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 2.2, 1.6 + Math.random() * 1.4, (Math.random() - 0.5) * 2.2, 0.1 + Math.random() * 0.13, sod ? 0.25 : 0.45, sod ? 0.42 : 0.21, sod ? 0.12 : 0.1);
+          }
         }
         if (this.cargo.vol >= this.cargo.cap - 1e-3) env.sfx('full');
       }
     }
     if (mouthDown && this.cargo.vol > 0) {
-      const amt = Math.min(this.cargo.vol, dt * 0.95);
+      const amt = Math.min(this.cargo.vol, dt * 0.6);
       const g = (this.cargo.gold * amt) / this.cargo.vol;
       p.heap.getWorldPosition(_v3);
       if (env.pour) {

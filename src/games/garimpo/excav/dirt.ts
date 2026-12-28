@@ -307,7 +307,7 @@ export class Dust {
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uC: { value: new THREE.Color(0xc9a27a) }, uH: { value: 600 } },
+      uniforms: { uC: { value: new THREE.Color(0xc48d68) }, uH: { value: 600 } },
       vertexShader: 'attribute float aS;attribute float aA;varying float vA;uniform float uH;void main(){vA=aA;vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;gl_PointSize=aS*uH/max(0.5,-mv.z);}',
       fragmentShader: 'uniform vec3 uC;varying float vA;void main(){vec2 d=gl_PointCoord-0.5;float r=dot(d,d)*4.0;if(r>1.0)discard;gl_FragColor=vec4(uC,(1.0-r)*(1.0-r)*vA);}',
     });
@@ -334,7 +334,7 @@ export class Dust {
       this.vel[i * 3 + 1] = 0.35 + Math.random() * 0.6;
       this.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.9;
       this.life[i] = 1;
-      this.aS[i] = 0.5 + Math.random() * 0.4 * k;
+      this.aS[i] = 0.7 + Math.random() * 0.6 * k;
     }
   }
   update(dt: number): void {
@@ -344,14 +344,14 @@ export class Dust {
         this.aA[i] = 0;
         continue;
       }
-      this.life[i] -= dt * 0.75;
+      this.life[i] -= dt * 0.6;
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
       this.vel[i * 3 + 1] *= 1 - dt * 0.8;
       this.aS[i] += dt * 0.9;
       const l = Math.max(0, this.life[i]);
-      this.aA[i] = Math.min(1, (1 - l) * 6) * l * 0.42;
+      this.aA[i] = Math.min(1, (1 - l) * 6) * l * 0.6;
     }
     const g = this.points.geometry;
     g.setDrawRange(0, this.n);

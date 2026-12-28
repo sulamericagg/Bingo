@@ -127,20 +127,24 @@ export class DigSite {
     const lz = v * SITE_HZ;
     return this.T.heightAt(this.x + this.cos * lx + this.sin * lz, this.z - this.sin * lx + this.cos * lz) - this.floorY;
   }
-  /** ponto mais alto que ainda falta cortar, a uma distância entre r0 e r1 de (mx,mz) — mira do automático */
+  /**
+   * onde morder agora — como operador de verdade: começa pela fileira mais LONGE da máquina, desce ali
+   * até o piso (abre um corte com parede) e vem recuando. Entre r0 e r1 m de (mx,mz).
+   */
   highest(mx: number, mz: number, r0: number, r1: number, out: { yaw: number; dist: number }): boolean {
-    let best = SITE_TOL;
+    let best = -1e9;
     let ok = false;
     for (let b = -3; b <= 3; b++)
       for (let a = -4; a <= 4; a++) {
-        const lx = (a / 4) * (SITE_HX - 0.25);
-        const lz = (b / 3) * (SITE_HZ - 0.25);
+        const lx = (a / 4) * (SITE_HX - 0.3);
+        const lz = (b / 3) * (SITE_HZ - 0.3);
         const wx = this.x + this.cos * lx + this.sin * lz;
         const wz = this.z - this.sin * lx + this.cos * lz;
         const d = Math.hypot(wx - mx, wz - mz);
         if (d < r0 || d > r1) continue;
-        // empate: prefere o mais longe (a caçamba puxa a terra na direção da máquina)
-        const v = this.T.heightAt(wx, wz) - this.floorY + d * 0.02;
+        const above = this.T.heightAt(wx, wz) - this.floorY;
+        if (above <= SITE_TOL) continue;
+        const v = d + Math.min(above, 0.6) * 0.5;
         if (v > best) {
           best = v;
           out.yaw = Math.atan2(wx - mx, wz - mz);
