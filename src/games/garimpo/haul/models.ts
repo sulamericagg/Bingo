@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { Kit } from '../kit';
 import { C } from '../models';
 
+const TIRE = 0x1c1c1f;
+
 /** bomba de combustível com cobertura (posto) */
 export function buildPump(): THREE.Group {
   const k = new Kit();
