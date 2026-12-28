@@ -146,6 +146,7 @@ const MAPS: Record<string, GameMap> = {
 const cache = new Map<string, GameMap>();
 /** Mapa do jogo (com os padrões preenchidos). `id` vazio = fora de jogo do hub (Casa 3D etc.). */
 export function gameMap(id: string): GameMap {
+  id ||= 'orbit'; // sem jogo aberto no host: o que está em jogo é o Orbit embutido no hub
   let m = cache.get(id);
   if (!m) {
     const g = MAPS[id] ?? {};

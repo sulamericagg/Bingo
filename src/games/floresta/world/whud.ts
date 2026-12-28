@@ -146,6 +146,8 @@ const CSS = `
 .fw-brk{right:0;bottom:calc(var(--jump) + 10px);width:var(--jump);height:var(--jump);background:rgba(255,90,110,.6)}
 .fw-put{right:calc(var(--jump) + 10px);bottom:0;width:calc(var(--jump) * .9);height:calc(var(--jump) * .9);background:rgba(90,200,120,.6)}
 .fw-brk.on,.fw-put.on{filter:brightness(1.3);transform:scale(.94)}
+/* com Quebrar/Colocar na tela são 3 botões: o pulo cresce só até 58px para o Colocar não encostar na barra de itens */
+.fw-hud.fw-btnmode .fw-btns{--jump:max(clamp(50px,calc(var(--slot)*1.45),64px),min(calc(var(--tc-jump-size,60px)*.92),58px))}
 .fw-hud.fw-btnmode .fw-ctx{bottom:calc(var(--jump) * 2 + 20px)}
 .fw-hud:not(.fw-btnmode) .fw-brk,.fw-hud:not(.fw-btnmode) .fw-put,.fw-hud:not(.fw-sandbox) .fw-brk,.fw-hud:not(.fw-sandbox) .fw-put{display:none}
 /* modo blocos: nada do modo clássico (ferramenta fixa, ajudantes, vender, botão de usar) */
