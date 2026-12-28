@@ -207,7 +207,7 @@ const GX = 34;
     { geo: eng().translate(2.1, -0.72, -0.9), color: '#8a94a8' },
     { geo: eng().translate(-2.1, -0.72, -0.9), color: '#8a94a8' },
   ]);
-  const pm = new THREE.Mesh(plane, pbrMaterial('metal', q, { vertexColors: true, roughness: 0.75, metalness: 0.55 }));
+  const pm = new THREE.Mesh(plane, pbrMaterial('paint', q, { vertexColors: true }));
   pm.position.set(GX - 1, 4.4, 2);
   pm.rotation.set(0.06, -0.7, 0.08);
   scene.add(shadow(pm));
@@ -222,7 +222,7 @@ const GX = 34;
     r.position.set(GX, 1.62, 11.5);
     scene.add(shadow(r));
   }
-  const vase = new THREE.Mesh(lathe([[0.001, 0], [0.5, 0], [0.62, 0.15], [0.75, 0.7], [0.55, 1.3], [0.3, 1.6], [0.34, 1.9], [0.42, 1.95], [0.3, 1.9]], { segments: Math.round(24 * Math.min(1, q.geoDetail)) }), pbrMaterial('tile', q, { color: '#7ab0e8', repeat: 2 }));
+  const vase = new THREE.Mesh(lathe([[0.001, 0], [0.5, 0], [0.62, 0.15], [0.75, 0.7], [0.55, 1.3], [0.3, 1.6], [0.34, 1.9], [0.42, 1.95], [0.3, 1.9]], { segments: Math.round(24 * Math.min(1, q.geoDetail)) }), pbrMaterial('paint', q, { color: '#7ab0e8' }));
   vase.position.set(GX + 8, 1.6, 4);
   scene.add(shadow(vase));
   const crate = new THREE.Mesh(bevelBox(1.4, 1.4, 1.4, 0.07, 0.7), pbrMaterial('planks', q));
