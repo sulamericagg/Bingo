@@ -58,7 +58,7 @@ export function joyRadius(): number {
   // px CSS por mm ≈ 96/25.4 em telas de celular Android (densidade normalizada pelo WebView)
   const mm = 96 / 25.4;
   const base = Math.max(46, Math.min(84, Math.max(11 * mm, short * 0.12)));
-  return base * JOY_MUL[controls.joySize] * ergo().scale;
+  return base * 1.2 * JOY_MUL[controls.joySize] * ergo().scale; // o analógico encolhe menos que os botões: precisa de curso
 }
 
 export class Joystick implements TouchClaimer {

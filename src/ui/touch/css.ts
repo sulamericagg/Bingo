@@ -5,7 +5,7 @@ const CSS = `
 .tc-joy.idle{opacity:.38}
 .tc-joy .tc-ring{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.10) 55%,rgba(255,255,255,.18));border:2px solid rgba(255,255,255,.42);box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .tc-joy .tc-knob{position:absolute;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 0 0 2px rgba(42,11,92,.35);will-change:transform}
-.tc-btn{touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .07s ease-out,filter .07s;min-width:56px;min-height:56px}
+.tc-btn{touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .07s ease-out,filter .07s;min-width:40px;min-height:40px}
 .tc-btn.tc-pressed{transform:scale(.9);filter:brightness(1.12)}
 /* --- modo teclado+mouse / controle (src/ui/input): some o que é só de toque --- */
 html[data-input=kbm] .tc-joy,html[data-input=pad] .tc-joy{display:none!important}

@@ -96,6 +96,14 @@ Tela dele: volante transparente à esquerda, pedais à direita, câmbio, painel 
 - Nome: **Ouro Truck** (id `ouro`). Caminhão DOURADO bem chamativo na capa e na abertura.
 - 3D realista; o foco é a ESTRADA: prédios em volta, posto, saídas, parar onde quiser.
 - **Mundo contínuo**: no de referência o mapa vem em pedaços, dá uma travada ao carregar e não deixa voltar. No nosso NÃO: carrega adiante sem travar e dá para dar meia-volta sempre.
+- **MUDANÇA (21h50): só para a frente, de propósito.** Não tem volta; o trecho de trás some para o cenário ficar leve. O que não pode é a travadinha. Vale sobre a linha de cima. Limite de trás: ~1 km atrás, placas de PARE que vêm seguindo, nunca visíveis para quem segue viagem, e só valem para o próprio jogador (sem aviso na tela).
+- **Física e fluidez**: sente-se o peso; suspensão perfeita, torque, câmbio manual e automático, piloto automático de velocidade, limite de velocidade; imagem lisa como 60 quadros.
+- **Caminhão completo por peças** que servem em vários (antena, pneu, tudo), aproveitando os chassis e modelos prontos.
+- **Asfalto** com granulado, linhas e olho de gato que brilha à noite no farol.
+- **Lona** só a pé, com o caminhão parado, e sem atravessar a carga. **Asfalto** sem padrão repetido. **Pedais e botões** no arranjo e tamanho do jogo de referência; nada sobreposto nem duplicado.
+- **Combustível**: acabou no meio do caminho → caminhonete de socorro com tanque, mangueira ligada, põe até o próximo posto e mais um pouco. No posto: pagar ou ver anúncio; tela escurece e volta cheio; minijogo de dosar é opcional; uma pessoa por bomba.
+- **Rede ruim**: ninguém fica pulando para a frente e para trás, e encostar em quem está lagado não joga longe. Tritrem estável.
+- **Trânsito online**: perto da base o caminhão do amigo é fantasma; adiante tem colisão; quem trancar a pista parado vira fantasma e os outros passam.
 - **Online desde o começo** (no outro precisa jogar 3 viagens antes). Personagens são os nossos Bloops; quem não tem nome aparece "Anônimo 1234".
 - Botões nos tamanhos certos como no de referência: pequenos, nas bordas, nada gigante, "bate o olho e entende". O visual da tela pode ser muito melhor.
 - Usar tudo que já temos: nuvem volumétrica, água, reflexo, frota.
@@ -148,3 +156,5 @@ Todas as peças dos jogos viram módulos com regras (mundo procedural, loja, ve�
 - [ ] **Lobby no lugar do menu atual** ("uma reconstrução"): deitado, o Bloop em cena no centro, abas em cima (Jogar, Passe, Loja, Garagem, Amigos), jogo escolhido + JOGAR no canto, e descendo aparecem os jogos em fileiras de capas. Organização como nos lobbies modernos; desenho, nomes e cores nossos.
 - [ ] **Os jogos são deitados.** Em pé só o do dedo (Orbit). O app abre deitado; em pé continua funcionando, sem ser o foco.
 - [ ] **Tubo**: pouco fluido, rachaduras à vista na roda que gira, difícil de entender. Refazer: malha sem fresta, giro com inércia, regra que se entende em 5 segundos, bem modelado.
+
+- [ ] **Tamanho dos botões em TODOS os jogos** (21h30, com a foto do Noites): pequenos e nas bordas, pela medida dos vídeos dele. Régua em `src/ui/touch/ergo.ts` (HUD_DRAW); `scripts/qa/toque.mjs` reprova quem passar.
