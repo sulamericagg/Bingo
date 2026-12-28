@@ -42,6 +42,7 @@ const ss = (a: number, b: number, x: number) => {
 };
 
 export class Road {
+  readonly half = HALF;
   readonly L: number;
   readonly n: number;
   readonly X: Float32Array;
