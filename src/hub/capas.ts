@@ -1,10 +1,26 @@
-/* CAPAS: foto tirada DENTRO do jogo (scripts/dev/capas.mjs → public/capas/<id>.webp) no lugar do desenho.
+/* CAPAS: arte de capa em public/capas/<id>.webp (1280×720; 'lobby' = fundo do menu) no lugar do desenho.
  * A foto anda devagar (aproxima e afasta), preenche a janela sem esticar e escurece embaixo para o título.
  * Enquanto não carrega (ou se faltar), fica o desenho do jogo. */
 export type Showcase = (x: CanvasRenderingContext2D, w: number, h: number, t: number) => void;
 
-/** jogos com foto em public/capas */
-export const CAPAS: ReadonlySet<string> = new Set<string>([]);
+/** jogos com arte em public/capas */
+export const CAPAS: ReadonlySet<string> = new Set<string>([
+  'lobby',
+  'ouro',
+  'garimpo',
+  'noites',
+  'jangada',
+  'mundo',
+  'mercadinho',
+  'pink',
+  'disaster',
+  'volei',
+  'voo',
+  'anomalias',
+  'montaleva',
+  'cozinha',
+  'tubo',
+]);
 
 export const capaUrl = (id: string): string => `capas/${id}.webp`;
 

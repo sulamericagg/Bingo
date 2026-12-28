@@ -306,6 +306,47 @@ export async function testUgc({ BASE, call, check, T }) {
   r = await review(1, 'approved');
   check('o ADM devolve a V1 ao ar; a V4 segue na fila', colour(await get('/api/ugc/open?code=' + code)) === '#ff0000' && (await adm('GET', '/queue?status=review&limit=100')).data.items.some((x) => x.id === id && x.v === 4), r.data);
 
+  console.log('\nEstúdio: "minhas publicações" sem o passe');
+  r = await get('/api/ugc/mine?type=criacao', ana);
+  check('com o passe: vê tudo, com o estado', r.data?.proven === true && r.data.items.some((x) => x.id === twin && x.review === 'pending'), r.data);
+  r = await get('/api/ugc/mine?type=criacao', ana, '');
+  check('conta protegida: só o id é recusado', r.status === 401, r.status);
+  const solto = { pid: crypto.randomUUID(), tok: '' };
+  await call('POST', '/api/player/register', { id: solto.pid, name: 'Solto', platform: 'web', version: '2' });
+  const sid = 'c' + randomBytes(8).toString('hex');
+  r = await publish(solto, make('Segredo', '#123456', sid));
+  check('sem conta também publica', r.data?.ok === true && r.data.listing.review === 'pending', r.data);
+  await review(1, 'rejected', { reason: 'MOTIVO SECRETO' }, sid);
+  const spy = await get('/api/ugc/mine?type=criacao', solto);
+  check('quem só sabe o id não vê item, motivo nem miniatura', spy.status === 200 && spy.data.proven === false && spy.data.items.length === 0 && !/MOTIVO|Segredo|data:image/.test(JSON.stringify(spy.data)), spy.data);
+  r = await get('/api/ugc/reviews', solto);
+  check('… nem a resposta da revisão', !JSON.stringify(r.data).includes('MOTIVO'), r.data);
+  r = await publish(solto, make('Segredo 2', '#654321', sid));
+  check('sem conta reenvia a própria criação (V2)', r.data?.ok === true && r.data.listing.v === 2, r.data);
+  await review(2, 'approved', {}, sid);
+  await publish(solto, make('Segredo 3', '#999999', sid));
+  r = await get('/api/ugc/mine?type=criacao', solto);
+  check('sem passe: só a aprovada, sem estado da que espera', r.data.items.length === 1 && r.data.items[0].name === 'Segredo 2' && !('review' in r.data.items[0]) && !('reviewReason' in r.data.items[0]) && !('live' in r.data.items[0]) && !/Segredo 3|data:image/.test(JSON.stringify(r.data)), r.data.items);
+  await call('POST', '/api/ugc/unpublish', { id: solto.pid, item: sid });
+
+  console.log('\nEstúdio: ADM de dentro do app (CORS)');
+  const cors = (path, origin, method = 'OPTIONS', tok = '') => fetch(BASE + path, { method, headers: { origin, ...(method === 'OPTIONS' ? { 'access-control-request-method': 'GET', 'access-control-request-headers': 'authorization' } : {}), ...(tok ? { authorization: 'Bearer ' + tok } : {}) } });
+  const acao = (x) => x.headers.get('access-control-allow-origin');
+  let c = await cors('/api/admin/ugc/queue', 'https://localhost');
+  check('app: preflight aceita só a origem do app e o cabeçalho da sessão', c.status === 204 && acao(c) === 'https://localhost' && /authorization/.test(c.headers.get('access-control-allow-headers')) && !c.headers.get('access-control-allow-credentials'), [c.status, acao(c)]);
+  c = await cors('/api/admin/ugc/queue', 'https://localhost', 'GET');
+  check('app sem sessão → 401 (que ele consegue ler)', c.status === 401 && acao(c) === 'https://localhost', c.status);
+  c = await cors('/api/admin/ugc/queue', 'https://localhost', 'GET', T);
+  check('app com sessão → abre a fila', c.status === 200 && acao(c) === 'https://localhost', c.status);
+  c = await cors('/api/admin/ugc/queue', 'https://localhost', 'GET', ana.tok);
+  check('passe de jogador não é sessão de ADM', c.status === 401, c.status);
+  const open2 = [];
+  for (const o of ['https://evil.example', 'null', 'https://localhost.evil.example', 'http://localhost:5427', 'https://localhost:444']) for (const m of ['OPTIONS', 'GET']) if (acao(await cors('/api/admin/ugc/queue', o, m, T))) open2.push(m + ' ' + o);
+  check('outras origens não leem nada', !open2.length, open2);
+  const leak = [];
+  for (const p of ['/api/admin/players', '/api/admin/feedback', '/api/admin/social/x', '/api/admin/stats', '/api/admin/ugcx', '/api/admin/login/x']) if (acao(await cors(p, 'https://localhost'))) leak.push(p);
+  check('o resto do painel continua fechado para o app', !leak.length, leak);
+
   console.log('\nEstúdio: particular, denúncia, banimento e apagar');
   r = await call('POST', '/api/ugc/visibility', { id: beto.pid, item: id, vis: 'private' }, undefined, auth(beto.tok));
   check('outro jogador não muda para particular', same(r), r.data);
