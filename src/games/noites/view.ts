@@ -21,7 +21,7 @@ import { BuildView } from './build/view'; // BUILD
 // PAPER: Bloops 2D de papel (src/3d/paper) — opção "Personagem 2D" + chave PAPER_GAMES.noites
 import { PaperChar, mySpec, npcSpec, paperOn, specOf, type PaperTool } from '../../3d/paper';
 import { squad } from '../../party/squad';
-import { BlobShadows, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, natureQ, type GrassSource } from '../../3d/nature';
+import { BlobShadows, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, setNaturePush, natureQ, type GrassSource } from '../../3d/nature';
 import {
   G,
   PB,
@@ -379,7 +379,9 @@ export class View {
     }
     // grama de lâminas na GPU (nível Mínimo: só o chão texturizado) + sombras de contato
     const nq = natureQ(tier);
-    this.grass = new GrassField(sc, this.grassSrc, nq.grass, { width: 1.7, height: 1.1 });
+    this.grass = new GrassField(sc, this.grassSrc, nq.grass, { width: 1.1, height: 0.95 });
+    // o capim fecha em volta do pé de cada árvore
+    this.grass.setAnchors(W.trees.map((t) => [t.x, t.z, 0.35 * t.s] as const));
     this.blobs = new BlobShadows(sc, 256, nq.blobAlpha);
     this.leafFx = new LeafBurst(sc, 160);
     this.leafFx.ground = (x, z) => this.sim.w.height(x, z);
@@ -1012,6 +1014,10 @@ export class View {
       this.grass.invalidateAll();
     }
     this.grass.update(camX, 0, camZ, me ? me.x : 0, me ? me.z : 0, me ? 0.7 : 0);
+    // o mato abre para os outros jogadores também (até 4 corpos)
+    let np = 0;
+    for (const p of s.players) if (p !== me && np < 4) setNaturePush(np++, p.x, s.w.height(p.x, p.z), p.z, 0.7);
+    while (np < 4) setNaturePush(np++, 0, 0, 0, 0);
     // árvores tremendo
     for (const [i, t] of this.shake) {
       const tr = s.w.trees[i];
