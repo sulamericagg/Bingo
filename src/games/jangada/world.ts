@@ -258,9 +258,9 @@ export class World {
   private raftG = new THREE.Group();
   private ghostMesh: THREE.Mesh | null = null;
   private ghostKey = '';
-  shark = new Shark();
+  shark!: Shark;
   /** tubarões-tigre do mar aberto (meio/longe) */
-  sharks2 = [new Shark(1), new Shark(1)];
+  sharks2: Shark[] = [];
   ghost = new Ghost();
   /** ilha carregada mais perto de mim (atualizada a cada quadro) */
   isl: Island | null = null;
@@ -414,6 +414,8 @@ export class World {
     const fixed = /[?&]jgtier=\d/.test(location.search);
     this.gov = new QualityGovernor({ initial: o.tier, ...(fixed ? { mode: o.tier } : {}), emit: false, persist: false, onChange: (tr) => this.applyQ(tr) });
     this.tier = this.gov.tier;
+    this.shark = new Shark(this.tier);
+    this.sharks2 = [new Shark(this.tier, 1), new Shark(this.tier, 1)];
     const r = new THREE.WebGLRenderer({ antialias: this.tier >= 2, powerPreference: 'high-performance' });
     r.setPixelRatio(this.pr());
     r.domElement.className = 'jg-gl';
@@ -873,6 +875,7 @@ export class World {
       bite: (id, x, z) => this.sharkBite(id, x, z),
       biteMe: (who) => this.sharkBiteMe(who, this.shark),
       waterH: (x, z) => this.waterAt(x, z),
+      depth: (x, z) => this.seaDepth(x, z),
       warn: (peek) => this.sendFx('warn', 0, 0, 0, peek ? 1 : 0),
       fin: (x, z) => this.sendFx('fin', x, 0, z),
       left: (why) => this.sendFx('sharkLeft', 0, 0, 0, why === 'look' ? 1 : why === 'spike' ? 2 : 0),
@@ -1195,7 +1198,7 @@ export class World {
       if (s.biome === 'megaIsle' || s.biome === 'krakenIsle') {
         const d = Math.hypot(s.x, s.z);
         const k = (d - s.r - 52) / d;
-        const boss = s.biome === 'megaIsle' ? new Megalodon(s.x * k, s.z * k, this.diff) : new Kraken(s.x * k, s.z * k, this.diff);
+        const boss = s.biome === 'megaIsle' ? new Megalodon(s.x * k, s.z * k, this.diff, this.tier) : new Kraken(s.x * k, s.z * k, this.diff, this.tier);
         this.scene.add(boss.root);
         if (boss instanceof Kraken) this.scene.add(boss.shadowMesh);
         this.bosses.push(boss);
@@ -1213,7 +1216,7 @@ export class World {
     }
     this.scene.add(isl.group);
     this.isles.set(s.id, isl);
-    if (isl.def.owner !== 'none') this.owners.set(s.id, new Owners(isl));
+    if (isl.def.owner !== 'none') this.owners.set(s.id, new Owners(isl, this.tier));
     const f = this.far.get(s.id);
     if (f) f.visible = false;
     const gr = isl.r * 1.4;
@@ -1334,6 +1337,10 @@ export class World {
         light: this.sel === 'lantern' && this.lanternOn,
         night: this.sc.night,
         bonk: (dmg, fx, fz) => this.hurt(dmg, true, fx, fz, 'bonk'),
+        puff: (x, y, z, sea) => {
+          if (sea) this.au.splash({ x, y, z }, 0.25);
+          this.fx.burst(x, y + 0.05, z, sea ? 8 : 5, 'foam', sea ? '#ffffff' : '#d8c08a', 1.2);
+        },
         seen: () => {
           this.au.alert();
           notify(t('jangada.spotted', 'Te viram! Fuja, distraia com comida ou lute.'), { icon: 'warning', kind: 'bad', key: 'jgseen', ms: 1800 });
@@ -1389,6 +1396,7 @@ export class World {
         bite: () => {},
         biteMe: (who) => this.sharkBiteMe(who, s),
         waterH: (x, zz) => this.waterAt(x, zz),
+        depth: (x, zz) => this.seaDepth(x, zz),
         warn: () => this.sendFx('warn2'),
         fin: (x, zz) => this.sendFx('fin', x, 0, zz),
         wait: z >= 3 ? [20, 40] : [40, 70],
@@ -1537,6 +1545,12 @@ export class World {
     const b = this.raft.bounds();
     if (x > b[0] - 1.1 && x < b[2] + 1.1 && z > b[1] - 1.1 && z < b[3] + 1.1) h = Math.max(h, DECK + this.raft.top() * FLOOR_H + 2.6);
     return h;
+  }
+  /** fundura do mar em (x, z), só pelas ilhas (99 = mar aberto) */
+  private seaDepth(x: number, z: number): number {
+    let h = -99;
+    for (const isl of this.isles.values()) if (Math.hypot(isl.x - x, isl.z - z) < isl.outer) h = Math.max(h, isl.heightAt(x, z));
+    return -h;
   }
   private buildBoat(k: BoatK): boolean {
     const D = BOATS[k];
@@ -3015,6 +3029,7 @@ export class World {
     m.yaw = fpc.yaw;
     m.pitch = fpc.pitch;
     let [mx, my] = this.ctl.dir();
+    if (this.dbgIn) [mx, my] = this.dbgIn;
     if (this.hud.overlay || this.hud.qte.active) mx = my = 0;
     this.pullXRaw = mx;
     if (this.keys.size) {

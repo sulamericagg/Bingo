@@ -255,15 +255,15 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 @media (max-width:780px){.jg-bar>div{width:56px}}
 /* pulo ao alcance do polegar por faixa de idade (src/ui/touch/ergo.ts: --tc-jump-size / --tc-jump-lift):
    sai do canto da tela e o leque da direita sobe junto, sem encostar na barra de itens */
-.jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:var(--tc-jump-size,64px);--ja:76px}
+.jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:min(var(--tc-jump-size,52px),52px);--ja:58px}
 .jg-jump{bottom:calc(var(--sb) + var(--jl));width:var(--js);height:var(--js)}
 .jg-dive,.jg-sneak{right:calc(var(--sr) + var(--js) + 24px);bottom:calc(var(--sb) + var(--jl))}
 /* fechar a construção tem a casa DELE, ao lado do girar, no alto do leque (antes caía em cima de mergulhar/agachar) */
-.jg-x{right:calc(var(--sr) + 20px + 50px + 12px);bottom:calc(var(--sb) + var(--jl) + var(--js) + var(--ja) + 32px)}
+.jg-x{right:calc(var(--sr) + 20px + 50px + 12px);bottom:calc(var(--sb) + var(--jl) + var(--js) + 110px)}
 .jg-act{bottom:calc(var(--sb) + var(--jl) + var(--js) + 17px);width:var(--ja);height:var(--ja)}
 .jg-use{bottom:calc(var(--sb) + var(--jl) + var(--js) + 42px)}
 .jg-rot{bottom:calc(var(--sb) + var(--jl) + var(--js) + var(--ja) + 30px)}
-@media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,58px),68px);--ja:68px}}
+@media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,48px),48px);--ja:56px}}
 /* em pé (celular na vertical): a barra de itens ocupa a largura toda embaixo e o leque de botões sobe para cima dela */
 @media (orientation:portrait) and (max-width:640px){
   .jg-root{--jl:calc(var(--tc-jump-lift,30px) + 142px)}

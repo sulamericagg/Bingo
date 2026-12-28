@@ -5,6 +5,7 @@
  *  Ano do jogo = 120 dias. Cada produto: nível (licença), custo, preço de mercado,
  *  estação (multiplica a procura) e curva de popularidade (sino com pico num dia).
  * ============================================================ */
+import { livre } from '../../core/teste';
 import { t } from '../../i18n';
 import type { Shape } from './forms';
 export type { Shape } from './forms';
@@ -531,3 +532,5 @@ export function money(n: number): string {
   const s = v >= 1000 ? Math.round(v).toLocaleString('pt-BR') : v.toFixed(2).replace('.', ',');
   return (neg ? '-' : '') + 'B$ ' + s;
 }
+
+for (const tab of [CATS, BEAUTY_CATS, G_CATS, PRODUCTS, GROCERY]) livre(tab, 'lvl', 1);

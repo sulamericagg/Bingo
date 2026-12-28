@@ -6869,6 +6869,7 @@ export default {
   "mundo.introC": "Тележка рядом — твоя!",
   "mundo.inv": "Рюкзак",
   "mundo.jump": "Прыжок",
+  "mundo.crouch": "Присесть",
   "mundo.kit.0": "Набор квадроцикла",
   "mundo.kit.1": "Набор трактора с прицепом",
   "mundo.kit.2": "Набор лесовоза",

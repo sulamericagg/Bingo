@@ -6869,6 +6869,7 @@ export default {
   "mundo.introC": "Kereta di sebelah itu milikmu!",
   "mundo.inv": "Tas",
   "mundo.jump": "Lompat",
+  "mundo.crouch": "Jongkok",
   "mundo.kit.0": "Kit Motor ATV",
   "mundo.kit.1": "Kit Traktor Gandeng",
   "mundo.kit.2": "Kit Truk Kayu",

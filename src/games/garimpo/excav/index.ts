@@ -137,7 +137,7 @@ export class ExcavSystem {
       audio.cash();
       sfx.yay();
       success();
-      bigMoment(t('gb.x.done', 'Área pronta! +{n}', { n: coins }), { icon: 'coins', sub: t('gb.x.doneSub', 'Marque a próxima: mais fundo, mais ouro') });
+      bigMoment(t('gb.x.done', 'Área pronta! +{n}', { n: coins }), { side: true, icon: 'coins', sub: t('gb.x.doneSub', 'Marque a próxima: mais fundo, mais ouro') });
       speak(t('gb.x.doneSay', 'Área pronta! Marque a próxima camada: mais fundo tem mais ouro.'), { gap: 600 });
     }
   }

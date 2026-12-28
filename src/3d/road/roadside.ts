@@ -4,10 +4,10 @@
  *  árvore e moita vão para o campo com níveis e cartaz (src/3d/nature + src/3d/vis).
  * ============================================================ */
 import * as THREE from 'three';
-import type { Tier } from '../../../core/quality';
-import { BlobShadows, Forest, GrassField, hash3, natureFern, natureMat, natureQ, natureRock, natureTuft, vnoise2 } from '../../../3d/nature';
-import { geom, Mb, type P3 } from '../../../3d/model/mb';
-import { S, solidMat } from '../../../3d/model/mats';
+import type { Tier } from '../../core/quality';
+import { BlobShadows, Forest, GrassField, hash3, natureFern, natureMat, natureQ, natureRock, natureTuft, vnoise2 } from '../nature';
+import { geom, Mb, type P3 } from '../model/mb';
+import { S, solidMat } from '../model/mats';
 import { EDGE, type FarLand, nearRiver, woods } from './ground';
 import { DS, HALF, RAIL_LAT, RAMP_LEN, RIVER_Y, type Road, SHOULDER, YARD } from './road';
 
@@ -517,6 +517,14 @@ export class Green {
 
   /** planta o pedaço; devolve os números para tirar depois */
   plant(ci: number, s0: number, s1: number, far: FarLand): number[] {
+    const g = this.steps(ci, s0, s1, far);
+    for (;;) {
+      const q = g.next();
+      if (q.done) return q.value;
+    }
+  }
+  /** o mesmo, em fatias */
+  *steps(ci: number, s0: number, s1: number, far: FarLand): Generator<void, number[]> {
     const road = this.road;
     const F = this.mata;
     const ids: number[] = [];
@@ -537,6 +545,7 @@ export class Green {
     // árvores: sorteio pela mancha de mata; beira da estrada tem as mais baixas e abertas
     const N = Math.round((L / 160) * [150, 210, 300, 400][T]);
     for (let i = 0; i < N; i++) {
+      if (i % 24 === 23) yield;
       const s = s0 + R() * L;
       const sg = R() < 0.5 ? 1 : -1;
       const lat = sg * (12.5 + Math.pow(R(), 1.25) * (EDGE - 15));
@@ -566,6 +575,7 @@ export class Green {
     // mata dos morros, além da malha de perto (quase sempre cartaz de 2 triângulos)
     const FN = Math.round((L / 160) * [60, 110, 200, 300][T]);
     for (let i = 0; i < FN; i++) {
+      if (i % 24 === 23) yield;
       const s = s0 + R() * L;
       const lat = (R() < 0.5 ? 1 : -1) * (EDGE + 2 + R() * 300);
       const pick = R();
@@ -582,6 +592,7 @@ export class Green {
     // moita e touceira: borda da mata, valeta e barranco
     const M = Math.round((L / 160) * [70, 130, 240, 380][T]);
     for (let i = 0; i < M; i++) {
+      if (i % 24 === 23) yield;
       const s = s0 + R() * L;
       const lat = (R() < 0.5 ? 1 : -1) * (8.8 + Math.pow(R(), 2) * 46);
       const pick = R();
@@ -612,6 +623,7 @@ export class Green {
     // beira da pista (o que passa perto da câmera): tufo na emenda da terra com o capim, pedra solta e cascalho
     const E = Math.round((L / 160) * [330, 420, 480, 560][T]);
     for (let i = 0; i < E; i++) {
+      if (i % 24 === 23) yield;
       const s = s0 + R() * L;
       const g = R();
       const pick = R();

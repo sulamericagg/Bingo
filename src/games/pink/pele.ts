@@ -4,6 +4,7 @@
  *  a borda é macia, a água escorre e seca, e nada muda "por bloco".
  *  Canais: 0 sujeira · 1 molhado · 2 cor antiga (pintura nova chega em onda) · 3 poça de produto.
  * ============================================================ */
+import { theme, themed } from './brand';
 import * as THREE from 'three';
 import { type BlendHandle, type ChartDef, layerBlend, SurfaceMask, worldNoise } from '../../3d/surface';
 import type { Kit } from './mats';
@@ -64,11 +65,11 @@ export class Pele {
   /** parede: por baixo a pintura; por cima o reboco encardido. Buraco no reboco só some com a reforma */
   wall(m: THREE.MeshStandardMaterial, oldColor: string, dirt = '#ffffff'): BlendHandle {
     let h = this.handles.get(m);
-    if (!h) this.handles.set(m, (h = layerBlend(m, { mask: this.mask, ch: 0, over: this.over('plasterDirty', dirt), soft: 0.2, grain: 0.5, wet: 1, old: 2, oldColor, keepHoles: true })));
+    if (!h) this.handles.set(m, (h = layerBlend(m, { mask: this.mask, ch: 0, over: this.over('plasterDirty', dirt), soft: 0.2, grain: 0.5, wet: 1, old: 2, oldColor: themed(oldColor), keepHoles: true })));
     return h;
   }
   floor(m: THREE.MeshStandardMaterial): void {
-    if (!this.handles.has(m)) this.handles.set(m, layerBlend(m, { mask: this.mask, ch: 0, over: this.over('grime', '#cfc2b0', 0.8), soft: 0.34, grain: 0.7, wet: 1, stain: 3, stainColor: '#f06aa6' }));
+    if (!this.handles.has(m)) this.handles.set(m, layerBlend(m, { mask: this.mask, ch: 0, over: this.over('grime', '#cfc2b0', 0.8), soft: 0.34, grain: 0.7, wet: 1, stain: 3, stainColor: theme() === 'shop' ? '#f06aa6' : theme() === 'grocery' ? '#8a4a22' : '#3a3f48' }));
   }
   /** liga todas as malhas de um grupo que usam materiais desta pele */
   bind(root: THREE.Object3D): void {

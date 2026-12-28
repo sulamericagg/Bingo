@@ -2,7 +2,7 @@
  * window.__m.ids · window.__m.show(id, yaw, pitch) — usada por scripts/dev/modelos-shots.mjs */
 import * as THREE from 'three';
 import * as G from '../../src/games/garimpo/models';
-import * as H from '../../src/games/garimpo/haul/models';
+import * as H from '../../src/3d/road/models';
 import { setGeoQuality } from '../../src/games/pink/geo';
 import { buildSemi, SEMI } from '../../src/games/garimpo/models/semi';
 import * as R from '../../src/3d/model/rig';
@@ -212,7 +212,6 @@ const M: Record<string, () => THREE.Object3D> = {
   'g-portal': () => G.buildPortal(),
   'g-galpao': () => G.buildStock().root,
   'g-diesel': () => G.buildFuel(),
-  'g-poste': () => G.buildLampPost(),
   'g-exportacao': () => G.buildExportTruck(),
   'g-cavalo': () => buildSemi().root,
   'g-graneleira': () => buildGrain(10.5, true, 0).root,

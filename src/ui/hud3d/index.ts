@@ -110,7 +110,7 @@ export class SteerWheel implements TouchClaimer {
   }
   layout = (): void => {
     const s = parseFloat(getComputedStyle(this.surface).getPropertyValue('--tc-scale')) || 1;
-    this.R = this.o.radius?.() ?? Math.round(66 * Math.max(0.9, Math.min(1.25, s)));
+    this.R = this.o.radius?.() ?? Math.round(76 * Math.max(0.6, Math.min(1.1, s)));
     const E = edges();
     const h = this.surface.clientHeight;
     const cx = E.l + this.R + 6;

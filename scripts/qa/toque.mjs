@@ -41,6 +41,25 @@ function probe(ins) {
       if (ix > 3 && iy > 3) bad.push(`um sobre o outro: ${name(els[i])} × ${name(els[j])} (${Math.round(ix)}×${Math.round(iy)} px)`);
     }
   }
+  // plaquinha (relógio, distância, dinheiro, rótulo) por cima de botão: não é botão, mas esconde o desenho dele
+  const chips = [...host.querySelectorAll('div, span, b, small, p')].filter((e) => {
+    const r = e.getBoundingClientRect();
+    if (r.width < 16 || r.height < 10 || r.width > innerWidth * 0.5 || r.height > innerHeight * 0.3 || !seen(e)) return false;
+    const c = getComputedStyle(e);
+    const paints = c.backgroundImage !== 'none' || !/rgba\(0, 0, 0, 0\)|transparent/.test(c.backgroundColor) || [...e.childNodes].some((k) => k.nodeType === 3 && k.textContent.trim());
+    return paints && !scrolls(e);
+  });
+  for (const e of chips) for (const b of els) {
+    if (b.contains(e) || e.contains(b)) continue;
+    const p = e.getBoundingClientRect(), r = b.getBoundingClientRect();
+    // plaquinha que está numa camada ABAIXO (painel aberto por cima dela) não atrapalha o botão
+    const up = (x) => { const l = []; for (; x; x = x.parentElement) l.unshift(x); return l; };
+    const A = up(e), B = up(b); let d = 0; while (A[d] && A[d] === B[d]) d++;
+    const z = (x) => (x ? +getComputedStyle(x).zIndex || 0 : 0);
+    if (z(A[d]) < z(B[d])) continue;
+    const ix = Math.min(p.right, r.right) - Math.max(p.left, r.left), iy = Math.min(p.bottom, r.bottom) - Math.max(p.top, r.top);
+    if (ix > 5 && iy > 5 && ix * iy > 0.12 * Math.min(p.width * p.height, r.width * r.height)) bad.push(`plaquinha sobre botão: ${name(e)} × ${name(b)} (${Math.round(ix)}×${Math.round(iy)} px)`);
+  }
   return { n: els.length, bad: [...new Set(bad)] };
 }
 
@@ -50,18 +69,24 @@ function probe(ins) {
   await q.waitHub(page);
   const ids = (await page.evaluate(() => window.__bloop.listGames().map((g) => g.id))).filter((id) => (only ? only.includes(id) : true));
   const total = [];
+  // régua do HUD (ergo.ts HUD_DRAW): deitado no celular, ação principal ≤ 17 % da altura, demais ≤ 13 %
+  const big = () => { const H = innerHeight; if (innerWidth < innerHeight || H > 520) return []; const o = [...document.querySelectorAll('#game-host button, #game-host [role=button]')].filter((b) => { const r = b.getBoundingClientRect(); const c = getComputedStyle(b); return r.width > 4 && r.top < H && r.left < innerWidth && c.visibility !== 'hidden' && +c.opacity > 0.1 && parseFloat(c.borderRadius) >= r.width * 0.3 && Math.abs(r.width - r.height) < 6; }).map((b) => [b.className.toString().slice(0, 34) || b.id || b.textContent.trim().slice(0, 12), Math.round((b.getBoundingClientRect().height / H) * 100)]).sort((x, y) => y[1] - x[1]); return o.filter(([, p], i) => p > (i === 0 ? 17 : 13)).map(([n, p]) => `botão grande demais: ${n} ${p}% da altura`); };
   const look = async (id, where) => {
     for (const v of VIEWS) {
       await page.setViewportSize({ width: v.w, height: v.h });
       await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: v.inset }).catch(() => {});
       await page.waitForTimeout(700);
       const r = await page.evaluate(probe, v.inset);
-      if (r.bad.length) await q.shot(page, `toque-${id}-${where}-${v.w}`);
+      if (id !== 'hub' && where === 'jogando') r.bad.push(...(await page.evaluate(big)));
+      if (r.bad.length || process.env.FOTO) await q.shot(page, `toque-${id}-${where}-${v.w}`);
       console.log(`${r.bad.length ? '✗' : '✓'} ${id} ${where} ${v.n} (${r.n} botões)${r.bad.slice(0, 6).map((b) => '\n    ' + b).join('')}`);
       total.push({ id, where, view: v.n, ...r });
     }
   };
-  if (!only) await look('hub', 'menu');
+  if (!only || only.includes('hub')) {
+    await page.waitForSelector('.pa-later', { timeout: 9000 }).then(() => page.evaluate(() => document.querySelector('.pa-later').click())).catch(() => {});
+    await look('hub', 'menu');
+  }
   for (const id of ids) {
     try {
       await page.setViewportSize({ width: 412, height: 915 });
@@ -70,10 +95,20 @@ function probe(ins) {
       await page.waitForTimeout(900);
       await look(id, 'início');
       await page.setViewportSize({ width: 915, height: 412 });
-      for (let k = 0; k < 5; k++) {
-        const hit = await page.evaluate((re) => { const b = [...document.querySelectorAll('#game-host button, #game-host [role=button]')].find((b) => b.getBoundingClientRect().width > 4 && new RegExp(re, 'i').test((b.textContent || b.getAttribute('aria-label') || '').trim())); b?.click(); return !!b; }, START);
-        await page.waitForTimeout(hit ? 2600 : 900);
+      let quiet = 0;
+      for (let k = 0; k < 10 && quiet < 2; k++) {
+        const hit = await page.evaluate((re) => {
+          const on = (b) => { const r = b.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(b).visibility !== 'hidden' && !b.disabled; };
+          const all = [...document.querySelectorAll('#game-host button, #game-host [role=button]')].filter(on);
+          const b = all.find((b) => b.classList.contains('sm-play')) || all.find((b) => new RegExp(re, 'i').test((b.textContent || b.getAttribute('aria-label') || '').trim()));
+          b?.click(); return !!b;
+        }, START);
+        quiet = hit ? 0 : quiet + 1;
+        await page.waitForTimeout(hit ? 2200 : 900);
       }
+      // sem isto o teste media o menu e dizia "tudo certo" sem ter visto a partida
+      const where = await page.evaluate(() => (document.querySelector('#menu.on') ? 'o jogo fechou e voltou ao menu do app' : [...document.querySelectorAll('.sm-play')].some((b) => b.getBoundingClientRect().width > 4) ? 'parou no menu do jogo' : ''));
+      if (where) { console.log(`✗ ${id}: não entrou na partida (${where})`); total.push({ id, bad: [where] }); await q.shot(page, `toque-${id}-naoentrou`); }
       await look(id, 'jogando');
     } catch (e) { console.log(`✗ ${id}: ${String(e).slice(0, 160)}`); total.push({ id, bad: [String(e)] }); }
     await page.evaluate(() => window.__bloop.closeHost());

@@ -36,7 +36,7 @@ import { cavaMake } from './cava-ai';
 import { adminHub } from './admin-hub';
 import { sessionWho } from './auth';
 import { purchaseReport } from './purchases';
-import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarnings, ugcFav, ugcGet, ugcLike, ugcMine, ugcPublish, ugcReport, ugcScore, ugcThumb, ugcUnpublish, ugcUse } from './ugc';
+import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarnings, ugcFav, ugcGet, ugcLike, ugcMine, ugcOpen, ugcPublish, ugcReport, ugcReviewFile, ugcReviewOk, ugcReviews, ugcScore, ugcThumb, ugcUnpublish, ugcUse, ugcVersions, ugcVisibility } from './ugc';
 import { handleUgcAdmin } from './ugc-admin';
 import { cacaTile } from './caca-tiles';
 import { handleGames } from './games';
@@ -136,6 +136,12 @@ const PUBLIC: Record<string, PublicHandler> = {
   'POST /api/ugc/publish': ugcPublish,
   'GET /api/ugc/browse': ugcBrowse,
   'GET /api/ugc/get': ugcGet,
+  'GET /api/ugc/open': ugcOpen,
+  'GET /api/ugc/versions': ugcVersions,
+  'POST /api/ugc/visibility': ugcVisibility,
+  'GET /api/ugc/reviews': ugcReviews,
+  'POST /api/ugc/reviews/ok': ugcReviewOk,
+  'GET /api/ugc/review/file': ugcReviewFile,
   'GET /api/ugc/thumb': ugcThumb,
   'POST /api/ugc/like': ugcLike,
   'POST /api/ugc/fav': ugcFav,
@@ -220,7 +226,9 @@ async function adminGate(req: Request, env: Env, ctx: ExecutionContext, path: st
   const hub = adminHub(env);
   if (!(await hub.rate('adm:' + ip, 300, 60_000))) return json({ error: 'rate_limited', message: 'Muitas requisições ao painel. Espere 1 minuto.' }, 429);
   const mutating = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
-  const body = mutating ? await req.clone().text().catch(() => '') : '';
+  // anexo (foto/vídeo de até 20 MB): não duplica o arquivo na memória só para o registro
+  const file = /^\/api\/admin\/ugc\/item\/[^/]+\/file$/.test(path);
+  const body = file ? '"(arquivo)"' : mutating ? await req.clone().text().catch(() => '') : '';
   let res: Response;
   try {
     res = await handler();

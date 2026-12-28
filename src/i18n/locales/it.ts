@@ -6869,6 +6869,7 @@ export default {
   "mundo.introC": "Il carrettino lì accanto è tuo!",
   "mundo.inv": "Zaino",
   "mundo.jump": "Salta",
+  "mundo.crouch": "Abbassati",
   "mundo.kit.0": "Kit quad",
   "mundo.kit.1": "Kit trattore con rimorchio",
   "mundo.kit.2": "Kit camion per tronchi",

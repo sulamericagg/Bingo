@@ -3,6 +3,7 @@
  *  mais pelo grama, composições de carreta (simples → quadritrem) e o estado da viagem.
  *  Carga = concentrado de ouro do ESTOQUE (40 g por tonelada).
  * ============================================================ */
+import { livre } from '../../../core/teste';
 import { t } from '../../../i18n';
 import type { RIcon } from '../rp/icons';
 import type { CargoSave, Job } from './cargo';
@@ -76,3 +77,5 @@ export const freshHaul = (): HaulSave => ({ owned: 0, deliveries: 0, earned: 0, 
 export const RIG_TANK = 600;
 /** prazo (h de jogo) para o bônus de pontualidade */
 export const deadline = (km: number): number => 1.2 + km * 0.32;
+
+livre(DESTS, 'need');
