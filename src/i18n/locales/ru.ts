@@ -6326,6 +6326,7 @@ export default {
   "mob.brasalume": "Бразалюме, Драконица-Фонарь",
   "mob.brasinha": "Уголёк",
   "mob.burricote": "Осликот",
+  "mob.malhada": "Пятнистая корова",
   "mob.camelao": "Верблюдон",
   "mob.capivolta": "Капибарчик",
   "mob.caranguejito": "Крабик",

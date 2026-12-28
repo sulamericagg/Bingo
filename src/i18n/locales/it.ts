@@ -6326,6 +6326,7 @@ export default {
   "mob.brasalume": "Brasalume, la Draghessa Lanterna",
   "mob.brasinha": "Braciolina",
   "mob.burricote": "Ciuchino",
+  "mob.malhada": "Mucca Pezzata",
   "mob.camelao": "Cammellone",
   "mob.capivolta": "Capivolta",
   "mob.caranguejito": "Granchietto",
