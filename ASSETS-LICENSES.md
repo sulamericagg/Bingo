@@ -27,4 +27,4 @@ Tudo roda localmente; nenhuma imagem da câmera sai do aparelho.
 
 | Asset | Origem | Licença | Tamanho |
 |---|---|---|---|
-| `src/3d/people/data/*` (corpo, rosto, peles, roupas e cabelos, reempacotados por `scripts/people/pack.py`) | recursos do projeto MakeHuman (repositório e pacote de sistema). Lista por item e onde a licença foi conferida: `docs/PESSOAS.md` | CC0 1.0 | cerca de 7,5 MB |
+| `src/3d/people/data/*` (corpo, rosto, peles, roupas e cabelos, reempacotados por `scripts/people/pack.py`) | recursos do projeto MakeHuman (repositório e pacote de sistema). Lista por item e onde a licença foi conferida: `docs/PESSOAS.md` | CC0 1.0 | 4,1 MB no repositório, 3,1 MB no aplicativo |

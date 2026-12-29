@@ -1,6 +1,10 @@
 /* vitrine de testes da gente (só em desenvolvimento): dev-gente.html; window.G controla */
 import * as THREE from 'three';
-import { steerWheel, type SteerModel } from '../vehicle/custom/steer';
+import { DRIVERS } from './cast';
+import { shoot } from './portrait';
+import * as aros from '../vehicle/custom/steer';
+import type { SteerModel } from '../vehicle/custom/steer';
+import type { Grips } from './motion';
 import { Actor, CabArms, makePerson, TIOZAO, type Act, type ActO, type Look, type Person, type PersonO } from './index';
 
 const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -34,7 +38,7 @@ let ang = 0;
 const props = new THREE.Group();
 scene.add(props);
 const G = {
-  THREE, scene, cam, R, TIOZAO, hemi, sun, rim,
+  THREE, scene, cam, R, TIOZAO, DRIVERS, shoot, hemi, sun, rim,
   who: () => who,
   async load(l: Look = TIOZAO, o: PersonO = { size: 2048 }) {
     who?.dispose();
@@ -60,14 +64,15 @@ const G = {
     cab = await CabArms.make(l, o);
     const ms = Math.round(performance.now() - t);
     who = cab.p;
-    wheel = steerWheel(m as SteerModel, SEMI.r, SEMI.tilt, new THREE.MeshStandardMaterial({ color: 0x2e2f33, roughness: 0.72 }));
+    wheel = aros.steerWheel(m as SteerModel, SEMI.r, SEMI.tilt, new THREE.MeshStandardMaterial({ color: 0x2e2f33, roughness: 0.72 }));
     wheel.position.set(...SEMI.at);
     wheel.traverse((q) => { q.castShadow = q.receiveShadow = true; });
     const dash = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 0.3), new THREE.MeshStandardMaterial({ color: 0x2b2c2e, roughness: 0.9 }));
     dash.position.set(0.3, 2.05, 5.55);
     dash.receiveShadow = true;
     props.add(wheel, dash, cab.root);
-    cab.fit(SEMI);
+    const g = (aros as unknown as { gripAt?: (m: string, a: number, r: number) => ReturnType<Grips> }).gripAt;
+    cab.fit({ ...SEMI, grip: g && ((a) => g(m, a, SEMI.r)) });
     sun.position.set(-1.2, 5.4, 7.6);
     sun.target.position.set(0.5, 2.2, 5);
     scene.add(sun.target);

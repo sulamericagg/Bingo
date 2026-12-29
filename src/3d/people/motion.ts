@@ -7,12 +7,14 @@ import type { Person } from './person';
 import { mix, Rig, type HandP, type Metrics, type Pose, type V3 } from './pose';
 
 export type Act = 'parado' | 'cintura' | 'andar' | 'sentar' | 'dirigir' | 'acenar' | 'falar' | 'celular' | 'digitar';
+/** aro que não é redondo: ponto, direção e grossura no ângulo pedido (0 = 3 h, π/2 = 12 h), no desenho que gira. É o gripAt de vehicle/custom/steer.ts */
+export type Grips = (ang: number) => { at: V3; dir: V3; r: number };
 export interface ActO {
   /** altura do assento e do tampo da mesa (m) */
   seat?: number;
   desk?: number;
   /** volante: centro, raio, inclinação do aro (rad), giro e grossura do aro (raio do tubo) */
-  wheel?: { at: V3; r: number; tilt: number; turn: number; rim?: number };
+  wheel?: { at: V3; r: number; tilt: number; turn: number; rim?: number; grip?: Grips };
   /** velocidade de andar (m/s) */
   speed?: number;
 }
@@ -32,8 +34,8 @@ function stand(m: Metrics, t: number, seed: number): Pose {
     hips: [0.016 + sw * 0.012, -0.012, 0], hipR: [0, 0.03, 0.022 + sw * 0.008], spine: [0.01 + br * 0.008, -0.02, -0.03 - sw * 0.01], neck: [-0.02 - br * 0.004, 0, 0.006], head: [0.015, 0, 0.004],
     shL: [0.012 + br * 0.01, 0.02], shR: [br * 0.01, 0.02],
     L: hang(1), R: hang(-1),
-    fL: { at: [0.105 * m.k, m.ankle, 0.005], yaw: 0.2, tip: 0, knee: [0.18, 0, 1] },
-    fR: { at: [-0.125 * m.k, m.ankle, 0.045], yaw: -0.34, tip: 0, knee: [-0.3, 0, 1] },
+    fL: { at: [0.1 * m.k, m.ankle, 0.005], yaw: 0.2, tip: 0, knee: [0.2, 0, 1] },
+    fR: { at: [-0.125 * m.k, m.ankle, 0.045], yaw: -0.3, tip: 0, knee: [-0.28, 0, 1] },
   };
 }
 const stride = (m: Metrics, v: number): number => Math.min(0.42, 0.16 + v * 0.19) * m.k;
@@ -100,13 +102,23 @@ export function rimHand(g: number, h: number, w: Wheel, up = 0, hold = 1): HandP
   const v: V3 = [0, C(w.tilt), S(w.tilt)];
   const n: V3 = [0, S(w.tilt), -C(w.tilt)];
   const a = (g * Math.PI) / 2 - h;
-  const R: V3 = [S(a), v[1] * C(a), v[2] * C(a)]; // do centro para fora
-  const t: V3 = [-g * C(a), g * v[1] * S(a), g * v[2] * S(a)]; // para onde aponta o polegar
+  let R: V3 = [S(a), v[1] * C(a), v[2] * C(a)]; // do centro para fora
+  let t: V3 = [-g * C(a), g * v[1] * S(a), g * v[2] * S(a)]; // para onde aponta o polegar
+  let O = R.map((q) => q * w.r), rim = w.rim ?? 0.0158;
+  if (w.grip) {
+    // aro que não é redondo: lugar e direção vêm do modelo, que gira junto com o volante
+    const q = w.grip(a + Math.PI / 2 + w.turn), c = C(w.turn), s = S(w.turn);
+    const at = (x: number, y: number): V3 => [-(x * c + y * s), v[1] * (y * c - x * s), v[2] * (y * c - x * s)];
+    O = at(q.at[0], q.at[1]);
+    t = at(-g * q.dir[0], -g * q.dir[1]);
+    R = at(q.dir[1], -q.dir[0]);
+    rim = q.r;
+  }
   const k1 = 0.86, k2 = 0.5;
-  const c = [0, 1, 2].map((k) => w.at[k] + R[k] * (w.r + up * 0.5) + n[k] * up) as V3;
+  const c = [0, 1, 2].map((k) => w.at[k] + O[k] + R[k] * up * 0.5 + n[k] * up) as V3;
   const dir = [0, 1, 2].map((k) => -n[k] * k1 + R[k] * k2) as V3;
   const palm = [0, 1, 2].map((k) => -R[k] * k1 - n[k] * k2) as V3;
-  return { at: c, dir, palm, elbow: [g * 0.55, -1, -0.1], curl: [0.1, 0.3, 0.32, 0.34, 0.36], fan: 0, hold, bar: { c, t, rim: w.rim ?? 0.0158 } };
+  return { at: c, dir, palm, elbow: [g * 0.55, -1, -0.1], curl: [0.1, 0.3, 0.32, 0.34, 0.36], fan: 0, hold, bar: { c, t, rim } };
 }
 /** troca de mãos: cada uma vai com o aro até perto de 90 graus, solta, volta por fora e pega de novo, uma de cada vez */
 export class Steer {
@@ -217,7 +229,7 @@ export class Actor {
   act: Act = 'parado';
   o: ActO = {};
   /** 0 sério · 1 sorriso aberto */
-  smile = 0.85;
+  smile: number;
   /** alvo do olhar no mundo; nulo = olha em volta sozinho */
   look: THREE.Vector3 | null = null;
   t: number;
@@ -233,6 +245,7 @@ export class Actor {
   private pit = 0;
   constructor(readonly p: Person, private seed = 1) {
     this.rig = new Rig(p);
+    this.smile = p.look.smile ?? 0.5;
     this.t = seed * 3.7;
     this.cur = pose('parado', this.rig.m, this.t, 0, this.o, seed, this.steer);
   }
@@ -286,9 +299,9 @@ export class Actor {
     this.wink -= dt;
     if (this.wink < -0.2) this.wink = this.rnd() < 0.15 ? 0.12 : 1.6 + this.rnd() * 3.6;
     const w = this.wink < 0 ? S(Math.min(1, -this.wink / 0.17) * Math.PI) : 0;
-    f.blinkL = f.blinkR = Math.max(w, Math.max(0, -this.eye.y - this.pit * 0.3) * 0.7);
+    f.blinkL = f.blinkR = Math.max(w, 0.07, Math.max(0, -this.eye.y - this.pit * 0.3) * 0.7);
     f.smile += (this.smile - f.smile) * (dt ? Math.min(1, dt * 5) : 1);
-    f.squint = this.smile * 0.1;
+    f.squint = this.smile * 0.36;
     if (this.act === 'falar') {
       const e = 0.5 + 0.5 * S(this.t * 1.7) * S(this.t * 0.9 + 2);
       f.open = Math.max(0, S(this.t * 13) * 0.55 + S(this.t * 8.3) * 0.45) * 0.42 * (0.35 + e);
@@ -297,7 +310,7 @@ export class Actor {
     } else {
       f.open *= 0.8;
       f.round *= 0.8;
-      f.browUp *= 0.9;
+      f.browUp += (this.smile * 0.22 - f.browUp) * 0.1;
     }
     p.flush();
   }

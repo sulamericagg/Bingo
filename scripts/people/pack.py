@@ -5,7 +5,8 @@
 
 A pasta das fontes tem `repo/` (malha base, ajustes, ossos) e `as/` (pacotes de roupa, pele e cabelo).
 Só dados: nada do programa MakeHuman (AGPL) é usado nem copiado.
-Saída: gente.bin (gzip: cabeçalho JSON + números) e as imagens .webp de cada peça.
+Saída: base.bin (corpo, rosto e ajustes), uma `<peça>.bin` por roupa ou cabelo, e as imagens .webp de cada peça.
+Cada .bin é gzip de: tamanho, cabeçalho JSON, números em colunas (diferença do vizinho, byte baixo e byte alto separados).
 """
 import sys, os, re, json, gzip, struct, subprocess, tempfile
 import numpy as np
@@ -77,8 +78,7 @@ def target(path):
 
 print('malha base')
 BV, BT, BF, BFT, BG = obj(f'{D}/3dobjs/base.obj')
-used = np.zeros(19158, bool)
-used[:NB] = True
+used = np.zeros(19158, bool)  # pontos da base que alguma peça usa
 
 # ------------------------------------------------------------- ossos
 sk = json.load(open(f'{D}/rigs/default.mhskel'))
@@ -192,7 +192,7 @@ def retile(im, isl, pos, w, h, pad, f, ft, vt, outw, outh, spread=True):
 
 def save(im, name, q=82):
     if ONLY is not None and name not in ONLY: return
-    im.save(f'{OUT}/{name}.webp', quality=q, method=6)
+    im.save(f'{OUT}/{name}.webp', quality=q, method=6, alpha_quality=60)
 
 
 # ------------------------------------------------------------- simplificação (meshoptimizer, só aqui)
@@ -203,10 +203,29 @@ def simplify(pos, uv, f, targets, lock):
         return [np.fromfile(f'{t}/o{i}', np.uint32).reshape(-1, 3) for i in range(len(targets))]
 
 
-blob = bytearray(); head = {'pieces': [], 'targets': [], 'morphs': [], 'bones': [], 'skins': []}
-def put(a):
-    while len(blob) % 4: blob.append(0)
-    o = len(blob); blob.extend(a.tobytes()); return [o, a.size]
+def planes(a, delta=True):
+    out = b''
+    for c in np.asarray(a, np.int64).T:
+        d = np.diff(c, prepend=0) if delta else c
+        z = np.where(d >= 0, 2 * d, -2 * d - 1) & 0xffff
+        out += (z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes()
+    return out
+class Blob:
+    """números de um arquivo; cada entrada vira [início, linhas, colunas]"""
+    def __init__(s): s.b = bytearray()
+    def add(s, x, *k): o = len(s.b); s.b.extend(x); return [o, *k]
+    def u16(s, a): a = np.asarray(a); a = a.reshape(len(a), -1) if len(a) else a.reshape(0, a.shape[1] if a.ndim > 1 else 1); return s.add(planes(a), *a.shape)
+    def u8(s, a): a = np.asarray(a, np.uint8); a = a.reshape(len(a), -1); return s.add(a.T.tobytes(), *a.shape)
+    def tri(s, i):
+        """triângulos em ordem do menor vértice: guarda o primeiro e a distância dos outros dois"""
+        if len(i):
+            r = np.argmin(i, 1); i = np.stack([i[np.arange(len(i)), (r + k) % 3] for k in range(3)], 1).astype(np.int64); i = i[np.lexsort((i[:, 1], i[:, 0]))]
+        else: i = np.zeros((0, 3), np.int64)
+        return s.add(planes(i[:, :1]) + planes(i[:, 1:] - i[:, :1], False), len(i), 3)
+    def save(s, name, head):
+        h = json.dumps(head, separators=(',', ':')).encode(); raw = struct.pack('<I', len(h)) + h + bytes(s.b)
+        z = gzip.compress(raw, 9, mtime=0); open(f'{OUT}/{name}.bin', 'wb').write(z); return len(z)
+head = {'pieces': [], 'targets': [], 'morphs': [], 'bones': []}
 
 
 # corpo médio de homem e mulher: forma em que se decide o que simplificar
@@ -253,7 +272,6 @@ for P in PIECES:
         for q in 'iwo': cl[q] = cl[q][ids]
     for ax in 'xyz':
         s = cl['scale'][ax]; used[list(s[:2])] = True
-    used[cl['i'].ravel()] = True
     # desenho da peça
     isl = islands(f, ft, vt)
     if P.get('isl'):  # peça única na malha, separada pelas ilhas do desenho
@@ -294,42 +312,75 @@ for P in PIECES:
     raw.append((P, cl, uq, lo, o4, w4, ow, oh))
     print('   ', len(cl['i']), 'pontos', len(uq), 'vértices', [len(q) for q in lo], 'triângulos; desenho', ow, oh)
 
-uid = np.where(used)[0]; um = np.full(19158, -1); um[uid] = np.arange(len(uid))
-print('pontos da base usados', len(uid))
+def order(ix, nv, bfs):
+    """vértices que algum nível usa; `bfs` anda pela malha, para vizinho ficar perto na lista"""
+    us = np.unique(np.concatenate([q.ravel() for q in ix]))
+    if not bfs: return us
+    adj = {}
+    for t in ix[0].tolist():
+        for q in t: adj.setdefault(q, set()).update(t)
+    out, seen = [], set()
+    for s in us.tolist():
+        if s in seen: continue
+        seen.add(s); line = [s]
+        for v in line:
+            for q in sorted(adj.get(v, ())):
+                if q not in seen: seen.add(q); line.append(q)
+        out += line
+    return np.array(out)
+done = []
 for P, cl, uq, lo, o4, w4, ow, oh in raw:
-    e = {'id': P['id'], 'kind': P['kind'], 'n': len(cl['i']), 'nv': len(uq), 'tex': [ow, oh], 'body': bool(P.get('body'))}
-    e['bi'] = put(um[cl['i']].astype(np.uint16))
+    opt = []
+    for bfs in (False, True):
+        o = order(lo, len(uq), bfs); m = np.full(len(uq), -1); m[o] = np.arange(len(o))
+        pt = uq[o, 0]; _, first = np.unique(pt, return_index=True); po = pt[np.sort(first)]; pm = np.full(len(cl['i']), -1); pm[po] = np.arange(len(po))
+        opt.append((o, m, po, pm[pt]))
+    done.append((P, cl, uq, lo, o4, w4, ow, oh, opt)); used[cl['i'][opt[0][2]].ravel()] = True
+    for ax in 'xyz': used[list(cl['scale'][ax][:2])] = True
+uid = np.where(used)[0]; um = np.full(19158, -1); um[uid] = np.arange(len(uid)); nb = int((uid < NB).sum())
+print('pontos da base usados', len(uid), 'do corpo', nb)
+B = Blob(); tot = 0
+CORE = ('head', 'hands', 'trunk', 'arms', 'mouth', 'eyes', 'teeth', 'lashes')
+def piece(b, P, cl, uq, lo, o4, w4, ow, oh, q):
+    o, m, po, pt = q
+    e = {'id': P['id'], 'kind': P['kind'], 'n': len(po), 'nv': len(o), 'tex': [ow, oh], 'body': bool(P.get('body'))}
+    e['bi'] = b.u16(um[cl['i'][po]])
     if not P.get('body'):
-        e['bw'] = put(np.clip(np.round(cl['w'] * 8192), -32767, 32767).astype(np.int16)); e['bo'] = put(np.clip(np.round(cl['o'] * 50000), -32767, 32767).astype(np.int16))
+        w = cl['w'][po] / cl['w'][po].sum(1, keepdims=True)
+        e['bw'] = b.u16(np.clip(np.round(w[:, :2] * 256), -32767, 32767)); e['bo'] = b.u16(np.clip(np.round(cl['o'][po] * 10000), -32767, 32767))
         e['sc'] = [[int(um[cl['scale'][a][0]]), int(um[cl['scale'][a][1]]), cl['scale'][a][2]] for a in 'xyz']
-        dl = [i for i in cl['del'] if i < NB]
-        b = np.zeros(NB, np.uint8); b[dl] = 1; e['del'] = put(np.packbits(b))
-    e['p'] = put(uq[:, 0].astype(np.uint16)); e['uv'] = put(uq[:, 1:].astype(np.uint16))
-    e['si'] = put(o4.astype(np.uint8)); e['sw'] = put(w4.astype(np.uint8))
-    e['ix'] = [put(q.astype(np.uint16)) for q in lo]
-    head['pieces'].append(e)
-head['nu'] = len(uid); head['nb'] = NB
-head['base'] = put(np.round(BV[uid] * 20000).astype(np.int16))  # 0,05 mm
+        d = np.zeros(NB, bool); d[[i for i in cl['del'] if i < NB]] = True; d = d[uid[:nb]]
+        if d.any(): e['del'] = b.u8(np.packbits(d))
+    e['p'] = b.u16(pt); e['uv'] = b.u16(uq[o, 1:] >> 4)
+    e['si'] = b.u8(o4[po]); e['sw'] = b.u8(w4[po])
+    e['ix'] = [b.tri(m[i]) for i in lo]
+    return e
+import zlib
+for *a, opt in done:
+    k = []
+    for q in opt: t = Blob(); piece(t, *a, q); k.append(len(zlib.compress(bytes(t.b), 9)))
+    q = opt[int(np.argmin(k))]; n = a[0]['id']
+    if n in CORE: head['pieces'].append(piece(B, *a, q))
+    else: t = Blob(); e = piece(t, *a, q); z = t.save(n, e); tot += z; print('  ', n, z)
+head['nu'] = len(uid); head['nb'] = nb
+head['base'] = B.u16(np.round(BV[uid] * 10000))  # 0,1 mm
 for (n, par, src, pat), (a, b) in zip(BONES, joints):
     head['bones'].append({'n': n, 'p': names.index(par) if par else -1, 'h': [int(um[i]) for i in a], 't': [int(um[i]) for i in b]})
+big = []  # ajustes do corpo todo se parecem: guarda a diferença do mais parecido
 def tput(n, files, dst):
     d = np.zeros((19158, 3))
     for q in files: d += target(f'{D}/targets/{q}.target')
-    d = d[uid]; m = np.abs(d).max()
-    keep = np.where(np.abs(d).max(1) > 2.5e-5)[0]
-    q = np.round(d[keep] / max(m, 1e-9) * 32767).astype(np.int16)
-    e = {'n': n, 'k': float(m / 32767)}
-    if len(keep) < len(uid) * 0.75: e['i'] = put(np.diff(keep, prepend=0).astype(np.uint16))
-    else:
-        q = np.round(d / max(m, 1e-9) * 32767).astype(np.int16)
-    dq = np.diff(q.astype(np.int32), axis=0, prepend=np.zeros((1, 3), np.int32)).astype(np.int16)  # vizinhos parecidos: comprime melhor
-    e['d'] = put(dq.T.copy()); dst.append(e)
+    d = d[uid]; st = 1e-4; m = np.abs(d).max(1) > 5e-5
+    e = {'n': n, 'k': st}
+    if m.mean() > 0.33:
+        e['k'] = st = 2e-4; q = np.round(d / st).astype(np.int64); best = len(zlib.compress(planes(q), 9)); r = q
+        for o, z in big:
+            c = len(zlib.compress(planes(q - z), 9))
+            if c < best: best = c; e['of'] = o; r = q - z
+        big.append((n, q)); e['d'] = B.u16(r)
+    else: e['i'] = B.u16(np.where(m)[0]); e['d'] = B.u16(np.round(d[m] / st))
+    dst.append(e)
 for n, fs in TARGETS: tput(n, fs, head['targets'])
 for n, fs in MORPHS: tput(n, fs, head['morphs'])
-for n, p in SKINS: head['skins'].append(n)
-h = json.dumps(head, separators=(',', ':')).encode()
-h += b' ' * ((4 - (len(h) + 4) % 4) % 4)
-raw_b = struct.pack('<I', len(h)) + h + bytes(blob)
-z = gzip.compress(raw_b, 9, mtime=0)
-open(f'{OUT}/gente.bin', 'wb').write(z)
-print('gente.bin', len(raw_b), '→', len(z))
+z = B.save('base', head)
+print('base.bin', z, 'peças', tot)

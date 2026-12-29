@@ -21,7 +21,7 @@ Braços na cabine, em primeira pessoa (mesma malha, só camisa, braço e mão; p
 ```ts
 const a = await CabArms.make(TIOZAO);  // uma vez, na carga
 cabine.add(a.root);                    // o nó em que `at` e `eye` foram medidos
-a.fit(cockpit.socket());               // e de novo quando trocar o volante; `rim` = raio do tubo do aro, se não for 0,0158
+a.fit(cockpit.socket());               // e de novo quando trocar o volante; `grip: (a) => gripAt(modelo, a, r)` faz a mão seguir aro que não é redondo
 a.update(dt, giro);                    // a cada quadro; rad, + = direita
 a.reach(1, ponto, k);                  // leva a mão direita a um ponto (k de 0 a 1 e de volta a 0)
 a.show(liga);
@@ -36,7 +36,11 @@ a.show(liga);
 | Arquivo | O que faz |
 |---|---|
 | `look.ts` | quem é a pessoa |
-| `data.ts` | abre o pacote de dados (só quando alguém pede uma pessoa) |
+| `data.ts` | abre os dados: `base.bin` (corpo e rosto) e um arquivo por roupa ou cabelo, só de quem aparece. Peça que ninguém do elenco veste fica fora do aplicativo (duas listas no arquivo) |
+| `cast.ts` | elenco fixo: `DRIVERS`, `driverOf(n)`, `driverById(id)`, `hireable(meuId)`. Gente nova só no fim |
+| `portrait.ts` | `portrait(id, look?)`: retrato pronto em `retratos/` ou fotografado na hora e guardado |
+| `host.ts` | `realCast(base)`: veste o `Cast` do jogo com as pessoas realistas; `myDriver`, `pickDriver` |
+| `limb.ts` | sol, veia, nó de dedo e pelo no braço, só no desenho |
 | `shape.ts` | corpo, roupa que veste em qualquer corpo, ossos, expressões |
 | `beard.ts`, `cap.ts` | bigode e barba em mechas presas à pele; boné medido na cabeça |
 | `paint.ts` | junta pele, pano e detalhes num desenho só |
@@ -68,4 +72,4 @@ npm i meshoptimizer@1    # numa pasta à parte
 MESHOPT=<pasta>/node_modules/meshoptimizer/index.js python3 -I scripts/people/pack.py <fontes> src/3d/people/data
 ```
 
-`recipes.py` diz o que entra. Fotos de teste: `scripts/people/foto.mjs` com `dev-gente.html`.
+`recipes.py` diz o que entra. Fotos de teste: `scripts/people/foto.mjs` com `dev-gente.html`. Mudou alguém do elenco: `scripts/people/retratos.mjs` refaz os retratos.

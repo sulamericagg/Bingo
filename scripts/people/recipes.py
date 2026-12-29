@@ -78,11 +78,11 @@ def skin(part, k=1.0, q=84, only=None):
     def f(T, retile, img, save, A, bleed):
         for n, d in SKINS:
             if only and n not in only: continue
-            save(_re(T, retile, img(_one(A, d)).convert('RGB'), k), f'pele-{part}-{n}' if not only else f'{part}', q)
+            save(_re(T, retile, img(_one(A, d)).convert('RGB'), k), f'pele-{part}-{n}' if not only else f'{part}', 74 if part == 'head' else q)
         if part in ('head', 'hands', 'arms'):
             for n, d in SKINS[:2] + [SKINS[6]]:
                 im = _re(T, retile, img(_one(A, d)).convert('RGB'))
-                save(relief(im, 5.0 if part == 'head' else 4.0 if part == 'hands' else 3.0), f'rel-{part}-{n}', 80)
+                save(relief(im, 5.0 if part == 'head' else 4.0 if part == 'hands' else 3.0), f'rel-{part}-{n}', 52 if part == 'head' else 66)
     return f
 
 
@@ -165,7 +165,7 @@ def plain(name, size, file=None, gray=True):
         if not file: save(Image.new('RGB', (32, 32), (242, 242, 242)), name); return
         a = _arr(img(f"{A}/{T['dir']}/{file}").convert('RGB'))
         if gray: l = a.mean(-1); l = l / np.percentile(l, 90) * 242; a = np.stack([l] * 3, -1)
-        save(_re(T, retile, _pil(a)), name, 78)
+        save(_re(T, retile, _pil(a)), name, 60)
     return f
 
 
@@ -204,14 +204,14 @@ PIECES = [
     dict(id='blusa', kind='cloth', src=S + 'clothes/female_elegantsuit01/female_elegantsuit01.mhclo', part=lambda q: q['y1'] > 0.3, ease=2, tex=1024, tri=[99999, 1100, 420], images=suit(S + 'clothes/female_elegantsuit01', 'blusa', shade=True, buttons=True)),
     dict(id='saia', kind='cloth', src=S + 'clothes/female_elegantsuit01/female_elegantsuit01.mhclo', part=lambda q: q['y1'] < 0.3, ease=2, tex=512, tri=[99999, 400, 160], images=suit(S + 'clothes/female_elegantsuit01', 'saia', shade='lum')),
     dict(id='teef', kind='cloth', src=S + 'clothes/female_casualsuit01/female_casualsuit01.mhclo', part=lambda q: q['y1'] > 0.3, ease=2, tex=512, tri=[99999, 800, 320], images=suit(S + 'clothes/female_casualsuit01', 'camisetaf', shade=True)),
-    dict(id='jeansf', kind='cloth', src=S + 'clothes/female_casualsuit01/female_casualsuit01.mhclo', part=lambda q: q['y1'] < 0.3, tex=1024, tri=[99999, 700, 260], images=suit(S + 'clothes/female_casualsuit01', 'jeansf')),
+    dict(id='jeansf', kind='cloth', src=S + 'clothes/female_casualsuit01/female_casualsuit01.mhclo', part=lambda q: q['y1'] < 0.3, tex=1024, tri=[99999, 700, 260], images=lambda *a: None),  # usa a imagem da calça `jeans`
     dict(id='sueter', kind='cloth', src='shirts01/clothes/toigo_fisherman_sweater/toigo_fisherman_sweater.mhclo', ease=2, tex=768, tri=[2800, 1000, 380], images=plain('sueter', 768, 'shirt-knit.png')),
     dict(id='bota', kind='cloth', src='shoes01/clothes/toigo_ankle_boots_male/toigo_ankle_boots_male.mhclo', tex=384, tri=[1700, 560, 180], images=plain('bota', 384, 'BootsAnkleM.png', False)),
     dict(id='botaf', kind='cloth', src='shoes01/clothes/toigo_ankle_boots_female/toigo_ankle_boots_female.mhclo', tex=384, tri=[1700, 560, 180], images=plain('botaf', 384, 'BootsAnkle.png', False)),
     dict(id='oculos', kind='cloth', src='glasses01/clothes/spamrakuen_tbm_glasses_frames_01/spamrakuen_tbm_glasses_frames_01.mhclo', bone='head', tex=32, tri=[99999, 300, 0], images=lambda *a: None),
-    *[dict(id=i, kind='hair', src=f'{d}/{f}.mhclo', bone=None if i in LONGOS else 'head', tex=768, tri=[n, 800, 280], images=alpha(d, g, 'cab-' + i, 78)) for i, d, f, g, n in (
+    *[dict(id=i, kind='hair', src=f'{d}/{f}.mhclo', bone=None if i in LONGOS else 'head', tex=640, tri=[n, 800, 280], images=alpha(d, g, 'cab-' + i, 58)) for i, d, f, g, n in (
         ('short01', S + 'hair/short01', 'short01', 'short01_diffuse.png', 2600), ('short03', S + 'hair/short03', 'short03', 'short03_diffuse.png', 99999), ('bob01', S + 'hair/bob01', 'bob01', 'bob01_diffuse.png', 3600), ('bob02', S + 'hair/bob02', 'bob02', 'bob02_diffuse.png', 99999),
         ('ponytail', S + 'hair/ponytail01', 'ponytail01', 'ponytail01_diffuse.png', 3200), ('afro', S + 'hair/afro01', 'afro01', 'afro_diffuse.png', 99999), ('long01', S + 'hair/long01', 'long01', 'long01_diffuse.png', 3200), ('coque', 'hair01/hair/rehmanpolanski_hair_bun_brown', 'rehmanpolanski_hair_bun_brown', 'Hair_bun_brown.png', 3000))],
-    dict(id='short04', kind='hair', src=S + 'hair/short04/short04.mhclo', bone='head', tex=1024, tri=[99999, 600, 260], images=alpha(S + 'hair/short04', 'short04_diffuse.png', 'cab-curto')),
-    dict(id='short02', kind='hair', src=S + 'hair/short02/short02.mhclo', bone='head', tex=1024, tri=[99999, 700, 260], images=alpha(S + 'hair/short02', 'short02_diffuse.png', 'cab-macio')),
+    dict(id='short04', kind='hair', src=S + 'hair/short04/short04.mhclo', bone='head', tex=896, tri=[99999, 600, 260], images=alpha(S + 'hair/short04', 'short04_diffuse.png', 'cab-curto', 66)),
+    dict(id='short02', kind='hair', src=S + 'hair/short02/short02.mhclo', bone='head', tex=768, tri=[99999, 700, 260], images=alpha(S + 'hair/short02', 'short02_diffuse.png', 'cab-macio', 58)),
 ]

@@ -6,7 +6,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { Look } from './look';
-import { rimHand, sitAt, Steer } from './motion';
+import { rimHand, sitAt, Steer, type Grips } from './motion';
 import { makeArms, type Person, type PersonO } from './person';
 import { mix, Rig, type HandP, type Pose, type V3 } from './pose';
 
@@ -17,6 +17,8 @@ export interface CabSocket {
   tilt: number;
   /** grossura do aro (raio do tubo), se for diferente de 0,0158 */
   rim?: number;
+  /** formato do aro: `(a) => gripAt(modelo, a, r)`; sem isso, é um círculo */
+  grip?: Grips;
   /** olho do motorista */
   eye: V3;
 }
@@ -95,7 +97,7 @@ export class CabArms {
     if (!s || !this.root.visible) return;
     this.t += dt;
     const o = this.p.root.position;
-    const w = { at: [s.at[0] - o.x, s.at[1] - o.y, s.at[2] - o.z] as V3, r: s.r, tilt: s.tilt, turn: 0, rim: s.rim };
+    const w = { at: [s.at[0] - o.x, s.at[1] - o.y, s.at[2] - o.z] as V3, r: s.r, tilt: s.tilt, turn: angle, rim: s.rim, grip: s.grip };
     this.steer.tick(dt, angle);
     const q: Pose = { ...this.base };
     const br = Math.sin(this.t * 1.4) * 0.004;

@@ -18,9 +18,9 @@ export type Zone = 'mous' | 'chin' | 'side';
 export function zone(z: Zone, x: number, t: number): number {
   if (z === 'mous') {
     // do nariz ao lábio, descendo um pouco no canto da boca
-    const top = 519 + st(18, 72, t) * 34;
-    const bot = 549 + st(8, 60, t) * 30;
-    return st(top - 5, top + 5, x) * (1 - st(bot - 4, bot + 7, x)) * (1 - st(60, 73, t));
+    const top = 518 + st(16, 60, t) * 40;
+    const bot = 551 + st(8, 56, t) * 34;
+    return st(top - 5, top + 5, x) * (1 - st(bot - 4, bot + 7, x)) * (1 - st(41, 55, t));
   }
   if (z === 'chin') return st(596, 610, x) * (1 - st(664, 690, x)) * (1 - st(70, 104, t)) + st(570, 584, x) * (1 - st(600, 620, x)) * st(66, 76, t) * (1 - st(92, 106, t));
   // da costeleta ao queixo
@@ -56,7 +56,7 @@ export function cards(head: Part, b: NonNullable<Look['beard']>): Part[] {
     const tv = [0, 1, 2].map((k) => (e2[k] * du1 - e1[k] * du2) / det); // para o lado
     const ar = 0.5 * Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]);
     for (const z of zs) {
-      const dens = (z === 'mous' ? 640000 : 170000) * ar;
+      const dens = (z === 'mous' ? 860000 : 230000) * ar;
       let n = Math.floor(dens) + (rnd() < dens % 1 ? 1 : 0);
       while (n-- > 0) {
         let r1 = rnd(), r2 = rnd();
@@ -66,28 +66,28 @@ export function cards(head: Part, b: NonNullable<Look['beard']>): Part[] {
         const y = uv[a * 2 + 1] * H + dv1 * r1 + dv2 * r2;
         const t = Math.abs(y - MID);
         const d = zone(z, x, t) * (b[z] ?? 0);
-        if (rnd() > d) continue;
+        if (d < 0.3 || rnd() > d) continue; // fio solto na borda parece lasca: ali fica só a barba rala da pele
         const side = y > MID ? 1 : -1;
         const g = (m: Float32Array): number[] => [0, 1, 2].map((k) => m[a * 3 + k] * r0 + m[q * 3 + k] * r1 + m[c * 3 + k] * r2);
         const root = g(pos), nn = g(nor);
         // sentido do pelo
-        const out = z === 'mous' ? 0.12 + st(4, 58, t) * 0.75 : z === 'side' ? -0.15 : 0.12;
+        const out = z === 'mous' ? 0.03 + st(10, 55, t) * 0.22 : z === 'side' ? -0.15 : 0.12;
         const dn = z === 'mous' ? 1.0 - st(0, 60, t) * 0.25 : 1;
-        const jit = (rnd() - 0.5) * (z === 'mous' ? 0.13 : 0.5);
+        const jit = (rnd() - 0.5) * (z === 'mous' ? 0.2 : 0.5);
         let f = [0, 1, 2].map((k) => tu[k] * (dn + jit * 0.3) + tv[k] * side * (out + jit));
         const fl = Math.hypot(f[0], f[1], f[2]) || 1;
         f = f.map((v) => v / fl);
-        const L = len * (z === 'mous' ? (0.84 + 0.1 * st(4, 30, t)) * (1 - 0.35 * st(40, 72, t)) : 1) * (z === 'mous' ? 0.88 + rnd() * 0.2 : 0.75 + rnd() * 0.45) * (0.5 + 0.5 * d);
-        const lift = z === 'mous' ? 0.3 : 0.42;
-        const wd = (z === 'mous' ? 0.8 : 1) * (0.003 + rnd() * 0.0016) * (0.7 + len * 22);
+        const L = len * (z === 'mous' ? (1 - 0.35 * st(30, 54, t)) * (0.62 + 0.38 * st(560, 525, x)) : 1) * (z === 'mous' ? 0.8 + rnd() * 0.4 : 0.75 + rnd() * 0.45) * (0.5 + 0.5 * d);
+        const lift = z === 'mous' ? 0.24 : 0.42;
+        const wd = (z === 'mous' ? 0.72 : 0.78) * (0.003 + rnd() * 0.0016) * (0.7 + len * 22);
         const tw = (rnd() - 0.5) * 0.5;
         let sx = f[1] * nn[2] - f[2] * nn[1] + nn[0] * tw, sy = f[2] * nn[0] - f[0] * nn[2] + nn[1] * tw, sz = f[0] * nn[1] - f[1] * nn[0] + nn[2] * tw;
         const sl = Math.hypot(sx, sy, sz) || 1;
         sx /= sl; sy /= sl; sz /= sl;
         const col = Math.floor(rnd() * 4);
         const o = P.length / 3;
-        const grey = rnd() < (b.grey ?? 0) ? 0.4 + rnd() * 0.22 : 0.2 + rnd() * 0.16;
-        const shade = 0.82 + rnd() * 0.25;
+        const grey = rnd() < (b.grey ?? 0) ? 0.42 + rnd() * 0.12 : (0.3 + rnd() * 0.1) * Math.min(1, (b.grey ?? 0) * 1.7);
+        const shade = 0.92 + rnd() * 0.14;
         for (let j = 0; j < (z === 'mous' ? 3 : 4); j++) {
           const h = j / (z === 'mous' ? 2 : 3);
           const up = lift * h * (1 - 0.62 * h);
@@ -100,7 +100,7 @@ export function cards(head: Part, b: NonNullable<Look['beard']>): Part[] {
             const nl = Math.hypot(nx, ny, nz) || 1;
             N.push(nx / nl, ny / nl, nz / nl);
             U.push((col + (e + 1) / 2) / 4, h);
-            A.push(0.55 + 0.45 * h);
+            A.push((z === 'mous' ? 0.72 : 0.55) + (z === 'mous' ? 0.28 : 0.45) * h);
             C.push(grey, shade, 0);
           }
           if (j) {

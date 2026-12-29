@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { loadPack } from './data';
 import type { Look } from './look';
 import { paint } from './paint';
-import { build, KIND, MORPHS, type Joint, type Morph, type Part, type Shape } from './shape';
+import { build, pieces, KIND, MORPHS, type Joint, type Morph, type Part, type Shape } from './shape';
 import { mats, type PeopleMats } from './skin';
 
 export interface PersonO {
@@ -178,11 +178,13 @@ export class Person {
 /** só os braços, para a cabine em primeira pessoa */
 export async function makeArms(look: Look, o: PersonO = {}): Promise<Person> {
   const P = await loadPack();
+  await P.need(pieces(look, true));
   const sh = build(P, look, true);
   return new Person(look, sh, await paint(P, look, sh, o.size ?? 1024, o.relief ?? true));
 }
 export async function makePerson(look: Look, o: PersonO = {}): Promise<Person> {
   const P = await loadPack();
+  await P.need(pieces(look));
   const sh = build(P, look);
   const S = o.size ?? 1024;
   return new Person(look, sh, await paint(P, look, sh, S, o.relief ?? S >= 1024));

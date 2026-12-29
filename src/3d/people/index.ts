@@ -5,3 +5,6 @@ export { dropPics, loadPack } from './data';
 export { Actor, type Act, type ActO } from './motion';
 export { Rig, type Pose } from './pose';
 export { CabArms, type CabSocket } from './cab';
+export { DRIVERS, driverById, driverOf, hireable, type Driver } from './cast';
+export { portrait } from './portrait';
+export { face, myDriver, pickDriver, realCast, walker, type Walker } from './host';

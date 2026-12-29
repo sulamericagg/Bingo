@@ -34,7 +34,7 @@ const DIRECT = /* glsl */ `
 void RE_Direct_Gente( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   float dotNL = saturate( dot( geometryNormal, directLight.direction ) );
   vec3 irradiance = dotNL * directLight.color;
-  reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
+  reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ) * mix( 1.0, 0.35, gHair );
   // vermelho espalha longe (usa a forma lisa), azul fica na superfície (usa o poro)
   float s = dot( gSoft, directLight.direction );
   vec3 nl = vec3( mix( s, dotNL, 0.25 ), mix( s, dotNL, 0.6 ), dotNL );
@@ -67,6 +67,7 @@ const HCOLOR = /* glsl */ `
   // vK.w: grisalho; os fios claros da foto viram brancos primeiro
   vec3 base = vColor.rgb * (0.35 + 1.5 * L);
   vec3 g = vec3(0.56, 0.545, 0.52) * (0.32 + 1.25 * L);
+  L = clamp(L, 0.0, 1.0);
   diffuseColor.rgb = mix(base, g, vK.w * smoothstep(0.12, 0.4, L + (vK.w - 0.5) * 0.35)) * mix(1.0, vK.z, 0.85);
 }
 `;
@@ -80,7 +81,7 @@ if (gEye > 0.5) normal = gN0;
 const IBL = /* glsl */ `
 #include <lights_fragment_maps>
 #if defined( RE_IndirectSpecular )
-  radiance *= gSky() * mix(1.0, 0.75, gSkin) * vK.z;
+  radiance *= gSky() * mix(1.0, 0.75, gSkin) * mix(1.0, 0.4, gHair) * vK.z;
   iblIrradiance *= 0.0;
 #endif
 `;

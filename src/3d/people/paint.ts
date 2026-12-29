@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { zone, type Zone } from './beard';
 import { pic, type Pack } from './data';
 import type { Cloth, Look } from './look';
+import { limb } from './limb';
 import type { Shape } from './shape';
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -72,7 +73,7 @@ function arrange(list: { id: string; w: number; h: number }[], S: number, gap: n
 
 /** camada de pele: idades e tons misturados na mesma foto */
 async function skin(l: Look, part: string, w: number, h: number): Promise<HTMLCanvasElement> {
-  const [c, x] = canvas(w, h, part === 'head');
+  const [c, x] = canvas(w, h, true);
   const s = l.sex;
   const old = clamp((l.age - 42) / 26);
   const young = clamp((38 - l.age) / 14);
@@ -146,40 +147,16 @@ function stubble(c: HTMLCanvasElement, l: Look): void {
   x.putImageData(im, x0, 0);
 }
 
-/** braço de quem vive na estrada: queimado de sol, sardas e pelo fino */
-function armHair(c: HTMLCanvasElement, l: Look, hair: number): void {
-  const x = c.getContext('2d')!;
-  let s = 77;
-  const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
-  const k = c.width / 640;
-  x.fillStyle = `rgba(150,78,48,${0.1 + 0.08 * clamp((l.age - 25) / 30)})`;
-  x.fillRect(0, 0, c.width, c.height);
-  for (let i = 0; i < 260 * clamp((l.age - 20) / 35); i++) {
-    x.fillStyle = `rgba(118,66,42,${0.08 + rnd() * 0.16})`;
-    x.beginPath(); x.ellipse(rnd() * c.width, rnd() * c.height, (0.6 + rnd() * 1.4) * k, (0.6 + rnd() * 1.2) * k, 0, 0, 7); x.fill();
-  }
-  if (l.sex === 'f' || !hair) return;
-  x.lineCap = 'round';
-  for (let i = 0; i < 4200; i++) {
-    const a = rnd() * c.width, b = rnd() * c.height, L = (5 + rnd() * 8) * k, t = (rnd() - 0.5) * 1.3;
-    const d = a < c.width / 2 ? -1 : 1;
-    x.strokeStyle = rnd() < 0.3 ? `rgba(150,128,108,${0.2 + rnd() * 0.2})` : `rgba(52,34,24,${0.14 + rnd() * 0.24})`;
-    x.lineWidth = (0.45 + rnd() * 0.45) * k;
-    x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + d * L * 0.5, b + t * L * 0.25, a + d * L * Math.cos(t), b + L * Math.sin(t)); x.stroke();
-  }
-}
-
 /** olho; o castanho nasce do mel escurecido (o da fonte é um disco quase preto na sombra do boné) */
 async function eye(c: string): Promise<CanvasImageSource | null> {
   const b = await pic('olho-' + c);
   const m = c === 'castanho' ? await pic('olho-mel') : null;
-  if (!b || !m) return b;
+  if (!b) return null;
   const [k, x] = canvas(b.width, b.height);
-  x.drawImage(m, 0, 0, k.width, k.height);
-  x.globalAlpha = 0.55;
+  if (m) { x.drawImage(m, 0, 0, k.width, k.height); x.globalAlpha = 0.55; }
   x.drawImage(b, 0, 0, k.width, k.height);
   x.globalCompositeOperation = 'saturation';
-  x.globalAlpha = 0.4;
+  x.globalAlpha = m ? 0.4 : 0.5;
   x.fillStyle = '#808080';
   x.fillRect(0, 0, k.width, k.height);
   return k;
@@ -296,22 +273,22 @@ function tufts(x: Ctx, r: Rect): void {
   const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
   const cw = r.w / 4;
   for (let c = 0; c < 4; c++)
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 38; i++) {
       const x0 = r.x + cw * (c + 0.1 + rnd() * 0.8), x1 = x0 + (rnd() - 0.5) * cw * 0.3;
       const xe = Math.min(r.x + cw * (c + 0.94), Math.max(r.x + cw * (c + 0.06), x1));
       const L = r.h * (0.7 + rnd() * 0.28);
-      const w = cw * (0.022 + rnd() * 0.022);
-      const v = Math.round(140 + rnd() * 70);
+      const w = cw * (0.014 + rnd() * 0.016);
+      const v = Math.round(60 + rnd() * 165), y0 = r.y + r.h * rnd() * 0.16;
       x.fillStyle = `rgb(${v},${v},${v})`;
       x.beginPath();
-      x.moveTo(x0 - w, r.y);
+      x.moveTo(x0 - w * 0.35, y0); // a raiz nasce fina, misturada na pele
       x.quadraticCurveTo((x0 + xe) / 2 - w * 0.8 + (rnd() - 0.5) * cw * 0.12, r.y + L * 0.55, xe, r.y + L);
-      x.quadraticCurveTo((x0 + xe) / 2 + w * 0.8, r.y + L * 0.55, x0 + w, r.y);
+      x.quadraticCurveTo((x0 + xe) / 2 + w * 0.8, r.y + L * 0.55, x0 + w * 0.35, y0);
       x.fill();
     }
 }
 
-const FOTO: Record<string, string> = { mouth: 'boca', teeth: 'dentes', shirt: 'camisa', jeans: 'jeans', shoes: 'sapato', short04: 'cab-curto', short02: 'cab-macio', lashes: 'cilios', tee: 'camiseta', teef: 'camisetaf', work: 'trabalho', ...Object.fromEntries(['short01', 'short03', 'bob01', 'bob02', 'ponytail', 'afro', 'long01', 'coque'].map((h) => [h, 'cab-' + h])) };
+const FOTO: Record<string, string> = { mouth: 'boca', teeth: 'dentes', shirt: 'camisa', jeans: 'jeans', jeansf: 'jeans', shoes: 'sapato', short04: 'cab-curto', short02: 'cab-macio', lashes: 'cilios', tee: 'camiseta', teef: 'camisetaf', work: 'trabalho', ...Object.fromEntries(['short01', 'short03', 'bob01', 'bob02', 'ponytail', 'afro', 'long01', 'coque'].map((h) => [h, 'cab-' + h])) };
 const foto = (id: string): string => FOTO[id] ?? (id.startsWith('brow') ? 'sobr' + id.slice(4) : id);
 /** quanto de detalhe cada parte merece */
 const NEED: Record<string, number> = { head: 1, hands: 0.62, arms: 0.9, trunk: 0.4, mouth: 0.7, eyes: 0.55, teeth: 0.6, shirt: 0.8, jeans: 0.62, shoes: 0.6, bone: 1 };
@@ -329,13 +306,27 @@ export async function paint(P: Pack, l: Look, sh: Shape, S: number, relief: bool
   x.fillStyle = '#8a6a55';
   x.fillRect(0, 0, S, S);
   const wear = new Map(l.wear.map((w) => [w.id, w]));
+  const old = clamp((l.age - 42) / 26);
+  /** relevo de uma parte da pele, com as idades misturadas */
+  const bumps = async (id: string, w: number, h: number): Promise<HTMLCanvasElement> => {
+    const [q, y] = canvas(w, h, true);
+    y.fillStyle = 'rgb(128,128,255)';
+    y.fillRect(0, 0, q.width, q.height);
+    const put = (b: ImageBitmap | null, a: number): void => { if (!b || a < 0.02) return; y.globalAlpha = a; y.drawImage(b, 0, 0, q.width, q.height); y.globalAlpha = 1; };
+    if (id === 'trunk') return q;
+    put(await pic(`rel-${id}-${l.sex}-mid`), 1);
+    put(await pic(`rel-${id}-m-old`), l.sex === 'm' ? old : old * 0.45);
+    return q;
+  };
+  const rel = new Map<string, HTMLCanvasElement>();
   for (const id of solid) {
     const r = px.get(id)!;
     let src: CanvasImageSource | null;
     if (id === 'head' || id === 'hands' || id === 'trunk' || id === 'arms') {
       const k = await skin(l, id, r.w, r.h);
       if (id === 'head') stubble(k, l);
-      if (id === 'arms' || id === 'hands' || id === 'trunk') armHair(k, l, id === 'arms' ? 1 : 0);
+      if (relief) rel.set(id, await bumps(id, k.width, k.height));
+      if (id !== 'head') limb(sh, id, k, l, rel.get(id) ?? null);
       src = k;
     } else if (id === 'eyes') src = await eye(l.eyes);
     else if (id === 'bone') src = capPaint(r.w, r.h, l.cap!);
@@ -343,6 +334,12 @@ export async function paint(P: Pack, l: Look, sh: Shape, S: number, relief: bool
       const b = await pic(foto(id));
       const w = wear.get(id);
       src = b && w?.print ? fabric(b, r.w, r.h, w) : b;
+      if (!b && w) { // peça sem desenho (armação dos óculos): só a cor
+        const [t, y] = canvas(8, 8);
+        y.fillStyle = w.a;
+        y.fillRect(0, 0, 8, 8);
+        src = t;
+      }
       if (b && w && !w.print && w.a !== '#ffffff') {
         const [t, y] = canvas(r.w, r.h);
         y.drawImage(b, 0, 0, t.width, t.height);
@@ -359,14 +356,10 @@ export async function paint(P: Pack, l: Look, sh: Shape, S: number, relief: bool
     const [q, y] = canvas(S, S);
     y.fillStyle = 'rgb(128,128,255)';
     y.fillRect(0, 0, S, S);
-    const old = clamp((l.age - 42) / 26);
     for (const id of solid) {
       const r = px.get(id)!;
-      const put = (b: ImageBitmap | null, a = 1): void => { if (!b || a < 0.02) return; y.globalAlpha = a; y.drawImage(b, r.x, r.y, r.w, r.h); y.globalAlpha = 1; };
-      if (id === 'head' || id === 'hands' || id === 'arms') {
-        put(await pic(`rel-${id}-${l.sex}-mid`));
-        put(await pic(`rel-${id}-m-old`), l.sex === 'm' ? old : old * 0.45);
-      } else if (wear.has(id)) put(await pic(foto(id) + '-n'));
+      const b = rel.get(id) ?? (wear.has(id) ? await pic(foto(id) + '-n') : null);
+      if (b) y.drawImage(b, r.x, r.y, r.w, r.h);
     }
     n = q;
   }
@@ -374,7 +367,25 @@ export async function paint(P: Pack, l: Look, sh: Shape, S: number, relief: bool
   for (const id of strand) {
     const r = px.get(id)!;
     if (id === 'mecha') tufts(z, r);
-    else { const b = await pic(foto(id)); if (b) z.drawImage(b, r.x, r.y, r.w, r.h); }
+    else { const b = await pic(foto(id)); if (!b) continue;
+      if (!id.startsWith('brow')) {
+        z.globalAlpha = id === 'lashes' ? 0.72 : 1;
+        z.drawImage(b, r.x, r.y, r.w, r.h);
+        z.globalAlpha = 1;
+        continue;
+      }
+      // sobrancelha: menos contraste entre os fios e ponta macia
+      const [k, y] = canvas(r.w, r.h);
+      y.filter = 'blur(0.6px)';
+      y.drawImage(b, 0, 0, k.width, k.height);
+      y.filter = 'none';
+      y.globalCompositeOperation = 'source-atop';
+      y.fillStyle = 'rgba(120,120,120,.18)';
+      y.fillRect(0, 0, k.width, k.height);
+      z.globalAlpha = 0.82;
+      z.drawImage(k, r.x, r.y);
+      z.globalAlpha = 1;
+    }
   }
   const tex = (e: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture => {
     const t = new THREE.CanvasTexture(e);

@@ -122,6 +122,8 @@ interface Grip {
   curl: number[][];
   /** abertura do polegar */
   thumb: THREE.Quaternion;
+  /** os outros quatro viram um pouco de lado para cruzar o aro */
+  fan: number;
 }
 export class Rig {
   readonly m: Metrics;
@@ -219,6 +221,7 @@ export class Rig {
     return { at, dir, palm };
   }
   private kept = new Map<string, Grip>();
+  private grip: Record<'L' | 'R', Grip | null> = { L: null, R: null };
   /** fecha cada dedo, junta por junta, até a carne encostar na barra */
   private wrap(s: 'L' | 'R', c: THREE.Vector3, t: THREE.Vector3, rim: number): Grip {
     const R = this.hand[s];
@@ -227,41 +230,47 @@ export class Rig {
     const old = this.kept.get(key);
     if (old) return old;
     const pt = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion(), d = new THREE.Vector3();
-    const gap = (p0: THREE.Vector3, dd: THREE.Vector3): number => {
+    const gap = (p0: THREE.Vector3, dd: THREE.Vector3, from = 1): number => {
       let m = 9;
-      for (let i = 1; i <= 6; i++) {
+      for (let i = from; i <= 6; i++) {
         pt.copy(p0).addScaledVector(dd, i / 6).sub(c);
         m = Math.min(m, Math.sqrt(Math.max(0, pt.lengthSq() - pt.dot(t) ** 2)));
       }
       return m;
     };
+    // mão inclinada no aro: os dedos viram de lado para dar a volta nele, não para correr por cima
+    const across = new THREE.Vector3().crossVectors(t, R.palm).normalize();
+    if (across.dot(R.dir) < 0) across.negate();
+    const fan = Math.max(-0.28, Math.min(0.28, 0.55 * Math.atan2(d.crossVectors(R.dir, across).dot(R.palm), R.dir.dot(across))));
     const curl = R.fin.map((fin, i) => {
       if (i === 0) return [0, 0, 0];
-      const need = rim + R.rf * (i === 4 ? 0.86 : 0.96);
+      // a polpa do dedo cede uns 4 mm; quem segura nunca deixa dedo esticado
+      const need = rim + R.rf * (i === 4 ? 0.86 : 0.96) - 0.004;
+      const least = [0.12, 0.6, 0.42];
       const top = [1.45, 1.75, 1.2];
       const P = fin[0].at.clone();
-      q.identity();
+      q.setFromAxisAngle(R.palm, fan);
       return fin.map((j, k) => {
-        const g = (a: number): number => gap(P, d.copy(j.d).applyQuaternion(r.setFromAxisAngle(j.ax, a)).applyQuaternion(q));
+        const g = (a: number): number => gap(P, d.copy(j.d).applyQuaternion(r.setFromAxisAngle(j.ax, a)).applyQuaternion(q), 3);
         let a = -0.15;
         const st = 0.07;
         while (a < top[k] && g(a + st) > need) a += st;
         if (a < top[k]) { let lo = a, hi = a + st; for (let n = 0; n < 5; n++) { const m = (lo + hi) / 2; if (g(m) > need) lo = m; else hi = m; } a = lo; }
-        a = Math.min(a, top[k]);
+        a = Math.max(least[k], Math.min(a, top[k]));
         q.multiply(r.setFromAxisAngle(j.ax, a));
         if (fin[k + 1]) P.add(d.copy(fin[k + 1].at).sub(j.at).applyQuaternion(q));
         return a;
       });
     });
     // polegar: deitado no aro pelo lado do motorista, quase reto. Procura a posição que encosta sem furar
-    const th = R.fin[0], need = rim + R.rf * 1.15;
+    const th = R.fin[0], need = rim + R.rf * 1.02;
     const up = t.clone().multiplyScalar(Math.sign(t.dot(th[1].d)) || 1);
     const dn = th.map((j) => j.d.length());
     const q0 = new THREE.Quaternion(), P = new THREE.Vector3();
     const cost = ([sw, a0, a1, a2]: number[]): number => {
       q0.setFromAxisAngle(R.palm, sw);
       P.copy(th[0].at);
-      let e = 0.3 * sw * sw + 0.3 * a0 * a0 + 0.5 * (a1 - 0.18) ** 2 + 0.5 * (a2 - 0.2) ** 2;
+      let e = 0.15 * sw * sw + 0.15 * a0 * a0 + 0.4 * (a1 - 0.25) ** 2 + 0.4 * (a2 - 0.35) ** 2;
       [a0, a1, a2].forEach((a, k) => {
         e += 40 * (Math.max(0, a - TOP[k]) ** 2 + Math.max(0, -0.2 - a) ** 2);
         q0.multiply(r.setFromAxisAngle(th[k].ax, a));
@@ -270,23 +279,28 @@ export class Rig {
         const g = gap(P, d) - need;
         P.add(d);
         if (k === 0) return;
-        e += g < 0 ? 260 * -g : (k === 2 ? 110 : 30) * g;
+        e += g < 0 ? 260 * -g : (k === 2 ? 190 : 60) * g;
         e += (k === 2 ? 0.7 : 0.3) * (1 - d.dot(up) / dn[k]);
       });
       return e;
     };
-    const pick = [0, 0.1, 0.18, 0.2];
-    let best = cost(pick);
-    for (let st = 0.4; st > 0.02; st *= 0.6)
-      for (let n = 0; n < 2; n++)
-        for (let k = 0; k < 4; k++)
-          for (const g of [st, -st]) {
-            pick[k] += g;
-            const e = cost(pick);
-            if (e < best) best = e; else pick[k] -= g;
-          }
+    let pick: number[] = [], top = 1e9;
+    // três partidas: com a mão inclinada, a procura a partir do repouso para num lugar ruim
+    for (const s0 of [0, 0.7, -0.7]) {
+      const p = [s0, 0.1, 0.18, 0.2];
+      let best = cost(p);
+      for (let st = 0.4; st > 0.02; st *= 0.6)
+        for (let n = 0; n < 2; n++)
+          for (let k = 0; k < 4; k++)
+            for (const g of [st, -st]) {
+              p[k] += g;
+              const e = cost(p);
+              if (e < best) best = e; else p[k] -= g;
+            }
+      if (best < top) { top = best; pick = p; }
+    }
     curl[0] = [pick[1], pick[2], pick[3]];
-    const o = { curl, thumb: new THREE.Quaternion().setFromAxisAngle(R.palm, pick[0]) };
+    const o = { curl, thumb: new THREE.Quaternion().setFromAxisAngle(R.palm, pick[0]), fan };
     this.kept.set(key, o);
     return o;
   }
@@ -352,7 +366,15 @@ export class Rig {
         const iv = hw.clone().invert();
         // a barra vista pela mão no repouso; o punho de verdade pode ter parado antes do alvo
         W = this.wrap(s, v(H.bar.c).sub(G.at).applyQuaternion(iv).add(this.hand[s].w), v(H.bar.t).normalize().applyQuaternion(iv), H.bar.rim);
-      }
+        // a pega muda aos poucos: sem pulo de dedo quando a mão inclina
+        const w0 = this.grip[s];
+        if (w0 && H.hold > 0.3) {
+          for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) w0.curl[i][k] += (W.curl[i][k] - w0.curl[i][k]) * 0.2;
+          w0.thumb.slerp(W.thumb, 0.2);
+          w0.fan += (W.fan - w0.fan) * 0.2;
+          W = w0;
+        } else this.grip[s] = W = { curl: W.curl.map((c) => c.slice()), thumb: W.thumb.clone(), fan: W.fan };
+      } else this.grip[s] = null;
       // o antebraço torce aos poucos do cotovelo ao punho
       const ft = twist(f.clone().invert().multiply(hw), l.d2);
       this.set('fore' + s, 'arm' + s, f.clone().multiply(new THREE.Quaternion().slerp(ft, 0.18)));
@@ -366,6 +388,7 @@ export class Rig {
           if (W) a += (W.curl[i][k] - a) * H.hold;
           const b = B[j.n].quaternion.setFromAxisAngle(j.ax, a);
           if (W && i + k === 0) b.premultiply(new THREE.Quaternion().slerp(W.thumb, H.hold));
+          if (W && k === 0 && i > 0) b.premultiply(new THREE.Quaternion().setFromAxisAngle(this.hand[s].palm, W.fan * H.hold));
           if (k === 0 && i > 0) b.premultiply(new THREE.Quaternion().setFromAxisAngle(j.fan, H.fan * (i - 2.4) * 0.09 * -g));
         }),
       );
