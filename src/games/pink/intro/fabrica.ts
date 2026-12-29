@@ -149,7 +149,8 @@ export async function playFactoryIntro(root: HTMLElement): Promise<void> {
       }
       if (!lacre && tt > MESA + 3.4) lacre = f.e.animBox(box, 'close');
       const festa = tt > MESA + 4.9;
-      heroi(dt, BX.x - 0.8, festa ? alto(tt, 7, 0.16) : 0, p.table.z - 0.95, festa ? 0.15 : 0.5 + Math.sin(tt * 1.7) * 0.2, 0, festa ? -1 : (tt * 1.2) % 1);
+      // (em cima de um caixote atrás da mesa: o rosto aparece por cima do tampo)
+      heroi(dt, BX.x - 0.8, 0.52 + (festa ? alto(tt, 7, 0.16) : 0), p.table.z - 0.95, festa ? 0.15 : 0.5 + Math.sin(tt * 1.7) * 0.2, 0, festa ? -1 : (tt * 1.2) % 1);
     } else if (ph === 2) {
       if (!naEsteira) {
         naEsteira = true;
@@ -159,7 +160,8 @@ export async function playFactoryIntro(root: HTMLElement): Promise<void> {
       const x = p.beltX + (tt - BELT) * 0.9;
       v.set(x - 0.2 + (tt - BELT) * 0.12, 1.55, -1.95);
       l.set(x + 0.75, 0.95, -4.1);
-      heroi(dt, x + 0.95, alto(tt, 8, 0.05), -5, Math.PI / 2 - 0.7, 0.9);
+      // de carona na esteira, na frente da caixa
+      heroi(dt, x + 0.85, 0.89, -4, 0.45 + Math.sin(tt * 2) * 0.2, 0);
     } else if (ph === 3) {
       if (!saiu && tt > DOCA + 1) {
         saiu = true;
