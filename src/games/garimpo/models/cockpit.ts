@@ -306,6 +306,12 @@ export interface CockpitSpec {
   screen?: { at: P3; w: number; h: number; rx: number; ry: number };
   /** retrovisor: vidro (centro, medidas, giro) e o ponto de onde a câmera de trás olha; out = abre para fora (rad) */
   mirror?: MirrorSpec;
+  /** ombros a partir do olho (metade esquerda) e cores próprias da luva e da manga */
+  limb?: P3;
+  glove?: number;
+  shirt?: number;
+  /** nível de qualidade a partir do qual o espelho mostra a vista de trás de verdade (padrão 2) */
+  mirrorMin?: number;
   /** o do outro lado (só com a cabine completa) */
   mirror2?: MirrorSpec;
 }
@@ -328,6 +334,8 @@ interface Mir {
 export interface CockpitIn {
   /** −1..1 (+ = direita) */
   steer: number;
+  /** o volante segue `steer` sem atraso */
+  exact?: boolean;
   gauges: Gauges;
   /** mão direita na alavanca (0..1) e posição dela (−1..1 frente/trás, lado) */
   lever?: number;
@@ -434,7 +442,7 @@ export class Cockpit {
   mirrorPass(r: THREE.WebGLRenderer, scene: THREE.Scene, tier: number): void {
     if (!this.o.mirror || !this.on) return;
     this.mirs ??= [this.o.mirror, this.o.mirror2].filter((q) => !!q).map((o) => this.mkMirror(o!));
-    if (tier < 2) {
+    if (tier < (this.o.mirrorMin ?? 2)) {
       // o céu parado escurece com a hora: segue a luz do céu da cena (sem ela, a cor da névoa)
       const F = scene.fog as THREE.Fog | null;
       const L = F ? F.color.r * 0.3 + F.color.g * 0.59 + F.color.b * 0.11 : 0.42;
@@ -447,10 +455,17 @@ export class Cockpit {
     }
     // um espelho por vez, um quadro sim e dois não
     const n = this.mn++;
-    if (n % 3 && this.mirs[0].rt) return;
-    const m = this.mirs[Math.floor(n / 3) % this.mirs.length];
+    // (aparelho fraco: menos vezes, menor e só o que está perto)
+    const each = tier >= 2 ? 3 : tier ? 6 : 9;
+    if (n % each && this.mirs[0].rt) return;
+    const m = this.mirs[Math.floor(n / each) % this.mirs.length];
+    const far = tier >= 2 ? 140 : 75;
+    if (m.cam.far !== far) {
+      m.cam.far = far;
+      m.cam.updateProjectionMatrix();
+    }
     if (!m.rt) {
-      const H = tier >= 3 ? 288 : 160;
+      const H = tier >= 3 ? 320 : tier === 2 ? 224 : tier ? 144 : 112;
       m.rt = new THREE.WebGLRenderTarget(Math.round((H * m.o.w) / m.o.h / 8) * 8, H, { type: THREE.HalfFloatType });
       m.mat.map = m.rt.texture;
       m.mat.color.set(0xffffff);
@@ -504,10 +519,10 @@ export class Cockpit {
       if (this.arms) this.root.remove(this.arms.group);
       this.color = color;
       const [x, y, z] = this.o.eye;
-      const [a, b, c] = LIMB;
+      const [a, b, c] = this.o.limb ?? LIMB;
       const reach = this.o.wheel ? Math.hypot(this.o.wheel.at[1] - y - b, this.o.wheel.at[2] - z - c) : 0.5;
       const l = Math.max(0.27, reach * 0.52);
-      this.arms = new Arms(color, [[x + a, y + b, z + c], [x - a, y + b, z + c]], l, l * 0.95);
+      this.arms = new Arms(this.o.glove ?? color, [[x + a, y + b, z + c], [x - a, y + b, z + c]], l, l * 0.95, 1.15, 0.018, false, this.o.shirt);
       this.root.add(this.arms.group);
     }
     if (this.arms) this.arms.group.visible = on;
@@ -520,7 +535,7 @@ export class Cockpit {
 
   tick(dt: number, i: CockpitIn): void {
     const k = Math.min(1, dt * 12);
-    this.st += (i.steer - this.st) * k;
+    this.st += (i.steer - this.st) * (i.exact ? 1 : k);
     const wh = this.o.wheel;
     if (this.wheel && wh) {
       // + = direita: visto do banco, o volante gira no sentido do relógio
@@ -535,7 +550,7 @@ export class Cockpit {
           const c = Math.cos(f);
           const n = Math.sin(f);
           // polegar segue a tangente "para cima"; o dorso fica virado para fora e para o motorista
-          gripTo(this.g[q], s as 1 | -1, [c * wh.r, n * wh.r, 0], [-n * s, c * s, 0], [-c * 0.5, -n * 0.3 - 0.35, -0.85]);
+          gripTo(this.g[q], s as 1 | -1, [c * wh.r, n * wh.r, 0], [-n * s, c * s, 0], this.o.limb ? [c * 0.1, -0.74, -0.6] : [-c * 0.5, -n * 0.3 - 0.35, -0.85]);
         }
       }
     }
@@ -569,9 +584,24 @@ export class Cockpit {
         A.hand[1].position.z -= Math.sin(e * Math.PI) * 0.08;
       }
     }
+    if (this.away) {
+      // a mão larga o volante, vai até a peça num arco e volta
+      const w = this.away;
+      w.t += dt;
+      const e0 = w.t < 0.2 ? w.t / 0.2 : w.t < 0.42 ? 1 : Math.max(0, 1 - (w.t - 0.42) / 0.26);
+      const e = e0 * e0 * (3 - 2 * e0);
+      A.follow(w.hand, w.o, e);
+      A.hand[w.hand].position.z -= Math.sin(e * Math.PI) * 0.07;
+      if (w.t > 0.68) this.away = null;
+    }
     A.solve();
   }
 
+  private away: { o: THREE.Object3D; hand: 0 | 1; t: number } | null = null;
+  /** leva uma das mãos até `o` (base de gripTo) e volta para o volante */
+  touch(o: THREE.Object3D, hand: 0 | 1): void {
+    this.away = { o, hand, t: 0 };
+  }
   /** câmera no olho do motorista; yaw/pitch = arrasto do jogador */
   camera(cam: THREE.PerspectiveCamera, yaw = 0, pitch = 0): void {
     const p = this.parent;

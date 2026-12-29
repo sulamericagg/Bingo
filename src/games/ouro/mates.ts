@@ -13,9 +13,9 @@ import { buildPal, type Pal } from '../../3d/vehicle/custom/pal';
 import type { Rig } from '../../3d/vehicle/rig';
 import { Track } from '../../net/smooth';
 import { setLod } from '../garimpo/kit';
-import { buildGrain, type TrailerParts } from '../garimpo/models/trailers';
+import type { Cargo } from './freight';
+import { buildCart, dye, type Cart } from './loads';
 
-const LEN = 10.5;
 const FW = 0.35;
 /** até onde vale o fantasma da saída, e a distância da chegada */
 export const BASE = 420;
@@ -36,7 +36,8 @@ export class Shy {
 
 export class Mate {
   readonly track = new Track(4);
-  flags = F.ghost;
+  look: TruckLook | null = null;
+  flags: number = F.ghost;
   /** frete em que está (só aparece quem está na mesma estrada) */
   job = 0;
   /** atravessa agora? */
@@ -44,7 +45,9 @@ export class Mate {
   /** 0 fantasma … 1 inteiro (desenho) */
   k = 0;
   pal: Pal | null = null;
-  cart: TrailerParts | null = null;
+  cart: Cart | null = null;
+  len = 10.5;
+  cargo: Cargo = 'graos';
   tag: THREE.Sprite | null = null;
   spin = 0;
   readonly parts: Body[] = [0, 1].map(() => ({ s: 0, lat: 0, v: 0, fore: 0, aft: 0 }));
@@ -54,17 +57,18 @@ export class Mate {
     readonly id: string,
     public name: string,
   ) {}
-  build(scene: THREE.Object3D, look: TruckLook, color: number): void {
+  /** monta o caminhão do amigo com a mesma carga do frete */
+  build(scene: THREE.Object3D, look: TruckLook, cargo: Cargo): void {
     this.drop();
+    this.cargo = cargo;
     setLod(1);
     const pal = (this.pal = buildPal(look));
-    const cart = (this.cart = buildGrain(LEN, true, 3));
+    this.cart = buildCart(cargo, 1);
+    const { cart, haul } = this.cart;
+    this.len = haul.len;
     cart.legs.position.y = 0.42;
     cart.setLoad(1);
-    cart.load.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
-      if (m) ((o as THREE.Mesh).material = m.clone() as THREE.MeshLambertMaterial).color.set(color).multiplyScalar(1.6);
-    });
+    if (haul.grain) dye(cart, cargo);
     this.tag = label(this.name);
     scene.add(pal.root, cart.root, this.tag);
     // duas roupas para cada peça: inteira e transparente
@@ -98,12 +102,13 @@ export class Mate {
   }
   show(on: boolean): void {
     if (!this.pal) return;
-    this.pal.root.visible = this.cart!.root.visible = this.tag!.visible = on;
+    this.pal.root.visible = this.cart!.cart.root.visible = this.tag!.visible = on;
   }
   /** posição de desenho a partir da estrada */
   pose(road: Road, dt: number, far: number, lamps: Lamps, cam: THREE.Camera, beat: boolean): void {
     this.dress();
-    const { track: t, pal, cart, tag } = this;
+    const { track: t, pal, tag, len: LEN } = this;
+    const { cart, rear, lamp } = this.cart!;
     const [lat, rel, art, steer] = t.x;
     road.sample(t.s, O);
     const h = O[3];
@@ -119,20 +124,20 @@ export class Mate {
     const ty = yaw + art;
     const px = x + Math.sin(yaw) * FW;
     const pz = z + Math.cos(yaw) * FW;
-    const c = cart!.root;
+    const c = cart.root;
     const hook = !!(this.flags & F.cart);
     if (hook) {
       road.sample(Math.max(0, t.s - LEN), O);
       const cy = road.ground(t.s - LEN, lat, O[1]);
       c.position.set(px - Math.sin(ty) * LEN, cy, pz - Math.cos(ty) * LEN);
       c.rotation.set(-Math.asin(Math.max(-0.4, Math.min(0.4, (y - cy) / LEN))), ty, 0, 'YXZ');
-      for (const w of cart!.wheels) w.rotation.x = this.spin;
+      for (const w of cart.wheels) w.rotation.x = this.spin;
     }
     const f = this.flags;
     const cp = cam.position;
     const back = hook ? c : r;
-    const bz = hook ? -1.72 : -1.75;
-    const by = hook ? 1.12 : 0.9;
+    const bz = hook ? rear : -1.75;
+    const by = hook ? lamp : 0.9;
     for (const s of [1, -1]) {
       const on = beat && f & (s > 0 ? F.left : F.right) ? 1 : 0;
       lamps.put(back, s * 1.0, by, bz, f & F.brake ? 0.62 : 0.34, 0xff2a14, f & F.brake ? 1 : f & F.lamp ? 0.5 : 0, true, cp);
@@ -150,7 +155,7 @@ export class Mate {
   }
   drop(): void {
     if (!this.pal) return;
-    for (const o of [this.pal.root, this.cart!.root, this.tag!]) o.parent?.remove(o);
+    for (const o of [this.pal.root, this.cart!.cart.root, this.tag!]) o.parent?.remove(o);
     const done = new Set<THREE.Material>();
     for (const [, , b] of this.mats) if (!done.has(b)) (done.add(b), b.dispose());
     this.pal.mat.dispose();
@@ -205,13 +210,13 @@ export class Mates {
       const [lat, rel, art] = t.x;
       const [a, b] = m.parts;
       a.s = t.s;
-      b.s = t.s + FW - LEN * Math.cos(rel + art);
+      b.s = t.s + FW - m.len * Math.cos(rel + art);
       a.lat = lat;
-      b.lat = lat - LEN * Math.sin(rel + art);
+      b.lat = lat - m.len * Math.sin(rel + art);
       a.v = b.v = t.v;
       a.fore = 6.1;
       a.aft = 1.2;
-      b.fore = LEN;
+      b.fore = m.len;
       b.aft = 2.2;
       const free = !this.ghost && !(m.flags & F.ghost) && t.age < 1.2 && t.lag < 0.6;
       if (!free) m.ghost = true;

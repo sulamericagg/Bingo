@@ -1,12 +1,14 @@
 /* OURO TRUCK — a rota de um frete: pátio e cidade de saída, posto, parada, cidade e pátio de chegada; limites por trecho. */
-import { Road, type Stop } from '../../3d/road/road';
+import { HALF, Road, type Stop } from '../../3d/road/road';
 
 export const START = 34;
+/** vaga i do pátio de saída (lado a lado, 4,7 m entre elas): cabem 6 conjuntos */
+export const slotLat = (i: number): number => -(HALF + 7.5 + i * 4.7);
 export function route(seed: number, km: number): Road {
   const L = Math.round(km * 1000);
   const stops: Stop[] = [
-    { s: 20, kind: 'depot', side: 1, name: 0, half: 72, deep: 40 },
-    { s: 235, kind: 'town', side: 1, name: 1, half: 95, deep: 14 },
+    { s: 40, kind: 'depot', side: -1, name: 0, half: 92, deep: 52 },
+    { s: 255, kind: 'town', side: 1, name: 1, half: 95, deep: 14 },
   ];
   const bridges: number[] = [];
   // miolo: a cada ~1,3 km alguma coisa; ponte no meio dos intervalos

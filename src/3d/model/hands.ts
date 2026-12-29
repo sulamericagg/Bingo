@@ -74,16 +74,18 @@ function glove(b: Mb, s: number, r: number, color: number, open = false): void {
 /** segmento de manga (0..1 em y), raio a → b com dobras */
 function sleeve(b: Mb, a: number, c: number, color: number, cuff: boolean): void {
   const n = b.lo ? 8 : 14;
-  const rows = b.lo ? 5 : 34;
+  const rows = b.lo ? 16 : 40;
   b.use([0.92, 0, 0, 0.06], color);
   b.surf((u, v) => {
     const an = v * Math.PI * 2;
-    const fold = b.lo ? 0 : 0.0045 * Math.sin(u * 30 + Math.sin(an * 2 + u * 5) * 2.2) * (0.35 + u * 0.8);
+    // dobras do pano: apertadas perto do punho e do cotovelo, largas no meio
+    const near = Math.exp(-(((u - 0.86) / 0.2) ** 2)) + 0.8 * Math.exp(-((u / 0.22) ** 2));
+    const fold = (b.lo ? 0.5 : 1) * (0.0045 + 0.0055 * near) * Math.sin(u * 30 + Math.sin(an * 2 + u * 5) * 2.2);
     const r = a + (c - a) * u + fold + 0.006 * Math.sin(u * Math.PI);
     return [Math.cos(an) * r, u, Math.sin(an) * r];
   }, rows, n, { crease: 80, flip: true });
   if (cuff) {
-    b.use([0.92, 0, 0, 0.04], new THREE.Color(color).multiplyScalar(0.72).getHex()).lathe([[c * 0.9, 0.93], [c * 1.1, 0.935], [c * 1.12, 1.0], [c * 0.9, 1.0]], 'y', 0, 0, 0, n);
+    b.use([0.92, 0, 0, 0.04], new THREE.Color(color).multiplyScalar(0.72).getHex()).lathe([[c * 0.95, 0.9], [c * 1.16, 0.905], [c * 1.2, 0.95], [c * 1.16, 0.995], [c * 0.8, 1.0], [c * 0.6, 0.97]], 'y', 0, 0, 0, n);
   }
 }
 function mesh(key: string, fn: (b: Mb) => void): THREE.Mesh {
@@ -126,10 +128,10 @@ export class Arms {
     grip = 0.018,
     /** mãos abertas (nadar, água em concha) */
     open = false,
+    // camisa jeans de trabalho; a cor do jogador fica na luva
+    shirt = 0x3f5f88,
   ) {
     this.sh = [new THREE.Vector3(...shoulders[0]), new THREE.Vector3(...shoulders[1])];
-    // camisa jeans de trabalho; a cor do jogador fica na luva
-    const shirt = 0x3f5f88;
     const mk = (s: 1 | -1) => {
       const h = new THREE.Group();
       const g = handMesh(s, color, grip / k, open);

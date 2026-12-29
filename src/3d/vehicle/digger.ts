@@ -16,6 +16,9 @@ const to = (v: number, t: number, d: number) => (Math.abs(t - v) <= d ? t : v + 
 const _l = new THREE.Vector3();
 const _qi = new THREE.Quaternion();
 
+/** chão onde ela trabalha (o vivo ou um de mentira) e a máquina embaixo do braço */
+export type Soil = Pick<GroundField, 'heightAt' | 'dig' | 'pour' | 'stir' | 'tamp' | 'out'>;
+export type Base = Pick<Vehicle, 'pos' | 'q' | 'yaw' | 'toWorld'>;
 export class Digger {
   swing = 0;
   boomA = 0.62;
@@ -33,8 +36,8 @@ export class Digger {
   hyd = 0;
   onChunk: ((x: number, y: number, z: number, k: number, dump: boolean) => void) | null = null;
   constructor(
-    readonly v: Vehicle,
-    readonly g: GroundField,
+    readonly v: Base,
+    readonly g: Soil,
   ) {}
 
   headYaw(): number {

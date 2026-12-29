@@ -85,6 +85,13 @@ export class Atmos {
     this.flashOn = on;
   }
 
+  /** de onde se olha: na cabine o painel, as mãos e o navegador ficam nítidos; por fora do veículo nada borra */
+  eye(at: 'pe' | 'cabine' | 'fora'): void {
+    const p = this.env.post;
+    p.still = at === 'cabine' ? 3.2 : 1.2;
+    p.motionBlur = at === 'fora' ? 0 : at === 'cabine' ? 0.35 : 0.55;
+  }
+
   render(dt: number): void {
     this.env.update(dt);
     // sombra menos azul: a terra vermelha em volta devolve luz quente

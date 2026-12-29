@@ -177,9 +177,10 @@ export class Places {
       ];
     // pátio de saída: galpão grande, segundo galpão, lanchonete e luz
     return [
-      [HALF + 35, -8, 'depA', f], [HALF + 33, -44, 'shed', f], [HALF + 24, 38, 'diner', f], [HALF + 26, 16, 'clutter', f], [HALF + 27, 30, 'car1', f + 0.2],
-      [HALF + 27, -26, 'car3', f], [-(HALF + 22), 14, 'house1', -f], [-(HALF + 23), -16, 'store4', -f], [-(HALF + 21), 40, 'house3', -f],
-      lamp(HALF + 2.5, -48), lamp(HALF + 2.5, -16), lamp(HALF + 2.5, 16), lamp(HALF + 2.5, 48),
+      // as vagas dos caminhões ficam livres entre a pista e os prédios
+      [HALF + 47, -8, 'depA', f], [HALF + 46, -52, 'shed', f], [HALF + 43, 44, 'diner', f], [HALF + 41, 22, 'clutter', f], [HALF + 40, 62, 'car1', f + 0.2],
+      [HALF + 40, -34, 'car3', f], [-(HALF + 22), 14, 'house1', -f], [-(HALF + 23), -16, 'store4', -f], [-(HALF + 21), 40, 'house3', -f],
+      lamp(HALF + 38, -62), lamp(HALF + 38, 6), lamp(HALF + 38, 74), lamp(HALF + 2.5, -72),
     ];
   }
 }

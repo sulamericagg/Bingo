@@ -13,15 +13,33 @@ const START = '^(jogar|continuar|começar|voar|novo jogo|3d|ok|pular|embarcar)';
 // partida com mais de um estado: cada passo leva ao estado seguinte (texto de função na página) e é medido também
 const STAGES = {
   ouro: [
-    ['carregando', () => document.querySelector('.ot-take').click(), () => window.__ouro.stage === 'carga'],
-    ['dirigindo', () => {}, () => window.__ouro.stage === 'dirigir'],
+    ['mural', () => {}, () => window.__ouro.stage === 'patio' && !!document.querySelector('.oe-row:not(.auc) .oe-take')],
+    ['clima', () => document.querySelector('.oe-row:not(.auc) .oe-take').click(), () => !!document.querySelector('.oe-go')],
+    ['engate', () => document.querySelector('.oe-go').click(), () => window.__ouro.stage === 'dirigir' && !document.querySelector('.ot-shut')],
+    ['painel', () => document.querySelector('.ot-more').click(), () => !!document.querySelector('.ot-open')],
     ['cabine', () => { const o = window.__ouro; o.drive.view = 'cabine'; o.drive.pose(1, true); }, () => true],
+    ['cabine fechada', () => document.querySelector('.ot-more').click(), () => !document.querySelector('.ot-open')],
+    ['estrada', () => { const o = window.__ouro; o.drive.view = 'fora'; const d = o.drive; d.rig.coupled = true; d.rig.placeAt(d.radars.spots[0].s - 260, -1.9); d.pose(1, true); }, () => true],
     ['pausa', () => window.__ouro.pause(true), () => true],
-    ['chegada', () => { const o = window.__ouro; o.pause(false); o.drive.rig.placeAt(o.drive.road.L - 4, -1.9); o.hud.held.brake = true; }, () => window.__ouro.arrived],
-    ['conta', () => window.__ouro.act(), () => window.__ouro.stage === 'conta'],
   ],
 };
 const only = process.argv[2]?.split(',');
+
+// ordem do dono (29/12): botão de jogar é bolinha limpa, sem sombra nem aro em volta
+function ring() {
+  const out = new Set();
+  for (const e of document.querySelectorAll('#game-host button, #game-host [role=button], #game-host .tc-joy *')) {
+    const r = e.getBoundingClientRect();
+    if (r.width < 14 || !e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) continue;
+    const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!e.closest('.tc-joy') && !(h && (h === e || e.contains(h)))) continue;
+    const c = getComputedStyle(e);
+    // cada sombra separada por vírgula fora de parênteses; inset fica por dentro e não conta
+    const outer = c.boxShadow.split(/,(?![^(]*\))/).some((x) => x !== 'none' && !x.includes('inset') && !/rgba\([^)]*, 0\)/.test(x));
+    if (outer || c.filter.includes('drop-shadow')) out.add(`sombra no botão: ${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).trim().split(/\s+/).slice(0, 3).join('.')}`);
+  }
+  return [...out];
+}
 
 function probe(ins) {
   const host = document.querySelector('#game-host .gh-root') || document.body;
@@ -89,6 +107,7 @@ function probe(ins) {
       await page.waitForTimeout(700);
       const r = await page.evaluate(probe, v.inset);
       if (id !== 'hub' && where === 'jogando') r.bad.push(...(await page.evaluate(big)));
+      if (id !== 'hub' && where === 'jogando') r.bad.push(...(await page.evaluate(ring)));
       if (r.bad.length || process.env.FOTO) await q.shot(page, `toque-${id}-${where}-${v.w}`);
       console.log(`${r.bad.length ? '✗' : '✓'} ${id} ${where} ${v.n} (${r.n} botões)${r.bad.slice(0, 6).map((b) => '\n    ' + b).join('')}`);
       total.push({ id, where, view: v.n, ...r });
