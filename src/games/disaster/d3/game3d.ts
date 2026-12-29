@@ -1530,6 +1530,14 @@ export class Disaster3D implements MiniGameHandle {
     // largada: o lugar aberto mais longe de paredes (antes nascia colado no morro e a câmera via só parede)
     let sp = this.openSpots[0];
     let bestD = -1;
+    // fora do treino cada um acorda num canto diferente, virado para qualquer lado, longe do refúgio: tem que se achar e correr
+    const soltos = this.training
+      ? []
+      : this.openSpots
+          .filter((o) => Math.hypot(o.x, o.z) < ISLAND_R - 6 && !this.statics.some((b) => b.y1 > 0.3 && !b.ground && b.y0 < 1.5 && o.x > b.x0 - 0.9 && o.x < b.x1 + 0.9 && o.z > b.z0 - 0.9 && o.z < b.z1 + 0.9))
+          .map((o) => ({ o, k: this.rng() + 0.02 * Math.min(30, ...this.highSpots.map((h) => Math.hypot(h.x - o.x, h.z - o.z))) * this.sc.difficulty }))
+          .sort((p, q) => q.k - p.k)
+          .map((q) => q.o);
     for (const o of this.openSpots) {
       let d = 99;
       for (const b of this.statics) {
@@ -1548,7 +1556,8 @@ export class Disaster3D implements MiniGameHandle {
       const skin = self ? meSkin : SKINS[(i * 5 + this.sessionRounds) % SKINS.length];
       const { g, body, paper } = this.makeBloop(skin, self);
       const a = (i / n) * Math.PI * 2;
-      const pos = new THREE.Vector3(sp.x + Math.cos(a) * 2.2, 0, sp.z + Math.sin(a) * 2.2);
+      const lugar = soltos.length > 1 ? soltos[i % soltos.length] : null;
+      const pos = lugar ? new THREE.Vector3(lugar.x + (i >= soltos.length ? 0.9 : 0), 0, lugar.z) : new THREE.Vector3(sp.x + Math.cos(a) * 2.2, 0, sp.z + Math.sin(a) * 2.2);
       const p: P3 = {
         name: self ? t('dz.you', 'Você') : BOT_NAMES[(i + this.sessionRounds) % BOT_NAMES.length],
         self,
@@ -1583,6 +1592,14 @@ export class Disaster3D implements MiniGameHandle {
     this.me = this.players[0];
     // de costas para a borda, olhando para o centro da ilha; câmera já no lugar (sem "voar" até lá)
     this.yaw = Math.atan2(-this.me.pos.x, -this.me.pos.z);
+    if (soltos.length > 1) {
+      // desorientado: vira para um lado qualquer que não seja uma parede no nariz
+      for (let k = 0; k < 8; k++) {
+        this.yaw = this.rng() * Math.PI * 2;
+        const [x, z] = [this.me.pos.x + Math.sin(this.yaw) * 3, this.me.pos.z + Math.cos(this.yaw) * 3];
+        if (!this.statics.some((b) => b.y1 > 1 && b.y0 < 1.5 && !b.ground && x > b.x0 - 0.5 && x < b.x1 + 0.5 && z > b.z0 - 0.5 && z < b.z1 + 0.5)) break;
+      }
+    }
     this.camPos.set(this.me.pos.x - Math.sin(this.yaw) * 7, this.me.pos.y + 3.5, this.me.pos.z - Math.cos(this.yaw) * 7);
   }
 
@@ -1702,7 +1719,7 @@ export class Disaster3D implements MiniGameHandle {
   nextPhase(): void {
     switch (this.phase) {
       case 'intro':
-        this.setPhase('prepare', 14 + (this.training ? 6 : 0));
+        this.setPhase('prepare', this.training ? 20 : [14, 14, 11, 8.5, 7][this.sc.difficulty] ?? 7);
         break;
       case 'prepare':
         this.setPhase('warn', 3 * Math.max(0.85, this.tele));

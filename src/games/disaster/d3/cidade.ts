@@ -264,7 +264,7 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
       ramp: [r2(sx * sz > 0 ? 0 : hx, sx * sz > 0 ? hx : SW, y, y + FH / 2), r2(sx * sz > 0 ? hx : 0, sx * sz > 0 ? SW : hx, y + FH, y + FH / 2)],
     });
     if (o.aberta) {
-      const g = (w2: number, u: number, v: number, lado: boolean) => kit.put(b, ironRail(+w2.toFixed(2)), X(u), y, Z(v), { ry: lado ? Math.PI / 2 : 0, kind: 'rail', boxes: [[-w2 / 2, 0, -0.04, w2 / 2, 1, 0.04]] });
+      const g = (w2: number, u: number, v: number, lado: boolean, dy = 0) => kit.put(b, ironRail(+w2.toFixed(2)), X(u), y + dy, Z(v), { ry: lado ? Math.PI / 2 : 0, kind: 'rail', boxes: [[-w2 / 2, 0, -0.04, w2 / 2, 1, 0.04]] });
       if (L) {
         for (const s of [0, 1]) g(T / 2 - 0.3, T / 4 + (s * T) / 2, 0.12, false), g(D / 2 - 0.3, T - 0.12, D / 4 + (s * D) / 2, true);
         g(T - U0 - SW - 0.6, (T + U0 + SW) / 2, D - 0.12, false);
@@ -272,7 +272,7 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
         g(D - VS - 0.3, U0 + SW + 0.05, VS + (D - VS) / 2, true);
       }
       g(D - VS - 0.4, 0.3, VS + (D - VS) / 2, true);
-      g(SW, U0 + SW / 2, D - 0.1, false);
+      g(SW, U0 + SW / 2, D - 0.1, false, FH / 2); // no patamar
       if (L === 0) kit.put(b, bench(), X(T - 1.4), y, Z(D - 0.8), { ry: ry.frente, kind: 'prop', boxes: [[-0.85, 0, -0.3, 0.85, 0.48, 0.25]] });
       continue;
     }
