@@ -352,3 +352,9 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 
 ## Capas (ordem de 29/12)
 - [ ] L3 11 capas do dono, sem gerar versão nova: fabrica, rally, orbit, tycoon, band, floresta, cor, lugar, desenho, studio, cinema. 16:9 Full HD, título e botões por cima como peças separadas, sem cortar. AS IMAGENS NÃO CHEGARAM: nesta mensagem vieram só as 6 fotos do caminhão. Pedidas de novo.
+
+## Retorno do dono sobre a cabine (29/12, print c-1.jpg): REPROVADA
+- [ ] O16 Braços e pulsos quebrados na direção: refazer com mão, pulso e braço em linha, ou esconder os braços.
+- [ ] O17 GPS feio: refazer como aparelho de verdade, limpo e nítido.
+- [ ] O14 (mudou) A cabine NÃO é interativa: a pessoa toca só nos botões da tela; o painel apenas acompanha.
+- Uso do chat em 93%: equipes salvaram e pausaram, menos viagem e aplicativo próprio. Retomar por SendMessage; cada uma anotou o próximo passo no seu documento.
