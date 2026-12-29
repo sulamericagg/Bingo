@@ -332,7 +332,7 @@ class JSynth {
       }
     }
     // respiro: marimba arpejando baixinho
-    if (breath && s % 4 === 2) this.marimba(out, t, ch.v[(s / 4 + bi) % 4] + 12, spb * 3, 0.05);
+    if (breath && s % 4 === 2) this.marimba(out, t, ch.v[((s >> 2) + bi) % 4] + 12, spb * 3, 0.05);
   }
 
   private nightSong(t: number, step: number, spb: number): void {
