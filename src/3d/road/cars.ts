@@ -7,11 +7,12 @@ import * as THREE from 'three';
 import { archTrim, keys, side, well, wrapBumper, type SideOpts } from '../model/auto';
 import { hull } from '../model/hull';
 import { clamp, geom, mix, Mb, part, rpoly, type P2, type P3 } from '../model/mb';
+import { lod } from '../model/level';
 import { S, solidMat } from '../model/mats';
 import { cabin } from '../model/cabin';
 import { newPlate } from '../model/decals';
-import { K, lamp, tailLamp, wheelMesh } from '../model/parts';
-import { BUS, CAM, caminhao, type Leito, onibus } from './pesados';
+import { K, tailLamp, wheelMesh } from '../model/parts';
+import { arcos, BUS, CAM, caminhao, ESCOLAR, escolar, farol, type Leito, letreiros, onibus } from './pesados';
 
 interface Look {
   /** meia largura, comprimento da frente ao meio, do meio à traseira */
@@ -143,8 +144,7 @@ function body(b: Mb, L: Look, col: number, id: number): void {
   });
   b.both(() => {
     const x = X(L.zf) * 0.74;
-    lamp(b, x, yG + 0.005, L.zf + bow(x) + 0.012, 0.066, { sq: 2, ry: 0.3 });
-    b.light(K.amber, 0.25).box(0.05, 0.07, 0.02, X(L.zf) * 0.97, yG, L.zf - 0.02, 0.008, 0, 1.0);
+    farol(b, x, yG + 0.005, L.zf + bow(x) + 0.014, 0.34, 0.15, 0.34);
     tailLamp(b, L.hw * 0.84, hi(L.zr) - 0.17, L.zr - 0.025, 0.13, L.tail === 'flat' ? 0.3 : 0.2, K.red);
   });
   b.use(S.plastic, 0xf0eee6).box(0.42, 0.13, 0.012, 0, 0.36, L.zf + 0.268, 0.004).box(0.42, 0.13, 0.012, 0, 0.6, L.zr - 0.115, 0.004);
@@ -215,7 +215,7 @@ function boxTruck(b: Mb, col: number, id: number): void {
   b.mud = { y0: 0.4, y1: 1.1, k: 0.5 };
   b.use(S.paint, col);
   hull(b, {
-    sil: rpoly([[1.1, 0.62, 0.05], [2.72, 0.62, 0.08], [2.8, 1.18, 0.1], [2.52, 2.12, 0.2], [1.2, 2.2, 0.14], [1.08, 1.4, 0.06]], 0.1, b.lo ? 3 : 6),
+    sil: arcos(rpoly([[1.1, 0.62, 0.05], [2.72, 0.62, 0.08], [2.8, 1.18, 0.1], [2.52, 2.12, 0.2], [1.2, 2.2, 0.14], [1.08, 1.4, 0.06]], 0.1, b.lo ? 3 : 6), 0.62, 0.42, 0.52, [1.92], b.far ? 5 : b.lo ? 8 : 16),
     hw: w, r: 0.1, t: 0.05, color: col, inner: 0x3a3a3c, cz: 1.9, glass: b.lo ? 0x141b20 : 0x6f8a92, glassA: b.lo ? 0.92 : 0.34,
     left: [rpoly([[1.5, 1.36, 0.06], [2.52, 1.3, 0.06], [2.36, 1.98, 0.1], [1.5, 2.0, 0.06]], 0.06, 4)],
     right: [rpoly([[1.5, 1.36, 0.06], [2.52, 1.3, 0.06], [2.36, 1.98, 0.1], [1.5, 2.0, 0.06]], 0.06, 4)],
@@ -223,12 +223,11 @@ function boxTruck(b: Mb, col: number, id: number): void {
   });
   b.use(S.plastic, 0x202225).box(1.96, 0.32, 0.24, 0, 0.62, 2.78, 0.08).box(1.2, 0.24, 0.04, 0, 0.98, 2.79, 0.02, -0.06);
   b.both(() => {
-    lamp(b, 0.78, 0.92, 2.8, 0.085, { sq: 1.8 });
-    b.light(K.amber, 0.25).box(0.09, 0.1, 0.03, 0.97, 0.92, 2.74, 0.01, 0, 0.7);
+    farol(b, 0.78, 0.94, 2.82, 0.4, 0.2, 0.12);
     b.use(S.plastic, 0x1b1d1f).tube([[0.98, 1.95, 2.45], [1.2, 1.95, 2.55]], 0.018, 6, 2).box(0.06, 0.36, 0.2, 1.22, 1.72, 2.55, 0.03);
     // para-lama da frente e de trás
     b.use(S.plastic, 0x1f2123);
-    if (!b.far) archTrim(b, w - 0.02, [1.92, 0.42, 0.52], 0.5, 0.06, 0.05, S.plastic, 0x1c1d20);
+    if (!b.far) b.use(S.plastic, 0x1c1d20).surf((u, k) => { const a = 0.2 + (Math.PI - 0.4) * u; return [mix(0.7, w + 0.02, k), 0.42 + Math.sin(a) * 0.5, 1.92 - Math.cos(a) * 0.5]; }, b.lo ? 7 : 14, 1, { two: 0.03 }).surf((u, k) => { const a = 0.2 + (Math.PI - 0.4) * u; return [mix(0.55, 1.03, k), 0.42 + Math.sin(a) * 0.49, -1.78 - Math.cos(a) * 0.49]; }, b.lo ? 7 : 14, 1, { two: 0.012 });
     b.use(S.rubber, 0x18191b).box(0.38, 0.42, 0.02, 0.78, 0.52, -2.42, 0.004);
     tailLamp(b, 0.82, 0.84, -2.86, 0.22, 0.1, K.red);
   });
@@ -268,7 +267,7 @@ export interface Car {
 }
 const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
 /** o que roda na estrada, nesta ordem: carro, pesado, carro… (o nível baixo usa os primeiros) */
-const FROTA: ((typeof KINDS)[number] | 'onibus' | Leito)[] = ['hatch', 'bau', 'wagon', 'onibus', 'hatch', 'grao', 'van', 'wagon', 'tanque', 'truck', 'hatch', 'onibus', 'wagon', 'bau', 'van'];
+const FROTA: ((typeof KINDS)[number] | 'onibus' | 'escolar' | Leito)[] = ['hatch', 'bau', 'wagon', 'onibus', 'hatch', 'grao', 'van', 'escolar', 'tanque', 'truck', 'hatch', 'onibus', 'wagon', 'bau', 'van'];
 /** veículo nº i do trânsito da estrada */
 export function frota(i: number): Car {
   const q = FROTA[i % FROTA.length];
@@ -293,24 +292,29 @@ export function carroFila(i: number): Car {
   return { root, wheels: [], r: L.r, len: L.zf - L.zr + 0.1, luz: { x: L.hw - 0.27, yf: 0.72, zf: L.zf + 0.06, yr: 0.86, zr: L.zr - 0.05 } };
 }
 /** ônibus ou caminhão grande */
-export function pesado(q: 'onibus' | Leito, col: number, id = 90): Car {
+export function pesado(q: 'onibus' | 'escolar' | Leito, col: number, id = 90): Car {
   newPlate(id * 7 + 3);
   const root = new THREE.Group();
-  const bus = q === 'onibus';
-  const M = bus ? BUS : CAM;
-  root.add(part((b) => (bus ? onibus(b, col, [0x2f5f86, 0x8f3a34, 0x3f6b4a][id % 3]) : caminhao(b, col, q)), 34, 0.12));
+  const bus = q === 'onibus' || q === 'escolar';
+  const M = q === 'onibus' ? BUS : q === 'escolar' ? ESCOLAR : CAM;
+  // malha boa até uns 60 m; a simples só depois disso
+  root.add(part((b) => (q === 'onibus' ? onibus(b, id % 3, id) : q === 'escolar' ? escolar(b, id) : caminhao(b, col, q, id)), lod() ? 56 : 46, 0.1));
+  if (bus) root.add(letreiros(q, id));
   const wheels: THREE.Object3D[] = [];
+  const hw = q === 'escolar' ? 1.02 : 1.2;
   for (const s of [1, -1])
     M.eixos.forEach((z, k) => {
-      const m = wheelMesh(M.r, k ? 0.5 : 0.28, 0xb9bec2, k ? 'roadDual' : 'road', 24);
-      m.position.set(s * (k ? 0.95 : 1.06), M.r, z);
+      const w = k ? (q === 'escolar' ? 0.42 : 0.5) : 0.28;
+      const m = wheelMesh(M.r, w, 0xb9bec2, k ? 'roadDual' : 'road', lod() ? 56 : 46);
+      m.position.set(s * (hw - w / 2), M.r, z);
       if (s < 0) m.rotation.y = Math.PI;
       const g = new THREE.Group();
       root.add(g);
       g.add(m);
       wheels.push(m);
     });
-  return { root, wheels, r: M.r, box: true, bau: q === 'bau', pesado: true, len: M.len, luz: bus ? { x: 0.95, yf: 0.86, zf: 6.3, yr: 1.25, zr: -6.25 } : { x: 0.92, yf: 0.78, zf: 5.45, yr: 0.86, zr: -5.34 } };
+  const luz = q === 'onibus' ? { x: 0.95, yf: 0.91, zf: 6.24, yr: 1.42, zr: -6.2 } : q === 'escolar' ? { x: 0.8, yf: 0.92, zf: 4.08, yr: 1.05, zr: -4.02 } : { x: 0.92, yf: 0.82, zf: 5.42, yr: 0.86, zr: -5.34 };
+  return { root, wheels, r: M.r, box: true, bau: q === 'bau', pesado: true, len: M.len, luz };
 }
 /** cores de frota de verdade: quase tudo branco, prata, cinza e preto; as outras são poucas e apagadas (cor viva entrega defeito) */
 const FLEET: [number, number][] = [
