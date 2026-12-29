@@ -99,6 +99,10 @@ export class Rig {
   /** freio do conjunto vazio (m/s²) e aderência do pneu (1 = seco, novo) */
   bite = 6.4;
   gripK = 1;
+  /** boiando na água (aquaplana.ts), 0..1: frente = volante leve, tração = freio e força, carreta = quer passar o cavalo */
+  boia = { frente: 0, tracao: 0, carreta: 0 };
+  /** rajada de lado: rad/s que ela gira a carreta */
+  rajada = 0;
   /** roda empenada: puxa para um lado (−1 direita … 1 esquerda) e segura o caminhão (0..1) */
   pull = 0;
   drag = 0;
@@ -265,7 +269,7 @@ export class Rig {
       brake = E.air;
       // roda de tração só agarra o que tem de peso em cima
       const mu = (this.free && this.offroad > 0 ? 0.5 : 0.78) * this.gripK * (9000 * 0.55 + (this.coupled ? Math.min(18000, this.loadT * 420 + this.tl.length * 2400) : 0)) * G;
-      F = Math.max(-mu, Math.min(mu, F));
+      F = Math.max(-mu, Math.min(mu, F)) * (1 - 0.75 * this.boia.tracao);
       if (av > this.vmax && F * this.v > 0) F = 0;
     } else if (gas > 0) {
       const P = this.power * gas * (av > this.vmax ? 0 : 1);
@@ -281,7 +285,7 @@ export class Rig {
     const bk = Math.max(brake, !this.engine && gas < 0.05 && av > 1 ? 0.06 : 0);
     if (bk > 0) {
       // com motor de verdade, carregado para mais devagar
-      const dec = this.engine ? bk * Math.min(this.bite, 0.72 * this.gripK * G) * (1 - 0.3 * Math.min(1, (this.massT - 9) / 34)) : bk * (inp.simple ? 6.5 : 7.5);
+      const dec = this.engine ? bk * Math.min(this.bite, 0.72 * this.gripK * G) * (1 - 0.3 * Math.min(1, (this.massT - 9) / 34)) * (1 - 0.22 * (this.boia.frente + this.boia.tracao + this.boia.carreta)) : bk * (inp.simple ? 6.5 : 7.5);
       if (av < dec * dt) {
         if (a * this.v <= 0 || av < 0.2) {
           this.v = 0;
@@ -313,7 +317,8 @@ export class Rig {
     let yr = (this.v / WB) * Math.tan(track) / (1 + (this.v * this.v) / 900);
     if (this.free && av > 4) {
       // o pneu da frente escorrega antes de o caminhão virar além do que agarra
-      const top = (5.2 * this.gripK * (this.offroad > 0 ? 0.6 : 1)) / av;
+      yr *= 1 - 0.7 * this.boia.frente;
+      const top = (5.2 * (1 - 0.6 * this.boia.frente) * this.gripK * (this.offroad > 0 ? 0.6 : 1)) / av;
       yr = Math.max(-top, Math.min(top, yr));
     }
     this.ay = yr * this.v;
@@ -358,6 +363,9 @@ export class Rig {
         art = Math.atan2(Math.sin(art), Math.cos(art));
         // a carreta empurra o cavalo: articulação cresce (instável) com risco alto
         if (i === 0 && this.risk > 0.15) w -= art * this.risk * 2.2 + (this.risk > 0.6 ? Math.sign(art || 1) * this.risk * 0.12 : 0);
+        // boiando, o eixo dela não segura de lado: freada brusca deixa a carreta sair; pé leve e reto, ela volta
+        const bo = this.boia.carreta;
+        if (i === 0 && (bo > 0 || this.rajada)) w += this.rajada - bo * Math.min(1, av / 14) * (art * (0.9 + 4.2 * brake) + Math.sign(art + this.rajada || 1) * 0.05 * brake);
         u.yaw += w * dt;
         // eixo segue o pino
         u.x = px - Math.sin(u.yaw) * u.len;

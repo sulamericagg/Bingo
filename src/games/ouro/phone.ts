@@ -5,7 +5,7 @@ import type { P3 } from '../../3d/model/mb';
 import { Screen } from '../garimpo/models/cockpit';
 
 export interface Alert {
-  kind: 'radar' | 'posto' | 'sinistro' | 'obra';
+  kind: 'radar' | 'posto' | 'sinistro' | 'obra' | 'tempestade';
   /** metros que faltam */
   m: number;
   limit?: number;
@@ -27,7 +27,13 @@ function icon(x: CanvasRenderingContext2D, k: Alert['kind'], cx: number, cy: num
   x.fill();
   x.fillStyle = x.strokeStyle = '#ffffff';
   x.lineWidth = 0.13;
-  if (k === 'sinistro' || k === 'obra') {
+  if (k === 'tempestade') {
+    for (const [a, b, c] of [[-0.28, -0.14, 0.24], [0.06, -0.28, 0.32], [0.34, -0.1, 0.22]]) (x.beginPath(), x.arc(a, b, c, 0, 7), x.fill());
+    x.fillRect(-0.34, -0.12, 0.72, 0.24);
+    x.beginPath();
+    for (const [a, b] of [[0.08, 0.14], [-0.2, 0.46], [-0.02, 0.46], [-0.12, 0.76], [0.24, 0.36], [0.05, 0.36], [0.2, 0.14]]) x.lineTo(a, b);
+    x.fill();
+  } else if (k === 'sinistro' || k === 'obra') {
     x.lineJoin = 'round';
     x.lineWidth = 0.17;
     x.beginPath();

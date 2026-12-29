@@ -70,3 +70,63 @@ export function chiado(seg: number): void {
   o.start(n);
   o.stop(n + seg + 0.2);
 }
+/** trovão de um raio a `d` metros: chega d/340 s depois do clarão; longe é só um ronco grave */
+export function trovao(d: number): void {
+  const f = audio.fxOut();
+  if (!f) return;
+  const { ctx } = f;
+  const n = ctx.currentTime + d / 340;
+  const dur = 2.6 + d / 1500;
+  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+  const x = buf.getChannelData(0);
+  let y = 0;
+  for (let i = 0; i < x.length; i++) {
+    const t = i / ctx.sampleRate;
+    y += (Math.random() * 2 - 1 - y) * 0.09;
+    x[i] = y * Math.min(1, t / 0.12) * Math.exp(-t * (1.9 - d / 5000)) * (0.65 + 0.35 * Math.sin(t * 9 + Math.sin(t * 5.3) * 2));
+  }
+  const s = ctx.createBufferSource();
+  s.buffer = buf;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = Math.max(110, 620 - d * 0.13);
+  const g = ctx.createGain();
+  g.gain.value = 1.1 / (1 + d / 1400);
+  s.connect(lp).connect(g).connect(f.out);
+  s.start(n);
+}
+let som: { chuva: GainNode; vento: GainNode; lp: BiquadFilterNode; para(): void } | null = null;
+/** chuva e vento contínuos (0..1 cada); `dentro` = cabine fechada abafa. Tudo zero desliga */
+export function tempo(chuva: number, vento: number, dentro: number): void {
+  if (chuva < 0.02 && vento < 0.02) return void (som?.para(), (som = null));
+  const f = audio.fxOut();
+  if (!f) return void (som?.para(), (som = null));
+  const { ctx } = f;
+  if (!som) {
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const x = buf.getChannelData(0);
+    for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1;
+    // emenda do laço sem estalo
+    for (let i = 0; i < 2000; i++) x[x.length - 2000 + i] = x[x.length - 2000 + i] * (1 - i / 2000) + x[i] * (i / 2000);
+    const s = ctx.createBufferSource();
+    s.buffer = buf;
+    s.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    const bv = ctx.createBiquadFilter();
+    bv.type = 'bandpass';
+    bv.frequency.value = 240;
+    bv.Q.value = 1.4;
+    const a = ctx.createGain();
+    const b = ctx.createGain();
+    a.gain.value = b.gain.value = 0;
+    s.connect(lp).connect(a).connect(f.out);
+    s.connect(bv).connect(b).connect(f.out);
+    s.start();
+    som = { chuva: a, vento: b, lp, para: () => (s.stop(), a.disconnect(), b.disconnect()) };
+  }
+  const n = ctx.currentTime;
+  som.chuva.gain.setTargetAtTime(0.05 * chuva * (1 - 0.35 * dentro), n, 0.4);
+  som.lp.frequency.setTargetAtTime(5200 - 3600 * dentro, n, 0.3);
+  som.vento.gain.setTargetAtTime(0.2 * vento * (1 - 0.4 * dentro), n, 0.5);
+}

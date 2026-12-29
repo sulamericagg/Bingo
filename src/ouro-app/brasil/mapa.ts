@@ -15,6 +15,7 @@ import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
 import { PAINEL } from './letreiro';
 import { type Escala, Gado, kmReal, viagem } from './index';
+import { ANTES, PASSO } from './rota';
 
 export { caminho } from './rota';
 
@@ -61,8 +62,20 @@ export const mapa: Mapa = {
     let dono: Jogo | null = null;
     const balsas = road.todasPontes.filter((b) => b.feitio === 'balsa').map((b) => new Balsa(road, b, s));
     let duros: Solids | null = null;
+    const em = (A: Float32Array) => (q: number) => {
+      const x = Math.max(0, Math.min(A.length - 1.001, (q + ANTES) / PASSO));
+      const i = Math.floor(x);
+      return A[i] + (A[i + 1] - A[i]) * (x - i);
+    };
     return {
       road,
+      lugar: {
+        L: rota.L,
+        y: em(rota.Y),
+        k: em(rota.K),
+        rios: rota.pontes.map((b) => (b.s0 + b.s1) / 2),
+        regiao: (q) => (rota.bio(q) === 'pampa' ? 'campanha' : rota.bio(q) === 'araucaria' ? 'serra' : 'outra'),
+      },
       limite(q) {
         if (q < 132 || q > rota.L - 104 || vida?.lento(q)) return 40;
         for (const b of balsas) if (q > b.br.s0 - 90 && q < b.br.s1 + 60) return 30;

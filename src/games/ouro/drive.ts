@@ -41,6 +41,11 @@ import { buildCart, dye, haulOf, type Cart, type Haul, skinOf } from './loads';
 import type { Mates } from './mates';
 import { mapa } from './mapa';
 import type { Trajeto } from './trajeto';
+import { type Conjunto, conjunto } from './aquaplana';
+import { trovao, tempo } from './buzina';
+import { Clima } from './clima';
+import { Veu } from './veu';
+import { lampU } from '../../3d/road/lamps';
 import { limitAt, route, slotLat, START } from './route';
 import { Arrows } from '../../3d/road/arrows';
 import { disposeGlass, glassCapture } from '../../3d/gfx';
@@ -86,6 +91,23 @@ export class Drive {
   private still: View | '' = '';
   hour = 8;
   rain = 0;
+  /** clima da viagem (clima.ts) e o que ele está fazendo agora: névoa, tempestade, água na pista (0..1) e na roda (mm) */
+  clima!: Clima;
+  nevoa = 0;
+  storm = 0;
+  molhado = 0;
+  mm = 0;
+  /** pneus do caminhão em uso, 0..100 (wear.ts) */
+  pneu: number[] = [100, 100, 100, 100, 100, 100];
+  /** eixos boiando, e o quanto falta pouco (0..1) */
+  boia: Conjunto = { frente: 0, tracao: 0, carreta: 0, perto: 0 };
+  /** farol de milha ligado (só se o caminhão tem) */
+  milha = false;
+  get temMilha(): boolean {
+    return !!this.truck.look.milha && this.truck.look.milha !== 'nada';
+  }
+  private veu: Veu | null = null;
+  private climaT = 0;
   sky: Job['sky'] = 'clear';
   /** farol: apagado, aceso (sozinho à noite se `auto`) */
   lamp = false;
@@ -333,7 +355,7 @@ export class Drive {
     else rig.placeAt(at ?? START, at === null ? slotLat(slot) : LANE);
     rig.onHit = (k) => this.onHit?.(k);
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], bogie: this.haul.grain || this.haul.tank ? [1.3, 0, -1.3] : [1, 0, -1] });
-    this.traffic = new Traffic(road, this.group, Math.round([8, 10, 13, 15][this.tier] * remoto().transito), (s) => this.limitAt(s) / 3.6, rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
+    this.traffic = new Traffic(road, this.group, Math.round([8, 10, 13, 15][this.tier] * remoto().transito), (s) => (this.limitAt(s) / 3.6) * (1 - 0.42 * this.nevoa - 0.25 * this.storm), rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
     this.traffic.onBuzina = (c, brava) => this.onBuzina?.(Math.hypot(c.s - this.rig.s, 4), brava, c.car.pesado === true);
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
     this.front = new TailStop(road, this.group, road.L + 172);
@@ -341,7 +363,13 @@ export class Drive {
     this.radars = new Radars(road, this.group, (s) => this.limitAt(s), places.solids, rig.s);
     this.hour = job.hour;
     this.sky = job.sky;
-    this.rain = 0;
+    this.clima = new Clima(via?.lugar ?? { L: road.L, y: (s) => (road.sample(s, O), O[1]), k: (s) => (road.sample(s, O), O[4]), rios: road.bridges.map((b) => (b.s0 + b.s1) / 2), regiao: () => 'outra' }, job.seed, job.hour, job.sky);
+    this.rain = this.clima.chuva(Math.max(0, rig.s), 0);
+    this.nevoa = this.clima.nevoa(Math.max(0, rig.s), this.hour);
+    this.storm = 0;
+    this.molhado = this.rain * 0.7;
+    this.veu?.dispose();
+    this.veu = new Veu(this.scene, this.atmos.env.particles ?? null);
     if (this.haul.grain) dye(this.cart, job.cargo);
     this.setLoad(solo ? 0 : 1);
     if (this.haul.wide) {
@@ -410,10 +438,10 @@ export class Drive {
   }
   /** farol aceso agora? (sozinho à noite) */
   get aceso(): boolean {
-    return this.lamp || (this.auto && this.dark > 0.12);
+    return this.lamp || (this.auto && (this.dark > 0.12 || this.nevoa > 0.2));
   }
   get dark(): number {
-    return Math.max(this.atmos.env.sky.light.night, this.rain * 0.35);
+    return Math.max(this.atmos.env.sky.light.night, this.rain * 0.35 + this.storm * 0.2, this.nevoa * 0.12);
   }
 
   /** um quadro de simulação */
@@ -421,10 +449,7 @@ export class Drive {
     const { rig, ctl } = this;
     this.time += dt;
     this.hour = (this.hour + dt / 260) % 24;
-    const k = rig.s / this.road.L;
-    const want = this.sky === 'rain' ? (k > 0.1 && k < 0.8 ? 0.8 : 0.25) : 0;
-    this.rain += (want - this.rain) * Math.min(1, dt * 0.08);
-    this.atmos.drive({ hour: this.hour, rain: this.rain, storm: 0, cloud: this.sky === 'clear' ? 0.08 : this.sky === 'cloudy' ? 0.6 : 0.85, fog: 0, heat: 0, wind: 0.25, flash: 0 });
+    this.tempo(dt);
     if (this.load !== this.loadTo && this.loader) {
       const k = this.loader.step(dt);
       this.setLoad(this.loadTo ? k : 1 - k);
@@ -453,8 +478,11 @@ export class Drive {
     const pane = this.truck.doors;
     pane.open += Math.max(-dt * 0.7, Math.min(dt * 0.7, this.window - pane.open));
     this.brita = this.naBrita();
-    rig.gripK = (1 - this.rain * 0.28) * (1 - 0.3 * this.brita);
-    if (this.via?.piso?.(rig, dt, this.chao)) rig.gripK = this.chao.grip;
+    rig.gripK = (1 - Math.max(this.rain, this.molhado) * 0.28) * (1 - 0.3 * this.brita);
+    // no barro vale a menor das duas aderências, e lâmina de água só existe no asfalto
+    const barro = !!this.via?.piso?.(rig, dt, this.chao);
+    if (barro) rig.gripK = Math.min(rig.gripK, this.chao.grip);
+    this.lamina(barro);
     this.where();
     this.lead(dt);
     this.places.solids.focus(rig.s);
@@ -464,6 +492,8 @@ export class Drive {
       rig.step(h, ctl);
       // a pedra solta puxa a frente para fora e o caminhão dá umas sambadas (sempre as mesmas no mesmo lugar)
       if (this.brita > 0) rig.tr.yaw += (Math.sin(rig.s * 0.31) * 0.05 + Math.sin(rig.s * 0.123 + 1) * 0.045 + Math.sign(rig.lat) * 0.02) * this.brita * h;
+      // vento de lado: empurra a frente, e mais ainda o baú vazio; quem dirige segura no volante
+      if (this.vento) rig.tr.yaw += this.vento * h * Math.min(1, Math.abs(rig.v) / 16);
       this.shake(h);
       this.tail.hold(rig, h);
       // depois do pátio de chegada a rua acaba: para macio
@@ -486,7 +516,8 @@ export class Drive {
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, false, 1);
     const sp = Math.abs(rig.v);
     motor.record();
-    motor.inside = this.view === 'cabine' ? 1 - 0.65 * pane.open : 0;
+    // a névoa abafa o que vem de fora
+    motor.inside = Math.max(this.view === 'cabine' ? 1 - 0.65 * pane.open : 0, this.nevoa * 0.4);
     motor.jake = this.ret > 0;
     motor.set(dt, 'truck', this.crank > 0 ? 0.02 + 0.03 * Math.sin(this.crank * 60) : Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
@@ -500,6 +531,68 @@ export class Drive {
     if (a <= 0 || rig.v < 11 || road.pad(rig.s, rig.lat) || road.bridgeAt(rig.s)) return 0;
     return Math.min(1, a / 1.4) * Math.min(1, (rig.v - 11) / 12);
   }
+  private vento = 0;
+  /** névoa, chuva, tempestade, raio e som, tudo do lugar e da hora: igual para o comboio inteiro */
+  private tempo(dt: number): void {
+    const { rig, clima: c } = this;
+    const seg = c.seg(this.hour);
+    const s = Math.max(0, rig.s);
+    const vai = (de: number, para: number, k: number) => de + (para - de) * Math.min(1, dt * k);
+    this.rain = vai(this.rain, c.chuva(s, seg), 0.12);
+    this.storm = vai(this.storm, c.storm(s, seg), 0.12);
+    this.nevoa = vai(this.nevoa, c.nevoa(s, this.hour), 0.4);
+    // a pista junta água em meio minuto e leva uns dois para secar; quem vem atrás da tempestade ainda pega poça
+    this.molhado = vai(this.molhado, Math.min(1, this.rain * (0.72 + 0.28 * this.storm)), this.rain > this.molhado ? 0.05 : 0.012);
+    lampU.nevoa = this.nevoa > 0.02 ? 0.0022 + 0.0325 * this.nevoa : 0;
+    const perto = this.sky === 'clear' ? 0.08 : this.sky === 'cloudy' ? 0.6 : 0.85;
+    const q = c.falta(s, seg);
+    // o céu fecha antes de a água cair
+    const fecha = Math.max(this.storm, q === null ? 0 : 0.75 * (1 - q / 3200));
+    this.atmos.drive({ hour: this.hour, rain: this.rain, storm: Math.min(1, fecha * 0.9), cloud: Math.max(perto, 0.6 + 0.4 * fecha - (fecha ? 0 : 0.6)), fog: Math.max(0, this.nevoa * 1.2), heat: 0, wind: 0.25 + 0.75 * fecha, flash: 0 });
+    const r = c.raio(s, seg - dt, seg);
+    if (r) {
+      this.veu?.cai(this.camera.position, r.a, r.d);
+      // clarão bem fraco: quem pisca é o risco no horizonte, não a tela
+      this.atmos.env.sky.flash(0.12);
+      trovao(r.d);
+    }
+    // rajada: sobe e desce em segundos, sempre a mesma no mesmo lugar e hora
+    const g = Math.max(0, Math.sin(seg * 0.9) * 0.5 + Math.sin(seg * 0.37 + 1.3) * 0.6) * (Math.sin(seg * 0.061 + c.saida) > 0 ? 1 : -1);
+    const leve = 1 - 0.65 * Math.min(1, (this.tons * this.load) / 25);
+    const alto = this.haul.grain ? 0.6 : 1;
+    this.vento = rig.free && rig.s < this.road.L - 160 ? g * this.storm * 0.02 * leve * alto : 0;
+    rig.rajada = this.vento * 0.8 * Math.min(1, Math.abs(rig.v) / 16);
+    tempo(Math.min(1.6, this.rain + this.boia.perto * 0.7), Math.max(this.storm * (0.45 + 0.55 * Math.abs(g)), 0), motor.inside);
+    this.climaT -= dt;
+    if (this.climaT > 0) return;
+    this.climaT = 0.4;
+    // as quatro poças mais perto vão para o chão desenhado
+    const l = c.pocas.filter((p) => p.s > s - 80 && p.s < s + 420).slice(0, 4);
+    const u = this.land.mat.u.uPoca.value;
+    for (let i = 0; i < 4; i++) {
+      const p = l[i];
+      if (!p) {
+        u[i].w = 0;
+        continue;
+      }
+      this.road.sample(p.s, O);
+      u[i].set(O[0], O[2], p.r, p.k);
+    }
+  }
+  /** a água debaixo das rodas agora: solta os eixos um a um */
+  private lamina(barro: boolean): void {
+    const { rig } = this;
+    this.mm = barro || this.road.bridgeAt(rig.s) || Math.abs(rig.lat) > HALF ? 0 : this.clima.agua(rig.s, rig.lat + 0.95, this.molhado);
+    conjunto(this.kmh, Math.min(1, rig.loadT / 25), rig.coupled, this.pneu, this.mm, this.boia);
+    const b = rig.boia;
+    // entra e sai em fração de segundo, sem tranco
+    // antes de soltar já se sente: volante um pouco mais leve, giro que sobe um nada, água batendo embaixo
+    const p = this.boia.perto;
+    b.frente += (Math.max(this.boia.frente, p * 0.28) - b.frente) * 0.12;
+    b.tracao += (this.boia.tracao - b.tracao) * 0.12;
+    b.carreta += (this.boia.carreta - b.carreta) * 0.12;
+    this.engine.patina = Math.max(b.tracao, p * 0.25);
+  }
   /** radar à frente (ou posto, quando não há radar perto) e a foto de quem passa correndo */
   private warn(dt: number): void {
     const { rig, kmh } = this;
@@ -509,6 +602,7 @@ export class Drive {
     const r = rig.v >= 0 ? this.radars.next(front) : null;
     const a = this.via?.avisos?.(front).find((q) => q.s > front && q.s - front < (q.kind === 'sinistro' ? 1600 : 600));
     if (a && (!r || r[0] > 350)) this.alert = { kind: a.kind, m: a.s - front };
+    else if (!r && this.clima.falta(Math.max(0, rig.s), this.clima.seg(this.hour)) !== null) this.alert = { kind: 'tempestade', m: this.clima.falta(Math.max(0, rig.s), this.clima.seg(this.hour))! };
     else if (r) this.alert = { kind: 'radar', m: r[0], limit: r[1], over: kmh > r[1] + 1 };
     else {
       const p = this.road.stops.find((q) => q.kind === 'station' && q.s - front > 20 && q.s - front < 800);
@@ -768,8 +862,8 @@ export class Drive {
       all.push(this.pilot!.body);
     }
     this.traffic.open = this.haul.wide && rig.s > 60 ? [rig.s - 30, rig.s + 210] : null;
-    this.traffic.noite = this.dark;
-    this.traffic.farolAlto = this.alto && this.aceso;
+    this.traffic.noite = Math.max(this.dark, this.nevoa * 0.8);
+    this.traffic.farolAlto = this.alto && this.aceso && this.nevoa < 0.3;
     this.traffic.step(h, all);
     this.hitT -= h;
     let stuck = false;
@@ -834,6 +928,13 @@ export class Drive {
     u.uHeadD.value.set(sx, 0, cz);
     u.uHead.value.set(x + sx * 5.9, y + 1, z + cz * 5.9, (this.spot ? 0.35 : 0.95) * f);
     u.uAlto.value += ((this.alto && on ? 1 : 0) - u.uAlto.value) * Math.min(1, dt * 14);
+    const nev = this.nevoa;
+    const mi = this.milha && this.temMilha && on ? f : 0;
+    u.uMilha.value += (mi * 0.75 - u.uMilha.value) * Math.min(1, dt * 14);
+    u.uAgua.value = this.molhado;
+    this.veu?.luz(x + sx * 5.9, y, z + cz * 5.9, yaw, nev * (inCab ? 1 : 0.55), this.alto ? 0 : f, this.alto && on ? f : 0, mi);
+    this.veu?.passa(dt);
+    this.veu?.roda(this.traffic.cars, rig.s, Math.max(this.molhado, 0) * (this.rain > 0.1 || this.molhado > 0.4 ? 1 : 0), { x, y, z, v: rig.v, yaw, mm: this.mm });
     retroU.uRDir.value.set(sx, 0, cz);
     retroU.uRHead.value.set(x + sx * 5.9, y + 1, z + cz * 5.9, f);
     this.places.halo.opacity = Math.max(0, Math.min(1, (dark - 0.15) * 1.6)) * 0.85;
@@ -844,7 +945,7 @@ export class Drive {
     }
     this.sun.target.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.cabin(dt, inCab, on);
-    truck.glass.update(dt, inCab ? this.rain : 0, rig.v, { zenith: L.zenith, horizon: L.fogColor, sunColor: L.sunColor, dir: L.dir });
+    truck.glass.update(dt, inCab ? Math.max(this.rain, this.nevoa * 0.17) : 0, rig.v, { zenith: L.zenith, horizon: L.fogColor, sunColor: L.sunColor, dir: L.dir });
   }
   private cabin(dt: number, inCab: boolean, on: boolean): void {
     const { rig, truck, engine } = this;
@@ -1215,6 +1316,8 @@ export class Drive {
     return rig.jack || (Math.abs(rig.v) < 0.6 && Math.abs(rig.lat) > HALF + 2 && !this.road.pad(rig.s, rig.lat));
   }
   dispose(): void {
+    tempo(0, 0, 0);
+    this.veu?.dispose();
     motor.stop();
     this.close();
     this.shade.dispose();

@@ -377,9 +377,14 @@ export class Ouro implements MiniGameHandle {
       },
       lamp: () => {
         const d = this.drive!;
-        // apagado → baixo → alto → apagado
+        // apagado → baixo → (baixo e milha, se tiver) → alto → apagado
         const on = d.aceso;
         d.auto = false;
+        if (on && !d.alto && !d.milha && d.temMilha) {
+          d.lamp = d.milha = true;
+          return;
+        }
+        d.milha = false;
         d.lamp = !on || !d.alto;
         d.alto = on && !d.alto;
       },
@@ -608,6 +613,7 @@ export class Ouro implements MiniGameHandle {
   private use(): void {
     const d = this.drive!;
     const o = mine(this.sv!);
+    d.pneu = wearOf(o).pneu;
     const km = Math.min(0.5, Math.max(0, d.rig.s - this.worn) / 1000);
     this.worn = Math.max(this.worn, d.rig.s);
     if (km) {
@@ -686,6 +692,7 @@ export class Ouro implements MiniGameHandle {
     const d = this.drive!;
     d.setShift(false);
     this.set('dirigir');
+    this.temporal = false;
     d.ctl.brake = 0;
     d.ctl.sel = 1;
     d.hand = d.hazard = false;
@@ -734,6 +741,26 @@ export class Ouro implements MiniGameHandle {
   private noteT = 0;
   /** já falou do acidente que vem */
   private avisado = false;
+  private temporal = false;
+  /** o que o rádio e a experiência avisam sobre o tempo: cada dica aparece uma vez na vida da transportadora */
+  private ceu(): void {
+    const d = this.drive!;
+    const s = this.sv!;
+    const uma = (k: string, txt: string) => {
+      s.dicas ??= [];
+      if (s.dicas.includes(k) || this.noteT > 0) return;
+      s.dicas.push(k);
+      this.swap(txt, 'warning');
+    };
+    const q = d.clima.falta(Math.max(0, d.rig.s), d.clima.seg(d.hour));
+    if (q !== null && !this.temporal) {
+      this.temporal = true;
+      chiado(1.8);
+      this.swap(t('ouro.temporal', 'Alerta de tempestade a {n} km. Diminua ou espere passar num posto.', { n: (q / 1000).toFixed(1) }), 'warning');
+    }
+    if (d.nevoa > 0.4 && d.aceso) uma('nevoa', d.alto ? t('ouro.nevoaAlta', 'Farol alto bate na névoa e volta no olho. Use o baixo.') : t('ouro.nevoa', 'Névoa: farol baixo e distância. O de milha ajuda mais.'));
+    if (d.boia.perto > 0.35 && d.rig.v > 12) uma('agua', t('ouro.aquaplana', 'Água na pista: tire o pé e segure reto. Não freie forte.'));
+  }
   /** o pino encaixou */
   private hooked(): void {
     const d = this.drive!;
@@ -1069,7 +1096,8 @@ export class Ouro implements MiniGameHandle {
       if (d.rain > 0.25 && !this.wet) {
         this.wet = true;
         if (!w.wipe) w.wipe = 2;
-      } else if (d.rain < 0.05 && this.wet) {
+      } else if (this.wet && d.storm > 0.5 && w.wipe === 2) w.wipe = 3;
+      else if (d.rain < 0.05 && this.wet) {
         this.wet = false;
         w.wipe = 0;
       }
@@ -1112,6 +1140,7 @@ export class Ouro implements MiniGameHandle {
       const help = { icon: 'warning' as const, label: t('gb.rp.callHelp', 'Chamar socorro') };
       const gas = this.pump;
       hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${fmt(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
+      this.ceu();
       if (d.alert?.kind === 'sinistro') {
         if (!this.avisado) this.swap(t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.'), 'warning');
         this.avisado = true;
