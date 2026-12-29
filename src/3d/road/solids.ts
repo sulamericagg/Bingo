@@ -32,8 +32,15 @@ export class Solids {
   private near: Box[] = [];
   private from = 1e9;
   constructor(private road: Road) {}
-  add(x: number, z: number, yaw: number, w: number, l: number, at: number): void {
-    this.boxes.push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), w, l, at });
+  add(x: number, z: number, yaw: number, w: number, l: number, at: number): Box {
+    const b = { x, z, c: Math.cos(yaw), s: Math.sin(yaw), w, l, at };
+    this.boxes.push(b);
+    this.from = 1e9;
+    return b;
+  }
+  drop(b: Box): void {
+    const i = this.boxes.indexOf(b);
+    if (i >= 0) this.boxes.splice(i, 1);
     this.from = 1e9;
   }
   /** chame uma vez por quadro: separa o que está perto */

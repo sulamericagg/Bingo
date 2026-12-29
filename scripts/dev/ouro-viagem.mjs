@@ -110,17 +110,29 @@ try {
     await shot('0-carga-' + k * 100);
   }
   await T(() => { const o = window.__ouro; for (let i = 0; i < 1500 && o.stage !== 'dirigir'; i++) window.__T.run(1); });
-  ok('carregou e soltou o caminhão na frente da carreta', await T(() => window.__ouro.stage === 'dirigir' && !window.__ouro.drive.rig.coupled && window.__ouro.drive.ctl.sel === -1), JSON.stringify(await T(() => window.__ouro.job)));
+  ok('carregou; caminhão solto, em D e parado', await T(() => { const o = window.__ouro; const s0 = o.drive.rig.s; window.__T.run(240); return o.stage === 'dirigir' && !o.drive.rig.coupled && o.drive.ctl.sel === 1 && o.drive.rig.v === 0 && o.drive.rig.s === s0; }), JSON.stringify(await T(() => window.__ouro.job)));
+  await shot('1-setas', 'fora');
+  // segue as setas até a frente da carreta, põe a ré e encaixa
+  const rA = await T(async () => { const o = window.__ouro, l = o.drive.rig.tl[0], O = [0, 0, 0, 0, 0]; const lat0 = o.drive.rig.lat; const goal = -13.1; return window.__T.drive({ v: 3.2, stop: 34 + 33, path: [[34 + 7, lat0], [34 + 25, goal]], max: 6000 }); });
+  const aim = await T(() => { window.__T.run(8); return { aim: window.__ouro.drive.aim, pisca: document.querySelector('.ot-box').classList.contains('ask'), txt: document.querySelector('#nt-root')?.textContent }; });
+  ok('setas levam até a frente da carreta e o câmbio pede a ré', aim.aim === 'encaixe' && aim.pisca && rA.dano === 0, JSON.stringify([aim, rA]));
+  await shot('1-ponha-a-re', 'fora');
+  await T(() => window.__T.tap('.ot-box'));
+  const mei = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; const s0 = g.s; let n = 0; T.press('.ot-gas', 2, true); while (n++ < 900 && g.s > s0 - 14) T.run(1); return { sel: o.drive.ctl.sel, v: +g.v.toFixed(1), n }; });
   await shot('1-re-ate-a-carreta', 'fora');
-  const hk = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; let n = 0; T.press('.ot-gas', 2, true); while (n++ < 1500 && !g.coupled) T.run(1); T.press('.ot-gas', 2, false); T.run(30); return { coupled: g.coupled, sel: o.drive.ctl.sel, seg: +(n / 60).toFixed(1), dano: g.dmg }; });
-  ok('ré até a carreta: engata sozinho', hk.coupled && hk.sel === 1 && hk.dano === 0, JSON.stringify(hk));
+  const hk = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; let n = 0; while (n++ < 1500 && !g.coupled) T.run(1); T.press('.ot-gas', 2, false); T.run(30); return { coupled: g.coupled, sel: o.drive.ctl.sel, seg: +(n / 60).toFixed(1), dano: g.dmg, avisos: document.querySelector('#nt-root')?.textContent }; });
+  ok('ré até a carreta: engata sozinho e o aviso antigo sai', hk.coupled && hk.sel === 1 && hk.dano === 0 && !/r\u00e9/i.test(hk.avisos ?? ''), JSON.stringify([mei, hk]));
+  await T(() => window.__T.run(120));
   await shot('1-engatado', 'fora');
   const y0 = await T(() => window.__ouro.drive.rig.lat);
   const r0 = await T((y) => window.__T.drive({ v: 7, stop: 999, until: () => window.__ouro.drive.rig.s > 150, path: [[40, y], [104, -1.9]] }), y0);
+  const jb = await T(() => ({ to: window.__ouro.job.to, nome: window.__ouro.drive.goal }));
+  if (E.DESTINO) ok('destino é o do cartão escolhido', jb.nome === E.DESTINO, JSON.stringify(jb));
   ok('sai do pátio para a pista', r0.dano === 0 && Math.abs(r0.lat + 1.9) < 0.8, JSON.stringify(r0));
   if (E.SOCARGA) { console.log(nok || bad.length ? 'FALHOU' : 'CARGA OK'); await b.close(); process.exit(nok ? 1 : 0); }
   // carro de alerta: medido a viagem inteira
   const wide = await T(() => { const d = window.__ouro.drive; if (!d.escort) return null; const m = (window.__E = { min: 1e9, max: 0, back: 0, car: 1e9 }); const st = d.step.bind(d); d.step = (dt) => { st(dt); const e = d.escort, b = e.body, c = d.rig.tl[0]; if (d.rig.s < 230) return; const g = d.bodies[1].s - d.bodies[1].aft - b.s - b.fore; m.min = Math.min(m.min, g); if (d.rig.s < d.road.L - 120) m.max = Math.max(m.max, g); for (const q of d.traffic.cars) if (Math.abs(-q.way * 1.9 + q.off - b.lat) < 1.9) m.car = Math.min(m.car, Math.abs(q.s - b.s) - q.len / 2 - b.fore); }; return true; });
+  if (wide) await T(() => { const d = window.__ouro.drive; const c = d.traffic.cars.filter((q) => q.way > 0); c[0].s = d.escort.body.s - 22; c[0].v = 14; c[1].s = d.rig.s + 45; c[1].v = 9; if (c[2]) (c[2].s = d.escort.body.s - 45), (c[2].v = 16); });
   await shot('1-saida', 'fora');
   // volante solto e automático ligado: o rumo não pode mudar sozinho
   const st = await T(() => { const o = window.__ouro; return o.drive.road.stops.map((q) => ({ s: q.s, kind: q.kind, side: q.side, h: q.half })); });
@@ -160,7 +172,9 @@ try {
   // ré: alavanca no R, 14 m para trás, e volta
   const back = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; o.drive.view = 'fora'; const s0 = g.s; T.tap('.ot-box'); const sel = o.drive.ctl.sel; T.press('.ot-gas', 2, true); for (let i = 0; i < 1500 && g.s > s0 - 14; i++) T.run(1); T.press('.ot-gas', 2, false); T.press('.ot-brk', 3, true); T.run(120); T.press('.ot-brk', 3, false); const r = { sel, andou: +(s0 - g.s).toFixed(1), art: +(g.tr.yaw - g.tl[0].yaw).toFixed(3), dano: g.dmg }; T.tap('.ot-box'); r.volta = o.drive.ctl.sel; return r; });
   ok('ré com a carreta', back.sel === -1 && back.volta === 1 && back.andou > 12 && back.dano === 0, JSON.stringify(back));
+  await T(() => { window.__T.tap('.ot-box'); window.__T.run(8); });
   await shot('9-re', 'fora');
+  await T(() => { window.__T.tap('.ot-box'); window.__T.run(8); });
   const r5 = await T(async (L) => window.__T.drive({ v: 4, stop: L + 18 + 4.4, path: [[0, -19.6]], max: 6000 }), L);
   ok('estaciona de novo', (await T(() => window.__ouro.drive.park)) === 1, JSON.stringify(r5));
   if (wide) { const e = await T(() => window.__E); ok('escolta: nunca encosta na carreta nem em carro, e não fica para trás', e.min > 1.5 && e.car > 0.3 && e.max < 75, JSON.stringify(e)); }

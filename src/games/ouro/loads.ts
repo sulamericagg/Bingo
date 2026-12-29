@@ -10,6 +10,7 @@ import { t } from '../../i18n';
 import { defineThumbs, itemThumb } from '../../ui/itemthumb';
 import { CARGAS, type CargaId } from '../../3d/vehicle/cargo';
 import type { LoadWay } from '../../3d/vehicle/loader';
+import { buildGrain, buildLowboy, type TrailerParts } from '../garimpo/models/trailers';
 import { CARGO, type Cargo } from './freight';
 
 /** pilha amarrada: cintas por cima, de borda a borda */
@@ -68,6 +69,40 @@ function crates(b: Mb): void {
     for (const y of [0.24, 1.64]) b.box(2.04, 0.14, 0.05, 0, y, z + 0.96, 0.008).box(2.04, 0.14, 0.05, 0, y, z - 0.96, 0.008);
     belt(b, z, 1.06, 1.76);
   }
+}
+/** carreta montada para uma carga, com a carga em cima (granel: `setLoad`) */
+export interface Cart {
+  haul: Haul;
+  cart: TrailerParts;
+  boat: THREE.Object3D | null;
+  /** z e altura das lanternas de trás */
+  rear: number;
+  lamp: number;
+}
+export function buildCart(c: Cargo, tier: number, was: Cart | null = null): Cart {
+  const haul = haulOf(c);
+  was?.boat?.removeFromParent();
+  const same = was && was.haul.grain === haul.grain && was.haul.len === haul.len;
+  const cart = same ? was.cart : haul.grain ? buildGrain(haul.len, true, 3) : buildLowboy(haul.len);
+  const boat = haul.build?.(tier) ?? null;
+  if (boat) {
+    cart.load.add(boat);
+    cart.setLoad(1);
+  }
+  return { haul, cart, boat, rear: haul.grain ? -1.72 : -1.96, lamp: haul.grain ? 1.12 : 0.74 };
+}
+/** pinta o granel com a cor da carga (material só dele) */
+export function dye(cart: TrailerParts, c: Cargo): void {
+  cart.load.traverse((o) => {
+    const h = o as THREE.Mesh;
+    if (!h.isMesh) return;
+    if (!h.userData.own) {
+      h.userData.own = true;
+      h.material = (h.material as THREE.MeshLambertMaterial).clone();
+      (h.material as THREE.MeshLambertMaterial).vertexColors = false;
+    }
+    (h.material as THREE.MeshLambertMaterial).color.set(CARGO[c].color);
+  });
 }
 export interface Haul {
   /** comprimento da carreta (m); granel = graneleira */

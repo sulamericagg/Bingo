@@ -33,6 +33,8 @@
 .ot-rnd i{width:32px;height:28px;border-radius:8px;text-align:center;font:700 18px/28px var(--font,'Fredoka',sans-serif);opacity:.55}
 .ot-rnd i.on{background:#ffcf4a;color:#22180a;opacity:1}
 .ot-box.pick .ot-rnd{display:flex}
+.ot-box.ask{animation:otAsk .5s ease-in-out infinite alternate}
+@keyframes otAsk{to{box-shadow:0 0 0 3px #3dff7a,0 0 16px #3dff7a}}
 .ot-box.no{animation:otNo .3s}
 @keyframes otNo{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 .ot-hook{position:absolute;right:calc(var(--edge-r,10px) + 62px);top:calc(var(--edge-t,8px) + 64px)}
@@ -158,3 +160,11 @@
 .ot-ov.side .ot-btns{flex-direction:column;gap:8px}
 .ot-ov.side .ot-btns .ot-take{flex:none}
 @media (orientation:portrait){.ot-ov.side{align-items:flex-end;justify-content:center;background:none}.ot-ov.side .ot-clip{width:min(330px,86vw)}}
+
+/* comboio */
+.ot-crew{display:flex;flex-wrap:wrap;gap:6px}
+.ot-crew span{display:flex;align-items:center;gap:5px;max-width:140px;height:28px;padding:0 10px 0 5px;box-sizing:border-box;border-radius:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 13px/28px var(--font,'Fredoka',sans-serif);background:rgba(255,255,255,.12)}
+.ot-crew span.me{color:#ffd873}
+.ot-crew svg{flex:none;width:20px;height:20px}
+.ot-wait{bottom:auto!important}
+.ot-link{padding-top:40px}

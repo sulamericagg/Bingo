@@ -246,6 +246,7 @@ export class Loader {
       if (way === 'portico') {
         this.crane = gantry();
         this.crane.root.position.set(0, o.ground(4, zc), zc);
+        this.base = zc;
         root.add(this.crane.root);
       }
       if (way === 'garfo') {
@@ -280,7 +281,17 @@ export class Loader {
   }
   /** quanto dura a cena sem escavadeira (s) */
   private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 9, escorre: 6, ponte: 9 };
+  /** terminou: o pórtico roda para trás e sai de cima; a escavadeira recolhe o braço */
+  private rest(dt: number): void {
+    if (this.o.way === 'portico' && this.away < 1) {
+      this.away = Math.min(1, this.away + dt / 7);
+      this.crane!.root.position.z = this.base - 34 * ease(this.away, 0, 1);
+    }
+  }
+  private away = 0;
+  private base = 0;
   step(dt: number): number {
+    if (this.done >= 1 && !this.dig && !this.o.out) this.rest(dt);
     this.t += dt;
     if (this.dig) {
       const { d, s } = this.dig;

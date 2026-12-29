@@ -264,6 +264,10 @@ export class Hud implements TouchClaimer {
     this.last[k] = String(v);
     this.el.querySelector(sel)!.classList.toggle(c, v);
   }
+  /** o câmbio pisca: é nele que se mexe agora */
+  nudge(on: boolean): void {
+    this.cls('.ot-box', 'ask', on);
+  }
   show(o: Dash, dt: number): void {
     this.sel = o.sel;
     this.txt('.ot-spd b', String(Math.round(o.kmh)));
