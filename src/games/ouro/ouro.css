@@ -140,3 +140,7 @@
 .ot-rule .ot-b{width:32px}
 .ot-side .ot-b{height:36px}
 }
+
+.ot-say{margin:0 0 4px;text-align:center;font:600 15px/1.3 var(--font,'Fredoka',sans-serif)}
+.ot-take:disabled{filter:grayscale(1);opacity:.5}
+.ot-end{display:block;margin:10px auto 0;height:36px;padding:0 18px;border:0;border-radius:10px;background:none;color:#7a4a22;text-decoration:underline;font:700 15px/36px var(--font,'Fredoka',sans-serif);cursor:pointer}

@@ -4,8 +4,9 @@
  *  volta longe à frente. Passo fixo com desenho interpolado; nada de alocação por quadro.
  * ============================================================ */
 import * as THREE from 'three';
+import { Dents } from '../vehicle/dent';
 import { buildTraffic, type Car } from './cars';
-import type { Road } from './road';
+import { HALF, type Road } from './road';
 
 export const LANE_W = 1.9;
 export interface Body {
@@ -16,7 +17,7 @@ export interface Body {
   fore: number;
   aft: number;
 }
-interface One {
+export interface One {
   car: Car;
   way: 1 | -1;
   s: number;
@@ -28,6 +29,13 @@ interface One {
   len: number;
   spin: number;
   roll: number;
+  /** batido: para onde foi jogado (m), quanto rodou (rad) e as velocidades disso */
+  off: number;
+  skew: number;
+  vo: number;
+  vk: number;
+  hurt: boolean;
+  dents: Dents;
 }
 const O = [0, 0, 0, 0, 0];
 export class Traffic {
@@ -46,7 +54,7 @@ export class Traffic {
       const car = buildTraffic(i);
       scene.add(car.root);
       const way = i % 5 < 3 ? -1 : 1;
-      this.cars.push({ car, way, s: s + 120 + (i / n) * span, s0: 0, v: 15, a: 0, k: 0.8 + this.rnd() * 0.18, len: i % 6 === 1 ? 7 : 4.6, spin: 0, roll: 0 });
+      this.cars.push({ car, way, s: s + 120 + (i / n) * span, s0: 0, v: 15, a: 0, k: 0.8 + this.rnd() * 0.18, len: i % 6 === 1 ? 7 : 4.6, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0]) });
     }
     for (const c of this.cars) c.s0 = c.s;
   }
@@ -60,6 +68,22 @@ export class Traffic {
     const { road } = this;
     for (const c of this.cars) {
       c.s0 = c.s;
+      if (c.hurt) {
+        // carro batido: escorrega, roda e fica no acostamento com o alerta ligado
+        const f = Math.exp(-dt * 2.4);
+        c.v *= Math.exp(-dt * 1.5);
+        c.a = 0;
+        c.vo *= f;
+        c.vk *= f;
+        c.s += c.v * c.way * dt;
+        c.off += c.vo * dt;
+        c.skew += c.vk * dt;
+        c.spin += (c.v / c.car.r) * dt;
+        c.roll *= f;
+        const d = c.s - me.s;
+        if (d < -120 || d > this.span * 1.35) this.put(c, me);
+        continue;
+      }
       road.sample(c.s, O);
       // curva fechada pede menos: aceleração lateral de 2,2 m/s²
       road.sample(c.s + c.way * 25, O);
@@ -74,7 +98,7 @@ export class Traffic {
           vl = v;
         }
       };
-      for (const o of this.cars) if (o !== c && o.way === c.way) see(o.s, o.len / 2, o.v);
+      for (const o of this.cars) if (o !== c && o.way === c.way && Math.abs(o.off) < 2.4) see(o.s, o.len / 2, o.v);
       // o caminhão conta se estiver na faixa dele (ou atravessado nela)
       for (const b of bodies) if (Math.abs(b.lat + c.way * LANE_W) < 2.5) see(b.s, c.way > 0 ? b.aft : b.fore, b.v * c.way);
       const dv = c.v - vl;
@@ -96,6 +120,17 @@ export class Traffic {
     c.s = c.s0 = s;
     c.v = this.limit(s) * c.k;
     c.a = 0;
+    if (c.hurt) {
+      c.hurt = false;
+      c.off = c.skew = c.vo = c.vk = 0;
+      c.dents.reset();
+    }
+  }
+  /** pancada: joga o carro para o lado dele e o tira de circulação. `side` = para que lado sai (+ esquerda da pista) */
+  smash(c: One, v: number, side: number): void {
+    c.hurt = true;
+    c.vo = side * (4.5 + Math.min(5, v * 0.3));
+    c.vk += side * c.way * -(0.5 + Math.min(2.2, v * 0.12));
   }
   /** tira da frente quem estiver neste trecho (guincho, engarrafamento sem saída) */
   clear(a: number, b: number): void {
@@ -108,9 +143,9 @@ export class Traffic {
       root.visible = s > from && s < to;
       if (!root.visible) continue;
       this.road.sample(s, O);
-      const lat = -c.way * LANE_W;
-      root.position.set(O[0] + Math.cos(O[3]) * lat, O[1] - 0.02, O[2] - Math.sin(O[3]) * lat);
-      root.rotation.set(-Math.atan(this.road.grade(s)) * c.way + c.roll, O[3] + (c.way < 0 ? Math.PI : 0), 0, 'YXZ');
+      const lat = -c.way * LANE_W + c.off;
+      root.position.set(O[0] + Math.cos(O[3]) * lat, O[1] - 0.02 + (Math.abs(lat) > HALF ? this.road.ground(s, lat, O[1]) - O[1] : 0), O[2] - Math.sin(O[3]) * lat);
+      root.rotation.set(-Math.atan(this.road.grade(s)) * c.way + c.roll, O[3] + (c.way < 0 ? Math.PI : 0) + c.skew, 0, 'YXZ');
       for (const w of wheels) w.rotation.x = c.spin * (w.position.x < 0 ? -1 : 1);
     }
   }

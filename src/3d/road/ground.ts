@@ -157,7 +157,10 @@ export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU
       float py = pad * smoothstep(5.4, 6.2, al);
       vec3 cc = mix(vec3(0.3, 0.285, 0.262), vec3(0.42, 0.4, 0.37), nB.a) * (0.82 + 0.36 * nC.r);
       cc *= 1.0 - 0.3 * smoothstep(0.5, 0.9, nA.b) * smoothstep(0.45, 0.6, nB.g);
-      cc = mix(cc, vec3(0.12, 0.11, 0.105), smoothstep(0.62, 0.8, nB.g * 0.6 + nA.g * 0.5) * 0.55);
+      // placas de concreto com junta de dilatação e mancha de óleo leve
+      vec2 jp = abs(fract(vec2(la * 0.2, rs * 0.2)) - 0.5); vec2 jw = fwidth(vec2(la, rs) * 0.2);
+      cc *= 1.0 - 0.38 * max(smoothstep(0.492 - jw.x, 0.496, jp.x), smoothstep(0.492 - jw.y, 0.496, jp.y)) * (1.0 - smoothstep(0.05, 0.2, max(jw.x, jw.y)));
+      cc = mix(cc, vec3(0.16, 0.15, 0.142), smoothstep(0.66, 0.86, nB.g * 0.6 + nA.g * 0.5) * 0.4);
       // bloquete do posto: blocos em fileiras desencontradas, junta escura, cada um com seu tom
       float bq = smoothstep(1.25, 1.45, vRd.z);
       if (bq > 0.0) {
@@ -166,11 +169,11 @@ export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU
         float jn = max(smoothstep(0.44 - bw.x, 0.47 + bw.x, bf.x), smoothstep(0.39 - bw.y, 0.43 + bw.y, bf.y)) * (1.0 - smoothstep(0.35, 1.1, max(bw.x, bw.y)));
         float tn = fract(sin(dot(vec2(floor(bp.x), ro), vec2(12.98, 78.23))) * 43758.5);
         vec3 bl = mix(vec3(0.36, 0.35, 0.335), vec3(0.45, 0.4, 0.36), tn * 0.6 + nB.a * 0.4) * (0.86 + 0.28 * nC.r);
-        bl *= 1.0 - 0.5 * jn; bl = mix(bl, bl * 0.55, smoothstep(0.62, 0.8, nB.g * 0.6 + nA.g * 0.5) * 0.6);
+        bl *= 1.0 - 0.5 * jn; bl = mix(bl, bl * 0.6, smoothstep(0.68, 0.88, nB.g * 0.6 + nA.g * 0.5) * 0.4);
         cc = mix(cc, bl, bq);
       }
       as = mix(as, cc, py);
-      dk = max(dk, py * smoothstep(0.55, 0.8, nB.a * 0.7 + nA.g * 0.45) * 0.55);
+      dk = max(dk * (1.0 - py), py * smoothstep(0.72, 1.0, nB.a * 0.7 + nA.g * 0.45) * 0.3);
       as = mix(as, dust, dk);
       // pintura gasta: some primeiro no grão mais alto
       float wear = smoothstep(0.1, 0.42, nA.g * 0.5 + nB.g * 0.35 + nC.r * 0.35 - tr * 0.1 - pm * 0.5);
@@ -205,7 +208,7 @@ if (uWet > 0.01 && gRoad > 0.01) {
 #include <opaque_fragment>`,
       );
   };
-  m.customProgramCacheKey = () => key + '_road3';
+  m.customProgramCacheKey = () => key + '_road4';
   return m;
 }
 

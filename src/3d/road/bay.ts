@@ -23,8 +23,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export function buildBay(name: string): THREE.Group {
   const g = part((b: Mb) => {
     b.mud = { y0: -0.1, y1: 1.1, k: 0.45 };
-    // piso de concreto liso, um dedo acima do pátio
-    b.use(S.concrete, 0x9d998f).box(W * 2 + 0.4, 0.3, L * 2 + 1, 0, -0.12, 0, 0.03);
+    // o piso é o do próprio pátio (placas de concreto): nada por cima para brigar com ele
     // telha ondulada: parede do fundo (lado −) inteira; do lado da pista, só a parte de cima
     const wave = (x: number, y0: number, y1: number, ry: number, col: number, hw = L) =>
       b.at(0, 0, 0, () => {
