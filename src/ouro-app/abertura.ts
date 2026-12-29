@@ -5,6 +5,7 @@ import type { Tier } from '../core/quality';
 import './abertura.css';
 import { carrega, type Tela } from './carrega';
 import { Cena, FIM } from './logo/cena';
+import { SomFilme } from './logo/som';
 
 /** o filme só passa se a cena ficar pronta neste tempo */
 const PRAZO = 6000;
@@ -44,6 +45,8 @@ export class Abertura {
     let cena: Cena | null = null;
     let r: THREE.WebGLRenderer | null = null;
     let raf = 0;
+    const som = new SomFilme();
+    const soa = som.pronto().catch(() => {});
     const cv = document.createElement('canvas');
     const limpa = () => {
       this.solta = () => {};
@@ -75,6 +78,7 @@ export class Abertura {
       mede();
       this.el.appendChild(cv);
       cena.desenha(0);
+      await Promise.race([soa, new Promise((q) => setTimeout(q, 400))]);
       pronta();
       const c = cena;
       await new Promise<void>((ok) => {
@@ -82,7 +86,7 @@ export class Abertura {
         let ant = 0;
         let t = 0;
         const passo = (agora: number) => {
-          if (this.acabou) return ok();
+          if (this.acabou) return som.cala(), ok();
           raf = requestAnimationFrame(passo);
           if (ini < 0) ini = ant = agora;
           // engasgo não pula o filme: no máximo 1/12 s por quadro
@@ -91,6 +95,7 @@ export class Abertura {
           if (t >= FIM || agora - ini > 9000) return ok();
           const b = c.borrao(t);
           cv.style.filter = b > 0.03 ? `blur(${(b * innerHeight * 0.013).toFixed(1)}px)` : '';
+          som.passo(t);
           c.desenha(t);
         };
         raf = requestAnimationFrame(passo);

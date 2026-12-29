@@ -140,6 +140,8 @@ export class Ouro implements MiniGameHandle {
   }
   /** o que o jogo faz com cada notícia do comboio */
   private liga(net: Convoy): void {
+    // o comboio pode nascer com o pátio já aberto
+    if (this.drive) this.drive.mates ??= new Mates(this.drive.scene);
     net.onLook = (id) => this.dressMate(id);
     net.onOffer = () => this.offer();
     net.onPos = (id, a, fl, job) => {
@@ -609,6 +611,8 @@ export class Ouro implements MiniGameHandle {
       const { net } = this;
       this.net = null;
       net?.close();
+      d.mates?.dispose();
+      d.mates = null;
     }
     // de volta ao pátio com a carroceria dele, vazia e no lugar
     this.drive?.wear(this.sv!.look);

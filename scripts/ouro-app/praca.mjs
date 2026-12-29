@@ -78,11 +78,12 @@ try {
     const lotes = (p) => p.evaluate(() => window.__ouro.office.freights.rows.map((r) => r.key).join());
     ok('mesmos fretes nas duas telas', (await lotes(A)) === (await lotes(B)), await lotes(A));
     const senta = (p) => p.evaluate(() => { const f = window.__ouro.office.freights, r = f.rows.find((x) => x.key && f.jobOf(x.key)?.crew); f.take(r.key); return r.key; });
+    ok('aba Online aparece', await A.evaluate(() => !!document.querySelector('.oe-top nav [data-v=online]')?.offsetParent));
     await senta(A); await sleep(900);
     for (const p of [A, B]) if (p === B) await senta(B);
     await sleep(1500);
     for (const p of [A, B]) await p.evaluate(() => [...document.querySelectorAll('.oe-go')].filter((q) => q.offsetParent).at(-1)?.click());
-    await sleep(2500);
+    await sleep(4000);
     await B.screenshot({ path: `${dir}/4-sala.jpg`, type: 'jpeg', quality: 92 });
     ok('dois na sala de espera', (await A.evaluate(() => [...window.__ouro.office.freights.feed.crew.values()][0]?.who.length)) === 2);
     for (const p of [A, B]) await p.waitForFunction(() => window.__ouro.stage === 'dirigir' && !document.querySelector('.oa-carga'), null, { timeout: 150000 });
@@ -91,6 +92,7 @@ try {
     ok('mesma estrada, um vendo o outro', (await est(A)) === (await est(B)) && (await est(A)).endsWith(',2,1'), `${await est(A)} | ${await est(B)}`);
     await A.screenshot({ path: `${dir}/5-estrada-A.jpg`, type: 'jpeg', quality: 92, timeout: 90000 });
     await B.screenshot({ path: `${dir}/5-estrada-B.jpg`, type: 'jpeg', quality: 92, timeout: 90000 });
+    ok('ninguém perdeu o lugar no servidor', (await lista())[0].gente === 2);
   }
 } catch (e) { ruim++; console.log('parou:', e.stack?.slice(0, 500)); if (b) for (const [i, c] of b.contexts().entries()) await c.pages()[0]?.screenshot({ path: `${dir}/parou-${i}.jpg`, type: 'jpeg', timeout: 60000 }).catch(() => {}); }
 await b?.close(); try { process.kill(-srv.pid); } catch { /* já saiu */ }
