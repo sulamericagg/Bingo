@@ -27,6 +27,7 @@ const GROUPS: { id: string; cats: CatId[]; pic: CatId }[] = [
   { id: 'paint', cats: ['paint', 'body', 'trim', 'livery', 'finish', 'flipK', 'flip'], pic: 'livery' },
   { id: 'wheel', cats: ['rim', 'tyre', 'nut', 'rimColor', 'paralama'], pic: 'rim' },
   { id: 'sus', cats: ['sus'], pic: 'sus' },
+  { id: 'bed', cats: ['bed'], pic: 'bed' },
   { id: 'front', cats: ['parachoque', 'guard', 'grille', 'retrovisor'], pic: 'guard' },
   { id: 'light', cats: ['milha', 'luzteto', 'head', 'strip', 'led'], pic: 'milha' },
   { id: 'word', cats: ['plate', 'sign'], pic: 'plate' },
@@ -43,7 +44,7 @@ const GROUPS: { id: string; cats: CatId[]; pic: CatId }[] = [
 ];
 const groupName = (id: string): string =>
   ({
-    truck: t('ouro.k.truck', 'Caminhões'), engine: t('ouro.k.engine', 'Motor'), paint: t('ouro.k.body', 'Pintura'), wheel: t('ouro.k.rim', 'Rodas'), sus: t('ouro.k.sus', 'Suspensão'), front: t('ouro.g.front', 'Frente'), light: t('ouro.g.light', 'Luzes'), word: t('ouro.g.word', 'Placa e letreiro'), horn: t('ouro.k.horn', 'Buzina'),
+    truck: t('ouro.k.truck', 'Caminhões'), engine: t('ouro.k.engine', 'Motor'), paint: t('ouro.k.body', 'Pintura'), wheel: t('ouro.k.rim', 'Rodas'), sus: t('ouro.k.sus', 'Suspensão'), bed: t('ouro.shop.bed', 'Carroceria'), front: t('ouro.g.front', 'Frente'), light: t('ouro.g.light', 'Luzes'), word: t('ouro.g.word', 'Placa e letreiro'), horn: t('ouro.k.horn', 'Buzina'),
     roof: t('ouro.g.roof', 'Teto'), side: t('ouro.g.side', 'Lateral'), steer: t('ouro.k.wheel', 'Volante'), gps: t('ouro.g.gps', 'GPS'), seat: t('ouro.g.seat', 'Bancos'), desk: t('ouro.g.desk', 'Enfeites'), cabin: t('ouro.g.cabin', 'Cabine'), driver: t('ouro.g.driver', 'Motorista'), skin: t('ouro.g.skin', 'Adesivos'), wash: t('ouro.g.wash', 'Lavar'), check: t('ouro.g.check', 'Diagnóstico'),
   })[id] ?? id;
 /** textos prontos do letreiro ('_' = espaço) */

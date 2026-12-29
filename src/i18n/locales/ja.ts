@@ -7811,6 +7811,7 @@ export default {
   "ouro.c.motor": "エンジン",
   "ouro.c.combustivel": "燃料",
   "ouro.c.forno": "工業炉",
+  "ouro.nofit": "この荷物は荷台に載りません。会社のトレーラーで運びます。",
   "ouro.c.movel": "ソファ",
   "ouro.c.racao": "飼料",
   "ouro.c.embalagem": "梱包資材",

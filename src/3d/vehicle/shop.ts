@@ -95,12 +95,10 @@ export const SHOP: ShopCat[] = [
   cor('dash', 'cabine', 'Painel', 'dentro'), cor('dash2', 'cabine', 'Console', 'dentro'),
   cat('wood', 'cabine', 'Faixa do painel', 'look', 'dentro', list('wood', [['plastico', 'Lisa', 0], ['madeira', 'Madeira', 700], ['fibra', 'Fibra', 900], ['escovado', 'Metal escovado', 800]])),
   cor('woodColor', 'cabine', 'Cor da faixa', 'dentro'), cor('door', 'cabine', 'Porta', 'dentro'), cor('roof', 'cabine', 'Forro', 'dentro'), cor('floor', 'cabine', 'Piso', 'dentro'), cor('mat', 'cabine', 'Tapete', 'dentro'), cor('curtain', 'cabine', 'Cortina', 'dentro'), cor('nums', 'cabine', 'Números do painel', 'dentro'), cor('needle', 'cabine', 'Ponteiros', 'dentro'),
+  // só as cinco: as já carregadas são a mesma peça com a carga da viagem (games/ouro/body.ts)
+  cat('bed', 'lateral', 'Carroceria', 'part', 'fora', kit('bed', 'carroceria', 9000, 0, 16000, 0, 18000, 14000, 0, 12000).filter((q) => ['madeira', 'cacamba', 'bau', 'graneleiro', 'prancha'].includes(q.id)), NONE),
   // motorista: a malha é do corpo de verdade; aqui só o campo
   cat('hands', 'motorista', 'Luva', 'look', 'dentro', [], NONE),
   cat('band', 'motorista', 'Pulseira', 'look', 'dentro', [], NONE),
 ];
-/** prontas no código e fora da venda: carroceria tira a carreta, e a viagem ainda não trata esse caminhão */
-export const LATER: ShopCat[] = [
-  cat('bed', 'lateral', 'Carroceria', 'part', 'fora', kit('bed', 'carroceria', 9000, 9500, 16000, 16500, 18000, 14000, 14000, 12000, 26000, 0).filter((q) => q.id !== 'guincho'), NONE),
-];
-export const shopCat = (id: keyof TruckLook): ShopCat | undefined => SHOP.find((c) => c.id === id) ?? LATER.find((c) => c.id === id);
+export const shopCat = (id: keyof TruckLook): ShopCat | undefined => SHOP.find((c) => c.id === id);

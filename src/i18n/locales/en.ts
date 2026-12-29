@@ -7811,6 +7811,7 @@ export default {
   "ouro.c.motor": "Engines",
   "ouro.c.combustivel": "Fuel",
   "ouro.c.forno": "Industrial kiln",
+  "ouro.nofit": "This cargo does not fit your truck body: you will pull the company trailer.",
   "ouro.c.movel": "Sofas",
   "ouro.c.racao": "Animal feed",
   "ouro.c.embalagem": "Packaging",

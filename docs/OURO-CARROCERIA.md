@@ -1,6 +1,6 @@
 # Caminhão com carroceria (não puxa carreta)
 
-Vale para quem tem `look.bed` diferente de `'nada'`. Números em `src/3d/vehicle/kit/bedspec.ts`; desenho em `kit/bed.ts`. Nada disto está ligado ao jogo ainda.
+Vale para quem tem `look.bed` diferente de `'nada'`. Números em `src/3d/vehicle/kit/bedspec.ts`; desenho em `kit/bed.ts`. Ligado na viagem por `src/games/ouro/body.ts` e à venda na oficina (madeira 9 mil, prancha 12 mil, graneleiro 14 mil, caçamba 16 mil, baú 18 mil; Toco 280 por 38 mil).
 
 ## Física (Viagem)
 - **Um corpo só.** Sem quinta roda e sem carreta: `Rig` com zero carretas (`tl.length = 0`), `coupled = false`, sem engate, sem "L" na manobra, sem pés de apoio, sem câmera de carreta. O modelo já sai sem quinta roda e com o quadro até z = −3,1.
@@ -27,5 +27,5 @@ Vale para quem tem `look.bed` diferente de `'nada'`. Números em `src/3d/vehicle
 | graneleiro | grãos, adubo, café, ração | 14 t |
 | prancha | trator, tijolo, tubo, motor | 13 t |
 
-Frio (leite, fruta, remédio), vidro, animais e as outras cargas com escolta pedem carreta. No mural, frete que não cabe aparece com o motivo e um botão para trocar de caminhão, nunca some.
+Frio (leite, fruta, remédio), vidro, animais e as outras cargas com escolta pedem carreta. Frete que não cabe continua no mural: a viagem sai com a carreta da empresa, a carroceria fica no pátio, e o jogador é avisado (o Toco, que não puxa, vira um cavalo emprestado).
 `amarrada`, `cheia`, `lonada` e `trator` são a mesma carroceria já carregada, ou com lona laranja: vender só as cinco e a lona como cor.

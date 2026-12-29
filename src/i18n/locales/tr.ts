@@ -7811,6 +7811,7 @@ export default {
   "ouro.c.motor": "Motorlar",
   "ouro.c.combustivel": "Yakıt",
   "ouro.c.forno": "Sanayi fırını",
+  "ouro.nofit": "Bu yük kasana sığmıyor: şirketin dorsesiyle gidiyorsun.",
   "ouro.c.movel": "Koltuklar",
   "ouro.c.racao": "Yem",
   "ouro.c.embalagem": "Ambalaj",

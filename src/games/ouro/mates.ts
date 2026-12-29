@@ -17,6 +17,7 @@ import { setLod } from '../garimpo/kit';
 import type { Cargo } from './freight';
 import { buildCart, dye, skinOf, type Cart } from './loads';
 import type { Skins } from '../../3d/vehicle/skin/apply';
+import { buildBody, rides, tintHeap, tripLook } from './body';
 import { dressCart } from './skin/cart';
 
 const FW = 0.35;
@@ -74,8 +75,10 @@ export class Mate {
     this.cargo = cargo;
     this.sus = cartSus(look);
     setLod(1);
-    const pal = (this.pal = buildPal(look));
-    this.cart = buildCart(cargo, 1);
+    const body = rides(look, cargo);
+    const pal = (this.pal = buildPal(tripLook(look, cargo)));
+    if (body === 'cacamba') tintHeap(pal.root, cargo);
+    this.cart = body ? buildBody(look, cargo, body, pal.root) : buildCart(cargo, 1);
     const { cart, haul } = this.cart;
     this.len = haul.len;
     cart.legs.position.y = 0.42;
@@ -83,7 +86,7 @@ export class Mate {
     if (haul.grain) {
       dye(cart, cargo);
     }
-    this.skins = dressCart(this.cart.rake.stance, look.skin, null, 1, skinOf(haul));
+    this.skins = body ? null : dressCart(this.cart.rake.stance, look.skin, null, 1, skinOf(haul));
     this.tag = label(this.name);
     scene.add(pal.root, cart.root, this.tag);
     this.vs = -1;
