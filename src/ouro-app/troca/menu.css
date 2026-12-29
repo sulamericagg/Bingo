@@ -5,9 +5,8 @@
 @keyframes oaAnda{from{transform:scale(1.01)}to{transform:scale(1.07) translateX(-1%)}}
 @media (prefers-reduced-motion:reduce){.oa-foto{animation:none}}
 .oa-lado{position:absolute;left:calc(var(--edge-l) + 4px);top:calc(var(--edge-t) + 4px);bottom:calc(var(--edge-b) + 4px);width:min(318px,42vw);display:flex;flex-direction:column;justify-content:center;gap:clamp(10px,4vh,22px)}
-.oa-marca{margin:0;font:800 clamp(38px,15vh,76px)/.86 var(--font);letter-spacing:-.015em;white-space:nowrap;color:#fff}
-.oa-marca span{color:#ffbf34}
-.oa-marca em{font-style:normal}
+.oa-marca{margin:0;line-height:0}
+.oa-marca img{display:block;width:auto;max-width:none;height:clamp(96px,34vh,170px);margin-left:-4px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}
 .oa-corpo{display:flex;flex-direction:column;gap:10px}
 .oa-vagas{display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:rgba(14,11,8,.62)}
 .oa-vaga{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 4px 0 0;cursor:pointer;outline:0;transition:background .15s}

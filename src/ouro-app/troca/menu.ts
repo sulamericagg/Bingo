@@ -9,8 +9,9 @@ import { tap } from '../../core/haptics';
 import { bus } from '../../core/events';
 import { t } from '../../i18n';
 import { ajustes } from '../ajustes';
-import { esc, janela, MARCA, svg, type Janela } from '../pecas';
+import { esc, janela, svg, type Janela } from '../pecas';
 import arte from '../arte/menu.webp';
+import logo from '../arte/logo.webp';
 import './menu.css';
 
 /* nomes das transportadoras */
@@ -53,7 +54,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
   // sm-root: o som e o teclado reconhecem a tela de início por esta classe
   el.className = 'sm-root oa-menu';
   el.innerHTML = `<div class="oa-foto"><img alt="" src="${arte}" draggable="false"></div><div class="oa-sombra"></div>
-    <div class="oa-lado"><h1 class="oa-marca">${MARCA}</h1><div class="oa-corpo"></div></div>
+    <div class="oa-lado"><h1 class="oa-marca"><img src="${logo}" alt="Ouro Truck" draggable="false"></h1><div class="oa-corpo"></div></div>
     <button class="oa-ib oa-engr" data-touch-ignore>${svg('engrenagem')}</button>`;
   parent.appendChild(el);
   const corpo = el.querySelector<HTMLElement>('.oa-corpo')!;

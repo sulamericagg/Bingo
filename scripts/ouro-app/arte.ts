@@ -6,6 +6,7 @@ import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
 import { LOOK_GOLD } from '../../src/3d/vehicle/custom/look';
 import { Drive } from '../../src/games/ouro/drive';
 import type { Job } from '../../src/games/ouro/freight';
+import { estudio as studio, logo3d } from '../../src/ouro-app/logo/logo3d';
 
 type V3 = [number, number, number];
 interface Pose { de: V3; para: V3; fov: number }
@@ -101,4 +102,20 @@ async function estrada(W: number, H: number, p: Pose, hora: number, s: number): 
   }
   return { s: d.rig!.s, L: d.road.L };
 }
-(window as never as Record<string, unknown>).arte = { estudio, estrada };
+/** a logo, com fundo transparente */
+function logo(W: number, H: number, brilho = 0.33, dist = 11.2, ceu = true): void {
+  const r = novo(W, H);
+  r.setClearColor(0, 0);
+  r.toneMappingExposure = 1.15;
+  const sc = new THREE.Scene();
+  const l = logo3d(studio(r));
+  l.brilho.value = brilho;
+  l.anda.value = 0.35;
+  for (const e of l.estrelas) e.visible = ceu;
+  sc.add(l.root);
+  const c = new THREE.PerspectiveCamera(32, W / H, 0.1, 100);
+  c.position.set(-1.1, -1.15, dist);
+  c.lookAt(0.3, 0, 0);
+  r.render(sc, c);
+}
+(window as never as Record<string, unknown>).arte = { estudio, estrada, logo };

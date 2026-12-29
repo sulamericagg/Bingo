@@ -11,7 +11,7 @@
     <style name="AppTheme.NoActionBar" parent="AppTheme">
         <item name="android:background">@null</item>
     </style>
-    <!-- abertura: o caminhão dourado no escuro; a do jogo (faróis e TEAM Ross) começa em cima da mesma cor -->
+    <!-- abertura: a logo no escuro; a do jogo (a rodovia com TEAM ROSS) começa em cima da mesma cor -->
     <style name="AppTheme.Abertura" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/escuro</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/abertura</item>

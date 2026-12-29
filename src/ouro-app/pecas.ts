@@ -1,6 +1,5 @@
-/* Peças da moldura do aplicativo: marca, ícones e janela pequena. */
+/* Peças da moldura do aplicativo: ícones e janela pequena. */
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-export const MARCA = '<span>Ouro</span> <em>Truck</em>';
 
 const D = {
   engrenagem: '<path d="M10.300 3h3.400l.5 2.500 1.700.7 2.100-1.400 2.400 2.400-1.400 2.100.7 1.700 2.300.5v3l-2.300.5-.7 1.700 1.400 2.100-2.400 2.400-2.100-1.400-1.700.7-.5 2.500h-3.400l-.5-2.500-1.700-.7L6 21.200l-2.400-2.400L5 16.700 4.300 15 2 14.500v-3l2.300-.5L5 9.300 3.600 7.200 6 4.800l2.100 1.400 1.700-.7z"/><circle cx="12" cy="13" r="3.200"/>',
