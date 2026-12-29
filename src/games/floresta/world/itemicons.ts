@@ -455,6 +455,26 @@ function draw(x: CanvasRenderingContext2D, d: ItemDef): void {
       x.stroke();
       x.restore();
       break;
+    case 'rod':
+      x.save();
+      x.lineWidth = 9;
+      x.beginPath();
+      x.moveTo(10, 56);
+      x.quadraticCurveTo(34, 34, 50, 8);
+      x.stroke();
+      x.lineWidth = 4.5;
+      x.strokeStyle = c;
+      x.stroke();
+      x.strokeStyle = INK;
+      x.lineWidth = 2;
+      x.beginPath();
+      x.moveTo(50, 8);
+      x.lineTo(52, 40);
+      x.stroke();
+      x.restore();
+      circ(x, 24, 44, 6, '#c8ccd8');
+      circ(x, 52, 44, 6, c2);
+      break;
     case 'boomerang':
       poly(x, [10, 50, 28, 10, 38, 14, 24, 44, 54, 40, 52, 52], c);
       break;

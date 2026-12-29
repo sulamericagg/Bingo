@@ -20,6 +20,7 @@ import { iconURL } from './itemicons';
 import { BED_Y, MATS } from './vox';
 import { Carts } from './rails';
 import { tntModel } from './wmodels';
+import type { TreeRef } from './stream';
 import { CIRCUIT_ITEMS, Circuits } from './circuits';
 import { BLUEPRINT, BLUEPRINTS, ChaseCam, DriveHud, EXTRA_ITEMS, PARTS, VEH_GROUP, VEH_RECIPES, VehicleManager, openGarage, type PartCat } from './content/vehicles';
 import { MobManager, MOB_ITEMS, type MobHost, type Mob as BigMob, type BiomeId } from './content/mobs';
@@ -27,7 +28,9 @@ import { WBIOMES } from './biomes';
 import { BLOCKS, BLOCK_CHUNK, BlockStore, BlockWorld, blockDef, blockNum, blockForItem, blockIconURL, breakInfo, rollDrops } from './content/blocks';
 import { WSPECIES } from './biomes';
 import { AimFx } from './aimfx';
-import { TREE_STRIDE } from './chunk';
+import { Forage } from './forage';
+import { Fishing } from './fishing';
+import { TREE_STRIDE, TState } from './chunk';
 import { blockViewModel, depthClearer, disposeViewModel, iconViewModel, toolViewModel } from './heldtools';
 import { HeldItem } from '../../../3d/fpkit';
 import { M as VM } from './vox';
@@ -38,6 +41,7 @@ const KIT_BP = ['kart', 'trator', 'caminhao', 'escavadeira', 'trator', 'helicopt
 const KEYMAP: Record<string, string> = { w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', q: 'KeyQ', r: 'KeyR', f: 'KeyF', ' ': 'Space', arrowup: 'ArrowUp', arrowdown: 'ArrowDown', arrowleft: 'ArrowLeft', arrowright: 'ArrowRight' }; // s por dia inteiro
 const _v = new THREE.Vector3();
 const _n = new THREE.Vector3();
+const _tip = new THREE.Vector3();
 const _c = new THREE.Color();
 /** alvo da grade: célula (x,y,z) que quebra e (px,py,pz) que recebe um bloco */
 interface Tgt {
@@ -443,6 +447,24 @@ export class Sandbox implements MundoAPI {
       });
       this.mm.on('bossStart', () => this.toast(t('mundo.boss', 'Um chefão acordou!'), 'warn'));
     }
+    // comida do mato (arbusto, árvore com fruta) e pesca
+    this.forage = new Forage(g.world, g.scene, g.opts.tier >= 2 ? 64 : 44);
+    this.bus.on('save', (o) => (o.forage = this.forage!.save()));
+    this.bus.on('load', (o) => this.forage!.load(o.forage));
+    this.fishing = new Fishing({
+      scene: g.scene,
+      surface: (x, z) => {
+        const w = g.world.waterLevel(x, z);
+        return w > g.world.heightAt(x, z) + 0.6 ? w - (g.world.cub ? 0.12 : 0) : -Infinity;
+      },
+      ray: (o, d, max) => g.world.vox.ray(o.x, o.y, o.z, d.x, d.y, d.z, max),
+      splash: (x, y, z, n) => this.burst(n, x, y + 0.05, z, '#dff6ff', 2.2),
+      bite: () => {
+        audio.tick(2);
+        tap('medium');
+        this.toast(t('mundo.fishBite', 'Mordeu! Toque para puxar'), 'good');
+      },
+    });
     for (const m of MODULES) {
       try {
         m.install(this);
@@ -603,7 +625,7 @@ export class Sandbox implements MundoAPI {
   private mobHost(): MobHost {
     const g = this.g;
     const W = g.world;
-    const view = { x: 0, y: 0, z: 0, yaw: 0, grounded: true, alive: true, held: null as string | null };
+    const view = { x: 0, y: 0, z: 0, yaw: 0, grounded: true, alive: true, held: null as string | null, crouch: false };
     const mods = { armor: 0, fireRes: 0, coldRes: 0, poisonRes: 0, light: false, stealth: 0 };
     return {
       heightAt: (x, z) => W.heightAt(x, z),
@@ -621,6 +643,7 @@ export class Sandbox implements MundoAPI {
         view.grounded = g.onGround;
         view.alive = this.hp > 0 && this.koT <= 0 && g.driving < 0;
         view.held = this.held() || null;
+        view.crouch = g.stance.crouched;
         return view;
       },
       hurtPlayer: (dmg, _kind, fx, fz) => {
@@ -941,6 +964,8 @@ export class Sandbox implements MundoAPI {
       this.stashBtn.textContent = t('mundo.stash', 'Guardar tora');
     }
     this.fx.update(dt, g.px, g.py + 0.9, g.pz);
+    this.forage?.update(dt, g.px, g.pz);
+    this.fishing?.update(dt, this.rodTip(), ITEM.get(this.held())?.tool === 'rod' && g.driving < 0);
     this.poseHandItem(dt);
     if (this.hurtFlash > 0) {
       this.hurtFlash = Math.max(0, this.hurtFlash - dt);
@@ -1119,19 +1144,6 @@ export class Sandbox implements MundoAPI {
     this.aimPiece = pk ? pk.p : null;
     this.aimEnt = this.pickEnt(cp, _v, it?.tool === 'sword' ? 3.6 : 3);
     this.aimMob = this.mm ? this.mm.pick(cp.x, cp.y, cp.z, _v.x, _v.y, _v.z, it?.tool === 'sword' ? 3.8 : 3.2) : null;
-    // botão de ação (abrir, deitar, colher, montar…)
-    const lbl = this.actLabel();
-    this.actBtn.classList.toggle('hide', !lbl);
-    if (lbl && this.actBtn.textContent !== lbl) this.actBtn.textContent = lbl;
-    // fantasma de construção
-    const placeId = it?.place && PDEFS.has(it.place) ? it.place : '';
-    if (placeId && !g.held) this.showGhost(placeId, cp, _v);
-    else this.hideGhost();
-    this.rotBtn.classList.toggle('hide', !placeId);
-    // alvo da grade (bloco ou célula do terreno), contorno, fantasma
-    this.useCd -= dt;
-    this.holdCd -= dt;
-    const c = g.hud.ctl;
     this.tgt = g.held ? null : this.findTarget(cp, _v);
     // árvore só conta se o tronco estiver MESMO na mira (antes: qualquer árvore no cone à frente roubava o golpe
     // de quem mirava o chão ou um bloco ao lado dela)
@@ -1150,6 +1162,21 @@ export class Sandbox implements MundoAPI {
       const onTrunk = tt > 0 && hx * hx + hz * hz < trunkR * trunkR && hy > ty - 0.3 && hy < ty + 5;
       if (!onTrunk || (this.tgt && this.tgt.dist + 0.25 < tt)) g.aimTree = null;
     }
+    const bush = this.forage?.aim(cp, _v);
+    if (bush && this.tgt && this.tgt.dist + 0.9 < Math.hypot(bush.x - cp.x, bush.z - cp.z)) this.forage!.target = null;
+    // botão de ação (abrir, deitar, colher, montar…)
+    const lbl = this.actLabel();
+    this.actBtn.classList.toggle('hide', !lbl);
+    if (lbl && this.actBtn.textContent !== lbl) this.actBtn.textContent = lbl;
+    // fantasma de construção
+    const placeId = it?.place && PDEFS.has(it.place) ? it.place : '';
+    if (placeId && !g.held) this.showGhost(placeId, cp, _v);
+    else this.hideGhost();
+    this.rotBtn.classList.toggle('hide', !placeId);
+    // alvo da grade (bloco ou célula do terreno), contorno, fantasma
+    this.useCd -= dt;
+    this.holdCd -= dt;
+    const c = g.hud.ctl;
     const bplace = it && !it.place ? blockForItem(it.id) : null;
     const tg = this.tgt;
     const hasLabel = !!lbl;
@@ -1322,6 +1349,8 @@ export class Sandbox implements MundoAPI {
       tap('light');
       return;
     }
+    // 2c) vara de pesca: joga a boia ou puxa
+    if (it?.tool === 'rod') return this.useRod();
     // 3) bloco na mão: coloca na face mirada
     if (bplace) {
       if (this.placeBlock(bplace)) this.useCd = 0.12;
@@ -1475,6 +1504,64 @@ export class Sandbox implements MundoAPI {
     return best;
   }
 
+  forage: Forage | null = null;
+  fishing: Fishing | null = null;
+  /** texto do botão de usar com a vara na mão */
+  rodLabel(): string {
+    return this.fishing && this.fishing.state !== 'off' ? t('mundo.reel', 'Puxar') : t('mundo.fish', 'Pescar');
+  }
+  /** ponta da vara no mundo (de onde sai a linha) */
+  private rodTip(): THREE.Vector3 {
+    const c = this.g.camera;
+    return c.localToWorld(_tip.set(0.36, 0.12, -1.25));
+  }
+  private useRod(): void {
+    const g = this.g;
+    if (!this.fishing || this.useCd > 0) return;
+    this.useCd = 0.35;
+    g.swing = 1;
+    g.camera.getWorldDirection(_v);
+    const r = this.fishing.tap(g.camera.position, _v);
+    if (r === 'dry') this.toast(t('mundo.fishDry', 'Mire na água para pescar'), 'warn');
+    else if (r === 'catch') {
+      const n = Math.random() < 0.15 ? 2 : 1;
+      if (this.mode === 'criativo') this.give('peixe', n);
+      else this.flyGive('peixe', n, g.px - Math.sin(g.yaw) * 1.2, g.py + 0.8, g.pz - Math.cos(g.yaw) * 1.2);
+      this.addXp(1);
+      this.wear();
+      tap('medium');
+    } else audio.click();
+  }
+  /** colher na mira: arbusto com frutinha ou árvore com fruta madura */
+  private canForage(): boolean {
+    return !!this.forage && (!!this.forage.target || (!!this.g.aimTree && this.forage.treeRipe(this.g.aimTree)));
+  }
+  private doForage(): boolean {
+    const f = this.forage;
+    const g = this.g;
+    if (!f || !this.canForage()) return false;
+    const b = f.target;
+    if (b) {
+      f.takeBush(b);
+      this.burst(8, b.x, b.y + 0.7, b.z, '#6cc24a', 2);
+      this.flyGive('amora', 3 + Math.floor(Math.random() * 2), b.x, b.y + 0.8, b.z);
+      this.flyGive('fibra', 1, b.x + 0.3, b.y + 0.6, b.z);
+    } else this.pickTree(g.aimTree!);
+    g.swing = Math.max(g.swing, 0.6);
+    tap('light');
+    audio.coin(1);
+    return true;
+  }
+  private pickTree(tr: TreeRef): void {
+    const g = this.g;
+    const p = g.world.treePos(tr, _tip);
+    this.forage!.takeTree(tr);
+    this.burst(8, p.x, p.y + 1.8, p.z, '#6cc24a', 2.4);
+    // a fruta cai do lado de quem colheu
+    const d = Math.hypot(g.px - p.x, g.pz - p.z) || 1;
+    this.flyGive('fruta', 2 + Math.floor(Math.random() * 2), p.x + ((g.px - p.x) / d) * 0.9, p.y + 1.8, p.z + ((g.pz - p.z) / d) * 0.9);
+  }
+
   private actLabel(): string {
     const p = this.aimPiece;
     const e = this.aimEnt;
@@ -1486,6 +1573,7 @@ export class Sandbox implements MundoAPI {
       if (h && (am.def.tame?.food?.includes(h) || am.def.breed?.includes(h) || h === 'balde' || h === 'tesoura')) return t('mundo.feed', 'Dar');
     }
     if (e?.interact) return this.carts.label(e) ?? t('mundo.useIt', 'Usar');
+    if (!p && !am && this.canForage()) return t('mundo.harvest', 'Colher');
     if (!p) return '';
     const d = PDEFS.get(p.id)!;
     if (this.held() === 'martelo') return t('mundo.dismantle', 'Desmontar');
@@ -1536,6 +1624,7 @@ export class Sandbox implements MundoAPI {
       }
     }
     if (e?.interact) return e.interact(this);
+    if (!p && !this.aimMob && this.doForage()) return;
     if (!p) return;
     const d = PDEFS.get(p.id)!;
     if (this.held() === 'martelo') return this.dismantle(p);
@@ -1704,7 +1793,10 @@ export class Sandbox implements MundoAPI {
     if (tr && (kind === 'axe' || !kind || kind === 'sword' || kind === 'pick' || kind === 'shovel')) {
       this.useCd = 0.42 * tired;
       const dmg = kind === 'axe' ? it!.dmg! : kind ? 0.8 : 0.6;
+      const ripe = !!this.forage?.treeRipe(tr);
       g.hitTree(tr, dmg, false);
+      // derrubou carregada: a fruta cai junto
+      if (ripe && tr.c.tstate[tr.i] === TState.Stump) this.pickTree(tr);
       this.stam = Math.max(0, this.stam - 0.25);
       if (kind) this.wear();
       return;
@@ -1934,9 +2026,9 @@ export class Sandbox implements MundoAPI {
     if (!it) return null;
     const tool = it.tool;
     const bdef = !it.place ? blockForItem(id) : null;
-    if (tool === 'pick' || tool === 'axe' || tool === 'shovel' || tool === 'sword' || tool === 'hoe' || tool === 'hammer') {
+    if (tool === 'pick' || tool === 'axe' || tool === 'shovel' || tool === 'sword' || tool === 'hoe' || tool === 'hammer' || tool === 'rod') {
       const tc = TOOL_TIERS[(it.tier ?? 1) - 1];
-      m = toolViewModel(tool, tc?.col ?? it.ic.c, tc?.col2 ?? it.ic.c2 ?? it.ic.c);
+      m = tool === 'rod' ? toolViewModel(tool, it.ic.c, it.ic.c2!) : toolViewModel(tool, tc?.col ?? it.ic.c, tc?.col2 ?? it.ic.c2 ?? it.ic.c);
     } else if (bdef) m = blockViewModel(bdef);
     else m = iconViewModel(iconURL(id));
     this.vmCache.set(id, m);
@@ -2098,6 +2190,8 @@ export class Sandbox implements MundoAPI {
     this.fx.dispose();
     this.blocks.dispose();
     this.mm?.dispose();
+    this.forage?.dispose();
+    this.fishing?.dispose();
     this.dhud?.destroy();
     this.vm.dispose();
     for (const e of this.ents) e.dispose(this);

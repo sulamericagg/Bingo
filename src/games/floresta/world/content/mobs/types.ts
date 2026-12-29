@@ -209,6 +209,8 @@ export interface PlayerView {
   alive: boolean;
   /** item na mão (id) — atrai bichos que comem isso */
   held: string | null;
+  /** agachado: os bichos ariscos demoram muito mais para notar */
+  crouch?: boolean;
 }
 
 /**

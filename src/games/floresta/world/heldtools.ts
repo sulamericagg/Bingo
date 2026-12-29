@@ -64,11 +64,26 @@ function blade(shape: THREE.Shape, depth: number): THREE.BufferGeometry {
 const WOOD = '#b0783e';
 const WOOD2 = '#8a5a2c';
 
-export type HeldToolKind = 'pick' | 'axe' | 'shovel' | 'sword' | 'hoe' | 'hammer';
+export type HeldToolKind = 'pick' | 'axe' | 'shovel' | 'sword' | 'hoe' | 'hammer' | 'rod';
 
 /** ferramenta: c = cor do material da cabeça, c2 = sombra/fio */
 export function toolViewModel(kind: HeldToolKind, c: string, c2: string): THREE.Group {
   const g = new THREE.Group();
+  if (kind === 'rod') {
+    // vara: cabo de cortiça, molinete e quatro gomos cada vez mais finos
+    part(g, rb(0.05, 0.24, 0.05, 0.02), '#d8b47a', 0, 0.02, 0);
+    part(g, rb(0.056, 0.035, 0.056, 0.014), c2, 0, 0.15, 0);
+    let y = 0.16;
+    for (let i = 0; i < 4; i++) {
+      const w = 0.03 - i * 0.006;
+      part(g, rb(w, 0.24, w, w * 0.4), i % 2 ? c : WOOD2, 0, y + 0.12, 0, 0, 0.007);
+      part(g, rb(w + 0.012, 0.018, w + 0.012, 0.005), '#c8ccd8', 0, y + 0.24, 0, 0, 0.005);
+      y += 0.24;
+    }
+    part(g, new THREE.CylinderGeometry(0.045, 0.045, 0.05, 16).rotateX(Math.PI / 2), '#c8ccd8', 0.05, 0.1, 0);
+    part(g, rb(0.05, 0.014, 0.014, 0.005), c2, 0.08, 0.1, 0.035, 0, 0.005);
+    return g;
+  }
   const handleLen = kind === 'sword' ? 0.15 : 0.56;
   // cabo (com faixa de empunhadura)
   part(g, rb(0.042, handleLen, 0.042, 0.018), kind === 'sword' ? '#5a3a7a' : WOOD, 0, handleLen / 2 - 0.08, 0);

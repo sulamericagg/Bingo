@@ -47,6 +47,11 @@ export interface MobSave {
 const DEF_MODS: PlayerMods = { armor: 0, fireRes: 0, coldRes: 0, poisonRes: 0, light: false, stealth: 0 };
 const TAU = Math.PI * 2;
 const G = 20;
+const FOODS = new Set(['carne_crua', 'peixe', 'ovo']);
+/** espécies cuja caça sempre rende comida */
+const FOOD_ANIMAL = new Set(ALL_MOBS.flatMap((d, i) => (d.kind === 'animal' && d.habitat === 'ground' && d.drops.some((o) => FOODS.has(o.id) && o.min > 0) ? [i] : [])));
+/** gado que nasce em qualquer bioma quando falta comida */
+const LIVESTOCK = ['vacalma', 'porquinho_bolota', 'ovelhuvem', 'pipoco'];
 
 export function angDiff(a: number, b: number): number {
   let d = (b - a) % TAU;
@@ -244,6 +249,13 @@ export class MobManager {
     return true;
   }
 
+  /** bichos mansos que dão comida a até r m */
+  foodNear(x: number, z: number, r: number): number {
+    let n = 0;
+    for (const m of this.mobs) if (m.alive && !m.tamed && !m.cave && m.def.temper === 'passive' && FOOD_ANIMAL.has(m.sp) && (m.x - x) ** 2 + (m.z - z) ** 2 < r * r) n++;
+    return n;
+  }
+
   /** tenta um nascimento natural perto do jogador */
   private trySpawn(): void {
     let na = 0;
@@ -254,8 +266,10 @@ export class MobManager {
       else nm++;
     }
     const b = this.budget;
-    const wantMon = (this.isNight || this.plCave) && nm < b.monsters;
-    const wantAni = na < b.animals;
+    // sempre há caça mansa por perto: com menos de 6 a até 55 m, o próximo a nascer é de comer
+    const food = !this.plCave && this.foodNear(this.pl.x, this.pl.z, 55) < 6;
+    const wantMon = !food && (this.isNight || this.plCave) && nm < b.monsters;
+    const wantAni = food || na < b.animals;
     if (!wantMon && !wantAni) return;
     const kind = wantMon && (!wantAni || Math.random() < 0.45) ? 'monster' : 'animal';
     const p = this.pl;
@@ -276,21 +290,25 @@ export class MobManager {
       if (depth < 4) return;
       biome = 'caverna';
     } else {
-      const r = b.near * 0.55 + Math.random() * (b.far * 0.75 - b.near * 0.55);
+      const r = food ? 16 + Math.random() * 32 : b.near * 0.55 + Math.random() * (b.far * 0.75 - b.near * 0.55);
       x = p.x + Math.cos(ang) * r;
       z = p.z + Math.sin(ang) * r;
+      // depois de o mundo abrir, nada surge na frente dos olhos
+      if (this.time > 4 && r < 40 && Math.abs(angDiff(p.yaw, Math.atan2(x - p.x, z - p.z))) < 0.9) return;
       const g = this.host.heightAt(x, z);
       const w = this.water(x, z);
       biome = this.host.biomeAt(x, z);
       water = w > g + 0.6;
       if (water && biome !== 'oceano' && biome !== 'rio') biome = w - g > 5 ? 'oceano' : 'rio';
     }
+    if (food && water) return;
     // candidatas
     let tot = 0;
     const cands: [MobDef, SpawnRule, number][] = [];
     for (let i = 0; i < ALL_MOBS.length; i++) {
       const d = ALL_MOBS[i];
       if (d.kind !== kind) continue;
+      if (food && !(d.temper === 'passive' && FOOD_ANIMAL.has(i))) continue;
       if (water ? d.habitat !== 'water' && d.habitat !== 'amphib' : d.habitat === 'water') continue;
       for (const r of d.spawn) {
         if (!this.ruleOk(r, biome, depth)) continue;
@@ -298,6 +316,13 @@ export class MobManager {
         tot += r.weight;
       }
     }
+    // bioma sem bicho manso de comer (deserto, neve, cristal…): vale o gado
+    if (food && !tot)
+      for (const id of LIVESTOCK) {
+        const i = MOB_INDEX.get(id)!;
+        cands.push([ALL_MOBS[i], { biomes: [biome], group: [2, 3], weight: 1 }, i]);
+        tot++;
+      }
     if (!tot) return;
     let q = Math.random() * tot;
     let pick = cands[0];
@@ -528,6 +553,11 @@ export class MobManager {
           nx = m.x;
           nz = m.z;
           m.blocked++;
+          // degrau de 1 bloco: pula (antes ficava preso em cada desnível do terreno)
+          if (m.grounded && m.want > 0 && d.habitat !== 'water' && this.canGo(m, m.x + fx * (m.radius + 0.5), m.z + fz * (m.radius + 0.5), m.y, 1.1)) {
+            m.vy = 7;
+            m.grounded = false;
+          }
           if (m.blocked > 3 && m.want > 0) m.wantPath = true;
         }
       } else m.blocked = 0;
@@ -765,6 +795,8 @@ export class MobManager {
     }
     // reação
     if (m.st === 'sleep') m.st = 'idle';
+    m.tired = Math.min(1, m.tired + 0.3); // apanhar tira o fôlego de quem foge
+    m.restT = 0;
     const d = m.def;
     if (d.kind === 'animal') {
       if (d.attack && (d.temper === 'neutral' || m.tamed === false && d.temper === 'hostile')) m.aggro = this.time + 20;
@@ -828,7 +860,8 @@ export class MobManager {
     let bt = maxD;
     for (const m of this.mobs) {
       if (!m.alive || m.dist > maxD + 12) continue;
-      const r = Math.max(0.35, m.radius * 1.15);
+      // bicho pequeno: alvo folgado (dedo de criança em tela de celular)
+      const r = Math.max(m.def.kind === 'animal' ? 0.5 : 0.35, m.radius * 1.15);
       const cy = m.y + m.def.plan.body[1] * 0.5 * m.scale + (m.def.plan.bodyY ?? 0) * 0.3;
       const lx = m.x - ox;
       const ly = cy - oy;

@@ -44,7 +44,7 @@ export const ANIMALS: MobDef[] = [
     id: 'orelhito', name: () => t('mob.orelhito', 'Orelhito'), habitat: 'ground', temper: 'skittish', hp: 6, speed: 1.8, run: 8, radius: 0.3,
     burrows: true, sense: 16, hops: true,
     plan: { form: 'quad', body: [0.5, 0.36, 0.34], col: '#e8b47a', belly: '#fff0dc', head: { r: 0.2, snout: 0.6, ears: 'big', blush: true, eye: 1.25 }, legs: { n: 4, len: 0.16, w: 0.07 }, tail: { kind: 'fluffy', len: 0.35, col: '#fff0dc' } },
-    drops: [{ id: 'couro', min: 0, max: 1 }],
+    drops: [{ id: 'couro', min: 0, max: 1 }, { id: 'carne_crua', min: 1, max: 1 }],
     spawn: [{ biomes: ['savana', 'deserto'], group: [1, 2], weight: 6 }],
     tame: { food: ['amora', 'fruta'], chance: 0.2 }, breed: ['amora'],
   }),
@@ -73,12 +73,12 @@ export const ANIMALS: MobDef[] = [
   }),
   /* ------------------------------ BOSQUE / FLORESTA ------------------------------ */
   a({
-    id: 'coelhopa', name: () => t('mob.coelhopa', 'Coelhopa'), habitat: 'ground', temper: 'skittish', hp: 5, speed: 1.6, run: 7, radius: 0.28,
+    id: 'coelhopa', name: () => t('mob.coelhopa', 'Coelhopa'), habitat: 'ground', temper: 'skittish', hp: 3, speed: 1.6, run: 7, radius: 0.28,
     hops: true, sense: 9,
     plan: { form: 'quad', body: [0.45, 0.38, 0.36], col: '#fff4f8', belly: '#ffd8e8', head: { r: 0.2, snout: 0.5, ears: 'long', earCol: '#ffd8e8', blush: true, eye: 1.2 }, legs: { n: 4, len: 0.12, w: 0.08 }, tail: { kind: 'puff', len: 0.2 } },
-    drops: [{ id: 'carne_crua', min: 0, max: 1 }, { id: 'couro', min: 0, max: 1, chance: 0.5 }],
+    drops: [{ id: 'carne_crua', min: 1, max: 1 }, { id: 'couro', min: 0, max: 1, chance: 0.5 }],
     spawn: [{ biomes: ['bosque', 'cerejeiras', 'outono'], group: [2, 4], weight: 10, time: 'day' }],
-    tame: { food: ['cenoura'], chance: 0.4 }, breed: ['cenoura'],
+    tame: { food: ['cenoura', 'amora', 'folha'], chance: 0.4 }, breed: ['cenoura', 'amora'],
   }),
   a({
     id: 'cervolume', name: () => t('mob.cervolume', 'Cervolume'), habitat: 'ground', temper: 'skittish', hp: 18, speed: 1.6, run: 10, radius: 0.6,
@@ -100,7 +100,7 @@ export const ANIMALS: MobDef[] = [
     id: 'pipoco', name: () => t('mob.pipoco', 'Pipoco'), habitat: 'ground', temper: 'passive', hp: 5, speed: 1.1, run: 4, radius: 0.25,
     graze: true, sense: 4,
     plan: { form: 'bird', body: [0.4, 0.38, 0.32], col: '#fff8e8', head: { r: 0.15, beak: '#ffb02e', crest: '#ff5a5a', blush: true }, legs: { n: 2, len: 0.14, w: 0.04, col: '#ffb02e' }, wings: { span: 0.4, kind: 'stub' }, tail: { kind: 'fan', len: 0.18, col: '#ffd34a' } },
-    drops: [{ id: 'pena', min: 1, max: 2 }, { id: 'carne_crua', min: 0, max: 1 }],
+    drops: [{ id: 'pena', min: 1, max: 2 }, { id: 'carne_crua', min: 1, max: 1 }],
     spawn: [{ biomes: ['bosque', 'bambu', 'cerejeiras'], group: [3, 5], weight: 8, time: 'day' }],
     tame: { food: SEED, chance: 0.5 }, breed: ['semente', 'milho'], lays: 'ovo',
   }),
@@ -462,5 +462,13 @@ export const ANIMALS: MobDef[] = [
     drops: [{ id: 'couro', min: 1, max: 2 }],
     spawn: [{ biomes: ['montanha', 'deserto', 'outono'], group: [2, 4], weight: 7, time: 'day' }],
     tame: { food: ['cenoura', 'trigo', 'fruta'], chance: 0.45 }, ride: { speed: 9, jump: 7, seatY: 1.35 }, breed: ['cenoura'],
+  }),
+  a({
+    id: 'vacalma', name: () => t('mob.vacalma', 'Vacalma'), habitat: 'ground', temper: 'passive', hp: 18, speed: 1.0, run: 4.5, radius: 0.65,
+    herd: true, graze: true, sense: 5,
+    plan: { form: 'quad', body: [1.4, 0.9, 0.85], col: '#fdf8f0', belly: '#ffe8dc', pattern: 'patch', patCol: '#8a5a3a', head: { r: 0.3, snout: 1.0, snoutCol: '#ffb8b0', ears: 'round', horns: 'stub', hornCol: '#f4ead0' }, legs: { n: 4, len: 0.55, w: 0.16, col: '#f0e4d8' }, tail: { kind: 'thin', len: 0.6, col: '#8a5a3a' } },
+    drops: [{ id: 'carne_crua', min: 2, max: 3 }, { id: 'couro', min: 1, max: 2 }],
+    spawn: [{ biomes: ['bosque', 'cerejeiras', 'savana', 'outono'], group: [2, 4], weight: 9 }],
+    tame: { food: ['trigo', 'amora', 'folha'], chance: 0.45 }, breed: ['trigo'], milk: 'leite',
   }),
 ];

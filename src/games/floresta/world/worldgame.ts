@@ -2467,7 +2467,7 @@ export class WorldGame {
     if (this.sb && !v) {
       const hid = this.sb.held();
       const it = ITEM.get(hid);
-      const lbl = !it ? (this.aimTree ? t('floresta.chop', 'Cortar') : t('mundo.hit', 'Bater')) : it.food ? t('mundo.eat', 'Comer') : it.place ? t('mundo.place', 'Colocar') : it.tool === 'pick' || it.tool === 'shovel' ? (this.aimTree ? t('floresta.chop', 'Cortar') : t('floresta.w.dig', 'Cavar')) : it.tool === 'axe' ? t('floresta.chop', 'Cortar') : it.fill !== undefined ? t('mundo.place', 'Colocar') : t('mundo.use', 'Usar');
+      const lbl = !it ? (this.aimTree ? t('floresta.chop', 'Cortar') : t('mundo.hit', 'Bater')) : it.food ? t('mundo.eat', 'Comer') : it.place ? t('mundo.place', 'Colocar') : it.tool === 'pick' || it.tool === 'shovel' ? (this.aimTree ? t('floresta.chop', 'Cortar') : t('floresta.w.dig', 'Cavar')) : it.tool === 'axe' ? t('floresta.chop', 'Cortar') : it.tool === 'rod' ? this.sb.rodLabel() : it.fill !== undefined ? t('mundo.place', 'Colocar') : t('mundo.use', 'Usar');
       h.set('use', lbl);
       h.set('useI', it ? `<img src="${iconURL(hid)}" width="34" height="34" alt="">` : flIcon('axe', 34), true);
       h.show('.fw-tool', false);

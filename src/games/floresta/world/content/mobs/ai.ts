@@ -85,6 +85,91 @@ function hopTick(m: Mob, dt: number): void {
   }
 }
 
+/**
+ * Fuga a pé em ARRANCADAS: corre 1 a 2 s, para e olha para trás, corre de novo — cada vez mais devagar.
+ * Uns 5 s de corrida somados esgotam o bicho, que fica 4 s parado sem fôlego: dá para alcançar qualquer um.
+ * Sem saída livre (canto, água, buraco) ele se encolhe em vez de escorregar pela parede para sempre.
+ */
+function fleeStep(c: MobManager, m: Mob, dt: number, sense: number): void {
+  const d = m.def;
+  const p = c.pl;
+  const T = c.time;
+  if (m.spent > T || m.restT > 0) {
+    m.restT -= dt;
+    if (m.st !== 'graze') m.st = 'idle';
+    stop(m);
+    // descansando com fôlego: se chegarem perto demais, sai correndo de novo
+    if (m.spent > T || m.dist > 2.4 || m.tired > 0.85) return;
+    m.restT = 0;
+  }
+  if (m.runT <= 0) {
+    // já está longe: acalma e volta a pastar
+    if (m.dist > sense * 1.1 && T - m.hurtT > 3) {
+      m.alarm = 0;
+      m.st = 'graze';
+      m.stT = 2 + Math.random() * 2;
+      stop(m);
+      return;
+    }
+    if (!fleeDir(c, m)) {
+      m.st = 'idle';
+      m.restT = 1.2;
+      stop(m);
+      return;
+    }
+    m.runT = 1 + Math.random() * 0.7;
+  }
+  m.runT -= dt;
+  m.tired = Math.min(1, m.tired + dt * 0.2);
+  // cansado, corre menos do que o jogador anda (5 m/s)
+  const slow = Math.min(d.run, 3);
+  const speed = d.run + (slow - d.run) * m.tired * m.tired;
+  if ((m.blocked > 2 || Math.hypot(m.tx - m.x, m.tz - m.z) < 1.5) && !fleeDir(c, m)) m.runT = 0;
+  m.want = speed;
+  m.st = 'flee';
+  m.path = null;
+  m.wantPath = false;
+  hopTick(m, dt);
+  if (m.runT <= 0) {
+    if (m.tired >= 0.95) {
+      m.spent = T + 4;
+      m.tired = 0.7;
+    } else m.restT = 0.6 + m.tired * 1.4;
+    // olha para trás enquanto recupera o fôlego
+    m.alarm = Math.max(m.alarm, T + 2);
+    if (p.alive && m.restT > 0) m.st = 'idle';
+  }
+}
+
+/** escolhe a saída mais aberta entre as que afastam do jogador; false = encurralado */
+function fleeDir(c: MobManager, m: Mob): boolean {
+  const p = c.pl;
+  const base = Math.atan2(m.x - p.x, m.z - p.z) + (Math.random() - 0.5) * 0.7;
+  let best = 0;
+  let ba = 0;
+  for (const o of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
+    const a = base + o;
+    let free = 0;
+    let y = m.y;
+    for (let r = 1; r <= 7; r += 1.5) {
+      const x = m.x + Math.sin(a) * r;
+      const z = m.z + Math.cos(a) * r;
+      if (!c.canGo(m, x, z, y, 1.2)) break;
+      y = c.ground(m, x, z, y);
+      free = r;
+    }
+    const s = free * (1 - Math.abs(o) * 0.25);
+    if (free >= 1 && s > best) {
+      best = s;
+      ba = a;
+    }
+  }
+  if (!best) return false;
+  m.blocked = 0;
+  goTo(m, m.x + Math.sin(ba) * 9, m.z + Math.cos(ba) * 9, m.def.run);
+  return true;
+}
+
 function takeOff(m: Mob): void {
   const d = m.def;
   if (!d.alt) return;
@@ -103,8 +188,10 @@ export function thinkAnimal(c: MobManager, m: Mob, dt: number): void {
   const p = c.pl;
   m.stT -= dt;
   m.atkCd -= dt;
-  const sense = (d.sense ?? 8) * (1 - c.mods.stealth * 0.6);
+  // agachado o jogador chega bem perto sem assustar
+  const sense = (d.sense ?? 8) * (1 - c.mods.stealth * 0.6) * (p.crouch ? 0.25 : 1);
   const canFly = !!d.alt && d.habitat !== 'water';
+  if (m.st !== 'flee') m.tired = Math.max(0, m.tired - dt * 0.05);
   // toca escondida
   if (m.under) {
     if (T > m.b) {
@@ -120,6 +207,8 @@ export function thinkAnimal(c: MobManager, m: Mob, dt: number): void {
     return;
   }
   // 2) medo
+  // isca na mão acalma quem gosta dela (a não ser que tenha acabado de apanhar)
+  if (m.alarm > T && wantsFood(m, p.held) && T - m.hurtT > 5) m.alarm = 0;
   let scared = m.alarm > T;
   if (!m.tamed && !scared && d.temper === 'skittish' && m.dist < sense && !wantsFood(m, p.held)) {
     scared = true;
@@ -137,6 +226,7 @@ export function thinkAnimal(c: MobManager, m: Mob, dt: number): void {
       return;
     }
     if (canFly && !m.flying && (d.habitat === 'air' || m.dist < 8)) takeOff(m);
+    if (!m.flying && d.habitat !== 'water') return fleeStep(c, m, dt, sense);
     const ax = m.x - p.x;
     const az = m.z - p.z;
     const al = Math.hypot(ax, az) || 1;

@@ -7,13 +7,13 @@
 import { t } from '../../../i18n';
 
 export type Cat = 'rec' | 'comida' | 'ferr' | 'arma' | 'armad' | 'const' | 'luz' | 'movel' | 'maq' | 'peca' | 'deco' | 'fazenda';
-export type ToolKind = 'pick' | 'axe' | 'shovel' | 'hoe' | 'sword' | 'hammer' | 'sling' | 'boomerang';
+export type ToolKind = 'pick' | 'axe' | 'shovel' | 'hoe' | 'sword' | 'hammer' | 'sling' | 'boomerang' | 'rod';
 export type ArmorSlot = 0 | 1 | 2 | 3;
 /** formas de ícone */
 export type Shape =
   | 'log' | 'plank' | 'stick' | 'fiber' | 'leaf' | 'rope' | 'cloth' | 'rock' | 'dirt' | 'ore' | 'ingot' | 'gem' | 'glass' | 'brick' | 'blob' | 'feather' | 'wool' | 'shell' | 'dust' | 'spike' | 'drop' | 'gear' | 'wire' | 'seed' | 'sapling' | 'pebble'
   | 'fruit' | 'berry' | 'mush' | 'egg' | 'wheat' | 'bread' | 'potato' | 'carrot' | 'corn' | 'popcorn' | 'pie' | 'bowl' | 'cup' | 'cake' | 'skewer' | 'salad'
-  | 'pick' | 'axe' | 'shovel' | 'hoe' | 'sword' | 'hammer' | 'sling' | 'boomerang' | 'tnt'
+  | 'pick' | 'axe' | 'shovel' | 'hoe' | 'sword' | 'hammer' | 'sling' | 'boomerang' | 'rod' | 'tnt'
   | 'helmet' | 'vest' | 'pants' | 'boots'
   | 'floor' | 'wall' | 'half' | 'roof' | 'door' | 'window' | 'stairs' | 'fence' | 'pillar' | 'gwall'
   | 'torch' | 'lamp' | 'lantern' | 'crystallamp'
@@ -189,6 +189,7 @@ for (let i = 0; i < ARMOR_TIERS.length; i++) {
 }
 add({ id: 'martelo', name: () => t('mundo.i.martelo', 'Martelo de Obra'), cat: 'ferr', stack: 1, ic: { s: 'hammer', c: '#c8ccd8', c2: '#a8743c' }, tool: 'hammer', tier: 1, dur: 400, dmg: 2 });
 add({ id: 'estilingue', name: () => t('mundo.i.estilingue', 'Estilingue'), cat: 'arma', stack: 1, ic: { s: 'sling', c: '#a8743c', c2: '#ff4f6a' }, tool: 'sling', tier: 2, dur: 200, dmg: 4 });
+add({ id: 'vara', name: () => t('mundo.i.vara', 'Vara de Pesca'), cat: 'ferr', stack: 1, ic: { s: 'rod', c: '#b0783e', c2: '#ff4a4a' }, tool: 'rod', tier: 1, dur: 120, dmg: 1 });
 add({ id: 'bumerangue', name: () => t('mundo.i.bumerangue', 'Bumerangue'), cat: 'arma', stack: 1, ic: { s: 'boomerang', c: '#ffb02e', c2: '#ff4f6a' }, tool: 'boomerang', tier: 3, dur: 250, dmg: 6 });
 add({ id: 'dinamite', name: () => t('mundo.i.dinamite', 'Dinamite'), cat: 'arma', stack: 16, ic: { s: 'tnt', c: '#ff4f6a', c2: '#ffd34a' } });
 
@@ -331,6 +332,7 @@ S('bau', 1, 'bancada', ['T.T', 'TTT'], { T: 'tabua' });
 S('bau_grande', 1, 'bancada', ['TBT', 'TFT'], { T: 'tabua', B: 'bau', F: 'barra_ferro' });
 S('bigorna', 1, 'bancada', ['FFF', '.F.', 'PPP'], { F: 'barra_ferro', P: 'pedra' });
 S('oficina', 1, 'bancada', ['FEF', 'TBT', 'FEF'], { F: 'barra_ferro', E: 'engrenagem', T: 'tabua', B: 'bancada' });
+L('vara', 1, 'mao', [['graveto', 3], ['fibra', 2]]);
 S('fogueira', 1, 'bancada', ['.G.', 'GTG', 'PPP'], { G: 'graveto', T: 'tora', P: 'pedra' });
 S('martelo', 1, 'bancada', ['FFF', '.G.', '.G.'], { F: 'pedra', G: 'graveto' });
 S('estilingue', 1, 'bancada', ['G.G', 'CGC', '.G.'], { G: 'graveto', C: 'corda' });

@@ -72,6 +72,11 @@ export class Mob {
   atkCd = 0;
   aggro = 0;
   alarm = 0;
+  /** fuga: cansaço 0..1, tempo que falta correndo, tempo parado, exausto até */
+  tired = 0;
+  runT = 0;
+  restT = 0;
+  spent = 0;
   hurtT = 0;
   stun = 0;
   phased = false;
