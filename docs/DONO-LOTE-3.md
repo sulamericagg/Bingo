@@ -533,3 +533,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T76** Torradeira de chapa (sanduicheira) na caixa: fotos `chapa-*.png` em `/home/user/ref-ouro/cozinha/`. Minijogo de fazer o lanche: monta (pão, queijo, presunto), abre a chapa, põe, fecha, tosta no ponto, tira e come. Serve também hambúrguer.
 - **T77** Dedão que segura o prato parece uma salsicha: unha, dobra e pega de verdade na borda.
 - **T78** Próxima atualização: ambulância e resgate de cada estado (cores e uniforme próprios; sem copiar marca oficial).
+- **T79** ONLINE É SERVIDOR ABERTO: lista Servidor 1, 2, 3… (cada um com limite, cheio abre outro). Entra com a empresa, todos veem o MESMO mural de fretes, pega um frete e quem quiser entra na mesma carga. Código de sala é só para chamar amigo.
