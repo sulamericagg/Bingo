@@ -7,6 +7,7 @@ import { Driveline } from '../../src/3d/vehicle/driveline';
 import { Rig } from '../../src/3d/vehicle/rig';
 import type { Trajeto } from '../../src/games/ouro/trajeto';
 import type { Job } from '../../src/games/ouro/freight';
+import { Terra as TerraSeca } from '../../src/ouro-app/brasil/amazonia';
 import { caminho, CIDADES_ABERTAS, mapa } from '../../src/ouro-app/brasil/mapa';
 void THREE;
 const O = [0, 0, 0, 0, 0];
@@ -38,6 +39,8 @@ export function dirige(a: number, b: number, sky: Job['sky'] = 'clear', tons = 2
     if (Math.abs(P.lat) - Math.max(0, Math.min(q.w, q.l)) < HALF - 0.2 && P.s > 0) erros.push(`parede em cima da pista em ${P.s.toFixed(0)}`);
   }
   v.anda(14);
+  const doMundo = { ...{ fx: null, hora: () => 9, chuva: () => (sky === 'rain' ? 0.8 : 0), trafego: () => null, eu: () => ({ s: rig.s, lat: rig.lat, v: rig.v }) } };
+  const barro = new TerraSeca(road as never, { tier: 0, mat: { u: { uLama: { value: 0 } } } } as never, doMundo as never, sky);
   const h = 1 / 60;
   let t = 0;
   let mark = 14;
@@ -60,7 +63,9 @@ export function dirige(a: number, b: number, sky: Job['sky'] = 'clear', tons = 2
     const trava = Math.min(0.68, Math.atan((4.3 * 4.3 * (1 + (w * w) / 900)) / (w * w)));
     const quer = Math.max(-1, Math.min(1, Math.atan(((2 * 4.3 * Math.sin(e)) / L) * (1 + (V * V) / 900)) / trava));
     const ctl = { steer: -Math.sign(quer) * Math.abs(quer) ** 0.8, gas: V < alvo ? Math.min(1, (alvo - V) * 0.7 + 0.25) : 0, brake: V > alvo + 0.8 ? Math.min(0.6, (V - alvo) * 0.25) : 0, cruise: 0, simple: false };
-    const p = v.piso?.(rig, h, lim);
+    let p = v.piso?.(rig, h, lim);
+    if (!p) p = barro.sente(rig, h, lim);
+    barro.quadro(h, t);
     rig.gripK = p ? lim.grip : 1;
     rig.step(h, ctl as never);
     t += h;

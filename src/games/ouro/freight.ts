@@ -217,11 +217,11 @@ export function fora(day: number, town: number): Job | null {
   if (!L.length) return null;
   const R = rng(day * 6151 + (mapa()?.regiao?.(town) ?? 0) * 7717 + 29);
   for (let i = 0; i < 3; i++) R();
-  // sai de uma das primeiras da região e anda pouco: é a apresentação do lugar
-  const from = L[Math.floor(R() * Math.min(5, L.length))];
-  const N = near(from);
+  const V = (mapa()?.vitrine ?? []).filter(([a]) => L.includes(a));
+  if (!V.length) return null;
+  const [from, to] = V[day % V.length];
   const C: Cargo[] = ['madeira', 'graos', 'fruta', 'racao', 'cafe', 'tijolo'];
-  return makeJob(900_000_000 + (day % 1_000_000) * 40 + from, C[Math.floor(R() * C.length)], from, N[Math.floor(R() * N.length)], R, 1.25);
+  return makeJob(900_000_000 + (day % 1_000_000) * 40 + from, C[Math.floor(R() * C.length)], from, to, R, 1.25);
 }
 /** o mural do dia saindo desta cidade, sempre o mesmo para o mesmo dia e cidade: 2 curtos de comboio em cima,
  *  6 diretos e 1 especial (dourado, com escolta, paga o dobro) */

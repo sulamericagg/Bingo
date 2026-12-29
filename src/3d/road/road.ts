@@ -46,12 +46,18 @@ export interface RoadPlan {
 export interface Bridge {
   s0: number;
   s1: number;
+  /** quem monta o lugar faz a própria travessia: ponte de tábua, ou rio de balsa (sem tabuleiro) */
+  feitio?: 'madeira' | 'balsa';
+  /** água: tanto abaixo da pista (sem isto, RIVER_Y) */
+  agua?: number;
 }
 /** guarda-corpo de aço entre s0 e s1 (side: +1 esquerda / −1 direita) */
 export interface Rail {
   s0: number;
   s1: number;
   side: 1 | -1;
+  /** cerca de madeira: segura igual, mas quem desenha é o lugar */
+  madeira?: boolean;
 }
 /** distância do guarda-corpo ao eixo da pista */
 export const RAIL_LAT = 6.75;
@@ -384,7 +390,7 @@ export class Road {
       const k = (1 - ss(9, w + 26, d)) * gate;
       if (k <= 0) continue;
       const yb = this.Y[this.idx(m)];
-      g += (yb - RIVER_Y - 1.9 + Math.sin(s * 0.21 + lat * 0.13) * 0.25 - g) * k;
+      g += (yb - (br.agua ?? RIVER_Y) - 1.9 + Math.sin(s * 0.21 + lat * 0.13) * 0.25 - g) * k;
     }
     return g;
   }

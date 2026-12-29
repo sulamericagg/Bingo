@@ -57,6 +57,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
     (b) => {
       // ---- guarda-corpo ----
       for (const r of road.rails) {
+        if (r.madeira) continue;
         const a = Math.max(s0, r.s0);
         const z = Math.min(s1, r.s1);
         if (z - a < 0.5) continue;
@@ -83,7 +84,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
       }
       // ---- balizador (só onde não há guarda-corpo) ----
       for (let s = Math.ceil(s0 / 32) * 32; s < s1; s += 32) {
-        if (s < 40 || road.stopAt(s, 60) || road.bridgeAt(s) || (road.plan && road.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 12))) continue;
+        if (s < 40 || road.plan?.look?.piso?.(s) || road.stopAt(s, 60) || road.bridgeAt(s) || (road.plan && road.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 12))) continue;
         for (const sg of [1, -1]) {
           if (road.rails.some((r) => r.side === sg && s > r.s0 - 3 && s < r.s1 + 3)) continue;
           if (road.rampAt(s, sg * (SHOULDER + 0.6)) >= 0) continue;
@@ -136,6 +137,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
       }
       // ---- pontes ----
       for (const br of road.bridges) {
+        if (br.feitio) continue;
         const a = Math.max(s0, br.s0 - 5);
         const z = Math.min(s1, br.s1 + 5);
         if (z - a > 0.5) {
@@ -391,7 +393,7 @@ export function fence(road: Road, s0: number, s1: number, tier: Tier): THREE.Obj
   const D = tier ? 4 : 5;
   const w: number[] = [];
   const posts: [P3, number][] = [];
-  const ok = (s: number, lat: number) => s > 95 && s < road.L - 130 && !road.stopAt(s, 104) && !road.bridges.some((q) => s > q.s0 - 34 && s < q.s1 + 34) && !road.ramps.some((r) => r.side === Math.sign(lat) && s > r.s - 12 && s < r.s + 190);
+  const ok = (s: number, lat: number) => s > 95 && !road.plan?.look?.semCerca?.(s) && s < road.L - 130 && !road.stopAt(s, 104) && !road.bridges.some((q) => s > q.s0 - 34 && s < q.s1 + 34) && !road.ramps.some((r) => r.side === Math.sign(lat) && s > r.s - 12 && s < r.s + 190);
   for (const sd of [1, -1]) {
     let prev: P3 | null = null;
     for (let s = Math.floor(s0 / D) * D; s <= s1 + D - 0.01; s += D) {
@@ -600,7 +602,7 @@ export class Green {
                 const br = nearRiver(road, s);
                 if (br) {
                   road.sample(s, O);
-                  if (road.terrain(s, lat, O[1]) < road.yAt((br.s0 + br.s1) / 2) - RIVER_Y + 1.6) return 0;
+                  if (road.terrain(s, lat, O[1]) < road.yAt((br.s0 + br.s1) / 2) - (br.agua ?? RIVER_Y) + 1.6) return 0;
                 }
                 const n = vnoise2((x + road.ox) / 7.3, (z + road.oz) / 7.3, 3);
                 const d = vnoise2((x + road.ox) / 23, (z + road.oz) / 23, 4);
@@ -666,7 +668,7 @@ export class Green {
       road.sample(s, O);
       const y = road.terrain(s, lat, O[1]);
       const br = nearRiver(road, s);
-      if (br && y < road.yAt((br.s0 + br.s1) / 2) - RIVER_Y + clear) return null;
+      if (br && y < road.yAt((br.s0 + br.s1) / 2) - (br.agua ?? RIVER_Y) + clear) return null;
       return y;
     };
     const belt = (s: number, lat: number): Belt | null => (road.plan ? beltOf(road, s, Math.sign(lat)) : null);

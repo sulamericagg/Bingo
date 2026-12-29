@@ -413,6 +413,7 @@ export class Drive {
     const pane = this.truck.doors;
     pane.open += Math.max(-dt * 0.7, Math.min(dt * 0.7, this.window - pane.open));
     rig.gripK = 1 - this.rain * 0.28;
+    if (this.via?.piso?.(rig, dt, this.chao)) rig.gripK = this.chao.grip;
     this.where();
     this.lead(dt);
     this.places.solids.focus(rig.s);
@@ -447,6 +448,7 @@ export class Drive {
     motor.set(dt, 'truck', this.crank > 0 ? 0.02 + 0.03 * Math.sin(this.crank * 60) : Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
   tons = 22;
+  private chao = { grip: 1, drag: 0 };
   /** radar à frente (ou posto, quando não há radar perto) e a foto de quem passa correndo */
   private warn(dt: number): void {
     const { rig, kmh } = this;

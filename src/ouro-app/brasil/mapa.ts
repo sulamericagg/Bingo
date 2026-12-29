@@ -6,8 +6,10 @@ import type { Mapa } from '../../games/ouro/mapa';
 import type { Jogo, Trajeto } from '../../games/ouro/trajeto';
 import { PECA } from '../../3d/road/look';
 import { Acontece } from './acontece';
+import { Balsa, Terra } from './amazonia';
 import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
+import { PAINEL } from './letreiro';
 import { type Escala, Gado, kmReal, viagem } from './index';
 
 export { caminho } from './rota';
@@ -33,6 +35,8 @@ const O = [0, 0, 0, 0, 0];
 export const mapa: Mapa = {
   cidades: L.map((c) => ({ nome: c.nome, uf: c.uf })),
   regiao: (i) => ABERTAS[i]?.[1] ?? 0,
+  // os trechos que apresentam cada região: barro, ponte de tábua e balsa lá; mar e serra aqui
+  vitrine: ([['medicilandia', 'uruara'], ['ruropolis', 'itaituba'], ['uruara', 'ruropolis'], ['uruara', 'medicilandia'], ['floripa', 'itajai'], ['poa', 'osorio'], ['joinville', 'curitiba'], ['santamaria', 'rosario']] as const).map(([a, b]) => [CIDADES_ABERTAS.indexOf(a), CIDADES_ABERTAS.indexOf(b)]),
   km(a, b) {
     const k = Math.min(a, b) * 1000 + Math.max(a, b);
     let v = guarda.get(k);
@@ -41,23 +45,38 @@ export const mapa: Mapa = {
   },
   // o mesmo tamanho que a rota terá: a escala mais os dois pátios
   dirige: (km) => Math.round((km / ESCALA + 0.7) * 10) / 10,
-  abre(job, s): Trajeto {
+  abre(job, s): Trajeto & { resumo(): { terra: number; balsas: number; pontes: number; madeira: number } } {
     const { rota, road, look, lugares } = viagem([L[job.from].id, L[job.to].id], ESCALA, s, job.seed);
     let gado: Gado | null = null;
     let vida: Acontece | null = null;
     let quem: Jogo['eu'] | null = null;
+    let terra: Terra | null = null;
+    let dono: Jogo | null = null;
+    const balsas = road.todasPontes.filter((b) => b.feitio === 'balsa').map((b) => new Balsa(road, b, s));
     return {
       road,
       limite(q) {
         if (q < 132 || q > rota.L - 104) return 40;
+        for (const b of balsas) if (q > b.br.s0 - 90 && q < b.br.s1 + 60) return 30;
         for (const p of rota.pontos) if ((p.tipo === 'cidade' || p.tipo === 'passa') && Math.abs(p.s - q) < 210) return 60;
         // na curva fechada a placa manda reduzir antes de entrar: 80 num raio de 145 m vira o caminhão carregado
         for (const c of rota.curvas) if (q > c.s0 - 70 && q < c.s1 + 10) return c.r < 120 ? 40 : 60;
-        return 80;
+        return rota.barro(q) ? 60 : 80;
       },
+      piso(rig, dt, out) {
+        for (const b of balsas) if (b.passo(rig, dt)) return (out.grip = 0.01), (out.drag = 0), true;
+        return terra?.sente(rig, dt, out) ?? false;
+      },
+      resumo: () => ({ terra: Math.round((Array.from({ length: 400 }, (_, i) => +rota.barro((rota.L * i) / 400)).reduce((x, y) => x + y, 0) / 400) * 100), balsas: balsas.length, pontes: rota.pontes.length, madeira: rota.pontes.filter((b) => b.feitio === 'madeira').length }),
       falta: (q) => Math.max(0, (rota.total - rota.km(q)) / 1000),
       ar: (q) => look.ar(q) / 0.6,
       solidos(p) {
+        for (const q of road.todasParadas) {
+          if (q.kind !== 'station' && q.kind !== 'rest') continue;
+          const s = q.s - (q.half ?? 45) - PAINEL.antes;
+          road.sample(s, O);
+          p.add(O[0] + Math.cos(O[3]) * q.side * PAINEL.lat, O[2] - Math.sin(O[3]) * q.side * PAINEL.lat, O[3], 2, 0.3, s);
+        }
         const meio = CASAS.map((_, i) => {
           const g = malhaCasa(i, 2);
           g.computeBoundingBox();
@@ -84,12 +103,17 @@ export const mapa: Mapa = {
         gado = new Gado(cena, road, look, nivel);
         if (ACONTECE) vida = new Acontece(cena, land, road, look, gado, nivel, jogo);
         quem = jogo.eu;
+        dono = jogo;
+        if (rota.temTerra) terra = new Terra(road, land, jogo, job.sky);
+        for (const b of balsas) b.nasce(cena, land, jogo);
         road.foco(s);
       },
       anda: (q) => road.foco(q),
       quadro(cam, dt, q, t) {
         vida?.update(dt, t, quem?.() ?? { s: q, lat: 0, v: 0 });
         gado?.update(cam, dt, q, t);
+        terra?.quadro(dt, t);
+        for (const b of balsas) b.quadro(t, dono!);
       },
       shift(dx, dz) {
         gado?.shift();
@@ -100,6 +124,9 @@ export const mapa: Mapa = {
         vida = null;
         gado?.dispose();
         gado = null;
+        terra?.fecha();
+        terra = null;
+        for (const b of balsas) b.fecha();
       },
     };
   },

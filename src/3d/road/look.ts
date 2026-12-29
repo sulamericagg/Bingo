@@ -21,6 +21,8 @@ export interface Soil {
   dirt: RGB;
   /** falhas de terra no pasto: 0 nenhuma … 1 as de sempre */
   bald: number;
+  /** pedra solta no acostamento (1 = a de sempre; 0 = estrada de terra) */
+  brita?: number;
   /** largura da faixa de terra na beira da pista (1 = a de sempre; menor = o capim chega mais perto) */
   beira?: number;
   /** terra parda (sem isto, a vermelha de sempre) */
@@ -68,8 +70,12 @@ export interface RoadLook {
   ocupado?(s: number, lat: number): boolean;
   /** touceira ao pé da cerca */
   cerca?: boolean;
+  /** mata fechada até a beira: sem cerca de arame no trecho */
+  semCerca?(s: number): boolean;
   /** tem rede elétrica no trecho? (sem isto: sempre) */
   power?(s: number): boolean;
+  /** pista de terra: 0 asfalto … 1 barro (sem isto, tudo asfalto) */
+  piso?(s: number): number;
   /** quem monta o lugar põe as próprias placas de velocidade */
   ownSigns?: boolean;
 }

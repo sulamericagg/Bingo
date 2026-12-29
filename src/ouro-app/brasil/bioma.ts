@@ -295,7 +295,9 @@ export class Look implements RoadLook {
     let c = this.sorte.get(b + i);
     if (c) return c;
     const uf = this.rota.uf(s);
-    const pode = l.filter((q) => (!q.uf || q.uf.includes(uf)) && q.cara !== this.sorte.get(b + (i - 1)) && q.cara !== this.sorte.get(b + (i + 1)));
+    // na estrada de terra é mata alta dos dois lados; o pasto aberto fica para o trecho asfaltado
+    const alta = b === 'amazonia' && this.rota.barro(s);
+    const pode = l.filter((q) => (!alta || q.cara.mata > 0.88) && (!q.uf || q.uf.includes(uf)) && q.cara !== this.sorte.get(b + (i - 1)) && q.cara !== this.sorte.get(b + (i + 1)));
     c = (pode[Math.floor(hash2(i, this.semente, 3) * pode.length)] ?? l[0]).cara;
     this.sorte.set(b + i, c);
     return c;
@@ -467,9 +469,18 @@ acude(s: number): Acude | null {
       const d = Math.abs(s - m) - (b.s1 - b.s0) / 2;
       if (d < 70) w = Math.max(w, 0.95 * (1 - ss(18, 70, d)));
     }
+    if (this.fechada(s)) w = Math.max(w, 0.96);
     return w * (1 - this.urbano(s, 0) * 0.8);
   }
+  /** mata alta encostada na estrada de terra: nem pasto nem cerca */
+  private fechada(s: number): boolean {
+    return this.rota.barro(s) && this.rota.bio(s) === 'amazonia' && !this.rota.pontes.some((b) => b.feitio && s > b.s0 - 34 && s < b.s1 + 34);
+  }
+  semCerca(s: number): boolean {
+    return this.rota.barro(s);
+  }
   belt(s: number, side: number): Belt {
+    if (this.fechada(s)) return 'mata';
     const c = this.mix(s)[0][0];
     const l = c.faixas;
     const i = Math.floor((s + (side > 0 ? 0 : VAO * 0.45)) / VAO);
@@ -483,6 +494,9 @@ acude(s: number): Acude | null {
     return f;
   }
   readonly cerca = true;
+  piso(s: number): number {
+    return this.rota.barro(s) ? 1 : 0;
+  }
   roca(s: number, lat: number): number {
     const a = Math.abs(lat);
     const sd = Math.sign(lat);
@@ -511,6 +525,15 @@ acude(s: number): Acude | null {
     return { tree: a, shrub: b, tuft: c, solta: SOLTA[this.rota.bio(s)], parede: PAREDE[this.rota.bio(s)] };
   }
   soil(s: number): Soil {
+    const o = this.solo(s);
+    if (!this.rota.barro(s)) return o;
+    // estrada de terra: a beira é a mesma terra vermelha da pista, sem brita
+    let q = this.vermelho.get(o);
+    if (!q) this.vermelho.set(o, (q = { ...o, brita: 0, beira: 0.75, dirt: [0.5, 0.2, 0.095], grass: [o.grass[0] * 0.86, o.grass[1] * 0.9, o.grass[2] * 0.9] }));
+    return q;
+  }
+  private vermelho = new WeakMap<Soil, Soil>();
+  private solo(s: number): Soil {
     const m = this.mix(s);
     if (m.length === 1) return m[0][0].solo;
     const k = Math.round(s / 50);
@@ -639,9 +662,30 @@ acude(s: number): Acude | null {
         }
       }
   }
+  /** as duas paredes de mata da estrada de terra: palmeira e embaúba na beira, copa alta logo atrás */
+  private paredao(s0: number, s1: number, put: Put): void {
+    if (!this.rota.temTerra) return;
+    const id = (n: string) => this.species.findIndex((q) => q.id === n);
+    const F = [['embauba', 'acai', 'copada', 'babacu', 'bananeira'], ['mataAlta', 'copada', 'gigante', 'mataAlta', 'acai'], ['gigante', 'mataAlta', 'copada']].map((l) => l.map(id).filter((i) => i >= 0));
+    const PASSOS = [7.5, 8.5, 12];
+    const LATS = [13.4, 20.5, 31];
+    for (const sg of [1, -1] as const)
+      F.forEach((l, f) => {
+        const C = PASSOS[f];
+        for (let i = Math.floor(s0 / C) - 1; l.length && i <= s1 / C + 1; i++) {
+          const R = (k: number) => hash2(i * 3 + f, k + (sg > 0 ? 300 : 340));
+          const s = (i + 0.15 + R(1) * 0.7) * C;
+          const lat = sg * (LATS[f] + (R(2) - 0.35) * [4, 7, 12][f]);
+          if (s < s0 || s >= s1 || R(3) < 0.1 || !this.fechada(s) || this.ocupado(s, lat)) continue;
+          if (this.rota.pontos.some((p) => Math.abs(p.s - s) < 190) || this.road?.todasParadas.some((p) => Math.abs(p.s - s) < (p.half ?? 45) + 30)) continue;
+          put(l[Math.floor(R(4) * l.length)], s, lat, 0.72 + R(5) * 0.5);
+        }
+      });
+  }
   rows(s0: number, s1: number, put: Put): void {
     this.sitios(s0, s1, put);
     this.capoes(s0, s1, put);
+    this.paredao(s0, s1, put);
     for (const p of this.rota.pontos) {
       if ((p.tipo !== 'cidade' && p.tipo !== 'passa') || p.s < s0 - 480 || p.s > s1 + 480) continue;
       const l = this.bairro(p);
