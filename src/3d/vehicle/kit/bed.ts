@@ -13,6 +13,7 @@ import type { Ctx, Draw, Socket } from './parts';
 import type { Finish } from './spec';
 
 const HW = 1.28;
+const RAMP = 2.3;
 const TAU = Math.PI * 2;
 const BOARD = [0x8a5f38, 0x7c5431, 0x946841, 0x84593a];
 const ALU: Surf = [0.3, 0.9, 0.04, 0.05];
@@ -25,6 +26,10 @@ function tint(b: Mb, f: Finish, c: Ctx): Mb {
   if (f === 'aco') return b.use(ALU, 0xb9bec3);
   return b.use([0.42, 0, 0.05, 0.05], 0x1c1e21);
 }
+/** caixa, tampa (ou rampas) e carga saem em malhas separadas no caminhão, para bascular, abrir e esvaziar; soltas, vêm juntas */
+const on = (c: Ctx, l: NonNullable<Ctx['layer']>) => !c.layer || c.layer === l;
+/** a tampa é desenhada no próprio eixo de giro; sozinha, fica na origem */
+const hinge = (b: Mb, c: Ctx, p: P3, fn: () => void) => { if (on(c, 'tampa')) c.layer ? fn() : b.at(...p, fn); };
 const rnd = (i: number) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 
 /** o que toda carroceria tem embaixo: longarina de apoio, travessas, viga da borda com refletivo, luzes e para-choque de trás */
@@ -114,11 +119,13 @@ function ropes(b: Mb, zs: number[], y: (x: number, z: number) => number, w: numb
 const madeira = (load: boolean): Draw => (b, k, _z, f, c) => {
   const L = k.len ?? 5.2;
   const h = 0.56;
-  base(b, L, f, c);
-  planks(b, L);
-  sides(b, L, h, 3, f, c);
-  rack(b, 1.72, h, f, c);
-  if (!load) return;
+  if (on(c, 'caixa')) {
+    base(b, L, f, c);
+    planks(b, L);
+    sides(b, L, h, 3, f, c);
+    rack(b, 1.72, h, f, c);
+  }
+  if (!load || !on(c, 'carga')) return;
   // sacaria: fiadas cruzadas, cada saco com a sua barriga
   const top = (x: number) => 1.3 - 0.16 * Math.abs(x / 1.1) ** 3;
   if (b.far) { b.use(LONA, 0xb79a68).box(2.4, 1.24, L - 0.5, 0, 0.64, -L / 2 - 0.02, 0.1); return; }
@@ -170,12 +177,25 @@ function heap(b: Mb, w: number, z0: number, z1: number, y: number, up: number, c
     return [s * w, y + up * e * (0.8 + 0.2 * Math.sin(t * 9 + s * 2)) + n * 0.05 * (e > 0.02 ? 1 : 0), z1 + (z0 - z1) * t];
   }, nz, nx, { crease: 20 });
 }
+/** tampa basculante com nervuras, pendurada pelo pino de cima */
+function gate(b: Mb, h: number, f: Finish, c: Ctx): void {
+  tint(b, f, c);
+  b.both(() => b.box(0.06, 0.22, 0.09, HW - 0.13, -0.06, -0.025, 0.014));
+  b.at(0, 0.03 - h, -0.01, () => {
+    b.box(HW * 2 - 0.2, h - 0.05, 0.04, 0, h / 2 - 0.01, 0, 0.01);
+    for (const x of [-0.72, 0, 0.72]) b.box(0.09, h - 0.12, 0.05, x, h / 2, -0.03, 0.016);
+    for (const y of [0.09, h - 0.12]) b.box(HW * 2 - 0.24, 0.1, 0.055, 0, y, -0.034, 0.018);
+  });
+}
 const cacamba = (load: boolean): Draw => (b, k, _z, f, c) => {
   const L = k.len ?? 5.2;
   const h = 1.12;
+  const G = -L + 0.05;
+  hinge(b, c, [0, h - 0.03, G - 0.02], () => gate(b, h, f, c));
+  if (load && on(c, 'carga')) heap(b, HW - 0.08, G + 0.12, -0.08, h - 0.14, 0.5, 0x8d8a84);
+  if (!on(c, 'caixa')) return;
   base(b, L, f, c, false);
   b.use(S.steel, 0x5b5f63).box(HW * 2 - 0.1, 0.02, L - 0.06, 0, -0.012, -L / 2, 0.004);
-  const G = -L + 0.05;
   b.both(() => {
     tint(b, f, c).plate(rpoly([[-0.03, 0], [-0.03, h + 0.06], [G + 0.1, h], [G - 0.05, 0]], 0.02, 2), 0.045, HW - 0.05, 0, 0, 0.006);
     // costelas em V invertido, viga de cima e de baixo
@@ -188,28 +208,21 @@ const cacamba = (load: boolean): Draw => (b, k, _z, f, c) => {
       for (const y of [0.3, 0.6, 0.9]) b.tube([[HW + 0.02, y, -0.24], [HW + 0.075, y, -0.24], [HW + 0.075, y, -0.5], [HW + 0.02, y, -0.5]], 0.011, 7, 3);
       for (let i = 0; i < 16; i++) b.ball(0.009, HW + 0.03, 0.05, -0.2 - i * ((L - 0.4) / 15), 6);
     });
-    // braço e pino da tampa
+    // pino da tampa
     b.use(S.steel, 0x7d8388).cyl(0.036, 0.11, 'x', HW - 0.03, h - 0.03, G - 0.02, 18, 0.006);
-    tint(b, f, c).box(0.06, 0.22, 0.09, HW - 0.13, h - 0.09, G - 0.045, 0.014);
   });
   // frente alta com aba que protege a cabine
   tint(b, f, c).box(HW * 2 - 0.06, h + 0.42, 0.05, 0, (h + 0.42) / 2, -0.03, 0.01);
   b.at(0, h + 0.42, -0.02, () => b.box(HW * 2 - 0.02, 0.045, 0.62, 0, 0.055, 0.24, 0.014, -0.2));
   for (const x of [-0.9, -0.3, 0.3, 0.9]) b.box(0.08, h + 0.36, 0.05, x, (h + 0.36) / 2, 0.006, 0.014);
-  // tampa de trás com nervuras
-  b.at(0, 0, G - 0.03, () => {
-    b.box(HW * 2 - 0.2, h - 0.05, 0.04, 0, h / 2 - 0.01, 0, 0.01);
-    for (const x of [-0.72, 0, 0.72]) b.box(0.09, h - 0.12, 0.05, x, h / 2, -0.03, 0.016);
-    for (const y of [0.09, h - 0.12]) b.box(HW * 2 - 0.24, 0.1, 0.055, 0, y, -0.034, 0.018);
-  });
   // fundo sujo e pistão
   b.use([0.9, 0.2, 0.3, 0.4], 0x4b4540).box(HW * 2 - 0.16, 0.02, L - 0.2, 0, 0.01, -L / 2, 0);
   b.use(S.paintMatte, 0x1d1f22).cyl(0.1, 0.5, 'y', 0, -0.3, -0.55, 18, 0.01);
-  if (load) heap(b, HW - 0.08, G + 0.12, -0.08, h - 0.14, 0.5, 0x8d8a84);
 };
 const bau: Draw = (b, k, _z, f, c) => {
   const L = k.len ?? 5.2;
   const H = 2.34;
+  if (!on(c, 'caixa')) return;
   base(b, L, f === 'aco' ? 'preto' : f, c, false);
   const W = HW - 0.02;
   b.use(ALU, 0xd4d8db).box(W * 2 - 0.02, H - 0.02, L - 0.04, 0, H / 2, -L / 2, 0.01);
@@ -254,6 +267,7 @@ const bau: Draw = (b, k, _z, f, c) => {
 const graneleiro = (cor: number): Draw => (b, k, _z, f, c) => {
   const L = k.len ?? 5.2;
   const h = 1.02;
+  if (!on(c, 'caixa')) return;
   base(b, L, f, c);
   planks(b, L);
   sides(b, L, h, 5, f, c, false);
@@ -327,8 +341,18 @@ function tractor(b: Mb): void {
   b.use(S.iron, 0x24272a);
   for (let i = -3; i <= 3; i++) b.box(0.05, 0.28, 0.2, i * 0.06, 0.66, 1.62, 0.014);
 }
+/** rampa em pé: duas longarinas e degraus de cantoneira; deita girando no pino de baixo */
+function ramp(b: Mb, f: Finish, c: Ctx): void {
+  tint(b, f, c);
+  for (const s of [1, -1]) b.box(0.05, RAMP, 0.1, s * 0.27, RAMP / 2, 0, 0.01);
+  for (let i = 0; i < 12; i++) b.box(0.5, 0.04, 0.07, 0, 0.12 + i * 0.186, 0, 0.008);
+  b.use(S.steel, 0x8f959a).cyl(0.03, 0.62, 'x', 0, 0, 0.02, 14, 0.006);
+}
 const prancha = (load: boolean): Draw => (b, k, _z, f, c) => {
   const L = k.len ?? 5.2;
+  hinge(b, c, [0, 0.02, -L + 0.03], () => b.both(() => b.at(0.72, 0, 0, () => ramp(b, f, c), c.layer ? 0 : -0.1)));
+  if (load && on(c, 'carga')) tied(b, L);
+  if (!on(c, 'caixa')) return;
   base(b, L, f, c, false);
   planks(b, L);
   b.both(() => {
@@ -336,20 +360,14 @@ const prancha = (load: boolean): Draw => (b, k, _z, f, c) => {
     tint(b, f, c);
     for (let z = -0.45; z > -L + 0.2; z -= 0.86) b.box(0.03, 0.12, 0.1, HW + 0.018, -0.07, z, 0.01);
     b.fine(() => { b.use(S.steel, 0xa2a8ad); for (let z = -0.88; z > -L + 0.2; z -= 0.86) b.tube(Array.from({ length: 9 }, (_, i) => [HW - 0.09, 0.008 + 0.035 * Math.sin((i / 8) * Math.PI), z + 0.045 * Math.cos((i / 8) * Math.PI)] as P3), 0.009, 7, 2); });
-    // rampa em pé: duas longarinas e degraus de cantoneira
-    b.at(0.72, 0.02, -L + 0.03, () => {
-      tint(b, f, c);
-      for (const s of [1, -1]) b.box(0.05, 1.7, 0.1, s * 0.27, 0.85, 0, 0.01);
-      for (let i = 0; i < 9; i++) b.box(0.5, 0.04, 0.07, 0, 0.12 + i * 0.18, 0, 0.008);
-      b.use(S.steel, 0x8f959a).cyl(0.03, 0.62, 'x', 0, 0, 0.02, 14, 0.006);
-      b.fine(() => b.bar([0.24, 1.0, 0.05], [0.24, 0.02, 0.75], 0.016, 8));
-    }, -0.1);
   });
   // painel da frente e guincho
   tint(b, f, c).box(HW * 2 - 0.05, 0.42, 0.06, 0, 0.21, -0.03, 0.016);
   b.use(S.iron, 0x3a3d41).box(0.5, 0.2, 0.26, 0, 0.12, -0.24, 0.03).cyl(0.075, 0.34, 'x', 0, 0.24, -0.24, 18, 0.01);
   b.fine(() => { b.use(S.steel, 0x9da3a8); for (let i = -6; i <= 6; i++) b.cyl(0.081, 0.02, 'x', i * 0.024, 0.24, -0.24, 18, 0.006); });
-  if (!load) return;
+};
+/** trator em cima da prancha, com calço e corrente */
+function tied(b: Mb, L: number): void {
   const zc = -L / 2 - 0.22;
   b.at(0, 0, zc, () => tractor(b));
   // calços e correntes
@@ -358,8 +376,14 @@ const prancha = (load: boolean): Draw => (b, k, _z, f, c) => {
     for (const [z, x] of [[zc - 0.72 - 0.62, 0.78], [zc - 0.72 + 0.62, 0.78], [zc + 1.12 + 0.4, 0.74]] as P2[]) b.box(0.32, 0.12, 0.16, x, 0.06, z, 0.02);
     b.fine(() => { b.use(S.steel, 0x8c9297); for (const [a, d] of [[[1.19, 0.03, zc + 1.95], [0.3, 0.52, zc + 1.2]], [[1.19, 0.03, zc - 1.75], [0.4, 0.66, zc - 0.95]]] as [P3, P3][]) { const n = 22; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; b.box(i % 2 ? 0.012 : 0.03, i % 2 ? 0.03 : 0.012, 0.05, a[0] + (d[0] - a[0]) * t, a[1] + (d[1] - a[1]) * t, a[2] + (d[2] - a[2]) * t, 0.004, -Math.atan2(d[1] - a[1], Math.hypot(d[0] - a[0], d[2] - a[2])), Math.atan2(d[0] - a[0], d[2] - a[2])); } } });
   });
-};
+}
 export const BEDS: Record<string, (b: Mb, k: Socket, z: number, f: Finish, c: Ctx) => void> = {
   madeira: madeira(false), amarrada: madeira(true), cacamba: cacamba(false), cheia: cacamba(true), bau,
   graneleiro: graneleiro(0x24272b), lonada: graneleiro(0xc65a1e), prancha: prancha(false), trator: prancha(true),
 };
+
+/** peças que se mexem: eixo da tampa no referencial da carroceria e ângulo com ela fechada e aberta */
+export function bedMoves(id: string, len: number, deck: number): { hinge: P3; shut: number; open: number; tip: number } {
+  if (id === 'cacamba' || id === 'cheia') return { hinge: [0, 1.09, -len + 0.03], shut: 0, open: 0.25, tip: 0.84 };
+  return { hinge: [0, 0.02, -len + 0.03], shut: -0.1, open: -Math.PI / 2 - Math.asin(Math.min(0.95, (deck + 0.02) / RAMP)), tip: 0 };
+}

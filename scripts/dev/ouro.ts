@@ -91,6 +91,13 @@ w.__o = {
     t.trim.led.value = on ? 1 : 0;
     t.kit().night(on ? 1 : 0);
   },
+  /** carroceria: basculada, tampa aberta, carga que resta (0..1) */
+  caixa(tip = 0, gate = 0, fill = 1) {
+    const k = t.kit();
+    k.tip(tip);
+    k.gate(gate);
+    k.fill(fill);
+  },
   /** engata uma carreta carregada; a frente dela sobe junto com a quinta roda */
   carreta(c: Cargo | '') {
     haul?.removeFromParent();

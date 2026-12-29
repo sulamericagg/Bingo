@@ -14,6 +14,7 @@ import { type NutModel, type RimModel, truckWheel, type TyreModel } from '../cus
 import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, susPose } from './chassis';
 import type { Spot } from '../skin/surf';
 import { type Ctx, DRAW, type Lamp, type Socket, WORLD } from './parts';
+import { bedMoves } from './bed';
 import { clean, type KitSpec, ON_CAB, type Pick, type Slot, SLOTS, STOCK } from './spec';
 
 export { CHASSIS, type Sus, SUS_MAX, SUS_MIN, susPitch, susPoint, susPose } from './chassis';
@@ -54,6 +55,10 @@ export interface Kit {
   apply(parts: KitSpec['parts']): KitGroup[] | null;
   /** onde a peça fica (para a câmera da oficina) */
   where(slot: Slot): THREE.Vector3;
+  /** carroceria, se tiver: bascula, abre a tampa ou deita as rampas (0..1) e mostra quanto resta da carga (0..1) */
+  tip(k: number): void;
+  gate(k: number): void;
+  fill(k: number): void;
   night(k: number): void;
   dispose(): void;
 }
@@ -133,8 +138,8 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   chassis.name = 'chassis';
   root.add(chassis, cab);
   const cur: Record<string, Required<Pick> | null> = {};
-  const own: Record<'cab' | 'chassis', Lamp[]> = { cab: [], chassis: [] };
-  const area: Record<'cab' | 'chassis', Spot[]> = { cab: [], chassis: [] };
+  const own: Record<'cab' | 'chassis' | 'bed', Lamp[]> = { cab: [], chassis: [], bed: [] };
+  const area: Record<'cab' | 'chassis' | 'bed', Spot[]> = { cab: [], chassis: [], bed: [] };
   const tags: Record<'cab' | 'chassis', Tag[]> = { cab: [], chassis: [] };
   const mesh: Partial<Record<'cab' | 'chassis', THREE.Group>> = {};
   let halo: THREE.Mesh | null = null;
@@ -145,6 +150,55 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     if (!g) return;
     g.removeFromParent();
     g.traverse((q) => (q as THREE.Mesh).isMesh && (q as THREE.Mesh).geometry.dispose());
+  };
+  const bed = new THREE.Group();
+  bed.name = 'carroceria';
+  chassis.add(bed);
+  const now = { tip: 0, gate: 0, fill: 1 };
+  const moves = () => {
+    const p = cur.carroceria;
+    const at = p && bedAt(def);
+    if (!at) return;
+    const m = bedMoves(p.id, at.len ?? 5.2, at.at[1]);
+    // gira no pino de trás, embaixo do assoalho
+    const a = -m.tip * now.tip;
+    const [y, z] = [-0.24, -(at.len ?? 5.2) + 0.3];
+    bed.rotation.x = a;
+    bed.position.set(at.at[0], at.at[1] + y - (y * Math.cos(a) - z * Math.sin(a)), at.at[2] + z - (y * Math.sin(a) + z * Math.cos(a)));
+    for (const g of bed.children) {
+      if (g.name === 'tampa') {
+        g.position.set(...m.hinge);
+        // a tampa da caçamba aberta, fica na vertical enquanto o corpo sobe
+        g.rotation.x = m.shut + (m.open - m.shut - a) * now.gate;
+      } else if (g.name === 'carga') {
+        g.visible = now.fill > 0.01;
+        g.scale.y = m.tip ? Math.max(0.02, now.fill) : 1;
+      }
+    }
+  };
+  const drawBed = () => {
+    for (const g of [...bed.children]) drop(g);
+    own.bed = [];
+    area.bed = [];
+    const p = cur.carroceria;
+    const at = p && bedAt(def);
+    const fn = p && DRAW.carroceria?.[p.id];
+    if (!p || !at || !fn) return;
+    for (const layer of ['caixa', 'tampa', 'carga'] as const) {
+      let first = true;
+      const g = part((b: Mb) => {
+        fn(b, at, p.size, p.finish, { ...col, lamps: first ? own.bed : null, skins: first ? area.bed : null, bed: true, layer });
+        first = false;
+      }, 38);
+      if (mat !== solidMat()) g.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh && m.material === solidMat()) m.material = mat; });
+      g.name = layer;
+      bed.add(g);
+    }
+    // luz e adesivo contam no referencial do caminhão
+    const [x, y, z] = at.at;
+    own.bed = own.bed.map((l) => ({ ...l, p: [l.p[0] + x, l.p[1] + y, l.p[2] + z] as P3 }));
+    for (const q of area.bed) { q.cab = false; q.p = [q.p[0] + x, q.p[1] + y, q.p[2] + z]; }
+    moves();
   };
   const draw = (k: 'cab' | 'chassis') => {
     const lamps: Lamp[] = [];
@@ -162,7 +216,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
         const p = cur[s];
         const at = socketOf(def, s);
         const fn = p && DRAW[s]?.[p.id];
-        if (!fn || !at || (k === 'cab') !== ON_CAB.has(s)) continue;
+        if (!fn || !at || s === 'carroceria' || (k === 'cab') !== ON_CAB.has(s)) continue;
         const one = () => fn(b, at, p.size, p.finish, c);
         // caminhão rebaixado: o para-lama sobe no quadro o que falta para o pneu não encostar
         if (s === 'paralama') b.at(0, lift, 0, one);
@@ -182,7 +236,8 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     area[k] = skins;
     tags[k] = got.map((q) => ({ ...q, cab: k === 'cab' }));
     kit.plates = [...tags.chassis, ...tags.cab];
-    kit.skins = [...area.chassis, ...area.cab];
+    if (k === 'chassis') drawBed();
+    kit.skins = [...area.chassis, ...area.bed, ...area.cab];
     (k === 'cab' ? cab : chassis).add(g);
   };
   const axle = new THREE.Group();
@@ -207,7 +262,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   };
   const lights = () => {
     if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); halo.removeFromParent(); }
-    kit.lamps = [...own.chassis, ...own.cab];
+    kit.lamps = [...own.chassis, ...own.bed, ...own.cab];
     halo = halos(kit.lamps);
     root.add(halo);
     if (!o.held) susPose(halo, def, sus);
@@ -256,6 +311,9 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       const p: P3 = [at.at[0], at.at[1] + (at.h ?? 0) / 2, at.front && !at.at[2] ? at.front.z : at.at[2]];
       return new THREE.Vector3(...p);
     },
+    tip(k) { now.tip = k; moves(); },
+    gate(k) { now.gate = k; moves(); },
+    fill(k) { now.fill = k; moves(); },
     night(k) {
       dark = k;
       if (!halo) return;
@@ -265,6 +323,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     dispose() {
       drop(mesh.cab);
       drop(mesh.chassis);
+      for (const g of [...bed.children]) drop(g);
       for (const c of [...axle.children]) drop(c);
       if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); }
     },

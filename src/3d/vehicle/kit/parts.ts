@@ -27,6 +27,8 @@ export interface Ctx {
   /** superfícies que aceitam adesivo (nulo nos níveis de longe) */
   skins?: Spot[] | null;
   /** tem carroceria em cima do quadro (caminhão que não puxa carreta) */
+  /** só uma parte da carroceria (bed.ts) */
+  layer?: 'caixa' | 'tampa' | 'carga';
   bed?: boolean;
 }
 /** curva da frente do caminhão vista de cima */
