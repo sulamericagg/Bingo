@@ -466,3 +466,6 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T9** O dono mandou 9 fotos de Rosário do Sul: o nosso trevo era o mesmo desenho repetido em toda cidade. Regra daqui em diante: nenhuma cidade entra no mapa sem o traçado real (OpenStreetMap) da entrada dela, comparado de cima com o satélite, e sem os marcos conhecidos (ponte, viaduto, letreiro, silos). Faixas, preferência e velocidade seguem o Código de Trânsito. Fotos em /home/user/ref-ouro/rosario. Frente: wip/cidade.
 - **T10** Nada atravessa o chão nem outra peça (pá da escavadeira). Teste automático no cenário e nas cargas.
 - **T11** Pórtico com placas por cima da pista: feito (portico.ts).
+- **T12** Lavagem refeita: "que horrível essa lavagem, poluição, cenário todo cagado, as mãos não são nem do motorista". Lavar no POSTO, tela limpa (só a barra e um botão), mãos do motorista escolhido.
+- **T13** T5 passa para a frente da fila: posto, comida, compra, dormir, animações. Vai no APK final.
+- **T14** Universo compartilhado: caminhões do trânsito, outdoors, fretes e lojas com os nossos jogos (Bloop Pink, a Fábrica, Mercadinho, Bloop World). Depois: cartão no menu para baixar o outro jogo (só com o Bloop World na loja).
