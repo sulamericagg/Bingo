@@ -8,7 +8,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { Dents } from '../vehicle/dent';
-import { fleetColor, frota, type Car } from './cars';
+import { carroFila, fleetColor, frota, type Car } from './cars';
 import { enxerga } from './faixa';
 import { Lamps } from './lamps';
 import { HALF, type Road } from './road';
@@ -73,6 +73,9 @@ export interface One {
   /** há quanto tempo leva farol alto por trás, ou está sem ninguém à vista de noite */
   luz: number;
   limpo: number;
+  /** carro de fila: some de vez quando sai de cena */
+  extra?: boolean;
+  foi?: boolean;
 }
 const O = [0, 0, 0, 0, 0];
 const J = { ate: 0, de: 0, vl: 0, T: 0 };
@@ -91,12 +94,16 @@ export class Traffic {
   onBuzina: ((c: One, brava: boolean) => void) | null = null;
   /** ultrapassagens começadas, desistidas e as mal feitas (conferência) */
   readonly conta = { passou: 0, desistiu: 0, mau: 0 };
+  /** outros veículos em cena que não são daqui (o guincho): todos freiam atrás deles */
+  readonly corpos: Body[] = [];
+  private juntos: Body[] = [];
+  private vagos: One[] = [];
   private seed = 7;
   private tique = 0;
   private lamps: Lamps;
   constructor(
     private road: Road,
-    scene: THREE.Object3D,
+    private cena: THREE.Object3D,
     n: number,
     /** limite (m/s) em s */
     private limit: (s: number) => number,
@@ -105,14 +112,28 @@ export class Traffic {
     /** faixas por sentido em s: 2 ou 3 = lenta na direita, rápida na esquerda, sem usar a contramão */
     private largas: (s: number) => number = () => 1,
   ) {
-    this.lamps = new Lamps(scene, n * 8);
+    this.lamps = new Lamps(cena, n * 8 + 60);
     for (let i = 0; i < n; i++) {
       const car = frota(i);
-      scene.add(car.root);
+      cena.add(car.root);
       const way = i % 5 < 3 ? -1 : 1;
-      this.cars.push({ car, way, s: s + 120 + (i / n) * span, s0: 0, v: 15, a: 0, k: this.pressa(car), len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0]), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma: 4 + i, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0 });
+      this.cars.push(this.um(car, way, s + 120 + (i / n) * span, 4 + i));
     }
     for (const c of this.cars) c.s0 = c.s;
+  }
+  private um(car: Car, way: 1 | -1, s: number, calma: number): One {
+    return { car, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0]), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0 };
+  }
+  /** fila parada de `n` carros simples a partir de s, para trás de quem vai em `way`. Chame fora da vista */
+  fila(n: number, s: number, way: 1 | -1): void {
+    for (let i = 0; i < n; i++) {
+      const q = s - way * i * 7.6;
+      if (this.cars.some((o) => o.way === way && Math.abs(o.s - q) < 5 + o.len / 2)) continue;
+      const c = this.vagos.pop() ?? this.um(carroFila(this.cars.length * 5 + i), way, q, 20);
+      Object.assign(c, { way, s: q, s0: q, v: 0, a: 0, off: 0, vo: 0, vk: 0, skew: 0, hurt: false, extra: true, foi: false, passa: null, calma: 20, cede: 0, alerta: true, seta: 0 });
+      if (!c.car.root.parent) this.cena.add(c.car.root);
+      this.cars.push(c);
+    }
   }
   private rnd(): number {
     this.seed = (this.seed * 16807) % 2147483647;
@@ -187,7 +208,13 @@ export class Traffic {
     return true;
   }
   /** `bodies` = jogador e carretas (0 = quem manda na cena) */
-  step(dt: number, bodies: Body[]): void {
+  step(dt: number, quem: Body[]): void {
+    let bodies = quem;
+    if (this.corpos.length) {
+      bodies = this.juntos;
+      bodies.length = 0;
+      bodies.push(...quem, ...this.corpos);
+    }
     const me = bodies[0];
     const { road } = this;
     this.tique++;
@@ -240,13 +267,13 @@ export class Traffic {
       const v0 = fora ? Math.min(36, Math.max(lim * 1.02, livre, pa!.vl + 7), turn * 1.15) : livre * (1 - 0.2 * Math.min(2.4, beira));
       let gap = 1e3;
       let vl = v0;
-      let quem: One | Body | null = null;
+      let atras: One | Body | null = null;
       const see = (o: One | Body | null, s: number, back: number, v: number) => {
         const g = (s - c.s) * w - back - c.len / 2;
         if ((s - c.s) * w > 0 && g < gap) {
           gap = Math.max(0.3, g);
           vl = v;
-          quem = o;
+          atras = o;
         }
       };
       const aqui = this.lat(c);
@@ -281,8 +308,15 @@ export class Traffic {
       c.spin += (c.v / c.car.r) * dt;
       c.roll += (-c.a * 0.006 - c.roll) * Math.min(1, dt * 5);
       this.ultrapassa(c, bodies, dt, n, gap, vl, livre, !!dv0);
-      this.sinais(c, me, dt, gap, quem, lim, bodies);
+      this.sinais(c, me, dt, gap, atras, lim, bodies);
       this.some(c, me, idx);
+    }
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      if (!c.foi) continue;
+      c.car.root.visible = false;
+      this.cars.splice(i, 1);
+      this.vagos.push(c);
     }
   }
   /** seta → vai → volta; ou desiste */
@@ -422,6 +456,7 @@ export class Traffic {
     if (d < -170 && (this.tique + i * 5) % 30 === 0 && (c.way < 0 || c.v < me.v) && !enxerga(this.road, me.s, c.s, 7, 4, 70)) this.put(c, me);
   }
   private put(c: One, me: Body): void {
+    if (c.extra) return void (c.foi = true);
     c.k = this.pressa(c.car);
     // parte de quem tem pressa vem de trás e alcança o caminhão
     const tras = c.way > 0 && !c.car.pesado && me.s > TRAS + 260 && me.v < 25 && this.rnd() < 0.5;

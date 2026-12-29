@@ -5,7 +5,7 @@ import type { P3 } from '../../3d/model/mb';
 import { Screen } from '../garimpo/models/cockpit';
 
 export interface Alert {
-  kind: 'radar' | 'posto';
+  kind: 'radar' | 'posto' | 'sinistro' | 'obra';
   /** metros que faltam */
   m: number;
   limit?: number;
@@ -27,7 +27,18 @@ function icon(x: CanvasRenderingContext2D, k: Alert['kind'], cx: number, cy: num
   x.fill();
   x.fillStyle = x.strokeStyle = '#ffffff';
   x.lineWidth = 0.13;
-  if (k === 'radar') {
+  if (k === 'sinistro' || k === 'obra') {
+    x.lineJoin = 'round';
+    x.lineWidth = 0.17;
+    x.beginPath();
+    x.moveTo(0, -0.58);
+    x.lineTo(0.62, 0.42);
+    x.lineTo(-0.62, 0.42);
+    x.closePath();
+    x.stroke();
+    x.fillRect(-0.07, -0.22, 0.14, 0.32);
+    x.fillRect(-0.07, 0.17, 0.14, 0.13);
+  } else if (k === 'radar') {
     x.beginPath();
     x.roundRect(-0.56, -0.42, 0.78, 0.46, 0.09);
     x.fill();
@@ -99,14 +110,14 @@ export function drawPhone(x: CanvasRenderingContext2D, w: number, h: number, pts
   x.fill();
   x.stroke();
   if (a) {
-    x.fillStyle = bad ? '#d8261c' : a.kind === 'radar' ? '#12344d' : '#14502f';
+    x.fillStyle = bad ? '#d8261c' : a.kind === 'radar' ? '#12344d' : a.kind === 'posto' ? '#14502f' : '#6b3208';
     x.beginPath();
     x.roundRect(0, 0, w * 0.68, h, [0, h * 0.1, h * 0.1, 0]);
     x.fill();
     // cresce de 700 m até 100 m, e pulsa acima do limite
     const g = Math.max(0, Math.min(1, 1 - (a.m - 100) / 600));
     const r = h * (0.17 + 0.09 * g) * (bad ? 1 + 0.06 * Math.sin(t * 12) : 1);
-    icon(x, a.kind, w * 0.17, h * 0.32, r, bad ? '#7d0f0a' : a.kind === 'radar' ? '#2f9dff' : '#2fb866');
+    icon(x, a.kind, w * 0.17, h * 0.32, r, bad ? '#7d0f0a' : a.kind === 'radar' ? '#2f9dff' : a.kind === 'posto' ? '#2fb866' : '#e8791c');
     if (a.limit) disc(x, w * 0.48, h * 0.32, h * (0.19 + 0.05 * g), a.limit);
     x.fillStyle = '#ffffff';
     x.font = `800 ${h * 0.36}px ${FONT}`;

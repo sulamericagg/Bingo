@@ -33,6 +33,8 @@ function turn(x: CanvasRenderingContext2D, side: number, px: number, py: number,
 /** o que há em volta da rota, já na base da tela (x para a esquerda, z para a frente, em metros) */
 export interface Around {
   lines: { river: boolean; w: number; p: [number, number][] }[];
+  /** acidente ou obra na rota (x, z como nas linhas) */
+  marcas?: [number, number][];
   /** nome da estrada */
   name: string;
 }
@@ -61,6 +63,24 @@ export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night
   line(h * 0.19, night ? '#1c252d' : '#2b3742');
   line(h * 0.125, '#7a3a00');
   line(h * 0.09, '#ff8f1f');
+  for (const [a, b] of around?.marcas ?? []) {
+    const px = w * 0.5 - a * k;
+    const py = cy - b * k;
+    const r = h * 0.09;
+    x.fillStyle = '#e02a1c';
+    x.strokeStyle = '#ffffff';
+    x.lineWidth = h * 0.02;
+    x.beginPath();
+    x.moveTo(px, py - r);
+    x.lineTo(px + r, py + r * 0.8);
+    x.lineTo(px - r, py + r * 0.8);
+    x.closePath();
+    x.fill();
+    x.stroke();
+    x.fillStyle = '#ffffff';
+    x.fillRect(px - r * 0.12, py - r * 0.4, r * 0.24, r * 0.55);
+    x.fillRect(px - r * 0.12, py + r * 0.32, r * 0.24, r * 0.24);
+  }
   // onde estou
   x.fillStyle = '#f4f7fa';
   x.strokeStyle = night ? '#0b1015' : '#141b22';

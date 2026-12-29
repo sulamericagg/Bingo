@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { sfx } from '../../3d/common/sfx';
 import { music } from '../../audio/music';
 import { audio } from '../../core/audio';
-import { buzina } from './buzina';
+import { buzina, chiado } from './buzina';
 import { pushBack } from '../../core/back';
 import { addCoins } from '../../core/economy';
 import { loadMode, QualityGovernor, type Tier } from '../../core/quality';
@@ -684,6 +684,8 @@ export class Ouro implements MiniGameHandle {
   /** o aviso do meio sai pelo relógio do jogo (com a máquina lenta ele ficava parado na tela) */
   private noteOff: (() => void) | null = null;
   private noteT = 0;
+  /** já falou do acidente que vem */
+  private avisado = false;
   /** o pino encaixou */
   private hooked(): void {
     const d = this.drive!;
@@ -705,7 +707,16 @@ export class Ouro implements MiniGameHandle {
     if (d.fuel <= 0) return this.tank(0.3, 260);
     if (!this.arrived) {
       const g = this.pump;
-      if (g) this.tank(1, g);
+      if (g) return this.tank(1, g);
+      const p = d.pedido;
+      if (!p) return;
+      // rádio: chiado, legenda com a rodovia e o quilômetro, e o guincho sai da base
+      d.comunica();
+      chiado(2.4);
+      clearNotify();
+      setNotifyAlign('center');
+      this.noteOff = notify(t('ouro.comunicado', '{br}, km {km}: veículo quebrado no acostamento. Guincho a caminho.', { br: p.br, km: p.km }), { icon: 'warning', ms: 6500 });
+      this.noteT = 6.5;
       return;
     }
     this.set('fim');
@@ -1038,7 +1049,11 @@ export class Ouro implements MiniGameHandle {
       this.wait = 0.1;
       const help = { icon: 'warning' as const, label: t('gb.rp.callHelp', 'Chamar socorro') };
       const gas = this.pump;
-      hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${fmt(gas)}` } : null);
+      hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${fmt(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
+      if (d.alert?.kind === 'sinistro') {
+        if (!this.avisado) this.swap(t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.'), 'warning');
+        this.avisado = true;
+      } else if (!d.alert) this.avisado = false;
       if (d.fuel < 0.15 && !this.low) {
         this.low = true;
         hud.open(8);

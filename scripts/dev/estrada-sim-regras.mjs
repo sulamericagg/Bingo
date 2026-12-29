@@ -84,5 +84,5 @@ export default async function ({ M, road, check, MODE }) {
     const A = novo(1000), B = novo(1000); roda(A, corpo(1000, 19), 120, 19); roda(B, corpo(1000, 19), 120, 19);
     check('mesma semente e mesmo caminho: trânsito idêntico', A.cars.every((c, i) => c.s === B.cars[i].s && c.off === B.cars[i].off));
   }
-  if (MODE === 'sinistro') await (await import('./estrada-sim-sinistro.mjs')).default({ M, road, check, novo, corpo, roda, nota, lat, DT });
+  if (MODE === 'sinistro') await (await import('./estrada-sim-sinistro.mjs')).default({ M, road, check, corpo, nota, lat, DT });
 }

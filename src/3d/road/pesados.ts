@@ -116,14 +116,3 @@ export function caminhao(b: Mb, col: number, leito: Leito): void {
   b.decal('plate', 0.4, 0.13, 0, 0.72, -5.268, Math.PI).decal('plate', 0.4, 0.13, 0, 0.62, 5.348);
   b.mud = null;
 }
-/** carro da fila ao longe: poucas faces, mesma silhueta */
-export function carrinho(b: Mb): void {
-  b.use(S.paint, 0xffffff).box(1.74, 0.56, 4.1, 0, 0.62, 0, 0.12);
-  b.use(S.plastic, 0x10161b).box(1.5, 0.5, 2.1, 0, 1.1, -0.25, 0.16);
-  b.use(S.paint, 0xffffff).box(1.36, 0.06, 1.5, 0, 1.38, -0.3, 0.03);
-  b.both(() => {
-    for (const z of [1.3, -1.3]) b.use(S.rubber, 0x141516).cyl(0.31, 0.2, 'x', 0.8, 0.31, z, 10, 0);
-    b.light(0xd8d4c8, 0.3).box(0.3, 0.12, 0.03, 0.62, 0.72, 2.06, 0.01);
-    b.light(0xb02a1c, 0.35).box(0.28, 0.14, 0.03, 0.66, 0.74, -2.06, 0.01);
-  });
-}

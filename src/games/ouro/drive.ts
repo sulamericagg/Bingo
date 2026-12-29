@@ -474,11 +474,20 @@ export class Drive {
     const over = this.radars.step(dt, front, rig.v > 0 ? kmh : 0, this.camera);
     if (over > 0) this.onFlash?.(over, Math.round(kmh - over));
     const r = rig.v >= 0 ? this.radars.next(front) : null;
-    if (r) this.alert = { kind: 'radar', m: r[0], limit: r[1], over: kmh > r[1] + 1 };
+    const a = this.via?.avisos?.(front).find((q) => q.s > front && q.s - front < (q.kind === 'sinistro' ? 1600 : 600));
+    if (a && (!r || r[0] > 350)) this.alert = { kind: a.kind, m: a.s - front };
+    else if (r) this.alert = { kind: 'radar', m: r[0], limit: r[1], over: kmh > r[1] + 1 };
     else {
       const p = this.road.stops.find((q) => q.kind === 'station' && q.s - front > 20 && q.s - front < 800);
       this.alert = p ? { kind: 'posto', m: p.s - front } : null;
     }
+  }
+  /** alguém quebrado por perto para comunicar no rádio */
+  get pedido(): { br: string; km: number } | null {
+    return this.via?.comunica?.() ?? null;
+  }
+  comunica(): void {
+    this.via?.chama?.();
   }
   /** o que falta para engatar: 'setas' (ir até a frente dela), 'encaixe' (dar ré até o pino) ou nada */
   get aim(): 'setas' | 'encaixe' | null {
@@ -830,7 +839,8 @@ export class Drive {
       if (q.kind === 'town') for (const d of [-0.6, 0, 0.6]) lines.push({ river: false, w: 7 * near, p: [at(q.s + d * h, -130), at(q.s + d * h, 130)] });
       else lines.push({ river: false, w: 7 * near, p: [at(q.s - h * 0.7, 0), at(q.s - h * 0.4, q.side * 22), at(q.s + h * 0.4, q.side * 22), at(q.s + h * 0.7, 0)] });
     }
-    return { lines, name: `OT-${101 + ((this.goal.length * 37 + Math.round(road.L)) % 380)}` };
+    const marcas = (this.via?.avisos?.(rig.s) ?? []).filter((q) => seen(q.s)).map((q) => at(q.s, 0));
+    return { lines, marcas, name: `OT-${101 + ((this.goal.length * 37 + Math.round(road.L)) % 380)}` };
   }
   /** próxima curva de verdade: para que lado (+1 esquerda) e a quantos metros; null = reta até onde se vê */
   private bend(): { side: number; m: number } | null {

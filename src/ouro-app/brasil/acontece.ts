@@ -12,7 +12,12 @@ import type { EmitOpts, Emitter, ParticleKind } from '../../3d/gfx/particles';
 import { S, solidMat } from '../../3d/model/mats';
 import { geom, type Mb } from '../../3d/model/mb';
 import { hash2 } from '../../3d/nature';
-import { buildTraffic } from '../../3d/road/cars';
+import { buildTraffic, fleetColor, pesado } from '../../3d/road/cars';
+import { Lamps } from '../../3d/road/lamps';
+import type { Body } from '../../3d/road/traffic';
+import type { Solids } from '../../3d/road/solids';
+import { Dents } from '../../3d/vehicle/dent';
+import { t as fala } from '../../i18n';
 import { Sombra } from '../../3d/road/sombra';
 import type { RoadWorld } from '../../3d/road/world';
 import type { Look } from './bioma';
@@ -21,16 +26,18 @@ import type { Bio } from './dados';
 import type { Estrada } from './estrada';
 import type { Gado } from './gado';
 import { alguem, type Gente, pessoa } from './gente';
-import { aviso, bastao } from './placas';
+import { aviso, bastao, placa } from './placas';
+import { planeja, type Sinistro, vez } from './sinistro';
 
 /** um lugar a cada tantos metros de pista */
 const PASSO = 1150;
-/** nasce a esta distância à frente e some a esta distância atrás */
-const NASCE = 640;
-const SOME = 240;
+/** some a esta distância atrás (quem olha para trás já não vê) */
+const SOME = 600;
+/** um sinistro monta mais cedo: a fila dele também nasce fora da vista */
+const ANTES = 110;
 const O = [0, 0, 0, 0, 0];
 const TAU = Math.PI * 2;
-export type Tipo = 'colheita' | 'boiada' | 'obra' | 'blitz' | 'quebrado' | 'feira' | 'romaria' | 'mate' | 'queimada' | 'revoada' | 'garimpo' | 'buggy' | 'balsa' | 'parada';
+export type Tipo = 'colheita' | 'boiada' | 'obra' | 'blitz' | 'quebrado' | 'feira' | 'romaria' | 'mate' | 'queimada' | 'revoada' | 'garimpo' | 'buggy' | 'balsa' | 'parada' | 'sinistro';
 /** quem está dirigindo */
 export interface Eu {
   s: number;
@@ -43,6 +50,8 @@ interface Ativo {
   grp: THREE.Group;
   passo?(dt: number, t: number, eu: Eu): void;
   fim?(): void;
+  /** quebrado: dá para comunicar no radio, e já comunicou? */
+  radio?: { feito: boolean };
 }
 /** o que cada bioma tem, com peso */
 const TEM: Record<Bio, Partial<Record<Tipo, number>>> = {
@@ -74,13 +83,38 @@ export class Acontece {
   private caixas: { g: () => [number, number, number, number]; w: number; l: number; h: number }[] = [];
   private lod: 0 | 1;
   private aves: THREE.InstancedMesh | null = null;
-  constructor(private cena: THREE.Object3D, private land: RoadWorld, private road: Estrada, private look: Look, private gado: Gado, nivel: Tier, private jogo: Jogo) {
+  private lamps: Lamps;
+  /** nasce a esta distância à frente: além do que se desenha */
+  private nasceEm: number;
+  readonly sinistros: Sinistro[];
+  private pos = new Set<Sinistro>();
+  constructor(private cena: THREE.Object3D, private land: RoadWorld, private road: Estrada, private look: Look, private gado: Gado, nivel: Tier, private jogo: Jogo, private vale: Tipo[] | null = null, private solidos: () => Solids | null = () => null) {
     this.lod = nivel >= 2 ? 0 : 1;
+    this.nasceEm = land.ahead + 70;
+    this.lamps = new Lamps(cena, 48);
+    this.sinistros = !vale || vale.includes('sinistro') ? planeja(road.L, road.seed, (s) => this.livre(s, 230, true)) : [];
     this.sombra = new Sombra(cena, 72);
   }
   /** o que está acontecendo por perto (conferência) */
   get agora(): { tipo: Tipo; s: number }[] {
     return this.vivos.map(({ tipo, s }) => ({ tipo, s }));
+  }
+  /** o que avisar no telefone e no mapa: o sinistro de longe, a obra quando já existe */
+  avisos(s: number): { s: number; kind: 'sinistro' | 'obra' }[] {
+    const l: { s: number; kind: 'sinistro' | 'obra' }[] = this.sinistros.filter((q) => q.s > s - 60 && q.s < s + 2200).map((q) => ({ s: q.s, kind: 'sinistro' }));
+    for (const a of this.vivos) if (a.tipo === 'obra' && a.s > s - 60) l.push({ s: a.s, kind: 'obra' });
+    return l.sort((a, b) => a.s - b.s);
+  }
+  /** trecho de 40 em volta do sinistro */
+  lento(s: number): boolean {
+    return this.sinistros.some((q) => Math.abs(q.s - s) < 210);
+  }
+  /** há um quebrado perto e ninguém comunicou? devolve o lugar */
+  pede(eu: Eu): number | null {
+    return this.vivos.find((a) => a.radio && !a.radio.feito && eu.s > a.s - 90 && eu.s < a.s + 170)?.s ?? null;
+  }
+  chama(): void {
+    for (const a of this.vivos) if (a.radio) a.radio.feito = true;
   }
   /* ------------------------------ sorteio ------------------------------ */
   private livre(s: number, folga: number, reta = false): boolean {
@@ -116,6 +150,7 @@ export class Acontece {
       buggy: () => dia && !chove && this.livre(s, 100),
       balsa: () => this.road.bridges.some((b) => Math.abs((b.s0 + b.s1) / 2 - s) < 420 && b.s1 - b.s0 > 60),
       parada: () => this.livre(s, 70, true),
+      sinistro: () => false,
     };
     const l = (Object.entries(TEM[look.rota.bio(s)]) as [Tipo, number][]).filter(([t]) => !this.ultimos.includes(t) && cabe[t]());
     let w = r * l.reduce((a, q) => a + q[1], 0);
@@ -138,11 +173,19 @@ export class Acontece {
     if (this.ultimos.length > 4) this.ultimos.shift();
   }
   /* ------------------------------ andamento ------------------------------ */
-  update(dt: number, t: number, eu: Eu): void {
-    const i = Math.floor((eu.s + NASCE) / PASSO - 0.5);
+  private cam = new THREE.Vector3();
+  update(dt: number, t: number, eu: Eu, cam?: THREE.Vector3): void {
+    this.lamps.begin();
+    this.cam = cam ?? this.cam;
+    const i = Math.floor((eu.s + this.nasceEm) / PASSO - 0.5);
     this.feito ??= Math.floor((eu.s + 120) / PASSO - 0.5);
+    let sin: Sinistro | undefined;
     if (this.nasce) {
       if (this.nasce.next().done) this.nasce = null;
+    } else if ((sin = this.sinistros.find((q) => !this.pos.has(q) && q.s - eu.s < this.nasceEm + ANTES))) {
+      this.pos.add(sin);
+      // quem recomeça a viagem em cima do lugar passa livre
+      if (sin.s - eu.s > 160) this.nasce = this.monta('sinistro', sin.s, Math.floor(hash2(Math.floor(sin.s), this.road.seed % 9973) * 1e9));
     } else if (i > this.feito) {
       const k = ++this.feito;
       const semente = Math.floor(hash2(k, 71 + Math.floor(this.jogo.hora() / 6) * 13) * 1e9);
@@ -151,6 +194,7 @@ export class Acontece {
         const s = (k + 0.5) * PASSO + (hash2(k, 31) - 0.5) * 380 + d * 70;
         const tipo = this.escolhe(s, hash2(k * 5 + d, 47 + (semente % 97)));
         if (!tipo) continue;
+        if ((this.vale && !this.vale.includes(tipo)) || this.sinistros.some((q) => Math.abs(q.s - s) < 900) || s < eu.s + 500) break;
         this.nasce = this.monta(tipo, s, semente);
         break;
       }
@@ -161,7 +205,7 @@ export class Acontece {
       if (eu.s > a.s + SOME) {
         this.vivos.splice(k, 1);
         this.tira(a);
-      } else if (a.s < eu.s + 560) a.passo?.(dt, t, eu);
+      } else if (a.s < eu.s + this.nasceEm + ANTES + 20) a.passo?.(dt, t, eu);
     }
     const sol = this.land.green.sol;
     for (const c of this.caixas) {
@@ -169,6 +213,7 @@ export class Acontece {
       this.sombra.push(1, x + sol.dx * c.h * 0.5, y, z + sol.dz * c.h * 0.5, yaw, c.w + Math.abs(sol.dx) * c.h * 0.7, c.l + Math.abs(sol.dz) * c.h * 0.7, 0.9);
     }
     this.sombra.end();
+    this.lamps.end();
   }
   shift(dx: number, dz: number): void {
     for (const a of this.vivos) a.grp.position.set(a.grp.position.x - dx, 0, a.grp.position.z - dz);
@@ -183,6 +228,7 @@ export class Acontece {
     for (const a of this.vivos) this.tira(a);
     this.vivos = [];
     this.sombra.dispose();
+    this.lamps.dispose();
     this.aves?.geometry.dispose();
   }
   /* ------------------------------ ferramentas ------------------------------ */
@@ -251,6 +297,45 @@ export class Acontece {
     this.caixa(a, () => [s, lat], ry, g[0], g[1], g[2]);
     this.aoFim(a, () => c.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()));
     return c.root as THREE.Group;
+  }
+  /** caixa que segura o caminhão de quem dirige */
+  private duro(a: Ativo, s: number, lat: number, ry: number, w: number, l: number): void {
+    const S0 = this.solidos();
+    if (!S0) return;
+    const [x, , z, h] = this.at(s, lat);
+    const b = S0.add(x, z, h + ry, w / 2, l / 2, s);
+    this.aoFim(a, () => S0.drop(b));
+  }
+  /** luzes de um veículo do acontecimento: pisca-alerta e lanterna */
+  private luzes(a: Ativo, o: THREE.Object3D, z: { x: number; yf: number; zf: number; yr: number; zr: number }, t: number, alerta: boolean, anda = false): void {
+    _o.position.copy(o.position).add(a.grp.position);
+    _o.quaternion.copy(o.quaternion);
+    const on = alerta && t % 0.76 < 0.4;
+    for (const e of [1, -1]) {
+      if (on) this.lamps.put(_o, e * (z.x + 0.08), z.yr, z.zr - 0.02, 0.6, 0xff9a1c, 1, true, this.cam), this.lamps.put(_o, e * (z.x + 0.08), z.yf - 0.05, z.zf + 0.02, 0.5, 0xff9a1c, 1, false, this.cam);
+      if (anda) this.lamps.put(_o, e * z.x, z.yr, z.zr, 0.36, 0xff2a14, 0.6, true, this.cam), this.lamps.put(_o, e * z.x, z.yf, z.zf, 0.7, 0xffeccb, 0.8, false, this.cam);
+    }
+  }
+  /** viatura parada com o giroflex; devolve quem pisca */
+  private viatura(a: Ativo, s: number, lat: number, ry: number): (t: number) => void {
+    this.carro(a, 5, s, lat, ry);
+    this.duro(a, s, lat, ry, 1.8, 4.4);
+    const gir = [0, 1].map((k) =>
+      this.peca(a, (b) => {
+        b.use(S.plastic, 0x2a2c30).box(1.15, 0.06, 0.3, 0, 1.68, -0.2, 0.02);
+        b.light(k ? 0x3f6fd8 : 0xd8413a, 2.6).box(0.46, 0.11, 0.24, k ? 0.3 : -0.3, 1.76, -0.2, 0.03);
+        b.use([0.3, 0, 0, 0], k ? 0x552a28 : 0x27365c).box(0.46, 0.11, 0.24, k ? -0.3 : 0.3, 1.76, -0.2, 0.03);
+      }),
+    );
+    gir.forEach((o) => this.leva(a, o, s, lat, ry));
+    return (t) => gir.forEach((o, k) => {
+      const on = Math.floor(t * 3.4) % 2 === k;
+      o.visible = on;
+      if (!on) return;
+      _o.position.copy(o.position).add(a.grp.position);
+      _o.quaternion.copy(o.quaternion);
+      for (const v of [true, false]) this.lamps.put(_o, k ? 0.3 : -0.3, 1.77, v ? -0.36 : 0, 1.1, k ? 0x4f86ff : 0xff3a2a, 0.85, v, this.cam);
+    });
   }
   /** gente andando: três figuras, quatro tempos de passo cada uma */
   private *turma(a: Ativo, quem: Gente[], n: number): Generator<void, (l: { s: number; lat: number; ry: number; fase: number }[]) => void> {
@@ -491,15 +576,18 @@ export class Acontece {
     const s = a.s;
     const sg = rnd() < 0.65 ? -1 : 1;
     const ry = sg < 0 ? 0 : Math.PI;
-    this.carro(a, 1 + 6 * Math.floor(rnd() * 3), s, sg * 5.5, ry);
+    const f = sg < 0 ? 1 : -1;
+    const tipo = [0, 2, 3, 0][Math.floor(rnd() * 4)];
+    const car = this.carro(a, tipo + 6 * Math.floor(rnd() * 3), s, sg * 5.5, ry);
+    const luz = { x: 0.62, yf: 0.72, zf: 2.0, yr: 0.86, zr: -2.05 };
     yield;
-    const tri = (b: Mb) => {
+    const tri = this.peca(a, (b) => {
       b.use([0.3, 0.1, 0, 0], 0xb0382c);
       const p: [number, number, number][] = [[-0.28, 0.06, 0], [0.28, 0.06, 0], [0, 0.52, 0.05]];
       for (let i = 0; i < 3; i++) b.bar(p[i], p[(i + 1) % 3], 0.03, 4);
       b.use(S.steel, 0x55595b).bar([-0.2, 0.03, 0.15], [0.2, 0.03, -0.12], 0.012, 4);
-    };
-    const f = sg < 0 ? 1 : -1;
+    });
+    this.leva(a, tri, s - f * 30, sg * 4.7, ry + Math.PI);
     // galho na pista antes do triângulo: costume de estrada
     const galho = (b: Mb) => {
       for (let i = 0; i < (b.lo ? 5 : 11); i++) {
@@ -507,15 +595,264 @@ export class Acontece {
         b.use(S.leather, i % 2 ? 0x4b6136 : 0x5d6f3d).bar([0, 0.08, 0], [Math.cos(c) * 0.55, 0.12 + rnd() * 0.4, Math.sin(c) * 0.55], 0.05, 4);
       }
     };
-    this.junta(a, [
-      { s: s - f * 30, lat: sg * 4.7, ry: ry + Math.PI, f: tri }, { s: s - f * 44, lat: sg * 4.9, f: galho }, { s: s - f * 20, lat: sg * 4.8, f: galho },
-      { s: s + f * 4.6, lat: sg * 5.7, ry: ry + Math.PI, f: (b) => pessoa(b, { ...alguem(rnd, { saia: false, chapeu: 'bone' }), curva: 0.5, maoE: [0.18, 1.0, 0.62], maoD: [-0.18, 1.05, 0.62] }) },
-      { s: s + f * 1.5, lat: sg * 7.6, ry: ry + 1.4 * sg, f: (b) => pessoa(b, { ...alguem(rnd), maoD: [-0.14, 1.56, 0.14] }) },
-      { s: s + f * 5.2, lat: sg * 7.1, f: (b) => b.use(S.iron, 0x8f4034).box(0.6, 0.26, 0.3, 0, 0.13, 0, 0.03).use(S.steel, 0x9aa0a2).bar([0.5, 0.03, 0.3], [0.9, 0.03, 0.55], 0.02, 5) },
-    ]);
-    this.fumo(a, 'steam', { rate: 7, size: 1.7, life: 1.5, radius: 0.4 }, () => [s + f * 3.4, sg * 5.5, 1.3]);
-    this.fumo(a, 'smoke', { rate: 2, size: 1.2, radius: 0.3 }, () => [s + f * 3.3, sg * 5.5, 1.4]);
+    this.junta(a, [{ s: s - f * 44, lat: sg * 5.3, f: galho }, { s: s - f * 20, lat: sg * 6.6, f: galho }]);
+    const dono = alguem(rnd, { saia: false, chapeu: 'bone' });
+    // o dono debruçado no motor; depois em pé, a passo, para buscar o triângulo
+    const olha = this.peca(a, (b) => pessoa(b, { ...dono, curva: 0.5, maoE: [0.18, 1.0, 0.62], maoD: [-0.18, 1.05, 0.62] }));
+    this.leva(a, olha, s + f * 3, sg * 5.7, ry + Math.PI);
+    yield;
+    const anda = [0, 1, 2, 3].map((k) => this.peca(a, (b) => pessoa(b, { ...dono, passo: k / 4 })));
+    anda.forEach((o) => (o.visible = false));
+    const outro = this.peca(a, (b) => pessoa(b, { ...alguem(rnd), maoD: [-0.14, 1.56, 0.14] }));
+    this.leva(a, outro, s + f * 0.8, sg * 8, ry + 1.4 * sg);
+    this.duro(a, s, sg * 5.5, ry, 1.8, 4.4);
+    let fumega = 1;
+    this.fumo(a, 'steam', { rate: 6, size: 1.5, life: 1.5, radius: 0.35 }, () => [s + f * 1.6, sg * 5.5, fumega > 0 ? 1 : -60]);
+    a.radio = { feito: false };
+    // guincho de prancha: vem de fora da vista, encosta na frente, puxa o carro para cima e vai embora
+    let g: { root: THREE.Object3D; wheels: THREE.Object3D[]; luz: { x: number; yf: number; zf: number; yr: number; zr: number } } | null = null;
+    let nasceG: Generator<void, void> | null = null;
+    const rampa: THREE.Mesh[] = [];
+    const corpo: Body = { s: 0, lat: 0, v: 0, fore: 5.4, aft: 5.4 };
+    let gs = s - f * 640;
+    let gv = 21;
+    let gl = sg * 1.9;
+    let giro = 0;
+    let fase = 0;
+    let t0 = 0;
+    const alvo = s + f * 11.5;
+    const T = this.jogo.trafego;
+    const some = () => {
+      const L = T()?.corpos;
+      const i = L?.indexOf(corpo) ?? -1;
+      if (i >= 0) L!.splice(i, 1);
+    };
+    this.aoFim(a, () => {
+      some();
+      g?.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    });
+    const eu0 = this;
+    const constroi = function* (): Generator<void, void> {
+      const c = pesado('prancha', 0xc9c3b4, 23);
+      yield;
+      a.grp.add(c.root);
+      for (const e of [0.75, -0.75]) {
+        const m = eu0.peca(a, (b) => b.use(S.steel, 0x7c8285).box(0.42, 0.06, 2.9, 0, 0, -1.45, 0.01));
+        a.grp.remove(m);
+        c.root.add(m);
+        m.position.set(e, 1.16, -5.2);
+        m.rotation.x = Math.PI / 2;
+        rampa.push(m);
+      }
+      T()?.corpos.push(corpo);
+      g = c;
+    };
+    a.passo = (dt, t, eu) => {
+      const levado = fase >= 5;
+      if (!a.radio!.feito) return void this.luzes(a, car, luz, t, true);
+      t0 += dt;
+      if (!g) {
+        // só vem se quem chamou ficou por perto esperando
+        if (Math.abs(eu.s - s) > 260) return void this.luzes(a, car, luz, t, true);
+        if (t0 > 4) nasceG ??= constroi();
+        nasceG?.next();
+        this.luzes(a, car, luz, t, true);
+        return;
+      }
+      const passo = (de: number, ate: number, dur: number, lat0: number, lat1: number) => {
+        const k = Math.min(1, t0 / dur);
+        const q = de + (ate - de) * k;
+        const m = Math.floor(((Math.abs(ate - de) * k) / 1.3) * 4) & 3;
+        anda.forEach((o, i) => ((o.visible = i === m), i === m && this.leva(a, o, q, lat0 + (lat1 - lat0) * k, (ate > de ? 0 : Math.PI))));
+        return k >= 1;
+      };
+      const muda = () => ((fase++), (t0 = 0));
+      if (fase === 0 || fase === 5) {
+        // na estrada: segue o limite, freia atrás de quem estiver na faixa e encosta aos poucos
+        const meta = fase === 0 ? Math.max(0, (alvo - gs) * f) : 1e3;
+        let lim = Math.min(fase === 0 ? 21 : 19, Math.sqrt(2 * 1.9 * meta));
+        const ve = (q: number, lat: number, folga: number, v: number) => {
+          const d = (q - gs) * f - folga;
+          if (d > -4 && d < 70 && Math.abs(lat - gl) < 2.4) lim = Math.min(lim, Math.max(0, v + (d - 4) * 0.4));
+        };
+        ve(eu.s, eu.lat, f > 0 ? 24 : 13, eu.v * f);
+        for (const c of T()?.cars ?? []) if (c.way === f) ve(c.s, -c.way * 1.9 + c.off, 6 + c.len / 2, c.v);
+        gv += Math.max(-5 * dt, Math.min((fase === 0 ? 2 : 1.1) * dt, lim - gv));
+        gs += gv * f * dt;
+        const encosta = fase === 0 ? meta < 58 : (gs - alvo) * f < 26;
+        const l1 = sg * (encosta ? 5.4 : 1.9);
+        const vl = Math.max(-1.5, Math.min(1.5, (l1 - gl) * 0.8)) * Math.min(1, gv / 3);
+        gl += vl * dt;
+        giro += (gv / 0.5) * dt;
+        this.leva(a, g.root, gs, gl, ry + (vl * f) / Math.max(5, gv));
+        g.root.rotation.order = 'YXZ';
+        g.root.rotation.x = -Math.atan(this.road.grade(gs)) * f;
+        for (const w of g.wheels) w.rotation.x = giro * (w.position.x < 0 ? -1 : 1);
+        if (fase === 0 && meta < 0.4) muda();
+      } else if (fase === 1) {
+        // busca o triângulo
+        olha.visible = false;
+        fumega = 0;
+        if (passo(s + f * 3, s - f * 29.4, 19, sg * 6.8, sg * 5.3)) muda();
+      } else if (fase === 2) {
+        const v = passo(s - f * 29.4, s + f * 5.6, 20, sg * 5.3, sg * 7.4);
+        this.leva(a, tri, s - f * 29.4 + (f * 35 * t0) / 20, sg * (5.3 + (2.1 * t0) / 20) - f * 0.4, ry + 1.5, 0.55);
+        if (v) (tri.visible = false), muda();
+      } else if (fase === 3) {
+        for (const m of rampa) m.rotation.x = Math.PI / 2 - Math.min(1, t0 / 2) * (Math.PI / 2 + 0.41);
+        if (t0 > 2.4) muda();
+      } else if (fase === 4) {
+        const k = Math.min(1, t0 / 9);
+        for (const m of rampa) m.rotation.x = -0.41 * (1 - Math.max(0, (t0 - 9.5) / 2) * 1.9);
+        const cs = s + f * 10.2 * k;
+        const pe = Math.min(1.2, Math.max(0, (cs - (s + f * 1.6)) * f * 0.42));
+        this.leva(a, car, cs, sg * 5.5 + sg * -0.1 * k, ry, pe);
+        car.rotation.order = 'YXZ';
+        car.rotation.x = pe > 0.02 && pe < 1.19 ? -0.36 : 0;
+        // sobe na cabine: os dois vão pelo lado de fora
+        passo(s + f * 5.6, alvo + f * 4, 8, sg * 7.4, sg * 7.2);
+        this.leva(a, outro, s + f * (0.8 + (14 * Math.min(8, t0)) / 8), sg * 8.1, ry);
+        if (t0 > 11.6) (outro.visible = false), anda.forEach((o) => (o.visible = false)), muda(), (gv = 0);
+      }
+      corpo.s = gs;
+      corpo.lat = gl;
+      corpo.v = gv * f;
+      if (levado) {
+        // o carro vai na prancha
+        _o.position.set(0, 1.2, -1.3).applyQuaternion(g.root.quaternion);
+        car.position.copy(g.root.position).add(_o.position);
+        car.rotation.order = 'YXZ';
+        car.rotation.copy(g.root.rotation);
+        a.s = gs;
+        if (Math.abs(gs - eu.s) > this.nasceEm + 60) (a.grp.visible = false), some();
+      }
+      this.luzes(a, car, luz, t, !levado);
+      this.luzes(a, g.root, g.luz, t, fase > 0 || (alvo - gs) * f < 120, true);
+    };
   }
+  /** batida ou tombamento: uma faixa fechada (às vezes a pista toda no começo), polícia, fila e a vez de cada lado */
+  private *sinistro(a: Ativo, rnd: R): Generator<void, void> {
+    const s = a.s;
+    const q = this.sinistros.find((p) => p.s === s) ?? this.prova;
+    const L = q.lado;
+    const ry = L < 0 ? 0 : Math.PI;
+    const T = this.jogo.trafego;
+    const agora = () => this.jogo.relogio?.() ?? Date.now() / 1000;
+    // a pista esvazia longe da vista e a fila se forma: gente de verdade na frente, carros simples atrás
+    const nos = { s: s - 66, way: 1 as const };
+    const eles = { s: s + 76, way: -1 as const };
+    const des = L < 0 ? { a: s - 60, b: s + 30, way: 1 as const, off: 3.8 } : { a: s - 30, b: s + 60, way: -1 as const, off: -3.8 };
+    const tr = T();
+    if (tr) {
+      tr.clear(s - 130, s + 190);
+      tr.segura.push(nos, eles);
+      tr.desvio.push(des);
+      tr.fila(this.lod ? 3 : 4, s - 72, 1);
+      tr.fila(this.lod ? 5 : 8, s + 82, -1);
+    }
+    yield;
+    const tira = <X>(l: X[] | undefined, x: X) => void (l && l.includes(x) && l.splice(l.indexOf(x), 1));
+    this.aoFim(a, () => (tira(T()?.segura, nos), tira(T()?.segura, eles), tira(T()?.desvio, des)));
+    if (q.tipo === 'tombo') {
+      const c = pesado('bau', fleetColor(rnd(), true), 7);
+      const o = c.root;
+      a.grp.add(o);
+      this.leva(a, o, s, L * 1.75, ry + 0.13, 1.22);
+      o.rotation.order = 'YXZ';
+      o.rotation.z = Math.PI / 2 - 0.04;
+      this.caixa(a, () => [s, L * 3.5], ry + 0.13, 3.5, 10.6, 2.4);
+      this.duro(a, s, L * 3.5, ry + 0.13, 3.7, 10.6);
+      this.aoFim(a, () => o.traverse((m) => (m as THREE.Mesh).geometry?.dispose()));
+      yield;
+      const cx = (k: number) => (b: Mb) => b.use([0.9, 0, 0.1, 0.1], k % 3 ? 0xa07a4e : 0xb8935f).box(0.6, 0.5, 0.75, 0, 0.25, 0, 0.02).use([0.8, 0, 0, 0], 0xc9b487).box(0.1, 0.505, 0.76, 0, 0.25, 0, 0.004);
+      this.junta(a, Array.from({ length: this.lod ? 7 : 13 }, (_, i) => ({ s: s - (L < 0 ? 1 : -1) * (6 + rnd() * 5), lat: L * (1.4 + rnd() * 6), ry: rnd() * TAU, f: cx(i) })));
+      this.fumo(a, 'smoke', { rate: 5, size: 3.4, life: 3.4, radius: 0.6, color: 0x6a6662 }, () => [s + (L < 0 ? 4.6 : -4.6), L * 3, 1.4]);
+      this.fumo(a, 'steam', { rate: 4, size: 1.8, life: 1.6, radius: 0.4 }, () => [s + (L < 0 ? 4.8 : -4.8), L * 2.4, 1]);
+    } else {
+      // dois carros: a frente de um na lateral do outro, amassados de verdade
+      const l: [number, number, number, number][] = [[0, s - 2.2, L * 2.1, ry + 0.5], [3 + 6, s + 1.9, L * 3.3, ry + 2.0]];
+      const m: THREE.Group[] = [];
+      for (const [i, q0, lat, g] of l) {
+        m.push(this.carro(a, i, q0, lat, g));
+        this.duro(a, q0, lat, g, 1.8, 4.4);
+        yield;
+      }
+      a.grp.updateMatrixWorld(true);
+      const bate = (o: THREE.Group, x: number, z: number, dx: number, dz: number, k: number) => {
+        const p = new THREE.Vector3(x, 0.75, z).applyMatrix4(o.matrixWorld);
+        const d = new THREE.Vector3(dx, -0.1, dz).transformDirection(o.matrixWorld);
+        new Dents(o.children[0]).hit(p, d, k);
+      };
+      bate(m[0], 0.2, 2, 0, -1, 0.95);
+      bate(m[1], 0.85, 0.4, -1, 0, 0.85);
+      this.fumo(a, 'steam', { rate: 7, size: 2, life: 1.8, radius: 0.4 }, () => [s - 2.2 + (L < 0 ? 1.6 : -1.6), L * 2, 1]);
+      this.fumo(a, 'smoke', { rate: 4, size: 2.6, life: 3, radius: 0.4, color: 0x77736e }, () => [s - 2.2 + (L < 0 ? 1.8 : -1.8), L * 2, 1.2]);
+    }
+    yield;
+    const l: { s: number; lat: number; ry?: number; f: (b: Mb) => void }[] = [];
+    for (let d = -47; d <= 47; d += 6.7) l.push({ s: s + d, lat: L * (0.1 + Math.max(0, Math.abs(d) - 30) * 0.2), f: (b) => cone(b, 0, 0) });
+    const farda = (o: Partial<Gente> = {}): Gente => ({ camisa: 0x8a8264, calca: 0x3a4152, pele: alguem(rnd).pele, chapeu: 'bone', corChapeu: 0x3a4152, colete: true, ...o });
+    l.push(
+      { s: s - 63, lat: -4.75, ry: Math.PI, f: (b) => pessoa(b, farda({ maoD: [-0.32, 1.12, 0.3] })) },
+      { s: s + 73, lat: 4.75, f: (b) => pessoa(b, farda({ maoD: [-0.32, 1.12, 0.3] })) },
+      { s: s - 14, lat: L * 5.6, ry: 1.2, f: (b) => pessoa(b, farda({ maoE: [0.14, 1.12, 0.26], maoD: [-0.14, 1.12, 0.26] })) },
+      { s: s - 13, lat: L * 6.8, ry: -1.8, f: (b) => pessoa(b, alguem(rnd, { saia: false })) },
+    );
+    this.junta(a, l);
+    yield;
+    const gira = [this.viatura(a, s - 25, L * 2.9, ry + 0.35), this.viatura(a, s + 25, L * 6.6, ry)];
+    yield;
+    const aviso1 = placa({ cor: 'amarela', linhas: [{ t: fala('otapp.acidente', 'Acidente') }, { t: fala('otapp.afrente', 'à frente') }] }, 0.8);
+    this.finca(a, aviso1, s - 330, -9.2, Math.PI);
+    this.finca(a, aviso('obra', 40), s - 190, -7.9, Math.PI);
+    const pl = [bastao(true), bastao(false)];
+    const pl2 = [bastao(true), bastao(false)];
+    pl.forEach((o) => this.finca(a, o, s - 63.3, -4.43, Math.PI));
+    pl2.forEach((o) => this.finca(a, o, s + 73.3, 4.43, 0));
+    yield;
+    // o guincho: com a pista toda fechada trabalha na faixa livre; quando abre, encosta adiante
+    const g = pesado('prancha', 0xc9c3b4, 23);
+    a.grp.add(g.root);
+    this.aoFim(a, () => g.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()));
+    const f = L < 0 ? 1 : -1;
+    const poe = (x: typeof nos | typeof eles, on: boolean) => {
+      const l2 = T()?.segura;
+      if (!l2) return;
+      const i = l2.indexOf(x);
+      if (on && i < 0) l2.push(x);
+      else if (!on && i >= 0) l2.splice(i, 1);
+    };
+    // depois de aberta não fecha de novo; o guincho sai da frente em 9 s
+    let sai = vez(q, agora()).fechada ? 0 : 1;
+    let abriu = sai > 0;
+    if (abriu) this.duro(a, s + f * 44, L * 5.6, ry, 2.5, 10.6);
+    this.caixa(a, () => [s + f * (13 + 31 * sai), L * (-1.9 + 7.5 * Math.max(0, sai * 1.7 - 0.7))], ry, 2.4, 10.6, 2.6);
+    a.passo = (dt, t, eu) => {
+      const v = vez(q, agora());
+      if (!v.fechada) abriu = true;
+      if (abriu && sai < 1) {
+        sai = Math.min(1, sai + dt / 9);
+        if (sai === 1) this.duro(a, s + f * 44, L * 5.6, ry, 2.5, 10.6);
+      }
+      this.leva(a, g.root, s + f * (13 + 31 * sai), L * (-1.9 + 7.5 * Math.max(0, sai * 1.7 - 0.7)), ry - (sai > 0.4 && sai < 0.95 ? 0.2 * L * f : 0));
+      const cars = T()?.cars ?? [];
+      const dentro = (w: 1 | -1) => cars.some((c) => !c.hurt && c.way === w && c.s > s - 62 && c.s < s + 73);
+      const euDentro = eu.s > s - 64 && eu.s < s + 76;
+      const quem = sai < 1 ? 0 : v.fechada ? 1 : v.quem;
+      const la = quem < 0 && !euDentro && !dentro(1);
+      const ca = quem > 0 && !dentro(-1);
+      poe(nos, !ca);
+      poe(eles, !la);
+      pl[0].visible = !ca;
+      pl[1].visible = ca;
+      pl2[0].visible = !la;
+      pl2[1].visible = la;
+      gira.forEach((h, i) => h(t + i * 0.13));
+      this.luzes(a, g.root, g.luz, t, true, true);
+    };
+  }
+  /** o que a página de fotos usa quando pede um sinistro fora do sorteio */
+  prova: Sinistro = { s: 0, tipo: 'tombo', lado: -1, fechada: false, t0: 0 };
   private *feira(a: Ativo, rnd: R): Generator<void, void> {
     const s = a.s;
     const bio = this.look.rota.bio(s);
@@ -763,6 +1100,7 @@ export class Acontece {
   }
 }
 const UP = new THREE.Vector3(0, 1, 0);
+const _o = new THREE.Object3D();
 export interface Bichinho {
   r: string;
   x: number;

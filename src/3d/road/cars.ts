@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { archTrim, keys, side, well, wrapBumper, type SideOpts } from '../model/auto';
 import { hull } from '../model/hull';
-import { clamp, mix, Mb, part, rpoly, type P2, type P3 } from '../model/mb';
-import { S } from '../model/mats';
+import { clamp, geom, mix, Mb, part, rpoly, type P2, type P3 } from '../model/mb';
+import { S, solidMat } from '../model/mats';
 import { cabin } from '../model/cabin';
 import { newPlate } from '../model/decals';
 import { K, lamp, tailLamp, wheelMesh } from '../model/parts';
@@ -274,6 +274,21 @@ export function frota(i: number): Car {
   repaintable(car);
   car.paint!(fleetColor((i * 0.618034 + 0.13) % 1, car.box));
   return car;
+}
+/** carro da fila ao longe: a mesma lataria numa peça só, com vidro escuro e roda lisa (um desenho por carro) */
+export function carroFila(i: number): Car {
+  const kind = (['hatch', 'wagon', 'van'] as const)[i % 3];
+  const L = LOOKS[kind];
+  const g = geom((b) => {
+    body(b, L, fleetColor((i * 0.618034 + 0.3) % 1), i);
+    const a = L.cab[0][0] + 0.2;
+    const z = L.hood - 0.25;
+    b.use(S.plastic, 0x12181d).box(L.hw * 2 - 0.34, L.y1 - L.y0 + 0.2, z - a, 0, (L.y0 + L.y1) / 2, (a + z) / 2, 0.16);
+    b.both(() => { for (const q of [L.af, L.ar]) b.use(S.rubber, 0x17191b).cyl(L.r, 0.2, 'x', L.hw - 0.115, L.r, q, 14, 0.02).use(S.steel, 0x8d9396).cyl(L.r * 0.6, 0.21, 'x', L.hw - 0.115, L.r, q, 10, 0.01); });
+  }, 1);
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(g, solidMat()));
+  return { root, wheels: [], r: L.r, len: L.zf - L.zr + 0.1, luz: { x: L.hw - 0.27, yf: 0.72, zf: L.zf + 0.06, yr: 0.86, zr: L.zr - 0.05 } };
 }
 /** ônibus ou caminhão grande */
 export function pesado(q: 'onibus' | Leito, col: number, id = 90): Car {

@@ -5,7 +5,8 @@
 import type { Mapa } from '../../games/ouro/mapa';
 import type { Jogo, Trajeto } from '../../games/ouro/trajeto';
 import { PECA } from '../../3d/road/look';
-import { Acontece } from './acontece';
+import type { Solids } from '../../3d/road/solids';
+import { Acontece, type Tipo } from './acontece';
 import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
 import { type Escala, Gado, kmReal, viagem } from './index';
@@ -15,8 +16,8 @@ const LIGADAS = [...CIDADES].filter((c) => c.id === 'livramento' || kmReal(['liv
 /** abertas nesta versão: só entra no mural a cidade cuja viagem foi dirigida de ponta a ponta e vista em foto */
 const ABERTAS = ['livramento', 'rosario', 'santamaria', 'poa'];
 const L = LIGADAS.filter((c) => ABERTAS.includes(c.id));
-/** acontecimentos de beira de estrada (acontece.ts): prontos no código, entram na próxima atualização */
-const ACONTECE = false;
+/** acontecimentos que já valem (acontece.ts); os outros estão prontos no código e entram na próxima atualização */
+const VALE: Tipo[] = ['sinistro', 'quebrado', 'obra', 'blitz'];
 const ESCALA: Escala = 20;
 const guarda = new Map<number, number>();
 const LIVRE = 74;
@@ -37,10 +38,11 @@ export const mapa: Mapa = {
     let gado: Gado | null = null;
     let vida: Acontece | null = null;
     let quem: Jogo['eu'] | null = null;
+    let duros: Solids | null = null;
     return {
       road,
       limite(q) {
-        if (q < 132 || q > rota.L - 104) return 40;
+        if (q < 132 || q > rota.L - 104 || vida?.lento(q)) return 40;
         for (const p of rota.pontos) if ((p.tipo === 'cidade' || p.tipo === 'passa') && Math.abs(p.s - q) < 210) return 60;
         // na curva fechada a placa manda reduzir antes de entrar: 80 num raio de 145 m vira o caminhão carregado
         for (const c of rota.curvas) if (q > c.s0 - 70 && q < c.s1 + 10) return c.r < 120 ? 40 : 60;
@@ -49,6 +51,7 @@ export const mapa: Mapa = {
       falta: (q) => Math.max(0, (rota.total - rota.km(q)) / 1000),
       ar: (q) => look.ar(q) / 0.6,
       solidos(p) {
+        duros = p;
         const meio = CASAS.map((_, i) => {
           const g = malhaCasa(i, 2);
           g.computeBoundingBox();
@@ -73,15 +76,21 @@ export const mapa: Mapa = {
       mundo(land, cena, nivel, jogo) {
         lugares.land = land;
         gado = new Gado(cena, road, look, nivel);
-        if (ACONTECE) vida = new Acontece(cena, land, road, look, gado, nivel, jogo);
+        vida = new Acontece(cena, land, road, look, gado, nivel, jogo, VALE, () => duros);
         quem = jogo.eu;
         road.foco(s);
       },
       anda: (q) => road.foco(q),
       quadro(cam, dt, q, t) {
-        vida?.update(dt, t, quem?.() ?? { s: q, lat: 0, v: 0 });
+        vida?.update(dt, t, quem?.() ?? { s: q, lat: 0, v: 0 }, cam.position);
         gado?.update(cam, dt, q, t);
       },
+      avisos: (q) => vida?.avisos(q) ?? [],
+      comunica() {
+        const s = vida?.pede(quem?.() ?? { s: -1e9, lat: 0, v: 0 });
+        return s === undefined || s === null ? null : { br: rota.rodovia(s), km: Math.round(rota.km(s) / 1000) };
+      },
+      chama: () => vida?.chama(),
       shift(dx, dz) {
         gado?.shift();
         vida?.shift(dx, dz);
