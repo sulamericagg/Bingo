@@ -473,3 +473,7 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T16** É na entrada da cidade, no trevo, que se para com o caminhão: posto (descer, comer, lavar, dormir, abastecer) e galpão de carga quando é origem ou destino. Não se entra no miolo da cidade (B5).
 - **T17** O frete é sorteado entre quaisquer cidades: toda cidade carrega e descarrega na entrada, chegando dos dois lados; o pátio combina com a carga.
 - **T18** Nunca frete de uma cidade para ela mesma (teste scripts/dev/fretes.ts). O pátio onde se descarrega numa cidade é o MESMO lugar de onde se sai na viagem seguinte.
+- **T19** Cidade: só a frente (trevo real, pátio, posto, letreiro, um ou dois marcos, primeira fila de casas). O resto ao longe é imagem leve. "Basicão, e deu."
+- **T20** Vegetação NUNCA aparecendo na frente do jogador: vai até o horizonte (matagal fechado onde é mata; no Pampa, campo com capim, capão e coxilha).
+- **T21** Terreno em camadas nos cortes de serra e barrancos em volta da estrada, com a técnica do Garimpo (src/games/garimpo/strata.ts).
+- **T22** Céu e luz no nível de shader: nuvem volumétrica, lua, raio de sol, reflexo no asfalto molhado. Por nível de aparelho.
