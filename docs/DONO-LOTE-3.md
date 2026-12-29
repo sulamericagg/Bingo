@@ -482,3 +482,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T25** Clima por região: névoa forte de madrugada (e em alguns dias) na Campanha, bem feita; luz alta na névoa piora, baixa e milha ajudam. Chuva forte com alerta de tempestade; rápido demais na água, risco de aquaplanagem com física de verdade.
 - **T26** Bitrem, rodotrem e tritrem (o maior). Os reboques da frente terminam em quinta roda, como a traseira do cavalo; o último termina normal, sem encaixe. Tamanhos reais.
 - **T27** Carga agrícola: colheitadeira, plantadeira, pulverizador, na prancha com escolta.
+- **T28** Caixa de cozinha na carreta como nas 5 fotos (/home/user/ref-ouro/cozinha): baú preto embaixo da carga, tampa que desce por corrente e vira mesa, armário de madeira, fogareiro de duas bocas, panelas, geladeira de caminhão, garrafa térmica, tonel de água, banquinho.
