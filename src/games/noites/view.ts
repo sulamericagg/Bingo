@@ -36,7 +36,7 @@ import {
   iconSprite,
   itemGeo,
   logGeo,
-  nodeGeo,
+  bareBushGeo, nodeGeo,
   shadowBodyGeo,
   structModel,
   toolMesh,
@@ -276,7 +276,7 @@ export class View {
   private grass: GrassField;
   private blobs: BlobShadows;
   /** nós de recurso: os que são planta trazem folha recortada; os demais caem no branco do atlas */
-  private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3 });
+  private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3, rock: true });
 
   constructor(
     private wrap: HTMLElement,
@@ -361,6 +361,7 @@ export class View {
     const W = sim.w;
     const tsp = [0, 1, 2, 3].map((k) => this.wood.species(treeSpec(k as TK), tier >= 2 ? 2 : 1));
     this.treeId = W.trees.map((t) => this.wood.plant(tsp[t.k], t.x, W.height(t.x, t.z) - 0.15, t.z, { s: t.s, rot: t.rot, lean: 0 }));
+    this.wood.ready(); // cartazes prontos antes do primeiro quadro
     this.fell = new Felling(sc, this.wood, {
       height: (x, z) => W.height(x, z),
       wind: { amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 },
@@ -374,9 +375,11 @@ export class View {
         this.onFallHit?.(x, z);
       },
     });
-    for (let k = 0; k <= NK.Sap; k++) {
-      const n = W.nodes.filter((q) => q.k === k).length;
-      const im = new THREE.InstancedMesh(nodeGeo(k as NK), this.nodeMat, Math.max(1, n));
+    // o último é o arbusto já colhido
+    for (let k = 0; k <= NK.Sap + 1; k++) {
+      const bare = k > NK.Sap;
+      const n = W.nodes.filter((q) => q.k === (bare ? NK.Bush : k)).length;
+      const im = new THREE.InstancedMesh(bare ? bareBushGeo() : nodeGeo(k as NK), this.nodeMat, Math.max(1, n));
       im.count = 0;
       im.frustumCulled = false;
       sc.add(im);
@@ -549,6 +552,7 @@ export class View {
     this.sizeDirty = true;
     this.parts.budget = this.embers.budget = this.q.particles;
     const nq = natureQ(tier);
+    this.wood.setTier(tier);
     this.grass.setQuality(nq.grass);
     this.blobs.opacity = nq.blobAlpha;
     this.lastBuild.x = 1e9;
@@ -593,11 +597,14 @@ export class View {
     this.blobs.end();
     const nc = new Array(this.nodes.length).fill(0);
     W.nodes.forEach((n, i) => {
-      if (s.nodeT[i]) return;
+      // arbusto colhido continua ali, sem as frutas
+      const bare = !!s.nodeT[i];
+      if (bare && n.k !== NK.Bush) return;
       const dx = n.x - cx;
       const dz = n.z - cz;
       if (dx * dx + dz * dz > D2) return;
-      this.nodes[n.k].setMatrixAt(nc[n.k]++, _m.compose(_v.set(n.x, W.height(n.x, n.z) - 0.05, n.z), _q.setFromAxisAngle(UP, n.rot), _s.setScalar(1)));
+      const nk = bare ? this.nodes.length - 1 : n.k;
+      this.nodes[nk].setMatrixAt(nc[nk]++, _m.compose(_v.set(n.x, W.height(n.x, n.z) - 0.05, n.z), _q.setFromAxisAngle(UP, n.rot), _s.setScalar(1)));
     });
     this.nodes.forEach((m, k) => {
       m.count = nc[k];

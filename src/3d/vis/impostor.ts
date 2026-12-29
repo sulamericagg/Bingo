@@ -62,6 +62,64 @@ export interface ImpostorSlot {
   ready: boolean;
 }
 
+interface Job {
+  slot: ImpostorSlot;
+  holder: THREE.Group;
+  meshes: { m: THREE.Mesh; mats: THREE.Material | THREE.Material[]; cap: [THREE.Material | THREE.Material[], THREE.Material | THREE.Material[]] }[];
+  flat: THREE.Material[];
+  /** próxima foto: 0..n² cor, n²..2n² relevo */
+  k: number;
+  tris: number;
+}
+interface Lab {
+  tmp: THREE.WebGLRenderTarget;
+  cam: THREE.OrthographicCamera;
+  sc: THREE.Scene;
+  qs: THREE.Scene;
+  quad: THREE.Mesh;
+  d: THREE.Vector3;
+}
+function makeLab(side: number): Lab {
+  const tmp = new THREE.WebGLRenderTarget(side, side, { depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  // cópia reduzida (2×2 → 1) com cor já multiplicada pela cobertura: borda limpa
+  const quad = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({ uniforms: { t: { value: tmp.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; varying vec2 v; void main(){ gl_FragColor = texture2D(t, v); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending }),
+  );
+  quad.frustumCulled = false;
+  const qs = new THREE.Scene();
+  qs.add(quad);
+  return { tmp, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10), sc: new THREE.Scene(), qs, quad, d: new THREE.Vector3() };
+}
+function startJob(q: { slot: ImpostorSlot; make: () => THREE.Object3D }, sc: THREE.Scene): Job {
+  const obj = q.make();
+  const J: Job = { slot: q.slot, holder: new THREE.Group(), meshes: [], flat: [], k: 0, tris: 0 };
+  J.holder.add(obj);
+  sc.add(J.holder);
+  sc.updateMatrixWorld(true);
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.material) return;
+    const conv = (mode: 0 | 1) => {
+      const f = (x: THREE.Material) => {
+        const c = captureMaterial(x, mode);
+        J.flat.push(c);
+        return c;
+      };
+      return Array.isArray(m.material) ? m.material.map(f) : f(m.material);
+    };
+    m.frustumCulled = false;
+    J.meshes.push({ m, mats: m.material, cap: [conv(0), conv(1)] });
+    J.tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+  });
+  return J;
+}
+function endJob(J: Job, sc: THREE.Scene): void {
+  for (const e of J.meshes) e.m.material = e.mats;
+  sc.remove(J.holder);
+  for (const m of J.flat) m.dispose();
+}
+
 export class ImpostorAtlas {
   readonly color: THREE.WebGLRenderTarget;
   readonly normal: THREE.WebGLRenderTarget;
@@ -94,114 +152,110 @@ export class ImpostorAtlas {
     if (this.slots.length >= this.grid * this.grid) return null;
     const s: ImpostorSlot = { id: this.slots.length, c: c.clone(), r: r * 1.04, ready: false };
     this.slots.push(s);
+    this.makes.push(make);
     this.queue.push({ slot: s, make });
     return s;
   }
   get pending(): number {
-    return this.queue.length;
+    return this.queue.length + (this.job ? 1 : 0);
   }
 
-  /** fotografa até `max` modelos da fila. Chamar no carregamento (ou 1 por quadro). */
-  shoot(r: THREE.WebGLRenderer, max = 1e9): void {
-    if (!this.queue.length) return;
+  /** triângulos desenhados na última chamada de shoot (estatística) */
+  shotTris = 0;
+  private makes: (() => THREE.Object3D)[] = [];
+  private job: Job | null = null;
+  private lab: Lab | null = null;
+
+  /**
+   * Fotografa modelos da fila. Sem limite: tudo de uma vez (montagem do mundo, antes do primeiro quadro).
+   * Com `maxTris`: só uma fatia por quadro — a foto de um modelo são n×n ângulos × 2, e continua de onde parou.
+   */
+  shoot(r: THREE.WebGLRenderer, max = 1e9, maxTris = 1e12, maxViews = 1e9): void {
+    this.shotTris = 0;
+    if (!this.queue.length && !this.job) return;
     const t0 = performance.now();
     const { n, px } = this.q;
     const SS = 2;
     const side = n * px * SS;
-    const tmp = new THREE.WebGLRenderTarget(side, side, { depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
-    const sc = new THREE.Scene();
-    const d = new THREE.Vector3();
-    // cópia reduzida (2×2 → 1) com cor já multiplicada pela cobertura: borda limpa
-    const quad = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({ uniforms: { t: { value: tmp.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; varying vec2 v; void main(){ gl_FragColor = texture2D(t, v); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending }),
-    );
-    quad.frustumCulled = false;
-    const qs = new THREE.Scene();
-    qs.add(quad);
-    const old = { rt: r.getRenderTarget(), auto: r.autoClear, sh: r.shadowMap.enabled, a: r.getClearAlpha(), c: r.getClearColor(new THREE.Color()) , info: r.info.autoReset, xr: r.xr.enabled };
+    const lab = (this.lab ??= makeLab(side));
+    const old = { rt: r.getRenderTarget(), auto: r.autoClear, sh: r.shadowMap.enabled, a: r.getClearAlpha(), c: r.getClearColor(new THREE.Color()), xr: r.xr.enabled };
     r.autoClear = false;
     r.shadowMap.enabled = false;
     r.xr.enabled = false;
     r.setClearColor(0x000000, 0);
-    const flat: THREE.Material[] = [];
-    const dead: THREE.Object3D[] = [];
-    while (this.queue.length && max-- > 0) {
-      const { slot, make } = this.queue.shift()!;
-      const obj = make();
-      const holder = new THREE.Group();
-      holder.add(obj);
-      sc.add(holder);
-      sc.updateMatrixWorld(true);
-      const meshes: { m: THREE.Mesh; mats: THREE.Material | THREE.Material[]; cap: [THREE.Material | THREE.Material[], THREE.Material | THREE.Material[]] }[] = [];
-      obj.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh || !m.material) return;
-        const conv = (mode: 0 | 1) => {
-          const f = (x: THREE.Material) => {
-            const c = captureMaterial(x, mode);
-            flat.push(c);
-            return c;
-          };
-          return Array.isArray(m.material) ? m.material.map(f) : f(m.material);
-        };
-        m.frustumCulled = false;
-        meshes.push({ m, mats: m.material, cap: [conv(0), conv(1)] });
-      });
+    let views = 0;
+    while (max > 0 && (this.job || this.queue.length)) {
+      const J = (this.job ??= startJob(this.queue.shift()!, lab.sc));
+      const { slot } = J;
+      const cam = lab.cam;
       cam.left = cam.bottom = -slot.r;
       cam.right = cam.top = slot.r;
       cam.near = 0.01;
       cam.far = slot.r * 4;
       cam.updateProjectionMatrix();
-      const gx = slot.id % this.grid;
-      const gy = Math.floor(slot.id / this.grid);
-      for (const mode of [0, 1] as const) {
-        for (const e of meshes) e.m.material = e.cap[mode];
-        r.setRenderTarget(tmp);
-        tmp.scissorTest = false;
-        tmp.viewport.set(0, 0, side, side);
-        r.setRenderTarget(tmp);
-        r.clear(true, true, false);
-        for (let j = 0; j < n; j++)
-          for (let i = 0; i < n; i++) {
-            dirOf(i, j, n, d);
-            cam.position.copy(slot.c).addScaledVector(d, slot.r * 2);
-            cam.up.set(0, 1, 0);
-            cam.lookAt(slot.c);
-            cam.updateMatrixWorld(true);
-            tmp.viewport.set(i * px * SS, j * px * SS, px * SS, px * SS);
-            r.setRenderTarget(tmp);
-            r.render(sc, cam);
-          }
-        const dst = mode ? this.normal : this.color;
-        const w = n * px * (mode ? 0.5 : 1);
-        dst.viewport.set(gx * w, gy * w, w, w);
-        r.setRenderTarget(dst);
-        r.render(qs, cam);
+      let stop = false;
+      while (J.k < n * n * 2) {
+        if (views && (views >= maxViews || this.shotTris + J.tris > maxTris)) {
+          stop = true;
+          break;
+        }
+        const mode = (J.k < n * n ? 0 : 1) as 0 | 1;
+        const v = J.k - mode * n * n;
+        const i = v % n;
+        const j = Math.floor(v / n);
+        if (!v) {
+          for (const e of J.meshes) e.m.material = e.cap[mode];
+          lab.tmp.viewport.set(0, 0, side, side);
+          r.setRenderTarget(lab.tmp);
+          r.clear(true, true, false);
+        }
+        dirOf(i, j, n, lab.d);
+        cam.position.copy(slot.c).addScaledVector(lab.d, slot.r * 2);
+        cam.up.set(0, 1, 0);
+        cam.lookAt(slot.c);
+        cam.updateMatrixWorld(true);
+        lab.tmp.viewport.set(i * px * SS, j * px * SS, px * SS, px * SS);
+        r.setRenderTarget(lab.tmp);
+        r.render(lab.sc, cam);
+        views++;
+        this.shotTris += J.tris;
+        J.k++;
+        if (v === n * n - 1) {
+          // folha pronta: reduz para o atlas
+          const dst = mode ? this.normal : this.color;
+          const w = n * px * (mode ? 0.5 : 1);
+          dst.viewport.set((slot.id % this.grid) * w, Math.floor(slot.id / this.grid) * w, w, w);
+          r.setRenderTarget(dst);
+          r.render(lab.qs, cam);
+        }
       }
-      for (const e of meshes) e.m.material = e.mats;
-      sc.remove(holder);
-      dead.push(obj);
+      if (stop) break;
+      endJob(J, lab.sc);
+      this.job = null;
       slot.ready = true;
+      max--;
     }
-    // os mipmaps saem do último render de cada alvo (three gera ao soltar o alvo)
     r.setRenderTarget(old.rt);
     r.autoClear = old.auto;
     r.shadowMap.enabled = old.sh;
     r.xr.enabled = old.xr;
     r.setClearColor(old.c, old.a);
-    r.info.autoReset = old.info;
-    for (const m of flat) m.dispose();
-    tmp.dispose();
-    quad.geometry.dispose();
-    (quad.material as THREE.Material).dispose();
+    if (!this.pending) this.closeLab();
     this.ms += performance.now() - t0;
   }
+  private closeLab(): void {
+    if (this.job && this.lab) endJob(this.job, this.lab.sc);
+    this.job = null;
+    this.lab?.tmp.dispose();
+    this.lab?.quad.geometry.dispose();
+    (this.lab?.quad.material as THREE.Material | undefined)?.dispose();
+    this.lab = null;
+  }
 
-  /** o contexto de vídeo voltou do zero: refaz as fotos (o dono chama com os mesmos make) */
-  requeue(makes: (() => THREE.Object3D)[]): void {
-    this.queue = this.slots.map((slot, i) => ((slot.ready = false), { slot, make: makes[i] }));
+  /** refaz todas as fotos (outro desenhista, contexto de vídeo novo) */
+  redo(): void {
+    this.closeLab();
+    this.queue = this.makes.map((make, i) => ((this.slots[i].ready = false), { slot: this.slots[i], make }));
   }
 
   private material(): THREE.MeshLambertMaterial {
@@ -321,6 +375,7 @@ vec3 nonPerturbedNormal = normal;`,
   }
 
   dispose(): void {
+    this.closeLab();
     this.color.dispose();
     this.normal.dispose();
     this.mat.dispose();
