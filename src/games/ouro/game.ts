@@ -12,22 +12,24 @@ import { loadMode, QualityGovernor, type Tier } from '../../core/quality';
 import { RICO_JOGO, TESTE } from '../../core/teste';
 import { reportRun, type MiniGameHandle } from '../../hub/registry';
 import { t } from '../../i18n';
-import { canOfferRewarded, offerRewarded } from '../../services/adbreaks';
-import { ensureHudDefs, H3I, type H3Icon } from '../../ui/hud3d';
+import { ensureHudDefs, H3I } from '../../ui/hud3d';
 import { clearNotify, notify, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
 import { openStartMenu, type StartMenu } from '../../ui/startmenu';
 import { motor } from '../garimpo/sound';
 import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
-import { bill, board, TOWNS, type Cargo, type Job } from './freight';
+import { TRUCK_ENGINE, Driveline } from '../../3d/vehicle/driveline';
+import { smSlotName } from '../../ui/startmenu';
+import { cargoName } from './company/cargo3d';
+import { Office } from './company/screen';
+import { mine, statsOf } from './company/trucks';
+import { bill, TOWNS, type Job } from './freight';
+import { host } from './host';
 import { Hud, type Stage } from './hud';
 import { fresh, load, store, type SaveFile, type Slot } from './save';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');
-const ICON: Record<Cargo, H3Icon> = { graos: 'bag', areia: 'dirt', adubo: 'bucket', brita: 'grizzly', cafe: 'barrel', minerio: 'gold' };
-const cargoName = (c: Cargo): string =>
-  ({ graos: t('ouro.c.graos', 'Grãos'), areia: t('ouro.c.areia', 'Areia'), adubo: t('ouro.c.adubo', 'Adubo'), brita: t('ouro.c.brita', 'Brita'), cafe: t('ouro.c.cafe', 'Café'), minerio: t('ouro.c.minerio', 'Minério de ouro') })[c];
 const VIEWS: View[] = ['fora', 'cabine', 'longe'];
 
 export async function launch(root: HTMLElement, exit: () => void): Promise<MiniGameHandle> {
@@ -249,6 +251,7 @@ export class Ouro implements MiniGameHandle {
       this.pop = pushBack(() => {
         arm();
         if (this.stage === 'conta') return;
+        if (this.stage === 'patio') return this.office?.back() ? undefined : this.menu();
         this.pause(!this.paused);
       });
     };
@@ -258,13 +261,13 @@ export class Ouro implements MiniGameHandle {
       this.job = trip.job;
       await this.drive.open(trip.job, trip.s, (k) => sh.set(k));
       if (this.dead || !this.drive) return;
+      this.tune();
       this.drive.rig.dmg = trip.dmg;
       this.sec = trip.sec;
       this.road();
       await sh.open();
     } else {
-      await this.drive.open(board(s.day, s.town)[0], null, (k) => sh.set(k));
-      if (this.dead || !this.drive) return;
+      await sh.set(0.8);
       await this.yard(sh);
     }
     if (this.dead || !this.drive) return;
@@ -377,48 +380,41 @@ export class Ouro implements MiniGameHandle {
   }
 
   /* ------------------------------ pátio ------------------------------ */
-  private yardEl: HTMLElement | null = null;
+  /** a tela da empresa (company/screen.ts) fica no lugar do pátio enquanto não há viagem */
+  office: Office | null = null;
   private async yard(sh: { open(): Promise<void> }): Promise<void> {
     const s = this.sv!;
     const d = this.drive!;
-    this.set('patio');
-    d.view = 'patio';
-    d.ctl.gas = d.ctl.cruise = d.ctl.steer = 0;
-    d.ctl.brake = 1;
-    d.setShift(true);
-    d.pose(1, true);
-    // a cena aparece antes; o mural entra por cima dela
-    await sh.open();
-    if (this.dead || this.drive !== d || this.stage !== 'patio') return;
-    const jobs = board(s.day, s.town);
-    let sel = 0;
-    const el = (this.yardEl = document.createElement('div'));
-    el.className = 'ot-yard';
-    el.innerHTML = `<div class="ot-purse">${H3I.coin}<span>${fmt(s.money)}</span></div><div class="ot-board"><h2>${esc(t('ouro.board', 'Fretes em {n}', { n: TOWNS[s.town] }))}</h2><div class="ot-jobs">${jobs
-      .map(
-        (j, i) => `<button class="ot-job" data-i="${i}" data-touch-ignore>${H3I[ICON[j.cargo]]}<span class="ot-to">${esc(TOWNS[j.to])}</span><span class="ot-w">${j.sky === 'rain' ? H3I.rain : j.hour > 18 ? H3I.bed : H3I.sun}</span><small><span>${esc(cargoName(j.cargo))} · ${j.km.toFixed(1)} km</span><b>${fmt(j.pay)}</b></small></button>`,
-      )
-      .join('')}</div><button class="ot-take" data-touch-ignore>${esc(t('ouro.take', 'Carregar'))}</button></div>`;
-    const mark = () => el.querySelectorAll('.ot-job').forEach((b, i) => b.classList.toggle('sel', i === sel));
-    mark();
-    el.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('.ot-job');
-      if (b) {
-        const i = Number(b.dataset.i);
-        sfx.click();
-        sel = i;
-        mark();
-        speak(`${cargoName(jobs[i].cargo)}, ${TOWNS[jobs[i].to]}`);
-      } else if ((e.target as HTMLElement).closest('.ot-take')) {
-        sfx.click();
-        void this.take(jobs[sel]);
-      }
+    motor.stop();
+    this.hud!.set('nada');
+    this.office ??= new Office(this.wrap, {
+      slot: s,
+      firm: this.firm,
+      no: this.file.sel + 1,
+      truck: d.truck,
+      renderer: this.r!,
+      tier: this.gov.tier as Tier,
+      road: d.scene,
+      save: () => this.keep(),
+      back: () => this.menu(),
+      take: (j) => void this.take(j),
+      // TODO viagem: abrir Convoy com o código e largar juntos; por enquanto cada um segue sozinho
+      convoy: (j) => void this.take(j),
     });
-    this.wrap.appendChild(el);
+    this.office.open();
+    this.stage = 'patio';
+    this.wrap.dataset.st = 'patio';
+    this.fit();
+    await sh.open();
   }
-  private closeYard(): void {
-    this.yardEl?.remove();
-    this.yardEl = null;
+  get firm(): string {
+    const i = this.file.slots.indexOf(this.sv);
+    return smSlotName('ouro', i) ?? t('ouro.slot', 'Transportadora {n}', { n: i + 1 });
+  }
+  /** motor do caminhão em uso */
+  private tune(): void {
+    const d = this.drive!;
+    d.engine = d.rig.engine = new Driveline(TRUCK_ENGINE, Math.min(1.5, statsOf(mine(this.sv!)).cv / 440));
   }
   private set(s: Stage): void {
     this.stage = s;
@@ -429,13 +425,15 @@ export class Ouro implements MiniGameHandle {
   async take(j: Job): Promise<void> {
     if (this.stage !== 'patio') return;
     const d = this.drive!;
-    this.closeYard();
     this.set('nada');
     const sh = this.shut();
+    this.office?.close();
+    d.truck.apply(this.sv!.look);
     this.job = j;
     this.sec = 0;
     await d.open(j, null, (k) => sh.set(k));
     if (this.dead || !this.drive) return;
+    this.tune();
     d.setShift(false);
     d.rig.dmg = 0;
     d.view = 'carga';
@@ -529,7 +527,7 @@ export class Ouro implements MiniGameHandle {
     const was = d.view;
     d.showWreck();
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.broke', 'O caminhão quebrou.'))}</h2><p class="ot-say">${esc(t('ouro.brokeHow', 'Chame o guincho para seguir viagem.'))}</p>
-      <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${fmt(price)}</button>${canOfferRewarded('continue') ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
+      <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${fmt(price)}</button>${host().ad?.ready() ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
       <button class="ot-end" data-end data-touch-ignore>${esc(t('ouro.giveUp', 'Encerrar a viagem'))}</button></div>`);
     ov.classList.add('side');
     const go = (pay: number) => {
@@ -552,7 +550,7 @@ export class Ouro implements MiniGameHandle {
       setTimeout(() => el.remove(), 1500);
     };
     ov.querySelector('[data-tow]')!.addEventListener('click', () => !poor && go(price));
-    ov.querySelector('[data-ad]')?.addEventListener('click', () => void offerRewarded('continue', () => go(0)));
+    ov.querySelector('[data-ad]')?.addEventListener('click', () => void host().ad?.show().then((ok) => ok && ov.isConnected && go(0)));
     ov.querySelector('[data-end]')!.addEventListener('click', () => {
       ov.remove();
       sfx.click();
@@ -571,6 +569,10 @@ export class Ouro implements MiniGameHandle {
     s.money += b.total;
     s.trips++;
     s.km += j.km;
+    s.co.xp += b.total;
+    s.co.road += this.sec;
+    if (j.gold) s.co.gold++;
+    s.co.won = s.co.won.filter((q) => q.id !== j.id);
     s.town = j.to;
     s.day++;
     s.trip = null;
@@ -591,14 +593,11 @@ export class Ouro implements MiniGameHandle {
     });
   }
   private async next(): Promise<void> {
-    const d = this.drive!;
-    const s = this.sv!;
     this.set('nada');
     const sh = this.shut();
     this.job = null;
-    await d.open(board(s.day, s.town)[0], null, (k) => sh.set(k));
-    if (this.dead || !this.drive) return;
-    d.mend(true);
+    this.drive!.mend(true);
+    await sh.set(0.8);
     await this.yard(sh);
     this.last = performance.now();
   }
@@ -615,7 +614,7 @@ export class Ouro implements MiniGameHandle {
   pause(on = true): void {
     if (!this.sv || !this.hud) return;
     if (on === this.paused) return;
-    if (on && (this.stage === 'conta' || this.stage === 'nada')) return;
+    if (on && (this.stage === 'conta' || this.stage === 'nada' || this.stage === 'patio')) return;
     this.paused = on;
     if (!on) {
       this.pauseEl?.remove();
@@ -641,12 +640,14 @@ export class Ouro implements MiniGameHandle {
     if (!d || this.hold || this.paused || this.stage === 'nada') return;
     const w0 = performance.now();
     const dt = Math.min(0.1, Math.max(0.001, el / 1000));
-    for (let i = 0; i < this.speedup; i++) this.step(dt);
+    if (this.stage === 'patio') this.office?.frame(dt);
+    else for (let i = 0; i < this.speedup; i++) this.step(dt);
     this.paint(dt);
     this.gov.sample(el, performance.now() - w0);
   };
   paint(dt: number): void {
     const d = this.drive!;
+    if (this.stage === 'patio') return this.office?.paint(dt, this.wrap.clientWidth || 1, this.wrap.clientHeight || 1);
     d.pose(dt);
     d.render(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, dt);
   }
@@ -740,7 +741,8 @@ export class Ouro implements MiniGameHandle {
     cancelAnimationFrame(this.raf);
     this.honk(false);
     this.radio = false;
-    this.closeYard();
+    this.office?.dispose();
+    this.office = null;
     this.pauseEl?.remove();
     this.pauseEl = null;
     this.paused = false;

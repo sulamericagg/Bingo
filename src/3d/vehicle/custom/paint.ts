@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { lod } from '../../model/level';
 import { solidMat } from '../../model/mats';
+import { DIRT_GLSL, DIRT_PARS, DROPS_GLSL } from './dirt';
 import { roadEnv } from './env';
 
 /** cores-código que a modelagem usa no lugar da cor final */
@@ -28,6 +29,8 @@ export interface PaintMat {
   trim: THREE.Color;
   rim: THREE.Color;
   set(o: { finish: FinishKind; livery: Livery; rimFinish: FinishKind }): void;
+  /** sujeira 0..1 e molhado 0..1 da lataria inteira; `map` = mapa da lavagem (dirt.ts), só com o caminhão parado na origem */
+  grime(dirt: number, wet?: number, map?: THREE.Texture | null): void;
 }
 export function paintMat(): PaintMat {
   const base = solidMat();
@@ -38,17 +41,20 @@ export function paintMat(): PaintMat {
   const fin = { value: new THREE.Vector4(0, 0.3, 0, 1) };
   const rf = { value: new THREE.Vector4(1, 0.2, 0, 0) };
   const liv = { value: 0 };
+  const dirt = { value: new THREE.Vector4(0, 0, 0, 0) };
+  const wash = { value: null as THREE.Texture | null };
   let mat: THREE.Material;
   if (hi) {
     mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, envMap: roadEnv(), envMapIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.05 });
   } else mat = base.clone();
   mat.onBeforeCompile = (sh, r) => {
     base.onBeforeCompile(sh, r);
-    Object.assign(sh.uniforms, { uP1: { value: body }, uP2: { value: trim }, uP3: { value: rim }, uPF: fin, uPR: rf, uLiv: liv });
+    Object.assign(sh.uniforms, { uP1: { value: body }, uP2: { value: trim }, uP3: { value: rim }, uPF: fin, uPR: rf, uLiv: liv, uDirt: dirt, uWash: wash });
+    sh.vertexShader = sh.vertexShader.replace('varying vec4 vGM;', 'varying vec4 vGM; varying vec3 vDW; varying vec3 vDN;').replace('vGN = normal;', 'vGN = normal; vDW = (modelMatrix * vec4(position, 1.0)).xyz; vDN = mat3(modelMatrix) * normal;');
     sh.fragmentShader = sh.fragmentShader
       .replace(
         'float gbR; float gbMe;',
-        /* glsl */ `uniform vec3 uP1; uniform vec3 uP2; uniform vec3 uP3; uniform vec4 uPF; uniform vec4 uPR; uniform float uLiv;
+        /* glsl */ `${DIRT_PARS}uniform vec3 uP1; uniform vec3 uP2; uniform vec3 uP3; uniform vec4 uPF; uniform vec4 uPR; uniform float uLiv;
 float gbCoat = 0.0;
 float pLine(float d, float w) { float a = fwidth(d) + 1e-5; return smoothstep(w + a, w - a, abs(d)); }
 float pStep(float d) { float a = fwidth(d) + 1e-5; return smoothstep(-a, a, d); }
@@ -123,6 +129,8 @@ float gbR; float gbMe;`,
   }`,
       )
       .replace('if (uLiv > 4.5) pin = mix(uP1, uP2, step(e_y(vGP), 0.0));', 'if (uLiv > 4.5) pin = uP2;')
+      .replace('gbH = dA.r * 0.6', DIRT_GLSL + '\n  gbH = dA.r * 0.6')
+      .replace('diffuseColor.rgb = col * (1.0 - gbGlow);', DROPS_GLSL + '\n  diffuseColor.rgb = col * (1.0 - gbGlow);')
       // metal liso: o grão do relevo comum viraria quadradinho de perto
       .replace('+ 0.0012 * gbMe;', ';')
       .replace('(dA.b - 0.5) * 0.16 * (1.0 - soil)', '(dA.r - 0.5) * 0.12 * (1.0 - soil) * (1.0 - gbCoat)')
@@ -132,7 +140,7 @@ float gbR; float gbMe;`,
 #endif`)
       .replace('radiance *= gbSky();', 'radiance *= gbSky();\n#ifdef USE_CLEARCOAT\n clearcoatRadiance *= gbSky();\n#endif');
   };
-  mat.customProgramCacheKey = () => 'gb-paint-' + (hi ? 'hi' : 'lo');
+  mat.customProgramCacheKey = () => 'gb-paint2-' + (hi ? 'hi' : 'lo');
   return {
     mat,
     body,
@@ -142,6 +150,10 @@ float gbR; float gbMe;`,
       fin.value.fromArray(FINISH[o.finish]);
       rf.value.fromArray(FINISH[o.rimFinish]);
       liv.value = LIVERIES.indexOf(o.livery);
+    },
+    grime(d, wet = 0, map = null) {
+      dirt.value.set(d, wet, map ? 1 : 0, 0);
+      wash.value = map;
     },
   };
 }
