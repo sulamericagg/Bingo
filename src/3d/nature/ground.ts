@@ -6,6 +6,7 @@
  *  - SkyDome: céu em degradê (topo → horizonte = cor da neblina);
  *  - BlobShadows: sombras de contato borradas (uma InstancedMesh).
  * ============================================================ */
+import { setNatureRenderer } from './tier';
 import * as THREE from 'three';
 import { hash2, vnoise2 } from './noise';
 import { leafAtlas } from './leaves';
@@ -77,6 +78,7 @@ export function groundDetailTexture(): THREE.DataTexture {
 
 /** filtro anisotrópico (até 4×) nas texturas da natureza: chão sem borrão listrado em ângulo rasante */
 export function natureAnisotropy(r: THREE.WebGLRenderer): void {
+  setNatureRenderer(r);
   const a = Math.min(4, r.capabilities.getMaxAnisotropy());
   for (const t of [groundDetailTexture(), leafAtlas(), natureTextureArray()] as THREE.Texture[]) {
     if (t.anisotropy !== a) {

@@ -257,7 +257,7 @@ export class Hud {
     this.fps = h.is3d ? new FpsControls(this.surface, { joystick: { zoneTop: 0.3 } }) : null;
     this.joy2d = h.is3d ? null : createJoystick(this.surface, { zoneTop: 0.3, zoneWidth: 0.5 });
     // manche: joystick flutuante que volta ao centro (só aparece sentado)
-    this.yoke = createJoystick(this.surface, { zoneTop: 0.25, zoneWidth: 0.42, expo: 0.55, smoothing: 22, hint: false }); // sem anel parado: não cobre as telas do painel
+    this.yoke = createJoystick(this.surface, { zoneTop: 0.25, zoneWidth: 0.42, expo: 0.55, smoothing: 22 });
     this.yoke.setEnabled(false);
     // câmera externa: arrastar (fora do manche e dos botões) gira em volta do avião; pinça aproxima
     const ptrs = new Map<number, { x: number; y: number }>();
@@ -1059,12 +1059,17 @@ export class Hud {
     this.flyTutEl = d;
     // o voo NÃO para enquanto o cartão está aberto (avião e riscos de vento congelavam até alguém
     // tocar no último botão): o piloto automático segura as asas niveladas
+    this.tutAP = !this.host.sim.f.ap;
     this.host.sim.setAP(true, '');
   }
+  /** o cartão ligou o piloto automático: ao fechar, o avião volta para a mão do jogador */
+  private tutAP = false;
   private closeFlyTut(): void {
     if (!this.flyTutEl) return;
     this.flyTutEl.remove();
     this.flyTutEl = null;
+    if (this.tutAP) this.host.sim.setAP(false, '');
+    this.tutAP = false;
     try {
       localStorage.setItem('bw-voo-flytut', '1');
     } catch {

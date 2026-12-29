@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { natureHit } from './fx';
 import { natureAtlas } from './atlas';
+import { natureTexture } from './textures';
 import { natureTier } from './tier';
 
 /** tempo do vento (s) — um só objeto para todos os materiais; o jogo escreve .value por quadro */
@@ -25,7 +26,19 @@ export function setNaturePush(i: number, x: number, y: number, z: number, r: num
   naturePush.value[i & 3].set(x, z, r, y);
 }
 
+/** terra que sobe no pé das pedras (cor linear, w = força): a do chão do jogo. Musgo: cor geral. */
+export const natureSoil = { value: new THREE.Vector4(0.15, 0.1, 0.05, 0.8) };
+export const natureMoss = { value: new THREE.Color('#5f7a2c') };
+/** cor do chão em volta das pedras (areia, barro, relva…) e, se quiser, do musgo */
+export function setNatureSoil(soil: THREE.ColorRepresentation, k = 0.8, moss: THREE.ColorRepresentation = '#5f7a2c'): void {
+  const c = new THREE.Color(soil);
+  natureSoil.value.set(c.r, c.g, c.b, k);
+  natureMoss.value.set(moss);
+}
+
 export interface WindOpts {
+  /** desenha também as pedras (natureBoulder): grão, relevo, musgo e pé que se mistura ao chão */
+  rock?: boolean;
   /** balanço do topo: deslocamento = amp · max(0, y - y0)² */
   amp?: number;
   /** altura (local) abaixo da qual nada mexe */
@@ -58,6 +71,51 @@ float windGust(vec2 p) {
   return (0.35 + 0.75 * f * f + 0.2 * sin(uWindT * 2.3 - a * 0.31 + b * 0.17)) * uWindD.z;
 }`;
 
+const ROCK_PARS = `
+varying vec4 vRp;
+varying vec4 vRn;
+uniform sampler2D tRock;
+uniform vec4 uSoil;
+uniform vec3 uMoss;
+float rockHt( vec3 q, vec3 bw ) {
+  return dot( texture2D( tRock, q.zy ).rgb * bw.x + texture2D( tRock, q.xz + 0.37 ).rgb * bw.y + texture2D( tRock, q.xy + 0.71 ).rgb * bw.z, vec3( 0.333 ) );
+}`;
+/** grão em três planos (sem emenda nem esticado), musgo por cima com beirada irregular, terra subindo no pé, contorno desfeito no chão */
+const ROCK_COLOR = `
+if ( vRp.w > 0.5 ) {
+  vec3 bw = pow( abs( normalize( vRn.xyz ) ), vec3( 5.0 ) );
+  bw /= bw.x + bw.y + bw.z;
+  vec3 q = vRp.xyz * 0.62;
+  vec3 g1 = texture2D( tRock, q.zy ).rgb * bw.x + texture2D( tRock, q.xz + 0.37 ).rgb * bw.y + texture2D( tRock, q.xy + 0.71 ).rgb * bw.z;
+  float g2 = texture2D( tRock, vRp.xz * 0.17 + vRp.y * 0.11 ).g;
+  float lum = dot( g1, vec3( 0.333 ) );
+  diffuseColor.rgb *= ( 0.42 + 2.1 * lum ) * ( 0.72 + 1.1 * g2 ) * mix( vec3( 1.0 ), g1 / max( lum, 0.02 ), 0.5 );
+  float nz = ( lum - 0.22 ) * 2.2 + ( g2 - 0.22 ) * 2.4;
+  float ms = smoothstep( 0.42, 0.72, vRn.w + nz * 0.55 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, uMoss * ( 0.45 + 2.2 * lum ), ms * 0.9 );
+  float hb = vRp.y + nz * 0.13;
+  float so = 1.0 - smoothstep( 0.02, 0.42, hb );
+  diffuseColor.rgb = mix( diffuseColor.rgb, uSoil.rgb * ( 0.55 + 1.7 * lum ), so * so * uSoil.w );
+  if ( hb < 0.035 ) discard;
+}`;
+const ROCK_BUMP = `
+if ( vRp.w > 0.5 ) { // relevo lido ao lado na textura (derivada da cor dá quadradinhos)
+  vec3 bw = pow( abs( normalize( vRn.xyz ) ), vec3( 5.0 ) );
+  bw /= bw.x + bw.y + bw.z;
+  vec3 q = vRp.xyz * 0.62;
+  vec3 dqx = dFdx( q );
+  vec3 dqy = dFdy( q );
+  float h0 = rockHt( q, bw );
+  float hx = rockHt( q + dqx, bw ) - h0;
+  float hy = rockHt( q + dqy, bw ) - h0;
+  vec3 sX = dFdx( - vViewPosition );
+  vec3 sY = dFdy( - vViewPosition );
+  vec3 r1 = cross( sY, normal );
+  vec3 r2 = cross( normal, sX );
+  float dt = dot( sX, r1 );
+  normal = normalize( abs( dt ) * normal - sign( dt ) * ( hx * r1 + hy * r2 ) * 0.3 );
+}`;
+
 /**
  * Aplica vento, luz de folha e (opcionalmente) o tingimento seletivo num material Lambert/Standard/Phong.
  * Sem mapa próprio, o material recebe o atlas da natureza: geometria sem uv cai no branco e fica como era.
@@ -69,6 +127,7 @@ export function natureWind(mat: THREE.Material, o: WindOpts = {}): THREE.Materia
   const tint = !!o.tintGray;
   const wrap = o.wrap ?? 0;
   const gust = o.gust;
+  const rock = !!o.rock;
   const mm = mat as THREE.MeshLambertMaterial;
   const atl = !mm.map && o.atlas !== false;
   if (atl) {
@@ -90,7 +149,12 @@ export function natureWind(mat: THREE.Material, o: WindOpts = {}): THREE.Materia
     sh.uniforms.uHit = natureHit;
     sh.uniforms.uPush = naturePush;
     if (gust) sh.uniforms.uGust = gust;
-    let fs = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeafK;');
+    if (rock) {
+      sh.uniforms.tRock = { value: natureTexture('stone') };
+      sh.uniforms.uSoil = natureSoil;
+      sh.uniforms.uMoss = natureMoss;
+    }
+    let fs = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeafK;' + (rock ? ROCK_PARS : ''));
     fs = fs.replace(
       '#include <lights_lambert_pars_fragment>',
       THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
@@ -122,9 +186,10 @@ export function natureWind(mat: THREE.Material, o: WindOpts = {}): THREE.Materia
 }
 diffuseColor *= atl;`,
       );
+    if (rock) fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + ROCK_COLOR).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (gloss ? ROCK_BUMP : ''));
     if (noFlip) fs = fs.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', '').replace('tbn[0] *= faceDirection;', '').replace('tbn[1] *= faceDirection;', ''));
     sh.fragmentShader = fs;
-    let vs = sh.vertexShader.replace('#include <common>', '#include <common>\n' + WIND_GLSL + '\nuniform vec4 uHit;\nuniform vec4 uPush[4];\nattribute vec4 aWind;\nvarying float vLeafK;' + (gust ? '\nuniform vec3 uGust;' : ''));
+    let vs = sh.vertexShader.replace('#include <common>', '#include <common>\n' + WIND_GLSL + '\nuniform vec4 uHit;\nuniform vec4 uPush[4];\nattribute vec4 aWind;\nvarying float vLeafK;' + (rock ? '\nvarying vec4 vRp;\nvarying vec4 vRn;' : '') + (gust ? '\nuniform vec3 uGust;' : ''));
     vs = vs.replace(
       '#include <color_vertex>',
       tint
@@ -152,12 +217,27 @@ diffuseColor *= atl;`,
       `#include <begin_vertex>
 vLeafK = 1.0 - aWind.w;
 {
+  float still = 1.0;
 #ifdef USE_INSTANCING
   mat4 wM = modelMatrix * instanceMatrix;
 #else
   mat4 wM = modelMatrix;
 #endif
   vec3 ip = wM[3].xyz;
+  ${
+    rock
+      ? `{ // pedra: w = 0,5 (nem folha nem casca), x = musgo; não balança
+    float rk = step(0.3, aWind.w) * step(aWind.w, 0.7);
+    float sc = length(wM[0].xyz);
+    vRp = vec4(transformed * sc, rk);
+    // rochedo moldado no terreno (z > 0): y guarda quanto o chão ali está acima/abaixo da origem (−4..4 m)
+    if (aWind.z > 0.5) vRp.y -= (aWind.y * 8.0 - 4.0) * sc;
+    vRn = vec4(normal, aWind.x * (mat3(wM) * normal).y / max(length(wM[1].xyz), 1e-4));
+    vLeafK *= 1.0 - rk;
+    still = 1.0 - rk;
+  }`
+      : ''
+  }
   float ph = ip.x * 0.37 + ip.z * 0.29;
   float gu = windGust(ip.xz);
   float h = max(0.0, transformed.y - ${y0.toFixed(3)});
@@ -194,11 +274,11 @@ vLeafK = 1.0 - aWind.w;
   }
   // do mundo para o espaço da instância (o vento é o mesmo em árvores giradas)
   mat3 m3 = mat3(wM);
-  transformed += transpose(m3) * dw / max(dot(m3[0], m3[0]), 1e-6);
+  transformed += still * transpose(m3) * dw / max(dot(m3[0], m3[0]), 1e-6);
 }`,
     );
   };
-  mat.customProgramCacheKey = () => `nwind4_${amp}_${y0}_${rus}_${tint ? 1 : 0}_${wrap}_${noFlip ? 1 : 0}_${gust ? 1 : 0}_${atl ? 1 : 0}_${gloss ? 1 : 0}_${o.push ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `nwind6_${amp}_${y0}_${rus}_${tint ? 1 : 0}_${wrap}_${noFlip ? 1 : 0}_${gust ? 1 : 0}_${atl ? 1 : 0}_${gloss ? 1 : 0}_${o.push ? 1 : 0}_${rock ? 1 : 0}`;
   return mat;
 }
 

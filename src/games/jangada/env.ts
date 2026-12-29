@@ -8,7 +8,7 @@
  *    espuma em volta ........ esteiras/anéis (`setFoam`: jangada, barcos, chefão)
  *    debaixo d'água ......... `Underwater` (ocean.ts: raios e partículas do mergulho; a névoa azul é do jogo)
  *    fundo aberto ........... `Seabed` (seabed.ts) + `patchSeabed` (cáusticas no chão das ilhas)
- *    plantas ................ `FLORA` (flora.ts) → módulo comum de natureza
+ *    plantas ................ `IsleWood` (wood.ts) → módulo comum de natureza
  *    desenho ................ `render()` (nuvens → cena → pós; nunca renderer.render direto)
  *
  *  A abertura (intro/cinematic.ts) ainda usa o céu e o mar antigos de ocean.ts.
