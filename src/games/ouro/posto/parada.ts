@@ -15,6 +15,7 @@ import { almoca, corpoDe, PF, PF_CARRETA, type Corpo } from './energia';
 import { eu } from './elenco';
 import { IC } from './icones';
 import { Pe } from './pe';
+import type { Acampa, Botao } from './acampa';
 import type { Lavagem } from './lavagem';
 
 export interface PostoO {
@@ -47,11 +48,14 @@ export class Posto {
   modo: Modo = 'menu';
   pe: Pe | null = null;
   lav: Lavagem | null = null;
+  acampa: Acampa | null = null;
   tela: Tela | null = null;
   readonly corpo: Corpo;
   private menu = document.createElement('div');
   private toque = document.createElement('div');
   private acao = document.createElement('button');
+  /** segunda ação do mesmo objeto (sentar no banquinho ou pegar) */
+  private outra = document.createElement('button');
   private volta = document.createElement('button');
   private morto = false;
   private fazendo = false;
@@ -63,10 +67,11 @@ export class Posto {
     this.toque.className = 'op-joy';
     this.toque.style.display = 'none';
     this.acao.className = 'op-b op-acao vai';
-    this.acao.style.display = 'none';
+    this.outra.className = 'op-b op-acao dois';
+    this.acao.style.display = this.outra.style.display = 'none';
     this.volta.className = 'op-b op-volta';
     this.volta.innerHTML = `${IC.seguir}<span>${t('ouro.p.seguir', 'Seguir viagem')}</span>`;
-    for (const b of [this.menu, this.acao, this.volta]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    for (const b of [this.menu, this.acao, this.outra, this.volta]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.volta.addEventListener('click', () => {
       sfx.click();
       this.recua();
@@ -77,11 +82,12 @@ export class Posto {
       sfx.click();
       void this.faz(b.dataset.k!);
     });
-    this.acao.addEventListener('click', () => {
-      sfx.click();
-      void this.usa(this.acao.dataset.k ?? '');
-    });
-    o.wrap.append(this.toque, this.menu, this.acao, this.volta);
+    for (const b of [this.acao, this.outra])
+      b.addEventListener('click', () => {
+        sfx.click();
+        void this.usa(b.dataset.k ?? '');
+      });
+    o.wrap.append(this.toque, this.menu, this.acao, this.outra, this.volta);
     this.botoes();
     // o corpo do motorista já vem vindo: "Descer" responde na hora
     void this.chama();
@@ -119,7 +125,7 @@ export class Posto {
     this.modo = m;
     this.menu.classList.toggle('some', m !== 'menu');
     this.toque.style.display = m === 'pe' ? '' : 'none';
-    this.acao.style.display = 'none';
+    this.acao.style.display = this.outra.style.display = 'none';
     this.visto = '';
     this.volta.style.display = m === 'espera' || m === 'tela' ? 'none' : '';
     const rot = m === 'menu' ? t('ouro.p.seguir', 'Seguir viagem') : t('ouro.p.voltar', 'Voltar');
@@ -153,6 +159,11 @@ export class Posto {
     const p = await this.chama();
     if (!p || this.morto) return;
     const { drive: d, stop } = this.o;
+    if (!this.acampa) {
+      const { Acampa } = await import('./acampa');
+      this.acampa = await Acampa.abre(d, p);
+      if (this.morto) return this.acampa?.dispose();
+    }
     d.view = 'fora';
     d.olho = p.olho;
     p.alvos = [
@@ -165,7 +176,8 @@ export class Posto {
   private async usa(k: string): Promise<void> {
     const p = this.pe;
     if (!p || p.estado !== 'pe') return;
-    if (k === 'subir') {
+    if (k.startsWith('a:')) this.acampa?.usa(k.slice(2));
+    else if (k === 'subir') {
       this.acao.style.display = 'none';
       p.sobe();
     } else if (k === 'loja' && !this.fazendo) {
@@ -250,17 +262,24 @@ export class Posto {
     if (this.modo !== 'pe' || !pe) return;
     const antes = pe.estado;
     pe.passo(dt);
+    this.acampa?.passo(dt);
     if (antes === 'sobe' && pe.estado === 'dentro') {
       this.o.drive.olho = null;
       return this.poe('menu');
     }
-    const k = pe.estado === 'pe' ? (pe.perto?.id ?? '') : '';
+    const p = pe.estado === 'pe' && !this.acampa?.ocupado ? (pe.perto?.id ?? '') : '', l = ACOES[p];
+    // o caminhão e a loja vêm antes; no resto do pátio valem as coisas da caixa-cozinha
+    const bs: Botao[] = l ? [{ id: p, ic: l[0] as Botao['ic'], rot: l[1]() }] : (this.acampa?.botoes() ?? []).map((b) => ({ ...b, id: `a:${b.id}` }));
+    const k = bs.map((b) => b.id + (b.nao ? '!' : '')).join();
     if (k !== this.visto) {
       this.visto = k;
-      const l = ACOES[k];
-      this.acao.style.display = l ? '' : 'none';
-      this.acao.dataset.k = k;
-      if (l) this.acao.innerHTML = `${IC[l[0]]}<span>${l[1]()}</span>`;
+      [this.acao, this.outra].forEach((e, i) => {
+        const b = bs[i];
+        e.style.display = b ? '' : 'none';
+        e.dataset.k = b?.id ?? '';
+        (e as HTMLButtonElement).disabled = !!b?.nao;
+        if (b) e.innerHTML = `${IC[b.ic]}<span>${b.rot}</span>`;
+      });
     }
   }
   /** verdadeiro quando a tela já foi desenhada (cena própria) */
@@ -274,9 +293,10 @@ export class Posto {
     this.morto = true;
     this.lav?.fecha();
     this.tela?.fecha();
+    this.acampa?.dispose();
     this.pe?.dispose();
     this.o.drive.olho = null;
-    for (const e of [this.menu, this.toque, this.acao, this.volta]) e.remove();
+    for (const e of [this.menu, this.toque, this.acao, this.outra, this.volta]) e.remove();
   }
 }
 const ACOES: Record<string, [keyof typeof IC, () => string]> = {

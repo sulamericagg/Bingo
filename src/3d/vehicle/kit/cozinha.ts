@@ -95,3 +95,79 @@ export function caixaCozinha(aberta = 0, longe = false): THREE.Group {
   (g.userData.abre as (k: number) => void)(aberta);
   return g;
 }
+
+/* ---------------- banquinho dobrável e o suporte dele ---------------- */
+export const BANCOS = 6;
+/** altura do assento aberto */
+export const ASSENTO = 0.45;
+const PERNA = 0.5, MADEIRA = 0xc08a4e;
+/** banquinho de ripa: origem no chão, no meio; quem senta olha para +z. `userData.abre(0..1)`: 0 dobrado, 1 armado */
+export function banquinho(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'banquinho';
+  const perna = (x: number, tinta: number): THREE.Group => {
+    const f = new THREE.Group();
+    f.add(part((b) => {
+      b.use(S.wood, tinta);
+      for (const s of [1, -1]) b.box(0.022, PERNA, 0.034, s * x, 0, 0, 0.005);
+      b.box(x * 2, 0.03, 0.018, 0, -PERNA / 2 + 0.09, 0, 0.004);
+      b.use(S.steel, 0xa9adb0).cyl(0.011, x * 2 + 0.03, 'x', 0, PERNA / 2 - 0.012, 0, 12, 0.002).cyl(0.007, x * 2 + 0.03, 'x', 0, 0, 0, 10, 0.002);
+    }, 14, 0.05));
+    g.add(f);
+    return f;
+  };
+  const A = perna(0.158, MADEIRA), B = perna(0.13, 0xb07c42), T = new THREE.Group();
+  T.add(part((b) => {
+    b.use(S.wood, 0xcf9a5c);
+    for (let i = 0; i < 5; i++) b.box(0.37, 0.016, 0.05, 0, 0.012, 0.012 - i * 0.0605, 0.004);
+    b.use(S.wood, MADEIRA);
+    for (const s of [1, -1]) b.box(0.02, 0.016, 0.27, s * 0.1, -0.003, -0.115, 0.003);
+  }, 14, 0.05));
+  g.add(T);
+  g.userData.abre = (k: number): void => {
+    const a = 0.03 + (0.52 - 0.03) * k, h = PERNA * Math.cos(a), z = (PERNA / 2) * Math.sin(a);
+    A.position.y = B.position.y = h / 2;
+    A.rotation.x = a;
+    B.rotation.x = -a;
+    T.position.set(0, h, z + 0.026 * (1 - k));
+    T.rotation.x = (-Math.PI / 2) * (1 - k);
+    (g.userData.alca as THREE.Vector3).set(0, h - 0.012, z);
+  };
+  g.userData.alca = new THREE.Vector3();
+  (g.userData.abre as (k: number) => void)(0);
+  return g;
+}
+/** lugar do banquinho `i` dobrado, no referencial da caixa */
+export const vaoBanco = (i: number, out = new THREE.Vector3()): THREE.Vector3 => out.set(CAIXA.x - 0.2, -CAIXA.y + 0.035, -CAIXA.z / 2 - 0.075 - i * 0.068);
+/** grade ao lado da caixa onde os seis banquinhos ficam em pé, um em cada vão */
+export function suporte(longe = false): THREE.Group {
+  const g = new THREE.Group(), { x: P, y: H, z: L } = CAIXA;
+  const w = 0.09 + BANCOS * 0.068, z0 = -L / 2 - 0.02, zm = z0 - w / 2;
+  g.add(part((b) => {
+    if (longe) return void b.use(S.paintMatte, PRETO).box(P * 0.8, H, w, P * 0.6, -H / 2, zm, 0.012);
+    b.use(S.paintMatte, PRETO).box(P, 0.02, w, P / 2, -H + 0.01, zm, 0.004).box(P, 0.02, w, P / 2, -0.01, zm, 0.004).box(0.015, H, w, 0.12, -H / 2, zm, 0.003).box(P, H, 0.015, P / 2, -H / 2, z0 - w, 0.004);
+    // travessa da frente e os separadores de cada vão
+    b.use(S.steel, 0x9aa0a4).cyl(0.008, w, 'z', P - 0.012, -H + 0.09, zm, 12, 0.002);
+    for (let i = 0; i <= BANCOS; i++) b.box(P - 0.2, 0.05, 0.004, P / 2 + 0.08, -H + 0.042, -L / 2 - 0.041 - i * 0.068, 0.001);
+  }, 26, 0.05));
+  return g;
+}
+/** onde a caixa vai pendurada: x do fundo, altura do topo e z, no referencial da carreta. Sempre do lado direito, longe da pista */
+export function lugarCaixa(h: { len: number; grain: boolean; tank?: unknown; body?: unknown }): [number, number, number] | null {
+  if (h.body) return null;
+  return h.grain || h.tank ? [-0.71, 1.25, h.len * 0.56] : [-0.72, 0.84, h.len * 0.46];
+}
+/** pendura (carreta engatada ou não); na estrada vai a versão lisa */
+export function pendura(pai: THREE.Object3D, h: Parameters<typeof lugarCaixa>[0], longe: boolean): THREE.Group | null {
+  const l = lugarCaixa(h);
+  if (!l) return null;
+  const g = new THREE.Group();
+  g.name = longe ? 'cozinha-longe' : 'cozinha';
+  g.position.set(...l);
+  g.rotation.y = Math.PI;
+  const c = caixaCozinha(0, longe);
+  g.add(c, suporte(longe));
+  g.userData.abre = c.userData.abre;
+  pai.add(g);
+  return g;
+}
