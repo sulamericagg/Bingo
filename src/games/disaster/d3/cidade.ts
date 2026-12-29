@@ -139,8 +139,8 @@ const deckPonte = (L: number, w: number): Model =>
   model(`dponte${L}|${w}`, (b) => {
     b.use(KS.concrete, 0xb0aca1).box(L, 0.16, w, 0, -0.1, 0, 0);
     b.use([0.55, 0, 0.1, 0.06], 0x4c5458).box(L, 0.02, w - 0.2, 0, -0.01, 0, 0);
-    for (const s of [-1, 1]) iBeam(b, 0, -0.38, s * (w / 2 - 0.1), 0.42, 0.18, L, 0x9c2f26, 'x');
-    if (!b.far) for (let i = 0; i <= 2; i++) iBeam(b, (i - 1) * (L / 2 - 0.08), -0.32, 0, 0.22, 0.12, w - 0.2, 0x8a2a22, 'z');
+    for (const s of [-1, 1]) iBeam(b, 0, -0.38, s * (w / 2 - 0.1), 0.42, 0.18, L, 0x6e4840, 'x');
+    if (!b.far) for (let i = 0; i <= 2; i++) iBeam(b, (i - 1) * (L / 2 - 0.08), -0.32, 0, 0.22, 0.12, w - 0.2, 0x63423b, 'z');
   });
 const gaiola = (L: number, w: number): Model =>
   model(`gaiola${L}|${w}`, (b) => {
@@ -148,13 +148,13 @@ const gaiola = (L: number, w: number): Model =>
     const A = [0.5, 0.25, 0.2, 0.06] as const;
     for (const s of [-1, 1]) {
       const z = s * (w / 2 - 0.05);
-      b.use(A, 0xb23528).bar([-L / 2, h, z], [L / 2, h, z], 0.05, 6);
+      b.use(A, 0x7b453b).bar([-L / 2, h, z], [L / 2, h, z], 0.05, 6);
       for (const q of [-1, 1]) b.bar([(q * L) / 2 - q * 0.05, 0, z], [(q * L) / 2 - q * 0.05, h, z], 0.05, 6);
       b.bar([-L / 2, 0.05, z], [0, h, z], 0.032, 5).bar([L / 2, 0.05, z], [0, h, z], 0.032, 5);
       b.use([0.4, 0.55, 0.08, 0], 0xb4babd).box(L, 0.05, 0.06, 0, 1.05, z, 0);
       b.glass(0xa9ccd4, 0.2).box(L - 0.12, 0.98, 0.012, 0, 0.54, z, 0);
     }
-    b.use(A, 0xb23528);
+    b.use(A, 0x7b453b);
     for (const q of [-1, 0, 1]) b.bar([(q * L) / 2 - q * 0.05, h, -w / 2], [(q * L) / 2 - q * 0.05, h, w / 2], 0.04, 6);
     b.use([0.4, 0.5, 0.15, 0.1], 0x8f999d).box(L, 0.05, w + 0.3, 0, h + 0.07, 0, 0);
     b.light(0xfff0d0, 0.8).box(L * 0.5, 0.03, 0.12, 0, h - 0.0, 0, 0);
@@ -446,7 +446,7 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
       const h2: Hole[] = [[-0.52, 0, 0.52, 2.2]];
       W(b, { ...O, curtain: 0xefe0c4, shutters: o.venez }, h1, w2, cx - w2 / 2, y, z1, 0, L, 1);
       W(b, { ...O, door: 0x7a4a2c }, h2, w2, cx + w2 / 2, y, z1, 0, L, 2);
-      kit.put(b, sofa([0xa8553a, 0x3f6b7a, 0x6b7a3f][Math.round(x0 * 3 + 300) % 3]), x0 + w - 0.62, y, z1 - 3.9, { kind: 'prop', ry: -Math.PI / 2 });
+      kit.put(b, sofa([0xa8553a, 0x3f6b7a, 0x6b7a3f][Math.round(x0 * 3 + 300) % 3]), x0 + w - 0.62, y, z1 - 2.6, { kind: 'prop', ry: -Math.PI / 2 });
       kit.put(b, table(1.4, 0.8), cx + 0.6, y, z1 - 5.4, { kind: 'prop' });
       kit.put(b, chair(), cx + 0.6, y, z1 - 6.2, { kind: 'prop' });
       kit.put(b, plant(), x0 + 0.6, y, z1 - 0.7, { kind: 'prop' });
@@ -506,7 +506,7 @@ const guardaSol = (): Model =>
     for (let i = 0; i < n; i++) {
       const a0 = (i / n) * Math.PI * 2;
       const a1 = ((i + 1) / n) * Math.PI * 2;
-      b.use([0.95, 0, 0.02, 0.05], i % 2 ? 0xf1eadb : 0x2f7a58).surf((u, v) => {
+      b.use([0.95, 0, 0.02, 0.05], i % 2 ? 0xf1eadb : 0x4c6b5a).surf((u, v) => {
         const r = 1.25 * u;
         const sag = 1 - 0.05 * Math.sin(v * Math.PI) * u;
         const a = a0 + (a1 - a0) * v;
@@ -539,6 +539,16 @@ const rampaM = (L: number, w: number, h: number): Model =>
       for (const s of [-1, 1]) b.box(l, 0.55, 0.14, 0, 0.2, s * (w / 2 - 0.085), 0);
       for (const s of [-1, 1]) b.use([0.5, 0, 0.3, 0.1], 0xe0b02c).box(l, 0.1, 0.012, 0, 0.36, s * (w / 2 - 0.16), 0);
     }, 0, 0, a);
+  });
+/** alvenaria embaixo da rampa, com porta de serviço dos dois lados (comprimento em z) */
+const depositoM = (R: number): Model =>
+  model('deposito' + R, (b) => {
+    b.use(KS.concrete, 0xb3aea3).plate([[-R / 2 + 1.2, 0], [R / 2 - 0.02, 0], [R / 2 - 0.02, FH - 0.32], [-R / 2 + 1.2, FH * (1.2 / R) - 0.3]], 2.7, 0, 0, 0, 0);
+    for (const q of [-1, 1]) {
+      b.use([0.5, 0.3, 0.2, 0.1], 0x5d666b).box(0.05, 1.95, 0.85, q * 1.36, 0.98, R / 2 - 1.2, b.lo ? 0 : 0.01);
+      b.use(S.steel, 0x8d9498).box(0.07, 0.05, 0.95, q * 1.36, 1.98, R / 2 - 1.2, 0);
+      if (!b.far) for (let i = 0; i < 5; i++) b.use([0.5, 0.3, 0.2, 0.1], 0x4a5256).box(0.02, 0.03, 0.55, q * 1.39, 1.45 + i * 0.07, R / 2 - 1.2, 0);
+    }
   });
 function garagem(kit: Kit, c: Cidade, cores: number[]): void {
   const sh = kit.shelter();
@@ -605,6 +615,13 @@ function garagem(kit: Kit, c: Cidade, cores: number[]): void {
       cs.push(kit.put(b, column(hS, 0.42), x, y, z, { kind: 'col', rem: columnRem(hS, 0.42), hp: 1.1, shelter: L === 0 ? sh : undefined }));
     }
     cols = cs;
+    if (L === 0) {
+      // embaixo da rampa do térreo é depósito fechado: era um bolso onde se ficava preso
+      const R = rb - ra;
+      const bx: LBox[] = [];
+      for (let i = 1; i < 5; i++) bx.push([-1.36, 0, -R / 2 + (R * i) / 5, 1.36, (FH * i) / 5 - 0.32, -R / 2 + (R * (i + 1)) / 5]);
+      kit.put(b, depositoM(+R.toFixed(2)), (ra + rb) / 2, y, RZ + 1.45, { ry: Math.PI / 2, kind: 'prop', boxes: bx });
+    }
     kit.put(b, rampaM(+(rb - ra).toFixed(2), 2.8, FH), (ra + rb) / 2, y, RZ + 1.45, {
       kind: 'stair',
       boxes: 'none',
@@ -625,7 +642,7 @@ const AM: { c: [number, number, number]; b: LBox[] }[] = [
 export function carro(kit: Kit, bl: number, x: number, y: number, z: number, ry: number, cor: number, weak = 1): number {
   return kit.put(bl, carM(cor), x, y, z, { ry, kind: 'frame', hp: 1 / weak, boxes: CB, keep: true, deb: 'metal', hole: AM.map((a, i) => ({ md: carCrushed(cor, i), boxes: a.b, c: a.c })) });
 }
-export const CORES = [0x3f86bd, 0xe6e1d6, 0xb23a2c, 0x2f3438, 0xd9a72e, 0x3c7a5c, 0x8f979c, 0x6b2f45];
+export const CORES = [0xd3d1ca, 0x4a4d50, 0x3b4c61, 0x9da0a1, 0x5f2f2c, 0x232528, 0xb4aa97, 0x46544c];
 
 /* ------------------------------ a cidade toda ------------------------------ */
 export function buildCidade(kit: Kit, scene: THREE.Object3D, tier: Tier, r: () => number): Cidade {
@@ -700,7 +717,7 @@ export function buildCidade(kit: Kit, scene: THREE.Object3D, tier: Tier, r: () =
     c.nav.link(n0, n1, n2);
     c.high.push({ x: (6.4 + F) / 2, y, z });
   }
-  sobrado(kit, c, -6.4, -F, 6.4, 8.4, { cor: 0x3f7f9a, loja: true, venez: 0x24485a });
+  sobrado(kit, c, -6.4, -F, 6.4, 8.4, { cor: 0x7d8f97, loja: true, venez: 0x3a4a52 });
   garagem(kit, c, CORES);
 
   // ---- praça ----

@@ -2914,17 +2914,6 @@ export class Disaster3D implements MiniGameHandle {
     return false;
   }
   private sandK = 0;
-  /** calor do deserto: o ar treme sobre a areia à frente (módulo de céu/pós) */
-  private miragem(): void {
-    if (this.sc.map.id !== 'deserto' && !this.active.has('calor')) return;
-    const post = this.env.gfx?.post;
-    if (!post) return;
-    const cam = this.camera;
-    const d = cam.getWorldDirection(this.tmpV);
-    const a = Math.atan2(d.z, d.x);
-    const k = (1 - 0.8 * this.env.night) * (this.sandK > 0 ? 0.4 : 1);
-    for (const [o, r] of [[-0.42, 19], [-0.06, 27], [0.2, 16], [0.5, 24]]) post.heat(cam.position.x + Math.cos(a + o) * r, 0.7, cam.position.z + Math.sin(a + o) * r, 5.5, 0.6 * k);
-  }
   insideHouse(p: P3): boolean {
     for (let i = 0; i < this.houses.length; i++) {
       const h = this.houses[i];
@@ -4342,7 +4331,6 @@ export class Disaster3D implements MiniGameHandle {
     W.sand = ease(W.sand, C.has('areia') ? (this.gust.t > 0 ? 1 : 0.45) * pre : 0, 1.2, 2.5);
     // a areia vai cobrindo o chão durante a tempestade e fica até o fim da rodada
     this.env.areia?.set(this.sandK);
-    this.miragem();
     W.wind = ease(W.wind, this.wind + (C.has('tornado') && this.tornado.on ? 2 : 0), 0.9, 2.2);
     // rajada (areia/ventania) e vento: árvores inclinam e balançam mais (src/3d/nature/wind.ts uGust)
     const g = this.gust;
@@ -4374,7 +4362,7 @@ export class Disaster3D implements MiniGameHandle {
     );
     this.sunDir.copy(this.sun.position).sub(this.camera.position).normalize();
     // deserto: miragem de calor de dia (o gfx só aplica no Médio e no Alto), some com chuva/nevasca
-    this.env.gfx.post.mirage = this.sc.map.id === 'deserto' && !A.has('nevasca') && !A.has('enchente') ? 0.9 * Math.max(0, Math.min(1, this.env.gfx.sky.light.sunIntensity)) * (1 - this.env.gfx.sky.light.night) : 0;
+    this.env.gfx.post.mirage = (this.sc.map.id === 'deserto' || A.has('calor')) && !A.has('nevasca') && !A.has('enchente') ? (this.sandK > 0 ? 0.35 : 0.9) * Math.max(0, Math.min(1, this.env.gfx.sky.light.sunIntensity)) * (1 - this.env.gfx.sky.light.night) : 0;
     this.puffCol = A.has('avalanche') || A.has('nevasca') || this.sc.map.id === 'polo' ? 0xf4f8ff : A.has('areia') || this.sc.map.id === 'deserto' ? 0xe8c890 : A.has('vulcao') || A.has('incendio') ? 0x6a6060 : 0xe8e0d0;
     // maré: o mar recua antes de cada onda do tsunami
     this.env.seaLift = A.has('tsunami') && this.fluid ? -0.6 * Math.min(1, this.alertT) : 0;

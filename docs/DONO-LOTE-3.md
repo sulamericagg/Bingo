@@ -251,7 +251,7 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] D1 Tornado piora de perto. Abertura antiga fraca. Tela preta longa depois do desastre.
   - 29/12: feito e visto em print: tornado e abertura novos; montar a Cidade caiu de 11,1 s para 2,2–2,5 s. Falta medir a troca de rodada no aparelho.
 - [ ] D2 Escada difícil de subir e dá para subir por trás de cabeçada; vão entre o 1º e o 2º andar; texturas piscando entre prédios; galho entrando em prédio; cortina com textura de parede e sofá de concreto; vigas com vão.
-  - 29/12: feito: faces piscando de 179 para 25 m² na Cidade, copa afastada de parede, armário fechando o vão da escada. Falta a prova das subidas passar.
+  - 29/12: feito: faces piscando de 179 para 25 m² na Cidade, copa afastada de parede, vão embaixo das escadas fechado. Prova das subidas passou em Cidade, Vila e Deserto. Falta procurar vão entre vigas e galho em prédio em todos os mapas.
 - [x] ✅ D3 Impacto abre cratera no chão, sem mancha preta flutuando.
 - [x] ✅ D4 Fonte de "Próximos Desastres" e ícones de escolha feios. Mapa do deserto é o mais feio.
 - [x] ✅ D5 Lava queima e derruba árvore e madeira.

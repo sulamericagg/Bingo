@@ -16,9 +16,9 @@ const tinta = (c: string) => {
   const f = (q: number) => Math.round(Math.min(235, (q * 0.72 + m * 0.28) * 0.9));
   return (f(r) << 16) | (f(g) << 8) | f(b);
 };
-const PAREDE = [0xe2d2ae, 0xcf9f58, 0xb3c4a8, 0xc48b68, 0xa5bcc8, 0xe4dccb, 0xc9b48c];
+const PAREDE = [0xdccfb3, 0xbfa67e, 0xb3bcaa, 0xb3957f, 0xa9b5ba, 0xe0d9ca, 0xc4b496];
 const TABUA = [0xa67c52, 0x8f6a48, 0xb8a07c, 0x7f8a78, 0xc9bda4, 0x94573c, 0x6f7f88];
-const TELHA = [0xa8553a, 0x8f4a34, 0xb5694a, 0x5c6068, 0x9c5a3c];
+const TELHA = [0x94604c, 0x80513f, 0x9e705b, 0x5c6068, 0x8c6350];
 const JANELA = [0x3d5a4a, 0x6b3a2a, 0x35506b, 0x7a5a36, 0x5a5248];
 export function buildVila(kit: Kit, plan: TownPlan, estilo: 'plaster' | 'wood' | 'brick' | 'metal', plano: boolean, fantasia = false): Cidade {
   const c: Cidade = { houses: [], high: [], open: [], trees: [], beds: [], nav: new Nav((p) => kit.partOk(p)), climbs: [], muros: [] };

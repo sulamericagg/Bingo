@@ -54,16 +54,20 @@ for (const map of maps) {
           px = me.pos.x;
           py = me.pos.y;
           pz = me.pos.z;
-          preso = Math.abs(me.pos.x - ax) + Math.abs(me.pos.z - az) < 0.25 ? preso + S : 0;
+          const embaixo = d < 0.8 && Math.abs(me.pos.y - w.y) > 0.6 && Math.abs(me.pos.y - w.y) - 1.1 < 3; // rodando embaixo (ou em cima) do ponto
+          preso = embaixo || Math.abs(me.pos.x - ax) + Math.abs(me.pos.z - az) < 0.25 ? preso + S : 0;
           if (!preso) [ax, az] = [me.pos.x, me.pos.z];
-          if (preso > 1.2 && skew && voltas < 4) {
+          if (preso > 1.2 && voltas < 4 && me.onGround) {
             voltas++;
             skew = 0;
             preso = 0;
             // caiu para o andar de baixo ou passou da boca da escada: volta ao último ponto da altura em que está
-            let k = i - 1;
+            let k = i;
             while (k > 0 && Math.abs(path[k].y - me.pos.y) > 0.3) k--;
+            // já voltou e continua preso: dá a volta por um ponto antes
+            if (voltas > 1 && k > 1) k--;
             i = Math.max(1, k);
+            if (g.__log) g.__log.push([voltas, i, +t.toFixed(1), +me.pos.x.toFixed(2), +me.pos.y.toFixed(2), +me.pos.z.toFixed(2)]);
           }
           if (still > 0.15 && me.onGround) {
             g.jumpTap = true;
@@ -101,9 +105,10 @@ for (const map of maps) {
                 g.me.mount = 0;
                 g.me.alive = true;
               };
+              g.__log = [];
               place(a, off);
               let e = walk(c.path, skew);
-              if (e) fails.push(`s${s} ${c.name} ${cam} torto=${skew} SUBIR: ${e}`);
+              if (e) fails.push(`s${s} ${c.name} ${cam} torto=${skew} SUBIR: ${e} voltas=${JSON.stringify(g.__log)}`);
               else if (!c.up) {
                 e = walk([...c.path].reverse(), 0);
                 if (e) fails.push(`s${s} ${c.name} ${cam} DESCER: ${e}`);
