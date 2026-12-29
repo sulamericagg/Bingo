@@ -377,6 +377,8 @@ export interface Tombado {
   corpo: THREE.Group;
   /** o que já saiu e fica no asfalto quando ele levanta: caixas espalhadas, para-choque, retrovisor */
   solto: THREE.Group;
+  /** a pilha dentro do baú, filha do `corpo`: escorrega para o piso quando ele levanta */
+  dentro: THREE.Object3D;
   /** inclinação em rad: π/2 deitado … 0 em pé nas rodas */
   pose(rad: number): void;
   /** onde o cabo engata, no referencial do `corpo` (quadro do lado de cima, na frente, no meio e atrás; e no teto) */
@@ -407,10 +409,11 @@ export function tombado(cor: number, r: R, semente: number): Tombado {
       const d = new Mb(n, 0.12);
       porta(d, 0xe2dfd6, (w, y, e) => [Math.max(CHAO + 0.02, -W + 0.02 + 0.05 * Math.max(0, Math.sin(w * 5 + y * 3)) - e * 0.6), y + w * 0.09, ZB - 0.05 - w * 0.985]);
       porta(d, 0xe2dfd6, (w, y, e) => { const a = 0.92 + (y - 2.1) * 0.3 + w * 0.22 + 0.06 * Math.sin(y * 6 + w * 4); return [W - 0.02 - w * Math.cos(a) - e * Math.sin(a), y - 0.1 * w + 0.03 * Math.sin(w * 7), ZB - 0.05 - w * Math.sin(a) + e * Math.cos(a)]; });
-      carga(d, semear(), false);
       return [...l, ...d.build()];
     }, 42),
   );
+  const dentro = levels((n) => { const d = new Mb(n, 0.12); carga(d, semear(), false); return d.build(); }, 42);
+  corpo.add(dentro);
   // fica no chão: o mesmo referencial, já deitado
   solto.add(
     levels((n) => {
@@ -456,7 +459,7 @@ export function tombado(cor: number, r: R, semente: number): Tombado {
   solto.position.x = corpo.position.x;
   let v = 2.6 + r();
   const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  return { raiz, corpo, solto, pose, engates: { frente: v3(0.4, 0.72, 3.75), meio: v3(0.4, 0.72, 1.0), tras: v3(0.4, 0.72, -3.7), teto: v3(1.02, Y1 - 0.12, -1) }, gira: (dt) => { if (viva && v > 0.02) (viva.rotation.x += v * dt), (v = Math.max(0.22, v - dt * 0.05)); } };
+  return { raiz, corpo, solto, dentro, pose, engates: { frente: v3(0.4, 0.72, 3.75), meio: v3(0.4, 0.72, 1.0), tras: v3(0.4, 0.72, -3.7), teto: v3(1.02, Y1 - 0.12, -1) }, gira: (dt) => { if (viva && v > 0.02) (viva.rotation.x += v * dt), (v = Math.max(0.22, v - dt * 0.05)); } };
 }
 
 /* ------------------------------ marcas no asfalto ------------------------------ */

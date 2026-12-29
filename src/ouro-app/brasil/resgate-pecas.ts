@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import { S, solidMat } from '../../3d/model/mats';
 import { geom, type Mb } from '../../3d/model/mb';
-import { buildRoadCar } from '../../3d/road/cars';
 import { buildKit, type Kit, STOCK } from '../../3d/vehicle/kit';
 import type { ChassisId } from '../../3d/vehicle/kit/spec';
 
@@ -184,13 +183,14 @@ export class GuinchoPesado {
     this.poe(0, 0, 0);
   }
   /** lança (rad), giro da lança para o lado do cabo (rad) e sapatas (0 recolhida … 1 no chão) */
-  poe(alto: number, giro: number, sap: number): void {
+  poe(alto: number, giro: number, sap: number, estica1 = 1): void {
     const l = this.lanca;
     l.rotation.set(alto, giro, 0);
+    l.scale.z = estica1;
     l.updateMatrix();
     for (const p of this.pist) {
       const s = p.userData.s as number;
-      estica(p, _a.set(s * 0.28, 0.42, -2.2), _c.set(s * 0.2, -0.15, -1.6).applyMatrix4(l.matrix));
+      estica(p, _a.set(s * 0.28, 0.42, -2.2), _c.set(s * 0.2, -0.15, -1.6 / estica1).applyMatrix4(l.matrix));
     }
     const fora = Math.min(1, sap * 1.9);
     const desce = Math.max(0, sap * 1.9 - 0.9);
@@ -211,37 +211,72 @@ export class GuinchoPesado {
   }
 }
 
-/** viatura da polícia de estrada, pintura nossa (azul escuro, faixa ocre, sem brasão) */
-export function viatura(): { root: THREE.Object3D; wheels: THREE.Object3D[]; r: number; gir: THREE.Mesh[] } {
-  const c = buildRoadCar('wagon', 0x1b2a3f, 61);
-  c.root.add(malha((b) => {
-    b.both(() => {
-      b.use(S.paint, 0xb98f2e).box(0.012, 0.1, 3.0, 0.905, 0.86, 0, 0.003);
-      b.use(S.paint, 0xd4d1c8).box(0.012, 0.03, 3.0, 0.905, 0.77, 0, 0.003);
-    });
-    b.use(S.plastic, 0x1d2024).box(1.18, 0.06, 0.32, 0, 1.68, -0.2, 0.02).box(0.2, 0.12, 0.26, 0, 1.74, -0.2, 0.03);
-  }));
-  const gir = [0, 1].map((k) => {
-    const m = malha((b) => {
-      b.light(k ? 0x3f6fd8 : 0xd8413a, 2.6).box(0.44, 0.12, 0.26, k ? 0.33 : -0.33, 1.76, -0.2, 0.04);
-      b.use([0.3, 0, 0, 0], k ? 0x552a28 : 0x27365c).box(0.44, 0.12, 0.26, k ? -0.33 : 0.33, 1.76, -0.2, 0.04);
-    });
-    c.root.add(m);
-    return m;
-  });
-  return { root: c.root, wheels: c.wheels, r: c.r, gir };
-}
 /** vassoura: cerdas em y 0, cabo para cima */
 export const vassoura = (b: Mb): void => {
   b.use(S.wood, 0x9a7a4c).cyl(0.014, 1.5, 'y', 0, 0.85, 0, 8, 0.004).box(0.5, 0.05, 0.07, 0, 0.12, 0, 0.012);
   b.use([0.95, 0, 0, 0], 0x5a3f28).box(0.48, 0.1, 0.055, 0, 0.05, 0, 0.012);
 };
-/** caixa de papelão com fita e etiqueta; origem no pé */
-export const caixa = (b: Mb): void => {
-  b.use([0.92, 0, 0.02, 0.06], 0xa57c4f).box(0.52, 0.4, 0.62, 0, 0.2, 0, 0.014);
-  b.use([0.4, 0, 0, 0], 0xcbb27c).box(0.07, 0.402, 0.624, 0, 0.2, 0, 0.002);
-  b.use([0.7, 0, 0, 0], 0xdcd8cc).box(0.524, 0.13, 0.18, 0, 0.24, 0.14, 0.001);
+/** vara de croque: alcança o gancho no alto do baú; comprimento 1 em y */
+export const vara = (b: Mb): void => {
+  b.use(S.paint, 0xb98a1e).cyl(0.017, 1, 'y', 0, 0, 0, 10, 0);
 };
+export interface Volume {
+  m: THREE.Mesh;
+  /** onde estava, no referencial do objeto: z para a frente, x para a esquerda */
+  x: number;
+  z: number;
+  h: number;
+}
+/** separa o que está espalhado no chão em volumes que se carregam um a um (junta o que se encosta) */
+export function volumes(o: THREE.Object3D): Volume[] {
+  o.updateMatrix();
+  const out: Volume[] = [];
+  const pega = (q: THREE.Object3D, m: THREE.Matrix4): void => {
+    const lod = q as THREE.LOD;
+    const w = m.clone().multiply((q.updateMatrix(), q.matrix));
+    if (lod.isLOD) return pega(lod.levels[0].object, w);
+    const me = q as THREE.Mesh;
+    if (me.isMesh) corta(me, w);
+    q.children.forEach((c) => pega(c, w));
+  };
+  const corta = (me: THREE.Mesh, w: THREE.Matrix4): void => {
+    const g = me.geometry.clone().applyMatrix4(w);
+    const P = g.attributes.position;
+    const I = g.index ? Array.from(g.index.array) : Array.from({ length: P.count }, (_, i) => i);
+    const C = 0.16;
+    const pai = new Map<string, string>();
+    const raiz = (k: string): string => { while (pai.get(k) !== k) k = pai.get(k)!; return k; };
+    const cel = (i: number) => `${Math.floor(P.getX(i) / C)},${Math.floor(P.getZ(i) / C)}`;
+    const une = (a: string, b: string) => { for (const k of [a, b]) if (!pai.has(k)) pai.set(k, k); pai.set(raiz(a), raiz(b)); };
+    for (let i = 0; i < I.length; i += 3) une(cel(I[i]), cel(I[i + 1])), une(cel(I[i]), cel(I[i + 2]));
+    const grupos = new Map<string, number[]>();
+    for (let i = 0; i < I.length; i += 3) { const k = raiz(cel(I[i])); (grupos.get(k) ?? grupos.set(k, []).get(k)!).push(I[i], I[i + 1], I[i + 2]); }
+    for (const J of grupos.values()) {
+      const c = new THREE.Box3();
+      for (const i of J) c.expandByPoint(_a.fromBufferAttribute(P as THREE.BufferAttribute, i));
+      const q = new THREE.BufferGeometry();
+      const novo = new Map<number, number>();
+      for (const i of J) if (!novo.has(i)) novo.set(i, novo.size);
+      const ids = [...novo.keys()];
+      for (const [nome, at] of Object.entries(g.attributes)) {
+        const t = at as THREE.BufferAttribute;
+        const A = new (t.array.constructor as Float32ArrayConstructor)(ids.length * t.itemSize);
+        ids.forEach((i, k) => { for (let e = 0; e < t.itemSize; e++) A[k * t.itemSize + e] = t.array[i * t.itemSize + e]; });
+        q.setAttribute(nome, new THREE.BufferAttribute(A, t.itemSize, t.normalized));
+      }
+      q.setIndex(J.map((i) => novo.get(i)!));
+      const [x, z] = [(c.min.x + c.max.x) / 2, (c.min.z + c.max.z) / 2];
+      q.translate(-x, -c.min.y, -z);
+      const m = new THREE.Mesh(q, me.material);
+      m.castShadow = m.receiveShadow = true;
+      m.name = me.name;
+      out.push({ m, x, z, h: c.max.y - c.min.y });
+    }
+    g.dispose();
+  };
+  pega(o, new THREE.Matrix4());
+  return out;
+}
 /** cone de estrada com base e duas faixas */
 export const cone = (b: Mb): void => {
   b.use(S.rubber, 0x1c1d1f).box(0.42, 0.045, 0.42, 0, 0.022, 0, 0.012);

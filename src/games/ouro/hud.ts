@@ -322,7 +322,7 @@ export class Hud implements TouchClaimer {
         this.last.ak = a.kind;
         al.firstElementChild!.innerHTML = a.kind === 'radar' ? G.radar : a.kind === 'posto' ? G.fuel : a.kind === 'tempestade' ? RAIO : G.hazard;
       }
-      this.txt('.ot-alert b', dist(a.m));
+      this.txt('.ot-alert b', a.falta !== undefined && a.m < 600 ? `${Math.floor(a.falta / 60)}:${String(Math.floor(a.falta % 60)).padStart(2, '0')}` : dist(a.m));
       this.txt('.ot-alert u', a.limit ? String(a.limit) : '');
       this.cls('.ot-alert', 'over', !!a.over);
       this.cls('.ot-alert', 'near', a.m < 250);
