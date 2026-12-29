@@ -1,0 +1,137 @@
+/* ============================================================
+ *  GENTE — MATERIAL: um só para pele, olho, dente, pano e couro (o tipo vem em cada vértice) e um para os fios.
+ *   - pele: a luz passa por baixo da borda da sombra (vermelho entra mais que o azul), poro no relevo, óleo leve;
+ *   - olho: bola molhada, sombra da pálpebra em cima, brilho nítido;
+ *   - fio: brilho atravessado na mecha, grisalho fio a fio.
+ *  aK = (tipo ÷ 4, aspereza, sombra das dobras, extra)
+ * ============================================================ */
+import * as THREE from 'three';
+import { skyEnv } from '../model/mats';
+
+const VP = /* glsl */ `
+attribute vec4 aK;
+varying vec4 vK;
+varying vec3 vRest;
+`;
+const VB = /* glsl */ `
+#include <begin_vertex>
+vK = aK; vRest = position;
+`;
+const FP = /* glsl */ `
+varying vec4 vK;
+varying vec3 vRest;
+float gSkin; float gEye; float gHair; float gCloth; vec3 gSoft; float gLid;
+vec3 gSky() {
+#if NUM_HEMI_LIGHTS > 0
+  return hemisphereLights[0].skyColor * 0.5;
+#else
+  return ambientLightColor * 0.35 + 0.02;
+#endif
+}
+`;
+/** luz que entra na pele */
+const DIRECT = /* glsl */ `
+void RE_Direct_Gente( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+  float dotNL = saturate( dot( geometryNormal, directLight.direction ) );
+  vec3 irradiance = dotNL * directLight.color;
+  reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ) * mix( 1.0, 0.35, gHair );
+  // vermelho espalha longe (usa a forma lisa), azul fica na superfície (usa o poro)
+  float s = dot( gSoft, directLight.direction );
+  vec3 nl = vec3( mix( s, dotNL, 0.25 ), mix( s, dotNL, 0.6 ), dotNL );
+  vec3 w = vec3( 0.30, 0.13, 0.07 );
+  vec3 sss = clamp( ( nl + w ) / ( ( 1.0 + w ) * ( 1.0 + w ) ), 0.0, 1.0 );
+  float hw = saturate( ( s + 0.45 ) / 2.1 );
+  vec3 k = mix( vec3( dotNL ), sss, gSkin );
+  k = mix( k, vec3( hw ), gHair );
+  k = mix( k, vec3( mix( dotNL, saturate( ( s + 0.35 ) / 1.82 ), 0.6 ) ), gEye );
+  reflectedLight.directDiffuse += k * directLight.color * BRDF_Lambert( material.diffuseColor );
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Gente
+`;
+const COLOR = /* glsl */ `
+#include <color_fragment>
+{
+  float t = vK.x * 4.0;
+  gSkin = 1.0 - step(0.25, abs(t - 1.0)); gEye = 1.0 - step(0.25, abs(t - 2.0)); gCloth = 1.0 - step(0.25, abs(t));
+  gHair = 0.0;
+  diffuseColor.rgb *= mix(1.0, vK.z, 0.9);
+}
+`;
+const HCOLOR = /* glsl */ `
+#include <color_fragment>
+{
+  gSkin = 0.0; gEye = 0.0; gCloth = 0.0; gHair = 1.0;
+  float L = texture2D(map, vMapUv).r;
+  L = mix(L, L * 0.62 + 0.2, vK.w);
+  // vK.w: grisalho; os fios claros da foto viram brancos primeiro
+  vec3 base = vColor.rgb * (0.35 + 1.5 * L);
+  vec3 g = vec3(0.56, 0.545, 0.52) * (0.32 + 1.25 * L);
+  L = clamp(L, 0.0, 1.0);
+  diffuseColor.rgb = mix(base, g, vK.w * smoothstep(0.12, 0.4, L + (vK.w - 0.5) * 0.35)) * mix(1.0, vK.z, 0.85);
+}
+`;
+const NORMAL = /* glsl */ `
+vec3 gN0 = normal;
+#include <normal_fragment_maps>
+gSoft = gN0;
+normal = normalize(mix(normal, gN0, 0.42 * gSkin));
+if (gEye > 0.5) normal = gN0;
+`;
+const IBL = /* glsl */ `
+#include <lights_fragment_maps>
+#if defined( RE_IndirectSpecular )
+  radiance *= gSky() * mix(1.0, 0.75, gSkin) * mix(1.0, 0.4, gHair) * vK.z;
+  iblIrradiance *= 0.0;
+#endif
+`;
+/** sombra da pálpebra e do cílio no alto do olho */
+const EYE = /* glsl */ `
+#include <roughnessmap_fragment>
+roughnessFactor = vK.y;
+`;
+const EMI = /* glsl */ `
+#include <emissivemap_fragment>
+{
+  vec3 V = normalize(vViewPosition);
+  float nv = saturate(dot(V, normal));
+  // o ponto de luz do céu no olho molhado, mesmo na sombra do boné; e um pouco de luz por dentro da íris
+  vec3 eN = dot(V, gN0) < 0.0 ? -gN0 : gN0;
+  float gl = dot(reflect(-V, eN), normalize(vec3(-0.3, 0.16, 0.94)));
+  float ir = 1.0 - smoothstep(0.18, 0.42, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)));
+  totalEmissiveRadiance += gEye * gSky() * (smoothstep(0.968, 0.984, gl) * 3.0 + diffuseColor.rgb * 0.6 * ir);
+  // penugem do rosto contra a luz
+  totalEmissiveRadiance += diffuseColor.rgb * gSky() * pow(1.0 - nv, 3.0) * 0.35 * (gSkin + gCloth * 0.6 + gHair * 0.5) * vK.z;
+}
+`;
+function hook(m: THREE.MeshStandardMaterial, hair: boolean, key: string): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VP).replace('#include <begin_vertex>', VB);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n')
+      .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + FP + DIRECT)
+      .replace('#include <color_fragment>', hair ? HCOLOR : COLOR)
+      .replace('#include <roughnessmap_fragment>', EYE)
+      .replace('#include <normal_fragment_maps>', NORMAL)
+      .replace('#include <emissivemap_fragment>', EMI)
+      .replace('#include <lights_fragment_maps>', IBL);
+  };
+  m.customProgramCacheKey = () => 'gente-' + key;
+}
+export interface PeopleMats {
+  solid: THREE.MeshStandardMaterial;
+  /** fios: miolo cheio */
+  hair: THREE.MeshStandardMaterial;
+  /** pontas macias por cima (só perto) */
+  soft: THREE.MeshStandardMaterial;
+}
+export function mats(map: THREE.Texture, nrm: THREE.Texture | null, hair: THREE.Texture): PeopleMats {
+  const solid = new THREE.MeshStandardMaterial({ map, normalMap: nrm, side: THREE.DoubleSide, shadowSide: THREE.FrontSide, envMap: skyEnv(), metalness: 0 });
+  solid.normalScale.set(0.8, -0.8);
+  hook(solid, false, 'cheio' + (nrm ? 1 : 0));
+  const h = new THREE.MeshStandardMaterial({ map: hair, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, envMap: skyEnv(), metalness: 0, roughness: 0.5 });
+  hook(h, true, 'fio');
+  const soft = new THREE.MeshStandardMaterial({ map: hair, vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02, side: THREE.DoubleSide, envMap: skyEnv(), metalness: 0, roughness: 0.5 });
+  hook(soft, true, 'ponta');
+  return { solid, hair: h, soft };
+}
