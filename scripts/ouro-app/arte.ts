@@ -1,11 +1,13 @@
 /* Estúdio da arte do aplicativo: o caminhão dourado do jogo, renderizado de verdade. Quem fotografa é arte.mjs. */
 import * as THREE from 'three';
+import '../../src/ouro-app/base.css';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { setLod } from '../../src/3d/model/level';
 import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
 import { LOOK_GOLD } from '../../src/3d/vehicle/custom/look';
 import { Drive } from '../../src/games/ouro/drive';
 import type { Job } from '../../src/games/ouro/freight';
+import { Cena } from '../../src/ouro-app/logo/cena';
 import { estudio as studio, logo3d } from '../../src/ouro-app/logo/logo3d';
 
 type V3 = [number, number, number];
@@ -118,4 +120,77 @@ function logo(W: number, H: number, brilho = 0.33, dist = 11.2, ceu = true): voi
   c.lookAt(0.3, 0, 0);
   r.render(sc, c);
 }
-(window as never as Record<string, unknown>).arte = { estudio, estrada, logo };
+/** um instante da abertura (o instante pedido vem depois dos anteriores: o céu e a exposição assentam) */
+let cena: Cena | null = null;
+let rc: THREE.WebGLRenderer | null = null;
+async function abertura(W: number, H: number, nivel: 0 | 1 | 2 | 3, t: number): Promise<object> {
+  const t0 = performance.now();
+  if (!cena) {
+    await Promise.all([800, 700].map((p) => document.fonts.load(`${p} 40px 'Barlow SC'`)));
+    rc = novo(W, H);
+    cena = new Cena(rc, nivel);
+    await cena.monta(async () => {});
+    cena.tamanho(W, H);
+  }
+  rc!.info.reset();
+  cena.desenha(t);
+  return { t, ms: Math.round(performance.now() - t0), borrao: +cena.borrao(t).toFixed(2), erro: rc!.getContext().getError() };
+}
+/** pedaço de rodovia visto de cima, que emenda em cima e embaixo: o chão da tela de carregamento (11,2 m por 16 m) */
+function pista(W: number, H: number): void {
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  document.body.replaceChildren(c);
+  const x = c.getContext('2d')!;
+  const im = x.createImageData(W, H);
+  const h = (i: number, j: number, k: number) => {
+    const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  // ruído que se repete na altura (e só nela)
+  const n = (u: number, v: number, f: number, k: number) => {
+    const per = Math.round((H / W) * f);
+    const a = (u / W) * f, b = (v / H) * per;
+    const i = Math.floor(a), j = Math.floor(b);
+    const s = (q: number) => q * q * (3 - 2 * q);
+    const fa = s(a - i), fb = s(b - j);
+    const g = (p: number, q: number) => h(p, ((q % per) + per) % per, k);
+    return (g(i, j) * (1 - fa) + g(i + 1, j) * fa) * (1 - fb) + (g(i, j + 1) * (1 - fa) + g(i + 1, j + 1) * fa) * fb;
+  };
+  const ss = (a: number, b: number, q: number) => {
+    const t = Math.max(0, Math.min(1, (q - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let v = 0; v < H; v++)
+    for (let u = 0; u < W; u++) {
+      const la = (u / W - 0.5) * 11.2, al = Math.abs(la), s = (v / H) * 16;
+      const a = n(u, v, 9, 1), b = n(u, v, 40, 2), g = h(u, v, 3), m = n(u, v, 150, 4);
+      const tr = Math.exp(-(((Math.abs(al - 1.9) - 0.95) / 0.36) ** 2));
+      let q = 0.2 + a * 0.05 + b * 0.05 + (g - 0.5) * 0.13 + (m - 0.5) * 0.1 - tr * 0.035;
+      if (al > 4) q *= 1.12;
+      let R = q, G = q * 0.985, B = q * 0.985;
+      const gasto = ss(0.18, 0.5, b * 0.5 + m * 0.5 + (g - 0.5) * 0.2);
+      const borda = (al > 3.77 && al < 3.93 ? 1 : 0) * gasto;
+      const meio = (al < 0.075 && s > 5 && s < 11 ? 1 : 0) * gasto;
+      R += (0.86 - R) * borda; G += (0.85 - G) * borda; B += (0.8 - B) * borda;
+      R += (0.98 - R) * meio; G += (0.62 - G) * meio; B += (0.06 - B) * meio;
+      // terra na beira
+      const t = ss(5.1, 5.6, al + (a - 0.5) * 0.7);
+      R += (0.3 + g * 0.08 - R) * t; G += (0.17 + g * 0.05 - G) * t; B += (0.09 - B) * t;
+      const o = (v * W + u) * 4;
+      im.data[o] = R * 255; im.data[o + 1] = G * 255; im.data[o + 2] = B * 255; im.data[o + 3] = 255;
+    }
+  x.putImageData(im, 0, 0);
+  // olho de gato: na linha do meio e nas duas bordas
+  for (const [l, s, cor] of [[-3.85, 8, '#fff'], [3.85, 8, '#fff'], [0, 13, '#ffc24a'], [-3.85, 0, '#fff'], [3.85, 0, '#fff'], [-3.85, 16, '#fff'], [3.85, 16, '#fff']] as const) {
+    const cx = (l / 11.2 + 0.5) * W, cy = (s / 16) * H;
+    const gr = x.createRadialGradient(cx, cy, 0, cx, cy, W * 0.022);
+    gr.addColorStop(0, cor);
+    gr.addColorStop(0.3, cor);
+    gr.addColorStop(1, 'rgba(255,220,140,0)');
+    x.fillStyle = gr;
+    x.fillRect(cx - W * 0.03, cy - W * 0.03, W * 0.06, W * 0.06);
+  }
+}
+(window as never as Record<string, unknown>).arte = { estudio, estrada, logo, abertura, pista };

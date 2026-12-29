@@ -25,14 +25,30 @@ try {
     if (r.i) console.log(nome, JSON.stringify(r.i));
     return Buffer.from(r.d.split(',')[1], 'base64');
   };
+  if (so === 'abertura') {
+    // prova da abertura: node scripts/ouro-app/arte.mjs abertura <pasta>   NIVEL=0..3 · INST=0.9,1.8 (segundos)
+    const [L, A] = [1220, 550];
+    await p.setViewportSize({ width: L, height: A });
+    p.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 900)));
+    mkdirSync(process.argv[3], { recursive: true });
+    for (const t of (process.env.INST ?? '0.7,1.9,2.95,4.1,5.2,6.4').split(',').map(Number)) {
+      const n = Number(process.env.NIVEL ?? 2);
+      const r = await p.evaluate(async ([a]) => ({ i: await window.arte.abertura(...a), d: document.querySelector('canvas').toDataURL('image/png') }), [[L, A, n, t]]);
+      console.log(JSON.stringify(r.i));
+      let f = sharp(Buffer.from(r.d.split(',')[1], 'base64')).flatten({ background: '#000' });
+      if (r.i.borrao > 0.03) f = f.blur(Math.max(0.3, r.i.borrao * 7));
+      await f.jpeg({ quality: 93 }).toFile(`${process.argv[3]}/n${n}-${t.toFixed(2)}.jpg`);
+    }
+  }
   // logo: recorte justo, usada no menu, no carregamento, no ícone e na abertura do Android
-  const logo = await sharp(await foto('logo', [3200, 1600])).trim({ threshold: 4 }).toBuffer();
+  const logo = so !== 'abertura' && await sharp(await foto('logo', [3200, 1600])).trim({ threshold: 4 }).toBuffer();
   const larga = (l) => sharp(logo).resize({ width: Math.round(l) }).toBuffer();
   if (!so || so === 'logo') {
+    await sharp(await foto('pista', [560, 800])).flatten({ background: '#000' }).webp({ quality: 74 }).toFile(RAIZ + 'src/ouro-app/arte/pista.webp');
     await sharp(await larga(1000)).webp({ quality: 90, alphaQuality: 95 }).toFile(RAIZ + 'src/ouro-app/arte/logo.webp');
     if (process.env.PROVA) await sharp(await larga(1800)).flatten({ background: process.env.FUNDO ?? '#14100c' }).png().toFile(process.env.PROVA);
   }
-  if (so !== 'menu' && so !== 'logo') {
+  if (so !== 'menu' && so !== 'logo' && so !== 'abertura') {
     // recorta no contorno e centraliza: a pose pode mudar sem refazer conta de margem
     const cam = await sharp(await foto('estudio', [2048, 2048, { de: [4.7, 1.15, 13.2], para: [0, 1.95, 3.4], fov: 32 }])).trim({ threshold: 4 }).toBuffer();
     const cabe = (lado, k) => sharp(cam).resize(Math.round(lado * k), Math.round(lado * k), { fit: 'inside' }).toBuffer();
@@ -73,7 +89,7 @@ try {
     // abertura do sistema: 288 dp, com o desenho dentro do círculo de 192 dp
     await grava('drawable-nodpi/abertura.webp', vazio(864).composite([{ input: await larga(864 * 0.62) }]).webp({ quality: 92 }));
   }
-  if (so !== 'icone' && so !== 'logo') {
+  if (so !== 'icone' && so !== 'logo' && so !== 'abertura') {
     await p.setViewportSize({ width: 1920, height: 900 });
     const s = Number(process.env.KM ?? 900);
     const f = await foto('estrada', [1920, 900, JSON.parse(process.env.POSE ?? '{"de":[8.2,1.35,16.5],"para":[-13.3,2.9,0],"fov":36}'), Number(process.env.HORA ?? 17.8), s]);
