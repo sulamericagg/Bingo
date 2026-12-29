@@ -191,7 +191,12 @@ export class Joystick implements TouchClaimer {
     const E = edges();
     if (x < E.l * 0.5 || x > rect.width - E.r * 0.5 || y > rect.height - E.b * 0.5) return false;
     const w = rect.width * this.o.zoneWidth;
-    return this.side === 'left' ? x < w : x > rect.width - w;
+    if (this.side === 'left' ? x >= w : x <= rect.width - w) return false;
+    // só em volta do anel (do canto até ~2,3 raios além do centro): o resto da tela é de olhar e dos botões
+    this.calcHome();
+    const reach = this.R * 2.3;
+    const inner = this.side === 'left' ? x - this.homeX : this.homeX - x;
+    return inner < reach && this.homeY - y < reach;
   }
   down(e: PointerEvent, x: number, y: number): void {
     this.pid = e.pointerId;
