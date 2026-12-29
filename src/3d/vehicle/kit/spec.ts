@@ -115,6 +115,7 @@ export const PARTS: Record<Slot, PartInfo[]> = {
     { id: 'lonada', nome: 'Graneleiro, lona laranja', fin: ['detalhe', 'pintado', 'aco'] },
     { id: 'prancha', nome: 'Prancha', fin: ['preto', 'pintado', 'detalhe'] },
     { id: 'trator', nome: 'Prancha com trator', fin: ['preto', 'pintado', 'detalhe'] },
+    { id: 'guincho', nome: 'Guincho', fin: ['preto', 'pintado', 'detalhe'] },
   ],
   porca: [
     { id: 'sext', nome: 'De fábrica' },

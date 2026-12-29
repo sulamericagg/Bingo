@@ -10,6 +10,7 @@ import { type Mb, rpoly, type P2, type P3 } from '../../model/mb';
 import { S, type Surf } from '../../model/mats';
 import { K } from '../../model/parts';
 import type { Ctx, Draw, Socket } from './parts';
+import { wrecker, wreckerMoves } from './wrecker';
 import type { Finish } from './spec';
 
 const HW = 1.28;
@@ -379,11 +380,12 @@ function tied(b: Mb, L: number): void {
 }
 export const BEDS: Record<string, (b: Mb, k: Socket, z: number, f: Finish, c: Ctx) => void> = {
   madeira: madeira(false), amarrada: madeira(true), cacamba: cacamba(false), cheia: cacamba(true), bau,
-  graneleiro: graneleiro(0x24272b), lonada: graneleiro(0xc65a1e), prancha: prancha(false), trator: prancha(true),
+  graneleiro: graneleiro(0x24272b), lonada: graneleiro(0xc65a1e), prancha: prancha(false), trator: prancha(true), guincho: wrecker,
 };
 
 /** peças que se mexem: eixo da tampa no referencial da carroceria e ângulo com ela fechada e aberta */
 export function bedMoves(id: string, len: number, deck: number): { hinge: P3; shut: number; open: number; tip: number } {
+  if (id === 'guincho') return wreckerMoves;
   if (id === 'cacamba' || id === 'cheia') return { hinge: [0, 1.09, -len + 0.03], shut: 0, open: 0.25, tip: 0.84 };
   return { hinge: [0, 0.02, -len + 0.03], shut: -0.1, open: -Math.PI / 2 - Math.asin(Math.min(0.95, (deck + 0.02) / RAMP)), tip: 0 };
 }
