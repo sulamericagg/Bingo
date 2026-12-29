@@ -11,7 +11,7 @@ import type { Stop } from '../../../3d/road/road';
 import { t } from '../../../i18n';
 import type { Drive } from '../drive';
 import type { Slot } from '../save';
-import { corpoDe, type Corpo } from './energia';
+import { almoca, corpoDe, PF, type Corpo } from './energia';
 import { eu } from './elenco';
 import { IC } from './icones';
 import { Pe } from './pe';
@@ -33,7 +33,7 @@ export interface PostoO {
   /** voltou para o volante */
   sai(): void;
 }
-type Modo = 'menu' | 'pe' | 'lavar' | 'espera';
+type Modo = 'menu' | 'pe' | 'lavar' | 'tela' | 'espera';
 /** uma tela que desenha por conta própria (lavagem, balcão, cozinha, sono) */
 export interface Tela {
   quadro(dt: number, W: number, H: number): void;
@@ -100,7 +100,8 @@ export class Posto {
     const g = this.o.bomba();
     const l: [keyof typeof IC, string, string?, boolean?][] = [
       ['descer', t('ouro.p.descer', 'Descer')],
-      ['abastecer', t('ouro.fill', 'Abastecer'), g ? fmt(g) : t('ouro.p.cheio', 'cheio'), !g],
+      ['abastecer', t('ouro.fill', 'Abastecer'), g ? `R$ ${fmt(g)}` : t('ouro.p.cheio', 'cheio'), !g],
+      ['comer', t('ouro.p.comer', 'Comer'), `R$ ${PF}`, this.o.slot.money < PF],
       ['lavar', t('ouro.p.lavar', 'Lavar')],
     ];
     this.menu.innerHTML = l.map(([k, n, sub, off]) => `<button class="op-b" data-k="${k}"${off ? ' disabled' : ''}>${IC[k]}<span>${n}</span>${sub ? `<small>${sub}</small>` : ''}</button>`).join('');
@@ -111,7 +112,7 @@ export class Posto {
     this.toque.style.display = m === 'pe' ? '' : 'none';
     this.acao.style.display = 'none';
     this.visto = '';
-    this.volta.style.display = m === 'espera' ? 'none' : '';
+    this.volta.style.display = m === 'espera' || m === 'tela' ? 'none' : '';
     const rot = m === 'menu' ? t('ouro.p.seguir', 'Seguir viagem') : t('ouro.p.voltar', 'Voltar');
     this.volta.innerHTML = `${m === 'menu' ? IC.seguir : IC.voltar}${m === 'lavar' ? '' : `<span>${rot}</span>`}`;
     this.volta.setAttribute('aria-label', rot);
@@ -130,6 +131,7 @@ export class Posto {
     try {
       if (k === 'descer') await this.desce();
       else if (k === 'lavar') await this.lava();
+      else if (k === 'comer') await this.come('menu');
     } finally {
       this.fazendo = false;
     }
@@ -155,6 +157,38 @@ export class Posto {
     if (k === 'subir') {
       this.acao.style.display = 'none';
       p.sobe();
+    } else if (k === 'loja' && !this.fazendo) {
+      this.fazendo = true;
+      await this.come('pe').finally(() => (this.fazendo = false));
+    }
+  }
+  /* ---------------- comer na lanchonete ---------------- */
+  private async come(de: 'menu' | 'pe'): Promise<void> {
+    const { renderer, tier, wrap, slot } = this.o;
+    if (slot.money < PF) return;
+    this.poe('espera');
+    try {
+      const { Comer } = await import('./comer');
+      const tela = await Comer.abre({
+        renderer, tier, wrap,
+        look: await eu(slot.firm?.face ?? -1),
+        som: (nome, forca) => window.dispatchEvent(new CustomEvent('ouro:som', { detail: { nome, forca } })),
+        fim: (comeu, capricho, bebeu) => {
+          this.tela = null;
+          almoca(this.corpo, comeu, capricho, bebeu);
+          this.o.guarda();
+          if (!this.morto) this.poe(de);
+        },
+      });
+      if (this.morto) return tela.fecha();
+      slot.money -= PF;
+      this.o.guarda();
+      this.tela = tela;
+      this.poe('tela');
+    } catch (e) {
+      // não abriu: ninguém fica preso nem paga
+      console.error(e);
+      if (!this.morto) this.poe(de);
     }
   }
   /* ---------------- lavagem ---------------- */
@@ -233,4 +267,5 @@ export class Posto {
 }
 const ACOES: Record<string, [keyof typeof IC, () => string]> = {
   subir: ['subir', () => t('ouro.p.subir', 'Subir')],
+  loja: ['comer', () => `${t('ouro.p.comer', 'Comer')}<small>R$ ${PF}</small>`],
 };
