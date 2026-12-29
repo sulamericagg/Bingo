@@ -147,6 +147,7 @@ void main(){
   // gota grossa: borda nítida a partir do mapa suave; a inclinação da lente é o gradiente
   float drop = smoothstep(0.17, 0.27, c.r);
   vec2 lens = -vec2(gx, gy) * uLens;
+  #if TAPS == 5
   // contas miúdas (umidade fina): célula com uma gota cada, aparecem conforme G
   vec2 mc = vUv * vec2(uAspect, 1.0) * 46.0;
   vec2 mi = floor(mc); vec2 mf = fract(mc) - 0.5;
@@ -155,6 +156,10 @@ void main(){
   float mr = 0.1 + 0.22 * gh(mi + 13.0);
   float md = length(mf - mo);
   float micro = smoothstep(mr, mr * 0.55, md) * step(1.0 - c.g * 0.92, mh) * (1.0 - drop);
+  #else
+  // Mínimo: sem as contas miúdas (conta por pixel no vidro inteiro); a umidade fina é só o véu
+  float micro = 0.0; vec2 mf = vec2(0.0); vec2 mo = vec2(0.0); float mr = 1.0;
+  #endif
   float wet = drop;
   vec3 V = normalize(cameraPosition - vWp);
   vec3 N = normalize(vWn); if (dot(N, V) < 0.0) N = -N;
