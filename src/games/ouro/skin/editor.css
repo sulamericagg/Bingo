@@ -1,5 +1,6 @@
 /* OURO TRUCK, editor de adesivos (prefixo sk-). Fino, chapado, sem sombra; o caminhão fica livre à esquerda. */
 .oe-root.sk-on .oe-top,.oe-root.sk-on .oe-foot,.oe-root.sk-on .oe-ad{display:none}
+.sk-edit .on-pill{display:none!important}
 .oe-ws.skin>:not(.sk){display:none!important}
 .oe-root.sk-on::before{background:linear-gradient(rgba(6,18,28,.7),rgba(6,18,28,0) 56px),linear-gradient(0deg,rgba(6,18,28,.86) 60px,rgba(6,18,28,0) 130px),linear-gradient(270deg,rgba(6,18,28,.72) 50%,rgba(6,18,28,0) 68%)!important}
 .sk{position:absolute;inset:0;pointer-events:none;--z:84px}
@@ -8,9 +9,15 @@
 .sk-top{position:absolute;left:var(--oe-l);right:var(--oe-r);top:var(--oe-t);height:40px;display:flex;align-items:center;gap:4px}
 .sk-top>button{pointer-events:auto;flex:none}
 .sk-surfs{flex:1;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;pointer-events:auto;touch-action:pan-x}
-.sk-surfs .oe-chip{white-space:nowrap}
+.sk-surfs{padding:0 14px 0 4px;-webkit-mask:linear-gradient(90deg,transparent,#000 10px calc(100% - 22px),transparent);mask:linear-gradient(90deg,transparent,#000 10px calc(100% - 22px),transparent)}
+.sk-surfs .oe-chip{flex:none;white-space:nowrap}
 .sk-ok{height:34px;padding:0 18px!important;border-radius:9px;font-weight:700!important;font-size:14px!important;color:#fff;background:#1f9a48!important}
 .sk-st{position:absolute;left:36%;width:calc(64% - var(--oe-r) - 50px);top:calc(var(--oe-t) + 42px);height:calc(100% - var(--oe-t) - var(--oe-b) - var(--z) - 46px);pointer-events:auto;touch-action:none}
+/* peça comprida: embaixo, na largura toda */
+@media (orientation:landscape){
+.oe-root.sk-long::before{background:linear-gradient(rgba(6,18,28,.7),rgba(6,18,28,0) 56px),linear-gradient(0deg,rgba(6,18,28,.88) 40%,rgba(6,18,28,0) 62%)!important}
+.sk.long .sk-st{left:var(--oe-l);width:calc(100% - var(--oe-l) - var(--oe-r) - 50px);top:auto;bottom:calc(var(--oe-b) + var(--z));height:31%}
+}
 .sk-lay{position:absolute;right:var(--oe-r);width:42px;top:calc(var(--oe-t) + 46px);bottom:calc(var(--oe-b) + var(--z) + 6px);display:flex;flex-direction:column;gap:4px;overflow-y:auto;scrollbar-width:none;pointer-events:auto;touch-action:pan-y}
 .sk-th{flex:none;width:42px;height:42px;display:flex;align-items:center;justify-content:center;border-radius:8px;overflow:hidden;background:rgba(70,104,128,.5)!important}
 .sk-th canvas{border-radius:5px}
@@ -37,7 +44,7 @@
 .sk-ink.g6{background:radial-gradient(#fff 20%,#5cf0ff 50%,#0b4560)}
 .sk-ink.g7{background:linear-gradient(90deg,#e8322a,#ff9322,#ffe13a,#3dbb55,#2b8be0,#7d45d6)}
 .sk-bk{flex:none;width:40px;height:64px;display:flex;align-items:center;justify-content:center}
-.sk-opts{flex:1;height:100%;display:grid;grid-auto-flow:column;grid-template-rows:1fr 1fr;justify-content:start;align-items:center;gap:2px 6px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+.sk-opts{flex:1;grid-auto-columns:max-content;height:100%;display:grid;grid-auto-flow:column;grid-template-rows:1fr 1fr;justify-content:start;align-items:center;gap:2px 6px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
 .sk-surfs::-webkit-scrollbar,.sk-lay::-webkit-scrollbar,.sk-row::-webkit-scrollbar,.sk-opts::-webkit-scrollbar,.sk-ph::-webkit-scrollbar{display:none}
 .sk-o{display:flex;align-items:center;justify-content:center;height:100%;min-width:40px!important;border-radius:7px}
 .sk-o canvas{display:block;border-radius:5px}
@@ -66,7 +73,7 @@
 .sk-in input:focus{box-shadow:inset 0 0 0 1.5px #ffc93f}
 .sk-in .sk-ok{height:40px}
 .sk-no{margin:8px 2px 0;font-size:13px;color:#ffb0a6}
-.sk-ph{display:grid;grid-auto-flow:column;grid-template-rows:repeat(3,36px);justify-content:start;gap:4px 6px;margin-top:9px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+.sk-ph{display:grid;grid-auto-columns:max-content;grid-auto-flow:column;grid-template-rows:repeat(3,36px);justify-content:start;gap:4px 6px;margin-top:9px;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
 .sk-ph button{padding:0 11px;border-radius:8px;font-size:12.5px;white-space:nowrap;color:#dcebf5;background:rgba(255,255,255,.08)!important}
 @media (min-width:1100px) and (min-height:620px){
 .sk{--z:104px}

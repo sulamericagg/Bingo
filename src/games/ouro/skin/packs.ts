@@ -41,11 +41,13 @@ function on(s: Surf, fn: (p: Put) => void): Layer[] {
 type Draw = Partial<Record<'barro' | 'lado' | 'tampa' | 'porta' | 'capo' | 'brisa', (p: Put) => void>>;
 const make = (d: Draw) => (): Skin => {
   const s: Skin['s'] = {};
+  // na lataria, adesivo leva a beirada branca do recorte: aparece em caminhão de qualquer cor
+  const cut = (L: Layer[]) => L.map((l) => (l.k === 'adv' && !l.e ? { ...l, e: 2, d: 0 } : l));
   if (d.barro) s.barro = on('barro', d.barro);
   if (d.lado) s.bauD = mirrored((s.bauE = on('bauE', d.lado)));
   if (d.tampa) s.tampa = on('tampa', d.tampa);
-  if (d.porta) s.portaD = mirrored((s.portaE = on('portaE', d.porta)));
-  if (d.capo) s.capo = on('capo', d.capo);
+  if (d.porta) s.portaD = mirrored((s.portaE = cut(on('portaE', d.porta))));
+  if (d.capo) s.capo = cut(on('capo', d.capo));
   if (d.brisa) s.brisa = on('brisa', d.brisa);
   return { flap: 1, s };
 };
@@ -59,7 +61,7 @@ export const PACKS: { id: string; name: () => string; make: () => Skin }[] = [
       barro: (p) => (p.fx(1, 17, 7, 0.93, 0.1, { m: 2, g: 1 }).txt('REI DA SUBIDA', 1, 17, 0.5, 0.47, 0.7, 0.5, { g: 1, e: 2, d: 7 }), both((x, m) => p.adv(29, 17, x, 0.46, 0.44, { m }))),
       lado: (p) => (p.bg(0, 7, 0).fx(1, 17, 7, 0.9, 0.12, { m: 2 }).fx(1, 17, 7, 0.1, 0.12).txt('REI DA SUBIDA', 1, 17, 0.5, 0.5, 0.5, 0.5, { g: 1, e: 1, d: 56 }), both((x, m) => p.adv(43, 17, x, 0.5, 0.52, { m }), 0.12)),
       tampa: (p) => (p.bg(0, 7, 0).adv(25, 58, 0.5, 0.34, 0.5, { g: 1 }).txt('REI DA SUBIDA', 1, 17, 0.5, 0.74, 0.86, 0.3, { g: 1 }).fx(0, 17, 7, 0.95, 0.05)),
-      porta: (p) => (p.adv(29, 17, 0.5, 0.36, 0.4).txt('REI', 1, 17, 0.5, 0.76, 0.6, 0.28, { g: 1, e: 2, d: 7 })),
+      porta: (p) => (p.adv(29, 17, 0.5, 0.36, 0.4, { e: 2, d: 7 }).txt('REI', 1, 17, 0.5, 0.76, 0.6, 0.28, { g: 1, e: 2, d: 7 })),
       brisa: (p) => (p.bg(0, 7, 0).txt('REI DA SUBIDA', 0, 17, 0.5, 0.5, 0.8, 0.62)),
     }),
   },

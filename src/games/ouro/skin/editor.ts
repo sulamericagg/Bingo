@@ -18,6 +18,7 @@ import { type Spot, SURFS, type Surf, TARP } from '../../../3d/vehicle/skin/surf
 import { BASE } from '../../../3d/vehicle/skin/tex';
 import { t } from '../../../i18n';
 import { speak } from '../../voo/voice';
+import { mine } from '../company/trucks';
 import { esc, h, I, nope, taps, type Desk } from '../company/ui';
 import { buildGrain } from '../../garimpo/models/trailers';
 import { Skins } from '../../../3d/vehicle/skin/apply';
@@ -55,7 +56,7 @@ const surfName = (s: Surf): string =>
   ({ barro: t('ouro.sk.barro', 'Para-barro'), bauE: t('ouro.sk.bauE', 'Carreta: esquerda'), bauD: t('ouro.sk.bauD', 'Carreta: direita'), bauT: t('ouro.sk.bauT', 'Portas do baú'), portaE: t('ouro.sk.portaE', 'Porta esquerda'), portaD: t('ouro.sk.portaD', 'Porta direita'), capo: t('ouro.sk.capo', 'Capô'), brisa: t('ouro.sk.brisa', 'Para-brisa'), tampa: t('ouro.sk.tampa', 'Carreta: atrás') })[s];
 /** rumo, altura e distância da câmera em cada peça */
 const VIEW: Record<Surf, [number, number, number]> = {
-  barro: [Math.PI + 0.3, 0.09, 4.4], bauE: [1.95, 0.07, 9.5], bauD: [-1.95, 0.07, 9.5], bauT: [Math.PI + 0.2, 0.08, 7], portaE: [1.35, 0.06, 4.6], portaD: [-1.35, 0.06, 4.6], capo: [0.3, 0.16, 5], brisa: [0.28, 0.12, 5], tampa: [Math.PI + 0.35, 0.06, 5],
+  barro: [Math.PI + 0.3, 0.09, 4.4], bauE: [1.66, 0.05, 7.4], bauD: [-1.66, 0.05, 7.4], bauT: [Math.PI + 0.2, 0.08, 7], portaE: [1.4, 0.05, 3.6], portaD: [-1.4, 0.05, 3.6], capo: [0.3, 0.16, 5], brisa: [0.2, 0.08, 4.4], tampa: [Math.PI + 0.35, 0.06, 6.2],
 };
 /** cores que já nascem bonitas em cada textura e degradê: [cor, segunda] */
 const TEX: [number, number][] = [[9, 0], [17, 7], [0, 7], [6, 4], [58, 56], [3, 0], [29, 56], [41, 0], [17, 6], [37, 40], [2, 0], [0, 57], [1, 41], [28, 30], [41, 17], [62, 57]];
@@ -103,10 +104,13 @@ class Editor implements SkinEditor {
     this.cv = this.el.querySelector('canvas')!;
     this.root = document.querySelector('.oe-root');
     this.root?.classList.add('sk-on');
+    document.documentElement.classList.add('sk-edit');
     taps(this.el, (k, v, b) => this.act(k, v, b));
     this.touch();
     this.el.addEventListener('input', (e) => this.slide(e.target as HTMLInputElement, false));
     this.el.addEventListener('change', (e) => this.slide(e.target as HTMLInputElement, true));
+    // limpo enquanto se enfeita: barro esconde a arte
+    truck.paint.grime(0);
     this.see(this.surfs()[0] ?? 'barro');
   }
   /** lugares do caminhão e, quando ele não tem, os da carreta */
@@ -149,6 +153,10 @@ class Editor implements SkinEditor {
     const q = this.spots(this.surf)[0];
     return q ? q.w / q.h : 2;
   }
+  /** peça comprida: fica embaixo, na largura toda, e a carreta em cima */
+  private get long(): boolean {
+    return this.towed && this.ratio() > 5;
+  }
   private get pair(): boolean {
     return this.surf === 'barro' && !this.skin.flap;
   }
@@ -187,11 +195,15 @@ class Editor implements SkinEditor {
     this.sel = -1;
     this.tray = '';
     this.stand();
+    this.el.classList.toggle('long', this.long);
+    this.root?.classList.toggle('sk-long', this.long);
+    const [W, H] = [this.el.clientWidth || innerWidth, this.el.clientHeight || innerHeight];
+    this.d.garage.free.splice(0, 4, ...this.free(W, H));
     const Q = this.spots(s);
     const far = this.towed ? CZ - 4.7 : 0;
     const [y, p, z] = VIEW[s];
     const m = [0, 1, 2].map((i) => Q.reduce((n, q) => n + q.p[i], 0) / Math.max(1, Q.length));
-    this.d.garage.look(y, p, z, m[0], m[1] + (s === 'barro' ? 0.25 : 0), m[2] + far);
+    this.d.garage.look(y, p, z, m[0], m[1] + (s === 'barro' ? 0.25 : s === 'tampa' ? -0.55 : this.long ? -0.35 : 0), m[2] + far);
     this.d.garage.dirty();
     this.redraw();
   }
@@ -209,7 +221,8 @@ class Editor implements SkinEditor {
   /** miniatura de uma camada, enquadrada nela */
   private mini(l: Layer, s: number): HTMLCanvasElement {
     if (l.k === 'tex' || l.k === 'deg') return this.pic([{ ...l, x: 512, y: 512, s: l.k === 'tex' ? toSize(1.2) : l.s }], s, s);
-    const q = { ...l, x: 512, y: 512, s: toSize(l.k === 'fx' ? 0.7 : 0.82), a: 7, w: 16 };
+    // texto comprido vira um risco: mostra as três primeiras letras
+    const q = { ...l, x: 512, y: 512, s: toSize(l.k === 'fx' ? 0.7 : 0.82), a: 7, w: 16, ...(l.k === 'txt' ? { t: [...l.t].slice(0, 3).join('').trim(), b: 3 } : {}) };
     const b = box(q, 100, 100);
     return this.pic([{ ...q, s: toSize(sizeOf(q.s) * Math.min(1, 92 / (l.k === 'fx' ? 92 : b.w))) }], s, s);
   }
@@ -217,6 +230,7 @@ class Editor implements SkinEditor {
     const q = (x: string) => this.el.querySelector<HTMLElement>(x)!;
     const S = this.surfs();
     q('.sk-surfs').innerHTML = S.map((s) => `<button class="oe-chip${s === this.surf ? ' on' : ''}" data-k="surf" data-v="${s}">${esc(surfName(s))}</button>`).join('');
+    q('.sk-surfs .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     q('[data-k=undo]').toggleAttribute('disabled', !this.at);
     q('[data-k=redo]').toggleAttribute('disabled', this.at >= this.hist.length - 1);
     const lay = q('.sk-lay');
@@ -395,7 +409,9 @@ class Editor implements SkinEditor {
   }
   private fresh(k: Kind, i: number): Layer {
     if (k === 'fx') return layer('fx', { i, c: 17, d: 6, s: toSize(0.3), y: toPos(0.8) });
-    return layer(k, { i, c: k === 'fig' ? 17 : 0, d: 7, s: toSize(k === 'emo' ? 0.62 : 0.7), x: this.spot() });
+    // na lataria, adesivo ganha a beirada branca do recorte: aparece em caminhão de qualquer cor
+    const cut = k === 'adv' && !this.towed && !BASE[this.surf] && this.surf !== 'brisa';
+    return layer(k, { i, c: k === 'fig' ? 17 : 0, d: cut ? 0 : 7, e: cut ? 2 : 0, s: toSize(k === 'emo' ? 0.62 : 0.7), x: this.spot() });
   }
   private add(l: Layer, at = this.list.length): void {
     if (this.list.length >= MAX.layers || Object.values(this.skin.s).reduce((n, q) => n + q.length, 0) >= MAX.total) return this.full();
@@ -659,6 +675,9 @@ class Editor implements SkinEditor {
     if (c.width !== w || c.height !== ht) (c.width = w), (c.height = ht);
     const x = c.getContext('2d')!;
     x.setTransform(1, 0, 0, 1, 0, 0);
+    // o tracejado do quadro anterior não pode vazar para o contorno das letras
+    x.setLineDash([]);
+    x.lineDashOffset = 0;
     x.clearRect(0, 0, w, ht);
     const R = this.rect();
     const RW = Math.round(R.w * k);
@@ -781,7 +800,8 @@ class Editor implements SkinEditor {
     }
   }
   free(W: number, H: number): [number, number, number, number] {
-    return W > H ? [0, 44, W * 0.64, 96] : [0, 90, 0, H * 0.6];
+    if (W <= H) return [0, 90, 0, H * 0.6];
+    return this.long ? [0, 46, 0, H * 0.31 + 98] : [0, 44, W * 0.64, 96];
   }
   private finish(): void {
     const bad = safeSkin(this.skin).hit[0];
@@ -800,7 +820,8 @@ class Editor implements SkinEditor {
     // só abriu e saiu: nada muda
     const blank = !this.was && !Object.keys(this.skin.s).length;
     const code = blank ? '' : writeSkin(safeSkin(this.skin).skin);
-    this.root?.classList.remove('sk-on');
+    this.root?.classList.remove('sk-on', 'sk-long');
+    document.documentElement.classList.remove('sk-edit');
     this.el.remove();
     if (code !== this.was) {
       const s = this.d.s;
@@ -815,6 +836,7 @@ class Editor implements SkinEditor {
       this.cart = null;
     }
     this.truck.apply(this.d.s.look);
+    this.truck.paint.grime(mine(this.d.s).dirt ?? 0);
     this.d.garage.dirty();
     this.onClose();
   }

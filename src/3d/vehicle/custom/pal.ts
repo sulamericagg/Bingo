@@ -17,7 +17,7 @@ export interface Pal {
   skins: Skins;
 }
 /** para-barros e portas de semi.ts */
-const SPOTS: Spot[] = [1, -1].flatMap((s): Spot[] => [{ surf: 'barro', p: [s * 0.96, 0.42, -1.4145], up: [0, 1, -0.04], out: [0, -0.04, -1], w: 0.5, h: 0.49, deep: 0, cab: false }, { surf: s > 0 ? 'portaE' : 'portaD', p: [s * 1.245, 1.76, 4.96], up: [0, 1, 0], out: [s, 0, 0], w: 1.26, h: 0.76, deep: 0.2, cab: true }]);
+const SPOTS: Spot[] = [1, -1].flatMap((s): Spot[] => [{ surf: 'barro', p: [s * 0.96, 0.42, -1.4145], up: [0, 1, 0.04], out: [0, 0.04, -1], w: 0.5, h: 0.49, deep: 0, cab: false }, { surf: s > 0 ? 'portaE' : 'portaD', p: [s * 1.245, 1.76, 4.96], up: [0, 1, 0], out: [s, 0, 0], w: 1.26, h: 0.76, deep: 0.2, cab: true }]);
 export function buildPal(l: TruckLook): Pal {
   newPlate();
   const root = new THREE.Group();

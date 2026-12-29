@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { setLod } from '../../src/3d/model/level';
 import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
-import { LOOK_GOLD } from '../../src/3d/vehicle/custom/look';
+import { LOOK_GOLD, type TruckLook } from '../../src/3d/vehicle/custom/look';
 import * as data from '../../src/3d/vehicle/skin/data';
 import { box, paint, ready } from '../../src/3d/vehicle/skin/draw';
 import * as guard from '../../src/3d/vehicle/skin/guard';
@@ -61,9 +61,11 @@ const api = {
   data, guard, lib, box, layer, usage, sheet, THREE, PACKS, RATIO,
   get truck() { return truck; },
   /** foto do caminhão com o código dado; from/to/fov da câmera; carreta opcional */
+  /** troca de visual para as fotos: a.over = { chassis: 'bicudo' } */
+  over: {} as Partial<TruckLook>,
   shot(code: string, from: number[], to: number[], fov = 34, W = 1600, H = 900, withCart = false, dirt = 0) {
     world();
-    truck.apply({ ...LOOK_GOLD, skin: code });
+    truck.apply({ ...LOOK_GOLD, ...api.over, skin: code });
     truck.paint.grime(dirt);
     if (withCart && !cart) {
       cart = buildGrain(10.5, true, 3);

@@ -11,6 +11,8 @@ const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftsha
 let bad = 0;
 try {
   const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, locale: 'pt-BR' });
+  // HORA=22 fotografa o pátio de noite
+  await p.addInitScript((n) => { Date.prototype.getHours = () => n; }, Number(E.HORA ?? 14));
   await p.addInitScript(([VER, T]) => {
     localStorage.setItem('bo-quality', String(T));
     localStorage.setItem('bo-quality-detect', JSON.stringify({ v: VER, tier: T, at: Date.now() }));

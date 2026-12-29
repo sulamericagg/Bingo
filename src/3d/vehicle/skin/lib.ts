@@ -107,9 +107,10 @@ const FIGS: ((x: X) => void)[] = [
   },
   (x) => {
     x.moveTo(0, -1);
-    x.bezierCurveTo(0.2, -0.45, 0.72, -0.05, 0.72, 0.35);
-    x.arc(0, 0.32, 0.7, 0.04, Math.PI - 0.04);
-    x.bezierCurveTo(-0.72, -0.05, -0.2, -0.45, 0, -1);
+    x.bezierCurveTo(0.2, -0.45, 0.7, -0.1, 0.7, 0.3);
+    x.arc(0, 0.3, 0.7, 0, Math.PI);
+    x.bezierCurveTo(-0.7, -0.1, -0.2, -0.45, 0, -1);
+    x.closePath();
   },
   (x) => {
     x.arc(0, 0, 1, 0, TAU);
@@ -118,7 +119,7 @@ const FIGS: ((x: X) => void)[] = [
   },
   (x) => {
     x.arc(0, 0, 1, 0.6, TAU - 0.6);
-    x.arc(0.42, 0, 0.72, -0.9, 0.9, true);
+    x.arc(0.42, 0, 0.695, -0.949, 0.949, true);
     x.closePath();
   },
   // fita com pontas
