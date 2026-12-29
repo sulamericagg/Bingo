@@ -18,7 +18,7 @@ export const STEP = 1 / 120;
  *  altura, inclinação e quanto cada pneu amassou */
 const F = 11;
 const PER = 4;
-const EXTRA = 8;
+const EXTRA = 9;
 /** relevo miúdo do piso (m): emenda, ondulação e, fora do asfalto, buraco */
 export function rough(s: number, lat: number, off: number): number {
   const a = 0.0028 * Math.sin(s * 1.31 + lat * 2.1) + 0.0022 * Math.sin(s * 3.77 + lat * 4.7 + 1.3) + 0.004 * Math.sin(s * 0.39 + lat);
@@ -61,7 +61,7 @@ interface Pin {
 export class Feel {
   chassis!: Susp;
   cab!: Mount;
-  readonly head = new Mount(1.9, 0.3, 0.0042, 0.045);
+  readonly head = new Mount(1.6, 0.6, 0.0042, 0.045);
   carts: Susp[] = [];
   private bodies: Susp[] = [];
   private pins: Pin[] = [];
@@ -98,7 +98,7 @@ export class Feel {
     const stock = { chassis: 'avancado', susF: '0', susR: '0', bed: 'nada' } as const;
     this.chassis = new Susp(R?.truck ?? truckRide(stock, { front: o.front, rear: o.rear, r: 0.52, xf: 1.05, xr: 0.93 }));
     this.carts = rig.tl.map((u, i) => new Susp(R?.carts[i] ?? cartRide('graneleira', u.len, (o.bogie ?? [1.3, 0, -1.3]).map((z) => ({ position: { x: 0.95, y: 0.5, z } })))));
-    this.cab = new Mount(...(R?.cabin ?? ([1.75, 0.16] as [number, number])), 0.0095, 0.07);
+    this.cab = new Mount(...(R?.cabin ?? ([1.75, 0.47] as [number, number])), 0.0095, 0.07);
     this.king = R?.king ?? 0.35;
     this.bodies = [this.chassis, ...this.carts];
     this.stride = F + PER * Math.max(...this.bodies.map((q) => q.n));
@@ -303,7 +303,7 @@ export class Feel {
     this.cv += (acc - this.cv) * 0.5;
     this.cp += (turn - this.cp) * 0.5;
     this.cab.step(h, ax, ay, this.cv, this.cp * 0.8);
-    this.head.step(h, ax, ay, this.cv * 0.7);
+    this.head.step(h, ax, ay, this.cv * 0.3);
   }
   private fresh = true;
   private write(q: Float64Array): void {
@@ -342,11 +342,16 @@ export class Feel {
     q[e + 5] = this.head.roll;
     q[e + 6] = rig.steer;
     q[e + 7] = rig.delta;
+    q[e + 8] = rig.tr.y + C.at(0) - C.y0 - C.cg * C.p0;
   }
   /** valor desenhado agora: corpo −1 = caminhão, 0… = carretas; campo na ordem de cima */
   at(body: number, f: number): number {
     const i = (body + 1) * this.stride + f;
     return this.a[i] + (this.b[i] - this.a[i]) * this.k;
+  }
+  /** altura do caminhão para quem olha de fora: a do corpo nas molas, não a do chão embaixo dele (a câmera não treme) */
+  get calmo(): number {
+    return this.extra(8);
   }
   /** cabine (0–2), cabeça (3–5), volante e roda da frente (6, 7) */
   extra(f: number): number {

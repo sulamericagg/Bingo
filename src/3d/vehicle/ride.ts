@@ -29,15 +29,15 @@ interface Cavalo {
 }
 /** cabine avançada: alta, em cima do eixo, balança mais. Bicudo: comprido e manso. Toco: leve e seco. */
 export const CAVALOS: Record<ChassisId, Cavalo> = {
-  avancado: { m: 6.6, frente: 0.62, h: 1.05, hz: [1.75, 1.3], amort: [0.13, 0.3], mergulho: 1.25, curva: 1, torce: 5, vao: 0.116, cabine: [1.75, 0.16] },
-  bicudo: { m: 6.9, frente: 0.55, h: 0.95, hz: [1.6, 1.22], amort: [0.13, 0.28], mergulho: 1.05, curva: 0.95, torce: 4.4, vao: 0.16, cabine: [1.9, 0.18] },
-  toco: { m: 3.1, frente: 0.55, h: 0.85, hz: [2.15, 1.5], amort: [0.12, 0.27], mergulho: 0.85, curva: 0.45, torce: 4.2, vao: 0.087, cabine: [2.3, 0.2] },
-  vovo: { m: 6.4, frente: 0.55, h: 0.9, hz: [1.85, 1.3], amort: [0.1, 0.2], mergulho: 1.2, curva: 0.85, torce: 3.8, vao: 0.16, cabine: [2.4, 0.16] },
-  caixote: { m: 6.2, frente: 0.63, h: 1, hz: [1.85, 1.35], amort: [0.12, 0.26], mergulho: 1.25, curva: 0.95, torce: 4.6, vao: 0.104, cabine: [2, 0.17] },
-  gota: { m: 6.8, frente: 0.58, h: 0.9, hz: [1.5, 1.2], amort: [0.17, 0.36], mergulho: 0.9, curva: 1.15, torce: 6, vao: 0.11, cabine: [1.6, 0.22] },
-  tita: { m: 7.6, frente: 0.62, h: 1.15, hz: [1.55, 1.2], amort: [0.13, 0.3], mergulho: 1.25, curva: 1.1, torce: 5, vao: 0.093, cabine: [1.55, 0.16] },
-  redondo: { m: 6.6, frente: 0.55, h: 0.92, hz: [1.7, 1.25], amort: [0.12, 0.25], mergulho: 1.1, curva: 0.9, torce: 4.2, vao: 0.121, cabine: [2, 0.17] },
-  quadrado: { m: 6.9, frente: 0.56, h: 0.95, hz: [1.68, 1.25], amort: [0.13, 0.28], mergulho: 1.08, curva: 0.95, torce: 4.5, vao: 0.119, cabine: [1.9, 0.17] },
+  avancado: { m: 6.6, frente: 0.62, h: 1.05, hz: [1.19, 1.04], amort: [0.13, 0.3], mergulho: 1.25, curva: 1, torce: 5, vao: 0.116, cabine: [1.75, 0.47] },
+  bicudo: { m: 6.9, frente: 0.55, h: 0.95, hz: [1.14, 1.01], amort: [0.13, 0.28], mergulho: 1.05, curva: 0.95, torce: 4.4, vao: 0.16, cabine: [1.9, 0.48] },
+  toco: { m: 3.1, frente: 0.55, h: 0.85, hz: [1.33, 1.12], amort: [0.12, 0.27], mergulho: 0.85, curva: 0.45, torce: 4.2, vao: 0.087, cabine: [2.3, 0.50] },
+  vovo: { m: 6.4, frente: 0.55, h: 0.9, hz: [1.22, 1.04], amort: [0.1, 0.2], mergulho: 1.2, curva: 0.85, torce: 3.8, vao: 0.16, cabine: [2.4, 0.47] },
+  caixote: { m: 6.2, frente: 0.63, h: 1, hz: [1.22, 1.06], amort: [0.12, 0.26], mergulho: 1.25, curva: 0.95, torce: 4.6, vao: 0.104, cabine: [2, 0.48] },
+  gota: { m: 6.8, frente: 0.58, h: 0.9, hz: [1.1, 1], amort: [0.17, 0.36], mergulho: 0.9, curva: 1.15, torce: 6, vao: 0.11, cabine: [1.6, 0.52] },
+  tita: { m: 7.6, frente: 0.62, h: 1.15, hz: [1.12, 1], amort: [0.13, 0.3], mergulho: 1.25, curva: 1.1, torce: 5, vao: 0.093, cabine: [1.55, 0.47] },
+  redondo: { m: 6.6, frente: 0.55, h: 0.92, hz: [1.17, 1.02], amort: [0.12, 0.25], mergulho: 1.1, curva: 0.9, torce: 4.2, vao: 0.121, cabine: [2, 0.48] },
+  quadrado: { m: 6.9, frente: 0.56, h: 0.95, hz: [1.16, 1.02], amort: [0.13, 0.28], mergulho: 1.08, curva: 0.95, torce: 4.5, vao: 0.119, cabine: [1.9, 0.48] },
 };
 export type CartKind = 'graneleira' | 'tanque' | 'prancha' | 'gaiola' | 'dolly';
 interface Reboque {
@@ -54,11 +54,11 @@ interface Reboque {
   eixo: number;
 }
 export const REBOQUES: Record<CartKind, Reboque> = {
-  graneleira: { m: 4.4, h: 0.95, alto: 0.7, hz: [2.3, 1.22], amort: [0.13, 0.27], curva: 1, torce: 8, vao: 0.105, eixo: 0.78 },
-  tanque: { m: 4.6, h: 1.25, alto: 0.75, hz: [2.1, 1.12], amort: [0.12, 0.25], curva: 1.05, torce: 13, vao: 0.105, eixo: 0.78 },
-  prancha: { m: 5, h: 0.6, alto: 0.95, hz: [2.4, 1.35], amort: [0.15, 0.3], curva: 1.1, torce: 4.5, vao: 0.03, eixo: 0.7 },
-  gaiola: { m: 4, h: 0.95, alto: 0.95, hz: [2.3, 1.2], amort: [0.12, 0.24], curva: 0.95, torce: 5.5, vao: 0.105, eixo: 0.78 },
-  dolly: { m: 3.4, h: 0.5, alto: 0, hz: [2.4, 1.6], amort: [0.16, 0.3], curva: 1, torce: 14, vao: 0.105, eixo: 0.78 },
+  graneleira: { m: 4.4, h: 0.95, alto: 0.7, hz: [1.38, 1.01], amort: [0.13, 0.27], curva: 1, torce: 8, vao: 0.105, eixo: 0.78 },
+  tanque: { m: 4.6, h: 1.25, alto: 0.75, hz: [1.31, 0.97], amort: [0.12, 0.25], curva: 1.05, torce: 13, vao: 0.105, eixo: 0.78 },
+  prancha: { m: 5, h: 0.6, alto: 0.95, hz: [1.42, 1.06], amort: [0.15, 0.3], curva: 1.1, torce: 4.5, vao: 0.03, eixo: 0.7 },
+  gaiola: { m: 4, h: 0.95, alto: 0.95, hz: [1.38, 1], amort: [0.12, 0.24], curva: 0.95, torce: 5.5, vao: 0.105, eixo: 0.78 },
+  dolly: { m: 3.4, h: 0.5, alto: 0, hz: [1.42, 1.16], amort: [0.16, 0.3], curva: 1, torce: 14, vao: 0.105, eixo: 0.78 },
 };
 export interface RideSpec {
   truck: BodyRide;
@@ -92,7 +92,7 @@ export function truckRide(look: Pick<TruckLook, 'chassis' | 'susF' | 'susR' | 'b
     kt: (front ? 950 : 1750) * big ** 1.2,
     up: span(front ? c.vao + f : Math.min(susGap(r), big < 1 ? 0.065 + r : 1)),
     down: 0.085,
-    kr: ((front ? 330 : 1150 / rear.length) * c.curva),
+    kr: (front ? 165 : 575 / rear.length) * c.curva,
   });
   const k = firm((f + r) / 2);
   return {
@@ -108,6 +108,7 @@ export function truckRide(look: Pick<TruckLook, 'chassis' | 'susF' | 'susR' | 'b
     full: 9 * big ** 3,
     twist: c.torce,
     dive: c.mergulho,
+    curva: 0.6,
     sag: 0.3,
   };
 }
@@ -121,7 +122,7 @@ export function cartRide(kind: CartKind, len: number, wheels: { position: { x: n
   const L = Math.max(3, len + 3);
   const k = firm(rise[1]);
   return {
-    axles: z.map((q) => ({ z: q, hw, r, g: 0, mu: c.eixo, kt: 1750, up: span(c.vao + Math.min(...rise)), down: 0.08, kr: 660 * c.curva })),
+    axles: z.map((q) => ({ z: q, hw, r, g: 0, mu: c.eixo, kt: 1750, up: span(c.vao + Math.min(...rise)), down: 0.08, kr: 380 * c.curva })),
     m: c.m * Math.max(0.35, long),
     cg: len * 0.43,
     h: c.h + rise[1] * 0.6,
@@ -134,6 +135,7 @@ export function cartRide(kind: CartKind, len: number, wheels: { position: { x: n
     full: 9 * z.length,
     twist: c.torce,
     dive: 1.1,
+    curva: 0.6,
     sag: 0.25,
   };
 }

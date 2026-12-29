@@ -1150,7 +1150,7 @@ export class Drive {
       look.pitch *= q;
     }
     const x = feel.at(-1, 0);
-    const y = feel.at(-1, 1);
+    const y = feel.calmo;
     const z = feel.at(-1, 2);
     const yaw = feel.at(-1, 3);
     if (this.view === 'cabine') {

@@ -45,11 +45,17 @@ export interface BodyRide {
   twist: number;
   /** quanto a freada e a arrancada mexem com ele (1 = o que a conta dá) */
   dive: number;
+  /** quanto a curva deita o corpo (1 = o que a conta dá com a mola mole) */
+  curva: number;
   /** quanto o feixe cede com o peso (0 = bolsa de ar que nivela, 1 = mola pura) */
   sag: number;
   /** altura do centro da carga acima do centro do reboque vazio */
   tall?: number;
 }
+/** quanto o corpo é segurado no lugar ao subir e empinar (1 = amortecimento crítico) */
+const SEGURA = 0.75;
+/** o corpo só acompanha a inclinação do chão que dura mais do que 1/DEITA segundos */
+const DEITA = 1.8;
 const lim = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
@@ -96,6 +102,7 @@ export class Susp {
   private Iy = 1;
   private If = 1;
   private Ib = 1;
+  private giro = 16;
   /** forças de fora neste passo: para cima (kN), nariz para baixo e inclinação na frente e atrás (kN·m) */
   fy = 0;
   fp = 0;
@@ -155,6 +162,7 @@ export class Susp {
     this.Iy = m * o.ry2;
     this.If = m * o.rx2 * 0.4;
     this.Ib = m * o.rx2 * 0.6;
+    this.giro = lim((o.axles.reduce((a, q) => a + q.kr, 0) / (m * o.rx2) - (G * this.high) / o.rx2) / DEITA, 8, 60);
     // peso em cada eixo: dois apoios (o eixo da frente ou o pino, e o grupo de trás)
     let za = pz;
     let zc = 0;
@@ -223,16 +231,17 @@ export class Susp {
         this.vy = this.vp = this.vf = this.vb = 0;
         this.vw.fill(0);
       }
-      this.climb = 0;
+      this.climb = this.trend = 0;
     } else {
       const dy = c - P[n];
       this.climb = dy / h;
+      this.trend += (this.climb - this.trend) * h * 2.2;
       const dp = pitch - P[n + 1];
       const dr = roll - P[n + 2];
       if (this.cold) {
         // acabou de ser posto na pista andando: começa com a velocidade do chão
         this.cold = false;
-        this.vy = dy / h;
+        this.vy = this.trend = dy / h;
         this.vp = dp / h;
         for (let i = 0; i < n; i++) this.vw[i] = (y + up * o.axles[i].z - P[i]) / h;
       }
@@ -283,8 +292,11 @@ export class Susp {
     const om = T * this.hz;
     let fy = this.fy;
     let fp = this.fp - m * ax * this.high * o.dive;
-    let ff = this.ff + 0.4 * m * this.high * (ay + G * this.front);
-    let fb = this.fb + 0.6 * m * this.high * (ay + G * this.back);
+    // a massa grande quer ficar onde está: isto segura o corpo contra o mundo (não contra a roda), e quem trabalha é o eixo
+    fy -= m * 2 * SEGURA * om * (this.vy - this.trend);
+    fp -= this.Iy * 2 * SEGURA * om * this.vp;
+    let ff = this.ff + 0.4 * m * this.high * (ay * o.curva + G * this.front) - this.If * this.giro * this.vf;
+    let fb = this.fb + 0.6 * m * this.high * (ay * o.curva + G * this.back) - this.Ib * this.giro * this.vb;
     ge.fill(0);
     for (let i = 0; i < n; i++) ge[o.axles[i].g] += this.squeeze(i) / gn[o.axles[i].g];
     for (let i = 0; i < n; i++) {
@@ -338,7 +350,7 @@ export class Susp {
     const kw = T * o.twist;
     const tw = this.If * (kw * kw * (this.back - this.front) + 0.5 * kw * (this.vb - this.vf));
     this.fy = this.fp = this.ff = this.fb = 0;
-    this.vy = lim(this.vy + (fy / m) * h, this.climb - 1.1, this.climb + 0.9);
+    this.vy = lim(this.vy + (fy / m) * h, this.trend - 1.1, this.trend + 0.9);
     this.vp += (fp / this.Iy) * h;
     this.vf += ((ff + tw) / this.If) * h;
     this.vb += ((fb - tw) / this.Ib) * h;
@@ -377,6 +389,8 @@ export class Susp {
   }
   /** velocidade do plano para cima (o pneu amortece contra o chão, não contra o mundo parado) */
   climb = 0;
+  /** a subida da estrada sem as ondulações: é ela que o corpo acompanha */
+  trend = 0;
   /** fim do passo inteiro */
   done(): void {
     this.g0.set(this.gr);
