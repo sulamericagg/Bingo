@@ -14,7 +14,8 @@ export function registerOuro(): void {
     theme: { bg: ['#ffb84a', '#7a3a10'], accent: '#ffb020', accent2: '#ffe07a', title: ['#fff6d6', '#ffc93f'] },
     drawShowcase,
     async launch(root, exit) {
-      const m = await import('./game');
+      const [m, h, b] = await Promise.all([import('./game'), import('./host'), import('./host-bloop')]);
+      h.useHost(b.bloop);
       return m.launch(root, exit);
     },
   });
