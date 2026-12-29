@@ -249,15 +249,19 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 
 ## Desastres (gostou: tornado, lava, destruição, cidade, rajadas de areia, tijolo por dentro)
 - [ ] D1 Tornado piora de perto. Abertura antiga fraca. Tela preta longa depois do desastre.
+  - 29/12: feito e visto em print: tornado e abertura novos; montar a Cidade caiu de 11,1 s para 2,2–2,5 s. Falta medir a troca de rodada no aparelho.
 - [ ] D2 Escada difícil de subir e dá para subir por trás de cabeçada; vão entre o 1º e o 2º andar; texturas piscando entre prédios; galho entrando em prédio; cortina com textura de parede e sofá de concreto; vigas com vão.
-- [ ] D3 Impacto abre cratera no chão, sem mancha preta flutuando.
-- [ ] D4 Fonte de "Próximos Desastres" e ícones de escolha feios. Mapa do deserto é o mais feio.
-- [ ] D5 Lava queima e derruba árvore e madeira.
-- [ ] D6 Terremoto: abre fenda (cair dentro, ou lava embaixo) ou objeto cai em cima. Nunca morrer só pelo tremor.
-- [ ] D7 Cabeça no teto/veículo faz atravessar o piso; veículo em piso que cai sumiu: tem de cair e esmagar.
+  - 29/12: feito: faces piscando de 179 para 25 m² na Cidade, copa afastada de parede, armário fechando o vão da escada. Falta a prova das subidas passar.
+- [x] ✅ D3 Impacto abre cratera no chão, sem mancha preta flutuando.
+- [x] ✅ D4 Fonte de "Próximos Desastres" e ícones de escolha feios. Mapa do deserto é o mais feio.
+- [x] ✅ D5 Lava queima e derruba árvore e madeira.
+- [x] ✅ D6 Terremoto: abre fenda (cair dentro, ou lava embaixo) ou objeto cai em cima. Nunca morrer só pelo tremor.
+- [x] ✅ D7 Cabeça no teto/veículo faz atravessar o piso; veículo em piso que cai sumiu: tem de cair e esmagar.
 - [ ] D8 Deserto: miragem de calor, vento dobrando todas as plantas, areia acumulando e cobrindo, menos visibilidade fora. Cinza parece neve.
-- [ ] D9 Tsunami: parte de trás sem textura, pisca, atravessa telhado; tem de empurrar o jogador. No fim parecia travado.
+  - 29/12: deserto e tempestade novos vistos em print. Falta ver em tela a miragem, o vento nas plantas e a cinza do vulcão.
+- [x] ✅ D9 Tsunami: parte de trás sem textura, pisca, atravessa telhado; tem de empurrar o jogador. No fim parecia travado.
 - [ ] D10 Raio atravessou 3 ou 4 estruturas: bloquear e quebrar aos poucos. Dá para atravessar janela de vidro. Boneco mole ao cair.
+  - 29/12: raio, meteoro e laser param na primeira estrutura (teste). Falta ver em tela o boneco mole e testar a janela.
 
 ## Ouro Truck (prioridade 1: "tem que investir bastante nesse jogo")
 - [ ] O1 Caminhão não dirige sozinho: automático só de VELOCIDADE, com + e −.

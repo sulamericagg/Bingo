@@ -318,6 +318,8 @@ export const enrolarM = (w: number, e: Estilo): Model =>
     b.use(KS.concrete, e.base).box(w / 2 - 1.24, 0.5, 0.06, -(w / 4 + 0.62), 0.25, 0.02, 0).box(w / 2 - 1.24, 0.5, 0.06, w / 4 + 0.62, 0.25, 0.02, 0);
     b.mud = { y0: 0, y1: 0.8, k: 0.5 };
     const n = b.far ? 1 : b.lo ? 9 : 26;
+    // chapa atrás das lâminas: sem ela o tijolo aparece riscando a porta pelas frestas
+    b.use([0.6, 0.3, 0.3, 0.1], 0x4d5458).box(2.4, 2.78, 0.012, 0, 1.39, -0.172, 0);
     b.use([0.5, 0.35, 0.3, 0.1], 0x7d868c);
     for (let i = 0; i < n; i++) b.box(2.4, 2.78 / n - (b.lo ? 0.02 : 0.012), 0.03, 0, (2.78 * (i + 0.5)) / n, -0.16, b.lo ? 0 : 0.01);
     b.mud = null;
@@ -371,7 +373,7 @@ export const mioloM = (w: number, h: number, d: number, e: Estilo): Model =>
 /** empena/fundos distantes: parede com janelas desenhadas no material */
 export const fundosM = (w: number, h: number, e: Estilo): Model =>
   model(`fundos${w}|${h}|${e.id}`, (b) => {
-    b.use(KS.far(0), tone(e.cor, 0.9)).surf((u, v) => [-w / 2 + u * w, v * h, 0], 1, 1);
+    b.use(KS.far(0), tone(e.cor, 0.9)).surf((u, v) => [-w / 2 + u * w, v * h, -0.018], 1, 1); // recuado: o topo da parede vizinha não disputa o mesmo plano
   });
 /** casa de máquinas, antena e exaustores */
 export const topoM = (i: number): Model =>

@@ -16,6 +16,8 @@ import type { Tier } from '../../../core/quality';
 import type { MapId, Scenario } from '../scenarios';
 import { flameSprite } from './extra3d';
 import { segDist, type TownPlan } from './town';
+import { Areia } from './areia';
+import { fbm2 } from '../../../3d/nature/noise';
 
 const TAU = Math.PI * 2;
 
@@ -58,7 +60,7 @@ const B: Record<MapId, Biome> = {
   montanha: { sea: false, top: 'grass', tint: '#8ac85a', edge: 'stone', edgeTint: '#a0a0a8', ring: 'mountains', ringTint: '#8a8a98', trees: [{ kind: 'pine', h: 9, trunk: '#5a3a26', leaf: '#3f7a4a', leaf2: '#1f4a32', n: 12 }, { kind: 'snowpine', h: 8, trunk: '#5a3a26', leaf: '#3f7a4a', leaf2: '#1f4a32', n: 4 }], bushes: ['#4a8a3a'], flowers: true, grass: true, paths: 'dirt', props: ['fence', 'log', 'rock', 'lamp'], facade: 'wood', tod: 0.3, fence: 'wood' },
   parque: { sea: false, top: 'grass', tint: '#86d35a', edge: 'gravel', edgeTint: '#d8c8a8', ring: 'hills', ringTint: '#7ab84a', trees: [OAK(6), { kind: 'cloud', h: 6, trunk: '#6a4a32', leaf: '#7ac85a', leaf2: '#3a8a3a', n: 4 }], bushes: ['#5aa848', '#ff7ac8'], flowers: true, grass: true, paths: 'candy', props: ['balloon', 'bench', 'lamp', 'cone'], facade: 'plaster', tod: 0.4, fence: 'rail' },
   porto: { sea: true, top: 'gravel', tint: '#b8b0a0', edge: 'stone', edgeTint: '#8a8a90', ring: 'city', ringTint: '#7a8aa0', trees: [{ kind: 'broad', h: 5.5, trunk: '#5a4a3a', leaf: '#5aaa48', leaf2: '#2f6a32', n: 3 }], bushes: ['#4a8a3a'], flowers: false, grass: false, paths: 'road', props: ['crates', 'crates', 'barrel', 'lamp', 'car'], facade: 'brick', tod: 0.62, fence: 'rail' },
-  deserto: { sea: false, top: 'sand', tint: '#f0c27a', edge: 'sand', edgeTint: '#e8b06a', ring: 'dunes', ringTint: '#e8a860', trees: [{ kind: 'acacia', h: 5.5, trunk: '#7a5a3a', leaf: '#8ab84a', leaf2: '#5a8a2a', n: 4 }, { kind: 'palm', h: 7, trunk: '#9a7a52', leaf: '#6ab83a', leaf2: '#3a7a24', n: 3 }], bushes: ['#8aa84a'], flowers: false, grass: false, paths: 'none', props: ['cactus', 'cactus', 'rock', 'barrel'], facade: 'adobe', tod: 0.44, fence: 'rock' },
+  deserto: { sea: false, top: 'sand', tint: '#dcbd8c', edge: 'sand', edgeTint: '#d3b07c', ring: 'dunes', ringTint: '#dcb888', trees: [{ kind: 'palm', h: 7.5, trunk: '#8a6c4a', leaf: '#6d9a44', leaf2: '#41682c', n: 6 }, { kind: 'acacia', h: 5, trunk: '#6d523a', leaf: '#8c9a55', leaf2: '#5c6e34', n: 4 }], bushes: ['#a59a62', '#8d8a52', '#b3a26c'], flowers: false, grass: false, paths: 'dirt', props: ['cactus', 'cactus', 'rock', 'cactus', 'rock'], facade: 'adobe', tod: 0.36, fence: 'rock' },
   estacao: { sea: false, top: 'gravel', tint: '#9aa6c8', edge: 'stone', edgeTint: '#7a86a8', ring: 'space', ringTint: '#5a6a98', trees: [], bushes: [], flowers: false, grass: false, paths: 'metal', props: ['antenna', 'crates', 'dish', 'light'], facade: 'metal', tod: 0.9, fence: 'rail' },
   polo: { sea: true, top: 'snow', tint: '#f4f8ff', edge: 'snow', edgeTint: '#e8f0ff', ring: 'mountains', ringTint: '#dfe8f8', trees: [{ kind: 'snowpine', h: 8, trunk: '#5a3a26', leaf: '#3f6a5a', leaf2: '#1f4a3a', n: 10 }], bushes: [], flowers: false, grass: false, paths: 'none', props: ['snowman', 'igloo', 'fence', 'lamp'], facade: 'wood', tod: 0.32, seaTint: ['#2a6a98', '#0a2a58'], fence: 'wood' },
   fazenda: { sea: false, top: 'grass', tint: '#9ad35a', edge: 'dirt', edgeTint: '#a07848', ring: 'hills', ringTint: '#8ac85a', trees: [OAK(8), { kind: 'broad', h: 6, trunk: '#6e4a2c', leaf: '#6ab84a', leaf2: '#3a7a2a', n: 4 }], bushes: ['#5aa848', '#ffd23f'], flowers: true, grass: true, paths: 'dirt', props: ['hay', 'hay', 'fence', 'barrel', 'scarecrow'], facade: 'wood', tod: 0.38, fence: 'wood' },
@@ -247,6 +249,11 @@ function colored(src: THREE.BufferGeometry, col: string | THREE.Color, m?: THREE
   return g;
 }
 const M4 = new THREE.Matrix4();
+const TM = new THREE.Matrix4();
+const TM2 = new THREE.Matrix4();
+const TQ = new THREE.Quaternion();
+const TV = new THREE.Vector3();
+const TC = new THREE.Color();
 const Q = new THREE.Quaternion();
 const V1 = new THREE.Vector3();
 const V2 = new THREE.Vector3();
@@ -290,6 +297,68 @@ function signGeo(kind: 'street' | 'welcome', b: Biome): THREE.BufferGeometry {
   for (const p of parts) p.dispose();
   return m;
 }
+/** cacto de braços: tubo com nervuras fundas, ponta redonda, espinhos claros na crista */
+function cacto(r: () => number): THREE.BufferGeometry {
+  const partes: THREE.BufferGeometry[] = [];
+  const verde1 = new THREE.Color('#6f8f5a');
+  const verde0 = new THREE.Color('#33502f');
+  const tubo = (pts: THREE.Vector3[], raio: number, n: number) => {
+    const cv = new THREE.CatmullRomCurve3(pts);
+    const N = 22;
+    const g = new THREE.TubeGeometry(cv, N, 1, n * 4, false);
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    const cor = new Float32Array(p.count * 3);
+    const S1 = n * 4 + 1;
+    for (let i = 0; i <= N; i++) {
+      const c = cv.getPointAt(i / N);
+      const u = i / N;
+      // ponta em cúpula
+      const cap = u > 0.88 ? Math.sqrt(Math.max(0, 1 - ((u - 0.88) / 0.12) ** 2)) : 1;
+      for (let j = 0; j < S1; j++) {
+        const k = i * S1 + j;
+        const ne = 0.5 + 0.5 * Math.cos((j / (n * 4)) * TAU * n);
+        const R2 = raio * cap * (0.8 + 0.2 * ne) * (0.88 + 0.12 * Math.sin(u * 3.1));
+        V1.set(p.getX(k) - c.x, p.getY(k) - c.y, p.getZ(k) - c.z).multiplyScalar(R2);
+        p.setXYZ(k, c.x + V1.x, c.y + V1.y, c.z + V1.z);
+        TC.copy(verde0).lerp(verde1, ne * (0.75 + 0.25 * Math.sin(u * 60)));
+        cor.set([TC.r, TC.g, TC.b], k * 3);
+      }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cor, 3));
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    partes.push(g.toNonIndexed());
+  };
+  const H = 2.4 + r() * 1.2;
+  tubo([new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(0.03, H * 0.5, 0.02), new THREE.Vector3(0, H, 0)], 0.27, 9);
+  const nb = r() < 0.3 ? 1 : 2;
+  for (let i = 0; i < nb; i++) {
+    const s = i ? -1 : 1;
+    const y = H * (0.32 + r() * 0.2);
+    const l = 0.6 + r() * 0.2;
+    const a = (r() - 0.5) * 0.9;
+    const q = (d: number, yy: number) => new THREE.Vector3(Math.cos(a) * d * s, yy, Math.sin(a) * d * s);
+    tubo([q(0.1, y), q(l * 0.75, y + 0.04), q(l, y + 0.3), q(l + 0.02, y + 0.8 + r() * 0.6)], 0.17, 7);
+  }
+  return mergeGeometries(partes, false)!;
+}
+/** caixote de ripas (cubo de lado 1): miolo escuro, tábuas separadas e travessas nos cantos */
+export function caixoteGeo(k = 1): THREE.BufferGeometry {
+  const pt: THREE.BufferGeometry[] = [];
+  const B = (c: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, t = 1) => pt.push(colored(G.box, new THREE.Color(c).multiplyScalar(k * t), mtx(x, y, z, 0, sx, sy, sz)));
+  B('#4a3523', 0, 0, 0, 0.92, 0.95, 0.92);
+  for (let i = 0; i < 4; i++) {
+    const y = -0.366 + i * 0.244;
+    const t = 0.88 + 0.08 * ((i * 7) % 4);
+    for (const q of [-1, 1]) {
+      B('#a77b4c', 0, y, q * 0.467, 0.955, 0.21, 0.034, t);
+      B('#a77b4c', q * 0.467, y, 0, 0.034, 0.21, 0.9, 1.9 - t);
+      B('#a77b4c', y, q * 0.483, 0, 0.21, 0.034, 0.97, t);
+    }
+  }
+  for (const a of [-1, 1]) for (const q of [-1, 1]) B('#8a6138', a * 0.435, 0, q * 0.489, 0.11, 0.93, 0.022), B('#8a6138', a * 0.489, 0, q * 0.42, 0.022, 0.93, 0.11);
+  return mergeGeometries(pt, false)!;
+}
 function propGeo(kind: string, r: () => number, accent: string): THREE.BufferGeometry | null {
   const parts: THREE.BufferGeometry[] = [];
   const P = (g: THREE.BufferGeometry, col: string, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0, rx = 0, rz = 0) => parts.push(colored(g, col, mtx(x, y, z, ry, sx, sy, sz, rx, rz)));
@@ -314,10 +383,14 @@ function propGeo(kind: string, r: () => number, accent: string): THREE.BufferGeo
       break;
     }
     case 'bench':
-      P(G.box, '#b8864f', 0, 0.45, 0, 1.8, 0.08, 0.5);
-      P(G.box, '#b8864f', 0, 0.8, -0.22, 1.8, 0.35, 0.06);
-      P(G.box, '#3a3a48', -0.75, 0.22, 0, 0.08, 0.45, 0.45);
-      P(G.box, '#3a3a48', 0.75, 0.22, 0, 0.08, 0.45, 0.45);
+      // ripas finas com vão, encosto inclinado e pés de ferro
+      for (let i = 0; i < 4; i++) P(G.box, i % 2 ? '#9a6b41' : '#a87549', 0, 0.45, -0.17 + i * 0.125, 1.7, 0.035, 0.1);
+      for (let i = 0; i < 3; i++) P(G.box, i % 2 ? '#9a6b41' : '#a87549', 0, 0.6 + i * 0.13, -0.25 - i * 0.03, 1.7, 0.1, 0.03, 0, -0.2);
+      for (const x of [-0.68, 0.68]) {
+        P(G.box, '#2c2f36', x, 0.21, 0.16, 0.05, 0.42, 0.05);
+        P(G.box, '#2c2f36', x, 0.42, -0.02, 0.05, 0.04, 0.44);
+        P(G.box, '#2c2f36', x, 0.46, -0.27, 0.05, 0.92, 0.05, 0, -0.2);
+      }
       break;
     case 'lamp':
     case 'light':
@@ -326,8 +399,13 @@ function propGeo(kind: string, r: () => number, accent: string): THREE.BufferGeo
       P(G.sph, '#fff2c0', 0.5, 3.05, 0, 0.36, 0.3, 0.36);
       break;
     case 'mailbox':
-      P(G.box, '#6a4a2a', 0, 0.5, 0, 0.1, 1, 0.1);
-      P(G.box, accent, 0, 1.1, 0, 0.35, 0.3, 0.55);
+      // caixa de correio de tampa curva, com bandeirinha
+      P(G.box, '#6a4a2a', 0, 0.5, 0, 0.08, 1, 0.08);
+      P(G.box, '#7d8791', 0, 1.09, 0, 0.2, 0.14, 0.44);
+      P(G.cyl, '#7d8791', 0, 1.16, 0, 0.2, 0.44, 0.2, 0, Math.PI / 2);
+      P(G.box, '#5c656e', 0, 1.12, 0.222, 0.15, 0.15, 0.01);
+      P(G.box, '#c0392b', 0.115, 1.2, -0.06, 0.012, 0.16, 0.03);
+      P(G.box, '#c0392b', 0.115, 1.27, -0.02, 0.012, 0.06, 0.1);
       break;
     case 'hydrant':
       P(G.cyl, '#ff4a3a', 0, 0.35, 0, 0.34, 0.7, 0.34);
@@ -363,9 +441,7 @@ function propGeo(kind: string, r: () => number, accent: string): THREE.BufferGeo
       P(G.box, '#ffffff', 0, 1.0, 0.05, 0.08, 1.8, 0.02, 0, 0, 0.12);
       break;
     case 'crates':
-      P(G.box, '#c98a4a', 0, 0.45, 0, 0.9, 0.9, 0.9);
-      P(G.box, '#a8743f', 0.95, 0.45, 0.1, 0.9, 0.9, 0.9, 0.2);
-      P(G.box, '#c98a4a', 0.4, 1.35, 0.05, 0.9, 0.9, 0.9, -0.3);
+      for (const [cx, cy, cz, ry, k] of [[0, 0.45, 0, 0, 1], [0.95, 0.45, 0.1, 0.2, 0.88], [0.4, 1.35, 0.05, -0.3, 1.06]] as [number, number, number, number, number][]) parts.push(caixoteGeo(k).applyMatrix4(mtx(cx, cy, cz, ry, 0.9, 0.9, 0.9)));
       break;
     case 'barrel':
       P(G.cyl, accent, 0, 0.55, 0, 0.8, 1.1, 0.8);
@@ -386,11 +462,7 @@ function propGeo(kind: string, r: () => number, accent: string): THREE.BufferGeo
       P(G.sph, accent, 0, 2.7, 0, 0.8, 0.95, 0.8);
       break;
     case 'cactus':
-      P(G.cyl, '#4a9a3a', 0, 1.2, 0, 0.6, 2.4, 0.6);
-      P(G.sph, '#4a9a3a', 0, 2.4, 0, 0.6, 0.5, 0.6);
-      P(G.cyl, '#4a9a3a', 0.55, 1.4, 0, 0.36, 0.9, 0.36, 0, 0, Math.PI / 2);
-      P(G.cyl, '#4a9a3a', 0.85, 1.8, 0, 0.34, 0.9, 0.34);
-      P(G.sph, '#ff7ac8', 0, 2.62, 0, 0.25, 0.18, 0.25);
+      parts.push(cacto(r));
       break;
     case 'antenna':
       P(G.cyl6, '#a8b0c8', 0, 2, 0, 0.12, 4, 0.12);
@@ -445,7 +517,7 @@ function propGeo(kind: string, r: () => number, accent: string): THREE.BufferGeo
       break;
     case 'rock': {
       const g = natureRock(Math.floor(r() * 9) + 1, '#7a8a5a', 0.3);
-      parts.push(colored(g, '#9a9aa5', mtx(0, 0, 0, r() * 3, 1 + r(), 0.7 + r() * 0.6, 1 + r())));
+      parts.push(colored(g, '#a08c72', mtx(0, 0, 0, r() * 3, 1 + r(), 0.7 + r() * 0.6, 1 + r())));
       break;
     }
     case 'fence':
@@ -486,13 +558,32 @@ const verde = (b: { tint: string; top: string; ring: string }) => {
   c.getHSL(h);
   return c.setHSL(h.h - 0.012, h.s * 0.72, h.l * 0.8);
 };
+export interface Caixa {
+  y0: number;
+  y1: number;
+}
+/** árvore de dentro da ilha: pega fogo e tomba na lava */
+export interface Arvore {
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  s: number;
+  im: [THREE.InstancedMesh, number][];
+  rest: THREE.Matrix4;
+  box: Caixa | null;
+  st: 0 | 1 | 2 | 3;
+  t: number;
+  ang: number;
+  om: number;
+}
 export interface EnvHost {
   /** mapas com estruturas do kit já trazem os carros */
   kit?: { mats: { cut<T extends THREE.Material>(m: T): T } } | null;
   scene: THREE.Scene;
   level: THREE.Group;
   statics: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; oneWay?: boolean; ground?: boolean }[];
-  solid(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: string | number, oneWay?: boolean, visible?: boolean): void;
+  solid(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: string | number, oneWay?: boolean, visible?: boolean): Caixa;
   houses: { x: number; z: number; w: number; d: number }[];
   /** planta da vila (ruas, árvores, postes, placas...) */
   town?: TownPlan | null;
@@ -577,8 +668,8 @@ export class Env3D {
     // os materiais de fluido são do nível (detalhe do shader): refeitos na troca; quem usa reatribui (game3d.applyQuality)
     this.fluidMat?.dispose();
     this.fluidTopMat?.dispose();
-    this.fluidMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: 0, shore: 0 });
-    this.fluidTopMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: tier <= 0 ? 2 : 4, shore: 0 });
+    this.fluidMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: 0, shore: 0, decks: 2 });
+    this.fluidTopMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: tier <= 0 ? 2 : 4, shore: 0, decks: 2 });
     if (old) this.setFluid(this.skin);
     this.under?.dispose();
     this.under = new Underwater(this.scene, this.gfx.quality);
@@ -632,6 +723,15 @@ export class Env3D {
     }
     this.planet = null;
     this.litMats = [];
+    this.arvores = [];
+    this.areia = null;
+    this.oasis?.dispose();
+    this.oasis = null;
+    this.secoAgua?.dispose();
+    this.secoAgua = null;
+    this.secoPlanta = null;
+    this.secoChave = '';
+    for (const m of [this.fluidMat, this.fluidTopMat]) if (m) m.uniforms.uDeckN = { value: 0 };
   }
 
   /**
@@ -676,9 +776,9 @@ export class Env3D {
     const span = b.sea ? R + 30 : 170;
     for (let rr = 0; rr <= span; ) {
       rings.push(rr);
-      rr += rr < R - 4 ? 1.4 : rr < R + 8 ? 0.8 : rr < 70 ? 3 : 8;
+      rr += rr < R - 4 ? 1.4 : rr < R + 8 ? 0.8 : rr < 70 ? 3 : b.ring === 'dunes' && this.tier > 0 ? 4 : 8;
     }
-    const segs = this.tier <= 0 ? 72 : 112;
+    const segs = this.tier <= 0 ? 72 : b.ring === 'dunes' ? 168 : 112;
     const nV = rings.length * segs;
     const pos = new Float32Array(nV * 3);
     const col = new Float32Array(nV * 3);
@@ -707,7 +807,18 @@ export class Env3D {
       const far = Math.max(0, rr - R - 6);
       const n = Math.sin(a * 5 + ph) * 0.5 + Math.sin(a * 11 + ph * 2) * 0.25 + Math.sin(a * 2.3 + rr * 0.05) * 0.5;
       const amp = b.ring === 'mountains' ? 0.32 : b.ring === 'dunes' ? 0.1 : b.ring === 'forest' ? 0.08 : b.ring === 'space' ? 0 : 0.12;
-      return bank + far * (0.05 + amp * (0.9 + n)) + (b.ring === 'dunes' ? Math.sin(rr * 0.12 + a * 3) * Math.min(6, far * 0.2) : 0);
+      if (b.ring === 'dunes') {
+        // dunas de verdade: encosta longa do lado do vento, crista fina e queda curta do outro
+        const du = (ux: number, uz: number, l: number, q: number) => {
+          const v = (ux + 9 * fbm2(uz * 0.02 + q, ux * 0.012, 4)) / l;
+          const p = v - Math.floor(v);
+          const s1 = p < 0.72 ? p / 0.72 : (1 - p) / 0.28;
+          return s1 * s1 * (3 - 2 * s1) * (0.45 + 0.75 * fbm2(uz * 0.018, ux * 0.02 + q, 7));
+        };
+        const f = Math.min(1, far / 26);
+        return bank + far * 0.035 + f * (9 * du(x, z, 46, 1.7) + 3.2 * du(x * 0.8 + z * 0.6, z * 0.8 - x * 0.6, 21, 5.1));
+      }
+      return bank + far * (0.05 + amp * (0.9 + n));
     };
     this.hAt = (x: number, z: number) => hAt(x, z, Math.hypot(x, z));
     // praia: profundidade assada (cor do raso + espuma na beira)
@@ -797,6 +908,23 @@ export class Env3D {
     terr.receiveShadow = true;
     this.group.add(terr);
 
+    // ---- areia que acumula na tempestade ----
+    if (b.top === 'sand' || sc.disasters.includes('areia'))
+      this.group.add(
+        (this.areia = new Areia(furo(terrainMaterial({ tier: this.tier })), host.houses, R, r() * TAU, (g, n) => {
+          const cor = new Float32Array(n * 3);
+          const sp = splatAttributes(g, n);
+          const ws = new Float32Array(NL);
+          ws[TL.sand] = 1;
+          const c2 = new THREE.Color(b.top === 'sand' ? b.tint : '#d9b888');
+          for (let i = 0; i < n; i++) {
+            setSplat(sp, i, ws);
+            cor.set([c2.r, c2.g, c2.b], i * 3);
+          }
+          g.setAttribute('color', new THREE.BufferAttribute(cor, 3));
+        })).mesh,
+      );
+
     // ---- piso de metal da estação espacial (placas com luzes azuis) ----
     if (b.paths === 'metal') {
       const deck = canvasTex(256, 256, (x) => {
@@ -835,13 +963,13 @@ export class Env3D {
     // ---- cerca da borda (+ colisão invisível: ninguém sai da ilha) ----
     const nPost = Math.round((TAU * R) / 2.4);
     const fenceParts: THREE.BufferGeometry[] = [];
-    const fenceCol = b.fence === 'candy' ? '#ff7ac8' : b.fence === 'rail' ? '#d8dce8' : b.fence === 'rock' ? '#9a9aa5' : '#c8a070';
+    const fenceCol = b.fence === 'candy' ? '#ff7ac8' : b.fence === 'rail' ? '#d8dce8' : b.fence === 'rock' ? (b.top === 'sand' ? '#b3966e' : '#98938a') : '#c8a070';
     for (let i = 0; i < nPost; i++) {
       const a = (i / nPost) * TAU;
       const x = Math.cos(a) * (R + 0.2);
       const z = Math.sin(a) * (R + 0.2);
       if (blocked(x, z, 0.3)) continue;
-      if (b.fence === 'rock') fenceParts.push(colored(natureRock(1 + (i % 7), '#7a8a5a', 0.4), '#a0a0aa', mtx(x, 0, z, a, 1.1, 0.8, 1.1)));
+      if (b.fence === 'rock') fenceParts.push(colored(natureRock(1 + (i % 7), b.top === 'sand' ? '#b3966e' : '#7a8a5a', 0.4), b.top === 'sand' ? '#bfa078' : '#a09a90', mtx(x, 0, z, a, 1.1, 0.8, 1.1)));
       else if (b.fence !== 'none') {
         fenceParts.push(colored(G.box, fenceCol, mtx(x, 0.55, z, -a, 0.14, 1.1, 0.14)));
         const a2 = ((i + 0.5) / nPost) * TAU;
@@ -897,7 +1025,8 @@ export class Env3D {
         }
       }
       // tronco que colide
-      for (const [x, z, sc2] of near) host.solid(x - 0.28 * sc2, 0, z - 0.28 * sc2, x + 0.28 * sc2, sp.h * 0.45, z + 0.28 * sc2, 0, false, false);
+      const dentro = near.length;
+      const caixas = near.map(([x, z, sc2]) => host.solid(x - 0.28 * sc2, 0, z - 0.28 * sc2, x + 0.28 * sc2, sp.h * 0.45, z + 0.28 * sc2, 0, false, false));
       // fora da cerca: praia (ilha) ou mata (terra) — sempre sobre o chão
       const nOut = Math.round(sp.n * (b.sea ? 0.5 : 2.2) * treeK);
       for (let k = 0; k < nOut; k++) {
@@ -914,7 +1043,8 @@ export class Env3D {
           const rr = Math.hypot(x, z);
           // pé enterrado um pouco (encosta/praia): nunca flutua
           const y = Math.min(hAt(x, z, rr), hAt(x + 0.5, z, Math.hypot(x + 0.5, z)), hAt(x, z + 0.5, Math.hypot(x, z + 0.5))) - 0.08;
-          im.setMatrixAt(i, mtx(x, y, z, ry, s2, s2, s2));
+          const f = rr < R ? this.copa(g, x, z, s2, host.statics) : s2;
+          im.setMatrixAt(i, mtx(x, y, z, ry, f, s2, f));
           if (rr < R + 6) this.blobs!.push(x, y, z, 1.6 * s2);
         });
         im.computeBoundingSphere();
@@ -924,6 +1054,7 @@ export class Env3D {
         return im;
       };
       const imN = put(gN, near, tmat, true);
+      const novas = imN ? near.slice(0, dentro).map(([x, z, s2], i) => this.registra(imN, i, x, z, s2, sp.h, caixas[i])) : [];
       put(gF, far, tmat, false);
       if (cmat && imN) {
         const cards = natureLeafCards(gN, 5, seed);
@@ -935,11 +1066,12 @@ export class Env3D {
           }
           ic.computeBoundingSphere();
           this.group.add(ic);
+          novas.forEach((a, i) => a.im.push([ic, i]));
         }
       }
     });
     // arbustos, flores e pedras (instanciados, tingidos)
-    const dmat = natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true });
+    const dmat = natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true, gust: this.gust });
     const deco = (g: THREE.BufferGeometry, n: number, cols: string[], sc2: number, inside: boolean, mat = dmat) => {
       const items: [number, number, number, number, string][] = [];
       for (let k = 0, guard = 0; k < n && guard < n * 8; guard++) {
@@ -997,8 +1129,160 @@ export class Env3D {
     this.props(b, r, host, R, blocked, pathD, pathW);
   }
 
+  /** copa que não entra em parede: quanto a copa (raio da malha) cabe entre o tronco e a construção mais perto */
+  private copa(g: THREE.BufferGeometry, x: number, z: number, k: number, boxes: readonly { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; ground?: boolean }[]): number {
+    if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox!;
+    const raio = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z) + 0.25;
+    let d = 99;
+    for (const s of boxes) {
+      if (s.ground || s.y1 < 2.4 || s.y1 - s.y0 > 12) continue;
+      const q = Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.z0 - z, 0, z - s.z1));
+      if (q > 0.5) d = Math.min(d, q);
+    }
+    return Math.min(k, Math.max(0.42, (d - 0.1) / raio));
+  }
+  areia: Areia | null = null;
+  private poeira = '';
+  /** véu no céu: na tempestade de areia (ou cinza) o céu fica da cor da poeira, não azul com nuvem */
+  private veu: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> | null = null;
+  private veuK(k: number, cam: THREE.PerspectiveCamera): void {
+    if (k < 0.02) {
+      if (this.veu) this.veu.visible = false;
+      return;
+    }
+    if (!this.veu) {
+      const g = new THREE.SphereGeometry(1, 24, 14, 0, TAU, 0, 1.75);
+      const P = g.getAttribute('position');
+      const c = new Float32Array(P.count * 4);
+      for (let i = 0; i < P.count; i++) c.set([1, 1, 1, 1 - 0.45 * Math.max(0, P.getY(i)) ** 1.3], i * 4);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 4));
+      const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.BackSide, depthWrite: false, fog: false });
+      this.veu = new THREE.Mesh(g, m);
+      this.veu.frustumCulled = false;
+      this.veu.renderOrder = -20;
+      this.scene.add(this.veu);
+    }
+    this.veu.visible = true;
+    this.veu.position.copy(cam.position);
+    this.veu.scale.setScalar(cam.far * 0.92);
+    this.veu.material.opacity = Math.min(1, k * 1.5);
+    const f = this.scene.fog as THREE.FogExp2 | null;
+    if (f) this.veu.material.color.copy(f.color);
+  }
+  private oasis: Water | null = null;
+  /** poço de oásis: água rasa parada, beira de pedra e areia molhada, juncos em volta */
+  private fazOasis(x: number, z: number, R0: number, r: () => number): void {
+    const w = (this.oasis = Water.lake(this.gfx.quality, this.gfx.sky, { radius: R0, segments: this.tier <= 0 ? 12 : 26, amplitude: 0.03, rough: 0.3, depth: 1.1, shore: 0.3, look: { ...FLUIDS.water, shallow: '#4f9c94', deep: '#1d5a5c' } }));
+    w.mesh.position.set(x, 0.035, z);
+    this.scene.add(w.mesh);
+    const areia = new THREE.Mesh(new THREE.RingGeometry(R0 - 0.3, R0 + 1.3, 48, 3), new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const ps = areia.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const cor = new Float32Array(ps.count * 4);
+    for (let i = 0; i < ps.count; i++) {
+      const d = Math.hypot(ps.getX(i), ps.getY(i));
+      cor.set([0.26, 0.18, 0.1, Math.max(0, 0.75 * (1 - (d - R0) / 1.25))], i * 4);
+    }
+    areia.geometry.setAttribute('color', new THREE.BufferAttribute(cor, 4));
+    areia.geometry.rotateX(-Math.PI / 2);
+    areia.position.set(x, 0.014, z);
+    areia.receiveShadow = true;
+    this.group.add(areia);
+    const put = (g: THREE.BufferGeometry, m: THREE.Material, n: number, rr: number, s: number, cs: string[], y = 0) => {
+      const im = new THREE.InstancedMesh(g, m, n);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + r() * 0.35;
+        const d = rr + (r() - 0.5) * 0.5;
+        const k = s * (0.6 + r() * 0.8);
+        im.setMatrixAt(i, mtx(x + Math.cos(a) * d, y, z + Math.sin(a) * d, r() * TAU, k, k, k));
+        im.setColorAt(i, TC.set(cs[i % cs.length]));
+      }
+      im.computeBoundingSphere();
+      im.castShadow = this.tier >= 2;
+      im.receiveShadow = true;
+      this.group.add(im);
+    };
+    put(natureBoulder(6, { mossK: 0.25, lod: 1 }), natureMat({ tintGray: true, rock: true }), 20, R0 + 0.12, 0.3, ['#b09a7c', '#9a8468', '#c0ab8c'], -0.04);
+    put(natureBush(4, 1), natureMat({ amp: 0.006, y0: 0.05, rustle: 0.012, wrap: 0.5, tintGray: true, gust: this.gust }), 13, R0 + 0.75, 0.55, ['#7f9a4a', '#93a458', '#6d8a42']);
+  }
+  arvores: Arvore[] = [];
+  private registra(im: THREE.InstancedMesh, i: number, x: number, z: number, s: number, h: number, box: Caixa | null): Arvore {
+    const rest = new THREE.Matrix4();
+    im.getMatrixAt(i, rest);
+    const a: Arvore = { x, y: rest.elements[13], z, h: h * s, s, im: [[im, i]], rest, box, st: 0, t: 0, ang: 0, om: 0 };
+    this.arvores.push(a);
+    return a;
+  }
+  /** fogo sobe pela árvore, a copa escurece e seca, o tronco cede e tomba para (dx, dz) */
+  queima(a: Arvore): void {
+    if (a.st === 0) {
+      a.st = 1;
+      a.t = 0;
+    }
+  }
+  stepArvores(dt: number): void {
+    for (const a of this.arvores) {
+      if (a.st === 0 || a.st === 3) continue;
+      a.t += dt;
+      const k = Math.min(1, a.t / 3.2);
+      if (a.st === 1 && a.t > 3.4) {
+        a.st = 2;
+        a.om = 0.12;
+        if (a.box) a.box.y0 = (a.box.y1 = -59) - 1;
+      }
+      if (a.st === 2) {
+        a.om += 2.1 * Math.sin(a.ang + 0.06) * dt;
+        a.ang += a.om * dt;
+        if (a.ang > 1.48) {
+          a.ang = 1.48;
+          if (a.om > 0.3) a.om *= -0.18;
+          if (a.t > 9) a.st = 3;
+        }
+      }
+      const d = Math.atan2(a.z, a.x) + 1.1;
+      TQ.setFromAxisAngle(TV.set(Math.sin(d), 0, -Math.cos(d)), a.ang);
+      TM.makeTranslation(a.x, a.y, a.z).multiply(TM2.makeRotationFromQuaternion(TQ)).multiply(TM2.makeTranslation(-a.x, -a.y, -a.z)).multiply(a.rest);
+      a.im.forEach(([im, i], q) => {
+        // os tufos de folha queimam e somem; a malha fica preta
+        M4.copy(TM);
+        if (q > 0) M4.scale(TV.setScalar(Math.max(0.001, 1 - k * 1.15)));
+        im.setMatrixAt(i, M4);
+        im.instanceMatrix.needsUpdate = true;
+        const novo = !im.instanceColor;
+        if (novo) for (let j = 0; j < im.count; j++) im.setColorAt(j, TC.setHex(0xffffff));
+        im.setColorAt(i, TC.setRGB(1 - 0.9 * k, 1 - 0.94 * k, 1 - 0.95 * k));
+        im.instanceColor!.needsUpdate = true;
+        if (novo) (im.material as THREE.Material).needsUpdate = true;
+        im.frustumCulled = false;
+      });
+    }
+  }
+
+  /** casas fechadas: a mesma planta seca (gfx) recorta o mar, a lâmina e a frente da onda */
+  private secoAgua: Water | null = null;
+  private secoPlanta: ReturnType<Water['addDeckMask']> | null = null;
+  private secoChave = '';
+  casasSecas(l: { x0: number; z0: number; x1: number; z1: number }[]): void {
+    const k = l.map((q) => q.x0.toFixed(1) + q.z0.toFixed(1)).join();
+    if (k === this.secoChave) return;
+    this.secoChave = k;
+    if (!this.secoPlanta) {
+      if (!l.length) return;
+      const w = this.ocean ?? (this.secoAgua = Water.lake(this.gfx.quality, this.gfx.sky, { radius: 1, segments: 4 }));
+      this.secoPlanta = w.addDeckMask({ cols: 136, rows: 136, cell: 0.5, bottom: -3, top: 7.2, sink: null, foam: 0.9 });
+      for (const m of [this.fluidMat, this.fluidTopMat]) for (const u of ['uDeckN', 'uDeckM', 'uDeckR', 'uDeckY', 'uDeckS', 'uDeck0', 'uDeck1']) m.uniforms[u] = w.material.uniforms[u];
+    }
+    const planta = this.secoPlanta!;
+    planta.enabled = l.length > 0;
+    planta.setCells((c, r) => {
+      const x = -34 + (c + 0.5) * 0.5;
+      const z = -34 + (r + 0.5) * 0.5;
+      return l.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+    });
+  }
+
   /** cidade: o mapa traz chão, prédios e horizonte prontos; aqui entram céu, árvores e canteiros */
-  buildCity(sc: Scenario, r: () => number, host: Pick<EnvHost, 'solid'>, c: { trees: [number, number, number, number][]; beds: [number, number, number][] }): void {
+  buildCity(sc: Scenario, r: () => number, host: Pick<EnvHost, 'solid' | 'statics'>, c: { trees: [number, number, number, number][]; beds: [number, number, number][] }): void {
     this.clear();
     this.biome = { ...biomeOf(sc.map.id), sea: false };
     const tn = sc.tune;
@@ -1022,10 +1306,12 @@ export class Env3D {
       const seed = Math.floor(r() * 99);
       const g = natureTree({ kind: sp.kind, h: sp.h, trunk: sp.trunk, leaf: sp.leaf, leaf2: sp.leaf2, seed, lod: this.tier <= 0 ? 1 : 0 });
       const im = new THREE.InstancedMesh(g, tmat, xs.length);
-      xs.forEach(([x, y, z, k], i) => {
-        im.setMatrixAt(i, mtx(x, y - 0.03, z, r() * TAU, k, k, k));
-        host.solid(x - 0.24 * k, y, z - 0.24 * k, x + 0.24 * k, y + sp.h * k * 0.42, z + 0.24 * k, 0, false, false);
+      const novas = xs.map(([x, y, z, k], i) => {
+        const f = this.copa(g, x, z, k, host.statics);
+        im.setMatrixAt(i, mtx(x, y - 0.03, z, r() * TAU, f, k, f));
+        const cx = host.solid(x - 0.24 * k, y, z - 0.24 * k, x + 0.24 * k, y + sp.h * k * 0.42, z + 0.24 * k, 0, false, false);
         this.blobs!.push(x, y, z, 1.7 * k);
+        return this.registra(im, i, x, z, k, sp.h, cx);
       });
       im.computeBoundingSphere();
       im.castShadow = this.tier >= 2;
@@ -1040,11 +1326,12 @@ export class Env3D {
         }
         ic.computeBoundingSphere();
         this.group.add(ic);
+        novas.forEach((a, i) => a.im.push([ic, i]));
       }
     });
     this.blobs.end();
     // canteiros: capim baixo, arbustos e flores
-    const dmat = natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true });
+    const dmat = natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true, gust: this.gust });
     const deco = (g: THREE.BufferGeometry, n: number, cols: string[], sc2: number, rim: boolean) => {
       const im = new THREE.InstancedMesh(g, dmat, n * c.beds.length);
       const cc = new THREE.Color();
@@ -1172,8 +1459,9 @@ export class Env3D {
       host.solid(S.x - 0.12, 0, S.z - 0.12, S.x + 0.12, 2.4, S.z + 0.12, 0, false, false);
     }
     // ---- praça: bancos + canteiro redondo de flores no meio ----
-    for (const B of town.benches) if (!blocked(B.x, B.z, 0.5)) put('bench', B.x, B.z, B.ry);
-    {
+    for (const B of town.benches) if (b.ring !== 'dunes' && !blocked(B.x, B.z, 0.5)) put('bench', B.x, B.z, B.ry);
+    if (b.ring === 'dunes') this.fazOasis(town.plaza.x, town.plaza.z, town.plaza.r * 0.72, r);
+    else {
       const pz = town.plaza;
       parts.push(colored(G.cyl, '#c9c2b4', mtx(pz.x, 0.12, pz.z, 0, 3.2, 0.24, 3.2)));
       parts.push(colored(G.cyl, '#5a3a26', mtx(pz.x, 0.25, pz.z, 0, 2.8, 0.06, 2.8)));
@@ -1200,6 +1488,7 @@ export class Env3D {
     if (b.fence !== 'none') {
       const fc = b.fence === 'candy' ? '#ff7ac8' : b.fence === 'rail' ? '#d8dce8' : b.fence === 'rock' ? '#a8a49a' : b.facade === 'plaster' ? '#f6f2ea' : '#c8a070';
       const fparts: THREE.BufferGeometry[] = [];
+      const pedras: [number, number, number, number, number][] = [];
       for (const F of town.fences) {
         const L = Math.hypot(F.x1 - F.x0, F.z1 - F.z0);
         if (L < 0.5) continue;
@@ -1208,8 +1497,12 @@ export class Env3D {
         const ry = Math.atan2(-uz, ux);
         const mx = (F.x0 + F.x1) / 2;
         const mz = (F.z0 + F.z1) / 2;
-        if (b.fence === 'rock' || b.fence === 'hedge') {
-          fparts.push(colored(G.box, b.fence === 'hedge' ? '#4a8a3a' : fc, mtx(mx, 0.35, mz, ry, L, 0.7, 0.4)));
+        if (b.fence === 'rock') {
+          // muro seco: pedras empilhadas em duas fiadas
+          const np = Math.max(2, Math.round(L / 0.5));
+          for (let y = 0; y < 2; y++) for (let k = 0; k < np; k++) pedras.push([F.x0 + ux * (k + 0.5 + y * 0.5 * (k < np - 1 ? 1 : 0)) * (L / np), y * 0.34 - 0.03, F.z0 + uz * (k + 0.5 + y * 0.5 * (k < np - 1 ? 1 : 0)) * (L / np), r() * TAU, 0.36 + r() * 0.1 - y * 0.06]);
+        } else if (b.fence === 'hedge') {
+          fparts.push(colored(G.box, '#4a8a3a', mtx(mx, 0.35, mz, ry, L, 0.7, 0.4)));
         } else {
           // tábuas verticais (pontudas pela altura alternada) + 2 travessas + mourões
           // Mínimo: só mourões e travessas (bem menos triângulos)
@@ -1227,6 +1520,18 @@ export class Env3D {
       }
       const fmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
       this.addMerged(fparts, fmat, true);
+      if (pedras.length) {
+        const im = new THREE.InstancedMesh(natureBoulder(6, { mossK: 0, lod: 1 }), natureMat({ tintGray: true, rock: true }), pedras.length);
+        const cs = b.top === 'sand' ? ['#c4a780', '#b0926c', '#d0b790'] : ['#a39d92', '#8f897f', '#b0aa9e'];
+        pedras.forEach(([x, y, z, ry, s], i) => {
+          im.setMatrixAt(i, mtx(x, y, z, ry, s, s * 0.8, s));
+          im.setColorAt(i, TC.set(cs[(i * 5) % 3]));
+        });
+        im.computeBoundingSphere();
+        im.castShadow = this.tier >= 2;
+        im.receiveShadow = true;
+        this.group.add(im);
+      }
     }
     // ---- adereços do bioma (feno, caixotes, guarda-sol...) no parque e nos cantos ----
     const extra = b.props.filter((k) => k !== 'car' && k !== 'lamp' && k !== 'bench' && k !== 'mailbox' && k !== 'fence');
@@ -1402,7 +1707,40 @@ export class Env3D {
       pt.position.set(-260, 170, -330);
       this.group.add(pt);
       this.planet = pt;
-    } else if (b.ring === 'forest' || b.ring === 'hills' || b.ring === 'dunes') {
+    } else if (b.ring === 'dunes') {
+      // mesas de arenito ao longe: paredão em camadas, topo plano e saia de pedra solta
+      const ps: THREE.BufferGeometry[] = [];
+      const faixa = ['#b98a63', '#a87450', '#c79a72', '#9c6a4a', '#bd8c66'].map((c) => new THREE.Color(c));
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * TAU + r() * 0.6;
+        const rr = 118 + r() * 34;
+        const [w0, h0, q] = [13 + r() * 16, 15 + r() * 14, r() * 50];
+        const NS = this.tier <= 0 ? 30 : 64;
+        const NY = 15;
+        const g = new THREE.CylinderGeometry(1, 1, 1, NS, NY, false);
+        const p = g.getAttribute('position') as THREE.BufferAttribute;
+        const cor = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) {
+          const y = p.getY(i) + 0.5;
+          const an = Math.atan2(p.getZ(i), p.getX(i));
+          const d = Math.hypot(p.getX(i), p.getZ(i));
+          const saia = y < 0.34 ? (0.34 - y) * 2.6 : 0;
+          const cam = Math.round(y * 9);
+          const rec = 0.8 + 0.34 * fbm2(Math.cos(an) * 2.4 + q, Math.sin(an) * 2.4 + 9, 3) + 0.05 * ((cam * 7) % 3) + saia + (y < 0.34 ? 0 : 0.1 * fbm2(an * 9 + q, y * 3, 5));
+          p.setXYZ(i, Math.cos(an) * d * w0 * rec, y * h0, Math.sin(an) * d * w0 * rec * 0.7);
+          TC.copy(faixa[(cam + k) % 5]).multiplyScalar(0.86 + 0.24 * fbm2(an * 14, y * 2, 2));
+          if (y < 0.3) TC.lerp(faixa[2], 0.6);
+          cor.set([TC.r, TC.g, TC.b], i * 3);
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(cor, 3));
+        g.deleteAttribute('uv');
+        g.applyMatrix4(mtx(Math.cos(a) * rr, this.hAt(Math.cos(a) * rr, Math.sin(a) * rr) - 5, Math.sin(a) * rr, r() * TAU));
+        g.computeVertexNormals();
+        ps.push(g.toNonIndexed());
+        g.dispose();
+      }
+      this.addMerged(ps, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }), false);
+    } else if (b.ring === 'forest' || b.ring === 'hills') {
       // horizonte de colinas/árvores baixas (silhueta suave na névoa)
       if (b.sea) {
         // ilha cercada de mar: ilhotas no horizonte, cada árvore em cima do morrinho (nada flutua no mar)
@@ -1456,7 +1794,7 @@ export class Env3D {
   }
 
   /** por quadro: céu, mar, luzes, grama, clima */
-  update(dt: number, time: number, cam: THREE.PerspectiveCamera, o: { storm: number; flash: number; wind: number; rain: number; snow: number; embers: number; heat: number; fog: number; pushX: number; pushZ: number }, sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, fogObj: THREE.FogExp2): void {
+  update(dt: number, time: number, cam: THREE.PerspectiveCamera, o: { storm: number; flash: number; wind: number; rain: number; snow: number; embers: number; heat: number; fog: number; sand: number; pushX: number; pushZ: number }, sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, fogObj: THREE.FogExp2): void {
     windTime.value = time;
     void sun;
     void hemi;
@@ -1465,17 +1803,17 @@ export class Env3D {
     // clima do jogo → clima do céu. Os valores já chegam amaciados pelo jogo; aqui só viram
     // cobertura de nuvens, névoa, chuva e neve (a transição do céu é contínua, sem troca seca)
     const cover0 = sp ? 0 : this.biome.top === 'snow' ? 0.5 : this.biome.top === 'sand' ? 0.22 : 0.38;
-    const closed = Math.max(o.storm, o.snow * 0.85, o.fog * 0.55, o.rain * 0.9, o.embers * 0.75);
+    const closed = Math.max(o.storm, o.snow * 0.85, o.fog * 0.55, o.rain * 0.9, o.embers * 0.75, o.sand * 0.6);
     const wx = {
       cover: sp ? 0 : cover0 + (0.98 - cover0) * closed,
       density: 0.9 + 0.7 * Math.max(o.storm, o.embers * 0.7),
       // (céu fechado, mas o chão continua colorido: é jogo de criança, não filme de desastre)
       storm: sp ? 0 : Math.max(o.storm * 0.7, o.embers * 0.45),
-      haze: 1.2 + o.storm * 2.2 + o.heat * 3.5 + o.embers * 2,
-      fog: o.fog * 1.5 + o.snow * 0.5,
+      haze: 1.2 + o.storm * 2.2 + o.heat * 3.5 + o.embers * 2 + o.sand * 7,
+      fog: o.fog * 1.5 + o.snow * 0.5 + o.sand * 0.5,
       rain: o.rain,
       snow: o.snow,
-      dust: o.embers * 0.15,
+      dust: o.embers * 0.35 + o.sand,
       wind: 3 + Math.min(14, Math.abs(o.wind) * 5),
     };
     const key = wx.cover * 3 + wx.density + wx.storm * 5 + wx.haze + wx.fog * 7 + wx.rain * 11 + wx.snow * 13 + wx.dust * 17 + wx.wind * 0.1;
@@ -1483,15 +1821,26 @@ export class Env3D {
       g.sky.weather.tint.set('#5a4a44');
       g.setWeather({ ...wx, tint: new THREE.Color('#5a4a44') }, 0);
       this.wxKey = key;
+      this.poeira = '';
     } else if (Math.abs(key - this.wxKey) > 0.01) {
       g.setWeather(wx, 0.35);
       this.wxKey = key;
     }
+    const po2 = o.embers > o.sand ? '#5a4a44' : '#d9a968';
+    if (o.sand > 0.02 || o.embers > 0.02) if (po2 !== this.poeira) {
+      this.poeira = po2;
+      g.setWeather({ tint: new THREE.Color(po2) }, 0.35);
+    }
     if (o.flash > this.flashWas + 0.2) g.sky.flash(Math.min(1, o.flash));
     this.flashWas = o.flash;
     g.particles.setWeather({ embers: o.embers });
+    // a poeira do ar: areia no deserto, cinza escura (nunca branca) no vulcão e no incêndio
+    const po = (g.particles as unknown as { fields: { dust?: { mat: THREE.ShaderMaterial } } }).fields.dust;
+    if (po) (po.mat.uniforms.uColor.value as THREE.Vector4).set(...((o.embers > o.sand ? [0.09, 0.08, 0.075, 0.8] : [0.62, 0.43, 0.23, 0.55]) as [number, number, number, number]));
+    if (po) (po.mat.uniforms.uShape.value as THREE.Vector4).set(o.sand > 0.05 ? 0.035 : 0.07, o.sand > 0.05 ? 0.035 : 0.012, 0.25, 0);
     g.particles.floorY = Math.max(-0.5, this.floodY);
     g.update(dt);
+    this.veuK(Math.max(o.sand, o.embers * 0.5), cam);
     if (this.city) this.bounce();
     if (sp) fogObj.density *= 0.4;
     const L = g.sky.light;
@@ -1519,6 +1868,8 @@ export class Env3D {
       }
       this.ocean.update(dt, cam, fogObj.density);
     }
+    this.oasis?.update(dt, cam, fogObj.density);
+    this.secoAgua?.update(dt, cam, fogObj.density);
     const c = { night: L.night };
     // janelas e postes acendem de noite / na tempestade
     const lit = Math.min(1, c.night + o.storm * 0.6);

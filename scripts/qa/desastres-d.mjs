@@ -2,6 +2,7 @@
 //   D7 ninguém atravessa piso, laje, escada ou parede (andando, pulando de cabeça no teto, com tremor)
 //   D10 raio, meteoro e laser param na primeira estrutura e quem está atrás dela não é atingido
 //   D6 o tremor sozinho não elimina: só fenda ou peça que cai
+//   D9 a onda empurra, casa fechada fica seca e a água escoa no fim; D5 a lava queima e derruba árvore e madeira
 //   PORT=5423 node scripts/qa/desastres-d.mjs cidade,vila [sementes]
 import { chromium } from './lib.mjs';
 const maps = (process.argv[2] || 'cidade,vila').split(',');
@@ -169,7 +170,11 @@ for (const map of maps)
           if (!st) continue;
           o.golpes++;
           const c = k.cast(st.sx, st.sy, st.sz, (st.x - st.sx) * 0.985, (st.y - st.sy) * 0.985, (st.z - st.sz) * 0.985);
-          if (c.t < 1) o.atraves++;
+          if (c.t < 1) {
+            o.atraves++;
+            const q = k.parts[c.part];
+            if (o.ex.length < 4) o.ex.push([+c.t.toFixed(3), q?.model.key.slice(0, 30), [st.sx, st.sy, st.sz, st.x, st.y, st.z].map((v) => +v.toFixed(1)).join(' '), q && [q.cx, q.cy, q.cz, q.hx, q.hy, q.hz].map((v) => +v.toFixed(1)).join(' ')]);
+          }
           g.impact(st);
         }
         k.blast = blast;
@@ -200,6 +205,61 @@ for (const map of maps)
       { map, s },
     );
     diz(`D6 ${map} ${s}`, c);
+    const d = await page.evaluate(
+      ({ map, s }) => {
+        const g = window.dz3;
+        const o = { ruim: 0, secas0: 0, entrou: 0, empurrao: 0, sobra: 0, reprovou: [] };
+        g.forceRound(map, ['tsunami'], s * 53, 2);
+        const me = g.me;
+        for (let i = 0; i < 6000 && g.phase !== 'disaster'; i++) g.update(1 / 30);
+        // parado na rua aberta: a frente tem de carregar
+        const livre = g.nav.n.find((n) => n.y < 0.3 && Math.abs(n.x) < 12 && !g.houses.some((h) => Math.abs(n.x + 4 - h.x) < h.w / 2 + 7 && Math.abs(n.z - h.z) < h.d / 2 + 1));
+        let x0 = null;
+        for (let i = 0; i < 9000 && g.phase === 'disaster'; i++) {
+          const f = g.fluid;
+          if (x0 === null) {
+            me.alive = true;
+            me.pos.set(livre.x, livre.y, livre.z);
+            if (f && f.level > 1 && f.front > livre.x - 0.5) x0 = me.pos.x;
+          } else {
+            me.alive = true;
+            o.empurrao = Math.max(o.empurrao, Math.abs(me.pos.x - x0));
+          }
+          g.update(1 / 30);
+          o.secas0 = Math.max(o.secas0, g.secas.length);
+          if (f) o.pico = Math.max(o.pico ?? 0, f.level);
+          for (const q of g.secas) if (f && f.level > 0.5 && !g.seco((q.x0 + q.x1) / 2, 0.5, (q.z0 + q.z1) / 2)) o.entrou++;
+        }
+        o.sobra = g.fluid ? +Math.max(g.fluid.level, g.fluid.base).toFixed(2) : 0;
+        o.empurrao = +o.empurrao.toFixed(1);
+        if (o.empurrao < 3) o.reprovou.push('não empurrou');
+        if (!o.secas0 || o.entrou) o.reprovou.push('casa fechada molhada');
+        o.ruim = o.reprovou.length;
+        return o;
+      },
+      { map, s },
+    );
+    diz(`D9 ${map} ${s}`, d);
+    const e = await page.evaluate(
+      ({ map, s }) => {
+        const g = window.dz3;
+        g.forceRound(map, ['vulcao'], s * 59, 3);
+        const o = { ruim: 0, arvores: g.env.arvores.length, queimaram: 0, tombaram: 0, madeira: 0, caiu: 0, reprovou: [] };
+        const pau = g.kit.parts.filter((p) => (p.deb === 'wood' || p.model.key.includes('"board"')) && p.cy - p.hy < 0.4);
+        o.madeira = pau.length;
+        for (let i = 0; i < 9000 && g.phase !== 'end'; i++) g.update(1 / 30);
+        o.nivel = +(g.fluid?.level ?? 0).toFixed(2);
+        o.queimaram = g.env.arvores.filter((a) => a.st > 0).length;
+        o.tombaram = g.env.arvores.filter((a) => a.ang > 1.4).length;
+        o.caiu = pau.filter((p) => p.st !== 0).length;
+        if (o.arvores && !o.tombaram) o.reprovou.push('nenhuma árvore tombou');
+        if (o.madeira && !o.caiu) o.reprovou.push('madeira intacta');
+        o.ruim = o.reprovou.length;
+        return o;
+      },
+      { map, s },
+    );
+    diz(`D5 ${map} ${s}`, e);
   }
 await browser.close();
 console.log(ruim ? `${ruim} prova(s) reprovada(s)` : 'todas as provas passaram');
