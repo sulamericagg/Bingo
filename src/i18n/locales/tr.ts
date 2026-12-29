@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "Motorlar",
   "ouro.c.movel": "Koltuklar",
   "ouro.c.racao": "Yem",
+  "ouro.c.embalagem": "Ambalaj",
+  "ouro.c.cosmetico": "Kozmetik",
   "ouro.c.remedio": "İlaçlar",
   "ouro.c.tijolo": "Tuğlalar",
   "ouro.c.trator": "Buldozer",

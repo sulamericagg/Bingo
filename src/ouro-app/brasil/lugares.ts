@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { t } from '../../i18n';
 import { geom } from '../../3d/model/mb';
 import { S, solidMat } from '../../3d/model/mats';
+import { outdoor, PARCEIROS, temAtlas } from '../../3d/road/parceiros';
 import { HALF } from '../../3d/road/road';
 import type { RoadWorld } from '../../3d/road/world';
 import { acude } from './acude';
@@ -44,6 +45,27 @@ export class Lugares {
     this.placas();
     this.avisos();
     this.ultrapassar();
+    this.propaganda();
+  }
+  /** outdoor das empresas dos outros jogos: um a cada 3 a 5 km, longe de trevo, ponte e placa, em lugar plano e aberto */
+  readonly outdoors: { s: number; lado: 1 | -1; i: number }[] = [];
+  private propaganda(): void {
+    const { rota: R, road } = this;
+    const O = [0, 0, 0, 0, 0];
+    let i = road.seed % PARCEIROS.length;
+    for (let s = 900 + (road.seed % 700); s < R.L - 500; s += 20) {
+      const lado = i % 2 ? 1 : -1;
+      const serve = ![-60, -30, 0, 30].some((d) => Math.abs(road.K?.[Math.round((s + d) / 2)] ?? 0) > 0.0012)
+        && !R.pontes.some((b) => s > b.s0 - 90 && s < b.s1 + 60) && !R.pontos.some((p) => Math.abs(p.s - s) < 460)
+        && !this.itens.some((q) => Math.abs(q.s - s) < 55) && !this.sinais.some((q) => Math.abs(q.s - s) < 45);
+      if (!serve) continue;
+      road.sample(s, O);
+      const h = [9, 13.5, 18].map((l) => road.ground(s, lado * l, O[1]) - O[1]);
+      if (Math.max(...h) - Math.min(...h) > 1.1 || h[1] < -1.6 || h[1] > 2) continue;
+      this.outdoors.push({ s, lado, i });
+      i = (i + 1) % PARCEIROS.length;
+      s += 3000 + ((road.seed * 31 + s * 7) % 2000);
+    }
   }
   private sinais: Sinal[] = [];
   /** advertência: curva com o limite dela e as setas do lado de fora, ladeira, bicho solto */
@@ -135,6 +157,12 @@ export class Lugares {
       yield;
       land.place(grp, aviso(q.a, q.v), q.s, q.lado * (HALF + 2.3), Math.PI);
     }
+    if (temAtlas())
+      for (const q of this.outdoors) {
+        if (q.s < sA || q.s >= sB) continue;
+        yield;
+        land.place(grp, outdoor(q.i), q.s, q.lado * (HALF + 8.2), Math.PI + q.lado * 0.22);
+      }
     for (const p of R.pontos) {
       if (p.s < sA || p.s >= sB || !temTrevo(p)) continue;
       yield;

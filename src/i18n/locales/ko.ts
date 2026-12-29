@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "엔진",
   "ouro.c.movel": "소파",
   "ouro.c.racao": "사료",
+  "ouro.c.embalagem": "포장재",
+  "ouro.c.cosmetico": "화장품",
   "ouro.c.remedio": "약",
   "ouro.c.tijolo": "벽돌",
   "ouro.c.trator": "불도저",

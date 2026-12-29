@@ -66,7 +66,7 @@ export class Freights implements Page {
       } else if (k === 'bid') this.bid(v, b);
       else if (k === 'say') {
         const j = this.jobOf(v);
-        if (j) speak(`${cargoName(j.cargo)}. ${TOWNS[j.from]}, ${t('ouro.toTown', 'para {n}', { n: TOWNS[j.to] })}`);
+        if (j) speak(`${cargoName(j.leva ?? j.cargo)}. ${TOWNS[j.from]}, ${t('ouro.toTown', 'para {n}', { n: TOWNS[j.to] })}`);
       }
     });
   }
@@ -103,7 +103,7 @@ export class Freights implements Page {
     this.d.leave(l.job, l);
   }
   private info(j: Job, key: string): string {
-    return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small class="oe-way"><i>${I.box}${esc(cargoName(j.cargo))}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i class="oe-or"><s></s><span>${esc(TOWNS[j.from])}</span></i><i>${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
+    return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.leva ?? j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small class="oe-way"><i>${I.box}${esc(cargoName(j.leva ?? j.cargo))}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i class="oe-or"><s></s><span>${esc(TOWNS[j.from])}</span></i><i>${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
   }
   /** fretes ganhos no leilão: ficam em cima até alguém levar */
   private won(): void {
@@ -214,7 +214,7 @@ export class Freights implements Page {
   private finish(a: Auc): void {
     const s = this.d.s;
     this.paid.add(a.key);
-    const name = cargoName(a.job.cargo);
+    const name = cargoName(a.job.leva ?? a.job.cargo);
     if (a.lead?.id !== this.feed.me.id) return this.d.say(t('ouro.lostJob', '{n} levou o leilão.', { n: a.lead?.name ?? '' }), 'bad');
     s.money -= a.lead.bid;
     s.co.won.push({ ...a.job, bid: a.lead.bid });

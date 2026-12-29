@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "Двигатели",
   "ouro.c.movel": "Диваны",
   "ouro.c.racao": "Корм",
+  "ouro.c.embalagem": "Упаковка",
+  "ouro.c.cosmetico": "Косметика",
   "ouro.c.remedio": "Лекарства",
   "ouro.c.tijolo": "Кирпичи",
   "ouro.c.trator": "Бульдозер",

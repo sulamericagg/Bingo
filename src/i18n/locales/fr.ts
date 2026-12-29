@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "Moteurs",
   "ouro.c.movel": "Canapés",
   "ouro.c.racao": "Aliment pour bétail",
+  "ouro.c.embalagem": "Emballages",
+  "ouro.c.cosmetico": "Cosmétiques",
   "ouro.c.remedio": "Médicaments",
   "ouro.c.tijolo": "Briques",
   "ouro.c.trator": "Bulldozer",

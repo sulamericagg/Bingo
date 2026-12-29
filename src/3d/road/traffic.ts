@@ -11,6 +11,7 @@ import { Dents } from '../vehicle/dent';
 import { carroFila, fleetColor, frota, type Car } from './cars';
 import { enxerga } from './faixa';
 import { Lamps } from './lamps';
+import { Baus, CABINE, PARCEIROS, temAtlas } from './parceiros';
 import { HALF, type Road } from './road';
 
 export const LANE_W = 1.9;
@@ -42,6 +43,8 @@ export interface Passa {
 }
 export interface One {
   car: Car;
+  /** empresa pintada no baú (parceiros.ts), −1 = nenhuma */
+  marca: number;
   way: 1 | -1;
   s: number;
   s0: number;
@@ -101,6 +104,13 @@ export class Traffic {
   private seed = 7;
   private tique = 0;
   private lamps: Lamps;
+  /** quantas empresas conhecidas podem pintar um baú (0 = nenhuma) */
+  marcas = temAtlas() ? PARCEIROS.length : 0;
+  private baus: Baus | null = null;
+  /** quando pode nascer o próximo baú pintado (passos) e as empresas que ainda não passaram nesta rodada */
+  private proxMarca = 0;
+  private saco: number[] = [];
+  private ultMarca = -1;
   constructor(
     private road: Road,
     private cena: THREE.Object3D,
@@ -113,6 +123,7 @@ export class Traffic {
     private largas: (s: number) => number = () => 1,
   ) {
     this.lamps = new Lamps(cena, n * 8 + 60);
+    if (this.marcas) this.baus = new Baus(cena);
     for (let i = 0; i < n; i++) {
       const car = frota(i);
       cena.add(car.root);
@@ -122,7 +133,7 @@ export class Traffic {
     for (const c of this.cars) c.s0 = c.s;
   }
   private um(car: Car, way: 1 | -1, s: number, calma: number): One {
-    return { car, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0]), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0 };
+    return { car, marca: -1, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0]), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0 };
   }
   /** fila parada de `n` carros simples a partir de s, para trás de quem vai em `way`. Chame fora da vista */
   fila(n: number, s: number, way: 1 | -1): void {
@@ -457,6 +468,8 @@ export class Traffic {
   }
   private put(c: One, me: Body): void {
     if (c.extra) return void (c.foi = true);
+    // ainda não passou por ninguém: continua com a mesma pintura
+    const nova = c.marca < 0 || c.s < me.s;
     c.k = this.pressa(c.car);
     // parte de quem tem pressa vem de trás e alcança o caminhão
     const tras = c.way > 0 && !c.car.pesado && me.s > TRAS + 260 && me.v < 25 && this.rnd() < 0.5;
@@ -477,13 +490,25 @@ export class Traffic {
     c.preso = c.cede = c.lampejo = c.luz = c.limpo = 0;
     c.calma = 5;
     // some e volta com outra cor: ninguém percebe que são sempre os mesmos carros
-    c.car.paint?.(fleetColor(this.rnd(), c.car.box));
+    if (nova) c.marca = this.pinta(c);
+    c.car.paint?.(c.marca < 0 ? fleetColor(this.rnd(), c.car.box) : CABINE[c.marca]);
     c.off = c.skew = c.vo = 0;
     if (c.hurt) {
       c.hurt = false;
       c.vk = 0;
       c.dents.reset();
     }
+  }
+  /** um baú de empresa conhecida a cada poucos minutos, nunca a mesma duas vezes seguidas */
+  private pinta(c: One): number {
+    if (!this.marcas || !c.car.bau || this.tique < this.proxMarca || this.cars.some((o) => o !== c && o.marca >= 0 && !o.extra)) return -1;
+    if (!this.saco.length) this.saco = Array.from({ length: this.marcas }, (_, i) => i);
+    const L = this.saco.length > 1 ? this.saco.filter((i) => i !== this.ultMarca) : this.saco;
+    const m = L[Math.floor(this.rnd() * L.length)];
+    this.saco.splice(this.saco.indexOf(m), 1);
+    this.ultMarca = m;
+    this.proxMarca = this.tique + (100 + this.rnd() * 100) * 60;
+    return m;
   }
   /** pancada: joga o carro para o lado dele e o tira de circulação. `side` = para que lado sai (+ esquerda da pista) */
   smash(c: One, v: number, side: number): void {
@@ -498,6 +523,7 @@ export class Traffic {
   draw(k: number, from: number, to: number, cam: THREE.Vector3 | null = null, t = 0): void {
     const { lamps } = this;
     lamps.begin();
+    this.baus?.begin();
     const pisca = t % 0.76 < 0.4;
     for (const c of this.cars) {
       const s = c.s0 + (c.s - c.s0) * k;
@@ -511,6 +537,7 @@ export class Traffic {
       const lat = -c.way * LANE_W + c.off;
       root.position.set(O[0] + Math.cos(O[3]) * lat, O[1] - 0.02 + (Math.abs(lat) > HALF ? this.road.ground(s, lat, O[1]) - O[1] : 0), O[2] - Math.sin(O[3]) * lat);
       root.rotation.set(-Math.atan(this.road.grade(s)) * c.way + c.roll, O[3] + (c.way < 0 ? Math.PI : 0) + c.skew, 0, 'YXZ');
+      if (c.marca >= 0) this.baus?.put(root, c.marca);
       for (const w of wheels) w.rotation.x = c.spin * (w.position.x < 0 ? -1 : 1);
       if (!cam) continue;
       const z = c.car.luz;
@@ -527,5 +554,6 @@ export class Traffic {
       }
     }
     lamps.end();
+    this.baus?.end();
   }
 }

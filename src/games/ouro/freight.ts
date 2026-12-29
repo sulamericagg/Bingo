@@ -54,6 +54,13 @@ export const KINDS = ALL.filter((c) => !CARGO[c].escort);
 /** especiais cujo modelo 3D ainda não chegou: fora do mural até lá */
 const SOON: Cargo[] = ['locomotiva', 'colheitadeira', 'turbina'];
 export const SPECIAL = ALL.filter((c) => CARGO[c].escort && !SOON.includes(c));
+export type Leva = 'embalagem' | 'cosmetico';
+/** as empresas dos nossos outros jogos também pedem frete (duas de cada três vezes que a carga delas aparece) */
+export const CLIENTES: Partial<Record<Cargo, { firm: string; leva?: Leva }>> = {
+  fruta: { firm: 'Mercadinho' },
+  brinquedo: { firm: 'Fábrica Pink', leva: 'embalagem' },
+  remedio: { firm: 'Loja Pink', leva: 'cosmetico' },
+};
 /** quem manda a carga (nomes inventados) */
 export const FIRMS: Record<Cargo, [string, string]> = {
   graos: ['Celeiro Joaninha', 'Grãos do Lajedo'],
@@ -146,6 +153,8 @@ export interface Job {
   /** km do papel (viagem salva antiga não tem) */
   paper?: number;
   firm?: string;
+  /** nome próprio do que vai dentro (o peso, o baú e o preço são os da carga) */
+  leva?: Leva;
   /** carga especial: paga o dobro, vai com escolta */
   gold?: boolean;
   /** limite de velocidade da carga especial (km/h) */

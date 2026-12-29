@@ -6,7 +6,7 @@
  *    lotAt(cidade, lugar, agora, tomados) → frete daquele lugar, ou nada (vazio um instante entre dois)
  *    new Auc(cidade, lugar, n)  .to(agora, lances)  → leilão naquele segundo
  * ============================================================ */
-import { CARGO, far, KINDS, makeJob, near, paperKm, rng, SPECIAL, STOPS_ON, TOWNS, withStop, type Job, type Rng } from '../freight';
+import { CARGO, CLIENTES, far, KINDS, makeJob, near, paperKm, rng, SPECIAL, STOPS_ON, TOWNS, withStop, type Job, type Rng } from '../freight';
 
 /* ------------------------------ fretes ------------------------------ */
 /** sempre 5 fretes misturados: 2 grandes, 1 médio, 1 pequeno e 1 bem pequeno (uns 21 km) */
@@ -29,7 +29,8 @@ function goes(town: number, slot: number): number[] {
   const L = all.filter((i) => paperKm(town, i) > lo && paperKm(town, i) <= hi);
   if (L.length) return slot > 2 ? L.slice(0, 6) : L;
   if (slot < 2) return all.slice(-Math.max(3, Math.floor(all.length / 4)));
-  if (slot === 2) return all.slice(N.length, N.length + 4);
+  // com poucas cidades abertas todas são vizinhas: vai a mais longe
+  if (slot === 2) return all.length > N.length ? all.slice(N.length, N.length + 4) : [[...all].sort((a, b) => paperKm(town, b) - paperKm(town, a))[0]];
   // sem distância assim: a vizinha mais longe para a pequena, a mais perto para a bem pequena
   const S = [...N].sort((a, b) => paperKm(town, a) - paperKm(town, b));
   return [S[slot === 3 ? S.length - 1 : 0] ?? all[0]];
@@ -77,6 +78,9 @@ function lot(town: number, slot: number, n: number, g: number, from: number, to:
     job.gold = true;
     job.pay *= 2;
   }
+  // só troca o nome de quem pede: sorteio, destino e preço ficam iguais
+  const cli = CLIENTES[c];
+  if (cli && seed % 3) Object.assign(job, cli);
   const l: Lot = { key, slot, job, from, to, who: R() < 0.72 ? Math.floor(R() * 6) : -1 };
   if (cache.size > 120) cache.clear();
   cache.set(id, l);
