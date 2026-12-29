@@ -294,3 +294,18 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] O9 Sala de espera: entra no frete, fica na sala vendo os jogadores entrarem um a um; encheu (6, como no vídeo dele), começa na hora; se não encher, começa no fim da contagem de 45 s. É o padrão online de todos os jogos.
 - [ ] O10 Lavar o caminhão (jato na mão, sujeira sai onde a água bate, % limpo) e o resto que aparece nos vídeos.
 - [ ] O11 O jogo abre na tela da empresa. O caminhão nunca começa de ré nem anda sozinho: começa em D, parado, com setas verdes até a carreta.
+
+## Ordens da mesma madrugada (29/12, segunda leva)
+- ✅ O12 Desfoque de movimento borrava a cabine, o GPS e as mãos: agora só o mundo de fora borra (`Post.still`), e por fora do veículo não borra nada. Vale para Ouro Truck e Garimpo. **(repetido na velocidade, qualidade Alta, antes e depois; falta celular real)**
+- [ ] O13 Botões finos, achatados e apertados: "Abastecer" e a barra de velocidade grandes demais. Medida do vídeo dele: barra fechada = 16% da largura e 6% da altura (a nossa tem 33% e 17%); piloto = um botão redondo só. A área de toque pode ser maior que o desenho.
+- [ ] O14 Cabine com função para tudo: tocar no painel, chave, rádio, ar, vidro, limpador, luz e GPS faz acontecer; interior no nível dos vídeos.
+- [ ] C9 Câmera 360 comum a todos os jogos: gira para qualquer lado, macia, com peso, encosta nas coisas e nunca entra nelas (o melhor do vídeo dele).
+- [ ] M7 Reutilizar: um machado só, o 3D que já existe (`src/3d/model/camp.ts`), mudando textura e dano por material. O mesmo para toda ferramenta, em todos os jogos. Nada de criar outro.
+- [ ] M8 Nado do Mundo refeito com o módulo comum de água.
+### Som (S)
+- [ ] S1 Música só em tela de início, menu, sala e abertura; cada jogo com a sua. Durante o jogo: nenhuma música. Exceção: Banda, que é jogo de música.
+- [ ] S2 Rádio do veículo ligado: a música do jogo para.
+- [ ] S3 Efeitos gravados, com licença livre: motor, pneu, freada, seta, carro passando, cidade, gente conversando sem se entender, vento, chuva, água, bichos.
+- [ ] S4 Som inteligente: dentro da cabine, casa ou caverna abafa o de fora; vidro aberto deixa entrar; eco conforme o lugar; embaixo da água, surdo.
+- [ ] S5 Passos refeitos com gravação, por piso (grama, terra, areia, pedra, madeira, metal, neve, água rasa, funda): "dá nos nervos".
+- [ ] S6 Quebrar, colocar e bater em bloco, por material; sons de menu, de animação e de câmera.
