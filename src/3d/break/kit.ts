@@ -592,7 +592,16 @@ export class Kit {
     if (this.parts.some((p) => p.keep)) this.solto = this.block('soltos', [], 1);
     // apoios: quem segura quem, e o quanto há em cima
     for (let i = 0; i < this.blocks.length; i++) for (const s of this.blocks[i].on) this.parts[s].holds.push(i);
-    const above = (i: number): number => Math.max(0, ...this.blocks[i].parts.flatMap((p) => this.parts[p].holds.filter((h) => h !== i).map((h) => 1 + above(h))));
+    // (com memória: sem ela a conta dobra a cada andar e a cidade levava segundos para montar)
+    const alto = new Map<number, number>();
+    const above = (i: number): number => {
+      let v = alto.get(i);
+      if (v !== undefined) return v;
+      v = 0;
+      for (const p of this.blocks[i].parts) for (const h of this.parts[p].holds) if (h !== i) v = Math.max(v, 1 + above(h));
+      alto.set(i, v);
+      return v;
+    };
     for (let i = 0; i < this.blocks.length; i++) this.blocks[i].tall = above(i);
     // peças de entulho
     const T = this.host.tier;
@@ -975,6 +984,8 @@ export class Kit {
         t0 = Math.max(t0, Math.min(ta, tb));
         t1 = Math.min(t1, Math.max(ta, tb));
       }
+      // origem dentro de um muro invisível da borda: não conta
+      if (t0 <= 0 && b.part === undefined) continue;
       if (t0 <= t1 && t0 < best) {
         best = t0;
         part = b.part ?? -1;
@@ -1061,15 +1072,38 @@ export class Kit {
     }
   }
   /** fluido parado que corrói (lava, gosma): o que está embaixo do nível amolece */
-  soak(dt: number, level: number, k: number): void {
+  soak(dt: number, level: number, k: number, onde?: (x: number, z: number) => boolean, fogo?: (x: number, y: number, z: number) => void): void {
     this.acc.s += dt;
     while (this.acc.s >= TICK) {
       this.acc.s -= TICK;
       for (let i = 0; i < this.parts.length; i++) {
         const p = this.parts[i];
-        if (p.st === 0 && p.cy - p.hy < level - 0.1) this.hit(i, k * (p.deb === 'wood' ? 3 : 1) * TICK * 2 * this.host.rng(), 0, 0.5, 0);
+        if (p.st !== 0 || p.cy - p.hy >= level - 0.1 || (onde && !onde(p.cx, p.cz))) continue;
+        const pau = p.deb === 'wood' || p.model.key.includes('"board"');
+        // lava: madeira pega fogo e cede depressa
+        if (fogo && pau && this.host.rng() < 0.05) fogo(p.cx, p.cy - p.hy, p.cz);
+        this.hit(i, k * (pau ? (fogo ? 7 : 3) : 1) * TICK * 2 * this.host.rng(), 0, 0.5, 0);
       }
     }
+  }
+  private seal = new Map<string, number[]>();
+  /** a construção em volta de (x0..x1, z0..z1) ainda segura a água? (paredes e vidros do térreo de pé) */
+  sealed(x0: number, z0: number, x1: number, z1: number): boolean {
+    const k = `${x0},${z0},${x1},${z1}`;
+    let l = this.seal.get(k);
+    if (!l) {
+      l = [];
+      for (let i = 0; i < this.parts.length; i++) {
+        const p = this.parts[i];
+        if ((p.kind !== 'wall' && p.kind !== 'glass') || p.cy > 3.2 || p.cx < x0 - 0.5 || p.cx > x1 + 0.5 || p.cz < z0 - 0.5 || p.cz > z1 + 0.5) continue;
+        if (Math.min(Math.abs(p.cx - x0), Math.abs(p.cx - x1), Math.abs(p.cz - z0), Math.abs(p.cz - z1)) < 0.5) l.push(i);
+      }
+      this.seal.set(k, l);
+    }
+    if (l.length < 4) return false;
+    let n = 0;
+    for (const i of l) if (this.parts[i].st === 0 && !(this.parts[i].hole === null && this.parts[i].kind === 'wall')) n++;
+    return n / l.length > 0.8;
   }
   /** o chão sumiu embaixo (sumidouro): derruba os pilares que estavam ali */
   sink(x: number, z: number, r: number): void {

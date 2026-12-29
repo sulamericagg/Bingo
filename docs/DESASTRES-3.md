@@ -48,3 +48,22 @@ Subir é um percurso com escolha: rápido e perigoso, ou longo e seguro.
 ## 5. Desempenho e rede
 - Peças em instâncias; só o que está solto simula. Mapa ≤120 desenhos no Mínimo.
 - Desabamento sai da mesma semente em todos os aparelhos, com o anfitrião decidindo; quem entra no meio recebe o estado.
+
+## 6. Onde parou (29/12, ramo `wip/desastres3`)
+Provas que passaram: `scripts/qa/desastres-d.mjs vila,cidade 2` (D5, D6, D7, D9, D10); 55 desabamentos sem peça no ar.
+Rodaram antes dos últimos ajustes de escada, porta, pilar e garagem: repetir.
+
+**Próximo passo: `scripts/qa/subidas3d.mjs` (URL do disaster.html de desenvolvimento) `cidade,vila,deserto 1`.** Última
+medida: falharam 14 de 24 na Cidade, 26 de 36 na Vila e 26 de 36 no Deserto. Reto, todos os sobrados passam; faltavam a
+torre espelhada e o mirante (o corrimão do telhado tapava a chegada). Depois disso o corrimão mudou de lado e o robô passou
+a corrigir a mira quando fica preso; nada disso foi medido. Se ainda falhar torto, ver se é defeito do mapa ou do robô.
+
+Mudou nas subidas, falta print: armário embaixo da escada, pilar ao lado da porta da torre (estava na frente dela), pilar
+do sobrado fora da chegada da escada, faixas de subida trocadas nas torres espelhadas (o robô errava o lance), pilares da
+garagem mais para fora, sofá afastado da porta.
+
+Falta também:
+- medir a dificuldade com robôs (★ 65–80%, ★★ 45–60%, ★★★ 25–40%, parado até 35%): a correção das torres muda o resultado;
+- conferir dois carros do 3º andar da garagem que terminaram marcados como quebrados na prova do desabamento;
+- ver em tela: miragem, vento nas plantas, cinza do vulcão, boneco mole, cartão entre rodadas inteiro, qualidade Mínima;
+- medir FPS e testar online; juntar `wip/gfx` (cbd05f1, beira da praia); `src/3d/break` nos outros jogos.

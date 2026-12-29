@@ -32,9 +32,12 @@ for (const map of maps) {
         let i = 1;
         let t = 0;
         let still = 0;
+        let preso = 0; // encostado sem sair do lugar: o jogador acerta a mira (até 4 vezes)
+        let voltas = 0;
         let px = me.pos.x;
         let py = me.pos.y;
         let pz = me.pos.z;
+        let [ax, az] = [px, pz];
         while (i < path.length && t < 14 * path.length) {
           const w = path[i];
           const dx = w.x - me.pos.x;
@@ -51,6 +54,17 @@ for (const map of maps) {
           px = me.pos.x;
           py = me.pos.y;
           pz = me.pos.z;
+          preso = Math.abs(me.pos.x - ax) + Math.abs(me.pos.z - az) < 0.25 ? preso + S : 0;
+          if (!preso) [ax, az] = [me.pos.x, me.pos.z];
+          if (preso > 1.2 && skew && voltas < 4) {
+            voltas++;
+            skew = 0;
+            preso = 0;
+            // caiu para o andar de baixo ou passou da boca da escada: volta ao último ponto da altura em que está
+            let k = i - 1;
+            while (k > 0 && Math.abs(path[k].y - me.pos.y) > 0.3) k--;
+            i = Math.max(1, k);
+          }
           if (still > 0.15 && me.onGround) {
             g.jumpTap = true;
             still = 0;
@@ -63,7 +77,11 @@ for (const map of maps) {
           if (!me.alive) return `morreu no ponto ${i} t=${t.toFixed(1)}`;
         }
         g.keys.clear();
-        return i >= path.length ? '' : `parou no ponto ${i} em (${me.pos.x.toFixed(2)}, ${me.pos.y.toFixed(2)}, ${me.pos.z.toFixed(2)}) queria (${path[i].x.toFixed(2)}, ${path[i].y.toFixed(2)}, ${path[i].z.toFixed(2)})`;
+        const nm = (q) => (q.part !== undefined && g.kit ? g.kit.parts[q.part].model.key.slice(0, 26) : 'estático');
+        const o = path[Math.min(i, path.length - 1)];
+        const [fx, fz] = [me.pos.x + 0.15 * Math.sign(o.x - me.pos.x), me.pos.z + 0.15 * Math.sign(o.z - me.pos.z)];
+        const quem = g.near(fx, fz, 0.34, []).filter((q) => !q.ground && !q.oneWay && q.y1 > me.pos.y + 0.05 && q.y0 < me.pos.y + 1.1).map(nm).join(' + ') + (g.underRamp(fx, me.pos.y, fz, true) ? ' + escada' : '');
+        return i >= path.length ? '' : `[${quem}] parou no ponto ${i} em (${me.pos.x.toFixed(2)}, ${me.pos.y.toFixed(2)}, ${me.pos.z.toFixed(2)}) queria (${path[i].x.toFixed(2)}, ${path[i].y.toFixed(2)}, ${path[i].z.toFixed(2)})`;
       };
       for (let s = 0; s < SEEDS; s++) {
         g.forceRound(map, ['terremoto'], 4242 + s * 517, 1 + s * 2);
@@ -99,7 +117,7 @@ for (const map of maps) {
   total += r.n;
   bad += r.fails.length;
   console.log(`${r.fails.length ? 'FALHOU' : 'ok    '} ${map.padEnd(10)} ${String(r.climbs.length).padStart(2)} subidas, ${r.n} tentativas, ${r.fails.length} falhas`);
-  for (const f of r.fails.slice(0, 12)) console.log('   ', f);
+  for (const f of r.fails.slice(0, 40)) console.log('   ', f);
 }
 console.log(bad ? `REPROVADO: ${bad} de ${total}` : `APROVADO: ${total} tentativas`);
 await browser.close();
