@@ -996,6 +996,18 @@ export class Drive {
   /** encosta e endireita na faixa (socorro) */
   rescue(): void {
     this.rig.placeAt(Math.max(START, Math.min(this.road.L - 30, this.rig.s)), LANE);
+    this.settle();
+  }
+  /** viagem retomada (trip.ts): o conjunto já foi posto no lugar; o amassado volta no corpo e tudo assenta ali */
+  wake(dmg: number, goods: number): void {
+    this.rig.dmg = dmg;
+    this.goods = goods;
+    this.wreck.set(dmg);
+    this.feet();
+    this.rig.step(0.001, { steer: 0, gas: 0, brake: 1, simple: false, cruise: 0, sel: 1 });
+    this.settle();
+  }
+  private settle(): void {
     this.traffic.clear(this.rig.s - 24, this.rig.s + 24);
     this.where();
     this.escort?.reset(this.bodies[1]);

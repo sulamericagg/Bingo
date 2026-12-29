@@ -391,7 +391,7 @@ Mesmo sistema e mesma arrumação; marcas, nomes, logotipos, caminhões, textos,
 - [ ] E5 Licenças para carga especial (explosivo, líquido e gás inflamável, corrosivo, pesada, veículo longo, gado): compra-se com dinheiro do jogo e libera fretes que pagam mais.
 - [ ] E6 Contratar por cargo (motorista, contador, assistente), com salário e vantagem de cada um; contabilidade simples (renda, despesa, saldo, valor da empresa).
 - [ ] E7 Prancheta "Detalhes do trabalho" ao pegar o frete, com carga, trecho, km e prazo, e depois hora e clima.
-- [ ] E8 Pausa: Continuar, Configurações, Menu principal, Salvar e sair.
+- [x] E8 Pausa: Continuar, Configurações, Menu principal, Salvar e sair. (a viagem volta no ponto exato: scripts/dev/ouro-pausa.mjs)
 - [ ] E9 Engatar a carreta no pátio: cantos verdes no chão, seta na carreta certa, dá ré e engata.
 - [ ] E10 Ajustes da cabine nos botões da tela: altura do banco, espelho esquerdo e direito, luz interna.
 Melhor do que a referência: noite legível; nada trancado por VIP; aviso curto em vez de janela que cobre a tela; propaganda só própria para criança (nunca aposta) e nunca durante a direção.

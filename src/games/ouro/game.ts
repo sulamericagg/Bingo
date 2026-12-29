@@ -27,11 +27,13 @@ import { addFine, dirtFx, dockFines, soil } from './care';
 import { bill, TOWNS, type Job } from './freight';
 import { host } from './host';
 import { drain, tire, wearFx, wearOf } from './wear';
+import { graficoHtml, ouveAjustes, somHtml } from './ajustes';
 import { Hud, type Stage } from './hud';
 import { consumePartySeat, partySeat, type PartySeat } from '../../party/contract';
 import { Convoy } from './convoy';
 import { F, Mates, sayRig } from './mates';
 import { START } from './route';
+import { noteTrip, openTrip } from './trip';
 import { fresh, load, store, type SaveFile, type Slot } from './save';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -188,7 +190,7 @@ export class Ouro implements MiniGameHandle {
         );
         const s = f.slots[f.sel];
         p.friends({ label: t('ouro.convoy', 'Comboio com amigos'), game: 'ouro' });
-        p.play(s ? { label: t('gb.continue', 'Continuar'), sub: `${TOWNS[s.town]} · ${fmt(s.money)}`, tone: 'green', onTap: () => go(f.sel) } : { onTap: () => go(f.sel) });
+        p.play(s ? { label: t('gb.continue', 'Continuar'), sub: s.trip ? `${TOWNS[s.trip.job.to]} · ${t('ouro.left', 'Faltam')} ${Math.round(s.trip.left ?? Math.max(0, s.trip.job.km - s.trip.s / 1000))} km` : `${TOWNS[s.town]} · ${fmt(s.money)}`, tone: 'green', onTap: () => go(f.sel) } : { onTap: () => go(f.sel) });
       },
     });
     this.menuEl = sm;
@@ -344,21 +346,20 @@ export class Ouro implements MiniGameHandle {
         arm();
         if (this.stage === 'conta') return;
         if (this.stage === 'patio') return this.office?.back() ? undefined : this.menu();
-        this.pause(!this.paused);
+        if (this.pauseBack) this.pauseBack();
+        else this.pause(!this.paused);
       });
     };
     arm();
     const trip = this.net ? null : s.trip;
+    this.fines = trip?.fines ?? 0;
     if (trip) {
       this.job = trip.job;
-      await this.drive.open(trip.job, trip.s, (k) => sh.set(k));
+      await openTrip(this.drive, trip, (k) => sh.set(k));
       if (this.dead || !this.drive) return;
       this.tune();
-      this.drive.rig.dmg = trip.dmg;
       this.sec = trip.sec;
-      this.drive.hour = trip.hour ?? this.drive.hour;
-      this.drive.rain = trip.rain ?? 0;
-      this.road();
+      this.road(!this.drive.rig.coupled, true);
       await sh.open();
     } else {
       await sh.set(0.8);
@@ -604,6 +605,7 @@ export class Ouro implements MiniGameHandle {
     d.pose(1, true);
     d.loadTo = 1;
     this.set('carga');
+    this.keep();
     this.skipBtn();
     await sh.open();
     this.last = performance.now();
@@ -612,8 +614,8 @@ export class Ouro implements MiniGameHandle {
   private skipBtn(): void {
     this.hud!.action({ icon: 'play', label: t('ouro.skip', 'Pular') });
   }
-  /** pé na estrada (`loose`: a carreta ficou atrás, falta engatar de ré) */
-  private road(loose = false): void {
+  /** pé na estrada (`loose`: a carreta ficou atrás, falta engatar de ré; `again`: voltou a uma viagem guardada) */
+  private road(loose = false, again = false): void {
     const d = this.drive!;
     d.setShift(false);
     this.set('dirigir');
@@ -626,8 +628,14 @@ export class Ouro implements MiniGameHandle {
     this.keep();
     this.hintK = '';
     if (loose) return this.hint(99);
+    if (again) return void notify(t('ouro.resumed', 'Viagem retomada: faltam {n} km até {c}.', { n: this.leftKm(), c: TOWNS[this.job!.to] }), { icon: 'rocket' });
     speak(t('ouro.go', 'Carregado! Boa viagem até {n}.', { n: TOWNS[this.job!.to] }));
     notify(t('ouro.go', 'Carregado! Boa viagem até {n}.', { n: TOWNS[this.job!.to] }), { icon: 'rocket' });
+  }
+
+  private leftKm(): string {
+    const d = this.drive!;
+    return Math.max(0, (d.road.L - d.rig.s) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   }
 
   private hintT = 0;
@@ -844,7 +852,7 @@ export class Ouro implements MiniGameHandle {
     this.paused = on;
     if (!on) {
       this.pauseEl?.remove();
-      this.pauseEl = null;
+      this.pauseEl = this.pauseBack = null;
       this.last = performance.now();
       return;
     }
@@ -852,9 +860,53 @@ export class Ouro implements MiniGameHandle {
     motor.stop();
     this.honk(false);
     this.hud.held.gas = this.hud.held.brake = false;
-    const d = (this.pauseEl = this.overlay(`<div class="ot-clip"><h2>${esc(t('gb.paused', 'Pausa'))}</h2><div class="ot-btns"><button class="ot-take ghost" data-x data-touch-ignore>${esc(t('gb.saveExit', 'Salvar e sair'))}</button><button class="ot-take" data-c data-touch-ignore>${esc(t('gb.continue', 'Continuar'))}</button></div></div>`));
-    d.querySelector('[data-c]')!.addEventListener('click', () => (sfx.click(), this.pause(false)));
-    d.querySelector('[data-x]')!.addEventListener('click', () => (sfx.click(), this.menu()));
+    const el = (this.pauseEl = document.createElement('div'));
+    el.className = 'ot-pz';
+    this.wrap.appendChild(el);
+    this.pauseMenu();
+  }
+  /** Continuar, Ajustes, Menu principal, Salvar e sair */
+  private pauseMenu(): void {
+    const el = this.pauseEl!;
+    const bt = (k: string, c: string, s: string) => `<button class="ot-pb ${c}" data-k="${k}" data-touch-ignore>${esc(s)}</button>`;
+    el.innerHTML = `<div><h2>${esc(t('gb.paused', 'Pausa'))}</h2><p>${esc(`${TOWNS[this.job!.to]} · ${this.leftKm()} km`)}</p>${bt('go', 'go', t('gb.continue', 'Continuar'))}${bt('set', '', t('sm.settings', 'Ajustes'))}${bt('home', 'home', t('ouro.mainMenu', 'Menu principal'))}${bt('out', 'out', t('gb.saveExit', 'Salvar e sair'))}</div>`;
+    el.querySelectorAll<HTMLElement>('[data-k]').forEach((b) =>
+      b.addEventListener('click', () => {
+        sfx.click();
+        const { k } = b.dataset;
+        if (k === 'go') this.pause(false);
+        else if (k === 'set') this.pauseSet();
+        else {
+          // sair ou só ir para o menu: os dois guardam a viagem no ponto exato (leave → keep)
+          this.menu();
+          if (k === 'out') this.exit();
+        }
+      }),
+    );
+  }
+  private pauseSet(): void {
+    const el = this.pauseEl!;
+    const was = loadMode();
+    el.innerHTML = '<div class="aj"></div>';
+    const c = el.firstElementChild as HTMLElement;
+    const draw = () => (c.innerHTML = `<div class="ot-2c"><div>${somHtml()}</div><div>${graficoHtml()}</div></div><button class="ot-pb" data-back data-touch-ignore>${esc(t('gb.back', 'Voltar'))}</button>`);
+    draw();
+    ouveAjustes(c, draw);
+    const back = (this.pauseBack = () => {
+      this.pauseBack = null;
+      // nível novo dos gráficos: a cena é montada de novo, no mesmo ponto da estrada
+      if (loadMode() !== was && !this.net) return void this.again();
+      this.pauseMenu();
+    });
+    c.addEventListener('click', (e) => (e.target as HTMLElement).closest('[data-back]') && (sfx.click(), back()));
+  }
+  private pauseBack: (() => void) | null = null;
+  /** fecha a cena e volta à viagem guardada */
+  private async again(): Promise<void> {
+    const s = this.sv!;
+    this.leave();
+    this.gov.setMode(loadMode());
+    await this.start(s);
   }
 
   /* ------------------------------ laço ------------------------------ */
@@ -1040,7 +1092,7 @@ export class Ouro implements MiniGameHandle {
     const s = this.sv;
     if (!s) return;
     this.saveT = 0;
-    if (!this.net && this.job && this.drive && (this.stage === 'dirigir' || this.stage === 'carga' || this.stage === 'fim')) s.trip = { job: this.job, s: this.drive.rig.s, dmg: this.drive.rig.dmg, sec: this.sec, hour: this.drive.hour, rain: this.drive.rain };
+    if (!this.net && this.job && this.drive && (this.stage === 'dirigir' || this.stage === 'carga' || this.stage === 'fim')) s.trip = noteTrip(this.drive, this.job, this.sec, this.fines);
     if (this.drive) (s as Slot & { fuel?: number }).fuel = this.drive.fuel;
     s.last = Date.now();
     store(this.file);
@@ -1069,7 +1121,7 @@ export class Ouro implements MiniGameHandle {
     this.waitEl = null;
     this.yardReady = false;
     this.pauseEl?.remove();
-    this.pauseEl = null;
+    this.pauseEl = this.pauseBack = null;
     this.paused = false;
     this.hud?.destroy();
     this.hud = null;
@@ -1085,7 +1137,7 @@ export class Ouro implements MiniGameHandle {
     this.sv = null;
     this.job = null;
     this.stage = 'nada';
-    this.wrap.querySelectorAll('.ot-ov,.ot-shut').forEach((e) => e.remove());
+    this.wrap.querySelectorAll('.ot-ov,.ot-pz,.ot-shut').forEach((e) => e.remove());
     this.wrap.classList.remove('ot-incab');
   }
   saveNow(): void {

@@ -41,16 +41,6 @@
 .oa-cont{padding:4px 16px 14px;overflow-y:auto;overscroll-behavior:contain}
 .oa-ajustes section{width:min(720px,100%)}
 .oa-cols{display:grid;grid-template-columns:1fr 1.25fr;gap:0 26px}
-.oa-cont h3{margin:8px 0 5px;font:600 14px/1 var(--font);color:rgba(255,255,255,.62)}
-.oa-lin{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:0;font:600 15px/1.1 var(--font);text-align:left}
-.oa-lin input{width:52%;height:30px;accent-color:#ffbf34}
-.oa-liga i{flex:none;position:relative;width:40px;height:22px;border-radius:11px;background:rgba(255,255,255,.18);transition:background .15s}
-.oa-liga i:after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
-.oa-liga.on i{background:#ffbf34}
-.oa-liga.on i:after{transform:translateX(18px)}
-.oa-seg{display:flex;flex-wrap:wrap;gap:5px}
-.oa-seg button{min-height:38px;padding:0 11px;border-radius:8px;background:rgba(255,255,255,.08);font:600 14px/1 var(--font)}
-.oa-seg button.on{background:#ffbf34;color:#20150a}
 .oa-priv{margin:12px 0 0;font:600 13px/1.35 var(--font);color:rgba(255,255,255,.66);text-wrap:pretty}
 .oa-priv b{color:#fff}
 .oa-ver{margin:6px 0 0;font:600 12px/1 var(--font);color:rgba(255,255,255,.5)}

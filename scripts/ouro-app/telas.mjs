@@ -52,7 +52,7 @@ try {
     const r = await p.evaluate(() => ({
       l: document.documentElement.lang,
       cru: /\b(ouro|sm|otapp|settings|gfx)\.[a-z]+/.exec(document.body.innerText)?.[0],
-      corta: [...document.querySelectorAll('.oa-menu button,.oa-menu b,.oa-menu small,.oa-menu h2,.oa-lin span')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline').map((e) => e.innerText.slice(0, 30)),
+      corta: [...document.querySelectorAll('.oa-menu button,.oa-menu b,.oa-menu small,.oa-menu h2,.ot-lin span')].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline').map((e) => e.innerText.slice(0, 30)),
     }));
     ok(`idioma ${r.l}`, !r.cru && !r.corta.length, [r.cru, ...r.corta].filter(Boolean).join(' | '));
     if (['de', 'ja'].includes(r.l)) await foto(`3-ajustes-${r.l}`);

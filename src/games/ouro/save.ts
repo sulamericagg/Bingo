@@ -3,7 +3,8 @@ import { LOOK_GOLD, type TruckLook } from '../../3d/vehicle/custom/look';
 import { newTruck, MODELS, type Owned } from './company/trucks';
 import { newCompany, type Company } from './company/staff';
 import type { Fine } from './care';
-import { TOWNS, type Job } from './freight';
+import { TOWNS } from './freight';
+import type { Trip } from './trip';
 
 export interface Slot {
   money: number;
@@ -14,7 +15,7 @@ export interface Slot {
   look: TruckLook;
   cam: number;
   /** viagem em andamento (fechou o app no meio) */
-  trip: { job: Job; s: number; dmg: number; sec: number; /** hora do dia e chuva de quando parou */ hour?: number; rain?: number } | null;
+  trip: Trip | null;
   last: number;
   /** a empresa: funcionários, escritório, leilões ganhos, objetivos */
   co: Company;
