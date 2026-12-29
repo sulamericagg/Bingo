@@ -85,12 +85,14 @@ function openForm(o: FormOpts): Promise<void> {
         <h2 id="ob-title">${first ? t('ob.title', 'Como você quer ser chamado?') : t('ob.editTitle', 'Seu perfil')}</h2>
         ${first ? `<p class="ob-sub">${t('ob.sub', 'Esse é o nome que seus amigos vão ver no Bloop World.')}</p>` : ''}
         ${first ? `<button class="ob-have" id="ob-have" type="button">${figureSvg(0)}${figureSvg(41)}<span>${t('conta.have', 'Já tenho conta')}</span></button>` : ''}
+        <div class="ob-cols"><div class="ob-a">
         <label class="ob-label" for="ob-nick">${t('ob.nickLabel', 'Apelido')}</label>
         <div class="ob-field">
           <input id="ob-nick" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="${esc(placeholder)}" value="${esc(currentNick())}" />
           <button class="ob-dice" type="button" aria-label="${esc(t('ob.dice', 'Sortear um nome'))}">${icon('refresh', { size: 26 })}</button>
         </div>
         <div class="ob-msg" id="ob-nick-msg"></div>
+        </div><div class="ob-b">
 
         <label class="ob-label" for="ob-handle">${t('ob.handleLabel', 'Seu @ (para amigos te acharem)')}</label>
         <div class="ob-field ob-at"><b>@</b>
@@ -99,6 +101,7 @@ function openForm(o: FormOpts): Promise<void> {
         <div class="ob-msg" id="ob-handle-msg"></div>
         <div class="ob-sugs" id="ob-sugs"></div>
         <p class="ob-rules">${t('ob.rules', '3 a 16 caracteres: letras, números, _ e . — nada de telefone, rede social ou nome completo.')}</p>
+        </div><div class="ob-c">
 
         ${
           first
@@ -106,8 +109,11 @@ function openForm(o: FormOpts): Promise<void> {
         <div class="ob-skins" id="ob-skins">${QUICK_SKINS.map((id) => `<button class="ob-skin${id === chosenSkin ? ' on' : ''}" data-skin="${id}" aria-label="${esc(skinById(id).name)}"></button>`).join('')}</div>`
             : ''
         }
+        </div></div>
+        <div class="ob-end">
         <button class="btn btn-green ob-go" id="ob-go">${first ? t('ob.go', 'Bora jogar!') : t('ob.save', 'Salvar')}</button>
         <button class="link ob-later" id="ob-later">${first ? t('ob.later', 'Depois') : t('common.cancel', 'Cancelar')}</button>
+        </div>
       </div>`;
     document.body.appendChild(root);
 

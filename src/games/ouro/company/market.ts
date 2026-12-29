@@ -27,7 +27,10 @@ function goes(town: number, slot: number): number[] {
   const L = all.filter((i) => paperKm(town, i) > lo && paperKm(town, i) <= hi);
   if (L.length) return slot > 2 ? L.slice(0, 6) : L;
   if (slot < 2) return all.slice(-Math.max(3, Math.floor(all.length / 4)));
-  return slot === 2 ? all.slice(N.length, N.length + 4) : [N[(slot + 1) % N.length] ?? all[0]];
+  if (slot === 2) return all.slice(N.length, N.length + 4);
+  // sem distância assim: a vizinha mais longe para a pequena, a mais perto para a bem pequena
+  const S = [...N].sort((a, b) => paperKm(town, a) - paperKm(town, b));
+  return [S[slot === 3 ? S.length - 1 : 0] ?? all[0]];
 }
 const GAP = 1.6;
 export interface Lot {

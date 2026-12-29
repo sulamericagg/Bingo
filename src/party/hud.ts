@@ -1,6 +1,7 @@
 /**
  * O CANTO ONLINE — um botãozinho sempre num canto livre (docs/ONLINE.md): convidar, turma, falar. Igual em todos os jogos.
- *   - acha sozinho um lugar da borda que não cobre nada do jogo; muda de lugar se o jogo abrir algo ali
+ *   - acha sozinho um lugar da borda que não cobre nada do jogo e FICA nele: se o jogo abrir algo ali, some e volta
+ *     no mesmo lugar (só procura outro se o lugar ficar ocupado de vez, no máximo MOVES vezes por partida)
  *   - falas e figurinhas dos amigos saem dele num balão que some sozinho
  *   - conexão caindo/voltando: a rodinha aparece no próprio botão (linkState)
  * Aparece em jogo com online ou quando estou em grupo. O painel é online-panel.ts.
@@ -104,11 +105,15 @@ const free = (x: number, y: number, hud: DOMRect[]): boolean =>
 
 let at: [number, number] | null = null;
 let misses = 0;
+let moves = 0;
+/** quantas vezes pode trocar de lugar numa partida, e por quantas medidas (1,3 s) o lugar tem de estar tomado antes */
+const MOVES = 2;
+const TAKEN = 6;
 function place(): void {
   if (!el) return;
   // o jogo limpou a tela dele ao trocar de menu: volta para o lugar
   if (!el.isConnected) host()?.appendChild(el);
-  const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back');
+  const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back, .oe-mod, .oe-room');
   el.classList.toggle('hid', cover);
   if (cover) return;
   const hud = hudRects();
@@ -116,8 +121,13 @@ function place(): void {
     misses = 0;
     return;
   }
-  // algo passou por cima (aviso rápido?): só muda se continuar lá
-  if (at && ++misses < 2 && at[0] + SIZE <= innerWidth) return;
+  // tomado: some já no segundo aviso e volta quando liberar; não fica pulando pela tela
+  if (at && at[0] + SIZE <= innerWidth && at[1] + SIZE <= innerHeight) {
+    misses++;
+    if (misses > 1) el.classList.add('hid');
+    if (misses < TAKEN || moves >= MOVES) return;
+    moves++;
+  }
   misses = 0;
   const s = spots().find(([x, y]) => free(x, y, hud));
   el.classList.toggle('hid', !s); // tela cheia de coisas (painel do jogo): some até abrir espaço
@@ -203,6 +213,7 @@ function unmount(): void {
   el = null;
   bub = null;
   at = null;
+  misses = moves = 0;
   link = '';
 }
 
@@ -229,7 +240,7 @@ export function startOnlineHud(): void {
   bus.on('host-close', () => (clearInterval(wait), unmount()));
   bus.on('squad', () => !el && game && host() && mount(game));
   bus.on('match', () => !el && game && host() && mount(game));
-  window.addEventListener('resize', () => ((at = null), window.setTimeout(place, 120)));
+  window.addEventListener('resize', () => ((at = null), (moves = 0), window.setTimeout(place, 120)));
   bus.on('match-say', (m: { from: string; kind: 'q' | 'e'; code: string }) => void heard(m.from, m.kind, m.code));
   bus.on('squad-emote', (m: { from: string; code: string }) => m.from !== squad()?.you && void heard(m.from, 'e', m.code));
   bus.on('squad-chat', (m: SquadMsg | null) => m && m.from !== squad()?.you && void heard(m.from, m.q ? 'q' : 't', m.q ?? m.text ?? ''));

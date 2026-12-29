@@ -27,14 +27,14 @@ const med = (l) => l.reduce((a, b) => a + b, 0) / l.length;
   for (let d = 1; d <= 60; d++) for (let c = 0; c < M.TOWNS.length; c++) {
     const b = M.board(d, c);
     same &&= JSON.stringify(b) === JSON.stringify(M.board(d, c));
-    curtos &&= b.filter((j) => j.paper >= 13 && j.paper <= 21).length >= 2;
+    curtos &&= b.filter((j) => j.paper >= 20 && j.paper <= 38).length >= 2;
     gold &&= b.filter((j) => j.gold && j.max && M.CARGO[j.cargo].escort).length === 1 && b.every((j) => j.from === c && j.to !== c);
     rep &&= new Set(b.map((j) => j.id)).size === b.length && new Set(b.map((j) => j.cargo)).size === b.length;
     all.push(...b);
   }
   const p = all.map((j) => j.paper);
   ok('mural igual para o mesmo dia e cidade, sem carga repetida', same && rep);
-  ok('sempre 2 curtos (13 a 21 km) e 1 especial com escolta', curtos && gold);
+  ok('sempre 2 curtos (21 a 37 km) e 1 especial com escolta', curtos && gold);
   ok('distância do papel', Math.min(...p) >= 13 && Math.max(...p) > 3300 && Math.max(...p) <= 3700, `${Math.min(...p)} a ${Math.max(...p)} km`);
   ok('dirigido: metade nos curtos, até 44 km', all.every((j) => j.km <= 44 && (j.paper > 40 || Math.abs(j.km - j.paper / 2) < 0.06)), `20→${M.driveKm(20)}, 550→${M.driveKm(550)}, 3600→${M.driveKm(3600)} km`);
   const por = (a, b) => med(all.filter((j) => !j.gold && j.paper >= a && j.paper < b).map((j) => j.pay / M.driveMin(j)));
@@ -53,13 +53,13 @@ const med = (l) => l.reduce((a, b) => a + b, 0) / l.length;
       vazio += L.filter((l) => !l).length; n += L.length;
       L.forEach((l, s) => {
         if (!l) return;
-        dono &&= l.job.from === c && (s === 4 ? l.job.crew && l.job.paper <= 21 : s === 3 ? l.job.paper <= 350 : s < 2 ? l.job.paper > 1400 : l.job.paper > 350 && l.job.paper <= 1400) && !!l.job.crew === (s === 0 || s === 4) && M.lotOf(c, l.key, T + t, none)?.job.seed === l.job.seed;
+        dono &&= l.job.from === c && (s === 4 ? l.job.crew && l.job.paper <= 37 : s === 3 ? l.job.paper <= 350 : s < 2 ? l.job.paper > 1400 : l.job.paper > 350 && l.job.paper <= 1400) && !!l.job.crew === (s === 0 || s === 4) && M.lotOf(c, l.key, T + t, none)?.job.seed === l.job.seed;
         if (era[s] !== l.key) { if (era[s]) { trocas++; if (desde[s]) menor = Math.min(menor, t - desde[s]); desde[s] = t; } era[s] = l.key; }
       });
     }
   }
   ok('mural vivo: nunca duas cargas iguais, quase sem lugar vazio', dup === 0 && vazio / n < 0.03, `${f(trocas / 5 / 30 * 10) / 10} trocas por minuto, vazio ${(100 * vazio / n).toFixed(1)}%, o mais curto fica ${menor} s`);
-  ok('5 lugares: 2 grandes, 1 médio, 1 pequeno, 1 bem pequeno (até 21 km), e a chave acha o mesmo frete', dono);
+  ok('5 lugares: 2 grandes, 1 médio, 1 pequeno, 1 bem pequeno (21 km no centro da região), e a chave acha o mesmo frete', dono);
   const l = M.lotAt(3, 3, T + 30, none), q = { [l.key]: T + 31 }, tk = (k) => q[k];
   const novo = M.lotAt(3, 3, T + 34, tk);
   ok('alguém pegou: o lugar esvazia e entra outro, com outra chave', M.lotAt(3, 3, T + 31.5, tk) === null && (!novo || novo.key !== l.key));

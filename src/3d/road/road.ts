@@ -35,6 +35,8 @@ export interface RoadPlan {
   bridges?: number[];
   /** raio mínimo das curvas (m) */
   radius?: number;
+  /** quantos metros de mundo existem depois do destino (padrão 240) */
+  after?: number;
 }
 export interface Bridge {
   s0: number;
@@ -68,6 +70,8 @@ const ss = (a: number, b: number, x: number) => {
 export class Road {
   readonly half = HALF;
   readonly L: number;
+  /** até onde o chão existe */
+  readonly end: number;
   readonly n: number;
   readonly X: Float32Array;
   readonly Z: Float32Array;
@@ -86,7 +90,8 @@ export class Road {
     this.seed = seed;
     const R = rng(seed * 2654435761 + Math.round(km * 1000));
     this.L = Math.round(km * 1000);
-    const total = this.L + 260 + YARD;
+    this.end = this.L + (plan?.after ?? 240);
+    const total = this.end + 20 + YARD;
     this.n = Math.ceil(total / DS) + 1;
     const n = this.n;
     this.X = new Float32Array(n);
@@ -99,7 +104,7 @@ export class Road {
     let s = 0;
     const segs: [number, number, number][] = [];
     let dir = R() < 0.5 ? 1 : -1;
-    while (s < this.L + 200) {
+    while (s < this.end - 40) {
       const straight = plan ? 240 + R() * 520 : 120 + R() * 260;
       segs.push([s, s + straight, 0]);
       s += straight;
@@ -302,6 +307,25 @@ export class Road {
     const g = Math.floor(br.s0) % 2 ? 1 : -1;
     return (lat > 0 ? g : -g) * k * 46 + Math.sin(lat * 0.045 + br.s0) * 3.5 * ss(8, 40, a);
   }
+  /** piso firme de um lugar (0..1): pátio de carga, posto, parada; na cidade, a calçada larga dos dois lados */
+  padK(s: number, lat: number): number {
+    let p = 0;
+    for (const st of this.stops) {
+      const d = Math.abs(s - st.s);
+      const h = st.half ?? 45;
+      if (d > h + 15) continue;
+      const town = st.kind === 'town' && !!st.half;
+      if (town && !this.plan) continue;
+      const l = town ? Math.abs(lat) : lat * st.side;
+      const w = HALF + (town ? 11 : (st.deep ?? 20));
+      p = Math.max(p, (1 - ss(h - 7, h + 7, d)) * ss(2, 5, l) * (1 - ss(w - 3, w + 4, l)));
+    }
+    return p;
+  }
+  /** pode pisar ali como se fosse pista? */
+  pad(s: number, lat: number): boolean {
+    return !!this.plan && this.padK(s, lat) > 0.45;
+  }
   /** plano em volta do pátio e das paradas (1 = plano) */
   flatAt(s: number, a: number): number {
     let f = s < 60 && !this.plan ? (1 - ss(5, 60, s)) * (1 - ss(27, 55, a)) : 0;
@@ -317,7 +341,9 @@ export class Road {
   terrain(s: number, lat: number, y0: number): number {
     const a = Math.abs(lat);
     // acostamento cai macio até a valeta e volta
-    let g = y0 + this.rampHill(s, lat) - 0.02 - 0.26 * ss(HALF + 0.2, SHOULDER + 1.2, a) - 0.42 * ss(7.4, 9.2, a) * (1 - ss(9.4, 12.6, a)) * (s > 10 ? 1 : 0);
+    // no pátio não há valeta: o piso sobe uma rampinha e fica um pouco acima da pista
+    const pk = this.plan && a > HALF ? this.padK(s, lat) : 0;
+    let g = y0 + this.rampHill(s, lat) - 0.02 - (0.26 * ss(HALF + 0.2, SHOULDER + 1.2, a) + 0.42 * ss(7.4, 9.2, a) * (1 - ss(9.4, 12.6, a)) * (s > 10 ? 1 : 0)) * (1 - pk) + pk * 0.13 * ss(HALF + 0.5, HALF + 2.6, a);
     if (a > 9) {
       const [i, f] = this.at(s);
       const h = this.H[i] + (this.H[i + 1] - this.H[i]) * f;

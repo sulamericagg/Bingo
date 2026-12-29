@@ -328,6 +328,7 @@ const ALLOW_SEL = '#menu.on, #over.on';
 /** Telas que escondem o banner (jogo, bichinho, casa, criador, minigame, onboarding, anúncio...). */
 const BLOCK_SEL = [
   '#game-host.on',
+  '#menu.lb-down', // lobby rolado: o anúncio ficaria em cima das capas (toque sem querer)
   '.pet-scr.on',
   '.hm-scr.on',
   '.h3',

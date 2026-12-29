@@ -336,7 +336,7 @@
 .oe-rr{flex:1;min-width:0;display:flex;flex-direction:column;padding:9px 12px 8px}
 .oe-rr p{margin:0 0 3px;display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:12px;color:#9fb6c6}
 .oe-rr p b{min-width:23px;height:23px;line-height:23px;border-radius:12px;text-align:center;color:#fff;font-size:13px;background:#17843a}
-.oe-rp{flex:1;min-height:0;overflow:auto;scrollbar-width:none;touch-action:pan-y}
+.oe-rp{flex:1;min-height:0;padding-left:3px;overflow:hidden auto;scrollbar-width:none;touch-action:pan-y}
 .oe-rm{position:relative;display:flex;align-items:center;gap:8px;height:44px;border-bottom:1px solid rgba(255,255,255,.08);animation:oeRowIn .36s cubic-bezier(.2,.9,.3,1) both}
 .oe-rm.out{animation:oeRowOut .25s forwards}
 .oe-rm .oe-fc{width:34px;height:34px}

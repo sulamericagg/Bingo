@@ -17,7 +17,7 @@ export const HX = 1.165;
 /** centro e inclinação do quadro de instrumentos */
 export const CLUSTER = { at: [0.56, 2.298, 5.322] as P3, rx: -0.36 };
 /** tela do meio */
-export const NAV = { at: [0.02, 2.24, 5.168] as P3, w: 0.27, h: 0.165, rx: -0.2, ry: Math.PI - 0.34 };
+export const NAV = { at: [0.14, 2.42, 5.3] as P3, w: 0.27, h: 0.165, rx: -0.2, ry: Math.PI - 0.4 };
 
 /** corcova sobre os instrumentos */
 const hood = (x: number) => ss(0.16, 0.3, x) * (1 - ss(0.82, 0.96, x));
@@ -157,7 +157,7 @@ export function dashboard(b: Mb): void {
     b.use(tr('liso', 'direto', 0.16), 0x08090b).box(NAV.w + 0.028, NAV.h + 0.024, 0.02, 0, 0, -0.0115, 0.007);
     b.use(tr('liso', 'direto', 0.14, 1), 0xc3c9ce);
     for (const s of [1, -1]) b.box(NAV.w + 0.03, 0.0022, 0.012, 0, s * (NAV.h / 2 + 0.0125), -0.006, 0.0008);
-    b.use(tr('plastico', 'painel2'), 0xffffff).box(0.2, 0.12, 0.09, 0, -0.02, -0.06, 0.02);
+    b.use(tr('plastico', 'painel2'), 0xffffff).box(0.1, 0.09, 0.05, 0, -0.02, -0.036, 0.02).box(0.045, 0.24, 0.035, 0, -0.15, -0.045, 0.012);
   }, 0, NAV.ry, 0);
   // difusores
   vent(b, 1.03, 6.55, 0.05);

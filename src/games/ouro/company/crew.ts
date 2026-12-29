@@ -7,7 +7,7 @@ import { speak } from '../../voo/voice';
 import { blocking, owed, payFine, splitFines, type FineWhy } from '../care';
 import { TOWNS } from '../freight';
 import { host } from '../host';
-import { cargoName, cargoPic } from './cargo3d';
+import { cargoPic } from './cargo3d';
 import { housePic } from './office3d';
 import { truckPic } from './parts3d';
 import { face, faces, openSend, span, stars, whyText } from './send';
@@ -19,6 +19,7 @@ const SAFE = '<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="4" widt
 const TICKET = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 4h22v32l-3.700-2.500L23.700 36 20 33.500 16.300 36l-3.600-2.500L9 36z" fill="#fff6e0" stroke="#8e1f18" stroke-width="1.600"/><path d="M13 11h14M13 16h14M13 21h8" stroke="#8a7a60" stroke-width="2"/><circle cx="26" cy="25" r="5.500" fill="#e0362b"/><path d="M26 22v3.500M26 28v.1" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/></svg>';
 const oops = (e: Receipt): string => ({ '': '', atraso: t('ouro.o.late', 'atrasou'), multa: t('ouro.o.fine', 'levou multa'), avaria: t('ouro.o.crash', 'amassou') })[e.oops];
 
+const free = (n: number): string => (n === 1 ? t('ouro.y.free1', '1 livre') : t('ouro.y.freeN', '{n} livres', { n }));
 export class Crew implements Page {
   readonly el = h('oe-page oe-cw');
   private list: HTMLElement;
@@ -185,11 +186,11 @@ export class Crew implements Page {
     const cash = due(c);
     this.list.innerHTML = `${c.done.length ? `<button class="oe-row box" data-k="done"><span class="oe-safe">${SAFE}</span><span class="oe-inf2"><b>${esc(c.done.length === 1 ? t('ouro.rc.1', '1 viagem concluída') : t('ouro.rc.n', '{n} viagens concluídas', { n: c.done.length }))}</b><small>${esc(t('ouro.rc.p', 'Veja o recibo e receba'))}</small></span><b class="oe-pay${cash < 0 ? ' neg' : ''}">${cash < 0 ? '−' : '+'}${fmt(Math.abs(cash))}${COIN}</b><span class="oe-take">${esc(t('ouro.claim', 'Receber'))}</span></button>` : ''}
       ${s.fines.length ? `<button class="oe-row fin" data-k="fines"><span class="oe-safe">${TICKET}</span><span class="oe-inf2"><b>${esc(t('ouro.fines', 'Multas'))} (${s.fines.length})</b><small>${esc(blocking(s).length ? t('ouro.finesP', 'Pague ou parcele para passar da divisa') : t('ouro.finesOk', 'Parceladas: tudo em dia'))}</small></span><b class="oe-pay neg">${fmt(owed(s))}${COIN}</b>${I.arrow}</button>` : ''}
-      <h4>${I.crew}${esc(t('ouro.drivers', 'Motoristas'))} ${c.staff.length}/${slotsOf(c)}<span>${esc(t('ouro.y.freeN', '{n} livres', { n: freeDrivers(c).length }))}</span></h4>
+      <h4>${I.crew}${esc(t('ouro.drivers', 'Motoristas'))} ${c.staff.length}/${slotsOf(c)}<span>${esc(free(freeDrivers(c).length))}</span></h4>
       ${noRig ? `<p class="oe-why">${I.car}${esc(whyText(this.d, why))}</p>` : ''}
       ${c.staff.map((w) => this.row(w, noRig)).join('')}
       ${room > 0 ? `<button class="oe-row add" data-k="hire">${I.plus}<b>${esc(t('ouro.hire', 'Contratar motorista'))}</b></button>` : ''}
-      <h4>${I.car}${esc(t('ouro.fleet', 'Caminhões'))} ${s.fleet.length}<span>${esc(t('ouro.y.freeN', '{n} livres', { n: freeTrucks(s).length }))}</span></h4>
+      <h4>${I.car}${esc(t('ouro.fleet', 'Caminhões'))} ${s.fleet.length}<span>${esc(free(freeTrucks(s).length))}</span></h4>
       <div class="oe-fleet">${s.fleet.map((o) => this.truck(o)).join('')}<button class="oe-tkc add" data-k="more">${I.plus}<span>${esc(t('ouro.buy', 'Comprar'))}</span></button></div>
       <h4>${I.box}${esc(t('ouro.office', 'Escritório'))}</h4>
       <div class="oe-row tall">${housePic(c.office, 74)}<div class="oe-inf2"><b>${esc(t('ouro.lv', 'Nv {n}', { n: c.office + 1 }))}</b><small>${esc(slotsOf(c) === 1 ? t('ouro.slot1', '1 vaga de motorista') : t('ouro.slots', '{n} vagas de motorista', { n: slotsOf(c) }))}</small>${up ? `<small class="nx">${I.up}${esc(t('ouro.slotsN', 'vai para {n} vagas', { n: up.slots }))}</small>` : ''}</div>${up ? `<button class="oe-take" data-k="office">${esc(t('ouro.grow', 'Aumentar'))}${price(up.price)}</button>` : `<span class="oe-max">${I.check}</span>`}</div>

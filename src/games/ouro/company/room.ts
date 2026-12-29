@@ -61,7 +61,7 @@ export class Room {
       e.style.animationDelay = `${late}ms`;
       this.rows.set(w.id, e);
       this.list.appendChild(e);
-      setTimeout(() => e.isConnected && (sfx.pop(), e.scrollIntoView({ block: 'nearest' })), late + 60);
+      setTimeout(() => e.isConnected && (sfx.pop(), (this.list.scrollTop = e.offsetTop)), late + 60);
       late += 220;
     }
     this.el.querySelector('.oe-rr p b')!.textContent = String(who.length);

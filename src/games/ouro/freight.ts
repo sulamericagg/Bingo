@@ -76,7 +76,7 @@ export const FIRMS: Record<Cargo, [string, string]> = {
   turbina: ['Usina Ventania', 'Hélice Gigante'],
   locomotiva: ['Trilhos da Serra', 'Ferrovia Apito'],
 };
-/* 8 regiões × 3 cidades vizinhas (13 a 21 km). A cidade i é da região i % 8. */
+/* 8 regiões × 3 cidades vizinhas (21 a 37 km). A cidade i é da região i % 8. */
 export const TOWNS = [
   'Vila Dourada', 'Água Clara', 'Pedra Lisa', 'Lagoa Seca', 'Serra Verde', 'Vale do Sol', 'Rio Fundo', 'Morro Alto',
   'Campo Belo', 'Buriti', 'Jatobá', 'Aroeira', 'Pinhal Novo', 'Três Pontes', 'Barra Funda', 'Chapadinha',
@@ -88,7 +88,8 @@ export function placeOf(i: number): [number, number] {
   const ring = Math.floor(i / 8);
   if (!ring) return r;
   const a = (i % 8) * 1.1 + (ring === 2 ? 1.15 : 0);
-  const d = ring === 1 ? 11.6 + (i % 4) * 0.5 : 14.4 + (i % 3) * 1.1;
+  // uma vizinha a uns 21 km e outra a uns 35
+  const d = ring === 1 ? 17.6 + (i % 4) * 0.5 : 28 + (i % 3) * 1.4;
   return [r[0] + Math.cos(a) * d, r[1] + Math.sin(a) * d];
 }
 /** km de estrada entre duas cidades, no papel (13 a ~3.600) */

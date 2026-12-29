@@ -23,6 +23,22 @@ const STAGES = {
 };
 const only = process.argv[2]?.split(',');
 
+// ordem do dono (29/12): botão de jogar é bolinha limpa, sem sombra nem aro em volta
+function ring() {
+  const out = new Set();
+  for (const e of document.querySelectorAll('#game-host button, #game-host [role=button], #game-host .tc-joy *')) {
+    const r = e.getBoundingClientRect();
+    if (r.width < 14 || !e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) continue;
+    const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!e.closest('.tc-joy') && !(h && (h === e || e.contains(h)))) continue;
+    const c = getComputedStyle(e);
+    // cada sombra separada por vírgula fora de parênteses; inset fica por dentro e não conta
+    const outer = c.boxShadow.split(/,(?![^(]*\))/).some((x) => x !== 'none' && !x.includes('inset') && !/rgba\([^)]*, 0\)/.test(x));
+    if (outer || c.filter.includes('drop-shadow')) out.add(`sombra no botão: ${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).trim().split(/\s+/).slice(0, 3).join('.')}`);
+  }
+  return [...out];
+}
+
 function probe(ins) {
   const host = document.querySelector('#game-host .gh-root') || document.body;
   const seen = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.15) return false; } return true; };
@@ -89,6 +105,7 @@ function probe(ins) {
       await page.waitForTimeout(700);
       const r = await page.evaluate(probe, v.inset);
       if (id !== 'hub' && where === 'jogando') r.bad.push(...(await page.evaluate(big)));
+      if (id !== 'hub' && where === 'jogando') r.bad.push(...(await page.evaluate(ring)));
       if (r.bad.length || process.env.FOTO) await q.shot(page, `toque-${id}-${where}-${v.w}`);
       console.log(`${r.bad.length ? '✗' : '✓'} ${id} ${where} ${v.n} (${r.n} botões)${r.bad.slice(0, 6).map((b) => '\n    ' + b).join('')}`);
       total.push({ id, where, view: v.n, ...r });
@@ -102,6 +119,8 @@ function probe(ins) {
     try {
       await page.setViewportSize({ width: 412, height: 915 });
       await page.evaluate((id) => { try { localStorage.setItem('bloop-intro-' + id, '1'); } catch { /* ok */ } void window.__bloop.launchGame(window.__bloop.listGames().find((g) => g.id === id)); }, id);
+      // máquina ocupada: o carregamento pode demorar a aparecer; sem esta espera o teste media o menu do app
+      await page.waitForFunction(() => !document.querySelector('#menu.on') && document.querySelector('#game-host .gh-root'), null, { timeout: 45000 });
       for (let k = 0; k < 60 && (await page.$('.gh-loading, .i3-root')); k++) { if (k === 6) await page.touchscreen.tap(30, 30).catch(() => {}); await page.waitForTimeout(400); }
       await page.waitForTimeout(900);
       await look(id, 'início');
