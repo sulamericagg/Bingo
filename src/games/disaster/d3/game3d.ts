@@ -267,6 +267,8 @@ export interface Bot {
   path?: number[];
   navK?: string;
   navT?: number;
+  /** segundos até poder trocar de lugar de novo por causa de prédio rangendo */
+  fuga?: number;
   stuck: number;
   sx: number;
   sz: number;
@@ -1664,6 +1666,11 @@ export class Disaster3D implements MiniGameHandle {
     this.I = intensityOf(this.mode, this.sc.difficulty, this.streak, this.training);
     if (this.sc.key && this.sc.disasters.length > 1) this.I *= 0.86;
     this.I *= this.sc.tune?.cal ?? 1;
+    // no 3D a estrela pesa mais: há prédio para se esconder (medido com scripts/qa/robos3d.mjs)
+    this.I *= [0.9, 1.05, 1.25][this.est];
+    // a vila é pequena: o mesmo tremor derrubava tudo de uma vez; meteoro no difícil estava fácil
+    if (this.sc.disasters[0] === 'terremoto' && this.sc.map.id !== 'cidade') this.I *= 0.78;
+    if (this.sc.disasters[0] === 'meteoros' && this.est === 2) this.I *= 1.2;
     this.tele = Math.max(0.75, Math.min(1.15, 1.25 - 0.25 * this.I));
     {
       const cr = mulberry(this.sc.seed * 3 + this.sessionRounds * 7 + this.streak);
@@ -2445,7 +2452,7 @@ export class Disaster3D implements MiniGameHandle {
         }
         if (dis && f.kind === 'lava') this.lavaQueima(dt, f);
         // a frente da onda arrebenta paredes/janelas baixas
-        if (dis) this.obra.wave(dt, f.front, f.dir, lv, (f.kind === 'lava' ? 35 : 75) * I);
+        if (dis) this.obra.wave(dt, f.front, f.dir, lv, (f.kind === 'lava' ? 35 : 75) * I, f.kind === 'lava' ? 1 : (this.sc.map.id === 'cidade' ? [1, 6, 11] : [7, 12, 16])[this.est]);
         // caldo: a frente da onda pega quem está embaixo (perde fôlego e é arrastado)
         if (dis && f.kind === 'water')
           for (const p of this.players) {
@@ -2533,7 +2540,7 @@ export class Disaster3D implements MiniGameHandle {
             d.body.applyImpulse(new CANNON.Vec3((this.rng() - 0.5) * 60, 4, (this.rng() - 0.5) * 60));
           }
           for (let i = 0; i < 1 + Math.round(1.4 * I) + kk; i++) {
-            const p = this.rng() < 0.6 ? this.pickTarget() : null;
+            const p = this.rng() < (this.sc.map.id === 'cidade' ? 0.6 : 0.4) ? this.pickTarget() : null;
             const a = this.rng() * Math.PI * 2;
             const rr = Math.sqrt(this.rng()) * (ISLAND_R - 4);
             this.holeAt(p ? p.pos.x + (this.rng() - 0.5) * 2 : Math.cos(a) * rr, p ? p.pos.z + (this.rng() - 0.5) * 2 : Math.sin(a) * rr, 1.5 + this.rng() * 0.8 * I, 1.7 * this.tele, 4.5 + 2 * I, 0);
@@ -3303,7 +3310,7 @@ export class Disaster3D implements MiniGameHandle {
     else if (p.roll) p.roll = Math.abs(p.roll) < 0.05 ? 0 : (p.roll - Math.round(p.roll / (Math.PI * 2)) * Math.PI * 2) * Math.exp(-9 * dt);
     // nadando: fôlego acaba = eliminado
     if (p.swim) {
-      p.air -= dt / (6 / this.I + (this.training ? 4 : 0));
+      p.air -= dt / ((6 * [1.7, 1.35, 1.2][this.est]) / this.I + (this.training ? 4 : 0));
       if (p.air <= 0) {
         this.knockOut(p, 'agua');
         return;
@@ -3442,6 +3449,10 @@ export class Disaster3D implements MiniGameHandle {
 
   /* ------------------------------ bots ------------------------------ */
 
+  /** estrela da rodada: 0, 1 ou 2 */
+  get est(): number {
+    return Math.max(0, Math.min(2, this.sc.difficulty - 1));
+  }
   plan(p: P3, d: DisasterId): void {
     const b = p.bot!;
     const r = this.rng;
@@ -3627,6 +3638,35 @@ export class Disaster3D implements MiniGameHandle {
         tz = p.pos.z + ((p.pos.z - fi.z) / (fd || 1)) * 3;
       }
     }
+    if (this.kit && this.phase === 'disaster') {
+      // pedaço soltando em cima: quem viu sai de baixo
+      const q = this.kit.menace(p.pos.x, p.pos.y, p.pos.z, 1.8);
+      if (q && Math.abs(Math.sin(q.x * 9.7 + b.lazy * 53)) < 0.35 + 0.6 * b.skill) {
+        const l = Math.hypot(p.pos.x - q.x, p.pos.z - q.z) || 1;
+        tx = p.pos.x + ((p.pos.x - q.x) / l) * 4;
+        tz = p.pos.z + ((p.pos.z - q.z) / l) * 4;
+      }
+      // prédio rangendo: troca de lugar (com água, outro alto; sem água, o aberto mais perto fora do alcance)
+      b.fuga = (b.fuga ?? 0) - dt;
+      const B = b.fuga <= 0 ? this.kit.creakAt(p.pos.x, p.pos.y, p.pos.z) : null;
+      if (B && Math.random() < dt * (1 + 5 * b.skill)) {
+        b.fuga = 4;
+        const agua = !!this.fluid && b.high;
+        let best = 1e9;
+        for (const s of agua ? this.highSpots : this.openSpots) {
+          const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
+          if (Math.hypot(s.x - B.mx, s.z - B.mz) < 6 || d > best) continue;
+          best = d;
+          b.tx = s.x;
+          b.tz = s.z;
+          b.ty = agua ? (s as { y?: number }).y : undefined;
+        }
+        if (!agua) {
+          b.high = false;
+          b.house = -1;
+        }
+      }
+    }
     // a casa perdeu o telhado: replaneja
     if (b.house <= -2 && this.houses[-2 - b.house]?.ripped) this.plan(p, this.sc.disasters[this.dIndex]);
     if (this.tornado2.on && !this.insideHouse(p)) {
@@ -3673,6 +3713,17 @@ export class Disaster3D implements MiniGameHandle {
         c.mx = -c.mz;
         c.mz = mx0;
       }
+    }
+    // não encosta na cara de ninguém: abre espaço de quem está a menos de 1,6 m
+    for (const q of this.players) {
+      if (q === p || !q.alive || Math.abs(q.pos.y - p.pos.y) > 1) continue;
+      const ex = p.pos.x - q.pos.x;
+      const ez = p.pos.z - q.pos.z;
+      const el = Math.hypot(ex, ez);
+      if (el > 1.6 || el < 0.01) continue;
+      const k = (q.self ? 0.9 : 0.4) * (1 - el / 1.6);
+      c.mx += (ex / el) * k;
+      c.mz += (ez / el) * k;
     }
     // obstáculo à frente (degrau alto/caixa): pula
     if (p.onGround && d > 0.6) {
@@ -3857,6 +3908,8 @@ export class Disaster3D implements MiniGameHandle {
       if (!p.alive && !(p.mole > 0)) p.mesh.position.y += Math.sin(this.time * 3) * 0.15;
       // em 1ª pessoa o seu Bloop de papel some (você é a câmera); em 3ª ele aparece
       p.mesh.visible = !(p.self && ((this.fp && p.alive) || this.cena));
+      // colado na câmera o desenho cobria a tela inteira, todo quadriculado
+      if (!p.self && this.fp && Math.hypot(p.pos.x - this.camera.position.x, p.pos.z - this.camera.position.z) < 1.1) p.mesh.visible = false;
       // PAPER
       if (p.paper && p.mesh.visible) p.paper.update(dt, this.camera, { yaw: p.mesh.rotation.y, speed: p.onGround ? Math.hypot(p.vel.x, p.vel.z) : 0, act: -1, hurt: !p.alive || p.sq > 0.5 || p.hit > 0.35, happy: !p.onGround && p.alive && p.hit <= 0 });
       // corpo mole: gira em volta do meio e bambeia como gelatina

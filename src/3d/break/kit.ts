@@ -720,6 +720,16 @@ export class Kit {
     }
     return false;
   }
+  /** onde vai cair o pedaço que ameaça quem está em (x,y,z), ou null */
+  menace(x: number, y: number, z: number, r: number): { x: number; z: number } | null {
+    for (const f of this.flies) {
+      if (!(f.fatal || this.parts[f.part].keep) || f.p.y < y) continue;
+      const t = Math.min(1.6, (f.v.y + Math.sqrt(Math.max(0, f.v.y * f.v.y + 2 * G * (f.p.y - y)))) / G);
+      const [cx, cz] = [f.p.x + f.v.x * t, f.p.z + f.v.z * t];
+      if (Math.hypot(cx - x, cz - z) < r) return { x: cx, z: cz };
+    }
+    return null;
+  }
   /** bloco em que se está pisando ou debaixo do qual se está, e que range agora */
   creakAt(x: number, y: number, z: number): Block | null {
     for (const B of this.blocks) {
@@ -1056,7 +1066,8 @@ export class Kit {
     }
   }
   /** frente de onda: empurra o que está baixo, no vão da frente */
-  wave(dt: number, front: number, dir: number, level: number, power: number): void {
+  /** `col`: quanto a água também cava os pilares (sobe com a dificuldade: casa pode ceder na 2ª onda) */
+  wave(dt: number, front: number, dir: number, level: number, power: number, col = 1): void {
     this.acc.f += dt;
     while (this.acc.f >= TICK) {
       this.acc.f -= TICK;
@@ -1066,7 +1077,7 @@ export class Kit {
         const u = (front - p.cx) * dir + p.hx;
         if (u < -0.4 || u > 3 + p.hx * 2) continue;
         // a parte de trás do que está molhado sofre menos
-        const kf = KIND[p.kind].wave * Math.min(1.3, 0.4 + (level - (p.cy - p.hy)) / 3);
+        const kf = KIND[p.kind].wave * (p.kind === 'col' ? col : 1) * Math.min(1.3, 0.4 + (level - (p.cy - p.hy)) / 3);
         this.hit(i, power * kf * TICK * (0.5 + this.host.rng()), dir * 7, 1.5, (this.host.rng() - 0.5) * 2);
       }
     }

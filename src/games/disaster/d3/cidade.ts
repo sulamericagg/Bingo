@@ -102,6 +102,8 @@ const pele = (w: number, tom: number): Model =>
     const h = FH - ST;
     const M = [0.4, 0.55, 0.08, 0.03] as const;
     b.use([0.25, 0.35, 0.05, 0], tom ? 0x2c4a58 : 0x46525a).box(w - 0.02, 0.5, 0.06, 0, 0.25, -0.05, 0);
+    // por dentro o peitoril é pintado (o azul-escuro parecia um vão no piso)
+    b.use([0.92, 0, 0.02, 0.02], 0xe0d8c8).box(w - 0.06, 0.47, 0.03, 0, 0.235, -0.1, 0);
     b.use(M, 0xb4babd);
     const n = Math.max(1, Math.round(w / 1.27));
     for (let i = 0; i <= n; i++) b.box(0.06, h, 0.16, -w / 2 + 0.042 + ((w - 0.084) * i) / n, h / 2, 0.0, b.lo ? 0 : 0.008);

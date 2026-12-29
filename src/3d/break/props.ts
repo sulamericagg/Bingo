@@ -7,7 +7,7 @@ import { type Mb, type P2, rpoly } from '../model/mb';
 import { KS, model, S, type Model } from './mat';
 import { bb } from './pieces';
 
-const CLOTH: Surf = [0.99, 0, 0, 0.02];
+const CLOTH: Surf = KS.cloth;
 const LACQ: Surf = [0.4, 0, 0.12, 0.04];
 const sg = (b: Mb, n: number) => (b.far ? 5 : b.lo ? 6 : n);
 const legs = (b: Mb, w: number, d: number, h: number, r = 0.032) => {

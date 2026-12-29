@@ -18,6 +18,8 @@ export const KS = {
   asphalt: [233 / 255, 0, 0, 0] as Surf,
   /** piso de garagem: cimento alisado com junta serrada, marca de pneu e óleo */
   cement: [233 / 255, 0, 1, 0] as Surf,
+  /** pano de móvel: trama miúda, sem mancha grande (manchado de terra parecia pedra) */
+  cloth: [240 / 255, 0, 0, 0] as Surf,
   /** calçada: 0 = placas de concreto · 0.5 = piso tátil · 1 = pedra portuguesa em ondas */
   paving: (k = 0) => [228 / 255, 0, k, 0] as Surf,
   /** tinta de rua gasta (some em manchas e deixa ver o asfalto) */
@@ -331,6 +333,12 @@ const PAT_CITY = /* glsl */ `
       gbR = 0.9;
       gbH -= jt * 0.005;
     }
+  } else if (isK(vGM.x, 240.0)) {
+    vec4 a = gbDet(6.5);
+    vec4 b = gbDet(1.7);
+    col = vColor.rgb * (0.84 + 0.22 * a.r + 0.1 * b.g);
+    gbR = 0.94;
+    gbH = a.r * 0.0012;
   } else if (isK(vGM.x, 225.0)) {
     vec2 p = vLP.xz;
     vec4 a = textureGrad(uDet, p * 1.3, dFdx(p) * 1.3, dFdy(p) * 1.3);
@@ -476,7 +484,7 @@ export class KitMats {
           .replace('totalEmissiveRadiance += vColor.rgb', 'totalEmissiveRadiance += gbEm;\ntotalEmissiveRadiance += vColor.rgb');
         if (ground) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + HOLE_GLSL);
       };
-      m.customProgramCacheKey = () => base.customProgramCacheKey() + '-kit6' + (ground ? 'g' : '') + (tier <= 1 ? 'l' : '');
+      m.customProgramCacheKey = () => base.customProgramCacheKey() + '-kit7' + (ground ? 'g' : '') + (tier <= 1 ? 'l' : '');
       return m;
     };
     this.m = { solid: wrap(solidMat(), true), glass: wrap(glassMat(), false) };
