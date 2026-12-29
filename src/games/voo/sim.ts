@@ -339,6 +339,8 @@ export const DEP_Z = 62000;
 export const CRUISE_ALT = 2400;
 /** rotação / subida do comandante */
 const V_ROT = 78;
+/** manche mexido de propósito: daqui para cima quem voa é o jogador */
+const STICK_ON = 0.06;
 /** empuxo extra na decolagem (o comandante usa potência total de decolagem) */
 const TOGA = 1.75;
 const GA_X = 5200;
@@ -781,16 +783,19 @@ export class Sim {
   private captainFly(dt: number): { sx: number; sy: number; thr: boolean } {
     const f = this.f;
     const me = this.pilot;
-    // copiloto curioso: mexeu no manche em altitude segura → pilota até soltar por 3 s
-    if (me && !me.bot && f.alt > 900 && (Math.abs(this.ctrl.sx) > 0.25 || Math.abs(this.ctrl.sy) > 0.25)) {
+    // copiloto: mexeu no manche em altitude segura → o avião é dele (o comandante só volta se soltar
+    // por um bom tempo ou se ficar perigoso)
+    const { sx, sy } = this.ctrl;
+    if (me && !me.bot && f.alt > 250 && (Math.abs(sx) > STICK_ON || Math.abs(sy) > STICK_ON)) {
       if (this.yieldT <= 0) this.warn('yield', 20, () => this.toast(t('voo.t.yield', 'O comandante deixou você pilotar um pouquinho!'), 'yoke', 'good'));
-      this.yieldT = 3;
+      this.yieldT = 12;
     }
     this.yieldT = Math.max(0, this.yieldT - dt);
-    const wild = Math.abs(f.roll) > 0.8 || f.stall || f.alt < 800 || Math.abs(f.alt - f.talt) > 500 || Math.abs(f.gamma) > 0.22;
+    const wild = Math.abs(f.roll) > 1.1 || f.stall || f.alt < 220 || f.alt > f.talt + 1500 || Math.abs(f.gamma) > 0.4;
+    if (!me || me.bot) this.yieldT = 0;
     if (wild && this.yieldT > 0 && this.phase === 'cruise') this.warn('retake', 8, () => this.toast(t('voo.t.retake', 'O comandante endireitou o avião'), 'yoke', 'info'));
     const c = this.autoFly(dt, false);
-    if (this.yieldT > 0 && !wild) return { sx: this.ctrl.sx * 0.8, sy: this.ctrl.sy * 0.7, thr: true };
+    if (this.yieldT > 0 && !wild) return { sx: Math.abs(sx) < 0.03 ? clamp(-f.roll * 0.7 - f.p * 0.5, -0.35, 0.35) : sx, sy, thr: true };
     return { ...c, thr: true };
   }
 
@@ -845,7 +850,7 @@ export class Sim {
       sy = this.ctrl.sy;
       // piloto automático: só quando ligado (botão AP); mexer no manche desliga
       if (f.ap) {
-        if (Math.abs(sx) > 0.3 || Math.abs(sy) > 0.3) this.setAP(false, 'stick');
+        if (Math.abs(sx) > STICK_ON || Math.abs(sy) > STICK_ON) this.setAP(false, 'stick');
         else if (this.phase === 'final' && f.alt < 300) this.setAP(false, 'low');
         else {
           const c = this.autoFly(dt, false);
@@ -853,7 +858,11 @@ export class Sim {
           sy = c.sy;
         }
       }
-      if (!f.ap) f.thr += (this.ctrl.thr - f.thr) * Math.min(1, dt * 1.2); // motor demora ~1 s para responder
+      if (!f.ap) {
+        f.thr += (this.ctrl.thr - f.thr) * Math.min(1, dt * 1.2); // motor demora ~1 s para responder
+        // soltou o manche: as asas voltam devagar ao nível (quem manda no rumo é sempre o dedo)
+        if (Math.abs(sx) < 0.03) sx = clamp(-f.roll * 0.7 - f.p * 0.5, -0.35, 0.35);
+      }
     } else if (pilot) {
       const c = this.autoFly(dt, true);
       sx = c.sx;

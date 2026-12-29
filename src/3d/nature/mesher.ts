@@ -65,9 +65,9 @@ interface Unit {
   p: Float32Array;
   i: ArrayLike<number>;
 }
-const UNITS: (Unit | null)[] = [null, null, null];
-/** icosfera unitária indexada (detail 0 = 20 tri, 1 = 80 tri, 2 = 320 tri) */
-export function unitIco(detail: 0 | 1 | 2): Unit {
+const UNITS: (Unit | null)[] = [];
+/** icosfera unitária indexada: 20·(detail + 1)² triângulos (0 = 20, 1 = 80, 2 = 180, 3 = 320, 5 = 720) */
+export function unitIco(detail: number): Unit {
   let u = UNITS[detail];
   if (u) return u;
   const g0 = new THREE.IcosahedronGeometry(1, detail);

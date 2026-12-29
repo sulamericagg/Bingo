@@ -26,7 +26,25 @@ denúncias ≥ 3 pessoas ─► aprovado vira "hidden" (sai do ar) ─► volta 
 - **IA das vozes e balões (filmes)** — `server/voice-mod.ts`, antes da fila humana (veja a seção abaixo).
 - **Miniaturas**: o app manda 3 fotos pequenas (JPEG/WebP ≤ 60 KB cada). Não há classificador de imagem: o moderador olha.
 - **Vozes dos filmes**: vão junto (base64) e o moderador ouve no painel antes de aprovar.
-- Reenviar (mesmo id) volta para `pending` e, no caso de filme, tira do canal até a nova revisão.
+- Reenviar um **filme** (mesmo id) volta para `pending` e tira do canal até a nova revisão. Reenviar uma **criação** cria
+  outra versão (abaixo).
+
+## Versões das criações
+
+- Cada envio vira V1, V2, V3... O que foi enviado **não muda nunca** (chave própria no KV + gatilho no banco); só o resultado
+  da revisão é atualizado. Enquanto a nova espera, **a aprovada segue no ar**. Repetir o mesmo envio não cria outra versão.
+- Código de 8 letras/números por criação; `K7QM2PXA-V2` é a V2. Sem versão: a que está no ar.
+- **Quem abre o quê** (só `UgcHub.resolve` decide): todos → a versão no ar; autor **com o passe da conta** → todas as suas;
+  ADM/moderador com sessão → todas. Nos outros casos a resposta é sempre a mesma, 404 "Não encontrado ou expirado"
+  (não existe, apagada, particular, em análise, recusada, versão que não está no ar).
+- Particular (`vis: 'private'`): mesmo aprovada, só o autor e o ADM abrem. "Pública" não pula a revisão.
+- A decisão vale para a versão que o revisor viu (`v` obrigatório). Aprovar põe (ou devolve) aquela versão no ar. Recusar a que
+  está no ar tira do ar, ou, com `back`, uma já aprovada assume na mesma hora. "Tirar do ar" (`hidden`) não recusa a versão.
+- Autor recebe motivo + até 4 anexos (`/api/ugc/reviews`), sem o nome de quem revisou.
+- **Anexos**: foto JPG/PNG/WebP até 3 MB, vídeo MP4/WebM até 20 MB; tipo conferido pelos bytes e metadados (GPS) retirados
+  (`server/media.ts`). Somem: não usados em 1 dia, 30 dias depois do OK do autor, 90 dias em qualquer caso (a limpeza roda
+  quando chega um anexo novo). Limites em `UGC.review`.
+- Criações de antes das versões viram V1 sozinhas (`server/ugc-schema.ts`), com o conteúdo na chave antiga `ugc:c:<id>`.
 
 ## IA das vozes (TV Bloop)
 
@@ -123,9 +141,14 @@ como `@nome` ou `u<hash>`.
 
 | Rota | Corpo / query | Resposta |
 |---|---|---|
-| `POST /api/ugc/publish` | `{ id, creation, category, thumbs[≤3], dailyLimit }` (≤ ~700 KB) | `{ ok, listing }` (`review: 'pending'`) ou `{ ok:false, error: name\|invalid\|empty\|too-big\|daily-limit\|banned }` |
+| `POST /api/ugc/publish` | `{ id, creation, category, thumbs[≤3], dailyLimit, vis? }` (≤ ~700 KB; id que já é meu = versão nova) | `{ ok, listing }` (`review: 'pending'`) ou `{ ok:false, error: name\|invalid\|empty\|too-big\|daily-limit\|banned }` |
 | `GET /api/ugc/browse` | `pid, sort=trending\|new\|top, section=games\|creations, tag, category, kind, text, fav=1, limit, cursor` | `{ items: StoreListing[], next? }` — só aprovados |
-| `GET /api/ugc/get` | `id, pid` | `{ listing, creation }` (aprovado, ou o autor) |
+| `GET /api/ugc/get` · `/open` | `id` (+ `v`) · `code` (`K7QM2PXA[-V2]`); `pid` | `{ listing, creation, v }` (no ar, ou o autor com o passe) |
+| `GET /api/ugc/versions` | `id, pid` + passe | `{ code, vis, live, items: UgcVersionInfo[] }` |
+| `POST /api/ugc/visibility` | `{ id, item, vis: public\|private }` | `{ ok, vis }` |
+| `GET /api/ugc/reviews` | `pid` + passe | `{ items: UgcReviewNote[] }` (respostas para o sino) |
+| `POST /api/ugc/reviews/ok` | `{ id, rid }` + passe | `{ ok }` (o autor viu) |
+| `GET /api/ugc/review/file` | `f, pid` + passe | a foto ou o vídeo |
 | `GET /api/ugc/thumb` | `id, n` | imagem (cache 1 dia) |
 | `POST /api/ugc/like` · `/fav` | `{ id, item, on }` | `{ likes, liked }` · `{ favorites }` |
 | `POST /api/ugc/use` | `{ id, item, kind: place\|play }` | `{ counted, authorCoins }` |
@@ -146,10 +169,11 @@ Rotas de moderação (`/api/admin/ugc/*`) e de moderadores: `docs/PAINEL-ADMIN.m
 
 | Onde | O quê |
 |---|---|
-| KV `ugc:c:<id>` | JSON da criação (≤ 512 KB) — 1 escrita por publicação |
+| KV `ugc:c:<id>:<envio>` | JSON de uma versão (≤ 512 KB), nunca regravado; as de antes das versões: `ugc:c:<id>` |
+| KV `ugc:a:<anexo>` | foto/vídeo de uma resposta da revisão |
 | KV `ugc:f:<id>` | filme `{ project, clips }` (≤ 3 MB; ids `tv_<id do projeto>`) |
 | KV `ugc:fm:<id>` | relatório da IA (transcrições, trechos achados, veredito) — só o painel lê |
-| DO `UgcHub` (`hub`) | `items` (metadados, estado, contadores, miniaturas), `likes`, `favs`, `uses`, `reports`, `pubs`, `earn`, `earn_day`, `scores`, `ubans` |
+| DO `UgcHub` (`hub`) | `items` (metadados, estado, contadores, miniaturas da versão no ar), `versions`, `reviews`, `atts`, `likes`, `favs`, `uses`, `reports`, `pubs`, `earn`, `earn_day`, `scores`, `ubans` |
 | DO `TvChannel` (`main`) | `films`, `votes`, `vday`, `sched`, `opl` (rodízio dos oficiais) |
 | DO `AdminHub` (`hub`) | `pgifts` (Correio pessoal), `mods` (moderadores) |
 

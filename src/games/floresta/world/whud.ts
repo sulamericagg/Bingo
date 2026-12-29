@@ -17,6 +17,7 @@ import { t } from '../../../i18n';
 import { flIcon } from '../icons';
 import { GEAR_SVG, openControls } from '../touchcfg';
 import { ajudantesControl } from '../../../ui/ajudantes';
+import { DoubleTap } from '../../../3d/fpkit';
 import { controls, createJoystick, createLook, onControlsChange, surfaceOf, type Joystick, type LookDrag } from '../../../ui/touch';
 import { clearNotify, notify, resetNotifyTop, setNotifyTop } from '../../../ui/notify';
 
@@ -49,6 +50,8 @@ export interface WControls {
   up: boolean;
   down: boolean;
   jump: boolean;
+  /** dois toques rápidos no pular, pendentes (o jogo consome: voo do criativo) */
+  jump2: boolean;
   /** sandbox: segurando para quebrar (dedo parado no mundo, botão Quebrar ou X) */
   brk: boolean;
   /** sandbox: toques de "usar/colocar" pendentes (o jogo consome) */
@@ -124,11 +127,17 @@ const CSS = `
 /* grupo de botões: canto inferior direito. PULAR rente ao canto (nunca na barra de itens);
    botões de contexto empilhados ACIMA dele; esquema "Botões": Quebrar acima do pulo, Colocar à esquerda */
 /* pulo por faixa de idade (src/ui/touch/ergo.ts): tamanho e subida vêm de --tc-jump-*; o leque inteiro sai do canto */
-.fw-btns{position:absolute;right:calc(var(--edgeR) + 6px);bottom:calc(var(--edgeB) + var(--tc-jump-lift,30px) - 8px);width:0;height:0;pointer-events:none;--jump:max(clamp(50px,calc(var(--slot)*1.45),64px),calc(var(--tc-jump-size,60px)*.92))}
+.fw-btns{position:absolute;right:calc(var(--edgeR) + 6px);bottom:calc(var(--edgeB) + var(--tc-jump-lift,30px) - 8px);width:0;height:0;pointer-events:none;--jump:max(clamp(50px,calc(var(--slot)*1.45),64px),calc(var(--tc-jump-size,60px)*.92));--crouch:max(calc(var(--jump)*.86),calc(var(--tc-min,56px)*.92))}
 .fw-btns>*{position:absolute;pointer-events:auto}
 .fw-btns .fl-btn.round{width:50px;height:50px}
 .fw-jump{right:0;bottom:0;width:var(--jump)!important;height:var(--jump)!important;background:rgba(255,255,255,.2)!important;border:2.5px solid rgba(255,255,255,.7)!important;box-shadow:0 3px 8px rgba(0,0,0,.25)!important}
 .fw-jump.on{background:rgba(255,255,255,.45)!important}
+/* agachar / descer: par do pular, seta para baixo, ao lado dele; .on = apertado ou travado */
+.fw-hud .fw-btns .fw-crouch{right:calc(var(--jump) + var(--tc-gap,10px));bottom:0;width:var(--crouch);height:var(--crouch);min-height:0;background:rgba(255,255,255,.2);border:2.5px solid rgba(255,255,255,.7);box-shadow:0 3px 8px rgba(0,0,0,.25);touch-action:none}
+.fw-hud .fw-btns .fw-crouch.on{background:rgba(255,211,74,.55);border-color:#ffd34a}
+.fw-hud .fw-btns .fw-jump svg,.fw-hud .fw-btns .fw-crouch svg{width:58%;height:58%}
+.fw-hud:not(.fw-sandbox) .fw-crouch{display:none}
+.fw-hud.fw-flying .fw-jump,.fw-hud.fw-flying .fw-crouch{border-color:#7ce8ff!important;box-shadow:0 0 0 3px rgba(124,232,255,.35),0 3px 8px rgba(0,0,0,.25)!important}
 .fw-ctx{right:0;bottom:calc(var(--jump) + 10px);display:flex;flex-direction:column-reverse;align-items:flex-end;gap:6px;pointer-events:none}
 .fw-ctx>*{pointer-events:auto;position:static!important}
 .fw-ctx .fl-btn{min-height:38px;font-size:12px;padding:3px 11px;white-space:nowrap}
@@ -144,10 +153,10 @@ const CSS = `
 /* botões Quebrar / Colocar (esquema "Botões") */
 .fw-brk,.fw-put{border-radius:50%;border:2.5px solid rgba(255,255,255,.7);display:flex;flex-direction:column;align-items:center;justify-content:center;font:800 10px/1 inherit;color:#fff;text-shadow:0 1px 0 ${INK};touch-action:none;-webkit-tap-highlight-color:transparent;padding:0;gap:1px}
 .fw-brk{right:0;bottom:calc(var(--jump) + 10px);width:var(--jump);height:var(--jump);background:rgba(255,90,110,.6)}
-.fw-put{right:calc(var(--jump) + 10px);bottom:0;width:calc(var(--jump) * .9);height:calc(var(--jump) * .9);background:rgba(90,200,120,.6)}
+.fw-put{right:calc(var(--jump) + 10px);bottom:calc(var(--jump) + 10px);width:calc(var(--jump) * .9);height:calc(var(--jump) * .9);background:rgba(90,200,120,.6)}
 .fw-brk.on,.fw-put.on{filter:brightness(1.3);transform:scale(.94)}
 /* com Quebrar/Colocar na tela são 3 botões: o pulo cresce só até 58px para o Colocar não encostar na barra de itens */
-.fw-hud.fw-btnmode .fw-btns{--jump:max(clamp(50px,calc(var(--slot)*1.45),64px),min(calc(var(--tc-jump-size,60px)*.92),58px))}
+.fw-hud.fw-btnmode .fw-btns{--jump:max(clamp(50px,calc(var(--slot)*1.45),64px),min(calc(var(--tc-jump-size,60px)*.92),58px));--crouch:max(52px,calc(var(--jump)*.9))}
 .fw-hud.fw-btnmode .fw-ctx{bottom:calc(var(--jump) * 2 + 20px)}
 .fw-hud:not(.fw-btnmode) .fw-brk,.fw-hud:not(.fw-btnmode) .fw-put,.fw-hud:not(.fw-sandbox) .fw-brk,.fw-hud:not(.fw-sandbox) .fw-put{display:none}
 /* modo blocos: nada do modo clássico (ferramenta fixa, ajudantes, vender, botão de usar) */
@@ -156,7 +165,7 @@ const CSS = `
 .fw-hud.lefty .fw-btns{right:auto;left:calc(var(--edgeL) + 6px)}
 .fw-hud.lefty .fw-btns>*{right:auto!important;left:0}
 .fw-hud.lefty .fw-ctx{align-items:flex-start}
-.fw-hud.lefty .fw-tool,.fw-hud.lefty .fw-up,.fw-hud.lefty .fw-down,.fw-hud.lefty .fw-put{left:calc(var(--jump) + 10px)!important}
+.fw-hud.lefty .fw-tool,.fw-hud.lefty .fw-up,.fw-hud.lefty .fw-down,.fw-hud.lefty .fw-put,.fw-hud.lefty .fw-crouch{left:calc(var(--jump) + 10px)!important}
 /* mira */
 .fw-xh{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;--xs:1;--xc:#fff}
 .fw-xh i{position:absolute;left:0;top:0;background:var(--xc);border-radius:2px;box-shadow:0 0 0 1.5px rgba(20,8,48,.85);transition:transform .12s,background .12s}
@@ -187,6 +196,8 @@ const CSS = `
 .fw-opts button{font:700 11.5px inherit;color:#fff;background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.3);border-radius:9px;padding:4px 8px;cursor:pointer}
 .fw-opts button.on{background:#8a5cff;border-color:#ffd34a}
 @media (orientation:portrait){
+  /* em pé a barra de itens ocupa a largura toda: os botões ficam acima dela (e da vida/fome) */
+  .fw-hud.fw-sandbox .fw-btns{bottom:calc(var(--edgeB) + var(--slot) * 1.5 + 27px)}
   .fw-cmd{top:calc(var(--edgeT) + 86px)}
   .fl-root .fw-hud{--slot:clamp(30px,8.6vw,42px)}
 }
@@ -255,7 +266,7 @@ class TapHold {
 
 export class WorldHud {
   el: HTMLDivElement;
-  ctl: WControls = { mx: 0, my: 0, lookDX: 0, lookDY: 0, use: false, up: false, down: false, jump: false, brk: false, taps: 0 };
+  ctl: WControls = { mx: 0, my: 0, lookDX: 0, lookDY: 0, use: false, up: false, down: false, jump: false, jump2: false, brk: false, taps: 0 };
   onHotkey: ((i: number) => void) | null = null;
   prefs = worldPrefs();
   private q = <T extends HTMLElement>(s: string) => this.el.querySelector(s) as T;
@@ -317,6 +328,7 @@ export class WorldHud {
         <button class="fw-use" data-hold="use"><span data-v="useI"></span><b data-v="use"></b></button>
         <button class="fw-brk" data-hold="brk" aria-label="${t('mundo.break', 'Quebrar')}">${WICONS.pick.replace('width="30" height="30"', 'width="26" height="26"')}<span>${t('mundo.break', 'Quebrar')}</span></button>
         <button class="fw-put" data-put="1" aria-label="${t('mundo.place', 'Colocar')}">${WICONS.cube.replace('width="30" height="30"', 'width="24" height="24"')}<span>${t('mundo.place', 'Colocar')}</span></button>
+        <button class="fl-btn round fw-crouch" data-crouch="1" aria-label="${t('mundo.crouch', 'Agachar')}">${WICONS.down}</button>
         <button class="fl-btn round fw-jump" data-hold="jump" aria-label="${t('mundo.jump', 'Pular')}">${WICONS.up}</button>
       </div>`;
     root.appendChild(el);
@@ -383,6 +395,8 @@ export class WorldHud {
     });
     this.on(window, 'blur', () => {
       this.ctl.use = this.ctl.up = this.ctl.down = this.ctl.jump = this.ctl.brk = false;
+      this.unlatch();
+      this.jumpBtn = false;
       this.brkBtn = false;
       this.keys.clear();
     });
@@ -406,7 +420,9 @@ export class WorldHud {
     }
     if (!on) {
       this.ctl.mx = this.ctl.my = 0;
-      this.ctl.brk = this.ctl.use = this.ctl.jump = false;
+      this.ctl.brk = this.ctl.use = this.ctl.jump = this.ctl.jump2 = false;
+      this.unlatch();
+      this.jumpBtn = false;
       this.ctl.taps = 0;
     }
   }
@@ -416,7 +432,7 @@ export class WorldHud {
     if (j && (j.active || j.mag > 0.001)) {
       this.ctl.mx = j.x;
       this.ctl.my = j.y;
-    } else if (!this.keys.size) {
+    } else if (!this.keys.has('w') && !this.keys.has('a') && !this.keys.has('s') && !this.keys.has('d')) {
       this.ctl.mx = this.ctl.my = 0;
     }
     this.ctl.brk = this.brkBtn || !!this.tapHold?.poll() || this.keys.has('x') || this.keys.has('enter') || this.mouseBrk;
@@ -484,14 +500,20 @@ export class WorldHud {
     for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('[data-hold]'))) {
       const k = b.dataset.hold as 'use' | 'up' | 'down' | 'jump' | 'brk';
       let id = -1;
+      let evT = 0;
       const set = (v: boolean) => {
         if (k === 'brk') this.brkBtn = v;
+        else if (k === 'jump') {
+          this.jumpBtn = v;
+          this.setJump(evT);
+        }
         else this.ctl[k] = v;
       };
       this.on(b, 'pointerdown', (e) => {
         e.stopPropagation();
         e.preventDefault();
         id = e.pointerId;
+        evT = e.timeStamp;
         b.setPointerCapture?.(e.pointerId);
         set(true);
         b.classList.add('on');
@@ -506,6 +528,32 @@ export class WorldHud {
       this.on(b, 'pointercancel', up);
       this.on(b, 'lostpointercapture', up);
     }
+    // agachar: segurar = enquanto segura; toque curto trava (e outro toque solta), para o dedo ficar livre para olhar.
+    // Voando não trava: é descer, só enquanto aperta.
+    const cr = this.crouchEl;
+    let cid = -1;
+    let cT = 0;
+    let was = false;
+    this.on(cr, 'pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      cid = e.pointerId;
+      cT = e.timeStamp;
+      was = this.latch;
+      cr.setPointerCapture?.(e.pointerId);
+      this.crouchBtn = true;
+      cr.classList.add('on');
+    });
+    const cup = (e: PointerEvent) => {
+      if (e.pointerId !== cid) return;
+      cid = -1;
+      this.crouchBtn = false;
+      this.latch = !this.flying && !was && e.timeStamp - cT < 300;
+      cr.classList.toggle('on', this.latch);
+    };
+    this.on(cr, 'pointerup', cup);
+    this.on(cr, 'pointercancel', cup);
+    this.on(cr, 'lostpointercapture', cup);
     const put = this.q('[data-put]');
     this.on(put, 'pointerdown', (e) => {
       e.stopPropagation();
@@ -527,16 +575,47 @@ export class WorldHud {
     });
   }
   private mouseBrkT = 0;
+  private get crouchEl(): HTMLElement {
+    return this.q('[data-crouch]');
+  }
+  private crouchBtn = false;
+  /** agachado travado por um toque curto */
+  private latch = false;
+  private unlatch(): void {
+    this.latch = this.crouchBtn = false;
+    this.crouchEl.classList.remove('on');
+  }
+  /** botão ou tecla de agachar/descer */
+  get crouch(): boolean {
+    return this.crouchBtn || this.latch || this.ctl.down;
+  }
+  private flying = false;
+  /** voando: os dois botões viram subir/descer (contorno azul) */
+  setFlying(on: boolean): void {
+    if (on === this.flying) return;
+    this.flying = on;
+    this.latch = false;
+    this.crouchEl.classList.toggle('on', this.crouchBtn);
+    this.el.classList.toggle('fw-flying', on);
+  }
+  private jumpTap = new DoubleTap(300);
+  /** pular apertado/solto (botão, espaço ou A): conta os dois toques pela hora do evento, não pelo quadro */
+  private jumpBtn = false;
+  private setJump(ms: number): void {
+    const v = this.jumpBtn || this.keys.has(' ');
+    if (v && !this.ctl.jump && this.jumpTap.press(ms)) this.ctl.jump2 = true;
+    this.ctl.jump = v;
+  }
 
   private bindKeys(): void {
-    const sync = () => {
+    const sync = (ms: number) => {
       const k = this.keys;
       this.ctl.mx = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0);
       this.ctl.my = (k.has('s') ? 1 : 0) - (k.has('w') ? 1 : 0);
       this.ctl.use = k.has('x') || k.has('enter');
-      this.ctl.jump = k.has(' ');
+      this.setJump(ms);
       this.ctl.up = k.has('r');
-      this.ctl.down = k.has('f');
+      this.ctl.down = k.has('f') || k.has('shift');
     };
     this.on(window, 'keydown', (e) => {
       const k = e.key.toLowerCase();
@@ -555,11 +634,11 @@ export class WorldHud {
       else if (k === 'arrowup') this.ctl.lookDY -= 40;
       else if (k === 'arrowdown') this.ctl.lookDY += 40;
       this.keys.add(k);
-      sync();
+      sync(e.timeStamp);
     });
     this.on(window, 'keyup', (e) => {
       this.keys.delete(e.key.toLowerCase());
-      sync();
+      sync(e.timeStamp);
     });
   }
 

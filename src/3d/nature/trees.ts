@@ -23,7 +23,7 @@ export type TreeKind =
   // nomes de sempre (os jogos pedem por eles)
   | 'oak' | 'broad' | 'blossom' | 'cloud' | 'pine' | 'snowpine' | 'birch' | 'acacia' | 'palm' | 'willow' | 'twisty' | 'bamboo'
   // espécies reconhecíveis
-  | 'mango' | 'ipe' | 'eucalyptus' | 'rubber' | 'coconut' | 'acai' | 'cherry' | 'dead';
+  | 'mango' | 'ipe' | 'eucalyptus' | 'rubber' | 'coconut' | 'acai' | 'cherry' | 'dead' | 'mangrove';
 
 export interface TreeSpec {
   kind: TreeKind;
@@ -81,6 +81,8 @@ interface Broad {
   /** raízes: força do alargamento e raízes soltas */
   flare: number;
   roots: number;
+  /** raízes-escora (mangue): altura de onde saem, fração da altura */
+  stilt?: number;
   /** falhas entre galhos (0 = copa fechada) */
   gap: number;
   asp?: number;
@@ -105,6 +107,8 @@ const B: Record<string, Broad> = {
   willow: { bark: 'furrow', leaf: 'willow', r0: 0.048, top: 0.6, first: 0.36, cy: 0.66, rx: 0.4, ru: 0.32, rd: 0.16, pw: 2.2, nB: 12, nS: 5, nL: 5, sz: 0.24, hang: 1.6, rise: 0.6, lean: 0.05, wob: 0.05, flare: 1.1, roots: 5, gap: 0.12, asp: 0.62, trunk: '#62523e', leafA: '#8eae4c', leafB: '#4a7030' },
   // retorcida: folhagem rala, tronco velho
   twisty: { bark: 'furrow', leaf: 'oval', r0: 0.05, top: 0.62, first: 0.3, cy: 0.66, rx: 0.4, ru: 0.28, rd: 0.24, pw: 2, nB: 9, nS: 5, nL: 3, sz: 0.12, hang: 0.1, rise: 0.3, lean: 0.12, wob: 0.13, flare: 1.4, roots: 6, gap: 0.5, trunk: '#4e4238', leafA: '#6c8450', leafB: '#36482e' },
+  // mangue: copa baixa e fechada em cima de um arco de raízes-escora
+  mangrove: { bark: 'furrow', leaf: 'glossy', r0: 0.026, top: 0.72, first: 0.38, cy: 0.7, rx: 0.4, ru: 0.26, rd: 0.2, pw: 2.4, nB: 13, nS: 6, nL: 6, sz: 0.12, hang: 0.12, rise: 0.4, lean: 0.06, wob: 0.06, flare: 0.3, roots: 13, stilt: 0.24, gap: 0.16, trunk: '#7a6450', leafA: '#6a9238', leafB: '#2c5224' },
   dead: { bark: 'furrow', leaf: 'twig', r0: 0.04, top: 0.74, first: 0.28, cy: 0.64, rx: 0.34, ru: 0.32, rd: 0.22, pw: 2, nB: 9, nS: 4, nL: 2, sz: 0.19, hang: -0.1, rise: 0.5, lean: 0.08, wob: 0.08, flare: 1.2, roots: 5, gap: 0.2, trunk: '#8a8178', leafA: '#847e78', leafB: '#5a5450' },
 };
 const ALIAS: Partial<Record<TreeKind, string>> = { broad: 'mango', cloud: 'rubber', blossom: 'cherry' };
@@ -220,6 +224,19 @@ function growBroad(s: TreeSpec, q: Broad, R: () => number): Skel {
   // raízes que saem do pé e entram no chão
   for (let k = 0; k < q.roots; k++) {
     const a = (k / q.roots) * TAU + R() * 0.7;
+    if (q.stilt) {
+      // arco: sai do tronco, sobe um tico, desce em curva e finca longe
+      const hy = h * q.stilt * (0.35 + 0.65 * (((k * 5) % q.roots) / q.roots));
+      const far = h * (0.09 + hy / h * 0.62) * (0.85 + R() * 0.4);
+      const s0 = new THREE.Vector3();
+      const sr = atT(hy, s0);
+      s0.x += Math.cos(a) * sr * 0.4;
+      s0.z += Math.sin(a) * sr * 0.4;
+      const s2 = new THREE.Vector3(Math.cos(a) * far, -0.35, Math.sin(a) * far);
+      const sc = new THREE.Vector3(Math.cos(a) * far * 0.85, hy * 0.95, Math.sin(a) * far * 0.85);
+      limbs.push({ ...limb(s0, sc, s2, 6, r0 * 0.36, r0 * 0.2, r0 * 0.25, R), lv: -1, phase: 0, f0: 0, f1: 0 });
+      continue;
+    }
     const L = r0 * (2.6 + R() * 2.8) * (0.7 + q.flare * 0.3);
     const p0 = new THREE.Vector3(Math.cos(a) * r0 * 0.55, r0 * (0.9 + R() * 0.7) * (0.6 + q.flare * 0.4), Math.sin(a) * r0 * 0.55);
     const a2 = a + (R() - 0.5) * 0.8;
@@ -556,13 +573,14 @@ function growPine(s: TreeSpec, R: () => number): Skel {
 
 /* ------------------------------ palmeiras ------------------------------ */
 
-function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'palm' | 'coconut' | 'acai'): void {
+function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'palm' | 'coconut' | 'acai'): THREE.Vector3[] {
   const h = s.h;
   const thin = kind === 'acai';
   const c = natural(s.trunk ?? '#8f8270', true);
   const la = R() * TAU;
   const lean = h * (kind === 'coconut' ? 0.14 + R() * 0.16 : thin ? 0.04 + R() * 0.05 : 0.06 + R() * 0.08);
   const stems = thin ? 3 : 1;
+  let axis: THREE.Vector3[] = [];
   const A = natural(s.leaf ?? '#7a9c40');
   const Bc = natural(s.leaf2 ?? '#3c6426');
   for (let q = 0; q < stems; q++) {
@@ -584,12 +602,13 @@ function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'p
       r.push(r0 * (1 - t * 0.32 + foot));
     }
     m.tube(pts, r, seg, 'rings', d === 0 ? 2 : 1, c, { ao: (j) => (j < 1 ? 0.55 : j > n - 1 ? 0.6 : 0.95), cap: true });
+    if (!q) axis = pts;
     const T = pts[n];
     // palmito (açaí) — bainha verde lisa
     if (thin && d < 2) m.tube([T.clone(), T.clone().add(new THREE.Vector3(0, h * 0.075, 0))], [r0 * 1.15, r0 * 0.8], seg, 'peel', 1, mix(A, [0.4, 0.5, 0.2], 0.3), {});
     const y0 = T.y + (thin ? h * 0.07 : 0);
-    const nf = Math.round([thin ? 11 : 21, thin ? 8 : 13, thin ? 6 : 9][d] * (q ? 0.8 : 1));
-    const segs = [8, 4, 2][d];
+    const nf = Math.round([thin ? 11 : 26, thin ? 8 : 18, thin ? 6 : 14][d] * (q ? 0.8 : 1));
+    const segs = [8, 4, 3][d];
     const fl = h * (thin ? 0.24 : 0.36);
     for (let i = 0; i < nf; i++) {
       const f = i / nf;
@@ -600,7 +619,7 @@ function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'p
       const old = !thin && f > 0.9 && d < 2;
       const cc = old ? ([0.33, 0.24, 0.13] as RGB3) : mix(Bc, A, 1 - f * 0.72 + R() * 0.12);
       const p: V3 = [T.x + Math.cos(yaw) * r0 * 0.6, y0 + 0.02, T.z + Math.sin(yaw) * r0 * 0.6];
-      m.blade('frond', p, yaw, el, L, L * (thin ? 0.42 : 0.4) * (d === 2 ? 1.25 : 1), 1.35 + (1 - f) * 0.5, -0.42 - f * 0.3, segs, cc, 0.5 + 0.2 * (1 - f), 0.86 + 0.14 * (1 - f), R(), 0.9, { along: 'u', flat: d === 2 });
+      m.blade('frond', p, yaw, el, L, L * (thin ? 0.42 : 0.36) * (d === 2 ? 1.12 : 1), 1.45 + (1 - f) * 0.55, -0.55 - f * 0.35, segs, cc, 0.5 + 0.2 * (1 - f), 0.86 + 0.14 * (1 - f), R(), 0.9, { along: 'u' });
     }
     if (!thin && d < 2) {
       const nut = kind === 'coconut' ? natural('#8a9a3c') : natural('#7a5a30', true);
@@ -612,6 +631,7 @@ function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'p
       }
     }
   }
+  return axis;
 }
 
 /* ------------------------------ bambu ------------------------------ */
@@ -663,8 +683,11 @@ export function natureTree(s: TreeSpec): THREE.BufferGeometry {
   const m = new PlantMesh();
   const k = s.kind;
   if (k === 'palm' || k === 'coconut' || k === 'acai') {
-    palm(m, s, rng(seed), d, k);
-    return m.build();
+    const axis = palm(m, s, rng(seed), d, k);
+    const g = m.build();
+    // eixo do tronco, para quem sobe nele (macaco, gente)
+    g.userData.trunk = axis;
+    return g;
   }
   if (k === 'bamboo') {
     bamboo(m, s, rng(seed), d);

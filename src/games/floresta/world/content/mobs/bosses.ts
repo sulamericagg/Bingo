@@ -15,7 +15,7 @@ export const BOSS_DEFS: MobDef[] = [
   b({
     id: 'brasalume', name: () => t('mob.brasalume', 'Brasalume, a Dragoa-Lanterna'), habitat: 'ground', hp: 900, speed: 3.5, run: 18, radius: 3.0,
     plan: {
-      form: 'quad', body: [5, 3, 3.4], col: '#ff6a5a', belly: '#ffd8a0', pattern: 'patch', patCol: '#d84a5a',
+      form: 'quad', coat: 'casca', body: [5, 3, 3.4], col: '#ff6a5a', belly: '#ffd8a0', pattern: 'patch', patCol: '#d84a5a',
       head: { r: 1.0, snout: 1.7, snoutCol: '#ff8a7a', horns: 'spike', hornCol: '#fff4d0', crest: '#ffd34a', eye: 1.1, blush: true },
       neck: { len: 2.8, w: 0.55, tilt: 0.7 }, legs: { n: 4, len: 1.5, w: 0.75, col: '#d84a5a' },
       tail: { kind: 'thin', len: 5, col: '#ff6a5a' }, wings: { span: 11, kind: 'bat', col: '#ffb02e' }, spikes: '#ffd34a', glow: '#ffb02e',
@@ -26,7 +26,7 @@ export const BOSS_DEFS: MobDef[] = [
   b({
     id: 'colosso_geodo', name: () => t('mob.colossoGeodo', 'Colosso Geodo'), habitat: 'ground', hp: 1100, speed: 2.2, run: 3.5, radius: 2.4,
     plan: {
-      form: 'biped', body: [2.4, 3.2, 3.2], col: '#6a6478', pattern: 'spots', patCol: '#57516a',
+      form: 'biped', coat: 'casca', body: [2.4, 3.2, 3.2], col: '#6a6478', pattern: 'spots', patCol: '#57516a',
       head: { r: 0.85, col: '#7a748a', eye: 1.0, horns: 'stub', hornCol: '#ff7ab0' },
       legs: { n: 2, len: 1.7, w: 1.0, col: '#5a5468' }, arms: { len: 3.0, w: 1.0, col: '#5a5468' }, spikes: '#ff7ab0', glow: '#ff7ab0',
     },

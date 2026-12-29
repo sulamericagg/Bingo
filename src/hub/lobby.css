@@ -72,7 +72,7 @@
 #menu.lb .lb-more { display: flex; position: absolute; z-index: 4; left: 50%; top: calc(var(--lh) - 34px * var(--k)); transform: translateX(-50%); align-items: center; gap: 6px; height: calc(30px * var(--k)); padding: 0 16px; border: 0; background: none; color: #fff; font: 700 calc(14px * var(--k)) var(--font, Fredoka, system-ui, sans-serif); text-shadow: 0 1px 4px #000; transition: opacity .2s; }
 .lb-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
 #menu.lb.lb-down .lb-more { opacity: 0; pointer-events: none; }
-#menu.lb .lb-shelves { display: block; position: relative; z-index: 3; margin-top: calc(var(--lh) - 52px * var(--k)); padding: calc(6px * var(--k)) 0 calc(24px * var(--k)); }
+#menu.lb .lb-shelves { display: block; position: relative; z-index: 3; margin-top: calc(var(--lh) - 52px * var(--k)); padding: calc(6px * var(--k)) 0 calc(28px * var(--k) + var(--edge-b, 0px)); }
 .lb-row h3 { margin: calc(12px * var(--k)) var(--in-r) calc(7px * var(--k)) var(--in-l); font-size: calc(17px * var(--k)); font-weight: 700; color: #fff; text-shadow: 0 1px 4px #000; text-align: left; }
 .lb-cards { display: flex; gap: calc(10px * var(--k)); overflow-x: auto; padding: 4px var(--in-r) 6px var(--in-l); scrollbar-width: none; scroll-snap-type: x proximity; }
 .lb-cards::-webkit-scrollbar { display: none; }

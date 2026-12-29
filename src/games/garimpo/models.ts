@@ -3,9 +3,9 @@
  *  Peças arredondadas com normais suaves, vidro e cromados brilhantes, faróis acesos,
  *  adesivos (logo, zebrado, placa), sujeira de terra nas partes baixas e LOD (kit.setLod).
  * ============================================================ */
-export { buildHouse, buildStall } from './models/camp';
+export { buildHouse, buildStall, houseWalk } from './models/camp';
 export { buildPlant, buildPortal, waterTexture } from './models/plant';
-export { buildFuel, buildGarage, buildLampPost, buildStock } from './models/yard';
+export { buildFuel, buildGarage, buildStock, GARAGE_WALK, STOCK_WALK } from './models/yard';
 import * as THREE from 'three';
 import { Kit, lod, stretch } from './kit';
 import { buildShovel } from './models/shovel';

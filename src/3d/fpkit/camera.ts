@@ -16,6 +16,8 @@ export interface FpBodyView {
   y?: number;
   speedK: number;
   grounded?: boolean;
+  /** 0..1 agachado (FpController.crouchK) */
+  crouchK?: number;
 }
 
 const OUT: [number, number] = [0, 0];
@@ -118,7 +120,7 @@ export class FpCamera {
       cx = OUT[0];
       cz = OUT[1];
     }
-    cam.position.set(cx, this.eyeY + t.eye + bobY + sy + this.extraY, cz);
+    cam.position.set(cx, this.eyeY + t.eye - (b.crouchK ?? 0) * t.crouchDrop + bobY + sy + this.extraY, cz);
     cam.updateMatrixWorld();
   }
 }

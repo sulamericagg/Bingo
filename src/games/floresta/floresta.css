@@ -9,6 +9,7 @@
 .fl-btn:active,.fl-btn.on{transform:translateY(3px);box-shadow:0 1px 0 #2a0b5c}
 .fl-btn[disabled]{filter:grayscale(.8) brightness(.8);opacity:.75}
 .fl-btn.round{border-radius:50%;padding:0;width:44px;height:44px;min-height:0}
+.fl-hud .fl-btn.round,.fw-btns .fl-btn.round{background:rgba(18,17,20,.46);box-shadow:none}
 .fl-btn.green{background:linear-gradient(#5ef08a,#17994a)}
 .fl-btn.gold{background:linear-gradient(#ffe680,#e98f00);color:#3a1a00;text-shadow:none}
 .fl-btn.red{background:linear-gradient(#ff8aa0,#c21d3c)}
@@ -211,3 +212,11 @@
 .fl-coin{position:absolute;pointer-events:none;z-index:9;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
 .fl-bump{animation:flBump .25s}
 @keyframes flBump{50%{transform:scale(1.18)}}
+
+/* tamanho pela régua do HUD (ergo.ts HUD_DRAW) no celular deitado */
+@media (max-height:520px){.fl-hud .fl-chop{width:64px;height:64px}.fl-hud .fl-chop svg{width:32px;height:32px}.fl-hud .fl-chop span{font-size:10px}}
+
+/* tela de jogar: bolinhas lisas, sem sombra (ordem do dono, 29/12) */
+.fl-hud .fl-chop{background:rgba(255,106,58,.72);box-shadow:none}
+.fl-hud .fl-chop.on{transform:scale(.94)}
+.fl-hud .fl-glow{outline:2px solid #ffd34a;animation:none}

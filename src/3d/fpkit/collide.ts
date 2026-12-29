@@ -19,6 +19,9 @@ export interface FpCollider {
   isFree?(x: number, z: number, r: number): boolean;
   /** move um círculo de (fx,fz) a (tx,tz) e escreve onde parou em `out` (mundos de caixas/malha) */
   sweep?(fx: number, fz: number, tx: number, tz: number, r: number, out: SweepResult): void;
+  /** altura do teto acima do ponto, olhando dos pés em `y` (Infinity = céu). Com ela, agachar passa em vão baixo
+   *  e só levanta onde cabe */
+  ceilingAt?(x: number, z: number, r: number, y: number): number;
   /** empurra o ponto (olho) para fora dos sólidos com folga `margin`; (px,pz) = jogador (refúgio) */
   clampPoint?(x: number, z: number, margin: number, px: number, pz: number, out: [number, number]): void;
 }
@@ -155,8 +158,10 @@ export class AabbCollider implements FpCollider {
 export function combineColliders(...cs: FpCollider[]): FpCollider {
   const free = cs.filter((c) => c.isFree);
   const clamp = cs.filter((c) => c.clampPoint);
+  const roof = cs.filter((c) => c.ceilingAt);
   return {
     isFree: (x, z, r) => free.every((c) => c.isFree!(x, z, r)),
+    ceilingAt: roof.length ? (x, z, r, y) => Math.min(...roof.map((c) => c.ceilingAt!(x, z, r, y))) : undefined,
     clampPoint(x, z, m, px, pz, out) {
       out[0] = x;
       out[1] = z;

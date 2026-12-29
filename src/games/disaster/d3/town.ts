@@ -92,8 +92,8 @@ export function planTown(r: () => number, R: number, nHouses: number, walls: str
   const lots: Lot[] = [];
   for (let k = 0; k < order.length && lots.length < nHouses; k++) {
     const c = cand[order[k]];
-    const w = 5 + Math.floor(r() * 2) + (r() < 0.3 ? 0.5 : 0);
-    const d = 5 + (r() < 0.35 ? 0.6 : 0);
+    const w = 6;
+    const d = 8.2;
     const h = 3.2 + (r() < 0.3 ? 0.6 : 0);
     const z = c.zFront + d / 2;
     // escada do lado oposto ao centro (deixa o vão entre casas e a avenida livres)

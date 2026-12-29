@@ -8,13 +8,14 @@
  *  Use sempre com natureMat()/natureWind(): sem o atlas a folha vira um quadrado.
  * ============================================================ */
 import * as THREE from 'three';
-import { cellUV, type CellName } from './atlas';
+import { type CellName } from './atlas';
 import { Mesher, unitIco } from './mesher';
 import { hash3, rng, vnoise3 } from './noise';
 import { PlantMesh, type RGB3, type V3 } from './plant';
 
 const TAU = Math.PI * 2;
 const _c = new THREE.Color();
+const _c2 = new THREE.Color();
 const rgb = (h: string): RGB3 => {
   _c.set(h);
   return [_c.r, _c.g, _c.b];
@@ -55,19 +56,90 @@ export function natureBush(seed = 1, lod = 0): THREE.BufferGeometry {
   return m.build();
 }
 
-/** arbusto com frutinhas (cor própria, não tingida) */
-export function natureBerryBush(berry: string, seed = 3): THREE.BufferGeometry {
+export type BerryKind = 'amora' | 'mirtilo' | 'acerola';
+export interface BerryO {
+  /** gominhos (amora, framboesa), bolinha com coroa (mirtilo) ou fruta lisa com cabinho (acerola); padrão: pela cor */
+  kind?: BerryKind;
+  /** false = o MESMO arbusto depois da colheita (galhos e folhas iguais, sem fruta) */
+  ripe?: boolean;
+  /** 0 = de perto (cachos com gominhos); 1 = leve, para muitos na tela (padrão) */
+  lod?: number;
+}
+/**
+ * Arbusto de colher, comum aos jogos: varas arqueadas, folhagem e frutas em cachos pendurados na borda, onde a mão alcança.
+ * Cores próprias (não tingidas). Colheu: troque por { ripe: false } com a mesma semente — só a fruta some.
+ */
+export function natureBerryBush(berry: string, seed = 3, o: BerryO = {}): THREE.BufferGeometry {
   const m = new PlantMesh();
   const R = rng(seed * 17 + 1);
-  clump(m, R, 'oval', 22, 0.82, 0.95, 0.76, rgb('#6a9a3e'));
-  const c = rgb(berry);
-  for (let i = 0; i < 16; i++) {
-    const a = i * 2.4 + R();
-    const e = 0.25 + R() * 1.05;
-    const r = 0.62 + R() * 0.14;
-    m.ball(Math.cos(a) * Math.cos(e) * r, 0.12 + Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r, 0.045 + R() * 0.02, c, 5);
+  const hi = !(o.lod ?? 1);
+  clump(m, R, seed % 2 ? 'oval' : 'small', hi ? 22 : 16, 0.74, 0.88, hi ? 0.62 : 0.72, rgb('#6f9640'));
+  // varas que passam da copa e vergam com o peso: o contorno deixa de ser uma cúpula
+  const wood = rgb('#7a5f45');
+  const leaf = rgb('#86a84c');
+  const nc = hi ? 8 : 6;
+  _c.set(berry);
+  const hsl = _c.getHSL({ h: 0, s: 0, l: 0 });
+  const deg = hsl.h * 360;
+  const kind: BerryKind = o.kind ?? (deg > 180 && deg < 250 ? 'mirtilo' : deg > 20 && deg < 180 ? 'acerola' : 'amora');
+  const ripe = rgb(berry);
+  const green = rgb(kind === 'mirtilo' ? '#8fa070' : '#b8a24a');
+  for (let i = 0; i < nc; i++) {
+    const a = i * 2.4 + R() * 0.5;
+    const reach = 0.56 + R() * 0.2;
+    const top = 0.55 + R() * 0.42;
+    const tip = new THREE.Vector3(Math.cos(a) * reach, top * 0.8, Math.sin(a) * reach);
+    const mid = new THREE.Vector3(Math.cos(a) * reach * 0.52, top, Math.sin(a) * reach * 0.52);
+    m.tube([new THREE.Vector3(Math.cos(a) * 0.05, -0.08, Math.sin(a) * 0.05), mid, tip], [0.018, 0.012, 0.005], hi ? 5 : 3, 'furrow', 1, wood, { ao: (j) => 0.55 + j * 0.2 });
+    m.card('small', [mid.x, mid.y, mid.z], [Math.cos(a) * 0.9, -0.1, Math.sin(a) * 0.9], [-Math.sin(a), 0.2, Math.cos(a)], 0.42, 0.4, [Math.cos(a) * 0.4, 0.9, Math.sin(a) * 0.4], leaf, 0.7, 1.05, R(), 0.3, 1, 0.14, R() < 0.5);
+    // a ponta tem folha: a fruta pende debaixo dela, nunca solta no ar
+    for (const sd of [-1, 1]) m.card('small', [tip.x - Math.cos(a) * 0.12, tip.y - 0.03, tip.z - Math.sin(a) * 0.12], [Math.cos(a) * 0.8 - Math.sin(a) * sd * 0.5, -0.12, Math.sin(a) * 0.8 + Math.cos(a) * sd * 0.5], [-Math.sin(a), 0.35 * sd, Math.cos(a)], 0.36, 0.34, [Math.cos(a) * 0.5, 0.85, Math.sin(a) * 0.5], leaf, 0.75, 1.05, R(), 0.3, 1, 0.14, sd > 0);
+    // o sorteio anda igual com ou sem fruta (o arbusto colhido é o mesmo)
+    const n = hi ? 3 + (i % 2) : 2;
+    for (let q = 0; q < n; q++) {
+      const b = a + (q - (n - 1) / 2) * 0.2 + (R() - 0.5) * 0.12;
+      const rr = reach * (0.9 + R() * 0.12);
+      const y = tip.y - 0.05 - q * 0.045 - R() * 0.05;
+      const sz = (kind === 'amora' ? 0.046 : 0.04) * (0.85 + R() * 0.4) * (hi ? 1 : 1.25);
+      const un = R() < 0.14;
+      if (o.ripe === false) continue;
+      const c: V3 = [Math.cos(b) * rr, y, Math.sin(b) * rr];
+      if (hi) m.tube([tip, new THREE.Vector3(c[0], c[1] + sz, c[2])], [0.004, 0.003], 3, 'peel', 1, rgb('#7d9440'), {});
+      berryMesh(m, c, sz, un ? green : ripe, kind, hi);
+    }
   }
   return m.build();
+}
+
+/** uma fruta: gomos em quincôncio (amora), coroa em cima (mirtilo) ou lisa; topo claro e fundo escuro */
+function berryMesh(m: PlantMesh, p: V3, r: number, c: RGB3, kind: BerryKind, hi: boolean): void {
+  const lat = hi ? 7 : 4;
+  const lon = hi ? 10 : 6;
+  const b0 = m.nv;
+  const lump = kind === 'amora' ? (hi ? 0.2 : 0.12) : 0;
+  for (let j = 0; j <= lat; j++) {
+    const t = j / lat;
+    const th = t * Math.PI;
+    for (let i = 0; i <= lon; i++) {
+      const ph = ((i % lon) / lon) * TAU + (kind === 'amora' ? (j % 2) * (Math.PI / lon) : 0);
+      const g = lump * (hi ? (i % 2 === j % 2 ? 0.5 : -0.5) : (i + j) % 2 ? 0.5 : -0.5);
+      const cap = kind === 'mirtilo' && j === 0 ? 0.72 : 1;
+      const rr = r * (1 + g) * cap;
+      const st = Math.sin(th);
+      const x = st * Math.cos(ph);
+      const y = Math.cos(th);
+      const z = st * Math.sin(ph);
+      // brilho pintado: um lado de cima mais claro; entre os gomos, escuro
+      const hl = Math.max(0, x * 0.35 + y * 0.8 + z * 0.35 - 0.62) * 1.5;
+      const k = (0.62 + 0.38 * (y * 0.5 + 0.5)) * (1 + g * 1.6) * (kind === 'mirtilo' && j === 0 ? 0.4 : 1);
+      m.v(p[0] + x * rr, p[1] + y * rr * (kind === 'amora' ? 1.22 : 0.95), p[2] + z * rr, x, y, z, [Math.min(1, c[0] * k + hl * 0.35), Math.min(1, c[1] * k + hl * 0.3), Math.min(1, c[2] * k + hl * 0.32)], 1, 0, 0);
+    }
+  }
+  for (let j = 0; j < lat; j++)
+    for (let i = 0; i < lon; i++) {
+      const a = b0 + j * (lon + 1) + i;
+      m.quad(a, a + 1, a + lon + 2, a + lon + 1);
+    }
 }
 
 /** tufo de flores: folhinhas verdes e cachos de flor (pétala branca = cor da instância) */
@@ -189,142 +261,110 @@ export function natureLog(L = 3.2, r = 0.24, seed = 2, lod = 0): THREE.BufferGeo
 }
 
 /**
- * Pedra grande de perto: lascada, com textura de pedra e musgo no topo e nas frestas. Raio ~1; assenta em y < 0.
- * Precisa do atlas (natureMat). `stone` branco = cor da instância.
+ * Pedra grande: bloco arredondado pelo tempo, com quebras, frestas e a base alargada que entra no chão. Raio ~1; o chão é y = 0.
+ * Grão, relevo, musgo e o encontro com a terra saem do material: usar natureMat({ rock: true }) (a mata já usa) e setNatureSoil().
+ * `stone` branco = cor da instância; `mossK` 0 = sem musgo.
  */
-export function natureBoulder(seed = 2, o: { stone?: string; moss?: string; mossK?: number; lod?: number } = {}): THREE.BufferGeometry {
-  const src = rockShape(seed, o.lod ? 1 : 2);
+export function natureBoulder(seed = 2, o: { stone?: string; mossK?: number; lod?: number } = {}): THREE.BufferGeometry {
+  const { p, n, i } = rockShape(seed, o.lod ? 2 : 5);
   const m = new PlantMesh();
   const st = rgb(o.stone ?? '#ffffff');
-  const mo = rgb(o.moss ?? '#6f8f36');
   const mk = o.mossK ?? 0.8;
-  const [u0, u1, v0, v1] = cellUV('rock');
-  const { p, n, i } = src;
-  // textura por face (plano que mais encara): sem esticar; vértice repetido só onde muda de plano
-  const key = new Map<string, number>();
-  const tri = (t: number) => {
-    const q = (((t % 2) + 2) % 2);
-    return q > 1 ? 2 - q : q;
-  };
-  for (let f = 0; f < i.length; f += 3) {
-    const fx = Math.abs(n[i[f] * 3] + n[i[f + 1] * 3] + n[i[f + 2] * 3]);
-    const fy = Math.abs(n[i[f] * 3 + 1] + n[i[f + 1] * 3 + 1] + n[i[f + 2] * 3 + 1]);
-    const fz = Math.abs(n[i[f] * 3 + 2] + n[i[f + 1] * 3 + 2] + n[i[f + 2] * 3 + 2]);
-    const ax = fy >= fx && fy >= fz ? 1 : fx >= fz ? 0 : 2;
-    for (let c = 0; c < 3; c++) {
-      const q = i[f + c];
-      const k = q + '_' + ax;
-      let id = key.get(k);
-      if (id === undefined) {
-        const x = p[q * 3];
-        const y = p[q * 3 + 1];
-        const z = p[q * 3 + 2];
-        const a = ax === 0 ? z : x;
-        const b = ax === 1 ? z : y;
-        const ny = n[q * 3 + 1];
-        const ao = 0.55 + 0.45 * Math.min(1, Math.max(0, (y + 0.15) / 0.7));
-        const g = vnoise3(x * 3 + seed, y * 3, z * 3);
-        const w = Math.min(1, Math.max(0, (ny - 0.45) * 2.2 + (g - 0.5) * 1.6)) * mk;
-        const col: RGB3 = w > 0.12 ? [st[0] * 0.62 + (mo[0] - st[0] * 0.62) * w, st[1] * 0.62 + (mo[1] - st[1] * 0.62) * w, st[2] * 0.6 + (mo[2] - st[2] * 0.6) * w] : st;
-        id = m.v(x, y, z, n[q * 3], ny, n[q * 3 + 2], col, ao * (0.92 + g * 0.16), u0 + (u1 - u0) * tri(a * 0.5 + 0.5), v0 + (v1 - v0) * tri(b * 0.5 + 0.5));
-        key.set(k, id);
-      }
-      m.idx.push(id);
-    }
-  }
+  for (let q = 0; q < p.length; q += 3) m.v(p[q], p[q + 1], p[q + 2], n[q], n[q + 1], n[q + 2], st, rockAO(p, n, q, seed), 0, 0, mk, 0, 0, 0.5);
+  for (let k = 0; k < i.length; k++) m.idx.push(i[k]);
   return m.build();
 }
 
-function rockShape(seed: number, det: 1 | 2): { p: number[]; n: Float32Array; i: ArrayLike<number> } {
+/** claro em cima, escuro no pé e nas frestas */
+function rockAO(p: number[], n: Float32Array, q: number, seed: number): number {
+  const y = p[q + 1];
+  const g = vnoise3(p[q] * 2.6 + seed, y * 2.6, p[q + 2] * 2.6);
+  return (0.62 + 0.38 * Math.min(1, Math.max(0, (y + 0.05) / 0.55))) * (0.86 + g * 0.22) * (0.9 + 0.1 * Math.max(0, n[q + 1]));
+}
+
+/** forma da pedra: planos de quebra com quina GASTA (mínimo suave), ondulação, frestas e pé alargado */
+function rockShape(seed: number, det: number): { p: number[]; n: Float32Array; i: ArrayLike<number> } {
   const u = unitIco(det);
-  const R = rng(seed);
-  const sx = 1 + R() * 0.3;
-  const sz = 0.85 + R() * 0.3;
-  const sy = 0.78 + R() * 0.2;
-  const tmp: number[] = [];
+  const R = rng(seed * 101 + 7);
+  const sx = 1.02 + R() * 0.34;
+  const sz = 0.84 + R() * 0.26;
+  const sy = 0.72 + R() * 0.24;
+  const cuts: number[] = [];
+  for (let c = 0; c < 9; c++) {
+    const a = c * 2.4 + R() * 1.1;
+    const ny = c === 0 ? 1.6 : R() * 1.5 - 0.35;
+    const l = Math.hypot(1, ny);
+    cuts.push(Math.cos(a) / l, ny / l, Math.sin(a) / l, 0.68 + R() * 0.24);
+  }
+  const p: number[] = [];
   for (let k = 0; k < u.p.length; k += 3) {
-    const ux = u.p[k];
-    const uy = u.p[k + 1];
-    const uz = u.p[k + 2];
-    const n = vnoise3(ux * 1.5 + seed, uy * 1.5, uz * 1.5 - seed);
-    const n2 = vnoise3(ux * 3.1 - seed, uy * 3.1 + 2, uz * 3.1);
-    const flat = uy > 0.6 ? 1 - (uy - 0.6) * 0.45 : 1; // topo levemente achatado
-    const r = (0.72 + n * 0.5 + n2 * 0.12) * flat;
-    tmp.push(ux * r * sx, uy * r * sy - 0.12, uz * r * sz);
-  }
-  // faces de quebra: planos que cortam a bola (pedra lascada, não batata)
-  for (let c = 0; c < 6; c++) {
-    const a = R() * TAU;
-    const ny = R() * 1.3 - 0.35;
-    const nl = Math.hypot(1, ny);
-    const px = Math.cos(a) / nl;
-    const py = ny / nl;
-    const pz = Math.sin(a) / nl;
-    const lim = 0.62 + R() * 0.16;
-    for (let v = 0; v < tmp.length; v += 3) {
-      const e = tmp[v] * px + tmp[v + 1] * py + tmp[v + 2] * pz - lim;
-      if (e > 0) {
-        tmp[v] -= px * e * 0.86;
-        tmp[v + 1] -= py * e * 0.86;
-        tmp[v + 2] -= pz * e * 0.86;
-      }
+    const x = u.p[k];
+    const y = u.p[k + 1];
+    const z = u.p[k + 2];
+    // soma de potências = mínimo suave das distâncias até os planos: faces largas, cantos redondos
+    let q = 1;
+    for (let c = 0; c < cuts.length; c += 4) {
+      const d = (x * cuts[c] + y * cuts[c + 1] + z * cuts[c + 2]) / cuts[c + 3];
+      if (d > 0) q += Math.pow(d, 9);
     }
+    let r = Math.pow(q, -1 / 9);
+    r *= 0.9 + vnoise3(x * 1.4 + seed, y * 1.4, z * 1.4 - seed) * 0.28;
+    r += (vnoise3(x * 3.4 - seed, y * 3.4 + 2, z * 3.4) - 0.5) * 0.09;
+    if (det > 2) {
+      const cr = 1 - Math.abs(vnoise3(x * 2.1 + seed * 2, y * 2.9, z * 2.1) * 2 - 1);
+      r -= Math.max(0, cr - 0.86) * 0.42;
+      r += (vnoise3(x * 8 + seed, y * 8, z * 8) - 0.5) * 0.03;
+    }
+    // pé: abre para fora ao entrar no chão
+    const yy = y * r * sy + 0.12;
+    const foot = 1 + 0.16 * Math.max(0, 1 - Math.max(0, yy + 0.1) / 0.4);
+    p.push(x * r * sx * foot, yy, z * r * sz * foot);
   }
-  // normais: média das faces (suaves, mas com volume da deformação)
-  const nrm = new Float32Array(tmp.length);
+  const n = new Float32Array(p.length);
   for (let k = 0; k < u.i.length; k += 3) {
     const a = u.i[k] * 3;
     const b = u.i[k + 1] * 3;
     const c = u.i[k + 2] * 3;
-    const e1x = tmp[b] - tmp[a];
-    const e1y = tmp[b + 1] - tmp[a + 1];
-    const e1z = tmp[b + 2] - tmp[a + 2];
-    const e2x = tmp[c] - tmp[a];
-    const e2y = tmp[c + 1] - tmp[a + 1];
-    const e2z = tmp[c + 2] - tmp[a + 2];
+    const e1x = p[b] - p[a];
+    const e1y = p[b + 1] - p[a + 1];
+    const e1z = p[b + 2] - p[a + 2];
+    const e2x = p[c] - p[a];
+    const e2y = p[c + 1] - p[a + 1];
+    const e2z = p[c + 2] - p[a + 2];
     const nx = e1y * e2z - e1z * e2y;
     const ny = e1z * e2x - e1x * e2z;
     const nz = e1x * e2y - e1y * e2x;
     for (const v of [a, b, c]) {
-      nrm[v] += nx;
-      nrm[v + 1] += ny;
-      nrm[v + 2] += nz;
+      n[v] += nx;
+      n[v + 1] += ny;
+      n[v + 2] += nz;
     }
   }
-  for (let v = 0; v < nrm.length; v += 3) {
-    const l = Math.hypot(nrm[v], nrm[v + 1], nrm[v + 2]) || 1;
-    nrm[v] /= l;
-    nrm[v + 1] /= l;
-    nrm[v + 2] /= l;
+  for (let v = 0; v < n.length; v += 3) {
+    const l = Math.hypot(n[v], n[v + 1], n[v + 2]) || 1;
+    n[v] /= l;
+    n[v + 1] /= l;
+    n[v + 2] /= l;
   }
-  return { p: tmp, n: nrm, i: u.i };
+  return { p, n, i: u.i };
 }
 
 /**
- * Pedra lascada (80 tri), só cor por vértice — pode ser fundida com outras peças: corpo BRANCO (tingido pela instância), musgo verde no topo.
- * Raio ~1, base afundada em y < 0 (assenta em encostas).
+ * Pedra só com cor por vértice — para fundir com outras peças num material comum: corpo CINZA (tingido pela instância), musgo no topo.
+ * Raio ~1, chão em y = 0. Sozinha no chão, prefira natureBoulder + natureMat({ rock: true }).
  */
 export function natureRock(seed = 2, moss = '#6a9a3a', mossK = 0.55): THREE.BufferGeometry {
   const mc = new THREE.Color(moss);
   const m = new Mesher();
-  const { p: tmp, n: nrm, i } = rockShape(seed, 1);
-  for (let v = 0; v < tmp.length; v += 3) {
-    const nx = nrm[v];
-    const ny = nrm[v + 1];
-    const nz = nrm[v + 2];
-    const l = Math.hypot(nx, ny, nz) || 1;
-    const up = ny / l;
-    // musgo no topo; base mais escura (oclusão)
-    const y = tmp[v + 1];
-    const ao = 0.6 + 0.4 * Math.min(1, Math.max(0, (y + 0.15) / 0.6));
-    const mk = mossK > 0 ? Math.min(1, Math.max(0, (up - 0.55) * 3.2)) * (0.6 + hash3(v, seed, 3) * 0.4) * mossK : 0;
-    if (mk > 0.08) _c.setRGB(0.3, 0.3, 0.28).lerp(mc, Math.min(1, 0.35 + mk * 1.2)).multiplyScalar(ao);
-    else {
-      // cinza = recebe a cor da instância
-      const j = 0.66 + hash3(v, seed, 5) * 0.2;
-      _c.setRGB(ao * j, ao * j, ao * j);
-    }
-    m.vert(tmp[v], tmp[v + 1], tmp[v + 2], nx, ny, nz, _c.r, _c.g, _c.b);
+  const { p, n, i } = rockShape(seed, 3);
+  for (let v = 0; v < p.length; v += 3) {
+    const ao = rockAO(p, n, v, seed);
+    const g = vnoise3(p[v] * 4 + seed, p[v + 1] * 4, p[v + 2] * 4);
+    const mk = Math.min(1, Math.max(0, (n[v + 1] - 0.5) * 2.4 + (g - 0.5) * 1.5)) * mossK;
+    const j = ao * (0.62 + g * 0.26);
+    _c.setRGB(j, j, j);
+    if (mk > 0.04) _c.lerp(_c2.copy(mc).multiplyScalar(ao), Math.min(1, mk * 1.4));
+    m.vert(p[v], p[v + 1], p[v + 2], n[v], n[v + 1], n[v + 2], _c.r, _c.g, _c.b);
   }
   for (let k = 0; k < i.length; k += 3) m.tri(i[k], i[k + 1], i[k + 2]);
   return m.build();

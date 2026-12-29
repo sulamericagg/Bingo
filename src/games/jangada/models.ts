@@ -221,29 +221,205 @@ function netTexture(): THREE.CanvasTexture {
 
 /* ------------------------------ peças ------------------------------ */
 const WOOD = ['#d8a468', '#c8935a', '#e0b078', '#c08850', '#d49c60'];
-/** piso: tábuas com frestas, vigas embaixo e boias de plástico (variação pela semente) */
-export function foundationGeo(seed: number): THREE.BufferGeometry {
+const _pa = new THREE.Color();
+const _pb = new THREE.Color();
+const hash2 = (a: number, b: number) => {
+  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+/** uma tábua do convés: veio no comprimento (z), sem ponta escura (a emenda é só a fresta), cor com variação leve */
+function deckPlank(w: number, len: number, x: number, z: number, tone: number, u0: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, 0.09, len);
+  const p = g.getAttribute('position');
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < p.count; i++) uv.setXY(i, 0.14 + u0 + ((p.getZ(i) + len / 2) / CELL) * 0.5, 0.07 + ((p.getX(i) + w / 2) / w) * 0.86);
+  _pa.set('#d6a86e').lerp(_pb.set('#bd8c54'), tone);
+  const n = p.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    // pontas um nada mais escuras (umidade na emenda), sem virar risca
+    const e = 1 - 0.07 * Math.pow(Math.abs(p.getZ(i)) / (len / 2), 6);
+    col[i * 3] = _pa.r * e;
+    col[i * 3 + 1] = _pa.g * e;
+    col[i * 3 + 2] = _pa.b * e;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return clean(place(g, x, DECK - 0.045, z));
+}
+/** tábua de borda (saia) num lado do piso que dá para o mar: desce do convés até dentro d'água, escurece e pega limo embaixo.
+ *  É o que faz a jangada parecer ASSENTADA na água (e esconde o vão entre o convés e o mar). `side`: 0 +x, 1 −x, 2 +z, 3 −z */
+export function fasciaGeo(side: number, seed: number): THREE.BufferGeometry {
+  const top = DECK - 0.012;
+  const bot = -0.26;
+  const L: THREE.BufferGeometry[] = [];
+  // duas tábuas deitadas, com fresta, e a de baixo molhada
+  const rows: [number, number, string, string][] = [
+    [top, top - 0.27, '#b98a55', '#a87a48'],
+    [top - 0.285, bot, '#8a6238', '#4f5a36'],
+  ];
+  for (const [y1, y0, c1, c0] of rows) {
+    const g = new THREE.BoxGeometry(CELL + 0.05, y1 - y0, 0.05, 1, 1, 1);
+    const p = g.getAttribute('position');
+    const uv = g.getAttribute('uv');
+    const col = new Float32Array(p.count * 3);
+    const k = 0.9 + 0.2 * hash2(seed, y1 * 7);
+    for (let i = 0; i < p.count; i++) {
+      _pa.set(p.getY(i) > 0 ? c1 : c0).multiplyScalar(k);
+      col[i * 3] = _pa.r;
+      col[i * 3 + 1] = _pa.g;
+      col[i * 3 + 2] = _pa.b;
+      uv.setXY(i, 0.14 + ((p.getX(i) + CELL / 2) / CELL) * 0.6, 0.1 + (p.getY(i) > 0 ? 0.8 : 0));
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    L.push(clean(place(g, 0, (y0 + y1) / 2, CELL / 2 + 0.012)));
+  }
+  // pregos
+  for (const x of [-CELL / 2 + 0.12, CELL / 2 - 0.12]) L.push(box(0.03, 0.03, 0.012, '#4a4038', x, top - 0.13, CELL / 2 + 0.04, 0, 0, 0, 0));
+  const m = merge(L);
+  if (side === 0) m.rotateY(Math.PI / 2);
+  else if (side === 1) m.rotateY(-Math.PI / 2);
+  else if (side === 3) m.rotateY(Math.PI);
+  return m;
+}
+/** tambor de boia (eixo z): frisos, tampa com bujão, desbotado em cima, limo/algas e cracas embaixo, ferrugem, duas voltas de corda */
+function drumGeo(seed: number, lod: number): THREE.BufferGeometry {
+  const NS = lod ? 12 : 8;
+  const R = 0.215;
+  const LEN = 1.16;
+  const base = new THREE.Color(['#4f86b8', '#b5583c', '#c7a43c', '#5c8f6a', '#8b9097'][Math.abs(seed) % 5]);
+  // desbotado diferente em cada um
+  base.lerp(_pb.set('#d9d4c4'), 0.12 + hash2(seed, 1.3) * 0.28);
+  const rust = _pa.set('#8a4a26').clone();
+  const algae = new THREE.Color('#3d6a3a');
+  const prof: [number, number][] = [
+    [-LEN / 2, R * 0.97],
+    [-LEN / 2 + 0.03, R],
+    [-LEN / 6 - 0.03, R],
+    [-LEN / 6, R + 0.014],
+    [-LEN / 6 + 0.03, R],
+    [LEN / 6 - 0.03, R],
+    [LEN / 6, R + 0.014],
+    [LEN / 6 + 0.03, R],
+    [LEN / 2 - 0.03, R],
+    [LEN / 2, R * 0.97],
+  ];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const c = new THREE.Color();
+  const tone = (a: number, z: number) => {
+    const y = Math.sin(a);
+    c.copy(base).multiplyScalar(0.82 + 0.2 * Math.max(0, y));
+    // ferrugem em manchas, limo da linha d'água para baixo
+    const ru = hash2(Math.floor(a * 2.4) + seed, Math.floor(z * 5)) > 0.74 ? 0.55 : 0;
+    if (ru) c.lerp(rust, ru);
+    if (y < 0.15) c.lerp(algae, Math.min(0.6, (0.15 - y) * 0.75) * (0.6 + 0.4 * hash2(Math.floor(a * 5), seed)));
+    col.push(c.r, c.g, c.b);
+  };
+  for (const [z, r] of prof)
+    for (let s = 0; s <= NS; s++) {
+      const a = (s / NS) * Math.PI * 2;
+      pos.push(Math.cos(a) * r, Math.sin(a) * r, z);
+      tone(a, z);
+    }
+  for (let i = 0; i < prof.length - 1; i++)
+    for (let s = 0; s < NS; s++) {
+      const a = i * (NS + 1) + s;
+      idx.push(a, a + 1, a + NS + 1, a + 1, a + NS + 2, a + NS + 1);
+    }
+  // tampas rebaixadas
+  for (const e of [-1, 1]) {
+    const c0 = pos.length / 3;
+    pos.push(0, 0, e * (LEN / 2 - 0.025));
+    c.copy(base).multiplyScalar(0.7);
+    col.push(c.r, c.g, c.b);
+    const ring = e < 0 ? 0 : (prof.length - 1) * (NS + 1);
+    for (let s = 0; s < NS; s++) {
+      if (e < 0) idx.push(c0, ring + s + 1, ring + s);
+      else idx.push(c0, ring + s, ring + s + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const L: THREE.BufferGeometry[] = [clean(g)];
+  // bujão na tampa
+  L.push(cyl(0.035, 0.035, 0.03, '#2c2c32', 0.09, 0.1, LEN / 2 - 0.012, Math.PI / 2, 0, 0, 6));
+  // corda: duas voltas (fios claros e escuros) que sobem para abraçar a viga
+  for (const s of [-1, 1]) {
+    const zc = s * (CELL / 2 - 0.25);
+    const rp: number[] = [];
+    const rc: number[] = [];
+    const ri: number[] = [];
+    const rr = R + 0.02;
+    for (const dz of [-0.03, 0.03])
+      for (let k = 0; k <= NS; k++) {
+        const a = (k / NS) * Math.PI * 2;
+        rp.push(Math.cos(a) * rr, Math.sin(a) * rr, zc + dz);
+        const t2 = k % 2 ? 0.74 : 1;
+        rc.push(0.86 * t2, 0.74 * t2, 0.5 * t2);
+      }
+    for (let k = 0; k < NS; k++) ri.push(k, k + 1, k + NS + 1, k + 1, k + NS + 2, k + NS + 1);
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3));
+    rg.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3));
+    rg.setIndex(ri);
+    rg.computeVertexNormals();
+    L.push(clean(rg));
+    // as pontas sobem pelos lados da viga
+    for (const sx of [-1, 1]) L.push(box(0.035, 0.34, 0.05, '#cdb078', sx * 0.11, R + 0.13, zc, 0, 0, sx * 0.28, 0.05));
+  }
+  // cracas (cones claros) na barriga
+  if (lod)
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (hash2(seed, i) - 0.5) * 1.9;
+      const z = (hash2(seed + 7, i) - 0.5) * LEN * 0.85;
+      L.push(cone(0.022 + hash2(i, seed) * 0.016, 0.035, '#d8d4c4', Math.cos(a) * (R + 0.012), Math.sin(a) * (R + 0.012), z, 0, 0, a - Math.PI / 2, 5));
+    }
+  return merge(L);
+}
+/**
+ * Piso: tábuas CONTÍNUAS de um piso para o outro (mesma fileira = mesma tábua), com as emendas
+ * desencontradas como num convés de verdade — nada de xadrez. Vigas embaixo e boias de plástico.
+ * `gx, gz` = célula na jangada (decide a fileira e onde cai a emenda).
+ */
+/** nível de detalhe das peças geradas (0 = aparelho fraco) — o mundo acerta ao abrir */
+let GEO_LOD = 1;
+export function setGeoLod(l: number): void {
+  GEO_LOD = l;
+}
+export function foundationGeo(seed: number, gx = 0, gz = 0, lod = GEO_LOD): THREE.BufferGeometry {
   const L: THREE.BufferGeometry[] = [];
   const h = CELL / 2;
   const n = 4;
   const pw = CELL / n;
   for (let i = 0; i < n; i++) {
-    const off = ((seed * 7 + i * 3) % 5) * 0.012;
-    L.push(box(pw - 0.022, 0.09, CELL - 0.012 - off, WOOD[(seed + i) % WOOD.length], -h + pw * (i + 0.5), DECK - 0.045, off * 0.5, 0, ((seed + i) % 3 - 1) * 0.008, 0));
+    const G = gx * n + i;
+    const x = -h + pw * (i + 0.5);
+    const w = pw - 0.014;
+    if (hash2(G, 3.7) < 0.5) {
+      // emenda na divisa dos pisos
+      L.push(deckPlank(w, CELL - 0.008, x, 0, hash2(G, gz * 2), hash2(G, gz) * 0.2));
+    } else {
+      // emenda no meio do piso: cada metade é a ponta de uma tábua que continua no vizinho
+      L.push(deckPlank(w, h - 0.004, x, -h / 2, hash2(G, gz * 2 - 1), 0.25 + hash2(G, gz - 0.5) * 0.2));
+      L.push(deckPlank(w, h - 0.004, x, h / 2, hash2(G, gz * 2 + 1), hash2(G, gz + 0.5) * 0.2));
+    }
   }
   // base escura: as frestas mostram madeira, não o mar
   L.push(box(CELL, 0.04, CELL, '#5a3a20', 0, DECK - 0.1, 0, 0, 0, 0, 0));
-  L.push(box(CELL - 0.06, 0.1, 0.14, '#9a6a3a', 0, DECK - 0.14, -h + 0.25));
-  L.push(box(CELL - 0.06, 0.1, 0.14, '#9a6a3a', 0, DECK - 0.14, h - 0.25));
-  // boias (garrafas/galões)
-  const cols = ['#5ec8ff', '#ff8ab8', '#ffd34a', '#7ad86a'];
-  L.push(cyl(0.16, 0.16, 0.9, cols[seed % 4], -0.35, DECK - 0.33, 0, 0, 0, Math.PI / 2, 7));
-  L.push(cyl(0.15, 0.15, 0.8, cols[(seed + 2) % 4], 0.4, DECK - 0.33, 0.1, 0, 0.3, Math.PI / 2, 7));
+  // vigas (madeira molhada, contínuas de um piso para o outro) e, amarrado embaixo delas, o tambor que faz boiar
+  for (const s of [-1, 1]) L.push(box(CELL, 0.16, 0.16, s > 0 ? '#74502e' : '#6a4828', 0, DECK - 0.2, s * (h - 0.25), 0, 0, 0, 0.04));
+  L.push(drumGeo(seed + gx * 3 + gz * 5, lod).translate(0, DECK - 0.5, 0));
   return merge(L);
 }
 /** dano: tábuas "mordidas" (escurece e entorta) — feito por tinta na malha da jangada */
 
 /** cerca/parede: poste no centro + braços até os vizinhos (máscara N=1 L=2 S=4 O=8) */
+/** parede/cerca: um painel em cada BORDA do piso marcada na máscara (1 −z, 2 +x, 4 +z, 8 −x), com poste nas duas pontas.
+ *  Painéis vizinhos se encostam ponta com ponta e dividem o poste: nada sobreposto, nada piscando. */
 export function linkGeo(k: 'rail' | 'wall', mask: number): THREE.BufferGeometry {
   const L: THREE.BufferGeometry[] = [];
   const h = CELL / 2;
@@ -253,36 +429,35 @@ export function linkGeo(k: 'rail' | 'wall', mask: number): THREE.BufferGeometry 
     [4, 0, 1],
     [8, -1, 0],
   ];
-  if (k === 'rail') {
-    L.push(box(0.14, 1.05, 0.14, '#b07840', 0, DECK + 0.52, 0));
-    L.push(cone(0.11, 0.12, '#ffd34a', 0, DECK + 1.1, 0, 0, Math.PI / 4, 0, 4));
-    let any = false;
-    for (const [bit, dx, dz] of dirs) {
-      if (!(mask & bit)) continue;
-      any = true;
-      const len = h;
-      const cx = (dx * len) / 2;
-      const cz = (dz * len) / 2;
-      const rot = dx ? 0 : Math.PI / 2;
+  const posts = new Set<string>();
+  const post = (x: number, z: number) => {
+    const key = x + ',' + z;
+    if (posts.has(key)) return;
+    posts.add(key);
+    if (k === 'rail') {
+      L.push(box(0.13, 1.05, 0.13, '#b07840', x, DECK + 0.52, z, 0, 0, 0, 0));
+      L.push(cone(0.1, 0.12, '#ffd34a', x, DECK + 1.1, z, 0, Math.PI / 4, 0, 4));
+    } else L.push(box(0.2, FLOOR_H, 0.2, '#8f6236', x, DECK + FLOOR_H / 2, z, 0, 0, 0, 0));
+  };
+  for (const [bit, dx, dz] of dirs) {
+    if (!(mask & bit)) continue;
+    const cx = dx * h;
+    const cz = dz * h;
+    // o painel corre ao longo da borda (perpendicular à direção dela)
+    const rot = dx ? Math.PI / 2 : 0;
+    post(cx + (dx ? 0 : -h), cz + (dz ? 0 : -h));
+    post(cx + (dx ? 0 : h), cz + (dz ? 0 : h));
+    const len = CELL - 0.2;
+    if (k === 'rail') {
       L.push(box(len, 0.09, 0.07, '#d8a060', cx, DECK + 0.95, cz, 0, rot, 0));
       L.push(box(len, 0.07, 0.06, '#c8904e', cx, DECK + 0.55, cz, 0, rot, 0));
-      // ripa no meio do braço
-      L.push(box(0.07, 0.5, 0.06, '#c08850', dx * len * 0.55, DECK + 0.72, dz * len * 0.55, 0, rot, 0));
+      for (const s of [-0.33, 0, 0.33]) L.push(box(0.07, 0.5, 0.05, '#c08850', cx + (dx ? 0 : s * CELL), DECK + 0.72, cz + (dz ? 0 : s * CELL), 0, rot, 0));
+    } else {
+      // tábuas deitadas com fresta fina e duas travessas por dentro
+      // cinco tábuas que fecham o andar inteiro (a parede de cima encosta na de baixo, sem fresta)
+      for (let r = 0; r < 5; r++) L.push(box(len, FLOOR_H / 5 - 0.012, 0.11, WOOD[(r + bit) % WOOD.length], cx, DECK + (r + 0.5) * (FLOOR_H / 5), cz, 0, rot, 0));
+      for (const s of [-0.25, 0.25]) L.push(box(0.1, 2.2, 0.05, '#9a6a3a', cx + (dx ? -dx * 0.075 : s * CELL), DECK + 1.12, cz + (dz ? -dz * 0.075 : s * CELL), 0, rot, 0, 0.04));
     }
-    if (!any) L.push(box(0.5, 0.08, 0.07, '#d8a060', 0, DECK + 0.95, 0));
-  } else {
-    L.push(box(0.26, 2.3, 0.26, '#9a6a3a', 0, DECK + 1.15, 0));
-    let any = false;
-    for (const [bit, dx, dz] of dirs) {
-      if (!(mask & bit)) continue;
-      any = true;
-      const len = h + 0.02;
-      const cx = (dx * len) / 2;
-      const cz = (dz * len) / 2;
-      const rot = dx ? 0 : Math.PI / 2;
-      for (let r = 0; r < 5; r++) L.push(box(len, 0.44, 0.16, WOOD[(r + bit) % WOOD.length], cx, DECK + 0.24 + r * 0.45, cz, 0, rot, 0));
-    }
-    if (!any) for (let r = 0; r < 5; r++) L.push(box(CELL * 0.8, 0.44, 0.16, WOOD[r % WOOD.length], 0, DECK + 0.24 + r * 0.45, 0));
   }
   return merge(L);
 }
@@ -701,12 +876,37 @@ function frond(len: number, wid: number, droop: number, col: string, under: stri
 /** coqueiro de copa cheia. `lod` 0 = aparelho fraco (menos folhas e gomos) */
 export function palmGeo(h: number, lean: number, lod = 1): THREE.BufferGeometry {
   const L: THREE.BufferGeometry[] = [];
-  const seg = lod ? 7 : 4;
-  for (let i = 0; i < seg; i++) {
-    const t = i / seg;
-    const x = Math.sin(t * 1.2) * lean;
-    const fat = i === 0 ? 0.06 : 0;
-    L.push(cyl(0.17 - t * 0.05, 0.2 - t * 0.05 + fat, h / seg + 0.04, i % 2 ? '#a87a4a' : '#8a6038', x, (i + 0.5) * (h / seg), 0, 0, 0, -lean * 0.25, lod ? 6 : 5));
+  // tronco: UM tubo curvo que afina (nada de gomos empilhados de duas cores, que de longe viravam "picote");
+  // as cicatrizes das folhas são anéis de tom quase igual
+  {
+    const NR = lod ? 12 : 7;
+    const NS = lod ? 7 : 5;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const ca = new THREE.Color('#9a6e42');
+    for (let i = 0; i <= NR; i++) {
+      const t = i / NR;
+      const cx = Math.sin(t * 1.2) * lean;
+      const r = 0.2 - t * 0.075 + (i === 0 ? 0.07 : i === 1 && lod ? 0.025 : 0);
+      const k = (i % 2 ? 1.06 : 0.94) * (0.9 + 0.14 * t);
+      for (let s = 0; s <= NS; s++) {
+        const a = (s / NS) * Math.PI * 2;
+        pos.push(cx + Math.cos(a) * r, t * (h + 0.06) - 0.04, Math.sin(a) * r);
+        col.push(ca.r * k, ca.g * k, ca.b * k);
+      }
+    }
+    for (let i = 0; i < NR; i++)
+      for (let s = 0; s < NS; s++) {
+        const a = i * (NS + 1) + s;
+        idx.push(a, a + NS + 1, a + 1, a + 1, a + NS + 1, a + NS + 2);
+      }
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    tg.setIndex(idx);
+    tg.computeVertexNormals();
+    L.push(clean(tg));
   }
   const tx = Math.sin(1.2) * lean;
   const n = lod ? 11 : 7;

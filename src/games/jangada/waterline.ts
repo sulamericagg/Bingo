@@ -21,7 +21,8 @@ varying vec2 vUv;
 uniform vec3 uLine;      // y(x) = a + b x + c x²  (x, y em −1…1)
 uniform vec3 uCol;       // cor de dentro d'água (sRGB)
 uniform vec3 uGlint;     // cor do brilho (sol/céu)
-uniform float uTime, uWet, uOn, uAspect, uDeep;
+uniform float uTime, uWet, uOn, uAspect, uDeep, uFull;
+uniform vec3 uDir;       // inclinação do raio de visão: y = uDir.x + p.y * uDir.y + p.x * uDir.z
 #ifdef COPY
 uniform sampler2D tScene;
 #endif
@@ -48,6 +49,14 @@ vec3 drops(vec2 uv, float t) {
 }
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
+  if (uFull > 0.5) {
+    // mergulhado: azul com PROFUNDIDADE — olhando para baixo escurece, para cima clareia (a luz vem da superfície)
+    float dy = uDir.x + p.y * uDir.y + p.x * uDir.z;
+    float down = smoothstep(0.0, 0.9, -dy) * 0.6;
+    float up = smoothstep(0.0, 0.8, dy) * 0.16;
+    gl_FragColor = dy < 0.0 ? vec4(uCol * 0.16, down) : vec4(uCol * 1.5 + uGlint * 0.25, up);
+    return;
+  }
   float wob = sin(p.x * 9.0 + uTime * 2.3) * 0.006 + sin(p.x * 23.0 - uTime * 3.7) * 0.003;
   float yl = uLine.x + uLine.y * p.x + uLine.z * p.x * p.x + wob;
   float d = yl - p.y;                       // > 0: dentro d'água
@@ -58,16 +67,18 @@ void main() {
   // dentro d'água
   vec2 warp = vec2(sin(p.y * 17.0 + uTime * 2.1) + sin(p.x * 11.0 - uTime * 1.6), cos(p.x * 14.0 + uTime * 1.8)) * 0.006 * (0.4 + depth);
   float band = sin((p.x + p.y * 0.4) * 9.0 + uTime * 1.4 + sin(p.y * 6.0 - uTime) * 1.5);
-  float tint = (0.4 + 0.3 * depth) * (0.9 + 0.1 * uDeep);
+  float tint = 0.72 + 0.2 * depth + 0.04 * uDeep;
   // mais claro logo abaixo da linha, mais fundo e escuro para baixo; fachos de luz descendo da superfície
   vec3 wcol = mix(uCol * 1.35 + uGlint * 0.06, uCol * 0.62, smoothstep(0.0, 1.0, depth));
-  float sh = sin(p.x * 7.0 + uTime * 0.35 + sin(p.x * 2.3 - uTime * 0.2) * 2.0) * 0.5 + 0.5;
-  float shaft = pow(sh, 6.0) * (1.0 - depth) * 0.22 + max(band, 0.0) * 0.04 * (1.0 - depth);
+  // fachos finos que nascem na linha, afinam e somem para baixo (nada de mancha oval)
+  float sx = p.x + (yl - p.y) * 0.22;
+  float sh = sin(sx * 15.0 + uTime * 0.3 + sin(sx * 4.3 - uTime * 0.17) * 1.7) * 0.5 + 0.5;
+  float shaft = pow(sh, 16.0) * smoothstep(0.0, 0.05, d) * pow(1.0 - depth, 2.2) * 0.14 + max(band, 0.0) * 0.025 * (1.0 - depth);
   #ifdef COPY
   vec3 sc = texture2D(tScene, clamp(vUv + warp * under, 0.001, 0.999)).rgb;
   col = mix(sc, wcol, tint) + uGlint * shaft; a = under;
   #else
-  col = wcol + uGlint * shaft; a = under * (tint + 0.12);
+  col = wcol + uGlint * shaft; a = under * tint;
   #endif
   // menisco: fio claro logo acima da linha, sombra logo abaixo (some quando a linha sai da tela)
   float th = 0.012 + 0.006 * sin(p.x * 5.0 + uTime);
@@ -127,6 +138,8 @@ export class Waterline {
         uOn: { value: 0 },
         uAspect: { value: 1.8 },
         uDeep: { value: 0 },
+        uFull: { value: 0 },
+        uDir: { value: new THREE.Vector3() },
         tScene: { value: null },
       },
       transparent: true,
@@ -180,9 +193,11 @@ export class Waterline {
     if (this.full || this.cover > 0.55) this.wet = 1;
     else this.wet = Math.max(0, this.wet - dt / 1.8);
     u.uWet.value = this.full ? 0 : this.wet;
+    u.uFull.value = this.full ? 1 : 0;
+    (u.uDir.value as THREE.Vector3).set(_f.y, ty * _u.y, tx * _r.y);
   }
   get active(): boolean {
-    return this.mat.uniforms.uOn.value > 0 || this.mat.uniforms.uWet.value > 0.01;
+    return this.full || this.mat.uniforms.uOn.value > 0 || this.mat.uniforms.uWet.value > 0.01;
   }
   /** desenha por cima do quadro pronto (depois do `render()` do ambiente) */
   draw(renderer: THREE.WebGLRenderer, time: number, under: THREE.Color, glint: THREE.Color, aspect: number, deep: number): void {
@@ -196,7 +211,7 @@ export class Waterline {
     u.uDeep.value = deep;
     const prevTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(null);
-    if (this.useCopy) {
+    if (this.useCopy && !this.full) {
       renderer.getDrawingBufferSize(this.size);
       const w = Math.max(2, Math.floor(this.size.x));
       const h = Math.max(2, Math.floor(this.size.y));

@@ -45,6 +45,43 @@ export class Nav {
   freeAt(x: number, z: number): boolean {
     return this.free(this.ci(x), this.cj(z));
   }
+  /** onde dá para chegar a pé saindo de (x, z), com uma caixa a mais no chão (null = sem ela) */
+  flood(x: number, z: number, extra: FpBox | null, r = 0.26): Uint8Array {
+    const keep = extra ? this.block.slice() : null;
+    if (extra) {
+      const c = this.cell;
+      const i0 = Math.max(0, Math.floor((extra.x0 - r - this.x0) / c));
+      const i1 = Math.min(this.nx - 1, Math.floor((extra.x1 + r - this.x0) / c));
+      const j0 = Math.max(0, Math.floor((extra.z0 - r - this.z0) / c));
+      const j1 = Math.min(this.nz - 1, Math.floor((extra.z1 + r - this.z0) / c));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.block[j * this.nx + i] = 1;
+    }
+    const seen = new Uint8Array(this.nx * this.nz);
+    const [si, sj] = this.nearestFree(x, z);
+    const st = [sj * this.nx + si];
+    seen[st[0]] = 1;
+    while (st.length) {
+      const n = st.pop()!;
+      const i = n % this.nx;
+      const j = (n / this.nx) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const m = (j + dj) * this.nx + i + di;
+        if (!this.free(i + di, j + dj) || seen[m]) continue;
+        seen[m] = 1;
+        st.push(m);
+      }
+    }
+    if (keep) this.block.set(keep);
+    return seen;
+  }
+  /** algum chão alcançado a até `d` metros deste ponto? */
+  near(seen: Uint8Array, x: number, z: number, d = 0.4): boolean {
+    const n = Math.ceil(d / this.cell);
+    const i = this.ci(x);
+    const j = this.cj(z);
+    for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) if (this.free(i + a, j + b) && seen[(j + b) * this.nx + i + a]) return true;
+    return false;
+  }
   /** célula livre mais perto (espiral) */
   nearestFree(x: number, z: number): [number, number] {
     const i = this.ci(x);
@@ -170,6 +207,9 @@ export class Nav {
 }
 
 /** corpo andante: Bloop de papel seguindo um caminho */
+/** degrau do cliente no caixa (m): altura e onde fica, a partir da frente do móvel */
+export const STEP_H = 0.32;
+export const STEP = { w: 0.7, z0: 0.1, z1: 0.72 };
 export class Walker {
   readonly char: PaperChar;
   x: number;
@@ -182,9 +222,17 @@ export class Walker {
   act = -1;
   /** parado esperando (s) */
   wait = 0;
+  /** altura do chão onde está (degrau do caixa) */
+  floor = 0;
+  private lift = 0;
   /** visual para o grupo ("cor1|cor2|chapéu", coop.ts lookSpec) */
   look = '';
-  constructor(spec: PaperSpec, x: number, z: number, radius = 0.36) {
+  constructor(
+    readonly spec: PaperSpec,
+    x: number,
+    z: number,
+    radius = 0.36,
+  ) {
     this.char = new PaperChar(spec, { radius, cell: 96, shadow: true });
     this.x = x;
     this.z = z;
@@ -239,7 +287,10 @@ export class Walker {
     }
     if (this.wait > 0) this.wait -= dt;
     this.vel += ((moving ? this.speed : 0) - this.vel) * Math.min(1, dt * 8);
-    this.char.root.position.set(this.x, 0, this.z);
+    // sobe e desce o degrau com um pulinho
+    const dy = this.floor - this.lift;
+    this.lift += Math.sign(dy) * Math.min(Math.abs(dy), dt * 1.9);
+    this.char.root.position.set(this.x, this.lift + (dy ? Math.sin(Math.min(1, Math.abs(dy) / STEP_H) * Math.PI) * 0.07 : 0), this.z);
     this.char.update(dt, cam, { yaw: this.yaw, speed: this.vel, act: this.act, happy: this.happy });
   }
   dispose(): void {

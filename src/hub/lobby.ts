@@ -53,10 +53,12 @@ export function initLobby(a: Api): void {
   place();
 }
 
+let lastW = 0;
 /** deitado = lobby; em pé = carrossel */
 export function place(): void {
   if (!api) return;
   const want = innerWidth > innerHeight * 1.1;
+  const was = on;
   if (want !== on) {
     on = want;
     api.menu.classList.toggle('lb', on);
@@ -68,9 +70,14 @@ export function place(): void {
     }
   }
   if (!on) return;
+  // rolado, o anúncio sai: guarda as medidas para as fileiras não pularem debaixo do dedo
+  if (want === was && api.menu.classList.contains('lb-down') && lastW === innerWidth) return paint();
+  lastW = innerWidth;
   const cs = getComputedStyle(api.menu);
   // sem anúncio embaixo, o que é de tocar fica acima da barra do Android
-  const h = api.menu.clientHeight - Math.max(parseFloat(cs.paddingBottom) || 0, edges().b);
+  const ad = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ad-bottom')) || 0;
+  // com anúncio: tudo que é de tocar fica acima dele, com um respiro (toque sem querer)
+  const h = api.menu.clientHeight - (ad ? ad + 6 : Math.max(parseFloat(cs.paddingBottom) || 0, edges().b));
   api.menu.style.setProperty('--lh', `${h}px`);
   api.menu.style.setProperty('--mh', `${api.menu.clientHeight}px`);
   api.menu.style.setProperty('--k', String(Math.max(0.9, Math.min(1.7, h / 400)).toFixed(3)));
