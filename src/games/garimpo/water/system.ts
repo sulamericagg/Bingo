@@ -1074,6 +1074,7 @@ export class WaterSystem {
     if (k === 'dyn' && this.inv.dyn > 0) {
       const mesh = buildDynamite();
       mesh.position.set(x, this.T.heightAt(x, z), z);
+      mesh.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, this.T.normalAt(x, z, new THREE.Vector3())); // deita conforme a encosta
       this.group.add(mesh);
       this.charges.push({ x, z, t: 4, mesh });
       this.inv.dyn--;

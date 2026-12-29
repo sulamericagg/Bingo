@@ -1,6 +1,6 @@
 /* ============================================================
- *  CARGA ANIMADA — caminhão + carreta que se carregam sozinhos ou pela mão do jogador
- *  (Garimpo e Ouro Truck). Carretas, física da lona, volumes, cintas, correntes, pipa e máquina
+ *  FRETE DO GARIMPO — caminhão + carreta com as etapas na mão (lona, cintas, pipa, correntes).
+ *  Só do Garimpo: o carregador comum a todos os jogos é src/3d/vehicle/loader.ts. Não ampliar aqui. Carretas, física da lona, volumes, cintas, correntes, pipa e máquina
  *  são os do frete do Garimpo.
  *    const kit = newCargo('box', { tons: 20 });                       // 'gold' | 'box' | 'water' | 'machine'
  *    scene.add(kit.truck.root, kit.world, ...kit.trailers.map(q => q.root)); // o jogo põe cada um no lugar

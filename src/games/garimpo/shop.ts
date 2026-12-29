@@ -45,7 +45,7 @@ function stand(o: THREE.Object3D, rx: number, rz: number): THREE.Object3D {
   g.add(o);
   return g;
 }
-defineThumbs('garimpo', 1, make, false);
+defineThumbs('garimpo', 2, make, false);
 
 export const thingIcon = (id: string, size = 60): string => itemThumb('garimpo', (MACH.includes(id) || ['plant', 'mine', 'grizzly', 'runs', 'shaker', 'goldroom', 'trommel'].includes(id) ? 'big.' : 'obj.') + id, size);
 
