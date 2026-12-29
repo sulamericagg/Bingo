@@ -70,6 +70,7 @@ for (const [nome, f] of quais) {
   ok(s.open && s.abre === null, `${nome}: aberta com ${s.n} dentro`);
 }
 await page.evaluate(() => delete window.__lim);
+if (process.env.SO_UMA) (await b.close(), process.exit(bad ? 1 : 0));
 // pular
 const nova = () => page.evaluate((id) => { const S = window.__pink.shop, e = S.e; if (e.carry) e.consumeCarry(); e.pickUp(e.spawnBox(id, 12, 0, 1, -3)); }, id);
 await nova();

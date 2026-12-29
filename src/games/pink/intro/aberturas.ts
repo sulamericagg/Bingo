@@ -1,24 +1,21 @@
 /* ============================================================
- *  BLOOP PINK — aberturas do MERCADINHO e da FÁBRICA (≈22 s, puláveis; tocam em todo save novo).
- *   Mercadinho: o Bloop vende fruta num carrinho de rua → sonha com o mercado cheio (câmera
- *     passeia pela banca, geladeira, açougue e padaria) → acorda na frente da garagem dele.
- *   Fábrica: chovem pedidos das lojas → caixas correm na esteira com o Bloop surfando em cima →
- *     o caminhão sai carregado → o galpão dele, vazinho, esperando.
+ *  BLOOP PINK — abertura do MERCADINHO (≈22 s, pulável; toca em todo save novo).
+ *   O Bloop vende fruta num carrinho de rua → sonha com o mercado cheio (câmera passeia pela
+ *     banca, geladeira, açougue e padaria) → acorda na frente da garagem dele.
  *  Mesmos prédios, móveis e produtos do jogo (o catálogo certo já vem escolhido por quem chama).
  * ============================================================ */
 import * as THREE from 'three';
 import { t } from '../../../i18n';
 import { detectInitialTier } from '../../../core/quality';
-import { Cine, clamp, ease, easeOut, lerp, registerTheme, seg, Track3 } from '../../../3d/cine';
+import { Cine, ease, lerp, registerTheme, seg, Track3 } from '../../../3d/cine';
 import { mySpec, npcSpec, PaperChar } from '../../../3d/paper';
 import { MODES } from '../../../audio/music/player';
-import { brandCanvas } from '../brand';
-import { CATS, PRODUCTS, type CatId, type Product } from '../catalog';
+import { PRODUCTS, type CatId } from '../catalog';
 import type { FurnKind } from '../data';
 import { buildFurniture, type FurnModel } from '../furniture';
 import { ic } from '../icons';
 import { Kit } from '../mats';
-import { ProductField, productMesh, type PlacedItem } from '../products';
+import { ProductField, type PlacedItem } from '../products';
 import { Builder, rbox } from '../shapes';
 import { slotItems } from '../stack';
 import { RENOV0, Store3D } from '../store3d';
@@ -255,240 +252,7 @@ export async function playMarketIntro(root: HTMLElement): Promise<void> {
   await c.play();
 }
 
-/* ============================================================ FÁBRICA ============================================================ */
-const F_BELT = 5.2;
-const F_TRUCK = 11.4;
-const F_HOME = 16;
-const F_END = 22;
-/** caminhão de entrega (o mesmo desenho da doca, visto por fora) */
-export function deliveryTruck(kit: Kit): { g: THREE.Group; wheels: THREE.Object3D[] } {
-  const g = new THREE.Group();
-  const b = new Builder();
-  const pink = kit.plain('dtPink', '#ff5fa2', 0.28, 0.1, { envK: 1.2 });
-  const white = kit.plain('dtWhite', '#fbf7f8', 0.3, 0.1, { envK: 1.1 });
-  const dark = kit.plain('dtDark', '#26222a', 0.65);
-  const chr = kit.plain('chrome', '#e9e9ef', 0.12, 1, { envK: 1.4 });
-  // baú com cantoneiras e portas
-  b.add(rbox(3.4, 1.9, 1.9, 0.06, 3), white, -0.6, 1.65, 0);
-  for (const sy of [0.72, 2.58]) for (const sz of [-1, 1]) b.add(rbox(3.44, 0.07, 0.05, 0.015, 1), pink, -0.6, sy, sz * 0.94);
-  for (const sx of [-2.28, 1.08]) for (const sz of [-1, 1]) b.add(rbox(0.06, 1.9, 0.05, 0.015, 1), pink, sx, 1.65, sz * 0.94);
-  for (const sz of [-1, 1]) b.add(rbox(0.03, 1.7, 0.86, 0.01, 1), white, -2.32, 1.65, sz * 0.45);
-  for (const sz of [-0.12, 0.12]) b.add(new THREE.CylinderGeometry(0.018, 0.018, 1.6, 8), chr, -2.36, 1.65, sz);
-  const lm = kit.canvasMat('dtLogo', brandCanvas(800, 200), { rough: 0.4 });
-  b.add(new THREE.PlaneGeometry(2.5, 0.63), lm, -0.6, 1.7, 0.956);
-  b.add(new THREE.PlaneGeometry(2.5, 0.63), lm, -0.6, 1.7, -0.956, 0, Math.PI);
-  // chassi, cabine com para-brisa inclinado, grade, faróis, retrovisores
-  b.add(rbox(4.9, 0.18, 1.1, 0.03, 1), dark, 0, 0.55, 0);
-  b.add(rbox(1.25, 0.85, 1.8, 0.12, 4), pink, 1.85, 0.98, 0);
-  b.add(rbox(1.0, 0.85, 1.72, 0.16, 4), pink, 1.72, 1.72, 0);
-  b.add(rbox(0.05, 0.6, 1.46, 0.02, 2), kit.glass('dtGlass', '#2a3c4c', 0.86), 2.215, 1.72, 0);
-  for (const sz of [-1, 1]) {
-    b.add(rbox(0.62, 0.5, 0.04, 0.02, 2), kit.glass('dtGlass', '#2a3c4c', 0.86), 1.76, 1.74, sz * 0.85);
-    b.add(rbox(0.08, 0.2, 0.32, 0.05, 2), kit.plain('dtLamp', '#fffbe8', 0.2, 0, { emissive: '#fff2c8', ei: 1.1 }), 2.46, 0.95, sz * 0.62);
-    b.add(rbox(0.1, 0.26, 0.05, 0.02, 1), dark, 2.12, 1.6, sz * 1.02);
-    b.add(rbox(0.14, 0.03, 0.05, 0.008, 1), chr, 1.9, 1.16, sz * 0.915);
-    b.add(rbox(0.05, 0.12, 0.22, 0.02, 1), kit.plain('dtTail', '#e8283a', 0.3, 0, { emissive: '#ff2030', ei: 0.7 }), -2.34, 0.66, sz * 0.78);
-  }
-  for (let i = 0; i < 4; i++) b.add(rbox(0.04, 0.035, 0.7, 0.01, 1), chr, 2.485, 0.8 + i * 0.075, 0);
-  b.add(rbox(0.16, 0.2, 1.84, 0.05, 2), white, 2.48, 0.55, 0);
-  g.add(b.build({ shadow: kit.tier >= 3 }));
-  const wheels: THREE.Object3D[] = [];
-  for (const wx of [-1.7, -0.85, 1.75])
-    for (const sz of [-1, 1]) {
-      const w = new Builder();
-      w.add(new THREE.TorusGeometry(0.3, 0.13, 10, 24), dark, 0, 0, 0);
-      w.add(new THREE.CylinderGeometry(0.22, 0.24, 0.16, 20).rotateX(Math.PI / 2), chr, 0, 0, 0);
-      for (let i = 0; i < 5; i++) w.add(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6).rotateX(Math.PI / 2), dark, Math.cos((i * Math.PI * 2) / 5) * 0.12, Math.sin((i * Math.PI * 2) / 5) * 0.12, 0);
-      const wg = w.build();
-      wg.position.set(wx, 0.43, sz * 0.8);
-      wheels.push(wg);
-      g.add(wg);
-    }
-  return { g, wheels };
-}
-
-export async function playFactoryIntro(root: HTMLElement): Promise<void> {
-  const c = new Cine({
-    id: 'fabricapink',
-    root,
-    duration: F_END,
-    music: 'pinkIntro2',
-    vignette: 'rgba(50,30,90,.35)',
-    grade: 'saturate(1.08)',
-    iconBg: 'rgba(138,92,255,.9)',
-    subs: [
-      { t: 0.6, end: F_BELT - 0.3, icons: [ic('store', 28), ic('heart', 28)], text: () => t('pink.if.s1', 'As lojas não param de pedir produtos!') },
-      { t: F_BELT + 0.3, end: F_TRUCK - 0.3, icons: [ic('box', 28)], text: () => t('pink.if.s2', 'Separa, embala, passa a fita e... esteira!') },
-      { t: F_TRUCK + 0.2, end: F_HOME - 0.3, icons: [ic('truck', 28)], text: () => t('pink.if.s3', 'O caminhão leva tudo bem na hora.') },
-      { t: F_HOME + 0.3, end: F_END - 0.6, icons: [ic('factory', 28)], text: () => t('pink.if.s4', 'Seu galpão é pequeno... por enquanto!') },
-    ],
-    title: { at: F_HOME + 1.2, text: () => t('pink.mode.factory', 'Fábrica').toUpperCase(), tagline: () => t('pink.if.tag', 'Embale os pedidos e encha o caminhão!'), colors: ['#fffaff', '#e3d6ff', '#8a5cff', '#2a1450'], top: '28%' },
-  });
-  const { st, scene, cam, kit } = setup(c, 50);
-  scene.background = new THREE.Color('#d9d2ee');
-  scene.fog = new THREE.Fog('#d9d2ee', 26, 60);
-  const hall = new THREE.Group();
-  scene.add(hall);
-  // galpão: piso de cimento com faixas, paredes de chapa, pilares e lâmpadas
-  const b = new Builder();
-  b.addW(new THREE.PlaneGeometry(60, 24).rotateX(-Math.PI / 2), kit.surf('ifFloor', 'concrete', { rough: 0.8, envK: 0.6 }), 0, 0, -4);
-  b.addW(new THREE.BoxGeometry(34, 6, 0.2), kit.surf('ifWall', 'plaster', { color: '#e6dcf8', rough: 1 }), 0, 3, -9);
-  const yel = kit.plain('ifYel', '#ffc83a', 0.6);
-  for (const z of [-1.1, 1.3]) b.add(new THREE.PlaneGeometry(26, 0.1).rotateX(-Math.PI / 2), yel, 0, 0.006, z);
-  const steel = kit.plain('ifSteel', '#7a5ad8', 0.45, 0.4);
-  for (let x = -12; x <= 12; x += 6) {
-    b.add(rbox(0.28, 6, 0.28, 0.03, 1), steel, x, 3, -8.7);
-    b.add(rbox(0.22, 0.3, 14, 0.03, 1), steel, x, 5.6, -3);
-    b.add(rbox(1.6, 0.06, 0.24, 0.02, 1), kit.plain('ifLamp', '#ffffff', 0.4, 0, { emissive: '#fff6e8', ei: 1.5 }), x + 3, 5.0, -3);
-  }
-  // esteira: estrutura, rolos e borracha
-  const belt = { x0: -8, x1: 8, y: 0.86, z: 0.2 };
-  b.add(rbox(belt.x1 - belt.x0, 0.05, 0.7, 0.02, 1), kit.plain('ifBelt', '#34303c', 0.8), 0, belt.y, belt.z);
-  for (const sz of [-1, 1]) b.add(rbox(belt.x1 - belt.x0, 0.16, 0.05, 0.015, 1), steel, 0, belt.y, belt.z + sz * 0.39);
-  for (let x = -7.6; x <= 7.7; x += 1.9) for (const sz of [-1, 1]) b.add(rbox(0.07, belt.y, 0.07, 0.01, 1), kit.plain('ifLeg', '#b8bcc8', 0.35, 0.8), x, belt.y / 2, belt.z + sz * 0.33);
-  hall.add(b.build());
-  // estantes cheias no fundo
-  const items: PlacedItem[] = [];
-  const cnt = { n: 0 };
-  const cats = CATS.map((k) => k.id);
-  for (let i = 0; i < 9; i++) stocked(kit, hall, items, 'shelf', -9.6 + i * 2.4, -5.4, 0, [cats[i % cats.length]], cnt);
-  const field = new ProductField(kit, false);
-  field.rebuild(items);
-  hall.add(field.group);
-  // caixas na esteira (algumas abertas, com produto à vista)
-  const card = kit.surf('cardboard', 'cardboard', { rough: 1, envK: 0.2, uvMeters: false });
-  const tape = kit.plain('ifTape', '#ff8cc0', 0.35);
-  const boxes: THREE.Group[] = [];
-  const show: Product[] = PRODUCTS.filter((p) => p.tier > 1);
-  for (let i = 0; i < 8; i++) {
-    const bb = new Builder();
-    const open = i % 3 === 1;
-    if (open) {
-      for (const s of [-1, 1]) {
-        bb.add(rbox(0.5, 0.34, 0.015, 0.004, 1), card, 0, 0.17, s * 0.19);
-        bb.add(rbox(0.015, 0.34, 0.4, 0.004, 1), card, s * 0.25, 0.17, 0);
-        bb.add(rbox(0.5, 0.012, 0.18, 0.004, 1), card, 0, 0.36, s * 0.27, s * 0.5);
-      }
-      bb.add(rbox(0.5, 0.015, 0.4, 0.004, 1), card, 0, 0.01, 0);
-    } else {
-      bb.add(rbox(0.5, 0.36, 0.4, 0.012, 2), card, 0, 0.18, 0);
-      bb.add(rbox(0.504, 0.364, 0.07, 0.01, 1), tape, 0, 0.18, 0);
-    }
-    const g = bb.build();
-    if (open)
-      for (let k = 0; k < 4; k++) {
-        const m = productMesh(kit, show[(i * 5 + k * 7) % show.length]);
-        m.position.set(-0.13 + (k % 2) * 0.26, 0.16, -0.08 + Math.floor(k / 2) * 0.16);
-        g.add(m);
-      }
-    boxes.push(g);
-    hall.add(g);
-  }
-  const { g: truck, wheels } = deliveryTruck(kit);
-  truck.position.set(30, 0, 3.4);
-  hall.add(truck);
-  const bloop = new PaperChar(mySpec(), { radius: 0.4, cell: 128, shadow: true });
-  scene.add(bloop.root);
-  // chuva de pedidos (papéis)
-  const paper = document.createElement('canvas');
-  paper.width = 96;
-  paper.height = 128;
-  const px = paper.getContext('2d')!;
-  px.fillStyle = '#fffdf6';
-  px.fillRect(0, 0, 96, 128);
-  px.fillStyle = '#8a5cff';
-  px.fillRect(0, 0, 96, 22);
-  for (let i = 0; i < 4; i++) {
-    px.fillStyle = ['#ff5fa2', '#ffc83a', '#5ec8ff', '#5ee08a'][i];
-    px.fillRect(10, 34 + i * 22, 14, 14);
-    px.fillStyle = '#cfc6d8';
-    px.fillRect(32, 38 + i * 22, 52 - (i % 2) * 14, 7);
-  }
-  const pm = kit.canvasMat('ifPaper', paper, { rough: 0.9 }) as THREE.MeshStandardMaterial;
-  pm.side = THREE.DoubleSide;
-  const sheets = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.28, 0.37), pm, 46);
-  sheets.frustumCulled = false;
-  scene.add(sheets);
-  const M = new THREE.Matrix4();
-  const E = new THREE.Euler();
-  const Q = new THREE.Quaternion();
-  const one = new THREE.Vector3(1, 1, 1);
-  const v = new THREE.Vector3();
-  const l = new THREE.Vector3();
-  const cam2 = new Track3([[F_BELT, -4.6, 1.5, 3.4], [F_BELT + 3, -0.4, 1.35, 2.7], [F_TRUCK, 3.6, 1.9, 4.4]]);
-  let phase = 0;
-  c.onFrame = (tt, dt) => {
-    if ((tt >= F_BELT - 0.3 && tt < F_BELT) || (tt >= F_TRUCK - 0.3 && tt < F_TRUCK) || (tt >= F_HOME - 0.3 && tt < F_HOME)) c.fade(true);
-    const ph = tt < F_BELT ? 0 : tt < F_TRUCK ? 1 : tt < F_HOME ? 2 : 3;
-    if (ph !== phase) {
-      phase = ph;
-      sheets.visible = false;
-      c.fade(false);
-      if (ph === 3) {
-        for (const o of hall.children) if (o.userData.kind || boxes.includes(o as THREE.Group)) o.visible = false;
-        field.group.visible = false;
-        truck.position.set(5.4, 0, -1.6);
-        truck.rotation.y = -0.5;
-      }
-    }
-    for (const [i, g] of boxes.entries()) {
-      const f = ((i / boxes.length + tt * 0.075) % 1) * (belt.x1 - belt.x0);
-      g.position.set(belt.x0 + f, belt.y + 0.03, belt.z);
-    }
-    if (ph === 0) {
-      bloop.root.position.set(0, tt > 3 ? Math.abs(Math.sin(tt * 7)) * 0.16 : 0, 2.4);
-      bloop.update(dt, cam, { yaw: Math.sin(tt * 2.2) * 0.8, speed: 0, act: -1, happy: tt > 2.6 });
-      for (let i = 0; i < 46; i++) {
-        const fall = clamp((tt - 0.4 - (i % 23) * 0.13) / 2.4);
-        const y = lerp(5.5, 0.03 + (i % 5) * 0.012, easeOut(fall));
-        const sway = (1 - fall) * Math.sin(tt * 3 + i);
-        E.set(-Math.PI / 2 * fall + sway * 0.6, sway, i * 1.3);
-        M.compose(v.set(Math.sin(i * 12.9) * 2.9 + sway * 0.4, y, 2.2 + Math.cos(i * 7.7) * 1.7), Q.setFromEuler(E), one);
-        sheets.setMatrixAt(i, M);
-      }
-      sheets.instanceMatrix.needsUpdate = true;
-      cam.position.set(lerp(1.6, 0.4, ease(seg(tt, 0, F_BELT))), 1.5, lerp(6.4, 5.4, ease(seg(tt, 0, F_BELT))));
-      cam.lookAt(0, 1.0, 1.6);
-    } else if (ph === 1) {
-      const top = boxes[3].position;
-      bloop.root.position.set(top.x, top.y + 0.38 + Math.abs(Math.sin(tt * 4)) * 0.05, top.z);
-      bloop.update(dt, cam, { yaw: 0.5 + Math.sin(tt * 1.6) * 0.5, speed: 0, act: -1, happy: true });
-      cam2.at(tt, v);
-      cam.position.copy(v);
-      cam.lookAt(l.set(lerp(v.x, top.x, 0.45) + 0.4, 1.0, 0));
-    } else if (ph === 2) {
-      const k = ease(seg(tt, F_TRUCK + 0.6, F_HOME));
-      truck.position.set(lerp(-1.5, 15, k * k), Math.sin(tt * 22) * 0.008, 3.4);
-      for (const w of wheels) w.rotation.z = -truck.position.x / 0.43;
-      bloop.root.position.set(-4.6, Math.abs(Math.sin(tt * 6)) * 0.22, 3.6);
-      bloop.update(dt, cam, { yaw: 0.9, speed: 0, act: (tt * 1.5) % 1, happy: true });
-      cam.position.set(lerp(-5.8, -4.6, k), 1.7, 9.4);
-      cam.lookAt(lerp(-1.4, 2.4, k), 1.3, 3);
-    } else {
-      bloop.root.position.set(0.2, 0, 1.9);
-      bloop.update(dt, cam, { yaw: Math.sin(tt) * 0.3, speed: 0, act: -1, happy: true });
-      cam.position.set(0, lerp(2.2, 1.5, ease(seg(tt, F_HOME, F_END))), lerp(9.5, 6.4, ease(seg(tt, F_HOME, F_END))));
-      cam.lookAt(0.6, 1.7, 0);
-      if (tt > F_END - 0.9) c.fade(true);
-    }
-    cam.updateMatrixWorld();
-    field.update(cam);
-    st.render();
-  };
-  c.onDispose = () => {
-    bloop.dispose();
-    field.dispose();
-    sheets.geometry.dispose();
-    sheets.dispose();
-    kit.dispose();
-  };
-  try {
-    st.r.compile(scene, cam);
-  } catch {
-    /* */
-  }
-  await c.play();
-}
+/* A abertura da FÁBRICA está em fabrica.ts; aqui fica só o tema dela. */
 registerTheme({
   id: 'pinkIntro2',
   name: 'Fábrica Pink — Abertura (linha de montagem)',

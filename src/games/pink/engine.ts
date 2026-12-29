@@ -315,6 +315,14 @@ export class Engine {
   }
   /** câmera parada olhando um trabalho (balcão do caixa); null = volta para os olhos, sem pulo */
   view: { p: THREE.Vector3; look: THREE.Vector3; fov?: number } | null = null;
+  /** corte seco para outra câmera (sem deslizar da anterior) */
+  cutView(v: NonNullable<Engine['view']>): void {
+    this.view = v;
+    this.viewK = 1;
+    this.viewF = v.fov ?? 52;
+    this.viewP.copy(v.p);
+    this.viewQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(v.p, v.look, this.camera.up));
+  }
   private viewF = 52;
   private viewK = 0;
   private viewP = new THREE.Vector3();
@@ -411,6 +419,12 @@ export class Engine {
     return g;
   }
   private tapeMat = () => this.kit.plain('tape', '#d8c8a0', 0.4, 0, { envK: 1 });
+  /** a mesma fita, vista dos dois lados (a tira solta mostra o verso) */
+  private fitaMat = () => {
+    const m = this.kit.plain('fita', '#d8c8a0', 0.4, 0, { envK: 1 });
+    m.side = THREE.DoubleSide;
+    return m;
+  };
   /** caixa na mão abrindo ou fechando */
   private abre: AbreCaixa | null = null;
   private maos: MaosCaixa | null = null;
@@ -422,14 +436,14 @@ export class Engine {
     if (!l || (l.kind !== 'box' && l.kind !== 'parcel') || l.data.open || this.abre) return false;
     l.data.open = true;
     this.refreshBox(l);
-    this.abre = new AbreCaixa(l.mesh, this.tapeMat(), 'open');
+    this.abre = new AbreCaixa(l.mesh, this.fitaMat(), 'open');
     return true;
   }
   /** fecha e lacra a caixa que está na mão */
   closeCarry(): boolean {
     const l = this.carry;
     if (!l || !l.data.open || this.abre) return false;
-    this.abre = new AbreCaixa(l.mesh, this.tapeMat(), 'close', () => {
+    this.abre = new AbreCaixa(l.mesh, this.fitaMat(), 'close', () => {
       this.abre = null;
       l.data.open = false;
       this.refreshBox(l);
@@ -454,7 +468,7 @@ export class Engine {
   }
   /** abre ou fecha uma caixa parada na cena */
   animBox(g: THREE.Object3D, mode: 'open' | 'close' | 'fold', end?: () => void): AbreCaixa {
-    const a = new AbreCaixa(g, this.tapeMat(), mode, end);
+    const a = new AbreCaixa(g, this.fitaMat(), mode, end);
     this.abrindo.push(a);
     return a;
   }
@@ -670,7 +684,7 @@ export class Engine {
     if (this.camv.mode === 'fp') {
       const box = this.carry?.kind === 'box' || this.carry?.kind === 'parcel';
       this.heldPivot.add(m);
-      this.held = new HeldItem(m, { base: box ? [0.02, -0.41, -0.93] : this.carry?.kind === 'trash' ? [0.4, -0.58, -0.86] : [0.2, -0.24, -0.42], rot: box ? [0.52, 0, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
+      this.held = new HeldItem(m, { base: box ? [0.02, -0.33, -0.95] : this.carry?.kind === 'trash' ? [0.4, -0.58, -0.86] : [0.2, -0.24, -0.42], rot: box ? [0.52, 0, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
     } else {
       this.held = null;
       this.scene.add(m);
@@ -720,7 +734,7 @@ export class Engine {
         const k = this.abre?.lift ?? 0;
         if (k > 0) {
           const far = this.camera.aspect < 1 ? -1.25 : -0.92;
-          m.position.lerp(_v.set(0, -0.07, far), k);
+          m.position.lerp(_v.set(-0.03, -0.09, far), k);
           m.rotation.set(m.rotation.x + (0.72 - m.rotation.x) * k, m.rotation.y * (1 - k), m.rotation.z * (1 - k * 0.7));
         }
         if (!this.maos) this.heldPivot.add((this.maos = new MaosCaixa(this.kit)).root);

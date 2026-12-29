@@ -99,6 +99,8 @@ export interface FactoryOpts {
   onCoins(n: number): void;
   /** galpão mudou de tamanho: recarrega a cena */
   onReload?(): void;
+  /** abertura: a fábrica trabalha sozinha, sem interface, sem pedidos e sem salvar */
+  film?: boolean;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -297,6 +299,11 @@ export class Factory {
     e.camv.mountButton(this.hud.top, { label: t('pink.cam', 'Câmera') });
     // botão do topo vira "Despachar" (caminhão)
     e.frame = (dt) => this.frame(dt);
+    if (o.film) {
+      o.root.querySelector<HTMLElement>('.pk-hud')?.style.setProperty('display', 'none');
+      e.start();
+      return;
+    }
     for (let i = 0; i < 2; i++) this.newTicket();
     this.showTickets(true);
     this.refreshHud();
@@ -1174,7 +1181,7 @@ export class Factory {
   private frame(dt: number): void {
     const e = this.e;
     this.field.update(e.camera);
-    const lock = !!this.hud.overlay;
+    const lock = !!this.hud.overlay || !!this.o.film;
     if (this.smashCd > 0) this.smashCd -= dt;
     if (this.useHeld && !lock && this.aim?.kind === 'smash') this.smash();
     if (lock !== this.lastLock) {
@@ -1285,6 +1292,7 @@ export class Factory {
       }
       r.w.update(dt, e.camera, []);
     }
+    if (this.o.film) return;
     // novos bilhetes
     this.ticketT -= dt;
     if (this.ticketT <= 0) {
@@ -1331,6 +1339,47 @@ export class Factory {
     this.hud.modal(p);
     this.lastLock = p;
   }
+  /** o que a abertura dirige (a cena é a do jogo) */
+  palco() {
+    const parcel = (x: number, y: number, z: number, ry?: number) => this.e.spawnBox(null, 0, x, y, z, { kind: 'parcel', ry });
+    return {
+      table: TABLE,
+      racks: this.racks as readonly Rack[],
+      beltX: TABLE.x + 1.4,
+      worker: (spec: ConstructorParameters<typeof Walker>[0], x: number, z: number): Walker => {
+        const w = new Walker(spec, x, z, 0.36);
+        w.speed = 1.6;
+        this.e.scene.add(w.char.root);
+        this.robots.push({ w, st: 'film', t: 0, carry: [] });
+        return w;
+      },
+      go: (w: Walker, x: number, z: number) => w.go(this.nav, x, z),
+      /** caixa lacrada na esteira, a k metros do começo */
+      belt: (k: number) => {
+        const l = parcel(TABLE.x + 1.4 + k, CONV_Y + 0.2, -4, 0);
+        this.e.phys.remove(l);
+        this.conveyor?.items.push({ l, m: l.mesh, k, ticketPay: 0 });
+      },
+      /** pilha dentro do baú */
+      load: (n: number) => {
+        for (let i = 0; i < n; i++) parcel(BED.x0 + 1.5 + Math.floor(i / 6) * 0.6, BED.y + 0.19 + (Math.floor(i / 3) % 2) * 0.35, -4 + ((i % 3) - 1) * 0.6, 0);
+      },
+      /** o caminhão sai com as caixas dentro */
+      depart: () => {
+        const tr = this.truck;
+        if (!tr) return;
+        for (const l of this.e.phys.items.filter((q) => q.kind === 'parcel' && this.inTruck(q))) {
+          this.e.phys.remove(l);
+          l.mesh.visible = true;
+          tr.g.attach(l.mesh);
+        }
+        tr.phase = 'away';
+        tr.t = 0;
+        this.truckPhys(false);
+        sfx.play('truck');
+      },
+    };
+  }
   private debugApi(): Record<string, unknown> {
     return {
       f: this,
@@ -1376,6 +1425,6 @@ export class Factory {
     this.pele.dispose();
     this.e.dispose();
     void this.destroyed;
-    music.play('pink');
+    if (!this.o.film) music.play('pink');
   }
 }

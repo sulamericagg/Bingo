@@ -73,19 +73,50 @@ export function boxGeo(): NonNullable<typeof G> {
   return G;
 }
 
-/** o que aparece dentro da caixa aberta: quantos e em que altura (a camada de baixo é uma divisória) */
-export function boxFill(p: Product, n: number): { n: number; y: number; s: number } {
-  const full = Math.max(0, Math.min(1, n / Math.max(1, p.box)));
-  const s = Math.min(1, (BOX_H * 0.93) / Math.max(0.05, SHAPE_DIM[p.shape][1]));
-  // cheia: o topo dos produtos chega perto da boca; vai baixando conforme esvazia
-  const room = Math.max(0, BOX_H * 0.9 - SHAPE_DIM[p.shape][1] * s);
-  return { n: n > 0 ? Math.max(1, Math.ceil(6 * full)) : 0, y: n > 0 ? room * (0.4 + 0.6 * full) : 0, s };
+/** como o produto se arruma na caixa: o que é alto vai deitado (rótulo para cima, tampa para o fundo) em camadas
+ *  desencontradas; o resto vai em pé, em fileiras */
+function arruma(p: Product): { flat: boolean; s: number; w: number; h: number; d: number; cols: number; rows: number } {
+  const [w, h, d] = SHAPE_DIM[p.shape];
+  const flat = h > 1.25 * Math.max(w, d);
+  const [ew, eh, ed] = flat ? [w, d, h] : [w, h, d];
+  const s = Math.min(1, 0.36 / ed, 0.48 / ew, 0.3 / eh);
+  return { flat, s, w: ew * s, h: eh * s, d: ed * s, cols: Math.max(1, Math.floor(0.487 / (ew * s + 0.004))), rows: Math.max(1, Math.floor(0.364 / (ed * s + 0.003))) };
+}
+/** o que aparece dentro da caixa aberta: camadas à vista (as duas de cima) e a altura da divisória embaixo delas */
+export function boxFill(p: Product, n: number): { n: number; y: number } {
+  if (n <= 0) return { n: 0, y: 0 };
+  const q = arruma(p);
+  const per = q.cols * q.rows;
+  const full = Math.min(1, n / Math.max(1, p.box));
+  const alt = Math.min(2, Math.ceil(Math.max(n, p.box) / per)) * q.h;
+  // cheia: chega perto da boca; vai baixando conforme esvazia
+  const room = Math.max(0, BOX_H * 0.86 - alt);
+  return { n, y: room * (0.45 + 0.55 * full) };
 }
 /** produtos que aparecem dentro da caixa aberta (espaço da caixa) */
 export function inBox(p: Product, n: number): THREE.Matrix4[] {
   const out: THREE.Matrix4[] = [];
-  const f = boxFill(p, n);
-  for (let i = 0; i < f.n; i++) out.push(new THREE.Matrix4().makeScale(f.s, f.s, f.s).setPosition(-BOX_W * 0.3 + (i % 3) * BOX_W * 0.3, -BOX_H / 2 + 0.01 + f.y, -BOX_D * 0.18 + Math.floor(i / 3) * BOX_D * 0.36));
+  if (n <= 0) return out;
+  const q = arruma(p);
+  const per = q.cols * q.rows;
+  const camadas = Math.ceil(n / per);
+  const de = Math.max(0, camadas - 2);
+  const y0 = -BOX_H / 2 + 0.01 + boxFill(p, n).y;
+  const folga = q.rows === 1 && camadas > 1 ? (0.362 - q.d) / 2 : 0;
+  const rot = q.flat ? new THREE.Matrix4().makeRotationX(-Math.PI / 2) : new THREE.Matrix4();
+  for (let i = de * per; i < n; i++) {
+    const c = Math.floor(i / per);
+    const na = Math.min(per, n - c * per);
+    const k = i - c * per;
+    // a primeira fileira é a do fundo; a que não enche fica centralizada
+    const linha = Math.floor(k / q.cols);
+    const nl = Math.min(q.cols, na - linha * q.cols);
+    const x = ((k % q.cols) - (nl - 1) / 2) * Math.min(0.487 / q.cols, 0.487 / nl);
+    const z = (linha - (q.rows - 1) / 2) * (0.364 / q.rows) + (c === camadas - 1 ? folga : -folga);
+    // deitado: o pé do produto fica para a frente e as costas embaixo
+    const m = new THREE.Matrix4().makeTranslation(x, y0 + (c - de) * q.h + (q.flat ? q.h / 2 : 0), z + (q.flat ? q.d / 2 : 0));
+    out.push(m.multiply(rot).multiply(new THREE.Matrix4().makeScale(q.s, q.s, q.s)));
+  }
   return out;
 }
 

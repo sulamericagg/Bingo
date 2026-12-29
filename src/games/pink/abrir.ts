@@ -41,7 +41,8 @@ export const ABRE_T = 1.34;
 const SEG = 30;
 const TW = 0.066;
 const LEN = BOX_D + 0.07;
-/** fita colada no meio da caixa que descola de trás para a frente */
+/** fita colada no meio da caixa: a ponta sai da beirada da frente e descola até o fundo, puxada para quem abre
+ *  (a mão nunca precisa passar por cima da caixa) */
 class Fita {
   readonly mesh: THREE.Mesh;
   /** ponta solta, onde a mão puxa (espaço da caixa) */
@@ -59,10 +60,11 @@ class Fita {
     const top = BOX_H / 2 + 0.0145;
     const z0 = -BOX_D / 2 - 0.035;
     const zc = z0 + clamp(s) * LEN;
-    const put = (i: number, y: number, z: number, w = 1) => {
+    const put = (i: number, y: number, zz: number, w = 1) => {
+      const z = -zz;
       for (let k = 0; k < 2; k++) {
         const o = (i * 2 + k) * 3;
-        this.p[o] = (k ? 0.5 : -0.5) * TW * w;
+        this.p[o] = (k ? -0.5 : 0.5) * TW * w;
         this.p[o + 1] = y;
         this.p[o + 2] = z;
       }
@@ -78,17 +80,16 @@ class Fita {
     // solta: sai do ponto de contato fazendo uma curva para cima e para a frente
     let [y, z] = flat(zc);
     let a = 0;
-    // o que já saiu vai se amassando dentro da mão: só um palmo fica esticado
-    const free = clamp(s) * LEN;
-    const vis = free < 0.15 ? free : 0.15 + (free - 0.15) * 0.12;
+    // volta por cima, esticada na direção de quem puxa: a mão fica perto da beirada da frente
+    const vis = clamp(s) * LEN * 0.86;
     const d = n ? vis / n : 0;
     for (let i = n - 1; i >= 0; i--) {
-      a += (1.3 - a) * Math.min(1, d * 34);
+      a += (2.72 - a) * Math.min(1, d * 26);
       y += Math.sin(a) * d;
       z += Math.cos(a) * d;
       put(i, y, z, 1 - 0.16 * Math.sin((i / Math.max(1, n)) * Math.PI));
     }
-    this.end.set(0, y, z);
+    this.end.set(0, y, -z);
     const g = this.mesh.geometry;
     g.getAttribute('position').needsUpdate = true;
     g.computeVertexNormals();
@@ -174,7 +175,7 @@ export class AbreCaixa {
     const f = clamp((t - TAPE[1]) / 0.3);
     const m = this.fita.mesh;
     m.visible = f < 1;
-    m.position.set(f * 0.42, f * 0.06 - f * f * 0.42, f * 0.2);
+    m.position.set(f * 0.4, f * 0.05 - f * f * 0.45, f * 0.3);
     m.rotation.set(0, 0, -f * 1.3);
     m.scale.setScalar(1 - 0.5 * f * f);
     for (const [i, a, b] of ABAS) setFlap(this.g, i, this.mode === 'open' ? swing((t - a) / (b - a)) : smooth((t - a) / (b - a)));
@@ -229,10 +230,11 @@ class Braco {
     this.mesh = new THREE.Mesh(g, skin);
     this.mesh.frustumCulled = false;
   }
-  set(p: THREE.Vector3, back: THREE.Vector3, el: THREE.Vector3, om: THREE.Vector3): void {
+  /** punho, cotovelo e ombro: dois trechos retos com a dobra arredondada no cotovelo */
+  set(p: THREE.Vector3, el: THREE.Vector3, om: THREE.Vector3): void {
     this.c.v0.copy(p);
-    this.c.v1.copy(p).addScaledVector(back, 0.1);
-    this.c.v2.copy(el);
+    this.c.v1.copy(p).lerp(el, 0.9);
+    this.c.v2.copy(om).lerp(el, 0.9);
     this.c.v3.copy(om);
     for (let i = 0; i <= ANEIS; i++) {
       const t = i / ANEIS;
@@ -242,7 +244,7 @@ class Braco {
       this.n.set(0.15, 1, 0.35);
       this.n.addScaledVector(_d, -this.n.dot(_d)).normalize();
       this.bi.crossVectors(_d, this.n).normalize();
-      const r = 0.033 + 0.012 * Math.min(1, t * 1.6);
+      const r = 0.032 + 0.013 * Math.min(1, t * 1.5);
       for (let j = 0; j < LADO; j++) {
         const k = (j / LADO) * Math.PI * 2;
         const [cs, sn] = [Math.cos(k), Math.sin(k)];
@@ -284,8 +286,8 @@ export class MaosCaixa {
       const curta = flaps?.[s > 0 ? 2 : 3]?.o;
       const aberta = curta ? Math.min(1, -curta.rotation.x / 3) : 0;
       // fechada: mãos altas nas laterais; aberta: descem, embaixo das abas curtas
-      h.p.set(s * (BOX_W / 2 + 0.034), 0.075 - 0.15 * aberta, 0.03);
-      h.q.setFromEuler(_e.set(0.25, 0, -s * (Math.PI / 2 + 0.12), 'ZYX'));
+      h.p.set(s * (BOX_W / 2 + 0.034), 0.03 - 0.1 * aberta, 0.1);
+      h.q.setFromEuler(_e.set(0.35, 0, -s * (Math.PI / 2 + 0.12), 'ZYX'));
       let over = 0;
       const follow = (p: THREE.Vector3, rx: number, ry: number, rz: number, k: number) => {
         if (k <= 0) return;
@@ -305,34 +307,41 @@ export class MaosCaixa {
         if (s > 0) {
           const e = an.fita.end.clone().applyMatrix4(((an.fita.mesh.updateMatrix(), an.fita.mesh.matrix)));
           follow(e, -0.35, 0.15, -0.2, an.tapeK);
-          follow(tip(1, -0.1), 0.35, 0.1, 0, win(t, 0.56, 0.7));
-          follow(tip(2), 0.1, -0.9, -0.3, win(t, 0.84, 0.98));
+          follow(tip(1, -0.07), 0.35, 0.1, 0, win(t, 0.56, 0.68));
+          follow(tip(2), 0.1, 0.35, -0.3, win(t, 0.86, 0.98));
         } else {
-          follow(tip(0, 0.1), -0.7, -0.15, 0, win(t, 0.64, 0.78));
-          follow(tip(3), 0.1, 0.9, 0.3, win(t, 0.9, 1.04));
+          follow(tip(0, 0.13), 0.1, -0.2, 0, win(t, 0.66, 0.74, 0.07));
+          follow(tip(3), 0.1, -0.35, 0.3, win(t, 0.92, 1.04));
         }
       }
       h.hand.position.copy(h.p).applyMatrix4(box.matrix);
       h.hand.quaternion.copy(box.quaternion).multiply(h.q);
-      const ombro = _s.set(s * 0.46, -0.78, -0.5);
-      // mão em cima da caixa: o cotovelo sai para o lado (o braço nunca atravessa o papelão); na frente dela, vem reto
-      const lado = over * smooth((BOX_D / 2 + 0.06 - h.p.z) / 0.1);
+      // ombro parado, fora da tela, embaixo e do lado; braço e antebraço do mesmo tamanho, cotovelo para baixo e para fora
+      const ombro = _s.set(s * 0.34, -0.56, -0.24);
       const punho = () => _a.set(0, 0.004, 0.04).applyQuaternion(h.hand.quaternion).add(h.hand.position);
+      const cotovelo = () => {
+        const d = _d.subVectors(ombro, _a);
+        const D = d.length();
+        const lado = Math.max(0.36, D * 0.53);
+        const alt = Math.sqrt(Math.max(0, lado * lado - (D * D) / 4));
+        // direção da dobra: para fora e um pouco para baixo, sem a parte ao longo do braço
+        const n = _b.set(s, -0.35, 0.1);
+        d.divideScalar(D);
+        n.addScaledVector(d, -n.dot(d)).normalize();
+        return _l.copy(_a).addScaledVector(d, D / 2).addScaledVector(n, alt);
+      };
       punho();
-      const el = _l.copy(_a).lerp(ombro, 0.45);
-      el.lerp(_b.set(s * (BOX_W / 2 + 0.3), Math.max(_a.y, box.position.y + 0.14), Math.min(_a.z + 0.16, -0.72)), lado);
-      if (over > 0) {
-        // a mão acompanha o antebraço (o punho não quebra), girando em volta da ponta dos dedos
-        const ponta = TIP.clone().applyQuaternion(h.hand.quaternion).add(h.hand.position);
-        _d.set(0, 0, 1).applyQuaternion(h.hand.quaternion);
-        _q.setFromUnitVectors(_d, _b.subVectors(el, _a).normalize());
-        _q.slerp(ZERO, 1 - 0.6 * over);
-        h.hand.quaternion.premultiply(_q);
-        h.hand.position.copy(ponta).sub(_b.copy(TIP).applyQuaternion(h.hand.quaternion));
-        punho();
-      }
-      const back = new THREE.Vector3(0, 0, 1).applyQuaternion(h.hand.quaternion);
-      h.arm.set(_a, back, el, ombro);
+      let el = cotovelo();
+      // a mão acompanha o antebraço (o punho não quebra), girando em volta da ponta dos dedos
+      const ponta = TIP.clone().applyQuaternion(h.hand.quaternion).add(h.hand.position);
+      _d.set(0, 0, 1).applyQuaternion(h.hand.quaternion);
+      _q.setFromUnitVectors(_d, _b.subVectors(el, _a).normalize());
+      _q.slerp(ZERO, 1 - (0.35 + 0.45 * over));
+      h.hand.quaternion.premultiply(_q);
+      h.hand.position.copy(ponta).sub(_b.copy(TIP).applyQuaternion(h.hand.quaternion));
+      punho();
+      el = cotovelo();
+      h.arm.set(_a, el, ombro);
     }
   }
   hide(): void {

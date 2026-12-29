@@ -327,8 +327,9 @@ export async function launch(root: HTMLElement, exit: () => void, only: Mode = '
         setBrandMode(gro ? 'grocery' : mode === 'factory' ? 'factory' : 'beauty');
         if (mode === 'shop') await (await import('./intro/cinematic')).playIntro(el);
         else {
+          // (o tema da Fábrica também mora em aberturas.ts)
           const m = await import('./intro/aberturas');
-          await (gro ? m.playMarketIntro(el) : m.playFactoryIntro(el));
+          await (gro ? m.playMarketIntro(el) : (await import('./intro/fabrica')).playFactoryIntro(el));
         }
       } catch (e) {
         console.warn('[pink] intro', e);

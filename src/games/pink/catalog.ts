@@ -122,7 +122,7 @@ interface RowX {
 type Row = [string, 1 | 2 | 3, number, string, string, (SeasonId | null)?, RowX?];
 const ROWS: { cat: CatId; shape: Shape; glass?: boolean; box: number; cold?: 1 | 2; rows: Row[] }[] = [
   { cat: 'splash', shape: 'splash', box: 12, rows: [
-    ['Nuvem de Algodão', 1, 9, '#ffd6ec', '#ffffff', null, { f: 'powder' }],
+    ['Nuvem de Algodão', 1, 9, '#ff8fc6', '#ffffff', null, { f: 'powder' }],
     ['Chuva de Morango', 1, 9, '#ff6b8f', '#ffffff', 'verao', { f: 'fruit' }],
     ['Pêssego Dourado', 1, 10, '#ffb27a', '#f7e3c5', 'verao', { f: 'fruit' }],
     ['Melancia Gelada', 1, 10, '#ff5a6e', '#7fd16a', 'verao', { f: 'fresh' }],
