@@ -24,7 +24,7 @@ import { flightInvite, flightInvites, flightJoin } from './flight';
 import { mundoInvite, mundoInvites, mundoJoin } from './mundo';
 import { garimpoInvite, garimpoInvites, garimpoJoin } from './garimpo';
 import { cavaInvite, cavaInvites, cavaJoin } from './cava';
-import { raftInvite, raftInvites, muralJoin, raftJoin } from './raft';
+import { raftInvite, raftInvites, muralJoin, ouroServidores, pracaJoin, raftJoin } from './raft';
 import { duelJoin } from './duel';
 import { matchJoin } from './match';
 import { serversList, serversMatch, serversPublish, serversThumb, serversUnpublish } from './servers';
@@ -435,6 +435,18 @@ export default {
         return withHeaders(await ouroErros(req, env), cors);
       } catch (e) {
         return withHeaders(errorResponse(e), cors);
+      }
+    }
+    if (path === '/api/ouro/servidores' && (req.method === 'GET' || req.method === 'OPTIONS')) {
+      const cors = corsHeaders(req, url);
+      return req.method === 'OPTIONS' ? new Response(null, { status: 204, headers: cors }) : withHeaders(await ouroServidores(env), cors);
+    }
+    const op = /^\/api\/ouro\/(praca|presenca)\/(\d{1,2})(?:\/(\d{1,2}))?$/.exec(path);
+    if (op && (op[1] === 'presenca' || op[3])) {
+      try {
+        return await pracaJoin(req, env, op[1], Number(op[2]), Number(op[3] ?? 0));
+      } catch (e) {
+        return errorResponse(e);
       }
     }
     const ot = /^\/api\/ouro\/(room|rota)\/([A-Z0-9]{5})$/.exec(path);

@@ -15,6 +15,7 @@
  * Sem texto livre: nome passa por safeName; empresa e caminhão são número e modelo.
  */
 import { Auc, CREW_MAX, CREW_WAIT, lotOf, turnOf, TURN, LIVE, type Bid, type CrewRoom, type Mate } from './ouro-src/games/ouro/company/market';
+import { noBrasil } from './ouro-praca';
 import { safeName } from './moderation';
 import { cleanName, json, PLAYER_ID_RE, randomString } from './util';
 
@@ -23,6 +24,8 @@ const KEEP = 400;
 interface Att {
   mural: true;
   town: number;
+  /** servidor aberto do aplicativo próprio (cidades de verdade) */
+  br?: true;
   me: Mate;
   /** sala de espera em que está */
   k: string;
@@ -97,7 +100,7 @@ export class Mural {
         }
       }
     const a: Att = {
-      mural: true, town: Number(q('mural')), k: s.crew[k] ? k : '', at: 0,
+      mural: true, town: Number(q('mural')), ...(q('br') ? { br: true as const } : {}), k: s.crew[k] ? k : '', at: 0,
       me: { id, name: safeName(cleanName(q('name'))) || 'Bloop', skin: SKIN_RE.test(q('skin')) ? q('skin') : 'bloop', firm: Math.max(1, Math.min(3, Math.floor(Number(q('firm'))) || 1)), truck: SKIN_RE.test(q('truck')) ? q('truck') : 'carcara' },
     };
     ws.serializeAttachment(a);
@@ -123,7 +126,7 @@ export class Mural {
     const now = secs();
     if (m?.t === 'take' && typeof m.k === 'string') {
       const k = m.k;
-      const l = lotOf(a.town, k, now, (q) => this.took(s, q));
+      const l = noBrasil(!!a.br, () => lotOf(a.town, k, now, (q) => this.took(s, q)));
       const why = !l || l.job.crew ? 'gone' : this.took(s, k) !== undefined ? 'took' : now - a.at < 4 ? 'wait' : '';
       if (why) return this.send(ws, { t: 'no', k, why });
       a.at = now;
@@ -136,7 +139,7 @@ export class Mural {
       const slot = Number(p?.[1]);
       if (!p || slot >= LIVE || Number(p[2]) !== turnOf(a.town, slot, now)) return this.send(ws, { t: 'no', a: m.a, why: 'over' });
       const list = s.bids[m.a] ?? [];
-      const auc = new Auc(a.town, slot, Number(p[2])).to(now, list);
+      const auc = noBrasil(!!a.br, () => new Auc(a.town, slot, Number(p[2])).to(now, list));
       const n = Math.floor(m.n);
       const why = auc.done ? 'over' : auc.lead?.id === a.me.id ? 'lead' : n < auc.next || n > auc.next + auc.step * 40 ? 'low' : '';
       if (why) return this.send(ws, { t: 'no', a: m.a, why });
@@ -147,7 +150,7 @@ export class Mural {
     } else if (m?.t === 'sit' && typeof m.k === 'string') {
       const k = m.k;
       let c = s.crew[k];
-      const l = lotOf(a.town, k, now, (q) => this.took(s, q));
+      const l = noBrasil(!!a.br, () => lotOf(a.town, k, now, (q) => this.took(s, q)));
       if (!l?.job.crew || (!c && this.took(s, k) !== undefined)) return this.send(ws, { t: 'no', k, why: 'gone' });
       if (c && c.who.length >= CREW_MAX && !c.who.some((w) => w.id === a.me.id)) return this.send(ws, { t: 'no', k, why: 'full' });
       if (a.k && a.k !== k) this.out(s, a);
