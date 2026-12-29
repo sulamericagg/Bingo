@@ -79,8 +79,11 @@ void main(){
 const MB_FS = /* glsl */ `
 precision highp float;
 uniform sampler2D tScene; uniform sampler2D tDepth; uniform mat4 uInvVP; uniform mat4 uPrevVP; uniform float uStrength; uniform float uMax; uniform float uSeed;
+uniform float uStill; uniform float uNear; uniform float uFar;
 varying vec2 vUv;
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+// 0 = anda com a câmera (mão, ferramenta, painel, banco), 1 = mundo lá fora
+float outside(float d){ return smoothstep(uStill * 0.85, uStill * 1.15 + 1e-4, uNear * uFar / (uFar - d * (uFar - uNear))); }
 void main(){
   float z = texture2D(tDepth, vUv).r;
   vec4 wp = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
@@ -88,6 +91,7 @@ void main(){
   vec4 pc = uPrevVP * wp;
   vec2 vel = (vUv - (pc.xy / pc.w * 0.5 + 0.5)) * uStrength;
   if (pc.w <= 0.0) vel = vec2(0.0);
+  vel *= outside(z);
   float l = length(vel);
   vec3 col = texture2D(tScene, vUv).rgb;
   if (l > 0.0008) {
@@ -96,8 +100,10 @@ void main(){
     float wsum = 1.0;
     for (int i = 0; i < TAPS; i++) {
       float t = (float(i) + 0.5 + j) / float(TAPS) - 0.5;
-      col += texture2D(tScene, vUv + vel * t).rgb;
-      wsum += 1.0;
+      vec2 q = vUv + vel * t;
+      float w = outside(texture2D(tDepth, q).r); // a borda do painel não escorre para a paisagem
+      col += texture2D(tScene, q).rgb * w;
+      wsum += w;
     }
     col /= wsum;
   }
@@ -109,7 +115,7 @@ uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tPart; uni
 uniform vec2 uTexel; uniform float uBloom; uniform float uExposure; uniform float uVignette; uniform float uTime; uniform float uGain;
 uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform vec3 uSunDir; uniform vec3 uSunFog; uniform float uFogD; uniform float uNear; uniform float uFar;
 #if HEAT == 1
-uniform vec4 uHeat[4];
+uniform vec4 uHeat[4]; uniform float uMirage;
 #endif
 varying vec2 vUv;
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -138,6 +144,18 @@ void main(){
     float m = exp(-dq.x * dq.x) * smoothstep(-0.6, 0.3, dq.y) * exp(-max(dq.y, 0.0) / 3.2);
     float ph = dq.y * 9.0 - uTime * 7.0 + sin(dq.x * 5.0 + uTime * 3.1) * 1.6;
     sUv += vec2(sin(ph), 0.35 * cos(ph * 1.3 + 1.0)) * m * hs.w * hs.z * 0.03 * vec2(1.0 / asp, 1.0);
+  }
+  // miragem (deserto, asfalto quente): o que está longe e rente ao chão treme em ondas que sobem
+  if (uMirage > 0.001) {
+    float mz = texture2D(tDepth, vUv).r;
+    float mvz = uNear * uFar / (uFar - mz * (uFar - uNear));
+    vec4 m4 = uProjInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+    vec3 mvd = normalize(m4.xyz / m4.w);
+    float mdist = mvz / max(-mvd.z, 0.05);
+    float mwy = (mat3(uCamWorld) * mvd).y;
+    float mk = smoothstep(20.0, 85.0, mdist) * (1.0 - smoothstep(0.0, 0.075, abs(mwy + 0.012))) * uMirage;
+    float mph = vUv.y * 230.0 - uTime * 5.0 + sin(vUv.x * 37.0 + uTime * 1.7) * 2.0;
+    sUv += vec2(sin(mph) * 0.002, cos(mph * 0.7) * 0.0045) * mk;
   }
   #endif
   #if FXAA == 1
@@ -226,6 +244,12 @@ export class Post {
   readonly softScene: THREE.Scene | null;
   /** uniforms que os materiais de partícula suave leem (profundidade da cena) */
   readonly softUniforms = { uSceneDepth: { value: null as THREE.Texture | null }, uSoftInvRes: { value: new THREE.Vector2(1, 1) }, uSoftNearFar: { value: new THREE.Vector2(0.1, 500) }, uSoftOn: { value: 0 } };
+  /**
+   * Metros à frente da câmera que NÃO borram no motion blur, porque andam junto com ela: mão e ferramenta (1,2 m).
+   * Dentro de cabine, ponha até onde vai o painel e a porta (uns 3 m). Por fora do veículo que a câmera segue,
+   * use `motionBlur = 0`: ele fica na mesma distância da pista e borraria junto.
+   */
+  still = 1.2;
   /** força do bloom / vinheta / motion blur (pode mexer em tempo real) */
   bloom: number;
   vignette: number;
@@ -254,6 +278,11 @@ export class Post {
   private mMB: THREE.ShaderMaterial | null = null;
   private mFinal: THREE.ShaderMaterial;
   private heatOn = false;
+  /**
+   * Miragem de calor, 0..1: o que está longe (mais de ~20 m) e rente ao chão treme de leve. Para deserto e
+   * asfalto quente de dia. Só no Médio e no Alto; nos níveis sem pós não faz nada.
+   */
+  mirage = 0;
   private heatSrc: number[] = [];
   private prevVP = new THREE.Matrix4();
   private hasPrev = false;
@@ -280,7 +309,7 @@ export class Post {
     this.motionBlur = o.motionBlur ?? 0.55;
     this.dynamic = o.dynamic ?? true;
     this.bloomThreshold = o.bloomThreshold ?? 2.0;
-    this.heatOn = this.enabled && q.tier >= 3;
+    this.heatOn = this.enabled && q.tier >= 2;
     this.softScene = this.enabled && q.softParticles ? new THREE.Scene() : null;
     const soft = this.softScene ? 1 : 0;
     const g = new THREE.BufferGeometry();
@@ -293,7 +322,7 @@ export class Post {
     this.mUp = mk(UP_FS, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uWeight: { value: 1 } });
     this.mUp.blending = THREE.AdditiveBlending;
     this.mUp.transparent = true;
-    if (q.motionBlurTaps > 0) this.mMB = mk(MB_FS, { tScene: { value: null }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uStrength: { value: 0.5 }, uMax: { value: 0.028 }, uSeed: { value: 0 } }, { TAPS: q.motionBlurTaps });
+    if (q.motionBlurTaps > 0) this.mMB = mk(MB_FS, { tScene: { value: null }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uStrength: { value: 0.5 }, uMax: { value: 0.028 }, uSeed: { value: 0 }, uStill: { value: 1.2 }, uNear: { value: 0.1 }, uFar: { value: 500 } }, { TAPS: q.motionBlurTaps });
     this.mFinal = mk(
       FINAL_FS,
       {
@@ -315,6 +344,7 @@ export class Post {
         uNear: { value: 0.1 },
         uFar: { value: 500 },
         uHeat: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+        uMirage: { value: 0 },
       },
       { FXAA: q.fxaa ? 1 : 0, BLOOM: q.bloom ? 1 : 0, SOFT: soft, AERIAL: q.aerial ? 1 : 0, HEAT: this.heatOn ? 1 : 0 },
     );
@@ -399,7 +429,7 @@ export class Post {
   /** Desenha o quadro. `dt` em segundos (resolução dinâmica e animação do dither). */
   /**
    * Ar tremendo sobre uma fonte de calor neste quadro (fogo, lava, escapamento): ponto do mundo, raio (m) e
-   * força 0..1. Chame todo quadro; valem as 4 fontes mais perto. Só existe no Alto (nos outros é de graça).
+   * força 0..1. Chame todo quadro; valem as 4 fontes mais perto. Só no Médio e no Alto (nos outros é de graça).
    */
   heat(x: number, y: number, z: number, radius: number, strength = 1): void {
     if (this.heatOn && this.heatSrc.length < 80) this.heatSrc.push(x, y, z, radius, strength);
@@ -491,6 +521,10 @@ export class Post {
       // mais lento que 60 fps: o movimento por quadro cresce, a força encolhe junto (borrão constante)
       u.uStrength.value = this.motionBlur * Math.min(1, 0.0167 / Math.max(dt, 0.004));
       u.uSeed.value = (this.time * 60) % 64;
+      const pc = camera as THREE.PerspectiveCamera;
+      u.uStill.value = this.still;
+      u.uNear.value = pc.near;
+      u.uFar.value = pc.far;
       this.pass(this.mMB, this.rtMB);
       src = this.rtMB;
     }
@@ -519,6 +553,7 @@ export class Post {
     // 5) final → tela
     if (this.heatOn) this.syncHeat(camera);
     const f = this.mFinal.uniforms;
+    f.uMirage.value = this.heatOn ? this.mirage : 0;
     f.tScene.value = src.texture;
     f.tBloom.value = this.mips[0]?.texture ?? null;
     f.tPart.value = this.rtPart?.texture ?? null;

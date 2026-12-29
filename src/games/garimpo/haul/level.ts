@@ -1023,6 +1023,7 @@ export class Highway {
     this.drawn = now;
     this.land.update(this.camera, dt, this.rig.s, weather.rain);
     if (this.inCab) this.kit.truck.cockpit.mirrorPass(r, this.scene, this.host.tier);
+    this.atmos.eye(this.inCab ? 'cabine' : 'fora');
     this.atmos.render(dt);
   }
   private get gfx(): Environment {

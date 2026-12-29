@@ -20,6 +20,7 @@ export const CAPAS: ReadonlySet<string> = new Set<string>([
   'montaleva',
   'cozinha',
   'tubo',
+  'fabrica',
 ]);
 
 export const capaUrl = (id: string): string => `capas/${id}.webp`;

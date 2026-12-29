@@ -23,6 +23,22 @@ const STAGES = {
 };
 const only = process.argv[2]?.split(',');
 
+// ordem do dono (29/12): botão de jogar é bolinha limpa, sem sombra nem aro em volta
+function ring() {
+  const out = new Set();
+  for (const e of document.querySelectorAll('#game-host button, #game-host [role=button], #game-host .tc-joy *')) {
+    const r = e.getBoundingClientRect();
+    if (r.width < 14 || !e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) continue;
+    const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!e.closest('.tc-joy') && !(h && (h === e || e.contains(h)))) continue;
+    const c = getComputedStyle(e);
+    // cada sombra separada por vírgula fora de parênteses; inset fica por dentro e não conta
+    const outer = c.boxShadow.split(/,(?![^(]*\))/).some((x) => x !== 'none' && !x.includes('inset') && !/rgba\([^)]*, 0\)/.test(x));
+    if (outer || c.filter.includes('drop-shadow')) out.add(`sombra no botão: ${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).trim().split(/\s+/).slice(0, 3).join('.')}`);
+  }
+  return [...out];
+}
+
 function probe(ins) {
   const host = document.querySelector('#game-host .gh-root') || document.body;
   const seen = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.15) return false; } return true; };
@@ -89,6 +105,7 @@ function probe(ins) {
       await page.waitForTimeout(700);
       const r = await page.evaluate(probe, v.inset);
       if (id !== 'hub' && where === 'jogando') r.bad.push(...(await page.evaluate(big)));
+      if (id !== 'hub' && where === 'jogando') r.bad.push(...(await page.evaluate(ring)));
       if (r.bad.length || process.env.FOTO) await q.shot(page, `toque-${id}-${where}-${v.w}`);
       console.log(`${r.bad.length ? '✗' : '✓'} ${id} ${where} ${v.n} (${r.n} botões)${r.bad.slice(0, 6).map((b) => '\n    ' + b).join('')}`);
       total.push({ id, where, view: v.n, ...r });

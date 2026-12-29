@@ -73,7 +73,7 @@ function body(b: Mb, L: Look, col: number): void {
   };
   const AF: [number, number, number] = [L.af, L.r, L.r + 0.075];
   const AR: [number, number, number] = [L.ar, L.r, L.r + 0.075];
-  const B: SideOpts = { z0: L.zr, z1: L.zf, lo: () => SILL, hi, x: xAt, arches: [AF, AR], nz: 26, ny: 10 };
+  const B: SideOpts = { z0: L.zr, z1: L.zf, lo: (z) => (z > L.af + L.r + 0.09 || z < L.ar - L.r - 0.09 ? 0.33 : SILL), hi, x: xAt, arches: [AF, AR], nz: 26, ny: 10 };
   const bow = (x: number) => 0.2 * (1 - Math.pow(Math.min(1, Math.abs(x) / X(L.zf)), 2.6));
   b.mud = { y0: 0.2, y1: 0.75, k: 0.5 };
   b.use(S.paint, col);
@@ -113,8 +113,8 @@ function body(b: Mb, L: Look, col: number): void {
   // para-choques: plástico escuro que abraça
   b.use(S.plastic, 0x222427);
   const bp: P2[] = [[0.24, 0.0], [0.27, 0.035], [0.36, 0.06], [0.45, 0.055], [0.49, 0.0]];
-  bumper(b, L.zf + 0.19, L.hw * 0.87, bp, { bow: 0.13, wrap: 0.3 });
-  bumper(b, L.zr - 0.08, L.hw * 0.93, bp, { bow: 0.05, wrap: 0.3, back: true });
+  bumper(b, L.zf + 0.19, L.hw * 0.925, bp, { bow: 0.13, wrap: 0.34 });
+  bumper(b, L.zr - 0.08, L.hw * 0.975, bp, { bow: 0.05, wrap: 0.34, back: true });
   // grade, faróis, placa
   const yG = hi(L.zf) - 0.17;
   b.use(S.plastic, 0x121315);
@@ -248,8 +248,10 @@ const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
 const COLS = [0xb3271e, 0xdad6cc, 0x2a5f9e, 0x3f4650, 0xc9952a, 0x2f6a4a];
 /** carro nº i do trânsito */
 export function buildTraffic(i: number): Car {
-  const kind = KINDS[[0, 3, 1, 2, 0, 1][i % 6]];
-  const col = COLS[i % COLS.length];
+  return buildRoadCar(KINDS[[0, 3, 1, 2, 0, 1][i % 6]], COLS[i % COLS.length]);
+}
+/** carro do trânsito por tipo e cor (o furgão de escolta parte daqui) */
+export function buildRoadCar(kind: (typeof KINDS)[number], col: number): Car {
   const root = new THREE.Group();
   const wheels: THREE.Object3D[] = [];
   const put = (x: number, z: number, r: number, w: number, dual = false) => {

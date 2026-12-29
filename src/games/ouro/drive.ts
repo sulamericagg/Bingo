@@ -428,6 +428,7 @@ export class Drive {
     cam.updateProjectionMatrix();
     this.land.update(cam, dt, this.rig.s, this.rain);
     if (inCab) this.truck.cockpit.mirrorPass(this.renderer, this.scene, this.tier);
+    this.atmos.eye(inCab ? 'cabine' : 'fora');
     this.atmos.render(dt);
   }
   /** encosta e endireita na faixa (socorro) */

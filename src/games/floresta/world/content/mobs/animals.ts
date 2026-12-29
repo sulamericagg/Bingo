@@ -173,7 +173,7 @@ export const ANIMALS: MobDef[] = [
   a({
     id: 'lagartixo', name: () => t('mob.lagartixo', 'Lagartixo'), habitat: 'ground', temper: 'skittish', hp: 4, speed: 2.4, run: 10, radius: 0.25,
     climb: true, sense: 8,
-    plan: { form: 'quad', body: [0.5, 0.14, 0.18], col: '#5ad0a0', pattern: 'spots', patCol: '#ffd34a', bodyY: 0.12, head: { r: 0.1, snout: 1.0, eye: 1.4 }, legs: { n: 4, len: 0.08, w: 0.04 }, tail: { kind: 'thin', len: 0.5 } },
+    plan: { form: 'quad', coat: 'casca', body: [0.5, 0.14, 0.18], col: '#5ad0a0', pattern: 'spots', patCol: '#ffd34a', bodyY: 0.12, head: { r: 0.1, snout: 1.0, eye: 1.4 }, legs: { n: 4, len: 0.08, w: 0.04 }, tail: { kind: 'thin', len: 0.5 } },
     drops: [{ id: 'escama', min: 1, max: 1 }],
     spawn: [{ biomes: ['deserto', 'savana', 'montanha'], group: [1, 3], weight: 7, time: 'day' }],
   }),
@@ -262,7 +262,7 @@ export const ANIMALS: MobDef[] = [
   a({
     id: 'musgotarta', name: () => t('mob.musgotarta', 'Musgotarta'), habitat: 'amphib', temper: 'passive', hp: 26, speed: 0.4, run: 1.0, radius: 0.55,
     graze: true, sense: 3,
-    plan: { form: 'quad', body: [0.9, 0.5, 0.8], col: '#8ac06a', shell: '#4a8a4a', head: { r: 0.2, snout: 0.5, eye: 0.9, blush: true }, legs: { n: 4, len: 0.16, w: 0.14 }, tail: { kind: 'thin', len: 0.2 } },
+    plan: { form: 'quad', coat: 'casca', body: [0.9, 0.5, 0.8], col: '#8ac06a', shell: '#4a8a4a', head: { r: 0.2, snout: 0.5, eye: 0.9, blush: true }, legs: { n: 4, len: 0.16, w: 0.14 }, tail: { kind: 'thin', len: 0.2 } },
     drops: [{ id: 'casca', min: 1, max: 3 }],
     spawn: [{ biomes: ['pantano', 'rio', 'oceano'], group: [1, 2], weight: 5 }],
     tame: { food: ['amora', 'fruta'], chance: 0.5 }, ride: { speed: 3.5, jump: 0, seatY: 0.85, swim: true }, breed: ['amora'],
