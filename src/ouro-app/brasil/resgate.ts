@@ -13,7 +13,7 @@ import { Sombra } from '../../3d/road/sombra';
 import type { Estrada } from './estrada';
 import { Helicoptero } from './helicoptero';
 import { Caminho, curva, lerp, type Ponto, sat, ss } from './resgate-caminho';
-import { chama, type Faz, type Homem, QUEM } from './resgate-gente';
+import { chama, EQUIPE, type Faz, type Homem, QUEM } from './resgate-gente';
 import { Cabo, cone, Correntes, estica, gancho, GuinchoPesado, lote, malha, vara, vassoura, type Volume, volumes } from './resgate-pecas';
 import { viatura, type Socorro } from './socorro';
 import { tombado, type Tombado } from './tombado';
@@ -32,7 +32,7 @@ export interface EventoSom {
   /** som que dura (s, em tempo de jogo); sem isto, batida só */
   dura?: number;
 }
-const ouvem = new Set<(e: EventoSom) => void>();
+export const ouvem = new Set<(e: EventoSom) => void>();
 /** o som se liga aqui; devolve como desligar */
 export function aoSom(f: (e: EventoSom) => void): () => void {
   ouvem.add(f);
@@ -51,19 +51,19 @@ const ALTO = 3.22;
 const EIXO_T = -1.15;
 const EIXO_F = 3.28;
 const PI = Math.PI;
-const G = PI / 180;
-const angulo = curva([[T.puxa, 90], [32, 88.6], [32.5, 84.4], [34.6, 82.4], [38, 67], [41, 49], [43, 39.8], [43.9, 37], [44.5, 30], [45, 17], [T.bate, 0]]);
+export const G = PI / 180;
+export const angulo = curva([[T.puxa, 90], [32, 88.6], [32.5, 84.4], [34.6, 82.4], [38, 67], [41, 49], [43, 39.8], [43.9, 37], [44.5, 30], [45, 17], [T.bate, 0]]);
 const desliza = curva([[T.puxa, 0], [32.5, 0.08], [38, 0.14], [44, 0.18], [T.bate, 0.2]]);
-const CONES: [number, number][] = [...[0, 1, 2, 3, 4, 5].map((i) => [-52 + 3.6 * i, 5 - 0.9 * i] as [number, number]), ...[0, 1, 2, 3, 4, 5].map((i) => [34 + 3.6 * i, -0.5 - 0.9 * i] as [number, number])];
+export const CONES: [number, number][] = [...[0, 1, 2, 3, 4, 5].map((i) => [-52 + 3.6 * i, 5 - 0.9 * i] as [number, number]), ...[0, 1, 2, 3, 4, 5].map((i) => [34 + 3.6 * i, -0.5 - 0.9 * i] as [number, number])];
 const tCone = (i: number): number => (i < 6 ? 66.4 + i * 1.02 : 78.2 + (i - 6) * 1.02);
 /** carregadores: um volume cada um, de cada vez */
 const VOLTA = 2.2;
 const tVol = (i: number): number => 53 + Math.floor(i / 2) * VOLTA + (i % 2) * 0.5;
 const pilhaDe = (i: number): [number, number] => [-6.2 - (i % 2) * 2.6 - (Math.floor(i / 2) % 3) * 0.8, 7.0];
 
-type Passo = [t: number, u: number, w: number, faz: Faz, rumo?: number];
+export type Passo = [t: number, u: number, w: number, faz: Faz, rumo?: number];
 /** quem anda: pontos com hora marcada; entre um e outro, em linha reta no passo que der */
-class Roteiro {
+export class Roteiro {
   private d: number[] = [0];
   constructor(readonly l: Passo[]) {
     for (let i = 1; i < l.length; i++) this.d.push(this.d[i - 1] + Math.hypot(l[i][1] - l[i - 1][1], l[i][2] - l[i - 1][2]));
@@ -111,7 +111,7 @@ function leva1(vs: Volume[], par: number, fim: Passo[]): Passo[] {
   return [...l, ...fim.map(([q, ...r]): Passo => [t + q, ...r])];
 }
 const lugarVol = (v: Volume): [number, number] => [U0 + v.z, PIVO + CHAO - v.x];
-const roteiros = (vs: Volume[]): Roteiro[] => [
+export const roteiros = (vs: Volume[]): Roteiro[] => [
   // 0: guincheiro do cabo da frente, depois varre
   new Roteiro([[21.4, 13, -5.8, 'parado'], [22.4, 11, -5.8, 'parado'], [24.0, 5.45, -0.85, 'prende', 0], [24.5, 5.45, -0.85, 'cabo'], [26, 3.8, 2.05, 'prende', N], [27.6, 3.8, 2.05, 'parado'], [30.6, -6.6, -4.4, 'cintura', 0.75], [47, -6.6, -4.4, 'parado'], [49.3, 3.75, LADO, 'prende', N], [T.solta, 3.75, LADO, 'parado'], [51.6, 6.0, 0.2, 'parado'], [53.2, 5.9, 5.3, 'parado'], [55.6, -3.4, 3.3, 'varre', 0.15], [61.4, 4.4, 4.3, 'parado'], [63.6, 12.4, 2.75, 'parado'], [63.7, 12.4, 2.75, 'parado']]),
   // 1: guincheiro do segundo guincho, o cabo que segura pelo teto; depois recolhe a carga
@@ -146,62 +146,72 @@ const _x = new THREE.Vector3();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const O = [0, 0, 0, 0, 0];
 const PR = { s: 0, lat: 0 };
-const acaso = (i: number, k: number): number => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+export const acaso = (i: number, k: number): number => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 interface Caco { u: number; w: number; k: number; t: number; h: number; r: number }
 export interface Opcoes { fx: GpuParticles | null; semHeli?: boolean }
+/** o que segura quem bate: de quando a quando, lugar, rumo e meia medida */
+export type Duro = [de: number, ate: number, u: number, w: number, r: number, hw: number, hl: number];
+const DUROS: Duro[] = [
+  [-1e9, 45, 0, 3.9, 0, 1.75, 4.3], [45, 64, 0, 0.95, 0, 1.1, 4.3], [-1e9, 86, -64, 3.3, 0.22, 0.95, 2.35], [-1e9, 86, 62.5, -4.6, 0.16, 0.95, 2.35], [21.2, 54, 12, -3.6, -0.12, 1.25, 4.6], [17, 74, -17.3, 4.3, 0, 1.25, 4.6], [-1e9, 65, -57, 3.7, 0, 0.95, 2.5],
+];
 export class Resgate {
+  /** pista livre e fim de tudo, em segundos da operação; a que distância ela dispara */
+  livre = LIVRE;
+  fim = FIM;
+  dispara = 1000;
+  duros: Duro[] = DUROS;
   readonly raiz = new THREE.Group();
   readonly heli: Helicoptero | null;
   readonly gente: (Homem | null)[] = QUEM.map(() => null);
-  private vit = new THREE.Group();
-  private lev = new THREE.Group();
+  protected vit = new THREE.Group();
+  protected lev = new THREE.Group();
   /** o que está tombado: uma peça hoje, cavalo e carreta quando vier (cada uma com a sua pose) */
   pecas: Tombado[] = [];
-  private massa: THREE.Object3D[][] = [];
-  private rodas: THREE.Object3D[][] = [];
-  private chaoVit = new THREE.Group();
-  private vol: Volume[] = [];
-  private rot: Roteiro[] = [];
+  protected massa: THREE.Object3D[][] = [];
+  protected rodas: THREE.Object3D[][] = [];
+  protected chaoVit = new THREE.Group();
+  protected vol: Volume[] = [];
+  protected rot: Roteiro[] = [];
   /** altura em que cada volume pousa na pilha */
-  private alt: number[] = [];
+  protected alt: number[] = [];
   g1!: GuinchoPesado;
   g2!: GuinchoPesado;
-  private via: { v: Socorro; gir: THREE.Object3D[] }[] = [];
-  private vara!: THREE.Mesh;
-  private pic = new THREE.Group();
-  private picR: THREE.Object3D[] = [];
-  private cabos!: Cabo[];
-  private cor!: Correntes;
-  private ganchos: THREE.Mesh[] = [];
-  private vass!: THREE.Mesh;
-  private cones!: THREE.InstancedMesh;
-  private cacos!: THREE.InstancedMesh;
-  private lc: Caco[] = [];
-  private mancha!: THREE.Mesh;
-  private lamps: Lamps;
-  private sombra: Sombra;
-  private fumo: Emitter[] = [];
-  private ant = NaN;
-  private morto = false;
+  protected via: { v: Socorro; gir: THREE.Object3D[] }[] = [];
+  protected vara!: THREE.Mesh;
+  protected pic = new THREE.Group();
+  protected picR: THREE.Object3D[] = [];
+  protected cabos!: Cabo[];
+  protected cor!: Correntes;
+  protected ganchos: THREE.Mesh[] = [];
+  protected vass!: THREE.Mesh;
+  protected cones!: THREE.InstancedMesh;
+  protected cacos!: THREE.InstancedMesh;
+  protected lc: Caco[] = [];
+  protected mancha!: THREE.Mesh;
+  protected lamps: Lamps;
+  protected sombra: Sombra;
+  protected fumo: Emitter[] = [];
+  protected ant = NaN;
+  protected morto = false;
   /** resolve quando as pessoas chegaram (elas carregam em paralelo) */
   pronto: Promise<unknown> = Promise.resolve();
-  private f: 1 | -1;
-  private c1 = new Caminho([-230, -1.9, 0], [
+  protected f: 1 | -1;
+  protected c1 = new Caminho([-230, -1.9, 0], [
     { t0: 3, t1: 10.2, ate: [-62, -1.9, 0], v0: 24, v1: 22 }, { t0: 10.2, t1: 13.4, ate: [-18, -2.9, 0], v0: 22, v1: 9 }, { t0: 13.4, t1: 18, ate: [20.5, -4.75, -0.12], v0: 9 }, { t0: 18.6, t1: 21.2, ate: [9.4, -3.42, -0.12], re: true },
     { t0: T.sai, t1: 57.2, ate: [30, 0.93, 0] }, { t0: 57.6, t1: T.engata, ate: [8.02, 0.93, 0], re: true }, { t0: T.reboca, t1: 75.6, ate: [100, 1.9, 0], v1: 16 }, { t0: 75.6, t1: 86, ate: [300, 1.9, 0], v0: 16, v1: 22 },
   ]);
-  private c2 = new Caminho([230, 1.9, PI], [
+  protected c2 = new Caminho([230, 1.9, PI], [
     { t0: 0, t1: 6, ate: [60, 1.9, PI], v0: 29, v1: 27 }, { t0: 6, t1: 8.8, ate: [14, -2.8, PI], v0: 27, v1: 13 }, { t0: 8.8, t1: 10.4, ate: [-6, -2.8, PI], v0: 13, v1: 11 }, { t0: 10.4, t1: 13.6, ate: [-28, 4.2, PI], v0: 11 }, { t0: 14.2, t1: 17, ate: [-15.9, 4.3, PI], re: true },
     { t0: 74.4, t1: 78, ate: [-34, -1.95, PI], v1: 11 }, { t0: 78, t1: 80.8, ate: [-65, -1.9, PI], v0: 11, v1: 12 }, { t0: 80.8, t1: 94, ate: [-300, -1.9, PI], v0: 12, v1: 22 },
   ]);
-  private cp = new Caminho([-57, 3.7, 0], [
+  protected cp = new Caminho([-57, 3.7, 0], [
     { t0: 65, t1: 66.6, ate: [-50, 2.8, -0.22], v1: 3.6 }, { t0: 66.6, t1: 72, ate: [-31.4, -1.75, -0.1], v0: 3.6 }, { t0: 72.9, t1: 77.4, ate: [33, 2.6, -0.1], v1: 3.6 }, { t0: 77.4, t1: 84, ate: [55, -2.35, -0.12], v0: 3.6 }, { t0: 85.2, t1: 89, ate: [80, 1.9, 0], v1: 11 }, { t0: 89, t1: 100, ate: [290, 1.9, 0], v0: 11, v1: 26 },
   ]);
-  private v1 = new Caminho([-64, 3.3, 0.22], [{ t0: 86, t1: 89.4, ate: [-42, 1.9, 0], v1: 11 }, { t0: 89.4, t1: 104, ate: [290, 1.9, 0], v0: 11, v1: 28 }]);
-  private v2 = new Caminho([62.5, -4.6, PI + 0.16], [{ t0: 86.3, t1: 89.7, ate: [40, -1.9, PI], v1: 11 }, { t0: 89.7, t1: 104, ate: [-290, -1.9, PI], v0: 11, v1: 28 }]);
+  protected v1 = new Caminho([-64, 3.3, 0.22], [{ t0: 86, t1: 89.4, ate: [-42, 1.9, 0], v1: 11 }, { t0: 89.4, t1: 104, ate: [290, 1.9, 0], v0: 11, v1: 28 }]);
+  protected v2 = new Caminho([62.5, -4.6, PI + 0.16], [{ t0: 86.3, t1: 89.7, ate: [40, -1.9, PI], v1: 11 }, { t0: 89.7, t1: 104, ate: [-290, -1.9, PI], v0: 11, v1: 28 }]);
 
-  constructor(private cena: THREE.Object3D, private road: Estrada, readonly s0: number, private lado: 1 | -1, private o: Opcoes) {
+  constructor(protected cena: THREE.Object3D, protected road: Estrada, readonly s0: number, protected lado: 1 | -1, protected o: Opcoes) {
     this.f = lado < 0 ? 1 : -1;
     this.lamps = new Lamps(cena, 60);
     this.sombra = new Sombra(cena, 60);
@@ -281,15 +291,18 @@ export class Resgate {
       this.fumo = [this.o.fx.emitter('smoke', { rate: 0, size: 0.8, life: 1.3, radius: 0.1, color: 0x55524e }), this.o.fx.emitter('smoke', { rate: 0, size: 0.8, life: 1.3, radius: 0.1, color: 0x55524e }), this.o.fx.emitter('steam', { rate: 0, size: 1.5, life: 1.8, radius: 0.3 })];
     }
     yield;
-    this.pronto = Promise.all(QUEM.map((_, i) => chama(i).then((h) => {
+    this.pronto = this.vem(EQUIPE);
+  }
+  protected vem(n: number): Promise<unknown> {
+    return Promise.all(QUEM.slice(0, n).map((_, i) => chama(i).then((h) => {
       if (this.morto) return h.p.dispose();
       this.gente[i] = h;
-      raiz.add(h.raiz);
+      this.raiz.add(h.raiz);
       h.raiz.visible = false;
     })));
   }
   /** risco de pneu, raspão e óleo no asfalto */
-  private pisado(): THREE.Mesh {
+  protected pisado(): THREE.Mesh {
     const c = document.createElement('canvas');
     c.width = 1024;
     c.height = 256;
@@ -309,7 +322,7 @@ export class Resgate {
   }
 
   /* ------------------------------ lugar ------------------------------ */
-  private y(s: number, lat: number, y0: number): number {
+  protected y(s: number, lat: number, y0: number): number {
     return Math.abs(lat) < 5.7 ? y0 : this.road.terrain(s, lat, y0);
   }
   /** ponto do chão mais `h` */
@@ -318,6 +331,10 @@ export class Resgate {
     const lat = this.lado * w;
     this.road.sample(s, O);
     return out.set(O[0] + Math.cos(O[3]) * lat, this.y(s, lat, O[1]) + h, O[2] - Math.sin(O[3]) * lat);
+  }
+  /** onde está agora o que segura andando (lugar NaN na lista) */
+  andando(_t: number, _i: number): [number, number, number] | null {
+    return null;
   }
   /** rumo do lugar → giro no mundo */
   giro(u: number, r: number): number {
@@ -330,7 +347,7 @@ export class Resgate {
     return this.y(PR.s, PR.lat, O[1]);
   };
   /** põe um veículo com as rodas no chão: inclina com a rampa e com o barranco */
-  private poe(o: THREE.Object3D, u: number, w: number, r: number, base = 0): void {
+  protected poe(o: THREE.Object3D, u: number, w: number, r: number, base = 0): void {
     const c = Math.cos(r);
     const s = Math.sin(r);
     this.ponto(u, w, 0, o.position);
@@ -339,7 +356,7 @@ export class Resgate {
       o.rotation.set(-Math.atan2(y[0] - y[1], base + 1), this.giro(u, r), Math.atan2(y[2] - y[3], 2), 'YXZ');
     } else o.rotation.set(0, this.giro(u, r), 0, 'YXZ');
   }
-  private leva(o: THREE.Object3D, p: Ponto, base: number): void {
+  protected leva(o: THREE.Object3D, p: Ponto, base: number): void {
     o.visible = Math.abs(p.u) < 288;
     if (o.visible) this.poe(o, p.u, p.w, p.r, base);
   }
@@ -434,19 +451,7 @@ export class Resgate {
       const e = this.rot[i].em(t);
       h.raiz.visible = e.dentro;
       if (!e.dentro) return;
-      if (e.faz === 'carona') {
-        // na caçamba da caminhonete, agachado; pula para dentro e para fora
-        const p = this.cp.em(t);
-        this.leva(this.pic, p, 1.5);
-        this.pic.updateMatrixWorld(true);
-        const k = Math.min(ss(72.5, 72.95, t), 1 - ss(76.95, 77.4, t));
-        this.ponto(t < 74 ? -33.6 : 31, t < 74 ? -1.2 : 1.4, 0, _w);
-        h.raiz.position.copy(_v.set(0, 0.95, -2.02).applyMatrix4(this.pic.matrixWorld)).lerp(_w, 1 - k);
-        h.raiz.position.y += Math.sin(k * PI) * 0.55;
-        h.raiz.rotation.set(0, this.giro(p.u, p.r), 0);
-        h.faz({ faz: 'carona', d: 0, v: 0, t }, cam);
-        return;
-      }
+      if (e.faz === 'carona') return this.carona(h, t, cam);
       this.poe(h.raiz, e.u, e.w, e.r);
       const c = quem.indexOf(i);
       const mao = e.faz === 'prende' && c >= 0 ? (t < prende[c] - 1.2 ? this.ganchoSolto(R[c], t) : elo[c]) : undefined;
@@ -574,7 +579,26 @@ export class Resgate {
     });
     this.cacos.instanceMatrix.needsUpdate = true;
 
-    // ---- cones e caminhonete ----
+    this.recolhe(t, rel, cam);
+    this.lamps.end();
+    this.sombra.end();
+    this.efeitos(t, carga, freia);
+    this.ant = t;
+  }
+  protected carona(h: Homem, t: number, cam: THREE.Vector3): void {
+    // na caçamba da caminhonete, agachado; pula para dentro e para fora
+      const p = this.cp.em(t);
+      this.leva(this.pic, p, 1.5);
+      this.pic.updateMatrixWorld(true);
+      const k = Math.min(ss(72.5, 72.95, t), 1 - ss(76.95, 77.4, t));
+      this.ponto(t < 74 ? -33.6 : 31, t < 74 ? -1.2 : 1.4, 0, _w);
+      h.raiz.position.copy(_v.set(0, 0.95, -2.02).applyMatrix4(this.pic.matrixWorld)).lerp(_w, 1 - k);
+      h.raiz.position.y += Math.sin(k * PI) * 0.55;
+      h.raiz.rotation.set(0, this.giro(p.u, p.r), 0);
+      h.faz({ faz: 'carona', d: 0, v: 0, t }, cam);
+  }
+  /** cones para a caçamba, viaturas e helicóptero */
+  protected recolhe(t: number, rel: number, cam: THREE.Vector3): void {
     const pp = this.cp.em(t);
     this.leva(this.pic, pp, 1.5);
     for (const m of this.picR) m.rotation.x = (pp.d / 0.44) * (m.rotation.y ? -1 : 1);
@@ -628,10 +652,6 @@ export class Resgate {
       const sz = h.z + this.sol.dz * (h.y - y0);
       this.sombra.push(0, sx, this.chao(sx, sz), sz, this.heli.root.rotation.y, 3.4, 8.5, 0.55);
     }
-    this.lamps.end();
-    this.sombra.end();
-    this.efeitos(t, carga, freia);
-    this.ant = t;
   }
   /** câmera do helicóptero neste instante; devolve a abertura da lente */
   filma(cam: THREE.PerspectiveCamera, rel: number, yaw = 0, pitch = 0): number {
@@ -643,7 +663,7 @@ export class Resgate {
   }
   /** para onde o sol deita a sombra (metros por metro de altura); quem manda põe a cada quadro */
   sol = { dx: 0.4, dz: 0.3 };
-  private sombreia(u: number, w: number, r: number, larg: number, comp: number, alt: number): void {
+  protected sombreia(u: number, w: number, r: number, larg: number, comp: number, alt: number): void {
     this.ponto(u, w, 0, _v);
     const y = this.giro(u, r);
     const { dx, dz } = this.sol;
@@ -652,10 +672,10 @@ export class Resgate {
     this.sombra.push(1, _v.x, _v.y, _v.z, y, larg + 0.5, comp + 0.5, 1.1);
     this.sombra.push(1, _v.x + dx * alt * 0.5, _v.y, _v.z + dz * alt * 0.5, y, larg + Math.abs(lado) * alt * 0.86, comp + Math.abs(reto) * alt * 0.86, 0.9);
   }
-  private ganchoSolto(r: THREE.Vector3, t: number): THREE.Vector3 {
+  protected ganchoSolto(r: THREE.Vector3, t: number): THREE.Vector3 {
     return new THREE.Vector3(r.x, this.chao(r.x, r.z) + 1.15 + Math.sin(t * 2) * 0.01, r.z);
   }
-  private ambar(g: GuinchoPesado, t: number, p: Ponto, cam: THREE.Vector3): void {
+  protected ambar(g: GuinchoPesado, t: number, p: Ponto, cam: THREE.Vector3): void {
     if (!g.root.visible) return;
     g.kit.lamps.forEach((l, i) => {
       if (l.color === 0xff9a1a && (t * 2.1 + i * 0.5) % 1 < 0.42) for (const b of [true, false]) this.lamps.put(g.root, l.p[0], l.p[1], l.p[2], 0.95, 0xff9a1c, 1, b, cam);
@@ -663,7 +683,7 @@ export class Resgate {
     this.sombreia(p.u + Math.cos(p.r) * 1.4, p.w + Math.sin(p.r) * 1.4, p.r, 2.5, 9.2, 2.6);
   }
   /** poeira, fumaça e avisos de som: só quando o tempo passa de verdade por eles */
-  private efeitos(t: number, carga: number, freia: number): void {
+  protected efeitos(t: number, carga: number, freia: number): void {
     const { fx } = this.o;
     const [f1, f2, vapor] = this.fumo;
     if (f1) {

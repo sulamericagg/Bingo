@@ -202,6 +202,14 @@ export const QUEM: Look[] = [
   base({ age: 35, height: 1.8, weight: 0.45, muscle: 0.7, cap: { a: '#1f2835', b: '#1f2835', c: '#161c26' }, beard: undefined, wear: farda }),
   base({ age: 42, height: 1.77, weight: 0.58, tone: 0.3, cap: { a: '#1f2835', b: '#1f2835', c: '#161c26' }, wear: farda }),
 ];
+/** quem estava passando e desceu para ajudar: o caminhoneiro da carreta e dois da fila */
+QUEM.push(
+  base({ age: 46, weight: 0.66, height: 1.75, tone: 0.35, traits: { belly: 0.45, neckFat: 0.3 }, beard: { color: '#4b4038', grey: 0.3, mous: 0.8, stubble: 0.6 }, cap: { a: '#5c2f2a', b: '#d9d4c4', c: '#3c201d' }, wear: [{ id: 'shirt', a: '#54708c', b: '#d8d6cc', print: 'listra', roll: 0.12 }, { id: 'jeans', a: '#4a5a70' }, { id: 'bota', a: '#6f4f38' }] }),
+  base({ age: 30, weight: 0.4, height: 1.79, tone: 0.8, mix: [0.2, 0.74, 0.06], cap: undefined, hair: null, wear: [{ id: 'camisetam', a: '#8f3f3a', print: 'liso' }, { id: 'jeans', a: '#39465a' }, { id: 'bota', a: '#4e463c' }] }),
+  base({ age: 55, weight: 0.55, height: 1.7, tone: 0.3, beard: { color: '#8a8278', grey: 0.8, stubble: 0.4 }, wear: [{ id: 'camisetam', a: '#c9c4b2', print: 'liso' }, { id: 'jeans', a: '#7a7462' }, { id: 'bota', a: '#6f604e' }] }),
+);
+/** a operação pequena usa só os seis primeiros */
+export const EQUIPE = 6;
 export async function chama(i: number): Promise<Homem> {
   return new Homem(await makePerson(QUEM[i], { size: 512 }), i + 1);
 }

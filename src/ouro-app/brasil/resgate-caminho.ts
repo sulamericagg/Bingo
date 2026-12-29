@@ -109,6 +109,12 @@ export class Caminho {
     if (s > q.L) { const a = this.ponto(q, q.L); return { ...a, u: a.u + Math.cos(a.r) * (s - q.L), w: a.w + Math.sin(a.r) * (s - q.L), d: s }; }
     return { ...this.ponto(q, s), d: s };
   }
+  /** ponto a tantos metros do começo de tudo (só de frente); depois do fim, segue reto */
+  ao(s: number): Ponto {
+    let i = 0;
+    while (i < this.l.length - 1 && s > this.l[i + 1].d0) i++;
+    return { ...this.noTrecho(i, s - this.l[i].d0), d: s };
+  }
   /** metros já rodados desde o começo do trecho i */
   desde(i: number, t: number): number {
     return this.em(t).d - this.l[i].d0;
