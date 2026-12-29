@@ -477,3 +477,5 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T20** Vegetação NUNCA aparecendo na frente do jogador: vai até o horizonte (matagal fechado onde é mata; no Pampa, campo com capim, capão e coxilha).
 - **T21** Terreno em camadas nos cortes de serra e barrancos em volta da estrada, com a técnica do Garimpo (src/games/garimpo/strata.ts).
 - **T22** Céu e luz no nível de shader: nuvem volumétrica, lua, raio de sol, reflexo no asfalto molhado. Por nível de aparelho.
+- **T23** (corrige T21) O terreno está legal: NÃO refazer. Só a textura do Garimpo nas paredes de corte e barranco. Cada região com terreno e água próprios (Transamazônica: água suja).
+- **T24** Nada de corte seco entre texturas (água com água, sujeira, terra, grama, asfalto): sempre mistura gradual.
