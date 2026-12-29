@@ -12,6 +12,7 @@ import { lod, setLod } from '../../model/level';
 import { S, solidMat } from '../../model/mats';
 import { buildKit, CHASSIS, type Kit, susPose } from '../kit';
 import { type Mb, part } from '../../model/mb';
+import { WHEEL_TURN } from '../rig';
 import { GaugeCluster } from './gauges';
 import { dice, fob, glasses, mug, px, strip } from './bits';
 import { Dents } from '../dent';
@@ -188,7 +189,7 @@ export function buildHauler(look: TruckLook, rich = false): Hauler {
     fov: 62,
     mirror: mirror(1),
     mirror2: mirror(-1),
-    wheel: { at: SEMI.steer, r: 0.225, rx: 0.62, turn: 6, node: fine(() => steerWheel(look.steer, 0.225, 0.62, trim.mat)) },
+    wheel: { at: SEMI.steer, r: 0.225, rx: 0.62, turn: WHEEL_TURN, node: fine(() => steerWheel(look.steer, 0.225, 0.62, trim.mat)) },
     // os braços voltam pelo corpo de src/3d/people, no encaixe cockpit.socket()
     bare: true,
     mirrorMin: 0,

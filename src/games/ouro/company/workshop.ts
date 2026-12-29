@@ -7,7 +7,7 @@ import './workshop.css';
 import { audio } from '../../../core/audio';
 import { success } from '../../../core/haptics';
 import { sfx } from '../../../3d/common/sfx';
-import type { TruckLook } from '../../../3d/vehicle/custom/look';
+import { type TruckLook, wholeOf } from '../../../3d/vehicle/custom/look';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
 import { isInside } from '../../../3d/vehicle/custom/view';
 import { safeWord } from '../../../3d/vehicle/skin/guard';
@@ -99,6 +99,7 @@ export class Workshop implements Page {
     this.home(true);
   }
   hide(): void {
+    this.d.garage.tow(false);
     this.skin?.close();
     this.dry();
     this.revert();
@@ -141,6 +142,7 @@ export class Workshop implements Page {
   }
   /** grade de categorias */
   private home(quiet = false): void {
+    this.d.garage.tow(false);
     this.dry();
     this.revert();
     this.g = null;
@@ -213,6 +215,10 @@ export class Workshop implements Page {
   }
   /** a câmera vai até a peça */
   private aim(id: CatId): void {
+    // a carreta entra no pátio para mostrar quem arqueia
+    const tow = id === 'sus' && !wholeOf(this.s.look);
+    this.d.garage.tow(tow);
+    if (tow) return this.d.garage.look(1.12, 0.05, 25, 0, 1.5, -2.6);
     const g = this.d.garage;
     if (id === 'engine' || id === 'engS') return g.focus('grade');
     if (['truck', 'paint', 'body', 'trim', 'livery', 'finish', 'flip', 'flipK'].includes(id)) return g.focus(null, 0.9);
@@ -265,7 +271,7 @@ export class Workshop implements Page {
     if (id === 'nada') return `<i class="oe-none">${I.close}</i>`;
     const k = catOf(c);
     if (k.kind === 'truck') return truckPic(id, size);
-    if (k.kind === 'sus') return susPic(id, size);
+    if (k.kind === 'sus') return susPic(id, size, wholeOf(this.s.look));
     if (k.kind === 'color') return c === 'rimColor' ? partPic(c, id, size) : `<i class="oe-dot" style="--c:${id}"></i>`;
     return partPic(c, [id, finsOf(k, id)[0]].filter(Boolean).join('-'), size);
   }
@@ -381,13 +387,15 @@ export class Workshop implements Page {
     if (c.kind === 'text' || c.kind === 'sus') {
       this.q('.ow-ft .ow-do').innerHTML = this.bad ? '' : this.deal(c);
       this.el.classList.toggle('bad', this.bad);
-      this.q('.ow-no').textContent = this.bad ? t('ouro.o.noword', 'Esse texto não pode') : c.kind === 'sus' && !owned(s, c, '*') ? t('ouro.o.once', 'Paga uma vez, muda sempre') : '';
+      const once = c.kind === 'sus' && !owned(s, c, '*') ? ` ${t('ouro.o.once', 'Paga uma vez, muda sempre')}.` : '';
+      const say = c.kind !== 'sus' ? '' : (wholeOf(m.look) ? t('ouro.s.sayT', 'Quem arqueia é a traseira do caminhão.') : t('ouro.s.sayC', 'O cavalo fica reto: quem arqueia é a carreta.')) + once;
+      this.q('.ow-no').textContent = this.bad ? t('ouro.o.noword', 'Esse texto não pode') : say;
       const e = this.el.querySelector<HTMLInputElement>('.ow-tx input');
       if (e && !this.bad && document.activeElement !== e) e.value = this.pick === 'nada' ? '' : optName(c, this.pick);
       if (c.kind === 'sus' && !sliding) {
         const x = this.q('.ow-mx');
         x.hidden = false;
-        x.innerHTML = this.pick.split('/').map((v, i) => `<label class="cm"><span>${esc(i ? t('ouro.s.back', 'Traseira') : t('ouro.s.front', 'Dianteira'))}</span><input type="range" min="-10" max="42" value="${v}" data-m="${i}"></label>`).join('');
+        x.innerHTML = this.pick.split('/').map((v, i) => `<label class="cm"><span>${esc(wholeOf(this.s.look) ? (i ? t('ouro.s.backT', 'Traseira do caminhão') : t('ouro.s.frontT', 'Frente do caminhão')) : i ? t('ouro.s.backC', 'Traseira da carreta') : t('ouro.s.cab', 'Cavalo inteiro'))}</span><input type="range" min="-10" max="42" value="${v}" data-m="${i}"></label>`).join('');
       }
     }
     this.spec();
@@ -424,7 +432,14 @@ const WORD_PIC = (c: CatId): string =>
     ? '<svg width="44" height="30" viewBox="0 0 44 30" aria-hidden="true"><rect x="2" y="7" width="40" height="17" rx="2.500" fill="#f2f4f5"/><path d="M2 9.500A2.500 2.500 0 0 1 4.500 7h35A2.500 2.500 0 0 1 42 9.500V12H2z" fill="#1f4fa8"/><path d="M8 21v-6h3.200M8 18h2.600M15 15v4.500q0 1.500 1.700 1.500t1.700-1.500V15M22 15v6M27 17l2-2v6M33 21v-6h3v6z" stroke="#17181b" stroke-width="1.500" fill="none"/></svg>'
     : '<svg width="44" height="30" viewBox="0 0 44 30" aria-hidden="true"><rect x="1" y="8" width="42" height="15" rx="2.500" fill="#14161a"/><path d="M6 19.500v-7l4 7v-7M14 12.500h4M14 16h3M14 19.500h4M14 12.500v7M22 12.500v7h4M30 12.500h5M32.500 12.500v7M38.500 12.500v4M38.500 19.400v.1" stroke="#ffb43a" stroke-width="1.600" stroke-linecap="round" fill="none"/></svg>';
 /** cavalinho de lado, com a altura de cada eixo */
-function susPic(v: string, size: number): string {
+function susPic(v: string, size: number, whole: boolean): string {
+  if (!whole) {
+    // cavalo reto na altura da frente; a carreta sobe nas últimas rodas
+    const [c, k] = v.split('/').map((n) => -Number(n) * 0.17);
+    const y = (x: number) => 26 + k + ((c - k) * (x - 6)) / 24;
+    const w = [5, 11, 27, 32.5, 43].map((x) => `<circle cx="${x}" cy="34" r="3" fill="#17181b"/><circle cx="${x}" cy="34" r="1.300" fill="#cfd5da"/>`).join('');
+    return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><path d="M1.500 ${y(1.5)}L32 ${y(32)}V${y(32) - 11}L1.500 ${y(1.5) - 11}z" fill="#cfd5da"/><path d="M24 ${28 + c}H35V${13 + c}H42L46 ${22 + c}V${32 + c}H24z" fill="var(--oe-body,#e8a01c)"/><path d="M38 ${15 + c}h3.200l2.600 6H38z" fill="#1d2a33"/>${w}</svg>`;
+  }
   const [f, r] = v.split('/').map((n) => -Number(n) * 0.2);
   const y = (x: number) => 26 + r + ((f - r) * (x - 8)) / 30;
   return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 ${y(5)}L28 ${y(28)}L28 ${y(28) - 15}L36 ${y(36) - 15}L42 ${y(42) - 5}L42 ${y(42) + 4}L5 ${y(5) + 4}z" fill="var(--oe-body,#e8a01c)"/><path d="M33.500 ${y(33) - 12.500}l2 0L39.500 ${y(39) - 5}l-6 0z" fill="#1d2a33"/>${[10, 19, 37].map((x) => `<circle cx="${x}" cy="35" r="5.200" fill="#17181b"/><circle cx="${x}" cy="35" r="2.300" fill="#cfd5da"/>`).join('')}</svg>`;

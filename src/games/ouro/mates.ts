@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { Lamps } from '../../3d/road/lamps';
 import type { Road } from '../../3d/road/road';
 import type { Body } from '../../3d/road/traffic';
-import type { TruckLook } from '../../3d/vehicle/custom/look';
+import { cartSus, type TruckLook } from '../../3d/vehicle/custom/look';
 import { buildPal, type Pal } from '../../3d/vehicle/custom/pal';
 import { buildEscort, type Escort } from '../../3d/vehicle/cargo/escort';
 import type { Rig } from '../../3d/vehicle/rig';
@@ -56,6 +56,8 @@ export class Mate {
   spin = 0;
   /** carro de alerta atrás da carga larga do amigo (só desenho: ninguém bate nele) */
   van: Escort | null = null;
+  private sus: [number, number] = [0, 0];
+  private yaw = 0;
   private vs = -1;
   private vl = 0;
   private vt = 0;
@@ -70,6 +72,7 @@ export class Mate {
   build(scene: THREE.Object3D, look: TruckLook, cargo: Cargo): void {
     this.drop();
     this.cargo = cargo;
+    this.sus = cartSus(look);
     setLod(1);
     const pal = (this.pal = buildPal(look));
     this.cart = buildCart(cargo, 1);
@@ -80,7 +83,7 @@ export class Mate {
     if (haul.grain) {
       dye(cart, cargo);
     }
-    this.skins = dressCart(cart.root, look.skin, null, 1, !haul.grain);
+    this.skins = dressCart(this.cart.rake.stance, look.skin, null, 1, !haul.grain);
     this.tag = label(this.name);
     scene.add(pal.root, cart.root, this.tag);
     this.vs = -1;
@@ -143,6 +146,8 @@ export class Mate {
     const pz = z + Math.cos(yaw) * FW;
     const c = cart.root;
     const hook = !!(this.flags & F.cart);
+    const { rake } = this.cart!;
+    rake.set(hook ? this.sus[0] : 0, hook ? this.sus[1] : 0);
     if (hook) {
       road.sample(Math.max(0, t.s - LEN), O);
       const cy = road.ground(t.s - LEN, lat, O[1]);
@@ -150,12 +155,18 @@ export class Mate {
       c.rotation.set(-Math.asin(Math.max(-0.4, Math.min(0.4, (y - cy) / LEN))), ty, 0, 'YXZ');
       for (const w of cart.wheels) w.rotation.x = this.spin;
     }
+    // mangueiras: ligam uma vez; o balanço é só de perto
+    if (hook && cart.glad && (pal!.hoses?.parked || r.position.distanceToSquared(cam.position) < 3600)) {
+      const ay = dt > 0 ? wrap(yaw - this.yaw) * (t.v / Math.max(dt, 1e-3)) : 0;
+      pal!.hoses?.pull(rake.stance, cart.glad, dt, 0, Math.max(-4, Math.min(4, ay)), t.v);
+    } else if (!hook) pal!.hoses?.park();
+    this.yaw = yaw;
     if (this.van) this.trail(road, dt, lat);
     const f = this.flags;
     const cp = cam.position;
     const back = hook ? c : r;
     const bz = hook ? rear : -1.75;
-    const by = hook ? lamp : 0.9;
+    const by = hook ? lamp + rake.at(rear) : 0.9;
     for (const s of [1, -1]) {
       const on = beat && f & (s > 0 ? F.left : F.right) ? 1 : 0;
       lamps.put(back, s * 1.0, by, bz, f & F.brake ? 0.62 : 0.34, 0xff2a14, f & F.brake ? 1 : f & F.lamp ? 0.5 : 0, true, cp);

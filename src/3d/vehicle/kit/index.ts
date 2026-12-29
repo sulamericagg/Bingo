@@ -15,6 +15,7 @@ import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, sus
 import type { Spot } from '../skin/surf';
 import { type Ctx, DRAW, type Lamp, type Socket, WORLD } from './parts';
 import { bedMoves } from './bed';
+import { hosePanel, Hoses } from './hoses';
 import { clean, type KitSpec, ON_CAB, type Pick, type Slot, SLOTS, STOCK } from './spec';
 
 export { CHASSIS, type Sus, SUS_MAX, SUS_MIN, susPitch, susPoint, susPose } from './chassis';
@@ -50,6 +51,8 @@ export interface Kit {
   skins: Spot[];
   /** onde ficam as placas (texto próprio: custom/plate.ts) */
   plates: Tag[];
+  /** mangueiras do reboque (cavalo): recolhidas até alguém puxar */
+  hoses: Hoses | null;
   spec: KitSpec;
   set(slot: Slot, p: Pick | null): KitGroup[] | null;
   apply(parts: KitSpec['parts']): KitGroup[] | null;
@@ -115,7 +118,7 @@ function halos(l: Lamp[]): THREE.Mesh {
   m.visible = false;
   return m;
 }
-/** encaixe da carroceria; quem não tem o próprio usa o geral, atrás do escape. Sem pino-rei (baú próprio) não leva */
+/** encaixe da carroceria; quem não tem o próprio usa o geral, atrás do escape */
 const bedAt = (d: Chassis): Socket | undefined => d.sockets.carroceria ?? (d.king ? { at: [0, d.run.y + 0.32, 1.98], len: 5.18 } : undefined);
 const socketOf = (d: Chassis, s: Slot): Socket | undefined => (s === 'carroceria' ? bedAt(d) : d.sockets[s] ?? (s === 'guarda' ? d.sockets.parachoque : undefined));
 const same = (a: Pick | null | undefined, c: Pick | null | undefined) => (!a && !c) || (!!a && !!c && a.id === c.id && a.size === c.size && a.finish === c.finish);
@@ -162,10 +165,12 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     const p = cur.carroceria;
     const at = p && bedAt(def);
     if (!at) return;
-    const m = bedMoves(p.id, at.len ?? 5.2, at.at[1]);
+    const m = bedMoves(p.id, at.len ?? 5.2, at.at[1] / (at.k ?? 1));
     // gira no pino de trás, embaixo do assoalho
     const a = -m.tip * now.tip;
-    const [y, z] = [-0.24, -(at.len ?? 5.2) + 0.3];
+    const k = at.k ?? 1;
+    const [y, z] = [-0.24 * k, (-(at.len ?? 5.2) + 0.3) * k];
+    bed.scale.setScalar(k);
     bed.rotation.x = a;
     bed.position.set(at.at[0], at.at[1] + y - (y * Math.cos(a) - z * Math.sin(a)), at.at[2] + z - (y * Math.sin(a) + z * Math.cos(a)));
     for (const g of bed.children) {
@@ -199,8 +204,17 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     }
     // luz e adesivo contam no referencial do caminhão
     const [x, y, z] = at.at;
-    own.bed = own.bed.map((l) => ({ ...l, p: [l.p[0] + x, l.p[1] + y, l.p[2] + z] as P3 }));
-    for (const q of area.bed) { q.cab = false; q.p = [q.p[0] + x, q.p[1] + y, q.p[2] + z]; }
+    const k = at.k ?? 1;
+    const put = (p: P3): P3 => [p[0] * k + x, p[1] * k + y, p[2] * k + z];
+    own.bed = own.bed.map((l) => ({ ...l, p: put(l.p), r: l.r * k }));
+    for (const q of area.bed) {
+      q.cab = false;
+      q.p = put(q.p);
+      q.w *= k;
+      q.h *= k;
+      q.deep *= k;
+      if (q.grid) q.grid = q.grid.map((c) => c.map(put));
+    }
     moves();
   };
   const draw = (k: 'cab' | 'chassis') => {
@@ -214,6 +228,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       const c: Ctx = { ...col, lamps: first ? lamps : null, skins: first ? skins : null, bed: !!cur.carroceria && !!bedAt(def) };
       first = false;
       def[k === 'cab' ? 'cab' : 'frame'](b, c);
+      if (k === 'cab' && def.hose && !c.bed) hosePanel(b, def.hose);
       b.mud = null;
       for (const s of SLOTS) {
         const p = cur[s];
@@ -240,6 +255,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     tags[k] = got.map((q) => ({ ...q, cab: k === 'cab' }));
     kit.plates = [...tags.chassis, ...tags.cab];
     if (k === 'chassis') drawBed();
+    if (kit.hoses) kit.hoses.mesh.visible = !cur.carroceria;
     kit.skins = [...area.chassis, ...area.bed, ...area.cab];
     (k === 'cab' ? cab : chassis).add(g);
   };
@@ -293,7 +309,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     }
   };
   const kit: Kit = {
-    root, cab, chassis, axle, wheels, def, lamps: [], skins: [], plates: [],
+    root, cab, chassis, axle, wheels, def, hoses: def.hose ? new Hoses(def.hose) : null, lamps: [], skins: [], plates: [],
     sus: (h) => setSus(h),
     spec: { chassis: spec.chassis, parts: {} },
     set: (s, p) => kit.apply({ [s]: p }),
@@ -307,7 +323,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
         kit.spec.parts[s] = q;
         ch.add(s === 'roda' || s === 'pneu' || s === 'porca' ? 'rodas' : ON_CAB.has(s) ? 'cab' : 'chassis');
       }
-      if (ch.has('cab')) draw('cab');
+      if (ch.has('cab') || ('carroceria' in parts && ch.has('chassis') && def.hose)) draw('cab');
       if (ch.has('chassis')) draw('chassis');
       if (ch.has('rodas')) roll();
       if (ch.has('cab') || ch.has('chassis')) lights();
@@ -341,6 +357,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     },
     dispose() {
       drop(mesh.cab);
+      kit.hoses?.dispose();
       drop(mesh.chassis);
       for (const d of hot) d?.dispose();
       for (const g of [...bed.children]) drop(g);
@@ -348,6 +365,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); }
     },
   };
+  if (kit.hoses) chassis.add(kit.hoses.mesh);
   for (const s of SLOTS) kit.spec.parts[s] = cur[s] = clean(s, (spec.parts ?? STOCK)[s]);
   draw('cab');
   draw('chassis');

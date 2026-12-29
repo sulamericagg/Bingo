@@ -64,9 +64,41 @@ function crates(b: Mb): void {
   }
 }
 /** carreta montada para uma carga, com a carga em cima (granel: `setLoad`) */
+/** SUSPENSÃO DA CARRETA: a frente acompanha a 5ª roda e as últimas rodas arqueiam. Os eixos ficam no chão. */
+export class Rake {
+  /** tudo o que sobe (o resto da raiz são rodas e eixos) */
+  readonly stance = new THREE.Group();
+  /** altura no pino-rei e nas últimas rodas (m) */
+  f = 0;
+  r = 0;
+  constructor(
+    private cart: TrailerParts,
+    private len: number,
+    private min: number,
+  ) {
+    this.stance.name = 'stance';
+    const stay = new Set<THREE.Object3D>([...cart.wheels, ...(cart.axle ? [cart.axle] : [])]);
+    for (const q of [...cart.root.children]) if (!stay.has(q)) this.stance.add(q);
+    cart.root.add(this.stance);
+  }
+  set(f: number, r: number): void {
+    r = Math.max(this.min, r);
+    if (Math.abs(f - this.f) < 1e-4 && Math.abs(r - this.r) < 1e-4) return;
+    this.f = f;
+    this.r = r;
+    // gira no pino-rei: o engate não sai do lugar
+    const a = (r - f) / this.len;
+    this.stance.position.set(0, r, -1.2 * a);
+    this.stance.rotation.x = a;
+    this.cart.air?.(this.at);
+  }
+  /** quanto o quadro subiu neste z */
+  at = (z: number): number => this.r + ((this.f - this.r) * z) / this.len;
+}
 export interface Cart {
   haul: Haul;
   cart: TrailerParts;
+  rake: Rake;
   boat: THREE.Object3D | null;
   /** z e altura das lanternas de trás */
   rear: number;
@@ -76,13 +108,14 @@ export function buildCart(c: Cargo, tier: number, was: Cart | null = null): Cart
   const haul = haulOf(c);
   was?.boat?.removeFromParent();
   const same = was && was.haul.grain === haul.grain && was.haul.len === haul.len;
-  const cart = same ? was.cart : haul.grain ? buildGrain(haul.len, true, 3) : buildLowboy(haul.len);
+  const cart = same ? was.cart : haul.grain ? buildGrain(haul.len, true, 3, true) : buildLowboy(haul.len, true);
+  const rake = same ? was.rake : new Rake(cart, haul.len, haul.grain ? -0.09 : -0.02);
   const boat = haul.build?.(tier) ?? null;
   if (boat) {
     cart.load.add(boat);
     cart.setLoad(1);
   }
-  return { haul, cart, boat, rear: haul.grain ? -1.72 : -1.96, lamp: haul.grain ? 1.12 : 0.74 };
+  return { haul, cart, rake, boat, rear: haul.grain ? -1.72 : -1.96, lamp: haul.grain ? 1.12 : 0.74 };
 }
 /** pinta o granel com a cor da carga (material só dele) */
 /** cor da terra de fábrica da pilha (garimpo/models/trailers.ts): a tinta é relativa a ela */
@@ -96,8 +129,13 @@ export function dye(cart: TrailerParts, c: Cargo): void {
       // clone() não leva o que o material lê por vértice (aspereza): sem isso a pilha fica espelhada
       const m = h.material as THREE.Material;
       const k = m.clone();
-      k.onBeforeCompile = m.onBeforeCompile;
-      k.customProgramCacheKey = m.customProgramCacheKey;
+      // o material da lataria só lê a cor por vértice: aqui ela também passa pela tinta da carga
+      k.onBeforeCompile = (sh, r) => {
+        m.onBeforeCompile(sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = col * (', 'diffuseColor.rgb = col * diffuse * (');
+      };
+      const key = `${m.customProgramCacheKey()}-carga`;
+      k.customProgramCacheKey = () => key;
       h.material = k;
     }
     const q = (h.material as THREE.MeshLambertMaterial).color.set(CARGO[c].color);
