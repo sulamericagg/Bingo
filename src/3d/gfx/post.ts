@@ -79,8 +79,11 @@ void main(){
 const MB_FS = /* glsl */ `
 precision highp float;
 uniform sampler2D tScene; uniform sampler2D tDepth; uniform mat4 uInvVP; uniform mat4 uPrevVP; uniform float uStrength; uniform float uMax; uniform float uSeed;
+uniform float uStill; uniform float uNear; uniform float uFar;
 varying vec2 vUv;
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+// 0 = anda com a câmera (mão, ferramenta, painel, banco), 1 = mundo lá fora
+float outside(float d){ return smoothstep(uStill * 0.85, uStill * 1.15 + 1e-4, uNear * uFar / (uFar - d * (uFar - uNear))); }
 void main(){
   float z = texture2D(tDepth, vUv).r;
   vec4 wp = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
@@ -88,6 +91,7 @@ void main(){
   vec4 pc = uPrevVP * wp;
   vec2 vel = (vUv - (pc.xy / pc.w * 0.5 + 0.5)) * uStrength;
   if (pc.w <= 0.0) vel = vec2(0.0);
+  vel *= outside(z);
   float l = length(vel);
   vec3 col = texture2D(tScene, vUv).rgb;
   if (l > 0.0008) {
@@ -96,8 +100,10 @@ void main(){
     float wsum = 1.0;
     for (int i = 0; i < TAPS; i++) {
       float t = (float(i) + 0.5 + j) / float(TAPS) - 0.5;
-      col += texture2D(tScene, vUv + vel * t).rgb;
-      wsum += 1.0;
+      vec2 q = vUv + vel * t;
+      float w = outside(texture2D(tDepth, q).r); // a borda do painel não escorre para a paisagem
+      col += texture2D(tScene, q).rgb * w;
+      wsum += w;
     }
     col /= wsum;
   }
@@ -226,6 +232,12 @@ export class Post {
   readonly softScene: THREE.Scene | null;
   /** uniforms que os materiais de partícula suave leem (profundidade da cena) */
   readonly softUniforms = { uSceneDepth: { value: null as THREE.Texture | null }, uSoftInvRes: { value: new THREE.Vector2(1, 1) }, uSoftNearFar: { value: new THREE.Vector2(0.1, 500) }, uSoftOn: { value: 0 } };
+  /**
+   * Metros à frente da câmera que NÃO borram no motion blur, porque andam junto com ela: mão e ferramenta (1,2 m).
+   * Dentro de cabine, ponha até onde vai o painel e a porta (uns 3 m). Por fora do veículo que a câmera segue,
+   * use `motionBlur = 0`: ele fica na mesma distância da pista e borraria junto.
+   */
+  still = 1.2;
   /** força do bloom / vinheta / motion blur (pode mexer em tempo real) */
   bloom: number;
   vignette: number;
@@ -293,7 +305,7 @@ export class Post {
     this.mUp = mk(UP_FS, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uWeight: { value: 1 } });
     this.mUp.blending = THREE.AdditiveBlending;
     this.mUp.transparent = true;
-    if (q.motionBlurTaps > 0) this.mMB = mk(MB_FS, { tScene: { value: null }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uStrength: { value: 0.5 }, uMax: { value: 0.028 }, uSeed: { value: 0 } }, { TAPS: q.motionBlurTaps });
+    if (q.motionBlurTaps > 0) this.mMB = mk(MB_FS, { tScene: { value: null }, tDepth: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: this.prevVP }, uStrength: { value: 0.5 }, uMax: { value: 0.028 }, uSeed: { value: 0 }, uStill: { value: 1.2 }, uNear: { value: 0.1 }, uFar: { value: 500 } }, { TAPS: q.motionBlurTaps });
     this.mFinal = mk(
       FINAL_FS,
       {
@@ -491,6 +503,10 @@ export class Post {
       // mais lento que 60 fps: o movimento por quadro cresce, a força encolhe junto (borrão constante)
       u.uStrength.value = this.motionBlur * Math.min(1, 0.0167 / Math.max(dt, 0.004));
       u.uSeed.value = (this.time * 60) % 64;
+      const pc = camera as THREE.PerspectiveCamera;
+      u.uStill.value = this.still;
+      u.uNear.value = pc.near;
+      u.uFar.value = pc.far;
       this.pass(this.mMB, this.rtMB);
       src = this.rtMB;
     }

@@ -273,3 +273,39 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 
 ## Voo
 - ✅ V1 Avião não obedece (esquerda, direita, subir, descer); a primeira versão funcionava. **(2d44d5b: teste voo-longo seção 6, quatro sentidos com comandante, automático e na mão; falta celular real)**
+
+---
+
+# Retorno do dono de 29/12 (madrugada)
+
+## Vale para TODOS os jogos
+- [ ] T1 "Não é só Jangada": todos os objetos, itens, ícones e menus de todos os jogos refeitos no mesmo nível, com os módulos comuns. Nada de objeto de papel, ícone chapado ou menu diferente em cada jogo.
+
+## Mundo ("o pato feio", "tá um lixo", "graça nenhuma"; ele diria para excluir) — REFAZER
+- [ ] M1 Tirar o carrinho do começo (item vermelho na barra de quem entra). Veículo só depois de construir, com o kit comum.
+- [ ] M2 Chão é um tapete verde liso e borrado: relevo suave, capim, pedra, terra, trilha, água, nuvem e luz dos módulos comuns (src/3d/gfx, nature, surface).
+- [ ] M3 Ferramentas, mão, itens e ícones em 3D (machado e picareta de papel saem).
+- [ ] M4 Tela de jogar e menus iguais ao padrão novo: menor, nas bordas, sem desenho grosso.
+- [ ] M5 Ter graça: objetivo claro nos primeiros 5 minutos, descobertas perto, perigo, construção gostosa e recompensa.
+- [ ] M6 Bichos, comida perto, água que enche e vaza (listas antigas da seção 5 continuam valendo).
+
+## Ouro Truck
+- [ ] O8 Mural VIVO: fretes somem quando alguém pega ou vence o prazo, entram novos, lances e contagem mudam na hora, sem recarregar. No online é o mesmo mural para todos, vindo do servidor.
+- [ ] O9 Sala de espera: entra no frete, fica na sala vendo os jogadores entrarem um a um; encheu (6, como no vídeo dele), começa na hora; se não encher, começa no fim da contagem de 45 s. É o padrão online de todos os jogos.
+- [ ] O10 Lavar o caminhão (jato na mão, sujeira sai onde a água bate, % limpo) e o resto que aparece nos vídeos.
+- [ ] O11 O jogo abre na tela da empresa. O caminhão nunca começa de ré nem anda sozinho: começa em D, parado, com setas verdes até a carreta.
+
+## Ordens da mesma madrugada (29/12, segunda leva)
+- ✅ O12 Desfoque de movimento borrava a cabine, o GPS e as mãos: agora só o mundo de fora borra (`Post.still`), e por fora do veículo não borra nada. Vale para Ouro Truck e Garimpo. **(repetido na velocidade, qualidade Alta, antes e depois; falta celular real)**
+- [ ] O13 Botões finos, achatados e apertados: "Abastecer" e a barra de velocidade grandes demais. Medida do vídeo dele: barra fechada = 16% da largura e 6% da altura (a nossa tem 33% e 17%); piloto = um botão redondo só. A área de toque pode ser maior que o desenho.
+- [ ] O14 Cabine com função para tudo: tocar no painel, chave, rádio, ar, vidro, limpador, luz e GPS faz acontecer; interior no nível dos vídeos.
+- [ ] C9 Câmera 360 comum a todos os jogos: gira para qualquer lado, macia, com peso, encosta nas coisas e nunca entra nelas (o melhor do vídeo dele).
+- [ ] M7 Reutilizar: um machado só, o 3D que já existe (`src/3d/model/camp.ts`), mudando textura e dano por material. O mesmo para toda ferramenta, em todos os jogos. Nada de criar outro.
+- [ ] M8 Nado do Mundo refeito com o módulo comum de água.
+### Som (S)
+- [ ] S1 Música só em tela de início, menu, sala e abertura; cada jogo com a sua. Durante o jogo: nenhuma música. Exceção: Banda, que é jogo de música.
+- [ ] S2 Rádio do veículo ligado: a música do jogo para.
+- [ ] S3 Efeitos gravados, com licença livre: motor, pneu, freada, seta, carro passando, cidade, gente conversando sem se entender, vento, chuva, água, bichos.
+- [ ] S4 Som inteligente: dentro da cabine, casa ou caverna abafa o de fora; vidro aberto deixa entrar; eco conforme o lugar; embaixo da água, surdo.
+- [ ] S5 Passos refeitos com gravação, por piso (grama, terra, areia, pedra, madeira, metal, neve, água rasa, funda): "dá nos nervos".
+- [ ] S6 Quebrar, colocar e bater em bloco, por material; sons de menu, de animação e de câmera.

@@ -798,6 +798,7 @@ export class Drive {
       this.rearView();
       this.back.take(this.renderer, this.scene, this.tier);
     }
+    this.atmos.eye(inCab ? 'cabine' : 'fora');
     this.atmos.render(dt);
     if (this.mirror) this.inset(W, H);
     if (rear) this.back.draw(this.renderer, W, H, this.backAt);
