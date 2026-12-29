@@ -44,6 +44,24 @@ export interface Material {
   k: Finish;
 }
 
+/**
+ * Kit de terror. creak: porta que abre sozinha, devagar e rangendo · flicker: luz que falha ·
+ * hunt: criatura que persegue · watch: criatura que só anda quando ninguém olha · scare: zona que dá um susto (1 vez).
+ */
+export const TRICKS = ['creak', 'flicker', 'hunt', 'watch', 'scare'] as const;
+export type Trick = (typeof TRICKS)[number];
+
+/** Clima do mapa (ausente = dia claro, sem neblina, sem lanterna). */
+export const MOODS = ['dusk', 'night', 'dark'] as const;
+export type Mood = (typeof MOODS)[number];
+export interface SceneSet {
+  mood?: Mood;
+  /** 1 = leve, 2 = forte */
+  fog?: 1 | 2;
+  /** o jogador leva uma lanterna */
+  torch?: boolean;
+}
+
 interface PartBase {
   /** id inteiro, único dentro da criação (>= 1) */
   id: number;
@@ -65,6 +83,8 @@ interface PartBase {
   name?: string;
   /** escondida na hora de jogar (ex.: molde para a ficha "criar") */
   hide?: boolean;
+  /** comportamento do kit de terror (ver TRICKS) */
+  trick?: Trick;
 }
 
 export interface PrimPart extends PartBase {
@@ -127,7 +147,8 @@ export interface Trigger {
   sec?: number;
 }
 export type ActionKind = 'door' | 'move' | 'light' | 'teleport' | 'spawn' | 'sound' | 'score' | 'motor' | 'win';
-export const SOUNDS = ['ding', 'pop', 'boing', 'whoosh', 'fanfare', 'boom'] as const;
+/** os 5 últimos são do kit de terror */
+export const SOUNDS = ['ding', 'pop', 'boing', 'whoosh', 'fanfare', 'boom', 'creak', 'growl', 'heart', 'whisper', 'scream'] as const;
 export type SoundId = (typeof SOUNDS)[number];
 export interface Action {
   k: ActionKind;
@@ -287,11 +308,25 @@ export const LOOKS = ['kids', 'real', 'anime', 'lowpoly'] as const;
 export type Look = (typeof LOOKS)[number];
 
 /** O que o próprio conteúdo obriga, qualquer que seja a resposta do autor. */
-export function rateFloor(_c: Pick<Creation, 'game'>): AgeRate {
-  return { scare: 0, fight: 0, chat: 0 };
+export function rateFloor(c: Creation): AgeRate {
+  let scare: 0 | 1 | 2 = 0;
+  const up = (n: 1 | 2): void => {
+    if (n > scare) scare = n;
+  };
+  const dark = c.scene?.mood === 'night' || c.scene?.mood === 'dark';
+  for (const p of [c, ...(c.levels ?? []), ...(c.deps ?? [])].flatMap((x) => x.parts)) {
+    if (p.trick === 'scare') up(2);
+    else if (p.trick === 'hunt' || p.trick === 'watch') up(dark ? 2 : 1);
+    else if (p.trick) up(1);
+  }
+  // sons do kit, em blocos ou fichas
+  const s = JSON.stringify([c.logic, c.scripts, (c.levels ?? []).map((l) => [l.logic, l.scripts])]);
+  if (s.includes('"snd":"scream"')) up(2);
+  else if (/"snd":"(growl|heart|whisper)"/.test(s)) up(1);
+  return { scare, fight: 0, chat: 0 };
 }
 /** Idade indicada: a maior entre as respostas do autor e o que o conteúdo obriga. */
-export function ageOf(c: Pick<Creation, 'game'>): number {
+export function ageOf(c: Creation): number {
   const f = rateFloor(c);
   const r = c.game?.rate ?? f;
   return Math.max([0, 7, 13][Math.max(r.scare, f.scare)], [0, 7, 10][Math.max(r.fight, f.fight)], [0, 10][Math.max(r.chat, f.chat)]);
@@ -639,6 +674,8 @@ export interface Creation {
   mission?: Mission;
   /** estilo visual (ausente = infantil) */
   look?: Look;
+  /** clima do mapa (luz, neblina, lanterna) */
+  scene?: SceneSet;
   /** criações importadas embutidas (para o mapa abrir sem rede). Só 1 nível: deps não têm deps. */
   deps?: Creation[];
   /** v4: fases extras (a raiz é a fase 1, id ROOT_LEVEL). Total de fases ≤ LIMITS.levels */
@@ -859,6 +896,15 @@ export function validate(input: unknown, depth = 0): ValidateResult {
   }
   const look = LOOKS.find((x) => x === o.look);
   if (look && look !== 'kids') c.look = look;
+  const sc = o.scene as Record<string, unknown> | undefined;
+  if (sc && typeof sc === 'object') {
+    const s: SceneSet = {};
+    const mood = MOODS.find((x) => x === sc.mood);
+    if (mood) s.mood = mood;
+    if (sc.fog === 1 || sc.fog === 2) s.fog = sc.fog;
+    if (sc.torch === true) s.torch = true;
+    if (Object.keys(s).length) c.scene = s;
+  }
   const tr = sanitizeTerrain(o.terrain, errors);
   if (tr) c.terrain = tr;
   const gen = sanitizeGen(o.gen);
@@ -949,6 +995,8 @@ function sanitizeBody(o: Record<string, unknown>, materials: Material[], errors:
     const nm = str(q.name, LIMITS.nameLen);
     if (nm) base.name = nm;
     if (q.hide === true) base.hide = true;
+    const tk = TRICKS.find((x) => x === q.trick);
+    if (tk) base.trick = tk;
     if ((PRIMS as readonly string[]).includes(q.t as string)) {
       parts.push({ ...base, t: q.t as PrimType });
     } else if (q.t === 'stroke') {

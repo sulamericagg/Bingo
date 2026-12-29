@@ -15,11 +15,11 @@ import { dayNumber } from '../core/storage';
 import { clearNotify, notify, setNotifyTop, resetNotifyTop } from '../ui/notify';
 import { createJoystick, edges, type Joystick } from '../ui/touch';
 import type { MiniGameHandle } from '../hub/registry';
-import { cyrb53, emptyCreation, findDep, LIMITS, partCount, refIds, validate, type Creation, type CreationKind, type WorldKind } from './format';
+import { cyrb53, emptyCreation, findDep, LIMITS, partCount, refIds, validate, type Creation, type CreationKind, type Mood, type SceneSet, type WorldKind } from './format';
 import { Editor, type Tool } from './editor/editor';
 import { buildCreation, captureThumb, disposeTree } from './render/build';
 import { disposeGeoCache } from './render/geo';
-import { disposeMaterials, setMaterialQuality } from './render/mats';
+import { disposeMaterials, setLook, setMaterialQuality } from './render/mats';
 import { createWorld, type WorldOptions, type WorldView } from './world/terrain';
 import { countMaps, loadMine, preload, remember, resolveSync, saveMine } from './library';
 import { isPro, mapLimit, partLimit, setDebugPro } from './pro';
@@ -48,6 +48,13 @@ export interface StudioOptions {
 }
 
 const LAST = 'bs-last';
+
+/** clima → cor do céu, luz do céu, sol/lua, reflexo (frações do dia claro) */
+const MOOD: Record<Mood, [string, number, number, number]> = {
+  dusk: ['#e79a78', 0.6, 0.75, 0.6],
+  night: ['#0e1430', 0.2, 0.22, 0.2],
+  dark: ['#050509', 0.055, 0.03, 0.04],
+};
 
 export class Studio {
   readonly el: HTMLElement;
@@ -333,11 +340,29 @@ export class Studio {
   /** o relevo acabou de ser salvo no doc pelo próprio pincel: não recria o mundo */
   keepWorld = false;
   private keyOf(kind: WorldKind, seed: number, o: WorldOptions): string {
-    return kind + '|' + (kind === 'infinite' ? seed + JSON.stringify(o.gen ?? {}) : '') + '|' + (kind === 'flat' && o.terrain ? cyrb53(JSON.stringify(o.terrain)) : '');
+    return kind + '|' + (kind === 'infinite' ? seed + JSON.stringify(o.gen ?? {}) : '') + '|' + (kind === 'flat' && o.terrain ? cyrb53(JSON.stringify(o.terrain)) : '') + '|' + (o.look ?? '');
   }
   /** mundo da criação (tipo, semente, mundo personalizado, relevo) */
   syncWorld(c: Creation = this.editor.doc): void {
-    this.setWorld(c.worldKind ?? defaultWorld(c.kind), c.seed ?? 1, { terrain: c.terrain, gen: c.gen });
+    const restyle = setLook(c.look);
+    this.setWorld(c.worldKind ?? defaultWorld(c.kind), c.seed ?? 1, { terrain: c.terrain, gen: c.gen, look: c.look });
+    this.applyMood(c.scene);
+    if (restyle && c === this.editor.doc) this.editor.rebuildAll();
+  }
+  /** clima do mapa. No editor a noite fica mais clara, para dar para construir. */
+  applyMood(s: SceneSet | undefined, play = this.mode === 'play'): void {
+    const q = this.standard;
+    const [sky, hemi, sun, env] = s?.mood ? MOOD[s.mood] : [null, 1, 1, 1];
+    const lift = play || !s?.mood ? 0 : 0.35;
+    const col = sky ? new THREE.Color(sky) : this.world.sky.clone();
+    this.scene.background = col;
+    const far = s?.fog ? [0, 70, 26][s.fog] * (play ? 1 : 2.5) : this.world.fogFar;
+    this.scene.fog = new THREE.Fog(col.clone(), s?.fog ? far * 0.08 : far * 0.45, far);
+    this.hemi.intensity = (q ? 1.25 : 1.6) * Math.max(hemi, lift);
+    this.sun.intensity = (q ? 2.2 : 1.5) * Math.max(sun, lift);
+    this.sun.color.set(s?.mood === 'dusk' ? '#ffb070' : s?.mood ? '#a8bcff' : '#fff4e0');
+    this.scene.environmentIntensity = 0.5 * Math.max(env, lift);
+    this.dirtyFrame = true;
   }
   setWorld(kind: WorldKind, seed: number, o: WorldOptions = {}): void {
     const key = this.keyOf(kind, seed, o);
@@ -442,6 +467,7 @@ export class Studio {
     if (this.disposed || this.mode !== 'play') return;
     const { PlaySession } = await import('./play/session');
     await preload(refIds(doc), async (id) => (await store().get(id))?.creation ?? null);
+    this.applyMood(doc.scene, true);
     this.play = new PlaySession(C, {
       scene: this.scene,
       camera: this.camera,
@@ -485,7 +511,10 @@ export class Studio {
       this.afterPlay = null;
       if (next) next();
       else this.panels.open('store');
-    } else this.editor.setEnabled(true);
+    } else {
+      this.applyMood(this.editor.doc.scene);
+      this.editor.setEnabled(true);
+    }
     this.refreshChrome();
   }
 

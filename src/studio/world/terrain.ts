@@ -7,7 +7,10 @@
  *  A área de construção (raio ~30 m em volta da origem) é sempre plana em y=0.
  * ============================================================ */
 import * as THREE from 'three';
-import type { BiomeId, TerrainData, TerrainMat, WorldGenSettings, WorldKind, WorldPreset } from '../format';
+import { pbrMaterial } from '../../3d/gfx/pbr';
+import { gfxQ } from '../../3d/gfx/quality';
+import { toonRamp } from '../render/mats';
+import type { BiomeId, Look, TerrainData, TerrainMat, WorldGenSettings, WorldKind, WorldPreset } from '../format';
 import { TerrainField, TerrainView } from './field';
 
 /* ------------------------------ ruído (cópia) ------------------------------ */
@@ -342,6 +345,15 @@ export interface WorldView {
 export interface WorldOptions {
   terrain?: TerrainData;
   gen?: WorldGenSettings;
+  /** estilo do projeto: só muda o material do chão e das árvores */
+  look?: Look;
+}
+
+/** chão/relevo/árvores com a cor nos vértices (ou nas instâncias), no estilo do projeto */
+function landMat(tier: number, look: Look | undefined, o: { vertexColors?: boolean; color?: string }): THREE.Material {
+  if (look === 'anime') return new THREE.MeshToonMaterial({ ...o, gradientMap: toonRamp() });
+  if (look === 'lowpoly') return new THREE.MeshLambertMaterial({ ...o, flatShading: true });
+  return tier <= 1 || !o.vertexColors ? new THREE.MeshLambertMaterial(o) : new THREE.MeshStandardMaterial({ ...o, roughness: 0.95 });
 }
 
 function gridTexture(): THREE.CanvasTexture {
@@ -364,9 +376,9 @@ function gridTexture(): THREE.CanvasTexture {
 }
 
 export function createWorld(kind: WorldKind, seed: number, tier: number, o: WorldOptions = {}): WorldView {
-  if (kind === 'flat') return flatWorld(tier, o.terrain);
+  if (kind === 'flat') return flatWorld(tier, o.terrain, o.look);
   if (kind === 'void') return voidWorld();
-  return new Infinite(seed, tier, o.gen);
+  return new Infinite(seed, tier, o.gen, o.look);
 }
 
 /** chão plano com um buraco quadrado do tamanho do relevo (o relevo pode afundar) */
@@ -393,22 +405,29 @@ function holedPlane(half: number): THREE.BufferGeometry {
   return g;
 }
 
-function flatWorld(tier: number, terrain?: TerrainData): WorldView {
+function flatWorld(tier: number, terrain?: TerrainData, look?: Look): WorldView {
   const group = new THREE.Group();
   const tex = gridTexture();
   tex.repeat.set(0.25, 0.25);
-  const mat = tier <= 1 ? new THREE.MeshLambertMaterial({ map: tex }) : new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+  const mat: THREE.Material =
+    look === 'real'
+      ? pbrMaterial('grass', gfxQ(tier), { repeat: 0.4 })
+      : look === 'anime' || look === 'lowpoly'
+        ? landMat(tier, look, { color: look === 'anime' ? '#86d468' : '#7cc460' })
+        : tier <= 1
+          ? new THREE.MeshLambertMaterial({ map: tex })
+          : new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
   const field = terrain ? new TerrainField(terrain) : undefined;
   const g = holedPlane(field ? field.half : 0);
   const m = new THREE.Mesh(g, mat);
-  const tmat = tier <= 1 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  const tmat = landMat(tier, look, { vertexColors: true });
   const tv = field ? new TerrainView(field, tmat) : undefined;
   if (tv) group.add(tv.group);
   m.receiveShadow = true;
   m.userData.ground = true;
   group.add(m);
   // algumas nuvens/montes no horizonte para dar escala
-  const hillMat = new THREE.MeshLambertMaterial({ color: '#9ad88a' });
+  const hillMat = landMat(0, look, { color: look === 'real' ? '#6f8f5c' : '#9ad88a' });
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2 + i;
     const r = 700 + (i % 3) * 120;
@@ -535,13 +554,14 @@ class Infinite implements WorldView {
     seed: number,
     tier: number,
     g?: WorldGenSettings,
+    look?: Look,
   ) {
     this.gen = new InfiniteGen(seed, g ?? {});
     if (this.gen.preset === 'floating' || this.gen.preset === 'islands') this.sky = new THREE.Color('#9fd8ff');
     this.radius = [2, 3, 3, 4][tier] ?? 3;
     this.fogFar = (this.radius + 0.5) * CH;
-    this.groundMat = tier <= 1 ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-    this.leafMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    this.groundMat = landMat(tier, look, { vertexColors: true });
+    this.leafMat = landMat(tier, look, { color: '#ffffff' });
     const wg = new THREE.PlaneGeometry(CH * (this.radius * 2 + 3), CH * (this.radius * 2 + 3));
     wg.rotateX(-Math.PI / 2);
     this.water = new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: '#3ab0e0', transparent: true, opacity: 0.78 }));

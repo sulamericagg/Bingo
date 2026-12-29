@@ -28,8 +28,10 @@ interface Extra {
   terrain?: Creation['terrain'];
   gen?: Creation['gen'];
   mission?: Creation['mission'];
+  look?: Creation['look'];
+  scene?: Creation['scene'];
 }
-const extraOf = (d: Creation): Extra => ({ terrain: d.terrain, gen: d.gen, mission: d.mission });
+const extraOf = (d: Creation): Extra => ({ terrain: d.terrain, gen: d.gen, mission: d.mission, look: d.look, scene: d.scene });
 interface Meta {
   name: string;
   kind: Creation['kind'];
@@ -133,7 +135,7 @@ export class History {
     if (c.meta) Object.assign(d, clone(c.meta[fwd ? 1 : 0]));
     if (c.extra) {
       const e = clone(c.extra[fwd ? 1 : 0]);
-      for (const k of ['terrain', 'gen', 'mission'] as const) {
+      for (const k of ['terrain', 'gen', 'mission', 'look', 'scene'] as const) {
         if (e[k] === undefined) delete d[k];
         else (d as unknown as Record<string, unknown>)[k] = e[k];
       }

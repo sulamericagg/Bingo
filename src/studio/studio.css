@@ -346,3 +346,9 @@
 .bs-biomes span{display:flex;align-items:center;gap:5px}
 .bs-biomes .bs-dot{width:12px;height:12px}
 .bs-chip.on{background:#2a0b5c;color:#fff !important}
+
+/* susto do kit de terror: por baixo dos botões, some sozinho */
+.bs-scare { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle, rgba(10, 8, 12, .55), #000 78%); pointer-events: none; z-index: 1; }
+.bs-scare svg { height: 118%; animation: bs-scare .16s ease-out; }
+@keyframes bs-scare { from { transform: scale(.45); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .bs-scare svg { height: 70%; animation: none; } }

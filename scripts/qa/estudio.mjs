@@ -1,7 +1,7 @@
 // QA do Bloop Studio: enviar → ADM joga, risca e recusa → sino → corrigir → código e versões → capa.
 //   npx wrangler dev --local --port 5428 --persist-to <pasta> --var ADMIN_PASSWORD:teste-local
 //   BLOOP_API=http://127.0.0.1:5428 npx vite --port 5427
-//   QA_URL=http://127.0.0.1:5427/ ADMIN_PASSWORD=teste-local node scripts/qa/estudio.mjs [revisao] [capa]
+//   QA_URL=http://127.0.0.1:5427/ ADMIN_PASSWORD=teste-local node scripts/qa/estudio.mjs [criar] [revisao]
 import * as q from './lib.mjs';
 
 const only = process.argv.slice(2);
@@ -59,24 +59,155 @@ const MAP = (id, c = '#4fd67a') => ({
     await page.waitForFunction(() => window.__studio.studio.panels.current === 'store', null, { timeout: 60_000 });
   };
   const id = 'cqa' + Date.now().toString(36);
+  const S = (f, a) => page.evaluate(`(${f})(window.__studio.studio, ${JSON.stringify(a ?? null)})`);
+  const adm = async () => {
+    await page.evaluate(() => window.__studio.studio.openReview());
+    if (await page.waitForSelector('.rv-login', { timeout: 3000 }).then(() => true, () => false)) {
+      await page.fill('.rv-login [name=who]', 'dono');
+      await page.fill('.rv-login [name=pw]', PW);
+      await click('.rv-login button');
+    }
+    await sel('.rv-vers');
+  };
   await studio();
-  await setDoc(MAP(id));
+
+  if (want('criar')) {
+    // do zero, só tocando na tela: mapa novo, peças, blocos, testar, salvar, fechar, reabrir, publicar
+    await click('.bs-top [data-a=library]');
+    await click('[data-n=map]');
+    await wait(1200);
+    await page.evaluate(() => window.__studio.studio.panels.open('add'));
+    for (const p of ['box', 'cylinder', 'cone']) await click(`.bs-grid [data-p=${p}]`);
+    check('3 peças no mapa', (await S('(s) => s.editor.doc.parts.length')) === 3, await S('(s) => s.editor.doc.parts.length'));
+    await look('b1-01-pecas', '.bs-ui');
+    await S('(s) => { s.editor.select([]); s.panels.open("logic"); }');
+    const script = async (ev, ...blocks) => {
+      await click('.bs-panel [data-new]');
+      await click('.bs-script.open [data-ev=kind]');
+      await click(`.bs-sheet [data-k=${ev}]`);
+      for (const b of blocks) {
+        await click('.bs-script.open > .bs-stack > .bs-badd');
+        await click(`.bs-sheet [data-k=${b}]`);
+        await wait(150);
+      }
+    };
+    await script('start', 'score', 'say');
+    await script('every', 'wait', 'wait', 'match');
+    await look('b1-02-blocos', '.bs-ui');
+    check('blocos viraram programa', (await S('(s) => s.editor.doc.scripts.map((x) => x.on.k + ":" + x.body.map((b) => b.k)).join(" ")')) === 'start:score,say every:wait,wait,match', await S('(s) => s.editor.doc.scripts'));
+    await S('(s) => s.panels.closeAll()');
+    await click('.bs-top [data-a=play]');
+    await sel('.bs-play');
+    await wait(900);
+    await q.shot(page, 'b1-03-testando');
+    check('os blocos rodam no teste (1 ponto)', (await S('(s) => s.play.score')) === 1, await S('(s) => s.play.score'));
+    check('o jogo termina com vitória', await page.waitForSelector('.bs-end.win', { timeout: 90_000 }).then(() => true, () => false));
+    await look('b1-04-fim', '.bs-end');
+    await click('.bs-end [data-e=exit]');
+    await page.waitForFunction(() => window.__studio.studio.mode === 'edit', null, { timeout: 30_000 });
+    await click('.bs-top [data-a=save]');
+    await wait(1200);
+    const mine = await S('(s) => s.editor.doc.id');
+    await page.reload({ waitUntil: 'load' });
+    await q.waitHub(page);
+    await studio();
+    await S('(s) => s.newDoc("object")');
+    await click('.bs-top [data-a=library]');
+    await click(`.bs-lib[data-id="${mine}"] [data-a=open]`);
+    await page.waitForFunction((x) => window.__studio.studio.editor.doc.id === x, mine, { timeout: 20_000 });
+    check('fechou o app e reabriu igual', (await S('(s) => [s.editor.doc.parts.length, s.editor.doc.scripts.length].join()')) === '3,2');
+    await wait(800);
+    await S('(s) => s.panels.open("publish")');
+    await sel('[data-gt]');
+    await page.fill('[data-gt]', 'Torre da Lia');
+    await page.fill('[data-gd]', 'Espere o sinal e vença.');
+    await click('[data-gtag=aventura]');
+    await click('.bs-pubf [data-go]');
+    check('sem responder a idade não envia', await page.waitForFunction(() => /3 perguntas/.test(document.body.textContent), null, { timeout: 8000 }).then(() => true, () => false));
+    await click('[data-rate=scare][data-n="0"]');
+    await click('[data-rate=fight][data-n="1"]');
+    await click('[data-rate=chat][data-n="0"]');
+    await page.evaluate(() => document.querySelector('[data-ratebox]').scrollIntoView({ block: 'center' }));
+    await look('b1-05-publicar', '.bs-panel');
+    await click('.bs-pubf [data-go]');
+    await page.waitForFunction(() => window.__studio.studio.panels.current === 'store', null, { timeout: 60_000 });
+    await wait(1200);
+    check('antes da aprovação não aparece', !(await page.evaluate(() => /Torre da Lia/.test(document.querySelector('.bs-results').textContent))));
+    await adm();
+    check('ADM vê as respostas da idade', await page.evaluate(() => /luta de brincadeira/.test(document.querySelector('.rv-full').textContent) && document.querySelector('[data-a=age].on').dataset.n === '7'));
+    await look('b1-06-adm-idade', '.rv-full');
+    await click('[data-a=yes]');
+    await page.waitForFunction(() => /No ar/.test(document.querySelector('.rv-vers')?.textContent), null, { timeout: 20_000 });
+    const code = await page.evaluate((x) => fetch('/api/ugc/browse?sort=new&ate=13').then((r) => r.json()).then((r) => r.items.find((i) => i.id === x)?.code), mine);
+    await click('.rv-full [data-a=close]');
+
+    // outra conta, em outro aparelho
+    const o = await q.open('land915', { fresh: true });
+    const p2 = o.page;
+    await q.waitHub(p2, { nick: 'Beto' });
+    await p2.evaluate(() => void window.__bloop.launchGame(window.__bloop.listGames().find((g) => g.id === 'studio')));
+    await p2.waitForFunction(() => window.__studio && document.querySelector('.bs-top'), null, { timeout: 120_000 });
+    await p2.waitForTimeout(1500);
+    const tap2 = (s) => p2.waitForSelector(s, { timeout: 30_000 }).then(() => p2.evaluate((s) => document.querySelector(s).click(), s));
+    const has = (s, x, ms = 15_000) => p2.waitForFunction(([s, x]) => document.querySelector(s)?.textContent.includes(x), [s, x], { timeout: ms }).then(() => true, () => false);
+    await p2.evaluate(() => (window.__studio.guide.stop(), window.__studio.studio.panels.closeAll(), window.__studio.studio.panels.open('store')));
+    check('outra conta: Team Ross com os jogos da equipe', await has('.bs-results', 'Caça às Moedas'));
+    await p2.waitForTimeout(3500);
+    await q.shot(p2, 'b1-07-team-ross');
+    check('Team Ross: nada sobreposto', !(await overlaps(p2, '.bs-panel')).length, await overlaps(p2, '.bs-panel'));
+    check('sem jogadas o Top 10 diz a verdade', await has('.bs-results', 'Ninguém jogou ainda', 1000));
+    await tap2('[data-tab=players]');
+    check('sem dizer a idade, o jogo 7+ não aparece', !(await has('.bs-results', 'Torre da Lia', 3000)));
+    await p2.fill('.bs-find input', code);
+    check('… nem pelo código', await has('.bs-results', 'Não encontrado ou expirado'));
+    await p2.fill('.bs-find input', '');
+    await tap2('.bs-agebtn');
+    await tap2('.tc-age [data-age=a7]');
+    check('disse 7 a 9: aparece em Comunidade', await has('.bs-results', 'Torre da Lia'));
+    await p2.fill('.bs-find input', 'torre');
+    check('busca por nome', await has('.bs-results', 'Torre da Lia'));
+    await p2.fill('.bs-find input', code.toLowerCase());
+    check('busca por código na mesma barra', await has('.bs-results', 'Torre da Lia'));
+    await p2.waitForTimeout(600);
+    await tap2(`.bs-results [data-id="${mine}"]`);
+    await p2.waitForSelector('.bs-facts');
+    await p2.waitForTimeout(800);
+    await q.shot(p2, 'b1-08-ficha');
+    check('ficha: autora, idade, gênero, estilo e código', await p2.evaluate((c) => ['Lia', '7+', 'Aventura', 'Infantil', c, 'Denunciar'].every((x) => document.querySelector('.bs-detail').textContent.includes(x)), code), await p2.evaluate(() => document.querySelector('.bs-detail').textContent.replace(/\s+/g, ' ')));
+    check('ficha: nada sobreposto', !(await overlaps(p2, '.bs-panel')).length, await overlaps(p2, '.bs-panel'));
+    await tap2('[data-a=play]:not(.bs-test)');
+    check('outra conta joga e vence', await p2.waitForSelector('.bs-end.win', { timeout: 90_000 }).then(() => true, () => false));
+    await tap2('.bs-end [data-e=exit]');
+    await p2.waitForTimeout(1500);
+    await p2.evaluate(() => { const s = window.__studio.studio; s.panels.detail = null; s.panels.storeQ = { tab: 'players', sort: 'trending' }; s.panels.open('store'); });
+    check('Top 10: 1 jogada de verdade', await p2.waitForFunction((x) => document.querySelector(`.bs-shop.top [data-id="${x}"] .bs-tag`)?.textContent.trim() === '1', mine, { timeout: 15_000 }).then(() => true, () => false));
+    await p2.waitForTimeout(700);
+    await q.shot(p2, 'b1-09-comunidade');
+    check('outra conta: sem erros', !o.errs.length, o.errs);
+    await o.ctx.close();
+  }
+
+  if (want('revisao')) await setDoc(MAP(id));
 
   if (want('revisao')) {
     await publish();
     await look('b2-01-loja', '.bs-panel');
-    await click('[data-code]');
+    await page.evaluate(() => window.__studio.studio.panels.codeSheet());
     await page.fill('.rv-codein', 'ZZZZ9999');
     await click('.bs-sheet [data-go]');
     await page.waitForFunction(() => /expirado/.test(document.querySelector('.bs-sheet [data-err]')?.textContent), null, { timeout: 20_000 });
     await look('b2-02-codigo', '.bs-sheet-bg');
-    await page.fill('.rv-codein', 'adm');
-    await click('.bs-sheet [data-go]');
-    await sel('.rv-login');
-    await look('b2-03-entrada-adm', '.rv-full');
-    await page.fill('.rv-login [name=who]', 'dono');
-    await page.fill('.rv-login [name=pw]', PW);
-    await click('.rv-login button');
+    await page.evaluate(() => window.__studio.studio.panels.open('store'));
+    await page.evaluate(() => window.__studio.studio.panels.closeSheet?.());
+    await page.fill('.bs-find input', 'adm');
+    await page.press('.bs-find input', 'Enter');
+    if (!want('criar')) {
+      await sel('.rv-login');
+      await look('b2-03-entrada-adm', '.rv-full');
+      await page.fill('.rv-login [name=who]', 'dono');
+      await page.fill('.rv-login [name=pw]', PW);
+      await click('.rv-login button');
+    }
     await sel('.rv-vers');
     check('ADM vê a criação na fila', await page.evaluate(() => /Pista do Pomar/.test(document.querySelector('.rv-full').textContent)));
     // V1 aprovada, V2 na fila

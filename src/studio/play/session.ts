@@ -21,6 +21,7 @@ import { primGeometry } from '../render/geo';
 import { materialFor } from '../render/mats';
 import { CH, RES, type WorldView } from '../world/terrain';
 import { BloopAvatar } from './avatar';
+import { Horror, horrorSound, loadHorror } from './horror';
 import { ScriptVM, walkBlocks, type VmHost } from './vm';
 import { filterMessage } from '../../../shared/moderation';
 
@@ -58,6 +59,8 @@ interface Enemy {
   dead: boolean;
   t: number;
   half: THREE.Vector3;
+  /** criatura do kit de terror: já está vindo */
+  awake?: boolean;
 }
 interface ObjState {
   o: Objective;
@@ -146,6 +149,11 @@ const SND: Record<SoundId, () => void> = {
   whoosh: () => sfx.whoosh(),
   fanfare: () => (sfx.fix(), sfx.sparkle()),
   boom: () => (sfx.crash(), sfx.bump()),
+  creak: () => horrorSound('creak'),
+  growl: () => horrorSound('growl'),
+  heart: () => horrorSound('heart'),
+  whisper: () => horrorSound('whisper'),
+  scream: () => horrorSound('scream'),
 };
 
 export class PlaySession {
@@ -211,6 +219,11 @@ export class PlaySession {
   private defeated = 0;
   private collected = 0;
   private hurtCd = 0;
+  /** kit de terror (só existe se o mapa usa) */
+  private horror: Horror | null = null;
+  private creaks: { inst: Inst; part: Part; done: boolean }[] = [];
+  private flickers: { inst: Inst; pid: number; t: number; on: boolean }[] = [];
+  private scares: { box: THREE.Box3; done: boolean }[] = [];
   private objs: ObjState[] = [];
   private missionEl: HTMLElement | null = null;
   private endEl: HTMLElement | null = null;
@@ -254,6 +267,8 @@ export class PlaySession {
     this.me.addShape(new C.Sphere(0.45));
     this.world.addBody(this.me);
     this.respawn(true);
+    if (doc.scene?.torch || this.creaks.length || this.flickers.length || this.scares.length || this.enemies.some((e) => e.part.trick)) this.horror = new Horror(this.root, h.layer, !!doc.scene?.torch);
+    else if (/"snd":"(creak|growl|heart|whisper|scream)"/.test(JSON.stringify([doc.logic, doc.scripts]))) loadHorror();
 
     // HUD
     this.hud = document.createElement('div');
@@ -414,6 +429,68 @@ export class PlaySession {
 
   /* --------------------------------- inimigos --------------------------------- */
 
+  /* ------------------------------ kit de terror ------------------------------ */
+
+  private rayHit = new Map<number, CANNON.RaycastResult>();
+  /** 1ª coisa PARADA entre dois pontos (parede, porta): distância ou Infinity */
+  private wallBetween(a: THREE.Vector3, b: THREE.Vector3): number {
+    const C = this.C;
+    const res = this.rayHit.get(0) ?? new C.RaycastResult();
+    this.rayHit.set(0, res);
+    res.reset();
+    let best = Infinity;
+    this.world.raycastAll(new C.Vec3(a.x, a.y, a.z), new C.Vec3(b.x, b.y, b.z), { skipBackfaces: true }, (r: CANNON.RaycastResult) => {
+      if (!r.body || r.body === this.me || r.body.mass > 0 || this.enemies.some((e) => e.cl.body === r.body)) return;
+      if (r.distance < best) best = r.distance;
+    });
+    return best;
+  }
+  /** passo de criatura: não atravessa parede; bateu, escorrega por um dos lados */
+  private creatureStep(e: Enemy, cur: THREE.Vector3, want: THREE.Vector3, dt: number): THREE.Vector3 {
+    const reach = Math.max(e.half.x, e.half.z) + 0.15;
+    for (const d of [want, new THREE.Vector3(want.x, 0, 0), new THREE.Vector3(0, 0, want.z)]) {
+      const l = d.length();
+      if (l < 0.05) continue;
+      if (this.wallBetween(cur, cur.clone().addScaledVector(d, reach / l)) === Infinity) return d.clone().multiplyScalar(want.length() / l);
+    }
+    void dt;
+    return new THREE.Vector3();
+  }
+  /** está na tela e sem parede na frente? */
+  private seen(p: THREE.Vector3): boolean {
+    const cam = this.h.camera;
+    const v = p.clone().project(cam);
+    if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.15) return false;
+    return this.wallBetween(cam.position, p) === Infinity;
+  }
+  private creaturesHome(): void {
+    for (const e of this.enemies) if (e.part.trick) e.cl.body.position.set(e.home.x, e.home.y, e.home.z);
+  }
+  private stepHorror(dt: number, pos: THREE.Vector3): void {
+    let near = Infinity;
+    for (const e of this.enemies) if (e.part.trick && !e.dead && e.awake) near = Math.min(near, Math.hypot(e.cl.body.position.x - pos.x, e.cl.body.position.z - pos.z));
+    this.horror!.update(dt, pos, this.h.camera, near);
+    for (const c of this.creaks) {
+      if (c.done) continue;
+      const cl = c.inst.clusterOf.get(c.part.id)!;
+      if (cl.open || cl.p0.distanceTo(pos) > 2.8) continue;
+      c.done = true;
+      this.doAction(c.inst, { k: 'door', part: c.part.id });
+    }
+    for (const s of this.scares)
+      if (!s.done && s.box.containsPoint(pos)) {
+        s.done = true;
+        this.horror!.scare();
+      }
+    for (const f of this.flickers) {
+      if ((f.t -= dt) > 0) continue;
+      f.on = !f.on;
+      // apagões curtos, acesa por mais tempo; nunca mais que ~3 trocas por segundo
+      f.t = f.on ? 0.35 + Math.random() * 2.2 : 0.18 + Math.random() * 0.35;
+      this.setLight(f.inst, f.pid, f.on, true);
+    }
+  }
+
   private stepEnemies(dt: number, pos: THREE.Vector3): void {
     this.hurtCd -= dt;
     for (const e of this.enemies) {
@@ -424,7 +501,14 @@ export class PlaySession {
       const toMe = pos.clone().sub(cur);
       toMe.y = 0;
       let want: THREE.Vector3;
-      if (!this.driving && toMe.length() < 9 && Math.abs(pos.y - cur.y) < 4) want = toMe.normalize().multiplyScalar(2.3);
+      const trick = e.part.trick;
+      if (trick === 'hunt' || trick === 'watch') {
+        const d = toMe.length();
+        const head = cur.clone().setY(cur.y + e.half.y * 0.6);
+        e.awake = !this.won && !this.lost && !this.driving && Math.abs(pos.y - cur.y) < 5 && d < (trick === 'watch' ? 30 : e.awake ? 24 : 15);
+        want = new THREE.Vector3();
+        if (e.awake && !(trick === 'watch' && this.seen(head))) want = this.creatureStep(e, cur, toMe.normalize().multiplyScalar(trick === 'watch' ? 4.6 : 3.7), dt);
+      } else if (!this.driving && toMe.length() < 9 && Math.abs(pos.y - cur.y) < 4) want = toMe.normalize().multiplyScalar(2.3);
       else {
         // passeia em volta de casa
         const tgt = e.home.clone().add(new THREE.Vector3(Math.sin(e.t * 0.6) * 3, 0, Math.cos(e.t * 0.45) * 3));
@@ -433,9 +517,9 @@ export class PlaySession {
         if (want.length() > 0.1) want.normalize().multiplyScalar(1.4);
       }
       const np = cur.clone().addScaledVector(want, dt);
-      if (np.distanceTo(e.home) > 14) np.copy(cur);
+      if (!trick && np.distanceTo(e.home) > 14) np.copy(cur);
       b.velocity.set((np.x - cur.x) / dt, 0, (np.z - cur.z) / dt);
-      b.position.set(np.x, e.home.y + Math.abs(Math.sin(e.t * 6)) * 0.12, np.z);
+      b.position.set(np.x, e.home.y + (trick ? 0 : Math.abs(Math.sin(e.t * 6)) * 0.12), np.z);
       if (want.lengthSq() > 0.01) b.quaternion.setFromEuler(0, Math.atan2(want.x, want.z), 0);
       // encostou?
       if (this.driving) {
@@ -445,11 +529,12 @@ export class PlaySession {
       }
       const box = new THREE.Box3(np.clone().sub(e.half), np.clone().add(e.half));
       if (box.distanceToPoint(pos) < 0.5) {
-        if (pos.y > box.max.y - 0.1 && this.me.velocity.y < 0.5) {
+        if (!trick && pos.y > box.max.y - 0.1 && this.me.velocity.y < 0.5) {
           this.defeat(e);
           this.me.velocity.y = 6.5;
         } else if (this.hurtCd <= 0) {
           this.hurtCd = 1.2;
+          if (trick && this.doc.scene?.mood) this.horror?.scare();
           this.die();
           notify(t('studio.play.ouch', 'Ops! De volta ao checkpoint'), { icon: 'warning', kind: 'warn', key: 'ouch' });
         }
@@ -718,6 +803,8 @@ export class PlaySession {
       });
     // inimigos: cada um é um corpo cinemático que anda sozinho
     for (const p of c.parts) if (p.role === 'enemy' && !p.hide) for (const q of grp(p)) moving.set(q.id, 'kinematic');
+    // portas que rangem: abrem sozinhas, então também se mexem
+    for (const p of c.parts) if (p.trick === 'creak' && !p.hide) for (const q of grp(p)) moving.set(q.id, 'kinematic');
     // aglomerados
     const byKey = new Map<string, Part[]>();
     for (const p of c.parts) {
@@ -742,6 +829,7 @@ export class PlaySession {
       if (p.t === 'ref' || inst.clusterOf.has(p.id)) continue;
       const pose = inst.pose.get(p.id)!;
       if (p.role === 'zone') {
+        if (p.trick === 'scare') this.scares.push({ box: this.boxOf(p, inst), done: false });
         this.zones.push({ part: p, box: this.boxOf(p, inst), inst });
         continue;
       }
@@ -755,6 +843,7 @@ export class PlaySession {
         this.root.add(o);
         inst.meshes.set(p.id, o);
         if (p.role === 'light') this.setLight(inst, p.id, true);
+        if (p.role === 'light' && p.trick === 'flicker') this.flickers.push({ inst, pid: p.id, t: 1 + Math.random() * 2, on: true });
       } else {
         const o = buildPart(p, c, this.h.resolve, { detail: this.h.detail, edit: false });
         o.position.copy(pose.p);
@@ -773,6 +862,7 @@ export class PlaySession {
       if (p.role === 'collect') this.collects.push(tr);
     }
     if (this.goals.length) this.hasGoal = true;
+    for (const p of c.parts) if (p.trick === 'creak' && inst.clusterOf.has(p.id)) this.creaks.push({ inst, part: p, done: false });
     // juntas
     for (const j of c.joints) this.addJoint(inst, j);
     for (const r of c.logic) if (r.on.k === 'timer') inst.timers.push({ rule: r, next: r.on.sec ?? 3 });
@@ -964,7 +1054,7 @@ export class PlaySession {
         const im = new THREE.InstancedMesh(mesh.geometry, mesh.material, tp.m.length);
         tp.m.forEach((m, i) => im.setMatrixAt(i, m));
         im.userData.ownGeo = true;
-        im.castShadow = im.receiveShadow = true;
+        im.castShadow = im.receiveShadow = !mesh.userData.hull;
         im.computeBoundingSphere();
         this.root.add(im);
       }
@@ -1271,9 +1361,11 @@ export class PlaySession {
             tq = rot.multiply(cl.q0.clone());
           }
         }
-        cl.anim = { t: 0, dur: a.k === 'door' ? 0.6 : 0.9, fp: p, fq: q, tp, tq };
+        const creaky = inst.c.parts.some((x) => x.id === a.part && x.trick === 'creak');
+        cl.anim = { t: 0, dur: creaky ? 2.2 : a.k === 'door' ? 0.6 : 0.9, fp: p, fq: q, tp, tq };
         cl.body.wakeUp();
-        sfx.swish();
+        if (creaky) horrorSound('creak');
+        else sfx.swish();
         return;
       }
       case 'light':
@@ -1316,7 +1408,7 @@ export class PlaySession {
     }
   }
 
-  private setLight(inst: Inst, pid: number, on: boolean): void {
+  private setLight(inst: Inst, pid: number, on: boolean, dim = false): void {
     inst.lit.set(pid, on);
     const o = inst.meshes.get(pid);
     const part = inst.c.parts.find((p) => p.id === pid);
@@ -1324,7 +1416,7 @@ export class PlaySession {
     const mat = inst.c.materials[part.m ?? 0] ?? inst.c.materials[0];
     o.traverse((x) => {
       const m = x as THREE.Mesh;
-      if (m.isMesh) m.material = materialFor(on ? { c: mat.c, k: 'neon' } : mat, { lit: on });
+      if (m.isMesh && !m.userData.hull) m.material = materialFor(on ? { c: mat.c, k: 'neon' } : mat, { lit: on });
     });
     let L = this.lights.find((l) => l.inst === inst && l.pid === pid);
     if (on && !L && this.h.tier >= 2 && this.lights.length < 6) {
@@ -1334,7 +1426,9 @@ export class PlaySession {
       L = { pid, inst, light };
       this.lights.push(L);
     }
-    if (L) L.light.visible = on;
+    // piscando, só a força muda: esconder a luz faria o jogo recompilar os materiais a cada falha
+    if (L && dim) L.light.intensity = on ? 6 : 0;
+    else if (L) L.light.visible = on;
   }
 
   private spawnCopy(inst: Inst, pid: number): void {
@@ -1369,6 +1463,7 @@ export class PlaySession {
   /** caiu / encostou num perigo: evento "ao morrer", vidas, volta ao checkpoint */
   private die(): void {
     this.respawn();
+    this.creaturesHome();
     for (const inst of this.insts) inst.vm?.emit('die');
     if (this.lives > 0) {
       this.lives--;
@@ -1411,6 +1506,8 @@ export class PlaySession {
         e.cl.body.position.set(e.home.x, e.home.y, e.home.z);
         this.world.addBody(e.cl.body);
       }
+    this.creaturesHome();
+    for (const s of this.scares) s.done = false;
     this.renderMission();
     this.score = 0;
     this.time = 0;
@@ -1473,7 +1570,7 @@ export class PlaySession {
         const k = (inst.c.materials[part.m ?? 0] ?? inst.c.materials[0]).k;
         m.traverse((x) => {
           const mm = x as THREE.Mesh;
-          if (mm.isMesh) mm.material = materialFor({ c, k });
+          if (mm.isMesh && !mm.userData.hull) mm.material = materialFor({ c, k });
         });
       },
       force(pid, d) {
@@ -1690,6 +1787,7 @@ export class PlaySession {
     this.h.world.update(focus);
     this.triggers(dt, focus);
     if (this.enemies.length) this.stepEnemies(dt, focus);
+    if (this.horror) this.stepHorror(dt, focus);
     this.oreT -= dt;
     if (this.oreT <= 0 && this.h.world.oresNear) {
       this.oreT = 0.2;
@@ -1890,9 +1988,15 @@ export class PlaySession {
     const want = new THREE.Vector3(tgt.x + Math.sin(this.yaw) * cp * dist, tgt.y + Math.sin(this.pitch) * dist, tgt.z + Math.cos(this.yaw) * cp * dist);
     const gh = this.h.world.heightAt(want.x, want.z);
     if (Number.isFinite(gh) && want.y < gh + 0.5) want.y = gh + 0.5;
+    // parede entre a câmera e o Bloop: a câmera chega mais perto em vez de atravessar
+    if (!this.driving) {
+      const hit = this.wallBetween(tgt, want);
+      if (hit < dist) want.sub(tgt).setLength(Math.max(0.9, hit - 0.25)).add(tgt);
+    }
     if (this.camPos.lengthSq() === 0) this.camPos.copy(want);
     this.camPos.lerp(want, 1 - Math.exp(-14 * dt));
     cam.position.copy(this.camPos);
+    if (this.horror && this.horror.shake > 0) cam.position.add(new THREE.Vector3((Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.16, 0));
     cam.lookAt(tgt);
   }
 
@@ -1906,6 +2010,7 @@ export class PlaySession {
     this.joy.destroy();
     this.look.destroy();
     this.hud.remove();
+    this.horror?.dispose();
     this.avatar.dispose();
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;

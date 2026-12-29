@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LIMITS, findDep, type Creation, type Part } from '../format';
 import { primGeometry, strokeGeometry } from './geo';
-import { materialFor } from './mats';
+import { lookDetail, materialFor, outlineFor } from './mats';
 
 export type Resolver = (id: string) => Creation | undefined;
 const D2R = Math.PI / 180;
@@ -45,6 +45,7 @@ export interface BuildOpts {
 /** Peça → Object3D já posicionado. userData.pid = id da peça. */
 export function buildPart(p: Part, doc: Creation, resolve: Resolver, o: BuildOpts, depth = 0, root: Creation = doc): THREE.Object3D {
   let obj: THREE.Object3D;
+  const detail = lookDetail(o.detail);
   const mat = doc.materials[p.m ?? 0] ?? doc.materials[0];
   const ghost = p.role === 'zone' || (o.edit && p.hide);
   if (p.t === 'ref') {
@@ -54,17 +55,21 @@ export function buildPart(p: Part, doc: Creation, resolve: Resolver, o: BuildOpt
       for (const q of c.parts) g.add(buildPart(q, c, resolve, o, depth + 1, root));
     } else {
       // importada que ainda não chegou: caixinha "?"
-      const m = new THREE.Mesh(primGeometry('box', o.detail), materialFor({ c: '#b8a8e0', k: 'plastic' }, { ghost: true }));
+      const m = new THREE.Mesh(primGeometry('box', detail), materialFor({ c: '#b8a8e0', k: 'plastic' }, { ghost: true }));
       g.add(m);
     }
     g.userData.ref = p.ref;
     obj = g;
   } else if (p.t === 'stroke') {
-    const m = new THREE.Mesh(strokeGeometry(p, o.detail), materialFor(mat, { ghost }));
+    const m = new THREE.Mesh(strokeGeometry(p, detail), materialFor(mat, { ghost }));
     m.userData.ownGeo = true;
     obj = m;
   } else {
-    obj = new THREE.Mesh(primGeometry(p.t, o.detail), materialFor(mat, { ghost }));
+    obj = new THREE.Mesh(primGeometry(p.t, detail), materialFor(mat, { ghost }));
+  }
+  if (p.t !== 'ref') {
+    const h = outlineFor((obj as THREE.Mesh).geometry, (obj as THREE.Mesh).material as THREE.Material);
+    if (h) obj.add(h);
   }
   if (!o.edit && (p.role === 'zone' || p.hide)) obj.visible = false;
   applyTransform(p, obj);
@@ -72,7 +77,7 @@ export function buildPart(p: Part, doc: Creation, resolve: Resolver, o: BuildOpt
   obj.traverse((c) => {
     if (c !== obj) c.userData.owner = obj;
     const m = c as THREE.Mesh;
-    if (m.isMesh) {
+    if (m.isMesh && !m.userData.hull) {
       m.castShadow = !ghost;
       m.receiveShadow = true;
     }
@@ -121,7 +126,7 @@ export class Batcher {
     const inv = new THREE.Matrix4();
     o.traverse((c) => {
       const m = c as THREE.Mesh;
-      if (!m.isMesh || !m.visible) return;
+      if (!m.isMesh || !m.visible || m.userData.hull) return;
       inv.multiplyMatrices(rel, m.matrixWorld);
       this.add(m.geometry, m.material as THREE.Material, inv);
     });
@@ -141,6 +146,8 @@ export class Batcher {
       m.userData.ownGeo = true;
       m.castShadow = m.receiveShadow = true;
       out.push(m);
+      const h = outlineFor(g, b.mat);
+      if (h) out.push(h);
     }
     this.buckets.clear();
     return out;
