@@ -10,12 +10,14 @@ import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { gfxTime, syncWater, type Environment } from '../gfx';
 import { solidMat } from '../model/mats';
+import { correnteza, marcaPonte, pilares, pontVelha, rabiscos, uCorre } from './pier';
 import { chunkSteps, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial } from './ground';
 import { YARD, type Road } from './road';
 import { Sombra } from './sombra';
 import { fence, Green, powerline, signs, structures, PLANTA } from './roadside';
 
 export const CH = 160;
+const BRANCO = new THREE.Color(1, 1, 0.96);
 interface Chunk {
   grp: THREE.Group;
   green: number[];
@@ -210,7 +212,15 @@ export class RoadWorld {
       if (br.s1 < sA - 20 || br.s0 > sB + 20) continue;
       if (!br.feitio) own(deckGeo(road, br, sA, sB, sA), this.mat);
       const m = (br.s0 + br.s1) / 2;
-      if (m >= sA && m < sB) own(riverGeo(road, br), this.water);
+      if (m >= sA && m < sB) {
+        own(riverGeo(road, br), this.water);
+        // esteio de madeira: os mesmos pés que ponteDeTabua crava (amazonia.ts)
+        const w = (br.s1 - br.s0) / 2;
+        const nt = Math.max(2, Math.round((w * 2 + 3) / 6));
+        const pes = br.feitio === 'balsa' ? [] : br.feitio ? Array.from({ length: (nt + 1) * 4 }, (_, i) => ({ s: m - w + 0.3 + ((w * 2 - 0.6) * (i >> 2)) / nt, lat: [-5.75, -1.9, 1.9, 5.75][i & 3] })) : pilares(br);
+        grp.add(correnteza(road, br, pes, tier));
+        if (!br.feitio) for (const q of rabiscos(road, br)) grp.add(q);
+      }
     }
     for (const f of [signs, powerline, fence]) {
       st.step = f.name;
@@ -267,6 +277,10 @@ export class RoadWorld {
     u.uWet.value += (Math.min(1, rain * 1.4) - u.uWet.value) * Math.min(1, dt * (rain > 0.1 ? 0.5 : 0.06));
     u.uSkyC.value.copy(this.env.sky.light.fogColor);
     syncWater(this.water, this.env.sky, gfxTime.value);
+    const L = this.env.sky.light;
+    uCorre.uT.value = gfxTime.value % 4096;
+    uCorre.uLuz.value.copy(L.fogColor).lerp(BRANCO, 0.35).multiplyScalar(0.95);
+    uCorre.uAgua.value.set(this.road.plan?.look?.barrenta ? '#6b4a2a' : '#6f7350').multiply(L.fogColor);
   }
   /** põe um objeto a `lat` m do eixo (+ = esquerda) em s, virado pela pista mais `rot` */
   place(grp: THREE.Object3D, o: THREE.Object3D, s: number, lat: number, rot = 0, dy = 0): void {
