@@ -58,6 +58,8 @@ export interface TruckLook {
   needle: string;
   led: string;
   trinket: Trinket;
+  /** adesivos e texturas, em código compacto (skin/data.ts); '' = sem nada */
+  skin: string;
 }
 /** encaixes guardados no visual com o próprio nome (grade, roda e pneu já tinham campo) */
 export const FITS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'luzteto', 'paralama'] as const;
@@ -78,10 +80,10 @@ const FACTORY = { chassis: 'avancado', antena: 'chicote', buzina: 'dupla-c', mil
 export const LOOK_OLD: TruckLook = {
   finish: 'brilho', body: '#2f6f8f', trim: '#efe6d0', livery: 'faixas', grille: 'laminas', tyre: 'estrada', rim: 'aco', rimColor: '#d8d4c8', rimFinish: 'brilho', head: '#ffe2a8',
   steer: 'classico', steerColor: '#1c1d1f', quilt: 'gomos', seatMat: 'tecido', seat: '#4a4640', core: '#8a6a48', stitch: '#d9c9a4', piping: '#c79a4a', dash: '#2c2a28', dash2: '#4d4740', wood: 'plastico', woodColor: '#5c5348',
-  roof: '#a89f90', floor: '#26282a', curtain: '#7a4a34', nums: '#f2ead2', needle: '#ff6a2a', led: '#ffb45a', trinket: 'nenhum', ...FACTORY,
+  roof: '#a89f90', floor: '#26282a', curtain: '#7a4a34', nums: '#f2ead2', needle: '#ff6a2a', led: '#ffb45a', trinket: 'nenhum', skin: '', ...FACTORY,
 };
 export const LOOK_GOLD: TruckLook = {
   finish: 'metalica', body: '#e8a01c', trim: '#101013', livery: 'nobre', grille: 'colmeia', tyre: 'estrada', rim: 'liga', rimColor: '#e9ecee', rimFinish: 'espelho', head: '#fff6e4',
   steer: 'classico', steerColor: '#17181a', quilt: 'losango', seatMat: 'couro', seat: '#1a1a1c', core: '#5a2f18', stitch: '#f0a92a', piping: '#e8a01c', dash: '#242325', dash2: '#3a3735', wood: 'madeira', woodColor: '#b8693a',
-  roof: '#c9bda8', floor: '#202224', curtain: '#5a1f18', nums: '#fff1cf', needle: '#ff7a1a', led: '#ffb032', trinket: 'pepita', ...FACTORY,
+  roof: '#c9bda8', floor: '#202224', curtain: '#5a1f18', nums: '#fff1cf', needle: '#ff7a1a', led: '#ffb032', trinket: 'pepita', skin: '', ...FACTORY,
 };
