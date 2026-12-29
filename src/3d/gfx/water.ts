@@ -1430,6 +1430,127 @@ export class Water {
     this.hulls.push(m);
     return m;
   }
+  /**
+   * Máscara de casco pronta para QUALQUER barco: mede as malhas de `obj` (só a parte de baixo, o casco) e
+   * ajusta sozinha a planta: largura, comprimento, bico da proa e da popa e quão quadrado é. Chame `update()`
+   * a cada quadro para ela seguir o barco e `remove()` quando ele sair. `top` = altura da borda no espaço do
+   * objeto (padrão: medida); `inset` = quanto a planta entra na tábua (padrão 4 cm), para a água encostar no
+   * casco por fora sem aparecer por dentro.
+   */
+  addHullMaskFor(obj: THREE.Object3D, o: { top?: number; inset?: number; hullHeight?: number; sink?: number | null; reach?: number } = {}): HullMask & { update(): void } {
+    obj.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+    const pts: number[] = [];
+    const v = new THREE.Vector3();
+    const meshes: { pos: THREE.BufferAttribute; idx: THREE.BufferAttribute | null; m: THREE.Matrix4 }[] = [];
+    const box = new THREE.Box3();
+    obj.traverse((c) => {
+      const mesh = c as THREE.Mesh;
+      const pos = mesh.isMesh ? (mesh.geometry?.attributes.position as THREE.BufferAttribute | undefined) : undefined;
+      if (!pos || (mesh as unknown as THREE.InstancedMesh).isInstancedMesh) return;
+      const mm = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
+      meshes.push({ pos, idx: mesh.geometry.index, m: mm });
+      const step = Math.max(1, Math.floor(pos.count / 2000));
+      for (let i = 0; i < pos.count; i += step) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(mm));
+    });
+    // pontos espalhados pelas FACES (só os vértices deixam o meio de uma tábua comprida sem medida)
+    const gap = Math.max(0.03, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 44);
+    const pa = new THREE.Vector3();
+    const pb = new THREE.Vector3();
+    const pc = new THREE.Vector3();
+    for (const g of meshes) {
+      const nt = (g.idx ? g.idx.count : g.pos.count) / 3;
+      const step = Math.max(1, Math.ceil(nt / 5000));
+      for (let t = 0; t < nt; t += step) {
+        const i0 = g.idx ? g.idx.getX(t * 3) : t * 3;
+        const i1 = g.idx ? g.idx.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = g.idx ? g.idx.getX(t * 3 + 2) : t * 3 + 2;
+        pa.fromBufferAttribute(g.pos, i0).applyMatrix4(g.m);
+        pb.fromBufferAttribute(g.pos, i1).applyMatrix4(g.m);
+        pc.fromBufferAttribute(g.pos, i2).applyMatrix4(g.m);
+        const n = Math.min(24, Math.max(1, Math.ceil(Math.max(pa.distanceTo(pb), pb.distanceTo(pc), pc.distanceTo(pa)) / gap)));
+        for (let a = 0; a <= n; a++)
+          for (let b = 0; a + b <= n; b++) {
+            const ka = a / n, kb = b / n, kc = 1 - ka - kb;
+            pts.push(pa.x * ka + pb.x * kb + pc.x * kc, pa.y * ka + pb.y * kb + pc.y * kc, pa.z * ka + pb.z * kb + pc.z * kc);
+          }
+      }
+    }
+    let y0 = Infinity, y1 = -Infinity, ax0 = Infinity, ax1 = -Infinity, az0 = Infinity, az1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) {
+      ax0 = Math.min(ax0, pts[i]); ax1 = Math.max(ax1, pts[i]);
+      y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]);
+      az0 = Math.min(az0, pts[i + 2]); az1 = Math.max(az1, pts[i + 2]);
+    }
+    if (!pts.length) { y0 = -0.5; y1 = 0.5; ax0 = az0 = -1; ax1 = az1 = 1; }
+    // casco = a fatia de baixo (mastro, vela e cabine não entram na planta)
+    const hullH = Math.min(y1 - y0, o.hullHeight ?? Math.max(0.3, Math.min(ax1 - ax0, az1 - az0) * 0.6));
+    const yCut = y0 + hullH;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) {
+      if (pts[i + 1] > yCut) continue;
+      x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]);
+      z0 = Math.min(z0, pts[i + 2]); z1 = Math.max(z1, pts[i + 2]);
+    }
+    if (!(x1 > x0)) { x0 = ax0; x1 = ax1; z0 = az0; z1 = az1; }
+    // comprimento ao longo de z do casco; barco modelado ao longo de x ganha uma troca de eixos
+    const alongX = x1 - x0 > z1 - z0;
+    const B = new THREE.Matrix4();
+    if (alongX) B.set(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1);
+    const cu = alongX ? (z0 + z1) / 2 : (x0 + x1) / 2;
+    const cv = alongX ? (x0 + x1) / 2 : (z0 + z1) / 2;
+    const b = Math.max(0.2, (alongX ? x1 - x0 : z1 - z0) / 2);
+    // perfil: meia-largura em 14 fatias do comprimento
+    const NB = 14;
+    const prof = new Float32Array(NB);
+    for (let i = 0; i < pts.length; i += 3) {
+      if (pts[i + 1] > yCut) continue;
+      const u = (alongX ? pts[i + 2] : pts[i]) - cu;
+      const t = ((alongX ? pts[i] : pts[i + 2]) - cv) / b;
+      const k = Math.min(NB - 1, Math.max(0, Math.floor((t * 0.5 + 0.5) * NB)));
+      prof[k] = Math.max(prof[k], Math.abs(u));
+    }
+    let a = 0.1;
+    for (let k = 0; k < NB; k++) a = Math.max(a, prof[k]);
+    const shape = (t: number, p: number, tp: number): number => {
+      const at = Math.abs(t);
+      const st = Math.min(1, Math.max(0, (at - 0.25) / 0.75));
+      return Math.max(0.06, 1 - tp * st * st * (3 - 2 * st)) * Math.pow(Math.max(0, 1 - Math.pow(at, p)), 1 / p);
+    };
+    let best = Infinity, bp = 3, bb = 0, bs = 0;
+    // 16 e 24 = casco de caixa (balsa, chata): com menos que isso o canto arredondado deixa água entrar
+    for (const p of [2, 2.5, 3, 4, 6, 10, 16, 24])
+      for (let tb = 0; tb <= 0.9; tb += 0.15)
+        for (let ts = 0; ts <= 0.9; ts += 0.15) {
+          let e = 0;
+          for (let k = 0; k < NB; k++) {
+            const t = ((k + 0.5) / NB) * 2 - 1;
+            const d = shape(t, p, t > 0 ? tb : ts) - prof[k] / a;
+            // planta maior que o casco abre buraco no mar do lado de fora: pesa mais que planta menor
+            e += d > 0 ? d * d * 3 : d * d;
+          }
+          if (e < best) { best = e; bp = p; bb = tb; bs = ts; }
+        }
+    const inset = o.inset ?? 0.04;
+    const top = o.top ?? yCut;
+    const bot = y0 - 0.3;
+    const mask = this.addHullMask({
+      half: [Math.max(0.05, a - inset), (top - bot) / 2, Math.max(0.1, b - inset)],
+      power: bp,
+      taper: [bb, bs],
+      offset: [cu, (top + bot) / 2, cv],
+      // por padrão a água em volta não passa da borda (onda alta não despeja mar dentro do casco)
+      // (a máscara mede a altura a partir do centro do vão; `o.sink` vem no espaço do objeto)
+      sink: o.sink === undefined ? (top - bot) / 2 - 0.12 : o.sink === null ? null : o.sink - (top + bot) / 2,
+      reach: o.reach,
+    }) as HullMask & { update(): void };
+    mask.update = () => {
+      obj.updateWorldMatrix(true, false);
+      mask.matrix.multiplyMatrices(obj.matrixWorld, B);
+    };
+    mask.update();
+    return mask;
+  }
   private camX = 0;
   private camZ = 0;
   private syncHulls(): void {

@@ -150,7 +150,8 @@ const boat = new THREE.Group();
   scene.add(boat);
 }
 let plopT = 1.6;
-const boatMask = ocean.addHullMask({ half: [BOAT.w / 2 - 0.02, BOAT.h / 2, BOAT.l / 2 - 0.02], power: 10 });
+// máscara medida do próprio modelo (vale para qualquer barco)
+const boatMask = ocean.addHullMaskFor(boat);
 const _bs = [ocean.sampleAt(0, 0), ocean.sampleAt(0, 0), ocean.sampleAt(0, 0), ocean.sampleAt(0, 0)];
 function floatBoat(): void {
   const hx = BOAT.w / 2;
@@ -162,7 +163,7 @@ function floatBoat(): void {
   boat.position.set(BOAT.x, (_bs[0].y + _bs[1].y + _bs[2].y + _bs[3].y) / 4 + BOAT.h * 0.18, BOAT.z);
   boat.rotation.set(Math.atan2(_bs[2].y - _bs[3].y, BOAT.l), 0, Math.atan2(_bs[1].y - _bs[0].y, BOAT.w));
   boat.updateMatrixWorld();
-  boatMask.matrix.copy(boat.matrixWorld);
+  boatMask.update();
 }
 // jangada de teste: planta em grade com formato qualquer (máscara de convés) — a onda não lava o piso nem aparece dentro
 const RAFT = { x: 9, z: 106, cell: 1.5, n: 4 };
@@ -714,8 +715,9 @@ requestAnimationFrame(frame);
 const api = {
   env,
   /** QA da pista: molhado 0..1 na hora e farol do caminhão (0 = apagado) */
-  roadSet: (wet: number, head = 0) => {
+  roadSet: (wet: number, head = 0, mirage = 0) => {
     env.ground.wet.value = wet;
+    env.post.mirage = mirage;
     setRetroLight(0, camera.position.clone().add(new THREE.Vector3(0, -0.6, 0)), camera.getWorldDirection(new THREE.Vector3()), head);
   },
   flow,
