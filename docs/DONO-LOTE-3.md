@@ -485,3 +485,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T28** Caixa de cozinha na carreta como nas 5 fotos (/home/user/ref-ouro/cozinha): baú preto embaixo da carga, tampa que desce por corrente e vira mesa, armário de madeira, fogareiro de duas bocas, panelas, geladeira de caminhão, garrafa térmica, tonel de água, banquinho.
 - **T29** Triângulo de verdade (faixa larga vermelha, borda refletiva), porta-malas aberto, capô levantado, pisca-alerta.
 - **T30** Lavoura ao longe não pode ser faixa verde lisa de borda reta. Rio correndo para um lado, com espuma, onda e esteira nos pilares. Ponte com sujeira, limo, escorrido, ferrugem e pichação leve.
+- **T31** Tudo que é sinalização é refletivo como na vida real: placa, pintura da pista, olho de gato, balizador, faixa de carreta, placa de carro, cone, triângulo e colete acendem quando o farol (qualquer farol) bate, e apagam fora dele.
