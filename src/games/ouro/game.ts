@@ -201,13 +201,18 @@ export class Ouro implements MiniGameHandle {
       onBack: () => this.exit(),
       build: (p) => {
         p.slots(
-          f.slots.map((s, i) => (s ? { empty: false, name: s.firm?.name || t('ouro.slot', 'Transportadora {n}', { n: i + 1 }), progress: fmt(s.money), progressIcon: H3I.coin, last: s.last, icon: logoSvg(firmOf(s, i).logo, firmOf(s, i).color), color: '#1d2329' } : { empty: true })),
+          f.slots.map((s, i) => (s ? { empty: false, name: s.firm?.name || t('ouro.slot', 'Transportadora {n}', { n: i + 1 }), progress: fmt(s.money), progressIcon: H3I.coin, last: s.last, born: s.born, icon: logoSvg(firmOf(s, i).logo, firmOf(s, i).color), color: '#1d2329' } : { empty: true })),
           {
             sel: f.sel,
             newLabel: t('ouro.new', 'Nova'),
             onSelect: (i) => ((f.sel = i), store(f), sm.refresh()),
             onOpen: go,
             onDelete: (i) => ((f.slots[i] = null), store(f), sm.refresh()),
+            brand: (i) => firmOf(f.slots[i], i),
+            onBrand: (i, b) => {
+              const s = f.slots[i];
+              if (s) (s.firm = { ...firmOf(s, i), ...b }), store(f), sm.refresh();
+            },
           },
         );
         const s = f.slots[f.sel];

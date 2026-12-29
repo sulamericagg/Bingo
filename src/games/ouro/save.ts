@@ -19,6 +19,8 @@ export interface Slot {
   /** viagem em andamento (fechou o app no meio) */
   trip: Trip | null;
   last: number;
+  /** quando a empresa foi criada; save antigo não tem */
+  born?: number;
   /** a empresa: funcionários, escritório, leilões ganhos, objetivos */
   co: Company;
   /** caminhões dele; `cur` é o que está em uso (o visual dele é `look`) */
@@ -82,5 +84,5 @@ export function store(f: File): void {
     /* sem espaço */
   }
 }
-export const fresh = (rich: number): Slot => ({ money: Math.max(rich, 1500), day: 1, town: 0, trips: 0, km: 0, look: { ...LOOK_GOLD }, cam: 0, trip: null, last: Date.now(), co: newCompany(Date.now()), fleet: [{ ...newTruck(MODELS[0]), dirt: 0.6 }], cur: 0, own: [], fines: [], v: 2 });
+export const fresh = (rich: number): Slot => ({ money: Math.max(rich, 1500), day: 1, town: 0, trips: 0, km: 0, look: { ...LOOK_GOLD }, cam: 0, trip: null, last: Date.now(), born: Date.now(), co: newCompany(Date.now()), fleet: [{ ...newTruck(MODELS[0]), dirt: 0.6 }], cur: 0, own: [], fines: [], v: 2 });
 export type SaveFile = File;
