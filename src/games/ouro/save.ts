@@ -14,7 +14,7 @@ export interface Slot {
   look: TruckLook;
   cam: number;
   /** viagem em andamento (fechou o app no meio) */
-  trip: { job: Job; s: number; dmg: number; sec: number } | null;
+  trip: { job: Job; s: number; dmg: number; sec: number; /** hora do dia e chuva de quando parou */ hour?: number; rain?: number } | null;
   last: number;
   /** a empresa: funcionários, escritório, leilões ganhos, objetivos */
   co: Company;

@@ -6,6 +6,7 @@
  * ============================================================ */
 import { driveMin, paperOf, rng, type Job } from '../freight';
 import type { Slot } from '../save';
+import { fixAllCost, overall, tire, wearOf } from '../wear';
 import { modelOf, MODELS, type Owned } from './trucks';
 
 export const MIN = 60_000;
@@ -158,7 +159,7 @@ export const starsOf = (care: number): number => Math.max(1, Math.min(5, Math.ro
 /* ------------------------------ caminhões ------------------------------ */
 /** abaixo disto o caminhão não sai */
 export const STOPPED = 20;
-export const condOf = (o: Owned): number => o.cond ?? 100;
+export const condOf = (o: Owned): number => (o.wear ? overall(o.wear) : 100);
 /** quem está com o caminhão agora: o jogador, um motorista ou ninguém */
 export function holder(s: Slot, o: Owned): 'eu' | Driver | null {
   return s.fleet[s.cur] === o ? 'eu' : (s.co.staff.find((d) => d.run?.truck === o.id) ?? null);
@@ -175,7 +176,9 @@ export function whyNot(s: Slot): Why {
 }
 /** caminhão a mais para a frota (o primeiro Carcará foi de graça; os outros, não) */
 export const spareCost = (m: string): number => Math.max(25_000, modelOf(m).price);
-export const repairCost = (o: Owned): number => Math.round((100 - condOf(o)) * (9 + modelOf(o.m).price / 40_000));
+/** porte do caminhão: peça de caminhão grande custa mais */
+export const bulk = (o: Owned): number => 0.1 + modelOf(o.m).price / 3_600_000;
+export const repairCost = (o: Owned): number => (o.wear ? fixAllCost(o.wear, bulk(o)) : 0);
 /** caminhão melhor leva mais: +4% no frete por degrau */
 export const haul = (o: Owned): number => 1 + 0.04 * Math.max(0, MODELS.findIndex((m) => m.id === o.m));
 
@@ -261,8 +264,8 @@ export function settle(s: Slot): Receipt[] {
       co.staffTrips++;
       co.staffKm += paper;
       if (!o) break;
-      o.cond = Math.max(0, condOf(o) - Math.min(22, 3 + runMin(j) / 12) * (1.3 - d.care * 0.5) - (oops === 'avaria' ? 14 : 0));
-      if (left > 0 && o.cond >= STOPPED) begin(co, d, o, j, t1, left - 1, 0.6);
+      tire(wearOf(o), Math.min(22, 3 + runMin(j) / 12) * (1.3 - d.care * 0.5) + (oops === 'avaria' ? 14 : 0));
+      if (left > 0 && condOf(o) >= STOPPED) begin(co, d, o, j, t1, left - 1, 0.6);
     }
   out.sort((a, b) => a.at - b.at);
   co.done.push(...out);

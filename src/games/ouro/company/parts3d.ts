@@ -1,7 +1,8 @@
 /* OURO TRUCK — figurinhas da oficina: a própria peça do kit, solta, com a pintura e o acabamento dela. */
 import * as THREE from 'three';
 import { lod, setLod } from '../../../3d/model/level';
-import { solidMat } from '../../../3d/model/mats';
+import { S, solidMat } from '../../../3d/model/mats';
+import type { Mb, P2 } from '../../../3d/model/mb';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
 import { trinket, type Trinket } from '../../../3d/vehicle/custom/interior';
 import { FIN, partsOf, type Fit, type TruckLook } from '../../../3d/vehicle/custom/look';
@@ -14,7 +15,6 @@ import { buildKit, CHASSIS, type Kit } from '../../../3d/vehicle/kit';
 import { DRAW } from '../../../3d/vehicle/kit/parts';
 import { defineThumbs, itemThumb } from '../../../ui/itemthumb';
 import { engine, one } from './cargo3d';
-import { lance } from './jet';
 import { modelOf, newTruck, type CatId } from './trucks';
 
 let pm: PaintMat | null = null;
@@ -46,6 +46,34 @@ function light<T>(fn: () => T): T {
 }
 const kitOf = (l: TruckLook): Kit => light(() => buildKit({ chassis: l.chassis, parts: partsOf(l) }, { mat: pm!.mat, body: PAINT.corpo, trim: PAINT.detalhe, inside: false }));
 
+/** balde de lavagem com espuma e esponja */
+function bucket(b: Mb): void {
+  b.edge = 0;
+  b.use([0.4, 0, 0, 0], 0x2f8fe0).lathe([[0, 0], [0.2, 0], [0.26, 0.4], [0.285, 0.41], [0.285, 0.44], [0.25, 0.44], [0.24, 0.36], [0, 0.36]], 'y', 0, 0, 0, 36);
+  b.use(S.steel, 0xd0d5d9).tube([[-0.28, 0.42, 0], [-0.24, 0.66, 0.06], [0, 0.78, 0.1], [0.24, 0.66, 0.06], [0.28, 0.42, 0]], 0.012, 10, 8);
+  b.use([0.25, 0, 0, 0.15], 0xffffff);
+  for (let i = 0; i < 22; i++) {
+    const r = 0.045 * Math.sqrt(i);
+    b.ball(0.05 + (i % 4) * 0.014, Math.cos(i * 2.4) * r, 0.42 + (22 - i) * 0.005, Math.sin(i * 2.4) * r, 14);
+  }
+  b.use([0.9, 0, 0, 0], 0xffc93f).box(0.26, 0.12, 0.17, 0.1, 0.56, 0.12, 0.035, 0.3, 0.4, 0.3);
+}
+/** chave de boca e estria */
+function spanner(b: Mb): void {
+  b.edge = 0;
+  b.at(0, 0, 0, () => {
+    b.use(S.chrome, 0xdfe4e8).box(0.075, 0.62, 0.03, 0, 0, 0, 0.012);
+    b.use(S.steel, 0xb8bfc5).box(0.03, 0.42, 0.034, 0, 0, 0, 0.004);
+    const P: P2[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const a = Math.PI / 2 + 0.52 + (i / 20) * (Math.PI * 2 - 1.04);
+      P.push([Math.cos(a) * 0.13, 0.4 + Math.sin(a) * 0.13]);
+    }
+    P.push([0.062, 0.38], [0.03, 0.345], [-0.03, 0.345], [-0.062, 0.38]);
+    b.use(S.chrome, 0xdfe4e8).face(P, 0.045, 0, 0, 0, 0.008);
+    b.lathe([[0.066, -0.026], [0.115, -0.026], [0.12, 0], [0.115, 0.026], [0.066, 0.026], [0.066, -0.026]], 'z', 0, -0.39, 0, 30);
+  }, 0, 0, -0.7);
+}
 export function defineParts(truck: Hauler): void {
   pm ??= paintMat();
   const tm = truck.trim.mat;
@@ -60,9 +88,7 @@ export function defineParts(truck: Hauler): void {
       return dress(w);
     }
     if ((cat as string) === 'lava') {
-      const g = one(lance, 0, 0);
-      g.rotation.set(0.35, -0.9, 0);
-      return g;
+      return one(id === 'chave' ? spanner : bucket, 0, 0);
     }
     if (cat === 'engine') return one((b) => engine(b, Number(id)), 0);
     if (cat === 'livery' || cat === 'finish') {
@@ -101,7 +127,7 @@ const paintAll = (o: THREE.Object3D, m: THREE.Material): THREE.Object3D => {
   return o;
 };
 export const partPic = (cat: CatId, v: string, size: number): string => itemThumb('ouro-peca', `${cat}:${v}`, size);
-export const washPic = (size: number): string => itemThumb('ouro-peca', 'lava:jato', size);
+export const toolPic = (k: 'balde' | 'chave', size: number): string => itemThumb('ouro-peca', `lava:${k}`, size);
 export const truckPic = (id: string, size: number): string => itemThumb('ouro-frota', id, size);
 export function dropParts(): void {
   demo?.dispose();

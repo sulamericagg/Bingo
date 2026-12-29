@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(mkdtempSync(join(tmpdir(), 'ouro-')), 'm.mjs');
 await build({
-  stdin: { contents: ['freight', 'care', 'save', 'company/market', 'company/trucks', 'company/staff', 'company/goals'].map((f) => `export * from './src/games/ouro/${f}';`).join(''), resolveDir: raiz, loader: 'ts' },
+  stdin: { contents: ['freight', 'care', 'wear', 'save', 'company/market', 'company/trucks', 'company/staff', 'company/goals'].map((f) => `export * from './src/games/ouro/${f}';`).join(''), resolveDir: raiz, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
 });
 const mem = {};
@@ -134,6 +134,23 @@ for (const [nome, teto] of [['pechincha (até 25%)', 0.25], ['bom (até 45%)', 0
   const l = M.dirtFx(0), m = M.dirtFx(0.5), b = M.dirtFx(1);
   ok('limpo ganha gorjeta; barro enxerga menos, gasta mais e esconde a placa', l.tip === 0.08 && !m.tip && b.lamp < m.lamp && b.fuel > 1.04 && b.plate && !m.plate && l.fuel === 1 && l.lamp === 1);
 }
+/* ---------- desgaste ---------- */
+{
+  const o = {}, w = M.wearOf(o);
+  ok('o desgaste é sempre o mesmo objeto do save', M.wearOf(o) === w && o.wear === w);
+  M.drain(w, 20, 0.6);
+  ok('entrega comum quase não gasta água e óleo', w.agua > 0.92 && w.oleo > 0.95 && M.overall(w) >= 97, `água ${f(w.agua * 100)}%, óleo ${f(w.oleo * 100)}%`);
+  let km = 0; while (w.agua > 0.15) { M.drain(w, 1, 0.8); km++; }
+  ok('viagem gigante pede água no meio', km > 150 && km < 365, `aos ${km + 20} km dirigidos`);
+  ok('sem água o motor não se resfria', M.wearFx(w).cool < 0.5 && M.wearFx(M.newWear()).cool === 1);
+  const seco = M.newWear(), cheio = M.newWear(); seco.oleo = 0.05;
+  M.drain(seco, 50); M.drain(cheio, 50);
+  ok('sem óleo o motor gasta muito mais', 100 - seco.motor > 4 * (100 - cheio.motor));
+  const b = M.newWear(); M.brake(b, 0, 1, 60); M.brake(b, 1, 0.1, 60);
+  ok('freio quente gasta; freio frio quase nada', b.freio[0] < 80 && b.freio[1] > 99 && b.freio[2] === 100);
+  M.tire(w, 200);
+  ok('nada passa de 0 nem de 100, e consertar zera a conta', M.overall(w) === 0 && M.fixAllCost(w) > 0 && (M.fixAll(o), M.fixAllCost(o.wear) === 0));
+}
 /* ---------- funcionários ---------- */
 const T0 = 1.8e12, H = M.HOUR, MI = M.MIN;
 /** empresa com `n` motoristas e `k` caminhões (o primeiro é o que o jogador dirige) */
@@ -204,7 +221,7 @@ const manda = (s, i = 0) => { let n = 0; for (const d of s.co.staff) { const o =
   M.clock(s.co, T0 + 400 * H, null);
   ok('secretária manda de novo sozinha, com fim', M.settle(s).length === 3 && !s.co.staff[0].run);
   const p = casa(9, 10);
-  for (let k = 0; k < 9; k++) { manda(p, k * 9); M.clock(p.co, p.co.at + 9 * H, null); M.settle(p); for (const o of p.fleet) o.cond = 100; }
+  for (let k = 0; k < 9; k++) { manda(p, k * 9); M.clock(p.co, p.co.at + 9 * H, null); M.settle(p); for (const o of p.fleet) M.fixAll(o); }
   ok('muitos recibos: a lista tem limite e o dinheiro não some', p.co.done.length <= 40 && Math.abs(M.due(p.co) - p.co.staff.reduce((a, d) => a + d.made, 0)) < 1, `${f(M.due(p.co))} em 81 viagens`);
   let eu = 0;
   for (let i = 0; i < 400; i++) { const c = M.newCompany(T0); c.pool = i + 1; if (M.candidates(c, 14, i % 14).some((o) => o.face === i % 14)) eu++; }
@@ -239,7 +256,7 @@ function mes(o) {
     }
     for (let g; (g = M.claimGoal(s)); );
     if (o.staff) {
-      for (const t of s.fleet) if (M.condOf(t) < 60 && !M.holder(s, t) && buy(M.repairCost(t))) t.cond = 100;
+      for (const t of s.fleet) if (M.condOf(t) < 60 && !M.holder(s, t) && buy(M.repairCost(t))) M.fixAll(t);
       for (let k = 0; k < 6; k++) {
         if (co.staff.length < M.slotsOf(co) && s.fleet.length > co.staff.length) { const c = M.candidates(co)[Math.min(2, k)]; if (s.money > c.fee * 2 && buy(c.fee)) M.hire(co, c); }
         else if (co.staff.length >= s.fleet.length && s.money > 30000 && buy(M.spareCost('carcara'))) M.addTruck(s, 'carcara');

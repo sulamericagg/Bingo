@@ -6,8 +6,9 @@ import type { TruckLook } from '../../../3d/vehicle/custom/look';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
 import { t } from '../../../i18n';
 import { speak } from '../../voo/voice';
-import { partPic, truckPic, washPic } from './parts3d';
+import { partPic, truckPic, toolPic } from './parts3d';
 import { away, buy, catName, catOf, current, dressed, finsOf, mine, modelOf, newTruck, optName, options, owned, priceOf, statsOf, TOP, type CatId, type Stats } from './trucks';
+import { Check } from './check';
 import { Wash } from './wash';
 import { COIN, esc, fmt, h, I, nope, taps, type Desk, type Page } from './ui';
 
@@ -34,7 +35,9 @@ export class Workshop implements Page {
   private fin = '';
   private shown: TruckLook | null = null;
   private wash: Wash;
-  private washing = false;
+  private check: Check;
+  /** ferramenta aberta no lugar das peças */
+  private mode: '' | 'wash' | 'check' = '';
 
   constructor(
     private d: Desk,
@@ -42,7 +45,8 @@ export class Workshop implements Page {
   ) {
     this.el.innerHTML = `<div class="oe-grp" data-touch-ignore></div><div class="oe-spec"></div><div class="oe-act"></div><div class="oe-low"><div class="oe-cats"></div><div class="oe-strip"></div></div>`;
     this.wash = new Wash(d, truck);
-    this.el.appendChild(this.wash.el);
+    this.check = new Check(d, truck);
+    this.el.append(this.wash.el, this.check.el);
     taps(this.el, (k, v, b) => {
       if (k === 'group') this.open(v);
       else if (k === 'cat') this.see(v as CatId);
@@ -62,15 +66,16 @@ export class Workshop implements Page {
     this.revert();
     this.d.garage.focus(null);
   }
-  /** guarda a pistola */
+  /** guarda a ferramenta */
   private dry(): void {
-    if (!this.washing) return;
-    this.washing = false;
-    this.el.classList.remove('wash');
-    this.wash.close();
+    const m = this.mode;
+    if (!m) return;
+    this.mode = '';
+    this.el.classList.remove(m);
+    this[m].close();
   }
   tick(dt: number): void {
-    if (this.washing) this.wash.tick(dt, this.el.clientWidth, this.el.clientHeight);
+    if (this.mode) this[this.mode].tick(dt, this.el.clientWidth, this.el.clientHeight);
   }
   /** volta ao que está gravado */
   private revert(): void {
@@ -85,13 +90,14 @@ export class Workshop implements Page {
     this.el.style.setProperty('--oe-trim', l.trim);
   }
   private open(id: string, quiet = false): void {
-    if (id === 'wash') {
-      if (this.washing) return;
+    if (id === 'wash' || id === 'check') {
+      if (this.mode === id) return;
+      this.dry();
       this.revert();
-      this.washing = true;
-      this.el.classList.add('wash');
-      this.wash.open();
-      speak(t('ouro.g.wash', 'Lavar'));
+      this.mode = id;
+      this.el.classList.add(id);
+      this[id].open();
+      speak(toolName(id));
       return this.paint(true);
     }
     this.dry();
@@ -170,12 +176,16 @@ export class Workshop implements Page {
     const m = mine(s);
     const q = (x: string) => this.el.querySelector<HTMLElement>(x)!;
     if (all) {
-      q('.oe-grp').innerHTML = GROUPS.map((g) => {
+      const L = GROUPS.map((g) => {
         const k = ({ truck: 'truck', engine: 'engine', paint: 'livery', wheel: 'rim', front: 'parachoque', roof: 'buzina', side: 'tanque', cabin: 'steer' } as Record<string, CatId>)[g.id];
         let v = current(m, catOf(k));
         if (v === 'nada') v = options(catOf(k))[1];
-        return `<button class="oe-gb${g === this.g && !this.washing ? ' on' : ''}" data-k="group" data-v="${g.id}" aria-label="${esc(groupName(g.id))}">${this.pic(k, v, 38)}</button>`;
-      }).join('') + `<button class="oe-gb${this.washing ? ' on' : ''}" data-k="group" data-v="wash" aria-label="${esc(t('ouro.g.wash', 'Lavar'))}">${washPic(38)}</button>`;
+        return `<button class="oe-gb${g === this.g && !this.mode ? ' on' : ''}" data-k="group" data-v="${g.id}" aria-label="${esc(groupName(g.id))}">${this.pic(k, v, 38)}</button>`;
+      });
+      const tool = (k: 'wash' | 'check', pic: string) => `<button class="oe-gb${this.mode === k ? ' on' : ''}" data-k="group" data-v="${k}" aria-label="${esc(toolName(k))}">${pic}</button>`;
+      // cuidar do caminhão vem logo depois dele
+      L.splice(1, 0, tool('wash', toolPic('balde', 38)), tool('check', toolPic('chave', 38)));
+      q('.oe-grp').innerHTML = L.join('');
       q('.oe-cats').innerHTML = this.g.cats.length > 1 ? this.g.cats.map((k) => `<button class="oe-chip${k === this.cat ? ' on' : ''}" data-k="cat" data-v="${k}">${esc(catName(k))}</button>`).join('') : '';
       q('.oe-strip').innerHTML = options(c)
         .map((id) => `<button class="oe-opt${c.kind === 'color' ? ' dot' : c.kind === 'truck' ? ' big' : ''}" data-k="opt" data-v="${id}" aria-label="${esc(optName(c, id) || catName(c.id))}">${this.pic(c.id, id, c.kind === 'truck' ? 64 : 46)}${c.kind === 'color' ? '' : `<span>${esc(optName(c, id))}</span>`}<em></em></button>`)
@@ -210,8 +220,10 @@ export class Workshop implements Page {
     q('.oe-act').innerHTML = `${fins.length > 1 ? `<div class="oe-fins">${fins.map((f) => `<button class="oe-fin${f === this.fin ? ' on' : ''}" data-k="fin" data-v="${f}" aria-label="${esc(finName(f))}"><i style="background:${FINC[f]}"></i></button>`).join('')}</div>` : ''}${has || gone ? '' : `<button class="oe-buy${p > s.money ? ' poor' : ''}" data-k="buy">${esc(t('ouro.buy', 'Comprar'))}<b>${fmt(p)}${COIN}</b></button>`}`;
   }
   free(W: number, H: number): [number, number, number, number] {
-    if (this.washing) return W > H ? [30, 40, 0, 20] : [40, 140, 0, 60];
+    if (this.mode === 'wash') return W > H ? [30, 40, 0, 20] : [40, 140, 0, 60];
+    if (this.mode === 'check') return W > H ? [50, 74, 0, 96] : [50, 150, 0, 210];
     return W > H ? [62, 46, 170, 112] : [58, 190, 8, 170];
   }
 }
+const toolName = (k: 'wash' | 'check'): string => (k === 'wash' ? t('ouro.g.wash', 'Lavar') : t('ouro.g.check', 'Diagnóstico'));
 const finName = (f: string): string => ({ p: t('ouro.f.body', 'Da cor do caminhão'), d: t('ouro.f.trim', 'Da segunda cor'), c: t('ouro.f.chrome', 'Cromado'), k: t('ouro.f.black', 'Preto'), a: t('ouro.f.steel', 'Aço') })[f] ?? f;
