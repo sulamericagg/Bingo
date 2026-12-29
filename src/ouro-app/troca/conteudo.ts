@@ -2,6 +2,7 @@
 import type { Conteudo } from '../../games/ouro/conteudo';
 import { carrega } from '../carrega';
 import { sinal } from '../comboio';
+import { servidor } from '../praca';
 import { visitante } from '../servidor';
 
-export const conteudo: Conteudo = { completo: true, mapa: () => import('../brasil/mapa'), tela: carrega, sala: '/ouro/rota/', eu: visitante, sinal };
+export const conteudo: Conteudo = { completo: true, mapa: () => import('../brasil/mapa'), tela: carrega, sala: '/ouro/rota/', eu: visitante, sinal, aberto: () => servidor() > 0 };

@@ -79,7 +79,7 @@ function vigiaRede(): void {
       ws.addEventListener('close', (e) => {
         if (document.hidden || !navigator.onLine) return;
         if (!abriu) anota('conexao', `não conectou (código ${e.code})`);
-        else if (e.code !== 1000 && e.code !== 1005) anota('queda', `caiu (código ${e.code})`, `${Math.round((performance.now() - abriu) / 1000)} s de sala; ${e.reason}`);
+        else if (e.code !== 1000 && e.code !== 1005 && e.reason !== 'full') anota('queda', `caiu (código ${e.code})`, `${Math.round((performance.now() - abriu) / 1000)} s de sala; ${e.reason}`);
       });
       return ws;
     },

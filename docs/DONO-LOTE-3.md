@@ -532,3 +532,15 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T75** ONLINE vale para a carreira: entra com a empresa, precisa de login; anônimo joga mas não ganha nada; ao fazer login depois, escolhe puxar a empresa da conta ou pôr a do anônimo no lugar.
 - **T76** Torradeira de chapa (sanduicheira) na caixa: fotos `chapa-*.png` em `/home/user/ref-ouro/cozinha/`. Minijogo de fazer o lanche: monta (pão, queijo, presunto), abre a chapa, põe, fecha, tosta no ponto, tira e come. Serve também hambúrguer.
 - **T77** Dedão que segura o prato parece uma salsicha: unha, dobra e pega de verdade na borda.
+- **T78** Próxima atualização: ambulância e resgate de cada estado (cores e uniforme próprios; sem copiar marca oficial).
+- **T79** ONLINE É SERVIDOR ABERTO: lista Servidor 1, 2, 3… (cada um com limite, cheio abre outro). Entra com a empresa, todos veem o MESMO mural de fretes, pega um frete e quem quiser entra na mesma carga. Código de sala é só para chamar amigo.
+- **T80** Som na abertura: motor acelerando, batida em cada letra e na logo, vinheta (feito: logo/som.ts; falta o ouvido do dono).
+- **T81** Torrada se pega com UMA mão (dedão em cima, dedos embaixo) e a outra pega o suco; vai revezando mordida e gole. Dedo nunca aparece pela mordida. Fotos `pega-*.png` em `/home/user/ref-ouro/cozinha/`.
+- **T82** 50 motoristas para escolher (25 homens, 25 mulheres), do bem magro ao gordo e ao musculoso; a foto de perfil é a do motorista dela, também para os outros online.
+- **T83** Torrada montada por toque (ingrediente vai para o prato), pão de cima opcional: sem ele o recheio queima mais rápido; suco opcional.
+- **T84** Fatias moles (física de pano): queijo e presunto pendem pelo peso, pão cru dobra um pouco, tostado fica firme.
+- **T85** Pátio (foto `/home/user/ref-ouro/marcado-patio-marcas-predio.jpg`): marca de pneu e mancha parecem adesivo solto. Precisam de ponta e beirada em gradiente, falha no meio e textura do asfalto por baixo. Prédio liso: normal map, janela com moldura e fundo, sujeira de baixo para cima. Normal map em TODO material de perto.
+- **T86** Luz forte com efeito na lente (clarão, raios e manchas) ao olhar contra sol, farol e refletor; reflexo no chão molhado e no piso liso. Barato no nível leve.
+- **T87** Criar empresa: a moldura da cor escolhida tem de ser redonda (foto `/home/user/ref-ouro/marcado-bolinha-quadrada.jpg`).
+- **T88** Logotipos: centenas de combinações para não repetir, e a pessoa poder criar o próprio.
+- **T89** Online cheio sem travar: 20 caminhões juntos. Perto em qualidade alta; mais longe, versões mais leves com textura reaproveitada (sem perder a qualidade do mapa); movimento suavizado, ninguém teleporta; meta 60 FPS no celular dele. Medir com 20 antes de dizer que está pronto.

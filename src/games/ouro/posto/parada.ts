@@ -12,7 +12,7 @@ import { t } from '../../../i18n';
 import type { Drive } from '../drive';
 import type { Slot } from '../save';
 import { estoqueDe, parte } from './acampaE';
-import { almoca, corpoDe, PF, PF_CARRETA, type Corpo } from './energia';
+import { almoca, comeTorrada, LANCHE, corpoDe, PF, PF_CARRETA, type Corpo } from './energia';
 import { eu } from './elenco';
 import { IC } from './icones';
 import { Pe } from './pe';
@@ -57,6 +57,7 @@ export class Posto {
   private acao = document.createElement('button');
   /** segunda ação do mesmo objeto (sentar no banquinho ou pegar) */
   private outra = document.createElement('button');
+  private terceira = document.createElement('button');
   private volta = document.createElement('button');
   private morto = false;
   private fazendo = false;
@@ -69,10 +70,11 @@ export class Posto {
     this.toque.style.display = 'none';
     this.acao.className = 'op-b op-acao vai';
     this.outra.className = 'op-b op-acao dois';
-    this.acao.style.display = this.outra.style.display = 'none';
+    this.terceira.className = 'op-b op-acao tres';
+    this.acao.style.display = this.outra.style.display = this.terceira.style.display = 'none';
     this.volta.className = 'op-b op-volta';
     this.volta.innerHTML = `${IC.seguir}<span>${t('ouro.p.seguir', 'Seguir viagem')}</span>`;
-    for (const b of [this.menu, this.acao, this.outra, this.volta]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    for (const b of [this.menu, this.acao, this.outra, this.terceira, this.volta]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.volta.addEventListener('click', () => {
       sfx.click();
       this.recua();
@@ -83,12 +85,12 @@ export class Posto {
       sfx.click();
       void this.faz(b.dataset.k!);
     });
-    for (const b of [this.acao, this.outra])
+    for (const b of [this.acao, this.outra, this.terceira])
       b.addEventListener('click', () => {
         sfx.click();
         void this.usa(b.dataset.k ?? '');
       });
-    o.wrap.append(this.toque, this.menu, this.acao, this.outra, this.volta);
+    o.wrap.append(this.toque, this.menu, this.acao, this.outra, this.terceira, this.volta);
     this.botoes();
     // o corpo do motorista já vem vindo: "Descer" responde na hora
     void this.chama();
@@ -126,7 +128,7 @@ export class Posto {
     this.modo = m;
     this.menu.classList.toggle('some', m !== 'menu');
     this.toque.style.display = m === 'pe' ? '' : 'none';
-    this.acao.style.display = this.outra.style.display = 'none';
+    this.acao.style.display = this.outra.style.display = this.terceira.style.display = 'none';
     this.visto = '';
     this.volta.style.display = m === 'espera' || m === 'tela' ? 'none' : '';
     const rot = m === 'menu' ? t('ouro.p.seguir', 'Seguir viagem') : t('ouro.p.voltar', 'Voltar');
@@ -184,6 +186,7 @@ export class Posto {
     const p = this.pe;
     if (!p || p.estado !== 'pe') return;
     if (k === 'a:come') await this.come('pe', true, true);
+    else if (k === 'a:lanche') await this.lancha();
     else if (k.startsWith('a:')) this.acampa?.usa(k.slice(2));
     else if (k === 'subir') {
       this.acao.style.display = 'none';
@@ -223,6 +226,40 @@ export class Posto {
       // não abriu: ninguém fica preso nem paga
       console.error(e);
       if (!this.morto) this.poe(de);
+    }
+  }
+  /** faz a torrada na chapa, na tampa da caixa da carreta */
+  private async lancha(): Promise<void> {
+    const { renderer, tier, wrap, slot, drive } = this.o;
+    if (slot.money < LANCHE || this.fazendo) return;
+    this.fazendo = true;
+    this.poe('espera');
+    try {
+      const { Lanche } = await import('./lanche');
+      const tela = await Lanche.abre({
+        renderer, tier, wrap,
+        look: await eu(slot.firm?.face ?? -1),
+        lado: { cor: drive.truck.look.body, hora: drive.hour, sentado: true },
+        som: (nome, forca) => window.dispatchEvent(new CustomEvent('ouro:som', { detail: { nome, forca } })),
+        fim: (r) => {
+          this.tela = null;
+          // desistiu sem mexer em nada: o dinheiro volta
+          if (r) comeTorrada(this.corpo, r.ponto, r.partes, r.comeu);
+          else slot.money += LANCHE;
+          this.o.guarda();
+          if (!this.morto) this.poe('pe');
+        },
+      });
+      slot.money -= LANCHE;
+      if (this.morto) return tela.fecha();
+      this.o.guarda();
+      this.tela = tela;
+      this.poe('tela');
+    } catch (e) {
+      console.error(e);
+      if (!this.morto) this.poe('pe');
+    } finally {
+      this.fazendo = false;
     }
   }
   /* ---------------- lavagem ---------------- */
@@ -286,7 +323,7 @@ export class Posto {
     const k = bs.map((b) => b.id + (b.nao ? '!' : '')).join();
     if (k !== this.visto) {
       this.visto = k;
-      [this.acao, this.outra].forEach((e, i) => {
+      [this.acao, this.outra, this.terceira].forEach((e, i) => {
         const b = bs[i];
         e.style.display = b ? '' : 'none';
         e.dataset.k = b?.id ?? '';
@@ -309,7 +346,7 @@ export class Posto {
     this.acampa?.dispose();
     this.pe?.dispose();
     this.o.drive.olho = null;
-    for (const e of [this.menu, this.toque, this.acao, this.outra, this.volta]) e.remove();
+    for (const e of [this.menu, this.toque, this.acao, this.outra, this.terceira, this.volta]) e.remove();
   }
 }
 const ACOES: Record<string, [keyof typeof IC, () => string]> = {

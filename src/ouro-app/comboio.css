@@ -19,3 +19,11 @@
 .oa-selo[data-q=ruim] span::before,.oa-selo.caiu span::before{background:#ff5a3c}
 .oa-selo i{font-style:normal;color:#ff9a7c}
 .oa-selo i:empty{display:none}
+.oa-online{flex:1;background:#ffbf34;color:#20150a;font-size:19px;font-weight:800}
+.oa-online:active{background:#ffd777}
+.oa-srvs{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.oa-srvs p{margin:4px 0}
+.oa-srv{display:flex;align-items:center;justify-content:space-between;min-height:50px;padding:0 16px;border-radius:10px;background:rgba(255,255,255,.08);color:#fff;font:700 18px/1 var(--font)}
+.oa-srv span{font-variant-numeric:tabular-nums;color:#ffd777}
+.oa-srv:active,.oa-srv.indo{background:rgba(255,191,52,.28)}
+.oa-srv:disabled{opacity:.45}

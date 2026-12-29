@@ -14,7 +14,7 @@ import type { HandP, V3 } from '../../../3d/people/pose';
 import { t } from '../../../i18n';
 import { acoInox, caboY, COPO, Copo, curva, garfo, louca, massa, Prato, sorte, Vapor, type Tipo } from './comida';
 import { IC } from './icones';
-import { Lateral, RECUO, type LadoO } from './lateral';
+import { Lateral, RECUO, type Ceu, type LadoO } from './lateral';
 import { Maos } from './maos';
 import { Salao } from './salao';
 
@@ -67,6 +67,46 @@ interface Grao {
   v: THREE.Vector3;
   t: number;
   q: THREE.Quaternion;
+}
+
+/** luz da mesa: sol da tarde na lanchonete; na carreta, o sol da hora do jogo e a luzinha da caixa */
+export function luzMesa(S: THREE.Scene, tier: Tier, c: Ceu | undefined, recuo: THREE.Vector3): void {
+  S.add(new THREE.HemisphereLight(0xffe6c4, 0x6b3d20, 0.35));
+  // sol da tarde pela janela, de frente e da esquerda: a gordura acende contra a luz
+  const sol = new THREE.DirectionalLight(0xffd3a0, 3.3);
+  sol.position.set(-0.75, 0.95, -0.6);
+  if (c) {
+    sol.color.copy(c.sol);
+    sol.intensity = c.forca * 0.74;
+    sol.position.copy(c.dir).multiplyScalar(1.6);
+    // luzinha de dentro da caixa: de dia quase não aparece, de noite é ela que clareia a mesa
+    const l = new THREE.PointLight(0xffd9a0, 0.12 + 1.7 * c.noite, 3, 1.6);
+    l.position.set(-0.1, 0.52, -0.46).add(recuo);
+    S.add(l);
+  }
+  sol.castShadow = true;
+  sol.shadow.mapSize.setScalar(tier >= 2 ? 2048 : 1024);
+  const q = c ? 0.85 : 0.42;
+  Object.assign(sol.shadow.camera, { left: -q, right: q, top: q, bottom: -q, near: 0.2, far: 3.4 });
+  sol.shadow.bias = -0.0004;
+  sol.shadow.normalBias = 0.0011;
+  sol.shadow.radius = 3.2;
+  const cheia = new THREE.DirectionalLight(0xffd0a0, c ? 0.3 + 0.25 * (1 - c.noite) : 1.25);
+  cheia.position.set(0.7, 1.2, 0.8);
+  S.add(sol, sol.target, cheia);
+}
+/** fundo desfocado primeiro, a mesa nítida por cima */
+export function pintaMesa(r: THREE.WebGLRenderer, fundo: Salao, scene: THREE.Scene, cam: THREE.PerspectiveCamera, foco: number): void {
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 0.95;
+  const sm = r.shadowMap.autoUpdate, ac = r.autoClear;
+  r.shadowMap.autoUpdate = false;
+  fundo.pinta(r, cam, foco);
+  r.shadowMap.needsUpdate = true;
+  r.autoClear = false;
+  r.render(scene, cam);
+  r.autoClear = ac;
+  r.shadowMap.autoUpdate = sm;
 }
 
 export class Comer {
@@ -142,7 +182,7 @@ export class Comer {
       this.scene.add(g);
     }
     else this.mesa();
-    this.luz();
+    luzMesa(this.scene, tier, this.lat?.c, RECUO);
     this.tela();
   }
   static async abre(o: ComerO): Promise<Comer> {
@@ -202,33 +242,6 @@ export class Comer {
     // guardanapo dobrado com a faca
     const gu = new RoundedBoxGeometry(0.075, 0.003, 0.13, 3, 0.0012);
     add(gu, papel, -0.215, 0.0018, 0.09, 0.1);
-  }
-  private luz(): void {
-    const S = this.scene;
-    S.add(new THREE.HemisphereLight(0xffe6c4, 0x6b3d20, 0.35));
-    // sol da tarde pela janela, de frente e da esquerda: a gordura acende contra a luz
-    const sol = new THREE.DirectionalLight(0xffd3a0, 3.3);
-    sol.position.set(-0.75, 0.95, -0.6);
-    const c = this.lat?.c;
-    if (c) {
-      sol.color.copy(c.sol);
-      sol.intensity = c.forca * 0.74;
-      sol.position.copy(c.dir).multiplyScalar(1.6);
-      // luzinha de dentro da caixa: de dia quase não aparece, de noite é ela que clareia a mesa
-      const l = new THREE.PointLight(0xffd9a0, 0.12 + 1.7 * c.noite, 3, 1.6);
-      l.position.set(-0.1, 0.52, -0.46).add(RECUO);
-      S.add(l);
-    }
-    sol.castShadow = true;
-    sol.shadow.mapSize.setScalar(this.o.tier >= 2 ? 2048 : 1024);
-    const q = c ? 0.85 : 0.42;
-    Object.assign(sol.shadow.camera, { left: -q, right: q, top: q, bottom: -q, near: 0.2, far: 3.4 });
-    sol.shadow.bias = -0.0004;
-    sol.shadow.normalBias = 0.0011;
-    sol.shadow.radius = 3.2;
-    const cheia = new THREE.DirectionalLight(0xffd0a0, c ? 0.3 + 0.25 * (1 - c.noite) : 1.25);
-    cheia.position.set(0.7, 1.2, 0.8);
-    S.add(sol, sol.target, cheia);
   }
   private tela(): void {
     const { el, o } = this;
@@ -629,19 +642,7 @@ export class Comer {
     }
   }
   private desenha(): void {
-    const r = this.o.renderer;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 0.95;
-    const sm = r.shadowMap.autoUpdate;
-    r.shadowMap.autoUpdate = false;
-    const foco = f01(1.1 - Math.max(0, this.olha.y + 0.42) * 3.2);
-    this.salao.pinta(r, this.camera, foco);
-    r.shadowMap.needsUpdate = true;
-    const ac = r.autoClear;
-    r.autoClear = false;
-    r.render(this.scene, this.camera);
-    r.autoClear = ac;
-    r.shadowMap.autoUpdate = sm;
+    pintaMesa(this.o.renderer, this.salao, this.scene, this.camera, f01(1.1 - Math.max(0, this.olha.y + 0.42) * 3.2));
   }
   fecha(): void {
     if (this.morto) return;

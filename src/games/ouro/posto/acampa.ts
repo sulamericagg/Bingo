@@ -12,6 +12,7 @@ import type { Drive } from '../drive';
 import { aplica, vazio, type Acampamento, type Acao, type Estoque } from './acampaE';
 import { acoInox, garfo } from './comida';
 import { gente } from './elenco';
+import { LANCHE } from './energia';
 import { ss, type Pe } from './pe';
 
 export interface Botao {
@@ -139,7 +140,7 @@ export class Acampa {
   private get meioGrade(): THREE.Vector3 {
     return this.chao(CAIXA.x - 0.1, vaoBanco(2.5).z);
   }
-  /** o que os botões grandes oferecem agora (até dois) */
+  /** o que os botões grandes oferecem agora (até três) */
   botoes(): Botao[] {
     if (this.cena || this.pe.estado !== 'pe') return [];
     if (this.sentado >= 0) {
@@ -157,7 +158,8 @@ export class Acampa {
       const m: Botao = { id: this.e.aberta ? 'fecha' : 'abre', ic: 'abrir', rot: this.e.aberta ? t('ouro.a.fechar', 'Fechar') : t('ouro.a.abrir', 'Abrir') };
       if (!this.e.aberta) return [m];
       if (this.resto >= 0) return [{ id: 'devolve', ic: 'servir', rot: t('ouro.a.guardar', 'Guardar') }, m];
-      return this.est.pratos > 0 ? [{ id: 'serve', ic: 'servir', rot: t('ouro.a.prato', 'Prato'), sub: `R$ ${this.preco}` }, m] : [m];
+      const l: Botao = { id: 'lanche', ic: 'comer', rot: t('ouro.a.lanche', 'Lanche'), sub: `R$ ${LANCHE}` };
+      return this.est.pratos > 0 ? [{ id: 'serve', ic: 'servir', rot: t('ouro.a.prato', 'Prato'), sub: `R$ ${this.preco}` }, l, m] : [l, m];
     }
     if (qual === 'grade') return [{ id: 'pega', ic: 'pegar', rot: t('ouro.a.banquinho', 'Banquinho') }];
     if (qual) return [{ id: `s${qual.slice(1)}`, ic: 'sentar', rot: t('ouro.a.sentar', 'Sentar') }, { id: `t${qual.slice(1)}`, ic: 'pegar', rot: t('ouro.a.pegar', 'Pegar') }];

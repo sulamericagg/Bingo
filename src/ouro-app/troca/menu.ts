@@ -10,6 +10,7 @@ import { bus } from '../../core/events';
 import { t } from '../../i18n';
 import { ajustes } from '../ajustes';
 import { remoto } from '../../games/ouro/remoto';
+import { abreServidores, saiServidor } from '../praca';
 import { abreComboio } from '../comboio';
 import { busca, temRede } from '../servidor';
 import { esc, janela, svg, type Janela } from '../pecas';
@@ -113,7 +114,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     const padrao = s.name ?? t('ouro.slot', 'Transportadora {n}', { n: i + 1 });
     const nome = s.empty ? t('otapp.criar', 'Criar empresa') : (smSlotName('', i) ?? padrao);
     const b = document.createElement('div');
-    b.className = `sm-slot oa-vaga${s.empty ? ' vazia' : ''}${sel ? ' sel' : ''}`;
+    b.className = `sm-slot oa-vaga${s.empty ? ' vazia' : ''}${sel ? ' sel' : ''}${s.empty && sel ? ' sm-play' : ''}`;
     const joga = () => (toque(), o.onOpen?.(i));
     if (s.empty) {
       b.setAttribute('role', 'button');
@@ -135,11 +136,13 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     };
     bt('lapis', 'oa-mini', t('otapp.edit', 'Editar empresa'), () => (toque(), editar(i, padrao, o)));
     if (o.onDelete) bt('lixo', 'oa-mini', t('sm.delete', 'Apagar'), () => (toque(), apagar(i, nome, o.onDelete!)));
-    // sm-play: o controle e os roteiros de teste acham o botão da última empresa jogada por aqui
+    // sm-play: o controle e os roteiros de teste acham por aqui o botão da última empresa jogada (vaga vazia: a vaga inteira)
     bt('ir', `oa-play${sel ? ' sm-play' : ''}`, t('ouro.play', 'Jogar'), joga);
     return b;
   };
   let temVaga = false;
+  /** entra na empresa marcada */
+  let entrar = (): void => {};
   /** o comboio, embaixo das empresas */
   const pe = document.createElement('div');
   pe.className = 'oa-linha';
@@ -157,6 +160,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
       const box = document.createElement('div');
       box.className = 'oa-vagas';
       temVaga = o.sel !== undefined && !!vagas[o.sel] && !vagas[o.sel].empty;
+      entrar = () => o.onOpen?.(o.sel ?? 0);
       vagas.forEach((s, i) => (s.empty && dar(i, null), box.appendChild(linha(s, i, o))));
       corpo.appendChild(box);
       return box;
@@ -166,10 +170,17 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     play: botao,
     friends() {
       const b = botao();
+      if (temRede() && temVaga && !velho()) {
+        const on = botao();
+        on.className = 'oa-turma oa-online';
+        on.textContent = t('otapp.online', 'Jogar online');
+        on.addEventListener('click', () => (toque(), abrir(abreServidores(el, entrar))));
+        pe.appendChild(on);
+      }
       // só existe com o servidor no ar e uma transportadora escolhida
       if (!temRede() || !temVaga || velho()) return b;
       b.className = 'oa-turma';
-      b.textContent = t('otapp.convoy', 'Comboio');
+      b.textContent = t('otapp.withfriends', 'Chamar amigos');
       b.addEventListener('click', () => (toque(), abrir(abreComboio(el))));
       pe.appendChild(b);
       corpo.appendChild(pe);
@@ -198,6 +209,8 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     spec.build(page);
   }
   const offs = [bus.on('lang', () => desenha()), bus.on('ouro-rede', () => aberta || desenha())];
+  // voltou à tela inicial: sai do servidor
+  saiServidor();
   if (!temRede()) void busca();
   const api: StartMenu = {
     el,
