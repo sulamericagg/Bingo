@@ -45,7 +45,7 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 /* ------------------------------ por onde passa ------------------------------ */
 /** a grande travessia, pelo meio do Brasil: quem sai e chega nela vai por ela */
-export const MEIO = ['livramento', 'rosario', 'santamaria', 'passofundo', 'pontagrossa', 'ourinhos', 'riopreto', 'goiania', 'brasilia', 'palmas', 'maraba', 'altamira', 'itaituba', 'jacareacanga', 'humaita', 'manaus', 'boavista'];
+export const MEIO = ['livramento', 'rosario', 'santamaria', 'cruzalta', 'passofundo', 'erechim', 'portouniao', 'irati', 'pontagrossa', 'platina', 'ourinhos', 'riopreto', 'goiania', 'brasilia', 'palmas', 'maraba', 'novorep', 'pacaja', 'altamira', 'medicilandia', 'uruara', 'ruropolis', 'itaituba', 'jacareacanga', 'humaita', 'manaus', 'boavista'];
 export interface Perna {
   i: number;
   volta: boolean;

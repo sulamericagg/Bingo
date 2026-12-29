@@ -10,11 +10,19 @@ import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
 import { type Escala, Gado, kmReal, viagem } from './index';
 
-/** Livramento é a primeira: é de lá que o motorista novo sai. Só entra cidade com estrada até ela. */
-const LIGADAS = [...CIDADES].filter((c) => c.id === 'livramento' || kmReal(['livramento', c.id]) > 0);
-/** abertas nesta versão: só entra no mural a cidade cuja viagem foi dirigida de ponta a ponta e vista em foto */
-const ABERTAS = ['livramento', 'rosario', 'santamaria', 'poa'];
-const L = LIGADAS.filter((c) => ABERTAS.includes(c.id));
+export { caminho } from './rota';
+
+/** abertas nesta versão, por região. Livramento é a primeira: é de lá que o motorista novo sai.
+ *  O número da cidade fica gravado no jogo salvo: cidade nova só entra NO FIM da lista (a região dela diz onde fica). */
+const ABERTAS: [string, number][] = [
+  ...['livramento', 'rosario', 'santamaria', 'poa', 'saogabriel', 'santacruz', 'cruzalta', 'passofundo', 'erechim', 'osorio'].map((c) => [c, 0] as [string, number]),
+  ...['tubarao', 'floripa', 'itajai', 'joinville', 'chapeco', 'portouniao'].map((c) => [c, 0] as [string, number]),
+  ...['curitiba', 'pontagrossa', 'irati', 'beltrao', 'cascavel', 'platina'].map((c) => [c, 0] as [string, number]),
+  // Transamazônica: região à parte, sem estrada aberta até o Sul
+  ...['altamira', 'medicilandia', 'uruara', 'ruropolis', 'itaituba', 'jacareacanga', 'pacaja', 'novorep', 'maraba'].map((c) => [c, 1] as [string, number]),
+];
+export const CIDADES_ABERTAS = ABERTAS.map(([id]) => id);
+const L = ABERTAS.map(([id]) => CIDADES.find((c) => c.id === id)!);
 /** acontecimentos de beira de estrada (acontece.ts): prontos no código, entram na próxima atualização */
 const ACONTECE = false;
 const ESCALA: Escala = 20;
@@ -24,6 +32,7 @@ const O = [0, 0, 0, 0, 0];
 
 export const mapa: Mapa = {
   cidades: L.map((c) => ({ nome: c.nome, uf: c.uf })),
+  regiao: (i) => ABERTAS[i]?.[1] ?? 0,
   km(a, b) {
     const k = Math.min(a, b) * 1000 + Math.max(a, b);
     let v = guarda.get(k);
