@@ -248,8 +248,10 @@ const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
 const COLS = [0xb3271e, 0xdad6cc, 0x2a5f9e, 0x3f4650, 0xc9952a, 0x2f6a4a];
 /** carro nº i do trânsito */
 export function buildTraffic(i: number): Car {
-  const kind = KINDS[[0, 3, 1, 2, 0, 1][i % 6]];
-  const col = COLS[i % COLS.length];
+  return buildRoadCar(KINDS[[0, 3, 1, 2, 0, 1][i % 6]], COLS[i % COLS.length]);
+}
+/** carro do trânsito por tipo e cor (o furgão de escolta parte daqui) */
+export function buildRoadCar(kind: (typeof KINDS)[number], col: number): Car {
   const root = new THREE.Group();
   const wheels: THREE.Object3D[] = [];
   const put = (x: number, z: number, r: number, w: number, dual = false) => {
