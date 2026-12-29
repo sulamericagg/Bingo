@@ -154,8 +154,8 @@ export function placa(p: Placa, escala = 1): THREE.Group {
 }
 
 /* ---- advertência (losango amarelo) e regulamentação (disco branco de aro vermelho) ---- */
-export type Aviso = 'esq' | 'dir' | 'desce' | 'sobe' | 'boi' | 'bicho' | 'obra' | 'ponte' | 'ladeira' | 'gente' | 'chevronE' | 'chevronD';
-const DESENHO: Record<Exclude<Aviso, 'chevronE' | 'chevronD'>, (x: CanvasRenderingContext2D) => void> = {
+export type Aviso = 'esq' | 'dir' | 'desce' | 'sobe' | 'boi' | 'bicho' | 'obra' | 'ponte' | 'ladeira' | 'gente' | 'chevronE' | 'chevronD' | 'naoPassa' | 'passa';
+const DESENHO: Record<Exclude<Aviso, 'chevronE' | 'chevronD' | 'naoPassa' | 'passa'>, (x: CanvasRenderingContext2D) => void> = {
   esq: (x) => curva(x, -1),
   dir: (x) => curva(x, 1),
   desce: (x) => ladeira(x, 1),
@@ -253,6 +253,33 @@ export function bastao(pare: boolean): THREE.Group {
   G.add(m, p);
   return G;
 }
+/** proibido ultrapassar: disco branco de aro vermelho, dois carros de traseira lado a lado e a tarja; sem tarja, liberado */
+function regra(x: CanvasRenderingContext2D, nao: boolean): void {
+  x.fillStyle = '#efede6';
+  x.beginPath();
+  x.arc(0, 0, 77, 0, 7);
+  x.fill();
+  for (const [q, c] of [[-26, nao ? '#a8302a' : '#17171a'], [26, '#17171a']] as const) {
+    x.fillStyle = c;
+    x.beginPath();
+    x.roundRect(q - 20, -4, 40, 22, 5);
+    x.fill();
+    x.beginPath();
+    x.moveTo(q - 16, -3);
+    x.lineTo(q - 11, -20);
+    x.lineTo(q + 11, -20);
+    x.lineTo(q + 16, -3);
+    x.fill();
+    x.fillRect(q - 18, 16, 9, 10);
+    x.fillRect(q + 9, 16, 9, 10);
+  }
+  x.strokeStyle = nao ? '#a8302a' : '#17171a';
+  x.lineWidth = nao ? 15 : 8;
+  x.beginPath();
+  x.arc(0, 0, 67, 0, 7);
+  x.stroke();
+  if (nao) (x.beginPath(), x.moveTo(-47, -47), x.lineTo(47, 47), x.stroke());
+}
 const avisos = new Map<string, { tex: THREE.Texture; mat: THREE.Material }>();
 /** desenho num quadrado de 160 px, recortado na forma da placa */
 function pintura(chave: string, faz: (x: CanvasRenderingContext2D) => void): THREE.Material {
@@ -280,7 +307,9 @@ export function aviso(tipo: Aviso, v = 0): THREE.Group {
     G.add(m);
   };
   const ch = tipo === 'chevronE' || tipo === 'chevronD';
-  if (ch)
+  const reg = tipo === 'naoPassa' || tipo === 'passa';
+  if (reg) chapa(tipo, (x) => regra(x, tipo === 'naoPassa'), 1.2, 2.6);
+  else if (ch)
     chapa(tipo, (x) => {
       x.fillStyle = '#d9a21c';
       x.fillRect(-56, -78, 112, 156);
@@ -325,11 +354,12 @@ export function aviso(tipo: Aviso, v = 0): THREE.Group {
       x.font = `700 72px ${FONTE}`;
       x.fillText(String(v), 0, 5);
     }, 0.95, 1.55);
-  const alto = ch ? 1.75 : 3.35;
+  const alto = ch ? 1.75 : reg ? 3.05 : 3.35;
   const p = new THREE.Mesh(geom((b) => {
     b.use(S.wood, 0x8a8074).box(0.1, alto + 0.6, 0.1, 0, (alto - 0.6) / 2, -0.06, 0.012);
     b.use([0.5, 0.6, 0.12, 0.08], 0x8b9195);
-    if (!ch) b.at(0, 2.75, 0.015, () => b.box(1.18, 1.18, 0.02, 0, 0, 0, 0.004), 0, 0, Math.PI / 4);
+    if (reg) b.cyl(0.58, 0.02, 'z', 0, 2.6, 0.015, b.lo ? 14 : 26, 0.004);
+    else if (!ch) b.at(0, 2.75, 0.015, () => b.box(1.18, 1.18, 0.02, 0, 0, 0, 0.004), 0, 0, Math.PI / 4);
   }), solidMat());
   p.userData.own = true;
   G.add(p);

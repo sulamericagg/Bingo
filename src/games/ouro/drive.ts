@@ -412,7 +412,8 @@ export class Drive {
     if (this.crank > 0 && (this.crank -= dt) <= 0) this.engine.running = true;
     const pane = this.truck.doors;
     pane.open += Math.max(-dt * 0.7, Math.min(dt * 0.7, this.window - pane.open));
-    rig.gripK = 1 - this.rain * 0.28;
+    this.brita = this.naBrita();
+    rig.gripK = (1 - this.rain * 0.28) * (1 - 0.3 * this.brita);
     this.where();
     this.lead(dt);
     this.places.solids.focus(rig.s);
@@ -420,6 +421,8 @@ export class Drive {
     this.feel.advance(dt, (h) => {
       this.nudge();
       rig.step(h, ctl);
+      // a pedra solta puxa a frente para fora e o caminhão dá umas sambadas (sempre as mesmas no mesmo lugar)
+      if (this.brita > 0) rig.tr.yaw += (Math.sin(rig.s * 0.31) * 0.05 + Math.sin(rig.s * 0.123 + 1) * 0.045 + Math.sign(rig.lat) * 0.02) * this.brita * h;
       this.shake(h);
       this.tail.hold(rig, h);
       // depois do pátio de chegada a rua acaba: para macio
@@ -447,6 +450,14 @@ export class Drive {
     motor.set(dt, 'truck', this.crank > 0 ? 0.02 + 0.03 * Math.sin(this.crank * 60) : Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
   tons = 22;
+  /** rodas na brita do acostamento em velocidade: 0 nada, 1 o lado inteiro solto. Devagar não atrapalha */
+  brita = 0;
+  private naBrita(): number {
+    const { rig, road } = this;
+    const a = Math.abs(rig.lat) + 1.25 - HALF;
+    if (a <= 0 || rig.v < 11 || road.pad(rig.s, rig.lat) || road.bridgeAt(rig.s)) return 0;
+    return Math.min(1, a / 1.4) * Math.min(1, (rig.v - 11) / 12);
+  }
   /** radar à frente (ou posto, quando não há radar perto) e a foto de quem passa correndo */
   private warn(dt: number): void {
     const { rig, kmh } = this;

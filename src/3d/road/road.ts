@@ -6,6 +6,7 @@
  *  Consulta sem alocação: sample(s, out), project(x, z, guess) → s e deslocamento lateral.
  * ============================================================ */
 import { fbm2, vnoise2 } from '../nature/noise';
+import { Faixas } from './faixa';
 import type { RoadLook } from './look';
 
 export const DS = 2;
@@ -236,6 +237,11 @@ export class Road {
     return y * ss(0, 250, s);
   }
 
+  private fx: Faixas | null = null;
+  /** onde dá para ultrapassar, em cada sentido (faixa.ts) */
+  get faixas(): Faixas {
+    return (this.fx ??= new Faixas(this));
+  }
   /** ponto guardado mais perto de s */
   idx(s: number): number {
     return Math.max(0, Math.min(this.n - 1, Math.round((s - this.s0) / DS)));

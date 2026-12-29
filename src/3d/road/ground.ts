@@ -94,7 +94,7 @@ export interface RoadU {
   /** quanto a origem andou: a textura do chão não escorrega */
   uOrg: { value: THREE.Vector2 };
 }
-/** terreno + asfalto. A malha tem aSplat0..2, cor e aRoad (lado, s no pedaço, piso de pátio, faixa contínua) */
+/** terreno + asfalto. A malha tem aSplat0..2, cor e aRoad (lado, s no pedaço, piso de pátio, faixa amarela: faixa.ts) */
 /** o que muda no pixel quando a estrada tem `look`: remendo raro, menor e mais claro, que não se repete; pasto com tom que varia de coxilha a coxilha */
 const SOLTO: [string, string][] = [
   // encosta: a textura vem do lado certo já a partir de ~35 graus, com a troca desfeita por ruído (sem esticar nem riscar)
@@ -146,7 +146,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
   vec4 g2 = texture2D(uRdN, vTW.zx * 0.027 + 0.37);
   col *= 0.62 + 0.24 * g1.g + 0.12 * g1.r + 0.4 * (0.55 * g2.a + 0.45 * g2.g);
   float la = vRd.x; float al = abs(la); float rs = vRd.y;
-  if (al < 7.2 || vRd.z > 0.02) {
+  if (al < 7.8 || vRd.z > 0.02) {
     vec4 nA = texture2D(uRdN, vec2(la, rs) * 0.1);
     vec4 nB = texture2D(uRdN, vec2(la * 0.0375 + 0.31, rs * 0.0125 + 0.17));
     vec4 nC = texture2D(uRdN, vec2(la * 0.5, rs * 0.5) + 0.43);
@@ -206,16 +206,24 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       float wear = smoothstep(0.1, 0.42, nA.g * 0.5 + nB.g * 0.35 + nC.r * 0.35 - tr * 0.1 - pm * 0.5);
       float nl = 1.0 - pad * smoothstep(3.0, 3.4, al);
       float lw = (1.0 - smoothstep(0.06, 0.06 + aa, abs(al - 3.85))) * nl;
-      // meio: tracejada nas retas, dupla contínua nas curvas e subidas
+      // meio, pela visão (faixa.ts): 0 pontilhada só, 1 contínua do lado de quem vai, 2 dupla contínua, 3 contínua do lado de quem vem
       float dash = (1.0 - smoothstep(0.055, 0.055 + aa, al)) * smoothstep(0.0, 0.01, 0.19 - abs(fract(rs / 16.0) - 0.5));
       float dbl = 1.0 - smoothstep(0.05, 0.05 + aa, abs(al - 0.12));
+      float fy = floor(vRd.w + 0.5);
+      float vai = la < 0.0 ? 1.0 : 3.0;
+      float traco = smoothstep(0.0, 0.01, 0.19 - abs(fract(rs / 16.0) - 0.5));
+      dbl *= max(1.0 - step(0.5, abs(fy - 2.0)) * step(0.5, abs(fy - vai)), traco);
       // −1 = sem linha no meio (rotatória, alça, rua)
-      float ly = mix(dash, dbl, step(1.0, vRd.w)) * step(-0.5, vRd.w);
+      float ly = mix(dash, dbl, step(0.5, fy)) * step(-0.5, vRd.w);
       as = mix(as, vec3(0.62, 0.61, 0.57) * (0.85 + nC.r * 0.25), lw * wear * 0.92);
       as = mix(as, vec3(0.72, 0.42, 0.045) * (0.85 + nC.r * 0.25), ly * wear * 0.94);
       col = mix(col, as, gRoad);
       gPud = smoothstep(0.42, 0.66, nB.a * 0.6 + nA.g * 0.45) * gRoad;
     }
+    // brita: faixa firme depois do asfalto e pedra solta espalhada por cima do acostamento
+    float bz = smoothstep(4.7, 5.7, al + (nA.g - 0.5) * 0.7) * (1.0 - smoothstep(6.9, 7.7, al + (nB.g - 0.5) * 0.9)) * step(-0.5, vRd.z) * (1.0 - smoothstep(0.1, 0.4, vRd.z));
+    float solta = mix(smoothstep(0.52, 0.66, nC.r) * 0.75, 0.86, smoothstep(5.3, 5.9, al));
+    col = mix(col, mix(vec3(0.2, 0.185, 0.165), vec3(0.5, 0.475, 0.435), nC.r) * (0.8 + nB.g * 0.4), bz * solta);
   }
   col *= 1.0 - uWet * (0.36 + 0.16 * gRoad);
   diffuseColor.rgb *= col;`,
@@ -407,6 +415,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
     const so = look ? look.soil(s) : SOIL;
     const br = nearRiver(road, s);
     const water = br ? road.yAt((br.s0 + br.s1) / 2) - RIVER_Y : -999;
+    const tinta = road.faixas.tinta(s);
     for (let c = 0; c < nc; c++) {
       const i = (r + 1) * Q + c + 1;
       const v = r * nc + c;
@@ -457,7 +466,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
       A[v * 4 + 1] = r * step;
       // no vão da ponte o chão de baixo não tem pista (o asfalto está no tabuleiro)
       A[v * 4 + 2] = br && s > br.s0 - 0.5 && s < br.s1 + 0.5 ? -9 : padAt(road, s, lat);
-      A[v * 4 + 3] = solid(K[r + 1], road.grade(s));
+      A[v * 4 + 3] = tinta;
     }
   }
   yield;
@@ -501,10 +510,6 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
 export function nearRiver(road: Road, s: number): Bridge | null {
   for (const b of road.bridges) if (Math.abs(s - (b.s0 + b.s1) / 2) < Math.max(170, (b.s1 - b.s0) / 2 + 70)) return b;
   return null;
-}
-/** faixa amarela contínua: 0 tracejada · ±2 dupla contínua (curva fechada, subida forte) */
-function solid(k: number, grade: number): number {
-  return Math.abs(k) > 1 / 420 || Math.abs(grade) > 0.045 ? 2 : 0;
 }
 /** piso firme do pátio e das paradas (o pixel entorta a borda) */
 function padAt(road: Road, s: number, lat: number): number {
