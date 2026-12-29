@@ -469,3 +469,5 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T12** Lavagem refeita: "que horrível essa lavagem, poluição, cenário todo cagado, as mãos não são nem do motorista". Lavar no POSTO, tela limpa (só a barra e um botão), mãos do motorista escolhido.
 - **T13** T5 passa para a frente da fila: posto, comida, compra, dormir, animações. Vai no APK final.
 - **T14** Universo compartilhado: caminhões do trânsito, outdoors, fretes e lojas com os nossos jogos (Bloop Pink, a Fábrica, Mercadinho, Bloop World). Depois: cartão no menu para baixar o outro jogo (só com o Bloop World na loja).
+- **T15** TODAS as cidades abertas (31: 22 no Sul, 9 na Transamazônica) com a entrada real, letreiro e marco próprio, não só Rosário.
+- **T16** É na entrada da cidade, no trevo, que se para com o caminhão: posto (descer, comer, lavar, dormir, abastecer) e galpão de carga quando é origem ou destino. Não se entra no miolo da cidade (B5).
