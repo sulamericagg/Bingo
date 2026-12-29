@@ -49,6 +49,7 @@ async function snap(page, name, o = {}) {
     if (o.weather) g.env.setWeather(o.weather, 0);
     if (o.fx) g.env.particles.setWeather(o.fx);
     if (o.fire) g.fireSet(...o.fire);
+    if (o.road) { g.advance(2); g.roadSet(...o.road); }
     if (o.flow) o.vol = g.flowRun(...o.flow);
     g.seaAmp(o.amp ?? 1);
     g.setSpin(!!o.spin);
@@ -94,6 +95,18 @@ async function runTier(t) {
   if (groups.includes('geo')) {
     await take('geo', 'geometria 15h', 'geo', { view: 'geo', hour: 15.5, weather: 'fair' });
     await take('geo', 'vulcão 17h', 'volcano', { view: 'volcano', hour: 17.2, weather: 'cloudy', frames: 60 });
+  }
+  if (groups.includes('road')) {
+    await take('road', 'asfalto seco 13h', 'road-dry', { view: 'road', hour: 13, weather: 'fair', road: [0, 0], frames: 8 });
+    await take('road', 'asfalto molhado, pôr do sol', 'road-wet', { view: 'road', hour: 17.7, weather: 'fair', road: [1, 0], frames: 8 });
+    await take('road', 'chuva: poças com pingos', 'road-rain', { view: 'roadLow', hour: 15, weather: 'rain', road: [1, 0], frames: 8 });
+    await take('road', 'noite: faixa, placa e balizador no farol', 'road-night', { view: 'road', hour: 22, weather: 'clear', road: [0.6, 1], frames: 8 });
+    await take('road', 'miragem de calor (só Médio/Alto)', 'road-mirage', { view: 'road', hour: 13, weather: 'clear', road: [0, 0, 1], frames: 8 });
+    await page.evaluate(() => window.__gfx.roadSet(0, 0));
+  }
+  if (groups.includes('boat')) {
+    await take('boat', 'barco: máscara medida do modelo', 'boat', { view: 'boat', hour: 15, weather: 'fair', amp: 1.5, frames: 20 });
+    await take('boat', 'de dentro do casco', 'boat-in', { view: 'boatIn', hour: 15, weather: 'fair', amp: 1.5, frames: 20 });
   }
   if (groups.includes('beach')) {
     // a mesma praia em 4 momentos da onda (período 7 s): sobe, topo, volta, seca

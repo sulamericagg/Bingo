@@ -5,6 +5,7 @@
  *  Rodas da física: x ±.86, z 1.52 / −1.45, raio .44 (machines.ts).
  * ============================================================ */
 import * as THREE from 'three';
+import { newPlate } from '../../../3d/model/decals';
 import { archTrim, bumper, keys, side, well, type SideOpts } from '../../../3d/model/auto';
 import { hull } from '../../../3d/model/hull';
 import { clamp, mix, Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
@@ -287,6 +288,7 @@ function extras(b: Mb): void {
 const HL = 0.82;
 const HW = 0.755;
 export function buildPickup(): { body: THREE.Group; heap: THREE.Object3D; cockpit: Cockpit; winch: WinchParts } {
+  newPlate();
   const body = new THREE.Group();
   body.add(
     part((b) => {

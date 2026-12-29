@@ -3,6 +3,7 @@
  *  mostradores do painel). O texto é medido antes de desenhar: nunca sai cortado.
  * ============================================================ */
 import * as THREE from 'three';
+import { plateText } from './plates';
 
 /** regiões [u, v, largura, altura] em frações do atlas (v de cima para baixo) */
 export const REG = {
@@ -14,6 +15,7 @@ export const REG = {
   gearW: [0.875, 0, 0.125, 0.125],
   hazard: [0, 0.4375, 0.5, 0.0625],
   reflect: [0.5, 0.4375, 0.5, 0.0625],
+  /** a placa muda a cada veículo: ver newPlate() */
   plate: [0, 0.5, 0.25, 0.09375],
   num1: [0.75, 0.125, 0.125, 0.125],
   num2: [0.875, 0.125, 0.125, 0.125],
@@ -33,11 +35,24 @@ export const REG = {
 export type Region = keyof typeof REG;
 
 const W = 1024;
+/** o atlas tem uma vez e meia a altura: embaixo ficam 48 placas de carro, uma por veículo */
+export const TALL = 1.5;
+const PLATES = 48;
+let plateNo = 0;
+let plateSeq = 0;
+/** o próximo veículo montado leva esta placa (sem número = a seguinte da fila) */
+export function newPlate(seed?: number): number {
+  return (plateNo = (seed ?? 23 + plateSeq++) % PLATES);
+}
+const plateCell = (i: number): [number, number, number, number] => [(i % 6) / 6, 1 + ((i / 6) | 0) * 0.0625, 1 / 6, 0.0625];
+/** região no atlas, já com a placa do veículo atual */
+export const regionOf = (r: Region): readonly [number, number, number, number] => (r === 'plate' ? plateCell(plateNo) : REG[r]);
 let mat: THREE.MeshLambertMaterial | null = null;
 export function decalMat(): THREE.MeshLambertMaterial {
   if (mat) return mat;
   const c = document.createElement('canvas');
-  c.width = c.height = W;
+  c.width = W;
+  c.height = W * TALL;
   const x = c.getContext('2d')!;
   const rc = (r: Region) => REG[r].map((v) => v * W) as unknown as [number, number, number, number];
   const font = (px: number, w = 800) => `${w} ${px}px Fredoka, 'Arial Black', Arial, sans-serif`;
@@ -137,18 +152,18 @@ export function decalMat(): THREE.MeshLambertMaterial {
     }
   }
   x.textAlign = 'center';
-  {
-    const [a, b, w, h] = rc('plate');
+  for (let i = 0; i < PLATES; i++) {
+    const [a, b, w, h] = plateCell(i).map((v) => v * W);
     x.fillStyle = '#eceee9';
     x.beginPath();
-    x.roundRect(a + 4, b + 6, w - 8, h - 12, 12);
+    x.roundRect(a + 2, b + 3, w - 4, h - 6, 8);
     x.fill();
     x.fillStyle = '#2456a6';
     x.beginPath();
-    x.roundRect(a + 4, b + 6, w - 8, h * 0.24, [12, 12, 0, 0]);
+    x.roundRect(a + 2, b + 3, w - 4, h * 0.22, [8, 8, 0, 0]);
     x.fill();
     x.fillStyle = '#17181a';
-    fit('GRM 0B07', h * 0.52, w - 40, a + w / 2, b + h * 0.62);
+    fit(plateText(i), h * 0.56, w - 18, a + w / 2, b + h * 0.61);
   }
   for (const [r, s] of [['num1', '01'], ['num2', '02']] as const) {
     const [a, b, w, h] = rc(r);

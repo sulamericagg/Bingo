@@ -4,12 +4,13 @@
  *  e roda (src/3d/model). Origem no chão, no meio do carro; frente em +z.
  * ============================================================ */
 import * as THREE from 'three';
-import { archTrim, bumper, keys, side, well, type SideOpts } from '../model/auto';
+import { archTrim, keys, side, well, wrapBumper, type SideOpts } from '../model/auto';
 import { hull } from '../model/hull';
 import { clamp, mix, Mb, part, rpoly, type P2, type P3 } from '../model/mb';
 import { S } from '../model/mats';
-import { plate, plateMat, plateText } from '../model/plates';
-import { K, lamp, seat, tailLamp, wheelMesh } from '../model/parts';
+import { cabin } from '../model/cabin';
+import { newPlate } from '../model/decals';
+import { K, lamp, tailLamp, wheelMesh } from '../model/parts';
 
 interface Look {
   /** meia largura, comprimento da frente ao meio, do meio à traseira */
@@ -40,14 +41,14 @@ const LOOKS: Record<'hatch' | 'wagon' | 'van', Look> = {
     hw: 0.86, zf: 1.98, zr: -1.94, af: 1.24, ar: -1.26, r: 0.31,
     belt: [[-1.94, 0.98], [-1.2, 0.99], [0, 0.955], [0.9, 0.93], [1.5, 0.87], [1.98, 0.74]],
     cab: [[-1.86, 0.92, 0.02], [0.98, 0.9, 0.02], [0.96, 0.95, 0.04], [0.2, 1.43, 0.2], [-0.95, 1.48, 0.3], [-1.6, 1.36, 0.18], [-1.88, 0.98, 0.06]],
-    win: [[[-1.2, 1.0, 0.06], [-0.28, 0.985, 0.04], [-0.28, 1.4, 0.04], [-1.02, 1.4, 0.12]], [[-0.2, 0.985, 0.04], [0.74, 0.975, 0.05], [0.12, 1.37, 0.1], [-0.2, 1.4, 0.04]]],
+    win: [[[-1.2, 1.0, 0.06], [-0.28, 0.985, 0.04], [-0.28, 1.36, 0.04], [-1.02, 1.36, 0.12]], [[-0.2, 0.985, 0.04], [0.74, 0.975, 0.05], [0.13, 1.33, 0.1], [-0.2, 1.355, 0.04]]],
     y0: 0.98, y1: 1.36, cz: -0.4, hood: 0.94, tail: 'hatch',
   },
   wagon: {
     hw: 0.9, zf: 2.28, zr: -2.3, af: 1.42, ar: -1.44, r: 0.335,
     belt: [[-2.3, 1.04], [-1.4, 1.05], [0, 1.02], [1.0, 1.0], [1.7, 0.95], [2.28, 0.82]],
     cab: [[-2.22, 0.98, 0.02], [1.12, 0.97, 0.02], [1.1, 1.03, 0.04], [0.36, 1.55, 0.2], [-1.2, 1.62, 0.3], [-2.0, 1.56, 0.16], [-2.24, 1.04, 0.06]],
-    win: [[[-2.02, 1.09, 0.05], [-1.22, 1.075, 0.04], [-1.22, 1.52, 0.04], [-1.9, 1.5, 0.1]], [[-1.13, 1.07, 0.04], [-0.24, 1.055, 0.04], [-0.24, 1.53, 0.04], [-1.13, 1.53, 0.04]], [[-0.15, 1.055, 0.04], [0.88, 1.04, 0.05], [0.26, 1.48, 0.1], [-0.15, 1.53, 0.04]]],
+    win: [[[-2.02, 1.09, 0.05], [-1.22, 1.075, 0.04], [-1.22, 1.49, 0.04], [-1.88, 1.46, 0.1]], [[-1.13, 1.07, 0.04], [-0.24, 1.055, 0.04], [-0.24, 1.48, 0.04], [-1.13, 1.49, 0.04]], [[-0.15, 1.055, 0.04], [0.88, 1.04, 0.05], [0.26, 1.43, 0.1], [-0.15, 1.475, 0.04]]],
     y0: 1.06, y1: 1.5, cz: -0.5, hood: 1.08, rack: true, tail: 'flat',
   },
   van: {
@@ -60,7 +61,7 @@ const LOOKS: Record<'hatch' | 'wagon' | 'van', Look> = {
 };
 const SILL = 0.24;
 
-function body(b: Mb, L: Look, col: number): void {
+function body(b: Mb, L: Look, col: number, id: number): void {
   const hi = (z: number) => keys(L.belt, z)[1];
   const X = (z: number) => keys([[L.zr, L.hw * 0.93], [L.zr + 0.4, L.hw * 0.985], [0, L.hw], [L.zf - 0.5, L.hw * 0.97], [L.zf, L.hw * 0.84]], z)[1];
   const R = 0.085;
@@ -105,17 +106,29 @@ function body(b: Mb, L: Look, col: number): void {
     );
   cap(L.zf, 1, hi(L.zf) - 0.05, 0.4, 0.015);
   cap(L.zr, -1, hi(L.zr), 0.4, 0.02);
-  // tampa entre a cintura e o vidro
-  b.surf((u, v) => {
-    const z = mix(L.zr, L.hood, u);
-    const s = v * 2 - 1;
-    return [s * (xAt(z, hi(z)) - 0.001), hi(z) + 0.004, u === 0 ? z - 0.09 * (1 - Math.abs(s) ** 3) : z];
-  }, b.lo ? 3 : 8, nv, { crease: 40 });
+  // entre a cintura e o vidro: de perto só a beirada (o habitáculo fica aberto), depois tampa inteira
+  const rim = (z0: number, z1: number, s0: number, s1: number, nz: number, nw: number) =>
+    b.surf((u, v) => {
+      const z = mix(z0, z1, u);
+      const s = mix(s0, s1, v);
+      return [s * (xAt(z, hi(z)) - 0.001), hi(z) + 0.004, u === 0 && z0 === L.zr ? z - 0.09 * (1 - Math.abs(s) ** 3) : z];
+    }, nz, nw, { crease: 40 });
+  if (b.lo) rim(L.zr, L.hood, -1, 1, 3, nv);
+  else {
+    const zb = L.cab[L.cab.length - 1][0] + 0.09;
+    const k = 1 - 0.13 / L.hw;
+    rim(L.zr, zb, -1, 1, 1, nv);
+    rim(zb, L.hood, k, 1, 8, 1);
+    rim(zb, L.hood, -1, -k, 8, 1);
+  }
   // para-choques: plástico escuro que abraça
   b.use(S.plastic, 0x222427);
   const bp: P2[] = [[0.24, 0.0], [0.27, 0.035], [0.36, 0.06], [0.45, 0.055], [0.49, 0.0]];
-  bumper(b, L.zf + 0.19, L.hw * 0.925, bp, { bow: 0.13, wrap: 0.34 });
-  bumper(b, L.zr - 0.08, L.hw * 0.975, bp, { bow: 0.05, wrap: 0.34, back: true });
+  const nx = b.lo ? 4 : 9;
+  const leg = (z0: number, z1: number): P2[] => [0.25, 0.6, 1].map((t) => [X(mix(z0, z1, t)), mix(z0, z1, t)] as P2);
+  const cx = (z: number, i: number) => (i / nx) * X(z);
+  wrapBumper(b, [...Array.from({ length: nx + 1 }, (_, i) => [cx(L.zf, i), L.zf + bow(cx(L.zf, i))] as P2), ...leg(L.zf, L.af + AF[2] + 0.07)], bp);
+  wrapBumper(b, [...Array.from({ length: nx + 1 }, (_, i) => [cx(L.zr, i), L.zr - 0.09 * (1 - (i / nx) ** 3)] as P2), ...leg(L.zr, L.ar - AR[2] - 0.07)], bp, { back: true });
   // grade, faróis, placa
   const yG = hi(L.zf) - 0.17;
   b.use(S.plastic, 0x121315);
@@ -133,13 +146,14 @@ function body(b: Mb, L: Look, col: number): void {
     b.light(K.amber, 0.25).box(0.05, 0.07, 0.02, X(L.zf) * 0.97, yG, L.zf - 0.02, 0.008, 0, 1.0);
     tailLamp(b, L.hw * 0.84, hi(L.zr) - 0.17, L.zr - 0.025, 0.13, L.tail === 'flat' ? 0.3 : 0.2, K.red);
   });
-  b.use(S.plastic, 0xf0eee6).box(0.42, 0.13, 0.012, 0, 0.36, L.zf + 0.255, 0.004).box(0.42, 0.13, 0.012, 0, 0.6, L.zr - 0.115, 0.004);
+  b.use(S.plastic, 0xf0eee6).box(0.42, 0.13, 0.012, 0, 0.36, L.zf + 0.268, 0.004).box(0.42, 0.13, 0.012, 0, 0.6, L.zr - 0.115, 0.004);
+  b.decal('plate', 0.4, 0.13, 0, 0.36, L.zf + 0.2755).decal('plate', 0.4, 0.13, 0, 0.6, L.zr - 0.1225, Math.PI);
   // caixas de roda, soleira
   b.both(() => {
     for (const a of [AF, AR]) {
       well(b, X(a[0]) - 0.012, L.hw - 0.36, a, SILL);
       b.mud = null;
-      archTrim(b, X(a[0]) - 0.014, [a[0], a[1], a[2] - 0.004], SILL - 0.02, 0.035, 0.03, S.plastic, 0x1c1d20);
+      if (!b.far) archTrim(b, X(a[0]) - 0.014, [a[0], a[1], a[2] - 0.004], SILL - 0.02, 0.035, 0.03, S.plastic, 0x1c1d20);
       b.mud = { y0: 0.2, y1: 0.75, k: 0.5 };
     }
     b.use(S.plastic, 0x1f2123).box(0.05, 0.09, L.af - L.ar - 0.86, L.hw - 0.075, 0.27, (L.af + L.ar) / 2, 0.02);
@@ -156,7 +170,7 @@ function body(b: Mb, L: Look, col: number): void {
   };
   const win = L.win.map((w) => rpoly(w, 0.05, 4));
   hull(b, {
-    sil: rpoly(L.cab, 0.08, b.lo ? 3 : 6), hw: L.hw - 0.035, r: 0.07, t: 0.04, color: col, inner: 0x3a3a3c, cz: L.cz, left: win, right: win, glass: 0x141b20, glassA: 0.9,
+    sil: rpoly(L.cab, 0.08, b.lo ? 3 : 6), hw: L.hw - 0.035, r: 0.07, t: 0.04, color: col, inner: 0x3a3a3c, cz: L.cz, left: win, right: win, glass: b.lo ? 0x141b20 : 0x6f8a92, glassA: b.lo ? 0.92 : 0.34,
     open: [
       { by: 'y', a: L.y0, b: L.y1, side: 'f', hx: L.hw - 0.16 },
       { by: 'y', a: L.y0 + 0.02, b: L.y1 - 0.02, side: 'b', hx: L.hw - 0.2 },
@@ -165,11 +179,12 @@ function body(b: Mb, L: Look, col: number): void {
   });
   b.warp = null;
   b.mud = null;
-  // dentro: bancos e painel (o vidro é escuro: de fora só se adivinha)
-  b.fine(() => {
-    for (const x of [0.36, -0.36]) seat(b, x, SILL + 0.18, -0.25, { color: 0x3b3c40 });
-    b.use(S.plastic, 0x232427).box(L.hw * 1.6, 0.2, 0.34, 0, L.belt[3][1] + 0.0, L.hood - 0.3, 0.05);
-  });
+  // dentro, só de perto: do médio em diante o vidro é escuro
+  const van = !L.rack && L.tail === 'flat';
+  const hip = van ? 0.86 : L.rack ? 0.68 : 0.56;
+  const zs = van ? 0.42 : L.rack ? 0.06 : 0.0;
+  cabin(b, { hw: L.hw - 0.1, floor: 0.32, hip, x: 0.36, z: zs, dash: [yb + (van ? 0.02 : -0.01), zs + 0.68], z0: van ? -0.12 : L.zr + 0.12, z1: L.hood - 0.06, belt: yb, bench: van ? undefined : zs - 0.95, seed: id });
+  if (van && !b.lo) b.use(S.plastic, 0x4a4b4d).box(L.hw * 1.44, 0.72, 0.03, 0, yb + 0.33, -0.12, 0).use(S.rubber, 0x26272a).box(L.hw * 1.85, 0.03, 2.1, 0, yb - 0.2, -1.2, 0);
   // porta, maçaneta, espelho, limpador, antena
   b.both(() => {
     b.fine(() => {
@@ -194,13 +209,13 @@ function body(b: Mb, L: Look, col: number): void {
 }
 
 /** caminhãozinho 3/4 de baú */
-function boxTruck(b: Mb, col: number): void {
+function boxTruck(b: Mb, col: number, id: number): void {
   const w = 1.02;
   b.mud = { y0: 0.4, y1: 1.1, k: 0.5 };
   b.use(S.paint, col);
   hull(b, {
     sil: rpoly([[1.1, 0.62, 0.05], [2.72, 0.62, 0.08], [2.8, 1.18, 0.1], [2.52, 2.12, 0.2], [1.2, 2.2, 0.14], [1.08, 1.4, 0.06]], 0.1, b.lo ? 3 : 6),
-    hw: w, r: 0.1, t: 0.05, color: col, inner: 0x3a3a3c, cz: 1.9, glass: 0x141b20, glassA: 0.9,
+    hw: w, r: 0.1, t: 0.05, color: col, inner: 0x3a3a3c, cz: 1.9, glass: b.lo ? 0x141b20 : 0x6f8a92, glassA: b.lo ? 0.92 : 0.34,
     left: [rpoly([[1.5, 1.36, 0.06], [2.52, 1.3, 0.06], [2.36, 1.98, 0.1], [1.5, 2.0, 0.06]], 0.06, 4)],
     right: [rpoly([[1.5, 1.36, 0.06], [2.52, 1.3, 0.06], [2.36, 1.98, 0.1], [1.5, 2.0, 0.06]], 0.06, 4)],
     open: [{ by: 'y', a: 1.34, b: 2.0, side: 'f', hx: 0.86 }, { by: 'z', a: 1.3, b: 2.6, side: 'd', hx: 0.86, bare: true }],
@@ -212,7 +227,7 @@ function boxTruck(b: Mb, col: number): void {
     b.use(S.plastic, 0x1b1d1f).tube([[0.98, 1.95, 2.45], [1.2, 1.95, 2.55]], 0.018, 6, 2).box(0.06, 0.36, 0.2, 1.22, 1.72, 2.55, 0.03);
     // para-lama da frente e de trás
     b.use(S.plastic, 0x1f2123);
-    archTrim(b, w - 0.02, [1.92, 0.42, 0.52], 0.5, 0.06, 0.05, S.plastic, 0x1c1d20);
+    if (!b.far) archTrim(b, w - 0.02, [1.92, 0.42, 0.52], 0.5, 0.06, 0.05, S.plastic, 0x1c1d20);
     b.use(S.rubber, 0x18191b).box(0.38, 0.42, 0.02, 0.78, 0.52, -2.42, 0.004);
     tailLamp(b, 0.82, 0.84, -2.86, 0.22, 0.1, K.red);
   });
@@ -228,25 +243,78 @@ function boxTruck(b: Mb, col: number): void {
     b.bar([0.32, 0.95, -2.88], [0.32, 2.8, -2.88], 0.016, 6);
   });
   b.use(S.rubber, 0x101112).box(0.014, 1.96, 0.012, 0, 1.9, -2.862, 0.002);
-  b.use(S.plastic, 0xf0eee6).box(0.42, 0.13, 0.012, 0, 0.62, -2.86, 0.004);
+  b.use(S.plastic, 0xf0eee6).box(0.42, 0.13, 0.012, 0, 0.62, -2.86, 0.004).box(0.42, 0.13, 0.012, 0, 0.62, 2.9, 0.004);
+  b.decal('plate', 0.4, 0.13, 0, 0.62, -2.868, Math.PI).decal('plate', 0.4, 0.13, 0, 0.62, 2.9075);
   b.decals2('logoWide', 2.6, 0.43, 1.0645, 2.1, -0.98);
   b.mud = null;
+  cabin(b, { hw: 0.94, floor: 0.7, hip: 1.12, x: 0.44, z: 1.88, dash: [1.38, 2.42], z0: 1.16, z1: 2.62, belt: 1.34, seed: id });
 }
 
 export interface Car {
   root: THREE.Group;
   wheels: THREE.Object3D[];
   r: number;
+  /** caminhãozinho de baú */
+  box?: boolean;
+  /** troca a cor da lataria (só os carros do trânsito) */
+  paint?: (hex: number) => void;
 }
 const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
-const COLS = [0xb3271e, 0xdad6cc, 0x2a5f9e, 0x3f4650, 0xc9952a, 0x2f6a4a];
-/** carro nº i do trânsito */
-export function buildTraffic(i: number): Car {
-  return buildRoadCar(KINDS[[0, 3, 1, 2, 0, 1][i % 6]], COLS[i % COLS.length], i);
+/** cores de frota de verdade: quase tudo branco, prata, cinza e preto; as outras são poucas e apagadas (cor viva entrega defeito) */
+const FLEET: [number, number][] = [
+  [0xd3d1ca, 22], [0x9da0a1, 20], [0x74777a, 13], [0x4a4d50, 11], [0x232528, 13], [0xb4aa97, 5], [0x5f2623, 5], [0x2b394c, 5], [0x3c4a42, 2], [0x51483f, 2], [0x55616b, 2],
+];
+const BOXES: [number, number][] = [[0xd3d1ca, 70], [0x9da0a1, 14], [0x3f4c5e, 8], [0x6a3a34, 8]];
+/** cor da frota para um sorteio r (0..1), com o tom um pouco diferente em cada carro */
+export function fleetColor(r: number, boxTruck = false): number {
+  const L = boxTruck ? BOXES : FLEET;
+  let k = (r % 1) * L.reduce((a, c) => a + c[1], 0);
+  let i = 0;
+  while (i < L.length - 1 && k >= L[i][1]) k -= L[i++][1];
+  const t = 0.92 + 0.14 * (k / L[i][1]);
+  const ch = (n: number) => Math.min(255, Math.round(((L[i][0] >> n) & 255) * t));
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
-/** carro do trânsito por tipo e cor (o furgão de escolta parte daqui) */
+/** carro nº i do trânsito. Repinta com `car.paint(fleetColor(sorteio, car.box))` */
+export function buildTraffic(i: number): Car {
+  const kind = KINDS[[0, 3, 1, 2, 0, 1][i % 6]];
+  const car = buildRoadCar(kind, KEY, i);
+  repaintable(car);
+  car.paint!(fleetColor((i * 0.618034 + 0.13) % 1, car.box));
+  return car;
+}
+/** cor-chave que nenhuma outra peça usa: marca quais pontos são lataria */
+const KEY = 0x5b6d7f;
+function repaintable(car: Car): void {
+  const c = new THREE.Color();
+  const q = (v: number) => Math.round(v * 65535);
+  c.setHex(KEY);
+  const [r, g, b] = [q(c.r), q(c.g), q(c.b)];
+  const skins: { at: THREE.BufferAttribute; ix: Uint32Array }[] = [];
+  car.root.traverse((o) => {
+    const at = (o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).geometry.attributes.color as THREE.BufferAttribute | undefined) : undefined;
+    if (!(at?.array instanceof Uint16Array)) return;
+    const a = at.array;
+    const ix: number[] = [];
+    for (let i = 0; i < a.length; i += 4) if (a[i] === r && a[i + 1] === g && a[i + 2] === b) ix.push(i);
+    if (ix.length) skins.push({ at, ix: Uint32Array.from(ix) });
+  });
+  car.paint = (hex) => {
+    c.setHex(hex);
+    for (const { at, ix } of skins) {
+      const a = at.array as Uint16Array;
+      for (const i of ix) {
+        a[i] = q(c.r);
+        a[i + 1] = q(c.g);
+        a[i + 2] = q(c.b);
+      }
+      at.needsUpdate = true;
+    }
+  };
+}
+/** carro do trânsito por tipo e cor (o furgão de escolta parte daqui); `id` escolhe a placa e quem dirige */
 export function buildRoadCar(kind: (typeof KINDS)[number], col: number, id = 90): Car {
-  const pm = plateMat(plateText(id));
+  newPlate(id * 7 + 3);
   const root = new THREE.Group();
   const wheels: THREE.Object3D[] = [];
   const put = (x: number, z: number, r: number, w: number, dual = false) => {
@@ -260,19 +328,15 @@ export function buildRoadCar(kind: (typeof KINDS)[number], col: number, id = 90)
     wheels.push(m);
   };
   if (kind === 'truck') {
-    const g = part((b) => boxTruck(b, col), 30, 0.12);
-    g.add(plate(pm, 0.4, 0.13, 0.62, -2.868, true));
-    root.add(g);
+    root.add(part((b) => boxTruck(b, col, id), 30, 0.12));
     for (const s of [1, -1]) {
       put(s * 0.84, 1.92, 0.42, 0.24);
       put(s * 0.78, -1.78, 0.42, 0.44, true);
     }
-    return { root, wheels, r: 0.42 };
+    return { root, wheels, r: 0.42, box: true };
   }
   const L = LOOKS[kind];
-  const g = part((b) => body(b, L, col), 28, 0.12);
-  g.add(plate(pm, 0.4, 0.13, 0.36, L.zf + 0.264), plate(pm, 0.4, 0.13, 0.6, L.zr - 0.124, true));
-  root.add(g);
+  root.add(part((b) => body(b, L, col, id), 28, 0.12));
   for (const s of [1, -1]) for (const z of [L.af, L.ar]) put(s * (L.hw - 0.115), z, L.r, 0.2);
   return { root, wheels, r: L.r };
 }
