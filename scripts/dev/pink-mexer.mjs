@@ -61,7 +61,7 @@ await page.evaluate(() => {
 });
 await espera(600);
 
-if (process.env.PARTE !== 'P7') {
+if (!process.env.PARTE) {
 console.log('P9 medidores');
 for (const m of ['clean', 'stock']) {
   await page.waitForFunction((m) => !document.querySelector(`[data-m=${m}]`).hidden, m, { timeout: 20000 }).catch(() => {});
@@ -213,8 +213,67 @@ ok(pr.n > 0 && !pr.sobra, `repôs ${pr.n} de ${prod} em ${pr.vagas} vaga(s), sob
 await foto('p4-cheia');
 await page.evaluate(() => window.__pink.shop.e.consumeCarry());
 } else await page.evaluate(() => { const p = window.__pink; p.place('checkout', 0, -2.4, 0); p.place('shelf', -1.6, p.shop.stageZB + 0.4, 0); });
+if (!process.env.PARTE || process.env.PARTE === 'P1') {
+  console.log('P1 loja de móveis');
+  await tapSel('[data-a=tablet]');
+  await espera(1500);
+  await tapSel('.pk-nav [data-t=furn]');
+  await espera(4000);
+  const v = () => page.evaluate(() => { const t = window.__pink.shop.tablet; return t?.vit ? t.vit.state : null; });
+  const itens = await page.evaluate(() => document.querySelectorAll('.pk-loja .fi').length);
+  ok(itens > 10 && !!(await v()), `${itens} móveis e painel 3D`);
+  await foto('p1-loja');
+  await tap(...(await page.evaluate(() => { const r = document.querySelectorAll('.pk-loja .fi')[3].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })));
+  const a1 = await v();
+  const c = await centro('.pk-vit');
+  await toque('touchStart', c[0] - 40, c[1]);
+  for (let i = 1; i <= 8; i++) { await toque('touchMove', c[0] - 40 + i * 10, c[1]); await espera(30); }
+  await toque('touchEnd');
+  await tapSel('.pk-loja [data-v=in]');
+  const a2 = await v();
+  ok(a1.k !== 'shelf' && a2.k === a1.k && Math.abs(a2.yaw - a1.yaw) > 0.3 && a2.zoom > a1.zoom, `escolheu ${a1.k}, girou ${(a2.yaw - a1.yaw).toFixed(2)} e aproximou ${a2.zoom}`);
+  await tapSel('.pk-loja [data-v=full]');
+  await espera(900);
+  ok(await page.evaluate(() => !!document.querySelector('.pk-loja.full')), 'tela cheia');
+  await foto('p1-cheia');
+  await tapSel('.pk-loja [data-v=full]');
+  await espera(400);
+  ok(await page.evaluate(() => !document.querySelector('.pk-loja.full') && !!document.querySelector('.pk-loja')), 'voltar sai só da tela cheia');
+  await page.evaluate(() => { window.__pink.s.lvl = 30; window.__pink.tp(0.6, -1.2, 0, -0.3); });
+  const d0 = await page.evaluate(() => window.__pink.s.money);
+  await page.evaluate(() => window.__pink.shop.tablet.refresh());
+  await espera(300);
+  await tapSel('.pk-loja [data-v=buy]');
+  await espera(600);
+  const d1 = await page.evaluate(() => [window.__pink.s.money, window.__pink.shop.build?.k]);
+  ok(d1[0] < d0 && d1[1] === a1.k, `comprou e já posiciona (${d1})`);
+  // P2: cofre encaixa certinho nos quadradinhos
+  const cof = await page.evaluate(() => {
+    const S = window.__pink.shop;
+    S.cancelBuild();
+    const out = [];
+    for (const k of ['safe', 'shelf', 'checkout', 'plant', 'desk']) for (const r of [0, 1]) {
+      const c = S.fitCtx(k, null), g = c.grids[0];
+      for (let i = 0; i < 12; i++) {
+        const f = S.fitBuild(c, -2 + i * 0.33, -1.5 - i * 0.21, r);
+        const F = S.furnBox(k, f.x, f.z, r);
+        const w = F.x1 - F.x0, h = F.z1 - F.z0;
+        const nx = Math.max(1, Math.ceil((w - 0.03) / g.cx)), nz = Math.max(1, Math.ceil((h - 0.03) / g.cz));
+        const u = (f.x - (nx * g.cx) / 2 - g.x0) / g.cx, v = (f.z - (nz * g.cz) / 2 - g.z0) / g.cz;
+        if (Math.abs(u - Math.round(u)) > 0.01 || Math.abs(v - Math.round(v)) > 0.01) out.push([k, r, u.toFixed(2), v.toFixed(2)].join(' '));
+      }
+    }
+    return out;
+  });
+  ok(!cof.length, 'cofre e outros móveis sempre em quadradinhos inteiros ' + cof.slice(0, 3).join(' | '));
+  await page.evaluate(() => { const S = window.__pink.shop; window.__pink.tp(0.8, -1, 0.2, -0.35); S.startBuild('safe', null, 0); });
+  await espera(900);
+  await foto('p2-cofre');
+  await page.evaluate(() => window.__pink.shop.cancelBuild());
+}
+if (!process.env.PARTE || process.env.PARTE === 'P5') await import('./pink-caixas.mjs').then((m) => m.caixas({ page, tap, tapSel, espera, foto, ok }));
 globalThis.fim = { page, tap, tapSel, centro, espera, foto, ok, toque, olha };
-if (process.env.ATENDER !== '0') await import('./pink-atender.mjs').then((m) => m.atender(globalThis.fim)).catch((e) => ok(false, 'atender: ' + e.message));
+if (!process.env.PARTE || process.env.PARTE === 'P7') await import('./pink-atender.mjs').then((m) => m.atender(globalThis.fim)).catch((e) => ok(false, 'atender: ' + e.message));
 console.log(bad ? `${bad} falha(s)` : 'tudo ok');
 await b.close();
 process.exit(bad ? 1 : 0);

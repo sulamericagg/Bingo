@@ -242,6 +242,24 @@ export class Hud {
     this.el.appendChild(d);
     return close;
   }
+  private undoT = 0;
+  /** produto jogado fora: botão de desfazer por alguns segundos */
+  undo(name: string, n: number, back: () => void): void {
+    this.el.querySelector('.pk-undo')?.remove();
+    clearTimeout(this.undoT);
+    const b = document.createElement('button');
+    b.className = 'pk-undo';
+    b.innerHTML = `${ic('rotate', 24)}<span><b>${esc(t('pink.undo', 'Desfazer'))}</b><small>${n}× ${esc(name)}</small></span><i></i>`;
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clearTimeout(this.undoT);
+      b.remove();
+      back();
+    });
+    this.el.appendChild(b);
+    this.undoT = window.setTimeout(() => b.remove(), 9000);
+  }
   /** no caixa: some tudo que não é do atendimento */
   desk(on: boolean): void {
     this.el.classList.toggle('ck', on);

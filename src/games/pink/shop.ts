@@ -21,6 +21,7 @@ import { displayItems } from './moveis2';
 import { buildFurniture, type FurnModel } from './furniture';
 import { Hud, type RingItem } from './hud';
 import { holdTouch } from './segurar';
+import { furnThumb, Vitrine } from './vitrine';
 import { Vagas, type Vaga } from './vagas';
 import { ic } from './icons';
 import { Nav, STEP, STEP_H, Walker } from './npc';
@@ -340,6 +341,7 @@ export class Shop implements TabletHost {
     e.fpc.pitch = 0.08;
     e.onTrip = (l, vx, vz) => this.spill(l, vx, vz);
     e.phys.onHit = (l, v) => this.onImpact(l, v);
+    e.phys.outside = (x, _y, z) => this.outOfMap(x, z);
     this.hud = new Hud(o.root, {
       pause: () => o.onPause(),
       tablet: () => this.openTablet(),
@@ -524,8 +526,25 @@ export class Shop implements TabletHost {
       if (z > 0.35 || z < LAY.zBack - 0.6 ? !S.rua : !S.sees(x, y, z, r)) S.hide(o);
     };
     for (const l of [this.custs, this.staff]) for (const w of l) solto(w.w.char.root, w.w.x, 0.8, w.w.z, 1.2);
-    for (const l of this.e.phys.items) solto(l.mesh, l.mesh.position.x, l.mesh.position.y, l.mesh.position.z, 0.7);
+    for (const l of this.e.phys.items) if (l.mesh.visible) solto(l.mesh, l.mesh.position.x, l.mesh.position.y, l.mesh.position.z, 0.7);
     if (this.truck) solto(this.truck.g, 0, 1.5, this.truck.g.position.z, 5);
+  }
+  /** caixa solta visível daqui (salas do quadro anterior; ligar ou desligar uma sala dura um quadro) */
+  private seesLoose(l: Loose): boolean {
+    const S = this.salas;
+    if (!S.on || S.sala === 'livre') return true;
+    const p = l.mesh.position;
+    return p.z > 0.35 || p.z < LAY.zBack - 0.6 ? S.rua : S.sees(p.x, p.y, p.z, 0.7);
+  }
+  /** fora da loja, da casa e da rua: nada pode ficar lá */
+  private outOfMap(x: number, z: number): boolean {
+    if (this.home.inside(x, z)) return false;
+    if (Math.abs(x) > 23.5 || z > 15.2 || z < LAY.zBack - 9) return true;
+    if (z > -0.3) return false;
+    const fb = floorBounds(this.s.renov);
+    if (z >= fb.zB) return x < fb.x0 - 0.06 || x > fb.x1 + 0.06;
+    if (!fb.stock) return true;
+    return z > LAY.zBack && (x < fb.x0 || x > fb.x1);
   }
   /** sombra de contato: uma mancha macia debaixo de cada móvel que apoia no chão (1 chamada de desenho) */
   private contact: THREE.InstancedMesh | null = null;
@@ -956,7 +975,17 @@ export class Shop implements TabletHost {
     this.tablet = new Tablet(this.o.root, this, tab ?? (this.s.tut <= 2 ? 'furn' : 'shop'));
     if (this.s.tut === 1) this.setTut(2);
   }
+  /** vitrine 3D da loja de móveis (só existe com o tablet aberto) */
+  vitrine(): Vitrine {
+    const v = new Vitrine(this.e.r, this.e.kit, this.e.scene.environment, this.s.kind === 'grocery', this.s.lvl);
+    this.e.before = (dt) => v.draw(dt || 1 / 60);
+    return v;
+  }
+  furnThumb(k: FurnKind): string {
+    return furnThumb(this.e.kit, k, this.s.kind === 'grocery');
+  }
   closeTablet(): void {
+    this.e.before = null;
     this.tablet?.dispose();
     this.tablet = null;
   }
@@ -969,7 +998,7 @@ export class Shop implements TabletHost {
   /** fecha painéis (botão voltar): true se fechou algo */
   back(): boolean {
     if (this.tablet) {
-      this.closeTablet();
+      if (!this.tablet.back()) this.closeTablet();
       return true;
     }
     if (this.ck) {
@@ -1716,6 +1745,7 @@ export class Shop implements TabletHost {
   private openBox(l: Loose): void {
     l.data.open = true;
     this.e.refreshBox(l);
+    this.e.popFlaps(l);
     sfx.play('boxOpen');
   }
   private stockOne(f: Furn, si: number): void {
@@ -1805,6 +1835,7 @@ export class Shop implements TabletHost {
     const wasTrash = c.kind === 'trash';
     if (c.data.home) this.s.home.trash = false;
     const leftover = (c.data.n as number) ?? 0;
+    const undo = !wasTrash && leftover > 0 && c.data.p ? { p: c.data.p as string, n: leftover, open: !!c.data.open } : null;
     // voa da mão para dentro da lixeira (com um em cada mão, vão os dois)
     const two = wasTrash && this.e.carry2 ? 2 : 1;
     if (this.e.carry2?.data.home) this.s.home.trash = false;
@@ -1822,7 +1853,16 @@ export class Shop implements TabletHost {
       sfx.play('sparkle');
       this.addXp(4 * two);
       this.hud.banner('sparkle', t('pink.trashGone', 'Lixo fora! A loja ficou mais bonita.'), 1600);
-    } else if (leftover > 0) this.hud.banner('box', t('pink.wasted', 'Opa! {n} produtos foram para o lixo.', { n: leftover }), 1800);
+    } else if (undo) {
+      // jogou produto bom fora: dá para voltar atrás
+      this.hud.undo(PROD[undo.p]?.name ?? '', undo.n, () => {
+        const p = this.e.frontSpot();
+        const l = this.e.spawnBox(undo.p, undo.n, p.x, p.y, p.z, { open: undo.open });
+        if (!this.e.carry) this.e.pickUp(l);
+        sfx.play('pick');
+        this.save();
+      });
+    }
     this.save();
   }
   /** provador: minigame (perfume / unhas); com cliente pedindo ajuda vale venda */
@@ -3718,6 +3758,7 @@ export class Shop implements TabletHost {
     this.field.update(e.camera);
     this.vivosTick(dt);
     e.phys.step(dt);
+    e.looseDraw((l) => this.seesLoose(l));
     // clientes e equipe
     const walkers = [...this.custs.map((c) => c.w), ...this.staff.map((s) => s.w)];
     for (let i = this.custs.length - 1; i >= 0; i--) {
@@ -3858,7 +3899,7 @@ export class Shop implements TabletHost {
     this.remotes = new Remotes(this.e.scene, this.hud.el, net);
     if (!n.host) {
       this.ghosts = new Ghosts(this.e.scene);
-      this.boxViews = new BoxViews(this.e.scene, (p, k, open) => this.e.boxMesh(PROD[p] ?? null, 0.5, 0.34, 0.38, open, k));
+      this.boxViews = new BoxViews(this.e.scene, (p, k, open) => this.e.boxMesh(PROD[p] ?? null, open, k));
     }
     this.netOffs.push(net.onEvent((from, ev) => this.onNet(from, ev)));
     this.netOffs.push(

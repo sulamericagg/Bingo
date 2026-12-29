@@ -7,7 +7,7 @@ import { fmt, t } from '../../i18n';
 import { sfx } from '../../audio';
 import { brandCanvas, brandSite } from './brand';
 import { CAT, CATS, demand, money, PRODUCTS, PROD, seasonAt, SEASONS, unlocked, YEAR, type CatId, type Product } from './catalog';
-import { GROCERY_FURN, FIX_DOOR, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SHOP_FURN, SIGNS, STAFF, TABLET_UP, type FurnKind, type StaffKind } from './data';
+import { GROCERY_FURN, FIX_DOOR, FIX_WINDOW, FLOORS, FURN, LIGHTS, PAINTS, SHOP_FURN, SIGNS, slotSpecs, STAFF, TABLET_UP, type FurnKind, type StaffKind } from './data';
 import { ic } from './icons';
 import type { ShopSave } from './save';
 import { BUILDING_LVL, BUILDING_PRICE, nextStage, ownedStage, pendingWall, rentOf, salesArea, stagePrice } from './grow';
@@ -15,6 +15,7 @@ import type { RenovAct } from './shop';
 import { SECURITY } from './money';
 import { GENERATOR, NOBREAK } from './power';
 import { thumbUrl } from './thumb';
+import { hasThumb, type Vitrine } from './vitrine';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -41,6 +42,10 @@ export interface TabletHost {
   setAuto(on: boolean): void;
   stockOf(id: string): number;
   furnCount(k: FurnKind): number;
+  /** guardados no depósito (colocar de novo é de graça) */
+  keptCount(k: FurnKind): number;
+  vitrine(): Vitrine;
+  furnThumb(k: FurnKind): string;
   close(): void;
 }
 
@@ -142,6 +147,8 @@ export class Tablet {
     this.render();
   }
   private down(): void {
+    this.full = false;
+    this.el.classList.remove('vfull');
     this.main.parentElement!.querySelector('.pk-bo')?.remove();
     const d = document.createElement('div');
     d.className = 'pk-bo';
@@ -216,15 +223,18 @@ export class Tablet {
         break;
       }
       case 'furn': {
-        html += this.hero(t('pink.t.furnT', 'Móveis e decoração'));
-        html += '<div class="pk-grid">';
-        for (const k of s.kind === 'grocery' ? GROCERY_FURN : SHOP_FURN) {
+        const list = this.furnList();
+        if (!this.pick || !list.includes(this.pick)) this.pick = list.find((k) => this.h.keptCount(k)) ?? list[0];
+        html += `<div class="pk-loja"><div class="lst">${this.loanCard()}<div class="g2">`;
+        for (const k of list) {
           const f = FURN[k];
           const ok = lv >= f.lvl;
-          html += `<div class="pk-it${ok ? '' : ' lock'}" data-lv="★${f.lvl}" data-f="${k}">${this.h.furnCount(k) ? `<span class="tg">${this.h.furnCount(k)}</span>` : ''}${ic(f.icon, 54)}<div class="nm">${esc(f.name)}</div><div class="pr">${ic('coin', 14)}${esc(money(f.price))}</div>
-            ${f.beauty ? `<div style="font-size:11px;color:var(--kb03a74)">${ic('sparkle', 12)}+${f.beauty}</div>` : ''}</div>`;
+          const kept = this.h.keptCount(k);
+          const has = this.h.furnCount(k);
+          const u = hasThumb(k, s.kind === 'grocery');
+          html += `<button class="fi${ok ? '' : ' lock'}${k === this.pick ? ' on' : ''}" data-f="${k}"><span class="im">${u ? `<img src="${u}" alt="">` : `<img data-th="${k}" alt="">`}</span><span class="tx"><b>${esc(f.name)}</b><span class="pr">${kept ? `${ic('box', 14)}${esc(t('pink.t.kept', 'Guardado'))} ${kept}` : `${ic('coin', 14)}${esc(money(f.price))}`}</span></span>${ok ? (has ? `<i class="tg">${has}</i>` : '') : `<i class="tg lk">★${f.lvl}</i>`}</button>`;
         }
-        html += '</div>';
+        html += `</div></div><aside class="vit"></aside></div>`;
         break;
       }
       case 'renov': {
@@ -422,6 +432,65 @@ export class Tablet {
       x.fillText(String(d.d), 20 + i * bw + bw / 2, H - 4);
     });
   }
+  private pick: FurnKind | null = null;
+  private vit: Vitrine | null = null;
+  private full = false;
+  private furnList(): FurnKind[] {
+    return this.h.s.kind === 'grocery' ? GROCERY_FURN : SHOP_FURN;
+  }
+  /** botão voltar do Android: sai da tela cheia antes de fechar o tablet */
+  back(): boolean {
+    if (!this.full) return false;
+    this.setFull(false);
+    return true;
+  }
+  private setFull(on: boolean): void {
+    this.full = on;
+    this.vit?.front();
+    this.el.querySelector('.pk-loja')?.classList.toggle('full', on);
+    this.el.classList.toggle('vfull', on);
+    this.panel();
+  }
+  /** painel fixo: o móvel escolhido em 3D, o que ele faz e o botão de comprar */
+  private panel(): void {
+    const a = this.main.querySelector<HTMLElement>('.vit');
+    const k = this.pick;
+    if (!a || !k) return;
+    const s = this.h.s;
+    const f = FURN[k];
+    const kept = this.h.keptCount(k);
+    const lock = s.lvl < f.lvl;
+    const poor = !kept && s.money < f.price;
+    const n = slotSpecs(k).length;
+    this.vit ??= this.h.vitrine();
+    this.vit.show(k);
+    const label = lock ? `★ ${f.lvl}` : kept ? `${ic('box', 22)}${esc(t('pink.place', 'Colocar'))}` : `${ic('coin', 22)}${esc(t('pink.t.buy', 'Comprar'))} ${esc(money(f.price).replace(/,00$/, ''))}`;
+    a.innerHTML = `<div class="v3">${this.full ? `<button class="pk-b w bk" data-v="full">${ic('back', 20)}${esc(t('pink.t.back', 'Voltar'))}</button>` : `<button class="ex" data-v="full" aria-label="${esc(t('pink.t.fullscreen', 'Ver em tela cheia'))}">${ic('full', 24)}</button>`}
+      <span class="zm"><button data-v="in" aria-label="${esc(t('pink.t.zoomIn', 'Aproximar'))}">+</button><button data-v="out" aria-label="${esc(t('pink.t.zoomOut', 'Afastar'))}">−</button></span></div>
+      <div class="inf"><b>${esc(f.name)}</b><span>${f.beauty ? `<i>${ic('sparkle', 15)}+${f.beauty}</i>` : ''}${n ? `<i>${ic('shelf', 15)}${esc(t('pink.t.slots', '{n} vagas', { n }))}</i>` : ''}<i>${ic('ruler', 15)}${f.w.toFixed(1).replace('.', ',')} × ${f.d.toFixed(1).replace('.', ',')} m</i></span></div>
+      <button class="pk-b g buy" data-v="buy" ${lock || poor ? 'disabled' : ''}>${label}</button>`;
+    a.querySelector('.v3')!.prepend(this.vit.canvas);
+    a.querySelectorAll<HTMLElement>('[data-v]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const v = b.dataset.v;
+        sfx.play('tap');
+        if (v === 'full') this.setFull(!this.full);
+        else if (v === 'in') this.vit?.zoomBy(1.25);
+        else if (v === 'out') this.vit?.zoomBy(0.8);
+        else if (v === 'buy') this.h.buyFurniture(k);
+      }),
+    );
+  }
+  /** fotos dos móveis: uma por vez, para não travar a abertura */
+  private thT = 0;
+  private thumbs(): void {
+    clearTimeout(this.thT);
+    const im = this.main.querySelector<HTMLImageElement>('img[data-th]');
+    if (!im) return;
+    im.src = this.h.furnThumb(im.dataset.th as FurnKind);
+    im.removeAttribute('data-th');
+    this.thT = window.setTimeout(() => this.thumbs(), 16);
+  }
   private bind(): void {
     const m = this.main;
     const h = this.h;
@@ -456,11 +525,20 @@ export class Tablet {
       }
     });
     on('[data-f]', (e) => {
-      const k = e.dataset.f as FurnKind;
-      if (h.s.lvl < FURN[k].lvl) return void sfx.play('wrong');
-      if (h.s.money < FURN[k].price) return void sfx.play('wrong');
-      h.buyFurniture(k);
+      sfx.play('tap');
+      this.pick = e.dataset.f as FurnKind;
+      m.querySelectorAll('[data-f]').forEach((q) => q.classList.toggle('on', q === e));
+      this.panel();
     });
+    m.classList.toggle('loja', this.tab === 'furn');
+    if (this.tab === 'furn') {
+      this.panel();
+      this.thumbs();
+    } else {
+      this.vit?.dispose();
+      this.vit = null;
+      if (this.full) this.setFull(false);
+    }
     on('[data-r]', (e) => h.renov(e.dataset.r as 'walls') && this.refresh());
     on('[data-paint]', (e) => h.renov('paint', e.dataset.paint!) && this.refresh());
     on('[data-floor]', (e) => h.renov('floor', e.dataset.floor!) && this.refresh());
@@ -497,6 +575,9 @@ export class Tablet {
   dispose(): void {
     clearTimeout(this.loadT);
     clearTimeout(this.boT);
+    clearTimeout(this.thT);
+    this.vit?.dispose();
+    this.vit = null;
     this.el.remove();
   }
 }

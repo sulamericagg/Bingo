@@ -1004,7 +1004,7 @@ export class Factory {
       p.mesh = null;
     }
     if (p.stage === 'none') return;
-    const m = this.e.boxMesh(null, 0.5, 0.34, 0.38, p.stage !== 'taped', 0);
+    const m = this.e.boxMesh(null, p.stage !== 'taped', 0);
     if (p.stage !== 'taped')
       p.items.forEach((pr, i) => {
         const pm = productMesh(this.e.kit, pr);
@@ -1212,6 +1212,7 @@ export class Factory {
     e.toolAt = am?.w ?? (am?.d ? { p: new THREE.Vector3(am.d.x, 0.004, am.d.z), n: UP } : null);
     e.toolUse = this.useHeld;
     e.phys.step(dt);
+    e.looseDraw();
     this.truckUpdate(dt);
     // esteira: caixas andam até a doca e entram no caminhão
     const cv = this.conveyor;

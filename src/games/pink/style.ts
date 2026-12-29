@@ -79,6 +79,10 @@ const CSS = `
 .pk-meters .h3-m{pointer-events:auto;touch-action:none;border:0;padding:0;cursor:pointer}
 .pk-meters .h3-m::after{content:"";position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);border-radius:50%}
 .pk-meters .h3-m:active{filter:brightness(1.25)}
+.pk-undo{position:absolute;left:50%;top:calc(var(--st) + 66px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;border:0;border-radius:16px;padding:7px 14px 9px 10px;min-height:46px;background:rgba(38,14,30,.92);color:#fff;pointer-events:auto;touch-action:none;cursor:pointer;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.35);text-align:left;font-family:inherit;z-index:9}
+.pk-undo span{display:flex;flex-direction:column}.pk-undo b{font-size:15px;line-height:1.1}.pk-undo small{font-size:11px;font-weight:700;opacity:.85}
+.pk-undo i{position:absolute;left:0;bottom:0;height:3px;width:100%;background:#ffd34a;transform-origin:0 0;animation:pkUndo 9s linear forwards}
+@keyframes pkUndo{to{transform:scaleX(0)}}
 .pk-mcard{position:absolute;left:50%;bottom:calc(var(--sb) + 92px);transform:translateX(-50%);width:min(300px,70vw);display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(38,14,30,.92);color:#fff;pointer-events:auto;text-align:left;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:8;animation:pkRing .16s ease-out}
 .pk-mcard[hidden]{display:none}
 .pk-mcard>div{flex:1;min-width:0}
@@ -152,6 +156,35 @@ const CSS = `
 .pk-stat b{font-size:17px;display:block}
 
 /* TABLET */
+/* loja de móveis: duas colunas que rolam + painel fixo com o móvel em 3D */
+.pk-main.loja{overflow:hidden;padding:0;display:flex}
+.pk-loja{flex:1;display:flex;min-width:0;min-height:0}
+.pk-loja .lst{flex:1;min-width:0;overflow-y:auto;padding:8px;-webkit-overflow-scrolling:touch}
+.pk-loja .g2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.pk-loja .fi{border:0;background:#fff;border-radius:14px;padding:5px 5px 7px;box-shadow:0 1px 4px rgba(60,20,45,.14);display:flex;flex-direction:column;align-items:stretch;gap:2px;position:relative;cursor:pointer;font-family:inherit;color:inherit;min-width:0}
+.pk-loja .fi.on{box-shadow:0 0 0 3px var(--kff5fa2),0 2px 8px rgba(60,20,45,.2)}
+.pk-loja .fi .im{height:88px;border-radius:10px;background:linear-gradient(#f8f1f5,#ece0e7);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pk-loja .fi img{height:86px;width:auto}
+.pk-loja .fi img[data-th]{visibility:hidden}
+.pk-loja .fi .tx{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.pk-loja .fi b{font-size:13px;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-loja .fi .pr{display:flex;align-items:center;gap:3px;font-size:13px;font-weight:800;color:var(--kd63384)}
+.pk-loja .fi .tg{position:absolute;right:8px;top:8px;font-style:normal;font-size:12px;font-weight:800;background:#fff;color:#5a4a54;border-radius:8px;padding:2px 7px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.pk-loja .fi .tg.lk{background:#5a5560;color:#fff}.pk-loja .fi.lock img{filter:saturate(.35);opacity:.75}
+.pk-loja .vit{flex:none;width:min(42%,330px);display:flex;flex-direction:column;gap:6px;padding:8px;background:#fff;box-shadow:-2px 0 8px rgba(60,20,45,.1);box-sizing:border-box}
+.pk-loja .v3{flex:1;min-height:0;position:relative;border-radius:14px;overflow:hidden;background:#f3e9ee}
+.pk-loja .pk-vit{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.pk-loja .ex,.pk-loja .zm button{border:0;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.86);box-shadow:0 1px 4px rgba(60,20,45,.25);display:flex;align-items:center;justify-content:center;padding:0;font:800 24px/1 var(--font,inherit);color:#5a4a54;cursor:pointer}
+.pk-loja .ex{position:absolute;left:6px;top:6px}.pk-loja .bk{position:absolute;left:10px;top:10px;min-height:44px}
+.pk-loja .zm{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:6px}
+.pk-loja .inf{flex:none;text-align:left}.pk-loja .inf b{font-size:16px;display:block;line-height:1.15}
+.pk-loja .inf span{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:12px;font-weight:700;color:#7a6a74}.pk-loja .inf i{font-style:normal;display:inline-flex;align-items:center;gap:3px}
+.pk-loja .buy{flex:none;width:100%;justify-content:center;min-height:46px;font-size:16px;white-space:nowrap}
+.pk-loja.full .lst{display:none}.pk-loja.full .vit{width:100%;position:relative}
+.pk-ov.vfull .pk-nav,.pk-ov.vfull .pk-url{display:none}
+.pk-loja.full .inf{position:absolute;left:20px;bottom:18px;background:rgba(255,255,255,.88);border-radius:12px;padding:6px 12px}
+.pk-loja.full .buy{position:absolute;right:20px;bottom:18px;width:auto;padding:0 22px}
+@media (max-aspect-ratio:1/1){.pk-loja{flex-direction:column}.pk-loja .vit{width:100%;height:46%;order:-1;box-shadow:0 2px 8px rgba(60,20,45,.12)}.pk-loja.full .vit{height:100%}}
 .pk-tab{width:min(96vw,980px);height:calc(100% - 14px - var(--sb));max-height:560px;margin-bottom:var(--sb);background:#1c1820;border-radius:26px;padding:12px;box-shadow:0 14px 40px rgba(0,0,0,.5),inset 0 0 0 2px #3a3440;display:flex;animation:pkTabIn .3s cubic-bezier(.2,1.3,.4,1);position:relative}
 @keyframes pkTabIn{from{transform:translateY(40px) scale(.92) rotateX(12deg);opacity:0}}
 .pk-tab:before{content:'';position:absolute;left:5px;top:50%;width:5px;height:5px;margin-top:-2px;border-radius:50%;background:#444}
