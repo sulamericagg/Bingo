@@ -190,7 +190,7 @@ const ARROW = (() => {
 export function buildEscort(kind: EscortKind = 'furgao'): Escort {
   const pol = kind === 'viatura';
   const d = DIM[kind];
-  const car = buildRoadCar(pol ? 'wagon' : 'van', pol ? 0xf1f0ea : 0xf2b20f);
+  const car = buildRoadCar(pol ? 'wagon' : 'van', pol ? 0xf1f0ea : 0xf2b20f, pol ? 41 : 40);
   const root = car.root;
   const [by, bz] = d.bar;
   const [py, pz] = d.board;
