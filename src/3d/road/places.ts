@@ -146,6 +146,7 @@ export class Places {
   private plan(st: Stop): Item[] {
     const f = st.side > 0 ? -Math.PI / 2 : Math.PI / 2;
     const lamp = (lat: number, along: number): Item => [lat, along, 'lamp', st.side > 0 ? Math.PI : 0];
+    if (st.kind === 'trevo') return [];
     if (st.kind === 'station')
       // duas ilhas com cobertura no meio do pátio, corredor largo de caminhão dos dois lados, loja no fundo
       return [

@@ -43,7 +43,7 @@ export interface ShopO {
 const rect = (x0: number, y0: number, x1: number, y1: number): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
 /** telhado ondulado: água de z0 (cumeeira, y0) até z1 (beiral, y1) */
-function tiles(b: Mb, hw: number, z0: number, y0: number, z1: number, y1: number, color: number, pitch: number, amp: number): void {
+export function tiles(b: Mb, hw: number, z0: number, y0: number, z1: number, y1: number, color: number, pitch: number, amp: number): void {
   b.use(S.concrete, color);
   const n = Math.round((hw * 2) / pitch) * 4;
   const f = z1 > z0;
@@ -51,7 +51,7 @@ function tiles(b: Mb, hw: number, z0: number, y0: number, z1: number, y1: number
 }
 
 /** janela de esquadria com vidro, peitoril e grade */
-function window(b: Mb, x: number, y: number, z: number, w: number, h: number, frame: number): void {
+export function window(b: Mb, x: number, y: number, z: number, w: number, h: number, frame: number): void {
   b.use(S.plastic, 0x14181b).box(w, h, 0.02, x, y, z - 0.14, 0);
   b.use(S.paint, frame);
   for (const s of [1, -1]) {
@@ -62,7 +62,7 @@ function window(b: Mb, x: number, y: number, z: number, w: number, h: number, fr
   b.use(S.concrete, 0xc9c2b4).box(w + 0.16, 0.07, 0.16, x, y - h / 2 - 0.035, z + 0.03, 0.012);
   b.use([0.08, 0.7, 0, 0], 0x5d7480).box(w - 0.1, h - 0.1, 0.012, x, y, z - 0.1, 0);
 }
-function door(b: Mb, x: number, z: number, w: number, h: number, color: number): void {
+export function door(b: Mb, x: number, z: number, w: number, h: number, color: number): void {
   b.use(S.wood, 0x3d2c1e).box(w + 0.02, h, 0.05, x, h / 2, z - 0.14, 0);
   b.use(S.wood, color).box(w - 0.1, h - 0.06, 0.05, x, h / 2, z - 0.1, 0.01);
   b.fine(() => {

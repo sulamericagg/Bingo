@@ -29,7 +29,8 @@ export class RoadWorld {
   readonly far: FarLand;
   readonly green: Green;
   readonly chunks = new Map<number, Chunk>();
-  private water: THREE.ShaderMaterial;
+  /** água dos rios e açudes (uma só para o mundo) */
+  readonly water: THREE.ShaderMaterial;
   /** distância montada à frente */
   ahead: number;
 
@@ -44,6 +45,7 @@ export class RoadWorld {
   ) {
     this.ahead = [480, 560, 720, 800][tier];
     this.mat = roadMaterial(tier);
+    this.mat.u.uOrg.value.set(road.ox % 16128, road.oz % 16128);
     this.water = riverMaterial(env.quality, env.sky);
     this.far = new FarLand(road, this.mat, tier);
     scene.add(this.far.mesh);
@@ -195,6 +197,29 @@ export class RoadWorld {
     st.built++;
   }
 
+  /** Puxa a origem do desenho (dx, dz): quem anda dezenas de km longe do zero vê a imagem tremer. Só em múltiplos de 48 m
+   *  e só com nada em montagem (devolve false: tente no quadro seguinte). Quem chama desloca o resto (caminhão, câmera). */
+  shift(dx: number, dz: number): boolean {
+    if (this.job) return false;
+    const R = this.road;
+    for (let i = 0; i < R.n; i++) {
+      R.X[i] -= dx;
+      R.Z[i] -= dz;
+    }
+    R.ox += dx;
+    R.oz += dz;
+    // a cada 16 km a textura do chão recomeça a conta (senão perde o fino)
+    this.mat.u.uOrg.value.set(R.ox % 16128, R.oz % 16128);
+    for (const c of this.chunks.values()) {
+      c.grp.position.x -= dx;
+      c.grp.position.z -= dz;
+      c.grp.updateMatrixWorld(true);
+    }
+    this.far.shift(dx, dz);
+    this.farAt[0] = 1e9;
+    this.green.shift(dx, dz);
+    return true;
+  }
   /** mata, grama, água e pista molhada (rain 0..1) */
   update(cam: THREE.PerspectiveCamera, dt: number, s: number, rain: number): void {
     this.green.update(cam, dt, s);

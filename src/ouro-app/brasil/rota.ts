@@ -1,0 +1,509 @@
+/* ============================================================
+ *  ROTA — transforma "de Livramento a Boa Vista" na estrada que se dirige, em qualquer escala.
+ *  A pista é feita de pedaços DE VERDADE da rodovia, no tamanho real, escolhidos onde há curva, serra, rio
+ *  e cidade; o que a escala corta são as retas entre eles. A escala 1:1 usa tudo.
+ *  Cada ponto da pista sabe em que quilômetro real está: é esse que as placas mostram.
+ * ============================================================ */
+import { type Bio, cidade, LIGA, trecho, type Trecho } from './dados';
+
+export type Escala = 1 | 5 | 20;
+/** passo da rota (m) */
+export const PASSO = 10;
+/** antes do primeiro metro há o pátio; depois do destino, chão até o fim da vista */
+export const ANTES = 140;
+export const DEPOIS = 900;
+export interface Ponto {
+  s: number;
+  /** quilômetro real da viagem (m) */
+  r: number;
+  tipo: 'cidade' | 'passa' | 'divisa' | 'pedagio';
+  nome: string;
+  uf: string;
+  lado: 1 | -1;
+  /** habitantes (0 = não se sabe) */
+  pop: number;
+  id: string;
+}
+export interface Ponte {
+  s0: number;
+  s1: number;
+  nome: string;
+}
+interface Faixa<T> {
+  r: number;
+  v: T;
+}
+const TAU = Math.PI * 2;
+const wrap = (a: number) => a - TAU * Math.round(a / TAU);
+const ss = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+
+/* ------------------------------ por onde passa ------------------------------ */
+/** a grande travessia, pelo meio do Brasil: quem sai e chega nela vai por ela */
+export const MEIO = ['livramento', 'rosario', 'santamaria', 'passofundo', 'pontagrossa', 'ourinhos', 'riopreto', 'goiania', 'brasilia', 'palmas', 'maraba', 'altamira', 'itaituba', 'jacareacanga', 'humaita', 'manaus', 'boavista'];
+export interface Perna {
+  i: number;
+  volta: boolean;
+}
+/** caminho mais curto pela rede (a travessia do meio vale por menos: é por ela que a viagem gigante vai) */
+export function caminho(ids: string[]): Perna[] {
+  const out: Perna[] = [];
+  for (let q = 1; q < ids.length; q++) {
+    const a = ids[q - 1];
+    const b = ids[q];
+    const g = new Map([[a, 0]]);
+    const de = new Map<string, Perna & { a: string }>();
+    const feito = new Set<string>();
+    for (;;) {
+      let u = '';
+      for (const [k, v] of g) if (!feito.has(k) && (!u || v < g.get(u)!)) u = k;
+      if (!u || u === b) break;
+      feito.add(u);
+      LIGA.forEach(([x, y, m], i) => {
+        if (x !== u && y !== u) return;
+        const w = x === u ? y : x;
+        const kx = MEIO.indexOf(x);
+        const c = g.get(u)! + m * (kx >= 0 && Math.abs(MEIO.indexOf(y) - kx) === 1 && MEIO.includes(y) ? 0.68 : 1);
+        if (c < (g.get(w) ?? 1e18)) (g.set(w, c), de.set(w, { i, volta: x !== u, a: u }));
+      });
+    }
+    if (!de.has(b)) return [];
+    const l: Perna[] = [];
+    for (let u = b; u !== a; u = de.get(u)!.a) l.push(de.get(u)!);
+    out.push(...l.reverse());
+  }
+  return out;
+}
+/** quilômetros reais entre duas cidades da rede (0 = não há estrada) */
+export const kmReal = (ids: string[]): number => caminho(ids).reduce((s, p) => s + LIGA[p.i][2], 0) / 1000;
+
+/* ------------------------------ a rodovia de verdade, emendada ------------------------------ */
+class Real {
+  /** rumo (rad, 0 = norte, cresce para oeste: igual ao rumo da pista do jogo), curva e altitude a cada 10 m */
+  H: Float32Array;
+  K: Float32Array;
+  Z: Float32Array;
+  m: number;
+  lado: Int8Array;
+  br: Faixa<string>[] = [];
+  dupla: Faixa<number>[] = [];
+  piso: Faixa<number>[] = [];
+  uf: Faixa<string>[] = [];
+  bio: Faixa<Bio>[] = [];
+  pontes: [number, number, string][] = [];
+  ped: number[] = [];
+  cid: { r: number; nome: string; lado: 1 | -1; d: number; pop: number }[] = [];
+  nos: { r: number; id: string }[] = [];
+  constructor(pernas: Perna[], de: string) {
+    const T = pernas.map((p) => ({ t: trecho(p.i), v: p.volta, a: 0, b: LIGA[p.i][2] }));
+    // cidade fora do tronco: entrar e voltar pelo mesmo asfalto não é viagem, corta o pedaço repetido
+    for (let i = 1; i < T.length; i++) {
+      const c = corta(T[i - 1], T[i]);
+      T[i - 1].b -= c;
+      T[i].a += c;
+    }
+    this.m = T.reduce((s, q) => s + q.b - q.a, 0);
+    const n = Math.floor(this.m / PASSO) + 1;
+    this.H = new Float32Array(n);
+    this.K = new Float32Array(n);
+    this.Z = new Float32Array(n);
+    this.lado = new Int8Array((Math.floor(this.m / 1000) + 2) * 4);
+    let r = 0;
+    this.nos.push({ r: 0, id: de });
+    let at = de;
+    const put = <V>(l: Faixa<V>[], x: number, v: V) => {
+      if (!l.length || l[l.length - 1].v !== v) l.push({ r: Math.max(0, x), v });
+    };
+    for (const q of T) {
+      const { t, v, a, b } = q;
+      const M = b - a;
+      const pos = (x: number) => (v ? t.m - x : x) - a + r;
+      this.rumo(t, v, a, b, r);
+      for (let i = Math.ceil(r / PASSO); i * PASSO <= r + M && i < n; i++) {
+        const x = i * PASSO - r + a;
+        const w = clamp((v ? t.m - x : x) / 250, 0, t.z.length - 1.001);
+        const j = Math.floor(w);
+        this.Z[i] = t.z[j] + (t.z[j + 1] - t.z[j]) * (w - j);
+      }
+      for (let i = Math.ceil(r / 1000); i * 1000 <= r + M + 999; i++) {
+        const x = i * 1000 - r + a;
+        const j = clamp(Math.round((v ? t.m - x : x) / 1000), 0, t.lado.length / 4 - 1);
+        for (let k = 0; k < 4; k++) this.lado[i * 4 + k] = v ? t.lado[j * 4 + 3 - k] : t.lado[j * 4 + k];
+      }
+      // faixas (rodovia, piso, estado, bioma): na volta, o fim de uma vira o começo da outra
+      const faixa = <V>(l: [number, V][], out: Faixa<V>[]) => {
+        const e = l.map(([x, k], i) => [x, i + 1 < l.length ? l[i + 1][0] : t.m, k] as [number, number, V]);
+        for (const [x0, x1, k] of v ? e.reverse() : e) {
+          const p = v ? pos(x1) : pos(x0);
+          const f = v ? pos(x0) : pos(x1);
+          if (f > r && p < r + M) put(out, Math.max(r, p), k);
+        }
+      };
+      faixa(t.br.map(([x, k]) => [x, k] as [number, string]), this.br);
+      faixa(t.br.map(([x, , d]) => [x, d] as [number, number]), this.dupla);
+      faixa(t.piso, this.piso);
+      faixa(t.uf, this.uf);
+      faixa(t.bio, this.bio);
+      const dentro = (p: number) => p > r && p < r + M;
+      for (const [x0, x1, k] of t.pontes) if (dentro(pos((x0 + x1) / 2))) this.pontes.push([Math.min(pos(x0), pos(x1)), Math.max(pos(x0), pos(x1)), k]);
+      for (const x of t.ped) if (dentro(pos(x))) this.ped.push(pos(x));
+      for (const [x, nome, l, d, pop] of t.cid) if (dentro(pos(x))) this.cid.push({ r: pos(x), nome, lado: (v ? -l : l) as 1 | -1, d, pop });
+      r += M;
+      at = v ? t.a : t.b;
+      this.nos.push({ r, id: at });
+    }
+    this.pontes.sort((p, q) => p[0] - q[0]);
+    this.ped.sort((p, q) => p - q);
+    this.cid.sort((p, q) => p.r - q.r);
+    this.alisa();
+  }
+  /** rumo de cada 10 m, direto da linha */
+  private rumo(t: Trecho, v: boolean, a: number, b: number, r: number): void {
+    const n = t.lon.length;
+    let s = 0;
+    let i = Math.ceil(r / PASSO);
+    // o comprimento da linha simplificada é um fio menor que o medido: estica para casar
+    let tot = 0;
+    const d = new Float32Array(n);
+    for (let k = 1; k < n; k++) tot += d[k] = Math.hypot((t.lon[k] - t.lon[k - 1]) * Math.cos((t.lat[k] * Math.PI) / 180), t.lat[k] - t.lat[k - 1]) * 111194.93;
+    const e = t.m / tot;
+    for (let k = 1; k < n; k++) {
+      const p = v ? n - k : k - 1;
+      const q = v ? n - k - 1 : k;
+      const c = Math.cos((t.lat[p] * Math.PI) / 180);
+      const h = Math.atan2(-(t.lon[q] - t.lon[p]) * c, t.lat[q] - t.lat[p]);
+      s += d[v ? n - k : k] * e;
+      while (i < this.H.length && i * PASSO - r + a <= s && i * PASSO - r <= b - a + 0.01) this.H[i++] = h;
+    }
+    while (i < this.H.length && i * PASSO - r <= b - a + 0.01) (this.H[i] = this.H[i - 1] ?? 0), i++;
+  }
+  /** quina de linha vira curva de estrada: média do rumo em ~90 m, duas vezes */
+  private alisa(): void {
+    const H = this.H;
+    for (let i = 1; i < H.length; i++) H[i] = H[i - 1] + wrap(H[i] - H[i - 1]);
+    for (let k = 0; k < 2; k++) media(H, 4);
+    for (let i = 0; i < H.length - 1; i++) this.K[i] = (H[i + 1] - H[i]) / PASSO;
+  }
+}
+function media(a: Float32Array, w: number): void {
+  const n = a.length;
+  const o = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) o[i + 1] = o[i] + a[i];
+  for (let i = 0; i < n; i++) {
+    const p = Math.max(0, i - w);
+    const q = Math.min(n, i + w + 1);
+    a[i] = (o[q] - o[p]) / (q - p);
+  }
+}
+/** metros que o fim de um trecho e o começo do outro andam pelo mesmo asfalto */
+function corta(p: { t: Trecho; v: boolean }, q: { t: Trecho; v: boolean }): number {
+  const pt = (t: Trecho, fim: boolean, k: number) => (fim ? t.lon.length - 1 - k : k);
+  let s = 0;
+  let last = 0;
+  const A = p.t;
+  const B = q.t;
+  const ultimo = !p.v;
+  const primeiro = q.v;
+  for (let k = 1; k < Math.min(A.lon.length, 400); k++) {
+    const i = pt(A, ultimo, k);
+    const j = pt(A, ultimo, k - 1);
+    const c = Math.cos((A.lat[i] * Math.PI) / 180);
+    s += Math.hypot((A.lon[i] - A.lon[j]) * c, A.lat[i] - A.lat[j]) * 111194.93;
+    let d = 1e9;
+    let u = 0;
+    let at = 0;
+    for (let m = 1; m < Math.min(B.lon.length, 500); m++) {
+      const x = pt(B, primeiro, m);
+      const y = pt(B, primeiro, m - 1);
+      const ax = (B.lon[y] - A.lon[i]) * c * 111194.93;
+      const ay = (B.lat[y] - A.lat[i]) * 111194.93;
+      const bx = (B.lon[x] - B.lon[y]) * c * 111194.93;
+      const by = (B.lat[x] - B.lat[y]) * 111194.93;
+      const l = Math.hypot(bx, by) || 1;
+      const f = clamp(-(ax * bx + ay * by) / (l * l), 0, 1);
+      const w = Math.hypot(ax + bx * f, ay + by * f);
+      if (w < d) ((d = w), (at = u + l * f));
+      u += l;
+      if (u > s + 400) break;
+    }
+    // canteiro central largo ainda é o mesmo caminho
+    if (d > 90 || Math.abs(at - s) > 300) break;
+    last = Math.min(s, at);
+  }
+  return last < 150 ? 0 : last;
+}
+const em = <V>(l: Faixa<V>[], r: number): V => {
+  let a = 0;
+  let b = l.length - 1;
+  while (a < b) {
+    const m = (a + b + 1) >> 1;
+    if (l[m].r <= r) a = m;
+    else b = m - 1;
+  }
+  return l[a].v;
+};
+
+/* ------------------------------ a rota dirigida ------------------------------ */
+/** pátio de saída e chegada: reta e plano */
+const PATIO = 150;
+/** trevo na frente da cidade: quanto da pista fica reto e plano para cada lado */
+export const TREVO = 150;
+export class Rota {
+  readonly L: number;
+  readonly n: number;
+  readonly X: Float64Array;
+  readonly Z: Float64Array;
+  readonly Y: Float32Array;
+  readonly H: Float32Array;
+  readonly K: Float32Array;
+  /** metros reais da viagem inteira */
+  readonly total: number;
+  readonly pontos: Ponto[] = [];
+  readonly pontes: Ponte[] = [];
+  readonly real: Real;
+  private nosS: number[] = [];
+  private nosR: number[] = [];
+  /** km real de cada passo (o pedaço de rodovia que está ali) */
+  private R: Float32Array;
+  constructor(readonly ids: string[], readonly escala: Escala) {
+    const F = (this.real = new Real(caminho(ids), ids[0]));
+    this.total = F.m;
+    const { pecas, musts } = this.escolhe(F);
+    let L = PATIO + 200;
+    for (const p of pecas) L += p.len;
+    this.L = Math.round((L + PATIO + 200) / PASSO) * PASSO;
+    const n = (this.n = Math.ceil((ANTES + this.L + DEPOIS + 40) / PASSO) + 1);
+    this.X = new Float64Array(n);
+    this.Z = new Float64Array(n);
+    this.Y = new Float32Array(n);
+    this.H = new Float32Array(n);
+    this.K = new Float32Array(n);
+    this.R = new Float32Array(n);
+    // cada passo da pista em um metro real
+    let s = PATIO + 200;
+    this.no(0, 0);
+    const R = this.R;
+    for (const p of pecas) {
+      this.no(s, p.b0);
+      for (let i = Math.ceil((s + ANTES) / PASSO); i * PASSO - ANTES <= s + p.len && i < n; i++) R[i] = p.r + (i * PASSO - ANTES - s);
+      for (const m of musts) if (m.r >= p.r && m.r < p.r + p.len) this.lugar(m, s + m.r - p.r);
+      for (const b of F.pontes) {
+        const c = (b[0] + b[1]) / 2;
+        if (c < p.r + 60 || c > p.r + p.len - 60) continue;
+        const w = clamp((b[1] - b[0]) / 2, 22, 110);
+        this.pontes.push({ s0: s + c - p.r - w, s1: s + c - p.r + w, nome: b[2] });
+      }
+      s += p.len;
+      this.no(s, p.b1);
+    }
+    for (let i = 0; i < n; i++) if (i * PASSO - ANTES > s) R[i] = F.m;
+    this.no(this.L, F.m);
+    this.lugar({ r: 0, tipo: 'cidade', id: ids[0], nome: '', lado: -1, pop: 0 }, PATIO + 330);
+    this.lugar({ r: F.m, tipo: 'cidade', id: ids[ids.length - 1], nome: '', lado: -1, pop: 0 }, this.L - PATIO - 330);
+    this.pontos.sort((a, b) => a.s - b.s);
+    // trevo e ponte não dividem o mesmo lugar
+    const livre = (b: Ponte) => b.s0 > 700 && b.s1 < this.L - 800 && !this.pontos.some((p) => p.tipo !== 'pedagio' && Math.abs(p.s - (b.s0 + b.s1) / 2) < TREVO + 190);
+    let fim = -1e9;
+    this.pontes = this.pontes.filter((b) => livre(b) && b.s0 > fim + 420 && ((fim = b.s1), true));
+    this.traca();
+  }
+  private no(s: number, r: number): void {
+    const k = this.nosS.length;
+    if (k && s <= this.nosS[k - 1]) return;
+    this.nosS.push(s);
+    this.nosR.push(Math.max(r, this.nosR[k - 1] ?? 0));
+  }
+  private lugar(m: Must, s: number): void {
+    if (this.pontos.some((p) => Math.abs(p.s - s) < 60)) return;
+    const c = m.id ? cidade(m.id) : null;
+    this.pontos.push({ s, r: m.r, tipo: m.tipo, id: m.id, nome: c?.nome ?? m.nome, uf: c?.uf ?? em(this.real.uf, m.r), lado: m.lado, pop: m.pop });
+  }
+
+  /** escolhe que pedaços da rodovia entram */
+  private escolhe(F: Real): { pecas: { r: number; len: number; b0: number; b1: number }[]; musts: Must[] } {
+    const alvo = F.m / this.escala;
+    const cells = Math.max(1, Math.round(F.m / 1000));
+    const cm = F.m / cells;
+    // serra e curva ganham mais pista; reta de cem quilômetros, menos
+    const g = new Float32Array(cells);
+    for (let i = 0; i < cells; i++) {
+      let k = 0;
+      let lo = 1e9;
+      let hi = -1e9;
+      const a = Math.floor((i * cm) / PASSO);
+      const b = Math.min(F.K.length, Math.floor(((i + 1) * cm) / PASSO));
+      for (let j = a; j < b; j++) {
+        k += Math.min(0.006, Math.abs(F.K[j]));
+        if (F.Z[j] < lo) lo = F.Z[j];
+        if (F.Z[j] > hi) hi = F.Z[j];
+      }
+      g[i] = 0.6 + Math.min(1.6, k / Math.max(1, b - a) / 0.0011) + Math.min(1.2, (hi - lo) / 45);
+    }
+    for (let q = 0; q < 6; q++) {
+      let sum = 0;
+      for (const v of g) sum += v;
+      const k = alvo / Math.max(1e-6, sum);
+      for (let i = 0; i < cells; i++) g[i] = Math.min(cm, g[i] * k);
+    }
+    // o que não pode faltar: cidades da viagem, cidades grandes no caminho, divisas e pedágios
+    const musts: Must[] = [];
+    const vao = this.escala === 1 ? 9000 : this.escala === 5 ? 3200 : 2600;
+    const ja = (r: number, d: number) => r < d * 0.55 || r > F.m - d * 0.55 || musts.some((m) => m.tipo !== 'divisa' && Math.abs(m.r - r) < d);
+    for (const q of F.nos.slice(1, -1)) if (this.ids.includes(q.id)) musts.push({ r: q.r, tipo: 'cidade', id: q.id, nome: '', lado: this.ladoDe(F, q.r), pop: 0 });
+    for (const q of F.nos.slice(1, -1)) if (!ja(q.r, vao * this.escala * 0.5)) musts.push({ r: q.r, tipo: 'cidade', id: q.id, nome: '', lado: this.ladoDe(F, q.r), pop: 0 });
+    for (const c of [...F.cid].sort((a, b) => b.pop - a.pop)) if (!ja(c.r, vao * this.escala)) musts.push({ r: c.r, tipo: 'passa', id: '', nome: c.nome, lado: c.lado, pop: c.pop });
+    F.uf.slice(1).forEach((u) => musts.push({ r: u.r, tipo: 'divisa', id: '', nome: u.v, lado: -1, pop: 0 }));
+    for (const p of F.ped) if (!ja(p, vao * this.escala)) musts.push({ r: p, tipo: 'pedagio', id: '', nome: '', lado: -1, pop: 0 });
+    musts.sort((a, b) => a.r - b.r);
+    if (this.escala === 1) return { pecas: [{ r: 0, len: F.m, b0: 0, b1: F.m }], musts };
+    const pecas: { r: number; len: number; b0: number; b1: number }[] = [];
+    let i = 0;
+    let h = F.H[0];
+    while (i < cells) {
+      const b0 = i * cm;
+      let len = 0;
+      const mi = i;
+      while (i < cells && len < 900) len += g[i++];
+      // sobra curta no fim entra no último pedaço
+      let resto = 0;
+      for (let k = i; k < cells; k++) resto += g[k];
+      if (resto < 500) while (i < cells) len += g[i++];
+      const b1 = i === cells ? F.m : i * cm;
+      len = Math.min(b1 - b0, Math.max(PASSO * 4, Math.round(len / PASSO) * PASSO));
+      let best = -1e9;
+      let r = b0;
+      const aqui = musts.filter((m) => m.r >= b0 && m.r < b1);
+      for (let x = b0; x <= b1 - len + 0.1; x += Math.max(100, (b1 - b0 - len) / 400)) {
+        let v = 0;
+        for (let j = Math.floor(x / PASSO); j < (x + len) / PASSO - 1; j += 3) v += Math.min(0.004, Math.abs(F.K[j])) * 90 + Math.abs(F.Z[j + 3] - F.Z[j] || 0) * 0.05;
+        // emenda sem dobra: o pedaço começa apontando para onde o outro acabou
+        v -= Math.abs(wrap(F.H[Math.floor(x / PASSO)] - h)) * 14;
+        for (const b of F.pontes) if (b[0] > x + 120 && b[1] < x + len - 120) v += 8 + Math.min(14, (b[1] - b[0]) / 20);
+        for (const m of aqui) if (m.r > x + Math.min(260, len * 0.3) && m.r < x + len - Math.min(260, len * 0.3)) v += m.tipo === 'cidade' ? 400 : m.tipo === 'divisa' ? 200 : 90;
+        if (v > best) ((best = v), (r = x));
+      }
+      if (mi === 0) r = 0;
+      if (i === cells) r = F.m - len;
+      pecas.push({ r, len, b0, b1 });
+      h = F.H[Math.min(F.H.length - 1, Math.floor((r + len) / PASSO))];
+    }
+    return { pecas, musts };
+  }
+  /** lado em que a cidade aparece: o das casas no mapa */
+  private ladoDe(F: Real, r: number): 1 | -1 {
+    let l = 0;
+    for (const c of F.cid) if (Math.abs(c.r - r) < 7000) l += c.lado * Math.sqrt(c.pop + 1);
+    return l > 0 ? 1 : -1;
+  }
+
+  private traca(): void {
+    const { n, R, K, H, X, Z, Y, L } = this;
+    const F = this.real;
+    // onde a pista tem de ser reta e plana
+    const zonas: [number, number, number][] = [[-ANTES, PATIO, 70], [L - PATIO, L + DEPOIS, 70]];
+    for (const p of this.pontos) zonas.push([p.s - (p.tipo === 'divisa' ? 90 : TREVO - 20), p.s + (p.tipo === 'divisa' ? 90 : TREVO - 20), 90]);
+    for (const b of this.pontes) zonas.push([b.s0 - 40, b.s1 + 40, 70]);
+    const livre = new Float32Array(n).fill(1);
+    for (const [a, b, f] of zonas) for (let i = Math.max(0, Math.floor((a - f + ANTES) / PASSO)); i <= Math.min(n - 1, (b + f + ANTES) / PASSO); i++) livre[i] = Math.min(livre[i], ss(0, f, Math.max(a - (i * PASSO - ANTES), i * PASSO - ANTES - b, 0)));
+    const last = F.H.length - 1;
+    const rmin = 1 / 155;
+    for (let i = 0; i < n; i++) K[i] = clamp(F.K[Math.min(last, Math.round(R[i] / PASSO))], -rmin, rmin) * livre[i];
+    media(K, 2);
+    // rampa da rodovia de verdade; a altitude real puxa de leve, para a viagem subir quando o Brasil sobe
+    const g = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const j = clamp(Math.round(R[i] / PASSO), 10, Math.max(10, last - 10));
+      g[i] = clamp(((F.Z[Math.min(last, j + 10)] - F.Z[Math.max(0, j - 10)]) / (20 * PASSO)) * 1.15, -0.07, 0.07);
+    }
+    media(g, 5);
+    let h = F.H[0];
+    let x = 0;
+    let z = 0;
+    let y = F.Z[0];
+    const y0 = y;
+    for (let i = 0; i < n; i++) {
+      const j = Math.min(last, Math.round(R[i] / PASSO));
+      const falta = clamp((F.H[j] - h) / 260, -1 / 520, 1 / 520) * livre[i];
+      K[i] = clamp(K[i] + falta, -1 / 145, 1 / 145);
+      H[i] = h;
+      X[i] = x;
+      Z[i] = z;
+      Y[i] = y - y0;
+      const hm = h + (K[i] * PASSO) / 2;
+      x += Math.sin(hm) * PASSO;
+      z += Math.cos(hm) * PASSO;
+      h += K[i] * PASSO;
+      y += (g[i] + clamp((F.Z[j] - y) / 2500, -0.008, 0.008)) * livre[i] * PASSO;
+    }
+    // o zero da viagem é a saída do pátio
+    const i0 = ANTES / PASSO;
+    const ox = X[i0];
+    const oz = Z[i0];
+    const oy = Y[i0];
+    for (let i = 0; i < n; i++) {
+      X[i] -= ox;
+      Z[i] -= oz;
+      Y[i] -= oy;
+    }
+  }
+
+  /** metros reais já rodados em s: é o que a placa e o painel mostram */
+  km(s: number): number {
+    const S = this.nosS;
+    let a = 0;
+    let b = S.length - 1;
+    while (a < b - 1) {
+      const m = (a + b) >> 1;
+      if (S[m] <= s) a = m;
+      else b = m;
+    }
+    const f = clamp((s - S[a]) / Math.max(1, S[b] - S[a]), 0, 1);
+    return this.nosR[a] + (this.nosR[b] - this.nosR[a]) * f;
+  }
+  /** metro da rodovia que está em s (o pedaço de verdade) */
+  r(s: number): number {
+    return this.R[clamp(Math.round((s + ANTES) / PASSO), 0, this.n - 1)];
+  }
+  rodovia(s: number): string {
+    return em(this.real.br, this.r(s));
+  }
+  dupla(s: number): boolean {
+    return !!em(this.real.dupla, this.r(s));
+  }
+  /** 0 asfalto · 1 barro · 2 balsa */
+  piso(s: number): number {
+    return em(this.real.piso, this.r(s));
+  }
+  uf(s: number): string {
+    return em(this.real.uf, this.km(s));
+  }
+  bio(s: number): Bio {
+    return em(this.real.bio, this.r(s));
+  }
+  biomas(): Bio[] {
+    return [...new Set(this.real.bio.map((b) => b.v))];
+  }
+  /** quanto o terreno sobe (m) nas quatro linhas de lado no km de s: +1500, +450, −450, −1500 */
+  lado(s: number, k: number): number {
+    const q = clamp(this.r(s) / 1000, 0, this.real.lado.length / 4 - 1.001);
+    const i = Math.floor(q);
+    const a = this.real.lado[i * 4 + k];
+    return (a + (this.real.lado[i * 4 + 4 + k] - a) * (q - i)) * 3;
+  }
+  /** próxima cidade com trevo depois de s */
+  proxima(s: number): Ponto | null {
+    for (const p of this.pontos) if (p.s > s && (p.tipo === 'cidade' || p.tipo === 'passa')) return p;
+    return null;
+  }
+}
+interface Must {
+  r: number;
+  tipo: Ponto['tipo'];
+  id: string;
+  nome: string;
+  lado: 1 | -1;
+  pop: number;
+}

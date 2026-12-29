@@ -229,6 +229,14 @@ export class Forest {
     this.trunks[i] = t;
     this.at[t.id] = i;
   }
+  /** a origem do mundo andou (dx, dz) — ver LodField.shift */
+  shift(dx: number, dz: number): void {
+    this.field.shift(dx, dz);
+    for (const t of this.trunks) {
+      t.x -= dx;
+      t.z -= dz;
+    }
+  }
   /** por quadro, com a câmera já no lugar */
   update(cam: THREE.PerspectiveCamera, dt: number): void {
     if (!this.r) return;

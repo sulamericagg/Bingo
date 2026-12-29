@@ -290,6 +290,26 @@ diffuseColor *= atl;`,
     if (bd < 1e9) this.build(bx, bz, bp);
   }
 
+  /** a origem do mundo andou (dx, dz), em múltiplos de 16 m */
+  shift(dx: number, dz: number): void {
+    this.map.clear();
+    for (const p of this.active) {
+      p.ix -= Math.round(dx / P);
+      p.iz -= Math.round(dz / P);
+      p.key = keyOf(p.ix, p.iz);
+      this.map.set(p.key, p);
+      for (let i = 0; i < p.pos.length; i += 3) {
+        p.pos[i] -= dx;
+        p.pos[i + 2] -= dz;
+      }
+      const a = p.geo.getAttribute('position') as THREE.BufferAttribute;
+      a.clearUpdateRanges();
+      a.needsUpdate = true;
+      p.geo.boundingSphere!.center.x -= dx;
+      p.geo.boundingSphere!.center.z -= dz;
+    }
+  }
+
   private build(ix: number, iz: number, p: Patch | null): void {
     if (!p) {
       p = this.pool.pop() ?? this.makePatch();

@@ -342,6 +342,27 @@ export class LodField {
     }
     this.dirty = true;
   }
+  /** a origem do mundo andou (dx, dz), em múltiplos do lado do bloco: tudo muda de número e nada muda de lugar na tela */
+  shift(dx: number, dz: number): void {
+    for (let i = 0; i < this.count; i++) {
+      this.mat[i * 16 + 12] -= dx;
+      this.mat[i * 16 + 14] -= dz;
+    }
+    const bx = Math.round(dx / this.bs);
+    const bz = Math.round(dz / this.bs);
+    const old = [...this.blocks];
+    this.blocks.clear();
+    for (const [k, b] of old) {
+      const c = k.indexOf(',');
+      const q = +k.slice(0, c) - bx + ',' + (+k.slice(c + 1) - bz);
+      b.dirty = true;
+      this.blocks.set(q, b);
+      for (const id of b.ids) this.blk[id] = q;
+    }
+    this.last[12] -= dx;
+    this.last[14] -= dz;
+    this.dirty = true;
+  }
   invalidate(): void {
     this.dirty = true;
   }

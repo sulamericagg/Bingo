@@ -43,6 +43,13 @@ export class Solids {
     if (i >= 0) this.boxes.splice(i, 1);
     this.from = 1e9;
   }
+  /** a origem do desenho andou (ver RoadWorld.shift) */
+  shift(dx: number, dz: number): void {
+    for (const b of this.boxes) {
+      b.x -= dx;
+      b.z -= dz;
+    }
+  }
   /** chame uma vez por quadro: separa o que está perto */
   focus(s: number): void {
     if (Math.abs(s - this.from) < 12) return;
