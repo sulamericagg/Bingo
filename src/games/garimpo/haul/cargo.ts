@@ -12,8 +12,8 @@
 import * as THREE from 'three';
 import { t } from '../../../i18n';
 import { audio } from '../../../core/audio';
-import { sfx } from '../../../3d/common/sfx';
-import { notify } from '../../../ui/notify';
+import { sfx as rawSfx } from '../../../3d/common/sfx';
+import { notify as rawNotify } from '../../../ui/notify';
 import { S, solidMat } from '../../../3d/model/mats';
 import { clamp, geom, mix, part } from '../../../3d/model/mb';
 import { makeMachine } from '../machines';
@@ -85,6 +85,11 @@ export interface Chip {
   k: number;
   bad?: boolean;
 }
+
+/** montagem em silêncio (carga que já nasce pronta): sem som e sem aviso */
+export const hush = { on: false };
+const sfx: typeof rawSfx = new Proxy(rawSfx, { get: (o, k) => (hush.on ? () => {} : Reflect.get(o, k)) });
+const notify: typeof rawNotify = (...a) => (hush.on ? (undefined as never) : rawNotify(...a));
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
