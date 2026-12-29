@@ -11,10 +11,12 @@ let lastAt = 0;
 let lastText = '';
 
 /** fala um texto curto. `urgent` interrompe a fala atual; senão respeita um intervalo mínimo. */
+/** volume da fala (0 cala): o Ouro Truck muda pela mesa de som dele */
+export const fala = { vol: 0.9 };
 export function speak(text: string, o: { urgent?: boolean; gap?: number } = {}): void {
   try {
     const ss = globalThis.speechSynthesis;
-    if (!ss || !text || !save.sound || !narrationOn()) return;
+    if (!ss || !text || !save.sound || !narrationOn() || fala.vol <= 0) return;
     const now = performance.now();
     if (!o.urgent && (now - lastAt < (o.gap ?? 1800) || (text === lastText && now - lastAt < 6000))) return;
     lastAt = now;
@@ -26,7 +28,7 @@ export function speak(text: string, o: { urgent?: boolean; gap?: number } = {}):
     if (v) u.voice = v;
     u.rate = 1.05;
     u.pitch = 1.25;
-    u.volume = 0.9;
+    u.volume = fala.vol;
     if (o.urgent) ss.cancel();
     ss.speak(u);
   } catch {

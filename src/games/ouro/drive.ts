@@ -34,7 +34,7 @@ import { dressCart } from './skin/cart';
 import { Spill } from './spill';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
-import { motor } from '../garimpo/sound';
+import { motor } from './som';
 import { CARGO, TOWNS, type Job } from './freight';
 import { remoto } from './remoto';
 import { buildCart, dye, haulOf, type Cart, type Haul, skinOf } from './loads';
@@ -484,11 +484,10 @@ export class Drive {
     this.tail.update(rig.s, dt);
     if (rig.s > this.road.L - 520) this.front.update(rig.s, dt);
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, false, 1);
-    const sp = Math.abs(rig.v);
     motor.record();
     motor.inside = this.view === 'cabine' ? 1 - 0.65 * pane.open : 0;
     motor.jake = this.ret > 0;
-    motor.set(dt, 'truck', this.crank > 0 ? 0.02 + 0.03 * Math.sin(this.crank * 60) : Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
+    motor.set(dt, this);
   }
   tons = 22;
   private chao = { grip: 1, drag: 0 };
@@ -1215,7 +1214,7 @@ export class Drive {
     return rig.jack || (Math.abs(rig.v) < 0.6 && Math.abs(rig.lat) > HALF + 2 && !this.road.pad(rig.s, rig.lat));
   }
   dispose(): void {
-    motor.stop();
+    motor.sai();
     this.close();
     this.shade.dispose();
     this.back.dispose();

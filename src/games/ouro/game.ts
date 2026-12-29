@@ -17,7 +17,7 @@ import { t } from '../../i18n';
 import { ensureHudDefs, H3I } from '../../ui/hud3d';
 import { clearNotify, notify, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
 import { openStartMenu, type StartMenu } from '../../ui/startmenu';
-import { motor } from '../garimpo/sound';
+import { cacos, motor, toca } from './som';
 import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { TRUCK_ENGINE, Driveline } from '../../3d/vehicle/driveline';
@@ -306,8 +306,9 @@ export class Ouro implements MiniGameHandle {
     this.drive.truck.skins.brand(doorOf(s, firm.name));
     this.drive.onBuzina = (d, brava, grave) => buzina(d, brava, grave);
     this.drive.onHit = (k) => {
-      if (k > 0.45) sfx.crash();
-      else sfx.bump();
+      toca(k > 0.3 ? 'pancada' : 'cargaSolta', 0.4 + k * 0.6);
+      if (k > 0.2) toca('lataAmassa', 0.3 + k * 0.7);
+      if (k > 0.45) toca('vidroQuebra', k), cacos(Math.round(k * 18), k);
     };
     this.drive.onBend = (i, k) => {
       const w = wearOf(mine(this.sv!));
@@ -320,7 +321,7 @@ export class Ouro implements MiniGameHandle {
     };
     this.drive.onHook = () => this.hooked();
     this.drive.onFlash = (over, limit) => this.flash(over, limit);
-    this.drive.onLoad = (k) => (k === 'pouso' ? sfx.thunk() : k === 'terra' ? sfx.thud() : undefined);
+    this.drive.onLoad = (k) => void (k === 'pouso' ? toca('cargaSolta', 0.9) : k === 'terra' ? sfx.thud() : undefined);
     this.drive.onBreak = () => {
       speak(t('ouro.broke', 'O caminhão quebrou.'));
       this.brokeT = 0;
@@ -589,6 +590,7 @@ export class Ouro implements MiniGameHandle {
   /** motor do caminhão em uso */
   private tune(): void {
     const d = this.drive!;
+    motor.caminhao(mine(this.sv!).m, mine(this.sv!).eng);
     d.engine = d.rig.engine = new Driveline(TRUCK_ENGINE, Math.min(1.5, statsOf(mine(this.sv!)).cv / 440) * wearFx(wearOf(mine(this.sv!))).power);
     this.worn = d.rig.s;
     this.burnt = d.fuel;
@@ -741,7 +743,7 @@ export class Ouro implements MiniGameHandle {
     d.ctl.sel = 1;
     this.hud!.nudge(false);
     this.hud!.held.gas = false;
-    sfx.thunk();
+    toca('engate', 0.9);
     this.swap(t('ouro.hooked', 'Engatado! Siga a estrada até {n}.', { n: TOWNS[this.job!.to] }), 'rocket');
     this.keep();
   }
