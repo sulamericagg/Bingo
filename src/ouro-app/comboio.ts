@@ -1,4 +1,4 @@
-/* COMBOIO COM AMIGOS — até 6, por código de 5 letras. "Criar" mostra o código; "Entrar" digita. Sem conversa escrita.
+/* COMBOIO COM AMIGOS — até 20, por código de 5 letras. "Criar" mostra o código; "Entrar" digita. Sem conversa escrita.
  * A sala, o frete do líder e os caminhões são do jogo (games/ouro/convoy.ts); aqui é a porta e o selo do canto. */
 import { ping as anotaPing } from './erros';
 import type { PartySeat } from '../party/contract';

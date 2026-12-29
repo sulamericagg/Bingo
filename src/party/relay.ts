@@ -46,6 +46,8 @@ class Owned implements OwnedNet {
     private how: 'create' | 'join' | 'own',
     /** a sala continua sem quem criou (comboio): ninguém espera por ele */
     private roam = false,
+    /** mais campos no endereço da sala */
+    private mais: Record<string, string> = {},
   ) {
     this.retry = makeRetry(() => void this.dial().catch(() => this.retry.next()), { giveUpMs: HOLD_MS, giveUp: () => this.fail('closed') });
   }
@@ -56,7 +58,7 @@ class Owned implements OwnedNet {
   dial(timeoutMs = 9000): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.closed) return reject(new Error('closed'));
-      const q = new URLSearchParams({ id: this.me.id, name: this.me.name.slice(0, 24), skin: /^[a-z0-9_-]{1,24}$/.test(this.me.skin) ? this.me.skin : 'bloop' });
+      const q = new URLSearchParams({ id: this.me.id, name: this.me.name.slice(0, 24), skin: /^[a-z0-9_-]{1,24}$/.test(this.me.skin) ? this.me.skin : 'bloop', ...this.mais });
       const back = !!this.hostId;
       if (back ? this.isHost : this.how === 'own') (q.set('auto', '1'), q.set('own', '1'));
       else if (!back && this.how === 'create') q.set('create', '1');
@@ -198,8 +200,8 @@ class Owned implements OwnedNet {
 }
 
 /** 'create' = sala nova minha · 'own' = minha sala (cria ou reassume, ao voltar) · 'join' = entrar */
-export async function openOwned(code: string, how: 'create' | 'join' | 'own', me: Me, path: string, roam = false): Promise<OwnedNet> {
-  const n = new Owned(code, me, path, how, roam);
+export async function openOwned(code: string, how: 'create' | 'join' | 'own', me: Me, path: string, roam = false, mais: Record<string, string> = {}): Promise<OwnedNet> {
+  const n = new Owned(code, me, path, how, roam, mais);
   try {
     await n.dial();
   } catch (e) {

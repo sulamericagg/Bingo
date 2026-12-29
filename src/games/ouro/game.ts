@@ -1341,7 +1341,7 @@ export class Ouro implements MiniGameHandle {
       const c = d.ctl;
       const lit = d.lamp || (d.auto && d.dark > 0.12);
       return (lit ? F.lamp : 0) | (c.brake > 0.05 || d.hand ? F.brake : 0) | (d.hazard || d.blink < 0 ? F.left : 0) | (d.hazard || d.blink > 0 ? F.right : 0) | (d.rig.gear < 0 ? F.back : 0) | (d.rig.coupled ? F.cart : 0) | (g.ghost ? F.ghost : 0);
-    });
+    }, g.vizinho);
     if (net.lead && net.offer?.job) net.offer.s = d.rig.s;
   }
   private low = false;

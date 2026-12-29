@@ -3,7 +3,7 @@
  *
  * Também serve o Bloop Pink (Minha Loja em grupo): /api/pink/room/<CÓDIGO> → idFromName('pink:room:<CÓDIGO>'),
  * mesmo protocolo (o anfitrião = dono da loja; o save dele manda). Sem classe nova nem migração.
- * E o Ouro Truck (comboio de até 6): /api/ouro/room/<CÓDIGO> → 'ouro:room:<CÓDIGO>', idem.
+ * E o Ouro Truck (comboio de até 20): /api/ouro/room/<CÓDIGO> → 'ouro:room:<CÓDIGO>', idem.
  * O aplicativo próprio do Ouro Truck (outro mapa) usa /api/ouro/rota/<CÓDIGO> → 'rota:room:<CÓDIGO>'.
  * O mural de fretes do Ouro (um por cidade, 'ouro:mural:<n>') também mora nesta classe: server/ouro-mural.ts.
  *
@@ -38,6 +38,12 @@ import { cleanName, HttpError, json, PLAYER_ID_RE, readJson } from './util';
 export const RAFT_MAX = 4;
 /** lugares por jogo que usa este relé */
 export const RELAY_MAX: Record<RelayNs, number> = { '': RAFT_MAX, pink: RAFT_MAX, ouro: 6, rota: 6 };
+/** salas do Ouro Truck: 20 quando TODOS os aparelhos da sala têm a versão que aguenta (?gente=20); com um antigo no meio, 6 */
+const OURO_MAX = 20;
+/** posição de quem está longe chega menos vezes: [a partir de quantos metros, intervalo mínimo em ms]. Outra estrada: a mais lenta.
+ *  Dentro de 260 m vai tudo — o jogo só conta batida até 200 m */
+const LONGE: [number, number][] = [[600, 480], [260, 190]];
+const OUTRA = 950;
 export const RAFT_CODE_RE = /^[A-HJ-NP-Z2-9]{5}$/;
 const HOST_MAX = 16_000;
 const GUEST_MAX = 4_000;
@@ -53,6 +59,8 @@ interface Att {
   host: boolean;
   /** ordem de chegada (para escolher o próximo anfitrião) */
   at: number;
+  /** sala do Ouro Truck: quanta gente o aparelho desta pessoa aguenta */
+  ouro?: number;
 }
 export interface RaftInvite {
   from: string;
@@ -63,6 +71,9 @@ export interface RaftInvite {
 
 export class RaftRoom extends DurableObject<Env> {
   private rate = new Map<string, { n: number; at: number }>();
+  /** Ouro Truck: onde cada um está [metros, frete], e quando cada um recebeu de cada um */
+  private onde = new Map<string, [number, number]>();
+  private foi = new Map<string, number>();
   private looks: LookGuard | null = null;
   private mur: Mural | null = null;
   private get mural(): Mural {
@@ -98,7 +109,7 @@ export class RaftRoom extends DurableObject<Env> {
     const reclaim = !!host && host.a.id !== id && u.searchParams.get('own') === '1' && owner === id;
     // dono que caiu e voltou antes de o servidor perceber: troca só a conexão dele
     const swap = !!host && host.a.id === id && u.searchParams.get('own') === '1';
-    const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || (u.searchParams.get('ns') === 'rota' ? 'Motorista' : 'Bloop'), skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create || reclaim, at: Date.now() };
+    const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || (u.searchParams.get('ns') === 'rota' ? 'Motorista' : 'Bloop'), skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create || reclaim, at: Date.now(), ...(OURO_NS.has(u.searchParams.get('ns') ?? '') ? { ouro: gente(u) } : {}) };
     if (create && !swap) {
       if (host && host.a.id !== id) return fail('taken');
       // sala nova (ou o mesmo anfitrião reconectando): quem estava recomeça
@@ -108,7 +119,7 @@ export class RaftRoom extends DurableObject<Env> {
     } else {
       if (!host) return fail('no_room');
       for (const m of others) if (m.a.id === id) this.close(m.ws, 'replaced');
-      if (this.members().filter((m) => m.ws !== ws && m.a.id !== id).length >= Number(u.searchParams.get('cap') ?? RAFT_MAX)) return fail('full');
+      if (this.members().filter((m) => m.ws !== ws && m.a.id !== id).length >= this.cabem(u, id)) return fail('full');
       if (reclaim) {
         host.a.host = false;
         host.ws.serializeAttachment(host.a);
@@ -128,6 +139,34 @@ export class RaftRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
+  /** quantos cabem na sala, contando quem quer entrar */
+  private cabem(u: URL, id: string): number {
+    const cap = Number(u.searchParams.get('cap') ?? RAFT_MAX);
+    if (!OURO_NS.has(u.searchParams.get('ns') ?? '')) return cap;
+    const todos = [gente(u), ...this.members().filter((m) => m.a.id !== id).map((m) => m.a.ouro ?? cap)];
+    return Math.min(OURO_MAX, ...todos);
+  }
+  /** Ouro Truck: passa a posição para os outros, menos vezes para quem está longe */
+  private passa(ws: WebSocket, a: Att, msg: Record<string, unknown>, out: string): void {
+    const now = Date.now();
+    const d = (Array.isArray(msg.d) ? msg.d : []) as unknown[];
+    const c = (Array.isArray(msg.a) ? msg.a : []) as unknown[];
+    const s = msg.t === 'q' ? Number(d[1]) / 100 : Number(c[0]);
+    const was = this.onde.get(a.id);
+    // o pacote curto só leva o frete de vez em quando: esse vai sempre, para todos
+    const frete = msg.t === 'q' ? (d.length > 8 ? Number(d[8]) : was?.[1] ?? -1) : Number(msg.j);
+    if (Number.isFinite(s)) this.onde.set(a.id, [s, frete]);
+    for (const x of this.members()) {
+      if (x.ws === ws) continue;
+      const eu = this.onde.get(x.a.id);
+      let ms = 0;
+      if (eu && Number.isFinite(s) && d.length < 9 && frete >= 0 && eu[1] >= 0) ms = eu[1] !== frete ? OUTRA : (LONGE.find(([m]) => Math.abs(eu[0] - s) > m)?.[1] ?? 0);
+      const k = a.id + x.a.id;
+      if (ms && now - (this.foi.get(k) ?? 0) < ms) continue;
+      this.foi.set(k, now);
+      this.send(x.ws, out);
+    }
+  }
   private members(): { ws: WebSocket; a: Att }[] {
     const out: { ws: WebSocket; a: Att }[] = [];
     for (const ws of this.ctx.getWebSockets()) {
@@ -181,6 +220,7 @@ export class RaftRoom extends DurableObject<Env> {
     const to = a.host && typeof msg.to === 'string' ? msg.to : '';
     msg.from = a.id;
     const out = JSON.stringify(msg);
+    if (a.ouro && (msg.t === 'q' || msg.t === 'p')) return this.passa(ws, a, msg, out);
     for (const x of this.members()) if (x.ws !== ws && (!to || x.a.id === to)) this.send(x.ws, out);
   }
 
@@ -191,6 +231,8 @@ export class RaftRoom extends DurableObject<Env> {
     if (Mural.owns(a)) return this.mural.gone(ws);
     ws.serializeAttachment(null);
     this.rate.delete(a.id);
+    this.onde.delete(a.id);
+    for (const k of [...this.foi.keys()]) if (k.includes(a.id)) this.foi.delete(k);
     this.looks?.forget(a.id);
     const rest = this.members().filter((m) => m.ws !== ws);
     if (!rest.length) {
@@ -234,6 +276,9 @@ export class RaftRoom extends DurableObject<Env> {
 /* ============================== rotas ============================== */
 
 /** Jogos que reaproveitam este relé (mesma classe, salas separadas por prefixo): '' = Jangada · 'pink' = Bloop Pink (Minha Loja em grupo). */
+const OURO_NS = new Set(['ouro', 'rota']);
+/** quanta gente o aplicativo de quem entra diz que aguenta (versão antiga não diz: 6) */
+const gente = (u: URL): number => Math.max(RELAY_MAX.ouro, Math.min(OURO_MAX, Number(u.searchParams.get('gente')) || 0));
 export type RelayNs = '' | 'pink' | 'ouro' | 'rota';
 export const relayRoomName = (ns: RelayNs, code: string): string => (ns ? `${ns}:room:${code}` : 'room:' + code);
 

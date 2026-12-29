@@ -1,10 +1,12 @@
 /* ============================================================
- *  COMBOIO ONLINE — sala de até 6 pelo relé comum (server/raft.ts, espaço 'ouro'). Quem está há mais tempo na
+ *  COMBOIO ONLINE — sala de até 20 pelo relé comum (server/raft.ts, espaço 'ouro'). Quem está há mais tempo na
  *  sala lidera: escolhe o frete e todos rodam a mesma estrada (mesma semente). Mensagens (campo t):
  *   'hi'   {look}            o caminhão de quem fala (ao entrar, e de novo quando alguém entra)
  *   'yard' {day, town}       líder no pátio escolhendo o frete
  *   'job'  {job, s}          líder pegou o frete (s = onde ele está, para quem chega no meio)
- *   'p'    {k, a, f, j}      posição, 10 por segundo (k = relógio de quem manda)
+ *   'q'    {d}               posição em números inteiros: [relógio ms, s cm, v cm/s, lado cm, rumo e articulação em milésimos, volante %,
+ *                            luzes, frete]; o frete vai só quando muda e de vez em quando. 10 por segundo com gente perto, até 2 sozinho
+ *   'p'    {k, a, f, j}      a mesma posição no formato antigo, enquanto houver alguém com a versão antiga na sala
  *   'vai'  {l}               o caminho do último minuto, 2 pontos por segundo com horário: vai quando alguém volta de uma
  *                            queda (eu ou ele), e quem recebe refaz a pista em vez de saltar
  *   'pg'   {k}               o servidor devolve só para quem mandou (demora da rede)
@@ -22,10 +24,12 @@ import { cleanLook } from '../../3d/vehicle/skin/guard';
 import type { Me, Peer } from '../jangada/net';
 import { CARGO, TOWNS, type Job } from './freight';
 
-export const MAX = 6;
+export const MAX = 20;
 // sem /api: o wsUrl já põe
 const PATH = conteudo.sala ?? '/ouro/room/';
 const HZ = 0.1;
+/** sem ninguém por perto manda menos: [a partir de quantos metros, intervalo (s)] */
+const CALMO: [number, number][] = [[600, 0.5], [260, 0.2]];
 /** queda: quanto se espera antes de tirar o caminhão, e o caminho guardado (s) */
 const ESPERA = 60;
 const PASSO = 0.5;
@@ -83,7 +87,7 @@ export class Convoy {
       const name = this.name(id);
       if (why === 'join') {
         // se EU voltei de uma queda, os outros também precisam do meu caminhão de novo
-        this.hello();
+        this.logo();
         if (this.lead && this.offer) this.say(this.offer);
         this.names.set(id, name);
         if (this.looks.has(id)) {
@@ -105,7 +109,12 @@ export class Convoy {
     });
     net.onEvent((from, e) => {
       this.rx++;
-      if (e.t === 'p') {
+      if (e.t === 'q') {
+        const d = e.d as number[];
+        if (!Array.isArray(d) || (d.length !== 8 && d.length !== 9) || d.some((q) => typeof q !== 'number')) return;
+        if (d.length > 8) this.fretes.set(from, num(d[8], 0, 2e9));
+        this.onPos?.(from, [d[0] / 1000, d[1] / 100, d[2] / 100, d[3] / 100, d[4] / 1000, d[5] / 1000, d[6] / 100], num(d[7], 0, 255), this.fretes.get(from) ?? 0);
+      } else if (e.t === 'p') {
         if (Array.isArray(e.a) && e.a.length === 6 && typeof e.k === 'number') this.onPos?.(from, [e.k, ...(e.a as number[])], num(e.f, 0, 255), num(e.j, 0, 2e9));
       } else if (e.t === 'vai') {
         if (Array.isArray(e.l)) this.onPath?.(from, (e.l as unknown[]).slice(0, 80).filter((a): a is number[] => Array.isArray(a) && a.length === 7));
@@ -114,6 +123,7 @@ export class Convoy {
       } else if (e.t === 'bye') {
         this.saiu.add(from);
       } else if (e.t === 'hi') {
+        if (e.v === 2) this.novos.add(from);
         this.looks.set(from, readLook(e.look));
         this.onLook?.(from);
       } else if ((e.t === 'yard' || e.t === 'job') && from === this.boss?.id) {
@@ -144,6 +154,18 @@ export class Convoy {
     this.pulso();
     this.hello();
   }
+  /** frete de cada um (vem de vez em quando) e quem entende o pacote curto */
+  private fretes = new Map<string, number>();
+  private novos = new Set<string>();
+  private falou = -1;
+  private falouT = 0;
+  private ola = 0;
+  /** muita gente entrando junto: apresenta o caminhão uma vez para todos, não uma por pessoa */
+  private logo(): void {
+    this.falou = -1;
+    clearTimeout(this.ola);
+    this.ola = window.setTimeout(() => this.hello(), 250 + Math.random() * 450);
+  }
   /** demora da rede em ms (0 = não se sabe) */
   ping = 0;
   onPath: ((id: string, l: number[][]) => void) | null = null;
@@ -156,6 +178,8 @@ export class Convoy {
   private pgH = 0;
   private tira(id: string): void {
     this.looks.delete(id);
+    this.novos.delete(id);
+    this.fretes.delete(id);
     this.onGone?.(id);
   }
   private some(id: string): void {
@@ -165,6 +189,7 @@ export class Convoy {
   }
   private limpa(): void {
     clearInterval(this.pgH);
+    clearTimeout(this.ola);
     for (const h of this.fora.values()) clearTimeout(h);
     this.fora.clear();
   }
@@ -191,17 +216,18 @@ export class Convoy {
     this.net.send(e);
   }
   hello(): void {
-    this.send({ t: 'hi', look: this.look() });
+    this.send({ t: 'hi', v: 2, look: this.look() });
   }
   /** líder: conta o que está acontecendo */
   say(o: Offer): void {
     this.offer = o;
     if (this.lead) this.send(o.job ? { t: 'job', job: o.job, day: o.day, town: o.town, s: Math.round(o.s) } : { t: 'yard', day: o.day, town: o.town });
   }
-  pos(dt: number, job: number, a: () => number[], f: () => number): void {
+  /** `perto` = metros até o amigo mais próximo */
+  pos(dt: number, job: number, a: () => number[], f: () => number, perto = 0): void {
     this.wait -= dt;
     if (this.wait > 0) return;
-    this.wait = Math.max(0, this.wait + HZ);
+    this.wait = Math.max(0, this.wait + (CALMO.find(([m]) => perto > m)?.[1] ?? HZ));
     const k = Math.round(performance.now()) / 1000;
     const p = a();
     // caiu a rede? a trilha continua crescendo e conta o caminho na volta
@@ -211,7 +237,13 @@ export class Convoy {
       this.trilha.push([k, ...p]);
       if (this.trilha.length > ESPERA / PASSO) this.trilha.shift();
     }
-    if (this.net.peers.length > 1) this.send({ t: 'p', k, a: p, f: f(), j: job });
+    const outros = this.net.peers.filter((q) => q.id !== this.net.me.id);
+    if (!outros.length) return;
+    if (!outros.every((q) => this.novos.has(q.id))) return this.send({ t: 'p', k, a: p, f: f(), j: job });
+    const n = Math.round;
+    const d = [n(k * 1000), n(p[0] * 100), n(p[1] * 100), n(p[2] * 100), n(p[3] * 1000), n(p[4] * 1000), n(p[5] * 100), f()];
+    if (job !== this.falou || k - this.falouT > 2) d.push((this.falou = job)), (this.falouT = k);
+    this.send({ t: 'q', d });
   }
   /** de tempo em tempo: mede a demora e atualiza o selo do canto */
   private pulso(): void {
@@ -233,7 +265,7 @@ export class Convoy {
     const who: Me = { id: m.id, name: m.name || displayName() || `${t('ouro.anon', 'Anônimo')} ${1000 + (h % 9000)}`, skin: m.skin };
     for (;;) {
       try {
-        return new Convoy(await openOwned(code, how, who, PATH, true), look);
+        return new Convoy(await openOwned(code, how, who, PATH, true, { gente: String(MAX) }), look);
       } catch (e) {
         // o líder ainda está abrindo a sala, ou a rede piscou bem na hora
         if (!['no_room', 'offline', 'timeout'].includes((e as Error).message) || Date.now() > until || !alive()) throw e;

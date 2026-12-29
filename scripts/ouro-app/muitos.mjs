@@ -91,7 +91,8 @@ async function abre(w, h) {
   await p.waitForFunction(() => window.__ouro.stage === 'patio' && !document.querySelector('.oa-carga'), null, { timeout: 120000 });
   // carga que vai na carreta aberta ao desenho (granel): lonas com o nome de cada um
   await p.evaluate((carga) => { const o = window.__ouro, f = o.office.freights; const r = f.rows.filter((x) => x.key && f.jobOf(x.key)).sort((x, y) => f.jobOf(x.key).km - f.jobOf(y.key).km)[0]; void o.take({ ...f.jobOf(r.key), cargo: carga, sky: 'clear', hour: 10 }); }, process.env.CARGA ?? 'graos');
-  await p.waitForFunction(() => window.__ouro.stage === 'dirigir' && !document.querySelector('.oa-carga'), null, { timeout: 200000 });
+  // pula a cena da carga: por software ela levaria minutos
+  await p.waitForFunction(() => { [...document.querySelectorAll('button')].find((q) => /pular/i.test(q.textContent) && q.offsetParent)?.click(); return window.__ouro.stage === 'dirigir' && !document.querySelector('.oa-carga'); }, null, { timeout: 200000, polling: 400 });
   // piloto simples no meio de uma reta comprida
   await p.evaluate((L) => {
     const o = window.__ouro, d = o.drive, g = d.rig, O = [0, 0, 0, 0, 0];
@@ -147,7 +148,8 @@ try {
     await p.context().close();
   }
   if (!SO || SO === 'fotos') {
-    const p = await abre(1280, 640);
+    const p = await abre(640, 320);
+    await p.setViewportSize({ width: 1280, height: 640 });
     await p.evaluate(() => { const o = window.__ouro; window.__m.poe(19, o.drive.rig.s + 95, 210); });
     await sleep(25000);
     await p.screenshot({ path: join(dir, 'muitos-20.jpg'), type: 'jpeg', quality: 92, timeout: 90000 });
