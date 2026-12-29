@@ -480,3 +480,5 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T23** (corrige T21) O terreno está legal: NÃO refazer. Só a textura do Garimpo nas paredes de corte e barranco. Cada região com terreno e água próprios (Transamazônica: água suja).
 - **T24** Nada de corte seco entre texturas (água com água, sujeira, terra, grama, asfalto): sempre mistura gradual.
 - **T25** Clima por região: névoa forte de madrugada (e em alguns dias) na Campanha, bem feita; luz alta na névoa piora, baixa e milha ajudam. Chuva forte com alerta de tempestade; rápido demais na água, risco de aquaplanagem com física de verdade.
+- **T26** Bitrem, rodotrem e tritrem (o maior). Os reboques da frente terminam em quinta roda, como a traseira do cavalo; o último termina normal, sem encaixe. Tamanhos reais.
+- **T27** Carga agrícola: colheitadeira, plantadeira, pulverizador, na prancha com escolta.
