@@ -1,5 +1,5 @@
 /* Atualizar o jogo não pode tirar nada de ninguém: abre saves de versões antigas e estragados na versão de agora.
- * npx esbuild scripts/dev/saves.ts --bundle --platform=node --format=esm --loader:.webp=empty --loader:.woff2=empty --loader:.css=empty --define:import.meta.env='{}' --outfile=/tmp/s.mjs && node /tmp/s.mjs */
+ * npx esbuild scripts/dev/saves.ts --bundle --platform=node --format=esm --loader:.webp=empty --loader:.woff2=empty --loader:.css=empty --define:import.meta.env='{}' --define:import.meta.glob=Object --outfile=/tmp/s.mjs && node /tmp/s.mjs */
 import './semtela';
 import { load, store, type Slot } from '../../src/games/ouro/save';
 import { MODELS } from '../../src/games/ouro/company/trucks';
