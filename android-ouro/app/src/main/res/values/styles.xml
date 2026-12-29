@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="escuro">#070503</color>
+    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">@color/escuro</item>
+        <item name="colorPrimaryDark">@color/escuro</item>
+        <item name="colorAccent">#FFBF34</item>
+        <item name="android:windowBackground">@color/escuro</item>
+    </style>
+    <!-- nome usado pelo Capacitor depois da abertura -->
+    <style name="AppTheme.NoActionBar" parent="AppTheme">
+        <item name="android:background">@null</item>
+    </style>
+    <!-- abertura: o caminhão dourado no escuro; a do jogo (faróis e TEAM Ross) começa em cima da mesma cor -->
+    <style name="AppTheme.Abertura" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/escuro</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/abertura</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>
+</resources>

@@ -1,6 +1,6 @@
 // OURO TRUCK dirigido SÓ por toque (dedo no volante, pedais, botões): sai do pátio, abastece no posto, chega,
 // estaciona no galpão, dá ré, estaciona de novo e recebe. O relógio do jogo é adiantado pelo teste (1/60 s por passo).
-//   node scripts/dev/ouro-viagem.mjs <pasta> [url]   VISTA=915x412 · FRETE=0..8 · CARGA=iate (acha essa carga no mural) · SOCARGA=1 (para ao sair do pátio) · FOTOS=1 (paradas para foto)
+//   node scripts/dev/ouro-viagem.mjs <pasta> [url]   VISTA=915x412 · FRETE=0..4 · CARGA=iate (acha essa carga no mural) · SOCARGA=1 (para ao sair do pátio) · FOTOS=1 (paradas para foto)
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -29,26 +29,25 @@ try {
   await p.waitForFunction(() => window.__ouro && document.querySelector('.ot-root .sm-play'), null, { timeout: 60000 });
   await p.evaluate(() => document.querySelector('.ot-root .sm-play').click());
   await p.waitForFunction(() => window.__ouro.stage === 'patio' && document.querySelector('.oe-row .oe-take'), null, { timeout: 200000 });
-  // CARGA=iate: procura no mural de verdade o dia em que ela aparece com o caminho mais curto; o frete é o do cartão tocado
+  // CARGA=iate: procura a carga no mural de cada cidade; sem CARGA vai o frete mais curto (FRETE=0..4 escolhe a linha)
   const want = await p.evaluate(([c, i]) => {
     const o = window.__ouro, f = o.office.freights;
-    let row = i;
-    if (c) {
-      let best = null;
-      for (let d = 1; d < 400; d++) { o.sv.day = d; f.reset(); f.jobs.forEach((j, k) => { if (j.cargo === c && (!best || j.km < best.km)) best = { d, k, km: j.km }; }); }
-      if (!best) throw new Error('carga fora do mural: ' + c);
-      o.sv.day = best.d; row = best.k;
-      f.reset(); f.show();
+    const jobs = () => f.rows.filter((r) => r.key && !r.el.classList.contains('out')).map((r) => ({ r, j: f.jobOf(r.key) })).filter((x) => x.j);
+    let all = jobs();
+    if (c || (i === null && Math.min(...all.map((x) => x.j.km)) > 9)) {
+      let town = -1;
+      for (let k = 0, min = 1e9; k < 24; k++) { o.sv.town = k; f.reset(); for (const { j } of jobs()) if ((!c || j.cargo === c) && j.km < min) (min = j.km), (town = k); }
+      if (town < 0) throw new Error('carga fora do mural: ' + c); // sem CARGA: a cidade com o frete mais curto
+      o.sv.town = town; f.reset(); f.show();
+      all = jobs().filter((x) => !c || x.j.cargo === c);
     }
-    document.querySelectorAll('.oe-row.auc').forEach((e) => (e.dataset.x = 1));
-    const e = [...document.querySelectorAll('.oe-row:not(.auc)')][row];
-    e.scrollIntoView({ block: 'center' });
-    const j = f.jobs.find((q) => q.id === Number(e.querySelector('.oe-take').dataset.v));
-    return { id: j.id, row, to: j.to, km: j.km, pay: j.pay, txt: e.innerText.replace(/\s+/g, ' ') };
-  }, [E.CARGA, Number(E.FRETE ?? 0)]);
-  await p.waitForTimeout(2500);
+    const { r, j } = i === null ? all.sort((x, y) => x.j.km - y.j.km)[0] : all[i];
+    r.el.scrollIntoView({ block: 'center' });
+    return { id: j.id, key: r.key, to: j.to, km: j.km, pay: j.pay, txt: r.el.innerText.replace(/\s+/g, ' ') };
+  }, [E.CARGA, E.FRETE ? Number(E.FRETE) : null]);
+  await p.waitForTimeout(800);
   await snap('0-mural');
-  await p.evaluate((i) => [...document.querySelectorAll('.oe-row:not(.auc)')][i].querySelector('.oe-take').click(), want.row);
+  await p.evaluate((k) => window.__ouro.office.freights.take(k), want.key);
   await p.waitForSelector('.oe-go');
   await p.waitForTimeout(500);
   await snap('0-clima');
@@ -85,7 +84,7 @@ try {
       const HALF = road.half;
       let n = 0, stop = 0, dev = 0;
       const lat = (s) => { const L = goal.path; let v = L[0][1]; for (let i = 1; i < L.length; i++) { const [a, la] = L[i - 1], [b2, lb] = L[i]; if (s > a) { const k = Math.max(0, Math.min(1, (s - a) / (b2 - a))); v = la + (lb - la) * k * k * (3 - 2 * k); } } return v; };
-      while (n++ < (goal.max ?? 40000)) {
+      while (n++ < (goal.max ?? 160000)) {
         const v = Math.max(0, g.v), left = goal.stop - g.s;
         let st = 0;
         if (g.v > 0.3 || d.ctl.gas > 0) {

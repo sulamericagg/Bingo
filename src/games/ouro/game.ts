@@ -12,7 +12,6 @@ import { loadMode, QualityGovernor, type Tier } from '../../core/quality';
 import { RICO_JOGO, TESTE } from '../../core/teste';
 import { reportRun, type MiniGameHandle } from '../../hub/registry';
 import { t } from '../../i18n';
-import { canOfferRewarded, offerRewarded } from '../../services/adbreaks';
 import { ensureHudDefs, H3I } from '../../ui/hud3d';
 import { clearNotify, notify, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
 import { openStartMenu, type StartMenu } from '../../ui/startmenu';
@@ -25,6 +24,7 @@ import { cargoName } from './company/cargo3d';
 import { Office } from './company/screen';
 import { mine, statsOf } from './company/trucks';
 import { bill, TOWNS, type Job } from './freight';
+import { host } from './host';
 import { Hud, type Stage } from './hud';
 import { consumePartySeat, partySeat, type PartySeat } from '../../party/contract';
 import { Convoy } from './convoy';
@@ -84,7 +84,7 @@ export class Ouro implements MiniGameHandle {
     this.wrap.className = 'ot-root h3-root';
     ensureHudDefs();
     root.appendChild(this.wrap);
-    this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, onChange: () => this.fit(), onResScale: (k) => ((this.resK = k), this.fit()) });
+    this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, minResScale: 0.75, onChange: () => this.fit(), onResScale: (k) => ((this.resK = k), this.fit()) });
     if (location.search.includes('debug')) (window as unknown as { __ouro: Ouro }).__ouro = this;
   }
 
@@ -483,6 +483,7 @@ export class Ouro implements MiniGameHandle {
     this.office ??= new Office(this.wrap, {
       slot: s,
       firm: this.firm,
+      no: this.file.sel + 1,
       truck: d.truck,
       renderer: this.r!,
       tier: this.gov.tier as Tier,
@@ -490,6 +491,8 @@ export class Ouro implements MiniGameHandle {
       save: () => this.keep(),
       back: () => this.menu(),
       take: (j) => void this.take(j),
+      // TODO viagem: abrir Convoy com o código e largar juntos; por enquanto cada um segue sozinho
+      convoy: (j) => void this.take(j),
     });
     this.office.open();
     this.stage = 'patio';
@@ -704,7 +707,7 @@ export class Ouro implements MiniGameHandle {
     const was = d.view;
     d.showWreck();
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.broke', 'O caminhão quebrou.'))}</h2><p class="ot-say">${esc(t('ouro.brokeHow', 'Chame o guincho para seguir viagem.'))}</p>
-      <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${fmt(price)}</button>${canOfferRewarded('continue') ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
+      <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${fmt(price)}</button>${host().ad?.ready() ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
       <button class="ot-end" data-end data-touch-ignore>${esc(t('ouro.giveUp', 'Encerrar a viagem'))}</button></div>`);
     ov.classList.add('side');
     const go = (pay: number) => {
@@ -727,7 +730,7 @@ export class Ouro implements MiniGameHandle {
       setTimeout(() => el.remove(), 1500);
     };
     ov.querySelector('[data-tow]')!.addEventListener('click', () => !poor && go(price));
-    ov.querySelector('[data-ad]')?.addEventListener('click', () => void offerRewarded('continue', () => go(0)));
+    ov.querySelector('[data-ad]')?.addEventListener('click', () => void host().ad?.show().then((ok) => ok && ov.isConnected && go(0)));
     ov.querySelector('[data-end]')!.addEventListener('click', () => {
       ov.remove();
       sfx.click();
@@ -996,7 +999,7 @@ export class Ouro implements MiniGameHandle {
   }
   private fit(): void {
     if (!this.r) return;
-    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.75, 0.95, 1.2, 1.6][this.gov.tier]) * this.resK);
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.85, 1.1, 1.45, 1.9][this.gov.tier]) * this.resK);
     this.r.setSize(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, false);
     // trocar o tamanho apaga a tela: desenha já, sem esperar o próximo quadro (girar o aparelho dava fundo preto)
     if (this.drive && this.stage !== 'nada') this.paint(0.001);

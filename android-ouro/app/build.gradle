@@ -1,0 +1,66 @@
+apply plugin: 'com.android.application'
+
+// nome do pacote e versão: um lugar só, o mesmo que o jogo mostra nos Ajustes
+def versao = new groovy.json.JsonSlurper().parse(rootProject.file('../src/ouro-app/versao.json'))
+
+// Assinatura: a mesma chave do Bloop World (android/keystore.properties, fora do repositório).
+// KEYSTORE_PROPS aponta para outro lugar; o caminho de storeFile vale a partir da pasta do arquivo.
+def chaves = new File(System.getenv('KEYSTORE_PROPS') ?: rootProject.file('../android/keystore.properties').path)
+def props = new Properties()
+if (chaves.exists()) chaves.withInputStream { props.load(it) }
+
+android {
+    namespace = 'com.teamross.ourotruck'
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId versao.pacote
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: "${versao.codigo}")
+        versionName System.getenv('VERSION_NAME') ?: versao.versao
+        aaptOptions {
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    sourceSets {
+        main {
+            java {
+                // só o leitor do modelo do aparelho (para escolher os gráficos) vem do outro aplicativo, sem cópia
+                srcDir '../../android/app/src/main/java'
+                exclude 'com/teamross/bloopworld/MainActivity.java', 'com/teamross/bloopworld/BloopOrientationPlugin.java'
+            }
+        }
+    }
+    signingConfigs {
+        release {
+            if (chaves.exists()) {
+                storeFile new File(chaves.parentFile, props['storeFile'])
+                storePassword props['storePassword']
+                keyAlias props['keyAlias']
+                keyPassword props['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (chaves.exists()) signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+}
+
+repositories {
+    flatDir {
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'

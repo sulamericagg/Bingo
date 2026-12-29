@@ -2,12 +2,10 @@
 import { sfx } from '../../../3d/common/sfx';
 import { audio } from '../../../core/audio';
 import { success } from '../../../core/haptics';
-import { spend } from '../../../core/economy';
-import { dayNumber, save } from '../../../core/storage';
+import { dayNumber } from '../../../core/storage';
 import { t } from '../../../i18n';
-import { rewardedAvailable, showRewarded } from '../../../services/ads';
-import { H3I } from '../../../ui/hud3d';
 import { speak } from '../../voo/voice';
+import { host } from '../host';
 import type { Slot } from '../save';
 import { COIN, esc, fmt, I, nope, taps, type Desk } from './ui';
 
@@ -24,9 +22,11 @@ export function openWheel(d: Desk): void {
   let busy = false;
   let turn = 0;
   const seg = 360 / PRIZE.length;
+  const c = host().coins;
+  const { ad } = host();
   const m = d.modal(
-    `<button class="oe-x" data-k="x" aria-label="${esc(t('ouro.close', 'Fechar'))}">${I.close}</button><div class="oe-wl"><div class="oe-disc" style="background:conic-gradient(${COL.map((c, i) => `${c} ${i * seg}deg ${(i + 1) * seg}deg`).join(',')})">${PRIZE.map((p, i) => `<span style="transform:rotate(${(i + 0.5) * seg}deg)"><b>${p >= 1000 ? `${p / 1000}${t('ouro.mil', ' mil')}` : p}</b></span>`).join('')}</div><i class="oe-ptr"></i><button class="oe-spin" data-k="spin"></button></div>
-    <div class="oe-swap"><h3>${esc(t('ouro.swap', 'Trocar moedas Bloop'))}</h3>${SWAP.map(([a, b], i) => `<button data-k="swap" data-v="${i}"><span>${H3I.coin}${fmt(a)}</span>${I.arrow}<b>${fmt(b)}${COIN}</b></button>`).join('')}<small></small></div>`,
+    `<button class="oe-x" data-k="x" aria-label="${esc(t('ouro.close', 'Fechar'))}">${I.close}</button><div class="oe-wl"><div class="oe-disc" style="background:conic-gradient(${COL.map((q, i) => `${q} ${i * seg}deg ${(i + 1) * seg}deg`).join(',')})">${PRIZE.map((p, i) => `<span style="transform:rotate(${(i + 0.5) * seg}deg)"><b>${p >= 1000 ? `${p / 1000}${t('ouro.mil', ' mil')}` : p}</b></span>`).join('')}</div><i class="oe-ptr"></i><button class="oe-spin" data-k="spin"></button></div>
+    ${c ? `<div class="oe-swap"><h3>${esc(t('ouro.swap', 'Trocar moedas'))}</h3>${SWAP.map(([a, b], i) => `<button data-k="swap" data-v="${i}"><span>${c.icon}${fmt(a)}</span>${I.arrow}<b>${fmt(b)}${COIN}</b></button>`).join('')}<small></small></div>` : ''}`,
     'oe-prize',
   );
   const btn = m.el.querySelector<HTMLButtonElement>('.oe-spin')!;
@@ -34,8 +34,8 @@ export function openWheel(d: Desk): void {
   const mark = () => {
     const free = wheelReady(s);
     btn.innerHTML = free ? esc(t('ouro.spin', 'Girar')) : I.video;
-    btn.disabled = busy || (!free && !rewardedAvailable());
-    m.el.querySelector('small')!.textContent = t('ouro.have', 'Você tem {n}', { n: fmt(save.coins) });
+    btn.disabled = busy || (!free && !ad?.ready());
+    if (c) m.el.querySelector('small')!.textContent = t('ouro.have', 'Você tem {n}', { n: fmt(c.have()) });
   };
   mark();
   const spin = async () => {
@@ -43,7 +43,7 @@ export function openWheel(d: Desk): void {
     busy = true;
     const free = wheelReady(s);
     mark();
-    if (!free && !(await showRewarded('ouro-roleta'))) {
+    if (!free && !(await ad?.show())) {
       busy = false;
       return mark();
     }
@@ -71,7 +71,7 @@ export function openWheel(d: Desk): void {
     else if (k === 'spin') void spin();
     else if (k === 'swap') {
       const [a, n] = SWAP[Number(v)];
-      if (!spend({ coins: a })) return nope(b);
+      if (!c?.spend(a)) return nope(b);
       s.money += n;
       audio.cash();
       d.sync();
