@@ -49,6 +49,7 @@ export const mapa: Mapa = {
       falta: (q) => Math.max(0, (rota.total - rota.km(q)) / 1000),
       ar: (q) => look.ar(q) / 0.6,
       solidos(p) {
+        lugares.solidos(p);
         const meio = CASAS.map((_, i) => {
           const g = malhaCasa(i, 2);
           g.computeBoundingBox();

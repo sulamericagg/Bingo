@@ -68,7 +68,7 @@ function seta(x: CanvasRenderingContext2D, cx: number, cy: number, d: string): v
   x.fill();
   x.restore();
 }
-function pinta(p: Placa): Feita {
+export function pinta(p: Placa): Feita {
   const key = JSON.stringify(p);
   let f = feitas.get(key);
   if (f) {

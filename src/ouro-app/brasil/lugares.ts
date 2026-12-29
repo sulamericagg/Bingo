@@ -7,12 +7,14 @@ import { t } from '../../i18n';
 import { geom } from '../../3d/model/mb';
 import { S, solidMat } from '../../3d/model/mats';
 import { HALF } from '../../3d/road/road';
+import type { Solids } from '../../3d/road/solids';
 import type { RoadWorld } from '../../3d/road/world';
 import { acude } from './acude';
 import { cerro } from './cerro';
 import type { Look } from './bioma';
 import type { Estrada } from './estrada';
 import { aviso, type Aviso, type Placa, placa } from './placas';
+import { COLUNA, portico } from './portico';
 import type { Ponto, Rota } from './rota';
 import { chao, porte, trevo } from './trevo';
 
@@ -37,6 +39,8 @@ interface Item {
 export class Lugares {
   land!: RoadWorld;
   private itens: Item[] = [];
+  /** as que passam por cima da pista: na saída da viagem e antes de cada cidade grande */
+  private altas: { s: number; paineis: Placa[] }[] = [];
   get lista(): readonly Item[] {
     return this.itens;
   }
@@ -99,6 +103,31 @@ export class Lugares {
     // marco de quilômetro
     for (let s = 1000; s < R.L - 300; s += 1000) poe(s + 40, { linhas: [{ t: 'km' }, { t: `${Math.round(R.km(s + 40) / 1000)}` }] }, 0.5, 60);
     itens.sort((a, b) => a.s - b.s);
+    const alta = (s: number, paineis: Placa[]) => {
+      // longe de placa em pé: o caminhoneiro lê uma de cada vez
+      for (let d = 0; d <= 120; d += 20) if (livre(s - d)) return void this.altas.push({ s: s - d, paineis });
+    };
+    const fim = L[L.length - 1];
+    if (L[1]) {
+      const s = L[0].s + 330;
+      const l = [L[1], fim].filter((q, k, v) => v.indexOf(q) === k);
+      alta(s, [{ br: R.rodovia(s), linhas: l.map((q) => ({ t: q.nome, km: km(q.r, s), seta: '↑' as const })) }]);
+    }
+    L.forEach((p, i) => {
+      if (p.tipo !== 'cidade' || p.s < 900) return;
+      const s = p.s - 260;
+      const segue = L[i + 1];
+      const entra: Placa = { linhas: [{ t: p.nome, seta: p.lado > 0 ? '←' : '→' }] };
+      const reto: Placa | null = segue ? { br: R.rodovia(s), linhas: [{ t: segue.nome, km: km(segue.r, s), seta: '↑' }] } : null;
+      alta(s, !reto ? [entra] : p.lado > 0 ? [entra, reto] : [reto, entra]);
+    });
+  }
+  /** colunas dos pórticos, que seguram o caminhão */
+  solidos(p: Solids): void {
+    for (const q of this.altas) {
+      this.road.sample(q.s, O);
+      for (const l of [COLUNA, -COLUNA]) p.add(O[0] + Math.cos(O[3]) * l, O[2] - Math.sin(O[3]) * l, O[3], 0.55, 0.55, q.s);
+    }
   }
   /** construções do pedaço [sA, sB) */
   *extra(sA: number, sB: number, grp: THREE.Group): Generator<void, void> {
@@ -109,6 +138,11 @@ export class Lugares {
       const g = placa(q.p, q.k * 1.3);
       const larg = new THREE.Box3().setFromObject(g).max.x;
       land.place(grp, g, q.s, -(HALF + 2.6 + larg), Math.PI - 0.07);
+    }
+    for (const q of this.altas) {
+      if (q.s < sA || q.s >= sB) continue;
+      yield;
+      land.place(grp, portico(q.paineis), q.s, 0, Math.PI);
     }
     for (const q of this.sinais) {
       if (q.s < sA || q.s >= sB) continue;
