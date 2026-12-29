@@ -136,6 +136,8 @@ export class Chunk {
   railK: number | null = null;
   camp: Camp | null = null;
   mesh: THREE.Mesh | null = null;
+  /** mundo de blocos: há quanto tempo o chão espera ser refeito (−1 = em dia) */
+  groundT = -1;
   lod = -1;
   body: CANNON.Body | null = null;
   private hfData: number[][] | null = null;
@@ -251,6 +253,14 @@ export class Chunk {
         this.nat[n + 2] = Math.max(0, Math.min(1, (dry - 0.55) * 4));
         const dirt = vnoise(x / 13, z / 13, s + 92) * 0.75 + vnoise(x / 3.1, z / 3.1, s + 93) * 0.25;
         this.nat[n + 3] = Math.max(0, Math.min(1, (dirt - 0.71) * 6));
+        if (this.cub) {
+          // trilhas de bicho: fitas de terra batida que serpenteiam pela mata, com falhas
+          const a = vnoise(x / 74, z / 74, s + 94) * 0.8 + vnoise(x / 19, z / 19, s + 95) * 0.2;
+          const w = 0.011 + vnoise(x / 9, z / 9, s + 96) * 0.012;
+          const on = Math.min(1, Math.max(0, (vnoise(x / 120, z / 120, s + 97) - 0.3) * 5));
+          const p = (1 - Math.abs(a - 0.5) / w) * 1.6 * on;
+          if (p > this.nat[n + 3]) this.nat[n + 3] = Math.min(1, p);
+        }
       }
     this.gMn = mn;
     this.gMx = mx;
@@ -300,7 +310,7 @@ export class Chunk {
         // bosquezinhos: o ruído de densidade agrupa as árvores
         dens *= 0.45 + hash2(wx >> 2, wz >> 2, s + 53) * 1.1;
         if (r0 > dens) continue;
-        const y = this.hAt(x - this.x0, z - this.z0);
+        const y = this.gAt(x - this.x0, z - this.z0);
         if (y < WATER_Y + 0.5 && !(W[7] > 0.5 && y > WATER_Y - 0.4)) continue;
         if (this.slope(x - this.x0, z - this.z0) > 0.85) continue;
         if (cub) {
@@ -339,7 +349,7 @@ export class Chunk {
     for (let i = 0; i < nr; i++) {
       const x = this.x0 + 2 + hash2(this.cx * 7 + i, this.cz, s + 61) * (CH - 4);
       const z = this.z0 + 2 + hash2(this.cx, this.cz * 7 + i, s + 62) * (CH - 4);
-      const y = this.hAt(x - this.x0, z - this.z0);
+      const y = this.gAt(x - this.x0, z - this.z0);
       if (y < WATER_Y - 0.5 || (!cub && Math.abs(z - Math.round(z / RAIL_Z) * RAIL_Z) < 6)) continue;
       if (cub && (cub.holeNear(x, z) || Math.hypot(x, z - 14) < 8)) continue;
       const o = this.nr * 5;
@@ -355,7 +365,7 @@ export class Chunk {
     for (let i = 0; i < 40; i++) {
       const x = this.x0 + hash2(this.cx * 41 + i, this.cz, s + 70) * CH;
       const z = this.z0 + hash2(this.cx, this.cz * 41 + i, s + 71) * CH;
-      const y = this.hAt(x - this.x0, z - this.z0);
+      const y = this.gAt(x - this.x0, z - this.z0);
       if (y < WATER_Y + 0.2) continue;
       // nada de moita/flor no leito da estrada nem no meio das trilhas de terra
       if (!cub && Math.abs(z - Math.round(z / RAIL_Z) * RAIL_Z) < ROAD_HALF + 1) continue;
@@ -381,12 +391,19 @@ export class Chunk {
 
   /** altura natural (sem escavação) bilinear */
   bAt(lx: number, lz: number): number {
-    if (this.cub) return this.cub.genTop(this.x0 + lx, this.z0 + lz);
     return this.interp(this.base, lx, lz);
+  }
+  /** altura usada para sortear árvores e enfeites (não muda: a ordem deles está nos mundos salvos) */
+  private gAt(lx: number, lz: number): number {
+    return this.cub ? this.cub.top(this.x0 + lx, this.z0 + lz) : this.interp(this.h, lx, lz);
+  }
+  /** relevo natural contínuo num canto da grade */
+  vAt(i: number, j: number): number {
+    return this.base[j * VN + i];
   }
   /** altura bilinear em coordenadas locais (0..CH) */
   hAt(lx: number, lz: number): number {
-    if (this.cub) return this.cub.top(this.x0 + lx, this.z0 + lz);
+    if (this.cub) return this.cub.ground(this.x0 + lx, this.z0 + lz);
     return this.interp(this.h, lx, lz);
   }
   private interp(h: Float32Array, lx: number, lz: number): number {
@@ -408,7 +425,7 @@ export class Chunk {
     return d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
   }
   slope(lx: number, lz: number): number {
-    return Math.hypot(this.hAt(lx + 0.7, lz) - this.hAt(lx - 0.7, lz), this.hAt(lx, lz + 0.7) - this.hAt(lx, lz - 0.7)) / 1.4;
+    return Math.hypot(this.gAt(lx + 0.7, lz) - this.gAt(lx - 0.7, lz), this.gAt(lx, lz + 0.7) - this.gAt(lx, lz - 0.7)) / 1.4;
   }
 
   /** soma dy ao vértice (i,j) — chamado pelo editor do mundo */
@@ -426,19 +443,85 @@ export class Chunk {
 
   /* ------------------------------ malha ------------------------------ */
 
-  buildMesh(step: number, mat: THREE.Material): THREE.Mesh {
+  /** mundo de blocos: bordas entre chão suave e célula em cubos (fecha o vão até o topo do bloco) */
+  private holed = false;
+  private lips: number[] = [];
+  /** índice da grade sem as células que aparecem em cubos (nível 1); null = nenhuma */
+  private open: Uint8Array | null = null;
+  private holeIndex(ready: boolean): THREE.BufferAttribute | null {
+    const cub = this.cub;
+    this.lips.length = 0;
+    if (!cub) return null;
+    const mod = new Uint8Array(RES * RES);
+    let any = false;
+    const was = this.open;
+    for (let j = 0; j < RES; j++)
+      for (let i = 0; i < RES; i++) {
+        const k = j * RES + i;
+        // célula que acabou de virar cubo segue coberta pelo chão até a malha dela chegar
+        if (!cub.natural(this.x0 + i, this.z0 + j) && (ready || was?.[k])) any = !!(mod[k] = 1);
+      }
+    this.open = any ? mod : null;
+    // borda do pedaço encostada em célula mexida do vizinho também precisa do lábio
+    let edge = false;
+    for (let i = 0; i < RES && !edge; i++) edge = !cub.natural(this.x0 + i, this.z0 - 1) || !cub.natural(this.x0 + i, this.z0 + CH) || !cub.natural(this.x0 - 1, this.z0 + i) || !cub.natural(this.x0 + CH, this.z0 + i);
+    if (!any && !edge) return null;
+    const idx: number[] = [];
+    const isMod = (i: number, j: number) => (i >= 0 && j >= 0 && i < RES && j < RES ? mod[j * RES + i] === 1 : !cub.natural(this.x0 + i, this.z0 + j));
+    for (let j = 0; j < RES; j++)
+      for (let i = 0; i < RES; i++) {
+        if (mod[j * RES + i]) continue;
+        const a = j * VN + i;
+        idx.push(a, a + VN, a + 1, a + 1, a + VN, a + VN + 1);
+        const s = cub.genTop(this.x0 + i, this.z0 + j);
+        if (isMod(i - 1, j)) this.lips.push(a, a + VN, s);
+        if (isMod(i + 1, j)) this.lips.push(a + VN + 1, a + 1, s);
+        if (isMod(i, j - 1)) this.lips.push(a + 1, a, s);
+        if (isMod(i, j + 1)) this.lips.push(a + VN, a + VN + 1, s);
+      }
+    const base = VN * VN;
+    const ring = RINGS.get(1) ?? (RINGS.set(1, ringFor(1)), RINGS.get(1)!);
+    for (let r = 0; r < ring.length; r++) {
+      const q = (r + 1) % ring.length;
+      idx.push(ring[r], ring[q], base + r, ring[q], base + q, base + r, ring[r], base + r, ring[q], ring[q], base + r, base + q);
+    }
+    const l0 = base + ring.length;
+    for (let k = 0; k * 3 < this.lips.length; k++) {
+      const v = l0 + k * 4;
+      idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+    }
+    return new THREE.BufferAttribute(new Uint16Array(idx), 1);
+  }
+  private openAt(i: number, j: number): boolean {
+    const o = this.open;
+    if (!o) return false;
+    for (let k = 0; k < 4; k++) {
+      const x = i - (k & 1);
+      const z = j - (k >> 1);
+      if (x >= 0 && z >= 0 && x < RES && z < RES && o[z * RES + x]) return true;
+    }
+    return false;
+  }
+  /** pedaço com célula em cubos fica sempre no nível mais fino */
+  get wantFine(): boolean {
+    return this.holed;
+  }
+
+  buildMesh(step: number, mat: THREE.Material, ready = true): THREE.Mesh {
+    const hole = this.holeIndex(ready);
+    if (hole) step = 1;
     const n = RES / step + 1;
     const ring = RINGS.get(step) ?? (RINGS.set(step, ringFor(step)), RINGS.get(step)!);
-    const nv = n * n + ring.length;
+    const nv = n * n + ring.length + (this.lips.length / 3) * 4;
     let m = this.mesh;
-    if (!m || this.lod !== step) {
+    if (!m || this.lod !== step || hole || this.holed) {
       if (m) m.geometry.dispose();
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
       splatAttributes(g, nv);
-      g.setIndex(indexFor(step));
+      g.setIndex(hole ?? indexFor(step));
       if (!m) {
         m = new THREE.Mesh(g, mat);
         m.matrixAutoUpdate = false;
@@ -447,6 +530,7 @@ export class Chunk {
       } else m.geometry = g;
       this.lod = step;
     }
+    this.holed = !!hole;
     this.fillMesh();
     return m;
   }
@@ -489,7 +573,14 @@ export class Chunk {
       if (w) lerpSplat(w, dl, s);
     }
     const sl = Math.sqrt(dx * dx + dz * dz);
-    const rk = sl > 0.75 ? Math.min(1, (sl - 0.75) * 2.5) : 0;
+    let rk = sl > 0.75 ? Math.min(1, (sl - 0.75) * 2.5) : 0;
+    if (this.cub && rk < 1 && (sl > 0.4 || y > 30)) {
+      // onde o bloco de cima é pedra, o chão mostra pedra
+      const x = this.x0 + i;
+      const z = this.z0 + j;
+      const q = +this.cub.stony(x, z) + +this.cub.stony(x - 1, z) + +this.cub.stony(x, z - 1) + +this.cub.stony(x - 1, z - 1);
+      rk = Math.max(rk, q / 4);
+    }
     if (rk > 0) {
       r += (col[o + 9] - r) * rk;
       gg += (col[o + 10] - gg) * rk;
@@ -541,12 +632,12 @@ export class Chunk {
       }
     }
     // variação suave (sem o padrão listrado) + oclusão "assada" nos vales/buracos (como o AO por vértice do Minecraft)
-    const H = this.h;
+    const H = this.cub ? this.base : this.h;
     const i0 = i > 1 ? i - 2 : 0;
     const i1 = i < RES - 1 ? i + 2 : RES;
     const j0 = j > 1 ? j - 2 : 0;
     const j1 = j < RES - 1 ? j + 2 : RES;
-    const lap = (H[j * VN + i0] + H[j * VN + i1] + H[j0 * VN + i] + H[j1 * VN + i]) * 0.25 - y;
+    const lap = (H[j * VN + i0] + H[j * VN + i1] + H[j0 * VN + i] + H[j1 * VN + i]) * 0.25 - H[k];
     const ao = lap > 0 ? 1 - Math.min(0.28, lap * 0.3) : 1 + Math.min(0.05, -lap * 0.05);
     const sh = (0.95 + hash2(this.x0 + i, this.z0 + j, 7) * 0.07) * ao;
     out[0] = r * sh;
@@ -557,7 +648,7 @@ export class Chunk {
   }
   /** cor do chão + quanto cabe de grama no vértice (i,j), com a inclinação local */
   grassAt(i: number, j: number, out: Float32Array): number {
-    const h = this.h;
+    const h = this.cub ? this.base : this.h;
     const hl = h[j * VN + Math.max(0, i - 1)];
     const hr = h[j * VN + Math.min(RES, i + 1)];
     const hd = h[Math.max(0, j - 1) * VN + i];
@@ -568,7 +659,7 @@ export class Chunk {
   }
   /** pesos das texturas do chão no vértice (i,j) em w (NL) */
   splatAt(i: number, j: number, w: Float32Array): Float32Array {
-    const h = this.h;
+    const h = this.cub ? this.base : this.h;
     const hl = h[j * VN + Math.max(0, i - 1)];
     const hr = h[j * VN + Math.min(RES, i + 1)];
     const hd = h[Math.max(0, j - 1) * VN + i];
@@ -592,6 +683,8 @@ export class Chunk {
     const N = (g.getAttribute('normal') as THREE.BufferAttribute).array as Float32Array;
     const C = (g.getAttribute('color') as THREE.BufferAttribute).array as Float32Array;
     const h = this.h;
+    // inclinação e cor pelo relevo natural: um buraco ao lado não vira paredão de pedra
+    const hs = this.cub ? this.base : h;
     const SP = splatAttributes(g, (g.getAttribute('position') as THREE.BufferAttribute).count);
     for (let jj = 0; jj < n; jj++)
       for (let ii = 0; ii < n; ii++) {
@@ -599,14 +692,15 @@ export class Chunk {
         const j = jj * step;
         const k = j * VN + i;
         const v = jj * n + ii;
-        const y = h[k];
+        // cubo novo ainda sem malha: o chão cobre a célula na altura natural até ele chegar
+        const y = this.cub && h[k] < hs[k] - 0.6 && !this.openAt(i, j) ? hs[k] : h[k];
         P[v * 3] = this.x0 + i;
         P[v * 3 + 1] = y;
         P[v * 3 + 2] = this.z0 + j;
-        const hl = h[j * VN + Math.max(0, i - 1)];
-        const hr = h[j * VN + Math.min(RES, i + 1)];
-        const hd = h[Math.max(0, j - 1) * VN + i];
-        const hu = h[Math.min(RES, j + 1) * VN + i];
+        const hl = hs[j * VN + Math.max(0, i - 1)];
+        const hr = hs[j * VN + Math.min(RES, i + 1)];
+        const hd = hs[Math.max(0, j - 1) * VN + i];
+        const hu = hs[Math.min(RES, j + 1) * VN + i];
         const dx = (hr - hl) / (i > 0 && i < RES ? 2 : 1);
         const dz = (hu - hd) / (j > 0 && j < RES ? 2 : 1);
         const il = 1 / Math.sqrt(dx * dx + 1 + dz * dz);
@@ -625,7 +719,10 @@ export class Chunk {
       const s = ring[r];
       const d = base + r;
       P[d * 3] = P[s * 3];
-      P[d * 3 + 1] = P[s * 3 + 1] - 3;
+      // encostado em buraco: sem saia (ela apareceria dentro dele)
+      const wx = P[s * 3];
+      const wz = P[s * 3 + 2];
+      P[d * 3 + 1] = P[s * 3 + 1] - (this.cub && step === 1 && (this.cub.nearMod(wx, wz) || this.cub.nearMod(wx + 1, wz) || this.cub.nearMod(wx, wz + 1) || this.cub.nearMod(wx + 1, wz + 1) || this.cub.nearMod(wx - 1, wz) || this.cub.nearMod(wx, wz - 1)) ? 0 : 3);
       P[d * 3 + 2] = P[s * 3 + 2];
       N[d * 3] = N[s * 3];
       N[d * 3 + 1] = N[s * 3 + 1];
@@ -634,6 +731,33 @@ export class Chunk {
       C[d * 3] = C[s * 3] * 0.8;
       C[d * 3 + 1] = C[s * 3 + 1] * 0.8;
       C[d * 3 + 2] = C[s * 3 + 2] * 0.8;
+    }
+    // lábios: da borda do chão suave até o topo do bloco natural, cor de terra
+    const l0 = base + ring.length;
+    const L = this.lips;
+    for (let k = 0; k * 3 < L.length; k++) {
+      const a = L[k * 3];
+      const b = L[k * 3 + 1];
+      const y = L[k * 3 + 2];
+      const nx = P[b * 3 + 2] - P[a * 3 + 2];
+      const nz = P[a * 3] - P[b * 3];
+      _w.fill(0);
+      _w[this.dirtL[a]] = 1;
+      const o = a * 13;
+      for (let q = 0; q < 4; q++) {
+        const s = q & 1 ? b : a;
+        const v = l0 + k * 4 + q;
+        P[v * 3] = P[s * 3];
+        P[v * 3 + 1] = q < 2 ? P[s * 3 + 1] : Math.min(y, P[s * 3 + 1]);
+        P[v * 3 + 2] = P[s * 3 + 2];
+        N[v * 3] = -nx;
+        N[v * 3 + 1] = 0;
+        N[v * 3 + 2] = -nz;
+        setSplat(SP, v, _w);
+        C[v * 3] = this.col[o + 6] * 0.9;
+        C[v * 3 + 1] = this.col[o + 7] * 0.9;
+        C[v * 3 + 2] = this.col[o + 8] * 0.9;
+      }
     }
     (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (g.getAttribute('normal') as THREE.BufferAttribute).needsUpdate = true;

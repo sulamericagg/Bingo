@@ -205,6 +205,7 @@ export class BlockWorld {
         const tr: Transferable[] = [job.ids.buffer, job.meta.buffer];
         if (job.terr) tr.push(job.terr.buffer);
         if (job.terrId) tr.push(job.terrId.buffer);
+        if (job.nat) tr.push(job.nat.buffer);
         this.worker.postMessage({ key: c.key, ver: c.ver, job }, tr);
       } else {
         this.apply(c, meshChunk(job));
@@ -232,6 +233,17 @@ export class BlockWorld {
     return { ms: performance.now() - t0, chunks: n, tris: this.stats.tris };
   }
 
+  /** ainda há malha de cubos por aplicar nesta área? (o chão suave só abre o buraco depois dela) */
+  pending(x0: number, z0: number, x1: number, z1: number): boolean {
+    const hit = (k: string) => {
+      const c = this.store.chunks.get(k);
+      return !!c && c.cx * CS < x1 && (c.cx + 1) * CS > x0 && c.cz * CS < z1 && (c.cz + 1) * CS > z0 && (!this.gate || this.gate(c));
+    };
+    for (const k of this.dirty) if (hit(k)) return true;
+    for (const k of this.inflight.keys()) if (hit(k)) return true;
+    for (const r of this.ready) if (hit(r.key)) return true;
+    return false;
+  }
   /** ainda há malha por fazer? */
   get busy(): boolean {
     return this.dirty.size > 0 || this.inflight.size > 0 || this.ready.length > 0;

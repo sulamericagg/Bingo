@@ -116,6 +116,8 @@ for (const b of BLOCKS) {
                   : M.Pedra;
 }
 const W = new Float32Array(NB);
+/** natTop: coluna que aparece em cubos */
+export const NOT_NAT = -32768;
 
 interface Col {
   cx: number;
@@ -131,6 +133,8 @@ interface Col {
   y0: number;
   y1: number;
   gen: boolean;
+  /** célula mexida (cavada, com bloco em cima, grota): sai do chão suave e aparece em cubos. null = nenhuma */
+  mod: Uint8Array | null;
   /** bocas de caverna (0..1) e ravina (distância; ≤ 0 = dentro) por célula — só quando gera */
   mouth: Float32Array | null;
   rav: Float32Array | null;
@@ -199,6 +203,7 @@ export class CubTerrain {
       }
       this.onSet(x, y, z, num);
     };
+    b.store.natTop = (x, z) => this.natTop(x, z);
     b.store.onMissing = (cx, cy, cz) => this.ensure(cx, cz, cy);
     b.store.missing = (cx, cy, cz) => {
       const c = this.cols.get(cx + ',' + cz);
@@ -259,8 +264,9 @@ export class CubTerrain {
         else if (sx + sz > 3.6 + pn || (b === BIO_MONT && h > 38 + pn * 10)) k = K.Pedra;
         kind[i] = k;
       }
-    c = { cx, cz, surf, kind, top: new Int16Array(C2), mn, mx, y0: 0, y1: -1, gen: false, mouth: null, rav: null, used: this.frame };
+    c = { cx, cz, surf, kind, top: new Int16Array(C2), mn, mx, y0: 0, y1: -1, gen: false, mod: null, mouth: null, rav: null, used: this.frame };
     this.cols.set(k, c);
+    this.pkX = 1e9;
     return c;
   }
 
@@ -278,6 +284,100 @@ export class CubTerrain {
     const i = (Math.floor(z) - cz * CS) * CS + (Math.floor(x) - cx * CS);
     return c.gen ? c.top[i] : c.surf[i];
   }
+  /* ------------------------------ chão suave por cima da grade ------------------------------ */
+
+  /** altura natural num canto inteiro da grade (o motor lê do pedaço já gerado; senão, do gerador) */
+  baseV: ((x: number, z: number) => number) | null = null;
+  /** a superfície desta coluna é a natural? (ninguém cavou nem construiu: aparece como chão suave) */
+  natural(x: number, z: number): boolean {
+    const cx = fdiv(x);
+    const cz = fdiv(z);
+    // coluna que ainda não existe é natural (não vale a pena criá-la só para perguntar)
+    if (cx !== this.pkX || cz !== this.pkZ) {
+      this.pkX = cx;
+      this.pkZ = cz;
+      this.pk = this.cols.get(cx + ',' + cz);
+    }
+    const m = this.pk?.mod;
+    return !m || !m[(Math.floor(z) - cz * CS) * CS + (Math.floor(x) - cx * CS)];
+  }
+  private pk: Col | undefined;
+  private pkX = 1e9;
+  private pkZ = 1e9;
+  /** altura natural da coluna para a malha dos cubos, ou NOT_NAT se ela aparece em cubos */
+  natTop(x: number, z: number): number {
+    return this.natural(x, z) ? this.genTop(x, z) : NOT_NAT;
+  }
+  /**
+   * Altura do chão suave no canto (x,z) da grade: o relevo contínuo; encostado numa célula mexida sobe até o
+   * bloco natural mais alto do canto, para a borda do buraco (ou a base da parede) fechar certinho nos cubos.
+   */
+  groundV(x: number, z: number): number {
+    let mods = 0;
+    let hi = -1e9;
+    let top = -1e9;
+    for (let k = 0; k < 4; k++) {
+      const X = x - (k & 1);
+      const Z = z - (k >> 1);
+      if (this.natural(X, Z)) hi = Math.max(hi, this.genTop(X, Z));
+      else {
+        mods++;
+        top = Math.max(top, this.top(X, Z));
+      }
+    }
+    if (!mods) return this.baseV ? this.baseV(x, z) : this.gen.height(x, z);
+    return mods === 4 ? top : hi;
+  }
+  /** altura em que se pisa em (x,z): chão suave (mesmos triângulos da malha) ou topo do bloco */
+  ground(x: number, z: number): number {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    if (!this.natural(ix, iz)) return this.top(ix, iz);
+    const fx = x - ix;
+    const fz = z - iz;
+    const b = this.groundV(ix + 1, iz);
+    const c = this.groundV(ix, iz + 1);
+    if (fx + fz <= 1) {
+      const a = this.groundV(ix, iz);
+      return a + (b - a) * fx + (c - a) * fz;
+    }
+    const d = this.groundV(ix + 1, iz + 1);
+    return d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  }
+  /** algum canto desta célula encosta em célula mexida? */
+  nearMod(x: number, z: number): boolean {
+    return !this.natural(x, z) || !this.natural(x - 1, z) || !this.natural(x, z - 1) || !this.natural(x - 1, z - 1);
+  }
+  /** reconfere se a célula é natural; mudou → refaz as malhas dos cubos em volta */
+  private checkMod(c: Col, i: number, quiet = false): boolean {
+    const x = c.cx * CS + (i % CS);
+    const z = c.cz * CS + Math.floor(i / CS);
+    const S = c.surf[i];
+    const v = c.top[i] !== S || this.store!.getBlock(x, S - 1, z) !== TOP_OF[c.kind[i]] || this.store!.getBlock(x, S, z) ? 1 : 0;
+    if ((c.mod?.[i] ?? 0) === v) return false;
+    (c.mod ??= new Uint8Array(C2))[i] = v;
+    if (!quiet) {
+      // as faces dos cubos vizinhos aparecem (ou somem) junto: todas as alturas entre eles
+      let a = Math.min(S, c.top[i]);
+      let b = Math.max(S, c.top[i]);
+      for (let k = 0; k < 4; k++) {
+        const t = this.genTop(x + (k === 0 ? 1 : k === 1 ? -1 : 0), z + (k === 2 ? 1 : k === 3 ? -1 : 0));
+        a = Math.min(a, t);
+        b = Math.max(b, t);
+      }
+      for (let cy = fdiv(a - 1); cy <= fdiv(b); cy++)
+        for (let cz = fdiv(z - 1); cz <= fdiv(z + 1); cz++)
+          for (let cx = fdiv(x - 1); cx <= fdiv(x + 1); cx++) {
+            const n = this.store!.chunk(cx, cy, cz);
+            if (n) this.store!.markDirty(n);
+          }
+    }
+    return true;
+  }
+  private checkMods(c: Col): void {
+    for (let i = 0; i < C2; i++) this.checkMod(c, i, true);
+  }
+
   /** o bloco de cima desta coluna deixa a grama crescer? */
   grassy(x: number, z: number): boolean {
     const cx = fdiv(x);
@@ -287,6 +387,11 @@ export class CubTerrain {
     if (!c.gen || !this.store) return !!GRASSY[TOP_OF[c.kind[i]]];
     const t = c.top[i];
     return !!GRASSY[this.store.getBlock(Math.floor(x), t - 1, Math.floor(z))] && !this.store.getBlock(Math.floor(x), t, Math.floor(z));
+  }
+  /** superfície de pedra aqui? (paredão, topo de montanha) */
+  stony(x: number, z: number): boolean {
+    const c = this.cols.get(fdiv(x) + ',' + fdiv(z));
+    return !!c && c.kind[(Math.floor(z) - c.cz * CS) * CS + (Math.floor(x) - c.cx * CS)] === K.Pedra;
   }
   /** a superfície natural aqui aceita árvore/moita/flor? (não em pedra, cascalho, praia nem lama) */
   plantOk(x: number, z: number): boolean {
@@ -333,6 +438,15 @@ export class CubTerrain {
 
   /** célula sólida? (subsolo ainda não gerado conta como sólido: ninguém cai no vazio) */
   solid(x: number, y: number, z: number): boolean {
+    const s = this.cell(x, y, z);
+    const t = this.genTop(x, z);
+    // perto da superfície vale o chão suave, não o degrau do cubo
+    if (y > t + 6 || y < t - 6 || !this.natural(x, z)) return s;
+    if (s) return y < this.ground(x, z);
+    return y >= t && y < this.ground(x, z);
+  }
+  /** o bloco da grade nesta célula é sólido? */
+  cell(x: number, y: number, z: number): boolean {
     const st = this.store;
     const ix = Math.floor(x);
     const iy = Math.floor(y);
@@ -353,8 +467,14 @@ export class CubTerrain {
     const iz = Math.floor(z);
     let iy = Math.floor(y + 0.01) - 1;
     const t = this.top(ix, iz);
-    if (iy >= t) return t > BED_Y ? t : BED_Y;
-    for (let n = 0; n < 220 && iy >= BED_Y; n++, iy--) if (this.solid(ix + 0.5, iy, iz + 0.5)) return iy + 1;
+    if (this.natural(ix, iz)) {
+      const g = this.ground(x, z);
+      if (y + 0.01 >= g) return g;
+      // debaixo do chão suave só conta caverna de verdade
+      if (iy >= t - 1) iy = t - 2;
+      if (y > t - 1) return g;
+    } else if (iy >= t) return t > BED_Y ? t : BED_Y;
+    for (let n = 0; n < 220 && iy >= BED_Y; n++, iy--) if (this.cell(ix + 0.5, iy, iz + 0.5)) return iy + 1;
     return BED_Y;
   }
   /** material (M do subsolo) do bloco — sons, partículas, lógica antiga */
@@ -364,6 +484,28 @@ export class CubTerrain {
   }
   /** raio até o primeiro bloco sólido (distância) ou -1 */
   ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
+    const l = Math.hypot(dx, dy, dz) || 1;
+    dx /= l;
+    dy /= l;
+    dz /= l;
+    // passo fino contra o chão suave e os cubos; no fim, meio a meio até achar o ponto
+    if (this.solid(ox, oy, oz)) return 0;
+    const st = max > 16 ? 0.4 : 0.2;
+    for (let d = st; d < max + st; d += st) {
+      if (!this.solid(ox + dx * d, oy + dy * d, oz + dz * d)) continue;
+      let a = d - st;
+      let b = d;
+      for (let k = 0; k < 6; k++) {
+        const m = (a + b) / 2;
+        if (this.solid(ox + dx * m, oy + dy * m, oz + dz * m)) b = m;
+        else a = m;
+      }
+      return b <= max ? b : -1;
+    }
+    return -1;
+  }
+  /** raio só nos cubos da grade */
+  rayCell(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
     const l = Math.hypot(dx, dy, dz) || 1;
     dx /= l;
     dy /= l;
@@ -382,7 +524,7 @@ export class CubTerrain {
     let tz = (dz > 0 ? z + 1 - oz : oz - z) * tdz;
     let t = 0;
     while (t <= max) {
-      if (this.solid(x + 0.5, y, z + 0.5)) return t;
+      if (this.cell(x + 0.5, y, z + 0.5)) return t;
       if (tx < ty && tx < tz) {
         x += sx;
         t = tx;
@@ -472,14 +614,16 @@ export class CubTerrain {
     if (SOLID[num]) {
       if (y + 1 > t) c.top[i] = y + 1;
       else if (y + 1 !== t) {
+        this.checkMod(c, i);
         this.dirty32.add(Math.floor(x / CH) + ',' + Math.floor(z / CH));
         return;
       }
     } else if (y + 1 === t) {
       let iy = y - 1;
-      while (iy >= BED_Y && !this.solid(x + 0.5, iy, z + 0.5)) iy--;
+      while (iy >= BED_Y && !this.cell(x + 0.5, iy, z + 0.5)) iy--;
       c.top[i] = iy + 1;
     }
+    this.checkMod(c, i);
     // a borda do pedaço de 32 m é compartilhada pelos vizinhos (vértices do chão físico)
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.dirty32.add(Math.floor((x + dx) / CH) + ',' + Math.floor((z + dz) / CH));
   }
@@ -548,7 +692,11 @@ export class CubTerrain {
     this.stats.genMs += ms;
     this.stats.lastGenMs = ms;
     if (ms > this.stats.maxGenMs) this.stats.maxGenMs = ms;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.dirty32.add(Math.floor((c.cx * CS + 8 + dx * CS) / CH) + ',' + Math.floor((c.cz * CS + 8 + dz * CS) / CH));
+    // só quem tem célula mexida muda o chão (o resto já está certo pelo relevo natural)
+    if (c.mod) this.dirtyCol(c);
+  }
+  private dirtyCol(c: Col): void {
+    for (let dz = -1; dz <= 1; dz += 2) for (let dx = -1; dx <= 1; dx += 2) this.dirty32.add(Math.floor((c.cx * CS + 8 + dx * 9) / CH) + ',' + Math.floor((c.cz * CS + 8 + dz * 9) / CH));
   }
   private hasSaved(c: Col): boolean {
     for (let cy = BED_CY; cy <= TOP_CY; cy++) if (this.store!.chunk(c.cx, cy, c.cz)?.edited) return true;
@@ -567,9 +715,10 @@ export class CubTerrain {
         let iy = (hi + 1) * CS - 1;
         const x = c.cx * CS + lx;
         const z = c.cz * CS + lz;
-        while (iy >= BED_Y && !this.solid(x + 0.5, iy, z + 0.5)) iy--;
+        while (iy >= BED_Y && !this.cell(x + 0.5, iy, z + 0.5)) iy--;
         c.top[lz * CS + lx] = iy + 1;
       }
+    this.checkMods(c);
   }
 
   private la = new Float32Array(125);
@@ -874,8 +1023,12 @@ export class CubTerrain {
           this.blocks!.dropChunk(c.cx, cy, c.cz);
         }
         this.stats.cols--;
+        if (c.mod) this.dirtyCol(c);
       }
-      if (c.gen || this.frame - c.used > 600) this.cols.delete(k);
+      if (c.gen || this.frame - c.used > 600) {
+        this.cols.delete(k);
+        this.pkX = 1e9;
+      }
     }
   }
 
@@ -891,6 +1044,14 @@ export class CubTerrain {
       for (let i = 0; i < n; i++) {
         const x = x0 + i;
         const z = z0 + j;
+        if (!this.nearMod(x, z)) {
+          out[j * n + i] = this.baseV ? this.baseV(x, z) : this.gen.height(x, z);
+          continue;
+        }
+        if (this.natural(x, z) || this.natural(x - 1, z) || this.natural(x, z - 1) || this.natural(x - 1, z - 1)) {
+          out[j * n + i] = this.groundV(x, z);
+          continue;
+        }
         const a = this.top(x, z);
         const b = this.top(x - 1, z);
         const c = this.top(x, z - 1);
@@ -921,7 +1082,11 @@ export class CubTerrain {
       // coluna já no ar (carga depois do começo): troca na hora
       this.genChunk(c, cy);
       this.recomputeTops(c);
-      this.dirty32.add(Math.floor((cx * CS) / CH) + ',' + Math.floor((cz * CS) / CH));
+      this.dirtyCol(c);
+      for (const [dx, dz] of RING.slice(0, 9)) for (let q = BED_CY; q <= TOP_CY; q++) {
+        const n = this.store?.chunk(cx + dx, q, cz + dz);
+        if (n) this.store!.markDirty(n);
+      }
     }
   }
 }
