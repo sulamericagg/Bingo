@@ -70,7 +70,7 @@ export class Mb {
   private glassB = new Buf();
   private buf = this.solid;
   private dq: { p: number[]; uv: number[]; n: number[]; i: number[] } = { p: [], uv: [], n: [], i: [] };
-  private M = new THREE.Matrix4();
+  readonly M = new THREE.Matrix4();
   private N = new THREE.Matrix3();
   private neg = false;
   private st: { M: THREE.Matrix4; neg: boolean }[] = [];

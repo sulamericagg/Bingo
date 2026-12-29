@@ -1,10 +1,14 @@
-/** VOLANTES: clássico de quatro raios, esportivo de base reta e o de madeira com raios furados. */
+/* VOLANTES: dez modelos nossos. Cores pela paleta: aro ('volante'), metal dos raios ('raio'), friso, costura, vivo e luz.
+ *   classico quatro raios · esporte base reta · madeira raios furados · antigo aro fino e meia-lua da buzina
+ *   luxo almofada larga e muitos botões · trabalho borracha grossa e parafusos · corrida camurça e raios vazados
+ *   futuro manche com tela · corda couro enrolado e pomo · corrente elos cromados */
 import * as THREE from 'three';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { smooth, stitch, torus } from './soft';
 import { type Layer, tr } from './trim';
 
-export type SteerModel = 'classico' | 'esporte' | 'madeira';
+export const STEERS = ['classico', 'esporte', 'madeira', 'antigo', 'luxo', 'trabalho', 'corrida', 'futuro', 'corda', 'corrente'] as const;
+export type SteerModel = (typeof STEERS)[number];
 const TAU = Math.PI * 2;
 /** diferença de ângulo −π..π */
 const da = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -38,7 +42,7 @@ function pods(b: Mb, x: number, y: number, z: number, rz: number): void {
 /** placa de raio: contorno [x, y] com barriga; do cubo ao aro */
 function spoke(b: Mb, a: number, r0: number, r1: number, w0: number, w1: number, z0: number, z1: number, layer: Layer, col: number, holes = 0): void {
   b.at(0, 0, 0, () => {
-    b.use(tr(layer, 'direto', holes ? 0.12 : 0.3, 1), col);
+    b.use(tr(layer, 'raio', holes ? 0.12 : 0.3, 1), col);
     const W = (u: number) => (w0 + (w1 - w0) * u) * (1 - 0.18 * Math.sin(u * Math.PI));
     for (const f of [1, -1])
       smooth(b, (u, v) => {
@@ -80,7 +84,7 @@ function rim(b: Mb, r: number, m: SteerModel): void {
     torus(b, R, tube, a0, a1, n, 18);
   };
   if (m === 'madeira') {
-    b.use(tr('madeira', 'direto', 0.2), 0x9a4a1c);
+    b.use(tr('madeira', 'friso', 0.2), 0xffffff);
     torus(b, R, tube, 0, TAU, 130, 18);
     b.use(tr('liso', 'direto', 0.12, 1), 0xe6e9ec);
     // filete de metal incrustado na frente
@@ -125,14 +129,14 @@ function rim(b: Mb, r: number, m: SteerModel): void {
 function hub(b: Mb, r: number, m: SteerModel): void {
   const zh = -0.024;
   if (m === 'madeira') {
-    for (const a of [Math.PI / 2 + Math.PI, 0.26, Math.PI - 0.26]) spoke(b, a, 0.03, r - 0.006, 0.026, 0.017, zh + 0.006, 0, 'liso', 0xe6e9ec, 3);
+    for (const a of [Math.PI / 2 + Math.PI, 0.26, Math.PI - 0.26]) spoke(b, a, 0.03, r - 0.006, 0.026, 0.017, zh + 0.006, 0, 'liso', 0xffffff, 3);
     b.use(tr('liso', 'direto', 0.1, 1), 0xe6e9ec).lathe([[0, 0.02], [0.03, 0.018], [0.045, 0.008], [0.05, -0.008], [0.05, -0.03]].reverse() as [number, number][], 'z', 0, 0, zh, 48);
     b.use(tr('liso', 'direto', 0.12), 0x101113).lathe([[0, 0.0245], [0.026, 0.0225], [0.031, 0.0175]].reverse() as [number, number][], 'z', 0, 0, zh, 40);
     b.at(0, 0, zh + 0.024, () => badge(b, 0, 0.02));
     return;
   }
   const S = m === 'esporte' ? [0.12, Math.PI - 0.12, -Math.PI / 2] : [0.2, Math.PI - 0.2, -0.95, Math.PI + 0.95];
-  for (const a of S) spoke(b, a, 0.05, r - 0.005, m === 'esporte' ? 0.026 : 0.021, m === 'esporte' ? 0.017 : 0.015, zh + 0.004, 0, 'escovado', m === 'esporte' ? 0x8f959b : 0xc9ced2, 0);
+  for (const a of S) spoke(b, a, 0.05, r - 0.005, m === 'esporte' ? 0.026 : 0.021, m === 'esporte' ? 0.017 : 0.015, zh + 0.004, 0, 'escovado', m === 'esporte' ? 0xb4b9be : 0xffffff, 0);
   // almofada da buzina: superelipse abaulada em couro com costura em volta
   const hx = m === 'esporte' ? 0.074 : 0.092;
   const hy = m === 'esporte' ? 0.066 : 0.071;
@@ -165,6 +169,271 @@ function hub(b: Mb, r: number, m: SteerModel): void {
     }
   });
 }
+/** cor inteira da paleta */
+const W = 0xffffff;
+const arcPts = (r: number, a0: number, a1: number, z: number, n = 40): P3[] => Array.from({ length: n + 1 }, (_, i) => {
+  const a = a0 + ((a1 - a0) * i) / n;
+  return [Math.cos(a) * r, Math.sin(a) * r, z];
+});
+/** costura em cruz por dentro do aro */
+function lace(b: Mb, R: (a: number) => number, t: number, N: number, skip: (a: number) => boolean = () => false): void {
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU;
+    if (skip(a)) continue;
+    const s = i % 2 ? 1 : -1;
+    const P = (w: number, f: number): P3 => {
+      const q = Math.PI + f * 0.26;
+      const k = R(w) + Math.cos(q) * (t + 0.0002);
+      return [Math.cos(w) * k, Math.sin(w) * k, Math.sin(q) * (t + 0.0002)];
+    };
+    const z: P3[] = [P(a, s), P(((i + 0.72) / N) * TAU, -s)];
+    stitch(b, z, () => [-Math.cos(a), -Math.sin(a), 0], Math.hypot(z[1][0] - z[0][0], z[1][1] - z[0][1], z[1][2] - z[0][2]) * 0.99, 1, 0.0009);
+  }
+}
+/** parafusos de cabeça sextavada em roda */
+function bolts(b: Mb, r: number, n: number, z: number, q = 0.0042, a0 = 0): void {
+  b.use(tr('liso', 'direto', 0.22, 1), 0xc3c9ce);
+  for (let i = 0; i < n; i++) b.cyl(q, 0.005, 'z', Math.cos(a0 + (i / n) * TAU) * r, Math.sin(a0 + (i / n) * TAU) * r, z, 6, 0.0008);
+}
+/** almofada redonda ou superelíptica abaulada, com costura opcional */
+function puff(b: Mb, hx: number, hy: number, P: number, z: number, h: number, layer: Layer, slot: 'volante' | 'vivo' | 'friso', sew = 0.86): void {
+  const at = (q: number, a: number): P3 => {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const k = q / Math.pow(Math.abs(c) ** P + Math.abs(s) ** P, 1 / P);
+    return [k * c * hx, k * s * hy, z + h * Math.sqrt(Math.max(0, 1 - q ** 5)) + 0.003 * (1 - q * q)];
+  };
+  b.use(tr(layer, slot), W);
+  smooth(b, (u, v) => at(Math.sin(u * Math.PI * 0.5), v * TAU), 16, 56, false, true);
+  b.use(tr('plastico'), 0x111214);
+  smooth(b, (u, v) => {
+    const p = at(1, v * TAU);
+    return [p[0] * (1 - 0.2 * u), p[1] * (1 - 0.2 * u), z - u * 0.03];
+  }, 3, 56, false, true);
+  if (sew) stitch(b, Array.from({ length: 121 }, (_, i) => { const p = at(sew, (i / 120) * TAU); return [p[0], p[1], p[2] + 0.0003] as P3; }), () => [0, 0, 1]);
+}
+const NEW: Partial<Record<SteerModel, (b: Mb, r: number) => void>> = {
+  antigo(b, r0) {
+    const r = r0 * 1.05;
+    const zh = -0.03;
+    b.use(tr('liso', 'volante', 0.16), W);
+    torus(b, () => r, (a, t) => 0.0092 + 0.0011 * Math.max(0, -Math.sin(t)) * Math.sin(a * 24) ** 2, 0, TAU, 150, 14);
+    for (const s of [1, -1]) {
+      // quatro arames por lado, em leque, presos numa luva no aro
+      b.use(tr('liso', 'raio', 0.1, 1), W);
+      for (const y of [-0.03, -0.01, 0.01, 0.03]) b.tube([[s * 0.03, y * 0.5, zh + 0.004], [s * 0.12, y * 0.82, zh + 0.012], [s * (Math.sqrt(r * r - y * y) - 0.003), y, 0]], 0.0026, 10, 6);
+      b.use(tr('liso', 'volante', 0.16), W);
+      torus(b, () => r, () => 0.0122, (s > 0 ? 0 : Math.PI) - 0.17, (s > 0 ? 0 : Math.PI) + 0.17, 12, 14);
+      b.use(tr('liso', 'raio', 0.1, 1), W);
+      for (const d of [-0.17, 0.17]) torus(b, () => r, () => 0.0128, (s > 0 ? 0 : Math.PI) + d - 0.012, (s > 0 ? 0 : Math.PI) + d + 0.012, 2, 14);
+    }
+    // meia-lua da buzina
+    b.use(tr('liso', 'raio', 0.1, 1), W).tube(arcPts(0.112, Math.PI + 0.12, TAU - 0.12, 0.0), 0.0042, 12, 2);
+    for (const a of [Math.PI + 0.12, TAU - 0.12, -Math.PI / 2]) b.tube([[Math.cos(a) * 0.112, Math.sin(a) * 0.112, 0], [Math.cos(a) * 0.075, Math.sin(a) * 0.075, zh + 0.026], [Math.cos(a) * 0.03, Math.sin(a) * 0.03, zh + 0.014]], 0.0032, 10, 5);
+    b.lathe([[0, 0.026], [0.022, 0.024], [0.036, 0.016], [0.043, 0], [0.043, -0.03]].reverse() as [number, number][], 'z', 0, 0, zh, 44);
+    b.use(tr('liso', 'volante', 0.16), W).lathe([[0, 0.031], [0.018, 0.029], [0.025, 0.0225]].reverse() as [number, number][], 'z', 0, 0, zh, 36);
+    b.at(0, 0, zh + 0.0295, () => badge(b, 0, 0.0145));
+  },
+  luxo(b, r) {
+    const zh = -0.022;
+    const t0 = 0.0162;
+    const wood = (a: number) => Math.abs(da(a, Math.PI / 2)) < 0.62 || Math.abs(da(a, -Math.PI / 2)) < 0.5;
+    const seg = (a0: number, a1: number, l: Layer, slot: 'volante' | 'friso', n: number) => {
+      b.use(slot === 'friso' ? tr(l, slot, 0.16) : tr(l, slot), W);
+      torus(b, () => r, (a, t) => t0 + (slot === 'volante' ? 0.0022 * Math.max(0, Math.cos(t + Math.PI)) * (bump(da(a, 0.45), 0.2) + bump(da(a, Math.PI - 0.45), 0.2)) : 0), a0, a1, n, 18);
+    };
+    seg(Math.PI / 2 - 0.62, Math.PI / 2 + 0.62, 'madeira', 'friso', 34);
+    seg(-Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5, 'madeira', 'friso', 28);
+    seg(-Math.PI / 2 + 0.5, Math.PI / 2 - 0.62, 'couro', 'volante', 50);
+    seg(Math.PI / 2 + 0.62, 1.5 * Math.PI - 0.5, 'couro', 'volante', 50);
+    b.use(tr('liso', 'raio', 0.1, 1), W);
+    for (const a of [Math.PI / 2 - 0.62, Math.PI / 2 + 0.62, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5]) torus(b, () => r, () => t0 + 0.0007, a - 0.011, a + 0.011, 2, 18);
+    lace(b, () => r, t0, 170, wood);
+    // asas de preto brilhante com teclas, e V cromado embaixo
+    for (const s of [1, -1]) {
+      b.use(tr('liso', 'direto', 0.12), 0x0b0c0e);
+      for (const f of [1, -1]) smooth(b, (u, v) => {
+        const x = 0.06 + (r - 0.066) * u;
+        const w = 0.036 - 0.012 * Math.sin(u * Math.PI);
+        return [s * x, 0.012 + (v * 2 - 1) * w, zh + 0.016 + (0.006 - zh * 0.6) * u * u * 0.6 + f * 0.005 * Math.sqrt(Math.max(0, 1 - (v * 2 - 1) ** 6))];
+      }, 18, 10, s * f < 0);
+      b.use(tr('liso', 'raio', 0.1, 1), W);
+      for (const e of [1, -1]) b.tube(Array.from({ length: 10 }, (_, i) => { const u = i / 9; return [s * (0.075 + (r - 0.09) * u), 0.012 + e * (0.036 - 0.012 * Math.sin(u * Math.PI)), zh + 0.018 + (0.006 - zh * 0.6) * u * u * 0.6] as P3; }), 0.0016, 8, 2);
+      b.tube([[s * 0.03, -0.045, zh + 0.012], [s * 0.05, -0.12, zh + 0.016], [s * 0.075, -Math.sqrt(r * r - 0.075 * 0.075) + 0.006, 0]], 0.0058, 12, 6);
+      b.fine(() => {
+        // oito teclas e um rolete por lado
+        for (let i = 0; i < 4; i++) for (const e of [1, -1]) {
+          const x = s * (0.112 + (i % 2) * 0.021 + (i > 1 ? 0.044 : 0));
+          const y = 0.012 + e * 0.0105 + (i > 1 ? e * 0.0008 : 0);
+          b.use(tr('plastico'), 0x2a2d31).box(0.018, 0.0155, 0.006, x, y, zh + 0.024 + (i > 1 ? 0.002 : 0), 0.0024);
+          b.use(tr('liso', 'direto', 0.5), 0xe4e9ee, 0.4).box(i % 2 ? 0.007 : 0.0018, 0.0018, 0.0008, x, y, zh + 0.0272 + (i > 1 ? 0.002 : 0), 0);
+        }
+        b.use(tr('escovado', 'raio'), W).cyl(0.0078, 0.02, 'x', s * 0.1535 * 0.94, 0.012, zh + 0.0235, 18, 0.002);
+      });
+    }
+    puff(b, 0.092, 0.056, 3, zh + 0.012, 0.022, 'couro', 'volante');
+    b.use(tr('liso', 'led'), W, 1).tube(arcPts(0.0275, 0, TAU, zh + 0.0372, 60), 0.0011, 7, 1);
+    b.at(0, 0, zh + 0.0365, () => badge(b, 0, 0.02));
+  },
+  trabalho(b, r) {
+    const zh = -0.034;
+    b.use(tr('plastico', 'volante', 0.8), W);
+    torus(b, () => r, (a, t) => 0.0186 + 0.0034 * Math.max(0, Math.cos(t + Math.PI)) * (Math.sin(a * 18) ** 2) - 0.0012 * Math.sin(a * 18) ** 8, 0, TAU, 190, 16);
+    // aletas de borracha na frente, só nas pegadas das mãos
+    b.fine(() => {
+      for (const c of [0.2, Math.PI - 0.2]) for (let i = -6; i <= 6; i++) torus(b, () => r, () => 0.0205, c + i * 0.06 - 0.009, c + i * 0.06 + 0.009, 1, 14);
+    });
+    for (const a of [0.28, Math.PI - 0.28, -Math.PI / 2]) {
+      b.at(0, 0, 0, () => {
+        b.use(tr('liso', 'raio', 0.4, 0.6), W);
+        const L = Math.hypot(r - 0.05, -zh);
+        b.at((r + 0.04) / 2, 0, zh / 2, () => {
+          b.box(L + 0.012, 0.036, 0.0065, 0, 0, 0, 0.0014);
+          for (const s of [1, -1]) b.box(L, 0.005, 0.011, 0, s * 0.0165, -0.004, 0.0012);
+        }, 0, -Math.atan2(-zh, r - 0.05), 0);
+        b.use(tr('liso', 'direto', 0.22, 1), 0xc3c9ce);
+        for (const y of [-0.009, 0.009]) b.cyl(0.0048, 0.006, 'z', 0.071, y, zh + 0.0125, 6, 0.0008);
+        b.use(tr('plastico', 'volante', 0.8), W).box(0.026, 0.046, 0.026, r - 0.016, 0, -0.003, 0.007);
+      }, 0, 0, a);
+    }
+    b.use(tr('liso', 'raio', 0.4, 0.6), W).lathe([[0, 0.012], [0.05, 0.012], [0.056, 0.007], [0.056, -0.02]].reverse() as [number, number][], 'z', 0, 0, zh, 40);
+    b.use(tr('liso', 'vivo', 0.5), W).lathe([[0, 0.027], [0.022, 0.0255], [0.03, 0.02], [0.031, 0.011]].reverse() as [number, number][], 'z', 0, 0, zh, 36);
+    bolts(b, 0.042, 6, zh + 0.0135, 0.0044, 0.5);
+    b.fine(() => b.at(0, 0, zh + 0.0268, () => {
+      // corneta em relevo no botão
+      b.use(tr('liso', 'direto', 0.6), 0x15171a).tube([[-0.011, 0, 0], [0.002, 0, 0], [0.011, 0.007, 0]], 0.0013, 6, 3).tube([[0.002, 0, 0], [0.011, -0.007, 0]], 0.0013, 6, 2).tube([[0.011, 0.007, 0], [0.011, -0.007, 0]], 0.0013, 6, 1);
+    }));
+  },
+  corrida(b, r) {
+    const zh = -0.05;
+    const t0 = 0.0162;
+    const tube = (a: number, t: number) => t0 + 0.0042 * (bump(da(a, 0.5), 0.17) + bump(da(a, Math.PI - 0.5), 0.17)) * (0.35 + 0.65 * Math.max(0, Math.cos(t + Math.PI)));
+    b.use(tr('camurca', 'volante'), W);
+    torus(b, () => r, tube, Math.PI / 2 + 0.085, Math.PI / 2 - 0.085 + TAU, 140, 18);
+    b.use(tr('camurca', 'vivo'), W);
+    torus(b, () => r, () => t0 + 0.0004, Math.PI / 2 - 0.085, Math.PI / 2 + 0.085, 8, 18);
+    lace(b, () => r, t0, 150, (a) => Math.abs(da(a, Math.PI / 2)) < 0.09);
+    // raios: duas longarinas com travessas, vazados de verdade
+    for (const a of [0.05, Math.PI - 0.05, -Math.PI / 2]) b.at(0, 0, 0, () => {
+      b.use(tr('liso', 'raio', 0.34, 0.8), W);
+      const y = (u: number) => 0.024 - 0.007 * u;
+      const zz = (u: number) => zh + 0.006 - zh * u ** 1.7 - 0.006 * u;
+      for (const s of [1, -1]) smooth(b, (u, v) => { const q = v * TAU; return [0.045 + (r - 0.05) * u, s * y(u) + Math.cos(q) * 0.0056, zz(u) + Math.sin(q) * 0.0034]; }, 14, 14, s > 0 ? false : false, true);
+      for (const u of [0.1, 0.42, 0.74]) b.box(0.012, y(u) * 2, 0.0056, 0.045 + (r - 0.05) * u, 0, zz(u), 0.0014, 0, -0.18);
+    }, 0, 0, a);
+    b.use(tr('liso', 'raio', 0.34, 0.8), W).lathe([[0.03, 0.01], [0.054, 0.01], [0.058, 0.006], [0.058, -0.008]].reverse() as [number, number][], 'z', 0, 0, zh, 44);
+    bolts(b, 0.0465, 6, zh + 0.0115, 0.0038);
+    b.use(tr('liso', 'direto', 0.4), 0x131417).lathe([[0, 0.022], [0.02, 0.021], [0.029, 0.016], [0.032, 0.006]].reverse() as [number, number][], 'z', 0, 0, zh, 40);
+    b.use(tr('liso', 'vivo', 0.3), W).lathe([[0.0255, 0.0192], [0.0275, 0.0195], [0.0295, 0.0165]].reverse() as [number, number][], 'z', 0, 0, zh, 40);
+    b.at(0, 0, zh + 0.0205, () => badge(b, 0, 0.015));
+    b.fine(() => {
+      for (const [x, c] of [[0.088, 0xd8281c], [-0.088, 0x1f6fe0]] as [number, number][]) {
+        b.use(tr('liso', 'direto', 0.13, 1), 0x9aa1a8).lathe([[0.0098, 0], [0.0098, 0.007], [0.0078, 0.0075]].reverse() as [number, number][], 'z', x, 0.002, zh + 0.017, 24);
+        b.use(tr('liso', 'direto', 0.28), c, 0.12).lathe([[0, 0.012], [0.005, 0.0115], [0.0076, 0.0085], [0.0076, 0]].reverse() as [number, number][], 'z', x, 0.002, zh + 0.017, 22);
+      }
+    });
+  },
+  futuro(b, r) {
+    const hx = r * 1.02;
+    const hy = r * 0.74;
+    const P = 3.6;
+    const R = (a: number) => 1 / Math.pow((Math.abs(Math.cos(a)) / hx) ** P + (Math.abs(Math.sin(a)) / hy) ** P, 1 / P);
+    // laterais grossas de pegar, travessas finas em cima e embaixo
+    const slim = (a: number) => Math.max(0, Math.min(1, (Math.abs(Math.sin(a)) - 0.62) / 0.2));
+    const tube = (a: number, t: number) => 0.0172 - 0.0078 * slim(a) + 0.003 * (1 - slim(a)) * Math.max(0, Math.cos(t + Math.PI)) * Math.cos(a * 2) ** 4;
+    const q = 0.86;
+    for (const [a0, a1, l, sl] of [[-q, q, 'couro', 'volante'], [Math.PI - q, Math.PI + q, 'couro', 'volante'], [q, Math.PI - q, 'fibra', 'friso'], [Math.PI + q, TAU - q, 'fibra', 'friso']] as [number, number, Layer, 'volante' | 'friso'][]) {
+      b.use(tr(l, sl), W);
+      torus(b, R, tube, a0, a1, 44, 18);
+    }
+    b.use(tr('liso', 'raio', 0.12, 1), W);
+    for (const a of [q, Math.PI - q, Math.PI + q, TAU - q]) torus(b, R, (w, t) => tube(w, t) + 0.0008, a - 0.012, a + 0.012, 2, 18);
+    // fio de luz por cima
+    b.use(tr('liso', 'led'), W, 1).tube(Array.from({ length: 31 }, (_, i) => { const a = q + 0.1 + ((Math.PI - 2 * q - 0.2) * i) / 30; return [Math.cos(a) * R(a), Math.sin(a) * R(a), 0.0098] as P3; }), 0.0016, 8, 1);
+    // asa única de lado a lado e tela no meio
+    const zh = -0.018;
+    b.use(tr('escovado', 'raio'), W);
+    for (const f of [1, -1]) smooth(b, (u, v) => {
+      const x = (u * 2 - 1) * (hx - 0.004);
+      const k = Math.abs(x) / hx;
+      const s = v * 2 - 1;
+      return [x, -0.012 + s * (0.044 - 0.022 * k * k), zh * (1 - k * k) + f * 0.0055 * Math.sqrt(Math.max(0, 1 - s ** 6))];
+    }, 32, 10, f < 0);
+    b.use(tr('liso', 'direto', 0.1), 0x07090c).box(0.15, 0.084, 0.012, 0, -0.012, zh + 0.0085, 0.0055);
+    b.use(tr('liso', 'raio', 0.12, 1), W);
+    for (const s of [1, -1]) b.box(0.14, 0.0016, 0.004, 0, -0.012 + s * 0.0425, zh + 0.012, 0.0006);
+    b.fine(() => {
+      const Z = zh + 0.0149;
+      b.use(tr('liso', 'led'), W, 1).tube(arcPts(0.027, -0.5, Math.PI + 0.5, Z, 30).map(([x, y, z]) => [x, y - 0.016, z] as P3), 0.0013, 6, 1);
+      b.use(tr('liso', 'direto', 0.5), 0xdfe7ee, 0.7);
+      for (let i = 0; i < 9; i++) { const a = -0.3 + (i / 8) * (Math.PI + 0.6); b.at(Math.cos(a) * 0.0225, Math.sin(a) * 0.0225 - 0.016, Z, () => b.box(0.0036, 0.0011, 0.0006, 0, 0, 0, 0), 0, 0, a); }
+      for (const s of [1, -1]) for (let i = 0; i < 3; i++) b.box(0.017 - i * 0.004, 0.0022, 0.0006, s * 0.052, 0.006 - i * 0.012, Z, 0);
+      for (const s of [1, -1]) for (let i = 0; i < 3; i++) {
+        const y = 0.006 - i * 0.018;
+        b.use(tr('liso', 'direto', 0.3), 0x15181c).lathe([[0, 0.004], [0.006, 0.0036], [0.0072, 0]].reverse() as [number, number][], 'z', s * 0.101, y, zh * 0.8 + 0.006, 20);
+        b.use(tr('liso', 'led'), W, 1).lathe([[0.0072, 0.0014], [0.0082, 0.0018], [0.0086, 0]].reverse() as [number, number][], 'z', s * 0.101, y, zh * 0.8 + 0.006, 20);
+      }
+    });
+    b.at(0, -0.015, zh + 0.0143, () => badge(b, 0, 0.012));
+  },
+  corda(b, r0) {
+    const r = r0 * 1.07;
+    const zh = -0.03;
+    const N = 84;
+    // tira de couro enrolada em espiral no aro inteiro
+    b.use(tr('couro', 'volante'), W);
+    torus(b, () => r, (a, t) => 0.0132 + 0.0019 * Math.abs(Math.sin((a * N + t) / 2)) ** 0.6, 0, TAU, 300, 14);
+    b.use(tr('liso', 'costura', 0.8), W);
+    for (const c of [0.24, Math.PI - 0.24, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3]) for (const d of [-0.03, 0, 0.03]) torus(b, () => r, () => 0.0164, c + d - 0.01, c + d + 0.01, 2, 14);
+    // dois pares de raios em V, de barra redonda
+    b.use(tr('liso', 'raio', 0.12, 1), W);
+    for (const a of [0.24, Math.PI - 0.24, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3]) b.tube([[Math.cos(a) * 0.035, Math.sin(a) * 0.035, zh], [Math.cos(a) * 0.12, Math.sin(a) * 0.12, zh + 0.006], [Math.cos(a) * (r - 0.004), Math.sin(a) * (r - 0.004), 0]], 0.0062, 14, 7);
+    b.lathe([[0.03, 0.012], [0.058, 0.01], [0.064, 0.002], [0.062, -0.022]].reverse() as [number, number][], 'z', 0, 0, zh, 48);
+    puff(b, 0.054, 0.054, 2, zh + 0.008, 0.018, 'couro', 'volante', 0.8);
+    b.at(0, 0, zh + 0.0285, () => badge(b, 0, 0.019));
+    // pomo de girar com uma mão, preso por abraçadeira
+    b.at(Math.cos(2.35) * r, Math.sin(2.35) * r, 0, () => {
+      b.use(tr('liso', 'raio', 0.12, 1), W).box(0.026, 0.04, 0.012, 0, 0, 0.011, 0.003, 0, 0, 2.35).cyl(0.0052, 0.03, 'z', 0, 0, 0.03, 14, 0.001);
+      b.lathe([[0.012, 0.036], [0.013, 0.04], [0.011, 0.043]].reverse() as [number, number][], 'z', 0, 0, 0, 24);
+      b.use(tr('liso', 'vivo', 0.14), W).lathe([[0, 0.079], [0.01, 0.0775], [0.0185, 0.07], [0.0215, 0.059], [0.018, 0.049], [0.01, 0.043]].reverse() as [number, number][], 'z', 0, 0, 0, 30);
+      b.fine(() => b.use(tr('liso', 'raio', 0.12, 1), W).lathe([[0, 0.0797], [0.0068, 0.0792], [0.0078, 0.0778]].reverse() as [number, number][], 'z', 0, 0, 0, 24));
+    });
+  },
+  corrente(b, r) {
+    const zh = -0.026;
+    const N = 28;
+    const p = (r * TAU) / N;
+    b.use(tr('liso', 'raio', 0.14, 1), W);
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU;
+      b.at(Math.cos(a) * r, Math.sin(a) * r, 0, () => b.at(0, 0, 0, () => {
+        // elo: dois lados retos e pontas redondas
+        const L = p * 0.5 + 0.0052 - 0.0105;
+        const pts: P3[] = [];
+        for (let k = 0; k <= 16; k++) {
+          const q = (k / 16) * TAU;
+          pts.push([Math.cos(q) * 0.0105, Math.sin(q) * 0.0105 + Math.sign(Math.sin(q) + 1e-6) * Math.min(1, Math.abs(Math.sin(q)) * 4) * L, 0]);
+        }
+        b.tube(pts, 0.0052, 8, 2);
+      }, 0, i % 2 ? Math.PI / 2 : 0, 0), 0, 0, a);
+    }
+    // alma de couro por dentro dos elos: dá o que segurar
+    b.use(tr('couro', 'volante'), W);
+    torus(b, () => r, () => 0.0066, 0, TAU, 120, 10);
+    // cinco raios de barra quadrada torcida
+    for (let i = 0; i < 5; i++) b.at(0, 0, 0, () => {
+      b.use(tr('liso', 'raio', 0.14, 1), W);
+      smooth(b, (u, v) => {
+        const q = v * TAU + u * 7;
+        const k = (0.0088 - 0.0022 * u) / Math.pow(Math.abs(Math.cos(v * TAU)) ** 4 + Math.abs(Math.sin(v * TAU)) ** 4, 0.25);
+        return [0.04 + (r - 0.046) * u, Math.cos(q) * k, zh * (1 - u * u) + Math.sin(q) * k];
+      }, 40, 16, false, true);
+      b.lathe([[0.0125, r - 0.03], [0.014, r - 0.022], [0.0125, r - 0.014]], 'x', 0, 0, -0.003, 18);
+    }, 0, 0, Math.PI / 2 + (i / 5) * TAU);
+    b.use(tr('couro', 'volante'), W).lathe([[0, 0.014], [0.05, 0.012], [0.057, 0.004], [0.057, -0.02]].reverse() as [number, number][], 'z', 0, 0, zh, 44);
+    b.at(0, 0, zh + 0.0135, () => badge(b, 0, 0.043));
+  },
+};
 /** volante no lugar: userData.spin gira em z (interface do Cockpit) */
 export function steerWheel(m: SteerModel, r = 0.225, rx = 0.62, mat?: THREE.Material): THREE.Group {
   const g = new THREE.Group();
@@ -172,6 +441,8 @@ export function steerWheel(m: SteerModel, r = 0.225, rx = 0.62, mat?: THREE.Mate
   const spin = part((b) => {
     if (b.far) return;
     b.edge = 0;
+    const make = NEW[m];
+    if (make) return make(b, r);
     rim(b, r, m);
     hub(b, r, m);
   }, 14, 0.02);

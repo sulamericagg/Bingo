@@ -15,7 +15,7 @@ import { roadEnv } from './env';
 
 export const LAYERS = ['liso', 'couro', 'plastico', 'tecido', 'fibra', 'madeira', 'escovado', 'tapete', 'furado', 'feltro', 'grade', 'camurca'] as const;
 export type Layer = (typeof LAYERS)[number];
-export const SLOTS = ['direto', 'banco', 'miolo', 'costura', 'painel', 'painel2', 'friso', 'vivo', 'forro', 'piso', 'volante', 'led', 'cortina'] as const;
+export const SLOTS = ['direto', 'banco', 'miolo', 'costura', 'painel', 'painel2', 'friso', 'vivo', 'forro', 'piso', 'volante', 'led', 'cortina', 'porta', 'raio'] as const;
 export type Slot = (typeof SLOTS)[number];
 /** tamanho de um ladrilho (m), força do relevo, aspereza e metal de fábrica */
 const DEF: Record<Layer, [number, number, number, number]> = {
