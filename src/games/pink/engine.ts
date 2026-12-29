@@ -264,6 +264,7 @@ export class Engine {
     } else {
       this.camv.pose({ x: this.fp.x, y: this.fp.y, z: this.fp.z, yaw: this.fpc.yaw + Math.PI, pitch: this.fpc.pitch, eye: 1.25, dist: 3.6, smooth: 0.08, dt, block: (x0, _y0, z0, x1, _y1, z1) => this.camBlock(x0, z0, x1, z1) }, this.camera);
     }
+    this.applyView(dt);
     this.me.root.position.set(this.fp.x, this.fp.y, this.fp.z);
     this.pele?.update(dt);
     this.me.update(dt, this.camera, { yaw: this.fpc.yaw + Math.PI, speed: Math.hypot(this.fp.vx, this.fp.vz), act: -1, hurt: this.tripT > 0, lean: this.carry ? 0.1 : 0 });
@@ -290,6 +291,44 @@ export class Engine {
       }
     }
     return k;
+  }
+  /** câmera parada olhando um trabalho (balcão do caixa); null = volta para os olhos, sem pulo */
+  view: { p: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  private viewK = 0;
+  private viewP = new THREE.Vector3();
+  private viewQ = new THREE.Quaternion();
+  private applyView(dt: number): void {
+    const v = this.view;
+    const c = this.camera;
+    if (v) {
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v.p, v.look, c.up));
+      if (this.viewK <= 0) {
+        this.viewP.copy(v.p);
+        this.viewQ.copy(q);
+      } else {
+        const k = 1 - Math.exp(-dt * 7);
+        this.viewP.lerp(v.p, k);
+        this.viewQ.slerp(q, k);
+      }
+    }
+    this.viewK = Math.max(0, Math.min(1, this.viewK + (v ? dt : -dt) / 0.35));
+    const f0 = (this.camv.mode === 'fp' ? 68 : 60) * (c.aspect < 1.2 ? 1.25 : 1);
+    const f = f0 + ((c.aspect < 1.2 ? 74 : 52) - f0) * this.viewK;
+    if (Math.abs(c.fov - f) > 0.01) {
+      c.fov = f;
+      c.updateProjectionMatrix();
+    }
+    if (this.viewK <= 0) return;
+    const e = this.viewK * this.viewK * (3 - 2 * this.viewK);
+    c.position.lerp(this.viewP, e);
+    c.quaternion.slerp(this.viewQ, e);
+  }
+  /** raio que sai do ponto (x, y) da tela */
+  canvasRay(x: number, y: number): THREE.Ray {
+    const b = this.root.getBoundingClientRect();
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), this.camera);
+    return rc.ray;
   }
   /** ponto do chão sob a mira (y = 0), até `max` m */
   floorHit(max = 4): THREE.Vector3 | null {
@@ -569,7 +608,7 @@ export class Engine {
     if (this.camv.mode === 'fp') {
       const box = this.carry?.kind === 'box' || this.carry?.kind === 'parcel';
       this.heldPivot.add(m);
-      this.held = new HeldItem(m, { base: box ? [0.02, -0.5, -0.78] : this.carry?.kind === 'trash' ? [0.4, -0.58, -0.86] : [0.2, -0.24, -0.42], rot: box ? [0.12, 0.25, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
+      this.held = new HeldItem(m, { base: box ? [0.06, -0.62, -0.84] : this.carry?.kind === 'trash' ? [0.4, -0.58, -0.86] : [0.2, -0.24, -0.42], rot: box ? [0.12, 0.25, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
     } else {
       this.held = null;
       this.scene.add(m);

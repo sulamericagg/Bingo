@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { artePlane, arteMat } from './arte';
 import { isGrocery } from './brand';
 import { slotSpecs, type FurnKind } from './data';
+import { STEP, STEP_H } from './npc';
 import { GB, geoQuality } from './geo';
 import type { Kit } from './mats';
 import { Builder, rbox } from './shapes';
@@ -546,6 +547,12 @@ export function buildMovel(kit: Kit, kind: FurnKind, W: number, D: number, H: nu
       // docinhos na frente do caixa (tentação da fila)
       b.add(rbox(W - 0.2, 0.1, 0.06, 0.012, 1), m.white, 0, 0.84, D / 2 + 0.025);
       for (const s of [-1, 1]) b.add(artePlane('candy', (W - 0.24) / 2, 0.078, 0, 1, s > 0 ? 0.5 : 0, s > 0 ? 1 : 0.5), m.arte, (s * (W - 0.24)) / 4, 0.843, D / 2 + 0.0558);
+      // degrau do cliente: o Bloop é baixinho e precisa enxergar o balcão
+      const sz = D / 2 + (STEP.z0 + STEP.z1) / 2;
+      const sd = STEP.z1 - STEP.z0;
+      b.add(rbox(STEP.w, STEP_H - 0.03, sd, 0.03, 3), m.white, 0, (STEP_H - 0.03) / 2, sz);
+      b.add(rbox(STEP.w + 0.03, 0.03, sd + 0.03, 0.013, 2), m.acc, 0, STEP_H - 0.015, sz);
+      for (let i = 0; i < 4; i++) b.add(rbox(STEP.w - 0.1, 0.006, 0.02, 0.003, 1), m.dark, 0, STEP_H + 0.001, sz + (i - 1.5) * 0.13);
       // esteira: borda de inox, rolinhos nas pontas e lona andando
       const bx = 0.33;
       const bl = pro ? 0.78 : 0.62;

@@ -36,6 +36,8 @@ export interface CheckoutJob {
   /** gaveta do caixa (mexe nela de verdade) */
   drawer: Drawer;
   onScan?(n: number): void;
+  /** mudou de etapa (card, pix, cash): a câmera acompanha */
+  onStage?: (st: string) => void;
   onDone(r: CheckoutResult): void;
   onCancel(): void;
 }
@@ -122,7 +124,7 @@ export class CheckoutUI {
     const n = j.items.length;
     if (this.stage === 'scan')
       // a tela inteira é o balcão: tocar passa o produto da frente
-      body = `<div class="tap${j.auto ? '' : ' item next'}" role="button" aria-label="${esc(t('pink.ck.scan', 'Toque nos produtos para passar'))}">${j.auto || this.scanned ? '' : `<span class="go">${ic('hand', 40)}</span>`}</div>`;
+      body = `<div class="tap${j.auto ? '' : ' go1'}" role="button" aria-label="${esc(t('pink.ck.scan', 'Toque nos produtos para passar'))}">${j.auto || this.scanned ? '' : `<span class="go">${ic('hand', 40)}</span>`}</div>`;
     else if (this.pay === 'card' || this.pay === 'pix') {
       const pix = this.pay === 'pix';
       const swipe = !pix && this.oldCard;
@@ -144,7 +146,7 @@ export class CheckoutUI {
         .sort((a, b) => b[0] - a[0])
         .map(([c, n]) => `<span class="pile${isCoin(c) ? ' coins' : ''}">${Array.from({ length: n }, (_, i) => this.money1(c, i === n - 1 && c === lastC ? 'last' : '').replace('<i ', `<i style="--k:${i}" `)).join('')}</span>`)
         .join('');
-      body = `<div class="cash">
+      body = `<div class="cpan"><div class="cash">
         <div class="cl"><div class="lbl">${ic('note', 20)}${esc(t('pink.ck.paid', 'Recebido'))}</div><div class="rcv">${this.paid.map((c) => this.money1(c)).join('')}</div><div class="lbl">${esc(t('pink.ck.change', 'Troco'))} <b class="big">${esc(fmtC(ch))}</b></div></div>
         <div class="counter ${g > ch ? 'bad' : ok ? 'ok' : ''}"><div class="stk">${stack}</div><b>${esc(fmtC(g))}</b></div>
         <div class="acts"><button class="pk-b w" data-a="undo" aria-label="${esc(t('pink.ck.undo', 'Devolver'))}">${ic('rotate', 22)}</button>
@@ -152,17 +154,21 @@ export class CheckoutUI {
         <div class="drawer">${DENOMS.map((c) => {
           const n = j.drawer[c] ?? 0;
           return `<button class="tray${n ? '' : ' empty'}" data-m="${c}" aria-label="${esc(fmtC(c))}">${this.money1(c)}<small>${n}</small></button>`;
-        }).join('')}${!can && !this.askedChange ? `<button class="pk-b o nochg" data-a="ask">${ic('question', 22)}${esc(t('pink.ck.ask', 'Sem troco! Tem trocado?'))}</button>` : ''}</div>`;
+        }).join('')}${!can && !this.askedChange ? `<button class="pk-b o nochg" data-a="ask">${ic('question', 22)}${esc(t('pink.ck.ask', 'Sem troco! Tem trocado?'))}</button>` : ''}</div></div>`;
     }
     const soFar = j.items.slice(0, this.scanned).reduce((a, b) => a + b.price, 0);
-    this.el.dataset.st = this.stage === 'scan' ? 'scan' : this.pay;
+    const st = this.stage === 'scan' ? 'scan' : this.pay;
+    if (this.el.dataset.st !== st) {
+      this.el.dataset.st = st;
+      if (st !== 'scan') j.onStage?.(st);
+    }
     this.el.innerHTML = `<div class="hd">${ic(this.stage === 'scan' ? 'cart' : this.pay === 'cash' ? 'cash' : this.pay, 24)}${this.stage === 'scan' ? `<small>${this.scanned}/${n}</small>` : ''}<span class="tot">${esc(money(soFar))}</span>
       <button class="h3-b sm red" data-a="x" aria-label="${esc(t('pink.cancel', 'Cancelar'))}">${ic('close', 24)}</button></div>${body}`;
     this.bind();
   }
   private bind(): void {
     const j = this.job;
-    this.el.querySelectorAll<HTMLElement>('.item').forEach((e) =>
+    this.el.querySelectorAll<HTMLElement>('.go1').forEach((e) =>
       e.addEventListener('click', () => {
         if (this.stage === 'scan' && !j.auto) this.scanOne();
       }),
@@ -368,23 +374,23 @@ export class PosTela {
     x.fillStyle = '#fff';
     x.textAlign = 'left';
     x.fillText(brandName(), 16, 22);
-    const from = Math.max(0, done - 5);
+    const from = Math.max(0, done - 3);
     items.slice(from, done).forEach((it, i) => {
-      const y = 68 + i * 34;
+      const y = 74 + i * 52;
       x.globalAlpha = i === done - from - 1 ? 1 : 0.62;
-      x.font = gameFont(500, 23);
+      x.font = gameFont(600, 32);
       x.textAlign = 'left';
-      x.fillText(it.p.name.slice(0, 24), 16, y);
+      x.fillText(it.p.name.slice(0, 17), 16, y);
       x.textAlign = 'right';
       x.fillText(money(it.price), 496, y);
     });
     x.globalAlpha = 1;
     x.fillStyle = '#1d2a33';
-    x.fillRect(0, 248, 512, 80);
+    x.fillRect(0, 230, 512, 98);
     x.fillStyle = '#7dff9a';
-    x.font = gameFont(700, 50);
+    x.font = gameFont(700, 74);
     x.textAlign = 'right';
-    x.fillText(money(items.slice(0, done).reduce((a, b) => a + b.price, 0)), 496, 292);
+    x.fillText(money(items.slice(0, done).reduce((a, b) => a + b.price, 0)), 496, 282);
     this.tex.needsUpdate = true;
   }
   dispose(): void {

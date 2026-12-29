@@ -5,9 +5,8 @@
  *  Tudo é um plano por área (4 chamadas de desenho no máximo), só enquanto posiciona.
  * ============================================================ */
 import * as THREE from 'three';
-import type { Area, Zone } from './regras';
+import type { Grid, Zone } from './regras';
 
-const CELL = 0.25;
 const mat = (tex: THREE.Texture, order: number) => {
   const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 - order, polygonOffsetUnits: -2 - order });
   m.fog = false;
@@ -90,10 +89,10 @@ export class PlaceGuide {
   private footTex: Record<'ok' | 'bad', THREE.Texture>;
   constructor(
     scene: THREE.Object3D,
-    /** retângulos do chão da loja */
-    rooms: Area[],
+    /** grades do chão da loja */
+    rooms: Grid[],
     free: (x: number, z: number) => boolean,
-    size: [number, number],
+    private size: [number, number],
     zones: Zone[],
   ) {
     this.group.name = 'placeGuide';
@@ -113,7 +112,7 @@ export class PlaceGuide {
       return texOf(c);
     };
     this.footTex = { ok: mk('#38d273'), bad: mk('#ff4b5c') };
-    this.foot = this.plane(size[0] + 0.06, size[1] + 0.06, this.footTex.ok, 0.018, 2);
+    this.foot = this.plane(size[0], size[1], this.footTex.ok, 0.018, 2);
     for (const z of zones) {
       const w = z.x1 - z.x0;
       const d = z.z1 - z.z0;
@@ -128,28 +127,30 @@ export class PlaceGuide {
     this.group.add(m);
     return m;
   }
-  private floor(r: Area, free: (x: number, z: number) => boolean): void {
-    const nx = Math.round((r.x1 - r.x0) / CELL);
-    const nz = Math.round((r.z1 - r.z0) / CELL);
+  private floor(r: Grid, free: (x: number, z: number) => boolean): void {
+    const { nx, nz } = r;
     const px = nx * nz > 1200 ? 16 : 32;
     const [c, g] = canvas(nx * px, nz * px);
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
-        const ok = free(r.x0 + (i + 0.5) * CELL, r.z0 + (j + 0.5) * CELL);
+        const ok = free(r.x0 + (i + 0.5) * r.cx, r.z0 + (j + 0.5) * r.cz);
         g.fillStyle = ok ? 'rgba(74,222,128,.34)' : 'rgba(255,86,100,.30)';
         g.beginPath();
         g.roundRect(i * px + 1.5, j * px + 1.5, px - 3, px - 3, px * 0.2);
         g.fill();
       }
-    const m = this.plane(r.x1 - r.x0, r.z1 - r.z0, texOf(c), 0.013, 0);
-    m.position.x = (r.x0 + r.x1) / 2;
-    m.position.z = (r.z0 + r.z1) / 2;
+    const m = this.plane(nx * r.cx, nz * r.cz, texOf(c), 0.013, 0);
+    m.position.x = r.x0 + (nx * r.cx) / 2;
+    m.position.z = r.z0 + (nz * r.cz) / 2;
+  }
+  /** contorno do tamanho exato dos quadradinhos ocupados (já girado) */
+  fit(w: number, d: number): void {
+    this.foot.scale.set(w / this.size[0], 1, d / this.size[1]);
   }
   /** move o contorno e as áreas; as áreas saem do cálculo já giradas */
   update(x: number, z: number, r: number, ok: boolean, zones: Zone[], t: number): void {
     this.foot.position.x = x;
     this.foot.position.z = z;
-    this.foot.rotation.y = (r * Math.PI) / 2;
     const fm = this.foot.material as THREE.MeshBasicMaterial;
     fm.map = ok ? this.footTex.ok : this.footTex.bad;
     fm.opacity = 0.8 + Math.sin(t * 5) * 0.2;

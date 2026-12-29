@@ -24,6 +24,11 @@ export interface HudCb {
   slot(i: number): void;
   goals(): void;
 }
+export interface RingItem {
+  id: string;
+  icon: string;
+  name: string;
+}
 export interface HotSlot {
   icon: string;
   n?: number;
@@ -72,12 +77,13 @@ export class Hud {
       <div class="pk-banner h3-tag" role="status"></div>
       <div class="pk-bot">
         <div class="pk-meters">
-          <div class="h3-m" data-m="beauty" hidden>${ic('sparkle', 22)}</div>
-          <div class="h3-m" data-m="clean" hidden>${ic('mop', 22)}</div>
-          <div class="h3-m" data-m="stock" hidden>${ic('shelf', 22)}</div>
+          <button class="h3-m" data-m="beauty" aria-label="${esc(t('pink.m.beauty', 'Beleza da loja'))}" hidden>${ic('sparkle', 22)}</button>
+          <button class="h3-m" data-m="clean" aria-label="${esc(t('pink.m.clean', 'Limpeza'))}" hidden>${ic('mop', 22)}</button>
+          <button class="h3-m" data-m="stock" aria-label="${esc(t('pink.m.stock', 'Prateleiras cheias'))}" hidden>${ic('shelf', 22)}</button>
         </div>
         <div class="pk-hot pk-pe"></div>
       </div>
+      <div class="pk-mcard" role="status" hidden></div>
       <button class="h3-b pk-btn pk-act2 green" data-a="act2" hidden></button>
       <button class="h3-b pk-btn pk-drop" data-a="drop" aria-label="${esc(t('pink.drop', 'Soltar'))}" hidden>${ic('drop', 38)}</button>
       <button class="h3-b pk-btn pk-run blue" data-a="run" aria-label="${esc(t('pink.run', 'Correr'))}">${ic('run', 40)}</button>
@@ -102,6 +108,8 @@ export class Hud {
     b('[data-a=rot]', { onPress: () => cb.rotate() });
     b('[data-a=cancel]', { onPress: () => cb.cancel() });
     b('[data-a=goals]', { onPress: () => cb.goals() });
+    for (const m of ['beauty', 'clean', 'stock']) b(`[data-m=${m}]`, { onPress: () => this.meterCard(m) });
+    this.q('.pk-mcard').addEventListener('pointerdown', () => this.meterCard(null));
     this.q('.pk-hot').addEventListener('pointerdown', (e) => {
       const s = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
       if (!s) return;
@@ -206,6 +214,38 @@ export class Hud {
   carrying(on: boolean): void {
     this.once('carry', String(on), () => (this.q('[data-a=drop]').hidden = !on));
   }
+  /** botões redondos em volta do dedo (segurar num móvel); devolve como fechar */
+  ring(x: number, y: number, title: string, items: RingItem[], pick: (id: string) => void): () => void {
+    const b = this.el.getBoundingClientRect();
+    const d = document.createElement('div');
+    d.className = 'pk-ring';
+    const step = 86;
+    const W = items.length * step;
+    const cx = Math.max(W / 2 + 12, Math.min(b.width - W / 2 - 12, x - b.left));
+    // acima do dedo; perto do topo, abaixo dele
+    const up = y - b.top > 170;
+    const cy = up ? y - b.top - 74 : y - b.top + 78;
+    d.innerHTML = `<i class="p" style="left:${x - b.left}px;top:${y - b.top}px"></i><span class="t h3-tag" style="left:${cx}px;top:${cy + (up ? -62 : 62)}px">${esc(title)}</span>${items.map((it, i) => `<button class="h3-b sm" data-id="${it.id}" aria-label="${esc(it.name)}" style="left:${cx + (i - (items.length - 1) / 2) * step}px;top:${cy}px">${ic(it.icon, 30)}</button><span class="n" style="left:${cx + (i - (items.length - 1) / 2) * step}px;top:${cy + 36}px">${esc(it.name)}</span>`).join('')}`;
+    this.el.classList.add('rg');
+    const close = () => {
+      d.remove();
+      this.el.classList.remove('rg');
+    };
+    // o próprio toque que abriu ainda está na tela: só vale um toque novo
+    d.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id;
+      close();
+      if (id) pick(id);
+    });
+    this.el.appendChild(d);
+    return close;
+  }
+  /** no caixa: some tudo que não é do atendimento */
+  desk(on: boolean): void {
+    this.el.classList.toggle('ck', on);
+  }
   build(on: boolean): void {
     this.once('build', String(on), () => {
       this.q('[data-a=rot]').hidden = !on;
@@ -216,6 +256,29 @@ export class Hud {
     });
   }
   private mt: Record<string, { v: number; at: number }> = {};
+  private mcT = 0;
+  private mcOn: string | null = null;
+  /** o que é o medidor e como melhorar; tocar de novo (ou no cartão) fecha */
+  private meterCard(m: string | null): void {
+    const c = this.q('.pk-mcard');
+    clearTimeout(this.mcT);
+    if (!m || m === this.mcOn) {
+      this.mcOn = null;
+      c.hidden = true;
+      return;
+    }
+    const I: Record<string, [string, string, string]> = {
+      beauty: ['sparkle', t('pink.m.beauty', 'Beleza da loja'), t('pink.m.beautyHow', 'Pinte as paredes, troque o piso e coloque enfeites pelo tablet.')],
+      clean: ['mop', t('pink.m.clean', 'Limpeza'), t('pink.m.cleanHow', 'Pegue o esfregão na barra e segure Limpar nas manchas. Saco de lixo vai na lixeira.')],
+      stock: ['shelf', t('pink.m.stock', 'Prateleiras cheias'), t('pink.m.stockHow', 'Peça produtos no tablet, abra a caixa, mire na prateleira e segure Repor.')],
+    };
+    const [icon, name, how] = I[m];
+    const v = this.mt[m]?.v ?? 0;
+    this.mcOn = m;
+    c.innerHTML = `${ic(icon, 30)}<div><b>${esc(name)}<span>${v}%</span></b><i><u style="width:${v}%;background:${v < 35 ? '#ff5a6e' : v < 65 ? '#ffd34a' : '#5ee08a'}"></u></i><p>${esc(how)}</p></div>`;
+    c.hidden = false;
+    this.mcT = window.setTimeout(() => this.meterCard(null), 6500);
+  }
   /** medidores redondos: aparecem quando estão baixos ou por uns segundos quando mudam */
   meters(beauty: number, clean: number, stock: number): void {
     const now = performance.now();
@@ -224,7 +287,7 @@ export class Hud {
       const old = this.mt[m];
       if (!old) this.mt[m] = { v: k, at: -1e9 };
       else if (Math.abs(old.v - k) >= 10) this.mt[m] = { v: k, at: now };
-      const vis = k < 35 || now - this.mt[m].at < 4000;
+      const vis = k < 35 || this.mcOn === m || now - this.mt[m].at < 4000;
       this.once('m' + m, k + '|' + vis, () => {
         const e = this.q(`[data-m=${m}]`);
         e.hidden = !vis;

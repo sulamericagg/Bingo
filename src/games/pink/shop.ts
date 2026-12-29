@@ -19,15 +19,17 @@ import { Engine } from './engine';
 import type { WallHit } from './pele';
 import { displayItems } from './moveis2';
 import { buildFurniture, type FurnModel } from './furniture';
-import { Hud } from './hud';
+import { Hud, type RingItem } from './hud';
+import { holdTouch } from './segurar';
+import { Vagas, type Vaga } from './vagas';
 import { ic } from './icons';
-import { Nav, Walker } from './npc';
+import { Nav, STEP, STEP_H, Walker } from './npc';
 import type { Loose } from './phys';
 import { ProductField, type PlacedItem } from './products';
 import type { FurnSave, ShopSave } from './save';
 import { APT_DOOR, floorBounds, LAY, Store3D } from './store3d';
 import { PlaceGuide } from './posicionar';
-import { accepts, isDisplay, overlaps, placesFor, rescue, resale, settleDay, takeLoan, whatsMissing, zonesOf, type Area, type Need, type Zone } from './regras';
+import { accepts, cellPos, cellsOf, gridOf, isDisplay, overlaps, placesFor, rescue, resale, settleDay, takeLoan, whatsMissing, zonesOf, type Area, type Grid, type Need, type Zone } from './regras';
 import { BUILDING_LVL, BUILDING_PRICE, nextStage, pendingWall, rentOf, salesArea, stageOf, stagePrice } from './grow';
 import { Tablet, type TabletHost, type TabletTab } from './tablet';
 import { Security, guardSpec } from './security';
@@ -112,12 +114,24 @@ export interface Staff {
   task: { f: Furn; si: number } | null;
   ck: Furn | null;
 }
+/** contas de encaixe de um móvel (ver fitCtx) */
+interface Fit {
+  k: FurnKind;
+  move: Furn | null;
+  nav: Nav;
+  reach: Uint8Array;
+  grids: Grid[];
+}
 interface Fly {
   p: Product;
   from: THREE.Vector3;
   to: THREE.Vector3;
   t: number;
   mesh: THREE.Object3D;
+  /** vaga para onde vai (o lugar já está reservado) */
+  f: Furn;
+  si: number;
+  q: THREE.Quaternion;
   done: () => void;
 }
 
@@ -155,7 +169,7 @@ export class Shop implements TabletHost {
   tablet: Tablet | null = null;
   private ck: CheckoutUI | null = null;
   private ckCust: Cust | null = null;
-  private build: { k: FurnKind; ghost: THREE.Group; r: number; move: Furn | null; ok: boolean; x: number; z: number; paid: number; auto: boolean; why: PlaceWhy; key: string; guide: PlaceGuide; nav: Nav; reach: Uint8Array } | null = null;
+  private build: ({ k: FurnKind; ghost: THREE.Group; r: number; move: Furn | null; ok: boolean; x: number; z: number; paid: number; auto: boolean; kept: boolean; why: PlaceWhy; key: string; guide: PlaceGuide } & Fit) | null = null;
   fieldDirty = true;
   private navDirty = true;
   private wallBodies: CANNON.Body[] = [];
@@ -263,6 +277,7 @@ export class Shop implements TabletHost {
     this.vivos.update(dt, this.furn);
   }
   private lastLock = false;
+  private holdOff: () => void = () => {};
 
   constructor(private o: ShopOpts) {
     this.s = o.save;
@@ -280,6 +295,7 @@ export class Shop implements TabletHost {
     this.field = new ProductField(e.kit);
     this.vivos = new Vivos(e.kit, e.scene, (f) => Math.hypot(f.sv.x - e.fp.x, f.sv.z - e.fp.z) < 7 && sfx.play(f.model.belt ? 'drawer' : 'pick', { db: -8 }));
     e.scene.add(this.field.group);
+    this.vagas = new Vagas(e.scene);
     this.tags = new PriceTags(e.kit);
     e.scene.add(this.tags.mesh);
     this.nav = new Nav(-16, -17, 16, 4.2);
@@ -299,6 +315,7 @@ export class Shop implements TabletHost {
     e.cull = { before: () => this.cullRooms(), after: () => this.salas.after() };
     // móveis salvos
     for (const f of this.s.furn) this.addFurn(f, false);
+    if (!this.guest) this.fixCheckouts();
     // caixas salvas e sacos de lixo
     for (const b of this.s.boxes) e.spawnBox(b.p, b.n, b.x, Math.max(0.2, b.y), b.z, { open: b.open });
     for (const tr of this.s.trash) {
@@ -341,6 +358,7 @@ export class Shop implements TabletHost {
         this.refreshGoals(true);
       },
     });
+    this.holdOff = holdTouch(o.root, (x, y) => this.holdAt(x, y), (f, x, y) => this.openRing(f, x, y));
     e.camv.mountButton(this.hud.top, { label: t('pink.cam', 'Câmera') });
     this.hud.run(false);
     e.frame = (dt) => this.frame(dt);
@@ -395,8 +413,17 @@ export class Shop implements TabletHost {
   }
   private refreshCollision(): void {
     const c = this.colliders();
-    this.e.setColliders(c);
+    // degrau do caixa: o jogador esbarra, o cliente sobe
+    this.steps = this.furn.filter((f) => f.sv.k === 'checkout' || f.sv.k === 'checkout2').map((f) => {
+      const a = this.frontOf(f, f.def.d / 2 + (STEP.z0 + STEP.z1) / 2);
+      const hd = (STEP.z1 - STEP.z0) / 2;
+      const [hx, hz] = f.sv.r % 2 ? [hd, STEP.w / 2] : [STEP.w / 2, hd];
+      return { x0: a[0] - hx, x1: a[0] + hx, z0: a[1] - hz, z1: a[1] + hz };
+    });
+    this.e.setColliders([...c, ...this.steps]);
     this.nav.rebuild(c.filter((b) => b.x1 - b.x0 < 30), 0.26);
+    this.reachC = null;
+    this.lines.clear();
     this.navDirty = false;
   }
 
@@ -465,6 +492,7 @@ export class Shop implements TabletHost {
   /* ------------------------------ oclusão por salas (salas.ts) ------------------------------ */
   readonly salas = new Salas();
   private lotes = new Lotes();
+  private vagas!: Vagas;
   /** foto da fachada: outra câmera, então produtos e móveis são escolhidos para ela */
   private photoPrep(c: THREE.PerspectiveCamera): void {
     const S = this.salas;
@@ -611,9 +639,10 @@ export class Shop implements TabletHost {
       this.startBuild(k, null, 0);
       return;
     }
-    if (!this.pay(d.price)) return;
+    const kept = this.keptCount(k) > 0;
+    if (!kept && !this.pay(d.price)) return;
     this.closeTablet();
-    this.startBuild(k, null, d.price);
+    this.startBuild(k, null, kept ? 0 : d.price, kept);
   }
   renov(action: RenovAct, v?: string | number): boolean {
     if (this.guest) return this.ask('renov', [action, v ?? null], 0, 'paint', t('pink.net.sent', 'Feito! A loja é de todo mundo.'));
@@ -955,7 +984,7 @@ export class Shop implements TabletHost {
   }
 
   /* =============================== construção =============================== */
-  private startBuild(k: FurnKind, move: Furn | null, paid: number): void {
+  private startBuild(k: FurnKind, move: Furn | null, paid: number, kept = false): void {
     if (this.build) return;
     const ghost = buildFurniture(this.e.kit, k).group;
     ghost.traverse((o) => {
@@ -965,18 +994,24 @@ export class Shop implements TabletHost {
     this.e.scene.add(ghost);
     if (move) move.g.visible = false;
     const d = FURN[k];
-    // caminhos com os outros móveis (sem o que está sendo mexido): nada pode fechar a passagem
+    const fit = this.fitCtx(k, move);
+    const probe = (x: number, z: number) => !d.wall && !this.placeWhy('plant', { x0: x - 0.12, x1: x + 0.12, z0: z - 0.12, z1: z + 0.12 }, [], move, !!d.stock);
+    const guide = new PlaceGuide(this.e.scene, d.wall ? [] : fit.grids, probe, [d.w, d.d], zonesOf(k, 0, 0, 0));
+    this.build = { ...fit, ghost, r: move?.sv.r ?? 0, ok: false, x: 0, z: 0, paid, auto: !move, kept, why: '', key: '', guide };
+    this.hud.build(true);
+    this.hud.act2(move ? 'coin' : null, move ? money(resale(k)) : '');
+  }
+  /** contas de encaixe de um móvel: grade do chão e caminhos com os outros móveis (sem o que está sendo mexido) */
+  private fitCtx(k: FurnKind, move: Furn | null): Fit {
+    const d = FURN[k];
     const nav = new Nav(-16, -17, 16, 4.2);
     const box = move?.box;
     nav.rebuild(this.colliders().filter((b) => b !== box && b.x1 - b.x0 < 30), 0.22);
     const fb = floorBounds(this.s.renov);
-    const rooms: Area[] = [{ x0: fb.x0, x1: fb.x1, z0: fb.zB, z1: 0 }];
-    if (d.stock && fb.stock) rooms.push({ x0: fb.x0, x1: fb.x1, z0: LAY.zBack, z1: fb.zB });
-    const probe = (x: number, z: number) => !d.wall && !this.placeWhy('plant', { x0: x - 0.12, x1: x + 0.12, z0: z - 0.12, z1: z + 0.12 }, [], move, !!d.stock);
-    const guide = new PlaceGuide(this.e.scene, d.wall ? [] : rooms, probe, [d.w, d.d], zonesOf(k, 0, 0, 0));
-    this.build = { k, ghost, r: move?.sv.r ?? 0, move, ok: false, x: 0, z: 0, paid, auto: !move, why: '', key: '', guide, nav, reach: nav.flood(0, 1.3, null) };
-    this.hud.build(true);
-    this.hud.act2(move ? 'coin' : null, move ? t('pink.u.sell', 'Vender {v}', { v: money(resale(k)) }) : '');
+    const m = 0.09; // rodapé
+    const grids = [gridOf({ x0: fb.x0 + m, x1: fb.x1 - m, z0: fb.zB + m, z1: -0.3 })];
+    if (d.stock && fb.stock) grids.push(gridOf({ x0: fb.x0 + m, x1: fb.x1 - m, z0: LAY.zBack + m, z1: fb.zB - 0.12 }));
+    return { k, move, nav, reach: nav.flood(0, 1.3, null), grids };
   }
   /** por que este lugar não serve ('' = serve). `zones` = chão do atendente e do cliente deste móvel */
   private placeWhy(k: FurnKind, box: Area, zones: Zone[], move: Furn | null, stockOk = !!FURN[k].stock): PlaceWhy {
@@ -1002,38 +1037,45 @@ export class Shop implements TabletHost {
     if (FURN[k].flat) return '';
     // ninguém tapa o lugar do atendente nem a frente de uma prateleira
     for (const f of this.furn) if (f !== move) for (const z of zonesOf(f.sv.k, f.sv.x, f.sv.z, f.sv.r)) if (overlaps(box, z, z.who === 'staff' ? 0.04 : 0.14)) return z.who;
-    for (const z of zones) if (!inRoom(z, z.who === 'staff' ? -0.02 : -0.25) || solid.some((o) => overlaps(z, o, z.who === 'staff' ? 0.05 : 0.14))) return z.who;
+    for (const z of zones) if (!inRoom(z, z.who === 'staff' ? -0.02 : FURN[k].group === 'checkout' ? 0 : -0.25) || solid.some((o) => overlaps(z, o, z.who === 'staff' ? 0.05 : 0.14))) return z.who;
     return '';
   }
   /** lugar que serve mais perto da mira (o móvel "encosta" sozinho e nunca entra na parede) */
-  private fitBuild(ax: number, az: number, r: number): { x: number; z: number; why: PlaceWhy } {
-    const b = this.build!;
+  private fitBuild(b: Fit, ax: number, az: number, r: number): { x: number; z: number; why: PlaceWhy } {
     const d = FURN[b.k];
     const fb = floorBounds(this.s.renov);
-    const back = !!d.stock && fb.stock && az < fb.zB;
-    const hw = (r % 2 ? d.d : d.w) / 2;
-    const hd = (r % 2 ? d.w : d.d) / 2;
-    const m = d.wall ? 0.005 : 0.09;
-    const cl = (v: number, a: number, c: number) => (a > c ? (a + c) / 2 : Math.max(a, Math.min(c, v)));
-    const snap = (v: number) => Math.round(v * 10) / 10;
-    const at = (x: number, z: number): [number, number] => [cl(x, fb.x0 + hw + m, fb.x1 - hw - m), back ? cl(z, LAY.zBack + hd + m, fb.zB - hd - 0.12) : cl(z, fb.zB + hd + m, -0.3 - hd)];
+    const w = r % 2 ? d.d : d.w;
+    const dd = r % 2 ? d.w : d.d;
     const solid = !d.flat && !d.wall;
     const test = (x: number, z: number) => this.placeWhy(b.k, this.furnBox(b.k, x, z, r), zonesOf(b.k, x, z, r), b.move);
     const cut = (x: number, z: number) => solid && this.cutsPath(b, this.furnBox(b.k, x, z, r), zonesOf(b.k, x, z, r));
-    const [x0, z0] = at(snap(ax), snap(az));
+    // enfeite de parede desliza de 10 em 10 cm; o resto encaixa nos quadradinhos do chão
+    const g = d.wall ? null : (b.grids[az < fb.zB ? 1 : 0] ?? b.grids[0]);
+    const n = g ? cellsOf(g, w, dd) : ([1, 1] as [number, number]);
+    const i0 = g ? Math.round((ax - g.x0) / g.cx - n[0] / 2) : 0;
+    const j0 = g ? Math.round((az - g.z0) / g.cz - n[1] / 2) : 0;
+    const cl = (v: number, a: number, c: number) => (a > c ? (a + c) / 2 : Math.max(a, Math.min(c, v)));
+    const snap = (v: number) => Math.round(v * 10) / 10;
+    const at = (i: number, j: number): [number, number] => (g ? cellPos(g, i0 + i, j0 + j, n) : [cl(snap(ax) + i * 0.1, fb.x0 + w / 2 + 0.005, fb.x1 - w / 2 - 0.005), cl(snap(az) + j * 0.1, fb.zB + dd / 2 + 0.005, -0.3 - dd / 2)]);
+    const [x0, z0] = at(0, 0);
     let why = test(x0, z0);
     if (!why && cut(x0, z0)) why = 'path';
     if (!why) return { x: x0, z: z0, why };
-    for (let R = 1; R <= 15; R++) {
-      let best: [number, number, number] | null = null;
-      const n = R * 8;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        const [x, z] = at(snap(ax) + Math.cos(a) * R * 0.1, snap(az) + Math.sin(a) * R * 0.1);
-        const dd = Math.hypot(x - ax, z - az);
-        if ((!best || dd < best[2]) && !test(x, z)) best = [x, z, dd];
+    const far = g ? 7 : 15;
+    for (let R = 1; R <= far; R++) {
+      const c: [number, number, number][] = [];
+      for (let i = -R; i <= R; i++)
+        for (let j = -R; j <= R; j += Math.abs(i) === R ? 1 : 2 * R) {
+          const [x, z] = at(i, j);
+          c.push([x, z, Math.hypot(x - ax, z - az)]);
+        }
+      c.sort((p, q) => p[2] - q[2]);
+      let cuts = 0;
+      for (const [x, z] of c) {
+        if (test(x, z)) continue;
+        if (!cut(x, z)) return { x, z, why: '' };
+        if (++cuts > 2) break;
       }
-      if (best && !cut(best[0], best[1])) return { x: best[0], z: best[1], why: '' };
     }
     return { x: x0, z: z0, why };
   }
@@ -1070,7 +1112,16 @@ export class Shop implements TabletHost {
     const key = `${x.toFixed(1)}|${z.toFixed(1)}|${b.r}|${e.fp.x.toFixed(1)}|${e.fp.z.toFixed(1)}`;
     if (key !== b.key) {
       b.key = key;
-      const f = this.fitBuild(x, z, b.r);
+      let f = this.fitBuild(b, x, z, b.r);
+      // caixa novo escolhe sozinho um lado em que o cliente consegue chegar
+      if (f.why && b.auto && d.group === 'checkout')
+        for (const r of [1, 3, 2]) {
+          const g = this.fitBuild(b, x, z, r);
+          if (g.why) continue;
+          f = g;
+          b.r = r;
+          break;
+        }
       let why = f.why;
       const box = this.furnBox(b.k, f.x, f.z, b.r);
       const solid = !d.flat && !d.wall;
@@ -1080,6 +1131,11 @@ export class Shop implements TabletHost {
       b.ok = !why;
       b.x = f.x;
       b.z = f.z;
+      const [w, dd] = b.r % 2 ? [d.d, d.w] : [d.w, d.d];
+      const g = b.grids[f.z < fb.zB ? 1 : 0] ?? b.grids[0];
+      const n = cellsOf(g, w, dd);
+      if (d.wall) b.guide.fit(w, dd);
+      else b.guide.fit(n[0] * g.cx, n[1] * g.cz);
     }
     const ok = b.ok;
     b.ghost.position.set(b.x, 0, b.z);
@@ -1097,14 +1153,14 @@ export class Shop implements TabletHost {
       door: ['door', t('pink.why.door', 'Deixe a porta livre')],
       busy: ['close', t('pink.why.busy', 'Já tem coisa aqui')],
       staff: ['register', t('pink.why.staff', 'Aqui fica o atendente')],
-      cust: ['people', t('pink.why.cust', 'Aqui passa o cliente')],
+      cust: ['people', d.group === 'checkout' ? t('pink.why.custCk', 'O cliente não chega na frente') : t('pink.why.cust', 'Aqui passa o cliente')],
       me: ['run', t('pink.why.me', 'Dê um passo para trás')],
       path: ['door', t('pink.why.path', 'Isso fecha a passagem')],
     };
     this.hud.hint(W[b.why][0], W[b.why][1]);
   }
   /** o móvel novo deixaria alguém (cliente, atendente, você) sem caminho até a porta? */
-  private cutsPath(b: NonNullable<Shop['build']>, box: Area, zones: Zone[]): boolean {
+  private cutsPath(b: Fit, box: Area, zones: Zone[]): boolean {
     const after = b.nav.flood(0, 1.3, box, 0.22);
     const mid = (a: Area): [number, number] => [(a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2];
     if (zones.some((z) => !b.nav.near(after, ...mid(z)))) return true;
@@ -1168,10 +1224,9 @@ export class Shop implements TabletHost {
     }
     if (b.move) {
       const f = b.move;
-      const slots = f.sv.s;
-      this.removeFurn(f);
-      this.addFurn({ id: f.sv.id, k: f.sv.k, x: b.x, z: b.z, r: b.r, s: slots }, true);
+      this.relocate(f, b.x, b.z, b.r);
     } else {
+      if (b.kept) this.keptAdd(b.k, -1);
       this.addFurn({ id: this.s.nextId++, k: b.k, x: b.x, z: b.z, r: b.r, s: [] }, true);
       this.addXp(5);
     }
@@ -1181,17 +1236,129 @@ export class Shop implements TabletHost {
     if (this.s.tut === 2 && this.furn.some((f) => isDisplay(f.sv.k)) && this.furn.some((f) => f.def.group === 'checkout')) this.setTut(3);
     this.save();
   }
+  /** troca o móvel de lugar sem perder o que está nele */
+  private relocate(f: Furn, x: number, z: number, r: number): Furn {
+    const st = f.staff;
+    const sv = f.sv;
+    this.removeFurn(f);
+    const n = this.addFurn({ id: sv.id, k: sv.k, x, z, r, s: sv.s }, true);
+    if (st) {
+      n.staff = st;
+      st.ck = n;
+    }
+    return n;
+  }
+  private keptAdd(k: FurnKind, n: number): void {
+    const m = (this.s.kept ??= {});
+    m[k] = Math.max(0, (m[k] ?? 0) + n);
+    if (!m[k]) delete m[k];
+  }
+  keptCount(k: FurnKind): number {
+    return this.s.kept?.[k] ?? 0;
+  }
+  /** próxima virada que serve, sem sair do lugar (folga de 75 cm); null = nenhuma */
+  private nextTurn(b: Fit, x: number, z: number, r: number, far = 0.75): { x: number; z: number; r: number } | null {
+    for (let k = 1; k < 4; k++) {
+      const nr = (r + k) % 4;
+      const f = this.fitBuild(b, x, z, nr);
+      if (!f.why && Math.hypot(f.x - x, f.z - z) <= far) return { x: f.x, z: f.z, r: nr };
+    }
+    return null;
+  }
   private rotateBuild(): void {
-    if (!this.build) return;
-    this.build.r = (this.build.r + 1) % 4;
-    this.build.auto = false;
+    const b = this.build;
+    if (!b) return;
+    // pula os lados que não servem aqui (caixa de cara para a parede)
+    b.r = (FURN[b.k].wall ? null : this.nextTurn(b, b.x, b.z, b.r))?.r ?? (b.r + 1) % 4;
+    b.auto = false;
     sfx.play('tap');
+  }
+
+  /* ------------------------------ segurar o dedo num móvel ------------------------------ */
+  private ringOff: (() => void) | null = null;
+  /** o dedo ficou parado em (x, y) da tela: menu do móvel que está ali */
+  private holdAt(x: number, y: number): Furn | null {
+    const e = this.e;
+    if (this.build || e.carry || this.ck || this.tablet || this.hud.overlay || this.phase === 'summary') return null;
+    const c = e.canvasRay(x, y);
+    const f = this.aimFurn(5, c);
+    if (!f) return null;
+    const l = e.phys.pick(c, 5, (o) => o.kind !== 'shard');
+    if (l && l.mesh.position.distanceTo(c.origin) < Math.hypot(f.sv.x - c.origin.x, f.sv.z - c.origin.z) - 0.5) return null;
+    return f;
+  }
+  private openRing(f: Furn, x: number, y: number): void {
+    const items: RingItem[] = [
+      { id: 'move', icon: 'sofa', name: t('pink.u.move', 'Mover') },
+      { id: 'turn', icon: 'rotate', name: t('pink.rotate', 'Girar') },
+    ];
+    if (isDisplay(f.sv.k)) items.push({ id: 'price', icon: 'tag', name: t('pink.t.prices', 'Preços') });
+    if (!this.guest) {
+      items.push({ id: 'keep', icon: 'box', name: t('pink.u.keep', 'Guardar') });
+      items.push({ id: 'sell', icon: 'coin', name: t('pink.u.sell', 'Vender {v}', { v: money(resale(f.sv.k)).replace(/,00$/, '') }) });
+    }
+    sfx.play('tap');
+    navigator.vibrate?.(18);
+    this.ringOff?.();
+    this.ringOff = this.hud.ring(x, y, f.def.name, items, (id) => {
+      this.ringOff = null;
+      if (!this.furn.includes(f)) return;
+      if (id === 'price') return this.openTablet('prices');
+      if (!this.canMove(f)) {
+        sfx.play('wrong');
+        this.hud.banner('people', t('pink.why.inUse', 'Tem cliente aqui'), 1500);
+        return;
+      }
+      if (id === 'move') this.startBuild(f.sv.k, f, 0);
+      else if (id === 'turn') this.turnFurn(f);
+      else if (id === 'keep') this.keepFurn(f);
+      else if (id === 'sell') this.sellFurn(f);
+    });
+  }
+  /** gira no lugar; não vira o caixa para a parede nem tapa passagem */
+  private turnFurn(f: Furn): void {
+    const n = f.def.wall ? null : this.nextTurn(this.fitCtx(f.sv.k, f), f.sv.x, f.sv.z, f.sv.r);
+    if (!n) {
+      sfx.play('wrong');
+      this.hud.banner('rotate', t('pink.why.turn', 'Não dá para girar aqui'), 1600);
+      return;
+    }
+    sfx.play('place');
+    if (this.guest) {
+      this.ask('move', [f.sv.id, n.x, n.z, n.r], 0);
+      return;
+    }
+    this.relocate(f, n.x, n.z, n.r);
+    this.save();
+  }
+  /** guarda o móvel no depósito (volta pela loja do tablet, sem pagar) */
+  private keepFurn(f: Furn): void {
+    this.boxUp(f);
+    if (f.staff) f.staff.ck = null;
+    this.removeFurn(f);
+    this.keptAdd(f.sv.k, 1);
+    sfx.play('boxOpen');
+    this.hud.banner(f.def.icon, t('pink.kept', 'Guardado! Está no tablet.'), 1800);
+    this.updateHudStatic(true);
+    this.save();
+  }
+  /** caixa de um jogo antigo virado para a parede: vira sozinho para onde o cliente chega */
+  private fixCheckouts(): void {
+    for (const f of [...this.furn]) {
+      if (f.def.group !== 'checkout') continue;
+      const c = this.fitCtx(f.sv.k, f);
+      const z = zonesOf(f.sv.k, f.sv.x, f.sv.z, f.sv.r);
+      const why = this.placeWhy(f.sv.k, f.box, z, f);
+      if (why !== 'cust' && why !== 'staff' && !this.cutsPath(c, f.box, z)) continue;
+      const n = this.nextTurn(c, f.sv.x, f.sv.z, f.sv.r, 2);
+      if (n) this.relocate(f, n.x, n.z, n.r);
+    }
   }
   private cancelBuild(): void {
     const b = this.build;
     if (!b) return;
     if (b.move) b.move.g.visible = true;
-    else this.s.money += b.paid;
+    else if (!b.kept) this.s.money += b.paid;
     this.endBuild();
     this.updateHudStatic();
   }
@@ -1209,13 +1376,10 @@ export class Shop implements TabletHost {
   /** o que cada quadradinho da barra é (0 mãos · 1 limpar · 2 marreta · 3 rolo) */
   private hotIds: number[] = [0, 1];
   private selTool(slot: number): void {
-    let i = this.hotIds[slot];
+    const i = this.hotIds[slot];
     if (i === undefined) return;
-    if (i === this.tool) {
-      // tocar de novo guarda a ferramenta
-      if (!i) return;
-      i = 0;
-    }
+    // tocar de novo na mesma ferramenta não muda nada (a mão vazia é o primeiro quadradinho)
+    if (i === this.tool) return;
     if (i === 2 && !pendingWall(this.s.renov)) return;
     if (i && this.e.carry) {
       this.hud.banner('drop', t('pink.handsFull', 'Solte o que está carregando primeiro'), 1500);
@@ -1572,15 +1736,18 @@ export class Shop implements TabletHost {
       return;
     }
     const cap = capOf(p.shape, f.sv.k);
-    const have = v && v[0] === pid ? v[1] : 0;
-    // produto voando + contagem (a vaga reserva já)
-    const pending = this.flies.filter((x) => x.p === p).length;
-    if (have + pending >= cap) {
+    // o que já está voando para esta vaga também conta (o lugar fica reservado)
+    const idx = this.haveIn(f, si);
+    if (idx >= cap) {
       sfx.play('wrong');
       return;
     }
     c.data.n = n - 1;
-    const sl = f.slots[si];
+    // lugar fixo deste item na vaga: ele pousa exatamente onde o fantasma mostrava
+    const at = this.itemsAt(f, si, p, idx + 1)[idx].m;
+    const to = new THREE.Vector3();
+    const tq = new THREE.Quaternion();
+    at.decompose(to, tq, new THREE.Vector3());
     const mesh = productMeshCached(this, p);
     const from = new THREE.Vector3();
     e.camera.getWorldPosition(from);
@@ -1591,7 +1758,10 @@ export class Shop implements TabletHost {
     this.flies.push({
       p,
       from,
-      to: sl.pos.clone(),
+      to,
+      f,
+      si,
+      q: tq,
       t: 0,
       mesh,
       done: () => {
@@ -1802,21 +1972,7 @@ export class Shop implements TabletHost {
       }
     } else {
       // 2) vaga de produto (repor / tirar)
-      let best: { f: Furn; si: number; d: number } | null = null;
-      if (c && c.data.open) {
-        const _v = new THREE.Vector3();
-        for (const f of this.furn) {
-          if (!f.slots.length) continue;
-          if (_v.copy(f.g.position).sub(ray.origin).lengthSq() > 16) continue;
-          for (const sl of f.slots) {
-            _v.copy(sl.pos).setY(sl.pos.y + 0.08).sub(ray.origin);
-            const along = _v.dot(ray.direction);
-            if (along < 0.2 || along > R) continue;
-            const perp2 = _v.lengthSq() - along * along;
-            if (perp2 < 0.2 * 0.2 && (!best || along < best.d)) best = { f, si: sl.i, d: along };
-          }
-        }
-      }
+      const best = c && c.data.open ? this.aimVaga(ray, R + 0.4, c) : null;
       // 3) objeto solto
       const l = e.phys.pick(ray, R, (x) => x.kind !== 'shard');
       const lDist = l ? l.mesh.position.distanceTo(ray.origin) : 99;
@@ -1842,7 +1998,7 @@ export class Shop implements TabletHost {
             hicon = to.icon;
             use = ['boxOpen', t('pink.u.stock', 'Repor'), false];
           } else {
-            const have = v ? v[1] : 0;
+            const have = this.haveIn(best.f, best.si);
             info = { kind: 'stock', f: best.f, si: best.si };
             hint = `${p.name} ${have}/${cap}`;
             hicon = 'shelf';
@@ -2067,6 +2223,80 @@ export class Shop implements TabletHost {
     this.hud.act2(act2[0], act2[1]);
   }
   /** vaga com produto mais perto da mira (-1 = nenhuma) */
+  /** unidades na vaga contando as que ainda estão voando para ela */
+  private haveIn(f: Furn, si: number): number {
+    const v = f.sv.s[si];
+    let n = v ? v[1] : 0;
+    for (const x of this.flies) if (x.f === f && x.si === si) n++;
+    return n;
+  }
+  private pidIn(f: Furn, si: number): string | null {
+    const v = f.sv.s[si];
+    return v && v[1] > 0 ? v[0] : this.flies.find((x) => x.f === f && x.si === si)?.p.id ?? null;
+  }
+  /** cabe mais um deste produto nesta vaga? */
+  private roomIn(f: Furn, si: number, p: Product): boolean {
+    const id = this.pidIn(f, si);
+    return accepts(p, f.sv.k) && (!id || id === p.id) && this.haveIn(f, si) < capOf(p.shape, f.sv.k);
+  }
+  /** vaga da mira: a do raio; se ela não serve, a mais perto do mesmo lado do móvel em que cabe */
+  private aimVaga(ray: THREE.Ray, R: number, c: Loose): { f: Furn; si: number; d: number } | null {
+    const p = (c.data.n as number) > 0 ? PROD[c.data.p as string] : null;
+    const v = new THREE.Vector3();
+    const fwd = new THREE.Vector3();
+    let best: { f: Furn; si: number; d: number } | null = null;
+    let bs = 1e9;
+    for (const f of this.furn) {
+      if (!f.slots.length || v.copy(f.g.position).sub(ray.origin).lengthSq() > 16) continue;
+      const on = f === this.aimFurn(R, ray);
+      for (const sl of f.slots) {
+        // só as vagas viradas para você
+        fwd.set(Math.sin(sl.yaw), 0, Math.cos(sl.yaw));
+        v.copy(sl.pos).setY(sl.pos.y + 0.1).sub(ray.origin);
+        if (f.sv.k !== 'tableRound' && fwd.dot(v) > 0.15) continue;
+        const along = v.dot(ray.direction);
+        if (along < 0.2 || along > R) continue;
+        const perp = Math.sqrt(Math.max(0, v.lengthSq() - along * along));
+        const room = !p || this.roomIn(f, sl.i, p);
+        if (perp > (on ? (room ? 0.55 : 0.17) : 0.2)) continue;
+        const sc = perp + (room ? 0 : 0.12) + along * 0.05;
+        if (sc < bs) {
+          bs = sc;
+          best = { f, si: sl.i, d: along };
+        }
+      }
+    }
+    return best;
+  }
+  /** contornos e fantasmas da prateleira enquanto há uma caixa aberta na mão */
+  private syncVagas(): void {
+    const a = this.aimInfo;
+    const c = this.e.carry;
+    const p = c?.data.open && (c.data.n as number) > 0 ? PROD[c.data.p as string] : null;
+    const f = p && !this.build ? (a?.f && (a.kind === 'stock' || a.kind === 'take') ? a.f : this.aimFurn(3)) : null;
+    if (!p || !f || !f.slots.length || !accepts(p, f.sv.k)) return this.vagas.hide();
+    const cap = capOf(p.shape, f.sv.k);
+    const si = a?.f === f && a.kind === 'stock' ? (a.si ?? -1) : -1;
+    const eye = this.e.ray.origin;
+    const list: Vaga[] = [];
+    let key = `${f.sv.id}|${p.id}|${si}|${f.sv.x}|${f.sv.z}|${f.sv.r}`;
+    const pile = f.sv.k === 'crate' || f.sv.k === 'bakery';
+    const wd = pile ? 0.4 : f.sv.k === 'fridge' || f.sv.k === 'freezer' || f.sv.k === 'butcher' ? 0.33 : f.sv.k === 'tableRound' ? 0.26 : SLOT_W - 0.012;
+    for (const sl of f.slots) {
+      if (f.sv.k !== 'tableRound' && (eye.x - sl.pos.x) * Math.sin(sl.yaw) + (eye.z - sl.pos.z) * Math.cos(sl.yaw) < -0.15) continue;
+      const id = this.pidIn(f, sl.i);
+      const n = this.haveIn(f, sl.i);
+      const st = id && id !== p.id ? 'other' : n >= cap ? 'full' : id ? 'same' : 'free';
+      key += `|${sl.i}${st}${sl.i === si ? n : ''}`;
+      list.push({ pos: sl.pos, yaw: sl.yaw, w: wd, d: pile || f.sv.k === 'tableRound' ? 0.3 : 0.34, st, aim: sl.i === si });
+    }
+    const items = si >= 0 ? this.itemsAt(f, si, p, cap).slice(this.haveIn(f, si)) : [];
+    this.vagas.show(key, p, list, items, this.e.time);
+  }
+  private itemsAt(f: Furn, si: number, p: Product, n: number): PlacedItem[] {
+    const sl = f.slots[si];
+    return slotItems(f.sv.k, { x: sl.pos.x, y: sl.pos.y, z: sl.pos.z, face: 1, yaw: sl.yaw }, p, n);
+  }
   private aimSlot(f: Furn): number {
     const { origin: o, direction: d } = this.e.ray;
     let best = -1;
@@ -2098,7 +2328,7 @@ export class Shop implements TabletHost {
     for (const d of this.e.dirt) if (Math.hypot(d.x - x, d.z - z) < d.r * 0.8 + 0.3) return d;
     return null;
   }
-  private aimFurn(R: number): Furn | null {
+  private aimFurn(R: number, ray = this.e.ray): Furn | null {
     const b3 = new THREE.Box3();
     const hit = new THREE.Vector3();
     let best: Furn | null = null;
@@ -2107,9 +2337,9 @@ export class Shop implements TabletHost {
       if (!f.g.visible) continue;
       b3.min.set(f.box.x0, 0, f.box.z0);
       b3.max.set(f.box.x1, Math.max(0.3, f.def.h), f.box.z1);
-      const r = this.e.ray.intersectBox(b3, hit);
+      const r = ray.intersectBox(b3, hit);
       if (!r) continue;
-      const d = hit.distanceTo(this.e.ray.origin);
+      const d = hit.distanceTo(ray.origin);
       if (d < bd) {
         bd = d;
         best = f;
@@ -2772,23 +3002,79 @@ export class Shop implements TabletHost {
         break;
     }
   }
-  private queueSpot(ck: Furn, i: number): [number, number] {
+  /** chão a que se chega a pé pela porta; refeito com a grade */
+  private reachC: Uint8Array | null = null;
+  private steps: FpBox[] = [];
+  private floorAt(x: number, z: number): number {
+    return this.steps.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) ? STEP_H : 0;
+  }
+  private lines = new Map<Furn, [number, number][]>();
+  /** chão alcançável mais perto de um ponto (nunca do outro lado da parede) */
+  private reachNear(x: number, z: number): [number, number] {
+    const n = this.nav;
+    const seen = (this.reachC ??= n.flood(0, 1.3, null));
+    const i = n.ci(x);
+    const j = n.cj(z);
+    const at = (a: number, b: number): [number, number] => [n.x0 + (a + 0.5) * n.cell, n.z0 + (b + 0.5) * n.cell];
+    const ok = (a: number, b: number) => n.free(a, b) && !!seen[b * n.nx + a];
+    if (ok(i, j)) return [x, z];
+    for (let R = 1; R < 14; R++) {
+      let best: [number, number] | null = null;
+      let bd = 1e9;
+      for (let b = -R; b <= R; b++)
+        for (let a = -R; a <= R; a++) {
+          if (Math.max(Math.abs(a), Math.abs(b)) !== R || !ok(i + a, j + b)) continue;
+          const p = at(i + a, j + b);
+          const d = Math.hypot(p[0] - x, p[1] - z);
+          if (d < bd) {
+            bd = d;
+            best = p;
+          }
+        }
+      if (best) return best;
+    }
+    return [x, z];
+  }
+  /** a fila anda reta e dobra antes da parede ou do móvel; todos os lugares são alcançáveis */
+  private queueLine(ck: Furn): [number, number][] {
+    let l = this.lines.get(ck);
+    if (l) return l;
+    const n = this.nav;
     const yaw = (ck.sv.r * Math.PI) / 2;
-    const d = 0.85 + i * 0.7;
-    // fila sai em diagonal para não bater nas coisas
-    const sx = Math.sin(yaw);
-    const sz = Math.cos(yaw);
-    const x = ck.sv.x + sx * d + Math.cos(yaw) * Math.min(i, 3) * 0.15;
-    const z = ck.sv.z + sz * d - Math.sin(yaw) * Math.min(i, 3) * 0.15;
-    const [ci, cj] = this.nav.nearestFree(x, z);
-    return [this.nav.x0 + (ci + 0.5) * this.nav.cell, this.nav.z0 + (cj + 0.5) * this.nav.cell];
+    l = [this.reachNear(ck.sv.x + Math.sin(yaw) * 0.85, ck.sv.z + Math.cos(yaw) * 0.85)];
+    const seen = this.reachC ?? n.flood(0, 1.3, null);
+    let dir = yaw + 0.2;
+    for (let i = 1; i < 8; i++) {
+      const [px, pz] = l[i - 1];
+      let next: [number, number] | null = null;
+      for (const da of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57, 2.1, -2.1]) {
+        const a = dir + da;
+        const x = px + Math.sin(a) * 0.7;
+        const z = pz + Math.cos(a) * 0.7;
+        const free = [0.35, 0.7, 1].every((k) => {
+          const u = n.ci(px + (x - px) * k);
+          const v = n.cj(pz + (z - pz) * k);
+          return n.free(u, v) && !!seen[v * n.nx + u];
+        });
+        if (!free || z > -0.4 || l.some((q) => Math.hypot(q[0] - x, q[1] - z) < 0.55)) continue;
+        next = [x, z];
+        dir = a;
+        break;
+      }
+      if (!next) break;
+      l.push(next);
+    }
+    this.lines.set(ck, l);
+    return l;
+  }
+  private queueSpot(ck: Furn, i: number): [number, number] {
+    const l = this.queueLine(ck);
+    return l[Math.max(0, Math.min(i, l.length - 1))];
   }
   cashierSpot(ck: Furn): [number, number] {
     const [x, z] = this.frontOf(ck, -0.78);
-    if (this.nav.freeAt(x, z)) return [x, z];
-    // caixa antigo colado na parede: fica no chão livre mais perto (nunca dentro da parede)
-    const [i, j] = this.nav.nearestFree(x, z);
-    return [this.nav.x0 + (i + 0.5) * this.nav.cell, this.nav.z0 + (j + 0.5) * this.nav.cell];
+    // caixa antigo colado na parede: fica no chão livre mais perto (nunca dentro nem atrás da parede)
+    return this.nav.freeAt(x, z) ? [x, z] : this.reachNear(x, z);
   }
   /** ficou dentro de um móvel ou da parede? volta para o chão livre mais perto */
   private unstick(): void {
@@ -2822,7 +3108,7 @@ export class Shop implements TabletHost {
     // devolução: os itens voltam numa caixinha perto do caixa
     const p = c.basket[0];
     const same = c.basket.filter((x) => x === p).length;
-    const at = c.ck ? this.frontOf(c.ck, 1.1) : [c.w.x, c.w.z];
+    const at = c.ck ? this.frontOf(c.ck, 1.4) : [c.w.x, c.w.z];
     this.e.spawnBox(p.id, same, at[0], 0.4, at[1], { open: true });
     c.basket = [];
   }
@@ -2846,6 +3132,15 @@ export class Shop implements TabletHost {
     c.w.go(this.nav, (Math.random() - 0.5) * 0.8, 1.4);
   }
   private pos: PosTela | null = null;
+  /** câmera do atendimento: por cima do balcão, com a esteira, a registradora e o rosto do cliente */
+  private deskView(ck: Furn, st: string): void {
+    const m = ck.g.matrixWorld;
+    const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(m);
+    const tall = this.e.camera.aspect < 1;
+    const back = tall ? 0.35 : 0;
+    // com a gaveta aberta o balcão sobe na tela: o painel do dinheiro fica embaixo
+    this.e.view = st === 'cash' ? { p: at(-0.12, 2 + back, -0.92 - back), look: at(-0.12, 0.62, 0.1) } : { p: at(-0.06, 1.96 + back, -0.92 - back), look: at(-0.06, 0.9, 0.3) };
+  }
   private serve(ck: Furn): void {
     const c = ck.queue[0];
     if (!c || this.ck) return;
@@ -2860,7 +3155,14 @@ export class Shop implements TabletHost {
     this.pos = new PosTela();
     this.pos.draw(list, 0);
     ck.g.add(this.pos.mesh);
+    this.hud.desk(true);
+    const leave = () => {
+      this.e.view = null;
+      this.hud.desk(false);
+    };
+    this.deskView(ck, 'scan');
     this.ck = new CheckoutUI(this.o.root, {
+      onStage: (st) => this.deskView(ck, st),
       items: list,
       onScan: (n) => {
         window.setTimeout(() => this.pos?.draw(list, n), 170);
@@ -2871,6 +3173,7 @@ export class Shop implements TabletHost {
       auto: ck.sv.k === 'checkout2',
       onDone: (r) => {
         this.ck = null;
+        leave();
         this.pos?.dispose();
         this.pos = null;
         this.ckCust = null;
@@ -2878,6 +3181,7 @@ export class Shop implements TabletHost {
       },
       onCancel: () => {
         this.ck = null;
+        leave();
         this.pos?.dispose();
         this.pos = null;
         this.ckCust = null;
@@ -3389,6 +3693,7 @@ export class Shop implements TabletHost {
         }
       }
     }
+    this.syncVagas();
     this.syncMao(!lock && !this.build);
     this.lixo.update(dt, !!e.carry && !e.carry.data.bag && Math.hypot(e.fp.x - this.binPos.x, e.fp.z - this.binPos.y) < 1.9);
     if (this.smashCd > 0) this.smashCd -= dt;
@@ -3400,7 +3705,7 @@ export class Shop implements TabletHost {
       const k = Math.min(1, f.t);
       f.mesh.position.lerpVectors(f.from, f.to, k);
       f.mesh.position.y += Math.sin(k * Math.PI) * 0.25;
-      f.mesh.rotation.y = k * 6;
+      f.mesh.quaternion.slerpQuaternions(this.e.camera.quaternion, f.q, k * k * (3 - 2 * k));
       if (k >= 1) {
         f.mesh.removeFromParent();
         f.done();
@@ -3418,6 +3723,7 @@ export class Shop implements TabletHost {
     for (let i = this.custs.length - 1; i >= 0; i--) {
       const c = this.custs[i];
       this.custUpdate(c, dt);
+      c.w.floor = this.floorAt(c.w.x, c.w.z);
       c.w.update(dt, e.camera, walkers);
       this.vivos.carry(c.w, c.thief ? null : c.st === 'leave' ? (c.bought ? 'bag' : null) : c.st === 'shop' || c.st === 'look' || c.st === 'toQueue' || (c.st === 'queue' && c.ck?.queue[0] !== c) ? 'basket' : null, c.basket, Math.hypot(c.w.x - e.fp.x, c.w.z - e.fp.z) < 9);
       if (c.st === 'gone') {
@@ -4013,6 +4319,8 @@ export class Shop implements TabletHost {
   }
 
   dispose(): void {
+    this.holdOff();
+    this.vagas.dispose();
     this.destroyed = true;
     for (const f of this.netOffs) f();
     this.netOffs = [];

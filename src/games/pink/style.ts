@@ -7,6 +7,14 @@ const CSS = `
   --sb:var(--safe-bot,var(--sab,env(safe-area-inset-bottom,0px)));--sl:max(10px,var(--sal,env(safe-area-inset-left,0px)));--sr:max(10px,var(--sar,env(safe-area-inset-right,0px)));--st:var(--sat,env(safe-area-inset-top,0px));--pk:#ff5fa2;--pk2:#d63384;--ink:#3a0d2a}
 .pk-root canvas.pk-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .pk-hud{position:absolute;inset:0;z-index:5;pointer-events:none}
+.pk-ring{position:absolute;inset:0;z-index:28;pointer-events:auto;touch-action:none;background:radial-gradient(circle at 50% 50%,rgba(20,6,16,.10),rgba(20,6,16,.34))}
+.pk-ring .p{position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.35);animation:pkRing .2s ease-out}
+.pk-ring .t{position:absolute;transform:translate(-50%,-50%);white-space:nowrap}
+.pk-ring button{position:absolute;margin:-23px 0 0 -23px;animation:pkRing .18s cubic-bezier(.3,1.5,.5,1) backwards}
+.pk-ring .n{position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:12px;line-height:1;color:#fff;background:rgba(38,14,30,.88);border-radius:9px;padding:4px 7px;white-space:nowrap;pointer-events:none}
+.pk-hud.rg .pk-hint,.pk-hud.rg .pk-act2,.pk-hud.rg .pk-use,.pk-hud.rg .pk-ret{visibility:hidden}
+@keyframes pkRing{from{transform:scale(.3);opacity:0}}
+.pk-hold{position:absolute;z-index:27;width:64px;height:64px;margin:-32px;pointer-events:none;border-radius:50%;background:conic-gradient(#fff calc(var(--k)*1turn),rgba(255,255,255,.22) 0);-webkit-mask:radial-gradient(circle,transparent 25px,#000 26px);mask:radial-gradient(circle,transparent 25px,#000 26px)}
 .pk-tag{position:absolute;left:0;top:0;z-index:1;pointer-events:none;background:rgba(40,10,32,.72);color:#fff;font-weight:800;font-size:13px;line-height:1;padding:4px 8px;border-radius:10px;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;box-shadow:inset 0 0 0 2px rgba(255,255,255,.2)}
 .pk-tag.lead{background:linear-gradient(#ffeaa0,#ffd34a);color:#5a3a00;box-shadow:0 2px 0 #c08a10}
 .pk-tag i{font-style:normal;margin-right:3px}
@@ -67,7 +75,17 @@ const CSS = `
 .pk-hud .pk-hint{position:absolute;left:50%;bottom:calc(var(--sb) + 74px);transform:translateX(-50%);height:32px;font-size:14px;max-width:56vw;background:linear-gradient(rgba(110,34,74,.86),rgba(60,14,42,.86))}
 .pk-hud .pk-hint:empty{display:none}
 .pk-bot{position:absolute;left:50%;bottom:calc(var(--sb) + 8px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
-.pk-meters{position:absolute;right:calc(100% + 14px);bottom:6px;display:flex;gap:10px}
+.pk-meters{position:absolute;right:calc(100% + 14px);bottom:6px;display:flex;gap:12px}
+.pk-meters .h3-m{pointer-events:auto;touch-action:none;border:0;padding:0;cursor:pointer}
+.pk-meters .h3-m::after{content:"";position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);border-radius:50%}
+.pk-meters .h3-m:active{filter:brightness(1.25)}
+.pk-mcard{position:absolute;left:50%;bottom:calc(var(--sb) + 92px);transform:translateX(-50%);width:min(300px,70vw);display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(38,14,30,.92);color:#fff;pointer-events:auto;text-align:left;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:8;animation:pkRing .16s ease-out}
+.pk-mcard[hidden]{display:none}
+.pk-mcard>div{flex:1;min-width:0}
+.pk-mcard b{display:flex;justify-content:space-between;font-size:14px}
+.pk-mcard i{display:block;height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin:5px 0;overflow:hidden}
+.pk-mcard u{display:block;height:100%;border-radius:3px}
+.pk-mcard p{margin:0;font-size:12px;line-height:1.3;font-weight:600;opacity:.92}
 .pk-hot{display:flex;gap:5px;padding:5px;border-radius:16px;background:linear-gradient(rgba(150,50,98,.9),rgba(84,20,58,.9));box-shadow:inset 0 2px 1px rgba(255,255,255,.22),0 0 0 2.5px #16100b,0 0 0 4px rgba(226,214,196,.42),0 6px 9px rgba(0,0,0,.35)}
 .pk-slot{width:50px;height:50px;border-radius:11px;background:rgba(40,8,28,.42);display:flex;align-items:center;justify-content:center;position:relative;box-shadow:inset 0 3px 5px rgba(0,0,0,.4),inset 0 -1px 0 rgba(255,255,255,.2)}
 .pk-slot.sel{background:linear-gradient(#fff,#ffd3e6);box-shadow:inset 0 0 0 3px #ffd23a,0 0 0 2px #16100b,0 0 10px #ffd23a}
@@ -190,9 +208,10 @@ const CSS = `
 .pk-tclose{position:absolute;top:-6px;right:-6px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 3px 0 #b03a74,0 4px 10px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:5}
 
 /* CAIXA (checkout) */
-.pk-ck{position:absolute;left:50%;bottom:calc(var(--sb) + 8px);transform:translateX(-50%);width:min(92vw,640px);color:#fff;z-index:15;pointer-events:none;display:flex;flex-direction:column;gap:6px;animation:pkUp .25s}
+.pk-ck{position:absolute;inset:0;color:#fff;z-index:15;pointer-events:none}
 .pk-ck>*{pointer-events:auto}
-.pk-ck[data-st=scan],.pk-ck[data-st=card],.pk-ck[data-st=pix]{left:0;right:0;top:0;bottom:0;width:auto;transform:none;animation:none}
+.pk-hud.ck .pk-top,.pk-hud.ck .pk-goal,.pk-hud.ck .pk-bot,.pk-hud.ck .pk-btn,.pk-hud.ck .pk-hint,.pk-hud.ck .pk-ret,.pk-hud.ck .pk-mcard{visibility:hidden}
+.pk-ck .cpan{position:absolute;left:50%;bottom:calc(var(--sb) + 8px);transform:translateX(-50%);width:min(94vw,640px);box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:rgba(14,17,21,.78);border-radius:16px;padding:7px}
 .pk-ck .tap{position:absolute;inset:0;cursor:pointer;touch-action:manipulation}
 .pk-ck .tap .go{position:absolute;left:36%;top:62%;animation:pkPulse .9s infinite;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
 .pk-ck .hd{position:fixed;z-index:2;right:var(--sr);top:calc(var(--st) + 8px);background:rgba(12,16,20,.72);border-radius:26px;padding:4px 4px 4px 14px}
@@ -207,19 +226,9 @@ const CSS = `
 .pk-ck .phone{width:62px;height:112px;border-radius:12px;background:#15181d;box-shadow:inset 0 0 0 3px #3a414b,0 4px 8px rgba(0,0,0,.45);position:relative;display:flex;align-items:center;justify-content:center}
 .pk-ck .phone i{position:absolute;inset:7px;border-radius:7px;background:linear-gradient(#e9fffb,#a9efe4)}.pk-ck .phone b{position:relative;border:2px dashed #14806f;border-radius:8px;padding:8px;display:flex}
 .pk-ck .mach{position:relative}.pk-ck .swipe .mach .slot{position:absolute;right:-12px;top:8px;bottom:8px;width:12px;border-radius:0 6px 6px 0;background:linear-gradient(90deg,#08090c 45%,#3a3a46 46%)}
-.pk-ck[data-st=cash]{background:rgba(14,17,21,.78);border-radius:16px;padding:7px}
 @keyframes pkUp{from{transform:translate(-50%,40px);opacity:0}}
 .pk-ck .hd{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px}
 .pk-ck .hd .tot{font-size:20px;color:#7dff9a}
-.pk-ck .items{display:flex;gap:5px;overflow-x:auto;padding:2px;scrollbar-width:none;min-height:58px}
-.pk-ck .items::-webkit-scrollbar{display:none}
-.pk-ck .item{flex:none;width:56px;height:56px;border-radius:12px;background:#fff3f8;box-shadow:inset 0 0 0 2px #ffd3e6;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer}
-.pk-ck .item canvas{width:50px;height:44px}
-.pk-ck .item.done{opacity:.35;box-shadow:inset 0 0 0 2px #3ac48a}
-.pk-ck .item.done:after{content:'✓';position:absolute;right:2px;top:0;color:#3ac48a;font-weight:900}
-.pk-ck .item.next{animation:pkPulse .9s infinite}
-.pk-ck .pay{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
-.pk-ck .pk-paytag{display:flex;align-items:center;background:#ffe3ef;border-radius:10px;padding:1px 6px}
 .pk-ck i.bill,.pk-ck i.cn{font-style:normal;display:inline-flex;align-items:center;justify-content:center;font:800 12px var(--font,inherit);flex:none}
 /* cédula: moldura, trama fina e medalhão com o valor; moeda: borda serrilhada, dois metais e brilho */
 .pk-ck i.bill{--a:#d6f5c0;--b:#7cc45e;--d:#2c6a1c;width:58px;height:31px;border-radius:4px;color:var(--d);font-size:14px;text-shadow:0 1px 0 rgba(255,255,255,.7);
@@ -255,14 +264,12 @@ const CSS = `
 .pk-ck .tray small{position:absolute;right:1px;bottom:-1px;font:800 10px var(--font,inherit);color:#fff;background:#d63384;border-radius:6px;padding:0 3px}
 .pk-ck .tray.empty{opacity:.35}.pk-ck .tray.empty small{background:#777}
 .pk-ck .nochg{padding:6px 10px;font-size:13px}
-.pk-ck .pos{display:flex;align-items:center;justify-content:center;gap:14px;padding:4px}
 .pk-ck .mach{width:84px;height:110px;border-radius:14px;background:linear-gradient(#4a4a58,#2a2a34);display:flex;flex-direction:column;align-items:center;padding:8px 6px;gap:6px;box-shadow:0 4px 0 #15151c}
 .pk-ck .mach .scr{width:72px;height:34px;border-radius:6px;background:#bfe8c8;display:flex;align-items:center;justify-content:center;font-size:12px;color:#1f3a10}
 .pk-ck .mach .keys{display:grid;grid-template-columns:repeat(3,14px);gap:4px}.pk-ck .mach .keys i{width:14px;height:9px;border-radius:3px;background:#8a8aa0}
 .pk-ck .mach.ok{animation:pkBump .4s}
 .pk-ck .qr{width:96px;height:96px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 3px #3ec9b4;display:flex;align-items:center;justify-content:center}
 .pk-ck .qr.ok{animation:pkBump .4s}
-.pk-ck .pixv{display:flex;align-items:center;gap:6px;font-size:18px}
 .pk-ck .pk-b.big{padding:12px 16px;font-size:16px}
 .pk-note{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;color:#7a5a6a;background:#fff3f8;border-radius:12px;padding:6px 10px}
 /* painel baixo: a cena 3D continua inteira na tela (assalto) */
@@ -372,10 +379,6 @@ const CSS = `
 .pk-box .lid .label.on{border-style:solid;animation:pkBump .4s;background:#fff url() center/contain no-repeat}
 .pk-hud.pk-dark:before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(10,10,30,.15) 30%,rgba(10,10,30,.6));animation:pkFlick 1.2s}
 @keyframes pkFlick{0%,20%,40%{opacity:1}10%,30%{opacity:.2}}
-.pk-ck .chg{font-weight:800;font-size:15px;display:flex;gap:10px;align-items:center;justify-content:center}
-.pk-ck .chg b{font-size:18px}
-.pk-ck .chg .ok{color:#2fa35a}
-.pk-ck .chg .bad{color:#e8336f}
 `;
 /** cores usadas em `style=` no HTML dos painéis (var(--kRRGGBB)) */
 const INLINE = ['#3a0d2a', '#7a5a6a', '#b03a74', '#e8336f', '#ff5fa2', '#ffc6de', '#ffe3ef'];
