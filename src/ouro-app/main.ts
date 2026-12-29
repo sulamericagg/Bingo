@@ -1,0 +1,77 @@
+/* ============================================================
+ *  OURO TRUCK — APLICATIVO PRÓPRIO. Mesma pasta do jogo (src/games/ouro), sem o Bloop World em volta.
+ *  Sobe com APP=ouro (vite.config.ts → scripts/ouro-app/vite.ts). O que o jogo pede ao Bloop World é trocado no
+ *  build pelos arquivos de src/ouro-app/troca. Como gerar e o que muda: docs/OURO-APP.md
+ * ============================================================ */
+import './base.css';
+import { App } from '@capacitor/app';
+import { SplashScreen } from '@capacitor/splash-screen';
+import { StatusBar } from '@capacitor/status-bar';
+import { audio } from '../core/audio';
+import { popBack } from '../core/back';
+import { bus } from '../core/events';
+import { installFrameCap } from '../core/framecap';
+import { setHapticsMirror } from '../core/haptics';
+import { isNative } from '../core/platform';
+import { needsDeviceCheck } from '../core/quality';
+import { persistNow } from '../core/storage';
+import { launch } from '../games/ouro/game';
+import type { MiniGameHandle } from '../hub/registry';
+import { initLang } from '../i18n/langs';
+import { padRumble } from '../ui/input/gamepad';
+import { initRouter } from '../ui/input/router';
+import { ensureTouchCss } from '../ui/touch/css';
+import { initErgo } from '../ui/touch/ergo';
+import { abertura } from './abertura';
+
+const app = document.getElementById('app')!;
+let jogo: MiniGameHandle | null = null;
+
+async function abre(): Promise<void> {
+  jogo?.destroy();
+  app.textContent = '';
+  bus.emit('game-launch', 'ouro'); // sons e música do jogo (src/audio/glue.ts)
+  bus.emit('host-open', 'ouro'); // teclado e controle (src/ui/input)
+  jogo = await launch(app, () => void (isNative && App.minimizeApp()));
+}
+function sai(): void {
+  jogo?.saveNow?.();
+  jogo?.pause?.();
+  audio.suspend();
+  persistNow();
+}
+function volta(): void {
+  audio.resume();
+  jogo?.resume?.();
+}
+/** primeira vez no aparelho: mede a GPU por baixo da abertura (o jogo começa no nível certo) */
+async function mede(): Promise<void> {
+  if (!needsDeviceCheck()) return;
+  const { runDeviceCheck } = await import('../core/devicecheck');
+  await runDeviceCheck();
+}
+
+async function boot(): Promise<void> {
+  initLang();
+  installFrameCap();
+  ensureTouchCss();
+  initErgo();
+  initRouter();
+  setHapticsMirror(padRumble);
+  const ab = abertura();
+  if (isNative) {
+    StatusBar.hide().catch(() => {});
+    SplashScreen.hide().catch(() => {});
+    App.addListener('pause', sai);
+    App.addListener('resume', () => (StatusBar.hide().catch(() => {}), volta()));
+    App.addListener('backButton', () => void (popBack() || App.minimizeApp()));
+  }
+  document.addEventListener('visibilitychange', () => (document.hidden ? sai() : volta()));
+  bus.on('ouro-refazer', () => void abre());
+  await ab.fim(
+    Promise.all([mede(), document.fonts.load("800 40px 'Barlow SC'"), document.fonts.load("700 16px 'Barlow SC'"), document.fonts.load("600 14px 'Barlow SC'")])
+      .catch((e) => console.warn('[abertura]', e))
+      .then(abre),
+  );
+}
+void boot();

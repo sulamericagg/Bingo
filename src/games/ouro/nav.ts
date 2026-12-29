@@ -30,7 +30,13 @@ function turn(x: CanvasRenderingContext2D, side: number, px: number, py: number,
   x.stroke();
   x.restore();
 }
-export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night: boolean, pts: P3[], left: string, bend: { side: number; m: number } | null = null, limit = 0): void {
+/** o que há em volta da rota, já na base da tela (x para a esquerda, z para a frente, em metros) */
+export interface Around {
+  lines: { river: boolean; w: number; p: [number, number][] }[];
+  /** nome da estrada */
+  name: string;
+}
+export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night: boolean, pts: P3[], left: string, bend: { side: number; m: number } | null = null, limit = 0, around: Around | null = null): void {
   x.fillStyle = night ? '#0b1015' : '#141b22';
   x.fillRect(0, 0, w, h);
   const k = h / 420;
@@ -43,6 +49,15 @@ export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night
     pts.forEach((p, i) => (i ? x.lineTo(w * 0.5 - p[0] * k, cy - p[2] * k) : x.moveTo(w * 0.5 - p[0] * k, cy - p[2] * k)));
     x.stroke();
   };
+  // rios e ruas de leve, embaixo da rota
+  for (const l of around?.lines ?? []) {
+    x.strokeStyle = l.river ? (night ? '#143a52' : '#1f506f') : night ? '#2c3946' : '#465563';
+    x.lineWidth = Math.max(h * 0.032, l.w * k);
+    x.lineJoin = x.lineCap = 'round';
+    x.beginPath();
+    l.p.forEach((q, i) => (i ? x.lineTo(w * 0.5 - q[0] * k, cy - q[1] * k) : x.moveTo(w * 0.5 - q[0] * k, cy - q[1] * k)));
+    x.stroke();
+  }
   line(h * 0.19, night ? '#1c252d' : '#2b3742');
   line(h * 0.125, '#7a3a00');
   line(h * 0.09, '#ff8f1f');
@@ -69,6 +84,16 @@ export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night
   x.textAlign = 'left';
   x.font = `600 ${bar * 0.68}px ${FONT}`;
   x.fillText(!bend ? left : bend.m >= 1000 ? `${(bend.m / 1000).toFixed(1)} km` : `${Math.max(20, Math.round(bend.m / 50) * 50)} m`, bar * 1.32, bar * 0.55);
+  if (around?.name) {
+    x.font = `600 ${h * 0.085}px ${FONT}`;
+    const tw = x.measureText(around.name).width;
+    x.fillStyle = night ? '#15202a' : '#22303c';
+    x.beginPath();
+    x.roundRect(w * 0.15, h * 0.84, tw + h * 0.08, h * 0.115, h * 0.03);
+    x.fill();
+    x.fillStyle = '#c3ced8';
+    x.fillText(around.name, w * 0.15 + h * 0.04, h * 0.901);
+  }
   if (!limit) return;
   const r = h * 0.12;
   const px = w - r * 1.45;

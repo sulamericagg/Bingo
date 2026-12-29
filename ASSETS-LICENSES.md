@@ -30,3 +30,10 @@ Tudo roda localmente; nenhuma imagem da câmera sai do aparelho.
 | 12 letras em `skin/fonts/*.woff2` (Barlow Condensed, Alfa Slab One, Lobster, Shrikhand, Pacifico, Rye, Bungee, Black Ops One, Racing Sans One, Anton, Monoton, Knewave), arquivos sem alteração | npm `@fontsource/*` 5.3.1 (Google Fonts) | SIL Open Font License 1.1; donos e texto em `skin/fonts/OFL.txt` | 304 KB (só baixa a letra usada) |
 | 64 emojis em traçado, `skin/emoji.ts` | Fluent Emoji Flat (Microsoft), via npm `@iconify-json/fluent-emoji-flat` 1.2.6, convertidos por `scripts/dev/adesivos-emoji.py` | MIT, Copyright (c) Microsoft Corporation | 64 KB |
 | Adesivos, formas, faixas, texturas, frases e pacotes (`skin/stickers.ts`, `skin/lib.ts`, `games/ouro/skin/*`) | desenhados em código | código do projeto | |
+
+## Ouro Truck, aplicativo próprio
+
+| Asset | Origem | Licença | Tamanho |
+|---|---|---|---|
+| `src/ouro-app/fontes/*.woff2` (Barlow Semi Condensed 600, 700 e 800) | npm `@fontsource/barlow-semi-condensed`, versão 6.0.1 no arquivo; projeto https://github.com/jpt/barlow | SIL OFL 1.1 (texto em `src/ouro-app/fontes/OFL.txt`, vai dentro do aplicativo) | cerca de 100 KB |
+| Ícone, abertura e foto do menu | fotografia do caminhão do próprio jogo (`scripts/ouro-app/arte.mjs`) | código do projeto | |

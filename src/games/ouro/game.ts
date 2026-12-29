@@ -84,7 +84,7 @@ export class Ouro implements MiniGameHandle {
     this.wrap.className = 'ot-root h3-root';
     ensureHudDefs();
     root.appendChild(this.wrap);
-    this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, onChange: () => this.fit(), onResScale: (k) => ((this.resK = k), this.fit()) });
+    this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, minResScale: 0.75, onChange: () => this.fit(), onResScale: (k) => ((this.resK = k), this.fit()) });
     if (location.search.includes('debug')) (window as unknown as { __ouro: Ouro }).__ouro = this;
   }
 
@@ -999,7 +999,7 @@ export class Ouro implements MiniGameHandle {
   }
   private fit(): void {
     if (!this.r) return;
-    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.75, 0.95, 1.2, 1.6][this.gov.tier]) * this.resK);
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.85, 1.1, 1.45, 1.9][this.gov.tier]) * this.resK);
     this.r.setSize(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, false);
     // trocar o tamanho apaga a tela: desenha já, sem esperar o próximo quadro (girar o aparelho dava fundo preto)
     if (this.drive && this.stage !== 'nada') this.paint(0.001);

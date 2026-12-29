@@ -35,9 +35,10 @@ const cab = (st: number, night: boolean, n = 1, from = st) => {
     const s = from + (st - from) * Math.min(1, (i + 1) / Math.max(1, n * 0.6));
     t.cockpit.tick(1 / 60, { steer: s, exact: true, gauges: { kmh: 62, max: 120, rpm: 0.5, gear: '7', fuel: 0.7, temp: 0.5, load: 1 } });
   }
+  t.trim.led.value = night ? 1 : 0;
   t.doors.tick();
   t.cluster.update(0.2, { kmh: 62, rpm: 0.5, gear: '7', fuel: 0.7, temp: 0.5, tell: [false, false, night, false, false, false, false, false], km: 12, goal: 'Campo Belo' }, night ? 1 : 0);
-  t.nav.draw(9, (x, w, h) => drawNav(x, w, h, night, pts, '7.0 km', { side: 1, m: 400 }, 60));
+  t.nav.draw(9, (x, w, h) => drawNav(x, w, h, night, pts, '7.0 km', { side: 1, m: 400 }, 60, { name: 'OT-214', lines: [{ river: true, w: 40, p: [[-300, 180], [-120, 140], [40, 130], [320, 170]] }, { river: false, w: 8, p: [[-200, 40], [200, 46]] }, { river: false, w: 8, p: [[-200, 85], [200, 78]] }] }));
   t.cockpit.camera(cam);
   cam.fov = t.cockpit.o.fov ?? 62;
   cam.updateProjectionMatrix();

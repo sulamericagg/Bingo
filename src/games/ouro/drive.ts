@@ -24,7 +24,7 @@ import { SCREEN } from '../garimpo/models/semi';
 import { type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
 import { Atmos } from '../garimpo/atmos';
 import { G } from './glyphs';
-import { drawNav } from './nav';
+import { type Around, drawNav } from './nav';
 import { type Alert, Phone } from './phone';
 import type { TrailerParts } from '../garimpo/models/trailers';
 import type { Skins } from '../../3d/vehicle/skin/apply';
@@ -704,6 +704,7 @@ export class Drive {
     const kmh = this.kmh;
     truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 } });
     if (!inCab) return;
+    truck.trim.led.value = this.dark;
     truck.doors.tick();
     truck.doors.rain(dt, this.renderer, inCab, this.rain, rig.v, truck.glass.fog, truck.glass.defrost);
     truck.sw.tick(dt, { radio: this.radio, hazard: this.hazard, air: truck.glass.defrost > 0, lamp: on, key: engine.running || this.crank > 0, window: truck.doors.open, hand: this.hand, ret: this.ret, blink: this.blink, wipe: truck.glass.wipe }, this.time % 0.76 < 0.4);
@@ -724,8 +725,31 @@ export class Drive {
       p[0] = (dx * c - dz * s) * near;
       p[2] = (dx * s + dz * c) * near;
     });
-    drawNav(x, w, h, this.dark > 0.45, this.pts, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend(), w > 400 ? this.limit : 0);
+    drawNav(x, w, h, this.dark > 0.45, this.pts, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend(), w > 400 ? this.limit : 0, this.around(near, c, s));
   };
+  /** rios, ruas de cidade e entradas de posto que existem de verdade perto daqui */
+  private around(near: number, c: number, s: number): Around {
+    const { road, rig } = this;
+    const lines: Around['lines'] = [];
+    const at = (m: number, lat: number): [number, number] => {
+      road.sample(Math.max(0, Math.min(road.L + 60, m)), O);
+      const dx = O[0] + Math.cos(O[3]) * lat - rig.tr.x;
+      const dz = O[2] - Math.sin(O[3]) * lat - rig.tr.z;
+      return [(dx * c - dz * s) * near, (dx * s + dz * c) * near];
+    };
+    const seen = (m: number) => m > rig.s - 160 / near && m < rig.s + 420 / near;
+    for (const b of road.bridges) {
+      const m = (b.s0 + b.s1) / 2;
+      if (seen(m)) lines.push({ river: true, w: (b.s1 - b.s0) * 0.6 * near, p: Array.from({ length: 17 }, (_, i) => at(m + road.riverBend(b, (i - 8) * 45), (i - 8) * 45)) });
+    }
+    for (const q of road.stops) {
+      if (!seen(q.s)) continue;
+      const h = q.half ?? 45;
+      if (q.kind === 'town') for (const d of [-0.6, 0, 0.6]) lines.push({ river: false, w: 7 * near, p: [at(q.s + d * h, -130), at(q.s + d * h, 130)] });
+      else lines.push({ river: false, w: 7 * near, p: [at(q.s - h * 0.7, 0), at(q.s - h * 0.4, q.side * 22), at(q.s + h * 0.4, q.side * 22), at(q.s + h * 0.7, 0)] });
+    }
+    return { lines, name: `OT-${101 + ((this.goal.length * 37 + Math.round(road.L)) % 380)}` };
+  }
   /** próxima curva de verdade: para que lado (+1 esquerda) e a quantos metros; null = reta até onde se vê */
   private bend(): { side: number; m: number } | null {
     const s0 = this.rig.s;

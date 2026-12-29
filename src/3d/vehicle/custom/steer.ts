@@ -3,6 +3,7 @@
  *   luxo almofada larga e muitos botões · trabalho borracha grossa e parafusos · corrida camurça e raios vazados
  *   futuro manche com tela · corda couro enrolado e pomo · corrente elos cromados */
 import * as THREE from 'three';
+import { MARCA } from '../../model/marca';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { smooth, soft, stitch, torus } from './soft';
 import { type Layer, tr } from './trim';
@@ -14,7 +15,7 @@ const TAU = Math.PI * 2;
 const da = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const bump = (x: number, w: number) => Math.exp(-((x / w) ** 2));
 
-/** emblema: engrenagem com B em relevo */
+/** emblema: engrenagem com a letra da marca em relevo (B no Bloop World, R no aplicativo próprio) */
 function badge(b: Mb, z: number, r: number): void {
   b.use(tr('liso', 'direto', 0.14, 1), 0xe3c06a);
   b.lathe([[r * 0.74, z], [r * 0.78, z + r * 0.12], [r * 0.94, z + r * 0.12], [r, z]].reverse() as [number, number][], 'z', 0, 0, 0, 40);
@@ -23,7 +24,9 @@ function badge(b: Mb, z: number, r: number): void {
     const y = r * 0.42;
     const x = -r * 0.2;
     b.tube([[x, -y, z + r * 0.06], [x, y, z + r * 0.06]], r * 0.075, 8, 1);
-    for (const s of [1, -1]) b.tube([[x, s > 0 ? y : 0, z + r * 0.06], [x + r * 0.34, s > 0 ? y : 0, z + r * 0.06], [x + r * 0.5, s * y * 0.5, z + r * 0.06], [x + r * 0.34, s > 0 ? 0 : -y, z + r * 0.06], [x, s > 0 ? 0 : -y, z + r * 0.06]], r * 0.072, 8, 5);
+    const R = MARCA.letra === 'R';
+    if (R) b.tube([[x + r * 0.2, 0, z + r * 0.06], [x + r * 0.5, -y, z + r * 0.06]], r * 0.075, 8, 1);
+    for (const s of R ? [1] : [1, -1]) b.tube([[x, s > 0 ? y : 0, z + r * 0.06], [x + r * 0.34, s > 0 ? y : 0, z + r * 0.06], [x + r * 0.5, s * y * 0.5, z + r * 0.06], [x + r * 0.34, s > 0 ? 0 : -y, z + r * 0.06], [x, s > 0 ? 0 : -y, z + r * 0.06]], r * 0.072, 8, 5);
   });
 }
 /** comandos no raio: base brilhante com 4 botões e rolete */
