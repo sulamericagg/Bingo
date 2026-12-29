@@ -504,3 +504,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T47** Acidente causado pelo JOGADOR também tranca a pista e também é resgatado (guincho com cabo e gancho pela frente, gente tirando os cacos), rápido. Caminhão grande tombado tapa a pista toda. Guard-rail e ponte seguram de verdade: nada voa por cima, atravessa nem cai pela ponte.
 - **T48** Barcos e pescadores nos rios; tudo coerente com tempo e hora (temporal sem incêndio nem pescador).
 - **T49** Bitrem: suporte da mangueira do reboque da frente está solto no ar; mangueira conecta nos dois lados. Comida no posto: agente próprio, prioridade.
+- **T50** Balanço e suspensão no nível do vídeo `/home/user/ref-ouro/balanco` (só referência): um eixo de cada vez no quebra-molas, pneu que amassa, chassi que torce, cabine que balança depois, aceleração que empina, som junto de cada eixo. Quebra-molas na entrada das cidades.
