@@ -58,10 +58,12 @@ export function chapa(o: THREE.Object3D, D: Dobra, corte: number): void {
   const ino = nomes.indexOf('normal');
   const ic = nomes.indexOf('color');
   const im = nomes.indexOf('aM');
+  // atributo pode vir intercalado (o normal vem com um byte de sobra)
+  const passo = at.map((a) => { const q = a as unknown as THREE.InterleavedBufferAttribute; return q.isInterleavedBufferAttribute ? [q.data.stride, q.offset] : [a.itemSize, 0]; });
   // vértices como números crus de cada atributo (os normalizados seguem na escala do buffer)
   const V: number[][] = [];
   const n0 = at[ip].count;
-  for (let i = 0; i < n0; i++) V.push(at.flatMap((a) => Array.from({ length: a.itemSize }, (_, k) => (a.array as unknown as number[])[i * a.itemSize + k])));
+  for (let i = 0; i < n0; i++) V.push(at.flatMap((a, j) => Array.from({ length: a.itemSize }, (_, k) => (j === ino ? a.getComponent(i, k) : (a.array as unknown as number[])[i * passo[j][0] + passo[j][1] + k]))));
   const pos0 = at.map((_, i) => at.slice(0, i).reduce((s, a) => s + a.itemSize, 0));
   const P = pos0[ip];
   const p = new THREE.Vector3();
@@ -129,7 +131,6 @@ export function chapa(o: THREE.Object3D, D: Dobra, corte: number): void {
   const raspa = im >= 0 && ic >= 0;
   const u8 = im >= 0 && at[im].normalized ? 255 : 1;
   const esc = ic >= 0 ? (at[ic].normalized ? (at[ic].array instanceof Uint16Array ? 65535 : 255) : 1) : 1;
-  const nesc = at[ino].normalized ? (at[ino].array instanceof Int16Array ? 32767 : 127) : 1;
   const nv = new THREE.Vector3();
   T.forEach((t, i) => {
     const mudou = t.some((k) => F[k]);
@@ -142,7 +143,7 @@ export function chapa(o: THREE.Object3D, D: Dobra, corte: number): void {
       for (const h of casa.get(nk[k])!) { const m = N[h]; if (m.dot(un) > 0.91 * m.length()) nv.add(m); }
       nv.normalize();
       const o3 = out[ino].length - at[ino].itemSize;
-      out[ino][o3] = nv.x * nesc; out[ino][o3 + 1] = nv.y * nesc; out[ino][o3 + 2] = nv.z * nesc;
+      out[ino][o3] = nv.x; out[ino][o3 + 1] = nv.y; out[ino][o3 + 2] = nv.z;
       if (!raspa) continue;
       const am = out[im].length - at[im].itemSize;
       if (out[im][am] > 0.96 * u8) continue;
@@ -159,8 +160,8 @@ export function chapa(o: THREE.Object3D, D: Dobra, corte: number): void {
   });
   const g = new THREE.BufferGeometry();
   at.forEach((a, j) => {
-    const C = a.array.constructor as new (l: number[]) => THREE.TypedArray;
-    g.setAttribute(nomes[j], new THREE.BufferAttribute(new C(out[j]), a.itemSize, a.normalized));
+    const C = (j === ino ? Float32Array : a.array.constructor) as new (l: number[]) => THREE.TypedArray;
+    g.setAttribute(nomes[j], new THREE.BufferAttribute(new C(out[j]), a.itemSize, j !== ino && a.normalized));
   });
   g.computeBoundingSphere();
   mesh.geometry = g;

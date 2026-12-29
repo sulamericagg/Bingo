@@ -169,7 +169,8 @@ function body(b: Mb, L: Look, col: number, id: number, aberto = false): void {
       const zz = mix(L.hood - 0.1, za, u);
       const x = s * (xAt(zz, hi(zz)) - (aberto ? 0.03 : 0.001));
       const z = mix(L.hood - 0.1, za + bow(s * X(L.zf)), u);
-      return [x, hi(zz) + 0.05 * (1 - s * s) * (1 - u * 0.6) - (aberto ? 0.02 : 0.05) * Math.pow(u, 12) - (forro ? 0.03 : 0), z];
+      const y0 = aberto ? mix(hi(L.hood - 0.1), hi(za), u) + (hi(zz) - mix(hi(L.hood - 0.1), hi(za), u)) * 0.3 : hi(zz);
+      return [x, y0 + 0.05 * (1 - s * s) * (1 - u * 0.6) - (aberto ? 0.02 : 0.05) * Math.pow(u, 12) - (forro ? 0.03 : 0), z];
     },
     nu, nv, { crease: 34, flip: forro },
   );
@@ -178,7 +179,7 @@ function body(b: Mb, L: Look, col: number, id: number, aberto = false): void {
     const AB = 0.86;
     const [yc, zc] = [hi(L.hood) - 0.02, L.hood + 0.02];
     // ponto do forro do capô já aberto: é nele que a vareta encosta
-    const forro = (z: number): [number, number] => { const [y, q] = [hi(z) - 0.03 - yc, z - zc]; return [yc + y * Math.cos(AB) + q * Math.sin(AB), zc + q * Math.cos(AB) - y * Math.sin(AB)]; };
+    const forro = (z: number): [number, number] => { const k = (z - L.hood + 0.1) / (L.zf - 0.03 - L.hood); const r = mix(hi(L.hood - 0.1), hi(L.zf - 0.13), k); const [y, q] = [r + (hi(z) - r) * 0.3 - 0.02 - yc, z - zc]; return [yc + y * Math.cos(AB) + q * Math.sin(AB), zc + q * Math.cos(AB) - y * Math.sin(AB)]; };
     b.at(0, yc, zc, () => b.at(0, -yc, -zc, () => { capo(false); b.use(S.paintMatte, 0x7d8184); capo(true); }), -AB);
     // beirada do vão: onde o capô assenta
     b.use(S.paint, col).surf((u, v) => { const x = (v * 2 - 1) * (xAt(L.zf, hi(L.zf)) - 0.001); return [x, hi(L.zf) - 0.05 * Math.pow(u, 3), L.zf - 0.13 + bow(x) + u * 0.13]; }, 4, nv, { crease: 40 });

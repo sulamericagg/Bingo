@@ -336,7 +336,7 @@ function carga(b: Mb, r: R, fora: boolean, que: Leva = 'caixas'): void {
     const n = b.far ? 8 : col * 3 * 3;
     for (let i = 0; i < n; i++) {
       const a = Math.floor(i / (col * 3));
-      poe(ZB + 0.45 + (i % 3) * 0.7 + r() * 0.12 + a * 0.35, Y0 + 0.36 + (Math.floor(i / 3) % col) * ((H - 0.72) / Math.max(1, col - 1)) + (r() - 0.5) * 0.06, P + a * (que === 'sacos' ? 0.24 : 0.46), r() * 0.5, i > n - 4, a ? (r() - 0.5) * 0.4 : 0);
+      poe(ZB + 0.45 + (i % 3) * 0.7 + r() * 0.12 + a * 0.35, Y0 + 0.36 + (Math.floor(i / 3) % col) * ((H - 0.72) / Math.max(1, col - 1)) + (r() - 0.5) * 0.06, P + a * (que === 'sacos' ? 0.24 : 0.46), r() * 0.5, i > n - 4, 0);
     }
     return;
   }
