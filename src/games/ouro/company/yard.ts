@@ -142,7 +142,7 @@ function lot(b: Mb): void {
   for (const [x, c] of [[20.4, 0x2f6fa0], [19.6, 0xc0392b], [20.1, 0x3e7e4f]] as const) b.use(S.paint, c).cyl(0.3, 0.9, 'y', x, 0.45, c & 1 ? -18 : -18.6, 18, 0.02);
   // cones na vaga
   b.fine(() => {
-    for (const [x, z] of [[-3.3, 7.6], [3.3, 7.6]]) b.use(S.plastic, 0x1d1f22).box(0.42, 0.04, 0.42, x, 0.02, z, 0.01).use(S.plastic, 0xf0641e).lathe([[0.15, 0], [0.035, 0.62], [0, 0.63]], 'y', x, 0.04, z, 18).use(S.plastic, 0xf6f6f2).lathe([[0.112, 0], [0.079, 0.17]], 'y', x, 0.22, z, 18);
+    for (const [x, z] of [[-3.4, -3.4], [3.4, -3.4]]) b.use(S.plastic, 0x1d1f22).box(0.42, 0.04, 0.42, x, 0.02, z, 0.01).use(S.plastic, 0xf0641e).lathe([[0.15, 0], [0.035, 0.62], [0, 0.63]], 'y', x, 0.04, z, 18).use(S.plastic, 0xf6f6f2).lathe([[0.112, 0], [0.079, 0.17]], 'y', x, 0.22, z, 18);
   });
 }
 
@@ -163,8 +163,9 @@ export function buildYard(tier: Tier, night: boolean): Yard {
   const root = new THREE.Group();
   const col = (x: number) => new THREE.Color(x);
   const fog = night ? col(0x101c30) : col(0xc9dde6);
-  const sun = new THREE.DirectionalLight(night ? 0xfff0d2 : 0xffedcf, night ? 2.3 : 3.3);
-  sun.position.set(night ? 3.5 : 7, 10, night ? 9 : 8.5);
+  const sun = new THREE.DirectionalLight(night ? 0xfff0d2 : 0xffedcf, night ? 2.9 : 3.3);
+  // de lado e um pouco à frente: a lataria ganha volume e a sombra cai para trás
+  sun.position.set(night ? 5.5 : 8.6, 10, CZ + (night ? 6.5 : 4.6));
   sun.target.position.set(0, 0.8, CZ);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(tier >= 2 ? 2048 : 1024);
@@ -173,7 +174,7 @@ export function buildYard(tier: Tier, night: boolean): Yard {
   sun.shadow.normalBias = 0.014;
   const back = new THREE.DirectionalLight(night ? 0x86a8ff : 0xbfd8ff, night ? 1.5 : 0.9);
   back.position.set(-7, 6, -7);
-  root.add(sun, sun.target, back, new THREE.HemisphereLight(night ? 0x9db4e0 : 0xd4e6fb, night ? 0x4a4338 : 0x8d8069, (tier >= 2 ? 1.7 : 1) * (night ? 0.75 : 1)));
+  root.add(sun, sun.target, back, new THREE.HemisphereLight(night ? 0x9db4e0 : 0xd4e6fb, night ? 0x4a4338 : 0x8d8069, (tier >= 2 ? 1.7 : 1) * (night ? 0.95 : 1)));
 
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(1, 24, 14),
@@ -181,7 +182,7 @@ export function buildYard(tier: Tier, night: boolean): Yard {
       ...SKY, side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
         uTop: { value: night ? col(0x060d1e) : col(0x2f7fcf) }, uHor: { value: fog }, uCloud: { value: night ? col(0x2a3850) : col(0xffffff) }, uShade: { value: night ? col(0x121b2c) : col(0x9fb4c8) }, uHill: { value: night ? col(0x0a1420) : col(0x4d7a5e) },
-        uSunD: { value: night ? new THREE.Vector3(-0.5, 0.42, -0.75).normalize() : new THREE.Vector3(7, 10, 8.5).normalize() }, uSunC: { value: night ? col(0x8ea6cc) : col(0xffe9b8) }, uNight: { value: night ? 1 : 0 },
+        uSunD: { value: night ? new THREE.Vector3(-0.5, 0.42, -0.75).normalize() : new THREE.Vector3(8.6, 9.2, 4.6).normalize() }, uSunC: { value: night ? col(0x8ea6cc) : col(0xffe9b8) }, uNight: { value: night ? 1 : 0 },
       },
     }),
   );

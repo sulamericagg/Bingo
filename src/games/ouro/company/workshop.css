@@ -8,7 +8,7 @@
 .ow-g::-webkit-scrollbar,.ow-l::-webkit-scrollbar,.ow-tabs::-webkit-scrollbar{display:none}
 .ow-t{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
 .ow-t:active{background:rgba(255,255,255,.12)!important}
-.ow-t>:first-child{height:46px;display:flex;align-items:center;justify-content:center}
+.ow-t>:first-child{height:48px;display:flex;align-items:center;justify-content:center}
 .ow-t span{font-size:11.5px;line-height:13px;white-space:nowrap;color:#e6eff5}
 /* cabeça e abas */
 .ow-h{flex:none;display:flex;align-items:center;height:40px}
@@ -42,6 +42,12 @@
 .ow-b.use{font-size:14px;font-weight:700;background:#2478bd!important}
 .ow-b.poor{background:#5d6870!important}
 .ow-b:active{filter:brightness(1.15)}
+/* texto da placa e do letreiro */
+.ow-tx{flex:none;padding:7px 10px;border-top:1px solid var(--oe-ln)}
+.ow-tx input{box-sizing:border-box;width:100%;height:40px;padding:0 10px;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:#fff;font:600 16px/1 var(--font,'Fredoka',sans-serif);letter-spacing:.06em;text-transform:uppercase;user-select:text;-webkit-user-select:text}
+.ow-tx input:focus{outline:2px solid #ffc93f}
+.ow-no{flex:1;font-size:12px;color:#ffb0a0;padding-right:8px}
+.oe-ws:not(.bad) .ow-no{color:#b9ccd8}
 /* cores */
 .ow-l.dots{display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:43px;align-content:start;padding:4px 5px}
 .ow-c{position:relative;display:flex;align-items:center;justify-content:center}
@@ -58,6 +64,7 @@
 .ow-mx input::-moz-range-track{height:9px;border-radius:5px;background:var(--tr)}
 .ow-mx input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-6.5px;border-radius:50%;background:#fff;border:3px solid #17303f;box-sizing:border-box}
 .ow-mx input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid #17303f;box-sizing:border-box}
+.ow-mx label.cm input{--tr:rgba(255,255,255,.3)!important}
 .ow-mx label:nth-child(1) input{--tr:linear-gradient(90deg,#f33,#fb3,#ee3,#3c4,#3cd,#35f,#c3e,#f33)}
 .ow-mx label:nth-child(2) input{--tr:linear-gradient(90deg,#808080,var(--h))}
 .ow-mx label:nth-child(3) input{--tr:linear-gradient(90deg,#000,var(--hs),#fff)}

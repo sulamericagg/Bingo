@@ -9,10 +9,12 @@ import { success } from '../../../core/haptics';
 import { sfx } from '../../../3d/common/sfx';
 import type { TruckLook } from '../../../3d/vehicle/custom/look';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
+import { isInside } from '../../../3d/vehicle/custom/view';
+import { safeWord } from '../../../3d/vehicle/skin/guard';
 import { t } from '../../../i18n';
 import { speak } from '../../voo/voice';
 import { partPic, truckPic, toolPic } from './parts3d';
-import { away, buy, catName, catOf, current, dressed, finsOf, mine, modelOf, newTruck, optName, options, owned, priceOf, statsOf, TOP, type Cat, type CatId, type Stats } from './trucks';
+import { away, buy, catName, catOf, current, dressed, finsOf, hasStock, mine, modelOf, newTruck, optName, options, owned, priceOf, statsOf, TOP, type Cat, type CatId, type Stats } from './trucks';
 import { openSkin, type SkinEditor } from '../skin/editor';
 import { Check } from './check';
 import { Wash } from './wash';
@@ -22,25 +24,32 @@ type Tool = 'wash' | 'check';
 /** categoria da grade: as abas dela e a peça que serve de figura */
 const GROUPS: { id: string; cats: CatId[]; pic: CatId }[] = [
   { id: 'truck', cats: ['truck'], pic: 'truck' },
-  { id: 'paint', cats: ['body', 'trim', 'livery', 'finish'], pic: 'livery' },
-  { id: 'wheel', cats: ['rim', 'rimColor', 'tyre', 'paralama'], pic: 'rim' },
-  { id: 'front', cats: ['parachoque', 'grille', 'pala', 'retrovisor'], pic: 'parachoque' },
-  { id: 'light', cats: ['milha', 'luzteto', 'led'], pic: 'milha' },
-  { id: 'horn', cats: ['buzina'], pic: 'buzina' },
-  { id: 'engine', cats: ['engine'], pic: 'engine' },
+  { id: 'paint', cats: ['paint', 'body', 'trim', 'livery', 'finish', 'flipK', 'flip'], pic: 'livery' },
+  { id: 'wheel', cats: ['rim', 'tyre', 'nut', 'rimColor', 'paralama'], pic: 'rim' },
+  { id: 'sus', cats: ['sus'], pic: 'sus' },
+  { id: 'front', cats: ['parachoque', 'guard', 'grille', 'retrovisor'], pic: 'guard' },
+  { id: 'light', cats: ['milha', 'luzteto', 'head', 'strip', 'led'], pic: 'milha' },
+  { id: 'word', cats: ['plate', 'sign'], pic: 'plate' },
   { id: 'side', cats: ['escape', 'tanque', 'saia'], pic: 'tanque' },
-  { id: 'roof', cats: ['defletor', 'clima', 'antena'], pic: 'defletor' },
-  { id: 'steer', cats: ['steer'], pic: 'steer' },
-  { id: 'seat', cats: ['seat', 'quilt', 'stitch'], pic: 'quilt' },
-  { id: 'desk', cats: ['trinket'], pic: 'trinket' },
+  { id: 'roof', cats: ['defletor', 'pala', 'clima', 'antena'], pic: 'defletor' },
+  { id: 'horn', cats: ['buzina', 'hornS'], pic: 'buzina' },
+  { id: 'engine', cats: ['engine', 'engS'], pic: 'engine' },
+  { id: 'steer', cats: ['steer', 'steerColor', 'spoke'], pic: 'steer' },
+  { id: 'gps', cats: ['gps'], pic: 'gps' },
+  { id: 'desk', cats: ['mug', 'glasses', 'dice', 'fob', 'trinket', 'px'], pic: 'dice' },
+  { id: 'seat', cats: ['quilt', 'seatMat', 'seat', 'core', 'stitch', 'piping'], pic: 'quilt' },
+  { id: 'cabin', cats: ['wood', 'woodColor', 'dash', 'dash2', 'door', 'roof', 'floor', 'mat', 'curtain', 'nums', 'needle'], pic: 'wood' },
+  { id: 'driver', cats: ['hands', 'band'], pic: 'hands' },
 ];
 const groupName = (id: string): string =>
   ({
-    truck: t('ouro.k.truck', 'Caminhões'), engine: t('ouro.k.engine', 'Motor'), paint: t('ouro.k.body', 'Pintura'), wheel: t('ouro.k.rim', 'Rodas'), front: t('ouro.g.front', 'Frente'), light: t('ouro.g.light', 'Luzes'), horn: t('ouro.k.horn', 'Buzina'),
-    roof: t('ouro.g.roof', 'Teto'), side: t('ouro.g.side', 'Lateral'), steer: t('ouro.k.wheel', 'Volante'), seat: t('ouro.g.seat', 'Bancos'), desk: t('ouro.g.desk', 'Enfeites'), skin: t('ouro.g.skin', 'Adesivos'), wash: t('ouro.g.wash', 'Lavar'), check: t('ouro.g.check', 'Diagnóstico'),
+    truck: t('ouro.k.truck', 'Caminhões'), engine: t('ouro.k.engine', 'Motor'), paint: t('ouro.k.body', 'Pintura'), wheel: t('ouro.k.rim', 'Rodas'), sus: t('ouro.k.sus', 'Suspensão'), front: t('ouro.g.front', 'Frente'), light: t('ouro.g.light', 'Luzes'), word: t('ouro.g.word', 'Placa e letreiro'), horn: t('ouro.k.horn', 'Buzina'),
+    roof: t('ouro.g.roof', 'Teto'), side: t('ouro.g.side', 'Lateral'), steer: t('ouro.k.wheel', 'Volante'), gps: t('ouro.g.gps', 'GPS'), seat: t('ouro.g.seat', 'Bancos'), desk: t('ouro.g.desk', 'Enfeites'), cabin: t('ouro.g.cabin', 'Cabine'), driver: t('ouro.g.driver', 'Motorista'), skin: t('ouro.g.skin', 'Adesivos'), wash: t('ouro.g.wash', 'Lavar'), check: t('ouro.g.check', 'Diagnóstico'),
   })[id] ?? id;
+/** textos prontos do letreiro ('_' = espaço) */
+const SIGNS = ['BOA_VIAGEM', 'TO_CHEGANDO', 'NA_ESTRADA', 'SAUDADE', 'VAI_COM_CALMA', 'RUMO_CERTO', 'CAFE_E_ESTRADA'];
 /** cores que aceitam qualquer tom, além das prontas */
-const FREE: CatId[] = ['body', 'trim', 'rimColor'];
+const free = (id: CatId): boolean => id !== 'head';
 const FINC: Record<string, string> = { p: 'var(--oe-body)', d: 'var(--oe-trim)', c: 'linear-gradient(135deg,#fff,#8e979e 45%,#f4f7f9 60%,#6d757c)', k: '#17181b', a: 'linear-gradient(135deg,#c9cfd4,#8b9298)' };
 
 export class Workshop implements Page {
@@ -73,6 +82,7 @@ export class Workshop implements Page {
       else if (k === 'home') this.home();
       else if (k === 'cat') this.see(v as CatId);
       else if (k === 'opt') this.choose(v);
+      else if (k === 'say') speak(optName(catOf(this.cat), v));
       else if (k === 'fin') this.choose(this.pick, v);
       else if (k === 'mix') this.blend();
       else if (k === 'buy') this.buy(b);
@@ -120,7 +130,7 @@ export class Workshop implements Page {
   }
   private wear(l: TruckLook): void {
     this.truck.apply(l);
-    this.truck.paint.grime(this.s.fleet.find((f) => f.look === l)?.dirt ?? (this.shown ? 0 : (mine(this.s).dirt ?? 0)));
+    this.truck.paint.grime(this.g ? 0 : (mine(this.s).dirt ?? 0));
     this.d.garage.dirty();
     this.el.style.setProperty('--oe-body', l.body);
     this.el.style.setProperty('--oe-trim', l.trim);
@@ -142,11 +152,11 @@ export class Workshop implements Page {
     if (!quiet) speak(t('ouro.t.shop', 'Oficina'));
     const m = mine(this.s);
     const tile = (id: string, pic: string) => `<button class="ow-t" data-k="group" data-v="${id}">${pic}<span>${esc(groupName(id))}</span></button>`;
-    const L = GROUPS.map((g) => {
+    const L = GROUPS.filter((g) => g.cats.some((k) => hasStock(catOf(k)))).map((g) => {
       const c = catOf(g.pic);
       let v = current(m, c);
-      if (v === 'nada' || v === 'nenhum') v = options(c)[1];
-      return tile(g.id, this.pic(g.pic, v, g.id === 'truck' ? 52 : 44));
+      if (v === 'nada') v = options(c)[1];
+      return tile(g.id, this.pic(g.pic, v, 46));
     });
     // adesivos logo no começo; cuidar do caminhão fecha a grade
     L.splice(2, 0, tile('skin', SKIN_PIC));
@@ -167,7 +177,8 @@ export class Workshop implements Page {
       speak(groupName(id));
       return this.room();
     }
-    this.g = GROUPS.find((q) => q.id === id)!;
+    const g = GROUPS.find((q) => q.id === id)!;
+    this.g = { ...g, cats: g.cats.filter((k) => hasStock(catOf(k))) };
     speak(groupName(id));
     this.see(this.g.cats[0], true);
   }
@@ -195,10 +206,18 @@ export class Workshop implements Page {
     this.pick = current(m, c);
     this.fin = c.kind === 'part' ? (String(m.look[id as keyof TruckLook]).split('-')[1] ?? '') : '';
     this.wear(this.s.look);
-    this.d.garage.focus(c.at, 0.9);
+    this.aim(id);
     if (!quiet) speak(catName(id));
     this.list();
     this.room();
+  }
+  /** a câmera vai até a peça */
+  private aim(id: CatId): void {
+    const g = this.d.garage;
+    if (id === 'engine' || id === 'engS') return g.focus('grade');
+    if (['truck', 'paint', 'body', 'trim', 'livery', 'finish', 'flip', 'flipK'].includes(id)) return g.focus(null, 0.9);
+    const k = (id === 'sus' ? 'susF' : id === 'hornS' ? 'buzina' : id) as keyof TruckLook;
+    g.at(this.truck.where(k), isInside(k));
   }
   /** só mostra no caminhão; quem grava é o botão */
   private choose(id: string, fin = ''): void {
@@ -207,6 +226,7 @@ export class Workshop implements Page {
     const same = id === this.pick && !fin;
     this.pick = id;
     const base = c.kind === 'truck' ? (this.s.fleet.find((f) => f.m === id) ?? newTruck(modelOf(id))).look : dressed(this.s.look, c, id, fin || (current(m, c) === id ? this.fin : ''));
+    this.bad = false;
     if (c.kind === 'part') this.fin = String(base[c.id as keyof TruckLook]).split('-')[1] ?? '';
     this.shown = base;
     this.wear(base);
@@ -241,27 +261,30 @@ export class Workshop implements Page {
     this.marks();
   }
   private pic(c: CatId, id: string, size: number): string {
-    if (id === 'nada' || id === 'nenhum') return `<i class="oe-none">${I.close}</i>`;
+    if (c === 'plate' || c === 'sign') return WORD_PIC(c);
+    if (id === 'nada') return `<i class="oe-none">${I.close}</i>`;
     const k = catOf(c);
     if (k.kind === 'truck') return truckPic(id, size);
+    if (k.kind === 'sus') return susPic(id, size);
     if (k.kind === 'color') return c === 'rimColor' ? partPic(c, id, size) : `<i class="oe-dot" style="--c:${id}"></i>`;
-    if (k.kind === 'part') return partPic(c, [id, finsOf(k, id)[0]].filter(Boolean).join('-'), size);
-    return partPic(c, id, size);
+    return partPic(c, [id, finsOf(k, id)[0]].filter(Boolean).join('-'), size);
   }
   /** lista da categoria aberta */
   private list(): void {
     const c = catOf(this.cat);
     const g = this.g!;
     const color = c.kind === 'color';
+    const text = c.kind === 'text';
+    const foot = color || c.kind === 'sus' || text;
     const tabs = g.cats.length > 1 ? `<div class="ow-tabs">${g.cats.map((k) => `<button class="oe-chip${k === this.cat ? ' on' : ''}" data-k="cat" data-v="${k}">${esc(catName(k))}</button>`).join('')}</div>` : '';
     const items = this.wares(c)
       .map((id) =>
         color
           ? `<button class="ow-c" data-k="opt" data-v="${id}" style="--c:${id}" aria-label="${id}"><em></em></button>`
-          : `<div class="ow-r" data-k="opt" data-v="${id}" role="button" tabindex="0"><span class="ow-pc">${this.pic(c.id, id, c.kind === 'truck' ? 62 : 44)}</span><div><b>${esc(optName(c, id) || catName(c.id))}</b><span class="ow-fs"></span></div><span class="ow-do"></span></div>`,
+          : `<div class="ow-r" data-k="opt" data-v="${id}" role="button" tabindex="0"><span class="ow-pc">${this.pic(c.id, id, c.kind === 'truck' ? 62 : 44)}</span><div><b>${esc(id ? optName(c, id) || catName(c.id) : t('ouro.o.fleet', 'Placa da empresa'))}</b><span class="ow-fs"></span></div><span class="ow-do"></span></div>`,
       )
       .join('');
-    this.q('.ow-pn').innerHTML = `<div class="ow-h"><button class="oe-ib" data-k="home" aria-label="${esc(t('ouro.t.shop', 'Oficina'))}">${I.back}</button><h3>${esc(groupName(g.id))}</h3></div>${tabs}<div class="ow-l${color ? ' dots' : ''}${c.kind === 'truck' ? ' big' : ''}">${items}${color && FREE.includes(c.id) ? `<button class="ow-c any" data-k="mix" aria-label="${esc(t('ouro.o.mix', 'Outra cor'))}">${I.plus}</button>` : ''}</div>${color ? '<div class="ow-mx" hidden></div><div class="ow-ft"><i class="oe-dot"></i><span class="ow-do"></span></div>' : ''}`;
+    this.q('.ow-pn').innerHTML = `<div class="ow-h"><button class="oe-ib" data-k="home" aria-label="${esc(t('ouro.t.shop', 'Oficina'))}">${I.back}</button><h3>${esc(groupName(g.id))}</h3></div>${tabs}<div class="ow-l${color ? ' dots' : ''}${c.kind === 'truck' ? ' big' : ''}">${items}${color && free(c.id) ? `<button class="ow-c any" data-k="mix" aria-label="${esc(t('ouro.o.mix', 'Outra cor'))}">${I.plus}</button>` : ''}</div>${text ? `<div class="ow-tx"><input type="text" maxlength="${c.id === 'plate' ? 8 : 16}" value="${esc(this.pick === 'nada' ? '' : optName(c, this.pick))}" placeholder="${esc(t('ouro.sk.ph', 'Escreva aqui'))}" aria-label="${esc(catName(c.id))}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>` : ''}${foot ? `<div class="ow-mx" hidden></div><div class="ow-ft"><i class="oe-dot"${color ? '' : ' hidden'}></i><small class="ow-no"></small><span class="ow-do"></span></div>` : ''}`;
     this.marks();
     this.q('.ow-l .on')?.scrollIntoView({ block: 'nearest' });
     this.q('.ow-tabs .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -269,9 +292,12 @@ export class Workshop implements Page {
   /** opções prontas e, nas cores, também os tons que ele já misturou */
   private wares(c: Cat): string[] {
     const L = options(c);
-    if (!FREE.includes(c.id)) return L;
+    const now = current(mine(this.s), c);
+    // o texto que está no caminhão entra na lista, junto dos prontos
+    if (c.kind === 'text') return [...new Set([c.id === 'plate' ? '' : 'nada', ...(c.id === 'sign' ? SIGNS : []), now])];
+    if (c.kind !== 'color' || !free(c.id)) return L;
     const own = this.s.own.filter((o) => o.startsWith(`${c.id}:#`)).map((o) => o.slice(c.id.length + 1));
-    return [...new Set([...L, current(mine(this.s), c), ...own])];
+    return [...new Set([...L, now, ...own])];
   }
   /** abre ou fecha as réguas da cor livre */
   private blend(): void {
@@ -279,7 +305,29 @@ export class Workshop implements Page {
     this.marks();
     if (this.mix) speak(t('ouro.o.mix', 'Outra cor'));
   }
+  /** texto digitado: só vai para o caminhão se passar no filtro */
+  private word(e: HTMLInputElement): void {
+    const c = catOf(this.cat);
+    const v = e.value.normalize('NFD').replace(/[^a-zA-Z0-9 -]/g, '').toUpperCase().slice(0, c.id === 'plate' ? 8 : 16);
+    if (v !== e.value) e.value = v;
+    const w = v.trim().replace(/ /g, '_');
+    const none = c.id === 'plate' ? '' : 'nada';
+    this.bad = !!w && safeWord(c.id, w) !== w;
+    this.pick = this.bad || !w ? none : w;
+    this.shown = dressed(this.s.look, c, this.pick);
+    this.wear(this.shown);
+    this.marks();
+  }
+  private bad = false;
   private slide(e: HTMLInputElement): void {
+    if (e.type === 'text') return this.word(e);
+    if (this.cat === 'sus') {
+      const [a, b] = [...this.el.querySelectorAll<HTMLInputElement>('.ow-mx input')].map((q) => q.value);
+      this.pick = `${a}/${b}`;
+      this.shown = dressed(this.s.look, catOf('sus'), this.pick);
+      this.wear(this.shown);
+      return this.marks(true);
+    }
     const i = Number(e.dataset.m);
     if (!this.mix || !(i >= 0)) return;
     this.mix[i] = Number(e.value);
@@ -294,8 +342,8 @@ export class Workshop implements Page {
     const id = this.pick;
     const m = mine(s);
     if (c.kind === 'truck' && away(s, id)) return `<small>${esc(t('ouro.o.away', 'Na estrada'))}</small>`;
-    const worn = c.kind === 'part' ? String(m.look[c.id as keyof TruckLook]).split('-')[1] ?? '' : '';
-    if (id === current(m, c) && (c.kind !== 'part' || worn === this.fin)) return `<small class="ok">${I.check}${esc(t('ouro.o.using', 'Em uso'))}</small>`;
+    const fin = c.kind === 'part' ? String(m.look[c.id as keyof TruckLook]).split('-')[1] ?? '' : '';
+    if (id === current(m, c) && (c.kind !== 'part' || fin === this.fin)) return `<small class="ok">${I.check}${esc(t('ouro.o.using', 'Em uso'))}</small>`;
     if (owned(s, c, id)) return c.kind === 'engine' && Number(id) < m.eng ? '' : `<button class="ow-b use" data-k="buy">${esc(t('ouro.use', 'Usar'))}</button>`;
     const p = priceOf(c, id);
     return `<button class="ow-b${p > s.money ? ' poor' : ''}" data-k="buy"><b>${esc(t('ouro.buy', 'Comprar'))}</b><span>${fmt(p)}${COIN}</span></button>`;
@@ -311,8 +359,9 @@ export class Workshop implements Page {
       const id = b.dataset.v!;
       const on = id === this.pick;
       b.classList.toggle('on', on);
+      const foot = c.kind === 'sus' || c.kind === 'text';
       if (color) return void (b.querySelector('em')!.innerHTML = id === cur ? I.check : '');
-      b.querySelector('.ow-do')!.innerHTML = on ? this.deal(c) : id === cur ? `<small class="ok">${I.check}</small>` : c.kind === 'truck' && away(s, id) ? `<small>${esc(t('ouro.o.away', 'Na estrada'))}</small>` : owned(s, c, id) ? '' : `<small>${fmt(priceOf(c, id))}${COIN}</small>`;
+      b.querySelector('.ow-do')!.innerHTML = on && !foot ? this.deal(c) : id === cur ? `<small class="ok">${I.check}</small>` : c.kind === 'truck' && away(s, id) ? `<small>${esc(t('ouro.o.away', 'Na estrada'))}</small>` : owned(s, c, id) || foot ? '' : `<small>${fmt(priceOf(c, id))}${COIN}</small>`;
       const fins = on && c.kind === 'part' && id !== 'nada' ? finsOf(c, id) : [];
       b.querySelector('.ow-fs')!.innerHTML = fins.length > 1 ? fins.map((f) => `<button class="ow-f${f === this.fin ? ' on' : ''}" data-k="fin" data-v="${f}" aria-label="${esc(finName(f))}"><i style="background:${FINC[f]}"></i></button>`).join('') : '';
     });
@@ -327,6 +376,18 @@ export class Workshop implements Page {
         if (!sliding) x.innerHTML = [[359, a, t('ouro.o.hue', 'Cor')], [100, f, t('ouro.o.sat', 'Força')], [100, l, t('ouro.o.lum', 'Claridade')]].map(([mx, v, n], i) => `<label><span>${esc(String(n))}</span><input type="range" min="0" max="${mx}" value="${v}" data-m="${i}"></label>`).join('');
         x.style.setProperty('--h', `hsl(${a} 90% 50%)`);
         x.style.setProperty('--hs', `hsl(${a} ${f}% 50%)`);
+      }
+    }
+    if (c.kind === 'text' || c.kind === 'sus') {
+      this.q('.ow-ft .ow-do').innerHTML = this.bad ? '' : this.deal(c);
+      this.el.classList.toggle('bad', this.bad);
+      this.q('.ow-no').textContent = this.bad ? t('ouro.o.noword', 'Esse texto não pode') : c.kind === 'sus' && !owned(s, c, '*') ? t('ouro.o.once', 'Paga uma vez, muda sempre') : '';
+      const e = this.el.querySelector<HTMLInputElement>('.ow-tx input');
+      if (e && !this.bad && document.activeElement !== e) e.value = this.pick === 'nada' ? '' : optName(c, this.pick);
+      if (c.kind === 'sus' && !sliding) {
+        const x = this.q('.ow-mx');
+        x.hidden = false;
+        x.innerHTML = this.pick.split('/').map((v, i) => `<label class="cm"><span>${esc(i ? t('ouro.s.back', 'Traseira') : t('ouro.s.front', 'Dianteira'))}</span><input type="range" min="-10" max="42" value="${v}" data-m="${i}"></label>`).join('');
       }
     }
     this.spec();
@@ -356,6 +417,17 @@ export class Workshop implements Page {
     const spec = this.g && catOf(this.cat).kind !== 'truck' && catOf(this.cat).kind !== 'engine' ? 0 : 1;
     return W > H ? [(W >= 1100 ? 350 : 280) + 14, 46, spec * 130, 14] : [0, 96, 0, H * 0.46];
   }
+}
+/** placa e letreiro em desenho */
+const WORD_PIC = (c: CatId): string =>
+  c === 'plate'
+    ? '<svg width="44" height="30" viewBox="0 0 44 30" aria-hidden="true"><rect x="2" y="7" width="40" height="17" rx="2.500" fill="#f2f4f5"/><path d="M2 9.500A2.500 2.500 0 0 1 4.500 7h35A2.500 2.500 0 0 1 42 9.500V12H2z" fill="#1f4fa8"/><path d="M8 21v-6h3.200M8 18h2.600M15 15v4.500q0 1.500 1.700 1.500t1.700-1.500V15M22 15v6M27 17l2-2v6M33 21v-6h3v6z" stroke="#17181b" stroke-width="1.500" fill="none"/></svg>'
+    : '<svg width="44" height="30" viewBox="0 0 44 30" aria-hidden="true"><rect x="1" y="8" width="42" height="15" rx="2.500" fill="#14161a"/><path d="M6 19.500v-7l4 7v-7M14 12.500h4M14 16h3M14 19.500h4M14 12.500v7M22 12.500v7h4M30 12.500h5M32.500 12.500v7M38.500 12.500v4M38.500 19.400v.1" stroke="#ffb43a" stroke-width="1.600" stroke-linecap="round" fill="none"/></svg>';
+/** cavalinho de lado, com a altura de cada eixo */
+function susPic(v: string, size: number): string {
+  const [f, r] = v.split('/').map((n) => -Number(n) * 0.2);
+  const y = (x: number) => 26 + r + ((f - r) * (x - 8)) / 30;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 ${y(5)}L28 ${y(28)}L28 ${y(28) - 15}L36 ${y(36) - 15}L42 ${y(42) - 5}L42 ${y(42) + 4}L5 ${y(5) + 4}z" fill="var(--oe-body,#e8a01c)"/><path d="M33.500 ${y(33) - 12.500}l2 0L39.500 ${y(39) - 5}l-6 0z" fill="#1d2a33"/>${[10, 19, 37].map((x) => `<circle cx="${x}" cy="35" r="5.200" fill="#17181b"/><circle cx="${x}" cy="35" r="2.300" fill="#cfd5da"/>`).join('')}</svg>`;
 }
 /** folha de adesivo com a ponta descolando */
 const SKIN_PIC = '<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M7 3h20a4 4 0 0 1 4 4v14L21 31H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="#fff"/><path d="M7 5h20a2 2 0 0 1 2 2v13H22a2 2 0 0 0-2 2v7H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="#e2382c"/><path d="M15.500 8l2.300 4.800 5.200.700-3.800 3.700.9 5.200-4.600-2.500-4.700 2.500.9-5.200L8 13.500l5.200-.700z" fill="#ffd23f"/><path d="M31 21 21 31v-7a3 3 0 0 1 3-3z" fill="#cfd8de"/></svg>';

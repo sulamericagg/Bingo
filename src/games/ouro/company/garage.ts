@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Tier } from '../../../core/quality';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
+import type { View } from '../../../3d/vehicle/custom/view';
 import type { Slot as KitSlot } from '../../../3d/vehicle/kit/spec';
 import { beamU } from '../../garimpo/rp/sky';
 import { buildYard, CZ, type Yard } from './yard';
@@ -14,8 +15,9 @@ import { buildYard, CZ, type Yard } from './yard';
 const HX = 15;
 const HZ = 16;
 /** 'capa' = de frente, encostado na direita, atrás do mural */
-export type Spot = KitSlot | 'dentro' | 'banco' | 'capa' | 'lado' | null;
-const isIn = (s: Spot) => s === 'dentro' || s === 'banco';
+/** 'peca' = câmera em volta de uma peça de dentro da cabine */
+export type Spot = KitSlot | 'dentro' | 'banco' | 'peca' | 'capa' | 'lado' | null;
+const isIn = (s: Spot) => s === 'dentro' || s === 'banco' || s === 'peca';
 /** por onde olhar cada peça: [rumo, altura do olhar, distância] */
 const LOOK: Partial<Record<KitSlot, [number, number, number]>> = {
   roda: [1.15, 0.1, 3.6], pneu: [1.0, 0.12, 3.4], parachoque: [0.42, 0.1, 6], grade: [0.36, 0.1, 5.6], milha: [0.36, 0.04, 5], luzteto: [0.4, 0.3, 5.6], buzina: [0.55, 0.42, 5], antena: [0.6, 0.2, 6.4],
@@ -109,7 +111,8 @@ export class Garage {
     this.truck.root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      m.castShadow = true;
+      // facho do farol, brilho e vidro não fazem sombra
+      m.castShadow = !(m.material as THREE.Material).transparent;
       m.receiveShadow = true;
     });
     this.rest();
@@ -129,6 +132,13 @@ export class Garage {
   focus(s: Spot, far = 1): void {
     const was = this.spot;
     this.spot = s;
+    // o mural olha pelo outro lado: a luz troca de lado junto, para a lataria nunca ficar na sombra
+    const { sun } = this.yard;
+    const x = Math.abs(sun.position.x) * (s === 'capa' ? -1 : 1);
+    if (sun.position.x !== x) {
+      sun.position.x = x;
+      this.fresh = true;
+    }
     this.zoom = 1;
     this.idle = 0;
     const t = this.to;
@@ -148,6 +158,7 @@ export class Garage {
       this.truck.cockpit.show(false);
       this.yaw = 0.62;
       this.dist = 13;
+      this.aim.set(0, 1.75, CZ);
     }
     if (s === 'capa') {
       t.yaw = this.yaw = -0.62;
@@ -178,6 +189,26 @@ export class Garage {
     if (s === 'roda' || s === 'pneu') t.aim.x += 0.1;
     if (s === 'defletor' || s === 'clima' || s === 'antena') t.aim.y += 0.3;
   }
+  /** câmera numa peça (hauler.where). De dentro: a cabine aparece sem o motorista e o dedo gira em volta da peça */
+  at(v: View, inside: boolean): void {
+    const was = this.spot;
+    if (!inside) return this.look(v.yaw, v.pitch, v.dist, ...v.p);
+    this.spot = 'peca';
+    this.zoom = 1;
+    this.idle = 0;
+    this.base = [v.yaw, v.pitch];
+    Object.assign(this.to, { yaw: v.yaw, pitch: v.pitch, dist: v.dist });
+    this.to.aim.set(...v.p);
+    this.truck.cockpit.show(true, 0xffa53a);
+    this.hands(false);
+    if (was === 'peca') return;
+    // entra já dentro da cabine, um pouco afastada, e chega
+    this.yaw = v.yaw - 0.25;
+    this.pitch = v.pitch;
+    this.dist = v.dist * 1.25;
+    this.aim.copy(this.to.aim);
+  }
+  private base = [0, 0];
   /** câmera num ponto qualquer do caminhão (editor de adesivos) */
   look(yaw: number, pitch: number, dist: number, x: number, y: number, z: number): void {
     this.focus(null);
@@ -206,6 +237,12 @@ export class Garage {
   drag(dx: number, dy: number): void {
     this.idle = 0;
     this.to.yaw -= dx * (isIn(this.spot) ? -0.005 : 0.008);
+    if (this.spot === 'peca') {
+      const [y, p] = this.base;
+      this.to.yaw = Math.max(y - 0.8, Math.min(y + 0.8, this.to.yaw));
+      this.to.pitch = Math.max(p - 0.35, Math.min(p + 0.35, this.to.pitch + dy * 0.004));
+      return;
+    }
     const [a, b] = isIn(this.spot) ? [-0.7, 0.5] : [0.01, 0.62];
     this.to.pitch = Math.max(a, Math.min(b, this.to.pitch + dy * 0.004));
   }
@@ -231,7 +268,7 @@ export class Garage {
     const w = Math.max(80, W - l - r);
     const h = Math.max(80, H - t - b);
     cam.aspect = W / H;
-    if (isIn(this.spot)) {
+    if (this.spot === 'dentro' || this.spot === 'banco') {
       cam.fov = W > H ? 66 : 82;
       cam.near = 0.06;
       truck.root.updateWorldMatrix(true, true);
@@ -248,7 +285,7 @@ export class Garage {
       const base = 2 * Math.tan((16 * Math.PI) / 180);
       const v = base * Math.max(H / h, (H / w) * 1.75) * 0.88;
       cam.fov = (2 * Math.atan(Math.min(1.6, v * 0.5)) * 180) / Math.PI;
-      cam.near = 0.2;
+      cam.near = this.spot === 'peca' ? 0.04 : 0.2;
       const cp = Math.cos(this.pitch);
       cam.position.set(this.aim.x + Math.sin(this.yaw) * cp * this.dist, Math.max(0.35, this.aim.y + Math.sin(this.pitch) * this.dist), this.aim.z + Math.cos(this.yaw) * cp * this.dist);
       cam.position.x = Math.max(-HX + 1, Math.min(HX - 1, cam.position.x));
