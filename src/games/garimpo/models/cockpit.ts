@@ -28,7 +28,7 @@ export class Screen {
     this.x = this.c.getContext('2d')!;
     this.tex = new THREE.CanvasTexture(this.c);
     this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.tex.anisotropy = 4;
+    this.tex.anisotropy = 8;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex }));
   }
   draw(dt: number, fn: (x: CanvasRenderingContext2D, w: number, h: number) => void): void {
@@ -308,6 +308,8 @@ export interface CockpitSpec {
   mirror?: MirrorSpec;
   /** ombros a partir do olho (metade esquerda) e cores próprias da luva e da manga */
   limb?: P3;
+  /** motorista de verdade: 9h15, pulso em linha com o antebraço, mão que troca de lugar no aro */
+  driver?: boolean;
   glove?: number;
   shirt?: number;
   /** nível de qualidade a partir do qual o espelho mostra a vista de trás de verdade (padrão 2) */
@@ -523,6 +525,7 @@ export class Cockpit {
       const reach = this.o.wheel ? Math.hypot(this.o.wheel.at[1] - y - b, this.o.wheel.at[2] - z - c) : 0.5;
       const l = Math.max(0.27, reach * 0.52);
       this.arms = new Arms(this.o.glove ?? color, [[x + a, y + b, z + c], [x - a, y + b, z + c]], l, l * 0.95, 1.15, 0.018, false, this.o.shirt);
+      this.arms.natural = !!this.o.driver;
       this.root.add(this.arms.group);
     }
     if (this.arms) this.arms.group.visible = on;
@@ -544,13 +547,14 @@ export class Cockpit {
       if (this.on) {
         // as mãos acompanham até uns 40° e o aro corre por dentro delas
         const h = Math.max(-0.7, Math.min(0.7, a * 0.6));
-        for (const q of [0, 1] as const) {
+        if (this.o.driver) this.shuffle(dt, a, wh.r);
+        else for (const q of [0, 1] as const) {
           const s = q ? -1 : 1;
           const f = (q ? Math.PI - 0.3 : 0.3) + h;
           const c = Math.cos(f);
           const n = Math.sin(f);
           // polegar segue a tangente "para cima"; o dorso fica virado para fora e para o motorista
-          gripTo(this.g[q], s as 1 | -1, [c * wh.r, n * wh.r, 0], [-n * s, c * s, 0], this.o.limb ? [c * 0.1, -0.74, -0.6] : [-c * 0.5, -n * 0.3 - 0.35, -0.85]);
+          gripTo(this.g[q], s as 1 | -1, [c * wh.r, n * wh.r, 0], [-n * s, c * s, 0], [-c * 0.5, -n * 0.3 - 0.35, -0.85]);
         }
       }
     }
@@ -597,6 +601,46 @@ export class Cockpit {
     A.solve();
   }
 
+  /** onde cada mão está no aro (rad a partir de 9h15), giro do volante em que pegou, e a troca em andamento */
+  private hh = [0, 0];
+  private gi = [0, 0];
+  private sw = [{ t: 0, from: 0 }, { t: 0, from: 0 }];
+  /** a mão vai com o aro até uns 90°; no fim solta, volta por cima dele e pega de novo. Uma de cada vez */
+  private shuffle(dt: number, a: number, r: number): void {
+    const T = 0.24;
+    for (const q of [0, 1] as const) {
+      const s = q ? -1 : 1;
+      const lo = q ? -1.5 : -0.6;
+      const hi = q ? 0.6 : 1.5;
+      const m = this.sw[q];
+      const free = m.t <= 0 && this.sw[1 - q].t <= 0;
+      let h = a - this.gi[q];
+      const home = Math.abs(a) < 0.12 && Math.abs(h) > 0.16;
+      if (free && (h > hi || h < lo || home)) {
+        m.t = T;
+        m.from = this.hh[q];
+        this.gi[q] = a - (home ? a : h > hi ? lo + 0.3 : hi - 0.3);
+        h = a - this.gi[q];
+      }
+      h = Math.max(lo, Math.min(hi, h));
+      let up = 0;
+      if (m.t > 0) {
+        m.t -= dt;
+        const e = Math.min(1, 1 - Math.max(0, m.t) / T);
+        up = Math.sin(e * Math.PI) * 0.05;
+        h = m.from + (h - m.from) * e * e * (3 - 2 * e);
+      }
+      this.hh[q] = h;
+      const f = (q ? Math.PI - 0.06 : 0.06) + h;
+      const c = Math.cos(f);
+      const n = Math.sin(f);
+      gripTo(this.g[q], s as 1 | -1, [c * r, n * r, -up], [-n * s, c * s, 0], [c * 0.3, -0.2, -0.95]);
+    }
+  }
+  /** maior dobra de pulso agora (rad) */
+  get bend(): number {
+    return this.arms?.bend ?? 0;
+  }
   private away: { o: THREE.Object3D; hand: 0 | 1; t: number } | null = null;
   /** leva uma das mãos até `o` (base de gripTo) e volta para o volante */
   touch(o: THREE.Object3D, hand: 0 | 1): void {

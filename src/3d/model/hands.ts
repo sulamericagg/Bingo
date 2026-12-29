@@ -19,6 +19,8 @@ const _z = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _e = new THREE.Vector3();
+const _f = new THREE.Vector3();
+const _g = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 
@@ -117,6 +119,10 @@ export class Arms {
   readonly hand: [THREE.Object3D, THREE.Object3D];
   private fore: THREE.Mesh[] = [];
   private up: THREE.Mesh[] = [];
+  /** pulso em linha: a mão gira em volta da empunhadura até o punho apontar para o cotovelo */
+  natural = false;
+  /** maior dobra de pulso do último quadro (rad) */
+  bend = 0;
   /** ombros (esquerdo, direito) no referencial do grupo */
   readonly sh: [THREE.Vector3, THREE.Vector3];
   constructor(
@@ -153,31 +159,56 @@ export class Arms {
   }
   /** depois de pôr as mãos (hand[i].position/quaternion), dobra os braços */
   solve(): void {
+    this.bend = 0;
     for (let i = 0; i < 2; i++) {
-      const s = i ? -1 : 1;
-      const h = this.hand[i];
-      const S0 = this.sh[i];
-      _w.copy(WRIST).multiplyScalar(this.k).applyQuaternion(h.quaternion).add(h.position);
-      _s.subVectors(_w, S0);
-      const d0 = _s.length();
-      // braço curto demais: cresce um pouco em vez de soltar a mão
-      const g = Math.max(1, d0 / (this.la + this.lb) + 0.015);
-      const a = this.la * g;
-      const b = this.lb * g;
-      const d = Math.max(0.05, d0);
-      const c = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
-      _s.multiplyScalar(1 / d);
-      // cotovelo para baixo e para fora
-      _e.set(s * 0.55, -1, -0.1);
-      _e.addScaledVector(_s, -_e.dot(_s)).normalize();
-      _e.multiplyScalar(a * Math.sqrt(1 - c * c)).addScaledVector(_s, a * c).add(S0);
-      aim(this.up[i], S0.x, S0.y, S0.z, _e.x, _e.y, _e.z);
-      this.up[i].scale.set(1, _e.distanceTo(S0), 1);
-      aim(this.fore[i], _e.x, _e.y, _e.z, _w.x, _w.y, _w.z);
-      const L = _e.distanceTo(_w) + 0.012;
-      this.fore[i].scale.set(1, L, 1);
-      this.fore[i].children[0].scale.set(1, 1 / L, 1);
+      if (this.natural) {
+        const q = this.hand[i].quaternion;
+        _g.set(1, 0, 0).applyQuaternion(q);
+        for (let n = 0; n < 3; n++) {
+          this.arm(i);
+          // punho → cotovelo: o que corre ao longo do cabo é dobra de pulso; o resto a mão resolve girando nele
+          _f.subVectors(_e, _w).normalize();
+          const d = Math.asin(Math.max(-1, Math.min(1, _f.dot(_g))));
+          let lean = Math.max(-0.22, Math.min(0.22, d));
+          if (Math.abs(d - lean) > 0.4) lean = Math.max(-0.6, Math.min(0.6, d - Math.sign(d) * 0.4));
+          _f.addScaledVector(_g, -_f.dot(_g)).normalize();
+          const c = Math.cos(lean);
+          const n1 = Math.sin(lean);
+          _x.copy(_g).multiplyScalar(c).addScaledVector(_f, -n1);
+          _z.copy(_f).multiplyScalar(-c).addScaledVector(_g, -n1);
+          _y.crossVectors(_z, _x);
+          q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+          if (n === 2) this.bend = Math.max(this.bend, Math.abs(d - lean));
+        }
+      }
+      this.arm(i);
     }
+  }
+  private arm(i: number): void {
+    const s = i ? -1 : 1;
+    const h = this.hand[i];
+    const S0 = this.sh[i];
+    _w.copy(WRIST).multiplyScalar(this.k).applyQuaternion(h.quaternion).add(h.position);
+    _s.subVectors(_w, S0);
+    const d0 = _s.length();
+    // braço curto demais: cresce um pouco em vez de soltar a mão
+    const g = Math.max(1, d0 / (this.la + this.lb) + 0.015);
+    const a = this.la * g;
+    const b = this.lb * g;
+    const d = Math.max(0.05, d0);
+    const c = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
+    _s.multiplyScalar(1 / d);
+    // cotovelo para baixo e para fora
+    if (this.natural) _e.set(s, -0.85, 0);
+    else _e.set(s * 0.55, -1, -0.1);
+    _e.addScaledVector(_s, -_e.dot(_s)).normalize();
+    _e.multiplyScalar(a * Math.sqrt(1 - c * c)).addScaledVector(_s, a * c).add(S0);
+    aim(this.up[i], S0.x, S0.y, S0.z, _e.x, _e.y, _e.z);
+    this.up[i].scale.set(1, _e.distanceTo(S0), 1);
+    aim(this.fore[i], _e.x, _e.y, _e.z, _w.x, _w.y, _w.z);
+    const L = _e.distanceTo(_w) + (this.natural ? 0.04 : 0.012);
+    this.fore[i].scale.set(1, L, 1);
+    this.fore[i].children[0].scale.set(1, 1 / L, 1);
   }
   /** põe a mão i (0 esq., 1 dir.) no nó `o` (que já tem a base de gripTo), convertido para o grupo */
   follow(i: 0 | 1, o: THREE.Object3D, soft = 1): void {

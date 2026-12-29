@@ -691,7 +691,7 @@ export class Drive {
     this.shift = Math.max(0, this.shift - dt);
     const name = g < 0 ? 'R' : String(Math.max(1, g));
     const kmh = this.kmh;
-    truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
+    truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 } });
     if (!inCab) return;
     truck.doors.tick();
     truck.doors.rain(dt, this.renderer, inCab, this.rain, rig.v, truck.glass.fog, truck.glass.defrost);
@@ -713,7 +713,7 @@ export class Drive {
       p[0] = (dx * c - dz * s) * near;
       p[2] = (dx * s + dz * c) * near;
     });
-    drawNav(x, w, h, this.dark > 0.45, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend(), w > 400 ? this.limit : 0);
+    drawNav(x, w, h, this.dark > 0.45, this.pts, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend(), w > 400 ? this.limit : 0);
   };
   /** próxima curva de verdade: para que lado (+1 esquerda) e a quantos metros; null = reta até onde se vê */
   private bend(): { side: number; m: number } | null {
