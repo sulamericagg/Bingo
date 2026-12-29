@@ -293,6 +293,24 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] M5 Ter graça: objetivo claro nos primeiros 5 minutos, descobertas perto, perigo, construção gostosa e recompensa.
 - [ ] M6 Bichos, comida perto, água que enche e vaza (listas antigas da seção 5 continuam valendo).
 
+
+## Mundo: TUDO o que um jogo de blocos tem, e mais (dono, 29/12)
+Lista de assuntos lida em 29/12 na wiki pública do gênero (categoria "Gameplay"), em /home/user/ref-mundo/assuntos.txt. Fazemos o TIPO de sistema; nunca nome, criatura, textura, som, texto, receita ou interface de outro jogo.
+- [ ] M9 Textura sem repetição, por conta com X, Y e Z: cada bloco natural (grama, terra, areia, pedra, cascalho, neve, folha) gira 0/90/180/270 e espelha conforme a posição, sempre igual ao voltar e igual para todos no online, sem salvar nada. Tábua, tijolo e bloco com direção não giram. Sem costura entre vizinhos. A mesma conta desloca planta e pedrinha e varia o tamanho.
+- [ ] M10 Corpo: andar, correr, agachar (não cai da beira), rastejar, pular, nadar, escalar, sentar, deitar, voar no criativo, montar, terceira pessoa.
+- [ ] M11 Vida e comida: coração, fome, cura, dano por tipo (queda, fogo, afogar, frio), itens guardados onde caiu, dificuldade e modo pacífico.
+- [ ] M12 Luta: tempo de golpe, arco, escudo que bloqueia, empurrão, duas mãos, armadura por material, durabilidade e conserto.
+- [ ] M13 Fabricar: mochila, bancada, livro de receitas, forno (fundir e cozinhar), ferraria, bancada por profissão, níveis de material.
+- [ ] M14 Magia nossa: experiência, encantar com níveis, poções e efeitos com tempo.
+- [ ] M15 Roça e bicho: plantar, irrigar, colher, criar, amansar, montar, pescar; escavar ruína.
+- [ ] M16 Energia e máquinas: fio, alavanca, botão, placa, porta, pistão, sensor, trilho com carrinho, funil; circuito que funciona de verdade.
+- [ ] M17 Mundo vivo: luz por bloco, dia e noite, clima com raio, água e lava que correm, neve que junta, metal que oxida, explosão, fogo que espalha.
+- [ ] M18 Criaturas: surgem conforme luz e bioma, fogem, brigam entre si, viram outra, aparecem equipadas; patrulha, ataque à vila em ondas, chefes com barra.
+- [ ] M19 Vila: moradores com profissão, troca, defesa, reputação; baús com achado por raridade.
+- [ ] M20 Outras dimensões com portal nosso, estruturas, câmaras de desafio, mapa com pessoas, conquistas com aviso.
+- [ ] M21 Mundo e amigos: criar com regras, semente, servidor próprio, proteção do início, lista de servidores, emotes, placar.
+- [ ] M22 Pacotes de textura e roupa, kits de construção (publicar pelo Estúdio, com aprovação).
+- [ ] M23 O "muito mais": veículo montado peça por peça, oficina, relevo macio, água com volume, construção por projeto. É o que só o nosso tem.
 ## Ouro Truck
 - [ ] O8 Mural VIVO: fretes somem quando alguém pega ou vence o prazo, entram novos, lances e contagem mudam na hora, sem recarregar. No online é o mesmo mural para todos, vindo do servidor.
 - [ ] O9 Sala de espera: entra no frete, fica na sala vendo os jogadores entrarem um a um; encheu (6, como no vídeo dele), começa na hora; se não encher, começa no fim da contagem de 45 s. É o padrão online de todos os jogos.

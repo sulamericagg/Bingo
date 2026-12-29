@@ -23,7 +23,9 @@ const sg = (b: Mb, n: number) => (b.far ? 4 : b.lo ? 5 : n);
 /* ------------------------------ esqueleto de concreto ------------------------------ */
 export const column = (h = FH - ST, w = 0.42): Model =>
   model(`col${h}-${w}`, (b) => {
-    b.use(KS.concrete, 0xbdb8ad).box(w, h, w, 0, h / 2, 0, 0.03);
+    // pilar fino é de casa: pintado, com rodapé
+    if (w < 0.4) b.use([0.93, 0, 0.03, 0.04], 0xdcd5c5).box(w, h, w, 0, h / 2, 0, 0.012).use([0.6, 0, 0.1, 0.03], 0x8a6a4c).box(w + 0.02, 0.1, w + 0.02, 0, 0.05, 0, b.lo ? 0 : 0.004);
+    else b.use(KS.concrete, 0xbdb8ad).box(w, h, w, 0, h / 2, 0, 0.03);
     if (w >= 0.4) b.fine(() => {
       // cobrimento caído mostrando a armadura
       b.use([0.95, 0, 0, 0.1], 0x7d776c).face([[-0.1, 0.24], [0.13, 0.28], [0.17, 0.46], [0.08, 0.62], [-0.07, 0.58], [-0.12, 0.4]], 0.006, 0, 0, w / 2, 0);
@@ -86,8 +88,12 @@ export const slab = (w: number, d: number, top: 'raw' | 'tile' | 'wood' = 'raw',
       const n = b.lo ? Math.round(d / 0.7) : Math.round(d / 0.19);
       for (let i = 0; i < n; i++) b.use([0.5, 0, 0.12, 0.04], tone(0xa8774a, 0.86 + 0.26 * rnd(i + w))).box(w, 0.03, d / n - 0.006, 0, -0.015, -d / 2 + ((i + 0.5) * d) / n, 0.003);
     }
+    // piso de madeira é de casa ou sala: por baixo, forro e vigas pintados
+    const FORRO = [0.93, 0, 0.03, 0.02] as Surf;
+    if (top === 'wood') b.use(FORRO, 0xe2dccd).box(w - 0.02, 0.008, d - 0.02, 0, -ST - 0.004, 0, 0);
     if (beams && !b.far) {
-      b.use(KS.concrete, 0xa39e93);
+      if (top === 'wood') b.use(FORRO, 0xd8d1c0);
+      else b.use(KS.concrete, 0xa39e93);
       for (const s of [-1, 1]) {
         bb(b, -w / 2 + WT + 0.01, -ST - 0.24, s * (d / 2 - VG) - 0.11, w / 2 - WT - 0.01, -ST, s * (d / 2 - VG) + 0.11, 0.012);
         bb(b, s * (w / 2 - VG) - 0.11, -ST - 0.24, -d / 2 + VG + 0.11, s * (w / 2 - VG) + 0.11, -ST, d / 2 - VG - 0.11, 0.012);
