@@ -52,6 +52,7 @@ export class Lugares {
     this.placas();
     this.avisos();
     this.ultrapassar();
+    this.espaca();
     this.propaganda();
   }
   /** outdoor das empresas dos outros jogos: um a cada 3 a 5 km, longe de trevo, ponte e placa, em lugar plano e aberto */
@@ -90,11 +91,28 @@ export class Lugares {
       antes = c.s1;
       if (c.r < 210) for (let s = c.s0; s <= c.s1; s += Math.max(12, c.r * 0.12)) poe(s, c.lado > 0 ? 'chevronE' : 'chevronD', 0, c.lado > 0 ? -1 : 1);
     }
+    for (const r of this.road.ramps) poe(r.s - 420, 'desce');
     for (let s = 700; s < R.L - 700; s += 2300) {
       const b = R.bio(s);
       if (b === 'pampa' || b === 'cerrado' || b === 'lavrado' || b === 'caatinga') poe(s + 90, 'boi');
       else if (b === 'pantanal' || b === 'amazonia') poe(s + 90, 'bicho');
     }
+  }
+  /** nunca duas placas coladas: 45 m entre uma e outra do mesmo lado, verde ou de aviso, 260 m para repetir a mesma; vale primeiro a de curva */
+  private espaca(): void {
+    const vale = (q: Sinal) => (q.a === 'esq' || q.a === 'dir' ? 0 : q.a === 'desce' ? 1 : q.a === 'naoPassa' ? 2 : 3);
+    const fica: Sinal[] = this.sinais.filter((q) => q.a === 'chevronE' || q.a === 'chevronD');
+    for (const q of this.sinais.filter((o) => !fica.includes(o)).sort((a, b) => vale(a) - vale(b) || a.s - b.s)) {
+      // placa verde é marco e não sai do lugar: quem anda é o aviso, sempre para antes; sem lugar, só o de curva fica
+      const livre = (x: number) => !this.itens.some((o) => Math.abs(o.s - x) < 45);
+      if (q.lado < 0 && !livre(q.s)) {
+        const d = [15, 30, 45, 60, 75, 90, 105].find((k) => livre(q.s - k));
+        if (d && q.s - d > 60 && !this.rota.pontes.some((b) => q.s - d > b.s0 - 10 && q.s - d < b.s1 + 10)) q.s -= d;
+        else if (vale(q) > 0) continue;
+      }
+      if (!fica.some((o) => o.lado === q.lado && Math.abs(o.s - q.s) < (o.a === q.a ? 260 : o.a[0] === 'c' ? 20 : 45))) fica.push(q);
+    }
+    this.sinais = fica.sort((a, b) => a.s - b.s);
   }
   /** onde a faixa do nosso lado fecha, a placa de proibido ultrapassar; em trecho comprido ela se repete */
   private ultrapassar(): void {

@@ -34,7 +34,7 @@ export function buildPump(): THREE.Group {
   return part((b) => {
     b.use(S.concrete, 0xb9b4a8).plan(rpoly([[-0.68, -2.45], [0.68, -2.45], [0.68, 2.45], [-0.68, 2.45]], 0.5, b.lo ? 4 : 8), 0.2, 0, 0.09, 0, 0.02);
     b.use(S.paint, 0xe8b21c);
-    for (const z of [2.3, -2.3]) for (const x of [0.42, -0.42]) b.cyl(0.05, 0.8, 'y', x, 0.55, z, b.lo ? 7 : 12, 0);
+    for (const z of [2.3, -2.3]) for (const x of [0.42, -0.42]) b.cyl(0.05, 0.8, 'y', x, 0.55, z, b.lo ? 16 : 12, 0);
     pump(b, 1.15, 0x1f8a48);
     pump(b, -1.15, 0x1f8a48);
     // colunas com sapata e proteção listrada

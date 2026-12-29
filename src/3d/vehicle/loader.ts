@@ -190,7 +190,7 @@ export function forklift(oper = false): { root: THREE.Group; fork: THREE.Group; 
       for (let i = 0; i < 3; i++) b.use(S.chrome, 0xc4c9cc).bar([-0.28 - i * 0.11, 1.68, 0.72], [-0.28 - i * 0.11, 1.92, 0.64], 0.013, 5).use(S.plastic, [0xc4281c, 0x17191a, 0x17191a][i]).ball(0.034, -0.28 - i * 0.11, 1.94, 0.63, b.lo ? 6 : 10);
       seat(b, 0.1, 1.5, -0.72, { color: 0x24272a, base: 0.05, arms: !b.lo });
       // botijão deitado em cima do contrapeso, com cinta e mangueira
-      b.use(S.paint, 0xc9ccc8).lathe([[0, -0.46], [0.1, -0.46], [0.17, -0.4], [0.19, -0.32], [0.19, 0.32], [0.17, 0.4], [0.1, 0.46], [0, 0.46]], 'x', 0, 1.98, -2.12, b.lo ? 12 : 22);
+      b.use(S.paint, 0xc9ccc8).lathe([[0, -0.46], [0.1, -0.46], [0.17, -0.4], [0.19, -0.32], [0.19, 0.32], [0.17, 0.4], [0.1, 0.46], [0, 0.46]], 'x', 0, 1.98, -2.12, b.lo ? 27 : 22);
       b.use(S.iron, G).both(() => b.box(0.05, 0.42, 0.44, 0.24, 1.95, -2.12, 0)).box(0.7, 0.06, 0.4, 0, 1.76, -2.12, 0);
       b.use(S.rubber, 0x141516).tube([[0.48, 1.98, -2.12], [0.6, 1.95, -2.0], [0.58, 1.6, -1.6]], 0.018, 5, 4);
     }
@@ -205,17 +205,17 @@ export function forklift(oper = false): { root: THREE.Group; fork: THREE.Group; 
       tailLamp(b, 0.8, 1.5, -2.86, 0.2, 0.12, K.red);
       if (!b.far) b.light(0xf2efe6, 0.24).box(0.012, 0.06, 0.8, 1.066, 1.34, -2.0, 0);
     });
-    b.use(S.plastic, 0x17191a).cyl(0.075, 0.05, 'y', 0.4, 3.06, -1.1, 10, 0).light(0xffa020, 0.9).cyl(0.06, 0.12, 'y', 0.4, 3.14, -1.1, b.lo ? 9 : 14, 0.02);
+    b.use(S.plastic, 0x17191a).cyl(0.075, 0.05, 'y', 0.4, 3.06, -1.1, 10, 0).light(0xffa020, 0.9).cyl(0.06, 0.12, 'y', 0.4, 3.14, -1.1, b.lo ? 20 : 14, 0.02);
     b.decal('hazard', 1.1, 0.14, 0, 1.5, -2.92, Math.PI, 0.32);
     // torre: trilho de fora em U, trilho de dentro, travessas, dois cilindros, correntes na polia e cilindros de inclinação
     b.use(S.iron, 0x34393d);
     b.both(() => {
       b.box(0.05, 4.2, 0.22, 0.68, 2.2, 1.16, 0).box(0.12, 4.2, 0.03, 0.63, 2.2, 1.06, 0).box(0.12, 4.2, 0.03, 0.63, 2.2, 1.26, 0);
       b.use(S.iron, 0x4a5055).box(0.05, 4.0, 0.14, 0.55, 2.34, 1.16, 0).use(S.iron, 0x34393d);
-      b.use(S.chrome, 0xd0d4d8).cyl(0.045, 3.9, 'y', 0.4, 2.3, 1.08, b.lo ? 8 : 14, 0).use(S.iron, 0x2b2f33).cyl(0.07, 2.0, 'y', 0.4, 1.35, 1.08, b.lo ? 8 : 14, 0.01);
+      b.use(S.chrome, 0xd0d4d8).cyl(0.045, 3.9, 'y', 0.4, 2.3, 1.08, b.lo ? 18 : 14, 0).use(S.iron, 0x2b2f33).cyl(0.07, 2.0, 'y', 0.4, 1.35, 1.08, b.lo ? 18 : 14, 0.01);
       b.use(S.chrome, 0xc4c9cc).bar([0.6, 0.82, 0.5], [0.62, 1.42, 1.06], 0.03, 7).use(S.iron, 0x34393d);
       if (b.far) return;
-      b.use(S.steel, 0x8f9598).cyl(0.09, 0.05, 'x', 0.22, 4.2, 1.17, b.lo ? 9 : 16, 0);
+      b.use(S.steel, 0x8f9598).cyl(0.09, 0.05, 'x', 0.22, 4.2, 1.17, b.lo ? 20 : 16, 0);
       b.use(S.iron, 0x5a5f62);
       if (b.lo) b.box(0.035, 3.3, 0.02, 0.22, 2.55, 1.26, 0);
       else for (let y = 0.95; y < 4.2; y += 0.075) b.box(y % 0.15 < 0.075 ? 0.045 : 0.03, 0.062, 0.022, 0.22, y, 1.26, 0);

@@ -18,7 +18,7 @@ import { forklift } from '../vehicle/loader';
 import { part } from '../model/mb';
 import { PECA, type Put } from './look';
 import { boxe, boxePonta, cerco, escritorio, estoque, guarita, MOD, modulo, piso, PLAT, placasCeasa, placasDoca, ponta, semi, type Tira } from './patio';
-import { borracharia, conveniencia, ILHA, lanchonete, pedagio, placaPrecos, portas, type Precos, visorBomba } from './posto';
+import { borracharia, conveniencia, ILHA, lanchonete, pedagio, placaPrecos, portas, PRECO, type Precos, visorBomba } from './posto';
 import { buildPump, buildSign, buildTotem } from './models';
 import { HALF, type Road, type Stop } from './road';
 import { poleLat, poleOk, SPAN } from './roadside';
@@ -263,7 +263,7 @@ export class Places {
       const ob = this.get(k);
       ob.name = k;
       if (k === 'totem' || k === 'pump') {
-        const p = this.o.preco?.(st.s) ?? { s10: 6.09, s500: 5.99, gasolina: 6.29, etanol: 4.39 };
+        const p = this.o.preco?.(st.s) ?? PRECO;
         const id = `${k}:${p.s10}|${p.s500}|${p.gasolina}|${p.etanol}`;
         if (!this.made.has(id)) this.made.set(id, k === 'pump' ? big(visorBomba(p), 1.2) : placaPrecos(p, t('gb.haul.sign.station', 'Posto')));
         ob.add(this.get(id));
@@ -435,7 +435,7 @@ function assado(f: () => THREE.Object3D, far: number): THREE.Group {
   return show(q, far);
 }
 /** carreta de outra firma esperando carga: cavalo do próprio jogo e semirreboque de 13 m */
-function carreta(i: number): THREE.Object3D {
+export function carreta(i: number): THREE.Object3D {
   const [ch, cab, det, bau, lona] = ([['quadrado', 0xd9d7cf, 0x2a5f9e, 0xd9dcda, false], ['avancado', 0x9a2a22, 0xe9e4d8, 0x1f5f8a, true], ['redondo', 0x2a6a4a, 0xe9e4d8, 0xe2ddd0, false]] as const)[i];
   const g = new THREE.Group();
   // parada no fundo: a malha média basta mesmo de perto

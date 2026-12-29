@@ -35,6 +35,8 @@ function mesa(b: Mb, x: number, z: number, y: number, guarda: number): void {
 }
 /** preço por litro, em reais: vem do jogo na hora de montar o posto */
 export interface Precos { s10: number; s500: number; gasolina: number; etanol: number }
+/** quando ninguém diz o preço */
+export const PRECO: Precos = { s10: 6.09, s500: 5.99, gasolina: 6.29, etanol: 4.39 };
 const real = (v: number, casas = 2): string => v.toFixed(casas).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const PRODUTO: [keyof Precos, string, string][] = [['s10', 'DIESEL S10', '#e8a81c'], ['s500', 'DIESEL S500', '#c4281c'], ['gasolina', 'GASOLINA', '#2f7fc4'], ['etanol', 'ETANOL', '#3a9a4c']];
 /** marca inventada do posto: sol nascendo na estrada */
@@ -249,7 +251,7 @@ export function conveniencia(cor: number, nome: string): THREE.Group {
     // ar-condicionado na parede de fora: grelha redonda, suporte, cano; outro na laje
     const ar = (x: number, y: number, z: number, ry: number) => b.at(x, y, z, () => {
       b.use(S.plastic, 0xe4e2da).box(1.0, 0.76, 0.42, 0, 0, 0, b.lo ? 0 : 0.03);
-      b.use(S.plastic, 0x1d2022).cyl(0.29, 0.02, 'z', -0.14, 0, 0.215, b.lo ? 12 : 20, 0);
+      b.use(S.plastic, 0x1d2022).cyl(0.29, 0.02, 'z', -0.14, 0, 0.215, b.lo ? 27 : 20, 0);
       b.use(S.plastic, 0xc2c0b8).cyl(0.07, 0.03, 'z', -0.14, 0, 0.225, 8, 0);
       if (!b.far) for (let i = 0; i < 5; i++) b.box(0.56, 0.012, 0.012, -0.14, -0.2 + i * 0.1, 0.232, 0);
     }, 0, ry);
@@ -261,18 +263,18 @@ export function conveniencia(cor: number, nome: string): THREE.Group {
     b.use(S.paint, 0xe9f0f2).box(1.5, 1.6, 0.74, -7.0, 0.98 + 0.02, 4.42, b.lo ? 0 : 0.05).use(S.paint, 0x2a6f9e).box(1.52, 0.34, 0.76, -7.0, 1.64, 4.42, 0);
     if (!b.far) {
       b.use(S.chrome, 0xd0d4d6).box(0.04, 0.5, 0.04, -6.95, 1.05, 4.81, 0).box(0.04, 0.5, 0.04, -7.1, 1.05, 4.81, 0);
-      for (let i = 0; i < 4; i++) b.use(S.paint, 0x2f6fbf).lathe([[0, 0.2], [0.17, 0.2], [0.19, 0.28], [0.19, 0.62], [0.13, 0.74], [0.07, 0.76], [0.07, 0.86], [0, 0.86]], 'y', -5.6 + (i % 2) * 0.42, 0, 4.24 + Math.floor(i / 2) * 0.42, b.lo ? 9 : 14);
+      for (let i = 0; i < 4; i++) b.use(S.paint, 0x2f6fbf).lathe([[0, 0.2], [0.17, 0.2], [0.19, 0.28], [0.19, 0.62], [0.13, 0.74], [0.07, 0.76], [0.07, 0.86], [0, 0.86]], 'y', -5.6 + (i % 2) * 0.42, 0, 4.24 + Math.floor(i / 2) * 0.42, b.lo ? 20 : 14);
       b.use(S.steel, 0x9aa0a2);
       for (let i = 0; i < 6; i++) b.box(0.02, 1.1, 0.02, -5.86 + i * 0.19, 0.74, 4.92, 0);
       b.box(1.0, 0.03, 0.03, -5.4, 1.28, 4.92, 0).box(1.0, 0.03, 0.9, -5.4, 1.3, 4.48, 0);
       b.use(S.wood, 0x8a6238);
       for (let i = 0; i < 3; i++) b.box(1.8, 0.05, 0.12, 2.4, 0.64, 4.32 + i * 0.14, 0);
       b.box(1.8, 0.12, 0.04, 2.4, 0.9, 4.2, 0).use(S.iron, 0x2b2f33).box(0.06, 0.46, 0.42, 1.7, 0.41, 4.45, 0).box(0.06, 0.46, 0.42, 3.1, 0.41, 4.45, 0);
-      [0x2f8a3c, 0xc4281c, 0xf0bd1c].forEach((c, i) => b.use(S.plastic, c).lathe([[0, 0.2], [0.17, 0.2], [0.21, 0.82], [0.23, 0.84], [0.2, 0.92], [0.08, 1.0], [0, 1.0]], 'y', 3.75 + i * 0.5, 0, 5.75, b.lo ? 9 : 16));
-      b.use(S.plastic, 0x8a4a30).lathe([[0, 0.18], [0.2, 0.18], [0.3, 0.62], [0.26, 0.62], [0, 0.56]], 'y', 5.95, 0, 4.3, b.lo ? 9 : 16);
+      [0x2f8a3c, 0xc4281c, 0xf0bd1c].forEach((c, i) => b.use(S.plastic, c).lathe([[0, 0.2], [0.17, 0.2], [0.21, 0.82], [0.23, 0.84], [0.2, 0.92], [0.08, 1.0], [0, 1.0]], 'y', 3.75 + i * 0.5, 0, 5.75, b.lo ? 20 : 16));
+      b.use(S.plastic, 0x8a4a30).lathe([[0, 0.18], [0.2, 0.18], [0.3, 0.62], [0.26, 0.62], [0, 0.56]], 'y', 5.95, 0, 4.3, b.lo ? 20 : 16);
       for (let i = 0; i < 7; i++) { const a = i * 0.9; b.use([0.8, 0, 0.1, 0], i % 2 ? 0x3f7a35 : 0x2f6430).tube([[5.95, 0.6, 4.3], [5.95 + Math.cos(a) * 0.16, 1.0, 4.3 + Math.sin(a) * 0.16], [5.95 + Math.cos(a) * 0.42, 1.15, 4.3 + Math.sin(a) * 0.42]], 0.03, 4, 3); }
     }
-    b.use(S.plastic, 0x2f6fa8).lathe([[0, 4.7], [0.75, 4.7], [0.85, 5.7], [0.9, 5.74], [0.6, 6.0], [0, 6.05]], 'y', 6, 0, -1.8, b.lo ? 12 : 22);
+    b.use(S.plastic, 0x2f6fa8).lathe([[0, 4.7], [0.75, 4.7], [0.85, 5.7], [0.9, 5.74], [0.6, 6.0], [0, 6.05]], 'y', 6, 0, -1.8, b.lo ? 27 : 22);
   }, 60, 0.12);
   // letreiro, cartazes na vitrine e placas dos banheiros numa folha só
   const P = new Painel(1024, 512);
@@ -344,7 +346,7 @@ export function lanchonete(nome: string, cor = 0xc4281c): THREE.Group {
     // churrasqueira de tijolo com chaminé
     b.use(S.concrete, 0x9a4a32).box(1.6, 1.1, 1.1, 8.7, 0.45, 3.2, 0).box(1.6, 1.0, 0.3, 8.7, 1.4, 2.8, 0).box(0.6, 2.2, 0.6, 8.7, 2.9, 2.85, 0);
     b.light(0xff6a20, 0.8).box(1.2, 0.06, 0.6, 8.7, 1.02, 3.35, 0);
-    b.use(S.plastic, 0x2f6fa8).lathe([[0, 3.7], [0.65, 3.7], [0.75, 4.6], [0.78, 4.64], [0.5, 4.86], [0, 4.9]], 'y', -8.4, 0, -3, b.lo ? 9 : 16);
+    b.use(S.plastic, 0x2f6fa8).lathe([[0, 3.7], [0.65, 3.7], [0.75, 4.6], [0.78, 4.64], [0.5, 4.86], [0, 4.9]], 'y', -8.4, 0, -3, b.lo ? 20 : 16);
     for (const [p, q] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) b.use(S.concrete, 0xb9b2a4).box(0.15, 4.4, 0.15, -8.4 + p, 1.5, -3 + q, 0);
     // placa em pé na cumeeira da varanda
     b.use(S.paint, esc(cor, 0.6)).box(8.6, 1.5, 0.14, 0, 4.35, 5.0, 0);
@@ -389,7 +391,7 @@ export function borracharia(): THREE.Group {
     for (const [x, z, n, r] of [[-3.9, 2.9, 6, 0.52], [-2.8, 3.1, 4, 0.5], [-5.6, 2.6, 5, 0.55], [-5.7, 1.3, 3, 0.55], [5.6, 2.4, 6, 0.55]] as const) for (let i = 0; i < n; i++) pneu(b, x + (rnd(i + x) - 0.5) * 0.07, 0.24 + i * 0.265 - (Math.abs(x) > 5 ? 0.12 : 0), z + (rnd(i + z) - 0.5) * 0.07, r);
     // pneu de trator pintado, em pé na entrada
     pneu(b, 5.5, 0.84, 4.2, 0.85, true, 0xe9e4d8);
-    b.use(S.paint, 0xc4281c).lathe([[0, 0], [0.2, 0.03], [0.26, 0.12], [0.26, 1.1], [0.2, 1.2], [0, 1.22]], 'x', -1, 0.75, -1.8, b.lo ? 8 : 16);
+    b.use(S.paint, 0xc4281c).lathe([[0, 0], [0.2, 0.03], [0.26, 0.12], [0.26, 1.1], [0.2, 1.2], [0, 1.22]], 'x', -1, 0.75, -1.8, b.lo ? 18 : 16);
     b.use(S.steel, 0x3a3d40).box(0.42, 0.4, 0.32, -0.4, 1.2, -1.8, 0);
     b.use(S.iron, 0x3f6f9e).box(1.3, 0.55, 0.75, -2.6, 0.42, 0.4, 0);
     b.use([0.1, 0.2, 0, 0], 0x33505a).box(1.15, 0.03, 0.6, -2.6, 0.7, 0.4, 0);
@@ -426,8 +428,8 @@ export function pedagio(): THREE.Group {
           const n = b.lo ? 9 : 34;
           for (const e of [1, -1]) for (let i = 0; i < n; i++) b.use(S.paint, i % 2 ? 0x1d1e20 : 0xe8b21c).box(0.05, 0.2, 17 / n, e * 0.85, 0.12, -8.5 + ((i + 0.5) * 17) / n, 0);
           for (const e of [1, -1]) {
-            b.use(S.plastic, 0xe8b21c).cyl(0.55, 1.15, 'y', 0, 0.8, e * 7.7, b.lo ? 10 : 20, 0.03);
-            b.use(S.plastic, 0x1d1e20).cyl(0.56, 0.24, 'y', 0, 0.95, e * 7.7, b.lo ? 10 : 20, 0);
+            b.use(S.plastic, 0xe8b21c).cyl(0.55, 1.15, 'y', 0, 0.8, e * 7.7, b.lo ? 22 : 20, 0.03);
+            b.use(S.plastic, 0x1d1e20).cyl(0.56, 0.24, 'y', 0, 0.95, e * 7.7, b.lo ? 22 : 20, 0);
           }
           // cabine: base, vidro em volta, teto, bancada e a luz
           b.use(S.paint, 0xe9e4d8).box(1.4, 1.2, 2.5, 0, 0.82, 0, b.lo ? 0 : 0.04);
@@ -446,9 +448,9 @@ export function pedagio(): THREE.Group {
           }, 0, 0, abre ? -s * 1.4 : 0);
           // pilares da cobertura
           b.use(S.paint, 0xd9d6cc);
-          for (const e of [1, -1]) b.cyl(0.17, 5.7, 'y', 0, 3.1, e * 4.6, b.lo ? 8 : 16, 0);
+          for (const e of [1, -1]) b.cyl(0.17, 5.7, 'y', 0, 3.1, e * 4.6, b.lo ? 18 : 16, 0);
           b.use(S.paint, 0xe8b21c);
-          for (const e of [1, -1]) b.cyl(0.19, 0.9, 'y', 0, 0.7, e * 4.6, b.lo ? 8 : 16, 0);
+          for (const e of [1, -1]) b.cyl(0.19, 0.9, 'y', 0, 0.7, e * 4.6, b.lo ? 18 : 16, 0);
         });
       }
     // cobertura: treliça à vista, telha e testeira
@@ -485,7 +487,7 @@ export function pedagio(): THREE.Group {
     // postes duplos
     for (const s of [1, -1]) for (const z of [-34, 34]) {
       const x = s * 15.8;
-      b.use(S.concrete, 0xaaa598).cyl(0.15, 10.4, 'y', x, 4.6, z, b.lo ? 6 : 12, 0);
+      b.use(S.concrete, 0xaaa598).cyl(0.15, 10.4, 'y', x, 4.6, z, b.lo ? 16 : 12, 0);
       b.use(S.steel, 0x8d9296).bar([x - 2, 9.9, z], [x, 9.4, z], 0.045, 5).bar([x + 2, 9.9, z], [x, 9.4, z], 0.045, 5);
       for (const e of [2.2, -2.2]) b.box(0.7, 0.14, 0.3, x + e, 9.92, z, 0).light(0xfff0cc, 0.95).box(0.5, 0.04, 0.22, x + e, 9.83, z, 0).use(S.steel, 0x8d9296);
     }

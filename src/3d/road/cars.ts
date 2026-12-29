@@ -12,7 +12,8 @@ import { S, solidMat } from '../model/mats';
 import { cabin } from '../model/cabin';
 import { newPlate } from '../model/decals';
 import { K, tailLamp, wheelMesh } from '../model/parts';
-import { arcos, BUS, CAM, caminhao, ESCOLAR, escolar, farol, type Leito, letreiros, onibus } from './pesados';
+import { arcos, monta, type Onibus, type Tipo } from './onibus';
+import { CAM, caminhao, farol, type Leito } from './pesados';
 
 interface Look {
   /** meia largura, comprimento da frente ao meio, do meio à traseira */
@@ -260,6 +261,8 @@ export interface Car {
   len: number;
   luz: { x: number; yf: number; zf: number; yr: number; zr: number };
   pesado?: boolean;
+  /** só nos ônibus: porta, pisca-alerta, tampa do motor, degraus e corredor */
+  onibus?: Onibus;
   /** caminhão de baú grande: pode levar a pintura de uma empresa (parceiros.ts) */
   bau?: boolean;
   /** troca a cor da lataria (só os carros do trânsito) */
@@ -267,7 +270,7 @@ export interface Car {
 }
 const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
 /** o que roda na estrada, nesta ordem: carro, pesado, carro… (o nível baixo usa os primeiros) */
-const FROTA: ((typeof KINDS)[number] | 'onibus' | 'escolar' | Leito)[] = ['hatch', 'bau', 'wagon', 'onibus', 'hatch', 'grao', 'van', 'escolar', 'tanque', 'truck', 'hatch', 'onibus', 'wagon', 'bau', 'van'];
+const FROTA: ((typeof KINDS)[number] | Tipo | Leito)[] = ['hatch', 'bau', 'wagon', 'onibus', 'hatch', 'grao', 'van', 'escolar', 'tanque', 'truck', 'hatch', 'urbano', 'wagon', 'bau', 'van'];
 /** veículo nº i do trânsito da estrada */
 export function frota(i: number): Car {
   const q = FROTA[i % FROTA.length];
@@ -292,29 +295,28 @@ export function carroFila(i: number): Car {
   return { root, wheels: [], r: L.r, len: L.zf - L.zr + 0.1, luz: { x: L.hw - 0.27, yf: 0.72, zf: L.zf + 0.06, yr: 0.86, zr: L.zr - 0.05 } };
 }
 /** ônibus ou caminhão grande */
-export function pesado(q: 'onibus' | 'escolar' | Leito, col: number, id = 90): Car {
+export function pesado(q: Tipo | Leito, col: number, id = 90): Car {
   newPlate(id * 7 + 3);
+  if (q === 'onibus' || q === 'urbano' || q === 'escolar') {
+    const o = monta(q, id);
+    return { root: o.root, wheels: o.wheels, r: o.r, box: true, bau: false, pesado: true, len: o.len, luz: o.luz, onibus: o };
+  }
   const root = new THREE.Group();
-  const bus = q === 'onibus' || q === 'escolar';
-  const M = q === 'onibus' ? BUS : q === 'escolar' ? ESCOLAR : CAM;
   // malha boa até uns 60 m; a simples só depois disso
-  root.add(part((b) => (q === 'onibus' ? onibus(b, id % 3, id) : q === 'escolar' ? escolar(b, id) : caminhao(b, col, q, id)), lod() ? 56 : 46, 0.1));
-  if (bus) root.add(letreiros(q, id));
+  root.add(part((b) => caminhao(b, col, q, id), lod() ? 56 : 46, 0.1));
   const wheels: THREE.Object3D[] = [];
-  const hw = q === 'escolar' ? 1.02 : 1.2;
   for (const s of [1, -1])
-    M.eixos.forEach((z, k) => {
-      const w = k ? (q === 'escolar' ? 0.42 : 0.5) : 0.28;
-      const m = wheelMesh(M.r, w, 0xb9bec2, k ? 'roadDual' : 'road', lod() ? 56 : 46);
-      m.position.set(s * (hw - w / 2), M.r, z);
+    CAM.eixos.forEach((z, k) => {
+      const w = k ? 0.5 : 0.28;
+      const m = wheelMesh(CAM.r, w, 0xb9bec2, k ? 'roadDual' : 'road', lod() ? 56 : 46);
+      m.position.set(s * (1.2 - w / 2), CAM.r, z);
       if (s < 0) m.rotation.y = Math.PI;
       const g = new THREE.Group();
       root.add(g);
       g.add(m);
       wheels.push(m);
     });
-  const luz = q === 'onibus' ? { x: 0.95, yf: 0.91, zf: 6.24, yr: 1.42, zr: -6.2 } : q === 'escolar' ? { x: 0.8, yf: 0.92, zf: 4.08, yr: 1.05, zr: -4.02 } : { x: 0.92, yf: 0.82, zf: 5.42, yr: 0.86, zr: -5.34 };
-  return { root, wheels, r: M.r, box: true, bau: q === 'bau', pesado: true, len: M.len, luz };
+  return { root, wheels, r: CAM.r, box: true, bau: q === 'bau', pesado: true, len: CAM.len, luz: { x: 0.92, yf: 0.82, zf: 5.42, yr: 0.86, zr: -5.34 } };
 }
 /** cores de frota de verdade: quase tudo branco, prata, cinza e preto; as outras são poucas e apagadas (cor viva entrega defeito) */
 const FLEET: [number, number][] = [

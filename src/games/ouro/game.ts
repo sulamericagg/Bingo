@@ -17,6 +17,7 @@ import { t } from '../../i18n';
 import { ensureHudDefs, H3I } from '../../ui/hud3d';
 import { clearNotify, notify, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
 import { openStartMenu, type StartMenu } from '../../ui/startmenu';
+import { precoDe } from './precos';
 import { motor } from '../garimpo/sound';
 import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
@@ -25,7 +26,7 @@ import { cargoName } from './company/cargo3d';
 import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
 import { openFirmMake, type FirmMake } from './company/firm-make';
 import { Office } from './company/screen';
-import { mine, modelOf, MODELS, statsOf, thirst } from './company/trucks';
+import { mine, modelOf, statsOf, thirst } from './company/trucks';
 import { localK } from './company/premises';
 import { note } from './company/staff';
 import { snap } from './photo';
@@ -47,6 +48,8 @@ import { fresh, load, store, type SaveFile, type Slot } from './save';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');
+/** dinheiro do jogo é real em qualquer idioma: a estrada é no Brasil */
+const reais = (n: number) => `R$ ${fmt(n)}`;
 const VIEWS: View[] = ['fora', 'cabine', 'longe'];
 
 export async function launch(root: HTMLElement, exit: () => void): Promise<MiniGameHandle> {
@@ -483,7 +486,7 @@ export class Ouro implements MiniGameHandle {
         [t('ouro.to', 'Destino'), TOWNS[j.to]],
         [t('ouro.left', 'Faltam'), `${d.leftKm.toFixed(d.leftKm < 100 ? 1 : 0)} km`],
         [t('ouro.whole', 'Carga inteira'), `${100 - Math.round(d.goods)}%`],
-        [t('ouro.pays', 'Paga'), fmt(j.pay)],
+        [t('ouro.pays', 'Paga'), reais(j.pay)],
       ],
     };
   }
@@ -779,12 +782,18 @@ export class Ouro implements MiniGameHandle {
     const d = this.drive!;
     return d.park === 1 && Math.abs(d.rig.v) < 0.6;
   }
+  /** diesel S10 aqui, em reais por litro */
+  private get s10(): number {
+    const d = this.drive!;
+    const o = d.via?.onde?.(d.rig.s);
+    return precoDe(o?.uf ?? '', o?.cidade).s10;
+  }
   /** preço para encher, parado num posto (0 = não está num posto ou já está cheio) */
   get pump(): number {
     const d = this.drive!;
     const w = wearOf(mine(this.sv!));
     if ((d.fuel > 0.96 && !bent(w)) || Math.abs(d.rig.v) > 0.6) return 0;
-    return d.road.stops.some((q) => q.kind === 'station' && Math.abs(q.s - d.rig.s) < 55) ? Math.ceil((1 - d.fuel) * 420 * (modelOf(mine(this.sv!).m).tank / MODELS[0].tank)) + rimCost(w) : 0;
+    return d.road.stops.some((q) => q.kind === 'station' && Math.abs(q.s - d.rig.s) < 55) ? Math.ceil((1 - d.fuel) * modelOf(mine(this.sv!).m).tank * this.s10) + rimCost(w) : 0;
   }
   /** enche até `to`: a tela escurece e volta com o tanque cheio; sem dinheiro, põe o que der */
   private tank(to: number, price: number): void {
@@ -809,7 +818,7 @@ export class Ouro implements MiniGameHandle {
       }
       this.keep();
       audio.cash();
-      notify(t('ouro.filled', 'Tanque abastecido: −{n}', { n: fmt(pay) }), { icon: 'coin' });
+      notify(t('ouro.filled', 'Tanque abastecido: −{n}', { n: reais(pay) }), { icon: 'coin' });
     }, 650);
     setTimeout(() => el.remove(), 1500);
   }
@@ -830,7 +839,7 @@ export class Ouro implements MiniGameHandle {
     const was = d.view;
     d.showWreck();
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.broke', 'O caminhão quebrou.'))}</h2><p class="ot-say">${esc(t('ouro.brokeHow', 'Chame o guincho para seguir viagem.'))}</p>
-      <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${fmt(price)}</button>${host().ad?.ready() ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
+      <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${reais(price)}</button>${host().ad?.ready() ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
       <button class="ot-end" data-end data-touch-ignore>${esc(t('ouro.giveUp', 'Encerrar a viagem'))}</button></div>`);
     ov.classList.add('side');
     const go = (pay: number) => {
@@ -903,10 +912,10 @@ export class Ouro implements MiniGameHandle {
     addCoins(coins);
     reportRun({ game: 'ouro', score: b.total, coins, durationSec: Math.round(this.sec), won: true, stats: { distance: Math.round(j.km * 1000) } });
     audio.cash();
-    const line = (a: string, v: number) => (v ? `<div class="ot-line"><span>${esc(a)}</span><span>+${fmt(v)}</span></div>` : '');
+    const line = (a: string, v: number) => (v ? `<div class="ot-line"><span>${esc(a)}</span><span>+${reais(v)}</span></div>` : '');
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.done', 'Entrega em {n}', { n: TOWNS[j.to] }))}</h2><div class="ot-stars">${[1, 2, 3].map((i) => `<span class="${i <= b.stars ? '' : 'no'}">${H3I.star}</span>`).join('')}</div>
       ${line(`${cargoName(j.cargo)} · ${j.km.toFixed(1)} km`, b.base)}${line(t('ouro.care', 'Carga inteira'), b.care)}${line(t('ouro.time', 'No prazo'), b.time)}${line(t('ouro.tip', 'Caminhão limpo'), tip)}${line(t('ouro.near', 'Escritório na cidade'), near)}${fine ? `<div class="ot-line"><span>${esc(t('ouro.fines', 'Multas de radar'))}</span><span>−${fmt(fine)}</span></div>` : ''}${dock ? `<div class="ot-line"><span>${esc(t('ouro.f.part', 'Parcela de multa'))}</span><span>−${fmt(dock)}</span></div>` : ''}
-      <div class="ot-line sum"><span>${esc(t('ouro.total', 'Total'))}</span><span>${fmt(b.total - dock)}</span></div>${fined ? `<p class="ot-say">${esc(t('ouro.f.plate', 'Placa suja: multa de {n}. Lave o caminhão!', { n: fmt(fined.due) }))}</p>` : ''}
+      <div class="ot-line sum"><span>${esc(t('ouro.total', 'Total'))}</span><span>${reais(b.total - dock)}</span></div>${fined ? `<p class="ot-say">${esc(t('ouro.f.plate', 'Placa suja: multa de {n}. Lave o caminhão!', { n: fmt(fined.due) }))}</p>` : ''}
       <div class="ot-btns"><button class="ot-take" data-ok data-touch-ignore>${esc(t('ouro.next', 'Próximo frete'))}</button></div></div>`);
     ov.querySelector('[data-ok]')!.addEventListener('click', () => {
       ov.remove();
@@ -1082,7 +1091,7 @@ export class Ouro implements MiniGameHandle {
       this.told = this.sec;
       const lose = bill(this.job, this.whole, 0).total - bill(this.job, d.goods, 0).total;
       this.whole = d.goods;
-      if (lose > 0) notify(t('ouro.hurtLoad', 'Carga danificada: −{n} no frete', { n: fmt(lose) }), { icon: 'warning' });
+      if (lose > 0) notify(t('ouro.hurtLoad', 'Carga danificada: −{n} no frete', { n: reais(lose) }), { icon: 'warning' });
     }
     if (this.stage === 'carga' && d.load === 1) this.road(!d.rig.coupled);
     if (this.stage === 'fim' && d.load === 0) this.pay();
@@ -1111,7 +1120,7 @@ export class Ouro implements MiniGameHandle {
       this.wait = 0.1;
       const help = { icon: 'warning' as const, label: t('gb.rp.callHelp', 'Chamar socorro') };
       const gas = this.pump;
-      hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${fmt(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
+      hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${reais(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
       if (d.alert?.kind === 'sinistro') {
         if (!this.avisado) this.swap(t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.'), 'warning');
         this.avisado = true;
@@ -1138,7 +1147,7 @@ export class Ouro implements MiniGameHandle {
     const v = Math.min(400, 40 + Math.round(over) * 6);
     this.fines += v;
     sfx.print();
-    const s = t('ouro.fine', 'Radar: passou do limite de {l}. Multa de {v}.', { l: limit, v: fmt(v) });
+    const s = t('ouro.fine', 'Radar: passou do limite de {l}. Multa de {v}.', { l: limit, v: reais(v) });
     speak(s);
     this.swap(s, 'warning');
   }

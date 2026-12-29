@@ -67,7 +67,7 @@ export function palete(b: Mb, x: number, y: number, z: number, tipo: number, ry 
       b.fine(() => b.use(S.plastic, 0xd8c79c).box(1.16, 1.28, 0.05, 0, 0.78, 0.0, 0).box(0.05, 1.28, 0.97, 0, 0.78, 0, 0));
     } else if (tipo === 1) {
       for (let k = 0; k < (b.far ? 1 : 5); k++) for (const q of [-0.26, 0.26]) b.use(S.plastic, [0xe6dcc2, 0xd4c8a6, 0xddd2b2][(k + (q > 0 ? 1 : 0)) % 3]).box(k % 2 ? 1.05 : 1.12, b.far ? 1.05 : 0.23, 0.5, 0, b.far ? 0.66 : 0.26 + k * 0.215, q, b.far ? 0 : 0.1);
-    } else for (const [q, r, c] of [[-0.3, -0.24, 0x2a5f9e], [0.3, -0.24, 0x2a5f9e], [-0.3, 0.25, 0xb23a2a], [0.3, 0.25, 0x2a5f9e]] as const) b.use(S.paint, c).lathe([[0, 0.14], [0.28, 0.14], [0.29, 0.43], [0.305, 0.45], [0.29, 0.47], [0.29, 0.72], [0.305, 0.74], [0.29, 0.76], [0.29, 1.02], [0.25, 1.02], [0, 1.0]], 'y', q, 0, r, b.lo ? 9 : 16);
+    } else for (const [q, r, c] of [[-0.3, -0.24, 0x2a5f9e], [0.3, -0.24, 0x2a5f9e], [-0.3, 0.25, 0xb23a2a], [0.3, 0.25, 0x2a5f9e]] as const) b.use(S.paint, c).lathe([[0, 0.14], [0.28, 0.14], [0.29, 0.43], [0.305, 0.45], [0.29, 0.47], [0.29, 0.72], [0.305, 0.74], [0.29, 0.76], [0.29, 1.02], [0.25, 1.02], [0, 1.0]], 'y', q, 0, r, b.lo ? 20 : 16);
   }, 0, ry);
 }
 
@@ -145,7 +145,7 @@ export const modulo = (v: number, cor: number, cor2: number, parede = 0xd8d4c8):
     if (!b.far) for (const x of [-3, 3]) teto(x - 0.45, x + 0.45, 2, 0xdfe6de, 0.035);
     if (v % 2 === 0) {
       const y = BEIRAL + ARCO + 0.08;
-      b.use(S.steel, 0xb8bdc0).lathe([[0.42, -0.1], [0.42, 0.25], [0.5, 0.28], [0.62, 0.55], [0.5, 0.86], [0.12, 0.98], [0, 0.98]], 'y', 0, y, -7, b.lo ? 8 : 16);
+      b.use(S.steel, 0xb8bdc0).lathe([[0.42, -0.1], [0.42, 0.25], [0.5, 0.28], [0.62, 0.55], [0.5, 0.86], [0.12, 0.98], [0, 0.98]], 'y', 0, y, -7, b.lo ? 18 : 16);
       b.fine(() => {
         b.use(S.steel, 0x7f868a);
         for (let i = 0; i < 14; i++) b.box(0.03, 0.5, 0.05, Math.cos(i * 0.449) * 0.6, y + 0.56, -7 + Math.sin(i * 0.449) * 0.6, 0, 0, -i * 0.449);
@@ -269,7 +269,7 @@ export const escritorio = (cor: number): THREE.Group =>
     b.use(S.paint, 0x2b3034).box(0.07, 2.5, 0.1, -0.6, 1.4, 4.06, 0).box(2.1, 0.08, 0.1, -0.6, 2.66, 4.06, 0);
     b.use(S.paint, cor).box(5, 0.22, 2.4, -0.6, 3.05, 5, b.lo ? 0 : 0.03);
     b.use(S.steel, 0x9aa0a4);
-    for (const x of [-2.8, 1.6]) b.cyl(0.07, 2.9, 'y', x, 1.55, 5.9, b.lo ? 6 : 10, 0);
+    for (const x of [-2.8, 1.6]) b.cyl(0.07, 2.9, 'y', x, 1.55, 5.9, b.lo ? 16 : 10, 0);
     if (!b.far) {
       b.use(S.paint, esc(cor, 0.8));
       for (let i = 0; i < 9; i++) b.box(0.1, 1.9, 0.5, -2.2 + i * 0.95, 5, 4.35, 0);
@@ -277,7 +277,7 @@ export const escritorio = (cor: number): THREE.Group =>
     }
     b.use(S.concrete, 0xcfc9bb).box(8.9, 0.5, 8.3, 1.55, 6.75, 0, 0);
     b.use(S.concrete, 0x8d877b).box(8.4, 0.06, 7.8, 1.55, 6.82, 0, 0);
-    b.use(S.plastic, 0x2f6fa8).lathe([[0, 6.85], [0.75, 6.85], [0.85, 7.9], [0.9, 7.94], [0.6, 8.2], [0, 8.25]], 'y', 3.6, 0, -1.8, b.lo ? 10 : 18);
+    b.use(S.plastic, 0x2f6fa8).lathe([[0, 6.85], [0.75, 6.85], [0.85, 7.9], [0.9, 7.94], [0.6, 8.2], [0, 8.25]], 'y', 3.6, 0, -1.8, b.lo ? 22 : 18);
     b.use(S.steel, 0x9aa0a4).cyl(0.05, 5, 'y', -5.2, 9.8, 0, 6, 0);
   }, 64, 0.12);
 /** guarita com cancela levantada, zebrado e cones */
@@ -309,8 +309,8 @@ export const guarita = (cor: number): THREE.Group =>
   }, 50, 0.1);
 export function cone(b: Mb, x: number, z: number, y = 0): void {
   b.use(S.plastic, 0x2a2a2a).box(0.38, 0.04, 0.38, x, y + 0.02, z, 0);
-  b.use(S.plastic, 0xe0581c).lathe([[0.15, y + 0.04], [0.03, y + 0.7], [0, y + 0.7]], 'y', x, 0, z, b.lo ? 7 : 12);
-  b.use(S.plastic, 0xf2eee2).lathe([[0.115, y + 0.26], [0.09, y + 0.4]], 'y', x, 0, z, b.lo ? 7 : 12);
+  b.use(S.plastic, 0xe0581c).lathe([[0.15, y + 0.04], [0.03, y + 0.7], [0, y + 0.7]], 'y', x, 0, z, b.lo ? 16 : 12);
+  b.use(S.plastic, 0xf2eee2).lathe([[0.115, y + 0.26], [0.09, y + 0.4]], 'y', x, 0, z, b.lo ? 16 : 12);
 }
 /** muro de placa com pilar, chapim e arame no alto: pedaços [x0, z0, x1, z1] numa peça só; `grade` = gradil baixo de ferro */
 export const cerco = (l: [number, number, number, number, 'muro' | 'grade'][], cor: number): THREE.Group =>
@@ -546,7 +546,7 @@ export function semi(b: Mb, cor: number, lona: boolean): void {
     b.both(() => {
       b.use([0.4, 0.85, 0.12, 0], 0xb9bfc2);
       for (const x of [0.28, 0.86]) {
-        b.cyl(0.02, 2.62, 'y', x, 2.62, z0 - 0.05, b.lo ? 6 : 10, 0).box(0.34, 0.045, 0.03, x - 0.13, 1.95, z0 - 0.075, 0).box(0.07, 0.11, 0.05, x - 0.28, 1.95, z0 - 0.05, 0);
+        b.cyl(0.02, 2.62, 'y', x, 2.62, z0 - 0.05, b.lo ? 16 : 10, 0).box(0.34, 0.045, 0.03, x - 0.13, 1.95, z0 - 0.075, 0).box(0.07, 0.11, 0.05, x - 0.28, 1.95, z0 - 0.05, 0);
         for (const y of [1.4, 3.84]) b.box(0.09, 0.08, 0.05, x, y, z0 - 0.05, 0);
       }
       for (const y of [1.55, 2.25, 2.95, 3.65]) b.box(0.15, 0.09, 0.04, 1.17, y, z0 - 0.04, 0);
@@ -568,8 +568,8 @@ export function semi(b: Mb, cor: number, lona: boolean): void {
   for (const z of [-8, -9.25, -10.5]) {
     const r = 0.52;
     b.both(() => {
-      b.use(S.rubber, 0x1a1b1c).lathe([[0.28, -0.29], [r - 0.05, -0.29], [r, -0.24], [r, 0.24], [r - 0.05, 0.29], [0.28, 0.29]], 'x', 0.98, r, z, b.lo ? 12 : 22);
-      b.use(S.steel, 0xb4b8ba).lathe([[0.29, 0.27], [0.24, 0.12], [0.1, 0.14], [0.09, 0.24], [0, 0.24]], 'x', 0.98, r, z, b.lo ? 10 : 18);
+      b.use(S.rubber, 0x1a1b1c).lathe([[0.28, -0.29], [r - 0.05, -0.29], [r, -0.24], [r, 0.24], [r - 0.05, 0.29], [0.28, 0.29]], 'x', 0.98, r, z, b.lo ? 27 : 22);
+      b.use(S.steel, 0xb4b8ba).lathe([[0.29, 0.27], [0.24, 0.12], [0.1, 0.14], [0.09, 0.24], [0, 0.24]], 'x', 0.98, r, z, b.lo ? 22 : 18);
     });
     b.use(S.iron, 0x2b2e31).cyl(0.07, 1.7, 'x', 0, r, z, 7, 0);
   }
