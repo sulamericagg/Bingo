@@ -79,7 +79,8 @@ import {
 import { Hud, type HotItem, type MisView } from './hud';
 import { iconImage } from './icons';
 import { Castaway, HELP_SKINS, Helper, type HelpJob } from './helpers';
-import { Island, axeNode, isleProf, nodeLoot, profH, solidNode, underwaterNode, type INode } from './island';
+import { Island, axeNode, isleProf, nodeLoot, profH, setBeachPatch, solidNode, underwaterNode, type INode } from './island';
+import { beachWet } from '../../3d/gfx';
 import { CELL, DECK, FLOOR_H, MAT, setGeoLod, iconTexture, initMats, linkGeo, pieceGeo, floorGeo, foundationGeo, stairsGeo, toolGeo } from './models';
 import type { JNet, NetEvent } from './net';
 import { SEABED_U, skyAt, type SkyCols, type Underwater } from './ocean';
@@ -436,6 +437,8 @@ export class World {
       for (const isl of this.isles.values()) if (Math.hypot(isl.x - x, isl.z - z) < isl.outer) h = Math.max(h, isl.heightAt(x, z));
       return -h;
     });
+    // areia da praia molhada pela onda da água comum (some o remendo antigo que piscava)
+    setBeachPatch((m) => beachWet(m, this.env.water));
     this.hemi = this.env.hemi;
     this.wl = new Waterline(this.tier);
     this.sun = this.env.sun;
@@ -1130,6 +1133,7 @@ export class World {
   private debAimT = -1;
   private hullVer = -1;
   private hullRects: number[][] = [];
+  private deckVer = -1;
   /** cobre o piso com até 4 retângulos (do maior para o menor); a borda que dá para o mar recua 0,4 m (o filete de espuma fica colado nela) */
   private raftRects(): number[][] {
     const cells = new Set<string>();
@@ -1669,6 +1673,11 @@ export class World {
         return true;
       },
       go: () => {
+        if (!b.ready || !(b.parts & 128)) {
+          this.au.nope();
+          notify(b.ready ? t('jangada.yardSeat', 'Faltam os bancos e os remos!') : t('jangada.yardHull', 'O casco ainda está aberto: monte as cavernas e as tábuas.'), { icon: 'warning', key: 'jgyard', ms: 2400 });
+          return;
+        }
         close();
         this.yardGo = true;
         this.useBoat(b);
@@ -2062,7 +2071,7 @@ export class World {
         const k = (Number(op.k) | 0) as BoatK;
         if (!BOATS[k]) return true;
         const [x, z, yaw] = this.dockSpot();
-        this.addBoat({ id: this.boatSeq++, k, x, z, yaw, hp: BOATS[k].hp, fuel: BOATS[k].fuel ? FUEL_SEC : 0 });
+        this.addBoat({ id: this.boatSeq++, k, x, z, yaw, hp: BOATS[k].hp, fuel: BOATS[k].fuel ? FUEL_SEC : 0, p: k === 3 ? 256 : 0 });
         this.sendBoats();
         return true;
       }
@@ -2851,6 +2860,29 @@ export class World {
     const s = isl.shelter;
     const got = this.isleSt[isl.id]?.c ?? 0;
     return s ? s.code.map((d, i) => (got & (1 << i) ? String(d) : '?')).join(' · ') : '';
+  }
+  /** os dois barcos fechados mais perto da câmera ficam SEM mar por dentro (máscara de casco da água comum) */
+  private boatHulls(): void {
+    let b0: Boat | null = null;
+    let b1: Boat | null = null;
+    let d0 = 70 * 70;
+    let d1 = d0;
+    const c = this.cam.position;
+    for (const b of this.boats) {
+      if (!b.ready || b.flip || b.alt > 1.5) continue;
+      const d = (b.x - c.x) ** 2 + (b.z - c.z) ** 2;
+      if (d < d0) {
+        b1 = b0;
+        d1 = d0;
+        b0 = b;
+        d0 = d;
+      } else if (d < d1) {
+        b1 = b;
+        d1 = d;
+      }
+    }
+    this.env.boatHull(0, b0 ? b0.m.root : null, b0 ? b0.hullHalf : null);
+    this.env.boatHull(1, b1 ? b1.m.root : null, b1 ? b1.hullHalf : null);
   }
   /** água rasa perto de ilha (menos de ~1,7 m de fundo): tubarão não entra e quem está ali fica a salvo */
   private shallow(x: number, z: number, d = 1.7): boolean {
@@ -5207,7 +5239,10 @@ export class World {
       this.hullRects = this.raftRects();
     }
     if (this.hullRects.length) wake[0][3] = 0.1;
-    this.env.raftHull(this.raftG.matrixWorld, this.hullRects);
+    const deckNew = this.deckVer !== this.raft.ver;
+    this.deckVer = this.raft.ver;
+    this.env.raftDeck(this.raftG.matrixWorld, CELL, 49, DECK - 0.14, deckNew ? (cx, cz) => this.raft.isFound(cx, cz) : null);
+    this.boatHulls();
     this.env.setFoam(wake);
     // o fundo aberto (1 desenho, malha pequena) fica sempre: perto da câmera a água é um pouco transparente e, sem ele,
     // a encosta da ilha aparecia como um disco escuro solto ("sombra" da ilha, que parecia voar)

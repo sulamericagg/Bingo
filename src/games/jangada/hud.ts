@@ -533,7 +533,7 @@ export class Hud {
       const needPart = !!p.need && !(parts & p.need);
       const side = `${jIcon(p.icon, 52)}<b>${esc(p.n())}</b><small>${esc(p.say())}</small>${on ? '' : `<div class="jg-costs">${costChips(p.cost, have, 22)}</div>`}
         ${needFire ? `<span class="jg-tag">${jIcon('fire', 14)}${esc(t('jangada.needFire', 'Fogueira {n}', { n: p.fire ?? 1 }))}</span>` : ''}
-        ${needPart ? `<span class="jg-tag">${jIcon('motor', 14)}${esc(t('jangada.needMotor', 'Precisa do motor'))}</span>` : ''}
+        ${needPart ? `<span class="jg-tag">${jIcon(BOAT_PARTS.find((q) => q.bit === p.need)?.icon ?? 'hull', 14)}${esc(t('jangada.needPart', 'Antes: {n}', { n: BOAT_PARTS.find((q) => q.bit === p.need)?.n() ?? '' }))}</span>` : ''}
         ${on ? `<span class="jg-tag">✓ ${esc(t('jangada.mounted', 'Montado'))}</span>` : `<button class="jg-b o" data-add ${needFire || needPart || !bagHas(have, p.cost) ? 'disabled' : ''}>${jIcon('hammer', 22)}${esc(t('jangada.u.yard', 'Montar'))}</button>`}`;
       card.innerHTML = `<button class="jg-close" data-x aria-label="${esc(t('jangada.close', 'Fechar'))}">${jIcon('close', 20)}</button>
         <div class="jg-tabs"><span class="jg-tab on">${jIcon('hull', 28)}<span>${esc(t('jangada.yard', 'Estaleiro'))}</span></span>

@@ -275,7 +275,7 @@ export const BOATS: BoatDef[] = [
   { k: 3, icon: 'hull', cost: { wood: 8, rope: 3 }, speed: 4.2, hp: 50, custom: true, n: () => t('jangada.b.hull', 'Barco de montar'), say: () => t('jangada.b.hullD', 'Começa só o casco. Depois monte vela, leme, flutuadores, motor… e até hélice para voar!') },
 ];
 /** peças do barco de montar (Estaleiro). `bit` é guardado no barco; `need` = peça que precisa vir antes */
-export type BoatPartId = 'float' | 'sail' | 'rudder' | 'motor' | 'rotor';
+export type BoatPartId = 'ribs' | 'planks' | 'seat' | 'float' | 'sail' | 'rudder' | 'motor' | 'rotor';
 export interface BoatPart {
   id: BoatPartId;
   bit: number;
@@ -287,10 +287,14 @@ export interface BoatPart {
   say: () => string;
 }
 export const BOAT_PARTS: BoatPart[] = [
-  { id: 'float', bit: 1, icon: 'bfloat', cost: { plastic: 6, rope: 2 }, n: () => t('jangada.bp.float', 'Flutuadores'), say: () => t('jangada.bp.floatD', 'Balança menos e aguenta mais batidas.') },
-  { id: 'sail', bit: 2, icon: 'sail', cost: { wood: 4, leaf: 6, rope: 3 }, n: () => t('jangada.bp.sail', 'Vela'), say: () => t('jangada.bp.sailD', 'Rápido com o vento a favor.') },
-  { id: 'rudder', bit: 4, icon: 'rudder', cost: { wood: 3, scrap: 1 }, n: () => t('jangada.bp.rudder', 'Leme'), say: () => t('jangada.bp.rudderD', 'Vira muito melhor.') },
-  { id: 'motor', bit: 8, icon: 'motor', cost: { scrap: 8, iron: 4, fuel: 1, engpart: 1 }, fire: 2, n: () => t('jangada.bp.motor', 'Motor'), say: () => t('jangada.bp.motorD', 'Muito rápido. Gasta combustível.') },
+  // o casco, peça por peça: a quilha já vem; cavernas → tábuas (fecha e já navega a remo... depois dos bancos) → bancos e remos
+  { id: 'ribs', bit: 32, icon: 'bribs', cost: { wood: 6, rope: 2 }, n: () => t('jangada.bp.ribs', 'Cavernas'), say: () => t('jangada.bp.ribsD', 'As costelas do barco, presas na quilha.') },
+  { id: 'planks', bit: 64, icon: 'hull', cost: { wood: 12, rope: 2 }, need: 32, n: () => t('jangada.bp.planks', 'Tábuas do casco'), say: () => t('jangada.bp.planksD', 'Fecha o casco: agora ele boia e não entra água.') },
+  { id: 'seat', bit: 128, icon: 'bseat', cost: { wood: 5, rope: 1 }, need: 64, n: () => t('jangada.bp.seat', 'Bancos e remos'), say: () => t('jangada.bp.seatD', 'Lugar para sentar e remos para sair navegando.') },
+  { id: 'float', bit: 1, icon: 'bfloat', cost: { plastic: 6, rope: 2 }, need: 64, n: () => t('jangada.bp.float', 'Flutuadores'), say: () => t('jangada.bp.floatD', 'Balança menos e aguenta mais batidas.') },
+  { id: 'sail', bit: 2, icon: 'sail', cost: { wood: 4, leaf: 6, rope: 3 }, need: 128, n: () => t('jangada.bp.sail', 'Vela'), say: () => t('jangada.bp.sailD', 'Rápido com o vento a favor.') },
+  { id: 'rudder', bit: 4, icon: 'rudder', cost: { wood: 3, scrap: 1 }, need: 64, n: () => t('jangada.bp.rudder', 'Leme'), say: () => t('jangada.bp.rudderD', 'Vira muito melhor.') },
+  { id: 'motor', bit: 8, icon: 'motor', cost: { scrap: 8, iron: 4, fuel: 1, engpart: 1 }, fire: 2, need: 64, n: () => t('jangada.bp.motor', 'Motor'), say: () => t('jangada.bp.motorD', 'Muito rápido. Gasta combustível.') },
   { id: 'rotor', bit: 16, icon: 'rotor', cost: { iron: 6, bamboo: 6, scrap: 6 }, fire: 3, need: 8, n: () => t('jangada.bp.rotor', 'Hélice'), say: () => t('jangada.bp.rotorD', 'Com motor vira girocóptero: acelere e voe por cima das ilhas!') },
 ];
 /** números do barco de montar conforme as peças */

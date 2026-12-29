@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { BOATS, FUEL_SEC, customBoat, type BoatDef, type BoatK } from './data';
 import { boatModel, type BoatModel } from './models2';
+import { customBoatModel, kitClosed } from './boatkit';
 
 export interface BoatSave {
   id: number;
@@ -55,8 +56,9 @@ export class Boat {
     public fuel: number,
     parts = 0,
   ) {
-    this.parts = k === 3 ? parts : 0;
-    this.m = boatModel(k, this.parts);
+    // barco de montar de jogo salvo antigo (sem a marca 256): já vinha com o casco pronto
+    this.parts = k === 3 ? (parts & 256 ? parts : parts | 256 | 32 | 64 | 128) : 0;
+    this.m = k === 3 ? customBoatModel(this.parts) : boatModel(k);
     this.tx = x;
     this.tz = z;
     this.tyaw = yaw;
@@ -68,6 +70,14 @@ export class Boat {
       this.defC = { ...BOATS[3], speed: c.speed, hp: c.hp, fuel: c.fuel, wind: c.wind && !c.fuel, icon: c.fly ? 'rotor' : BOATS[3].icon };
     }
     return this.defC;
+  }
+  /** dá para embarcar? (o barco de montar só depois de fechar o casco) */
+  get ready(): boolean {
+    return this.k !== 3 || kitClosed(this.parts);
+  }
+  /** casco para a máscara de água: [meia largura, meio comprimento, bico da proa, bico da popa] */
+  get hullHalf(): [number, number, number, number] {
+    return this.k === 0 ? [0.44, 1.7, 0.85, 0.85] : this.k === 1 ? [0.76, 2.45, 0.85, 0.8] : this.k === 2 ? [0.94, 2.65, 0.85, 0.8] : [0.7, 2.25, 0.9, 0.3];
   }
   get maxHp() {
     return this.def.hp;
@@ -86,7 +96,7 @@ export class Boat {
     const parent = old.parent;
     this.parts = parts;
     this.defC = null;
-    this.m = boatModel(3, parts);
+    this.m = customBoatModel(parts);
     this.m.root.position.copy(old.position);
     this.m.root.rotation.copy(old.rotation);
     parent?.add(this.m.root);
@@ -178,7 +188,8 @@ export class Boat {
     const wy = (wf + wb + wl + wr) / 4;
     const k = Math.min(1, dt * 6);
     const air = Math.min(1, this.alt);
-    this.y += (wy + (this.k === 0 ? 0.12 : 0.22) + this.alt - this.y) * k;
+    // barco de montar ainda aberto: fica alto, apoiado no berço de tambores
+    this.y += (wy + (this.k === 0 ? 0.12 : this.ready ? 0.22 : 0.95) + this.alt - this.y) * k;
     // no ar não acompanha as ondas: inclina para a frente conforme a velocidade
     this.pitch += ((Math.atan2(wb - wf, 3.2) - Math.min(0.12, Math.abs(this.v) * 0.012)) * (1 - air) + Math.min(0.16, Math.abs(this.v) * 0.012) * air - this.pitch) * k;
     this.roll += (Math.atan2(wl - wr, 1.6) * (this.parts & 1 ? 0.35 : 0.8) * (1 - air) - this.roll) * k;

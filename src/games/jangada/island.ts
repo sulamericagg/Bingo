@@ -104,6 +104,12 @@ export function nodeLoot(n: INode, biome: Biome, r: () => number): { bag: Bag; c
   return { bag, coins: 0 };
 }
 
+/** o mundo liga aqui a areia molhada da água comum (`beachWet`), antes de criar a primeira ilha */
+let beachPatch: ((m: THREE.Material) => void) | null = null;
+export function setBeachPatch(f: (m: THREE.Material) => void): void {
+  beachPatch = f;
+  groundMats.length = 0;
+}
 const groundMats: THREE.MeshLambertMaterial[] = [];
 function groundMat(tier: number): THREE.MeshLambertMaterial {
   if (!groundMats[tier]) {
@@ -112,14 +118,16 @@ function groundMat(tier: number): THREE.MeshLambertMaterial {
     const land = m.onBeforeCompile;
     const lk = m.customProgramCacheKey();
     // água mais clara perto da terra: absorção menor e cáusticas que chegam mais fundo
-    patchSeabed(m, tier, 0.12, 0.08, true);
+    patchSeabed(m, tier, 0.12, 0.08);
     const sea = m.onBeforeCompile;
     const sk = m.customProgramCacheKey();
     m.onBeforeCompile = (sh, r) => {
       land.call(m, sh, r);
       sea.call(m, sh, r);
     };
-    m.customProgramCacheKey = () => lk + sk;
+    m.customProgramCacheKey = () => lk + sk + (beachPatch ? 'bw' : '');
+    // areia que a onda molha e que seca (água comum)
+    beachPatch?.(m);
     groundMats[tier] = m;
   }
   return groundMats[tier];
@@ -408,7 +416,8 @@ export class Island {
   }
   private buildGround(tier: number): void {
     const R = tier <= 0 ? 28 : 44;
-    const S = tier <= 0 ? 48 : 80;
+    // fatias: com poucas, a beira da relva saía em dentes (uma ponta por fatia)
+    const S = tier <= 0 ? 72 : 128;
     const maxR = this.meshR;
     const pos: number[] = [];
     const col: number[] = [];
@@ -428,6 +437,9 @@ export class Island {
       const h = this.hLocal(lx, lz);
       pos.push(lx, h, lz);
       w.fill(0);
+      // areia → relva numa faixa larga e torta (ruído), para a emenda não seguir a malha
+      const gq = Math.min(1, Math.max(0, (h - 0.5 + (Math.sin(lx * 0.9 + lz * 0.7) + Math.sin(lx * 0.37 - lz * 0.53)) * 0.14) / 1.15));
+      const gs = gq * gq * (3 - 2 * gq);
       if (h <= 0.45) w[TL.sand] = 1;
       const n = (Math.sin(lx * 1.3) * Math.cos(lz * 1.1) + 1) / 2;
       if (h > 0.75) {
@@ -447,14 +459,15 @@ export class Island {
           for (let k = 0; k < NL; k++) w[k] *= 1 - rq;
           w[TL.stone] += rq;
         }
-        const sd = Math.max(0, 1 - (h - 0.75) / 0.25) * 0.4;
+        const sd = Math.max(1 - gs, Math.max(0, 1 - (h - 0.75) / 0.25) * 0.4);
         for (let k = 0; k < NL; k++) w[k] *= 1 - sd;
         w[TL.sand] += sd;
       } else if (h > 0.45) {
         const q = (h - 0.45) / 0.3;
         c.copy(sand).lerp(this.turf(lx, lz, _c2), q);
-        w[TL.sand] = 1 - q * 0.6;
-        w[this.biome === 'snowy' ? TL.snow : TL.grass] = q * 0.6;
+        void q;
+        w[TL.sand] = 1 - gs;
+        w[this.biome === 'snowy' ? TL.snow : TL.grass] = gs;
       }
       else if (h > -0.1) c.copy(sand);
       else if (h > -1.6) c.copy(wet).lerp(sand, 0.55);

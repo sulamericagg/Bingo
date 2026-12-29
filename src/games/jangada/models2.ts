@@ -498,8 +498,8 @@ export interface BoatModel {
   paddle: THREE.Object3D | null;
   rotor?: THREE.Object3D | null;
 }
-export function boatModel(k: number, parts = 0): BoatModel {
-  if (k === 3) return customBoatModel(parts);
+/** canoa (0), veleiro (1) e lancha (2); o barco de montar fica em ./boatkit */
+export function boatModel(k: number): BoatModel {
   initMats();
   const root = new THREE.Group();
   let sail: THREE.Object3D | null = null;
@@ -553,68 +553,6 @@ export function boatModel(k: number, parts = 0): BoatModel {
     prop = p;
   }
   return { root, sail, prop, paddle };
-}
-
-/** barco de montar: casco + o que já foi montado (flutuadores 1, vela 2, leme 4, motor 8, hélice 16). Frente = +z */
-export function customBoatModel(parts: number): BoatModel {
-  initMats();
-  const root = new THREE.Group();
-  const L: THREE.BufferGeometry[] = [hullGeo(4.4, 1.35, 0.55, '#c8935a', '#e0b078', '#8a5a2a'), box(0.95, 0.06, 0.28, '#8a5a2a', 0, 0.03, -0.55), box(0.8, 0.06, 0.26, '#8a5a2a', 0, 0.03, 0.75)];
-  let sail: THREE.Object3D | null = null;
-  let prop: THREE.Object3D | null = null;
-  let paddle: THREE.Object3D | null = null;
-  let rotor: THREE.Object3D | null = null;
-  if (parts & 1) {
-    // flutuadores: dois galões compridos presos por travessas
-    for (const s of [-1, 1]) {
-      L.push(cyl(0.2, 0.2, 2.8, s > 0 ? '#5ec8ff' : '#ff8ab8', s * 1.25, -0.12, 0, Math.PI / 2, 0, 0, 8));
-      L.push(sph(0.2, '#ffd34a', s * 1.25, -0.12, 1.4, 1, 1, 1.3, 7), sph(0.2, '#ffd34a', s * 1.25, -0.12, -1.4, 1, 1, 1.3, 7));
-    }
-    for (const z of [-0.8, 0.8]) L.push(box(2.6, 0.07, 0.1, '#a8703a', 0, 0.1, z));
-  }
-  if (parts & 4) {
-    // leme: pá na popa + cana
-    L.push(box(0.06, 0.75, 0.45, '#3a6ad8', 0, -0.25, -2.25), box(0.05, 0.05, 0.9, '#8a5a2a', 0, 0.3, -1.85));
-  }
-  if (parts & 8) {
-    // motor de popa
-    L.push(box(0.42, 0.5, 0.42, '#4a4a5a', 0, 0.32, -2.05), box(0.3, 0.12, 0.3, '#ff5c6a', 0, 0.63, -2.05), box(0.1, 0.7, 0.1, '#6a6a7a', 0.3, -0.1, -2.15));
-    const p = new THREE.Group();
-    p.add(new THREE.Mesh(merge([box(0.42, 0.07, 0.05, '#c8d0e0', 0, 0, 0), box(0.05, 0.42, 0.05, '#c8d0e0', 0, 0, 0)]), MAT.vc));
-    p.position.set(0.3, -0.45, -2.25);
-    root.add(p);
-    prop = p;
-  }
-  if (parts & 2) {
-    L.push(cyl(0.05, 0.065, 3.6, '#a8783a', 0, 1.8, 0.55), cyl(0.035, 0.035, 1.9, '#a8783a', 0, 0.85, -0.35, Math.PI / 2, 0, 0));
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.1, 0, 0, 3.3, 0, 0, 0.1, -1.8, 0, 0.1, 0, 0, 0.1, -1.8, 0, 3.3, 0], 3));
-    sg.computeVertexNormals();
-    const s = new THREE.Mesh(clean(paint(sg, '#ffe9a8', 0)), MAT.cloth);
-    s.position.set(0, 0.85, 0.5);
-    root.add(s);
-    sail = s;
-  }
-  if (parts & 16) {
-    // hélice de girocóptero: torre atrás do banco + duas pás grandes em cima
-    const h = parts & 2 ? 4.0 : 2.5;
-    L.push(cyl(0.06, 0.08, h, '#6a6a7a', 0, h / 2, -1.1), box(0.05, 0.05, 1.0, '#6a6a7a', 0, h * 0.45, -0.7, 0.9, 0, 0));
-    const r = new THREE.Group();
-    r.add(new THREE.Mesh(merge([box(4.6, 0.04, 0.3, '#ffd34a', 0, 0, 0), box(0.3, 0.04, 4.6, '#ff8a3a', 0, 0, 0), cyl(0.12, 0.12, 0.16, '#4a4a5a', 0, 0, 0)]), MAT.vc));
-    r.position.set(0, h + 0.06, -1.1);
-    root.add(r);
-    rotor = r;
-  }
-  if (!(parts & 8) && !(parts & 2)) {
-    // só casco: remo (como a canoa)
-    const p = new THREE.Group();
-    p.add(new THREE.Mesh(merge([cyl(0.03, 0.03, 1.6, '#c8935a', 0, 0, 0), box(0.18, 0.4, 0.03, '#a8703a', 0, -0.85, 0)]), MAT.vc));
-    p.position.set(0.6, 0.5, -0.4);
-    root.add(p);
-    paddle = p;
-  }
-  root.add(new THREE.Mesh(merge(L), MAT.vc));
-  return { root, sail, prop, paddle, rotor };
 }
 
 /* ------------------------------ donos das ilhas ------------------------------ */

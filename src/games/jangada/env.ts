@@ -80,25 +80,32 @@ export class JgEnv {
    * (por baixo se vê o fundo da jangada, não a superfície passando por dentro; onda alta não "invade" o convés por desenho)
    * e na beirada de fora fica um filete de espuma. `rects` = [x0, z0, x1, z1, recuo −x, +x, −z, +z] em metros da jangada.
    */
-  private raftMasks: ReturnType<Water['addHullMask']>[] = [];
-  raftHull(matrix: THREE.Matrix4, rects: number[][]): void {
-    for (let i = 0; i < Math.max(rects.length, this.raftMasks.length); i++) {
-      const r = rects[i];
-      if (!r) {
-        this.raftMasks[i].enabled = false;
-        continue;
-      }
-      const m = (this.raftMasks[i] ??= this.water.addHullMask({ half: [1, 0.8, 1], power: 14, offset: [0, 0.5, 0] }));
-      m.enabled = true;
-      m.matrix.copy(matrix);
-      const x0 = r[0] + r[4];
-      const x1 = r[2] - r[5];
-      const z0 = r[1] + r[6];
-      const z1 = r[3] - r[7];
-      // faixa de altura: de 0,3 m abaixo da linha d'água até 1,3 m acima do convés — onda nenhuma é desenhada dentro do casco
-      m.half.set(Math.max(0.2, (x1 - x0) / 2), 0.8, Math.max(0.2, (z1 - z0) / 2));
-      m.offset.set((x0 + x1) / 2, 0.5, (z0 + z1) / 2);
+  private deck: ReturnType<Water['addDeckMask']> | null = null;
+  /** planta da jangada (grade de células de `cell` m, `n`×`n`, a célula (0,0) da jangada no meio): `on` diz onde há piso.
+   *  A água comum não é desenhada dentro da planta e DESCE em volta até logo abaixo do convés: onda nenhuma lava o piso. */
+  raftDeck(matrix: THREE.Matrix4, cell: number, n: number, sinkY: number, on: ((cx: number, cz: number) => boolean) | null): void {
+    const h = (n - 1) / 2;
+    this.deck ??= this.water.addDeckMask({ cols: n, rows: n, cell, origin: [-(h + 0.5) * cell, -(h + 0.5) * cell], bottom: -0.7, top: 1.6, sink: sinkY, reach: 1.6, foam: 0.5 });
+    if (on) this.deck.setCells((c, r) => on(c - h, r - h));
+    this.deck.sink = sinkY;
+    this.deck.matrix.copy(matrix);
+  }
+  /** casco de barco (até 2 ao mesmo tempo): sem mar por dentro. `half` = [meia largura, meio comprimento, bico da proa 0–1, bico da popa 0–1] */
+  private boatMasks: (ReturnType<Water['addHullMask']> | undefined)[] = [];
+  boatHull(i: number, obj: THREE.Object3D | null, half: [number, number, number, number] | null): void {
+    let m = this.boatMasks[i];
+    if (!obj || !half) {
+      if (m) m.enabled = false;
+      return;
     }
+    m ??= this.boatMasks[i] = this.water.addHullMask({ half: [1, 0.6, 1], power: 3, offset: [0, -0.15, 0], taper: [0.85, 0.25], sink: -0.06, reach: 0.9 });
+    m.enabled = true;
+    obj.updateMatrixWorld();
+    m.matrix.copy(obj.matrixWorld);
+    // do fundo do casco até acima da borda: onda nenhuma é desenhada dentro do barco, e a água em volta não passa da borda
+    m.half.set(half[0], 0.6, half[1]);
+    m.offset.set(0, -0.15, 0);
+    m.taper.set(half[2], half[3]);
   }
   /** relógio das ondas (antes da física do quadro) */
   waves(time: number, amp: number, offX: number, offZ: number): void {
@@ -148,6 +155,9 @@ export class JgEnv {
     this.isleKey = key;
     const h = i.r * 1.25 + 78;
     this.water.setDepth(this.depthAt, { x0: i.x - h, z0: i.z - h, x1: i.x + h, z1: i.z + h }, this.tier <= 0 ? 96 : 160);
+    // praia: mar manso perto da ilha e a onda que sobe na areia, molha e volta (água comum; a areia reage com `beachWet`)
+    this.water.setCalm(i.x, i.z, i.r * 0.9, i.r + 26);
+    this.water.setBeach(0.22, 7);
   }
   /** espuma em volta do que toca a água: [x, z, raio, força] (até 8) */
   setFoam(list: [number, number, number, number][]): void {
