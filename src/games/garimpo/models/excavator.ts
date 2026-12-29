@@ -392,6 +392,13 @@ function bucketMesh(b: Mb): void {
     b.lo ? 1 : 4,
     { two: 0.034, flip: false, crease: 40, wear: (_x, y, z) => (z > 0.95 ? 0.32 : y > 0.24 ? 0.16 : 0) },
   );
+  // forro de dentro, escuro de terra: de cima a concha se lê funda, e não como uma bandeja
+  b.use([0.8, 0.2, 0.1, 0.25], 0x3a3634).surf((u, v) => {
+    const p = at(0.04 + u * 0.82);
+    const m: P2 = [0.66, -0.06];
+    const l = Math.hypot(m[0] - p[0], m[1] - p[1]) || 1;
+    return [(v * 2 - 1) * (hw - 0.05), p[1] + ((m[1] - p[1]) / l) * 0.05, p[0] + ((m[0] - p[0]) / l) * 0.05];
+  }, N, 1, { crease: 50, two: 0.004 });
   // laterais fechadas com a borda da boca reforçada
   const mouth: P2[] = [[1.13, -0.235], [0.9, -0.235], [0.6, -0.3], [0.36, -0.4]];
   const side = [...c, ...mouth];

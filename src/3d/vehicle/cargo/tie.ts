@@ -114,10 +114,12 @@ export function wide(b: Mb, hw: number, y: number, z0: number, z1: number): void
   for (const [z, s] of [[z1, 1], [z0, -1]] as const)
     b.both(() => {
       const xp = RING[0] - 0.13;
-      b.use(S.steel, K.steel).bar([xp, 0, z], [xp, y + 0.02, z], 0.022, 6).bar([xp, y, z], [hw + 0.12, y, z], 0.018, 6).box(0.12, 0.02, 0.12, xp, 0.01, z, 0.004);
-      b.use(S.paint, 0xf3efe6).box(0.3, 0.3, 0.02, hw + 0.13, y, z, 0.006);
-      b.light(s > 0 ? 0xffa21a : K.red, 0.45).cyl(0.04, 0.04, 'z', hw + 0.13, y + 0.2, z + s * 0.01, 10, 0.008);
-      b.use(CLOTH, 0xd8261c).surf((u, v) => [hw + 0.29 + u * 0.26, y + 0.12 - v * 0.24 - u * u * 0.05, z + Math.sin(u * 5) * 0.03], b.lo ? 3 : 6, 2, { two: 0.004 });
+      // placa e bandeirola marcam a largura por dentro: nada passa de `hw`
+      const c = hw - 0.17;
+      b.use(S.steel, K.steel).bar([xp, 0, z], [xp, y + 0.02, z], 0.022, 6).bar([xp, y, z], [c, y, z], 0.018, 6).box(0.12, 0.02, 0.12, xp, 0.01, z, 0.004);
+      b.use(S.paint, 0xf3efe6).box(0.3, 0.3, 0.02, c, y, z, 0.006);
+      b.light(s > 0 ? 0xffa21a : K.red, 0.45).cyl(0.04, 0.04, 'z', c, y + 0.2, z + s * 0.01, 10, 0.008);
+      b.use(CLOTH, 0xd8261c).surf((u, v) => [c - 0.14 + u * 0.28, y - 0.15 - v * 0.17, z + Math.sin(u * 5) * 0.03 * v], b.lo ? 3 : 6, 2, { two: 0.004 });
     });
-  if (!b.far) for (const [z, s] of [[z1, 1], [z0, -1]] as const) for (const x of [1, -1]) b.decal('hazard', 0.28, 0.13, x * (hw + 0.13), y + 0.065, z + s * 0.0115, s > 0 ? 0 : Math.PI).decal('hazard', 0.28, 0.13, x * (hw + 0.13), y - 0.075, z + s * 0.0115, s > 0 ? 0 : Math.PI);
+  if (!b.far) for (const [z, s] of [[z1, 1], [z0, -1]] as const) for (const x of [1, -1]) b.decal('hazard', 0.28, 0.13, x * (hw - 0.17), y + 0.065, z + s * 0.0115, s > 0 ? 0 : Math.PI).decal('hazard', 0.28, 0.13, x * (hw - 0.17), y - 0.075, z + s * 0.0115, s > 0 ? 0 : Math.PI);
 }
