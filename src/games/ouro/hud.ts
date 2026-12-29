@@ -104,7 +104,7 @@ export class Hud implements TouchClaimer {
       <div class="ot-peds" data-in="dirigir">${pedal('ot-brk', t('gb.brake', 'Freio'), 62, 50, 4)}${pedal('ot-gas', t('gb.gas', 'Acelerar'), 38, 104, 9)}</div>
       <div class="ot-dash" data-in="dirigir">
         <button class="ot-more" data-touch-ignore aria-label="${t('ouro.dash', 'Painel')}"><span class="ot-spd"><b>0</b><small>km/h</small></span><u class="ot-lim">80</u>${G.more}</button>
-        <div class="ot-rule">${bt('ot-bl', 'left', t('ouro.left', 'Seta para a esquerda'))}${bt('ot-wip', 'wiper', t('ouro.wiper', 'Limpador'))}${bt('ot-haz x', 'hazard', t('ouro.hazard', 'Pisca-alerta'))}
+        <div class="ot-rule">${bt('ot-bl', 'left', t('ouro.leftArrow', 'Seta para a esquerda'))}${bt('ot-wip', 'wiper', t('ouro.wiper', 'Limpador'))}${bt('ot-haz x', 'hazard', t('ouro.hazard', 'Pisca-alerta'))}
           <div class="ot-map x" data-touch-ignore role="button" aria-label="${t('ouro.zoom', 'Aproximar o mapa')}"><canvas width="264" height="198"></canvas><u class="ot-fuel">${G.fuel}<i><s></s></i></u></div>
           ${bt('ot-rad x', 'music', t('ouro.radio', 'Música'))}${bt('ot-air x', 'air', t('ouro.air', 'Ar no vidro'))}${bt('ot-horn x', 'horn', t('ouro.horn', 'Buzina'))}${bt('ot-key x', 'key', t('ouro.key', 'Chave de partida'))}${bt('ot-win x', 'window', t('ouro.window', 'Vidro da porta'))}${bt('ot-lamp', 'lamp', t('ouro.lamp', 'Farol'))}${bt('ot-br', 'right', t('ouro.right', 'Seta para a direita'))}</div>
       </div>
