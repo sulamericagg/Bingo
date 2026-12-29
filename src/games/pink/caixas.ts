@@ -17,7 +17,7 @@ export const BOX_W = 0.5;
 export const BOX_H = 0.34;
 export const BOX_D = 0.38;
 const T = 0.007;
-const FLAP = BOX_D / 2 - 0.002;
+const FLAP = BOX_D / 2 - 0.0005;
 /** abertura final: caem para fora e não tapam a vista */
 const OPEN = 3.98;
 
@@ -33,23 +33,23 @@ let G: { tape: THREE.BufferGeometry; out: THREE.BufferGeometry; card: THREE.Buff
 const flap = (w: number) => new THREE.BoxGeometry(w - 0.006, T * 0.8, FLAP).translate(0, 0, FLAP / 2);
 /** onde cada aba dobra: [x, z, giro, curta] */
 const HINGE: [number, number, number, boolean][] = [
-  [0, BOX_D / 2 - T / 2, Math.PI, false],
-  [0, -BOX_D / 2 + T / 2, 0, false],
-  [BOX_W / 2 - T / 2, 0, -Math.PI / 2, true],
-  [-BOX_W / 2 + T / 2, 0, Math.PI / 2, true],
+  [0, BOX_D / 2 + 0.001, Math.PI, false],
+  [0, -BOX_D / 2 - 0.001, 0, false],
+  [BOX_W / 2, 0, -Math.PI / 2, true],
+  [-BOX_W / 2, 0, Math.PI / 2, true],
 ];
-/** as curtas ficam por baixo das compridas */
-const hingeY = (short: boolean) => BOX_H / 2 + T * (short ? -0.75 : 0.45);
+/** as curtas apoiam na borda das paredes; as compridas, em cima delas */
+const hingeY = (short: boolean) => BOX_H / 2 + T * (short ? 0.42 : 1.25);
 export function boxGeo(): NonNullable<typeof G> {
   if (G) return G;
   const [w, h, d] = [BOX_W, BOX_H, BOX_D];
   const e = 0.0006;
   // por fora: quatro lados impressos
-  const out = mergeGeometries([plane(w, h, 0, 0, d / 2 + e, 0), plane(w, h, 0, 0, -d / 2 - e, Math.PI), plane(d, h, w / 2 + e, 0, 0, Math.PI / 2), plane(d, h, -w / 2 - e, 0, 0, -Math.PI / 2)])!;
+  const out = mergeGeometries([plane(w, h + T * 0.85, 0, T * 0.425, d / 2 + e, 0), plane(w, h + T * 0.85, 0, T * 0.425, -d / 2 - e, Math.PI), plane(d, h, w / 2 + e, 0, 0, Math.PI / 2), plane(d, h, -w / 2 - e, 0, 0, -Math.PI / 2)])!;
   // paredes e fundo de papelão liso
   const card = mergeGeometries([slab(w, h, T, 0, 0, d / 2 - T / 2), slab(w, h, T, 0, 0, -d / 2 + T / 2), slab(T, h, d, w / 2 - T / 2, 0, 0), slab(T, h, d, -w / 2 + T / 2, 0, 0), slab(w, T, d, 0, -h / 2 + T / 2, 0)])!;
   const flapL = flap(w);
-  const flapS = flap(d - T * 2);
+  const flapS = flap(d + 0.004);
   const parts = [card];
   const shut = [card];
   for (const [x, z, ry, s] of HINGE)
@@ -61,7 +61,7 @@ export function boxGeo(): NonNullable<typeof G> {
       to.push((s ? flapS : flapL).clone().applyMatrix4(m).toNonIndexed());
     }
   G = {
-    tape: own(new THREE.BoxGeometry(0.07, 0.004, d + 0.004).translate(0, h / 2 + 0.0065, 0)),
+    tape: own(new THREE.BoxGeometry(0.07, 0.004, d + 0.004).translate(0, h / 2 + 0.0135, 0)),
     out: own(out),
     card: own(card),
     open: own(mergeGeometries(parts)!),

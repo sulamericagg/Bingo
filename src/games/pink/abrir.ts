@@ -56,7 +56,7 @@ class Fita {
   }
   /** s = quanto já descolou (0..1); depois de 1 a tira fica solta na mão */
   set(s: number): void {
-    const top = BOX_H / 2 + 0.0075;
+    const top = BOX_H / 2 + 0.0145;
     const z0 = -BOX_D / 2 - 0.035;
     const zc = z0 + clamp(s) * LEN;
     const put = (i: number, y: number, z: number, w = 1) => {

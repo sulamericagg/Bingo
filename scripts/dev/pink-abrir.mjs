@@ -107,7 +107,7 @@ await espera(900);
 await page.evaluate(() => (window.__lim = 0.45));
 await toca('[data-a=act2]');
 await ate(0.45);
-await page.screenshot({ path: `${out}/ab-fechar-${W}.png` });
+await page.screenshot({ path: `${out}/ab-${modo}-fechar-${W}.png` });
 await page.evaluate(() => delete window.__lim);
 await page.waitForFunction(() => !window.__pink.shop.e.abre, null, { timeout: 60000 });
 await espera(300);
