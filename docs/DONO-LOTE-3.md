@@ -309,3 +309,12 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] S4 Som inteligente: dentro da cabine, casa ou caverna abafa o de fora; vidro aberto deixa entrar; eco conforme o lugar; embaixo da água, surdo.
 - [ ] S5 Passos refeitos com gravação, por piso (grama, terra, areia, pedra, madeira, metal, neve, água rasa, funda): "dá nos nervos".
 - [ ] S6 Quebrar, colocar e bater em bloco, por material; sons de menu, de animação e de câmera.
+
+## Ouro Truck: APLICATIVO PRÓPRIO (ordem de 29/12). Continua também dentro do Bloop World, em versão menor
+- [ ] A1 APK só do Ouro Truck, instalado ao lado do Bloop World (`com.teamross.ourotruck`), com nome, ícone, abertura e lobby próprios, sem nada do Bloop. APK de teste assim que rodar.
+- [ ] A2 Personagens REALISTAS e nossos: caminhoneiro "tiozão", outros motoristas (homens e mulheres, idades e tons variados), secretária, mecânico, frentista, cliente. No Bloop World continuam os Bloops.
+- [ ] A3 O personagem aparece ao lado do menu, com o caminhão; retrato de cada motorista na lista, na sala e na contratação.
+- [ ] A4 Escritórios: do pobre ao grande, com salas, móveis e gente trabalhando.
+- [ ] A5 Modo CARREIRA que funciona inteiro sem internet: nível, objetivos, frota, funcionários, escritório. Online é opção.
+- [ ] O15 Direção melhor; GPS no painel ao lado do volante, como no vídeo; botões sem sombra; faixa de distância apertada e transparente.
+- [ ] P10 Pink: abrir a caixa fica escondido atrás da barra de itens. Trazer para o meio da tela, com mãos, fita e abas. (2ª cobrança)
