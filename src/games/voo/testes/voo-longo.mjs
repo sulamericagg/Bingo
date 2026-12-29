@@ -257,6 +257,42 @@ console.log('\n5) Ajudantes: sentados quando ociosos, atendem o comando e voltam
   check(!!b.jump, `voltou para o assento em ${t} s`);
 }
 
+console.log('\n6) O avião obedece ao dedo (toque leve, com comandante, piloto automático e na mão)');
+{
+  // [nome, sx, sy, medida]: arrastar para BAIXO (sy < 0) sobe o nariz
+  const dirs = [
+    ['direita', 0.25, 0, (a, b) => b.hdg - a.hdg],
+    ['esquerda', -0.25, 0, (a, b) => a.hdg - b.hdg],
+    ['subir', 0, -0.3, (a, b) => b.vs - a.vs],
+    ['descer', 0, 0.3, (a, b) => a.vs - b.vs],
+  ];
+  for (const modo of ['comandante', 'automatico', 'mao']) {
+    const res = [];
+    for (const [nome, sx, sy, med] of dirs) {
+      const s = new Sim({ seed: 3, mode: 'normal', crew: crewOf(0), maxBags: 5, takeoff: modo === 'comandante' ? undefined : false });
+      const me = s.players[s.me];
+      if (modo === 'comandante') for (let n = 0; n < 60 * 200 && !(s.phase !== 'takeoff' && s.f.alt > 700); n++) s.step(DT), (s.ev.length = 0);
+      me.seated = true;
+      s.ctrl.sx = s.ctrl.sy = 0;
+      if (modo === 'automatico') s.setAP(true, '');
+      for (let n = 0; n < 30; n++) s.step(DT);
+      const a = { ...s.f };
+      s.ctrl.sx = sx;
+      s.ctrl.sy = sy;
+      for (let n = 0; n < 60 * 4; n++) s.step(DT);
+      const v = med(a, s.f);
+      res.push([nome, v, sx ? v > 0.03 : v > 1.5, s.f.ap]);
+      if (sx) {
+        // soltou: as asas voltam ao nível sozinhas
+        s.ctrl.sx = 0;
+        for (let n = 0; n < 60 * 6; n++) s.step(DT);
+        if (Math.abs(s.f.roll) > 0.12) res.push([nome + ' (solto)', s.f.roll, false, s.f.ap]);
+      }
+    }
+    check(res.every((r) => r[2] && !r[3]), `${modo}: ` + res.map((r) => `${r[0]} ${r[1].toFixed(2)}`).join(', '));
+  }
+}
+
 console.log(fails ? `\n${fails} falha(s)` : '\nTUDO CERTO');
 console.log('pista:', RWY_LEN, 'm');
 process.exit(fails ? 1 : 0);

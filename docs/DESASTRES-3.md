@@ -48,3 +48,21 @@ Subir é um percurso com escolha: rápido e perigoso, ou longo e seguro.
 ## 5. Desempenho e rede
 - Peças em instâncias; só o que está solto simula. Mapa ≤120 desenhos no Mínimo.
 - Desabamento sai da mesma semente em todos os aparelhos, com o anfitrião decidindo; quem entra no meio recebe o estado.
+
+## 6. Onde parou (29/12, ramo `wip/desastres3`)
+Passaram com a `wip/principal` (052eee3) junto: `scripts/qa/desastres-d.mjs vila,cidade 2` (D5, D6, D7, D9, D10);
+`scripts/qa/subidas3d.mjs` em Cidade (72), Vila (78) e Deserto (78), reto e torto, nas duas câmeras; 56 desabamentos sem
+peça no ar. O robô das subidas corrige a mira quando fica preso, como um jogador faria.
+
+Tempo de montar no Mínimo, na máquina de teste: Cidade 0,7 a 1,2 s; Vila e Deserto 0,6 s. Falta medir no celular.
+Cores de prédio, telhado, toldo, passarela e carro agora são discretas e variadas (dono, 29/12).
+
+Corrigido em 29/12: um retalho invisível 99 m abaixo do chão fazia o último andar da garagem cair através do piso com os
+carros (a prova `andares caem no chão` de `desastres-d.mjs` não deixa voltar). Torres com portaria, elevador e parede cega
+onde encostam no vizinho (janela só acima dele, `livre` em `TorreO`); garagem de cimento (`KS.cement`) com vagas; asfalto
+com duas leituras de textura giradas, sem mancha repetida; sala da Vila com forro pintado, tapete, abajur e estante.
+
+Falta:
+- medir a dificuldade com robôs (★ 65–80%, ★★ 45–60%, ★★★ 25–40%, parado até 35%): torres e pilares mudaram o resultado;
+- ver em tela: vento nas plantas em movimento, boneco mole, troca de rodada inteira (miragem, cinza e tornado vistos em print);
+- medir FPS; testar online; `src/3d/break` nos outros jogos.

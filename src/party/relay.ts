@@ -44,6 +44,8 @@ class Owned implements OwnedNet {
     readonly me: Me,
     private path: string,
     private how: 'create' | 'join' | 'own',
+    /** a sala continua sem quem criou (comboio): ninguém espera por ele */
+    private roam = false,
   ) {
     this.retry = makeRetry(() => void this.dial().catch(() => this.retry.next()), { giveUpMs: HOLD_MS, giveUp: () => this.fail('closed') });
   }
@@ -122,6 +124,7 @@ class Owned implements OwnedNet {
   }
 
   private checkOwner(): void {
+    if (this.roam) return;
     const gone = !this.isHost && !this.peers.some((p) => p.id === this.hostId);
     if (gone === this.away) return;
     this.away = gone;
@@ -195,8 +198,8 @@ class Owned implements OwnedNet {
 }
 
 /** 'create' = sala nova minha · 'own' = minha sala (cria ou reassume, ao voltar) · 'join' = entrar */
-export async function openOwned(code: string, how: 'create' | 'join' | 'own', me: Me, path: string): Promise<OwnedNet> {
-  const n = new Owned(code, me, path, how);
+export async function openOwned(code: string, how: 'create' | 'join' | 'own', me: Me, path: string, roam = false): Promise<OwnedNet> {
+  const n = new Owned(code, me, path, how, roam);
   try {
     await n.dial();
   } catch (e) {

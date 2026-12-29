@@ -87,12 +87,13 @@ const MAPS: Record<string, GameMap> = {
     // teclas do próprio Mundo (whud.ts): X segura = quebrar/usar · C = colocar · E = veículo · I = mochila
     // · Q = ferramenta · F = descer · R = subir. O clique esquerdo/direito vira X/C (vale com o mouse preso).
     acts: { primary: 'KeyX', secondary: 'KeyC', interact: 'KeyE', inventory: 'KeyI', drop: 'KeyQ', run: 'KeyF', camera: null },
+    hide: '.fw-crouch',
     hot: { sel: '.mi-hot .mi-slots .mi-s', on: '.sel' },
     crosshair: false,
-    runHint: false, // Shift = descer (voo/veículo)
+    runHint: false, // Shift / B = agachar, descer (voo, veículo)
   },
   garimpo: {
-    acts: { interact: 'KeyE', primary: [{ sel: '[data-act=primary]' }, 'pass'], inventory: [{ sel: '.rp-bag' }, 'KeyI'] },
+    acts: { interact: 'KeyE', jump: 'Space', run: 'ShiftLeft', primary: [{ sel: '[data-act=primary]' }, 'KeyX'], secondary: [{ sel: '[data-act=secondary]' }, 'KeyF'], inventory: [{ sel: '.rp-bag' }, 'KeyI'] },
   },
   disaster: {
     acts: { camera: [{ sel: '.camview-btn' }, 'KeyC'] },
@@ -138,6 +139,7 @@ const MAPS: Record<string, GameMap> = {
   tubo: { acts: { jump: null, primary: null, interact: null, back: null, forward: null, left: 'ArrowLeft', right: 'ArrowRight', run: null, pause: [{ sel: '[data-act=pause]' }, 'KeyP'] }, dpad: 'move', moveHint: 'lr', runHint: false },
   // vista de lado: D/→/W acelera, A/←/S freia (o jogo já escuta); gatilhos do controle = acelerar/frear
   rally: { acts: { jump: 'ArrowRight', primary: 'ArrowRight', secondary: 'ArrowLeft', run: 'ArrowLeft' }, dpad: 'move', moveHint: 'lr' },
+  ouro: { acts: { ...ARROWS, jump: 'Space', primary: [{ sel: '.ot-go' }, 'KeyE'], interact: [{ sel: '.ot-go' }, 'KeyE'], secondary: 'KeyF', drop: 'KeyH', camera: [{ sel: '.ot-cam' }, 'KeyC'], pause: [{ sel: '.ot-pause' }, 'Escape'] }, moveHint: 'none' },
   band: { raw: true, dpad: 'move', pad: { 14: 'KeyA', 13: 'KeyS', 15: 'KeyD', 2: 'KeyF', 0: 'KeyG', 1: 'KeyH', 3: 'Space', 4: 'KeyA', 5: 'KeyH' } },
   montaleva: { acts: { ...ARROWS, jump: 'Enter', primary: 'pass', interact: 'KeyR', drop: 'Delete' }, dpad: 'move', cursor: true },
   tycoon: { cursor: true, dpad: 'move' },

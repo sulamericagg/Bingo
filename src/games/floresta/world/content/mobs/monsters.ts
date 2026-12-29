@@ -52,7 +52,7 @@ export const MONSTERS: MobDef[] = [
   }),
   m({
     id: 'casco_guarda', name: () => t('mob.cascoGuarda', 'Casco-Guarda'), habitat: 'ground', hp: 30, speed: 1.0, run: 2.6, radius: 0.6, mech: 'shield', sense: 14,
-    plan: { form: 'biped', body: [0.7, 0.9, 0.8], col: '#3a8aa0', shell: '#5ab0c8', head: { r: 0.26, col: '#4aa0b8', eye: 1.2, horns: 'stub', hornCol: '#fff4d0' }, legs: { n: 2, len: 0.35, w: 0.14 }, arms: { len: 0.45, w: 0.14 }, shield: '#ffd34a', glow: '#bff6ff' },
+    plan: { form: 'biped', coat: 'casca', body: [0.7, 0.9, 0.8], col: '#3a8aa0', shell: '#5ab0c8', head: { r: 0.26, col: '#4aa0b8', eye: 1.2, horns: 'stub', hornCol: '#fff4d0' }, legs: { n: 2, len: 0.35, w: 0.14 }, arms: { len: 0.45, w: 0.14 }, shield: '#ffd34a', glow: '#bff6ff' },
     attack: { dmg: 5, reach: 1.8, cd: 1.8, windup: 0.6 },
     drops: [{ id: 'casca', min: 2, max: 3 }, { id: 'barra_ferro', min: 0, max: 1, chance: 0.25 }],
     spawn: [{ biomes: ['caverna'], group: [1, 2], weight: 6, depth: [12, 80] }, { biomes: ['oceano', 'rio'], group: [1, 1], weight: 2, time: 'night' }],
@@ -68,7 +68,7 @@ export const MONSTERS: MobDef[] = [
   }),
   m({
     id: 'pedrolho', name: () => t('mob.pedrolho', 'Pedrolho'), habitat: 'ground', hp: 34, speed: 0.9, run: 9, radius: 0.7, mech: 'charge', sense: 12,
-    plan: { form: 'quad', body: [1.1, 0.9, 1.0], col: '#8a8a9a', pattern: 'spots', patCol: '#6a6a7a', head: { r: 0.3, col: '#9a9aaa', eye: 1.1, horns: 'stub', hornCol: '#c8c4d0' }, legs: { n: 4, len: 0.25, w: 0.22 }, spikes: '#7af0ff', glow: '#7af0ff' },
+    plan: { form: 'quad', coat: 'casca', body: [1.1, 0.9, 1.0], col: '#8a8a9a', pattern: 'spots', patCol: '#6a6a7a', head: { r: 0.3, col: '#9a9aaa', eye: 1.1, horns: 'stub', hornCol: '#c8c4d0' }, legs: { n: 4, len: 0.25, w: 0.22 }, spikes: '#7af0ff', glow: '#7af0ff' },
     attack: { dmg: 7, reach: 1.6, cd: 4, windup: 0.9, kind: 'blast' },
     drops: [{ id: 'pedra', min: 3, max: 6 }, { id: 'cristal', min: 0, max: 1, chance: 0.35 }],
     spawn: [{ biomes: ['montanha', 'cristal'], group: [1, 1], weight: 5, time: 'night' }, { biomes: ['caverna'], group: [1, 1], weight: 5, depth: [6, 80] }],

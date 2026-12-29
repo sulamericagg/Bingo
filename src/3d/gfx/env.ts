@@ -25,6 +25,7 @@ import { gfxTime, setGfxEnvMaps } from './pbr';
 import { Post, type PostOptions, type PostStats } from './post';
 import { gfxQ, type GfxQ, type Tier } from './quality';
 import { Sky, type SkyOptions, type WeatherName, type WeatherState } from './sky';
+import { groundState, tickGround, type GroundState } from './surface';
 
 export type EnvPreset = 'day' | 'morning' | 'sunset' | 'night' | 'overcast' | 'storm' | 'desert' | 'snow' | 'volcano' | 'ocean';
 const PRESETS: Record<EnvPreset, { hour: number; weather: WeatherName; ground: string; fogBase: number }> = {
@@ -98,6 +99,8 @@ export interface Environment {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly fog: THREE.FogExp2;
+  /** chão molhado (0..1) e chuva: sobe com a chuva do clima, seca devagar; use com `groundSurface` */
+  readonly ground: GroundState;
   /** Por quadro: hora/clima, luzes, névoa, partículas de clima, mapa de ambiente. */
   update(dt: number): void;
   /** Desenha o quadro (nuvens → cena → pós). */
@@ -123,6 +126,7 @@ class Env implements Environment {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly fog: THREE.FogExp2;
+  readonly ground: GroundState = groundState();
   private ownSun: boolean;
   private ownHemi: boolean;
   private prevFog: THREE.Scene['fog'];
@@ -245,6 +249,9 @@ class Env implements Environment {
 
   update(dt: number): void {
     if (this.disposed) return;
+    // relógio que anda para trás (aba que voltou, 1º quadro) estoura toda suavização exponencial: a névoa ia a −1e4 e o chão saía preto
+    if (!(dt > 0)) dt = 0;
+    else if (dt > 0.25) dt = 0.25;
     this.dt = dt;
     gfxTime.value += dt;
     const cam = this.camera;
@@ -260,6 +267,7 @@ class Env implements Environment {
     // partículas: luz, névoa, vento e clima do céu
     const fx = this.particles;
     const w = sky.weather;
+    tickGround(this.ground, dt, w.rain);
     fx.light.copy(L.skyColor).multiplyScalar(L.hemiIntensity * 0.62).add(_c.copy(L.sunColor).multiplyScalar(L.sunIntensity * 0.3));
     fx.fogColor.copy(L.fogColor);
     fx.fogDensity = this.fog.density;

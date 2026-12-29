@@ -200,3 +200,8 @@
 @media (max-height:400px){.ano-map{height:100px;width:112px}.ano-map .em{font-size:36px}.ano-night{width:56px;height:56px;font-size:21px}.ano-menu .top{min-height:50px}.ano-maps{margin:4px 0 2px}}
 @media (max-height:340px){.ano-pol-grid{grid-template-columns:repeat(5,1fr)}.ano-map{height:88px;width:100px}.ano-map .em{font-size:30px}}
 @media (max-aspect-ratio:1/1){.ano-pol-grid{grid-template-columns:repeat(2,1fr)}}
+
+/* tamanho pela régua do HUD (ergo.ts HUD_DRAW) no celular deitado; X do álbum fora das fotos */
+@media (max-height:520px){.ano-btn{width:44px;height:44px;border-radius:14px;padding:6px}.ano-btn.sm{width:38px;height:38px;min-width:38px;min-height:38px;border-radius:12px;padding:7px}.ano-cam{width:60px;height:60px;border-radius:20px;padding:8px}.ano-use{width:56px;height:56px;border-radius:19px;padding:6px}.ano-shut{width:64px;height:64px}.ano-lower{width:44px;height:44px}}
+.ano-book .ano-pol-grid{padding-top:10px}
+.ano-book .ano-x{width:40px;height:40px;min-width:40px;min-height:40px;right:6px;top:4px;padding:8px}

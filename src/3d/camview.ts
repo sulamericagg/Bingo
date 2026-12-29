@@ -150,7 +150,7 @@ export class CamView {
 }
 
 /** estilo base do botão (o jogo pode sobrescrever com `cls`) */
-const CSS = '.camview-btn{width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(#fff,#e9e0ff);box-shadow:0 3px 0 #2a0b5c,0 5px 12px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;touch-action:none}.camview-btn:active{transform:translateY(2px)}';
+const CSS = '.camview-btn{width:42px;height:42px;border-radius:50%;border:0;background:rgba(18,17,20,.46);box-shadow:none;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;touch-action:none}.camview-btn:active{transform:scale(.93)}';
 if (typeof document !== 'undefined' && !document.getElementById('camview-css')) {
   const st = document.createElement('style');
   st.id = 'camview-css';

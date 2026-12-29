@@ -3,9 +3,19 @@ const CSS = `
 .tc-joy{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:30;opacity:0;transition:opacity .25s}
 .tc-joy.on{opacity:1;transition:opacity .06s}
 .tc-joy.idle{opacity:.38}
-.tc-joy .tc-ring{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.10) 55%,rgba(255,255,255,.18));border:2px solid rgba(255,255,255,.42);box-shadow:0 0 0 1px rgba(0,0,0,.15)}
-.tc-joy .tc-knob{position:absolute;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 0 0 2px rgba(42,11,92,.35);will-change:transform}
-.tc-btn{touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .07s ease-out,filter .07s;min-width:56px;min-height:56px}
+.tc-joy .tc-ring{position:absolute;border-radius:50%;background:rgba(18,17,20,.26);border:0;box-shadow:none}
+.tc-joy .tc-knob{position:absolute;border-radius:50%;background:rgba(255,255,255,.62);box-shadow:none;will-change:transform}
+.tc-run{position:absolute;left:-19px;width:38px;height:38px;margin-top:-19px;box-sizing:border-box;padding:6px;border-radius:50%;background:rgba(24,16,10,.62);border:2px solid rgba(255,255,255,.4);opacity:0;transform:translateY(14px) scale(.7);transition:opacity .15s,transform .15s,background .15s}
+.tc-run svg{display:block;width:100%;height:100%;overflow:visible}
+.tc-run .rl-lock{opacity:.5}
+.tc-joy.on.running .tc-run,.tc-joy.locked .tc-run{opacity:1;transform:none}
+.tc-joy.arm .tc-run,.tc-joy.locked .tc-run{background:#2f8f2c;border-color:#d9ffc8}
+.tc-joy.arm .rl-lock,.tc-joy.locked .rl-lock{opacity:1}
+.tc-joy.running .tc-ring{background:rgba(255,205,50,.3)}
+.tc-joy.locked{opacity:1!important}
+.tc-btn{touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .07s ease-out,filter .07s;min-width:40px;min-height:40px}
+/* botão de jogar em qualquer jogo: bolinha limpa, sem sombra nem aro (ordem do dono, 29/12) */
+.tc-btn{box-shadow:none!important}
 .tc-btn.tc-pressed{transform:scale(.9);filter:brightness(1.12)}
 /* --- modo teclado+mouse / controle (src/ui/input): some o que é só de toque --- */
 html[data-input=kbm] .tc-joy,html[data-input=pad] .tc-joy{display:none!important}
