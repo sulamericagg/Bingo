@@ -1,5 +1,5 @@
 /* ============================================================
- *  CHASSIS DO KIT — três caminhões base, só com o que não troca, e a tabela de encaixes de cada um.
+ *  CHASSIS DO KIT — os caminhões base (mais três em rigs.ts), só com o que não troca, e a tabela de encaixes de cada um.
  *   avancado = cavalo 6×4 de cabine avançada com leito (medidas de garimpo/models/semi.ts)
  *   bicudo   = cavalo 6×4 de capô comprido com leito separado (lataria do caçamba)
  *   toco     = entregador 4×2 de cabine baixa com baú (cidade, mercadinho)
@@ -13,6 +13,7 @@ import { clamp, type Mb, rpoly, type P2, type P3 } from '../../model/mb';
 import { S } from '../../model/mats';
 import { K, seam, seat, tailLamp } from '../../model/parts';
 import { along, type Ctx, type Front, roundLamp, type Socket } from './parts';
+import { caixote, gota, vovo } from './rigs';
 import type { ChassisId, Slot } from './spec';
 
 export interface Chassis {
@@ -34,6 +35,8 @@ export interface Chassis {
   frame: (b: Mb, c: Ctx) => void;
   cab: (b: Mb, c: Ctx) => void;
   inside: (b: Mb) => void;
+  /** capô e para-lamas que o motorista vê pela frente */
+  nose?: (b: Mb, c: { body: number }) => void;
   sockets: Partial<Record<Slot, Socket>>;
 }
 const CH = 0x1d1f22;
@@ -53,7 +56,7 @@ interface FrameOpts {
   tail: number;
 }
 /** quadro: longarinas em U, travessas, eixos, bolsas, cardã, motor, 5ª roda e lanternas */
-function frame(b: Mb, o: FrameOpts, c: Ctx): void {
+export function frame(b: Mb, o: FrameOpts, c: Ctx): void {
   const L = o.z1 - o.z0;
   const zc = (o.z1 + o.z0) / 2;
   const ym = o.y - o.h / 2;
@@ -106,7 +109,7 @@ function frame(b: Mb, o: FrameOpts, c: Ctx): void {
   b.decal('plate', 0.38, 0.14, 0, ym, o.z0 - 0.0765, Math.PI);
 }
 /** passarela de chapa atrás da cabine e mangueiras espirais do reboque */
-function link(b: Mb, z0: number, z1: number, y: number, zc: number, yc: number): void {
+export function link(b: Mb, z0: number, z1: number, y: number, zc: number, yc: number): void {
   b.use([0.4, 0.8, 0.12, 0.15], 0xa4a8ac).box(0.8, 0.03, z1 - z0, 0, y, (z0 + z1) / 2, 0.006);
   b.fine(() => {
     const nz = Math.round((z1 - z0) / 0.085);
@@ -231,6 +234,7 @@ const bicudo: Chassis = {
     b.use(S.leather, 0x9a2f24).box(2.0, 0.2, 0.8, 0, 2.0, 1.76, 0.07);
     b.use(S.leather, 0xf2ead8).box(0.5, 0.13, 0.5, 0.68, 2.14, 1.76, 0.06);
   },
+  nose: (b, c) => up(b, () => hood(b, c.body)),
   sockets: {
     antena: { at: [1.0, 3.17, 2.86], both: true },
     buzina: { at: [0, 3.31, 2.98] },
@@ -372,4 +376,4 @@ const toco: Chassis = {
     paralama: { at: [0.79, 0, 0], w: 0.86, r: 0.42, axles: [0] },
   },
 };
-export const CHASSIS: Record<ChassisId, Chassis> = { avancado, bicudo, toco };
+export const CHASSIS: Record<ChassisId, Chassis> = { avancado, bicudo, toco, vovo, caixote, gota };

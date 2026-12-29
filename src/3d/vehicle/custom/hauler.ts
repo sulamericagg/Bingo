@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import { Windshield } from '../../gfx/windshield';
 import { Cockpit, Screen, drawMap } from '../../../games/garimpo/models/cockpit';
 import { SCREEN, SEMI } from '../../../games/garimpo/models/semi';
-import { hood } from '../../../games/garimpo/models/truck';
 import { S, solidMat } from '../../model/mats';
 import { buildKit, CHASSIS, type Kit } from '../kit';
 import { type Mb, part } from '../../model/mb';
@@ -84,7 +83,7 @@ export function buildHauler(look: TruckLook): Hauler {
   cabG.add(seatG);
   const inside = new THREE.Group();
   seatG.add(inside);
-  /** no bicudo, de dentro só se vê o capô; a cabine de fora some */
+  /** nos bicudos, de dentro só se vê o capô; a cabine de fora some */
   const nose = new THREE.Group();
   nose.visible = false;
   cabG.add(nose);
@@ -106,7 +105,8 @@ export function buildHauler(look: TruckLook): Hauler {
     const own = l.chassis === 'avancado';
     seatG.position.set(own ? 0 : e[0] - SEMI.eye[0], own ? 0 : e[1] - SEMI.eye[1], own ? 0 : e[2] - SEMI.eye[2]);
     nose.clear();
-    if (!own) nose.add(dress(part((b) => b.at(0, 1.23, 2.05, () => hood(b, PAINT.corpo)), 40), paint.mat));
+    const front = CHASSIS[l.chassis].nose;
+    if (front) nose.add(dress(part((b) => front(b, { body: PAINT.corpo }), 40), paint.mat));
     shown(false);
   };
   const shown = (fp: boolean) => {

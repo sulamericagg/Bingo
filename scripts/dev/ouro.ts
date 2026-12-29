@@ -47,6 +47,9 @@ const V: Record<string, [number[], number[], number]> = {
   tresq: [[6.6, 2.5, 9.6], [0, 1.95, 3.1], 34],
   roda: [[0.56, 2.66, 4.56], [0.56, 2.24, 5.14], 58],
   cabine: [[-0.5, 2.95, 3.95], [0.45, 2.05, 5.0], 80],
+  dirige: [[0, 0, 0], [0, 0, 1], 62],
+  todo: [[8.6, 3.0, 10.4], [0, 1.75, 2.35], 34],
+  perfil: [[14, 1.9, 2.5], [0, 1.9, 2.4], 34],
   frente: [[4.6, 2.3, 11.4], [0, 1.75, 3.6], 34],
   teto: [[2.4, 4.0, 9.4], [0, 3.3, 5.2], 34],
   lado: [[9.5, 2.0, 3.2], [0, 1.9, 2.6], 34],
@@ -84,10 +87,10 @@ w.__o = {
   },
   show(v: string, W: number, H: number, hands = false) {
     r.setSize(W, H);
-    t.cockpit.show(hands || v === 'olho', 0xf0a030);
+    t.cockpit.show(hands || (v === 'olho' || v === 'dirige'), 0xf0a030);
     t.cockpit.tick(0.2, { steer: 0.06, gauges: { kmh: 62, max: 120, rpm: 0.5, gear: '8', fuel: 0.7, temp: 0.4, load: 0.5 } });
     for (let i = 0; i < 30; i++) t.cluster.update(0.1, { kmh: 62, rpm: 0.46, gear: 'D8', fuel: 0.72, temp: 0.42, tell: [false, true, true, false, false, false, true, true], km: 5.4, goal: '3 min' }, 0.2);
-    if (v === 'olho') {
+    if ((v === 'olho' || v === 'dirige')) {
       t.root.updateMatrixWorld(true);
       cam.fov = 62;
       t.cockpit.camera(cam, 0, 0);
