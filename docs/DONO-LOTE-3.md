@@ -333,11 +333,11 @@ Lista de assuntos lida em 29/12 na wiki pública do gênero (categoria "Gameplay
 - [ ] S6 Quebrar, colocar e bater em bloco, por material; sons de menu, de animação e de câmera.
 
 ## Ouro Truck: APLICATIVO PRÓPRIO (ordem de 29/12). Continua também dentro do Bloop World, em versão menor
-- [~] A1 (APK de teste gerado, falta conferir no aparelho e a loja; docs/OURO-APP.md) APK só do Ouro Truck, instalado ao lado do Bloop World (`com.teamross.ourotruck`), com nome, ícone, abertura e lobby próprios, sem nada do Bloop. APK de teste assim que rodar.
+- [ ] A1 APK só do Ouro Truck, instalado ao lado do Bloop World (`com.teamross.ourotruck`), com nome, ícone, abertura e lobby próprios, sem nada do Bloop. APK de teste assim que rodar.
 - [ ] A2 Personagens REALISTAS e nossos: caminhoneiro "tiozão", outros motoristas (homens e mulheres, idades e tons variados), secretária, mecânico, frentista, cliente. No Bloop World continuam os Bloops.
 - [ ] A3 O personagem aparece ao lado do menu, com o caminhão; retrato de cada motorista na lista, na sala e na contratação.
 - [ ] A4 Escritórios: do pobre ao grande, com salas, móveis e gente trabalhando.
-- [~] A5 (viagem, oficina, empresa e funcionários abrem e rodam sem rede no teste; falta aparelho) Modo CARREIRA que funciona inteiro sem internet: nível, objetivos, frota, funcionários, escritório. Online é opção.
+- [ ] A5 Modo CARREIRA que funciona inteiro sem internet: nível, objetivos, frota, funcionários, escritório. Online é opção.
 - [ ] O15 Direção melhor; GPS no painel ao lado do volante, como no vídeo; botões sem sombra; faixa de distância apertada e transparente.
 - [ ] P10 Pink: abrir a caixa fica escondido atrás da barra de itens. Trazer para o meio da tela, com mãos, fita e abas. (2ª cobrança)
 
@@ -402,14 +402,62 @@ Lista de assuntos lida em 29/12 na wiki pública do gênero (categoria "Gameplay
 
 ## Carreira, oficina, concessionária e escritório (dono, 29/12, 4 vídeos e 2 fotos; quadros em /home/user/ref-ouro, só referência)
 Mesmo sistema e mesma arrumação; marcas, nomes, logotipos, caminhões, textos, sons e desenhos NOSSOS.
-- [x] E1 (24c57d0; na lista online falta o servidor levar o nome) Começo da carreira: criar empresa → estado e cidade da sede (as nossas cidades) → escolher o motorista pelo rosto → logotipo e cor → nome. O nome e o logotipo aparecem na fachada, no caminhão e na lista online. Continuar carreira salva.
+- [ ] E1 Começo da carreira: criar empresa → estado e cidade da sede (as nossas cidades) → escolher o motorista pelo rosto → logotipo e cor → nome. O nome e o logotipo aparecem na fachada, no caminhão e na lista online. Continuar carreira salva.
 - [ ] E2 Oficina no pátio, com o caminhão real girando no dedo e a câmera indo à peça escolhida: rodas (roda, pneu, porca, cor), pintura (prontas e cor nova), para-choque e quebra-mato, luzes, skins, acessórios da cabine (caneca, óculos, dados, chaveiro, bonecos, rádio), GPS (modelos), bancos, mãos e pulseiras do motorista, buzina, som do motor, placa com texto. Tudo com preço, `Comprar` / `Usar`, e a peça aparece na hora no caminhão.
-- [ ] E3 (quase pronta no ramo wip/ouroapp-loja; fica para a atualização) Concessionária: salão grande de dois andares, vidro, piso que reflete, portão, escada, sofás com cliente, balcão, refletor no chão, caminhão no tablado com farol aceso. Ficha com barras (potência, torque, tanque, consumo), preço, fileira de caminhões embaixo, foto e girar. Mercado de usados.
+- [ ] E3 Concessionária: salão grande de dois andares, vidro, piso que reflete, portão, escada, sofás com cliente, balcão, refletor no chão, caminhão no tablado com farol aceso. Ficha com barras (potência, torque, tanque, consumo), preço, fileira de caminhões embaixo, foto e girar. Mercado de usados.
 - [ ] E4 Escritório visto de cima, em corte, sem telhado, com o pátio e o caminhão dele do lado de fora: recepção, sala do chefe, sala de trabalho, copa, banheiro. Começa pobre, com parede manchada e pneu velho no canto. Tocar numa sala abre os móveis (mesa, máquina de bebida, sofá, piso, parede); comprar melhora conforto e rendimento e muda a sala na hora. Funcionários reais andando e trabalhando. Vários escritórios, um por cidade.
 - [ ] E5 Licenças para carga especial (explosivo, líquido e gás inflamável, corrosivo, pesada, veículo longo, gado): compra-se com dinheiro do jogo e libera fretes que pagam mais.
 - [ ] E6 Contratar por cargo (motorista, contador, assistente), com salário e vantagem de cada um; contabilidade simples (renda, despesa, saldo, valor da empresa).
 - [ ] E7 Prancheta "Detalhes do trabalho" ao pegar o frete, com carga, trecho, km e prazo, e depois hora e clima.
-- [x] E8 Pausa: Continuar, Configurações, Menu principal, Salvar e sair. (a viagem volta no ponto exato: scripts/dev/ouro-pausa.mjs)
+- [ ] E8 Pausa: Continuar, Configurações, Menu principal, Salvar e sair.
 - [ ] E9 Engatar a carreta no pátio: cantos verdes no chão, seta na carreta certa, dá ré e engata.
 - [ ] E10 Ajustes da cabine nos botões da tela: altura do banco, espelho esquerdo e direito, luz interna.
 Melhor do que a referência: noite legível; nada trancado por VIP; aviso curto em vez de janela que cobre a tela; propaganda só própria para criança (nunca aposta) e nunca durante a direção.
+
+## LANÇAMENTO (29/12, vale mais que o resto da lista)
+Ordem do dono: lançar já o Bloop World e o Ouro Truck como versão final. O que tem começo, meio e fim fica; o que não estiver bom sai do menu até a atualização.
+- [ ] L1 Orbit: tocar sem querer no começo não acaba mais a corrida; linha verde mostra a hora de pular.
+- [ ] L2 Tubo: 10 biomas com cara própria, mudando no caminho e acelerando sempre.
+- [ ] L3 Mundo fica ligado se o ciclo inteiro funcionar. Bloco é bloco; ferramenta e item são miniatura 2D.
+- [ ] L4 Estúdio funcionando de ponta a ponta e cheio de coisa: modelos prontos, configuração, kit de terror, estilos realista, anime, infantil e low poly.
+- [ ] L5 Vitrine do Estúdio: aba Team Ross e aba dos jogadores, Top 10 mais jogados, quem fez, idade indicada, busca por nome ou código na mesma barra.
+- [ ] L6 Desenhar e virar objeto funcionando.
+- [ ] L7 Jangada, Garimpo e Noites (com os bichos) do começo ao fim.
+- [ ] L8 Anomalias: aviso "Olhe para ele!" pequeno no topo, entre a pausa e o relógio; ícones com cara de terror; gritos e sustos; Recepção (atendimento) e Corredor (procurar) no 3D novo.
+- [ ] L9 Ouro Truck: todos os caminhões, os grandes inteiros e os menores, numa foto só para ele ver.
+- [ ] L10 Versão sem modo de teste, sem anúncio nem compra de mentira, APK e AAB dos dois.
+
+## OURO TRUCK: lote do dono de 29/12 à tarde (Bloop pausado até a semana que vem)
+Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos. 3 estados bons e a Transamazônica; o resto do mapa vem depois. Item só recebe ✅ com prova.
+**T1. Arqueamento**
+- [ ] Cavalo com carreta: quem arqueia é a carreta, nas últimas rodas; o cavalo fica reto. Caminhão inteiro (baú, boiadeiro, caçamba): arqueia ele mesmo, na traseira. Bitrem e tritrem não arqueiam.
+- [ ] Mangueiras espirais atrás da cabine: hoje flutuam em varetas. Com carreta, ligam na carreta e balançam; sem carreta, ficam presas no suporte.
+**T2. Estrada**
+- [ ] Rodovia de mão dupla (uma vai, uma vem) na maior parte; trechos de duas e três faixas, lenta à direita e rápida à esquerda.
+- [ ] Faixa amarela pela visão: subida e curva sem visão, contínua dos dois lados; visão só de um lado, contínua de um e pontilhada do outro; reta, pontilhada só. Placas de proibido ultrapassar combinando.
+- [ ] Acostamento usável, com brita; entrar rápido nele tira um pouco do controle.
+- [ ] Ponte em obra; barreira visível no fim do caminho aberto.
+**T3. Trânsito**
+- [ ] Bem variado, com ônibus. Seta com antecedência; se você ocupa a faixa, ele desiste. Farol alto atrás: o da frente abre passagem. Trancou o trânsito: buzinam. De noite, quem vem baixa o farol e sobe depois; se você não baixar, dá sinal de luz.
+- [ ] Ultrapassam pela regra. Às vezes um erra e volta para o acostamento, ou bate.
+- [ ] Comboio: carros não se metem entre caminhões do mesmo comboio.
+- [ ] Nada some nem aparece dentro da visão, nem virando a câmera.
+**T4. Sinistros** (evento raro, lugar escolhido, sem repetir)
+- [ ] Batida ou tombamento com fumaça; quem vem atrás liga o alerta e forma fila; PRF; pare e siga, um lado por vez; meia pista ou, muito raro, pista toda. Espera de no máximo uns 5 minutos. No mapa aparece o aviso, com foto por um tempo.
+- [ ] Carro ou ônibus quebrado no acostamento com triângulo e alerta. Parou ou passou: botão "comunicar", rádio chiado com legenda de BR e km. Se esperar, o guincho de prancha chega, guarda o triângulo, carrega e vai embora.
+- [ ] Tombado: guindaste destomba, guincho leva.
+- [ ] Visão do helicóptero em estilo telejornal: manchete, letreiro, hora e tempo. Sai sozinha quando a pista libera.
+**T5. Vida na estrada**
+- [ ] Descer do caminhão só no posto. Área de alimentação, amigos, lavar o caminhão, cadeiras, fogueira.
+- [ ] Cozinha na caixa lateral: torrada em minijogo (pão, manteiga, alface, tomate), ponto certo rende mais, queimada rende pouco e dá sede. Comida boa dá energia, porcaria dá cansaço. Servir amigo. Não custa nada.
+- [ ] Compra no posto: menu, paga, animação do vidro baixando e a mão entregando a sacola; a pé, sininho da porta e itens na mochila.
+- [ ] Dormir: olhos fechando; todos dormindo no online, o dia adianta; senão é soneca.
+- [ ] Postos e lancherias com nome e fala de cada estado, em paródia própria (sem copiar nome nem logo).
+**T6. Dano**
+- [ ] Bater a carga baixa o valor dela e derrama um pouco (areia no chão). Roda empenada rende menos até o borracheiro. Amigo encostando em amigo não dá dano.
+**T7. Online**
+- [ ] Caiu a internet na curva: quando volta, o caminhão refaz o caminho pela pista, não corta reto. Ping no canto. Batida e evento na mesma hora para todos. Trânsito mais leve no online.
+**T8. Abertura e aplicativo**
+- [ ] Abertura: pista realista, TEAM ROSS pintado no asfalto, a câmera foca, o nome sai do chão; escurece e vem a logo do Ouro Truck, em 3D, com carregamento animado. Logo no clima de jogo de caminhão, nossa (sem copiar marca).
+- [ ] Sem tela de carregamento no meio da viagem.
+- [ ] Vídeo com prêmio pronto para ligar; conta por e-mail e senha guardando o progresso; presente por código; ajustes à distância sem esperar a loja.
