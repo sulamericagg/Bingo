@@ -10,9 +10,10 @@
  *  RaftView: as malhas (pisos juntos numa malha só; peças com cache).
  * ============================================================ */
 import { hasProp2, prop2 } from './props2';
+import { buildProp, type Prop, type PropK } from './props';
 import * as THREE from 'three';
 import { bagAdd, MAX_LV, PIECE, PIECES, type Bag, type ItemId, type PieceDef, type PK } from './data';
-import { CELL, CHEST, DECK, FLOOR_H, MAT, RAFT_CHEST, armorGeo, chestGeos, flameTexture, floorGeo, foundationGeo, fasciaGeo, headGeo, initMats, linkGeo, merge, pieceGeo, roofGeo, sph, stairsGeo, box, cyl } from './models';
+import { CELL, DECK, FLOOR_H, MAT, armorGeo, flameTexture, floorGeo, foundationGeo, fasciaGeo, headGeo, initMats, linkGeo, merge, pieceGeo, roofGeo, sph, stairsGeo, box, cyl } from './models';
 
 export interface RPiece {
   id: number;
@@ -594,12 +595,31 @@ interface PV {
   items?: THREE.Group;
   /** baú: tampa (dobradiça) */
   lid?: THREE.Object3D;
+  /** vela: verga que gira com o vento (modelo novo) */
+  swing?: THREE.Object3D;
   /** canhão/arpão: cabeça que gira */
   head?: THREE.Object3D;
 }
 let glassMat: THREE.MeshLambertMaterial | null = null;
 // estacas, placa solar, bateria e lança-rede saíram daqui: agora têm modelo novo com versão de longe (props3)
-const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'bench', 'tower', 'bulwark']);
+const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'tower', 'bulwark']);
+/** um molde por objeto (a geometria é montada uma vez); cada peça recebe um clone com as partes móveis achadas pelo nome */
+const propT = new Map<string, Prop>();
+function propOf(k: PropK, lv: number): Prop {
+  const key = k + lv;
+  let t = propT.get(key);
+  if (!t) {
+    t = buildProp(k, lv);
+    if (t.lid) t.lid.name = 'p-lid';
+    if (t.water) t.water.name = 'p-water';
+    if (t.swing) t.swing.name = 'p-swing';
+    if (t.cloth) t.cloth.name = 'p-cloth';
+    propT.set(key, t);
+  }
+  const root = t.root.clone();
+  const get = <T extends THREE.Object3D>(n: string, has: unknown) => (has ? (root.getObjectByName(n) as T) : undefined);
+  return { root, lid: get<THREE.Group>('p-lid', t.lid), water: get<THREE.Mesh>('p-water', t.water), swing: get<THREE.Group>('p-swing', t.swing), cloth: get<THREE.Mesh>('p-cloth', t.cloth), flame: t.flame };
+}
 const geoCache = new Map<string, THREE.BufferGeometry>();
 function cachedGeo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = geoCache.get(key);
@@ -736,6 +756,7 @@ export class RaftView {
     g.position.set(p.x * CELL, p.lv * FLOOR_H, p.z * CELL);
     g.rotation.y = (-p.ro * Math.PI) / 2;
     const v: PV = { key, obj: g };
+    let pr: Prop | null = null;
     const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material = MAT.wood) => {
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = true;
@@ -756,22 +777,15 @@ export class RaftView {
         g.add(v.items);
         break;
       }
-      case 'chest': {
-        // corpo aberto de verdade + tampa na dobradiça (frente para −z, como na prévia)
-        const cg = cachedGeo('chestBody', () => chestGeos(RAFT_CHEST).body);
-        const lg = cachedGeo('chestLid', () => chestGeos(RAFT_CHEST).lid);
-        const turn = new THREE.Group();
-        turn.rotation.y = Math.PI;
-        turn.position.y = DECK + 0.03;
-        g.add(turn);
-        const b = new THREE.Mesh(cg, MAT.wood);
-        b.castShadow = true;
-        turn.add(b);
-        const hinge = new THREE.Group();
-        hinge.position.set(0, CHEST.H, -CHEST.D / 2);
-        hinge.add(new THREE.Mesh(lg, MAT.wood));
-        turn.add(hinge);
-        v.lid = hinge;
+      case 'chest':
+      case 'purifier':
+      case 'fire':
+      case 'sail':
+      case 'bench': {
+        // modelos do lote de objetos (props.ts): de perto o novo, a partir de 13 m o antigo
+        pr = propOf(p.k, p.k === 'fire' ? (p.d?.lv ?? 1) : 1);
+        g.add(pr.root);
+        if (pr.lid) v.lid = pr.lid;
         break;
       }
       default: {
@@ -836,10 +850,15 @@ export class RaftView {
         c.setAttribute('color', new THREE.BufferAttribute(col, 3));
         return c;
       })();
-      const cl = new THREE.Mesh(clothGeo, MAT.cloth);
-      cl.position.set(0, DECK + 2.6, 0.25);
-      g.add(cl);
-      v.cloth = cl;
+      if (pr?.cloth && pr.swing) {
+        v.cloth = pr.cloth;
+        v.swing = pr.swing;
+      } else {
+        const cl = new THREE.Mesh(clothGeo, MAT.cloth);
+        cl.position.set(0, DECK + 2.6, 0.25);
+        g.add(cl);
+        v.cloth = cl;
+      }
     }
     if (p.k === 'greenhouse') {
       glassMat ??= new THREE.MeshLambertMaterial({ color: '#cfeeff', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
@@ -878,10 +897,13 @@ export class RaftView {
       v.plants = pl;
     }
     if (p.k === 'purifier') {
-      const w = new THREE.Mesh(cachedGeo('purw', () => cyl(0.26, 0.26, 0.03, '#7fe8ff', 0, 0, 0, 0, 0, 0, 10)), MAT.water);
-      w.position.y = DECK + 0.78;
-      g.add(w);
-      v.water = w;
+      if (pr?.water) v.water = pr.water;
+      else {
+        const w = new THREE.Mesh(cachedGeo('purw', () => cyl(0.26, 0.26, 0.03, '#7fe8ff', 0, 0, 0, 0, 0, 0, 10)), MAT.water);
+        w.position.y = DECK + 0.78;
+        g.add(w);
+        v.water = w;
+      }
       const f = new THREE.Sprite(flameMat());
       f.center.set(0.5, 0.05);
       f.scale.set(0.25, 0.4, 1);
@@ -937,7 +959,7 @@ export class RaftView {
       if (p.k === 'purifier' && v.water && v.flame) {
         v.flame.visible = (d?.fuel ?? 0) > 0;
         v.water.visible = (d?.w ?? 0) > 0 || (d?.fuel ?? 0) > 0;
-        v.water.position.y = DECK + 0.7 + Math.min(3, d?.w ?? 0) * 0.03 + Math.sin(time * 8) * 0.004;
+        v.water.position.y = DECK + 0.7 + Math.min(3, d?.w ?? 0) * 0.02 + Math.sin(time * 8) * 0.004;
         (v.water.material as THREE.MeshBasicMaterial).color.set((d?.w ?? 0) > 0 ? '#9af4ff' : '#4a9ac8');
       }
       if (p.k === 'lamp') {
@@ -948,8 +970,15 @@ export class RaftView {
       if (p.k === 'sail' && v.cloth) {
         const on = !!d?.on;
         v.cloth.scale.y += ((on ? 1 : 0.18) - v.cloth.scale.y) * 0.1;
-        v.cloth.position.y = DECK + 4.3 - v.cloth.scale.y * 1.6;
-        v.cloth.rotation.y = (d?.yaw ?? 0) + (p.ro * Math.PI) / 2 + Math.sin(time * 1.3) * 0.03;
+        const sy = (d?.yaw ?? 0) + (p.ro * Math.PI) / 2 + Math.sin(time * 1.3) * 0.03;
+        if (v.swing) {
+          // modelo novo: o pano mora na verga, que gira inteira; a altura é contada do convés
+          v.cloth.position.y = 4.3 - v.cloth.scale.y * 1.6;
+          v.swing.rotation.y = sy;
+        } else {
+          v.cloth.position.y = DECK + 4.3 - v.cloth.scale.y * 1.6;
+          v.cloth.rotation.y = sy;
+        }
         v.cloth.scale.z = on ? 1 + Math.sin(time * 2.1 + p.id) * 0.12 : 0.3;
       }
       if (p.k === 'greenhouse' && v.plants) {

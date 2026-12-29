@@ -218,10 +218,10 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] C2 (avisos comuns menores em 2d44d5b; falta o rótulo da ilha e os do mundo) Avisos menores, mais finos e mais altos (o "Ilha tropical" ficou gigante). Rótulos do mundo também.
 - [ ] C3 Barras de vida/fome/sede bem mais finas. Ícone do item sempre tirado do modelo 3D.
 - [ ] C4 Terceira pessoa igual em todos os jogos; o boneco não pode ficar atrás do HUD. Referência de movimento: a Fábrica do Bloop Pink ("melhor que dos outros").
-- [ ] C5 Correr empurrando e travando o controle para a frente.
+- ✅ C5 Correr empurrando e travando o controle para a frente. **(Jangada: toque real, andar 1,98 m/s, correr 5,11 m/s, trava e destrava ao abrir menu e ao nadar; print raft-30-correr)**
 - ✅ C6 Botão de amigos atrapalha e muda de lugar: fixo, pequeno, na borda. **(posição medida jogando a Jangada: muda uma vez do menu para o jogo e não sai mais)**
-- [ ] C7 Tudo que fica no chão segue a inclinação do terreno (caranguejo, baú, flor, grama, objetos), e as patas pisam no lugar certo.
-- [ ] C8 Tocar de novo no item escolhido esvazia a mão: ele não gostou na Jangada. Não esvaziar no segundo toque.
+- [ ] C7 Tudo que fica no chão segue a inclinação do terreno (caranguejo, baú, flor, grama, objetos), e as patas pisam no lugar certo. **(Jangada, parcial: caranguejos e rei inclinam com o terreno e não afundam (teste t30); baú, flor e objetos da ilha ainda não)**
+- [ ] C8 Tocar de novo no item escolhido esvazia a mão: ele não gostou na Jangada. Não esvaziar no segundo toque. **(Jangada: código pronto (segundo toque não faz nada), SEM teste: o t31 ainda não rodou)**
 
 ## Lobby
 - ✅ L1 O anúncio cobre o rodapé e a última fileira (vídeo b0751157): a lista precisa de espaço embaixo do tamanho do anúncio. **(2d44d5b: print com anúncio falso de 60 px; ao rolar o anúncio sai)**
@@ -239,13 +239,14 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] P8 Cena de abertura da Fábrica é fraca.
 
 ## Jangada
-- [ ] J1 Areia da praia piscando com a água e borda serrilhada em quadradinhos (vídeo ba17a752).
-- [ ] J2 Fundo do mar com algas e plantas 3D bonitas; naufrágio: mergulhar empurra para cima e não deixa pegar nada.
-- [ ] J3 Base das árvores da ilha e palmeiras: usar as novas.
-- [ ] J4 Rei caranguejo: dá para entrar dentro dele, não anda, afunda ao virar. Bater nele começa luta de chefe e perde o comerciante.
-- [ ] J5 Barco cheio de água por dentro. "Barco de montar" refeito do zero, peça por peça.
-- [ ] J6 Purificador e todos os objetos de colocar: refazer; os atuais viram versão de longe.
-- [ ] J7 Morrer na jangada: itens num baú marcado, encaixado na jangada ou boiando do lado; depois de uns 10 minutos enche de água e afunda, e só mergulhando.
+- [ ] J1 Areia da praia piscando com a água e borda serrilhada em quadradinhos (vídeo ba17a752). **(feito com a praia da água comum e beira da relva sem dentes; print raft-29-barcos-praia-t2 é de ANTES de juntar 7ab018f: falta refazer a foto)**
+- ✅ J2 Fundo do mar com algas e plantas 3D bonitas; naufrágio: mergulhar empurra para cima e não deixa pegar nada. **(teste de toque real t29: desce a −7,5 m, fica lá, pega sucata 0→2 e abre o baú do naufrágio; flora 3D nova (seaflora.ts), print raft-31-mergulho-naufragio-t2. Flora ainda rala longe do naufrágio; modelo do naufrágio continua antigo)**
+- [ ] J3 Base das árvores da ilha e palmeiras: usar as novas. **(a ilha já usa as árvores do módulo natureza (wood.ts → Forest); coqueiro novo visto em raft-34; falta foto de perto das outras árvores)**
+- ✅ J4 Rei caranguejo: dá para entrar dentro dele, não anda, afunda ao virar. Bater nele começa luta de chefe e perde o comerciante. **(teste t30: anda sozinho, segue o terreno sem afundar, 1º golpe avisa, 2º vira luta com barra de chefe, pinçada tira vida (100→84), troca some, derrotado dá pérolas e a ilha fica sem troca; print raft-32-rei-caranguejo-t2. "Não dá para entrar nele": corpo sólido no código, medida do teste inconclusiva)**
+- [ ] J5 Barco cheio de água por dentro. "Barco de montar" refeito do zero, peça por peça. **(barco de montar refeito peça por peça: ✅ teste t27 + print raft-28-barco-de-montar-t2. Sem água por dentro: trocado para water.addHullMaskFor em env.ts (até 5 barcos), SEM teste nem foto ainda; roteiro pronto em t33 (dentro de cada barco, calmo e tempestade))**
+- [ ] J6 Purificador e todos os objetos de colocar: refazer; os atuais viram versão de longe. **(ligado no raft.ts, SEM teste nem foto: baú, purificador, fogueira, vela e bancada (props.ts, do agente de modelos); cama, horta, lampião, âncora e bandeira (props2.ts); dessalinizador, placa solar, bateria, estufa, canhão, balestra, lança-rede e estacas (props3.ts). De longe (13 m) entra o antigo. Faltam: rede de pesca, torre, pilar, escada, amurada)**
+- [ ] J7 Morrer na jangada: itens num baú marcado, encaixado na jangada ou boiando do lado; depois de uns 10 minutos enche de água e afunda, e só mergulhando. **(código pronto (baú na beira da jangada, enche aos 8 min, afunda aos 10 com boia e corda, só mergulhando), SEM teste: o t31 ainda não rodou)**
+- [ ] J8 Barco e jangada furam (furo com lasca, jato, nível sobe, pesa, inclina, afunda; tábua + marteladas; balde; online). **(NÃO começado. Plano: módulo comum src/3d/boat/leak.ts com Flood (furos, litros, vazão pela altura d'água, adernar, balde) e FloodView (superfície própria nivelada no mundo, lasca, jato, remendo); na Jangada ligar em boats.ts (calado e inclinação), nos pontos de dano do world.ts, tábua na mão + ação = martelada, item balde, e ops de rede furo/remendo/balde)**
 
 ## Desastres (gostou: tornado, lava, destruição, cidade, rajadas de areia, tijolo por dentro)
 - [ ] D1 Tornado piora de perto. Abertura antiga fraca. Tela preta longa depois do desastre.
