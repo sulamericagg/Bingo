@@ -26,8 +26,11 @@ const zAt = (u: number, y: number) => Z0 + L * u * (0.885 + 0.115 * clamp(y / 1.
 /** costado: v 0 (quina) a 1 (borda), abrindo para fora perto da proa */
 const top = (u: number, v: number, o = 0): P3 => {
   const y = mix(chY(u), sheer(u), v);
+  o *= OUT;
   return [mix(chX(u), half(u), v ** (0.75 + 1.1 * u * u)) + o, y, zAt(u, y)];
 };
+/** de longe as faixas saem mais do casco (senão brigam com ele) */
+let OUT = 1;
 const X = (u: number) => half(u) - 0.1;
 
 function prop(b: Mb, x: number, y: number, z: number): void {
@@ -43,7 +46,10 @@ function prop(b: Mb, x: number, y: number, z: number): void {
     }, 0, 0, (i * Math.PI) / 2);
 }
 
-export function yacht(b: Mb): void {
+/** a carga vai um pouco à frente: a plataforma de banho não encosta nas rampas */
+export const yacht = (b: Mb): void => void b.at(0, 0, 0.55, () => boat(b));
+function boat(b: Mb): void {
+  OUT = b.far ? 4 : 1;
   b.at(0, Y0, 0, () => {
     const nu = b.lo ? 14 : 38;
     const nv = b.lo ? 4 : 9;
@@ -57,7 +63,7 @@ export function yacht(b: Mb): void {
       b.use(S.paint, GOLD).surf((u, v) => top(u, 0.02 + v * 0.07, 0.006), nu, 1, { flip: true, crease: 50 });
       b.use(S.paint, NAVY).surf((u, v) => top(u, 0.8 + v * 0.09, 0.005), nu, 1, { flip: true, crease: 50 });
       // vigias: vidro escuro corrido no costado
-      b.use([0.06, 0.4, 0, 0], 0x14202b).surf((u, v) => top(mix(0.45, 0.74, u) + (v - 0.5) * 0.02, 0.42 + v * 0.26 * Math.sin(Math.min(1, u * 5) * 1.57) * Math.sin(Math.min(1, (1 - u) * 3) * 1.57), 0.007), b.lo ? 6 : 16, 2, { flip: true, crease: 50 });
+      b.use([0.06, 0.4, 0, 0], 0x14202b).surf((u, v) => top(mix(0.45, 0.74, u) + (v - 0.5) * 0.02, 0.42 + v * 0.26 * Math.sin(Math.min(1, u * 5) * 1.57) * Math.sin(Math.min(1, (1 - u) * 3) * 1.57), 0.007), b.lo ? 12 : 16, 2, { flip: true, crease: 50 });
       // verdugo e tubo do guarda-mancebo
       const nt = b.lo ? 9 : 20;
       b.use(S.rubber, 0x22252a).tube(Array.from({ length: nt }, (_, i) => top((i / (nt - 1)) * 0.995, 0.955, 0.012)), 0.028, b.lo ? 4 : 7, b.lo ? 1 : 2);

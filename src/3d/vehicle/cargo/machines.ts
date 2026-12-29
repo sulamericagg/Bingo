@@ -36,7 +36,7 @@ const four = (b: Mb, x: number, y: number, z0: number, z1: number, d: number) =>
 export function excavatorLoad(): THREE.Group {
   const p = buildExcavator();
   p.heap.visible = false;
-  p.boom.rotation.x = -0.2;
+  p.boom.rotation.x = -0.13;
   p.arm.rotation.x = 2.5;
   p.bucket.rotation.x = 1.35;
   const [[hy, hz], [by, bz]] = EXC.boomPin;
@@ -45,16 +45,29 @@ export function excavatorLoad(): THREE.Group {
   pin(p.body, p.cylArm, p.boom, [0, ay, az], p.arm, [0, ry, rz]);
   const [qy, qz] = linkBucket(p, 1.35);
   p.cylBucket.set(0, EXC.bucketPin[0], EXC.bucketPin[1], 0, qy, qz);
+  // ponta do braço apoiada em dormentes empilhados
+  p.body.updateMatrixWorld(true);
+  const j = p.bucket.getWorldPosition(new THREE.Vector3());
+  const zj = j.z - 1.3;
+  const hj = Math.max(0.08, j.y + 1.04 - 0.2);
   return wrap(p.body, 1.04, -1.3, (b) => {
     four(b, 0.8, 0.42, -3.2, 0.6, 0.75);
     b.both(() => {
       wedge(b, 1.15, 0.62, -1);
       wedge(b, 1.15, -3.22, 1);
     });
-    for (const z of [2.35, 2.75]) sleeper(b, z, 1.5, 0.14);
-    chain(b, [0.35, 0.95, 3.1], [RING[0], RING[1], 3.3]);
-    chain(b, [-0.35, 0.95, 3.1], [-RING[0], RING[1], 3.3]);
-    wide(b, 1.5, 0.35, -4.2, 3.9);
+    // fogueira de dormentes: camadas cruzadas
+    const nc = Math.max(1, Math.round(hj / 0.13));
+    for (let i = 0; i < nc; i++) {
+      const h = hj / nc;
+      for (const q of [-1, 1]) {
+        b.use([0.88, 0, 0.14, 0.25], q > 0 ? 0x94683c : 0xa87a48);
+        if ((nc - i) % 2) b.box(1.3, h - 0.004, 0.17, 0, (i + 0.5) * h, zj + q * 0.13, 0.012);
+        else b.box(0.2, h - 0.004, 0.6, q * 0.42, (i + 0.5) * h, zj, 0.012);
+      }
+    }
+    b.both(() => chain(b, [0.2, hj + 0.3, zj], [RING[0], RING[1], zj + 0.5]));
+    wide(b, 1.5, 0.35, -4.4, 4.2);
   });
 }
 export function dozerLoad(): THREE.Group {

@@ -105,8 +105,8 @@ export function fuse(make: () => THREE.Object3D): Fused {
   r.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
   return out;
 }
-/** malha pronta (geometria dividida entre cópias) */
-export function show(f: Fused, far: number): THREE.Group {
+/** malha pronta (geometria dividida entre cópias); extra = o que não se funde (bichos), por nível */
+export function show(f: Fused, far: number, extra?: (lvl: number) => THREE.Object3D): THREE.Group {
   const g = new THREE.Group();
   const L = new THREE.LOD();
   const D = f.length === 3 ? [0, far, far * 2.6] : [0, far * 1.8];
@@ -119,6 +119,7 @@ export function show(f: Fused, far: number): THREE.Group {
       if (m === glassMat()) h.renderOrder = 1;
       q.add(h);
     }
+    if (extra) q.add(extra(i === f.length - 1 ? 2 : i));
     L.addLevel(q, D[i], 0.1);
   });
   g.add(L);

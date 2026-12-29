@@ -141,16 +141,23 @@ function beamGeo(): THREE.BufferGeometry {
   const P: number[] = [];
   const C: number[] = [];
   const I: number[] = [];
+  const NR = 5;
+  const NA = 6;
   for (const s of [1, -1]) {
     const o = P.length / 3;
-    P.push(0, 0, 0);
-    C.push(1, 1, 1);
-    for (let i = 0; i <= 8; i++) {
-      const a = (i / 8 - 0.5) * 0.62;
-      P.push(Math.sin(a) * 9 * s, -1.75, Math.cos(a) * 9 * s);
-      C.push(0, 0, 0);
-      if (i) I.push(o, o + i, o + i + 1);
-    }
+    for (let r = 0; r <= NR; r++)
+      for (let i = 0; i <= NA; i++) {
+        const k = (r / NR) ** 1.4;
+        const e = (i / NA) * 2 - 1;
+        const a = e * 0.36;
+        P.push(Math.sin(a) * 9 * k * s, -1.75 * k, Math.cos(a) * 9 * k * s);
+        const c = (1 - k) * (1 - e * e) ** 1.2;
+        C.push(c, c, c);
+        if (r < NR && i < NA) {
+          const q = o + r * (NA + 1) + i;
+          I.push(q, q + NA + 1, q + 1, q + 1, q + NA + 1, q + NA + 2);
+        }
+      }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
