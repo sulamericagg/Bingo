@@ -4,6 +4,7 @@
  *  opções: sustos à noite e duração do dia), MERCADINHO, FRETES (destinos,
  *  composições de carreta, carga do estoque) e RESULTADO DA ENTREGA.
  * ============================================================ */
+import type * as THREE from 'three';
 import { t } from '../../../i18n';
 import { sfx } from '../../../3d/common/sfx';
 import { pushBack } from '../../../core/back';
@@ -13,18 +14,20 @@ import { GOLD_PRICE } from '../save';
 import { COMBOS, DESTS, G_PER_T, type HaulSave } from '../haul/freight';
 import { JOBS, type Job, type JobDef, jobPay } from '../haul/cargo';
 import { RI } from './icons';
+import { runThumbs, thingIcon } from '../shop';
 import { capKg, digMul, ITEMS, stamMax, STR_MAX, xpNeed, type ItemId } from './state';
 import type { RpLayer } from './index';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const fmt = (n: number) => Math.floor(n).toLocaleString('pt-BR');
 
-function screen(root: HTMLElement, html: string, onClose: () => void): { d: HTMLDivElement; close: () => void } {
+function screen(root: HTMLElement, html: string, onClose: () => void, gl?: () => THREE.WebGLRenderer | null): { d: HTMLDivElement; close: () => void } {
   const d = document.createElement('div');
   d.className = 'rp-scr';
   d.setAttribute('data-touch-ignore', '');
   d.innerHTML = `<button class="rp-x" data-x>${RI.close}</button>` + html;
   root.appendChild(d);
+  if (gl) runThumbs(gl, d);
   let pop: (() => void) | null = null;
   const close = () => {
     if (!d.isConnected) return;
@@ -73,7 +76,7 @@ export function bagScreen(root: HTMLElement, rp: RpLayer, onClose: () => void): 
               const c = st.inv[id] ?? 0;
               const it = ITEMS[id];
               const canUse = c > 0 && usable.includes(id);
-              return `<button class="rp-it ${c ? '' : 'empty'} ${canUse ? 'use' : ''}" data-use="${id}">${RI[it.icon]}<b>${id === 'pepita' ? Math.round(c) + 'g' : c}</b>${esc(it.name())}</button>`;
+              return `<button class="rp-it ${c ? '' : 'empty'} ${canUse ? 'use' : ''}" data-use="${id}">${thingIcon(id, 48)}<b>${id === 'pepita' ? Math.round(c) + 'g' : c}</b>${esc(it.name())}</button>`;
             })
             .join('')}</div>
           <div class="rp-stat" style="opacity:.8">${RI.check}${esc(t('gb.rp.tapUse', 'Toque no item verde para usar'))}</div>
@@ -84,7 +87,7 @@ export function bagScreen(root: HTMLElement, rp: RpLayer, onClose: () => void): 
           <div class="rp-stat">${RI.sun}<b>${esc(t('gb.rp.dayN', 'Dia {n}', { n: weather.day }))}</b> ${RI.trailer}<b>${rp.st.haul?.deliveries ?? 0}</b></div>
         </div>
       </div>`;
-    if (!sc) sc = screen(root, html, onClose);
+    if (!sc) sc = screen(root, html, onClose, () => rp.gl);
     else sc.d.innerHTML = `<button class="rp-x" data-x>${RI.close}</button>` + html;
   };
   draw();
@@ -124,10 +127,10 @@ export function shopScreen(root: HTMLElement, rp: RpLayer, buy: (id: ItemId, pri
         .map((id) => {
           const it = ITEMS[id];
           const can = rp.sv.money >= it.price;
-          return `<button class="rp-it ${can ? 'use' : 'empty'}" data-buy="${id}">${RI[it.icon]}<b>${rp.st.inv[id] ?? 0}</b>${esc(it.name())}<span style="display:flex;align-items:center;gap:2px;font-weight:800;font-size:13px">${RI.coin.replace('<svg ', '<svg style="width:16px;height:16px" ')}${it.price}</span>${rp.sys.weight ? `<small>${it.kg} kg</small>` : ''}</button>`;
+          return `<button class="rp-it ${can ? 'use' : 'empty'}" data-buy="${id}">${thingIcon(id, 64)}<b>${rp.st.inv[id] ?? 0}</b>${esc(it.name())}<span style="display:flex;align-items:center;gap:2px;font-weight:800;font-size:13px">${RI.coin.replace('<svg ', '<svg style="width:16px;height:16px" ')}${it.price}</span>${rp.sys.weight ? `<small>${it.kg} kg</small>` : ''}</button>`;
         })
         .join('')}</div>`;
-    if (!sc) sc = screen(root, html, onClose);
+    if (!sc) sc = screen(root, html, onClose, () => rp.gl);
     else sc.d.innerHTML = `<button class="rp-x" data-x>${RI.close}</button>` + html;
   };
   draw();

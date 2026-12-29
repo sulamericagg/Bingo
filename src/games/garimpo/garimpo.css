@@ -147,16 +147,29 @@
 .gb-diffs button{min-width:110px;height:56px;border-radius:16px;border:3px solid #fff7;background:rgba(0,0,0,.35);color:#fff;font:800 15px var(--font,'Fredoka',sans-serif);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
 .gb-diffs button small{font-size:11px;font-weight:600;opacity:.8}
 .gb-diffs button.on{background:#ffcf2e;color:#3a2000;border-color:#fff}
-.gb-shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;width:min(860px,100%)}
-.gb-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px 10px;border-radius:14px;background:rgba(0,0,0,.4);border:2px solid #fff3;font:700 13px var(--font,'Fredoka',sans-serif);color:#fff}
-.gb-item canvas{width:100%;height:70px;border-radius:9px;background:linear-gradient(#bfe0f5,#f3dcb5)}
-.gb-item .gb-ico{height:56px;display:flex;align-items:center}
-.gb-item .gb-ico svg{width:46px;height:46px}
-.gb-item .gb-price{display:flex;align-items:center;gap:4px;padding:4px 12px;border-radius:14px;border:2px solid #fff;background:linear-gradient(#3cbf5a,#1d7a35);color:#fff;font:800 14px var(--font,'Fredoka',sans-serif);min-height:40px}
-.gb-item .gb-price svg{width:20px;height:20px}
-.gb-item .gb-price:disabled{background:#555;opacity:.75}
-.gb-item.owned .gb-price{background:#2a6fbf}
+/* LOJA: fundo opaco (lista que rola sobre fundo transparente deixa rastro no WebView do Android) */
+.gb-scr.gbs{z-index:60;display:grid;grid-template:auto 1fr/140px 1fr;gap:8px 10px;align-items:start;background:#1d150f;overflow:hidden}
+.gbs-top{grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;gap:12px;width:100%;height:36px;padding-right:46px;box-sizing:border-box}
+.gbs-top b{display:flex;align-items:center;gap:5px;font:700 17px var(--font,'Fredoka',sans-serif);color:#ffe27a}
+.gbs-top b svg{width:20px;height:20px}
+.gbs .gb-x{width:38px;height:38px;min-width:0!important;min-height:0!important}
+.gbs-tabs{display:flex;flex-direction:column;gap:3px;align-self:stretch;margin-top:-44px;padding-top:2px;overflow-y:auto;scrollbar-width:none;background:#1d150f}
+.gbs-tabs[hidden]{display:none}
+.gbs-tabs button{flex:none;display:flex;align-items:center;gap:7px;min-width:0!important;min-height:44px!important;padding:2px 8px;border:0;border-left:3px solid transparent;border-radius:0 8px 8px 0;background:none;color:#cdbfae;font:600 13px/1.05 var(--font,'Fredoka',sans-serif);text-align:left;cursor:pointer}
+.gbs-tabs button.on{background:#3a2a1c;border-color:#ffcf2e;color:#fff}
+.gbs-list{align-self:stretch;min-height:0;height:100%;overflow-y:auto;overscroll-behavior:contain;background:#1d150f;scrollbar-width:thin;scrollbar-color:#6a5442 #1d150f}
+.gb-shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(214px,1fr));gap:8px;width:100%;padding-bottom:10px}
+.gb-item{display:grid;grid-template:minmax(20px,auto) 16px 34px/76px 1fr;column-gap:9px;align-items:center;padding:7px 9px;border-radius:12px;background:#33261b;border:1px solid #4d3a2a;font:600 13px/1.12 var(--font,'Fredoka',sans-serif);color:#fff;text-align:left}
+.gb-item>small{font:600 12px/1 var(--font,'Fredoka',sans-serif);color:#d8c4a6}
+.gb-item .gb-ico{grid-row:1/-1;width:76px;height:76px;display:grid;place-items:center;border-radius:9px;background:#4a3a2c}
+.gb-item .gb-ico svg{width:34px;height:34px}
+.gb-item .gb-price{justify-self:start;display:flex;align-items:center;gap:4px;padding:0 11px;border-radius:9px;border:0;background:#2c9147;color:#fff;font:700 14px var(--font,'Fredoka',sans-serif);min-width:0!important;min-height:34px!important}
+.gb-item .gb-price svg{width:17px;height:17px}
+@media (orientation:portrait){.gb-scr.gbs{grid-template:auto auto 1fr/100%}.gbs-tabs{flex-direction:row;margin:0;padding:0;overflow:auto hidden}.gbs-tabs button{flex-direction:column;gap:1px;font-size:11px;padding:3px 8px;border-left:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0}.gb-shopgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr))}}
+.gb-item .gb-price:disabled{background:#4c443c;color:#b9aea2}
+.gb-item.owned .gb-price{background:#2c5580;color:#dbe9f7}
 .gb-lvl{display:flex;gap:3px}
+.gb-item .gbr-wear{justify-content:flex-start;margin:0}
 .gb-lvl i{width:12px;height:12px;border-radius:3px;background:#fff3}
 .gb-lvl i.on{background:#ffcf2e}
 .gb-x{position:absolute;right:calc(var(--edge-r,12px) + 4px);top:calc(var(--edge-t,8px) + 4px)}

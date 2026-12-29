@@ -18,6 +18,7 @@ import { buildWorker, BW, C, poseBarrowHeap, type WorkerParts } from './models';
 import { mySpec, npcSpec, PaperChar, paperOn, type PaperSpec } from '../../3d/paper';
 import { paperBodyColor } from '../../3d/paper/paperAvatar';
 import { Kit } from './kit';
+import { buildMineCart } from './things';
 import type { Ctl } from './machines';
 import { rng } from './gen';
 // FPKIT: andar compartilhado (aceleração da Cozinha; colisão em grade com as células abertas)
@@ -605,12 +606,7 @@ export class Underground {
   }
 
   addCart(): void {
-    const k = new Kit({ y: 0.2, k: 0.6 });
-    k.rbox(1.2, 0.7, 1.6, 0.08, C.steelD, 0, 0.75, 0);
-    k.rbox(1.05, 0.08, 1.45, 0.03, C.dark, 0, 1.06, 0);
-    for (const [x, z] of [[0.45, 0.55], [-0.45, 0.55], [0.45, -0.55], [-0.45, -0.55]]) k.cylX(0.18, 0.1, C.dark, x, 0.28, z, 10);
-    k.decal('num2', 0.4, 0.4, 0, 0.75, 0.81);
-    const g = k.build();
+    const g = buildMineCart();
     const heap = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 6), new THREE.MeshLambertMaterial({ color: 0x7a5a3a }));
     heap.scale.set(0.9, 0.35, 1.2);
     heap.position.y = 1.05;

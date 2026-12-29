@@ -29,6 +29,7 @@ import { WetMap } from './wet';
 import { DamBurst } from './burst';
 import { thump, WaterSound } from '../sound';
 import { buildDynamite, buildPipe, buildPump, buildWell, WIC } from './props';
+import { thingIcon } from '../shop';
 import { levelPad } from '../pad';
 import { FloodFx } from './fx';
 
@@ -1227,7 +1228,7 @@ export class WaterSystem {
         const done = have >= W_MAX[k];
         const price = W_PRICE[k];
         const can = !done && money >= price;
-        return `<div class="gb-item ${done ? 'owned' : ''}"><div class="gb-ico gbw-ico">${WIC[k]}</div><span>${esc(nm[k])}</span><small>${this.inv[k] ? '×' + this.inv[k] : '&nbsp;'}</small><button class="gb-price" data-buy="w.${k}" ${can ? '' : 'disabled'}>${coin}${price.toLocaleString('pt-BR')}</button></div>`;
+        return `<div class="gb-item ${done ? 'owned' : ''}"><div class="gb-ico">${thingIcon(k === 'dyn' ? 'dynamite' : k)}</div><span>${esc(nm[k])}</span><small>${this.inv[k] ? '×' + this.inv[k] : '&nbsp;'}</small><button class="gb-price" data-buy="w.${k}" ${can ? '' : 'disabled'}>${coin}${price.toLocaleString('pt-BR')}</button></div>`;
       })
       .join('');
   }

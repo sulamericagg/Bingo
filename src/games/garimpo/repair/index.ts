@@ -24,6 +24,7 @@ import { tap as haptic } from '../../../core/haptics';
 import { notify } from '../../../ui/notify';
 import { speak } from '../../voo/voice';
 import type { Garimpo } from '../game';
+import { thingIcon } from '../shop';
 import { IC } from '../icons';
 import { Excavator, Heli, newCtl, Truck, type Ctl, type Kind, type Machine } from '../machines';
 import type { SlotSave } from '../save';
@@ -665,8 +666,8 @@ export class Repairs {
   }
   shopHtml(money: number): string {
     const item = (id: string, icon: string, name: string, small: string, price: number, can: boolean, done = false) =>
-      `<div class="gb-item ${done ? 'owned' : ''}"><div class="gb-ico gbr-ico">${icon}</div><span>${esc(name)}</span>${small}<button class="gb-price" data-buy="${id}" ${can ? '' : 'disabled'}>${COIN}${price.toLocaleString('pt-BR')}</button></div>`;
-    let h = `<div class="gbr-sub">${RIC.wrench}${esc(t('gb.rep.shop', 'Oficina'))}</div>`;
+      `<div class="gb-item ${done ? 'owned' : ''}"><div class="gb-ico">${thingIcon(icon)}</div><span>${esc(name)}</span>${small}<button class="gb-price" data-buy="${id}" ${can ? '' : 'disabled'}>${COIN}${price.toLocaleString('pt-BR')}</button></div>`;
+    let h = '';
     // revisão: preço pelo desgaste somado; mostra o pior desgaste em bolinhas
     let worst = 0;
     let anyBroken = false;
@@ -680,10 +681,10 @@ export class Repairs {
     const dots = Math.round(worst / 20);
     const wcls = worst > 66 ? 'bad' : worst > 33 ? 'mid' : '';
     const wear = `<div class="gbr-wear ${wcls}">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < 5 - dots ? 'on' : ''}"></i>`).join('')}</div>`;
-    h += item('r.rev', RIC.service, t('gb.rep.service', 'Revisão na garagem'), wear, fee, money >= fee && (worst > 3 || anyBroken), worst <= 3 && !anyBroken);
+    h += item('r.rev', 'service', t('gb.rep.service', 'Revisão na garagem'), wear, fee, money >= fee && (worst > 3 || anyBroken), worst <= 3 && !anyBroken);
     for (const p of PART_IDS) {
       const n = this.st.inv[p];
-      h += item('r.' + p, RIC[PART_ICON[p]], partName(p), `<small>${n ? '×' + n : '&nbsp;'}</small>`, PART_PRICE[p], n < PART_MAX && money >= PART_PRICE[p], n >= PART_MAX);
+      h += item('r.' + p, p, partName(p), `<small>${n ? '×' + n : '&nbsp;'}</small>`, PART_PRICE[p], n < PART_MAX && money >= PART_PRICE[p], n >= PART_MAX);
     }
     return h;
   }

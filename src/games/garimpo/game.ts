@@ -39,6 +39,7 @@ import { bakeMap, mapHtml, spreadPins, type Pin } from './map';
 import { RI } from './rp/icons';
 import { collide, Dozer, Excavator, Heli, makeMachine, newCtl, Pickup, Truck, Worker, type Ctl, type Env, type Kind, type Machine, type Receiver } from './machines';
 import { buildExportTruck, buildShovel } from './models';
+import { runThumbs, setShopTab, shopBody, TAB_NAME, thingIcon, type ShopTab } from './shop';
 import { setLod } from './kit';
 import { natureAnisotropy } from '../../3d/nature';
 import { decodeTerrain, deleteSlot, encodeTerrain, EXPORT_EVERY, FIRE_EVERY, freshSlot, GOLD_PRICE, loadMeta, loadSlot, writeSlot, type Diff, type SlotSave } from './save';
@@ -2622,15 +2623,28 @@ export class Garimpo implements MiniGameHandle, BotHost {
       const done = lvl >= max;
       const can = !done && s.money >= price;
       const lv = isUp ? `<div class="gb-lvl">${it.price.map((_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</div>` : lvl ? `<small>×${lvl}</small>` : '<small>&nbsp;</small>';
-      return `<div class="gb-item ${done ? 'owned' : ''}"><div class="gb-ico">${IC[it.icon]}</div><span>${esc(it.name())}</span>${lv}<button class="gb-price" data-buy="${it.id}" ${can ? '' : 'disabled'}>${done ? IC.star : IC.coin}${done ? esc(t('gb.max', 'Máximo')) : price.toLocaleString('pt-BR')}</button></div>`;
+      return `<div class="gb-item ${done ? 'owned' : ''}"><div class="gb-ico">${thingIcon(it.id)}</div><span>${esc(it.name())}</span>${lv}<button class="gb-price" data-buy="${it.id}" ${can ? '' : 'disabled'}>${done ? IC.star : IC.coin}${done ? esc(t('gb.max', 'Máximo')) : price.toLocaleString('pt-BR')}</button></div>`;
     };
-    const d = this.overlay(
-      `<button class="gb-b gb-x" data-x>${IC.close}</button><h2>${IC.coin.replace('<svg', '<svg style="width:22px;height:22px;vertical-align:-4px"')} ${Math.floor(s.money).toLocaleString('pt-BR')}</h2>
-      <div class="gb-shopgrid">${this.shopHtml(item)}</div>`,
-    );
+    const body = () => shopBody(this.shopTabs(item), IC.coin + Math.floor(s.money).toLocaleString('pt-BR'), IC.close);
+    const d = this.overlay(body(), 'gbs');
+    const paint = () => runThumbs(() => this.r, d);
+    // comprou ou trocou de aba: refaz a lista no lugar, sem piscar nem perder a rolagem
+    const redraw = (keep: boolean) => {
+      const y = keep ? d.querySelector('.gbs-list')!.scrollTop : 0;
+      d.innerHTML = body();
+      d.querySelector('.gbs-list')!.scrollTop = y;
+      paint();
+    };
+    paint();
     d.addEventListener('click', (e) => {
       const el = e.target as HTMLElement;
       if (el.closest('[data-x]')) return this.closeOverlays();
+      const tb = el.closest<HTMLElement>('[data-tab]');
+      if (tb) {
+        setShopTab(tb.dataset.tab!);
+        sfx.click();
+        return redraw(false);
+      }
       const b = el.closest<HTMLElement>('[data-buy]');
       if (!b || (b as HTMLButtonElement).disabled) return;
       const id = b.dataset.buy!;
@@ -2643,26 +2657,26 @@ export class Garimpo implements MiniGameHandle, BotHost {
           return;
         }
       }
-      this.openShop();
+      redraw(true);
     });
   }
   /** loja: CAMP — no começo do zero, cada coisa aparece quando o prédio dela existe */
-  private shopHtml(item: (it: ShopItem, isUp: boolean) => string): string {
+  private shopTabs(item: (it: ShopItem, isUp: boolean) => string): ShopTab[] {
     const s = this.sv!;
     const gar = this.has('garage');
     const pl = this.has('plant');
     const ups = UPGRADES.filter((u) => u.id === 'shovel' || (u.id === 'barrow' && this.has('barrow')) || (u.id === 'plant' && pl));
     const helpers = HELPERS.filter((h) => (h.id === 'driver' ? gar : pl));
-    let h = '';
-    if (gar) h += MACHINES.map((m) => item(m, false)).join('');
-    h += helpers.map((u) => item(u, true)).join('');
-    h += ups.map((u) => item(u, true)).join('');
-    if (gar) h += MINE.map((u) => item(u, true)).join('');
-    if (this.water && !this.guest && pl) h += this.water.shopHtml(s.money);
-    if (this.proc) h += this.proc.shopHtml(s.money);
-    if (this.repairs && gar) h += this.repairs.shopHtml(s.money);
-    if (!gar && this.camp) h += `<div class="gb-item owned" style="opacity:.6"><div class="gb-ico">${IC.lock}</div><span>${esc(t('gb.c.needGarage', 'Máquinas: construa a garagem'))}</span></div>`;
-    return h;
+    const tabs: ShopTab[] = [];
+    const add = (id: keyof typeof TAB_NAME, icon: string, html: string) => void (html && tabs.push({ id, icon, name: esc(TAB_NAME[id]()), html }));
+    add('mach', 'excavator', gar ? MACHINES.map((m) => item(m, false)).join('') : '');
+    add('tool', 'shovel', ups.map((u) => item(u, true)).join('') + (!gar && this.camp ? `<div class="gb-item owned"><div class="gb-ico">${IC.lock}</div><span>${esc(t('gb.c.needGarage', 'Máquinas: construa a garagem'))}</span></div>` : ''));
+    add('team', 'miner', helpers.map((u) => item(u, true)).join(''));
+    if (this.water && !this.guest && pl) add('water', 'pump', this.water.shopHtml(s.money));
+    if (this.proc) add('wash', 'sluice', this.proc.shopHtml(s.money));
+    add('mine', 'cart', gar ? MINE.map((u) => item(u, true)).join('') : '');
+    if (this.repairs && gar) add('fix', 'service', this.repairs.shopHtml(s.money));
+    return tabs;
   }
   buy(id: string): boolean {
     const s = this.sv!;

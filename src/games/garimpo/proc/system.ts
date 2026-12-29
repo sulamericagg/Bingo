@@ -32,6 +32,7 @@ import type { Receiver, Worker } from '../machines';
 import type { Garimpo } from '../game';
 import type { NetMsg } from '../net';
 import { PIC, type PicKey } from './icons';
+import { thingIcon } from '../shop';
 import { PanGame, type PanResult } from './pan';
 import { CleanGame } from './clean';
 import { Badge, buildBarrel, buildGoldRoom, buildGrizzly, buildRuns, buildShaker, buildSluice, buildStake, fitSluice, type SluiceMesh } from './models';
@@ -990,19 +991,19 @@ export class ProcSystem {
     const coin = '<svg viewBox="0 0 24 24" fill="none" stroke="#9a6400" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#ffcf2e"/></svg>';
     const nm = this.names();
     const have = this.inv + this.sl.length;
-    const item = (id: string, ic: PicKey, name: string, price: number, done: boolean, sub: string) => {
+    const item = (id: string, name: string, price: number, done: boolean, sub: string) => {
       const can = !done && money >= price;
-      return `<div class="gb-item ${done ? 'owned' : ''}"><div class="gb-ico gbp-ico">${PIC[ic]}</div><span>${esc(name)}</span><small>${sub}</small><button class="gb-price" data-buy="${id}" ${can ? '' : 'disabled'}>${done ? PIC.star : coin}${done ? esc(t('gb.max', 'Máximo')) : price.toLocaleString('pt-BR')}</button></div>`;
+      return `<div class="gb-item ${done ? 'owned' : ''}"><div class="gb-ico">${thingIcon(id.slice(2))}</div><span>${esc(name)}</span><small>${sub}</small><button class="gb-price" data-buy="${id}" ${can ? '' : 'disabled'}>${done ? PIC.star : coin}${done ? esc(t('gb.max', 'Máximo')) : price.toLocaleString('pt-BR')}</button></div>`;
     };
     const cb = this.g.camp;
-    let h = !cb || cb.has('sluice') ? item('p.sluice', 'sluice', t('gb.p.sluice', 'Calha (sluice)'), SLUICE_PRICE, have >= SLUICE_MAX, have ? '×' + have : '&nbsp;') : '';
+    let h = !cb || cb.has('sluice') ? item('p.sluice', t('gb.p.sluice', 'Calha (sluice)'), SLUICE_PRICE, have >= SLUICE_MAX, have ? '×' + have : '&nbsp;') : '';
     const base = this.plantRec();
     if (cb && !cb.has('plant')) return h;
     UPG.forEach((u, i) => {
       // mostra quanto sobe a recuperação (ou a limpeza automática)
       const gain = i === 4 ? Math.round((FIN[2] - this.finRec()) * base * 100) : i === 3 ? Math.round(u.rec * 100 + (FIN[1] - FIN[0]) * 100) : Math.round(u.rec * 100);
       const sub = this.upg[i] ? '&nbsp;' : `+${Math.max(0, gain)}%${u.rate > 1 ? ' ⚡' : ''}`;
-      h += item('p.' + u.id, u.icon, nm[i], u.price, !!this.upg[i], sub);
+      h += item('p.' + u.id, nm[i], u.price, !!this.upg[i], sub);
     });
     return h;
   }

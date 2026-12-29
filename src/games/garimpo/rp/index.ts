@@ -90,6 +90,9 @@ export class RpLayer {
   private uiT = 0;
   private lvlPending = 0;
 
+  get gl(): THREE.WebGLRenderer | null {
+    return this.g.renderer;
+  }
   constructor(private g: Garimpo) {
     this.P = g as unknown as GPriv;
     const s = g.sv!;
