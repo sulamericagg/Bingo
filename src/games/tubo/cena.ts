@@ -7,9 +7,12 @@ import { settingsFor, type Tier } from '../../core/quality';
 import { GpuParticles } from '../../3d/gfx/particles';
 import { Post } from '../../3d/gfx/post';
 import { gfxQ } from '../../3d/gfx/quality';
+import { setNatureTier } from '../../3d/nature/tier';
+import { natureMat, windTime } from '../../3d/nature/wind';
 import { Caminho, novoQuadro } from './caminho';
 import { Esteira } from './malha';
-import { materialDoTubo, PERIODO, type TuboUniforms } from './material';
+import { fazEnfeites, geoPortal, matPelicula, type Enfeite, type Peca } from './enfeites';
+import { materialDoTubo, PERIODO, poeBioma, type TuboUniforms } from './material';
 import { Descedor, geoArco, geoColar, geoMoeda, geoParede, matBolha, type Mat } from './pecas';
 import { ARCOS, CORPO, PAREDES, RAIO, volta, type Anel } from './regras';
 import { ZONES } from './zones';
@@ -20,6 +23,19 @@ const ATRAS = 9;
 const NA = 8;
 const NM = 48;
 const NP = 40;
+/** enfeites de cada forma ao mesmo tempo, e quantos por anel */
+const NE = 28;
+const EPA = [3, 4, 5, 6];
+const NB = 5;
+/** sorteio fixo por número (o enfeite do anel 12 é sempre o mesmo) */
+const sorte = (a: number, b: number): number => {
+  const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+const suave = (a: number, b: number, x: number): number => {
+  x = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return x * x * (3 - 2 * x);
+};
 
 export interface Quadro3 {
   s: number;
@@ -37,6 +53,8 @@ export interface Quadro3 {
   treme: number;
   aneis: readonly Anel[];
   parado: boolean;
+  /** próximo acontecimento do bioma (metro) */
+  evento: number;
 }
 
 interface VistaAnel {
@@ -86,8 +104,18 @@ export class Cena {
   private W = 1;
   private H = 1;
   private cores = ZONES.map((z) => ({ a: new THREE.Color(z.a), b: new THREE.Color(z.b), alto: new THREE.Color(z.alto), hor: new THREE.Color(z.hor), mar: new THREE.Color(z.mar), luz: new THREE.Color(z.luz), sol: new THREE.Color(z.sol) }));
-  /** zona (com fração na passagem) em cada ponto do tubo */
-  zonaEm: (s: number) => number = () => 0;
+  /** bioma (posição em ZONES) em cada ponto do tubo, e o próximo portal a partir dele */
+  biomaEm: (s: number) => number = () => 0;
+  portalDepois: (s: number) => number = () => 1e9;
+  private enfeites: Enfeite[] = [];
+  private pecas: THREE.InstancedMesh[][] = [];
+  private conta: number[][] = [];
+  private bichos: THREE.InstancedMesh[] = [];
+  private lados = [-1, -1];
+  private portal = new THREE.Group();
+  private aro!: THREE.Mesh;
+  private pelicula = matPelicula();
+  private ar = 0;
   // pedaços de parede estourada: posição, velocidade, giro (sem criar nada na hora)
   private pedacos: THREE.InstancedMesh;
   private pd = new Float32Array(NP * 11);
@@ -113,12 +141,9 @@ export class Cena {
     this.matTubo = mat;
     this.u = u;
     this.esteira = new Esteira(this.via, [36, 48, 72, 96][tier], FRENTE + ATRAS + 2, (s, a, b) => {
-      const z = this.zonaEm(s);
-      const i = Math.floor(z) % ZONES.length;
-      const j = (i + 1) % ZONES.length;
-      const f = z - Math.floor(z);
-      a.copy(this.cores[i].a).lerp(this.cores[j].a, f);
-      b.copy(this.cores[i].b).lerp(this.cores[j].b, f);
+      const c = this.cores[this.biomaEm(s)];
+      a.copy(c.a);
+      b.copy(c.b);
     });
     const tubo = new THREE.Mesh(this.esteira.geo, mat);
     tubo.frustumCulled = false;
@@ -176,6 +201,33 @@ export class Cena {
       this.cena.add(b);
       this.bolhas.push(b);
     }
+    // enfeites dos 10 biomas: tudo pronto (e já na placa de vídeo) antes da partida
+    setNatureTier(tier);
+    this.enfeites = fazEnfeites(det, tier);
+    const mPlanta = natureMat();
+    const inst = (p: Peca, max: number) => {
+      const m = new THREE.InstancedMesh(p.geo, p.planta ? mPlanta : M({ vert: true, liso: 0.42, brilho: p.brilho, forca: p.forca }), max);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.count = 0;
+      m.visible = false;
+      this.cena.add(m);
+      this.lixo.push(m, p.geo);
+      return m;
+    };
+    for (const e of this.enfeites) {
+      this.pecas.push(e.pecas.map((p) => inst(p, NE)));
+      this.conta.push(e.pecas.map(() => 0));
+      this.bichos.push(inst(e.bicho, NB));
+    }
+    const gPo = geoPortal(det);
+    const gPe = new THREE.CircleGeometry(RAIO, 48);
+    this.aro = new THREE.Mesh(gPo, M({ vert: true, liso: 0.25, brilho: '#ffffff', forca: 0.16 }));
+    this.portal.add(this.aro, new THREE.Mesh(gPe, this.pelicula));
+    this.portal.matrixAutoUpdate = false;
+    this.portal.visible = false;
+    this.cena.add(this.portal);
+    this.lixo.push(gPo, gPe, this.pelicula, mPlanta);
     this.heroi = new Descedor(M, det);
     this.raizHeroi.add(this.heroi.raiz);
     this.raizHeroi.matrixAutoUpdate = false;
@@ -230,11 +282,24 @@ export class Cena {
     for (const b of this.bolhas) b.visible = true;
     this.heroi.bolha.visible = true;
     this.moedas.count = this.pedacos.count = 1;
+    const todos = [...this.pecas.flat(), ...this.bichos];
+    for (const m of todos) {
+      m.count = 1;
+      m.visible = true;
+      m.setMatrixAt(0, _m.makeScale(0, 0, 0));
+    }
+    this.portal.visible = true;
     try {
       await this.r.compileAsync(this.cena, this.cam);
     } catch {
       /* compila ao desenhar */
     }
+    if (!this.solto) this.r.render(this.cena, this.cam); // manda as formas para a placa agora, e não na 1ª vez que aparecem
+    for (const m of todos) {
+      m.count = 0;
+      m.visible = false;
+    }
+    this.portal.visible = false;
     this.vistas.forEach((v, i) => (v.g.visible = vis[i]));
     for (const b of this.bolhas) b.visible = false;
   }
@@ -304,23 +369,31 @@ export class Cena {
     u.uS0.value = s0;
     u.uT.value = this.t % 960;
 
-    // cores da zona onde o Bloop está
-    const z = this.zonaEm(f.s + 20);
-    const i = Math.floor(z) % ZONES.length;
-    const A = this.cores[i];
-    const B = this.cores[(i + 1) % ZONES.length];
-    const k = z - Math.floor(z);
-    u.uAlto.value.copy(A.alto).lerp(B.alto, k);
-    u.uHor.value.copy(A.hor).lerp(B.hor, k);
-    u.uMar.value.copy(A.mar).lerp(B.mar, k);
-    u.uSolC.value.copy(A.sol).lerp(B.sol, k).multiplyScalar(2.7);
+    // biomas dos dois lados do próximo portal (a parede troca exatamente embaixo do anel)
+    const sp = this.portalDepois(f.s - ATRAS);
+    const iA = this.biomaEm(f.s - ATRAS);
+    const iB = this.biomaEm(sp + 1);
+    if (this.lados[0] !== iA) poeBioma(u, 0, (this.lados[0] = iA));
+    if (this.lados[1] !== iB) poeBioma(u, 1, (this.lados[1] = iB));
+    u.uBS.value = Math.min(1e4, sp - s0);
+    u.uAnd.value = (f.s * 0.0011) % 1;
+    windTime.value = this.t;
+    const A = this.cores[iA];
+    const B = this.cores[iB];
+    const k = suave(sp - 7, sp + 7, f.s);
+    const zA = ZONES[iA];
+    const zB = ZONES[iB];
+    const fs = zA.fs + (zB.fs - zA.fs) * k;
+    const fl = zA.fl + (zB.fl - zA.fl) * k;
+    u.uSolC.value.copy(A.sol).lerp(B.sol, k).multiplyScalar(2.7 * fs);
     const fog = this.cena.fog as THREE.Fog;
-    fog.color.copy(A.luz).lerp(B.luz, k);
+    fog.color.copy(A.luz).lerp(B.luz, suave(sp - 95, sp - 25, f.s));
     (this.cena.background as THREE.Color).copy(fog.color);
     u.uRef.value.copy(A.b).lerp(B.b, k).lerp(_c.set('#ffffff'), 0.55).multiplyScalar(this.tier >= 2 ? 0.2 : 0.3);
-    this.hemi.color.copy(u.uHor.value).lerp(_c.set('#ffffff'), 0.6);
-    this.hemi.groundColor.copy(A.b).lerp(B.b, k).multiplyScalar(0.55);
-    this.hemi.intensity = this.tier >= 2 ? 0.95 : 1.75;
+    this.hemi.color.copy(A.hor).lerp(B.hor, k).lerp(_c.set('#ffffff'), 0.68);
+    this.hemi.groundColor.copy(A.b).lerp(B.b, k).lerp(_c.set('#8a8a9a'), 0.3).multiplyScalar(0.6);
+    this.hemi.intensity = (this.tier >= 2 ? 0.95 : 1.75) * fl;
+    this.poePortal(f, sp, iB);
 
     // câmera: atrás do Bloop, do lado de dentro, girando com ele (o tubo inteiro parece rodar)
     const q = this.via.em(f.s, this.q);
@@ -361,8 +434,8 @@ export class Cena {
     const L = u.uSolL.value;
     const jan = this.claridade(f.s, f.a, L);
     this.solOlho += (jan - this.solOlho) * Math.min(1, dt * 9);
-    this.sol.color.copy(u.uSolC.value).multiplyScalar(1 / 2.7);
-    this.sol.intensity = 0.7 + 1.5 * this.solOlho;
+    this.sol.color.copy(A.sol).lerp(B.sol, k);
+    this.sol.intensity = 0.7 + 1.5 * this.solOlho * fs;
     _v.setFromMatrixPosition(this.raizHeroi.matrix);
     this.sol.target.position.copy(_v);
     this.sol.position.copy(_v).addScaledVector(w, 20);
@@ -374,6 +447,9 @@ export class Cena {
 
     this.poeAneis(f, s0, dt);
     this.poePedacos(dt);
+    this.poeEnfeites(f);
+    this.poeBichos(f);
+    this.poeAr(f, dt, f.s < sp ? iA : iB);
 
     // gotas saindo da boia
     if (!f.parado) {
@@ -477,6 +553,108 @@ export class Cena {
     if (nm) this.moedas.instanceMatrix.needsUpdate = true;
   }
 
+  private poePortal(f: Quadro3, sp: number, prox: number): void {
+    const v = (this.portal.visible = sp - f.s < FRENTE - 6);
+    if (!v) return;
+    const q = this.via.em(sp, this.q2);
+    this.portal.matrix.makeBasis(_x.set(q.rx, q.ry, q.rz), _y.set(q.ux, q.uy, q.uz), _z.set(-q.tx, -q.ty, -q.tz)).setPosition(q.x, q.y, q.z);
+    this.portal.matrixWorldNeedsUpdate = true;
+    this.aro.rotation.z = this.t * 0.7;
+    const p = this.pelicula.uniforms;
+    p.uT.value = this.t;
+    p.uC.value.copy(this.cores[prox].luz);
+    // some antes de encostar na câmera: nunca vira um clarão na tela
+    p.uF.value = suave(2, 12, sp - f.s);
+  }
+
+  /** peças presas na parede, sempre longe do arco; as que ficariam no caminho do Bloop se abaixam para ele passar */
+  private poeEnfeites(f: Quadro3): void {
+    for (const c of this.conta) c.fill(0);
+    const por = EPA[this.tier];
+    for (const g of f.aneis) {
+      if (g.s > f.s + 88) break;
+      for (let j = 0; j < por; j++) {
+        const s = g.s - 4.5 - ((j + sorte(g.idx, j) * 0.7) / por) * 17;
+        if (s < f.s - 5) continue;
+        const b = this.biomaEm(s);
+        if (Math.abs(this.portalDepois(s) - s) < 2.4 || Math.abs(this.portalDepois(s - 2.4) - s) < 2.4) continue;
+        const e = this.enfeites[b];
+        const t = Math.floor(sorte(j, g.idx + 9) * e.pecas.length);
+        const n = this.conta[b][t];
+        if (n >= NE) continue;
+        this.conta[b][t]++;
+        const lado = j % 2 ? 1 : -1;
+        const a = g.c + lado * (1.05 + sorte(g.idx + 3, j * 5) * 1.75);
+        const p = e.pecas[t];
+        let k = p.esc[0] + (p.esc[1] - p.esc[0]) * sorte(j + 17, g.idx);
+        const ds = s - f.s;
+        const da = Math.abs(volta(a - f.a));
+        const abaixa = (1 - suave(0.32, 0.62, da)) * (1 - suave(1.5, 6, ds)) * suave(-4, -1.5, ds);
+        k *= suave(88, 70, ds);
+        this.naParede(s, a, RAIO + 0.03, _m);
+        _m.multiply(_m2.makeRotationY(sorte(g.idx, j + 31) * (p.planta ? 6 : 1.4) - (p.planta ? 0 : 0.7)));
+        _m.scale(_v.set(k * (1 + abaixa * 0.25), k * (1 - abaixa * 0.9), k * (1 + abaixa * 0.25)));
+        this.pecas[b][t].setMatrixAt(n, _m);
+      }
+    }
+    for (let b = 0; b < this.pecas.length; b++)
+      for (let t = 0; t < this.pecas[b].length; t++) {
+        const m = this.pecas[b][t];
+        m.count = this.conta[b][t];
+        m.visible = m.count > 0;
+        if (m.visible) m.instanceMatrix.needsUpdate = true;
+      }
+  }
+
+  /** o bando do acontecimento passa pelo lado oposto ao do Bloop: enfeita sem tapar o caminho */
+  private poeBichos(f: Quadro3): void {
+    const d = f.s - f.evento;
+    const b = this.biomaEm(f.evento);
+    for (let i = 0; i < this.bichos.length; i++) this.bichos[i].visible = i === b && d > -34 && d < 52;
+    const m = this.bichos[b];
+    if (!m.visible) return;
+    const e = this.enfeites[b];
+    const k = suave(-34, -22, d) * suave(52, 40, d) * e.bicho.esc[0];
+    for (let i = 0; i < NB; i++) {
+      const junto = e.jeito === 'junto';
+      const s = junto ? f.s + 9 + i * 1.7 + Math.sin(this.t * 1.1 + i * 2) * 0.8 + Math.max(0, d - 30) * 0.9 : f.evento + 58 - (d + 34) * 0.55 + i * 5.5;
+      const a = f.rola + Math.PI + (i - 2) * 0.42 + Math.sin(this.t * 1.3 + i * 1.7) * 0.22;
+      this.naParede(s, a, 2.5 + Math.sin(this.t * 2.1 + i) * 0.25, _m);
+      if (junto) _qt.setFromEuler(_e.set(Math.sin(this.t * 3 + i) * 0.12, Math.sin(this.t * 1.9 + i) * 0.3, Math.sin(this.t * (b === 2 ? 16 : 4) + i) * 0.28));
+      else _qt.setFromEuler(_e.set(this.t * 2.4 + i, this.t * 1.7 + i * 2, 0));
+      const kk = s > f.s + 1 ? k : 0;
+      _m.multiply(_m2.compose(_v.set(0, 0, 0), _qt, _x.set(kk, kk, kk)));
+      m.setMatrixAt(i, _m);
+    }
+    m.count = NB;
+    m.instanceMatrix.needsUpdate = true;
+  }
+
+  /** o que voa no ar do bioma, sempre à frente e longe do meio */
+  private poeAr(f: Quadro3, dt: number, b: number): void {
+    if (f.parado) return;
+    const { k, cor, n, tam } = this.enfeites[b].ar;
+    this.ar += dt * n * settingsFor(this.tier).particleBudget;
+    while (this.ar > 1) {
+      this.ar--;
+      const q = this.ponto(f.s + 10 + Math.random() * 16, Math.random() * 6.28, 1.5 + Math.random() * 2, _v) && this.q2;
+      this.fx.burst(k, _v, { count: 1, color: cor, size: tam, speed: 0.2, vel: { x: q.tx * f.vel * 0.35, y: q.ty * f.vel * 0.35, z: q.tz * f.vel * 0.35 } });
+    }
+  }
+  /** estouro de boas-vindas em volta do tubo: portal e acontecimento */
+  festa(s: number, b: number, vel: number, forca = 1): void {
+    const e = this.enfeites[b].festa;
+    const n = Math.round(12 * forca * (0.4 + 0.6 * settingsFor(this.tier).particleBudget));
+    for (let i = 0; i < n; i++) {
+      const q = this.ponto(s + 5 + Math.random() * 5, (i / n) * 6.28, RAIO - 0.7, _v) && this.q2;
+      this.fx.burst(e.k, _v, { count: 2, color: e.cor, size: 1.1, speed: 0.6, vel: { x: q.tx * vel * 0.8, y: q.ty * vel * 0.8, z: q.tz * vel * 0.8 } });
+    }
+  }
+  /** pulo e tremida do acontecimento do bioma */
+  jeitoDe(b: number): { pulo: number; treme: number } {
+    return { pulo: this.enfeites[b].pulo, treme: this.enfeites[b].treme ?? 0 };
+  }
+
   private poePedacos(dt: number): void {
     if (this.pVivos <= 0) {
       this.pedacos.count = 0;
@@ -499,7 +677,9 @@ export class Cena {
     this.pedacos.instanceMatrix.needsUpdate = true;
   }
 
+  private solto = false;
   solta(): void {
+    this.solto = true;
     this.heroi.solta();
     this.fx.dispose();
     this.post?.dispose();

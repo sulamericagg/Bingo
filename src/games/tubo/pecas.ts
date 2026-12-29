@@ -12,7 +12,7 @@ const R0 = RAIO + 0.12;
 /** a parede deixa o miolo do tubo livre (a câmera passa por ali) */
 const R1 = 1.62;
 
-const pinta = (g: THREE.BufferGeometry, c: string): THREE.BufferGeometry => {
+export const pinta = (g: THREE.BufferGeometry, c: string): THREE.BufferGeometry => {
   const k = new THREE.Color(c);
   const n = g.getAttribute('position').count;
   const a = new Float32Array(n * 3);
@@ -20,7 +20,7 @@ const pinta = (g: THREE.BufferGeometry, c: string): THREE.BufferGeometry => {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g;
 };
-const junta = (l: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+export const junta = (l: THREE.BufferGeometry[]): THREE.BufferGeometry => {
   const p = l.map((h) => {
     for (const k of Object.keys(h.attributes)) if (!['position', 'normal', 'color'].includes(k)) h.deleteAttribute(k);
     if (!h.index) h.setIndex([...Array(h.getAttribute('position').count).keys()]);

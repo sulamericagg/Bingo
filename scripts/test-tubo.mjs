@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(mkdtempSync(join(tmpdir(), 'tubo-')), 'm.mjs');
 await build({
-  stdin: { contents: `export * from './src/games/tubo/regras'; export * from './src/games/tubo/caminho'; export * from './src/games/tubo/malha'; export { Color } from 'three';`, resolveDir: raiz, loader: 'ts' },
+  stdin: { contents: `export * from './src/games/tubo/regras'; export * from './src/games/tubo/caminho'; export * from './src/games/tubo/malha'; export { Color } from 'three'; export { ZONES, ordemDosBiomas } from './src/games/tubo/zones';`, resolveDir: raiz, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
 });
 const M = await import(out);
@@ -103,6 +103,24 @@ for (const nc of [36, 48, 72, 96]) {
   ok('regras: os 4 primeiros anéis não têm parede', cedo === 0);
   const dif = Object.values(larg).map(([s, c]) => s / c);
   ok('regras: dificuldade sobe aos poucos', dif.slice(0, 3).every((v, i) => !i || v >= dif[i - 1] - 0.02), 'parte do tubo tapada a cada 20 anéis: ' + dif.map((v) => Math.round(v * 100) + '%').join(' → '));
+}
+/* ---------- biomas: ritmo e ordem ---------- */
+{
+  const Z = M.ZONA, med = [], ent = [];
+  for (let b = 0; b < 30; b++) { let t = 0; for (let i = 0; i < Z; i++) t += M.veloc(b * Z + i); med.push(t / Z); ent.push(M.veloc(b * Z)); }
+  ok('biomas: cada um é mais rápido que o anterior', med.every((v, i) => !i || v > med[i - 1]), med.slice(0, 11).map((v) => v.toFixed(1)).join(' → ') + ' m/s');
+  ok('biomas: respiro na entrada', ent.every((v, i) => !i || v < M.veloc(i * Z - 1)));
+  let ruim = 0, rep = 0, livre = 0; const vistas = new Set();
+  for (let k = 1; k <= 200; k++) {
+    const o = M.ordemDosBiomas(k % 10, M.semente(k)), l = Array.from({ length: 40 }, (_, i) => o(i));
+    for (let v = 0; v < 4; v++) if (new Set(l.slice(v * 10, v * 10 + 10)).size !== 10) ruim++;
+    l.forEach((b, i) => { if (i && b === l[i - 1]) rep++; });
+    if (l.slice(0, 10).some((b, i) => b !== (k + i) % 10)) ruim++;
+    vistas.add(l.slice(10, 20).join());
+    const r = M.semente(k); let g = M.novoAnel(0, 0, 0, r); for (let i = 1; i < 100; i++) { g = M.novoAnel(i, 0, g.c, r); if (i % Z === 0 && g.paredes.length) livre++; }
+  }
+  ok('biomas: 10 por volta, sem repetir vizinho; a 1ª na ordem, as outras variam', !ruim && !rep && vistas.size > 190 && M.ZONES.length === 10, `${vistas.size} ordens diferentes em 200 partidas`);
+  ok('biomas: o 1º anel de cada um não tem parede', livre === 0);
 }
 console.log(ruins ? `${ruins} falha(s)` : 'tudo certo');
 process.exit(ruins ? 1 : 0);

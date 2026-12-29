@@ -24,7 +24,7 @@ import { openStartMenu } from '../../ui/startmenu';
 import { Cena, type Quadro3 } from './cena';
 import { GIRO, RAIO, TURBO_EM, TURBO_T, ZONA, novoAnel, passo, semente, testa, veloc, volta, type Anel, type Rnd, type Toque } from './regras';
 import { SomDaAgua } from './som';
-import { ZONES } from './zones';
+import { ZONES, ordemDosBiomas } from './zones';
 
 /** valor de cada moeda coletada no tubo */
 const COIN_VALUE = 3;
@@ -80,11 +80,13 @@ class TuboGame implements MiniGameHandle {
   private aneis: Anel[] = [];
   private rnd: Rnd = Math.random;
   private toque: Toque = { bateu: false, noArco: false, empurra: 0 };
-  private fila: Quadro3 = { s: 0, a: 0, rola: 0, vel: 0, tomba: 0, vira: 0, amassa: 0, tonto: 0, salto: 0, escudo: 0, turbo: 0, treme: 0, aneis: this.aneis, parado: false };
-  /** onde cada zona começa (s) e o número dela; o que já foi pintado no tubo não muda */
-  private zonas: { s: number; z: number }[] = [{ s: -1e9, z: 0 }];
-  private zonaBase = 0;
-  private zonaVista = 0;
+  private fila: Quadro3 = { s: 0, a: 0, rola: 0, vel: 0, tomba: 0, vira: 0, amassa: 0, tonto: 0, salto: 0, escudo: 0, turbo: 0, treme: 0, aneis: this.aneis, parado: false, evento: -1e9 };
+  /** onde cada bioma começa (metro do portal) e qual é; o que já foi pintado no tubo não muda */
+  private zonas: { s: number; b: number }[] = [{ s: -1e9, b: 0 }];
+  /** biomas desta partida: a 1ª volta na ordem da lista, as outras sorteadas */
+  private ordem = ordemDosBiomas(0, Math.random);
+  /** acontecimentos: um por bioma, no meio dele */
+  private eventos: number[] = [];
 
   // comando
   private dedo: { id: number; x0: number; t0: number; modo: '?' | 'puxa' | 'segura'; a0: number; lado: number } | null = null;
@@ -320,7 +322,8 @@ class TuboGame implements MiniGameHandle {
     cv.className = 'tubo-cv';
     this.el.querySelector('.tubo-tela')!.replaceChildren(cv);
     this.cena = new Cena(cv, this.tier);
-    this.cena.zonaEm = this.zonaEm;
+    this.cena.biomaEm = this.biomaEm;
+    this.cena.portalDepois = this.portalDepois;
     this.resize();
     this.pronta = false;
     void this.cena.prepara().then(() => (this.pronta = true));
@@ -358,15 +361,14 @@ class TuboGame implements MiniGameHandle {
     return Math.min(0.017, 8.4 / Math.max(360, this.el.clientWidth || window.innerWidth));
   }
 
-  private zonaEm = (s: number): number => {
+  private biomaEm = (s: number): number => {
     const l = this.zonas;
-    for (let i = l.length - 1; i >= 0; i--)
-      if (s >= l[i].s) {
-        if (i === 0) return l[0].z;
-        const k = Math.min(1, (s - l[i].s) / 18);
-        return l[i].z - 1 + k * k * (3 - 2 * k);
-      }
-    return l[0].z;
+    for (let i = l.length - 1; i > 0; i--) if (s >= l[i].s) return l[i].b;
+    return l[0].b;
+  };
+  private portalDepois = (s: number): number => {
+    for (const z of this.zonas) if (z.s > s) return z.s;
+    return 1e9;
   };
 
   /* ============================== partida ============================== */
@@ -379,8 +381,7 @@ class TuboGame implements MiniGameHandle {
     // zonas que ainda não foram pintadas no tubo deixam de existir; as pintadas viram a zona de partida
     const frente = this.cena.esteira.escritas ? this.cena.esteira.ini + this.cena.esteira.nr : 0;
     while (this.zonas.length > 1 && this.zonas[this.zonas.length - 1].s > frente) this.zonas.pop();
-    this.zonaBase = this.zonas[this.zonas.length - 1].z;
-    this.zonaVista = 0;
+    this.eventos.length = 0;
     this.score = this.depth = this.combo = this.maxCombo = this.fire = this.coinsRun = this.shatters = this.credited = this.bonus = 0;
     this.shield = this.revived = this.doubled = this.newBest = false;
     this.invuln = this.tempo = this.treme = this.tonto = this.deadT = 0;
@@ -404,6 +405,7 @@ class TuboGame implements MiniGameHandle {
       this.mode = 'ready';
     }
     this.rnd = this.duelRng ?? Math.random;
+    this.ordem = ordemDosBiomas(this.zonas[this.zonas.length - 1].b, this.duelRng ? semente(Math.floor(this.duelRng() * 1e9)) : Math.random);
     this.aneis.length = 0;
     this.shield = true; // a primeira batida é perdoada
     this.mode = 'play';
@@ -424,7 +426,8 @@ class TuboGame implements MiniGameHandle {
       const idx = u ? u.idx + 1 : 0;
       const s = u ? u.s + passo(idx) : this.cur.s + 36;
       const g = novoAnel(idx, s, u ? u.c : volta(this.cur.a), this.rnd);
-      if (idx > 0 && idx % ZONA === 0) this.zonas.push({ s: s - 9, z: this.zonaBase + idx / ZONA });
+      if (idx > 0 && idx % ZONA === 0) this.zonas.push({ s: s - 13, b: this.ordem(idx / ZONA) });
+      if (idx % ZONA === 4) this.eventos.push(s + 8);
       if (this.zonas.length > 8) this.zonas.splice(0, this.zonas.length - 8);
       this.aneis.push(g);
       u = g;
@@ -819,6 +822,7 @@ class TuboGame implements MiniGameHandle {
     q.escudo = this.escudoEsc;
     q.turbo = this.turboEsc;
     q.treme = this.treme;
+    q.evento = this.eventos.length ? this.eventos[0] : -1e9;
     q.parado = parado || this.mode === 'over';
     this.cena.desenha(q, parado ? 0 : Math.min(0.1, frameMs / 1000));
     if (this.mode === 'ready' ? this.conta++ % 6 === 0 : this.cena.foco) this.foca();
@@ -876,7 +880,7 @@ class TuboGame implements MiniGameHandle {
     c.vira += (vira - c.vira) * dt * 5;
     this.vAmassa += (-230 * c.amassa - 13 * this.vAmassa) * dt;
     c.amassa = Math.max(-0.3, Math.min(0.42, c.amassa + this.vAmassa * dt));
-    this.vSalto -= 30 * dt;
+    this.vSalto -= this.gSalto * dt;
     c.salto += this.vSalto * dt;
     if (c.salto <= 0) {
       c.salto = 0;
@@ -908,15 +912,32 @@ class TuboGame implements MiniGameHandle {
         if (this.mode !== 'play') return;
       }
     }
-    const z = Math.floor(Math.max(0, this.depth - 1) / ZONA);
-    if (z > this.zonaVista) {
-      this.zonaVista = z;
-      this.hud.zone.textContent = ZONES[(this.zonaBase + z) % ZONES.length].name();
-      this.hud.zone.classList.remove('on');
-      void this.hud.zone.offsetWidth;
-      this.hud.zone.classList.add('on');
+    // portal: estouro de boas-vindas e o nome curto do bioma
+    for (const z of this.zonas)
+      if (z.s > s0 && z.s <= c.s) {
+        this.cena.festa(z.s, z.b, this.vel);
+        this.vAmassa -= 3;
+        audio.gem();
+        haptic('medium');
+        this.hud.zone.textContent = ZONES[z.b].name();
+        this.hud.zone.classList.remove('on');
+        void this.hud.zone.offsetWidth;
+        this.hud.zone.classList.add('on');
+      }
+    // acontecimento do bioma: pulo na boia, estouro e o bando que passa (nunca atrapalha o caminho)
+    if (this.eventos.length && this.eventos[0] > s0 && this.eventos[0] <= c.s) {
+      const b = this.biomaEm(c.s);
+      const e = this.cena.jeitoDe(b);
+      if (c.salto <= 0) this.vSalto = e.pulo;
+      this.gSalto = b === 9 ? 13 : 30;
+      this.cena.festa(c.s, b, this.vel, 1.3);
+      if (e.treme) this.tremor(e.treme);
+      audio.perfect(4);
     }
+    if (this.eventos.length && this.eventos[0] < c.s - 60) this.eventos.shift();
   }
+  /** no espaço o pulo é de pouca gravidade */
+  private gSalto = 30;
 
   /** testes e medição: gira até o próximo arco como uma criança que segue as setas */
   private pilota(): void {

@@ -28,7 +28,25 @@ mkdirSync(DIR, { recursive: true });
       return { d: g.depth, s: Math.round(g.cur.s), modo: g.mode };
     }, [cond, max]);
     const cenas = (process.env.CENAS || 'inicio:g.cur.s>60;arco:g.depth>=2&&g.aneis.find(k=>!k.passou).s-g.cur.s<9;parede:g.depth>=6&&g.aneis.find(k=>!k.passou).s-g.cur.s<15;perto:g.depth>=9&&g.aneis.find(k=>!k.passou).s-g.cur.s<5;zona2:g.depth>=15&&g.aneis.find(k=>!k.passou).s-g.cur.s<13;zona3:g.depth>=29&&g.aneis.find(k=>!k.passou).s-g.cur.s<13;zona4:g.depth>=41&&g.aneis.find(k=>!k.passou).s-g.cur.s<14;zona5:g.depth>=54&&g.aneis.find(k=>!k.passou).s-g.cur.s<14').split(';');
-    for (const c of cenas) {
+    if (process.env.BIOMAS) {
+      // robô: desce de verdade pelos 10 biomas (sem escudo), fotografa cada um e conta batidas
+      const nomes = [];
+      for (let b = 0; b < 10; b++) {
+        const r = await page.evaluate((b) => {
+          const g = window.__tuboGame; g.piloto = true; if (!g.__rb) { g.__rb = 1; g.shield = false; g.mode = 'play'; } let n = 0;
+          const fim = () => g.depth >= b * 8 + (window.__alvo ?? 3) && g.aneis.find((k) => !k.passou).s - g.cur.s < 17;
+          while (!fim() && g.mode === 'play' && n++ < 120 * 90) { for (const k of ['s', 'a', 'rola', 'tomba', 'vira', 'amassa', 'salto']) g.ant[k] = g.cur[k]; g.anda(); g.criaAneis(); g.cena.esteira.leva(g.cur.s - 9); }
+          g.anda = () => {};
+          return { bioma: g.biomaEm(g.cur.s), nome: g.hud.zone.textContent, anel: g.depth, vel: +g.vel.toFixed(1), modo: g.mode, quebradas: g.shatters, s: Math.round(g.tempo) };
+        }, b);
+        await page.waitForTimeout(2200);
+        await foto(`n${nivel}-b${b}`);
+        await page.evaluate(() => { delete window.__tuboGame.anda; });
+        nomes.push(r); console.log(JSON.stringify(r));
+      }
+      const ok = new Set(nomes.map((n) => n.bioma)).size === 10 && nomes.every((n) => n.modo === 'play');
+      console.log(ok ? 'robô passou pelos 10 biomas' : 'ROBÔ FALHOU');
+    } else for (const c of cenas) {
       const [nome, cond] = c.split(/:(.*)/s);
       const r = await ate(cond, 200);
       await page.evaluate(() => { const g = window.__tuboGame; g.prevMode = 'play'; g.__lp = g.anda; g.anda = () => {}; });

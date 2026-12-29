@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Caminho, novoQuadro } from '../../games/tubo/caminho';
 import { Esteira } from '../../games/tubo/malha';
-import { materialDoTubo, PERIODO } from '../../games/tubo/material';
+import { materialDoTubo, PERIODO, poeBioma } from '../../games/tubo/material';
 import { Descedor, geoArco, geoParede } from '../../games/tubo/pecas';
 import { ARCOS, PAREDES, RAIO, volta } from '../../games/tubo/regras';
 import { ZONES } from '../../games/tubo/zones';
@@ -31,9 +31,8 @@ export function tubo(k: Kit): Shot {
   const { mat, u } = materialDoTubo(tier);
   k.own(mat);
   k.ownTex(u.uN.value);
-  u.uAlto.value.set(z.alto);
-  u.uHor.value.set(z.hor);
-  u.uMar.value.set(z.mar);
+  poeBioma(u, 0, 0);
+  poeBioma(u, 1, 0);
   u.uSolC.value.set(z.sol).multiplyScalar(2.7);
   u.uRef.value.set(z.b).lerp(new THREE.Color('#fff'), 0.55).multiplyScalar(0.3);
   k.mesh(est.geo, mat).frustumCulled = false;

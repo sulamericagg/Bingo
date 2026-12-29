@@ -13,7 +13,8 @@ export const CORPO = 0.8;
 export const PAREDES = [1.0, 1.6, 2.2, 2.9, 3.6, 4.3, 4.9];
 /** meia largura (rad) dos arcos verdes */
 export const ARCOS = [0.7, 0.6, 0.5];
-export const ZONA = 12;
+/** anéis em cada bioma (16 a 20 s de descida) */
+export const ZONA = 8;
 /** arcos seguidos que ligam o Turbo, e quanto ele dura (s) */
 export const TURBO_EM = 5;
 export const TURBO_T = 4.5;
@@ -48,16 +49,18 @@ export interface Anel {
   /** rad por metro de distância: gira enquanto chega e para no lugar certo na hora de passar */
   gira: number;
   itens: Item[];
-  zona: number;
   passou: boolean;
   quebrou: boolean;
 }
 
 /** velocidade de descida (m/s) e distância até o próximo anel, só pela profundidade (igual para todos no duelo) */
-export const veloc = (idx: number): number => 13 + 14 * (1 - Math.exp(-idx / 38));
-export const passo = (idx: number): number => 25 + Math.min(9, idx * 0.22);
+export const ritmoBase = (idx: number): number => 12.5 + 13.5 * (1 - Math.exp(-idx / 40)) + Math.min(8, idx * 0.032);
+/** respiro na entrada de cada bioma: começa 16 % mais lento e volta ao ritmo em 3 anéis */
+export const respiro = (idx: number): number => (idx < ZONA ? 1 : 1 - 0.16 * Math.max(0, 1 - (idx % ZONA) / 3));
+export const veloc = (idx: number): number => ritmoBase(idx) * respiro(idx);
+export const passo = (idx: number): number => 25 + Math.min(9, idx * 0.22) + Math.min(5, idx * 0.02);
 /** quanto dá para girar com folga até o anel seguinte */
-export const alcance = (idx: number): number => (passo(idx) / veloc(idx) - 0.3) * GIRO * 0.68;
+export const alcance = (idx: number): number => (passo(idx) / ritmoBase(idx) - 0.3) * GIRO * 0.68;
 
 export function novoAnel(idx: number, s: number, antes: number, rnd: Rnd): Anel {
   const d = idx;
@@ -68,7 +71,8 @@ export function novoAnel(idx: number, s: number, antes: number, rnd: Rnd): Anel 
   const paredes: Parede[] = [];
   let arco = 0;
   // os 4 primeiros anéis só têm arco, setas e moedas: impossível errar
-  if (d >= 4) {
+  // e o 1º de cada bioma também é livre: dá para olhar a paisagem nova
+  if (d >= 4 && d % ZONA !== 0) {
     const duas = d >= 14 && rnd() < 0.3;
     if (duas) {
       arco = 1;
@@ -88,7 +92,7 @@ export function novoAnel(idx: number, s: number, antes: number, rnd: Rnd): Anel 
   const itens: Item[] = [];
   if (d > 6 && rnd() < 0.08) itens.push({ s, a: c, escudo: true, pego: false });
   else if (d < 4 ? d > 0 : rnd() < 0.42) for (let i = 0; i < 3; i++) itens.push({ s: s - 7 + i * 3.2, a: c, escudo: false, pego: false });
-  return { idx, s, c, arco, paredes, gira, itens, zona: Math.floor(idx / ZONA), passou: false, quebrou: false };
+  return { idx, s, c, arco, paredes, gira, itens, passou: false, quebrou: false };
 }
 
 /** folga a favor do jogador na beirada da parede (rad) */
