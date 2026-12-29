@@ -57,6 +57,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
     (b) => {
       // ---- guarda-corpo ----
       for (const r of road.rails) {
+        if (r.madeira) continue;
         const a = Math.max(s0, r.s0);
         const z = Math.min(s1, r.s1);
         if (z - a < 0.5) continue;
@@ -83,7 +84,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
       }
       // ---- balizador (só onde não há guarda-corpo) ----
       for (let s = Math.ceil(s0 / 32) * 32; s < s1; s += 32) {
-        if (s < 40 || road.stopAt(s, 60) || road.bridgeAt(s) || (road.plan && road.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 12))) continue;
+        if (s < 40 || road.plan?.look?.piso?.(s) || road.stopAt(s, 60) || road.bridgeAt(s) || (road.plan && road.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 12))) continue;
         for (const sg of [1, -1]) {
           if (road.rails.some((r) => r.side === sg && s > r.s0 - 3 && s < r.s1 + 3)) continue;
           if (road.rampAt(s, sg * (SHOULDER + 0.6)) >= 0) continue;
@@ -136,6 +137,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
       }
       // ---- pontes ----
       for (const br of road.bridges) {
+        if (br.feitio) continue;
         const a = Math.max(s0, br.s0 - 5);
         const z = Math.min(s1, br.s1 + 5);
         if (z - a > 0.5) {
@@ -391,7 +393,7 @@ export function fence(road: Road, s0: number, s1: number, tier: Tier): THREE.Obj
   const D = tier ? 4 : 5;
   const w: number[] = [];
   const posts: [P3, number][] = [];
-  const ok = (s: number, lat: number) => s > 95 && s < road.L - 130 && !road.stopAt(s, 104) && !road.bridges.some((q) => s > q.s0 - 34 && s < q.s1 + 34) && !road.ramps.some((r) => r.side === Math.sign(lat) && s > r.s - 12 && s < r.s + 190);
+  const ok = (s: number, lat: number) => s > 95 && !road.plan?.look?.semCerca?.(s) && s < road.L - 130 && !road.stopAt(s, 104) && !road.bridges.some((q) => s > q.s0 - 34 && s < q.s1 + 34) && !road.ramps.some((r) => r.side === Math.sign(lat) && s > r.s - 12 && s < r.s + 190);
   for (const sd of [1, -1]) {
     let prev: P3 | null = null;
     for (let s = Math.floor(s0 / D) * D; s <= s1 + D - 0.01; s += D) {
@@ -600,7 +602,7 @@ export class Green {
                 const br = nearRiver(road, s);
                 if (br) {
                   road.sample(s, O);
-                  if (road.terrain(s, lat, O[1]) < road.yAt((br.s0 + br.s1) / 2) - RIVER_Y + 1.6) return 0;
+                  if (road.terrain(s, lat, O[1]) < road.yAt((br.s0 + br.s1) / 2) - (br.agua ?? RIVER_Y) + 1.6) return 0;
                 }
                 const n = vnoise2((x + road.ox) / 7.3, (z + road.oz) / 7.3, 3);
                 const d = vnoise2((x + road.ox) / 23, (z + road.oz) / 23, 4);
@@ -666,7 +668,7 @@ export class Green {
       road.sample(s, O);
       const y = road.terrain(s, lat, O[1]);
       const br = nearRiver(road, s);
-      if (br && y < road.yAt((br.s0 + br.s1) / 2) - RIVER_Y + clear) return null;
+      if (br && y < road.yAt((br.s0 + br.s1) / 2) - (br.agua ?? RIVER_Y) + clear) return null;
       return y;
     };
     const belt = (s: number, lat: number): Belt | null => (road.plan ? beltOf(road, s, Math.sign(lat)) : null);
@@ -817,7 +819,7 @@ export class Green {
     }
     // macega: o pasto não é um tapete, tem touceira em manchas até o meio do campo
     if (look)
-      for (let i = 0; i < [90, 170, 300, 420][T]; i++) {
+      for (let i = 0; i < [140, 280, 460, 620][T]; i++) {
         if (i % 24 === 23) yield;
         const s = s0 + R() * L;
         const lat = (R() < 0.5 ? 1 : -1) * (17 + Math.pow(R(), 1.35) * 62);
@@ -830,11 +832,31 @@ export class Green {
         const x = O[0] + Math.cos(O[3]) * lat;
         const z = O[2] - Math.sin(O[3]) * lat;
         const n = vnoise2((x + road.ox) / 16, (z + road.oz) / 16, 41);
-        if (n < 0.5 + g * 0.22) continue;
+        if (n < 0.4 + g * 0.26) continue;
         const sc = 0.6 + g * 0.7 + n * 0.3;
         _m.compose(_p.set(x, y - 0.08, z), _q.setFromAxisAngle(UP, turn), _s.set(sc * 1.15, sc * (0.6 + n * 0.6), sc * 1.15));
         const v = 0.78 + g * 0.4;
         _c.setRGB(v * 1.05, v, v * 0.8);
+        ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
+      }
+    // capim alto: moita verde encostada na estrada, onde ninguém roça
+    if (look?.capim)
+      for (let i = 0; i < [80, 170, 300, 400][T]; i++) {
+        if (i % 24 === 23) yield;
+        const s = s0 + R() * L;
+        const g = R();
+        const sz = R();
+        const turn = R() * 60;
+        const sd = R() < 0.5 ? 1 : -1;
+        const k = look.capim(s);
+        const lat = sd * (9.6 + g * 6.4);
+        if (vnoise2(s / 11, sd * 13 + g * 0.6, 67) > 0.2 + k * 0.6) continue;
+        const y = ok(s, lat, 0.25);
+        if (y === null) continue;
+        const sc = (0.75 + sz * 0.75) * (0.65 + g * 0.45);
+        _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, y - 0.08, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, turn), _s.set(sc, sc * (1 + sz * 0.6), sc));
+        const v = 0.7 + sz * 0.45;
+        _c.setRGB(v * 0.8, v * 1.08, v * 0.6);
         ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
       }
     // pé de cerca: ali a roçadeira não chega e o boi não alcança, o capim fica alto

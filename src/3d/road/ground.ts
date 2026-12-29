@@ -93,6 +93,8 @@ export interface RoadU {
   uHeadD: { value: THREE.Vector3 };
   /** quanto a origem andou: a textura do chão não escorrega */
   uOrg: { value: THREE.Vector2 };
+  /** estrada de terra: 0 seca com poeira … 1 barral */
+  uLama: { value: number };
 }
 /** terreno + asfalto. A malha tem aSplat0..2, cor e aRoad (lado, s no pedaço, piso de pátio, faixa contínua) */
 /** o que muda no pixel quando a estrada tem `look`: remendo raro, menor e mais claro, que não se repete; pasto com tom que varia de coxilha a coxilha */
@@ -121,7 +123,7 @@ const SOLTO: [string, string][] = [
 export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMaterial & { u: RoadU } {
   const m = terrainMaterial({ tier: Math.max(1, tier) }) as THREE.MeshLambertMaterial & { u: RoadU };
   const base = m.onBeforeCompile;
-  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
+  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() }, uLama: { value: 0.2 } };
   m.u = u;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
@@ -132,12 +134,13 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     sh.uniforms.uHead = u.uHead;
     sh.uniforms.uHeadD = u.uHeadD;
     sh.uniforms.uOrg = u.uOrg;
+    sh.uniforms.uLama = u.uLama;
     sh.vertexShader = sh.vertexShader.replace('vTW = (modelMatrix * vec4(transformed, 1.0)).xyz;', 'vTW = (modelMatrix * vec4(transformed, 1.0)).xyz + vec3(uOrg.x, 0.0, uOrg.y);').replace('#include <common>', '#include <common>\nuniform vec2 uOrg; attribute vec4 aRoad; varying vec4 vRd;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRd = aRoad;');
     sh.fragmentShader = sh.fragmentShader
       // três camadas no mesmo ponto: desconta a terceira, senão a troca da segunda risca uma linha no chão
       .replace('float f = b2 / max(b1 + b2, 1e-4);', `float b3 = 0.0; for (int i = 0; i < ${NL}; i++) if (i != i1 && i != i2) b3 = max(b3, w[i]);
   float f = (b2 - b3) / max(b1 + b2 - 2.0 * b3, 1e-3);`)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0; float gBarro = 0.0; float gPudB = 0.0; uniform float uLama;')
       .replace(
         'diffuseColor.rgb *= col;',
         /* glsl */ `
@@ -152,6 +155,9 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     vec4 nC = texture2D(uRdN, vec2(la * 0.5, rs * 0.5) + 0.43);
     // borda esfarelada: o asfalto acaba em dentes, não numa régua
     float edge = ${HALF.toFixed(2)} + (nA.g - 0.5) * 0.75 + (nB.a - 0.5) * 0.5 + (nC.r - 0.5) * 0.12;
+    // estrada de terra: a beira entra e sai do mato, sem régua
+    float bar = smoothstep(-8.0, -14.0, vRd.w);
+    edge += bar * ((nA.g - 0.5) * 1.5 + (nB.a - 0.5) * 1.3 - 0.1);
     float aa = max(fwidth(al), 0.02);
     float rd = (1.0 - smoothstep(edge - 0.05 - aa, edge + 0.05 + aa, al)) * step(-0.5, vRd.z);
     float pn = vRd.z + (nA.g - 0.5) * 0.5 + (nC.r - 0.5) * 0.1;
@@ -213,11 +219,32 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       float ly = mix(dash, dbl, step(1.0, vRd.w)) * step(-0.5, vRd.w);
       as = mix(as, vec3(0.62, 0.61, 0.57) * (0.85 + nC.r * 0.25), lw * wear * 0.92);
       as = mix(as, vec3(0.72, 0.42, 0.045) * (0.85 + nC.r * 0.25), ly * wear * 0.94);
+      if (bar > 0.001) {
+        // terra vermelha: seca com poeira → atoleiro. Duas trilhas por mão, água no fundo delas, crista solta no meio
+        float bog = 0.5 + 0.5 * sin(rs * 0.03835 + 1.3) * sin(rs * 0.0115 + 0.4);
+        float wl = clamp(uLama * (0.75 + 0.6 * bog), 0.0, 1.0);
+        float lt = abs(al - 1.9 + 0.22 * sin(rs * 0.0729 + 0.7) + 0.1 * sin(rs * 0.19 + 1.9) + (nA.r - 0.5) * 0.16) - 0.95;
+        float tq = exp(-lt * lt * 9.0);
+        float bm = exp(-pow(abs(lt) - 0.52, 2.0) * 22.0);
+        vec3 seco = mix(vec3(0.4, 0.165, 0.075), vec3(0.54, 0.26, 0.13), nB.a * 0.75 + nA.g * 0.3) * (0.76 + 0.48 * nC.r);
+        seco *= 1.0 + 0.14 * tq - 0.12 * bm * (1.0 - tq);
+        // pedrisco e costela de vaca
+        seco *= 1.0 - 0.1 * smoothstep(0.2, 1.0, sin(rs * 9.2 + nA.g * 5.0)) * (1.0 - tq) * step(0.55, nB.g);
+        vec3 mole = mix(vec3(0.13, 0.05, 0.024), vec3(0.23, 0.095, 0.045), nA.g) * (0.72 + 0.5 * nC.r);
+        float um = smoothstep(0.12, 0.58, wl + (nA.g - 0.5) * 0.45 + (nB.a - 0.5) * 0.35 + tq * 0.2 * smoothstep(0.03, 0.2, wl));
+        vec3 te = mix(seco, mole * (1.0 + 0.5 * bm), um);
+        te *= 1.0 - 0.22 * tq * um;
+        float ag = smoothstep(0.62, 0.7, wl * 0.72 + tq * 0.3 + (nB.a - 0.5) * 0.5 + (nA.g - 0.5) * 0.22) * smoothstep(0.24, 0.4, wl);
+        te = mix(te, vec3(0.27, 0.145, 0.075) * (0.85 + 0.2 * nA.g), ag * 0.85);
+        as = mix(as, te, bar);
+        gBarro = bar * gRoad;
+        gPudB = ag * gBarro;
+      }
       col = mix(col, as, gRoad);
-      gPud = smoothstep(0.42, 0.66, nB.a * 0.6 + nA.g * 0.45) * gRoad;
+      gPud = mix(smoothstep(0.42, 0.66, nB.a * 0.6 + nA.g * 0.45) * gRoad, gPudB, gBarro);
     }
   }
-  col *= 1.0 - uWet * (0.36 + 0.16 * gRoad);
+  col *= 1.0 - uWet * (0.36 + 0.16 * gRoad) * (1.0 - 0.75 * gBarro);
   diffuseColor.rgb *= col;`,
       )
       .replace(
@@ -231,7 +258,11 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
 }
 if (uWet > 0.01 && gRoad > 0.01) {
   float fr = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
-  outgoingLight += uSkyC * uWet * gRoad * fr * (0.12 + 0.5 * gPud);
+  outgoingLight += uSkyC * uWet * gRoad * (1.0 - gBarro) * fr * (0.12 + 0.5 * gPud);
+}
+if (gPudB > 0.01) {
+  float fb = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
+  outgoingLight = mix(outgoingLight, uSkyC * 0.92, gPudB * (0.08 + 0.72 * fb));
 }
 #include <opaque_fragment>`,
       );
@@ -248,7 +279,7 @@ if (uWet > 0.01 && gRoad > 0.01) {
         sh.fragmentShader = sh.fragmentShader.replace(a, b);
       }
   };
-  m.customProgramCacheKey = () => key + (solto ? '_road6s' : '_road6');
+  m.customProgramCacheKey = () => key + (solto ? '_road7s' : '_road7');
   return m;
 }
 
@@ -304,7 +335,7 @@ function paint(x: number, z: number, y: number, a: number, up: number, seed: num
   const red = 1 - ss(8.4, so.beira === undefined ? 13.5 : 8.4 + 5.1 * so.beira, a + j);
   lerpSplat(W, terra, red);
   mixc(e0, e1, e2, red);
-  const gr = 1 - ss(6.6, 9, a + j * 0.45);
+  const gr = (1 - ss(6.6, 9, a + j * 0.45)) * (so.brita ?? 1);
   lerpSplat(W, TL.gravel, gr * 0.85);
   mixc(0.25 + e0 * 0.4, 0.28 + e1 * 0.4, 0.25 + e2 * 0.4, gr * 0.8);
   // terreiro das paradas
@@ -324,8 +355,14 @@ function paint(x: number, z: number, y: number, a: number, up: number, seed: num
   if (water > -900) {
     const h = y - water + (n1 - 0.5) * 0.9;
     const sd = 1 - ss(0.5, 2.3, h);
-    lerpSplat(W, TL.sand, sd * 0.95);
-    mixc(0.66, 0.52, 0.34, sd * 0.95);
+    if (so.brita === 0) {
+      // rio de estrada de terra: barranco vermelho até a água, não praia
+      lerpSplat(W, terra, sd * 0.95);
+      mixc(e0 * 0.9, e1 * 0.92, e2 * 0.95, sd * 0.95);
+    } else {
+      lerpSplat(W, TL.sand, sd * 0.95);
+      mixc(0.66, 0.52, 0.34, sd * 0.95);
+    }
     const wt = 1 - ss(0.02, 0.6, h);
     lerpSplat(W, TL.mud, wt * 0.75);
     mixc(0.27, 0.19, 0.115, wt * 0.85);
@@ -393,6 +430,8 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
     }
   }
   const look = road.plan?.look ?? null;
+  // na terra o sulco não pode recomeçar a cada pedaço
+  const al0 = look?.piso ? ((sA % 8192) + 8192) % 8192 : 0;
   const n = rows * nc;
   const g = reuse ?? new THREE.BufferGeometry();
   const buf = (k: string, d: number) => (reuse ? (g.attributes[k].array as Float32Array) : new Float32Array(n * d));
@@ -405,8 +444,9 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
     if (r & 1) yield;
     const s = sA + r * step;
     const so = look ? look.soil(s) : SOIL;
+    const barro = look?.piso?.(s) ?? 0;
     const br = nearRiver(road, s);
-    const water = br ? road.yAt((br.s0 + br.s1) / 2) - RIVER_Y : -999;
+    const water = br ? road.yAt((br.s0 + br.s1) / 2) - (br.agua ?? RIVER_Y) : -999;
     for (let c = 0; c < nc; c++) {
       const i = (r + 1) * Q + c + 1;
       const v = r * nc + c;
@@ -454,10 +494,10 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
       CC[v * 3 + 2] = col[2] * ao;
       setSplat(sp, v, W);
       A[v * 4] = lat;
-      A[v * 4 + 1] = r * step;
+      A[v * 4 + 1] = al0 + r * step;
       // no vão da ponte o chão de baixo não tem pista (o asfalto está no tabuleiro)
       A[v * 4 + 2] = br && s > br.s0 - 0.5 && s < br.s1 + 0.5 ? -9 : padAt(road, s, lat);
-      A[v * 4 + 3] = solid(K[r + 1], road.grade(s));
+      A[v * 4 + 3] = barro > 0 ? -20 * barro : solid(K[r + 1], road.grade(s));
     }
   }
   yield;
@@ -560,8 +600,11 @@ export function deckGeo(road: Road, br: Bridge, sA: number, sB: number, chunkS: 
 }
 
 /* ------------------------------ rio ------------------------------ */
-export function riverMaterial(q: GfxQ, sky: Sky): THREE.ShaderMaterial {
-  return fluidMaterial(q, sky, { look: { deep: '#2c3d2c', shallow: '#7d7a4e', opacity: 0.8, emissive: 0, spec: 0.9, flow: 1, kind: 0 }, waves: 0, flow: true, vertexColors: true, rough: 0.75, depth: 2.6, shore: 0.55 });
+export function riverMaterial(q: GfxQ, sky: Sky, barrenta = false): THREE.ShaderMaterial {
+  const m = fluidMaterial(q, sky, { look: barrenta ? { deep: '#3f2812', shallow: '#6e4a28', opacity: 0.94, emissive: 0, spec: 0.35, flow: 1, kind: 0 } : { deep: '#2c3d2c', shallow: '#7d7a4e', opacity: 0.8, emissive: 0, spec: 0.9, flow: 1, kind: 0 }, waves: 0, flow: true, vertexColors: true, rough: 0.75, depth: 2.6, shore: 0.55 });
+  // água grossa de barro espelha pouco céu e a espuma dela é encardida
+  if (barrenta) m.fragmentShader = m.fragmentShader.replace('col = refl * F + body * (1.0 - F);', 'col = refl * F * 0.3 + body * (1.0 - F * 0.3); foam *= 0.35;');
+  return m;
 }
 /** lâmina d'água que segue o leito; a margem rasa, a espuma e o sumiço vêm da profundidade de verdade */
 export function riverGeo(road: Road, br: Bridge): THREE.BufferGeometry {
@@ -577,7 +620,7 @@ export function riverGeo(road: Road, br: Bridge): THREE.BufferGeometry {
   const C = new Float32Array(n * 3);
   const F = new Float32Array(n * 3);
   const idx: number[] = [];
-  const wy = road.yAt(m) - RIVER_Y;
+  const wy = road.yAt(m) - (br.agua ?? RIVER_Y);
   L.forEach((lat, i) => {
     const c = m + road.riverBend(br, lat);
     const c2 = m + road.riverBend(br, lat + 1);

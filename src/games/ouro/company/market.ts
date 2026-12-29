@@ -6,7 +6,7 @@
  *    lotAt(cidade, lugar, agora, tomados) → frete daquele lugar, ou nada (vazio um instante entre dois)
  *    new Auc(cidade, lugar, n)  .to(agora, lances)  → leilão naquele segundo
  * ============================================================ */
-import { CARGO, far, KINDS, makeJob, near, paperKm, rng, SPECIAL, STOPS_ON, TOWNS, withStop, type Job, type Rng } from '../freight';
+import { CARGO, far, KINDS, ligadas, makeJob, near, paperKm, rng, SPECIAL, STOPS_ON, TOWNS, withStop, type Job, type Rng } from '../freight';
 
 /* ------------------------------ fretes ------------------------------ */
 /** sempre 5 fretes misturados: 2 grandes, 1 médio, 1 pequeno e 1 bem pequeno (uns 21 km) */
@@ -189,8 +189,10 @@ export class Auc {
     const R = rng(seed + 1);
     for (let i = 0; i < 3; i++) R();
     const from = R() < 0.4 ? town : Math.floor(R() * TOWNS.length);
-    let to = Math.floor(R() * TOWNS.length);
-    for (let i = 0; i < 9 && (to === from || paperKm(from, to) < 100); i++) to = (to + 5) % TOWNS.length;
+    const L = TOWNS.map((_, i) => i).filter((i) => i !== from && ligadas(from, i));
+    let k = Math.floor(R() * L.length);
+    for (let i = 0; i < 9 && paperKm(from, L[k]) < 100; i++) k = (k + 5) % L.length;
+    const to = L[k];
     const rich = bag.filter((k) => CARGO[k].pay > 1.1).concat(SPECIAL);
     this.job = makeJob(seed, rich[Math.floor(R() * rich.length)], from, to, R, 2.2);
     this.min = step50(this.job.pay * 0.08);

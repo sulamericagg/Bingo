@@ -177,7 +177,7 @@ export function legs(j: Job): Leg[] {
 /** acrescenta uma coleta numa cidade do caminho (a que menos desvia) e vira bitrem */
 export function withStop(j: Job, R: Rng): Job {
   const straight = paperKm(j.from, j.to);
-  const c = TOWNS.map((_, i) => i).filter((i) => i !== j.from && i !== j.to && paperKm(j.from, i) > straight * 0.2 && paperKm(i, j.to) > straight * 0.2).sort((a, b) => paperKm(j.from, a) + paperKm(a, j.to) - paperKm(j.from, b) - paperKm(b, j.to));
+  const c = TOWNS.map((_, i) => i).filter((i) => i !== j.from && i !== j.to && ligadas(i, j.from) && paperKm(j.from, i) > straight * 0.2 && paperKm(i, j.to) > straight * 0.2).sort((a, b) => paperKm(j.from, a) + paperKm(a, j.to) - paperKm(j.from, b) - paperKm(b, j.to));
   if (!c.length || straight < 200) return j;
   const town = c[Math.floor(R() * Math.min(3, c.length))];
   const same = KINDS.filter((k) => k !== j.cargo && CARGO[k].bed === CARGO[j.cargo].bed);
@@ -208,7 +208,21 @@ export function makeJob(id: number, cargo: Cargo, from: number, to: number, R: R
 }
 export const near = (town: number): number[] => mapa() ? perto(town).slice(0, 3) : [0, 1, 2].map((r) => (town % 8) + r * 8).filter((i) => i !== town);
 export const far = (town: number): number[] => mapa() ? perto(town).slice(TOWNS.length < 8 ? 0 : 2) : TOWNS.map((_, i) => i).filter((i) => i % 8 !== town % 8).sort((a, b) => paperKm(town, a) - paperKm(town, b));
-const perto = (town: number): number[] => TOWNS.map((_, i) => i).filter((i) => i !== town).sort((a, b) => paperKm(town, a) - paperKm(town, b));
+/** as duas cidades têm estrada aberta entre si? */
+export const ligadas = (a: number, b: number): boolean => (mapa()?.regiao?.(a) ?? 0) === (mapa()?.regiao?.(b) ?? 0);
+const perto = (town: number): number[] => TOWNS.map((_, i) => i).filter((i) => i !== town && ligadas(town, i)).sort((a, b) => paperKm(town, a) - paperKm(town, b));
+/** frete em caminhão da empresa de lá: leva o motorista para a outra região do mapa (e traz de volta). Um por dia */
+export function fora(day: number, town: number): Job | null {
+  const L = TOWNS.map((_, i) => i).filter((i) => !ligadas(town, i));
+  if (!L.length) return null;
+  const R = rng(day * 6151 + (mapa()?.regiao?.(town) ?? 0) * 7717 + 29);
+  for (let i = 0; i < 3; i++) R();
+  const V = (mapa()?.vitrine ?? []).filter(([a]) => L.includes(a));
+  if (!V.length) return null;
+  const [from, to] = V[day % V.length];
+  const C: Cargo[] = ['madeira', 'graos', 'fruta', 'racao', 'cafe', 'tijolo'];
+  return makeJob(900_000_000 + (day % 1_000_000) * 40 + from, C[Math.floor(R() * C.length)], from, to, R, 1.25);
+}
 /** o mural do dia saindo desta cidade, sempre o mesmo para o mesmo dia e cidade: 2 curtos de comboio em cima,
  *  6 diretos e 1 especial (dourado, com escolta, paga o dobro) */
 export function board(day: number, town: number): Job[] {

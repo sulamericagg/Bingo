@@ -2,7 +2,7 @@
  *  ESTRADA DO BRASIL — a rota (rota.ts) no formato que o motor de estrada entende (src/3d/road).
  *  Pontos a cada 2 m num pedaço de até 400 km; paradas, pontes e guarda-corpos só os de perto ficam na conta.
  * ============================================================ */
-import { type Bridge, DS, type Rail, Road, type Stop } from '../../3d/road/road';
+import { type Bridge, DS, HALF, type Rail, Road, type Stop } from '../../3d/road/road';
 import type { RoadLook } from '../../3d/road/look';
 import { ANTES, DEPOIS, PASSO, type Ponto, type Rota, TREVO } from './rota';
 
@@ -14,9 +14,12 @@ export class Estrada extends Road {
   get todasParadas(): readonly Stop[] {
     return this.todas.stops;
   }
+  get todasPontes(): readonly Bridge[] {
+    return this.todas.bridges;
+  }
   constructor(readonly rota: Rota, look: RoadLook, seed: number, s = 0) {
     super(seed, rota.L / 1000, { stops: [], after: DEPOIS, look, window: Math.min(MAX, Math.floor((ANTES + rota.L + DEPOIS) / DS) + 1) });
-    this.todas = { stops: paradas(rota), bridges: rota.pontes.map((b) => ({ s0: b.s0, s1: b.s1 })), rails: trilhos(rota) };
+    this.todas = { stops: paradas(rota), bridges: rota.pontes.map((b) => ({ s0: b.s0, s1: b.s1, feitio: b.feitio, agua: b.agua })), rails: trilhos(rota) };
     this.abre(s);
     this.tudo();
   }
@@ -33,6 +36,13 @@ export class Estrada extends Road {
     // acabou o pedaço guardado (só na escala real): abre o seguinte
     const fim = this.s0 + this.n * DS;
     if (s > fim - 9000 && fim < this.end) this.preenche(s - 9000);
+  }
+  /** na terra a roda sobe e desce nas costelas e panelas; na ponte de tábua, treme */
+  override ground(s: number, lat: number, y0: number): number {
+    const g = super.ground(s, lat, y0);
+    if (!this.rota.temTerra || Math.abs(lat) > HALF + 0.4 || !this.rota.barro(s)) return g;
+    if (this.bridges.some((b) => s > b.s0 && s < b.s1)) return g + 0.008 * Math.sin(s * 9.2);
+    return g + 0.022 * Math.sin(s * 1.05 + lat * 1.9) + 0.03 * Math.sin(s * 0.41 - lat * 0.8) + 0.018 * Math.sin(s * 2.7 + lat) - 0.02;
   }
   private poe(a: number, b: number): void {
     const t = this.todas;
@@ -113,7 +123,7 @@ export function trevoDe(p: Ponto, i: number): Stop {
 function trilhos(R: Rota): Rail[] {
   const out: Rail[] = [];
   const longe = (s: number) => !R.pontos.some((p) => Math.abs(p.s - s) < TREVO + 20);
-  for (const b of R.pontes) for (const side of [1, -1] as const) out.push({ s0: b.s0 - 52, s1: b.s0 - 0.5, side }, { s0: b.s1 + 0.5, s1: b.s1 + 52, side });
+  for (const b of R.pontes) for (const side of [1, -1] as const) out.push({ s0: b.s0 - 52, s1: b.s0 - 0.5, side, madeira: !!b.feitio }, { s0: b.s1 + 0.5, s1: b.s1 + 52, side, madeira: !!b.feitio });
   for (const side of [1, -1] as const) {
     let a = -1;
     for (let s = 300; s < R.L - 300; s += PASSO) {
@@ -121,7 +131,7 @@ function trilhos(R: Rota): Rail[] {
       const cai = k * side < -1 / 460 && R.lado(s, side > 0 ? 1 : 2) < -7 && longe(s) && !R.pontes.some((b) => s > b.s0 - 60 && s < b.s1 + 60);
       if (cai && a < 0) a = s;
       if (!cai && a >= 0) {
-        if (s - a >= 60) out.push({ s0: a, s1: s, side });
+        if (s - a >= 60) out.push({ s0: a, s1: s, side, madeira: R.barro((a + s) / 2) });
         a = -1;
       }
     }

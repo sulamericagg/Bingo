@@ -39,7 +39,7 @@ export class RoadWorld {
     readonly road: Road,
     private scene: THREE.Scene,
     r: THREE.WebGLRenderer,
-    private env: Environment,
+    readonly env: Environment,
     readonly tier: Tier,
     /** construções de quem usa, no pedaço [sA, sB) */
     private extra: Extra = () => undefined,
@@ -47,7 +47,7 @@ export class RoadWorld {
     this.ahead = [480, 560, 720, 800][tier];
     this.mat = roadMaterial(tier, !!road.plan?.look);
     this.mat.u.uOrg.value.set(road.ox % 16128, road.oz % 16128);
-    this.water = riverMaterial(env.quality, env.sky);
+    this.water = riverMaterial(env.quality, env.sky, !!road.plan?.look?.barrenta);
     this.far = new FarLand(road, this.mat, tier);
     scene.add(this.far.mesh);
     this.green = new Green(road, scene, r, tier);
@@ -188,7 +188,7 @@ export class RoadWorld {
     yield;
     for (const br of road.bridges) {
       if (br.s1 < sA - 20 || br.s0 > sB + 20) continue;
-      own(deckGeo(road, br, sA, sB, sA), this.mat);
+      if (!br.feitio) own(deckGeo(road, br, sA, sB, sA), this.mat);
       const m = (br.s0 + br.s1) / 2;
       if (m >= sA && m < sB) own(riverGeo(road, br), this.water);
     }

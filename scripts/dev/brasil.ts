@@ -8,6 +8,7 @@ import { Traffic } from '../../src/3d/road/traffic';
 import { RoadWorld } from '../../src/3d/road/world';
 import { Atmos } from '../../src/games/garimpo/atmos';
 import { Acontece, type Escala, Gado, viagem } from '../../src/ouro-app/brasil';
+import { Balsa, Terra } from '../../src/ouro-app/brasil/amazonia';
 
 const q = new URLSearchParams(location.search);
 const tier = +(q.get('n') ?? 2) as Tier;
@@ -40,6 +41,10 @@ const gado = new Gado(scene, road, look, tier);
 gado.tudo();
 let euS = 0;
 const vida = new Acontece(scene, land, road, look, gado, tier, { fx: atmos.env.particles ?? null, hora: () => hour, chuva: () => clima.rain, trafego: () => traffic, eu: () => ({ s: euS, lat: -1.9, v: 0 }) });
+const eu = { fx: atmos.env.particles ?? null, hora: () => hour, chuva: () => clima.rain, trafego: () => traffic, eu: () => ({ s: euS, lat: -1.9, v: +(q.get('v') ?? 0) }) };
+const terra = rota.temTerra ? new Terra(road, land, eu, ceu as 'clear', q.has('rico') ? q.get('rico') === '1' : undefined) : null;
+const balsas = road.todasPontes.filter((b) => b.feitio === 'balsa').map((b) => new Balsa(road, b, 0));
+for (const b of balsas) b.nasce(scene, land, eu);
 const truck = buildHauler(LOOK_GOLD);
 scene.add(truck.root);
 let traffic: Traffic | null = null;
@@ -82,6 +87,13 @@ function vai(s: number, cam: string | number[], carros = true): Record<string, u
   for (let i = 0; i < 40; i++) land.update(camera, 0.05, s, clima.rain);
   // acontecimento pedido: anda `segundos` antes da foto
   euS = s;
+  if (terra) for (let i = 0; i < 50; i++) {
+    euS = s - (50 - i) * 0.4;
+    terra.quadro(1 / 30, i / 30);
+    for (const b of balsas) b.quadro(i / 30, eu);
+    atmos.env.particles?.update(1 / 30, camera);
+    if (i === 49) euS = s;
+  }
   if (evento) {
     vida.dispose();
     vida.poe(evento.tipo as never, s + evento.ds);

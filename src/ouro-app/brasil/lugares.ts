@@ -10,8 +10,11 @@ import { HALF } from '../../3d/road/road';
 import type { Solids } from '../../3d/road/solids';
 import type { RoadWorld } from '../../3d/road/world';
 import { acude } from './acude';
+import { margem, mouroes, ponteDeTabua } from './amazonia';
 import { cerro } from './cerro';
 import type { Look } from './bioma';
+import { emObras, PAINEL, painel } from './letreiro';
+import { parada } from './nomes';
 import type { Estrada } from './estrada';
 import { aviso, type Aviso, type Placa, placa } from './placas';
 import { COLUNA, portico } from './portico';
@@ -174,6 +177,27 @@ export class Lugares {
       yield* trevo(road, land, p, grp);
       yield* this.postes(p, grp);
       yield* this.marco(p, grp);
+    }
+    for (const b of road.bridges) {
+      const m = (b.s0 + b.s1) / 2;
+      if (!b.feitio || m < sA || m >= sB) continue;
+      yield;
+      if (b.feitio === 'balsa') margem(road, land, b, grp);
+      else ponteDeTabua(road, land, b, grp);
+    }
+    for (const r of road.rails) {
+      if (!r.madeira || r.s1 < sA || r.s0 > sB) continue;
+      yield;
+      mouroes(road, land, r, sA, sB, grp);
+    }
+    // fim do que está aberto, na frente e atrás
+    for (const [s, d] of [[R.L + 184, 1], [-118, -1]] as const) if (s >= sA && s < sB) (yield, emObras(road, land, s, d, grp));
+    for (const p of road.todasParadas) {
+      const s = p.s - (p.half ?? 45) - PAINEL.antes;
+      if ((p.kind !== 'station' && p.kind !== 'rest') || s < sA || s >= sB) continue;
+      yield;
+      const n = parada(R.uf(p.s), R.r(p.s) / 1000, p.kind === 'station');
+      land.place(grp, painel(n.nome, n.fala, n.cor, land.tier < 2), s, p.side * PAINEL.lat, Math.PI + p.side * 0.12);
     }
     const pal = look.palomas;
     if (pal && pal.s >= sA && pal.s < sB) yield* cerro(road, land, look, pal, grp);

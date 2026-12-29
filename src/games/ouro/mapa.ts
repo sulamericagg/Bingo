@@ -4,6 +4,10 @@ import type { Job } from './freight';
 
 export interface Mapa {
   cidades: { nome: string; uf: string }[];
+  /** região da cidade: entre regiões diferentes ainda não há estrada aberta */
+  regiao?(i: number): number;
+  /** trechos de apresentação: o frete que leva à outra região sai de um deles */
+  vitrine?: [number, number][];
   /** quilômetros de estrada entre duas cidades */
   km(a: number, b: number): number;
   /** km do papel → km dirigidos */
