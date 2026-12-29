@@ -513,3 +513,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T56** ACAMPAMENTO na lateral da carreta, montado como peça de encaixe: mira na caixa, abre, tira o banquinho (contorno verde onde pode pôr, vermelho perto demais do caminhão), senta DE VERDADE nele (mãos na perna), guarda de volta mirando na caixa (fica verde o lugar dele). O mesmo com fogareiro, panela, garrafa.
 - **T57** Almoço do comboio: um cozinha para todos; cada amigo pega um banquinho, senta em volta e come; a panela tem porções que vão acabando; acabou, cozinha de novo com receita rápida. Tudo aparece para todos no online.
 - **T58** Preços de comida reais: restaurante é CARO (R$ 150 a 200 conforme o lugar); cozinhar na caixa é barato; besteira é barata e dá pouca energia, comida boa custa mais e dá mais.
+- **T59** No posto basta PARAR (velocidade zero na área certa) para as opções aparecerem, com a carreta engatada. Nunca exigir desengate.
