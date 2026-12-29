@@ -39,7 +39,7 @@ const HINGE: [number, number, number, boolean][] = [
   [-BOX_W / 2 + T / 2, 0, Math.PI / 2, true],
 ];
 /** as curtas ficam por baixo das compridas */
-const hingeY = (short: boolean) => BOX_H / 2 + T * (short ? -0.5 : 0.45);
+const hingeY = (short: boolean) => BOX_H / 2 + T * (short ? -0.75 : 0.45);
 export function boxGeo(): NonNullable<typeof G> {
   if (G) return G;
   const [w, h, d] = [BOX_W, BOX_H, BOX_D];
@@ -107,6 +107,8 @@ export function openBoxGroup(side: THREE.Material, card: THREE.Material): THREE.
   const flaps: { o: THREE.Object3D; s: boolean }[] = [];
   for (const [x, z, ry, s] of HINGE) {
     const o = add(s ? q.flapS : q.flapL, card);
+    // a aba é fina demais para o mapa de sombra (sairia pontilhada na dobra)
+    o.castShadow = false;
     o.rotation.order = 'YXZ';
     o.position.set(x, hingeY(s), z);
     o.rotation.y = ry;

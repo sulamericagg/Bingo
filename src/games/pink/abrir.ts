@@ -196,7 +196,6 @@ export function maoBloop(skin: THREE.Material, side: number): THREE.Group {
   g.add(b.build({ shadow: false }));
   return g;
 }
-const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -204,35 +203,72 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 const _l = new THREE.Vector3();
 const _d = new THREE.Vector3();
-/** cilindro de 1 m esticado de a até b (a junta continua redonda) */
-function stretch(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
-  _d.subVectors(b, a);
-  const len = Math.max(0.01, _d.length());
-  m.position.copy(a);
-  m.scale.set(1, len, 1);
-  m.children[0].scale.set(1, 1 / len, 1);
-  m.quaternion.setFromUnitVectors(UP, _d.divideScalar(len));
+const ANEIS = 14;
+const LADO = 12;
+/** braço numa curva só, do punho ao ombro: sai reto da mão, sem quina no punho nem no cotovelo */
+class Braco {
+  readonly mesh: THREE.Mesh;
+  private pos: THREE.BufferAttribute;
+  private nor: THREE.BufferAttribute;
+  private c = new THREE.CubicBezierCurve3();
+  private n = new THREE.Vector3();
+  private bi = new THREE.Vector3();
+  constructor(skin: THREE.Material) {
+    const g = new THREE.BufferGeometry();
+    const n = (ANEIS + 1) * LADO;
+    g.setAttribute('position', (this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3)));
+    g.setAttribute('normal', (this.nor = new THREE.BufferAttribute(new Float32Array(n * 3), 3)));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    const ix: number[] = [];
+    for (let i = 0; i < ANEIS; i++)
+      for (let j = 0; j < LADO; j++) {
+        const [a, b] = [i * LADO + j, i * LADO + ((j + 1) % LADO)];
+        ix.push(a, b, a + LADO, b, b + LADO, a + LADO);
+      }
+    g.setIndex(ix);
+    this.mesh = new THREE.Mesh(g, skin);
+    this.mesh.frustumCulled = false;
+  }
+  set(p: THREE.Vector3, back: THREE.Vector3, el: THREE.Vector3, om: THREE.Vector3): void {
+    this.c.v0.copy(p);
+    this.c.v1.copy(p).addScaledVector(back, 0.1);
+    this.c.v2.copy(el);
+    this.c.v3.copy(om);
+    for (let i = 0; i <= ANEIS; i++) {
+      const t = i / ANEIS;
+      this.c.getPoint(t, _b);
+      this.c.getTangent(t, _d);
+      // referência fixa (o braço nunca aponta de lado para a câmera por inteiro)
+      this.n.set(0.15, 1, 0.35);
+      this.n.addScaledVector(_d, -this.n.dot(_d)).normalize();
+      this.bi.crossVectors(_d, this.n).normalize();
+      const r = 0.033 + 0.012 * Math.min(1, t * 1.6);
+      for (let j = 0; j < LADO; j++) {
+        const k = (j / LADO) * Math.PI * 2;
+        const [cs, sn] = [Math.cos(k), Math.sin(k)];
+        const [x, y, z] = [this.n.x * cs + this.bi.x * sn, this.n.y * cs + this.bi.y * sn, this.n.z * cs + this.bi.z * sn];
+        const o = i * LADO + j;
+        this.nor.setXYZ(o, x, y, z);
+        this.pos.setXYZ(o, _b.x + x * r, _b.y + y * r, _b.z + z * r);
+      }
+    }
+    this.pos.needsUpdate = this.nor.needsUpdate = true;
+  }
 }
+const ZERO = new THREE.Quaternion();
 const TIP = new THREE.Vector3(0, -0.02, -0.1);
 
 export class MaosCaixa {
   readonly root = new THREE.Group();
-  private h: { side: number; hand: THREE.Group; arm: THREE.Mesh; up: THREE.Mesh; p: THREE.Vector3; q: THREE.Quaternion }[] = [];
+  private h: { side: number; hand: THREE.Group; arm: Braco; p: THREE.Vector3; q: THREE.Quaternion }[] = [];
   constructor(kit: Kit) {
     const col = paperBodyColor(mySpec());
     const skin = kit.plain('braco' + col, col, 0.55, 0, { envK: 0.5 });
     for (const side of [-1, 1]) {
       const hand = maoBloop(skin, side);
-      const seg = (r1: number, r0: number) => {
-        const a = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, 1, 16, 1, true).translate(0, 0.5, 0), skin);
-        // punho e cotovelo arredondados
-        a.add(new THREE.Mesh(new THREE.SphereGeometry(r0, 14, 10), skin));
-        return a;
-      };
-      const arm = seg(0.041, 0.034);
-      const up = seg(0.046, 0.041);
-      this.root.add(hand, arm, up);
-      this.h.push({ side, hand, arm, up, p: new THREE.Vector3(), q: new THREE.Quaternion() });
+      const arm = new Braco(skin);
+      this.root.add(hand, arm.mesh);
+      this.h.push({ side, hand, arm, p: new THREE.Vector3(), q: new THREE.Quaternion() });
     }
     this.root.visible = false;
   }
@@ -278,14 +314,25 @@ export class MaosCaixa {
       }
       h.hand.position.copy(h.p).applyMatrix4(box.matrix);
       h.hand.quaternion.copy(box.quaternion).multiply(h.q);
-      // antebraço: do punho até o cotovelo, fora do quadro
-      _a.set(0, 0.004, 0.045).applyQuaternion(h.hand.quaternion).add(h.hand.position);
-      const ombro = _s.set(s * 0.46, -0.78, -0.52);
-      // com a mão em cima da caixa o cotovelo sai para o lado (o braço nunca atravessa o papelão)
-      const el = _l.copy(_a).lerp(ombro, 0.42);
-      el.lerp(_b.set(s * (BOX_W / 2 + 0.13), Math.max(_a.y - 0.05, box.position.y + 0.08), Math.min(_a.z + 0.1, -0.8)), over);
-      stretch(h.arm, _a, el);
-      stretch(h.up, el, ombro);
+      const ombro = _s.set(s * 0.46, -0.78, -0.5);
+      // mão em cima da caixa: o cotovelo sai para o lado (o braço nunca atravessa o papelão); na frente dela, vem reto
+      const lado = over * smooth((BOX_D / 2 + 0.06 - h.p.z) / 0.1);
+      const punho = () => _a.set(0, 0.004, 0.04).applyQuaternion(h.hand.quaternion).add(h.hand.position);
+      punho();
+      const el = _l.copy(_a).lerp(ombro, 0.45);
+      el.lerp(_b.set(s * (BOX_W / 2 + 0.3), Math.max(_a.y, box.position.y + 0.14), Math.min(_a.z + 0.16, -0.72)), lado);
+      if (over > 0) {
+        // a mão acompanha o antebraço (o punho não quebra), girando em volta da ponta dos dedos
+        const ponta = TIP.clone().applyQuaternion(h.hand.quaternion).add(h.hand.position);
+        _d.set(0, 0, 1).applyQuaternion(h.hand.quaternion);
+        _q.setFromUnitVectors(_d, _b.subVectors(el, _a).normalize());
+        _q.slerp(ZERO, 1 - 0.6 * over);
+        h.hand.quaternion.premultiply(_q);
+        h.hand.position.copy(ponta).sub(_b.copy(TIP).applyQuaternion(h.hand.quaternion));
+        punho();
+      }
+      const back = new THREE.Vector3(0, 0, 1).applyQuaternion(h.hand.quaternion);
+      h.arm.set(_a, back, el, ombro);
     }
   }
   hide(): void {
