@@ -347,7 +347,7 @@ S('bumerangue', 1, 'bancada', ['TT.', '..T'], { T: 'tabua' });
 S('dinamite', 2, 'oficina', ['PCP', 'GPG'], { P: 'carvao', C: 'corda', G: 'gosma' });
 S('muda', 1, 'mao', ['F', 'G'], { F: 'folha', G: 'graveto' });
 L('semente', 2, 'mao', [['trigo', 1]]);
-// ferramentas: madeira/pedra na bancada, metais na bigorna
+// ferramentas: até o cobre na bancada (o ferro só sai com picareta de cobre, e a bigorna é de ferro); o resto na bigorna
 const TOOL_PAT: Record<string, string[]> = {
   pick: ['MMM', 'MG.', '.G.'],
   axe: ['MM', 'MG', '.G'],
@@ -357,7 +357,7 @@ const TOOL_PAT: Record<string, string[]> = {
 };
 for (let i = 0; i < TOOL_TIERS.length; i++) {
   const T = TOOL_TIERS[i];
-  for (const k of Object.keys(TOOL_PAT)) S(`${k}_${T.key}`, 1, i < 2 ? 'bancada' : 'bigorna', TOOL_PAT[k], { M: T.mat, G: 'graveto' });
+  for (const k of Object.keys(TOOL_PAT)) S(`${k}_${T.key}`, 1, i < 3 ? 'bancada' : 'bigorna', TOOL_PAT[k], { M: T.mat, G: 'graveto' });
 }
 const ARMOR_PAT = [
   ['MMM', 'M.M'],
@@ -367,7 +367,7 @@ const ARMOR_PAT = [
 ];
 for (let i = 0; i < ARMOR_TIERS.length; i++) {
   const T = ARMOR_TIERS[i];
-  for (let s = 0; s < 4; s++) S(`${ARMOR_NAMES[s][0]}_${T.key}`, 1, i === 0 ? 'bancada' : 'bigorna', ARMOR_PAT[s], { M: T.mat });
+  for (let s = 0; s < 4; s++) S(`${ARMOR_NAMES[s][0]}_${T.key}`, 1, i < 2 ? 'bancada' : 'bigorna', ARMOR_PAT[s], { M: T.mat });
 }
 // peças de construção (bancada)
 const PIECE_PAT: Record<string, [string[], number]> = {
