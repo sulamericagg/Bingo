@@ -45,23 +45,33 @@ function studio(): void {
 
 function shoot(p: Product, w: number, h: number): HTMLCanvasElement | null {
   if (!R || !K) return null;
-  studio();
-  const s = scene!;
-  const c = cam!;
   const g = productMesh(K, p, { q: 2 });
   const [a, b, d] = SHAPE_DIM[p.shape];
   // três quartos para o que é deitado; quase de frente para frasco e caixa
   const flat = b < Math.max(a, d) * 0.75;
-  g.rotation.y = flat ? 0.5 : 0.28;
+  const cv = studioShot(g, [a, b, d], w, h, flat ? 0.5 : 0.28, flat ? 0.5 : 0.16);
+  g.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
+  return cv;
+}
+/** foto de estúdio de qualquer modelo (pés em y = 0), fundo transparente e sombra macia */
+export function studioShot(g: THREE.Object3D, [a, b, d]: [number, number, number], w: number, h: number, yaw: number, el: number, before?: (c: THREE.Camera) => void): HTMLCanvasElement | null {
+  if (!R || !K) return null;
+  studio();
+  const s = scene!;
+  const c = cam!;
+  const flat = b < Math.max(a, d) * 0.75;
+  g.rotation.y = yaw;
   s.add(g);
   const rad = 0.5 * Math.hypot(a, b, d) * (flat ? 0.88 : 0.93);
   c.aspect = w / h;
   const fov = (c.fov * Math.PI) / 360;
   const dist = rad / Math.sin(fov) / Math.min(1, c.aspect) / 1.02;
-  const el = flat ? 0.5 : 0.16;
+  c.far = dist + 10;
   c.position.set(0, b / 2 + Math.sin(el) * dist, Math.cos(el) * dist);
   c.lookAt(0, b / 2, 0);
   c.updateProjectionMatrix();
+  c.updateMatrixWorld();
+  before?.(c);
   const key = w * 10000 + h;
   let rt = RT.get(key);
   if (!rt) RT.set(key, (rt = new THREE.WebGLRenderTarget(w, h, { samples: 4 })));
@@ -80,7 +90,6 @@ function shoot(p: Product, w: number, h: number): HTMLCanvasElement | null {
   R.setClearColor(ocol, oa);
   R.shadowMap.enabled = oshadow;
   s.remove(g);
-  g.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
   const cv = document.createElement('canvas');
   cv.width = w;
   cv.height = h;

@@ -331,7 +331,7 @@
 .nc-bagbtn .h3-ic{width:26px;height:26px}
 .nc-bagbtn em{font:800 9.5px/14px var(--font,Fredoka,sans-serif);padding:0 4px}
 .nc-top .nc-btn.round,.nc-top .h3-b{width:36px;height:36px}
-.h3-b.nc-use{--z:78px}
+.h3-b.nc-use{--z:66px}
 .nc-use b{font-size:10.5px;padding:2px 7px}
 .h3-b.nc-throw{right:78px;bottom:84px}
 .nc-place .h3-b{--z:60px}
@@ -351,3 +351,6 @@
   .nc-root .nb-row{bottom:calc(var(--nb) + var(--hot) + 62px)}
   .h3-b.nc-throw{bottom:calc(var(--nb) + var(--hot) + 78px)}
 }
+
+/* ordem do dono (29/12): sem sombra nem aro */
+.nc-hud .nc-objchip,.nc-objchip{box-shadow:none;background:rgba(18,17,20,.46);text-shadow:none}
