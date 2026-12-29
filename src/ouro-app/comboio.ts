@@ -1,5 +1,6 @@
 /* COMBOIO COM AMIGOS — até 6, por código de 5 letras. "Criar" mostra o código; "Entrar" digita. Sem conversa escrita.
  * A sala, o frete do líder e os caminhões são do jogo (games/ouro/convoy.ts); aqui é a porta e o selo do canto. */
+import { ping as anotaPing } from './erros';
 import type { PartySeat } from '../party/contract';
 import { audio } from '../core/audio';
 import { bus } from '../core/events';
@@ -72,6 +73,7 @@ export function reportPlaying(_jogo: string, code: string): void {
   document.getElementById('app')!.appendChild(selo);
 }
 export function sinal(gente: number, max: number, ms: number): void {
+  anotaPing(ms);
   if (!selo) return;
   selo.querySelector('span')!.textContent = `${gente}/${max}${ms > 0 ? ` · ${ms} ms` : ''}`;
   selo.dataset.q = ms > 400 ? 'ruim' : ms > 180 ? 'meio' : 'bom';

@@ -526,3 +526,7 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T69** VALIDADE: fruta e fresco vencem depressa, enlatado dura. Durante a viagem não vence; ao preparar a próxima, o vencido fica travado e não pode ser levado. Conta o tempo do jogo e o tempo fora do jogo.
 - **T70** TELA INICIAL: sem "Jogar" separado de "save". São 3 vagas de empresa; cada cartão mostra nome da empresa, dia em que criou, último dia que jogou, e três botões: play, editar, excluir. Vaga vazia = criar do zero ou "trazer da nuvem".
 - **T71** LOGIN bonito, com nuvem: limite de 3 empresas também na conta. Em celular novo: puxar uma empresa da nuvem (substitui a da vaga escolhida, avisando que perde aquele save) ou subir a daqui no lugar de uma das 3 de lá.
+- **T72** Link com QR para os amigos baixarem o teste (página /ouro/ no servidor).
+- **T73** Arquivo automático dos erros dos jogadores, com ranking no painel (feito em código: src/ouro-app/erros.ts, server/ouro-erros.ts).
+- **T74** NADA SE PERDE ao atualizar, em jogo nenhum (docs/SAVES.md; prova scripts/dev/saves.ts, rodar antes de todo APK).
+- **T75** ONLINE vale para a carreira: entra com a empresa, precisa de login; anônimo joga mas não ganha nada; ao fazer login depois, escolhe puxar a empresa da conta ou pôr a do anônimo no lugar.
