@@ -1,0 +1,20 @@
+// Projeto Android do Ouro Truck. As versões são as mesmas do Bloop World (../android/variables.gradle);
+// o Gradle também: rode ../android/gradlew -p . (scripts/ouro-app/apk.sh faz tudo).
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+    }
+}
+
+apply from: '../android/variables.gradle'
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}

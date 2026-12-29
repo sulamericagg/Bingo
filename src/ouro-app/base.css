@@ -1,0 +1,27 @@
+/* Base do aplicativo. As variáveis --edge-*, --safe-* e --font são as que o jogo espera (iguais às de ui/styles.css). */
+@font-face{font-family:'Barlow SC';font-weight:600;font-display:block;src:url(./fontes/latin-ext-600.woff2) format('woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0}
+@font-face{font-family:'Barlow SC';font-weight:700;font-display:block;src:url(./fontes/latin-ext-700.woff2) format('woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0}
+@font-face{font-family:'Barlow SC';font-weight:800;font-display:block;src:url(./fontes/latin-ext-800.woff2) format('woff2');unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20C0}
+@font-face{font-family:'Barlow SC';font-weight:600;font-display:block;src:url(./fontes/latin-600.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:'Barlow SC';font-weight:700;font-display:block;src:url(./fontes/latin-700.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:'Barlow SC';font-weight:800;font-display:block;src:url(./fontes/latin-800.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122,U+2212}
+:root{
+  --font:'Barlow SC','Roboto Condensed','Noto Sans','Noto Sans CJK JP',system-ui,sans-serif;
+  --edge-t:max(env(safe-area-inset-top,0px),8px);--edge-l:max(env(safe-area-inset-left,0px),12px);--edge-r:max(env(safe-area-inset-right,0px),12px);--edge-b:max(env(safe-area-inset-bottom,0px),12px);
+  --safe-top:env(safe-area-inset-top,0px);--safe-bot:env(safe-area-inset-bottom,0px);--ad-bottom:0px;
+  font-family:var(--font);color-scheme:dark;
+}
+@media (pointer:coarse) and (orientation:landscape){:root{--edge-l:max(env(safe-area-inset-left,0px),44px);--edge-r:max(env(safe-area-inset-right,0px),48px);--edge-b:max(env(safe-area-inset-bottom,0px),14px)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c0906;color:#fff;touch-action:manipulation;overscroll-behavior:none}
+input{user-select:text;-webkit-user-select:text}
+button{font-family:inherit;border:0;cursor:pointer;color:inherit;background:none}
+.hidden{display:none!important}
+.ico{display:inline-block;flex:none;vertical-align:-.28em;overflow:visible}
+#app{position:fixed;inset:0}
+/* só com as moedas do outro aplicativo */
+.oe-swap{display:none!important}
+/* carreira sem internet: nada de aba Online nem selo de comboio, até o comboio existir aqui */
+.oe-top nav [data-v=online],.oe-cr{display:none!important}
+/* a aba Empresa ainda não tem tela: TIRE ESTA LINHA quando ela abrir */
+.oe-top nav [data-v=empresa]{display:none!important}

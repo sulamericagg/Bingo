@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-const config: CapacitorConfig = {
+const bloop: CapacitorConfig = {
   appId: 'com.teamross.bloopworld',
   appName: 'Bloop World',
   webDir: 'dist',
@@ -28,4 +28,15 @@ const config: CapacitorConfig = {
   },
 };
 
-export default config;
+// Ouro Truck como aplicativo próprio (docs/OURO-APP.md): outra pasta, outro projeto Android, só os plugins que ele usa
+const ouro: CapacitorConfig = {
+  appId: 'com.teamross.ourotruck',
+  appName: 'Ouro Truck',
+  webDir: 'dist-ouro',
+  backgroundColor: '#070503',
+  includePlugins: ['@capacitor/app', '@capacitor/haptics', '@capacitor/splash-screen', '@capacitor/status-bar'],
+  android: { path: 'android-ouro', backgroundColor: '#070503' },
+  plugins: { SplashScreen: { launchShowDuration: 700, backgroundColor: '#070503', showSpinner: false } },
+};
+
+export default process.env.APP === 'ouro' ? ouro : bloop;
