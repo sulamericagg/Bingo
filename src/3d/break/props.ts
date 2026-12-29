@@ -62,10 +62,10 @@ export const shelf = (h = 1.8): Model =>
     b.box(0.9, h, 0.015, 0, h / 2, -0.143, 0);
     const n = Math.round(h / 0.36);
     for (let i = 0; i <= n; i++) b.box(0.9, 0.024, 0.29, 0, (h * i) / n, 0, 0.003);
-    const C = [0xb84232, 0x3470a8, 0xd8a832, 0x44905a, 0x7c50a0, 0xe6dcc8];
+    const C = [0x7d4a40, 0x4c6072, 0xa38a5c, 0x5d6f5e, 0x63556a, 0xd6cdba];
     for (let i = 0; i < n; i++) {
       if (b.lo) {
-        b.use(CLOTH, C[i % 6]).box(0.7, 0.2, 0.18, -0.06, (h * i) / n + 0.115, 0.02, 0);
+        for (let k = 0; k < 3; k++) b.use(CLOTH, C[(i * 2 + k) % 6]).box(0.24, 0.2 - 0.03 * ((i + k) % 2), 0.18, -0.29 + k * 0.25, (h * i) / n + 0.115, 0.02, 0);
         continue;
       }
       let x = -0.43;

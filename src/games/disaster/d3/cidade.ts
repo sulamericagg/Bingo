@@ -148,7 +148,7 @@ const pisoPedra = (w: number, d: number): Model =>
 const VAGAS = [2.42, 5.07, 7.72, 10.37];
 const vagasM = (w: number, d: number, q: 1 | -1, tr: boolean): Model =>
   model(`vagas${w}|${d}|${q}|${tr}`, (b) => {
-    b.use(KS.cement, 0x9b968c).box(w, 0.008, d, 0, 0.004, 0, 0);
+    b.use(KS.cement, 0xb0a28c).box(w, 0.008, d, 0, 0.004, 0, 0);
     if (!tr) return;
     const zt = -d / 2;
     b.use(KS.road, 0xd9d4c6);
@@ -159,7 +159,7 @@ const vagasM = (w: number, d: number, q: 1 | -1, tr: boolean): Model =>
       if (b.far) continue;
       for (let i = 0; i < 3; i++) {
         const [a, c, r] = [rnd(x + i * 3.1), rnd(x * 2 + i), 0.07 + 0.2 * rnd(x * 5 + i * 1.7)];
-        b.use([0.28, 0, 0, 0], tone(0x4a463f, 0.85 + 0.3 * a)).cyl(r, 0.002, 'y', xx + (a - 0.5) * 0.9, 0.0105, zt + 1.4 + c * 2.2, b.lo ? 8 : 16, 0);
+        b.use([0.62, 0, 0, 0], tone(0x3a362f, 0.85 + 0.3 * a)).cyl(r, 0.002, 'y', xx + (a - 0.5) * 0.9, 0.0105, zt + 1.4 + c * 2.2, b.lo ? 8 : 16, 0);
       }
     }
   });
@@ -337,7 +337,7 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
     mv(elevador(L), um - 0.75, D - 0.2, ry.frente, 'deco');
     if (L === 0) {
       kit.put(b, pisoPedra(+(T - 0.4).toFixed(2), +(VS - 0.2).toFixed(2)), X(T / 2), y, Z(VS / 2 + 0.05), { kind: 'deco', deb: 'concrete' });
-      kit.put(b, pisoPedra(+(T - U0 - SW - 0.25).toFixed(2), +(D - VS - 0.35).toFixed(2)), X(um), y, Z(VS + (D - VS) / 2 - 0.05), { kind: 'deco', deb: 'concrete' });
+      kit.put(b, pisoPedra(+(T - U0 - SW - 0.14).toFixed(2), +(D - VS - 0.17).toFixed(2)), X(um), y, Z(VS - 0.05 + (D - VS - 0.17) / 2), { kind: 'deco', deb: 'concrete' });
       mv(elevador(L + 1), um + 0.95, D - 0.2, ry.frente, 'deco');
       mv(rug(0x5b5f5c, 1.9, 1.2), porta, 1.05, 0, 'deco', 0.012);
       mv(portaria(), T - 1.55, 4.3, ry.frente);
@@ -580,7 +580,6 @@ const balcao = (): Model =>
 const rampaM = (L: number, w: number, h: number): Model =>
   model(`rampa${L}-${w}-${h}`, (b) => {
     const a = Math.atan2(h, L);
-    b.use(KS.concrete, 0xa8a499).plate([[-w / 2, -0.24], [w / 2, -0.24], [w / 2, 0], [-w / 2, 0]], 0.01, 0, -99, 0, 0);
     b.at(0, h / 2, 0, () => {
       const l = Math.hypot(L, h);
       b.use(KS.concrete, 0xa8a499).box(l, 0.22, w - 0.03, 0, -0.11, 0, 0);

@@ -260,6 +260,26 @@ for (const map of maps)
       { map, s },
     );
     diz(`D5 ${map} ${s}`, e);
+    const q = await page.evaluate(
+      ({ map, s }) => {
+        const g = window.dz3;
+        g.forceRound(map, ['terremoto'], s * 21, 2);
+        g.phase = 'prepare';
+        g.phaseDur = 1e9;
+        const K = g.kit;
+        const carros = K.parts.filter((p) => p.keep);
+        // nenhuma peça nasce com caixa fora do mapa (jogava o andar através do chão)
+        const o = { ruim: 0, blocos: K.blocks.length, fundo: K.blocks.filter((b) => b.y < -4).map((b) => b.name), carros: carros.length, sumiram: 0, enterrados: 0 };
+        for (let i = 0; i < K.blocks.length; i++) if (/ 1$/.test(K.blocks[i].name)) K.creak(i, 0.4, { mode: 'drop', px: 0, pz: 0, dx: 0, dz: 0 });
+        for (let i = 0; i < 400; i++) g.update(1 / 30);
+        o.sumiram = carros.filter((p) => p.st === 3).length;
+        o.enterrados = carros.filter((p) => p.st === 0 && p.cy < -0.6).length;
+        o.ruim = o.fundo.length + o.sumiram + o.enterrados;
+        return o;
+      },
+      { map, s },
+    );
+    diz(`andares caem no chão ${map} ${s}`, q);
   }
 await browser.close();
 console.log(ruim ? `${ruim} prova(s) reprovada(s)` : 'todas as provas passaram');
