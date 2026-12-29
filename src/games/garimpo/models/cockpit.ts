@@ -523,9 +523,8 @@ export class Cockpit {
       const [x, y, z] = this.o.eye;
       const [a, b, c] = this.o.limb ?? LIMB;
       const reach = this.o.wheel ? Math.hypot(this.o.wheel.at[1] - y - b, this.o.wheel.at[2] - z - c) : 0.5;
-      const l = Math.max(0.27, reach * 0.52);
-      this.arms = new Arms(this.o.glove ?? color, [[x + a, y + b, z + c], [x - a, y + b, z + c]], l, l * 0.95, 1.15, 0.018, false, this.o.shirt);
-      this.arms.natural = !!this.o.driver;
+      const l = Math.max(0.27, reach * (this.o.driver ? 0.47 : 0.52));
+      this.arms = new Arms(this.o.glove ?? color, [[x + a, y + b, z + c], [x - a, y + b, z + c]], l, l * 0.95, 1.15, 0.018, false, this.o.shirt, !!this.o.driver);
       this.root.add(this.arms.group);
     }
     if (this.arms) this.arms.group.visible = on;
@@ -605,13 +604,13 @@ export class Cockpit {
   private hh = [0, 0];
   private gi = [0, 0];
   private sw = [{ t: 0, from: 0 }, { t: 0, from: 0 }];
-  /** a mão vai com o aro até uns 90°; no fim solta, volta por cima dele e pega de novo. Uma de cada vez */
+  /** a mão vai com o aro até uns 60° (mais que isso o braço tapa o navegador); no fim solta, volta por cima dele e pega de novo. Uma de cada vez */
   private shuffle(dt: number, a: number, r: number): void {
     const T = 0.24;
     for (const q of [0, 1] as const) {
       const s = q ? -1 : 1;
-      const lo = q ? -1.5 : -0.6;
-      const hi = q ? 0.6 : 1.5;
+      const lo = q ? -1.05 : -0.5;
+      const hi = q ? 0.5 : 1.05;
       const m = this.sw[q];
       const free = m.t <= 0 && this.sw[1 - q].t <= 0;
       let h = a - this.gi[q];
@@ -619,7 +618,7 @@ export class Cockpit {
       if (free && (h > hi || h < lo || home)) {
         m.t = T;
         m.from = this.hh[q];
-        this.gi[q] = a - (home ? a : h > hi ? lo + 0.3 : hi - 0.3);
+        this.gi[q] = a - (home ? a : Math.sign(h) * -(h > 0 === !q ? 0.25 : 0.4));
         h = a - this.gi[q];
       }
       h = Math.max(lo, Math.min(hi, h));

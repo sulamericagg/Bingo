@@ -15,6 +15,6 @@ for (const [n, st, night] of [['reto', 0, false], ['direita-40', 0.12, false], [
   console.log(n, 'pulso', g, 'graus');
   await p.screenshot({ path: `${dir}/${n}.jpg`, type: 'jpeg', quality: 90 });
 }
-const max = await p.evaluate(() => { let m = 0; for (let i = 0; i <= 120; i++) { window.__cab(Math.sin((i / 120) * Math.PI * 2), false, 3); m = Math.max(m, window.__bend()); } return Math.round(m); });
+const max = await p.evaluate(() => { let m = 0; for (let i = 0; i <= 40; i++) { window.__cab(Math.sin((i / 40) * Math.PI * 2), false, 3); m = Math.max(m, window.__bend()); } return Math.round(m); });
 console.log('maior dobra de batente a batente:', max, 'graus');
 await b.close();

@@ -5,6 +5,7 @@
  *  Frente = +z, chão em y = 0. Três chamadas de desenho por carro, mais as rodas.
  * ============================================================ */
 import * as THREE from 'three';
+import { newPlate } from './decals';
 import { archTrim, bumper, keys, side, well, type SideOpts } from './auto';
 import { hull } from './hull';
 import { lod, setLod } from './level';
@@ -233,6 +234,7 @@ export function carAll(b: Mb, cor: number): void {
 
 /** carro pronto no lugar; `yaw` 0 = frente para +x (a mão da rua) */
 export function buildCarro(tier: number, x: number, z: number, cor: number, yaw = 0): THREE.Group {
+  newPlate();
   setLod(tier >= 2 ? 0 : 1);
   const g = new THREE.Group();
   g.add(

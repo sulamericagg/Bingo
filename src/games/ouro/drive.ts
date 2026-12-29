@@ -858,13 +858,13 @@ export class Drive {
     cam.updateProjectionMatrix();
     this.land.update(cam, dt, this.rig.s, this.rain);
     if (inCab) this.truck.cockpit.mirrorPass(this.renderer, this.scene, this.tier);
+    this.atmos.eye(inCab ? 'cabine' : 'fora');
     this.sideView();
     const rear = this.reversing && this.backAt[2] > 0;
     if (rear) {
       this.rearView();
       this.back.take(this.renderer, this.scene, this.tier);
     }
-    this.atmos.eye(inCab ? 'cabine' : 'fora');
     this.atmos.render(dt);
     // a gota do vidro da porta entorta a imagem do quadro anterior
     if (inCab && this.rain > 0.02) glassCapture(this.renderer, this.atmos.env.quality);

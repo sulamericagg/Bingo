@@ -47,4 +47,4 @@ const cab = (st: number, night: boolean, n = 1, from = st) => {
   cam.updateProjectionMatrix();
   r.render(sc, cam);
 };
-Object.assign(window, { __cab: cab, __bend: () => (t.cockpit.bend * 180) / Math.PI });
+Object.assign(window, { __t: t, THREE, __cab: cab, __bend: () => (t.cockpit.bend * 180) / Math.PI });

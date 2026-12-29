@@ -121,6 +121,8 @@ function probe(ins) {
     try {
       await page.setViewportSize({ width: 412, height: 915 });
       await page.evaluate((id) => { try { localStorage.setItem('bloop-intro-' + id, '1'); } catch { /* ok */ } void window.__bloop.launchGame(window.__bloop.listGames().find((g) => g.id === id)); }, id);
+      // máquina ocupada: o carregamento pode demorar a aparecer; sem esta espera o teste media o menu do app
+      await page.waitForFunction(() => !document.querySelector('#menu.on') && document.querySelector('#game-host .gh-root'), null, { timeout: 45000 });
       for (let k = 0; k < 60 && (await page.$('.gh-loading, .i3-root')); k++) { if (k === 6) await page.touchscreen.tap(30, 30).catch(() => {}); await page.waitForTimeout(400); }
       await page.waitForTimeout(900);
       await look(id, 'início');

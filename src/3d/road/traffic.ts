@@ -5,7 +5,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { Dents } from '../vehicle/dent';
-import { buildTraffic, type Car } from './cars';
+import { buildTraffic, fleetColor, type Car } from './cars';
 import { HALF, type Road } from './road';
 
 export const LANE_W = 1.9;
@@ -127,6 +127,8 @@ export class Traffic {
     c.s = c.s0 = s;
     c.v = this.limit(s) * c.k;
     c.a = 0;
+    // some e volta com outra cor: ninguém percebe que são sempre os mesmos carros
+    c.car.paint?.(fleetColor(this.rnd(), c.car.box));
     if (!c.hurt) c.off = c.skew = c.vo = 0;
     else {
       c.hurt = false;

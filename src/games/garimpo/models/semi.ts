@@ -5,6 +5,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { GlassSpec } from '../../../3d/gfx/windshield';
+import { newPlate } from '../../../3d/model/decals';
 import { wing } from '../../../3d/model/auto';
 import { hull } from '../../../3d/model/hull';
 import { S } from '../../../3d/model/mats';
@@ -400,6 +401,7 @@ function rolling(root: THREE.Group): SemiParts['wheels'] {
 
 /** cavalo (long = false) ou caminhão de chassi longo para baú/pipa */
 export function buildSemi(color = 0xc2261c, long = false): SemiParts {
+  newPlate();
   const root = new THREE.Group();
   root.add(part((b) => chassis(b, long), 36), part((b) => cab(b, color), 36), part(inside, 16, 0.3));
   addHooks(root, [[0.42, 0.62, 6.12], [-0.42, 0.62, 6.12]], long ? [[0.34, 0.66, -2.9], [-0.34, 0.66, -2.9]] : [[0.3, 0.78, -1.5]], 1.2);
