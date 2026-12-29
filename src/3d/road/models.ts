@@ -4,34 +4,39 @@
  *  Origem no chão, no meio; frente em +z.
  * ============================================================ */
 import * as THREE from 'three';
-import { type Mb, part, type P3 } from '../model/mb';
+import { type Mb, part, type P3, rpoly } from '../model/mb';
 import { S } from '../model/mats';
 
-/** bomba de combustível: gabinete, visor, bico no suporte e mangueira */
-function pump(b: Mb, x: number, z: number, col: number): void {
-  b.at(x, 0.18, z, () => {
-    b.use(S.paint, 0xf1efe8).box(0.72, 1.62, 0.46, 0, 0.86, 0, 0.05);
-    b.use(S.paint, col).box(0.76, 0.26, 0.5, 0, 1.62, 0, 0.05).box(0.735, 0.32, 0.475, 0, 0.2, 0, 0.03);
-    for (const s of [1, -1]) {
-      b.use(S.plastic, 0x16181a).box(0.56, 0.42, 0.02, 0, 1.24, s * 0.232, 0.02);
-      b.light(0xbfe8c8, 0.35).box(0.4, 0.12, 0.012, 0, 1.34, s * 0.243, 0.006).box(0.4, 0.09, 0.012, 0, 1.18, s * 0.243, 0.006);
-      b.fine(() => {
-        // bico, punho e mangueira
-        b.use(S.plastic, 0x1a1b1d).box(0.13, 0.26, 0.07, s * 0.4, 0.98, s * 0.1, 0.02);
-        b.use(S.steel, 0xb9bfc4).tube([[s * 0.43, 1.02, s * 0.1], [s * 0.45, 1.2, s * 0.12], [s * 0.45, 1.27, s * 0.2]], 0.016, 7, 3);
-        b.use(S.rubber, 0x141416).tube([[s * 0.42, 0.88, s * 0.1], [s * 0.52, 0.35, s * 0.14], [s * 0.6, 0.3, s * 0.02], [s * 0.5, 1.0, -s * 0.06], [s * 0.34, 1.78, 0]], 0.017, 7, 5);
-      });
-    }
+/** bomba de combustível virada para as duas pistas (±x): gabinete de quina redonda, visor, dois bicos e mangueira no braço */
+function pump(b: Mb, z: number, col: number): void {
+  b.at(0, 0.18, z, () => {
+    const n = b.far ? 1 : b.lo ? 3 : 6;
+    b.use(S.iron, 0x2b2f33).box(0.5, 0.1, 1.0, 0, 0.05, 0, 0);
+    b.use(S.paint, 0xf1efe8).plate(rpoly([[-0.5, 0.08, 0.04], [0.5, 0.08, 0.04], [0.5, 1.98, 0.16], [-0.5, 1.98, 0.16]], 0.1, n), 0.5, 0, 0, 0, 0.04);
+    b.use(S.paint, col).plate(rpoly([[-0.52, 1.66, 0.04], [0.52, 1.66, 0.04], [0.52, 2.0, 0.17], [-0.52, 2.0, 0.17]], 0.1, n), 0.54, 0, 0, 0, 0.04).plate(rpoly([[-0.51, 0.1], [0.51, 0.1], [0.51, 0.4], [-0.51, 0.4]], 0.02, 1), 0.52, 0, 0, 0, 0);
+    b.both(() => {
+      b.use(S.plastic, 0x16181a).box(0.03, 0.6, 0.74, 0.252, 1.29, 0, b.lo ? 0 : 0.012);
+      if (b.far) return;
+      // teclado, porta de serviço e tranca
+      b.use(S.plastic, 0x2a2e31).box(0.02, 0.2, 0.3, 0.255, 0.82, 0, 0).use(S.rubber, 0x1b1d1f).box(0.006, 0.02, 0.9, 0.262, 0.66, 0, 0);
+      for (const q of [1, -1]) {
+        // coldre, bico com gatilho, mangueira que sobe até o braço
+        b.use(S.plastic, 0x1a1c1e).box(0.12, 0.34, 0.12, 0.2, 1.0, q * 0.56, b.lo ? 0 : 0.02);
+        b.use(S.plastic, q > 0 ? 0xe8a81c : 0xc4281c).box(0.07, 0.2, 0.07, 0.3, 1.12, q * 0.57, 0, 0, 0, 0.3);
+        b.use(S.steel, 0xb9bfc4).tube([[0.29, 1.02, q * 0.57], [0.25, 0.88, q * 0.57], [0.2, 0.82, q * 0.57]], 0.016, b.lo ? 5 : 8, 2);
+        b.use(S.rubber, 0x141416).tube([[0.33, 1.2, q * 0.57], [0.42, 0.95, q * 0.6], [0.44, 0.42, q * 0.6], [0.4, 0.3, q * 0.55], [0.33, 0.5, q * 0.52], [0.24, 1.9, q * 0.44]], 0.02, b.lo ? 5 : 8, b.lo ? 3 : 6);
+      }
+    });
   });
 }
 /** posto: ilha, bombas, colunas e cobertura com testeira iluminada */
 export function buildPump(): THREE.Group {
   return part((b) => {
-    b.use(S.concrete, 0xb9b4a8).box(1.35, 0.2, 4.9, 0, 0.09, 0, 0.06);
+    b.use(S.concrete, 0xb9b4a8).plan(rpoly([[-0.68, -2.45], [0.68, -2.45], [0.68, 2.45], [-0.68, 2.45]], 0.5, b.lo ? 4 : 8), 0.2, 0, 0.09, 0, 0.02);
     b.use(S.paint, 0xe8b21c);
-    for (const z of [2.42, -2.42]) b.box(1.37, 0.12, 0.08, 0, 0.1, z, 0.02);
-    pump(b, 0, 1.15, 0x1f8a48);
-    pump(b, 0, -1.15, 0x1f8a48);
+    for (const z of [2.3, -2.3]) for (const x of [0.42, -0.42]) b.cyl(0.05, 0.8, 'y', x, 0.55, z, b.lo ? 7 : 12, 0);
+    pump(b, 1.15, 0x1f8a48);
+    pump(b, -1.15, 0x1f8a48);
     // colunas com sapata e proteção listrada
     for (const z of [2.0, -2.0]) {
       b.use(S.paint, 0xf1efe8).lathe([[0.17, 0.15], [0.17, 4.9]], 'y', 0, 0, z, 18);
@@ -39,13 +44,11 @@ export function buildPump(): THREE.Group {
     }
     // cobertura: forro, testeira em duas cores, calha
     b.use(S.paintMatte, 0xf3f1ea).box(10.4, 0.12, 9.1, 0, 4.92, 0, 0.02);
-    b.use(S.paint, 0xf3f1ea).box(10.8, 0.78, 9.36, 0, 5.3, 0, b.lo ? 0 : 0.05);
-    b.use(S.paint, 0x1f8a48);
-    for (const s of [1, -1]) {
-      b.box(10.84, 0.44, 0.05, 0, 5.42, s * 4.69, 0).box(0.05, 0.44, 9.38, s * 5.42, 5.42, 0, 0);
-    }
-    b.use(S.paint, 0xf2b20f);
-    for (const s of [1, -1]) b.box(10.85, 0.09, 0.055, 0, 5.12, s * 4.692, 0).box(0.055, 0.09, 9.39, s * 5.422, 5.12, 0, 0);
+    // testeira de quina redonda
+    const T = (d: number) => rpoly([[-5.4 - d, -4.68 - d], [5.4 + d, -4.68 - d], [5.4 + d, 4.68 + d], [-5.4 - d, 4.68 + d]], 0.7, b.far ? 1 : b.lo ? 4 : 8);
+    b.use(S.paint, 0xf3f1ea).plan(T(0), 0.78, 0, 5.3, 0, b.lo ? 0 : 0.04);
+    b.use(S.paint, 0x1f8a48).plan(T(0.03), 0.44, 0, 5.42, 0, 0);
+    b.use(S.paint, 0xf2b20f).plan(T(0.035), 0.09, 0, 5.12, 0, 0);
     for (const x of [-3.6, 0, 3.6]) for (const z of [-3, 0, 3]) {
       b.use(S.steel, 0x9aa0a4).box(1.1, 0.05, 0.34, x, 4.85, z, 0.012);
       b.light(0xfff4d8, 0.55).box(0.98, 0.02, 0.24, x, 4.822, z, 0.004);
@@ -59,40 +62,21 @@ export function buildPump(): THREE.Group {
 }
 
 /** pátio do posto: segunda ilha, totem, loja de conveniência, borracharia, tambores, pneus e calota de óleo */
-export function buildTotem(name: string): THREE.Group {
-  const g = part((b) => {
-    b.use(S.concrete, 0xa39d90).box(2.2, 0.4, 1.0, 0, 0.1, 0, 0.05);
-    b.use(S.paint, 0xf1efe8).box(0.34, 9.2, 0.34, -0.75, 4.6, 0, 0.04).box(0.34, 9.2, 0.34, 0.75, 4.6, 0, 0.04);
-    b.use(S.paint, 0x1f8a48).box(3.4, 1.5, 0.5, 0, 8.6, 0, 0.12).box(2.7, 0.18, 0.44, 0, 5.05, 0, 0.03);
-    b.use(S.paint, 0xf2b20f).box(3.44, 0.14, 0.52, 0, 7.72, 0, 0.03);
-    b.use(S.plastic, 0x16181a).box(2.5, 2.2, 0.4, 0, 6.4, 0, 0.05);
-    for (const s of [1, -1]) for (let i = 0; i < 3; i++) {
-      b.light([0xffe08a, 0x9ff0b8, 0x9fd8ff][i], 0.7).box(0.9, 0.36, 0.02, 0.6, 7.1 - i * 0.68, s * 0.205, 0.006);
-      b.use(S.paint, 0xf1efe8).box(0.95, 0.12, 0.02, -0.55, 7.1 - i * 0.68, s * 0.205, 0.006);
+/** totem do posto: lâmina de quina redonda com moldura; marca e preços entram por `placaPrecos` (posto.ts), na hora de montar */
+export function buildTotem(): THREE.Group {
+  return part((b) => {
+    const n = b.far ? 1 : b.lo ? 4 : 9;
+    b.use(S.concrete, 0xa39d90).plan(rpoly([[-1.5, -0.6], [1.5, -0.6], [1.5, 0.6], [-1.5, 0.6]], 0.3, n), 0.4, 0, 0.1, 0, 0.03);
+    b.use(S.paint, 0xe9ebe6).face(rpoly([[-1.62, 0.3, 0.05], [1.62, 0.3, 0.05], [1.62, 9.3, 0.5], [-1.62, 9.3, 0.5]], 0.3, n), 0.5, 0, 0, 0, b.lo ? 0 : 0.05);
+    b.use(S.paint, 0x1f7a44).face(rpoly([[-1.68, 7.86, 0.08], [1.68, 7.86, 0.08], [1.68, 9.36, 0.54], [-1.68, 9.36, 0.54]], 0.3, n), 0.515, 0, 0, 0, 0).face(rpoly([[-1.66, 0.3], [1.66, 0.3], [1.66, 1.5], [-1.66, 1.5]], 0.03, 2), 0.53, 0, 0, 0, 0);
+    b.use(S.paint, 0xf2b20f).box(3.38, 0.1, 0.54, 0, 7.8, 0, 0).box(3.34, 0.08, 0.54, 0, 1.54, 0, 0);
+    b.use(S.plastic, 0x111416).box(3.0, 3.04, 0.515, 0, 6.2, 0, 0);
+    if (!b.far) for (const s of [1, -1]) {
+      b.use(S.steel, 0xb4b9bc).box(3.06, 0.05, 0.03, 0, 7.72, s * 0.262, 0).box(3.06, 0.05, 0.03, 0, 4.68, s * 0.262, 0).box(0.05, 3.04, 0.03, 1.5, 6.2, s * 0.262, 0).box(0.05, 3.04, 0.03, -1.5, 6.2, s * 0.262, 0);
+      // canteiro de luz no pé
+      b.light(0xfff0cc, 0.6).box(0.3, 0.06, 0.1, 0.8, 0.36, s * 0.42, 0).box(0.3, 0.06, 0.1, -0.8, 0.36, s * 0.42, 0);
     }
   }, 70, 0.1);
-  const cv = document.createElement('canvas');
-  cv.width = 512;
-  cv.height = 220;
-  const x = cv.getContext('2d')!;
-  x.fillStyle = '#1f8a48';
-  x.fillRect(0, 0, 512, 220);
-  x.fillStyle = '#fff6dc';
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  x.font = '700 128px Fredoka, system-ui, sans-serif';
-  x.fillText(name, 256, 116, 470);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35 });
-  for (const s of [1, -1]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.29), mat);
-    m.position.set(0, 8.62, s * 0.256);
-    if (s < 0) m.rotation.y = Math.PI;
-    m.userData.own = true;
-    g.add(m);
-  }
-  return g;
 }
 /** borracharia e tralha do pátio: pilhas de pneus, tambores, compressor, engradados */
 export function buildClutter(): THREE.Group {

@@ -18,7 +18,7 @@ import { forklift } from '../vehicle/loader';
 import { part } from '../model/mb';
 import { PECA, type Put } from './look';
 import { boxe, boxePonta, cerco, escritorio, estoque, guarita, MOD, modulo, piso, PLAT, placasCeasa, placasDoca, ponta, semi, type Tira } from './patio';
-import { borracharia, conveniencia, ILHA, lanchonete, pedagio } from './posto';
+import { borracharia, conveniencia, ILHA, lanchonete, pedagio, placaPrecos, portas, type Precos, visorBomba } from './posto';
 import { buildPump, buildSign, buildTotem } from './models';
 import { HALF, type Road, type Stop } from './road';
 import { poleLat, poleOk, SPAN } from './roadside';
@@ -49,18 +49,13 @@ const BODY: Record<string, [number, number, number, number][]> = {
 for (let i = 0; i < 3; i++) BODY['doca' + i] = [[0, -6.2, MOD / 2, 8.85]];
 for (let i = 0; i < 7; i++) BODY['boxe' + i] = [[0, -5.8, MOD / 2, 9.25]];
 for (let i = 0; i < 3; i++) BODY['carreta' + i] = [[0, -4, 1.3, 7.9]];
-/** celular fraco: a malha de longe já entra a `d` m (0 = só ela) */
-function alivia(o: THREE.Object3D, d: number): void {
+/** celular fraco: a malha simples entra a 60 m — antes disso, nada de caixote na cara */
+function alivia(o: THREE.Object3D): void {
   o.traverse((q) => {
     const L = q as THREE.LOD;
     if (!L.isLOD || L.levels.length < 2) return;
-    // fica a média de perto e a de longe; com d = 0, só a de longe
-    const n = L.levels.length - (d ? 2 : 1);
-    for (const v of L.levels.splice(0, n)) L.remove(v.object);
     const f = L.levels[L.levels.length - 1];
-    L.levels[0].distance = 0;
-    if (d) return void (f.distance = Math.min(f.distance, d));
-    f.object.visible = true;
+    f.distance = Math.min(f.distance, 60);
   });
 }
 /** onde ficam as docas, contado do meio do pátio: primeiro módulo, quantos, e a parede além do asfalto */
@@ -76,7 +71,7 @@ export class Places {
   readonly solids: Solids;
   constructor(
     private road: Road,
-    private o: { from: string; to: string; glow: THREE.Texture; /** letreiro próprio no galpão de saída */ base?: Sign; carga?: string; /** nível de imagem 0: tudo aparece, na malha de longe */ leve?: boolean; /** quem manda a carga: o nome no galpão */ firma?: string; /** vários conjuntos no pátio: as vagas ficam livres */ comboio?: boolean },
+    private o: { from: string; to: string; glow: THREE.Texture; /** letreiro próprio no galpão de saída */ base?: Sign; carga?: string; /** nível de imagem 0: tudo aparece, na malha de longe */ leve?: boolean; /** quem manda a carga: o nome no galpão */ firma?: string; /** vários conjuntos no pátio: as vagas ficam livres */ comboio?: boolean; /** preço do litro no ponto s da estrada, lido na hora de montar cada posto */ preco?: (s: number) => Precos },
   ) {
     this.halo = new THREE.SpriteMaterial({ map: o.glow, color: 0xffd890, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, opacity: 0 });
     this.solids = new Solids(road);
@@ -92,7 +87,7 @@ export class Places {
       diner: () => lanchonete(food),
       borracharia: () => borracharia(),
       pedagio: () => pedagio(),
-      totem: () => buildTotem(t('gb.haul.sign.station', 'Posto')),
+      totem: () => buildTotem(),
       placas: () => placasDoca(7, firma, o.from),
       ceasa: () => placasCeasa(7, o.from),
       ceasaB: () => placasCeasa(7, o.to),
@@ -107,7 +102,7 @@ export class Places {
       muroB: () => cerco(this.muro('dest'), 0x6c7f86),
       pilha0: () => estoque(0),
       pilha1: () => estoque(1),
-      empilhadeira: () => assado(() => { const f = forklift(); f.root.userData.pesado = true; f.fork.position.y = 0.12; return f.root; }, 30),
+      empilhadeira: () => assado(() => { const f = forklift(); f.root.userData.pesado = true; f.fork.position.y = 0.12; return f.root; }, 34),
       shed: () => big(buildHouse({ kind: 'shed', wall: 0xb8a98c, sign: 0x3f7a4a, name: '' }), 1.2),
       plant: () => buildHouse({ kind: 'plant', wall: 0xcfd3cf, sign: 0x2a5f9e, name: '' }),
       signTo: () => buildSign([o.to, '→']),
@@ -123,12 +118,12 @@ export class Places {
         return g;
       },
     };
-    for (let i = 0; i < 4; i++) K['car' + i] = () => assado(() => { const c = buildTraffic(i).root; c.userData.pesado = true; return c; }, 24);
+    for (let i = 0; i < 4; i++) K['car' + i] = () => assado(() => { const c = buildTraffic(i).root; c.userData.pesado = true; return c; }, 34);
     for (let i = 0; i < 7; i++) K['boxe' + i] = () => boxe(i);
     for (let i = 0; i < 3; i++) {
       K['doca' + i] = () => modulo(i, cor, PORTA[TINTA.indexOf(cor)] ?? 0xd9d6cc);
       // no celular fraco só uma tem cavalo; as outras esperam desengatadas, no pé de apoio
-      K['carreta' + i] = o.leve && i ? () => part((b) => semi(b, i === 1 ? 0x1f5f8a : 0xe2ddd0, i === 1), 34) : () => assado(() => carreta(i), 20);
+      K['carreta' + i] = o.leve && i ? () => part((b) => semi(b, i === 1 ? 0x1f5f8a : 0xe2ddd0, i === 1), 56) : () => assado(() => carreta(i), 34);
     }
     for (let i = 0; i < 7; i++)
       for (const kind of ['house', 'store'] as const) K[kind + i] = () => buildHouse({ kind, wall: wall[i], sign: [0xc4231c, 0x2a5f9e, 0x2f8a48, 0xf2b20f, 0x7a3f8a][i % 5], name: kind === 'store' ? names[i % 3] : '' });
@@ -196,7 +191,7 @@ export class Places {
     const l = Object.keys(this.kinds).filter((k) => usa.has(k));
     for (let i = 0; i < l.length; i++) {
       const o = this.kinds[l[i]]();
-      if (this.o.leve) alivia(o, /^(car|empi)/.test(l[i]) ? 0 : 12);
+      if (this.o.leve) alivia(o);
       this.made.set(l[i], o);
       await tick((i + 1) / l.length);
     }
@@ -267,6 +262,12 @@ export class Places {
       const y = O[1];
       const ob = this.get(k);
       ob.name = k;
+      if (k === 'totem' || k === 'pump') {
+        const p = this.o.preco?.(st.s) ?? { s10: 6.09, s500: 5.99, gasolina: 6.29, etanol: 4.39 };
+        const id = `${k}:${p.s10}|${p.s500}|${p.gasolina}|${p.etanol}`;
+        if (!this.made.has(id)) this.made.set(id, k === 'pump' ? big(visorBomba(p), 1.2) : placaPrecos(p, t('gb.haul.sign.station', 'Posto')));
+        ob.add(this.get(id));
+      } else if (k === 'shop') portas(ob);
       const l = lat * st.side;
       ob.position.set(O[0] + Math.cos(O[3]) * l, this.road.terrain(st.s + along, l, y) + 0.01, O[2] - Math.sin(O[3]) * l);
       ob.rotation.y = O[3] + rot;

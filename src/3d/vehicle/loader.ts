@@ -13,8 +13,9 @@ import { makeClods, type Particles } from '../../games/garimpo/fx';
 import { buildExcavator, EXC, linkBucket, type ExcavatorParts } from '../../games/garimpo/models/excavator';
 import type { LowboyParts, TrailerParts } from '../../games/garimpo/models/trailers';
 import { S } from '../model/mats';
-import { part } from '../model/mb';
-import { heapMesh, mound, type Ram, wheelMesh } from '../model/parts';
+import { driver } from '../model/cabin';
+import { part, rpoly } from '../model/mb';
+import { heapMesh, K, lamp, mound, type Ram, seat, steering, tailLamp, wheelMesh } from '../model/parts';
 import { Digger, Scooper, type Soil } from './digger';
 
 export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo' | 'liquido';
@@ -158,36 +159,85 @@ function bridge(): ReturnType<typeof gantry> {
   trolley.add(hook);
   return { root, trolley, ropes, hook };
 }
-export function forklift(): { root: THREE.Group; fork: THREE.Group; wheels: THREE.Object3D[] } {
+/** empilhadeira de contrapeso, frente em +z: chassi com caixa de roda, contrapeso fundido redondo, posto aberto com teto de grade, torre dupla */
+export function forklift(oper = false): { root: THREE.Group; fork: THREE.Group; wheels: THREE.Object3D[] } {
+  const Y = 0xeca21a;
+  const G = 0x26292c;
+  const RODAS = [[0.55, 0.55], [-1.9, 0.46]] as const;
   const root = part((b) => {
-    b.mud = { y0: 0.2, y1: 1.2, k: 0.4 };
-    b.use(S.paint, 0xf0a51c).box(2.1, 0.8, 3.3, 0, 1.05, -0.9, 0.12).box(2.0, 0.95, 0.9, 0, 1.5, -2.35, 0.2).box(0.5, 0.3, 1.4, 0.85, 1.55, -0.6, 0.05).box(0.5, 0.3, 1.4, -0.85, 1.55, -0.6, 0.05);
-    b.use(S.paint, 0x1c1d20).box(1.9, 0.3, 1.0, 0, 0.62, -0.6, 0.05);
-    // cabine
-    b.use(S.paint, 0x26282c);
-    for (const x of [0.78, -0.78]) for (const z of [0.35, -1.35]) b.bar([x, 1.6, z], [x * 0.92, 3.0, z * 0.86 - 0.05], 0.05, 6);
-    b.box(1.65, 0.1, 1.7, 0, 3.03, -0.5, 0.04);
-    b.use([0.1, 0.2, 0, 0], 0x1c2830).box(1.45, 1.25, 1.45, 0, 2.3, -0.5, 0.05);
-    b.use(S.paint, 0x17181a);
-    for (let i = 0; i < 5; i++) b.box(0.22, 0.4, 0.02, -0.8 + i * 0.4, 1.5, -2.81, 0.004, 0, 0.0);
-    // torre: dois trilhos, travessas, correntes
+    const n = b.lo ? 3 : 7;
+    const vao = (z: number, r: number): [number, number][] => Array.from({ length: (b.lo ? 8 : 16) + 1 }, (_, i) => { const a = (i / (b.lo ? 8 : 16)) * Math.PI; return [z - Math.cos(a) * r, r - 0.07 + Math.sin(a) * r]; });
+    b.mud = { y0: 0.2, y1: 1.1, k: 0.45 };
+    // miolo do chassi, para-lama da frente e contrapeso
+    b.use(S.iron, G).plate(rpoly([[-2.4, 0.34, 0.1], [0.95, 0.34, 0.12], [0.95, 0.98, 0.1], [-2.4, 1.05, 0.1]], 0.1, n), 1.46, 0, 0, 0, 0.03);
+    b.use(S.paint, Y);
+    b.both(() => b.plate([[-0.42, 0.48], ...vao(0.55, 0.64), [1.24, 0.48], [1.2, 1.2], [1.05, 1.3], [-0.2, 1.3], [-0.42, 1.18]], 0.44, 0.96, 0, 0, 0.05));
+    b.plate([...rpoly([[-1.34, 0.4, 0.05], [-1.2, 1.5, 0.12], [-1.45, 1.78, 0.2], [-2.62, 1.72, 0.42], [-2.98, 1.2, 0.4], [-2.9, 0.4, 0.2]], 0.1, n).slice().reverse(), ...vao(-1.9, 0.54)], 2.12, 0, 0, 0, 0.17);
+    // capô do motor sob o banco
+    b.use(S.plastic, 0x34383b).plate(rpoly([[-1.5, 1.0, 0.03], [-0.3, 1.0, 0.04], [-0.36, 1.5, 0.12], [-1.5, 1.62, 0.1]], 0.1, n), 1.3, 0, 0, 0, 0.06);
     b.mud = null;
-    b.use(S.iron, 0x32363b);
-    for (const x of [0.62, -0.62]) b.box(0.16, 4.2, 0.22, x, 2.2, 1.15, 0.015);
-    for (const y of [0.5, 2.4, 4.2]) b.box(1.3, 0.14, 0.14, 0, y, 1.1, 0.01);
-    b.use(S.chrome, 0xd0d4d8).cyl(0.06, 3.6, 'y', 0.36, 2.2, 1.1, 12, 0.01).cyl(0.06, 3.6, 'y', -0.36, 2.2, 1.1, 12, 0.01);
-    b.light(0xffb020, 0.9).box(0.14, 0.14, 0.14, 0, 3.16, -0.6, 0.04);
+    if (!b.far) {
+      // grelha e engate do contrapeso, degraus, piso
+      b.use(S.plastic, 0x17191a);
+      for (let i = 0; i < 5; i++) b.box(0.9, 0.035, 0.05, 0, 1.0 + i * 0.09, -2.965 + i * 0.012, 0);
+      b.use(S.iron, 0x3a3e42).cyl(0.05, 0.3, 'y', 0, 0.62, -2.98, 10, 0.01).box(0.26, 0.05, 0.16, 0, 0.5, -2.95, 0).box(0.26, 0.05, 0.16, 0, 0.74, -2.95, 0);
+      b.use(S.steel, 0x767c80).both(() => b.box(0.3, 0.04, 0.5, 0.92, 0.66, -0.72, 0).box(0.03, 0.34, 0.5, 0.78, 0.82, -0.72, 0));
+      b.use(S.rubber, 0x1b1d1f).box(1.4, 0.04, 0.95, 0, 1.0, 0.18, 0);
+      // painel, coluna, volante, alavancas, banco
+      b.use(S.plastic, 0x202326).plate(rpoly([[0.56, 1.0, 0.03], [0.92, 1.0, 0.03], [0.86, 1.72, 0.08], [0.66, 1.66, 0.06]], 0.06, n), 1.3, 0, 0, 0, 0.03).bar([0.1, 1.1, 0.6], [0.1, 1.86, 0.36], 0.04, 7);
+      b.light(0x9fe0c0, 0.4).box(0.24, 0.12, 0.012, -0.34, 1.66, 0.65, 0, 0.3);
+      steering(b, 0.1, 1.9, 0.33, 0.19);
+      for (let i = 0; i < 3; i++) b.use(S.chrome, 0xc4c9cc).bar([-0.28 - i * 0.11, 1.68, 0.72], [-0.28 - i * 0.11, 1.92, 0.64], 0.013, 5).use(S.plastic, [0xc4281c, 0x17191a, 0x17191a][i]).ball(0.034, -0.28 - i * 0.11, 1.94, 0.63, b.lo ? 6 : 10);
+      seat(b, 0.1, 1.5, -0.72, { color: 0x24272a, base: 0.05, arms: !b.lo });
+      // botijão deitado em cima do contrapeso, com cinta e mangueira
+      b.use(S.paint, 0xc9ccc8).lathe([[0, -0.46], [0.1, -0.46], [0.17, -0.4], [0.19, -0.32], [0.19, 0.32], [0.17, 0.4], [0.1, 0.46], [0, 0.46]], 'x', 0, 1.98, -2.12, b.lo ? 12 : 22);
+      b.use(S.iron, G).both(() => b.box(0.05, 0.42, 0.44, 0.24, 1.95, -2.12, 0)).box(0.7, 0.06, 0.4, 0, 1.76, -2.12, 0);
+      b.use(S.rubber, 0x141516).tube([[0.48, 1.98, -2.12], [0.6, 1.95, -2.0], [0.58, 1.6, -1.6]], 0.018, 5, 4);
+    }
+    // teto de proteção: colunas dobradas, quadro e grade
+    b.use(S.paint, G);
+    b.both(() => b.tube([[0.7, 1.05, 0.94], [0.69, 1.8, 0.78], [0.64, 2.86, 0.34], [0.62, 2.98, 0.2], [0.62, 3.02, 0], [0.62, 3.0, -1.36], [0.64, 2.9, -1.52], [0.7, 1.7, -1.72]], 0.052, b.lo ? 6 : 10, b.lo ? 2 : 4));
+    b.bar([-0.64, 2.95, 0.24], [0.64, 2.95, 0.24], 0.045, 7).bar([-0.64, 2.99, -1.38], [0.64, 2.99, -1.38], 0.045, 7);
+    if (!b.far) for (let i = 0; i < 7; i++) b.box(0.035, 0.06, 1.62, -0.48 + i * 0.16, 3.0, -0.57, 0);
+    // faróis, giroflex, lanternas, faixa refletiva
+    b.both(() => {
+      lamp(b, 0.72, 2.45, 0.6, 0.085, {});
+      tailLamp(b, 0.8, 1.5, -2.86, 0.2, 0.12, K.red);
+      if (!b.far) b.light(0xf2efe6, 0.24).box(0.012, 0.06, 0.8, 1.066, 1.34, -2.0, 0);
+    });
+    b.use(S.plastic, 0x17191a).cyl(0.075, 0.05, 'y', 0.4, 3.06, -1.1, 10, 0).light(0xffa020, 0.9).cyl(0.06, 0.12, 'y', 0.4, 3.14, -1.1, b.lo ? 9 : 14, 0.02);
+    b.decal('hazard', 1.1, 0.14, 0, 1.5, -2.92, Math.PI, 0.32);
+    // torre: trilho de fora em U, trilho de dentro, travessas, dois cilindros, correntes na polia e cilindros de inclinação
+    b.use(S.iron, 0x34393d);
+    b.both(() => {
+      b.box(0.05, 4.2, 0.22, 0.68, 2.2, 1.16, 0).box(0.12, 4.2, 0.03, 0.63, 2.2, 1.06, 0).box(0.12, 4.2, 0.03, 0.63, 2.2, 1.26, 0);
+      b.use(S.iron, 0x4a5055).box(0.05, 4.0, 0.14, 0.55, 2.34, 1.16, 0).use(S.iron, 0x34393d);
+      b.use(S.chrome, 0xd0d4d8).cyl(0.045, 3.9, 'y', 0.4, 2.3, 1.08, b.lo ? 8 : 14, 0).use(S.iron, 0x2b2f33).cyl(0.07, 2.0, 'y', 0.4, 1.35, 1.08, b.lo ? 8 : 14, 0.01);
+      b.use(S.chrome, 0xc4c9cc).bar([0.6, 0.82, 0.5], [0.62, 1.42, 1.06], 0.03, 7).use(S.iron, 0x34393d);
+      if (b.far) return;
+      b.use(S.steel, 0x8f9598).cyl(0.09, 0.05, 'x', 0.22, 4.2, 1.17, b.lo ? 9 : 16, 0);
+      b.use(S.iron, 0x5a5f62);
+      if (b.lo) b.box(0.035, 3.3, 0.02, 0.22, 2.55, 1.26, 0);
+      else for (let y = 0.95; y < 4.2; y += 0.075) b.box(y % 0.15 < 0.075 ? 0.045 : 0.03, 0.062, 0.022, 0.22, y, 1.26, 0);
+      b.use(S.iron, 0x34393d);
+    });
+    for (const [y, z] of [[0.42, 1.12], [2.3, 1.04], [4.24, 1.16]]) b.box(1.36, 0.14, 0.1, 0, y, z, 0);
+    if (oper) driver(b, 0.1, 1.62, -0.7, [0.1, 1.9, 0.33], 3);
   }, 60, 0.12);
   const fork = part((b) => {
-    b.use(S.iron, 0x3b3f45).box(1.9, 0.12, 0.12, 0, 0.1, 1.32, 0.01).box(1.9, 0.12, 0.12, 0, 0.75, 1.32, 0.01);
-    b.use(S.steel, 0x6f757b);
-    for (const x of [0.7, -0.7]) b.box(0.2, 0.9, 0.09, x, 0.42, 1.42, 0.012).box(0.2, 0.07, 2.4, x, 0.0, 2.6, 0.012);
+    b.use(S.iron, 0x3b4045).box(1.24, 0.13, 0.08, 0, 0.12, 1.33, 0).box(1.24, 0.13, 0.08, 0, 0.62, 1.33, 0);
+    b.both(() => b.box(0.08, 0.66, 0.1, 0.42, 0.37, 1.29, 0).box(0.05, 1.35, 0.05, 0.6, 0.72, 1.33, 0));
+    b.box(1.24, 0.05, 0.05, 0, 1.4, 1.33, 0);
+    if (!b.far) for (let i = 0; i < 6; i++) b.box(0.025, 0.74, 0.025, -0.43 + i * 0.172, 1.03, 1.33, 0);
+    // garfo em L que afina na ponta
+    b.use(S.steel, 0x7a8186).both(() => b.plate([[1.37, -0.035], [3.72, -0.035], [3.8, -0.02], [3.8, -0.008], [2.5, 0.042], [1.5, 0.05], [1.45, 0.1], [1.45, 0.78], [1.37, 0.78]], 0.15, 0.42, 0, 0, 0.008));
   }, 60, 0.1);
   root.add(fork);
   const wheels: THREE.Object3D[] = [];
-  for (const s of [1, -1]) for (const [z, r] of [[0.55, 0.55], [-1.9, 0.46]] as const) {
-    const w = wheelMesh(r, 0.42, 0xd8dcdf, 'road', 40);
+  for (const s of [1, -1]) for (const [z, r] of RODAS) {
+    const w = wheelMesh(r, 0.36, 0xe4e2da, 'road', 40);
     w.position.set(s * 0.98, r, z);
+    if (s < 0) w.rotation.y = Math.PI;
     root.add(w);
     wheels.push(w);
   }
@@ -318,7 +368,7 @@ export class Loader {
         root.add(this.crane.root);
       }
       if (way === 'garfo') {
-        this.lift = forklift();
+        this.lift = forklift(true);
         root.add(this.lift.root);
       }
       if (way === 'ponte') {

@@ -2,6 +2,7 @@
  *  OURO TRUCK — a cena de dirigir: caminhão nas molas, carreta, estrada em pedaços só para a frente,
  *  trânsito, céu, chuva no vidro e câmera. Não sabe de menu nem de dinheiro: recebe comandos e conta o que houve.
  * ============================================================ */
+import { precoDe } from './precos';
 import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { BlobShadows } from '../../3d/nature';
@@ -307,7 +308,7 @@ export class Drive {
     this.goal = TOWNS[job.to];
     this.group = new THREE.Group();
     this.scene.add(this.group);
-    const places = (this.places = new Places(road, { from: TOWNS[job.from], to: this.goal, glow: glowTex(), carga: job.cargo, firma: job.firm, leve: this.tier === 0, comboio: slot >= 0, ...(this.home?.town === job.from ? { base: this.home.sign } : {}) }));
+    const places = (this.places = new Places(road, { from: TOWNS[job.from], to: this.goal, glow: glowTex(), carga: job.cargo, firma: job.firm, leve: this.tier === 0, comboio: slot >= 0, preco: (q) => { const o = via?.onde?.(q); return precoDe(o?.uf ?? 'GO', o?.cidade); }, ...(this.home?.town === job.from ? { base: this.home.sign } : {}) }));
     await places.stock((k) => tick(k * 0.55));
     this.land = new RoadWorld(road, this.scene, this.renderer, this.atmos.env, this.tier, via ? (a, b, g) => via.passos(a, b, g, places) : (a, b, g) => places.steps(a, b, g));
     this.land.tail = TAIL + 480;
