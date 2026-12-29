@@ -169,7 +169,14 @@ export class Rig {
       // rumo da pista (na volta, ao contrário) mais o da faixa que muda de lado
       let he = this.tmp[3] + (D < 0 ? Math.PI : 0) + Math.atan(((l1 - l0) * D) / go) - t.yaw;
       he = Math.atan2(Math.sin(he), Math.cos(he));
-      const assist = Math.max(-1, Math.min(1, -errLat * 0.07 - he * 2.2 - this.tmp[4] * 40 * D));
+      let assist = -errLat * 0.07 - he * 2.2 - this.tmp[4] * 40 * D;
+      if (this.engine) {
+        // esterço exato da curva logo ali (com o subesterço da velocidade) + correção: fica no meio da faixa em qualquer curva
+        road.sample(this.s + (0.8 + this.v * 0.2) * D, this.tmp);
+        const e = this.tmp[3] + (D < 0 ? Math.PI : 0) + Math.atan(((l1 - l0) * D) / go) - t.yaw;
+        assist = -errLat * 0.11 - Math.atan2(Math.sin(e), Math.cos(e)) * 2.7 - (Math.atan(WB * this.tmp[4] * D * (1 + (this.v * this.v) / 900)) * (1 + this.v * 0.09)) / 0.62;
+      }
+      assist = Math.max(-1, Math.min(1, assist));
       st = st + (1 - Math.min(1, Math.abs(st) * 1.6)) * assist;
     }
     this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));

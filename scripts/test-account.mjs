@@ -236,9 +236,7 @@ export async function testAccount({ BASE, call, check, T }) {
   await A('POST', '/push', { ...sub, from: 0, to: 0 }, t1);
   await call('POST', '/api/voo/invite', { id: f2, to: pid, code: 'ABCDE' });
   for (let i = 0; i < 20 && !got.length; i++) await new Promise((x) => setTimeout(x, 150));
-  let msg = null;
-  if (got[0]) {
-    const b = got[0].b;
+  const decode = (b) => {
     const salt = b.subarray(0, 16);
     const spub = b.subarray(21, 86);
     const ikm = Buffer.from(hkdfSync('sha256', ua.computeSecret(spub), auth, Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), spub]), 32));
@@ -247,12 +245,21 @@ export async function testAccount({ BASE, call, check, T }) {
     const dc = createDecipheriv('aes-128-gcm', cek, nonce);
     dc.setAuthTag(b.subarray(-16));
     const pt = Buffer.concat([dc.update(b.subarray(86, -16)), dc.final()]);
-    msg = JSON.parse(pt.subarray(0, -1).toString());
-  }
+    return JSON.parse(pt.subarray(0, -1).toString());
+  };
+  const msg = got[0] ? decode(got[0].b) : null;
   check('convite chega cifrado, no idioma certo, com o link', msg?.t === 'Caio invited you!' && msg.u === './?voo=ABCDE', msg);
   const jwt = /t=([^,]+)/.exec(got[0]?.h.authorization ?? '')?.[1] ?? '';
   const [h, p, s] = jwt.split('.');
   check('assinatura VAPID confere', !!s && verify('sha256', Buffer.from(`${h}.${p}`), { key: createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: vk.x, y: vk.y }, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')), jwt.length);
+  got.length = 0;
+  const cid = 'c' + randomBytes(8).toString('hex');
+  const creation = { v: 4, id: cid, kind: 'map', name: 'Pista da Lia', author: 'x', parts: [{ id: 1, t: 'box', p: [0, 0, 0], s: [1, 1, 1], m: 0 }], joints: [], logic: [], materials: [{ c: '#ff0000', k: 'plastic' }], worldKind: 'flat' };
+  await call('POST', '/api/ugc/publish', { id: pid, creation, category: 'maps', thumbs: [], dailyLimit: 20 }, undefined, as(t1));
+  r = await call('POST', `/api/admin/ugc/item/${cid}/review`, { v: 1, status: 'rejected', reason: 'MOTIVO RESERVADO' }, T);
+  for (let i = 0; i < 20 && !got.length; i++) await new Promise((x) => setTimeout(x, 150));
+  const rev = got[0] ? decode(got[0].b) : null;
+  check('resposta da revisão avisa o autor, sem dizer motivo nem nome na tela bloqueada', r.data?.ok === true && got.length === 1 && rev?.t === 'Your creation got an answer!' && !/MOTIVO|Pista/.test(JSON.stringify(rev)), [r.data, rev]);
   srv.close();
 
   console.log('\nApagar minha conta');

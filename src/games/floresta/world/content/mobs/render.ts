@@ -1,117 +1,20 @@
 /* ============================================================
  *  BICHOS — desenho.
- *  · 1 InstancedMesh por espécie (modelo procedural, perto)
+ *  · 1 InstancedMesh por espécie e nível (perto e médio). A malha de pele contínua sai do molde comum
+ *    (src/3d/creature/plan.ts) num worker, quando a espécie aparece; até lá vale a malha simples de model.ts
  *  · animação sem esqueleto no vertex shader (pernas, cabeça, pescoço,
  *    cauda, asas, nado, sono, bote, achatamento, piscar de dano, fantasma)
  *  · impostores (atlas renderizado 1× no início) para longe: 1 draw call
  *  · sombras de bolha: 1 draw call
  * ============================================================ */
 import * as THREE from 'three';
+import { bakeMold } from '../../../../../3d/creature/bake';
+import { beastMat, BeastMesh, mobTime, shareGeo, skinOf, type Pose } from '../../../../../3d/creature/flock';
 import { buildModel, type MobModel } from './model';
 import type { MobDef } from './types';
 
-/** relógio compartilhado do shader (s) */
-export const mobTime = { value: 0 };
-
-const V_COMMON = /* glsl */ `#include <common>
-uniform float uTime;
-uniform vec4 uNeck;
-uniform vec4 uDim;
-attribute vec4 aPivot;
-attribute float aGlow;
-attribute vec4 iA;
-attribute vec4 iB;
-attribute vec4 iC;
-varying float vGlow;
-varying float vFlash;
-varying float vGhost;
-mat3 mobRX(float a){ float c=cos(a), s=sin(a); return mat3(1.0,0.0,0.0, 0.0,c,s, 0.0,-s,c); }
-mat3 mobRY(float a){ float c=cos(a), s=sin(a); return mat3(c,0.0,-s, 0.0,1.0,0.0, s,0.0,c); }
-mat3 mobRZ(float a){ float c=cos(a), s=sin(a); return mat3(c,s,0.0, -s,c,0.0, 0.0,0.0,1.0); }
-`;
-
-const V_BEGIN = /* glsl */ `
-vec3 transformed = position;
-{
-  float part = aPivot.w;
-  vec3 pv = aPivot.xyz;
-  float t = uTime + iC.w * 37.0;
-  float cyc = iA.x, gait = iA.y, slp = iA.z;
-  float neckA = iB.x, flap = iB.y, swim = iB.z, lunge = iB.w;
-  float H = uDim.x;
-  // pernas (e braços): balanço em pares diagonais; dobram dormindo
-  if (part > 1.5 && part < 5.5) {
-    float ph = (part < 2.5 || part > 4.5) ? 0.0 : 3.14159;
-    float a = sin(cyc + ph) * 0.7 * gait * (1.0 - slp);
-    if (part > 3.5) a -= flap * 2.4 * uDim.z;
-    transformed = mobRX(a) * (transformed - pv) + pv;
-    transformed.y = mix(transformed.y, pv.y + (transformed.y - pv.y) * 0.3, slp);
-  }
-  // cauda abana
-  if (part > 5.5 && part < 6.5) {
-    float a = sin(t * (3.0 + gait * 6.0 + swim * 6.0)) * (0.22 + gait * 0.2 + swim * 0.45);
-    transformed = mobRY(a) * (transformed - pv) + pv;
-  }
-  // asas batem
-  if (part > 6.5 && part < 8.5) {
-    float s = part < 7.5 ? -1.0 : 1.0;
-    float a = (sin(t * (11.0 + flap * 6.0)) * 0.95 + 0.2) * flap + sin(t * 2.0) * 0.06;
-    transformed = mobRZ(s * a) * (transformed - pv) + pv;
-  }
-  bool isHead = (part > 0.5 && part < 1.5) || (part > 8.5 && part < 9.5);
-  if (isHead) {
-    float hp = neckA * (uNeck.w > 0.5 ? 0.35 : 0.75) + sin(t * 1.7) * 0.06 + slp * 0.4 + lunge * 0.35;
-    vec3 q = transformed - pv;
-    if (part > 8.5) q = mobRZ(sin(t * 5.0 + pv.x * 7.0) * 0.1) * q;
-    q = mobRY(iC.z) * mobRX(hp) * q;
-    transformed = q + pv;
-  }
-  if ((isHead || part > 9.5) && uNeck.w > 0.5) {
-    transformed = mobRX(neckA * 0.85) * (transformed - uNeck.xyz) + uNeck.xyz;
-  }
-  // corpo inteiro: respiração, sacolejo do passo, nado, sono, achatamento, bote
-  transformed.y *= 1.0 + sin(t * 2.3) * 0.018;
-  transformed.y += abs(sin(cyc)) * 0.06 * H * gait;
-  transformed.x += sin(transformed.z * 5.0 / max(H, 0.25) - t * 7.0) * 0.07 * H * swim;
-  transformed.y *= 1.0 - 0.2 * slp;
-  float sq = iC.y;
-  transformed.y *= 1.0 + sq;
-  transformed.xz *= 1.0 - sq * 0.45;
-  transformed = mobRX(lunge * 0.22) * transformed;
-  vGlow = aGlow;
-  vFlash = iA.w;
-  vGhost = iC.x;
-}
-`;
-
-const F_COMMON = /* glsl */ `#include <common>
-varying float vGlow;
-varying float vFlash;
-varying float vGhost;
-`;
-
-function mobMaterial(model: MobModel, legsSwingUp: number): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const uNeck = { value: model.neck };
-  const uDim = { value: new THREE.Vector4(model.height, model.halfW, legsSwingUp, 0) };
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = mobTime;
-    sh.uniforms.uNeck = uNeck;
-    sh.uniforms.uDim = uDim;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', V_COMMON).replace('#include <begin_vertex>', V_BEGIN);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', F_COMMON)
-      .replace(
-        '#include <clipping_planes_fragment>',
-        `#include <clipping_planes_fragment>
-        if (vGhost > 0.01) { vec2 gf = floor(gl_FragCoord.xy); float gn = fract(52.9829189 * fract(dot(gf, vec2(0.06711056, 0.00583715)))); if (gn < vGhost) discard; }`,
-      )
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow;')
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.92, 0.9), vFlash * 0.75);');
-  };
-  m.customProgramCacheKey = () => 'bloop-mob-v1';
-  return m;
-}
+export { mobTime };
+export type { Pose };
 
 const IMP_V = /* glsl */ `
 attribute vec4 iImp;
@@ -143,105 +46,33 @@ void main() {
   #include <fog_fragment>
 }`;
 
-class SpeciesMesh {
-  mesh: THREE.InstancedMesh;
-  n = 0;
-  cap = 0;
-  iA!: THREE.InstancedBufferAttribute;
-  iB!: THREE.InstancedBufferAttribute;
-  iC!: THREE.InstancedBufferAttribute;
-  constructor(
-    readonly model: MobModel,
-    readonly mat: THREE.Material,
-    private scene: THREE.Scene,
-  ) {
-    this.mesh = this.make(8);
-  }
-  private make(cap: number): THREE.InstancedMesh {
-    const g = this.model.geo;
-    const old = this.cap ? { a: this.iA, b: this.iB, c: this.iC } : null;
-    this.cap = cap;
-    this.iA = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    this.iB = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    this.iC = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    for (const a of [this.iA, this.iB, this.iC]) a.setUsage(THREE.DynamicDrawUsage);
-    if (old) {
-      this.iA.array.set(old.a.array as Float32Array);
-      this.iB.array.set(old.b.array as Float32Array);
-      this.iC.array.set(old.c.array as Float32Array);
-    }
-    g.setAttribute('iA', this.iA);
-    g.setAttribute('iB', this.iB);
-    g.setAttribute('iC', this.iC);
-    const m = new THREE.InstancedMesh(g, this.mat, cap);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.count = 0;
-    m.frustumCulled = false;
-    m.setColorAt(0, new THREE.Color(1, 1, 1));
-    m.instanceColor!.setUsage(THREE.DynamicDrawUsage);
-    this.scene.add(m);
-    return m;
-  }
-  begin(): void {
-    this.n = 0;
-  }
-  ensure(): void {
-    if (this.n < this.cap) return;
-    const old = this.mesh;
-    const nm = this.make(this.cap * 2);
-    (nm.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
-    (nm.instanceColor!.array as Float32Array).set(old.instanceColor!.array as Float32Array);
-    this.scene.remove(old);
-    old.dispose();
-    this.mesh = nm;
-  }
-  end(): void {
-    const m = this.mesh;
-    m.count = this.n;
-    m.visible = this.n > 0;
-    if (!this.n) return;
-    m.instanceMatrix.clearUpdateRanges();
-    m.instanceMatrix.addUpdateRange(0, this.n * 16);
-    m.instanceMatrix.needsUpdate = true;
-    for (const a of [this.iA, this.iB, this.iC, m.instanceColor!]) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, this.n * a.itemSize);
-      a.needsUpdate = true;
-    }
-  }
-  dispose(): void {
-    this.scene.remove(this.mesh);
-    this.mesh.dispose();
-  }
-}
-
-/** pose de animação de uma instância (12 números: iA, iB, iC) */
-export interface Pose {
-  cycle: number;
-  gait: number;
-  sleep: number;
-  flash: number;
-  neck: number;
-  flap: number;
-  swim: number;
-  lunge: number;
-  ghost: number;
-  squash: number;
-  headYaw: number;
-  seed: number;
-}
-
 const TILE = 128;
+/** triângulos por nível de qualidade: [perto, médio]. O resto é cartaz (2 triângulos). */
+export const MOB_TRIS: [number, number][] = [
+  [1300, 600],
+  [2000, 800],
+  [3200, 1100],
+  [5200, 1600],
+];
+/** até quantas alturas do bicho vale a malha de perto (nunca menos que o mínimo em metros) */
+const NEAR_H = 7;
+const NEAR_M = 6;
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
-const _c = new THREE.Color();
 const _e = new THREE.Euler();
 
 export class MobRenderer {
   readonly models: MobModel[] = [];
-  private meshes: SpeciesMesh[] = [];
+  private meshes: BeastMesh[] = [];
+  /** nível médio, só depois que a malha boa chega */
+  private mids: (BeastMesh | null)[] = [];
+  private mats: THREE.Material[] = [];
+  private asked: Uint8Array;
+  private pend = 0;
+  private dead = false;
+  private cam = new THREE.Vector3();
   private imp: THREE.InstancedMesh;
   private impA: THREE.InstancedBufferAttribute;
   private impN = 0;
@@ -261,13 +92,17 @@ export class MobRenderer {
     private scene: THREE.Scene,
     private renderer: THREE.WebGLRenderer,
     readonly defs: MobDef[],
+    private tier: 0 | 1 | 2 | 3 = 2,
   ) {
     scene.add(this.group);
+    this.asked = new Uint8Array(defs.length);
     for (const d of defs) {
       const model = buildModel(d.plan, d.kind === 'monster');
       this.models.push(model);
-      const swingUp = d.plan.arms && d.plan.form === 'biped' ? 1 : 0;
-      this.meshes.push(new SpeciesMesh(model, mobMaterial(model, swingUp), this.group as unknown as THREE.Scene));
+      const { mat } = beastMat(model, d.plan.arms && d.plan.form === 'biped' ? 1 : 0, null);
+      this.mats.push(mat);
+      this.meshes.push(new BeastMesh(model.geo, mat, this.group));
+      this.mids.push(null);
     }
     // impostores
     const pg = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -296,14 +131,55 @@ export class MobRenderer {
     this.buildAtlas();
   }
 
-  /** renderiza todas as espécies (vista 3/4 de lado) num atlas 16×N de 128 px */
+  /** esculpe a espécie no worker (uma vez) e troca a malha simples pela de pele contínua */
+  want(sp: number): Promise<void> {
+    if (this.asked[sp]) return Promise.resolve();
+    this.asked[sp] = 1;
+    this.pend++;
+    const d = this.defs[sp];
+    const big = d.kind === 'boss' ? 2.4 : 1;
+    const tri = MOB_TRIS[this.tier].map((t) => t * big);
+    return bakeMold(`mob-${d.id}-${this.tier}`, { plan: d.plan, tri, monster: d.kind !== 'animal' }).then((b) => {
+      this.pend--;
+      if (this.dead) {
+        for (const g of b.geo) g.dispose();
+        return;
+      }
+      const u = b.geo[0].userData as { neck: number[]; headY: number; headZ: number; cell: number };
+      const md = this.models[sp];
+      md.neck.fromArray(u.neck);
+      const { mat } = beastMat(md, d.plan.arms && d.plan.form === 'biped' ? 1 : 0, skinOf(d.plan));
+      this.mats[sp].dispose();
+      this.mats[sp] = mat;
+      this.meshes[sp].swap(b.geo[0], mat);
+      this.mids[sp] = new BeastMesh(b.geo[1], mat, this.group);
+      const bb = b.geo[0].boundingBox!;
+      this.impS[sp] = Math.max(bb.max.y * 1.08, Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) * 2.1, 0.3);
+      this.drawTiles([sp]);
+    });
+  }
+  /** ainda falta esculpir alguma espécie pedida? */
+  get busy(): number {
+    return this.pend;
+  }
+  setTier(t: 0 | 1 | 2 | 3): void {
+    this.tier = t;
+  }
+
+  /** atlas 16×N de 128 px com todas as espécies (vista 3/4 de lado) */
   private buildAtlas(): void {
-    const n = this.defs.length;
     const cols = 16;
-    const rows = Math.max(1, Math.ceil(n / cols));
-    const rowsP2 = 1 << Math.ceil(Math.log2(rows));
-    const rt = new THREE.WebGLRenderTarget(cols * TILE, rowsP2 * TILE, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
-    rt.texture.colorSpace = THREE.SRGBColorSpace;
+    const rows = 1 << Math.ceil(Math.log2(Math.max(1, Math.ceil(this.defs.length / cols))));
+    this.atlas = new THREE.WebGLRenderTarget(cols * TILE, rows * TILE, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
+    this.atlas.texture.colorSpace = THREE.SRGBColorSpace;
+    this.impMat.uniforms.uAtlas.value = this.atlas.texture;
+    (this.impMat.uniforms.uGrid.value as THREE.Vector2).set(cols, rows);
+    for (const md of this.models) this.impS.push(Math.max(md.height * 1.08, md.halfW * 2.1, 0.3));
+    this.drawTiles(this.defs.map((_, i) => i));
+  }
+  private drawTiles(list: number[]): void {
+    const rt = this.atlas!;
+    const cols = 16;
     const sc = new THREE.Scene();
     sc.add(new THREE.HemisphereLight(0xffffff, 0x8a7aa0, 2.2));
     const dl = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -315,29 +191,18 @@ export class MobRenderer {
     const prevClear = r.getClearColor(new THREE.Color());
     const prevAlpha = r.getClearAlpha();
     const prevAuto = r.autoClear;
-    const prevVp = new THREE.Vector4();
-    r.getViewport(prevVp);
-    const prevSc = new THREE.Vector4();
-    r.getScissor(prevSc);
-    const prevScT = r.getScissorTest();
-    r.setRenderTarget(rt);
+    rt.scissorTest = true;
     r.setClearColor(0x000000, 0);
     r.autoClear = false;
-    r.clear();
-    r.setScissorTest(true);
-    for (let i = 0; i < n; i++) {
-      const md = this.models[i];
-      const S = Math.max(md.height * 1.08, md.halfW * 2.1, 0.3);
-      this.impS.push(S);
+    for (const i of list) {
       if (this.defs[i].kind === 'boss') continue;
-      const sm = this.meshes[i];
-      sm.begin();
-      sm.ensure();
-      this.writeInst(sm, 0, _m.identity(), 1, 1, 1, null);
+      const S = this.impS[i];
+      const src = this.meshes[i];
+      // uma cópia só para a foto: a malha do jogo segue com as instâncias do quadro
+      const sm = new BeastMesh(shareGeo(src.geo), src.mat, sc);
+      sm.write(0, _m.identity(), 1, null);
       sm.n = 1;
       sm.end();
-      sm.mesh.removeFromParent();
-      sc.add(sm.mesh);
       cam.left = -S / 2;
       cam.right = S / 2;
       cam.bottom = -S / 2;
@@ -345,25 +210,18 @@ export class MobRenderer {
       cam.updateProjectionMatrix();
       cam.position.set(S * 2.2, S * 0.71, S * 0.9);
       cam.lookAt(0, S * 0.46, 0);
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      r.setViewport(col * TILE, row * TILE, TILE, TILE);
-      r.setScissor(col * TILE, row * TILE, TILE, TILE);
+      const x = (i % cols) * TILE;
+      const y = Math.floor(i / cols) * TILE;
+      rt.viewport.set(x, y, TILE, TILE);
+      rt.scissor.set(x, y, TILE, TILE);
+      r.setRenderTarget(rt);
+      r.clear();
       r.render(sc, cam);
-      sc.remove(sm.mesh);
-      this.group.add(sm.mesh);
-      sm.begin();
-      sm.end();
+      sm.dispose();
     }
-    r.setScissorTest(prevScT);
-    r.setScissor(prevSc);
-    r.setViewport(prevVp);
     r.setRenderTarget(prevRT);
     r.setClearColor(prevClear, prevAlpha);
     r.autoClear = prevAuto;
-    this.atlas = rt;
-    this.impMat.uniforms.uAtlas.value = rt.texture;
-    (this.impMat.uniforms.uGrid.value as THREE.Vector2).set(cols, rowsP2);
   }
 
   /** textura do atlas (para depuração) */
@@ -371,54 +229,33 @@ export class MobRenderer {
     return this.atlas?.texture ?? null;
   }
 
-  begin(): void {
+  begin(camera?: THREE.Camera): void {
+    if (camera) this.cam.setFromMatrixPosition(camera.matrixWorld);
     for (const m of this.meshes) m.begin();
+    for (const m of this.mids) m?.begin();
     this.impN = 0;
     this.shN = 0;
     this.stats.near = 0;
     this.stats.far = 0;
   }
 
-  private writeInst(sm: SpeciesMesh, i: number, m: THREE.Matrix4, r: number, g: number, b: number, p: Pose | null): void {
-    sm.mesh.setMatrixAt(i, m);
-    sm.mesh.setColorAt(i, _c.setRGB(r, g, b));
-    const A = sm.iA.array as Float32Array;
-    const B = sm.iB.array as Float32Array;
-    const C = sm.iC.array as Float32Array;
-    const o = i * 4;
-    if (!p) {
-      A.fill(0, o, o + 4);
-      B.fill(0, o, o + 4);
-      C.fill(0, o, o + 4);
-      return;
-    }
-    A[o] = p.cycle;
-    A[o + 1] = p.gait;
-    A[o + 2] = p.sleep;
-    A[o + 3] = p.flash;
-    B[o] = p.neck;
-    B[o + 1] = p.flap;
-    B[o + 2] = p.swim;
-    B[o + 3] = p.lunge;
-    C[o] = p.ghost;
-    C[o + 1] = p.squash;
-    C[o + 2] = p.headYaw;
-    C[o + 3] = p.seed;
-  }
-
   /** modelo 3D (perto) */
   pushNear(sp: number, x: number, y: number, z: number, yaw: number, scale: number, pose: Pose, tint = 1, pitch = 0, roll = 0): void {
-    const sm = this.meshes[sp];
+    if (!this.asked[sp]) void this.want(sp);
+    const mid = this.mids[sp];
+    const far = mid && this.defs[sp].kind !== 'boss' && Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z) > Math.max(NEAR_M, this.models[sp].height * scale * NEAR_H);
+    const sm = far ? mid : this.meshes[sp];
     sm.ensure();
     _q.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ'));
     _m.compose(_p.set(x, y, z), _q, _s.set(scale, scale, scale));
-    this.writeInst(sm, sm.n, _m, tint, tint, tint, pose);
-    sm.n++;
+    sm.write(sm.n++, _m, tint, pose);
     this.stats.near++;
   }
 
   /** impostor (longe). flip = true quando o bicho olha para a direita da câmera */
   pushFar(sp: number, x: number, y: number, z: number, scale: number, flip: boolean): void {
+    // quem está longe só pede a malha boa quando não há outra na fila
+    if (!this.asked[sp] && !this.pend) void this.want(sp);
     if (this.impN >= this.impCap) this.growImp();
     const S = this.impS[sp] * scale;
     _m.makeTranslation(x, y, z);
@@ -469,13 +306,15 @@ export class MobRenderer {
   end(): void {
     let draws = 0;
     let tris = 0;
-    for (const m of this.meshes) {
-      m.end();
-      if (m.n) {
-        draws++;
-        tris += (m.model.geo.getAttribute('position').count / 3) * m.n;
+    for (const l of [this.meshes, this.mids])
+      for (const m of l) {
+        if (!m) continue;
+        m.end();
+        if (m.n) {
+          draws++;
+          tris += m.tris * m.n;
+        }
       }
-    }
     this.imp.count = this.impN;
     this.imp.visible = this.impN > 0;
     if (this.impN) {
@@ -500,11 +339,12 @@ export class MobRenderer {
   }
 
   dispose(): void {
-    for (const m of this.meshes) {
-      m.dispose();
-      m.model.geo.dispose();
-      m.mat.dispose();
+    this.dead = true;
+    for (const m of [...this.meshes, ...this.mids]) {
+      m?.dispose();
+      m?.geo.dispose();
     }
+    for (const m of this.mats) m.dispose();
     this.imp.geometry.dispose();
     this.impMat.dispose();
     this.shadow.geometry.dispose();

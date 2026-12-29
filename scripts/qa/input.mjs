@@ -19,6 +19,7 @@ const ROUTES = {
   garimpo: ['novo jogo', '^(começar|jogar|pular|ok)', '^(começar|jogar|pular|ok)'],
   cozinha: ['^3d', '^jogar', '^(jogar|começar)'],
   voo: ['^voar', 'embarcar|pular'],
+  ouro: ['^(jogar|continuar)', '^carregar'],
   jangada: ['^(jogar|continuar)', '^(jogar|continuar)', '^(jogar|pular|ok)'],
   pink: ['^(jogar|continuar)'],
   mercadinho: ['^(jogar|continuar)'],

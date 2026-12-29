@@ -10,7 +10,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BlobShadows, GrassField, natureLeafCards, leafCardMat, natureBush, natureFlowers, natureMat, natureQ, natureRock, natureTree, natureTexture, splatAttributes, setSplat, terrainMaterial, TL, NL, windTime, natureAnisotropy, type GrassSource, type TreeKind } from '../../../3d/nature';
+import { BlobShadows, GrassField, natureBoulder, setNatureSoil, natureLeafCards, leafCardMat, natureBush, natureFlowers, natureMat, natureQ, natureRock, natureTree, natureTexture, splatAttributes, setSplat, terrainMaterial, TL, NL, windTime, natureAnisotropy, type GrassSource, type TreeKind } from '../../../3d/nature';
 import { createEnvironment, fluidMaterial, nearFade, setFluidLook, syncWater, Underwater, Water, FLUIDS, type Environment, type FluidLook as GfxFluidLook } from '../../../3d/gfx';
 import type { Tier } from '../../../core/quality';
 import type { MapId, Scenario } from '../scenarios';
@@ -939,7 +939,7 @@ export class Env3D {
     });
     // arbustos, flores e pedras (instanciados, tingidos)
     const dmat = natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true });
-    const deco = (g: THREE.BufferGeometry, n: number, cols: string[], sc2: number, inside: boolean) => {
+    const deco = (g: THREE.BufferGeometry, n: number, cols: string[], sc2: number, inside: boolean, mat = dmat) => {
       const items: [number, number, number, number, string][] = [];
       for (let k = 0, guard = 0; k < n && guard < n * 8; guard++) {
         const a = r() * TAU;
@@ -951,7 +951,7 @@ export class Env3D {
         k++;
       }
       if (!items.length) return;
-      const im = new THREE.InstancedMesh(g, dmat, items.length);
+      const im = new THREE.InstancedMesh(g, mat, items.length);
       const c = new THREE.Color();
       items.forEach(([x, z, s, ry, cl], i) => {
         im.setMatrixAt(i, mtx(x, hAt(x, z, Math.hypot(x, z)), z, ry, s, s, s));
@@ -967,7 +967,11 @@ export class Env3D {
       deco(natureBush(7, 1), Math.round(26 * dk), b.bushes, 1.4, false);
     }
     if (b.flowers) deco(natureFlowers(5), Math.round(30 * dk), ['#ffffff', '#ffe14d', '#ff7ac8', '#9b5de5'], 1, true);
-    deco(natureRock(4, '#6a8a4a', 0.4), Math.round(10 * dk), ['#a0a0aa', '#8a8a94'], 0.7, true);
+    // pedras: grão, musgo e pé misturado ao chão do bioma
+    const rmat = natureMat({ tintGray: true, rock: true });
+    setNatureSoil(b.tint, 0.85);
+    const wetB = b.top === 'grass' || b.top === 'forestFloor';
+    for (const [sd, n] of [[4, 6], [9, 5]] as const) deco(natureBoulder(sd, { mossK: wetB ? 0.75 : 0, lod: this.tier <= 1 ? 1 : 0 }), Math.round(n * dk), ['#a39d92', '#8f897f'], 0.7, true, rmat);
     this.blobs.end();
     // ---- grama de lâminas (Médio/Alto) ----
     if (b.grass && nq.grass) {
@@ -1171,10 +1175,21 @@ export class Env3D {
       const pz = town.plaza;
       parts.push(colored(G.cyl, '#c9c2b4', mtx(pz.x, 0.12, pz.z, 0, 3.2, 0.24, 3.2)));
       parts.push(colored(G.cyl, '#5a3a26', mtx(pz.x, 0.25, pz.z, 0, 2.8, 0.06, 2.8)));
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * TAU;
-        parts.push(colored(G.sph, ['#ff7ac8', '#ffe14d', '#ffffff', '#ff5a5a'][i % 4], mtx(pz.x + Math.cos(a) * 1.05, 0.38, pz.z + Math.sin(a) * 1.05, 0, 0.32, 0.26, 0.32)));
-      }
+      // canteiro: flores de verdade, com folhagem por baixo (eram bolas coloridas)
+      const bed = (g: THREE.BufferGeometry, n: number, rr: number, s: number, cols: string[]) => {
+        const im = new THREE.InstancedMesh(g, natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true }), n);
+        const c = new THREE.Color();
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU + (i % 2) * 0.12;
+          const q = rr * (0.82 + ((i * 7) % 5) * 0.08);
+          im.setMatrixAt(i, mtx(pz.x + Math.cos(a) * q, 0.27, pz.z + Math.sin(a) * q, a * 3, s * (0.85 + ((i * 3) % 4) * 0.1), s, s));
+          im.setColorAt(i, c.set(cols[i % cols.length]));
+        }
+        im.computeBoundingSphere();
+        this.group.add(im);
+      };
+      bed(natureBush(4, 1), 9, 0.8, 0.42, ['#6f9440', '#7fa24a']);
+      bed(natureFlowers(5), 18, 1.1, 1, ['#ff7ac8', '#ffe14d', '#ffffff', '#ff5a5a']);
       parts.push(colored(G.cyl6, '#f4f0ea', mtx(pz.x, 0.9, pz.z, 0, 0.26, 1.5, 0.26)));
       parts.push(colored(G.sph, '#ffd23f', mtx(pz.x, 1.75, pz.z, 0, 0.55, 0.55, 0.55)));
       host.solid(pz.x - 1.5, 0, pz.z - 1.5, pz.x + 1.5, 0.24, pz.z + 1.5, 0, false, false);

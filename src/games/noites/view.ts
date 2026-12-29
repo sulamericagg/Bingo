@@ -36,7 +36,7 @@ import {
   iconSprite,
   itemGeo,
   logGeo,
-  nodeGeo,
+  bareBushGeo, nodeGeo,
   shadowBodyGeo,
   structModel,
   toolMesh,
@@ -240,6 +240,11 @@ export class View {
   private logSeen = new Map<number, { i: number; hp: number }>();
   private cutVer = -1;
   private warmIn = 5;
+  private stumpVer = -1;
+  private lastPrep = 0;
+  private stumpI = 0;
+  /** o que a pessoa mira com o machado na mão (árvore: ângulo e altura; tronco caído: metros do corte) */
+  aimAt: { k: 'tree' | 'log'; i: number; a: number; y: number; d: number } | null = null;
   loot: LootView;
   fp: FpView;
   /** câmera em 1ª pessoa (o próprio boneco some; o item aparece na mão) */
@@ -271,7 +276,7 @@ export class View {
   private grass: GrassField;
   private blobs: BlobShadows;
   /** nós de recurso: os que são planta trazem folha recortada; os demais caem no branco do atlas */
-  private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3 });
+  private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3, rock: true });
 
   constructor(
     private wrap: HTMLElement,
@@ -356,6 +361,7 @@ export class View {
     const W = sim.w;
     const tsp = [0, 1, 2, 3].map((k) => this.wood.species(treeSpec(k as TK), tier >= 2 ? 2 : 1));
     this.treeId = W.trees.map((t) => this.wood.plant(tsp[t.k], t.x, W.height(t.x, t.z) - 0.15, t.z, { s: t.s, rot: t.rot, lean: 0 }));
+    this.wood.ready(); // cartazes prontos antes do primeiro quadro
     this.fell = new Felling(sc, this.wood, {
       height: (x, z) => W.height(x, z),
       wind: { amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 },
@@ -369,9 +375,11 @@ export class View {
         this.onFallHit?.(x, z);
       },
     });
-    for (let k = 0; k <= NK.Sap; k++) {
-      const n = W.nodes.filter((q) => q.k === k).length;
-      const im = new THREE.InstancedMesh(nodeGeo(k as NK), this.nodeMat, Math.max(1, n));
+    // o último é o arbusto já colhido
+    for (let k = 0; k <= NK.Sap + 1; k++) {
+      const bare = k > NK.Sap;
+      const n = W.nodes.filter((q) => q.k === (bare ? NK.Bush : k)).length;
+      const im = new THREE.InstancedMesh(bare ? bareBushGeo() : nodeGeo(k as NK), this.nodeMat, Math.max(1, n));
       im.count = 0;
       im.frustumCulled = false;
       sc.add(im);
@@ -544,6 +552,7 @@ export class View {
     this.sizeDirty = true;
     this.parts.budget = this.embers.budget = this.q.particles;
     const nq = natureQ(tier);
+    this.wood.setTier(tier);
     this.grass.setQuality(nq.grass);
     this.blobs.opacity = nq.blobAlpha;
     this.lastBuild.x = 1e9;
@@ -588,11 +597,14 @@ export class View {
     this.blobs.end();
     const nc = new Array(this.nodes.length).fill(0);
     W.nodes.forEach((n, i) => {
-      if (s.nodeT[i]) return;
+      // arbusto colhido continua ali, sem as frutas
+      const bare = !!s.nodeT[i];
+      if (bare && n.k !== NK.Bush) return;
       const dx = n.x - cx;
       const dz = n.z - cz;
       if (dx * dx + dz * dz > D2) return;
-      this.nodes[n.k].setMatrixAt(nc[n.k]++, _m.compose(_v.set(n.x, W.height(n.x, n.z) - 0.05, n.z), _q.setFromAxisAngle(UP, n.rot), _s.setScalar(1)));
+      const nk = bare ? this.nodes.length - 1 : n.k;
+      this.nodes[nk].setMatrixAt(nc[nk]++, _m.compose(_v.set(n.x, W.height(n.x, n.z) - 0.05, n.z), _q.setFromAxisAngle(UP, n.rot), _s.setScalar(1)));
     });
     this.nodes.forEach((m, k) => {
       m.count = nc[k];
@@ -1097,7 +1109,8 @@ export class View {
 
     // foco (contorno pulsante no que dá para usar)
     const fr = this.focusRing;
-    fr.visible = !!focus && !focus.box;
+    // em 1ª pessoa a mira e o rótulo já dizem o alvo: sem anel no chão
+    fr.visible = !!focus && !focus.box && !this.firstPerson;
     const fb = focus?.box;
     if (fb) {
       _box.min.set(fb.x - fb.s[0] / 2, fb.y - fb.s[1] / 2, fb.z - fb.s[2] / 2);
@@ -1282,6 +1295,8 @@ export class View {
   private updFelled(dt: number): void {
     const s = this.sim;
     if (this.warmIn > 0 && --this.warmIn === 0) this.fell.warm(this.renderer, this.camera, this.scene);
+    // tocos padrão: um modelo por quadro, no começo
+    if (this.warmIn === 0 && this.stumpI < this.treeId.length && this.time > 1) for (let n = 0; n < 40 && this.stumpI < this.treeId.length; n++) if (this.fell.needStump(this.treeId[this.stumpI++])) break;
     // em pé, levando machadada
     if (this.cutVer !== s.verTrees) {
       this.cutVer = s.verTrees;
@@ -1293,13 +1308,30 @@ export class View {
         this.fell.cut(this.treeId[i], this.bitesOf(i), s.treeSide.get(i) ?? 0, Math.min(1, h / t.hp));
       }
       for (const id of [...this.fell.cutIds()])
-        if (!on.has(id)) {
+        if (!on.has(id) && !this.fell.isLooked(id)) {
           const i = this.treeId.indexOf(id);
           // caiu agora: quem tira é a queda, logo abaixo
           if (s.felled.some((f) => f.i === i && !this.logSeen.has(f.id))) continue;
           this.fell.uncut(id);
           this.wood.setVisible(id, !s.treeT[i]);
         }
+    }
+    // tocos levando machadada
+    if (this.stumpVer !== s.verTrees) {
+      this.stumpVer = s.verTrees;
+      for (const [i, q] of s.stumps) if (s.treeT[i]) this.fell.stumpCut(this.treeId[i], q.b.map(([a, y, d]) => ({ a, y: y + 0.15, d })), q.low);
+    }
+    // folga entre um golpe e outro: adianta o próximo
+    const P = this.aimAt;
+    if (P !== null && P.k === 'tree' && !s.treeT[P.i]) {
+      const t = s.w.trees[P.i];
+      const R = this.trunkAt(P.i, P.y).r;
+      this.fell.look(this.treeId[P.i], t.x + Math.sin(P.a) * R, s.w.height(t.x, t.z) + P.y, t.z + Math.cos(P.a) * R);
+    } else this.fell.look(-1);
+    if (P && this.time - this.lastPrep > 0.07) {
+      this.lastPrep = this.time;
+      if (P.k === 'tree') this.fell.prep(this.treeId[P.i], { a: P.a, y: P.y + 0.15, d: P.d });
+      else this.fell.prepLog(P.i, P.y, P.d);
     }
     const seen = new Set<number>();
     for (const f of s.felled) {
