@@ -155,8 +155,8 @@ export class Mate {
       c.rotation.set(-Math.asin(Math.max(-0.4, Math.min(0.4, (y - cy) / LEN))), ty, 0, 'YXZ');
       for (const w of cart.wheels) w.rotation.x = this.spin;
     }
-    // mangueiras: só de perto
-    if (hook && cart.glad && r.position.distanceToSquared(cam.position) < 3600) {
+    // mangueiras: ligam uma vez; o balanço é só de perto
+    if (hook && cart.glad && (pal!.hoses?.parked || r.position.distanceToSquared(cam.position) < 3600)) {
       const ay = dt > 0 ? wrap(yaw - this.yaw) * (t.v / Math.max(dt, 1e-3)) : 0;
       pal!.hoses?.pull(rake.stance, cart.glad, dt, 0, Math.max(-4, Math.min(4, ay)), t.v);
     } else if (!hook) pal!.hoses?.park();

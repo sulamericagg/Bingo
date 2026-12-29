@@ -5,7 +5,7 @@ import { Grime } from '../../src/3d/surface/grime';
 import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
 import { itemMesh } from '../../src/3d/vehicle/custom/item';
 import { shopCat } from '../../src/3d/vehicle/shop';
-import { LOOK_GOLD, LOOK_OLD, susOf, type TruckLook } from '../../src/3d/vehicle/custom/look';
+import { LOOK_GOLD, LOOK_OLD, cartSus, type TruckLook } from '../../src/3d/vehicle/custom/look';
 import { buildCart, dye } from '../../src/games/ouro/loads';
 import type { Cargo } from '../../src/games/ouro/freight';
 
@@ -114,17 +114,10 @@ w.__o = {
     k.cart.setLoad(1);
     k.cart.legs.position.y = 0.42;
     haul = k.cart.root;
-    const body = new THREE.Group();
-    const wh = new Set(k.cart.wheels);
-    for (const q of [...haul.children]) if (!wh.has(q)) body.add(q);
-    haul.add(body);
-    const def = t.kit().def;
-    const [f, b] = susOf(t.look);
-    const [z0, , len] = [def.king![2], 0, k.haul.len];
-    // altura da quinta roda: reta entre os eixos
-    const h = b + ((f - b) * z0) / def.front;
-    body.rotation.x = -Math.atan2(h, len);
+    k.rake.set(...cartSus(t.look));
+    const [z0, len] = [t.kit().def.king![2], k.haul.len];
     haul.position.set(0, 0, z0 - len);
+    if (k.cart.glad) t.kit().hoses?.pull(k.rake.stance, k.cart.glad, 0, 0, 0, 0);
     haul.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
     sc.add(haul);
     Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 10, bottom: -10, far: 45 });

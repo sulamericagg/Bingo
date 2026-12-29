@@ -316,7 +316,7 @@ export class Garage {
     } else {
       // abertura para o caminhão caber na área livre, na largura e na altura
       const base = 2 * Math.tan((16 * Math.PI) / 180);
-      const v = base * Math.max(H / h, (H / w) * 1.75) * 0.88;
+      const v = base * Math.max(H / h, (H / w) * 1.75) * (this.cart?.cart.root.parent ? 1.12 : 0.88);
       cam.fov = (2 * Math.atan(Math.min(1.6, v * 0.5)) * 180) / Math.PI;
       cam.near = this.spot === 'peca' ? 0.04 : 0.2;
       const cp = Math.cos(this.pitch);

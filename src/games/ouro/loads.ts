@@ -129,8 +129,13 @@ export function dye(cart: TrailerParts, c: Cargo): void {
       // clone() não leva o que o material lê por vértice (aspereza): sem isso a pilha fica espelhada
       const m = h.material as THREE.Material;
       const k = m.clone();
-      k.onBeforeCompile = m.onBeforeCompile;
-      k.customProgramCacheKey = m.customProgramCacheKey;
+      // o material da lataria só lê a cor por vértice: aqui ela também passa pela tinta da carga
+      k.onBeforeCompile = (sh, r) => {
+        m.onBeforeCompile(sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = col * (', 'diffuseColor.rgb = col * diffuse * (');
+      };
+      const key = `${m.customProgramCacheKey()}-carga`;
+      k.customProgramCacheKey = () => key;
       h.material = k;
     }
     const q = (h.material as THREE.MeshLambertMaterial).color.set(CARGO[c].color);

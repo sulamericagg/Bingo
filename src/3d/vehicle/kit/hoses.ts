@@ -46,7 +46,7 @@ export class Hoses {
   private turns: number;
   /** linha do meio de uma mangueira */
   private c: Float32Array;
-  private parked = false;
+  parked = false;
   /** balanço: lado e comprimento, com velocidade */
   private q = [0, 0, 0, 0];
   private time = 0;
