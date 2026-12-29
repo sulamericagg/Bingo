@@ -5,11 +5,20 @@
  *    aplicativo próprio: useHost({...})   com os personagens realistas
  *  Sem ninguém chamar useHost, vale o básico: sem internet, sem vídeo, rosto simples. O jogo inteiro funciona.
  * ============================================================ */
+import type { Object3D } from 'three';
+
 export interface Who {
   id: string;
   name: string;
   /** visual da pessoa, no elenco de quem hospeda */
   skin: string;
+}
+/** corpo inteiro: origem no chão, frente para +z, em metros */
+export interface Body {
+  root: Object3D;
+  act(a: 'parado' | 'andar' | 'digitar' | 'sentar' | 'falar'): void;
+  tick(dt: number): void;
+  dispose(): void;
 }
 /** elenco: ÚNICO lugar de onde sai uma pessoa. Devolve um elemento quadrado de `size` px */
 export interface Cast {
@@ -26,7 +35,11 @@ export interface Cast {
   /** motorista contratado; `n` é o número do personagem */
   driver(n: number, size: number): HTMLElement;
   /** gente do escritório */
-  staff(role: 'secretaria' | 'mecanico', size: number): HTMLElement;
+  staff(role: 'secretaria' | 'mecanico' | 'contador', size: number): HTMLElement;
+  /** nome próprio do personagem; sem isto, o nome é sorteado */
+  name?(n: number): string;
+  /** corpo para andar no escritório; sem isto, ninguém aparece lá */
+  body?(who: number | 'secretaria' | 'mecanico' | 'contador'): Promise<Body | null>;
 }
 export interface Host {
   cast: Cast;
@@ -72,7 +85,7 @@ const store = (n: number): void => {
   }
 };
 let cur: Host = {
-  cast: { people: 24, mine: saved, pick: store, me: (z) => plain(Math.max(0, saved()), z), player: (s, z) => plain(hash(s), z), driver: plain, staff: (r, z) => plain(r === 'mecanico' ? 64 : 4, z) },
+  cast: { people: 24, mine: saved, pick: store, me: (z) => plain(Math.max(0, saved()), z), player: (s, z) => plain(hash(s), z), driver: plain, staff: (r, z) => plain(r === 'mecanico' ? 64 : r === 'contador' ? 127 : 4, z) },
   who: () => Promise.resolve(null),
   ws: (p) => p,
   ad: null,

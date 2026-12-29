@@ -15,6 +15,8 @@ export const SLOTS = 5;
 export const GOLD = 1;
 /** lugares de comboio: um grande e o bem pequeno */
 export const CREW_SLOTS = [0, 4];
+/** aba Online, sala de espera e etiqueta de comboio: só quando a estrada souber largar todos juntos (Office.on.convoy) */
+export const TOGETHER = false;
 /** de quanto em quanto tempo cada lugar troca (s): nunca dois juntos */
 const PERIOD = [127, 109, 89, 71, 83];
 /** tamanho do frete de cada lugar, em km do papel */

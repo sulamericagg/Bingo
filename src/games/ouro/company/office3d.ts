@@ -3,6 +3,9 @@ import { S, type Surf } from '../../../3d/model/mats';
 import type { Mb } from '../../../3d/model/mb';
 import { defineThumbs, itemThumb } from '../../../ui/itemthumb';
 import { one } from './cargo3d';
+import { drawPic } from './furniture';
+import { swatch } from './house';
+import type { ItemId, Side } from './premises';
 
 const SOFT: Surf = [0.85, 0, 0, 0];
 /** mesa com cadeira, tela acesa e papéis; a pessoa senta do lado +z */
@@ -104,3 +107,24 @@ const HOUSE: ((b: Mb) => void)[] = [
 ];
 defineThumbs('ouro-casa', 1, (id) => (HOUSE[Number(id)] ? one(HOUSE[Number(id)], 0) : null));
 export const housePic = (n: number, size: number): string => itemThumb('ouro-casa', String(n), size);
+/** móvel no nível pedido */
+defineThumbs('ouro-movel', 1, (id) => {
+  const [i, l] = id.split(':');
+  return one((b) => drawPic(b, i as ItemId, Number(l)), 0);
+});
+export const itemPic = (i: ItemId, l: number, size: number): string => itemThumb('ouro-movel', `${i}:${l}`, size);
+/** livro-caixa, calculadora e moedas */
+defineThumbs('ouro-contas', 1, () =>
+  one((b) => {
+    b.use(S.leather, 0x28465c).box(0.62, 0.09, 0.82, -0.05, 0.05, 0, 0.02);
+    b.use(SOFT, 0xefe9d8).box(0.58, 0.06, 0.79, -0.035, 0.05, 0, 0.004);
+    b.use(S.plastic, 0x2b3136).box(0.34, 0.06, 0.52, 0.02, 0.125, 0.06, 0.02);
+    b.use([0.3, 0, 0, 0], 0xa9c7b4, 0.2).box(0.27, 0.01, 0.1, 0.02, 0.157, -0.12, 0.003);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) b.use(S.plastic, c === 3 ? 0xc08a3a : 0xd9dcdd).box(0.05, 0.02, 0.05, -0.085 + c * 0.07, 0.16, 0.0 + r * 0.08, 0.008);
+    for (let i = 0; i < 5; i++) b.use(S.chrome, 0xd9a63a).cyl(0.11, 0.03, 'y', 0.44 + (i % 2) * 0.012, 0.016 + i * 0.031, 0.22, 26, 0.006);
+    for (let i = 0; i < 3; i++) b.use(S.chrome, 0xd9a63a).cyl(0.11, 0.03, 'y', 0.46, 0.016 + i * 0.031, -0.06, 26, 0.006);
+  }, 0),
+);
+export const bookPic = (size: number): string => itemThumb('ouro-contas', 'livro', size);
+/** amostra de piso ou de parede */
+export const stylePic = (k: Side, n: number, wet: boolean): string => `<span class="oe-smp" style="background-image:url(${swatch(k, n, wet)})"></span>`;

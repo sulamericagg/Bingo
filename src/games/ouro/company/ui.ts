@@ -63,6 +63,9 @@ export interface Page {
   tick?(dt: number): void;
   /** botão de voltar do aparelho: volta um passo dentro da aba. Falso = já está no começo */
   back?(): boolean;
+  dispose?(): void;
+  /** cena própria no lugar da garagem */
+  view?: { render(W: number, H: number, dt: number): void; drag(dx: number, dy: number, H: number): void; pinch(k: number): void; tap(x: number, y: number): void };
   /** espaço ocupado em volta do caminhão: [esquerda, topo, direita, baixo] */
   free(W: number, H: number): [number, number, number, number];
 }

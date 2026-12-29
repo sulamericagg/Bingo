@@ -20,9 +20,9 @@ import { Freights } from './freights';
 import { Garage } from './garage';
 import { claimGoal, goalNow, type GoalKind } from './goals';
 import { defineParts, dropParts, truckPic } from './parts3d';
-import { clock, companyLevel, levelPart, settle, type Receipt } from './staff';
+import { clock, companyLevel, levelPart, settle, track, type Receipt } from './staff';
 import { mine } from './trucks';
-import { CREW_WAIT, type Lot, type Mate } from './market';
+import { CREW_WAIT, TOGETHER, type Lot, type Mate } from './market';
 import { Online } from './online';
 import { Room } from './room';
 import { COIN, esc, fmt, h, I, short, taps, type Desk, type Page, type Tab } from './ui';
@@ -79,9 +79,9 @@ export class Office {
       board: () => this.freights.board(),
       grab: (l) => this.grab(l),
       // hospedeiro sem amigos (aplicativo próprio): frete de comboio é um frete comum, sem sala de espera
-      leave: (j, l) => (l?.job.crew && home().friends ? void this.sit(l) : this.weather(j, l)),
+      leave: (j, l) => (TOGETHER && l?.job.crew && home().friends ? void this.sit(l) : this.weather(j, l)),
     };
-    const tabs: [Tab, string][] = [['fretes', t('ouro.t.jobs', 'Fretes')], ['oficina', t('ouro.t.shop', 'Oficina')], ['empresa', t('ouro.t.firm', 'Empresa')], ['online', t('ouro.t.online', 'Online')]];
+    const tabs: [Tab, string][] = [['fretes', t('ouro.t.jobs', 'Fretes')], ['oficina', t('ouro.t.shop', 'Oficina')], ['empresa', t('ouro.t.firm', 'Empresa')], ...(TOGETHER ? [['online', t('ouro.t.online', 'Online')] as [Tab, string]] : [])];
     this.el.innerHTML = `<div class="oe-touch"></div>
       <div class="oe-top"><button class="oe-ib" data-k="back" aria-label="${esc(t('gb.saveExit', 'Salvar e sair'))}">${I.back}</button><span class="oe-face"></span><button class="oe-tk" data-k="tab" data-v="oficina" aria-label="${esc(t('ouro.t.shop', 'Oficina'))}"></button>
       <span class="oe-gap"></span><button class="oe-whl" data-k="wheel" aria-label="${esc(t('ouro.wheelP', 'Roleta de prêmios'))}">${WHEEL}<em hidden></em></button>
@@ -99,8 +99,8 @@ export class Office {
     this.freights = new Freights(this.desk, on.no);
     this.pages.fretes = this.freights;
     this.pages.oficina = new Workshop(this.desk, on.truck);
-    this.pages.empresa = new Crew(this.desk);
-    this.pages.online = new Online(this.desk, this.freights);
+    this.pages.empresa = new Crew(this.desk, { renderer: on.renderer, truck: on.truck, tier: on.tier });
+    if (TOGETHER) this.pages.online = new Online(this.desk, this.freights);
     this.drag(this.el.querySelector('.oe-touch')!);
   }
   private act(k: string, v: string): void {
@@ -138,6 +138,7 @@ export class Office {
   }
   dispose(): void {
     this.close();
+    for (const p of Object.values(this.pages)) p.dispose?.();
     this.garage.dispose();
     dropParts();
   }
@@ -171,6 +172,7 @@ export class Office {
   }
   private sync(): void {
     const s = this.on.slot;
+    track(s);
     const q = (x: string) => this.el.querySelector<HTMLElement>(x)!;
     q('.oe-money b').textContent = short(s.money);
     q('.oe-tk').innerHTML = truckPic(mine(s).m, 38);
@@ -369,6 +371,8 @@ export class Office {
     const pts = new Map<number, [number, number]>();
     // dedo que está usando a ferramenta (jato) não gira a garagem
     let held = -1;
+    let moved = 0;
+    const view = () => this.pages[this.tab]!.view;
     const tool = (e: PointerEvent): boolean => {
       const b = el.getBoundingClientRect();
       return !!this.garage.tool?.(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2);
@@ -381,23 +385,29 @@ export class Office {
       el.setPointerCapture(e.pointerId);
       if (held < 0 && !pts.size && tool(e)) return void (held = e.pointerId);
       pts.set(e.pointerId, [e.clientX, e.clientY]);
+      moved = pts.size > 1 ? 99 : 0;
     });
     el.addEventListener('pointermove', (e) => {
       if (e.pointerId === held) return void tool(e);
       const p = pts.get(e.pointerId);
       if (!p) return;
       const was = pts.size === 2 ? gap() : 0;
-      if (pts.size === 1) this.garage.drag(e.clientX - p[0], e.clientY - p[1]);
+      const [dx, dy] = [e.clientX - p[0], e.clientY - p[1]];
+      moved += Math.hypot(dx, dy);
+      if (pts.size === 1) (view() ? view()!.drag(dx, dy, el.clientHeight) : this.garage.drag(dx, dy));
       p[0] = e.clientX;
       p[1] = e.clientY;
-      if (was) this.garage.pinch(was / Math.max(20, gap()));
+      if (was) (view() ?? this.garage).pinch(was / Math.max(20, gap()));
     });
     const up = (e: PointerEvent) => {
       if (e.pointerId === held) {
         held = -1;
         this.garage.tool?.(null);
       }
-      pts.delete(e.pointerId);
+      if (pts.delete(e.pointerId) && !pts.size && moved < 8 && e.type === 'pointerup') {
+        const b = el.getBoundingClientRect();
+        view()?.tap(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2);
+      }
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
@@ -435,7 +445,9 @@ export class Office {
   paint(dt: number, W: number, H: number): void {
     paintThumbs(this.on.renderer, 1);
     this.layout();
-    this.garage.render(W, H, dt);
+    const { view } = this.pages[this.tab]!;
+    if (view) view.render(W, H, dt);
+    else this.garage.render(W, H, dt);
   }
 }
 function goalText(k: GoalKind, n: number): string {

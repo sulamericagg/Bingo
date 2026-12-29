@@ -21,6 +21,8 @@ const STAGES = {
     ['cabine fechada', () => document.querySelector('.ot-more').click(), () => !document.querySelector('.ot-open')],
     ['estrada', () => { const o = window.__ouro; o.drive.view = 'fora'; const d = o.drive; d.rig.coupled = true; d.rig.placeAt(d.radars.spots[0].s - 260, -1.9); d.pose(1, true); }, () => true],
     ['pausa', () => window.__ouro.pause(true), () => true],
+    ['chegada', async () => { const o = window.__ouro; const { BAY } = await import('/src/3d/road/bay.ts'), { HALF } = await import('/src/3d/road/road.ts'); o.pause(false); o.drive.rig.placeAt(o.drive.road.L + BAY.along, -(HALF + BAY.lat)); o.hud.held.brake = true; }, () => window.__ouro.arrived],
+    ['conta', () => window.__ouro.act(), () => window.__ouro.stage === 'conta'],
   ],
 };
 const only = process.argv[2]?.split(',');

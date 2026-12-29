@@ -1,16 +1,20 @@
 /* OURO TRUCK dentro do Bloop World: Bloops como elenco, moedas, vídeo e amigos do aplicativo. */
 import { spend } from '../../core/economy';
-import { isNative } from '../../core/platform';
+import { isIOS, isNative } from '../../core/platform';
 import { save } from '../../core/storage';
 import { t } from '../../i18n';
 import { bloopFace, myFace } from '../../party/face';
 import { playingStrip } from '../../party/friends-play';
 import { openOnlinePanel } from '../../party/online-panel';
 import { outOfQuiet } from '../../pet/notify';
+import { ADMOB_REAL, ADMOB_REAL_IOS, ADS_TEST_MODE } from '../../config';
 import { rewardedAvailable, showRewarded } from '../../services/ads';
 import { me, wsUrl } from '../../social/net';
 import { H3I } from '../../ui/hud3d';
 import type { Host } from './host';
+
+/** sem anúncio de verdade não há botão de vídeo: o de teste nunca aparece aqui */
+const REAL_AD = isNative && !ADS_TEST_MODE && !!(isIOS ? ADMOB_REAL_IOS : ADMOB_REAL).rewarded;
 
 const FACES = ['bloop', 'mint', 'sunny', 'chef', 'bee', 'ocean', 'kitty', 'capy', 'pirate', 'craque', 'robot', 'astro', 'dj', 'fire'];
 const IDS = Array.from({ length: 12 }, (_, i) => 7601 + i);
@@ -45,14 +49,14 @@ export const bloop: Host = {
     me: myFace,
     player: (skin, z) => bloopFace(skin, null, z),
     driver: (n, z) => bloopFace(FACES[n % FACES.length], null, z),
-    staff: (r, z) => bloopFace(r === 'mecanico' ? 'robot' : 'mint', null, z),
+    staff: (r, z) => bloopFace(r === 'mecanico' ? 'robot' : r === 'contador' ? 'ocean' : 'mint', null, z),
   },
   who: async () => {
     const m = await me().catch(() => null);
     return m?.id ? { id: m.id, name: m.name, skin: m.skin } : null;
   },
   ws: wsUrl,
-  ad: { ready: rewardedAvailable, show: () => showRewarded('ouro') },
+  ad: REAL_AD ? { ready: rewardedAvailable, show: () => showRewarded('ouro') } : null,
   coins: { have: () => save.coins, spend: (n) => spend({ coins: n }), icon: H3I.coin },
   remind,
   friends: { call: () => openOnlinePanel({ tab: 'call', game: 'ouro' }), strip: (el) => playingStrip(el, 'ouro') },
