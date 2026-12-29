@@ -16,6 +16,8 @@ export type Fatia = 'pao' | Recheio;
 /** meia largura do pão de forma, raio do canto e grossura de cada fatia */
 const MEIO = 0.0575, CANTO = 0.014;
 export const GROSSO: Record<Fatia, number> = { pao: 0.0145, queijo: 0.003, presunto: 0.0026 };
+/** encostado direto na chapa, cada um queima no seu tempo (1 = o do pão) */
+export const PRESSA: Record<Fatia, number> = { pao: 1, presunto: 2, queijo: 2.5 };
 /** distância entre as ranhuras da chapa: as marcas do pão caem em cima delas */
 const PASSO = 0.015;
 const caixa2 = (x: number, z: number, h: number, r: number): number => {
@@ -110,11 +112,18 @@ void massa(vec3 p, vec2 q, inout vec3 c, inout float r, inout float h, inout flo
 const QUEIJO = /* glsl */ `uniform float uD; uniform float uT;
 void massa(vec3 p, vec2 q, inout vec3 c, inout float r, inout float h, inout float a){
   float f = fb(p * vec3(0.9, 2.0, 0.9)); c = mix(vec3(0.9, 0.36, 0.03), vec3(0.98, 0.52, 0.075), f); c = mix(c, vec3(0.99, 0.6, 0.14), uD * 0.35 * n3(p * 2.2));
-  float q0 = smoothstep(1.2, 1.7, uT + 0.3 * n3(p * 1.4) - 0.1); c = mix(c, vec3(0.16, 0.045, 0.012), q0 * 0.85); r = 0.42 - 0.26 * uD + 0.4 * q0; h = (n3(p * 1.6) - 0.5) * 0.05 * uD + (n3(p * 14.0) - 0.5) * 0.002;
+  float s = abs(fract(p.x / 1.5) - 0.5) * 2.0, mk = 1.0 - smoothstep(0.25, 0.5, s + 0.16 * (n3(p * 3.0) - 0.5));
+  float q1 = smoothstep(0.75, 1.35, uT + 0.35 * mk + 0.3 * n3(p * 1.4) - 0.3), q0 = smoothstep(1.2, 1.75, uT + 0.25 * mk + 0.9 * fb(p * 1.1) - 0.62);
+  c = mix(c, vec3(0.42, 0.13, 0.02), q1 * 0.8); c = mix(c, vec3(0.022, 0.012, 0.008), q0 * 0.94); r = 0.42 - 0.26 * uD + 0.45 * q0; h = -mk * q1 * 0.05 + (n3(p * 1.6) - 0.5) * 0.05 * uD + (n3(p * 14.0) - 0.5) * 0.002;
 }`;
-const PRESUNTO = /* glsl */ `void massa(vec3 p, vec2 q, inout vec3 c, inout float r, inout float h, inout float a){
+const PRESUNTO = /* glsl */ `uniform float uT;
+void massa(vec3 p, vec2 q, inout vec3 c, inout float r, inout float h, inout float a){
   float f = fb(p * vec3(1.1, 3.0, 1.1) + 5.0); c = mix(vec3(0.72, 0.21, 0.18), vec3(0.86, 0.4, 0.34), f); float g = smoothstep(0.66, 0.78, n3(p * vec3(2.6, 2.0, 1.2))); c = mix(c, vec3(0.93, 0.68, 0.6), g * 0.6);
-  float b = smoothstep(4.9, 5.7, max(abs(p.x), abs(p.z))); c = mix(c, vec3(0.8, 0.42, 0.3), b * 0.55); r = 0.34 + 0.15 * f; h = (n3(p * 7.0) - 0.5) * 0.012;
+  float b = smoothstep(4.9, 5.7, max(abs(p.x), abs(p.z))); c = mix(c, vec3(0.8, 0.42, 0.3), b * 0.55);
+  float s = abs(fract(p.x / 1.5) - 0.5) * 2.0, mk = 1.0 - smoothstep(0.22, 0.5, s + 0.16 * (n3(p * 3.0) - 0.5));
+  float q1 = smoothstep(0.55, 1.2, uT + 0.4 * mk + 0.25 * b - 0.2), q0 = smoothstep(1.2, 1.75, uT + 0.3 * mk + 0.35 * b + 0.8 * fb(p * 1.3) - 0.6);
+  c = mix(c, vec3(0.36, 0.085, 0.045), q1 * 0.75); c = mix(c, vec3(0.02, 0.011, 0.009), q0 * 0.94);
+  r = 0.34 + 0.15 * f + 0.45 * q0; h = -mk * q1 * 0.05 + (n3(p * 7.0) - 0.5) * 0.012;
 }`;
 export class Pedaco {
   readonly mesh: THREE.Mesh;
@@ -133,7 +142,7 @@ export class Pedaco {
     this.grosso = GROSSO[tipo];
     const mat = tipo === 'pao' ? massa({ key: 'pao-forma', glsl: PAO, uni: { uT: this.uT, uF: this.uF } })
       : tipo === 'queijo' ? massa({ key: 'queijo-prato', glsl: QUEIJO, uni: { uD: this.uD, uT: this.uT }, mat: { clearcoat: 0.35, clearcoatRoughness: 0.25 } })
-        : massa({ key: 'presunto', glsl: PRESUNTO, mat: { clearcoat: 0.4, clearcoatRoughness: 0.3 } });
+        : massa({ key: 'presunto', glsl: PRESUNTO, uni: { uT: this.uT }, mat: { clearcoat: 0.4, clearcoatRoughness: 0.3 } });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.refaz([]);
@@ -220,6 +229,9 @@ export class Torrada {
   /** quanto a tampa aperta (0..1) */
   aperto = 0;
   constructor(private tier: Tier) {}
+  get temPao(): boolean {
+    return this.camadas.some((c) => c.tipo === 'pao');
+  }
   get fechada(): boolean {
     return this.camadas.length > 1 && this.camadas[this.camadas.length - 1].tipo === 'pao';
   }
@@ -264,15 +276,19 @@ export class Torrada {
     for (const c of this.camadas) c.assenta = Math.max(0, c.assenta - dt * 2.2);
     this.arruma();
   }
+  /** o que encosta na chapa de baixo e na de cima, já com a pressa de cada ingrediente */
+  notas(a: number, b: number): [number, number] {
+    const n = this.camadas.length;
+    return n ? [a * PRESSA[this.camadas[0].tipo], b * PRESSA[this.camadas[n - 1].tipo]] : [a, b];
+  }
   tosta(a: number, b: number): void {
-    const d = f01((Math.min(a, b) - 0.28) / 0.55);
+    const n = this.camadas.length - 1, [na, nb] = this.notas(a, b), dentro = Math.min(a, b);
     this.camadas.forEach((c, i) => {
-      if (c.tipo === 'pao') c.tosta(i ? b : a, i ? 1 : -1);
-      else {
-        c.tosta(Math.max(a, b), 1);
-        if (!c.amolece(d)) return;
-        c.refaz([]);
-      }
+      if (c.tipo === 'pao') return c.tosta(i === n ? b : i ? dentro * 0.2 : a, i ? 1 : -1);
+      // recheio no meio só derrete; sem pão por cima encosta no ferro e queima
+      const e = Math.max(i ? 0 : na, i === n ? nb : 0);
+      c.tosta(e || dentro * 0.6, 1);
+      if (c.amolece(f01((Math.max(dentro, e * 0.7) - 0.28) / 0.55))) c.refaz([]);
     });
   }
   /** a faca passou: vira dois triângulos, com o queijo aparecendo no corte */

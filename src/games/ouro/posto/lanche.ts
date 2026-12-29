@@ -1,6 +1,7 @@
 /* ============================================================
- *  OURO TRUCK — FAZER O LANCHE na tampa da caixa da carreta, em primeira pessoa: monta a torrada fatia por fatia, leva para a
- *  chapa, baixa a tampa, espera a luz verde, abre, tira para o prato, corta em triângulo
+ *  OURO TRUCK — FAZER O LANCHE na tampa da caixa da carreta, em primeira pessoa: cada toque num ingrediente põe uma fatia no prato, na
+ *  ordem que a pessoa quiser, e o pão de cima é escolha dela (sem ele o recheio encosta no ferro e queima antes); toque na torrada
+ *  leva para a chapa, baixa a tampa, espera a luz verde, abre, tira para o prato, corta em triângulo
  *  e come: uma mão segura a torrada pela casca e a outra, se a pessoa quiser, pega a lata. Tocar na torrada morde, na lata bebe.
  *  Toque curto faz a coisa certa sozinho; arrastar também vale. Ninguém perde: cru, no ponto ou queimado, dá para comer.
  *    const l = await Lanche.abre({...});  l.quadro(dt, W, H);  l.fecha();
@@ -39,7 +40,8 @@ const TABUA = new THREE.Vector3(0.27, 0, -0.07);
 /** onde está cada pilha em cima da tábua */
 const PILHA: Record<Fatia, [number, number]> = { pao: [0.206, -0.132], presunto: [0.335, -0.128], queijo: [0.272, -0.006] };
 const TEM: Record<Fatia, number> = { pao: 4, queijo: 4, presunto: 4 };
-const MAX = 4;
+/** fatias no total */
+const MAX = 7;
 /** segundos com a tampa fechada até o ponto */
 const TEMPO = 7.5;
 const f01 = (x: number): number => Math.max(0, Math.min(1, x));
@@ -229,10 +231,11 @@ export class Lanche {
     const l: { id: string; p: THREE.Vector3; r: number }[] = [], T = this.torrada;
     if (this.fase === 'monta') {
       for (const n of ['pao', 'queijo', 'presunto'] as const) {
-        if (!this.topo(n) || (n !== 'pao' && (!T.camadas.length || T.recheios >= MAX))) continue;
+        if (!this.topo(n) || T.camadas.length >= MAX) continue;
         l.push({ id: n, p: this.topo(n)!.mesh.position.clone(), r: 0.26 });
       }
-    } else if (this.fase === 'leva' || this.fase === 'tira' || (this.fase === 'corta' && !this.corte)) l.push({ id: 'torrada', p: this.torrada.root.position.clone().setY(this.torrada.root.position.y + 0.03), r: 0.34 });
+      if (T.temPao) l.push({ id: 'torrada', p: T.root.position.clone().setY(T.root.position.y + T.altura), r: 0.3 });
+    } else if (this.fase === 'tira' || (this.fase === 'corta' && !this.corte)) l.push({ id: 'torrada', p: this.torrada.root.position.clone().setY(this.torrada.root.position.y + 0.03), r: 0.34 });
     if (this.fase === 'fecha' || this.fase === 'assa' || (this.fase === 'tira' && this.b < 0.55)) l.push({ id: 'tampa', p: this.chapa.puxador(), r: 0.36 });
     return l;
   }
@@ -282,7 +285,7 @@ export class Lanche {
         this.voa(p.mesh, _a.set(px, 0.0132 + i * p.grosso, pz), 0.28, 0.03, () => (l.push(p), this.casa(p, i)));
       }
     } else if (d.tem === 'torrada') {
-      const r = this.torrada.root.position, leva = this.fase === 'leva', c = leva ? CHAPA : PRATO;
+      const r = this.torrada.root.position, leva = this.fase === 'monta', c = leva ? CHAPA : PRATO;
       if (curto || Math.hypot(r.x - c.x, r.z - c.z) < 0.14) this.muda();
       else this.voa(this.torrada.root, leva ? this.noPrato : this.naChapa, 0.3, 0.03, () => 0);
     } else if (d.tem === 'tampa') this.quer = curto ? (d.k0 > 0.5 ? 0 : 1) : this.chapa.k > (d.k0 > 0.5 ? 0.72 : 0.28) ? 1 : 0;
@@ -303,12 +306,12 @@ export class Lanche {
       this.torrada.recebe(p);
       this.som('talher', p.tipo === 'pao' ? 0.5 : 0.3);
       if (p.tipo === 'pao') this.solta(5, this.torrada.root.position);
-      if (this.torrada.fechada) this.fase = 'leva';
     });
   }
   /** do prato para a chapa e da chapa para o prato */
   private muda(): void {
-    const leva = this.fase === 'leva', r = this.torrada.root;
+    const leva = this.fase === 'monta', r = this.torrada.root;
+    if (leva) this.fase = 'leva';
     this.voa(r, leva ? this.naChapa : this.noPrato, 0.5, 0.09, () => {
       r.rotation.y = leva ? this.chapa.root.rotation.y : 0;
       if (leva) (this.fase = 'fecha'), this.som('chiado', 0.4);
@@ -324,14 +327,20 @@ export class Lanche {
     this.auto = 1e-3;
     this.el.querySelector<HTMLElement>('.op-tudo')!.style.display = 'none';
   }
+  /** a receita de sempre: pão, queijo, presunto, pão; nulo quando já fechou */
+  private proxima(): Fatia | null {
+    const T = this.torrada;
+    if (T.fechada) return null;
+    return !T.temPao ? 'pao' : T.recheios < 2 ? (T.camadas.some((c) => c.tipo === 'queijo') ? 'presunto' : 'queijo') : 'pao';
+  }
   /** faz o próximo passo sozinho */
   private piloto(): void {
     if (this.voo) return;
-    const T = this.torrada;
     if (this.fase === 'monta') {
-      const n: Fatia = !T.camadas.length ? 'pao' : T.recheios < 2 ? (T.recheios ? 'presunto' : 'queijo') : 'pao', p = this.pilhas[n].pop();
-      if (p) this.assenta(p);
-    } else if (this.fase === 'leva' || (this.fase === 'tira' && this.chapa.k > 0.97)) this.muda();
+      const n = this.proxima(), p = n && this.pilhas[n].pop();
+      if (!n) this.muda();
+      else if (p) this.assenta(p);
+    } else if (this.fase === 'tira' && this.chapa.k > 0.97) this.muda();
     else if (this.fase === 'corta') this.corte ||= 1e-3;
     else if (this.fase === 'fecha') this.quer = 0;
     else if (this.fase === 'assa' && this.b >= 0.96) this.quer = 1;
@@ -362,7 +371,7 @@ export class Lanche {
     pintaMesa(this.o.renderer, this.lat, this.scene, this.camera, 1);
   }
   private cabeca(dt: number): void {
-    const c = this.camera, chapa = this.fase === 'fecha' || this.fase === 'assa' || this.fase === 'tira' || (this.fase === 'leva' && (!!this.dedo || !!this.voo));
+    const c = this.camera, chapa = this.fase === 'fecha' || this.fase === 'assa' || this.fase === 'tira' || this.fase === 'leva';
     this.mastiga = Math.max(0, this.mastiga - dt);
     let px = chapa ? 0.1 : 0.0, py = chapa ? -0.56 : -0.56;
     if (this.fase === 'come' || this.fase === 'vai') (px = 0), (py = -0.45);
@@ -439,7 +448,7 @@ export class Lanche {
       this.chia = 0;
       this.som('chiado', fechada ? 0.55 + 0.4 * Math.min(1, this.b) : 0.25);
     }
-    const queima = f01((this.b - 1.2) / 0.3), alto = c.k;
+    const nota = this.torrada.notas(this.a, this.b), queima = f01((Math.max(nota[0], nota[1]) - 1.2) / 0.3), alto = c.k;
     this.bafo.mesh.position.set(CHAPA.x + 0.012, 0.07, CHAPA.z + 0.12);
     this.bafo.passo(dt, this.camera, fechada ? (0.7 + 1.1 * Math.min(1, this.b * 1.5)) * (1 - 0.7 * queima) : 0);
     const r = this.torrada.root;
@@ -622,7 +631,7 @@ export class Lanche {
   /* ---------------- guia ---------------- */
   private guia(W: number, H: number): void {
     const T = this.torrada, l = this.alvos();
-    const sugere = this.fase === 'monta' ? (!T.camadas.length ? 'pao' : T.recheios < 2 ? (T.recheios ? 'presunto' : 'queijo') : 'pao') : this.fase === 'tira' || this.fase === 'corta' ? 'torrada' : l[0]?.id;
+    const sugere = this.fase === 'monta' ? (this.proxima() ?? 'torrada') : this.fase === 'tira' || this.fase === 'corta' ? 'torrada' : l[0]?.id;
     const a = l.find((q) => q.id === sugere), livre = !this.voo && !this.dedo && !this.auto && !this.acabou;
     const espera = this.fase === 'assa' && this.b < 0.84;
     this.parado = livre && !espera ? this.parado + 1 / 60 : 0;
@@ -634,14 +643,14 @@ export class Lanche {
       this.anel.style.left = `${((s.x + 1) / 2) * W}px`;
       this.anel.style.top = `${((1 - s.y) / 2) * H}px`;
     }
-    const d = this.auto ? '' : this.fase === 'monta' ? t('ouro.l.monta', 'Monte o lanche') : this.fase === 'leva' ? t('ouro.l.leva', 'Leve para a chapa') : this.fase === 'fecha' ? t('ouro.l.fecha', 'Baixe a tampa')
-      : this.fase === 'assa' ? (this.b > 1.2 ? t('ouro.l.queima', 'Está queimando!') : espera ? t('ouro.l.espera', 'Espere a luz verde') : t('ouro.l.abre', 'No ponto: abra')) : this.fase === 'tira' ? t('ouro.l.tira', 'Tire para o prato') : this.fase === 'corta' ? t('ouro.l.corta', 'Corte ao meio') : this.fase === 'come' && T.mordidas < 2 && !this.bebeu ? t('ouro.l.come', 'Torrada morde, lata bebe') : '';
+    const d = this.auto ? '' : this.fase === 'monta' ? (T.temPao && T.camadas.length > 1 ? t('ouro.l.pronto', 'Toque na torrada para levar à chapa') : t('ouro.l.monta', 'Toque nos ingredientes')) : this.fase === 'leva' ? t('ouro.l.leva', 'Leve para a chapa') : this.fase === 'fecha' ? t('ouro.l.fecha', 'Baixe a tampa')
+      : this.fase === 'assa' ? (Math.max(...T.notas(this.a, this.b)) > 1.2 ? t('ouro.l.queima', 'Está queimando!') : espera ? t('ouro.l.espera', 'Espere a luz verde') : t('ouro.l.abre', 'No ponto: abra')) : this.fase === 'tira' ? t('ouro.l.tira', 'Tire para o prato') : this.fase === 'corta' ? t('ouro.l.corta', 'Corte ao meio') : this.fase === 'come' && T.mordidas < 2 && !this.bebeu ? t('ouro.l.come', 'Torrada morde, lata bebe') : '';
     if (d !== this.dica.textContent) this.dica.textContent = d;
   }
   fecha(): void {
     if (this.morto) return;
     this.morto = true;
-    const T = this.torrada, r = T.camadas.length ? { ponto: ponto(this.a, this.b), partes: T.recheios, comeu: Math.min(1, T.mordidas / (DENTES * 2)), bebeu: this.bebeu } : null;
+    const T = this.torrada, r = T.camadas.length ? { ponto: ponto(...T.notas(this.a, this.b)), partes: T.recheios, comeu: Math.min(1, T.mordidas / (DENTES * 2)), bebeu: this.bebeu } : null;
     this.el.remove();
     this.maos?.dispose();
     this.lat.dispose();
