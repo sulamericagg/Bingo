@@ -349,23 +349,31 @@ void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vec3 n = normalize(mat3(modelMatrix) * normal);
   float j = 0.0; float hh = 0.0;
+  // beira: no raso a onda morre (a linha d'água fica lisa em vez de serrilhar e piscar na areia)
+  float dep0 = 1e3; float shK = 1.0;
+  #if DEPTHMAP == 1
+  {
+    vec2 du = (wp.xz - uDepthRect.xy) * uDepthRect.zw;
+    if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) {
+      dep0 = texture2D(uDepth, du).r * (uDepthMax + uDepthLand) - uDepthLand + uDepthAdd;
+      shK = 0.06 + 0.94 * smoothstep(0.0, 2.2, dep0);
+    }
+  }
+  #endif
   #if NW > 0
   float dist = length(wp.xz - cameraPosition.xz);
   vec3 d = gfxWaves(wp.xz, dist, n, j);
   float far = smoothstep(300.0, 560.0, dist);
+  d *= shK;
   wp.xyz += d * (1.0 - far);
-  n = normalize(mix(n, vec3(0.0, 1.0, 0.0), far)); j *= 1.0 - far; hh = d.y;
+  n = normalize(mix(vec3(0.0, 1.0, 0.0), n, shK * (1.0 - far))); j *= (1.0 - far) * shK; hh = d.y;
   #endif
   // praia: perto da beira o nível sobe e desce devagar (a onda sobe na areia, molha e volta)
   vRise = 0.0;
   #if DEPTHMAP == 1
-  if (uSwash.x > 0.0) {
-    vec2 du = (wp.xz - uDepthRect.xy) * uDepthRect.zw;
-    if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) {
-      float dep0 = texture2D(uDepth, du).r * (uDepthMax + uDepthLand) - uDepthLand + uDepthAdd;
-      vRise = gfxSwash(wp.xz, uTime) * (1.0 - smoothstep(uSwash.x * 2.0, uSwash.x * 16.0, dep0));
-      wp.y += vRise;
-    }
+  if (uSwash.x > 0.0 && dep0 < 100.0) {
+    vRise = gfxSwash(wp.xz, uTime) * (1.0 - smoothstep(uSwash.x * 2.0, uSwash.x * 16.0, dep0));
+    wp.y += vRise;
   }
   #endif
   // casco pesa na água: perto dele a superfície desce até a linha de afundar (não lava o convés nem entra pela borda)
@@ -588,9 +596,16 @@ void main(){
   vec3 light = uAmbCol * 0.62 + uSunCol * (0.2 + 0.42 * max(dot(N, L), 0.0));
   // profundidade: mapa assado (margens/ilhas) ou fundo fixo
   float dep = uDepthMax;
+  // beira: a água some antes de encostar no chão (sem faixa de reflexo em cima da areia e sem briga de
+  // profundidade piscando onde as duas superfícies se cruzam)
+  float edgeK = 1.0;
   #if DEPTHMAP == 1
   vec2 du = (vW.xz - uDepthRect.xy) * uDepthRect.zw;
-  if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) dep = max(texture2D(uDepth, du).r * (uDepthMax + uDepthLand) - uDepthLand + uDepthAdd + vRise, 0.0);
+  if (du.x > 0.0 && du.x < 1.0 && du.y > 0.0 && du.y < 1.0) {
+    float depS = texture2D(uDepth, du).r * (uDepthMax + uDepthLand) - uDepthLand + uDepthAdd + vRise;
+    dep = max(depS, 0.0);
+    edgeK = smoothstep(0.0, 0.07, depS + (fn - 0.5) * 0.03);
+  }
   #endif
   #if SHALLOW == 1
   dep = max(shD, 0.0);
@@ -657,8 +672,9 @@ void main(){
     if (dep < 3.0 * uShore) {
       float ds = dep / uShore;
       float band = sin(ds * 3.4 - uTime * 1.7 + fn * 3.0) * 0.5 + 0.5;
-      foam += (1.0 - smoothstep(0.0, 1.7, ds)) * smoothstep(0.62, 0.98, band + (fn - 0.5) * 0.9) * 0.75;
-      foam += smoothstep(0.22, 0.0, ds) * smoothstep(0.3, 0.75, fn + 0.25 * sin(uTime * 1.3 + ds * 9.0)) * 0.85;
+      foam += (1.0 - smoothstep(0.0, 1.7, ds)) * smoothstep(0.62, 0.98, band + (fn - 0.5) * 0.9) * 0.75 * edgeK;
+      // renda fina na linha d'água: parada no lugar (a que piscava era esta, ligada no relógio)
+      foam += smoothstep(0.3, 0.0, ds) * smoothstep(0.42, 0.8, fn) * 0.6 * edgeK;
     }
     #if WAKES == 1
     float wk = 0.0;
@@ -737,7 +753,7 @@ void main(){
   float fd = dist * uFogD;
   float fog = 1.0 - exp(-fd * fd);
   col = mix(col, uFog, clamp(fog, 0.0, 1.0));
-  alpha = mix(alpha, 1.0, clamp(fog * 1.5, 0.0, 1.0)) * (1.0 - fadeV);
+  alpha = mix(alpha, 1.0, clamp(fog * 1.5, 0.0, 1.0)) * (1.0 - fadeV) * edgeK;
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -1192,23 +1208,27 @@ export class Water {
    * volta de casas se `depthAt` devolver a altura delas.
    */
   setDepth(depthAt: (x: number, z: number) => number, rect: { x0: number; z0: number; x1: number; z1: number }, res = 128, land = 0): void {
-    const d = new Uint8Array(res * res * 4);
+    // guarda também acima da água (`land` m): o contorno da praia sai da interpolação de valores com sinal.
+    // Cortar em zero fazia a linha d'água andar em degraus do tamanho do texel (a "borda em quadradinhos").
+    if (land <= 0) land = 2;
     const max = this.material.uniforms.uDepthMax.value as number;
+    const d = new Uint16Array(res * res);
+    const f = new Float32Array(res * res);
     for (let j = 0; j < res; j++)
       for (let i = 0; i < res; i++) {
         const x = rect.x0 + ((i + 0.5) / res) * (rect.x1 - rect.x0);
         const z = rect.z0 + ((j + 0.5) / res) * (rect.z1 - rect.z0);
-        const v = Math.min(1, Math.max(0, (depthAt(x, z) + land) / (max + land)));
-        const k = (j * res + i) * 4;
-        d[k] = d[k + 1] = d[k + 2] = Math.round(v * 255);
-        d[k + 3] = 255;
+        const dep = depthAt(x, z);
+        f[j * res + i] = dep;
+        d[j * res + i] = THREE.DataUtils.toHalfFloat(Math.min(1, Math.max(0, (dep + land) / (max + land))));
       }
     this.depthTex?.dispose();
-    const t = new THREE.DataTexture(d, res, res, THREE.RGBAFormat);
+    const t = new THREE.DataTexture(d, res, res, THREE.RedFormat, THREE.HalfFloatType);
     t.magFilter = t.minFilter = THREE.LinearFilter;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     t.needsUpdate = true;
     this.depthTex = t;
+    this.depthCpu = { f, res, x0: rect.x0, z0: rect.z0, ix: res / (rect.x1 - rect.x0), iz: res / (rect.z1 - rect.z0) };
     const u = this.material.uniforms;
     u.uDepth.value = t;
     u.uDepthLand.value = land;
@@ -1217,6 +1237,23 @@ export class Water {
       this.material.defines.DEPTHMAP = 1;
       this.material.needsUpdate = true;
     }
+  }
+  private depthCpu: { f: Float32Array; res: number; x0: number; z0: number; ix: number; iz: number } | null = null;
+  /** quanto da onda sobra em (x, z): 1 no fundo … 0,06 na beira (o mesmo fator do shader) */
+  private shoreK(x: number, z: number): number {
+    const c = this.depthCpu;
+    if (!c) return 1;
+    const fx = (x - c.x0) * c.ix - 0.5;
+    const fz = (z - c.z0) * c.iz - 0.5;
+    if (fx < 0 || fz < 0 || fx > c.res - 1 || fz > c.res - 1) return 1;
+    const i = Math.min(c.res - 2, Math.floor(fx));
+    const j = Math.min(c.res - 2, Math.floor(fz));
+    const a = fx - i;
+    const b = fz - j;
+    const k = j * c.res + i;
+    const dep = (c.f[k] * (1 - a) + c.f[k + 1] * a) * (1 - b) + (c.f[k + c.res] * (1 - a) + c.f[k + c.res + 1] * a) * b + (this.material.uniforms.uDepthAdd.value as number);
+    const t = Math.min(1, Math.max(0, dep / 2.2));
+    return 0.06 + 0.94 * t * t * (3 - 2 * t);
   }
   /**
    * Praia: perto da beira o nível sobe `rise` m e volta a cada `period` s, com fase diferente ao longo da
@@ -1270,11 +1307,24 @@ export class Water {
   }
   /** superfície em (x, z) do mundo: altura, normal, velocidade da água e crista — a mesma onda do shader */
   sampleAt(x: number, z: number, out?: WaveSample, exact = false): WaveSample {
-    return waveSample(x, z, this.waveParams(exact), out);
+    const o = waveSample(x, z, this.waveParams(exact), out);
+    const k = this.shoreK(x, z);
+    if (k < 1) {
+      // no raso a onda morre (igual ao shader): altura, inclinação e corrente encolhem juntas
+      const lv = this.mesh.position.y;
+      o.y = lv + (o.y - lv) * k;
+      o.nx *= k; o.nz *= k;
+      const l = Math.hypot(o.nx, o.ny, o.nz) || 1;
+      o.nx /= l; o.ny /= l; o.nz /= l;
+      o.vx *= k; o.vy *= k; o.vz *= k;
+      o.foam *= k;
+    }
+    return o;
   }
   /** altura da superfície em (x, z) do mundo, para boiar coisas (ondas da física: iguais em todo aparelho) */
   heightAt(x: number, z: number): number {
-    return waveSample(x, z, this.waveParams(false), _hs).y;
+    const lv = this.mesh.position.y;
+    return lv + (waveSample(x, z, this.waveParams(false), _hs).y - lv) * this.shoreK(x, z);
   }
 
   /* ---- água que reage ---- */
