@@ -63,6 +63,11 @@ try {
   await p.waitForFunction(() => window.__ouro.stage === 'patio' && !document.querySelector('.ot-shut') && document.querySelector('.oe-row .oe-take'), null, { timeout: 240000 });
   await p.waitForTimeout(2500);
   await foto('5-patio');
+  // porta com o selo e o nome
+  await p.evaluate(() => { const o = window.__ouro; o.office.go('oficina'); o.drive.truck.paint.grime(0); o.office.garage.look(1.45, 0.05, 7, 0, 1.9, 4.2); });
+  await p.waitForTimeout(3500);
+  await foto('5b-porta');
+  await p.evaluate(() => window.__ouro.office.go('fretes'));
   const s = await p.evaluate(() => { const o = window.__ouro, f = JSON.parse(localStorage.getItem('bw-ouro')); return { firm: f.slots[f.sel].firm, town: f.slots[f.sel].town, topo: document.querySelector('.oe-side h2').innerText, logos: o.file.sel }; });
   ok('save e pátio com a empresa criada', s.firm.name === nome && s.town === cid[0] && s.firm.home === cid[0] && s.firm.logo === 'aguia' && s.firm.color === '#c2261c' && s.topo === nome && (rosto < 0 || s.firm.face === rosto), JSON.stringify(s));
   // sai da sede: o galpão leva o nome
