@@ -46,7 +46,7 @@ export const SCREEN: GlassSpec = {
   ],
 };
 
-function deck(b: Mb, x: number, y: number, z: number, w: number, d: number): void {
+export function deck(b: Mb, x: number, y: number, z: number, w: number, d: number): void {
   b.use([0.4, 0.8, 0.12, 0.2], 0xa4a8ac).box(w, 0.03, d, x, y, z, 0.006);
   b.fine(() => {
     const nx = Math.max(2, Math.round(w / 0.085));
@@ -203,8 +203,8 @@ export function grille(b: Mb, color: number, kind: Grille): void {
   b.decal('logoWideW', 0.96, 0.16, 0, 2.115, 5.985);
 }
 
-/** bare = só a lataria (interior e enfeites são de quem monta) */
-export function cab(b: Mb, color: number, bare = false): void {
+/** casca da cabine com portas, emendas e vidro; os acessórios vêm de fora (src/3d/vehicle/kit) */
+export function shell(b: Mb, color: number, bare = false): void {
   b.mud = { y0: 0.5, y1: 1.5, k: 0.4 };
   b.warp = curve;
   const sill = 2.24;
@@ -238,6 +238,32 @@ export function cab(b: Mb, color: number, bare = false): void {
     }
   b.warp = null;
   if (!bare) b.decals2('logoW', 0.66, 0.33, HW + 0.004, 2.75, 3.86);
+}
+/** farol embutido no para-choque (lado +x) */
+export function headlamp(b: Mb): void {
+  // farol: alojamento preto, dois canhões e filete de luz
+  b.at(0.86, 0.88, bow(0.86, 6.055), () => {
+    b.use(S.plastic, 0x101214).box(0.46, 0.26, 0.07, 0, 0, -0.01, 0.04);
+    lamp(b, -0.1, 0.0, 0.03, 0.088);
+    lamp(b, 0.11, 0.0, 0.02, 0.07);
+    b.light(0xf2f8ff, 0.6).box(0.4, 0.018, 0.014, 0, 0.11, 0.027, 0.004);
+    b.glass(0xe8f4ff, 0.12).box(0.44, 0.24, 0.01, 0, 0, 0.04, 0.004);
+  }, 0, 0.3);
+}
+/** para-lama dianteiro, degraus e alças (lado +x) */
+export function access(b: Mb): void {
+  // para-lama dianteiro e degraus de acesso atrás da roda
+  b.use(S.plastic, 0x1f2124);
+  wing(b, [[4.98, 0.6], [4.93, 0.88], [4.7, 1.1], [4.3, 1.17], [3.9, 1.1], [3.68, 0.88], [3.62, 0.55]], [[0.66, 0.0], [1.0, 0.005], [1.2, 0], [1.245, -0.016], [1.25, -0.06]], { sub: 4, two: 0.014 });
+  b.use(S.plastic, 0x1f2124).box(0.3, 0.72, 0.26, 1.09, 0.84, 3.46, 0.04);
+  deck(b, 1.12, 0.62, 3.44, 0.3, 0.3);
+  deck(b, 1.12, 0.92, 3.44, 0.3, 0.3);
+  b.use(S.chrome, K.chrome).tube([[1.25, 1.4, 4.24], [1.31, 1.44, 4.24], [1.31, 2.5, 4.24], [1.235, 2.54, 4.24]], 0.017, 8, 4);
+  b.use(S.chrome, K.chrome).box(0.03, 0.04, 0.2, 1.262, 2.08, 4.5, 0.012);
+}
+/** bare = só a lataria (interior e enfeites são de quem monta) */
+export function cab(b: Mb, color: number, bare = false): void {
+  shell(b, color, bare);
   // defletor de teto varrido
   b.use(S.paint, color);
   const nu = b.lo ? 5 : 12;
@@ -279,24 +305,10 @@ export function cab(b: Mb, color: number, bare = false): void {
   b.use(S.plastic, 0x0f1012).box(0.9, 0.2, 0.03, 0, 0.72, 6.045, 0.02);
   b.decal('plate', 0.42, 0.155, 0, 0.96, 6.053);
   b.both(() => {
-    // farol: alojamento preto, dois canhões e filete de luz
-    b.at(0.86, 0.88, bow(0.86, 6.055), () => {
-      b.use(S.plastic, 0x101214).box(0.46, 0.26, 0.07, 0, 0, -0.01, 0.04);
-      lamp(b, -0.1, 0.0, 0.03, 0.088);
-      lamp(b, 0.11, 0.0, 0.02, 0.07);
-      b.light(0xf2f8ff, 0.6).box(0.4, 0.018, 0.014, 0, 0.11, 0.027, 0.004);
-      b.glass(0xe8f4ff, 0.12).box(0.44, 0.24, 0.01, 0, 0, 0.04, 0.004);
-    }, 0, 0.3);
+    headlamp(b);
     b.light(K.amber, 0.3).box(0.03, 0.16, 0.12, 1.245, 0.9, 5.5, 0.012);
     lamp(b, 0.72, 0.6, bow(0.72, 6.045), 0.055);
-    // para-lama dianteiro e degraus de acesso atrás da roda
-    b.use(S.plastic, 0x1f2124);
-    wing(b, [[4.98, 0.6], [4.93, 0.88], [4.7, 1.1], [4.3, 1.17], [3.9, 1.1], [3.68, 0.88], [3.62, 0.55]], [[0.66, 0.0], [1.0, 0.005], [1.2, 0], [1.245, -0.016], [1.25, -0.06]], { sub: 4, two: 0.014 });
-    b.use(S.plastic, 0x1f2124).box(0.3, 0.72, 0.26, 1.09, 0.84, 3.46, 0.04);
-    deck(b, 1.12, 0.62, 3.44, 0.3, 0.3);
-    deck(b, 1.12, 0.92, 3.44, 0.3, 0.3);
-    b.use(S.chrome, K.chrome).tube([[1.25, 1.4, 4.24], [1.31, 1.44, 4.24], [1.31, 2.5, 4.24], [1.235, 2.54, 4.24]], 0.017, 8, 4);
-    b.use(S.chrome, K.chrome).box(0.03, 0.04, 0.2, 1.262, 2.08, 4.5, 0.012);
+    access(b);
     // espelhos: haste, carcaça dupla
     b.use(S.plastic, 0x151719).tube([[1.2, 3.22, 5.5], [1.42, 3.26, 5.72], [1.46, 3.2, 5.76]], 0.024, 7, 4).tube([[1.22, 2.3, 5.56], [1.42, 2.34, 5.72], [1.46, 2.4, 5.76]], 0.02, 7, 4);
     b.box(0.26, 0.6, 0.11, 1.47, 2.88, 5.78, 0.05).box(0.25, 0.2, 0.1, 1.47, 2.43, 5.78, 0.045);
@@ -324,7 +336,7 @@ export function cab(b: Mb, color: number, bare = false): void {
   });
 }
 
-function inside(b: Mb): void {
+export function inside(b: Mb): void {
   if (b.far) return;
   // piso, túnel, painel em L com telas, console, cama do leito
   b.use(S.rubber, 0x26282b).box(2.3, 0.05, 2.3, 0, 1.3, 4.62, 0.01);

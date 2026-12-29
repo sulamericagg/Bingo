@@ -103,7 +103,7 @@ export class Hud {
       <div class="jg-hint"></div>
       <div class="jg-gains"></div>
       <div class="jg-fishtxt"></div>
-      <div class="jg-fish"><div class="z"></div><div class="n"></div></div>
+      <div class="jg-fish"><div class="z"></div><div class="n"></div><div class="p"></div></div>
       <div class="jg-banner"></div>
       <div class="jg-bot">
         <div class="jg-cost" style="display:none"></div>
@@ -351,7 +351,7 @@ export class Hud {
     }
   }
   /* ------------------------------ pesca ------------------------------ */
-  setFish(state: null | { txt: string; zone?: [number, number]; needle?: number }): void {
+  setFish(state: null | { txt: string; zone?: [number, number]; needle?: number; prog?: number; warn?: boolean }): void {
     const f = this.q('.jg-fish');
     const tx = this.q('.jg-fishtxt');
     if (!state) {
@@ -367,6 +367,9 @@ export class Hud {
       z.style.left = state.zone[0] * 100 + '%';
       z.style.width = (state.zone[1] - state.zone[0]) * 100 + '%';
       (f.querySelector('.n') as HTMLElement).style.left = (state.needle ?? 0) * 100 + '%';
+      (f.querySelector('.p') as HTMLElement).style.width = Math.round((state.prog ?? 0) * 100) + '%';
+      f.classList.toggle('warn', !!state.warn);
+      tx.classList.toggle('warn', !!state.warn);
     }
   }
   /* ------------------------------ efeitos ------------------------------ */

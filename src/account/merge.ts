@@ -133,7 +133,7 @@ const real = (b: J | undefined, x: J | undefined): boolean => !vac(x) && !(b !==
 
 const WHOLE = /^(bw-garimpo-|bw-mundo-w:|bw-mundo-s|bw-floresta|noites-run$|db:)/;
 /** chaves com vagas: caminho até as listas */
-const SLOTS: Record<string, string[]> = { 'bw-pink': ['shop', 'factory', 'grocery'], 'bw-garimpo': [''] };
+const SLOTS: Record<string, string[]> = { 'bw-pink': ['shop', 'factory', 'grocery'], 'bw-garimpo': [''], 'bw-ouro': ['slots'] };
 
 /** Bloop Jangada: `world` é a vaga ativa repetida fora da lista, e `meta` acompanha cada vaga. */
 function jangada(b: J | undefined, l: O, c: O, newer: 'l' | 'c'): Merged {

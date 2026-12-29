@@ -33,7 +33,8 @@ import { Extra3D, softSprite, flameSprite } from './extra3d';
 import { lavaMaterial, volcanoGeometry, wetState, woodTex, type Emitter, type Environment, type WetState } from '../../../3d/gfx';
 import { Env3D, boxUV, biomeOf, facadeTex } from './env3d';
 import { Kit, type KBox, type Rig } from '../../../3d/break';
-import { buildCidade } from './cidade';
+import { buildCidade, type Cidade } from './cidade';
+import { buildVila } from './casas';
 import type { Nav } from './nav';
 import { Prefab } from './prefab';
 import { planTown, type TownPlan } from './town';
@@ -1311,66 +1312,14 @@ export class Disaster3D implements MiniGameHandle {
     const biome = biomeOf(m.id);
     const plan = planTown(r, ISLAND_R, nH, m.wall, m.roof, biome.paths === 'road' || biome.paths === 'metal');
     this.town = plan;
-    // casas pré-moldadas (prefab.ts): peças com HP, colisão própria e física quando soltam
+    // casas, mirante e carros com apoio de verdade (casas.ts)
     this.prefab.begin(facadeTex(biome.facade));
-    for (const L of plan.lots) {
-      const { x, z, w, d, h, side } = L;
-      const x0 = x - w / 2;
-      const x1 = x + w / 2;
-      const z0 = z - d / 2;
-      const th = 0.24;
-      this.prefab.addHouse({ x, z, w, d, h, side, wall: L.wall, roof: L.roof, facade: facadeTex(biome.facade) });
-      // escada de madeira do lado (fixa no chão: não quebra), por fora do beiral
-      const ladder = this.addLadder((side < 0 ? x0 - 0.2 : x1 + 0.2) + side * 0.12, z, side, 0, 0, h + 0.3, side < 0 ? x0 : x1);
-      const inner: Box = { x0: x0 + th, y0: 0, z0: z0 + th, x1: x1 - th, y1: h, z1: z + d / 2 - th };
-      this.houses.push({ x, z, w, d, h, inner, ladder, side, roof: null, roofBoxes: [], ripped: false });
-      this.highSpots.push({ x, z, y: h + 0.3, house: this.houses.length - 1 });
-    }
     this.prefab.finish();
-    // morro em degraus + rampa (lugar alto sem escada), ao sul da rua principal
-    const hx = plan.hill.x;
-    const hz = plan.hill.z;
-    const hillCol = m.id === 'doces' ? '#ffb4dc' : m.id === 'polo' ? '#f4f8ff' : m.id === 'deserto' ? '#f0c27a' : '#9ad35a';
-    [0.9, 1.8, 2.7].forEach((y, i) => {
-      const s = 4.5 - i * 1.2;
-      this.solid(hx - s, 0, hz - s, hx + s, y, hz + s, hillCol, false, true, 'stone');
-    });
-    this.highSpots.push({ x: hx, z: hz, y: 2.7, house: -1 });
-    const ramp: Ramp = { x0: hx + 4.5, x1: hx + 8, z0: hz - 1.2, z1: hz + 1.2, h0: 0.9, h1: 0 };
-    this.ramps.push(ramp);
-    {
-      const len = Math.hypot(ramp.x1 - ramp.x0, ramp.h0);
-      const rg = boxUV(0, 0, 0, len, 0.2, 2.4, new THREE.Color(hillCol), 2.5);
-      rg.rotateZ(-Math.atan2(ramp.h0, ramp.x1 - ramp.x0));
-      rg.translate((ramp.x0 + ramp.x1) / 2, ramp.h0 / 2 - 0.1, hz);
-      this.stoneBatch.push(rg);
-    }
-    this.climbs.push({ name: 'rampa do morro', path: [{ x: hx + 9, y: 0, z: hz }, { x: hx + 3.9, y: 0.9, z: hz }, { x: hx + 2.6, y: 1.8, z: hz }, { x: hx + 0.8, y: 2.7, z: hz }] });
-    this.climbs.push({ name: 'degraus do morro', path: [{ x: hx, y: 0, z: hz - 5.6 }, { x: hx, y: 0.9, z: hz - 3.9 }, { x: hx, y: 1.8, z: hz - 2.7 }, { x: hx, y: 2.7, z: hz - 0.8 }] });
-    // mirante de madeira ao lado do morro: quatro pés, piso, guarda-corpo e escada
-    {
-      const mx0 = hx - 1.7;
-      const mx1 = hx + 1.7;
-      const mz0 = hz + 5.2;
-      const mz1 = hz + 7.6;
-      this.solid(mx0, 4.0, mz0, mx1, 4.2, mz1, '#b8864f', true);
-      for (const px of [mx0 + 0.15, mx1 - 0.15]) for (const pz of [mz0 + 0.15, mz1 - 0.15]) this.solid(px - 0.11, 0, pz - 0.11, px + 0.11, 4.0, pz + 0.11, '#8a5a2a', false, true);
-      for (const y of [4.62, 5.05]) {
-        this.batchBox(hx, y, mz0 + 0.06, 3.4, 0.09, 0.09, '#a87442');
-        this.batchBox(mx0 + 0.06, y, (mz0 + mz1) / 2, 0.09, 0.09, 2.4, '#a87442');
-        this.batchBox(mx1 - 0.06, y, (mz0 + mz1) / 2, 0.09, 0.09, 2.4, '#a87442');
-      }
-      for (const [px, pz] of [[mx0, mz0], [mx1, mz0], [mx0, mz1], [mx1, mz1], [hx, mz0]]) this.batchBox(px + (px < hx ? 0.06 : px > hx ? -0.06 : 0), 4.65, pz + (pz === mz0 ? 0.06 : -0.06), 0.11, 0.95, 0.11, '#8a5a2a');
-      this.addLadder(hx, mz1 + 0.12, 0, 1, 0, 4.2, null);
-      this.highSpots.push({ x: hx, z: (mz0 + mz1) / 2, y: 4.2, house: -1 });
-    }
-    // torres de blocos (desabam no terremoto/tornado)
-    const nT = 2 + Math.min(3, m.towers);
-    for (let i = 0; i < nT && i < plan.towers.length; i++) {
-      const { x, z } = plan.towers[i];
-      const col = m.wall[i % m.wall.length];
-      for (let k = 0; k < 4; k++) this.addDyn(x, 0.6 + k * 1.2, z, 0.75, 0.6, 0.75, k % 2 ? col : '#d9dde8', true);
-    }
+    const kit = this.makeKit();
+    const c = buildVila(kit, plan, biome.facade === 'wood' || biome.facade === 'brick' || biome.facade === 'metal' ? biome.facade : 'plaster', biome.facade === 'adobe' || biome.facade === 'metal');
+    kit.finish();
+    this.addPlan(c);
+    const [hx, hz] = [plan.hill.x, plan.hill.z];
     // caixotes leves soltos (o vento leva)
     for (let i = 0; i < 3; i++) {
       const a = 0.6 + i * 0.5;
@@ -1386,15 +1335,49 @@ export class Disaster3D implements MiniGameHandle {
     if (!this.openSpots.length) this.openSpots.push({ x: 0, z: -8 });
     this.flushBatch();
     this.env.build(sc, r, this, ISLAND_R);
+    // caminhos: malha pelos lugares livres da ilha + portas e escadas das casas
+    for (let x = -27; x <= 27; x += 5.4)
+      for (let z = -27; z <= 27; z += 5.4) if (Math.hypot(x, z) < ISLAND_R - 4 && !this.statics.some((q) => !q.ground && q.y1 > 0.3 && q.y0 < 1 && x > q.x0 - 0.6 && x < q.x1 + 0.6 && z > q.z0 - 0.6 && z < q.z1 + 0.6)) c.nav.add(x, 0, z);
+    c.nav.auto(this.statics);
+    this.nav = c.nav;
     this.volcano.visible = m.id === 'ilha' || sc.disasters.includes('vulcao');
   }
 
   /** Cidade: quarteirões, arranha-céus com passarela, garagem (cidade.ts) */
   private buildCity(r: () => number): void {
-    const g = this;
     this.town = null;
     this.prefab.begin(facadeTex('plaster'));
     this.prefab.finish();
+    const kit = this.makeKit((x, z) => {
+      const u = Math.abs(((((x + 11.7) % 23.4) + 23.4) % 23.4) - 11.7);
+      const w = Math.abs(((((z + 11.7) % 23.4) + 23.4) % 23.4) - 11.7);
+      return u < 8.5 && w < 8.5 ? 0.14 : 0;
+    });
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+      const q: Box = { x0: i * 23.4 - 8.5, y0: -1, z0: j * 23.4 - 8.5, x1: i * 23.4 + 8.5, y1: 0.14, z1: j * 23.4 + 8.5, ground: true };
+      this.statics.push(q);
+      kit.grid.add(q);
+    }
+    const c = buildCidade(kit, this.level, this.tier, r);
+    kit.finish();
+    for (const w of c.muros) this.solid(w.x0, w.y0, w.z0, w.x1, w.y1, w.z1, 0, false, false);
+    this.addPlan(c);
+    this.openSpots.push(...c.open);
+    this.env.buildCity(this.sc, r, this, c);
+    c.nav.auto(this.statics);
+    this.nav = c.nav;
+    this.volcano.visible = this.sc.disasters.includes('vulcao');
+  }
+  /** chão furável (o material do piso sabe recortar o buraco) */
+  digs = false;
+  private addPlan(c: Cidade): void {
+    c.houses.forEach((h) => this.houses.push({ ...h, ladder: null, side: 1, roof: null, roofBoxes: [], ripped: false }));
+    for (const h of c.high) this.highSpots.push({ ...h, house: -1 });
+    this.climbs.push(...c.climbs);
+  }
+  private makeKit(ground?: (x: number, z: number) => number): Kit {
+    const g = this;
+    this.digs = !!ground;
     const kit = (this.kit = new Kit(
       {
         scene: this.scene,
@@ -1410,11 +1393,7 @@ export class Disaster3D implements MiniGameHandle {
           return !f.dir || (f.dir > 0 ? x < f.front : x > f.front) ? f.level : f.base > 0.05 ? f.base : -99;
         },
         roofLost: (i) => g.ripRoof(i),
-        ground: (x, z) => {
-          const u = Math.abs(((((x + 11.7) % 23.4) + 23.4) % 23.4) - 11.7);
-          const w = Math.abs(((((z + 11.7) % 23.4) + 23.4) % 23.4) - 11.7);
-          return u < 8.5 && w < 8.5 ? 0.14 : 0;
-        },
+        ground,
         thump: (x, z, k) => {
           const d = Math.hypot(x - (g.me?.pos.x ?? 0), z - (g.me?.pos.z ?? 0));
           g.fpcam.addShake(k * Math.max(0, 1 - d / 60));
@@ -1424,19 +1403,8 @@ export class Disaster3D implements MiniGameHandle {
       ISLAND_R + 10,
     ));
     kit.tele = this.tele;
-    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) this.statics.push({ x0: i * 23.4 - 8.5, y0: -1, z0: j * 23.4 - 8.5, x1: i * 23.4 + 8.5, y1: 0.14, z1: j * 23.4 + 8.5, ground: true });
     for (const b of this.statics) kit.grid.add(b as KBox);
-    const c = buildCidade(kit, this.level, this.tier, r);
-    kit.finish();
-    for (const w of c.muros) this.solid(w.x0, w.y0, w.z0, w.x1, w.y1, w.z1, 0, false, false);
-    c.houses.forEach((h) => this.houses.push({ ...h, ladder: null, side: 1, roof: null, roofBoxes: [], ripped: false }));
-    for (const h of c.high) this.highSpots.push({ ...h, house: -1 });
-    this.openSpots.push(...c.open);
-    this.climbs.push(...c.climbs);
-    this.env.buildCity(this.sc, r, this, c);
-    c.nav.auto(this.statics);
-    this.nav = c.nav;
-    this.volcano.visible = this.sc.disasters.includes('vulcao');
+    return kit;
   }
   private kitT = 0;
   private kitSound(k: 'crack' | 'break' | 'creak' | 'crash' | 'glass', x: number, z: number): void {
@@ -2250,10 +2218,10 @@ export class Disaster3D implements MiniGameHandle {
     } else {
       if (s.kind !== 'drop') {
         const c = this.craters[this.craterHead++ % this.craters.length];
-        c.visible = !this.kit;
+        c.visible = !this.digs;
         // cidade: pedra que chega ao chão fura de verdade
         const lig = s.kind === 'debris' || (s.kind === 'meteor' && (this.tn.strike === 'hail' || this.tn.strike === 'candy' || this.tn.strike === 'melon'));
-        if (this.kit && s.y < 0.3 && !lig) this.kit.dig(s.x, s.z, Math.min(2.4, Math.max(0.75, s.r * (s.kind === 'rock' ? 0.5 : 0.72))), Math.min(1.25, 0.45 + s.r * 0.3));
+        if (this.digs && this.kit && s.y < 0.3 && !lig) this.kit.dig(s.x, s.z, Math.min(2.4, Math.max(0.75, s.r * (s.kind === 'rock' ? 0.5 : 0.72))), Math.min(1.25, 0.45 + s.r * 0.3));
         c.scale.setScalar(s.r * 0.8);
         c.position.set(s.x, s.y + 0.03, s.z);
       }
@@ -2579,7 +2547,7 @@ export class Disaster3D implements MiniGameHandle {
           this.shake = Math.max(this.shake, 0.3);
           // o que está em cima afunda junto
           for (const d of this.dyn) if (Math.hypot(d.body.position.x - h.x, d.body.position.z - h.z) < h.r + 0.6) d.body.wakeUp();
-          if (this.kit) {
+          if (this.digs && this.kit) {
             // tremor abre fenda pela rua; sumidouro engole o chão (fundo de verdade)
             if (this.active.has('sumidouro')) this.kit.dig(h.x, h.z, h.r * 1.5, 3.6);
             else {
@@ -3002,10 +2970,10 @@ export class Disaster3D implements MiniGameHandle {
     const [ox, oz] = [p.pos.x, p.pos.z];
     p.pos.x += p.vel.x * dt;
     this.resolveH(p, 'x');
-    if (this.kit && p.pos.y < 0.1 && this.digWall(p)) p.pos.x = ox;
+    if (this.digs && p.pos.y < 0.1 && this.digWall(p)) p.pos.x = ox;
     p.pos.z += p.vel.z * dt;
     this.resolveH(p, 'z');
-    if (this.kit && p.pos.y < 0.1 && this.digWall(p)) p.pos.z = oz;
+    if (this.digs && p.pos.y < 0.1 && this.digWall(p)) p.pos.z = oz;
     p.pos.y += p.vel.y * dt;
     p.onGround = false;
     const lists = [this.near(p.pos.x, p.pos.z, PR, this.nearA), this.dynBoxes];
@@ -3144,7 +3112,7 @@ export class Disaster3D implements MiniGameHandle {
       }
     } else if (p.air < 1 && (p.onGround || p.climbing)) p.air = Math.min(1, p.air + dt * 0.45);
     // caiu num buraco
-    if (p.pos.y < -0.6 && (this.kit ? p.pos.y < -2.4 : this.inHole(p.pos.x, p.pos.z))) {
+    if (p.pos.y < -0.6 && (this.digs ? p.pos.y < -2.4 : this.inHole(p.pos.x, p.pos.z))) {
       this.knockOut(p);
       return;
     }

@@ -40,8 +40,11 @@ const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /* ------------------------------ sopa de triângulos ------------------------------ */
 class Soup {
-  a = new Float32Array(T3 * 256);
+  a: Float32Array;
   n = 0;
+  constructor(cap = 256) {
+    this.a = new Float32Array(T3 * cap);
+  }
   room(k: number): void {
     if ((this.n + k) * T3 <= this.a.length) return;
     const b = new Float32Array(Math.max(this.a.length * 2, (this.n + k) * T3));
@@ -120,55 +123,62 @@ const halfV = (A: Float32Array, a: number, b: number, out: Float32Array): Float3
 };
 /** divide toda aresta que `long` mandar (recebe o meio e o tamanho). A decisão é da aresta: vizinhos dividem igual, sem fresta */
 function refine(src: Soup, long: (x: number, y: number, z: number, len: number) => boolean): Soup {
+  // quem não precisa dividir vai direto para a saída; só o resto passa de novo
+  const done = new Soup(src.n + 512);
   let cur = src;
-  for (let it = 0; it < 7; it++) {
-    const out = new Soup();
-    out.room(cur.n + 64);
-    let any = false;
+  for (let it = 0; it < 8 && cur.n; it++) {
+    const next = new Soup(it ? cur.n * 2 : 256);
     const A = cur.a;
     for (let t = 0; t < cur.n; t++) {
       const o = t * T3;
       let m = 0;
       let c = 0;
-      for (let i = 0; i < 3; i++) {
-        const p = o + i * S;
-        const q = o + ((i + 1) % 3) * S;
-        const l = Math.hypot(A[p] - A[q], A[p + 1] - A[q + 1], A[p + 2] - A[q + 2]);
-        if (long((A[p] + A[q]) / 2, (A[p + 1] + A[q + 1]) / 2, (A[p + 2] + A[q + 2]) / 2, l)) {
-          m |= 1 << i;
-          c++;
-          halfV(A, p, q, _mid[i]);
+      if (it < 7)
+        for (let i = 0; i < 3; i++) {
+          const p = o + i * S;
+          const q = o + ((i + 1) % 3) * S;
+          const dx = A[p] - A[q];
+          const dy = A[p + 1] - A[q + 1];
+          const dz = A[p + 2] - A[q + 2];
+          if (long((A[p] + A[q]) / 2, (A[p + 1] + A[q + 1]) / 2, (A[p + 2] + A[q + 2]) / 2, Math.sqrt(dx * dx + dy * dy + dz * dz))) {
+            m |= 1 << i;
+            c++;
+            halfV(A, p, q, _mid[i]);
+          }
         }
+      if (!c) {
+        done.put(A, o, A, o + S, A, o + S * 2);
+        continue;
       }
-      const V = (i: number) => o + (i % 3) * S;
-      if (!c) out.put(A, o, A, o + S, A, o + S * 2);
-      else {
-        any = true;
-        const [m0, m1, m2] = _mid;
-        if (c === 3) {
-          out.put(A, V(0), m0, 0, m2, 0);
-          out.put(m0, 0, A, V(1), m1, 0);
-          out.put(m2, 0, m1, 0, A, V(2));
-          out.put(m0, 0, m1, 0, m2, 0);
-        } else if (c === 1) {
-          const i = m === 1 ? 0 : m === 2 ? 1 : 2;
-          out.put(A, V(i), _mid[i], 0, A, V(i + 2));
-          out.put(_mid[i], 0, A, V(i + 1), A, V(i + 2));
+      const o1 = o + S;
+      const o2 = o + S * 2;
+      const [m0, m1, m2] = _mid;
+      if (c === 3) {
+        next.put(A, o, m0, 0, m2, 0);
+        next.put(m0, 0, A, o1, m1, 0);
+        next.put(m2, 0, m1, 0, A, o2);
+        next.put(m0, 0, m1, 0, m2, 0);
+      } else {
+        const i = c === 1 ? (m === 1 ? 0 : m === 2 ? 1 : 2) : m === 6 ? 0 : m === 5 ? 1 : 2;
+        const a = o + i * S;
+        const b = o + ((i + 1) % 3) * S;
+        const d = o + ((i + 2) % 3) * S;
+        if (c === 1) {
+          next.put(A, a, _mid[i], 0, A, d);
+          next.put(_mid[i], 0, A, b, A, d);
         } else {
           // a aresta inteira é a i
-          const i = m === 6 ? 0 : m === 5 ? 1 : 2;
           const mb = _mid[(i + 1) % 3];
           const ma = _mid[(i + 2) % 3];
-          out.put(A, V(i), A, V(i + 1), mb, 0);
-          out.put(A, V(i), mb, 0, ma, 0);
-          out.put(ma, 0, mb, 0, A, V(i + 2));
+          next.put(A, a, A, b, mb, 0);
+          next.put(A, a, mb, 0, ma, 0);
+          next.put(ma, 0, mb, 0, A, d);
         }
       }
     }
-    cur = out;
-    if (!any) break;
+    cur = next;
   }
-  return cur;
+  return done;
 }
 function toGeo(list: Soup[]): THREE.BufferGeometry {
   const n = list.reduce((a, s) => a + s.n, 0) * 3;
@@ -493,7 +503,8 @@ export class ChopTree {
     const q = this.bites.find((v) => Math.abs(v.y - b.y) < 1e-3 && Math.abs(Math.atan2(Math.sin(v.a - b.a), Math.cos(v.a - b.a))) < 1e-3);
     if (q) q.d = Math.max(q.d, b.d);
     else this.bites.push({ ...b });
-    let grew = false;
+    let grew = this.dirty;
+    this.dirty = false;
     if (!this.bands.some((v) => b.y - 0.14 > v.y0 && b.y + 0.14 < v.y1)) grew = this.open(b.y);
     for (const B of this.bands) if (b.y > B.y0 - 0.2 && b.y < B.y1 + 0.2 && this.dense(B, q ?? b)) grew = true;
     this.carve(grew);
@@ -516,6 +527,12 @@ export class ChopTree {
     B.now.n = B.rest.n;
     return true;
   }
+  /** deixa pronto o trecho onde o golpe deve cair (sem marcar nada): chamar ao mirar */
+  prep(b: Bite): void {
+    if (!this.bands.some((v) => b.y - 0.14 > v.y0 && b.y + 0.14 < v.y1)) this.dirty = this.open(b.y) || this.dirty;
+    for (const B of this.bands) if (b.y > B.y0 - 0.2 && b.y < B.y1 + 0.2 && this.dense(B, b)) this.dirty = true;
+  }
+  private dirty = false;
   private open(y: number): boolean {
     let y0 = Math.max(0.03, y - this.hb);
     let y1 = y + this.hb;
@@ -556,8 +573,15 @@ export class ChopTree {
         return { nx: Math.sin(b.a), nz: Math.cos(b.a), R, deep, y: b.y };
       });
       const mv = [0, 0, 0];
+      dst.set(src.length > B.rest.n * T3 ? src.subarray(0, B.rest.n * T3) : src);
+      const top = Math.max(...lims.map((q) => q.y + 0.045 + q.deep * 0.62));
+      const low = Math.min(...lims.map((q) => q.y - 0.02 - q.deep * 0.3));
       for (let t = 0; t < B.rest.n; t++) {
         const o = t * T3;
+        const ya = src[o + 1];
+        const yb = src[o + S + 1];
+        const yc = src[o + S * 2 + 1];
+        if ((ya > top && yb > top && yc > top) || (ya < low && yb < low && yc < low)) continue;
         for (let k = 0; k < 3; k++) {
           const q = o + k * S;
           let x = src[q] - B.ring.x;
@@ -579,8 +603,7 @@ export class ChopTree {
               z -= nz * (p - lim);
             }
           }
-          mv[k] = Math.hypot(x - x0, z - z0);
-          for (let i = 0; i < S; i++) dst[q + i] = src[q + i];
+          mv[k] = Math.sqrt((x - x0) * (x - x0) + (z - z0) * (z - z0));
           dst[q] = x + B.ring.x;
           dst[q + 2] = z + B.ring.z;
         }
@@ -730,6 +753,8 @@ export function fallAngle(height: (x: number, z: number) => number, x: number, y
   return a;
 }
 export interface BendMat {
+  /** ponto do golpe no mundo e raio do vão: a folhagem entre a câmera e ele abre (raio 0 = desligado) */
+  see: { value: THREE.Vector4 };
   mat: THREE.MeshLambertMaterial;
   /** plano do chão embaixo dela: y = gx·x + gz·z + g0 (mundo) */
   ground: { value: THREE.Vector3 };
@@ -759,12 +784,14 @@ export function bendMat(o: WindOpts = {}): BendMat {
   const base = mat.onBeforeCompile;
   const clear = { value: 1 };
   const axis = { value: new THREE.Vector3(0, 0, 0.2) };
+  const see = { value: new THREE.Vector4() };
   mat.onBeforeCompile = (sh, r) => {
     base.call(mat, sh, r);
     sh.uniforms.uGnd = ground;
     sh.uniforms.uAx = axis;
     sh.uniforms.uClear = clear;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uGnd;\nuniform vec3 uAx;\nuniform float uClear;\nvarying float vNear;').replace(
+    sh.uniforms.uSee = see;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uGnd;\nuniform vec3 uAx;\nuniform float uClear;\nuniform vec4 uSee;\nvarying float vNear;').replace(
       '#include <project_vertex>',
       `{
   vec4 gw = modelMatrix * vec4(transformed, 1.0);
@@ -787,7 +814,13 @@ export function bendMat(o: WindOpts = {}): BendMat {
 }
 #include <project_vertex>
 // o tronco nunca some; o que está entre ele e a câmera abre
-vNear = -mvPosition.z / uClear + 10.0 * step(0.5, aWind.w) * (1.0 - smoothstep(uAx.z * 1.6, uAx.z * 2.2, length(position.xz - uAx.xy)));`,
+vNear = -mvPosition.z / uClear;
+if (uSee.w > 0.01) {
+  vec3 wq = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;
+  vec3 sg = uSee.xyz - cameraPosition;
+  vNear = min(vNear, length(wq - sg * clamp(dot(wq, sg) / dot(sg, sg), 0.0, 1.0)) / uSee.w);
+}
+vNear += 10.0 * step(0.5, aWind.w) * (1.0 - smoothstep(uAx.z * 1.6, uAx.z * 2.2, length(position.xz - uAx.xy)));`,
     );
     // folha colada no rosto some em pontinhos: quem corta enxerga o tronco
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vNear;').replace(
@@ -800,6 +833,6 @@ vNear = -mvPosition.z / uClear + 10.0 * step(0.5, aWind.w) * (1.0 - smoothstep(u
     );
   };
   const k0 = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => 'bend2_' + k0();
-  return { mat, ground, axis, clear };
+  mat.customProgramCacheKey = () => 'bend3_' + k0();
+  return { mat, ground, axis, clear, see };
 }

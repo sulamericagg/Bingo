@@ -20,7 +20,6 @@ import * as THREE from 'three';
 import { FACTIONS, type Faction } from './biomes';
 import type { Tier } from '../../core/quality';
 import { crab, kingCrab, monkey, type Creature, type Monkey } from '../../3d/creature';
-import { palmX, PALMS } from './flora';
 import type { INode, Island } from './island';
 import { MAT } from './models';
 import { alertMark, dizzyStars, npcModel, type NpcModel } from './models2';
@@ -78,6 +77,7 @@ export interface OwnerCtx {
 }
 const angTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
+const _tk = new THREE.Vector3();
 export class Owners {
   readonly npcs: Npc[] = [];
   readonly faction: Faction;
@@ -150,15 +150,14 @@ export class Owners {
   }
   /** altura (local) onde ele senta na copa */
   private top(n: Npc): number {
-    return n.tree!.y + PALMS[n.tree!.id % 3][0] + 0.12;
+    return n.tree!.y + this.isl.trunkAt(n.tree!, 0, _tk).y + 0.07;
   }
   /** encosta no tronco, na altura em que está; `gap` = distância do meio do tronco */
   private onTrunk(n: Npc, gap: number): void {
     const q = n.tree!;
-    const a = q.obj!.rotation.y;
-    const dx = palmX(q.id % 3, n.y - q.y + (gap ? 0.7 : 0));
-    n.x = q.x + Math.cos(a) * dx - Math.sin(n.yaw) * gap;
-    n.z = q.z - Math.sin(a) * dx - Math.cos(n.yaw) * gap;
+    this.isl.trunkAt(q, n.y - q.y + (gap ? 0.7 : 0), _tk);
+    n.x = q.x + _tk.x - Math.sin(n.yaw) * gap;
+    n.z = q.z + _tk.z - Math.cos(n.yaw) * gap;
   }
   /** larga o coqueiro e cai */
   private drop(n: Npc): void {
