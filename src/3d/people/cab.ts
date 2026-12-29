@@ -6,6 +6,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { Look } from './look';
+import { Volante, type Sdf } from './dedos';
 import { rimHand, sitAt, Steer, type Grips } from './motion';
 import { makeArms, type Person, type PersonO } from './person';
 import { mix, Rig, type HandP, type Pose, type V3 } from './pose';
@@ -19,6 +20,8 @@ export interface CabSocket {
   rim?: number;
   /** formato do aro: `(a) => gripAt(modelo, a, r)`; sem isso, é um círculo */
   grip?: Grips;
+  /** peça que gira: dela saem as formas de raio e botão em que o dedo não entra */
+  spin?: THREE.Object3D;
   /** olho do motorista */
   eye: V3;
 }
@@ -29,6 +32,7 @@ export class CabArms {
   readonly rig: Rig;
   readonly steer = new Steer();
   private s: CabSocket | null = null;
+  private vol: Volante | null = null;
   private base: Pose;
   private away: ({ at: V3; k: number } | null)[] = [null, null];
   /** punho na última vez em que a mão estava no volante */
@@ -47,6 +51,15 @@ export class CabArms {
   /** põe os ombros no lugar para este volante e este olho */
   fit(s: CabSocket): void {
     this.s = s;
+    this.rig.tatil();
+    this.vol = s.spin && s.grip ? Volante.de(s.spin, s.grip) : null;
+    const vol = this.vol;
+    // ângulo no volante de cada mão: 9h15 menos o quanto ela andou, mais o giro
+    this.steer.livre = vol && ((q, h, a) => {
+      const k = (q ? -1 : 1) * (Math.PI / 2) + Math.PI / 2 + a;
+      return k - vol.livre(k - h);
+    });
+    this.steer.assenta();
     this.p.root.position.set(0, 0, 0);
     const b = this.base;
     b.hipR = [-0.1, 0, 0];
@@ -64,6 +77,8 @@ export class CabArms {
     this.lean(to.z - s.eye[2] + 0.22);
     this.update(0, 0);
   }
+  /** superfície do volante agora, no chão da pessoa (testes) */
+  forma: Sdf | null = null;
   private rest: Float32Array | null = null;
   /** o tronco fica atrás do olho: a camisa escorrega para trás a partir da costura do ombro, senão a gola entra na tela */
   private lean(z: number): void {
@@ -101,10 +116,13 @@ export class CabArms {
     this.steer.tick(dt, angle);
     const q: Pose = { ...this.base };
     const br = Math.sin(this.t * 1.4) * 0.004;
+    const forma = this.vol?.sdf(w.at, w.tilt, angle);
+    this.forma = forma ?? null;
     SIDE.forEach((n, i) => {
       const g = i ? -1 : 1;
       const h = this.steer.h[i];
       let H: HandP = rimHand(g, h, w, this.steer.up[i], this.steer.hold[i]);
+      if (forma) H.forma = forma;
       // o ombro sobe e avança um pouco quando a mão vai para o alto do aro
       const hi = Math.sin(Math.max(0, h * g));
       q[`sh${n}`] = [br + 0.1 * hi, 0.16 + 0.1 * hi];
@@ -118,6 +136,7 @@ export class CabArms {
         // indicador esticado: a ponta chega no botão
         const f = this.rig.m.kn[0] * 1.9;
         const touch: HandP = { ...H, bar: undefined, hold: 0, at: [p[0] - d.x * f, p[1] - d.y * f + 0.012, p[2] - d.z * f], dir: d.toArray(), palm: palm.toArray(), curl: [0.5, 0.05, 0.6, 0.7, 0.75] };
+        H.forma = undefined;
         H = mix({ ...touch, at: L.at, dir: L.dir, palm: L.palm, curl: H.curl }, touch, e);
       }
       q[n] = H;

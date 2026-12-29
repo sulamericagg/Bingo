@@ -66,9 +66,9 @@ export class Garage {
   readonly free = [0, 0, 0, 0];
 
   constructor(
-    private r: THREE.WebGLRenderer,
+    readonly r: THREE.WebGLRenderer,
     private truck: Hauler,
-    private tier: Tier,
+    readonly tier: Tier,
   ) {
     const h = new Date().getHours();
     this.night = h < 6 || h >= 18;
