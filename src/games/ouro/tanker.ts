@@ -171,14 +171,21 @@ function hose(b: Mb, len: number): void {
 function sides(b: Mb, len: number): void {
   const a = 2.35;
   const c = len - 2.4;
-  for (let i = 0; i < 4; i++) b.decals2('reflect', 1.0, 0.075, 1.2465, 0.66, mix(a + 0.7, c - 0.7, i / 3));
-  b.both(() => {
-    b.use(ALU, 0xc3c9cd);
-    for (const y of [0.42, 0.66]) b.box(0.03, 0.11, c - a, 1.23, y, (a + c) / 2, 0.01);
-    for (let i = 0; i < 5; i++) {
-      const z = mix(a + 0.3, c - 0.3, i / 4);
-      b.use(S.paintMatte, 0x2a2d31).box(0.05, 0.4, 0.05, 1.19, 0.54, z, 0.006).bar([1.19, 0.72, z], [0.5, 1.14, z], 0.022, 6);
+  // do lado direito a régua de cima abre um vão: é onde fica a caixa-cozinha, e a tampa desce por ali (kit/cozinha.ts)
+  const v0 = len * 0.56 - 0.68, v1 = len * 0.56 + 1.16;
+  for (const s of [1, -1]) {
+    for (let i = 0; i < 4; i++) {
+      const z = mix(a + 0.7, c - 0.7, i / 3);
+      if (s > 0 || z < v0 - 0.5 || z > v1) b.decal('reflect', s < 0 && i === 3 ? 0.8 : 1.0, 0.075, s * 1.2465, 0.66, s < 0 && i === 3 ? v1 + 0.45 : z, (s * Math.PI) / 2);
     }
+    b.use(ALU, 0xc3c9cd).box(0.03, 0.11, c - a, s * 1.23, 0.42, (a + c) / 2, 0.01);
+    for (const [q0, q1] of s > 0 ? [[a, c]] : [[a, v0], [v1, c]]) b.box(0.03, 0.11, q1 - q0, s * 1.23, 0.66, (q0 + q1) / 2, 0.01);
+    for (let i = 0; i < 5; i++) {
+      const z = s > 0 || i < 2 || i > 3 ? mix(a + 0.3, c - 0.3, i / 4) : i === 2 ? v0 - 0.06 : v1 + 0.06;
+      b.use(S.paintMatte, 0x2a2d31).box(0.05, 0.4, 0.05, s * 1.19, 0.54, z, 0.006).bar([s * 1.19, 0.72, z], [s * 0.5, 1.14, z], 0.022, 6);
+    }
+  }
+  b.both(() => {
     for (let i = 0; i < 5; i++) b.light(0xffa21a, 0.35).box(0.025, 0.035, 0.09, 1.243, 0.42, mix(a + 0.2, c - 0.2, i / 4), 0.004);
     // extintor na caixa
     b.use(S.paint, 0xc3201a).box(0.24, 0.56, 0.24, 1.08, 0.98, len - 2.72, 0.05);

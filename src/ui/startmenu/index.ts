@@ -104,6 +104,8 @@ export interface SmSlot {
   progressIcon?: string;
   /** última vez jogado (ms) */
   last?: number;
+  /** dia em que foi criado (ms); save antigo não tem */
+  born?: number;
   /** miniatura: dataURL, desenho ou ícone */
   thumb?: string | SmDraw;
   icon?: string;
@@ -119,6 +121,9 @@ export interface SmSlotsOpts {
   onOpen?(i: number): void;
   /** lixeira (com confirmação) */
   onDelete?(i: number): void;
+  /** marca da empresa (Ouro Truck): a de agora, e a nova quando a pessoa edita */
+  brand?(i: number): { logo: string; color: string };
+  onBrand?(i: number, b: { logo: string; color: string }): void;
   newLabel?: string;
   /** lápis de renomear no espaço selecionado (padrão: sim). O nome fica no aparelho (smSlotName). */
   rename?: boolean;

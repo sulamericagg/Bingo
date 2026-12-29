@@ -6,6 +6,7 @@ import { audio } from '../../core/audio';
 import { batterySaver, loadMode, saveMode, setBatterySaver, type QualityMode } from '../../core/quality';
 import { persist, save } from '../../core/storage';
 import { t } from '../../i18n';
+import { modoDirecao, trocaDirecao, trocaVoltas, type Modo, voltas, VOLTAS } from './direcao';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const barra = (k: 'sfx' | 'music', n: string): string => `<label class="ot-lin"><span>${esc(n)}</span><input type="range" min="0" max="100" step="5" data-mix="${k}" value="${Math.round(engine.mix[k] * 100)}"></label>`;
@@ -14,7 +15,10 @@ export const somHtml = (): string => `${barra('sfx', t('settings.sound', 'Efeito
 export function graficoHtml(): string {
   const m = loadMode();
   const nivel: [QualityMode, string][] = [['auto', t('cin.dub.auto', 'Automático')], [0, t('quality.0', 'Mínimo')], [1, t('quality.1', 'Baixo')], [2, t('quality.2', 'Médio')], [3, t('quality.3', 'Alto')]];
-  return `<h3 class="ot-h3">${esc(t('settings.gfx', 'Gráficos'))}</h3><div class="ot-seg">${nivel.map(([v, n]) => `<button data-gfx="${v}" data-touch-ignore class="${v === m ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>`;
+  const d = modoDirecao();
+  const dir: [Modo, string][] = [['volante', t('ouro.dir.wheel', 'Volante')], ['botoes', t('ouro.dir.btn', 'Botões')]];
+  return `<h3 class="ot-h3">${esc(t('ouro.dir', 'Direção'))}</h3><div class="ot-seg">${dir.map(([v, n]) => `<button data-dir="${v}" data-touch-ignore class="${v === d ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>${d === 'volante' ? `<h3 class="ot-h3">${esc(t('ouro.dir.turns', 'Voltas do volante'))}</h3><div class="ot-seg">${VOLTAS.map((v) => `<button data-voltas="${v}" data-touch-ignore class="${v === voltas() ? 'on' : ''}">${v === 0.5 ? '½' : v}</button>`).join('')}</div>` : ''}
+    <h3 class="ot-h3">${esc(t('settings.gfx', 'Gráficos'))}</h3><div class="ot-seg">${nivel.map(([v, n]) => `<button data-gfx="${v}" data-touch-ignore class="${v === m ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>`;
 }
 /** toque nos ajustes dentro de `c`; o nível dos gráficos só é gravado: quem abriu decide quando refazer a cena */
 export function ouveAjustes(c: HTMLElement, desenha: () => void): void {
@@ -27,12 +31,14 @@ export function ouveAjustes(c: HTMLElement, desenha: () => void): void {
   });
   c.addEventListener('change', (e) => (e.target as HTMLElement).dataset.mix === 'sfx' && audio.click());
   c.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-liga],[data-gfx]');
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-liga],[data-gfx],[data-dir],[data-voltas]');
     if (!b) return;
-    const { liga: l, gfx } = b.dataset;
+    const { liga: l, gfx, dir, voltas: v } = b.dataset;
     audio.click();
     if (l === 'haptics') (save.haptics = !save.haptics), persist();
     else if (l === 'bateria') setBatterySaver(!batterySaver());
+    else if (v) trocaVoltas(Number(v));
+    else if (dir) trocaDirecao(dir as Modo);
     else if (gfx) saveMode(gfx === 'auto' ? 'auto' : (Number(gfx) as QualityMode));
     desenha();
   });

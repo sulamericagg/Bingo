@@ -2,13 +2,14 @@
  * bordas. Cada estado mostra SÓ os seus controles: um único atributo (data-st) manda em tudo. */
 import { sfx } from '../../3d/common/sfx';
 import { t } from '../../i18n';
-import { ensureHudDefs, H3I, SteerWheel, type H3Icon } from '../../ui/hud3d';
+import { ensureHudDefs, H3I, type H3Icon } from '../../ui/hud3d';
+import { Direcao } from './direcao';
 import { bindButton, type BoundButton } from '../../ui/touch';
 import { surfaceOf, type TouchClaimer } from '../../ui/touch/surface';
 import { G, type Glyph } from './glyphs';
 import { type Alert, dist } from './phone';
 
-export type Stage = 'patio' | 'carga' | 'dirigir' | 'conta' | 'fim' | 'nada';
+export type Stage = 'patio' | 'carga' | 'dirigir' | 'conta' | 'fim' | 'nada' | 'posto';
 export interface HudOn {
   pause(): void;
   cam(): void;
@@ -37,6 +38,8 @@ export interface HudOn {
   air(): void;
   act(): void;
   look(dx: number, dy: number): void;
+  /** dois dedos ou roda do mouse: multiplica a distância da câmera */
+  zoom(k: number): void;
   map(x: CanvasRenderingContext2D, w: number, h: number): void;
 }
 export interface Dash {
@@ -66,15 +69,16 @@ export interface Dash {
   /** pode engatar ou soltar a carreta agora? null = não mostra */
   hook: 'soltar' | 'engatar' | null;
 }
-/** volante e pedais chapados: uma cor só, sem contorno, sem brilho */
-const WHEEL = `<svg viewBox="-70 -70 140 140" fill="none" aria-hidden="true"><circle r="57" stroke="currentColor" stroke-width="12"/><path d="M-51-4C-34-2-28-8-17-10L-15 10C-28 6-38 6-51 6zM51-4C34-2 28-8 17-10L15 10C28 6 38 6 51 6zM-7 14L-5 51H5L7 14z" fill="currentColor"/><circle r="16" fill="currentColor"/><path d="M-4.500-65h9v16h-9z" fill="#ffcf4a"/></svg>`;
+/** pedais chapados: uma cor só, sem contorno, sem brilho (o volante fica em direcao.ts) */
 const pedal = (cls: string, aria: string, w: number, h: number, n: number) => `<button class="ot-ped ${cls}" data-touch-ignore aria-label="${aria.replace(/"/g, '&quot;')}"><svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><rect width="${w}" height="${h}" rx="7" fill="currentColor" opacity=".34"/>${Array.from({ length: n }, (_, i) => `<rect x="${w * 0.17}" y="${(h * (i + 0.72)) / (n + 0.44)}" width="${w * 0.66}" height="3.400" rx="1.700" fill="currentColor"/>`).join('')}</svg></button>`;
 const bt = (cls: string, g: Glyph, aria: string, extra = '') => `<button class="ot-b ${cls}" data-touch-ignore aria-label="${aria.replace(/"/g, '&quot;')}">${G[g]}${extra}</button>`;
+/** nuvem com raio, do mesmo traço dos outros avisos */
+const RAIO = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 14.5a4.2 4.2 0 0 1-.4-8.4 5.6 5.6 0 0 1 10.7 1.3A3.6 3.6 0 0 1 17.4 14.5h-1.9l1.2-2.6h-4.3L10.900 14.5z"/><path fill="#ffd23e" d="M13 12.600l-3.600 5.400h2.500l-1.200 4.500 4.700-6.200h-2.600l1.600-3.700z"/></svg>';
 export class Hud implements TouchClaimer {
   readonly priority = 1;
   readonly el = document.createElement('div');
   readonly held = { gas: false, brake: false };
-  private wheel: SteerWheel;
+  private wheel: Direcao;
   private btns: BoundButton[] = [];
   private keys = new Set<string>();
   private last: Record<string, string> = {};
@@ -143,11 +147,12 @@ export class Hud implements TouchClaimer {
     tap('.ot-alert', () => on.phone());
     this.map = (q('.ot-map canvas') as HTMLCanvasElement).getContext('2d')!;
     this.box(q('.ot-box'));
-    this.wheel = new SteerWheel(root, { zone: (x, y, r) => this.stage === 'dirigir' && x < r.width * 0.38 && y > r.height * (this.cab ? 0.5 : 0.32), grip: 45, back: 7.5, art: WHEEL, radius: () => Math.round(Math.max(52, Math.min(74, Math.min(root.clientHeight, root.clientWidth) * 0.17))) });
+    this.wheel = new Direcao(root, () => this.stage === 'dirigir');
     surfaceOf(root).add(this);
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
     window.addEventListener('blur', this.off);
+    root.addEventListener('wheel', this.roda, { passive: true });
     this.set('nada');
   }
   stage: Stage = 'nada';
@@ -318,9 +323,9 @@ export class Hud implements TouchClaimer {
     if (a) {
       if (this.last.ak !== a.kind) {
         this.last.ak = a.kind;
-        al.firstElementChild!.innerHTML = a.kind === 'radar' ? G.radar : a.kind === 'posto' ? G.fuel : G.hazard;
+        al.firstElementChild!.innerHTML = a.kind === 'radar' ? G.radar : a.kind === 'posto' ? G.fuel : a.kind === 'tempestade' ? RAIO : G.hazard;
       }
-      this.txt('.ot-alert b', dist(a.m));
+      this.txt('.ot-alert b', a.falta !== undefined && a.m < 600 ? `${Math.floor(a.falta / 60)}:${String(Math.floor(a.falta % 60)).padStart(2, '0')}` : dist(a.m));
       this.txt('.ot-alert u', a.limit ? String(a.limit) : '');
       this.cls('.ot-alert', 'over', !!a.over);
       this.cls('.ot-alert', 'near', a.m < 250);
@@ -331,7 +336,6 @@ export class Hud implements TouchClaimer {
     const ph = o.cab ? 'none' : '';
     const pb = this.el.querySelector('.ot-photo') as HTMLElement;
     if (pb.style.display !== ph) pb.style.display = ph;
-    this.cab = o.cab;
     this.root.classList.toggle('ot-incab', o.cab);
     if (this.cardT > 0 && (this.cardT -= dt) <= 0) this.card(this.cardK as 'driver');
     if (this.dashT > 0) {
@@ -343,6 +347,9 @@ export class Hud implements TouchClaimer {
       }
       if ((this.dashT -= dt) <= 0) this.close();
     }
+  }
+  curso(k: number): void {
+    this.wheel.curso = k;
   }
   read(): { steer: number; gas: boolean; brake: boolean } {
     const K = this.keys;
@@ -374,35 +381,62 @@ export class Hud implements TouchClaimer {
     this.keys.delete(e.code);
     if (e.code === 'KeyH') this.on.horn(false);
   };
-  /* arrastar no resto da tela = olhar em volta */
+  /* arrastar no resto da tela = girar a câmera; o segundo dedo aproxima e afasta */
+  private p2 = -1;
+  private q2 = [0, 0];
+  private vao = 0;
   wants(): boolean {
-    return this.pid < 0 && (this.stage === 'dirigir' || this.stage === 'patio');
+    return (this.pid < 0 || this.p2 < 0) && (this.stage === 'dirigir' || this.stage === 'patio' || this.stage === 'posto');
   }
   down(e: PointerEvent, x: number, y: number): void {
+    if (this.pid >= 0) {
+      this.p2 = e.pointerId;
+      this.q2 = [x, y];
+      this.vao = Math.hypot(x - this.px, y - this.py);
+      return;
+    }
     this.pid = e.pointerId;
     this.px = this.x0 = x;
     this.py = this.y0 = y;
     this.far = false;
   }
-  private cab = false;
   private x0 = 0;
   private y0 = 0;
   /** o dedo já andou: é olhar em volta, não apertar */
   private far = false;
-  move(_e: PointerEvent, x: number, y: number): void {
+  move(e: PointerEvent, x: number, y: number): void {
+    if (this.p2 >= 0) {
+      if (e.pointerId === this.p2) this.q2 = [x, y];
+      else (this.px = x), (this.py = y);
+      const v = Math.max(20, Math.hypot(this.q2[0] - this.px, this.q2[1] - this.py));
+      if (this.vao > 0) this.on.zoom(this.vao / v);
+      this.vao = v;
+      this.far = true;
+      return;
+    }
     if (!this.far && Math.hypot(x - this.x0, y - this.y0) < 10) return;
     this.far = true;
     this.on.look(x - this.px, y - this.py);
     this.px = x;
     this.py = y;
   }
-  up(): void {
-    this.pid = -1;
+  up(e: PointerEvent | null): void {
+    if (this.p2 >= 0 && e) {
+      // ficou um dedo: ele continua girando dali
+      if (e.pointerId !== this.p2) (this.pid = this.p2), ([this.px, this.py] = this.q2);
+      this.p2 = -1;
+      return;
+    }
+    this.pid = this.p2 = -1;
   }
+  private roda = (e: WheelEvent): void => {
+    if (this.stage === 'dirigir') this.on.zoom(Math.exp(e.deltaY * 0.001));
+  };
   destroy(): void {
     window.removeEventListener('keydown', this.kd);
     window.removeEventListener('keyup', this.ku);
     window.removeEventListener('blur', this.off);
+    this.root.removeEventListener('wheel', this.roda);
     for (const b of this.btns) b.destroy();
     this.boxOff?.();
     this.wheel.destroy();

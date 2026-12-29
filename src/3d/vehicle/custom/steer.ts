@@ -620,5 +620,6 @@ export function steerWheel(m: SteerModel, r = 0.225, rx = 0.62, mat?: THREE.Mate
   turn.add(spin);
   g.add(turn);
   g.userData.spin = spin;
+  g.userData.modelo = m;
   return g;
 }

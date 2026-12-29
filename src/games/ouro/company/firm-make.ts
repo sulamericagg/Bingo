@@ -10,7 +10,7 @@ import { textOk } from '../../../3d/vehicle/skin/guard';
 import { t } from '../../../i18n';
 import * as Mapa from '../freight';
 import { host as home } from '../host';
-import { cleanName, COLORS, type Firm, LOGOS, logoSvg, NAME_MAX } from './firm';
+import { cleanName, COLORS, type Firm, LOGOS, logoSvg, NAME_MAX, vitrine } from './firm';
 import { esc, I } from './ui';
 
 const { TOWNS } = Mapa;
@@ -18,6 +18,7 @@ const { TOWNS } = Mapa;
 const ufOf = (i: number): string => (Mapa as { ufOf?: (i: number) => string }).ufOf?.(i) ?? '';
 /** nomes nossos para quem não quer escrever */
 const IDEAS = ['Boa Carga', 'Pé na Estrada', 'Rota Dourada', 'Vento Norte', 'Chão Vermelho', 'Estrela Guia', 'Carga Certa', 'Trem Bão', 'Asa Dourada', 'Rodagem Real', 'Serra Acima', 'Três Irmãos', 'Poeira Fina', 'Lua Cheia', 'Dois Rumos', 'Barra Forte'];
+const TODOS = [...LOGOS, ...vitrine()];
 type Step = 'sede' | 'gente' | 'logo' | 'nome';
 
 export interface FirmMake {
@@ -28,7 +29,7 @@ export interface FirmMake {
 export function openFirmMake(parent: HTMLElement, on: { done(f: Firm): void; back(): void }): FirmMake {
   const { cast } = home();
   const steps: Step[] = cast.pick ? ['sede', 'gente', 'logo', 'nome'] : ['sede', 'logo', 'nome'];
-  const f: Firm = { name: '', home: 0, face: cast.pick ? Math.max(0, cast.mine()) % cast.people : cast.mine(), logo: LOGOS[Math.floor(Math.random() * LOGOS.length)], color: COLORS[Math.floor(Math.random() * 9)] };
+  const f: Firm = { name: '', home: 0, face: cast.pick ? Math.max(0, cast.mine()) % cast.people : cast.mine(), logo: TODOS[Math.floor(Math.random() * TODOS.length)], color: COLORS[Math.floor(Math.random() * 9)] };
   let at = 0;
   const ufs = [...new Set(TOWNS.map((_, i) => ufOf(i)))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   let uf = ufOf(f.home);
@@ -94,7 +95,7 @@ export function openFirmMake(parent: HTMLElement, on: { done(f: Firm): void; bac
     },
     gente: () => main.replaceChildren(grid('faces', Array.from({ length: cast.people }, (_, i) => ({ v: String(i), el: cast.driver(i, 62), label: `${name('gente')} ${i + 1}` })), String(f.face), (v) => (f.face = Number(v)))),
     logo: () => {
-      const logos = () => grid('logos', LOGOS.map((l) => ({ v: l, html: logoSvg(l, f.color, 50), label: l })), f.logo, (v) => (f.logo = v));
+      const logos = () => grid('logos', TODOS.map((l) => ({ v: l, html: logoSvg(l, f.color, 50), label: l })), f.logo, (v) => (f.logo = v));
       const cores = grid('cores', COLORS.map((c) => ({ v: c, html: `<i style="background:${c}"></i>`, label: c })), f.color, (v) => {
         f.color = v;
         main.firstElementChild!.replaceWith(logos());

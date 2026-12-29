@@ -23,6 +23,7 @@ import { initRouter } from '../ui/input/router';
 import { ensureTouchCss } from '../ui/touch/css';
 import { initErgo } from '../ui/touch/ergo';
 import { Abertura } from './abertura';
+import { vigia } from './erros';
 import { liga } from './servidor';
 import { ligaVideo } from './video';
 import { mapa } from '../games/ouro/mapa';
@@ -56,6 +57,7 @@ async function mede(anda: (k: number) => void): Promise<void> {
 const prazo = (ms: number): Promise<void> => new Promise((q) => setTimeout(q, ms));
 
 async function boot(): Promise<void> {
+  vigia();
   initLang();
   liga();
   void ligaVideo();

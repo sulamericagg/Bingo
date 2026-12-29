@@ -21,5 +21,4 @@ button{font-family:inherit;border:0;cursor:pointer;color:inherit;background:none
 #app{position:fixed;inset:0}
 /* só com as moedas do outro aplicativo */
 .oe-swap{display:none!important}
-/* carreira sem internet: nada de aba Online nem selo de comboio, até o comboio existir aqui */
-.oe-top nav [data-v=online],.oe-cr{display:none!important}
+

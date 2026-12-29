@@ -91,6 +91,11 @@ export interface RoadU {
   /** farol sem luz do three: ponto no mundo e força (0 = desligado) */
   uHead: { value: THREE.Vector4 };
   uAlto: { value: number };
+  /** farol de milha: leque largo e curto, até a beira */
+  uMilha: { value: number };
+  /** lâmina de água 0..1 e as quatro poças mais perto (x, z, raio, força) */
+  uAgua: { value: number };
+  uPoca: { value: THREE.Vector4[] };
   uHeadD: { value: THREE.Vector3 };
   /** quanto a origem andou: a textura do chão não escorrega */
   uOrg: { value: THREE.Vector2 };
@@ -124,7 +129,7 @@ const SOLTO: [string, string][] = [
 export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMaterial & { u: RoadU } {
   const m = terrainMaterial({ tier: Math.max(1, tier) }) as THREE.MeshLambertMaterial & { u: RoadU };
   const base = m.onBeforeCompile;
-  const u: RoadU = { uAlto: { value: 0 }, uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() }, uLama: { value: 0.2 } };
+  const u: RoadU = { uAlto: { value: 0 }, uLama: { value: 0.2 }, uMilha: { value: 0 }, uAgua: { value: 0 }, uPoca: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
   m.u = u;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
@@ -135,6 +140,9 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     sh.uniforms.uHead = u.uHead;
     sh.uniforms.uHeadD = u.uHeadD;
     sh.uniforms.uAlto = u.uAlto;
+    sh.uniforms.uMilha = u.uMilha;
+    sh.uniforms.uAgua = u.uAgua;
+    sh.uniforms.uPoca = u.uPoca;
     sh.uniforms.uOrg = u.uOrg;
     sh.uniforms.uLama = u.uLama;
     sh.vertexShader = sh.vertexShader.replace('vTW = (modelMatrix * vec4(transformed, 1.0)).xyz;', 'vTW = (modelMatrix * vec4(transformed, 1.0)).xyz + vec3(uOrg.x, 0.0, uOrg.y);').replace('#include <common>', '#include <common>\nuniform vec2 uOrg; attribute vec4 aRoad; varying vec4 vRd;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRd = aRoad;');
@@ -142,7 +150,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       // três camadas no mesmo ponto: desconta a terceira, senão a troca da segunda risca uma linha no chão
       .replace('float f = b2 / max(b1 + b2, 1e-4);', `float b3 = 0.0; for (int i = 0; i < ${NL}; i++) if (i != i1 && i != i2) b3 = max(b3, w[i]);
   float f = (b2 - b3) / max(b1 + b2 - 2.0 * b3, 1e-3);`)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0; float gBarro = 0.0; float gPudB = 0.0; uniform float uLama;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; float gBarro = 0.0; float gPudB = 0.0; uniform float uLama; uniform float uMilha; uniform float uAgua; uniform vec4 uPoca[4]; float gAgua = 0.0; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
       .replace(
         'diffuseColor.rgb *= col;',
         /* glsl */ `
@@ -158,7 +166,9 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     // borda esfarelada: o asfalto acaba em dentes, não numa régua
     float edge = ${HALF.toFixed(2)} + (nA.g - 0.5) * 0.75 + (nB.a - 0.5) * 0.5 + (nC.r - 0.5) * 0.12;
     // estrada de terra: a beira entra e sai do mato, sem régua
-    float bar = smoothstep(-8.0, -14.0, vRd.w);
+    // onde o asfalto acaba: a terra entra em línguas pela pista, primeiro nas beiras
+    float bq0 = clamp(vRd.w * -0.05, 0.0, 1.0);
+    float bar = smoothstep(0.4, 0.62, bq0 + ((nA.g - 0.5) * 0.7 + (nB.a - 0.5) * 1.1 + (nC.r - 0.5) * 0.3 + al * 0.05 - 0.13) * 4.0 * bq0 * (1.0 - bq0));
     edge += bar * ((nA.g - 0.5) * 1.5 + (nB.a - 0.5) * 1.3 - 0.1);
     float aa = max(fwidth(al), 0.02);
     float rd = (1.0 - smoothstep(edge - 0.05 - aa, edge + 0.05 + aa, al)) * step(-0.5, vRd.z);
@@ -248,6 +258,15 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       }
       col = mix(col, as, gRoad);
       gPud = mix(smoothstep(0.42, 0.66, nB.a * 0.6 + nA.g * 0.45) * gRoad, gPudB, gBarro);
+      if (uAgua > 0.01) {
+        // a água junta primeiro na trilha de pneu e no fundo da baixada e cresce dali, sempre em rampa
+        float pz = 0.0;
+        for (int i = 0; i < 4; i++) pz = max(pz, uPoca[i].w * (1.0 - smoothstep(0.3, 1.0, distance(vTW.xz - uOrg, uPoca[i].xy) / uPoca[i].z)));
+        float fundo = pz * 0.95 + tr * on * 0.22 + (nB.a * 0.6 + nA.g * 0.4 - 0.5) * 0.5 - 0.12 * smoothstep(3.6, 5.2, al);
+        gAgua = smoothstep(0.12, 0.85, fundo * (0.35 + 0.95 * uAgua)) * uAgua * rd * (1.0 - gBarro);
+        col *= 1.0 - 0.3 * gAgua;
+        gPud = max(gPud, gAgua);
+      }
     }
     // brita: faixa firme depois do asfalto e pedra solta espalhada por cima do acostamento
     float bz = smoothstep(4.7, 5.7, al + (nA.g - 0.5) * 0.7) * (1.0 - smoothstep(6.9, 7.7, al + (nB.g - 0.5) * 0.9)) * step(-0.5, vRd.z) * (1.0 - smoothstep(0.1, 0.4, vRd.z));
@@ -265,10 +284,11 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
   float w = 1.0 + hl * 0.3; float e1 = (hs - 0.8) / w; float e2 = (hs + 0.8) / w;
   float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-max(hl, 0.0) * mix(0.042, 0.017, uAlto)) * (1.0 + 0.35 * uAlto); // atrás do farol a conta estourava (infinito × 0) e o chão longe ficava preto
   outgoingLight += diffuseColor.rgb * vec3(1.0, 0.92, 0.74) * hp * uHead.w;
+  if (uMilha > 0.01) { float mw = 3.6 + max(hl, 0.0) * 0.62; outgoingLight += diffuseColor.rgb * vec3(1.0, 0.86, 0.56) * exp(-(hs * hs) / (mw * mw)) * smoothstep(-1.0, 4.0, hl) * exp(-max(hl, 0.0) * 0.055) * uMilha; }
 }
 if (uWet > 0.01 && gRoad > 0.01) {
   float fr = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
-  outgoingLight += uSkyC * uWet * gRoad * (1.0 - gBarro) * fr * (0.12 + 0.5 * gPud);
+  outgoingLight += uSkyC * uWet * gRoad * (1.0 - gBarro) * fr * (0.12 + 0.5 * gPud + 0.45 * gAgua) + uSkyC * gAgua * 0.07;
 }
 if (gPudB > 0.01) {
   float fb = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
@@ -454,7 +474,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
     if (r & 1) yield;
     const s = sA + r * step;
     const so = look ? look.soil(s) : SOIL;
-    const barro = look?.piso?.(s) ?? 0;
+    const barro = look?.piso ? troca(look, s) : 0;
     const br = nearRiver(road, s);
     const water = br ? road.yAt((br.s0 + br.s1) / 2) - (br.agua ?? RIVER_Y) : -999;
     const tinta = road.faixas.tinta(s);
@@ -552,6 +572,12 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
 export function nearRiver(road: Road, s: number): Bridge | null {
   for (const b of road.bridges) if (Math.abs(s - (b.s0 + b.s1) / 2) < Math.max(170, (b.s1 - b.s0) / 2 + 70)) return b;
   return null;
+}
+/** asfalto ↔ terra: a troca leva uns 36 m (só no desenho; a roda segue o piso do lugar) */
+function troca(look: RoadLook, s: number): number {
+  let k = 0;
+  for (let i = -4; i <= 4; i++) k += look.piso!(s + i * 4);
+  return k / 9;
 }
 /** piso firme do pátio e das paradas (o pixel entorta a borda) */
 function padAt(road: Road, s: number, lat: number): number {
@@ -739,7 +765,7 @@ export class FarLand {
     return c;
   }
   /** [altura, distância da pista] num ponto qualquer */
-  height(x: number, z: number, s: number): [number, number] {
+  height(x: number, z: number, s: number): [number, number, number] {
     const fx = x / CELL;
     const fz = z / CELL;
     const i = Math.floor(fx);
@@ -751,7 +777,7 @@ export class FarLand {
     const c = this.at(i, j + 1, s);
     const d = this.at(i + 1, j + 1, s);
     const m = (k: number) => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (c[k] * (1 - u) + d[k] * u) * v;
-    return [m(0), m(1)];
+    return [m(0), m(1), a[2]];
   }
   /** s0..s1 = trecho com a malha de perto montada (ali a de longe se esconde embaixo) */
   update(x: number, z: number, s: number, s0: number, s1: number, force = false): void {

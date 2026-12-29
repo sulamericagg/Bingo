@@ -32,6 +32,9 @@ export interface LodModel {
   c: THREE.Vector3;
   r: number;
   slot?: ImpostorSlot | null;
+  /** só aparece daqui para longe / até aqui (m, com a mesma faixa pontilhada); `ate` vale no lugar do `far` do campo */
+  de?: number;
+  ate?: number;
   /** some abaixo disto na tela (px); padrão do campo */
   minPx?: number;
   /** nível usado na sombra (padrão: o último; −1 = não projeta) */
@@ -44,6 +47,8 @@ export interface LodFieldO {
   fade?: number;
   /** some além disto (m); use a distância da neblina */
   far?: number;
+  /** faixa (m) antes de `far` em que tudo entra e sai pontilhado pela distância: nada nasce de uma vez */
+  band?: number;
   /** objetos menores que isto na tela não desenham (px) */
   minPx?: number;
   /** projeta sombra até esta distância da câmera (0 = não projeta) */
@@ -187,6 +192,7 @@ export class LodField {
   private dirty = true;
   /** distância além da qual some (m) */
   far: number;
+  private longe = 0;
   /** multiplica o tamanho na tela na hora de escolher (governador de qualidade: <1 = mais econômico) */
   bias = 1;
   /** teto de triângulos (0 = sem teto) */
@@ -198,6 +204,8 @@ export class LodField {
   private hook: { sc: THREE.Scene; old: THREE.Scene['onBeforeRender'] } | null = null;
   /** oclusão (opcional): devolve true só se a caixa está TODA tapada */
   hide: ((b: THREE.Box3) => boolean) | null = null;
+  /** prova: recebe tudo que foi desenhado (número, altura na tela em px, quanto está cheio 0..1) */
+  probe: ((id: number, px: number, k: number, x: number, y: number, z: number) => void) | null = null;
   readonly stats = { full: 0, near: 0, imp: 0, tris: 0, calls: 0, ms: 0, blocks: 0 };
 
   constructor(
@@ -235,6 +243,7 @@ export class LodField {
     const sl = m.shadow ?? m.levels.length - 1;
     const sh = this.o.shadowDist && sl >= 0 ? new Batch(m.levels[sl].parts, this.group, false, true) : null;
     this.models.push({ m, b, sh });
+    this.longe = Math.max(this.longe, this.far, m.ate ?? 0);
     return this.models.length - 1;
   }
 
@@ -265,7 +274,8 @@ export class LodField {
     this.kind[id] = model;
     this.on[id] = 1;
     this.cur[id] = this.prev[id] = NONE;
-    this.wait[id] = 0;
+    // quem nasce com a cena andando entra pontilhado, mesmo que seja perto
+    this.wait[id] = 1;
     this.t[id] = 1;
     this.setColor(id, color?.r ?? 1, color?.g ?? 1, color?.b ?? 1);
     this.blk[id] = null;
@@ -413,7 +423,7 @@ export class LodField {
     const st = this.stats;
     this.select(cx, cy, cz, p[5] * bufferH * this.bias, ortho, step, jump);
     // entrou no jogo, teleportou ou girou para uma mata inteira: acerta o nível AGORA, antes de desenhar
-    for (let k = 0; this.maxTris > 0 && k < 7 && st.tris > this.maxTris * (jump ? 1 : 1.35) && this.gov > 0.12; k++) {
+    for (let k = 0; jump && this.maxTris > 0 && k < 7 && st.tris > this.maxTris && this.gov > 0.12; k++) {
       this.gov = Math.max(0.12, this.gov * Math.max(0.6, Math.sqrt(this.maxTris / st.tris) * 0.97));
       this.select(cx, cy, cz, p[5] * bufferH * this.bias, ortho, 0, true);
     }
@@ -440,6 +450,7 @@ export class LodField {
     const f = f0 * this.gov;
     const minPx = this.o.minPx ?? 1.5;
     const sd = this.o.shadowDist ?? 0;
+    const band = this.o.band ?? 0;
     this.fading = 0;
     for (const m of this.models) {
       for (const b of m.b) b.n = 0;
@@ -453,7 +464,7 @@ export class LodField {
       if (b.dirty) this.rebox(b);
       const bd = b.box.distanceToPoint(_v.set(cx, cy, cz));
       const inSh = sd > 0 && bd < sd;
-      const vis = bd < this.far && _fr.intersectsBox(b.box) && !(this.hide && this.hide(b.box));
+      const vis = bd < this.longe && _fr.intersectsBox(b.box) && !(this.hide && this.hide(b.box));
       const was = b.seen;
       b.seen = vis;
       if (!vis && !inSh) continue;
@@ -469,9 +480,21 @@ export class LodField {
         const z = this.mat[o + 14];
         const d = Math.max(0.1, Math.hypot(x - cx, y - cy, z - cz));
         if (inSh && M.sh && d < sd) M.sh.push(this.mat, o, this.col, id * 3, 0);
-        if (!vis || d > this.far) continue;
+        const ate = m.ate ?? this.far;
+        if (!vis) continue;
         const px = (m.r * s * f) / (ortho ? 1 : d);
-        if (px < (m.minPx ?? minPx)) {
+        // entra e sai pela distância e pelo tamanho, sempre em rampa (o governador de triângulos não conta aqui)
+        const mn = m.minPx ?? minPx;
+        let e = Math.min(1, (px / this.gov - mn) / (mn * 0.5));
+        // cartaz cresce do horizonte (pontilhado contra o céu aparece); malha e troca com a massa do fundo, pontilhado
+        let cresce = 1;
+        if (band > 0) {
+          const g = Math.min(1, (ate - d) / band);
+          if (this.imp && m.slot?.ready && g > 0) cresce = g * (1.6 - 0.6 * g);
+          else e = Math.min(e, g);
+          if (m.de) e = Math.min(e, (d - m.de) / band);
+        } else if (d > ate) e = 0;
+        if (e <= 0) {
           this.cur[id] = NONE;
           continue;
         }
@@ -503,6 +526,8 @@ export class LodField {
           this.t[id] = Math.min(1, this.t[id] + step);
           if (this.t[id] < 1) this.fading++;
         }
+        // na faixa pontilhada pela distância a troca de nível é invisível: não soma dois pontilhados
+        if (e < 1 && this.prev[id] !== NONE) this.t[id] = 1;
         const t = this.t[id];
         // malha: confere a esfera (cartaz custa 2 triângulos, nem vale a conta)
         if (this.cur[id] !== IMP && this.cur[id] !== NONE) {
@@ -510,8 +535,10 @@ export class LodField {
           _sp.radius = (m.r + Math.hypot(m.c.x, m.c.z)) * s;
           if (!_fr.intersectsSphere(_sp)) continue;
         }
-        this.put(M, m, id, this.cur[id], t < 1 ? Math.max(0.004, t) : 0);
-        if (t < 1) this.put(M, m, id, this.prev[id], -Math.max(0.004, t));
+        const k = Math.min(t, e);
+        this.put(M, m, id, this.cur[id], k < 1 ? Math.max(0.004, k) : 0, cresce);
+        this.probe?.(id, 2 * (px / this.gov), this.cur[id] === NONE ? 0 : (this.prev[id] === NONE ? k : e) * (this.cur[id] === IMP ? cresce : 1), x, y, z);
+        if (t < 1 && e >= 1) this.put(M, m, id, this.prev[id], -Math.max(0.004, t));
       }
     }
     st.tris = st.calls = 0;
@@ -555,12 +582,12 @@ export class LodField {
     this.hook = null;
   }
 
-  private put(M: { b: Batch[] }, m: LodModel, id: number, l: number, fade: number): void {
+  private put(M: { b: Batch[] }, m: LodModel, id: number, l: number, fade: number, cresce = 1): void {
     const c = id * 3;
     const o = id * 16;
     if (l === IMP) {
       this.stats.imp++;
-      this.imp!.push(m.slot!, this.mat[o + 12], this.mat[o + 13], this.mat[o + 14], this.sc[id], this.rot[id], this.col[c], this.col[c + 1], this.col[c + 2], fade);
+      this.imp!.push(m.slot!, this.mat[o + 12], this.mat[o + 13], this.mat[o + 14], this.sc[id] * cresce, this.rot[id], this.col[c], this.col[c + 1], this.col[c + 2], fade);
     } else if (l !== NONE) {
       this.stats.near++;
       if (!l) this.stats.full++;

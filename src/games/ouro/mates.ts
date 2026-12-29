@@ -17,6 +17,7 @@ import { setLod } from '../garimpo/kit';
 import type { Cargo } from './freight';
 import { buildCart, dye, skinOf, type Cart } from './loads';
 import type { Skins } from '../../3d/vehicle/skin/apply';
+import { buildBody, rides, tintHeap, tripLook } from './body';
 import { dressCart } from './skin/cart';
 
 const FW = 0.35;
@@ -62,8 +63,6 @@ export class Mate {
   private vl = 0;
   private vt = 0;
   readonly parts: Body[] = [0, 1].map(() => ({ s: 0, lat: 0, v: 0, fore: 0, aft: 0 }));
-  private mats: [THREE.Mesh, THREE.Material, THREE.Material][] = [];
-  private seen = true;
   constructor(
     readonly id: string,
     public name: string,
@@ -74,8 +73,10 @@ export class Mate {
     this.cargo = cargo;
     this.sus = cartSus(look);
     setLod(1);
-    const pal = (this.pal = buildPal(look));
-    this.cart = buildCart(cargo, 1);
+    const body = rides(look, cargo);
+    const pal = (this.pal = buildPal(tripLook(look, cargo)));
+    if (body === 'cacamba') tintHeap(pal.root, cargo);
+    this.cart = body ? buildBody(look, cargo, body, pal.root) : buildCart(cargo, 1);
     const { cart, haul } = this.cart;
     this.len = haul.len;
     cart.legs.position.y = 0.42;
@@ -83,36 +84,12 @@ export class Mate {
     if (haul.grain) {
       dye(cart, cargo);
     }
-    this.skins = dressCart(this.cart.rake.stance, look.skin, null, 1, skinOf(haul));
+    this.skins = body ? null : dressCart(this.cart.rake.stance, look.skin, null, 1, skinOf(haul));
     this.tag = label(this.name);
     scene.add(pal.root, cart.root, this.tag);
     this.vs = -1;
     if (haul.wide) scene.add((this.van = buildEscort('furgao')).root);
-    // duas roupas para cada peça: inteira e transparente
-    const twin = new Map<THREE.Material, THREE.Material>();
-    for (const r of [pal.root, cart.root, ...(this.van ? [this.van.root] : [])])
-      r.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh || Array.isArray(m.material)) return;
-        let g = twin.get(m.material);
-        if (!g) {
-          g = m.material.clone();
-          g.onBeforeCompile = m.material.onBeforeCompile;
-          g.customProgramCacheKey = m.material.customProgramCacheKey;
-          g.transparent = true;
-          g.opacity = 0.42;
-          twin.set(m.material, g);
-        }
-        this.mats.push([m, m.material, g]);
-      });
-    this.seen = true;
-    this.dress();
-  }
-  private dress(): void {
-    const solid = !this.ghost;
-    if (solid === this.seen) return;
-    this.seen = solid;
-    for (const [m, a, b] of this.mats) m.material = solid ? a : b;
+    // fantasma só quer dizer que não bate: o caminhão aparece sempre inteiro
   }
   get on(): boolean {
     return this.track.ready && !!this.pal;
@@ -124,7 +101,6 @@ export class Mate {
   }
   /** posição de desenho a partir da estrada */
   pose(road: Road, dt: number, far: number, lamps: Lamps, cam: THREE.Camera, beat: boolean): void {
-    this.dress();
     this.pal!.skins.sway(dt, this.track.v);
     this.skins?.sway(dt, this.track.v);
     const { track: t, pal, tag, len: LEN } = this;
@@ -207,14 +183,11 @@ export class Mate {
     if (!this.pal) return;
     for (const o of [this.pal.root, this.cart!.cart.root, this.tag!, ...(this.van ? [this.van.root] : [])]) o.parent?.remove(o);
     this.van = null;
-    const done = new Set<THREE.Material>();
-    for (const [, , b] of this.mats) if (!done.has(b)) (done.add(b), b.dispose());
     this.pal.mat.dispose();
     this.pal.skins.dispose();
     this.skins?.dispose();
     this.tag!.material.map?.dispose();
     this.tag!.material.dispose();
-    this.mats.length = 0;
     this.pal = this.cart = this.tag = null;
   }
 }

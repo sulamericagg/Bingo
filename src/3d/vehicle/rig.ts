@@ -75,6 +75,8 @@ export class Rig {
   readonly tr: Unit = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, len: WB, spin: 0, roll: 0 };
   /** caminhão livre: só obedece ao volante, sobe e desce com o chão de verdade e bate no que é sólido */
   free = false;
+  /** caminhão com carroceria: a carga vai em cima dele; a "carreta" é só um ponto no eixo de trás. Valor = peso da carroceria (t) */
+  whole = 0;
   solids: RigSolids | null = null;
   onBump: ((b: Bump) => void) | null = null;
   readonly tl: Unit[] = [];
@@ -99,6 +101,10 @@ export class Rig {
   /** freio do conjunto vazio (m/s²) e aderência do pneu (1 = seco, novo) */
   bite = 6.4;
   gripK = 1;
+  /** boiando na água (aquaplana.ts), 0..1: frente = volante leve, tração = freio e força, carreta = quer passar o cavalo */
+  boia = { frente: 0, tracao: 0, carreta: 0 };
+  /** rajada de lado: rad/s que ela gira a carreta */
+  rajada = 0;
   /** roda empenada: puxa para um lado (−1 direita … 1 esquerda) e segura o caminhão (0..1) */
   pull = 0;
   drag = 0;
@@ -126,6 +132,7 @@ export class Rig {
   }
 
   get massT(): number {
+    if (this.whole) return 9 + this.whole + this.loadT;
     return 9 + this.tl.length * 6.5 * (this.coupled ? 1 : 0) + (this.coupled ? this.loadT : 0);
   }
 
@@ -209,11 +216,11 @@ export class Rig {
       st = st + (1 - Math.min(1, Math.abs(st) * 1.6)) * assist;
     }
     if (this.free) {
-      // volante de 3 voltas: o braço gira umas 1,2 voltas/s parado (pesado) e 2,2 andando. Em velocidade o curso útil é curto, então responde logo.
+      // volante de 3 voltas: o braço gira umas 2,2 voltas/s parado (pesado) e 3,6 andando, para seguir o dedo de perto. Em velocidade o curso útil é curto, então responde logo.
       // Soltou: quem traz ao centro é a roda andando; parado, o volante fica onde está
       const a = Math.abs(this.v);
       const course = this.lock() / LOCK;
-      const arm = Math.min(2.8, (0.8 + 0.67 * Math.min(1, a / 4)) / course);
+      const arm = Math.min(4.5, (1.5 + 0.9 * Math.min(1, a / 4)) / course);
       const w = dt * (Math.abs(st) < 0.02 ? Math.min(2.2, (0.3 * a) / Math.max(0.35, course)) : arm);
       this.steer += Math.max(-w, Math.min(w, st - this.steer));
     } else this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));
@@ -264,8 +271,8 @@ export class Rig {
       F = E.step(dt, { gas: dir < 0 && av > 3 ? 0 : gas, brake, clutch: this.clutch, v: this.v, mass: m, grade });
       brake = E.air;
       // roda de tração só agarra o que tem de peso em cima
-      const mu = (this.free && this.offroad > 0 ? 0.5 : 0.78) * this.gripK * (9000 * 0.55 + (this.coupled ? Math.min(18000, this.loadT * 420 + this.tl.length * 2400) : 0)) * G;
-      F = Math.max(-mu, Math.min(mu, F));
+      const mu = (this.free && this.offroad > 0 ? 0.5 : 0.78) * this.gripK * (9000 * 0.55 + (this.whole ? Math.min(18000, (this.whole + this.loadT) * 820) : this.coupled ? Math.min(18000, this.loadT * 420 + this.tl.length * 2400) : 0)) * G;
+      F = Math.max(-mu, Math.min(mu, F)) * (1 - 0.75 * this.boia.tracao);
       if (av > this.vmax && F * this.v > 0) F = 0;
     } else if (gas > 0) {
       const P = this.power * gas * (av > this.vmax ? 0 : 1);
@@ -281,7 +288,7 @@ export class Rig {
     const bk = Math.max(brake, !this.engine && gas < 0.05 && av > 1 ? 0.06 : 0);
     if (bk > 0) {
       // com motor de verdade, carregado para mais devagar
-      const dec = this.engine ? bk * Math.min(this.bite, 0.72 * this.gripK * G) * (1 - 0.3 * Math.min(1, (this.massT - 9) / 34)) : bk * (inp.simple ? 6.5 : 7.5);
+      const dec = this.engine ? bk * Math.min(this.bite, 0.72 * this.gripK * G) * (1 - 0.3 * Math.min(1, (this.massT - 9) / 34)) * (1 - 0.22 * (this.boia.frente + this.boia.tracao + this.boia.carreta)) : bk * (inp.simple ? 6.5 : 7.5);
       if (av < dec * dt) {
         if (a * this.v <= 0 || av < 0.2) {
           this.v = 0;
@@ -313,7 +320,8 @@ export class Rig {
     let yr = (this.v / WB) * Math.tan(track) / (1 + (this.v * this.v) / 900);
     if (this.free && av > 4) {
       // o pneu da frente escorrega antes de o caminhão virar além do que agarra
-      const top = (5.2 * this.gripK * (this.offroad > 0 ? 0.6 : 1)) / av;
+      yr *= 1 - 0.7 * this.boia.frente;
+      const top = (5.2 * (1 - 0.6 * this.boia.frente) * this.gripK * (this.offroad > 0 ? 0.6 : 1)) / av;
       yr = Math.max(-top, Math.min(top, yr));
     }
     this.ay = yr * this.v;
@@ -338,7 +346,10 @@ export class Rig {
         this.v *= 1 - Math.min(0.5, dt * 1.1);
       }
     }
-    if (this.coupled) {
+    if (this.whole) {
+      this.risk = 0;
+      for (const u of this.tl) (u.x = t.x), (u.z = t.z), (u.yaw = t.yaw), (u.spin = t.spin);
+    } else if (this.coupled) {
       // velocidade da 5ª roda: v·frente + ω × (FW·frente)
       let vx = sx * this.v + cz * yr * FW;
       let vz = cz * this.v - sx * yr * FW;
@@ -358,6 +369,9 @@ export class Rig {
         art = Math.atan2(Math.sin(art), Math.cos(art));
         // a carreta empurra o cavalo: articulação cresce (instável) com risco alto
         if (i === 0 && this.risk > 0.15) w -= art * this.risk * 2.2 + (this.risk > 0.6 ? Math.sign(art || 1) * this.risk * 0.12 : 0);
+        // boiando, o eixo dela não segura de lado: freada brusca deixa a carreta sair; pé leve e reto, ela volta
+        const bo = this.boia.carreta;
+        if (i === 0 && (bo > 0 || this.rajada)) w += this.rajada - bo * Math.min(1, av / 14) * (art * (0.9 + 4.2 * brake) + Math.sign(art + this.rajada || 1) * 0.05 * brake);
         u.yaw += w * dt;
         // eixo segue o pino
         u.x = px - Math.sin(u.yaw) * u.len;
@@ -408,9 +422,9 @@ export class Rig {
     const h = this.hitAt;
     const dir = this.v < 0 ? -1 : 1;
     this.hush = Math.max(0, this.hush - 1);
-    for (let i = -1; i < (this.coupled ? this.tl.length : 0); i++) {
+    for (let i = -1; i < (this.coupled && !this.whole ? this.tl.length : 0); i++) {
       const u = i < 0 ? this.tr : this.tl[i];
-      const [a, b, n] = i < 0 ? [-0.35, 4.75, 4] : [-0.9, u.len - 0.9, 5];
+      const [a, b, n] = i < 0 ? [this.whole ? -2.6 : -0.35, 4.75, this.whole ? 5 : 4] : [-0.9, u.len - 0.9, 5];
       for (let k = 0; k < n; k++) {
         const z = a + ((b - a) * k) / (n - 1);
         const sx = Math.sin(u.yaw);
@@ -444,6 +458,10 @@ export class Rig {
 
   private bak: number[] = [];
   /** guarda a pose (antes do passo); `back()` volta para ela quando algo sólido segura */
+  /** 0..1: parte do esterço que vale nesta velocidade */
+  get curso(): number {
+    return this.free ? this.lock() / LOCK : 1;
+  }
   keep(): void {
     const b = this.bak;
     let i = 0;

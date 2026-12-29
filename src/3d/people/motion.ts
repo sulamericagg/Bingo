@@ -129,6 +129,17 @@ export class Steer {
   private t = [0, 0];
   private from = [0, 0];
   private was = 0;
+  /** ponto livre do aro perto do pedido (sem raio nem botão embaixo da mão): (mão, h, giro) → h */
+  livre: ((q: number, h: number, a: number) => number) | null = null;
+  private casa = [0, 0];
+  /** trocou de volante: as mãos descansam no ponto livre mais perto das 9h15 */
+  assenta(): void {
+    for (const q of [0, 1]) {
+      this.casa[q] = this.livre ? this.livre(q, 0, 0) : 0;
+      this.g[q] = this.was - this.casa[q];
+      this.h[q] = this.casa[q];
+    }
+  }
   /** `a` = giro do volante (rad, + = direita) */
   tick(dt: number, a: number): void {
     const fast = Math.min(1, Math.abs(a - this.was) / Math.max(dt, 1e-3) / 6);
@@ -138,11 +149,13 @@ export class Steer {
       // por cima do aro a mão vai até 90 graus; por baixo, um pouco menos
       const hi = q ? 1.38 : 1.57, lo = q ? -1.57 : -1.38;
       let h = a - this.g[q];
-      const home = Math.abs(a) < 0.1 && Math.abs(h) > 0.12;
+      const home = Math.abs(a) < 0.1 && Math.abs(h - this.casa[q]) > 0.12;
       if (this.t[q] <= 0 && this.t[1 - q] < T * 0.35 && (h > hi || h < lo || home)) {
         this.t[q] = T;
         this.from[q] = this.h[q];
-        this.g[q] = home ? 0 : a + Math.sign(h) * 0.55;
+        const quer = home ? this.casa[q] : -Math.sign(h) * 0.55;
+        const pode = this.livre && !home ? this.livre(q, quer, a) : quer;
+        this.g[q] = a - (pode > lo + 0.12 && pode < hi - 0.12 ? pode : quer);
         h = a - this.g[q];
       }
       h = Math.max(lo - 0.06, Math.min(hi + 0.06, h));
@@ -175,9 +188,11 @@ function drive(m: Metrics, t: number, o: ActO, seed: number, st: Steer): Pose {
   p.fL.tip = -0.12;
   return p;
 }
-export function sitAt(m: Metrics): Pose {
-  return sit(m, 0, 0.5, 0);
+export function sitAt(m: Metrics, seat = 0.5, t = 0): Pose {
+  return sit(m, t, seat, 0);
 }
+/** em pé, para quem monta um gesto próprio em cima (src/games/ouro/posto) */
+export const standAt = (m: Metrics, t = 0, seed = 1): Pose => stand(m, t, seed);
 function pose(a: Act, m: Metrics, t: number, ph: number, o: ActO, seed: number, st: Steer): Pose {
   const sh = m.shoulder;
   if (a === 'andar') return walk(m, ph, o.speed ?? 1.25);
@@ -232,6 +247,8 @@ export class Actor {
   smile: number;
   /** alvo do olhar no mundo; nulo = olha em volta sozinho */
   look: THREE.Vector3 | null = null;
+  /** gesto de fora (descer do caminhão, entregar sacola): recebe a pose do movimento e devolve a que vale */
+  over: ((q: Pose, m: Metrics) => Pose) | null = null;
   t: number;
   private ph = 0;
   private cur: Pose;
@@ -275,6 +292,7 @@ export class Actor {
       q = mix(this.from, q, this.fade * this.fade * (3 - 2 * this.fade));
       if (this.fade >= 1) this.from = null;
     }
+    if (this.over) q = this.over(q, rig.m);
     this.cur = q;
     // olhar: olho primeiro, cabeça depois
     if (this.look) {

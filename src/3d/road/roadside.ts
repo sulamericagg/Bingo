@@ -158,7 +158,9 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
           }
           // longarinas e laje por baixo
           b.use(S.concrete, 0x9c968a);
-          run(b, road, a, z, [[HALF - 0.1, -0.42], [-HALF + 0.1, -0.42]], 8, { flip: true });
+          // a laje entra por baixo da mureta: sem fresta entre as duas
+          run(b, road, a, z, [[E - 0.08, -0.22], [E - 0.1, -0.34], [HALF - 0.1, -0.44], [-HALF + 0.1, -0.44], [-E + 0.1, -0.34], [-E + 0.08, -0.22]], 8, { flip: true });
+          run(b, road, a, z, [[E - 0.1, -0.34], [HALF - 0.1, -0.44], [-HALF + 0.1, -0.44], [-E + 0.1, -0.34]], 8, {});
           for (const x of [-4.2, -1.4, 1.4, 4.2])
             run(b, road, a, z, [[x + 0.28, -0.4], [x + 0.22, -1.45], [x + 0.36, -1.6], [x + 0.36, -1.78], [x - 0.36, -1.78], [x - 0.36, -1.6], [x - 0.22, -1.45], [x - 0.28, -0.4]], 8, { crease: 28 });
           // juntas de dilatação
@@ -501,6 +503,9 @@ float fn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 
   m.customProgramCacheKey = () => 'folhagem1';
   return m;
 }
+/** até onde vai a planta de verdade (m) e até onde vai a massa do fundo, por nível gráfico */
+export const PLANTA = [420, 520, 640, 800];
+export const FUNDO = [820, 900, 1000, 1100];
 export class Green {
   readonly mata: Forest;
   readonly grass: GrassField | null;
@@ -537,7 +542,7 @@ export class Green {
     this.leafMat = look ? folhagem() : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.blobs = new BlobShadows(scene, 220, 0.72);
     if (look) this.manchas = new Sombra(scene, [420, 700, 1100, 1400][tier]);
-    const F = (this.mata = new Forest(scene, r, tier, { far: [430, 520, 640, 800][tier], models: look ? 49 : 25, block: 48 }));
+    const F = (this.mata = new Forest(scene, r, tier, { far: PLANTA[tier], band: PLANTA[tier] * 0.24, models: look ? 49 : 25, block: 48 }));
     const v = 2;
     const add = (kind: Parameters<Forest['species']>[0]['kind'], h: number, wet: number, open: number, extra = {}) => this.sp.push({ id: F.species({ kind, h, seed: this.sp.length + 3, ...extra }, v), wet, open });
     if (look) {
@@ -555,6 +560,10 @@ export class Green {
     }
     // moita: árvore baixa de copa cheia, com o tronco enterrado
     this.shrub = [F.species({ kind: 'mango', h: 2.5, seed: 41, leaf: '#5c9a34', leaf2: '#2c5a1c' }, 2), F.species({ kind: 'broad', h: 2.1, seed: 47, leaf: '#8a9a3c', leaf2: '#4c5a1e' }, 1)];
+    if (look?.massas) {
+      const de = PLANTA[tier] * 0.76;
+      for (const [i, l] of look.massas.entries()) this.massas.push([F.massa(l, i * 3 + 1, 15, 0, FUNDO[tier]), F.massa(l, i * 3 + 1, 15, de, FUNDO[tier])]);
+    }
     // moita, samambaia, touceira e pedra no mesmo campo (longe viram cartaz)
     this.bm = natureMat({ amp: 0.012, y0: 0.1 });
     const dye = (g: THREE.BufferGeometry, r: number, gg: number, b: number) => {
@@ -627,6 +636,44 @@ export class Green {
     this.road.project(x, z, this.s, this.pr);
   }
 
+  private massas: [number, number][] = [];
+  private longe = new Map<number, number>();
+  /** massa de mata até a névoa: grade presa no mundo, posta sempre além de onde ela começa a aparecer */
+  *fundo(x: number, z: number, s: number, far: FarLand): Generator<void, void> {
+    const look = this.road.plan?.look;
+    if (!look?.massa || !this.massas.length) return;
+    const { ox, oz } = this.road;
+    const G = 27;
+    const R = FUNDO[this.tier] + 130;
+    const f = this.mata.field;
+    for (const [k, id] of this.longe) {
+      const i = Math.floor(k / 65536) - 32768;
+      const j = (k % 65536) - 32768;
+      if (Math.hypot(i * G - ox - x, j * G - oz - z) > R + 110) {
+        if (id >= 0) f.remove(id);
+        this.longe.delete(k);
+      }
+    }
+    for (let i = Math.floor((x - R + ox) / G); i <= (x + R + ox) / G; i++) {
+      yield;
+      for (let j = Math.floor((z - R + oz) / G); j <= (z + R + oz) / G; j++) {
+        const k = (i + 32768) * 65536 + j + 32768;
+        const wx = (i + hash3(i, j, 5) * 0.8) * G - ox;
+        const wz = (j + hash3(i, j, 6) * 0.8) * G - oz;
+        if (this.longe.has(k) || Math.hypot(wx - x, wz - z) > R) continue;
+        const [y, d, sp] = far.height(wx, wz, s);
+        // o que ficou vazio fica vazio: nada aparece depois no mesmo lugar
+        this.longe.set(k, -1);
+        if (d < 34 || sp < 40) continue;
+        const q = look.massa(wx + ox, wz + oz, sp, d);
+        if (q < 0) continue;
+        const h = hash3(i, j, 7);
+        const v = 0.8 + h * 0.3;
+        _m.compose(_p.set(wx, y - 1.6, wz), _q.setFromAxisAngle(UP, h * 60), _s.setScalar(0.82 + hash3(i, j, 8) * 0.42));
+        this.longe.set(k, f.add(this.massas[q][d > EDGE + 12 ? 0 : 1], _m, _c.setRGB(v, v, v * 0.94)));
+      }
+    }
+  }
   /** planta o pedaço; devolve os números para tirar depois */
   plant(ci: number, s0: number, s1: number, far: FarLand): number[] {
     const g = this.steps(ci, s0, s1, far);
@@ -860,6 +907,22 @@ export class Green {
         const v = 0.7 + sz * 0.45;
         _c.setRGB(v * 0.8, v * 1.08, v * 0.6);
         ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
+      }
+    // cabeceira de ponte: ninguém roça ali, o mato sobe na mureta
+    for (const br of road.bridges)
+      for (const [e, d] of [[br.s0, -1], [br.s1, 1]] as const) {
+        if (e < s0 - 12 || e > s1 + 12) continue;
+        for (let i = 0; i < [10, 16, 26, 32][T]; i++) {
+          const s = e + d * (R() * 9 - 1.5);
+          const lat = (i & 1 ? 1 : -1) * (HALF + 1.15 + R() * 2.4);
+          const sz = R();
+          if (s < s0 || s >= s1) continue;
+          road.sample(s, O);
+          const sc = 0.55 + sz * 0.7;
+          _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, road.terrain(s, lat, O[1]) - 0.08, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, sz * 40), _s.set(sc, sc * (1 + R() * 0.7), sc));
+          _c.setRGB(0.66 + sz * 0.3, 0.86 + sz * 0.3, 0.55);
+          ids.push(F.field.add(this.low[1 + (i % 3 ? 0 : 1)], _m, _c));
+        }
       }
     // pé de cerca: ali a roçadeira não chega e o boi não alcança, o capim fica alto
     if (look?.cerca)

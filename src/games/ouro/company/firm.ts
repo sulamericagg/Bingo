@@ -2,12 +2,14 @@
  *  OURO TRUCK — A EMPRESA: nome, cidade da sede, motorista, logotipo e cor. Um campo opcional do save (`slot.firm`);
  *  save antigo não tem e continua abrindo: `firmOf` devolve tudo preenchido.
  *    firmOf(slot, i).name     logoSvg('estrela', '#c2261c', 40)     logoTex('estrela', '#c2261c')     drawDoor(x, w, h, firma)
- *  Logotipos: 16 desenhos nossos, cheios, numa caixa de 24×24 (lê de longe na porta do caminhão e na fachada).
+ *  Logotipos: desenhos nossos, cheios, numa caixa de 24×24 (lê de longe na porta do caminhão e na fachada); forma, aro,
+ *  letras e 2ª cor ficam em marca.ts.
  * ============================================================ */
 import * as THREE from 'three';
 import { t } from '../../../i18n';
 import { smSlotName } from '../../../ui/startmenu';
 import type { Slot } from '../save';
+import { abre, DESENHOS, letras, type Marca, pintaMarca, prontos, svgDe } from './marca';
 
 export interface Firm {
   name: string;
@@ -52,6 +54,21 @@ const D: Record<string, string> = {
   touro: `M2.700 3.300c.2 3.600 2.500 5 5.300 5h8c2.800 0 5.100-1.400 5.300-5 2.400 4.300 1.100 8.600-3 9.500-.2 1.500-.7 2.700-1.300 3.800l-1.200 3.500c-.6 1.700-2 2.600-3.800 2.600s-3.200-.9-3.800-2.600L7 16.600c-.6-1.100-1.100-2.300-1.300-3.800-4.100-.9-5.400-5.200-3-9.500z${C(8.9, 12.6, 1, true)}${C(15.1, 12.6, 1, true)}${C(10.5, 19, 0.75, true)}${C(13.5, 19, 0.75, true)}`,
 };
 export const LOGOS = Object.keys(D);
+const TUDO: Record<string, string> = { ...D, ...DESENHOS };
+/** todos os desenhos, para quem monta o próprio logotipo */
+export const ARTES = Object.keys(TUDO);
+const arte = (d: string): string => TUDO[d] ?? D.estrela;
+const tem = (d: string): boolean => Object.hasOwn(TUDO, d);
+export const marcaDe = (id: string): Marca | null => abre(id, tem);
+/** logotipo que esta versão sabe desenhar? */
+export const logoOk = (id: string): boolean => Object.hasOwn(D, id) || !!marcaDe(id);
+/** vitrine de logotipos prontos (a mesma lista em todo aparelho) */
+export const vitrine = (n = 240): string[] => prontos(ARTES, ['#f1ede2', '#f0b323', '#14305e', '#c2261c', '#2b3036', '#1f8f8a', '#ffffff', '#e0581c'], n, 77);
+/** iniciais do nome da empresa: 'Boa Carga' → 'BC' */
+export const iniciais = (nome: string): string => {
+  const p = nome.split(/\s+/).filter((w) => w.length > 2 || /^\d/.test(w));
+  return letras((p.length > 1 ? p.map((w) => w[0]) : [...(p[0] ?? nome)].slice(0, 2)).join('')) || 'OT';
+};
 export const COLORS = ['#e8a01c', '#c2261c', '#e0581c', '#7a1c18', '#2c8f47', '#103f2c', '#1f8f8a', '#2360b8', '#14305e', '#5a3aa8', '#6b3a1e', '#8d949c', '#2b3036', '#f1ede2'];
 /** tinta que aparece em cima da cor */
 export function inkOf(color: string): string {
@@ -59,10 +76,23 @@ export function inkOf(color: string): string {
   return 0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255) > 150 ? '#1a1c20' : '#ffffff';
 }
 /** selo redondo: fundo na cor da empresa, aro fino e o desenho */
-export const logoSvg = (id: string, color: string, size = 40): string =>
+export const logoSvg = (id: string, color: string, size = 40): string => {
+  const m = marcaDe(id);
+  return m ? svgDe(m, color, size, arte) : simples(id, color, size);
+};
+const simples = (id: string, color: string, size: number): string =>
   `<svg class="of-logo" viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><circle cx="24" cy="24" r="23.500" fill="${color}"/><circle cx="24" cy="24" r="20.800" fill="none" stroke="${inkOf(color)}" stroke-width="1.300" opacity=".55"/><path transform="translate(9.600 9.600) scale(1.200)" fill="${inkOf(color)}" d="${D[id] ?? D.estrela}"/></svg>`;
 export function drawLogo(x: CanvasRenderingContext2D, id: string, color: string, cx: number, cy: number, r: number): void {
   const k = r / 23.5;
+  const m = marcaDe(id);
+  if (m) {
+    x.save();
+    x.translate(cx, cy);
+    x.scale(k, k);
+    pintaMarca(x, m, color, arte);
+    x.restore();
+    return;
+  }
   const ink = inkOf(color);
   x.save();
   x.translate(cx, cy);
@@ -119,7 +149,7 @@ export function firmOf(s: Slot | null, i: number): Firm {
     name: smSlotName('ouro', i) ?? (f?.name || t('ouro.slot', 'Transportadora {n}', { n: i + 1 })),
     home: f?.home ?? s?.town ?? 0,
     face: f?.face ?? -1,
-    logo: f && D[f.logo] ? f.logo : LOGOS[i % LOGOS.length],
+    logo: f && logoOk(f.logo) ? f.logo : LOGOS[i % LOGOS.length],
     color: f && /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : COLORS[0],
   };
 }

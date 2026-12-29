@@ -6,7 +6,7 @@
 .oa-carga .plano{position:absolute;left:50%;top:70px;width:560px;height:3200px;margin:-1600px 0 0 -280px;transform:translateZ(-1500px) rotateX(90deg);overflow:hidden}
 .oa-carga .plano i{position:absolute;left:0;top:-800px;width:100%;height:4800px;background-size:560px 800px;will-change:transform;animation:oaPista .62s linear infinite}
 @keyframes oaPista{to{transform:translateY(800px)}}
-.oa-carga .farol{position:absolute;left:0;right:0;top:61%;bottom:0;background:linear-gradient(#060504 1%,transparent 26%),radial-gradient(46% 120% at 50% 78%,transparent 30%,rgba(6,5,4,.93) 100%)}
+.oa-carga .farol{position:absolute;left:0;right:0;top:61%;bottom:0;background:linear-gradient(rgba(6,5,4,.82) 1%,transparent 20%,transparent 62%,rgba(6,5,4,.62) 100%)}
 .oa-carga .marca{position:absolute;left:50%;top:34%;height:min(50vh,300px);transform:translate(-48%,-50%);animation:oaMarca 5s ease-in-out infinite alternate}
 .oa-carga .marca img{display:block;height:100%;width:auto;filter:drop-shadow(0 10px 18px rgba(0,0,0,.6))}
 .oa-carga .luz{position:absolute;inset:0;overflow:hidden;-webkit-mask-size:100% 100%;mask-size:100% 100%;mix-blend-mode:screen}

@@ -32,6 +32,8 @@ const SHOT: Record<Tier, [number, number]> = { 0: [20000, 12], 1: [25000, 16], 2
 const IMPQ: Record<Tier, { n: number; px: number }> = { 0: { n: 6, px: 48 }, 1: { n: 6, px: 64 }, 2: { n: 8, px: 72 }, 3: { n: 8, px: 96 } };
 
 export interface ForestO {
+  /** faixa (m) em que a mata entra e sai pontilhada no limite de `far` */
+  band?: number;
   far?: number;
   /** quantos modelos (espécies × variantes) com cartaz; padrão 16 */
   models?: number;
@@ -90,7 +92,7 @@ export class Forest {
     this.mat = natureMat({ amp: 0.0012, y0: 1.5, rustle: 0.03, wrap: 0.35, ...o.wind });
     this.low = natureMat({ amp: 0.02, y0: 0.15, rustle: 0.012, wrap: 0.4, tintGray: true, rock: true });
     this.atlas = new ImpostorAtlas({ ...IMPQ[tier], cap: o.models ?? 16 });
-    this.field = new LodField(parent, { atlas: this.atlas, far: o.far, block: o.block ?? 32, shadowDist: tier >= 3 ? (o.shadowDist ?? 45) : 0, receiveShadow: tier >= 3, maxTris: o.maxTris ?? MAXT[tier] });
+    this.field = new LodField(parent, { atlas: this.atlas, far: o.far, band: o.band, block: o.block ?? 32, shadowDist: tier >= 3 ? (o.shadowDist ?? 45) : 0, receiveShadow: tier >= 3, maxTris: o.maxTris ?? MAXT[tier] });
   }
 
   /** o campo se atualiza sozinho a cada desenho da cena (não chamar update) */
@@ -160,6 +162,36 @@ export class Forest {
     }
     this.sp.push({ spec, ids });
     return this.sp.length - 1;
+  }
+
+  /** massa de mata: um punhado de árvores dessas espécies numa foto só (2 triângulos), para o meio e o fundo da vista.
+   *  Devolve o modelo do campo; `de`/`ate` = distâncias em que ela vale */
+  massa(especies: number[], seed: number, raio: number, de: number, ate: number): number {
+    const rnd = (k: number) => {
+      const x = Math.sin((seed * 57 + k) * 12.9898) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const grp = new THREE.Group();
+    let alto = 0;
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const sp = this.sp[especies[i % especies.length]];
+      const lv = this.field.model(sp.ids[i % sp.ids.length]).levels;
+      const m = new THREE.Mesh(lv[lv.length - 1].parts[0].geo, this.mat);
+      const a = i * 2.4 + rnd(1) * 6;
+      const d = Math.sqrt((i + 0.3) / n) * raio;
+      const k = 0.78 + rnd(i + 9) * 0.34;
+      m.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+      m.rotation.y = rnd(i + 20) * 6.3;
+      m.scale.setScalar(k);
+      alto = Math.max(alto, (m.geometry.boundingBox?.max.y ?? sp.spec.h) * k);
+      grp.add(m);
+    }
+    const c = new THREE.Vector3(0, alto / 2, 0);
+    const r = Math.hypot(raio + 5, alto / 2);
+    const slot = this.atlas.add(c, r, () => grp);
+    // sem malha: até a foto ficar pronta não aparece nada
+    return this.field.addModel({ levels: [], c, r, slot, shadow: -1, de, ate });
   }
 
   /** malha mais completa da árvore plantada `id` (para a que cai, por exemplo) */

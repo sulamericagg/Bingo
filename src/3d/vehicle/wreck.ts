@@ -17,51 +17,74 @@ const cv = (w: number, h: number, f: (x: CanvasRenderingContext2D) => void): THR
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 };
-/** estrela de vidro trincado em (cx, cy): raios tortos e teias em volta */
+/** vidro laminado trincado em (cx, cy): moído no ponto da batida, trincas finas que se abrem em galhos e pedaços de anel.
+ *  Cada trinca é um risco claro e fino com a sombra do lado: é o que faz parecer vidro e não giz. */
 function star(x: CanvasRenderingContext2D, cx: number, cy: number, R: number, seed: number): void {
   let s = seed;
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const n = 15;
-  const ray = Array.from({ length: n }, (_, i) => {
-    const a = ((i + r() * 0.7) / n) * 6.283;
-    const len = R * (0.45 + r() * 0.6);
-    let b = a;
-    return Array.from({ length: 8 }, (_, k) => {
-      b += (r() - 0.5) * 0.16;
-      const q = (len * (k + 1)) / 8;
-      return [cx + Math.cos(b) * q, cy + Math.sin(b) * q];
-    });
-  });
-  x.lineCap = 'round';
-  for (const p of ray) {
-    p.forEach(([a, b], k) => {
-      const f = k ? p[k - 1] : [cx, cy];
-      x.strokeStyle = `rgba(240,248,252,${0.95 - k * 0.08})`;
-      x.lineWidth = 3 - k * 0.28;
-      x.beginPath();
-      x.moveTo(f[0], f[1]);
-      x.lineTo(a, b);
-      x.stroke();
-    });
-  }
-  for (const k of [0, 1, 3]) {
-    x.strokeStyle = `rgba(235,245,250,${0.75 - k * 0.12})`;
-    x.lineWidth = 1.7;
+  const u = R / 420;
+  const risco = (a: number[], b: number[], w: number, f: number) => {
+    x.lineCap = 'butt';
+    x.lineWidth = w * 1.5;
+    x.strokeStyle = `rgba(14,22,26,${0.5 * f})`;
+    x.beginPath();
+    x.moveTo(a[0] + 0.9, a[1] + 1.1);
+    x.lineTo(b[0] + 0.9, b[1] + 1.1);
+    x.stroke();
+    x.lineWidth = w;
+    x.strokeStyle = `rgba(226,240,244,${f})`;
+    x.beginPath();
+    x.moveTo(a[0], a[1]);
+    x.lineTo(b[0], b[1]);
+    x.stroke();
+  };
+  const raios: number[][][] = [];
+  const corre = (px: number, py: number, a: number, len: number, w: number, f: number, galho: number): number[][] => {
+    const n = Math.max(4, Math.round(len / (17 * u)));
+    const pts = [[px, py]];
+    const vira = (r() - 0.5) * 0.05;
+    for (let k = 1; k <= n; k++) {
+      a += vira + (r() - 0.5) * 0.17;
+      const p = pts[k - 1];
+      const q = [p[0] + (Math.cos(a) * len) / n, p[1] + (Math.sin(a) * len) / n];
+      const m = 1 - k / (n + 1);
+      // a luz pega um trecho e outro não
+      risco(p, q, Math.max(0.45, w * m), f * (0.35 + 0.65 * m) * (r() < 0.16 ? 0.45 : 1));
+      pts.push(q);
+      if (galho && k > 2 && r() < 0.13) corre(q[0], q[1], a + (r() < 0.5 ? -1 : 1) * (0.35 + r() * 0.5), len * (0.16 + r() * 0.24), w * m * 0.75, f * 0.8, galho - 1);
+    }
+    return pts;
+  };
+  const n = 19;
+  for (let i = 0; i < n; i++) raios.push(corre(cx, cy, ((i + r() * 0.8) / n) * 6.283, R * (r() < 0.32 ? 0.75 + r() * 0.55 : 0.2 + r() * 0.3), 1.7 * u + 0.5, 0.85, 2));
+  // anéis quebrados, só perto do ponto da batida
+  for (const k of [1, 2, 3, 5]) {
     for (let i = 0; i < n; i++) {
-      if (r() < 0.2) continue;
-      const a = ray[i][k];
-      const b = ray[(i + 1) % n][k];
-      x.beginPath();
-      x.moveTo(a[0], a[1]);
-      x.lineTo(b[0], b[1]);
-      x.stroke();
+      const [a, b] = [raios[i][k], raios[(i + 1) % n][k]];
+      if (!a || !b || r() < 0.2 + k * 0.09) continue;
+      risco(a, b, 0.9 * u + 0.25, 0.62 - k * 0.07);
+      // caco que pega luz diferente
+      if (k < 4 && r() < 0.4) {
+        const [c, d] = [raios[i][k - 1], raios[(i + 1) % n][k - 1]];
+        x.fillStyle = r() < 0.6 ? `rgba(224,238,242,${0.05 + r() * 0.13})` : `rgba(10,18,22,${0.08 + r() * 0.14})`;
+        x.beginPath();
+        for (const q of [a, b, d, c]) x.lineTo(q[0], q[1]);
+        x.fill();
+      }
     }
   }
-  const g = x.createRadialGradient(cx, cy, 0, cx, cy, R * 0.22);
-  g.addColorStop(0, 'rgba(245,250,252,.85)');
-  g.addColorStop(1, 'rgba(245,250,252,0)');
-  x.fillStyle = g;
-  x.fillRect(cx - R, cy - R, R * 2, R * 2);
+  // vidro moído: farelo miúdo, sem bola branca
+  for (let i = 0; i < 240; i++) {
+    const a = r() * 6.283;
+    const q = r() ** 1.8 * 25 * u;
+    const g = (0.6 + r() * 1.7) * u + 0.3;
+    x.fillStyle = r() < 0.66 ? `rgba(232,242,245,${0.25 + r() * 0.55})` : `rgba(16,24,28,${0.3 + r() * 0.4})`;
+    x.beginPath();
+    x.moveTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q);
+    x.lineTo(cx + Math.cos(a) * q + g * 1.6, cy + Math.sin(a) * q + g * 0.5);
+    x.lineTo(cx + Math.cos(a) * q + g * 0.4, cy + Math.sin(a) * q + g * 1.5);
+    x.fill();
+  }
 }
 export interface WreckGlass {
   hw: number;
@@ -96,8 +119,8 @@ export class Wreck {
         p.setXYZ(k, x, y, glass.z(x, y) + 0.012 + i * 0.004);
       }
       g.computeVertexNormals();
-      const map = cv(1024, 460, (x) => star(x, x0 * 1024, y0 * 460, i ? 330 : 420, 77 + i * 991));
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xc4ced2 }));
+      const map = cv(1536, 690, (x) => star(x, x0 * 1536, y0 * 690, i ? 470 : 640, 77 + i * 991));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xd6dfe2 }));
       m.renderOrder = 6;
       m.visible = false;
       m.name = 'trinca';
