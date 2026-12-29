@@ -426,6 +426,23 @@ export const BLOCK_COUNT = BLOCKS.length;
  */
 export const TILE_DETAIL = new Uint8Array(MAX_TILES);
 for (const b of BLOCKS) if (b.render === Render.Soft) for (const k of [b.tiles.top, b.tiles.side, b.tiles.bottom]) TILE_DETAIL[k] = 1;
+
+/*
+ * Ladrilhos que GIRAM: em cada bloco o desenho sai virado (0/90/180/270), espelhado e deslocado por uma
+ * conta com X, Y, Z e a face (ver BLOCK_TURN em material.ts) — não se salva nada e sai igual para todos.
+ *   1 = natural sem direção (na beira do bloco mistura com o desenho corrido, sem costura)
+ *   2 = folhagem recortada (vira seco: a emenda some no meio das folhas)
+ *   0 = não gira: tábua, tijolo, tronco, camadas, colunas, moldura e tudo que tem direção.
+ * Desenho novo natural entra aqui.
+ */
+const TURN: Partial<Record<Tex['p'], 1 | 2>> = {
+  soil: 1, grass: 1, sand: 1, snow: 1, clay: 1, mud: 1, gravel: 1, ash: 1, moss: 1,
+  stone: 1, cobble: 1, porous: 1, magma: 1, ore: 1, gem: 1, ice: 1,
+  leaves: 2,
+};
+export const TILE_TURN = new Uint8Array(MAX_TILES);
+TILES.forEach((x, i) => (TILE_TURN[i] = TURN[x.p] ?? 0));
+
 for (const b of BLOCKS) {
   const c = (ti: number): [number, number, number] => (b.tint ? hexLin(b.tint) : TILE_DETAIL[ti] ? hexLin(TILES[ti].a) : [1, 1, 1]);
   b.colTop = c(b.tiles.top);

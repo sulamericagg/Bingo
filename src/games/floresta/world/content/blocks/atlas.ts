@@ -160,9 +160,10 @@ function paint(T: Tile, x: Tex, seed: number): void {
       break;
     }
     case 'sand': {
-      T.shade(A, 0.12, 4, seed, 0.12);
-      for (let y = 0; y < 32; y++) for (let xx = 0; xx < 32; xx++) if (Math.sin((y + Math.sin(xx * 0.39) * 1.5) * 0.785) > 0.85) T.set(xx, y, Bc, 0.25);
-      for (let i = 0; i < 26; i++) T.set(r() * 32, r() * 32, r() < 0.5 ? Bc : C, 0.8);
+      // grão solto, sem onda: onda tem direção e, virada em cada bloco, viraria piso de taco
+      T.shade(A, 0.12, 4, seed, 0.1);
+      for (let i = 0; i < 7; i++) T.disc(r() * 32, r() * 32, 2 + r() * 3, r() < 0.5 ? Bc : C, 0.22, true);
+      for (let i = 0; i < 40; i++) T.set(r() * 32, r() * 32, r() < 0.5 ? Bc : C, 0.7);
       break;
     }
     case 'snow':
@@ -170,11 +171,9 @@ function paint(T: Tile, x: Tex, seed: number): void {
       for (let i = 0; i < 18; i++) T.set(r() * 32, r() * 32, r() < 0.7 ? C : Bc, 0.9);
       break;
     case 'clay':
-      T.shade(A, 0.12, 2, seed, 0.03);
-      for (let i = 0; i < 6; i++) {
-        const y = r() * 32;
-        T.line(0, y, 32, y + (r() - 0.5) * 4, r() < 0.5 ? Bc : C, 0.35);
-      }
+      // manchas lisas em vez de riscos: também não pode ter direção
+      T.shade(A, 0.14, 3, seed, 0.03);
+      for (let i = 0; i < 9; i++) T.disc(r() * 32, r() * 32, 2 + r() * 4, r() < 0.5 ? Bc : C, 0.3, true);
       break;
     case 'gravel': {
       T.fill(mul(Bc, 0.8), 0.1);

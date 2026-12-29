@@ -15,10 +15,10 @@
  *
  *  Atributos: position f32×3 · normal i8×3 · color u8×3 (cor×AO, linear)
  *             buv f32×2 (só plantas) · bmat u16×2 = (ladrilho, flags)
- *  flags: bits 0..4 = emissão 0..31 · 32 = ladrilho de detalhe (×2) · 64 = macio
+ *  flags: bits 0..4 = emissão 0..31 · 32 = ladrilho de detalhe (×2) · 64 = macio · 128 = usa buv · 256/512 = gira (TILE_TURN)
  *         (sem variação por bloco) · 128 = usa buv (senão projeção planar pela normal)
  * ============================================================ */
-import { BLOCKS, TILE_DETAIL } from './registry';
+import { BLOCKS, TILE_DETAIL, TILE_TURN } from './registry';
 import { Group, Render } from './types';
 import { BoxTile, CON_NX, CON_NZ, CON_PX, CON_PZ, rotXZ, shapeBoxes, shapeConnects } from './shapes';
 
@@ -146,7 +146,7 @@ class Buf {
     this.uv[i * 2] = u;
     this.uv[i * 2 + 1] = w;
     this.mat[i * 2] = tile;
-    this.mat[i * 2 + 1] = flags | (TILE_DETAIL[tile] ? 32 : 0);
+    this.mat[i * 2 + 1] = flags | (TILE_DETAIL[tile] ? 32 : 0) | (TILE_TURN[tile] << 8);
     return i;
   }
   tri(a: number, b: number, c: number): void {
@@ -966,19 +966,23 @@ function cross(job: MeshJob, lx: number, ly: number, lz: number, n: number, B: B
   const r = 0.5 * sc;
   const top = ly + sc;
   const def = BLOCKS[n];
-  const c = def.colSide;
+  const c0 = def.colSide;
   const tile = def.tiles.side;
   const fl = EMIT[n] | 128;
   const ang = h2 * Math.PI;
+  // cada pé sai espelhado e com um tom levemente diferente, pela mesma conta de X, Y e Z
+  const u0 = h3(wx + 31, wy, wz) < 0.5 ? 1 : 0;
+  const ton = 0.9 + 0.1 * h3(wx, wy + 13, wz);
+  const c = [c0[0] * ton, c0[1] * ton, c0[2] * ton];
   for (let k = 0; k < 2; k++) {
     const a = ang + (k * Math.PI) / 2 + Math.PI / 4;
     const dx = Math.cos(a) * r;
     const dz = Math.sin(a) * r;
     const lo = 0.72;
-    const v0 = B.v(ox - dx, ly, oz - dz, 0, 1, 0, c[0] * lo, c[1] * lo, c[2] * lo, tile, fl, 0, 0);
-    const v1 = B.v(ox + dx, ly, oz + dz, 0, 1, 0, c[0] * lo, c[1] * lo, c[2] * lo, tile, fl, 1, 0);
-    const v2 = B.v(ox + dx, top, oz + dz, 0, 1, 0, c[0], c[1], c[2], tile, fl, 1, 1);
-    const v3 = B.v(ox - dx, top, oz - dz, 0, 1, 0, c[0], c[1], c[2], tile, fl, 0, 1);
+    const v0 = B.v(ox - dx, ly, oz - dz, 0, 1, 0, c[0] * lo, c[1] * lo, c[2] * lo, tile, fl, u0, 0);
+    const v1 = B.v(ox + dx, ly, oz + dz, 0, 1, 0, c[0] * lo, c[1] * lo, c[2] * lo, tile, fl, 1 - u0, 0);
+    const v2 = B.v(ox + dx, top, oz + dz, 0, 1, 0, c[0], c[1], c[2], tile, fl, 1 - u0, 1);
+    const v3 = B.v(ox - dx, top, oz - dz, 0, 1, 0, c[0], c[1], c[2], tile, fl, u0, 1);
     B.quad(v0, v1, v2, v3);
   }
 }
