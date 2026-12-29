@@ -133,6 +133,22 @@ try {
   await T(() => { const o = window.__ouro; for (let i = 0; i < 1500 && o.stage !== 'dirigir'; i++) window.__T.run(1); });
   ok('carregou; caminhão solto, em D e parado', await T(() => { const o = window.__ouro; const s0 = o.drive.rig.s; window.__T.run(240); return o.stage === 'dirigir' && !o.drive.rig.coupled && o.drive.ctl.sel === 1 && o.drive.rig.v === 0 && o.drive.rig.s === s0; }), JSON.stringify(await T(() => window.__ouro.job)));
   await shot('1-setas', 'fora');
+  if (E.NUVEM) {
+    // o céu no nível de qualidade pedido (NIVEL=0..3): limpo, nublado e fim de tarde, por fora
+    for (const [n, h, sky] of [['limpo', 10, 'clear'], ['nublado', 13, 'cloudy'], ['tarde', 17.6, 'clear']]) {
+      const c = await T(([h, sky]) => { const d = window.__ouro.drive; d.hour = h; d.sky = sky; d.look.yaw = 0.5; d.look.pitch = -0.12; window.__T.run(260); d.look.yaw = 0.5; d.look.pitch = -0.12; d.look.t = 0; return { nivel: d.atmos.tier, volume: d.atmos.env.clouds.enabled, cobertura: +d.atmos.env.sky.weather?.cover?.toFixed?.(2) }; }, [h, sky]);
+      await shot(`ceu-${E.NIVEL}-${n}`, 'fora');
+      console.log(n, JSON.stringify(c));
+    }
+    // a cabine dentro do jogo, com o recorte ampliado do volante e do navegador: de dia, virando e à noite
+    for (const [n, h, st] of [['dia', 10, 0], ['virando', 10, 0.12], ['noite', 21, 0]]) {
+      await T(([h, st]) => { const d = window.__ouro.drive; d.hour = h; d.sky = 'clear'; d.look.yaw = d.look.pitch = 0; d.view = 'cabine'; window.__T.run(200); d.feel.steer.v = st; }, [h, st]);
+      await shot(`cabine-${E.NIVEL}-${n}`, 'cabine');
+      await p.screenshot({ path: `${dir}/zoom-${E.NIVEL}-${n}.jpg`, type: 'jpeg', quality: 92, clip: { x: W * 0.36, y: H * 0.5, width: W * 0.44, height: H * 0.5 } });
+    }
+    await b.close();
+    process.exit(0);
+  }
   if (E.SOCAB) {
     // cabine: cada peça pelo toque direto nela, conferindo o que muda no caminhão
     await shot('c-0', 'cabine');
