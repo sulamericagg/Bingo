@@ -47,7 +47,7 @@ export class RoadWorld {
     this.ahead = [480, 560, 720, 800][tier];
     this.mat = roadMaterial(tier, !!road.plan?.look);
     this.mat.u.uOrg.value.set(road.ox % 16128, road.oz % 16128);
-    this.water = riverMaterial(env.quality, env.sky);
+    this.water = riverMaterial(env.quality, env.sky, !!road.plan?.look?.barrenta);
     this.far = new FarLand(road, this.mat, tier);
     scene.add(this.far.mesh);
     this.green = new Green(road, scene, r, tier);

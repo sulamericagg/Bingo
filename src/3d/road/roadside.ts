@@ -819,7 +819,7 @@ export class Green {
     }
     // macega: o pasto não é um tapete, tem touceira em manchas até o meio do campo
     if (look)
-      for (let i = 0; i < [90, 170, 300, 420][T]; i++) {
+      for (let i = 0; i < [140, 280, 460, 620][T]; i++) {
         if (i % 24 === 23) yield;
         const s = s0 + R() * L;
         const lat = (R() < 0.5 ? 1 : -1) * (17 + Math.pow(R(), 1.35) * 62);
@@ -832,11 +832,31 @@ export class Green {
         const x = O[0] + Math.cos(O[3]) * lat;
         const z = O[2] - Math.sin(O[3]) * lat;
         const n = vnoise2((x + road.ox) / 16, (z + road.oz) / 16, 41);
-        if (n < 0.5 + g * 0.22) continue;
+        if (n < 0.4 + g * 0.26) continue;
         const sc = 0.6 + g * 0.7 + n * 0.3;
         _m.compose(_p.set(x, y - 0.08, z), _q.setFromAxisAngle(UP, turn), _s.set(sc * 1.15, sc * (0.6 + n * 0.6), sc * 1.15));
         const v = 0.78 + g * 0.4;
         _c.setRGB(v * 1.05, v, v * 0.8);
+        ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
+      }
+    // capim alto: moita verde encostada na estrada, onde ninguém roça
+    if (look?.capim)
+      for (let i = 0; i < [80, 170, 300, 400][T]; i++) {
+        if (i % 24 === 23) yield;
+        const s = s0 + R() * L;
+        const g = R();
+        const sz = R();
+        const turn = R() * 60;
+        const sd = R() < 0.5 ? 1 : -1;
+        const k = look.capim(s);
+        const lat = sd * (9.6 + g * 6.4);
+        if (vnoise2(s / 11, sd * 13 + g * 0.6, 67) > 0.2 + k * 0.6) continue;
+        const y = ok(s, lat, 0.25);
+        if (y === null) continue;
+        const sc = (0.75 + sz * 0.75) * (0.65 + g * 0.45);
+        _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, y - 0.08, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, turn), _s.set(sc, sc * (1 + sz * 0.6), sc));
+        const v = 0.7 + sz * 0.45;
+        _c.setRGB(v * 0.8, v * 1.08, v * 0.6);
         ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
       }
     // pé de cerca: ali a roçadeira não chega e o boi não alcança, o capim fica alto

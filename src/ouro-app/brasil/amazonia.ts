@@ -23,6 +23,8 @@ const h1 = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
   return x - Math.floor(x);
 };
+/** madeira velha de sol e chuva, puxando para o cinza */
+const CINZA = [0x8d7d66, 0x9c8a70, 0x776753, 0xa6947a, 0x6b5a47, 0x8a7355, 0x94866f];
 const MADEIRA = [0x7a5b3d, 0x8a6a48, 0x6b4f36, 0x937352, 0x5f4632, 0x84684c];
 
 /* ------------------------------ ponte de tábua ------------------------------ */
@@ -35,47 +37,66 @@ export function ponteDeTabua(road: Estrada, land: RoadWorld, br: Bridge, grp: TH
   const chao = (z: number, x: number) => road.terrain(m + z, x, O[1]) - O[1];
   const g = geom((b) => {
     const T = HALF + 0.25;
-    // tábuas do piso, cada uma de um tamanho e de um tom
-    const p = 0.36;
+    // pranchões do piso: grossos, tortos, nenhum do mesmo comprimento, com a ponta passando da viga
+    const p = 0.44;
     const n = Math.floor(L / p);
     for (let i = 0; i < n; i++) {
       const z = -L / 2 + (i + 0.5) * p;
       const r = h1(i + br.s0);
-      b.use(S.wood, MADEIRA[Math.floor(h1(i * 3.7 + 1) * 6)]);
-      b.box(T * 2 + (r - 0.5) * 0.5, 0.1, p - 0.035, (r - 0.5) * 0.18, -0.09 - r * 0.012, z, 0.01, 0, (h1(i + 9) - 0.5) * 0.012, 0);
+      const r2 = h1(i * 2.3 + 5);
+      b.use(S.wood, CINZA[Math.floor(h1(i * 3.7 + 1) * CINZA.length)]);
+      const e = 0.14 + r2 * 0.05;
+      b.box(T * 2 + 0.5 + (r - 0.35) * 1.1, e, p - 0.05 - r2 * 0.05, (r2 - 0.5) * 0.55, -e / 2 - 0.035 + r * 0.03, z, 0.018, (h1(i + 3) - 0.5) * 0.05, (h1(i + 9) - 0.5) * 0.035, (h1(i + 17) - 0.5) * 0.006);
     }
-    // esteiras: quatro pranchas compridas por trilha de roda, emendadas fora de passo
+    // esteiras: pranchas compridas por trilha de roda, emendadas fora de passo
     for (const x of SULCO)
-      for (let k = 0; k < 3; k++) {
-        const cx = x + (k - 1) * 0.27;
-        for (let z = -L / 2 + 0.1 + k * 1.1 - 1.6; z < L / 2; z += 4.2) {
+      for (let k = 0; k < 2; k++) {
+        const cx = x + (k - 0.5) * 0.36;
+        for (let z = -L / 2 + 0.1 + k * 2.1 - 1.6; z < L / 2; z += 4.4) {
           const a = Math.max(-L / 2 + 0.05, z);
-          const e = Math.min(L / 2 - 0.05, z + 4.16);
+          const e = Math.min(L / 2 - 0.05, z + 4.32);
           if (e - a < 0.3) continue;
-          b.use(S.wood, MADEIRA[Math.floor(h1(z * 1.7 + x + k) * 6)]).box(0.245, 0.055, e - a, cx, -0.012, (a + e) / 2, 0.008);
+          b.use(S.wood, CINZA[Math.floor(h1(z * 1.7 + x + k) * CINZA.length)]).box(0.33, 0.07, e - a, cx, 0, (a + e) / 2, 0.012, 0, (h1(z + x) - 0.5) * 0.02, 0);
         }
       }
-    // toras que carregam o piso
-    b.use(S.wood, 0x54402e);
-    for (const x of [-4.6, -2.8, -1, 1, 2.8, 4.6]) b.cyl(0.25, L - 0.4, 'z', x, -0.4, 0, b.lo ? 7 : 12, 0.02);
-    // cavaletes de esteio, um a cada 6 m, com travessa e mão-francesa
+    // vigas mestras de tora avermelhada; a de fora aparece de lado, com o calço de cada pranchão
+    b.use(S.wood, 0x6b3a28);
+    for (const x of [-T + 0.12, -2.9, -1, 1, 2.9, T - 0.12]) b.cyl(Math.abs(x) > 5 ? 0.33 : 0.27, L - 0.2, 'z', x, -0.5, 0, b.lo ? 8 : 14, 0.03);
+    b.use(S.wood, 0x5a2f21);
+    for (const sg of [1, -1]) for (let z = -L / 2 + 0.4; z < L / 2 - 0.2; z += 0.88) b.box(0.2, 0.2, 0.26, sg * (T + 0.14), -0.27, z, 0.03, 0, (h1(z) - 0.5) * 0.4, 0);
+    // esteios de tora na água, um par de fileiras a cada 6 m: secos em cima, molhados e com limo na linha d'água
+    const agua = -(br.agua ?? 3);
     const nc = Math.max(2, Math.round(L / 6));
     for (let i = 0; i <= nc; i++) {
-      const z = -w - 0.4 + ((w * 2 + 0.8) * i) / nc;
-      b.use(S.wood, 0x4c3a2a).cyl(0.23, T * 2 - 0.4, 'x', 0, -0.86, z, b.lo ? 7 : 12, 0.02);
-      for (const x of [-4.4, -1.5, 1.5, 4.4]) {
-        const y = Math.min(-1.6, chao(z, x)) - 0.8;
-        b.use(S.wood, 0x57432f).bar([x * 1.06, y, z], [x, -0.8, z], 0.2, b.lo ? 6 : 10);
+      const z = -w + 0.3 + ((w * 2 - 0.6) * i) / nc;
+      b.use(S.wood, 0x63402c).cyl(0.29, T * 2 + 0.5, 'x', 0, -1.06, z, b.lo ? 8 : 14, 0.03);
+      for (const x of [-T + 0.1, -1.9, 1.9, T - 0.1]) {
+        const y = Math.min(-1.8, chao(z, x)) - 0.8;
+        const sg = b.lo ? 9 : 16;
+        const inc = x * 1.05;
+        const em = (h: number) => x + ((inc - x) * (h + 1.1)) / (y + 1.1);
+        b.use(S.wood, 0x8d8064).bar([x, -1, z], [em(Math.max(y, agua + 0.75)), Math.max(y, agua + 0.75), z], 0.33, sg);
+        if (y < agua + 0.75) {
+          b.use(S.wood, 0x4c4a30).bar([em(agua + 0.8), agua + 0.8, z], [em(agua + 0.22), agua + 0.22, z], 0.335, sg);
+          b.use(S.paint, 0x231a12).bar([em(agua + 0.24), agua + 0.24, z], [inc, y, z], 0.34, sg);
+          // espuma que a corrente junta no pé
+          b.use(S.paintMatte, 0xd8c9ae).cyl(0.47, 0.02, 'y', em(agua), agua + 0.015, z, sg, 0.005);
+        }
       }
-      b.use(S.wood, 0x6a5139).bar([-4.4, -2.6, z + 0.2], [4.4, -1, z + 0.2], 0.09, 6);
+      b.use(S.wood, 0x6e553c).bar([-T + 0.3, agua + 0.7, z + 0.34], [T - 0.3, -1.1, z + 0.34], 0.1, 7);
     }
-    // corrimão de pau roliço e guia para a roda não passar
+    // guia de tora na beirada e corrimão de pau torto, cada mourão num prumo
     for (const sg of [1, -1]) {
-      b.use(S.wood, 0x6d533b).box(0.24, 0.26, L, sg * (T - 0.18), 0.09, 0, 0.03);
-      for (let z = -L / 2 + 0.3; z <= L / 2 - 0.2; z += (L - 0.6) / Math.round((L - 0.6) / 2.4)) {
-        b.use(S.wood, 0x5d4631).cyl(0.085, 1.5, 'y', sg * (T + 0.02), 0.42, z, 7, 0.02, 0.07);
+      b.use(S.wood, 0x7a634a).cyl(0.17, L, 'z', sg * (T - 0.1), 0.14, 0, b.lo ? 8 : 12, 0.03);
+      const np = Math.round((L - 0.6) / 2.6);
+      const topo = (k: number): [number, number, number] => [sg * (T + 0.08) + (h1(k * 5 + sg) - 0.5) * 0.16, 1.08 + (h1(k * 7 + sg) - 0.5) * 0.16, -L / 2 + 0.3 + ((L - 0.6) * k) / np];
+      for (let k = 0; k <= np; k++) {
+        const [x, y, z] = topo(k);
+        b.use(S.wood, CINZA[k % CINZA.length]).bar([sg * (T + 0.02), -0.45, z], [x, y + 0.12, z], 0.095, 8);
+        if (k === np) break;
+        const d = topo(k + 1);
+        b.use(S.wood, 0x8f7c62).bar([x, y, z], d, 0.07, 8).bar([x, y - 0.46, z], [d[0], d[1] - 0.44, d[2]], 0.058, 7);
       }
-      b.use(S.wood, 0x8b7152).cyl(0.075, L, 'z', sg * (T + 0.02), 1.12, 0, 8, 0.02).cyl(0.06, L, 'z', sg * (T + 0.02), 0.68, 0, 8, 0.02);
     }
   }, land.tier >= 2 ? 0 : 1);
   const q = new THREE.Mesh(g, solidMat());
@@ -148,7 +169,9 @@ function cascoGeo(lo: boolean): THREE.BufferGeometry {
       for (let z = -L / 2 + 4; z < L / 2 - 3; z += 5.3) b.tube(Array.from({ length: 13 }, (_, i) => [x + s * 0.2, -0.66 + Math.sin((i / 12) * Math.PI * 2) * 0.36, z + Math.cos((i / 12) * Math.PI * 2) * 0.36] as [number, number, number]), 0.12, lo ? 6 : 9, 1, false);
     }
     // rebocador amarrado do lado: casco, cabine de madeira com janela, chaminé e toldo
-    const X = -(T + 2.5);
+    // encostado no costado, com o casco dentro d'água
+    const X = -(T + 1.95);
+    b.at(0, -0.5, 0, () => {
     b.use(S.paintMatte, 0xb8412c).box(3.1, 1.1, 10, X, -0.75, -2, 0.3);
     b.use(S.paintMatte, 0xece6d6).box(3.2, 0.2, 10.1, X, -0.2, -2, 0.08).box(2.4, 2.1, 4.4, X, 0.95, -2.6, 0.06);
     b.use(S.paintMatte, AZ).box(2.42, 0.5, 4.42, X, 0.2, -2.6, 0.03).box(3, 0.12, 6.2, X, 2.06, -2.2, 0.05);
@@ -159,6 +182,9 @@ function cascoGeo(lo: boolean): THREE.BufferGeometry {
     b.use(S.paintMatte, 0xd9d4c4);
     for (const s of [1, -1]) for (const z of [0.4, 2.6]) b.cyl(0.035, 1.15, 'y', X + s * 1.45, 0.4, z, 6, 0.01);
     b.use(S.rubber, 0xe06a1c).tube(Array.from({ length: 13 }, (_, i) => [X + 1.26, 0.95 + Math.sin((i / 12) * Math.PI * 2) * 0.3, 0.1 - 0.9 + Math.cos((i / 12) * Math.PI * 2) * 0.3] as [number, number, number]), 0.07, 7, 1, false);
+    });
+    b.use(S.rubber, 0x1d1c1b);
+    for (const z of [-5, 1.4]) b.cyl(0.3, 0.3, 'x', -(T + 0.3), -0.7, z, 12, 0.06);
   }, lo ? 1 : 0);
 }
 /** margem: talude batido, esteio de madeira e a placa que avisa */

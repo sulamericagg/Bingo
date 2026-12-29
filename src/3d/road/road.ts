@@ -387,7 +387,8 @@ export class Road {
       if (d > w + 26) continue;
       // fora do vão, o aterro da pista desce em talude; no vão o vale passa por baixo do tabuleiro
       const gate = s > br.s0 + 0.5 && s < br.s1 - 0.5 ? 1 : ss(HALF + 0.8, HALF + 11, a);
-      const k = (1 - ss(9, w + 26, d)) * gate;
+      // igarapé de estrada de terra corre fundo, entre barrancos em pé; rio grande abre a margem
+      const k = (1 - (br.feitio === 'madeira' ? ss(w - 5, w + 7, d) : ss(9, w + 26, d))) * gate;
       if (k <= 0) continue;
       const yb = this.Y[this.idx(m)];
       g += (yb - (br.agua ?? RIVER_Y) - 1.9 + Math.sin(s * 0.21 + lat * 0.13) * 0.25 - g) * k;

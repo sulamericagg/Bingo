@@ -76,6 +76,10 @@ export interface RoadLook {
   power?(s: number): boolean;
   /** pista de terra: 0 asfalto … 1 barro (sem isto, tudo asfalto) */
   piso?(s: number): number;
+  /** água cor de barro */
+  readonly barrenta?: boolean;
+  /** capim alto na beira: 0 roçado … 1 fechado */
+  capim?(s: number): number;
   /** quem monta o lugar põe as próprias placas de velocidade */
   ownSigns?: boolean;
 }

@@ -355,8 +355,14 @@ function paint(x: number, z: number, y: number, a: number, up: number, seed: num
   if (water > -900) {
     const h = y - water + (n1 - 0.5) * 0.9;
     const sd = 1 - ss(0.5, 2.3, h);
-    lerpSplat(W, TL.sand, sd * 0.95);
-    mixc(0.66, 0.52, 0.34, sd * 0.95);
+    if (so.brita === 0) {
+      // rio de estrada de terra: barranco vermelho até a água, não praia
+      lerpSplat(W, terra, sd * 0.95);
+      mixc(e0 * 0.9, e1 * 0.92, e2 * 0.95, sd * 0.95);
+    } else {
+      lerpSplat(W, TL.sand, sd * 0.95);
+      mixc(0.66, 0.52, 0.34, sd * 0.95);
+    }
     const wt = 1 - ss(0.02, 0.6, h);
     lerpSplat(W, TL.mud, wt * 0.75);
     mixc(0.27, 0.19, 0.115, wt * 0.85);
@@ -594,8 +600,11 @@ export function deckGeo(road: Road, br: Bridge, sA: number, sB: number, chunkS: 
 }
 
 /* ------------------------------ rio ------------------------------ */
-export function riverMaterial(q: GfxQ, sky: Sky): THREE.ShaderMaterial {
-  return fluidMaterial(q, sky, { look: { deep: '#2c3d2c', shallow: '#7d7a4e', opacity: 0.8, emissive: 0, spec: 0.9, flow: 1, kind: 0 }, waves: 0, flow: true, vertexColors: true, rough: 0.75, depth: 2.6, shore: 0.55 });
+export function riverMaterial(q: GfxQ, sky: Sky, barrenta = false): THREE.ShaderMaterial {
+  const m = fluidMaterial(q, sky, { look: barrenta ? { deep: '#3f2812', shallow: '#6e4a28', opacity: 0.94, emissive: 0, spec: 0.35, flow: 1, kind: 0 } : { deep: '#2c3d2c', shallow: '#7d7a4e', opacity: 0.8, emissive: 0, spec: 0.9, flow: 1, kind: 0 }, waves: 0, flow: true, vertexColors: true, rough: 0.75, depth: 2.6, shore: 0.55 });
+  // água grossa de barro espelha pouco céu e a espuma dela é encardida
+  if (barrenta) m.fragmentShader = m.fragmentShader.replace('col = refl * F + body * (1.0 - F);', 'col = refl * F * 0.3 + body * (1.0 - F * 0.3); foam *= 0.35;');
+  return m;
 }
 /** lâmina d'água que segue o leito; a margem rasa, a espuma e o sumiço vêm da profundidade de verdade */
 export function riverGeo(road: Road, br: Bridge): THREE.BufferGeometry {
