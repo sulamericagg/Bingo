@@ -1,5 +1,6 @@
 /** PNEUS E RODAS de caminhão: banda com blocos de verdade, lateral com letras em relevo, quatro aros. */
 import * as THREE from 'three';
+import { MARCA } from '../../model/marca';
 import { lod } from '../../model/level';
 import { S, solidMat } from '../../model/mats';
 import { geom, levels, type Mb, type P2 } from '../../model/mb';
@@ -169,7 +170,7 @@ function text(m: TyreModel): THREE.MeshStandardMaterial {
     x.textAlign = 'center';
     for (const o of [0, W / 2]) {
       x.font = "800 104px 'Fredoka',system-ui,sans-serif";
-      x.fillText('BLOOP ' + TYRE_NAME[m], o + W * 0.14, H * 0.52, W * 0.23);
+      x.fillText(MARCA.nome.toUpperCase() + ' ' + TYRE_NAME[m], o + W * 0.14, H * 0.52, W * 0.23);
       x.font = "600 52px 'Fredoka',system-ui,sans-serif";
       x.fillText('295/80 R22.5', o + W * 0.325, H * 0.34, W * 0.1);
       x.font = "600 34px 'Fredoka',system-ui,sans-serif";

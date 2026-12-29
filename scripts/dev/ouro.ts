@@ -5,7 +5,9 @@ import { Grime } from '../../src/3d/surface/grime';
 import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
 import { itemMesh } from '../../src/3d/vehicle/custom/item';
 import { shopCat } from '../../src/3d/vehicle/shop';
-import { LOOK_GOLD, LOOK_OLD, type TruckLook } from '../../src/3d/vehicle/custom/look';
+import { LOOK_GOLD, LOOK_OLD, susOf, type TruckLook } from '../../src/3d/vehicle/custom/look';
+import { buildCart, dye } from '../../src/games/ouro/loads';
+import type { Cargo } from '../../src/games/ouro/freight';
 
 const q = new URLSearchParams(location.search);
 setLod(q.get('leve') ? 1 : 0);
@@ -51,6 +53,8 @@ const V: Record<string, [number[], number[], number]> = {
   cabine: [[-0.5, 2.95, 3.95], [0.45, 2.05, 5.0], 80],
   dirige: [[0, 0, 0], [0, 0, 1], 62],
   todo: [[8.6, 3.0, 10.4], [0, 1.75, 2.35], 34],
+  trem: [[15.5, 2.6, 7.5], [0, 1.9, -2.6], 44],
+  lateral: [[24, 2.3, -2.6], [0, 1.9, -2.6], 34],
   traz: [[2.2, 1.5, -5.6], [0, 1.0, -0.6], 34],
   gas: [[7.6, 1.5, 7.6], [0, 1.6, 2.2], 36],
   perfil: [[14, 1.9, 2.5], [0, 1.9, 2.4], 34],
@@ -69,6 +73,7 @@ const V: Record<string, [number[], number[], number]> = {
   cama: [[0.0, 2.75, 5.1], [0, 2.05, 3.8], 70],
   console: [[0.0, 2.3, 4.3], [0, 1.72, 4.75], 50],
 };
+let haul: THREE.Object3D | null = null;
 const minis = new THREE.Group();
 sc.add(minis);
 const w = window as unknown as { __o: unknown };
@@ -84,6 +89,32 @@ w.__o = {
     sc.background = new THREE.Color(on ? 0x0b1020 : 0x9fc3e2);
     poste.intensity = on ? 90 : 0;
     t.trim.led.value = on ? 1 : 0;
+  },
+  /** engata uma carreta carregada; a frente dela sobe junto com a quinta roda */
+  carreta(c: Cargo | '') {
+    haul?.removeFromParent();
+    haul = null;
+    if (!c) return;
+    const k = buildCart(c, 3);
+    if (k.haul.grain) dye(k.cart, c);
+    k.cart.setLoad(1);
+    k.cart.legs.position.y = 0.42;
+    haul = k.cart.root;
+    const body = new THREE.Group();
+    const wh = new Set(k.cart.wheels);
+    for (const q of [...haul.children]) if (!wh.has(q)) body.add(q);
+    haul.add(body);
+    const def = t.kit().def;
+    const [f, b] = susOf(t.look);
+    const [z0, , len] = [def.king![2], 0, k.haul.len];
+    // altura da quinta roda: reta entre os eixos
+    const h = b + ((f - b) * z0) / def.front;
+    body.rotation.x = -Math.atan2(h, len);
+    haul.position.set(0, 0, z0 - len);
+    haul.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
+    sc.add(haul);
+    Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 10, bottom: -10, far: 45 });
+    sun.shadow.camera.updateProjectionMatrix();
   },
   /** quanto do quadro e da cabine entra no cilindro de cada pneu (vértices dentro; tem de ser 0) */
   pneu() {

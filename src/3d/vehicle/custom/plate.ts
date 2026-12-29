@@ -1,5 +1,6 @@
 /* TEXTO NO CAMINHÃO — placa com o texto da pessoa e letreiro de pontos de luz no para-brisa. O texto já vem filtrado. */
 import * as THREE from 'three';
+import { MARCA } from '../../model/marca';
 import { glassMat } from '../../model/mats';
 import type { Kit } from '../kit';
 
@@ -32,7 +33,7 @@ const plateTex = (s: string) => canvas(512, 192, (x) => {
   x.roundRect(4, 4, 504, 42, [22, 22, 0, 0]);
   x.fill();
   x.fillStyle = '#ffffff';
-  write(x, 'BLOOP', 28, 300, 256, 27, "Fredoka, 'Arial Black', Arial, sans-serif");
+  write(x, MARCA.nome.toUpperCase(), 28, 300, 256, 27, "Fredoka, 'Arial Black', Arial, sans-serif");
   x.strokeStyle = '#9da19b';
   x.lineWidth = 4;
   x.beginPath();

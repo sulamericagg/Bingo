@@ -4,6 +4,7 @@
  *    const t = buildHauler(LOOK_GOLD);  cena.add(t.root);  t.apply({ ...look, stitch: '#f00' });
  * ============================================================ */
 import * as THREE from 'three';
+import { MARCA } from '../../model/marca';
 import { Windshield } from '../../gfx/windshield';
 import { Cockpit, Screen, drawMap } from '../../../games/garimpo/models/cockpit';
 import { SCREEN, SEMI } from '../../../games/garimpo/models/semi';
@@ -152,7 +153,7 @@ export function buildHauler(look: TruckLook): Hauler {
   nav.mesh.rotation.set(NAV.rx, NAV.ry, 0, 'YXZ');
   inside.add(nav.mesh);
   navScreen(nav.mesh, NAV.w, NAV.h);
-  nav.draw(9, (x, w, h) => drawMap(x, w, h, [[0, 0, 0], [4, 0, 120], [-20, 0, 300]], 'BLOOP', ''));
+  nav.draw(9, (x, w, h) => drawMap(x, w, h, [[0, 0, 0], [4, 0, 120], [-20, 0, 300]], MARCA.nome.toUpperCase(), ''));
 
   const sw = new Switches(trim.mat, SEMI.steer);
   inside.add(sw.root);

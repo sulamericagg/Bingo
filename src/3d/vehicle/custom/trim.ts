@@ -302,7 +302,7 @@ vec3 tSky() {
         `#include <emissivemap_fragment>
   totalEmissiveRadiance += vColor.rgb * uPal[int(tSlot + 0.5)] * tGlow * (tSlot > 10.5 && tSlot < 11.5 ? 0.25 + 1.6 * uLed : 1.1);`,
       )
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n radiance *= tSky(); iblIrradiance *= 0.0;\n#endif')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n // por dentro o metal reflete a cabine: quase neutro, só um resto da cor do céu\n { vec3 e = radiance * tSky(); radiance = mix(vec3(dot(e, vec3(0.3, 0.59, 0.11))) * vec3(1.02, 1.0, 0.97), e, 0.18) * (1.0 + 0.5 * metalnessFactor); } iblIrradiance *= 0.0;\n#endif')
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `
@@ -316,7 +316,7 @@ vec3 tSky() {
   float d = abs(vGP.y - 1.98);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * uPal[11] * uLed * 0.3 * exp(-d * 5.0) * smoothstep(3.6, 5.2, vGP.z);
   // luz fraca dos mostradores no aro (peça de origem própria, z perto de zero) e no console
-  float gl = vGP.z < 1.0 ? 0.7 : 0.8 * exp(-1.5 * length(vGP - vec3(0.35, 2.2, 5.05)));
+  float gl = vGP.z < 1.0 ? 1.5 : 0.8 * exp(-1.5 * length(vGP - vec3(0.35, 2.2, 5.05)));
   reflectedLight.indirectDiffuse += (diffuseColor.rgb + 0.05) * vec3(1.0, 0.8, 0.58) * uLed * gl * 0.2;
 }`,
       );
