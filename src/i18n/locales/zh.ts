@@ -7809,6 +7809,8 @@ export default {
   "ouro.c.madeira": "原木",
   "ouro.c.minerio": "金矿石",
   "ouro.c.motor": "发动机",
+  "ouro.c.combustivel": "燃油",
+  "ouro.c.forno": "工业窑炉",
   "ouro.c.movel": "沙发",
   "ouro.c.racao": "饲料",
   "ouro.c.remedio": "药品",

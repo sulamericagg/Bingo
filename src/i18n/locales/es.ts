@@ -7809,6 +7809,8 @@ export default {
   "ouro.c.madeira": "Troncos",
   "ouro.c.minerio": "Mineral de oro",
   "ouro.c.motor": "Motores",
+  "ouro.c.combustivel": "Combustible",
+  "ouro.c.forno": "Horno industrial",
   "ouro.c.movel": "Sofás",
   "ouro.c.racao": "Pienso",
   "ouro.c.remedio": "Medicinas",

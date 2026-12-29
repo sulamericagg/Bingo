@@ -1,7 +1,8 @@
 /* ============================================================
  *  OURO TRUCK — CARGA NO CHÃO: areia, brita e grão que caem da carreta numa batida. Mancha, montinhos e grãos soltos;
  *  três chamadas de desenho e só depois da primeira batida. O mais antigo some quando a fila enche.
- *    s.drop(raizDaCarreta, x, z, cor, chao);  s.step(dt);  s.shift(dx, dz);
+ *  Líquido (`wet`) só mancha e pinga.
+ *    s.drop(raizDaCarreta, x, z, cor, chao, wet);  s.step(dt);  s.shift(dx, dz);
  * ============================================================ */
 import * as THREE from 'three';
 
@@ -67,6 +68,8 @@ export class Spill {
   private air = 0;
   private at = [0, 0, 0];
   private n = 0;
+  /** líquido: a gota some quando chega no chão */
+  private wet = false;
   constructor(private parent: THREE.Object3D) {}
   private make(): void {
     const lam = () => new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -82,10 +85,11 @@ export class Spill {
     this.g[0].renderOrder = 1;
   }
   /** cai no lado x, na altura z da carreta; `ground` = altura do chão no mundo */
-  drop(root: THREE.Object3D, x: number, z: number, color: number, ground: (x: number, z: number) => number): void {
+  drop(root: THREE.Object3D, x: number, z: number, color: number, ground: (x: number, z: number) => number, wet = false): void {
     if (!this.g.length) this.make();
     const [flat, heap, bit] = this.g;
     for (const [q, k] of [[flat, 0.86], [heap, 1], [bit, 1.05]] as const) (q.material as THREE.MeshLambertMaterial).color.set(color).multiplyScalar(k);
+    this.wet = wet;
     const seed = this.n++ * 13;
     const side = Math.sign(x) || 1;
     const put = (q: THREE.InstancedMesh, k: number, dx: number, dz: number, sx: number, sy: number, lift: number) => {
@@ -98,12 +102,12 @@ export class Spill {
       q.setMatrixAt(i, _m.compose(_p, _q, _s));
       q.instanceMatrix.needsUpdate = true;
     };
-    put(flat, 0, 0.35, 0, 1.1 + rnd(seed) * 0.5, 1, 0.025);
-    for (let i = 0; i < 3; i++) put(heap, 1, rnd(seed + i) * 0.7 - 0.05, (rnd(seed + i + 7) - 0.5) * 1.5, 0.2 + rnd(seed + i + 2) * 0.26, 0.3 + rnd(seed + i + 5) * 0.35, 0);
+    put(flat, 0, wet ? -0.1 + rnd(seed + 9) * 0.5 : 0.35, 0, (wet ? 0.7 : 1.1) + rnd(seed) * 0.5, 1, 0.025);
+    for (let i = 0; i < (wet ? 0 : 3); i++) put(heap, 1, rnd(seed + i) * 0.7 - 0.05, (rnd(seed + i + 7) - 0.5) * 1.5, 0.2 + rnd(seed + i + 2) * 0.26, 0.3 + rnd(seed + i + 5) * 0.35, 0);
     for (let i = 0; i < 12; i++) {
       const k = this.at[2] % BIT;
       this.at[2]++;
-      _p.set(x + side * 0.1, 2.7, z + (rnd(seed + i) - 0.5) * 1.4).applyMatrix4(root.matrixWorld);
+      _p.set(x + side * (wet ? -0.25 : 0.1), wet ? 1.5 : 2.7, z + (rnd(seed + i) - 0.5) * (wet ? 0.3 : 1.4)).applyMatrix4(root.matrixWorld);
       _s.set(side * (0.6 + rnd(seed + i + 1) * 1.8), 0, 0).applyQuaternion(root.getWorldQuaternion(_q));
       this.fly.set([_p.x, _p.y, _p.z, _s.x, 0.4 + rnd(seed + i + 4), _s.z, ground(_p.x + _s.x * 0.8, _p.z + _s.z * 0.8) + 0.03], k * 7);
     }
@@ -122,7 +126,7 @@ export class Spill {
         for (let k = 0; k < 3; k++) f[o + k] += f[o + 3 + k] * dt;
         f[o + 1] = Math.max(f[o + 6], f[o + 1]);
       }
-      const s = 0.7 + rnd(i) * 1.1;
+      const s = this.wet ? (f[o + 1] > f[o + 6] + 0.02 ? 0.35 + rnd(i) * 0.4 : 0) : 0.7 + rnd(i) * 1.1;
       q.setMatrixAt(i, _m.compose(_p.set(f[o], f[o + 1], f[o + 2]), _q.setFromAxisAngle(UP, i), _s.set(s, s, s)));
     }
     q.instanceMatrix.needsUpdate = true;

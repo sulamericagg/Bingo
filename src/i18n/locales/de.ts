@@ -7809,6 +7809,8 @@ export default {
   "ouro.c.madeira": "Baumstämme",
   "ouro.c.minerio": "Golderz",
   "ouro.c.motor": "Motoren",
+  "ouro.c.combustivel": "Kraftstoff",
+  "ouro.c.forno": "Industrieofen",
   "ouro.c.movel": "Sofas",
   "ouro.c.racao": "Tierfutter",
   "ouro.c.remedio": "Medikamente",

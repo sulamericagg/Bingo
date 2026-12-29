@@ -7809,6 +7809,8 @@ export default {
   "ouro.c.madeira": "丸太",
   "ouro.c.minerio": "金鉱石",
   "ouro.c.motor": "エンジン",
+  "ouro.c.combustivel": "燃料",
+  "ouro.c.forno": "工業炉",
   "ouro.c.movel": "ソファ",
   "ouro.c.racao": "飼料",
   "ouro.c.remedio": "薬",

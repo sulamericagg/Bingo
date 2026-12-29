@@ -15,7 +15,7 @@ import type { Rig } from '../../3d/vehicle/rig';
 import { Track } from '../../net/smooth';
 import { setLod } from '../garimpo/kit';
 import type { Cargo } from './freight';
-import { buildCart, dye, type Cart } from './loads';
+import { buildCart, dye, skinOf, type Cart } from './loads';
 import type { Skins } from '../../3d/vehicle/skin/apply';
 import { dressCart } from './skin/cart';
 
@@ -83,7 +83,7 @@ export class Mate {
     if (haul.grain) {
       dye(cart, cargo);
     }
-    this.skins = dressCart(this.cart.rake.stance, look.skin, null, 1, !haul.grain);
+    this.skins = dressCart(this.cart.rake.stance, look.skin, null, 1, skinOf(haul));
     this.tag = label(this.name);
     scene.add(pal.root, cart.root, this.tag);
     this.vs = -1;

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { setLod } from '../../src/3d/model/level';
 import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
 import { cartSus, LOOK_GOLD, type TruckLook } from '../../src/3d/vehicle/custom/look';
-import { buildCart } from '../../src/games/ouro/loads';
+import type { Cargo } from '../../src/games/ouro/freight';
+import { buildCart, dye, skinOf } from '../../src/games/ouro/loads';
 import { dressCart } from '../../src/games/ouro/skin/cart';
 
 const Q = new URLSearchParams(location.search);
@@ -19,11 +20,12 @@ r.setScissorTest(true);
 document.body.appendChild(r.domElement);
 type V = { nome: string; o: THREE.Object3D[]; cam: number[]; to: number[]; fov?: number };
 const vs: V[] = [];
-const conj = (look: TruckLook, cargo: 'graos' | 'tijolo', art: number, ay = 0) => {
+const conj = (look: TruckLook, cargo: Cargo, art: number, ay = 0) => {
   const t = buildHauler(look), c = buildCart(cargo, 1);
   c.cart.setLoad(1);
   c.cart.legs.position.y = 0.42;
-  dressCart(c.rake.stance, look.skin, null, 0, !c.haul.grain);
+  dressCart(c.rake.stance, look.skin, null, 0, skinOf(c.haul));
+  if (c.haul.grain) dye(c.cart, cargo);
   c.rake.set(...cartSus(look));
   c.cart.root.position.set(-Math.sin(art) * c.haul.len, 0, 0.35 - Math.cos(art) * c.haul.len);
   c.cart.root.rotation.y = art;
@@ -43,6 +45,18 @@ add('F soltas no suporte', () => um(L({ ...azul, defletor: 'nada' })), [2.1, 2.9
 add('G ligadas, reto', () => conj(L({ ...azul, susR: '30' }), 'graos', 0), [4.6, 3.1, 2.3], [0, 1.75, 2.1], 34);
 add('H ligadas, em curva', () => conj(L({ ...azul, susR: '30' }), 'graos', 0.75, 2.5), [4.4, 3.6, 3.0], [0, 1.7, 2.1], 36);
 ['cacamba-p', 'madeira-d', 'prancha-k', 'graneleiro-p', 'guincho-p', 'bau-a', 'nada', 'cheia-p'].forEach((bed, i) => add('T toco ' + bed, () => um(L({ ...(i % 2 ? azul : verm), chassis: 'toco', bed, defletor: 'nada', escape: 'nada', susR: i === 0 ? '26' : '0' })), [9, 3.6, i % 3 ? -7.5 : 9.5], [0, 1.35, 1], 28));
+const tq = () => conj(L({ ...verm, susR: '14' }), 'combustivel', 0);
+add('J tanque de lado', tq, [-24, 3.2, -4], [0, 1.8, -4], 27);
+add('K tanque por tras', tq, [-4.2, 3.4, -18.5], [0.2, 1.8, -11], 32);
+add('L valvulas', tq, [-5.6, 2.0, -3.6], [-1, 1.2, -5.2], 34);
+add('M em cima', tq, [5.4, 5.6, -13], [0, 2.9, -7], 34);
+add('N lado esquerdo', tq, [15, 3, 2], [0, 1.7, -4.5], 34);
+add('O leite', () => conj(L({ ...azul }), 'leite', 0), [15, 3.4, -13], [0, 1.8, -4.5], 34);
+const fo = () => conj(L({ ...azul, susR: '14' }), 'forno', 0);
+add('P forno de lado', fo, [22, 3.2, -4], [0, 2, -4], 28);
+add('R forno por tras', fo, [5.4, 3.6, -19], [0, 2.1, -10], 34);
+add('S forno perto', fo, [6.5, 2.6, -3.2], [0.6, 1.6, -6.2], 36);
+add('U forno da frente', fo, [8.5, 4.6, 1.5], [0, 2.2, -4], 36);
 const n = Math.ceil(Math.sqrt(vs.length)) || 1, m = Math.ceil(vs.length / n);
 const out: Record<string, number> = {};
 vs.forEach((v, i) => {
