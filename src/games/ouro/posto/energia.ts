@@ -83,12 +83,13 @@ export function ponto(a: number, b: number): Ponto {
 }
 /** torrada feita na chapa da carreta: pão, queijo e presunto */
 export const LANCHE = 9;
-/** comeu a torrada feita na cozinha do caminhão. `partes` = recheios que pôs (0 a 4); `comeu` = quanto dela (0 a 1) */
-export function comeTorrada(c: Corpo, p: Ponto, partes: number, comeu = 1): number {
+/** comeu a torrada feita na cozinha do caminhão. `partes` = recheios que pôs (0 a 4); `comeu` = quanto dela, `bebeu` = quanto da lata (0 a 1) */
+export function comeTorrada(c: Corpo, p: Ponto, partes: number, comeu = 1, bebeu = 0): number {
   const n = Math.max(0, Math.min(4, partes)) / 4;
   const q = Math.max(0, Math.min(1, comeu)), e = q * (p === 'otima' ? 0.3 + 0.25 * n : p === 'boa' ? 0.2 + 0.15 * n : p === 'crua' ? 0.12 : 0.06);
   c.e = Math.min(1, c.e + e);
   if (p === 'queimada') c.s = Math.max(0, c.s - 0.25 * q);
+  c.s = Math.min(1, c.s + 0.4 * Math.max(0, Math.min(1, bebeu)));
   return e;
 }
 /** prato feito com refrigerante, em reais */

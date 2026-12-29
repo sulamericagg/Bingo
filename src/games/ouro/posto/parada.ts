@@ -244,7 +244,7 @@ export class Posto {
         fim: (r) => {
           this.tela = null;
           // desistiu sem mexer em nada: o dinheiro volta
-          if (r) comeTorrada(this.corpo, r.ponto, r.partes, r.comeu);
+          if (r) comeTorrada(this.corpo, r.ponto, r.partes, r.comeu, r.bebeu);
           else slot.money += LANCHE;
           this.o.guarda();
           if (!this.morto) this.poe('pe');

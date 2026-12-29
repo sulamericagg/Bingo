@@ -60,3 +60,5 @@
 .op-comer .op-barra svg { color: #f5b52a; }
 .op-comer .op-barra u { background: linear-gradient(#ffd46a, #f0a11c); }
 .op-calor { position: absolute; left: -52px; top: -52px; width: 104px; height: 104px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity 0.15s; background: conic-gradient(var(--c) calc(var(--k) * 1%), rgba(255, 255, 255, 0.25) 0); mask: radial-gradient(closest-side, transparent 86%, #000 88%); -webkit-mask: radial-gradient(closest-side, transparent 86%, #000 88%); }
+@media (max-height: 420px) { .op-acao { min-width: 100px; } .op-acao.dois { right: calc(max(26px, var(--edge-r, 0px) + 22px) + 110px); } .op-acao.tres { right: calc(max(26px, var(--edge-r, 0px) + 22px) + 220px); } }
+.op-lanche .op-tudo { left: auto; right: max(20px, calc(var(--edge-r, 0px) + 12px)); }

@@ -107,6 +107,7 @@ export function lataDe(nome: string, sabor: string, a: string, b: string, c: str
 export class Lateral extends Salao {
   private caixa!: THREE.Group;
   private coisas = new THREE.Group();
+  lata!: THREE.Group;
   private fogo!: THREE.InstancedMesh;
   private bafo = new Vapor(0.12, 0.2);
   private T = 0;
@@ -277,7 +278,7 @@ export class Lateral extends Salao {
     this.bafo.mesh.position.set(0.05, 0.19, 0.02);
     f.add(this.bafo.mesh);
     // lata de refrigerante de verdade: corpo com rótulo, pescoço e fundo de alumínio, tampa funda com anel
-    const lata = lataDe('Uvita', 'uva', '#5b1f8c', '#8f3fc4', '#f3d23a');
+    const lata = this.lata = lataDe('Uvita', 'uva', '#5b1f8c', '#8f3fc4', '#f3d23a');
     lata.position.set(0.27, 0, -0.2);
     const pn = new THREE.PlaneGeometry(0.17, 0.12, 40, 28).rotateX(-Math.PI / 2), pp = pn.attributes.position;
     for (let i = 0; i < pp.count; i++) {
@@ -291,7 +292,7 @@ export class Lateral extends Salao {
     g.add(f, lata, pano);
     if (this.lado.lanche) {
       f.visible = pano.visible = false;
-      lata.position.set(-0.45, 0, -0.03);
+      lata.position.set(-0.345, 0, 0.1);
     }
     cena.add(g);
     cena.traverse((o) => {
