@@ -363,3 +363,35 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] O14 (mudou) A cabine NÃO é interativa: a pessoa toca só nos botões da tela; o painel apenas acompanha.
 - Uso do chat em 93%: equipes salvaram e pausaram, menos viagem e aplicativo próprio. Retomar por SendMessage; cada uma anotou o próximo passo no seu documento.
 - [ ] S14 Segredo do trânsito (dono, 29/12): carros mudam de cor e nunca têm cor chamativa, para ninguém ver repetição nem defeito. Feito em src/3d/road (fleetColor, repinta ao voltar); falta ver rodando na estrada. Vale também para casas, roupas e caminhões parados.
+
+## Mapa completo de verdade (dono, 29/12)
+- [ ] B16 Mapa do Brasil inteiro rodável. O dono mandou um mod de mapa do ETS2 como base: NÃO usar (modelos e texturas de terceiros); reconstruir com dados abertos e modelos nossos.
+- [ ] B17 Nada de cena só para vídeo: "anuncio lá o negócio, chega na hora é uma merda". O que o anúncio mostrar tem de ser o jogo todo.
+- [ ] B18 Muito bioma, cada um com cara própria, e muita coisa acontecendo em cada região.
+- [ ] B19 Nuvem volumétrica e todos os efeitos do módulo comum no Ouro Truck.
+- [ ] O16 (reprovado 2x) Punho na direção. Braços atuais saem do jogo; voltam os do tiozão (src/3d/people), só depois de conferidos ampliados.
+- [ ] O18 Volante feio: refazer como volante de caminhão de verdade.
+
+## Caminhão arqueado, skins e editor (dono, 29/12; fotos em scratchpad/gts, só referência)
+- [ ] K1 Suspensão arqueada: traseira alta, frente alta, baixo; a pessoa monta e regula por eixo. Muda a física (centro de gravidade, freio, tombamento) e a blitz.
+- [ ] K2 Caminhões do tipo das fotos, com desenho e nome nossos: cara-chata moderno, cara-chata antigo, bicudo redondo antigo, bicudo quadrado; carroceria de madeira, caçamba, baú, graneleiro com lona, prancha com trator.
+- [ ] K3 Para-barro (a faixa de trás com coisa escrita): várias opções prontas e personalizado.
+- [ ] K4 Editor tipo editor de foto: camadas de texto, emoji, adesivo, faixa, degradê e textura no baú, cabine, para-barro, para-brisa e tampa traseira. Sem importar foto.
+- [ ] K5 Pacotes de textura (skins): biblioteca nossa, salvar, trocar por código com amigo e loja. Conteúdo dos outros passa por filtro e aprovação.
+- [ ] K6 Lavar no posto, num canto, com a lavadora de pressão, amigos em volta a pé.
+- [ ] K7 Avaliação de jogador de outro jogo: retrovisor nítido; abrir o mapa e ver as empresas por perto; frete salvo ao sair e voltar (o nosso já guarda a viagem; provar no aparelho).
+- [ ] K8 Mercado de frutas tipo CEASA, posto com calçada de pedra, ponte de madeira, restaurante de beira de estrada.
+
+## Carreira, oficina, concessionária e escritório (dono, 29/12, 4 vídeos e 2 fotos; quadros em /home/user/ref-ouro, só referência)
+Mesmo sistema e mesma arrumação; marcas, nomes, logotipos, caminhões, textos, sons e desenhos NOSSOS.
+- [ ] E1 Começo da carreira: criar empresa → estado e cidade da sede (as nossas cidades) → escolher o motorista pelo rosto → logotipo e cor → nome. O nome e o logotipo aparecem na fachada, no caminhão e na lista online. Continuar carreira salva.
+- [ ] E2 Oficina no pátio, com o caminhão real girando no dedo e a câmera indo à peça escolhida: rodas (roda, pneu, porca, cor), pintura (prontas e cor nova), para-choque e quebra-mato, luzes, skins, acessórios da cabine (caneca, óculos, dados, chaveiro, bonecos, rádio), GPS (modelos), bancos, mãos e pulseiras do motorista, buzina, som do motor, placa com texto. Tudo com preço, `Comprar` / `Usar`, e a peça aparece na hora no caminhão.
+- [ ] E3 Concessionária: salão grande de dois andares, vidro, piso que reflete, portão, escada, sofás com cliente, balcão, refletor no chão, caminhão no tablado com farol aceso. Ficha com barras (potência, torque, tanque, consumo), preço, fileira de caminhões embaixo, foto e girar. Mercado de usados.
+- [ ] E4 Escritório visto de cima, em corte, sem telhado, com o pátio e o caminhão dele do lado de fora: recepção, sala do chefe, sala de trabalho, copa, banheiro. Começa pobre, com parede manchada e pneu velho no canto. Tocar numa sala abre os móveis (mesa, máquina de bebida, sofá, piso, parede); comprar melhora conforto e rendimento e muda a sala na hora. Funcionários reais andando e trabalhando. Vários escritórios, um por cidade.
+- [ ] E5 Licenças para carga especial (explosivo, líquido e gás inflamável, corrosivo, pesada, veículo longo, gado): compra-se com dinheiro do jogo e libera fretes que pagam mais.
+- [ ] E6 Contratar por cargo (motorista, contador, assistente), com salário e vantagem de cada um; contabilidade simples (renda, despesa, saldo, valor da empresa).
+- [ ] E7 Prancheta "Detalhes do trabalho" ao pegar o frete, com carga, trecho, km e prazo, e depois hora e clima.
+- [ ] E8 Pausa: Continuar, Configurações, Menu principal, Salvar e sair.
+- [ ] E9 Engatar a carreta no pátio: cantos verdes no chão, seta na carreta certa, dá ré e engata.
+- [ ] E10 Ajustes da cabine nos botões da tela: altura do banco, espelho esquerdo e direito, luz interna.
+Melhor do que a referência: noite legível; nada trancado por VIP; aviso curto em vez de janela que cobre a tela; propaganda só própria para criança (nunca aposta) e nunca durante a direção.

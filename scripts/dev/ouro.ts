@@ -43,6 +43,7 @@ const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.03, 200);
 /** de onde, para onde, abertura */
 const V: Record<string, [number[], number[], number]> = {
   frente: [[4.6, 2.3, 11.4], [0, 1.75, 3.6], 34],
+  teto: [[2.4, 4.0, 9.4], [0, 3.3, 5.2], 34],
   lado: [[9.5, 2.0, 3.2], [0, 1.9, 2.6], 34],
   volante: [[0.56, 2.72, 4.66], [0.56, 2.25, 5.12], 50],
   painel: [[0.56, 2.52, 4.98], [0.56, 2.29, 5.34], 44],

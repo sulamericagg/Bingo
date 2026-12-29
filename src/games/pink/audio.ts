@@ -78,6 +78,12 @@ const sounds = {
     knock(v, { fs: [300, 700], dur: 0.09, vol: 0.35, q: 3, kind: 'pink', delay: 0.3 });
     knock(v, { fs: [280, 640], dur: 0.09, vol: 0.3, q: 3, kind: 'pink', delay: 0.42 });
   }, 0.6),
+  // fita rasgando ao abrir: chiado que sobe, com estalinhos
+  rip: S((v) => {
+    noise(v, { kind: 'white', dur: 0.36, vol: 0.26, f: 1700, f2: 4200, q: 1.1, a: 0.015, hold: 0.8 });
+    grains(v, { n: 26, span: 0.34, dur: 0.012, vol: 0.16, f: [1400, 5200], q: 3, kind: 'white', decay: 0.4 });
+    knock(v, { fs: [900, 2100], dur: 0.05, vol: 0.2, q: 4, delay: 0.35 });
+  }, 0.5),
   tape: S((v) => {
     noise(v, { kind: 'white', dur: 0.55, vol: 0.22, f: 3200, f2: 1800, q: 1.4, a: 0.03, hold: 0.7 });
     tone(v, { f: 900, f2: 700, dur: 0.5, vol: 0.05, type: 'sawtooth', lp: 2500, vib: [30, 20] });
@@ -99,6 +105,15 @@ const sounds = {
     noise(v, { kind: 'pink', dur: 0.32, vol: 0.28, f: 1200, f2: 700, q: 0.7, a: 0.05 });
     tone(v, { f: 1900, f2: 2400, dur: 0.08, vol: 0.05, type: 'sine', delay: 0.18 });
   }, 0.4, { max: 2 }),
+  // palha no piso (vai e volta) e rolo molhado na parede
+  broom: S((v) => {
+    noise(v, { kind: 'white', dur: 0.26, vol: 0.13, f: 2600, f2: 4200, q: 0.7, a: 0.06 });
+    grains(v, { n: 9, span: 0.24, dur: 0.02, vol: 0.07, f: [1800, 5200], q: 3, kind: 'white', decay: 0.8 });
+  }, 0.32, { max: 2 }),
+  roller: S((v) => {
+    noise(v, { kind: 'pink', dur: 0.6, vol: 0.2, f: 520, f2: 820, q: 1.1, a: 0.14 });
+    grains(v, { n: 14, span: 0.55, dur: 0.025, vol: 0.06, f: [700, 2200], q: 4, kind: 'pink', decay: 0.6 });
+  }, 0.7, { max: 2 }),
   sparkle: S((v) => arp(v, [88, 92, 95, 100], { step: 0.05, dur: 0.3, vol: 0.12, fm: true }), 0.6, { rev: 0.3 }),
   place: S((v) => {
     knock(v, { fs: [900, 1900], dur: 0.04, vol: 0.28, q: 9 });
