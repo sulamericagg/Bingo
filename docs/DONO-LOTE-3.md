@@ -337,3 +337,18 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] B15 Transamazônica: barral com a física de lama do Garimpo. Temporal atola e enche; esperar a água baixar ou arriscar; reduzida; guincho em árvore ou em outro caminhão; online, um puxa o outro; sozinho, dá para sair tentando.
 - [ ] A6 Escolher o personagem entre muitos PRONTOS (sem montar peça por peça). O escolhido nunca aparece como funcionário para contratar.
 - [ ] A7 Funcionário faz a viagem pela pessoa: leva o DOBRO do tempo dela, corre com o celular desligado e, ao voltar, está concluída ou mostra quanto falta. Vários ao mesmo tempo, mas cada um precisa de um caminhão livre: 10 funcionários e 2 caminhões = 2 viagens. É para isso que servem os escritórios.
+
+## Ouro Truck: a SERRA, a mecânica e o PX (ordem de 29/12; fotos de referência 832d9339, 554e704c, a305ece2, 4915afcf, 12421814, 604e0979)
+- [ ] S7 Subida pesa: carregado, o caminhão perde velocidade e pede marcha; hoje sobe a serra correndo demais.
+- [ ] S8 Descida: freio esquenta, solta fumaça, perde força e pode falhar; freio motor e marcha baixa seguram. Caminhão velho com supercarga é arriscado, e o jogo avisa antes.
+- [ ] S9 Área de escape: só funciona como tal quando o caminhão está mesmo sem freio. Entra na caixa de brita, afunda, fumaça, câmera de cinema; o guincho tira, troca pneu, conserta, e a viagem segue.
+- [ ] S10 Temperatura do motor: água do radiador e óleo gastam na viagem longa; abrir o capô e completar com o galão, vendo o motor.
+- [ ] S11 Tela de diagnóstico: caminhão de lado com o capô aberto, bolinhas nas peças, estado e níveis de cada uma.
+- [ ] S12 PX (rádio) no lugar do bate-papo por voz: botão com o desenho do PX, só duas opções, Próximos e Geral (sem limite). Longe não abaixa: falha e chia até sobrar só o chiado. Dá para desligar ou aumentar a potência.
+- [ ] S13 Pedágio, túnel, serra e placas como nas fotos.
+
+## Jangada: barco furado
+- [ ] J8 Tiro, pedra ou bicho abre buraco no casco no ponto certo; a água entra por ali e enche; tábua e martelo tapam; balde joga a água fora; cheio demais, afunda.
+
+## Capas (ordem de 29/12)
+- [ ] L3 11 capas do dono, sem gerar versão nova: fabrica, rally, orbit, tycoon, band, floresta, cor, lugar, desenho, studio, cinema. 16:9 Full HD, título e botões por cima como peças separadas, sem cortar. AS IMAGENS NÃO CHEGARAM: nesta mensagem vieram só as 6 fotos do caminhão. Pedidas de novo.
