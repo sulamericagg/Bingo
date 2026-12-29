@@ -51,11 +51,11 @@ function monkeySculpt(chief: boolean): Sculpt {
     s.ell('head', [q * 0.112, 1.05, 0.025], [0.013, 0.037, 0.03], { col: S, k: 0.012, rough: 0.7, rot: [0, q * 0.45, 0] });
     s.ell('head', [q * 0.119, 1.05, 0.036], [0.007, 0.023, 0.018], { cut: true, col: '#9a6450', k: 0.008, rot: [0, q * 0.45, 0] });
     // olho
-    const c: V3 = [q * 0.042, 1.055, 0.128];
-    s.ell('head', [c[0], c[1], c[2] + 0.008], [0.0265, 0.0225, 0.022], { cut: true, col: '#5e3527', k: 0.01, rough: 0.6 });
-    s.eye('head', c, 0.0245, [q * 0.12, 0.0, 1], '#7a4318', 0.92);
+    const c: V3 = [q * 0.042, 1.055, 0.1165];
+    s.ell('head', [c[0], c[1], c[2] + 0.012], [0.0265, 0.021, 0.024], { cut: true, col: '#5e3527', k: 0.01, rough: 0.6 });
+    s.eye('head', c, 0.0235, [q * 0.12, 0.0, 1], '#7a4318', 0.92);
     s.bones[s.id('lid' + n)].p = s.X(c);
-    s.lid('lid' + n, c, 0.026, '#c08d6e', 0.95, q * -0.12);
+    s.lid('lid' + n, c, 0.0252, '#c08d6e', 0.74, q * -0.12);
   });
   // focinho curto, narinas, lábio
   s.ell('head', [0, 1.003, 0.138], [0.053, 0.036, 0.047], { col: S, k: 0.024, rough: 0.7 });
@@ -318,7 +318,7 @@ export class Monkey extends Creature {
     });
   }
 }
-const mb = { cells: [0.0165, 0.026, 0.045] as [number, number, number], skin: { kind: 'fur' as const, scale: 3.6, furLen: 0.03 }, shells: [6, 10] as [number, number], dist: [8, 20] as [number, number], fine: [[2, 0.09, 0.22, 1.5], [1, 0.95, 1.12, 1.4], [1, -0.02, 0.05, 1.7], [1, 0.22, 0.36, 1.7]] as Species['fine'] };
+const mb = { cells: [0.0205, 0.03, 0.05] as [number, number, number], skin: { kind: 'fur' as const, scale: 3.6, furLen: 0.03 }, shells: [3, 5] as [number, number], dist: [8, 20] as [number, number], fine: [[2, 0.09, 0.22, 1.5], [1, 0.95, 1.12, 1.4], [1, -0.02, 0.05, 1.7], [1, 0.22, 0.36, 1.7]] as Species['fine'] };
 export const MONKEY: Species = { id: 'macaco', sculpt: () => monkeySculpt(false), ...mb, scale: 1.12 };
 export const MONKEY_CHIEF: Species = { id: 'macaco-chefe', sculpt: () => monkeySculpt(true), ...mb, scale: 1.35 };
 export const monkey = (tier: Tier, chief = false, look?: string): Monkey => new Monkey(chief ? MONKEY_CHIEF : MONKEY, tier, look);

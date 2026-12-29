@@ -21,7 +21,7 @@ export interface Baked {
 }
 export function bakeNow(s: Sculpt, o: BakeO): Baked {
   const geo = o.lv.map((i) => s.build({ cell: o.cells[i], fine: i < 2 ? o.fine : undefined, far: i === 2 }));
-  return { geo, fur: o.fur ? furShells(geo[1], o.fur) : null };
+  return { geo, fur: o.fur ? furShells(geo[Math.max(0, o.lv.indexOf(1))], o.fur) : null };
 }
 
 /* ---- ida e volta pela mensagem ---- */

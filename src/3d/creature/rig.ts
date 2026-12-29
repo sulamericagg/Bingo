@@ -176,7 +176,7 @@ function kit(sp: Species, tier: Tier): Kitted {
   const n = tier === 3 ? (sp.shells?.[1] ?? 0) : tier === 2 ? (sp.shells?.[0] ?? 0) : 0;
   const s = sp.sculpt();
   const k: Kitted = { geo: [], fur: null, s, ready: false, wait: Promise.resolve() };
-  k.wait = bake(key, sp.id, s, { cells: sp.cells, fine: sp.fine, lv: q ? [0, 1, 2] : [1, 2], fur: n && sp.skin.furLen ? n : 0 }).then((b) => {
+  k.wait = bake(key, sp.id, s, { cells: sp.cells, fine: sp.fine, lv: tier === 3 ? [0, 1, 2] : [1, 2], fur: n && sp.skin.furLen ? n : 0 }).then((b) => {
     k.geo = b.geo;
     k.fur = b.fur;
     k.ready = true;
