@@ -89,6 +89,7 @@ w.__o = {
     sc.background = new THREE.Color(on ? 0x0b1020 : 0x9fc3e2);
     poste.intensity = on ? 90 : 0;
     t.trim.led.value = on ? 1 : 0;
+    t.kit().night(on ? 1 : 0);
   },
   /** engata uma carreta carregada; a frente dela sobe junto com a quinta roda */
   carreta(c: Cargo | '') {

@@ -11,7 +11,7 @@ import { S } from '../../model/mats';
 import { K, seam } from '../../model/parts';
 import { type Chassis, frame, link } from './chassis';
 import { type Ctx, fin, type Front, roundLamp, spot } from './parts';
-import { arch, inner, steps } from './rigs';
+import { arch, inner, room, steps } from './rigs';
 import type { Finish } from './spec';
 
 const dark = (b: Mb) => b.use(S.plastic, 0x121416);
@@ -233,7 +233,7 @@ export const redondo: Chassis = {
     const door: P2[] = rpoly([[2.94, 2.02, 0.09], [3.74, 1.99, 0.08], [3.58, 2.64, 0.16], [2.94, 2.7, 0.14]], 0.1, b.lo ? 2 : 6);
     hull(b, {
       sil: rpoly([[2.56, 1.08, 0.1], [3.9, 1.08, 0.08], [3.96, 1.96, 0.16], [3.72, 2.74, 0.26], [3.36, 3.02, 0.42], [2.86, 3.03, 0.36], [2.58, 2.74, 0.34], [2.54, 1.9, 0.3]], 0.12, n),
-      hw: 1.12, r: 0.25, t: 0.05, color: c.body, inner: 0x84786a, cz: 3.2, left: [door], right: [door],
+      hw: 1.12, r: 0.25, t: 0.05, color: c.body, inner: 0x4a453f, glass: 0x0c1215, glassA: b.lo ? 0.82 : 0.56, cz: 3.2, left: [door], right: [door],
       open: [{ by: 'y', a: 2.12, b: 2.72, side: 'f', hx: 0.92 }, { by: 'y', a: 2.16, b: 2.6, side: 'b', hx: 0.62 }],
     });
     b.fine(() => { for (const s of [1, -1]) seam(b, 1.122, s, rpoly([[2.84, 1.2, 0.08], [3.82, 1.2, 0.12], [3.88, 1.92, 0.12], [3.64, 2.72, 0.18], [2.84, 2.8, 0.14]], 0.1, 6), 0.014); });
@@ -248,7 +248,7 @@ export const redondo: Chassis = {
     spot(b, c, 'capo', 1.0, 1.0, 0, 2.1, 4.7, 0, -Math.PI / 2, 0.4);
     spot(b, c, 'brisa', 1.6, 0.14, 0, 2.66, 3.77, 0, -0.29, 0.14);
   },
-  inside: (b) => inner(b, 1.02, 1.18, 3.6, 0.46, 2.86),
+  inside: (b) => { inner(b, 1.02, 1.18, 3.6, 0.46, 2.86); room(b, redondo.inner, 1.18, 2.86); },
   nose: redNose,
   sockets: {
     antena: { at: [1.0, 2.74, 3.5], both: true },
@@ -324,7 +324,7 @@ export const quadrado: Chassis = {
     const vent: P2[] = rpoly([[2.42, 2.2], [2.78, 2.2], [2.78, 2.78], [2.42, 2.78]], 0.05, q);
     hull(b, {
       sil: rpoly([[2.2, 1.12, 0.06], [3.92, 1.12, 0.06], [3.97, 2.1, 0.08], [3.74, 2.98, 0.12], [3.56, 3.12, 0.16], [2.36, 3.16, 0.14], [2.2, 3.0, 0.12]], 0.08, q),
-      hw: 1.12, r: 0.11, t: 0.05, color: c.body, inner: 0x84786a, cz: 3.1, left: [door, vent], right: [door, vent],
+      hw: 1.12, r: 0.11, t: 0.05, color: c.body, inner: 0x4a453f, glass: 0x0c1215, glassA: b.lo ? 0.82 : 0.56, cz: 3.1, left: [door, vent], right: [door, vent],
       open: [{ by: 'y', a: 2.22, b: 2.92, side: 'f', hx: 0.98 }],
     });
     b.fine(() => { for (const s of [1, -1]) seam(b, 1.1215, s, rpoly([[2.9, 1.24], [3.84, 1.24], [3.88, 2.06], [3.66, 2.96], [2.9, 2.98]], 0.07, 5), 0.014); });
@@ -338,7 +338,7 @@ export const quadrado: Chassis = {
     spot(b, c, 'capo', 1.1, 1.3, 0, 2.12, 4.85, 0, -Math.PI / 2, 0.3);
     spot(b, c, 'brisa', 1.7, 0.15, 0, 2.85, 3.82, 0, -0.26, 0.1);
   },
-  inside: (b) => { inner(b, 1.04, 1.24, 3.64, 0.48, 2.96); if (!b.far) b.use(S.leather, 0x6a3f26).box(1.9, 0.18, 0.5, 0, 1.9, 2.52, 0.06); },
+  inside: (b) => { inner(b, 1.04, 1.24, 3.64, 0.48, 2.96); room(b, quadrado.inner, 1.24, 2.96); },
   nose: quaNose,
   sockets: {
     antena: { at: [1.02, 3.06, 3.4], both: true },
