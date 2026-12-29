@@ -7,6 +7,7 @@ import { wing } from '../../model/auto';
 import { clamp, mix, type Mb, rpoly, rrect, type P2, type P3 } from '../../model/mb';
 import { S } from '../../model/mats';
 import { K } from '../../model/parts';
+import type { Spot, Surf } from '../skin/surf';
 import type { Finish, Slot } from './spec';
 
 export interface Lamp {
@@ -22,6 +23,8 @@ export interface Ctx {
   body: number;
   trim: number;
   lamps: Lamp[] | null;
+  /** superfícies que aceitam adesivo (nulo nos níveis de longe) */
+  skins?: Spot[] | null;
 }
 /** curva da frente do caminhão vista de cima */
 export interface Front {
@@ -66,6 +69,11 @@ const chrome = (b: Mb) => b.use(S.chrome, K.chrome);
 const dark = (b: Mb) => b.use(S.plastic, 0x121416);
 function note(b: Mb, c: Ctx, kind: Lamp['kind'], x: number, y: number, z: number, r: number, color: number, d: P3 = [0, 0, 1]): void {
   c.lamps?.push({ kind, p: b.mark(x, y, z), d: b.mark(d[0], d[1], d[2], 0), r, color });
+}
+
+/** área que aceita adesivo: centro, largura e altura (m), virada para +z local; `deep` = projeta em chapa curva (skin/surf.ts) */
+export function spot(b: Mb, c: Ctx, surf: Surf, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0, deep = 0): void {
+  if (c.skins) b.at(x, y, z, () => c.skins!.push({ surf, p: b.mark(0, 0, 0), up: b.mark(0, 1, 0, 0), out: b.mark(0, 0, 1, 0), w, h, deep, cab: false }), rx, ry);
 }
 
 /** farol redondo de carcaça funda, refletor em gomos, lente com estrias; aponta para +z */
@@ -799,10 +807,11 @@ const retrovisor: Record<string, Draw> = {
 };
 
 /* ------------------------------ para-lamas traseiros ------------------------------ */
-const flap = (b: Mb, z: number, r: number, x: number): void => {
+const flap = (b: Mb, c: Ctx, z: number, r: number, x: number): void => {
   b.use(S.rubber, 0x17181a).box(0.52, r * 0.98, 0.016, x, r * 0.86, z, 0.005, 0.04);
   chrome(b).box(0.52, 0.05, 0.012, x, r * 0.42, z - 0.028, 0.004, 0.04);
   b.decal('gearW', 0.22, 0.22, x, r * 0.92, z - 0.012, Math.PI, 0.04);
+  spot(b, c, 'barro', 0.5, r * 0.96, x, r * 0.86, z - 0.0135, Math.PI, 0.04);
 };
 const PERFIL: P2[] = [[-0.27, 0], [0, 0.006], [0.24, 0], [0.285, -0.014], [0.295, -0.05]];
 const paralama: Record<string, Draw> = {
@@ -817,7 +826,7 @@ const paralama: Record<string, Draw> = {
       wing(b, [[a + R + 0.1, r * 1.12], [a + R + 0.03, r * 1.62], [a + R * 0.68, h - 0.05], [a, h + 0.005], ...(a - e > 0.1 ? [[(a + e) / 2, h + 0.01] as P2, [e, h + 0.005] as P2] : []), [e - R * 0.68, h - 0.05], [e - R - 0.03, r * 1.62], [e - R - 0.1, r * 1.12]], PERFIL.map(([x, d]) => [k.at[0] + x * k.w!, d]), { sub: 4, two: 0.012 });
       b.use(S.paintMatte, 0x1d1f22);
       for (const q of k.axles!) b.box(0.32, 0.04, 0.05, k.at[0] - 0.36, h - 0.06, q, 0.008);
-      flap(b, e - R - 0.14, r, k.at[0]);
+      flap(b, c, e - R - 0.14, r, k.at[0]);
     });
   },
   gomo(b, k, _z, f, c) {
@@ -830,7 +839,7 @@ const paralama: Record<string, Draw> = {
         fin(b, f, c);
         wing(b, Array.from({ length: 11 }, (_, i) => { const t = mix(0.12, Math.PI - 0.12, i / 10); return [q + Math.cos(t) * R, r + Math.sin(t) * R] as P2; }), PERFIL.map(([x, d]) => [k.at[0] + x * k.w!, d]), { sub: 2, two: 0.01 });
         b.use(S.iron, 0x2a2d31).bar([k.at[0] - 0.5, r + R * 0.7, q], [k.at[0] - 0.1, r + R - 0.01, q], 0.02, 8);
-        if (j === n - 1 || n === 1) flap(b, Math.min(...k.axles!) - r * 1.2 - 0.1, r, k.at[0]);
+        if (j === n - 1 || n === 1) flap(b, c, Math.min(...k.axles!) - r * 1.2 - 0.1, r, k.at[0]);
       });
     });
   },
@@ -842,7 +851,7 @@ const paralama: Record<string, Draw> = {
       fin(b, f, c);
       wing(b, Array.from({ length: 8 }, (_, i) => { const t = mix(0.05, 1.45, i / 7); return [a + Math.cos(t) * R, r + Math.sin(t) * R] as P2; }), PERFIL.map(([x, d]) => [k.at[0] + x * k.w!, d]), { sub: 3, two: 0.012 });
       chrome(b).tube([[k.at[0] - 0.5, r * 1.6, a + R * 0.7], [k.at[0], r * 1.62, a + R * 0.72], [k.at[0] + 0.1, r * 1.62, a + R * 0.76]], 0.018, 8, 3);
-      flap(b, Math.min(...k.axles!) - r * 1.2 - 0.12, r, k.at[0]);
+      flap(b, c, Math.min(...k.axles!) - r * 1.2 - 0.12, r, k.at[0]);
     });
   },
 };

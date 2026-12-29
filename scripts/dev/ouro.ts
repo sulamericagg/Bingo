@@ -49,6 +49,7 @@ const V: Record<string, [number[], number[], number]> = {
   cabine: [[-0.5, 2.95, 3.95], [0.45, 2.05, 5.0], 80],
   dirige: [[0, 0, 0], [0, 0, 1], 62],
   todo: [[8.6, 3.0, 10.4], [0, 1.75, 2.35], 34],
+  gas: [[7.6, 1.5, 7.6], [0, 1.6, 2.2], 36],
   perfil: [[14, 1.9, 2.5], [0, 1.9, 2.4], 34],
   frente: [[4.6, 2.3, 11.4], [0, 1.75, 3.6], 34],
   teto: [[2.4, 4.0, 9.4], [0, 3.3, 5.2], 34],
@@ -78,6 +79,34 @@ w.__o = {
     sc.background = new THREE.Color(on ? 0x0b1020 : 0x9fc3e2);
     poste.intensity = on ? 90 : 0;
     t.trim.led.value = on ? 1 : 0;
+  },
+  /** quanto do quadro e da cabine entra no cilindro de cada pneu (vértices dentro; tem de ser 0) */
+  pneu() {
+    t.root.updateMatrixWorld(true);
+    const p = new THREE.Vector3();
+    const R = t.kit().def.r;
+    const out: string[] = [];
+    for (const w of t.wheels) {
+      const c = w.o.position;
+      const rear = !w.steer;
+      let n = 0;
+      let deep = 0;
+      for (const g of [t.kit().chassis, t.kit().cab]) g.traverse((o) => {
+        if (!(o as THREE.LOD).isLOD) return;
+        (o as THREE.LOD).levels[0].object.traverse((q) => {
+          const m = q as THREE.Mesh;
+          if (!m.isMesh) return;
+          const a = m.geometry.attributes.position;
+          for (let i = 0; i < a.count; i++) {
+            p.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld);
+            const d = Math.hypot(p.y - c.y, p.z - c.z);
+            if (d < R - 0.004 && Math.abs(Math.abs(p.x) - Math.abs(c.x)) < (rear ? 0.28 : 0.13) && Math.sign(p.x) === Math.sign(c.x)) { n++; deep = Math.max(deep, R - d); }
+          }
+        });
+      });
+      if (n) out.push(`${rear ? 'tras' : 'frente'} z${c.z} ${n} v, ${(deep * 100).toFixed(1)} cm`);
+    }
+    return out.join(' | ') || 'livre';
   },
   trisDe: (k: string) => { let n = 0; const go = (o: THREE.Object3D): void => { const m = o as THREE.Mesh; if (m.isMesh) n += m.geometry.index!.count / 3; const L = (o as THREE.LOD).isLOD ? [(o as THREE.LOD).levels[0].object] : o.children; L.forEach(go); }; if (t.nodes[k]) go(t.nodes[k]); return n; },
   apply: (p: Partial<TruckLook>) => {

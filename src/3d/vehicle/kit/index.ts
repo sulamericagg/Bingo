@@ -12,6 +12,7 @@ import { type Mb, part, type P3 } from '../../model/mb';
 import { anchor } from '../../model/rig';
 import { type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
 import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPose } from './chassis';
+import type { Spot } from '../skin/surf';
 import { type Ctx, DRAW, type Lamp, WORLD } from './parts';
 import { clean, type KitSpec, ON_CAB, type Pick, type Slot, SLOTS, STOCK } from './spec';
 
@@ -43,6 +44,8 @@ export interface Kit {
   def: Chassis;
   /** todas as luzes, no referencial do caminhão */
   lamps: Lamp[];
+  /** superfícies que aceitam adesivo */
+  skins: Spot[];
   spec: KitSpec;
   set(slot: Slot, p: Pick | null): KitGroup[] | null;
   apply(parts: KitSpec['parts']): KitGroup[] | null;
@@ -116,6 +119,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   root.add(chassis, cab);
   const cur: Record<string, Required<Pick> | null> = {};
   const own: Record<'cab' | 'chassis', Lamp[]> = { cab: [], chassis: [] };
+  const area: Record<'cab' | 'chassis', Spot[]> = { cab: [], chassis: [] };
   const mesh: Partial<Record<'cab' | 'chassis', THREE.Group>> = {};
   let halo: THREE.Mesh | null = null;
   let dark = 0;
@@ -127,10 +131,11 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   };
   const draw = (k: 'cab' | 'chassis') => {
     const lamps: Lamp[] = [];
+    const skins: Spot[] = [];
     newPlate(tag);
     let first = true;
     const g = part((b: Mb) => {
-      const c: Ctx = { ...col, lamps: first ? lamps : null };
+      const c: Ctx = { ...col, lamps: first ? lamps : null, skins: first ? skins : null };
       first = false;
       def[k === 'cab' ? 'cab' : 'frame'](b, c);
       b.mud = null;
@@ -152,6 +157,9 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     drop(mesh[k]);
     mesh[k] = g;
     own[k] = lamps;
+    for (const q of skins) q.cab = k === 'cab';
+    area[k] = skins;
+    kit.skins = [...area.chassis, ...area.cab];
     (k === 'cab' ? cab : chassis).add(g);
   };
   const axle = new THREE.Group();
@@ -193,7 +201,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     }
   };
   const kit: Kit = {
-    root, cab, chassis, axle, wheels, def, lamps: [],
+    root, cab, chassis, axle, wheels, def, lamps: [], skins: [],
     sus: (h) => setSus(h),
     spec: { chassis: spec.chassis, parts: {} },
     set: (s, p) => kit.apply({ [s]: p }),

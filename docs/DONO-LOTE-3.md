@@ -367,3 +367,13 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] B19 Nuvem volumétrica e todos os efeitos do módulo comum no Ouro Truck.
 - [ ] O16 (reprovado 2x) Punho na direção. Braços atuais saem do jogo; voltam os do tiozão (src/3d/people), só depois de conferidos ampliados.
 - [ ] O18 Volante feio: refazer como volante de caminhão de verdade.
+
+## Caminhão arqueado, skins e editor (dono, 29/12; fotos em scratchpad/gts, só referência)
+- [ ] K1 Suspensão arqueada: traseira alta, frente alta, baixo; a pessoa monta e regula por eixo. Muda a física (centro de gravidade, freio, tombamento) e a blitz.
+- [ ] K2 Caminhões do tipo das fotos, com desenho e nome nossos: cara-chata moderno, cara-chata antigo, bicudo redondo antigo, bicudo quadrado; carroceria de madeira, caçamba, baú, graneleiro com lona, prancha com trator.
+- [ ] K3 Para-barro (a faixa de trás com coisa escrita): várias opções prontas e personalizado.
+- [ ] K4 Editor tipo editor de foto: camadas de texto, emoji, adesivo, faixa, degradê e textura no baú, cabine, para-barro, para-brisa e tampa traseira. Sem importar foto.
+- [ ] K5 Pacotes de textura (skins): biblioteca nossa, salvar, trocar por código com amigo e loja. Conteúdo dos outros passa por filtro e aprovação.
+- [ ] K6 Lavar no posto, num canto, com a lavadora de pressão, amigos em volta a pé.
+- [ ] K7 Avaliação de jogador de outro jogo: retrovisor nítido; abrir o mapa e ver as empresas por perto; frete salvo ao sair e voltar (o nosso já guarda a viagem; provar no aparelho).
+- [ ] K8 Mercado de frutas tipo CEASA, posto com calçada de pedra, ponte de madeira, restaurante de beira de estrada.
