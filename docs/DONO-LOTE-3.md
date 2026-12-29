@@ -505,3 +505,5 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T48** Barcos e pescadores nos rios; tudo coerente com tempo e hora (temporal sem incêndio nem pescador).
 - **T49** Bitrem: suporte da mangueira do reboque da frente está solto no ar; mangueira conecta nos dois lados. Comida no posto: agente próprio, prioridade.
 - **T50** Balanço e suspensão no nível do vídeo `/home/user/ref-ouro/balanco` (só referência): um eixo de cada vez no quebra-molas, pneu que amassa, chassi que torce, cabine que balança depois, aceleração que empina, som junto de cada eixo. Quebra-molas na entrada das cidades.
+- **T51** Ônibus no nível das fotos `/home/user/ref-ouro/onibus` (exemplo de tipo, sem marca nem nome): frente com para-brisa em duas peças, quatro faróis redondos, grade, porta que abre com degrau de alumínio e corrimão, cabine com motorista, reflexo e pista molhada. Mais modelos: urbano, rodoviário, escolar.
+- **T52** Ônibus estragado na beira da estrada: a porta abre e os passageiros descem um atrás do outro (base de movimento: `video.jpg` da mesma pasta) e ficam esperando no acostamento.
