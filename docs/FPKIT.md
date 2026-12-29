@@ -21,6 +21,12 @@ import { FpController, FpCamera, FpAim, HeldItem, GridCollider, AabbCollider, He
 | `HeightGround` | terreno por `heightAt(x,z)`: gruda no chão (desce até `stepDown`, sobe até `stepUp` sem "cair" — **sem tremor em rampa**), bloqueia subida > `maxSlope`, lombadas < `bumpTol` nunca bloqueiam | — |
 | `combineColliders(a, b)` | grade + caixas soltas, etc. | — |
 
+**Água, corrida e agachar (no próprio `FpController`)**
+- Água: `fp.water = { surfaceAt(x,z), currentAt?(x,z,out) }` (seco = −1e9). Raso só freia; fundo nada (`fp.swim.swimming`, `stroke`, `depth`); perto da margem sobe sozinho; preso ou fora do mundo volta ao último chão seco (leia e zere o aviso de resgate).
+- Corrida: `sprint` na entrada; no toque, o joystick com `run: true` corre ao empurrar além do anel e trava no cadeado (`unlock()` solta).
+- Agachar: `crouch` na entrada ou `toggleDuck()`; `duck` = pedido, `crouchK` 0..1 (a `FpCamera` já baixa o olho). Anda a `crouchMul`, não cai de beirada maior que `ledge`, passa em vão baixo se o colisor der `ceilingAt(x,z)`, só levanta se couber; nadando, mergulha com fôlego (`swim.dive`, `swim.air`).
+- `FpSteps` (som por piso) e `FpReticle` (mira) completam o conjunto.
+
 ### Interface de colisão
 
 ```ts
