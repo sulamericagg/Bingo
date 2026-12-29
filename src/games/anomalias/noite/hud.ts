@@ -2,31 +2,21 @@
 import './noite.css';
 import { t } from '../../../i18n';
 import { bindButton, type BoundButton } from '../../../ui/touch';
-import { btn, ensureHudDefs, ring, setIcon } from '../../../ui/hud3d';
+import { btn, ensureHudDefs, ring } from '../../../ui/hud3d';
+import { NI, iconDefs } from './icones';
 import { esc } from '../core/util';
 import { say } from '../core/voice';
 import type { Kind } from './monstro';
 
-const S = (b: string) => `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
-const I = '#0c1016';
-export const NI = {
-  /** olhe para ele */
-  comprido: S(`<circle cx="32" cy="32" r="30" fill="#ffd34a" stroke="${I}" stroke-width="3"/><path d="M8 32C17 17 47 17 56 32 47 47 17 47 8 32z" fill="#fff" stroke="${I}" stroke-width="3.500"/><circle cx="32" cy="32" r="9.500" fill="#2f6f8f" stroke="${I}" stroke-width="3"/><circle cx="32" cy="32" r="4" fill="${I}"/><circle cx="35.500" cy="28.500" r="2" fill="#fff"/>`),
-  /** feche a porta */
-  espreita: S(`<circle cx="32" cy="32" r="30" fill="#ffd34a" stroke="${I}" stroke-width="3"/><path d="M19 11h26v42H19z" fill="#4d7d77" stroke="${I}" stroke-width="3.500"/><path d="M25 17h14v13H25z" fill="#8fc0b8" stroke="${I}" stroke-width="2.500"/><circle cx="40" cy="36" r="2.800" fill="#ffe9a0" stroke="${I}" stroke-width="2"/><path d="M4 33h11M10 27l6 6-6 6" stroke="${I}" stroke-width="4"/>`),
-  /** fique parado */
-  escuta: S(`<circle cx="32" cy="32" r="30" fill="#ffd34a" stroke="${I}" stroke-width="3"/><path d="M22 34V19a3.500 3.500 0 0 1 7 0v-4a3.500 3.500 0 0 1 7 0v4a3.500 3.500 0 0 1 7 0v20c0 9-5 14-12 14-6 0-9-3-12-8l-6-10c-2-4 3-7 6-4z" fill="#f2c9a2" stroke="${I}" stroke-width="3.500"/><path d="M29 19v12M36 19v12" stroke="${I}" stroke-width="2.500"/>`),
-  /** apague a lanterna */
-  mariposa: S(`<circle cx="32" cy="32" r="30" fill="#ffd34a" stroke="${I}" stroke-width="3"/><g transform="rotate(-35 32 32)"><path d="M14 27h22l7-5h6v20h-6l-7-5H14z" fill="#5a6876" stroke="${I}" stroke-width="3.500"/><path d="M22 27h7v3h-7z" fill="#ffb03a"/></g><path d="M14 14l36 36" stroke="#d6301f" stroke-width="6"/>`),
-  foto: S(`<rect x="7" y="18" width="50" height="35" rx="8" fill="#39434e" stroke="${I}" stroke-width="3.500"/><path d="M22 18l4-8h12l4 8" fill="#56626e" stroke="${I}" stroke-width="3.500"/><circle cx="32" cy="35" r="12" fill="#9fc6d6" stroke="${I}" stroke-width="3.500"/><circle cx="32" cy="35" r="5" fill="${I}"/>`),
-  estrela: (on: boolean) => S(`<path d="M32 5l8 18 19 2-14 13 4 19-17-10-17 10 4-19L5 25l19-2z" fill="${on ? '#ffd34a' : '#2c3642'}" stroke="${I}" stroke-width="3.500"/>`),
-  moeda: S(`<circle cx="32" cy="32" r="26" fill="#ffcf2e" stroke="${I}" stroke-width="3.500"/><circle cx="32" cy="32" r="16" stroke="#c97c00" stroke-width="4"/>`),
-  album: S(`<g stroke="${I}" stroke-width="3.500"><path d="M14 14l30-4 5 38-30 4z" fill="#cfc4a8"/><path d="M18 12h32v40H18z" fill="#f3ecd8"/><path d="M23 17h22v22H23z" fill="#5a86a0"/></g><path d="M24 38l7-10 5 6 4-5 4 9z" fill="#2f5a3e"/><circle cx="39" cy="23" r="3" fill="#ffe9a0"/>`),
-  play: S(`<path d="M20 12l32 20-32 20z" fill="currentColor"/>`),
-  casa: S(`<path d="M10 32L32 12l22 20M16 28v24h32V28" stroke="currentColor" stroke-width="6"/>`),
-  voz: (on: boolean) => S(`<path d="M8 24h10l14-12v40L18 40H8z" fill="currentColor"/>${on ? '<path d="M42 22c6 6 6 14 0 20M48 15c10 10 10 24 0 34" stroke="currentColor" stroke-width="5"/>' : '<path d="M42 24l14 16M56 24L42 40" stroke="#ff7a5a" stroke-width="6"/>'}`),
-  seta: S(`<path d="M10 32h40M36 16l16 16-16 16" stroke="#ffd34a" stroke-width="8"/>`),
-};
+export { NI };
+/** troca o desenho de um botão do kit pelo nosso */
+export function put(b: HTMLElement, svg: string): void {
+  const old = b.querySelector('.h3-ic');
+  const d = document.createElement('i');
+  d.className = 'h3-ic nt-ic';
+  d.innerHTML = svg;
+  old ? old.replaceWith(d) : b.prepend(d);
+}
 export const ruleText = (k: Kind): string =>
   k === 'comprido' ? t('ano3.rule.comprido', 'Só anda se você NÃO olha. Fique de olho nele!') : k === 'espreita' ? t('ano3.rule.espreita', 'Ele entra pela porta. Feche a porta!') : k === 'escuta' ? t('ano3.rule.escuta', 'Ela não vê, só escuta. Fique parado!') : t('ano3.rule.mariposa', 'Ela segue a luz. Apague a lanterna!');
 export const ruleShort = (k: Kind): string => (k === 'comprido' ? t('ano3.do.comprido', 'Olhe para ele!') : k === 'espreita' ? t('ano3.do.espreita', 'Feche a porta!') : k === 'escuta' ? t('ano3.do.escuta', 'Fique parado!') : t('ano3.do.mariposa', 'Apague a luz!'));
@@ -50,17 +40,22 @@ export class Hud {
   private capT = 0;
   constructor(root: HTMLElement, cb: HudCb, waves: number[]) {
     ensureHudDefs();
+    iconDefs();
     const e = this.el;
     e.className = 'nt h3-root';
     let n = 0;
     e.innerHTML = `<div class="nt-near"></div><div class="nt-white"></div>
 <div class="nt-aim"></div><div class="nt-cap" hidden></div>
-<div class="nt-top">${btn('sm nt-pz', 'pause', t('ano.paused', 'Pausa'))}<div class="nt-mid"><span class="nt-clk">00:00</span><span class="nt-sl">${waves.map((w) => Array.from({ length: w }, () => `<i data-n="${n++}"></i>`).join('')).join('<b></b>')}</span></div>${btn('sm blue nt-al', 'film', t('ano3.album', 'Álbum: como era antes'))}</div>
-<div class="nt-rule" hidden><i></i><span></span></div><div class="nt-ba" hidden></div>
+<div class="nt-top"><div class="nt-tl">${btn('sm nt-pz', 'pause', t('ano.paused', 'Pausa'))}<div class="nt-rule" hidden><i></i><span></span></div></div><div class="nt-mid"><span class="nt-clk">00:00</span><span class="nt-sl">${waves.map((w) => Array.from({ length: w }, () => `<i data-n="${n++}"></i>`).join('')).join('<b></b>')}</span></div>${btn('sm nt-al', 'film', t('ano3.album', 'Álbum: como era antes'))}</div>
+<div class="nt-ba" hidden></div>
 <div class="nt-say" hidden></div>
-<div class="nt-br">${btn('big amber nt-foto', 'camera', t('ano3.foto', 'Tirar foto'), ring() + '<em></em>')}${btn('nt-luz', 'light', t('ano3.luz', 'Lanterna'))}${btn('green nt-ato', 'door2', t('ano3.porta', 'Porta'), ring())}</div>
+<div class="nt-br">${btn('big nt-foto', 'camera', t('ano3.foto', 'Tirar foto'), ring() + '<em></em>')}${btn('nt-luz', 'light', t('ano3.luz', 'Lanterna'))}${btn('nt-ato', 'door2', t('ano3.porta', 'Porta'), ring())}</div>
 <button class="nt-bt go nt-mem" data-touch-ignore>${NI.play}<span>${esc(t('ano3.pronto', 'Já decorei!'))}</span></button><div class="nt-black on"></div>`;
-    this.q('.nt-al').innerHTML = NI.album.replace('<svg', '<svg class="h3-ic"');
+    put(this.q('.nt-pz'), NI.pausa);
+    put(this.q('.nt-al'), NI.album);
+    put(this.q('.nt-foto'), NI.foto);
+    put(this.q('.nt-luz'), NI.luz);
+    put(this.q('.nt-ato'), NI.porta);
     root.appendChild(e);
     const b = (s: string, o: Parameters<typeof bindButton>[1], k = '') => {
       const x = this.q(s);
@@ -128,7 +123,8 @@ export class Hud {
     const b = this.q('.nt-ato');
     b.hidden = !k;
     if (!k) return;
-    setIcon(b, k === 'chave' ? 'bolt' : 'door2', k === 'chave' ? t('ano3.chave', 'Ligar a luz') : k === 'fecha' ? t('ano3.fecha', 'Fechar a porta') : t('ano3.abre', 'Abrir a porta'));
+    if (b.dataset.i !== k) (b.dataset.i = k), put(b, k === 'chave' ? NI.chave : k === 'fecha' ? NI.porta : NI.portaAb);
+    b.setAttribute('aria-label', k === 'chave' ? t('ano3.chave', 'Ligar a luz') : k === 'fecha' ? t('ano3.fecha', 'Fechar a porta') : t('ano3.abre', 'Abrir a porta'));
     b.classList.toggle('hot', hot);
     const r = b.querySelector<HTMLElement>('.h3-ring')!;
     r.hidden = hold <= 0;
@@ -148,12 +144,13 @@ export class Hud {
   near(k: number): void {
     this.q('.nt-near').style.opacity = k.toFixed(2);
   }
-  say(s: string, ms = 4200, voice = true): void {
+  say(s: string, ms = 2400, voice = true): void {
     const e = this.q('.nt-say');
     e.textContent = s;
     e.hidden = false;
     clearTimeout(this.sayT);
-    this.sayT = window.setTimeout(() => (e.hidden = true), ms);
+    // legenda: pequena e curta (o dono pediu a tela livre); a voz diz a frase inteira
+    this.sayT = window.setTimeout(() => (e.hidden = true), Math.min(ms, 1100 + s.length * 38));
     if (voice) say(s, { urgent: true });
   }
   /** legenda do som: aparece do lado de onde vem */
