@@ -1,6 +1,6 @@
 // OURO TRUCK dirigido SÓ por toque (dedo no volante, pedais, botões): sai do pátio, abastece no posto, chega,
 // estaciona no galpão, dá ré, estaciona de novo e recebe. O relógio do jogo é adiantado pelo teste (1/60 s por passo).
-//   node scripts/dev/ouro-viagem.mjs <pasta> [url]   VISTA=915x412 · FRETE=0..8 · CARGA=iate (força a carga) · SOCARGA=1 (para ao sair do pátio) · FOTOS=1 (paradas para foto)
+//   node scripts/dev/ouro-viagem.mjs <pasta> [url]   VISTA=915x412 · FRETE=0..8 · CARGA=iate (acha essa carga no mural) · SOCARGA=1 (para ao sair do pátio) · FOTOS=1 (paradas para foto)
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -27,12 +27,31 @@ try {
   await p.evaluate(() => { document.querySelectorAll('.ob-root').forEach((e) => e.remove()); void window.__bloop.launchGame(window.__bloop.listGames().find((g) => g.id === 'ouro')); });
   await p.waitForFunction(() => window.__ouro && document.querySelector('.ot-root .sm-play'), null, { timeout: 60000 });
   await p.evaluate(() => document.querySelector('.ot-root .sm-play').click());
-  await p.waitForFunction(() => window.__ouro.stage === 'patio' && document.querySelector('.ot-take'), null, { timeout: 200000 });
-  // CARGA=iate: põe esse frete no lugar do primeiro do mural
-  if (E.CARGA) await p.evaluate((c) => { const o = window.__ouro; const t0 = o.take.bind(o); o.take = (j) => t0({ ...j, cargo: c, ...(['iate', 'escavadeira', 'trator'].includes(c) ? { max: 65, gold: true } : {}) }); }, E.CARGA);
-  await p.waitForTimeout(3000);
+  await p.waitForFunction(() => window.__ouro.stage === 'patio' && document.querySelector('.oe-row .oe-take'), null, { timeout: 200000 });
+  // CARGA=iate: procura no mural de verdade o dia em que ela aparece com o caminho mais curto; o frete é o do cartão tocado
+  const want = await p.evaluate(([c, i]) => {
+    const o = window.__ouro, f = o.office.freights;
+    let row = i;
+    if (c) {
+      let best = null;
+      for (let d = 1; d < 400; d++) { o.sv.day = d; f.reset(); f.jobs.forEach((j, k) => { if (j.cargo === c && (!best || j.km < best.km)) best = { d, k, km: j.km }; }); }
+      if (!best) throw new Error('carga fora do mural: ' + c);
+      o.sv.day = best.d; row = best.k;
+      f.reset(); f.show();
+    }
+    document.querySelectorAll('.oe-row.auc').forEach((e) => (e.dataset.x = 1));
+    const e = [...document.querySelectorAll('.oe-row:not(.auc)')][row];
+    e.scrollIntoView({ block: 'center' });
+    const j = f.jobs.find((q) => q.id === Number(e.querySelector('.oe-take').dataset.v));
+    return { id: j.id, row, to: j.to, km: j.km, pay: j.pay, txt: e.innerText.replace(/\s+/g, ' ') };
+  }, [E.CARGA, Number(E.FRETE ?? 0)]);
+  await p.waitForTimeout(2500);
   await snap('0-mural');
-  await p.evaluate((i) => { document.querySelectorAll('.ot-job')[i].click(); document.querySelector('.ot-take').click(); }, Number(E.FRETE ?? 0));
+  await p.evaluate((i) => [...document.querySelectorAll('.oe-row:not(.auc)')][i].querySelector('.oe-take').click(), want.row);
+  await p.waitForSelector('.oe-go');
+  await p.waitForTimeout(500);
+  await snap('0-clima');
+  await p.evaluate(() => document.querySelector('.oe-go').click());
   await p.waitForFunction(() => ['carga', 'dirigir'].includes(window.__ouro.stage), null, { timeout: 200000 });
   await p.waitForTimeout(900);
   await p.evaluate(() => {
@@ -126,8 +145,8 @@ try {
   await shot('1-engatado', 'fora');
   const y0 = await T(() => window.__ouro.drive.rig.lat);
   const r0 = await T((y) => window.__T.drive({ v: 7, stop: 999, until: () => window.__ouro.drive.rig.s > 150, path: [[40, y], [104, -1.9]] }), y0);
-  const jb = await T(() => ({ to: window.__ouro.job.to, nome: window.__ouro.drive.goal }));
-  if (E.DESTINO) ok('destino é o do cartão escolhido', jb.nome === E.DESTINO, JSON.stringify(jb));
+  const jb = await T(() => { const o = window.__ouro; return { id: o.job.id, to: o.job.to, km: o.job.km, pay: o.job.pay, L: Math.round(o.drive.road.L) }; });
+  ok('o frete é o do cartão tocado', jb.id === want.id && jb.to === want.to && jb.pay === want.pay && Math.abs(jb.L - want.km * 1000) < 400, JSON.stringify([want, jb]));
   ok('sai do pátio para a pista', r0.dano === 0 && Math.abs(r0.lat + 1.9) < 0.8, JSON.stringify(r0));
   if (E.SOCARGA) { console.log(nok || bad.length ? 'FALHOU' : 'CARGA OK'); await b.close(); process.exit(nok ? 1 : 0); }
   // carro de alerta: medido a viagem inteira

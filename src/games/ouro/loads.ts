@@ -5,19 +5,12 @@
 import * as THREE from 'three';
 import { S } from '../../3d/model/mats';
 import { type Mb, part } from '../../3d/model/mb';
-import { mound } from '../../3d/model/parts';
-import { t } from '../../i18n';
-import { defineThumbs, itemThumb } from '../../ui/itemthumb';
 import { CARGAS, type CargaId } from '../../3d/vehicle/cargo';
 import type { LoadWay } from '../../3d/vehicle/loader';
 import { buildGrain, buildLowboy, type TrailerParts } from '../garimpo/models/trailers';
 import { CARGO, type Cargo } from './freight';
+import { belt, feed, fridges, fruit, medicine, milk, sofas, toys } from './goods';
 
-/** pilha amarrada: cintas por cima, de borda a borda */
-function belt(b: Mb, z: number, hw: number, h: number): void {
-  b.use(S.plastic, 0x2f6fbf).box(hw * 2 + 0.02, 0.012, 0.06, 0, h + 0.007, z, 0).box(0.012, h, 0.06, hw + 0.006, h / 2, z, 0).box(0.012, h, 0.06, -hw - 0.006, h / 2, z, 0);
-  b.use(S.steel, 0xb4b9bd).box(0.03, 0.16, 0.08, hw + 0.02, h * 0.4, z, 0.008);
-}
 function bricks(b: Mb): void {
   const n = b.far ? 1 : b.lo ? 3 : 7;
   for (let i = 0; i < 6; i++)
@@ -118,7 +111,7 @@ export interface Haul {
   build: ((tier: number) => THREE.Object3D) | null;
 }
 const MODEL: Partial<Record<Cargo, CargaId>> = { iate: 'iate', escavadeira: 'escavadeira', trator: 'trator', tubo: 'tubos', vidro: 'vidro', animais: 'animais' };
-const OWN: Partial<Record<Cargo, (b: Mb) => void>> = { tijolo: bricks, madeira: logs, motor: crates };
+const OWN: Partial<Record<Cargo, (b: Mb) => void>> = { tijolo: bricks, madeira: logs, motor: crates, racao: feed, geladeira: fridges, movel: sofas, fruta: fruit, leite: milk, brinquedo: toys, remedio: medicine };
 const FRAG: Partial<Record<Cargo, number>> = { vidro: 1, animais: 0.8, geladeira: 0.4, fruta: 0.35, iate: 0.4, remedio: 0.35 };
 const WAY: Partial<Record<CargaId, LoadWay>> = { iate: 'portico', tubos: 'portico', conteiner: 'portico', vidro: 'garfo', animais: 'garfo', escavadeira: 'rampa', trator: 'rampa', foraestrada: 'rampa' };
 export function haulOf(c: Cargo): Haul {
@@ -130,23 +123,3 @@ export function haulOf(c: Cargo): Haul {
   const g = CARGAS[MODEL[c] ?? 'conteiner'];
   return { len: Math.max(9.4, (g as { prancha?: number }).prancha ?? 10.4), grain: false, way: WAY[g.id as CargaId] ?? 'portico', w: g.tamanho[0], h: g.tamanho[1], frag, wide: !!d.escort, build: (tier) => g.build(tier) };
 }
-export const cargoName = (c: Cargo): string =>
-  ({
-    graos: t('ouro.c.graos', 'Grãos'), areia: t('ouro.c.areia', 'Areia'), adubo: t('ouro.c.adubo', 'Adubo'), brita: t('ouro.c.brita', 'Brita'), cafe: t('ouro.c.cafe', 'Café'), minerio: t('ouro.c.minerio', 'Minério de ouro'),
-    racao: t('ouro.c.racao', 'Ração'), leite: t('ouro.c.leite', 'Leite'), fruta: t('ouro.c.fruta', 'Frutas'), tijolo: t('ouro.c.tijolo', 'Tijolos'), madeira: t('ouro.c.madeira', 'Toras'), brinquedo: t('ouro.c.brinquedo', 'Brinquedos'),
-    movel: t('ouro.c.movel', 'Sofás'), tubo: t('ouro.c.tubos', 'Tubos de concreto'), geladeira: t('ouro.c.geladeira', 'Geladeiras'), vidro: t('ouro.c.vidro', 'Vidro'), remedio: t('ouro.c.remedio', 'Remédios'), motor: t('ouro.c.motor', 'Motores'),
-    animais: t('ouro.c.animais', 'Animais da fazenda'), trator: t('ouro.c.trator', 'Trator de esteira'), escavadeira: t('ouro.c.escavadeira', 'Escavadeira'), colheitadeira: t('ouro.c.colheitadeira', 'Colheitadeira'),
-    iate: t('ouro.c.iate', 'Iate'), turbina: t('ouro.c.turbina', 'Turbina de vento'), locomotiva: t('ouro.c.locomotiva', 'Locomotiva'),
-  })[c];
-defineThumbs(
-  'frete',
-  1,
-  (id) => {
-    const c = id as Cargo;
-    const h = haulOf(c);
-    return h.build ? h.build(1) : part((b) => mound(b, 1.3, 1.1, 1.1, { seed: 5, clods: 60, color: CARGO[c].color, skirt: 0.3, round: 0.8 }), 40);
-  },
-  true,
-);
-/** a própria carga desenhada (precisa de paintThumbs no laço da tela) */
-export const cargoPic = (c: Cargo, size = 44): string => itemThumb('frete', c, size);

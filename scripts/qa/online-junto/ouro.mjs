@@ -3,10 +3,12 @@
 export default async function (T, A, B) {
   const ps = [A, B];
   await T.launch(A, 'ouro');
-  T.ok('os dois entram no comboio e no pátio', await T.all(ps, () => { const o = window.__ouro; return o?.net?.peers.length === 2 && o.stage === 'patio' && !!document.querySelector('.ot-board'); }, 180000));
-  T.ok('o líder tem o mural e o amigo espera por ele', (await T.ev(A, () => !!document.querySelector('.ot-take'))) && (await T.ev(B, () => !!document.querySelector('.ot-wait') && !document.querySelector('.ot-take'))));
+  T.ok('os dois entram no comboio e no pátio', await T.all(ps, () => { const o = window.__ouro; return o?.net?.peers.length === 2 && o.stage === 'patio' && !!document.querySelector('.oe-row'); }, 180000));
+  T.ok('o líder tem o mural e o amigo espera por ele', (await T.ev(A, () => !document.querySelector('.ot-await'))) && (await T.ev(B, () => !!document.querySelector('.ot-await'))));
   await T.shots(ps, 'ouro-patio');
-  await T.ev(A, () => { document.querySelectorAll('.ot-job')[1].click(); document.querySelector('.ot-take').click(); });
+  await T.ev(A, () => { document.querySelectorAll('.oe-row:not(.auc) .oe-take')[1].click(); });
+  await T.wait(A, () => !!document.querySelector('.oe-go'), 5000);
+  await T.ev(A, () => document.querySelector('.oe-go').click());
   T.ok('os dois na mesma estrada', await T.all(ps, () => window.__ouro.stage === 'dirigir' && !document.querySelector('.ot-shut'), 180000));
   // relógio próprio: anda em tempo real sem depender do desenho (dois navegadores na mesma máquina)
   for (const p of ps)

@@ -94,26 +94,6 @@
 .ot-go svg{width:36px;height:36px}
 @keyframes otGo{to{filter:brightness(1.14)}}
 
-/* pátio: mural de fretes à direita, caminhão à esquerda */
-.ot-yard{position:absolute;inset:0;z-index:24;pointer-events:none}
-.ot-purse{position:absolute;left:calc(var(--edge-l,10px) + 108px);top:calc(var(--edge-t,8px) + 6px);display:flex;align-items:center;gap:8px;height:38px;padding:0 16px 0 6px;border-radius:19px;font:800 17px/1 var(--font,'Fredoka',sans-serif);font-variant-numeric:tabular-nums;background:linear-gradient(rgba(52,40,22,.86),rgba(20,14,8,.9));box-shadow:0 0 0 1.5px rgba(255,205,96,.55)}
-.ot-purse svg{width:28px;height:28px}
-.ot-board{position:absolute;right:calc(var(--edge-r,10px) + 6px);top:calc(var(--edge-t,8px) + 66px);bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 4px);width:min(430px,48vw);box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:16px;pointer-events:auto;background:linear-gradient(rgba(48,36,20,.9),rgba(18,12,7,.94));box-shadow:0 0 0 1.5px rgba(255,205,96,.55),0 10px 28px rgba(0,0,0,.45)}
-.ot-board h2{margin:0 4px;font:800 17px/1.2 var(--font,'Fredoka',sans-serif);color:#ffd873}
-.ot-jobs{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;padding:2px;touch-action:pan-y}
-.ot-job{display:grid;grid-template-columns:46px 1fr auto;grid-template-rows:auto auto auto;gap:3px 8px;align-items:center;min-height:62px;padding:7px 10px;border:0;border-radius:12px;text-align:left;color:#fff;font:700 14px/1.15 var(--font,'Fredoka',sans-serif);background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.12);cursor:pointer}
-.ot-job.sel{background:linear-gradient(rgba(255,196,60,.36),rgba(196,120,16,.36));box-shadow:inset 0 0 0 2px #ffc93f}
-.ot-job>img{grid-row:1/4}
-.ot-job.gold{box-shadow:inset 0 0 0 1.5px #ffc93f;background:linear-gradient(rgba(255,201,63,.2),rgba(150,90,10,.24))}
-.ot-job.gold.sel{box-shadow:inset 0 0 0 3px #ffe08a}
-.ot-job .ot-to{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ot-job .ot-w{width:20px;height:20px}
-.ot-job .ot-w svg{width:100%;height:100%}
-.ot-job small{grid-column:2/4;display:flex;justify-content:space-between;font:600 13px/1 var(--font,'Fredoka',sans-serif);opacity:.95}
-.ot-job .ot-dest{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ot-job i{margin-left:6px;padding:1px 6px;border-radius:7px;font-style:normal;font-size:12px;color:#241703;background:#ffc93f}
-.ot-job i.f{background:#9fe0ee}
-.ot-job small b{color:#ffd873;font-weight:800}
 .ot-take{flex:none;height:46px;border:0;border-radius:23px;color:#2a1803;font:800 18px/1 var(--font,'Fredoka',sans-serif);background:linear-gradient(#ffe48a,#f0a51c 55%,#c9780a);box-shadow:inset 0 2px 1px rgba(255,255,255,.7),0 0 0 2px #2a1803;cursor:pointer}
 .ot-take:active{transform:translateY(2px)}
 
@@ -140,7 +120,6 @@
 .ot-fade{background:#000;pointer-events:auto;animation:otFd 1.5s ease-in-out forwards}
 @keyframes otFd{0%{opacity:0}40%,62%{opacity:1}100%{opacity:0}}
 @media (orientation:portrait){
-.ot-board{left:calc(var(--edge-l,10px) + 6px);width:auto;top:50%}
 .ot-dash{bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 158px)}
 .ot-go{bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 248px)}
 .ot-card{width:min(214px,48vw)}
@@ -163,8 +142,8 @@
 
 /* comboio */
 .ot-crew{display:flex;flex-wrap:wrap;gap:6px}
-.ot-crew span{display:flex;align-items:center;gap:5px;max-width:140px;height:28px;padding:0 10px 0 5px;box-sizing:border-box;border-radius:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 13px/28px var(--font,'Fredoka',sans-serif);background:rgba(255,255,255,.12)}
-.ot-crew span.me{color:#ffd873}
+.ot-crew span{display:flex;align-items:center;gap:5px;max-width:140px;height:28px;padding:0 10px 0 5px;box-sizing:border-box;border-radius:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 13px/28px var(--font,'Fredoka',sans-serif);color:#33261a;background:rgba(60,34,10,.12)}
+.ot-crew span.me{color:#8a5200}
+.ot-await h2{margin-bottom:12px}
 .ot-crew svg{flex:none;width:20px;height:20px}
-.ot-wait{bottom:auto!important}
 .ot-link{padding-top:40px}
