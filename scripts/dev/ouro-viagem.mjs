@@ -137,10 +137,10 @@ try {
     // cabine: cada peça pelo toque direto nela, conferindo o que muda no caminhão
     await shot('c-0', 'cabine');
     await T(() => { window.__T.run(12); });
-    const S = () => T(() => { const o = window.__ouro, d = o.drive; return { radio: o.radio, hazard: d.hazard, air: d.truck.glass.defrost, lamp: d.lamp, key: d.engine.running || d.crank > 0, window: d.window, hand: d.hand, ret: d.ret, blink: d.blink, wipe: d.truck.glass.wipe, zoom: d.zoom }; });
+    const S = () => T(() => { const o = window.__ouro, d = o.drive; return { radio: o.radio, hazard: d.hazard, air: d.truck.glass.defrost, lamp: d.lamp, key: d.engine.running || d.crank > 0, window: d.window, hand: d.hand, ret: d.ret, blink: d.blink, wipe: d.truck.glass.wipe, zoom: d.zoom, phone: d.phone.mode }; });
     const press = (n, dy = 0, hold = false) => T(([n, dy, hold]) => { const o = window.__ouro, d = o.drive, V = d.camera.position.constructor; d.pose(0.001); d.camera.updateMatrixWorld(); const sw = d.truck.sw; sw.root.updateWorldMatrix(true, true); const v = sw.tip(n, new V()).project(d.camera); const x = ((v.x + 1) / 2) * innerWidth, y = ((1 - v.y) / 2) * innerHeight + dy; const el = document.elementFromPoint(x, y); const hit = window.__T.at(x, y, hold); return { n, x: Math.round(x), y: Math.round(y), em: el?.className?.baseVal ?? el?.className ?? el?.tagName }; }, [n, dy, hold]);
     let was = await S();
-    for (const [n, k, dy] of [['radio', 'radio', 0], ['hazard', 'hazard', 0], ['air', 'air', 0], ['lamp', 'lamp', 0], ['key', 'key', 0], ['window', 'window', 0], ['hand', 'hand', 0], ['ret', 'ret', 0], ['blink', 'blink', -9], ['blink', 'blink', 9], ['wiper', 'wipe', 0], ['nav', 'zoom', 0], ['glass', 'window', 0]]) {
+    for (const [n, k, dy] of [['radio', 'radio', 0], ['hazard', 'hazard', 0], ['air', 'air', 0], ['lamp', 'lamp', 0], ['key', 'key', 0], ['window', 'window', 0], ['hand', 'hand', 0], ['ret', 'ret', 0], ['blink', 'blink', -9], ['blink', 'blink', 9], ['wiper', 'wipe', 0], ['nav', 'zoom', 0], ['phone', 'phone', 0], ['glass', 'window', 0]]) {
       const at = await press(n, dy);
       await T(() => window.__T.run(16));
       const now = await S();
@@ -155,6 +155,13 @@ try {
     // chave desligada não anda; pisar dá a partida
     const g = await T(() => { const o = window.__ouro, d = o.drive, T = window.__T; d.hand = false; d.ret = 0; if (d.engine.running) o.hud.on.key(); T.run(40); const r0 = Math.round(d.engine.rpm); T.press('.ot-gas', 2, true); T.run(20); const a = d.engine.running; T.run(120); T.press('.ot-gas', 2, false); return { r0, cedo: a, liga: d.engine.running, v: +d.rig.v.toFixed(1) }; });
     ok('chave: desliga o motor e o pé dá a partida', g.r0 < 300 && !g.cedo && g.liga && g.v > 0.5, JSON.stringify(g));
+    // chuva no vidro da porta: molhado, baixado pela metade, levantado (parte de cima só úmida)
+    await T(() => { const o = window.__ouro, d = o.drive; const go = (window.__go = (n) => { for (let i = 0; i < n; i++) { d.rain = 0.85; window.__T.run(3); d.pose(0.05); } }); d.sky = 'rain'; d.window = 0; d.hand = true; go(160); });
+    await shot('c-chuva-1', 'cabine');
+    await T(() => { const d = window.__ouro.drive; d.window = 0.55; window.__go(24); });
+    await shot('c-chuva-2', 'cabine');
+    await T(() => { const d = window.__ouro.drive; d.window = 0; window.__go(24); });
+    await shot('c-chuva-3', 'cabine');
     console.log(nok || bad.length ? 'FALHOU' : 'CABINE OK');
     await b.close();
     process.exit(nok ? 1 : 0);

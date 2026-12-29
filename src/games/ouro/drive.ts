@@ -35,6 +35,7 @@ import { buildCart, dye, haulOf, type Cart, type Haul } from './loads';
 import type { Mates } from './mates';
 import { limitAt, route, slotLat, START } from './route';
 import { Arrows } from '../../3d/road/arrows';
+import { disposeGlass, glassCapture } from '../../3d/gfx';
 import { Radars } from '../../3d/road/radar';
 import type { Box } from '../../3d/road/solids';
 import { BackCam } from '../../3d/vehicle/backcam';
@@ -168,6 +169,7 @@ export class Drive {
     scene.add(this.hemi, this.sun, this.sun.target);
     this.atmos = new Atmos(renderer, scene, this.camera, this.sun, this.hemi, tier, '#6a7048', 0.0021 / FOG_OF[tier]);
     this.truck = buildHauler(look);
+    this.truck.doors.wet(this.atmos.env.quality, this.atmos.env.sky);
     this.truck.sw.root.add(this.phone.root);
     this.truck.sw.mark('phone', 0, 0, 0, this.phone.root);
     this.truck.sw.draw({ radio: G.music, hazard: G.hazard, air: G.air, lamp: G.lamp, key: G.key, window: G.window, hand: G.hand, ret: G.ret });
@@ -683,6 +685,7 @@ export class Drive {
     truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
     if (!inCab) return;
     truck.doors.tick();
+    truck.doors.rain(dt, this.renderer, inCab, this.rain, rig.v, truck.glass.fog, truck.glass.defrost);
     truck.sw.tick(dt, { radio: this.radio, hazard: this.hazard, air: truck.glass.defrost > 0, lamp: on, key: engine.running || this.crank > 0, window: truck.doors.open, hand: this.hand, ret: this.ret, blink: this.blink, wipe: truck.glass.wipe }, this.time % 0.76 < 0.4);
     truck.cluster.update(dt, { kmh, rpm: Math.min(1, engine.rpm / 2600), gear: name, fuel: this.fuel, temp: 0.5, tell: [this.hazard || this.blink < 0, this.hazard || this.blink > 0, on, false, rig.dmg > 40, truck.glass.fog > 0.3, truck.glass.wipe > 0, this.ctl.cruise > 0], km: rig.s / 1000, goal: this.goal }, this.dark);
     truck.nav.draw(dt, this.map);
@@ -852,6 +855,8 @@ export class Drive {
     }
     this.atmos.eye(inCab ? 'cabine' : 'fora');
     this.atmos.render(dt);
+    // a gota do vidro da porta entorta a imagem do quadro anterior
+    if (inCab && this.rain > 0.02) glassCapture(this.renderer, this.atmos.env.quality);
     if (this.mirror) this.inset(W, H);
     if (rear) this.back.draw(this.renderer, W, H, this.backAt);
   }
@@ -973,6 +978,7 @@ export class Drive {
     this.back.dispose();
     this.atmos.dispose();
     this.truck.dispose();
+    disposeGlass();
     this.scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   }
 }

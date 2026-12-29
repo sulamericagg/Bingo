@@ -5,6 +5,7 @@
  *    c.tick(dt, estado);  c.pick(camera, W, H, x, y) → nome da peça debaixo do dedo
  * ============================================================ */
 import * as THREE from 'three';
+import { createWetGlass, type GfxQ, type Sky, type WetGlass } from '../../gfx';
 import type { Mb, P3 } from '../../model/mb';
 import { gripTo } from '../../model/hands';
 import { interiorPart, NAV } from './interior';
@@ -255,19 +256,21 @@ export class Switches {
   }
 }
 /** vidros das portas: descem para dentro da porta; de longe não existem */
+const Y0 = 2.24;
+const Y1 = 3.21;
 export class DoorGlass {
   readonly root = new THREE.Group();
   private panes: THREE.Mesh[] = [];
   /** 0 fechado … 1 aberto (lado do motorista) */
   open = 0;
+  private wetness: WetGlass[] = [];
   constructor() {
-    const Y0 = 2.24;
-    const Y1 = 3.21;
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     for (const s of [1, -1]) {
       const pos: number[] = [];
       const col: number[] = [];
       const idx: number[] = [];
+      const uv: number[] = [];
       const N = 6;
       for (let j = 0; j <= N; j++)
         for (let i = 0; i <= N; i++) {
@@ -276,6 +279,7 @@ export class DoorGlass {
           const y = v * (Y1 - Y0);
           const wide = 1 - 0.028 * Math.max(0, y + Y0 - 2.3) ** 1.3;
           pos.push(s * 1.232 * wide, y, 4.44 + u * (5.66 - v * 0.12 - 4.44));
+          uv.push(u, v);
           // reflexo leve em faixa inclinada e borda de cima verde
           const band = Math.exp(-(((u + v * 0.5 - 0.72) / 0.12) ** 2));
           col.push(0.8, 0.95, 1, (j === N ? 0.4 : 0.035 + 0.1 * band));
@@ -287,7 +291,9 @@ export class DoorGlass {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx);
+      g.computeVertexNormals();
       const m = new THREE.Mesh(g, mat);
       m.position.y = Y0;
       m.renderOrder = 5;
@@ -295,12 +301,33 @@ export class DoorGlass {
       this.root.add(m);
     }
   }
+  /** vidro que molha: gota escorre para trás com a velocidade, a borracha limpa o que entrou na porta */
+  wet(quality: GfxQ, sky: Sky): void {
+    if (this.wetness.length) return;
+    const n = quality.tier > 0 ? 2 : 1;
+    for (let i = 0; i < n; i++) this.wetness.push(createWetGlass(this.panes[i], { quality, sky, size: [1.2, Y1 - Y0], wind: [-1, 0] }));
+  }
+  /** `k` = de dentro da cabine (de fora a simulação para) */
+  rain(dt: number, r: THREE.WebGLRenderer, k: boolean, rain: number, v: number, fog: number, ac: number): void {
+    this.wetness.forEach((g, i) => {
+      if (!i) g.window(this.open);
+      if (!k) return;
+      g.rain = rain * 0.6;
+      g.speed = Math.abs(v);
+      g.fog = fog;
+      g.ac = ac;
+      g.dry = rain > 0.05 ? 0 : 0.5;
+      g.update(dt, r);
+    });
+  }
+  /** desce inteiro para dentro da porta */
   tick(): void {
-    const k = 1 - this.open;
-    this.panes[0].visible = k > 0.02;
-    this.panes[0].scale.y = Math.max(0.02, k);
+    this.panes[0].visible = this.open < 0.98;
+    this.panes[0].position.y = Y0 - this.open * (Y1 - Y0);
   }
   dispose(): void {
+    for (const g of this.wetness) g.dispose();
+    this.wetness = [];
     for (const m of this.panes) m.geometry.dispose();
     (this.panes[0].material as THREE.Material).dispose();
   }
