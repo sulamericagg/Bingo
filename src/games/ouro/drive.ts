@@ -258,6 +258,9 @@ export class Drive {
     if (rig.s > this.road.L - 520) this.front.update(rig.s, dt);
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, false, 1);
     const sp = Math.abs(rig.v);
+    motor.record();
+    motor.inside = this.view === 'cabine' ? 1 : 0;
+    motor.jake = this.ret > 0;
     motor.set(dt, 'truck', Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
   tons = 22;
