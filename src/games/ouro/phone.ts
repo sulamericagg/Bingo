@@ -5,7 +5,7 @@ import type { P3 } from '../../3d/model/mb';
 import { Screen } from '../garimpo/models/cockpit';
 
 export interface Alert {
-  kind: 'radar' | 'posto' | 'sinistro' | 'obra';
+  kind: 'radar' | 'posto' | 'sinistro' | 'obra' | 'fogo';
   /** metros que faltam */
   m: number;
   limit?: number;
@@ -38,6 +38,20 @@ function icon(x: CanvasRenderingContext2D, k: Alert['kind'], cx: number, cy: num
     x.stroke();
     x.fillRect(-0.07, -0.22, 0.14, 0.32);
     x.fillRect(-0.07, 0.17, 0.14, 0.13);
+  } else if (k === 'fogo') {
+    // labareda com o miolo vazado
+    x.beginPath();
+    x.moveTo(0.06, -0.68);
+    x.bezierCurveTo(0.12, -0.3, 0.52, -0.12, 0.46, 0.24);
+    x.bezierCurveTo(0.4, 0.62, -0.4, 0.66, -0.46, 0.2);
+    x.bezierCurveTo(-0.48, -0.04, -0.34, -0.16, -0.24, -0.34);
+    x.bezierCurveTo(-0.2, -0.2, -0.14, -0.14, -0.08, -0.12);
+    x.bezierCurveTo(-0.12, -0.34, -0.08, -0.54, 0.06, -0.68);
+    x.fill();
+    x.fillStyle = col;
+    x.beginPath();
+    x.arc(0.02, 0.28, 0.17, 0, 7);
+    x.fill();
   } else if (k === 'radar') {
     x.beginPath();
     x.roundRect(-0.56, -0.42, 0.78, 0.46, 0.09);

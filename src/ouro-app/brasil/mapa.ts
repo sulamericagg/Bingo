@@ -14,6 +14,7 @@ import { Balsa, Terra } from './amazonia';
 import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
 import { PAINEL } from './letreiro';
+import { Paisagem } from './paisagem';
 import { type Escala, Gado, kmReal, viagem } from './index';
 
 export { caminho } from './rota';
@@ -51,11 +52,12 @@ export const mapa: Mapa = {
   },
   // o mesmo tamanho que a rota terá: a escala mais os dois pátios
   dirige: (km) => Math.round((km / ESCALA + 0.7) * 10) / 10,
-  abre(job, s): Trajeto & { resumo(): { terra: number; balsas: number; pontes: number; madeira: number }; vida(): Acontece | null; outdoors(): { s: number; lado: 1 | -1; i: number }[] } {
+  abre(job, s): Trajeto & { resumo(): { terra: number; balsas: number; pontes: number; madeira: number }; vida(): Acontece | null; outdoors(): { s: number; lado: 1 | -1; i: number }[]; paisagem(): Paisagem | null } {
     usaAtlas(universo);
     const { rota, road, look, lugares } = viagem([L[job.from].id, L[job.to].id], ESCALA, s, job.seed);
     let gado: Gado | null = null;
     let vida: Acontece | null = null;
+    let longe: Paisagem | null = null;
     let quem: Jogo['eu'] | null = null;
     let terra: Terra | null = null;
     let dono: Jogo | null = null;
@@ -112,6 +114,7 @@ export const mapa: Mapa = {
         lugares.land = land;
         gado = new Gado(cena, road, look, nivel);
         vida = new Acontece(cena, land, road, look, gado, nivel, jogo, vale(), () => duros);
+        if (remoto().evento) longe = new Paisagem(cena, land, road, look, nivel, jogo, job.seed);
         quem = jogo.eu;
         dono = jogo;
         if (rota.temTerra) terra = new Terra(road, land, jogo, job.sky);
@@ -122,10 +125,11 @@ export const mapa: Mapa = {
       quadro(cam, dt, q, t) {
         vida?.update(dt, t, quem?.() ?? { s: q, lat: 0, v: 0 }, cam.position);
         gado?.update(cam, dt, q, t);
+        longe?.update(cam, dt, t);
         terra?.quadro(dt, t);
         for (const b of balsas) b.quadro(t, dono!);
       },
-      avisos: (q) => vida?.avisos(q) ?? [],
+      avisos: (q) => [...(vida?.avisos(q) ?? []), ...(longe?.avisos(q) ?? [])],
       comunica() {
         const s = vida?.pede(quem?.() ?? { s: -1e9, lat: 0, v: 0 });
         return s === undefined || s === null ? null : { br: rota.rodovia(s), km: Math.round(rota.km(s) / 1000) };
@@ -134,11 +138,15 @@ export const mapa: Mapa = {
       /** o que está acontecendo (conferência) */
       vida: () => vida,
       outdoors: () => lugares.outdoors,
+      paisagem: () => longe,
       shift(dx, dz) {
         gado?.shift();
         vida?.shift(dx, dz);
+        longe?.shift();
       },
       fecha() {
+        longe?.dispose();
+        longe = null;
         vida?.dispose();
         vida = null;
         gado?.dispose();

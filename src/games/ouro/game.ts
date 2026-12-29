@@ -1115,6 +1115,13 @@ export class Ouro implements MiniGameHandle {
       if (d.alert?.kind === 'sinistro') {
         if (!this.avisado) this.swap(t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.'), 'warning');
         this.avisado = true;
+      } else if (d.alert?.kind === 'fogo') {
+        if (!this.avisado) {
+          const s = t('ouro.fogo', 'Rádio: fogo no mato à frente. Bombeiros trabalhando na beira da pista, fumaça na faixa.');
+          speak(s);
+          this.swap(s, 'warning');
+        }
+        this.avisado = true;
       } else if (!d.alert) this.avisado = false;
       if (d.fuel < 0.15 && !this.low) {
         this.low = true;

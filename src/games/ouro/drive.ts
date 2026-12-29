@@ -507,7 +507,7 @@ export class Drive {
     const over = this.radars.step(dt, front, rig.v > 0 ? kmh : 0, this.camera);
     if (over > 0) this.onFlash?.(over, Math.round(kmh - over));
     const r = rig.v >= 0 ? this.radars.next(front) : null;
-    const a = this.via?.avisos?.(front).find((q) => q.s > front && q.s - front < (q.kind === 'sinistro' ? 1600 : 600));
+    const a = this.via?.avisos?.(front).find((q) => q.s > front && q.s - front < (q.kind === 'obra' ? 600 : 1600));
     if (a && (!r || r[0] > 350)) this.alert = { kind: a.kind, m: a.s - front };
     else if (r) this.alert = { kind: 'radar', m: r[0], limit: r[1], over: kmh > r[1] + 1 };
     else {
