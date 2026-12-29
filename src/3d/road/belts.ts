@@ -3,7 +3,7 @@
  *  Lavoura = touceiras instanciadas perto da pista + um tapete ondulado de copa para o fundo (barato).
  * ============================================================ */
 import * as THREE from 'three';
-import { hash3 } from '../nature';
+import { hash3, vnoise2 } from '../nature';
 import type { Road } from './road';
 
 export type Belt = 'mata' | 'milho' | 'girassol' | 'pasto' | 'campo' | 'arroz' | 'soja';
@@ -132,10 +132,32 @@ export function cropGeo(kind: Crop, seed: number, lite: boolean): THREE.BufferGe
     }
   return m.build();
 }
+const mix3 = (o: number[], a: number[], b: number[], k: number) => {
+  for (let i = 0; i < 3; i++) o[i] = a[i] + (b[i] - a[i]) * k;
+};
+const rampa = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const divisa = (x: number) => Math.min(x - Math.floor(x), Math.floor(x) + 1 - x);
+/** o que há em (s, a) da roça: planta (cheio 1) ou carreador/taipa (0), tom e maturação do talhão. Divisa sempre torta */
+export function talhao(s: number, a: number, side: number, kind: Crop): { cheio: number; tom: number; maduro: number } {
+  const w = (vnoise2(s / 37, a / 23 + side * 9, 91) - 0.5) * 16;
+  const w2 = (vnoise2(s / 9, a / 9 + side * 5, 92) - 0.5) * 2.2;
+  // divisa de través e a estrada de fazenda ao comprido, que muda de lugar a cada talhão
+  const u = (s + w + w2 + vnoise2(s / 260, side * 3, 93) * 130) / 132;
+  const n = Math.floor(u);
+  const meio = 41 + hash3(n, side, 94) * 22 + w * 0.5 + w2;
+  let cheio = rampa(1.3, 3.1, Math.min(divisa(u) * 132, Math.abs(a - meio)));
+  // taipa do arroz: camalhão baixo que segue a curva de nível, com o canal ao lado
+  if (kind === 'arroz') cheio = Math.min(cheio, 0.25 + 0.75 * rampa(0.35, 1.25, divisa(a / 9.5 + vnoise2(s / 44, side * 7, 95) * 3.2) * 9.5));
+  const q = n * 2 + (a > meio ? 1 : 0);
+  return { cheio, tom: 0.86 + hash3(q, side, 97) * 0.3, maduro: Math.min(1, Math.max(0, hash3(q, side, 96) * 1.15 - 0.1 + (vnoise2(s / 28, a / 28, 98) - 0.5) * 0.5)) };
+}
 /** tapete da lavoura longe da pista, seguindo o relevo; `y(s, lat)` devolve null onde não pode */
 export function carpet(road: Road, s0: number, s1: number, side: number, kind: Crop, y: (s: number, lat: number) => number | null, lite: boolean, k?: (s: number, lat: number) => number, de = CROP1): THREE.BufferGeometry | null {
-  const nu = lite ? 10 : 18;
-  const nv = lite ? 16 : 34;
+  const nu = lite ? 12 : 20;
+  const nv = lite ? 26 : 40;
   const P: number[] = [];
   const C: number[] = [];
   const I: number[] = [];
@@ -144,6 +166,8 @@ export function carpet(road: Road, s0: number, s1: number, side: number, kind: C
   const H = cropH(kind) - (low ? 0.18 : 0.35);
   let any = false;
   const good: boolean[] = [];
+  const look = road.plan?.look;
+  const cor = [0, 0, 0];
   for (let j = 0; j <= nv; j++) {
     const a = de - 1.6 + (j / nv) * (FIELD - de + 1.6);
     for (let i = 0; i <= nu; i++) {
@@ -152,19 +176,33 @@ export function carpet(road: Road, s0: number, s1: number, side: number, kind: C
       const h = y(s, lat);
       road.sample(s, O);
       const r = hash3(i + Math.round(s0), j, 9);
-      const up = low ? H * (j % 2 ? 1 : 0.86) + (r - 0.5) * 0.12 : H * (j % 2 ? 1 : 0.72) + (r - 0.5) * 0.35;
-      const q = k ? k(s, lat) : 1;
-      const edge = i === 0 || i === nu || j === 0 || j === nv;
-      P.push(O[0] + Math.cos(O[3]) * lat, (h ?? O[1] - 6) + (edge ? up * 0.86 : up) * (0.12 + 0.88 * q), O[2] - Math.sin(O[3]) * lat);
-      good.push(h !== null && q > 0.04);
-      const v = (j % 2 ? 1 : low ? 0.8 : 0.55) * (0.82 + r * 0.36);
-      if (kind === 'arroz') C.push(0.42 * v, 0.41 * v, 0.1 * v);
-      else if (kind === 'soja') C.push(0.13 * v, 0.27 * v, 0.045 * v);
-      else if (kind === 'milho') {
-        const p = r > 0.6 ? 1 : 0;
-        C.push((0.15 + p * 0.16) * v, (0.27 + p * 0.06) * v, (0.05 + p * 0.03) * v);
-      } else if (r > 0.42) C.push(0.8 * v, 0.52 * v, 0.03 * v);
-      else C.push(0.16 * v, 0.27 * v, 0.05 * v);
+      // cada talhão com o seu tamanho, tom e maturação; entre eles, carreador de terra
+      const t = talhao(s, a, side, kind);
+      const up = low ? H * (j % 2 ? 1 : 0.8) + (r - 0.5) * 0.14 : H * (j % 2 ? 1 : 0.72) + (r - 0.5) * 0.35;
+      const beira = k ? k(s, lat) : 1;
+      const q = Math.min(beira, t.cheio);
+      P.push(O[0] + Math.cos(O[3]) * lat, (h ?? O[1] - 6) + 0.05 + up * q, O[2] - Math.sin(O[3]) * lat);
+      good.push(h !== null && beira > 0.03);
+      const v = (j % 2 ? 1 : low ? 0.74 : 0.55) * (0.8 + r * 0.34) * t.tom;
+      if (kind === 'arroz') mix3(cor, [0.2, 0.25, 0.065], [0.4, 0.35, 0.115], t.maduro);
+      else if (kind === 'soja') mix3(cor, [0.135, 0.19, 0.05], [0.33, 0.28, 0.1], t.maduro * 0.8);
+      else if (kind === 'milho') mix3(cor, [0.15, 0.225, 0.055], [0.37, 0.31, 0.13], Math.min(1, t.maduro * 0.7 + (r > 0.6 ? 0.3 : 0)));
+      else if (r > 0.42) mix3(cor, [0.8, 0.52, 0.03], [0.6, 0.4, 0.06], t.maduro);
+      else mix3(cor, [0.16, 0.25, 0.06], [0.24, 0.24, 0.08], t.maduro);
+      // beira: some na cor do campo; carreador e taipa: terra batida
+      const so = look?.soil(s);
+      const e = Math.min(1, q * 1.5);
+      const mist = so ? e * e * (3 - 2 * e) : 1;
+      const terra = t.cheio < 0.5 ? 1 - t.cheio * 2 : 0;
+      const g = 0.86 + r * 0.24;
+      for (let c = 0; c < 3; c++) {
+        let chao = 0;
+        if (so) {
+          const campo = (so.grass[c] + (so.dry[c] - so.grass[c]) * 0.4 * so.dryK) * g;
+          chao = campo + ((so.dirt[c] * 0.62 + 0.05) * g - campo) * terra * 0.8;
+        }
+        C.push(chao + (cor[c] * v - chao) * mist);
+      }
     }
   }
   const W = nu + 1;

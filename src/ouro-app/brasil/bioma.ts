@@ -527,10 +527,13 @@ acude(s: number): Acude | null {
     const sd = Math.sign(lat);
     const n = vnoise2(s / 13, sd * 31 + a / 19, 17);
     // some perto da pista e no fundo em linha torta, e nas pontas da roça
-    let k = ss(0, 2.4, a - 13.2 - n * 2.6) * (1 - ss(0, 7, a - 57 - n * 15));
+    // a roça começa e acaba onde o terreno deixou: nas duas beiras a linha anda dezenas de metros
+    const lo = vnoise2(s / 92, sd * 13, 18);
+    const lo2 = vnoise2(s / 70, sd * 17, 19);
+    let k = ss(0, 5, a - 13.4 - n * 4 - lo * 16) * (1 - ss(0, 9, a - 46 - lo2 * 20 - n * 8));
     const f = this.belt(s, sd);
     for (const d of [5, 11, 18]) {
-      const j = d * (0.6 + n * 0.8);
+      const j = d * (0.5 + n * 0.9) + lo * 14;
       if (this.belt(s + j, sd) !== f) k = Math.min(k, (d - 5) / 18);
       if (this.belt(s - j, sd) !== f) k = Math.min(k, (d - 5) / 18);
     }
