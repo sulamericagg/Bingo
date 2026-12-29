@@ -72,7 +72,7 @@ export function joyRadius(): number {
   // px CSS por mm ≈ 96/25.4 em telas de celular Android (densidade normalizada pelo WebView)
   const mm = 96 / 25.4;
   const base = Math.max(46, Math.min(84, Math.max(11 * mm, short * 0.12)));
-  return base * JOY_MUL[controls.joySize] * ergo().scale;
+  return base * 1.2 * JOY_MUL[controls.joySize] * ergo().scale; // o analógico encolhe menos que os botões: precisa de curso
 }
 
 export class Joystick implements TouchClaimer {
@@ -191,7 +191,12 @@ export class Joystick implements TouchClaimer {
     const E = edges();
     if (x < E.l * 0.5 || x > rect.width - E.r * 0.5 || y > rect.height - E.b * 0.5) return false;
     const w = rect.width * this.o.zoneWidth;
-    return this.side === 'left' ? x < w : x > rect.width - w;
+    if (this.side === 'left' ? x >= w : x <= rect.width - w) return false;
+    // só em volta do anel (do canto até ~2,3 raios além do centro): o resto da tela é de olhar e dos botões
+    this.calcHome();
+    const reach = this.R * 2.3;
+    const inner = this.side === 'left' ? x - this.homeX : this.homeX - x;
+    return inner < reach && this.homeY - y < reach;
   }
   down(e: PointerEvent, x: number, y: number): void {
     this.pid = e.pointerId;

@@ -108,6 +108,9 @@ class Batch {
       this.geos[i].setAttribute('aFade', this.F);
     });
   }
+  reserve(n: number): void {
+    if (n > this.cap) this.grow(n);
+  }
   push(mat: Float32Array, o: number, col: Float32Array, c: number, fade: number): void {
     if (this.n >= this.cap) this.grow(this.cap * 2);
     const i = this.n++;
@@ -220,6 +223,13 @@ export class LodField {
     return this.kind[id];
   }
 
+  matrixOf(id: number, out: THREE.Matrix4): THREE.Matrix4 {
+    return out.fromArray(this.mat, id * 16);
+  }
+  colorOf(id: number, out: THREE.Color): THREE.Color {
+    return out.setRGB(this.col[id * 3], this.col[id * 3 + 1], this.col[id * 3 + 2]);
+  }
+
   addModel(m: LodModel): number {
     const b = m.levels.map((l) => new Batch(l.parts, this.group, !!this.o.receiveShadow, false));
     const sl = m.shadow ?? m.levels.length - 1;
@@ -262,10 +272,6 @@ export class LodField {
     this.setMatrix(id, m);
     return id;
   }
-  /** posição, giro e tamanho em vigor da peça */
-  matrixOf(id: number, out: THREE.Matrix4): THREE.Matrix4 {
-    return out.fromArray(this.mat, id * 16);
-  }
   setMatrix(id: number, m: THREE.Matrix4): void {
     m.toArray(this.mat, id * 16);
     m.decompose(_v, _q, _s);
@@ -295,9 +301,6 @@ export class LodField {
     this.on[id] = v ? 1 : 0;
     this.dirty = true;
   }
-  colorOf(id: number, out: THREE.Color): THREE.Color {
-    return out.fromArray(this.col, id * 3);
-  }
   setColor(id: number, r: number, g: number, b: number): void {
     this.col[id * 3] = r;
     this.col[id * 3 + 1] = g;
@@ -310,10 +313,16 @@ export class LodField {
     const b = this.blocks.get(k)!;
     b.ids.splice(b.ids.indexOf(id), 1);
     b.dirty = true;
+    // mundo que anda para a frente: bloco que esvaziou sai da lista
+    if (!b.ids.length) this.blocks.delete(k);
     this.blk[id] = null;
     this.on[id] = 0;
     this.free.push(id);
     this.dirty = true;
+  }
+  /** já deixa lugar para n cópias de cada modelo (sem crescer no meio do jogo) */
+  reserve(n: number): void {
+    for (const m of this.models) for (const b of m.b) b.reserve(n);
   }
   /** nível em uso: 0..n (malha), 254 cartaz, 255 fora */
   levelOf(id: number): number {

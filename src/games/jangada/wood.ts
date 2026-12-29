@@ -12,6 +12,8 @@ import type { Biome, TreeK } from './biomes';
 
 const _m = new THREE.Matrix4();
 const _c = new THREE.Color();
+const _p = new THREE.Vector3();
+const _q = new THREE.Vector3();
 
 /** o que cada bioma planta quando pede uma árvore "genérica" */
 function specOf(b: Biome, k: TreeK | 'palm' | 'bamboo'): TreeSpec {
@@ -33,7 +35,7 @@ function specOf(b: Biome, k: TreeK | 'palm' | 'bamboo'): TreeSpec {
       return { kind: 'dead', h: 5, seed: 15, trunk: '#6a625c' };
   }
 }
-export type LowK = 'rock0' | 'rock1' | 'bush0' | 'bush1' | 'berry' | 'fern' | 'flower';
+export type LowK = 'rock0' | 'rock1' | 'bush0' | 'bush1' | 'berry' | 'bare' | 'fern' | 'flower';
 
 export class IsleWood {
   readonly f: Forest;
@@ -70,7 +72,8 @@ export class IsleWood {
     if (k === 'rock0' || k === 'rock1') {
       const s = k === 'rock0' ? 4 : 9;
       i = f.prop(natureBoulder(s, { mossK: 0.75 }), natureBoulder(s, { mossK: 0.75, lod: 1 }), 5);
-    } else if (k === 'berry') i = f.prop(natureBerryBush(berry), natureBerryBush(berry), 6);
+    } else if (k === 'berry') i = f.prop(natureBerryBush(berry, 3, { lod: 0 }), natureBerryBush(berry), 6);
+    else if (k === 'bare') i = f.prop(natureBerryBush('#ffffff', 3, { lod: 0, ripe: false }), natureBerryBush('#ffffff', 3, { ripe: false }), 6);
     else if (k === 'fern') i = f.prop(natureFern(9), natureFern(9, 1), 12);
     else if (k === 'flower') i = f.prop(natureFlowers(5), null, 12);
     else i = f.prop(natureBush(k === 'bush0' ? 1 : 2), natureBush(k === 'bush0' ? 1 : 2, 1), 7);
@@ -79,6 +82,29 @@ export class IsleWood {
   }
   low(k: LowK, x: number, y: number, z: number, s: number, tint: THREE.Color, up?: THREE.Vector3, berry = ''): number {
     return this.f.place(this.prop(k, berry), x, y, z, s, hash3(Math.round(x * 10), Math.round(z * 10), 43) * 6.283, tint, up);
+  }
+  /** meio do tronco do coqueiro na altura `y` acima do pé (deslocamento em x, z; y = altura do topo do tronco) */
+  trunkAt(id: number, y: number, out: THREE.Vector3): THREE.Vector3 {
+    const ax = this.f.geometryOf(id).userData.trunk as THREE.Vector3[] | undefined;
+    if (!ax) return out.set(0, 5, 0);
+    this.f.field.matrixOf(id, _m).setPosition(0, 0, 0);
+    const top = _p.copy(ax[ax.length - 1]).applyMatrix4(_m).y;
+    out.copy(ax[ax.length - 1]).applyMatrix4(_m);
+    for (let i = 1; i < ax.length; i++) {
+      _p.copy(ax[i]).applyMatrix4(_m);
+      if (_p.y < y && i < ax.length - 1) continue;
+      _q.copy(ax[i - 1]).applyMatrix4(_m);
+      out.lerpVectors(_q, _p, Math.min(1, Math.max(0, (y - _q.y) / Math.max(0.01, _p.y - _q.y))));
+      break;
+    }
+    out.y = top;
+    return out;
+  }
+  /** troca o arbusto maduro pelo mesmo sem frutas; devolve o número novo */
+  picked(id: number): number {
+    this.f.field.matrixOf(id, _m);
+    this.f.remove(id);
+    return this.f.field.add(this.prop('bare', ''), _m, _c.setRGB(1, 1, 1));
   }
   /** solta a planta da mata: um pivô no pé dela com a malha igual (para balançar e cair) */
   loose(id: number, pivot: THREE.Object3D): void {

@@ -11,11 +11,10 @@ import { HoverHighlight } from '../../3d/common/interact/highlight';
 import type { Tier } from '../../core/quality';
 import { Particles } from '../../3d/common/particles';
 import { SKINS } from '../../game/skins';
-import { BENCH_POS, CDEFS, CHEST_POS, SEATS, SEAT_R, CK, DAY_LEN, DUSK, FIRE_LV, FIRE_MAX_LV, ITEM, WORLD_R, CAMP_R, TAU } from './data';
+import { BENCH_POS, CDEFS, CHEST_POS, SEATS, SEAT_R, CK, DAY_LEN, DUSK, ITEM, WORLD_R, CAMP_R, TAU } from './data';
 import { heldKind } from './items';
 import { LootView } from './lootview';
 import { FpView } from './fpview';
-import { fireLvLabel } from './hud';
 import type { Ev, Player, Sim } from './sim';
 import { NK, TK, treeR } from './world';
 import { ic } from './icons';
@@ -24,7 +23,7 @@ import { BuildView } from './build/view'; // BUILD
 // PAPER: Bloops 2D de papel (src/3d/paper) — opção "Personagem 2D" + chave PAPER_GAMES.noites
 import { PaperChar, mySpec, npcSpec, paperOn, specOf, type PaperTool } from '../../3d/paper';
 import { squad } from '../../party/squad';
-import { BlobShadows, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, setNaturePush, natureQ, type GrassSource } from '../../3d/nature';
+import { BlobShadows, Felling, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, setNaturePush, natureQ, type GrassSource } from '../../3d/nature';
 import {
   G,
   PB,
@@ -37,9 +36,8 @@ import {
   iconSprite,
   itemGeo,
   logGeo,
-  nodeGeo,
+  bareBushGeo, nodeGeo,
   shadowBodyGeo,
-  stumpGeo,
   structModel,
   toolMesh,
   treeSpec,
@@ -128,28 +126,6 @@ interface CRig {
   yaw: number;
   seen: boolean;
 }
-interface Fall {
-  m: THREE.Mesh;
-  /** tempo desde que começou a cair (s); < 0 = já estava deitada */
-  t: number;
-  dx: number;
-  dz: number;
-  /** já bateu no chão */
-  hit: boolean;
-  h: number;
-  col: string;
-  /** sacode ao levar golpe */
-  shake: number;
-}
-interface Notch {
-  g: THREE.Group;
-  cut: THREE.Mesh;
-  core: THREE.Mesh;
-  prog: number;
-  shown: number;
-}
-/** raio do tronco na altura do corte (por tipo de árvore, escala 1) */
-const TRUNK_R = [0.22, 0.2, 0.2, 0.17];
 /** altura do corte (escala 1) — bate com o topo do toco */
 export const CUT_Y = 0.72;
 
@@ -233,7 +209,6 @@ export class View {
   private wood: Forest;
   private treeId: number[] = [];
   private leafFx: LeafBurst;
-  private stumps: THREE.InstancedMesh;
   private nodes: THREE.InstancedMesh[] = [];
   private chests: THREE.InstancedMesh[] = [];
   private flames: THREE.Mesh[] = [];
@@ -259,10 +234,17 @@ export class View {
   private paper = paperOn('noites');
   private structs = new Map<number, THREE.Object3D>();
   private flashes = new Map<number, THREE.Mesh>();
-  /** árvores caídas (id do Felled → malha) */
-  private falls = new Map<number, Fall>();
-  private notches = new Map<number, Notch>();
-  private notchMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  /** corte, queda, tocos e troncos caídos */
+  fell!: Felling;
+  /** árvore de cada tronco caído e o que já levou */
+  private logSeen = new Map<number, { i: number; hp: number }>();
+  private cutVer = -1;
+  private warmIn = 5;
+  private stumpVer = -1;
+  private lastPrep = 0;
+  private stumpI = 0;
+  /** o que a pessoa mira com o machado na mão (árvore: ângulo e altura; tronco caído: metros do corte) */
+  aimAt: { k: 'tree' | 'log'; i: number; a: number; y: number; d: number } | null = null;
   loot: LootView;
   fp: FpView;
   /** câmera em 1ª pessoa (o próprio boneco some; o item aparece na mão) */
@@ -270,13 +252,9 @@ export class View {
   private meId = '';
   fpPitch = -0.1;
   private chestMesh: THREE.Mesh;
-  private fireSign: THREE.Sprite;
-  private fireSignKey = '';
   private rescueV!: RescueView;
   /** base da faixa do HUD do topo em px (a placa da fogueira some se subir até lá) */
   hudTop: () => number = () => 60;
-  private fireSignCtx: CanvasRenderingContext2D;
-  private fireSignTex: THREE.CanvasTexture;
   private storeKey = '';
   private shake = new Map<number, number>();
   private fireflies: THREE.Points;
@@ -298,7 +276,7 @@ export class View {
   private grass: GrassField;
   private blobs: BlobShadows;
   /** nós de recurso: os que são planta trazem folha recortada; os demais caem no branco do atlas */
-  private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3 });
+  private nodeMat = natureMat({ amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.3, rock: true });
 
   constructor(
     private wrap: HTMLElement,
@@ -384,13 +362,24 @@ export class View {
     const tsp = [0, 1, 2, 3].map((k) => this.wood.species(treeSpec(k as TK), tier >= 2 ? 2 : 1));
     this.treeId = W.trees.map((t) => this.wood.plant(tsp[t.k], t.x, W.height(t.x, t.z) - 0.15, t.z, { s: t.s, rot: t.rot, lean: 0 }));
     this.wood.ready(); // cartazes prontos antes do primeiro quadro
-    this.stumps = new THREE.InstancedMesh(stumpGeo(), vcMat(), W.trees.length);
-    this.stumps.count = 0;
-    this.stumps.frustumCulled = false;
-    sc.add(this.stumps);
-    for (let k = 0; k <= NK.Sap; k++) {
-      const n = W.nodes.filter((q) => q.k === k).length;
-      const im = new THREE.InstancedMesh(nodeGeo(k as NK), this.nodeMat, Math.max(1, n));
+    this.fell = new Felling(sc, this.wood, {
+      height: (x, z) => W.height(x, z),
+      wind: { amp: 0.004, y0: 1, rustle: 0.03, wrap: 0.45 },
+      shadow: tier >= 3,
+      cutY: CUT_Y + 0.1,
+      onLand: (x, _y, z, len, key) => {
+        const y = W.height(x, z);
+        const i = this.logSeen.get(key)?.i;
+        this.leafFx.emit(this.q.particles >= 0.8 ? 50 : 26, x, y + 0.7, z, len * 0.25, TREE_LEAF[i === undefined ? 0 : W.trees[i].k], 3);
+        this.parts.burst(x, 0.4 + y, z, 14, 'poof', '#e8dcc0', 2.2);
+        this.onFallHit?.(x, z);
+      },
+    });
+    // o último é o arbusto já colhido
+    for (let k = 0; k <= NK.Sap + 1; k++) {
+      const bare = k > NK.Sap;
+      const n = W.nodes.filter((q) => q.k === (bare ? NK.Bush : k)).length;
+      const im = new THREE.InstancedMesh(bare ? bareBushGeo() : nodeGeo(k as NK), this.nodeMat, Math.max(1, n));
       im.count = 0;
       im.frustumCulled = false;
       sc.add(im);
@@ -470,17 +459,6 @@ export class View {
     this.chestMesh.rotation.y = Math.atan2(-CHEST_POS[0], -CHEST_POS[1]);
     sc.add(this.chestMesh);
     // placa da fogueira: tempo restante + nível
-    const fc = document.createElement('canvas');
-    fc.width = 256;
-    fc.height = 112;
-    this.fireSignCtx = fc.getContext('2d')!;
-    this.fireSignTex = new THREE.CanvasTexture(fc);
-    this.fireSignTex.colorSpace = THREE.SRGBColorSpace;
-    this.fireSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.fireSignTex, fog: false, depthTest: false, transparent: true, sizeAttenuation: false }));
-    // tamanho fixo na tela (legível de longe)
-    this.fireSign.scale.set(0.34, 0.149, 1);
-    this.fireSign.renderOrder = 30;
-    sc.add(this.fireSign);
     this.build = new BuildView(sc, sim, this.parts); // BUILD
     this.rescueV = new RescueView(sc, sim);
 
@@ -571,7 +549,7 @@ export class View {
     this.tierNow = tier;
     const old = this.q;
     this.q = { ...vq(tier), lights: old.lights, spot: old.spot, deco: old.deco };
-    this.renderer.setPixelRatio(this.q.pr);
+    this.sizeDirty = true;
     this.parts.budget = this.embers.budget = this.q.particles;
     const nq = natureQ(tier);
     this.wood.setTier(tier);
@@ -580,10 +558,19 @@ export class View {
     this.lastBuild.x = 1e9;
   }
 
+  /** mexer no tamanho apaga o canvas: só marca aqui e aplica logo antes do próximo desenho (senão pisca um quadro preto) */
   resize(): void {
+    this.sizeDirty = true;
+  }
+  private sizeDirty = false;
+  private applySize(): void {
+    this.sizeDirty = false;
     const w = this.wrap.clientWidth || innerWidth;
     const h = this.wrap.clientHeight || innerHeight;
-    this.renderer.setSize(w, h);
+    const c = this.renderer.domElement;
+    const pr = this.q.pr;
+    if (this.renderer.getPixelRatio() !== pr) this.renderer.setPixelRatio(pr);
+    if (c.width !== Math.floor(w * pr) || c.height !== Math.floor(h * pr) || c.style.width !== w + 'px') this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.fp.setAspect(w / h);
@@ -595,29 +582,29 @@ export class View {
     const W = s.w;
     const D = this.q.draw;
     const D2 = D * D;
-    let st = 0;
+    const cut: number[] = [];
     this.blobs.begin();
     W.trees.forEach((t, i) => {
-      this.wood.setVisible(this.treeId[i], !s.treeT[i]);
+      this.wood.setVisible(this.treeId[i], !s.treeT[i] && !this.fell.isCut(this.treeId[i]));
+      if (s.treeT[i]) cut.push(this.treeId[i]);
       const dx = t.x - cx;
       const dz = t.z - cz;
       if (dx * dx + dz * dz > D2) return;
       const ty = W.height(t.x, t.z) - 0.15;
       if (!s.treeT[i] && dx * dx + dz * dz < 45 * 45) this.blobs.push(t.x, ty + 0.15, t.z, t.s * (t.k === TK.Pine ? 1.25 : 1.55));
-      if (s.treeT[i]) {
-        this.stumps.setMatrixAt(st++, _m.compose(_v.set(t.x, ty, t.z), _q.setFromAxisAngle(UP, t.rot), _s.set(t.s * 0.9, (CUT_Y * t.s + 0.15) / 0.46, t.s * 0.9)));
-      }
     });
-    this.stumps.count = st;
-    this.stumps.instanceMatrix.needsUpdate = true;
+    this.fell.stumps(cut);
     this.blobs.end();
     const nc = new Array(this.nodes.length).fill(0);
     W.nodes.forEach((n, i) => {
-      if (s.nodeT[i]) return;
+      // arbusto colhido continua ali, sem as frutas
+      const bare = !!s.nodeT[i];
+      if (bare && n.k !== NK.Bush) return;
       const dx = n.x - cx;
       const dz = n.z - cz;
       if (dx * dx + dz * dz > D2) return;
-      this.nodes[n.k].setMatrixAt(nc[n.k]++, _m.compose(_v.set(n.x, W.height(n.x, n.z) - 0.05, n.z), _q.setFromAxisAngle(UP, n.rot), _s.setScalar(1)));
+      const nk = bare ? this.nodes.length - 1 : n.k;
+      this.nodes[nk].setMatrixAt(nc[nk]++, _m.compose(_v.set(n.x, W.height(n.x, n.z) - 0.05, n.z), _q.setFromAxisAngle(UP, n.rot), _s.setScalar(1)));
     });
     this.nodes.forEach((m, k) => {
       m.count = nc[k];
@@ -922,7 +909,7 @@ export class View {
       case 'chop': {
         const t = this.sim.w.trees[e.n ?? -1];
         const a = e.a ?? 0;
-        const cy = t ? s0(t) : 0.4;
+        const cy = e.i ? +e.i / 100 : 0.4;
         // lascas claras saem do corte, casca escura e umas folhas lá de cima
         const hx = x + Math.sin(a) * 0.35;
         const hz = z + Math.cos(a) * 0.35;
@@ -939,8 +926,6 @@ export class View {
         this.lastBuild.ver = -1;
         break;
       case 'logchop': {
-        const f = this.falls.get(e.n ?? -1);
-        if (f) f.shake = 0.25;
         this.parts.burst(x, 0.6 + this.sim.w.height(x, z), z, 10, 'chunk', '#f3d9a8', 2.6);
         this.parts.burst(x, 0.6 + this.sim.w.height(x, z), z, 5, 'chunk', '#4fb05a', 2);
         break;
@@ -1060,6 +1045,10 @@ export class View {
     for (const [i, t] of this.shake) {
       const tr = s.w.trees[i];
       const nt = t - dt;
+      if (this.fell.isCut(this.treeId[i])) {
+        this.shake.delete(i);
+        continue;
+      }
       const a = nt > 0 ? Math.sin(nt * 60) * 0.05 * nt * 3 : 0;
       this.wood.field.setMatrix(this.treeId[i], _m.compose(_v.set(tr.x, s.w.height(tr.x, tr.z) - 0.15, tr.z), _q.setFromAxisAngle(UP, tr.rot).multiply(_q2.setFromAxisAngle(_s.set(1, 0, 0), a)), _s.setScalar(tr.s)));
       if (nt <= 0) this.shake.delete(i);
@@ -1072,7 +1061,6 @@ export class View {
     this.meId = me?.id ?? '';
     this.updPlayers(dt, me?.id ?? '');
     this.updFelled(dt);
-    this.updNotches(dt);
     this.updStores();
     this.loot.night = 1 - this.sunAmt;
     this.loot.update(dt, camX, camZ, this.q.draw);
@@ -1121,7 +1109,8 @@ export class View {
 
     // foco (contorno pulsante no que dá para usar)
     const fr = this.focusRing;
-    fr.visible = !!focus && !focus.box;
+    // em 1ª pessoa a mira e o rótulo já dizem o alvo: sem anel no chão
+    fr.visible = !!focus && !focus.box && !this.firstPerson;
     const fb = focus?.box;
     if (fb) {
       _box.min.set(fb.x - fb.s[0] / 2, fb.y - fb.s[1] / 2, fb.z - fb.s[2] / 2);
@@ -1219,7 +1208,6 @@ export class View {
     // chamas: maiores por nível, encolhem quando o tempo acaba, e "acendem" quando algo cai no fogo
     const lowK = Math.min(1, left / 60);
     const fs = fr > 0 ? (0.35 + 0.75 * Math.sqrt(lowK)) * (0.7 + s.fire.lv * 0.3) * (s.fire.big ? 1.2 : 1) * (1 + Math.min(1, s.fire.flare) * 0.3) : 0.0001;
-    this.updFireSign();
     this.fireBase.update(this.time, fr > 0 ? 0.4 + 0.6 * lowK : 0);
     this.flames.forEach((f, i) => {
       const w = [1, 0.7, 0.4][i];
@@ -1306,149 +1294,77 @@ export class View {
   /* ------------------------------ árvores caídas e entalhes ------------------------------ */
   private updFelled(dt: number): void {
     const s = this.sim;
-    const seen = new Set<number>();
-    for (const fe of s.felled) {
-      seen.add(fe.id);
-      let f = this.falls.get(fe.id);
-      const t = s.w.trees[fe.i];
-      if (!f) {
-        const m = new THREE.Mesh(this.wood.geometryOf(this.treeId[fe.i]), this.wood.mat);
-        // gira no entalhe (o toco fica embaixo); o tronco começa no corte
-        m.position.set(t.x, s.w.height(t.x, t.z) - 0.15 + CUT_Y * t.s, t.z);
-        m.scale.setScalar(t.s);
-        const g = new THREE.Group();
-        g.add(m);
-        this.scene.add(m);
-        f = { m, t: fe.age < 0.8 ? 0 : -1, dx: Math.sin(fe.a), dz: Math.cos(fe.a), hit: fe.age >= 0.8, h: 4.6 * t.s, col: TREE_LEAF[t.k], shake: 0 };
-        this.falls.set(fe.id, f);
+    if (this.warmIn > 0 && --this.warmIn === 0) this.fell.warm(this.renderer, this.camera, this.scene);
+    // tocos padrão: um modelo por quadro, no começo
+    if (this.warmIn === 0 && this.stumpI < this.treeId.length && this.time > 1) for (let n = 0; n < 40 && this.stumpI < this.treeId.length; n++) if (this.fell.needStump(this.treeId[this.stumpI++])) break;
+    // em pé, levando machadada
+    if (this.cutVer !== s.verTrees) {
+      this.cutVer = s.verTrees;
+      const on = new Set<number>();
+      for (const [i, h] of s.treeHit) {
+        const t = s.w.trees[i];
+        if (!t || s.treeT[i]) continue;
+        on.add(this.treeId[i]);
+        this.fell.cut(this.treeId[i], this.bitesOf(i), s.treeSide.get(i) ?? 0, Math.min(1, h / t.hp));
       }
-      const END = Math.PI / 2 - 0.1;
-      let a = END;
-      if (f.t >= 0) {
-        f.t += dt;
-        // range (0,35 s) → queda acelerando → quique ao bater
-        const tt = Math.max(0, f.t - 0.35);
-        a = f.t < 0.35 ? f.t * 0.25 + Math.sin(f.t * 40) * 0.015 : Math.min(END, 0.09 + tt * tt * 3.2);
-        if (a >= END && !f.hit) {
-          f.hit = true;
-          const cx = f.m.position.x + f.dx * f.h * 0.65;
-          const cz = f.m.position.z + f.dz * f.h * 0.65;
-          this.leafFx.emit(this.q.particles >= 0.8 ? 50 : 26, cx, s.w.height(cx, cz) + 0.7, cz, f.h * 0.25, f.col, 3);
-          this.parts.burst(cx, 0.4 + s.w.height(cx, cz), cz, 14, 'poof', '#e8dcc0', 2.2);
-          this.onFallHit?.(cx, cz);
+      for (const id of [...this.fell.cutIds()])
+        if (!on.has(id) && !this.fell.isLooked(id)) {
+          const i = this.treeId.indexOf(id);
+          // caiu agora: quem tira é a queda, logo abaixo
+          if (s.felled.some((f) => f.i === i && !this.logSeen.has(f.id))) continue;
+          this.fell.uncut(id);
+          this.wood.setVisible(id, !s.treeT[i]);
         }
-        if (f.hit) a -= Math.abs(Math.sin(f.t * 14)) * 0.06 * Math.max(0, 1 - (f.t - 1.0) * 3);
-        if (f.t > 2) f.t = -1;
-      }
-      f.shake = Math.max(0, f.shake - dt);
-      const sh = f.shake > 0 ? Math.sin(f.shake * 70) * 0.02 : 0;
-      f.m.quaternion.setFromAxisAngle(_v.set(f.dz, 0, -f.dx), a + sh);
     }
-    for (const [id, f] of this.falls)
+    // tocos levando machadada
+    if (this.stumpVer !== s.verTrees) {
+      this.stumpVer = s.verTrees;
+      for (const [i, q] of s.stumps) if (s.treeT[i]) this.fell.stumpCut(this.treeId[i], q.b.map(([a, y, d]) => ({ a, y: y + 0.15, d })), q.low);
+    }
+    // folga entre um golpe e outro: adianta o próximo
+    const P = this.aimAt;
+    if (P !== null && P.k === 'tree' && !s.treeT[P.i]) {
+      const t = s.w.trees[P.i];
+      const R = this.trunkAt(P.i, P.y).r;
+      this.fell.look(this.treeId[P.i], t.x + Math.sin(P.a) * R, s.w.height(t.x, t.z) + P.y, t.z + Math.cos(P.a) * R);
+    } else this.fell.look(-1);
+    if (P && this.time - this.lastPrep > 0.07) {
+      this.lastPrep = this.time;
+      if (P.k === 'tree') this.fell.prep(this.treeId[P.i], { a: P.a, y: P.y + 0.15, d: P.d });
+      else this.fell.prepLog(P.i, P.y, P.d);
+    }
+    const seen = new Set<number>();
+    for (const f of s.felled) {
+      seen.add(f.id);
+      const o = this.logSeen.get(f.id);
+      if (!o) {
+        this.logSeen.set(f.id, { i: f.i, hp: f.hp });
+        this.fell.fell(this.treeId[f.i], f.id, this.bitesOf(f.i), f.a, f.age < 0.8);
+      } else if (f.hp < o.hp) {
+        o.hp = f.hp;
+        this.fell.biteLog(f.id, f.at, 0.25 + 0.6 * (1 - f.hp / f.hp0));
+      }
+    }
+    for (const [id, o] of this.logSeen)
       if (!seen.has(id)) {
         // virou toras: folhas voam e some
-        const cx = f.m.position.x + f.dx * f.h * 0.5;
-        const cz = f.m.position.z + f.dz * f.h * 0.5;
-        this.leafFx.emit(30, cx, this.sim.w.height(cx, cz) + 0.6, cz, f.h * 0.3, f.col, 2.5);
-        this.scene.remove(f.m);
-        this.falls.delete(id);
+        const f = this.fell.logs.get(id);
+        if (f) this.leafFx.emit(30, f.x + f.dx * f.len * 0.5, f.y + 0.4, f.z + f.dz * f.len * 0.5, f.len * 0.3, TREE_LEAF[s.w.trees[o.i].k], 2.5);
+        this.fell.clear(id);
+        this.logSeen.delete(id);
       }
+    this.fell.update(dt);
+  }
+  /** meio e raio do tronco da árvore i a `y` metros do chão */
+  trunkAt(i: number, y: number): { x: number; z: number; r: number } {
+    return this.fell.trunkAt(this.treeId[i], y + 0.15);
+  }
+  private bitesOf(i: number): { a: number; y: number; d: number }[] {
+    // o pé da árvore fica 15 cm enterrado
+    return (this.sim.treeBites.get(i) ?? []).map(([a, y, d]) => ({ a, y: y + 0.15, d }));
   }
   /** hook: árvore bateu no chão (som) */
   onFallHit: ((x: number, z: number) => void) | null = null;
-  /** raio real do tronco na altura do corte (medido na malha de cada tipo) */
-  private trunkR(k: number): number {
-    if (this.trunkRs[k]) return this.trunkRs[k];
-    const pa = this.wood.geometryOf(this.treeId[this.sim.w.trees.findIndex((t) => t.k === k)]).getAttribute('position');
-    let sum = 0;
-    let n = 0;
-    for (let i = 0; i < pa.count; i++) {
-      const y = pa.getY(i);
-      if (Math.abs(y - CUT_Y) > 0.22) continue;
-      const d = Math.hypot(pa.getX(i), pa.getZ(i));
-      if (d > 0.05 && d < 0.7) (sum += d), n++;
-    }
-    return (this.trunkRs[k] = n ? sum / n : TRUNK_R[k]);
-  }
-  private trunkRs: number[] = [];
-  /** entalhe em cunha: "lente" clara na casca (alto no meio, some nas pontas), face de cima clara, de baixo mais escura, fundo escuro */
-  private notchGeo(ang: number, hh: number, p: number): THREE.BufferGeometry {
-    // decalque na casca (r=1): faixa em "lente"; o sombreado claro→escuro→médio dá a cunha cortada
-    const N = 10;
-    const pos: number[] = [];
-    const col: number[] = [];
-    const top = new THREE.Color('#fbe6bc');
-    const mid = new THREE.Color('#e9c48c');
-    const deep = new THREE.Color('#4a2a12').lerp(new THREE.Color('#8a5a30'), 1 - p);
-    const bot = new THREE.Color('#c08850');
-    const ring = (i: number) => -ang / 2 + (i / N) * ang;
-    const push = (a: number, y: number, c: THREE.Color) => {
-      pos.push(Math.sin(a), y, Math.cos(a));
-      col.push(c.r, c.g, c.b);
-    };
-    // linhas: topo, meio-cima, fundo (linha escura), baixo
-    const rows: [number, THREE.Color][] = [
-      [1, top],
-      [0.35, mid],
-      [0, deep],
-      [-0.45, bot],
-    ];
-    for (let i = 0; i < N; i++) {
-      const a0 = ring(i);
-      const a1 = ring(i + 1);
-      const h0 = Math.cos((a0 / (ang / 2)) * (Math.PI / 2));
-      const h1 = Math.cos((a1 / (ang / 2)) * (Math.PI / 2));
-      for (let r = 0; r < rows.length - 1; r++) {
-        const [ya, ca] = rows[r];
-        const [yb, cb] = rows[r + 1];
-        push(a0, ya * h0 * hh, ca), push(a1, ya * h1 * hh, ca), push(a1, yb * h1 * hh, cb);
-        push(a0, ya * h0 * hh, ca), push(a1, yb * h1 * hh, cb), push(a0, yb * h0 * hh, cb);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    return g;
-  }
-  private updNotches(dt: number): void {
-    const s = this.sim;
-    // decalque sem luz própria: acompanha o claro/escuro da cena
-    this.notchMat.color.setScalar(Math.min(1, 0.25 + this.hemi.intensity * 0.75));
-    for (const [i, h] of s.treeHit) {
-      const t = s.w.trees[i];
-      if (!t || s.treeT[i]) continue;
-      let n = this.notches.get(i);
-      if (!n) {
-        const g = new THREE.Group();
-        const cut = new THREE.Mesh(new THREE.BufferGeometry(), this.notchMat);
-        g.add(cut);
-        this.scene.add(g);
-        n = { g, cut, core: cut, prog: 0, shown: 0 };
-        this.notches.set(i, n);
-      }
-      n.prog = Math.min(1, h / t.hp);
-      const was = n.shown;
-      n.shown += (n.prog - n.shown) * Math.min(1, dt * 14);
-      const side = s.treeSide.get(i) ?? 0;
-      const R = this.trunkR(t.k) * t.s * 1.01;
-      n.g.position.set(t.x, s.w.height(t.x, t.z) - 0.15 + CUT_Y * t.s, t.z);
-      n.g.rotation.set(0, side - t.rot, 0);
-      n.g.rotation.y = side;
-      n.g.scale.set(R, t.s, R);
-      if (Math.abs(n.shown - was) > 0.002 || !n.cut.geometry.getAttribute('position')) {
-        const p = n.shown;
-        n.cut.geometry.dispose();
-        n.cut.geometry = this.notchGeo(0.8 + p * 1.3, 0.05 + p * 0.17, p);
-      }
-    }
-    for (const [i, n] of this.notches)
-      if (!s.treeHit.has(i) || s.treeT[i]) {
-        this.scene.remove(n.g);
-        n.cut.geometry.dispose();
-        this.notches.delete(i);
-      }
-  }
   /** estantes/caixotes/lixeira mostram o que tem no baú; carrinhos mostram a carga */
   private updStores(): void {
     const s = this.sim;
@@ -1492,9 +1408,6 @@ export class View {
           peek.position.y = d.kind === 'crate' ? 0.8 : 0.84;
           fill.add(peek);
         }
-        const lab = this.countSprite(n, d.kind === 'bin' ? 'scrap' : d.kind === 'crate' ? 'berry' : 'wood');
-        lab.position.y = 1.55;
-        fill.add(lab);
       } else if (d.haul && st.load) {
         let i = 0;
         for (const k in st.load) {
@@ -1508,92 +1421,7 @@ export class View {
       }
       o.add(fill);
     }
-    // baú do acampamento: total guardado
-    const old = this.chestMesh.getObjectByName('fill');
-    if (old) this.chestMesh.remove(old);
-    const lab = this.countSprite(Object.values(s.stash).reduce((a, b) => a + b, 0), 'box');
-    lab.name = 'fill';
-    lab.position.y = 1.35;
-    lab.scale.multiplyScalar(0.8);
-    this.chestMesh.add(lab);
   }
-  private countSprite(n: number, icon: string): THREE.Sprite {
-    const c = document.createElement('canvas');
-    c.width = 160;
-    c.height = 64;
-    const x = c.getContext('2d')!;
-    x.fillStyle = 'rgba(30,14,70,0.85)';
-    x.beginPath();
-    x.roundRect(4, 4, 152, 56, 26);
-    x.fill();
-    x.font = '700 40px Fredoka, sans-serif';
-    x.fillStyle = '#fff';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.fillText(String(n), 104, 34);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const img = new Image();
-    img.onload = () => {
-      x.drawImage(img, 12, 8, 48, 48);
-      tex.needsUpdate = true;
-    };
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ic(icon, 48).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'));
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, fog: false, depthTest: true }));
-    sp.scale.set(1.0, 0.4, 1);
-    return sp;
-  }
-  /** placa sobre a fogueira: quanto tempo ainda queima + barra de nível */
-  private updFireSign(): void {
-    const s = this.sim;
-    const f = s.fire;
-    const left = Math.ceil(s.fireLeft());
-    const mm = Math.floor(left / 60);
-    const ss = String(left % 60).padStart(2, '0');
-    const lvP = f.lv >= FIRE_MAX_LV ? 1 : (f.xp - FIRE_LV[f.lv]) / (FIRE_LV[f.lv + 1] - FIRE_LV[f.lv]);
-    const key = left + ':' + f.lv + ':' + Math.round(lvP * 40) + ':' + Math.round((f.fuel / f.max) * 40);
-    const fh = 2.2 + f.lv * 0.35;
-    this.fireSign.position.set(0, fh, 0);
-    // a placa nunca entra na faixa do HUD do topo (lá já tem o relógio da fogueira)
-    const pr = this.project(0, fh, 0);
-    this.fireSign.visible = pr.front && pr.y > this.hudTop() + this.renderer.domElement.clientHeight * 0.1;
-    if (key === this.fireSignKey) return;
-    this.fireSignKey = key;
-    const x = this.fireSignCtx;
-    x.clearRect(0, 0, 256, 112);
-    x.fillStyle = 'rgba(30,14,70,0.82)';
-    x.beginPath();
-    x.roundRect(4, 4, 248, 104, 22);
-    x.fill();
-    const low = left < 40;
-    x.font = '700 44px Fredoka, sans-serif';
-    x.textAlign = 'left';
-    x.textBaseline = 'middle';
-    x.fillStyle = f.fuel <= 0 ? '#ff6a6a' : low ? '#ffb070' : '#fff';
-    x.fillText(f.fuel <= 0 ? '0:00' : `${mm}:${ss}`, 64, 38);
-    // chama pequena desenhada
-    x.fillStyle = low ? '#ff6a4a' : '#ffb030';
-    x.beginPath();
-    x.moveTo(36, 14);
-    x.quadraticCurveTo(58, 40, 36, 60);
-    x.quadraticCurveTo(14, 40, 36, 14);
-    x.fill();
-    // barra de combustível
-    x.fillStyle = 'rgba(255,255,255,0.18)';
-    x.fillRect(20, 70, 216, 10);
-    x.fillStyle = low ? '#ff6a4a' : '#ffcf3a';
-    x.fillRect(20, 70, 216 * Math.min(1, f.fuel / f.max), 10);
-    // nível
-    x.font = '700 18px Fredoka, sans-serif';
-    x.fillStyle = '#ffe45c';
-    x.fillText(fireLvLabel(f.lv), 20, 96);
-    x.fillStyle = 'rgba(255,255,255,0.18)';
-    x.fillRect(80, 90, 156, 8);
-    x.fillStyle = '#9ffcff';
-    x.fillRect(80, 90, 156 * Math.max(0, Math.min(1, lvP)), 8);
-    this.fireSignTex.needsUpdate = true;
-  }
-
   /** câmera em 1ª pessoa (olhos do Bloop), com tremida de impacto */
   placeCameraFP(x: number, z: number, gy: number, bob: number): void {
     const c = this.camera;
@@ -1654,6 +1482,7 @@ export class View {
   private drvOff = new THREE.Vector3();
 
   render(): void {
+    if (this.sizeDirty) this.applySize();
     this.renderer.render(this.scene, this.camera);
     if (this.firstPerson) this.fp.render(this.renderer);
   }
@@ -1673,6 +1502,7 @@ export class View {
     this.rescueV.dispose();
     this.grass.dispose();
     this.blobs.dispose();
+    this.fell.dispose();
     this.wood.dispose();
     this.leafFx.dispose();
     this.scene.traverse((o) => {
@@ -1688,10 +1518,6 @@ export class View {
 }
 
 export { treeR };
-/** altura do corte de uma árvore (m acima do chão) */
-function s0(t: { s: number }): number {
-  return CUT_Y * t.s;
-}
 
 /** PAPER: "rig" de mentira em volta do billboard — o código do Bloop 3D continua rodando sem efeito visível */
 function paperRig(pc: PaperChar): BloopRig {

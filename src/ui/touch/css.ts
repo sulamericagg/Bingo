@@ -5,7 +5,7 @@ const CSS = `
 .tc-joy.idle{opacity:.38}
 .tc-joy .tc-ring{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.10) 55%,rgba(255,255,255,.18));border:2px solid rgba(255,255,255,.42);box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .tc-joy .tc-knob{position:absolute;border-radius:50%;background:rgba(255,255,255,.88);box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 0 0 2px rgba(42,11,92,.35);will-change:transform}
-.tc-run{position:absolute;left:-23px;width:46px;height:46px;margin-top:-23px;box-sizing:border-box;padding:6px;border-radius:50%;background:rgba(24,16,10,.62);border:2px solid rgba(255,255,255,.4);opacity:0;transform:translateY(14px) scale(.7);transition:opacity .15s,transform .15s,background .15s}
+.tc-run{position:absolute;left:-19px;width:38px;height:38px;margin-top:-19px;box-sizing:border-box;padding:6px;border-radius:50%;background:rgba(24,16,10,.62);border:2px solid rgba(255,255,255,.4);opacity:0;transform:translateY(14px) scale(.7);transition:opacity .15s,transform .15s,background .15s}
 .tc-run svg{display:block;width:100%;height:100%;overflow:visible}
 .tc-run .rl-lock{opacity:.5}
 .tc-joy.on.running .tc-run,.tc-joy.locked .tc-run{opacity:1;transform:none}
@@ -13,7 +13,7 @@ const CSS = `
 .tc-joy.arm .rl-lock,.tc-joy.locked .rl-lock{opacity:1}
 .tc-joy.running .tc-ring{border-color:#ffd23a;box-shadow:0 0 0 1px rgba(0,0,0,.2),0 0 14px rgba(255,205,50,.45)}
 .tc-joy.locked{opacity:1!important}
-.tc-btn{touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .07s ease-out,filter .07s;min-width:56px;min-height:56px}
+.tc-btn{touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .07s ease-out,filter .07s;min-width:40px;min-height:40px}
 .tc-btn.tc-pressed{transform:scale(.9);filter:brightness(1.12)}
 /* --- modo teclado+mouse / controle (src/ui/input): some o que é só de toque --- */
 html[data-input=kbm] .tc-joy,html[data-input=pad] .tc-joy{display:none!important}

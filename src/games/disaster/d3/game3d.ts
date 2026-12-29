@@ -30,8 +30,12 @@ import { DISASTERS, MAPS, mulberry, type DisasterId, type MapId, type Scenario }
 import { buildScenario, drawNext, entries, entryByKey, HAZARDS, loadPedia, markSeen, starsFor, type DzEntry, type Tune } from '../catalog';
 import { showRoulette, openPedia } from '../roulette';
 import { Extra3D, softSprite, flameSprite } from './extra3d';
-import { lavaMaterial, volcanoGeometry, type Emitter, type Environment } from '../../../3d/gfx';
+import { lavaMaterial, volcanoGeometry, wetState, woodTex, type Emitter, type Environment, type WetState } from '../../../3d/gfx';
 import { Env3D, boxUV, biomeOf, facadeTex } from './env3d';
+import { Kit, type KBox, type Rig } from '../../../3d/break';
+import { buildCidade, type Cidade } from './cidade';
+import { buildVila } from './casas';
+import type { Nav } from './nav';
 import { Prefab } from './prefab';
 import { planTown, type TownPlan } from './town';
 import { dzIcon, type DzIcon } from '../icons';
@@ -65,21 +69,25 @@ export type FluidKind = 'water' | 'lava' | 'goo' | 'snow';
  * Perfil da frente da onda, de trás para a frente: [x à frente da linha (m), altura, espuma/calor].
  * Altura ≥ 0: fração da crista acima do nível do fluido; < 0: −(fração da altura total a partir do chão).
  */
-const FRONT_NP = 13;
+const FRONT_NP = 16;
+/** x em metros para uma onda de ~4,5 m (a partir da crista o x escala com a altura da onda) */
 const FRONT_WATER: [number, number, number][] = [
   [-9.0, 0.0, 0.0],
   [-6.0, 0.12, 0.0],
-  [-3.6, 0.42, 0.08],
-  [-2.0, 0.8, 0.3],
-  [-0.9, 1.0, 0.75], // crista
-  [0.1, 0.98, 1.0], // lábio
-  [0.75, 0.8, 1.0], // ponta do lábio (pende para a frente)
-  [0.55, -0.74, 0.3], // por baixo do lábio: face côncava
-  [0.4, -0.5, 0.1],
-  [0.6, -0.26, 0.15],
-  [1.2, -0.09, 0.85],
-  [2.3, -0.02, 1.0], // espuma no pé
-  [3.8, -0.001, 0.7],
+  [-3.6, 0.45, 0.05],
+  [-1.8, 0.85, 0.25],
+  [-0.5, 1.0, 0.7], // crista
+  [0.7, 0.96, 1.0], // lábio saindo para a frente
+  [1.7, -0.86, 1.0], // lábio curvando para baixo
+  [2.15, -0.64, 1.0], // ponta do lábio: lâmina que cai
+  [1.85, -0.6, 0.55], // por baixo do lábio
+  [0.9, -0.72, 0.12], // teto do tubo
+  [0.15, -0.48, 0.04], // fundo do tubo (face côncava)
+  [0.5, -0.26, 0.1],
+  [1.5, -0.1, 0.6], // pé da face
+  [2.8, -0.15, 1.0], // rolo de espuma (ferve)
+  [4.4, -0.05, 1.0], // espuma se espalhando
+  [6.6, -0.001, 0.85], // lâmina que corre no chão
 ];
 /** lava, neve, gosma: frente grossa que embarriga e rola, sem lábio */
 const FRONT_THICK: [number, number, number][] = [
@@ -89,14 +97,24 @@ const FRONT_THICK: [number, number, number][] = [
   [-1.6, 0.85, 0.12],
   [-0.6, 1.0, 0.0],
   [0.2, 0.9, 0.08],
+  [0.6, -0.88, 0.1],
   [0.75, -0.72, 0.18],
   [1.05, -0.5, 0.3],
+  [1.1, -0.4, 0.38],
   [1.1, -0.3, 0.45],
   [1.0, -0.14, 0.6], // pé incandescente
+  [0.95, -0.09, 0.6],
   [0.9, -0.05, 0.6],
   [0.85, -0.01, 0.5],
   [0.8, -0.001, 0.3],
 ];
+
+const FLOT_ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _fM = new THREE.Matrix4();
+const _fQ = new THREE.Quaternion();
+const _fE = new THREE.Euler();
+const _fP = new THREE.Vector3();
+const _fS = new THREE.Vector3();
 
 export interface Box {
   x0: number;
@@ -110,14 +128,81 @@ export interface Box {
   /** chão da ilha (some em cima de um buraco aberto) */
   ground?: boolean;
 }
+/** marca do golpe: malha fina que se dobra no relevo; sombra que cresce + borda tracejada */
+function strikeMark(): THREE.Mesh {
+  const g = new THREE.BufferGeometry();
+  const [A, B] = [30, 6];
+  const uv: number[] = [0, 0];
+  const ix: number[] = [];
+  for (let j = 1; j <= B; j++)
+    for (let i = 0; i < A; i++) {
+      uv.push((Math.cos((i / A) * Math.PI * 2) * j) / B, (Math.sin((i / A) * Math.PI * 2) * j) / B);
+      const n = (i + 1) % A;
+      if (j === 1) ix.push(0, 1 + n, 1 + i);
+      else {
+        const [a, b] = [1 + (j - 2) * A, 1 + (j - 1) * A];
+        ix.push(a + i, a + n, b + i, a + n, b + n, b + i);
+      }
+    }
+  g.setIndex(ix);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((uv.length / 2) * 3), 3));
+  const m = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    uniforms: { uC: { value: new THREE.Color(0xff3355) }, uK: { value: 0 }, uT: { value: 0 } },
+    vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vU; uniform vec3 uC; uniform float uK; uniform float uT;
+void main(){
+  float r = length(vU);
+  float sh = mix(0.2, 0.86, uK * uK);
+  float s = (1.0 - smoothstep(sh * 0.55, sh, r)) * mix(0.35, 0.72, uK);
+  float a = atan(vU.y, vU.x) / 6.2831853;
+  float d = smoothstep(0.42, 0.5, abs(fract(a * 14.0 + uT * 0.12) - 0.5) + 0.12);
+  float g = smoothstep(0.86, 0.885, r) * (1.0 - smoothstep(0.955, 0.985, r)) * (1.0 - d) * (0.55 + 0.45 * uK * abs(sin(uT * 9.0)));
+  float al = max(s, g);
+  if (al < 0.01) discard;
+  gl_FragColor = vec4(mix(vec3(0.015), uC, g / max(al, 0.001) * step(0.05, g)), al);
+}`,
+  });
+  const o = new THREE.Mesh(g, m);
+  o.frustumCulled = false;
+  o.renderOrder = 1;
+  return o;
+}
+/** pedra lascada */
+function boulder(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(0.7, 3);
+  const P = g.getAttribute('position') as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  const cut = Array.from({ length: 11 }, (_, i) => new THREE.Vector3(Math.sin(i * 2.4) * Math.cos(i * 1.1), Math.sin(i * 1.7 + 1), Math.cos(i * 2.4 + i)).normalize());
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i);
+    for (const c of cut) {
+      const d = v.dot(c) - 0.54;
+      if (d > 0) v.addScaledVector(c, -d * 0.92);
+    }
+    v.multiplyScalar(1 + 0.05 * Math.sin(v.x * 17 + v.y * 9) * Math.sin(v.z * 13));
+    P.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 export interface Ramp {
   x0: number;
   x1: number;
   z0: number;
   z1: number;
-  /** altura em x0 e em x1 */
+  /** altura no começo e no fim do eixo (x por padrão) */
   h0: number;
   h1: number;
+  axis?: 'x' | 'z';
+  off?: boolean;
+  part?: number;
 }
 /** escada de mão: os degraus ficam FORA do beiral, com o vão livre até em cima */
 export interface Ladder {
@@ -151,7 +236,7 @@ export interface House {
   h: number;
   /** interior (abrigo do tornado) */
   inner: Box;
-  ladder: Ladder;
+  ladder: Ladder | null;
   /** de que lado (x) fica a escada: -1 / 1 */
   side: number;
 }
@@ -173,11 +258,19 @@ export interface Bot {
   lazy: number;
   skill: number;
   stuckT: number;
+  /** altura do alvo e rota (mapas com caminhos) */
+  ty?: number;
+  path?: number[];
+  navK?: string;
+  navT?: number;
   stuck: number;
   sx: number;
   sz: number;
 }
 export interface P3 {
+  /** bloco caindo/plataforma em que está pisando */
+  rig?: Rig | null;
+  rigged?: boolean;
   /** nadando (água): fôlego 0..1 */
   swim: boolean;
   air: number;
@@ -343,6 +436,19 @@ export class Disaster3D implements MiniGameHandle {
   q: QualitySettings;
   tier: Tier;
   level = new THREE.Group();
+  /** mapas novos: estruturas com apoio de verdade (src/3d/break) no lugar das casas pré-moldadas */
+  kit: Kit | null = null;
+  nav: Nav | null = null;
+  get obra(): Pick<Kit, 'blowRoof' | 'blast' | 'wave' | 'quake' | 'wind' | 'vortex' | 'wallsLeft' | 'hitsAt'> {
+    return this.kit ?? this.prefab;
+  }
+  private nearA: KBox[] = [];
+  private nearB: KBox[] = [];
+  private nearC: KBox[] = [];
+  /** caixas que podem tocar (x,z) ± r */
+  near(x: number, z: number, r: number, buf: KBox[]): readonly Box[] {
+    return this.kit ? this.kit.grid.near(x, z, r, buf) : this.statics;
+  }
   statics: Box[] = [];
   ramps: Ramp[] = [];
   ladders: Ladder[] = [];
@@ -422,9 +528,16 @@ export class Disaster3D implements MiniGameHandle {
   lavaLight: THREE.PointLight | null = null;
   /** a superfície do jogo saiu de cena: o mar do gfx é a água (enchente parada / depois da onda) */
   topOff = false;
+  /** marca de molhado/lama que a água deixa: aplique nos materiais com `wetMark(mat, jogo.wet)` */
+  readonly wet: WetState = wetState();
+  /** destroços boiando na água que entrou (tábua, caixote, tronco, porta) */
+  private flot!: THREE.InstancedMesh;
+  private flotIt: { x: number; y: number; z: number; vx: number; vz: number; rot: number; spin: number; tilt: number; sx: number; sy: number; sz: number; ph: number; at: number; on: boolean }[] = [];
+  private flotKey = '';
   volcTop = new THREE.Vector3();
   volcGfx: Environment | null = null;
   volcSmoke: Emitter | null = null;
+  volcPlume: Emitter | null = null;
   volcEmber: Emitter | null = null;
   // câmera: 1ª pessoa por padrão; botão no topo alterna 1ª → 3ª atrás → 3ª de frente (src/3d/camview.ts)
   yaw = Math.PI;
@@ -641,6 +754,25 @@ export class Disaster3D implements MiniGameHandle {
     this.fluidTop.renderOrder = 2;
     this.fluidTop.visible = false;
     this.scene.add(this.fluidTop);
+    {
+      const n = [14, 20, 28, 34][this.tier];
+      const fm = new THREE.MeshStandardMaterial({ map: woodTex(128, 2).map, roughness: 0.82 });
+      this.flot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fm, n);
+      this.flot.frustumCulled = false;
+      this.flot.castShadow = this.tier >= 2;
+      this.flot.visible = false;
+      const cols = [0x8a6a44, 0x6e5234, 0xa98a5c, 0x5c4630, 0x9a7a52, 0x3f6f9a, 0xa8483a, 0xc9b78a];
+      const shapes: [number, number, number][] = [[2.3, 0.07, 0.24], [0.62, 0.6, 0.62], [1.7, 0.2, 0.2], [0.95, 0.08, 1.95], [1.4, 0.06, 0.2], [0.5, 0.72, 0.5], [2.8, 0.26, 0.26], [0.9, 0.45, 0.6]];
+      const c = new THREE.Color();
+      for (let i = 0; i < n; i++) {
+        const sh = shapes[i % shapes.length];
+        const k = 0.8 + ((i * 7) % 5) * 0.1;
+        this.flotIt.push({ x: 0, y: -50, z: 0, vx: 0, vz: 0, rot: i * 1.7, spin: 0, tilt: 0, sx: sh[0] * k, sy: sh[1], sz: sh[2] * k, ph: i * 2.4, at: 0, on: false });
+        this.flot.setColorAt(i, c.setHex(i % shapes.length === 1 && i % 3 === 0 ? cols[5 + (i % 3)] : cols[i % 5]));
+        this.flot.setMatrixAt(i, FLOT_ZERO);
+      }
+      this.scene.add(this.flot);
+    }
     this.sea = new THREE.Mesh(new THREE.CircleGeometry(320, 40), new THREE.MeshStandardMaterial({ color: 0x1f6fb8, roughness: 0.5 }));
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.position.y = -0.9;
@@ -757,13 +889,12 @@ export class Disaster3D implements MiniGameHandle {
     this.bolt.visible = false;
     this.scene.add(this.bolt);
     // golpes (meteoros/raios/bombas): marcador no chão + pedra
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff3355, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xff7a2e, emissive: 0xff4a10, emissiveIntensity: 0.8, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xff7a2e, emissive: 0xff4a10, emissiveIntensity: 0.8, roughness: 0.95 });
+    const rockG = boulder();
     for (let i = 0; i < 18; i++) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 28), ringMat.clone());
-      ring.rotation.x = -Math.PI / 2;
+      const ring = strikeMark();
       ring.visible = false;
-      const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0), rockMat.clone());
+      const rock = new THREE.Mesh(rockG, rockMat.clone());
       rock.visible = false;
       this.scene.add(ring, rock);
       this.strikes.push({ on: false, kind: 'meteor', x: 0, z: 0, y: 0, t: 0, T: 1, r: 2, ring, rock, sx: 0, sy: 0, sz: 0 });
@@ -990,6 +1121,9 @@ export class Disaster3D implements MiniGameHandle {
   /* ------------------------------ cenário ------------------------------ */
 
   clearLevel(): void {
+    this.kit?.dispose();
+    this.kit = null;
+    this.nav = null;
     for (const d of this.dyn) this.world.removeBody(d.body);
     for (const b of [...this.world.bodies]) this.world.removeBody(b);
     this.dyn = [];
@@ -1102,7 +1236,9 @@ export class Disaster3D implements MiniGameHandle {
 
   /** caixa estática: visual + colisão do Bloop + corpo estático do cannon */
   solid(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: string | number, oneWay = false, visible = true, style: '' | 'wall' | 'stone' = ''): void {
-    this.statics.push({ x0, y0, z0, x1, y1, z1, oneWay });
+    const nb: Box = { x0, y0, z0, x1, y1, z1, oneWay };
+    this.statics.push(nb);
+    this.kit?.grid.add(nb);
     if (visible && style === 'wall') this.wallBatch.push(boxUV((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, new THREE.Color(color), 2));
     else if (visible && style === 'stone') this.stoneBatch.push(boxUV((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, new THREE.Color(color), 2.5));
     else if (visible) this.batchBox((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, color);
@@ -1170,71 +1306,20 @@ export class Disaster3D implements MiniGameHandle {
     const gp = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
     gp.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     this.world.addBody(gp);
+    if (m.id === 'cidade') return this.buildCity(r);
     // planta da vila: ruas, lotes, praça, morro (town.ts)
     const nH = 5 + Math.min(2, Math.floor(sc.difficulty / 2));
     const biome = biomeOf(m.id);
     const plan = planTown(r, ISLAND_R, nH, m.wall, m.roof, biome.paths === 'road' || biome.paths === 'metal');
     this.town = plan;
-    // casas pré-moldadas (prefab.ts): peças com HP, colisão própria e física quando soltam
+    // casas, mirante e carros com apoio de verdade (casas.ts)
     this.prefab.begin(facadeTex(biome.facade));
-    for (const L of plan.lots) {
-      const { x, z, w, d, h, side } = L;
-      const x0 = x - w / 2;
-      const x1 = x + w / 2;
-      const z0 = z - d / 2;
-      const th = 0.24;
-      this.prefab.addHouse({ x, z, w, d, h, side, wall: L.wall, roof: L.roof, facade: facadeTex(biome.facade) });
-      // escada de madeira do lado (fixa no chão: não quebra), por fora do beiral
-      const ladder = this.addLadder((side < 0 ? x0 - 0.2 : x1 + 0.2) + side * 0.12, z, side, 0, 0, h + 0.3, side < 0 ? x0 : x1);
-      const inner: Box = { x0: x0 + th, y0: 0, z0: z0 + th, x1: x1 - th, y1: h, z1: z + d / 2 - th };
-      this.houses.push({ x, z, w, d, h, inner, ladder, side, roof: null, roofBoxes: [], ripped: false });
-      this.highSpots.push({ x, z, y: h + 0.3, house: this.houses.length - 1 });
-    }
     this.prefab.finish();
-    // morro em degraus + rampa (lugar alto sem escada), ao sul da rua principal
-    const hx = plan.hill.x;
-    const hz = plan.hill.z;
-    const hillCol = m.id === 'doces' ? '#ffb4dc' : m.id === 'polo' ? '#f4f8ff' : m.id === 'deserto' ? '#f0c27a' : '#9ad35a';
-    [0.9, 1.8, 2.7].forEach((y, i) => {
-      const s = 4.5 - i * 1.2;
-      this.solid(hx - s, 0, hz - s, hx + s, y, hz + s, hillCol, false, true, 'stone');
-    });
-    this.highSpots.push({ x: hx, z: hz, y: 2.7, house: -1 });
-    const ramp: Ramp = { x0: hx + 4.5, x1: hx + 8, z0: hz - 1.2, z1: hz + 1.2, h0: 0.9, h1: 0 };
-    this.ramps.push(ramp);
-    {
-      const len = Math.hypot(ramp.x1 - ramp.x0, ramp.h0);
-      const rg = boxUV(0, 0, 0, len, 0.2, 2.4, new THREE.Color(hillCol), 2.5);
-      rg.rotateZ(-Math.atan2(ramp.h0, ramp.x1 - ramp.x0));
-      rg.translate((ramp.x0 + ramp.x1) / 2, ramp.h0 / 2 - 0.1, hz);
-      this.stoneBatch.push(rg);
-    }
-    this.climbs.push({ name: 'rampa do morro', path: [{ x: hx + 9, y: 0, z: hz }, { x: hx + 3.9, y: 0.9, z: hz }, { x: hx + 2.6, y: 1.8, z: hz }, { x: hx + 0.8, y: 2.7, z: hz }] });
-    this.climbs.push({ name: 'degraus do morro', path: [{ x: hx, y: 0, z: hz - 5.6 }, { x: hx, y: 0.9, z: hz - 3.9 }, { x: hx, y: 1.8, z: hz - 2.7 }, { x: hx, y: 2.7, z: hz - 0.8 }] });
-    // mirante de madeira ao lado do morro: quatro pés, piso, guarda-corpo e escada
-    {
-      const mx0 = hx - 1.7;
-      const mx1 = hx + 1.7;
-      const mz0 = hz + 5.2;
-      const mz1 = hz + 7.6;
-      this.solid(mx0, 4.0, mz0, mx1, 4.2, mz1, '#b8864f', true);
-      for (const px of [mx0 + 0.15, mx1 - 0.15]) for (const pz of [mz0 + 0.15, mz1 - 0.15]) this.solid(px - 0.11, 0, pz - 0.11, px + 0.11, 4.0, pz + 0.11, '#8a5a2a', false, true);
-      for (const y of [4.62, 5.05]) {
-        this.batchBox(hx, y, mz0 + 0.06, 3.4, 0.09, 0.09, '#a87442');
-        this.batchBox(mx0 + 0.06, y, (mz0 + mz1) / 2, 0.09, 0.09, 2.4, '#a87442');
-        this.batchBox(mx1 - 0.06, y, (mz0 + mz1) / 2, 0.09, 0.09, 2.4, '#a87442');
-      }
-      for (const [px, pz] of [[mx0, mz0], [mx1, mz0], [mx0, mz1], [mx1, mz1], [hx, mz0]]) this.batchBox(px + (px < hx ? 0.06 : px > hx ? -0.06 : 0), 4.65, pz + (pz === mz0 ? 0.06 : -0.06), 0.11, 0.95, 0.11, '#8a5a2a');
-      this.addLadder(hx, mz1 + 0.12, 0, 1, 0, 4.2, null);
-      this.highSpots.push({ x: hx, z: (mz0 + mz1) / 2, y: 4.2, house: -1 });
-    }
-    // torres de blocos (desabam no terremoto/tornado)
-    const nT = 2 + Math.min(3, m.towers);
-    for (let i = 0; i < nT && i < plan.towers.length; i++) {
-      const { x, z } = plan.towers[i];
-      const col = m.wall[i % m.wall.length];
-      for (let k = 0; k < 4; k++) this.addDyn(x, 0.6 + k * 1.2, z, 0.75, 0.6, 0.75, k % 2 ? col : '#d9dde8', true);
-    }
+    const kit = this.makeKit();
+    const c = buildVila(kit, plan, biome.facade === 'wood' || biome.facade === 'brick' || biome.facade === 'metal' ? biome.facade : 'plaster', biome.facade === 'adobe' || biome.facade === 'metal');
+    kit.finish();
+    this.addPlan(c);
+    const [hx, hz] = [plan.hill.x, plan.hill.z];
     // caixotes leves soltos (o vento leva)
     for (let i = 0; i < 3; i++) {
       const a = 0.6 + i * 0.5;
@@ -1250,8 +1335,155 @@ export class Disaster3D implements MiniGameHandle {
     if (!this.openSpots.length) this.openSpots.push({ x: 0, z: -8 });
     this.flushBatch();
     this.env.build(sc, r, this, ISLAND_R);
+    // caminhos: malha pelos lugares livres da ilha + portas e escadas das casas
+    for (let x = -27; x <= 27; x += 5.4)
+      for (let z = -27; z <= 27; z += 5.4) if (Math.hypot(x, z) < ISLAND_R - 4 && !this.statics.some((q) => !q.ground && q.y1 > 0.3 && q.y0 < 1 && x > q.x0 - 0.6 && x < q.x1 + 0.6 && z > q.z0 - 0.6 && z < q.z1 + 0.6)) c.nav.add(x, 0, z);
+    c.nav.auto(this.statics);
+    this.nav = c.nav;
     this.volcano.visible = m.id === 'ilha' || sc.disasters.includes('vulcao');
   }
+
+  /** Cidade: quarteirões, arranha-céus com passarela, garagem (cidade.ts) */
+  private buildCity(r: () => number): void {
+    this.town = null;
+    this.prefab.begin(facadeTex('plaster'));
+    this.prefab.finish();
+    const kit = this.makeKit((x, z) => {
+      const u = Math.abs(((((x + 11.7) % 23.4) + 23.4) % 23.4) - 11.7);
+      const w = Math.abs(((((z + 11.7) % 23.4) + 23.4) % 23.4) - 11.7);
+      return u < 8.5 && w < 8.5 ? 0.14 : 0;
+    });
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+      const q: Box = { x0: i * 23.4 - 8.5, y0: -1, z0: j * 23.4 - 8.5, x1: i * 23.4 + 8.5, y1: 0.14, z1: j * 23.4 + 8.5, ground: true };
+      this.statics.push(q);
+      kit.grid.add(q);
+    }
+    const c = buildCidade(kit, this.level, this.tier, r);
+    kit.finish();
+    for (const w of c.muros) this.solid(w.x0, w.y0, w.z0, w.x1, w.y1, w.z1, 0, false, false);
+    this.addPlan(c);
+    this.openSpots.push(...c.open);
+    this.env.buildCity(this.sc, r, this, c);
+    c.nav.auto(this.statics);
+    this.nav = c.nav;
+    this.volcano.visible = this.sc.disasters.includes('vulcao');
+  }
+  /** chão furável (o material do piso sabe recortar o buraco) */
+  digs = false;
+  private addPlan(c: Cidade): void {
+    c.houses.forEach((h) => this.houses.push({ ...h, ladder: null, side: 1, roof: null, roofBoxes: [], ripped: false }));
+    for (const h of c.high) this.highSpots.push({ ...h, house: -1 });
+    this.climbs.push(...c.climbs);
+  }
+  private makeKit(ground?: (x: number, z: number) => number): Kit {
+    const g = this;
+    this.digs = !!ground;
+    const kit = (this.kit = new Kit(
+      {
+        scene: this.scene,
+        tier: this.tier,
+        statics: this.statics as KBox[],
+        ramps: this.ramps,
+        rng: () => g.rng(),
+        puff: (x, y, z, n, sp) => g.puff(new THREE.Vector3(x, y, z), n, sp),
+        sound: (k, x, _y, z) => g.kitSound(k, x, z),
+        waterAt: (x) => {
+          const f = g.fluid;
+          if (!f) return -99;
+          return !f.dir || (f.dir > 0 ? x < f.front : x > f.front) ? f.level : f.base > 0.05 ? f.base : -99;
+        },
+        roofLost: (i) => g.ripRoof(i),
+        ground,
+        thump: (x, z, k) => {
+          const d = Math.hypot(x - (g.me?.pos.x ?? 0), z - (g.me?.pos.z ?? 0));
+          g.fpcam.addShake(k * Math.max(0, 1 - d / 60));
+          g.shake = Math.max(g.shake, 0.6 * k * Math.max(0, 1 - d / 60));
+        },
+      },
+      ISLAND_R + 10,
+    ));
+    kit.tele = this.tele;
+    for (const b of this.statics) kit.grid.add(b as KBox);
+    return kit;
+  }
+  private kitT = 0;
+  private kitSound(k: 'crack' | 'break' | 'creak' | 'crash' | 'glass', x: number, z: number): void {
+    const d = Math.hypot(x - (this.me?.pos.x ?? 0), z - (this.me?.pos.z ?? 0));
+    if (d > (k === 'crash' ? 70 : 30)) return;
+    const now = performance.now();
+    if (now - this.kitT < (k === 'crash' ? 60 : 110)) return;
+    this.kitT = now;
+    if (k === 'glass' || k === 'crack') audio.hit();
+    else audio.crack();
+    if (k !== 'creak' && d < 9) this.fpcam.addShake(0.1);
+  }
+
+  /** blocos caindo e plataformas: carrega quem está em cima, escorrega na inclinação, esmaga quem fica embaixo */
+  private rigStep(p: P3, dt: number): void {
+    const kit = this.kit;
+    if (!kit || !kit.rigs.length) {
+      p.rig = null;
+      return;
+    }
+    const v = this.rigV;
+    if (p.rig && (!p.rig.on || !kit.rigs.includes(p.rig))) p.rig = null;
+    if (p.rig) {
+      // vai junto com o piso
+      if (!p.rigged) p.rig = null;
+      else p.pos.copy(v.copy(p.pos).applyMatrix4(p.rig.prevInv).applyMatrix4(p.rig.m));
+    }
+    let on: Rig | null = null;
+    for (const r of kit.rigs) {
+      v.copy(p.pos).applyMatrix4(r.inv);
+      if (v.distanceToSquared(r.c) > (r.r + 1) * (r.r + 1)) continue;
+      let top = -99;
+      let push: [number, number] | null = null;
+      for (const b of r.boxes) {
+        if (v.x + PR <= b.x0 || v.x - PR >= b.x1 || v.z + PR <= b.z0 || v.z - PR >= b.z1) continue;
+        if (b.y1 <= v.y + 0.42 && b.y1 > v.y - 0.32) top = Math.max(top, b.y1);
+        else if (!b.oneWay && b.y1 > v.y + 0.42 && b.y0 < v.y + PH * 0.9) {
+          if (r.vy < -5 && b.y0 > v.y + PH * 0.35) {
+            this.knockOut(p);
+            return;
+          }
+          // sai pelo lado de menor penetração
+          const d = [b.x1 - v.x + PR, v.x - b.x0 + PR, b.z1 - v.z + PR, v.z - b.z0 + PR];
+          const k = d.indexOf(Math.min(...d));
+          push = k < 2 ? [k ? -d[1] : d[0], 0] : [0, k === 3 ? -d[3] : d[2]];
+        } else if (b.oneWay && r.vy < -7 && b.y0 > v.y + PH * 0.35 && b.y0 < v.y + PH) {
+          this.knockOut(p);
+          return;
+        }
+      }
+      for (const q of r.ramps) {
+        if (v.x < q.x0 || v.x > q.x1 || v.z < q.z0 || v.z > q.z1) continue;
+        const h = q.axis === 'z' ? q.h0 + ((v.z - q.z0) / (q.z1 - q.z0)) * (q.h1 - q.h0) : q.h0 + ((v.x - q.x0) / (q.x1 - q.x0)) * (q.h1 - q.h0);
+        if (h <= v.y + 0.45 && h > v.y - 0.32) top = Math.max(top, h);
+      }
+      if (push) {
+        v.x += push[0];
+        v.z += push[1];
+      }
+      const jump = p.vel.y > 3;
+      if (top > -99 && !jump && r.tilt < 0.62) {
+        v.y = top;
+        on = r;
+      }
+      if (push || on === r) p.pos.copy(v.applyMatrix4(r.m));
+      if (on === r) {
+        p.vel.y = Math.min(0, r.vy * 0.5);
+        p.onGround = true;
+        if (r.tilt > 0.1) {
+          const a = Math.sin(r.tilt) * 30 * dt;
+          p.vel.x += r.dx * a;
+          p.vel.z += r.dz * a;
+        }
+      }
+    }
+    p.rig = on;
+    p.rigged = !!on;
+  }
+  private rigV = new THREE.Vector3();
 
   /* ------------------------------ jogadores ------------------------------ */
 
@@ -1301,7 +1533,7 @@ export class Disaster3D implements MiniGameHandle {
     for (const o of this.openSpots) {
       let d = 99;
       for (const b of this.statics) {
-        if (b.y1 <= 0.01) continue;
+        if (b.y1 <= 0.01 || b.ground) continue;
         const dx = Math.max(b.x0 - o.x, 0, o.x - b.x1);
         const dz = Math.max(b.z0 - o.z, 0, o.z - b.z1);
         d = Math.min(d, Math.hypot(dx, dz));
@@ -1403,6 +1635,10 @@ export class Disaster3D implements MiniGameHandle {
     this.fluidMesh.visible = false;
     this.baseMesh.visible = false;
     this.env.floodY = -99;
+    this.flotKey = '';
+    for (const it of this.flotIt) it.on = false;
+    this.flot.visible = false;
+    this.wet.reset();
     this.quake = 0;
     this.wind = 0;
     this.tornado.on = false;
@@ -1783,6 +2019,7 @@ export class Disaster3D implements MiniGameHandle {
   ripRoof(i: number): void {
     const h = this.houses[i];
     if (!h || h.ripped) return;
+    if (this.kit && !this.kit.shelters[i]?.roof.length) return;
     h.ripped = true;
     // as placas do telhado (prefab) voam na direção do vento/do funil
     let dx = this.wind ? Math.sign(this.wind) : 0;
@@ -1800,7 +2037,7 @@ export class Disaster3D implements MiniGameHandle {
       dx = Math.cos(a);
       dz = Math.sin(a);
     }
-    this.prefab.blowRoof(i, dx, dz);
+    this.obra.blowRoof(i, dx, dz);
     this.puff(new THREE.Vector3(h.x, h.h + 0.5, h.z), 10, 6);
     audio.crack();
     this.ripGrace = 1.6;
@@ -1849,7 +2086,7 @@ export class Disaster3D implements MiniGameHandle {
     s.x = x;
     s.z = z;
     s.y = this.topAt(x, z);
-    s.ring.position.set(x, s.y + 0.06, z);
+    this.drape(s);
   }
 
   spawnStrike(kind: Strike['kind'], onlyHigh = false): Strike | null {
@@ -1928,11 +2165,9 @@ export class Disaster3D implements MiniGameHandle {
       s.sy = 30;
       s.sz = s.z - 6;
     }
-    const ringM = s.ring.material as THREE.MeshBasicMaterial;
-    ringM.color.setHex(kind === 'bolt' ? 0xffe14d : kind === 'drop' ? 0x8af04a : kind === 'debris' ? 0xffb03a : 0xff3355);
+    const ringM = s.ring.material as THREE.ShaderMaterial;
+    (ringM.uniforms.uC.value as THREE.Color).setHex(kind === 'bolt' ? 0xffe14d : kind === 'drop' ? 0x8af04a : kind === 'debris' ? 0xffb03a : 0xff3355);
     s.ring.visible = true;
-    s.ring.scale.setScalar(s.r * 0.35);
-    s.ring.position.set(s.x, s.y + 0.06, s.z);
     s.rock.visible = kind !== 'bolt';
     const rm = s.rock.material as THREE.MeshStandardMaterial;
     rm.color.setHex(kind === 'drop' ? 0x8af04a : kind === 'debris' || kind === 'rock' ? 0x8a6a4a : 0xff7a2e);
@@ -1942,17 +2177,26 @@ export class Disaster3D implements MiniGameHandle {
     const sk = kind === 'meteor' ? this.tn.strike : undefined;
     if (sk) {
       s.r *= this.tn.size;
-      s.ring.scale.setScalar(s.r * 0.35);
       const col = sk === 'hail' ? 0xeaf6ff : sk === 'candy' ? 0xff3d8b : sk === 'melon' ? 0x3fbf5a : sk === 'piano' ? 0x1b1b2c : sk === 'star' ? 0xffe14d : 0xff7a2e;
       rm.color.setHex(col);
       rm.emissive.setHex(sk === 'star' ? 0xffb000 : sk === 'meteor' ? 0xff4a10 : 0x000000);
       s.rock.scale.setScalar(sk === 'hail' ? 0.45 : sk === 'piano' ? 1.6 : sk === 'melon' ? 1.15 : 1);
       if (sk === 'piano') s.rock.scale.set(2.2, 1.3, 1.2);
-    } else if (kind === 'meteor') {
-      s.r *= this.tn.size;
-      s.ring.scale.setScalar(s.r * 0.35);
-    }
+    } else if (kind === 'meteor') s.r *= this.tn.size;
+    this.drape(s);
     return s;
+  }
+
+  /** assenta a marca no relevo: calçada, meio-fio, telhado e buraco, ponto por ponto */
+  private drape(s: Strike): void {
+    const P = s.ring.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const U = s.ring.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < P.count; i++) {
+      const x = s.x + U.getX(i) * s.r;
+      const z = s.z + U.getY(i) * s.r;
+      P.setXYZ(i, x, Math.max(-1.5, this.topAt(x, z, s.y + 0.7)) + 0.035, z);
+    }
+    P.needsUpdate = true;
   }
 
   endStrike(s: Strike): void {
@@ -1974,7 +2218,10 @@ export class Disaster3D implements MiniGameHandle {
     } else {
       if (s.kind !== 'drop') {
         const c = this.craters[this.craterHead++ % this.craters.length];
-        c.visible = true;
+        c.visible = !this.digs;
+        // cidade: pedra que chega ao chão fura de verdade
+        const lig = s.kind === 'debris' || (s.kind === 'meteor' && (this.tn.strike === 'hail' || this.tn.strike === 'candy' || this.tn.strike === 'melon'));
+        if (this.digs && this.kit && s.y < 0.3 && !lig) this.kit.dig(s.x, s.z, Math.min(2.4, Math.max(0.75, s.r * (s.kind === 'rock' ? 0.5 : 0.72))), Math.min(1.25, 0.45 + s.r * 0.3));
         c.scale.setScalar(s.r * 0.8);
         c.position.set(s.x, s.y + 0.03, s.z);
       }
@@ -2001,7 +2248,7 @@ export class Disaster3D implements MiniGameHandle {
     {
       const sk = s.kind === 'meteor' ? this.tn.strike : undefined;
       const pw = s.kind === 'bomb' ? 240 : s.kind === 'meteor' ? (sk === 'hail' ? 14 : sk === 'melon' || sk === 'candy' ? 110 : 230) : s.kind === 'rock' ? 95 : s.kind === 'debris' ? 9 : s.kind === 'bolt' ? 20 : 8;
-      this.prefab.blast(s.x, s.y + 0.4, s.z, s.r, pw * Math.min(1.3, 0.75 + 0.25 * this.I));
+      this.obra.blast(s.x, s.y + 0.4, s.z, s.r, pw * Math.min(1.3, 0.75 + 0.25 * this.I));
     }
     // escombros voam
     for (const d of this.dyn) {
@@ -2117,7 +2364,7 @@ export class Disaster3D implements MiniGameHandle {
           }
         }
         // a frente da onda arrebenta paredes/janelas baixas
-        if (dis) this.prefab.wave(dt, f.front, f.dir, lv, (f.kind === 'lava' ? 35 : 75) * I);
+        if (dis) this.obra.wave(dt, f.front, f.dir, lv, (f.kind === 'lava' ? 35 : 75) * I);
         // caldo: a frente da onda pega quem está embaixo (perde fôlego e é arrastado)
         if (dis && f.kind === 'water')
           for (const p of this.players) {
@@ -2214,7 +2461,7 @@ export class Disaster3D implements MiniGameHandle {
         const qt = inP ? (kk === 0 ? 1 : 0.85) : 0.05;
         this.quake += (qt - this.quake) * Math.min(1, dt * 3);
         // tremor quebra as casas peça por peça (as altas e soltinhas primeiro)
-        if (inP) this.prefab.quake(dt, this.quake * I);
+        if (inP) this.obra.quake(dt, this.quake * I);
         this.shake = Math.max(this.shake, inP ? this.quake * 0.25 : 0);
         if (inP) {
           for (const d of this.dyn) {
@@ -2250,7 +2497,7 @@ export class Disaster3D implements MiniGameHandle {
         if (g.t > 0) {
           g.t -= dt;
           // a rajada bate nas casas: vidros estouram, mureta/toldo/placas do telhado do lado do vento soltam
-          this.prefab.wind(dt, Math.cos(g.a), Math.sin(g.a), Math.min(1, 0.55 + 0.3 * I) * (this.tn.gust === 'wind' ? 1.15 : 0.9));
+          this.obra.wind(dt, Math.cos(g.a), Math.sin(g.a), Math.min(1, 0.55 + 0.3 * I) * (this.tn.gust === 'wind' ? 1.15 : 0.9));
           this.tick('areia', dt * k * this.tn.rate * (this.tn.gust === 'wind' ? 1.3 : 1), () => this.spawnStrike('debris'), 0.32 - 0.08 * this.heat);
           if (g.t <= 0) {
             g.a += Math.PI * (0.6 + this.rng() * 0.8);
@@ -2300,6 +2547,17 @@ export class Disaster3D implements MiniGameHandle {
           this.shake = Math.max(this.shake, 0.3);
           // o que está em cima afunda junto
           for (const d of this.dyn) if (Math.hypot(d.body.position.x - h.x, d.body.position.z - h.z) < h.r + 0.6) d.body.wakeUp();
+          if (this.digs && this.kit) {
+            // tremor abre fenda pela rua; sumidouro engole o chão (fundo de verdade)
+            if (this.active.has('sumidouro')) this.kit.dig(h.x, h.z, h.r * 1.5, 3.6);
+            else {
+              const ns = Math.abs(Math.abs(h.x) - 11.7) < Math.abs(Math.abs(h.z) - 11.7);
+              this.kit.split(h.x, h.z, (ns ? Math.PI / 2 : 0) + (this.rng() - 0.5) * 0.7, 11 + this.rng() * 8, 0.42 + 0.16 * this.I, 1.25);
+            }
+            h.on = false;
+            h.mesh.visible = false;
+            continue;
+          }
         }
       } else {
         m.color.setHex(0x140c1c);
@@ -2354,10 +2612,10 @@ export class Disaster3D implements MiniGameHandle {
       this.alert3('tornado', t('dz.al.tornado2', 'Outro tornado!'));
     }
     const tn = this.tornado;
-    if (tn.on && dis) this.prefab.vortex(dt, tn.x, tn.z, tn.r * this.tn.size, I);
-    if (this.tornado2.on && dis) this.prefab.vortex(dt, this.tornado2.x, this.tornado2.z, tn.r * this.tn.size, I);
+    if (tn.on && dis) this.obra.vortex(dt, tn.x, tn.z, tn.r * this.tn.size, I);
+    if (this.tornado2.on && dis) this.obra.vortex(dt, this.tornado2.x, this.tornado2.z, tn.r * this.tn.size, I);
     // vento lateral (furacão, avalanche, nevasca): empurra as soltas e castiga as fachadas
-    if (this.wind && dis) this.prefab.wind(dt, Math.sign(this.wind), 0, Math.min(1, Math.abs(this.wind) / 3.2));
+    if (this.wind && dis) this.obra.wind(dt, Math.sign(this.wind), 0, Math.min(1, Math.abs(this.wind) / 3.2));
     if (tn.on) {
       this.twister3(tn, dt, false);
       this.tornadoMesh.position.set(tn.x, 0, tn.z);
@@ -2372,10 +2630,10 @@ export class Disaster3D implements MiniGameHandle {
       if (!s.on) continue;
       s.t -= dt;
       const kk = 1 - Math.max(0, s.t) / s.T;
-      const m = s.ring.material as THREE.MeshBasicMaterial;
-      m.opacity = 0.45 + 0.4 * Math.abs(Math.sin(this.time * 10));
-      // o anel cheio cresce até a hora do impacto (dá para ler quanto falta)
-      s.ring.scale.setScalar(s.r * (0.35 + 0.65 * kk));
+      // a sombra da pedra cresce até a hora do impacto (dá para ler quanto falta)
+      const m = s.ring.material as THREE.ShaderMaterial;
+      m.uniforms.uK.value = kk;
+      m.uniforms.uT.value = this.time;
       if (s.kind !== 'bolt') {
         const arc = s.kind === 'bomb' ? Math.sin(kk * Math.PI) * 10 : s.kind === 'debris' ? Math.sin(kk * Math.PI) * 1.5 : 0;
         s.rock.position.set(s.sx + (s.x - s.sx) * kk, s.sy + (s.y - s.sy) * kk + arc, s.sz + (s.z - s.sz) * kk);
@@ -2475,9 +2733,10 @@ export class Disaster3D implements MiniGameHandle {
 
   /** chão mais alto em (x,z) abaixo de fromY (estáticos, rampas, corpos) */
   topAt(x: number, z: number, fromY = 1e9): number {
-    const hole = this.inHole(x, z);
-    let best = !hole && Math.abs(x) < ISLAND_R && Math.abs(z) < ISLAND_R && Math.hypot(x, z) < ISLAND_R ? 0 : -6;
-    const all = [this.statics, this.dynBoxes];
+    const dig = this.kit?.holes.at(x, z) ?? null;
+    const hole = dig !== null || this.inHole(x, z);
+    let best = dig !== null ? dig : !hole && Math.abs(x) < ISLAND_R && Math.abs(z) < ISLAND_R && Math.hypot(x, z) < ISLAND_R ? 0 : -6;
+    const all = [this.near(x, z, 0.01, this.nearC), this.dynBoxes];
     for (const arr of all)
       for (const b of arr) {
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
@@ -2485,17 +2744,18 @@ export class Disaster3D implements MiniGameHandle {
         if (b.y1 <= fromY + 0.01 && b.y1 > best) best = b.y1;
       }
     for (const r of this.ramps) {
-      if (x < Math.min(r.x0, r.x1) || x > Math.max(r.x0, r.x1) || z < r.z0 || z > r.z1) continue;
-      const h = r.h0 + ((x - r.x0) / (r.x1 - r.x0)) * (r.h1 - r.h0);
+      if (r.off || x < Math.min(r.x0, r.x1) || x > Math.max(r.x0, r.x1) || z < r.z0 || z > r.z1) continue;
+      const h = r.axis === 'z' ? r.h0 + ((z - r.z0) / (r.z1 - r.z0)) * (r.h1 - r.h0) : r.h0 + ((x - r.x0) / (r.x1 - r.x0)) * (r.h1 - r.h0);
       if (h <= fromY + 0.01 && h > best) best = h;
     }
+    if (this.kit) best = Math.max(best, this.kit.rubble.at(x, z) <= fromY + 0.01 && !hole ? this.kit.rubble.at(x, z) : -6);
     return best;
   }
 
   /** fração (0..1) do segmento até a primeira caixa estática (1 = livre) */
   rayBoxes(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): number {
     let best = 1;
-    for (const b of this.statics) {
+    for (const b of this.near(ox + dx / 2, oz + dz / 2, Math.hypot(dx, dz) / 2 + 0.4, this.nearC)) {
       if (b.oneWay || b.y1 <= 0.01) continue;
       let t0 = 0;
       let t1 = best;
@@ -2525,7 +2785,7 @@ export class Disaster3D implements MiniGameHandle {
     for (let i = 0; i < this.houses.length; i++) {
       const h = this.houses[i];
       // sem telhado ou com as paredes no chão a casa não abriga mais
-      if (h.ripped || this.prefab.wallsLeft(i) < 0.5) continue;
+      if (h.ripped || this.obra.wallsLeft(i) < 0.5) continue;
       const b = h.inner;
       if (p.pos.x > b.x0 && p.pos.x < b.x1 && p.pos.z > b.z0 && p.pos.z < b.z1 && p.pos.y < b.y1 - 0.5) return true;
     }
@@ -2547,6 +2807,12 @@ export class Disaster3D implements MiniGameHandle {
 
   overlap(p: THREE.Vector3, b: Box): boolean {
     return p.x + PR > b.x0 && p.x - PR < b.x1 && p.z + PR > b.z0 && p.z - PR < b.z1 && p.y + PH > b.y0 && p.y < b.y1;
+  }
+
+  /** parede do buraco: quem está lá dentro só passa para onde o chão não é alto demais */
+  private digWall(p: P3): boolean {
+    const h = this.kit!.holes.at(p.pos.x, p.pos.z) ?? this.kit!.host.ground!(p.pos.x, p.pos.z);
+    return h > p.pos.y + 0.46;
   }
 
   movePlayer(p: P3, dt: number): void {
@@ -2701,14 +2967,17 @@ export class Disaster3D implements MiniGameHandle {
     if (p.vel.y < -22) p.vel.y = -22;
     // integra eixo por eixo contra as caixas
     const prevY = p.pos.y;
+    const [ox, oz] = [p.pos.x, p.pos.z];
     p.pos.x += p.vel.x * dt;
     this.resolveH(p, 'x');
+    if (this.digs && p.pos.y < 0.1 && this.digWall(p)) p.pos.x = ox;
     p.pos.z += p.vel.z * dt;
     this.resolveH(p, 'z');
+    if (this.digs && p.pos.y < 0.1 && this.digWall(p)) p.pos.z = oz;
     p.pos.y += p.vel.y * dt;
     p.onGround = false;
-    const lists = [this.statics, this.dynBoxes];
-    const hole = this.inHole(p.pos.x, p.pos.z, 0.25);
+    const lists = [this.near(p.pos.x, p.pos.z, PR, this.nearA), this.dynBoxes];
+    const hole = this.inHole(p.pos.x, p.pos.z, 0.25) || (this.kit?.holes.at(p.pos.x, p.pos.z) ?? null) !== null;
     for (const arr of lists)
       for (const b of arr) {
         if (!this.overlap(p.pos, b)) continue;
@@ -2742,6 +3011,8 @@ export class Disaster3D implements MiniGameHandle {
       p.vel.y = 0;
       p.onGround = true;
     }
+    this.rigStep(p, dt);
+    if (!p.alive) return;
     if (p.climbing) p.onGround = false;
     if (p.onGround && !p.wasGround && prevY - p.pos.y >= 0) {
       p.sq = 0.3;
@@ -2759,7 +3030,7 @@ export class Disaster3D implements MiniGameHandle {
 
   /** separa no eixo; sobe degraus baixos automaticamente; empurra caixas leves */
   resolveH(p: P3, ax: 'x' | 'z'): void {
-    const lists = [this.statics, this.dynBoxes];
+    const lists = [this.near(p.pos.x, p.pos.z, PR, this.nearA), this.dynBoxes];
     for (let li = 0; li < 2; li++)
       for (let bi = 0; bi < lists[li].length; bi++) {
         const b = lists[li][bi];
@@ -2770,11 +3041,11 @@ export class Disaster3D implements MiniGameHandle {
           continue;
         }
         if (ax === 'x') {
-          p.pos.x = p.vel.x > 0 || p.pos.x < (b.x0 + b.x1) / 2 ? b.x0 - PR - 0.001 : b.x1 + PR + 0.001;
+          p.pos.x = p.pos.x - b.x0 < b.x1 - p.pos.x ? b.x0 - PR - 0.001 : b.x1 + PR + 0.001;
           if (li === 1) this.pushDyn(bi, p.vel.x, 0);
           p.vel.x = 0;
         } else {
-          p.pos.z = p.vel.z > 0 || p.pos.z < (b.z0 + b.z1) / 2 ? b.z0 - PR - 0.001 : b.z1 + PR + 0.001;
+          p.pos.z = p.pos.z - b.z0 < b.z1 - p.pos.z ? b.z0 - PR - 0.001 : b.z1 + PR + 0.001;
           if (li === 1) this.pushDyn(bi, 0, p.vel.z);
           p.vel.z = 0;
         }
@@ -2783,7 +3054,7 @@ export class Disaster3D implements MiniGameHandle {
 
   blockedAt(x: number, y: number, z: number): boolean {
     const v = this.tmpV.set(x, y + 0.02, z);
-    for (const b of this.statics) if (!b.oneWay && this.overlap(v, b)) return true;
+    for (const b of this.near(x, z, PR, this.nearB)) if (!b.oneWay && !b.ground && this.overlap(v, b)) return true;
     return false;
   }
 
@@ -2813,7 +3084,7 @@ export class Disaster3D implements MiniGameHandle {
     if (!p.alive || this.phase === 'end' || this.phase === 'intro') return;
     const f = this.fluid;
     // pedaço de casa voando/caindo em cima: 1º golpe derruba e empurra; outro logo em seguida elimina
-    if (this.phase === 'disaster' && this.prefab.hitsAt(p.pos.x, p.pos.y, p.pos.z, PH)) {
+    if (this.phase === 'disaster' && this.obra.hitsAt(p.pos.x, p.pos.y, p.pos.z, PH)) {
       const ck = p.chunk ?? 0;
       if (ck > 0 && ck < 1.3) this.knockOut(p);
       else if (ck <= 0) {
@@ -2841,7 +3112,7 @@ export class Disaster3D implements MiniGameHandle {
       }
     } else if (p.air < 1 && (p.onGround || p.climbing)) p.air = Math.min(1, p.air + dt * 0.45);
     // caiu num buraco
-    if (p.pos.y < -0.6 && this.inHole(p.pos.x, p.pos.z)) {
+    if (p.pos.y < -0.6 && (this.digs ? p.pos.y < -2.4 : this.inHole(p.pos.x, p.pos.z))) {
       this.knockOut(p);
       return;
     }
@@ -2936,6 +3207,7 @@ export class Disaster3D implements MiniGameHandle {
   plan(p: P3, d: DisasterId): void {
     const b = p.bot!;
     const r = this.rng;
+    b.ty = undefined;
     if (this.ex.handles(d) && this.ex.plan(p, d)) {
       b.think = b.lazy * 3 * (1 - b.skill);
       return;
@@ -2946,6 +3218,7 @@ export class Disaster3D implements MiniGameHandle {
       const s = hs[Math.floor(r() * hs.length)];
       b.tx = s.x + (r() - 0.5) * 2;
       b.tz = s.z + (r() - 0.5) * 2;
+      b.ty = s.y;
       b.high = true;
       b.house = s.house;
     } else if ((d === 'tornado' || d === 'areia') && this.houses.some((h) => !h.ripped)) {
@@ -2966,6 +3239,31 @@ export class Disaster3D implements MiniGameHandle {
       b.house = -1;
     }
     b.think = b.lazy * 3 * (1 - b.skill);
+  }
+
+  /** robô nos mapas com caminhos: anda de ponto em ponto; refaz a rota se o alvo mudou ou o piso caiu */
+  private follow(p: P3, dt: number): { x: number; z: number } {
+    const b = p.bot!;
+    const ty = b.ty ?? 0;
+    b.navT = (b.navT ?? 0) - dt;
+    const key = `${b.tx.toFixed(1)},${ty},${b.tz.toFixed(1)}`;
+    const nav = this.nav!;
+    const lost = b.path?.length && Math.abs(nav.n[b.path[0]].y - p.pos.y) > 2.2;
+    if (key !== b.navK || b.navT <= 0 || lost) {
+      b.navK = key;
+      b.navT = 4 + b.lazy * 3;
+      b.path = nav.path(p.pos.x, p.pos.y, p.pos.z, b.tx, ty, b.tz);
+      // o primeiro ponto pode estar atrás: pula se o segundo está mais perto
+      const [a, c] = b.path;
+      if (c !== undefined && Math.abs(nav.n[c].y - p.pos.y) < 0.4 && Math.hypot(nav.n[c].x - p.pos.x, nav.n[c].z - p.pos.z) < Math.hypot(nav.n[c].x - nav.n[a].x, nav.n[c].z - nav.n[a].z)) b.path.shift();
+    }
+    while (b.path?.length) {
+      const n = nav.n[b.path[0]];
+      if (Math.hypot(n.x - p.pos.x, n.z - p.pos.z) > 0.42 || Math.abs(n.y - p.pos.y) > 1.2) return n;
+      b.path.shift();
+    }
+    // reta final só no mesmo piso
+    return Math.abs(ty - p.pos.y) < 1.3 && Math.hypot(b.tx - p.pos.x, b.tz - p.pos.z) < 9 ? { x: b.tx, z: b.tz } : p.pos;
   }
 
   think(p: P3, dt: number): void {
@@ -2999,8 +3297,8 @@ export class Disaster3D implements MiniGameHandle {
     // telhado: primeiro a escada
     if (b.high && b.house >= 0) {
       const h = this.houses[b.house];
-      if (p.pos.y < h.h - 0.1) {
-        const L = h.ladder;
+      const L = h.ladder;
+      if (L && p.pos.y < h.h - 0.1) {
         tx = L.x + L.nx * 0.3;
         tz = L.z + L.nz * 0.3;
         if (this.onLadder(p)) c.j = true;
@@ -3035,6 +3333,11 @@ export class Disaster3D implements MiniGameHandle {
           }
         }
       }
+    }
+    if (this.nav) {
+      const w = this.follow(p, dt);
+      tx = w.x;
+      tz = w.z;
     }
     // preso numa parede: desvia de lado por um instante
     const moving = Math.hypot(p.vel.x, p.vel.z);
@@ -3127,7 +3430,7 @@ export class Disaster3D implements MiniGameHandle {
       c.mx = (dx / d) * sp;
       c.mz = (dz / d) * sp;
       // buraco no caminho: contorna (gira 90°)
-      if (this.inHole(p.pos.x + c.mx * 1.4, p.pos.z + c.mz * 1.4, -0.7)) {
+      if (this.inHole(p.pos.x + c.mx * 1.4, p.pos.z + c.mz * 1.4, -0.7) || (p.pos.y > -0.1 && (this.kit?.holes.at(p.pos.x + c.mx * 1.1, p.pos.z + c.mz * 1.1) ?? 0) < 0)) {
         const mx0 = c.mx;
         c.mx = -c.mz;
         c.mz = mx0;
@@ -3267,6 +3570,10 @@ export class Disaster3D implements MiniGameHandle {
     }
     this.refreshDynBoxes();
     this.prefab.update(dt);
+    if (this.kit) {
+      this.kit.eye.copy(this.camera.position);
+      this.kit.update(dt);
+    }
     // Bloops em subpassos de 1/120 s (sem atravessar lajes)
     const n = Math.min(MAX_SUB, Math.max(1, Math.ceil(dt / STEP - 1e-6)));
     const h = dt / n;
@@ -3417,19 +3724,36 @@ export class Disaster3D implements MiniGameHandle {
       const xo = (0.6 * Math.sin(wz * 0.13 + t * 0.6 * sp) + 0.3 * Math.sin(wz * 0.41 - t * 1.1 * sp)) * (thick ? 1.6 : 1) + lobe * 2.4;
       const top = lv + cH;
       const fade = Math.max(gone, Math.min(1, Math.max(0, (Math.abs(wz) / LZ - 0.36) / 0.13)));
+      // água: a onda quebra por trechos (lábio mais adiantado aqui, mais atrasado ali) e o x do perfil
+      // acompanha a altura; o rolo de espuma ferve e a lâmina do chão avança em línguas
+      const S = thick ? 1 : Math.min(1.5, Math.max(0.5, (top - gy) / 4.5));
+      const brk = thick ? 1 : 0.8 + 0.3 * Math.sin(wz * 0.12 + t * 0.45) + 0.16 * Math.sin(wz * 0.37 - t * 0.8 + 2.0);
+      const boil = 0.5 + 0.3 * Math.sin(wz * 1.9 + t * 6.1) + 0.2 * Math.sin(wz * 3.3 - t * 4.2);
+      const run = 0.55 + 0.45 * Math.abs(Math.sin(wz * 0.33 + 0.7 * Math.sin(wz * 0.11 + t * 0.3) + t * 0.5)) + 0.25 * Math.sin(wz * 1.1 - t * 1.4);
       for (let k = 0; k < NP; k++) {
         const o = (z * NP + k) * 3;
         const q = P[k];
         // q = [x à frente, fração da crista acima do nível (ou −fração da altura total até o chão), espuma]
-        const y = q[1] >= 0 ? lv + q[1] * cH : gy + -q[1] * (top - gy);
-        pa[o] = d * (q[0] + xo * (k > 1 ? 1 : k * 0.5));
+        let qx = q[0];
+        let qy = q[1];
+        if (!thick && k >= 4) {
+          qx *= S;
+          if (k >= 5 && k <= 9) qx *= brk;
+          // lábio mais lançado cai mais
+          if (k === 7 || k === 8) qy = Math.min(-0.3, qy + 0.22 * (brk - 0.8));
+          if (k === 13) qy *= 0.55 + 0.9 * boil;
+          if (k === 14) qy *= 0.5 + boil;
+          if (k >= 14) qx += (k === 15 ? 3.2 : 1.4) * S * (run - 0.55);
+        }
+        const y = qy >= 0 ? lv + qy * cH : gy + -qy * (top - gy);
+        pa[o] = d * (qx + xo * (k > 1 ? 1 : k * 0.5));
         pa[o + 1] = k === NP - 1 ? gy - 0.08 : y;
         pa[o + 2] = wz;
         // espuma (água) / calor (lava) com estrias que correm pela face
         const streak = 0.75 + 0.25 * Math.sin(wz * 2.3 + k * 1.7 - t * 5 * sp);
-        ca[o] = Math.min(1, q[2] * streak);
+        ca[o] = Math.min(1, q[2] * (!thick && k >= 12 ? 1 : streak));
         // o dorso de trás some na superfície (que tem o próprio dorso): duas águas empilhadas viram um remendo claro
-        ca[o + 1] = Math.max(fade, k === 0 ? 0.999 : k === 1 ? 0.9 : k === 2 ? 0.5 : k === NP - 1 ? 1 : 0);
+        ca[o + 1] = Math.max(fade, k === 0 ? 0.999 : k === 1 ? 0.9 : k === 2 ? 0.5 : k === NP - 1 ? 1 : !thick && k === NP - 2 ? 0.2 : 0);
         // azul = altura na face (o shader do gfx pinta a parede d'água: fundo escuro, crista translúcida)
         ca[o + 2] = thick || k < 4 ? 0 : Math.min(1, Math.max(0.03, (pa[o + 1] - gy) / Math.max(0.2, top - gy)));
       }
@@ -3439,7 +3763,7 @@ export class Disaster3D implements MiniGameHandle {
     g.computeVertexNormals();
     // borrifo: só perto do jogador (o resto da frente está longe demais para ver gota)
     const fxp = this.env.gfx.particles;
-    this.sprayT += dt * (thick ? (lava ? 13 : 5) : 24) * (1 - gone) * this.q.particleBudget;
+    this.sprayT += dt * (thick ? (lava ? 13 : 5) : 34) * (1 - gone) * this.q.particleBudget;
     const me = this.me;
     const V = this.tmpV;
     while (this.sprayT >= 1) {
@@ -3455,14 +3779,20 @@ export class Disaster3D implements MiniGameHandle {
         else fxp.burst('fire', V, { count: 2, size: 0.8 });
       } else if (f.kind === 'water') {
         const r = Math.random();
-        if (r < 0.55) {
+        const S = Math.min(1.5, Math.max(0.5, (lv + crest - gy) / 4.5));
+        if (r < 0.3) {
           // crista: gotas lançadas para a frente e para cima
           V.set(x, lv + crest * (0.85 + Math.random() * 0.2), wz);
           fxp.burst('splash', V, { count: 4, speed: 1.1 + lv * 0.15, size: 1.4, dir: { x: d * 0.8, y: 0.6, z: 0 }, dirK: 0.6, vel: { x: d * f.speed, y: 0, z: 0 } });
+        } else if (r < 0.62) {
+          // onde o lábio bate: explosão de respingo e névoa branca
+          V.set(f.front + d * (2.2 + Math.random() * 1.2) * S, gy + 0.35 + Math.random() * 0.5, wz);
+          fxp.burst('splash', V, { count: 6, speed: 1.3 + lv * 0.2, size: 1.7, radius: 0.5, dir: { x: d * 0.5, y: 1, z: 0 }, dirK: 0.55, vel: { x: d * f.speed, y: 1.2, z: 0 } });
+          fxp.burst('steam', V, { count: 2, size: 2.2, life: 1.1, vel: { x: d * f.speed * 0.85, y: 0.8, z: 0 } });
         } else {
           // pé da onda: nuvem de espuma rolando
-          V.set(f.front + d * (1.0 + Math.random() * 1.6), gy + 0.25, wz);
-          fxp.burst('foam', V, { count: 3, size: 1.5, speed: 0.9, life: 0.9, vel: { x: d * f.speed * 0.9, y: 0.5, z: 0 } });
+          V.set(f.front + d * (2.4 + Math.random() * 2.6) * S, gy + 0.3, wz);
+          fxp.burst('foam', V, { count: 4, size: 1.9, speed: 1.0, life: 1.0, radius: 0.5, vel: { x: d * f.speed * 0.95, y: 0.5, z: 0 } });
           // sujeira que a onda arranca do chão (galho, terra)
           if (Math.random() < 0.25) fxp.burst('debris', V, { count: 2, speed: 0.5, color: 0x5a4632, vel: { x: d * f.speed * 0.8, y: 2.2, z: 0 } });
         }
@@ -3473,13 +3803,125 @@ export class Disaster3D implements MiniGameHandle {
     }
   }
 
+  /** altura da água em x (onda, lâmina que ficou, enchente, mar que subiu); −99 = seco */
+  waterSurfAt(x: number): number {
+    const f = this.fluid;
+    let surf = this.env.floodY > -50 ? this.env.floodY : -99;
+    if (f && f.kind === 'water' && this.fluidMesh.visible) {
+      const lv = Math.max(0.02, f.level);
+      if (f.dir) {
+        const df = (f.front - x) * f.dir;
+        if (df > 1.2) surf = Math.max(surf, lv + Math.min(3.4, 1 + 0.8 * lv) * Math.exp(-(df - 1.2) / 2.6) * 0.9);
+        else if (df > -2.4) surf = Math.max(surf, lv * 0.8);
+        else if (f.base > 0.05) surf = Math.max(surf, f.base);
+      } else surf = Math.max(surf, lv);
+    }
+    return surf;
+  }
+
+  /** o que a água faz além da superfície: vista de dentro, lodo e correnteza, destroços, marca de molhado */
+  waterLife(dt: number): void {
+    const fl = this.fluid;
+    // só água de verdade (lava, neve e gosma têm o próprio visual)
+    const f = fl && fl.kind === 'water' && this.fluidMesh.visible ? fl : null;
+    const cam = this.camera.position;
+    const env = this.env;
+    // lodo e correnteza na superfície: onda = barrenta e corrida; enchente parada = turva e lenta
+    env.turbid += ((f ? (f.dir ? 0.85 : 0.5) : 0) - env.turbid) * Math.min(1, dt * 1.5);
+    if (f) env.drift.set(f.dir || 0.7, f.dir ? 0 : 0.7, f.dir ? 1 : 0.3);
+    // de dentro d'água: volume turvo, bolhas e sujeira (não um borrão branco)
+    const depth = this.waterSurfAt(cam.x) - cam.y;
+    const wave = !!f && !!f.dir;
+    env.under?.setLook(wave ? '#171d10' : '#10241c', wave ? '#8a8e58' : '#5f9a84');
+    env.under?.update(dt, this.camera, depth, { flowX: f ? f.dir * f.speed : 0.4, flowZ: 0 });
+    // marca de molhado nas paredes: sobe com a água, fica quando ela baixa, seca devagar
+    if (f) {
+      const lv = Math.max(0.02, f.level);
+      if (f.dir) this.wet.front(lv + 0.35, f.front, f.dir);
+      else this.wet.level(lv + 0.12);
+    } else this.wet.dry(dt);
+    // destroços: a onda solta um por vez conforme avança; boiam, correm, encalham quando a água baixa
+    const it = this.flotIt;
+    const key = f ? `${f.dir}` : '';
+    if (f && key !== this.flotKey) {
+      this.flotKey = key;
+      for (let i = 0; i < it.length; i++) {
+        const q = it[i];
+        if (q.on) continue;
+        q.at = f.dir ? (-ISLAND_R + 4 + ((i * 37) % 100) * 0.01 * (ISLAND_R * 2 - 8)) * f.dir : 0;
+        q.z = (((i * 53) % 100) * 0.01 - 0.5) * ISLAND_R * 1.7;
+        q.x = f.dir ? 0 : (((i * 29) % 100) * 0.01 - 0.5) * ISLAND_R * 1.7;
+        q.y = -50;
+      }
+    }
+    let any = false;
+    for (let i = 0; i < it.length; i++) {
+      const q = it[i];
+      if (f && !q.on && this.flotKey) {
+        if (f.dir ? (f.front - q.at) * f.dir > 3 : f.level > 0.35) {
+          q.on = true;
+          if (f.dir) {
+            q.x = f.front - f.dir * 3;
+            q.vx = f.dir * f.speed * 0.8;
+          }
+          q.vz = Math.sin(i * 3.3) * 0.5;
+          q.spin = Math.sin(i * 1.9) * 0.9;
+        }
+      }
+      if (!q.on) {
+        this.flot.setMatrixAt(i, FLOT_ZERO);
+        continue;
+      }
+      any = true;
+      const surf = this.waterSurfAt(q.x);
+      const gy = env.hAt(q.x, q.z);
+      const afloat = surf > gy + 0.1;
+      if (afloat) {
+        // corre com a água e vai perdendo embalo até a deriva lenta
+        const want = f && f.dir ? f.dir * 0.7 : 0.15;
+        q.vx += (want - q.vx) * Math.min(1, dt * 0.35);
+        q.x += q.vx * dt;
+        q.z += q.vz * dt;
+        q.rot += q.spin * dt * Math.min(1, Math.abs(q.vx) * 0.25 + 0.15);
+        // não atravessa casa: escorrega pelo lado mais perto
+        for (const b of this.statics) {
+          if (b.ground || b.oneWay || b.y1 < surf - 0.2 || b.y0 > surf + 0.4) continue;
+          if (q.x > b.x0 - 0.5 && q.x < b.x1 + 0.5 && q.z > b.z0 - 0.5 && q.z < b.z1 + 0.5) {
+            if (q.z - b.z0 < b.z1 - q.z) q.z = b.z0 - 0.5;
+            else q.z = b.z1 + 0.5;
+            q.vx *= 0.6;
+          }
+        }
+        const bob = Math.sin(this.time * 1.7 + q.ph) * 0.06;
+        const want_y = surf - q.sy * 0.22 + bob;
+        q.y = q.y < gy - 1 ? want_y : q.y + (want_y - q.y) * Math.min(1, dt * 6);
+        q.tilt = Math.sin(this.time * 1.3 + q.ph) * 0.12;
+      } else {
+        // encalhado no chão, torto
+        q.vx = 0;
+        q.y += (gy + q.sy * 0.5 - q.y) * Math.min(1, dt * 4);
+        q.tilt += (0.05 * Math.sin(q.ph * 3) - q.tilt) * Math.min(1, dt * 3);
+      }
+      _fE.set(q.tilt, q.rot, q.tilt * 0.6);
+      _fQ.setFromEuler(_fE);
+      _fP.set(q.x, q.y, q.z);
+      _fS.set(q.sx, q.sy, q.sz);
+      _fM.compose(_fP, _fQ, _fS);
+      this.flot.setMatrixAt(i, _fM);
+    }
+    this.flot.visible = any;
+    if (any) this.flot.instanceMatrix.needsUpdate = true;
+  }
+
   /** fumaça, brasas e brilho da cratera (os emissores são do gfx atual: refeitos quando o nível muda) */
   volcFx(): void {
     const g = this.env.gfx;
     if (!g) return;
     if (this.volcGfx !== g) {
       this.volcGfx = g;
-      this.volcSmoke = g.particles.emitter('smoke', { rate: 4, size: 6, life: 2.6, speed: 1.7, radius: 2.2, color: 0x5a5050, dir: { x: 0, y: 1, z: 0 }, dirK: 0.6 });
+      // coluna que sobe rápido da cratera + pluma larga e lenta lá em cima (a coluna tem de passar da nuvem baixa)
+      this.volcSmoke = g.particles.emitter('smoke', { rate: 4, size: 7, life: 3.4, speed: 3.4, radius: 2.4, color: 0x5a5050, dir: { x: 0, y: 1, z: 0 }, dirK: 0.8 });
+      this.volcPlume = g.particles.emitter('smoke', { rate: 0, size: 15, life: 5.5, speed: 1.3, radius: 4.5, color: 0x6a6262, dir: { x: 0.35, y: 1, z: 0.1 }, dirK: 0.5 });
       this.volcEmber = g.particles.emitter('ember', { rate: 0, size: 3.2, speed: 3.2, life: 1.2, radius: 1.8, dir: { x: 0, y: 1, z: 0 }, dirK: 0.7 });
     }
     const on = this.volcano.visible;
@@ -3489,6 +3931,11 @@ export class Disaster3D implements MiniGameHandle {
     sm.on = on;
     sm.rate = act ? 11 : 3.5;
     sm.pos.copy(this.volcTop);
+    const pl = this.volcPlume!;
+    pl.on = on;
+    pl.rate = act ? 3.2 : 1;
+    pl.pos.copy(this.volcTop);
+    pl.pos.y += 11;
     em.on = act;
     em.rate = act ? 14 : 0;
     em.pos.copy(this.volcTop);
@@ -3504,6 +3951,8 @@ export class Disaster3D implements MiniGameHandle {
         const mz = this.me?.pos.z ?? 0;
         if (f.dir) ll.position.set(f.front - f.dir * 1.2, Math.max(0, f.base) + f.level + 1.3, mz);
         else ll.position.set(this.me?.pos.x ?? 0, f.level + 1.6, mz);
+        // ar tremendo em cima da frente de lava (o pós só aplica no Alto)
+        this.env.gfx.post.heat(f.dir ? f.front : (this.me?.pos.x ?? 0), Math.max(0, f.base) + f.level + 0.6, mz, 7, 0.75);
       }
     }
   }
@@ -3554,6 +4003,7 @@ export class Disaster3D implements MiniGameHandle {
       col.needsUpdate = true;
     }
     if (f && f.dir && this.fluidMesh.visible) this.waveFront(dt, f);
+    this.waterLife(dt);
     // mar perto da ilha (antigo: agora o mar da Jangada)
     if (this.sea2.visible) {
       const pos = this.sea2.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -3864,6 +4314,7 @@ export class Disaster3D implements MiniGameHandle {
     this.root.classList.remove('cine');
     this.clearLevel();
     this.prefab.dispose();
+    this.kit?.dispose();
     this.env.dispose();
     this.scene.traverse((o) => {
       const mm = o as THREE.Mesh;

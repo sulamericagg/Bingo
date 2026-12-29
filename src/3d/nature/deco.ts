@@ -56,19 +56,90 @@ export function natureBush(seed = 1, lod = 0): THREE.BufferGeometry {
   return m.build();
 }
 
-/** arbusto com frutinhas (cor própria, não tingida) */
-export function natureBerryBush(berry: string, seed = 3): THREE.BufferGeometry {
+export type BerryKind = 'amora' | 'mirtilo' | 'acerola';
+export interface BerryO {
+  /** gominhos (amora, framboesa), bolinha com coroa (mirtilo) ou fruta lisa com cabinho (acerola); padrão: pela cor */
+  kind?: BerryKind;
+  /** false = o MESMO arbusto depois da colheita (galhos e folhas iguais, sem fruta) */
+  ripe?: boolean;
+  /** 0 = de perto (cachos com gominhos); 1 = leve, para muitos na tela (padrão) */
+  lod?: number;
+}
+/**
+ * Arbusto de colher, comum aos jogos: varas arqueadas, folhagem e frutas em cachos pendurados na borda, onde a mão alcança.
+ * Cores próprias (não tingidas). Colheu: troque por { ripe: false } com a mesma semente — só a fruta some.
+ */
+export function natureBerryBush(berry: string, seed = 3, o: BerryO = {}): THREE.BufferGeometry {
   const m = new PlantMesh();
   const R = rng(seed * 17 + 1);
-  clump(m, R, 'oval', 22, 0.82, 0.95, 0.76, rgb('#6a9a3e'));
-  const c = rgb(berry);
-  for (let i = 0; i < 16; i++) {
-    const a = i * 2.4 + R();
-    const e = 0.25 + R() * 1.05;
-    const r = 0.62 + R() * 0.14;
-    m.ball(Math.cos(a) * Math.cos(e) * r, 0.12 + Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r, 0.045 + R() * 0.02, c, 5);
+  const hi = !(o.lod ?? 1);
+  clump(m, R, seed % 2 ? 'oval' : 'small', hi ? 22 : 16, 0.74, 0.88, hi ? 0.62 : 0.72, rgb('#6f9640'));
+  // varas que passam da copa e vergam com o peso: o contorno deixa de ser uma cúpula
+  const wood = rgb('#7a5f45');
+  const leaf = rgb('#86a84c');
+  const nc = hi ? 8 : 6;
+  _c.set(berry);
+  const hsl = _c.getHSL({ h: 0, s: 0, l: 0 });
+  const deg = hsl.h * 360;
+  const kind: BerryKind = o.kind ?? (deg > 180 && deg < 250 ? 'mirtilo' : deg > 20 && deg < 180 ? 'acerola' : 'amora');
+  const ripe = rgb(berry);
+  const green = rgb(kind === 'mirtilo' ? '#8fa070' : '#b8a24a');
+  for (let i = 0; i < nc; i++) {
+    const a = i * 2.4 + R() * 0.5;
+    const reach = 0.56 + R() * 0.2;
+    const top = 0.55 + R() * 0.42;
+    const tip = new THREE.Vector3(Math.cos(a) * reach, top * 0.8, Math.sin(a) * reach);
+    const mid = new THREE.Vector3(Math.cos(a) * reach * 0.52, top, Math.sin(a) * reach * 0.52);
+    m.tube([new THREE.Vector3(Math.cos(a) * 0.05, -0.08, Math.sin(a) * 0.05), mid, tip], [0.018, 0.012, 0.005], hi ? 5 : 3, 'furrow', 1, wood, { ao: (j) => 0.55 + j * 0.2 });
+    m.card('small', [mid.x, mid.y, mid.z], [Math.cos(a) * 0.9, -0.1, Math.sin(a) * 0.9], [-Math.sin(a), 0.2, Math.cos(a)], 0.42, 0.4, [Math.cos(a) * 0.4, 0.9, Math.sin(a) * 0.4], leaf, 0.7, 1.05, R(), 0.3, 1, 0.14, R() < 0.5);
+    // a ponta tem folha: a fruta pende debaixo dela, nunca solta no ar
+    for (const sd of [-1, 1]) m.card('small', [tip.x - Math.cos(a) * 0.12, tip.y - 0.03, tip.z - Math.sin(a) * 0.12], [Math.cos(a) * 0.8 - Math.sin(a) * sd * 0.5, -0.12, Math.sin(a) * 0.8 + Math.cos(a) * sd * 0.5], [-Math.sin(a), 0.35 * sd, Math.cos(a)], 0.36, 0.34, [Math.cos(a) * 0.5, 0.85, Math.sin(a) * 0.5], leaf, 0.75, 1.05, R(), 0.3, 1, 0.14, sd > 0);
+    // o sorteio anda igual com ou sem fruta (o arbusto colhido é o mesmo)
+    const n = hi ? 3 + (i % 2) : 2;
+    for (let q = 0; q < n; q++) {
+      const b = a + (q - (n - 1) / 2) * 0.2 + (R() - 0.5) * 0.12;
+      const rr = reach * (0.9 + R() * 0.12);
+      const y = tip.y - 0.05 - q * 0.045 - R() * 0.05;
+      const sz = (kind === 'amora' ? 0.046 : 0.04) * (0.85 + R() * 0.4) * (hi ? 1 : 1.25);
+      const un = R() < 0.14;
+      if (o.ripe === false) continue;
+      const c: V3 = [Math.cos(b) * rr, y, Math.sin(b) * rr];
+      if (hi) m.tube([tip, new THREE.Vector3(c[0], c[1] + sz, c[2])], [0.004, 0.003], 3, 'peel', 1, rgb('#7d9440'), {});
+      berryMesh(m, c, sz, un ? green : ripe, kind, hi);
+    }
   }
   return m.build();
+}
+
+/** uma fruta: gomos em quincôncio (amora), coroa em cima (mirtilo) ou lisa; topo claro e fundo escuro */
+function berryMesh(m: PlantMesh, p: V3, r: number, c: RGB3, kind: BerryKind, hi: boolean): void {
+  const lat = hi ? 7 : 4;
+  const lon = hi ? 10 : 6;
+  const b0 = m.nv;
+  const lump = kind === 'amora' ? (hi ? 0.2 : 0.12) : 0;
+  for (let j = 0; j <= lat; j++) {
+    const t = j / lat;
+    const th = t * Math.PI;
+    for (let i = 0; i <= lon; i++) {
+      const ph = ((i % lon) / lon) * TAU + (kind === 'amora' ? (j % 2) * (Math.PI / lon) : 0);
+      const g = lump * (hi ? (i % 2 === j % 2 ? 0.5 : -0.5) : (i + j) % 2 ? 0.5 : -0.5);
+      const cap = kind === 'mirtilo' && j === 0 ? 0.72 : 1;
+      const rr = r * (1 + g) * cap;
+      const st = Math.sin(th);
+      const x = st * Math.cos(ph);
+      const y = Math.cos(th);
+      const z = st * Math.sin(ph);
+      // brilho pintado: um lado de cima mais claro; entre os gomos, escuro
+      const hl = Math.max(0, x * 0.35 + y * 0.8 + z * 0.35 - 0.62) * 1.5;
+      const k = (0.62 + 0.38 * (y * 0.5 + 0.5)) * (1 + g * 1.6) * (kind === 'mirtilo' && j === 0 ? 0.4 : 1);
+      m.v(p[0] + x * rr, p[1] + y * rr * (kind === 'amora' ? 1.22 : 0.95), p[2] + z * rr, x, y, z, [Math.min(1, c[0] * k + hl * 0.35), Math.min(1, c[1] * k + hl * 0.3), Math.min(1, c[2] * k + hl * 0.32)], 1, 0, 0);
+    }
+  }
+  for (let j = 0; j < lat; j++)
+    for (let i = 0; i < lon; i++) {
+      const a = b0 + j * (lon + 1) + i;
+      m.quad(a, a + 1, a + lon + 2, a + lon + 1);
+    }
 }
 
 /** tufo de flores: folhinhas verdes e cachos de flor (pétala branca = cor da instância) */

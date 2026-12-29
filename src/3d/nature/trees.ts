@@ -573,13 +573,14 @@ function growPine(s: TreeSpec, R: () => number): Skel {
 
 /* ------------------------------ palmeiras ------------------------------ */
 
-function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'palm' | 'coconut' | 'acai'): void {
+function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'palm' | 'coconut' | 'acai'): THREE.Vector3[] {
   const h = s.h;
   const thin = kind === 'acai';
   const c = natural(s.trunk ?? '#8f8270', true);
   const la = R() * TAU;
   const lean = h * (kind === 'coconut' ? 0.14 + R() * 0.16 : thin ? 0.04 + R() * 0.05 : 0.06 + R() * 0.08);
   const stems = thin ? 3 : 1;
+  let axis: THREE.Vector3[] = [];
   const A = natural(s.leaf ?? '#7a9c40');
   const Bc = natural(s.leaf2 ?? '#3c6426');
   for (let q = 0; q < stems; q++) {
@@ -601,6 +602,7 @@ function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'p
       r.push(r0 * (1 - t * 0.32 + foot));
     }
     m.tube(pts, r, seg, 'rings', d === 0 ? 2 : 1, c, { ao: (j) => (j < 1 ? 0.55 : j > n - 1 ? 0.6 : 0.95), cap: true });
+    if (!q) axis = pts;
     const T = pts[n];
     // palmito (açaí) — bainha verde lisa
     if (thin && d < 2) m.tube([T.clone(), T.clone().add(new THREE.Vector3(0, h * 0.075, 0))], [r0 * 1.15, r0 * 0.8], seg, 'peel', 1, mix(A, [0.4, 0.5, 0.2], 0.3), {});
@@ -629,6 +631,7 @@ function palm(m: PlantMesh, s: TreeSpec, R: () => number, d: 0 | 1 | 2, kind: 'p
       }
     }
   }
+  return axis;
 }
 
 /* ------------------------------ bambu ------------------------------ */
@@ -680,8 +683,11 @@ export function natureTree(s: TreeSpec): THREE.BufferGeometry {
   const m = new PlantMesh();
   const k = s.kind;
   if (k === 'palm' || k === 'coconut' || k === 'acai') {
-    palm(m, s, rng(seed), d, k);
-    return m.build();
+    const axis = palm(m, s, rng(seed), d, k);
+    const g = m.build();
+    // eixo do tronco, para quem sobe nele (macaco, gente)
+    g.userData.trunk = axis;
+    return g;
   }
   if (k === 'bamboo') {
     bamboo(m, s, rng(seed), d);

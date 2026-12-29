@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BlobShadows, GrassField, natureBoulder, setNatureSoil, natureLeafCards, leafCardMat, natureBush, natureFlowers, natureMat, natureQ, natureRock, natureTree, natureTexture, splatAttributes, setSplat, terrainMaterial, TL, NL, windTime, natureAnisotropy, type GrassSource, type TreeKind } from '../../../3d/nature';
-import { createEnvironment, fluidMaterial, nearFade, setFluidLook, syncWater, Water, FLUIDS, type Environment, type FluidLook as GfxFluidLook } from '../../../3d/gfx';
+import { createEnvironment, fluidMaterial, nearFade, setFluidLook, syncWater, Underwater, Water, FLUIDS, type Environment, type FluidLook as GfxFluidLook } from '../../../3d/gfx';
 import type { Tier } from '../../../core/quality';
 import type { MapId, Scenario } from '../scenarios';
 import { flameSprite } from './extra3d';
@@ -479,6 +479,8 @@ const SKINS: Record<string, GfxFluidLook> = {
 /* ------------------------------ ambiente ------------------------------ */
 
 export interface EnvHost {
+  /** mapas com estruturas do kit já trazem os carros */
+  kit?: unknown;
   scene: THREE.Scene;
   level: THREE.Group;
   statics: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; oneWay?: boolean; ground?: boolean }[];
@@ -488,6 +490,7 @@ export interface EnvHost {
   town?: TownPlan | null;
 }
 
+const BOUNCE = new THREE.Color(0xf6e6cf);
 export class Env3D {
   /** céu, nuvens, luz, névoa, pós e partículas (src/3d/gfx) */
   gfx!: Environment;
@@ -542,6 +545,11 @@ export class Env3D {
   gust = { value: new THREE.Vector3() };
   /** nível da enchente (o mar sobe junto nos mapas de ilha) */
   floodY = -99;
+  /** 0..1 lodo na água do jogo (onda, enchente) e correnteza (x, y = sentido no plano; z = força) */
+  turbid = 0;
+  readonly drift = new THREE.Vector3(1, 0, 0);
+  /** vista de dentro d'água (volume turvo em volta da câmera) */
+  under: Underwater | null = null;
   private seaCol: [THREE.Color, THREE.Color] | null = null;
 
   /**
@@ -564,6 +572,8 @@ export class Env3D {
     this.fluidMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: 0, shore: 0 });
     this.fluidTopMat = fluidMaterial(this.gfx.quality, this.gfx.sky, { look: SKINS.water, waves: tier <= 0 ? 2 : 4, shore: 0 });
     if (old) this.setFluid(this.skin);
+    this.under?.dispose();
+    this.under = new Underwater(this.scene, this.gfx.quality);
     this.ocean?.setSky(this.gfx.sky);
     this.applyBiomeSky();
   }
@@ -585,7 +595,17 @@ export class Env3D {
     this.gfx.setTime(hourOf(this.tod), 0);
   }
 
+  private city = false;
+  /** entre prédios ensolarados a sombra recebe luz rebatida das fachadas: menos azul que em campo aberto */
+  bounce(): void {
+    const h = this.gfx.hemi;
+    const day = 1 - this.gfx.sky.light.night;
+    h.color.lerp(BOUNCE, 0.55 * day);
+    h.groundColor.lerp(BOUNCE, 0.3 * day);
+    h.intensity *= 1 + 0.12 * day;
+  }
   private clear(): void {
+    this.city = false;
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -967,6 +987,78 @@ export class Env3D {
     this.props(b, r, host, R, blocked, pathD, pathW);
   }
 
+  /** cidade: o mapa traz chão, prédios e horizonte prontos; aqui entram céu, árvores e canteiros */
+  buildCity(sc: Scenario, r: () => number, host: Pick<EnvHost, 'solid'>, c: { trees: [number, number, number, number][]; beds: [number, number, number][] }): void {
+    this.clear();
+    this.biome = { ...biomeOf(sc.map.id), sea: false };
+    const tn = sc.tune;
+    this.tod = tn?.night || tn?.fog ? 0.89 : this.biome.tod;
+    this.applyBiomeSky();
+    this.gfx.sky.setGround('#8b8478');
+    this.city = true;
+    this.wxKey = -1;
+    this.hAt = () => 0;
+    const tmat = nearFade(natureMat({ amp: 0.003, y0: 1.2, rustle: 0.02, wrap: 0.45, gust: this.gust }), 1.9, 2.7);
+    const cmat = this.tier >= 2 ? nearFade(leafCardMat({ amp: 0.003, y0: 1.2, rustle: 0.03, gust: this.gust }), 1.9, 2.7) : null;
+    const nq = natureQ(this.tier);
+    this.blobs = new BlobShadows(this.group, 64, nq.blobAlpha);
+    this.blobs.begin();
+    const KS2 = this.biome.trees.length ? this.biome.trees : [{ kind: 'oak', h: 6, trunk: '#6b4a30', leaf: '#4c8238', leaf2: '#7fae4c', n: 1 } as Biome['trees'][number]];
+    const by = KS2.map(() => [] as [number, number, number, number][]);
+    c.trees.forEach((t2, i) => by[i % KS2.length].push(t2));
+    KS2.forEach((sp, si) => {
+      const xs = by[si];
+      if (!xs.length) return;
+      const seed = Math.floor(r() * 99);
+      const g = natureTree({ kind: sp.kind, h: sp.h, trunk: sp.trunk, leaf: sp.leaf, leaf2: sp.leaf2, seed, lod: this.tier <= 0 ? 1 : 0 });
+      const im = new THREE.InstancedMesh(g, tmat, xs.length);
+      xs.forEach(([x, y, z, k], i) => {
+        im.setMatrixAt(i, mtx(x, y - 0.03, z, r() * TAU, k, k, k));
+        host.solid(x - 0.24 * k, y, z - 0.24 * k, x + 0.24 * k, y + sp.h * k * 0.42, z + 0.24 * k, 0, false, false);
+        this.blobs!.push(x, y, z, 1.7 * k);
+      });
+      im.computeBoundingSphere();
+      im.castShadow = this.tier >= 2;
+      im.receiveShadow = true;
+      this.group.add(im);
+      const cards = cmat ? natureLeafCards(g, 5, seed) : null;
+      if (cards) {
+        const ic = new THREE.InstancedMesh(cards, cmat!, xs.length);
+        for (let i = 0; i < xs.length; i++) {
+          im.getMatrixAt(i, M4);
+          ic.setMatrixAt(i, M4);
+        }
+        ic.computeBoundingSphere();
+        this.group.add(ic);
+      }
+    });
+    this.blobs.end();
+    // canteiros: capim baixo, arbustos e flores
+    const dmat = natureMat({ amp: 0.004, y0: 0.05, rustle: 0.01, wrap: 0.5, tintGray: true });
+    const deco = (g: THREE.BufferGeometry, n: number, cols: string[], sc2: number, rim: boolean) => {
+      const im = new THREE.InstancedMesh(g, dmat, n * c.beds.length);
+      const cc = new THREE.Color();
+      let k = 0;
+      for (const [x, z, h] of c.beds)
+        for (let i = 0; i < n; i++, k++) {
+          const u = rim ? (i / n) * TAU : r() * TAU;
+          const q = rim ? h * 0.86 : h * (0.25 + 0.6 * r());
+          const px = rim ? Math.max(-q, Math.min(q, Math.cos(u) * q * 1.4)) : Math.cos(u) * q;
+          const pz = rim ? Math.max(-q, Math.min(q, Math.sin(u) * q * 1.4)) : Math.sin(u) * q;
+          const s = sc2 * (0.75 + r() * 0.5);
+          im.setMatrixAt(k, mtx(x + px, 0.44, z + pz, r() * TAU, s, s, s));
+          im.setColorAt(k, cc.set(cols[Math.floor(r() * cols.length)]));
+        }
+      im.computeBoundingSphere();
+      im.receiveShadow = true;
+      this.group.add(im);
+    };
+    const lo = this.tier <= 0;
+    deco(natureBush(3, this.tier <= 1 ? 1 : 0), lo ? 6 : 11, ['#5f8f3e', '#4f7f38', '#7aa348'], 0.42, true);
+    deco(natureBush(8, 1), lo ? 7 : 16, ['#7fa04a', '#6b9440', '#8fae58'], 0.3, false);
+    deco(natureFlowers(5), lo ? 5 : 12, ['#ffffff', '#ffd84a', '#ff7ac8', '#c65a4a'], 0.85, true);
+  }
+
   private addMerged(parts: THREE.BufferGeometry[], mat: THREE.Material, shadow: boolean): THREE.Mesh | null {
     if (!parts.length) return null;
     const m = mergeGeometries(parts, false);
@@ -1055,7 +1147,7 @@ export class Env3D {
       if (put('lamp', L.x, L.z, ry, lamps)) host.solid(L.x - 0.1, 0, L.z - 0.1, L.x + 0.1, 3.2, L.z + 0.1, 0, false, false);
     }
     // ---- carros estacionados (cidade/vila/porto) ----
-    if (b.props.includes('car'))
+    if (b.props.includes('car') && !host.kit)
       for (const P of town.parking) {
         if (r() < 0.25 || blocked(P.x, P.z, 1.2)) continue;
         if (put('car', P.x, P.z, P.ry + (r() < 0.5 ? 0 : Math.PI))) host.solid(P.x - 1.8, 0, P.z - 0.85, P.x + 1.8, 1.3, P.z + 0.85, 0, false, false);
@@ -1390,9 +1482,17 @@ export class Env3D {
     g.particles.setWeather({ embers: o.embers });
     g.particles.floorY = Math.max(-0.5, this.floodY);
     g.update(dt);
+    if (this.city) this.bounce();
     if (sp) fogObj.density *= 0.4;
     const L = g.sky.light;
     this.night = L.night;
+    // lodo e correnteza: só na água (lava, neve e gosma têm o próprio visual)
+    {
+      const tu = this.fluidTopMat.uniforms;
+      const wat = this.skin === 'water' || this.skin === 'mud';
+      tu.uSilt.value = wat ? this.turbid * 0.85 : 0;
+      (tu.uDrift.value as THREE.Vector3).set(this.drift.x, this.drift.y, wat ? this.drift.z * Math.min(1, this.turbid * 1.4) : 0);
+    }
     if (this.ocean) {
       this.ocean.amplitude = 0.8 + o.storm * 0.9;
       // enchente nos mapas de ilha: o mar sobe junto (a água da ilha emenda no mar, sem borda)
@@ -1403,6 +1503,9 @@ export class Env3D {
         const k = Math.min(1, Math.max(0, (this.floodY - this.seaY - 0.15) / 0.9));
         (this.ocean.material.uniforms.uShallow.value as THREE.Color).copy(this.seaCol[0]).lerp(MUD_SHALLOW, k * 0.75);
         (this.ocean.material.uniforms.uDeep.value as THREE.Color).copy(this.seaCol[1]).lerp(MUD_DEEP, k * 0.6);
+        // o mar que invadiu a ilha continua barrento e correndo enquanto está alto
+        this.ocean.material.uniforms.uSilt.value = k * 0.55;
+        (this.ocean.material.uniforms.uDrift.value as THREE.Vector3).set(this.drift.x, this.drift.y, k * 0.6 * this.drift.z);
       }
       this.ocean.update(dt, cam, fogObj.density);
     }
@@ -1429,6 +1532,8 @@ export class Env3D {
     this.ocean = null;
     this.fluidMat.dispose();
     this.fluidTopMat.dispose();
+    this.under?.dispose();
+    this.under = null;
     this.gfx.dispose();
   }
 

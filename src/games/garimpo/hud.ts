@@ -239,7 +239,7 @@ export class Hud {
   /** tamanho dos controles (mesma conta do --s de hud3d.css) */
   private get s(): number {
     const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tc-scale')) || 1;
-    return Math.max(0.9, Math.min(1.25, k));
+    return Math.max(0.6, Math.min(1.1, k));
   }
   /** em pé, o painel fica no rodapé e os controles sobem */
   private lift(): number {

@@ -5,10 +5,12 @@ import { registerGame } from '../../hub/registry';
 import { registerPartyGame } from '../../party/contract';
 import { t } from '../../i18n';
 import { BRAND_NAME, drawBrandLogo, PINK } from './brand';
-import { drawMarket } from './vitrines';
+import { drawFactory, drawMarket } from './vitrines';
 
 /** cores do Mercadinho (carta do hub e tela de início) */
 export const MARKET_THEME = { bg: ['#a6e88a', '#1f7a44'] as [string, string], accent: '#3fa34a', accent2: '#ffd34a', title: ['#fbfff0', '#ffe27a'] as [string, string] };
+
+export const FACTORY_THEME = { bg: ['#bfe0ff', '#2c5a96'] as [string, string], accent: '#3f86d8', accent2: '#ffb02e', title: ['#f4faff', '#ffd9a0'] as [string, string] };
 
 export function registerPink(): void {
   // GRUPO: o líder escolhe a loja (save dele) e todos entram nela (game.ts → partySeat, coop.ts)
@@ -44,6 +46,23 @@ export function registerPink(): void {
     async launch(root, exit) {
       const m = await import('./game');
       return m.launch(root, exit, 'grocery');
+    },
+  });
+  // FÁBRICA: carta própria — montar caixas, embalar pedidos e encher o caminhão (3 saves dela)
+  registerGame({
+    id: 'fabrica',
+    get name() {
+      return t('pink.mode.factory', 'Fábrica');
+    },
+    get tagline() {
+      return t('pink.taglineF', 'Separe os pedidos, monte as caixas e encha o caminhão!');
+    },
+    icon: 'gift',
+    theme: FACTORY_THEME,
+    drawShowcase: drawFactory,
+    async launch(root, exit) {
+      const m = await import('./game');
+      return m.launch(root, exit, 'factory');
     },
   });
 }

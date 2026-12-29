@@ -5,7 +5,7 @@
  *  postos, paradas de descanso, cidades e o destino no fim. Pátio reto no começo.
  *  Consulta sem alocação: sample(s, out), project(x, z, guess) → s e deslocamento lateral.
  * ============================================================ */
-import { fbm2, vnoise2 } from '../../../3d/nature/noise';
+import { fbm2, vnoise2 } from '../nature/noise';
 
 export const DS = 2;
 export const YARD = 140;
@@ -16,13 +16,25 @@ export const RAMP_LEN = 150;
 export const RAMP_W = 9;
 export const RAMP_RISE = 6;
 
-export type StopKind = 'station' | 'rest' | 'town' | 'dest';
+export type StopKind = 'station' | 'rest' | 'town' | 'dest' | 'depot' | 'toll' | 'scale';
 export interface Stop {
   s: number;
   kind: StopKind;
   side: 1 | -1;
   /** nome de cidade (índice em TOWN_NAMES) */
   name: number;
+  /** meia-distância ao longo da pista que fica plana e reta (padrão 45) */
+  half?: number;
+  /** até quantos metros além do asfalto vai o piso do pátio (padrão 20) */
+  deep?: number;
+}
+/** estrada com lugares escolhidos por quem chama (sem pátio de saída, sem sorteio de parada) */
+export interface RoadPlan {
+  stops: Stop[];
+  /** começo (s) de cada ponte */
+  bridges?: number[];
+  /** raio mínimo das curvas (m) */
+  radius?: number;
 }
 export interface Bridge {
   s0: number;
@@ -70,7 +82,7 @@ export class Road {
   readonly seed: number;
   private ph: number[];
 
-  constructor(seed: number, km: number) {
+  constructor(seed: number, km: number, readonly plan: RoadPlan | null = null) {
     this.seed = seed;
     const R = rng(seed * 2654435761 + Math.round(km * 1000));
     this.L = Math.round(km * 1000);
@@ -91,7 +103,7 @@ export class Road {
       const straight = 120 + R() * 260;
       segs.push([s, s + straight, 0]);
       s += straight;
-      const rad = 140 + R() * 300;
+      const rad = (plan?.radius ?? 140) + R() * 300;
       const len = 90 + R() * 220;
       if (R() < 0.75) dir = -dir;
       segs.push([s, s + len, dir / rad]);
@@ -105,17 +117,19 @@ export class Road {
       return 0;
     };
     // pontes (longe do pátio e do destino), evitando curvas fortes
-    for (let b = 700 + R() * 500; b < this.L - 300; b += 1000 + R() * 900) this.bridges.push({ s0: b, s1: b + 50 + R() * 40 });
+    if (plan) for (const b of plan.bridges ?? []) this.bridges.push({ s0: b, s1: b + 50 + R() * 40 });
+    else for (let b = 700 + R() * 500; b < this.L - 300; b += 1000 + R() * 900) this.bridges.push({ s0: b, s1: b + 50 + R() * 40 });
     // paradas
     let name = Math.floor(R() * 20);
-    for (let p = 900 + R() * 300; p < this.L - 400; p += 1300 + R() * 500) {
+    if (plan) this.stops.push(...plan.stops);
+    else for (let p = 900 + R() * 300; p < this.L - 400; p += 1300 + R() * 500) {
       const k = this.stops.length % 3;
       const kind: StopKind = k === 1 ? 'rest' : k === 2 ? 'town' : 'station';
       while (this.bridges.some((br) => p > br.s0 - 140 && p < br.s1 + 140)) p += 60;
       if (p > this.L - 400) break;
       this.stops.push({ s: p, kind, side: R() < 0.5 ? 1 : -1, name: name++ % 20 });
     }
-    this.stops.push({ s: this.L, kind: 'dest', side: 1, name: 0 });
+    if (!plan) this.stops.push({ s: this.L, kind: 'dest', side: 1, name: 0 });
     // integra
     let x = 0;
     let z = -YARD;
@@ -124,7 +138,10 @@ export class Road {
       const si = i * DS - YARD;
       let k = si < 40 ? 0 : kAt(si);
       // paradas e pontes ficam em reta
-      for (const st of this.stops) if (Math.abs(si - st.s) < 110) k *= ss(60, 110, Math.abs(si - st.s));
+      for (const st of this.stops) {
+        const h = (st.half ?? 45) + 15;
+        if (Math.abs(si - st.s) < h + 50) k *= ss(h, h + 50, Math.abs(si - st.s));
+      }
       for (const br of this.bridges) if (si > br.s0 - 80 && si < br.s1 + 80) k *= 0.15;
       this.K[i] = k;
       this.X[i] = x;
@@ -153,7 +170,35 @@ export class Road {
     this.guard();
   }
 
+  /** rota planejada: patamares nos lugares e pontes, ligados por subidas de estrada de verdade (até ~7%) */
+  private flats: [number, number, number][] | null = null;
+  private hill: number[] = [];
+  private profile(): void {
+    const z: [number, number, number][] = [
+      ...this.stops.map((t) => [t.s - (t.half ?? 45) - 18, t.s + (t.half ?? 45) + 18, this.elevRaw(t.s)] as [number, number, number]),
+      ...this.bridges.map((b) => [b.s0 - 24, b.s1 + 24, this.elevRaw((b.s0 + b.s1) / 2)] as [number, number, number]),
+    ].sort((a, b) => a[0] - b[0]);
+    const out: [number, number, number][] = [[-YARD, 40, 0]];
+    for (const q of z) {
+      const p = out[out.length - 1];
+      const gap = q[0] - p[1];
+      if (gap < 60) p[1] = Math.max(p[1], q[1]);
+      else out.push([q[0], q[1], p[2] + Math.max(-gap * 0.032, Math.min(gap * 0.032, q[2] - p[2]))]);
+    }
+    this.hill = out.map((q, i) => (i ? Math.sin(this.ph[i % 4] * 3 + i * 1.9) * Math.min(12, (q[0] - out[i - 1][1]) * 0.0075) : 0));
+    this.flats = out;
+  }
   private elev(s: number): number {
+    if (this.plan) {
+      if (!this.flats) this.profile();
+      const F = this.flats!;
+      let i = 0;
+      while (i < F.length - 1 && s > F[i][1]) i++;
+      if (s >= F[i][0] || !i) return F[i][2];
+      const p = F[i - 1];
+      const t = (s - p[1]) / (F[i][0] - p[1]);
+      return t < 0 ? p[2] : t > 1 ? F[i][2] : p[2] + (F[i][2] - p[2]) * t * t * (3 - 2 * t) + this.hill[i] * Math.sin(Math.PI * t) ** 2;
+    }
     if (s < 0) return 0;
     const p = this.ph;
     let y = Math.sin((s / 900) * 6.283 + p[0]) * 11 + Math.sin((s / 380) * 6.283 + p[1]) * 3.5 + Math.sin((s / 1700) * 6.283 + p[2]) * 9;
@@ -259,10 +304,12 @@ export class Road {
   }
   /** plano em volta do pátio e das paradas (1 = plano) */
   flatAt(s: number, a: number): number {
-    let f = s < 60 ? (1 - ss(5, 60, s)) * (1 - ss(27, 55, a)) : 0;
+    let f = s < 60 && !this.plan ? (1 - ss(5, 60, s)) * (1 - ss(27, 55, a)) : 0;
     for (const st of this.stops) {
       const d = Math.abs(s - st.s);
-      if (d < 115) f = Math.max(f, (1 - ss(66, 115, d)) * (1 - ss(36, 64, a)));
+      const h = (st.half ?? 45) + 21;
+      const w = (st.deep ?? 20) + 16;
+      if (d < h + 49) f = Math.max(f, (1 - ss(h, h + 49, d)) * (1 - ss(w, w + 28, a)));
     }
     return f;
   }
@@ -318,7 +365,7 @@ export class Road {
         const k = this.K[Math.round((s + YARD) / DS)];
         const y0 = this.Y[Math.round((s + YARD) / DS)];
         const fall = Math.abs(k) > 1 / 420 && k * side < 0 && this.terrain(s, side * 17, y0) < y0 - 0.9;
-        const no = this.stops.some((q) => Math.abs(q.s - s) < 105) || this.ramps.some((r) => r.side === side && s > r.s - 60 && s < r.s + RAMP_LEN + 15);
+        const no = this.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 60) || this.ramps.some((r) => r.side === side && s > r.s - 60 && s < r.s + RAMP_LEN + 15);
         if ((br || fall) && !no && !deck) {
           if (a < 0) a = s;
         } else end(deck ? this.bridges.find((q) => s > q.s0 - 1 && s < q.s1 + 1)!.s0 - 0.5 : s);

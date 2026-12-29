@@ -110,7 +110,7 @@ function groundMat(tier: number): THREE.MeshLambertMaterial {
     const land = m.onBeforeCompile;
     const lk = m.customProgramCacheKey();
     // água mais clara perto da terra: absorção menor e cáusticas que chegam mais fundo
-    patchSeabed(m, tier, 0.12, 0.08);
+    patchSeabed(m, tier, 0.12, 0.08, true);
     const sea = m.onBeforeCompile;
     const sk = m.customProgramCacheKey();
     m.onBeforeCompile = (sh, r) => {
@@ -126,6 +126,8 @@ let crystalMat: THREE.MeshBasicMaterial | null = null;
 let coralMat: THREE.MeshLambertMaterial | null = null;
 const _gc = new THREE.Color();
 const _gc2 = new THREE.Color();
+/** a gruta em domo saiu das ilhas até existir uma caverna de verdade no módulo comum */
+const CAVES_OFF = true;
 const _dry = new THREE.Color('#b8a860');
 const _soil: [number, number] = [0, 0];
 
@@ -174,7 +176,8 @@ export function profH(p: IsleProf, lx: number, lz: number): number {
   const dx = lx - p.hx;
   const dz = lz - p.hz;
   const q = 1 - (dx * dx + dz * dz) / (p.hr * p.hr);
-  if (q > 0) h += p.hh * Math.pow(q, 1.7) * sstep(0.1, 0.34, t);
+  // morro: não é um cone liso — ombros, valinhas e um degrau de pedra
+  if (q > 0) h += p.hh * Math.pow(q, 1.7) * sstep(0.1, 0.34, t) * (1 + 0.11 * Math.sin(lx * 0.9 + p.ph[0]) * Math.cos(lz * 1.1 + p.ph[1]) + 0.05 * Math.sin(lx * 2.1 - lz * 1.7 + p.ph[1]));
   return h - 0.05;
 }
 
@@ -254,7 +257,8 @@ export class Island {
   }
   private planCave(): void {
     // ilhas de perto: metade tem uma gruta pequena (mais um lugar para explorar)
-    if (!this.def.cave && (this.biome !== 'tropical' || this.seed % 2 === 0)) return;
+    // (lote 3 do dono) a gruta em "domo" saiu das ilhas até existir uma caverna de verdade no módulo comum de natureza
+    if (CAVES_OFF || (!this.def.cave && (this.biome !== 'tropical' || this.seed % 2 === 0))) return;
     const r = this.rnd;
     // no pé do morro, do lado oposto (chão quase plano), com a porta virada para a praia
     const a = (this.prof.hh > 1 ? Math.atan2(-this.prof.hz, -this.prof.hx) : r() * Math.PI * 2) + (r() - 0.5) * 0.8;
@@ -734,6 +738,10 @@ export class Island {
   /** plantados na mata comum: por nó (cai/colhe) e enfeites */
   private planted = new Map<number, number>();
   private deco: number[] = [];
+  /** eixo do tronco do coqueiro `n` na altura `y` acima do pé: x, z = desvio; y = altura da copa */
+  trunkAt(n: INode, y: number, out: THREE.Vector3): THREE.Vector3 {
+    return this.wood.trunkAt(this.planted.get(n.id)!, y, out);
+  }
   /** normal do chão, amaciada (pedra e moita assentam na encosta) */
   private up(lx: number, lz: number): THREE.Vector3 {
     const e = 0.6;
@@ -789,6 +797,12 @@ export class Island {
     n.alive = false;
     const o = n.obj;
     if (!o) return;
+    if (n.k === 'bush') {
+      // colheu: o mesmo arbusto continua ali, sem as frutas
+      const id = this.planted.get(n.id)!;
+      this.planted.set(n.id, this.wood.picked(id));
+      return;
+    }
     this.unbatch(n);
     if (n.k === 'chest') {
       // baú fica aberto
@@ -831,12 +845,15 @@ export class Island {
       o.userData.hidden = true;
     }
   }
-  /** detalhe ligado (nós, plantas, donos); longe só o chão */
+  /** detalhe ligado (nós, plantas, donos); longe só o chão (a mata comum cuida das árvores) */
   detailOn = true;
   detail(on: boolean): void {
     if (on === this.detailOn) return;
     this.detailOn = on;
-    for (let i = 1; i < this.group.children.length; i++) this.group.children[i].visible = on && (this.group.children[i].userData.hidden !== true);
+    for (let i = 1; i < this.group.children.length; i++) {
+      const ch = this.group.children[i];
+      ch.visible = on && ch.userData.hidden !== true;
+    }
     if (on) for (const n of this.nodes) if (n.obj && !n.alive && n.k !== 'chest') n.obj.visible = false;
   }
   hit(n: INode): void {

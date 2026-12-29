@@ -15,7 +15,7 @@ import { detectInitialTier } from '../../../core/quality';
 import { Cine, clamp, ease, easeBack, easeOut, lerp, registerTheme, seg, TAU, Track3 } from '../../../3d/cine';
 import { mySpec, npcSpec, PaperChar } from '../../../3d/paper';
 import { MODES } from '../../../audio/music/player';
-import { BRAND_NAME, BRAND_SITE, drawBrandLogo, PINK } from '../brand';
+import { BRAND_NAME, brandSite, drawBrandLogo, PINK } from '../brand';
 import { PRODUCTS } from '../catalog';
 import { buildFurniture } from '../furniture';
 import { ic } from '../icons';
@@ -94,7 +94,7 @@ function drawScreen(x: CanvasRenderingContext2D, W: number, H: number, tt: numbe
   x.font = gameFont(600, Math.round(H * 0.035));
   x.textBaseline = 'middle';
   x.textAlign = 'left';
-  const url = BRAND_SITE;
+  const url = brandSite();
   const typed = Math.floor(clamp((tt - 2.6) / 0.8) * url.length);
   x.fillText(url.slice(0, typed), W * 0.15, H * 0.046);
   // site

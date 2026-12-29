@@ -4,9 +4,9 @@
  *  Origem no chão, no meio; frente em +z.
  * ============================================================ */
 import * as THREE from 'three';
-import { mix, type Mb, part, type P2 } from '../../../3d/model/mb';
-import { S } from '../../../3d/model/mats';
-import { K } from '../../../3d/model/parts';
+import { mix, type Mb, part, type P2 } from '../model/mb';
+import { S } from '../model/mats';
+import { K } from '../model/parts';
 
 /* ------------------------------ letreiro ------------------------------ */
 function nameTag(text: string, w: number, h: number, bg: number, fg = '#fffaf0'): THREE.Mesh {
