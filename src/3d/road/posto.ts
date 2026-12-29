@@ -4,7 +4,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { S, type Surf } from '../model/mats';
-import { type Mb, part } from '../model/mb';
+import { type Mb, part, rpoly } from '../model/mb';
 import { cone } from './patio';
 import { css, encarde, escreve, Painel } from './painel';
 
@@ -33,63 +33,281 @@ function mesa(b: Mb, x: number, z: number, y: number, guarda: number): void {
       }, 0, g);
   });
 }
-/** loja de conveniência: vitrine de ponta a ponta com gôndola, geladeira acesa e caixa; banheiros na ponta */
-export function conveniencia(cor: number, nome: string): THREE.Group {
-  const g = part((b) => {
-    b.mud = { y0: -0.1, y1: 0.7, k: 0.5 };
-    b.use(S.concrete, 0xb7b1a4).box(17.4, 1.2, 10.6, 0, -0.42, 0.9, b.lo ? 0 : 0.03);
-    // casco: fundo, lados, teto; a frente é vidro
-    b.use(REBOCO, 0xe9e4d8).box(16, 3.6, 0.2, 0, 1.95, -3.9, 0).box(0.2, 3.6, 7.8, -7.9, 1.95, 0, 0).box(0.2, 3.6, 7.8, 4.1, 1.95, 0, 0).box(0.2, 3.6, 7.8, 7.9, 1.95, 0, 0).box(3.9, 3.6, 0.2, 6, 1.95, 3.8, 0);
-    b.mud = null;
-    b.use(S.concrete, 0xcfc9bb).box(16.3, 0.2, 8.2, 0, 3.8, 0, 0);
-    b.use([0.35, 0, 0, 0], 0xd9d3c4).box(11.8, 0.03, 7.6, -1.9, 0.2, 0, 0);
-    // geladeiras acesas no fundo
-    for (let i = 0; i < 6; i++) {
-      const x = -7 + i * 1.75;
-      b.light(0xdff0ff, 0.6).box(1.6, 2.1, 0.05, x, 1.35, -3.6, 0);
-      if (!b.far) prateleira(b, x, 0.5, -3.35, 1.45, 4, i * 11, 0.46);
-      b.use(S.plastic, 0x24282b).box(0.08, 2.3, 0.5, x + 0.86, 1.35, -3.4, 0).box(1.75, 0.34, 0.55, x, 2.6, -3.4, 0);
-    }
-    if (!b.far) {
-      // duas gôndolas e o balcão do caixa
-      for (const x of [-5.4, -2.2]) {
-        b.use(S.plastic, 0xd6d3ca).box(2.5, 1.4, 0.08, x, 0.95, 0.1, 0);
-        prateleira(b, x, 0.35, 0.35, 2.4, 3, x * 5);
-      }
-      b.use(S.wood, 0x9a7446).box(2.6, 1, 0.7, 2.2, 0.72, 0.4, 0);
-      b.use(S.plastic, 0x24282b).box(0.5, 0.4, 0.4, 1.7, 1.42, 0.4, 0);
-      b.light(0xffe6b8, 0.8).box(0.6, 0.45, 0.5, 2.8, 1.46, 0.4, 0);
-    }
-    for (const x of [-5.4, -1.9, 1.6]) b.light(0xfff4dc, 0.95).box(2.4, 0.05, 0.3, x, 3.6, 0.6, 0);
-    // vidro, montantes e porta
-    b.glass(0xbcd6da, 0.16).box(11.8, 2.75, 0.03, -1.9, 1.6, 3.8, 0);
-    b.use(S.paint, 0x2b3034);
-    for (let i = 0; i <= 6; i++) b.box(0.08, 2.9, 0.12, -7.8 + i * 1.97, 1.62, 3.82, 0);
-    b.box(11.9, 0.1, 0.12, -1.9, 3.02, 3.82, 0).box(11.9, 0.34, 0.12, -1.9, 0.34, 3.82, 0);
-    b.use(S.steel, 0xc3c7c9).box(0.05, 0.8, 0.06, 0.25, 1.4, 3.95, 0).box(0.05, 0.8, 0.06, 0.02, 1.4, 3.95, 0);
-    // testeira iluminada, marquise com luz embaixo
-    b.use(S.paint, cor).box(16.3, 1.15, 0.3, 0, 3.72, 4.05, b.lo ? 0 : 0.03).box(0.3, 1.15, 8.2, -8.02, 3.72, 0, 0).box(0.3, 1.15, 8.2, 8.02, 3.72, 0, 0);
-    b.use(S.paint, 0xf0bd1c).box(16.34, 0.12, 0.34, 0, 3.2, 4.05, 0);
-    b.use([0.5, 0.4, 0.2, 0.1], 0xd9dbd8).box(16.2, 0.12, 1.9, 0, 3.08, 5.1, 0);
-    if (!b.far) for (let i = 0; i < 5; i++) b.light(0xfff0cc, 0.85).cyl(0.12, 0.03, 'y', -6.6 + i * 3.3, 3.01, 5.2, 10, 0);
-    // banheiros
-    for (const [x, c] of [[5.1, 0x2a5f9e], [7, 0xb8486a]] as const) b.use(S.wood, c).box(0.9, 2.1, 0.08, x, 1.25, 3.93, b.lo ? 0 : 0.01).use(S.plastic, 0xf1ece0).box(0.3, 0.3, 0.03, x, 1.85, 3.99, 0);
-    // na calçada: freezer de gelo, botijões na gaiola, banco, lixeiras e vaso
-    b.use(S.paint, 0xe9f0f2).box(1.5, 1.7, 0.8, -7, 1.05, 4.7, b.lo ? 0 : 0.04);
-    b.use(S.paint, 0x2a6f9e).box(1.52, 0.35, 0.82, -7, 1.75, 4.7, 0);
-    if (!b.far) {
-      for (let i = 0; i < 4; i++) b.use(S.paint, 0x2f6fbf).lathe([[0, 0.2], [0.17, 0.2], [0.19, 0.28], [0.19, 0.62], [0.13, 0.74], [0, 0.8]], 'y', -5.4 + (i % 2) * 0.42, 0, 4.5 + Math.floor(i / 2) * 0.42, b.lo ? 7 : 12);
-      b.use(S.wood, 0x8a6238).box(1.8, 0.07, 0.42, 3.1, 0.66, 4.5, 0).box(0.08, 0.45, 0.4, 2.4, 0.42, 4.5, 0).box(0.08, 0.45, 0.4, 3.8, 0.42, 4.5, 0);
-      [0x2f8a3c, 0xc4281c, 0xf0bd1c].forEach((c, i) => b.use(S.plastic, c).cyl(0.22, 0.7, 'y', 4.6 + i * 0.5, 0.55, 5.3, 10, 0.02));
-    }
-    b.use(S.plastic, 0x2f6fa8).lathe([[0, 3.9], [0.75, 3.9], [0.85, 4.9], [0.9, 4.94], [0.6, 5.2], [0, 5.25]], 'y', 6, 0, -1.8, b.lo ? 9 : 18);
-    b.use(S.plastic, 0xcfcfc8).box(1.1, 0.8, 0.8, 1, 4.3, -1.6, 0);
-  }, 60, 0.12);
-  g.add(new Painel(512, 80).poe(500, 64, (x, w, h) => {
-    x.fillStyle = css(cor);
+/** preço por litro, em reais: vem do jogo na hora de montar o posto */
+export interface Precos { s10: number; s500: number; gasolina: number; etanol: number }
+/** quando ninguém diz o preço */
+export const PRECO: Precos = { s10: 6.09, s500: 5.99, gasolina: 6.29, etanol: 4.39 };
+const real = (v: number, casas = 2): string => v.toFixed(casas).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const PRODUTO: [keyof Precos, string, string][] = [['s10', 'DIESEL S10', '#e8a81c'], ['s500', 'DIESEL S500', '#c4281c'], ['gasolina', 'GASOLINA', '#2f7fc4'], ['etanol', 'ETANOL', '#3a9a4c']];
+/** marca inventada do posto: sol nascendo na estrada */
+export function marcaPosto(x: CanvasRenderingContext2D, w: number, h: number, nome: string): void {
+  const g = x.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#227a45');
+  g.addColorStop(1, '#125a30');
+  x.fillStyle = g;
+  x.fillRect(0, 0, w, h);
+  const r = h * 0.36;
+  const cx = h * 0.56;
+  const cy = h * 0.52;
+  x.save();
+  x.beginPath();
+  x.arc(cx, cy, r, 0, 7);
+  x.clip();
+  x.fillStyle = '#f6c22a';
+  x.fillRect(0, 0, h * 1.2, h);
+  x.fillStyle = '#e4731c';
+  x.beginPath();
+  x.arc(cx, cy + r * 0.12, r * 0.42, 0, 7);
+  x.fill();
+  x.fillStyle = '#17492c';
+  x.fillRect(0, cy + r * 0.16, h * 1.2, h);
+  x.fillStyle = '#f7f3e6';
+  x.beginPath();
+  x.moveTo(cx - r * 0.1, cy + r * 0.16);
+  x.lineTo(cx + r * 0.1, cy + r * 0.16);
+  x.lineTo(cx + r * 0.55, cy + r);
+  x.lineTo(cx - r * 0.55, cy + r);
+  x.fill();
+  x.restore();
+  const l = w - h * 1.12;
+  const m = h * 1.04 + l / 2;
+  escreve(x, nome, m, h * 0.37, h * 0.44, l, '#fff6dc', 'rgba(0,0,0,.35)');
+  escreve(x, 'BOA CHEGADA', m, h * 0.75, h * 0.2, l, '#f6c22a');
+}
+/** painel luminoso do totem, frente e verso: produto e R$ por litro */
+export function placaPrecos(p: Precos, nome: string): THREE.Mesh {
+  const P = new Painel(1024, 900);
+  P.poe(1016, 370, (x, w, h) => marcaPosto(x, w, h, nome), [2.96, 1.08, 0, 8.52, 0.262], [2.96, 1.08, 0, 8.52, -0.262, Math.PI]);
+  P.poe(1016, 520, (x, w, h) => {
+    x.fillStyle = '#0c0f11';
     x.fillRect(0, 0, w, h);
-    escreve(x, nome, w / 2, h * 0.54, 52, w - 20, '#fffaf0', 'rgba(0,0,0,.3)');
-  }, [8.2, 1.05, -1.9, 3.75, 4.22]).malha(0.4));
+    PRODUTO.forEach(([k, n, cor], i) => {
+      const y = i * 130;
+      x.fillStyle = cor;
+      x.fillRect(8, y + 8, 452, 114);
+      escreve(x, n, 234, y + 68, 72, 424, '#ffffff', 'rgba(0,0,0,.4)');
+      x.fillStyle = '#15191c';
+      x.fillRect(468, y + 8, 540, 114);
+      escreve(x, 'R$', 524, y + 74, 54, 90, '#ffd36a');
+      escreve(x, real(p[k]), 790, y + 69, 122, 410, '#ffd36a');
+    });
+  }, [2.86, 2.9, 0, 6.2, 0.262], [2.86, 2.9, 0, 6.2, -0.262, Math.PI]);
+  const m = P.malha(0.75);
+  m.userData.own = true;
+  return m;
+}
+/** visores das duas bombas de uma ilha: total, litros (último abastecimento) e preço por litro de cada bico */
+export function visorBomba(p: Precos): THREE.Mesh {
+  const P = new Painel(1024, 420);
+  [312.4, 148.75].forEach((litros, i) => {
+    const z = i ? -1.15 : 1.15;
+    const q = PRODUTO[i ? 1 : 0];
+    P.poe(500, 400, (x, w, h) => {
+      x.fillStyle = '#101416';
+      x.fillRect(0, 0, w, h);
+      const linha = (t: string, v: string, y: number, a: number) => {
+        x.fillStyle = '#b9cdb4';
+        x.fillRect(14, y, w - 28, a);
+        x.textAlign = 'left';
+        x.textBaseline = 'middle';
+        x.font = '700 24px Fredoka, system-ui, sans-serif';
+        x.fillStyle = '#26322a';
+        x.fillText(t, 24, y + 18);
+        x.textAlign = 'right';
+        x.font = `700 ${a * 0.66}px ui-monospace, monospace`;
+        x.fillText(v, w - 26, y + a * 0.6);
+      };
+      linha('TOTAL A PAGAR R$', real(litros * p[q[0]]), 12, 112);
+      linha('LITROS', real(litros, 3), 134, 100);
+      linha('R$ POR LITRO', real(p[q[0]]), 244, 74);
+      x.fillStyle = q[2];
+      x.fillRect(14, 328, w - 28, 62);
+      escreve(x, q[1], w / 2, 361, 46, w - 60, '#ffffff', 'rgba(0,0,0,.4)');
+    }, [0.66, 0.53, 0.272, 1.47, z, Math.PI / 2], [0.66, 0.53, -0.272, 1.47, z, -Math.PI / 2]);
+  });
+  const m = P.malha(0.5);
+  m.userData.own = true;
+  return m;
+}
+
+/** folha de correr da porta: abre sozinha quando alguém chega perto (liga depois de clonar: `portas`) */
+function folhas(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'porta';
+  for (const s of [1, -1]) {
+    const m = part((b) => {
+      b.use(S.paint, 0x23282b);
+      for (const q of [0.46, -0.46]) b.box(0.07, 2.42, 0.05, q, 1.4, 0, 0);
+      b.box(0.92, 0.07, 0.05, 0, 2.58, 0, 0).box(0.92, 0.16, 0.05, 0, 0.27, 0, 0);
+      b.glass(0xbcd6da, 0.2).box(0.86, 2.2, 0.014, 0, 1.44, 0, 0);
+      if (!b.far) b.use(S.chrome, 0xd0d4d6).cyl(0.018, 0.8, 'y', -s * 0.36, 1.35, 0.06, 7, 0).light(0xf0bd1c, 0.3).box(0.6, 0.07, 0.006, 0, 1.62, 0.012, 0);
+    }, 60, 0.12);
+    m.position.set(-1.9 + s * 0.5, 0, 3.72);
+    m.userData.lado = s;
+    g.add(m);
+  }
+  return g;
+}
+const PO = new THREE.Vector3();
+/** liga as portas automáticas de um prédio já posto no lugar */
+export function portas(o: THREE.Object3D): void {
+  o.traverse((g) => {
+    if (g.name !== 'porta') return;
+    let k = 0;
+    let t = 0;
+    const passo = (_r: unknown, _s: unknown, cam: THREE.Camera) => {
+      const agora = performance.now();
+      if (agora - t < 8) return;
+      const dt = Math.min(0.1, (agora - t) / 1000);
+      t = agora;
+      g.getWorldPosition(PO);
+      const alvo = PO.distanceTo(cam.getWorldPosition(PO2)) < 11 ? 1 : 0;
+      k += (alvo - k) * Math.min(1, dt * 3.5);
+      for (const f of g.children) f.position.x = -1.9 + (f.userData.lado as number) * (0.5 + k * 0.9);
+    };
+    g.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.onBeforeRender = passo; });
+  });
+}
+const PO2 = new THREE.Vector3();
+
+/** loja de conveniência: casco de quina redonda, vitrine com moldura, geladeiras e gôndolas acesas, toldo, porta de correr; banheiros na ponta */
+export function conveniencia(cor: number, nome: string): THREE.Group {
+  const LAJ = 0.18;
+  const g = part((b) => {
+    const n = b.far ? 1 : b.lo ? 4 : 8;
+    // calçada: alicerce, guia mais clara com quina, piso tátil até a porta
+    b.mud = { y0: -0.3, y1: 0.3, k: 0.3 };
+    b.use(S.concrete, 0xb3ada0).plan(rpoly([[-8.5, -4.3], [8.5, -4.3], [8.5, 6.05], [-8.5, 6.05]], 0.5, n), 1.16, 0, LAJ - 0.6, 0, 0.02);
+    b.use(S.concrete, 0xd8d2c4).plan(rpoly([[-8.7, -4.5], [8.7, -4.5], [8.7, 6.25], [-8.7, 6.25]], 0.7, n), 1.18, 0, LAJ - 0.59, 0, 0.03, [rpoly([[-8.5, -4.3], [8.5, -4.3], [8.5, 6.05], [-8.5, 6.05]], 0.5, n)]);
+    if (!b.far) {
+      b.use(S.concrete, 0x9f998c);
+      for (let i = 1; i < 9; i++) b.box(0.018, 0.006, 2.2, -8.5 + i * 1.89, LAJ, 4.95, 0);
+      b.use(S.plastic, 0xe6b21c).box(1.9, 0.012, 0.45, -1.9, LAJ + 0.004, 4.3, 0).box(0.3, 0.012, 1.5, -1.9, LAJ + 0.004, 5.25, 0);
+    }
+    // casco em U com o bloco dos banheiros: reboco em cima, azulejo escuro no pé, sujeira de chuva no rodapé
+    const casco = (d: number): [number, number][] => [...rpoly([[-8 - d, 3.9 + d, 0.02], [-8 - d, -4 - d, 0.4], [8 + d, -4 - d, 0.4], [8 + d, 3.9 + d, 0.4], [4 - d, 3.9 + d, 0.06]], 0.3, n), [4 - d, -3.75], [-7.75, -3.75], [-7.75, 3.9 + d]];
+    b.mud = { y0: 0.15, y1: 1.5, k: 0.85 };
+    b.use(REBOCO, 0xe9e2d2).plan(casco(0), 3.5, 0, 1.9, 0, 0);
+    b.use([0.35, 0, 0.2, 0.1], 0x2f6b4c).plan(casco(0.025), 0.86, 0, LAJ + 0.43, 0, 0);
+    b.use(S.paint, 0xf0bd1c).plan(casco(0.035), 0.07, 0, LAJ + 0.9, 0, 0);
+    b.mud = null;
+    // laje e platibanda de quina redonda na cor do posto, filete amarelo e pingadeira
+    const roda = (d: number) => rpoly([[-8.15 - d, -4.15 - d], [8.15 + d, -4.15 - d], [8.15 + d, 4.2 + d], [-8.15 - d, 4.2 + d]], 0.6, n);
+    b.use(S.paint, cor).plan(roda(0), 1.1, 0, 4.12, 0, b.lo ? 0 : 0.05);
+    b.use(S.paint, 0xf0bd1c).plan(roda(0.03), 0.12, 0, 3.62, 0, 0);
+    b.use(S.concrete, 0xcfc9bb).plan(roda(0.05), 0.07, 0, 4.7, 0, 0);
+    b.light(0xfff0c4, 0.75).box(15.4, 0.04, 0.05, 0, 3.54, 4.24, 0);
+    // salão
+    b.use([0.3, 0, 0, 0], 0xd9d3c4).box(11.8, 0.03, 7.6, -1.9, LAJ + 0.02, 0, 0);
+    b.use(S.paintMatte, 0xf1eee6).box(11.8, 0.05, 7.6, -1.9, 3.5, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      const x = -6.75 + i * 1.75;
+      b.light(0xe4f2ff, 0.75).box(1.6, 2.1, 0.05, x, 1.35, -3.6, 0);
+      if (!b.far) prateleira(b, x, 0.5, -3.35, 1.45, 4, i * 11, 0.46);
+      b.use(S.plastic, 0x24282b).box(0.08, 2.3, 0.5, x + 0.86, 1.35, -3.35, 0).box(1.75, 0.34, 0.55, x, 2.6, -3.38, 0).box(1.75, 0.2, 0.55, x, 0.3, -3.38, 0);
+      if (!b.far) b.light([0x2f8fd0, 0xe0721c, 0x3a9a4c][i % 3], 0.7).box(1.5, 0.2, 0.02, x, 2.6, -3.1, 0).use(S.chrome, 0xd0d4d6).box(0.03, 0.8, 0.03, x + 0.74, 1.4, -3.07, 0);
+    }
+    if (!b.far) {
+      for (const [x, z] of [[-5.6, -0.9], [-5.6, 1.5], [0.9, -0.9]]) {
+        b.use(S.plastic, 0xd6d3ca).box(2.5, 1.4, 0.06, x, 0.95, z, 0);
+        prateleira(b, x, 0.35, z + 0.24, 2.4, 3, x * 5 + z);
+        b.use(S.plastic, cor).box(2.5, 0.16, 0.1, x, 1.7, z, 0);
+      }
+      b.use(S.wood, 0x9a7446).box(2.5, 1, 0.7, 2.4, 0.72, 1.9, b.lo ? 0 : 0.03).use(S.plastic, 0xf1ece0).box(2.6, 0.06, 0.8, 2.4, 1.25, 1.9, 0);
+      b.use(S.plastic, 0x24282b).box(0.4, 0.34, 0.08, 1.7, 1.5, 1.9, 0, 0.2).box(0.5, 0.42, 0.44, 3.1, 1.49, 1.9, 0);
+      b.light(0xffc46a, 0.9).box(0.42, 0.3, 0.02, 3.1, 1.5, 2.13, 0);
+    }
+    for (const x of [-5.6, -1.9, 1.8]) for (const z of [-1.4, 1.4]) b.light(0xfff4dc, 0.95).box(2.2, 0.04, 0.26, x, 3.46, z, 0);
+    // vitrine: mureta, moldura funda, vidro em panos; vão da porta no meio
+    b.use([0.35, 0, 0.2, 0.1], 0x2f6b4c);
+    for (const [x, w] of [[-5.32, 4.86], [1.52, 4.84]]) {
+      b.use([0.35, 0, 0.2, 0.1], 0x2f6b4c).box(w, 0.42, 0.16, x, LAJ + 0.21, 3.82, 0);
+      b.glass(0xbcd6da, 0.16).box(w, 2.2, 0.02, x, 1.74, 3.82, 0);
+      b.use(S.paint, 0x23282b).box(w, 0.08, 0.18, x, 0.63, 3.83, 0).box(w, 0.08, 0.16, x, 2.82, 3.83, 0);
+      for (let i = 0; i <= 3; i++) b.box(0.075, 2.2, 0.16, x - w / 2 + 0.04 + (i * (w - 0.08)) / 3, 1.73, 3.83, 0);
+    }
+    b.use(S.paint, 0x23282b).box(11.8, 0.72, 0.14, -1.9, 3.2, 3.82, 0).box(2.1, 0.14, 0.24, -1.9, 2.72, 3.82, 0);
+    b.use(S.plastic, 0x17191a).box(0.3, 0.09, 0.08, -1.9, 2.86, 3.93, 0);
+    // toldo listrado em curva, com babado e hastes
+    const N = b.far ? 1 : 16;
+    for (let i = 0; i < N; i++) {
+      const x0 = -7.9 + (i * 11.8) / N;
+      const x1 = x0 + 11.8 / N;
+      b.use([0.85, 0, 0.1, 0], i % 2 ? 0xf3eddc : cor).surf((u, v) => { const a = (v * Math.PI) / 2.3; return [x0 + (x1 - x0) * u, 2.62 + Math.cos(a) * 0.86 - 0.02, 3.92 + Math.sin(a) * 1.5]; }, 1, b.far ? 2 : b.lo ? 5 : 9, { flip: true, two: 0.02 });
+      if (!b.far) b.box(x1 - x0, 0.2, 0.016, (x0 + x1) / 2, 2.71, 5.4, 0);
+    }
+    if (!b.far) for (const x of [-7.85, -3.0, -0.8, 3.85]) b.use(S.steel, 0xb4b9bc).bar([x, 2.72, 5.36], [x, 2.98, 3.92], 0.018, 5);
+    // banheiros: porta com batente, almofada, maçaneta, soleira e respiro
+    for (const [x, c] of [[5.0, 0x2a5f9e], [6.9, 0xa8406a]] as const) {
+      b.use(S.wood, 0xf1ece0).box(1.12, 2.24, 0.1, x, 1.3, 3.9, 0);
+      b.use(S.wood, c).box(0.92, 2.12, 0.1, x, 1.24, 3.935, b.lo ? 0 : 0.012);
+      if (b.far) continue;
+      b.use(S.wood, esc(c, 0.8)).box(0.66, 0.6, 0.02, x, 0.78, 3.99, 0).box(0.66, 0.5, 0.02, x, 1.42, 3.99, 0);
+      b.use(S.chrome, 0xd6dadc).cyl(0.045, 0.02, 'z', x - 0.36, 1.2, 3.995, 10, 0).bar([x - 0.36, 1.2, 4.04], [x - 0.23, 1.2, 4.04], 0.014, 6).bar([x - 0.36, 1.2, 3.99], [x - 0.36, 1.2, 4.04], 0.014, 6);
+      b.use(S.concrete, 0xc9c3b5).box(1.1, 0.05, 0.4, x, LAJ + 0.02, 4.08, 0);
+      b.use(S.plastic, 0x24282b).box(0.7, 0.34, 0.03, x, 2.86, 3.91, 0).use(S.plastic, 0xd6d3ca);
+      for (let i = 0; i < 4; i++) b.box(0.62, 0.05, 0.03, x, 2.74 + i * 0.08, 3.935, 0, 0.5);
+    }
+    // ar-condicionado na parede de fora: grelha redonda, suporte, cano; outro na laje
+    const ar = (x: number, y: number, z: number, ry: number) => b.at(x, y, z, () => {
+      b.use(S.plastic, 0xe4e2da).box(1.0, 0.76, 0.42, 0, 0, 0, b.lo ? 0 : 0.03);
+      b.use(S.plastic, 0x1d2022).cyl(0.29, 0.02, 'z', -0.14, 0, 0.215, b.lo ? 27 : 20, 0);
+      b.use(S.plastic, 0xc2c0b8).cyl(0.07, 0.03, 'z', -0.14, 0, 0.225, 8, 0);
+      if (!b.far) for (let i = 0; i < 5; i++) b.box(0.56, 0.012, 0.012, -0.14, -0.2 + i * 0.1, 0.232, 0);
+    }, 0, ry);
+    ar(8.24, 2.5, -1.2, Math.PI / 2);
+    ar(8.24, 2.5, 0.6, Math.PI / 2);
+    ar(1.2, 5.06, -1.6, 0);
+    if (!b.far) b.use(S.plastic, 0xe4e2da).box(0.07, 1.6, 0.09, 8.05, 1.35, -0.3, 0).use(S.iron, 0x3a3e42).box(0.36, 0.04, 2.9, 8.2, 2.1, -0.3, 0);
+    // na calçada: freezer de gelo, botijões na gaiola, banco, lixeiras, vaso
+    b.use(S.paint, 0xe9f0f2).box(1.5, 1.6, 0.74, -7.0, 0.98 + 0.02, 4.42, b.lo ? 0 : 0.05).use(S.paint, 0x2a6f9e).box(1.52, 0.34, 0.76, -7.0, 1.64, 4.42, 0);
+    if (!b.far) {
+      b.use(S.chrome, 0xd0d4d6).box(0.04, 0.5, 0.04, -6.95, 1.05, 4.81, 0).box(0.04, 0.5, 0.04, -7.1, 1.05, 4.81, 0);
+      for (let i = 0; i < 4; i++) b.use(S.paint, 0x2f6fbf).lathe([[0, 0.2], [0.17, 0.2], [0.19, 0.28], [0.19, 0.62], [0.13, 0.74], [0.07, 0.76], [0.07, 0.86], [0, 0.86]], 'y', -5.6 + (i % 2) * 0.42, 0, 4.24 + Math.floor(i / 2) * 0.42, b.lo ? 20 : 14);
+      b.use(S.steel, 0x9aa0a2);
+      for (let i = 0; i < 6; i++) b.box(0.02, 1.1, 0.02, -5.86 + i * 0.19, 0.74, 4.92, 0);
+      b.box(1.0, 0.03, 0.03, -5.4, 1.28, 4.92, 0).box(1.0, 0.03, 0.9, -5.4, 1.3, 4.48, 0);
+      b.use(S.wood, 0x8a6238);
+      for (let i = 0; i < 3; i++) b.box(1.8, 0.05, 0.12, 2.4, 0.64, 4.32 + i * 0.14, 0);
+      b.box(1.8, 0.12, 0.04, 2.4, 0.9, 4.2, 0).use(S.iron, 0x2b2f33).box(0.06, 0.46, 0.42, 1.7, 0.41, 4.45, 0).box(0.06, 0.46, 0.42, 3.1, 0.41, 4.45, 0);
+      [0x2f8a3c, 0xc4281c, 0xf0bd1c].forEach((c, i) => b.use(S.plastic, c).lathe([[0, 0.2], [0.17, 0.2], [0.21, 0.82], [0.23, 0.84], [0.2, 0.92], [0.08, 1.0], [0, 1.0]], 'y', 3.75 + i * 0.5, 0, 5.75, b.lo ? 20 : 16));
+      b.use(S.plastic, 0x8a4a30).lathe([[0, 0.18], [0.2, 0.18], [0.3, 0.62], [0.26, 0.62], [0, 0.56]], 'y', 5.95, 0, 4.3, b.lo ? 20 : 16);
+      for (let i = 0; i < 7; i++) { const a = i * 0.9; b.use([0.8, 0, 0.1, 0], i % 2 ? 0x3f7a35 : 0x2f6430).tube([[5.95, 0.6, 4.3], [5.95 + Math.cos(a) * 0.16, 1.0, 4.3 + Math.sin(a) * 0.16], [5.95 + Math.cos(a) * 0.42, 1.15, 4.3 + Math.sin(a) * 0.42]], 0.03, 4, 3); }
+    }
+    b.use(S.plastic, 0x2f6fa8).lathe([[0, 4.7], [0.75, 4.7], [0.85, 5.7], [0.9, 5.74], [0.6, 6.0], [0, 6.05]], 'y', 6, 0, -1.8, b.lo ? 27 : 22);
+  }, 60, 0.12);
+  // letreiro, cartazes na vitrine e placas dos banheiros numa folha só
+  const P = new Painel(1024, 512);
+  P.poe(1000, 128, (x, w, h) => { x.fillStyle = css(cor); x.fillRect(0, 0, w, h); escreve(x, nome, w / 2, h * 0.54, 104, w - 40, '#fffaf0', 'rgba(0,0,0,.35)'); }, [7.2, 0.9, -1.9, 4.18, 4.265]);
+  const cartaz = (t: string[], fundo: string, tinta: string, x0: number, y0: number, w: number) => P.poe(190, 260, (x, W, H) => {
+    x.fillStyle = fundo;
+    x.fillRect(0, 0, W, H);
+    x.strokeStyle = tinta;
+    x.lineWidth = 6;
+    x.strokeRect(8, 8, W - 16, H - 16);
+    t.forEach((l, i) => escreve(x, l, W / 2, 46 + (i * (H - 70)) / Math.max(1, t.length - 1), i === 1 ? 62 : 40, W - 36, tinta));
+    encarde(x, W, H, x0, 4);
+  }, [w, w * 1.37, x0, y0, 3.86]);
+  cartaz(['CAFÉ', 'R$ 4', 'PASSADO', 'NA HORA'], '#f4c838', '#7a1c14', -6.95, 1.55, 0.62);
+  cartaz(['PÃO DE', 'QUEIJO', 'QUENTE'], '#c4281c', '#fff6dc', -4.6, 1.5, 0.62);
+  cartaz(['GELO', '5 kg', 'R$ 12'], '#1f6fae', '#ffffff', 0.65, 1.5, 0.6);
+  cartaz(['ABERTO', '24 h', 'TODO DIA'], '#f7f3e6', '#1f6b48', 3.2, 1.6, 0.6);
+  for (const [i, t] of ['HOMENS', 'MULHERES'].entries()) P.poe(190, 200, (x, W, H) => {
+    x.fillStyle = i ? '#a8406a' : '#2a5f9e';
+    x.fillRect(0, 0, W, H);
+    x.fillStyle = '#fff';
+    x.beginPath();
+    x.arc(W / 2, 40, 18, 0, 7);
+    x.fill();
+    x.beginPath();
+    if (i) x.moveTo(W / 2, 58), x.lineTo(W / 2 + 40, 128), x.lineTo(W / 2 - 40, 128);
+    else x.rect(W / 2 - 24, 62, 48, 68);
+    x.fill();
+    escreve(x, t, W / 2, 166, 38, W - 20, '#fff');
+  }, [0.42, 0.44, i ? 6.9 : 5.0, 1.98, 3.998]);
+  P.poe(400, 60, (x, W, H) => { x.fillStyle = '#23282b'; x.fillRect(0, 0, W, H); escreve(x, 'PORTA AUTOMÁTICA', W / 2, H * 0.54, 40, W - 20, '#f2efe6'); }, [1.5, 0.2, -1.9, 3.1, 3.9]);
+  g.add(P.malha(0.4));
+  g.add(folhas());
   return g;
 }
 /** lanchonete de beira de estrada: cozinha no fundo, balcão, varanda de telha com mesa cheia, churrasqueira fumegando no canto */
@@ -128,7 +346,7 @@ export function lanchonete(nome: string, cor = 0xc4281c): THREE.Group {
     // churrasqueira de tijolo com chaminé
     b.use(S.concrete, 0x9a4a32).box(1.6, 1.1, 1.1, 8.7, 0.45, 3.2, 0).box(1.6, 1.0, 0.3, 8.7, 1.4, 2.8, 0).box(0.6, 2.2, 0.6, 8.7, 2.9, 2.85, 0);
     b.light(0xff6a20, 0.8).box(1.2, 0.06, 0.6, 8.7, 1.02, 3.35, 0);
-    b.use(S.plastic, 0x2f6fa8).lathe([[0, 3.7], [0.65, 3.7], [0.75, 4.6], [0.78, 4.64], [0.5, 4.86], [0, 4.9]], 'y', -8.4, 0, -3, b.lo ? 9 : 16);
+    b.use(S.plastic, 0x2f6fa8).lathe([[0, 3.7], [0.65, 3.7], [0.75, 4.6], [0.78, 4.64], [0.5, 4.86], [0, 4.9]], 'y', -8.4, 0, -3, b.lo ? 20 : 16);
     for (const [p, q] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) b.use(S.concrete, 0xb9b2a4).box(0.15, 4.4, 0.15, -8.4 + p, 1.5, -3 + q, 0);
     // placa em pé na cumeeira da varanda
     b.use(S.paint, esc(cor, 0.6)).box(8.6, 1.5, 0.14, 0, 4.35, 5.0, 0);
@@ -173,7 +391,7 @@ export function borracharia(): THREE.Group {
     for (const [x, z, n, r] of [[-3.9, 2.9, 6, 0.52], [-2.8, 3.1, 4, 0.5], [-5.6, 2.6, 5, 0.55], [-5.7, 1.3, 3, 0.55], [5.6, 2.4, 6, 0.55]] as const) for (let i = 0; i < n; i++) pneu(b, x + (rnd(i + x) - 0.5) * 0.07, 0.24 + i * 0.265 - (Math.abs(x) > 5 ? 0.12 : 0), z + (rnd(i + z) - 0.5) * 0.07, r);
     // pneu de trator pintado, em pé na entrada
     pneu(b, 5.5, 0.84, 4.2, 0.85, true, 0xe9e4d8);
-    b.use(S.paint, 0xc4281c).lathe([[0, 0], [0.2, 0.03], [0.26, 0.12], [0.26, 1.1], [0.2, 1.2], [0, 1.22]], 'x', -1, 0.75, -1.8, b.lo ? 8 : 16);
+    b.use(S.paint, 0xc4281c).lathe([[0, 0], [0.2, 0.03], [0.26, 0.12], [0.26, 1.1], [0.2, 1.2], [0, 1.22]], 'x', -1, 0.75, -1.8, b.lo ? 18 : 16);
     b.use(S.steel, 0x3a3d40).box(0.42, 0.4, 0.32, -0.4, 1.2, -1.8, 0);
     b.use(S.iron, 0x3f6f9e).box(1.3, 0.55, 0.75, -2.6, 0.42, 0.4, 0);
     b.use([0.1, 0.2, 0, 0], 0x33505a).box(1.15, 0.03, 0.6, -2.6, 0.7, 0.4, 0);
@@ -210,8 +428,8 @@ export function pedagio(): THREE.Group {
           const n = b.lo ? 9 : 34;
           for (const e of [1, -1]) for (let i = 0; i < n; i++) b.use(S.paint, i % 2 ? 0x1d1e20 : 0xe8b21c).box(0.05, 0.2, 17 / n, e * 0.85, 0.12, -8.5 + ((i + 0.5) * 17) / n, 0);
           for (const e of [1, -1]) {
-            b.use(S.plastic, 0xe8b21c).cyl(0.55, 1.15, 'y', 0, 0.8, e * 7.7, b.lo ? 10 : 20, 0.03);
-            b.use(S.plastic, 0x1d1e20).cyl(0.56, 0.24, 'y', 0, 0.95, e * 7.7, b.lo ? 10 : 20, 0);
+            b.use(S.plastic, 0xe8b21c).cyl(0.55, 1.15, 'y', 0, 0.8, e * 7.7, b.lo ? 22 : 20, 0.03);
+            b.use(S.plastic, 0x1d1e20).cyl(0.56, 0.24, 'y', 0, 0.95, e * 7.7, b.lo ? 22 : 20, 0);
           }
           // cabine: base, vidro em volta, teto, bancada e a luz
           b.use(S.paint, 0xe9e4d8).box(1.4, 1.2, 2.5, 0, 0.82, 0, b.lo ? 0 : 0.04);
@@ -230,9 +448,9 @@ export function pedagio(): THREE.Group {
           }, 0, 0, abre ? -s * 1.4 : 0);
           // pilares da cobertura
           b.use(S.paint, 0xd9d6cc);
-          for (const e of [1, -1]) b.cyl(0.17, 5.7, 'y', 0, 3.1, e * 4.6, b.lo ? 8 : 16, 0);
+          for (const e of [1, -1]) b.cyl(0.17, 5.7, 'y', 0, 3.1, e * 4.6, b.lo ? 18 : 16, 0);
           b.use(S.paint, 0xe8b21c);
-          for (const e of [1, -1]) b.cyl(0.19, 0.9, 'y', 0, 0.7, e * 4.6, b.lo ? 8 : 16, 0);
+          for (const e of [1, -1]) b.cyl(0.19, 0.9, 'y', 0, 0.7, e * 4.6, b.lo ? 18 : 16, 0);
         });
       }
     // cobertura: treliça à vista, telha e testeira
@@ -269,7 +487,7 @@ export function pedagio(): THREE.Group {
     // postes duplos
     for (const s of [1, -1]) for (const z of [-34, 34]) {
       const x = s * 15.8;
-      b.use(S.concrete, 0xaaa598).cyl(0.15, 10.4, 'y', x, 4.6, z, b.lo ? 6 : 12, 0);
+      b.use(S.concrete, 0xaaa598).cyl(0.15, 10.4, 'y', x, 4.6, z, b.lo ? 16 : 12, 0);
       b.use(S.steel, 0x8d9296).bar([x - 2, 9.9, z], [x, 9.4, z], 0.045, 5).bar([x + 2, 9.9, z], [x, 9.4, z], 0.045, 5);
       for (const e of [2.2, -2.2]) b.box(0.7, 0.14, 0.3, x + e, 9.92, z, 0).light(0xfff0cc, 0.95).box(0.5, 0.04, 0.22, x + e, 9.83, z, 0).use(S.steel, 0x8d9296);
     }

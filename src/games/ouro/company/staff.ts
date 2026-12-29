@@ -243,7 +243,7 @@ export const spareCost = (m: string): number => Math.max(25_000, modelOf(m).pric
 export const bulk = (o: Owned): number => 0.1 + modelOf(o.m).price / 3_600_000;
 export const repairCost = (o: Owned): number => (o.wear ? fixAllCost(o.wear, bulk(o)) : 0);
 /** caminhão melhor leva mais: +4% no frete por degrau */
-export const haul = (o: Owned): number => 1 + 0.04 * Math.max(0, MODELS.findIndex((m) => m.id === o.m));
+export const haul = (o: Owned): number => 1 + 0.04 * Math.max(0, MODELS.filter((m) => m.look.chassis !== 'toco').findIndex((m) => m.id === o.m));
 
 /* ------------------------------ viagem ------------------------------ */
 /** quanto o funcionário demora (min): o dobro do que você levaria no mesmo frete */

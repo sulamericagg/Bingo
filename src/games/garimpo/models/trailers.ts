@@ -337,10 +337,13 @@ export function buildLowboy(len: number, air = false): LowboyParts {
       b.mud = null;
       rear(b, back - 0.03, D - 0.12);
       for (let z = back + 0.5; z < nk - 0.6; z += 1.5) b.decals2('reflect', 0.7, 0.07, W + 0.0365, D - 0.07, z);
-      b.use([0.34, 0.85, 0.1, 0.1], 0xb9bdc1).box(0.95, 0.36, 0.5, 0, 1.53, len + 0.42, 0.03);
-      b.use(S.iron, K.black).box(0.2, 0.05, 0.02, 0, 1.6, len + 0.165, 0.006);
+      // no Ouro Truck o pescoço fica livre para a manobra: a caixa dele vai na lateral
+      if (!air) {
+        b.use([0.34, 0.85, 0.1, 0.1], 0xb9bdc1).box(0.95, 0.36, 0.5, 0, 1.53, len + 0.42, 0.03);
+        b.use(S.iron, K.black).box(0.2, 0.05, 0.02, 0, 1.6, len + 0.165, 0.006);
+      }
       b.decals2('logoWideW', 1.5, 0.25, 0.529, 1.215, len - 0.2);
-      b.fine(() => {
+      if (!air) b.fine(() => {
         // correntes enroladas
         b.use(S.iron, 0x5a5d61);
         for (let i = 0; i < 26; i++) b.lathe([[0.03, 0], [0.038, 0.008], [0.046, 0], [0.038, -0.008], [0.03, 0]], i % 2 ? 'z' : 'x', -0.3 + (i % 9) * 0.075, 1.37 + Math.floor(i / 9) * 0.045, len - 0.45 + ((i * 7) % 5) * 0.03, 8);

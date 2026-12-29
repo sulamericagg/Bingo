@@ -26,6 +26,7 @@ import { cargoName } from './company/cargo3d';
 import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
 import { openFirmMake, type FirmMake } from './company/firm-make';
 import { Office } from './company/screen';
+import { aboard, swaps } from './body';
 import { mine, modelOf, statsOf, thirst } from './company/trucks';
 import { localK } from './company/premises';
 import { note } from './company/staff';
@@ -570,6 +571,8 @@ export class Ouro implements MiniGameHandle {
     await sh.open();
     if (this.dead || this.drive !== d || this.stage !== 'patio') return;
     this.yardReady = true;
+    // de volta ao pátio com a carroceria dele, vazia e no lugar
+    this.drive?.wear(this.sv!.look);
     if (this.net?.lead) this.net.say({ day: s.day, town: s.town, job: null, s: 0 });
     this.offer();
   }
@@ -653,7 +656,8 @@ export class Ouro implements MiniGameHandle {
     this.waitEl = null;
     this.office?.close();
     d.wear(this.sv!.look);
-    this.job = j;
+    // carroceria leva menos que a carreta e recebe na mesma proporção
+    this.job = aboard(this.sv!.look, j);
     this.sec = 0;
     const { net } = this;
     if (net) {
@@ -661,6 +665,7 @@ export class Ouro implements MiniGameHandle {
       this.part = 1 - at / (j.km * 1000);
       if (net.lead) net.say({ day: this.sv!.day, town: this.sv!.town, job: j, s: START });
     }
+    if (swaps(this.sv!.look, j.cargo)) notify(t('ouro.nofit', 'Essa carga não cabe na sua carroceria: você vai com a carreta da empresa.'), { icon: 'warning' });
     await d.open(j, at || null, (k) => sh.set(k), net ? Math.max(0, net.peers.findIndex((p) => p.id === net.net.me.id)) : -1);
     if (this.dead || !this.drive) return;
     this.tune();

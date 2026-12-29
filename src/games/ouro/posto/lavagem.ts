@@ -10,9 +10,8 @@ import { sfx } from '../../../3d/common/sfx';
 import { success } from '../../../core/haptics';
 import type { Tier } from '../../../core/quality';
 import { S } from '../../../3d/model/mats';
-import { type Mb, part } from '../../../3d/model/mb';
+import { part } from '../../../3d/model/mb';
 import type { Look } from '../../../3d/people/look';
-import type { HandP, V3 } from '../../../3d/people/pose';
 import { DirtMap } from '../../../3d/vehicle/custom/dirt';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
 import { t } from '../../../i18n';
@@ -20,6 +19,7 @@ import { beamU } from '../../garimpo/rp/sky';
 import { Drops } from '../company/drops';
 import { Barro, type Toque } from './barro';
 import { Maos } from './maos';
+import { BICO, pega, pistola } from './pistola';
 
 export interface LavagemO {
   renderer: THREE.WebGLRenderer;
@@ -157,22 +157,6 @@ class Espuma {
     (this.mesh.material as THREE.Material).dispose();
   }
 }
-/** lavadora de alta pressão: gatilho no 0 (punho para baixo), cano para +z */
-const BICO = new THREE.Vector3(0, 0.07, 0.765);
-function lanca(b: Mb): void {
-  b.edge = 0;
-  b.use(S.plastic, 0x202327).box(0.032, 0.05, 0.17, 0, 0.07, 0.035, 0.013).box(0.029, 0.125, 0.04, 0, -0.012, -0.03, 0.012, -0.2).box(0.03, 0.03, 0.06, 0, 0.062, -0.055, 0.012, 0.4);
-  b.use(S.plastic, 0x3f6f86).box(0.0335, 0.012, 0.12, 0, 0.078, 0.04, 0.003);
-  b.use(S.plastic, 0x34383c).box(0.012, 0.075, 0.014, 0, -0.005, 0.022, 0.005, 0.25);
-  b.use(S.steel, 0xb4babf).cyl(0.013, 0.05, 'z', 0, 0.07, 0.145, 18, 0.004);
-  b.use(S.rubber, 0x1b1d20).cyl(0.0195, 0.2, 'z', 0, 0.07, 0.25, 22, 0.006);
-  b.fine(() => { for (let i = 0; i < 9; i++) b.cyl(0.0212, 0.007, 'z', 0, 0.07, 0.17 + i * 0.02, 22, 0.002); });
-  b.use(S.chrome, 0xd5dade).cyl(0.0098, 0.36, 'z', 0, 0.07, 0.52, 18, 0.002);
-  b.use(S.worn, 0xb9a05a).cyl(0.015, 0.04, 'z', 0, 0.07, 0.705, 18, 0.004);
-  b.use(S.plastic, 0x1b1d20).cyl(0.019, 0.045, 'z', 0, 0.07, 0.74, 18, 0.005, 0.0145);
-  b.use(S.steel, 0xb9a15a).cyl(0.015, 0.035, 'y', 0, -0.108, -0.047, 16, 0.004);
-  b.use(S.rubber, 0x17191c).tube([[0, -0.12, -0.05], [0, -0.2, -0.07], [-0.02, -0.34, -0.12], [-0.1, -0.6, -0.2], [-0.3, -0.9, -0.35]], 0.0115, 12, 8);
-}
 function azulejo(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
@@ -204,7 +188,7 @@ export class Lavagem {
   private map: DirtMap | null = null;
   private barro: Barro | null = null;
   private maos!: Maos;
-  private arma = part(lanca, 30, 0.003);
+  private arma = part(pistola, 30, 0.003);
   private jato: THREE.Mesh;
   private nevoa: THREE.Mesh;
   private gotas = new Drops(320, '#e2f0fa');
@@ -239,6 +223,7 @@ export class Lavagem {
   private morto = false;
   private n = 0;
   private sombra = true;
+  private pr: number | null = null;
 
   static async abre(o: LavagemO): Promise<Lavagem> {
     const maos = await Maos.make(o.look, o.tier >= 1 ? 1024 : 512);
@@ -608,11 +593,7 @@ export class Lavagem {
     arma.quaternion.setFromRotationMatrix(_m).premultiply(maos.root.quaternion);
     arma.position.copy(maos.root.localToWorld(G.clone()));
     arma.updateMatrixWorld(true);
-    const em = (x: number, y: number, z: number): V3 => G.clone().addScaledVector(lado, x).addScaledVector(cima, y).addScaledVector(D, z).toArray();
-    const dir = (x: number, y: number, z: number): V3 => new THREE.Vector3().addScaledVector(lado, x).addScaledVector(cima, y).addScaledVector(D, z).toArray();
-    const cR = em(0, -0.012, -0.03), cL = em(0, 0.07, 0.2);
-    const R: HandP = { at: cR, dir: dir(0.25, -0.1, 0.95), palm: dir(0.95, 0.05, -0.2), elbow: [-0.5, -0.75, -0.5], curl: [0.35, 0.5, 0.75, 0.8, 0.82], fan: 0, hold: 1, bar: { c: cR, t: dir(0, 0.98, -0.2), rim: 0.0195 } };
-    const L: HandP = { at: cL, dir: dir(-0.85, 0.1, 0.4), palm: dir(0.05, 0.97, 0.1), elbow: [0.75, -0.8, 0.05], curl: [0.35, 0.55, 0.6, 0.62, 0.64], fan: 0, hold: 1, bar: { c: cL, t: dir(0, 0, 1), rim: 0.0205 } };
+    const { L, R } = pega(G, _m);
     maos.poe(L, R);
     this.jato.visible = this.nevoa.visible = !!alvo;
     if (!alvo) return;
@@ -668,6 +649,9 @@ export class Lavagem {
       off.forEach((q, i) => (q.visible = was[i]));
     }
     r.setRenderTarget(null);
+    // aqui a cena é pequena: mais pontos por quadro para cromado e fio fino não serrilharem
+    const pr = Math.min(Math.max(devicePixelRatio || 1, 1.6), [1.6, 1.9, 2.2, 2.6][this.o.tier]);
+    if (Math.abs(r.getPixelRatio() - pr) > 1e-3) (this.pr ??= r.getPixelRatio()), r.setPixelRatio(pr);
     r.render(this.scene, cam);
     r.shadowMap.autoUpdate = sm;
   }
@@ -695,6 +679,7 @@ export class Lavagem {
     this.piso.material.dispose();
     this.arma.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
     this.scene.traverse((q) => (q as THREE.DirectionalLight).isDirectionalLight && (q as THREE.DirectionalLight).shadow.map?.dispose());
+    if (this.pr) this.o.renderer.setPixelRatio(this.pr);
     this.o.renderer.shadowMap.needsUpdate = true;
     this.o.fim(sobra);
   }

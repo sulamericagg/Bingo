@@ -7811,6 +7811,7 @@ export default {
   "ouro.c.motor": "엔진",
   "ouro.c.combustivel": "연료",
   "ouro.c.forno": "산업용 가마",
+  "ouro.nofit": "이 화물은 적재함에 맞지 않아요. 회사 트레일러로 운반합니다.",
   "ouro.c.movel": "소파",
   "ouro.c.racao": "사료",
   "ouro.c.embalagem": "포장재",
