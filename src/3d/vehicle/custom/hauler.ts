@@ -159,11 +159,8 @@ export function buildHauler(look: TruckLook): Hauler {
     mirror: mirror(1),
     mirror2: mirror(-1),
     wheel: { at: SEMI.steer, r: 0.225, rx: 0.62, turn: 6, node: steerWheel(look.steer, 0.225, 0.62, trim.mat) },
-    // ombros de verdade: os antebraços entram por baixo, em linha com as mãos
-    limb: [0.21, -0.22, 0.02],
-    driver: true,
-    glove: 0x7a4c2a,
-    shirt: 0x4d5a66,
+    // os braços voltam pelo corpo de src/3d/people, no encaixe cockpit.socket()
+    bare: true,
     mirrorMin: 0,
     lever: { at: [0.03, 1.82, 4.78], h: 0.21, color: 0x101112, node: lever },
   });

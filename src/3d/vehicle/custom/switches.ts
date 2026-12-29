@@ -7,7 +7,6 @@
 import * as THREE from 'three';
 import { createWetGlass, type GfxQ, type Sky, type WetGlass } from '../../gfx';
 import type { Mb, P3 } from '../../model/mb';
-import { gripTo } from '../../model/hands';
 import { interiorPart, NAV } from './interior';
 import { smooth } from './soft';
 import { tr } from './trim';
@@ -118,7 +117,6 @@ export class Switches {
   readonly parts: THREE.Object3D[] = [];
   private p = {} as Record<Piece, THREE.Object3D>;
   private spin = {} as Record<Piece, THREE.Object3D>;
-  private grip: THREE.Object3D;
   /** alavanca do freio motor: desce um dente por nível */
   private brake: THREE.Object3D;
   private icons: THREE.Mesh;
@@ -177,9 +175,6 @@ export class Switches {
     this.mark('horn', wheel[0], wheel[1], wheel[2] - 0.05, this.root);
     this.mark('nav', 0, 0, 0, deck);
     this.mark('glass', 1.19, 2.72, 5.02, this.root);
-    // mão que chega na peça: dedo para a frente, punho para trás e para baixo
-    this.grip = new THREE.Object3D();
-    this.root.add(this.grip);
   }
   /** ponto que responde ao toque sem peça própria (tela, vidro, telefone) */
   mark(n: Piece, x: number, y: number, z: number, to: THREE.Object3D): void {
@@ -236,17 +231,6 @@ export class Switches {
       }
     }
     return best;
-  }
-  /** onde a mão pousa para mexer em `n`; null = a peça já está debaixo da mão */
-  reach(n: Piece): { o: THREE.Object3D; hand: 0 | 1 } | null {
-    if (n === 'horn' || n === 'blink' || n === 'wiper') return null;
-    const g = this.grip;
-    this.root.worldToLocal(this.tip(n, g.position));
-    const h = n === 'glass' || n === 'phone' ? 0 : 1;
-    const s = h ? 1 : -1;
-    g.position.z -= 0.03;
-    gripTo(g, h ? -1 : 1, g.position.clone(), [s * 0.75, 0.45, 0.35], [s * 0.18, -0.3, -1]);
-    return { o: g, hand: h };
   }
   tick(dt: number, q: SwitchState, beat: boolean): void {
     const go = (k: string, v: number, sp = 14) => (this.s[k] = (this.s[k] ?? v) + (v - (this.s[k] ?? v)) * Math.min(1, dt * sp));
