@@ -11,11 +11,11 @@ import { solidMat } from '../../model/mats';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { anchor } from '../../model/rig';
 import { type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
-import { CHASSIS, type Chassis } from './chassis';
+import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPose } from './chassis';
 import { type Ctx, DRAW, type Lamp, WORLD } from './parts';
 import { clean, type KitSpec, ON_CAB, type Pick, type Slot, SLOTS, STOCK } from './spec';
 
-export { CHASSIS } from './chassis';
+export { CHASSIS, type Sus, SUS_MAX, SUS_MIN, susPitch, susPoint, susPose } from './chassis';
 export type { Lamp } from './parts';
 export * from './spec';
 
@@ -27,11 +27,17 @@ export interface KitOpts {
   trim?: number;
   /** interior simples (padrão). false = quem monta põe o seu */
   inside?: boolean;
+  /** quem monta inclina o quadro por conta própria (hauler) */
+  held?: boolean;
 }
 export interface Kit {
   root: THREE.Group;
   cab: THREE.Group;
   chassis: THREE.Group;
+  /** eixos, bolsas e cardã: ficam com as rodas */
+  axle: THREE.Group;
+  /** regula a altura de cada eixo (m) */
+  sus(h: Sus): void;
   wheels: { o: THREE.Object3D; steer: boolean }[];
   /** medidas do chassi: olho, volante, interior, pino-rei, ganchos, encaixes */
   def: Chassis;
@@ -148,11 +154,26 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     own[k] = lamps;
     (k === 'cab' ? cab : chassis).add(g);
   };
+  const axle = new THREE.Group();
+  axle.name = 'axle';
+  root.add(axle);
+  let sus: Sus = [0, 0];
+  const setSus = (h: Sus, force = false) => {
+    const q = h.map((v) => Math.max(SUS_MIN, Math.min(SUS_MAX, Number.isFinite(v) ? v : 0))) as Sus;
+    if (!force && q[0] === sus[0] && q[1] === sus[1]) return;
+    sus = kit.spec.sus = q;
+    for (const c of [...axle.children]) drop(c);
+    const g = part((b: Mb) => axles(b, def.run, q), 38);
+    if (mat !== solidMat()) g.traverse((k) => { const m = k as THREE.Mesh; if (m.isMesh && m.material === solidMat()) m.material = mat; });
+    axle.add(g);
+    if (!o.held) for (const c of [chassis, cab, ...(halo ? [halo] : [])]) susPose(c, def, q);
+  };
   const lights = () => {
     if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); halo.removeFromParent(); }
     kit.lamps = [...own.chassis, ...own.cab];
     halo = halos(kit.lamps);
     root.add(halo);
+    if (!o.held) susPose(halo, def, sus);
     kit.night(dark);
   };
 
@@ -172,7 +193,8 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     }
   };
   const kit: Kit = {
-    root, cab, chassis, wheels, def, lamps: [],
+    root, cab, chassis, axle, wheels, def, lamps: [],
+    sus: (h) => setSus(h),
     spec: { chassis: spec.chassis, parts: {} },
     set: (s, p) => kit.apply({ [s]: p }),
     apply(parts) {
@@ -206,6 +228,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     dispose() {
       drop(mesh.cab);
       drop(mesh.chassis);
+      for (const c of [...axle.children]) drop(c);
       if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); }
     },
   };
@@ -214,6 +237,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   draw('chassis');
   roll();
   lights();
+  setSus(spec.sus ?? [0, 0], true);
   if (o.inside !== false) cab.add(part((b) => def.inside(b), 14, 0.3));
   if (def.king) anchor(root, 'kingpin', def.king);
   anchor(root, 'eye', def.eye);

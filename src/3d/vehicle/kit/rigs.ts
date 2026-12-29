@@ -75,8 +75,9 @@ export const vovo: Chassis = {
   inner: { w: 0.94, floor: 1.16, roof: 2.86, back: 2.3, dash: 3.62 },
   king: [0, 1.28, 0.15],
   hooks: { front: [[0.42, 0.62, 6.08], [-0.42, 0.62, 6.08]], rear: [[0.3, 0.78, -1.5]] },
+  run: { z0: -1.35, z1: 5.7, y: 1.04, x: 0.4, h: 0.28, r: 0.52, front: 4.68, rear: [0.65, -0.65], king: 0.15, tail: 0.48 },
   frame(b, c) {
-    frame(b, { z0: -1.35, z1: 5.7, y: 1.04, x: 0.4, h: 0.28, r: 0.52, front: 4.68, rear: [0.65, -0.65], king: 0.15, tail: 0.48 }, c);
+    frame(b, vovo.run, c);
     link(b, 1.3, 2.1, 1.08, 2.26, 1.9);
     b.both(() => {
       // estribo corrido entre os para-lamas
@@ -146,8 +147,9 @@ export const caixote: Chassis = {
   inner: { w: 1.14, floor: 1.32, roof: 3.16, back: 3.08, dash: 5.0 },
   king: [0, 1.28, 0.35],
   hooks: { front: [[0.42, 0.6, 5.7], [-0.42, 0.6, 5.7]], rear: [[0.3, 0.78, -1.5]] },
+  run: { z0: -1.35, z1: 5.2, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
-    frame(b, { z0: -1.35, z1: 5.2, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 }, c);
+    frame(b, caixote.run, c);
     link(b, 1.35, 2.65, 1.1, 2.98, 2.05);
     // saia da frente com quatro faróis em molduras quadradas
     b.use(S.paint, c.trim);
@@ -224,8 +226,9 @@ export const gota: Chassis = {
   inner: { w: 1.12, floor: 1.16, roof: 3.6, back: 2.72, dash: 5.1 },
   king: [0, 1.28, 0.35],
   hooks: { front: [[0.42, 0.5, 6.2], [-0.42, 0.5, 6.2]], rear: [[0.3, 0.78, -1.5]] },
+  run: { z0: -1.35, z1: 5.4, y: 1.0, x: 0.43, h: 0.28, r: 0.52, front: 4.42, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
-    frame(b, { z0: -1.35, z1: 5.4, y: 1.0, x: 0.43, h: 0.28, r: 0.52, front: 4.42, rear: [0.65, -0.65], king: 0.35, tail: 0.48 }, c);
+    frame(b, gota.run, c);
     // caixa das baterias entre os eixos
     b.use(S.plastic, 0x1b1d20).box(2.2, 0.62, 1.5, 0, 0.66, 2.24, 0.06);
     b.both(() => {

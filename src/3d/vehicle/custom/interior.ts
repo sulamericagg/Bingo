@@ -151,6 +151,23 @@ export function dashboard(b: Mb): void {
       b.use(tr('liso', 'direto', 0.13, 1), 0xd5dade).ball(0.018, c[0], c[1], c[2], 18);
     }
   });
+  // coluna do volante: capa em duas metades, gola de borracha atrás do miolo
+  const col = (t: number, a: number, g = 0): P3 => {
+    const q = [[0, 0.05, 0.042], [0.028, 0.064, 0.055], [0.1, 0.07, 0.062], [0.22, 0.076, 0.07]];
+    const i = Math.min(2, q.findIndex((_, n) => n === 3 || t <= q[n + 1][0]));
+    const f = ss(0, 1, (t - q[i][0]) / (q[i + 1][0] - q[i][0]));
+    const w = q[i][1] + (q[i + 1][1] - q[i][1]) * f + g;
+    const h = q[i][2] + (q[i + 1][2] - q[i][2]) * f + g;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const v = Math.sign(s) * Math.abs(s) ** 0.6 * h;
+    return [0.56 + Math.sign(c) * Math.abs(c) ** 0.6 * w, 2.238 - t * 0.58 + v * 0.86, 5.118 + t * 0.9 + v * 0.5];
+  };
+  b.use(tr('plastico', 'painel2', 0.7), 0xffffff);
+  smooth(b, (u, v) => col(u * 0.22, v * 6.2832), 16, 48, false, true);
+  smooth(b, (u, v) => { const p = col(0, v * 6.2832); return [0.56 + (p[0] - 0.56) * (1 - u), 2.238 + (p[1] - 2.238) * (1 - u), 5.118 + (p[2] - 5.118) * (1 - u) - 0.004 * u]; }, 2, 48, true, true);
+  b.use(tr('liso', 'direto', 0.95), 0x060607);
+  for (const a of [0, Math.PI]) b.tube([0.004, 0.03, 0.09, 0.15, 0.21].map((t) => col(t, a, 0.0002)), 0.0016, 6, 2);
   // saída de ar do vidro
   b.use(tr('liso', 'direto', 1), 0x060607);
   for (const s of [0.5, -0.5]) smooth(b, (u, v) => onDash(s + (0.5 - v) * 0.86, 0.35 + u * 0.32, 0.0012), 1, 24);
@@ -159,14 +176,6 @@ export function dashboard(b: Mb): void {
       const p = onDash(s - 0.42 + i * 0.0255, 0.51, 0.002);
       b.use(tr('plastico', 'painel2'), 0xffffff).box(0.004, 0.006, 0.07, p[0], p[1], p[2], 0);
     }
-    // coluna do volante com capa, alavancas de seta e limpador
-    b.use(tr('plastico', 'painel2'), 0xffffff);
-    b.loft([[0, 0.062, 0.05], [0.1, 0.07, 0.056], [0.2, 0.074, 0.062]].map(([t, w, h]) => Array.from({ length: 24 }, (_, i) => {
-      const a = (i / 24) * 6.2832;
-      const c = Math.cos(a);
-      const s = Math.sin(a);
-      return [0.56 + Math.sign(c) * Math.abs(c) ** 0.7 * w, 2.232 - t * 0.55 + Math.sign(s) * Math.abs(s) ** 0.7 * h, 5.122 + t + Math.sign(s) * Math.abs(s) ** 0.7 * h * 0.62] as P3;
-    })), 40);
     // pedais
     for (const [x, w, h] of [[0.4, 0.06, 0.09], [0.55, 0.075, 0.075], [0.7, 0.055, 0.2]] as P3[]) {
       b.use(tr('escovado'), 0xb9bfc5).box(w, h, 0.008, x, 1.46 + h * 0.2, 5.33, 0.003, -0.7);

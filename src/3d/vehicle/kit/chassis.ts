@@ -31,6 +31,8 @@ export interface Chassis {
   /** pino-rei da 5ª roda, ganchos */
   king?: P3;
   hooks: { front: P3[]; rear: P3[] };
+  /** medidas do quadro e dos eixos */
+  run: FrameOpts;
   /** o que fica no chassi e o que fica na cabine */
   frame: (b: Mb, c: Ctx) => void;
   cab: (b: Mb, c: Ctx) => void;
@@ -41,7 +43,7 @@ export interface Chassis {
 }
 const CH = 0x1d1f22;
 
-interface FrameOpts {
+export interface FrameOpts {
   z0: number;
   z1: number;
   /** topo da longarina, meia distância entre elas, altura da viga */
@@ -55,7 +57,60 @@ interface FrameOpts {
   /** meia largura da traseira com lanternas */
   tail: number;
 }
-/** quadro: longarinas em U, travessas, eixos, bolsas, cardã, motor, 5ª roda e lanternas */
+/** altura extra do quadro (m) na dianteira e na traseira */
+export type Sus = [front: number, rear: number];
+export const SUS_MIN = -0.1;
+export const SUS_MAX = 0.42;
+/** inclinação do quadro para a altura de cada eixo: gira em torno do chão no meio do tandem (z = 0) */
+export const susPitch = (def: { front: number }, h: Sus): number => Math.asin(Math.max(-0.2, Math.min(0.2, (h[1] - h[0]) / def.front)));
+/** põe quadro, cabine e carroceria na altura; as rodas e os eixos ficam no chão */
+export function susPose(o: THREE.Object3D, def: { front: number }, h: Sus): void {
+  o.position.set(0, h[1], 0);
+  o.rotation.set(susPitch(def, h), 0, 0);
+}
+/** ponto do quadro (repouso) → onde ele fica com a suspensão regulada (pino-rei, engates) */
+export function susPoint(def: { front: number }, h: Sus, p: P3): P3 {
+  const t = susPitch(def, h);
+  return [p[0], h[1] + p[1] * Math.cos(t) - p[2] * Math.sin(t), p[1] * Math.sin(t) + p[2] * Math.cos(t)];
+}
+/** eixos, bolsas de ar, amortecedores, tirantes e cardã: ficam com as rodas e esticam até o quadro */
+export function axles(b: Mb, o: FrameOpts, h: Sus): void {
+  b.mud = { y0: 0.2, y1: 1.1, k: 0.5 };
+  const up = (p: P3): P3 => susPoint(o, h, p);
+  for (const z of [o.front, ...o.rear]) {
+    const f = z === o.front;
+    b.use(S.iron, 0x3a3d41).cyl(f ? 0.06 : 0.1, 1.5 * (o.x / 0.43), 'x', 0, o.r, z, 14, 0.01);
+    if (!f) b.ball(0.24 * (o.r / 0.52), 0, o.r, z, 16).cyl(0.12, 0.3, 'z', 0, o.r + 0.03, z + 0.28, 14, 0.02);
+    b.both(() => {
+      const x = o.x + 0.09;
+      const a = o.r + 0.09;
+      const top = up([x, o.y - o.h + 0.1, z + 0.3]);
+      const g = Math.max(0.06, top[1] - a);
+      // bolsa: mais gomos quando estica
+      const n = Math.max(2, Math.round(g / 0.12));
+      const prof: P2[] = [[0.02, 0]];
+      for (let i = 0; i < n; i++) prof.push([0.115, (g * (i + 0.08)) / n], [0.15, (g * (i + 0.5)) / n], [0.115, (g * (i + 0.92)) / n]);
+      prof.push([0.02, g]);
+      b.use(S.rubber, 0x17181a).lathe(prof, 'y', x, a, z + 0.3, 16);
+      b.use(S.iron, 0x4a4d52).bar([x, o.r - 0.1, z - 0.35], up([x - 0.02, o.y - o.h, z - 0.12]), 0.03, 8);
+      const d0: P3 = [x + 0.08, o.r - 0.07, z + 0.12];
+      const d1 = up([x, o.y - 0.05, z + 0.05]);
+      const mid = (k: number): P3 => [d0[0] + (d1[0] - d0[0]) * k, d0[1] + (d1[1] - d0[1]) * k, d0[2] + (d1[2] - d0[2]) * k];
+      b.fine(() => b.use(S.chrome, K.chrome).bar(d0, mid(0.6), 0.02, 10).use(S.paint, 0xd8a01c).bar(mid(0.42), d1, 0.034, 12));
+    });
+  }
+  // cardã com cruzetas, do câmbio (no quadro) ao primeiro diferencial (no eixo), e entre os dois eixos
+  const rz = Math.max(...o.rear);
+  const p0: P3 = [0, o.r + 0.05, rz + 0.42];
+  const p1 = up([0, o.y - o.h / 2 - 0.08, o.front - 1.0]);
+  b.use(S.iron, 0x55585c).bar(p0, p1, 0.05, 12);
+  if (!b.far) {
+    b.use(S.iron, 0x3f4247);
+    for (const p of [p0, p1]) b.ball(0.075, p[0], p[1], p[2], 12);
+    for (const z of o.rear) if (z < rz) b.use(S.iron, 0x55585c).bar([0, o.r + 0.05, z + 0.42], [0, o.r + 0.05, rz - 0.22], 0.045, 10);
+  }
+}
+/** quadro: longarinas em U, travessas, motor, 5ª roda e lanternas */
 export function frame(b: Mb, o: FrameOpts, c: Ctx): void {
   const L = o.z1 - o.z0;
   const zc = (o.z1 + o.z0) / 2;
@@ -74,20 +129,6 @@ export function frame(b: Mb, o: FrameOpts, c: Ctx): void {
     });
   });
   for (let z = o.z0 + 0.1; z < o.z1 - 0.1; z += 0.95) b.box(o.x * 1.9, o.h * 0.66, 0.1, 0, ym, z, 0.012);
-  for (const z of [o.front, ...o.rear]) {
-    const f = z === o.front;
-    b.use(S.iron, 0x3a3d41).cyl(f ? 0.06 : 0.1, 1.5 * (o.x / 0.43), 'x', 0, o.r, z, 14, 0.01);
-    if (!f) b.ball(0.24 * (o.r / 0.52), 0, o.r, z, 16).cyl(0.12, 0.3, 'z', 0, o.r + 0.03, z + 0.28, 14, 0.02);
-    b.both(() => {
-      const x = o.x + 0.09;
-      const a = o.r + 0.09;
-      const g = Math.max(0.1, o.y - o.h - a + 0.1);
-      b.use(S.rubber, 0x17181a).lathe([[0.02, 0], [0.12, g * 0.05], [0.15, g * 0.25], [0.12, g * 0.5], [0.15, g * 0.75], [0.12, g * 0.98], [0.02, g]], 'y', x, a, z + 0.3, 16);
-      b.use(S.iron, 0x4a4d52).bar([x, o.r - 0.1, z - 0.35], [x - 0.02, o.y - o.h, z - 0.12], 0.03, 8);
-      b.fine(() => b.use(S.paint, 0xd8a01c).bar([x + 0.08, o.r - 0.07, z + 0.12], [x, o.y - 0.05, z + 0.05], 0.034, 12).use(S.chrome, K.chrome).bar([x + 0.08, o.r - 0.07, z + 0.12], [x + 0.045, o.r + 0.15, z + 0.09], 0.02, 10));
-    });
-  }
-  b.use(S.iron, 0x55585c).bar([0, o.r + 0.08, Math.max(...o.rear) + 0.35], [0, ym - 0.08, o.front - 1.0], 0.05, 12);
   b.use(S.iron, 0x4a4d50).box(o.x * 1.6, 0.5, 1.3, 0, ym + 0.02, o.front + 0.05, 0.06);
   b.fine(() => b.use(S.iron, 0x5c6064).box(o.x * 1.1, 0.16, 1.0, 0, ym - 0.3, o.front - 0.05, 0.05));
   if (o.king !== undefined) {
@@ -137,8 +178,9 @@ const avancado: Chassis = {
   inner: { w: 1.18, floor: 1.32, roof: 3.9, back: 3.48, dash: 5.3 },
   king: [0, 1.28, 0.35],
   hooks: { front: [[0.42, 0.62, 6.12], [-0.42, 0.62, 6.12]], rear: [[0.3, 0.78, -1.5]] },
+  run: { z0: -1.35, z1: 5.5, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
-    frame(b, { z0: -1.35, z1: 5.5, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 }, c);
+    frame(b, avancado.run, c);
     link(b, 1.35, 2.65, 1.1, 3.31, 2.05);
     b.both(() => {
       headlamp(b);
@@ -203,8 +245,9 @@ const bicudo: Chassis = {
   inner: { w: 1.0, floor: 1.48, roof: 3.2, back: 2.4, dash: 3.68 },
   king: [0, 1.28, 0.15],
   hooks: { front: [[0.42, 0.66, 6.0], [-0.42, 0.66, 6.0]], rear: [[0.3, 0.78, -1.5]] },
+  run: { z0: -1.35, z1: 5.6, y: 1.1, x: 0.43, h: 0.3, r: 0.52, front: 4.65, rear: [0.65, -0.65], king: 0.15, tail: 0.48 },
   frame(b, c) {
-    frame(b, { z0: -1.35, z1: 5.6, y: 1.1, x: 0.43, h: 0.3, r: 0.52, front: 4.65, rear: [0.65, -0.65], king: 0.15, tail: 0.48 }, c);
+    frame(b, bicudo.run, c);
   },
   cab(b, c) {
     up(b, () => {
@@ -308,8 +351,9 @@ const toco: Chassis = {
   eye: [0.45, 1.98, 3.2], steer: [0.45, 1.56, 3.62],
   inner: { w: 0.94, floor: 0.86, roof: 2.5, back: 2.62, dash: 3.82 },
   hooks: { front: [[0.34, 0.42, 4.24], [-0.34, 0.42, 4.24]], rear: [[0.28, 0.5, -1.62]] },
+  run: { z0: -1.45, z1: 3.9, y: 0.82, x: 0.36, h: 0.2, r: 0.42, front: 3.28, rear: [0], tail: 0.98 },
   frame(b, c) {
-    frame(b, { z0: -1.45, z1: 3.9, y: 0.82, x: 0.36, h: 0.2, r: 0.42, front: 3.28, rear: [0], tail: 0.98 }, c);
+    frame(b, toco.run, c);
     b.mud = { y0: 0.2, y1: 0.95, k: 0.35 };
     box(b, c);
   },

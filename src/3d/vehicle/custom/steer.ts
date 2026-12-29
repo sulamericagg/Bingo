@@ -1,10 +1,10 @@
 /* VOLANTES: dez modelos nossos. Cores pela paleta: aro ('volante'), metal dos raios ('raio'), friso, costura, vivo e luz.
- *   classico quatro raios · esporte base reta · madeira raios furados · antigo aro fino e meia-lua da buzina
+ *   classico de caminhão: couro grosso, buzina em relevo, botões nos raios · esporte base reta · madeira raios furados · antigo aro fino e meia-lua da buzina
  *   luxo almofada larga e muitos botões · trabalho borracha grossa e parafusos · corrida camurça e raios vazados
  *   futuro manche com tela · corda couro enrolado e pomo · corrente elos cromados */
 import * as THREE from 'three';
 import { type Mb, part, type P3 } from '../../model/mb';
-import { smooth, stitch, torus } from './soft';
+import { smooth, soft, stitch, torus } from './soft';
 import { type Layer, tr } from './trim';
 
 export const STEERS = ['classico', 'esporte', 'madeira', 'antigo', 'luxo', 'trabalho', 'corrida', 'futuro', 'corda', 'corrente'] as const;
@@ -212,7 +212,153 @@ function puff(b: Mb, hx: number, hy: number, P: number, z: number, h: number, la
   }, 3, 56, false, true);
   if (sew) stitch(b, Array.from({ length: 121 }, (_, i) => { const p = at(sew, (i / 120) * TAU); return [p[0], p[1], p[2] + 0.0003] as P3; }), () => [0, 0, 1]);
 }
+/** faixa em anel de um contorno superelíptico: perfil [q, z][] de dentro para fora; quina viva entre faixas */
+interface Pad { hx: number; hy: number; y: number; P: number; tap: number }
+const padAt = (p: Pad, q: number, a: number, z: number): P3 => {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const k = q / Math.pow(Math.abs(c) ** p.P + Math.abs(s) ** p.P, 1 / p.P);
+  return [k * c * p.hx * (1 + k * s * p.tap), p.y + k * s * p.hy, z];
+};
+function relief(b: Mb, p: Pad, prof: [number, number][], n: number, seg = 72): void {
+  smooth(b, (u, v) => {
+    const f = u * (prof.length - 1);
+    const i = Math.min(prof.length - 2, Math.floor(f));
+    const t = f - i;
+    return padAt(p, prof[i][0] + (prof[i + 1][0] - prof[i][0]) * t, v * TAU, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * t);
+  }, n, seg, false, true);
+}
+type Mark = 'mais' | 'menos' | 'esq' | 'dir' | 'liga' | 'desliga' | 'som' | 'alvo';
+/** desenho aceso da tecla, no plano z */
+function mark(b: Mb, k: Mark, s: number, z: number): void {
+  const t = s * 0.2;
+  const li = (x: number, y: number, w: number, a = 0) => b.box(w, t, 0.0004, x, y, z, 0, 0, 0, a);
+  if (k === 'mais' || k === 'menos') li(0, 0, s * 1.5);
+  if (k === 'mais') li(0, 0, s * 1.5, Math.PI / 2);
+  if (k === 'esq' || k === 'dir') for (const e of [1, -1]) li(0, e * s * 0.34, s, e * (k === 'dir' ? -0.8 : 0.8));
+  if (k === 'liga' || k === 'desliga') b.tube([[-s * 0.8, s * 0.4, z], [-s * 0.4, s * 0.4, z], [-s * 0.2, k === 'liga' ? 0 : s * 0.4, z], [s * 0.8, k === 'liga' ? 0 : s * 0.4, z]], t * 0.45, 5, 1);
+  if (k === 'desliga') li(0, -s * 0.3, s * 1.4, 0.9);
+  if (k === 'som') for (const q of [0.35, 0.75]) b.tube([[q * s, -q * s, z], [q * s * 1.45, 0, z], [q * s, q * s, z]], t * 0.45, 5, 2);
+  if (k === 'som') b.box(s * 0.5, s * 0.7, 0.0004, -s * 0.35, 0, z, 0);
+  if (k === 'alvo') b.lathe([[s * 0.72, z], [s * 0.72, z + 0.0003], [s * 0.5, z + 0.0003], [s * 0.5, z]].reverse() as [number, number][], 'z', 0, 0, 0, 16);
+}
+/** corneta em relevo */
+function bugle(b: Mb, x: number, y: number, z: number, s: number): void {
+  b.at(x, y, z, () => b.tube([[-s, 0, 0], [s * 0.15, 0, 0]], s * 0.13, 6, 1).tube([[s * 0.15, s * 0.12, 0], [s, s * 0.62, 0], [s, -s * 0.62, 0], [s * 0.15, -s * 0.12, 0]], s * 0.13, 6, 1).tube([[-s * 0.7, 0, 0], [-s * 0.6, -s * 0.5, 0], [0, -s * 0.5, 0], [s * 0.05, 0, 0]], s * 0.11, 6, 2), 0, 0, 0.25);
+}
+/** volante de caminhão de fábrica */
+function truck(b: Mb, r: number): void {
+  const zh = -0.03;
+  const G = 0.34; // centro da pegada (rad, a partir da horizontal)
+  const grip = (a: number) => Math.max(bump(da(a, G), 0.4), bump(da(a, Math.PI - G), 0.4));
+  // aro grosso, mais fundo que largo, com ondas de dedo atrás e apoio de polegar
+  const tube = (a: number, t: number): number => {
+    const back = Math.max(0, -Math.sin(t));
+    const inn = Math.max(0, Math.cos(t + Math.PI));
+    return 0.0178 + 0.0013 * Math.sin(t) ** 2 + 0.0014 * back * grip(a) * Math.sin(a * 26) ** 2 + 0.003 * inn * (bump(da(a, 0.6), 0.13) + bump(da(a, Math.PI - 0.6), 0.13));
+  };
+  const cut = [-0.12, 0.86];
+  const seg = (a0: number, a1: number, l: Layer, n: number) => {
+    b.use(tr(l, 'volante', l === 'furado' ? 0.72 : 0.6), W);
+    torus(b, () => r, tube, a0, a1, n, 20);
+  };
+  seg(cut[0], cut[1], 'furado', 34);
+  seg(Math.PI - cut[1], Math.PI - cut[0], 'furado', 34);
+  seg(cut[1], Math.PI - cut[1], 'couro', 46);
+  seg(Math.PI - cut[0], TAU + cut[0], 'couro', 88);
+  // emendas entre os couros: sulco escuro
+  b.use(tr('liso', 'direto', 0.95), 0x050506);
+  for (const a of [cut[0], cut[1], Math.PI - cut[1], Math.PI - cut[0]]) torus(b, () => r, (w, t) => tube(w, t) + 0.0003, a - 0.0045, a + 0.0045, 1, 20);
+  // costura cruzada virada para o motorista, em cima de um rasgo
+  const T = Math.PI - 0.62;
+  const edge = (a: number, f: number, up = 0.0003): P3 => {
+    const t = T + f * 0.16;
+    const q = tube(a, t) + up;
+    const k = r + Math.cos(t) * q;
+    return [Math.cos(a) * k, Math.sin(a) * k, Math.sin(t) * q];
+  };
+  b.use(tr('liso', 'direto', 0.95), 0x050506);
+  smooth(b, (u, v) => edge(u * TAU, (0.5 - v) * 0.5, 0.0002), 150, 2);
+  const N = 150;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU;
+    const w = ((i + 0.8) / N) * TAU;
+    const n: P3 = [Math.cos(a) * Math.cos(T), Math.sin(a) * Math.cos(T), Math.sin(T)];
+    const s = i % 2 ? 1 : -1;
+    const p = edge(a, s);
+    const q = edge(w, -s);
+    stitch(b, [p, q], () => n, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) * 0.99, 1, 0.0012);
+  }
+  // raios de baixo: preto fosco com alma acetinada
+  for (const a of [-1.02, Math.PI + 1.02]) b.at(0, 0, 0, () => {
+    const Z = (u: number) => zh + 0.006 + (0.002 - zh - 0.006) * u ** 1.6;
+    const Q = (u: number) => 0.0185 - 0.005 * Math.sin(u * 1.5);
+    b.use(tr('plastico', 'painel', 0.68), W);
+    for (const f of [1, -1]) smooth(b, (u, v) => {
+      const s = v * 2 - 1;
+      return [0.055 + (r - 0.062) * u, s * Q(u), Z(u) + f * 0.007 * Math.sqrt(Math.max(0, 1 - s ** 6))];
+    }, 14, 12, f < 0);
+    b.use(tr('escovado', 'raio', 0.5, 0.75), W);
+    smooth(b, (u, v) => {
+      const s = v * 2 - 1;
+      const k = 0.2 + 0.72 * u;
+      return [0.055 + (r - 0.062) * k, s * Q(k) * 0.42 * Math.min(1, 9 * Math.min(u, 1 - u) + 0.35), Z(k) + 0.0074 + 0.0008 * (1 - s * s)];
+    }, 12, 6);
+  }, 0, 0, a);
+  // raios dos lados: braço largo que nasce no miolo, com o painel de botões embutido
+  for (const s of [1, -1]) {
+    const x0 = 0.062;
+    const L = r - 0.008 - x0;
+    const Z = (u: number) => zh + 0.02 + (0.001 - zh - 0.02) * u ** 1.7;
+    const yc = (u: number) => 0.012 + 0.006 * u;
+    const Q = (u: number) => 0.037 - 0.0165 * u ** 1.3;
+    b.use(tr('plastico', 'painel', 0.68), W);
+    for (const f of [1, -1]) smooth(b, (u, v) => {
+      const e = v * 2 - 1;
+      return [s * (x0 + L * u), yc(u) + e * Q(u), Z(u) + f * (f > 0 ? 0.007 : 0.012) * Math.sqrt(Math.max(0, 1 - Math.abs(e) ** 7))];
+    }, 20, 16, s * f < 0);
+    // fio acetinado que contorna o braço por baixo
+    b.use(tr('escovado', 'raio', 0.42, 0.85), W).tube(Array.from({ length: 12 }, (_, i) => { const u = 0.1 + (i / 11) * 0.84; return [s * (x0 + L * u), yc(u) - Q(u) * 0.93, Z(u) + 0.0052] as P3; }), 0.0017, 7, 1);
+    // painel e teclas: seguem a inclinação do braço
+    const u = 0.46;
+    b.at(s * (x0 + L * u), yc(u), Z(u) + 0.0066, () => {
+      b.use(tr('liso', 'direto', 0.26), 0x090a0c).box(0.066, 0.05, 0.004, 0, 0, 0, 0.0018);
+      const K: Mark[] = s > 0 ? ['mais', 'liga', 'menos', 'desliga', 'alvo', 'dir'] : ['som', 'mais', 'esq', 'dir', 'alvo', 'menos'];
+      for (let i = 0; i < 6; i++) {
+        const c = i % 2;
+        const w = Math.floor(i / 2);
+        const x = (c - 0.5) * 0.0315;
+        const y = (1 - w) * 0.0156;
+        b.use(tr('plastico', 'direto', 0.75), 0x24272b).box(0.0288, 0.0134, 0.0055, x, y, 0.0028, 0.002);
+        b.use(tr('liso', 'direto', 0.6), 0xdfe5ea, 0.5);
+        mark(b, K[i], 0.0036, 0.0059);
+      }
+    }, 0, s * 0.2, 0);
+  }
+  // miolo: ombro, sulco e tampa da buzina em relevo
+  const p: Pad = { hx: 0.088, hy: 0.068, y: -0.001, P: 3.3, tap: 0.09 };
+  const z = zh + 0.016;
+  b.use(tr('plastico', 'painel', 0.68), W);
+  relief(b, p, [[0.86, z - 0.034], [1, z - 0.026], [1, z + 0.004]], 3);
+  b.use(tr('couro', 'volante', 0.62), W);
+  relief(b, p, [[1, z + 0.004], [0.99, z + 0.0095], [0.955, z + 0.0145], [0.9, z + 0.0175], [0.82, z + 0.019], [0.775, z + 0.0188]], 8);
+  b.use(tr('liso', 'direto', 0.95), 0x050506);
+  relief(b, p, [[0.775, z + 0.0188], [0.768, z + 0.0145], [0.752, z + 0.0145], [0.745, z + 0.019]], 3);
+  b.use(tr('couro', 'volante', 0.62), W);
+  relief(b, p, [[0.745, z + 0.019], [0.73, z + 0.0212], [0.69, z + 0.0225], [0.56, z + 0.0238], [0.3, z + 0.0252], [0.001, z + 0.0258]], 12);
+  stitch(b, Array.from({ length: 121 }, (_, i) => padAt(p, 0.875, (i / 120) * TAU, z + 0.0184)), () => [0, 0, 1], 0.0062, 0.003, 0.0012);
+  // emblema fosco e cornetas da buzina
+  b.at(0, 0.004, z + 0.0252, () => {
+    b.use(tr('escovado', 'raio', 0.45, 0.85), W).lathe([[0, 0.0012], [0.0155, 0.001], [0.0175, 0]].reverse() as [number, number][], 'z', 0, 0, 0, 36);
+    b.use(tr('liso', 'direto', 0.6), 0x111316);
+    for (let i = 0; i < 10; i++) b.at(0, 0, 0, () => b.box(0.0032, 0.0034, 0.0008, 0.0125, 0, 0.0014, 0), 0, 0, (i / 10) * TAU);
+    b.lathe([[0.0112, 0.001], [0.0112, 0.0018], [0.0092, 0.0018], [0.0092, 0.001]].reverse() as [number, number][], 'z', 0, 0, 0, 28);
+  });
+  b.use(tr('liso', 'direto', 0.7), 0x9aa1a8);
+  for (const s of [1, -1]) bugle(b, s * 0.045, 0.004, z + 0.0246, 0.0066);
+}
 const NEW: Partial<Record<SteerModel, (b: Mb, r: number) => void>> = {
+  classico: truck,
   antigo(b, r0) {
     const r = r0 * 1.05;
     const zh = -0.03;
@@ -441,10 +587,19 @@ export function steerWheel(m: SteerModel, r = 0.225, rx = 0.62, mat?: THREE.Mate
   const spin = part((b) => {
     if (b.far) return;
     b.edge = 0;
-    const make = NEW[m];
-    if (make) return make(b, r);
-    rim(b, r, m);
-    hub(b, r, m);
+    soft.lo = 0.66;
+    soft.sew = true;
+    try {
+      const make = NEW[m];
+      if (make) make(b, r);
+      else {
+        rim(b, r, m);
+        hub(b, r, m);
+      }
+    } finally {
+      soft.lo = 0.42;
+      soft.sew = false;
+    }
   }, 14, 0.02);
   if (mat) spin.traverse((o) => ((o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material = mat) : 0));
   const turn = new THREE.Group();

@@ -18,6 +18,8 @@ export interface Pick {
 export interface KitSpec {
   chassis: ChassisId;
   parts: Partial<Record<Slot, Pick | null>>;
+  /** suspensão: altura extra na dianteira e na traseira (m) */
+  sus?: [number, number];
 }
 export interface PartInfo {
   id: string;

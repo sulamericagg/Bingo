@@ -79,16 +79,17 @@ w.__o = {
     poste.intensity = on ? 90 : 0;
     t.trim.led.value = on ? 1 : 0;
   },
-  trisDe: (k: string) => { let n = 0; t.nodes[k]?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) n += m.geometry.index!.count / 3; }); return n; },
+  trisDe: (k: string) => { let n = 0; const go = (o: THREE.Object3D): void => { const m = o as THREE.Mesh; if (m.isMesh) n += m.geometry.index!.count / 3; const L = (o as THREE.LOD).isLOD ? [(o as THREE.LOD).levels[0].object] : o.children; L.forEach(go); }; if (t.nodes[k]) go(t.nodes[k]); return n; },
   apply: (p: Partial<TruckLook>) => {
     const a = performance.now();
     t.apply({ ...t.look, ...p });
     return Math.round(performance.now() - a);
   },
   show(v: string, W: number, H: number, hands = false) {
+    const st = (w as unknown as { __st?: number }).__st ?? 0;
     r.setSize(W, H);
     t.cockpit.show(hands || (v === 'olho' || v === 'dirige'), 0xf0a030);
-    t.cockpit.tick(0.2, { steer: 0.06, gauges: { kmh: 62, max: 120, rpm: 0.5, gear: '8', fuel: 0.7, temp: 0.4, load: 0.5 } });
+    t.cockpit.tick(0.2, { steer: st, gauges: { kmh: 62, max: 120, rpm: 0.5, gear: '8', fuel: 0.7, temp: 0.4, load: 0.5 } });
     for (let i = 0; i < 30; i++) t.cluster.update(0.1, { kmh: 62, rpm: 0.46, gear: 'D8', fuel: 0.72, temp: 0.42, tell: [false, true, true, false, false, false, true, true], km: 5.4, goal: '3 min' }, 0.2);
     if ((v === 'olho' || v === 'dirige')) {
       t.root.updateMatrixWorld(true);
