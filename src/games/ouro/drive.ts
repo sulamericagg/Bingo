@@ -18,6 +18,7 @@ import { buildHauler, type Hauler } from '../../3d/vehicle/custom/hauler';
 import { cartSus, type TruckLook } from '../../3d/vehicle/custom/look';
 import { Driveline } from '../../3d/vehicle/driveline';
 import { Feel } from '../../3d/vehicle/feel';
+import { kindOf, rideOf, type RideSpec } from '../../3d/vehicle/ride';
 import { plate, plateMat, plateText } from '../../3d/model/plates';
 import { Dents } from '../../3d/vehicle/dent';
 import { Wreck } from '../../3d/vehicle/wreck';
@@ -332,7 +333,7 @@ export class Drive {
     }
     else rig.placeAt(at ?? START, at === null ? slotLat(slot) : LANE);
     rig.onHit = (k) => this.onHit?.(k);
-    this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], bogie: this.haul.grain || this.haul.tank ? [1.3, 0, -1.3] : [1, 0, -1] });
+    this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], ride: this.ride() });
     this.traffic = new Traffic(road, this.group, Math.round([8, 10, 13, 15][this.tier] * remoto().transito), (s) => this.limitAt(s) / 3.6, rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
     this.traffic.onBuzina = (c, brava) => this.onBuzina?.(Math.hypot(c.s - this.rig.s, 4), brava, c.car.pesado === true);
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
@@ -372,9 +373,14 @@ export class Drive {
     p.bloom *= k;
     p.vignette *= k;
   }
+  /** números da suspensão deste caminhão com esta carreta (vehicle/ride.ts) */
+  private ride(): RideSpec {
+    return rideOf(this.truck.look, this.truck.kit().def, [{ wheels: this.cart.wheels, kind: kindOf(this.haul), len: this.haul.len }]);
+  }
   /** visual do caminhão e adesivos do caminhão e da carreta */
   wear(look: TruckLook): void {
     this.truck.apply(look);
+    this.feel?.tune(this.ride());
     if (this.cartSkins) dressCart(this.rigged!.rake.stance, look.skin, this.cartSkins, 0, skinOf(this.haul));
   }
   private setLoad(f: number): void {
@@ -806,7 +812,7 @@ export class Drive {
   /** desenho: caminhão, câmera, luzes, painel */
   pose(dt: number, snap = false): void {
     const { rig, feel, truck } = this;
-    feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels }]);
+    feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels, axle: this.cart.axle }]);
     const hose = truck.kit().hoses;
     if (rig.coupled && this.cart.glad) hose?.pull(this.rigged!.rake.stance, this.cart.glad, dt, rig.ax, rig.ay, rig.v);
     else hose?.park();

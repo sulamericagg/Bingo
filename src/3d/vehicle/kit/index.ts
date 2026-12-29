@@ -11,7 +11,7 @@ import { solidMat } from '../../model/mats';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { anchor } from '../../model/rig';
 import { hotDrum, type NutModel, type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
-import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, susPose } from './chassis';
+import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susGap, susPoint, susPose } from './chassis';
 import type { Spot } from '../skin/surf';
 import { type Ctx, DRAW, type Lamp, type Socket, WORLD } from './parts';
 import { bedMoves } from './bed';
@@ -236,7 +236,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
         const fn = p && DRAW[s]?.[p.id];
         if (!fn || !at || s === 'carroceria' || (k === 'cab') !== ON_CAB.has(s)) continue;
         const one = () => fn(b, at, p.size, p.finish, c);
-        // caminhão rebaixado: o para-lama sobe no quadro o que falta para o pneu não encostar
+        // o para-lama fica no quadro com o vão de que a roda precisa para subir (susGap)
         if (s === 'paralama') b.at(0, lift, 0, one);
         else if (WORLD.has(s)) one();
         else {
@@ -267,7 +267,8 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     const q = h.map((v) => Math.max(SUS_MIN, Math.min(SUS_MAX, Number.isFinite(v) ? v : 0))) as Sus;
     if (!force && q[0] === sus[0] && q[1] === sus[1]) return;
     sus = kit.spec.sus = q;
-    const up = Math.max(0, -0.01 - Math.min(...def.rear.map((z) => susPoint(def, q, [0, 0, z])[1])));
+    const low = Math.min(...def.rear.map((z) => susPoint(def, q, [0, 0, z])[1]));
+    const up = Math.max(0, susGap(low) - 0.02 - low);
     if (Math.abs(up - lift) > 0.002) {
       lift = up;
       draw('chassis');
