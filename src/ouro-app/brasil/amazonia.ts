@@ -212,6 +212,7 @@ export class Balsa {
   private k: number;
   private v = 0;
   private espera = 0;
+  private t0 = 0;
   private malha: THREE.Mesh | null = null;
   private de: number;
   private anda: number;
@@ -281,6 +282,19 @@ export class Balsa {
     if (!T.segura.includes(this.fila[0])) {
       T.segura.push(...this.fila);
       T.desvio.push(...this.desvio);
+    }
+    const dt = Math.min(0.1, Math.max(0, t - this.t0));
+    this.t0 = t;
+    const eu = jogo.eu().s;
+    let n = 0;
+    for (const c of T.cars) {
+      const d = c.way > 0 ? this.br.s0 - c.s : c.s - this.br.s1;
+      if (d < 4 || d > 210) continue;
+      // quem parou sem ter encostado termina de encostar: a faixa da balsa fica sempre livre
+      const alvo = -c.way * 3.3;
+      if (c.v < 2 && Math.abs(c.off - alvo) > 0.05) c.off += Math.sign(alvo - c.off) * Math.min(Math.abs(alvo - c.off), dt * 1.3);
+      // a fila não cresce para sempre: o terceiro da nossa mão some enquanto está longe
+      if (c.way > 0 && c.s - eu > 130 && ++n > 2) T.clear(c.s - 0.01, c.s + 0.01);
     }
     // ninguém nasce em cima da água
     if (T.cars.some((c) => c.s > this.br.s0 - 14 && c.s < this.br.s1 + 14)) T.clear(this.br.s0 - 14, this.br.s1 + 14);

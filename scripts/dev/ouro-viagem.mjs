@@ -105,7 +105,7 @@ try {
           st = -Math.sign(k) * Math.abs(k) ** 0.8;
         }
         wheel(st);
-        const gap = Math.min(999, ...d.traffic.cars.filter((c) => c.way > 0 && c.s > g.s && Math.abs(g.lat + 1.9) < 2.6).map((c) => c.s - g.s - 12));
+        const gap = Math.min(999, ...d.traffic.cars.filter((c) => c.way > 0 && c.s > g.s && c.off > -3 && Math.abs(g.lat + 1.9) < 2.6).map((c) => c.s - g.s - 12));
         const want = Math.min(goal.v, (d.limit / 3.6) * 0.97, Math.max(0, gap) * 0.4, Math.sqrt(Math.max(0, left - 0.4) * 2 * 0.9));
         const auto = d.ctl.cruise > 0;
         press('.ot-brk', 3, g.v > want + (auto ? 1.6 : 0.8) || left < 0.5);
