@@ -10,6 +10,7 @@ import { bus } from '../../core/events';
 import { t } from '../../i18n';
 import { ajustes } from '../ajustes';
 import { remoto } from '../../games/ouro/remoto';
+import { abreServidores, saiServidor } from '../praca';
 import { abreComboio } from '../comboio';
 import { busca, temRede } from '../servidor';
 import { esc, janela, svg, type Janela } from '../pecas';
@@ -140,6 +141,8 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     return b;
   };
   let temVaga = false;
+  /** entra na empresa marcada */
+  let entrar = (): void => {};
   /** o comboio, embaixo das empresas */
   const pe = document.createElement('div');
   pe.className = 'oa-linha';
@@ -157,6 +160,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
       const box = document.createElement('div');
       box.className = 'oa-vagas';
       temVaga = o.sel !== undefined && !!vagas[o.sel] && !vagas[o.sel].empty;
+      entrar = () => o.onOpen?.(o.sel ?? 0);
       vagas.forEach((s, i) => (s.empty && dar(i, null), box.appendChild(linha(s, i, o))));
       corpo.appendChild(box);
       return box;
@@ -166,10 +170,17 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     play: botao,
     friends() {
       const b = botao();
+      if (temRede() && temVaga && !velho()) {
+        const on = botao();
+        on.className = 'oa-turma oa-online';
+        on.textContent = t('otapp.online', 'Jogar online');
+        on.addEventListener('click', () => (toque(), abrir(abreServidores(el, entrar))));
+        pe.appendChild(on);
+      }
       // só existe com o servidor no ar e uma transportadora escolhida
       if (!temRede() || !temVaga || velho()) return b;
       b.className = 'oa-turma';
-      b.textContent = t('otapp.convoy', 'Comboio');
+      b.textContent = t('otapp.withfriends', 'Chamar amigos');
       b.addEventListener('click', () => (toque(), abrir(abreComboio(el))));
       pe.appendChild(b);
       corpo.appendChild(pe);
@@ -198,6 +209,8 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     spec.build(page);
   }
   const offs = [bus.on('lang', () => desenha()), bus.on('ouro-rede', () => aberta || desenha())];
+  // voltou à tela inicial: sai do servidor
+  saiServidor();
   if (!temRede()) void busca();
   const api: StartMenu = {
     el,

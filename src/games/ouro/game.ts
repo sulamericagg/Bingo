@@ -134,7 +134,12 @@ export class Ouro implements MiniGameHandle {
       return this.menu();
     }
     el.remove();
-    const { net } = this;
+    this.liga(this.net);
+    store(f);
+    await this.start(s);
+  }
+  /** o que o jogo faz com cada notícia do comboio */
+  private liga(net: Convoy): void {
     net.onLook = (id) => this.dressMate(id);
     net.onOffer = () => this.offer();
     net.onPos = (id, a, fl, job) => {
@@ -157,8 +162,31 @@ export class Ouro implements MiniGameHandle {
       notify(t('ouro.alone', 'O comboio acabou. Você segue sozinho.'), { icon: 'warning' });
       if (this.stage === 'patio') this.board();
     };
-    store(f);
-    await this.start(s);
+  }
+  /** a sala de espera do servidor aberto encheu ou deu o tempo: todos entram no mesmo comboio e largam juntos.
+   *  Se a rede falhar, a pessoa não perde o frete: segue sozinha */
+  private solto = false;
+  private async junto(j: Job, code: string, lead: boolean, n: number): Promise<void> {
+    if (this.stage !== 'patio' || this.net) return;
+    const s = this.sv!;
+    const fim = Date.now() + 9000;
+    const espera = () => new Promise((r) => setTimeout(r, 200));
+    try {
+      const net = await Convoy.open(code, lead ? 'own' : 'join', () => s.look, fim, () => !this.dead && this.stage === 'patio');
+      if (this.dead || this.stage !== 'patio') return net.close();
+      this.net = net;
+      this.solto = true;
+      this.liga(net);
+      if (lead) while (this.net === net && net.peers.length < n && Date.now() < fim) await espera();
+      else {
+        this.offer();
+        // quem abriria a estrada sumiu: não prende ninguém
+        while (this.net === net && this.stage === 'patio' && !net.lead && Date.now() < fim + 6000) await espera();
+      }
+    } catch {
+      /* sem rede: sozinho */
+    }
+    if (!this.dead && this.stage === 'patio') void this.take(j);
   }
   private dressMate(id: string): void {
     const d = this.drive;
@@ -566,8 +594,7 @@ export class Ouro implements MiniGameHandle {
       save: () => this.keep(),
       back: () => this.menu(),
       take: (j) => void this.take(j),
-      // TODO viagem: abrir Convoy com o código e largar juntos; por enquanto cada um segue sozinho
-      convoy: (j) => void this.take(j),
+      convoy: (j, code, lead, n) => void this.junto(j, code, lead, n),
     });
     this.office.open();
     this.stage = 'patio';
@@ -576,6 +603,13 @@ export class Ouro implements MiniGameHandle {
     await sh.open();
     if (this.dead || this.drive !== d || this.stage !== 'patio') return;
     this.yardReady = true;
+    // comboio nascido no mural acaba na entrega: cada um volta a escolher o seu frete
+    if (this.solto) {
+      this.solto = false;
+      const { net } = this;
+      this.net = null;
+      net?.close();
+    }
     // de volta ao pátio com a carroceria dele, vazia e no lugar
     this.drive?.wear(this.sv!.look);
     if (this.net?.lead) this.net.say({ day: s.day, town: s.town, job: null, s: 0 });

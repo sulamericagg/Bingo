@@ -31,6 +31,7 @@ import { helloOk } from './account-api';
 import { hub } from './friends';
 import { LookGuard } from './ouro-look';
 import { Mural } from './ouro-mural';
+import { CIDADES, entra, lista, sai, SERVIDORES, type Lugar } from './ouro-praca';
 import { safeName } from './moderation';
 import { cleanName, HttpError, json, PLAYER_ID_RE, readJson } from './util';
 
@@ -74,6 +75,7 @@ export class RaftRoom extends DurableObject<Env> {
     if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket' }, 426);
     const u = new URL(req.url);
     if (u.searchParams.has('mural')) return this.mural.join(u);
+    if (u.searchParams.has('presenca')) return entra(this.ctx, Number(u.searchParams.get('presenca')), u.searchParams.get('id') ?? '');
     const code = u.searchParams.get('code') ?? '';
     const id = u.searchParams.get('id') ?? '';
     const auto = u.searchParams.get('auto') === '1';
@@ -154,6 +156,7 @@ export class RaftRoom extends DurableObject<Env> {
     if (typeof data !== 'string') return;
     const a = ws.deserializeAttachment() as Att | null;
     if (!a) return;
+    if ('presenca' in a) return;
     if (Mural.owns(a)) return this.mural.message(ws, data);
     if (data.length > (a.host ? HOST_MAX : GUEST_MAX)) return;
     const now = Date.now();
@@ -184,6 +187,7 @@ export class RaftRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket): Promise<void> {
     const a = ws.deserializeAttachment() as Att | null;
     if (!a) return;
+    if ('presenca' in a) return sai(this.ctx, ws, a as unknown as Lugar);
     if (Mural.owns(a)) return this.mural.gone(ws);
     ws.serializeAttachment(null);
     this.rate.delete(a.id);
@@ -212,6 +216,9 @@ export class RaftRoom extends DurableObject<Env> {
 
   /* ============================== convites ============================== */
 
+  async servidores(): Promise<{ n: number; gente: number; max: number }[]> {
+    return lista(this.ctx);
+  }
   async invite(inv: RaftInvite): Promise<void> {
     const now = Date.now();
     const list = ((await this.ctx.storage.get<RaftInvite[]>('inv')) ?? []).filter((i) => now - i.at < INVITE_TTL && i.from !== inv.from);
@@ -249,6 +256,21 @@ export async function muralJoin(req: Request, env: Env, town: string): Promise<R
   const url = new URL(req.url);
   url.searchParams.set('mural', town);
   return env.RAFT.get(env.RAFT.idFromName('ouro:mural:' + town)).fetch(new Request(url.toString(), req));
+}
+
+/** servidores abertos do aplicativo próprio (server/ouro-praca.ts) */
+export const ouroServidores = async (env: Env): Promise<Response> => json({ lista: await env.RAFT.get(env.RAFT.idFromName('ouro:presenca')).servidores() });
+export async function pracaJoin(req: Request, env: Env, tipo: string, srv: number, town: number): Promise<Response> {
+  if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket', message: 'Use WebSocket' }, 426);
+  const url = new URL(req.url);
+  if (srv < 1 || srv > SERVIDORES || town >= CIDADES || !PLAYER_ID_RE.test(url.searchParams.get('id') ?? '')) return json({ error: 'bad_request' }, 400);
+  for (const k of ['mural', 'presenca', 'br']) url.searchParams.delete(k);
+  if (tipo === 'presenca') url.searchParams.set('presenca', String(srv));
+  else {
+    url.searchParams.set('mural', String(town));
+    url.searchParams.set('br', '1');
+  }
+  return env.RAFT.get(env.RAFT.idFromName(tipo === 'presenca' ? 'ouro:presenca' : `ouro:praca:${srv}:${town}`)).fetch(new Request(url.toString(), req));
 }
 
 /** POST /api/raft/invite {id, to, code, name} — só entre amigos */

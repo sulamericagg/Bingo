@@ -21,6 +21,7 @@ const ls = (k: string, v?: string): string | null => {
 let vivo = false;
 /** o servidor respondeu e o comboio está ligado lá */
 export const temRede = (): boolean => vivo;
+export const api = (path: string): string => `${BASE}/api${path}`;
 export const wsUrl = (path: string): string => BASE.replace(/^http/, 'ws') + '/api' + path;
 
 let pedindo: Promise<void> | null = null;
