@@ -49,20 +49,20 @@ function star(x: CanvasRenderingContext2D, cx: number, cy: number, R: number, se
       const q = [p[0] + (Math.cos(a) * len) / n, p[1] + (Math.sin(a) * len) / n];
       const m = 1 - k / (n + 1);
       // a luz pega um trecho e outro não
-      risco(p, q, Math.max(0.45, w * m), f * (0.35 + 0.65 * m) * (r() < 0.16 ? 0.45 : 1));
+      risco(p, q, Math.max(0.7, w * m), f * (0.35 + 0.65 * m) * (r() < 0.16 ? 0.45 : 1));
       pts.push(q);
       if (galho && k > 2 && r() < 0.13) corre(q[0], q[1], a + (r() < 0.5 ? -1 : 1) * (0.35 + r() * 0.5), len * (0.16 + r() * 0.24), w * m * 0.75, f * 0.8, galho - 1);
     }
     return pts;
   };
   const n = 19;
-  for (let i = 0; i < n; i++) raios.push(corre(cx, cy, ((i + r() * 0.8) / n) * 6.283, R * (r() < 0.32 ? 0.75 + r() * 0.55 : 0.2 + r() * 0.3), 1.7 * u + 0.5, 0.85, 2));
+  for (let i = 0; i < n; i++) raios.push(corre(cx, cy, ((i + r() * 0.8) / n) * 6.283, R * (r() < 0.32 ? 0.75 + r() * 0.55 : 0.2 + r() * 0.3), 2.5 * u + 0.7, 1, 2));
   // anéis quebrados, só perto do ponto da batida
   for (const k of [1, 2, 3, 5]) {
     for (let i = 0; i < n; i++) {
       const [a, b] = [raios[i][k], raios[(i + 1) % n][k]];
       if (!a || !b || r() < 0.2 + k * 0.09) continue;
-      risco(a, b, 0.9 * u + 0.25, 0.62 - k * 0.07);
+      risco(a, b, 1.4 * u + 0.4, 0.8 - k * 0.08);
       // caco que pega luz diferente
       if (k < 4 && r() < 0.4) {
         const [c, d] = [raios[i][k - 1], raios[(i + 1) % n][k - 1]];
@@ -106,9 +106,10 @@ export class Wreck {
     private body: THREE.Object3D,
     cab: THREE.Object3D,
     scene: THREE.Object3D,
-    glass: WreckGlass,
+    private vidro: WreckGlass,
     skip: (o: THREE.Object3D) => boolean,
   ) {
+    const glass = this.vidro;
     // vidro trincado: segue a curva do para-brisa
     for (const [i, x0, y0] of [[0, 0.62, 0.42], [1, 0.27, 0.6]] as const) {
       const g = new THREE.PlaneGeometry(1, 1, 16, 6);
@@ -231,7 +232,21 @@ export class Wreck {
       q.o.position.x += q.vx * dt;
       q.o.position.z += q.vz * dt;
       q.o.position.y += (1.5 - k * 0.6) * dt;
-      q.o.scale.setScalar(0.5 + k * 2.1);
+      const w = 0.5 + k * 2.1;
+      q.o.scale.setScalar(w);
+      // o caminhão anda para dentro da fumaça: o para-brisa a empurra para a frente e ela sobe por fora até passar do teto
+      this.body.updateWorldMatrix(true, false);
+      _p.copy(q.o.position);
+      this.body.worldToLocal(_p);
+      const teto = this.vidro.y1 + 0.75;
+      if (_p.y < teto + w * 0.4 && Math.abs(_p.x) < 1.35 + w * 0.5) {
+        const frente = this.vidro.z(0, Math.min(this.vidro.y1, Math.max(this.vidro.y0, _p.y))) + 0.12 + w * 0.5;
+        if (_p.z < frente) {
+          _p.z = frente;
+          _p.y += dt * (2 + Math.abs(v) * 0.35);
+          q.o.position.copy(this.body.localToWorld(_p));
+        }
+      }
       q.o.material.opacity = Math.min(1, k * 6) * (1 - k) * (this.dmg > 75 ? 0.75 : 0.5);
     }
   }

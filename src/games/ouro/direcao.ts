@@ -51,6 +51,23 @@ const volta = (g: number) => ((((g + 180) % 360) + 360) % 360) - 180;
 const ARO = `<svg class="ot-aro" viewBox="-70 -70 140 140" fill="none" aria-hidden="true"><circle r="57" stroke="currentColor" stroke-width="13"/><path d="M-51-4C-34-2-28-8-17-10L-15 10C-28 6-38 6-51 6zM51-4C34-2 28-8 17-10L15 10C28 6 38 6 51 6zM-7 14L-5 51H5L7 14z" fill="currentColor"/><circle r="16" fill="currentColor"/><path d="M-2-63h4v12h-4z" fill="#fff"/></svg><i class="ot-bola"></i>`;
 const SETA = (d: string, c: string) => `<i class="ot-vira ${c}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg></i>`;
 
+const KC = 'bw-ouro-camera';
+/** câmera no dedo: `sens` 0,3..2 e `inv` = cima e baixo trocados. Padrão: dedo para baixo, câmera para baixo */
+export const camera = ((): { sens: number; inv: boolean } => {
+  try {
+    const o = JSON.parse(localStorage.getItem(KC) ?? '{}') as { sens?: unknown; inv?: unknown };
+    return { sens: typeof o.sens === 'number' && o.sens >= 0.3 && o.sens <= 2 ? o.sens : 1, inv: o.inv === true };
+  } catch {
+    return { sens: 1, inv: false };
+  }
+})();
+export function guardaCamera(): void {
+  try {
+    localStorage.setItem(KC, JSON.stringify(camera));
+  } catch {
+    /* sem memória no aparelho */
+  }
+}
 export class Direcao implements TouchClaimer {
   readonly priority = 11;
   readonly el = document.createElement('div');

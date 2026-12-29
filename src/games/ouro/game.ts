@@ -39,6 +39,7 @@ import { mapa } from './mapa';
 import { host } from './host';
 import { bend, bent, drain, rimCost, tire, trueRims, wearFx, wearOf } from './wear';
 import { graficoHtml, ouveAjustes, somHtml } from './ajustes';
+import { camera } from './direcao';
 import { Hud, type Stage } from './hud';
 import type { Posto } from './posto/parada';
 import { cansaco, corpoDe, respostaVolante } from './posto/energia';
@@ -488,8 +489,10 @@ export class Ouro implements MiniGameHandle {
       look: (dx, dy) => {
         const l = this.drive!.look;
         const dentro = this.drive!.view === 'cabine';
-        l.yaw = dentro ? Math.max(-2.6, Math.min(2.6, l.yaw + dx * -0.006)) : l.yaw + dx * -0.0085;
-        l.pitch = dentro ? Math.max(-0.5, Math.min(0.9, l.pitch + dy * 0.003)) : Math.max(-1.6, Math.min(1.6, l.pitch + dy * 0.0065));
+        const gx = dx * camera.sens;
+        const gy = dy * camera.sens * (camera.inv ? -1 : 1);
+        l.yaw = dentro ? Math.max(-2.6, Math.min(2.6, l.yaw + gx * -0.0055)) : l.yaw + gx * -0.006;
+        l.pitch = dentro ? Math.max(-0.5, Math.min(0.9, l.pitch - gy * 0.0028)) : Math.max(-1.6, Math.min(1.6, l.pitch - gy * 0.0045));
         l.t = 0;
       },
       zoom: (k) => {

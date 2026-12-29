@@ -6,7 +6,7 @@ import { audio } from '../../core/audio';
 import { batterySaver, loadMode, saveMode, setBatterySaver, type QualityMode } from '../../core/quality';
 import { persist, save } from '../../core/storage';
 import { t } from '../../i18n';
-import { modoDirecao, trocaDirecao, trocaVoltas, type Modo, voltas, VOLTAS } from './direcao';
+import { camera, guardaCamera, modoDirecao, trocaDirecao, trocaVoltas, type Modo, voltas, VOLTAS } from './direcao';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const barra = (k: 'sfx' | 'music', n: string): string => `<label class="ot-lin"><span>${esc(n)}</span><input type="range" min="0" max="100" step="5" data-mix="${k}" value="${Math.round(engine.mix[k] * 100)}"></label>`;
@@ -18,12 +18,14 @@ export function graficoHtml(): string {
   const d = modoDirecao();
   const dir: [Modo, string][] = [['volante', t('ouro.dir.wheel', 'Volante')], ['botoes', t('ouro.dir.btn', 'Botões')]];
   return `<h3 class="ot-h3">${esc(t('ouro.dir', 'Direção'))}</h3><div class="ot-seg">${dir.map(([v, n]) => `<button data-dir="${v}" data-touch-ignore class="${v === d ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>${d === 'volante' ? `<h3 class="ot-h3">${esc(t('ouro.dir.turns', 'Voltas do volante'))}</h3><div class="ot-seg">${VOLTAS.map((v) => `<button data-voltas="${v}" data-touch-ignore class="${v === voltas() ? 'on' : ''}">${v === 0.5 ? '½' : v}</button>`).join('')}</div>` : ''}
+    <h3 class="ot-h3">${esc(t('ouro.cam', 'Câmera'))}</h3><label class="ot-lin"><span>${esc(t('ouro.cam.sens', 'Sensibilidade'))}</span><input type="range" min="30" max="200" step="10" data-camsens value="${Math.round(camera.sens * 100)}"></label>${liga('caminv', t('ouro.cam.inv', 'Inverter cima e baixo'), camera.inv)}
     <h3 class="ot-h3">${esc(t('settings.gfx', 'Gráficos'))}</h3><div class="ot-seg">${nivel.map(([v, n]) => `<button data-gfx="${v}" data-touch-ignore class="${v === m ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>`;
 }
 /** toque nos ajustes dentro de `c`; o nível dos gráficos só é gravado: quem abriu decide quando refazer a cena */
 export function ouveAjustes(c: HTMLElement, desenha: () => void): void {
   c.addEventListener('input', (e) => {
     const i = e.target as HTMLInputElement;
+    if ('camsens' in i.dataset) return void ((camera.sens = Number(i.value) / 100), guardaCamera());
     const k = i.dataset.mix as 'sfx' | 'music' | undefined;
     if (!k) return;
     engine.unlock();
@@ -36,6 +38,7 @@ export function ouveAjustes(c: HTMLElement, desenha: () => void): void {
     const { liga: l, gfx, dir, voltas: v } = b.dataset;
     audio.click();
     if (l === 'haptics') (save.haptics = !save.haptics), persist();
+    else if (l === 'caminv') (camera.inv = !camera.inv), guardaCamera();
     else if (l === 'bateria') setBatterySaver(!batterySaver());
     else if (v) trocaVoltas(Number(v));
     else if (dir) trocaDirecao(dir as Modo);

@@ -559,3 +559,7 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T102** Transamazônica: barral de verdade no começo e visível logo; hoje parece seco.
 - **T103** Capim na beira do barro vermelho fica sujo de poeira/barro vermelho, mais forte perto da pista; idem folha, cerca, placa e tronco baixo.
 - **T104** Volante de duas voltas (padrão), com escolha 2, 1 ou ½ nos Ajustes.
+- **T105** Fumaça do motor não entra na cabine: sai do capô, bate no vidro por fora e sobe por cima do teto.
+- **T106** Câmera: dedo para baixo desce (padrão), com opção de inverter e regulagem de sensibilidade.
+- **T107** Câmera do retrovisor no canto da tela: presa na cabine (treme, tomba e dobra junto), sem o caminhão entrar nela; retrovisor de verdade continua útil depois da batida (ou cai/entorta de um jeito que se entende).
+- **T108** Rádio PX funcionando no jogo (wip/empresa 4d99a02 tem o começo).

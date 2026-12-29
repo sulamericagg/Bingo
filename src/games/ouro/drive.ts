@@ -69,7 +69,6 @@ const _v2 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _m = new THREE.Matrix4();
-const UP = new THREE.Vector3(0, 1, 0);
 /** vão de lado entre o caminhão solto e a carreta */
 const SIDE = 4.4;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -1205,7 +1204,9 @@ export class Drive {
     const h0 = ((far ? 13 : 4.6) + (far ? 0 : 5.5) * this.hitchK) * (1 - this.roof) + 2.5 * this.roof;
     const D = Math.hypot(d0, h0) * (this.roof > 0.5 ? Math.min(1, look.zoom) : look.zoom);
     const e = Math.max(-0.16, Math.min(this.roof > 0.5 ? 0.26 : 1.45, Math.atan2(h0, d0) + look.pitch));
-    const d = Math.cos(e) * D;
+    // baixa e por trás, a câmera passa da ponta da carreta em vez de entrar nela
+    const atras = rig.coupled && !this.haul.body ? Math.max(0, Math.cos(a - feel.at(0, 3)) - 0.8) * 5 : 0;
+    const d = Math.max(Math.cos(e) * D, (this.haul.len + 10) * Math.min(1, atras * 1.6) * Math.max(0, Math.min(1, (0.3 - e) / 0.16)));
     const tx = x + Math.sin(yaw) * 3.4;
     const tz = z + Math.cos(yaw) * 3.4;
     const ty = y + 2.5 - Math.max(0, 1 - look.zoom) * 0.8;
@@ -1278,12 +1279,13 @@ export class Drive {
     if (!this.mirror) return;
     if (this.mrt && this.mn++ % (this.tier >= 2 ? 3 : 5)) return;
     this.mrt ??= new THREE.WebGLRenderTarget([96, 128, 176, 240][this.tier], [141, 188, 259, 353][this.tier], { type: THREE.HalfFloatType });
-    const { feel, renderer: r } = this;
+    const { renderer: r } = this;
     const sd = this.mirror === 1 ? 1 : -1;
-    const yaw = feel.at(-1, 3);
-    _v.set(sd * 1.62, 2.55, 4.9).applyAxisAngle(UP, yaw);
-    this.mc.position.set(feel.at(-1, 0) + _v.x, feel.at(-1, 1) + _v.y, feel.at(-1, 2) + _v.z);
-    this.mc.rotation.set(-0.075, yaw + sd * 0.12, 0, 'YXZ');
+    // presa na lataria da cabine: treme, inclina e tomba junto; para fora do vidro lateral, nunca dentro da carreta
+    const cab = this.truck.cab;
+    cab.updateWorldMatrix(true, false);
+    this.mc.position.set(sd * 1.72, 2.55, 4.9).applyMatrix4(cab.matrixWorld);
+    this.mc.quaternion.setFromRotationMatrix(cab.matrixWorld).multiply(_q.setFromEuler(_e.set(-0.075, sd * 0.12, 0, 'YXZ')));
     const was = r.getRenderTarget();
     const su = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
