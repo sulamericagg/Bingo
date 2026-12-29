@@ -214,8 +214,8 @@ Ele quer o MESMO sistema e a MESMA arrumação de tela. Nomes de empresa, marcas
 Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda, nada em cima de nada, e objetos seguindo o chão.
 
 ## Comum a todos os jogos
-- [ ] C1 Zona do controle de andar grande demais: rouba o toque dos botões redondos ao lado da barra. Botão sempre ganha do controle.
-- [ ] C2 Avisos menores, mais finos e mais altos (o "Ilha tropical" ficou gigante). Rótulos do mundo também.
+- [ ] C1 (zona reduzida em 2d44d5b; botões do Pink com a equipe) Zona do controle de andar grande demais: rouba o toque dos botões redondos ao lado da barra. Botão sempre ganha do controle.
+- [ ] C2 (avisos comuns menores em 2d44d5b; falta o rótulo da ilha e os do mundo) Avisos menores, mais finos e mais altos (o "Ilha tropical" ficou gigante). Rótulos do mundo também.
 - [ ] C3 Barras de vida/fome/sede bem mais finas. Ícone do item sempre tirado do modelo 3D.
 - [ ] C4 Terceira pessoa igual em todos os jogos; o boneco não pode ficar atrás do HUD. Referência de movimento: a Fábrica do Bloop Pink ("melhor que dos outros").
 - [ ] C5 Correr empurrando e travando o controle para a frente.
@@ -224,9 +224,9 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] C8 Tocar de novo no item escolhido esvazia a mão: ele não gostou na Jangada. Não esvaziar no segundo toque.
 
 ## Lobby
-- [ ] L1 O anúncio cobre o rodapé e a última fileira (vídeo b0751157): a lista precisa de espaço embaixo do tamanho do anúncio.
+- ✅ L1 O anúncio cobre o rodapé e a última fileira (vídeo b0751157): a lista precisa de espaço embaixo do tamanho do anúncio. **(2d44d5b: print com anúncio falso de 60 px; ao rolar o anúncio sai)**
 - [ ] L2 Capas que faltam: mostrar a miniatura do jogo, nunca um desenho genérico.
-- [ ] L3 Primeira tela do apelido: botão verde cobre as sugestões.
+- ✅ L3 Primeira tela do apelido: botão verde cobre as sugestões. **(2d44d5b: duas colunas deitado, print 915x412 e 412x915)**
 
 ## Bloop Pink e Mercadinho
 - [ ] P1 Loja de móveis no tablet: 3 colunas; a última é um painel fixo com o item em 3D (girar e dar zoom), Comprar embaixo e "ver em tela cheia" com voltar. Mesmo esquema do painel de fabricar da Jangada, em 3D.
@@ -272,4 +272,4 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] G1 Loja: ao rolar, texto e preço viram fantasma por cima; textos borrados; botão de amigos em cima dos cartões (vídeo 00b403a7).
 
 ## Voo
-- [ ] V1 Avião não obedece (esquerda, direita, subir, descer); a primeira versão funcionava.
+- ✅ V1 Avião não obedece (esquerda, direita, subir, descer); a primeira versão funcionava. **(2d44d5b: teste voo-longo seção 6, quatro sentidos com comandante, automático e na mão; falta celular real)**
