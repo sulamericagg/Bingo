@@ -456,6 +456,28 @@ export class KitMats {
     this.m = { solid: wrap(solidMat(), true), glass: wrap(glassMat(), false) };
     this.ground = wrap(solidMat(), true, true);
   }
+  /** faz qualquer material de chão (terreno, grama, piso) recortar os mesmos buracos */
+  cut<T extends THREE.Material>(mat: T): T {
+    const prev = mat.onBeforeCompile;
+    const key = mat.customProgramCacheKey.bind(mat);
+    mat.onBeforeCompile = (sh, r) => {
+      prev.call(mat, sh, r);
+      Object.assign(sh.uniforms, { uHole: this.holes, uFiss: this.fiss, uFissB: this.fissB });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace(
+        '#include <project_vertex>',
+        `vec4 cutP = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  cutP = instanceMatrix * cutP;
+#endif
+  vCutP = (modelMatrix * cutP).xyz;
+#include <project_vertex>`,
+      );
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + HOLE_GLSL).replace('#include <clipping_planes_fragment>', CUT.replace(/vLP/g, 'vCutP') + '#include <clipping_planes_fragment>');
+    };
+    mat.customProgramCacheKey = () => key() + '-furo';
+    mat.needsUpdate = true;
+    return mat;
+  }
   dispose(): void {
     this.ground.dispose();
     this.m.solid.dispose();

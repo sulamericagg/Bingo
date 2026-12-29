@@ -6,7 +6,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { carCrushed, carM, KS, model, S, type Kit, type LBox, type Model } from '../../../3d/break';
-import { column, columnRem, FH, ironRail, parapet, ridgeCap, roofHalf, slab, ST, uStair, wall, wallBoxes, wallHoles, type WallO, wallRem, WT, type Hole } from '../../../3d/break/pieces';
+import { column, columnRem, FH, ironRail, faixa, parapet, ridgeCap, roofHalf, slab, ST, uStair, wall, wallBoxes, wallHoles, type WallO, wallRem, WT, type Hole } from '../../../3d/break/pieces';
 import { bench, chair, cone, hydrant, plant, picture, shelf, sofa, streetLamp, table, trash } from '../../../3d/break/props';
 import { AH, caldoM, cornijaM, enrolarM, type Estilo, ESTILOS, fundosM, GH, lojaM, mioloM, portariaM, quinaM, type Ramo, toldoM, topoM, vaoM, type Vao } from '../../../3d/city/facade';
 import { longe } from '../../../3d/city/far';
@@ -211,13 +211,17 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
     if (!L && o.piso) kit.put(b, slab(T, D, 'raw', false), X(T / 2), y, Z(D / 2), { kind: 'slab', hp: 20 });
     if (L) {
       const top = L === N ? 'raw' : L % 3 === 1 ? 'tile' : 'wood';
-      piso = kit.put(b, slab(T, VS, top), X(T / 2), y, Z(VS / 2), { kind: 'slab', oneWay: true, shelter: L === 1 && N < 4 ? sh : undefined });
+      piso = kit.put(b, slab(T, VS, top), X(T / 2), y, Z(VS / 2), { kind: 'slab', shelter: L === 1 && N < 4 ? sh : undefined });
       const uw = T - U0 - SW - 0.02;
-      kit.put(b, slab(+uw.toFixed(2), +(D - VS).toFixed(2), top), X(U0 + SW + 0.02 + uw / 2), y, Z(VS + (D - VS) / 2), { kind: 'slab', oneWay: true, shelter: L === 1 && N < 4 ? sh : undefined });
-      kit.put(b, slab(+(U0 - 0.02).toFixed(2), +(D - VS).toFixed(2), 'raw', false), X((U0 - 0.02) / 2), y, Z(VS + (D - VS) / 2), { kind: 'slab', oneWay: true });
+      kit.put(b, slab(+uw.toFixed(2), +(D - VS).toFixed(2), top), X(U0 + SW + 0.02 + uw / 2), y, Z(VS + (D - VS) / 2), { kind: 'slab', shelter: L === 1 && N < 4 ? sh : undefined });
+      kit.put(b, slab(+(U0 - 0.02).toFixed(2), +(D - VS).toFixed(2), 'raw', false), X((U0 - 0.02) / 2), y, Z(VS + (D - VS) / 2), { kind: 'slab' });
       out.slabs.push(piso);
       for (let i = 0; i < nf; i++) kit.put(b, cinta(wf, tom), X((i + 0.5) * wf), y, Z(0), { ry: ry.frente });
       for (let i = 0; i < nl; i++) kit.put(b, cinta(wl, tom), X(T), y, Z((i + 0.5) * wl), { ry: ry.rua });
+      if (!o.aberta) {
+        kit.put(b, faixa(T, 0xa09b90), X(T / 2), y, Z(D), { ry: ry.fundo });
+        kit.put(b, faixa(D, 0xa09b90), X(0), y, Z(D / 2), { ry: ry.nuc });
+      }
     }
     // ligação do robô: piso → escada → piso de cima
     const no = c.nav.add(X(4.6), y, Z(2.2), piso);
@@ -352,7 +356,7 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
   const zE = z1 - d + 0.2; // fundo da escada
   let cols: number[] = [];
   const W = (b: number, o: WallO, holes: Hole[], ww: number, x: number, y: number, z: number, r: number, L: number, seed: number) =>
-    kit.put(b, wall(ww, holes, o), x, y, z, { ry: r, kind: 'wall', boxes: wallBoxes(ww, hS, holes), hole: wallHoles(ww, holes, o), rem: wallRem(ww, cor, seed), remBox: [-ww / 2, 0, -WT, ww / 2, 0.45, 0], shelter: L === 0 ? sh : undefined });
+    kit.put(b, wall(ww, holes, o), x, y, z, { ry: r, kind: 'wall', boxes: wallBoxes(ww, hS, holes, -WT, 0, true), hole: wallHoles(ww, holes, o), rem: wallRem(ww, cor, seed), remBox: [-ww / 2, 0, -WT, ww / 2, 0.45, 0], shelter: L === 0 ? sh : undefined });
   const O: WallO = { out: o.out ?? 'plaster', color: cor, inside: 0xeadfc8, band: o.out && o.out !== 'plaster' ? undefined : tone(cor, 0.72), frame: 0xf4efe4 };
   let antes = -1;
   for (let L = 0; L <= 2; L++) {
@@ -365,8 +369,13 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
     }
     if (L) {
       const top = L === 2 ? 'tile' : 'wood';
-      piso = kit.put(b, slab(w, +(d - sd - 0.2).toFixed(2), top), cx, y, z1 - (d - sd - 0.2) / 2, { kind: 'slab', oneWay: true, shelter: L === 1 ? sh : undefined });
-      kit.put(b, slab(+(w - SW - 0.25).toFixed(2), sd + 0.2, top), x0 + SW + 0.25 + (w - SW - 0.25) / 2, y, z1 - d + (sd + 0.2) / 2, { kind: 'slab', oneWay: true, shelter: L === 1 ? sh : undefined });
+      piso = kit.put(b, slab(w, +(d - sd - 0.2).toFixed(2), top), cx, y, z1 - (d - sd - 0.2) / 2, { kind: 'slab', shelter: L === 1 ? sh : undefined });
+      kit.put(b, slab(+(w - SW - 0.25).toFixed(2), sd + 0.2, top), x0 + SW + 0.25 + (w - SW - 0.25) / 2, y, z1 - d + (sd + 0.2) / 2, { kind: 'slab', shelter: L === 1 ? sh : undefined });
+    }
+    if (L) {
+      const cf = tone(o.telha !== undefined || o.loja ? cor : 0xe8e0d0, o.loja ? 0.8 : 1.08);
+      for (const s of [0, 1]) kit.put(b, faixa(+(w + 0.05).toFixed(2), cf), cx, y, s ? z1 - d : z1, { ry: s ? Math.PI : 0 });
+      for (const s of [0, 1]) kit.put(b, faixa(+(d - 0.02).toFixed(2), cf), s ? x0 : x0 + w, y, z1 - d / 2, { ry: s ? -Math.PI / 2 : Math.PI / 2 });
     }
     // escada em U encostada no fundo, do lado oeste; entra pela frente
     const ex = x0 + 0.22 + SW / 2;
@@ -539,12 +548,15 @@ function garagem(kit: Kit, c: Cidade, cores: number[]): void {
     if (L) {
       const dz = RZ - z0;
       for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        const id = kit.put(b, slab(W / 2, +(dz / 2).toFixed(2)), x0 + W / 4 + (i * W) / 2, y, z0 + dz / 4 + (j * dz) / 2, { kind: 'slab', oneWay: true, shelter: L === 1 ? sh : undefined });
+        const id = kit.put(b, slab(W / 2, +(dz / 2).toFixed(2)), x0 + W / 4 + (i * W) / 2, y, z0 + dz / 4 + (j * dz) / 2, { kind: 'slab', shelter: L === 1 ? sh : undefined });
         if (!i && j) piso = id;
       }
       // cabeceiras da rampa
-      kit.put(b, slab(+(x1 - rb).toFixed(2), 2.9, 'raw', false), (x1 + rb) / 2, y, RZ + 1.45, { kind: 'slab', oneWay: true });
-      if (L < 3) kit.put(b, slab(+(ra - x0).toFixed(2), 2.9, 'raw', false), (x0 + ra) / 2, y, RZ + 1.45, { kind: 'slab', oneWay: true });
+      kit.put(b, slab(+(x1 - rb).toFixed(2), 2.9, 'raw', false), (x1 + rb) / 2, y, RZ + 1.45, { kind: 'slab' });
+      // viga da beirada do vão da rampa: a mureta apoia nela
+      const va = L < 3 ? ra : x0;
+      kit.put(b, slab(+(rb - va).toFixed(2), 0.3, 'raw', false), (va + rb) / 2, y, z1 - 0.15, { kind: 'slab' });
+      if (L < 3) kit.put(b, slab(+(ra - x0).toFixed(2), 2.9, 'raw', false), (x0 + ra) / 2, y, RZ + 1.45, { kind: 'slab' });
     }
     const base = c.nav.add(x0 + 0.95, y, RZ - 1.2, piso);
     const pe = c.nav.add(x0 + 0.95, y, RZ + 1.45, L ? piso : -1);

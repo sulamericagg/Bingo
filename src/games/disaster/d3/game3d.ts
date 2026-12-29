@@ -35,6 +35,7 @@ import { Env3D, boxUV, biomeOf, facadeTex } from './env3d';
 import { Kit, type KBox, type Rig } from '../../../3d/break';
 import { buildCidade, type Cidade } from './cidade';
 import { Fire } from '../../../3d/gfx/fire';
+import { soloOf } from './solo';
 import { buildVila } from './casas';
 import type { Nav } from './nav';
 import { Prefab } from './prefab';
@@ -297,6 +298,8 @@ export interface P3 {
   mdz?: number;
   alive: boolean;
   outT: number;
+  /** o que eliminou */
+  why?: string;
   sq: number;
   face: number;
   ctl: Ctl;
@@ -311,6 +314,7 @@ export interface P3 {
   meter: number;
 }
 export interface Strike {
+  moved?: boolean;
   on: boolean;
   kind: 'meteor' | 'bolt' | 'bomb' | 'drop' | 'debris' | 'rock';
   x: number;
@@ -1367,7 +1371,7 @@ export class Disaster3D implements MiniGameHandle {
   }
   private makeKit(ground?: (x: number, z: number) => number): Kit {
     const g = this;
-    this.digs = !!ground;
+    this.digs = true;
     const kit = (this.kit = new Kit(
       {
         scene: this.scene,
@@ -1383,7 +1387,7 @@ export class Disaster3D implements MiniGameHandle {
           return !f.dir || (f.dir > 0 ? x < f.front : x > f.front) ? f.level : f.base > 0.05 ? f.base : -99;
         },
         roofLost: (i) => g.ripRoof(i),
-        ground,
+        ground: ground ?? (() => 0),
         thump: (x, z, k) => {
           const d = Math.hypot(x - (g.me?.pos.x ?? 0), z - (g.me?.pos.z ?? 0));
           g.fpcam.addShake(k * Math.max(0, 1 - d / 60));
@@ -1393,6 +1397,7 @@ export class Disaster3D implements MiniGameHandle {
       ISLAND_R + 10,
     ));
     kit.tele = this.tele;
+    kit.holes.solo = ground ? null : soloOf(biomeOf(this.sc.map.id));
     for (const b of this.statics) kit.grid.add(b as KBox);
     return kit;
   }
@@ -1443,7 +1448,7 @@ export class Disaster3D implements MiniGameHandle {
         if (b.y1 <= v.y + 0.42 && b.y1 > v.y - 0.32) top = Math.max(top, b.y1);
         else if (!b.oneWay && b.y1 > v.y + 0.42 && b.y0 < v.y + PH * 0.9) {
           if (r.vy < -5 && b.y0 > v.y + PH * 0.35) {
-            this.knockOut(p);
+            this.knockOut(p, 'esmagado');
             return;
           }
           // sai pelo lado de menor penetração
@@ -1451,7 +1456,7 @@ export class Disaster3D implements MiniGameHandle {
           const k = d.indexOf(Math.min(...d));
           push = k < 2 ? [k ? -d[1] : d[0], 0] : [0, k === 3 ? -d[3] : d[2]];
         } else if (b.oneWay && r.vy < -7 && b.y0 > v.y + PH * 0.35 && b.y0 < v.y + PH) {
-          this.knockOut(p);
+          this.knockOut(p, 'esmagado');
           return;
         }
       }
@@ -2157,6 +2162,7 @@ export class Disaster3D implements MiniGameHandle {
       if (p) aimAt(p, 0.75);
     }
     s.on = true;
+    s.moved = false;
     s.kind = kind;
     s.x = x!;
     s.z = z!;
@@ -2200,8 +2206,20 @@ export class Disaster3D implements MiniGameHandle {
       s.rock.scale.setScalar(sk === 'hail' ? 0.45 : sk === 'piano' ? 1.6 : sk === 'melon' ? 1.15 : 1);
       if (sk === 'piano') s.rock.scale.set(2.2, 1.3, 1.2);
     } else if (kind === 'meteor') s.r *= this.tn.size;
+    if (kind !== 'debris') this.firstHit(s, s.sx, s.sy, s.sz);
     this.drape(s);
     return s;
+  }
+  /** o golpe para na primeira estrutura do caminho: a marca e o estrago ficam nela, nunca atrás dela */
+  private firstHit(s: Strike, x: number, y: number, z: number): boolean {
+    if (!this.kit) return false;
+    const [dx, dy, dz] = [s.x - x, s.y - y, s.z - z];
+    const h = this.kit.cast(x, y, z, dx, dy, dz);
+    if (h.t >= 0.995) return false;
+    s.x = x + dx * h.t;
+    s.z = z + dz * h.t;
+    s.y = y + dy * h.t;
+    return true;
   }
 
   /** assenta a marca no relevo: calçada, meio-fio, telhado e buraco, ponto por ponto */
@@ -2222,8 +2240,22 @@ export class Disaster3D implements MiniGameHandle {
     s.rock.visible = false;
   }
 
+  /** há uma estrutura entre o golpe e a pessoa? */
+  private shielded(s: Strike, p: P3): boolean {
+    if (!this.kit) return false;
+    const y = p.pos.y + PH * 0.6;
+    // sai um pouco da superfície atingida, na direção de onde o golpe veio
+    const l = Math.hypot(s.sx - s.x, s.sy - s.y, s.sz - s.z) || 1;
+    const [ox, oy, oz] = s.kind === 'bolt' ? [s.x, s.y + 0.15, s.z] : [s.x + ((s.sx - s.x) / l) * 0.3, s.y + 0.15 + (Math.max(0, s.sy - s.y) / l) * 0.3, s.z + ((s.sz - s.z) / l) * 0.3];
+    return this.kit.cast(ox, oy, oz, p.pos.x - ox, y - oy, p.pos.z - oz).t < 0.98;
+  }
   impact(s: Strike): void {
     this.endStrike(s);
+    // o que estava no caminho pode ter caído (ou aparecido) desde a mira
+    if (s.kind === 'bolt') {
+      s.y = this.topAt(s.x, s.z);
+      this.firstHit(s, s.x, s.y + 32, s.z);
+    }
     const p = new THREE.Vector3(s.x, s.y, s.z);
     if (s.kind === 'bolt') {
       const pts: THREE.Vector3[] = [];
@@ -2235,7 +2267,7 @@ export class Disaster3D implements MiniGameHandle {
     } else {
       if (s.kind !== 'drop') {
         const c = this.craters[this.craterHead++ % this.craters.length];
-        c.visible = !this.digs;
+        c.visible = false;
         // cidade: pedra que chega ao chão fura de verdade
         const lig = s.kind === 'debris' || (s.kind === 'meteor' && (this.tn.strike === 'hail' || this.tn.strike === 'candy' || this.tn.strike === 'melon'));
         if (this.digs && this.kit && s.y < 0.3 && !lig) this.kit.dig(s.x, s.z, Math.min(2.4, Math.max(0.75, s.r * (s.kind === 'rock' ? 0.5 : 0.72))), Math.min(1.25, 0.45 + s.r * 0.3));
@@ -2264,7 +2296,7 @@ export class Disaster3D implements MiniGameHandle {
     // casas: o impacto arrebenta as peças em volta (perto explode em lascas, longe solta e voa)
     {
       const sk = s.kind === 'meteor' ? this.tn.strike : undefined;
-      const pw = s.kind === 'bomb' ? 240 : s.kind === 'meteor' ? (sk === 'hail' ? 14 : sk === 'melon' || sk === 'candy' ? 110 : 230) : s.kind === 'rock' ? 95 : s.kind === 'debris' ? 9 : s.kind === 'bolt' ? 20 : 8;
+      const pw = s.kind === 'bomb' ? 240 : s.kind === 'meteor' ? (sk === 'hail' ? 14 : sk === 'melon' || sk === 'candy' ? 110 : 230) : s.kind === 'rock' ? 95 : s.kind === 'debris' ? 9 : s.kind === 'bolt' ? 120 : 8;
       this.obra.blast(s.x, s.y + 0.4, s.z, s.r, pw * Math.min(1.3, 0.75 + 0.25 * this.I));
     }
     // escombros voam
@@ -2285,9 +2317,9 @@ export class Disaster3D implements MiniGameHandle {
       const d = Math.hypot(pl.pos.x - s.x, pl.pos.z - s.z);
       // areia: a casa só protege se a porta não estiver virada para o vento (a porta fica no lado −z)
       const sheltered = this.insideHouse(pl) && !(s.kind === 'debris' && this.active.has('areia') && Math.sin(this.gust.a) > 0.2);
-      if (d < s.r * 0.7 && Math.abs(pl.pos.y - s.y) < 2.2 && !sheltered) this.knockOut(pl);
+      if (d < s.r * 0.7 && Math.abs(pl.pos.y - s.y) < 2.2 && !sheltered && !this.shielded(s, pl)) this.knockOut(pl, s.kind);
       // raio na água: quem está nadando perto leva choque
-      else if (s.kind === 'bolt' && pl.swim && d < 4) this.knockOut(pl);
+      else if (s.kind === 'bolt' && pl.swim && d < 4 && !this.shielded(s, pl)) this.knockOut(pl, 'choque');
       else if (d < s.r * 1.6) {
         pl.vel.x += ((pl.pos.x - s.x) / (d || 1)) * 4;
         pl.vel.z += ((pl.pos.z - s.z) / (d || 1)) * 4;
@@ -2489,7 +2521,17 @@ export class Disaster3D implements MiniGameHandle {
             }
           }
           // pedaços caem dos telhados, mirados em quem está perto das casas
-          this.tick('terremoto', dt * k, () => this.spawnStrike('rock'), 0.5);
+          // (peça de verdade, do prédio ao lado; longe de prédio não cai nada do céu)
+          this.tick(
+            'terremoto',
+            dt * k,
+            () => {
+              const p = this.rng() < 0.7 ? this.pickTarget() : null;
+              const s = p ? p.pos : this.openSpots[Math.floor(this.rng() * this.openSpots.length)];
+              if (this.kit && s) this.kit.shed(s.x + (this.rng() - 0.5) * 2.4, s.z + (this.rng() - 0.5) * 2.4);
+            },
+            0.9,
+          );
         }
       }
       if (this.active.has('sumidouro')) {
@@ -2556,8 +2598,8 @@ export class Disaster3D implements MiniGameHandle {
       const m = h.mesh.material as THREE.MeshBasicMaterial;
       if (h.warn > 0) {
         h.warn -= dt;
-        m.color.setHex(Math.sin(this.time * 22) > 0 ? 0xff3355 : 0x2a1a3a);
-        m.opacity = 0.55;
+        m.color.setHex(0xff3355);
+        m.opacity = 0.18 + 0.14 * Math.sin(this.time * 14);
         if (h.warn <= 0) {
           this.puff(this.tmpV.set(h.x, 0.2, h.z), 8, 4);
           audio.crack();
@@ -2568,8 +2610,10 @@ export class Disaster3D implements MiniGameHandle {
             // tremor abre fenda pela rua; sumidouro engole o chão (fundo de verdade)
             if (this.active.has('sumidouro')) this.kit.dig(h.x, h.z, h.r * 1.5, 3.6);
             else {
-              const ns = Math.abs(Math.abs(h.x) - 11.7) < Math.abs(Math.abs(h.z) - 11.7);
-              this.kit.split(h.x, h.z, (ns ? Math.PI / 2 : 0) + (this.rng() - 0.5) * 0.7, 11 + this.rng() * 8, 0.42 + 0.16 * this.I, 1.25);
+              const ns = this.town ? this.rng() < 0.5 : Math.abs(Math.abs(h.x) - 11.7) < Math.abs(Math.abs(h.z) - 11.7);
+              // funda: cair dentro elimina; uma em cada três mostra lava lá embaixo
+              const lava = this.rng() < 0.34 || this.active.has('vulcao');
+              this.kit.split(h.x, h.z, (ns ? Math.PI / 2 : 0) + (this.rng() - 0.5) * 0.7, 11 + this.rng() * 8, 0.5 + 0.2 * this.I, lava ? 2.2 : 3.4, lava);
             }
             h.on = false;
             h.mesh.visible = false;
@@ -2654,7 +2698,17 @@ export class Disaster3D implements MiniGameHandle {
       m.uniforms.uT.value = this.time;
       if (s.kind !== 'bolt') {
         const arc = s.kind === 'bomb' ? Math.sin(kk * Math.PI) * 10 : s.kind === 'debris' ? Math.sin(kk * Math.PI) * 1.5 : 0;
-        s.rock.position.set(s.sx + (s.x - s.sx) * kk, s.sy + (s.y - s.sy) * kk + arc, s.sz + (s.z - s.sz) * kk);
+        const q = s.rock.position;
+        const [ax, ay, az] = kk > 0.03 && s.moved ? [q.x, q.y, q.z] : [s.sx, s.sy, s.sz];
+        q.set(s.sx + (s.x - s.sx) * kk, s.sy + (s.y - s.sy) * kk + arc, s.sz + (s.z - s.sz) * kk);
+        s.moved = true;
+        const c = kk < 0.97 && this.kit ? this.kit.cast(ax, ay, az, q.x - ax, q.y - ay, q.z - az) : null;
+        if (c && c.t < 1) {
+          s.x = ax + (q.x - ax) * c.t;
+          s.y = ay + (q.y - ay) * c.t;
+          s.z = az + (q.z - az) * c.t;
+          s.t = 0;
+        }
         s.rock.rotation.x += dt * 5;
       }
       if (s.t <= 0) this.impact(s);
@@ -2987,12 +3041,19 @@ export class Disaster3D implements MiniGameHandle {
     const prevY = p.pos.y;
     const [ox, oz] = [p.pos.x, p.pos.z];
     p.pos.x += p.vel.x * dt;
-    this.resolveH(p, 'x');
+    this.resolveH(p, 'x', ox);
+    if (this.underRamp(p.pos.x, p.pos.y, p.pos.z, p.onGround) && !this.underRamp(ox, p.pos.y, oz, p.onGround)) p.pos.x = ox;
     if (this.digs && p.pos.y < 0.1 && this.digWall(p)) p.pos.x = ox;
     p.pos.z += p.vel.z * dt;
-    this.resolveH(p, 'z');
+    this.resolveH(p, 'z', oz);
+    if (this.underRamp(p.pos.x, p.pos.y, p.pos.z, p.onGround) && !this.underRamp(p.pos.x, p.pos.y, oz, p.onGround)) p.pos.z = oz;
     if (this.digs && p.pos.y < 0.1 && this.digWall(p)) p.pos.z = oz;
     p.pos.y += p.vel.y * dt;
+    // escada e rampa são maciças: por baixo é teto
+    if (p.vel.y > 0 && this.underRamp(p.pos.x, p.pos.y, p.pos.z, false) && !this.underRamp(p.pos.x, prevY, p.pos.z, false)) {
+      p.pos.y = prevY;
+      p.vel.y = 0;
+    }
     p.onGround = false;
     const lists = [this.near(p.pos.x, p.pos.z, PR, this.nearA), this.dynBoxes];
     const hole = this.inHole(p.pos.x, p.pos.z, 0.25) || (this.kit?.holes.at(p.pos.x, p.pos.z) ?? null) !== null;
@@ -3013,12 +3074,14 @@ export class Disaster3D implements MiniGameHandle {
           p.vel.y = 0;
           p.onGround = true;
         } else if (p.vel.y > 0 && prevY + PH <= b.y0 + 0.25) {
-          p.pos.y = b.y0 - PH;
+          // bateu a cabeça: para de subir, nunca é empurrado para baixo do piso em que está
+          p.pos.y = Math.min(p.pos.y, Math.max(prevY, b.y0 - PH));
           p.vel.y = 0;
         }
       }
     // rampas e chão da ilha
-    const ground = this.topAt(p.pos.x, p.pos.z, p.pos.y + 0.45);
+    // no ar só alcança o que está no pé (sem ser puxado para cima de escada ou laje)
+    const ground = this.topAt(p.pos.x, p.pos.z, p.pos.y + (p.wasGround ? 0.45 : 0.3));
     if (p.pos.y <= ground + 0.001 && p.vel.y <= 0) {
       p.pos.y = ground;
       p.vel.y = 0;
@@ -3029,8 +3092,11 @@ export class Disaster3D implements MiniGameHandle {
       p.vel.y = 0;
       p.onGround = true;
     }
+    this.keepAbove(p, prevY, hole);
+    const antes = p.pos.y;
     this.rigStep(p, dt);
     if (!p.alive) return;
+    if (p.pos.y < antes) this.keepAbove(p, antes, hole);
     if (p.climbing) p.onGround = false;
     if (p.onGround && !p.wasGround && prevY - p.pos.y >= 0) {
       p.sq = 0.3;
@@ -3042,12 +3108,33 @@ export class Disaster3D implements MiniGameHandle {
       p.vel.z *= Math.max(0, 1 - 14 * dt * slip);
     }
     // borda: caiu no mar
-    if (p.pos.y < -3) this.knockOut(p);
+    if (p.pos.y < -3) this.knockOut(p, 'mar');
     p.sq += (0 - p.sq) * Math.min(1, dt * 10);
   }
 
+  /** nenhum piso é atravessado de cima para baixo, seja qual for o empurrão (teto, veículo, andar que cai) */
+  private keepAbove(p: P3, y0: number, hole: boolean): void {
+    if (p.pos.y >= y0) return;
+    for (const b of this.near(p.pos.x, p.pos.z, 0.01, this.nearA)) {
+      if ((hole && b.ground) || y0 < b.y1 - 0.02 || p.pos.y >= b.y1) continue;
+      if (p.pos.x < b.x0 || p.pos.x > b.x1 || p.pos.z < b.z0 || p.pos.z > b.z1) continue;
+      p.pos.y = b.y1;
+      p.vel.y = Math.max(0, p.vel.y);
+      p.onGround = true;
+    }
+  }
+  /** corpo dentro do maciço de uma escada ou rampa, vindo de baixo ou de lado */
+  private underRamp(x: number, y: number, z: number, chao: boolean): boolean {
+    for (const r of this.ramps) {
+      if (r.off || x < Math.min(r.x0, r.x1) || x > Math.max(r.x0, r.x1) || z < r.z0 || z > r.z1) continue;
+      const h = r.axis === 'z' ? r.h0 + ((z - r.z0) / (r.z1 - r.z0)) * (r.h1 - r.h0) : r.h0 + ((x - r.x0) / (r.x1 - r.x0)) * (r.h1 - r.h0);
+      if (h > y + (chao ? 0.46 : 0.31) && h - 0.22 < y + PH) return true;
+    }
+    return false;
+  }
+
   /** separa no eixo; sobe degraus baixos automaticamente; empurra caixas leves */
-  resolveH(p: P3, ax: 'x' | 'z'): void {
+  resolveH(p: P3, ax: 'x' | 'z', old: number): void {
     const lists = [this.near(p.pos.x, p.pos.z, PR, this.nearA), this.dynBoxes];
     for (let li = 0; li < 2; li++)
       for (let bi = 0; bi < lists[li].length; bi++) {
@@ -3057,6 +3144,22 @@ export class Disaster3D implements MiniGameHandle {
         if (b.y1 - p.pos.y <= 0.4 && (p.onGround || p.wasGround) && !this.blockedAt(p.pos.x, b.y1, p.pos.z)) {
           p.pos.y = b.y1;
           continue;
+        }
+        // preso no meio de uma laje ou parede: não é jogado para a outra ponta dela
+        if (li === 0) {
+          const v = ax === 'x' ? p.pos.x : p.pos.z;
+          const [a, c] = ax === 'x' ? [b.x0, b.x1] : [b.z0, b.z1];
+          if (Math.min(v - a, c - v) + PR > 0.55) {
+            const now = v;
+            if (ax === 'x') p.pos.x = old;
+            else p.pos.z = old;
+            if (!this.overlap(p.pos, b)) {
+              if (ax === 'x') p.vel.x = 0;
+              else p.vel.z = 0;
+            } else if (ax === 'x') p.pos.x = now;
+            else p.pos.z = now;
+            continue;
+          }
         }
         if (ax === 'x') {
           p.pos.x = p.pos.x - b.x0 < b.x1 - p.pos.x ? b.x0 - PR - 0.001 : b.x1 + PR + 0.001;
@@ -3104,7 +3207,7 @@ export class Disaster3D implements MiniGameHandle {
     // pedaço de casa voando/caindo em cima: 1º golpe derruba e empurra; outro logo em seguida elimina
     if (this.phase === 'disaster' && this.obra.hitsAt(p.pos.x, p.pos.y, p.pos.z, PH)) {
       const ck = p.chunk ?? 0;
-      if (ck > 0 && ck < 1.3) this.knockOut(p);
+      if (ck > 0 && ck < 1.3) this.knockOut(p, 'esmagado');
       else if (ck <= 0) {
         p.chunk = 1.6;
         p.vel.x += (Math.random() - 0.5) * 7;
@@ -3119,19 +3222,23 @@ export class Disaster3D implements MiniGameHandle {
         }
       }
     }
+    if (this.kit?.crushes(p.pos.x, p.pos.y, p.pos.z, PH)) {
+      this.knockOut(p, 'esmagado');
+      return;
+    }
     if (p.chunk) p.chunk = Math.max(0, p.chunk - dt);
     if (p.hit > 0) p.hit -= dt;
     // nadando: fôlego acaba = eliminado
     if (p.swim) {
       p.air -= dt / (6 / this.I + (this.training ? 4 : 0));
       if (p.air <= 0) {
-        this.knockOut(p);
+        this.knockOut(p, 'agua');
         return;
       }
     } else if (p.air < 1 && (p.onGround || p.climbing)) p.air = Math.min(1, p.air + dt * 0.45);
     // caiu num buraco
-    if (p.pos.y < -0.6 && (this.digs ? p.pos.y < -2.4 : this.inHole(p.pos.x, p.pos.z))) {
-      this.knockOut(p);
+    if (p.pos.y < -0.6 && (this.digs ? p.pos.y < -2.4 || (p.pos.y < -1.2 && !!this.kit?.holes.lavaAt(p.pos.x, p.pos.z)) : this.inHole(p.pos.x, p.pos.z))) {
+      this.knockOut(p, 'buraco');
       return;
     }
     // fogo no chão
@@ -3139,7 +3246,7 @@ export class Disaster3D implements MiniGameHandle {
     for (const fi of this.fires) if (fi.on && Math.hypot(p.pos.x - fi.x, p.pos.z - fi.z) < fi.r && Math.abs(p.pos.y - fi.y) < 0.4) burn = true;
     p.burn = burn ? p.burn + dt : 0;
     if (p.burn > 0.45) {
-      this.knockOut(p);
+      this.knockOut(p, 'fogo');
       return;
     }
     // moedas
@@ -3156,7 +3263,7 @@ export class Disaster3D implements MiniGameHandle {
       // hitbox generosa: só cai com o fluido acima da metade do corpo
       if (covered && p.pos.y + 0.45 < f.level) {
         this.puff(p.pos, 6, 3);
-        this.knockOut(p);
+        this.knockOut(p, 'fluido');
         return;
       }
     }
@@ -3169,7 +3276,7 @@ export class Disaster3D implements MiniGameHandle {
       if (p.pos.x + PR * 0.7 < a.lowerBound.x || p.pos.x - PR * 0.7 > a.upperBound.x || p.pos.z + PR * 0.7 < a.lowerBound.z || p.pos.z - PR * 0.7 > a.upperBound.z) continue;
       if (a.lowerBound.y > p.pos.y + PH * 0.5 && a.lowerBound.y < p.pos.y + PH + 0.2) {
         if (d.heavy && b.velocity.y < -7) {
-          this.knockOut(p);
+          this.knockOut(p, 'esmagado');
           return;
         }
         if (p.bonk <= 0) {
@@ -3186,13 +3293,15 @@ export class Disaster3D implements MiniGameHandle {
     }
     if (this.ripGrace > 0 && this.insideHouseIdx(p) === this.ripHouse) return;
     const tn = this.tornado;
-    if (tn.on && Math.hypot(p.pos.x - tn.x, p.pos.z - tn.z) < tn.r * 0.6 && !this.insideHouse(p)) this.knockOut(p);
+    if (tn.on && Math.hypot(p.pos.x - tn.x, p.pos.z - tn.z) < tn.r * 0.6 && !this.insideHouse(p)) this.knockOut(p, 'tornado');
     const t2 = this.tornado2;
-    if (t2.on && Math.hypot(p.pos.x - t2.x, p.pos.z - t2.z) < tn.r * 0.6 && !this.insideHouse(p)) this.knockOut(p);
+    if (t2.on && Math.hypot(p.pos.x - t2.x, p.pos.z - t2.z) < tn.r * 0.6 && !this.insideHouse(p)) this.knockOut(p, 'tornado');
   }
 
-  knockOut(p: P3): void {
+  /** `why`: o que eliminou (prova e aviso) */
+  knockOut(p: P3, why = ''): void {
     if (!p.alive) return;
+    p.why = why;
     p.alive = false;
     p.swim = false;
     p.outT = this.phase === 'disaster' ? this.phaseT : 0;

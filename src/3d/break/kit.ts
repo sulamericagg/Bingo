@@ -115,6 +115,10 @@ export interface Part {
   remEnt: Ent | null;
   hole: { ent: Ent; boxes: LBox[]; c: [number, number, number] }[] | null;
   keep: boolean;
+  /** carro que caiu de um andar e está solto por aí */
+  loose?: boolean;
+  /** caixas de colisão no espaço do modelo (para repor quando muda de lugar) */
+  lb: LBox[];
   rem: Model | null;
   remBox: LBox | null;
   kind: PK;
@@ -190,6 +194,8 @@ interface Fall extends Rig {
   sampleT: number;
 }
 interface Fly {
+  /** quem estiver embaixo é esmagado */
+  fatal?: boolean;
   part: number;
   p: THREE.Vector3;
   q: THREE.Quaternion;
@@ -528,6 +534,7 @@ export class Kit {
       remEnt: o.rem ? this.ent(o.rem, false, c) : null,
       hole: o.hole ? o.hole.map((h) => ({ ent: this.ent(h.md, false, c), boxes: h.boxes, c: h.c })) : null,
       keep: !!o.keep,
+      lb: [],
       rem: o.rem ?? null,
       remBox: o.remBox ?? null,
       kind,
@@ -550,6 +557,7 @@ export class Kit {
     this.parts.push(p);
     const how = o.boxes ?? (kind === 'deco' ? 'none' : 'auto');
     const list: LBox[] = how === 'none' ? [] : how === 'auto' ? [[md.box.min.x, md.box.min.y, md.box.min.z, md.box.max.x, md.box.max.y, md.box.max.z]] : how;
+    p.lb = list;
     for (const b of list) this.addBox(p, id, b, !!o.oneWay);
     for (const q of o.ramp ?? []) {
       const r: KRamp = { ...q, part: id };
@@ -570,6 +578,7 @@ export class Kit {
     }
     return id;
   }
+  private solto = -1;
   private addBox(p: Part, id: number, b: LBox, oneWay: boolean): void {
     const bb = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])).applyMatrix4(p.rest);
     const k: KBox = { x0: bb.min.x, y0: bb.min.y, z0: bb.min.z, x1: bb.max.x, y1: bb.max.y, z1: bb.max.z, oneWay, part: id };
@@ -580,6 +589,7 @@ export class Kit {
 
   /** cria as malhas (depois de montar tudo) */
   finish(): void {
+    if (this.parts.some((p) => p.keep)) this.solto = this.block('soltos', [], 1);
     // apoios: quem segura quem, e o quanto há em cima
     for (let i = 0; i < this.blocks.length; i++) for (const s of this.blocks[i].on) this.parts[s].holds.push(i);
     const above = (i: number): number => Math.max(0, ...this.blocks[i].parts.flatMap((p) => this.parts[p].holds.filter((h) => h !== i).map((h) => 1 + above(h))));
@@ -682,6 +692,14 @@ export class Kit {
   get activeBodies(): number {
     return this.flies.length + this.falls.length;
   }
+  /** carro (ou peça solta pelo tremor) caindo em cima de quem está em (x,y,z) */
+  crushes(x: number, y: number, z: number, h: number): boolean {
+    for (const f of this.flies) {
+      const P = this.parts[f.part];
+      if ((P.keep || f.fatal) && f.v.y < -3 && Math.hypot(f.p.x - x, f.p.z - z) < (P.keep ? 1.5 : 1) && f.p.y - P.hy < y + h && f.p.y + P.hy > y) return true;
+    }
+    return false;
+  }
   /** pedaço pesado e rápido em cima de (x,y,z) */
   hitsAt(x: number, y: number, z: number, h: number): boolean {
     for (const f of this.flies) {
@@ -732,6 +750,7 @@ export class Kit {
     p.hole = null;
     this.dropCol(p);
     p.boxes = [];
+    p.lb = best.boxes;
     for (const b of best.boxes) this.addBox(p, id, b, false);
     this.shatter(p, p.rest, vx, vy, vz, 0.8, 0.35);
     this.host.sound(p.keep ? 'crash' : 'break', p.cx, p.cy, p.cz);
@@ -918,6 +937,52 @@ export class Kit {
       this.hit(i, power * f * KIND[p.kind].blast, ((p.cx - x) / l) * sp, 2 + sp * 0.5, ((p.cz - z) / l) * sp, _at.set(x, y, z));
     }
   }
+  /** o tremor solta uma peça alta de um prédio perto de (x,z), que cai de verdade em cima do ponto. false = não há nada por perto */
+  shed(x: number, z: number): boolean {
+    const c: number[] = [];
+    this.parts.forEach((p, i) => {
+      if (p.st === 0 && p.cy - p.hy > 2.2 && !p.keep && (p.kind === 'rail' || p.kind === 'wall' || p.kind === 'roof' || p.kind === 'glass') && Math.hypot(Math.max(0, Math.abs(p.cx - x) - p.hx), Math.max(0, Math.abs(p.cz - z) - p.hz)) < 5) c.push(i);
+    });
+    if (!c.length) return false;
+    const i = c[Math.floor(this.host.rng() * c.length)];
+    const p = this.parts[i];
+    const t = Math.sqrt((2 * Math.max(1, p.cy - 0.6)) / G) + 0.12;
+    this.host.sound('crack', p.cx, p.cy, p.cz);
+    this.host.puff(p.cx, p.cy, p.cz, 6, 2);
+    this.fly(i, _m2.copy(p.rest), new THREE.Vector3((x - p.cx) / t, 1.2, (z - p.cz) / t), 0.6);
+    this.flies[this.flies.length - 1].fatal = true;
+    return true;
+  }
+  /** acha a primeira estrutura no caminho reto de `o` a `o + d`: fração 0..1 (1 = livre) e a peça */
+  cast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, list?: readonly KBox[]): { t: number; part: number } {
+    let best = 1;
+    let part = -1;
+    const o = [ox, oy, oz];
+    const d = [dx, dy, dz];
+    for (const b of list ?? this.grid.near(ox + dx / 2, oz + dz / 2, Math.hypot(dx, dz) / 2 + 0.2, this.nc)) {
+      if (b.ground || b.y1 <= 0.15) continue;
+      let t0 = 0;
+      let t1 = best;
+      const lo = [b.x0, b.y0, b.z0];
+      const hi = [b.x1, b.y1, b.z1];
+      for (let a = 0; a < 3 && t0 <= t1; a++) {
+        if (Math.abs(d[a]) < 1e-6) {
+          if (o[a] < lo[a] || o[a] > hi[a]) t0 = 2;
+          continue;
+        }
+        const ta = (lo[a] - o[a]) / d[a];
+        const tb = (hi[a] - o[a]) / d[a];
+        t0 = Math.max(t0, Math.min(ta, tb));
+        t1 = Math.min(t1, Math.max(ta, tb));
+      }
+      if (t0 <= t1 && t0 < best) {
+        best = t0;
+        part = b.part ?? -1;
+      }
+    }
+    return { t: best, part };
+  }
+  private nc: KBox[] = [];
   /** tremor: k = força (0..~1,5). Andares altos sofrem mais; pilares fracos cedem primeiro */
   quake(dt: number, k: number): void {
     this.acc.q += dt;
@@ -1034,8 +1099,8 @@ export class Kit {
     this.undercut();
   }
   /** fenda que corre pelo chão */
-  split(x: number, z: number, ang: number, len: number, w: number, depth = 1.3): void {
-    this.holes.crack(x, z, ang, len, w, depth);
+  split(x: number, z: number, ang: number, len: number, w: number, depth = 1.3, lava = false): void {
+    this.holes.crack(x, z, ang, len, w, depth, 0.6, lava);
     this.undercut();
   }
   /** nada fica no ar em cima de um buraco: poste e banco tombam, carro escorrega para dentro, pedaço solto cai */
@@ -1119,7 +1184,7 @@ export class Kit {
     p.st = 2;
     m.decompose(_v, _q, _s);
     const c = p.model.box.getCenter(new THREE.Vector3());
-    const f: Fly = { part: i, off: c.clone(), p: c.clone().applyMatrix4(m), q: _q.clone(), v: v.clone(), ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: spin * (0.4 + Math.random()), r: Math.hypot(p.hx, p.hy, p.hz), t: 0 };
+    const f: Fly = { part: i, off: c.clone(), p: c.clone().applyMatrix4(m), q: _q.clone(), v: v.clone(), ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: p.keep ? 0.25 : spin * (0.4 + Math.random()), r: Math.hypot(p.hx, p.hy, p.hz), t: 0 };
     this.flies.push(f);
   }
   private shatter(p: Part, m: THREE.Matrix4, vx: number, vy: number, vz: number, k: number, part = 1): void {
@@ -1368,6 +1433,16 @@ export class Kit {
       const lo = Math.min(p.hx, p.hy, p.hz) + 0.1;
       const g = this.floorAt(f.p.x, f.p.z, f.p.y + 0.4);
       const w = this.host.waterAt(f.p.x, f.p.z);
+      if (p.keep && f.p.y > -6) {
+        // carro não vira pó: cai, esmaga o que está embaixo e fica ali amassado
+        if (f.p.y - p.hy > g || f.v.y > 0) {
+          this.setM(p.ent, _m);
+          continue;
+        }
+        this.flies.splice(i, 1);
+        this.land(f, p, g);
+        continue;
+      }
       if (f.p.y - lo <= Math.max(g, w - 0.3) || f.p.y < -6 || (i < this.flies.length - max && f.t > 0.2)) {
         this.flies.splice(i, 1);
         p.st = 3;
@@ -1381,6 +1456,40 @@ export class Kit {
       }
       this.setM(p.ent, _m);
     }
+  }
+
+  private land(f: Fly, p: Part, g: number): void {
+    const forte = -f.v.y > 4;
+    if (forte && p.hole?.length) {
+      const h = p.hole[Math.floor(Math.random() * p.hole.length)];
+      this.show(p.ent, false);
+      this.show(h.ent, true);
+      p.ent = h.ent;
+      p.hole = null;
+      this.shatter(p, _m, f.v.x, 1.5, f.v.z, 0.7, 0.25);
+      p.lb = h.boxes;
+    }
+    if (forte) {
+      this.host.sound('crash', f.p.x, g, f.p.z);
+      this.host.thump(f.p.x, f.p.z, 0.5);
+    }
+    _v2.set(0, 0, 1).applyQuaternion(f.q);
+    const yaw = Math.atan2(_v2.x, _v2.z);
+    p.rest.compose(_v.set(f.p.x, g, f.p.z), _q.setFromEuler(_e.set((Math.random() - 0.5) * 0.08, yaw, (Math.random() - 0.5) * 0.1, 'YXZ')), ONE);
+    this.dropCol(p);
+    p.boxes = [];
+    for (const b of p.lb) this.addBox(p, f.part, b, false);
+    p.cx = f.p.x;
+    p.cz = f.p.z;
+    p.cy = g + p.hy;
+    p.st = 0;
+    if (p.block !== this.solto) {
+      p.block = this.solto;
+      this.blocks[this.solto].parts.push(f.part);
+    }
+    p.loose = true;
+    this.setM(p.ent, p.rest);
+    if (forte) for (const b of [...this.grid.at(f.p.x, f.p.z)]) if (b.part !== undefined && b.part !== f.part && Math.abs(b.y1 - g) < 0.05) this.hit(b.part, 45, 0, -1, 0);
   }
 
   private stepChunks(dt: number): void {
@@ -1425,8 +1534,8 @@ export class Kit {
   /** a peça ainda tem em que se apoiar? (só as de andares: o térreo está no chão) */
   private held(i: number, rem = false): boolean {
     const p = this.parts[i];
-    if (!this.blocks[p.block].on.length) return true;
-    if (!rem && (p.kind === 'slab' || p.kind === 'col' || p.kind === 'frame' || p.kind === 'roof')) return true;
+    if (!p.loose && !this.blocks[p.block].on.length) return true;
+    if (!rem && !p.loose && (p.kind === 'slab' || p.kind === 'col' || p.kind === 'frame' || p.kind === 'roof')) return true;
     const y = p.cy - p.hy;
     if (!rem && (p.kind === 'deco' || p.kind === 'stair')) {
       // pendurada ou encostada: basta tocar em algo de pé (a escada, numa laje)

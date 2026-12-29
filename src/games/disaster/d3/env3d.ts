@@ -488,7 +488,7 @@ const verde = (b: { tint: string; top: string; ring: string }) => {
 };
 export interface EnvHost {
   /** mapas com estruturas do kit já trazem os carros */
-  kit?: unknown;
+  kit?: { mats: { cut<T extends THREE.Material>(m: T): T } } | null;
   scene: THREE.Scene;
   level: THREE.Group;
   statics: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; oneWay?: boolean; ground?: boolean }[];
@@ -791,7 +791,8 @@ export class Env3D {
       }
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const tm = terrainMaterial({ tier: this.tier });
+    const furo = <T extends THREE.Material>(m: T): T => (host.kit ? host.kit.mats.cut(m) : m);
+    const tm = furo(terrainMaterial({ tier: this.tier }));
     const terr = new THREE.Mesh(geo, tm);
     terr.receiveShadow = true;
     this.group.add(terr);
@@ -825,7 +826,7 @@ export class Env3D {
         x.fillRect(126, 0, 4, 256);
       });
       deck.repeat.set(R / 4, R / 4);
-      const dm = new THREE.Mesh(new THREE.CircleGeometry(R + 0.3, 64), new THREE.MeshStandardMaterial({ map: deck, roughness: 0.45, metalness: 0.55, emissive: 0x2a6aa8, emissiveMap: deck, emissiveIntensity: 0.35 }));
+      const dm = new THREE.Mesh(new THREE.CircleGeometry(R + 0.3, 64), furo(new THREE.MeshStandardMaterial({ map: deck, roughness: 0.45, metalness: 0.55, emissive: 0x2a6aa8, emissiveMap: deck, emissiveIntensity: 0.35 })));
       dm.rotation.x = -Math.PI / 2;
       dm.position.y = 0.012;
       dm.receiveShadow = true;
@@ -990,6 +991,7 @@ export class Env3D {
         },
       };
       this.grass = new GrassField(this.group, src, nq.grass, { width: 1.3, height: 0.8 });
+      furo(this.grass.mat);
     }
     // ---- adereços ----
     this.props(b, r, host, R, blocked, pathD, pathW);

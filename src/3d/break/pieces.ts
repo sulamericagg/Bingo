@@ -58,6 +58,14 @@ export const starters = (h = 0.9): Model =>
     if (!b.lo) for (const y of [0.15, 0.38, 0.6]) b.tube([[-0.16, y, -0.16], [0.16, y, -0.16], [0.16, y, 0.16], [-0.16, y, 0.16], [-0.16, y, -0.16]], 0.008, 4, 1);
   });
 /** laje com vigas embaixo e acabamento em cima */
+/** viga por dentro da parede: nunca no mesmo plano da fachada (senão pisca) */
+const VG = WT + 0.12;
+/** faixa que fecha a junta entre as paredes de dois andares, em toda a volta */
+export const faixa = (w: number, cor: number): Model =>
+  model(`faixa${w}-${cor}`, (b) => {
+    b.use([0.86, 0, 0.12, 0.1], cor);
+    bb(b, -w / 2, -ST - 0.05, -WT + 0.01, w / 2, 0.05, 0.035, b.lo ? 0 : 0.012);
+  });
 export const slab = (w: number, d: number, top: 'raw' | 'tile' | 'wood' = 'raw', beams = true): Model =>
   model(`slab${w}-${d}-${top}-${beams}`, (b) => {
     b.use(KS.concrete, CON);
@@ -81,8 +89,8 @@ export const slab = (w: number, d: number, top: 'raw' | 'tile' | 'wood' = 'raw',
     if (beams && !b.far) {
       b.use(KS.concrete, 0xa39e93);
       for (const s of [-1, 1]) {
-        bb(b, -w / 2, -ST - 0.24, s * (d / 2 - 0.12) - 0.12, w / 2, -ST, s * (d / 2 - 0.12) + 0.12, 0.012);
-        bb(b, s * (w / 2 - 0.12) - 0.12, -ST - 0.24, -d / 2 + 0.24, s * (w / 2 - 0.12) + 0.12, -ST, d / 2 - 0.24, 0.012);
+        bb(b, -w / 2 + WT + 0.01, -ST - 0.24, s * (d / 2 - VG) - 0.11, w / 2 - WT - 0.01, -ST, s * (d / 2 - VG) + 0.11, 0.012);
+        bb(b, s * (w / 2 - VG) - 0.11, -ST - 0.24, -d / 2 + VG + 0.11, s * (w / 2 - VG) + 0.11, -ST, d / 2 - VG - 0.11, 0.012);
       }
     }
   });
@@ -114,13 +122,15 @@ export const uStair = (w: number, d: number, h = FH, rail = 0xd9a12c): Model =>
 
 /* ------------------------------ paredes ------------------------------ */
 /** caixas de colisão de uma parede com vãos */
-export function wallBoxes(w: number, h: number, holes: Hole[], z0 = -WT, z1 = 0): LBox[] {
+export function wallBoxes(w: number, h: number, holes: Hole[], z0 = -WT, z1 = 0, vidro = false): LBox[] {
   const out: LBox[] = [];
   let x = -w / 2;
   for (const o of [...holes].sort((a, b) => a[0] - b[0])) {
     if (o[0] > x + 0.01) out.push([x, 0, z0, o[0], h, z1]);
     if (o[1] > 0.02) out.push([o[0], 0, z0, o[2], o[1], z1]);
     if (o[3] < h - 0.02) out.push([o[0], o[3], z0, o[2], h, z1]);
+    // vidro inteiro também segura (só passa depois de quebrado)
+    if (vidro && o[1] > 0.02) out.push([o[0], o[1], -WT / 2 - 0.05, o[2], o[3], -WT / 2 + 0.05]);
     x = o[2];
   }
   if (x < w / 2 - 0.01) out.push([x, 0, z0, w / 2, h, z1]);
