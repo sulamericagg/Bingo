@@ -27,7 +27,7 @@ try {
   const p = await (await b.newContext({ viewport: { width: W, height: H }, locale: 'pt-BR' })).newPage(); p.setDefaultTimeout(240000);
   p.on('pageerror', (e) => { bad++; console.log('erro', (e.stack ?? e.message).slice(0, 600)); });
   p.on('console', (m) => m.type() === 'error' && !/Failed to load|net::|status of/.test(m.text()) && console.log('console', m.text().slice(0, 1200)));
-  await p.goto(`http://127.0.0.1:${sv.address().port}/?n=${tier}&h=${process.env.HORA ?? 9.5}&c=${process.env.CEU ?? 'clear'}&e=${process.env.ESCALA ?? 20}&ids=${process.env.IDS ?? 'livramento,rosario,santamaria'}&ar=${process.env.AR ?? ''}`);
+  await p.goto(`http://127.0.0.1:${sv.address().port}/?n=${tier}&h=${process.env.HORA ?? 9.5}&c=${process.env.CEU ?? 'clear'}&e=${process.env.ESCALA ?? 20}&ids=${process.env.IDS ?? 'livramento,rosario,santamaria'}&ar=${process.env.AR ?? ''}&p=${process.env.LUGARES ?? ''}&carga=${process.env.CARGA ?? 'racao'}&lod=${process.env.LOD ?? ''}`);
   await p.waitForFunction(() => window.__br, null, { timeout: 200000 });
   console.log('montou em', await p.evaluate(() => window.__ms), 'ms; rota', await p.evaluate(() => window.__br.tRota));
   if (process.env.EVAL) console.log('eval', JSON.stringify(await p.evaluate(process.env.EVAL)));
