@@ -471,3 +471,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T14** Universo compartilhado: caminhões do trânsito, outdoors, fretes e lojas com os nossos jogos (Bloop Pink, a Fábrica, Mercadinho, Bloop World). Depois: cartão no menu para baixar o outro jogo (só com o Bloop World na loja).
 - **T15** TODAS as cidades abertas (31: 22 no Sul, 9 na Transamazônica) com a entrada real, letreiro e marco próprio, não só Rosário.
 - **T16** É na entrada da cidade, no trevo, que se para com o caminhão: posto (descer, comer, lavar, dormir, abastecer) e galpão de carga quando é origem ou destino. Não se entra no miolo da cidade (B5).
+- **T17** O frete é sorteado entre quaisquer cidades: toda cidade carrega e descarrega na entrada, chegando dos dois lados; o pátio combina com a carga.
