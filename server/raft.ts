@@ -3,6 +3,9 @@
  *
  * Também serve o Bloop Pink (Minha Loja em grupo): /api/pink/room/<CÓDIGO> → idFromName('pink:room:<CÓDIGO>'),
  * mesmo protocolo (o anfitrião = dono da loja; o save dele manda). Sem classe nova nem migração.
+ * E o Ouro Truck (comboio de até 6): /api/ouro/room/<CÓDIGO> → 'ouro:room:<CÓDIGO>', idem.
+ * O aplicativo próprio do Ouro Truck (outro mapa) usa /api/ouro/rota/<CÓDIGO> → 'rota:room:<CÓDIGO>'.
+ * O mural de fretes do Ouro (um por cidade, 'ouro:mural:<n>') também mora nesta classe: server/ouro-mural.ts.
  *
  * Dois papéis na mesma classe (como o RaftRoom):
  *  - sala (idFromName('room:<CÓDIGO>')): RELÉ para até 4 Bloops na mesma jangada. O anfitrião (quem criou)
@@ -20,16 +23,20 @@
  * Modo "auto" (?auto=1, grupo/party): cria se a sala não existe, senão entra.
  * Dono (?auto=1&own=1): quem CRIOU a sala caiu e voltou → reassume sem derrubar ninguém (o servidor guarda quem
  * criou; os outros recebem {t:'host'}). O 'welcome' traz `own` (id de quem criou) para quem entra no meio.
- * Sem texto livre (nomes vêm do servidor e passam por safeName).
+ * Sem texto livre (nomes vêm do servidor e passam por safeName; adesivos do caminhão do Ouro, por server/ouro-look.ts).
  * Limites: 4 pessoas; mensagem ≤ 16 KB (anfitrião: a jangada inteira) / 4 KB (convidado); ~50 msg/s.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { helloOk } from './account-api';
 import { hub } from './friends';
+import { LookGuard } from './ouro-look';
+import { Mural } from './ouro-mural';
 import { safeName } from './moderation';
 import { cleanName, HttpError, json, PLAYER_ID_RE, readJson } from './util';
 
 export const RAFT_MAX = 4;
+/** lugares por jogo que usa este relé */
+export const RELAY_MAX: Record<RelayNs, number> = { '': RAFT_MAX, pink: RAFT_MAX, ouro: 6, rota: 6 };
 export const RAFT_CODE_RE = /^[A-HJ-NP-Z2-9]{5}$/;
 const HOST_MAX = 16_000;
 const GUEST_MAX = 4_000;
@@ -55,12 +62,18 @@ export interface RaftInvite {
 
 export class RaftRoom extends DurableObject<Env> {
   private rate = new Map<string, { n: number; at: number }>();
+  private looks: LookGuard | null = null;
+  private mur: Mural | null = null;
+  private get mural(): Mural {
+    return (this.mur ??= new Mural(this.ctx));
+  }
 
   /* ============================== sala ============================== */
 
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket' }, 426);
     const u = new URL(req.url);
+    if (u.searchParams.has('mural')) return this.mural.join(u);
     const code = u.searchParams.get('code') ?? '';
     const id = u.searchParams.get('id') ?? '';
     const auto = u.searchParams.get('auto') === '1';
@@ -83,7 +96,7 @@ export class RaftRoom extends DurableObject<Env> {
     const reclaim = !!host && host.a.id !== id && u.searchParams.get('own') === '1' && owner === id;
     // dono que caiu e voltou antes de o servidor perceber: troca só a conexão dele
     const swap = !!host && host.a.id === id && u.searchParams.get('own') === '1';
-    const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || 'Bloop', skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create || reclaim, at: Date.now() };
+    const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || (u.searchParams.get('ns') === 'rota' ? 'Motorista' : 'Bloop'), skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create || reclaim, at: Date.now() };
     if (create && !swap) {
       if (host && host.a.id !== id) return fail('taken');
       // sala nova (ou o mesmo anfitrião reconectando): quem estava recomeça
@@ -93,7 +106,7 @@ export class RaftRoom extends DurableObject<Env> {
     } else {
       if (!host) return fail('no_room');
       for (const m of others) if (m.a.id === id) this.close(m.ws, 'replaced');
-      if (this.members().filter((m) => m.ws !== ws && m.a.id !== id).length >= RAFT_MAX) return fail('full');
+      if (this.members().filter((m) => m.ws !== ws && m.a.id !== id).length >= Number(u.searchParams.get('cap') ?? RAFT_MAX)) return fail('full');
       if (reclaim) {
         host.a.host = false;
         host.ws.serializeAttachment(host.a);
@@ -141,6 +154,7 @@ export class RaftRoom extends DurableObject<Env> {
     if (typeof data !== 'string') return;
     const a = ws.deserializeAttachment() as Att | null;
     if (!a) return;
+    if (Mural.owns(a)) return this.mural.message(ws, data);
     if (data.length > (a.host ? HOST_MAX : GUEST_MAX)) return;
     const now = Date.now();
     const r = this.rate.get(a.id) ?? { n: 0, at: now };
@@ -154,6 +168,13 @@ export class RaftRoom extends DurableObject<Env> {
     } catch {
       return;
     }
+    // demora da rede: volta só para quem perguntou
+    if (msg.t === 'pg') return this.send(ws, { t: 'pg', k: Number(msg.k) || 0, from: a.id });
+    // caminhão do Ouro: textos dos adesivos, da placa e do letreiro passam pelo filtro antes de chegar aos outros
+    if (msg.look && typeof msg.look === 'object' && !Array.isArray(msg.look)) {
+      msg.look = await (this.looks ??= new LookGuard(this.env)).clean(a.id, msg.look as Record<string, unknown>);
+      if (!msg.look) return;
+    }
     const to = a.host && typeof msg.to === 'string' ? msg.to : '';
     msg.from = a.id;
     const out = JSON.stringify(msg);
@@ -163,8 +184,10 @@ export class RaftRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket): Promise<void> {
     const a = ws.deserializeAttachment() as Att | null;
     if (!a) return;
+    if (Mural.owns(a)) return this.mural.gone(ws);
     ws.serializeAttachment(null);
     this.rate.delete(a.id);
+    this.looks?.forget(a.id);
     const rest = this.members().filter((m) => m.ws !== ws);
     if (!rest.length) {
       await this.ctx.storage.deleteAll();
@@ -181,6 +204,10 @@ export class RaftRoom extends DurableObject<Env> {
   }
   async webSocketError(ws: WebSocket): Promise<void> {
     await this.webSocketClose(ws);
+  }
+
+  async alarm(): Promise<void> {
+    await this.mural.alarm();
   }
 
   /* ============================== convites ============================== */
@@ -200,7 +227,7 @@ export class RaftRoom extends DurableObject<Env> {
 /* ============================== rotas ============================== */
 
 /** Jogos que reaproveitam este relé (mesma classe, salas separadas por prefixo): '' = Jangada · 'pink' = Bloop Pink (Minha Loja em grupo). */
-export type RelayNs = '' | 'pink';
+export type RelayNs = '' | 'pink' | 'ouro' | 'rota';
 export const relayRoomName = (ns: RelayNs, code: string): string => (ns ? `${ns}:room:${code}` : 'room:' + code);
 
 /** WebSocket: /api/raft/room/<CÓDIGO>?id=&name=&skin=&create=1|auto=1 (e /api/pink/room/<CÓDIGO>, ns 'pink') */
@@ -209,9 +236,19 @@ export async function raftJoin(req: Request, env: Env, code: string, ns: RelayNs
   if (!RAFT_CODE_RE.test(code)) return json({ error: 'bad_code' }, 400);
   const url = new URL(req.url);
   url.searchParams.set('code', code);
+  url.searchParams.set('cap', String(RELAY_MAX[ns]));
+  url.searchParams.set('ns', ns);
   // reassumir a sala é só para quem provou ser quem diz (conta) — server/account-api.ts
   if (url.searchParams.get('own') === '1' && !(await helloOk(env, url.searchParams.get('vp') ?? '', url.searchParams.get('id') ?? ''))) url.searchParams.delete('own');
   return env.RAFT.get(env.RAFT.idFromName(relayRoomName(ns, code))).fetch(new Request(url.toString(), req));
+}
+
+/** WebSocket: /api/ouro/mural/<cidade>?id=&name=&skin=&firm=&truck= (server/ouro-mural.ts) */
+export async function muralJoin(req: Request, env: Env, town: string): Promise<Response> {
+  if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket', message: 'Use WebSocket' }, 426);
+  const url = new URL(req.url);
+  url.searchParams.set('mural', town);
+  return env.RAFT.get(env.RAFT.idFromName('ouro:mural:' + town)).fetch(new Request(url.toString(), req));
 }
 
 /** POST /api/raft/invite {id, to, code, name} — só entre amigos */

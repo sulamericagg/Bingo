@@ -348,6 +348,7 @@ td.acts { white-space: nowrap; text-align: right; }
       <button data-tab="moderation"><span class="ic">&#9873;</span><span>Chat</span></button>
       <button data-tab="champs"><span class="ic">&#9733;</span><span>Campeonatos</span></button>
       <button data-tab="beta"><span class="ic">&#128030;</span><span>Beta / Bugs</span></button>
+      <button data-tab="ouro"><span class="ic">&#128667;</span><span>Ouro Truck</span></button>
       <button data-tab="audit"><span class="ic">📜</span><span>Registro</span></button>
       <button data-tab="mods"><span class="ic">&#128110;</span><span>Moderadores</span></button>
     </nav>
@@ -374,7 +375,7 @@ let currentTab = 'dash';
 /** 'owner' (senha do painel) ou 'mod' (moderador: só a página Moderação) */
 let ROLE = 'owner';
 const MOD_TABS = ['ugc'];
-const ALL_TABS = ['dash', 'players', 'payments', 'gifts', 'codes', 'challenges', 'presets', 'ranking', 'ugc', 'moderation', 'champs', 'beta', 'audit', 'mods'];
+const ALL_TABS = ['dash', 'players', 'payments', 'gifts', 'codes', 'challenges', 'presets', 'ranking', 'ugc', 'moderation', 'champs', 'beta', 'ouro', 'audit', 'mods'];
 let SEASONS = { current: null, next: null, list: [] };
 let PRODUCTS = {};
 const players = { q: '', filter: 'all', sort: 'lastSeen', page: 1, size: 50, selected: new Set(), data: null };
@@ -647,7 +648,7 @@ function go(tab) {
   $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   window.scrollTo(0, 0);
   const nb = $(`#nav button[data-tab=${tab}]`); if (nb && nb.scrollIntoView) nb.scrollIntoView({ block: 'nearest', inline: 'center' });
-  ({ dash: viewDash, players: viewPlayers, payments: viewPayments, audit: viewAudit, gifts: viewGifts, codes: viewCodes, challenges: viewChallenges, presets: viewPresets, ranking: viewRanking, moderation: viewModeration, champs: viewChamps, beta: viewBeta, ugc: viewUgc, mods: viewMods })[tab]();
+  ({ dash: viewDash, players: viewPlayers, payments: viewPayments, audit: viewAudit, gifts: viewGifts, codes: viewCodes, challenges: viewChallenges, presets: viewPresets, ranking: viewRanking, moderation: viewModeration, champs: viewChamps, beta: viewBeta, ugc: viewUgc, mods: viewMods, ouro: viewOuro })[tab]();
 }
 const view = () => $('#view');
 
@@ -819,6 +820,70 @@ async function loadUgcBans() {
 }
 
 /* ================= Moderadores (só o dono) ================= */
+/* ================= Ouro Truck: ajustes à distância (src/games/ouro/remoto.ts) ================= */
+const OT_COMB = ['Diesel S10', 'Diesel S500', 'Gasolina', 'Etanol'];
+const OT_NUM = [['transito', 'Carros na pista', 0.3, 1.5], ['sinistro', 'Acidentes', 0, 3], ['frete', 'Quanto o frete paga', 0.5, 3], ['efeito', 'Efeito de tela', 0, 1.5]];
+const otBR = (v) => String(v).replace('.', ',');
+async function viewOuro() {
+  view().innerHTML = `<div class="page-head"><div><h2>Ouro Truck</h2><p class="muted">Muda o jogo de todo mundo, sem atualizar o aplicativo. Cada celular pega o ajuste quando abre o jogo com internet.</p></div></div><div id="otBox">${spinner()}</div>`;
+  const d = await api('GET', '/ouro/config');
+  const box = $('#otBox');
+  if (!box) return;
+  const c = d.config;
+  const campo = (uf, v, i) => {
+    const meu = (c.precos[uf] || [])[i];
+    return `<td><input data-ot="${esc(uf)}" data-i="${i}" inputmode="decimal" style="width:84px" placeholder="${otBR(v.toFixed(2))}" value="${meu ? otBR(meu.toFixed(2)) : ''}" /></td>`;
+  };
+  box.innerHTML = `<div class="card"><div class="card-head"><h3>Preço do combustível (R$ por litro)</h3></div>
+      <p class="muted small">Vazio = preço médio da pesquisa da ANP (semana ${esc(d.anp.semana)}), em cinza, que muda de cidade para cidade. Preço preenchido vale no estado inteiro.</p>
+      <div class="table-wrap"><table><thead><tr><th>Estado</th>${OT_COMB.map((n) => `<th>${n}</th>`).join('')}</tr></thead><tbody>
+      ${Object.entries(d.anp.estados).map(([uf, q]) => `<tr><td><b>${esc(uf)}</b></td>${q.map((v, i) => campo(uf, v, i)).join('')}</tr>`).join('')}
+      </tbody></table></div></div>
+    <div class="card"><div class="card-head"><h3>Estrada</h3></div><p class="muted small">1 = normal, 2 = o dobro.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${OT_NUM.map(([k, n, a, b]) => `<label class="field" style="flex:1;min-width:140px">${n} (${otBR(a)} a ${otBR(b)})<input data-otn="${k}" inputmode="decimal" value="${otBR(c[k])}" /></label>`).join('')}</div>
+      <p><label><input type="checkbox" id="otOnline" ${c.online ? 'checked' : ''} /> Comboio com amigos ligado</label></p>
+      <p><label><input type="checkbox" id="otEvento" ${c.evento ? 'checked' : ''} /> Obras, acidentes e blitz ligados</label></p></div>
+    <div class="card"><div class="card-head"><h3>Recado no menu</h3></div>
+      <label class="field">Texto (até 160 letras; vazio = nenhum)<input id="otAviso" maxlength="160" value="${esc(c.aviso.texto)}" /></label>
+      <label class="field">Versão mais antiga que ainda serve (0 = todas)<input id="otMin" inputmode="numeric" value="${c.minimo}" /></label></div>
+    <button class="btn" id="otSalva">Salvar</button>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h3>Erros dos jogadores (7 dias)</h3><button class="btn" id="otCopia">Copiar tudo</button></div>
+      <p class="muted small">O jogo manda sozinho, sem nome nem dado da pessoa. Em cima, o que atingiu mais partidas. Toque em Copiar tudo e cole na conversa com o Claude para ele consertar.</p><div id="otErros" class="table-wrap">Carregando</div></div>`;
+  api('GET', '/ouro/erros?dias=7').then(({ itens }) => {
+    const nomes = { js: 'Erro no jogo', promessa: 'Erro no jogo', grafico: 'Gráfico', arquivo: 'Arquivo que não abriu', queda: 'Caiu do comboio', conexao: 'Não conectou', ping: 'Ping alto', lento: 'Jogo lento', travou: 'Travada', fechou: 'Fechou sozinho' };
+    const e = $('#otErros');
+    if (!e) return;
+    e.innerHTML = itens.length ? `<table><thead><tr><th>O quê</th><th>Detalhe</th><th>Partidas</th><th>Vezes</th><th>Celular fraco</th><th>Versão</th></tr></thead><tbody>${itens.map((q) => `<tr><td><b>${esc(nomes[q.t] || q.t)}</b></td><td title="${esc(q.x)}">${esc(q.k)}</td><td>${q.partidas}</td><td>${q.n}</td><td>${q.fraco}</td><td>${esc(q.v)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nenhum erro até agora.</p>';
+    $('#otCopia').onclick = async () => {
+      await navigator.clipboard.writeText('Erros do Ouro Truck, 7 dias\n' + itens.map((q) => [q.t, q.k, q.partidas + ' partidas', q.n + ' vezes', q.fraco + ' em celular fraco', 'v' + q.v, q.x].join(' | ')).join('\n'));
+      toast('Copiado');
+    };
+  }).catch((x) => { const e = $('#otErros'); if (e) e.textContent = x.message; });
+  $('#otSalva').onclick = (e) => busy(e.currentTarget, async () => {
+    // campo vazio = 0 (o de fábrica); letra no meio não passa calada
+    const num = (i) => {
+      const v = i.value.trim().replace(',', '.');
+      if (v !== '' && !/^\d+(\.\d+)?$/.test(v)) throw new Error('Número estranho: ' + i.value);
+      return Number(v || 0);
+    };
+    const precos = {};
+    for (const i of $$('[data-ot]')) {
+      const v = num(i);
+      if (v && (v < 1 || v > 30)) throw new Error('Preço estranho em ' + i.dataset.ot + ': ' + i.value + '. Use de 1 a 30 reais.');
+      (precos[i.dataset.ot] = precos[i.dataset.ot] || [0, 0, 0, 0])[+i.dataset.i] = v;
+    }
+    const texto = $('#otAviso').value.trim();
+    const id = texto === c.aviso.texto ? c.aviso.id : texto ? 'a' + Date.now().toString(36) : '';
+    const novo = { ...c, precos, online: $('#otOnline').checked, evento: $('#otEvento').checked, minimo: num($('#otMin')), aviso: { id, texto } };
+    for (const i of $$('[data-otn]')) {
+      if (i.value.trim() === '') throw new Error('Falta um número em Estrada. 1 é o normal.');
+      novo[i.dataset.otn] = num(i);
+    }
+    await api('PUT', '/ouro/config', novo);
+    toast('Salvo. Vale para quem abrir o jogo daqui a um minuto.');
+    viewOuro();
+  });
+}
 async function viewMods() {
   view().innerHTML = `<div class="page-head"><div><h2>Moderadores</h2><p class="muted">Contas que só abrem a página <b>Moderação</b> (Loja &amp; TV). Elas entram com o <b>nome</b> (campo "Seu nome") e a <b>senha</b> criada aqui. A senha fica guardada só como hash PBKDF2. Tudo o que fazem vai para o <b>Registro</b> como <span class="mono">mod:nome</span>.</p></div></div>
     <div class="card"><div class="card-head"><h3>Criar moderador / trocar senha</h3></div>

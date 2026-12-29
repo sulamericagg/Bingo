@@ -24,7 +24,7 @@ import { flightInvite, flightInvites, flightJoin } from './flight';
 import { mundoInvite, mundoInvites, mundoJoin } from './mundo';
 import { garimpoInvite, garimpoInvites, garimpoJoin } from './garimpo';
 import { cavaInvite, cavaInvites, cavaJoin } from './cava';
-import { raftInvite, raftInvites, raftJoin } from './raft';
+import { raftInvite, raftInvites, muralJoin, raftJoin } from './raft';
 import { duelJoin } from './duel';
 import { matchJoin } from './match';
 import { serversList, serversMatch, serversPublish, serversThumb, serversUnpublish } from './servers';
@@ -40,6 +40,8 @@ import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarni
 import { handleUgcAdmin } from './ugc-admin';
 import { cacaTile } from './caca-tiles';
 import { handleGames } from './games';
+import { ouroConfig } from './ouro-config';
+import { ouroErros } from './ouro-erros';
 import { handleAccount, identityGuard } from './account-api';
 import { notifyInvite } from './push';
 
@@ -406,6 +408,39 @@ export default {
     if (pk) {
       try {
         return await raftJoin(req, env, pk[1], 'pink');
+      } catch (e) {
+        return errorResponse(e);
+      }
+    }
+
+    // Ouro Truck, mural de fretes vivo (WebSocket): /api/ouro/mural/<cidade 0..23>
+    const om = /^\/api\/ouro\/mural\/(1?\d|2[0-3])$/.exec(path);
+    if (om) {
+      try {
+        return await muralJoin(req, env, om[1]);
+      } catch (e) {
+        return errorResponse(e);
+      }
+    }
+
+    // Ouro Truck em comboio (WebSocket): /api/ouro/room/<CÓDIGO> — mesmo relé, até 6
+    if (path === '/api/ouro/config' && (req.method === 'GET' || req.method === 'OPTIONS')) {
+      const cors = corsHeaders(req, url);
+      return req.method === 'OPTIONS' ? new Response(null, { status: 204, headers: cors }) : withHeaders(await ouroConfig(env), cors);
+    }
+    if (path === '/api/ouro/erros' && (req.method === 'POST' || req.method === 'OPTIONS')) {
+      const cors = corsHeaders(req, url);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+      try {
+        return withHeaders(await ouroErros(req, env), cors);
+      } catch (e) {
+        return withHeaders(errorResponse(e), cors);
+      }
+    }
+    const ot = /^\/api\/ouro\/(room|rota)\/([A-Z0-9]{5})$/.exec(path);
+    if (ot) {
+      try {
+        return await raftJoin(req, env, ot[2], ot[1] === 'rota' ? 'rota' : 'ouro');
       } catch (e) {
         return errorResponse(e);
       }
