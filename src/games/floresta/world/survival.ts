@@ -97,7 +97,6 @@ const CSS = `
 .ms-xp{position:absolute;left:2px;right:2px;bottom:1px;height:5px;border-radius:3px;background:rgba(20,8,48,.6);box-shadow:0 0 0 1.5px rgba(20,8,48,.85)}
 .ms-xp b{display:block;height:100%;border-radius:3px;background:linear-gradient(#b8ff6a,#5ad02a);transition:width .25s}
 .ms-xp span{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);font:900 calc(var(--slot,38px) * .34)/1 inherit;color:#b8ff6a;text-shadow:0 0 2px #2a0b5c,0 1px 0 #2a0b5c,1px 0 0 #2a0b5c,-1px 0 0 #2a0b5c}
-.ms-crea{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font:800 12px/1 inherit;color:#fff;text-shadow:0 1px 0 #2a0b5c}
 .ms-ko{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(40,10,60,.55);color:#fff;font-weight:900;font-size:26px;text-shadow:0 2px 0 #2a0b5c;pointer-events:none;flex-direction:column;gap:6px}
 .ms-ko small{font-size:14px}
 .ms-end{position:absolute;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(14,6,34,.62);color:#fff;pointer-events:auto}
@@ -1019,8 +1018,7 @@ export class Sandbox implements MundoAPI {
 
   private renderBars(): void {
     if (this.mode === 'criativo') {
-      const h = `<div class="ms-crea">✦ ${t('mundo.mode.criativo', 'Criativo')}</div>`;
-      if (h !== this.barsHtml) this.bars.innerHTML = this.barsHtml = h;
+      if (this.barsHtml !== ' ') this.bars.innerHTML = this.barsHtml = ' ';
       return;
     }
     // 10 corações (2 de vida cada), 10 coxinhas (2 de fome cada), XP com nível, bolhas de ar quando submerso

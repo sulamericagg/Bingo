@@ -106,7 +106,7 @@ const CSS = `
 .fw-right{margin-left:auto;display:flex;gap:5px}
 .fw-biome{padding-left:8px!important;font-size:11.5px!important;opacity:.9}
 .fw-nav i{display:flex;transition:transform .2s}
-.fw-hud.fw-sandbox .fw-biome,.fw-hud.fw-sandbox .fw-nav,.fw-hud.fw-sandbox .fw-carry{display:none}
+.fw-hud.fw-sandbox .fw-coins,.fw-hud.fw-sandbox .fw-biome,.fw-hud.fw-sandbox .fw-nav,.fw-hud.fw-sandbox .fw-carry{display:none}
 /* objetivo: abre por alguns segundos e vira um ícone (toque para ver de novo) */
 .fw-obj{pointer-events:auto;display:flex;align-items:center;gap:5px;height:30px;border-radius:999px;background:rgba(20,8,48,.62);border:2px solid rgba(255,211,74,.75);color:#fff;font:700 12px/1.15 inherit;padding:0 10px 0 4px;max-width:min(52vw,360px);transition:max-width .3s,padding .3s;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .fw-obj span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .2s}
@@ -303,7 +303,7 @@ export class WorldHud {
       <div class="fw-top">
         <div class="fw-left">
         <button class="fl-btn round red" data-tap="exit" aria-label="${t('floresta.exit', 'Sair')}">${flIcon('close', 20)}</button>
-        <div class="fl-pill">${flIcon('acorn', 20)}<span data-v="coins">0</span></div>
+        <div class="fl-pill fw-coins">${flIcon('acorn', 20)}<span data-v="coins">0</span></div>
         <div class="fl-pill fw-carry">${flIcon('log', 20)}<span data-v="carry">0</span></div>
         <div class="fl-pill fw-biome"><span data-v="biome"></span></div>
         <div class="fl-pill fw-nav"><i data-v="arrow">${WICONS.arrow}</i><span data-v="camp"></span></div>
