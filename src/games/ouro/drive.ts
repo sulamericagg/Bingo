@@ -649,7 +649,7 @@ export class Drive {
     if (over > 0) this.onFlash?.(over, Math.round(kmh - over));
     const r = rig.v >= 0 ? this.radars.next(front) : null;
     const a = this.via?.avisos?.(front).find((q) => q.s > front && q.s - front < (q.kind === 'sinistro' ? 1600 : 600));
-    if (a && (!r || r[0] > 350)) this.alert = { kind: a.kind, m: a.s - front };
+    if (a && (!r || r[0] > 350)) this.alert = { kind: a.kind, m: a.s - front, falta: a.falta };
     else if (!r && this.clima.falta(Math.max(0, rig.s), this.clima.seg(this.hour)) !== null) this.alert = { kind: 'tempestade', m: this.clima.falta(Math.max(0, rig.s), this.clima.seg(this.hour))! };
     else if (r) this.alert = { kind: 'radar', m: r[0], limit: r[1], over: kmh > r[1] + 1 };
     else {
@@ -1112,10 +1112,19 @@ export class Drive {
     im.instanceMatrix.needsUpdate = true;
   }
 
+  /** vista do helicóptero da reportagem (só parado, perto de um acidente) */
+  heli = false;
+  get temHeli(): boolean {
+    return this.via?.helicoptero?.() ?? false;
+  }
+  private lente = 0;
   private cam(dt: number, snap: boolean): void {
     const { rig, camera: cam, feel, look } = this;
     if (this.olho) return this.olho.cam(cam, dt);
     look.t += dt;
+    this.lente = (this.heli && this.view !== 'cabine' && this.via?.filma?.(cam, look.yaw * 0.4, look.pitch * 0.3)) || 0;
+    if (this.lente) return void this.camPos.copy(cam.position);
+    this.heli = false;
     if (look.t > 1.6 && this.view !== 'patio') {
       const q = Math.exp(-dt * 3);
       look.yaw *= q;
@@ -1220,7 +1229,7 @@ export class Drive {
     if (!split && this.sharpOn) this.sharp!.off(this.atmos.env.post);
     this.sharpOn = !!split;
     cam.aspect = W / H;
-    cam.fov = this.olho ? this.olho.fov * (W / H < 1.2 ? 1.3 : 1) : W / H < 1.2 ? 70 : inCab ? 64 : 52;
+    cam.fov = this.lente ? this.lente * (W / H < 1.2 ? 1.5 : 1) : this.olho ? this.olho.fov * (W / H < 1.2 ? 1.3 : 1) : W / H < 1.2 ? 70 : inCab ? 64 : 52;
     cam.near = this.olho?.near ?? (inCab ? 0.1 : 0.5);
     if (this.shifted) cam.setViewOffset(W, H, W > H ? W * 0.23 : 0, W > H ? 0 : H * 0.24, W, H);
     cam.updateProjectionMatrix();

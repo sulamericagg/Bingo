@@ -21,6 +21,7 @@ import { precoDe } from './precos';
 import { motor } from '../garimpo/sound';
 import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
+import { mira } from './mira';
 import { TRUCK_ENGINE, Driveline } from '../../3d/vehicle/driveline';
 import { cargoName } from './company/cargo3d';
 import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
@@ -794,6 +795,7 @@ export class Ouro implements MiniGameHandle {
   }
 
   /* ------------------------------ chegada ------------------------------ */
+  private antesHeli: View = 'fora';
   private act(): void {
     const d = this.drive!;
     if (this.stage === 'carga' || this.stage === 'fim') return d.skip();
@@ -806,7 +808,11 @@ export class Ouro implements MiniGameHandle {
       const g = this.pump;
       if (g) return this.tank(1, g);
       const p = d.pedido;
-      if (!p) return;
+      if (!p) {
+        if (d.heli) (d.heli = false), (d.view = this.antesHeli);
+        else if (d.temHeli) (this.antesHeli = d.view), (d.view = 'fora'), (d.heli = true);
+        return;
+      }
       // rádio: chiado, legenda com a rodovia e o quilômetro, e o guincho sai da base
       d.comunica();
       chiado(2.4);
@@ -1220,6 +1226,7 @@ export class Ouro implements MiniGameHandle {
     if (this.wait <= 0) {
       this.wait = 0.1;
       const help = { icon: 'warning' as const, label: t('gb.rp.callHelp', 'Chamar socorro') };
+      mira(d.heli, d.hour);
       this.ceu();
       const vaga = this.vaga;
       this.postoT = vaga && Math.abs(d.rig.s - this.postoS) > 30 && !this.paused ? this.postoT + 0.1 : 0;
@@ -1228,7 +1235,7 @@ export class Ouro implements MiniGameHandle {
       if (vaga) hud.action({ icon: 'fuel', label: t('ouro.p.posto', 'Posto') });
       else hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${reais(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
       if (d.alert?.kind === 'sinistro') {
-        if (!this.avisado) this.swap(t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.'), 'warning');
+        if (!this.avisado) this.swap(d.alert.falta === undefined ? t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.') : t('ouro.tombado', 'Caminhão tombado à frente. A pista abre em {t}.', { t: `${Math.floor(d.alert.falta / 60)}:${String(Math.floor(d.alert.falta % 60)).padStart(2, '0')}` }), 'warning');
         this.avisado = true;
       } else if (!d.alert) this.avisado = false;
       if (d.fuel < 0.15 && !this.low) {
@@ -1353,6 +1360,7 @@ export class Ouro implements MiniGameHandle {
     this.pauseEl?.remove();
     this.pauseEl = this.pauseBack = null;
     this.paused = false;
+    mira(false);
     this.hud?.destroy();
     this.hud = null;
     this.drive?.dispose();

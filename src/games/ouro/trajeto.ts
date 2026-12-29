@@ -46,7 +46,11 @@ export interface Trajeto {
   anda(s: number): void;
   quadro(cam: THREE.PerspectiveCamera, dt: number, s: number, t: number): void;
   /** o que vem pela frente e merece aviso no telefone e no mapa */
-  avisos?(s: number): { s: number; kind: 'sinistro' | 'obra' }[];
+  avisos?(s: number): { s: number; kind: 'sinistro' | 'obra'; falta?: number }[];
+  /** há um helicóptero filmando aqui e dá para ver pela câmera dele? */
+  helicoptero?(): boolean;
+  /** põe a câmera nele; devolve a abertura da lente, ou nulo quando acabou */
+  filma?(cam: THREE.PerspectiveCamera, yaw: number, pitch: number): number | null;
   /** há alguém quebrado aqui para comunicar pelo rádio? rodovia e quilômetro */
   comunica?(): { br: string; km: number } | null;
   /** comunicou: o guincho vem */

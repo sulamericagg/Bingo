@@ -417,6 +417,8 @@ export interface Tombado {
   carreta: THREE.Group;
   /** o que já saiu e fica no asfalto quando ele levanta: caixas espalhadas, para-choque, retrovisor */
   solto: THREE.Group;
+  /** a pilha dentro do baú, filha do `corpo`: escorrega para o piso quando ele levanta */
+  dentro: THREE.Object3D;
   /** inclinação em rad: π/2 deitado … 0 em pé nas rodas */
   pose(rad: number): void;
   /** ângulo do cavalo na carreta (rad), no pino. No caminhão pequeno não faz nada */
@@ -505,10 +507,11 @@ export function tombado(cor: number, r: R, semente: number): Tombado {
       // o que não se deforma junto: portas e carga já nascem no lugar final
       const d = new Mb(n, 0.12);
       portas(d, 0xe2dfd6);
-      carga(d, semear(), false, que);
       return [...b.build(), ...L1, ...L2, ...d.build()];
     }, 42),
   );
+  const dentro = levels((n) => { const d = new Mb(n, 0.12); carga(d, semear(), false, que); return d.build(); }, 42);
+  corpo.add(dentro);
   solto.add(
     levels((n) => {
       const d = new Mb(n, 0.12);
@@ -532,7 +535,7 @@ export function tombado(cor: number, r: R, semente: number): Tombado {
   };
   pose(Math.PI / 2);
   const engates = { frente: v3(0.4, 0.72, 3.75), meio: v3(0.4, 0.72, 1.0), tras: v3(0.4, 0.72, -3.7), teto: v3(1.02, Y1 - 0.12, -1) };
-  return { raiz, corpo, cavalo: corpo, carreta: corpo, solto, pose, articula: () => undefined, engates, engatesCavalo: engates, z: [ZB, 4.3], gira: girador(viva, r) };
+  return { raiz, corpo, cavalo: corpo, carreta: corpo, solto, dentro, pose, articula: () => undefined, engates, engatesCavalo: engates, z: [ZB, 4.3], gira: girador(viva, r) };
 }
 
 /* ------------------------------ cavalo e carreta ------------------------------ */
@@ -631,10 +634,11 @@ export function carretaTombada(cor: number, r: R, semente: number, dobra0 = 1.3)
       L1.forEach((o) => chapa(o, bauBateu(), CORTE[n] * 1.5));
       const d = new Mb(n, 0.12);
       portas(d, BAU);
-      carga(d, semear(), false, que);
       return [...b.build(), ...L1, ...d.build()];
     }, 48),
   );
+  const dentro = levels((n) => { semi(); const d = new Mb(n, 0.12); carga(d, semear(), false, que); return d.build(); }, 48);
+  carreta.add(dentro);
   const viva = poeRodas(carreta, EIXOS_CARRETA, 1, 0.98, 0);
   const e = roda(false);
   e.rotation.z = Math.PI / 2;
@@ -687,11 +691,11 @@ export function carretaTombada(cor: number, r: R, semente: number, dobra0 = 1.3)
   arruma();
   soltoCav.position.copy(giro.position);
   soltoCav.rotation.y = dob;
-  const dentro = soltoCav.children[0];
-  dentro.rotation.z = Math.PI / 2;
-  dentro.position.set(C2, -C2, 0);
+  const deita = soltoCav.children[0];
+  deita.rotation.z = Math.PI / 2;
+  deita.position.set(C2, -C2, 0);
   return {
-    raiz, corpo, cavalo, carreta, solto,
+    raiz, corpo, cavalo, carreta, solto, dentro,
     pose: (a) => ((ang = a), arruma()),
     articula: (a) => ((dob = a), arruma()),
     engates: { frente: v3(0.5, 1.05, -2.6), meio: v3(0.5, 0.85, -5.6), tras: v3(0.5, 0.85, ZB + 0.3), teto: v3(1.24, 3.88, -5) },

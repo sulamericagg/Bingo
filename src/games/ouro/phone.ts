@@ -9,6 +9,8 @@ export interface Alert {
   /** metros que faltam */
   m: number;
   limit?: number;
+  /** segundos até a pista abrir */
+  falta?: number;
   over?: boolean;
 }
 /** 0 = avisa com som, 1 = também o aparelho na cabine, 2 = calado e guardado */
