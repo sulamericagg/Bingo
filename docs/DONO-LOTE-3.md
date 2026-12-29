@@ -514,3 +514,9 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T57** Almoço do comboio: um cozinha para todos; cada amigo pega um banquinho, senta em volta e come; a panela tem porções que vão acabando; acabou, cozinha de novo com receita rápida. Tudo aparece para todos no online.
 - **T58** Preços de comida reais: restaurante é CARO (R$ 150 a 200 conforme o lugar); cozinhar na caixa é barato; besteira é barata e dá pouca energia, comida boa custa mais e dá mais.
 - **T59** No posto basta PARAR (velocidade zero na área certa) para as opções aparecerem, com a carreta engatada. Nunca exigir desengate.
+- **T60** Postos no lugar REAL de cada rodovia: tirar do mapa aberto (OSM, amenity=fuel a até 60 m da rota), não do Google. Hoje são colocados por distância fixa (`paradas()` em estrada.ts).
+- **T61** Foto/vídeo do motorista caminhando com outra pessoa ao lado e do motorista sentado no banquinho.
+- **T62** Pode sair e DEIXAR as coisas: banco esquecido fica para trás; tampa ou frigobar aberto na viagem = copos, pratos e potes caem e voam. Na próxima parada aquilo falta. Reposição se compra na oficina (aba Acessórios).
+- **T63** Acessórios de acampamento na oficina: banquinho de ripa, banco bonito, cadeira de abrir e fechar, com cores por listra (combinações de cores de time, sem escudo nem nome) e adesivo do próprio jogador.
+- **T64** Quem senta no banquinho pega o prato: UMA MÃO SEGURA O PRATO, a outra come. Não precisa comer na tampa. Vale para os amigos em volta.
+- **T65** Editor de montar logo com formas (já existe o de adesivos): o jogo não traz escudo de clube; desenho do jogador precisa de denúncia e remoção (regra da loja e marca do clube continua valendo).

@@ -188,8 +188,8 @@ function drive(m: Metrics, t: number, o: ActO, seed: number, st: Steer): Pose {
   p.fL.tip = -0.12;
   return p;
 }
-export function sitAt(m: Metrics): Pose {
-  return sit(m, 0, 0.5, 0);
+export function sitAt(m: Metrics, seat = 0.5, t = 0): Pose {
+  return sit(m, t, seat, 0);
 }
 /** em pé, para quem monta um gesto próprio em cima (src/games/ouro/posto) */
 export const standAt = (m: Metrics, t = 0, seed = 1): Pose => stand(m, t, seed);

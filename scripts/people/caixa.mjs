@@ -1,4 +1,4 @@
-// Fotografa o acampamento ao lado da carreta (dev-acampa.html) com o vite aberto: QA_URL=http://127.0.0.1:5437/ node scripts/people/acampa.mjs <saída.png> '<js com a (bancada), foto(nome)>' [carga] [hora] [larg] [alt]
+// Fotografa o acampamento ao lado da carreta (dev-caixa.html) com o vite aberto: QA_URL=http://127.0.0.1:5437/ node scripts/people/caixa.mjs <saída.png> '<js com a (bancada), foto(nome)>' [carga] [hora] [larg] [alt]
 import { chromium, URL } from '../qa/lib.mjs';
 const [, , out, js = '', carga = 'graos', hora = '16', w = '1100', h = '620'] = process.argv;
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -7,7 +7,7 @@ p.on('console', (m) => { if (!/GPU stall|swiftshader|vite|Canvas2D/i.test(m.text
 p.on('pageerror', (e) => console.log('[erro]', e.message, e.stack?.slice(0, 700)));
 p.setDefaultTimeout(400000);
 await p.exposeFunction('tira', (n) => p.screenshot({ path: out.replace('.png', `-${n}.png`), timeout: 400000 }).then(() => 0));
-await p.goto(URL + 'dev-acampa.html');
+await p.goto(URL + 'dev-caixa.html');
 await p.waitForFunction(() => window.A, null, { timeout: 90000 });
 try {
   const r = await p.evaluate(async ([js, carga, hora]) => {
