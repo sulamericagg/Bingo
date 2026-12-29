@@ -313,7 +313,8 @@ export class Engine {
     return k;
   }
   /** câmera parada olhando um trabalho (balcão do caixa); null = volta para os olhos, sem pulo */
-  view: { p: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  view: { p: THREE.Vector3; look: THREE.Vector3; fov?: number } | null = null;
+  private viewF = 52;
   private viewK = 0;
   private viewP = new THREE.Vector3();
   private viewQ = new THREE.Quaternion();
@@ -333,7 +334,11 @@ export class Engine {
     }
     this.viewK = Math.max(0, Math.min(1, this.viewK + (v ? dt : -dt) / 0.35));
     const f0 = (this.camv.mode === 'fp' ? 68 : 60) * (c.aspect < 1.2 ? 1.25 : 1);
-    const f = f0 + ((c.aspect < 1.2 ? 74 : 52) - f0) * this.viewK;
+    if (v) {
+      const w = v.fov ?? (c.aspect < 1.2 ? 74 : 52);
+      this.viewF = this.viewK <= 0.05 ? w : this.viewF + (w - this.viewF) * (1 - Math.exp(-dt * 7));
+    }
+    const f = f0 + (this.viewF - f0) * this.viewK;
     if (Math.abs(c.fov - f) > 0.01) {
       c.fov = f;
       c.updateProjectionMatrix();

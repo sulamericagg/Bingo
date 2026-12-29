@@ -271,6 +271,61 @@ if (!process.env.PARTE || process.env.PARTE === 'P1') {
   await foto('p2-cofre');
   await page.evaluate(() => window.__pink.shop.cancelBuild());
 }
+if (!process.env.PARTE || process.env.PARTE === 'P3') {
+  console.log('P3 lixeira');
+  const lx = () => page.evaluate(() => { const S = window.__pink.shop; const g = S.bin; return { x: +S.binPos.x.toFixed(2), z: +S.binPos.y.toFixed(2), ry: +g.rotation.y.toFixed(2), y: g.position.y, save: window.__pink.s.bin ?? null }; });
+  const pega = async () => {
+    const l = await lx();
+    await olha(l.x, 0.55, l.z, 1.7);
+    await espera(900);
+    const p = await page.evaluate(([x, z]) => window.__pink.shop.e.toScreen(x, 0.55, z), [l.x, l.z]);
+    await toque('touchStart', Math.max(W * 0.46, p[0]), p[1]);
+    for (let i = 0; i < 40 && !(await page.$('.pk-ring')); i++) await espera(100);
+    await toque('touchEnd');
+    await espera(200);
+    return !!(await page.$('.pk-ring'));
+  };
+  const l0 = await lx();
+  ok(await pega(), 'segurar o dedo na lixeira abre o menu');
+  ok((await page.evaluate(() => [...document.querySelectorAll('.pk-ring [data-id]')].map((q) => q.dataset.id).join())) === 'move,turn', 'menu só com mover e girar');
+  await foto('p3-menu');
+  await tapSel('.pk-ring [data-id=move]');
+  await espera(300);
+  // para dentro da loja, no meio do caminho
+  await olha(l0.x > 0 ? 1.4 : -1.4, 0, l0.z / 2, 1.8);
+  await espera(900);
+  await tapSel('[data-a=use]');
+  await espera(500);
+  const l1 = await lx();
+  ok(l1.save && Math.hypot(l1.x - l0.x, l1.z - l0.z) > 0.3 && l1.y === 0, `mudou de lugar ${JSON.stringify([l0.x, l0.z])} → ${JSON.stringify([l1.x, l1.z])} e ficou salvo`);
+  ok(await pega(), 'menu de novo');
+  await tapSel('.pk-ring [data-id=turn]');
+  await espera(400);
+  const l2 = await lx();
+  ok(l2.ry !== l1.ry, `girou ${l1.ry} → ${l2.ry}`);
+  // para fora
+  ok(await pega(), 'menu para levar para fora');
+  await tapSel('.pk-ring [data-id=move]');
+  await espera(300);
+  await page.evaluate(() => { const S = window.__pink.shop; const a = S.sidewalk()[1]; const e = S.e; const x = a.x0 + 0.6; e.fp.place(x, 2.9); e.fpc.lookAt(x, 1.5, 2.9, x, 0, 0.8); });
+  await espera(1000);
+  await foto('p3-fora-previa');
+  await tapSel('[data-a=use]');
+  await espera(600);
+  const l3 = await lx();
+  ok(l3.z > 0.3 && !!l3.save, `na calçada ${JSON.stringify([l3.x, l3.z])}`);
+  await page.evaluate(() => { const S = window.__pink.shop; const e = S.e; const x = S.binPos.x - 0.6; e.fp.place(x, 2.4); e.fpc.lookAt(x, 1.5, 2.4, S.binPos.x, 0.4, S.binPos.y); });
+  await espera(900);
+  await foto('p3-fora');
+  // jogar caixa lá fora também funciona, e a porta segue com caminho
+  await page.evaluate(() => window.__pink.carry(window.__pinkCat.find((p) => p.lvl <= 1 && p.kind === (window.__pink.s.kind === 'grocery' ? 'grocery' : 'beauty')).id));
+  await espera(600);
+  await tapSel('[data-a=use]');
+  await espera(400);
+  ok(await page.evaluate(() => !window.__pink.shop.e.carry), 'joga fora na calçada');
+  ok(await page.evaluate(() => { const S = window.__pink.shop; S.refreshCollision(); return S.nav.near(S.nav.flood(0, 1.3, null), 8, 2.6); }), 'cliente ainda chega à porta');
+  await page.evaluate(() => { delete window.__pink.s.bin; window.__pink.shop.rebuildColliders(); });
+}
 if (!process.env.PARTE || process.env.PARTE === 'P5') await import('./pink-caixas.mjs').then((m) => m.caixas({ page, tap, tapSel, espera, foto, ok }));
 globalThis.fim = { page, tap, tapSel, centro, espera, foto, ok, toque, olha };
 if (!process.env.PARTE || process.env.PARTE === 'P7') await import('./pink-atender.mjs').then((m) => m.atender(globalThis.fim)).catch((e) => ok(false, 'atender: ' + e.message));

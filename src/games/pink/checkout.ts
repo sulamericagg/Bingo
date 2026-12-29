@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { t } from '../../i18n';
 import { gameFont } from '../../i18n/font';
-import { brandName, themed } from './brand';
+import { themed } from './brand';
 import { sfx } from '../../audio';
 import { money, type Product } from './catalog';
 import { ic } from './icons';
@@ -37,7 +37,11 @@ export interface CheckoutJob {
   drawer: Drawer;
   onScan?(n: number): void;
   /** mudou de etapa (card, pix, cash): a câmera acompanha */
-  onStage?: (st: string) => void;
+  onStage?: (st: string, info: { old: boolean; notes: number[] }) => void;
+  /** pegou (ou soltou) o cartão/celular da mão do cliente */
+  onGrab?: (on: boolean) => void;
+  /** pagamento aprovado ou troco certo */
+  onPaid?: () => void;
   onDone(r: CheckoutResult): void;
   onCancel(): void;
 }
@@ -74,6 +78,23 @@ export class CheckoutUI {
     if (this.pay === 'cash') this.paid = customerNote(this.total);
     this.render();
     if (job.auto) this.autoScan();
+  }
+  /** onde está a mão do cliente (0..1 da tela): o cartão sai dela */
+  handAt(x: number, y: number): void {
+    const p = this.el.querySelector<HTMLElement>('.pos2');
+    if (!p || this.drag) return;
+    const W = this.el.clientWidth;
+    const H = this.el.clientHeight;
+    const hx = Math.round(x * W);
+    const hy = Math.round(y * H);
+    const g = p.querySelector<HTMLElement>('.goal')!;
+    const gx = g.offsetLeft + g.offsetWidth / 2;
+    const gy = g.offsetTop + g.offsetHeight / 2;
+    p.style.setProperty('--hx', hx + 'px');
+    p.style.setProperty('--hy', hy + 'px');
+    p.style.setProperty('--ax', Math.round(hx + (gx - hx) * 0.45) + 'px');
+    p.style.setProperty('--ay', Math.round(hy + (gy - hy) * 0.45) + 'px');
+    p.style.setProperty('--ar', Math.atan2(gy - hy, gx - hx).toFixed(2) + 'rad');
   }
   /** itens que já passaram no leitor (a esteira 3D acompanha) */
   get done(): number {
@@ -147,7 +168,7 @@ export class CheckoutUI {
         .map(([c, n]) => `<span class="pile${isCoin(c) ? ' coins' : ''}">${Array.from({ length: n }, (_, i) => this.money1(c, i === n - 1 && c === lastC ? 'last' : '').replace('<i ', `<i style="--k:${i}" `)).join('')}</span>`)
         .join('');
       body = `<div class="cpan"><div class="cash">
-        <div class="cl"><div class="lbl">${ic('note', 20)}${esc(t('pink.ck.paid', 'Recebido'))}</div><div class="rcv">${this.paid.map((c) => this.money1(c)).join('')}</div><div class="lbl">${esc(t('pink.ck.change', 'Troco'))} <b class="big">${esc(fmtC(ch))}</b></div></div>
+        <div class="cl"><div class="lbl">${esc(t('pink.ck.paid', 'Recebido'))}<span class="rcv">${this.paid.map((c) => this.money1(c)).join('')}</span></div><div class="lbl">${esc(t('pink.ck.change', 'Troco'))} <b class="big">${esc(fmtC(ch))}</b></div></div>
         <div class="counter ${g > ch ? 'bad' : ok ? 'ok' : ''}"><div class="stk">${stack}</div><b>${esc(fmtC(g))}</b></div>
         <div class="acts"><button class="pk-b w" data-a="undo" aria-label="${esc(t('pink.ck.undo', 'Devolver'))}">${ic('rotate', 22)}</button>
           <button class="pk-b g" data-a="give" ${g > 0 || ch === 0 ? '' : 'disabled'}>${ic('check', 24)}${esc(t('pink.ck.give', 'Entregar'))}</button></div></div>
@@ -160,7 +181,7 @@ export class CheckoutUI {
     const st = this.stage === 'scan' ? 'scan' : this.pay;
     if (this.el.dataset.st !== st) {
       this.el.dataset.st = st;
-      if (st !== 'scan') j.onStage?.(st);
+      if (st !== 'scan') j.onStage?.(st, { old: this.oldCard, notes: this.paid });
     }
     this.el.innerHTML = `<div class="hd">${ic(this.stage === 'scan' ? 'cart' : this.pay === 'cash' ? 'cash' : this.pay, 24)}${this.stage === 'scan' ? `<small>${this.scanned}/${n}</small>` : ''}<span class="tot">${esc(money(soFar))}</span>
       <button class="h3-b sm red" data-a="x" aria-label="${esc(t('pink.cancel', 'Cancelar'))}">${ic('close', 24)}</button></div>${body}`;
@@ -183,6 +204,7 @@ export class CheckoutUI {
         /* sem captura: segue pelo movimento */
       }
       mv.classList.add('on');
+      j.onGrab?.(true);
     });
     mv?.addEventListener('pointermove', (e) => {
       const d = this.drag;
@@ -203,7 +225,12 @@ export class CheckoutUI {
       this.drag = null;
       mv?.classList.remove('on');
       if (!d || d.moved < 12 || this.cardStep || !mv) return;
-      mv.animate([{ transform: mv.style.transform }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+      // soltou no caminho: volta para a mão do cliente
+      mv.classList.add('bk');
+      mv.animate([{ transform: mv.style.transform }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }).onfinish = () => {
+        mv.classList.remove('bk');
+        if (!this.drag && !this.cardStep) j.onGrab?.(false);
+      };
       mv.style.transform = '';
     };
     mv?.addEventListener('pointerup', up);
@@ -214,7 +241,10 @@ export class CheckoutUI {
       const g = this.el.querySelector('.goal')!.getBoundingClientRect();
       const m = mv.getBoundingClientRect();
       const dx = g.left + g.width * (this.oldCard && this.pay === 'card' ? 1.1 : 0.5) - m.left - m.width / 2;
-      mv.animate([{ transform: 'none' }, { transform: `translateX(${dx}px)` }], { duration: 380, easing: 'ease-in-out', fill: 'forwards' });
+      const dy = g.top + g.height / 2 - m.top - m.height / 2;
+      mv.classList.add('bk');
+      j.onGrab?.(true);
+      mv.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px)` }], { duration: 380, easing: 'ease-in-out', fill: 'forwards' });
       window.setTimeout(() => this.approve(), 360);
     });
     this.el.querySelectorAll<HTMLElement>('[data-m]').forEach((b) =>
@@ -242,7 +272,10 @@ export class CheckoutUI {
     });
     this.el.querySelector('[data-a=ask]')?.addEventListener('click', () => this.askSmall());
     this.el.querySelector('[data-a=give]')?.addEventListener('click', () => {
-      if (this.givenSum === this.change) this.finish();
+      if (this.givenSum === this.change) {
+        j.onPaid?.();
+        this.finish();
+      }
       else {
         this.wrong++;
         sfx.play('wrong');
@@ -258,7 +291,10 @@ export class CheckoutUI {
     this.drag = null;
     sfx.play(this.pay === 'pix' ? 'sparkle' : 'card');
     this.render();
-    this.timer = window.setTimeout(() => this.finish(), 650);
+    // aprovado: o cartão volta para a mão
+    this.job.onGrab?.(false);
+    this.job.onPaid?.();
+    this.timer = window.setTimeout(() => this.finish(), 750);
   }
   /** a peça voa da gaveta e cai no topo da pilha do balcão */
   private fly(from: DOMRect): void {
@@ -354,43 +390,39 @@ export class PosTela {
   private cv = document.createElement('canvas');
   private tex: THREE.CanvasTexture;
   constructor() {
-    this.cv.width = 512;
-    this.cv.height = 328;
+    this.cv.width = 768;
+    this.cv.height = 492;
     this.tex = new THREE.CanvasTexture(this.cv);
     this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.tex.anisotropy = 4;
+    this.tex.anisotropy = 8;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.186), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false }));
     this.mesh.rotation.set(0.22, Math.PI, 0);
-    this.mesh.position.set(-0.52, 1.31 + 0.0034, -0.0452);
+    // 5 mm à frente da tela do móvel (colado nela, as duas imagens se misturam)
+    this.mesh.position.set(-0.52, 1.31 + 0.0045, -0.0502);
   }
+  /** só o total, grande: é o que dá para ler no monitor de verdade */
   draw(items: { p: Product; price: number }[], done: number): void {
     const x = this.cv.getContext('2d')!;
-    x.fillStyle = '#10161c';
-    x.fillRect(0, 0, 512, 328);
+    const W = this.cv.width;
+    const H = this.cv.height;
+    x.fillStyle = '#0c1217';
+    x.fillRect(0, 0, W, H);
     x.fillStyle = themed('#a3275f');
-    x.fillRect(0, 0, 512, 40);
+    x.fillRect(0, 0, W, 116);
     x.textBaseline = 'middle';
-    x.font = gameFont(700, 24);
-    x.fillStyle = '#fff';
     x.textAlign = 'left';
-    x.fillText(brandName(), 16, 22);
-    const from = Math.max(0, done - 3);
-    items.slice(from, done).forEach((it, i) => {
-      const y = 74 + i * 52;
-      x.globalAlpha = i === done - from - 1 ? 1 : 0.62;
-      x.font = gameFont(600, 32);
-      x.textAlign = 'left';
-      x.fillText(it.p.name.slice(0, 17), 16, y);
-      x.textAlign = 'right';
-      x.fillText(money(it.price), 496, y);
-    });
-    x.globalAlpha = 1;
-    x.fillStyle = '#1d2a33';
-    x.fillRect(0, 230, 512, 98);
-    x.fillStyle = '#7dff9a';
-    x.font = gameFont(700, 74);
+    x.fillStyle = '#fff';
+    x.font = gameFont(800, 76);
+    x.fillText(t('pink.ck.total', 'Total'), 34, 62);
     x.textAlign = 'right';
-    x.fillText(money(items.slice(0, done).reduce((a, b) => a + b.price, 0)), 496, 282);
+    x.fillText(`${done}/${items.length}`, W - 34, 62);
+    const v = money(items.slice(0, done).reduce((a, b) => a + b.price, 0));
+    x.fillStyle = '#7dff9a';
+    let z = 210;
+    do x.font = gameFont(800, z);
+    while (x.measureText(v).width > W - 56 && (z -= 8) > 60);
+    x.textAlign = 'center';
+    x.fillText(v, W / 2, 116 + (H - 116) / 2 + 8);
     this.tex.needsUpdate = true;
   }
   dispose(): void {

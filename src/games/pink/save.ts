@@ -59,6 +59,8 @@ export interface ShopSave {
   totalCust: number;
   nextId: number;
   coupons: number;
+  /** lixeira onde o jogador deixou (sem isto, no canto do fundo) */
+  bin?: { x: number; z: number; r: number };
   /** móveis guardados no depósito (para colocar de novo sem pagar) */
   kept?: Partial<Record<FurnKind, number>>;
   /** dívida com o banco (empréstimo que salva quem gastou tudo; ver regras.ts) */

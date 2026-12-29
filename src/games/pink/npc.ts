@@ -227,7 +227,12 @@ export class Walker {
   private lift = 0;
   /** visual para o grupo ("cor1|cor2|chapéu", coop.ts lookSpec) */
   look = '';
-  constructor(spec: PaperSpec, x: number, z: number, radius = 0.36) {
+  constructor(
+    readonly spec: PaperSpec,
+    x: number,
+    z: number,
+    radius = 0.36,
+  ) {
     this.char = new PaperChar(spec, { radius, cell: 96, shadow: true });
     this.x = x;
     this.z = z;

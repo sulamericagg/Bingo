@@ -21,6 +21,7 @@ import { displayItems } from './moveis2';
 import { buildFurniture, type FurnModel } from './furniture';
 import { Hud, type RingItem } from './hud';
 import { holdTouch } from './segurar';
+import { ClienteBalcao } from './balcao';
 import { furnThumb, Vitrine } from './vitrine';
 import { Vagas, type Vaga } from './vagas';
 import { ic } from './icons';
@@ -202,6 +203,8 @@ export class Shop implements TabletHost {
   private trashL: Loose[] = [];
   private dirtT = 0;
   private bin: THREE.Group;
+  /** a lixeira vista como móvel (segurar o dedo: mover e girar) */
+  private binF!: Furn;
   private binBody: CANNON.Body | null = null;
   /** lixeira de caixas: no estoque (com doca) ou no canto do fundo da garagem */
   readonly binPos = new THREE.Vector2(4.35, -15.3);
@@ -304,6 +307,7 @@ export class Shop implements TabletHost {
     this.lixo = new Lixeira(e.kit);
     this.bin = this.lixo.group;
     e.scene.add(this.bin);
+    this.binF = { sv: { id: -1, k: 'bin', x: 0, z: 0, r: 0, s: [] }, def: FURN.bin, model: { group: this.bin, slots: [] } as unknown as FurnModel, g: this.bin, box: { x0: 0, x1: 0, z0: 0, z1: 0 }, body: null, slots: [], queue: [], staff: null, busy: 0 };
     this.store.onRebuilt = () => this.rebuildColliders();
     this.store.apply(this.s.renov);
     e.pele = this.store.pele;
@@ -396,7 +400,19 @@ export class Shop implements TabletHost {
       const [bx, bz] = cand.find(([x, z]) => far(x, z)) ?? cand[0];
       this.binPos.set(bx, bz);
     }
+    // onde o jogador deixou (dentro ou na calçada), se ainda couber
+    let br = 0;
+    const sb = this.s.bin;
+    if (sb && this.placeWhy('bin', this.furnBox('bin', sb.x, sb.z, sb.r), [], this.binF)) delete this.s.bin;
+    else if (sb) {
+      this.binPos.set(sb.x, sb.z);
+      br = sb.r;
+    }
+    Object.assign(this.binF.sv, { x: this.binPos.x, z: this.binPos.y, r: br });
+    Object.assign(this.binF.box, this.furnBox('bin', this.binPos.x, this.binPos.y, br));
     this.bin.position.set(this.binPos.x, 0, this.binPos.y);
+    this.bin.rotation.y = (br * Math.PI) / 2;
+    this.syncContact();
     if (this.binBody) e.phys.removeStatic(this.binBody);
     this.binBody = e.phys.addStatic(this.binPos.x, 0.5, this.binPos.y, 0.35, 0.5, 0.35);
     // caixas/lixo que ficaram dentro da parede nova não existem (a parede só some)
@@ -408,7 +424,7 @@ export class Shop implements TabletHost {
   private colliders(): FpBox[] {
     const out = [...this.store.colliders, ...this.store.outsideColliders, ...this.home.colliders];
     for (const f of this.furn) if (!f.def.flat) out.push(f.box);
-    out.push({ x0: this.binPos.x - 0.4, z0: this.binPos.y - 0.4, x1: this.binPos.x + 0.4, z1: this.binPos.y + 0.4 });
+    out.push(this.binF.box);
     // porta de enrolar fechada
     if (!this.store.backOpen && floorBounds(this.s.renov).stock) out.push({ x0: -LAY.backDoor, z0: LAY.zBack - 0.15, x1: LAY.backDoor, z1: LAY.zBack + 0.05 });
     return out;
@@ -549,7 +565,7 @@ export class Shop implements TabletHost {
   /** sombra de contato: uma mancha macia debaixo de cada móvel que apoia no chão (1 chamada de desenho) */
   private contact: THREE.InstancedMesh | null = null;
   private syncContact(): void {
-    const l = this.furn.filter((f) => f.def.h > 0.2 && !['rug', 'neon', 'art', 'balloons', 'mirror'].includes(f.sv.k));
+    const l = [...this.furn, this.binF].filter((f) => f.def.h > 0.2 && !['rug', 'neon', 'art', 'balloons', 'mirror'].includes(f.sv.k));
     if (!this.contact || this.contact.instanceMatrix.count < l.length) {
       this.contact?.removeFromParent();
       this.contact?.dispose();
@@ -1015,7 +1031,7 @@ export class Shop implements TabletHost {
   /* =============================== construção =============================== */
   private startBuild(k: FurnKind, move: Furn | null, paid: number, kept = false): void {
     if (this.build) return;
-    const ghost = buildFurniture(this.e.kit, k).group;
+    const ghost = k === 'bin' ? new Lixeira(this.e.kit).group : buildFurniture(this.e.kit, k).group;
     ghost.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh) m.userData.mat = m.material;
@@ -1028,7 +1044,7 @@ export class Shop implements TabletHost {
     const guide = new PlaceGuide(this.e.scene, d.wall ? [] : fit.grids, probe, [d.w, d.d], zonesOf(k, 0, 0, 0));
     this.build = { ...fit, ghost, r: move?.sv.r ?? 0, ok: false, x: 0, z: 0, paid, auto: !move, kept, why: '', key: '', guide };
     this.hud.build(true);
-    this.hud.act2(move ? 'coin' : null, move ? money(resale(k)) : '');
+    this.hud.act2(move && k !== 'bin' ? 'coin' : null, move && k !== 'bin' ? money(resale(k)) : '');
   }
   /** contas de encaixe de um móvel: grade do chão e caminhos com os outros móveis (sem o que está sendo mexido) */
   private fitCtx(k: FurnKind, move: Furn | null): Fit {
@@ -1040,11 +1056,32 @@ export class Shop implements TabletHost {
     const m = 0.09; // rodapé
     const grids = [gridOf({ x0: fb.x0 + m, x1: fb.x1 - m, z0: fb.zB + m, z1: -0.3 })];
     if (d.stock && fb.stock) grids.push(gridOf({ x0: fb.x0 + m, x1: fb.x1 - m, z0: LAY.zBack + m, z1: fb.zB - 0.12 }));
+    if (k === 'bin') grids.push(...this.sidewalk().map(gridOf));
     return { k, move, nav, reach: nav.flood(0, 1.3, null), grids };
+  }
+  /** calçada rente à vitrine, dos dois lados da porta: a lixeira pode ficar fora da loja */
+  private sidewalk(): Area[] {
+    const fb = floorBounds(this.s.renov);
+    const dw = fb.garage ? 2.4 : LAY.door + 1.1;
+    const e = Math.max(fb.x1, dw + 0.9) + 0.6;
+    const w = Math.max(-fb.x0, dw + 0.9) + 0.6;
+    return [
+      { x0: -w, x1: -dw, z0: 0.3, z1: 1.5 },
+      { x0: dw, x1: e, z0: 0.3, z1: 1.5 },
+    ];
+  }
+  /** grade de quadradinhos embaixo de um ponto */
+  private gridAt(b: Fit, x: number, z: number): Grid {
+    if (z > 0 && b.k === 'bin') return b.grids[b.grids.length - (x < 0 ? 2 : 1)];
+    return z < floorBounds(this.s.renov).zB && b.grids[1]?.z0 < b.grids[0].z0 - 0.5 ? b.grids[1] : b.grids[0];
   }
   /** por que este lugar não serve ('' = serve). `zones` = chão do atendente e do cliente deste móvel */
   private placeWhy(k: FurnKind, box: Area, zones: Zone[], move: Furn | null, stockOk = !!FURN[k].stock): PlaceWhy {
     const fb = floorBounds(this.s.renov);
+    if (k === 'bin' && box.z0 > 0.1) {
+      if (!this.sidewalk().some((a) => box.x0 >= a.x0 - 0.01 && box.x1 <= a.x1 + 0.01 && box.z0 >= a.z0 - 0.01 && box.z1 <= a.z1 + 0.01)) return 'door';
+      return [...this.store.colliders, ...this.store.outsideColliders].some((o) => overlaps(box, o)) ? 'busy' : '';
+    }
     const wall = !!FURN[k].wall;
     const m = wall ? 0 : 0.08; // folga do rodapé e do lambri
     // escritório/estoque (mesa, porta-pallet, cofre) podem ir nos fundos
@@ -1057,7 +1094,7 @@ export class Shop implements TabletHost {
     if (!FURN[k].flat && box.z1 > -1.6 && box.x1 > -dw && box.x0 < dw) return 'door';
     if (fb.stock && !inStock && box.z0 < fb.zB + 1.3 && box.x1 > LAY.part[0] - 0.2 && box.x0 < LAY.part[1] + 0.2) return 'door';
     // o que já ocupa o chão: parede a quebrar, lixeira, colunas, outros móveis
-    const solid: Area[] = [{ x0: this.binPos.x - 0.42, x1: this.binPos.x + 0.42, z0: this.binPos.y - 0.42, z1: this.binPos.y + 0.42 }];
+    const solid: Area[] = move === this.binF ? [] : [this.binF.box];
     const bw = this.store.brk?.box;
     if (bw) solid.push({ x0: bw.min.x - 0.25, x1: bw.max.x + 0.25, z0: bw.min.z - 0.25, z1: bw.max.z + 0.25 });
     for (const c of this.store.colliders) if (c.x1 - c.x0 < 0.6 && c.z1 - c.z0 < 0.6) solid.push(c);
@@ -1079,7 +1116,7 @@ export class Shop implements TabletHost {
     const test = (x: number, z: number) => this.placeWhy(b.k, this.furnBox(b.k, x, z, r), zonesOf(b.k, x, z, r), b.move);
     const cut = (x: number, z: number) => solid && this.cutsPath(b, this.furnBox(b.k, x, z, r), zonesOf(b.k, x, z, r));
     // enfeite de parede desliza de 10 em 10 cm; o resto encaixa nos quadradinhos do chão
-    const g = d.wall ? null : (b.grids[az < fb.zB ? 1 : 0] ?? b.grids[0]);
+    const g = d.wall ? null : this.gridAt(b, ax, az);
     const n = g ? cellsOf(g, w, dd) : ([1, 1] as [number, number]);
     const i0 = g ? Math.round((ax - g.x0) / g.cx - n[0] / 2) : 0;
     const j0 = g ? Math.round((az - g.z0) / g.cz - n[1] / 2) : 0;
@@ -1161,7 +1198,7 @@ export class Shop implements TabletHost {
       b.x = f.x;
       b.z = f.z;
       const [w, dd] = b.r % 2 ? [d.d, d.w] : [d.w, d.d];
-      const g = b.grids[f.z < fb.zB ? 1 : 0] ?? b.grids[0];
+      const g = this.gridAt(b, f.x, f.z);
       const n = cellsOf(g, w, dd);
       if (d.wall) b.guide.fit(w, dd);
       else b.guide.fit(n[0] * g.cx, n[1] * g.cz);
@@ -1193,14 +1230,15 @@ export class Shop implements TabletHost {
     const after = b.nav.flood(0, 1.3, box, 0.22);
     const mid = (a: Area): [number, number] => [(a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2];
     if (zones.some((z) => !b.nav.near(after, ...mid(z)))) return true;
-    const pts: [number, number][] = [[this.e.fp.x, this.e.fp.z], [this.binPos.x, this.binPos.y]];
+    const pts: [number, number][] = [[this.e.fp.x, this.e.fp.z]];
+    if (b.move !== this.binF) pts.push([this.binPos.x, this.binPos.y]);
     for (const f of this.furn) if (f !== b.move) for (const z of zonesOf(f.sv.k, f.sv.x, f.sv.z, f.sv.r)) pts.push(mid(z));
     return pts.some(([x, z]) => b.nav.near(b.reach, x, z, 0.6) && !b.nav.near(after, x, z, 0.6));
   }
   /** vende o móvel que está na mão (60% do preço); o que estava nele volta em caixas */
   private sellBuild(): void {
     const b = this.build;
-    if (!b?.move) return;
+    if (!b?.move || b.move === this.binF) return;
     const f = b.move;
     if (this.guest) return;
     f.g.visible = true;
@@ -1267,6 +1305,12 @@ export class Shop implements TabletHost {
   }
   /** troca o móvel de lugar sem perder o que está nele */
   private relocate(f: Furn, x: number, z: number, r: number): Furn {
+    if (f === this.binF) {
+      this.s.bin = { x, z, r };
+      this.bin.visible = true;
+      this.rebuildColliders();
+      return f;
+    }
     const st = f.staff;
     const sv = f.sv;
     this.removeFurn(f);
@@ -1321,17 +1365,18 @@ export class Shop implements TabletHost {
       { id: 'move', icon: 'sofa', name: t('pink.u.move', 'Mover') },
       { id: 'turn', icon: 'rotate', name: t('pink.rotate', 'Girar') },
     ];
+    const bin = f === this.binF;
     if (isDisplay(f.sv.k)) items.push({ id: 'price', icon: 'tag', name: t('pink.t.prices', 'Preços') });
-    if (!this.guest) {
+    if (!this.guest && !bin) {
       items.push({ id: 'keep', icon: 'box', name: t('pink.u.keep', 'Guardar') });
-      items.push({ id: 'sell', icon: 'coin', name: t('pink.u.sell', 'Vender {v}', { v: money(resale(f.sv.k)).replace(/,00$/, '') }) });
+      items.push({ id: 'sell', icon: 'coin', name: t('pink.u.sell', 'Vender {v}', { v: money(resale(f.sv.k)).replace(/,00$/, '').replace(' ', '\u00a0') }) });
     }
     sfx.play('tap');
     navigator.vibrate?.(18);
     this.ringOff?.();
     this.ringOff = this.hud.ring(x, y, f.def.name, items, (id) => {
       this.ringOff = null;
-      if (!this.furn.includes(f)) return;
+      if (!bin && !this.furn.includes(f)) return;
       if (id === 'price') return this.openTablet('prices');
       if (!this.canMove(f)) {
         sfx.play('wrong');
@@ -2373,7 +2418,8 @@ export class Shop implements TabletHost {
     const hit = new THREE.Vector3();
     let best: Furn | null = null;
     let bd = R;
-    for (const f of this.furn) {
+    // convidado não muda a lixeira do dono da loja
+    for (const f of this.guest ? this.furn : [...this.furn, this.binF]) {
       if (!f.g.visible) continue;
       b3.min.set(f.box.x0, 0, f.box.z0);
       b3.max.set(f.box.x1, Math.max(0.3, f.def.h), f.box.z1);
@@ -3175,12 +3221,21 @@ export class Shop implements TabletHost {
   /** câmera do atendimento: por cima do balcão, com a esteira, a registradora e o rosto do cliente */
   private deskView(ck: Furn, st: string): void {
     const m = ck.g.matrixWorld;
+    const fb = floorBounds(this.s.renov);
+    // a câmera recua até onde a parede de trás deixa
     const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyMatrix4(m);
+    const cam = (x: number, y: number, z: number) => {
+      const p = at(x, y, z);
+      p.x = Math.max(fb.x0 + 0.12, Math.min(fb.x1 - 0.12, p.x));
+      if (p.z < 0 && p.z > fb.zB - 0.3) p.z = Math.max(fb.zB + 0.12, p.z);
+      return p;
+    };
     const tall = this.e.camera.aspect < 1;
-    const back = tall ? 0.35 : 0;
-    // com a gaveta aberta o balcão sobe na tela: o painel do dinheiro fica embaixo
-    this.e.view = st === 'cash' ? { p: at(-0.12, 2 + back, -0.92 - back), look: at(-0.12, 0.62, 0.1) } : { p: at(-0.06, 1.96 + back, -0.92 - back), look: at(-0.06, 0.9, 0.3) };
+    // cliente do peito para cima e o balcão inteiro; com a gaveta aberta, ela fica acima do painel do dinheiro
+    if (st === 'cash') this.e.view = tall ? { p: cam(-0.12, 2.3, -1.2), look: at(-0.12, 0.45, -0.1), fov: 82 } : { p: cam(-0.12, 2.22, -1.14), look: at(-0.12, 0.6, 0.02), fov: 59 };
+    else this.e.view = tall ? { p: cam(-0.06, 2.1, -1.2), look: at(-0.06, 0.9, 0.35) } : { p: cam(-0.06, 1.98, -0.96), look: at(-0.06, 0.96, 0.53) };
   }
+  private balcao: ClienteBalcao | null = null;
   private serve(ck: Furn): void {
     const c = ck.queue[0];
     if (!c || this.ck) return;
@@ -3196,13 +3251,29 @@ export class Shop implements TabletHost {
     this.pos.draw(list, 0);
     ck.g.add(this.pos.mesh);
     this.hud.desk(true);
+    // de perto o cliente ganha rosto nítido e braços (o boneco da loja some enquanto isso)
+    const NOTA: Record<number, string> = { 200: '#6aa6e4', 500: '#ab7fd6', 1000: '#e6807a', 2000: '#e6c042', 5000: '#ea9a42', 10000: '#36a6d6' };
+    const face = (this.balcao = new ClienteBalcao(this.e.kit, c.w.spec, ck.def.d));
+    ck.g.add(face.group);
+    c.w.char.setVisible(false);
     const leave = () => {
+      this.balcao = null;
+      face.dispose();
+      c.w.char.setVisible(true);
       this.e.view = null;
       this.hud.desk(false);
     };
     this.deskView(ck, 'scan');
     this.ck = new CheckoutUI(this.o.root, {
-      onStage: (st) => this.deskView(ck, st),
+      onStage: (st, info) => {
+        this.deskView(ck, st);
+        if (st === 'cash') face.notes(this.e.kit, info.notes.filter((n) => n >= 200).map((n) => NOTA[n] ?? '#7cc45e'));
+        face.give(st === 'cash' ? 'cash' : st === 'pix' ? 'pix' : info.old ? 'old' : 'card');
+        // as notas vão para a gaveta; a mão volta para o balcão
+        if (st === 'cash') window.setTimeout(() => this.balcao === face && face.give(null), 1500);
+      },
+      onGrab: (on) => (face.taken = on),
+      onPaid: () => face.smile(),
       items: list,
       onScan: (n) => {
         window.setTimeout(() => this.pos?.draw(list, n), 170);
@@ -3735,6 +3806,11 @@ export class Shop implements TabletHost {
     }
     this.syncVagas();
     this.syncMao(!lock && !this.build);
+    if (this.balcao) {
+      this.balcao.update(dt, e.camera);
+      const v = this.balcao.tip(new THREE.Vector3()).project(e.camera);
+      this.ck?.handAt((v.x + 1) / 2, (1 - v.y) / 2);
+    }
     this.lixo.update(dt, !!e.carry && !e.carry.data.bag && Math.hypot(e.fp.x - this.binPos.x, e.fp.z - this.binPos.y) < 1.9);
     if (this.smashCd > 0) this.smashCd -= dt;
     if (this.dishT > 0) this.dishT -= dt;
@@ -4135,6 +4211,10 @@ export class Shop implements TabletHost {
       s.renov = { ...s.renov, ...m.renov };
       this.store.apply(s.renov);
     }
+    if (JSON.stringify(m.bin ?? null) !== JSON.stringify(s.bin ?? null)) {
+      s.bin = m.bin ?? undefined;
+      this.rebuildColliders();
+    }
     if (Array.isArray(m.lic)) s.lic = m.lic.filter((c) => typeof c === 'string');
     if (Array.isArray(m.staff)) s.staff = m.staff;
     if (m.prices && typeof m.prices === 'object') {
@@ -4223,7 +4303,7 @@ export class Shop implements TabletHost {
         const parts = chunks(s.furn, 10);
         parts.forEach((l, i) => net.send({ t: 'fu', q, i, n: parts.length, l }));
       }
-      const mt = { renov: s.renov, lic: s.lic, staff: s.staff, prices: s.prices, tab: s.tab, auto: s.auto, goals: s.goals, coupons: s.coupons, tut: s.tut, sec: s.sec };
+      const mt = { bin: s.bin ?? null, renov: s.renov, lic: s.lic, staff: s.staff, prices: s.prices, tab: s.tab, auto: s.auto, goals: s.goals, coupons: s.coupons, tut: s.tut, sec: s.sec };
       const ms = JSON.stringify(mt);
       if (ms !== this.lastMt) {
         this.lastMt = ms;

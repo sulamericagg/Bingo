@@ -219,13 +219,14 @@ export class Hud {
     const b = this.el.getBoundingClientRect();
     const d = document.createElement('div');
     d.className = 'pk-ring';
-    const step = 86;
+    // rótulos nunca se encostam: o passo cabe na tela e o texto quebra dentro dele
+    const step = Math.min(108, (b.width - 24) / items.length);
     const W = items.length * step;
     const cx = Math.max(W / 2 + 12, Math.min(b.width - W / 2 - 12, x - b.left));
     // acima do dedo; perto do topo, abaixo dele
     const up = y - b.top > 170;
     const cy = up ? y - b.top - 74 : y - b.top + 78;
-    d.innerHTML = `<i class="p" style="left:${x - b.left}px;top:${y - b.top}px"></i><span class="t h3-tag" style="left:${cx}px;top:${cy + (up ? -62 : 62)}px">${esc(title)}</span>${items.map((it, i) => `<button class="h3-b sm" data-id="${it.id}" aria-label="${esc(it.name)}" style="left:${cx + (i - (items.length - 1) / 2) * step}px;top:${cy}px">${ic(it.icon, 30)}</button><span class="n" style="left:${cx + (i - (items.length - 1) / 2) * step}px;top:${cy + 36}px">${esc(it.name)}</span>`).join('')}`;
+    d.innerHTML = `<i class="p" style="left:${x - b.left}px;top:${y - b.top}px"></i><span class="t h3-tag" style="left:${cx}px;top:${cy + (up ? -62 : 62)}px">${esc(title)}</span>${items.map((it, i) => `<button class="h3-b sm" data-id="${it.id}" aria-label="${esc(it.name)}" style="left:${cx + (i - (items.length - 1) / 2) * step}px;top:${cy}px">${ic(it.icon, 30)}</button><span class="n" style="left:${cx + (i - (items.length - 1) / 2) * step}px;top:${cy + 29}px;max-width:${step - 22}px">${esc(it.name)}</span>`).join('')}`;
     this.el.classList.add('rg');
     const close = () => {
       d.remove();
