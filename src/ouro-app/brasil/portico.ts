@@ -20,7 +20,8 @@ export function portico(paineis: Placa[]): THREE.Group {
   const f = paineis.map(pinta);
   // os painéis cabem no vão, todos com a mesma altura de letra
   const soma = f.reduce((n, q) => n + q.w, 0) + 0.5 * (f.length - 1);
-  const k = Math.min(1.5, (COLUNA * 2 - 1.2) / soma);
+  const k = Math.min(1.7, (COLUNA * 2 - 1) / soma);
+  // pé dos painéis no vão livre; a treliça corre no meio deles
   const y = VAO + Math.max(...f.map((q) => q.h)) * k * 0.5;
   let x = (-soma * k) / 2;
   const lugar = f.map((q) => {

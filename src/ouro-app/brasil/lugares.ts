@@ -105,22 +105,41 @@ export class Lugares {
     itens.sort((a, b) => a.s - b.s);
     const alta = (s: number, paineis: Placa[]) => {
       // longe de placa em pé: o caminhoneiro lê uma de cada vez
-      for (let d = 0; d <= 120; d += 20) if (livre(s - d)) return void this.altas.push({ s: s - d, paineis });
+      // e nunca na boca de um pátio, onde a coluna barraria a entrada
+      const vaga = (x: number) => livre(x) && !this.road.todasParadas.some((q) => Math.abs(q.s - x) < 130);
+      for (let d = 0; d <= 240; d += 20) if (vaga(s - d)) return void this.altas.push({ s: s - d, paineis });
     };
-    const fim = L[L.length - 1];
-    if (L[1]) {
-      const s = L[0].s + 330;
-      const l = [L[1], fim].filter((q, k, v) => v.indexOf(q) === k);
-      alta(s, [{ br: R.rodovia(s), linhas: l.map((q) => ({ t: q.nome, km: km(q.r, s), seta: '↑' as const })) }]);
+    // as próximas cidades, com o quilômetro de verdade: até quatro, sempre com o destino no fim
+    const lista = (s: number, n = 4): Placa | null => {
+      const a = L.filter((q) => q.s > s + 340);
+      if (!a.length) return null;
+      const l = a.length > n ? [...a.slice(0, n - 1), a[a.length - 1]] : a;
+      return { br: l.length < 3 ? R.rodovia(s) : undefined, linhas: l.map((q) => ({ t: q.nome, km: km(q.r, s) })) };
+    };
+    const viagem: Placa = { cor: 'azul', meio: true, linhas: [{ t: t('otapp.pl.resp', 'Motorista, respeite') }, { t: t('otapp.pl.sinal', 'a sinalização') }, { t: t('otapp.pl.boa', 'Boa viagem') }] };
+    const cinto: Placa = { cor: 'branca', meio: true, topo: t('otapp.pl.rod', 'Rodovia federal'), linhas: [{ t: t('otapp.pl.cinto1', 'Uso obrigatório') }, { t: t('otapp.pl.cinto2', 'do cinto de segurança') }] };
+    if (L[0]) {
+      const l = lista(L[0].s + 330);
+      if (l) alta(L[0].s + 330, [l, viagem]);
     }
     L.forEach((p, i) => {
       if (p.tipo !== 'cidade' || p.s < 900) return;
       const s = p.s - 260;
-      const segue = L[i + 1];
-      const entra: Placa = { linhas: [{ t: p.nome, seta: p.lado > 0 ? '←' : '→' }] };
-      const reto: Placa | null = segue ? { br: R.rodovia(s), linhas: [{ t: segue.nome, km: km(segue.r, s), seta: '↑' }] } : null;
+      const lado = p.lado > 0 ? '←' : '→';
+      const entra: Placa = { linhas: [{ t: p.nome, seta: lado }, { t: t('otapp.pl.saida', 'Próxima saída') }] };
+      const reto = L[i + 1] ? lista(s, 3) : null;
       alta(s, !reto ? [entra] : p.lado > 0 ? [entra, reto] : [reto, entra]);
     });
+    for (const p of R.pontos) {
+      if (p.tipo !== 'divisa') continue;
+      const l = lista(p.s + 60);
+      const bem: Placa = { cor: 'azul', meio: true, linhas: [{ t: t('otapp.divisa', 'Divisa de estado') }, { t: ESTADO[p.nome] ?? p.nome }, { t: t('otapp.pl.bem', 'Seja bem-vindo') }] };
+      alta(p.s + 60, l ? [l, bem] : [bem]);
+    }
+    for (let s = 3000, n = 0; s < R.L - 1200; s += 4700, n++) {
+      const l = lista(s);
+      if (l && !this.altas.some((q) => Math.abs(q.s - s) < 900)) alta(s, [l, n % 2 ? viagem : cinto]);
+    }
   }
   /** colunas dos pórticos, que seguram o caminhão */
   solidos(p: Solids): void {
