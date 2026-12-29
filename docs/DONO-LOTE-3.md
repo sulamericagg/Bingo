@@ -359,3 +359,7 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] O14 (mudou) A cabine NÃO é interativa: a pessoa toca só nos botões da tela; o painel apenas acompanha.
 - Uso do chat em 93%: equipes salvaram e pausaram, menos viagem e aplicativo próprio. Retomar por SendMessage; cada uma anotou o próximo passo no seu documento.
 - [ ] S14 Segredo do trânsito (dono, 29/12): carros mudam de cor e nunca têm cor chamativa, para ninguém ver repetição nem defeito. Feito em src/3d/road (fleetColor, repinta ao voltar); falta ver rodando na estrada. Vale também para casas, roupas e caminhões parados.
+
+## Mapa completo para o anúncio (dono, 29/12)
+- [ ] B16 Mapa do Brasil inteiro rodável, para usar no anúncio. O dono mandou um mod de mapa do ETS2 como base: NÃO usar (modelos e texturas de terceiros); reconstruir com dados abertos e modelos nossos.
+- [ ] B17 Oito cenas de anúncio gravadas dentro do jogo: Livramento, trevo de Rosário do Sul, serra com túnel e área de escape, Copacabana, Cerrado, sertão, barro da Transamazônica, Boa Vista.
