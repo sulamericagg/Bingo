@@ -12,7 +12,6 @@ import { loadMode, QualityGovernor, type Tier } from '../../core/quality';
 import { RICO_JOGO, TESTE } from '../../core/teste';
 import { reportRun, type MiniGameHandle } from '../../hub/registry';
 import { t } from '../../i18n';
-import { canOfferRewarded, offerRewarded } from '../../services/adbreaks';
 import { ensureHudDefs, H3I } from '../../ui/hud3d';
 import { clearNotify, notify, resetNotifyTop, setNotifyAlign, setNotifyTop } from '../../ui/notify';
 import { openStartMenu, type StartMenu } from '../../ui/startmenu';
@@ -25,6 +24,7 @@ import { cargoName } from './company/cargo3d';
 import { Office } from './company/screen';
 import { mine, statsOf } from './company/trucks';
 import { bill, TOWNS, type Job } from './freight';
+import { host } from './host';
 import { Hud, type Stage } from './hud';
 import { consumePartySeat, partySeat, type PartySeat } from '../../party/contract';
 import { Convoy } from './convoy';
@@ -471,6 +471,7 @@ export class Ouro implements MiniGameHandle {
     this.office ??= new Office(this.wrap, {
       slot: s,
       firm: this.firm,
+      no: this.file.sel + 1,
       truck: d.truck,
       renderer: this.r!,
       tier: this.gov.tier as Tier,
@@ -478,6 +479,8 @@ export class Ouro implements MiniGameHandle {
       save: () => this.keep(),
       back: () => this.menu(),
       take: (j) => void this.take(j),
+      // TODO viagem: abrir Convoy com o código e largar juntos; por enquanto cada um segue sozinho
+      convoy: (j) => void this.take(j),
     });
     this.office.open();
     this.stage = 'patio';
@@ -686,7 +689,7 @@ export class Ouro implements MiniGameHandle {
     const was = d.view;
     d.showWreck();
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.broke', 'O caminhão quebrou.'))}</h2><p class="ot-say">${esc(t('ouro.brokeHow', 'Chame o guincho para seguir viagem.'))}</p>
-      <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${fmt(price)}</button>${canOfferRewarded('continue') ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
+      <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${fmt(price)}</button>${host().ad?.ready() ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
       <button class="ot-end" data-end data-touch-ignore>${esc(t('ouro.giveUp', 'Encerrar a viagem'))}</button></div>`);
     ov.classList.add('side');
     const go = (pay: number) => {
@@ -709,7 +712,7 @@ export class Ouro implements MiniGameHandle {
       setTimeout(() => el.remove(), 1500);
     };
     ov.querySelector('[data-tow]')!.addEventListener('click', () => !poor && go(price));
-    ov.querySelector('[data-ad]')?.addEventListener('click', () => void offerRewarded('continue', () => go(0)));
+    ov.querySelector('[data-ad]')?.addEventListener('click', () => void host().ad?.show().then((ok) => ok && ov.isConnected && go(0)));
     ov.querySelector('[data-end]')!.addEventListener('click', () => {
       ov.remove();
       sfx.click();

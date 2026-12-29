@@ -3,6 +3,7 @@ import { sfx } from '../../../3d/common/sfx';
 import type { Slot } from '../save';
 import type { Job } from '../freight';
 import type { Garage } from './garage';
+import type { Lot } from './market';
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export const fmt = (n: number): string => Math.round(n).toLocaleString('pt-BR');
@@ -29,6 +30,9 @@ export const I = {
   plus: L('<path d="M12 5v14M5 12h14"/>'),
   up: L('<path d="M12 19V6M6.5 11.5 12 6l5.5 5.5"/>'),
   wrench: L('<path d="M15 4.5a5 5 0 0 0-5.8 6.7L4 16.5 7.5 20l5.3-5.2A5 5 0 0 0 19.5 9l-3 2.5-3-3z"/>'),
+  drop: '<svg class="oe-i" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.500c4 5.200 6.500 8.400 6.500 12a6.500 6.500 0 0 1-13 0c0-3.600 2.500-6.800 6.500-12z"/></svg>',
+  bolt: L('<path d="M13 3 5.500 13.500H12L11 21l7.500-10.500H12z"/>'),
+  hand: L('<path d="M9 12V5.500a1.600 1.600 0 0 1 3.200 0V11l5 1.200c1.300.3 1.900 1.300 1.700 2.600L18 20.500h-7L6.500 15c-.8-1.200.7-2.500 1.800-1.700z"/>'),
   star: '<svg class="oe-i" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
 };
 /** o que cada aba recebe */
@@ -37,15 +41,19 @@ export interface Desk {
   garage: Garage;
   /** nome da empresa */
   firm: string;
-  /** mudou dinheiro ou empresa: grava e atualiza o topo */
-  sync(): void;
+  /** mudou dinheiro ou empresa: grava e atualiza o topo (`again` refaz os avisos do celular) */
+  sync(again?: boolean): void;
   /** janela por cima de tudo; devolve o elemento e quem fecha */
   modal(html: string, cls?: string, onClose?: () => void): { el: HTMLElement; close(): void };
   /** aviso pequeno em cima */
   say(text: string, tone?: 'good' | 'bad'): void;
   go(tab: Tab): void;
-  /** janela do clima e, depois, a estrada */
-  leave(j: Job): void;
+  /** janela do clima (ou a sala de espera, no comboio) e, depois, a estrada. `lot` = lugar no mural */
+  leave(j: Job, lot?: Lot): void;
+  /** fretes que dá para passar a um motorista: os do mural agora e os ganhos no leilão */
+  board(): { job: Job; lot?: Lot }[];
+  /** pega o frete do mural. Falso = outra pessoa levou (já avisa) */
+  grab(lot?: Lot): Promise<boolean>;
 }
 export type Tab = 'fretes' | 'oficina' | 'empresa' | 'online';
 export interface Page {
