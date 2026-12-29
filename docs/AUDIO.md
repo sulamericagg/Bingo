@@ -29,6 +29,39 @@ Código: `src/audio/` · audição: `scripts/dev/audio.html` · render/estatíst
 FSD50K (Fonseca e outros, Zenodo 4060432), que traz a licença e o autor de cada uma. A licença foi conferida nesses metadados
 oficiais, clipe por clipe. A página do Freesound **não** foi aberta: o site pede que robôs não entrem. Os endereços estão aí para conferência.
 
+| Banco | Freesound | Título | Autor | Licença |
+|---|---|---|---|---|
+| passos | https://freesound.org/s/30934/ | mud of jungle footsteps by paul.wav | aust_paul | CC0 1.0 |
+| passos | https://freesound.org/s/127955/ | Running on grass with wet feet.aif | nathanaelsams | CC0 1.0 |
+| passos | https://freesound.org/s/187381/ | Foley Snow Footsteps .wav | jamesrodavidson | CC0 1.0 |
+| passos | https://freesound.org/s/219303/ | running on metal.wav | laurenmartin236 | CC0 1.0 |
+| passos | https://freesound.org/s/234855/ | Footsteps_Carpet.wav | mlsulli | CC0 1.0 |
+| passos | https://freesound.org/s/249930/ | running through a puddle | hintringer | CC0 1.0 |
+| passos | https://freesound.org/s/264470/ | Footsteps Undergrowth 01 | aglinder | CC0 1.0 |
+| passos | https://freesound.org/s/272547/ | lino_11c_sneakers_run.wav | sturmankin | CC0 1.0 |
+| passos | https://freesound.org/s/273115/ | paving_11c_sneakers_run.wav | sturmankin | CC0 1.0 |
+| passos | https://freesound.org/s/273406/ | wood_11c_sneakers_run.wav | sturmankin | CC0 1.0 |
+| passos | https://freesound.org/s/278925/ | soil_11c_sneakers_run.wav | sturmankin | CC0 1.0 |
+| passos | https://freesound.org/s/278930/ | soil_17c_boots_run.wav | sturmankin | CC0 1.0 |
+| passos | https://freesound.org/s/316571/ | Water_Paddle_med_000.wav | EpicWizard | CC0 1.0 |
+| passos | https://freesound.org/s/316577/ | Water_Paddle_soft_021.wav | EpicWizard | CC0 1.0 |
+| passos | https://freesound.org/s/316579/ | Water_Paddle_med_017.wav | EpicWizard | CC0 1.0 |
+| passos | https://freesound.org/s/316582/ | Water_Paddle_med_016.wav | EpicWizard | CC0 1.0 |
+| passos | https://freesound.org/s/316584/ | Water_Paddle_soft_020.wav | EpicWizard | CC0 1.0 |
+| passos | https://freesound.org/s/316589/ | Water_Paddle_med_004.wav | EpicWizard | CC0 1.0 |
+| passos | https://freesound.org/s/316597/ | Water_Paddle_soft_024.wav | EpicWizard | CC0 1.0 |
+| passos | https://freesound.org/s/316598/ | Water_Paddle_soft_023.wav | EpicWizard | CC0 1.0 |
+| passos | https://freesound.org/s/346692/ | Body fall_04.wav | Adam_N | CC0 1.0 |
+| passos | https://freesound.org/s/346693/ | Body fall_03.wav | Adam_N | CC0 1.0 |
+| passos | https://freesound.org/s/346694/ | Body fall_02.wav | Adam_N | CC0 1.0 |
+| passos | https://freesound.org/s/346695/ | Body fall_01.wav | Adam_N | CC0 1.0 |
+| passos | https://freesound.org/s/401346/ | SFX_Steps_Gravel_Run.wav | GiocoSound | CC0 1.0 |
+| passos | https://freesound.org/s/406757/ | WaterVariations-004.wav | kretopi | CC0 1.0 |
+| passos | https://freesound.org/s/406771/ | WaterVariations-018.wav | kretopi | CC0 1.0 |
+| passos | https://freesound.org/s/406774/ | WaterVariations-015.wav | kretopi | CC0 1.0 |
+| passos | https://freesound.org/s/411148/ | running in grass | ETM654 | CC0 1.0 |
+| passos | https://freesound.org/s/421134/ | Footstep_Metal_1.wav | GiocoSound | CC0 1.0 |
+| passos | https://freesound.org/s/421147/ | Footstep_Metal_Crouch_1.wav | GiocoSound | CC0 1.0 |
 
 ---
 

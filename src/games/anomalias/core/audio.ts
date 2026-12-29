@@ -5,6 +5,8 @@
  *  com pan estéreo (de que lado vem).
  * ============================================================ */
 import { audio } from '../../../core/audio';
+import { stepSound, type StepFloor } from '../../../3d/fpkit/steps';
+import { aquecePassos } from '../../../audio/packs/passos';
 
 type Out = { ctx: AudioContext; out: AudioNode; rev: AudioNode };
 
@@ -27,6 +29,7 @@ export class AnoAudio {
       this.master = o.ctx.createGain();
       this.master.gain.value = 0.9;
       this.master.connect(o.out);
+      aquecePassos();
     }
     if (this.o.ctx.state === 'suspended') void this.o.ctx.resume().catch(() => undefined);
     return this.o;
@@ -191,9 +194,10 @@ export class AnoAudio {
   }
 
   /* ------------------------------ efeitos ------------------------------ */
-  step(): void {
-    this.burst(0.07, 0.07, 260 + Math.random() * 80, { q: 0.8 });
-    this.tone(70 + Math.random() * 20, 0.06, 'sine', 0.05);
+  private foot: 1 | -1 = 1;
+  step(floor: StepFloor = 'tile'): void {
+    this.foot = this.foot > 0 ? -1 : 1;
+    if (this.ok()) stepSound(floor, 0.5, this.foot);
   }
   click(): void {
     this.tone(900, 0.05, 'triangle', 0.08, { slide: 1.3 });

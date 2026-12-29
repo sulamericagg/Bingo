@@ -163,7 +163,7 @@ class JSynth {
     this.world.connect(this.uw).connect(engine.ambIn);
     this.ui = engine.uiIn as GainNode;
     this.revIn = ctx.createGain();
-    this.revIn.connect(engine.musicRev);
+    this.revIn.connect(engine.sfxRev); // eco do mar e dos trovões: a Música fica fechada durante o jogo
     // eco das melodias
     this.delay = ctx.createDelay(1.5);
     this.delay.delayTime.value = (60 / 96) * 0.75;
@@ -1839,9 +1839,9 @@ definePack({
     place: D((s) => s.place(null), 0.8),
     creak: D((s) => s.creak(s.out, s.at0, 0.04), 0.6, { db: -8, cool: 2.5 }),
     crack: D((s) => s.crack(null), 1.4, { duck: 0.4 }),
-    stepWood: D((s) => s.step('wood'), 0.16, { db: -9, pitch: 80, cool: 0.15 }),
-    stepSand: D((s) => s.step('sand'), 0.16, { db: -10, pitch: 80, cool: 0.15 }),
-    stepWater: D((s) => s.step('water'), 0.35, { db: -8, cool: 0.15 }),
+    stepWood: D((s) => s.step('wood'), 0.16, { db: -9, pitch: 80, cool: 0.15, rec: 'passos.wood' }),
+    stepSand: D((s) => s.step('sand'), 0.16, { db: -10, pitch: 80, cool: 0.15, rec: 'passos.sand' }),
+    stepWater: D((s) => s.step('water'), 0.35, { db: -8, cool: 0.15, rec: 'passos.water' }),
     jump: D((s) => s.jump(), 0.2, { db: -6 }),
     land: D((s) => s.land(0.6), 0.25, { db: -4 }),
     plunge: D((s) => s.plunge(), 1.4),

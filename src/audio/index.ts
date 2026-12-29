@@ -29,7 +29,7 @@ export { enterGame, enterHub } from './glue';
 export * as dsp from './dsp';
 export * as lib from './packs/lib';
 
-export type Material = 'dirt' | 'stone' | 'wood' | 'sand' | 'glass' | 'leaves' | 'snow' | 'metal';
+export type Material = 'dirt' | 'stone' | 'wood' | 'sand' | 'glass' | 'leaves' | 'snow' | 'metal' | 'gravel' | 'cloth';
 
 export const sfx = {
   play(name: string, o?: PlayOpts): SoundHandle | null {

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { t } from '../../../i18n';
 import { audio } from '../../../core/audio';
 import { digSound } from '../../../audio/hooks'; // AUDIO
+import { pisoDe } from './som';
 import { tap } from '../../../core/haptics';
 import { addCoins } from '../../../core/economy';
 import { reportRun } from '../../../hub/registry';
@@ -35,7 +36,7 @@ import { ITEM } from './items';
 import { Wreck, playIntro } from './intro';
 import { forestSolo, setForestSolo } from '../touchcfg';
 import { ajudantesCount, onAjudantes } from '../../../ui/ajudantes';
-import { FpCamera, FpController, FpFly, FpStance, HeightGround, fpTuning, type FpCollider } from '../../../3d/fpkit';
+import { FpCamera, FpController, FpFly, FpStance, FpSteps, HeightGround, fpTuning, type FpCollider } from '../../../3d/fpkit';
 
 const TAU = Math.PI * 2;
 const EYE = 1.6;
@@ -1150,6 +1151,18 @@ export class WorldGame {
     if (this.fly.on) fp.speedK = 0; // sem balanço de passo no ar
     const len = fp.speedK;
     this.walkT += len * dt * 9;
+    // passo por piso, braçada e queda (gravados)
+    const sw = this._sw;
+    sw.swimming = swim;
+    sw.stroke = this.walkT * 0.6;
+    sw.depth = Math.max(0, wl - this.py);
+    sw.dive = under ? 1 : 0;
+    const piso = fp.grounded || fp.landed > 0 ? pisoDe(this) : 'dirt';
+    this.steps.update(this.fpc.bob, { grounded: fp.grounded, speedK: len, crouched: st.crouched, swim: sw }, piso);
+    if (fp.landed > 0) {
+      if (!flying) this.steps.land(fp.landed, sw.depth > 0.1 ? 'water' : piso);
+      fp.landed = 0;
+    }
     const fc = this.fpc;
     fc.extraY = -st.eyeDrop;
     fc.yaw = this.yaw;
@@ -1163,6 +1176,8 @@ export class WorldGame {
     this.poseHand(dt, len);
     this.phys.moveKin(this.pBody, this.px, this.py + 0.9, this.pz, this.yaw, 0, 0, dt);
   }
+  private steps = new FpSteps();
+  private _sw = { swimming: false, stroke: 0, depth: 0, dive: 0 };
   /** nível da água como "chão" ao nadar (cabeça para fora) */
   private swimFloor = -Infinity;
   /** chão debaixo do corpo em (x,z) — terreno/caverna, blocos, construções (procurando de pé + meio bloco) */

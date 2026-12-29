@@ -103,8 +103,8 @@ definePack({
     stepHard: S((v) => {
       knock(v, { fs: [240, 620], dur: 0.035, vol: 0.13, q: 3, kind: 'pink' });
       if (v.r() < 0.3) squeak(v);
-    }, 0.1, { pitch: 120, max: 4, variants: 4 }),
-    stepSoft: S((v) => noise(v, { kind: 'pink', dur: 0.09, vol: 0.13, f: 1100, f2: 600, q: 0.7, a: 0.008 }), 0.12, { pitch: 140, max: 4, variants: 4 }),
+    }, 0.1, { pitch: 80, max: 4, variants: 4, rec: 'passos.tile', db: -4 }),
+    stepSoft: S((v) => noise(v, { kind: 'pink', dur: 0.09, vol: 0.13, f: 1100, f2: 600, q: 0.7, a: 0.008 }), 0.12, { pitch: 80, max: 4, variants: 4, rec: 'passos.sand', db: -5 }),
     jump: S(both(swish(420, 1300, 0.16, 0.16), (v) => squeak(v)), 0.24, { pitch: 80 }),
     land: S(thud(110, 0.09, 0.32), 0.14, { pitch: 80, max: 3 }),
     dive: S((v) => {

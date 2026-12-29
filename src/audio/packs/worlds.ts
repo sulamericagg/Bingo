@@ -49,7 +49,7 @@ definePack({
     step: S((v) => {
       noise(v, { kind: 'brown', dur: 0.08, vol: 0.4, ft: 'lowpass', f: 500 });
       leaves(0.1, 0.06)(v);
-    }, 0.12, { max: 3 }),
+    }, 0.12, { max: 3, rec: 'passos.leaves', db: -8, pitch: 70 }),
     /* ambiente e eventos */
     fireBed: S(fireBed(0.3, 8), 8, { loop: true, stereo: true, bus: 'amb', db: -2 }),
     crickets: S(cricketsBed(0.08, 8, 3), 8, { loop: true, stereo: true, bus: 'amb', db: -6 }),
@@ -89,6 +89,8 @@ const mats = {
   leaves: leaves(0.45, 0.22),
   snow: both(sand(0.25, 0.12), (v) => noise(v, { kind: 'pink', dur: 0.15, vol: 0.3, ft: 'lowpass', f: 900 })),
   metal: metalClick(1500, 0.4),
+  gravel: both(rocks(12, 0.35, 0.12), sand(0.3, 0.12)),
+  cloth: (v: V) => noise(v, { kind: 'pink', dur: 0.16, vol: 0.4, ft: 'lowpass', f: 1100 }),
 };
 const stepOf = (m: keyof typeof mats) => {
   switch (m) {
@@ -98,6 +100,10 @@ const stepOf = (m: keyof typeof mats) => {
       return woodClick(420, 0.4);
     case 'sand':
       return sand(0.3, 0.08);
+    case 'gravel':
+      return both(rocks(5, 0.25, 0.06), sand(0.2, 0.08));
+    case 'cloth':
+      return (v: V) => noise(v, { kind: 'brown', dur: 0.08, vol: 0.4, ft: 'lowpass', f: 420 });
     case 'leaves':
       return leaves(0.3, 0.08);
     case 'snow':
@@ -116,7 +122,7 @@ const MAT_SOUNDS: Record<string, ReturnType<typeof S>> = {};
 for (const m of Object.keys(mats) as (keyof typeof mats)[]) {
   MAT_SOUNDS[`dig_${m}`] = S(mats[m], m === 'glass' ? 0.8 : 0.4, { max: 4, pitch: 70 });
   MAT_SOUNDS[`break_${m}`] = S(both(mats[m], later(0.04, mats[m]), (v) => thump(v, { f: 100, dur: 0.15, vol: 0.3 })), m === 'glass' ? 0.9 : 0.55, { max: 3, pitch: 60, db: 2 });
-  MAT_SOUNDS[`step_${m}`] = S(stepOf(m), 0.15, { max: 3, pitch: 80, db: -8 });
+  MAT_SOUNDS[`step_${m}`] = S(stepOf(m), 0.15, { max: 3, pitch: 80, db: -8, rec: `passos.${m === 'glass' ? 'tile' : m === 'cloth' ? 'carpet' : m}` });
 }
 definePack({
   id: 'floresta',

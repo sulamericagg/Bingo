@@ -13,6 +13,7 @@
  * ============================================================ */
 import { engine, holdParam } from './engine';
 import { hash, rng, type V } from './dsp';
+import { amostras, bancoPronto, temGravado } from './gravado';
 
 export type Recipe = (v: V) => void;
 export type BusId = 'sfx' | 'ui' | 'voice' | 'amb';
@@ -42,6 +43,8 @@ export interface SoundDef {
   loop?: boolean;
   /** estéreo (2 sementes L/R) — bom para ambientes */
   stereo?: boolean;
+  /** gravação 'banco.som' (src/audio/gravado.ts): toca no lugar da receita; sem o arquivo, a receita vale */
+  rec?: string;
   /** não normaliza (usa o nível bruto da receita × db) */
   raw?: boolean;
 }
@@ -100,6 +103,8 @@ export interface PlayOpts {
   force?: boolean;
   /** variante fixa */
   variant?: number;
+  /** sorteia só nesta parte das variantes (0..1): nos passos, 0 = pisada leve, 1 = forte */
+  parte?: [number, number];
 }
 
 export interface SoundHandle {
@@ -242,6 +247,21 @@ function normalize(bufs: AudioBuffer[], def: SoundDef): void {
     }
 }
 
+/** espera um instante pela gravação; se ela demorar (rede), a síntese assume e a gravação entra quando chegar */
+function gravado(key: string, rec: string): Promise<AudioBuffer[] | null> {
+  const vem = amostras(rec);
+  if (bancoPronto(rec)) return vem;
+  return Promise.race([
+    vem,
+    new Promise<null>((r) =>
+      setTimeout(() => {
+        r(null);
+        void vem.then((b) => b && cache.delete(key));
+      }, 1200),
+    ),
+  ]);
+}
+
 /** renderiza (ou devolve do cache) as variantes de um som */
 export function prepare(key: string, def: SoundDef, sr?: number): Promise<AudioBuffer[] | null> {
   const have = cache.get(key);
@@ -252,7 +272,8 @@ export function prepare(key: string, def: SoundDef, sr?: number): Promise<AudioB
   const rate = sr ?? engine.ctx?.sampleRate ?? 44100;
   const n = Math.max(1, def.variants ?? (def.loop ? 1 : 3));
   const seed = hash(key);
-  const p = Promise.all([...Array(n)].map((_, i) => renderVariant(def, seed + i * 101, rate)))
+  const sint = () => Promise.all([...Array(n)].map((_, i) => renderVariant(def, seed + i * 101, rate)));
+  const p = (def.rec && temGravado(def.rec) ? gravado(key, def.rec).then((b) => b ?? sint()) : sint())
     .then((bufs) => {
       normalize(bufs, def);
       cache.set(key, bufs);
@@ -272,7 +293,8 @@ export function prepare(key: string, def: SoundDef, sr?: number): Promise<AudioB
 export async function preloadPack(id: string): Promise<void> {
   const p = packs.get(id);
   if (!p || !engine.ctx) return;
-  const names = Object.keys(p.sounds);
+  // 'base' é aquecido já no menu: as gravações dele ficam para quando um jogo pedir
+  const names = Object.keys(p.sounds).filter((n) => id !== 'base' || !p.sounds[n].rec);
   for (let i = 0; i < names.length; i += 4) {
     await Promise.all(names.slice(i, i + 4).map((n) => prepare(`${id}.${n}`, p.sounds[n])));
     await new Promise((r) => setTimeout(r, 0));
@@ -285,6 +307,24 @@ export function setActivePack(id: string): void {
 }
 
 /* ----------------------------- tocar ----------------------------- */
+/** sorteia a variante sem repetir as que acabaram de tocar (duas últimas; uma só, se há poucas) */
+const ultimas = new Map<string, number[]>();
+export function sorteia(key: string, n: number, parte?: [number, number]): number {
+  let a = 0;
+  let b = n;
+  if (parte) {
+    a = Math.min(n - 1, Math.floor(parte[0] * n));
+    b = Math.max(a + 1, Math.ceil(parte[1] * n));
+  }
+  const u = ultimas.get(key) ?? [];
+  const evita = u.slice(0, b - a >= 4 ? 2 : 1);
+  const op: number[] = [];
+  for (let i = a; i < b; i++) if (!evita.includes(i)) op.push(i);
+  const v = op.length ? op[Math.floor(Math.random() * op.length)] : a;
+  ultimas.set(key, [v, ...u].slice(0, 2));
+  return v;
+}
+
 function busNode(b: BusId | undefined): AudioNode {
   switch (b) {
     case 'ui':
@@ -306,7 +346,7 @@ function start(key: string, def: SoundDef, bufs: AudioBuffer[], o: PlayOpts, whe
   while (mine.length >= max) kill(mine.shift()!);
   while (live.length >= MAX_TOTAL) kill(live[0]);
   const src = c.createBufferSource();
-  const vi = o.variant ?? Math.floor(Math.random() * bufs.length);
+  const vi = o.variant ?? sorteia(key, bufs.length, o.parte);
   src.buffer = bufs[vi % bufs.length];
   const cents = (Math.random() * 2 - 1) * (def.pitch ?? 35);
   src.playbackRate.value = (o.rate ?? 1) * Math.pow(2, cents / 1200);

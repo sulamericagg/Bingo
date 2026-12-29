@@ -75,7 +75,7 @@ export const BASE = definePack({
     }, 0.3),
     paint: S((v) => noise(v, { kind: 'pink', dur: 0.1, vol: 0.15, f: 900, q: 0.7 }), 0.12),
     sparkle: S(sparkle(91, 6, 0.14, 0.07), 0.8, { rev: 0.25 }),
-    step: S((v) => tone(v, { f: 90 + v.r() * 30, f2: 70, dur: 0.05, vol: 0.12 }), 0.07, { max: 3 }),
+    step: S((v) => tone(v, { f: 90 + v.r() * 30, f2: 70, dur: 0.05, vol: 0.12 }), 0.07, { max: 3, rec: 'passos.wood', db: -8, pitch: 70 }),
     pop: S(bubble(800, 0.4, 0.35), 0.1),
     chop: S((v) => {
       knock(v, { fs: [800, 1900], dur: 0.05, vol: 0.3, q: 8 });
