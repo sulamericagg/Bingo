@@ -30,7 +30,7 @@ const FLOOR = {
 uniform mat4 textureMatrix; varying vec4 vU; varying vec3 vW;
 void main() { vU = textureMatrix * vec4(position, 1.0); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
-uniform sampler2D tDiffuse; uniform float uRef; varying vec4 vU; varying vec3 vW;
+uniform sampler2D tDiffuse; uniform float uRef; uniform float uWet; varying vec4 vU; varying vec3 vW;
 float h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
 float ln(float d, float w) { float a = fwidth(d) + 1e-4; return smoothstep(w + a, w - a, abs(d)); }
@@ -45,15 +45,18 @@ void main() {
   vec2 q = max(abs(p - vec2(0.0, 2.1)) - vec2(0.85, 3.55), 0.0); float ao = exp(-dot(q, q) * 1.5); c *= 1.0 - 0.82 * ao;
   // luz das lâmpadas caindo no chão
   float d = length(p - vec2(0.0, 2.1)); c *= 1.5 * (0.35 + 0.65 * exp(-d * d * 0.012));
+  // poça da lavagem: abre em volta do caminhão, com beirada irregular
+  float pd = uWet * smoothstep(0.0, 0.16, uWet * 1.25 - length(max(abs(p - vec2(0.0, 2.1)) - vec2(1.0, 3.8), 0.0)) * 0.3 + (ns(p * 1.1) - 0.5) * 0.55);
+  c *= 1.0 - 0.45 * pd;
   vec3 V = normalize(cameraPosition - vW); float fr = 0.1 + 0.75 * pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
   vec3 r = vec3(0.5, 0.52, 0.55) * 0.35;
   if (uRef > 0.5) {
-    vec2 u = vU.xy / vU.w; u += (vec2(ns(p * 14.0), ns(p * 14.0 + 7.0)) - 0.5) * 0.004;
+    vec2 u = vU.xy / vU.w; u += (vec2(ns(p * 14.0), ns(p * 14.0 + 7.0)) - 0.5) * 0.004 * (1.0 - 0.8 * pd);
     float s = 0.0035; r = texture2D(tDiffuse, u).rgb * 0.36;
     r += (texture2D(tDiffuse, u + vec2(0.0, s)).rgb + texture2D(tDiffuse, u - vec2(0.0, s)).rgb) * 0.2;
     r += (texture2D(tDiffuse, u + vec2(s * 0.7, 0.0)).rgb + texture2D(tDiffuse, u - vec2(s * 0.7, 0.0)).rgb) * 0.12;
   }
-  gl_FragColor = vec4(mix(c, r, fr * (0.75 + 0.35 * n) * (1.0 - 0.5 * paint)), 1.0);
+  gl_FragColor = vec4(mix(c, r, clamp(fr * (0.75 + 0.35 * n) * (1.0 - 0.5 * paint) + pd * (0.2 + 0.25 * fr), 0.0, 0.94)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -162,6 +165,10 @@ export class Garage {
   private env: THREE.Texture | null = null;
   private fresh = true;
   on = false;
+  /** chão molhado 0..1 */
+  wet = 0;
+  /** ferramenta na mão: recebe o dedo em −1..1 (nulo = soltou) e diz se usou o toque */
+  tool: ((x: number | null, y?: number) => boolean) | null = null;
   /** área livre da tela para o caminhão: [esquerda, topo, direita, baixo] em pontos */
   readonly free = [0, 0, 0, 0];
 
@@ -190,7 +197,7 @@ export class Garage {
     if (px) this.rt = new THREE.WebGLRenderTarget(px, px >> 1, { type: THREE.HalfFloatType, samples: tier >= 2 ? 4 : 0 });
     this.floor = new THREE.Mesh(
       geo,
-      new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: this.rt?.texture ?? null }, textureMatrix: { value: new THREE.Matrix4() }, uRef: { value: px ? 1 : 0 } }, vertexShader: FLOOR.vertexShader, fragmentShader: FLOOR.fragmentShader }),
+      new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: this.rt?.texture ?? null }, textureMatrix: { value: new THREE.Matrix4() }, uRef: { value: px ? 1 : 0 }, uWet: { value: 0 } }, vertexShader: FLOOR.vertexShader, fragmentShader: FLOOR.fragmentShader }),
     );
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.position.set(0, 0, CZ);
@@ -298,6 +305,11 @@ export class Garage {
     const a = (this.truck.cockpit as unknown as { arms?: { group: THREE.Object3D } }).arms;
     if (a) a.group.visible = on;
   }
+  /** dá a volta no caminhão */
+  turn(a: number): void {
+    this.idle = 0;
+    this.to.yaw += a;
+  }
   drag(dx: number, dy: number): void {
     this.idle = 0;
     this.to.yaw -= dx * (isIn(this.spot) ? -0.005 : 0.008);
@@ -314,7 +326,7 @@ export class Garage {
     this.idle += dt;
     this.n++;
     // parado: passeia devagar em volta
-    if (this.idle > 5 && !isIn(this.spot) && this.spot !== 'capa') to.yaw += dt * 0.05 * Math.sin(this.time * 0.14);
+    if (this.idle > 5 && !this.tool && !isIn(this.spot) && this.spot !== 'capa') to.yaw += dt * 0.05 * Math.sin(this.time * 0.14);
     const k = 1 - Math.exp(-dt * 5);
     this.yaw += (to.yaw - this.yaw) * k;
     this.pitch += (to.pitch - this.pitch) * k;
@@ -358,6 +370,8 @@ export class Garage {
     }
     this.r.toneMapping = THREE.ACESFilmicToneMapping;
     this.r.toneMappingExposure = 1.02;
+    const fl = (this.floor.material as THREE.ShaderMaterial).uniforms;
+    fl.uWet.value += (this.wet - fl.uWet.value) * Math.min(1, dt * 1.5);
     this.r.setRenderTarget(null);
     this.mirror();
     this.r.render(this.scene, cam);

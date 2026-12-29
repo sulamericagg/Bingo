@@ -9,26 +9,32 @@ import type { Hauler } from '../../../3d/vehicle/custom/hauler';
 import { audio } from '../../../core/audio';
 import type { Tier } from '../../../core/quality';
 import { t } from '../../../i18n';
-import { myFace } from '../../../party/face';
-import { rewardedAvailable, showRewarded } from '../../../services/ads';
 import { paintThumbs } from '../../../ui/itemthumb';
 import { speak } from '../../voo/voice';
-import type { Job, Sky } from '../freight';
+import { TOWNS, type Job, type Sky } from '../freight';
+import { host as home } from '../host';
 import type { Slot } from '../save';
 import { cargoName, cargoPic } from './cargo3d';
+import { Crew } from './crew';
 import { Freights } from './freights';
 import { Garage } from './garage';
 import { claimGoal, goalNow, type GoalKind } from './goals';
 import { defineParts, dropParts, truckPic } from './parts3d';
-import { companyLevel, levelPart, settle } from './staff';
+import { clock, companyLevel, levelPart, settle, type Receipt } from './staff';
 import { mine } from './trucks';
+import { CREW_WAIT, type Lot, type Mate } from './market';
+import { Online } from './online';
+import { Room } from './room';
 import { COIN, esc, fmt, h, I, short, taps, type Desk, type Page, type Tab } from './ui';
 import { openWheel, wheelReady } from './wheel';
+import { openSend } from './send';
 import { Workshop } from './workshop';
 
 export interface OfficeOn {
   slot: Slot;
   firm: string;
+  /** número da transportadora (1 a 3) */
+  no: number;
   truck: Hauler;
   renderer: THREE.WebGLRenderer;
   tier: Tier;
@@ -37,6 +43,8 @@ export interface OfficeOn {
   save(): void;
   back(): void;
   take(j: Job): void;
+  /** comboio: todos da sala abrem a mesma estrada pelo código; o primeiro da lista lidera */
+  convoy(j: Job, code: string, lead: boolean, n: number): void;
 }
 const AD = 2500;
 export class Office {
@@ -61,11 +69,17 @@ export class Office {
       s: on.slot,
       garage: this.garage,
       firm: on.firm,
-      sync: () => this.sync(),
+      sync: (again) => {
+        if (again) this.plan = '';
+        this.sync();
+      },
       modal: (html, cls, onClose) => this.modal(html, cls, onClose),
       say: (x, tone) => this.say(x, tone),
       go: (k) => this.go(k),
-      leave: (j) => this.weather(j),
+      board: () => this.freights.board(),
+      grab: (l) => this.grab(l),
+      // hospedeiro sem amigos (aplicativo próprio): frete de comboio é um frete comum, sem sala de espera
+      leave: (j, l) => (l?.job.crew && home().friends ? void this.sit(l) : this.weather(j, l)),
     };
     const tabs: [Tab, string][] = [['fretes', t('ouro.t.jobs', 'Fretes')], ['oficina', t('ouro.t.shop', 'Oficina')], ['empresa', t('ouro.t.firm', 'Empresa')], ['online', t('ouro.t.online', 'Online')]];
     this.el.innerHTML = `<div class="oe-touch"></div>
@@ -78,13 +92,15 @@ export class Office {
       <div class="oe-foot"><p></p></div>
       <button class="oe-ad" data-k="ad" hidden>${I.video}<span>${esc(t('ouro.ad', 'Ver vídeo'))}</span><b>+${fmt(AD)}${COIN}</b></button>
       <div class="oe-says" aria-live="polite"></div>`;
-    this.el.querySelector('.oe-face')!.appendChild(myFace(72));
+    this.el.querySelector('.oe-face')!.appendChild(home().cast.me(34));
     taps(this.el.querySelector('.oe-top')!, (k, v) => this.act(k, v));
     taps(this.el.querySelector('.oe-side')!, (k, v) => this.act(k, v));
     this.el.querySelector('.oe-ad')!.addEventListener('click', () => void this.ad());
-    this.freights = new Freights(this.desk);
+    this.freights = new Freights(this.desk, on.no);
     this.pages.fretes = this.freights;
     this.pages.oficina = new Workshop(this.desk, on.truck);
+    this.pages.empresa = new Crew(this.desk);
+    this.pages.online = new Online(this.desk, this.freights);
     this.drag(this.el.querySelector('.oe-touch')!);
   }
   private act(k: string, v: string): void {
@@ -105,12 +121,16 @@ export class Office {
   open(): void {
     this.host.appendChild(this.el);
     this.garage.enter();
-    settle(this.on.slot.co, Date.now());
+    this.on.truck.paint.grime(mine(this.on.slot).dirt ?? 0);
+    this.time();
     this.freights.reset();
     this.go(this.tab, true);
     this.sync();
   }
   close(): void {
+    this.room?.r.close();
+    this.room = null;
+    this.freights.close();
     for (const m of [...this.modals]) m.close();
     this.pages[this.tab]?.hide();
     this.garage.leave(this.on.road);
@@ -123,6 +143,10 @@ export class Office {
   }
   /** botão de voltar do aparelho: fecha a janela aberta. Falso = não havia nada para fechar */
   back(): boolean {
+    if (this.room) {
+      this.stand();
+      return true;
+    }
     const m = this.modals.at(-1);
     m?.close();
     return !!m;
@@ -154,11 +178,11 @@ export class Office {
     q('.oe-lvl b').textContent = t('ouro.level', 'Nível {n}', { n: companyLevel(s.co.xp) });
     q('.oe-lvl u').style.width = `${Math.round(levelPart(s.co.xp) * 100)}%`;
     q('.oe-whl em').hidden = !wheelReady(s);
-    q('.oe-ad').hidden = !rewardedAvailable();
+    q('.oe-ad').hidden = !home().ad?.ready();
     const c = s.co;
     const drv = Math.floor(c.road / 60);
     const parts: [string, string][] = [
-      [t('ouro.n.drivers', 'Motoristas'), fmt(c.staff.length)], [t('ouro.n.routes', 'Rotas dos motoristas'), fmt(c.staffTrips)], [t('ouro.n.trucks', 'Caminhões'), fmt(s.fleet.length + c.staff.filter((d) => d.truck).length)],
+      [t('ouro.n.drivers', 'Motoristas'), fmt(c.staff.length)], [t('ouro.n.routes', 'Rotas dos motoristas'), fmt(c.staffTrips)], [t('ouro.n.trucks', 'Caminhões'), fmt(s.fleet.length)],
       [t('ouro.n.trips', 'Suas viagens'), fmt(s.trips)], [t('ouro.n.km', 'Quilômetros'), fmt(s.km + c.staffKm)], [t('ouro.n.time', 'Tempo ao volante'), `${Math.floor(drv / 60)}h${String(drv % 60).padStart(2, '0')}`],
     ];
     const line = parts.map(([a, b]) => `<span>${esc(a)}: <b>${b}</b></span>`).join('');
@@ -169,6 +193,27 @@ export class Office {
     }
     this.goal();
     this.on.save();
+    this.remind();
+  }
+  /** põe a hora da empresa em dia e fecha as viagens que acabaram */
+  private awake = performance.now();
+  private time(): Receipt[] {
+    const { slot } = this.on;
+    const { feed } = this.freights;
+    const ms = performance.now();
+    clock(slot.co, Date.now(), feed.online ? feed.now() * 1000 : null, ms - this.awake);
+    this.awake = ms;
+    return settle(slot);
+  }
+  private plan = '';
+  /** aviso no celular para cada motorista que volta com o jogo fechado */
+  private remind(): void {
+    const { co } = this.on.slot;
+    const L = co.staff.filter((d) => d.run);
+    const sig = L.map((d) => `${d.id}:${d.run!.t1}`).join();
+    if (sig === this.plan) return;
+    this.plan = sig;
+    home().remind?.plan(L.map((d) => ({ at: Date.now() + d.run!.t1 - co.at, title: t('ouro.no.t', 'Viagem concluída!'), body: t('ouro.no.b', '{n} chegou em {c}. Venha receber!', { n: d.name, c: TOWNS[d.run!.job.to] }) })));
   }
   private goal(): void {
     const s = this.on.slot;
@@ -205,7 +250,7 @@ export class Office {
     return m;
   }
   /** hora e tempo antes de sair */
-  private weather(j: Job): void {
+  private weather(j: Job, lot?: Lot): void {
     let hour = '';
     let sky = '';
     const opt = (g: string, v: string, ic: string, name: string) => `<button class="oe-wo" data-k="${g}" data-v="${v}">${ic}<span>${esc(name)}</span></button>`;
@@ -213,19 +258,23 @@ export class Office {
     const m = this.modal(
       `<button class="oe-x" data-k="x" aria-label="${esc(t('ouro.close', 'Fechar'))}">${I.close}</button><h3>${esc(t('ouro.weather', 'Clima'))}</h3>
       <div class="oe-ws2"><div>${opt('hour', 'day', I.sun, t('ouro.w.day', 'Dia'))}${opt('hour', 'night', I.moon, t('ouro.w.night', 'Noite'))}${opt('hour', '', I.dice, rnd)}</div><div>${opt('sky', 'clear', I.sun, t('ouro.w.sun', 'Sol'))}${opt('sky', 'rain', I.rain, t('ouro.w.rain', 'Chuva'))}${opt('sky', '', I.dice, rnd)}</div></div>
-      <button class="oe-go" data-k="go">${esc(t('ouro.play', 'Jogar'))}</button>`,
+      <div class="oe-gos"><button class="oe-dl" data-k="send">${I.crew}<span>${esc(t('ouro.s.send1', 'Mandar motorista'))}</span></button><button class="oe-go" data-k="go">${esc(t('ouro.play', 'Jogar'))}</button></div>`,
       'oe-wx',
     );
     const mark = () => m.el.querySelectorAll<HTMLElement>('.oe-wo').forEach((b) => b.classList.toggle('on', (b.dataset.k === 'hour' ? hour : sky) === b.dataset.v));
     mark();
     taps(m.el, (k, v, b) => {
       if (k === 'x') return m.close();
+      if (k === 'send') {
+        m.close();
+        return openSend(this.desk, { job: j, lot });
+      }
       if (k === 'go') {
         const r = Math.random();
         const q: Job = { ...j, hour: hour === 'day' ? 8 + Math.floor(r * 16) / 2 : hour === 'night' ? (20 + Math.floor(r * 14) / 2) % 24 : j.hour, sky: (sky || j.sky) as Sky };
         if (sky === 'clear' && r > 0.7) q.sky = 'cloudy';
         m.close();
-        this.start(q);
+        void this.start(q, lot);
         return;
       }
       if (k === 'hour') hour = v;
@@ -234,15 +283,79 @@ export class Office {
       mark();
     });
   }
-  private start(j: Job): void {
-    this.on.take(j);
+  private going = false;
+  private async start(j: Job, lot?: Lot): Promise<void> {
+    if (this.going) return;
+    this.going = true;
+    const ok = await this.grab(lot);
+    this.going = false;
+    if (ok) this.on.take(j);
+  }
+  private async grab(lot?: Lot): Promise<boolean> {
+    const r = lot ? await this.freights.feed.take(lot.key) : 'ok';
+    if (!this.el.isConnected) return false;
+    if (r === 'ok') return true;
+    sfx.bump();
+    const who = lot && this.freights.feed.took.get(lot.key)?.name;
+    this.say(who ? t('ouro.r.took', '{n} pegou antes. Escolha outro!', { n: who }) : t('ouro.r.gone', 'Esse frete já foi. Escolha outro!'), 'bad');
+    return false;
+  }
+
+  /* ------------------------------ sala de espera ------------------------------ */
+  private room: { r: Room; lot: Lot; t0: number; wait: number; went: boolean } | null = null;
+  private async sit(lot: Lot): Promise<void> {
+    if (this.going || this.room) return;
+    this.going = true;
+    const { feed } = this.freights;
+    const a = await feed.sit(lot.key);
+    this.going = false;
+    if (!this.el.isConnected) return feed.up(lot.key);
+    const c = feed.crew.get(lot.key);
+    if (a !== 'ok' || !c) {
+      sfx.bump();
+      return this.say(a === 'full' ? t('ouro.r.full', 'Essa sala encheu. Escolha outra!') : t('ouro.r.left', 'Esse comboio já saiu. Escolha outro!'), 'bad');
+    }
+    const r = new Room(this.el, { job: lot.job, me: feed.me.id, cancel: () => this.stand() });
+    // sem internet não há quem esperar: conta curta e vai sozinho
+    this.room = { r, lot, t0: c.t0, wait: feed.online ? CREW_WAIT : 6, went: false };
+    if (!feed.online) r.leave(t('ouro.r.off', 'Sem internet: você vai sozinho'), false);
+    r.set(c.who);
+    speak(t('ouro.r.wait', 'Esperando outros jogadores'));
+    feed.onCrew = () => {
+      const q = this.room && feed.crew.get(this.room.lot.key);
+      if (q && !this.room!.went) (this.room!.t0 = q.t0), this.room!.r.set(q.who);
+    };
+    feed.onGo = (k, code, who) => k === this.room?.lot.key && this.depart(who, code);
+  }
+  /** cancelou: sai da sala, os outros continuam */
+  private stand(): void {
+    const q = this.room;
+    if (!q || q.went) return;
+    this.freights.feed.up(q.lot.key);
+    q.r.close();
+    this.room = null;
+  }
+  private depart(who: Mate[], code: string): void {
+    const q = this.room!;
+    if (q.went) return;
+    q.went = true;
+    q.r.set(who);
+    q.r.leave(t('ouro.r.go', 'Todos prontos. Vamos!'));
+    q.r.clock(0);
+    audio.cash();
+    const me = this.freights.feed.me.id;
+    setTimeout(() => {
+      if (this.room !== q) return;
+      if (code && who.length > 1) this.on.convoy(q.lot.job, code, who[0].id === me, who.length);
+      else this.on.take(q.lot.job);
+    }, 1300);
   }
   private busy = false;
   private async ad(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     try {
-      if (await showRewarded('ouro')) {
+      if (await home().ad?.show()) {
         this.on.slot.money += AD;
         audio.cash();
         this.say(`+${fmt(AD)}`);
@@ -254,15 +367,23 @@ export class Office {
   }
   private drag(el: HTMLElement): void {
     const pts = new Map<number, [number, number]>();
+    // dedo que está usando a ferramenta (jato) não gira a garagem
+    let held = -1;
+    const tool = (e: PointerEvent): boolean => {
+      const b = el.getBoundingClientRect();
+      return !!this.garage.tool?.(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2);
+    };
     const gap = () => {
       const [a, b] = [...pts.values()];
       return Math.hypot(a[0] - b[0], a[1] - b[1]);
     };
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
+      if (held < 0 && !pts.size && tool(e)) return void (held = e.pointerId);
       pts.set(e.pointerId, [e.clientX, e.clientY]);
     });
     el.addEventListener('pointermove', (e) => {
+      if (e.pointerId === held) return void tool(e);
       const p = pts.get(e.pointerId);
       if (!p) return;
       const was = pts.size === 2 ? gap() : 0;
@@ -271,7 +392,13 @@ export class Office {
       p[1] = e.clientY;
       if (was) this.garage.pinch(was / Math.max(20, gap()));
     });
-    const up = (e: PointerEvent) => pts.delete(e.pointerId);
+    const up = (e: PointerEvent) => {
+      if (e.pointerId === held) {
+        held = -1;
+        this.garage.tool?.(null);
+      }
+      pts.delete(e.pointerId);
+    };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
     el.addEventListener('lostpointercapture', up);
@@ -279,6 +406,14 @@ export class Office {
   /** um quadro: relógios das telas e o caminhão no galpão */
   frame(dt: number): void {
     this.freights.tick(dt);
+    const q = this.room;
+    if (q && !q.went) {
+      const { feed } = this.freights;
+      const left = q.t0 + q.wait - feed.now();
+      q.r.clock(left);
+      // a internet caiu com a sala aberta (ou é só você): sai sozinho em vez de ficar preso
+      if (left < (feed.online && q.wait === CREW_WAIT ? -4 : 0)) this.depart([feed.me], '');
+    }
     if (this.tab !== 'fretes') this.pages[this.tab]?.tick?.(dt);
     this.cardT += dt;
     if (this.cardT > 9) {
@@ -287,10 +422,12 @@ export class Office {
       this.goal();
     }
     this.slowT += dt;
-    if (this.slowT > 5) {
+    if (this.slowT > 1) {
       this.slowT = 0;
-      if (settle(this.on.slot.co, Date.now()).length) {
+      const L = this.time();
+      if (L.length) {
         sfx.pop();
+        this.say(t('ouro.s.back', '{n} chegou! Veja o recibo.', { n: L[L.length - 1].who }));
         this.sync();
       }
     }

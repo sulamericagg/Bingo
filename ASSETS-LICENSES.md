@@ -22,3 +22,10 @@ Se no futuro algum modelo/textura externo for adicionado, usar **somente CC0**
 | `mediapipe/vision_wasm_internal.{js,wasm}` (copiados no build de `@mediapipe/tasks-vision@0.10.35` pelo `vite.config.ts`) | npm `@mediapipe/tasks-vision` | Apache-2.0 | 11,2 MB + 0,3 MB |
 
 Tudo roda localmente; nenhuma imagem da câmera sai do aparelho.
+
+## Ouro Truck, aplicativo próprio
+
+| Asset | Origem | Licença | Tamanho |
+|---|---|---|---|
+| `src/ouro-app/fontes/*.woff2` (Barlow Semi Condensed 600, 700 e 800) | npm `@fontsource/barlow-semi-condensed`, versão 6.0.1 no arquivo; projeto https://github.com/jpt/barlow | SIL OFL 1.1 (texto em `src/ouro-app/fontes/OFL.txt`, vai dentro do aplicativo) | cerca de 100 KB |
+| Ícone, abertura e foto do menu | fotografia do caminhão do próprio jogo (`scripts/ouro-app/arte.mjs`) | código do projeto | |

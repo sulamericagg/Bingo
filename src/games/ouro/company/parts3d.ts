@@ -14,6 +14,7 @@ import { buildKit, CHASSIS, type Kit } from '../../../3d/vehicle/kit';
 import { DRAW } from '../../../3d/vehicle/kit/parts';
 import { defineThumbs, itemThumb } from '../../../ui/itemthumb';
 import { engine, one } from './cargo3d';
+import { lance } from './jet';
 import { modelOf, newTruck, type CatId } from './trucks';
 
 let pm: PaintMat | null = null;
@@ -58,6 +59,11 @@ export function defineParts(truck: Hauler): void {
       w.rotation.y = -0.35;
       return dress(w);
     }
+    if ((cat as string) === 'lava') {
+      const g = one(lance, 0, 0);
+      g.rotation.set(0.35, -0.9, 0);
+      return g;
+    }
     if (cat === 'engine') return one((b) => engine(b, Number(id)), 0);
     if (cat === 'livery' || cat === 'finish') {
       demo ??= kitOf(newTruck(modelOf('carcara')).look);
@@ -95,6 +101,7 @@ const paintAll = (o: THREE.Object3D, m: THREE.Material): THREE.Object3D => {
   return o;
 };
 export const partPic = (cat: CatId, v: string, size: number): string => itemThumb('ouro-peca', `${cat}:${v}`, size);
+export const washPic = (size: number): string => itemThumb('ouro-peca', 'lava:jato', size);
 export const truckPic = (id: string, size: number): string => itemThumb('ouro-frota', id, size);
 export function dropParts(): void {
   demo?.dispose();

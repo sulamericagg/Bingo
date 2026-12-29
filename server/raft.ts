@@ -4,6 +4,7 @@
  * Também serve o Bloop Pink (Minha Loja em grupo): /api/pink/room/<CÓDIGO> → idFromName('pink:room:<CÓDIGO>'),
  * mesmo protocolo (o anfitrião = dono da loja; o save dele manda). Sem classe nova nem migração.
  * E o Ouro Truck (comboio de até 6): /api/ouro/room/<CÓDIGO> → 'ouro:room:<CÓDIGO>', idem.
+ * O mural de fretes do Ouro (um por cidade, 'ouro:mural:<n>') também mora nesta classe: server/ouro-mural.ts.
  *
  * Dois papéis na mesma classe (como o RaftRoom):
  *  - sala (idFromName('room:<CÓDIGO>')): RELÉ para até 4 Bloops na mesma jangada. O anfitrião (quem criou)
@@ -27,6 +28,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { helloOk } from './account-api';
 import { hub } from './friends';
+import { Mural } from './ouro-mural';
 import { safeName } from './moderation';
 import { cleanName, HttpError, json, PLAYER_ID_RE, readJson } from './util';
 
@@ -58,12 +60,17 @@ export interface RaftInvite {
 
 export class RaftRoom extends DurableObject<Env> {
   private rate = new Map<string, { n: number; at: number }>();
+  private mur: Mural | null = null;
+  private get mural(): Mural {
+    return (this.mur ??= new Mural(this.ctx));
+  }
 
   /* ============================== sala ============================== */
 
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket' }, 426);
     const u = new URL(req.url);
+    if (u.searchParams.has('mural')) return this.mural.join(u);
     const code = u.searchParams.get('code') ?? '';
     const id = u.searchParams.get('id') ?? '';
     const auto = u.searchParams.get('auto') === '1';
@@ -144,6 +151,7 @@ export class RaftRoom extends DurableObject<Env> {
     if (typeof data !== 'string') return;
     const a = ws.deserializeAttachment() as Att | null;
     if (!a) return;
+    if (Mural.owns(a)) return this.mural.message(ws, data);
     if (data.length > (a.host ? HOST_MAX : GUEST_MAX)) return;
     const now = Date.now();
     const r = this.rate.get(a.id) ?? { n: 0, at: now };
@@ -166,6 +174,7 @@ export class RaftRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket): Promise<void> {
     const a = ws.deserializeAttachment() as Att | null;
     if (!a) return;
+    if (Mural.owns(a)) return this.mural.gone(ws);
     ws.serializeAttachment(null);
     this.rate.delete(a.id);
     const rest = this.members().filter((m) => m.ws !== ws);
@@ -184,6 +193,10 @@ export class RaftRoom extends DurableObject<Env> {
   }
   async webSocketError(ws: WebSocket): Promise<void> {
     await this.webSocketClose(ws);
+  }
+
+  async alarm(): Promise<void> {
+    await this.mural.alarm();
   }
 
   /* ============================== convites ============================== */
@@ -216,6 +229,14 @@ export async function raftJoin(req: Request, env: Env, code: string, ns: RelayNs
   // reassumir a sala é só para quem provou ser quem diz (conta) — server/account-api.ts
   if (url.searchParams.get('own') === '1' && !(await helloOk(env, url.searchParams.get('vp') ?? '', url.searchParams.get('id') ?? ''))) url.searchParams.delete('own');
   return env.RAFT.get(env.RAFT.idFromName(relayRoomName(ns, code))).fetch(new Request(url.toString(), req));
+}
+
+/** WebSocket: /api/ouro/mural/<cidade>?id=&name=&skin=&firm=&truck= (server/ouro-mural.ts) */
+export async function muralJoin(req: Request, env: Env, town: string): Promise<Response> {
+  if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket', message: 'Use WebSocket' }, 426);
+  const url = new URL(req.url);
+  url.searchParams.set('mural', town);
+  return env.RAFT.get(env.RAFT.idFromName('ouro:mural:' + town)).fetch(new Request(url.toString(), req));
 }
 
 /** POST /api/raft/invite {id, to, code, name} — só entre amigos */

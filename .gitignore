@@ -1,5 +1,6 @@
 node_modules
 dist/
+dist-ouro/
 *.log
 .DS_Store
 # Android
@@ -9,6 +10,15 @@ android/.gradle/
 android/local.properties
 android/app/release/
 android/capacitor-cordova-android-plugins/build/
+android-ouro/**/build/
+android-ouro/.gradle/
+android-ouro/.kotlin/
+android-ouro/local.properties
+android-ouro/capacitor-cordova-android-plugins/
+android-ouro/capacitor.settings.gradle
+android-ouro/app/capacitor.build.gradle
+android-ouro/app/src/main/assets/
+android-ouro/app/src/main/res/xml/config.xml
 *.keystore
 *.jks
 keystore.properties
