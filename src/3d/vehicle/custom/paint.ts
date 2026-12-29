@@ -39,8 +39,12 @@ export interface PaintMat {
   grime(dirt: number, wet?: number, map?: THREE.Texture | null): void;
   /** pintura de fábrica 0 … 1 queimada de sol e enferrujada */
   age(k: number): void;
+  /** visto da cabine: a lataria por dentro não tem barro */
+  inside(on: boolean): void;
 }
 export function paintMat(): PaintMat {
+  let idade = 0;
+  let dentro = false;
   const base = solidMat();
   const hi = lod() === 0;
   const body = new THREE.Color(0xc2261c);
@@ -175,7 +179,12 @@ float gbR; float gbMe;`,
       wash.value = map;
     },
     age(k) {
-      dirt.value.w = k;
+      idade = k;
+      dirt.value.w = dentro ? -1 - idade : idade;
+    },
+    inside(on) {
+      dentro = on;
+      dirt.value.w = dentro ? -1 - idade : idade;
     },
   };
 }

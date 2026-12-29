@@ -37,11 +37,12 @@ float pN(vec3 p) {
     mix(mix(pQ(i + vec3(0, 0, 1)), pQ(i + vec3(1, 0, 1)), f.x), mix(pQ(i + vec3(0, 1, 1)), pQ(i + vec3(1)), f.x), f.y), f.z);
 }
 `;
-/** depois da cor pronta: pó por cima, barro embaixo, e o brilho da água. uDirt = (sujeira, molhado, usa mapa, idade da pintura) */
+/** depois da cor pronta: pó por cima, barro embaixo, e o brilho da água. uDirt = (sujeira, molhado, usa mapa, idade da pintura; visto de dentro da cabine = -1 - idade, sem barro) */
 export const DIRT_GLSL = /* glsl */ `
   float rst = 0.0;
-  if (uDirt.w > 0.01 && gbCoat > 0.005) {
-    float w = uDirt.w; vec3 q = vGP;
+  float dAge = uDirt.w < 0.0 ? -1.0 - uDirt.w : uDirt.w;
+  if (dAge > 0.01 && gbCoat > 0.005) {
+    float w = dAge; vec3 q = vGP;
     float n1 = pN(q * 1.9) * 0.55 + pN(q * 5.3 + 7.0) * 0.45; float n2 = pN(q * 19.0) * 0.55 + pN(q * 47.0) * 0.45;
     // sol: tinta queimada, sem brilho, em manchas; mais em cima
     float sun = w * (0.35 + 0.65 * smoothstep(0.3, 0.75, n1 + 0.25 * vGN.y));
@@ -60,7 +61,7 @@ export const DIRT_GLSL = /* glsl */ `
     col = mix(col, mix(vec3(0.045, 0.02, 0.012), vec3(0.17, 0.066, 0.026), n2), rst);
     gbR = mix(gbR, 0.95, max(rst, run * 0.5)); gbMe *= 1.0 - rst; gbCoat *= 1.0 - rst;
   }
-  float dk = uDirt.x; float wt = uDirt.y; float hy = vGP.y;
+  float dk = uDirt.w < 0.0 ? 0.0 : uDirt.x; float wt = uDirt.y; float hy = vGP.y;
   if (uDirt.z > 0.5) { vec2 q = gbWash(); dk *= q.x; wt = max(wt, q.y); hy = vDW.y; }
   if (dk > 0.004) {
     float lo = smoothstep(2.7, 0.35, hy);

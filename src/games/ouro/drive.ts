@@ -27,6 +27,7 @@ import { Atmos } from '../garimpo/atmos';
 import { G } from './glyphs';
 import { type Around, drawNav } from './nav';
 import { type Alert, Phone } from './phone';
+import { Sharp } from './sharp';
 import type { TrailerParts } from '../garimpo/models/trailers';
 import type { Skins } from '../../3d/vehicle/skin/apply';
 import { dressCart } from './skin/cart';
@@ -177,7 +178,8 @@ export class Drive {
     const { scene } = this;
     scene.add(this.hemi, this.sun, this.sun.target);
     this.atmos = new Atmos(renderer, scene, this.camera, this.sun, this.hemi, tier, '#6a7048', 0.0021 / FOG_OF[tier]);
-    this.truck = buildHauler(look);
+    this.truck = buildHauler(look, tier === 1);
+    if (tier >= 1) this.sharp = new Sharp(scene, this.truck.cab, new Set([this.truck.glass.mesh, this.truck.doors.root]), [this.sun, this.hemi]);
     this.truck.doors.wet(this.atmos.env.quality, this.atmos.env.sky);
     this.truck.sw.root.add(this.phone.root);
     this.truck.sw.mark('phone', 0, 0, 0, this.phone.root);
@@ -202,6 +204,7 @@ export class Drive {
     this.truck.root.add(this.beams);
     if (tier >= 1) {
       this.spot = new THREE.SpotLight(0xfff0d0, 0, 70, 0.55, 0.5, 1);
+      this.spot.layers.enable(1);
       scene.add(this.spot, this.spot.target);
     }
   }
@@ -710,6 +713,7 @@ export class Drive {
     if (inCab !== this.fp) {
       this.fp = inCab;
       truck.cockpit.show(inCab, 0xffa53a);
+      truck.paint.inside(inCab);
     }
     const g = rig.gear < 0 ? -1 : engine.gear;
     if (g !== this.gear) {
@@ -900,9 +904,19 @@ export class Drive {
     if (!on) this.camera.clearViewOffset();
   }
   private shifted = false;
+  /** cabine em resolução cheia por cima do mundo (nível 1 para cima) */
+  private sharp: Sharp | null = null;
+  /** pixels por ponto: do mundo (o do nível) e o da cabine */
+  res = { world: 1, cab: 1 };
+  private sharpOn = false;
   render(W: number, H: number, dt: number): void {
     const cam = this.camera;
     const inCab = this.view === 'cabine';
+    const split = inCab && this.sharp && this.res.cab > this.res.world * 1.05 ? this.sharp : null;
+    const pr = split ? this.res.cab : this.res.world;
+    if (Math.abs(this.renderer.getPixelRatio() - pr) > 1e-3) this.renderer.setPixelRatio(pr);
+    if (!split && this.sharpOn) this.sharp!.off(this.atmos.env.post);
+    this.sharpOn = !!split;
     cam.aspect = W / H;
     cam.fov = W / H < 1.2 ? 70 : inCab ? 64 : 52;
     cam.near = inCab ? 0.1 : 0.5;
@@ -917,9 +931,11 @@ export class Drive {
       this.rearView();
       this.back.take(this.renderer, this.scene, this.tier);
     }
-    this.atmos.render(dt);
+    if (split) split.world(this.renderer, cam, this.atmos.env.post, this.res.world / this.res.cab, () => this.atmos.render(dt));
+    else this.atmos.render(dt);
     // a gota do vidro da porta entorta a imagem do quadro anterior
     if (inCab && this.rain > 0.02) glassCapture(this.renderer, this.atmos.env.quality);
+    split?.cab(this.renderer, cam);
     if (this.mirror) this.inset(W, H);
     if (rear) this.back.draw(this.renderer, W, H, this.backAt);
   }
@@ -1052,6 +1068,7 @@ export class Drive {
     this.close();
     this.shade.dispose();
     this.back.dispose();
+    this.sharp?.dispose();
     this.atmos.dispose();
     this.cartSkins?.dispose();
     this.truck.dispose();

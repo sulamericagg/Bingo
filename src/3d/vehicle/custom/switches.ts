@@ -323,7 +323,7 @@ export class DoorGlass {
   wet(quality: GfxQ, sky: Sky): void {
     if (this.wetness.length) return;
     const n = quality.tier > 0 ? 2 : 1;
-    for (let i = 0; i < n; i++) this.wetness.push(createWetGlass(this.panes[i], { quality, sky, size: [1.2, Y1 - Y0], wind: [-1, 0] }));
+    for (let i = 0; i < n; i++) this.wetness.push(createWetGlass(this.panes[i], { quality, sky, size: [1.2, Y1 - Y0], wind: [-1, 0], drop: 0.5, res: quality.tier > 0 ? 256 : 128 }));
   }
   /** `k` = de dentro da cabine (de fora a simulação para) */
   rain(dt: number, r: THREE.WebGLRenderer, k: boolean, rain: number, v: number, fog: number, ac: number): void {
@@ -334,7 +334,8 @@ export class DoorGlass {
       g.speed = Math.abs(v);
       g.fog = fog;
       g.ac = ac;
-      g.dry = rain > 0.05 ? 0 : 0.5;
+      // parou de chover: o vento da estrada seca
+      g.dry = rain > 0.05 ? 0 : 0.5 + Math.abs(v) * 0.06;
       g.update(dt, r);
     });
   }

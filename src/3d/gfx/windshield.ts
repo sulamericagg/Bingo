@@ -180,7 +180,7 @@ export class Windshield {
   /** v em m/s */
   update(dt: number, rain: number, v: number, L: GlassLight): void {
     const u = this.mat.uniforms;
-    this.wet += (Math.min(1, rain * 1.25) - this.wet) * Math.min(1, dt * (rain > this.wet ? 0.6 : 0.09));
+    this.wet += (Math.min(1, rain * 1.25) - this.wet) * Math.min(1, dt * (rain * 1.25 > this.wet ? 0.6 : 0.09 + Math.abs(v) * 0.014));
     // chuva lá fora embaça por dentro; o ar ligado vence
     const f = this.defrost > 0 ? -0.05 * this.defrost : this.wet > 0.2 ? 0.014 * this.wet : -0.008;
     this.fog = Math.max(0, Math.min(1, this.fog + f * dt));
@@ -188,7 +188,11 @@ export class Windshield {
     if (this.phi > 0 || (this.wipe > 0 && this.wait <= 0)) {
       const was = this.phi;
       this.phi += (dt / per) * TAU;
-      if (was < Math.PI && this.phi >= Math.PI) this.onPass?.();
+      if (was < Math.PI && this.phi >= Math.PI) {
+        this.onPass?.();
+        // sem chuva caindo, a palheta leva a água embora de vez
+        if (rain < 0.05) this.wet *= 0.35;
+      }
       this.idle = 0;
       if (this.phi >= TAU) {
         this.wait = this.wipe === 1 ? 3.2 : 0;
