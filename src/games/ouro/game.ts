@@ -324,15 +324,6 @@ export class Ouro implements MiniGameHandle {
         const d = this.drive!;
         d.zoom = (d.zoom + 1) % 3;
       },
-      touch: (x, y) => {
-        const d = this.drive!;
-        return d.view === 'cabine' ? d.truck.sw.pick(d.camera, this.wrap.clientWidth, this.wrap.clientHeight, x, y) : null;
-      },
-      reach: (n) => {
-        const d = this.drive!;
-        const r = d.truck.sw.reach(n);
-        if (r) d.truck.cockpit.touch(r.o, r.hand);
-      },
       cruise: (k) => this.cruise(k),
       act: () => this.act(),
       look: (dx, dy) => {
@@ -660,8 +651,12 @@ export class Ouro implements MiniGameHandle {
     clearNotify();
     setNotifyAlign('center');
     speak(s);
-    notify(s, { icon });
+    this.noteOff = notify(s, { icon, ms: 5000 });
+    this.noteT = 5;
   }
+  /** o aviso do meio sai pelo relógio do jogo (com a máquina lenta ele ficava parado na tela) */
+  private noteOff: (() => void) | null = null;
+  private noteT = 0;
   /** o pino encaixou */
   private hooked(): void {
     const d = this.drive!;
@@ -957,6 +952,7 @@ export class Ouro implements MiniGameHandle {
         }
       }
     }
+    if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.noteOff?.();
     if (!d.rig.coupled) this.hint(dt);
     this.rear();
     this.beep(dt);
@@ -998,7 +994,7 @@ export class Ouro implements MiniGameHandle {
   private beepT = 0;
   private beep(dt: number): void {
     const d = this.drive!;
-    const a = d.phone.mode === 0 ? d.alert : null;
+    const a = d.phone.mode !== 2 ? d.alert : null;
     if (this.beepT > 0 && (this.beepT -= dt) <= 0) sfx.ding();
     if (!a || a.kind !== 'radar' || a.m > 500) {
       if (!a) this.seen = '';

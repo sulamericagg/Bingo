@@ -301,6 +301,9 @@ vec3 tSky() {
   // fio de luz do painel lava o que está perto dele
   float d = abs(vGP.y - 1.98);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * uPal[11] * uLed * 0.3 * exp(-d * 5.0) * smoothstep(3.6, 5.2, vGP.z);
+  // luz fraca dos mostradores no aro (peça de origem própria, z perto de zero) e no console
+  float gl = vGP.z < 1.0 ? 0.7 : 0.8 * exp(-1.5 * length(vGP - vec3(0.35, 2.2, 5.05)));
+  reflectedLight.indirectDiffuse += (diffuseColor.rgb + 0.05) * vec3(1.0, 0.8, 0.58) * uLed * gl * 0.2;
 }`,
       );
   };

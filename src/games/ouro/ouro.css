@@ -61,8 +61,12 @@
 .ot-root>.h3-wheel{filter:none}
 .ot-root>.h3-wheel svg{color:rgba(230,234,238,.4);filter:none}
 .ot-root>.h3-wheel.on svg{color:rgba(255,255,255,.6)}
-.ot-incab>.h3-wheel svg{color:rgba(230,234,238,.13)}
-.ot-incab>.h3-wheel.on svg{color:rgba(255,255,255,.26)}
+.ot-incab>.h3-wheel svg{color:rgba(236,240,244,.3)}
+.ot-incab>.h3-wheel.on svg{color:rgba(255,255,255,.44)}
+/* na cabine o navegador já está no painel: aqui fica só o combustível */
+.ot-incab .ot-map canvas{visibility:hidden}
+.ot-incab .ot-map{background:none;pointer-events:none}
+.ot-incab .ot-fuel{bottom:calc(50% - 7px)}
 /* régua do meio: fechada só setas, limpador e farol; a aba de cima mostra a velocidade e abre o painel */
 .ot-dash{position:absolute;left:50%;bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px));transform:translateX(-50%);width:176px}
 .ot-rule{position:relative;display:flex;align-items:center;height:26px}
