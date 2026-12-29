@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { letreiros } from './vite.ts';
 const req = createRequire(import.meta.url);
 const { chromium } = req('playwright');
 const sharp = req('sharp');
@@ -11,7 +12,7 @@ const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
 const RES = RAIZ + 'android-ouro/app/src/main/res/';
 const so = process.argv[2];
 
-const srv = await createServer({ root: RAIZ, configFile: RAIZ + 'vite.config.ts', logLevel: 'warn', plugins: [{ name: 'letreiros', enforce: 'pre', transform: (c, id) => (/\/src\/.*\.ts$/.test(id) && c.includes("'BLOOP") ? { code: c.replace(/'BLOOP\b/g, "'ROSS"), map: null } : null) }], server: { port: 5461, strictPort: true, hmr: false, watch: null } });
+const srv = await createServer({ root: RAIZ, configFile: RAIZ + 'vite.config.ts', logLevel: 'warn', plugins: [letreiros()], server: { port: 5461, strictPort: true, hmr: false, watch: null } });
 await srv.listen();
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {

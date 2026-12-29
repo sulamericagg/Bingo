@@ -54,7 +54,7 @@ const SONS = new Set(['base', 'garimpo', 'ouro', 'hub']);
 type No = { type: string; start: number; end: number; [k: string]: any };
 const idDe = (n?: No): string | undefined => n?.properties?.find((q: No) => q.key?.name === 'id')?.value?.value;
 /** letreiro "BLOOP" das máquinas e dos pneus vira "ROSS" (é desenho de textura, não texto traduzido); nomes internos "bloop-" viram "ouro-" */
-function letreiros(): Plugin {
+export function letreiros(): Plugin {
   return {
     name: 'ouro-letreiros',
     enforce: 'pre',
