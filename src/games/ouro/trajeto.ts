@@ -8,6 +8,7 @@ import type { Places } from '../../3d/road/places';
 import type { Road } from '../../3d/road/road';
 import type { Solids } from '../../3d/road/solids';
 import type { RoadWorld } from '../../3d/road/world';
+import type { Rig } from '../../3d/vehicle/rig';
 
 /** o que o mapa pode saber e usar do jogo */
 export interface Jogo {
@@ -31,6 +32,8 @@ export interface Trajeto {
   lugar?: Lugar;
   /** densidade do ar da região (1 = a do jogo) */
   ar(s: number): number;
+  /** chão que não é asfalto debaixo de quem dirige: escreve aderência e arrasto, mexe na velocidade; falso = asfalto. Pode levar o caminhão (balsa) */
+  piso?(rig: Rig, dt: number, out: { grip: number; drag: number }): boolean;
   /** paredes que seguram o caminhão */
   solidos(p: Solids): void;
   /** o que vai na beira entre a e b, em fatias */

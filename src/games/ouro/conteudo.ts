@@ -8,5 +8,11 @@ export interface Conteudo {
   completo: boolean;
   /** mapa grande, carregado sob demanda; nulo = as cidades e a estrada de freight.ts */
   mapa: null | (() => Promise<{ mapa: Mapa }>);
+  /** comboio: caminho da sala no servidor, quem sou eu nela e o selo do canto; sem isto, os do Bloop World */
+  sala?: string;
+  eu?: (sala: string) => Promise<{ id: string; name: string; skin: string }>;
+  sinal?: (gente: number, max: number, ms: number) => void;
+  /** tela de entrada na estrada própria; sem isto, a de sempre (caminhão e barra) */
+  tela?: (host: HTMLElement) => { set(k: number): void; open(): void };
 }
 export const conteudo: Conteudo = { completo: false, mapa: null };

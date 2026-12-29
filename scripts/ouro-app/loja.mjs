@@ -16,12 +16,13 @@ try {
   p.on('pageerror', (e) => ok('sem erro na página', false, e.message.slice(0, 300)));
   await p.goto('http://ouro.local/?debug&carreira'); // de propósito: na loja isto não pode fazer nada
   const foto = (n) => p.screenshot({ path: `${dir}/${n}.jpg`, type: 'jpeg', quality: 92, timeout: 120000 });
-  const toca = async (s) => { await p.waitForSelector(s, { state: 'visible' }); await p.evaluate((s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), m = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (!e.contains(m)) throw new Error('coberto: ' + s); e.click(); }, s); };
+  // dedo de verdade: os botões do jogo não respondem a clique artificial
+  const toca = async (s) => { await p.waitForSelector(s, { state: 'visible' }); const [x, y] = await p.evaluate((s) => { const e = document.querySelector(s); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; if (!e.contains(document.elementFromPoint(x, y))) throw new Error('coberto: ' + s); return [x, y]; }, s); await p.touchscreen.tap(x, y); };
   const patio = () => p.waitForFunction(() => document.querySelector('.oe-row .oe-take') && !document.querySelector('.ot-shut'));
   await p.waitForFunction(() => document.querySelector('.ot-root .sm-play') && !document.querySelector('.oa-abre'));
   await foto('1-menu');
   await toca('.ot-root .sm-play');
-  await toca('.of-grid.towns [data-v="4"]'); await toca('.of-go');
+  await toca('.of-grid.towns [data-v="1"]'); await toca('.of-go');
   await toca('.of-grid.faces [data-v="3"]'); await toca('.of-go');
   await toca('.of-grid.logos [data-v="aguia"]'); await toca('.of-go');
   await p.fill('.of-name input', 'merda'); await toca('.of-go');

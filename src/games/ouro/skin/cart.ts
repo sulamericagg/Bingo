@@ -15,9 +15,11 @@ const MID = cart(8.4);
 const FULL = cart(12.46);
 /** prancha: não tem lateral; leva só o para-barro, com a borracha dele */
 const LOW: Spot[] = [1, -1].map((s): Spot => ({ surf: 'barro', p: [s * 0.98, 0.37, -2.03], up: [0, 1, 0.04], out: [0, 0.04, -1], w: 0.5, h: 0.45, deep: 0, cab: false, bare: true }));
+/** tanque: chapa polida sem lona; só o para-barro */
+const TANK = MID.slice(0, 2);
 export const cartOf = (k: Skin): Spot[] => (k.full ? FULL : MID);
-export function dressCart(cart: THREE.Object3D, code: string, was: Skins | null = null, far = 0, low = false): Skins {
+export function dressCart(cart: THREE.Object3D, code: string, was: Skins | null = null, far = 0, low: boolean | 'tanque' = false): Skins {
   const k = was ?? new Skins(far);
-  k.set(code, low ? LOW : cartOf(readSkin(code)), { cab: cart, chassis: cart });
+  k.set(code, low === 'tanque' ? TANK : low ? LOW : cartOf(readSkin(code)), { cab: cart, chassis: cart });
   return k;
 }

@@ -3,14 +3,15 @@
  *  números que o servidor pode conferir depois (distância, tempo mínimo possível, estrago).
  *   paper = km do papel (o que o mural mostra) · km = km dirigidos de verdade.
  * ============================================================ */
+import { remoto } from './remoto';
 import { mapa, usaMapa, type Mapa } from './mapa';
 
 export type Cargo =
   | 'graos' | 'areia' | 'adubo' | 'brita' | 'cafe' | 'minerio'
-  | 'leite' | 'fruta' | 'tijolo' | 'madeira' | 'racao' | 'movel' | 'geladeira' | 'vidro' | 'brinquedo' | 'tubo' | 'remedio' | 'motor' | 'animais'
-  | 'iate' | 'escavadeira' | 'trator' | 'locomotiva' | 'colheitadeira' | 'turbina';
-/** jeito da carreta: caçamba, baú, baú frio ou prancha */
-export type Bed = 'granel' | 'bau' | 'frio' | 'prancha';
+  | 'leite' | 'fruta' | 'tijolo' | 'madeira' | 'racao' | 'movel' | 'geladeira' | 'vidro' | 'brinquedo' | 'tubo' | 'remedio' | 'motor' | 'animais' | 'combustivel'
+  | 'iate' | 'escavadeira' | 'trator' | 'locomotiva' | 'colheitadeira' | 'turbina' | 'forno';
+/** jeito da carreta: caçamba, baú, baú frio, prancha ou tanque */
+export type Bed = 'granel' | 'bau' | 'frio' | 'prancha' | 'tanque';
 export interface CargoDef {
   t: number;
   pay: number;
@@ -29,7 +30,7 @@ export const CARGO: Record<Cargo, CargoDef> = {
   cafe: { t: 16, pay: 1.35, color: 0x6b3f22, bed: 'granel' },
   minerio: { t: 34, pay: 1.6, color: 0x8a5a2c, bed: 'granel' },
   racao: { t: 18, pay: 1.02, color: 0xb98a4e, bed: 'bau' },
-  leite: { t: 17, pay: 1.08, color: 0xf2f4f6, bed: 'frio' },
+  leite: { t: 17, pay: 1.08, color: 0xf2f4f6, bed: 'tanque' },
   fruta: { t: 14, pay: 1.12, color: 0xe2572c, bed: 'frio' },
   tijolo: { t: 29, pay: 1.12, color: 0xb5532f, bed: 'prancha' },
   madeira: { t: 27, pay: 1.18, color: 0xa8713c, bed: 'prancha' },
@@ -40,12 +41,14 @@ export const CARGO: Record<Cargo, CargoDef> = {
   vidro: { t: 21, pay: 1.42, color: 0x9fd4dc, bed: 'prancha' },
   remedio: { t: 10, pay: 1.5, color: 0xffffff, bed: 'frio' },
   motor: { t: 24, pay: 1.55, color: 0x5d6b78, bed: 'prancha' },
+  combustivel: { t: 28, pay: 1.62, color: 0x2a1d10, bed: 'tanque' },
   animais: { t: 6, pay: 1.38, color: 0xc98a4a, bed: 'prancha', model: 'animais' },
   trator: { t: 19, pay: 1.4, color: 0x2f9b3f, bed: 'prancha', escort: 70, model: 'trator' },
   escavadeira: { t: 30, pay: 1.45, color: 0xf0a51c, bed: 'prancha', escort: 70, model: 'escavadeira' },
   colheitadeira: { t: 26, pay: 1.5, color: 0xc8321e, bed: 'prancha', escort: 65, model: 'colheitadeira' },
   iate: { t: 28, pay: 1.6, color: 0xf4f7fa, bed: 'prancha', escort: 65, model: 'iate' },
   turbina: { t: 32, pay: 1.65, color: 0xe9edf0, bed: 'prancha', escort: 60, model: 'turbina' },
+  forno: { t: 38, pay: 1.7, color: 0x7f8a94, bed: 'prancha', escort: 60, model: 'forno' },
   locomotiva: { t: 46, pay: 1.75, color: 0x2a5f9e, bed: 'prancha', escort: 60, model: 'locomotiva' },
 };
 const ALL = Object.keys(CARGO) as Cargo[];
@@ -81,12 +84,14 @@ export const FIRMS: Record<Cargo, [string, string]> = {
   vidro: ['Vidraria Cristalina', 'Janela Clara'],
   remedio: ['Farmácia Alecrim', 'Saúde Já Já'],
   motor: ['Oficina Trovoada', 'Motores Besouro'],
+  combustivel: ['Refinaria Boitatá', 'Base Lamparina'],
   animais: ['Fazenda Vaquinha', 'Curral Feliz'],
   trator: ['Tratores Jerico', 'Campo Forte'],
   escavadeira: ['Obras Tamanduá', 'Terra Virada'],
   colheitadeira: ['Safra Gigante', 'Roça Nova'],
   iate: ['Estaleiro Maresia', 'Marina Boto'],
   turbina: ['Usina Ventania', 'Hélice Gigante'],
+  forno: ['Siderúrgica Fornalha', 'Caldeiraria Vulcão'],
   locomotiva: ['Trilhos da Serra', 'Ferrovia Apito'],
 };
 /* 8 regiões × 3 cidades vizinhas (21 a 37 km). A cidade i é da região i % 8. */
@@ -186,10 +191,11 @@ export function legs(j: Job): Leg[] {
 /** acrescenta uma coleta numa cidade do caminho (a que menos desvia) e vira bitrem */
 export function withStop(j: Job, R: Rng): Job {
   const straight = paperKm(j.from, j.to);
-  const c = TOWNS.map((_, i) => i).filter((i) => i !== j.from && i !== j.to && paperKm(j.from, i) > straight * 0.2 && paperKm(i, j.to) > straight * 0.2).sort((a, b) => paperKm(j.from, a) + paperKm(a, j.to) - paperKm(j.from, b) - paperKm(b, j.to));
+  const c = TOWNS.map((_, i) => i).filter((i) => i !== j.from && i !== j.to && ligadas(i, j.from) && paperKm(j.from, i) > straight * 0.2 && paperKm(i, j.to) > straight * 0.2).sort((a, b) => paperKm(j.from, a) + paperKm(a, j.to) - paperKm(j.from, b) - paperKm(b, j.to));
   if (!c.length || straight < 200) return j;
   const town = c[Math.floor(R() * Math.min(3, c.length))];
-  const same = KINDS.filter((k) => k !== j.cargo && CARGO[k].bed === CARGO[j.cargo].bed);
+  // tanque não mistura: o segundo leva o mesmo líquido
+  const same = KINDS.filter((k) => k !== j.cargo && CARGO[k].bed === CARGO[j.cargo].bed && CARGO[k].bed !== 'tanque');
   const cargo = same[Math.floor(R() * same.length)] ?? j.cargo;
   const paper = paperKm(j.from, town) + paperKm(town, j.to);
   return { ...j, via: [{ town, cargo, rigs: 2 }], paper, km: driveKm(paper), pay: round(fare(j.cargo, paper) * 1.45) };
@@ -199,7 +205,7 @@ export const paperOf = (j: Job): number => j.paper ?? Math.round(j.km * 2);
 export const driveMin = (j: Job): number => Math.max(1, Math.round((j.km / Math.min(68, (j.max ?? 99) - 4)) * 60));
 const round = (n: number) => (n < 10000 ? Math.round(n / 50) * 50 : Math.round(n / 100) * 100);
 /** tabela: saída + km dirigidos + km do papel, vezes o tipo da carga */
-export const fare = (cargo: Cargo, paper: number): number => round((1200 + 290 * driveKm(paper) + 0.9 * paper) * CARGO[cargo].pay);
+export const fare = (cargo: Cargo, paper: number): number => round((1200 + 290 * driveKm(paper) + 0.9 * paper) * CARGO[cargo].pay * remoto().frete);
 
 export type Rng = () => number;
 export function rng(seed: number): Rng {
@@ -217,7 +223,21 @@ export function makeJob(id: number, cargo: Cargo, from: number, to: number, R: R
 }
 export const near = (town: number): number[] => mapa() ? perto(town).slice(0, 3) : [0, 1, 2].map((r) => (town % 8) + r * 8).filter((i) => i !== town);
 export const far = (town: number): number[] => mapa() ? perto(town).slice(TOWNS.length < 8 ? 0 : 2) : TOWNS.map((_, i) => i).filter((i) => i % 8 !== town % 8).sort((a, b) => paperKm(town, a) - paperKm(town, b));
-const perto = (town: number): number[] => TOWNS.map((_, i) => i).filter((i) => i !== town).sort((a, b) => paperKm(town, a) - paperKm(town, b));
+/** as duas cidades têm estrada aberta entre si? */
+export const ligadas = (a: number, b: number): boolean => (mapa()?.regiao?.(a) ?? 0) === (mapa()?.regiao?.(b) ?? 0);
+const perto = (town: number): number[] => TOWNS.map((_, i) => i).filter((i) => i !== town && ligadas(town, i)).sort((a, b) => paperKm(town, a) - paperKm(town, b));
+/** frete em caminhão da empresa de lá: leva o motorista para a outra região do mapa (e traz de volta). Um por dia */
+export function fora(day: number, town: number): Job | null {
+  const L = TOWNS.map((_, i) => i).filter((i) => !ligadas(town, i));
+  if (!L.length) return null;
+  const R = rng(day * 6151 + (mapa()?.regiao?.(town) ?? 0) * 7717 + 29);
+  for (let i = 0; i < 3; i++) R();
+  const V = (mapa()?.vitrine ?? []).filter(([a]) => L.includes(a));
+  if (!V.length) return null;
+  const [from, to] = V[day % V.length];
+  const C: Cargo[] = ['madeira', 'graos', 'fruta', 'racao', 'cafe', 'tijolo'];
+  return makeJob(900_000_000 + (day % 1_000_000) * 40 + from, C[Math.floor(R() * C.length)], from, to, R, 1.25);
+}
 /** o mural do dia saindo desta cidade, sempre o mesmo para o mesmo dia e cidade: 2 curtos de comboio em cima,
  *  6 diretos e 1 especial (dourado, com escolta, paga o dobro) */
 export function board(day: number, town: number): Job[] {

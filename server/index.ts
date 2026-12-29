@@ -40,6 +40,7 @@ import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarni
 import { handleUgcAdmin } from './ugc-admin';
 import { cacaTile } from './caca-tiles';
 import { handleGames } from './games';
+import { ouroConfig } from './ouro-config';
 import { handleAccount, identityGuard } from './account-api';
 import { notifyInvite } from './push';
 
@@ -422,10 +423,14 @@ export default {
     }
 
     // Ouro Truck em comboio (WebSocket): /api/ouro/room/<CÓDIGO> — mesmo relé, até 6
-    const ot = /^\/api\/ouro\/room\/([A-Z0-9]{5})$/.exec(path);
+    if (path === '/api/ouro/config' && (req.method === 'GET' || req.method === 'OPTIONS')) {
+      const cors = corsHeaders(req, url);
+      return req.method === 'OPTIONS' ? new Response(null, { status: 204, headers: cors }) : withHeaders(await ouroConfig(env), cors);
+    }
+    const ot = /^\/api\/ouro\/(room|rota)\/([A-Z0-9]{5})$/.exec(path);
     if (ot) {
       try {
-        return await raftJoin(req, env, ot[1], 'ouro');
+        return await raftJoin(req, env, ot[2], ot[1] === 'rota' ? 'rota' : 'ouro');
       } catch (e) {
         return errorResponse(e);
       }

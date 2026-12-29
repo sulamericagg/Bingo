@@ -34,12 +34,13 @@ import { conteudo } from './conteudo';
 import { bill, TOWNS, useTowns, type Job } from './freight';
 import { mapa } from './mapa';
 import { host } from './host';
-import { drain, tire, wearFx, wearOf } from './wear';
+import { bend, bent, drain, rimCost, tire, trueRims, wearFx, wearOf } from './wear';
 import { graficoHtml, ouveAjustes, somHtml } from './ajustes';
 import { Hud, type Stage } from './hud';
 import { consumePartySeat, partySeat, type PartySeat } from '../../party/contract';
 import { Convoy } from './convoy';
 import { F, Mates, sayRig } from './mates';
+import { remoto } from './remoto';
 import { START } from './route';
 import { noteTrip, openTrip } from './trip';
 import { fresh, load, store, type SaveFile, type Slot } from './save';
@@ -115,7 +116,7 @@ export class Ouro implements MiniGameHandle {
     let on = true;
     el.querySelector('[data-x]')!.addEventListener('click', () => ((on = false), el.remove(), this.menu()));
     try {
-      const net = await Convoy.open(seat.code(5, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'), seat.direct || !seat.host ? 'join' : 'own', () => s.look, Date.now() + 60000, () => on && !this.dead);
+      const net = await Convoy.open(seat.code(5, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'), seat.direct || !seat.host ? 'join' : 'own', () => s.look, Date.now() + (seat.direct ? 6000 : 60000), () => on && !this.dead);
       if (!on || this.dead) return net.close();
       this.net = net;
     } catch {
@@ -136,6 +137,7 @@ export class Ouro implements MiniGameHandle {
       m.job = job;
       this.dressMate(id);
     };
+    net.onPath = (id, l) => this.drive?.mates?.all.get(id)?.track.fila(l);
     net.onGone = (id) => this.drive?.mates?.remove(id);
     net.onRoster = (why, name) => notify(why === 'join' ? t('ouro.came', '{n} entrou no comboio.', { n: name }) : t('ouro.gone', '{n} saiu do comboio.', { n: name }), { icon: 'star' });
     net.onEnd = () => {
@@ -233,6 +235,26 @@ export class Ouro implements MiniGameHandle {
 
   /* ------------------------------ entra na cena ------------------------------ */
   private shut(): { set(k: number): Promise<void>; open(): Promise<void> } {
+    const tela = conteudo.tela?.(this.wrap);
+    if (tela) {
+      let visto = performance.now();
+      return {
+        set: async (k) => {
+          tela.set(k);
+          // o ponteiro só anda se a tela respirar: um quadro de verdade a cada 100 ms, sem parar o trabalho à toa
+          if (performance.now() - visto < 100) return;
+          await new Promise((q) => requestAnimationFrame(() => setTimeout(q, 0)));
+          visto = performance.now();
+        },
+        open: async () => {
+          for (let i = 0; i < 2 && this.drive; i++) {
+            this.paint(1 / 60);
+            await new Promise((q) => requestAnimationFrame(q));
+          }
+          tela.open();
+        },
+      };
+    }
     const d = document.createElement('div');
     d.className = 'ot-shut';
     d.innerHTML = `${H3I.truck}<div class="ot-bar"><i></i></div>`;
@@ -267,12 +289,16 @@ export class Ouro implements MiniGameHandle {
     this.wrap.prepend(cv);
     this.cv = cv;
     const r = new THREE.WebGLRenderer({ canvas: cv, antialias: this.gov.tier >= 1, powerPreference: 'high-performance', stencil: false });
+    // conferir cada sombreador obriga a esperar a placa, um por um: só nos roteiros de teste
+    r.debug.checkShaderErrors = /debug$/.test(location.search);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.r = r;
     this.fit();
     this.drive = new Drive(r, s.look, this.gov.tier as Tier);
     this.fit();
+    // ajuste à distância: força do brilho e da borda escura
+    this.drive.efeito(remoto().efeito);
     this.drive.fuel = (s as Slot & { fuel?: number }).fuel ?? 1;
     const firm = firmOf(s, this.file.slots.indexOf(s));
     if (s.firm) this.drive.home = { town: firm.home, sign: { name: firm.name, color: parseInt(firm.color.slice(1), 16), mark: (x, cx, cy, r) => drawLogo(x, firm.logo, firm.color, cx, cy, r) } };
@@ -282,6 +308,15 @@ export class Ouro implements MiniGameHandle {
     this.drive.onHit = (k) => {
       if (k > 0.45) sfx.crash();
       else sfx.bump();
+    };
+    this.drive.onBend = (i, k) => {
+      const w = wearOf(mine(this.sv!));
+      const was = bent(w);
+      bend(w, i, k);
+      this.lame();
+      if (was || !bent(w)) return;
+      speak(t('ouro.bent', 'Roda empenada. Pare no borracheiro do posto.'));
+      notify(t('ouro.bent', 'Roda empenada. Pare no borracheiro do posto.'), { icon: 'warning' });
     };
     this.drive.onHook = () => this.hooked();
     this.drive.onFlash = (over, limit) => this.flash(over, limit);
@@ -562,10 +597,16 @@ export class Ouro implements MiniGameHandle {
     d.engine = d.rig.engine = new Driveline(TRUCK_ENGINE, Math.min(1.5, statsOf(mine(this.sv!)).cv / 440) * wearFx(wearOf(mine(this.sv!))).power);
     this.worn = d.rig.s;
     this.burnt = d.fuel;
+    this.whole = Math.round(d.goods);
+    this.told = -9;
+    this.lame();
     this.grime();
   }
   /** até onde da estrada, e com quanto diesel, o desgaste já foi contado */
   private worn = 0;
+  /** estrago da carga já avisado */
+  private whole = 0;
+  private told = -9;
   private burnt = 1;
   private useT = 0;
   /** a estrada suja e gasta o caminhão; sujeira e motor cansado bebem um pouco mais */
@@ -582,7 +623,14 @@ export class Ouro implements MiniGameHandle {
     const spent = Math.max(0, this.burnt - d.fuel);
     d.fuel = Math.max(0, d.fuel - Math.min(0.02, spent) * (dirtFx(o.dirt ?? 0).fuel * wearFx(wearOf(o)).fuel * thirst(o) - 1));
     this.burnt = d.fuel;
+    this.lame();
     this.grime();
+  }
+  /** roda empenada puxa e segura */
+  private lame(): void {
+    const fx = wearFx(wearOf(mine(this.sv!)));
+    this.drive!.rig.pull = fx.pull;
+    this.drive!.rig.drag = fx.drag;
   }
   private grime(): void {
     this.drive!.truck.paint.grime(mine(this.sv!).dirt ?? 0, this.drive!.rain * 0.8);
@@ -761,8 +809,9 @@ export class Ouro implements MiniGameHandle {
   /** preço para encher, parado num posto (0 = não está num posto ou já está cheio) */
   get pump(): number {
     const d = this.drive!;
-    if (d.fuel > 0.96 || Math.abs(d.rig.v) > 0.6) return 0;
-    return d.road.stops.some((q) => q.kind === 'station' && Math.abs(q.s - d.rig.s) < 55) ? Math.ceil((1 - d.fuel) * 420 * (modelOf(mine(this.sv!).m).tank / MODELS[0].tank)) : 0;
+    const w = wearOf(mine(this.sv!));
+    if ((d.fuel > 0.96 && !bent(w)) || Math.abs(d.rig.v) > 0.6) return 0;
+    return d.road.stops.some((q) => q.kind === 'station' && Math.abs(q.s - d.rig.s) < 55) ? Math.ceil((1 - d.fuel) * 420 * (modelOf(mine(this.sv!).m).tank / MODELS[0].tank)) + rimCost(w) : 0;
   }
   /** enche até `to`: a tela escurece e volta com o tanque cheio; sem dinheiro, põe o que der */
   private tank(to: number, price: number): void {
@@ -779,6 +828,12 @@ export class Ouro implements MiniGameHandle {
       // sem dinheiro nunca trava a viagem: sai com o bastante para o próximo posto
       d.fuel = Math.max(d.fuel, 0.3, d.fuel + (to - d.fuel) * (price ? pay / price : 1));
       s.money -= pay;
+      const w = wearOf(mine(s));
+      if (bent(w) && pay >= price) {
+        trueRims(w);
+        this.lame();
+        notify(t('ouro.trued', 'O borracheiro desempenou a roda.'), { icon: 'check' });
+      }
       this.keep();
       audio.cash();
       notify(t('ouro.filled', 'Tanque abastecido: −{n}', { n: fmt(pay) }), { icon: 'coin' });
@@ -1050,6 +1105,13 @@ export class Ouro implements MiniGameHandle {
     if (d.mates) d.mates.paused = this.paused;
     d.step(dt);
     this.tell(dt);
+    // batida na carga: avisa quanto o frete perdeu
+    if (this.job && d.goods > this.whole + 2.5 && this.sec > this.told + 6) {
+      this.told = this.sec;
+      const lose = bill(this.job, this.whole, 0).total - bill(this.job, d.goods, 0).total;
+      this.whole = d.goods;
+      if (lose > 0) notify(t('ouro.hurtLoad', 'Carga danificada: −{n} no frete', { n: fmt(lose) }), { icon: 'warning' });
+    }
     if (this.stage === 'carga' && d.load === 1) this.road(!d.rig.coupled);
     if (this.stage === 'fim' && d.load === 0) this.pay();
     if (this.stage !== 'dirigir') return;

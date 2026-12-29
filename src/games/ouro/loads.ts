@@ -9,7 +9,8 @@ import { CARGAS, type CargaId } from '../../3d/vehicle/cargo';
 import type { LoadWay } from '../../3d/vehicle/loader';
 import { buildGrain, buildLowboy, type TrailerParts } from '../garimpo/models/trailers';
 import { CARGO, type Cargo } from './freight';
-import { belt, feed, fridges, fruit, medicine, milk, sofas, toys } from './goods';
+import { buildTank, type TankKind } from './tanker';
+import { belt, feed, fridges, fruit, medicine, sofas, toys } from './goods';
 
 function bricks(b: Mb): void {
   const n = b.far ? 1 : b.lo ? 3 : 7;
@@ -64,9 +65,41 @@ function crates(b: Mb): void {
   }
 }
 /** carreta montada para uma carga, com a carga em cima (granel: `setLoad`) */
+/** SUSPENSÃO DA CARRETA: a frente acompanha a 5ª roda e as últimas rodas arqueiam. Os eixos ficam no chão. */
+export class Rake {
+  /** tudo o que sobe (o resto da raiz são rodas e eixos) */
+  readonly stance = new THREE.Group();
+  /** altura no pino-rei e nas últimas rodas (m) */
+  f = 0;
+  r = 0;
+  constructor(
+    private cart: TrailerParts,
+    private len: number,
+    private min: number,
+  ) {
+    this.stance.name = 'stance';
+    const stay = new Set<THREE.Object3D>([...cart.wheels, ...(cart.axle ? [cart.axle] : [])]);
+    for (const q of [...cart.root.children]) if (!stay.has(q)) this.stance.add(q);
+    cart.root.add(this.stance);
+  }
+  set(f: number, r: number): void {
+    r = Math.max(this.min, r);
+    if (Math.abs(f - this.f) < 1e-4 && Math.abs(r - this.r) < 1e-4) return;
+    this.f = f;
+    this.r = r;
+    // gira no pino-rei: o engate não sai do lugar
+    const a = (r - f) / this.len;
+    this.stance.position.set(0, r, -1.2 * a);
+    this.stance.rotation.x = a;
+    this.cart.air?.(this.at);
+  }
+  /** quanto o quadro subiu neste z */
+  at = (z: number): number => this.r + ((this.f - this.r) * z) / this.len;
+}
 export interface Cart {
   haul: Haul;
   cart: TrailerParts;
+  rake: Rake;
   boat: THREE.Object3D | null;
   /** z e altura das lanternas de trás */
   rear: number;
@@ -75,15 +108,18 @@ export interface Cart {
 export function buildCart(c: Cargo, tier: number, was: Cart | null = null): Cart {
   const haul = haulOf(c);
   was?.boat?.removeFromParent();
-  const same = was && was.haul.grain === haul.grain && was.haul.len === haul.len;
-  const cart = same ? was.cart : haul.grain ? buildGrain(haul.len, true, 3) : buildLowboy(haul.len);
+  const same = was && was.haul.grain === haul.grain && was.haul.tank === haul.tank && was.haul.len === haul.len;
+  const cart = same ? was.cart : haul.tank ? buildTank(haul.len, haul.tank) : haul.grain ? buildGrain(haul.len, true, 3, true) : buildLowboy(haul.len, true);
+  const rake = same ? was.rake : new Rake(cart, haul.len, haul.grain || haul.tank ? -0.09 : -0.02);
   const boat = haul.build?.(tier) ?? null;
   if (boat) {
     cart.load.add(boat);
     cart.setLoad(1);
   }
-  return { haul, cart, boat, rear: haul.grain ? -1.72 : -1.96, lamp: haul.grain ? 1.12 : 0.74 };
+  return { haul, cart, rake, boat, rear: haul.tank ? -2.18 : haul.grain ? -1.72 : -1.96, lamp: haul.tank ? 0.98 : haul.grain ? 1.12 : 0.74 };
 }
+/** onde vão os adesivos da carreta (skin/cart.ts) */
+export const skinOf = (h: Haul): boolean | 'tanque' => (h.tank ? 'tanque' : !h.grain);
 /** pinta o granel com a cor da carga (material só dele) */
 /** cor da terra de fábrica da pilha (garimpo/models/trailers.ts): a tinta é relativa a ela */
 const EARTH = new THREE.Color(0x8a5a36);
@@ -96,8 +132,13 @@ export function dye(cart: TrailerParts, c: Cargo): void {
       // clone() não leva o que o material lê por vértice (aspereza): sem isso a pilha fica espelhada
       const m = h.material as THREE.Material;
       const k = m.clone();
-      k.onBeforeCompile = m.onBeforeCompile;
-      k.customProgramCacheKey = m.customProgramCacheKey;
+      // o material da lataria só lê a cor por vértice: aqui ela também passa pela tinta da carga
+      k.onBeforeCompile = (sh, r) => {
+        m.onBeforeCompile(sh, r);
+        sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = col * (', 'diffuseColor.rgb = col * diffuse * (');
+      };
+      const key = `${m.customProgramCacheKey()}-carga`;
+      k.customProgramCacheKey = () => key;
       h.material = k;
     }
     const q = (h.material as THREE.MeshLambertMaterial).color.set(CARGO[c].color);
@@ -108,6 +149,8 @@ export interface Haul {
   /** comprimento da carreta (m); granel = graneleira */
   len: number;
   grain: boolean;
+  /** carreta-tanque, e de quê: a carga é líquida */
+  tank?: TankKind;
   way: LoadWay;
   /** largura e altura com a carga (m) */
   w: number;
@@ -117,13 +160,14 @@ export interface Haul {
   wide: boolean;
   build: ((tier: number) => THREE.Object3D) | null;
 }
-const MODEL: Partial<Record<Cargo, CargaId>> = { iate: 'iate', escavadeira: 'escavadeira', trator: 'trator', tubo: 'tubos', vidro: 'vidro', animais: 'animais' };
-const OWN: Partial<Record<Cargo, (b: Mb) => void>> = { tijolo: bricks, madeira: logs, motor: crates, racao: feed, geladeira: fridges, movel: sofas, fruta: fruit, leite: milk, brinquedo: toys, remedio: medicine };
+const MODEL: Partial<Record<Cargo, CargaId>> = { iate: 'iate', escavadeira: 'escavadeira', trator: 'trator', tubo: 'tubos', vidro: 'vidro', animais: 'animais', forno: 'forno' };
+const OWN: Partial<Record<Cargo, (b: Mb) => void>> = { tijolo: bricks, madeira: logs, motor: crates, racao: feed, geladeira: fridges, movel: sofas, fruta: fruit, brinquedo: toys, remedio: medicine };
 const FRAG: Partial<Record<Cargo, number>> = { vidro: 1, animais: 0.8, geladeira: 0.4, fruta: 0.35, iate: 0.4, remedio: 0.35 };
 const WAY: Partial<Record<CargaId, LoadWay>> = { iate: 'portico', tubos: 'portico', conteiner: 'portico', vidro: 'garfo', animais: 'garfo', escavadeira: 'rampa', trator: 'rampa', foraestrada: 'rampa' };
 export function haulOf(c: Cargo): Haul {
   const d = CARGO[c];
   if (d.bed === 'granel') return { len: 10.5, grain: true, way: 'granel', w: 2.6, h: 3, frag: 0, wide: false, build: null };
+  if (d.bed === 'tanque') return { len: 10.4, grain: false, tank: c === 'leite' ? 'leite' : 'combustivel', way: 'liquido', w: 2.6, h: 3.9, frag: 0, wide: false, build: null };
   const own = OWN[c];
   const frag = FRAG[c] ?? 0;
   if (own) return { len: 11, grain: false, way: 'garfo', w: 2.6, h: 2.2, frag, wide: false, build: () => part(own, 30, 0.12) };

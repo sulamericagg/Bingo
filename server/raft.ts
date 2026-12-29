@@ -4,6 +4,7 @@
  * Também serve o Bloop Pink (Minha Loja em grupo): /api/pink/room/<CÓDIGO> → idFromName('pink:room:<CÓDIGO>'),
  * mesmo protocolo (o anfitrião = dono da loja; o save dele manda). Sem classe nova nem migração.
  * E o Ouro Truck (comboio de até 6): /api/ouro/room/<CÓDIGO> → 'ouro:room:<CÓDIGO>', idem.
+ * O aplicativo próprio do Ouro Truck (outro mapa) usa /api/ouro/rota/<CÓDIGO> → 'rota:room:<CÓDIGO>'.
  * O mural de fretes do Ouro (um por cidade, 'ouro:mural:<n>') também mora nesta classe: server/ouro-mural.ts.
  *
  * Dois papéis na mesma classe (como o RaftRoom):
@@ -35,7 +36,7 @@ import { cleanName, HttpError, json, PLAYER_ID_RE, readJson } from './util';
 
 export const RAFT_MAX = 4;
 /** lugares por jogo que usa este relé */
-export const RELAY_MAX: Record<RelayNs, number> = { '': RAFT_MAX, pink: RAFT_MAX, ouro: 6 };
+export const RELAY_MAX: Record<RelayNs, number> = { '': RAFT_MAX, pink: RAFT_MAX, ouro: 6, rota: 6 };
 export const RAFT_CODE_RE = /^[A-HJ-NP-Z2-9]{5}$/;
 const HOST_MAX = 16_000;
 const GUEST_MAX = 4_000;
@@ -95,7 +96,7 @@ export class RaftRoom extends DurableObject<Env> {
     const reclaim = !!host && host.a.id !== id && u.searchParams.get('own') === '1' && owner === id;
     // dono que caiu e voltou antes de o servidor perceber: troca só a conexão dele
     const swap = !!host && host.a.id === id && u.searchParams.get('own') === '1';
-    const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || 'Bloop', skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create || reclaim, at: Date.now() };
+    const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || (u.searchParams.get('ns') === 'rota' ? 'Motorista' : 'Bloop'), skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create || reclaim, at: Date.now() };
     if (create && !swap) {
       if (host && host.a.id !== id) return fail('taken');
       // sala nova (ou o mesmo anfitrião reconectando): quem estava recomeça
@@ -167,6 +168,8 @@ export class RaftRoom extends DurableObject<Env> {
     } catch {
       return;
     }
+    // demora da rede: volta só para quem perguntou
+    if (msg.t === 'pg') return this.send(ws, { t: 'pg', k: Number(msg.k) || 0, from: a.id });
     // caminhão do Ouro: textos dos adesivos, da placa e do letreiro passam pelo filtro antes de chegar aos outros
     if (msg.look && typeof msg.look === 'object' && !Array.isArray(msg.look)) {
       msg.look = await (this.looks ??= new LookGuard(this.env)).clean(a.id, msg.look as Record<string, unknown>);
@@ -224,7 +227,7 @@ export class RaftRoom extends DurableObject<Env> {
 /* ============================== rotas ============================== */
 
 /** Jogos que reaproveitam este relé (mesma classe, salas separadas por prefixo): '' = Jangada · 'pink' = Bloop Pink (Minha Loja em grupo). */
-export type RelayNs = '' | 'pink' | 'ouro';
+export type RelayNs = '' | 'pink' | 'ouro' | 'rota';
 export const relayRoomName = (ns: RelayNs, code: string): string => (ns ? `${ns}:room:${code}` : 'room:' + code);
 
 /** WebSocket: /api/raft/room/<CÓDIGO>?id=&name=&skin=&create=1|auto=1 (e /api/pink/room/<CÓDIGO>, ns 'pink') */
@@ -234,6 +237,7 @@ export async function raftJoin(req: Request, env: Env, code: string, ns: RelayNs
   const url = new URL(req.url);
   url.searchParams.set('code', code);
   url.searchParams.set('cap', String(RELAY_MAX[ns]));
+  url.searchParams.set('ns', ns);
   // reassumir a sala é só para quem provou ser quem diz (conta) — server/account-api.ts
   if (url.searchParams.get('own') === '1' && !(await helloOk(env, url.searchParams.get('vp') ?? '', url.searchParams.get('id') ?? ''))) url.searchParams.delete('own');
   return env.RAFT.get(env.RAFT.idFromName(relayRoomName(ns, code))).fetch(new Request(url.toString(), req));

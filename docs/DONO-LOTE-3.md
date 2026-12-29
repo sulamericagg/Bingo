@@ -458,6 +458,32 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 **T7. Online**
 - [ ] Caiu a internet na curva: quando volta, o caminhão refaz o caminho pela pista, não corta reto. Ping no canto. Batida e evento na mesma hora para todos. Trânsito mais leve no online.
 **T8. Abertura e aplicativo**
-- [ ] Abertura: pista realista, TEAM ROSS pintado no asfalto, a câmera foca, o nome sai do chão; escurece e vem a logo do Ouro Truck, em 3D, com carregamento animado. Logo no clima de jogo de caminhão, nossa (sem copiar marca).
-- [ ] Sem tela de carregamento no meio da viagem.
+- [x] Abertura: pista realista, TEAM ROSS pintado no asfalto, a câmera foca, o nome sai do chão; escurece e vem a logo do Ouro Truck, em 3D, com carregamento animado. Logo no clima de jogo de caminhão, nossa (sem copiar marca).
+- [x] Sem tela de carregamento no meio da viagem.
 - [ ] Vídeo com prêmio pronto para ligar; conta por e-mail e senha guardando o progresso; presente por código; ajustes à distância sem esperar a loja.
+
+### Ouro Truck: cidades de verdade (29/12, 16h)
+- **T9** O dono mandou 9 fotos de Rosário do Sul: o nosso trevo era o mesmo desenho repetido em toda cidade. Regra daqui em diante: nenhuma cidade entra no mapa sem o traçado real (OpenStreetMap) da entrada dela, comparado de cima com o satélite, e sem os marcos conhecidos (ponte, viaduto, letreiro, silos). Faixas, preferência e velocidade seguem o Código de Trânsito. Fotos em /home/user/ref-ouro/rosario. Frente: wip/cidade.
+- **T10** Nada atravessa o chão nem outra peça (pá da escavadeira). Teste automático no cenário e nas cargas.
+- **T11** Pórtico com placas por cima da pista: feito (portico.ts).
+- **T12** Lavagem refeita: "que horrível essa lavagem, poluição, cenário todo cagado, as mãos não são nem do motorista". Lavar no POSTO, tela limpa (só a barra e um botão), mãos do motorista escolhido.
+- **T13** T5 passa para a frente da fila: posto, comida, compra, dormir, animações. Vai no APK final.
+- **T14** Universo compartilhado: caminhões do trânsito, outdoors, fretes e lojas com os nossos jogos (Bloop Pink, a Fábrica, Mercadinho, Bloop World). Depois: cartão no menu para baixar o outro jogo (só com o Bloop World na loja).
+- **T15** TODAS as cidades abertas (31: 22 no Sul, 9 na Transamazônica) com a entrada real, letreiro e marco próprio, não só Rosário.
+- **T16** É na entrada da cidade, no trevo, que se para com o caminhão: posto (descer, comer, lavar, dormir, abastecer) e galpão de carga quando é origem ou destino. Não se entra no miolo da cidade (B5).
+- **T17** O frete é sorteado entre quaisquer cidades: toda cidade carrega e descarrega na entrada, chegando dos dois lados; o pátio combina com a carga.
+- **T18** Nunca frete de uma cidade para ela mesma (teste scripts/dev/fretes.ts). O pátio onde se descarrega numa cidade é o MESMO lugar de onde se sai na viagem seguinte.
+- **T19** Cidade: só a frente (trevo real, pátio, posto, letreiro, um ou dois marcos, primeira fila de casas). O resto ao longe é imagem leve. "Basicão, e deu."
+- **T20** Vegetação NUNCA aparecendo na frente do jogador: vai até o horizonte (matagal fechado onde é mata; no Pampa, campo com capim, capão e coxilha).
+- **T21** Terreno em camadas nos cortes de serra e barrancos em volta da estrada, com a técnica do Garimpo (src/games/garimpo/strata.ts).
+- **T22** Céu e luz no nível de shader: nuvem volumétrica, lua, raio de sol, reflexo no asfalto molhado. Por nível de aparelho.
+- **T23** (corrige T21) O terreno está legal: NÃO refazer. Só a textura do Garimpo nas paredes de corte e barranco. Cada região com terreno e água próprios (Transamazônica: água suja).
+- **T24** Nada de corte seco entre texturas (água com água, sujeira, terra, grama, asfalto): sempre mistura gradual.
+- **T25** Clima por região: névoa forte de madrugada (e em alguns dias) na Campanha, bem feita; luz alta na névoa piora, baixa e milha ajudam. Chuva forte com alerta de tempestade; rápido demais na água, risco de aquaplanagem com física de verdade.
+- **T26** Bitrem, rodotrem e tritrem (o maior). Os reboques da frente terminam em quinta roda, como a traseira do cavalo; o último termina normal, sem encaixe. Tamanhos reais.
+- **T27** Carga agrícola: colheitadeira, plantadeira, pulverizador, na prancha com escolta.
+- **T28** Caixa de cozinha na carreta como nas 5 fotos (/home/user/ref-ouro/cozinha): baú preto embaixo da carga, tampa que desce por corrente e vira mesa, armário de madeira, fogareiro de duas bocas, panelas, geladeira de caminhão, garrafa térmica, tonel de água, banquinho.
+- **T29** Triângulo de verdade (faixa larga vermelha, borda refletiva), porta-malas aberto, capô levantado, pisca-alerta.
+- **T30** Lavoura ao longe não pode ser faixa verde lisa de borda reta. Rio correndo para um lado, com espuma, onda e esteira nos pilares. Ponte com sujeira, limo, escorrido, ferrugem e pichação leve.
+- **T31** Tudo que é sinalização é refletivo como na vida real: placa, pintura da pista, olho de gato, balizador, faixa de carreta, placa de carro, cone, triângulo e colete acendem quando o farol (qualquer farol) bate, e apagam fora dele.
+- **T32** Caminhão tombado refeito: parte de baixo toda detalhada, baú amassado e rasgado, portas de trás abertas por onde a carga saiu, vidro quebrado, peças no chão. Viatura azul com faixa amarela e giroflex, ambulância de resgate, moto, policial de colete (fotos em /home/user/ref-ouro/acidente).

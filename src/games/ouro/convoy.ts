@@ -5,9 +5,14 @@
  *   'yard' {day, town}       líder no pátio escolhendo o frete
  *   'job'  {job, s}          líder pegou o frete (s = onde ele está, para quem chega no meio)
  *   'p'    {k, a, f, j}      posição, 10 por segundo (k = relógio de quem manda)
+ *   'vai'  {l}               o caminho do último minuto, 2 pontos por segundo com horário: vai quando alguém volta de uma
+ *                            queda (eu ou ele), e quem recebe refaz a pista em vez de saltar
+ *   'pg'   {k}               o servidor devolve só para quem mandou (demora da rede)
+ *   'bye'                    saiu porque quis: o caminhão some na hora; sem isto, espera um minuto parado
  * ============================================================ */
 import { linkState } from '../../party/hud';
 import { reportPlaying, stopPlaying } from '../../party/join';
+import { conteudo } from './conteudo';
 import { openOwned, type OwnedNet } from '../../party/relay';
 import { displayName } from '../../services/leaderboard';
 import { me as socialMe } from '../../social/net';
@@ -19,8 +24,11 @@ import { CARGO, TOWNS, type Job } from './freight';
 
 export const MAX = 6;
 // sem /api: o wsUrl já põe
-const PATH = '/ouro/room/';
+const PATH = conteudo.sala ?? '/ouro/room/';
 const HZ = 0.1;
+/** queda: quanto se espera antes de tirar o caminhão, e o caminho guardado (s) */
+const ESPERA = 60;
+const PASSO = 0.5;
 
 export interface Offer {
   day: number;
@@ -35,7 +43,7 @@ export function readJob(o: unknown): Job | null {
   const j = o as Partial<Job> | null;
   if (!j || typeof j !== 'object' || typeof j.cargo !== 'string' || !Object.hasOwn(CARGO, j.cargo)) return null;
   const sky = j.sky === 'rain' || j.sky === 'cloudy' ? j.sky : 'clear';
-  return { id: num(j.id, 0, 1e9), cargo: j.cargo, from: Math.floor(num(j.from, 0, TOWNS.length - 1)), to: Math.floor(num(j.to, 0, TOWNS.length - 1)), km: num(j.km, 2, 60), pay: num(j.pay, 0, 200000), hour: num(j.hour, 0, 24), sky, seed: Math.floor(num(j.seed, 1, 2e9)), ...(j.paper ? { paper: num(j.paper, 1, 9999) } : {}), ...(j.max ? { max: num(j.max, 40, 90) } : {}), ...(j.gold ? { gold: true } : {}), ...(j.crew ? { crew: true } : {}), ...(typeof j.firm === 'string' ? { firm: j.firm.replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 32) } : {}) };
+  return { id: num(j.id, 0, 1e9), cargo: j.cargo, from: Math.floor(num(j.from, 0, TOWNS.length - 1)), to: Math.floor(num(j.to, 0, TOWNS.length - 1)), km: num(j.km, 2, conteudo.completo ? 2000 : 60), pay: num(j.pay, 0, 200000), hour: num(j.hour, 0, 24), sky, seed: Math.floor(num(j.seed, 1, 2e9)), ...(j.paper ? { paper: num(j.paper, 1, 9999) } : {}), ...(j.max ? { max: num(j.max, 40, 90) } : {}), ...(j.gold ? { gold: true } : {}), ...(j.crew ? { crew: true } : {}), ...(typeof j.firm === 'string' ? { firm: j.firm.replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 32) } : {}) };
 }
 const HEX = /^#[0-9a-f]{6}$/i;
 const WORD = /^[a-zA-Z0-9_-]{1,16}$/;
@@ -78,10 +86,20 @@ export class Convoy {
         this.hello();
         if (this.lead && this.offer) this.say(this.offer);
         this.names.set(id, name);
-      } else {
-        this.looks.delete(id);
-        this.onGone?.(id);
-      }
+        if (this.looks.has(id)) {
+          // ele voltou: não é gente nova
+          clearTimeout(this.fora.get(id));
+          this.fora.delete(id);
+          this.conta();
+          this.onOffer?.();
+          return;
+        }
+      } else if (!this.saiu.delete(id)) {
+        clearTimeout(this.fora.get(id));
+        this.fora.set(id, window.setTimeout(() => this.some(id), ESPERA * 1000));
+        this.onOffer?.();
+        return;
+      } else this.tira(id);
       this.onRoster?.(why, this.names.get(id) ?? name);
       this.onOffer?.();
     });
@@ -89,6 +107,12 @@ export class Convoy {
       this.rx++;
       if (e.t === 'p') {
         if (Array.isArray(e.a) && e.a.length === 6 && typeof e.k === 'number') this.onPos?.(from, [e.k, ...(e.a as number[])], num(e.f, 0, 255), num(e.j, 0, 2e9));
+      } else if (e.t === 'vai') {
+        if (Array.isArray(e.l)) this.onPath?.(from, (e.l as unknown[]).slice(0, 80).filter((a): a is number[] => Array.isArray(a) && a.length === 7));
+      } else if (e.t === 'pg') {
+        if (from === this.net.me.id && typeof e.k === 'number') this.ping = Math.max(1, Math.round(performance.now() - e.k));
+      } else if (e.t === 'bye') {
+        this.saiu.add(from);
       } else if (e.t === 'hi') {
         this.looks.set(from, readLook(e.look));
         this.onLook?.(from);
@@ -99,15 +123,54 @@ export class Convoy {
         this.onOffer?.();
       }
     });
-    net.onLink((s) => linkState(s === 'lost' ? t('on.lost', 'Voltando…') : ''));
+    net.onLink((s) => {
+      linkState(s === 'lost' ? t('on.lost', 'Voltando…') : '');
+      if (s === 'lost') this.ping = 0;
+      if (s !== 'back') return;
+      // a sala pode ter esvaziado e o servidor esquecido tudo: conto de novo quem sou e por onde andei
+      this.hello();
+      if (this.lead && this.offer) this.say(this.offer);
+      this.conta();
+    });
     net.onClose(() => {
+      this.limpa();
       linkState('');
       stopPlaying();
       this.onEnd?.();
     });
     for (const p of net.peers) this.names.set(p.id, p.name);
     reportPlaying('ouro', net.code);
+    this.pgH = window.setInterval(() => this.pulso(), 2000);
+    this.pulso();
     this.hello();
+  }
+  /** demora da rede em ms (0 = não se sabe) */
+  ping = 0;
+  onPath: ((id: string, l: number[][]) => void) | null = null;
+  /** quem caiu e ainda pode voltar */
+  private fora = new Map<string, number>();
+  private saiu = new Set<string>();
+  /** por onde andei: [relógio, s, v, lado, rumo, articulação, volante] */
+  private trilha: number[][] = [];
+  private naEstrada = 0;
+  private pgH = 0;
+  private tira(id: string): void {
+    this.looks.delete(id);
+    this.onGone?.(id);
+  }
+  private some(id: string): void {
+    this.fora.delete(id);
+    this.tira(id);
+    this.onRoster?.('leave', this.names.get(id) ?? '');
+  }
+  private limpa(): void {
+    clearInterval(this.pgH);
+    for (const h of this.fora.values()) clearTimeout(h);
+    this.fora.clear();
+  }
+  /** manda o caminho do último minuto, em pedaços que cabem no limite do servidor */
+  private conta(): void {
+    for (let i = 0; i < this.trilha.length; i += 60) this.send({ t: 'vai', l: this.trilha.slice(i, i + 60) });
   }
   private names = new Map<string, string>();
   name(id: string): string {
@@ -139,15 +202,31 @@ export class Convoy {
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = Math.max(0, this.wait + HZ);
-    if (this.net.peers.length > 1) this.send({ t: 'p', k: Math.round(performance.now()) / 1000, a: a(), f: f(), j: job });
+    const k = Math.round(performance.now()) / 1000;
+    const p = a();
+    // caiu a rede? a trilha continua crescendo e conta o caminho na volta
+    if (job !== this.naEstrada) (this.naEstrada = job), (this.trilha.length = 0);
+    const u = this.trilha[this.trilha.length - 1];
+    if (!u || k - u[0] >= PASSO) {
+      this.trilha.push([k, ...p]);
+      if (this.trilha.length > ESPERA / PASSO) this.trilha.shift();
+    }
+    if (this.net.peers.length > 1) this.send({ t: 'p', k, a: p, f: f(), j: job });
+  }
+  /** de tempo em tempo: mede a demora e atualiza o selo do canto */
+  private pulso(): void {
+    this.send({ t: 'pg', k: Math.round(performance.now()) });
+    conteudo.sinal?.(this.net.peers.length, MAX, this.ping);
   }
   close(): void {
+    this.send({ t: 'bye' });
+    this.limpa();
     linkState('');
     stopPlaying();
     this.net.close();
   }
   static async open(code: string, how: 'own' | 'join' | 'create', look: () => TruckLook, until = 0, alive: () => boolean = () => true): Promise<Convoy> {
-    const m = await socialMe();
+    const m = await (conteudo.eu?.(code) ?? socialMe());
     if (!m.id) throw new Error('offline');
     let h = 7;
     for (const c of m.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;

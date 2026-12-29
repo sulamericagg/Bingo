@@ -120,23 +120,6 @@ export function fruit(b: Mb): void {
       }
   });
 }
-export function milk(b: Mb): void {
-  const n = b.far ? 0 : b.lo ? 8 : 16;
-  if (!n) b.use(S.steel, 0xc3c9ce).box(2.3, 0.74, 9.2, 0, 0.45, 0, 0);
-  for (let r = 0; r < 19 && n; r++)
-    for (let c = 0; c < 5; c++) {
-      const x = (c - 2) * 0.47;
-      const z = -4.36 + r * 0.484;
-      b.use(S.steel, (r + c) % 4 ? 0xcfd5d9 : 0xb7bec4).lathe([[0, 0.06], [0.2, 0.06], [0.215, 0.12], [0.215, 0.52], [0.12, 0.68], [0.12, 0.78], [0.16, 0.8], [0.16, 0.85], [0, 0.88]], 'y', x, 0, z, n);
-      b.fine(() => b.use(S.steel, 0x9aa1a7).box(0.03, 0.12, 0.09, x + 0.2, 0.6, z, 0).box(0.03, 0.12, 0.09, x - 0.2, 0.6, z, 0));
-      b.use(S.paint, 0x2f6fd0).lathe([[0.2165, 0.28], [0.2165, 0.36]], 'y', x, 0, z, n);
-    }
-  b.use(S.wood, WOOD);
-  for (const s of [1, -1]) {
-    for (const y of [0.2, 0.45]) b.box(0.05, 0.14, 9.5, s * 1.2, y, 0, 0).box(2.44, 0.14, 0.05, 0, y, s * 4.72, 0);
-    for (let i = 0; i < 6; i++) b.box(0.07, 0.62, 0.1, s * 1.23, 0.31, -4.6 + i * 1.84, 0);
-  }
-}
 export function toys(b: Mb): void {
   const C = [0xffb02e, 0x3fa7e0, 0xe2553f, 0x5fbf5a, 0xb06fd0, 0xff7fae];
   grid(b, 1.16, (x, z, i) => {

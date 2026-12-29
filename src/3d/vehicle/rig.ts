@@ -61,6 +61,10 @@ export interface RigInput {
   sel?: -1 | 0 | 1;
 }
 
+/** esterço da roda da frente com o volante no batente (rad) */
+export const LOCK = 0.68;
+/** giro do volante do centro ao batente (rad): 3 voltas de ponta a ponta */
+export const WHEEL_TURN = Math.PI * 3;
 const WB = 4.3; // entre-eixos do cavalo
 const FW = 0.35; // 5ª roda à frente do eixo traseiro
 /** meia-largura do cavalo */
@@ -99,6 +103,9 @@ export class Rig {
   boia = { frente: 0, tracao: 0, carreta: 0 };
   /** rajada de lado: rad/s que ela gira a carreta */
   rajada = 0;
+  /** roda empenada: puxa para um lado (−1 direita … 1 esquerda) e segura o caminhão (0..1) */
+  pull = 0;
+  drag = 0;
   /** aceleração do último passo: para a frente e para a esquerda (m/s²) */
   ax = 0;
   ay = 0;
@@ -134,7 +141,7 @@ export class Rig {
     this.tr.x = o[0] + Math.cos(h) * lat;
     this.tr.z = o[2] - Math.sin(h) * lat;
     this.tr.yaw = h;
-    this.v = 0;
+    this.v = this.steer = 0;
     this.s = s;
     // carretas em fila atrás, seguindo a linha da estrada
     let ps = s + FW - gap;
@@ -206,8 +213,12 @@ export class Rig {
       st = st + (1 - Math.min(1, Math.abs(st) * 1.6)) * assist;
     }
     if (this.free) {
-      // a mão manda: a roda vai junto (só o limite de um braço rápido); a volta ao centro já vem com peso de quem lê o volante
-      const w = dt * 9;
+      // volante de 3 voltas: o braço gira umas 1,2 voltas/s parado (pesado) e 2,2 andando. Em velocidade o curso útil é curto, então responde logo.
+      // Soltou: quem traz ao centro é a roda andando; parado, o volante fica onde está
+      const a = Math.abs(this.v);
+      const course = this.lock() / LOCK;
+      const arm = Math.min(2.8, (0.8 + 0.67 * Math.min(1, a / 4)) / course);
+      const w = dt * (Math.abs(st) < 0.02 ? Math.min(2.2, (0.3 * a) / Math.max(0.35, course)) : arm);
       this.steer += Math.max(-w, Math.min(w, st - this.steer));
     } else this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));
     const maxA = this.free ? this.lock() : 0.62 / (1 + Math.max(0, this.v) * 0.09);
@@ -215,6 +226,7 @@ export class Rig {
     const bitef = this.free ? Math.max(0.82, Math.min(1.12, 1 - this.ax * 0.025)) : 1;
     const delta = -(this.free ? Math.sign(this.steer) * Math.abs(this.steer) ** 1.25 : this.steer) * maxA * bitef;
     this.delta = delta;
+    const track = delta + (this.pull ? this.pull * 0.11 * maxA * Math.min(1, Math.abs(this.v) / 5) : 0);
     // ---- motor / freio ----
     let gas = inp.gas;
     let brake = inp.brake;
@@ -265,7 +277,8 @@ export class Rig {
       if (dir < 0 && av > 3.2) F = 0;
     }
     // resistências
-    const roll = 0.008 * m * G;
+    const roll = (0.008 + 0.012 * this.drag) * m * G;
+    F *= 1 - 0.22 * this.drag;
     const aero = 0.5 * 1.2 * (6 + this.tl.length * 0.8 * (this.coupled ? 1 : 0)) * this.v * Math.abs(this.v);
     let a = (F - Math.sign(this.v) * roll - aero) / m - G * grade;
     // freio (ABS no simples) + freio-motor
@@ -301,7 +314,7 @@ export class Rig {
       this.rpm += (Math.min(1, 0.25 + band * 0.6 + gas * 0.15) - this.rpm) * Math.min(1, dt * 5);
     }
     // ---- cinemática ----
-    let yr = (this.v / WB) * Math.tan(delta) / (1 + (this.v * this.v) / 900);
+    let yr = (this.v / WB) * Math.tan(track) / (1 + (this.v * this.v) / 900);
     if (this.free && av > 4) {
       // o pneu da frente escorrega antes de o caminhão virar além do que agarra
       yr *= 1 - 0.7 * this.boia.frente;
@@ -394,7 +407,7 @@ export class Rig {
   /** esterço máximo: manobra com a roda toda virada; na estrada, só o que a curva pede (nunca tomba do nada) */
   private lock(): number {
     const v = Math.max(3, Math.abs(this.v));
-    return Math.min(0.68, Math.atan((WB * 4.3 * (1 + (v * v) / 900)) / (v * v)));
+    return Math.min(LOCK, Math.atan((WB * 4.3 * (1 + (v * v) / 900)) / (v * v)));
   }
   private hitAt = { nx: 0, nz: 0, d: 0 };
   private hush = 0;

@@ -18,9 +18,13 @@ export interface Placa {
   linhas: Linha[];
   br?: string;
   /** azul = serviço; marrom = atrativo; amarela = advertência */
-  cor?: 'verde' | 'azul' | 'marrom' | 'amarela';
+  cor?: 'verde' | 'azul' | 'marrom' | 'amarela' | 'branca';
+  /** aviso escrito: linhas no meio */
+  meio?: boolean;
+  /** tarja azul em cima, com este texto */
+  topo?: string;
 }
-const COR = { verde: '#0c5a35', azul: '#24497f', marrom: '#5f3b22', amarela: '#d9a21c' };
+const COR = { verde: '#0c5a35', azul: '#24497f', marrom: '#5f3b22', amarela: '#d9a21c', branca: '#eceae3' };
 const PX = 112;
 const FONTE = '"Highway Gothic", Fredoka, system-ui, sans-serif';
 interface Feita {
@@ -68,7 +72,7 @@ function seta(x: CanvasRenderingContext2D, cx: number, cy: number, d: string): v
   x.fill();
   x.restore();
 }
-function pinta(p: Placa): Feita {
+export function pinta(p: Placa): Feita {
   const key = JSON.stringify(p);
   let f = feitas.get(key);
   if (f) {
@@ -82,9 +86,11 @@ function pinta(p: Placa): Feita {
   const eb = p.br ? 128 : 0;
   let W = 0;
   for (const l of p.linhas) W = Math.max(W, x.measureText(l.t).width + (l.km ? x.measureText(l.km).width + 60 : 0) + (l.seta ? 90 : 0));
+  if (p.topo) W = Math.max(W, x.measureText(p.topo).width);
   c.width = Math.ceil(W + eb + 90);
-  c.height = Math.max(p.br ? 176 : 0, p.linhas.length * PX + 44);
-  const tinta = p.cor === 'amarela' ? '#17171a' : '#f2f1ec';
+  const tarja = p.topo ? PX + 14 : 0;
+  c.height = Math.max(p.br ? 176 : 0, p.linhas.length * PX + 44) + tarja;
+  const tinta = p.cor === 'amarela' || p.cor === 'branca' ? '#17171a' : '#f2f1ec';
   x.fillStyle = COR[p.cor ?? 'verde'];
   x.fillRect(0, 0, c.width, c.height);
   x.strokeStyle = tinta;
@@ -94,11 +100,26 @@ function pinta(p: Placa): Feita {
   x.stroke();
   if (p.br) escudo(x, 92, c.height / 2, p.br);
   x.textBaseline = 'middle';
+  if (p.topo) {
+    x.fillStyle = COR.azul;
+    x.beginPath();
+    x.roundRect(17, 17, c.width - 34, tarja - 8, [20, 20, 0, 0]);
+    x.fill();
+    x.fillStyle = '#f2f1ec';
+    x.textAlign = 'center';
+    x.font = fonte;
+    x.fillText(p.topo, c.width / 2, tarja / 2 + 14);
+  }
   p.linhas.forEach((l, i) => {
-    const y = c.height / 2 + (i - (p.linhas.length - 1) / 2) * PX + 4;
+    const y = (c.height + tarja) / 2 + (i - (p.linhas.length - 1) / 2) * PX + 4;
     let x0 = eb + 44;
     x.font = fonte;
     x.fillStyle = tinta;
+    if (p.meio) {
+      x.textAlign = 'center';
+      x.fillText(l.t, c.width / 2, y);
+      return;
+    }
     if (l.seta && l.seta !== '→') (seta(x, x0 + 30, y - 2, l.seta), (x0 += 84));
     x.textAlign = 'left';
     x.fillText(l.t, x0, y);

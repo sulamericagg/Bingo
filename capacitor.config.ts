@@ -36,7 +36,7 @@ const ouro: CapacitorConfig = {
   backgroundColor: '#070503',
   includePlugins: ['@capacitor/app', '@capacitor/filesystem', '@capacitor/haptics', '@capacitor/share', '@capacitor/splash-screen', '@capacitor/status-bar'],
   android: { path: 'android-ouro', backgroundColor: '#070503' },
-  plugins: { SplashScreen: { launchShowDuration: 700, backgroundColor: '#070503', showSpinner: false } },
+  plugins: { SplashScreen: { launchAutoHide: false, backgroundColor: '#070503', showSpinner: false } },
 };
 
 export default process.env.APP === 'ouro' ? ouro : bloop;

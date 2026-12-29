@@ -206,12 +206,12 @@ export const redondo: Chassis = {
   r: 0.52, front: 4.65, rear: [0.65, -0.65], xf: 1.0, xr: 0.93,
   eye: [0.46, 2.5, 2.92], steer: [0.46, 2.08, 3.46],
   inner: { w: 1.04, floor: 1.2, roof: 2.94, back: 2.62, dash: 3.7 },
-  king: [0, 1.28, 0.15],
+  king: [0, 1.28, 0.15], hose: [0, 2.0, 2.52],
   hooks: { front: [[0.42, 0.6, 6.08], [-0.42, 0.6, 6.08]], rear: [[0.3, 0.78, -1.5]] },
   run: { z0: -1.35, z1: 5.6, y: 1.04, x: 0.4, h: 0.28, r: 0.52, front: 4.65, rear: [0.65, -0.65], king: 0.15, tail: 0.48 },
   frame(b, c) {
     frame(b, redondo.run, c);
-    if (!c.bed) link(b, 1.3, 2.2, 1.08, 2.56, 1.95);
+    if (!c.bed) link(b, 1.3, 2.2, 1.08);
     b.both(() => {
       arch(b, 4.65, 0.52, 0.655, 0.6, 1.19);
       steps(b, 1.12, [0.5, 0.8], 3.36, 0.56);
@@ -298,12 +298,12 @@ export const quadrado: Chassis = {
   r: 0.52, front: 4.65, rear: [0.65, -0.65], xf: 1.02, xr: 0.93,
   eye: [0.48, 2.58, 2.98], steer: [0.48, 2.16, 3.5],
   inner: { w: 1.06, floor: 1.26, roof: 3.06, back: 2.3, dash: 3.74 },
-  king: [0, 1.28, 0.15],
+  king: [0, 1.28, 0.15], hose: [0, 2.0, 2.18],
   hooks: { front: [[0.42, 0.6, 6.14], [-0.42, 0.6, 6.14]], rear: [[0.3, 0.78, -1.5]] },
   run: { z0: -1.35, z1: 5.7, y: 1.06, x: 0.43, h: 0.3, r: 0.52, front: 4.65, rear: [0.65, -0.65], king: 0.15, tail: 0.48 },
   frame(b, c) {
     frame(b, quadrado.run, c);
-    if (!c.bed) link(b, 1.3, 2.0, 1.1, 2.22, 1.95);
+    if (!c.bed) link(b, 1.3, 2.0, 1.1);
     b.both(() => {
       arch(b, 4.65, 0.52, 0.655, 0.6, 1.2);
       steps(b, 1.17, [0.5, 0.78, 1.04], 3.38, 0.6);

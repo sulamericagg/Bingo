@@ -6,7 +6,7 @@
  *    f.pose(-1) → caminhão;  f.pose(0…) → carretas;   f.apply(caminhão, carretas)
  * ============================================================ */
 import * as THREE from 'three';
-import type { Rig, RigRoad } from './rig';
+import { LOCK, type Rig, type RigRoad } from './rig';
 import { Mount, Sprung } from './sway';
 
 export const STEP = 1 / 120;
@@ -50,6 +50,9 @@ export class Feel {
   /** 0..1 entre o passo anterior e o atual */
   k = 1;
   readonly steer = { v: 0 };
+  /** carga líquida na carreta (0 = não, 1 = tanque cheio): corre para fora da curva e para a frente na freada, e volta balançando */
+  liquid = 0;
+  private wave = [0, 0, 0, 0];
   constructor(
     readonly rig: Rig,
     private road: RigRoad,
@@ -64,6 +67,7 @@ export class Feel {
   }
   /** pose nova sem deslizar até ela (partida, guincho) */
   snap(): void {
+    this.wave.fill(0);
     this.write(this.b);
     this.a.set(this.b);
     this.left = 0;
@@ -125,6 +129,17 @@ export class Feel {
     this.jolt = vy;
     this.cab.step(h, rig.ax, rig.ay, acc * 0.6);
     this.head.step(h, rig.ax, rig.ay, acc * 0.4);
+    const w = this.wave;
+    if (this.liquid > 0 && rig.coupled) {
+      // duas ondas lentas (0,42 Hz), quase sem freio: [comprido, lado, velocidades]
+      const o = 2.64;
+      w[2] += (o * o * (rig.ax - w[0]) - 0.32 * o * w[2]) * h;
+      w[3] += (o * o * (rig.ay - w[1]) - 0.32 * o * w[3]) * h;
+      w[0] += w[2] * h;
+      w[1] += w[3] * h;
+    } else w.fill(0);
+    const surge = w[0] * this.liquid * 0.7;
+    const heel = w[1] * this.liquid * 1.6;
     let back = 0;
     let py = C.y - C.pitch * 0.35;
     let pr = C.roll;
@@ -137,7 +152,7 @@ export class Feel {
       // a frente da carreta apoia na 5ª roda: recebe o que o de lá faz
       this.L[0] = py + pr * 0.6;
       this.R[0] = py - pr * 0.6;
-      S.step(h, rig.coupled ? rig.ax : 0, rig.coupled ? rig.ay : 0, this.L, this.R);
+      S.step(h, rig.coupled ? rig.ax + surge : 0, rig.coupled ? rig.ay + heel : 0, this.L, this.R);
       py = S.y;
       pr = S.roll;
     }
@@ -186,8 +201,9 @@ export class Feel {
     lean(t.body, 0.9, 1.9, this.at(-1, 5), this.at(-1, 6), this.at(-1, 7));
     const [cy, cz] = this.o.cab ?? [1.15, 3.6];
     lean(t.cab, cy, cz, this.extra(0), this.extra(1), this.extra(2));
-    this.steer.v = this.extra(6);
     const delta = this.extra(7);
+    // o volante mostra o ângulo de verdade da roda (relação fixa): em velocidade ele quase não gira
+    this.steer.v = rig.free ? Math.max(-1, Math.min(1, -delta / LOCK)) : this.extra(6);
     const sp = this.at(-1, 8);
     t.wheels.forEach((w, i) => {
       w.o.rotation.set(sp, w.steer ? delta : 0, 0, 'YXZ');
