@@ -26,7 +26,9 @@ sun.shadow.normalBias = 0.012;
 const gr = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x6d6a66, roughness: 0.85 }));
 gr.rotation.x = -Math.PI / 2;
 gr.receiveShadow = true;
-sc.add(hemi, sun, sun.target, gr);
+const poste = new THREE.PointLight(0xffd9a0, 0, 30);
+poste.position.set(5.5, 5.5, 8.5);
+sc.add(hemi, sun, sun.target, gr, poste);
 const t0 = performance.now();
 const base = q.get('velho') ? LOOK_OLD : LOOK_GOLD;
 const t = buildHauler(base);
@@ -42,6 +44,9 @@ g.update(0.1);
 const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.03, 200);
 /** de onde, para onde, abertura */
 const V: Record<string, [number[], number[], number]> = {
+  tresq: [[6.6, 2.5, 9.6], [0, 1.95, 3.1], 34],
+  roda: [[0.56, 2.66, 4.56], [0.56, 2.24, 5.14], 58],
+  cabine: [[-0.5, 2.95, 3.95], [0.45, 2.05, 5.0], 80],
   frente: [[4.6, 2.3, 11.4], [0, 1.75, 3.6], 34],
   teto: [[2.4, 4.0, 9.4], [0, 3.3, 5.2], 34],
   lado: [[9.5, 2.0, 3.2], [0, 1.9, 2.6], 34],
@@ -62,6 +67,16 @@ w.__o = {
   info: { ms: Math.round(t1 - t0), sujeira: Math.round(t2 - t1) },
   t, THREE, cam, g, sun, hemi,
   views: Object.keys(V),
+  /** noite: lua fraca, um poste ao lado e a luz da cabine acesa */
+  noite(on = true) {
+    sun.intensity = on ? 0.12 : 3.4;
+    hemi.intensity = on ? 0.16 : 1.7;
+    hemi.color.set(on ? 0x6f86b8 : 0xdcecff);
+    sc.background = new THREE.Color(on ? 0x0b1020 : 0x9fc3e2);
+    poste.intensity = on ? 90 : 0;
+    t.trim.led.value = on ? 1 : 0;
+  },
+  trisDe: (k: string) => { let n = 0; t.nodes[k]?.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) n += m.geometry.index!.count / 3; }); return n; },
   apply: (p: Partial<TruckLook>) => {
     const a = performance.now();
     t.apply({ ...t.look, ...p });

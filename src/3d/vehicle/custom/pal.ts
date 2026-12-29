@@ -5,7 +5,7 @@ import { cab, chassis, grille, SEMI } from '../../../games/garimpo/models/semi';
 import { solidMat } from '../../model/mats';
 import { part } from '../../model/mb';
 import type { TruckLook } from './look';
-import { PAINT, paintMat } from './paint';
+import { FLIPS, PAINT, paintMat } from './paint';
 import { truckWheel } from './tyre';
 
 export interface Pal {
@@ -28,7 +28,7 @@ export function buildPal(l: TruckLook): Pal {
   paint.body.set(l.body);
   paint.trim.set(l.trim);
   paint.rim.set(l.rimColor);
-  paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish });
+  paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish, trimFinish: l.trimFinish, flip: l.flip, flipK: FLIPS[l.flipK] });
   const wheels = [[SEMI.front, true] as const, ...SEMI.rear.map((z) => [z, false] as const)].flatMap(([z, steer]) =>
     [1, -1].map((s) => {
       const o = new THREE.Group();

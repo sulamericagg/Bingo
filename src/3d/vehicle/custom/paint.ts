@@ -21,13 +21,19 @@ export const FINISH = {
   espelho: [1, 0.15, 0, 0.6],
 } as const;
 export type FinishKind = keyof typeof FINISH;
+/** força da segunda cor */
+export const FLIPS = { nada: 0, leve: 0.55, forte: 1 } as const;
+export type FlipKind = keyof typeof FLIPS;
+/** quanto da segunda cor aparece: nada de frente, tudo de lado */
+export const FLIP_GLSL = 'float flipF(vec3 n, vec3 v) { return smoothstep(0.1, 0.72, 1.0 - abs(dot(normalize(n), normalize(v)))); }';
 
 export interface PaintMat {
   mat: THREE.Material;
   body: THREE.Color;
   trim: THREE.Color;
   rim: THREE.Color;
-  set(o: { finish: FinishKind; livery: Livery; rimFinish: FinishKind }): void;
+  /** flip = segunda cor, que aparece no reflexo conforme o ângulo; flipK 0..1 */
+  set(o: { finish: FinishKind; livery: Livery; rimFinish: FinishKind; trimFinish?: FinishKind; flip?: string; flipK?: number }): void;
 }
 export function paintMat(): PaintMat {
   const base = solidMat();
@@ -37,6 +43,9 @@ export function paintMat(): PaintMat {
   const rim = new THREE.Color(0xcfd3d6);
   const fin = { value: new THREE.Vector4(0, 0.3, 0, 1) };
   const rf = { value: new THREE.Vector4(1, 0.2, 0, 0) };
+  const tf = { value: new THREE.Vector4(0, 0.3, 0, 1) };
+  const flip = { value: new THREE.Color(1, 1, 1) };
+  const flipK = { value: 0 };
   const liv = { value: 0 };
   let mat: THREE.Material;
   if (hi) {
@@ -44,11 +53,12 @@ export function paintMat(): PaintMat {
   } else mat = base.clone();
   mat.onBeforeCompile = (sh, r) => {
     base.onBeforeCompile(sh, r);
-    Object.assign(sh.uniforms, { uP1: { value: body }, uP2: { value: trim }, uP3: { value: rim }, uPF: fin, uPR: rf, uLiv: liv });
+    Object.assign(sh.uniforms, { uP1: { value: body }, uP2: { value: trim }, uP3: { value: rim }, uPF: fin, uPR: rf, uPT: tf, uFlip: flip, uFlipK: flipK, uLiv: liv });
     sh.fragmentShader = sh.fragmentShader
       .replace(
         'float gbR; float gbMe;',
-        /* glsl */ `uniform vec3 uP1; uniform vec3 uP2; uniform vec3 uP3; uniform vec4 uPF; uniform vec4 uPR; uniform float uLiv;
+        /* glsl */ `uniform vec3 uP1; uniform vec3 uP2; uniform vec3 uP3; uniform vec4 uPF; uniform vec4 uPR; uniform float uLiv; uniform vec4 uPT; uniform vec3 uFlip; uniform float uFlipK;
+${FLIP_GLSL}
 float gbCoat = 0.0;
 float pLine(float d, float w) { float a = fwidth(d) + 1e-5; return smoothstep(w + a, w - a, abs(d)); }
 float pStep(float d) { float a = fwidth(d) + 1e-5; return smoothstep(-a, a, d); }
@@ -114,12 +124,13 @@ float gbR; float gbMe;`,
       vec3 pin = mix(vec3(0.95, 0.93, 0.86), vec3(0.75, 0.42, 0.08), step(0.45, dot(uP1, vec3(0.33))));
       if (uLiv > 4.5) pin = mix(uP1, uP2, step(e_y(vGP), 0.0));
       col = mix(col, pin, lv.y);
-      gbR = f.y; gbMe = f.x * (1.0 - 0.6 * lv.x) * (1.0 - lv.y); gbCoat = f.w;
+      f = mix(f, uPT, lv.x); gbR = f.y; gbMe = f.x * (1.0 - lv.y); gbCoat = f.w;
       // purpurina: grãos que piscam conforme o ângulo; somem de longe
       float px = length(fwidth(vGP)); float nr = 1.0 - smoothstep(0.0008, 0.004, px);
       if (f.z > 0.0 && nr > 0.0) { float h = pH(floor(vGP * 520.0) + 3.0); vec3 V = normalize(vViewPosition); float s = pow(fract(h * 13.7 + dot(V, vec3(3.1, 5.3, 1.7)) * 2.0), 14.0); col *= 1.0 + nr * f.z * ((h - 0.5) * 0.3 + s * 1.6); }
-    } else if (col.b < 0.35) { col = uP2; gbR = 0.3; gbCoat = uPF.w; }
+    } else if (col.b < 0.35) { col = uP2; gbR = uPT.y; gbMe = uPT.x; gbCoat = uPT.w; }
     else { col = uP3; gbR = uPR.y; gbMe = uPR.x; gbCoat = uPR.w; }
+    if (uFlipK > 0.0) col = mix(col, uFlip, uFlipK * flipF(vNormal, vViewPosition));
   }`,
       )
       .replace('if (uLiv > 4.5) pin = mix(uP1, uP2, step(e_y(vGP), 0.0));', 'if (uLiv > 4.5) pin = uP2;')
@@ -141,6 +152,9 @@ float gbR; float gbMe;`,
     set(o) {
       fin.value.fromArray(FINISH[o.finish]);
       rf.value.fromArray(FINISH[o.rimFinish]);
+      tf.value.fromArray(FINISH[o.trimFinish ?? 'brilho']);
+      if (o.flip) flip.value.set(o.flip);
+      flipK.value = o.flip ? (o.flipK ?? 0) : 0;
       liv.value = LIVERIES.indexOf(o.livery);
     },
   };

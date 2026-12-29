@@ -218,6 +218,13 @@ export function shell(b: Mb): void {
   b.warp = tuck;
   // piso de borracha com bordo
   b.use(tr('tapete', 'piso'), 0xffffff).box(2.34, 0.03, 1.5, 0, 1.3, 4.9, 0.006);
+  // tapetes de borda costurada, um por lado
+  b.both(() => {
+    b.use(tr('tapete', 'tapete'), 0xffffff).box(0.56, 0.014, 0.66, 0.62, 1.322, 5.0, 0.006);
+    b.use(tr('couro', 'vivo'), 0xffffff);
+    const q: P3[] = [[0.345, 1.329, 4.675], [0.895, 1.329, 4.675], [0.895, 1.329, 5.325], [0.345, 1.329, 5.325], [0.345, 1.329, 4.675]];
+    for (let i = 0; i < 4; i++) b.tube([q[i], q[i + 1]], 0.0055, 8, 1);
+  });
   b.use(tr('liso', 'direto', 0.13, 1), 0xb9bfc5);
   for (const s of [1, -1]) b.box(0.05, 0.004, 0.9, s * 1.135, 1.318, 4.86, 0.001);
   b.both(() => {
@@ -229,7 +236,7 @@ export function shell(b: Mb): void {
       const low = ss(1.62, 1.5, y) * 0.035;
       return [HX + 0.02 - 0.012 - 0.075 * arm - low - 0.02 * ss(2.12, 2.22, y), y, z];
     };
-    b.use(tr('plastico', 'painel2'), 0xffffff);
+    b.use(tr('plastico', 'porta'), 0xffffff);
     smooth(b, D, 60, 64, true);
     b.use(tr('couro', 'miolo'), 0xffffff);
     const I = (u: number, v: number): P3 => {
@@ -250,7 +257,7 @@ export function shell(b: Mb): void {
       rg.push([p[0] - 0.0004, p[1], p[2]]);
     }
     stitch(b, rg, () => [-1, 0, 0]);
-    b.use(tr('couro', 'painel'), 0xffffff);
+    b.use(tr('couro', 'porta'), 0xffffff);
     pad(b, { line: [[4.6, 1.905], [4.85, 1.912], [5.12, 1.912], [5.3, 1.895]], w: () => 0.034, t: 0.018, back: 0.02, split: 0.7, quilt: 'liso', core: 'couro', coreSlot: 'banco', mat: 'couro', end: 8 });
     b.fine(() => {
       b.use(tr('liso', 'direto', 0.13, 1), 0xd5dade).tube([[1.13, 2.03, 5.42], [1.108, 2.035, 5.4], [1.104, 2.035, 5.32], [1.118, 2.03, 5.28]], 0.0065, 12, 6);
@@ -264,7 +271,7 @@ export function shell(b: Mb): void {
       b.use(tr('liso', 'led'), 0xffffff, 1).tube([[1.146, 1.79, 4.55], [1.146, 1.79, 5.0], [1.146, 1.79, 5.5]], 0.0016, 6, 1);
     });
     // lateral atrás da porta, com emenda costurada
-    b.use(tr('couro', 'painel2'), 0xffffff).box(0.03, 0.98, 0.86, HX - 0.004, 1.8, 3.9, 0.012);
+    b.use(tr('couro', 'porta'), 0xffffff).box(0.03, 0.98, 0.86, HX - 0.004, 1.8, 3.9, 0.012);
     stitch(b, Array.from({ length: 60 }, (_, i): P3 => [HX - 0.0195, 1.36 + (i / 59) * 0.9, 4.29]), () => [-1, 0, 0]);
     // coluna da frente: capa e alça de subir
     b.use(tr('feltro', 'forro'), 0xffffff);

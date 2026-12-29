@@ -14,7 +14,7 @@ import { type Mb, part } from '../../model/mb';
 import { GaugeCluster } from './gauges';
 import { CLUSTER, console_, dashboard, interiorPart, NAV, shell, trinket } from './interior';
 import { partsOf, type TruckLook } from './look';
-import { PAINT, paintMat, type PaintMat } from './paint';
+import { FLIPS, PAINT, paintMat, type PaintMat } from './paint';
 import { truckSeat } from './seat';
 import { steerWheel } from './steer';
 import { DoorGlass, Switches } from './switches';
@@ -195,7 +195,7 @@ export function buildHauler(look: TruckLook): Hauler {
     paint.body.set(l.body);
     paint.trim.set(l.trim);
     paint.rim.set(l.rimColor);
-    paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish });
+    paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish, trimFinish: l.trimFinish, flip: l.flip, flipK: FLIPS[l.flipK] });
     if (ch('chassis')) setKit(l);
     else kit.apply(partsOf(l));
     const P = trim.pal;
@@ -211,6 +211,13 @@ export function buildHauler(look: TruckLook): Hauler {
     P.volante.set(l.steerColor);
     P.led.set(l.led);
     P.cortina.set(l.curtain);
+    P.porta.set(l.door);
+    P.raio.set(l.spoke);
+    P.tapete.set(l.mat);
+    const k2 = FLIPS[l.inFlipK];
+    for (const [q, f] of [['volante', l.steerFin], ['raio', l.spokeFin], ['costura', l.stitchFin], ['banco', l.seatFin], ['miolo', l.coreFin], ['painel', l.dashFin], ['painel2', l.dash2Fin], ['porta', l.doorFin], ['forro', l.roofFin], ['friso', l.woodFin]] as const)
+      // a segunda cor só entra onde há brilho para refletir
+      trim.fin(q, f, l.inFlip, f === 'natural' || f === 'fosca' ? 0 : k2);
     trim.lay('friso', l.wood);
     cluster.look(l.nums, l.needle);
     if (ch('quilt', 'seatMat')) {
