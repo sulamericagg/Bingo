@@ -23,6 +23,7 @@ const TROCAS: Record<string, string> = {
   'ui/startmenu/index.ts': 'menu.ts',
   'core/storage.ts': 'storage.ts',
   'games/ouro/conteudo.ts': 'conteudo.ts',
+  '3d/model/marca.ts': 'marca.ts',
   ...Object.fromEntries(
     ['core/economy.ts', 'hub/registry.ts', 'party/contract.ts', 'party/face.ts', 'party/hud.ts', 'party/join.ts', 'party/relay.ts', 'services/ads.ts', 'services/adbreaks.ts', 'services/leaderboard.ts', 'social/net.ts'].map((f) => [f, 'sem-hub.ts']),
   ),
