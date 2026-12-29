@@ -50,6 +50,8 @@ export interface BlendHandle {
   /** cor nova do material + cor antiga guardada (use com `mask.settle(old, 0, …)`) */
   recolor(to: THREE.ColorRepresentation): void;
   oldColor: THREE.Color;
+  /** 1 = buracos do reboco aparecem onde a cor é antiga; 0 = parede já consertada */
+  holes(k: number): void;
   /** troca a máscara (ambiente refeito) sem recompilar o shader */
   setMask(m: SurfaceMask): void;
 }
@@ -63,6 +65,7 @@ export function layerBlend(mat: THREE.MeshStandardMaterial, o: BlendOpts): Blend
     sfCol: { value: new THREE.Color(o.over.color ?? '#ffffff') },
     sfOld: { value: old },
     sfStain: { value: new THREE.Color(o.stainColor ?? '#ff8fc0') },
+    sfHole: { value: 1 },
     sfCov: { value: o.over.cover ?? 1 },
     sfP: { value: new THREE.Vector3(o.soft ?? 0.22, o.grain ?? 0.55, o.over.rough ?? 0.95) },
   };
@@ -78,7 +81,7 @@ export function layerBlend(mat: THREE.MeshStandardMaterial, o: BlendOpts): Blend
       .replace(
         '#include <common>',
         `#include <common>
-uniform sampler2D sfMask, sfMap; uniform float sfRep, sfCov; uniform vec3 sfCol, sfOld, sfStain, sfP;
+uniform sampler2D sfMask, sfMap; uniform float sfRep, sfCov, sfHole; uniform vec3 sfCol, sfOld, sfStain, sfP;
 ${nrm ? 'uniform sampler2D sfNor;' : ''}
 varying vec2 vMask; varying vec2 vSfUv;
 ${SURFACE_GLSL}
@@ -95,7 +98,7 @@ float sfK = 0.; float sfW = 0.; float sfS = 0.;`,
   ${o.old !== undefined ? `float od = mk.${C[o.old]}; od = smoothstep(.5 - .22, .5 + .22, od + (gr - .5) * .4);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / max(diffuse, vec3(.02)) * sfOld, od);` : 'float od = 0.;'}
   sfK = sfHeight(w, gr * sfP.y, (1. - dot(ov, vec3(.333))) * sfP.y * 1.6, sfP.x + .08) * sfCov;
-  ${o.keepHoles ? 'vec3 lo = texture2D(sfMap, vSfUv * sfRep, 3.5).rgb; float ho = smoothstep(.13, .2, lo.r - lo.b); sfK = max(sfK, ho * od);' : ''}
+  ${o.keepHoles ? 'vec3 lo = texture2D(sfMap, vSfUv * sfRep, 3.5).rgb; float ho = smoothstep(.13, .2, lo.r - lo.b); sfK = max(sfK, ho * od * sfHole);' : ''}
   diffuseColor.rgb = mix(diffuseColor.rgb, ov * sfCol, sfK);
   ${o.stain !== undefined ? `sfS = smoothstep(.34, .5, mk.${C[o.stain]} + (gr - .5) * .12);
   diffuseColor.rgb = mix(diffuseColor.rgb, sfStain * (.82 + .18 * dot(diffuseColor.rgb, vec3(.333))), sfS * .82);` : ''}
@@ -114,6 +117,9 @@ float sfK = 0.; float sfW = 0.; float sfS = 0.;`,
   mat.needsUpdate = true;
   return {
     oldColor: old,
+    holes(k) {
+      u.sfHole.value = k;
+    },
     setMask(m) {
       u.sfMask.value = m.tex;
     },

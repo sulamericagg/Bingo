@@ -10,17 +10,17 @@ export function route(seed: number, km: number): Road {
   ];
   const bridges: number[] = [];
   // miolo: a cada ~1,3 km alguma coisa; ponte no meio dos intervalos
-  const end = L - 520;
+  const end = L - 560;
   const kinds: Stop['kind'][] = ['station', 'rest', 'town', 'station'];
   let i = 0;
   for (let s = 1150; s < end - 500; s += 1250 + ((seed + i * 377) % 300)) {
     const kind = kinds[(i + seed) % kinds.length];
-    stops.push({ s, kind, side: (seed >> i) & 1 ? 1 : -1, name: i + 2, half: kind === 'town' ? 80 : 45, deep: kind === 'town' ? 14 : 22 });
+    stops.push({ s, kind, side: -1, name: i + 2, half: kind === 'town' ? 80 : kind === 'station' ? 62 : 50, deep: kind === 'town' ? 14 : 32 });
     if (s + 760 < end - 200) bridges.push(s + 560);
     i++;
   }
-  stops.push({ s: L - 260, kind: 'town', side: -1, name: 5, half: 95, deep: 14 }, { s: L, kind: 'dest', side: 1, name: 0, half: 72, deep: 40 });
-  return new Road(seed, km, { stops, bridges, radius: 190 });
+  stops.push({ s: L - 300, kind: 'town', side: -1, name: 5, half: 95, deep: 14 }, { s: L, kind: 'dest', side: -1, name: 0, half: 104, deep: 42 });
+  return new Road(seed, km, { stops, bridges, radius: 190, after: 900 });
 }
 /** limite do trecho (km/h): pátio 30, cidade 50, aberto 80, curva forte 60 */
 export function limitAt(road: Road, s: number): number {

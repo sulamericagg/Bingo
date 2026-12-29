@@ -316,6 +316,49 @@ const api = {
     const i = render(40);
     return { ...i, ...F.field.stats, ...made };
   },
+  /**
+   * Entrar no jogo e teleportar, quadro a quadro (só a mata, com o corte automático dos jogos).
+   * prep: fotos na montagem do mundo; sem prep: pior caso, tudo em fatias com o jogo andando.
+   */
+  entrada(prep = true, n = 1000): Record<string, unknown> {
+    clear();
+    F?.dispose();
+    F = null;
+    const W = new N.Forest(stage, r, tier, { models: 16 }).auto(scene);
+    r.info.autoReset = false;
+    r.info.reset();
+    const t0 = performance.now();
+    const sp = ['mango', 'rubber', 'ipe', 'acai', 'oak', 'coconut', 'eucalyptus', 'bamboo'].map((k) => W.species({ kind: KINDS[k][0], h: KINDS[k][1] }, 2));
+    let q = 7;
+    const R = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    const side = Math.sqrt(n) * 6.2;
+    for (let i = 0; i < n; i++) W.plant(sp[Math.floor(R() * sp.length)], (R() - 0.5) * side, 0, (R() - 0.5) * side);
+    if (prep) W.ready();
+    const row = () => [r.info.render.calls, Math.round(r.info.render.triangles / 1000)].join('/');
+    const out: Record<string, unknown> = { montagem: row(), ms: Math.round(performance.now() - t0) };
+    cam.fov = 55;
+    cam.updateProjectionMatrix();
+    const run = (name: string, x: number, y: number, z: number, tx: number, tz: number) => {
+      cam.position.set(x, y, z);
+      cam.lookAt(tx, 4, tz);
+      const v: string[] = [];
+      let max = 0;
+      for (let f = 1; f <= 60; f++) {
+        r.info.reset();
+        r.render(scene, cam);
+        max = Math.max(max, r.info.render.triangles);
+        if ([1, 3, 10, 20, 60].includes(f)) v.push(row());
+      }
+      out[name] = v.join(' ') + ' max ' + Math.round(max / 1000);
+    };
+    run('entrada', 0, 1.7, 9, 0, -8);
+    run('teleporte', 70, 1.7, -60, 0, 0);
+    run('de_cima', -60, 40, 90, 0, 0);
+    out['fotosPendentes'] = W.atlas.pending;
+    r.info.autoReset = true;
+    W.dispose();
+    return out;
+  },
   impostor(k: string): void {
     // o atlas de fotos como imagem
     const a = F!.atlas.color;

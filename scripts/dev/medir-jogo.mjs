@@ -24,7 +24,9 @@ for (const id of ids.split(','))
       // passe de sombra = alvo quadrado de 512 px ou mais
       const vp = P.viewport;
       P.viewport = function (x, y, w, h) { G.sq = w === h && w >= 512; return vp.call(this, x, y, w, h); };
-      const loop = () => { G.f++; requestAnimationFrame(loop); };
+      G.log = [];
+      let ld = 0, lt = 0;
+      const loop = () => { if (G.d !== ld && G.log.length < 4000) G.log.push([G.d - ld, Math.round(G.t - lt)]); ld = G.d; lt = G.t; G.f++; requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
     }, [MODE[+t]]);
     await page.reload();
@@ -33,6 +35,7 @@ for (const id of ids.split(','))
     await page.evaluate(() => { let a = 12345; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; const r0 = performance.now(); Date.now = () => 1750000000000 + Math.round(performance.now() - r0); });
     await page.evaluate((i) => void window.__bloop.launchGame(window.__bloop.listGames().find((g) => g.id === i)), id);
     await page.waitForTimeout(4500);
+    await page.evaluate(() => void (window.__gl.log.length = 0));
     for (let k = 0; k < 5; k++) {
       const b = await page.evaluateHandle(([s, a]) => [...document.querySelectorAll('#game-host button, #game-host [role=button]')].find((x) => { const r = x.getBoundingClientRect(); const n = (x.textContent || x.getAttribute('aria-label') || '').trim(); return r.width > 20 && r.height > 12 && getComputedStyle(x).visibility !== 'hidden' && new RegExp(s, 'i').test(n) && !new RegExp(a, 'i').test(n); }) || null, [START.source, AVOID.source]);
       if (!(await b.evaluate((x) => !!x))) break;
@@ -55,6 +58,12 @@ for (const id of ids.split(','))
       return r;
     });
     console.log(id, 'nível', t, JSON.stringify(m), errs.slice(0, 3).join(' | '));
+    if (process.env.QUADROS) {
+      // do começo da partida em diante, quadro a quadro (o primeiro grande é a montagem: fotos dos cartazes)
+      const log = await page.evaluate(() => window.__gl.log);
+      const peak = log.slice(0, 200).reduce((b, x, i) => (x[1] > log[b][1] ? i : b), 0);
+      console.log('  primeiros 24 (desenhos/mil tri):', log.slice(0, 24).map((x) => x[0] + '/' + Math.round(x[1] / 1000)).join(' '), '| maior:', peak, JSON.stringify(log[peak]));
+    }
     if (out) await page.screenshot({ path: `${out}/${id}-${t}.png` });
     await ctx.close();
   }

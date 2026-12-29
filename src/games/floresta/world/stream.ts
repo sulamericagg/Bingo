@@ -13,7 +13,7 @@ import type { WorldSave } from './wsave';
 import { wTreeGeometry } from './wmodels';
 import { stumpGeometry } from '../fps/models';
 import type { Tier } from '../../../core/quality';
-import { BlobShadows, GrassField, hash2, terrainMaterial, natureBush, natureFern, natureFlowers, leafCardMat, natureLeafCards, natureMat, natureBoulder, natureQ, type GrassSource, type NatureQ } from '../../../3d/nature';
+import { BlobShadows, GrassField, hash2, terrainMaterial, natureBush, natureFern, natureFlowers, leafCardMat, natureLeafCards, natureMat, natureSoil, natureBoulder, natureQ, type GrassSource, type NatureQ } from '../../../3d/nature';
 import { Solids, type SBox } from './collide';
 import { VoxWorld } from './voxworld';
 import { CubTerrain } from './cubic';
@@ -125,7 +125,7 @@ export class World {
   private treeMat = natureMat({ amp: 0.0022, y0: 1, rustle: 0.035, wrap: 0.45 });
   private cardMat = leafCardMat({ amp: 0.0022, y0: 1, rustle: 0.035, wrap: 0.45 });
   private decoMat = natureMat({ amp: 0.05, y0: 0.1, rustle: 0, tintGray: true, wrap: 0.35 });
-  private rockMat = natureMat({ amp: 0, y0: 50, rustle: 0, tintGray: true });
+  private rockMat = natureMat({ amp: 0, y0: 50, rustle: 0, tintGray: true, rock: true });
   private nearT: Inst[] = [];
   private farT: Inst[] = [];
   /** cartões de folhas das árvores de perto (Médio/Alto) */
@@ -583,6 +583,11 @@ export class World {
     this.stumps.begin();
     this.rocks.begin();
     this.rocksBare.begin();
+    // o pé das pedras pega a cor do chão daqui
+    if (this.cub) {
+      this.cub.topColor(px, pz, _g4);
+      natureSoil.value.set(_g4[0], _g4[1], _g4[2], 0.85);
+    }
     this.bushes.begin();
     this.flowers.begin();
     this.ferns.begin();

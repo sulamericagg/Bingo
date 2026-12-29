@@ -9,7 +9,7 @@ import { solidMat } from '../../3d/model/mats';
 import { geom } from '../../3d/model/mb';
 import { axeGeo, bonkGeo, itemModel, Kit, lampGeo, logModel } from './itemmodels';
 import { TK, NK } from './world';
-import { natureBerryBush, natureRock, natureTree, natureTuft, trunkLog, type TreeSpec } from '../../3d/nature';
+import { natureBerryBush, natureBoulder, natureTree, natureTuft, trunkLog, type TreeSpec } from '../../3d/nature';
 
 const TAU = Math.PI * 2;
 const _q = new THREE.Quaternion();
@@ -132,27 +132,16 @@ export function treeSpec(k: TK): TreeSpec {
 export const WALL_TREE: TreeSpec = { kind: 'pine', h: 8, trunk: '#2a1a20', leaf: '#1e3a34', leaf2: '#0e1c20', seed: 21 };
 
 /* ------------------------------ nós de recurso ------------------------------ */
+/** o arbusto de frutinhas depois de colhido (mesma forma, sem fruta) */
+export const bareBushGeo = (): THREE.BufferGeometry => natureBerryBush('#ff3a6a', 5, { ripe: false });
 export function nodeGeo(k: NK): THREE.BufferGeometry {
   const b = new PB();
   switch (k) {
     case NK.Rock: {
-      // pedras arredondadas com musgo (cinza azulado — sem instância para tingir)
-      const r1 = natureRock(7, '#4f7a3a', 0.5);
-      const r2 = natureRock(8, '#4f7a3a', 0.4);
-      const tint = (g: THREE.BufferGeometry, c: string) => {
-        const ca = g.getAttribute('color') as THREE.BufferAttribute;
-        const k = new THREE.Color(c);
-        for (let i = 0; i < ca.count; i++) {
-          const r = ca.getX(i);
-          const gg = ca.getY(i);
-          const bb = ca.getZ(i);
-          if (Math.max(r, gg, bb) - Math.min(r, gg, bb) < 0.05) ca.setXYZ(i, r * k.r, gg * k.g, bb * k.b);
-        }
-        return g;
-      };
-      tint(r1, '#a4a4b8').scale(0.8, 0.7, 0.68);
-      tint(r2, '#b8b8cc').scale(0.42, 0.4, 0.42);
-      b.addGeo(r1, 0, 0.12, 0).addGeo(r2, 0.62, 0.08, 0.42);
+      // pedra com grão, musgo e pé na terra (natureMat com rock)
+      const r1 = natureBoulder(7, { stone: '#98938a', mossK: 0.7, lod: 1 }).scale(0.8, 0.85, 0.7);
+      const r2 = natureBoulder(8, { stone: '#a39d92', mossK: 0.6, lod: 1 }).scale(0.4, 0.42, 0.42);
+      b.addGeo(r1, 0, 0.05, 0).addGeo(r2, 0.72, 0.05, 0.46);
       break;
     }
     case NK.Bush:

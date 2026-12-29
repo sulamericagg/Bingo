@@ -269,7 +269,6 @@
 .nc-btn.on{outline-color:#ffcf2e}
 .nc-top{gap:12px}
 .nc-left,.nc-right{gap:14px;padding:4px}
-.nc-hud .camview-btn.h3-b{background:radial-gradient(circle at 34% 20%,rgba(255,255,255,.42),rgba(255,255,255,0) 38%),linear-gradient(160deg,var(--h3-a),var(--h3-b) 48%,var(--h3-c));box-shadow:inset 0 0 0 2px rgba(255,255,255,.2),inset 0 -5px 8px rgba(0,0,0,.38),0 0 0 2.5px #16100b,0 0 0 4px rgba(226,214,196,.5),0 6px 0 2px #0e0a07}
 .nc-hud .camview-btn svg,.nc-hud [data-v="voice"]{display:flex}
 .nc-phase,.nc-fire,.nc-objchip{height:34px;border-radius:17px;padding:0 12px 0 5px;color:#fff8ea;background:var(--nc-dark);box-shadow:inset 0 2px 1px rgba(255,255,255,.2),0 0 0 2.5px #16100b,0 4px 8px rgba(0,0,0,.3);text-shadow:0 2px 0 rgba(0,0,0,.45)}
 .nc-objchip{padding:0 9px 0 5px}
@@ -332,7 +331,7 @@
 .nc-bagbtn .h3-ic{width:26px;height:26px}
 .nc-bagbtn em{font:800 9.5px/14px var(--font,Fredoka,sans-serif);padding:0 4px}
 .nc-top .nc-btn.round,.nc-top .h3-b{width:36px;height:36px}
-.h3-b.nc-use{--z:78px}
+.h3-b.nc-use{--z:66px}
 .nc-use b{font-size:10.5px;padding:2px 7px}
 .h3-b.nc-throw{right:78px;bottom:84px}
 .nc-place .h3-b{--z:60px}
@@ -352,3 +351,6 @@
   .nc-root .nb-row{bottom:calc(var(--nb) + var(--hot) + 62px)}
   .h3-b.nc-throw{bottom:calc(var(--nb) + var(--hot) + 78px)}
 }
+
+/* ordem do dono (29/12): sem sombra nem aro */
+.nc-hud .nc-objchip,.nc-objchip{box-shadow:none;background:rgba(18,17,20,.46);text-shadow:none}

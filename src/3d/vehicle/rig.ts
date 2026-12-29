@@ -23,6 +23,17 @@ export interface RigRoad {
   /** piso firme fora da pista (pátio, posto): não segura nem estraga o caminhão */
   pad?(s: number, lat: number): boolean;
 }
+/** o que segura o caminhão: devolve normal para fora e profundidade */
+export interface RigSolids {
+  hit(x: number, z: number, r: number, guess: number, out: { nx: number; nz: number; d: number }): boolean;
+}
+/** batida: força (m/s contra o obstáculo), corpo (−1 cavalo, 0… carretas) e onde pegou, no referencial dele */
+export interface Bump {
+  v: number;
+  body: number;
+  x: number;
+  z: number;
+}
 
 const G = 9.81;
 export interface Unit {
@@ -35,6 +46,8 @@ export interface Unit {
   /** comprimento pino-rei → eixo (carretas) */
   len: number;
   spin: number;
+  /** inclinação do chão para os lados (+ = esquerda mais alta) */
+  roll: number;
 }
 export interface RigInput {
   steer: number;
@@ -44,6 +57,8 @@ export interface RigInput {
   simple: boolean;
   /** velocidade do piloto automático (m/s, 0 = desligado) */
   cruise: number;
+  /** alavanca na mão de quem dirige: 1 frente, 0 neutro, −1 ré (sem isto, a ré entra sozinha ao segurar o freio) */
+  sel?: -1 | 0 | 1;
 }
 
 const WB = 4.3; // entre-eixos do cavalo
@@ -53,12 +68,18 @@ const HALF_W = 1.28;
 export const LANE = -1.9; // faixa da direita (lat + = esquerda)
 
 export class Rig {
-  readonly tr: Unit = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, len: WB, spin: 0 };
+  readonly tr: Unit = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, len: WB, spin: 0, roll: 0 };
+  /** caminhão livre: só obedece ao volante, sobe e desce com o chão de verdade e bate no que é sólido */
+  free = false;
+  solids: RigSolids | null = null;
+  onBump: ((b: Bump) => void) | null = null;
   readonly tl: Unit[] = [];
   coupled = false;
   v = 0;
   gear = 1;
   steer = 0;
+  /** ângulo da roda da frente (rad, + = esquerda) */
+  delta = 0;
   s = 0;
   lat = 0;
   loadT = 0;
@@ -94,7 +115,7 @@ export class Rig {
     n: number,
     len: number,
   ) {
-    for (let i = 0; i < n; i++) this.tl.push({ x: 0, z: 0, y: 0, yaw: 0, pitch: 0, len, spin: 0 });
+    for (let i = 0; i < n; i++) this.tl.push({ x: 0, z: 0, y: 0, yaw: 0, pitch: 0, len, spin: 0, roll: 0 });
   }
 
   get massT(): number {
@@ -150,16 +171,17 @@ export class Rig {
   step(dt: number, inp: RigInput): void {
     const t = this.tr;
     const road = this.road;
+    if (this.solids) this.keep();
     road.project(t.x, t.z, this.s, this.proj);
     this.s = this.proj.s;
     this.lat = this.proj.lat;
-    const grade = road.grade(this.s) * Math.cos(this.relYaw());
+    const grade = this.free ? -Math.tan(t.pitch) : road.grade(this.s) * Math.cos(this.relYaw());
     const m = this.massT * 1000;
     // ---- direção (assistente de faixa no simples) ----
     let st = inp.steer;
     const ry = Math.cos(this.relYaw());
     if (Math.abs(ry) > 0.25) this.dir = ry < 0 ? -1 : 1;
-    if (inp.simple && this.v > 3 && (this.s > 5 || road.lane)) {
+    if (!this.free && inp.simple && this.v > 3 && (this.s > 5 || road.lane)) {
       const D = this.dir;
       const go = Math.max(8, this.v * 1.2);
       road.sample(this.s + go * D, this.tmp);
@@ -169,29 +191,51 @@ export class Rig {
       // rumo da pista (na volta, ao contrário) mais o da faixa que muda de lado
       let he = this.tmp[3] + (D < 0 ? Math.PI : 0) + Math.atan(((l1 - l0) * D) / go) - t.yaw;
       he = Math.atan2(Math.sin(he), Math.cos(he));
-      const assist = Math.max(-1, Math.min(1, -errLat * 0.07 - he * 2.2 - this.tmp[4] * 40 * D));
+      let assist = -errLat * 0.07 - he * 2.2 - this.tmp[4] * 40 * D;
+      if (this.engine) {
+        // esterço exato da curva logo ali (com o subesterço da velocidade) + correção: fica no meio da faixa em qualquer curva
+        road.sample(this.s + (0.8 + this.v * 0.2) * D, this.tmp);
+        const e = this.tmp[3] + (D < 0 ? Math.PI : 0) + Math.atan(((l1 - l0) * D) / go) - t.yaw;
+        assist = -errLat * 0.11 - Math.atan2(Math.sin(e), Math.cos(e)) * 2.7 - (Math.atan(WB * this.tmp[4] * D * (1 + (this.v * this.v) / 900)) * (1 + this.v * 0.09)) / 0.62;
+      }
+      assist = Math.max(-1, Math.min(1, assist));
       st = st + (1 - Math.min(1, Math.abs(st) * 1.6)) * assist;
     }
-    this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));
-    const maxA = 0.62 / (1 + Math.max(0, this.v) * 0.09);
-    const delta = -this.steer * maxA;
+    if (this.free) {
+      // o volante gira na velocidade de um braço, mais devagar quanto mais rápido se anda
+      const w = dt * (3.4 - 1.5 * Math.min(1, Math.abs(this.v) / 22));
+      this.steer += Math.max(-w, Math.min(w, st - this.steer));
+    } else this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));
+    const maxA = this.free ? this.lock() : 0.62 / (1 + Math.max(0, this.v) * 0.09);
+    // freou: o peso vai para o eixo da frente e o volante morde mais; arrancou pesado: fica leve
+    const bitef = this.free ? Math.max(0.82, Math.min(1.12, 1 - this.ax * 0.025)) : 1;
+    const delta = -(this.free ? Math.sign(this.steer) * Math.abs(this.steer) ** 1.25 : this.steer) * maxA * bitef;
+    this.delta = delta;
     // ---- motor / freio ----
     let gas = inp.gas;
     let brake = inp.brake;
     if (inp.cruise > 0 && gas < 0.05 && brake < 0.05) {
       const e = inp.cruise - this.v;
       gas = Math.max(0, Math.min(1, e * 0.5));
-      if (e < -1.5) brake = Math.min(0.5, -e * 0.1);
+      if (this.free) {
+        // segura a velocidade escolhida também na subida e na descida
+        gas = Math.max(0, Math.min(1, 0.18 + e * 0.6 + grade * 9));
+        if (e < -0.9) brake = Math.min(0.55, (-e - 0.9) * 0.16 + 0.05);
+      } else if (e < -1.5) brake = Math.min(0.5, -e * 0.1);
+    }
+    if (inp.sel !== undefined) {
+      if (Math.abs(this.v) < 1.6) this.gear = inp.sel < 0 ? -1 : Math.max(1, this.gear);
+      if (inp.sel === 0) gas = 0;
     }
     // ré automática: parado + freio segurado
-    if (this.gear > 0 && brake > 0.1 && gas < 0.1 && this.v < 0.3) {
+    else if (this.gear > 0 && brake > 0.1 && gas < 0.1 && this.v < 0.3) {
       this.revT += dt;
       if (this.revT > 0.35) this.gear = -1;
     } else if (this.gear < 0 && gas > 0.1 && this.v > -0.3) {
       this.revT += dt;
       if (this.revT > 0.2) this.gear = 1;
     } else this.revT = 0;
-    if (this.gear < 0) {
+    if (this.gear < 0 && inp.sel === undefined) {
       const g2 = gas;
       gas = brake;
       brake = g2;
@@ -208,7 +252,7 @@ export class Rig {
       F = E.step(dt, { gas: dir < 0 && av > 3 ? 0 : gas, brake, clutch: this.clutch, v: this.v, mass: m, grade });
       brake = E.air;
       // roda de tração só agarra o que tem de peso em cima
-      const mu = 0.78 * this.gripK * (9000 * 0.55 + (this.coupled ? Math.min(18000, this.loadT * 420 + this.tl.length * 2400) : 0)) * G;
+      const mu = (this.free && this.offroad > 0 ? 0.5 : 0.78) * this.gripK * (9000 * 0.55 + (this.coupled ? Math.min(18000, this.loadT * 420 + this.tl.length * 2400) : 0)) * G;
       F = Math.max(-mu, Math.min(mu, F));
       if (av > this.vmax && F * this.v > 0) F = 0;
     } else if (gas > 0) {
@@ -234,7 +278,7 @@ export class Rig {
     }
     // fora da pista: grama segura
     this.offroad = road.pad?.(this.s, this.lat) ? 0 : Math.max(0, Math.abs(this.lat) - this.road.half - 0.6);
-    if (this.offroad > 0) a -= Math.sign(this.v) * Math.min(4, this.offroad * 1.2);
+    if (this.offroad > 0) a -= Math.sign(this.v) * (this.free ? Math.min(1, av) * Math.min(0.9, 0.25 + this.offroad * 0.12) : Math.min(4, this.offroad * 1.2));
     // segura parado sem pedal (ladeira não arrasta o caminhão)
     if (gas < 0.05 && brake < 0.05 && Math.abs(this.v) < 0.6 && inp.cruise <= 0) {
       this.v = 0;
@@ -243,7 +287,7 @@ export class Rig {
     const v0 = this.v;
     this.v += a * dt;
     this.ax = (this.v - v0) / dt;
-    if (this.jack) this.v *= 1 - Math.min(1, dt * 2.5);
+    if (this.jack && !this.free) this.v *= 1 - Math.min(1, dt * 2.5);
     // marcha (só para mostrar) e giro
     const sp = Math.abs(this.v) * 3.6;
     this.gear = this.gear < 0 ? -1 : Math.max(1, Math.min(12, 1 + Math.floor(sp / 9)));
@@ -253,7 +297,12 @@ export class Rig {
       this.rpm += (Math.min(1, 0.25 + band * 0.6 + gas * 0.15) - this.rpm) * Math.min(1, dt * 5);
     }
     // ---- cinemática ----
-    const yr = (this.v / WB) * Math.tan(delta) / (1 + (this.v * this.v) / 900);
+    let yr = (this.v / WB) * Math.tan(delta) / (1 + (this.v * this.v) / 900);
+    if (this.free && av > 4) {
+      // o pneu da frente escorrega antes de o caminhão virar além do que agarra
+      const top = (5.2 * this.gripK * (this.offroad > 0 ? 0.6 : 1)) / av;
+      yr = Math.max(-top, Math.min(top, yr));
+    }
     this.ay = yr * this.v;
     t.yaw += yr * dt;
     const sx = Math.sin(t.yaw);
@@ -311,9 +360,10 @@ export class Rig {
         pz = u.z;
         if (Math.abs(art) > 1.05 && !this.jack) {
           this.jack = true;
-          this.dmg = Math.min(100, this.dmg + 22);
-          this.onHit?.(1);
-        }
+          if (!this.free) this.dmg = Math.min(100, this.dmg + 22);
+          else if (av > 5) this.onBump?.({ v: av * 0.5, body: -1, x: Math.sign(art), z: -1 });
+          if (!this.free || av > 5) this.onHit?.(1);
+        } else if (this.jack && Math.abs(art) < 0.8) this.jack = false;
         // limite físico da articulação (ré apertada)
         if (Math.abs(art) > 1.3) {
           u.yaw = prevYaw - Math.sign(art) * 1.3;
@@ -324,12 +374,59 @@ export class Rig {
         prevYaw = u.yaw;
       }
     } else this.risk = 0;
+    if (this.solids) this.press(this.solids);
     // batida no barranco fora da pista
-    if (this.offroad > 2.5 && av > 6) {
+    if (!this.free && this.offroad > 2.5 && av > 6) {
       this.dmg = Math.min(100, this.dmg + dt * av * 0.4);
       this.onHit?.(0.3);
     }
     this.heights();
+  }
+
+  /** esterço máximo: manobra com a roda toda virada; na estrada, só o que a curva pede (nunca tomba do nada) */
+  private lock(): number {
+    const v = Math.max(3, Math.abs(this.v));
+    return Math.min(0.68, Math.atan((WB * 4.3 * (1 + (v * v) / 900)) / (v * v)));
+  }
+  private hitAt = { nx: 0, nz: 0, d: 0 };
+  private hush = 0;
+  /** encosta no que é sólido: de frente para na hora, de raspão escorrega pelo lado */
+  private press(S: RigSolids): void {
+    const h = this.hitAt;
+    const dir = this.v < 0 ? -1 : 1;
+    this.hush = Math.max(0, this.hush - 1);
+    for (let i = -1; i < (this.coupled ? this.tl.length : 0); i++) {
+      const u = i < 0 ? this.tr : this.tl[i];
+      const [a, b, n] = i < 0 ? [-0.35, 4.75, 4] : [-0.9, u.len - 0.9, 5];
+      for (let k = 0; k < n; k++) {
+        const z = a + ((b - a) * k) / (n - 1);
+        const sx = Math.sin(u.yaw);
+        const cz = Math.cos(u.yaw);
+        if (!S.hit(u.x + sx * z, u.z + cz * z, 1.27, this.s - (i < 0 ? 0 : u.len) + z, h)) continue;
+        const face = -(sx * h.nx + cz * h.nz) * dir;
+        const v = Math.abs(this.v);
+        const side = cz * h.nx - sx * h.nz;
+        if (v > 1.2 && !this.hush) {
+          this.hush = 60;
+          this.onBump?.({ v: v * Math.max(0.12, face), body: i, x: -side, z: z + (Math.abs(face) > 0.6 ? dir * 1.2 : 0) });
+        }
+        if (face > 0.45 || h.d > 0.5) {
+          // de frente: volta para onde estava e devolve um pouco da batida
+          const back = this.v;
+          this.back();
+          this.v = v > 1.5 && face > 0.45 ? -back * 0.1 : 0;
+          return;
+        }
+        // de raspão: empurra para fora, gira de leve e perde velocidade no atrito
+        const arm = i < 0 ? z : z - u.len;
+        u.yaw += (side * h.d * arm) / (arm * arm + 6);
+        if (i < 0) {
+          u.x += h.nx * h.d;
+          u.z += h.nz * h.d;
+        }
+        this.v *= 0.985;
+      }
+    }
   }
 
   private bak: number[] = [];
@@ -362,9 +459,38 @@ export class Rig {
     return Math.atan2(Math.sin(d), Math.cos(d));
   }
 
+  /** chão de verdade embaixo de cada eixo: sobe o morro, entra na valeta e inclina para o lado */
+  private lie(u: Unit, fwd: number): void {
+    const { road } = this;
+    const p = this.proj;
+    const sx = Math.sin(u.yaw);
+    const cz = Math.cos(u.yaw);
+    const g = (x: number, z: number, q: number) => {
+      road.project(x, z, q, p);
+      road.sample(p.s, this.tmp);
+      return Math.max(road.ground(p.s, p.lat, this.tmp[1]), this.tmp[1] - 3);
+    };
+    const s = this.s - fwd;
+    const l = g(u.x + cz, u.z - sx, s);
+    const r = g(u.x - cz, u.z + sx, s);
+    u.y = (l + r) / 2;
+    u.roll = Math.atan((l - r) / 2);
+    u.pitch = -Math.atan((g(u.x + sx * u.len, u.z + cz * u.len, s + u.len) - u.y) / u.len);
+  }
   private heights(): void {
     const road = this.road;
     const p = this.proj;
+    if (this.free) {
+      this.lie(this.tr, 0);
+      let q = 0;
+      for (const u of this.tl) {
+        this.lie(u, (q += u.len));
+        // a frente da carreta apoia na 5ª roda, não no chão
+        if (this.coupled && u === this.tl[0]) u.pitch = -Math.atan((this.tr.y - Math.tan(this.tr.pitch) * FW - u.y) / u.len);
+      }
+      road.project(this.tr.x, this.tr.z, this.s, p);
+      return;
+    }
     const set = (u: Unit, fwd: number) => {
       road.project(u.x, u.z, this.s - fwd, p);
       road.sample(p.s, this.tmp);

@@ -64,7 +64,7 @@ export class RoadWorld {
 
   private span(): [number, number] {
     const k = [...this.chunks.keys()];
-    return [Math.min(...k) * CH - YARD, Math.min(this.road.L + 240, (Math.max(...k) + 1) * CH - YARD)];
+    return [Math.min(...k) * CH - YARD, Math.min(this.road.end, (Math.max(...k) + 1) * CH - YARD)];
   }
   /** monta em volta de s: longe à frente (no sentido `dir`), um pouco atrás; o que ficou para trás continua
    *  montado até uma boa distância, então dá para voltar na hora. Tudo em fatias, menos com `force` */
@@ -72,7 +72,7 @@ export class RoadWorld {
     this.dir = dir;
     const c0 = Math.floor((s + YARD) / CH);
     const nA = Math.ceil(this.ahead / CH);
-    const last = Math.floor((this.road.L + 239 + YARD) / CH);
+    const last = Math.floor((this.road.end - 1 + YARD) / CH);
     if (force) {
       this.job = null;
       const a = Math.max(0, c0 - (dir > 0 ? 1 : nA));
@@ -185,6 +185,10 @@ export class RoadWorld {
     if (ex) yield* ex;
     st.step = 'mata';
     yield;
+    for (const q of yield* this.green.fields(sA, sB)) {
+      q.userData.own = true;
+      grp.add(q);
+    }
     const green = yield* this.green.steps(ci, sA, sB, this.far);
     this.scene.add(grp);
     this.chunks.set(ci, { grp, green, ground });
