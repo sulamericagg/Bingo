@@ -19,6 +19,29 @@ export const CLUSTER = { at: [0.56, 2.298, 5.322] as P3, rx: -0.36 };
 /** tela do meio */
 export const NAV = { at: [0.03, 2.325, 5.225] as P3, w: 0.36, h: 0.21, rx: -0.32, ry: Math.PI - 0.48 };
 
+/** retângulo de canto redondo, com a imagem inteira de ponta a ponta */
+function rounded(w: number, h: number, r: number): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2 + r, -h / 2);
+  s.lineTo(w / 2 - r, -h / 2).absarc(w / 2 - r, -h / 2 + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(w / 2, h / 2 - r).absarc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2, false);
+  s.lineTo(-w / 2 + r, h / 2).absarc(-w / 2 + r, h / 2 - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(-w / 2, -h / 2 + r).absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false);
+  return s;
+}
+/** aparelho: moldura preta fina de canto redondo em volta da tela (que também arredonda) */
+export function navCase(screen: THREE.Mesh, w: number, h: number): void {
+  const g = new THREE.ShapeGeometry(rounded(w, h, 0.011), 8);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
+  screen.geometry.dispose();
+  screen.geometry = g;
+  const c = new THREE.ExtrudeGeometry(rounded(w + 0.013, h + 0.013, 0.017), { depth: 0.011, bevelEnabled: true, bevelThickness: 0.0025, bevelSize: 0.0025, bevelSegments: 3, curveSegments: 8 });
+  const box = new THREE.Mesh(c, new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.42, metalness: 0.1 }));
+  box.position.z = -0.0145;
+  screen.add(box);
+}
 /** corcova sobre os instrumentos */
 const hood = (x: number) => ss(0.16, 0.3, x) * (1 - ss(0.82, 0.96, x));
 /** o meio do painel vira para o motorista */
@@ -109,8 +132,8 @@ export function dashboard(b: Mb): void {
   }, -CLUSTER.rx, Math.PI, 0);
   // tela do meio: moldura fina e botões de atalho
   b.at(NAV.at[0], NAV.at[1], NAV.at[2], () => b.at(0, 0, 0, () => {
-    b.use(tr('liso', 'direto', 0.16), 0x08090b).box(NAV.w + 0.028, NAV.h + 0.024, 0.02, 0, 0, -0.0115, 0.007);
-    b.use(tr('plastico', 'painel2'), 0xffffff).box(0.2, 0.13, 0.07, 0, -0.03, -0.05, 0.02);
+    // suporte: junta atrás do aparelho e haste até o painel (o aparelho em si é `navCase`)
+    b.use(tr('plastico', 'direto', 0.5), 0x101214).cyl(0.03, 0.03, 'z', 0, -0.02, -0.03, 20, 0.004).box(0.05, 0.14, 0.022, 0, -0.08, -0.05, 0.008);
   }, NAV.rx), 0, NAV.ry, 0);
   // difusores
   vent(b, 1.03, 6.55, 0.05);

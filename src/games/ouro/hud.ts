@@ -385,8 +385,6 @@ export class Hud implements TouchClaimer {
     this.py = this.y0 = y;
     this.t0 = performance.now();
     this.far = false;
-    this.piece = this.cab ? this.on.touch(x, y) : null;
-    if (this.piece?.n === 'horn') this.on.horn(true);
   }
   private cab = false;
   private x0 = 0;
