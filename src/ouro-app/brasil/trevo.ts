@@ -128,7 +128,7 @@ export function* trevo(road: Road, land: RoadWorld, p: Ponto, grp: THREE.Group):
   yield;
   const L = compr(k);
   for (const d of RUAS.slice(0, k > 1 ? 3 : k ? 2 : 1)) {
-    grp.add(fita(road, land, sg, reta([s0 - L, d], [s0 + L, d], 8), () => 3.7, { sobe: 0.06 }));
+    grp.add(fita(road, land, sg, reta([s0 - L * (d === RUAS[0] ? 1.5 : 1), d], [s0 + L * (d === RUAS[0] ? 1.5 : 1), d], 8), () => 3.7, { sobe: 0.06 }));
     yield;
   }
   yield* canteiro(road, land, p, grp);
@@ -237,24 +237,42 @@ export function casas(p: Ponto, put: Put): void {
   // [distância, frente para a rodovia?]
   const filas: [number, number][] = [[RUAS[0] + 13, 1], [RUAS[1] - 13, 0], [RUAS[1] + 14, 1], [RUAS[2] - 14, 0], [RUAS[2] + 15, 1], [214, 0], [240, 1], [268, 1]];
   const livre = (s: number, d: number, m: number) => Math.abs(s - s0) > 7 + m && Math.hypot(s - matriz[0], d - matriz[1]) > m + (k ? 20 : 17) && Math.hypot(s - caixa[0], d - caixa[1]) > m + 8;
+  const nome = (n: string) => CASAS.find((c) => c.id === n)!.meia;
+  const arrabalde = L * 1.75;
   for (let f = 0; f < [2, 5, 6, 7, 8][k]; f++) {
     const [d, frente] = filas[f];
-    let s = s0 - L + 6 + R(f, 1) * 8;
+    let s = s0 - arrabalde + 6 + R(f, 1) * 8;
     let antes = -1;
-    for (let i = 0; s < s0 + L; i++) {
+    for (let i = 0; s < s0 + arrabalde; i++) {
       const r = R(f * 97 + i, 2);
-      const alto = k >= 2 && f > 0 && r > [1, 1, 0.8, 0.62, 0.5][k];
-      let b = Math.floor(R(f * 31 + i, 3) * (f === 0 ? 9 : 7));
+      // prédio só no miolo; em volta sobrado e casa; na ponta, casa com terreno vazio dos lados
+      const longe = Math.max(0, (Math.abs(s - s0) - L * 0.8) / (arrabalde - L * 0.8));
+      const alto = k >= 2 && f > 1 && Math.abs(s - s0) < L * 0.6 && r > [1, 1, 0.8, 0.6, 0.46][k];
+      let b = Math.floor(R(f * 31 + i, 3) * (longe ? 5 : f === 0 ? 9 : 7));
       // nunca duas iguais lado a lado
       if (b === antes) b = (b + 2) % 7;
       antes = b;
-      const q = alto ? (r > 0.93 && k > 3 ? 'predio14' : r > 0.86 && k > 2 ? 'predio9' : ['predio4', 'predio3', 'predio6'][Math.floor(R(i, f + 31) * (k > 2 ? 3 : 2))]) : baixas[b];
-      const m = CASAS.find((c) => c.id === q)!.meia;
+      const q = alto ? (r > 0.93 && k > 3 ? 'predio14' : r > 0.84 && k > 2 ? 'predio9' : ['predio4', 'predio3', 'predio6'][Math.floor(R(i, f + 31) * (k > 2 ? 3 : 2))]) : baixas[b];
+      const m = nome(q);
       s += m;
-      if (livre(s, d, m) && R(i, f + 20) > (k ? 0.08 : 0.3)) put(id(q), s, sg * (d + (R(i, f + 9) - 0.5) * 2), 0.94 + R(i, f + 4) * 0.14, (frente ? -sg : sg) * (Math.PI / 2) + (R(i, 6) - 0.5) * 0.05, 0.8 + R(i, f + 5) * 0.2);
-      s += m + 0.8 + R(i, f + 7) * (k > 1 ? 2.5 : 7);
+      if (livre(s, d, m) && R(i, f + 20) > (k ? 0.08 : 0.3) + longe * 0.75) put(id(q), s, sg * (d + (R(i, f + 9) - 0.5) * (2 + longe * 9)), 0.94 + R(i, f + 4) * 0.14, (frente ? -sg : sg) * (Math.PI / 2) + (R(i, 6) - 0.5) * (0.05 + longe * 0.3), 0.8 + R(i, f + 5) * 0.2);
+      s += m + 0.8 + R(i, f + 7) * (k > 1 ? 2.5 : 7) + longe * 9;
     }
   }
+  // entre a cidade e a rodovia: galpão, oficina e casa baixa chegando até o trevo
+  const beira = ['galpao1', 'loja1', 'galpao2', 'terrea2', 'terrea1', 'loja2', 'terrea3'];
+  for (const dir of [1, -1])
+    for (const [n, d, de, ate, chance] of [[0, 69, 46, L * 1.2, 0.8], [1, 27, 138, 210 + k * 45, 0.62], [2, -27, 150, 170 + k * 45, 0.4]] as const) {
+      let s = de + R(n + dir * 3, 71) * 14;
+      for (let i = 0; s < ate; i++) {
+        const q = beira[Math.floor(R(i * 5 + n + dir * 11, 72) * beira.length)];
+        const m = nome(q);
+        s += m;
+        const rala = chance * (1 - (0.55 * (s - de)) / (ate - de));
+        if (R(i + n * 9 + dir * 40, 73) < rala && livre(s0 + dir * s, d, m)) put(id(q), s0 + dir * s, sg * (d + (n ? Math.sign(d) * (q[0] === 'g' ? 8 : 2 + R(i, 75) * 5) : 0)), 0.92 + R(i, 74) * 0.16, -Math.sign(d) * sg * (Math.PI / 2), 0.78 + R(i, 76) * 0.2);
+        s += m + 3 + R(i + n, 77) * (n ? 26 : 9);
+      }
+    }
   put(id(k > 1 ? 'igreja2' : 'igreja1'), matriz[0], sg * matriz[1], k > 1 ? 1.15 : 0.8, -sg * (Math.PI / 2));
   put(id('caixa'), caixa[0], sg * caixa[1], k > 1 ? 1.1 : 0.8);
 }

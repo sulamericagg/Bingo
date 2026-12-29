@@ -44,7 +44,7 @@ export class RoadWorld {
     private extra: Extra = () => undefined,
   ) {
     this.ahead = [480, 560, 720, 800][tier];
-    this.mat = roadMaterial(tier);
+    this.mat = roadMaterial(tier, !!road.plan?.look);
     this.mat.u.uOrg.value.set(road.ox % 16128, road.oz % 16128);
     this.water = riverMaterial(env.quality, env.sky);
     this.far = new FarLand(road, this.mat, tier);

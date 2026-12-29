@@ -375,8 +375,8 @@ export class Road {
     }
     for (const br of this.bridges) {
       const m = (br.s0 + br.s1) / 2;
-      if (Math.abs(s - m) > 170) continue;
       const w = (br.s1 - br.s0) / 2;
+      if (Math.abs(s - m) > Math.max(170, w + 70)) continue;
       const d = Math.abs(s - m - this.riverBend(br, lat));
       if (d > w + 26) continue;
       // fora do vão, o aterro da pista desce em talude; no vão o vale passa por baixo do tabuleiro

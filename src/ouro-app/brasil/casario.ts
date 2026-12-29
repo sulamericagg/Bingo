@@ -127,6 +127,31 @@ const predio = (cor: number, det: number, andares: number, w: number): Casa => (
   b.use(S.plastic, 0x1b1f22).box(w * 0.55, 2.4, 0.08, -w * 0.12, 1.3, d / 2 + 0.02, 0);
   b.use(S.concrete, 0xaea698).box(w + 3, 0.2, d + 3.4, 0, -0.02, 0, 0.02);
 };
+/** galpão de beira de estrada: chapa ondulada, portão de correr, arco ou duas águas */
+const galpao = (cor: number, telha: number, arco: boolean): Casa => (b) => {
+  const w = 15;
+  const d = 19;
+  const h = 5.4;
+  corpo(b, w, h, d, cor, 0x857d70);
+  b.use([0.6, 0.4, 0.25, 0.16], telha);
+  const n = arco ? (b.far ? 5 : 10) : 2;
+  const pt = (i: number): P2 => (arco ? [-Math.cos((i / n) * Math.PI) * (w / 2 + 0.4), h - 0.3 + Math.sin((i / n) * Math.PI) * 2.7] : [(i - 1) * (w / 2 + 0.4), i === 1 ? h + 1.9 : h - 0.15]);
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = pt(i);
+    const [x1, y1] = pt(i + 1);
+    b.box(Math.hypot(x1 - x0, y1 - y0) + 0.06, 0.1, d + 0.9, (x0 + x1) / 2, (y0 + y1) / 2, 0, 0, 0, 0, Math.atan2(y1 - y0, x1 - x0));
+  }
+  b.use(REBOCO, cor);
+  const e: P2[] = Array.from({ length: n + 1 }, (_, i) => [pt(i)[0] * 0.95, pt(i)[1] - 0.1]);
+  for (const s of [1, -1]) b.at(0, 0, (s * d) / 2 - s * 0.12, () => b.plate(e, 0.16, 0, 0, 0), 0, Math.PI / 2, 0);
+  b.use(S.plastic, 0x24231f).box(5.4, 4.2, 0.08, -2.6, 2.1, d / 2 + 0.01, 0);
+  b.use([0.5, 0.5, 0.25, 0.2], 0x8b8f8c).box(2.9, 4.3, 0.12, 1.9, 2.15, d / 2 + 0.08, 0.02);
+  b.fine(() => {
+    for (let i = 0; i < 9; i++) b.box(0.05, 4.2, 0.05, 0.6 + i * 0.32, 2.15, d / 2 + 0.16, 0);
+    b.use(S.steel, 0x6f7472).box(9.6, 0.14, 0.16, -0.7, 4.45, d / 2 + 0.12, 0.02);
+  });
+  b.use(S.concrete, 0x9c9486).box(w + 1.5, 0.2, 6, 0, -0.03, d / 2 + 3, 0.02);
+};
 /** torre de igreja matriz: a do lugar inteiro, vista de longe por cima dos telhados */
 export const igreja = (cor: number, det: number, torres: 1 | 2): Casa => (b) => {
   corpo(b, 13, 9, 26, cor, det, 0, -8);
@@ -173,5 +198,7 @@ export const CASAS: { id: string; f: Casa; meia: number }[] = [
   { id: 'igreja1', f: igreja(0xe0dac9, 0xb99f6a, 1), meia: 9 },
   { id: 'igreja2', f: igreja(0xd8cfba, 0x9c8a78, 2), meia: 10 },
   { id: 'caixa', f: caixaAlta, meia: 6 },
+  { id: 'galpao1', f: galpao(0xb9b1a2, 0x8c918f, true), meia: 9 },
+  { id: 'galpao2', f: galpao(0xa9a596, 0x93705a, false), meia: 9 },
 ];
 export const malhaCasa = (i: number, nivel: 0 | 1 | 2): THREE.BufferGeometry => geom(CASAS[i].f, nivel);

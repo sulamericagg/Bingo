@@ -25,6 +25,8 @@ export interface Soil {
   beira?: number;
   /** terra parda (sem isto, a vermelha de sempre) */
   parda?: boolean;
+  /** quanto da textura de palha entra no capim seco (sem isto, acompanha dryK) */
+  palha?: number;
   /** chão embaixo da mata */
   litter: RGB;
   /** morro visto de longe e quanto a cor dele cobre o pasto (0 = campo aberto até o horizonte) */
@@ -60,6 +62,12 @@ export interface RoadLook {
   pecas?: { id: string; mat: THREE.Material; malha: (nivel: 0 | 1 | 2) => THREE.BufferGeometry }[];
   /** o que é posto de propósito no pedaço (fileira de eucalipto, coqueiro da avenida, casa) */
   rows?(s0: number, s1: number, put: Put): void;
+  /** lavoura: 0 na borda da roça … 1 no meio (borda que respira, em vez de régua) */
+  roca?(s: number, lat: number): number;
+  /** tem casa, açude ou outra coisa ali? (nada é plantado em cima) */
+  ocupado?(s: number, lat: number): boolean;
+  /** touceira ao pé da cerca */
+  cerca?: boolean;
   /** tem rede elétrica no trecho? (sem isto: sempre) */
   power?(s: number): boolean;
   /** quem monta o lugar põe as próprias placas de velocidade */

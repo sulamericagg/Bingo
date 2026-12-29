@@ -622,7 +622,7 @@ export class Green {
     };
     const ok = (s: number, lat: number, clear: number): number | null => {
       const a = Math.abs(lat);
-      if (road.flatAt(s, a) > 0.12 || road.rampAt(s, lat) >= 0 || road.rampAt(s, lat * 0.7) >= 0) return null;
+      if (road.flatAt(s, a) > 0.12 || road.rampAt(s, lat) >= 0 || road.rampAt(s, lat * 0.7) >= 0 || look?.ocupado?.(s, lat)) return null;
       if (road.ramps.some((r) => r.side * lat > 0 && s > r.s - 60 && s < r.s + RAMP_LEN + 10 && a < 22)) return null;
       road.sample(s, O);
       const y = road.terrain(s, lat, O[1]);
@@ -643,10 +643,12 @@ export class Green {
             if (!ids2) continue;
             const lat = sg * (a + (r - 0.5) * 0.2);
             if (Math.abs(lat - poleLat(road, s)) < 1.6) continue;
+            const borda = look?.roca ? look.roca(s, lat) : 1;
+            if (borda < 1 && (borda < 0.08 || r > borda * 1.3)) continue;
             const y = ok(s, lat, 1);
             if (y === null) continue;
             const v = 0.86 + r * 0.26;
-            _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, y, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, O[3] + (r > 0.5 ? Math.PI : 0)), _s.set(1, 0.9 + r * 0.22, 1.02));
+            _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, y, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, O[3] + (r > 0.5 ? Math.PI : 0)), _s.set(1, (0.9 + r * 0.22) * (0.55 + 0.45 * borda), 1.02));
             _c.setRGB(v, v, v * 0.96);
             ids.push(F.field.add(ids2[q & 1], _m, _c));
           }
@@ -752,6 +754,25 @@ export class Green {
       _c.setRGB(v * (rock ? 1.18 : 1), v, v * 0.84);
       ids.push(F.field.add(id, _m, _c));
     }
+    // pé de cerca: ali a roçadeira não chega e o boi não alcança, o capim fica alto
+    if (look?.cerca)
+      for (const sd of [1, -1])
+        for (let i = 0; i < [50, 90, 150, 190][T]; i++) {
+          if (i % 24 === 23) yield;
+          const s = s0 + R() * L;
+          const g = R();
+          const sz = R();
+          const turn = R() * 60;
+          const lat = sd * (15.2 + Math.sin(s * 0.013 + sd) * 0.9 + (g - 0.5) * 1.5);
+          if (vnoise2(s / 9, sd * 7, 23) < 0.36 || road.stopAt(s, 104)) continue;
+          const y = ok(s, lat, 0.4);
+          if (y === null) continue;
+          const sc = 0.55 + sz * 0.75;
+          _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, y - 0.07, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, turn), _s.set(sc, sc * (0.85 + g * 0.6), sc));
+          const v = 0.82 + g * 0.4;
+          _c.setRGB(v * 1.06, v, v * 0.82);
+          ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
+        }
     if (look?.rows) {
       yield;
       const put: Parameters<Put>[] = [];
@@ -764,7 +785,10 @@ export class Green {
         const z = O[2] - Math.sin(O[3]) * lat;
         const y = Math.abs(lat) < EDGE - 2 ? road.terrain(s, lat, O[1]) : far.height(x, z, s)[0] - 0.3;
         if (t >= PECA) {
-          _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, O[3] + giro), _s.set(size, size, size));
+          // casa em ladeira assenta pelo canto mais baixo
+          let base = y;
+          if (Math.abs(lat) < EDGE - 8) for (const [p, q] of [[5, 4], [5, -4], [-5, 4], [-5, -4]]) base = Math.min(base, road.terrain(s + p, lat + q, road.yAt(s + p)));
+          _m.compose(_p.set(x, Math.max(base, y - 0.5), z), _q.setFromAxisAngle(UP, O[3] + giro), _s.set(size, size, size));
           _c.setRGB(tom, tom, tom);
           ids.push(F.field.add(this.pecas[t - PECA], _m, _c));
         } else ids.push(F.plant(this.sp[t].id, x, y - 0.12, z, { s: size, lean: 0.01 }));
@@ -788,7 +812,8 @@ export class Green {
           road.sample(q, O);
           return road.terrain(q, lat, O[1]);
         };
-        const g = carpet(road, s, s + 40, sg, k as Crop, y, this.tier < 2);
+        const look = road.plan.look;
+        const g = carpet(road, s, s + 40, sg, k as Crop, y, this.tier < 2, look?.roca && ((q, lat) => look.roca!(q, lat)));
         if (g) out.push(new THREE.Mesh(g, this.leafMat));
       }
     return out;

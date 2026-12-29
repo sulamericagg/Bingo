@@ -8,6 +8,7 @@ import { geom } from '../../3d/model/mb';
 import { S, solidMat } from '../../3d/model/mats';
 import { HALF } from '../../3d/road/road';
 import type { RoadWorld } from '../../3d/road/world';
+import { acude } from './acude';
 import type { Look } from './bioma';
 import type { Estrada } from './estrada';
 import { type Placa, placa } from './placas';
@@ -28,6 +29,9 @@ interface Item {
 export class Lugares {
   land!: RoadWorld;
   private itens: Item[] = [];
+  get lista(): readonly Item[] {
+    return this.itens;
+  }
   constructor(private rota: Rota, private road: Estrada, private look: Look) {
     this.placas();
   }
@@ -87,9 +91,7 @@ export class Lugares {
       const q = look.acude(s) ?? a;
       if (!q || q.s < sA || q.s >= sB) continue;
       yield;
-      const m = new THREE.Mesh(this.agua(q.s, q.lat, q.r), land.water);
-      m.userData.own = true;
-      grp.add(m);
+      yield* acude(road, land, look, q, grp);
       break;
     }
   }
@@ -139,46 +141,6 @@ export class Lugares {
     m.position.set(x, y, z);
     m.rotation.y = O[3] + (p.lado > 0 ? -Math.PI / 2 : Math.PI / 2);
     grp.add(m);
-  }
-  /** espelho d'água no nível da beira mais baixa */
-  private agua(s0: number, lat0: number, r: number): THREE.BufferGeometry {
-    const { road, land } = this;
-    const T = 36;
-    const N = 6;
-    let y = 1e9;
-    const pt = (u: number, a: number) => chao(road, land, s0 + Math.cos(a) * r * u, lat0 + Math.sin(a) * r * u);
-    for (let i = 0; i < T; i++) y = Math.min(y, pt(1.12, (i / T) * 6.28318)[1]);
-    y -= 0.45;
-    const n = 1 + N * T;
-    const P = new Float32Array(n * 3);
-    const Nn = new Float32Array(n * 3);
-    const C = new Float32Array(n * 3);
-    const F = new Float32Array(n * 3);
-    const idx: number[] = [];
-    const put = (v: number, u: number, a: number) => {
-      const q = pt(u, a);
-      const d = y - q[1];
-      P.set([q[0], y, q[2]], v * 3);
-      Nn[v * 3 + 1] = 1;
-      C.set([0, Math.max(0, Math.min(1, (0.08 - d) / 0.12)), 0], v * 3);
-      F.set([0.05, 0.03, 1 - Math.max(0, Math.min(1, d / 1.4)) * 0.62], v * 3);
-    };
-    put(0, 0, 0);
-    for (let k = 1; k <= N; k++)
-      for (let i = 0; i < T; i++) {
-        const v = 1 + (k - 1) * T + i;
-        put(v, (k / N) ** 0.7 * 1.12, (i / T) * 6.28318);
-        const j = 1 + (k - 1) * T + ((i + 1) % T);
-        if (k === 1) idx.push(0, v, j);
-        else idx.push(v - T, v, j - T, j - T, v, j);
-      }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-    g.setAttribute('aFlow', new THREE.BufferAttribute(F, 3));
-    g.setIndex(idx);
-    return g;
   }
 }
 /** pano de bandeira em faixas que ondulam */

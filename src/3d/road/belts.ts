@@ -133,7 +133,7 @@ export function cropGeo(kind: Crop, seed: number, lite: boolean): THREE.BufferGe
   return m.build();
 }
 /** tapete da lavoura longe da pista, seguindo o relevo; `y(s, lat)` devolve null onde não pode */
-export function carpet(road: Road, s0: number, s1: number, side: number, kind: Crop, y: (s: number, lat: number) => number | null, lite: boolean): THREE.BufferGeometry | null {
+export function carpet(road: Road, s0: number, s1: number, side: number, kind: Crop, y: (s: number, lat: number) => number | null, lite: boolean, k?: (s: number, lat: number) => number): THREE.BufferGeometry | null {
   const nu = lite ? 10 : 18;
   const nv = lite ? 16 : 34;
   const P: number[] = [];
@@ -153,9 +153,10 @@ export function carpet(road: Road, s0: number, s1: number, side: number, kind: C
       road.sample(s, O);
       const r = hash3(i + Math.round(s0), j, 9);
       const up = low ? H * (j % 2 ? 1 : 0.86) + (r - 0.5) * 0.12 : H * (j % 2 ? 1 : 0.72) + (r - 0.5) * 0.35;
+      const q = k ? k(s, lat) : 1;
       const edge = i === 0 || i === nu || j === 0 || j === nv;
-      P.push(O[0] + Math.cos(O[3]) * lat, (h ?? O[1] - 6) + (edge ? up * 0.86 : up), O[2] - Math.sin(O[3]) * lat);
-      good.push(h !== null);
+      P.push(O[0] + Math.cos(O[3]) * lat, (h ?? O[1] - 6) + (edge ? up * 0.86 : up) * (0.12 + 0.88 * q), O[2] - Math.sin(O[3]) * lat);
+      good.push(h !== null && q > 0.04);
       const v = (j % 2 ? 1 : low ? 0.8 : 0.55) * (0.82 + r * 0.36);
       if (kind === 'arroz') C.push(0.42 * v, 0.41 * v, 0.1 * v);
       else if (kind === 'soja') C.push(0.13 * v, 0.27 * v, 0.045 * v);
