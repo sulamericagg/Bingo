@@ -33,7 +33,7 @@ export function openWheel(d: Desk): void {
   const disc = m.el.querySelector<HTMLElement>('.oe-disc')!;
   const mark = () => {
     const free = wheelReady(s);
-    btn.innerHTML = free ? esc(t('ouro.spin', 'Girar')) : I.video;
+    btn.innerHTML = free ? esc(t('ouro.spin', 'Girar')) : ad ? I.video : `<small>${esc(t('ouro.spinOff', 'Volte amanhã'))}</small>`;
     btn.disabled = busy || (!free && !ad?.ready());
     if (c) m.el.querySelector('small')!.textContent = t('ouro.have', 'Você tem {n}', { n: fmt(c.have()) });
   };

@@ -521,6 +521,7 @@ u.bad{background:linear-gradient(90deg,#b8221a,#ff5a3c)!important}
 .oe-ptr{position:absolute;left:50%;top:-13px;margin-left:-11px;border:11px solid transparent;border-top:20px solid #fff;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
 .oe-spin{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px!important;border-radius:50%;display:flex!important;align-items:center;justify-content:center;font-weight:800!important;font-size:15px!important;color:#5a2e00!important;background:radial-gradient(circle at 36% 28%,#fff3c4,#f7b52a 60%,#c87c0c)!important;box-shadow:0 0 0 4px #fff,0 3px 8px rgba(0,0,0,.4)}
 .oe-spin .oe-i{width:30px;height:30px}
+.oe-spin small{padding:0 4px;font-size:10.5px;line-height:1.1;text-align:center;white-space:normal}
 .oe-spin:disabled{filter:grayscale(.6)}
 .oe-swap h3{font-size:14px;margin-bottom:8px}
 .oe-swap button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:196px;height:42px;margin-bottom:5px!important;padding:0 12px!important;border-radius:10px;background:rgba(255,255,255,.1)!important}
