@@ -131,12 +131,12 @@ export async function playFactoryIntro(root: HTMLElement): Promise<void> {
     if (ph === 0) {
       cam1.at(tt, v);
       olha1.at(tt, l);
-      heroi(dt, BX.x, 0, p.table.z - 0.95, 0, 0);
+      heroi(dt, BX.x - 0.8, 0, p.table.z - 0.95, 0.2, 0);
     } else if (ph === 1) {
       const k = ease(seg(tt, MESA, BELT));
       fov = retrato ? 62 : 44;
-      v.set(BX.x + 0.75 - k * 0.6, 2.0 - k * 0.1, -2.15 - k * 0.12);
-      l.set(BX.x, 1.2, BX.z);
+      v.set(BX.x + 0.55 - k * 0.5, 2.3 - k * 0.3, -2.3 - k * 0.1);
+      l.set(BX.x - 0.22, 1.14, BX.z);
       for (const q of cai) {
         const u = clamp((tt - q.at) / 0.42);
         q.m.visible = u > 0;
@@ -149,7 +149,7 @@ export async function playFactoryIntro(root: HTMLElement): Promise<void> {
       }
       if (!lacre && tt > MESA + 3.4) lacre = f.e.animBox(box, 'close');
       const festa = tt > MESA + 4.9;
-      heroi(dt, BX.x, festa ? alto(tt, 7, 0.16) : 0, p.table.z - 0.95, festa ? 0 : Math.sin(tt * 1.7) * 0.25, 0, festa ? -1 : (tt * 1.2) % 1);
+      heroi(dt, BX.x - 0.8, festa ? alto(tt, 7, 0.16) : 0, p.table.z - 0.95, festa ? 0.15 : 0.5 + Math.sin(tt * 1.7) * 0.2, 0, festa ? -1 : (tt * 1.2) % 1);
     } else if (ph === 2) {
       if (!naEsteira) {
         naEsteira = true;
@@ -159,7 +159,7 @@ export async function playFactoryIntro(root: HTMLElement): Promise<void> {
       const x = p.beltX + (tt - BELT) * 0.9;
       v.set(x - 0.2 + (tt - BELT) * 0.12, 1.55, -1.95);
       l.set(x + 0.75, 0.95, -4.1);
-      heroi(dt, x - 0.1, alto(tt, 8, 0.05), -5.05, Math.PI / 2 - 0.7, 0.9);
+      heroi(dt, x + 0.95, alto(tt, 8, 0.05), -5, Math.PI / 2 - 0.7, 0.9);
     } else if (ph === 3) {
       if (!saiu && tt > DOCA + 1) {
         saiu = true;

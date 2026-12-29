@@ -249,7 +249,7 @@ export class Caixas {
           const k = p.id + (Number(l.data.n) || 0);
           let r = this.in6.get(k);
           if (!r) this.in6.set(k, (r = inBox(p, Number(l.data.n) || 0)));
-          for (const a of r) out.push({ p, m: mx.clone().multiply(a) });
+          for (const a of r) out.push({ p, m: mx.clone().multiply(a), dim: true });
         }
       }
       this.field.rebuild(out);

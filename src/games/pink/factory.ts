@@ -1020,7 +1020,7 @@ export class Factory {
     const m = this.e.boxMesh(null, p.stage !== 'taped', 0);
     if (p.stage !== 'taped')
       p.items.forEach((pr, i) => {
-        const pm = productMesh(this.e.kit, pr);
+        const pm = productMesh(this.e.kit, pr, { dim: true });
         pm.position.set(-0.15 + (i % 3) * 0.15, -0.16, -0.08 + Math.floor(i / 3) * 0.16);
         pm.scale.setScalar(Math.min(1, 0.3 / SHAPE_DIM[pr.shape][1]));
         m.add(pm);

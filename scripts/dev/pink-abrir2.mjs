@@ -61,6 +61,13 @@ await q.evaluate(() => window.__go?.());
 for (const [i, k] of [0.45, 0.8].entries()) { await q.waitForFunction((k) => !window.__an || window.__an.at <= 1.34 - k || window.__an.done, k, { timeout: 60000 }); await q.screenshot({ path: `${out}/ab-fab-${i + 1}-${W}.png` }); }
 await q.waitForTimeout(2500);
 await q.screenshot({ path: `${out}/ab-fab-3-${W}.png` });
+// pega o pacote por toque: a caixa vem para as mãos
+await q.evaluate(() => { const F = window.__pinkF.f; F.pack.ticket = F.tickets[0]; });
+const g = await q.evaluate(() => { const r = document.querySelector('[data-a=use]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+await q.touchscreen.tap(g[0], g[1]);
+await q.waitForTimeout(1500);
+ok(await q.evaluate(() => window.__pinkF.f.e.carry?.kind === 'parcel'), 'pacote da Fábrica nas mãos, por toque');
+await q.screenshot({ path: `${out}/ab-fab-4-${W}.png` });
 console.log(bad ? `${bad} falha(s)` : 'tudo ok');
 await b.close();
 process.exit(bad ? 1 : 0);

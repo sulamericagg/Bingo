@@ -412,7 +412,7 @@ export class Engine {
     }
     if (p)
       for (const m of inBox(p, n)) {
-        const pm = productMesh(this.kit, p);
+        const pm = productMesh(this.kit, p, { dim: true });
         m.decompose(pm.position, pm.quaternion, pm.scale);
         g.add(pm);
       }

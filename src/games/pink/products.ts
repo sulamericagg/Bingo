@@ -46,6 +46,8 @@ export interface PlacedItem {
   m: THREE.Matrix4;
   /** fileira (0 = frente): longe, em aparelho fraco, só as da frente aparecem */
   row?: number;
+  /** dentro de caixa aberta: recebe menos luz */
+  dim?: boolean;
   /** forma diferente da do produto (caixinha do perfume) */
   shape?: Shape;
 }
@@ -160,6 +162,7 @@ export class ProductField {
         mat[i * 16 + 7] = code;
         // fruta e verdura: cada uma mais madura ou mais verde que a vizinha
         if (FORMS[shape].loose) mat[i * 16 + 11] = Math.round((((Math.sin((e(it, 12) * 37 + e(it, 13) * 91 + e(it, 14) * 53) * 9) * 43758.5) % 1) + 0.0) * 100) / 100;
+        if (it.dim) mat[i * 16 + 11] -= 4;
         x += it.m.elements[12];
         y += it.m.elements[13];
         z += it.m.elements[14];
@@ -258,7 +261,7 @@ export class ProductField {
 }
 
 /** um produto solto (mesmo material e rótulo da prateleira) */
-export function productMesh(kit: Kit, p: Product, o: { shape?: Shape; q?: Q } = {}): THREE.Group {
+export function productMesh(kit: Kit, p: Product, o: { shape?: Shape; q?: Q; dim?: boolean } = {}): THREE.Group {
   const g = new THREE.Group();
   const shape = o.shape ?? p.shape;
   const atlas = kit.labels(p.kind);
@@ -268,7 +271,7 @@ export function productMesh(kit: Kit, p: Product, o: { shape?: Shape; q?: Q } = 
     if (!geo) continue;
     const m = new THREE.InstancedMesh(geo, kit.product(p.kind, glass), 1);
     const e = m.instanceMatrix.array as Float32Array;
-    e.set([1, 0, 0, capBits(p.cap), 0, 1, 0, (id % atlas.n) + Math.floor(id / atlas.n) * 32, 0, 0, 1, 0, 0, 0, 0, 1]);
+    e.set([1, 0, 0, capBits(p.cap), 0, 1, 0, (id % atlas.n) + Math.floor(id / atlas.n) * 32, 0, 0, 1, o.dim ? -4 : 0, 0, 0, 0, 1]);
     _c.set(p.color);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([_c.r, _c.g, _c.b]), 3);
     m.frustumCulled = false;

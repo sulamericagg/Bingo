@@ -148,9 +148,11 @@ export class Kit {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
 attribute vec3 pcol; attribute vec4 pmt; attribute vec2 pluv;
-varying vec3 vPc; varying vec2 vPm; varying vec4 vPl; varying float vVar;`)
+varying vec3 vPc; varying vec2 vPm; varying vec4 vPl; varying float vVar; varying float vDim;`)
         .replace('#include <color_vertex>', `
-vVar = instanceMatrix[2][3];
+// abaixo de -2.5: dentro da caixa (as paredes tapam a luz do teto)
+vDim = instanceMatrix[2][3] < -2.5 ? .4 : 1.;
+vVar = instanceMatrix[2][3] < -2.5 ? instanceMatrix[2][3] + 4. : instanceMatrix[2][3];
 {
   float cp = instanceMatrix[0][3];
   vec3 cap = vec3(floor(cp / 65536.), floor(mod(cp, 65536.) / 256.), mod(cp, 256.)) / 255.;
@@ -165,7 +167,8 @@ vVar = instanceMatrix[2][3];
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform sampler2D uAtlas; uniform vec2 uCell;
-varying vec3 vPc; varying vec2 vPm; varying vec4 vPl; varying float vVar;`)
+varying vec3 vPc; varying vec2 vPm; varying vec4 vPl; varying float vVar; varying float vDim;`)
+        .replace('#include <opaque_fragment>', 'outgoingLight *= vDim;\n#include <opaque_fragment>')
         .replace('#include <color_fragment>', `
 vec2 luv = clamp(vPl.xy, 0.012, 0.988);
 vec4 lab = texture2D(uAtlas, vec2((floor(vPl.z + .5) + luv.x) * uCell.y, 1. - (floor(vPl.w + .5) + 1. - luv.y) * uCell.y));
@@ -191,7 +194,7 @@ if (vPm.y < -.5) {
   diffuseColor.rgb *= .5 + .55 * ndv;
 }`);
     };
-    m.customProgramCacheKey = () => 'pkP2' + glass;
+    m.customProgramCacheKey = () => 'pkP3' + glass;
     this.mats.set(k, m);
     return m;
   }
