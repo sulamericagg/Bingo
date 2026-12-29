@@ -1,13 +1,13 @@
 /* ============================================================
- *  GARIMPO — prédios de serviço do pátio: galpão do ouro, garagem das máquinas, tanque de diesel,
- *  poste de luz. Frente em +z, origem no chão. Medidas e colisão iguais às de world.ts.
+ *  GARIMPO — prédios de serviço do pátio: galpão do ouro, garagem das máquinas, tanque de diesel. Frente em +z, origem no chão. Medidas e colisão iguais às de world.ts.
  * ============================================================ */
 import * as THREE from 'three';
-import { boardWall, drum, gableRoof, iBeam, lampPost, rnd, sheetWall, signBoard, tone, toolRack, truss, turn, wallShape } from '../../../3d/model/build';
+import { boardWall, drum, gableRoof, iBeam, rnd, sheetWall, signBoard, tone, toolRack, truss, turn, wallShape } from '../../../3d/model/build';
 import { S } from '../../../3d/model/mats';
 import { geom, type Mb, part } from '../../../3d/model/mb';
 import { K } from '../../../3d/model/parts';
 import { solidMat } from '../../../3d/model/mats';
+import type { Walk } from '../floors';
 import { compressor, crate, gas, lantern, toolChest, tyre, workbench } from './props';
 
 const STEEL = 0x46525a;
@@ -28,6 +28,14 @@ function pendant(b: Mb, x: number, y0: number, y1: number, z: number): void {
   b.light(0xffe2a8, 1).ball(0.07, x, y1 - 0.02, z, b.lo ? 6 : 12);
 }
 
+export const STOCK_WALK: Walk = {
+  floors: [[-4.5, -3.5, 4.5, 3.5, 0.3, 0.3, 0.4]],
+  walls: [[1.5, 3.25, 4.25, 3.36], [-4.25, 3.25, -1.5, 3.36], [4.12, -3.2, 4.28, 1.05], [-4.28, -3.2, -4.12, 1.05], [4.05, 3.0, 4.35, 3.3], [-4.35, 3.0, -4.05, 3.3], [3.4, 0.05, 4.1, 1.3], [-4.0, 0.0, -3.2, 0.7]],
+};
+export const GARAGE_WALK: Walk = {
+  floors: [[-6.1, -4.6, 6.1, 4.6, 0.16, 0.16, 0.3]],
+  walls: [[-5.4, -4.2, 5.5, -3.4], [-5.95, -2.5, -5.05, 2.0], [5.7, 4.0, 6.0, 4.4], [-6.0, 4.0, -5.7, 4.4], [5.7, -4.3, 6.0, -4.0]],
+};
 /* ------------------------------ galpão do ouro ------------------------------ */
 export function buildStock(): { root: THREE.Group; bars: THREE.InstancedMesh } {
   const root = part((b) => {
@@ -250,16 +258,4 @@ export function buildFuel(): THREE.Group {
     drum(b, 0.95, 0.14, 1.35, 0x3e7e4f, 0.6);
     gas(b, -1.05, 0.14, 1.45, 0xc0281e, 0.55, 0.085);
   }, 30, 0.12);
-}
-
-/** poste de luz do pátio: a lâmpada acesa (material próprio) fica em (0, 4.05, 0.75) */
-export function buildLampPost(): THREE.Group {
-  return part((b) => {
-    b.mud = { y0: 0, y1: 0.6, k: 0.4 };
-    lampPost(b, 0, 0, 4.4, true);
-    if (!b.far) {
-      b.use([0.5, 0.3, 0.2, 0.05], 0x6b757b).box(0.2, 0.3, 0.12, 0, 1.5, 0.12, b.lo ? 0 : 0.015);
-      b.use(S.plastic, K.black).tube([[0, 1.65, 0.1], [0, 3.0, 0.1], [0, 3.95, 0.09]], 0.01, b.lo ? 3 : 5, 1);
-    }
-  }, 40, 0.1);
 }

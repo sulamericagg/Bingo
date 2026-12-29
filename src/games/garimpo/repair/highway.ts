@@ -10,7 +10,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { Highway } from '../haul/level';
-import { HALF, RAMP_LEN, RAMP_RISE, RAMP_W, type Road } from '../haul/road';
+import { HALF, RAMP_LEN, RAMP_RISE, RAMP_W, type Road } from '../../../3d/road/road';
 import type { Rig } from '../haul/rig';
 import { gravel, rampSign } from './brake';
 

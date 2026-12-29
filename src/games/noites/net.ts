@@ -167,12 +167,15 @@ export function encode(s: Sim, st: SnapState, full: boolean, extra?: Record<stri
     o.tr = tr;
     o.nd = nd;
     o.th = [...s.treeHit].flatMap(([i, h]) => [i, r1(h), r2(s.treeSide.get(i) ?? 0)]);
+    // corte de cada árvore tocada: golpes no toco e em quem está em pé
+    o.tb = [...s.treeBites].map(([i, L]) => [i, ...L.flatMap((b) => [r2(b[0]), r2(b[1]), r2(b[2])])]);
+    o.sk = [...s.stumps].map(([i, q]) => [i, r1(q.hit), +q.low, ...(q.b[0] ?? []).map(r2)]);
     o.vt = s.verTrees;
   }
   if (full || st.verL !== s.verLoot) {
     st.verL = s.verLoot;
-    o.lt = s.loot.map((l) => [l.id, l.k, l.n, r2(l.x), r2(l.y), r2(l.z), r1(l.vx), r1(l.vy), r1(l.vz), +l.rest, r2(l.d), l.by, +l.fire]);
-    o.fe = s.felled.map((f) => [f.id, f.i, r2(f.a), r1(f.hp), r1(f.age)]);
+    o.lt = s.loot.map((l) => [l.id, l.k, l.n, r2(l.x), r2(l.y), r2(l.z), r1(l.vx), r1(l.vy), r1(l.vz), +l.rest, r2(l.d), l.by, +l.fire, l.sp ?? -1]);
+    o.fe = s.felled.map((f) => [f.id, f.i, r2(f.a), r1(f.hp), r1(f.age), f.hp0, r1(f.at)]);
   } else {
     const mv = s.loot.filter((l) => !l.rest && l.d <= 0);
     if (mv.length) o.lm = mv.map((l) => [l.id, r2(l.x), r2(l.y), r2(l.z), r1(l.vx), r1(l.vy), r1(l.vz)]);
@@ -290,6 +293,14 @@ export function apply(s: Sim, o: Record<string, any>, myId: string): void {
       s.treeHit.set(th[i], th[i + 1]);
       s.treeSide.set(th[i], th[i + 2]);
     }
+    s.treeBites.clear();
+    for (const r of (o.tb as number[][]) ?? []) {
+      const L: [number, number, number][] = [];
+      for (let q = 1; q + 2 < r.length; q += 3) L.push([r[q], r[q + 1], r[q + 2]]);
+      s.treeBites.set(r[0], L);
+    }
+    s.stumps.clear();
+    for (const r of (o.sk as number[][]) ?? []) s.stumps.set(r[0], { hit: r[1], low: !!r[2], b: r.length > 5 ? [[r[3], r[4], r[5]]] : [] });
     s.verTrees = o.vt + 1e6; // força a vista a reconstruir
   }
   if (o.lt) {
@@ -298,9 +309,9 @@ export function apply(s: Sim, o: Record<string, any>, myId: string): void {
       const l = old.get(r[0]);
       // já estava aqui e ainda voando: segue a física local (sem tranco)
       if (l && !l.rest && !r[9]) return l;
-      return { id: r[0], k: r[1], n: r[2], x: r[3], y: r[4], z: r[5], vx: r[6], vy: r[7], vz: r[8], rest: !!r[9], age: 1, d: r[10], by: r[11], fire: !!r[12] };
+      return { id: r[0], k: r[1], n: r[2], x: r[3], y: r[4], z: r[5], vx: r[6], vy: r[7], vz: r[8], rest: !!r[9], age: 1, d: r[10], by: r[11], fire: !!r[12], ...(r[13] >= 0 ? { sp: r[13] as number } : {}) };
     });
-    s.felled = (o.fe as any[]).map((r) => ({ id: r[0], i: r[1], a: r[2], hp: r[3], age: r[4] }));
+    s.felled = (o.fe as any[]).map((r) => ({ id: r[0], i: r[1], a: r[2], hp: r[3], age: r[4], hp0: r[5], at: r[6] }));
     s.verLoot = (s.verLoot | 0) + 1;
   }
   if (o.lm) {

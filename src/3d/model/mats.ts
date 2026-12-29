@@ -87,7 +87,7 @@ function detail(): THREE.DataTexture {
 
 /** céu, nuvens, mata no horizonte e chão de terra: o que o cromo, o vidro e a pintura refletem */
 let envT: THREE.CanvasTexture | null = null;
-function skyEnv(): THREE.Texture {
+export function skyEnv(): THREE.Texture {
   if (envT) return envT;
   const c = document.createElement('canvas');
   c.width = 512;

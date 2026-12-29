@@ -636,7 +636,7 @@ function posCanvas(): HTMLCanvasElement {
   x.fillRect(0, 0, 256, 160);
   x.fillStyle = gro ? '#57b052' : '#ff5fa2';
   x.fillRect(0, 0, 256, 24);
-  const cs = ['#ffb52a', '#ff6a5a', '#6ac84a', '#4ab8e8', '#b06ae0', '#ff8cc0'];
+  const cs = ['#ffb52a', '#ff6a5a', '#6ac84a', '#4ab8e8', '#b06ae0', gro ? '#e8604a' : '#ff8cc0'];
   for (let i = 0; i < 6; i++) {
     x.fillStyle = cs[i];
     x.beginPath();

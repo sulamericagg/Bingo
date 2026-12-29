@@ -328,6 +328,7 @@ const ALLOW_SEL = '#menu.on, #over.on';
 /** Telas que escondem o banner (jogo, bichinho, casa, criador, minigame, onboarding, anúncio...). */
 const BLOCK_SEL = [
   '#game-host.on',
+  '#menu.lb-down', // lobby rolado: o anúncio ficaria em cima das capas (toque sem querer)
   '.pet-scr.on',
   '.hm-scr.on',
   '.h3',
@@ -356,11 +357,15 @@ function fakeBannerHeight(): number {
   return m ? Math.max(20, Math.min(160, Number(m[1] ?? 60) || 60)) : 0;
 }
 
+let adPx = 0;
 /** Variável CSS usada por todas as telas para não ficarem embaixo do banner. */
 function setAdBottom(px: number): void {
   const v = Math.max(0, Math.round(px));
+  if (v === adPx) return;
+  adPx = v;
   document.documentElement.style.setProperty('--ad-bottom', v + 'px');
   document.body?.classList.toggle('has-banner', v > 0);
+  bus.emit('ad-space', v); // quem desenha em canvas mede de novo (senão a imagem estica)
 }
 
 /** Sempre escondem o banner, até dentro de um minigame (anúncio, celebração, onboarding...). */
@@ -378,7 +383,8 @@ let hostOkSince = 0;
 function hostBannerOk(): boolean {
   const p = hostProbe();
   if (!p?.active) return false;
-  let ok = !p.is3d && !p.confirm && p.openMs > 2500;
+  // menu inicial de jogo: nunca (o espaço do anúncio cortava o botão de baixo e achatava a tela)
+  let ok = !p.is3d && !p.confirm && p.openMs > 2500 && !document.querySelector('#game-host .sm-root');
   if (ok) ok = p.inMatch === false || (p.inMatch === undefined && resultWindowOpen() && resultWindowAge() > 600);
   if (!ok) {
     hostOkSince = 0;

@@ -245,6 +245,9 @@ class Env implements Environment {
 
   update(dt: number): void {
     if (this.disposed) return;
+    // relógio que anda para trás (aba que voltou, 1º quadro) estoura toda suavização exponencial: a névoa ia a −1e4 e o chão saía preto
+    if (!(dt > 0)) dt = 0;
+    else if (dt > 0.25) dt = 0.25;
     this.dt = dt;
     gfxTime.value += dt;
     const cam = this.camera;

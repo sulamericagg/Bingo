@@ -51,7 +51,7 @@ const FOODS = new Set(['carne_crua', 'peixe', 'ovo']);
 /** espécies cuja caça sempre rende comida */
 const FOOD_ANIMAL = new Set(ALL_MOBS.flatMap((d, i) => (d.kind === 'animal' && d.habitat === 'ground' && d.drops.some((o) => FOODS.has(o.id) && o.min > 0) ? [i] : [])));
 /** gado que nasce em qualquer bioma quando falta comida */
-const LIVESTOCK = ['vacalma', 'porquinho_bolota', 'ovelhuvem', 'pipoco'];
+const LIVESTOCK = ['malhada', 'porquinho_bolota', 'ovelhuvem', 'pipoco'];
 
 export function angDiff(a: number, b: number): number {
   let d = (b - a) % TAU;
@@ -111,7 +111,7 @@ export class MobManager {
     uiRoot: HTMLElement | null = null,
   ) {
     this.budget = { ...BUDGETS[tier] };
-    this.render = new MobRenderer(scene, renderer, ALL_MOBS);
+    this.render = new MobRenderer(scene, renderer, ALL_MOBS, tier);
     this.fx = new MobFx(scene, this.budget.fx);
     this.bar = uiRoot ? new BossBar(uiRoot) : null;
   }
@@ -138,6 +138,7 @@ export class MobManager {
   setTier(tier: 0 | 1 | 2 | 3): void {
     this.budget = { ...BUDGETS[tier] };
     this.fx.cap = this.budget.fx;
+    this.render.setTier(tier);
   }
 
   /* ------------------------------ consultas ao mundo ------------------------------ */
@@ -1098,7 +1099,7 @@ export class MobManager {
     this.camPos.setFromMatrixPosition(camera.matrixWorld);
     this.camRight.setFromMatrixColumn(camera.matrixWorld, 0);
     const sph = _sph;
-    R.begin();
+    R.begin(camera);
     const day = this.host.dayTime();
     const light = 0.3 + 0.7 * Math.max(0, Math.min(1, (Math.sin((day - 0.25) * TAU) + 0.25) * 1.6));
     R.setLight(light);

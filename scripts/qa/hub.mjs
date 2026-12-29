@@ -1,17 +1,19 @@
 // Hub: nome do jogador, "Amigos", Ajustes (narração, volumes, gráficos), Loja, cada botão da barra de baixo
 // e dos atalhos do topo abre e fecha com o voltar, sem botão tapado/cortado, sem debug visível.
-//   node scripts/qa/hub.mjs [pixel|small] [lang]
+//   node scripts/qa/hub.mjs [deitado|pixel] [lang] [atalhos|paineis]   (sem a última: tudo)
 import * as q from './lib.mjs';
 
-const kind = process.argv[2] || 'pixel';
+const kind = process.argv[2] || 'deitado';
+const part = process.argv[4] || '';
+const land = kind === 'deitado';
 const lang = process.argv[3] || '';
-const tag = `hub-${kind}${lang ? '-' + lang : ''}`;
+const tag = `hub-${kind}${lang ? '-' + lang : ''}${part ? '-' + part : ''}`;
 const checks = [];
 const ok = (name, pass, detail = '', shot = '') => { checks.push({ name, pass: !!pass, detail, shot }); console.log(`${pass ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`); };
 
 async function closeAll(page) {
   for (let i = 0; i < 6; i++) {
-    const st = await page.evaluate(() => ({ menu: !!document.querySelector('#menu.on'), modal: !!document.querySelector('.modal-screen.on'), busy: !window.__bloop || !document.querySelector('#menu.on') || !!document.querySelector('.modal-screen.on, .pet-scr.on, .hm-scr.on, #creator.on, .pass-panel, .crc-overlay, .sc-overlay, .pp-root, .mr-root, .h3, .tv-root, .fake-ad, .ip-pop, .rk-screen.on, [class*=sheet-bg]') }));
+    const st = await page.evaluate(() => ({ menu: !!document.querySelector('#menu.on'), modal: !!document.querySelector('.modal-screen.on'), busy: !window.__bloop || !document.querySelector('#menu.on') || !!document.querySelector('.modal-screen.on, .pet-scr.on, .hm-scr.on, #creator.on, .pass-panel, .crc-overlay, .sc-overlay, .pp-root, .mr-root, .h3, .tv-root, #sq-panel, .fake-ad, .ip-pop, .rk-screen.on, [class*=sheet-bg]') }));
     if (st.menu && !st.busy) return true;
     await q.back(page); await page.waitForTimeout(700);
   }
@@ -21,25 +23,27 @@ async function closeAll(page) {
 (async () => {
   await q.ensureBaseState();
   const sizes = { pixel: null, small: { width: 360, height: 740 } };
-  const { page, errs, ctx } = await q.open('pixel', { lang: lang || undefined });
+  const { page, errs, ctx } = await q.open(land ? 'land915' : 'pixel', { lang: lang || undefined });
   if (sizes[kind]) await page.setViewportSize(sizes[kind]);
   await ctx.addInitScript(() => { window.__qaWake = 0; });
   ok('hub abre', await q.waitHub(page));
   await page.waitForTimeout(1500);
   let s = await q.shot(page, `${tag}-0`);
 
-  // nome do jogador no topo
-  const name = await page.evaluate(() => { const e = document.querySelector('#hub-name'); if (!e) return null; const r = e.getBoundingClientRect(); return { t: e.textContent, vis: r.width > 10 && r.top >= 0 && r.top < 80, clip: e.scrollWidth > e.clientWidth + 2 }; });
+  await page.waitForSelector('.pa-later', { timeout: 9000 }).then(() => page.evaluate(() => document.querySelector('.pa-later').click())).catch(() => {}); // aviso do passe
+  if (part !== 'paineis') {
+  // nome do jogador: no topo (em pé) ou embaixo do Bloop (lobby)
+  const name = await page.evaluate(() => { const lb = !!document.querySelector('#menu.lb'); const e = document.querySelector(lb ? '.pl-slot.me .pl-tag' : '#hub-name'); if (!e) return null; const r = e.getBoundingClientRect(); return { t: e.textContent, vis: r.width > 10 && r.top >= 0 && r.bottom < (lb ? innerHeight : 110), clip: e.scrollWidth > e.clientWidth + 2 }; });
   ok('nome do jogador visível no topo', name && name.vis && name.t && name.t !== 'Jogador', JSON.stringify(name), s);
 
   // botão Amigos (saguão do grupo)
   const fr = await page.evaluate(() => { const b = document.querySelector('#pl-lobby .pl-add'); if (!b) return null; const r = b.getBoundingClientRect(); return { lbl: b.textContent.trim(), w: r.width, h: r.height, y: r.top, inView: r.bottom <= innerHeight && r.top >= 0 }; });
   ok('botão "Amigos" claro no hub', fr && fr.inView && fr.w >= 40 && /amig|friend/i.test(fr.lbl), JSON.stringify(fr));
   if (fr) {
-    await q.tapSel(page, '#pl-lobby .pl-add'); await page.waitForTimeout(1200);
+    await q.tapSel(page, '#pl-lobby .pl-add'); await page.waitForSelector('#sq-panel', { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(600); // o painel é baixado na hora
     s = await q.shot(page, `${tag}-amigos`);
     const au = await q.audit(page);
-    ok('"Amigos" abre o painel do grupo', await page.evaluate(() => !document.querySelector('#menu.on') || !!document.querySelector('.modal-screen.on, [class*=pp-], [class*=sq-], [class*=sheet]')), au.filter((x) => /BLOCKED|CUT|BADTEXT/.test(x)).slice(0, 5).join(' | '), s);
+    ok('"Amigos" abre o painel do grupo', await page.evaluate(() => !document.querySelector('#menu.on') || !!document.querySelector('.modal-screen.on, #sq-panel, [class*=pp-], [class*=sq-], [class*=sheet]')), au.filter((x) => /BLOCKED|CUT|BADTEXT/.test(x)).slice(0, 5).join(' | '), s);
     ok('"Amigos" fecha com o voltar', await closeAll(page));
   }
 
@@ -90,10 +94,12 @@ async function closeAll(page) {
     ok(`atalho ${sel} fecha com o voltar`, await closeAll(page));
   }
 
-  // barra de baixo: todos os painéis
+  }
+
+  // barra de baixo (abas no lobby): todos os painéis
   const panels = await page.evaluate(() => [...document.querySelectorAll('#hub-nav [data-panel]')].map((b) => b.dataset.panel));
   ok('barra de baixo tem painéis', panels.length >= 5, panels.join(','));
-  for (const p of panels) {
+  for (const p of part === 'atalhos' ? [] : panels) {
     errs.length = 0;
     await page.evaluate((p) => document.querySelector(`#hub-nav [data-panel="${p}"]`).scrollIntoView({ inline: 'center' }), p);
     await page.waitForTimeout(300);
@@ -111,7 +117,7 @@ async function closeAll(page) {
 
   // tela não apaga (web: Wake Lock), app em pé no hub
   const vp = await page.evaluate(() => [innerWidth, innerHeight]);
-  ok('hub em pé (retrato)', vp[1] > vp[0], vp.join('x'));
+  ok(land ? 'hub deitado é o lobby' : 'hub em pé (retrato)', land ? await page.evaluate(() => !!document.querySelector('#menu.lb')) : vp[1] > vp[0], vp.join('x'));
   ok('hub sem erros de JavaScript', errs.filter((e) => /PAGEERROR/.test(e)).length === 0, errs.slice(0, 3).join(' | '));
   const final = await q.audit(page, '#menu');
   ok('hub sem botões tapados/cortados', !final.some((x) => /BLOCKED|CUT|BADTEXT/.test(x)), final.filter((x) => /BLOCKED|CUT|BADTEXT/.test(x)).join(' | ').slice(0, 400));

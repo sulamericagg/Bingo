@@ -654,7 +654,7 @@ const view = () => $('#view');
 
 /* ================= Moderação da Loja de Criações + TV Bloop (docs/LOJA-TV.md) ================= */
 const ugcState = { status: 'review', type: '' };
-const UGC_STATUS = { pending: '⏳ Em análise', hidden: '🙈 Oculto (denúncias)', approved: '✅ Aprovado', rejected: '⛔ Recusado' };
+const UGC_STATUS = { pending: '⏳ Em análise', hidden: '🙈 Oculto (denúncias)', approved: '✅ Aprovado', rejected: '⛔ Recusado', replaced: '↪️ Trocada por outra' };
 const UGC_TYPE = { criacao: '🧱 Criação', filme: '📺 Filme' };
 const UGC_REASONS = ['Imagem imprópria nas miniaturas', 'Palavrão ou texto ofensivo', 'Dados pessoais (nome, contato, endereço)', 'Voz/áudio impróprio', 'Conteúdo assustador ou violento demais', 'Cópia de outra pessoa', 'Spam / sem conteúdo'];
 async function viewUgc() {
@@ -696,14 +696,17 @@ function ugcBadThumb(img) {
   d.style.cssText = 'grid-column:auto;padding:0;aspect-ratio:3/2;display:grid;place-items:center';
   img.replaceWith(d);
 }
+/** Código e versão mostrada: a decisão vale só para ESTA versão */
+const ugcVer = (it) => it.v ? `<div class="small"><span class="mono">${esc(it.code)}-V${it.v}</span> · ${it.live ? `no ar: V${it.live}` : 'nenhuma versão no ar'}${it.vis === 'private' ? ' · 🔒 particular' : ''}</div>` : '';
 function ugcCard(it) {
   const m = it.meta || {};
   const info = it.type === 'filme' ? `${m.mode === '3d' ? '3D' : '2D'} · ${fmtN(Math.round(m.dur || 0))} s · ${fmtN(m.clips || 0)} voz(es)` : `${esc(it.kind)} · ${fmtN(m.parts || 0)} peças · ${esc(it.category)}${m.game ? ' · 🎮 Jogo' : ''}`;
-  return `<div class="ugc-card" data-id="${esc(it.id)}">
+  return `<div class="ugc-card" data-id="${esc(it.id)}" data-v="${it.v || 0}">
     <div class="ugc-thumbs">${(it.thumbs || []).map((t) => `<img src="${esc(t)}" alt="miniatura" loading="lazy" onerror="ugcBadThumb(this)">`).join('') || '<div class="ugc-nothumb">sem foto</div>'}</div>
     <div class="ugc-body">
       <div><span class="pill">${UGC_TYPE[it.type] || it.type}</span> <span class="pill">${UGC_STATUS[it.status] || it.status}</span> ${ugcAiPill(m.ai)} ${it.reports ? `<span class="pill bad">🚩 ${it.reports} denúncia(s)</span>` : ''} ${it.authorBanned ? '<span class="pill bad">autor banido</span>' : ''}</div>
       <h4>${esc(it.title)}</h4>
+      ${ugcVer(it)}
       ${it.descr ? `<p class="small">${esc(it.descr)}</p>` : ''}
       <div class="muted small">${info}</div>
       <div class="muted small">por <b>${esc(it.aname)}</b> (${esc(it.aid)}) · enviado ${fmtDate(it.updated)}${it.reviewed ? ` · revisado por ${esc(it.reviewer)} ${ago(it.reviewed)}` : ''}</div>
@@ -751,11 +754,12 @@ function ugcFilmLines(c) {
 function ugcBind(host) {
   $$('[data-ug]', host).forEach((b) => (b.onclick = () => {
     const id = b.closest('[data-id]').dataset.id;
+    const v = Number(b.closest('[data-id]').dataset.v) || undefined;
     const a = b.dataset.ug;
-    if (a === 'open') return busy(b, () => openUgc(id));
-    if (a === 'approve') return busy(b, async () => { await api('POST', `/ugc/item/${encodeURIComponent(id)}/review`, { status: 'approved' }); toast('✅ Aprovado — já aparece para todos'); $$('.modal-bg').forEach((m) => m.remove()); document.body.style.overflow = ''; loadUgc(); });
+    if (a === 'open') return busy(b, () => openUgc(id, v));
+    if (a === 'approve') return busy(b, async () => { await api('POST', `/ugc/item/${encodeURIComponent(id)}/review`, { status: 'approved', v }); toast('✅ Aprovado — já aparece para todos'); $$('.modal-bg').forEach((m) => m.remove()); document.body.style.overflow = ''; loadUgc(); });
     if (a === 'reject' || a === 'hide') return ugcReason(a === 'hide' ? 'Tirar do ar' : 'Recusar', async (reason) => {
-      await api('POST', `/ugc/item/${encodeURIComponent(id)}/review`, { status: a === 'hide' ? 'hidden' : 'rejected', reason });
+      await api('POST', `/ugc/item/${encodeURIComponent(id)}/review`, { status: a === 'hide' ? 'hidden' : 'rejected', v, reason });
       toast(a === 'hide' ? 'Tirado do ar' : '⛔ Recusado'); $$('.modal-bg').forEach((m) => m.remove()); document.body.style.overflow = ''; loadUgc();
     });
     if (a === 'ban') return ugcReason('Banir ' + b.dataset.name + ' da Loja/TV (tudo dele sai do ar)', async (reason) => {
@@ -777,8 +781,8 @@ function ugcReason(title, fn) {
     await fn(reason); m.close();
   });
 }
-async function openUgc(id) {
-  const d = await api('GET', '/ugc/item/' + encodeURIComponent(id));
+async function openUgc(id, v) {
+  const d = await api('GET', '/ugc/item/' + encodeURIComponent(id) + (v ? '?v=' + v : ''));
   const it = d.item, c = d.content || {};
   let body = '';
   if (it.type === 'filme') {
@@ -795,10 +799,11 @@ async function openUgc(id) {
   const m = modal(`<div class="modal-head"><h3>${esc(it.title)}</h3><button class="btn ghost sm" data-close>✕</button></div>
     <div class="ugc-thumbs big">${(it.thumbs || []).map((t) => `<img src="${esc(t)}" alt="miniatura" onerror="ugcBadThumb(this)">`).join('')}</div>
     <p class="muted small">${UGC_TYPE[it.type]} · ${UGC_STATUS[it.status]} · por <b>${esc(it.aname)}</b> (${esc(it.aid)}) · id do jogador <span class="mono">${esc(it.author)}</span></p>
+    ${ugcVer(it)}
     ${(it.flags || []).length ? `<ul class="ugc-flags">${it.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
     ${body}
     ${reps ? `<h4>Denúncias</h4><ul>${reps}</ul>` : ''}
-    <div class="ugc-acts" data-id="${esc(it.id)}">
+    <div class="ugc-acts" data-id="${esc(it.id)}" data-v="${it.v || 0}">
       ${it.status !== 'approved' ? '<button class="btn" data-ug="approve">✓ Aprovar</button>' : '<button class="btn ghost" data-ug="hide">🙈 Tirar do ar</button>'}
       ${it.status !== 'rejected' ? '<button class="btn danger" data-ug="reject">✗ Recusar</button>' : ''}
       ${it.authorBanned ? '' : `<button class="btn ghost" data-ug="ban" data-pid="${esc(it.author)}" data-name="${esc(it.aname)}">🚫 Banir autor</button>`}

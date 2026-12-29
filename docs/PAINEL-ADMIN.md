@@ -194,7 +194,9 @@ Login: `POST /api/admin/login { password, who? }` — `who` (seu nome) aparece n
 
 Moderação (dono **e** moderadores): `GET /ugc/stats` · `GET /ugc/queue?status=review|pending|hidden|approved|rejected|all&type=criacao|filme` ·
 `GET /ugc/item/:id` (item + denúncias + conteúdo: falas com áudio em data URL / nomes das peças) ·
-`POST /ugc/item/:id/review { status: 'approved'|'rejected'|'hidden', reason }` · `POST /ugc/ban { pid, reason }` · `POST /ugc/unban { pid }` ·
+`GET /ugc/item/:id?v=2` traz também versões e histórico · `GET /ugc/open?code=K7QM2PXA-V2` (ou `?id=&v=`) abre qualquer versão para jogar ·
+`POST /ugc/item/:id/file?v=2` (corpo = foto/vídeo puro → `{ file: { id } }`) · `GET /ugc/file/:id` ·
+`POST /ugc/item/:id/review { v, status: 'approved'|'rejected'|'hidden', reason, attach?: [id], back?: 1 }` (`v` obrigatório em criações) · `POST /ugc/ban { pid, reason }` · `POST /ugc/unban { pid }` ·
 `GET /ugc/bans` · `GET /ugc/tv` (filmes no canal + grade).
 Moderadores (só dono): `GET /mods` · `POST /mods { name, password }` (cria ou troca a senha) · `POST /mods/:nome/active { active }` · `DELETE /mods/:nome`.
 

@@ -72,6 +72,8 @@ export interface BodyPlan {
     eye?: number;
     /** chapéu de cogumelo / topete / crista */
     cap?: string;
+    /** mancha em volta do olho */
+    mask?: string;
     crest?: string;
     antennae?: string;
     /** bochechas coradas */
@@ -97,6 +99,10 @@ export interface BodyPlan {
   claws?: string;
   /** botão de flor fechado no topo (cor) */
   bulb?: string;
+  /** pelagem: lã em gomos, focinho e casco de porco, pele lisa molhada, casca; sem isto sai da forma */
+  coat?: 'la' | 'porco' | 'liso' | 'casca' | 'pelo';
+  /** cor do úbere (vaca) */
+  udder?: string;
   /** braços (bípedes grandes: golem) — balançam como as pernas de trás */
   arms?: { len: number; w: number; col?: string };
 }

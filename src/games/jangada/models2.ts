@@ -8,6 +8,9 @@
  *  Gigante (8 tentáculos com 10 ossos cada).
  * ============================================================ */
 import * as THREE from 'three';
+import { natureRock, vnoise3 } from '../../3d/nature';
+import type { Tier } from '../../core/quality';
+import { megalodon, octopus, tentacle } from '../../3d/creature';
 import { CHEST, MAT, box, chestGeos, clean, cone, cyl, initMats, merge, paint, place, sph } from './models';
 import { RARITY_COL, type Biome, type Faction, type Rarity, type TreeK } from './biomes';
 
@@ -60,8 +63,6 @@ export function treeGeo(k: TreeK, s = 1): THREE.BufferGeometry {
         const y = h * 0.3 + i * h * 0.17;
         const r = (1.7 - i * 0.36) * s;
         L.push(cone(r, h * 0.3, i % 2 ? '#2a7a5a' : '#226a4e', 0, y + h * 0.15, 0, 0, i * 0.4, 0, 7));
-        // neve por cima
-        L.push(cone(r * 0.72, h * 0.12, '#f4faff', 0, y + h * 0.25, 0, 0, i * 0.4, 0, 7));
       }
       break;
     }
@@ -107,10 +108,11 @@ export function fruitBushGeo(fruit: string, leaf = '#3aa84e'): THREE.BufferGeome
 }
 /** pedra com veios do minério (brilham) */
 export function oreGeo(col: string, rock: string): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(0.85, 0);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * 0.75);
-  const L: THREE.BufferGeometry[] = [clean(paint(g, rock, 0.15))];
+  const g = natureRock(6, '#64802f', 0.35).toNonIndexed().scale(0.92, 0.85, 0.92);
+  const rc = new THREE.Color(rock).multiplyScalar(1.35);
+  const c = g.getAttribute('color');
+  for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * rc.r, c.getY(i) * rc.g, c.getZ(i) * rc.b);
+  const L: THREE.BufferGeometry[] = [clean(g)];
   for (let i = 0; i < 6; i++) {
     const a = i * 1.05;
     L.push(cone(0.14, 0.42, col, Math.cos(a) * 0.55, 0.35 + (i % 2) * 0.25, Math.sin(a) * 0.55, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9, 4));
@@ -165,54 +167,78 @@ export function chestModel(r: Rarity): { root: THREE.Group; lid: THREE.Object3D;
 
 /* ------------------------------ caverna ------------------------------ */
 /** monte de pedra oco com entrada (a porta aponta para +x local) */
-export function caveGeo(R: number, H: number, rock: string, rock2: string, gap: number): THREE.BufferGeometry {
-  const seg = 28;
-  const rings = 9;
+export function caveGeo(R: number, H: number, rock: string, gap: number, ground: (x: number, z: number) => number): THREE.BufferGeometry {
+  // rochedo oco: casca de fora e de dentro costuradas na boca em arco; chão em y = 0. Material: natureMat({ rock }) (grão, musgo, pé na terra)
+  const seg = 64;
+  const rings = 14;
+  const thick = 1.05;
   const pos: number[] = [];
   const col: number[] = [];
+  const wnd: number[] = [];
   const idx: number[] = [];
-  const thick = 0.9;
-  const vtx = (a: number, t: number, outer: boolean) => {
-    // t: 0 base → 1 topo
-    const rr = (R + (outer ? thick : 0)) * Math.cos(t * Math.PI * 0.5) * (1 + Math.sin(a * 3 + t * 4) * 0.06);
-    const y = (H + (outer ? thick * 0.8 : 0)) * Math.sin(t * Math.PI * 0.5) - 0.6;
-    pos.push(Math.cos(a) * rr, y, Math.sin(a) * rr);
-    col.push(...jitCol(outer && t > 0.55 ? (Math.sin(a * 5 + t * 7) > 0.2 ? rock2 : rock) : outer ? rock : '#4a4652', 0.22));
+  const cr = new THREE.Color(rock).multiplyScalar(0.95);
+  /** onde a casca começa nesta direção: 0 no chão; na boca, um arco irregular */
+  const foot = (a: number) => {
+    const d = Math.atan2(Math.sin(a), Math.cos(a)) / (gap * 0.5);
+    return Math.abs(d) < 1 ? 0.5 * Math.pow(1 - d * d, 0.42) * (0.93 + vnoise3(a * 5 + 9, 1, 4) * 0.14) : 0;
   };
-  const a0 = gap / 2;
-  const a1 = Math.PI * 2 - gap / 2;
-  for (const outer of [false, true]) {
-    const base = pos.length / 3;
-    for (let i = 0; i <= rings; i++) {
-      const t = i / rings;
-      // a porta só corta a parte de baixo
-      const door = t < 0.55;
+  const vtx = (a: number, t: number, outer: boolean) => {
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const cu = Math.pow(Math.cos(t * Math.PI * 0.5), 0.8);
+    const su = Math.sin(t * Math.PI * 0.5);
+    const n = vnoise3(ca * 1.7 + 3, su * 1.7, sa * 1.7) - 0.5;
+    const n2 = vnoise3(ca * 5, su * 5 + 7, sa * 5) - 0.5;
+    const k = outer ? 1 + n * 0.3 + n2 * 0.09 : 1 + n2 * 0.09;
+    const rr = (R + (outer ? thick + 0.7 * (1 - t) * (1 - t) : 0)) * cu * k;
+    const y = (H + (outer ? thick * 0.9 : 0)) * su * (outer ? 1 + n * 0.34 + n2 * 0.1 : 1) - 0.35;
+    // o pé acompanha o terreno: a casca desce até o chão de verdade de cada lado
+    const gh = Math.max(-3.9, Math.min(3.9, ground(ca * rr, sa * rr)));
+    pos.push(ca * rr, y + gh * Math.pow(1 - t, 1.5), sa * rr);
+    const v = outer ? 0.72 + 0.28 * Math.min(1, Math.max(0, y)) : 0.34 + 0.2 * (1 - t);
+    col.push(cr.r * v, cr.g * v, cr.b * v);
+    wnd.push(outer ? 0.85 : 0.1, (gh + 4) / 8, 1, 0.5);
+  };
+  for (const outer of [false, true])
+    for (let i = 0; i <= rings; i++)
       for (let s = 0; s <= seg; s++) {
-        const a = door ? a0 + (s / seg) * (a1 - a0) : (s / seg) * Math.PI * 2;
-        vtx(a, t, outer);
+        const a = (s / seg) * Math.PI * 2;
+        const t0 = foot(a);
+        vtx(a, t0 + (1 - t0) * (i / rings), outer);
       }
+  const N = (rings + 1) * (seg + 1);
+  for (let i = 0; i < rings; i++)
+    for (let s = 0; s < seg; s++) {
+      const a = i * (seg + 1) + s;
+      const b = a + seg + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1, N + a, N + a + 1, N + b, N + a + 1, N + b + 1, N + b);
     }
-    for (let i = 0; i < rings; i++)
-      for (let s = 0; s < seg; s++) {
-        const a = base + i * (seg + 1) + s;
-        const b = a + seg + 1;
-        if (outer) idx.push(a, a + 1, b, a + 1, b + 1, b);
-        else idx.push(a, b, a + 1, a + 1, b, b + 1);
+  // beiço da boca: liga dentro e fora
+  for (let s = 0; s < seg; s++) idx.push(s, s + 1, N + s, s + 1, N + s + 1, N + s);
+  // estalactites
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2.4;
+    const r = Math.sqrt((i + 0.5) / 12) * R * 0.62;
+    const top = H * Math.sqrt(1 - (r / R) * (r / R)) - 0.2;
+    const L = 0.5 + vnoise3(i * 3.1, 2, 5) * 0.9;
+    const b0 = pos.length / 3;
+    for (let j = 0; j <= 3; j++)
+      for (let q = 0; q < 7; q++) {
+        const w = 0.24 * Math.pow(1 - j / 3, 1.5) + 0.012;
+        pos.push(Math.cos(a) * r + Math.cos((q / 7) * 6.283) * w, top - (j / 3) * L, Math.sin(a) * r + Math.sin((q / 7) * 6.283) * w);
+        col.push(cr.r * 0.45, cr.g * 0.45, cr.b * 0.45);
+        wnd.push(0, 0, 1, 0.5);
       }
+    for (let j = 0; j < 3; j++) for (let q = 0; q < 7; q++) idx.push(b0 + j * 7 + q, b0 + j * 7 + ((q + 1) % 7), b0 + (j + 1) * 7 + q, b0 + j * 7 + ((q + 1) % 7), b0 + (j + 1) * 7 + ((q + 1) % 7), b0 + (j + 1) * 7 + q);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('aWind', new THREE.Float32BufferAttribute(wnd, 4));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const L: THREE.BufferGeometry[] = [clean(g)];
-  // estalactites e cristais lá dentro
-  for (let i = 0; i < 10; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.random() * R * 0.6;
-    L.push(cone(0.18, 0.9, rock, Math.cos(a) * r, H - 1.0 - Math.random() * 0.4, Math.sin(a) * r, Math.PI, 0, 0, 5));
-  }
-  return merge(L);
+  return g;
 }
 /** cristais que brilham dentro da caverna */
 export function caveCrystalsGeo(R: number, col: string): THREE.BufferGeometry {
@@ -226,7 +252,7 @@ export function caveCrystalsGeo(R: number, col: string): THREE.BufferGeometry {
 }
 
 /* ------------------------------ silhueta de ilha distante ------------------------------ */
-export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, sand: string, rock: string, h: (lx: number, lz: number) => number): THREE.BufferGeometry {
+export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, sand: string, rock: string, h: (lx: number, lz: number) => number, trees = true): THREE.BufferGeometry {
   // silhueta de longe feita com a MESMA conta de altura do chão de perto: praia de areia, planalto, morro
   const S = 20;
   const rings = [0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.97, 1.06, 1.22];
@@ -270,7 +296,7 @@ export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, 
   const leaf = biome === 'snowy' ? '#eef6ff' : biome === 'volcanic' ? '#5a4a3a' : biome === 'jungle' ? '#1f8a3e' : '#3aa84e';
   const leaf2 = biome === 'snowy' ? '#cfe2f4' : biome === 'volcanic' ? '#4a3c30' : biome === 'jungle' ? '#17742f' : '#2f9646';
   const palmy = biome !== 'snowy' && biome !== 'jungle' && biome !== 'volcanic';
-  const n = Math.round(Math.min(26, 8 + r * 0.5));
+  const n = trees ? Math.round(Math.min(26, 8 + r * 0.5)) : 0;
   for (let i = 0; i < n; i++) {
     const a = i * 2.399;
     const d = r * 0.9 * Math.sqrt((i + 0.5) / n);
@@ -333,21 +359,60 @@ export function wreckGeo(): THREE.BufferGeometry {
   return merge(L);
 }
 /** vulcão: cone com cratera e lava */
-export function volcanoGeo(r: number, h: number): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(r * 0.22, r, h, 14, 4, true);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const k = 1 + Math.sin(p.getX(i) * 1.7 + p.getZ(i) * 1.3) * 0.06;
-    p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+export function volcanoGeo(r: number, h: number, rock: string): THREE.BufferGeometry {
+  // cone de lava velha: sulcos que descem, boca quebrada e fios de lava viva nos sulcos mais fundos. Material: natureMat({ rock })
+  const seg = 56;
+  const rings = 18;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const wnd: number[] = [];
+  const idx: number[] = [];
+  const cr = new THREE.Color(rock).multiplyScalar(0.8);
+  const hot = new THREE.Color('#ff5a14');
+  const c = new THREE.Color();
+  for (let i = 0; i <= rings; i++)
+    for (let s = 0; s <= seg; s++) {
+      const t = i / rings;
+      const a = (s / seg) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      // sulcos: quase retos morro abaixo, tortos por ruído
+      const gu = vnoise3(ca * 3.2 + 5, t * 1.1, sa * 3.2);
+      const n = vnoise3(ca * 2 + 1, t * 3.5, sa * 2) - 0.5;
+      const rr = r * (0.2 + 0.86 * Math.pow(1 - t, 1.35)) * (1 + (gu - 0.5) * 0.34 + n * 0.16);
+      const y = h * t * (1 + (t > 0.8 ? (vnoise3(ca * 2.4, 8, sa * 2.4) - 0.5) * 0.16 * (t - 0.8) * 5 : 0));
+      pos.push(ca * rr, y, sa * rr);
+      const lava = Math.max(0, 0.36 - gu) * 9 * Math.min(1, t * 2.4) * Math.min(1, Math.max(0, (0.92 - t) * 8));
+      c.copy(cr).multiplyScalar(0.7 + gu * 0.5).lerp(hot, Math.min(1, lava));
+      col.push(c.r, c.g, c.b);
+      wnd.push(0, 0, 0, lava > 0.5 ? 1 : 0.5);
+    }
+  for (let i = 0; i < rings; i++)
+    for (let s = 0; s < seg; s++) {
+      const a = i * (seg + 1) + s;
+      const b = a + seg + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  // lago de lava na boca
+  const b0 = pos.length / 3;
+  pos.push(0, h * 0.9, 0);
+  col.push(1, 0.42, 0.1);
+  wnd.push(0, 0, 0, 1);
+  for (let s = 0; s <= 16; s++) {
+    const a = (s / 16) * Math.PI * 2;
+    pos.push(Math.cos(a) * r * 0.16, h * 0.9, Math.sin(a) * r * 0.16);
+    col.push(1, 0.3, 0.05);
+    wnd.push(0, 0, 0, 1);
+    if (s) idx.push(b0, b0 + s + 1, b0 + s);
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setAttribute('aWind', new THREE.Float32BufferAttribute(wnd, 4));
+  g.setIndex(idx);
   g.computeVertexNormals();
-  g.translate(0, h / 2, 0);
-  const L = [clean(paint(g, '#3a3036', 0.2)), cyl(r * 0.2, r * 0.2, 0.2, '#ff6a2a', 0, h - 0.3, 0, 0, 0, 0, 12)];
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.05;
-    L.push(box(0.35, h * 0.55, 0.12, '#ff7a2a', Math.cos(a) * r * 0.5, h * 0.62, Math.sin(a) * r * 0.5, Math.sin(a) * 0.55, -a, -Math.cos(a) * 0.55));
-  }
-  return merge(L);
+  return g;
 }
 
 /* ------------------------------ barcos ------------------------------ */
@@ -673,222 +738,86 @@ export function spear3Geo(): THREE.BufferGeometry {
   return merge([cyl(0.022, 0.027, 1.2, '#8a4a2a', 0, 0.2, 0), cone(0.07, 0.3, '#5a3a8a', 0, 0.95, 0, 0, 0, 0, 4), box(0.07, 0.07, 0.07, '#ff8ad8', 0, 0.76, 0, 0, 0.7, 0)]);
 }
 
-/* ------------------------------ esqueleto (SkinnedMesh) ------------------------------ */
-interface TubeOpts {
-  len: number;
-  bones: number;
-  rings: number;
-  radial: number;
-  /** raio em t (0 raiz → 1 ponta) */
-  r: (t: number) => number;
-  /** achatamento (x, y) da seção */
-  sx?: number;
-  sy?: number;
-  /** cor por (t, ângulo) */
-  col: (t: number, a: number) => string;
-  /** eixo do tubo: 'z-' (cabeça→cauda) ou 'y' (para cima) */
-  axis: 'z-' | 'y';
-}
-export function skinnedTube(o: TubeOpts, mat: THREE.Material): { mesh: THREE.SkinnedMesh; bones: THREE.Bone[] } {
-  const pos: number[] = [];
-  const col: number[] = [];
-  const si: number[] = [];
-  const sw: number[] = [];
-  const idx: number[] = [];
-  const B = o.bones;
-  const seg = o.len / (B - 1);
-  const at = (along: number, x: number, y: number) => (o.axis === 'y' ? [x, along, y] : [x, y, -along]);
-  const skin = (along: number) => {
-    const f = Math.min(B - 1.0001, Math.max(0, along / seg));
-    const i0 = Math.floor(f);
-    const w = f - i0;
-    si.push(i0, i0 + 1, 0, 0);
-    sw.push(1 - w, w, 0, 0);
-  };
-  for (let i = 0; i <= o.rings; i++) {
-    const t = i / o.rings;
-    const along = t * o.len;
-    const r = Math.max(0.01, o.r(t));
-    for (let s = 0; s <= o.radial; s++) {
-      const a = (s / o.radial) * Math.PI * 2;
-      pos.push(...at(along, Math.cos(a) * r * (o.sx ?? 1), Math.sin(a) * r * (o.sy ?? 1)));
-      col.push(...jitCol(o.col(t, a), 0.05));
-      skin(along);
-    }
-  }
-  for (let i = 0; i < o.rings; i++)
-    for (let s = 0; s < o.radial; s++) {
-      const a = i * (o.radial + 1) + s;
-      const b = a + o.radial + 1;
-      if (o.axis === 'y') idx.push(a, a + 1, b, a + 1, b + 1, b);
-      else idx.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  // tampas
-  for (const end of [0, 1]) {
-    const c = pos.length / 3;
-    const along = end * o.len;
-    pos.push(...at(along, 0, 0));
-    col.push(...jitCol(o.col(end, 0), 0));
-    skin(along);
-    const ring = end * o.rings * (o.radial + 1);
-    for (let s = 0; s < o.radial; s++) {
-      if ((end === 0) === (o.axis === 'y')) idx.push(c, ring + s + 1, ring + s);
-      else idx.push(c, ring + s, ring + s + 1);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const bones: THREE.Bone[] = [];
-  for (let i = 0; i < B; i++) {
-    const b = new THREE.Bone();
-    if (i > 0) {
-      const p = at(seg, 0, 0);
-      b.position.set(p[0], p[1], p[2]);
-      bones[i - 1].add(b);
-    }
-    bones.push(b);
-  }
-  const mesh = new THREE.SkinnedMesh(g, mat);
-  mesh.add(bones[0]);
-  mesh.bind(new THREE.Skeleton(bones));
-  mesh.frustumCulled = false;
-  return { mesh, bones };
-}
-
 /* ------------------------------ Megalodonte ------------------------------ */
 export interface MegaModel {
   root: THREE.Group;
   bones: THREE.Bone[];
   jaw: THREE.Object3D;
   gills: THREE.Mesh[];
-  eye: THREE.Mesh;
-  mat: THREE.MeshLambertMaterial;
+  eye: THREE.Object3D;
+  mat: Lit;
 }
-export function megaModel(): MegaModel {
-  initMats();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const L = 11;
-  const prof = (t: number) => {
-    // t: 0 focinho → 1 cauda
-    if (t < 0.12) return 0.3 + Math.sin((t / 0.12) * Math.PI * 0.5) * 1.05;
-    if (t < 0.45) return 1.35 + Math.sin(((t - 0.12) / 0.33) * Math.PI * 0.5) * 0.25;
-    return 1.6 * Math.pow(1 - (t - 0.45) / 0.55, 1.25) + 0.12;
-  };
-  const { mesh, bones } = skinnedTube(
-    {
-      len: L,
-      bones: 9,
-      rings: 30,
-      radial: 14,
-      r: prof,
-      sx: 0.82,
-      sy: 0.95,
-      axis: 'z-',
-      col: (t, a) => {
-        const s = Math.sin(a);
-        if (s < -0.25) return '#eef0f4';
-        if (s < 0.05) return t > 0.1 && t < 0.3 && Math.cos(a * 7) > 0.5 ? '#5a6878' : '#7a8898';
-        return t < 0.08 ? '#5a6878' : '#4a5a6c';
-      },
-    },
-    mat,
-  );
-  const root = new THREE.Group();
-  root.add(mesh);
-  // cabeça: mandíbula (osso 1), dentes de cima, olhos
-  const head = new THREE.Group();
-  head.position.set(0, 0, -1.6);
-  bones[0].add(head);
-  const jaw = new THREE.Group();
-  const jg: THREE.BufferGeometry[] = [sph(1.0, '#e8ecf2', 0, 0, 0.55, 0.95, 0.32, 1.1, 10)];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 8 - 0.5) * 2.2;
-    jg.push(cone(0.09, 0.32, '#ffffff', Math.sin(a) * 0.82, 0.22, 0.55 + Math.cos(a) * 0.95, 0, 0, 0, 4));
-  }
-  jaw.add(new THREE.Mesh(merge(jg), mat));
-  jaw.position.set(0, -0.5, 0);
-  head.add(jaw);
-  const tg: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 8 - 0.5) * 2.2;
-    tg.push(cone(0.09, 0.34, '#ffffff', Math.sin(a) * 0.9, -0.62, 0.5 + Math.cos(a) * 1.0, Math.PI, 0, 0, 4));
-  }
-  head.add(new THREE.Mesh(merge(tg), mat));
-  const eyeG = merge([sph(0.2, '#ffffff', 0.92, 0.3, 0.55, 0.6, 1, 1), sph(0.2, '#ffffff', -0.92, 0.3, 0.55, 0.6, 1, 1), sph(0.12, '#141820', 1.02, 0.3, 0.6, 0.6, 1, 1), sph(0.12, '#141820', -1.02, 0.3, 0.6, 0.6, 1, 1), box(0.5, 0.08, 0.1, '#2a3440', 0.85, 0.58, 0.55, 0, 0.2, -0.3), box(0.5, 0.08, 0.1, '#2a3440', -0.85, 0.58, 0.55, 0, -0.2, 0.3)]);
-  const eye = new THREE.Mesh(eyeG, mat);
-  head.add(eye);
-  // guelras (ponto fraco: brilham quando expostas)
+/** material com brilho próprio (clarão de dano/ponto fraco) */
+type Lit = THREE.Material & { emissive: THREE.Color };
+export function megaModel(tier: Tier): MegaModel {
+  const c = megalodon(tier);
+  const bones = c.chain();
+  // olho e guelras: pontos fracos (as guelras acendem quando expostas)
+  const eye = new THREE.Object3D();
+  eye.position.set(0, 0.2, -1.57);
+  bones[0].add(eye);
   const gills: THREE.Mesh[] = [];
-  const gm = new THREE.MeshBasicMaterial({ color: '#ff5a8a', transparent: true, opacity: 0.0, depthWrite: false });
+  const gm = new THREE.MeshBasicMaterial({ color: '#ff5a7a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   for (const s of [1, -1]) {
-    const g = new THREE.Mesh(merge([0, 1, 2].map((i) => box(0.06, 0.8, 0.12, '#ffffff', s * 1.24, 0, -0.2 - i * 0.28, 0, 0, s * 0.1))), gm);
+    const L = [0, 1, 2, 3, 4].map((i) => clean(paint(new THREE.SphereGeometry(1, 8, 8), '#ffffff', 0)).scale(0.05, 0.42 - i * 0.02, 0.07).rotateX(-0.12).translate(s * (1.14 + Math.min(i, 3) * 0.025), -0.05, -0.47 - i * 0.262));
+    const g = new THREE.Mesh(merge(L), gm);
+    g.position.x = s * 0.001;
     bones[2].add(g);
     gills.push(g);
   }
-  // nadadeiras
-  const dorsal = new THREE.Mesh(merge([clean(paint(new THREE.ConeGeometry(0.75, 2.4, 4), '#4a5a6c', 0.05)).scale(0.25, 1, 1).rotateX(-0.45).translate(0, 2.2, 0)]), mat);
-  bones[3].add(dorsal);
-  for (const s of [1, -1]) {
-    const pec = new THREE.Mesh(merge([box(2.2, 0.1, 0.9, '#4a5a6c', s * 1.6, -0.6, 0.1, 0, s * 0.35, -s * 0.45)]), mat);
-    bones[2].add(pec);
-  }
-  const tail = new THREE.Mesh(merge([box(0.16, 3.4, 1.1, '#4a5a6c', 0, 0.9, -0.35, 0.55, 0, 0), box(0.16, 2.0, 0.9, '#4a5a6c', 0, -0.7, -0.3, -0.7, 0, 0)]), mat);
-  bones[8].add(tail);
-  return { root, bones, jaw, gills, eye, mat };
+  return { root: c.root, bones, jaw: c.rig.b('jaw'), gills, eye, mat: c.skin.mat as Lit };
 }
 
 /* ------------------------------ Polvo Gigante ------------------------------ */
 export interface KrakenModel {
   root: THREE.Group;
   head: THREE.Group;
-  eyes: THREE.Mesh;
-  tentacles: { mesh: THREE.SkinnedMesh; bones: THREE.Bone[]; base: THREE.Group; glow: THREE.Mesh }[];
-  mat: THREE.MeshLambertMaterial;
+  /** meio dos olhos (alvo) */
+  eyes: THREE.Object3D;
+  /** abre os olhos (0 bravo, meio fechado … 1 arregalado) */
+  open(k: number): void;
+  tentacles: { bones: THREE.Bone[]; base: THREE.Group; glow: THREE.Mesh }[];
+  /** clarão em todas as peças */
+  glow(r: number, g: number, b: number): void;
 }
-export function krakenModel(): KrakenModel {
-  initMats();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+export function krakenModel(tier: Tier): KrakenModel {
   const root = new THREE.Group();
   const head = new THREE.Group();
-  const hg: THREE.BufferGeometry[] = [sph(2.4, '#8a4ad8', 0, 2.6, -0.4, 1, 1.25, 1.05, 16), sph(2.0, '#a86ae8', 0, 1.0, 0.2, 1.15, 0.7, 1.05, 14)];
-  for (let i = 0; i < 9; i++) {
-    const a = i * 0.9;
-    hg.push(sph(0.28 + (i % 3) * 0.08, '#c89aff', Math.cos(a) * 1.9, 3.0 + Math.sin(i * 1.7) * 1.0, Math.sin(a) * 1.4 - 0.6, 1, 1, 0.4, 7));
-  }
-  head.add(new THREE.Mesh(merge(hg), mat));
-  const eyes = new THREE.Mesh(merge([sph(0.62, '#fffbe0', 0.95, 1.6, 1.55, 1, 1.1, 0.6, 12), sph(0.62, '#fffbe0', -0.95, 1.6, 1.55, 1, 1.1, 0.6, 12), sph(0.32, '#1a1030', 1.0, 1.55, 1.85, 1, 1.4, 0.5, 10), sph(0.32, '#1a1030', -1.0, 1.55, 1.85, 1, 1.4, 0.5, 10), sph(0.09, '#ffffff', 1.1, 1.75, 2.0), sph(0.09, '#ffffff', -0.9, 1.75, 2.0), box(1.0, 0.16, 0.2, '#4a1a8a', 0.95, 2.35, 1.6, 0, 0, -0.3), box(1.0, 0.16, 0.2, '#4a1a8a', -0.95, 2.35, 1.6, 0, 0, 0.3)]), mat);
-  head.add(eyes);
+  const o = octopus(tier);
+  head.add(o.root);
   root.add(head);
+  const eyes = new THREE.Object3D();
+  eyes.position.set(0, 1.65, 1.75);
+  head.add(eyes);
+  const mats = [o.skin.mat as Lit];
   const tentacles: KrakenModel['tentacles'] = [];
   const gm = new THREE.MeshBasicMaterial({ color: '#ffe85a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   for (let i = 0; i < 8; i++) {
-    const { mesh, bones } = skinnedTube(
-      {
-        len: 10,
-        bones: 10,
-        rings: 34,
-        radial: 9,
-        r: (t) => 0.62 * Math.pow(1 - t, 0.9) + 0.06,
-        axis: 'y',
-        col: (t, a) => (Math.cos(a) > 0.55 ? (Math.sin(t * 60) > 0.2 ? '#ffd8f0' : '#f0b0e0') : t > 0.85 ? '#b07ae8' : '#9a5ae0'),
-      },
-      mat,
-    );
+    const c = tentacle(tier);
+    const bones = c.chain();
     const base = new THREE.Group();
     const a = (i / 8) * Math.PI * 2;
     base.position.set(Math.cos(a) * 3.4, -0.6, Math.sin(a) * 3.4);
     base.rotation.y = -a + Math.PI / 2;
-    base.add(mesh);
+    base.add(c.root);
     // ventosas brilhantes (ponto fraco depois do tapa)
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), gm.clone());
     bones[5].add(glow);
     root.add(base);
-    tentacles.push({ mesh, bones, base, glow });
+    mats.push(c.skin.mat as Lit);
+    tentacles.push({ bones, base, glow });
   }
-  return { root, head, eyes, tentacles, mat };
+  const lids = [o.rig.b('lidL'), o.rig.b('lidR')];
+  return {
+    root,
+    head,
+    eyes,
+    tentacles,
+    open(k) {
+      for (const l of lids) l.rotation.x = 0.35 - k * 0.6;
+    },
+    glow(r, g, b) {
+      for (const m of mats) m.emissive.setRGB(r, g, b);
+    },
+  };
 }

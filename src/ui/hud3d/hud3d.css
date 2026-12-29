@@ -3,7 +3,7 @@
  *  Variáveis que o jogo pode trocar na raiz (.h3-root):
  *    --s tamanho geral · --h3-a/b/c corpo do botão (claro, médio, escuro) · --h3-hot cor do "faça isto agora"
  * ============================================================ */
-.h3-root{--s:clamp(.9,var(--tc-scale,1),1.25);--h3-a:#6d5442;--h3-b:#41301f;--h3-c:#20160e;--h3-hot:#ffd23a;--h3-ink:#fff8ea}
+.h3-root{--s:clamp(.6,var(--tc-scale,.76),1.1);--h3-a:#6d5442;--h3-b:#41301f;--h3-c:#20160e;--h3-hot:#ffd23a;--h3-ink:#fff8ea}
 .h3-ic{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
 
 /* ---------- botão redondo esmaltado, aro de metal, afunda e acende ---------- */
@@ -13,8 +13,9 @@
   transition:transform .07s ease-out,box-shadow .07s ease-out,filter .12s}
 .h3-b[hidden]{display:none!important}
 .h3-b>.h3-ic{width:72%;height:72%;filter:drop-shadow(0 2px 1px rgba(0,0,0,.45))}
-.h3-b.sm{--z:46px}
-.h3-b.big{--z:88px}
+.h3-b::before{content:'';position:absolute;inset:-8px;border-radius:50%} /* o dedo tem mais espaço que o desenho */
+.h3-b.sm{--z:48px}
+.h3-b.big{--z:78px}
 .h3-b.amber{--h3-a:#ffd98a;--h3-b:#e58a1c;--h3-c:#95460a}
 .h3-b.green{--h3-a:#b4f08e;--h3-b:#3faa3a;--h3-c:#17621e}
 .h3-b.blue{--h3-a:#a8dcff;--h3-b:#2f7fd6;--h3-c:#123f86}
@@ -32,18 +33,18 @@
 .h3-ring[hidden]{display:none}
 
 /* ---------- cápsula de números (dinheiro | ouro) ---------- */
-.h3-cap{display:flex;align-items:center;gap:10px;height:42px;box-sizing:border-box;padding:0 14px 0 5px;border-radius:21px;color:var(--h3-ink);font:800 17px/1 var(--font,'Fredoka',system-ui,sans-serif);white-space:nowrap;pointer-events:none;
+.h3-cap{display:flex;align-items:center;gap:8px;height:32px;box-sizing:border-box;padding:0 14px 0 5px;border-radius:21px;color:var(--h3-ink);font:800 14px/1 var(--font,'Fredoka',system-ui,sans-serif);white-space:nowrap;pointer-events:none;
   background:linear-gradient(rgba(74,54,38,.92),rgba(32,21,13,.92));box-shadow:inset 0 2px 1px rgba(255,255,255,.22),inset 0 -3px 5px rgba(0,0,0,.35),0 0 0 2.5px #16100b,0 0 0 4px rgba(226,214,196,.42),0 5px 9px rgba(0,0,0,.35)}
 .h3-cap>span{display:flex;align-items:center;gap:5px;text-shadow:0 2px 0 rgba(0,0,0,.55);font-variant-numeric:tabular-nums}
 .h3-cap>span+span{padding-left:10px;border-left:2px solid rgba(0,0,0,.35);box-shadow:-1px 0 0 rgba(255,255,255,.12)}
-.h3-cap .h3-ic{width:32px;height:32px}
+.h3-cap .h3-ic{width:24px;height:24px}
 .h3-cap b{font-weight:800}
 
 /* ---------- plaquinha (aviso curto, seta do caminho) ---------- */
-.h3-tag{display:flex;align-items:center;gap:6px;height:38px;box-sizing:border-box;padding:0 13px 0 5px;border-radius:19px;color:var(--h3-ink);font:800 15px/1 var(--font,'Fredoka',system-ui,sans-serif);white-space:nowrap;text-shadow:0 2px 0 rgba(0,0,0,.5);
+.h3-tag{display:flex;align-items:center;gap:5px;height:28px;box-sizing:border-box;padding:0 13px 0 5px;border-radius:19px;color:var(--h3-ink);font:800 12.5px/1 var(--font,'Fredoka',system-ui,sans-serif);white-space:nowrap;text-shadow:0 2px 0 rgba(0,0,0,.5);
   background:linear-gradient(rgba(74,54,38,.9),rgba(32,21,13,.9));box-shadow:inset 0 2px 1px rgba(255,255,255,.2),0 0 0 2.5px #16100b,0 5px 9px rgba(0,0,0,.35)}
 .h3-tag[hidden]{display:none}
-.h3-tag .h3-ic{width:30px;height:30px}
+.h3-tag .h3-ic{width:22px;height:22px}
 
 /* ---------- pedais ---------- */
 .h3-peds{display:flex;align-items:flex-end;gap:calc(12px*var(--s,1));perspective:420px}

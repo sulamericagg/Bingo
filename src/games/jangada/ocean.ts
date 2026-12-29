@@ -301,7 +301,7 @@ export const SEABED_U = {
   uCAbove: { value: 0 },
 };
 /** liga cáusticas + absorção da água num material Lambert do fundo (ilhas) */
-export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb = 0.22, causFade = 0.16): void {
+export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb = 0.22, causFade = 0.16, swash = false): void {
   SEABED_U.uCaus.value = causticTex();
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, SEABED_U);
@@ -312,6 +312,20 @@ export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb
         // antes da neblina (era depois do dithering: o fundo/encosta nunca sumia na neblina e virava uma "mancha" escura ao longe)
         '#include <fog_fragment>',
         `float sbD = uCLevel - vSbW.y;
+  ${swash ? `// onda na praia: a lâmina d'água sobe na areia, deixa a areia molhada (escura) e volta
+  if (sbD > -0.6 && sbD < 0.12) {
+    float swH = -sbD;
+    float swPh = uCTime * 0.8 + sin(vSbW.x * 0.21 + vSbW.z * 0.17) * 1.4;
+    float swUp = 0.5 + 0.5 * sin(swPh);
+    float swTop = 0.03 + 0.34 * swUp * swUp;
+    float swWet = 1.0 - smoothstep(0.33, 0.47, swH);
+    gl_FragColor.rgb *= mix(1.0, 0.72, swWet);
+    float swSheet = 1.0 - smoothstep(swTop - 0.05, swTop, swH);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.6, 0.85, 0.92), swSheet * 0.34);
+    float swEdge = smoothstep(swTop - 0.075, swTop - 0.012, swH) * (1.0 - smoothstep(swTop, swTop + 0.03, swH));
+    float swLace = 0.55 + 0.45 * sin(vSbW.x * 5.3 + vSbW.z * 4.1 + sin(vSbW.x * 1.7 - vSbW.z * 2.3) * 2.0);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0), swEdge * swLace * (0.55 + 0.35 * cos(swPh)) );
+  }` : ''}
   if (sbD > -0.25) {
     float wet = smoothstep(-0.25, 0.15, sbD);
     gl_FragColor.rgb *= mix(1.0, 0.78, wet);
@@ -332,7 +346,7 @@ export function patchSeabed(mat: THREE.MeshLambertMaterial, tier: number, absorb
   #include <fog_fragment>`,
       );
   };
-  mat.customProgramCacheKey = () => 'seabed' + tier + '_' + absorb + '_' + causFade;
+  mat.customProgramCacheKey = () => 'seabed' + tier + '_' + absorb + '_' + causFade + (swash ? 's' : '');
 }
 
 /* ------------------------------ mar ------------------------------ */
@@ -795,23 +809,28 @@ export class Sky {
 
 /* ------------------------------ mundo submarino ------------------------------ */
 function rayTex(): THREE.CanvasTexture {
+  // facho: nasce na superfície (sem topo cortado), afina e some para baixo, bordas macias
+  const W = 64;
+  const H = 256;
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const x = c.getContext('2d')!;
-  const g = x.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, 'rgba(255,255,255,0.9)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 64, 256);
-  x.globalCompositeOperation = 'destination-in';
-  const h = x.createLinearGradient(0, 0, 64, 0);
-  h.addColorStop(0, 'rgba(0,0,0,0)');
-  h.addColorStop(0.5, 'rgba(0,0,0,1)');
-  h.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = h;
-  x.fillRect(0, 0, 64, 256);
+  const im = x.createImageData(W, H);
+  for (let j = 0; j < H; j++) {
+    const v = j / (H - 1);
+    const fin = Math.min(1, v / 0.09);
+    const I = fin * fin * (3 - 2 * fin) * Math.pow(1 - v, 1.7);
+    const hw = 0.5 * (1 - 0.7 * v);
+    for (let i = 0; i < W; i++) {
+      const d = Math.abs((i + 0.5) / W - 0.5) / hw;
+      const e = Math.max(0, 1 - d);
+      const k = (j * W + i) * 4;
+      im.data[k] = im.data[k + 1] = im.data[k + 2] = 255;
+      im.data[k + 3] = Math.round(255 * e * e * I);
+    }
+  }
+  x.putImageData(im, 0, 0);
   return new THREE.CanvasTexture(c);
 }
 /** raios de luz (god rays) + partículas boiando, só debaixo d'água */
@@ -826,7 +845,7 @@ export class Underwater {
   constructor(tier: number) {
     this.tex = rayTex();
     this.rayMat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, color: '#9fe8ff', opacity: 0.25, side: THREE.DoubleSide });
-    const nr = tier <= 0 ? 5 : tier === 1 ? 9 : 14;
+    const nr = tier <= 0 ? 8 : tier === 1 ? 13 : 20;
     const geo = new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0);
     for (let i = 0; i < nr; i++) {
       const m = new THREE.Mesh(geo, this.rayMat);
@@ -834,7 +853,7 @@ export class Underwater {
       m.frustumCulled = false;
       const a = Math.random() * Math.PI * 2;
       const r = 2 + Math.random() * 12;
-      this.rays.push({ m, ox: Math.cos(a) * r, oz: Math.sin(a) * r, ph: Math.random() * 6.28, w: 0.6 + Math.random() * 1.8 });
+      this.rays.push({ m, ox: Math.cos(a) * r, oz: Math.sin(a) * r, ph: Math.random() * 6.28, w: 0.3 + Math.random() * 0.9 });
       this.group.add(m);
     }
     this.N = tier <= 0 ? 120 : tier === 1 ? 220 : 380;
@@ -852,21 +871,22 @@ export class Underwater {
     this.group.add(this.motes);
     this.group.visible = false;
   }
-  update(cam: THREE.Camera, on: boolean, time: number, dt: number, sun: THREE.Vector3, light: number, waterY: number): void {
+  update(cam: THREE.Camera, on: boolean, time: number, dt: number, sun: THREE.Vector3, light: number, waterY: number, seaAt?: (x: number, z: number) => number): void {
     this.group.visible = on;
     if (!on) return;
     const cx = cam.position.x;
     const cz = cam.position.z;
     const tilt = Math.max(-0.5, Math.min(0.5, sun.x * 0.4));
     const tiltZ = Math.max(-0.5, Math.min(0.5, sun.z * 0.4));
-    this.rayMat.opacity = 0.18 * light;
+    this.rayMat.opacity = 0.3 * light;
     for (const r of this.rays) {
       // flutua e reaparece em volta da câmera
       r.ox += Math.sin(time * 0.1 + r.ph) * dt * 0.2;
       const x = cx + r.ox;
       const z = cz + r.oz;
-      r.m.position.set(x, waterY, z);
-      const len = 14 + Math.sin(time * 0.7 + r.ph) * 3;
+      // o topo fica na onda daquele ponto (um pouco acima: o começo do facho já é transparente)
+      r.m.position.set(x, (seaAt ? seaAt(x, z) : waterY) + 0.25, z);
+      const len = 13 + Math.sin(time * 0.7 + r.ph) * 3;
       r.m.scale.set(r.w * (0.8 + Math.sin(time * 1.3 + r.ph) * 0.2), len, 1);
       r.m.rotation.set(tiltZ, Math.atan2(cam.position.x - x, cam.position.z - z), tilt);
     }

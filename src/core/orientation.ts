@@ -1,7 +1,8 @@
 /**
- * Orientação da tela. O app é retrato; as cenas 3D pedem paisagem.
+ * Orientação da tela. O app inteiro é DEITADO (lobby, jogos e telas); em pé só o Bloop Orbit e quem
+ * escolher "jogar em pé" num jogo.
  *
- * Android: o manifest fixa "portrait" (menu nunca gira, nem antes do JS subir) e o JS troca a
+ * Android: o manifest abre em "sensorLandscape" (antes do JS subir) e o JS troca a
  * orientação pedida da Activity pelo plugin nativo BloopOrientation (setRequestedOrientation, que
  * SOBREPÕE o valor do manifest; fallback @capacitor/screen-orientation). configChanges inclui orientation|screenSize|screenLayout, então a
  * WebView não é recriada ao girar. A API web screen.orientation.lock não funciona na WebView sem
@@ -173,14 +174,17 @@ export async function ensureLandscape(game: string): Promise<LandscapeOutcome> {
   return 'failed';
 }
 
-/** Volta para o retrato padrão do app (menu e telas 2D). Cancela pedidos de paisagem pendentes. */
+/** Em pé de verdade (Orbit, ou escolha do jogador). Cancela pedidos de paisagem pendentes. */
 export function requestPortrait(): Promise<LockResult> {
   seq++;
   hidePrompt();
   return lockOrientation('portrait');
 }
-export function restorePortrait(): void {
-  void requestPortrait();
+/** Volta para a posição padrão do app: deitado. Cancela pedidos pendentes. */
+export function restoreHome(): void {
+  seq++;
+  hidePrompt();
+  void lockOrientation('landscape');
 }
 
 function hidePrompt(): void {

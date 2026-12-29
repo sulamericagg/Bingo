@@ -3,6 +3,7 @@
  *  Toda cor chapada vira um degradê (luz de cima, à esquerda), igual aos do kit src/ui/hud3d:
  *  quem desenha escreve só a cor do meio; o claro e o escuro são calculados em `ic()`.
  * ============================================================ */
+import { theme, themed } from './brand';
 const K = '#3a0d2a';
 const sw = 'stroke="' + K + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
 
@@ -21,7 +22,7 @@ const P: Record<string, string> = {
   drop: `<path d="M19 4h10v11h7L24 28 12 15h7z" fill="#8fdcff" ${sw}/><path d="M9 31l15-5 15 5v8l-15 6-15-6z" fill="#d9a865" ${sw}/><path d="M9 31l15 5 15-5M24 36v9" fill="none" ${sw}/>`,
   check: `<path d="M10 25l9 9 19-20" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 25l9 9 19-20" fill="none" stroke="#2fa35a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
   close: `<path d="M13 13l22 22M35 13L13 35" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M13 13l22 22M35 13L13 35" stroke="#e8336f" stroke-width="4" stroke-linecap="round"/>`,
-  rotate: `<path d="M37 25a13 13 0 1 1-5-11" fill="none" stroke="${K}" stroke-width="10" stroke-linecap="round"/><path d="M37 25a13 13 0 1 1-5-11" fill="none" stroke="#6cc8ff" stroke-width="5" stroke-linecap="round"/><path d="M28 20l14 1-2-14z" fill="#6cc8ff" ${sw}/>`,
+  rotate: `<path d="M38 25a14 14 0 1 1-5-11.5" fill="none" stroke="${K}" stroke-width="10" stroke-linecap="round"/><path d="M40.5 21.5L26.5 20.5L39.5 6.5z" fill="#6cc8ff" ${sw}/><path d="M38 25a14 14 0 1 1-5-11.5" fill="none" stroke="#6cc8ff" stroke-width="5" stroke-linecap="round"/>`,
   cart: `<path d="M4 8h6l6 23h21" fill="none" stroke="${K}" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 8h6l6 23h21" fill="none" stroke="#e4e9f0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 13h31l-5 15H16z" fill="#ff8cc0" ${sw}/><path d="M20 14l2 13M28 14v13M36 14l-2 13" stroke="#c2407c" stroke-width="2"/><circle cx="19" cy="39" r="4.5" fill="#5a5a66" ${sw}/><circle cx="34" cy="39" r="4.5" fill="#5a5a66" ${sw}/>`,
   sofa: `<rect x="7" y="20" width="34" height="14" rx="5" fill="#ff9ac4" ${sw}/><rect x="11" y="12" width="26" height="12" rx="5" fill="#ffc6de" ${sw}/><path d="M11 34v5M37 34v5" ${sw}/>`,
   paint: `<rect x="9" y="8" width="26" height="12" rx="4" fill="#ff8cc0" ${sw}/><path d="M35 14h4v9H24v6" fill="none" ${sw}/><rect x="20" y="29" width="8" height="12" rx="3" fill="#a8743a" ${sw}/>`,
@@ -162,10 +163,13 @@ function vol(hex: string): string {
   }
   return `url(#pki-${h})`;
 }
-const INK = K.slice(1);
+const INK = K.slice(1).toLowerCase();
 /** ícone SVG por nome (tamanho em px) */
 export function ic(name: string, size = 28): string {
-  const p = (P[name] ?? P.question).replace(/fill="#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})"/g, (m, h: string) => (h === INK || h.startsWith('1a') || h.startsWith('2a') ? m : `fill="${vol(h)}"`));
+  // cada jogo com a cor dele (o rosa vira verde no Mercadinho e azul na Fábrica; coração continua vermelho)
+  const red = name === 'heart' || name === 'love' || name === 'lips';
+  const src = theme() === 'shop' ? (P[name] ?? P.question) : (P[name] ?? P.question).replace(/#[0-9a-fA-F]{6}\b/g, (h) => (red ? h.toLowerCase().replace(/^#(ff5fa2|e8336f|ff8cc0|d63384)$/, '#e8413a') : h.slice(1).toLowerCase() === INK ? h : themed(h)));
+  const p = src.replace(/fill="#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})"/g, (m, h: string) => (h === INK || h.startsWith('1a') || h.startsWith('2a') ? m : `fill="${vol(h)}"`));
   return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true">${p}</svg>`;
 }
 export const HAS_ICON = (n: string) => n in P;

@@ -188,8 +188,8 @@ export class Track {
 }
 
 /** córrego (ponte) e rio grande (balsa): x, z */
-const CREEK: [number, number][] = [[430, 812], [500, 790], [560, 764], [628, 748], [700, 722], [790, 716], [1024, 690]];
-const RIVER: [number, number][] = [[1024, 1180], [860, 1206], [700, 1252], [580, 1310], [510, 1386], [486, 1460], [480, 1536]];
+export const CREEK: [number, number][] = [[430, 812], [500, 790], [560, 764], [628, 748], [700, 722], [790, 716], [1024, 690]];
+export const RIVER: [number, number][] = [[1024, 1180], [860, 1206], [700, 1252], [580, 1310], [510, 1386], [486, 1460], [480, 1536]];
 export const CREEK_Y = 9.2;
 export const RIVER_Y = 13;
 const segDist = (P: [number, number][], x: number, z: number): number => {

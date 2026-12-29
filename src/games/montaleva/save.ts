@@ -1,6 +1,7 @@
 /* MONTA & LEVA — progresso local (localStorage 'bw-montaleva', aditivo e tolerante).
  * v1 → v2: as 30 fases antigas foram espalhadas entre as 200 novas (levels.ts guarda `old`); o progresso,
  * os projetos e as estrelas migram para a numeração nova e nada que já estava liberado volta a trancar. */
+import { TESTE } from '../../core/teste';
 import { LEVELS } from './levels';
 import type { Placed } from './parts';
 
@@ -111,5 +112,5 @@ function migrateV1(s: MLSave): void {
 /** fase liberada? (sequencial; a migração mantém aberto o que já estava) */
 export function isUnlocked(n: number): boolean {
   const s = mlSave();
-  return n <= 1 || n <= (s.floor ?? 1) || !!s.levels[n]?.done || !!s.levels[n - 1]?.done;
+  return TESTE || n <= 1 || n <= (s.floor ?? 1) || !!s.levels[n]?.done || !!s.levels[n - 1]?.done;
 }

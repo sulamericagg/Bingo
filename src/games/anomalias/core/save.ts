@@ -1,4 +1,5 @@
 /* ANOMALIAS — progresso local (localStorage 'bw-anomalias', aditivo e tolerante). */
+import { TESTE } from '../../../core/teste';
 import { NIGHTS, type Diff } from './data';
 
 export interface MapRec {
@@ -62,7 +63,7 @@ export function mapRec(id: string): MapRec {
   if (!Array.isArray(r.stars)) r.stars = [];
   return r;
 }
-export const nightUnlocked = (map: string, n: number): boolean => n <= 1 || mapRec(map).done >= n - 1;
+export const nightUnlocked = (map: string, n: number): boolean => TESTE || n <= 1 || mapRec(map).done >= n - 1;
 export function recordNight(map: string, n: number, stars: number): void {
   const r = mapRec(map);
   r.done = Math.max(r.done, Math.min(NIGHTS, n));
@@ -78,7 +79,7 @@ export function totalStars(map: string): number {
   return mapRec(map).stars.reduce((a, b) => a + (b ?? 0), 0);
 }
 /** mapa i (ordem do menu) libera com 2·i noites concluídas no total */
-export const mapUnlocked = (index: number): boolean => index === 0 || totalNights() >= index * 2;
+export const mapUnlocked = (index: number): boolean => TESTE || index === 0 || totalNights() >= index * 2;
 
 /* ------------------------------ modos extras ------------------------------ */
 function modes(): NonNullable<AnoSave['modes']> {
@@ -92,7 +93,7 @@ export function recRec(): MapRec {
   if (!Array.isArray(r.stars)) r.stars = [];
   return r;
 }
-export const recNightUnlocked = (n: number): boolean => n <= 1 || recRec().done >= n - 1;
+export const recNightUnlocked = (n: number): boolean => TESTE || n <= 1 || recRec().done >= n - 1;
 export function recRecord(n: number, stars: number): void {
   const r = recRec();
   r.done = Math.max(r.done, Math.min(NIGHTS, n));
