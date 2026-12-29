@@ -1,0 +1,78 @@
+/* ============================================================
+ *  MAPA DO BRASIL NO JOGO — o encaixe que o Ouro Truck conhece (src/games/ouro/mapa.ts): cidades, distâncias e a
+ *  viagem aberta com estrada, placas, trevos, casas e bichos.
+ * ============================================================ */
+import type { Mapa, Trajeto } from '../../games/ouro/mapa';
+import { PECA } from '../../3d/road/look';
+import { CASAS, malhaCasa } from './casario';
+import { CIDADES } from './dados';
+import { type Escala, Gado, kmReal, viagem } from './index';
+
+/** Livramento é a primeira: é de lá que o motorista novo sai. Só entra cidade com estrada até ela. */
+const L = [...CIDADES].filter((c) => c.id === 'livramento' || kmReal(['livramento', c.id]) > 0);
+const ESCALA: Escala = 20;
+const guarda = new Map<number, number>();
+const LIVRE = 74;
+const O = [0, 0, 0, 0, 0];
+
+export const mapa: Mapa = {
+  cidades: L.map((c) => ({ nome: c.nome, uf: c.uf })),
+  km(a, b) {
+    const k = Math.min(a, b) * 1000 + Math.max(a, b);
+    let v = guarda.get(k);
+    if (v === undefined) guarda.set(k, (v = Math.round(kmReal([L[a].id, L[b].id]))));
+    return v;
+  },
+  // o mesmo tamanho que a rota terá: a escala mais os dois pátios
+  dirige: (km) => Math.round((km / ESCALA + 0.7) * 10) / 10,
+  abre(job, s): Trajeto {
+    const { rota, road, look, lugares } = viagem([L[job.from].id, L[job.to].id], ESCALA, s, job.seed);
+    let gado: Gado | null = null;
+    return {
+      road,
+      limite(q) {
+        if (q < 132 || q > rota.L - 104) return 40;
+        for (const p of rota.pontos) if ((p.tipo === 'cidade' || p.tipo === 'passa') && Math.abs(p.s - q) < 210) return 60;
+        return 80;
+      },
+      falta: (q) => Math.max(0, (rota.total - rota.km(q)) / 1000),
+      ar: (q) => look.ar(q) / 0.6,
+      solidos(p) {
+        const meio = CASAS.map((_, i) => {
+          const g = malhaCasa(i, 2);
+          g.computeBoundingBox();
+          const b = g.boundingBox!;
+          return [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, (b.max.x - b.min.x) / 2 - 0.6, (b.max.z - b.min.z) / 2 - 0.6];
+        });
+        look.construcoes((tree, q, lat, tam, giro = 0) => {
+          // a mesma conta de quem planta (roadside.ts); além do mato ninguém chega
+          if (tree < PECA || Math.abs(lat) > LIVRE + 12) return;
+          road.sample(q, O);
+          const [cx, cz, w, l] = meio[tree - PECA];
+          const yaw = O[3] + giro;
+          const c = Math.cos(yaw);
+          const n = Math.sin(yaw);
+          p.add(O[0] + Math.cos(O[3]) * lat + (c * cx + n * cz) * tam, O[2] - Math.sin(O[3]) * lat + (c * cz - n * cx) * tam, yaw, w * tam, l * tam, q);
+        });
+      },
+      *passos(a, b, g, casas) {
+        yield* casas.steps(a, b, g);
+        yield* lugares.extra(a, b, g);
+      },
+      mundo(land, cena, nivel) {
+        lugares.land = land;
+        gado = new Gado(cena, road, look, nivel);
+        road.foco(s);
+      },
+      quadro(cam, dt, q, t) {
+        road.foco(q);
+        gado?.update(cam, dt, q, t);
+      },
+      shift: () => gado?.shift(),
+      fecha() {
+        gado?.dispose();
+        gado = null;
+      },
+    };
+  },
+};

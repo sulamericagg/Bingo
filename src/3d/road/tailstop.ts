@@ -193,6 +193,10 @@ export class TailStop {
       it.g.rotation.x = it.tilt;
     }
   }
+  /** a origem do desenho andou: assenta de novo no próximo quadro (ver RoadWorld.shift) */
+  shift(_dx: number, _dz: number): void {
+    this.at = -1e9;
+  }
   /** segura quem volta: freia macio nos últimos metros e para, sem estrago */
   hold(rig: Rig, dt: number): void {
     if (rig.v >= 0 && rig.s - this.s > 60) return;

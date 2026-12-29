@@ -348,6 +348,10 @@ export class Look implements RoadLook {
       out[3] += (0.6 + n * 0.8) * h * w;
     }
   }
+  /** todas as casas da viagem (para quem precisa delas como parede) */
+  construcoes(put: Put): void {
+    for (const p of this.rota.pontos) if (p.tipo === 'cidade' || p.tipo === 'passa') for (const q of this.bairro(p)) put(...q);
+  }
   private bairro(p: Ponto): Parameters<Put>[] {
     let l = this.bairros.get(p);
     if (!l) {

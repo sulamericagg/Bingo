@@ -23,7 +23,9 @@ import { smSlotName } from '../../ui/startmenu';
 import { cargoName } from './company/cargo3d';
 import { Office } from './company/screen';
 import { mine, statsOf } from './company/trucks';
-import { bill, TOWNS, type Job } from './freight';
+import { conteudo } from './conteudo';
+import { bill, TOWNS, useTowns, type Job } from './freight';
+import { mapa } from './mapa';
 import { host } from './host';
 import { Hud, type Stage } from './hud';
 import { consumePartySeat, partySeat, type PartySeat } from '../../party/contract';
@@ -37,6 +39,8 @@ const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');
 const VIEWS: View[] = ['fora', 'cabine', 'longe'];
 
 export async function launch(root: HTMLElement, exit: () => void): Promise<MiniGameHandle> {
+  // o mapa grande entra antes do save: é ele que diz que cidade é a de número tal
+  if (conteudo.mapa && !mapa()) useTowns((await conteudo.mapa()).mapa);
   const g = new Ouro(root, exit);
   const seat = partySeat('ouro');
   if (seat) {
@@ -420,7 +424,7 @@ export class Ouro implements MiniGameHandle {
       rows: [
         [t('ouro.weight', 'Peso'), `${d.tons} t`],
         [t('ouro.to', 'Destino'), TOWNS[j.to]],
-        [t('ouro.left', 'Faltam'), `${Math.max(0, (d.road.L - d.rig.s) / 1000).toFixed(1)} km`],
+        [t('ouro.left', 'Faltam'), `${d.leftKm.toFixed(d.leftKm < 100 ? 1 : 0)} km`],
         [t('ouro.whole', 'Carga inteira'), `${100 - Math.round(d.goods)}%`],
         [t('ouro.pays', 'Paga'), fmt(j.pay)],
       ],
@@ -928,7 +932,7 @@ export class Ouro implements MiniGameHandle {
       const g = d.rig.gear < 0 ? 'R' : String(Math.max(1, d.engine.gear));
       const glass = d.truck.glass;
       hud.show(
-        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: Math.max(0, (d.road.L - d.rig.s) / 1000), fuel: d.fuel, lamp: d.lamp || (d.auto && d.dark > 0.12), wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, key: d.engine.running || d.crank > 0, win: d.window > 0.5, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable, alert: d.phone.mode === 2 ? null : d.alert },
+        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: d.leftKm, fuel: d.fuel, lamp: d.lamp || (d.auto && d.dark > 0.12), wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, key: d.engine.running || d.crank > 0, win: d.window > 0.5, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable, alert: d.phone.mode === 2 ? null : d.alert },
         0.1,
       );
     }

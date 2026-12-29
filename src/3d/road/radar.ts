@@ -226,6 +226,13 @@ export class Radars {
     }
     return over;
   }
+  /** a origem do desenho andou (ver RoadWorld.shift) */
+  shift(dx: number, dz: number): void {
+    for (const g of this.roots) {
+      g.position.x -= dx;
+      g.position.z -= dz;
+    }
+  }
   dispose(): void {
     for (const g of this.roots) g.removeFromParent();
     this.light.removeFromParent();

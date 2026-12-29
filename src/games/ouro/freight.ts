@@ -3,6 +3,8 @@
  *  números que o servidor pode conferir depois (distância, tempo mínimo possível, estrago).
  *   paper = km do papel (o que o mural mostra) · km = km dirigidos de verdade.
  * ============================================================ */
+import { mapa, usaMapa, type Mapa } from './mapa';
+
 export type Cargo =
   | 'graos' | 'areia' | 'adubo' | 'brita' | 'cafe' | 'minerio'
   | 'leite' | 'fruta' | 'tijolo' | 'madeira' | 'racao' | 'movel' | 'geladeira' | 'vidro' | 'brinquedo' | 'tubo' | 'remedio' | 'motor' | 'animais'
@@ -96,14 +98,25 @@ export function placeOf(i: number): [number, number] {
   const d = ring === 1 ? 17.6 + (i % 4) * 0.5 : 28 + (i % 3) * 1.4;
   return [r[0] + Math.cos(a) * d, r[1] + Math.sin(a) * d];
 }
+/** troca as cidades inventadas pelas do mapa grande (chamar antes de abrir o save) */
+export function useTowns(m: Mapa): void {
+  usaMapa(m);
+  TOWNS.splice(0, TOWNS.length, ...m.cidades.map((c) => c.nome));
+}
+/** estado da cidade ('' nas cidades inventadas) */
+export const ufOf = (i: number): string => mapa()?.cidades[i]?.uf ?? '';
 /** km de estrada entre duas cidades, no papel (13 a ~3.600) */
 export function paperKm(a: number, b: number): number {
+  const m = mapa();
+  if (m) return m.km(a, b);
   const p = placeOf(a);
   const q = placeOf(b);
   return Math.max(13, Math.round(Math.hypot(p[0] - q[0], p[1] - q[1]) * 1.18));
 }
 /** papel → dirigido: metade nos curtos; nos longos encurta mais e nunca passa de 44 km (uns 38 min) */
 export function driveKm(paper: number): number {
+  const m = mapa();
+  if (m) return m.dirige(paper);
   const k = paper <= 40 ? paper / 2 : 20 + (24 * Math.log(paper / 40)) / Math.log(91);
   return Math.round(Math.min(44, k) * 10) / 10;
 }
@@ -193,8 +206,9 @@ export function makeJob(id: number, cargo: Cargo, from: number, to: number, R: R
     ...(CARGO[cargo].escort ? { max: CARGO[cargo].escort } : {}),
   };
 }
-export const near = (town: number): number[] => [0, 1, 2].map((r) => (town % 8) + r * 8).filter((i) => i !== town);
-export const far = (town: number): number[] => TOWNS.map((_, i) => i).filter((i) => i % 8 !== town % 8).sort((a, b) => paperKm(town, a) - paperKm(town, b));
+export const near = (town: number): number[] => mapa() ? perto(town).slice(0, 3) : [0, 1, 2].map((r) => (town % 8) + r * 8).filter((i) => i !== town);
+export const far = (town: number): number[] => mapa() ? perto(town).slice(2) : TOWNS.map((_, i) => i).filter((i) => i % 8 !== town % 8).sort((a, b) => paperKm(town, a) - paperKm(town, b));
+const perto = (town: number): number[] => TOWNS.map((_, i) => i).filter((i) => i !== town).sort((a, b) => paperKm(town, a) - paperKm(town, b));
 /** o mural do dia saindo desta cidade, sempre o mesmo para o mesmo dia e cidade: 2 curtos de comboio em cima,
  *  6 diretos e 1 especial (dourado, com escolta, paga o dobro) */
 export function board(day: number, town: number): Job[] {
@@ -207,7 +221,8 @@ export function board(day: number, town: number): Job[] {
   };
   const F = far(town);
   const N = near(town);
-  const to = (a: number, b: number) => F[Math.floor((a + R() * (b - a)) * F.length)];
+  // no mapa grande a maioria é de perto: sobra uma ou outra atravessando o país
+  const to = (a: number, b: number) => F[Math.floor((a + R() * (b - a)) ** (mapa() ? 1.9 : 1) * F.length)];
   const plan: [number, Cargo][] = [
     [N[0], pick(0, 0.4)], [N[1], pick(0.2, 0.7)],
     [to(0, 0.3), pick(0, 0.6)], [to(0.1, 0.45), pick(0.3, 1)], [to(0.3, 0.6), pick(0, 0.7)],

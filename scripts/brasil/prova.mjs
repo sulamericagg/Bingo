@@ -9,6 +9,11 @@ const modo = process.argv[2] ?? '20';
 const dir = mkdtempSync(join(tmpdir(), 'prova-'));
 await build({ entryPoints: [new URL('./prova.ts', import.meta.url).pathname], bundle: true, format: 'esm', platform: 'node', outfile: join(dir, 'prova.mjs'), define: { 'import.meta.env.DEV': 'true', 'import.meta.env.BASE_URL': '"/"', 'import.meta.env': '{}' }, loader: Object.fromEntries(['.png', '.svg', '.woff2', '.woff', '.ogg', '.mp3', '.webp', '.css'].map((k) => [k, 'empty'])), logLevel: 'error' });
 globalThis.window ??= globalThis;
+// a prova só faz conta: o que pede tela recebe um faz de conta
+const nada = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'data' ? new Uint8ClampedArray(4) : nada), apply: () => nada, set: () => true });
+globalThis.document ??= { createElement: () => ({ style: {}, width: 1, height: 1, getContext: () => nada }), createElementNS: () => ({ style: {} }), addEventListener() {}, documentElement: { style: {}, dataset: {} } };
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.addEventListener ??= () => {};
 globalThis.location ??= { search: '', href: 'http://localhost/' };
 const { prova } = await import(pathToFileURL(join(dir, 'prova.mjs')).href);
 const t = Date.now();
