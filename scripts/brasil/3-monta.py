@@ -1,7 +1,7 @@
 """MAPA DO BRASIL, passo 3 — altitude, relevo dos lados, bioma e arquivo compacto que vai dentro do aplicativo.
   Altitude: ladrilhos Terrain Tiles (formato terrarium, https://registry.opendata.aws/terrain-tiles/), guardados em <cache>.
   python 3-monta.py <legs.json> <rede.json> <biomas.json> <cache> <estados.geojson> <saida.json>"""
-import base64, concurrent.futures as cf, json, math, os, re, sys, urllib.request
+import base64, concurrent.futures as cf, functools, json, math, os, re, sys, urllib.request
 import numpy as np
 import shapely
 from PIL import Image
@@ -51,12 +51,16 @@ def get(t):
                 b = urllib.request.urlopen(f'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{Z}/{t[0]}/{t[1]}.png', timeout=30).read(); open(f + '.p', 'wb').write(b); os.replace(f + '.p', f); break
             except Exception:
                 if k == 3: raise
-    q = np.asarray(Image.open(f).convert('RGB')).astype(np.float32)
-    return t, (q[..., 0] * 256 + q[..., 1] + q[..., 2] / 256 - 32768).astype(np.float32)
-with cf.ThreadPoolExecutor(12) as ex: T = dict(ex.map(get, sorted(need)))
+# os ladrilhos ficam guardados: se cair no meio, rodar de novo continua de onde parou
+with cf.ThreadPoolExecutor(12) as ex:
+    for i, _ in enumerate(ex.map(get, sorted(need))):
+        if i % 500 == 0: print('ladrilho', i, flush=True)
+@functools.lru_cache(400)
+def grade(x, y):
+    q = np.asarray(Image.open(f'{CACHE}/{x}_{y}.png').convert('RGB')).astype(np.float32)
+    return q[..., 0] * 256 + q[..., 1] + q[..., 2] / 256 - 32768
 def h(lon, lat):
-    x, y = tile(lon, lat); t = T.get((int(x), int(y)))
-    if t is None: return 0
+    x, y = tile(lon, lat); t = grade(int(x), int(y))
     u = max(0, min(255, (x % 1) * 256 - .5)); v = max(0, min(255, (y % 1) * 256 - .5)); i, j = int(u), int(v); i1, j1 = min(255, i + 1), min(255, j + 1); u -= i; v -= j
     return float((t[j, i] * (1 - u) + t[j, i1] * u) * (1 - v) + (t[j1, i] * (1 - u) + t[j1, i1] * u) * v)
 
