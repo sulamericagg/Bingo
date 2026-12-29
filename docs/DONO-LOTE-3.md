@@ -479,3 +479,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T22** Céu e luz no nível de shader: nuvem volumétrica, lua, raio de sol, reflexo no asfalto molhado. Por nível de aparelho.
 - **T23** (corrige T21) O terreno está legal: NÃO refazer. Só a textura do Garimpo nas paredes de corte e barranco. Cada região com terreno e água próprios (Transamazônica: água suja).
 - **T24** Nada de corte seco entre texturas (água com água, sujeira, terra, grama, asfalto): sempre mistura gradual.
+- **T25** Clima por região: névoa forte de madrugada (e em alguns dias) na Campanha, bem feita; luz alta na névoa piora, baixa e milha ajudam. Chuva forte com alerta de tempestade; rápido demais na água, risco de aquaplanagem com física de verdade.
