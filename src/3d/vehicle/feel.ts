@@ -11,7 +11,7 @@ import { Mount, Sprung } from './sway';
 
 export const STEP = 1 / 120;
 /** campos por corpo: x y z rumo inclinação · corpo nas molas (y, inclinação, giro) · roda */
-const F = 9;
+const F = 10;
 const EXTRA = 6;
 /** relevo miúdo do piso (m): emenda, ondulação e, fora do asfalto, buraco */
 export function rough(s: number, lat: number, off: number): number {
@@ -36,8 +36,8 @@ const p2 = { s: 0, lat: 0 };
 const o5 = [0, 0, 0, 0, 0];
 export class Feel {
   readonly chassis: Sprung;
-  readonly cab = new Mount(1.25, 0.2, 0.0068, 0.05);
-  readonly head = new Mount(1.9, 0.34, 0.0036, 0.04);
+  readonly cab = new Mount(1.12, 0.17, 0.0105, 0.08);
+  readonly head = new Mount(1.9, 0.3, 0.0042, 0.045);
   readonly carts: Sprung[] = [];
   /** passo atual e o anterior, lado a lado */
   private a: Float64Array;
@@ -50,13 +50,14 @@ export class Feel {
   /** 0..1 entre o passo anterior e o atual */
   k = 1;
   readonly steer = { v: 0 };
+  private turn = 0;
   constructor(
     readonly rig: Rig,
     private road: RigRoad,
     private o: FeelSpec,
   ) {
-    this.chassis = new Sprung({ axles: [o.front, ...o.rear], cg: 1.9, h: 1.25, hz: 1.75, damp: 0.24, hw: 1, bar: 1.7 });
-    for (const u of rig.tl) this.carts.push(new Sprung({ axles: [u.len, ...(o.bogie ?? [1.25, 0, -1.25])], cg: u.len * 0.45, h: 2, hz: 1.55, damp: 0.2, hw: 1, bar: 1.6 }));
+    this.chassis = new Sprung({ axles: [o.front, ...o.rear], cg: 1.9, h: 1.25, hz: 1.5, damp: 0.2, hw: 1, bar: 1.35 });
+    for (const u of rig.tl) this.carts.push(new Sprung({ axles: [u.len, ...(o.bogie ?? [1.25, 0, -1.25])], cg: u.len * 0.45, h: 2, hz: 1.32, damp: 0.17, hw: 1, bar: 1.2 }));
     const n = (1 + rig.tl.length) * F + EXTRA;
     this.a = new Float64Array(n);
     this.b = new Float64Array(n);
@@ -86,7 +87,11 @@ export class Feel {
     this.k = this.left / STEP;
     return n;
   }
-  private under(u: { x: number; z: number; y: number; yaw: number; pitch: number }, axles: number[], from: number): void {
+  /** altura de cada roda em cima da mola (eixo × lado), por corpo: a roda sobe na lombada, o corpo vem depois */
+  readonly hub: number[][] = [];
+  private under(u: { x: number; z: number; y: number; yaw: number; pitch: number; roll: number }, axles: number[], from: number, body: number): void {
+    const hub = (this.hub[body] ??= []);
+    const tilt = Math.tan(u.roll);
     const { road, rig } = this;
     const sx = Math.sin(u.yaw);
     const cz = Math.cos(u.yaw);
@@ -100,8 +105,10 @@ export class Feel {
         road.sample(p2.s, o5);
         const off = road.pad?.(p2.s, p2.lat) ? 0 : Math.abs(p2.lat) - road.half - 0.4;
         const h = Math.abs(rig.v) < 0.05 && off <= 0 ? 0 : rough(p2.s, p2.lat, off);
-        const y = road.ground(p2.s, p2.lat, o5[1]) + h - (u.y + slope * z);
-        (side > 0 ? this.L : this.R)[i] = Math.max(-0.4, Math.min(0.4, y));
+        const y = Math.max(-0.4, Math.min(0.4, road.ground(p2.s, p2.lat, o5[1]) + h - (u.y + slope * z + tilt * side)));
+        (side > 0 ? this.L : this.R)[i] = y;
+        const q = i * 2 + (side > 0 ? 0 : 1);
+        hub[q] = (hub[q] ?? 0) + (Math.max(-0.12, Math.min(0.14, y)) - (hub[q] ?? 0)) * 0.3;
       }
     }
   }
@@ -109,7 +116,7 @@ export class Feel {
     const { rig, chassis: C } = this;
     const load = rig.coupled ? rig.loadT : 0;
     C.mass = 1 + Math.min(1, load / 40);
-    this.under(rig.tr, C.o.axles, 0);
+    this.under(rig.tr, C.o.axles, 0, 0);
     C.step(h, rig.ax, rig.ay, this.L, this.R);
     // o que chega na cabine: o chassi embaixo dela
     const y = C.y - C.pitch * this.o.front;
@@ -127,7 +134,7 @@ export class Feel {
       const S = this.carts[i];
       back += u.len;
       S.mass = 1 + Math.min(1.6, load / rig.tl.length / 18);
-      this.under(u, S.o.axles, back);
+      this.under(u, S.o.axles, back, i + 1);
       // a frente da carreta apoia na 5ª roda: recebe o que o de lá faz
       this.L[0] = py + pr * 0.6;
       this.R[0] = py - pr * 0.6;
@@ -151,6 +158,7 @@ export class Feel {
       q[j + 6] = S.pitch;
       q[j + 7] = S.roll;
       q[j + 8] = u.spin;
+      q[j + 9] = u.roll;
     }
     const e = (1 + rig.tl.length) * F;
     q[e] = this.cab.y;
@@ -173,23 +181,38 @@ export class Feel {
   apply(t: { root: THREE.Object3D; body: THREE.Object3D; cab: THREE.Object3D; wheels: { o: THREE.Object3D; steer: boolean }[] }, carts: { root: THREE.Object3D; body?: THREE.Object3D; wheels: THREE.Object3D[] }[]): void {
     const { rig } = this;
     t.root.position.set(this.at(-1, 0), this.at(-1, 1), this.at(-1, 2));
-    t.root.rotation.set(this.at(-1, 4), this.at(-1, 3), 0, 'YXZ');
+    t.root.rotation.set(this.at(-1, 4), this.at(-1, 3), this.at(-1, 9), 'YXZ');
     lean(t.body, 0.9, 1.9, this.at(-1, 5), this.at(-1, 6), this.at(-1, 7));
     const [cy, cz] = this.o.cab ?? [1.15, 3.6];
     lean(t.cab, cy, cz, this.extra(0), this.extra(1), this.extra(2));
     this.steer.v += (rig.steer - this.steer.v) * 0.35;
-    const delta = -this.steer.v * (0.62 / (1 + Math.max(0, rig.v) * 0.09));
+    const delta = (this.turn += (rig.delta - this.turn) * 0.35);
     const sp = this.at(-1, 8);
-    for (const w of t.wheels) w.o.rotation.set(sp, w.steer ? delta : 0, 0, 'YXZ');
+    t.wheels.forEach((w, i) => {
+      w.o.rotation.set(sp, w.steer ? delta : 0, 0, 'YXZ');
+      lift(w.o, this.hub[0]?.[i] ?? 0);
+    });
     for (let i = 0; i < carts.length; i++) {
       const c = carts[i];
       c.root.position.set(this.at(i, 0), this.at(i, 1), this.at(i, 2));
-      c.root.rotation.set(this.at(i, 4), this.at(i, 3), 0, 'YXZ');
+      c.root.rotation.set(this.at(i, 4), this.at(i, 3), this.at(i, 9), 'YXZ');
       if (c.body) lean(c.body, 1.0, rig.tl[i].len * 0.45, this.at(i, 5), this.at(i, 6), this.at(i, 7));
       const q = this.at(i, 8);
-      for (const w of c.wheels) w.rotation.x = q;
+      const n = c.wheels.length;
+      c.wheels.forEach((w, k) => {
+        w.rotation.x = q;
+        // rodas em ordem de eixo; lado pelo x
+        const ax = Math.min(rig.tl[i].len ? this.carts[i].o.axles.length - 1 : 0, 1 + Math.floor((k * (this.carts[i].o.axles.length - 1)) / n));
+        lift(w, this.hub[i + 1]?.[ax * 2 + (w.position.x > 0 ? 0 : 1)] ?? 0);
+      });
     }
   }
+}
+/** roda sobe e desce no próprio eixo */
+function lift(o: THREE.Object3D, y: number): void {
+  const u = o.userData;
+  u.y0 ??= o.position.y;
+  o.position.y = u.y0 + y;
 }
 /** inclina em volta de um ponto (y, z) do corpo, e sobe */
 function lean(o: THREE.Object3D, py: number, pz: number, y: number, pitch: number, roll: number): void {

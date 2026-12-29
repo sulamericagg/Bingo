@@ -61,6 +61,8 @@ export class Ouro implements MiniGameHandle {
   private lostT = 0;
   private horn: { stop(): void } | null = null;
   private radio = false;
+  /** testes: o próprio teste anda e desenha */
+  hold = false;
   /** testes: quantos passos por quadro */
   speedup = 1;
 
@@ -224,7 +226,7 @@ export class Ouro implements MiniGameHandle {
         w.wipe = (w.wipe + 1) % 4;
       },
       horn: (on) => this.honk(on),
-      cruise: () => this.cruise(),
+      cruise: (k) => this.cruise(k),
       act: () => this.act(),
       look: (dx, dy) => {
         const l = this.drive!.look;
@@ -358,12 +360,15 @@ export class Ouro implements MiniGameHandle {
       },
     };
   }
-  private cruise(): void {
+  /** automático só de velocidade: 0 liga na velocidade de agora ou desliga; ±1 muda de 5 em 5 km/h */
+  private cruise(k: -1 | 0 | 1 = 0): void {
     const d = this.drive!;
-    if (d.ctl.cruise > 0) d.ctl.cruise = 0;
-    else if (d.rig.v > 6 && !d.hand && d.ctl.sel === 1) {
-      d.ctl.cruise = d.rig.v;
-      notify(t('gb.haul.cruiseOn', 'Piloto automático: {n} km/h', { n: Math.round(d.kmh) }), { icon: 'clock' });
+    const c = d.ctl;
+    if (k && c.cruise > 0) c.cruise = Math.max(20, Math.min(110, Math.round((c.cruise * 3.6) / 5) * 5 + k * 5)) / 3.6;
+    else if (c.cruise > 0) c.cruise = 0;
+    else if (d.rig.v > 2 && !d.hand && c.sel === 1) {
+      c.cruise = Math.max(20, Math.round(d.kmh / 5) * 5) / 3.6;
+      notify(t('gb.haul.cruiseOn', 'Piloto automático: {n} km/h', { n: Math.round(c.cruise * 3.6) }), { icon: 'clock' });
     }
   }
 
@@ -474,7 +479,7 @@ export class Ouro implements MiniGameHandle {
   }
   get arrived(): boolean {
     const d = this.drive!;
-    return Math.abs(d.rig.s - d.road.L) < 62 && Math.abs(d.rig.v) < 0.6 && d.rig.coupled;
+    return d.park === 1 && Math.abs(d.rig.v) < 0.6;
   }
   /** preço para encher, parado num posto (0 = não está num posto ou já está cheio) */
   get pump(): number {
@@ -585,14 +590,14 @@ export class Ouro implements MiniGameHandle {
     const el = now - this.last;
     this.last = now;
     const d = this.drive;
-    if (!d || this.paused || this.stage === 'nada') return;
+    if (!d || this.hold || this.paused || this.stage === 'nada') return;
     const w0 = performance.now();
     const dt = Math.min(0.1, Math.max(0.001, el / 1000));
     for (let i = 0; i < this.speedup; i++) this.step(dt);
     this.paint(dt);
     this.gov.sample(el, performance.now() - w0);
   };
-  private paint(dt: number): void {
+  paint(dt: number): void {
     const d = this.drive!;
     d.pose(dt);
     d.render(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, dt);

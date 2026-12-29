@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { BlobShadows } from '../../3d/nature';
 import { Lamps } from '../../3d/road/lamps';
+import { BAY } from '../../3d/road/bay';
 import { Places } from '../../3d/road/places';
 import { retroU } from '../../3d/road/retro';
 import { HALF, type Road } from '../../3d/road/road';
@@ -16,7 +17,7 @@ import { buildHauler, type Hauler } from '../../3d/vehicle/custom/hauler';
 import type { TruckLook } from '../../3d/vehicle/custom/look';
 import { Driveline } from '../../3d/vehicle/driveline';
 import { Feel } from '../../3d/vehicle/feel';
-import { LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
+import { type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
 import { Atmos } from '../garimpo/atmos';
 import { drawMap } from '../garimpo/models/cockpit';
 import { buildGrain, type TrailerParts } from '../garimpo/models/trailers';
@@ -44,7 +45,7 @@ export class Drive {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 1500);
   readonly truck: Hauler;
-  readonly ctl: RigInput = { steer: 0, gas: 0, brake: 0, simple: true, cruise: 0, sel: 1 };
+  readonly ctl: RigInput = { steer: 0, gas: 0, brake: 0, simple: false, cruise: 0, sel: 1 };
   /** freio de mão, retardador (0 a 3), seta (−1 esquerda, 1 direita), pisca-alerta */
   hand = false;
   ret = 0;
@@ -152,13 +153,15 @@ export class Drive {
     this.land.tail = TAIL + 480;
     const rig = (this.rig = new Rig(road, 1, LEN));
     rig.engine = this.engine = new Driveline();
-    rig.coupled = true;
+    rig.coupled = rig.free = true;
+    rig.solids = places.solids;
+    rig.onBump = (b) => this.bump(b);
     rig.placeAt(at ?? START + slot * 24, LANE);
     rig.onHit = (k) => this.onHit?.(k);
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], bogie: [1.3, 0, -1.3] });
     this.traffic = new Traffic(road, this.group, [6, 8, 10, 12][this.tier], (s) => limitAt(road, s) / 3.6, rig.s, [430, 500, 640, 720][this.tier]);
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
-    this.front = new TailStop(road, this.group, road.L + 92);
+    this.front = new TailStop(road, this.group, road.L + 172);
     this.hour = job.hour;
     this.sky = job.sky;
     this.rain = 0;
@@ -232,12 +235,13 @@ export class Drive {
     if (this.hand) ctl.brake = 1;
     rig.gripK = 1 - this.rain * 0.28;
     this.where();
+    this.places.solids.focus(rig.s);
     this.mates?.step(dt, rig, this.bodies, this.road.L, this.jobKey);
     this.feel.advance(dt, (h) => {
       rig.step(h, ctl);
       this.tail.hold(rig, h);
       // depois do pátio de chegada a rua acaba: para macio
-      const room = this.road.L + 80 - rig.s;
+      const room = this.road.L + 160 - rig.s;
       if (rig.v > 0 && room < 40) rig.v = Math.min(rig.v, Math.max(0, room * 0.35));
       this.cars(h);
     });
@@ -249,6 +253,23 @@ export class Drive {
     motor.set(dt, 'truck', Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
   tons = 22;
+  /** vaga do galpão: 0 longe … 1 conjunto inteiro dentro das linhas */
+  get park(): number {
+    const { road, rig } = this;
+    const c = road.L + BAY.along;
+    const l = -(HALF + BAY.lat);
+    if (Math.abs(rig.s - c) > 40 || !rig.coupled) return 0;
+    this.where();
+    const [a, b] = this.bodies;
+    const ok = [Math.abs(a.lat - l) < 1.7, Math.abs(b.lat - l) < 1.7, a.s + 5.9 < c + BAY.slotL + 2.5, b.s - 1.9 > c - BAY.slotL - 2.5];
+    return ok.filter(Boolean).length / 4;
+  }
+  private bump(b: Bump): void {
+    if (this.hitT > 0 && b.v < 4) return;
+    this.hitT = 0.6;
+    if (b.v > 2) this.rig.dmg = Math.min(100, this.rig.dmg + Math.min(30, (b.v - 1.5) * 2.2));
+    this.onHit?.(Math.min(1, b.v / 12));
+  }
 
   /** onde estão o cavalo e a carreta na estrada */
   private where(): void {

@@ -36,7 +36,16 @@
 .ot-hook{position:absolute;right:calc(var(--edge-r,10px) + 62px);top:calc(var(--edge-t,8px) + 64px)}
 .ot-arc{position:absolute;right:calc(var(--edge-r,10px) + 6px);top:calc(var(--edge-t,8px) + 128px);display:flex;gap:12px}
 .ot-arc .ot-ret{transform:translateY(26px)}
-.ot-arc .ot-cruise{transform:translateY(8px)}
+/* automático de velocidade: − velocidade + */
+.ot-auto{position:absolute;right:calc(var(--edge-r,10px) + 6px);top:calc(var(--edge-t,8px) + 206px);display:flex;align-items:center;height:36px;border-radius:18px;background:linear-gradient(rgba(60,63,69,.6),rgba(20,21,25,.66));box-shadow:0 0 0 1.5px rgba(255,255,255,.17),0 2px 5px rgba(0,0,0,.3)}
+.ot-auto button{position:relative;height:36px;padding:0;border:0;background:none;color:#fff;pointer-events:auto;cursor:pointer;font:700 22px/36px var(--font,'Fredoka',sans-serif)}
+.ot-auto .ot-minus,.ot-auto .ot-plus{width:38px}
+.ot-auto .ot-cruise{width:44px;display:flex;align-items:center;justify-content:center;border-left:1.5px solid rgba(255,255,255,.14);border-right:1.5px solid rgba(255,255,255,.14)}
+.ot-auto .ot-cruise .ot-g{width:22px;height:22px}
+.ot-auto .ot-cruise.on .ot-g{display:none}
+.ot-auto .ot-cruise b{font-size:17px;color:#ffcf4a}
+.ot-auto .ot-cruise b:empty{display:none}
+.ot-auto button:active{filter:brightness(1.4)}
 .ot-peds{position:absolute;right:calc(var(--edge-r,10px) + 6px);bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 2px);gap:calc(16px*var(--s,1));opacity:.62}
 .ot-peds .h3-ped svg{filter:grayscale(1) brightness(1.15)}
 .ot-peds .h3-ped.gas{width:calc(46px*var(--s,1));height:calc(116px*var(--s,1))}

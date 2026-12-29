@@ -18,7 +18,7 @@ export interface HudOn {
   shift(g: -1 | 0 | 1): boolean;
   hook(): void;
   hand(): void;
-  cruise(): void;
+  cruise(k: -1 | 0 | 1): void;
   retarder(): void;
   blink(d: -1 | 1): void;
   hazard(): void;
@@ -81,7 +81,8 @@ export class Hud implements TouchClaimer {
         <button class="ot-box" data-touch-ignore aria-label="${t('ouro.gear', 'Câmbio')}"><span class="ot-rnd"><i>R</i><i>N</i><i>D</i></span><b>D</b><em></em></button>
       </div>
       <div class="ot-hook" data-in="dirigir" hidden>${bt('ot-hk', 'hook', t('ouro.hook', 'Engate da carreta'))}</div>
-      <div class="ot-arc" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.retarder', 'Retardador'), '<em></em>')}${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'), '<em></em>')}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
+      <div class="ot-arc" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.retarder', 'Retardador'), '<em></em>')}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
+      <div class="ot-auto" data-in="dirigir"><button class="ot-minus" data-touch-ignore aria-label="${t('ouro.slower', 'Mais devagar')}">−</button><button class="ot-cruise" data-touch-ignore aria-label="${t('gb.haul.cruise', 'Piloto automático')}">${G.cruise}<b></b></button><button class="ot-plus" data-touch-ignore aria-label="${t('ouro.faster', 'Mais rápido')}">+</button></div>
       <div class="ot-peds h3-peds" data-in="dirigir">${pedals('ot-brk', 'ot-gas', t('gb.brake', 'Freio'), t('gb.gas', 'Acelerar'))}</div>
       <div class="ot-dash" data-in="dirigir">
         <button class="ot-more" data-touch-ignore aria-label="${t('ouro.dash', 'Painel')}">${G.more}</button>
@@ -109,7 +110,9 @@ export class Hud implements TouchClaimer {
     tap('.ot-mir', () => on.mirror());
     tap('.ot-hk', () => on.hook());
     tap('.ot-hand', () => on.hand());
-    tap('.ot-cruise', () => on.cruise());
+    tap('.ot-cruise', () => on.cruise(0));
+    tap('.ot-minus', () => on.cruise(-1));
+    tap('.ot-plus', () => on.cruise(1));
     tap('.ot-ret', () => on.retarder());
     tap('.ot-bl', () => on.blink(-1));
     tap('.ot-br', () => on.blink(1));
@@ -268,7 +271,7 @@ export class Hud implements TouchClaimer {
     this.txt('.ot-box em', o.sel > 0 ? o.gear : '');
     this.txt('.ot-km', `${o.left.toFixed(1)} km`);
     this.txt('.ot-lim', String(o.limit));
-    this.txt('.ot-cruise em', o.cruise > 0 ? String(Math.round(o.cruise * 3.6)) : '');
+    this.txt('.ot-cruise b', o.cruise > 0 ? String(Math.round(o.cruise * 3.6)) : '');
     this.txt('.ot-ret em', o.ret ? String(o.ret) : '');
     this.cls('.ot-lim', 'over', o.kmh > o.limit + 6);
     this.cls('.ot-lamp', 'on', o.lamp);
@@ -315,7 +318,9 @@ export class Hud implements TouchClaimer {
     else if (e.code === 'KeyL') this.on.lamp();
     else if (e.code === 'KeyR') this.on.wiper();
     else if (e.code === 'KeyH') this.on.horn(true);
-    else if (e.code === 'KeyF') this.on.cruise();
+    else if (e.code === 'KeyF') this.on.cruise(0);
+    else if (e.code === 'Equal' || e.code === 'NumpadAdd') this.on.cruise(1);
+    else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.on.cruise(-1);
     else if (e.code === 'KeyG') this.on.shift(this.sel === 1 ? -1 : 1);
     else if (e.code === 'KeyB') this.on.hand();
     else if (e.code === 'KeyT') this.on.retarder();
