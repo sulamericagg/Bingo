@@ -21,7 +21,7 @@ try {
   await p.waitForFunction(() => document.querySelector('.ot-root .sm-play') && !document.querySelector('.oa-abre'));
   await foto('1-menu');
   await toca('.ot-root .sm-play');
-  await toca('.of-grid.towns [data-v="4"]'); await toca('.of-go');
+  await toca('.of-grid.towns [data-v="1"]'); await toca('.of-go');
   await toca('.of-grid.faces [data-v="3"]'); await toca('.of-go');
   await toca('.of-grid.logos [data-v="aguia"]'); await toca('.of-go');
   await p.fill('.of-name input', 'merda'); await toca('.of-go');
