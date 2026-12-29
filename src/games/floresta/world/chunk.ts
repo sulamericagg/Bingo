@@ -693,7 +693,8 @@ export class Chunk {
         const k = j * VN + i;
         const v = jj * n + ii;
         // cubo novo ainda sem malha: o chão cobre a célula na altura natural até ele chegar
-        const y = this.cub && h[k] < hs[k] - 0.6 && !this.openAt(i, j) ? hs[k] : h[k];
+        // (nem afunda no buraco, nem sobe a parede recém-construída como um pano de grama)
+        const y = this.cub && (h[k] < hs[k] - 0.6 || h[k] > hs[k] + 1.2) && !this.openAt(i, j) ? hs[k] : h[k];
         P[v * 3] = this.x0 + i;
         P[v * 3 + 1] = y;
         P[v * 3 + 2] = this.z0 + j;
