@@ -168,7 +168,7 @@ const antena: Record<string, Draw> = {
     const m = b.lo ? 20 : 70;
     for (let i = 0; i <= m; i++) p.push([Math.cos((i / 10) * 6.283) * 0.0125, 0.03 + (i / m) * 0.09, Math.sin((i / 10) * 6.283) * 0.0125]);
     chrome(b).tube(p, 0.0034, 5, 1).cyl(0.014, 0.03, 'y', 0, 0.13, 0, 12, 0.004);
-    const L = 1.35 * z;
+    const L = 1.2 * z;
     b.use(S.steel, 0xb9bec3).tube([[0, 0.14, 0], [0.004, 0.14 + L * 0.4, -0.012 * z], [0.012, 0.14 + L * 0.75, -0.06 * z], [0.02, 0.14 + L, -0.15 * z]], 0.0052, 6, 5);
     b.use(S.plastic, c.trim === 0xff0080 ? 0xc8281e : c.trim).ball(0.017, 0.02, 0.14 + L, -0.15 * z, 10);
   },
@@ -180,8 +180,8 @@ const antena: Record<string, Draw> = {
     b.use([0.35, 0, 0, 0], 0xc8281e).cyl(0.0185, 0.13, 'y', 0, 0.09 + h * 0.62, 0, 14, 0.006).cyl(0.0145, 0.03, 'y', 0, 0.09 + h * 0.3, 0, 12, 0);
     chrome(b).cyl(0.017, 0.03, 'y', 0, 0.1 + h, 0, 14, 0.005);
     if (b.far) return;
-    b.use(S.steel, 0xc3c8cc).tube([[0, 0.11 + h, 0], [0, 0.11 + h + 0.4 * z, 0], [0.006, 0.11 + h + 0.95 * z, -0.03 * z]], 0.0046, 6, 4);
-    chrome(b).ball(0.012, 0.006, 0.11 + h + 0.95 * z, -0.03 * z, 8);
+    b.use(S.steel, 0xc3c8cc).tube([[0, 0.11 + h, 0], [0, 0.11 + h + 0.4 * z, 0], [0.006, 0.11 + h + 0.72 * z, -0.03 * z]], 0.0046, 6, 4);
+    chrome(b).ball(0.012, 0.006, 0.11 + h + 0.72 * z, -0.03 * z, 8);
   },
   satelite(b, _k, z, f, c) {
     const r = 0.21 * z;
