@@ -129,6 +129,17 @@ export class Steer {
   private t = [0, 0];
   private from = [0, 0];
   private was = 0;
+  /** ponto livre do aro perto do pedido (sem raio nem botão embaixo da mão): (mão, h, giro) → h */
+  livre: ((q: number, h: number, a: number) => number) | null = null;
+  private casa = [0, 0];
+  /** trocou de volante: as mãos descansam no ponto livre mais perto das 9h15 */
+  assenta(): void {
+    for (const q of [0, 1]) {
+      this.casa[q] = this.livre ? this.livre(q, 0, 0) : 0;
+      this.g[q] = this.was - this.casa[q];
+      this.h[q] = this.casa[q];
+    }
+  }
   /** `a` = giro do volante (rad, + = direita) */
   tick(dt: number, a: number): void {
     const fast = Math.min(1, Math.abs(a - this.was) / Math.max(dt, 1e-3) / 6);
@@ -138,11 +149,13 @@ export class Steer {
       // por cima do aro a mão vai até 90 graus; por baixo, um pouco menos
       const hi = q ? 1.38 : 1.57, lo = q ? -1.57 : -1.38;
       let h = a - this.g[q];
-      const home = Math.abs(a) < 0.1 && Math.abs(h) > 0.12;
+      const home = Math.abs(a) < 0.1 && Math.abs(h - this.casa[q]) > 0.12;
       if (this.t[q] <= 0 && this.t[1 - q] < T * 0.35 && (h > hi || h < lo || home)) {
         this.t[q] = T;
         this.from[q] = this.h[q];
-        this.g[q] = home ? 0 : a + Math.sign(h) * 0.55;
+        const quer = home ? this.casa[q] : -Math.sign(h) * 0.55;
+        const pode = this.livre && !home ? this.livre(q, quer, a) : quer;
+        this.g[q] = a - (pode > lo + 0.12 && pode < hi - 0.12 ? pode : quer);
         h = a - this.g[q];
       }
       h = Math.max(lo - 0.06, Math.min(hi + 0.06, h));
