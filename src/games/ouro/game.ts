@@ -26,7 +26,7 @@ import { cargoName } from './company/cargo3d';
 import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
 import { openFirmMake, type FirmMake } from './company/firm-make';
 import { Office } from './company/screen';
-import { mine, modelOf, MODELS, statsOf, thirst } from './company/trucks';
+import { mine, modelOf, statsOf, thirst } from './company/trucks';
 import { localK } from './company/premises';
 import { note } from './company/staff';
 import { snap } from './photo';

@@ -120,7 +120,7 @@ export class Drive {
   private front!: TailStop;
   private places!: Places;
   /** viagem do mapa grande (nula na demonstração) */
-  private via: Trajeto | null = null;
+  via: Trajeto | null = null;
   private cart!: TrailerParts;
   private cartSkins: Skins | null = null;
   private cartBody!: THREE.Group;
