@@ -94,7 +94,7 @@ export function defineParts(truck: Hauler): void {
     if (cat === 'wood') return paintAll(one((b) => b.use(tr(id as Layer), id === 'madeira' ? 0xb8693a : id === 'fibra' ? 0x2a2c30 : id === 'escovado' ? 0xc4cad0 : 0x4d4740).box(1.5, 0.42, 0.08, 0, 0, 0, 0.05), 0), tm);
     const l = { ...LOOK_GOLD, body: '#e8a01c', trim: '#17181b', ...(cat === 'rimColor' ? { rimColor: v } : null) };
     const o = light(() => itemMesh((cat === 'rimColor' ? 'rim' : cat) as keyof TruckLook, cat === 'rimColor' ? 'liga' : v, l));
-    o?.traverse((q) => (q.userData.own = true));
+    o?.traverse((q) => (q as THREE.Mesh).geometry && (q.userData.own = true));
     return o;
   });
   defineThumbs('ouro-frota', 1, (id) => {
