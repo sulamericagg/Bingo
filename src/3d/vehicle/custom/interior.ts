@@ -264,9 +264,18 @@ export function console_(b: Mb): void {
 }
 
 /** porta, colunas, forro, piso e cama */
+/** nada de dentro passa da lataria: frente inclinada e teto que afunila (semi.ts) */
+const tuck = (v: { x: number; y: number; z: number }): void => {
+  if (v.y < 2.3) return;
+  const k = Math.min(1, Math.abs(v.x) / 1.215);
+  v.z = Math.min(v.z, (v.y < 3.28 ? 5.93 - (v.y - 2.2) * 0.213 : 5.7 - (v.y - 3.28) * 0.76) - 0.2 * k ** 3 - 0.1);
+  const hx = 1.215 * (1 - 0.028 * (v.y - 2.3) ** 1.3) - 0.07;
+  v.x = Math.max(-hx, Math.min(hx, v.x));
+};
 export function shell(b: Mb): void {
   if (b.far) return;
   b.edge = 0;
+  b.warp = tuck;
   // piso de borracha com bordo
   b.use(tr('tapete', 'piso'), 0xffffff).box(2.34, 0.03, 1.5, 0, 1.3, 4.9, 0.006);
   b.use(tr('liso', 'direto', 0.13, 1), 0xb9bfc5);
@@ -363,6 +372,7 @@ export function shell(b: Mb): void {
     b.at(0, 1.93, 3.86, () => pad(b, { line: [[-1.12, 0], [-0.5, 0.004], [0.5, 0.004], [1.12, 0]], w: () => 0.34, t: 0.07, back: 0.06, split: 0.82, side: 0.004, quilt: 'losango', n: 14, mat: 'tecido', core: 'tecido', coreSlot: 'miolo', slot: 'banco', end: 26 }), 0, Math.PI / 2);
     b.at(-0.86, 2.045, 3.86, () => pad(b, { line: [[-0.17, 0], [0, 0.02], [0.17, 0]], w: () => 0.25, t: 0.055, back: 0.045, split: 0.86, quilt: 'liso', mat: 'tecido', core: 'tecido', coreSlot: 'cortina', slot: 'cortina', end: 3.2 }), 0, 0.12);
   });
+  b.warp = null;
 }
 /** ENFEITES do painel, um nó por peça */
 export type Trinket = 'nenhum' | 'pepita' | 'pinheiro' | 'boneco' | 'bandeirolas';

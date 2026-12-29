@@ -73,6 +73,8 @@ export interface Company {
   road: number;
   goal: number;
   goal0: number;
+  /** último dia em que a roleta grátis girou */
+  spin?: number;
 }
 export const newCompany = (now: number): Company => ({ xp: 0, office: 0, sec: 0, staff: [], pool: 1, at: now, box: 0, log: [], won: [], aucN: 1, auctions: 0, gold: 0, staffTrips: 0, staffKm: 0, road: 0, goal: 0, goal0: 0 });
 export const WON_MAX = 5;

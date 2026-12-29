@@ -1,5 +1,6 @@
 /* OURO TRUCK — save: três espaços no aparelho (bw-ouro). Aparência do caminhão é só dado (TruckLook). */
 import { LOOK_GOLD, type TruckLook } from '../../3d/vehicle/custom/look';
+import { newTruck, MODELS, type Owned } from './company/trucks';
 import { newCompany, type Company } from './company/staff';
 import type { Job } from './freight';
 
@@ -16,6 +17,12 @@ export interface Slot {
   last: number;
   /** a empresa: funcionários, escritório, leilões ganhos, objetivos */
   co: Company;
+  /** caminhões dele; `cur` é o que está em uso (o visual dele é `look`) */
+  fleet: Owned[];
+  cur: number;
+  /** peças compradas: 'categoria:opção' */
+  own: string[];
+  fuel?: number;
   v: 2;
 }
 const KEY = 'bw-ouro';
@@ -28,6 +35,11 @@ interface File {
 function upgrade(s: Slot): void {
   s.look = { ...LOOK_GOLD, ...s.look };
   s.co = { ...newCompany(Date.now()), ...s.co };
+  s.fleet = s.fleet?.length ? s.fleet : [{ ...newTruck(MODELS[0]), look: s.look }];
+  for (const f of s.fleet) f.look = { ...LOOK_GOLD, ...f.look };
+  s.cur = s.fleet[s.cur] ? s.cur : 0;
+  s.fleet[s.cur].look = s.look;
+  s.own ??= [];
   s.v = 2;
 }
 export function load(): File {
@@ -51,5 +63,5 @@ export function store(f: File): void {
     /* sem espaço */
   }
 }
-export const fresh = (rich: number): Slot => ({ money: Math.max(rich, 1500), day: 1, town: 0, trips: 0, km: 0, look: { ...LOOK_GOLD }, cam: 0, trip: null, last: Date.now(), co: newCompany(Date.now()), v: 2 });
+export const fresh = (rich: number): Slot => ({ money: Math.max(rich, 1500), day: 1, town: 0, trips: 0, km: 0, look: { ...LOOK_GOLD }, cam: 0, trip: null, last: Date.now(), co: newCompany(Date.now()), fleet: [newTruck(MODELS[0])], cur: 0, own: [], v: 2 });
 export type SaveFile = File;
