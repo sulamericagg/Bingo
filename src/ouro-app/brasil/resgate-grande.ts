@@ -11,7 +11,7 @@ import { Caminho, lerp, type Ponto, sat, ss } from './resgate-caminho';
 import type { Faz } from './resgate-gente';
 import { Cabo, cone, Correntes, estica, gancho, GuinchoPesado, lote, malha, vara, vassoura, volumes } from './resgate-pecas';
 import { ambulancia, type Socorro, viatura } from './socorro';
-import { carretaTombada, marcas } from './tombado';
+import { carretaTombada, marcas, soltos } from './tombado';
 import { buildPickup, PICK } from '../../games/garimpo/models/pickup';
 import { wheelMesh } from '../../3d/model/parts';
 
@@ -101,10 +101,12 @@ export class ResgateGrande extends Resgate {
     }
     yield;
     // carga e peças soltas: cada uma no seu lugar da pista, e quem leva
-    this.vol = volumes(t.solto);
+    const semente = Math.abs(Math.round(this.s0 / 7));
+    // para-choque e retrovisor arrancados, e a carga em volumes de verdade
+    t.solto.children[0].removeFromParent();
+    this.vol = [...volumes(t.solto).slice(0, 4), ...soltos(20, 4 + (semente % 3)).map((m) => ({ m, x: 0, z: 0, h: new THREE.Box3().setFromObject(m).max.y }))];
     t.raiz.remove(t.solto);
     t.solto.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
-    const n = this.vol.length;
     const CARGAS = 12;
     this.vol.forEach((v, i) => {
       const k = i % CARGAS;
@@ -119,7 +121,6 @@ export class ResgateGrande extends Resgate {
     });
     const monte = new Map<string, number>();
     this.carga.forEach((c, i) => { const k = c.para.join(); c.y = monte.get(k) ?? 0; monte.set(k, c.y + this.vol[i].h * 0.96); });
-    void n;
     yield;
     this.g1 = new GuinchoPesado('avancado', 0x8a2f26, 0xd6d2c6);
     raiz.add(this.g1.root);

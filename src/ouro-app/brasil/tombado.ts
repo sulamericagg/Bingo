@@ -385,8 +385,8 @@ function parachoque(b: Mb, k = 1): void {
 
 /** roda do caminhão do jogo com aro de aço claro (a original sai na cor-chave da pintura da oficina) */
 const rodas = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
-function roda(dupla: boolean): THREE.Group {
-  const m = truckWheel('misto', 'aco', dupla, solidMat(), RODA);
+/** roda de aço na cor de aço: a tinta de roda do kit vem na cor-chave */
+export function rodaDeAco(m: THREE.Object3D): void {
   const c = new THREE.Color(PAINT.roda);
   const [r, g, b] = [c.r, c.g, c.b].map((v) => Math.round(v * 65535));
   c.setHex(0xb4b8ba);
@@ -403,6 +403,10 @@ function roda(dupla: boolean): THREE.Group {
     }
     q.geometry = k;
   });
+}
+function roda(dupla: boolean): THREE.Group {
+  const m = truckWheel('misto', 'aco', dupla, solidMat(), RODA);
+  rodaDeAco(m);
   return m;
 }
 type V3 = THREE.Vector3;
@@ -705,6 +709,22 @@ export function carretaTombada(cor: number, r: R, semente: number, dobra0 = 1.3)
   };
 }
 
+/** um volume solto por vez, em pé no chão, para quem carrega a carga da pista */
+export function soltos(n: number, semente: number): THREE.Object3D[] {
+  const r = dado(semente)();
+  const que = LEVA[semente % 4];
+  return Array.from({ length: n }, (_, i) => {
+    const b = new Mb(0, 0.12);
+    const t = r();
+    if (que === 'sacos' && t < 0.8) saco(b, r, i % 5 === 1);
+    else if (que === 'tambores' && t < 0.6) tambor(b, r);
+    else caixote(b, 0.4 + r() * 0.26, 0.32 + r() * 0.26, 0.44 + r() * 0.4, 0.15 + r() * 0.6, r, i % 4 === 1);
+    const g = new THREE.Group();
+    g.add(...b.build());
+    sombra(g);
+    return g;
+  });
+}
 /* ------------------------------ marcas no asfalto ------------------------------ */
 /** tiras [s, lat][] com largura, cor e força, e manchas redondas: uma malha só, que some em rampa nas bordas */
 export interface Marca {
