@@ -95,6 +95,9 @@ export class Rig {
   /** freio do conjunto vazio (m/s²) e aderência do pneu (1 = seco, novo) */
   bite = 6.4;
   gripK = 1;
+  /** roda empenada: puxa para um lado (−1 direita … 1 esquerda) e segura o caminhão (0..1) */
+  pull = 0;
+  drag = 0;
   /** aceleração do último passo: para a frente e para a esquerda (m/s²) */
   ax = 0;
   ay = 0;
@@ -211,6 +214,7 @@ export class Rig {
     const bitef = this.free ? Math.max(0.82, Math.min(1.12, 1 - this.ax * 0.025)) : 1;
     const delta = -(this.free ? Math.sign(this.steer) * Math.abs(this.steer) ** 1.25 : this.steer) * maxA * bitef;
     this.delta = delta;
+    const track = delta + (this.pull ? this.pull * 0.11 * maxA * Math.min(1, Math.abs(this.v) / 5) : 0);
     // ---- motor / freio ----
     let gas = inp.gas;
     let brake = inp.brake;
@@ -261,7 +265,8 @@ export class Rig {
       if (dir < 0 && av > 3.2) F = 0;
     }
     // resistências
-    const roll = 0.008 * m * G;
+    const roll = (0.008 + 0.012 * this.drag) * m * G;
+    F *= 1 - 0.22 * this.drag;
     const aero = 0.5 * 1.2 * (6 + this.tl.length * 0.8 * (this.coupled ? 1 : 0)) * this.v * Math.abs(this.v);
     let a = (F - Math.sign(this.v) * roll - aero) / m - G * grade;
     // freio (ABS no simples) + freio-motor
@@ -297,7 +302,7 @@ export class Rig {
       this.rpm += (Math.min(1, 0.25 + band * 0.6 + gas * 0.15) - this.rpm) * Math.min(1, dt * 5);
     }
     // ---- cinemática ----
-    let yr = (this.v / WB) * Math.tan(delta) / (1 + (this.v * this.v) / 900);
+    let yr = (this.v / WB) * Math.tan(track) / (1 + (this.v * this.v) / 900);
     if (this.free && av > 4) {
       // o pneu da frente escorrega antes de o caminhão virar além do que agarra
       const top = (5.2 * this.gripK * (this.offroad > 0 ? 0.6 : 1)) / av;

@@ -31,6 +31,7 @@ import { Sharp } from './sharp';
 import type { TrailerParts } from '../garimpo/models/trailers';
 import type { Skins } from '../../3d/vehicle/skin/apply';
 import { dressCart } from './skin/cart';
+import { Spill } from './spill';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
 import { motor } from '../garimpo/sound';
@@ -140,6 +141,15 @@ export class Drive {
   onHook: (() => void) | null = null;
   /** estrago da carga 0..100 (vidro e bicho sentem o tranco) */
   goods = 0;
+  /** granel que já caiu (0..0,25): pilha mais baixa, carga mais leve */
+  private get shed(): number {
+    return this.haul.grain ? Math.min(0.25, this.goods * 0.006) : 0;
+  }
+  private spill = new Spill(this.scene);
+  /** ainda escorrendo: quantas vezes, de que lado, em que ponto da carreta */
+  private leak = [0, 0, 1, 0];
+  /** entortou a roda i (ordem do kit) com força k (0..1) */
+  onBend: ((i: number, k: number) => void) | null = null;
   private max = 0;
   private group = new THREE.Group();
   private sun = new THREE.DirectionalLight(0xfff0d0, 2.4);
@@ -357,7 +367,7 @@ export class Drive {
   }
   private setLoad(f: number): void {
     this.load = f;
-    if (this.haul.grain) this.cart.setLoad(f);
+    if (this.haul.grain) this.cart.setLoad(f * (1 - this.shed));
   }
   close(): void {
     this.loader?.dispose();
@@ -368,6 +378,8 @@ export class Drive {
     this.land.dispose();
     this.scene.remove(this.group);
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    this.spill.dispose();
+    this.leak[0] = 0;
     void this.places;
   }
   get kmh(): number {
@@ -407,7 +419,8 @@ export class Drive {
     }
     this.via?.anda(rig.s);
     if (this.via && Math.hypot(rig.tr.x, rig.tr.z) > 3000) this.rebase();
-    rig.loadT = this.tons * this.load;
+    rig.loadT = this.tons * this.load * (1 - this.shed);
+    this.pour(dt);
     this.engine.retarder = this.ret;
     // consumo: marcha lenta, mais o que o motor faz de força (peso e subida pedem mais acelerador)
     this.fuel = Math.max(0, this.fuel - dt * (0.00004 + 0.00115 * (ctl.gas || (ctl.cruise > 0 ? 0.45 : 0)) * Math.min(1.4, this.engine.rpm / 1600) * (0.55 + rig.massT / 80)));
@@ -575,13 +588,39 @@ export class Drive {
   private bump(b: Bump): void {
     if (this.hitT > 0 && b.v < 4) return;
     this.hitT = 0.6;
-    this.hurt(b.v > 1.8 ? (b.v - 1.4) ** 1.6 : 0, b.v);
+    this.hurt(b.v > 1.8 ? (b.v - 1.4) ** 1.6 : 0, b.v, b.body, b.x, b.z);
     if (b.v > 1.8) this.crush(b.body, b.x, b.z, Math.min(1, b.v / 14));
   }
-  private hurt(d: number, v: number): void {
+  /** granel caindo pela borda depois da pancada, enquanto o caminhão anda */
+  private pour(dt: number): void {
+    const l = this.leak;
+    this.spill.step(dt);
+    if (l[0] <= 0 || (l[1] -= dt) > 0) return;
+    l[0]--;
+    l[1] = 0.14;
+    this.cart.root.updateWorldMatrix(true, false);
+    this.spill.drop(this.cart.root, l[2] * 1.45, l[3], CARGO[this.cargo].color, this.floor);
+  }
+  private floor = (x: number, z: number): number => {
+    this.road.project(x, z, this.rig.s - 6, PR);
+    this.road.sample(PR.s, O);
+    return this.road.ground(PR.s, PR.lat, O[1]);
+  };
+  /** `body` −1 cavalo, 0 carreta; x = lado (+ esquerda), z ao longo do corpo */
+  private hurt(d: number, v: number, body: number, x: number, z: number): void {
     const { rig } = this;
     rig.dmg = Math.min(100, rig.dmg + d);
-    if (this.load && rig.coupled) this.goods = Math.min(100, this.goods + d * (0.3 + this.haul.frag));
+    if (this.load && rig.coupled) {
+      // pancada na carreta é na carga; no cavalo ela só sente o tranco
+      const hit = body >= 0;
+      this.goods = Math.min(100, this.goods + d * ((hit ? 0.9 : 0.3) + this.haul.frag) + (hit && d > 0 ? 2 : 0));
+      if (this.haul.grain && v > (hit ? 1.8 : 6)) {
+        this.leak = [hit ? 4 : 2, 0, Math.sign(x) || 1, hit ? Math.max(-1, Math.min(this.haul.len, z)) : this.haul.len - 0.6];
+        this.setLoad(this.load);
+      }
+    }
+    // roda do cavalo entorta em pancada forte: a da frente do lado que pegou, ou a de trás
+    if (body < 0 && v > 5) this.onBend?.((z > 2.4 ? 0 : 2) + (x < 0 ? 1 : 0), Math.min(0.7, (v - 3) * 0.045));
     this.wreck.set(rig.dmg);
     this.onHit?.(Math.min(1, v / 12));
     if (rig.dmg >= 100 && !this.broken) {
@@ -618,7 +657,7 @@ export class Drive {
     const lat = -c.way * LANE_W + c.off;
     const side = lat > 0 ? 1 : -1;
     const k = Math.min(1, dv / 18);
-    this.hurt(0.35 * dv ** 1.5, dv);
+    this.hurt(0.35 * dv ** 1.5, dv, q === this.bodies[0] ? -1 : 0, lat - q.lat, head ? 6 : c.s - q.s);
     this.crush(q === this.bodies[0] ? -1 : 0, head ? Math.max(-1, Math.min(1, (lat - q.lat) / 1.3)) : Math.sign(lat - q.lat), head ? 6 : Math.max(-1, Math.min(9, c.s - q.s)), k * 0.85);
     const r = c.car.root;
     r.updateWorldMatrix(true, true);
@@ -647,7 +686,7 @@ export class Drive {
       q.x -= dx;
       q.z -= dz;
     }
-    for (const o of [this.places.solids, this.radars, this.tail, this.front, this.via!]) o.shift(dx, dz);
+    for (const o of [this.places.solids, this.radars, this.tail, this.front, this.spill, this.via!]) o.shift(dx, dz);
     this.atmos.shift(dx, dz);
     this.pose(1, false);
   }
@@ -1109,6 +1148,7 @@ export class Drive {
   wake(dmg: number, goods: number): void {
     this.rig.dmg = dmg;
     this.goods = goods;
+    if (this.load) this.setLoad(this.load);
     this.wreck.set(dmg);
     this.feet();
     this.rig.step(0.001, { steer: 0, gas: 0, brake: 1, simple: false, cruise: 0, sel: 1 });
