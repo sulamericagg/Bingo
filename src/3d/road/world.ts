@@ -13,7 +13,7 @@ import { solidMat } from '../model/mats';
 import { chunkSteps, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial } from './ground';
 import { YARD, type Road } from './road';
 import { Sombra } from './sombra';
-import { fence, Green, powerline, signs, structures } from './roadside';
+import { fence, Green, powerline, signs, structures, PLANTA } from './roadside';
 
 export const CH = 160;
 interface Chunk {
@@ -44,7 +44,8 @@ export class RoadWorld {
     /** construções de quem usa, no pedaço [sA, sB) */
     private extra: Extra = () => undefined,
   ) {
-    this.ahead = [480, 560, 720, 800][tier];
+    // o pedaço novo monta sempre depois do limite da planta: ela entra pela distância, nunca pelo pedaço
+    this.ahead = [640, 800, 960, 1120][tier];
     this.mat = roadMaterial(tier, !!road.plan?.look);
     this.mat.u.uOrg.value.set(road.ox % 16128, road.oz % 16128);
     this.water = riverMaterial(env.quality, env.sky, !!road.plan?.look?.barrenta);
@@ -96,8 +97,8 @@ export class RoadWorld {
     const last = Math.floor((this.road.end - 1 + YARD) / CH);
     if (force) {
       this.job = null;
-      const a = Math.max(0, c0 - (dir > 0 ? 1 : nA));
-      const b = Math.min(last, c0 + (dir > 0 ? nA : 1));
+      const a = Math.max(0, c0 - this.alcance(c0, -1, nA, last, x, z));
+      const b = Math.min(last, c0 + this.alcance(c0, 1, nA, last, x, z));
       for (const [i, c] of this.chunks)
         if (i < a - 2 || i > b + 2) {
           this.drop(c);
@@ -106,6 +107,7 @@ export class RoadWorld {
       for (let i = a; i <= b; i++) if (!this.chunks.has(i)) for (const g = this.build(i); !g.next().done; );
       const [p, q] = this.span();
       this.far.update(x, z, s, p, q, true);
+      for (const g = this.green.fundo(x, z, s, this.far); !g.next().done; );
       this.farAt = [x, z, p, q];
       return;
     }
@@ -123,14 +125,31 @@ export class RoadWorld {
       now = t;
     }
   }
+  /** até que pedaço vai a planta à vista: o alcance pela pista, ou mais, onde a estrada dá a volta e fica perto em linha reta */
+  private alcance(c0: number, dir: 1 | -1, nA: number, last: number, x: number, z: number): number {
+    const R = PLANTA[this.tier] + 170;
+    let n = nA;
+    for (let k = nA + 1; k <= nA + 9; k++) {
+      const i = c0 + k * dir;
+      if (i < 0 || i > last) break;
+      for (const e of [0, 0.5, 1]) {
+        this.road.sample((i + e) * CH - YARD, O);
+        if (Math.hypot(O[0] - x, O[2] - z) < R) n = k;
+      }
+    }
+    return n;
+  }
   private next(c0: number, nA: number, last: number, s: number, x: number, z: number): Generator<void, void> | null {
-    for (let k = 0; k <= nA; k++)
-      for (const d of k < 2 ? [this.dir, -this.dir] : [this.dir]) {
+    const frente = this.alcance(c0, this.dir, nA, last, x, z);
+    const atras = this.alcance(c0, -this.dir as 1 | -1, nA, last, x, z);
+    for (let k = 0; k <= Math.max(frente, atras); k++)
+      for (const d of [this.dir, -this.dir]) {
+        if (k > (d === this.dir ? frente : atras)) continue;
         const i = c0 + k * d;
         if (i >= 0 && i <= last && !this.chunks.has(i)) return this.build(i);
       }
-    const back = this.tail ? Math.ceil(this.tail / CH) : nA + 2;
-    for (const [i, c] of this.chunks) if (i - c0 > nA + 2 || c0 - i > back) return this.leave(i, c, s, x, z);
+    const back = Math.max(this.tail ? Math.ceil(this.tail / CH) : 0, atras + 2);
+    for (const [i, c] of this.chunks) if ((i - c0) * this.dir > frente + 2 || (c0 - i) * this.dir > back) return this.leave(i, c, s, x, z);
     const [p, q] = this.span();
     const f = this.farAt;
     if (f[2] !== p || f[3] !== q || Math.hypot(x - f[0], z - f[1]) > 90) return this.distant(s, x, z, p, q);
@@ -138,6 +157,7 @@ export class RoadWorld {
   }
   private *distant(s: number, x: number, z: number, p: number, q: number): Generator<void, void> {
     yield* this.far.steps(x, z, s, p, q, true);
+    yield* this.green.fundo(x, z, s, this.far);
     this.farAt = [x, z, p, q];
   }
   /** a serra cobre o lugar antes de o pedaço sair: nunca aparece buraco */

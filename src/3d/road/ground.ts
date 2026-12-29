@@ -732,7 +732,7 @@ export class FarLand {
     return c;
   }
   /** [altura, distância da pista] num ponto qualquer */
-  height(x: number, z: number, s: number): [number, number] {
+  height(x: number, z: number, s: number): [number, number, number] {
     const fx = x / CELL;
     const fz = z / CELL;
     const i = Math.floor(fx);
@@ -744,7 +744,7 @@ export class FarLand {
     const c = this.at(i, j + 1, s);
     const d = this.at(i + 1, j + 1, s);
     const m = (k: number) => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (c[k] * (1 - u) + d[k] * u) * v;
-    return [m(0), m(1)];
+    return [m(0), m(1), a[2]];
   }
   /** s0..s1 = trecho com a malha de perto montada (ali a de longe se esconde embaixo) */
   update(x: number, z: number, s: number, s0: number, s1: number, force = false): void {

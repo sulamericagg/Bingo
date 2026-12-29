@@ -251,6 +251,9 @@ const CADA = 860;
 const SOLTA: Record<Bio, number> = { pampa: 0.035, araucaria: 0.06, mata: 0.06, cerrado: 0.24, pantanal: 0.13, caatinga: 0.36, cocais: 0.16, amazonia: 0.08, lavrado: 0.12, restinga: 0.12 };
 const PAREDE: Record<Bio, number> = { pampa: 0.2, araucaria: 0.6, mata: 0.95, cerrado: 0.35, pantanal: 0.45, caatinga: 0.75, cocais: 0.55, amazonia: 1, lavrado: 0.25, restinga: 0.6 };
 
+/** quanto do fundo é campo (0 = tudo mata) */
+const ABERTO: Record<Bio, number> = { pampa: 0.68, araucaria: 0.42, mata: 0.36, cerrado: 0.56, pantanal: 0.55, caatinga: 0.6, cocais: 0.5, amazonia: 0.12, lavrado: 0.7, restinga: 0.5 };
+
 export class Look implements RoadLook {
   readonly species: Tree[] = [];
   readonly crops: Crop[] = [];
@@ -284,6 +287,11 @@ export class Look implements RoadLook {
       }
       this.arvs.set(c, l);
       for (const f of c.faixas) if ((f === 'milho' || f === 'girassol' || f === 'arroz' || f === 'soja') && !this.crops.includes(f)) this.crops.push(f);
+    }
+    for (const b of rota.biomas()) {
+      if (this.massas.length > 3) break;
+      const l = PAISAGEM[b].flatMap((p) => p.cara.arv).map(([id]) => this.species.findIndex((t) => t.id === id)).filter((i) => i >= 0 && (this.species[i].spec.h ?? 9) > 6);
+      if (l.length) this.qual.set(b, this.massas.push([...new Set(l)].slice(0, 5)) - 1);
     }
     // as altas de tronco comprido que passam por cima da mata
     if (rota.temTerra) for (const id of ['castanheira', 'gigante', 'embauba', 'acai']) if (!this.species.some((t) => t.id === id)) this.species.push({ id, spec: ARV[id], wet: 0, open: 0 });
@@ -678,6 +686,19 @@ acude(s: number): Acude | null {
           put(t, s, lat, (1.12 - d * 0.42) * (0.85 + hash2(i * 40 + k, 131 + sg) * 0.25));
         }
       }
+  }
+  /** uma massa de mata por bioma da viagem, com as espécies de lá */
+  readonly massas: number[][] = [];
+  private qual = new Map<Bio, number>();
+  massa(x: number, z: number, s: number, d: number): number {
+    const b = this.rota.bio(s);
+    const q = this.qual.get(b) ?? -1;
+    if (q < 0) return -1;
+    if (this.fechada(s)) return d > 40 ? q : -1;
+    if (this.urbano(s, d) > 0.35 || (d < 135 && this.belt(s, 1) !== 'mata' && this.belt(s, -1) !== 'mata')) return -1;
+    // manchas grandes com borda torta; na pampa sobra só o capão e a mata da sanga
+    const n = vnoise2(x / 210, z / 210, 83) * 0.62 + vnoise2(x / 64, z / 64, 84) * 0.38;
+    return n > ABERTO[b] ? q : -1;
   }
   /** fim do campo: linha de mata que fecha o horizonte, baixa e cheia na frente, alta de tronco comprido atrás.
    *  Na pampa ela só aparece de vez em quando (mata de sanga); no resto, só abre em clareira. */
