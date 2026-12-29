@@ -43,6 +43,61 @@ export function ceu(h: number): Ceu {
     dir: new THREE.Vector3(s * 0.75, 0.45 + Math.max(0, y) * 0.7, 0.62).normalize(),
   };
 }
+/** lata de 350 ml de marca inventada: nome, sabor, cor de baixo, cor de cima e cor do detalhe */
+export function lataDe(nome: string, sabor: string, a: string, b: string, c: string): THREE.Group {
+  const g = new THREE.Group(), lt = (p: [number, number][]): THREE.BufferGeometry => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 64);
+  const rot = tela(1024, 512, (x) => {
+    const f = x.createLinearGradient(0, 0, 0, 512);
+    f.addColorStop(0, b);
+    f.addColorStop(1, a);
+    x.fillStyle = f;
+    x.fillRect(0, 0, 1024, 512);
+    for (const o of [0, 512]) {
+      x.save();
+      x.translate(o + 256, 256);
+      // onda clara atrás do nome e bolhas
+      x.fillStyle = c;
+      x.beginPath();
+      x.moveTo(-256, 70);
+      x.bezierCurveTo(-120, 10, 90, 150, 256, 60);
+      x.lineTo(256, 104);
+      x.bezierCurveTo(90, 190, -120, 60, -256, 116);
+      x.fill();
+      x.fillStyle = 'rgba(255,255,255,0.22)';
+      for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(((i * 97) % 480) - 240, ((i * 61) % 460) - 230, 4 + ((i * 13) % 13), 0, 7); x.fill(); }
+      x.rotate(-0.12);
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.font = 'italic 900 118px "Barlow Condensed", "Arial Narrow", sans-serif';
+      x.lineJoin = 'round';
+      x.lineWidth = 20;
+      x.strokeStyle = a;
+      x.strokeText(nome, 0, -40);
+      x.fillStyle = '#ffffff';
+      x.fillText(nome, 0, -40);
+      x.rotate(0.12);
+      x.font = '800 44px "Barlow Condensed", "Arial Narrow", sans-serif';
+      x.fillStyle = '#ffffff';
+      x.fillText(`sabor ${sabor}`, 0, 165);
+      x.font = '700 26px "Barlow Condensed", "Arial Narrow", sans-serif';
+      x.fillText('350 ml', 0, 212);
+      x.restore();
+    }
+  });
+  const al = acoInox();
+  const corpo = new THREE.Mesh(lt([[0.0322, 0.0125], [0.0332, 0.0155], [0.0332, 0.06], [0.0332, 0.1035], [0.0322, 0.107]]), new THREE.MeshPhysicalMaterial({ map: rot, roughness: 0.3, metalness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.2 }));
+  const fundo = new THREE.Mesh(lt([[0, 0.008], [0.02, 0.006], [0.0245, 0.0005], [0.0262, 0.0008], [0.0322, 0.0125]]), al);
+  const topo = new THREE.Mesh(lt([[0.0322, 0.107], [0.028, 0.1165], [0.0276, 0.119], [0.0284, 0.121], [0.0276, 0.1222], [0.0264, 0.121], [0.0258, 0.1165], [0.0244, 0.1168], [0.0236, 0.1178], [0, 0.1178]]), al);
+  const anel = new THREE.Mesh(new THREE.TorusGeometry(0.0062, 0.0013, 10, 28).rotateX(Math.PI / 2).scale(1, 1, 1.35), al);
+  anel.position.set(0, 0.1192, 0.0075);
+  const lin = new THREE.Mesh(new THREE.CylinderGeometry(0.0046, 0.0046, 0.0012, 20).scale(1, 1, 1.5), al);
+  lin.position.set(0, 0.1188, -0.0035);
+  const boca = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.0004, 28).scale(0.85, 1, 1.15), new THREE.MeshStandardMaterial({ color: 0x8e9398, metalness: 0.9, roughness: 0.45 }));
+  boca.position.set(0, 0.1181, -0.0125);
+  g.add(corpo, fundo, topo, anel, lin, boca);
+  g.rotation.y = -1.9;
+  return g;
+}
 export class Lateral extends Salao {
   private caixa!: THREE.Group;
   private coisas = new THREE.Group();
@@ -215,7 +270,8 @@ export class Lateral extends Salao {
     f.add(this.fogo);
     this.bafo.mesh.position.set(0.05, 0.19, 0.02);
     f.add(this.bafo.mesh);
-    const lata = new THREE.Mesh(lt([[0, 0.003], [0.024, 0.001], [0.027, 0.005], [0.033, 0.014], [0.033, 0.06], [0.033, 0.104], [0.029, 0.114], [0.0275, 0.117], [0.0265, 0.114], [0, 0.1135]]), new THREE.MeshPhysicalMaterial({ color: 0xb8c81e, metalness: 0.55, roughness: 0.28, clearcoat: 0.6 }));
+    // lata de refrigerante de verdade: corpo com rótulo, pescoço e fundo de alumínio, tampa funda com anel
+    const lata = lataDe('Uvita', 'uva', '#5b1f8c', '#8f3fc4', '#f3d23a');
     lata.position.set(0.27, 0, -0.2);
     const pn = new THREE.PlaneGeometry(0.17, 0.12, 40, 28).rotateX(-Math.PI / 2), pp = pn.attributes.position;
     for (let i = 0; i < pp.count; i++) {

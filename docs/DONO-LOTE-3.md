@@ -520,3 +520,7 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T63** Acessórios de acampamento na oficina: banquinho de ripa, banco bonito, cadeira de abrir e fechar, com cores por listra (combinações de cores de time, sem escudo nem nome) e adesivo do próprio jogador.
 - **T64** Quem senta no banquinho pega o prato: UMA MÃO SEGURA O PRATO, a outra come. Não precisa comer na tampa. Vale para os amigos em volta.
 - **T65** Editor de montar logo com formas (já existe o de adesivos): o jogo não traz escudo de clube; desenho do jogador precisa de denúncia e remoção (regra da loja e marca do clube continua valendo).
+- **T66** FRIGOBAR que abre (referência `/home/user/ref-ouro/cozinha/frigobar.png`): prateleira de arame, latas deitadas em cima, garrafinhas, potes de iogurte e pudim, caixinhas, porta com garrafa e sucos. Marcas FICTÍCIAS com rótulo (Uvita, Laranjeta...), nunca lata lisa.
+- **T67** O frigobar e a caixa são o INVENTÁRIO do caminhão (não do motorista), dividido com quem está no comboio: cada item que toma ou come some dali. Arruma antes de cada viagem, tipo a bolsa.
+- **T68** Comprar antes da viagem sai bem mais barato que na estrada.
+- **T69** VALIDADE: fruta e fresco vencem depressa, enlatado dura. Durante a viagem não vence; ao preparar a próxima, o vencido fica travado e não pode ser levado. Conta o tempo do jogo e o tempo fora do jogo.
