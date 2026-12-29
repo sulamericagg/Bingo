@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { BlobShadows } from '../../3d/nature';
-
+import { Lamps } from '../../3d/road/lamps';
 import { Places } from '../../3d/road/places';
 import { retroU } from '../../3d/road/retro';
 import { HALF, type Road } from '../../3d/road/road';
@@ -24,6 +24,7 @@ import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
 import { motor } from '../garimpo/sound';
 import { CARGO, TOWNS, type Job } from './freight';
+import type { Mates } from './mates';
 import { limitAt, route, START } from './route';
 
 const FOG_OF = [0.0155, 0.0115, 0.0085, 0.0058];
@@ -35,6 +36,7 @@ const _v2 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _m = new THREE.Matrix4();
+const UP = new THREE.Vector3(0, 1, 0);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export type View = 'cabine' | 'fora' | 'longe' | 'patio' | 'carga';
@@ -42,7 +44,18 @@ export class Drive {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 1500);
   readonly truck: Hauler;
-  readonly ctl: RigInput = { steer: 0, gas: 0, brake: 0, simple: true, cruise: 0 };
+  readonly ctl: RigInput = { steer: 0, gas: 0, brake: 0, simple: true, cruise: 0, sel: 1 };
+  /** freio de mão, retardador (0 a 3), seta (−1 esquerda, 1 direita), pisca-alerta */
+  hand = false;
+  ret = 0;
+  blink = 0;
+  hazard = false;
+  /** tanque 0..1 */
+  fuel = 1;
+  /** espelho na tela: 0 não, 1 esquerdo, 2 direito */
+  mirror = 0;
+  private lamps: Lamps;
+  private turned = 0;
   view: View = 'patio';
   /** vista parada em que a câmera já está (pátio, carga) */
   private still: View | '' = '';
@@ -86,6 +99,11 @@ export class Drive {
   load = 0;
   loadTo = 0;
   onHit: ((k: number) => void) | null = null;
+  /** caminhões dos amigos (comboio) */
+  mates: Mates | null = null;
+  /** frete atual: só quem está no mesmo divide a estrada */
+  jobKey = 0;
+  private crowd: Body[] = [];
 
   constructor(
     readonly renderer: THREE.WebGLRenderer,
@@ -105,7 +123,8 @@ export class Drive {
     this.cart.root.add(this.cartBody);
     this.cart.legs.position.y = 0.42;
     scene.add(this.truck.root, this.cart.root);
-    this.shade = new BlobShadows(scene, 26, 0.8);
+    this.shade = new BlobShadows(scene, 40, 0.8);
+    this.lamps = new Lamps(scene, 24);
     for (const s of [1, -1]) {
       const b = beam(11, 2.4);
       b.position.set(s * 0.95, 1, 5.95);
@@ -119,8 +138,9 @@ export class Drive {
   }
 
   /** troca de rota (com a tela fechada): estrada nova, conjunto no pátio de saída */
-  async open(job: Job, at: number | null, tick: (k: number) => Promise<void>): Promise<void> {
+  async open(job: Job, at: number | null, tick: (k: number) => Promise<void>, slot = 0): Promise<void> {
     this.close();
+    this.jobKey = job.seed;
     this.tons = CARGO[job.cargo].t;
     const road = (this.road = route(job.seed, job.km));
     this.goal = TOWNS[job.to];
@@ -133,7 +153,7 @@ export class Drive {
     const rig = (this.rig = new Rig(road, 1, LEN));
     rig.engine = this.engine = new Driveline();
     rig.coupled = true;
-    rig.placeAt(at ?? START, LANE);
+    rig.placeAt(at ?? START + slot * 24, LANE);
     rig.onHit = (k) => this.onHit?.(k);
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], bogie: [1.3, 0, -1.3] });
     this.traffic = new Traffic(road, this.group, [6, 8, 10, 12][this.tier], (s) => limitAt(road, s) / 3.6, rig.s, [430, 500, 640, 720][this.tier]);
@@ -199,7 +219,20 @@ export class Drive {
     this.atmos.drive({ hour: this.hour, rain: this.rain, storm: 0, cloud: this.sky === 'clear' ? 0.08 : this.sky === 'cloudy' ? 0.6 : 0.85, fog: 0, heat: 0, wind: 0.25, flash: 0 });
     if (this.load !== this.loadTo) this.setLoad(this.load < this.loadTo ? Math.min(this.loadTo, this.load + dt * 0.42) : Math.max(this.loadTo, this.load - dt * 0.42));
     rig.loadT = this.tons * this.load;
+    this.engine.retarder = this.ret;
+    // consumo: marcha lenta, mais o que o motor faz de força (peso e subida pedem mais acelerador)
+    this.fuel = Math.max(0, this.fuel - dt * (0.00004 + 0.00115 * (ctl.gas || (ctl.cruise > 0 ? 0.45 : 0)) * Math.min(1.4, this.engine.rpm / 1600) * (0.55 + rig.massT / 80)));
+    if (this.fuel <= 0) ctl.gas = ctl.cruise = 0;
+    // a seta desliga sozinha depois da curva ou da troca de faixa
+    if (this.blink) {
+      this.turned = ctl.steer * this.blink > 0.25 ? 1 : this.turned > 0 && Math.abs(ctl.steer) < 0.08 ? this.turned + dt : this.turned;
+      if (this.turned > 1.8) this.blink = this.turned = 0;
+    } else this.turned = 0;
+    const foot = ctl.brake;
+    if (this.hand) ctl.brake = 1;
     rig.gripK = 1 - this.rain * 0.28;
+    this.where();
+    this.mates?.step(dt, rig, this.bodies, this.road.L, this.jobKey);
     this.feel.advance(dt, (h) => {
       rig.step(h, ctl);
       this.tail.hold(rig, h);
@@ -208,6 +241,7 @@ export class Drive {
       if (rig.v > 0 && room < 40) rig.v = Math.min(rig.v, Math.max(0, room * 0.35));
       this.cars(h);
     });
+    ctl.brake = foot;
     this.tail.update(rig.s, dt);
     if (rig.s > this.road.L - 520) this.front.update(rig.s, dt);
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, false, 1);
@@ -216,8 +250,8 @@ export class Drive {
   }
   tons = 22;
 
-  /** trânsito e batida: macia, sempre com limite de tranco */
-  private cars(h: number): void {
+  /** onde estão o cavalo e a carreta na estrada */
+  private where(): void {
     const { rig } = this;
     const b = this.bodies;
     b[0].s = rig.s;
@@ -229,10 +263,21 @@ export class Drive {
     this.road.project(u.x, u.z, rig.s - LEN, PR);
     b[1].s = PR.s;
     b[1].lat = PR.lat;
-    b[1].v = rig.v;
+    b[1].v = rig.coupled ? rig.v : 0;
     b[1].fore = LEN;
     b[1].aft = 2.2;
-    this.traffic.step(h, b);
+  }
+  /** trânsito e batida: macia, sempre com limite de tranco */
+  private cars(h: number): void {
+    const { rig } = this;
+    const b = this.bodies;
+    this.where();
+    this.mates?.touch(h, rig, b);
+    const all = this.crowd;
+    all.length = 0;
+    all.push(...b);
+    if (this.mates) all.push(...this.mates.solid);
+    this.traffic.step(h, all);
     this.hitT -= h;
     let stuck = false;
     for (const c of this.traffic.cars) {
@@ -272,6 +317,7 @@ export class Drive {
     feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels }]);
     this.traffic.draw(feel.k, rig.s - 260, rig.s + this.land.ahead + 60);
     this.cam(dt, snap);
+    this.mates?.pose(this.road, dt, this.camera);
     this.shades();
     const L = this.atmos.env.sky.light;
     const dark = this.dark;
@@ -280,6 +326,7 @@ export class Drive {
     const inCab = this.view === 'cabine';
     beamU.uK.value = f * (this.tier >= 2 ? 0.5 : 1);
     this.beams.visible = f > 0.05 && !inCab;
+    this.signals(on);
     const yaw = feel.at(-1, 3);
     const sx = Math.sin(yaw);
     const cz = Math.cos(yaw);
@@ -315,13 +362,13 @@ export class Drive {
     this.shift = Math.max(0, this.shift - dt);
     const name = g < 0 ? 'R' : String(Math.max(1, g));
     const kmh = this.kmh;
-    truck.cockpit.tick(dt, { steer: this.feel.steer.v, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: 1, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
+    truck.cockpit.tick(dt, { steer: this.feel.steer.v, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
     if (!inCab) return;
-    truck.cluster.update(dt, { kmh, rpm: Math.min(1, engine.rpm / 2600), gear: name, fuel: 1, temp: 0.5, tell: [false, false, on, false, rig.dmg > 40, truck.glass.fog > 0.3, truck.glass.wipe > 0, this.ctl.cruise > 0], km: rig.s / 1000, goal: this.goal }, this.dark);
+    truck.cluster.update(dt, { kmh, rpm: Math.min(1, engine.rpm / 2600), gear: name, fuel: this.fuel, temp: 0.5, tell: [this.hazard || this.blink < 0, this.hazard || this.blink > 0, on, false, rig.dmg > 40, truck.glass.fog > 0.3, truck.glass.wipe > 0, this.ctl.cruise > 0], km: rig.s / 1000, goal: this.goal }, this.dark);
     truck.nav.draw(dt, this.map);
   }
   private pts: [number, number, number][] = Array.from({ length: 16 }, () => [0, 0, 0]);
-  private map = (x: CanvasRenderingContext2D, w: number, h: number): void => {
+  map = (x: CanvasRenderingContext2D, w: number, h: number): void => {
     const t = this.rig.tr;
     const c = Math.cos(t.yaw);
     const s = Math.sin(t.yaw);
@@ -350,6 +397,9 @@ export class Drive {
       const p = c.car.root;
       if (p.visible) put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3, c.len + 1.8, 0);
     }
+    if (this.mates)
+      for (const m of this.mates.all.values())
+        for (const [o, l, fwd] of m.on && m.pal!.root.visible ? ([[m.pal!.root, 9.4, 1.9], [m.cart!.root, LEN + 5.5, LEN * 0.42]] as const) : []) put(o.position.x, o.position.y, o.position.z, o.rotation.y, o.rotation.x, 4.2, l, fwd);
     im.count = n;
     im.instanceMatrix.needsUpdate = true;
   }
@@ -428,7 +478,106 @@ export class Drive {
     cam.updateProjectionMatrix();
     this.land.update(cam, dt, this.rig.s, this.rain);
     if (inCab) this.truck.cockpit.mirrorPass(this.renderer, this.scene, this.tier);
+    this.sideView();
     this.atmos.render(dt);
+    if (this.mirror) this.inset(W, H);
+  }
+  /* ---------------- espelho na tela ---------------- */
+  private mc = new THREE.PerspectiveCamera(34, 0.68, 0.2, 170);
+  private mrt: THREE.WebGLRenderTarget | null = null;
+  private mq: { s: THREE.Scene; c: THREE.OrthographicCamera; m: THREE.MeshBasicMaterial } | null = null;
+  private mn = 0;
+  private sideView(): void {
+    if (!this.mirror) return;
+    if (this.mrt && this.mn++ % (this.tier >= 2 ? 3 : 5)) return;
+    this.mrt ??= new THREE.WebGLRenderTarget([96, 128, 176, 240][this.tier], [141, 188, 259, 353][this.tier], { type: THREE.HalfFloatType });
+    const { feel, renderer: r } = this;
+    const sd = this.mirror === 1 ? 1 : -1;
+    const yaw = feel.at(-1, 3);
+    _v.set(sd * 1.62, 2.55, 4.9).applyAxisAngle(UP, yaw);
+    this.mc.position.set(feel.at(-1, 0) + _v.x, feel.at(-1, 1) + _v.y, feel.at(-1, 2) + _v.z);
+    this.mc.rotation.set(-0.075, yaw + sd * 0.12, 0, 'YXZ');
+    const was = r.getRenderTarget();
+    const su = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    r.setRenderTarget(this.mrt);
+    r.render(this.scene, this.mc);
+    r.setRenderTarget(was);
+    r.shadowMap.autoUpdate = su;
+  }
+  /** retângulo do espelho em pontos da tela: [direita, topo, largura, altura] */
+  readonly mirrorAt = [64, 14, 92, 135];
+  private inset(W: number, H: number): void {
+    const { renderer: r } = this;
+    if (!this.mq) {
+      const m = new THREE.MeshBasicMaterial({ map: this.mrt!.texture, depthTest: false, side: THREE.DoubleSide });
+      const s = new THREE.Scene();
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: 0x08090b, depthTest: false }));
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(1.88, 1.9), m);
+      q.renderOrder = 1;
+      // espelho inverte os lados
+      q.scale.x = -1;
+      s.add(back, q);
+      this.mq = { s, c: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), m };
+    }
+    const [rt, tp, w, h] = this.mirrorAt;
+    const auto = r.autoClear;
+    r.autoClear = false;
+    r.setScissorTest(true);
+    r.setViewport(W - rt - w, H - tp - h, w, h);
+    r.setScissor(W - rt - w, H - tp - h, w, h);
+    r.render(this.mq.s, this.mq.c);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, W, H);
+    r.autoClear = auto;
+  }
+  /* ---------------- luzes do conjunto ---------------- */
+  private signals(on: boolean): void {
+    const { ctl, rig, lamps } = this;
+    const cam = this.camera.position;
+    lamps.begin();
+    const stop = (ctl.brake > 0.05 || this.hand) && rig.gear > 0 ? 1 : 0;
+    const beat = this.time % 0.76 < 0.4;
+    const L = beat && (this.hazard || this.blink < 0) ? 1 : 0;
+    const R = beat && (this.hazard || this.blink > 0) ? 1 : 0;
+    const c = this.cart.root;
+    const t = this.truck.root;
+    const rear = this.cartRear;
+    for (const s of [1, -1]) {
+      const b = s > 0 ? L : R;
+      if (rig.coupled) {
+        lamps.put(c, s * 1.02, 1.12, rear, stop ? 0.62 : 0.34, 0xff2a14, stop ? 1 : on ? 0.5 : 0, true, cam);
+        lamps.put(c, s * 0.82, 1.12, rear, 0.55, 0xff9a1c, b, true, cam);
+        if (rig.gear < 0) lamps.put(c, s * 0.66, 1.12, rear, 0.4, 0xffffff, 0.9, true, cam);
+      } else {
+        lamps.put(t, s * 0.95, 0.9, -1.75, stop ? 0.6 : 0.34, 0xff2a14, stop ? 1 : on ? 0.5 : 0, true, cam);
+        lamps.put(t, s * 0.75, 0.9, -1.75, 0.5, 0xff9a1c, b, true, cam);
+      }
+      lamps.put(t, s * 1.2, 0.9, 5.62, 0.55, 0xff9a1c, b, false, cam);
+    }
+    lamps.end();
+  }
+  /** z da lanterna traseira da carreta */
+  private cartRear = -1.72;
+  /* ---------------- engate ---------------- */
+  /** 'soltar' com a carreta presa, 'engatar' com o pino no lugar, null se não dá agora */
+  get hookable(): 'soltar' | 'engatar' | null {
+    const { rig } = this;
+    if (Math.abs(rig.v) > 0.25) return null;
+    if (rig.coupled) return this.hand ? 'soltar' : null;
+    const u = rig.tl[0];
+    const px = u.x + Math.sin(u.yaw) * u.len;
+    const pz = u.z + Math.cos(u.yaw) * u.len;
+    const qx = rig.tr.x + Math.sin(rig.tr.yaw) * 0.35;
+    const qz = rig.tr.z + Math.cos(rig.tr.yaw) * 0.35;
+    return Math.hypot(px - qx, pz - qz) < 1.3 && Math.abs(wrap(u.yaw - rig.tr.yaw)) < 0.6 ? 'engatar' : null;
+  }
+  hook(): void {
+    const { rig } = this;
+    const k = this.hookable;
+    if (!k) return;
+    rig.coupled = k === 'engatar';
+    this.cart.legs.position.y = rig.coupled ? 0.42 : 0;
   }
   /** encosta e endireita na faixa (socorro) */
   rescue(): void {
