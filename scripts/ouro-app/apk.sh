@@ -21,6 +21,7 @@ fi
 export KEYSTORE_PROPS
 
 echo "== 1/4 jogo (o build falha se entrar qualquer coisa do outro aplicativo)"
+npx tsc --noEmit -p .
 fila npx vite build --logLevel warn
 echo "== 2/4 projeto Android"
 CAP=$(npx cap sync android 2>&1) || { echo "$CAP"; exit 1; }
