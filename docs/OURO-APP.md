@@ -18,6 +18,15 @@ npm run ouro:apk              # teste: dinheiro cheio
 npm run ouro:apk -- --loja    # sem dinheiro cheio
 ```
 
+Refazer o APK quando outra equipe entregar:
+
+```
+cd /home/user/wt-ouroapp
+git merge wip/viagem            # ou wip/empresa, wip/gente, wip/brasil, wip/som, origin/wip/principal
+# aumente "versao" e "codigo" em src/ouro-app/versao.json
+npm run ouro:apk
+```
+
 Um comando faz tudo: monta o jogo, atualiza o projeto Android, gera, assina e confere pacote, nome, versão, assinatura e permissões. O arquivo sai em `release/`. A chave de assinatura é a mesma do Bloop World (`android/keystore.properties`, fora do repositório; `KEYSTORE_PROPS=/caminho` aponta para outro lugar).
 
 Outros comandos: `npm run ouro:dev` abre no navegador; `npm run ouro:arte` refaz ícone, abertura e foto do menu a partir do caminhão do jogo.
@@ -41,6 +50,8 @@ Duas travas fazem o build falhar:
 
 Textos só do aplicativo usam a chave `otapp.` e ficam fora do pacote do Bloop World.
 
+Nos dois lados os adesivos das máquinas são os mesmos desenhos; no aplicativo o build troca o letreiro "Bloop" por "Ross" e o rosto no miolo da engrenagem por um R.
+
 ## Provar que funciona sem internet
 
 ```
@@ -49,7 +60,14 @@ node scripts/ouro-app/telas.mjs <pasta>          # abertura, menu, ajustes, idio
 node --import ./scripts/ouro-app/aviao.mjs scripts/dev/ouro-viagem.mjs <pasta> http://ouro.local/    # viagem inteira
 ```
 
-O navegador do teste abre desligado da rede. Qualquer pedido para fora é recusado, aparece na lista e reprova o teste.
+O navegador do teste abre desligado da rede. Qualquer pedido para fora é recusado, aparece na lista e reprova o teste. O teste também anota tudo o que o jogo escreve em texturas e reprova se aparecer "Bloop" num adesivo.
+
+## O que ainda não existe no aplicativo
+
+- Comboio e aba Online: escondidos até haver servidor e identidade próprios.
+- Mapa do Brasil e personagens realistas: entram por `src/ouro-app`.
+- Música do menu e rádio: dependem da equipe de som.
+- Cerca de 200 textos do jogo ainda aparecem em português nos outros idiomas (as equipes Empresa e Viagem traduzem os seus).
 
 ## O que falta para a loja
 

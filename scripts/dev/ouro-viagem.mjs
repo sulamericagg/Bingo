@@ -139,13 +139,20 @@ try {
     const S = () => T(() => { const o = window.__ouro, d = o.drive; return { radio: o.radio, hazard: d.hazard, air: d.truck.glass.defrost, lamp: d.lamp, key: d.engine.running || d.crank > 0, window: d.window, hand: d.hand, ret: d.ret, blink: d.blink, wipe: d.truck.glass.wipe, zoom: d.zoom, phone: d.phone.mode }; });
     const press = (n, dy = 0, hold = false) => T(([n, dy, hold]) => { const o = window.__ouro, d = o.drive, V = d.camera.position.constructor; d.pose(0.001); d.camera.updateMatrixWorld(); const sw = d.truck.sw; sw.root.updateWorldMatrix(true, true); const v = sw.tip(n, new V()).project(d.camera); const x = ((v.x + 1) / 2) * innerWidth, y = ((1 - v.y) / 2) * innerHeight + dy; const el = document.elementFromPoint(x, y); const hit = window.__T.at(x, y, hold); return { n, x: Math.round(x), y: Math.round(y), em: el?.className?.baseVal ?? el?.className ?? el?.tagName }; }, [n, dy, hold]);
     let was = await S();
-    for (const [n, k, dy] of [['radio', 'radio', 0], ['hazard', 'hazard', 0], ['air', 'air', 0], ['lamp', 'lamp', 0], ['key', 'key', 0], ['window', 'window', 0], ['hand', 'hand', 0], ['ret', 'ret', 0], ['blink', 'blink', -9], ['blink', 'blink', 9], ['wiper', 'wipe', 0], ['nav', 'zoom', 0], ['phone', 'phone', 0], ['glass', 'window', 0]]) {
-      const at = await press(n, dy);
-      await T(() => window.__T.run(16));
+    // o painel só acompanha: tocar nas peças não muda nada
+    for (const n of ['radio', 'hazard', 'air', 'lamp', 'key', 'window', 'hand', 'ret', 'wiper', 'nav', 'phone', 'glass']) await press(n);
+    await T(() => window.__T.run(20));
+    ok('cabine: tocar no painel não liga nada', JSON.stringify(await S()) === JSON.stringify(was), JSON.stringify(await S()));
+    // e os botões da tela mexem cada um a sua peça
+    await T(() => (window.__T.tap('.ot-more'), window.__T.run(20)));
+    was = await S();
+    for (const [q, k] of [['.ot-rad', 'radio'], ['.ot-haz', 'hazard'], ['.ot-air', 'air'], ['.ot-lamp', 'lamp'], ['.ot-win', 'window'], ['.ot-hand', 'hand'], ['.ot-ret', 'ret'], ['.ot-bl', 'blink'], ['.ot-br', 'blink'], ['.ot-wip', 'wipe'], ['.ot-key', 'key']]) {
+      const hit = await T((q) => { const h = window.__T.tap(q); window.__T.run(20); return h; }, q);
       const now = await S();
-      ok(`cabine: ${n}`, now[k] !== was[k] && Object.keys(now).filter((q) => now[q] !== was[q]).length === 1, JSON.stringify([at, was[k], now[k]]));
+      ok(`botão ${q} mexe ${k}`, hit && now[k] !== was[k], JSON.stringify([was[k], now[k]]));
       was = now;
-      if (n === 'hazard' || n === 'window' || n === 'air') await shot('c-' + n, 'cabine');
+      if (k === 'hazard' || k === 'window' || k === 'air') await shot('c-' + k, 'cabine');
+      if (await T(() => !document.querySelector('.ot-open'))) await T(() => (window.__T.tap('.ot-more'), window.__T.run(20)));
     }
     await T(() => window.__T.run(60));
     await shot('c-1', 'cabine');
