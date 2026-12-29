@@ -11,7 +11,7 @@ import { solidMat } from '../../model/mats';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { anchor } from '../../model/rig';
 import { type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
-import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPose } from './chassis';
+import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, susPose } from './chassis';
 import type { Spot } from '../skin/surf';
 import { type Ctx, DRAW, type Lamp, WORLD } from './parts';
 import { clean, type KitSpec, ON_CAB, type Pick, type Slot, SLOTS, STOCK } from './spec';
@@ -123,6 +123,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   const mesh: Partial<Record<'cab' | 'chassis', THREE.Group>> = {};
   let halo: THREE.Mesh | null = null;
   let dark = 0;
+  let lift = 0;
 
   const drop = (g?: THREE.Object3D) => {
     if (!g) return;
@@ -145,7 +146,9 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
         const fn = p && DRAW[s]?.[p.id];
         if (!fn || !at || (k === 'cab') !== ON_CAB.has(s)) continue;
         const one = () => fn(b, at, p.size, p.finish, c);
-        if (WORLD.has(s)) one();
+        // caminhão rebaixado: o para-lama sobe no quadro o que falta para o pneu não encostar
+        if (s === 'paralama') b.at(0, lift, 0, one);
+        else if (WORLD.has(s)) one();
         else {
           const put = () => b.at(at.at[0], at.at[1], at.at[2], one, at.rx ?? 0, at.ry ?? 0);
           if (at.both) b.both(put);
@@ -170,6 +173,12 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     const q = h.map((v) => Math.max(SUS_MIN, Math.min(SUS_MAX, Number.isFinite(v) ? v : 0))) as Sus;
     if (!force && q[0] === sus[0] && q[1] === sus[1]) return;
     sus = kit.spec.sus = q;
+    const up = Math.max(0, -0.01 - Math.min(...def.rear.map((z) => susPoint(def, q, [0, 0, z])[1])));
+    if (Math.abs(up - lift) > 0.002) {
+      lift = up;
+      draw('chassis');
+      lights();
+    }
     for (const c of [...axle.children]) drop(c);
     const g = part((b: Mb) => axles(b, def.run, q), 38);
     if (mat !== solidMat()) g.traverse((k) => { const m = k as THREE.Mesh; if (m.isMesh && m.material === solidMat()) m.material = mat; });
@@ -247,10 +256,11 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   lights();
   setSus(spec.sus ?? [0, 0], true);
   if (o.inside !== false) cab.add(part((b) => def.inside(b), 14, 0.3));
-  if (def.king) anchor(root, 'kingpin', def.king);
-  anchor(root, 'eye', def.eye);
-  anchor(root, 'steer', def.steer);
-  def.hooks.front.forEach((p, i) => anchor(root, i ? `hook_front_${i + 1}` : 'hook_front', p));
-  def.hooks.rear.forEach((p, i) => anchor(root, i ? `hook_rear_${i + 1}` : 'hook_rear', p));
+  // presos no quadro e na cabine: acompanham a suspensão
+  if (def.king) anchor(chassis, 'kingpin', def.king);
+  anchor(cab, 'eye', def.eye);
+  anchor(cab, 'steer', def.steer);
+  def.hooks.front.forEach((p, i) => anchor(chassis, i ? `hook_front_${i + 1}` : 'hook_front', p));
+  def.hooks.rear.forEach((p, i) => anchor(chassis, i ? `hook_rear_${i + 1}` : 'hook_rear', p));
   return kit;
 }

@@ -136,7 +136,7 @@ function hub(b: Mb, r: number, m: SteerModel): void {
     return;
   }
   const S = m === 'esporte' ? [0.12, Math.PI - 0.12, -Math.PI / 2] : [0.2, Math.PI - 0.2, -0.95, Math.PI + 0.95];
-  for (const a of S) spoke(b, a, 0.05, r - 0.005, m === 'esporte' ? 0.026 : 0.021, m === 'esporte' ? 0.017 : 0.015, zh + 0.004, 0, 'escovado', m === 'esporte' ? 0xb4b9be : 0xffffff, 0);
+  for (const a of S) spoke(b, a, 0.05, m === 'esporte' && a < 0 ? r * 0.82 - 0.008 : r - 0.005, m === 'esporte' ? 0.026 : 0.021, m === 'esporte' ? 0.017 : 0.015, zh + 0.004, 0, 'escovado', m === 'esporte' ? 0xb4b9be : 0xffffff, 0);
   // almofada da buzina: superelipse abaulada em couro com costura em volta
   const hx = m === 'esporte' ? 0.074 : 0.092;
   const hy = m === 'esporte' ? 0.066 : 0.071;
@@ -164,7 +164,7 @@ function hub(b: Mb, r: number, m: SteerModel): void {
     pods(b, -0.131, 0.024, zh + 0.021, -0.16);
     if (m === 'esporte') {
       // borboletas de marcha atrás do aro
-      b.use(tr('fibra', 'friso'), 0xffffff);
+      b.use(tr('fibra', 'direto', 0.4), 0x1b1d20);
       for (const s of [1, -1]) b.at(s * 0.15, 0.06, zh - 0.018, () => b.box(0.052, 0.09, 0.004, 0, 0, 0, 0.002), 0, 0, s * -0.3);
     }
   });
@@ -331,7 +331,7 @@ function truck(b: Mb, r: number): void {
         const y = (1 - w) * 0.0156;
         b.use(tr('plastico', 'direto', 0.75), 0x24272b).box(0.0288, 0.0134, 0.0055, x, y, 0.0028, 0.002);
         b.use(tr('liso', 'direto', 0.6), 0xdfe5ea, 0.5);
-        mark(b, K[i], 0.0036, 0.0059);
+        b.at(x, y, 0, () => mark(b, K[i], 0.0042, 0.0059));
       }
     }, 0, s * 0.2, 0);
   }
@@ -567,7 +567,7 @@ const NEW: Partial<Record<SteerModel, (b: Mb, r: number) => void>> = {
     b.use(tr('couro', 'volante'), W);
     torus(b, () => r, () => 0.0066, 0, TAU, 120, 10);
     // cinco raios de barra quadrada torcida
-    for (let i = 0; i < 5; i++) b.at(0, 0, 0, () => {
+    for (const a of [0.06, Math.PI - 0.06, -0.8, Math.PI + 0.8, -Math.PI / 2]) b.at(0, 0, 0, () => {
       b.use(tr('liso', 'raio', 0.14, 1), W);
       smooth(b, (u, v) => {
         const q = v * TAU + u * 7;
@@ -575,7 +575,7 @@ const NEW: Partial<Record<SteerModel, (b: Mb, r: number) => void>> = {
         return [0.04 + (r - 0.046) * u, Math.cos(q) * k, zh * (1 - u * u) + Math.sin(q) * k];
       }, 40, 16, false, true);
       b.lathe([[0.0125, r - 0.03], [0.014, r - 0.022], [0.0125, r - 0.014]], 'x', 0, 0, -0.003, 18);
-    }, 0, 0, Math.PI / 2 + (i / 5) * TAU);
+    }, 0, 0, a);
     b.use(tr('couro', 'volante'), W).lathe([[0, 0.014], [0.05, 0.012], [0.057, 0.004], [0.057, -0.02]].reverse() as [number, number][], 'z', 0, 0, zh, 44);
     b.at(0, 0, zh + 0.0135, () => badge(b, 0, 0.043));
   },

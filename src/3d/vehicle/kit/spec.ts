@@ -3,7 +3,7 @@
  *  Uma peça serve em todo chassi que tenha o encaixe; tamanho e acabamento são números/nomes.
  *  O que está aqui vai no save e na rede. Malhas em parts.ts, chassis em chassis.ts.
  * ============================================================ */
-export type ChassisId = 'avancado' | 'bicudo' | 'toco' | 'vovo' | 'caixote' | 'gota';
+export type ChassisId = 'avancado' | 'bicudo' | 'toco' | 'vovo' | 'caixote' | 'gota' | 'tita';
 export const SLOTS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'grade', 'luzteto', 'paralama', 'roda', 'pneu'] as const;
 export type Slot = (typeof SLOTS)[number];
 /** presas na cabine (balançam com ela); as outras ficam no chassi */

@@ -13,7 +13,7 @@ import { clamp, type Mb, rpoly, type P2, type P3 } from '../../model/mb';
 import { S } from '../../model/mats';
 import { K, seam, seat, tailLamp } from '../../model/parts';
 import { along, type Ctx, type Front, roundLamp, type Socket } from './parts';
-import { caixote, gota, vovo } from './rigs';
+import { caixote, gota, tita, vovo } from './rigs';
 import type { ChassisId, Slot } from './spec';
 
 export interface Chassis {
@@ -285,7 +285,7 @@ const bicudo: Chassis = {
     parachoque: { at: [0, 0.48, 0], h: 0.48, len: 1.05, front: FB },
     defletor: { at: [0, 3.58, 2.3], w: 0.98, len: 1.06, crown: 0.1 },
     escape: { at: [1.2, 1.35, 2.42], both: true, h: 2.6, len: 0.45 },
-    tanque: { at: [0.9, 0.74, 2.0], both: true, len: 1.75, w: 0.31, h: 0.62 },
+    tanque: { at: [0.9, 0.74, 2.2], both: true, len: 1.5, w: 0.31, h: 0.62 },
     saia: { at: [0, 0.4, 2.95], w: 1.225, len: 1.72, h: 0.68 },
     retrovisor: { at: [1.06, 2.66, 3.88], both: true, h: 0.8 },
     clima: { at: [0, 3.55, 1.85] },
@@ -420,4 +420,4 @@ const toco: Chassis = {
     paralama: { at: [0.79, 0, 0], w: 0.86, r: 0.42, axles: [0] },
   },
 };
-export const CHASSIS: Record<ChassisId, Chassis> = { avancado, bicudo, toco, vovo, caixote, gota };
+export const CHASSIS: Record<ChassisId, Chassis> = { avancado, bicudo, toco, vovo, caixote, gota, tita };
