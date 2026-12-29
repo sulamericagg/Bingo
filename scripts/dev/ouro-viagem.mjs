@@ -185,8 +185,8 @@ try {
   ok('sai do pátio para a pista', r0.dano === 0 && Math.abs(r0.lat + 1.9) < 0.8, JSON.stringify(r0));
   if (E.SOCARGA) { console.log(nok || bad.length ? 'FALHOU' : 'CARGA OK'); await b.close(); process.exit(nok ? 1 : 0); }
   // carro de alerta: medido a viagem inteira
-  const wide = await T(() => { const d = window.__ouro.drive; if (!d.escort) return null; const m = (window.__E = { min: 1e9, max: 0, back: 0, car: 1e9 }); const st = d.step.bind(d); d.step = (dt) => { st(dt); const e = d.escort, b = e.body, c = d.rig.tl[0]; if (d.rig.s < 230) return; const g = d.bodies[1].s - d.bodies[1].aft - b.s - b.fore; m.min = Math.min(m.min, g); if (d.rig.s < d.road.L - 120) m.max = Math.max(m.max, g); for (const q of d.traffic.cars) if (Math.abs(-q.way * 1.9 + q.off - b.lat) < 1.9) m.car = Math.min(m.car, Math.abs(q.s - b.s) - q.len / 2 - b.fore); }; return true; });
-  if (wide) await T(() => { const d = window.__ouro.drive; const c = d.traffic.cars.filter((q) => q.way > 0); c[0].s = d.escort.body.s - 22; c[0].v = 14; c[1].s = d.rig.s + 45; c[1].v = 9; if (c[2]) (c[2].s = d.escort.body.s - 45), (c[2].v = 16); });
+  const wide = await T(() => { const d = window.__ouro.drive; if (!d.escort) return null; const m = (window.__E = { min: 1e9, max: 0, back: 0, car: 1e9, pmin: 1e9, pmax: 0, pcar: 1e9, abre: 0, cruza: 0 }); const st = d.step.bind(d); d.step = (dt) => { st(dt); const e = d.escort, b = e.body, c = d.rig.tl[0]; if (d.rig.s < 230) return; const pb = d.pilot.body; if (d.rig.s > 400 && d.rig.s < d.road.L - 320) { const pg = pb.s - pb.aft - d.rig.s - d.bodies[0].fore; m.pmin = Math.min(m.pmin, pg); m.pmax = Math.max(m.pmax, pg); for (const q of d.traffic.cars) { if (q.way > 0) m.pcar = Math.min(m.pcar, Math.abs(q.s - pb.s) - q.len / 2 - pb.fore); else if (Math.abs(q.s - d.rig.s) < 6 && !q.hurt) { m.cruza++; m.abre = Math.max(m.abre, q.off); } } } const g = d.bodies[1].s - d.bodies[1].aft - b.s - b.fore; m.min = Math.min(m.min, g); if (d.rig.s < d.road.L - 120) m.max = Math.max(m.max, g); for (const q of d.traffic.cars) if (Math.abs(-q.way * 1.9 + q.off - b.lat) < 1.9) m.car = Math.min(m.car, Math.abs(q.s - b.s) - q.len / 2 - b.fore); }; return true; });
+  if (wide) await T(() => { const d = window.__ouro.drive; const c = d.traffic.cars.filter((q) => q.way > 0); c[0].s = d.escort.body.s - 22; c[0].v = 14; c[1].s = d.rig.s + 120; c[1].v = 9; if (c[2]) (c[2].s = d.escort.body.s - 45), (c[2].v = 16); });
   await shot('1-saida', 'fora');
   // volante solto e automático ligado: o rumo não pode mudar sozinho
   const st = await T(() => { const o = window.__ouro; return o.drive.road.stops.map((q) => ({ s: q.s, kind: q.kind, side: q.side, h: q.half })); });
@@ -214,7 +214,7 @@ try {
   await shot('2-estrada-painel', 'fora');
   if (wide) {
     // de lado e de trás, com a escolta inteira no quadro
-    for (const [n, a, view] of [['3-escolta-perto', 2.5, 'longe'], ['3-escolta-longe', 0.35, 'longe'], ['3-escolta-lado', 1.45, 'longe']]) { await T((a) => { const l = window.__ouro.drive.look; l.yaw = a; l.t = -9; }, a); await shot(n, view); }
+    for (const [n, a, view] of [['3-escolta-perto', 2.5, 'longe'], ['3-escolta-longe', 0.35, 'longe'], ['3-escolta-lado', 1.45, 'longe'], ['3-escolta-frente', 3.14, 'longe']]) { await T((a) => { const l = window.__ouro.drive.look; l.yaw = a; l.t = -9; }, a); await shot(n, view); }
     await T(() => { window.__ouro.drive.look.yaw = 0; });
   }
   // posto: entra no pátio, para ao lado da bomba, abastece e sai
@@ -245,7 +245,7 @@ try {
   await T(() => { window.__T.run(20); window.__T.tap('.ot-box'); window.__T.run(20); });
   const r5 = await T(async (L) => window.__T.drive({ v: 4, stop: L + 18 + 4.4, path: [[0, -19.6]], max: 6000 }), L);
   ok('estaciona de novo', (await T(() => window.__ouro.drive.park)) === 1, JSON.stringify(r5));
-  if (wide) { const e = await T(() => window.__E); ok('escolta: nunca encosta na carreta nem em carro, e não fica para trás', e.min > 1.5 && e.car > 0.3 && e.max < 75, JSON.stringify(e)); }
+  if (wide) { const e = await T(() => window.__E); ok('escolta: nunca encosta na carreta nem em carro, e não fica para trás', e.min > 1.5 && e.car > 0.3 && e.max < 75, JSON.stringify(e)); ok('viatura: à frente sem encostar em ninguém, e a outra mão abre espaço', e.pmin > 6 && e.pmax < 95 && e.pcar > 0.3 && (!e.cruza || e.abre > 1), ''); }
   // sólidos: tenta atravessar a parede do galpão, no fim da prova, com o dano guardado
   const tap = await T(() => { window.__T.run(12); return window.__T.tap('.ot-go'); });
   for (const k of [0.75, 0.4]) { await T((k) => { const o = window.__ouro; for (let i = 0; i < 900 && o.stage === 'fim' && o.drive.load > k; i++) window.__T.run(1); }, k); await shot('10-descarga-' + k * 100); }

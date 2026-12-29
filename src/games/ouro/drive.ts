@@ -40,6 +40,7 @@ import { Radars } from '../../3d/road/radar';
 import type { Box } from '../../3d/road/solids';
 import { BackCam } from '../../3d/vehicle/backcam';
 import { Tailing } from '../../3d/road/escort';
+import { Pilot } from '../../3d/road/pilot';
 import { Loader } from '../../3d/vehicle/loader';
 
 const FOG_OF = [0.0155, 0.0115, 0.0085, 0.0058];
@@ -116,6 +117,8 @@ export class Drive {
   private loader: Loader | null = null;
   /** carro de alerta atrás da carga larga */
   escort: Tailing | null = null;
+  /** viatura que abre caminho para a carga larga */
+  pilot: Pilot | null = null;
   /** setas verdes até a carreta e até a vaga */
   private arrows!: Arrows;
   private ghostBox: Box | null = null;
@@ -300,6 +303,8 @@ export class Drive {
     if (this.haul.wide) {
       this.where();
       this.escort = new Tailing(this.group, road, this.bodies[1]);
+      this.pilot = new Pilot(this.group, road, 175, road.L - 75);
+      this.pilot.reset(rig.s);
     }
     this.loadTo = this.load;
     await tick(0.6);
@@ -322,7 +327,7 @@ export class Drive {
   }
   close(): void {
     this.loader?.dispose();
-    this.loader = this.escort = this.ghostBox = null;
+    this.loader = this.escort = this.pilot = this.ghostBox = null;
     if (!this.land) return;
     this.land.dispose();
     this.scene.remove(this.group);
@@ -393,6 +398,7 @@ export class Drive {
       // no pátio de chegada ele espera longe: o galpão precisa da saída livre
       this.escort.hold = rig.s > this.road.L - 60 ? 34 : !rig.coupled || this.load < 1 ? 24 : 0;
       this.escort.pose(dt, this.blink, this.hazard, this.dark);
+      this.pilot!.pose(dt, this.dark);
     }
     this.warn(dt);
     this.tail.update(rig.s, dt);
@@ -596,7 +602,10 @@ export class Drive {
     if (this.escort) {
       this.escort.step(h, b[1], b[0].v, this.traffic.cars);
       all.push(this.escort.body);
+      this.pilot!.step(h, b[0], rig.coupled && rig.s > 90, this.traffic.cars);
+      all.push(this.pilot!.body);
     }
+    this.traffic.open = this.haul.wide && rig.s > 60 ? [rig.s - 30, rig.s + 210] : null;
     this.traffic.step(h, all);
     this.hitT -= h;
     let stuck = false;
@@ -733,6 +742,8 @@ export class Drive {
     if (this.escort) {
       const p = this.escort.car.root;
       put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3, 6.4, 0);
+      const q = this.pilot!.car.root;
+      put(q.position.x, q.position.y, q.position.z, q.rotation.y, q.rotation.x, 3, 6.4, 0);
     }
     for (const c of this.traffic.cars) {
       const p = c.car.root;
@@ -964,6 +975,7 @@ export class Drive {
     this.traffic.clear(this.rig.s - 24, this.rig.s + 24);
     this.where();
     this.escort?.reset(this.bodies[1]);
+    this.pilot?.reset(this.rig.s);
     this.feel.snap();
     this.pose(1, true);
   }

@@ -40,6 +40,8 @@ export interface One {
 const O = [0, 0, 0, 0, 0];
 export class Traffic {
   readonly cars: One[] = [];
+  /** carga larga: neste trecho quem vem na outra mão vai para o acostamento e diminui */
+  open: [number, number] | null = null;
   private seed = 7;
   constructor(
     private road: Road,
@@ -88,7 +90,12 @@ export class Traffic {
       // curva fechada pede menos: aceleração lateral de 2,2 m/s²
       road.sample(c.s + c.way * 25, O);
       const turn = Math.sqrt(2.2 / Math.max(1e-4, Math.abs(O[4])));
-      const v0 = Math.max(4, Math.min(this.limit(c.s) * c.k, turn));
+      const give = c.way < 0 && this.open && c.s > this.open[0] && c.s < this.open[1] ? 1.75 : 0;
+      const vo = Math.max(-1.1, Math.min(1.1, (give - c.off) * 1.2)) * Math.min(1, c.v / 6);
+      c.vo += (vo - c.vo) * Math.min(1, dt * 3);
+      c.off += c.vo * dt;
+      c.skew = (c.vo * c.way) / Math.max(6, c.v);
+      const v0 = Math.max(4, Math.min(this.limit(c.s) * c.k, turn)) * (1 - 0.2 * Math.abs(c.off));
       let gap = 1e3;
       let vl = v0;
       const see = (s: number, back: number, v: number) => {
@@ -120,7 +127,8 @@ export class Traffic {
     c.s = c.s0 = s;
     c.v = this.limit(s) * c.k;
     c.a = 0;
-    if (c.hurt) {
+    if (!c.hurt) c.off = c.skew = c.vo = 0;
+    else {
       c.hurt = false;
       c.off = c.skew = c.vo = c.vk = 0;
       c.dents.reset();
