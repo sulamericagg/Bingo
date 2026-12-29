@@ -1,5 +1,5 @@
 /* OURO TRUCK, telas da empresa (prefixo oe-). Fino, pequeno, na borda; o caminhão aparece atrás. */
-.oe-root{position:absolute;inset:0;z-index:24;color:#fff;font:600 13px/1.2 var(--font,'Fredoka',sans-serif);--oe-l:calc(var(--edge-l,10px) + 4px);--oe-r:calc(var(--edge-r,10px) + 4px);--oe-t:calc(var(--edge-t,6px) + 2px);--oe-b:calc(var(--edge-b,8px) + var(--safe-bot,0px));--oe-blue:#123247;--oe-ln:rgba(140,190,220,.22)}
+.oe-root{position:absolute;inset:0;word-spacing:.16em;z-index:24;color:#fff;font:600 13px/1.2 var(--font,'Fredoka',sans-serif);--oe-l:calc(var(--edge-l,10px) + 4px);--oe-r:calc(var(--edge-r,10px) + 4px);--oe-t:calc(var(--edge-t,6px) + 2px);--oe-b:calc(var(--edge-b,8px) + var(--safe-bot,0px));--oe-blue:#123247;--oe-ln:rgba(140,190,220,.22)}
 .oe-root button{font:inherit;color:inherit;border:0;margin:0;padding:0;min-width:0;min-height:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .oe-root [hidden]{display:none!important}
 .oe-i{display:block;flex:none;width:16px;height:16px}
@@ -50,7 +50,7 @@
 .oe-foot b{color:#ffd873}
 @keyframes oeRun{to{transform:translateX(-50%)}}
 .oe-root[data-tab=oficina] .oe-foot,.oe-root[data-tab=oficina] .oe-side,.oe-root[data-tab=oficina] .oe-ad{display:none}
-.oe-ad{position:absolute;right:var(--oe-r);bottom:calc(var(--oe-b) + 20px);display:grid;grid-template-columns:auto auto;place-content:center;align-items:center;gap:2px 5px;width:calc(11vw - 8px);min-width:92px!important;height:48px;padding:0 6px!important;border-radius:10px;font-size:12px!important;background:linear-gradient(rgba(24,64,90,.95),rgba(12,36,52,.95))!important;box-shadow:inset 0 0 0 1px var(--oe-ln)}
+.oe-ad{position:absolute;left:var(--oe-l);bottom:calc(var(--oe-b) + 22px);display:grid;grid-template-columns:auto auto;place-content:center;align-items:center;gap:2px 5px;width:142px;height:48px;padding:0 6px!important;border-radius:10px;font-size:12px!important;background:linear-gradient(rgba(24,64,90,.95),rgba(12,36,52,.95))!important;box-shadow:inset 0 0 0 1px var(--oe-ln)}
 .oe-ad .oe-i{color:#5fe08a;width:20px;height:20px}
 .oe-ad b{grid-column:1/3;justify-content:center;display:flex;align-items:center;gap:4px;color:#7be08f}
 /* avisos: pequenos, em cima */
@@ -79,6 +79,11 @@
 .oe-info small i{display:flex;align-items:center;gap:3px;font-style:normal}
 .oe-info small .oe-i{width:12px;height:12px;opacity:.75}
 .oe-info u{display:block}
+/* sem espaço, some a origem inteira; o destino fica sempre */
+.oe-way{height:15px}
+.oe-way>i{flex:none}
+.oe-way>.oe-or{flex:0 1 auto;min-width:0;height:13px;flex-wrap:wrap;overflow:hidden;gap:0;margin-right:-5px}
+.oe-or s{width:1px;height:13px}
 .oe-pay{display:flex;align-items:center;gap:5px;font:800 15px/1 var(--font,'Fredoka',sans-serif);font-variant-numeric:tabular-nums}
 .oe-x2,.oe-cr{display:flex;align-items:center;gap:3px;font:800 12px/1 var(--font,'Fredoka',sans-serif);color:#ffe48a}
 .oe-cr{color:#7be08f}
@@ -284,6 +289,67 @@
 .oe-tip[hidden],.oe-spot[hidden]{display:none}
 .oe-tip .oe-i{width:22px;height:22px;animation:oeRub 1.1s ease-in-out infinite alternate}
 @keyframes oeRub{from{transform:translateX(-7px)}to{transform:translateX(7px)}}
+/* diagnóstico */
+.oe-dg{position:absolute;inset:0;display:none}
+.oe-ws.check .oe-dg{display:block}
+.oe-ws.check>.oe-spec,.oe-ws.check>.oe-act,.oe-ws.check>.oe-low{display:none}
+.oe-dg.pour .oe-dots,.oe-dg.pour .oe-dtop,.oe-dg.pour .oe-dpan{display:none}
+.oe-dot2{position:absolute;left:-20px;top:-20px;width:40px;height:40px;pointer-events:auto;will-change:transform}
+.oe-dot2::before{content:'';position:absolute;inset:9px;border-radius:50%;background:rgba(255,255,255,.82);box-shadow:0 0 0 3px var(--dc)}
+.oe-dot2.ok{--dc:rgba(63,190,106,.95)}
+.oe-dot2.mid{--dc:#ffb52e}
+.oe-dot2.bad{--dc:#ff4a34}
+.oe-dot2.bad::before{animation:oePulse .7s ease-in-out infinite alternate}
+@keyframes oePulse{to{box-shadow:0 0 0 7px rgba(255,74,52,.45)}}
+.oe-dot2.on::before{inset:6px;background:#3fa9ff}
+.oe-dtop{position:absolute;left:0;right:0;top:0}
+.oe-dtop .oe-dl{position:absolute;right:var(--oe-r);top:calc(var(--oe-t) + 42px);height:40px;pointer-events:auto;background:rgba(18,56,84,.88)!important}
+.oe-dtop .oe-dl b{display:flex;align-items:center;gap:4px}
+u.ok{background:linear-gradient(90deg,#2fae55,#7be08f)!important}
+u.mid{background:linear-gradient(90deg,#e08a12,#ffc84a)!important}
+u.bad{background:linear-gradient(90deg,#b8221a,#ff5a3c)!important}
+.oe-dpan{position:absolute;left:calc(var(--oe-l) + 58px);right:var(--oe-r);bottom:calc(var(--oe-b) + 4px);min-height:52px;display:flex;align-items:center;gap:16px;padding:5px 8px 5px 14px;box-sizing:border-box;pointer-events:auto;border-radius:12px;background:rgba(10,32,47,.84);box-shadow:inset 0 0 0 1px var(--oe-ln)}
+.oe-dpan h3{margin:0;min-width:92px;font:800 16px/1.1 var(--font,'Fredoka',sans-serif);color:#ffc93f}
+.oe-dpan h3 small{display:block;font-size:11px;color:#9fb6c6}
+.oe-db{flex:1 1 90px;max-width:230px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;font-size:12px}
+.oe-db b{font-variant-numeric:tabular-nums}
+.oe-db i{flex:0 0 100%;height:7px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.15)}
+.oe-db u{display:block;height:100%;border-radius:4px}
+.oe-fl{flex:none;width:auto!important;white-space:nowrap;display:flex!important;flex-direction:row!important;align-items:center;gap:5px;height:40px;padding:0 11px!important;border-radius:10px;font-weight:800!important;background:rgba(47,143,216,.55)!important}
+.oe-fl small{display:flex;align-items:center;gap:3px;color:#ffd873}
+.oe-fl .oe-i,.oe-okk .oe-i{width:18px;height:18px}
+.oe-okk{color:#7be08f}
+.oe-dpan .oe-go{flex:none;white-space:nowrap;display:flex!important;align-items:center;gap:6px;height:40px;margin:0 0 0 auto!important;padding:0 13px!important;font-size:14px!important}
+.oe-dpan .oe-go .oe-i{width:18px;height:18px}
+.oe-dpan .oe-go b{display:flex;align-items:center;gap:3px}
+.oe-gb>.oe-i{width:26px;height:26px;color:#ffd873}
+.oe-pr{position:absolute;inset:0;display:none}
+.oe-dg.pour .oe-pr{display:block}
+.oe-lv{position:absolute;right:calc(var(--oe-r) + 6px);top:calc(var(--oe-t) + 58px);bottom:calc(var(--oe-b) + 62px);width:34px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.oe-lv i{position:relative;flex:1;width:26px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
+.oe-lv i::after{content:'';position:absolute;left:0;right:0;top:5%;height:2px;background:#7be08f}
+.oe-lv u{position:absolute;left:2px;right:2px;bottom:2px;border-radius:5px;background:var(--lq)}
+.oe-lv b{white-space:nowrap;font:800 13px/1 var(--font,'Fredoka',sans-serif)}
+.oe-dg.hit .oe-lv i{box-shadow:inset 0 0 0 2px #7be08f}
+.oe-pr .oe-dl{position:absolute;right:var(--oe-r);bottom:calc(var(--oe-b) + 4px);height:40px;pointer-events:auto;background:rgba(18,56,84,.88)!important}
+.oe-wash.auto .oe-dl{display:none!important}
+.oe-db b,.oe-db span{white-space:nowrap}
+@media (max-width:800px) and (orientation:landscape){
+.oe-dpan{gap:10px;padding-left:12px}
+.oe-dpan h3{min-width:74px;font-size:14.5px}
+.oe-dpan .oe-go,.oe-dpan .oe-fl{padding:0 9px!important;font-size:12.5px!important}
+}
+@media (orientation:portrait){
+.oe-wp{top:calc(var(--oe-t) + 92px)}
+.oe-dtop .oe-wp{left:calc(var(--oe-l) + 58px);transform:none}
+.oe-dtop .oe-dl{top:calc(var(--oe-t) + 128px)!important}
+.oe-lv{top:auto;height:240px;bottom:calc(var(--oe-b) + 66px)}
+.oe-wash .oe-tip,.oe-pr .oe-tip{bottom:calc(var(--oe-b) + 58px)!important}
+}
+@media (max-aspect-ratio:1/1){
+.oe-dpan{left:var(--oe-l);flex-wrap:wrap;gap:8px 12px}
+.oe-dpan h3{flex:1 0 100%}
+}
 /* mural vivo: cada lugar é fixo, o frete entra e sai dentro dele */
 .lot,.auc{position:relative;overflow:hidden}
 .oe-list h4 i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}

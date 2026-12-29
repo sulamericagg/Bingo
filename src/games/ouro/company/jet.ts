@@ -1,5 +1,6 @@
 /* OURO TRUCK — LAVADORA: a pistola nas mãos, o jato até a lataria, o respingo e a névoa. */
 import * as THREE from 'three';
+import { Drops } from './drops';
 import { Arms, gripTo } from '../../../3d/model/hands';
 import { S } from '../../../3d/model/mats';
 import { part, type Mb } from '../../../3d/model/mb';
@@ -24,7 +25,7 @@ export function lance(b: Mb): void {
 }
 const JET_V = /* glsl */ `
 uniform float uL; varying vec2 vQ; varying float vE;
-void main() { vec3 p = position; float r = mix(0.007, 0.05, p.y * p.y) * (1.0 + 0.5 * uv.x * 0.0); p.xz *= r; p.y *= uL; vQ = vec2(uv.x, p.y); vec4 m = modelViewMatrix * vec4(p, 1.0); vec3 n = normalize(normalMatrix * vec3(position.x, 0.0, position.z)); vE = abs(dot(n, normalize(-m.xyz))); gl_Position = projectionMatrix * m; }`;
+void main() { vec3 p = position; float r = mix(0.009, 0.085, p.y * p.y); p.xz *= r; p.y *= uL; vQ = vec2(uv.x, p.y); vec4 m = modelViewMatrix * vec4(p, 1.0); vec3 n = normalize(normalMatrix * vec3(position.x, 0.0, position.z)); vE = abs(dot(n, normalize(-m.xyz))); gl_Position = projectionMatrix * m; }`;
 const JET_F = /* glsl */ `
 uniform float uT; uniform float uL; varying vec2 vQ; varying float vE;
 float h(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -35,14 +36,6 @@ void main() {
   gl_FragColor = vec4(mix(vec3(0.78, 0.88, 0.95), vec3(1.0), s), a);
   #include <colorspace_fragment>
 }`;
-const DROP_V = /* glsl */ `
-attribute vec2 aS; uniform float uK; varying float vA;
-void main() { vA = aS.y; vec4 m = modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.0, aS.x * uK / -m.z); gl_Position = projectionMatrix * m; }`;
-const DROP_F = /* glsl */ `
-varying float vA;
-void main() { vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0; if (d > 1.0) discard; gl_FragColor = vec4(vec3(0.86, 0.93, 0.98), vA * pow(1.0 - d, 1.3)); }`;
-
-const N = 300;
 const _v = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _u = new THREE.Vector3(0, 1, 0);
@@ -52,12 +45,7 @@ export class Jet {
   private arms = new Arms(0xe8a01c, [[-0.3, -0.42, 0.5], [0.24, -0.4, 0.55]], 0.34, 0.32, 1.02, 0.02);
   private grips: THREE.Object3D[] = [];
   private jet: THREE.Mesh;
-  private pts: THREE.Points;
-  private P = new Float32Array(N * 3);
-  private A = new Float32Array(N * 2);
-  /** velocidade, vida, duração, névoa */
-  private V = Array.from({ length: N }, () => ({ v: new THREE.Vector3(), t: 0, k: 1, fog: false }));
-  private next = 0;
+  private drops = new Drops(300, '#dbedfa');
   private time = 0;
   private kick = 0;
   private aim = new THREE.Vector3(0, 1.6, 3);
@@ -76,24 +64,11 @@ export class Jet {
     const g = new THREE.CylinderGeometry(1, 1, 1, 20, 8, true);
     g.translate(0, 0.5, 0);
     this.jet = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uL: { value: 1 } }, vertexShader: JET_V, fragmentShader: JET_F, transparent: true, depthWrite: false }));
-    const pg = new THREE.BufferGeometry();
-    pg.setAttribute('position', new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage));
-    pg.setAttribute('aS', new THREE.BufferAttribute(this.A, 2).setUsage(THREE.DynamicDrawUsage));
-    this.pts = new THREE.Points(pg, new THREE.ShaderMaterial({ uniforms: { uK: { value: 500 } }, vertexShader: DROP_V, fragmentShader: DROP_F, transparent: true, depthWrite: false }));
-    this.jet.frustumCulled = this.pts.frustumCulled = false;
+    this.jet.frustumCulled = false;
     this.jet.visible = false;
-    this.group.add(this.gun, this.jet, this.pts);
+    this.group.add(this.gun, this.jet, this.drops.mesh);
     this.group.traverse((o) => ((o as THREE.Mesh).castShadow = false));
     scene.add(this.group);
-  }
-  private drop(p: THREE.Vector3, v: THREE.Vector3, size: number, life: number, fog = false): void {
-    const i = (this.next = (this.next + 1) % N);
-    p.toArray(this.P, i * 3);
-    this.A[i * 2] = size;
-    const q = this.V[i];
-    q.v.copy(v);
-    q.t = q.k = life;
-    q.fog = fog;
   }
   /** respingo num ponto da lataria */
   splash(p: THREE.Vector3, n: THREE.Vector3, dir: THREE.Vector3, many: number): void {
@@ -102,9 +77,9 @@ export class Jet {
       _v.x += (Math.random() - 0.5) * 3.2;
       _v.y += (Math.random() - 0.3) * 2.4;
       _v.z += (Math.random() - 0.5) * 3.2;
-      this.drop(p, _v, 0.012 + Math.random() * 0.02, 0.35 + Math.random() * 0.4);
+      this.drops.add(p, _v, 0.012 + Math.random() * 0.02, 0.35 + Math.random() * 0.4);
     }
-    if (Math.random() < many * 0.12) this.drop(p, _v.copy(n).multiplyScalar(0.55).add(_d.set((Math.random() - 0.5) * 0.5, 0.15, (Math.random() - 0.5) * 0.5)), 0.32 + Math.random() * 0.3, 0.9, true);
+    if (Math.random() < many * 0.12) this.drops.add(p, _v.copy(n).multiplyScalar(0.55).add(_d.set((Math.random() - 0.5) * 0.5, 0.15, (Math.random() - 0.5) * 0.5)), 0.32 + Math.random() * 0.3, 0.9, true);
   }
   /** um quadro. `to` = onde a água bate (nulo = gatilho solto); W/H em pontos da tela */
   step(cam: THREE.PerspectiveCamera, to: THREE.Vector3 | null, dt: number, H: number, wide: boolean): void {
@@ -136,33 +111,12 @@ export class Jet {
       this.jet.position.copy(tip);
       this.jet.quaternion.setFromUnitVectors(_u, _d.multiplyScalar(1 / L));
     }
-    (this.pts.material as THREE.ShaderMaterial).uniforms.uK.value = (H * cam.projectionMatrix.elements[5]) / 2;
-    for (let i = 0; i < N; i++) {
-      const q = this.V[i];
-      if (q.t <= 0) {
-        this.A[i * 2 + 1] = 0;
-        continue;
-      }
-      q.t -= dt;
-      q.v.y -= (q.fog ? -0.12 : 8.5) * dt;
-      if (q.fog) {
-        q.v.multiplyScalar(1 - dt * 1.4);
-        this.A[i * 2] += dt * 0.55;
-      }
-      this.P[i * 3] += q.v.x * dt;
-      this.P[i * 3 + 1] = Math.max(0.01, this.P[i * 3 + 1] + q.v.y * dt);
-      this.P[i * 3 + 2] += q.v.z * dt;
-      const k = Math.max(0, q.t / q.k);
-      this.A[i * 2 + 1] = q.fog ? 0.16 * Math.sin(k * Math.PI) : 0.85 * Math.min(1, k * 2);
-    }
-    this.pts.geometry.attributes.position.needsUpdate = true;
-    this.pts.geometry.attributes.aS.needsUpdate = true;
+    this.drops.step(cam, dt, H);
   }
   dispose(): void {
     this.group.removeFromParent();
-    for (const m of [this.jet, this.pts]) {
-      m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
-    }
+    this.drops.dispose();
+    this.jet.geometry.dispose();
+    (this.jet.material as THREE.Material).dispose();
   }
 }

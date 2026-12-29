@@ -7,6 +7,7 @@ import { t } from '../../../i18n';
 import { FIN, LOOK_GOLD, type Fit, type TruckLook } from '../../../3d/vehicle/custom/look';
 import { PARTS, type Slot as KitSlot } from '../../../3d/vehicle/kit/spec';
 import type { Slot } from '../save';
+import type { Wear } from '../wear';
 
 export interface Model {
   id: string;
@@ -36,8 +37,8 @@ export interface Owned {
   eng: number;
   /** sujeira 0 (limpo) … 1 (barro): ver care.ts */
   dirt?: number;
-  /** estado 0..100 (o uso dos funcionários gasta) */
-  cond?: number;
+  /** desgaste peça por peça (wear.ts) */
+  wear?: Wear;
 }
 export const ENGINE = [0, 15_000, 45_000, 120_000];
 export const newTruck = (m: Model, id = 1): Owned => ({ id, m: m.id, look: { ...LOOK_GOLD, ...m.look }, eng: 0 });

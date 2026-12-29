@@ -30,7 +30,7 @@ try {
   await p.waitForFunction(() => window.__ouro.stage === 'patio', null, { timeout: 240000 });
   await p.waitForTimeout(6000);
   await snap('2-patio');
-  await p.evaluate((i) => { document.querySelectorAll('.ot-job')[i].click(); document.querySelector('.ot-take').click(); }, Number(E.FRETE ?? 0));
+  await p.evaluate(async (i) => { [...document.querySelectorAll('.oe-row:not(.auc)')].filter((e) => !/\d\/6/.test(e.textContent))[i].querySelector('.oe-take').click(); await new Promise((r) => setTimeout(r, 700)); document.querySelector('.oe-go').click(); }, Number(E.FRETE ?? 0));
   await p.waitForFunction(() => window.__ouro.stage === 'carga', null, { timeout: 240000 });
   await p.waitForFunction(() => window.__ouro.drive.load > 0.5, null, { timeout: 120000 });
   await snap('3-carga');

@@ -23,8 +23,10 @@ import { smSlotName } from '../../ui/startmenu';
 import { cargoName } from './company/cargo3d';
 import { Office } from './company/screen';
 import { mine, statsOf } from './company/trucks';
+import { addFine, dirtFx, dockFines, soil } from './care';
 import { bill, TOWNS, type Job } from './freight';
 import { host } from './host';
+import { drain, tire, wearFx, wearOf } from './wear';
 import { Hud, type Stage } from './hud';
 import { consumePartySeat, partySeat, type PartySeat } from '../../party/contract';
 import { Convoy } from './convoy';
@@ -340,6 +342,7 @@ export class Ouro implements MiniGameHandle {
         l.t = 0;
       },
     });
+    document.addEventListener('visibilitychange', this.hidden);
     this.ro = new ResizeObserver(() => this.fit());
     this.ro.observe(this.wrap);
     setNotifyTop(12);
@@ -362,6 +365,8 @@ export class Ouro implements MiniGameHandle {
       this.tune();
       this.drive.rig.dmg = trip.dmg;
       this.sec = trip.sec;
+      this.drive.hour = trip.hour ?? this.drive.hour;
+      this.drive.rain = trip.rain ?? 0;
       this.road();
       await sh.open();
     } else {
@@ -538,7 +543,32 @@ export class Ouro implements MiniGameHandle {
   /** motor do caminhão em uso */
   private tune(): void {
     const d = this.drive!;
-    d.engine = d.rig.engine = new Driveline(TRUCK_ENGINE, Math.min(1.5, statsOf(mine(this.sv!)).cv / 440));
+    d.engine = d.rig.engine = new Driveline(TRUCK_ENGINE, Math.min(1.5, statsOf(mine(this.sv!)).cv / 440) * wearFx(wearOf(mine(this.sv!))).power);
+    this.worn = d.rig.s;
+    this.burnt = d.fuel;
+    this.grime();
+  }
+  /** até onde da estrada, e com quanto diesel, o desgaste já foi contado */
+  private worn = 0;
+  private burnt = 1;
+  private useT = 0;
+  /** a estrada suja e gasta o caminhão; sujeira e motor cansado bebem um pouco mais */
+  private use(): void {
+    const d = this.drive!;
+    const o = mine(this.sv!);
+    const km = Math.min(0.5, Math.max(0, d.rig.s - this.worn) / 1000);
+    this.worn = Math.max(this.worn, d.rig.s);
+    if (km) {
+      o.dirt = soil(o.dirt ?? 0, km, d.rain > 0.2 ? 'chuva' : 'seco');
+      drain(wearOf(o), km, d.tons / 30);
+    }
+    const spent = Math.max(0, this.burnt - d.fuel);
+    d.fuel = Math.max(0, d.fuel - Math.min(0.02, spent) * (dirtFx(o.dirt ?? 0).fuel * wearFx(wearOf(o)).fuel - 1));
+    this.burnt = d.fuel;
+    this.grime();
+  }
+  private grime(): void {
+    this.drive!.truck.paint.grime(mine(this.sv!).dirt ?? 0, this.drive!.rain * 0.8);
   }
   private set(s: Stage): void {
     this.stage = s;
@@ -755,7 +785,16 @@ export class Ouro implements MiniGameHandle {
     const fine = Math.min(this.fines, b.total);
     this.fines = 0;
     b.total -= fine;
+    this.use();
+    const o = mine(s);
+    const fx = dirtFx(o.dirt ?? 0);
+    // batida também gasta as peças
+    if (d.rig.dmg > 3) tire(wearOf(o), d.rig.dmg * 0.12);
+    const tip = Math.round(b.base * fx.tip);
+    b.total += tip;
+    const fined = fx.plate && Math.random() < 0.35 ? addFine(s, 'placa', TOWNS[j.to]) : null;
     s.money += b.total;
+    const dock = dockFines(s, b.total);
     s.trips++;
     s.km += j.km;
     if (!this.net || this.net.lead) {
@@ -775,8 +814,8 @@ export class Ouro implements MiniGameHandle {
     audio.cash();
     const line = (a: string, v: number) => (v ? `<div class="ot-line"><span>${esc(a)}</span><span>+${fmt(v)}</span></div>` : '');
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.done', 'Entrega em {n}', { n: TOWNS[j.to] }))}</h2><div class="ot-stars">${[1, 2, 3].map((i) => `<span class="${i <= b.stars ? '' : 'no'}">${H3I.star}</span>`).join('')}</div>
-      ${line(`${cargoName(j.cargo)} · ${j.km.toFixed(1)} km`, b.base)}${line(t('ouro.care', 'Carga inteira'), b.care)}${line(t('ouro.time', 'No prazo'), b.time)}${fine ? `<div class="ot-line"><span>${esc(t('ouro.fines', 'Multas de radar'))}</span><span>−${fmt(fine)}</span></div>` : ''}
-      <div class="ot-line sum"><span>${esc(t('ouro.total', 'Total'))}</span><span>${fmt(b.total)}</span></div>
+      ${line(`${cargoName(j.cargo)} · ${j.km.toFixed(1)} km`, b.base)}${line(t('ouro.care', 'Carga inteira'), b.care)}${line(t('ouro.time', 'No prazo'), b.time)}${line(t('ouro.tip', 'Caminhão limpo'), tip)}${fine ? `<div class="ot-line"><span>${esc(t('ouro.fines', 'Multas de radar'))}</span><span>−${fmt(fine)}</span></div>` : ''}${dock ? `<div class="ot-line"><span>${esc(t('ouro.f.part', 'Parcela de multa'))}</span><span>−${fmt(dock)}</span></div>` : ''}
+      <div class="ot-line sum"><span>${esc(t('ouro.total', 'Total'))}</span><span>${fmt(b.total - dock)}</span></div>${fined ? `<p class="ot-say">${esc(t('ouro.f.plate', 'Placa suja: multa de {n}. Lave o caminhão!', { n: fmt(fined.due) }))}</p>` : ''}
       <div class="ot-btns"><button class="ot-take" data-ok data-touch-ignore>${esc(t('ouro.next', 'Próximo frete'))}</button></div></div>`);
     ov.querySelector('[data-ok]')!.addEventListener('click', () => {
       ov.remove();
@@ -883,6 +922,11 @@ export class Ouro implements MiniGameHandle {
       }
       if (c.brake > 0.15) c.cruise = 0;
       this.sec += dt;
+      this.useT += dt;
+      if (this.useT > 0.5) {
+        this.useT = 0;
+        this.use();
+      }
       // chuva: o limpador liga sozinho na primeira vez
       const w = d.truck.glass;
       if (d.rain > 0.25 && !this.wet) {
@@ -992,11 +1036,15 @@ export class Ouro implements MiniGameHandle {
   }
   private low = false;
   private wet = false;
+  /** aplicativo indo para o fundo: o Android pode matar sem avisar */
+  private hidden = (): void => {
+    if (document.visibilityState === 'hidden') this.keep();
+  };
   private keep(): void {
     const s = this.sv;
     if (!s) return;
     this.saveT = 0;
-    if (!this.net && this.job && this.drive && (this.stage === 'dirigir' || this.stage === 'carga' || this.stage === 'fim')) s.trip = { job: this.job, s: this.drive.rig.s, dmg: this.drive.rig.dmg, sec: this.sec };
+    if (!this.net && this.job && this.drive && (this.stage === 'dirigir' || this.stage === 'carga' || this.stage === 'fim')) s.trip = { job: this.job, s: this.drive.rig.s, dmg: this.drive.rig.dmg, sec: this.sec, hour: this.drive.hour, rain: this.drive.rain };
     if (this.drive) (s as Slot & { fuel?: number }).fuel = this.drive.fuel;
     s.last = Date.now();
     store(this.file);
@@ -1032,6 +1080,7 @@ export class Ouro implements MiniGameHandle {
     this.drive?.dispose();
     this.drive = null;
     this.ro?.disconnect();
+    document.removeEventListener('visibilitychange', this.hidden);
     this.r?.dispose();
     this.r?.forceContextLoss();
     this.r = null;
