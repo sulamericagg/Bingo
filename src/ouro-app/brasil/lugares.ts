@@ -50,6 +50,7 @@ export class Lugares {
   constructor(private rota: Rota, private road: Estrada, private look: Look) {
     this.placas();
     this.avisos();
+    this.ultrapassar();
   }
   private sinais: Sinal[] = [];
   /** advertência: curva com o limite dela e as setas do lado de fora, ladeira, bicho solto */
@@ -71,6 +72,25 @@ export class Lugares {
       const b = R.bio(s);
       if (b === 'pampa' || b === 'cerrado' || b === 'lavrado' || b === 'caatinga') poe(s + 90, 'boi');
       else if (b === 'pantanal' || b === 'amazonia') poe(s + 90, 'bicho');
+    }
+  }
+  /** onde a faixa do nosso lado fecha, a placa de proibido ultrapassar; em trecho comprido ela se repete */
+  private ultrapassar(): void {
+    const { rota: R, road, sinais: l } = this;
+    const cabe = (s: number) => s > 130 && s < R.L - 160 && !R.pontes.some((b) => s > b.s0 - 12 && s < b.s1 + 12) && !this.itens.some((q) => Math.abs(q.s - s) < 26) && !l.some((q) => q.lado < 0 && Math.abs(q.s - s) < 20);
+    let abre = true;
+    let ult = -1e9;
+    for (let s = 120; s < R.L - 160; s += 10) {
+      const p = road.faixas.pode(s, 1);
+      if (!p && (abre || s - ult > 900)) {
+        for (let d = 0; d < 90; d += 10) if (!road.faixas.pode(s + d, 1) && cabe(s + d)) {
+          l.push({ s: s + d, a: 'naoPassa', v: 0, lado: -1 });
+          ult = s + d;
+          break;
+        }
+        if (ult < s) ult = s;
+      }
+      abre = p;
     }
   }
   /** todas as placas da viagem: só texto e lugar, a textura nasce quando o pedaço é montado */

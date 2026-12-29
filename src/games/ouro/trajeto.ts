@@ -15,6 +15,8 @@ export interface Jogo {
   hora(): number;
   chuva(): number;
   trafego(): Traffic | null;
+  /** relógio de verdade em segundos (o mesmo para todo o comboio); sem isto, o do aparelho */
+  relogio?(): number;
   /** quem dirige */
   eu(): { s: number; lat: number; v: number };
 }
@@ -38,6 +40,12 @@ export interface Trajeto {
   /** a cada passo da física: onde o caminhão está (abre o que vem pela frente) */
   anda(s: number): void;
   quadro(cam: THREE.PerspectiveCamera, dt: number, s: number, t: number): void;
+  /** o que vem pela frente e merece aviso no telefone e no mapa */
+  avisos?(s: number): { s: number; kind: 'sinistro' | 'obra' }[];
+  /** há alguém quebrado aqui para comunicar pelo rádio? rodovia e quilômetro */
+  comunica?(): { br: string; km: number } | null;
+  /** comunicou: o guincho vem */
+  chama?(): void;
   /** a origem do desenho andou */
   shift(dx: number, dz: number): void;
   fecha(): void;

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { sfx } from '../../3d/common/sfx';
 import { music } from '../../audio/music';
 import { audio } from '../../core/audio';
+import { buzina, chiado } from './buzina';
 import { pushBack } from '../../core/back';
 import { addCoins } from '../../core/economy';
 import { loadMode, QualityGovernor, type Tier } from '../../core/quality';
@@ -277,6 +278,7 @@ export class Ouro implements MiniGameHandle {
     if (s.firm) this.drive.home = { town: firm.home, sign: { name: firm.name, color: parseInt(firm.color.slice(1), 16), mark: (x, cx, cy, r) => drawLogo(x, firm.logo, firm.color, cx, cy, r) } };
     // nome e selo nas portas do caminhão
     this.drive.truck.skins.brand(doorOf(s, firm.name));
+    this.drive.onBuzina = (d, brava, grave) => buzina(d, brava, grave);
     this.drive.onHit = (k) => {
       if (k > 0.45) sfx.crash();
       else sfx.bump();
@@ -349,9 +351,11 @@ export class Ouro implements MiniGameHandle {
       },
       lamp: () => {
         const d = this.drive!;
-        const on = d.lamp || (d.auto && d.dark > 0.12);
+        // apagado → baixo → alto → apagado
+        const on = d.aceso;
         d.auto = false;
-        d.lamp = !on;
+        d.lamp = !on || !d.alto;
+        d.alto = on && !d.alto;
       },
       wiper: () => {
         const w = this.drive!.truck.glass;
@@ -702,6 +706,8 @@ export class Ouro implements MiniGameHandle {
   /** o aviso do meio sai pelo relógio do jogo (com a máquina lenta ele ficava parado na tela) */
   private noteOff: (() => void) | null = null;
   private noteT = 0;
+  /** já falou do acidente que vem */
+  private avisado = false;
   /** o pino encaixou */
   private hooked(): void {
     const d = this.drive!;
@@ -723,7 +729,16 @@ export class Ouro implements MiniGameHandle {
     if (d.fuel <= 0) return this.tank(0.3, 260);
     if (!this.arrived) {
       const g = this.pump;
-      if (g) this.tank(1, g);
+      if (g) return this.tank(1, g);
+      const p = d.pedido;
+      if (!p) return;
+      // rádio: chiado, legenda com a rodovia e o quilômetro, e o guincho sai da base
+      d.comunica();
+      chiado(2.4);
+      clearNotify();
+      setNotifyAlign('center');
+      this.noteOff = notify(t('ouro.comunicado', '{br}, km {km}: veículo quebrado no acostamento. Guincho a caminho.', { br: p.br, km: p.km }), { icon: 'warning', ms: 6500 });
+      this.noteT = 6.5;
       return;
     }
     this.set('fim');
@@ -1070,7 +1085,11 @@ export class Ouro implements MiniGameHandle {
       this.wait = 0.1;
       const help = { icon: 'warning' as const, label: t('gb.rp.callHelp', 'Chamar socorro') };
       const gas = this.pump;
-      hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${fmt(gas)}` } : null);
+      hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${fmt(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
+      if (d.alert?.kind === 'sinistro') {
+        if (!this.avisado) this.swap(t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.'), 'warning');
+        this.avisado = true;
+      } else if (!d.alert) this.avisado = false;
       if (d.fuel < 0.15 && !this.low) {
         this.low = true;
         hud.open(8);
@@ -1080,7 +1099,7 @@ export class Ouro implements MiniGameHandle {
       const g = d.rig.gear < 0 ? 'R' : String(Math.max(1, d.engine.gear));
       const glass = d.truck.glass;
       hud.show(
-        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: d.leftKm, fuel: d.fuel, lamp: d.lamp || (d.auto && d.dark > 0.12), wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, key: d.engine.running || d.crank > 0, win: d.window > 0.5, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable, alert: d.phone.mode === 2 ? null : d.alert },
+        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: d.leftKm, fuel: d.fuel, lamp: d.aceso, alto: d.alto && d.aceso, wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, key: d.engine.running || d.crank > 0, win: d.window > 0.5, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable, alert: d.phone.mode === 2 ? null : d.alert },
         0.1,
       );
     }

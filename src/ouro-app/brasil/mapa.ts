@@ -5,7 +5,8 @@
 import type { Mapa } from '../../games/ouro/mapa';
 import type { Jogo, Trajeto } from '../../games/ouro/trajeto';
 import { PECA } from '../../3d/road/look';
-import { Acontece } from './acontece';
+import type { Solids } from '../../3d/road/solids';
+import { Acontece, type Tipo } from './acontece';
 import { Balsa, Terra } from './amazonia';
 import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
@@ -25,8 +26,8 @@ const ABERTAS: [string, number][] = [
 ];
 export const CIDADES_ABERTAS = ABERTAS.map(([id]) => id);
 const L = ABERTAS.map(([id]) => CIDADES.find((c) => c.id === id)!);
-/** acontecimentos de beira de estrada (acontece.ts): prontos no código, entram na próxima atualização */
-const ACONTECE = false;
+/** acontecimentos que já valem (acontece.ts); os outros estão prontos no código e entram na próxima atualização */
+const VALE: Tipo[] = ['sinistro', 'quebrado', 'obra', 'blitz'];
 const ESCALA: Escala = 20;
 const guarda = new Map<number, number>();
 const LIVRE = 74;
@@ -53,10 +54,11 @@ export const mapa: Mapa = {
     let terra: Terra | null = null;
     let dono: Jogo | null = null;
     const balsas = road.todasPontes.filter((b) => b.feitio === 'balsa').map((b) => new Balsa(road, b, s));
+    let duros: Solids | null = null;
     return {
       road,
       limite(q) {
-        if (q < 132 || q > rota.L - 104) return 40;
+        if (q < 132 || q > rota.L - 104 || vida?.lento(q)) return 40;
         for (const b of balsas) if (q > b.br.s0 - 90 && q < b.br.s1 + 60) return 30;
         for (const p of rota.pontos) if ((p.tipo === 'cidade' || p.tipo === 'passa') && Math.abs(p.s - q) < 210) return 60;
         // na curva fechada a placa manda reduzir antes de entrar: 80 num raio de 145 m vira o caminhão carregado
@@ -71,6 +73,7 @@ export const mapa: Mapa = {
       falta: (q) => Math.max(0, (rota.total - rota.km(q)) / 1000),
       ar: (q) => look.ar(q) / 0.6,
       solidos(p) {
+        duros = p;
         lugares.solidos(p);
         for (const q of road.todasParadas) {
           if (q.kind !== 'station' && q.kind !== 'rest') continue;
@@ -102,7 +105,7 @@ export const mapa: Mapa = {
       mundo(land, cena, nivel, jogo) {
         lugares.land = land;
         gado = new Gado(cena, road, look, nivel);
-        if (ACONTECE) vida = new Acontece(cena, land, road, look, gado, nivel, jogo);
+        vida = new Acontece(cena, land, road, look, gado, nivel, jogo, VALE, () => duros);
         quem = jogo.eu;
         dono = jogo;
         if (rota.temTerra) terra = new Terra(road, land, jogo, job.sky);
@@ -111,11 +114,17 @@ export const mapa: Mapa = {
       },
       anda: (q) => road.foco(q),
       quadro(cam, dt, q, t) {
-        vida?.update(dt, t, quem?.() ?? { s: q, lat: 0, v: 0 });
+        vida?.update(dt, t, quem?.() ?? { s: q, lat: 0, v: 0 }, cam.position);
         gado?.update(cam, dt, q, t);
         terra?.quadro(dt, t);
         for (const b of balsas) b.quadro(t, dono!);
       },
+      avisos: (q) => vida?.avisos(q) ?? [],
+      comunica() {
+        const s = vida?.pede(quem?.() ?? { s: -1e9, lat: 0, v: 0 });
+        return s === undefined || s === null ? null : { br: rota.rodovia(s), km: Math.round(rota.km(s) / 1000) };
+      },
+      chama: () => vida?.chama(),
       shift(dx, dz) {
         gado?.shift();
         vida?.shift(dx, dz);

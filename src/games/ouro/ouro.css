@@ -96,6 +96,7 @@
 .ot-open .ot-rule .ot-b{height:44px}
 .ot-open .ot-rule .ot-b::before{inset:0}
 .ot-rule .ot-bl{grid-area:l}.ot-rule .ot-br{grid-area:e}.ot-rule .ot-wip{grid-area:w}.ot-rule .ot-lamp{grid-area:f}.ot-rule .ot-haz{grid-area:h}.ot-rule .ot-horn{grid-area:k}.ot-rule .ot-rad{grid-area:r}.ot-rule .ot-air{grid-area:a}.ot-rule .ot-map{grid-area:m}.ot-rule .ot-key{grid-area:n}.ot-rule .ot-win{grid-area:p}
+.ot-lamp.alto{color:#6fb4ff!important}
 .ot-open .ot-rule .ot-bl,.ot-open .ot-rule .ot-br{height:88px}
 .ot-map{pointer-events:auto;cursor:pointer;position:relative;margin:2px;border-radius:7px;overflow:hidden;background:#17191e}
 .ot-map canvas{display:block;width:100%;height:100%}
