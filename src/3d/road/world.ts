@@ -18,6 +18,7 @@ import { fence, Green, powerline, signs, structures, PLANTA } from './roadside';
 
 export const CH = 160;
 const BRANCO = new THREE.Color(1, 1, 0.96);
+const PARDA = new THREE.Color(0.66, 0.46, 0.32);
 interface Chunk {
   grp: THREE.Group;
   green: number[];
@@ -283,6 +284,8 @@ export class RoadWorld {
     const L = this.env.sky.light;
     uCorre.uT.value = gfxTime.value % 4096;
     uCorre.uLuz.value.copy(L.fogColor).lerp(BRANCO, 0.35).multiplyScalar(0.95);
+    // espuma de rio de barro é parda
+    if (this.road.plan?.look?.barrenta) uCorre.uLuz.value.multiply(PARDA);
     uCorre.uAgua.value.set(this.road.plan?.look?.barrenta ? '#6b4a2a' : '#6f7350').multiply(L.fogColor);
   }
   /** põe um objeto a `lat` m do eixo (+ = esquerda) em s, virado pela pista mais `rot` */
