@@ -15,6 +15,7 @@ import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, sus
 import type { Spot } from '../skin/surf';
 import { type Ctx, DRAW, type Lamp, type Socket, WORLD } from './parts';
 import { bedMoves } from './bed';
+import { hosePanel, Hoses } from './hoses';
 import { clean, type KitSpec, ON_CAB, type Pick, type Slot, SLOTS, STOCK } from './spec';
 
 export { CHASSIS, type Sus, SUS_MAX, SUS_MIN, susPitch, susPoint, susPose } from './chassis';
@@ -50,6 +51,8 @@ export interface Kit {
   skins: Spot[];
   /** onde ficam as placas (texto próprio: custom/plate.ts) */
   plates: Tag[];
+  /** mangueiras do reboque (cavalo): recolhidas até alguém puxar */
+  hoses: Hoses | null;
   spec: KitSpec;
   set(slot: Slot, p: Pick | null): KitGroup[] | null;
   apply(parts: KitSpec['parts']): KitGroup[] | null;
@@ -214,6 +217,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       const c: Ctx = { ...col, lamps: first ? lamps : null, skins: first ? skins : null, bed: !!cur.carroceria && !!bedAt(def) };
       first = false;
       def[k === 'cab' ? 'cab' : 'frame'](b, c);
+      if (k === 'cab' && def.hose && !c.bed) hosePanel(b, def.hose);
       b.mud = null;
       for (const s of SLOTS) {
         const p = cur[s];
@@ -240,6 +244,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     tags[k] = got.map((q) => ({ ...q, cab: k === 'cab' }));
     kit.plates = [...tags.chassis, ...tags.cab];
     if (k === 'chassis') drawBed();
+    if (kit.hoses) kit.hoses.mesh.visible = !cur.carroceria;
     kit.skins = [...area.chassis, ...area.bed, ...area.cab];
     (k === 'cab' ? cab : chassis).add(g);
   };
@@ -293,7 +298,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     }
   };
   const kit: Kit = {
-    root, cab, chassis, axle, wheels, def, lamps: [], skins: [], plates: [],
+    root, cab, chassis, axle, wheels, def, hoses: def.hose ? new Hoses(def.hose) : null, lamps: [], skins: [], plates: [],
     sus: (h) => setSus(h),
     spec: { chassis: spec.chassis, parts: {} },
     set: (s, p) => kit.apply({ [s]: p }),
@@ -307,7 +312,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
         kit.spec.parts[s] = q;
         ch.add(s === 'roda' || s === 'pneu' || s === 'porca' ? 'rodas' : ON_CAB.has(s) ? 'cab' : 'chassis');
       }
-      if (ch.has('cab')) draw('cab');
+      if (ch.has('cab') || ('carroceria' in parts && ch.has('chassis') && def.hose)) draw('cab');
       if (ch.has('chassis')) draw('chassis');
       if (ch.has('rodas')) roll();
       if (ch.has('cab') || ch.has('chassis')) lights();
@@ -341,6 +346,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     },
     dispose() {
       drop(mesh.cab);
+      kit.hoses?.dispose();
       drop(mesh.chassis);
       for (const d of hot) d?.dispose();
       for (const g of [...bed.children]) drop(g);
@@ -348,6 +354,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); }
     },
   };
+  if (kit.hoses) chassis.add(kit.hoses.mesh);
   for (const s of SLOTS) kit.spec.parts[s] = cur[s] = clean(s, (spec.parts ?? STOCK)[s]);
   draw('cab');
   draw('chassis');

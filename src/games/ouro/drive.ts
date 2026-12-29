@@ -722,6 +722,9 @@ export class Drive {
   pose(dt: number, snap = false): void {
     const { rig, feel, truck } = this;
     feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels }]);
+    const hose = truck.kit().hoses;
+    if (rig.coupled && this.cart.glad) hose?.pull(this.rigged!.rake.stance, this.cart.glad, dt, rig.ax, rig.ay, rig.v);
+    else hose?.park();
     this.puff(dt);
     this.traffic.draw(feel.k, rig.s - 260, rig.s + this.land.ahead + 60);
     this.cam(dt, snap);

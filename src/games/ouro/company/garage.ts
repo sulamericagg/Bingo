@@ -116,9 +116,11 @@ export class Garage {
   }
   private towed(): void {
     const c = this.cart;
-    if (!c?.cart.root.parent) return;
+    const { hoses } = this.truck.kit();
+    if (!c?.cart.root.parent) return hoses?.park();
     c.rake.set(...cartSus(this.truck.look));
     this.cartSkins = dressCart(c.rake.stance, this.truck.look.skin, this.cartSkins, 0, false);
+    hoses?.pull(c.rake.stance, c.cart.glad!, 0, 0, 0, 0);
     c.cart.root.traverse((o) => ((o as THREE.Mesh).isMesh && (o.castShadow = o.receiveShadow = true)));
   }
   /** quanto do céu a lataria reflete */

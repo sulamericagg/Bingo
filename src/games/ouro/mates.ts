@@ -57,6 +57,7 @@ export class Mate {
   /** carro de alerta atrás da carga larga do amigo (só desenho: ninguém bate nele) */
   van: Escort | null = null;
   private sus: [number, number] = [0, 0];
+  private yaw = 0;
   private vs = -1;
   private vl = 0;
   private vt = 0;
@@ -154,6 +155,12 @@ export class Mate {
       c.rotation.set(-Math.asin(Math.max(-0.4, Math.min(0.4, (y - cy) / LEN))), ty, 0, 'YXZ');
       for (const w of cart.wheels) w.rotation.x = this.spin;
     }
+    // mangueiras: só de perto
+    if (hook && cart.glad && r.position.distanceToSquared(cam.position) < 3600) {
+      const ay = dt > 0 ? wrap(yaw - this.yaw) * (t.v / Math.max(dt, 1e-3)) : 0;
+      pal!.hoses?.pull(rake.stance, cart.glad, dt, 0, Math.max(-4, Math.min(4, ay)), t.v);
+    } else if (!hook) pal!.hoses?.park();
+    this.yaw = yaw;
     if (this.van) this.trail(road, dt, lat);
     const f = this.flags;
     const cp = cam.position;

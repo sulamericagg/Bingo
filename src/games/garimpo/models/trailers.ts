@@ -9,6 +9,7 @@ import { newPlate } from '../../../3d/model/decals';
 import { wing } from '../../../3d/model/auto';
 import { S } from '../../../3d/model/mats';
 import { clamp, mix, type Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
+import { cartPanel } from '../../../3d/vehicle/kit/hoses';
 import { heapMesh, K, pile, tailLamp, wheelMesh } from '../../../3d/model/parts';
 import { buildSemi, type SemiParts } from './semi';
 
@@ -33,6 +34,8 @@ export interface TrailerParts {
   legs: THREE.Object3D;
   /** suspensão a ar (só com `air`): eixos, braços e bolsas ficam no chão; `air(h)` estica até o quadro, h = quanto ele subiu em cada z (m) */
   axle?: THREE.Object3D;
+  /** painel das mangueiras, na frente */
+  glad?: P3;
   air?: (h: (z: number) => number) => void;
 }
 
@@ -176,6 +179,7 @@ export function buildGrain(len: number, last: boolean, idx: number, air = false)
     part((b) => {
       frame(b, last ? -1.6 : -1.35, front - 0.05, 1.3, axles, r, 1.13, air);
       kingpin(b, len, 1.14);
+      if (air) cartPanel(b, [0, 1.75, front + 0.1]);
       b.mud = { y0: 1.0, y1: 1.9, k: 0.32 };
       // assoalho de madeira com barra de aço
       b.use(S.wood, 0x7a5533).box(W * 2, 0.06, L - 0.06, 0, F - 0.03, (front + back) / 2, 0.004);
@@ -264,7 +268,7 @@ export function buildGrain(len: number, last: boolean, idx: number, air = false)
     load.position.set(0, F + 0.04 + (H - 0.32) * k, (front + back) / 2);
   };
   setLoad(0);
-  return { root, load, wheels, setLoad, legs, ...low, bay: { hw: W + 0.1, z0: back, z1: front, top: F + H, floor: F }, hooks: Array.from({ length: nP + 1 }, (_, i) => zP(i)) };
+  return { root, load, wheels, setLoad, legs, ...low, glad: [0, 1.75, front + 0.1], bay: { hw: W + 0.1, z0: back, z1: front, top: F + H, floor: F }, hooks: Array.from({ length: nP + 1 }, (_, i) => zP(i)) };
 }
 /** arco da lona em corte (de +x a −x) */
 export function arcPts(hw: number, y: number, h: number, n: number): P2[] {
@@ -323,6 +327,7 @@ export function buildLowboy(len: number, air = false): LowboyParts {
       b.use(S.paint, col).box(W * 2, 0.5, 0.05, 0, 1.12, nk + 0.02, 0.01, -0.35);
       b.decal('hazard', 2.4, 0.26, 0, 1.13, nk - 0.012, Math.PI, 0.35);
       kingpin(b, len, 1.14);
+      if (air) cartPanel(b, [0, 1.56, len + 0.73]);
       // eixos e bolsas
       if (!air) for (const z of axles) {
         b.use(S.iron, 0x3a3d41).cyl(0.07, 1.7, 'x', 0, r, z, 14, 0.01);
@@ -367,7 +372,7 @@ export function buildLowboy(len: number, air = false): LowboyParts {
   const load = new THREE.Group();
   load.position.set(0, D + 0.03, (nk + back) / 2 - 0.1);
   root.add(load);
-  return { root, load, wheels, legs, ramps, ...low, setLoad: (f) => (load.visible = f > 0.01), bay: { hw: W, z0: back, z1: nk - 0.3, top: D + 0.03, floor: D + 0.03 }, hooks: [] };
+  return { root, load, wheels, legs, ramps, ...low, glad: [0, 1.56, len + 0.73], setLoad: (f) => (load.visible = f > 0.01), bay: { hw: W, z0: back, z1: nk - 0.3, top: D + 0.03, floor: D + 0.03 }, hooks: [] };
 }
 
 /* ------------------------------ baú ------------------------------ */
