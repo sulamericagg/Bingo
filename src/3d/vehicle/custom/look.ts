@@ -66,6 +66,8 @@ export interface TruckLook {
   inFlip: string;
   inFlipK: FlipKind;
   /** suspensão: altura da dianteira e da traseira em centímetros ('-10' a '42'; '0' = de fábrica) */
+  /** carroceria em cima do quadro; 'nada' = cavalo que puxa carreta */
+  bed: string;
   susF: string;
   susR: string;
   /** metal dos raios do volante, porta, tapete */
@@ -104,7 +106,7 @@ export interface TruckLook {
   /** adesivos e texturas, em código compacto (skin/data.ts); '' = sem nada */
   skin: string;
 }
-const PLAIN = { nut: 'sext', guard: 'nada', plate: '', sign: 'nada', gps: 'fino', mug: 'nada', glasses: 'nada', dice: 'nada', fob: 'couro', px: 'nada', strip: 'nada', hands: 'nada', band: 'nada', hornS: 'padrao', engS: 'padrao', susF: '0', susR: '0', trimFinish: 'brilho', flip: '#7a3cff', flipK: 'nada', inFlip: '#7a3cff', inFlipK: 'nada', spoke: '#565b61', mat: '#1b1c1e', steerFin: 'natural', spokeFin: 'natural', stitchFin: 'natural', seatFin: 'natural', coreFin: 'natural', dashFin: 'natural', dash2Fin: 'natural', doorFin: 'natural', roofFin: 'natural', woodFin: 'natural' } as const;
+const PLAIN = { bed: 'nada', nut: 'sext', guard: 'nada', plate: '', sign: 'nada', gps: 'fino', mug: 'nada', glasses: 'nada', dice: 'nada', fob: 'couro', px: 'nada', strip: 'nada', hands: 'nada', band: 'nada', hornS: 'padrao', engS: 'padrao', susF: '0', susR: '0', trimFinish: 'brilho', flip: '#7a3cff', flipK: 'nada', inFlip: '#7a3cff', inFlipK: 'nada', spoke: '#5f5e5c', mat: '#1b1c1e', steerFin: 'natural', spokeFin: 'natural', stitchFin: 'natural', seatFin: 'natural', coreFin: 'natural', dashFin: 'natural', dash2Fin: 'natural', doorFin: 'natural', roofFin: 'natural', woodFin: 'natural' } as const;
 /** encaixes guardados no visual com o próprio nome (grade, roda e pneu já tinham campo) */
 export const FITS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'luzteto', 'paralama'] as const;
 export type Fit = (typeof FITS)[number];
@@ -119,7 +121,7 @@ export const susOf = (l: { susF: string; susR: string; chassis?: string }): [num
   [l.susF, l.susR].map((v) => Math.max(l.chassis === 'toco' ? -0.08 : -0.1, Math.min(0.42, (Number(v) || 0) / 100))) as [number, number];
 /** visual → peças do kit */
 export function partsOf(l: TruckLook): KitSpec['parts'] {
-  const o: KitSpec['parts'] = { grade: { id: l.grille, finish: 'preto' }, roda: { id: l.rim }, pneu: { id: l.tyre }, porca: { id: l.nut }, guarda: pickOf(l.guard) };
+  const o: KitSpec['parts'] = { grade: { id: l.grille, finish: 'preto' }, roda: { id: l.rim }, pneu: { id: l.tyre }, porca: { id: l.nut }, guarda: pickOf(l.guard), carroceria: pickOf(l.bed) };
   for (const k of FITS) o[k] = pickOf(l[k]);
   return o;
 }

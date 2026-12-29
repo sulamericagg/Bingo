@@ -22,8 +22,8 @@ const OUT: Partial<Record<K, [Slot, number, number, number]>> = {
 };
 /** peça de dentro, no referencial do interior do Avançado (vai junto com o banco nos outros) */
 const IN: Partial<Record<K, [P3, number, number, number]>> = {
-  gps: [[0.03, 2.32, 5.22], Math.PI - 0.35, 0.3, 0.72], fob: [[0.0, 2.1, 5.2], Math.PI - 0.3, 0.3, 0.5], mug: [[-0.37, 2.24, 5.45], Math.PI - 0.7, 0.42, 0.62], trinket: [[-0.5, 2.24, 5.45], Math.PI - 0.8, 0.4, 0.65],
-  glasses: [[-0.66, 2.2, 5.42], Math.PI - 0.8, 0.45, 0.55], dice: [[-0.2, 3.03, 5.47], Math.PI - 0.4, 0.05, 0.6], px: [[0.03, 3.2, 5.1], Math.PI - 0.3, -0.12, 0.72], strip: [[0, 2.1, 5.25], Math.PI - 0.2, 0.3, 1.25],
+  gps: [[0.03, 2.32, 5.22], Math.PI - 0.35, 0.3, 0.72], fob: [[0.0, 2.1, 5.2], Math.PI - 0.3, 0.3, 0.5], mug: [[-0.37, 2.24, 5.45], Math.PI + 0.45, 0.5, 0.6], trinket: [[-0.5, 2.24, 5.45], Math.PI - 0.8, 0.4, 0.65],
+  glasses: [[-0.66, 2.2, 5.42], Math.PI - 0.8, 0.45, 0.55], dice: [[-0.5, 3.03, 5.47], Math.PI - 0.4, 0.05, 0.6], px: [[0.03, 3.2, 5.1], Math.PI - 0.3, -0.12, 0.72], strip: [[0, 2.1, 5.25], Math.PI - 0.2, 0.3, 1.25],
 };
 const WHEEL: [P3, number, number, number] = [[0.56, 2.27, 5.05], Math.PI - 0.12, 0.45, 0.8];
 const SEAT: [P3, number, number, number] = [[0.56, 2.0, 4.45], 0.85, 0.3, 1.5];
@@ -58,6 +58,7 @@ export function viewOf(k: K, kit: Kit, h: Sus, seat: THREE.Object3D): View {
     const e = kit.def.eye;
     return { p: susPoint(kit.def, h, [0, e[1] - 0.2, e[2] + 1]), yaw: 0.2, pitch: 0.04, dist: 3 };
   }
+  if (k === 'bed') return { p: [0, 1.9, -0.4], yaw: 0.95, pitch: 0.18, dist: 10.5 };
   if (k === 'susR') return { p: [1, 0.9, 0], yaw: 1.75, pitch: 0.06, dist: 5.5 };
   // pintura, suspensão, carroceria: o caminhão inteiro
   return { p: [0, 1.75, kit.def.front / 2 + 0.3], yaw: k === 'susF' ? 1.45 : 0.72, pitch: 0.1, dist: 12 };

@@ -93,7 +93,7 @@ export function dice(b: Mb, k: string): void {
   if (b.far) return;
   b.edge = 0;
   const [cor, ponto] = k === 'preto' ? [0x17181a, 0xf0ece0] : k === 'branco' ? [0xe9e6dc, 0x17181a] : [0xb3201a, 0xf4efe2];
-  const top: P3 = [-0.2, 3.22, 5.5];
+  const top: P3 = [-0.5, 3.22, 5.5];
   const one = (x: number, y: number, z: number, ry: number, rz: number) => {
     b.use(tr('tecido', 'direto', 0.9), 0xd8d2c2).tube([top, [(top[0] + x) / 2, (top[1] + y) / 2 + 0.01, (top[2] + z) / 2], [x, y + 0.032, z]], 0.0013, 5, 3);
     b.at(x, y, z, () => {
@@ -112,8 +112,8 @@ export function dice(b: Mb, k: string): void {
       for (const [rx, ry2, rz2, ps] of D) b.at(0, 0, 0, () => { for (const [px, py] of ps) b.lathe([[0, 0.0012], [0.0055, 0.0008], [0.0066, -0.002]].reverse() as P2[], 'z', px * 0.0155, py * 0.0155, h * (ps.length > 1 && (px || py) ? 1.022 : 1.05), 12); }, rx, ry2, rz2);
     }, 0, ry, rz);
   };
-  one(-0.225, 3.075, 5.47, 0.6, 0.12);
-  one(-0.17, 3.0, 5.46, -0.5, -0.16);
+  one(-0.525, 3.075, 5.47, 0.6, 0.12);
+  one(-0.47, 3.0, 5.46, -0.5, -0.16);
 }
 /** pingente da chave: argola em y −0,023, peça pendurada embaixo */
 export function fob(b: Mb, k: string): void {

@@ -8,6 +8,7 @@ import { clamp, mix, type Mb, rpoly, rrect, type P2, type P3 } from '../../model
 import { S } from '../../model/mats';
 import { K } from '../../model/parts';
 import type { Spot, Surf } from '../skin/surf';
+import { BEDS } from './bed';
 import type { Finish, Slot } from './spec';
 
 export interface Lamp {
@@ -25,6 +26,8 @@ export interface Ctx {
   lamps: Lamp[] | null;
   /** superfícies que aceitam adesivo (nulo nos níveis de longe) */
   skins?: Spot[] | null;
+  /** tem carroceria em cima do quadro (caminhão que não puxa carreta) */
+  bed?: boolean;
 }
 /** curva da frente do caminhão vista de cima */
 export interface Front {
@@ -55,7 +58,7 @@ export interface Socket {
   /** a peça é do chassi (grade desenhada pelo próprio modelo) */
   own?: (b: Mb, c: Ctx, kind: string, fin: Finish) => void;
 }
-type Draw = (b: Mb, k: Socket, z: number, f: Finish, c: Ctx) => void;
+export type Draw = (b: Mb, k: Socket, z: number, f: Finish, c: Ctx) => void;
 
 export function fin(b: Mb, f: Finish, c: Ctx): Mb {
   if (f === 'pintado') return b.use(S.paint, c.body);
@@ -909,6 +912,6 @@ const paralama: Record<string, Draw> = {
   },
 };
 
-export const DRAW: Partial<Record<Slot, Record<string, Draw>>> = { antena, buzina, milha, parachoque, defletor, escape, tanque, saia, retrovisor, clima, pala, grade, luzteto, paralama, guarda };
+export const DRAW: Partial<Record<Slot, Record<string, Draw>>> = { antena, buzina, milha, parachoque, defletor, escape, tanque, saia, retrovisor, clima, pala, grade, luzteto, paralama, guarda, carroceria: BEDS };
 /** peças que já desenham no referencial do caminhão (acompanham a curva da frente ou os eixos) */
 export const WORLD: ReadonlySet<Slot> = new Set<Slot>(['milha', 'parachoque', 'pala', 'grade', 'defletor', 'luzteto', 'saia', 'paralama', 'guarda']);

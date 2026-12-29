@@ -13,7 +13,7 @@ import { anchor } from '../../model/rig';
 import { type NutModel, type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
 import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, susPose } from './chassis';
 import type { Spot } from '../skin/surf';
-import { type Ctx, DRAW, type Lamp, WORLD } from './parts';
+import { type Ctx, DRAW, type Lamp, type Socket, WORLD } from './parts';
 import { clean, type KitSpec, ON_CAB, type Pick, type Slot, SLOTS, STOCK } from './spec';
 
 export { CHASSIS, type Sus, SUS_MAX, SUS_MIN, susPitch, susPoint, susPose } from './chassis';
@@ -107,12 +107,15 @@ function halos(l: Lamp[]): THREE.Mesh {
   m.visible = false;
   return m;
 }
+/** encaixe da carroceria; quem não tem o próprio usa o geral, atrás do escape. Sem pino-rei (baú próprio) não leva */
+const bedAt = (d: Chassis): Socket | undefined => d.sockets.carroceria ?? (d.king ? { at: [0, d.run.y + 0.32, 1.98], len: 5.18 } : undefined);
+const socketOf = (d: Chassis, s: Slot): Socket | undefined => (s === 'carroceria' ? bedAt(d) : d.sockets[s] ?? (s === 'guarda' ? d.sockets.parachoque : undefined));
 const same = (a: Pick | null | undefined, c: Pick | null | undefined) => (!a && !c) || (!!a && !!c && a.id === c.id && a.size === c.size && a.finish === c.finish);
 
 /** uma peça sozinha, no referencial do caminhão (miniatura da oficina) */
 export function loosePart(ch: KitSpec['chassis'], s: Slot, p: Pick, col: { body: number; trim: number }): THREE.Group | null {
   const def = CHASSIS[ch] ?? CHASSIS.avancado;
-  const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
+  const at = socketOf(def, s);
   const q = clean(s, p);
   const fn = q && DRAW[s]?.[q.id];
   if (!at || !fn) return null;
@@ -151,13 +154,13 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     let got: Mb['plates'] = [];
     const g = part((b: Mb) => {
       if (first) got = b.plates;
-      const c: Ctx = { ...col, lamps: first ? lamps : null, skins: first ? skins : null };
+      const c: Ctx = { ...col, lamps: first ? lamps : null, skins: first ? skins : null, bed: !!cur.carroceria && !!bedAt(def) };
       first = false;
       def[k === 'cab' ? 'cab' : 'frame'](b, c);
       b.mud = null;
       for (const s of SLOTS) {
         const p = cur[s];
-        const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
+        const at = socketOf(def, s);
         const fn = p && DRAW[s]?.[p.id];
         if (!fn || !at || (k === 'cab') !== ON_CAB.has(s)) continue;
         const one = () => fn(b, at, p.size, p.finish, c);
@@ -248,7 +251,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       return ch.size ? [...ch] : null;
     },
     where(s) {
-      const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
+      const at = socketOf(def, s);
       if (!at) return new THREE.Vector3(def.xf, def.r, def.front);
       const p: P3 = [at.at[0], at.at[1] + (at.h ?? 0) / 2, at.front && !at.at[2] ? at.front.z : at.at[2]];
       return new THREE.Vector3(...p);

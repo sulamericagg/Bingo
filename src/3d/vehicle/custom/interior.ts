@@ -47,7 +47,7 @@ function bezel(b: Mb, w: number, h: number, prof: [number, number, number][]): v
     const i = Math.round(u * (prof.length - 1));
     const q = L[i][Math.round(v * (L[i].length - 1))];
     return [q.x, q.y, prof[i][1]];
-  }, prof.length - 1, L[0].length - 1, true, true);
+  }, prof.length - 1, L[0].length - 1, false, true);
 }
 /** carcaça do navegador em volta da tela (origem no centro dela, +z para o motorista) */
 export function navCase(b: Mb, k: string): void {

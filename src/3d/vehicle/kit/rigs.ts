@@ -18,7 +18,7 @@ import type { Finish } from './spec';
 const dark = (b: Mb) => b.use(S.plastic, 0x121416);
 const chrome = (b: Mb) => b.use(S.chrome, K.chrome);
 /** interior visto pelo vidro: piso, painel, volante e bancos */
-function inner(b: Mb, w: number, y: number, dz: number, sx: number, seats: number): void {
+export function inner(b: Mb, w: number, y: number, dz: number, sx: number, seats: number): void {
   if (b.far) return;
   b.use(S.rubber, 0x26282b).box(w * 2, 0.05, dz - seats + 0.75, 0, y + 0.02, (dz + seats - 0.55) / 2, 0.01);
   b.use([0.6, 0, 0, 0.05], 0x2b2a2b).loft([-w, w].map((x) => [[x, y, dz + 0.2], [x, y + 0.76, dz + 0.2], [x, y + 0.78, dz + 0.04], [x, y + 0.7, dz - 0.08], [x, y + 0.45, dz - 0.08], [x, y, dz + 0.06]] as P3[]), 30);
@@ -27,14 +27,14 @@ function inner(b: Mb, w: number, y: number, dz: number, sx: number, seats: numbe
   for (const s of [1, -1]) seat(b, s * sx, y + 0.04, seats, { color: 0x6a3f26, w: 0.54 });
 }
 /** arco de para-lama de plástico em volta da roda dianteira */
-function arch(b: Mb, z: number, r: number, R: number, x0: number, x1: number, col?: number): void {
+export function arch(b: Mb, z: number, r: number, R: number, x0: number, x1: number, col?: number): void {
   if (col === undefined) b.use(S.plastic, 0x1f2124);
   else b.use(S.paint, col);
   const P: P2[] = [[x0, 0], [x1 - 0.06, 0.004], [x1 - 0.012, -0.006], [x1, -0.03], [x1 - 0.004, -0.07]];
   b.surf((u, v) => { const t = 0.05 + (Math.PI - 0.1) * u; const [x, e] = P[Math.round(v * 4)]; return [x, r + Math.sin(t) * (R + e), z + Math.cos(t) * (R + e)]; }, b.lo ? 9 : 26, 4, { two: 0.014, crease: 45, flip: true });
 }
 /** degraus de alumínio numa caixa preta */
-function steps(b: Mb, x: number, ys: number[], z: number, len: number): void {
+export function steps(b: Mb, x: number, ys: number[], z: number, len: number): void {
   const a = Math.min(...ys) - 0.08;
   const c = Math.max(...ys) + 0.2;
   dark(b).box(0.26, c - a, len, x - 0.1, (a + c) / 2, z, 0.03);
@@ -80,7 +80,7 @@ export const vovo: Chassis = {
   run: { z0: -1.35, z1: 5.7, y: 1.04, x: 0.4, h: 0.28, r: 0.52, front: 4.68, rear: [0.65, -0.65], king: 0.15, tail: 0.48 },
   frame(b, c) {
     frame(b, vovo.run, c);
-    link(b, 1.3, 2.1, 1.08, 2.26, 1.9);
+    if (!c.bed) link(b, 1.3, 2.1, 1.08, 2.26, 1.9);
     b.both(() => {
       // estribo corrido entre os para-lamas
       b.use(S.paint, c.trim).box(0.42, 0.05, 1.46, 0.98, 0.69, 2.75, 0.02);
@@ -152,7 +152,7 @@ export const caixote: Chassis = {
   run: { z0: -1.35, z1: 5.2, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
     frame(b, caixote.run, c);
-    link(b, 1.35, 2.65, 1.1, 2.98, 2.05);
+    if (!c.bed) link(b, 1.35, 2.65, 1.1, 2.98, 2.05);
     // saia da frente com quatro faróis em molduras quadradas
     b.use(S.paint, c.trim);
     sweep(b, FC, [[1.17, -0.02], [1.165, 0.006], [0.8, 0.012], [0.76, -0.01]], { two: 0.02 });
@@ -377,7 +377,7 @@ export const tita: Chassis = {
   run: { z0: -1.35, z1: 5.5, y: 1.06, x: 0.43, h: 0.3, r: 0.52, front: 4.36, rear: [0.65, -0.65], king: 0.3, tail: 0.48 },
   frame(b, c) {
     frame(b, tita.run, c);
-    link(b, 1.3, 2.4, 1.08, 2.62, 1.95);
+    if (!c.bed) link(b, 1.3, 2.4, 1.08, 2.62, 1.95);
     b.both(() => {
       // caixa de roda preta, escada de três degraus à frente da roda e outra caixa atrás
       arch(b, 4.36, 0.52, 0.65, 0.7, 1.235);

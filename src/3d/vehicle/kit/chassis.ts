@@ -12,6 +12,7 @@ import { hull } from '../../model/hull';
 import { clamp, type Mb, rpoly, type P2, type P3 } from '../../model/mb';
 import { S } from '../../model/mats';
 import { K, seam, seat, tailLamp } from '../../model/parts';
+import { quadrado, redondo } from './bicudos';
 import { along, type Ctx, type Front, roundLamp, type Socket, spot, spotSheet } from './parts';
 import { caixote, gota, tita, vovo } from './rigs';
 import type { ChassisId, Slot } from './spec';
@@ -59,6 +60,8 @@ export interface FrameOpts {
 }
 /** altura extra do quadro (m) na dianteira e na traseira */
 export type Sus = [front: number, rear: number];
+/** fim da carroceria (z) */
+export const BED_Z = -3.1;
 export const SUS_MIN = -0.1;
 export const SUS_MAX = 0.42;
 /** inclinação do quadro para a altura de cada eixo: gira em torno do chão no meio do tandem (z = 0) */
@@ -112,6 +115,8 @@ export function axles(b: Mb, o: FrameOpts, h: Sus): void {
 }
 /** quadro: longarinas em U, travessas, motor, 5ª roda e lanternas */
 export function frame(b: Mb, o: FrameOpts, c: Ctx): void {
+  // com carroceria o quadro vai até a traseira dela e a 5ª roda sai
+  if (c.bed) o = { ...o, z0: BED_Z, king: undefined, tail: 0.95 };
   const L = o.z1 - o.z0;
   const zc = (o.z1 + o.z0) / 2;
   const ym = o.y - o.h / 2;
@@ -183,7 +188,7 @@ const avancado: Chassis = {
   run: { z0: -1.35, z1: 5.5, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
     frame(b, avancado.run, c);
-    link(b, 1.35, 2.65, 1.1, 3.31, 2.05);
+    if (!c.bed) link(b, 1.35, 2.65, 1.1, 3.31, 2.05);
     b.both(() => {
       headlamp(b);
       for (const [x, r] of [[0.77, 0.088], [0.96, 0.07]] as P2[]) c.lamps?.push({ kind: 'farol', p: b.mark(x, 0.88, 6.0 - 0.2 * (x / 1.245) ** 3 + 0.1), d: b.mark(0.08, -0.03, 1, 0), r, color: 0xfff3d8 });
@@ -438,4 +443,4 @@ const toco: Chassis = {
     paralama: { at: [0.79, 0, 0], w: 0.86, r: 0.42, axles: [0] },
   },
 };
-export const CHASSIS: Record<ChassisId, Chassis> = { avancado, bicudo, toco, vovo, caixote, gota, tita };
+export const CHASSIS: Record<ChassisId, Chassis> = { avancado, bicudo, toco, vovo, caixote, gota, tita, redondo, quadrado };
