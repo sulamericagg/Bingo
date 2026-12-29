@@ -171,3 +171,24 @@ export function pendura(pai: THREE.Object3D, h: Parameters<typeof lugarCaixa>[0]
   pai.add(g);
   return g;
 }
+/** prato feito visto de longe, na mão de alguém. Origem no meio do prato; `userData.resto(0..1)` baixa a comida */
+export function pratoFeito(): THREE.Group {
+  const g = new THREE.Group(), c = new THREE.Group();
+  g.add(part((b) => void b.use([0.16, 0, 0, 0], 0xf3efe6).lathe([[0, 0.002], [0.08, 0.001], [0.125, 0.014], [0.137, 0.02], [0.137, 0.024], [0.12, 0.018], [0.085, 0.007], [0, 0.006]], 'y', 0, 0, 0, 36), 14, 0.02));
+  const monte = (x: number, z: number, r: number, h: number, cor: number): void => {
+    c.add(part((b) => void b.use([0.6, 0, 0.5, 0], cor).lathe([[r, 0], [r * 0.92, h * 0.45], [r * 0.6, h * 0.86], [0, h]], 'y', x, 0.006, z, 22), 14, 0.02));
+  };
+  monte(-0.045, -0.035, 0.054, 0.032, 0xeee5cd);
+  monte(-0.046, 0.044, 0.05, 0.018, 0x5a2c16);
+  monte(0.01, 0.083, 0.033, 0.015, 0xc79243);
+  monte(0.05, 0.02, 0.05, 0.013, 0x6b3a20);
+  monte(0.045, -0.055, 0.044, 0.02, 0x4f8a32);
+  monte(0.02, -0.03, 0.026, 0.03, 0xfaf6ea);
+  monte(0.02, -0.03, 0.012, 0.037, 0xf2a51c);
+  g.add(c);
+  g.userData.resto = (k: number): void => {
+    c.visible = k > 0.01;
+    c.scale.set(0.55 + 0.45 * k, 0.25 + 0.75 * k, 0.55 + 0.45 * k);
+  };
+  return g;
+}

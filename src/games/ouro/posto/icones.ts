@@ -16,7 +16,6 @@ export const IC = {
   por: s('<path d="M10.500 3h3v8H18l-6 6.500L6 11h4.500zM4 19h16v2H4z"/>'),
   abrir: s('<path d="M3 4h18v9H3zM5 6v5h14V6zM3 15h18l1.500 5h-21z"/>'),
   servir: s('<path d="M3 17h18v2H3zM5 15.500a7 7 0 0 1 14 0zM11 6h2v2h-2z"/>'),
-  sentarVelho: s('<path d="M6 3h2.500v9H17a2 2 0 0 1 2 2v7h-2.300v-5H8.500v5H6z"/>'),
   raio: s('<path d="M13.500 2L5 13.500h5.500L9 22l9-12h-5.700z"/>'),
   gota: s('<path d="M12 2.500c4 5.200 6.500 8.400 6.500 12a6.500 6.500 0 0 1-13 0c0-3.600 2.500-6.800 6.500-12z"/>'),
 };

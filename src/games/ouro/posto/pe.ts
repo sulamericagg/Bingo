@@ -83,6 +83,9 @@ export class Pe {
   travado = false;
   /** altura do peito, para a câmera */
   altura = 1.5;
+  /** câmera por cima do ombro direito (m): o que está na frente do corpo aparece */
+  ombro = 0;
+  private omb = 0;
   /** obstáculos redondos postos pelo jogador */
   pedras: { x: number; z: number; r: number }[] = [];
   readonly caixas: { o: THREE.Object3D; b: THREE.Box3 }[] = [];
@@ -143,6 +146,7 @@ export class Pe {
     this.escada.visible = false;
     d.truck.cab.add(this.escada);
     d.truck.root.updateWorldMatrix(true, true);
+    d.carreta.root.updateWorldMatrix(true, true);
     for (const o of [d.truck.root, d.carreta.root]) {
       const inv = o.matrixWorld.clone().invert();
       const q = new THREE.Box3();
@@ -467,6 +471,9 @@ export class Pe {
       if (this.estado === 'pe') {
         const ch = _a.copy(this.pos);
         ch.y += this.altura;
+        this.omb += (this.ombro - this.omb) * Math.min(1, dt * 2.5);
+        ch.x += Math.cos(this.cy) * this.omb;
+        ch.z -= Math.sin(this.cy) * this.omb;
         const cp = Math.cos(this.cp);
         const v = _b.set(Math.sin(this.cy) * cp, Math.sin(this.cp), Math.cos(this.cy) * cp);
         let livre = 3.4;

@@ -4,19 +4,21 @@
  *  O que está onde mora em acampaE.ts; aqui é só corpo, objeto e animação. `aviso` recebe cada ação feita (para o comboio).
  * ============================================================ */
 import * as THREE from 'three';
-import { ASSENTO, banquinho, CAIXA, pendura, vaoBanco } from '../../../3d/vehicle/kit/cozinha';
+import { ASSENTO, banquinho, pratoFeito, CAIXA, pendura, vaoBanco } from '../../../3d/vehicle/kit/cozinha';
 import type { HandP, Metrics, Pose, V3 } from '../../../3d/people';
 import { sfx } from '../../../3d/common/sfx';
 import { t } from '../../../i18n';
 import type { Drive } from '../drive';
-import { aplica, vazio, type Acampamento, type Acao } from './acampaE';
+import { aplica, vazio, type Acampamento, type Acao, type Estoque } from './acampaE';
+import { acoInox, garfo } from './comida';
 import { gente } from './elenco';
 import { ss, type Pe } from './pe';
 
 export interface Botao {
   id: string;
-  ic: 'pegar' | 'sentar' | 'por' | 'abrir';
+  ic: 'pegar' | 'sentar' | 'por' | 'abrir' | 'servir' | 'comer';
   rot: string;
+  sub?: string;
   /** aparece apagado: ali não pode */
   nao?: boolean;
 }
@@ -34,11 +36,27 @@ export class Acampa {
   mao = -1;
   sentado = -1;
   aviso: ((a: Acao) => void) | null = null;
+  /** cobra o prato; falso = sem dinheiro */
+  paga: () => boolean = () => true;
+  preco = 0;
+  /** engoliu uma garfada (fração do prato) */
+  engoliu: ((f: number) => void) | null = null;
+  /** prato na mão esquerda: quanto ainda tem de comida, ou −1 sem prato */
+  resto = -1;
+  private prato = pratoFeito();
+  private talher = garfo(acoInox());
+  /** 0 na tampa da caixa … 1 na mão */
+  private pk = 0;
+  private pDe = new THREE.Vector3();
+  private pEm = new THREE.Vector3();
+  private gP = new THREE.Vector3();
+  private gF = new THREE.Vector3(0, 0, 1);
+  private come = 0;
   private base: THREE.Group;
   private liso: THREE.Object3D | null;
   private bancos: THREE.Group[] = [];
   private fantasma: THREE.Group;
-  private tinta = new THREE.MeshBasicMaterial({ color: VERDE, transparent: true, opacity: 0.42, depthWrite: false });
+  private tinta = new THREE.MeshBasicMaterial({ color: VERDE, transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false });
   private anel: THREE.Mesh;
   private cena: Passos | null = null;
   private onde = new THREE.Vector3();
@@ -51,14 +69,14 @@ export class Acampa {
   private tampa: { o: THREE.Object3D; b: THREE.Box3 };
   private mix!: Awaited<ReturnType<typeof gente>>['mix'];
 
-  static async abre(d: Drive, pe: Pe): Promise<Acampa | null> {
+  static async abre(d: Drive, pe: Pe, est: Estoque): Promise<Acampa | null> {
     const c = d.carreta, b = d.rig.coupled ? pendura(c.body, d.haul, false) : null;
     if (!b) return null;
-    const a = new Acampa(d, pe, b);
+    const a = new Acampa(d, pe, b, est);
     a.mix = (await gente()).mix;
     return a;
   }
-  private constructor(private d: Drive, private pe: Pe, base: THREE.Group) {
+  private constructor(private d: Drive, private pe: Pe, base: THREE.Group, readonly est: Estoque) {
     this.base = base;
     base.traverse((o) => (o.castShadow = o.receiveShadow = true));
     this.liso = d.carreta.body.getObjectByName('cozinha-longe') ?? null;
@@ -67,6 +85,7 @@ export class Acampa {
       const g = banquinho();
       g.traverse((o) => (o.castShadow = o.receiveShadow = true));
       this.bancos.push(g);
+      g.visible = est.bancos[i] > 0;
       this.casa(i);
     }
     this.fantasma = banquinho();
@@ -75,9 +94,13 @@ export class Acampa {
       if (m.isMesh) (m.material = this.tinta), (m.renderOrder = 5);
     });
     this.fantasma.visible = false;
-    this.anel = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.315, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: VERDE, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+    this.anel = new THREE.Mesh(new THREE.RingGeometry(0.27, 0.33, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: VERDE, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
     this.anel.visible = false;
-    d.scene.add(this.fantasma, this.anel);
+    for (const o of [this.prato, this.talher]) {
+      o.visible = false;
+      o.traverse((q) => (q.castShadow = q.receiveShadow = true));
+    }
+    d.scene.add(this.fantasma, this.anel, this.prato, this.talher);
     this.tampa = { o: base, b: new THREE.Box3(new THREE.Vector3(CAIXA.x, -CAIXA.y - 0.02, -CAIXA.z / 2), new THREE.Vector3(CAIXA.x + CAIXA.tampa, -CAIXA.y + 0.02, CAIXA.z / 2)) };
     pe.toque = () => {
       const b = this.botoes()[0];
@@ -103,29 +126,46 @@ export class Acampa {
     const { pos, mirada } = this.pe, l = longeDe(pos, p);
     if (l > r) return 9;
     const a = giroDe(pos, p) - mirada;
-    return l * 0.45 + Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    // bem perto o ângulo conta menos: o objeto está quase embaixo da pessoa
+    return l * 0.4 + Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * Math.min(1, l / 0.9);
   }
   private get frenteCaixa(): THREE.Vector3 {
     return this.chao(CAIXA.x + 0.5, 0.1);
   }
-  private get frenteGrade(): THREE.Vector3 {
-    return this.chao(CAIXA.x + 0.46, vaoBanco(2.5).z + 0.16);
+  /** meio da caixa e da grade, para mirar */
+  private get meioCaixa(): THREE.Vector3 {
+    return this.chao(CAIXA.x - 0.1, 0.1);
+  }
+  private get meioGrade(): THREE.Vector3 {
+    return this.chao(CAIXA.x - 0.1, vaoBanco(2.5).z);
   }
   /** o que os botões grandes oferecem agora (até dois) */
   botoes(): Botao[] {
     if (this.cena || this.pe.estado !== 'pe') return [];
-    if (this.sentado >= 0) return [{ id: 'levanta', ic: 'sentar', rot: t('ouro.a.levantar', 'Levantar') }];
-    const g = this.mira(this.frenteGrade, 1.7);
-    if (this.mao >= 0) return g < 1.25 ? [{ id: 'guarda', ic: 'pegar', rot: t('ouro.a.guardar', 'Guardar') }] : [{ id: 'por', ic: 'por', rot: t('ouro.a.por', 'Pôr aqui'), nao: !this.pode }];
+    if (this.sentado >= 0) {
+      const l: Botao = { id: 'levanta', ic: 'sentar', rot: t('ouro.a.levantar', 'Levantar') };
+      return this.resto > 0.95 ? [{ id: 'come', ic: 'comer', rot: t('ouro.p.comer', 'Comer') }, l] : [l];
+    }
+    const g = this.mira(this.meioGrade, 2.1);
+    if (this.mao >= 0) return g < 1.15 ? [{ id: 'guarda', ic: 'pegar', rot: t('ouro.a.guardar', 'Guardar') }] : [{ id: 'por', ic: 'por', rot: t('ouro.a.por', 'Pôr aqui'), nao: !this.pode }];
     let qual = '', menor = 1.75;
     const vota = (id: string, n: number): void => void (n < menor && ((menor = n), (qual = id)));
-    vota('caixa', this.mira(this.frenteCaixa, 1.9));
-    if (this.e.bancos.some((b) => !b)) vota('grade', g);
+    vota('caixa', this.mira(this.meioCaixa, 2.4));
+    if (this.livre >= 0) vota('grade', g);
     this.e.bancos.forEach((b, i) => b && !b[3] && vota(`b${i}`, this.mira(this.bancos[i].position, 2.2)));
-    if (qual === 'caixa') return [{ id: this.e.aberta ? 'fecha' : 'abre', ic: 'abrir', rot: this.e.aberta ? t('ouro.a.fechar', 'Fechar') : t('ouro.a.abrir', 'Abrir') }];
+    if (qual === 'caixa') {
+      const m: Botao = { id: this.e.aberta ? 'fecha' : 'abre', ic: 'abrir', rot: this.e.aberta ? t('ouro.a.fechar', 'Fechar') : t('ouro.a.abrir', 'Abrir') };
+      if (!this.e.aberta) return [m];
+      if (this.resto >= 0) return [{ id: 'devolve', ic: 'servir', rot: t('ouro.a.guardar', 'Guardar') }, m];
+      return this.est.pratos > 0 ? [{ id: 'serve', ic: 'servir', rot: t('ouro.a.prato', 'Prato'), sub: `R$ ${this.preco}` }, m] : [m];
+    }
     if (qual === 'grade') return [{ id: 'pega', ic: 'pegar', rot: t('ouro.a.banquinho', 'Banquinho') }];
     if (qual) return [{ id: `s${qual.slice(1)}`, ic: 'sentar', rot: t('ouro.a.sentar', 'Sentar') }, { id: `t${qual.slice(1)}`, ic: 'pegar', rot: t('ouro.a.pegar', 'Pegar') }];
     return [];
+  }
+  /** primeiro banquinho ainda na grade, ou −1 */
+  private get livre(): number {
+    return this.e.bancos.findIndex((b, i) => !b && this.est.bancos[i] > 0 && i !== this.mao);
   }
   /** alguma coisa na mão ou no meio de um gesto: não sobe no caminhão agora */
   get ocupado(): boolean {
@@ -141,9 +181,11 @@ export class Acampa {
   usa(id: string): void {
     if (this.cena) return;
     if (id === 'abre' || id === 'fecha') this.cena = this.mexeTampa(id === 'abre');
-    else if (id === 'pega') this.cena = this.tira(this.e.bancos.findIndex((b) => !b));
+    else if (id === 'pega') this.cena = this.tira(this.livre);
     else if (id === 'por' && this.pode) this.cena = this.poe();
     else if (id === 'guarda') this.cena = this.guarda();
+    else if (id === 'serve' && this.paga()) this.cena = this.serve(true);
+    else if (id === 'devolve') this.cena = this.serve(false);
     else if (id === 'levanta') this.cena = this.levanta();
     else if (/^t\d$/.test(id)) this.cena = this.recolhe(+id[1]);
     else if (/^s\d$/.test(id)) this.cena = this.senta(+id[1]);
@@ -188,6 +230,31 @@ export class Acampa {
     this.faz({ a: abrir ? 'abre' : 'fecha' });
     if (abrir) pe.caixas.push(this.tampa);
     yield* this.tempo(0.35, (k) => (this.pega.w = 1 - k));
+  }
+  /** pega o prato feito na tampa da caixa com a mão esquerda, ou põe de volta */
+  private *serve(pega: boolean): Passos {
+    const p = this.chao(CAIXA.x + CAIXA.tampa + 0.36, 0.28);
+    if (!pega) this.come = 0;
+    yield* this.vai([p], giroDe(p, this.chao(0, 0.28)));
+    this.base.localToWorld(this.pDe.set(CAIXA.x + CAIXA.tampa - 0.2, -CAIXA.y + 0.002, 0.16));
+    if (pega) this.enche(1);
+    this.prato.visible = true;
+    yield* this.tempo(0.95, (k) => (this.pk = pega ? k : 1 - k));
+    if (pega) return;
+    // volta para dentro da caixa
+    const dentro = this.base.localToWorld(new THREE.Vector3(CAIXA.x - 0.2, -CAIXA.y + 0.06, 0.4)), de = this.prato.position.clone();
+    this.resto = -1;
+    yield* this.tempo(0.5, (k) => void this.prato.position.lerpVectors(de, dentro, k));
+    this.prato.visible = false;
+    sfx.click();
+  }
+  private enche(r: number): void {
+    this.resto = r;
+    (this.prato.userData.resto as (k: number) => void)(r);
+  }
+  /** voltou da cena de comer em primeira pessoa */
+  comido(f: number): void {
+    if (this.resto >= 0) this.enche(f > 0.8 ? 0 : 1 - f);
   }
   private solta(): void {
     const i = this.pe.caixas.indexOf(this.tampa);
@@ -296,6 +363,7 @@ export class Acampa {
     const d = _v.copy(pe.pos).sub(g.position), atras = d.dot(f) < 0.25, lado = d.dot(l) >= 0 ? 1 : -1;
     const pts = atras ? [g.position.clone().addScaledVector(l, lado * 0.62), g.position.clone().addScaledVector(l, lado * 0.45).addScaledVector(f, 0.62), frente] : [frente];
     if (!this.faz({ a: 'senta', i, q: 'eu' })) return;
+    this.anel.visible = false;
     yield* this.vai(pts, r);
     pe.travado = true;
     pe.ator.play('sentar', { seat: ASSENTO }, true);
@@ -344,6 +412,7 @@ export class Acampa {
         o[s] = { ...H, at: [H.at[0], H.at[1] - 0.05 * a, H.at[2] + 0.12 * a] };
       }
     }
+    if (this.resto >= 0) o = this.comPrato(o, m);
     const { p, t: eixo, w, corpo } = this.pega;
     if (w > 0) {
       const volta = (v: THREE.Vector3, sub: boolean): V3 => {
@@ -368,6 +437,51 @@ export class Acampa {
     }
     return o;
   };
+  /** mão esquerda por baixo do prato, na altura do peito; sentado, a direita leva o garfo do prato à boca */
+  private comPrato(q: Pose, m: Metrics): Pose {
+    const { pos, yaw, ator } = this.pe, k = this.pk;
+    const P = _v.set(0.03, m.shoulder[1] - 0.33 + q.hips[1], m.front + 0.215 + q.hips[2]).clone();
+    this.pEm.copy(P);
+    if (k < 1) P.lerp(_w.copy(this.pDe).sub(pos).applyAxisAngle(_y, -yaw), 1 - k);
+    const b = Math.max(0, Math.min(1, (m.shoulder[1] - 0.45 - P.y) / 0.45));
+    const vem = Math.min(1, k * 3 + (this.prato.visible ? 0.35 : 0));
+    const L: HandP = { at: [P.x + 0.172, P.y - 0.042, P.z - 0.075], dir: [-0.86, -0.03, 0.5], palm: [0, 1, 0.03], elbow: [0.8, -0.8, -0.35], curl: [0.1, 0, 0, 0, 0.02], fan: 0.2, hold: 0 };
+    const o: Pose = { ...q, L: this.mix<HandP>(q.L, L, Math.min(1, vem)), spine: [q.spine[0] + 0.5 * b, q.spine[1], q.spine[2]] };
+    this.pEm.copy(P).applyAxisAngle(_y, yaw).add(pos);
+    if (this.sentado < 0 || this.come <= 0) return o;
+    const e = ator.rig.point('eyeL'), c = this.come % 1, sobe = ss(0.18, 0.36, c) * (1 - ss(0.46, 0.62, c)), fim = ss(0.62, 0.75, c) * (1 - ss(0.93, 1, c));
+    const T = new THREE.Vector3(P.x - 0.035, P.y + 0.026 + 0.05 * fim, P.z - 0.01 - 0.05 * fim).lerp(new THREE.Vector3(0, e.y - 0.068, e.z + 0.028), sobe);
+    T.y += Math.sin(sobe * Math.PI) * 0.03;
+    const F = new THREE.Vector3(0.68, -0.6, 0.12).normalize().lerp(new THREE.Vector3(0.62, 0.1, -0.72).normalize(), sobe).normalize();
+    const G = T.clone().addScaledVector(F, -0.122), D = new THREE.Vector3(0.42, -0.05, 0.9);
+    D.addScaledVector(F, -D.dot(F)).normalize();
+    const pal = new THREE.Vector3().crossVectors(F, D);
+    this.gP.copy(T).applyAxisAngle(_y, yaw).add(pos);
+    this.gF.copy(F).applyAxisAngle(_y, yaw);
+    o.R = { at: G.toArray(), dir: D.toArray(), palm: pal.toArray(), elbow: [-0.8, -0.8, -0.2], curl: [0.4, 0.5, 0.7, 0.8, 0.8], fan: 0, hold: 1, bar: { c: G.toArray(), t: F.toArray(), rim: 0.0055 } };
+    const mast = c > 0.46 ? Math.sin(c * 60) * 0.012 : 0;
+    return { ...o, neck: [o.neck[0] + 0.1 + mast, o.neck[1], o.neck[2]] };
+  }
+  private pratoPasso(dt: number): void {
+    if (this.resto < 0) return void (this.talher.visible = false);
+    this.prato.position.copy(this.pEm);
+    this.prato.rotation.y = this.pe.yaw;
+    const come = this.sentado >= 0 && !this.cena && this.resto > 0;
+    if (!come) this.come = 0;
+    else {
+      const antes = this.come;
+      this.come += antes === 0 ? 1e-4 : dt / 3.6;
+      if (antes % 1 < 0.41 && this.come % 1 >= 0.41) {
+        this.enche(Math.max(0, this.resto - 1 / 16 < 0.03 ? 0 : this.resto - 1 / 16));
+        this.engoliu?.(1 / 16);
+      }
+    }
+    this.talher.visible = come;
+    if (!come) return;
+    const F = this.gF, X = _v.crossVectors(_y, F).normalize().clone();
+    this.talher.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, new THREE.Vector3().crossVectors(F, X), F));
+    this.talher.position.copy(this.gP);
+  }
   /* ---------------- quadro (depois do Pe) ---------------- */
   passo(dt: number): void {
     const { pe } = this;
@@ -383,10 +497,12 @@ export class Acampa {
       this.naMao(g.position, g.quaternion);
       this.pega.w = 1;
     }
-    if (!this.cena && this.mao < 0 && this.sentado < 0) {
+    this.pratoPasso(dt);
+    if (!this.cena && this.mao < 0 && this.sentado < 0 && this.resto < 0) {
       if (pe.ator.over === this.corpo) pe.ator.over = null;
       this.pega.w = this.s = 0;
-    }
+    } else pe.ator.over ??= this.corpo;
+    pe.ombro = this.sentado < 0 && longeDe(pe.pos, this.frenteCaixa) < 4.5 ? 0.62 : 0;
     pe.pedras = this.e.bancos.flatMap((b, i) => (b ? [{ x: this.bancos[i].position.x, z: this.bancos[i].position.z, r: 0.2 }] : []));
     if (!this.cena) this.contorno();
   }
@@ -407,8 +523,9 @@ export class Acampa {
         this.base.getWorldQuaternion(f.quaternion);
         return;
       }
-      const y = pe.mirada, r = 1.25;
-      this.onde.set(pe.pos.x + Math.sin(y) * r, 0, pe.pos.z + Math.cos(y) * r);
+      // no meio da tela, ao lado do ombro: o corpo não tapa o contorno
+      const y = pe.mirada, r = 1.35, o = pe.ombro * 0.9;
+      this.onde.set(pe.pos.x + Math.sin(y) * r - Math.cos(y) * o, 0, pe.pos.z + Math.cos(y) * r + Math.sin(y) * o);
       this.onde.y = pe.chao(this.onde.x, this.onde.z);
       this.rumo = giroDe(this.onde, this.chao(CAIXA.x + 0.3, 0));
       this.pode = pe.cabe(this.onde, 0.3) && this.e.bancos.every((q, i) => !q || longeDe(this.bancos[i].position, this.onde) > 0.62);
@@ -429,8 +546,9 @@ export class Acampa {
   dispose(): void {
     this.solta();
     this.pe.toque = null;
+    this.pe.ombro = 0;
     this.pe.pedras = [];
-    for (const o of [this.base, this.fantasma, this.anel, ...this.bancos]) {
+    for (const o of [this.base, this.fantasma, this.anel, this.prato, this.talher, ...this.bancos]) {
       o.removeFromParent();
       o.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
     }

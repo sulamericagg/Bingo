@@ -11,6 +11,7 @@ import type { Stop } from '../../../3d/road/road';
 import { t } from '../../../i18n';
 import type { Drive } from '../drive';
 import type { Slot } from '../save';
+import { estoqueDe, parte } from './acampaE';
 import { almoca, corpoDe, PF, PF_CARRETA, type Corpo } from './energia';
 import { eu } from './elenco';
 import { IC } from './icones';
@@ -161,7 +162,13 @@ export class Posto {
     const { drive: d, stop } = this.o;
     if (!this.acampa) {
       const { Acampa } = await import('./acampa');
-      this.acampa = await Acampa.abre(d, p);
+      this.acampa = await Acampa.abre(d, p, estoqueDe(this.o.slot));
+      const a = this.acampa, { slot } = this.o;
+      if (a) {
+        a.preco = PF_CARRETA;
+        a.paga = () => slot.money >= PF_CARRETA && ((slot.money -= PF_CARRETA), this.o.guarda(), true);
+        a.engoliu = (f) => almoca(this.corpo, f, 0.5, 0);
+      }
       if (this.morto) return this.acampa?.dispose();
     }
     d.view = 'fora';
@@ -176,7 +183,8 @@ export class Posto {
   private async usa(k: string): Promise<void> {
     const p = this.pe;
     if (!p || p.estado !== 'pe') return;
-    if (k.startsWith('a:')) this.acampa?.usa(k.slice(2));
+    if (k === 'a:come') await this.come('pe', true, true);
+    else if (k.startsWith('a:')) this.acampa?.usa(k.slice(2));
     else if (k === 'subir') {
       this.acao.style.display = 'none';
       p.sobe();
@@ -186,9 +194,9 @@ export class Posto {
     }
   }
   /* ---------------- comer na lanchonete ---------------- */
-  private async come(de: 'menu' | 'pe', carreta = false): Promise<void> {
+  private async come(de: 'menu' | 'pe', carreta = false, naMao = false): Promise<void> {
     const { renderer, tier, wrap, slot, drive } = this.o;
-    const preco = carreta ? PF_CARRETA : PF;
+    const preco = naMao ? 0 : carreta ? PF_CARRETA : PF;
     if (slot.money < preco) return;
     this.poe('espera');
     try {
@@ -196,11 +204,12 @@ export class Posto {
       const tela = await Comer.abre({
         renderer, tier, wrap,
         look: await eu(slot.firm?.face ?? -1),
-        lado: carreta ? { cor: drive.truck.look.body, hora: drive.hour } : undefined,
+        lado: carreta ? { cor: drive.truck.look.body, hora: drive.hour, sentado: naMao } : undefined,
         som: (nome, forca) => window.dispatchEvent(new CustomEvent('ouro:som', { detail: { nome, forca } })),
         fim: (comeu, capricho, bebeu) => {
           this.tela = null;
           almoca(this.corpo, comeu, capricho, bebeu);
+          if (naMao) this.acampa?.comido(comeu);
           this.o.guarda();
           if (!this.morto) this.poe(de);
         },
@@ -251,7 +260,11 @@ export class Posto {
   /** um passo para trás: do que estiver aberto até o volante */
   recua(): void {
     if (this.modo === 'menu' && this.onde) return this.poe('menu');
-    if (this.modo === 'menu') return this.o.sai();
+    if (this.modo === 'menu') {
+      const a = this.acampa;
+      if (a) this.o.slot.caixa = parte(a.est, a.e, a.resto >= 0, a.mao);
+      return this.o.sai();
+    }
     if (this.lav) return this.lav.fecha();
     if (this.tela) return this.tela.fecha();
     if (this.modo === 'pe') void this.usa('subir');
@@ -278,7 +291,7 @@ export class Posto {
         e.style.display = b ? '' : 'none';
         e.dataset.k = b?.id ?? '';
         (e as HTMLButtonElement).disabled = !!b?.nao;
-        if (b) e.innerHTML = `${IC[b.ic]}<span>${b.rot}</span>`;
+        if (b) e.innerHTML = `${IC[b.ic]}<span>${b.rot}</span>${b.sub ? `<small>${b.sub}</small>` : ''}`;
       });
     }
   }

@@ -6,6 +6,7 @@ import type { Fine } from './care';
 import { TOWNS } from './freight';
 import type { Firm } from './company/firm';
 import type { Trip } from './trip';
+import { estoqueDe, type Estoque } from './posto/acampaE';
 import { corpoDe, type Corpo } from './posto/energia';
 
 export interface Slot {
@@ -31,6 +32,8 @@ export interface Slot {
   fuel?: number;
   /** energia, sede e o que tem na sacola (posto/energia.ts); save antigo não tem */
   corpo?: Corpo;
+  /** louça e banquinhos da caixa-cozinha da carreta (posto/acampaE.ts); save antigo não tem */
+  caixa?: Estoque;
   /** multas a pagar (care.ts) */
   fines: Fine[];
   v: 2;
@@ -59,6 +62,7 @@ function upgrade(s: Slot): void {
   s.own ??= [];
   s.fines ??= [];
   corpoDe(s);
+  estoqueDe(s);
   s.v = 2;
 }
 export function load(): File {
