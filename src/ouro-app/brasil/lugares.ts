@@ -19,6 +19,7 @@ import type { Estrada } from './estrada';
 import { aviso, type Aviso, type Placa, placa } from './placas';
 import { COLUNA, portico } from './portico';
 import type { Ponto, Rota } from './rota';
+import { entrada, letreiro, solidosUrb } from './entrada';
 import { chao, porte, trevo } from './trevo';
 
 const O = [0, 0, 0, 0, 0];
@@ -48,6 +49,10 @@ export class Lugares {
     return this.itens;
   }
   constructor(private rota: Rota, private road: Estrada, private look: Look) {
+    for (const u of rota.urbs) {
+      const l = letreiro(u);
+      look.letreiros.set(u.id, [l.s, l.lat]);
+    }
     this.placas();
     this.avisos();
     this.ultrapassar();
@@ -60,8 +65,22 @@ export class Lugares {
     const poe = (s: number, a: Aviso, v = 0, lado: 1 | -1 = -1) => {
       if (s < 120 || s > R.L - 130 || ponte(s)) return;
       while (a[0] !== 'c' && this.itens.some((q) => Math.abs(q.s - s) < 26)) s -= 28;
+      if (R.urb(s) && !this.beira(s, lado)) return;
       l.push({ s, a, v, lado });
     };
+    // na cidade de verdade: a velocidade cai em degraus antes do trevo e volta depois
+    for (const u of R.urbs) {
+      let v = 80;
+      for (let s = Math.max(60, u.s0); s < Math.min(u.s1, R.L - 130); s += 10) {
+        const n = u.limite(s);
+        if (n === v) continue;
+        for (let d = 0; d < 70; d += 6) if (this.beira(s + d, -1) && !this.itens.some((q) => Math.abs(q.s - s - d) < 9)) {
+          l.push({ s: s + d, a: 'vel', v: n, lado: -1 });
+          break;
+        }
+        v = n;
+      }
+    }
     let antes = -999;
     for (const c of R.curvas) {
       if (c.s0 - antes > 160) poe(c.s0 - 105, c.lado > 0 ? 'esq' : 'dir', c.r < 120 ? 40 : 60);
@@ -73,6 +92,13 @@ export class Lugares {
       if (b === 'pampa' || b === 'cerrado' || b === 'lavrado' || b === 'caatinga') poe(s + 90, 'boi');
       else if (b === 'pantanal' || b === 'amazonia') poe(s + 90, 'bicho');
     }
+  }
+  /** cabe uma placa na beira? na cidade o acostamento pode ser alça ou boca de rua */
+  private beira(s: number, lado: 1 | -1): boolean {
+    const u = this.rota.urb(s);
+    if (!u) return true;
+    const l = lado * (HALF + 3.4);
+    return !(lado > 0 && u.sep(s) > 1) && !u.reservado(s, l) && u.vago(s, l, 2.2);
   }
   /** onde a faixa do nosso lado fecha, a placa de proibido ultrapassar; em trecho comprido ela se repete */
   private ultrapassar(): void {
@@ -98,7 +124,7 @@ export class Lugares {
     const { rota: R, itens } = this;
     const L = R.pontos.filter(temTrevo);
     const km = (r: number, s: number) => `${Math.max(1, Math.round((r - R.km(s)) / 1000))} km`;
-    const livre = (s: number) => s > 90 && s < R.L - 120 && !R.pontes.some((b) => s > b.s0 - 24 && s < b.s1 + 24) && !itens.some((q) => Math.abs(q.s - s) < 60);
+    const livre = (s: number) => s > (R.urbs[0]?.modo === 'sai' ? 236 : 90) && s < R.L - 120 && this.beira(s, -1) && !R.pontes.some((b) => s > b.s0 - 24 && s < b.s1 + 24) && !itens.some((q) => Math.abs(q.s - s) < 60);
     const poe = (s: number, p: Placa, k = 1, folga = 90) => {
       for (let d = 0; d <= folga; d += 30) if (livre(s - d)) return void itens.push({ s: s - d, p, k });
     };
@@ -129,7 +155,7 @@ export class Lugares {
     const alta = (s: number, paineis: Placa[]) => {
       // longe de placa em pé: o caminhoneiro lê uma de cada vez
       // e nunca na boca de um pátio, onde a coluna barraria a entrada
-      const vaga = (x: number) => livre(x) && !this.road.todasParadas.some((q) => Math.abs(q.s - x) < 130);
+      const vaga = (x: number) => livre(x) && this.beira(x, 1) && !((R.urb(x)?.sep(x + 40) ?? 0) > 0) && !((R.urb(x)?.sep(x - 40) ?? 0) > 0) && !this.road.todasParadas.some((q) => Math.abs(q.s - x) < 130);
       for (let d = 0; d <= 240; d += 20) if (vaga(s - d)) return void this.altas.push({ s: s - d, paineis });
     };
     // as próximas cidades, com o quilômetro de verdade: até quatro, sempre com o destino no fim
@@ -166,6 +192,7 @@ export class Lugares {
   }
   /** colunas dos pórticos, que seguram o caminhão */
   solidos(p: Solids): void {
+    for (const u of this.rota.urbs) solidosUrb(this.road, u, p);
     for (const q of this.altas) {
       this.road.sample(q.s, O);
       for (const l of [COLUNA, -COLUNA]) p.add(O[0] + Math.cos(O[3]) * l, O[2] - Math.sin(O[3]) * l, O[3], 0.55, 0.55, q.s);
@@ -192,11 +219,14 @@ export class Lugares {
       land.place(grp, aviso(q.a, q.v), q.s, q.lado * (HALF + 2.3), Math.PI);
     }
     for (const p of R.pontos) {
+      if (p.urb) {
+        yield* entrada(road, land, p.urb, p, sA, sB, grp);
+        continue;
+      }
       if (p.s < sA || p.s >= sB || !temTrevo(p)) continue;
       yield;
       yield* trevo(road, land, p, grp);
       yield* this.postes(p, grp);
-      yield* this.marco(p, grp);
     }
     for (const b of road.bridges) {
       const m = (b.s0 + b.s1) / 2;
@@ -252,53 +282,5 @@ export class Lugares {
     const m = new THREE.Mesh(g, solidMat());
     m.userData.own = true;
     grp.add(m);
-  }
-  /** marco conhecido da cidade, na nossa versão simplificada */
-  private *marco(p: Ponto, grp: THREE.Group): Generator<void, void> {
-    if (p.id !== 'livramento') return;
-    yield;
-    // Parque Internacional (1943): obelisco entre as duas bandeiras, a do Brasil e a do Uruguai
-    const [x, y, z] = chao(this.road, this.land, p.s - 26, p.lado * 66);
-    this.road.sample(p.s - 26, O);
-    const g = geom((b) => {
-      b.use(S.concrete, 0xb8b1a2).box(11, 0.5, 6, 0, 0, 0, 0.06).box(4.4, 0.5, 4.4, 0, 0.4, 0, 0.05);
-      b.use(S.concrete, 0xcac3b4).box(2.2, 1.6, 2.2, 0, 1.2, 0, 0.06);
-      b.lathe([[1.05, 2], [0.62, 13.2], [0, 14.4]], 'y', 0, 0, 0, 4);
-      for (const s of [1, -1]) {
-        b.use(S.steel, 0x9aa0a4).cyl(0.055, 9, 'y', s * 4.3, 4.6, 0, 8, 0.01);
-        b.box(0.14, 0.14, 0.14, s * 4.3, 9.14, 0, 0.05);
-      }
-      bandeira(b, 4.35, 8.05, 'br');
-      bandeira(b, -4.25, 8.05, 'uy');
-    }, this.land.tier >= 2 ? 0 : 1);
-    const m = new THREE.Mesh(g, solidMat());
-    m.userData.own = true;
-    m.position.set(x, y, z);
-    m.rotation.y = O[3] + (p.lado > 0 ? -Math.PI / 2 : Math.PI / 2);
-    grp.add(m);
-  }
-}
-/** pano de bandeira em faixas que ondulam */
-function bandeira(b: Parameters<Parameters<typeof geom>[0]>[0], x: number, y: number, qual: 'br' | 'uy'): void {
-  const n = 10;
-  const w = 2.4;
-  const h = 1.6;
-  for (let i = 0; i < n; i++) {
-    const u = (i + 0.5) / n;
-    const z = Math.sin(u * 5.2) * 0.16 * u;
-    const ry = -Math.cos(u * 5.2) * 0.35 * u;
-    const X = x + u * w;
-    const q = u * 2 - 1;
-    if (qual === 'br') {
-      b.use([0.8, 0, 0, 0], 0x2f6b41).box(w / n + 0.02, h, 0.025, X, y, z, 0, 0, ry, 0);
-      const los = Math.max(0, 0.82 - Math.abs(q)) * h * 0.98;
-      if (los > 0.02) b.use([0.8, 0, 0, 0], 0xcfa83a).box(w / n + 0.02, los, 0.035, X, y, z, 0, 0, ry, 0);
-      const d = 0.36 ** 2 - (q * w * 0.5) ** 2;
-      if (d > 0) b.use([0.8, 0, 0, 0], 0x34466f).box(w / n + 0.02, Math.sqrt(d) * 2, 0.045, X, y, z, 0, 0, ry, 0);
-    } else {
-      for (let k = 0; k < 9; k++) b.use([0.8, 0, 0, 0], k % 2 ? 0x4a6fa5 : 0xdedacd).box(w / n + 0.02, h / 9 + 0.002, 0.025, X, y + h / 2 - ((k + 0.5) * h) / 9, z, 0, 0, ry, 0);
-      if (u < 0.42) b.use([0.8, 0, 0, 0], 0xdedacd).box(w / n + 0.02, (h * 5) / 9, 0.035, X, y + (h * 2) / 9, z, 0, 0, ry, 0);
-      if (u > 0.08 && u < 0.34) b.use([0.8, 0, 0, 0], 0xc09a3a).box(w / n + 0.02, 0.42, 0.045, X, y + (h * 2) / 9, z, 0, 0, ry, 0);
-    }
   }
 }

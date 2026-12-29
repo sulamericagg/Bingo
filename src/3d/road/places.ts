@@ -11,6 +11,8 @@ import { buildHouse, type Sign } from './buildings';
 import { buildTraffic } from './cars';
 import { BAY, buildBay } from './bay';
 import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from './models';
+import { S } from '../model/mats';
+import { part } from '../model/mb';
 import { HALF, type Road, type Stop } from './road';
 import { poleLat, poleOk, SPAN } from './roadside';
 import { Solids } from './solids';
@@ -46,6 +48,11 @@ export class Places {
     const K: Record<string, Make> = {
       pump: () => big(buildPump(), 1.2),
       bay: () => buildBay(o.to),
+      baySai: () => buildBay(o.from),
+      arm1: () => big(buildHouse({ kind: 'shed', wall: 0xcfc8b8, sign: 0x3f7a4a, name: '' }), 1.45),
+      arm2: () => big(buildHouse({ kind: 'shed', wall: 0xb9c2bd, sign: 0x2a5f9e, name: '' }), 1.25),
+      silo: () => silos(),
+      tanque: () => tanques(),
       shop: () => {
         const g = buildShop(0xf3efe6, 0x2fa84a);
         g.scale.setScalar(1.25);
@@ -169,6 +176,17 @@ export class Places {
         }
       return l;
     }
+    if (st.vira !== undefined) {
+      const v = st.vira ? -1 : 1;
+      const p = (lat: number, along: number, k: string, rot = f): Item => [lat, along * v, k, rot];
+      const fundo = st.fundo ?? ['arm1', 'silo', 'arm2'];
+      return [
+        [HALF + BAY.lat, 0, st.kind === 'depot' ? 'baySai' : 'bay', 0],
+        ...fundo.map((k, i) => p(HALF + 37, [-74, -26, 26, 74][i], k)),
+        p(HALF + 34, 98, 'diner'), p(HALF + 30, 52, 'car1', f + 0.2), p(HALF + 31, -52, 'car3'), p(HALF + 30, 2, 'clutter'),
+        lamp(HALF + 2.6, -92), lamp(HALF + 2.6, -34), lamp(HALF + 2.6, 34), lamp(HALF + 2.6, 92),
+      ];
+    }
     if (st.kind === 'dest')
       // galpão de descarga aberto nas duas pontas, ao lado da pista; armazéns no fundo
       return [
@@ -184,6 +202,34 @@ export class Places {
       lamp(HALF + 38, -62), lamp(HALF + 38, 6), lamp(HALF + 38, 74), lamp(HALF + 2.5, -72),
     ];
   }
+}
+/** silos de grão: três corpos de chapa ondulada, elevador e a passarela por cima */
+function silos(): THREE.Object3D {
+  return part((b) => {
+    for (const x of [-11, 0, 11]) {
+      b.use([0.45, 0.6, 0.18, 0.12], 0xb4b8b6).cyl(4.6, 10.5, 'y', x, 5.25, 0, b.lo ? 14 : 26, 0.02);
+      if (!b.lo) for (let y = 1; y < 10; y += 1.2) b.use([0.5, 0.6, 0.2, 0.1], 0x9da2a1).cyl(4.66, 0.1, 'y', x, y, 0, 26, 0);
+      b.use([0.5, 0.55, 0.2, 0.1], 0xa3a8a6).lathe([[4.75, 10.4], [0.5, 13.2], [0, 13.3]], 'y', x, 0, 0, b.lo ? 14 : 26);
+      b.use(S.concrete, 0xaaa598).cyl(4.9, 0.5, 'y', x, 0.2, 0, b.lo ? 14 : 26, 0.02);
+    }
+    b.use([0.55, 0.5, 0.2, 0.1], 0x8c9290).box(1.3, 17, 1.3, -17.4, 8.5, 0, 0.02).box(30, 0.5, 1.1, -3, 14, 0, 0.02).box(2.4, 1.8, 2, -17.4, 17.2, 0, 0.05);
+    for (const x of [-5.5, 5.5]) b.box(0.18, 14, 0.18, x, 7, 0, 0.01);
+    b.use(S.concrete, 0xc9c1b0).box(7, 4, 6, 20.5, 2, 1, 0.04);
+    b.use([0.6, 0.4, 0.15, 0.1], 0x8d4a3a).box(7.8, 0.3, 7, 20.5, 4.1, 1, 0.03);
+  });
+}
+/** base de combustível: tanques em pé dentro da bacia de contenção, com escada e tubulação */
+function tanques(): THREE.Object3D {
+  return part((b) => {
+    b.use(S.concrete, 0xb5afa2).box(34, 0.9, 0.3, 0, 0.45, 8, 0.02).box(34, 0.9, 0.3, 0, 0.45, -8, 0.02).box(0.3, 0.9, 16, 17, 0.45, 0, 0.02).box(0.3, 0.9, 16, -17, 0.45, 0, 0.02);
+    for (const [x, r, h, c] of [[-10, 5.4, 8.4, 0xd9d6cb], [1.4, 4.6, 9.6, 0xd2d2c8], [11, 3.9, 7.4, 0xc9cdc8]] as const) {
+      b.use([0.35, 0.3, 0.12, 0.12], c).cyl(r, h, 'y', x, h / 2, 0, b.lo ? 16 : 30, 0.04);
+      b.lathe([[r + 0.05, h], [0.4, h + 0.9], [0, h + 0.95]], 'y', x, 0, 0, b.lo ? 16 : 30);
+      b.use([0.5, 0.3, 0.1, 0.1], 0xb5532f).cyl(r + 0.03, 0.7, 'y', x, h - 1.4, 0, b.lo ? 16 : 30, 0);
+      b.use(S.steel, 0x8d9296).box(0.5, h, 0.12, x, h / 2, r + 0.12, 0.01);
+    }
+    b.use(S.steel, 0x9aa0a4).bar([-15, 0.7, 6.6], [15, 0.7, 6.6], 0.14, 8).bar([-15, 1.1, 6.6], [15, 1.1, 6.6], 0.1, 8);
+  });
 }
 const big = (g: THREE.Object3D, k: number): THREE.Object3D => {
   g.scale.setScalar(k);

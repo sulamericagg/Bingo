@@ -4,6 +4,7 @@
  * ============================================================ */
 import { type Bridge, DS, HALF, type Rail, Road, type Stop } from '../../3d/road/road';
 import type { RoadLook } from '../../3d/road/look';
+import type { Urb } from './cidade';
 import { ANTES, DEPOIS, PASSO, type Ponto, type Rota, TREVO } from './rota';
 
 const MAX = 200000;
@@ -19,7 +20,9 @@ export class Estrada extends Road {
   }
   constructor(readonly rota: Rota, look: RoadLook, seed: number, s = 0) {
     super(seed, rota.L / 1000, { stops: [], after: DEPOIS, look, window: Math.min(MAX, Math.floor((ANTES + rota.L + DEPOIS) / DS) + 1) });
-    this.todas = { stops: paradas(rota), bridges: rota.pontes.map((b) => ({ s0: b.s0, s1: b.s1, feitio: b.feitio, agua: b.agua })), rails: trilhos(rota) };
+    this.todas = { stops: paradas(rota), bridges: rota.pontes.map((b) => ({ s0: b.s0, s1: b.s1, feitio: b.feitio, agua: b.agua, rio: b.rio })), rails: trilhos(rota) };
+    this.ladoSai = this.todas.stops.find((q) => q.kind === 'depot')!.side;
+    this.ladoChega = this.todas.stops.find((q) => q.kind === 'dest')!.side;
     this.abre(s);
     this.tudo();
   }
@@ -39,10 +42,27 @@ export class Estrada extends Road {
   }
   /** na terra a roda sobe e desce nas costelas e panelas; na ponte de tábua, treme */
   override ground(s: number, lat: number, y0: number): number {
+    if (lat > HALF) {
+      // a outra pista, onde a BR se abre, está na mesma altura da nossa
+      const u = this.rota.urb(s);
+      const d = u ? u.sep(s) : 0;
+      if (d > 1 && Math.abs(lat - d) < 5.2) return y0 + 0.02;
+    }
     const g = super.ground(s, lat, y0);
     if (!this.rota.temTerra || Math.abs(lat) > HALF + 0.4 || !this.rota.barro(s)) return g;
     if (this.bridges.some((b) => s > b.s0 && s < b.s1)) return g + 0.008 * Math.sin(s * 9.2);
     return g + 0.022 * Math.sin(s * 1.05 + lat * 1.9) + 0.03 * Math.sin(s * 0.41 - lat * 0.8) + 0.018 * Math.sin(s * 2.7 + lat) - 0.02;
+  }
+  override fecha(s: number): boolean {
+    return !!this.rota.urb(s);
+  }
+  override vala(s: number): number {
+    const u = this.rota.urb(s);
+    return u ? 1 - Math.min(1, (s - u.s0) / 60, (u.s1 - s) / 60) : 1;
+  }
+  override tinta(s: number): number {
+    const d = this.rota.urb(s)?.sep(s) ?? 0;
+    return d > 7.7 ? -3 : d > 0.3 ? -1 : super.tinta(s);
   }
   private poe(a: number, b: number): void {
     const t = this.todas;
@@ -97,10 +117,13 @@ export class Estrada extends Road {
 }
 /** pátio, trevos, postos e chegada */
 function paradas(R: Rota): Stop[] {
-  const out: Stop[] = [{ s: 40, kind: 'depot', side: -1, name: 0, half: 92, deep: 52 }];
-  R.pontos.forEach((p, i) => out.push(trevoDe(p, i)));
+  const sai = R.urbs.find((u) => u.modo === 'sai');
+  const chega = R.urbs.find((u) => u.modo === 'chega');
+  const out: Stop[] = [sai ? patio(sai, 'depot') : { s: 40, kind: 'depot', side: -1, name: 0, half: 92, deep: 52 }];
+  R.pontos.forEach((p, i) => p.urb || out.push(trevoDe(p, i)));
+  R.urbs.forEach((u, i) => u.sPosto !== null && out.push({ s: u.sPosto, kind: 'station', side: -1, name: 60 + i, half: 62, deep: 32 }));
   const passo = R.escala === 1 ? 38000 : R.escala === 5 ? 13000 : 5600;
-  const livre = (s: number) => !R.pontos.some((p) => Math.abs(p.s - s) < 420) && !R.pontes.some((b) => s > b.s0 - 330 && s < b.s1 + 330) && Math.abs(R.K[Math.round((s + ANTES) / PASSO)]) < 1 / 700;
+  const livre = (s: number) => !R.junto(s, 420) && !R.urbs.some((u) => u.dentro(s, 500)) && !R.pontes.some((b) => s > b.s0 - 330 && s < b.s1 + 330) && Math.abs(R.K[Math.round((s + ANTES) / PASSO)]) < 1 / 700;
   let k = 0;
   for (let s = Math.min(passo * 0.6, R.L * 0.42); s < R.L - 900; s += passo) {
     // procura a reta mais perto
@@ -112,8 +135,14 @@ function paradas(R: Rota): Stop[] {
       break;
     }
   }
-  out.push({ s: R.L, kind: 'dest', side: -1, name: 0, half: 104, deep: 42 });
+  out.push(chega ? patio(chega, 'dest') : { s: R.L, kind: 'dest', side: -1, name: 0, half: 104, deep: 42 });
   return out.sort((a, b) => a.s - b.s);
+}
+/** pátio de carga da cidade: sempre o mesmo chão, o mesmo desenho e o mesmo lado, para quem chega e para quem sai */
+function patio(u: Urb, kind: 'depot' | 'dest'): Stop {
+  const n = [...u.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 997;
+  const F = [['silo', 'arm1', 'tanque', 'arm2'], ['arm2', 'silo', 'arm1', 'tanque'], ['tanque', 'arm1', 'silo', 'arm2'], ['arm1', 'tanque', 'arm2', 'silo']];
+  return { s: u.sPatio, kind, side: u.patio!.lado, vira: u.patio!.vira, fundo: F[n % 4], name: n % 20, half: 104, deep: 46 };
 }
 export function trevoDe(p: Ponto, i: number): Stop {
   if (p.tipo === 'divisa' || p.tipo === 'pedagio') return { s: p.s, kind: 'trevo', side: -1, name: i, half: 70, deep: 26 };
@@ -122,7 +151,7 @@ export function trevoDe(p: Ponto, i: number): Stop {
 /** guarda-corpo: cabeceira de ponte e lado de fora da curva com barranco */
 function trilhos(R: Rota): Rail[] {
   const out: Rail[] = [];
-  const longe = (s: number) => !R.pontos.some((p) => Math.abs(p.s - s) < TREVO + 20);
+  const longe = (s: number) => !R.junto(s, TREVO + 20);
   for (const b of R.pontes) for (const side of [1, -1] as const) out.push({ s0: b.s0 - 52, s1: b.s0 - 0.5, side, madeira: !!b.feitio }, { s0: b.s1 + 0.5, s1: b.s1 + 52, side, madeira: !!b.feitio });
   for (const side of [1, -1] as const) {
     let a = -1;

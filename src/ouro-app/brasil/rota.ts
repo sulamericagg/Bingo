@@ -6,6 +6,8 @@
  * ============================================================ */
 import { type Bio, cidade, LIGA, trecho, type Trecho } from './dados';
 
+import { urbe, type Urb } from './cidade';
+
 export type Escala = 1 | 5 | 20;
 /** passo da rota (m) */
 export const PASSO = 10;
@@ -15,6 +17,8 @@ const ALTO = 90;
 export const ANTES = 140;
 export const DEPOIS = 900;
 export interface Ponto {
+  /** cidade com o traçado de verdade (cidade.ts) */
+  urb?: Urb;
   s: number;
   /** quilômetro real da viagem (m) */
   r: number;
@@ -32,6 +36,8 @@ export interface Ponte {
   nome: string;
   feitio?: 'madeira' | 'balsa';
   agua?: number;
+  /** o rio ocupa só este pedaço do vão; no resto é várzea */
+  rio?: [number, number];
 }
 interface Faixa<T> {
   r: number;
@@ -275,10 +281,15 @@ export class Rota {
   constructor(readonly ids: string[], readonly escala: Escala) {
     const F = (this.real = new Real(caminho(ids), ids[0]));
     this.total = F.m;
-    const { pecas, musts } = this.escolhe(F);
-    let L = PATIO + 200;
+    const { pecas, musts } = this.encaixa(this.escolhe(F), F);
+    const ini = pecas[0]?.urb?.modo === 'sai' ? -ANTES : PATIO + 200;
+    let L = ini;
     for (const p of pecas) L += p.len;
-    this.L = Math.round((L + PATIO + 200) / PASSO) * PASSO;
+    const fim_ = pecas[pecas.length - 1]?.urb;
+    // o galpão da cidade fica a BAY.along do fim da viagem
+    if (fim_?.modo === 'chega') L += (fim_.patio!.i - 2) * PASSO - pecas[pecas.length - 1].len;
+    else L += PATIO + 200;
+    this.L = Math.round(L / PASSO) * PASSO;
     const n = (this.n = Math.ceil((ANTES + this.L + DEPOIS + 40) / PASSO) + 1);
     this.X = new Float64Array(n);
     this.Z = new Float64Array(n);
@@ -287,12 +298,21 @@ export class Rota {
     this.K = new Float32Array(n);
     this.R = new Float32Array(n);
     // cada passo da pista em um metro real
-    let s = PATIO + 200;
+    let s = ini;
     this.no(0, 0);
     const R = this.R;
     let pontes: Ponte[] = [];
     for (const p of pecas) {
       this.no(s, p.b0);
+      if (p.urb) {
+        const u = p.urb;
+        u.poe(s);
+        this.urbs.push(u);
+        for (let i = Math.round((s + ANTES) / PASSO), j = 0; j < u.n && i < n; i++, j++) R[i] = clamp(u.r0 + ((u.r1 - u.r0) * j) / u.n, 0, F.m);
+        s += p.len;
+        if (u.modo !== 'chega') this.no(s, p.b1);
+        continue;
+      }
       for (let i = Math.ceil((s + ANTES) / PASSO); i * PASSO - ANTES <= s + p.len && i < n; i++) R[i] = p.r + (i * PASSO - ANTES - s);
       for (const m of musts) if (m.r >= p.r && m.r < p.r + p.len) this.lugar(m, s + m.r - p.r);
       for (const b of F.pontes) {
@@ -306,18 +326,19 @@ export class Rota {
     }
     for (let i = 0; i < n; i++) if (i * PASSO - ANTES > s) R[i] = F.m;
     this.no(this.L, F.m);
-    this.lugar({ r: 0, tipo: 'cidade', id: ids[0], nome: '', lado: -1, pop: 0 }, PATIO + 330);
-    this.lugar({ r: F.m, tipo: 'cidade', id: ids[ids.length - 1], nome: '', lado: -1, pop: 0 }, this.L - PATIO - 330);
+    for (const u of this.urbs) this.lugar({ r: u.modo === 'sai' ? 0 : u.modo === 'chega' ? F.m : (u.r0 + u.r1) / 2, tipo: 'cidade', id: u.id, nome: '', lado: u.lado, pop: 0 }, u.centro, u);
+    if (!this.urbs.some((u) => u.modo === 'sai')) this.lugar({ r: 0, tipo: 'cidade', id: ids[0], nome: '', lado: -1, pop: 0 }, PATIO + 330);
+    if (!this.urbs.some((u) => u.modo === 'chega')) this.lugar({ r: F.m, tipo: 'cidade', id: ids[ids.length - 1], nome: '', lado: -1, pop: 0 }, this.L - PATIO - 330);
     this.pontos.sort((a, b) => a.s - b.s);
     // trevo e ponte não dividem o mesmo lugar
-    const livre = (b: Ponte) => b.s0 > 700 && b.s1 < this.L - 800 && !this.pontos.some((p) => p.tipo !== 'pedagio' && Math.abs(p.s - (b.s0 + b.s1) / 2) < TREVO + 190);
+    const livre = (b: Ponte) => b.s0 > 700 && b.s1 < this.L - 800 && !this.junto((b.s0 + b.s1) / 2, 190) && !this.pontos.some((p) => p.tipo !== 'pedagio' && Math.abs(p.s - (b.s0 + b.s1) / 2) < TREVO + 190);
     let fim = -1e9;
     pontes = pontes.filter(livre);
     // ponte comprida na saída da cidade (a de Rosário do Sul tem 1.772 m): vem logo depois do trevo, sempre
     for (const p of this.pontos)
       for (const b of F.pontes) {
         const c = (b[0] + b[1]) / 2;
-        if (p.tipo === 'divisa' || p.tipo === 'pedagio' || b[1] - b[0] < 900 || Math.abs(c - p.r) > 2500) continue;
+        if (p.urb || p.tipo === 'divisa' || p.tipo === 'pedagio' || b[1] - b[0] < 900 || Math.abs(c - p.r) > 2500) continue;
         const w = Math.min(215, (b[1] - b[0]) / 2);
         const m = p.s + Math.sign(c - p.r || 1) * (TREVO + 230 + w);
         if (m - w < 700 || m + w > this.L - 800) continue;
@@ -327,14 +348,63 @@ export class Rota {
       }
     pontes.sort((a, b) => a.s0 - b.s0);
     pontes = this.travessias(F, pontes);
-    for (const b of pontes) if (b.s0 > fim + 420) (this.pontes.push(b), (fim = b.s1));
+    const reais: Ponte[] = this.urbs.flatMap((u) => u.eixo.pontes.map((p) => ({ s0: u.s(p[0]), s1: u.s(p[1]), nome: nomeRio(F.pontes.find((q) => (q[0] + q[1]) / 2 > u.r0 && (q[0] + q[1]) / 2 < u.r1 && q[1] - q[0] > 90)?.[2] ?? ''), agua: p[1] - p[0] > 300 ? 7.6 : undefined, rio: p[3] - p[2] < (p[1] - p[0]) * 0.8 ? ([u.s(p[2]), u.s(p[3])] as [number, number]) : undefined }))).filter((b) => b.s0 > this.s0Livre && b.s1 < this.L - 160);
+    for (const b of pontes) if (b.s0 > fim + 420 && !reais.some((q) => b.s1 > q.s0 - 420 && b.s0 < q.s1 + 420)) (this.pontes.push(b), (fim = b.s1));
+    this.pontes.push(...reais);
+    this.pontes.sort((a, b) => a.s0 - b.s0);
     this.marcaTerra();
     this.traca();
+  }
+  /** cidades com traçado de verdade, na ordem da viagem */
+  readonly urbs: Urb[] = [];
+  private readonly s0Livre = 240;
+  urb(s: number): Urb | null {
+    for (const u of this.urbs) if (s > u.s0 && s < u.s1) return u;
+    return null;
+  }
+  /** a menos de `m` de um trevo, ou dentro do trecho de uma cidade de verdade */
+  junto(s: number, m: number): boolean {
+    for (const p of this.pontos) if (Math.abs(p.s - s) < m) return true;
+    for (const u of this.urbs) if (s > u.s0 - 60 && s < u.s1 + 60) return true;
+    return false;
+  }
+  /** põe o trecho real de cada cidade no lugar do pedaço de rodovia que ele cobre */
+  private encaixa({ pecas, musts }: { pecas: Peca[]; musts: Must[] }, F: Real): { pecas: Peca[]; musts: Must[] } {
+    const N = F.nos;
+    const us: Urb[] = [];
+    N.forEach((q, i) => {
+      const u = urbe(q.id, i ? N[i - 1].id : null, i + 1 < N.length ? N[i + 1].id : null);
+      if (!u) return;
+      const { d0, d1 } = u.eixo;
+      u.r0 = i ? Math.max(0, q.r - d0) : 0;
+      u.r1 = i + 1 < N.length ? Math.min(F.m, q.r + d1) : F.m;
+      const p = us[us.length - 1];
+      if (p && p.r1 > u.r0) p.r1 = u.r0 = (p.r1 + u.r0) / 2;
+      us.push(u);
+    });
+    let l: Peca[] = pecas.map((p) => ({ ...p, len: Math.floor(p.len / PASSO) * PASSO }));
+    for (const u of us) {
+      const o: Peca[] = [];
+      for (const p of l) {
+        const f = p.r + p.len;
+        if (p.urb || p.b1 <= u.r0 || p.b0 >= u.r1) {
+          o.push(p);
+          continue;
+        }
+        const e = Math.floor((Math.min(f, u.r0) - p.r) / PASSO) * PASSO;
+        const d = Math.floor((f - Math.max(p.r, u.r1)) / PASSO) * PASSO;
+        if (p.b0 < u.r0) o.push({ r: p.r, len: e >= 200 ? e : 0, b0: p.b0, b1: u.r0 });
+        if (p.b1 > u.r1) o.push({ r: Math.max(p.r, u.r1), len: d >= 200 ? d : 0, b0: u.r1, b1: p.b1 });
+      }
+      o.push({ r: u.r0, len: (u.n - 1) * PASSO, b0: u.r0, b1: u.r1, urb: u });
+      l = o.filter((p) => p.len > 0).sort((a, b) => a.b0 - b.b0 || (a.urb ? 1 : 0) - (b.urb ? 1 : 0));
+    }
+    return { pecas: l, musts: musts.filter((m) => !us.some((u) => m.tipo !== 'divisa' && (m.id === u.id || (m.r > u.r0 - 1500 && m.r < u.r1 + 1500)))) };
   }
   /** estrada de terra: balsa onde o mapa diz que é balsa; ponte pequena é de tábua; e igarapé de tempos em tempos */
   private travessias(F: Real, l: Ponte[]): Ponte[] {
     if (!F.piso.some((p) => p.v)) return l;
-    const longe = (s: number, d: number) => !this.pontos.some((p) => Math.abs(p.s - s) < d);
+    const longe = (s: number, d: number) => !this.junto(s, d);
     const terra = (s: number) => em(F.piso, this.r(s)) === 1;
     F.piso.forEach((p, i) => {
       const f = F.piso[i + 1]?.r ?? F.m;
@@ -377,7 +447,7 @@ export class Rota {
     for (let i = 0; i < n; i++) cru[i] = em(F.piso, this.R[i]) ? 1 : 0;
     media(cru, 12);
     const t = new Uint8Array(n);
-    const fora = (s: number) => s < PATIO + 170 || s > this.L - PATIO - 170 || this.pontos.some((p) => Math.abs(p.s - s) < (p.tipo === 'cidade' || p.tipo === 'passa' ? TREVO + 20 : 70)) || this.pontes.some((b) => !b.feitio && s > b.s0 - 30 && s < b.s1 + 30);
+    const fora = (s: number) => s < PATIO + 170 || s > this.L - PATIO - 170 || this.urbs.some((u) => u.dentro(s, 20)) || this.pontos.some((p) => Math.abs(p.s - s) < (p.tipo === 'cidade' || p.tipo === 'passa' ? TREVO + 20 : 70)) || this.pontes.some((b) => !b.feitio && s > b.s0 - 30 && s < b.s1 + 30);
     for (let i = 0; i < n; i++) {
       const s = i * PASSO - ANTES;
       const rio = this.pontes.some((b) => b.feitio && s > b.s0 - 130 && s < b.s1 + 130);
@@ -406,14 +476,14 @@ export class Rota {
     this.nosS.push(s);
     this.nosR.push(Math.max(r, this.nosR[k - 1] ?? 0));
   }
-  private lugar(m: Must, s: number): void {
+  private lugar(m: Must, s: number, urb?: Urb): void {
     if (this.pontos.some((p) => Math.abs(p.s - s) < 60)) return;
     const c = m.id ? cidade(m.id) : null;
-    this.pontos.push({ s, r: m.r, tipo: m.tipo, id: m.id, nome: c?.nome ?? m.nome, uf: c?.uf ?? em(this.real.uf, m.r), lado: m.lado, pop: m.pop || (m.id ? this.popDe(m.r) : 0) });
+    this.pontos.push({ urb, s, r: m.r, tipo: m.tipo, id: m.id, nome: c?.nome ?? m.nome, uf: c?.uf ?? em(this.real.uf, m.r), lado: m.lado, pop: m.pop || (m.id ? this.popDe(m.r) : 0) });
   }
 
   /** escolhe que pedaços da rodovia entram */
-  private escolhe(F: Real): { pecas: { r: number; len: number; b0: number; b1: number }[]; musts: Must[] } {
+  private escolhe(F: Real): { pecas: Peca[]; musts: Must[] } {
     const alvo = F.m / this.escala;
     const cells = Math.max(1, Math.round(F.m / 1000));
     const cm = F.m / cells;
@@ -449,7 +519,7 @@ export class Rota {
     for (const p of F.ped) if (!ja(p, vao * this.escala)) musts.push({ r: p, tipo: 'pedagio', id: '', nome: '', lado: -1, pop: 0 });
     musts.sort((a, b) => a.r - b.r);
     if (this.escala === 1) return { pecas: [{ r: 0, len: F.m, b0: 0, b1: F.m }], musts };
-    const pecas: { r: number; len: number; b0: number; b1: number }[] = [];
+    const pecas: Peca[] = [];
     let i = 0;
     let h = F.H[0];
     while (i < cells) {
@@ -498,10 +568,24 @@ export class Rota {
     const F = this.real;
     // onde a pista tem de ser reta e plana
     const zonas: [number, number, number][] = [[-ANTES, PATIO, 70], [L - PATIO, L + DEPOIS, 70]];
-    for (const p of this.pontos) zonas.push([p.s - (p.tipo === 'divisa' ? 90 : TREVO - 20), p.s + (p.tipo === 'divisa' ? 90 : TREVO - 20), 90]);
+    for (const p of this.pontos) if (!p.urb) zonas.push([p.s - (p.tipo === 'divisa' ? 90 : TREVO - 20), p.s + (p.tipo === 'divisa' ? 90 : TREVO - 20), 90]);
     for (const b of this.pontes) zonas.push([b.s0 - 40, b.s1 + 40, 70]);
     const livre = new Float32Array(n).fill(1);
     for (const [a, b, f] of zonas) for (let i = Math.max(0, Math.floor((a - f + ANTES) / PASSO)); i <= Math.min(n - 1, (b + f + ANTES) / PASSO); i++) livre[i] = Math.min(livre[i], ss(0, f, Math.max(a - (i * PASSO - ANTES), i * PASSO - ANTES - b, 0)));
+    // na cidade de verdade a curva é a do mapa, e a rampa, a metade da real (nada onde há pátio, viaduto ou ponte)
+    const fixo = new Float32Array(n).fill(NaN);
+    const sobe = livre.slice();
+    for (const u of this.urbs) {
+      const i0 = Math.round((u.s0 + ANTES) / PASSO);
+      const plano = [u.modo === 'passa' ? -1e9 : u.sPatio, u.sPosto ?? -1e9, ...u.eixo.trilho.map((q) => u.s(q[0]))];
+      for (let j = 0; j < u.n - 1 && i0 + j < n; j++) {
+        const s = u.s0 + j * PASSO;
+        fixo[i0 + j] = (u.H[j + 1] - u.H[j]) / PASSO;
+        livre[i0 + j] = 0;
+        sobe[i0 + j] = Math.min(sobe[i0 + j], 0.5 * Math.min(1, ...plano.map((q) => ss(110, 190, Math.abs(s - q)))));
+      }
+      for (let k = 1; k < 8; k++) for (const i of [i0 - k, i0 + u.n - 1 + k]) if (i >= 0 && i < n) livre[i] = Math.min(livre[i], ss(0, 70, k * PASSO));
+    }
     const last = F.H.length - 1;
     const rmin = 1 / 155;
     for (let i = 0; i < n; i++) K[i] = clamp(F.K[Math.min(last, Math.round(R[i] / PASSO))], -rmin, rmin) * livre[i];
@@ -519,7 +603,7 @@ export class Rota {
     let y = y0;
     for (let i = 0; i < n; i++) {
       const j = Math.min(last, Math.round(R[i] / PASSO));
-      g[i] = (g[i] + clamp((F.Z[j] - y) / 2500, -0.008, 0.008)) * livre[i];
+      g[i] = (g[i] + clamp((F.Z[j] - y) / 2500, -0.008, 0.008)) * sobe[i];
       y += g[i] * PASSO;
     }
     media(g, 2);
@@ -528,7 +612,7 @@ export class Rota {
     const calma = new Float32Array(n).fill(1);
     for (let i = 0; i < n; i++) alvo[i] = F.H[Math.min(last, Math.round(R[i] / PASSO))];
     for (let vez = 0; vez < 40; vez++) {
-      this.anda(K0, g, livre, alvo, calma);
+      this.anda(K0, g, livre, alvo, calma, fixo);
       const nos = this.lacos();
       if (!nos.length) break;
       for (const [a, b] of nos) {
@@ -591,7 +675,7 @@ export class Rota {
         }
     return false;
   }
-  private anda(K0: Float32Array, g: Float32Array, livre: Float32Array, alvo: Float32Array, calma: Float32Array): void {
+  private anda(K0: Float32Array, g: Float32Array, livre: Float32Array, alvo: Float32Array, calma: Float32Array, fixo: Float32Array): void {
     const { n, K, H, X, Z, Y } = this;
     let h = alvo[0];
     let x = 0;
@@ -601,7 +685,7 @@ export class Rota {
     for (let i = 0; i < n; i++) {
       K[i] = K0[i] * calma[i];
       const falta = clamp((alvo[i] - h) / 260, -1 / 520, 1 / 520) * livre[i];
-      K[i] = clamp(K[i] + falta, -1 / 145, 1 / 145);
+      K[i] = fixo[i] === fixo[i] ? fixo[i] : clamp(K[i] + falta, -1 / 145, 1 / 145);
       H[i] = h;
       X[i] = x;
       Z[i] = z;
@@ -723,6 +807,13 @@ export interface Curva {
   s1: number;
   r: number;
   lado: 1 | -1;
+}
+interface Peca {
+  r: number;
+  len: number;
+  b0: number;
+  b1: number;
+  urb?: Urb;
 }
 interface Must {
   r: number;

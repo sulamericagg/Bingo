@@ -78,6 +78,7 @@ export class Faixas {
   }
   /** a vista crua, com o carro que pode estar escondido no meio do caminho */
   private ve(s: number, way: 1 | -1): boolean {
+    if (this.road.fecha(s)) return false;
     const { road } = this;
     if (s < 60 || s > road.L - 60) return false;
     for (const q of road.stops) if (Math.abs(q.s - s) < (q.half ?? 45) + (q.kind === 'station' || q.kind === 'rest' ? 20 : 45)) return false;

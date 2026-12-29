@@ -24,6 +24,8 @@ export interface Jogo {
 export interface Trajeto {
   road: Road;
   /** limite da placa em s (km/h) */
+  /** pista dupla: metros a mais para a esquerda de quem vem na outra mão em s */
+  separa?(s: number): number;
   limite(s: number): number;
   /** quilômetros de placa que faltam em s */
   falta(s: number): number;

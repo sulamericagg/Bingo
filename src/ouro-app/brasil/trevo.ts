@@ -6,34 +6,18 @@
 import * as THREE from 'three';
 import { hash2 } from '../../3d/nature';
 import { NL, setSplat, splatAttributes, TL } from '../../3d/nature/textures';
-import { geom } from '../../3d/model/mb';
-import { S, solidMat } from '../../3d/model/mats';
 import { EDGE } from '../../3d/road/ground';
 import { PECA, type Put } from '../../3d/road/look';
 import { HALF, type Road } from '../../3d/road/road';
 import type { RoadWorld } from '../../3d/road/world';
 import { CASAS } from './casario';
-import { largura, linhas, nome3d } from './letras3d';
+import { aviso } from './placas';
 import type { Ponto } from './rota';
 
-/** centro e raio da rotatória */
-export const CENTRO = 47;
-const RAIO = 23;
-const MEIA = 4.7;
-const ILHA = RAIO - MEIA - 0.2;
 /** ruas paralelas à rodovia */
 const RUAS = [84, 124, 172];
 const O = [0, 0, 0, 0, 0];
 type Q = [number, number];
-
-/** cores da bandeira do estado: a faixa do pedestal */
-const UF_COR: Record<string, [number, number, number]> = {
-  RS: [0x2f6b41, 0xa83a30, 0xcfa83a], SC: [0xa83a30, 0xe6e2d6, 0x3f7a4c], PR: [0x2f6b41, 0xe6e2d6, 0x34568c], SP: [0x2a2b2d, 0xe6e2d6, 0xa83a30], RJ: [0x34568c, 0xe6e2d6, 0x34568c], MG: [0xe6e2d6, 0xa83a30, 0xe6e2d6],
-  ES: [0x7fa6c4, 0xe6e2d6, 0xd0a0ac], BA: [0xa83a30, 0xe6e2d6, 0x34568c], SE: [0x2f6b41, 0xcfa83a, 0x34568c], AL: [0xa83a30, 0xe6e2d6, 0x34568c], PE: [0x34568c, 0xe6e2d6, 0xcfa83a], PB: [0x2a2b2d, 0xa83a30, 0xa83a30],
-  RN: [0x2f6b41, 0xe6e2d6, 0xcfa83a], CE: [0x2f6b41, 0xcfa83a, 0x34568c], PI: [0x2f6b41, 0xcfa83a, 0x34568c], MA: [0xa83a30, 0xe6e2d6, 0x2a2b2d], PA: [0xa83a30, 0xe6e2d6, 0xa83a30], AP: [0x34568c, 0xcfa83a, 0x2f6b41],
-  AM: [0x34568c, 0xe6e2d6, 0xa83a30], RR: [0x7fa6c4, 0xe6e2d6, 0x2f6b41], RO: [0x34568c, 0xcfa83a, 0x2f6b41], AC: [0xcfa83a, 0x2f6b41, 0xa83a30], MT: [0x34568c, 0xe6e2d6, 0x2f6b41], MS: [0x2f6b41, 0xe6e2d6, 0x34568c],
-  GO: [0x2f6b41, 0xcfa83a, 0x34568c], TO: [0x34568c, 0xe6e2d6, 0xcfa83a], DF: [0xe6e2d6, 0x2f6b41, 0xcfa83a],
-};
 
 /** ponto do chão desenhado em (s, lado) */
 export function chao(road: Road, land: RoadWorld, s: number, lat: number): [number, number, number] {
@@ -96,13 +80,6 @@ export function fita(road: Road, land: RoadWorld, sg: number, pts: Q[], meia: (t
   m.userData.own = true;
   return m;
 }
-const bez = (p: Q[], n: number): Q[] =>
-  Array.from({ length: n + 1 }, (_, i) => {
-    const t = i / n;
-    const u = 1 - t;
-    const c = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
-    return [c.reduce((s, k, j) => s + k * p[j][0], 0), c.reduce((s, k, j) => s + k * p[j][1], 0)] as Q;
-  });
 const reta = (a: Q, b: Q, passo: number): Q[] => {
   const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / passo));
   return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n] as Q);
@@ -111,117 +88,20 @@ const reta = (a: Q, b: Q, passo: number): Q[] => {
 export const porte = (p: Ponto): number => (p.pop > 700000 ? 4 : p.pop > 230000 ? 3 : p.pop > 60000 ? 2 : p.pop > 12000 ? 1 : 0);
 const compr = (k: number) => [70, 104, 140, 165, 180][k];
 
-/** ruas, rotatória, canteiro e letreiro; cada peça numa fatia */
+/** cidade por onde só se passa, ou sem mapa bom: cruzamento simples em T, com a avenida que entra, PARE e as ruas atrás */
 export function* trevo(road: Road, land: RoadWorld, p: Ponto, grp: THREE.Group): Generator<void, void> {
   const s0 = p.s;
   const sg = p.lado;
   const k = porte(p);
-  const N = 44;
-  grp.add(fita(road, land, sg, Array.from({ length: N + 1 }, (_, i) => [s0 + Math.cos((i / N) * 6.28318) * RAIO, CENTRO + Math.sin((i / N) * 6.28318) * RAIO] as Q), () => MEIA, { fecha: true }));
-  yield;
-  // alças: saem da rodovia abrindo devagar e entram de frente na rotatória
-  for (const d of [-1, 1]) {
-    grp.add(fita(road, land, sg, bez([[s0 + d * 112, 4.1], [s0 + d * 62, 5.6], [s0 + d * 27, 8], [s0 + d * 13.5, CENTRO - RAIO + 4.4]], 26), (t) => 0.6 + 3.3 * Math.min(1, t * 2.6), { sobe: 0.075 }));
-    yield;
-  }
-  grp.add(fita(road, land, sg, reta([s0, CENTRO + RAIO + 1], [s0, k > 1 ? 200 : RUAS[1] + 6], 7), () => 5.2, { linha: 0, sobe: 0.09 }));
+  grp.add(fita(road, land, sg, reta([s0, 4.1], [s0, k > 1 ? 200 : RUAS[1] + 6], 6), (t) => 4.6 + 5 * Math.max(0, 1 - t * 14) ** 2, { linha: 0, sobe: 0.09 }));
   yield;
   const L = compr(k);
   for (const d of RUAS.slice(0, k > 1 ? 3 : k ? 2 : 1)) {
     grp.add(fita(road, land, sg, reta([s0 - L * (d === RUAS[0] ? 1.5 : 1), d], [s0 + L * (d === RUAS[0] ? 1.5 : 1), d], 8), () => 3.7, { sobe: 0.06 }));
     yield;
   }
-  yield* canteiro(road, land, p, grp);
-}
-function* canteiro(road: Road, land: RoadWorld, p: Ponto, grp: THREE.Group): Generator<void, void> {
-  const sg = p.lado;
-  const [cx, cy, cz] = chao(road, land, p.s, sg * CENTRO);
-  // gramado aparado, em lombada baixa
-  const R = 7;
-  const T = 40;
-  const n = 1 + R * T;
-  const P = new Float32Array(n * 3);
-  const Nn = new Float32Array(n * 3);
-  const C = new Float32Array(n * 3);
-  const A = new Float32Array(n * 4);
-  const g = new THREE.BufferGeometry();
-  const sp = splatAttributes(g, n);
-  const W = new Float32Array(NL);
-  W[TL.grass] = 1;
-  const idx: number[] = [];
-  const alto = 0.75;
-  const put = (v: number, r: number, a: number) => {
-    const u = r / ILHA;
-    P.set([Math.cos(a) * r, 0.16 + alto * (1 - u * u), Math.sin(a) * r], v * 3);
-    const m = (2 * alto * u) / ILHA;
-    const l = Math.hypot(1, m);
-    Nn.set([(Math.cos(a) * m) / l, 1 / l, (Math.sin(a) * m) / l], v * 3);
-    const t = 0.9 + 0.2 * hash2(v, 5);
-    C.set([0.2 * t, 0.33 * t, 0.085 * t], v * 3);
-    A.set([999, 0, 0, 0], v * 4);
-    setSplat(sp, v, W);
-  };
-  put(0, 0, 0);
-  for (let r = 1; r <= R; r++)
-    for (let i = 0; i < T; i++) {
-      const v = 1 + (r - 1) * T + i;
-      put(v, (r / R) * ILHA, (i / T) * 6.28318);
-      const j = 1 + (r - 1) * T + ((i + 1) % T);
-      if (r === 1) idx.push(0, j, v);
-      else idx.push(v - T, j - T, v, v, j - T, j);
-    }
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-  g.setAttribute('aRoad', new THREE.BufferAttribute(A, 4));
-  g.setIndex(idx);
-  const ilha = new THREE.Mesh(g, land.mat);
-  ilha.position.set(cx, cy + 0.05, cz);
-  ilha.userData.own = true;
-  grp.add(ilha);
-  yield;
-  // letreiro: virado para quem vem pela rodovia
-  road.sample(p.s, O);
-  const ry = O[3] + Math.atan2(-sg * 0.8, -0.6);
-  const ls = linhas(p.nome);
-  const w = Math.max(...ls.map(largura));
-  const muro = ls.length > 1;
-  const h = Math.min(muro ? 2.3 : 3.1, 27 / w);
-  const L = w * h + 1.8;
-  const alto2 = (muro ? h * 2.5 : h * 1.25) + 0.5;
-  const [c1, c2, c3] = UF_COR[p.uf] ?? UF_COR.RS;
-  const G = new THREE.Group();
-  const base = geom((b) => {
-    // meio-fio caiado em volta da ilha
-    b.use([0.9, 0, 0.1, 0.15], 0xd6d1c4).lathe([[ILHA - 0.12, -0.3], [ILHA - 0.12, 0.2], [ILHA + 0.16, 0.2], [ILHA + 0.2, -0.3]], 'y', 0, 0, 0, b.lo ? 32 : 64);
-    b.use(S.concrete, 0xb9b3a6).box(L + 1.4, 1.1, 3.4, 0, 0.55, 0.1, 0.05);
-    b.use(S.concrete, 0xaaa396).box(L + 0.5, 0.45, 2.3, 0, 1.3, 0, 0.05);
-    [c1, c2, c3].forEach((c, i) => b.use([0.75, 0, 0.1, 0.08], c).box(L + 1.42, 0.24, 0.04, 0, 0.98 - i * 0.24, 1.81, 0.008));
-    b.use([0.85, 0, 0.08, 0.06], muro ? 0xddd7c8 : c1 === 0xe6e2d6 ? c2 : c1).box(L, alto2, 0.34, 0, 1.5 + alto2 / 2, -0.35, 0.06);
-    b.use(S.concrete, 0xb9b3a6).box(L + 0.16, 0.14, 0.5, 0, 1.5 + alto2, -0.35, 0.03);
-    // canteiro de flor na frente
-    for (let i = 0; i < (b.lo ? 26 : 70); i++) {
-      const x = (hash2(i, 1) - 0.5) * L;
-      const z = 2.25 + hash2(i, 2) * 1.2;
-      const r = 0.16 + hash2(i, 3) * 0.13;
-      b.use([0.8, 0, 0, 0], 0x4a6433).ball(r * 1.25, x, 0.75, z, 6, 1, 0.7, 1);
-      b.use([0.8, 0, 0, 0], [0xb0607a, 0xc9a94a, 0xd9d4c4, 0xa8483c][i % 4]).ball(r * 0.62, x + 0.05, 0.75 + r * 0.7, z + 0.08, 5, 1, 0.6, 1);
-    }
-  }, land.tier >= 2 ? 0 : 1);
-  yield;
-  const bm = new THREE.Mesh(base, solidMat());
-  bm.userData.own = true;
-  G.add(bm);
-  for (let i = 0; i < ls.length; i++) {
-    const m = new THREE.Mesh(muro ? nome3d(ls[i], h, 0xa3483a, 0x8a4035) : nome3d(ls[i], h, 0xe6e2d6, 0xb9b3a6), solidMat());
-    m.userData.own = true;
-    m.position.set(0, 1.52 + 0.3 + (ls.length - 1 - i) * h * 1.25, -0.18);
-    G.add(m);
-    yield;
-  }
-  G.position.set(cx, cy, cz);
-  G.rotation.y = ry;
-  grp.add(G);
+  // quem sai da cidade para na linha, com a placa à direita dele
+  land.place(grp, aviso('pare'), s0 + sg * 6.4, sg * (HALF + 3.6), sg > 0 ? Math.PI / 2 : -Math.PI / 2);
 }
 /** casas, igreja, prédios e caixa d'água: tudo no campo de instâncias */
 export function casas(p: Ponto, put: Put): void {

@@ -56,6 +56,8 @@ export interface One {
   off: number;
   skew: number;
   vo: number;
+  /** separação já somada em `off` */
+  sp?: number;
   vk: number;
   hurt: boolean;
   dents: Dents;
@@ -89,6 +91,8 @@ export class Traffic {
   readonly desvio: { a: number; b: number; way: 1 | -1; off: number }[] = [];
   /** quem dirige: escuridão (0 a 1) e se está com o farol alto */
   noite = 0;
+  /** pista dupla de verdade: quantos metros a mais para a esquerda anda quem vem na outra mão */
+  separa: ((s: number) => number) | null = null;
   farolAlto = false;
   /** alguém buzinou (`brava` = longa) */
   onBuzina: ((c: One, brava: boolean) => void) | null = null;
@@ -130,7 +134,7 @@ export class Traffic {
       const q = s - way * i * 7.6;
       if (this.cars.some((o) => o.way === way && Math.abs(o.s - q) < 5 + o.len / 2)) continue;
       const c = this.vagos.pop() ?? this.um(carroFila(this.cars.length * 5 + i), way, q, 20);
-      Object.assign(c, { way, s: q, s0: q, v: 0, a: 0, off: 0, vo: 0, vk: 0, skew: 0, hurt: false, extra: true, foi: false, passa: null, calma: 20, cede: 0, alerta: true, seta: 0 });
+      Object.assign(c, { way, s: q, s0: q, v: 0, a: 0, off: 0, sp: 0, vo: 0, vk: 0, skew: 0, hurt: false, extra: true, foi: false, passa: null, calma: 20, cede: 0, alerta: true, seta: 0 });
       if (!c.car.root.parent) this.cena.add(c.car.root);
       this.cars.push(c);
     }
@@ -244,7 +248,16 @@ export class Traffic {
       c.mudo = Math.max(0, c.mudo - dt);
       c.lampejo = Math.max(0, c.lampejo - dt);
       const n = this.largas(c.s);
-      const base = n > 1 ? -w * (n - 1) * FX : 0;
+      let abre = 0;
+      let abreV = 0;
+      if (w < 0 && this.separa) {
+        // o canteiro nasce no meio: quem vem acompanha a pista dele sem atraso
+        abre = this.separa(c.s);
+        abreV = (this.separa(c.s + 4) - this.separa(c.s - 4)) / 8;
+        c.off += abre - (c.sp ?? 0);
+        c.sp = abre;
+      }
+      const base = (n > 1 ? -w * (n - 1) * FX : 0) + abre;
       const lim = this.limit(c.s);
       road.sample(c.s, O);
       // curva fechada pede menos: aceleração lateral de 2,2 m/s²
@@ -257,12 +270,12 @@ export class Traffic {
       const livre = Math.max(4, Math.min(lim * c.k, turn));
       /* ---- abrir passagem ---- */
       this.passagem(c, bodies, dt, !!dv0 || !!pa);
-      const alvo = dv0 ? dv0.off : fora || (pa?.fase === 'desiste' && (pa.de - c.s) * w < c.len / 2 + 2) ? base + w * (n > 1 ? FX : LANE_W * 2 - (pa!.aperta > 0 ? 1.25 : 0)) : c.cede > 0 ? base - w * 2.7 : give || base;
+      const alvo = dv0 ? dv0.off + abre : fora || (pa?.fase === 'desiste' && (pa.de - c.s) * w < c.len / 2 + 2) ? base + w * (n > 1 ? FX : LANE_W * 2 - (pa!.aperta > 0 ? 1.25 : 0)) : c.cede > 0 ? base - w * 2.7 : give + base;
       const lado = dv0 || Math.abs(c.off - alvo) > 1.6 ? 2.2 : 1.1;
       const vo = Math.max(-lado, Math.min(lado, (alvo - c.off) * 1.2)) * Math.min(1, c.v / 6);
       c.vo += (vo - c.vo) * Math.min(1, dt * 3);
       c.off += c.vo * dt;
-      c.skew = (c.vo * w) / Math.max(6, c.v);
+      c.skew = (c.vo * w) / Math.max(6, c.v) + Math.atan(abreV);
       const beira = Math.max(0, -w * (c.off - base));
       const v0 = fora ? Math.min(36, Math.max(lim * 1.02, livre, pa!.vl + 7), turn * 1.15) : livre * (1 - 0.2 * Math.min(2.4, beira));
       let gap = 1e3;
@@ -478,7 +491,8 @@ export class Traffic {
     c.calma = 5;
     // some e volta com outra cor: ninguém percebe que são sempre os mesmos carros
     c.car.paint?.(fleetColor(this.rnd(), c.car.box));
-    c.off = c.skew = c.vo = 0;
+    c.skew = c.vo = 0;
+    c.off = c.sp = c.way < 0 && this.separa ? this.separa(s) : 0;
     if (c.hurt) {
       c.hurt = false;
       c.vk = 0;

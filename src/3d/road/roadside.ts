@@ -84,7 +84,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
       }
       // ---- balizador (só onde não há guarda-corpo) ----
       for (let s = Math.ceil(s0 / 32) * 32; s < s1; s += 32) {
-        if (s < 40 || road.plan?.look?.piso?.(s) || road.stopAt(s, 60) || road.bridgeAt(s) || (road.plan && road.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 12))) continue;
+        if (s < 40 || road.fecha(s) || road.plan?.look?.piso?.(s) || road.stopAt(s, 60) || road.bridgeAt(s) || (road.plan && road.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 12))) continue;
         for (const sg of [1, -1]) {
           if (road.rails.some((r) => r.side === sg && s > r.s0 - 3 && s < r.s1 + 3)) continue;
           if (road.rampAt(s, sg * (SHOULDER + 0.6)) >= 0) continue;

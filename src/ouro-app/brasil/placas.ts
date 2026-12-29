@@ -175,8 +175,8 @@ export function placa(p: Placa, escala = 1): THREE.Group {
 }
 
 /* ---- advertência (losango amarelo) e regulamentação (disco branco de aro vermelho) ---- */
-export type Aviso = 'esq' | 'dir' | 'desce' | 'sobe' | 'boi' | 'bicho' | 'obra' | 'ponte' | 'ladeira' | 'gente' | 'chevronE' | 'chevronD' | 'naoPassa' | 'passa';
-const DESENHO: Record<Exclude<Aviso, 'chevronE' | 'chevronD' | 'naoPassa' | 'passa'>, (x: CanvasRenderingContext2D) => void> = {
+export type Aviso = 'esq' | 'dir' | 'desce' | 'sobe' | 'boi' | 'bicho' | 'obra' | 'ponte' | 'ladeira' | 'gente' | 'chevronE' | 'chevronD' | 'naoPassa' | 'passa' | 'pare' | 'pref' | 'vel' | 'altura';
+const DESENHO: Record<Exclude<Aviso, 'chevronE' | 'chevronD' | 'naoPassa' | 'passa' | 'pare' | 'pref' | 'vel' | 'altura'>, (x: CanvasRenderingContext2D) => void> = {
   esq: (x) => curva(x, -1),
   dir: (x) => curva(x, 1),
   desce: (x) => ladeira(x, 1),
@@ -327,6 +327,44 @@ export function aviso(tipo: Aviso, v = 0): THREE.Group {
     m.userData.own = true;
     G.add(m);
   };
+  if (tipo === 'pare' || tipo === 'pref' || tipo === 'vel' || tipo === 'altura') {
+    const oct = Array.from({ length: 8 }, (_, i) => [Math.cos(((i + 0.5) * Math.PI) / 4) * 80, Math.sin(((i + 0.5) * Math.PI) / 4) * 80]);
+    const forma = (x: CanvasRenderingContext2D, k: number) => {
+      x.beginPath();
+      if (tipo === 'pare') for (const [a, c] of oct) x.lineTo(a * k, c * k);
+      else if (tipo === 'pref') for (const [a, c] of [[-80, -62], [80, -62], [0, 76]]) x.lineTo(a * k, -8 * (1 - k) + c * k);
+      else x.arc(0, 0, 78 * k, 0, 7);
+      x.closePath();
+      x.fill();
+    };
+    chapa(`${tipo}${v}`, (x) => {
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillStyle = tipo === 'pare' ? '#efede6' : '#a8302a';
+      forma(x, 1);
+      x.fillStyle = tipo === 'pare' ? '#a8302a' : '#efede6';
+      forma(x, tipo === 'pare' ? 0.93 : tipo === 'pref' ? 0.68 : 0.78);
+      x.fillStyle = tipo === 'pare' ? '#efede6' : '#17171a';
+      if (tipo === 'pare') (x.font = `800 50px ${FONTE}`), x.fillText('PARE', 0, 4);
+      if (tipo === 'vel') (x.font = `700 78px ${FONTE}`), x.fillText(String(v), 0, 6);
+      if (tipo === 'altura') {
+        x.font = `700 42px ${FONTE}`;
+        x.fillText(`${(v / 10).toFixed(1).replace('.', ',')} m`, 0, 3);
+        for (const k of [1, -1]) {
+          x.beginPath();
+          for (const [a, c] of [[-13, 50], [13, 50], [0, 27]]) x.lineTo(a, c * k);
+          x.fill();
+        }
+      }
+    }, 1.15, 2.6);
+    const p = new THREE.Mesh(geom((b) => {
+      b.use(S.wood, 0x8a8074).box(0.09, 3.4, 0.09, 0, 1.3, -0.06, 0.01);
+      b.use([0.5, 0.6, 0.12, 0.08], 0x8b9195).box(0.5, 0.5, 0.02, 0, 2.6, 0.012, 0.004);
+    }, 1), solidMat());
+    p.userData.own = true;
+    G.add(p);
+    return G;
+  }
   const ch = tipo === 'chevronE' || tipo === 'chevronD';
   const reg = tipo === 'naoPassa' || tipo === 'passa';
   if (reg) chapa(tipo, (x) => regra(x, tipo === 'naoPassa'), 1.2, 2.6);

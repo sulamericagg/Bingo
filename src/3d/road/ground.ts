@@ -223,6 +223,8 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       dbl *= max(1.0 - step(0.5, abs(fy - 2.0)) * step(0.5, abs(fy - vai)), traco);
       // −1 = sem linha no meio (rotatória, alça, rua)
       float ly = mix(dash, dbl, step(0.5, fy)) * step(-0.5, vRd.w);
+      // −3 = tracejada branca: duas faixas na mesma mão
+      lw = max(lw, dash * nl * step(0.5, 1.0 - abs(fy + 3.0)));
       as = mix(as, vec3(0.62, 0.61, 0.57) * (0.85 + nC.r * 0.25), lw * wear * 0.92);
       as = mix(as, vec3(0.72, 0.42, 0.045) * (0.85 + nC.r * 0.25), ly * wear * 0.94);
       if (bar > 0.001) {
@@ -457,7 +459,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
     const barro = look?.piso?.(s) ?? 0;
     const br = nearRiver(road, s);
     const water = br ? road.yAt((br.s0 + br.s1) / 2) - (br.agua ?? RIVER_Y) : -999;
-    const tinta = road.faixas.tinta(s);
+    const tinta = road.tinta(s);
     for (let c = 0; c < nc; c++) {
       const i = (r + 1) * Q + c + 1;
       const v = r * nc + c;
@@ -615,8 +617,8 @@ export function riverMaterial(q: GfxQ, sky: Sky, barrenta = false): THREE.Shader
 }
 /** lâmina d'água que segue o leito; a margem rasa, a espuma e o sumiço vêm da profundidade de verdade */
 export function riverGeo(road: Road, br: Bridge): THREE.BufferGeometry {
-  const m = (br.s0 + br.s1) / 2;
-  const w = (br.s1 - br.s0) / 2;
+  const m = br.rio ? (br.rio[0] + br.rio[1]) / 2 : (br.s0 + br.s1) / 2;
+  const w = br.rio ? (br.rio[1] - br.rio[0]) / 2 : (br.s1 - br.s0) / 2;
   const half = w * 0.55 + 16;
   const L: number[] = [];
   for (let l = -EDGE; l <= EDGE; l += 5) L.push(l);

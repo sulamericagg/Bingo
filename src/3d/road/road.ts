@@ -20,6 +20,10 @@ export const RAMP_RISE = 6;
 
 export type StopKind = 'station' | 'rest' | 'town' | 'dest' | 'depot' | 'toll' | 'scale' | 'trevo';
 export interface Stop {
+  /** pátio de cidade de verdade: o mesmo na chegada e na saída. false = visto no sentido do mapa, true = ao contrário; `s` é o meio do galpão */
+  vira?: boolean;
+  /** o que há no fundo do pátio, da esquerda para a direita de quem olha da pista */
+  fundo?: string[];
   s: number;
   kind: StopKind;
   side: 1 | -1;
@@ -51,6 +55,8 @@ export interface Bridge {
   feitio?: 'madeira' | 'balsa';
   /** água: tanto abaixo da pista (sem isto, RIVER_Y) */
   agua?: number;
+  /** o rio ocupa só este pedaço do vão (s de, s até); no resto a várzea passa seca por baixo */
+  rio?: [number, number];
 }
 /** guarda-corpo de aço entre s0 e s1 (side: +1 esquerda / −1 direita) */
 export interface Rail {
@@ -243,6 +249,21 @@ export class Road {
     return y * ss(0, 250, s);
   }
 
+  /** lado (+1 esquerda, −1 direita) do pátio de saída e do de chegada */
+  ladoSai: 1 | -1 = -1;
+  ladoChega: 1 | -1 = -1;
+  /** trecho de cidade de verdade: sem ultrapassar, sem balizador */
+  fecha(_s: number): boolean {
+    return false;
+  }
+  /** quanto há de valeta e de queda do acostamento em s (1 = estrada de campo) */
+  vala(_s: number): number {
+    return 1;
+  }
+  /** linha do meio pintada no chão (faixa.ts); −1 = nenhuma, −3 = tracejada branca (duas faixas na mesma mão) */
+  tinta(s: number): number {
+    return this.faixas.tinta(s);
+  }
   private fx: Faixas | null = null;
   /** onde dá para ultrapassar, em cada sentido (faixa.ts) */
   get faixas(): Faixas {
@@ -377,7 +398,7 @@ export class Road {
     // acostamento cai macio até a valeta e volta
     // no pátio não há valeta: o piso sobe uma rampinha e fica um pouco acima da pista
     const pk = this.plan && a > HALF ? this.padK(s, lat) : 0;
-    let g = y0 + this.rampHill(s, lat) - 0.02 - (0.26 * ss(HALF + 0.2, SHOULDER + 1.2, a) + 0.42 * ss(7.4, 9.2, a) * (1 - ss(9.4, 12.6, a)) * (s > 10 ? 1 : 0)) * (1 - pk) + pk * 0.13 * ss(HALF + 0.5, HALF + 2.6, a);
+    let g = y0 + this.rampHill(s, lat) - 0.02 - (0.26 * ss(HALF + 0.2, SHOULDER + 1.2, a) + 0.42 * ss(7.4, 9.2, a) * (1 - ss(9.4, 12.6, a)) * (s > 10 ? 1 : 0) * this.vala(s)) * (1 - pk) + pk * 0.13 * ss(HALF + 0.5, HALF + 2.6, a);
     if (a > 9) {
       const [i, f] = this.at(s);
       const h = this.H[i] + (this.H[i + 1] - this.H[i]) * f;
@@ -386,15 +407,23 @@ export class Road {
       g += this.relief(x, z, a, s) * (1 - this.flatAt(s, a));
     }
     for (const br of this.bridges) {
-      const m = (br.s0 + br.s1) / 2;
-      const w = (br.s1 - br.s0) / 2;
+      let m = (br.s0 + br.s1) / 2;
+      let w = (br.s1 - br.s0) / 2;
       if (Math.abs(s - m) > Math.max(170, w + 70)) continue;
+      if (br.rio) {
+        // várzea por baixo do vão inteiro; o rio é só o pedaço dele
+        const g0 = s > br.s0 + 0.5 && s < br.s1 - 0.5 ? 1 : ss(HALF + 0.8, HALF + 11, a);
+        const kv = (1 - ss(w - 45, w + 8, Math.abs(s - m))) * g0;
+        g += (this.Y[this.idx(m)] - 5.2 + (vnoise2(s / 23, lat / 23, 3) - 0.5) * 1.1 - g) * kv;
+        m = (br.rio[0] + br.rio[1]) / 2;
+        w = (br.rio[1] - br.rio[0]) / 2;
+      }
       const d = Math.abs(s - m - this.riverBend(br, lat));
       if (d > w + 26) continue;
       // fora do vão, o aterro da pista desce em talude; no vão o vale passa por baixo do tabuleiro
       const gate = s > br.s0 + 0.5 && s < br.s1 - 0.5 ? 1 : ss(HALF + 0.8, HALF + 11, a);
       // igarapé de estrada de terra corre fundo, entre barrancos em pé; rio grande abre a margem
-      const k = (1 - (br.feitio === 'madeira' ? ss(w - 5, w + 7, d) : ss(9, w + 26, d))) * gate;
+      const k = (1 - (br.feitio === 'madeira' ? ss(w - 5, w + 7, d) : ss(br.rio ? w * 0.7 : 9, w + 26, d))) * gate;
       if (k <= 0) continue;
       const yb = this.Y[this.idx(m)];
       g += (yb - (br.agua ?? RIVER_Y) - 1.9 + Math.sin(s * 0.21 + lat * 0.13) * 0.25 - g) * k;

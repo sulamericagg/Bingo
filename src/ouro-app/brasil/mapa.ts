@@ -33,6 +33,8 @@ const guarda = new Map<number, number>();
 const LIVRE = 74;
 const O = [0, 0, 0, 0, 0];
 
+/** frete de uma cidade para ela mesma não existe; se chegar um, a viagem vai até a cidade aberta mais perto */
+const vizinha = (i: number): number => ABERTAS.reduce((m, [, r], j) => (j !== i && r === ABERTAS[i][1] && (m < 0 || mapa.km(i, j) < mapa.km(i, m)) ? j : m), -1);
 export const mapa: Mapa = {
   cidades: L.map((c) => ({ nome: c.nome, uf: c.uf })),
   regiao: (i) => ABERTAS[i]?.[1] ?? 0,
@@ -47,7 +49,7 @@ export const mapa: Mapa = {
   // o mesmo tamanho que a rota terá: a escala mais os dois pátios
   dirige: (km) => Math.round((km / ESCALA + 0.7) * 10) / 10,
   abre(job, s): Trajeto & { resumo(): { terra: number; balsas: number; pontes: number; madeira: number } } {
-    const { rota, road, look, lugares } = viagem([L[job.from].id, L[job.to].id], ESCALA, s, job.seed);
+    const { rota, road, look, lugares } = viagem([L[job.from].id, L[job.to === job.from ? vizinha(job.from) : job.to].id], ESCALA, s, job.seed);
     let gado: Gado | null = null;
     let vida: Acontece | null = null;
     let quem: Jogo['eu'] | null = null;
@@ -57,9 +59,16 @@ export const mapa: Mapa = {
     let duros: Solids | null = null;
     return {
       road,
+      separa(q) {
+        const d = rota.urb(q)?.sep(q) ?? 0;
+        // no meio da pista dele quando ela já é só dele
+        return d - 1.9 * Math.min(1, d / 9);
+      },
       limite(q) {
-        if (q < 132 || q > rota.L - 104 || vida?.lento(q)) return 40;
+        if (q < (rota.urbs[0]?.modo === 'sai' ? 225 : 132) || q > rota.L - 104 || vida?.lento(q)) return 40;
         for (const b of balsas) if (q > b.br.s0 - 90 && q < b.br.s1 + 60) return 30;
+        const u = rota.urb(q);
+        if (u) return Math.min(u.limite(q), ...rota.curvas.filter((c) => q > c.s0 - 70 && q < c.s1 + 10).map((c) => (c.r < 70 ? 30 : c.r < 120 ? 40 : 60)));
         for (const p of rota.pontos) if ((p.tipo === 'cidade' || p.tipo === 'passa') && Math.abs(p.s - q) < 210) return 60;
         // na curva fechada a placa manda reduzir antes de entrar: 80 num raio de 145 m vira o caminhão carregado
         for (const c of rota.curvas) if (q > c.s0 - 70 && q < c.s1 + 10) return c.r < 120 ? 40 : 60;

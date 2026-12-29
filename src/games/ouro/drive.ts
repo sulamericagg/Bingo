@@ -322,17 +322,18 @@ export class Drive {
     rig.onBump = (b) => this.bump(b);
     if (solo) {
       // carreta na vaga; o caminhão espera solto ao lado do nariz dela
-      rig.placeAt(START, slotLat(0));
+      rig.placeAt(START, slotLat(0) * -road.ladoSai);
       const u = { ...rig.tl[0] };
-      rig.placeAt(START + 5, slotLat(0) + SIDE);
+      rig.placeAt(START + 5, (slotLat(0) + SIDE) * -road.ladoSai);
       Object.assign(rig.tl[0], u);
       const m = this.haul.len / 2 - 2.3;
       this.ghostBox = places.solids.add(u.x + Math.sin(u.yaw) * m, u.z + Math.cos(u.yaw) * m, u.yaw, Math.max(1.3, this.haul.w / 2), this.haul.len / 2 - 0.3, START - 5);
     }
-    else rig.placeAt(at ?? START, at === null ? slotLat(slot) : LANE);
+    else rig.placeAt(at ?? START, at === null ? slotLat(slot) * -road.ladoSai : LANE);
     rig.onHit = (k) => this.onHit?.(k);
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], bogie: this.haul.grain ? [1.3, 0, -1.3] : [1, 0, -1] });
     this.traffic = new Traffic(road, this.group, [8, 10, 13, 15][this.tier], (s) => this.limitAt(s) / 3.6, rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
+    if (via?.separa) this.traffic.separa = (q) => via.separa!(q);
     this.traffic.onBuzina = (c, brava) => this.onBuzina?.(Math.hypot(c.s - this.rig.s, 4), brava, c.car.pesado === true);
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
     this.front = new TailStop(road, this.group, road.L + 172);
@@ -533,14 +534,14 @@ export class Drive {
     const c = road.L + BAY.along;
     if (rig.coupled) {
       // no pátio de chegada, da entrada até a vaga
-      const l = -(HALF + BAY.lat);
+      const l = road.ladoChega * (HALF + BAY.lat);
       const go = this.load > 0 && rig.s > road.L - 170 && this.park < 1;
       arrows.line(go ? [[road.L - 92, LANE], [road.L - 40, l], [c + 5, l]] : null);
     } else if (this.load < 1) arrows.line(null);
     else {
-      const l = slotLat(0);
+      const l = slotLat(0) * -road.ladoSai;
       if (this.aim === 'encaixe') arrows.line([[Math.max(START + 6, Math.round(rig.s) - 2), l], [START + 0.5, l]]);
-      else arrows.line([[START + 9, l + SIDE], [START + 26, l], [START + 33, l]]);
+      else arrows.line([[START + 9, l - SIDE * road.ladoSai], [START + 26, l], [START + 33, l]]);
     }
     arrows.step(dt, rig.s, rig.lat);
   }
@@ -596,7 +597,7 @@ export class Drive {
   get park(): number {
     const { road, rig } = this;
     const c = road.L + BAY.along;
-    const l = -(HALF + BAY.lat);
+    const l = road.ladoChega * (HALF + BAY.lat);
     if (Math.abs(rig.s - c) > 40 || !rig.coupled) return 0;
     this.where();
     const [a, b] = this.bodies;
@@ -1029,8 +1030,9 @@ export class Drive {
   private roof = 0;
   private covered(): boolean {
     const { road, rig } = this;
-    if (rig.lat > -HALF - 5) return false;
-    if (Math.abs(rig.s - 3 - road.L - BAY.along) < 32 && rig.lat > -HALF - BAY.lat - 6) return true;
+    if (Math.abs(rig.lat) < HALF + 5) return false;
+    if (Math.abs(rig.s - 3 - road.L - BAY.along) < 32 && rig.lat * road.ladoChega > 0 && Math.abs(rig.lat) < HALF + BAY.lat + 6) return true;
+    if (rig.lat > 0) return false;
     return rig.lat > -HALF - 24 && road.stops.some((q) => q.kind === 'station' && Math.abs(q.s - rig.s + 4) < 30);
   }
   /** caminhão para o lado, quando um painel ocupa a direita (ou embaixo, em pé) */

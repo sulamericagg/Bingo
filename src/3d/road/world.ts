@@ -189,7 +189,7 @@ export class RoadWorld {
     for (const br of road.bridges) {
       if (br.s1 < sA - 20 || br.s0 > sB + 20) continue;
       if (!br.feitio) own(deckGeo(road, br, sA, sB, sA), this.mat);
-      const m = (br.s0 + br.s1) / 2;
+      const m = br.rio ? (br.rio[0] + br.rio[1]) / 2 : (br.s0 + br.s1) / 2;
       if (m >= sA && m < sB) own(riverGeo(road, br), this.water);
     }
     for (const f of [signs, powerline, fence]) {
