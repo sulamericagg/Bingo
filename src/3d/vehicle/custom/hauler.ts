@@ -11,7 +11,7 @@ import { S, solidMat } from '../../model/mats';
 import { buildKit, CHASSIS, type Kit } from '../kit';
 import { type Mb, part } from '../../model/mb';
 import { GaugeCluster } from './gauges';
-import { CLUSTER, console_, dashboard, interiorPart, NAV, shell, trinket } from './interior';
+import { CLUSTER, console_, dashboard, interiorPart, NAV, navCase, shell, trinket } from './interior';
 import { partsOf, type TruckLook } from './look';
 import { FLIPS, PAINT, paintMat, type PaintMat } from './paint';
 import { truckSeat } from './seat';
@@ -127,6 +127,7 @@ export function buildHauler(look: TruckLook): Hauler {
   nav.mesh.position.set(...NAV.at);
   nav.mesh.rotation.set(NAV.rx, NAV.ry, 0, 'YXZ');
   inside.add(nav.mesh);
+  navCase(nav.mesh, NAV.w, NAV.h);
   nav.draw(9, (x, w, h) => drawMap(x, w, h, [[0, 0, 0], [4, 0, 120], [-20, 0, 300]], 'BLOOP', ''));
 
   const sw = new Switches(trim.mat, SEMI.steer);
@@ -150,9 +151,10 @@ export function buildHauler(look: TruckLook): Hauler {
     mirror: mirror(1),
     mirror2: mirror(-1),
     wheel: { at: SEMI.steer, r: 0.225, rx: 0.62, turn: 6, node: steerWheel(look.steer, 0.225, 0.62, trim.mat) },
-    // mangas que vêm de baixo e de fora: deixam ver os instrumentos
-    limb: [0.19, -0.56, 0.04],
-    glove: 0x9a6a3c,
+    // ombros de verdade: os antebraços entram por baixo, em linha com as mãos
+    limb: [0.21, -0.22, 0.02],
+    driver: true,
+    glove: 0x7a4c2a,
     shirt: 0x4d5a66,
     mirrorMin: 0,
     lever: { at: [0.03, 1.82, 4.78], h: 0.21, color: 0x101112, node: lever },

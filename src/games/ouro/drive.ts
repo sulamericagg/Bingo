@@ -35,10 +35,12 @@ import { buildCart, dye, haulOf, type Cart, type Haul } from './loads';
 import type { Mates } from './mates';
 import { limitAt, route, slotLat, START } from './route';
 import { Arrows } from '../../3d/road/arrows';
+import { disposeGlass, glassCapture } from '../../3d/gfx';
 import { Radars } from '../../3d/road/radar';
 import type { Box } from '../../3d/road/solids';
 import { BackCam } from '../../3d/vehicle/backcam';
 import { Tailing } from '../../3d/road/escort';
+import { Pilot } from '../../3d/road/pilot';
 import { Loader } from '../../3d/vehicle/loader';
 
 const FOG_OF = [0.0155, 0.0115, 0.0085, 0.0058];
@@ -115,6 +117,8 @@ export class Drive {
   private loader: Loader | null = null;
   /** carro de alerta atrás da carga larga */
   escort: Tailing | null = null;
+  /** viatura que abre caminho para a carga larga */
+  pilot: Pilot | null = null;
   /** setas verdes até a carreta e até a vaga */
   private arrows!: Arrows;
   private ghostBox: Box | null = null;
@@ -168,6 +172,7 @@ export class Drive {
     scene.add(this.hemi, this.sun, this.sun.target);
     this.atmos = new Atmos(renderer, scene, this.camera, this.sun, this.hemi, tier, '#6a7048', 0.0021 / FOG_OF[tier]);
     this.truck = buildHauler(look);
+    this.truck.doors.wet(this.atmos.env.quality, this.atmos.env.sky);
     this.truck.sw.root.add(this.phone.root);
     this.truck.sw.mark('phone', 0, 0, 0, this.phone.root);
     this.truck.sw.draw({ radio: G.music, hazard: G.hazard, air: G.air, lamp: G.lamp, key: G.key, window: G.window, hand: G.hand, ret: G.ret });
@@ -298,6 +303,8 @@ export class Drive {
     if (this.haul.wide) {
       this.where();
       this.escort = new Tailing(this.group, road, this.bodies[1]);
+      this.pilot = new Pilot(this.group, road, 175, road.L - 75);
+      this.pilot.reset(rig.s);
     }
     this.loadTo = this.load;
     await tick(0.6);
@@ -320,7 +327,7 @@ export class Drive {
   }
   close(): void {
     this.loader?.dispose();
-    this.loader = this.escort = this.ghostBox = null;
+    this.loader = this.escort = this.pilot = this.ghostBox = null;
     if (!this.land) return;
     this.land.dispose();
     this.scene.remove(this.group);
@@ -391,6 +398,7 @@ export class Drive {
       // no pátio de chegada ele espera longe: o galpão precisa da saída livre
       this.escort.hold = rig.s > this.road.L - 60 ? 34 : !rig.coupled || this.load < 1 ? 24 : 0;
       this.escort.pose(dt, this.blink, this.hazard, this.dark);
+      this.pilot!.pose(dt, this.dark);
     }
     this.warn(dt);
     this.tail.update(rig.s, dt);
@@ -594,7 +602,10 @@ export class Drive {
     if (this.escort) {
       this.escort.step(h, b[1], b[0].v, this.traffic.cars);
       all.push(this.escort.body);
+      this.pilot!.step(h, b[0], rig.coupled && rig.s > 90, this.traffic.cars);
+      all.push(this.pilot!.body);
     }
+    this.traffic.open = this.haul.wide && rig.s > 60 ? [rig.s - 30, rig.s + 210] : null;
     this.traffic.step(h, all);
     this.hitT -= h;
     let stuck = false;
@@ -680,9 +691,10 @@ export class Drive {
     this.shift = Math.max(0, this.shift - dt);
     const name = g < 0 ? 'R' : String(Math.max(1, g));
     const kmh = this.kmh;
-    truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
+    truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 } });
     if (!inCab) return;
     truck.doors.tick();
+    truck.doors.rain(dt, this.renderer, inCab, this.rain, rig.v, truck.glass.fog, truck.glass.defrost);
     truck.sw.tick(dt, { radio: this.radio, hazard: this.hazard, air: truck.glass.defrost > 0, lamp: on, key: engine.running || this.crank > 0, window: truck.doors.open, hand: this.hand, ret: this.ret, blink: this.blink, wipe: truck.glass.wipe }, this.time % 0.76 < 0.4);
     truck.cluster.update(dt, { kmh, rpm: Math.min(1, engine.rpm / 2600), gear: name, fuel: this.fuel, temp: 0.5, tell: [this.hazard || this.blink < 0, this.hazard || this.blink > 0, on, false, rig.dmg > 40, truck.glass.fog > 0.3, truck.glass.wipe > 0, this.ctl.cruise > 0], km: rig.s / 1000, goal: this.goal }, this.dark);
     truck.nav.draw(dt, this.map);
@@ -701,7 +713,7 @@ export class Drive {
       p[0] = (dx * c - dz * s) * near;
       p[2] = (dx * s + dz * c) * near;
     });
-    drawNav(x, w, h, this.dark > 0.45, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend(), w > 400 ? this.limit : 0);
+    drawNav(x, w, h, this.dark > 0.45, this.pts, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend(), w > 400 ? this.limit : 0);
   };
   /** próxima curva de verdade: para que lado (+1 esquerda) e a quantos metros; null = reta até onde se vê */
   private bend(): { side: number; m: number } | null {
@@ -730,6 +742,8 @@ export class Drive {
     if (this.escort) {
       const p = this.escort.car.root;
       put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3, 6.4, 0);
+      const q = this.pilot!.car.root;
+      put(q.position.x, q.position.y, q.position.z, q.rotation.y, q.rotation.x, 3, 6.4, 0);
     }
     for (const c of this.traffic.cars) {
       const p = c.car.root;
@@ -844,14 +858,16 @@ export class Drive {
     cam.updateProjectionMatrix();
     this.land.update(cam, dt, this.rig.s, this.rain);
     if (inCab) this.truck.cockpit.mirrorPass(this.renderer, this.scene, this.tier);
+    this.atmos.eye(inCab ? 'cabine' : 'fora');
     this.sideView();
     const rear = this.reversing && this.backAt[2] > 0;
     if (rear) {
       this.rearView();
       this.back.take(this.renderer, this.scene, this.tier);
     }
-    this.atmos.eye(inCab ? 'cabine' : 'fora');
     this.atmos.render(dt);
+    // a gota do vidro da porta entorta a imagem do quadro anterior
+    if (inCab && this.rain > 0.02) glassCapture(this.renderer, this.atmos.env.quality);
     if (this.mirror) this.inset(W, H);
     if (rear) this.back.draw(this.renderer, W, H, this.backAt);
   }
@@ -959,6 +975,7 @@ export class Drive {
     this.traffic.clear(this.rig.s - 24, this.rig.s + 24);
     this.where();
     this.escort?.reset(this.bodies[1]);
+    this.pilot?.reset(this.rig.s);
     this.feel.snap();
     this.pose(1, true);
   }
@@ -973,6 +990,7 @@ export class Drive {
     this.back.dispose();
     this.atmos.dispose();
     this.truck.dispose();
+    disposeGlass();
     this.scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   }
 }
