@@ -327,33 +327,51 @@ Só existe no nível 3 (`motionBlurTaps > 0`) e obedece à chave **Ajustes > Gr�
 (`localStorage` `bo-motionblur`, padrão ligado). É desfoque de câmera por reprojeção de profundidade, com
 limite de comprimento e desligado em corte de câmera. Um jogo pode zerar com `env.post.motionBlur = 0`.
 
-## Asfalto, poça com luzes e barro (29/12, EM ANDAMENTO: parei aqui)
+## Asfalto, poça com luzes e barro
 
-O que está no código (`surface.ts`, `pbr.ts`, pista de teste em `demo.ts`, grupos `road`, `mud`, `mirage` em `scripts/qa/gfx.mjs`):
+Código: `surface.ts`, `mud.ts`, `pbr.ts`; pista de teste em `demo.ts`; grupos `road`, `mud`, `mirage` em `scripts/qa/gfx.mjs`.
 
-- **Asfalto** (`pbrMaterial('asphalt')`): grão de poucos milímetros, sem pedra grande nem rachadura desenhada; ladrilho pensado
-  para 2 m (uv = metros × 0,5). Visto em folha no Alto: liso a 2 m, sem escama.
-- **Trilha de pneu**: `groundSurface(mat, q, sky, estado, { tracks: { lat: 'vGsW.x - 70.0', at: [-2.9, -1.0, 1.0, 2.9] } })`.
-  `lat`/`along` são expressões GLSL em metros (eixo da pista). Mais escura, mais lisa, junta água primeiro.
-- **Poça**: reflete a tabela do céu com as nuvens (mesma camada 2D do céu barato, em todos os níveis), o disco do sol e
-  as luzes registradas em `setGroundLight(i, pos, cor, força)` (até 4: farol de quem vem, poste), com risco comprido no molhado.
-  O farol do próprio veículo não entra (não reflete para quem dirige).
-- **Barro**: `groundSurface(mudMaterial(q), q, sky, estado, { mud: { displace: true }, tracks: { lat, at: [-1.02, 1.02] } })`.
-  Um `groundState()` próprio para a estrada de terra (ela seca mais devagar que o asfalto). `wet` 0 = seco e claro, 1 = barral:
-  o sulco afunda (`rut`, 16 cm), a água enche de baixo para cima, trechos de atoleiro ao longo da pista, panelas.
-  `mud.displace` desloca os vértices: a malha precisa de colunas no sulco (`mudLateral(meiaLargura, at)`), y local para cima.
-  `mudProfile(lat, along, wet, { at })` dá na CPU a mesma altura, lâmina d'água e umidade (para a roda afundar e atolar).
-  `wheelSpray(fx, roda, pos, dir, velocidade, wet, dt, { slip })` solta poeira no seco e torrão de lama no molhado.
+**Asfalto** (`pbrMaterial('asphalt')`): grão de poucos milímetros, sem pedra grande nem rachadura desenhada. O ladrilho é
+pensado para 2 m: uv = metros × 0,5.
 
-Estado da prova:
+**Trilha de pneu, poça e luzes** — `groundSurface(mat, q, sky, estado, opções)`:
 
-- Primeira versão capturada (Alto e Mínimo, sem erro de shader): asfalto seco aprovado por mim; molhado tinha chuvisco de
-  pontos brancos e poça ESCURA na chuva (nuvem errada no horizonte); farol próprio não riscava a pista; barro reprovado
-  (parecia paralelepípedo molhado com faixa clara reta no lugar do sulco).
-- Segunda versão (a que está no código): refiz reflexo, luzes, trilha e todo o barro (sulco de verdade na malha). **Ainda
-  não foi vista em folha**: falta rodar `node scripts/qa/gfx.mjs 3,0 road,mud,mirage`, abrir os prints e ajustar.
-- Não feito: lama grudada no caminhão, rachadura de barro seco, miragem com antes e depois (grupo `mirage` criado, não rodado),
-  uso dentro do Ouro Truck (a equipe Brasil ainda não foi avisada da interface), medida de custo do barro por nível.
+| opção | o que faz |
+|---|---|
+| `tracks: { lat, along, at, width }` | `lat`/`along` = expressões GLSL em metros (lado e distância na pista). No asfalto a trilha fica mais escura e lisa e junta água primeiro |
+| `puddles`, `puddleSize` | fração do piso que vira poça quando encharcado e tamanho dela |
+| `xz` | expressão GLSL do xz onde o ruído fica preso (padrão `vGsW.xz`); com origem que anda, some o deslocamento aqui |
+| `mask` | 0..1 onde o remendo vale |
+
+A poça reflete a tabela do céu com as nuvens (mesma camada 2D do céu barato, em todos os níveis), o disco do sol e as luzes
+de `setGroundLight(i, pos, cor, força)` (até 4: farol de quem vem, poste), com risco comprido no molhado. O farol do
+próprio veículo não entra: ele não reflete para quem dirige.
+
+**Barro** (`mud.ts`) — estrada de terra medida NA PISTA (`s` = metros ao longo, `lat` = metros do eixo), sem nada preso no
+mundo:
+
+```ts
+const mud = createMud(q, env.sky, { at: [-1.02, 1.02] });     // sulcos antigos; opções: width, rut, half, depth, cores
+mud.patch(material, { lat: 'vRd.x', along: 'vRd.y', mask: '...', displace: tier >= 1 });   // ou mud.material({...})
+mud.update(dt, chuva, sDoVeiculo);                             // molha em ~1 min, seca em ~8 min; a janela das marcas anda
+const p = mud.roll(s, lat, larguraPneu, carga01, dt, out, patinando01, velocidade);        // por roda: lê e grava
+mud.sample(s, lat, out);                                       // só ler
+```
+
+- `p.h` altura do barro (m; negativa no sulco, já com o que a roda afundou), `p.water` lâmina d'água, `p.wet` umidade local,
+  `p.grip` aderência (0,68 na terra seca → ~0,22 no barral), `p.drag` resistência ao rolamento (0,03 → ~0,3), `p.soft`
+  quanto o chão ainda cede. A conta é a mesma do shader (`mudProfile`): só senos e exponenciais.
+- `state.wet` 0 = seco e claro; ~0,5 = escurece em manchas; de 0,5 a 1 a água sobe no sulco de baixo para cima; trechos de
+  atoleiro e panelas ao longo da pista. Baixa quando seca.
+- Marca da roda: `MudField`, textura RG8 de 204,8 m × 12,8 m que anda com o veículo (128×1024; 64×512 no Mínimo). R =
+  afundado (fica), G = marca fresca com o desenho do pneu (apaga em ~40 s). Só é reenviada quando alguma roda gravou
+  (no máximo 15 vezes por segundo).
+- `along` pode chegar à GPU reduzido por múltiplos de `MUD_PERIOD` (1638,4 m): tudo que varia ao longo repete nesse período,
+  para não perder precisão em viagem longa. Na CPU mande o `s` inteiro.
+- `displace` desloca os vértices (malha com colunas a cada ~10 cm nos sulcos: `mudLateral(meiaLargura, at)`; y local para
+  cima). Sem ele o sulco é só luz e cor, e a física lê a mesma altura.
+- `wheelSpray(fx, roda, pos, dir, velocidade, wet, dt, { slip })`: poeira no seco, torrão de lama no molhado.
+- Não feito: lama grudada no caminhão, rachadura de barro seco, sombra dentro do sulco (o material de sombra não é deslocado).
 
 ## Custo por nível
 

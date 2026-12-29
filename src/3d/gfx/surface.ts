@@ -72,7 +72,26 @@ export interface MudOptions {
   water?: THREE.ColorRepresentation;
   /** desloca os vértices de verdade (a malha precisa de vértices no sulco: veja `mudLateral`; y local = para cima) */
   displace?: boolean;
+  /** campo de marcas de roda (`MudField` de mud.ts): o que o caminhão afundou fica gravado */
+  field?: MudFieldLike;
 }
+/** o que o remendo precisa de um campo de marcas (veja `MudField`) */
+export interface MudFieldLike {
+  texture: THREE.Texture;
+  /** x = centro da janela ao longo da pista (m, módulo MUD_PERIOD) */
+  uMk: { value: THREE.Vector4 };
+  half: number;
+  length: number;
+  depth: number;
+}
+/** como `tickGround`, para estrada de terra: encharca em ~1 min de chuva forte e leva ~8 min para secar (a poça do sulco sobe e baixa junto) */
+export function tickMud(g: GroundState, dt: number, rain: number): void {
+  g.time.value += dt;
+  g.rain.value = rain;
+  const w = g.wet.value;
+  g.wet.value = rain > 0.05 ? Math.min(1, w + dt * rain * 0.017) : Math.max(0, w - dt / 480);
+}
+
 export interface GroundSurfaceOptions {
   /** de quanto em quanto metro a variação larga muda (padrão 9) */
   patch?: number;
@@ -88,6 +107,8 @@ export interface GroundSurfaceOptions {
   puddleSize?: number;
   /** trecho GLSL 0..1 que diz onde o remendo vale (ex.: só no asfalto de um terreno misturado) */
   mask?: string;
+  /** expressão GLSL (fragmento) do xz do mundo onde o ruído fica preso (padrão 'vGsW.xz'); com origem que anda, some o deslocamento aqui */
+  xz?: string;
   /** Trilhas de pneu: no asfalto ficam mais lisas e escuras e juntam água primeiro; no barro viram sulco. */
   tracks?: TrackOptions;
   /**
@@ -127,70 +148,91 @@ vec3 gsBump(vec3 N, float h){
 }
 `;
 
-/* ---- forma larga do barro: só senos e exponenciais, para a CPU (física da roda) dar o MESMO número da GPU ---- */
+/* ---- forma larga do barro: só senos e exponenciais, para a CPU (física da roda) dar o MESMO número da GPU ----
+ * Tudo que varia ao longo da pista repete a cada MUD_PERIOD metros: `along` pode chegar à GPU já reduzido
+ * (s − múltiplo de MUD_PERIOD), sem perder precisão em viagem de milhares de quilômetros. */
+export const MUD_PERIOD = 1638.4;
 const MUD_BERM = 1.55;
+const mw = (k: number): number => (k * 2 * Math.PI) / MUD_PERIOD;
+const MW = { bogA: mw(10), bogB: mw(3), meA: mw(19), meB: mw(50), potA: mw(81), potB: mw(34), tread: mw(5476) };
 const mudPhase = (i: number): [number, number] => [i * 2.3 + 0.7, i * 4.1 + 1.9];
-const glf = (v: number): string => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(5)));
+const glf = (v: number): string => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toFixed(7)));
 function mudGlsl(at: number[], hw: number, rut: number): string {
   const tr = at
     .slice(0, 4)
     .map((c, i) => {
       const [p, q] = mudPhase(i);
-      return `{ float d = (lat - (${glf(c)}) - 0.3 * sin(al * 0.071 + ${glf(p)}) - 0.16 * sin(al * 0.193 + ${glf(q)})) / ${glf(hw)}; tr = max(tr, exp(-d * d * 2.2)); float b = abs(d) - ${glf(MUD_BERM)}; berm = max(berm, exp(-b * b * 4.5)); }`;
+      return `{ float d = (lat - (${glf(c)}) - 0.3 * sin(al * ${glf(MW.meA)} + ${glf(p)}) - 0.16 * sin(al * ${glf(MW.meB)} + ${glf(q)})) / ${glf(hw)}; tr = max(tr, exp(-d * d * 2.2)); float b = abs(d) - ${glf(MUD_BERM)}; berm = max(berm, exp(-b * b * 4.5)); }`;
     })
     .join('\n  ');
   return /* glsl */ `
-// x = altura do barro (m), y = lâmina d'água por cima (m), z = trilha 0..1, w = umidade local 0..1
-vec4 gsMud(float lat, float al, float wet){
-  float bog = 0.5 + 0.5 * sin(al * 0.037 + 1.3) * sin(al * 0.0113 + 0.4);
+// x = altura do barro (m), y = nível da água menos o barro (m, > 0 = tem água), z = trilha 0..1, w = umidade local 0..1
+// mark = quanto a roda já afundou ali (m)
+vec4 gsMud(float lat, float al, float wet, float mark){
+  float bog = 0.5 + 0.5 * sin(al * ${glf(MW.bogA)} + 1.3) * sin(al * ${glf(MW.bogB)} + 0.4);
   float wl = clamp(wet * (0.75 + 0.6 * bog), 0.0, 1.0);
   float D = ${glf(rut)} * (0.22 + 0.78 * wl) * (0.6 + 0.4 * bog);
   float tr = 0.0; float berm = 0.0;
   ${tr}
-  float pot = max(0.0, sin(al * 0.31 + lat * 0.7) * sin(al * 0.13 - lat * 1.9) - 0.6) * 2.5;
-  float h = D * (-tr + 0.3 * berm * (1.0 - tr)) - 0.07 * wl * pot * (1.0 - tr);
-  float level = -D * (1.0 - 0.8 * smoothstep(0.4, 1.0, wl));
-  return vec4(h, max(0.0, level - h), tr, wl);
+  float pot = max(0.0, sin(al * ${glf(MW.potA)} + lat * 0.7) * sin(al * ${glf(MW.potB)} - lat * 1.9) - 0.6) * 2.5;
+  float h = D * (-tr + 0.3 * berm * (1.0 - tr)) - 0.07 * wl * pot * (1.0 - tr) - mark;
+  // a água sobe de baixo para cima conforme encharca; no seco o nível some lá embaixo
+  float level = -D * (1.0 - 0.8 * smoothstep(0.4, 1.0, wl)) - (1.0 - smoothstep(0.3, 0.5, wl));
+  return vec4(h, level - h, tr, wl);
 }
 `;
 }
 export interface MudSample {
-  /** altura do barro em relação à pista seca e plana (m, negativa no sulco) */
+  /** altura do barro em relação à pista seca e plana (m, negativa no sulco; já com o que a roda afundou) */
   h: number;
   /** lâmina d'água por cima do barro (m) */
   water: number;
-  /** 0..1: quanto o ponto está dentro de uma trilha */
+  /** 0..1: quanto o ponto está dentro de uma trilha antiga */
   track: number;
   /** umidade local 0..1 (atoleiro = trechos onde passa de 0,8) */
   wet: number;
+  /** aderência (coeficiente de atrito): ~0,68 na terra seca, ~0,22 no barral */
+  grip: number;
+  /** resistência ao rolamento (fração do peso): 0,03 na terra batida, até ~0,3 atolado */
+  drag: number;
+  /** quanto o chão ainda cede debaixo de uma roda carregada (m): 0 no seco, até ~0,2 no atoleiro */
+  soft: number;
 }
+const ss = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 /**
- * A mesma forma do barro na CPU, para a física (quanto a roda afunda, onde tem água, onde atola).
- * `lat`/`along` em metros como nas `tracks`; `wet` = `state.wet.value`.
+ * A mesma forma do barro na CPU, para a física (quanto a roda afunda, onde tem água, quanto agarra).
+ * `lat`/`along` em metros como nas `tracks`; `wet` = `state.wet.value`; `mark` = o que a roda já afundou ali (m).
  */
-export function mudProfile(lat: number, along: number, wet: number, o: { at: number[]; width?: number; rut?: number }, out: MudSample = { h: 0, water: 0, track: 0, wet: 0 }): MudSample {
+export function mudProfile(lat: number, along: number, wet: number, o: { at: number[]; width?: number; rut?: number }, out: MudSample = { h: 0, water: 0, track: 0, wet: 0, grip: 0.68, drag: 0.03, soft: 0 }, mark = 0): MudSample {
   const hw = (o.width ?? 0.62) / 2;
   const rut = o.rut ?? 0.16;
-  const bog = 0.5 + 0.5 * Math.sin(along * 0.037 + 1.3) * Math.sin(along * 0.0113 + 0.4);
+  const bog = 0.5 + 0.5 * Math.sin(along * MW.bogA + 1.3) * Math.sin(along * MW.bogB + 0.4);
   const wl = Math.min(1, Math.max(0, wet * (0.75 + 0.6 * bog)));
   const D = rut * (0.22 + 0.78 * wl) * (0.6 + 0.4 * bog);
   let tr = 0;
   let berm = 0;
   for (let i = 0; i < o.at.length && i < 4; i++) {
     const [p, q] = mudPhase(i);
-    const d = (lat - o.at[i] - 0.3 * Math.sin(along * 0.071 + p) - 0.16 * Math.sin(along * 0.193 + q)) / hw;
+    const d = (lat - o.at[i] - 0.3 * Math.sin(along * MW.meA + p) - 0.16 * Math.sin(along * MW.meB + q)) / hw;
     tr = Math.max(tr, Math.exp(-d * d * 2.2));
     const b = Math.abs(d) - MUD_BERM;
     berm = Math.max(berm, Math.exp(-b * b * 4.5));
   }
-  const pot = Math.max(0, Math.sin(along * 0.31 + lat * 0.7) * Math.sin(along * 0.13 - lat * 1.9) - 0.6) * 2.5;
-  const h = D * (-tr + 0.3 * berm * (1 - tr)) - 0.07 * wl * pot * (1 - tr);
-  const t = Math.min(1, Math.max(0, (wl - 0.4) / 0.6));
-  const level = -D * (1 - 0.8 * t * t * (3 - 2 * t));
+  const pot = Math.max(0, Math.sin(along * MW.potA + lat * 0.7) * Math.sin(along * MW.potB - lat * 1.9) - 0.6) * 2.5;
+  const h = D * (-tr + 0.3 * berm * (1 - tr)) - 0.07 * wl * pot * (1 - tr) - mark;
+  const level = -D * (1 - 0.8 * ss(0.4, 1, wl)) - (1 - ss(0.3, 0.5, wl));
+  const water = Math.max(0, level - h);
   out.h = h;
-  out.water = Math.max(0, level - h);
+  out.water = water;
   out.track = tr;
   out.wet = wl;
+  // barro mole escorrega; trilha antiga é mais batida (agarra um pouco mais); dentro d'água perde mais
+  out.grip = Math.max(0.18, 0.68 - 0.46 * Math.pow(wl, 0.8) + 0.05 * tr * (1 - wl) - Math.min(0.06, water * 0.4));
+  out.soft = Math.max(0, wl - 0.12) * (0.07 + 0.16 * bog) * (1 - 0.35 * tr);
+  out.drag = 0.03 + 0.9 * out.soft + Math.min(0.08, water * 0.5) + Math.min(0.1, mark * 0.3) * wl;
   return out;
 }
 /**
@@ -234,13 +276,21 @@ export function groundSurface<T extends THREE.Material>(mat: T, q: GfxQ, sky: Sk
   const at = (tr?.at ?? []).slice(0, 4);
   const hw = (tr?.width ?? (mud ? 0.62 : 0.7)) / 2;
   const rut = mud?.rut ?? 0.16;
-  const cDry = new THREE.Color(mud?.color ?? '#b47c52');
-  const cWet = new THREE.Color(mud?.wetColor ?? '#4a2a1b');
+  const cDry = new THREE.Color(mud?.color ?? '#ad6e45');
+  const cWet = new THREE.Color(mud?.wetColor ?? '#5d3119');
   const cWat = new THREE.Color(mud?.water ?? '#8d6340');
   const v3 = (c: THREE.Color): string => `vec3(${glf(c.r)}, ${glf(c.g)}, ${glf(c.b)})`;
   const f = glf;
   const trCode = at.map((c, i) => `{ float d = (gsLat - (${f(c)}) - 0.05 * sin(gsAl * 0.05 + ${f(i * 1.9)})) / ${f(hw)}; gsTr = max(gsTr, exp(-d * d * 2.2)); }`).join('\n    ');
-  const key0 = JSON.stringify([patch, vary, noTile, dk, pud, psz, mask, useSky, shade, tr, mud, hw]);
+  const fld = mud?.field ?? null;
+  const xz = o.xz ?? 'vGsW.xz';
+  // marca de roda gravada: rg da textura dentro da janela que anda com o veículo (fora dela, nada)
+  const mkGlsl = (lat: string, al: string): string =>
+    fld
+      ? `{ float md = ${al} - uGsMk.x; md -= ${f(MUD_PERIOD)} * floor(md / ${f(MUD_PERIOD)} + 0.5);
+      gsMk = texture2D(uGsMkT, vec2((${lat} + ${f(fld.half)}) / ${f(fld.half * 2)}, ${al} / ${f(fld.length)})).rg * (1.0 - smoothstep(${f(fld.length * 0.42)}, ${f(fld.length * 0.47)}, abs(md))) * step(abs(${lat}), ${f(fld.half)}); }`
+      : '';
+  const key0 = JSON.stringify([patch, vary, noTile, dk, pud, psz, mask, xz, useSky, shade, tr, mud ? [mud.rut, mud.color, mud.wetColor, mud.water, mud.displace, !!fld, fld?.half, fld?.length, fld?.depth] : 0, hw]);
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
     sh.uniforms.uGsWet = state.wet;
@@ -248,6 +298,10 @@ export function groundSurface<T extends THREE.Material>(mat: T, q: GfxQ, sky: Sk
     sh.uniforms.uGsT = state.time;
     sh.uniforms.uGlP = groundLights.uGlP;
     sh.uniforms.uGlC = groundLights.uGlC;
+    if (fld) {
+      sh.uniforms.uGsMkT = { value: fld.texture };
+      sh.uniforms.uGsMk = fld.uMk;
+    }
     if (sky) {
       for (const n of ['uLut', 'uSunAz', 'uExposure', 'uNightZen', 'uNightHor', 'uNight'] as const) sh.uniforms[n] = sky.uniforms[n];
       sh.uniforms.uGsSun = sky.uniforms.uSunDir;
@@ -262,15 +316,17 @@ export function groundSurface<T extends THREE.Material>(mat: T, q: GfxQ, sky: Sk
     }
     const disp = !!mud?.displace && !!tr;
     sh.vertexShader = sh.vertexShader
-      .replace('void main() {', `varying vec3 vGsW;\n${disp ? 'uniform float uGsWet;\n' + mudGlsl(at, hw, rut) : ''}\nvoid main() {`)
+      .replace('void main() {', `varying vec3 vGsW;\n${disp ? 'uniform float uGsWet;\n' + (fld ? 'uniform sampler2D uGsMkT; uniform vec4 uGsMk;\n' : '') + mudGlsl(at, hw, rut) : ''}\nvoid main() {`)
       .replace(
         '#include <begin_vertex>',
         disp
           ? `#include <begin_vertex>
   {
     vGsW = (modelMatrix * vec4(transformed, 1.0)).xyz;
-    vec4 gm = gsMud(${tr!.latV ?? tr!.lat}, ${tr!.alongV ?? tr!.along ?? 'vGsW.z'}, uGsWet);
-    transformed.y += gm.x + gm.y;
+    float gsLatV = ${tr!.latV ?? tr!.lat}; float gsAlV = ${tr!.alongV ?? tr!.along ?? 'vGsW.z'}; vec2 gsMk = vec2(0.0);
+    ${mkGlsl('gsLatV', 'gsAlV')}
+    vec4 gm = gsMud(gsLatV, gsAlV, uGsWet, gsMk.r * ${f(fld?.depth ?? 0)});
+    transformed.y += gm.x + max(gm.y, 0.0);
   }`
           : '#include <begin_vertex>',
       )
@@ -290,9 +346,11 @@ export function groundSurface<T extends THREE.Material>(mat: T, q: GfxQ, sky: Sk
       `${useSky ? SKY_LUT_GLSL + '\nuniform vec3 uGsSun; uniform vec3 uGsSunC; uniform sampler2D uGsCloud; uniform vec2 uGsWind; uniform float uGsCover; uniform float uGsCDens; uniform float uGsStorm; uniform vec3 uGsCLit; uniform vec3 uGsCShade;' : ''}
 ${NOISE_GLSL}${NOTILE_GLSL}${mud ? BUMP_GLSL + mudGlsl(at, hw, rut) : ''}
 uniform float uGsWet; uniform float uGsRain; uniform float uGsT; uniform vec4 uGlP[${GLIGHT_N}]; uniform vec3 uGlC[${GLIGHT_N}]; varying vec3 vGsW;
+${fld ? 'uniform sampler2D uGsMkT; uniform vec4 uGsMk;' : ''}
 float gGsK = 0.0; float gGsWet = 0.0; float gGsPud = 0.0; float gGsM = 1.0; float gGsTr = 0.0; float gGsH = 0.0; float gGsGloss = 0.0;
 void main() {
-  gGsK = gsN(vGsW.xz / ${f(patch)});`,
+  vec2 gsXZ = ${xz};
+  gGsK = gsN(gsXZ / ${f(patch)});`,
     );
     if (noTile) {
       // as leituras de cor, normal e rugosidade passam a ser sem ladrilho
@@ -308,38 +366,47 @@ void main() {
     }
     const surface = mud
       ? `
-    // ---- estrada de terra: seca com poeira → barral ----
-    vec4 gm = gsMud(gsLat, gsAl, uGsWet);
+    // ---- estrada de terra: seca com poeira → barral (ruído preso na pista: lado e distância, não no mundo) ----
+    vec2 gsMk = vec2(0.0);
+    ${mkGlsl('gsLat', 'gsAl')}
+    vec4 gm = gsMud(gsLat, gsAl, uGsWet, gsMk.r * ${f(fld?.depth ?? 0)});
     float wl = gm.w;
     gGsTr = gm.z * gGsM;
-    float n1 = gsN(vGsW.xz * 1.7); float n2 = gsN(vGsW.xz * 6.5 + 3.0); float n3 = gsN(vGsW.xz * 23.0 + 7.0);
-    // torrão: grosso e mole quando molha, miúdo quando seca; a trilha é compactada (mais lisa)
-    float clod = (n1 - 0.5) * 0.045 + (n2 - 0.5) * 0.026 * (0.4 + 0.9 * wl) + (n3 - 0.5) * 0.007;
-    // marca do pneu no barro mole (some no seco e debaixo d'água)
-    float tread = sin(gsAl * 21.0 + sin(gsLat * 11.0) * 1.2) * gm.z * 0.011 * smoothstep(0.1, 0.4, wl);
-    float micro = clod * (1.0 - 0.65 * gm.z) + tread;
+    vec2 mp = vec2(gsLat, gsAl);
+    float n1 = gsN(mp * 1.7); float n2 = gsN(mp * 5.3 + 3.0); float n3 = gsN(mp * 31.0 + 7.0);
+    // torrão: ondulado e mole quando molha, grão miúdo quando seca; trilha e marca de roda são batidas (mais lisas)
+    float gsFlat = max(gm.z, gsMk.r);
+    // de longe o relevo miúdo vira chuvisco: some conforme o pixel fica maior que o torrão
+    float gsPx = length(fwidth(mp));
+    float k2 = 1.0 - smoothstep(0.05, 0.16, gsPx); float k3 = 1.0 - smoothstep(0.008, 0.028, gsPx);
+    float clod = (n1 - 0.5) * 0.04 + (n2 - 0.5) * 0.013 * (0.5 + 0.8 * wl) * k2 + (n3 - 0.5) * 0.004 * (1.0 - 0.8 * wl) * k3;
+    // desenho do pneu no barro mole: nas trilhas antigas fraco, forte onde a roda acabou de passar
+    float tread = sin(gsAl * ${f(MW.tread)} + sin(gsLat * 11.0) * 1.2) * (gm.z * 0.3 + gsMk.g) * 0.009 * smoothstep(0.1, 0.4, wl);
+    float micro = clod * (1.0 - 0.6 * gsFlat) + tread;
     // água parada: o relevo miúdo fura a lâmina na beira (ilhotas de barro), o meio é liso
-    float wd = gm.y - micro;
+    float wd = gm.y - micro - (n2 - 0.5) * 0.03 * k2;
     gGsPud = smoothstep(0.0, 0.012, wd) * gGsM;
     gGsH = (gm.x + micro + max(wd, 0.0)) * gGsM;
-    // umidade em manchas: o sulco é o primeiro a molhar e o último a secar
-    float damp = smoothstep(0.1, 0.62, wl + (n1 - 0.5) * 0.4 * smoothstep(0.02, 0.3, wl) + gm.z * 0.22 * smoothstep(0.03, 0.2, wl));
-    vec3 dryC = ${v3(cDry)} * (0.92 + 0.2 * (n1 - 0.5) + 0.14 * (n3 - 0.5) + 0.1 * (gGsK - 0.5));
-    // seco: trilha batida mais clara e lisa, poeira solta amontoada fora dela
-    dryC *= 1.0 + 0.13 * gm.z;
-    vec3 wetC = ${v3(cWet)} * (0.8 + 0.4 * n2);
+    // umidade em manchas: o sulco é o primeiro a molhar e o último a secar; marca fresca é barro revirado (mais escuro)
+    float wOn = smoothstep(0.03, 0.2, wl);
+    float damp = smoothstep(0.1, 0.62, wl + (n1 - 0.5) * 0.4 * wOn + (gm.z * 0.22 + gsMk.g * 0.3) * wOn);
+    vec3 dryC = ${v3(cDry)} * (0.9 + 0.22 * (n1 - 0.5) + 0.2 * (n3 - 0.5) * k3 + 0.2 * (gsN(mp / ${f(patch)}) - 0.5));
+    // seco: trilha batida mais clara e lisa, poeira solta amontoada fora dela, pedrisco claro por cima
+    dryC *= 1.0 + 0.13 * gsFlat;
+    dryC += vec3(0.09, 0.08, 0.07) * smoothstep(0.8, 0.9, n3) * k3 * (1.0 - gsFlat * 0.7);
+    vec3 wetC = ${v3(cWet)} * (0.78 + 0.3 * n2 + 0.2 * n1);
     vec3 mudC = mix(dryC, wetC, damp);
-    mudC *= 1.0 - 0.3 * gm.z * damp;
+    mudC *= 1.0 - 0.3 * gsFlat * damp;
     // água barrenta: rasa deixa ver o fundo, funda é café com leite
-    mudC = mix(mudC, ${v3(cWat)} * (0.62 + 0.2 * n1), gGsPud * (0.3 + 0.7 * smoothstep(0.0, 0.05, wd)));
+    mudC = mix(mudC, ${v3(cWat)} * (0.62 + 0.2 * n1), gGsPud * (0.35 + 0.65 * smoothstep(0.0, 0.05, wd)));
     diffuseColor.rgb = mix(diffuseColor.rgb, mudC, gGsM);
-    gGsGloss = damp * (0.55 + 0.45 * n2) * (1.0 - gGsPud) * gGsM;`
+    gGsGloss = damp * (0.5 + 0.5 * n2) * (1.0 - gGsPud) * gGsM;`
       : `
     // ---- piso duro (asfalto, calçada): trilha polida, molhado, poça ----
     diffuseColor.rgb *= 1.0 - 0.2 * gGsTr;
     if (gGsWet > 0.002) {
       // poça: onde o ruído largo é "baixo" e primeiro na trilha do pneu; cresce com o molhado, borda irregular
-      float pn = gsN(vGsW.xz / ${f(psz)} + 3.1) * 0.6 + gsN(vGsW.xz / ${f(psz * 0.31)} + 9.7) * 0.3 + gsN(vGsW.xz * 2.3 + 1.3) * 0.1;
+      float pn = gsN(gsXZ / ${f(psz)} + 3.1) * 0.6 + gsN(gsXZ / ${f(psz * 0.31)} + 9.7) * 0.3 + gsN(gsXZ * 2.3 + 1.3) * 0.1;
       gGsPud = smoothstep(${f(1 - pud)}, ${f(1 - pud + 0.2)}, pn + gGsTr * 0.2 + (gGsWet - 1.0) * 0.5) * step(0.25, gGsWet);
       diffuseColor.rgb *= 1.0 - ${f(dk)} * gGsWet * (1.0 + 0.25 * gGsPud);
     }
@@ -351,7 +418,7 @@ void main() {
   {
     gGsM = clamp(${mask}, 0.0, 1.0);
     // variação larga em duas escalas: mata o "tapete" de longe sem custar textura
-    float gv = gGsK * 0.6 + gsN(vGsW.zx / ${f(patch * 4.3)} + 7.3) * 0.4;
+    float gv = gGsK * 0.6 + gsN(gsXZ.yx / ${f(patch * 4.3)} + 7.3) * 0.4;
     diffuseColor.rgb *= 1.0 + (gv - 0.5) * ${f(vary * 2)} * gGsM;
     gGsWet = uGsWet * gGsM;
     float gsLat = ${tr ? tr.lat : '0.0'}; float gsAl = ${tr?.along ?? 'vGsW.z'}; float gsTr = 0.0;
@@ -367,7 +434,7 @@ void main() {
       .replace(
         '#include <roughnessmap_fragment>',
         mud
-          ? '#include <roughnessmap_fragment>\n  roughnessFactor = mix(mix(roughnessFactor, 0.26, gGsGloss), 0.05, gGsPud);'
+          ? '#include <roughnessmap_fragment>\n  roughnessFactor = mix(mix(roughnessFactor, 0.34, gGsGloss), 0.06, gGsPud);'
           : '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor * (1.0 - 0.3 * gGsTr) * (1.0 - 0.3 * gGsWet), 0.06, gGsPud);',
       )
       .replace(
@@ -378,7 +445,7 @@ void main() {
     // Fresnel: o do filme d'água (liso por cima) e o do relevo miúdo
     float gsFrF = pow(1.0 - clamp(dot(gsV, normalize(nonPerturbedNormal)), 0.0, 1.0), 5.0);
     float gsFrN = pow(1.0 - clamp(dot(gsV, gsNrm), 0.0, 1.0), 5.0);
-    float gsFr = mix(gsFrF, gsFrN, ${mud ? '0.7' : '0.2'});
+    float gsFr = mix(gsFrF, gsFrN, ${mud ? '0.45' : '0.2'});
     // direção do reflexo no MUNDO (poça é plana: normal para cima, com os anéis de chuva)
     vec3 gsVw = normalize(cameraPosition - vGsW);
     vec2 gsRp = vec2(0.0);
@@ -431,17 +498,19 @@ void main() {
       vec3 lv = uGlP[li].xyz - vGsW; float ld = length(lv); vec3 ln = lv / ld;
       float daz = 1.0 - dot(normalize(gsR.xz), normalize(ln.xz));
       float del = gsR.y - ln.y;
-      float ls = exp(-daz / mix(0.006, 0.0012, gGsPud)) * exp(-del * del / mix(0.16, 0.004, gGsPud));
+      float ls = exp(-daz / mix(0.0022, 0.0008, gGsPud)) * exp(-del * del / mix(0.16, 0.004, gGsPud));
       gsLi += uGlC[li] * ls * uGlP[li].w / (1.0 + ld * ld / 900.0);
     }
     // meio da poça: espelho (no rasante reflete quase tudo); borda da poça e piso só molhado: brilho fraco
     float gsMir = gGsPud * gGsPud;
-    float gsK = gsMir * (0.1 + 0.9 * pow(gsFrF, 0.7)) + (1.0 - gsMir) * (gGsGloss + 0.5 * gGsPud) * (0.03 + 0.55 * gsFr);
+    float gsK = gsMir * ${mud ? '(0.05 + 0.6 * pow(gsFrF, 0.8))' : '(0.1 + 0.9 * pow(gsFrF, 0.7))'} + (1.0 - gsMir) * (gGsGloss + 0.5 * gGsPud) * ${mud ? '(0.015 + 0.16 * gsFr)' : '(0.03 + 0.85 * gsFr)'};
+    ${mud ? `gsSky *= mix(vec3(1.0), ${v3(cWat)} * 1.7, 0.45);` : ''}
     outgoingLight = mix(outgoingLight, gsSky, clamp(gsK, 0.0, 0.94));
     outgoingLight += gsLi * (gsMir * (1.5 + 2.5 * gsFrF) + (1.0 - gsMir) * (gGsGloss + 0.5 * gGsPud) * (0.6 + 1.2 * gsFr));
   }
 #include <opaque_fragment>`,
       );
+    if (!fs.includes('gGsM = clamp(') || !fs.includes('float gsMir')) console.warn('gfx groundSurface: o material não tem <color_fragment> ou <opaque_fragment>; o remendo do piso ficou incompleto');
     sh.fragmentShader = fs;
   };
   const key = mat.customProgramCacheKey.bind(mat);

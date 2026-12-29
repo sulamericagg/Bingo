@@ -7,7 +7,7 @@
  *  Textos de depuração (botões) não são traduzidos de propósito.
  * ============================================================ */
 import * as THREE from 'three';
-import { groundSurface, groundState, wheelSpray, mudLateral, mudMaterial, setGroundLight, retro, setRetroLight, beachWet, ShallowWater, shallowWet, bevelBox, circleShape, cliffGeometry, createEnvironment, Fire, fireLogs, type FireOptions, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
+import { groundSurface, wheelSpray, mudLateral, createMud, setGroundLight, retro, setRetroLight, beachWet, ShallowWater, shallowWet, bevelBox, circleShape, cliffGeometry, createEnvironment, Fire, fireLogs, type FireOptions, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
 
 const Q = new URLSearchParams(location.search);
 const TIER = Math.max(0, Math.min(3, Number(Q.get('tier') ?? 3))) as Tier;
@@ -288,7 +288,10 @@ const ROAD = { x: 70, z: -150, w: 9, l: 90, y: 6 };
 }
 // estrada de terra (Transamazônica): do seco com poeira ao barral, sulco do pneu que enche d'água
 const MUD = { x: ROAD.x + 21, w: 15, at: [-1.02, 1.02] };
-const mudState = groundState();
+const mud = createMud(q, env.sky, { at: MUD.at });
+const mudState = mud.state;
+/** s da pista de barro a partir do z do mundo (cresce para onde a vista olha) */
+const mudS = (z: number): number => 300 - z;
 {
   // malha com colunas finas só nos sulcos e uma fileira a cada 0,5 m ao longo
   const lat = mudLateral(MUD.w / 2, MUD.at);
@@ -309,8 +312,7 @@ const mudState = groundState();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = groundSurface(mudMaterial(q), q, env.sky, mudState, { mud: { displace: true }, tracks: { lat: `vGsW.x - ${MUD.x.toFixed(1)}`, at: MUD.at } });
-  const road = new THREE.Mesh(g, m);
+  const road = new THREE.Mesh(g, mud.material({ lat: `vGsW.x - ${MUD.x.toFixed(1)}`, along: '300.0 - vGsW.z', displace: q.tier >= 1 }));
   road.position.set(MUD.x, ROAD.y + 0.2, ROAD.z);
   road.receiveShadow = true;
   scene.add(road);
@@ -768,6 +770,7 @@ const api = {
     env.ground.wet.value = wet;
     mudState.wet.value = wet;
     mudState.rain.value = env.ground.rain.value;
+    mud.field.update(0, mudS(ROAD.z + 18));
     env.post.mirage = mirage;
     // de noite: poste aceso e um carro vindo
     const on = head > 0 ? 1 : 0;
@@ -777,10 +780,34 @@ const api = {
     for (const b of carBulbs) (b.material as THREE.MeshBasicMaterial).color.set(on ? 0xfff6e6 : 0x33302a).multiplyScalar(on ? 3 : 1);
     setRetroLight(0, camera.position.clone().add(new THREE.Vector3(0, -0.6, 0)), camera.getWorldDirection(new THREE.Vector3()), head);
   },
-  /** QA do barro: `n` rajadas do que a roda levanta (poeira no seco, torrão no molhado) na frente da vista `mud` */
+  /** QA do barro: poeira/torrão que a roda levanta na frente da vista `mud` */
   mudSpray: (wet: number, n = 30) => {
-    for (let i = 0; i < n; i++) for (const sx of [-1.02, 1.02]) wheelSpray(env.particles, mudState, { x: MUD.x + sx, y: ROAD.y + 0.2, z: ROAD.z + 24 - i * 0.25 }, { x: 0, z: -1 }, 14, wet, 1 / 30, { slip: wet > 0.5 ? 0.6 : 0 });
+    for (let i = 0; i < n; i++) for (const sx of MUD.at) wheelSpray(env.particles, mud, { x: MUD.x + sx, y: ROAD.y + 0.2, z: ROAD.z + 33 - i * 0.2 }, { x: 0, z: -1 }, 14, wet, 1 / 30, { slip: wet > 0.5 ? 0.6 : 0 });
   },
+  /**
+   * QA do barro: um caminhão (2 rodas por lado) sai do sulco antigo e anda `len` m fora dele a 6 m/s, e no fim patina
+   * parado por `spin` segundos. Devolve o que a física leria no fim: fundo, água, aderência, arrasto.
+   */
+  mudDrive: (len = 26, spin = 0) => {
+    const dt = 1 / 30;
+    const z0 = ROAD.z + 31;
+    let last = null as null | Record<string, number>;
+    const wheels = [2.7, 4.75];
+    mud.field.update(dt, mudS(z0 - len / 2));
+    for (let d = 0; d < len; d += 6 * dt) {
+      const sway = Math.sin(d * 0.21) * 0.35;
+      for (const w of wheels) mud.roll(mudS(z0 - d), w + sway, 0.55, 1, dt, undefined, 0, 6);
+    }
+    for (let t = 0; t < spin; t += dt) for (const w of wheels) mud.roll(mudS(z0 - len), w + Math.sin(len * 0.21) * 0.35, 0.55, 1, dt, undefined, 1, 0);
+    mud.field.update(dt, mudS(z0 - len / 2));
+    const p = mud.sample(mudS(z0 - len), wheels[0] + Math.sin(len * 0.21) * 0.35);
+    const q0 = mud.sample(mudS(z0 - 6), 0);
+    const r0 = mud.sample(mudS(z0 - 6), MUD.at[0]);
+    const f3 = (v: number): number => +v.toFixed(3);
+    last = { fimH: f3(p.h), fimAgua: f3(p.water), fimGrip: f3(p.grip), fimDrag: f3(p.drag), meioH: f3(q0.h), meioGrip: f3(q0.grip), sulcoH: f3(r0.h), sulcoAgua: f3(r0.water), wet: f3(p.wet) };
+    return last;
+  },
+  mudReset: () => mud.field.reset(),
   flow,
   /** QA da lâmina: vazão da nascente (m³/s) e avanço rápido de `sec` segundos de simulação */
   flowRun: (rate: number, sec: number) => {
@@ -824,6 +851,7 @@ const api = {
   stats: () => ({ ...env.stats(), fps, gl: renderer.getContext().getError(), shaderErrors: errors.length }),
   /** solta tudo (ambiente, águas, caches e a cena de vitrine) e devolve o que sobrou na GPU: deve dar 0 */
   dispose: () => {
+    mud.dispose();
     frozen = true;
     for (const f of fires) f.dispose();
     env.dispose();

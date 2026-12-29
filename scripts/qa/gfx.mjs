@@ -107,12 +107,20 @@ async function runTier(t) {
     await page.evaluate(() => window.__gfx.roadSet(0, 0));
   }
   if (groups.includes('mud')) {
-    await take('mud', 'terra seca, do capô, poeira da roda', 'mud-dry', { view: 'mud', hour: 13, weather: 'fair', road: [0, 0], spray: 0, frames: 10 });
+    await page.evaluate(() => window.__gfx.mudReset());
+    await take('mud', 'terra seca, do capô', 'mud-dry', { view: 'mud', hour: 13, weather: 'fair', road: [0, 0], frames: 8 });
     await take('mud', 'terra seca, de perto', 'mud-dry-near', { view: 'mudNear', hour: 13, weather: 'fair', road: [0, 0], frames: 8 });
-    await take('mud', 'terra úmida (0,5)', 'mud-damp', { view: 'mud', hour: 15, weather: 'cloudy', road: [0.5, 0], frames: 8 });
-    await take('mud', 'barral, do capô', 'mud-wet', { view: 'mud', hour: 15, weather: 'cloudy', road: [1, 0], frames: 8 });
+    await take('mud', 'úmida (0,55): escurece em manchas, sulco sem água', 'mud-damp', { view: 'mud', hour: 15, weather: 'cloudy', road: [0.55, 0], frames: 8 });
+    await take('mud', 'molhada (0,8): água no fundo do sulco', 'mud-mid', { view: 'mud', hour: 15, weather: 'cloudy', road: [0.8, 0], frames: 8 });
+    await take('mud', 'barral (1,0): sulco cheio, do capô', 'mud-wet', { view: 'mud', hour: 15, weather: 'cloudy', road: [1, 0], frames: 8 });
     await take('mud', 'barral, de perto', 'mud-wet-near', { view: 'mudNear', hour: 15, weather: 'cloudy', road: [1, 0], frames: 8 });
+    R.mudDrive = await page.evaluate(() => window.__gfx.mudDrive(26, 2.5));
+    console.log('   roda no barral:', JSON.stringify(R.mudDrive));
+    await take('mud', 'depois do caminhão: marca nova fora do sulco, patinou no fim', 'mud-marks', { view: 'mud', hour: 15, weather: 'cloudy', road: [1, 0], frames: 8 });
+    await take('mud', 'marca nova de perto', 'mud-marks-near', { view: 'mudNear', hour: 15, weather: 'cloudy', road: [1, 0], frames: 8 });
     await take('mud', 'barral na chuva, fim de tarde', 'mud-rain', { view: 'mudNear', hour: 17.4, weather: 'rain', road: [1, 0], frames: 8 });
+    await page.evaluate(() => window.__gfx.mudReset());
+    await take('mud', 'seca com poeira da roda', 'mud-dust', { view: 'mud', hour: 13, weather: 'fair', road: [0, 0], spray: 0, frames: 10 });
     await page.evaluate(() => window.__gfx.roadSet(0, 0));
   }
   if (groups.includes('mirage')) {
