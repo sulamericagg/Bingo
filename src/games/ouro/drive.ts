@@ -24,6 +24,8 @@ import { SCREEN } from '../garimpo/models/semi';
 import { type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
 import { Atmos } from '../garimpo/atmos';
 import { drawNav } from './nav';
+import type { Skins } from '../../3d/vehicle/skin/apply';
+import { dressCart } from './skin/cart';
 import { buildGrain, type TrailerParts } from '../garimpo/models/trailers';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
@@ -82,6 +84,7 @@ export class Drive {
   private front!: TailStop;
   private places!: Places;
   private cart: TrailerParts;
+  private cartSkins: Skins;
   private cartBody: THREE.Group;
   private group = new THREE.Group();
   private sun = new THREE.DirectionalLight(0xfff0d0, 2.4);
@@ -134,6 +137,7 @@ export class Drive {
     this.cart.legs.position.y = 0.42;
     scene.add(this.truck.root, this.cart.root);
     const { truck, cart } = this;
+    this.cartSkins = dressCart(this.cartBody, look.skin);
     const inner = new Set<THREE.Object3D>(truck.inside);
     const pm = plateMat(plateText(7000));
     truck.cab.add(plate(pm, 0.42, 0.155, 0.96, 6.066));
@@ -205,6 +209,11 @@ export class Drive {
       /* compila no primeiro quadro */
     }
     await tick(1);
+  }
+  /** visual do caminhão e adesivos do caminhão e da carreta */
+  wear(look: TruckLook): void {
+    this.truck.apply(look);
+    dressCart(this.cartBody, look.skin, this.cartSkins);
   }
   private setLoad(f: number): void {
     this.load = f;
@@ -705,6 +714,7 @@ export class Drive {
     this.close();
     this.shade.dispose();
     this.atmos.dispose();
+    this.cartSkins.dispose();
     this.truck.dispose();
     this.scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   }

@@ -20,4 +20,9 @@ export interface Spot {
   deep: number;
   /** balança com a cabine ou fica no chassi */
   cab: boolean;
+  /** chapa curva sem projeção (vidro): pontos [coluna][linha], da esquerda para a direita de quem olha e de baixo para cima */
+  grid?: P3[][];
+  /** o lugar não é liso: estica uma lona desta grossura (m) por baixo do desenho */
+  tarp?: number;
 }
+export const TARP = '#e3e6e8';

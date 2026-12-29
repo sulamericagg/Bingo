@@ -428,7 +428,7 @@ export class Ouro implements MiniGameHandle {
     this.set('nada');
     const sh = this.shut();
     this.office?.close();
-    d.truck.apply(this.sv!.look);
+    d.wear(this.sv!.look);
     this.job = j;
     this.sec = 0;
     await d.open(j, null, (k) => sh.set(k));

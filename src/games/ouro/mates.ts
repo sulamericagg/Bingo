@@ -13,6 +13,8 @@ import { buildPal, type Pal } from '../../3d/vehicle/custom/pal';
 import type { Rig } from '../../3d/vehicle/rig';
 import { Track } from '../../net/smooth';
 import { setLod } from '../garimpo/kit';
+import type { Skins } from '../../3d/vehicle/skin/apply';
+import { dressCart } from './skin/cart';
 import { buildGrain, type TrailerParts } from '../garimpo/models/trailers';
 
 const LEN = 10.5;
@@ -45,6 +47,7 @@ export class Mate {
   k = 0;
   pal: Pal | null = null;
   cart: TrailerParts | null = null;
+  private skins: Skins | null = null;
   tag: THREE.Sprite | null = null;
   spin = 0;
   readonly parts: Body[] = [0, 1].map(() => ({ s: 0, lat: 0, v: 0, fore: 0, aft: 0 }));
@@ -61,6 +64,7 @@ export class Mate {
     const cart = (this.cart = buildGrain(LEN, true, 3));
     cart.legs.position.y = 0.42;
     cart.setLoad(1);
+    this.skins = dressCart(cart.root, look.skin, null, 1);
     cart.load.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | undefined;
       if (m) ((o as THREE.Mesh).material = m.clone() as THREE.MeshLambertMaterial).color.set(color).multiplyScalar(1.6);
@@ -154,6 +158,8 @@ export class Mate {
     const done = new Set<THREE.Material>();
     for (const [, , b] of this.mats) if (!done.has(b)) (done.add(b), b.dispose());
     this.pal.mat.dispose();
+    this.pal.skins.dispose();
+    this.skins?.dispose();
     this.tag!.material.map?.dispose();
     this.tag!.material.dispose();
     this.mats.length = 0;

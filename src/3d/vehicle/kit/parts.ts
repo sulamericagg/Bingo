@@ -76,6 +76,12 @@ export function spot(b: Mb, c: Ctx, surf: Surf, w: number, h: number, x: number,
   if (c.skins) b.at(x, y, z, () => c.skins!.push({ surf, p: b.mark(0, 0, 0), up: b.mark(0, 1, 0, 0), out: b.mark(0, 0, 1, 0), w, h, deep, cab: false }), rx, ry);
 }
 
+/** igual, para vidro curvo: `f(u, v)` = ponto da superfície, u da esquerda para a direita de quem olha, v de baixo para cima */
+export function spotSheet(b: Mb, c: Ctx, surf: Surf, w: number, h: number, f: (u: number, v: number) => P3): void {
+  const grid = Array.from({ length: 21 }, (_, i) => Array.from({ length: 4 }, (_, j) => b.mark(...f(i / 20, j / 3))));
+  c.skins?.push({ surf, p: grid[10][1], up: b.mark(0, 1, 0, 0), out: b.mark(0, 0, 1, 0), w, h, deep: 0, cab: false, grid });
+}
+
 /** farol redondo de carcaça funda, refletor em gomos, lente com estrias; aponta para +z */
 export function roundLamp(b: Mb, c: Ctx, r: number, f: Finish, o: { color?: number; kind?: Lamp['kind']; grid?: boolean; k?: number } = {}): void {
   const col = o.color ?? 0xfff3d8;

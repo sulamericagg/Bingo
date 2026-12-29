@@ -17,6 +17,7 @@ import { partsOf, type TruckLook } from './look';
 import { PAINT, paintMat, type PaintMat } from './paint';
 import { truckSeat } from './seat';
 import { steerWheel } from './steer';
+import { Skins } from '../skin/apply';
 import { bakeAO, trimMat, type TrimMat } from './trim';
 
 export interface Hauler {
@@ -42,6 +43,8 @@ export interface Hauler {
   apply(l: TruckLook): void;
   /** peças da carroceria (luzes, encaixes) */
   kit(): Kit;
+  /** adesivos e texturas */
+  skins: Skins;
   dispose(): void;
 }
 const dress = (o: THREE.Object3D, m: THREE.Material): THREE.Object3D => {
@@ -85,7 +88,15 @@ export function buildHauler(look: TruckLook): Hauler {
   nose.visible = false;
   cabG.add(nose);
   let kit: Kit;
+  const skins = new Skins(0, paint.mat);
+  // a mesma sujeira da lataria
+  const grime = paint.grime.bind(paint);
+  paint.grime = (d, w, m) => {
+    grime(d, w, m);
+    skins.grime(d);
+  };
   const setKit = (l: TruckLook) => {
+    skins.dispose();
     kit?.dispose();
     kit?.root.removeFromParent();
     kit?.cab.removeFromParent();
@@ -184,6 +195,7 @@ export function buildHauler(look: TruckLook): Hauler {
     paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish });
     if (ch('chassis')) setKit(l);
     else kit.apply(partsOf(l));
+    skins.set(l.skin, kit.skins, { cab: kit.cab, chassis: kit.chassis });
     const P = trim.pal;
     P.banco.set(l.seat);
     P.miolo.set(l.core);
@@ -235,9 +247,10 @@ export function buildHauler(look: TruckLook): Hauler {
     out.look = l;
   };
   const out: Hauler = {
-    kit: () => kit, root, body, cab: cabG, glass, wheels, cockpit, cluster, nav, wipers, paint, trim, look, nodes, apply,
+    kit: () => kit, skins, root, body, cab: cabG, glass, wheels, cockpit, cluster, nav, wipers, paint, trim, look, nodes, apply,
     inside: [inside, cockpit.root],
     dispose() {
+      skins.dispose();
       kit.dispose();
       cluster.dispose();
       glass.dispose();
