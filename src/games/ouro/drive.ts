@@ -642,7 +642,7 @@ export class Drive {
     this.shift = Math.max(0, this.shift - dt);
     const name = g < 0 ? 'R' : String(Math.max(1, g));
     const kmh = this.kmh;
-    truck.cockpit.tick(dt, { steer: this.feel.steer.v, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
+    truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
     if (!inCab) return;
     truck.cluster.update(dt, { kmh, rpm: Math.min(1, engine.rpm / 2600), gear: name, fuel: this.fuel, temp: 0.5, tell: [this.hazard || this.blink < 0, this.hazard || this.blink > 0, on, false, rig.dmg > 40, truck.glass.fog > 0.3, truck.glass.wipe > 0, this.ctl.cruise > 0], km: rig.s / 1000, goal: this.goal }, this.dark);
     truck.nav.draw(dt, this.map);
@@ -659,8 +659,18 @@ export class Drive {
       p[0] = dx * c - dz * s;
       p[2] = dx * s + dz * c;
     });
-    drawNav(x, w, h, this.dark > 0.45, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`);
+    drawNav(x, w, h, this.dark > 0.45, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend());
   };
+  /** próxima curva de verdade: para que lado (+1 esquerda) e a quantos metros; null = reta até onde se vê */
+  private bend(): { side: number; m: number } | null {
+    const s0 = this.rig.s;
+    for (let m = 20; m < 1500 && s0 + m < this.road.L; m += 20) {
+      this.road.sample(s0 + m, O);
+      if (Math.abs(O[4]) < 1 / 420) continue;
+      return { side: Math.sign(O[4]), m };
+    }
+    return null;
+  }
   private shades(): void {
     const im = this.shade.mesh;
     let n = 0;

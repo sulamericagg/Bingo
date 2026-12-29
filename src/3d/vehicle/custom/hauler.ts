@@ -119,9 +119,9 @@ export function buildHauler(look: TruckLook): Hauler {
   cluster.group.position.set(...CLUSTER.at);
   cluster.group.rotation.set(CLUSTER.rx, Math.PI, 0, 'YXZ');
   inside.add(cluster.group);
-  const nav = new Screen(NAV.w, NAV.h, 640, undefined, 8);
+  const nav = new Screen(NAV.w, NAV.h, 640, undefined, 10);
   nav.mesh.position.set(...NAV.at);
-  nav.mesh.rotation.set(0, NAV.ry, 0);
+  nav.mesh.rotation.set(NAV.rx, NAV.ry, 0, 'YXZ');
   inside.add(nav.mesh);
   nav.draw(9, (x, w, h) => drawMap(x, w, h, [[0, 0, 0], [4, 0, 120], [-20, 0, 300]], 'BLOOP', ''));
 
@@ -134,8 +134,9 @@ export function buildHauler(look: TruckLook): Hauler {
     b.use([0.13, 1, 0, 0], 0xd5dade).lathe([[0.0245, 0.02], [0.0255, 0.022], [0.0248, 0.0245]], 'y', 0, 0.17, 0, 30);
   }, trim.mat);
   const cockpit = new Cockpit(seatG, {
-    eye: SEMI.eye,
-    pitch: 0.2,
+    // mais atrás e na altura em que aparecem o volante, os instrumentos e o navegador inteiros
+    eye: [SEMI.eye[0], 2.68, 4.29],
+    pitch: 0.175,
     yaw: -0.02,
     fov: 62,
     mirror: mirror(1),

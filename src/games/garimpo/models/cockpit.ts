@@ -328,6 +328,8 @@ interface Mir {
 export interface CockpitIn {
   /** −1..1 (+ = direita) */
   steer: number;
+  /** o volante segue `steer` sem atraso */
+  exact?: boolean;
   gauges: Gauges;
   /** mão direita na alavanca (0..1) e posição dela (−1..1 frente/trás, lado) */
   lever?: number;
@@ -520,7 +522,7 @@ export class Cockpit {
 
   tick(dt: number, i: CockpitIn): void {
     const k = Math.min(1, dt * 12);
-    this.st += (i.steer - this.st) * k;
+    this.st += (i.steer - this.st) * (i.exact ? 1 : k);
     const wh = this.o.wheel;
     if (this.wheel && wh) {
       // + = direita: visto do banco, o volante gira no sentido do relógio

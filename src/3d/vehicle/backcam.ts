@@ -53,8 +53,8 @@ export class BackCam {
     const { cam, lines } = this;
     cam.position.set(0, y, z - 0.1).applyMatrix4(o.matrixWorld);
     const r = new THREE.Euler().setFromQuaternion(o.getWorldQuaternion(new THREE.Quaternion()), 'YXZ');
-    cam.rotation.set(-0.5, r.y + Math.PI, 0, 'YXZ');
-    cam.rotation.x -= r.x;
+    // a câmera já nasce olhando para −z, que é a traseira do corpo
+    cam.rotation.set(r.x - 0.5, r.y, 0, 'YXZ');
     lines.position.set(o.position.x, o.position.y, o.position.z);
     lines.rotation.copy(o.rotation);
     const p = lines.geometry.attributes.position as THREE.BufferAttribute;
@@ -77,8 +77,13 @@ export class BackCam {
     }
     p.needsUpdate = true;
   }
+  private last = 0;
   take(r: THREE.WebGLRenderer, scene: THREE.Scene, tier: number): void {
-    if (this.rt && this.n++ % (tier >= 2 ? 2 : 3)) return;
+    // acabou de abrir: a imagem guardada é de outro lugar
+    const now = performance.now();
+    if (now - this.last > 400) this.n = 0;
+    this.last = now;
+    if (this.n++ % (tier >= 2 ? 2 : 3)) return;
     const w = [220, 280, 380, 520][tier];
     this.rt ??= new THREE.WebGLRenderTarget(w, Math.round(w / 2.1), { type: THREE.HalfFloatType });
     const was = r.getRenderTarget();

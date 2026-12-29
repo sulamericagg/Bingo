@@ -119,7 +119,7 @@ try {
     T.run = (n, f) => { for (let i = 0; i < n; i++) { f?.(); clock += 1000 / 60; o.step(1 / 60); } };
     T.press = press;
     T.wheel = wheel;
-    T.shot = (view) => { if (view) o.drive.view = view; for (let i = 0; i < 3; i++) (o.drive.land.stream(o.drive.rig.s, o.drive.rig.tr.x, o.drive.rig.tr.z), o.drive.pose(1, true)); clock += 100; o.paint(0.016); };
+    T.shot = (view) => { if (view) o.drive.view = view; if (o.stage === 'dirigir') T.run(1); o.resK = 1; o.fit(); for (let i = 0; i < 3; i++) (o.drive.land.stream(o.drive.rig.s, o.drive.rig.tr.x, o.drive.rig.tr.z), o.drive.pose(1, true)); clock += 100; o.paint(0.016); };
   });
   const T = (f, a) => p.evaluate(f, a);
   const shot = async (n, view) => { await T((v) => window.__T.shot(v), view); await snap(n); };
@@ -139,7 +139,7 @@ try {
   await T(() => window.__T.tap('.ot-box'));
   const mei = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; const s0 = g.s; let n = 0; T.press('.ot-gas', 2, true); while (n++ < 900 && g.s > s0 - 14) T.run(1); return { sel: o.drive.ctl.sel, v: +g.v.toFixed(1), n }; });
   await shot('1-re-ate-a-carreta', 'fora');
-  const hk = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; let n = 0; while (n++ < 1500 && !g.coupled) T.run(1); T.press('.ot-gas', 2, false); T.run(30); return { coupled: g.coupled, sel: o.drive.ctl.sel, seg: +(n / 60).toFixed(1), dano: g.dmg, avisos: document.querySelector('#nt-root')?.textContent }; });
+  const hk = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; let n = 0; while (n++ < 1500 && !g.coupled) T.run(1); T.press('.ot-gas', 2, false); T.run(30); return { coupled: g.coupled, sel: o.drive.ctl.sel, seg: +(n / 60).toFixed(1), dano: g.dmg, avisos: [...document.querySelectorAll('#nt-root>*')].filter((e) => !e.classList.contains('out') && !e.classList.contains('nt-out')).map((e) => e.textContent).join('|') }; });
   ok('ré até a carreta: engata sozinho e o aviso antigo sai', hk.coupled && hk.sel === 1 && hk.dano === 0 && !/r\u00e9/i.test(hk.avisos ?? ''), JSON.stringify([mei, hk]));
   await T(() => window.__T.run(120));
   await shot('1-engatado', 'fora');
@@ -158,11 +158,14 @@ try {
   const gas = st.find((q) => q.kind === 'station');
   const r1 = await T(async (s) => { const o = window.__ouro, T = window.__T; o.drive.fuel = 0.4; return T.drive({ v: 21.4, auto: true, stop: s - 150, until: () => o.drive.rig.s > s - 260, path: [[0, -1.9]] }); }, gas.s);
   ok('estrada até perto do posto', r1.dano === 0 && r1.desvio < 1.6, JSON.stringify(r1));
-  const free = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; const y = g.tr.yaw, s0 = g.steer; T.wheel(0); T.run(40); const y1 = g.tr.yaw, v = g.v; if (!(o.drive.ctl.cruise > 0) && g.v > 3) T.tap('.ot-cruise'); const c0 = o.drive.ctl.cruise; T.tap('.ot-minus'); const c1 = o.drive.ctl.cruise; T.tap('.ot-plus'); const c2 = o.drive.ctl.cruise; T.run(60); return { gira: +(g.tr.yaw - y1).toFixed(5), volante: g.steer, km: [c0, c1, c2].map((x) => Math.round(x * 3.6)), mostra: document.querySelector('.ot-cruise b').textContent }; });
+  const free = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; const y = g.tr.yaw, s0 = g.steer; T.wheel(0); T.run(40); const y1 = g.tr.yaw, v = g.v; if (!(o.drive.ctl.cruise > 0) && g.v > 3) T.tap('.ot-cruise'); T.run(20); const c0 = o.drive.ctl.cruise; T.tap('.ot-minus'); const c1 = o.drive.ctl.cruise; T.tap('.ot-plus'); const c2 = o.drive.ctl.cruise; T.run(60); return { gira: +(g.tr.yaw - y1).toFixed(5), volante: g.steer, km: [c0, c1, c2].map((x) => Math.round(x * 3.6)), mostra: document.querySelector('.ot-auto b').textContent }; });
   ok('volante solto com automático: o caminhão segue reto', Math.abs(free.gira) < 1e-4 && free.volante === 0, JSON.stringify(free));
   ok('− e + mudam a velocidade e ela aparece', free.km[1] === free.km[0] - 5 && free.km[2] === free.km[0] && free.mostra === String(free.km[2]));
   await shot('2-estrada', 'fora');
   await shot('3-cabine', 'cabine');
+  await T(() => (window.__T.tap('.ot-more'), window.__T.run(30)));
+  await shot('3-cabine-painel', 'cabine');
+  await shot('2-estrada-painel', 'fora');
   if (wide) {
     // de lado e de trás, com a escolta inteira no quadro
     for (const [n, a, view] of [['3-escolta-perto', 2.5, 'longe'], ['3-escolta-longe', 0.35, 'longe'], ['3-escolta-lado', 1.45, 'longe']]) { await T((a) => { const l = window.__ouro.drive.look; l.yaw = a; l.t = -9; }, a); await shot(n, view); }
@@ -189,11 +192,11 @@ try {
   await shot('7-galpao-longe', 'longe');
   await shot('8-galpao-cabine', 'cabine');
   // ré: alavanca no R, 14 m para trás, e volta
-  const back = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; o.drive.view = 'fora'; const s0 = g.s; T.tap('.ot-box'); const sel = o.drive.ctl.sel; T.press('.ot-gas', 2, true); for (let i = 0; i < 1500 && g.s > s0 - 14; i++) T.run(1); T.press('.ot-gas', 2, false); T.press('.ot-brk', 3, true); T.run(120); T.press('.ot-brk', 3, false); const r = { sel, andou: +(s0 - g.s).toFixed(1), art: +(g.tr.yaw - g.tl[0].yaw).toFixed(3), dano: g.dmg }; T.tap('.ot-box'); r.volta = o.drive.ctl.sel; return r; });
+  const back = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; o.drive.view = 'fora'; const s0 = g.s; T.tap('.ot-box'); const sel = o.drive.ctl.sel; T.press('.ot-gas', 2, true); for (let i = 0; i < 1500 && g.s > s0 - 14; i++) T.run(1); T.press('.ot-gas', 2, false); T.press('.ot-brk', 3, true); T.run(120); T.press('.ot-brk', 3, false); T.run(20); const r = { sel, andou: +(s0 - g.s).toFixed(1), art: +(g.tr.yaw - g.tl[0].yaw).toFixed(3), dano: g.dmg }; T.tap('.ot-box'); r.volta = o.drive.ctl.sel; return r; });
   ok('ré com a carreta', back.sel === -1 && back.volta === 1 && back.andou > 12 && back.dano === 0, JSON.stringify(back));
-  await T(() => { window.__T.tap('.ot-box'); window.__T.run(8); });
+  await T(() => { window.__T.run(20); window.__T.tap('.ot-box'); window.__T.run(20); });
   await shot('9-re', 'fora');
-  await T(() => { window.__T.tap('.ot-box'); window.__T.run(8); });
+  await T(() => { window.__T.run(20); window.__T.tap('.ot-box'); window.__T.run(20); });
   const r5 = await T(async (L) => window.__T.drive({ v: 4, stop: L + 18 + 4.4, path: [[0, -19.6]], max: 6000 }), L);
   ok('estaciona de novo', (await T(() => window.__ouro.drive.park)) === 1, JSON.stringify(r5));
   if (wide) { const e = await T(() => window.__E); ok('escolta: nunca encosta na carreta nem em carro, e não fica para trás', e.min > 1.5 && e.car > 0.3 && e.max < 75, JSON.stringify(e)); }

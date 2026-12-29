@@ -202,8 +202,8 @@ export class Rig {
       st = st + (1 - Math.min(1, Math.abs(st) * 1.6)) * assist;
     }
     if (this.free) {
-      // o volante gira na velocidade de um braço, mais devagar quanto mais rápido se anda
-      const w = dt * (3.4 - 1.5 * Math.min(1, Math.abs(this.v) / 22));
+      // a mão manda: a roda vai junto (só o limite de um braço rápido); a volta ao centro já vem com peso de quem lê o volante
+      const w = dt * 9;
       this.steer += Math.max(-w, Math.min(w, st - this.steer));
     } else this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));
     const maxA = this.free ? this.lock() : 0.62 / (1 + Math.max(0, this.v) * 0.09);

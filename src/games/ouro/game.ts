@@ -322,7 +322,7 @@ export class Ouro implements MiniGameHandle {
     });
     this.ro = new ResizeObserver(() => this.fit());
     this.ro.observe(this.wrap);
-    setNotifyTop(58);
+    setNotifyTop(12);
     setNotifyAlign('center');
     this.pop?.();
     const arm = () => {
@@ -599,9 +599,14 @@ export class Ouro implements MiniGameHandle {
     this.hintT = 0;
     if (!k) return;
     const s = k === 'setas' ? t('ouro.arrows', 'Siga as setas verdes até a frente da carreta.') : k === 'marcha' ? t('ouro.putR', 'Pare e ponha a marcha em R.') : t('ouro.back', 'Dê ré devagar até a carreta.');
+    this.swap(s, 'warning');
+  }
+  /** aviso que toma o lugar do anterior */
+  private swap(s: string, icon: 'warning' | 'rocket'): void {
     clearNotify();
+    setNotifyAlign('center');
     speak(s);
-    notify(s, { icon: 'warning' });
+    notify(s, { icon });
   }
   /** o pino encaixou */
   private hooked(): void {
@@ -611,10 +616,7 @@ export class Ouro implements MiniGameHandle {
     this.hud!.nudge(false);
     this.hud!.held.gas = false;
     sfx.thunk();
-    clearNotify();
-    const s = t('ouro.hooked', 'Engatado! Siga a estrada até {n}.', { n: TOWNS[this.job!.to] });
-    speak(s);
-    notify(s, { icon: 'rocket' });
+    this.swap(t('ouro.hooked', 'Engatado! Siga a estrada até {n}.', { n: TOWNS[this.job!.to] }), 'rocket');
     this.keep();
   }
 
@@ -893,7 +895,7 @@ export class Ouro implements MiniGameHandle {
     const W = this.wrap.clientWidth;
     const w = Math.min(252, W * 0.5);
     d.backAt = on ? [Math.round((W - w) / 2), 10, Math.round(w), Math.round(w / 2.1)] : [0, 0, 0, 0];
-    setNotifyTop(on ? 10 + w / 2.1 + 8 : 58);
+    setNotifyTop(on ? 10 + w / 2.1 + 6 : 12);
   }
   /** conta aos amigos onde estou */
   private tell(dt: number): void {

@@ -2,7 +2,7 @@
  * bordas. Cada estado mostra SÓ os seus controles: um único atributo (data-st) manda em tudo. */
 import { sfx } from '../../3d/common/sfx';
 import { t } from '../../i18n';
-import { ensureHudDefs, H3I, pedals, SteerWheel, type H3Icon } from '../../ui/hud3d';
+import { ensureHudDefs, H3I, SteerWheel, type H3Icon } from '../../ui/hud3d';
 import { bindButton, type BoundButton } from '../../ui/touch';
 import { surfaceOf, type TouchClaimer } from '../../ui/touch/surface';
 import { G, type Glyph } from './glyphs';
@@ -53,6 +53,9 @@ export interface Dash {
   /** pode engatar ou soltar a carreta agora? null = não mostra */
   hook: 'soltar' | 'engatar' | null;
 }
+/** volante e pedais chapados: uma cor só, sem contorno, sem brilho */
+const WHEEL = `<svg viewBox="-70 -70 140 140" fill="none" aria-hidden="true"><circle r="57" stroke="currentColor" stroke-width="12"/><path d="M-51-4C-34-2-28-8-17-10L-15 10C-28 6-38 6-51 6zM51-4C34-2 28-8 17-10L15 10C28 6 38 6 51 6zM-7 14L-5 51H5L7 14z" fill="currentColor"/><circle r="16" fill="currentColor"/><path d="M-4.500-65h9v16h-9z" fill="#ffcf4a"/></svg>`;
+const pedal = (cls: string, aria: string, w: number, h: number, n: number) => `<button class="ot-ped ${cls}" data-touch-ignore aria-label="${aria.replace(/"/g, '&quot;')}"><svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><rect width="${w}" height="${h}" rx="7" fill="currentColor" opacity=".34"/>${Array.from({ length: n }, (_, i) => `<rect x="${w * 0.17}" y="${(h * (i + 0.72)) / (n + 0.44)}" width="${w * 0.66}" height="3.400" rx="1.700" fill="currentColor"/>`).join('')}</svg></button>`;
 const bt = (cls: string, g: Glyph, aria: string, extra = '') => `<button class="ot-b ${cls}" data-touch-ignore aria-label="${aria.replace(/"/g, '&quot;')}">${G[g]}${extra}</button>`;
 export class Hud implements TouchClaimer {
   readonly priority = 1;
@@ -81,17 +84,14 @@ export class Hud implements TouchClaimer {
         <button class="ot-box" data-touch-ignore aria-label="${t('ouro.gear', 'Câmbio')}"><span class="ot-rnd"><i>R</i><i>N</i><i>D</i></span><b>D</b><em></em></button>
       </div>
       <div class="ot-hook" data-in="dirigir" hidden>${bt('ot-hk', 'hook', t('ouro.hook', 'Engate da carreta'))}</div>
-      <div class="ot-arc" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.retarder', 'Retardador'), '<em></em>')}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
-      <div class="ot-auto" data-in="dirigir"><button class="ot-minus" data-touch-ignore aria-label="${t('ouro.slower', 'Mais devagar')}">−</button><button class="ot-cruise" data-touch-ignore aria-label="${t('gb.haul.cruise', 'Piloto automático')}">${G.cruise}<b></b></button><button class="ot-plus" data-touch-ignore aria-label="${t('ouro.faster', 'Mais rápido')}">+</button></div>
-      <div class="ot-peds h3-peds" data-in="dirigir">${pedals('ot-brk', 'ot-gas', t('gb.brake', 'Freio'), t('gb.gas', 'Acelerar'))}</div>
+      <div class="ot-arc" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.retarder', 'Retardador'), '<em></em>')}${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'))}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
+      <div class="ot-auto" data-in="dirigir"><button class="ot-minus" data-touch-ignore aria-label="${t('ouro.slower', 'Mais devagar')}">−</button><b></b><button class="ot-plus" data-touch-ignore aria-label="${t('ouro.faster', 'Mais rápido')}">+</button></div>
+      <div class="ot-peds" data-in="dirigir">${pedal('ot-brk', t('gb.brake', 'Freio'), 62, 50, 4)}${pedal('ot-gas', t('gb.gas', 'Acelerar'), 38, 104, 9)}</div>
       <div class="ot-dash" data-in="dirigir">
-        <button class="ot-more" data-touch-ignore aria-label="${t('ouro.dash', 'Painel')}">${G.more}</button>
-        <div class="ot-big">
-          <div class="ot-side">${bt('ot-haz', 'hazard', t('ouro.hazard', 'Pisca-alerta'))}${bt('ot-horn', 'horn', t('ouro.horn', 'Buzina'))}</div>
-          <div class="ot-map"><canvas width="264" height="132"></canvas><b class="ot-km"></b><u class="ot-fuel">${G.fuel}<i><s></s></i></u></div>
-          <div class="ot-side">${bt('ot-rad', 'music', t('ouro.radio', 'Música'))}${bt('ot-air', 'air', t('ouro.air', 'Ar no vidro'))}</div>
-        </div>
-        <div class="ot-rule">${bt('ot-bl', 'left', t('ouro.left', 'Seta para a esquerda'))}${bt('ot-wip', 'wiper', t('ouro.wiper', 'Limpador'))}<span class="ot-spd"><b>0</b><small>km/h</small></span><u class="ot-lim">80</u>${bt('ot-lamp', 'lamp', t('ouro.lamp', 'Farol'))}${bt('ot-br', 'right', t('ouro.right', 'Seta para a direita'))}</div>
+        <button class="ot-more" data-touch-ignore aria-label="${t('ouro.dash', 'Painel')}"><span class="ot-spd"><b>0</b><small>km/h</small></span><u class="ot-lim">80</u>${G.more}</button>
+        <div class="ot-rule">${bt('ot-bl', 'left', t('ouro.left', 'Seta para a esquerda'))}${bt('ot-wip', 'wiper', t('ouro.wiper', 'Limpador'))}${bt('ot-haz x', 'hazard', t('ouro.hazard', 'Pisca-alerta'))}
+          <div class="ot-map x"><canvas width="264" height="198"></canvas><u class="ot-fuel">${G.fuel}<i><s></s></i></u></div>
+          ${bt('ot-rad x', 'music', t('ouro.radio', 'Música'))}${bt('ot-air x', 'air', t('ouro.air', 'Ar no vidro'))}${bt('ot-horn x', 'horn', t('ouro.horn', 'Buzina'))}${bt('ot-lamp', 'lamp', t('ouro.lamp', 'Farol'))}${bt('ot-br', 'right', t('ouro.right', 'Seta para a direita'))}</div>
       </div>
       <button class="ot-go" data-touch-ignore hidden></button>`;
     root.appendChild(this.el);
@@ -125,7 +125,7 @@ export class Hud implements TouchClaimer {
     tap('.ot-go', () => on.act());
     this.map = (q('.ot-map canvas') as HTMLCanvasElement).getContext('2d')!;
     this.box(q('.ot-box'));
-    this.wheel = new SteerWheel(root, { zone: (x, y, r) => this.stage === 'dirigir' && x < r.width * 0.38 && y > r.height * 0.32, radius: () => Math.round(Math.max(52, Math.min(74, Math.min(root.clientHeight, root.clientWidth) * 0.17))) });
+    this.wheel = new SteerWheel(root, { zone: (x, y, r) => this.stage === 'dirigir' && x < r.width * 0.38 && y > r.height * 0.32, grip: 45, back: 7.5, art: WHEEL, radius: () => Math.round(Math.max(52, Math.min(74, Math.min(root.clientHeight, root.clientWidth) * 0.17))) });
     surfaceOf(root).add(this);
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
@@ -240,14 +240,14 @@ export class Hud implements TouchClaimer {
     this.keys.clear();
     this.on.horn(false);
   };
-  /** botão do lugar (descarregar, abastecer, socorro): um só, logo acima da régua */
+  /** etiqueta do lugar (descarregar, abastecer, socorro): uma só, fina, na borda da direita, acima dos pedais */
   action(a: { icon: H3Icon; label: string } | null): void {
     const k = a ? a.icon + a.label : '';
     if (this.last.go === k) return;
     this.last.go = k;
     const b = this.el.querySelector('.ot-go') as HTMLElement;
     b.hidden = !a;
-    if (a) this.close();
+    this.el.classList.toggle('ot-has', !!a);
     if (a) {
       b.innerHTML = `${H3I[a.icon]}<span></span>`;
       b.lastElementChild!.textContent = a.label;
@@ -273,14 +273,14 @@ export class Hud implements TouchClaimer {
     this.txt('.ot-spd b', String(Math.round(o.kmh)));
     this.txt('.ot-box b', o.sel < 0 ? 'R' : o.sel ? 'D' : 'N');
     this.txt('.ot-box em', o.sel > 0 ? o.gear : '');
-    this.txt('.ot-km', `${o.left.toFixed(1)} km`);
     this.txt('.ot-lim', String(o.limit));
-    this.txt('.ot-cruise b', o.cruise > 0 ? String(Math.round(o.cruise * 3.6)) : '');
+    this.txt('.ot-auto b', o.cruise > 0 ? String(Math.round(o.cruise * 3.6)) : '');
     this.txt('.ot-ret em', o.ret ? String(o.ret) : '');
     this.cls('.ot-lim', 'over', o.kmh > o.limit + 6);
     this.cls('.ot-lamp', 'on', o.lamp);
     this.cls('.ot-wip', 'on', o.wipe > 0);
     this.cls('.ot-cruise', 'on', o.cruise > 0);
+    this.cls('.ot-auto', 'on', o.cruise > 0);
     this.cls('.ot-ret', 'on', o.ret > 0);
     this.cls('.ot-hand', 'stop', o.hand);
     this.cls('.ot-rad', 'on', o.radio);
@@ -303,7 +303,7 @@ export class Hud implements TouchClaimer {
       (this.el.querySelector('.ot-fuel s') as HTMLElement).style.width = `${Math.round(k * 100)}%`;
       if ((this.mapT -= dt) <= 0) {
         this.mapT = 0.2;
-        this.on.map(this.map, 264, 132);
+        this.on.map(this.map, 264, 198);
       }
       if ((this.dashT -= dt) <= 0) this.close();
     }
