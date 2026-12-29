@@ -5,13 +5,17 @@ import type { Tier } from '../../src/core/quality';
 import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
 import { LOOK_GOLD } from '../../src/3d/vehicle/custom/look';
 import { Traffic } from '../../src/3d/road/traffic';
+import { Places } from '../../src/3d/road/places';
 import { RoadWorld } from '../../src/3d/road/world';
+import { setLod } from '../../src/3d/model/level';
 import { Atmos } from '../../src/games/garimpo/atmos';
 import { Acontece, type Escala, Gado, viagem } from '../../src/ouro-app/brasil';
 import { Balsa, Terra } from '../../src/ouro-app/brasil/amazonia';
 
 const q = new URLSearchParams(location.search);
 const tier = +(q.get('n') ?? 2) as Tier;
+// a mesma escolha de malha do jogo (drive.ts)
+setLod(tier <= 1 ? 1 : 0);
 const wrap = document.getElementById('app')!;
 const cv = document.createElement('canvas');
 cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
@@ -34,7 +38,15 @@ const hour = +(q.get('h') ?? 9.5);
 const ceu = q.get('c') ?? 'clear';
 const clima = { hour, rain: ceu === 'rain' ? 0.8 : 0, storm: 0, cloud: ceu === 'clear' ? 0.12 : 0.6, fog: 0, heat: 0, wind: 0.3, flash: 0 };
 for (let i = 0; i < 4; i++) atmos.drive(clima);
-const land = new RoadWorld(road, scene, r, atmos.env, tier, (a, b, g) => lugares.extra(a, b, g));
+// ?p=1 põe também pátio, posto, parada e chegada (o jogo monta os dois juntos)
+const lugar = q.get('p') ? new Places(road, { from: 'Santana do Livramento', to: 'Santa Maria', glow: new THREE.CanvasTexture(document.createElement('canvas')), carga: q.get('carga') ?? 'racao', leve: tier === 0, firma: q.get('firma') ?? 'Transportes Quero-Quero' } as ConstructorParameters<typeof Places>[1]) : null;
+const tLugar = performance.now();
+await lugar?.stock(async () => undefined);
+console.log('estoque', Math.round(performance.now() - tLugar));
+const land = new RoadWorld(road, scene, r, atmos.env, tier, function* (a, b, g) {
+  if (lugar) yield* lugar.steps(a, b, g);
+  yield* lugares.extra(a, b, g);
+});
 lugares.land = land;
 land.tail = 520;
 const gado = new Gado(scene, road, look, tier);
@@ -153,4 +165,17 @@ function passeio(s: number, v: number, n: number): Record<string, unknown> {
   };
   return { montar: o(m), quadro: o(w), pedacos: land.stat, geometrias: r.info.memory.geometries, texturas: r.info.memory.textures };
 }
-Object.assign(window, { __br: { ...V, land, vai, passeio, vida, evento: (tipo: string | null, ds = 40, seg = 6) => void (evento = tipo ? { tipo, ds, seg } : null), desenha, camera, scene, gado, atmos, r, THREE, at, tRota: Math.round(tRota) }, __ms: Math.round(performance.now() - t0) });
+/** triângulos e chamadas de cada peça do estoque, por nível de distância */
+const pecas = () => Object.fromEntries([...((lugar as unknown as { made: Map<string, THREE.Object3D> })?.made ?? [])].map(([k, o]) => {
+  const n: number[][] = [];
+  const conta = (q: THREE.Object3D, i: number) => {
+    const m = q as THREE.Mesh;
+    if ((m as unknown as THREE.Sprite).isSprite) ((n[0] ??= [0, 0])[1]++);
+    if (m.isMesh) ((n[i] ??= [0, 0])[0] += (m.geometry.index?.count ?? 0) / 3), n[i][1]++;
+    if ((q as THREE.LOD).isLOD) (q as THREE.LOD).levels.forEach((l, j) => conta(l.object, j));
+    else q.children.forEach((c) => conta(c, i));
+  };
+  conta(o, 0);
+  return [k, n.map((q) => q?.join('t ') + 'c').join(' | ')];
+}));
+Object.assign(window, { __br: { ...V, land, lugar, pecas, scene, camera, vai, passeio, vida, evento: (tipo: string | null, ds = 40, seg = 6) => void (evento = tipo ? { tipo, ds, seg } : null), desenha, camera, scene, gado, atmos, r, THREE, at, tRota: Math.round(tRota) }, __ms: Math.round(performance.now() - t0) });

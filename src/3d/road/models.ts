@@ -38,15 +38,15 @@ export function buildPump(): THREE.Group {
       b.use(S.paint, 0x1f8a48).lathe([[0.18, 0.2], [0.18, 1.1], [0.172, 1.12]], 'y', 0, 0, z, 18);
     }
     // cobertura: forro, testeira em duas cores, calha
-    b.use(S.paintMatte, 0xf3f1ea).box(8.8, 0.12, 6.0, 0, 4.92, 0, 0.02);
-    b.use(S.paint, 0xf3f1ea).box(9.1, 0.62, 6.3, 0, 5.22, 0, 0.07);
+    b.use(S.paintMatte, 0xf3f1ea).box(10.4, 0.12, 9.1, 0, 4.92, 0, 0.02);
+    b.use(S.paint, 0xf3f1ea).box(10.8, 0.78, 9.36, 0, 5.3, 0, b.lo ? 0 : 0.05);
     b.use(S.paint, 0x1f8a48);
     for (const s of [1, -1]) {
-      b.box(9.14, 0.2, 0.05, 0, 5.12, s * 3.14, 0.015).box(0.05, 0.2, 6.34, s * 4.54, 5.12, 0, 0.015);
+      b.box(10.84, 0.44, 0.05, 0, 5.42, s * 4.69, 0).box(0.05, 0.44, 9.38, s * 5.42, 5.42, 0, 0);
     }
     b.use(S.paint, 0xf2b20f);
-    for (const s of [1, -1]) b.box(9.15, 0.07, 0.055, 0, 5.28, s * 3.142, 0.012).box(0.055, 0.07, 6.35, s * 4.542, 5.28, 0, 0.012);
-    for (const x of [-3, 0, 3]) for (const z of [-1.7, 1.7]) {
+    for (const s of [1, -1]) b.box(10.85, 0.09, 0.055, 0, 5.12, s * 4.692, 0).box(0.055, 0.09, 9.39, s * 5.422, 5.12, 0, 0);
+    for (const x of [-3.6, 0, 3.6]) for (const z of [-3, 0, 3]) {
       b.use(S.steel, 0x9aa0a4).box(1.1, 0.05, 0.34, x, 4.85, z, 0.012);
       b.light(0xfff4d8, 0.55).box(0.98, 0.02, 0.24, x, 4.822, z, 0.004);
     }

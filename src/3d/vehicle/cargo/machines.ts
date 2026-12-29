@@ -36,37 +36,31 @@ const four = (b: Mb, x: number, y: number, z0: number, z1: number, d: number) =>
 export function excavatorLoad(): THREE.Group {
   const p = buildExcavator();
   p.heap.visible = false;
-  p.boom.rotation.x = -0.13;
-  p.arm.rotation.x = 2.5;
-  p.bucket.rotation.x = 1.35;
+  // posição de viagem: lança baixa, braço recolhido e concha deitada no berço, tudo dentro da prancha
+  p.boom.rotation.x = 0.07;
+  p.arm.rotation.x = 2.6;
+  p.bucket.rotation.x = 1.8;
   const [[hy, hz], [by, bz]] = EXC.boomPin;
   const [[ay, az], [ry, rz]] = EXC.armPin;
   pin(p.body, p.cylBoom, p.house, [0, hy, hz], p.boom, [0, by, bz]);
   pin(p.body, p.cylArm, p.boom, [0, ay, az], p.arm, [0, ry, rz]);
-  const [qy, qz] = linkBucket(p, 1.35);
+  const [qy, qz] = linkBucket(p, 1.8);
   p.cylBucket.set(0, EXC.bucketPin[0], EXC.bucketPin[1], 0, qy, qz);
-  // ponta do braço apoiada em dormentes empilhados
+  // o berço sai da própria malha: encosta por baixo da concha, sem entrar nela
   p.body.updateMatrixWorld(true);
-  const j = p.bucket.getWorldPosition(new THREE.Vector3());
-  const zj = j.z - 1.3;
-  const hj = Math.max(0.08, j.y + 1.04 - 0.2);
-  return wrap(p.body, 1.04, -1.3, (b) => {
+  const bx = new THREE.Box3().setFromObject(p.bucket);
+  const [z0, z1] = [bx.min.z - 1.3, bx.max.z - 1.3];
+  const y = Math.max(0.02, bx.min.y + 1.035);
+  return wrap(p.body, 1.035, -1.3, (b) => {
     four(b, 0.8, 0.42, -3.2, 0.6, 0.75);
     b.both(() => {
       wedge(b, 1.15, 0.62, -1);
       wedge(b, 1.15, -3.22, 1);
     });
-    // fogueira de dormentes: camadas cruzadas
-    const nc = Math.max(1, Math.round(hj / 0.13));
-    for (let i = 0; i < nc; i++) {
-      const h = hj / nc;
-      for (const q of [-1, 1]) {
-        b.use([0.88, 0, 0.14, 0.25], q > 0 ? 0x94683c : 0xa87a48);
-        if ((nc - i) % 2) b.box(1.3, h - 0.004, 0.17, 0, (i + 0.5) * h, zj + q * 0.13, 0.012);
-        else b.box(0.2, h - 0.004, 0.6, q * 0.42, (i + 0.5) * h, zj, 0.012);
-      }
-    }
-    b.both(() => chain(b, [0.2, hj + 0.3, zj], [RING[0], RING[1], zj + 0.5]));
+    // berço: pranchas embaixo da concha e um dormente travando na frente e atrás
+    for (const q of [-0.45, 0, 0.45]) b.use([0.88, 0, 0.14, 0.25], q ? 0x94683c : 0xa87a48).box(0.24, y, z1 - z0 + 0.5, q, y / 2, (z0 + z1) / 2, 0);
+    for (const z of [z0 - 0.12, z1 + 0.12]) b.use([0.88, 0, 0.14, 0.25], 0x7d5630).box(1.7, 0.17, 0.2, 0, y + 0.085, z, 0.012);
+    b.both(() => chain(b, [0.62, y + 0.45, (z0 + z1) / 2], [RING[0], RING[1], (z0 + z1) / 2 + 0.5]));
     wide(b, 1.5, 0.35, -4.4, 4.2);
   });
 }

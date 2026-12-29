@@ -495,3 +495,6 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T38** Motorista do jogador nunca aparece como gente da estrada (elenco separado).
 - **T39** Ônibus do trânsito refeito (e revisão de perto de todos os veículos do trânsito).
 - **T40** Placas: nunca duas coladas nem a mesma repetida em seguida (as antigas e as novas saíam em dobro).
+- **T41** (fotos em /home/user/ref-ouro/marcas2) Mão da lavagem: dedo atravessa o cabo e o ar. Mão que segura alguma coisa nunca atravessa.
+- **T42** Caminhão bicudo, baú e empilhadeira do pátio estão quadrados: refazer no nível dos nossos. Conveniência do posto: vitrine de verdade, porta, parede, banheiro.
+- **T43** Totem do posto com preço de verdade: diesel S10, diesel S500, gasolina, etanol, em REAIS, conforme a região (preço médio pesquisado, ANP). O jogo todo em real (R$), nada de cifrão de dólar. O dono muda os preços pelo painel no site.
