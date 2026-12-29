@@ -214,7 +214,32 @@ export function hull(b: Mb, o: HullOpts): void {
   }
   if (o.bareSides) return;
   // laterais
-  const plate = (P: P2[], hs: P2[][], x: number, s: number, who: 'out' | 'in' | 'glass') => {
+  /** quina mais fechada que o recuo dá um lacinho no contorno (e a triangulação tapa a janela): encurta até o cruzamento */
+  const tidy = (P: P2[]): P2[] => {
+    if (P.length !== n) return P;
+    const q = P.map((v) => [v[0], v[1]] as P2);
+    const d = sil.map((v, i) => [sil[(i + 1) % n][0] - v[0], sil[(i + 1) % n][1] - v[1]] as P2);
+    for (let k = 0; k < q.length && q.length > 4; ) {
+      const m = q.length;
+      const j = (k + 1) % m;
+      const e: P2 = [q[j][0] - q[k][0], q[j][1] - q[k][1]];
+      if (e[0] * d[k][0] + e[1] * d[k][1] > 1e-9) {
+        k++;
+        continue;
+      }
+      const u = d[(k + m - 1) % m];
+      const w = d[j];
+      const x = u[0] * w[1] - u[1] * w[0];
+      const f = Math.abs(x) > 0.02 * Math.hypot(...u) * Math.hypot(...w) ? (e[0] * w[1] - e[1] * w[0]) / x : 0;
+      q[j] = f ? [q[k][0] + u[0] * f, q[k][1] + u[1] * f] : [(q[k][0] + q[j][0]) / 2, (q[k][1] + q[j][1]) / 2];
+      q.splice(k, 1);
+      d.splice(k, 1);
+      k = Math.max(0, k - 2);
+    }
+    return q;
+  };
+  const plate = (P0: P2[], hs: P2[][], x: number, s: number, who: 'out' | 'in' | 'glass') => {
+    const P = who === 'glass' ? P0 : tidy(P0);
     const c = P.map(([a, d]) => new THREE.Vector2(a, d));
     const h = hs.map((q) => {
       const v = q.map(([a, d]) => new THREE.Vector2(a, d));
@@ -225,7 +250,6 @@ export function hull(b: Mb, o: HullOpts): void {
     const all = [...c, ...h.flat()];
     const id = all.map((p) => b.vert(x, p.y, p.x, s, 0, 0));
     for (const q of tr) s > 0 ? b.tri(id[q[0]], id[q[2]], id[q[1]]) : b.tri(id[q[0]], id[q[1]], id[q[2]]);
-    void who;
   };
   for (const [sx, wins] of [[1, o.left ?? []], [-1, o.right ?? []]] as [number, P2[][]][]) {
     b.use(sf, o.color);

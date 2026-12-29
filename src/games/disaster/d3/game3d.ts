@@ -77,7 +77,7 @@ const FRONT_NP = 16;
 /** x em metros para uma onda de ~4,5 m (a partir da crista o x escala com a altura da onda) */
 const FRONT_WATER: [number, number, number][] = [
   [-9.0, 0.0, 0.0],
-  [-6.0, 0.12, 0.0],
+  [-7.0, 0.08, 0.0],
   [-3.6, 0.45, 0.05],
   [-1.8, 0.85, 0.25],
   [-0.5, 1.0, 0.7], // crista
@@ -2451,11 +2451,15 @@ export class Disaster3D implements MiniGameHandle {
           for (const p of this.players) {
             if (!p.alive || p.hit > 0) continue;
             const u = (f.front - p.pos.x) * f.dir;
-            if (u < 0 || u > 1.6 || p.pos.y > lv - 0.2 || this.seco(p.pos.x, p.pos.y, p.pos.z)) continue;
-            p.hit = 1.2;
+            // a parede que se VÊ vai até a crista (acima do nível que fica): quem está nessa faixa é empurrado;
+            // só quem está abaixo do nível toma o caldo inteiro (perde fôlego). Casa fechada fica seca
+            const crestY = lv + Math.min(3.4, 1.0 + 0.8 * lv) * 0.8;
+            if (u < 0 || u > 1.6 || p.pos.y > crestY || this.seco(p.pos.x, p.pos.y, p.pos.z)) continue;
+            const deep = p.pos.y <= lv - 0.2;
+            p.hit = deep ? 1.2 : 0.7;
             p.om = f.dir * 7;
-            p.air -= 0.6 * I;
-            p.vel.x += f.dir * 6;
+            if (deep) p.air -= 0.6 * I;
+            p.vel.x += f.dir * (deep ? 6 : 8);
             p.vel.y = Math.max(p.vel.y, 3);
             if (p.self) {
               tap('heavy');
@@ -4014,8 +4018,10 @@ export class Disaster3D implements MiniGameHandle {
         // espuma (água) / calor (lava) com estrias que correm pela face
         const streak = 0.75 + 0.25 * Math.sin(wz * 2.3 + k * 1.7 - t * 5 * sp);
         ca[o] = Math.min(1, q[2] * (!thick && k >= 12 ? 1 : streak));
-        // o dorso de trás some na superfície (que tem o próprio dorso): duas águas empilhadas viram um remendo claro
-        ca[o + 1] = Math.max(fade, k === 0 ? 0.999 : k === 1 ? 0.9 : k === 2 ? 0.5 : k === NP - 1 ? 1 : !thick && k === NP - 2 ? 0.2 : 0);
+        // o dorso de trás é ÁGUA DE VERDADE (com cor, onda e espuma) da crista até o pé; só a primeira faixa some,
+        // e é ali que a superfície de trás termina (em fx): as duas se cruzam em degradê e nunca ficam empilhadas
+        // (empilhadas, uma brigava com a outra na profundidade e a parte de trás piscava e ficava vazia)
+        ca[o + 1] = Math.max(fade, k === 0 ? 0.999 : k === NP - 1 ? 1 : !thick && k === NP - 2 ? 0.2 : 0);
         // azul = altura na face (o shader do gfx pinta a parede d'água: fundo escuro, crista translúcida)
         ca[o + 2] = thick || k < 4 ? 0 : Math.min(1, Math.max(0.03, (pa[o + 1] - gy) / Math.max(0.2, top - gy)));
       }
@@ -4238,14 +4244,18 @@ export class Disaster3D implements MiniGameHandle {
       const kind = f.kind;
       const lava = kind === 'lava';
       const lvl = Math.max(0.05, f.level);
+      const backX = -(lava || kind === 'snow' || kind === 'goo' ? FRONT_THICK : FRONT_WATER)[1][0];
       // as ondas da superfície são do shader (gfx); aqui só o dorso que sobe atrás da frente, a espuma e a borda
       for (let i = 0, n = pos.count; i < n; i++) {
         const wx = cx + pa[i * 3] * sx;
         const wz = cz + pa[i * 3 + 2] * sz;
         let y = 0;
         let foam = 0;
+        let cut = 0;
         if (f.dir) {
           const df = (f.front - wx) * f.dir;
+          // a superfície termina onde começa o dorso da frente (FRONT_*[1]): some em degradê por baixo dele
+          cut = Math.min(1, Math.max(0, 1 - (df - backX + 0.5) / 2.5));
           if (df >= 0 && df < 14) {
             const k = Math.exp(-df / 3.2);
             y += Math.min(1.0, lvl * 0.35 + 0.2) * k * (lava ? 0.4 : 1);
@@ -4258,7 +4268,7 @@ export class Disaster3D implements MiniGameHandle {
         ca[i * 3] = Math.min(1, Math.max(0, foam));
         // onda: some logo depois da praia nas laterais (não vira uma "laje" sobre o mar)
         const ed = f.dir ? Math.max((Math.abs(wz) - ISLAND_R - 4) / 14, ((f.dir > 0 ? -wx : wx) - ISLAND_R - 16) / 26) : (Math.max(Math.abs(wx), Math.abs(wz)) - ISLAND_R - 16) / 26;
-        ca[i * 3 + 1] = Math.min(1, Math.max(0, ed));
+        ca[i * 3 + 1] = Math.min(1, Math.max(cut, ed));
         ca[i * 3 + 2] = 0;
       }
       pos.needsUpdate = true;
@@ -4363,6 +4373,8 @@ export class Disaster3D implements MiniGameHandle {
       this.scene.fog as THREE.FogExp2,
     );
     this.sunDir.copy(this.sun.position).sub(this.camera.position).normalize();
+    // deserto: miragem de calor de dia (o gfx só aplica no Médio e no Alto), some com chuva/nevasca
+    this.env.gfx.post.mirage = this.sc.map.id === 'deserto' && !A.has('nevasca') && !A.has('enchente') ? 0.9 * Math.max(0, Math.min(1, this.env.gfx.sky.light.sunIntensity)) * (1 - this.env.gfx.sky.light.night) : 0;
     this.puffCol = A.has('avalanche') || A.has('nevasca') || this.sc.map.id === 'polo' ? 0xf4f8ff : A.has('areia') || this.sc.map.id === 'deserto' ? 0xe8c890 : A.has('vulcao') || A.has('incendio') ? 0x6a6060 : 0xe8e0d0;
     // maré: o mar recua antes de cada onda do tsunami
     this.env.seaLift = A.has('tsunami') && this.fluid ? -0.6 * Math.min(1, this.alertT) : 0;
