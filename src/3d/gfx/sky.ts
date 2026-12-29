@@ -471,6 +471,7 @@ export class Sky {
 
   /** Por quadro. `camera` é opcional (névoa do lado para onde se olha; altitude). */
   update(dt: number, camera?: THREE.Camera): void {
+    if (!(dt > 0)) dt = 0;
     this.time += dt;
     this.dtS = dt;
     if (this.hTo !== null) {

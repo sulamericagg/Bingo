@@ -7,7 +7,7 @@
  *  Textos de depuração (botões) não são traduzidos de propósito.
  * ============================================================ */
 import * as THREE from 'three';
-import { bevelBox, circleShape, cliffGeometry, createEnvironment, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
+import { groundSurface, retro, setRetroLight, beachWet, ShallowWater, shallowWet, bevelBox, circleShape, cliffGeometry, createEnvironment, Fire, fireLogs, type FireOptions, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
 
 const Q = new URLSearchParams(location.search);
 const TIER = Math.max(0, Math.min(3, Number(Q.get('tier') ?? 3))) as Tier;
@@ -42,6 +42,13 @@ env.sun.shadow.normalBias = 0.05;
 
 /* ------------------------------ ilha ------------------------------ */
 const LAKE = { x: 2, z: -34, r: 9 };
+function beachK(x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  const a = Math.abs(Math.atan2(x, z));
+  const ka = 1 - Math.min(1, Math.max(0, (a - 0.3) / 0.22));
+  const kr = Math.min(1, Math.max(0, (r - 43) / 6));
+  return ka * ka * (3 - 2 * ka) * kr * kr * (3 - 2 * kr);
+}
 function height(x: number, z: number): number {
   const r = Math.hypot(x, z);
   const n = fbm2(x * 0.03 + 5, z * 0.03 + 9, 4, 0, 7);
@@ -55,8 +62,12 @@ function height(x: number, z: number): number {
     const k = Math.min(1, Math.max(0, (pr + 5 - d) / 5));
     h = h + (1.6 - h) * k * k * (3 - 2 * k);
   }
+  // enseada de areia voltada para +z: rampa suave de 1:13 (teste da onda que sobe e volta)
+  const bk = beachK(x, z);
+  if (bk > 0) h += ((60 - r) * 0.075 - h) * bk;
   return Math.max(h, -9);
 }
+let islandMat: THREE.Material | null = null;
 {
   const N = Math.round(110 * Math.min(1, q.geoDetail + 0.25));
   const g = new THREE.PlaneGeometry(190, 190, N, N);
@@ -76,7 +87,7 @@ function height(x: number, z: number): number {
     const m1 = fbm2(px * 0.045 + 3, pz * 0.045 + 8, 3, 0, 31);
     const m2 = fbm2(px * 0.16 + 11, pz * 0.16 + 5, 2, 0, 32);
     grass.setRGB(0.86 + m1 * 0.34 + m2 * 0.1, 0.9 + m1 * 0.14 + m2 * 0.1, 0.8 + m1 * 0.1);
-    c.copy(sand).multiplyScalar(1.55).lerp(grass, k);
+    c.copy(sand).multiplyScalar(1.55).lerp(grass, k * (1 - Math.min(1, beachK(px, pz) * 1.6)));
     if (h < 0) c.multiplyScalar(Math.max(0.45, 1 + h * 0.12));
     col[i * 3] = c.r;
     col[i * 3 + 1] = c.g;
@@ -89,6 +100,7 @@ function height(x: number, z: number): number {
   const m = new THREE.Mesh(g, pbrMaterial('grass', q, { vertexColors: true }));
   m.receiveShadow = true;
   scene.add(m);
+  islandMat = m.material as THREE.Material;
 }
 
 /* ------------------------------ água ------------------------------ */
@@ -96,6 +108,25 @@ const ocean = Water.ocean(q, env.sky);
 ocean.mesh.position.y = -0.05;
 ocean.setDepth((x, z) => -0.05 - height(x, z), { x0: -95, z0: -95, x1: 95, z1: 95 }, 160);
 ocean.setCalm(0, 0, 56, 90);
+ocean.setBeach(0.24, 7);
+if (islandMat) beachWet(islandMat, ocean);
+{
+  // areia da enseada: malha própria por cima do terreno (onde não é praia ela fica enterrada)
+  const g = new THREE.PlaneGeometry(64, 40, 96, 60).rotateX(-Math.PI / 2);
+  g.translate(0, 0, 58);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    p.setY(i, height(x, z) + (beachK(x, z) > 0.55 ? 0.03 : -0.4));
+  }
+  g.computeVertexNormals();
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 0.3, p.getZ(i) * 0.3);
+  const m = new THREE.Mesh(g, beachWet(pbrMaterial('sand', q), ocean));
+  m.receiveShadow = true;
+  scene.add(m);
+}
 scene.add(ocean.mesh);
 // barco de teste: boia na MESMA onda do shader (sampleAt) e recorta o mar dentro do casco (máscara)
 const BOAT = { x: -8, z: 104, w: 2.4, h: 1.2, l: 5.2 };
@@ -119,7 +150,8 @@ const boat = new THREE.Group();
   scene.add(boat);
 }
 let plopT = 1.6;
-const boatMask = ocean.addHullMask({ half: [BOAT.w / 2 - 0.02, BOAT.h / 2, BOAT.l / 2 - 0.02], power: 10 });
+// máscara medida do próprio modelo (vale para qualquer barco)
+const boatMask = ocean.addHullMaskFor(boat);
 const _bs = [ocean.sampleAt(0, 0), ocean.sampleAt(0, 0), ocean.sampleAt(0, 0), ocean.sampleAt(0, 0)];
 function floatBoat(): void {
   const hx = BOAT.w / 2;
@@ -131,8 +163,158 @@ function floatBoat(): void {
   boat.position.set(BOAT.x, (_bs[0].y + _bs[1].y + _bs[2].y + _bs[3].y) / 4 + BOAT.h * 0.18, BOAT.z);
   boat.rotation.set(Math.atan2(_bs[2].y - _bs[3].y, BOAT.l), 0, Math.atan2(_bs[1].y - _bs[0].y, BOAT.w));
   boat.updateMatrixWorld();
-  boatMask.matrix.copy(boat.matrixWorld);
+  boatMask.update();
 }
+// jangada de teste: planta em grade com formato qualquer (máscara de convés) — a onda não lava o piso nem aparece dentro
+const RAFT = { x: 9, z: 106, cell: 1.5, n: 4 };
+const RAFT_CELLS = ['XX..', 'XXX.', 'XXXX', '.XX.'];
+const raftOn = (c: number, r: number): boolean => RAFT_CELLS[r]?.[c] === 'X';
+const raft = new THREE.Group();
+{
+  const wood = pbrMaterial('planks', q, { color: '#c49a62' });
+  const logM = pbrMaterial('wood', q, { color: '#7a5a3c' });
+  const slab = bevelBox(RAFT.cell - 0.02, 0.14, RAFT.cell - 0.02, 0.02);
+  const log = new THREE.CylinderGeometry(0.2, 0.2, RAFT.cell - 0.1, 10).rotateX(Math.PI / 2);
+  for (let r = 0; r < RAFT.n; r++)
+    for (let c = 0; c < RAFT.n; c++) {
+      if (!raftOn(c, r)) continue;
+      const x = (c + 0.5 - RAFT.n / 2) * RAFT.cell;
+      const z = (r + 0.5 - RAFT.n / 2) * RAFT.cell;
+      const m = new THREE.Mesh(slab, wood);
+      m.position.set(x, 0.03, z);
+      m.castShadow = m.receiveShadow = true;
+      raft.add(m);
+      for (const dx of [-0.45, 0.45]) {
+        const l = new THREE.Mesh(log, logM);
+        l.position.set(x + dx, -0.24, z);
+        raft.add(l);
+      }
+    }
+  const box = new THREE.Mesh(bevelBox(0.7, 0.6, 0.7, 0.03), pbrMaterial('planks', q, { color: '#8a6a44' }));
+  box.position.set(-1.5, 0.4, -0.75);
+  box.castShadow = true;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.6, 8), logM);
+  mast.position.set(0.75, 1.4, 0.75);
+  mast.castShadow = true;
+  raft.add(box, mast);
+  scene.add(raft);
+}
+const raftMask = ocean.addDeckMask({ cols: RAFT.n, rows: RAFT.n, cell: RAFT.cell, bottom: -0.6, top: 1.5, sink: -0.1 });
+raftMask.setCells(raftOn);
+function floatRaft(): void {
+  const h = (RAFT.n * RAFT.cell) / 2;
+  ocean.sampleAt(RAFT.x - h, RAFT.z, _bs[0]);
+  ocean.sampleAt(RAFT.x + h, RAFT.z, _bs[1]);
+  ocean.sampleAt(RAFT.x, RAFT.z - h, _bs[2]);
+  ocean.sampleAt(RAFT.x, RAFT.z + h, _bs[3]);
+  raft.position.set(RAFT.x, (_bs[0].y + _bs[1].y + _bs[2].y + _bs[3].y) / 4 + ocean.mesh.position.y + 0.04, RAFT.z);
+  raft.rotation.set(Math.atan2(_bs[2].y - _bs[3].y, h * 2) * 0.7, 0.35, Math.atan2(_bs[1].y - _bs[0].y, h * 2) * 0.7);
+  raft.updateMatrixWorld();
+  raftMask.matrix.copy(raft.matrixWorld);
+}
+// abrigo seco meio afundado (cabine fechada com escotilhas): por dentro nunca há mar, por fora a onda passa na janela
+const DRY = { x: -44, z: 112, w: 3, h: 2.4, l: 6 };
+const dry = new THREE.Group();
+{
+  const steel = pbrMaterial('metal', q, { color: '#7d8a8c' });
+  const t = 0.12;
+  const W = DRY.w;
+  const H = DRY.h;
+  const Lz = DRY.l;
+  // [largura, altura, comprimento, x, y, z]
+  const parts: [number, number, number, number, number, number][] = [
+    [W, t, Lz, 0, -H / 2, 0],
+    [W, t, Lz, 0, H / 2, 0],
+    [W, H, t, 0, 0, -Lz / 2],
+    [W, H, t, 0, 0, Lz / 2],
+  ];
+  for (const sx of [-1, 1]) {
+    const x = (sx * W) / 2;
+    parts.push([t, 0.75, Lz, x, -H / 2 + 0.375, 0], [t, 0.75, Lz, x, H / 2 - 0.375, 0]);
+    // montantes entre as escotilhas (vão de 0,9 m de altura)
+    for (const z of [-Lz / 2 + 0.3, -1, 1, Lz / 2 - 0.3]) parts.push([t, 0.9, 0.6, x, 0, z]);
+  }
+  for (const [w, h, l, x, y, z] of parts) {
+    const m = new THREE.Mesh(bevelBox(w, h, l, 0.02), steel);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    dry.add(m);
+  }
+  const bench = new THREE.Mesh(bevelBox(0.5, 0.45, 2.2, 0.03), pbrMaterial('planks', q, { color: '#a87f52' }));
+  bench.position.set(-W / 2 + 0.45, -H / 2 + 0.3, 0.4);
+  dry.add(bench);
+  dry.position.set(DRY.x, -0.1, DRY.z);
+  dry.rotation.y = 0.5;
+  scene.add(dry);
+  dry.updateMatrixWorld();
+}
+const dryMask = ocean.addHullMask({ half: [DRY.w / 2 - 0.05, DRY.h / 2, DRY.l / 2 - 0.05], power: 16 });
+dryMask.matrix.copy(dry.matrixWorld);
+// pista de teste: asfalto sem repetição, molhado com poça que espelha o céu, faixa e placa retrorrefletoras
+const ROAD = { x: 70, z: -150, w: 9, l: 90, y: 6 };
+{
+  const g = new THREE.PlaneGeometry(ROAD.w + 14, ROAD.l, 2, 2).rotateX(-Math.PI / 2);
+  const uv = g.attributes.uv;
+  const p = g.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 0.33, p.getZ(i) * 0.33);
+  const road = new THREE.Mesh(g, groundSurface(pbrMaterial('asphalt', q), q, env.sky, env.ground));
+  road.position.set(ROAD.x, ROAD.y, ROAD.z);
+  road.receiveShadow = true;
+  scene.add(road);
+  const paint = retro(groundSurface(new THREE.MeshLambertMaterial({ color: 0xd8d4c4 }), q, env.sky, env.ground, { puddles: 0, darken: 0.2, noTile: false }));
+  const yel = retro(groundSurface(new THREE.MeshLambertMaterial({ color: 0xc98a12 }), q, env.sky, env.ground, { puddles: 0, darken: 0.2, noTile: false }));
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.PlaneGeometry(0.14, ROAD.l).rotateX(-Math.PI / 2), paint);
+    e.position.set(ROAD.x + sx * 3.9, ROAD.y + 0.012, ROAD.z);
+    scene.add(e);
+  }
+  for (let k = 0; k < 7; k++) {
+    const d = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 5).rotateX(-Math.PI / 2), yel);
+    d.position.set(ROAD.x, ROAD.y + 0.012, ROAD.z - ROAD.l / 2 + 8 + k * 12.5);
+    scene.add(d);
+  }
+  // placa e balizadores na beira
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 8), pbrMaterial('metal', q));
+  post.position.set(ROAD.x + 5.6, ROAD.y + 1.2, ROAD.z - 4);
+  const sign = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), retro(new THREE.MeshLambertMaterial({ color: 0xd8b21a })));
+  sign.position.set(ROAD.x + 5.6, ROAD.y + 2.3, ROAD.z - 3.95);
+  scene.add(post, sign);
+  for (let k = 0; k < 6; k++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.04), retro(new THREE.MeshLambertMaterial({ color: 0xe8e4d8 })));
+    b.position.set(ROAD.x + (k % 2 ? 4.9 : -4.9), ROAD.y + 0.45, ROAD.z + 30 - k * 9);
+    scene.add(b);
+  }
+}
+// ladeira de teste da lâmina que escoa: nascente no alto, vala, buraco cavado no meio e bacia embaixo
+const PAD = { x: 0, z: -170, s: 28, y: 9 };
+function padH(x: number, z: number): number {
+  const u = (x - PAD.x) / PAD.s;
+  const v = (z - PAD.z) / PAD.s;
+  // desce para +z; vala que serpenteia; buraco; bacia com borda
+  let h = PAD.y + 3.2 * (0.5 - v) + fbm2(x * 0.22, z * 0.22, 3) * 0.35;
+  const cx = Math.sin(v * 7) * 0.12 + 0.06;
+  h -= 0.45 * Math.exp(-(((u - cx) / 0.07) ** 2)) * (1 - Math.min(1, Math.max(0, (v - 0.22) / 0.1)));
+  h -= 0.7 * Math.exp(-(((u + 0.02) ** 2 + (v - 0.02) ** 2) / 0.0022));
+  const bd = Math.hypot(u - 0.08, v - 0.33);
+  h -= 0.5 * Math.exp(-((bd / 0.13) ** 2));
+  h += 0.28 * Math.exp(-(((bd - 0.2) / 0.035) ** 2)) * (u < 0.2 ? 1 : 0.2);
+  return h;
+}
+const flow = new ShallowWater(q, env.sky, { rect: { x0: PAD.x - PAD.s / 2, z0: PAD.z - PAD.s / 2, x1: PAD.x + PAD.s / 2, z1: PAD.z + PAD.s / 2 }, ground: padH, cell: 0.2, silt: 0.12 });
+scene.add(flow.mesh);
+{
+  const g = new THREE.PlaneGeometry(PAD.s, PAD.s, 140, 140).rotateX(-Math.PI / 2);
+  g.translate(PAD.x, 0, PAD.z);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, padH(p.getX(i), p.getZ(i)));
+  g.computeVertexNormals();
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 0.25, p.getZ(i) * 0.25);
+  const m = new THREE.Mesh(g, shallowWet(pbrMaterial('dirt', q), flow));
+  m.receiveShadow = true;
+  scene.add(m);
+}
+const flowSrc = flow.addSource(PAD.x + 0.4, PAD.z - PAD.s / 2 + 2.2, 0);
 const lake = Water.lake(q, env.sky, { radius: LAKE.r + 3.5 });
 lake.mesh.position.set(LAKE.x, 0.55, LAKE.z);
 lake.setDepth((x, z) => 0.55 - height(x, z), { x0: LAKE.x - 14, z0: LAKE.z - 14, x1: LAKE.x + 14, z1: LAKE.z + 14 }, 96);
@@ -276,17 +458,14 @@ const GX = 34;
 
 /* ------------------------------ vitrine de partículas ------------------------------ */
 const FX = new THREE.Vector3(-34, 1.6, 2);
+const fires: Fire[] = [];
 const fx = env.particles;
 fx.floorY = 1.6;
 {
-  // fogueira: toras + pedras
-  const logMat = pbrMaterial('wood', q, { color: '#8a6a4a' });
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const l = new THREE.Mesh(tube([new THREE.Vector3(Math.cos(a) * 0.9, 0.12, Math.sin(a) * 0.9), new THREE.Vector3(-Math.cos(a) * 0.1, 0.5, -Math.sin(a) * 0.1)], 0.13, { radial: 8 }), logMat);
-    l.position.copy(FX);
-    scene.add(shadow(l));
-  }
+  // fogueira: lenha em brasa + pedras + fogo do módulo
+  const logs = fireLogs(q, { scale: 1.25 });
+  logs.mesh.position.copy(FX);
+  scene.add(shadow(logs.mesh));
   const stMat = pbrMaterial('rock', q, { vertexColors: true });
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
@@ -294,15 +473,28 @@ fx.floorY = 1.6;
     s.position.set(FX.x + Math.cos(a) * 1.3, FX.y - 0.05, FX.z + Math.sin(a) * 1.3);
     scene.add(shadow(s));
   }
-  const fire = fx.emitter('fire', { rate: 42, radius: 0.35 });
-  fire.pos.set(FX.x, FX.y + 0.3, FX.z);
-  const smoke = fx.emitter('smoke', { rate: 9 });
-  smoke.pos.set(FX.x, FX.y + 1.5, FX.z);
-  const ember = fx.emitter('ember', { rate: 7 });
-  ember.pos.set(FX.x, FX.y + 0.6, FX.z);
-  const light = new THREE.PointLight(0xff8a3a, TIER >= 1 ? 14 : 0, 14, 1.6);
-  light.position.set(FX.x, FX.y + 1, FX.z);
-  scene.add(light);
+  const mk = (dx: number, dy: number, dz: number, o: FireOptions): Fire => {
+    const f = new Fire(q, { particles: fx, post: env.post, ...o });
+    f.object.position.set(FX.x + dx, FX.y + dy, FX.z + dz);
+    scene.add(f.object);
+    fires.push(f);
+    return f;
+  };
+  mk(0, 0.02, 0, { scale: 1.25, size: 0.6, seed: 3 });
+  // só brasa, tocha num poste, fogão a gás e frente de incêndio (parede em chamas)
+  mk(-4.2, 0.02, 1.5, { scale: 0.8, size: 0.05, seed: 5 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.7, 8), pbrMaterial('wood', q, { color: '#6a4a30' }));
+  pole.position.set(FX.x + 3.6, FX.y + 0.85, FX.z + 1.8);
+  scene.add(shadow(pole));
+  mk(3.6, 1.7, 1.8, { scale: 0.3, size: 0.55, embers: false, seed: 9 });
+  const stove = new THREE.Mesh(bevelBox(0.7, 0.8, 0.6, 0.03), pbrMaterial('metal', q, { color: '#d8dde4' }));
+  stove.position.set(FX.x + 6, FX.y + 0.4, FX.z + 2.2);
+  scene.add(shadow(stove));
+  mk(6, 0.81, 2.2, { scale: 0.14, size: 0.5, blue: 1, embers: false, smoke: 0, seed: 11 });
+  const wall = new THREE.Mesh(bevelBox(6, 2.6, 0.3, 0.03), pbrMaterial('planks', q, { color: '#3a2a20' }));
+  wall.position.set(FX.x + 1, FX.y + 1.3, FX.z - 7);
+  scene.add(shadow(wall));
+  mk(1, 2.3, -6.8, { scale: 2, size: 0.8, width: 3, billboard: false, embers: false, seed: 13 });
   // chaminé soltando vapor e fonte de respingos
   const chim = new THREE.Mesh(lathe([[0.5, 0], [0.5, 2.2], [0.62, 2.2], [0.62, 2.5], [0.4, 2.5], [0.4, 2.0]], { segments: 14, crease: 30 }), pbrMaterial('brick', q, { repeat: [1, 1] }));
   chim.position.set(FX.x - 6, FX.y, FX.z - 4);
@@ -344,7 +536,7 @@ function bursts(dt: number): void {
 }
 
 /* ------------------------------ câmera/vistas ------------------------------ */
-type View = 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
+type View = 'road' | 'roadLow' | 'beach' | 'beachLow' | 'flow' | 'flowLow' | 'flowPit' | 'raft' | 'raftDeck' | 'raftLow' | 'raftUnder' | 'dryIn' | 'dryOut' | 'fire' | 'fireTop' | 'fires' | 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
 const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number, number] }> = {
   sky: { pos: [0, 3.2, 44], look: [-6, 9.5, 0] },
   eye: { pos: [-9, 3.3, 27], look: [1, 3.6, 0] },
@@ -355,8 +547,24 @@ const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number
   geo: { pos: [GX + 1, 6.5, 21], look: [GX, 3, 3] },
   volcano: { pos: [GX + 9, 7.5, -10], look: [GX + 26, 8.5, -34] },
   boat: { pos: [-3.2, 3.1, 97.5], look: [-8, 0.1, 104] },
+  road: { pos: [ROAD.x - 1.9, ROAD.y + 2.2, ROAD.z + 40], look: [ROAD.x + 0.4, ROAD.y + 0.3, ROAD.z + 10] },
+  roadLow: { pos: [ROAD.x + 1.9, ROAD.y + 1.1, ROAD.z + 36], look: [ROAD.x - 0.6, ROAD.y + 0.1, ROAD.z + 16] },
+  beach: { pos: [9, 4.6, 50.5], look: [0, 0, 61] },
+  beachLow: { pos: [-8, 0.95, 55.5], look: [4, -0.1, 61.5] },
+  flow: { pos: [PAD.x + 9, PAD.y + 8.5, PAD.z + 13], look: [PAD.x, PAD.y - 0.6, PAD.z - 1] },
+  flowLow: { pos: [PAD.x + 3.4, PAD.y + 1.75, PAD.z + 3.6], look: [PAD.x - 0.6, PAD.y + 0.75, PAD.z + 0.4] },
+  flowPit: { pos: [PAD.x + 3.2, PAD.y + 3.4, PAD.z + 3.4], look: [PAD.x - 0.4, PAD.y + 1.2, PAD.z - 0.6] },
+  raft: { pos: [RAFT.x + 6.5, 4.2, RAFT.z - 6.5], look: [RAFT.x, 0, RAFT.z] },
+  raftDeck: { pos: [RAFT.x - 2.1, 1.75, RAFT.z + 1.3], look: [RAFT.x + 1.4, 0.05, RAFT.z - 2.4] },
+  raftLow: { pos: [RAFT.x + 5.4, 0.75, RAFT.z + 2.2], look: [RAFT.x, 0.1, RAFT.z] },
+  raftUnder: { pos: [RAFT.x + 3.5, -2.6, RAFT.z + 4], look: [RAFT.x, 0, RAFT.z] },
+  dryIn: { pos: [DRY.x + 0.75, 0.25, DRY.z + 1.45], look: [DRY.x - 1.6, -0.25, DRY.z - 1.3] },
+  dryOut: { pos: [DRY.x + 7, 2.2, DRY.z - 4.5], look: [DRY.x, 0, DRY.z] },
   boatIn: { pos: [-8, 0.55, 105.6], look: [-8, -0.2, 102] },
   fx: { pos: [FX.x + 1.5, 4.2, FX.z + 12], look: [FX.x, 2.9, FX.z] },
+  fire: { pos: [FX.x + 0.4, FX.y + 1.25, FX.z + 4.6], look: [FX.x, FX.y + 0.95, FX.z] },
+  fireTop: { pos: [FX.x + 0.3, FX.y + 6.5, FX.z + 1.6], look: [FX.x, FX.y, FX.z] },
+  fires: { pos: [FX.x + 1.2, FX.y + 2.6, FX.z + 9.5], look: [FX.x + 1, FX.y + 1.3, FX.z - 2] },
   water: { pos: [-3, 6.5, -15], look: [8, 0.4, -36] },
   all: { pos: [-10, 24, 62], look: [0, 0, 0] },
 };
@@ -466,7 +674,7 @@ let fps = 0;
 let frozen = false;
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   if (frozen) return;
   step(dt);
@@ -485,7 +693,9 @@ function step(dt: number): void {
   placeCamera(time);
   camera.updateMatrixWorld();
   bursts(dt);
+  for (const f of fires) f.update(dt, camera);
   floatBoat();
+  floatRaft();
   // água viva: um "pleft" de 60 kg a cada 2,4 s ao lado do barco e vento de hélice mais adiante
   plopT += dt;
   if (plopT > 2.4) {
@@ -494,6 +704,7 @@ function step(dt: number): void {
   }
   ocean.rotorWash(env.particles, BOAT.x - 7, BOAT.z + 4, 5, 0.9, dt);
   ocean.update(dt, camera);
+  flow.update(dt, camera);
   lake.update(dt, camera);
   river.update(dt, camera);
   env.update(dt);
@@ -503,6 +714,34 @@ requestAnimationFrame(frame);
 
 const api = {
   env,
+  /** QA da pista: molhado 0..1 na hora e farol do caminhão (0 = apagado) */
+  roadSet: (wet: number, head = 0, mirage = 0) => {
+    env.ground.wet.value = wet;
+    env.post.mirage = mirage;
+    setRetroLight(0, camera.position.clone().add(new THREE.Vector3(0, -0.6, 0)), camera.getWorldDirection(new THREE.Vector3()), head);
+  },
+  flow,
+  /** QA da lâmina: vazão da nascente (m³/s) e avanço rápido de `sec` segundos de simulação */
+  flowRun: (rate: number, sec: number) => {
+    flowSrc.rate = rate;
+    for (let i = 0; i < sec * 60; i++) flow.update(1 / 60);
+    return +flow.volume.toFixed(3);
+  },
+  flowAdd: (x: number, z: number, v: number) => flow.add(PAD.x + x, PAD.z + z, v, 0.4),
+  ocean,
+  /** QA: altura do mar (1 = calmo, 1,8 = tempestade) */
+  seaAmp: (a: number) => (ocean.amplitude = a),
+  /** QA: a câmera está num volume seco? */
+  dryAt: (x: number, y: number, z: number) => ocean.dryAt(x, y, z),
+  fires,
+  /** QA do fogo: tamanho da fogueira (0..1), vento (m/s em x) e chuva (0..1) */
+  fireSet: (size: number, wind = 0, rain = 0) => {
+    fires[0].size = size;
+    for (const f of fires) {
+      f.wind.set(wind, 0);
+      f.rain = rain;
+    }
+  },
   renderer,
   scene,
   camera,
@@ -525,8 +764,10 @@ const api = {
   /** solta tudo (ambiente, águas, caches e a cena de vitrine) e devolve o que sobrou na GPU: deve dar 0 */
   dispose: () => {
     frozen = true;
+    for (const f of fires) f.dispose();
     env.dispose();
     ocean.dispose();
+    flow.dispose();
     lake.dispose();
     river.dispose();
     scene.traverse((o) => {

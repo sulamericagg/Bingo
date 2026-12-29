@@ -296,16 +296,34 @@ export interface CockpitSpec {
   yaw?: number;
   fov?: number;
   /** volante: centro, raio, inclinação, voltas (rad de volante no batente) */
-  wheel?: { at: P3; r: number; rx: number; turn: number };
+  wheel?: { at: P3; r: number; rx: number; turn: number; node?: THREE.Group };
   /** alavanca de câmbio/caçamba: base e altura; a mão direita vai nela */
-  lever?: { at: P3; h: number; color: number };
+  lever?: { at: P3; h: number; color: number; node?: THREE.Object3D };
   /** dois manetes (escavadeira/trator): base, altura */
   sticks?: { l: P3; r: P3; h: number };
   /** painel e telinha: centro, largura, altura, giro (yaw π = virado para −z) e inclinação */
   dash?: { at: P3; w: number; h: number; rx: number; ry?: number };
   screen?: { at: P3; w: number; h: number; rx: number; ry: number };
   /** retrovisor: vidro (centro, medidas, giro) e o ponto de onde a câmera de trás olha; out = abre para fora (rad) */
-  mirror?: { at: P3; w: number; h: number; ry: number; from: P3; out: number; fov: number };
+  mirror?: MirrorSpec;
+  /** o do outro lado (só com a cabine completa) */
+  mirror2?: MirrorSpec;
+}
+export interface MirrorSpec {
+  at: P3;
+  w: number;
+  h: number;
+  ry: number;
+  from: P3;
+  out: number;
+  fov: number;
+}
+interface Mir {
+  o: MirrorSpec;
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  cam: THREE.PerspectiveCamera;
+  rt: THREE.WebGLRenderTarget | null;
 }
 export interface CockpitIn {
   /** −1..1 (+ = direita) */
@@ -334,7 +352,8 @@ export class Cockpit {
   private grips: THREE.Object3D[] = [];
   private dash: Screen | null = null;
   private screen: Screen | null = null;
-  private mir: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; cam: THREE.PerspectiveCamera; rt: THREE.WebGLRenderTarget | null; n: number } | null = null;
+  private mirs: Mir[] | null = null;
+  private mn = 0;
   private g = [new THREE.Object3D(), new THREE.Object3D()];
   private st = 0;
   private lk = 0;
@@ -350,14 +369,14 @@ export class Cockpit {
     parent.add(this.root);
     const { wheel, lever, sticks, dash, screen } = o;
     if (wheel) {
-      const w = steerNode(wheel.r, wheel.rx);
+      const w = wheel.node ?? steerNode(wheel.r, wheel.rx);
       w.position.set(...wheel.at);
       this.root.add(w);
       this.wheel = w;
       w.add(this.g[0], this.g[1]);
     }
     if (lever) {
-      this.lever = part((b) => {
+      this.lever = lever.node ?? part((b) => {
         if (b.far) return;
         gaiter(b);
         b.use(S.steel, K.steel).cyl(0.011, lever.h, 'y', 0, lever.h / 2, 0, 10, 0);
@@ -413,48 +432,29 @@ export class Cockpit {
   /** RETROVISOR: antes de desenhar o quadro. A partir do nível 2, a vista de trás numa textura pequena, a
    *  cada 3 quadros; abaixo disso, só o reflexo do céu (uma textura parada) */
   mirrorPass(r: THREE.WebGLRenderer, scene: THREE.Scene, tier: number): void {
-    const o = this.o.mirror;
-    if (!o || !this.on) return;
-    if (!this.mir) {
-      const g = new THREE.PlaneGeometry(o.w, o.h);
-      const uv = g.getAttribute('uv');
-      for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
-      const mat = new THREE.MeshBasicMaterial({ map: skyTex() });
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.position.set(...o.at);
-      mesh.rotation.set(0, o.ry, 0);
-      this.root.add(mesh);
-      const cam = new THREE.PerspectiveCamera(o.fov, o.w / o.h, 0.15, 140);
-      cam.position.set(...o.from);
-      // olha para −z (para trás), um pouco para fora e para baixo
-      cam.rotation.set(-0.07, o.out, 0, 'YXZ');
-      this.root.add(cam);
-      this.mir = { mesh, mat, cam, rt: null, n: 0 };
-    }
-    const m = this.mir;
+    if (!this.o.mirror || !this.on) return;
+    this.mirs ??= [this.o.mirror, this.o.mirror2].filter((q) => !!q).map((o) => this.mkMirror(o!));
     if (tier < 2) {
-      if (m.rt) {
-        m.mat.map = skyTex();
-        m.rt.dispose();
-        m.rt = null;
-      }
       // o céu parado escurece com a hora: segue a luz do céu da cena (sem ela, a cor da névoa)
       const F = scene.fog as THREE.Fog | null;
-      if (F) {
-        const L = F.color.r * 0.3 + F.color.g * 0.59 + F.color.b * 0.11;
-        const k = Math.min(1, L / 0.42);
-        m.mat.color.setRGB(k * (0.75 + 0.25 * k), k * (0.85 + 0.15 * k), k);
+      const L = F ? F.color.r * 0.3 + F.color.g * 0.59 + F.color.b * 0.11 : 0.42;
+      const k = Math.min(1, L / 0.42);
+      for (const m of this.mirs) {
+        this.offMirror(m);
+        if (F) m.mat.color.setRGB(k * (0.75 + 0.25 * k), k * (0.85 + 0.15 * k), k);
       }
       return;
     }
+    // um espelho por vez, um quadro sim e dois não
+    const n = this.mn++;
+    if (n % 3 && this.mirs[0].rt) return;
+    const m = this.mirs[Math.floor(n / 3) % this.mirs.length];
     if (!m.rt) {
-      const H = 160;
-      m.rt = new THREE.WebGLRenderTarget(Math.round((H * o.w) / o.h / 8) * 8, H, { type: THREE.HalfFloatType });
+      const H = tier >= 3 ? 288 : 160;
+      m.rt = new THREE.WebGLRenderTarget(Math.round((H * m.o.w) / m.o.h / 8) * 8, H, { type: THREE.HalfFloatType });
       m.mat.map = m.rt.texture;
       m.mat.color.set(0xffffff);
-      m.n = 0;
     }
-    if (m.n++ % 3) return;
     const su = r.shadowMap.autoUpdate;
     const prev = r.getRenderTarget();
     const arms = this.arms!.group.visible;
@@ -466,6 +466,36 @@ export class Cockpit {
     r.shadowMap.autoUpdate = su;
     m.mesh.visible = true;
     this.arms!.group.visible = arms;
+  }
+  private mkMirror(o: MirrorSpec): Mir {
+    const g = new THREE.PlaneGeometry(o.w, o.h);
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    const mat = new THREE.MeshBasicMaterial({ map: skyTex() });
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.set(...o.at);
+    mesh.rotation.set(0, o.ry, 0);
+    this.root.add(mesh);
+    const cam = new THREE.PerspectiveCamera(o.fov, o.w / o.h, 0.15, 140);
+    cam.position.set(...o.from);
+    // olha para −z (para trás), um pouco para fora e para baixo
+    cam.rotation.set(-0.07, o.out, 0, 'YXZ');
+    this.root.add(cam);
+    return { o, mesh, mat, cam, rt: null };
+  }
+  private offMirror(m: Mir): void {
+    if (!m.rt) return;
+    m.mat.map = skyTex();
+    m.rt.dispose();
+    m.rt = null;
+  }
+  /** troca o volante ao vivo (personalização) */
+  setWheel(n: THREE.Group): void {
+    if (this.wheel) this.root.remove(this.wheel);
+    n.position.set(...this.o.wheel!.at);
+    n.add(this.g[0], this.g[1]);
+    this.root.add(n);
+    this.wheel = n;
   }
 
   /** liga/desliga as mãos (só em 1ª pessoa) na cor do jogador */
@@ -481,13 +511,9 @@ export class Cockpit {
       this.root.add(this.arms.group);
     }
     if (this.arms) this.arms.group.visible = on;
-    if (this.mir) {
-      this.mir.mesh.visible = on;
-      if (!on && this.mir.rt) {
-        this.mir.mat.map = skyTex();
-        this.mir.rt.dispose();
-        this.mir.rt = null;
-      }
+    for (const m of this.mirs ?? []) {
+      m.mesh.visible = on;
+      if (!on) this.offMirror(m);
     }
     this.on = on;
   }

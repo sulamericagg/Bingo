@@ -664,7 +664,7 @@ export class ProcSystem {
           this.g.toast('+' + fmtG(r.grams) + ' g');
           audio.coin(3);
         }
-        if (r.nug > 0) bigMoment(t('gb.p.nugget', 'Pepita de {n} g!', { n: fmtG(r.nug) }), { icon: 'star' });
+        if (r.nug > 0) bigMoment(t('gb.p.nugget', 'Pepita de {n} g!', { n: fmtG(r.nug) }), { side: true, icon: 'star' });
         if (r.combo >= 2) notify(t('gb.p.combo', 'Bateia limpa ×{n}! +{m}', { n: r.combo, m: Math.min(50, r.combo * 5) }), { icon: 'star', kind: 'good' });
       }
     });
@@ -1023,7 +1023,7 @@ export class ProcSystem {
     this.upg[i] = 1;
     this.applyParts();
     audio.cash();
-    bigMoment(t('gb.p.recNow', 'Recuperação: {n}%', { n: Math.round(this.totalRec() * 100) }), { icon: 'star', sub: this.names()[i] });
+    bigMoment(t('gb.p.recNow', 'Recuperação: {n}%', { n: Math.round(this.totalRec() * 100) }), { side: true, icon: 'star', sub: this.names()[i] });
     this.dirty = true;
     return true;
   }

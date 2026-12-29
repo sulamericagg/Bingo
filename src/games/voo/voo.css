@@ -490,8 +490,8 @@ body.voo-hud-on .beta-bug:not([style*="left"]){bottom:auto;right:auto;left:calc(
 .voo-mk>.ico{width:30px;height:30px}
 .voo-mk span{top:44px;font-size:10px}
 .voo-mk .prog{-webkit-mask:radial-gradient(circle,transparent 26px,#000 27px);mask:radial-gradient(circle,transparent 26px,#000 27px)}
-.voo-act{width:76px;height:76px}
-.voo-act.small{width:54px;height:54px}
+.voo-act{width:58px;height:58px;font-size:10px}
+.voo-act.small{width:44px;height:44px;font-size:9px}
 }
 /* sentado: AP, câmera e levantar numa linha à direita, abaixo dos retratos */
 .voo-hud.seated .voo-flytop{top:calc(var(--edge-t,8px) + 54px);right:var(--edge-r,12px);flex-direction:row;gap:7px}
@@ -560,3 +560,11 @@ body.voo-modal #nt-root{opacity:0;transition:opacity .2s}
 .voo-lower small{font-size:14px;font-weight:700}
 @keyframes vooLower{from{transform:translateX(-120%)}}
 @keyframes vooLowerOut{to{opacity:0}}
+
+/* ordem do dono (29/12): dentro da partida, botão chapado e translúcido, sem sombra nem aro */
+.voo-hud .voo-btn:not(.voo-emb){box-shadow:none;background:rgba(18,17,20,.46)}
+.voo-hud .voo-btn:active{transform:scale(.94);box-shadow:none}
+.voo-hud .voo-btn.red,.voo-hud .voo-btn.warn{background:rgba(190,36,60,.72)}
+.voo-hud .voo-btn.green{background:rgba(28,140,74,.72)}
+.voo-hud .voo-btn.gold{background:rgba(214,146,20,.8)}
+.voo-hud .voo-btn.on{background:rgba(214,146,20,.8);box-shadow:none}

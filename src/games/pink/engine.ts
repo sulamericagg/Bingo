@@ -4,7 +4,10 @@
  *  de 3 modos (CamView) e o Bloop de papel, mira, carregar/soltar/tropeçar com física,
  *  sujeira no chão (manchas, poças, cacos) e esfregão.
  * ============================================================ */
+import { MaoFerramenta, type ToolTarget } from './ferramentas';
 import * as THREE from 'three';
+import { AbreCaixa, MaosCaixa } from './abrir';
+import { boxFill, boxGeo, BOX_H, Caixas, inBox, openBoxGroup } from './caixas';
 import { AabbCollider, FpAim, FpCamera, FpController, fpTuning, HeldItem, type FpBox } from '../../3d/fpkit';
 import { CamView } from '../../3d/camview';
 import { mySpec, PaperChar } from '../../3d/paper';
@@ -169,6 +172,9 @@ export class Engine {
       this.reattachCarry();
     };
     this.camera.add(this.heldPivot);
+    this.mao = new MaoFerramenta(this.kit);
+    this.camera.add(this.mao.root);
+    this.scene.add(this.mao.drops);
     this.input = new FpsControls(root, { joystick: { zoneTop: 0.2, zoneWidth: 0.42 }, look: { mouse: true } });
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(root);
@@ -184,11 +190,30 @@ export class Engine {
     this.camera.updateProjectionMatrix();
   }
 
+  get boxes(): FpBox[] {
+    return this.col.boxes;
+  }
   setColliders(boxes: FpBox[]): void {
     this.col.boxes = boxes;
   }
 
+  /** chão livre na frente do jogador (para devolver o que se perdeu) */
+  frontSpot(): THREE.Vector3 {
+    const yaw = this.fpc.yaw;
+    const from = new THREE.Vector3(this.fp.x, this.fp.y + 0.8, this.fp.z);
+    const to = new THREE.Vector3(this.fp.x - Math.sin(yaw) * 0.95, this.fp.y + 0.8, this.fp.z - Math.cos(yaw) * 0.95);
+    return from.lerp(to, this.phys.clear(from, to, 0.25));
+  }
   start(): void {
+    this.phys.onLost = (l) => {
+      const p = this.frontSpot();
+      l.body.position.set(p.x, p.y, p.z);
+      l.body.velocity.setZero();
+      l.body.angularVelocity.setZero();
+      l.body.wakeUp();
+      l.last?.copy(p);
+    };
+
     this.last = performance.now();
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
@@ -211,7 +236,10 @@ export class Engine {
   }
 
   /** luz do céu + luz de dentro e desenha o quadro */
+  /** desenho extra antes da cena (vitrine 3D do tablet) */
+  before: ((dt: number) => void) | null = null;
   draw(dt: number): void {
+    this.before?.(dt);
     const e = this.env;
     e.update(dt);
     const o = this.room;
@@ -257,6 +285,7 @@ export class Engine {
     } else {
       this.camv.pose({ x: this.fp.x, y: this.fp.y, z: this.fp.z, yaw: this.fpc.yaw + Math.PI, pitch: this.fpc.pitch, eye: 1.25, dist: 3.6, smooth: 0.08, dt, block: (x0, _y0, z0, x1, _y1, z1) => this.camBlock(x0, z0, x1, z1) }, this.camera);
     }
+    this.applyView(dt);
     this.me.root.position.set(this.fp.x, this.fp.y, this.fp.z);
     this.pele?.update(dt);
     this.me.update(dt, this.camera, { yaw: this.fpc.yaw + Math.PI, speed: Math.hypot(this.fp.vx, this.fp.vz), act: -1, hurt: this.tripT > 0, lean: this.carry ? 0.1 : 0 });
@@ -283,6 +312,49 @@ export class Engine {
       }
     }
     return k;
+  }
+  /** câmera parada olhando um trabalho (balcão do caixa); null = volta para os olhos, sem pulo */
+  view: { p: THREE.Vector3; look: THREE.Vector3; fov?: number } | null = null;
+  private viewF = 52;
+  private viewK = 0;
+  private viewP = new THREE.Vector3();
+  private viewQ = new THREE.Quaternion();
+  private applyView(dt: number): void {
+    const v = this.view;
+    const c = this.camera;
+    if (v) {
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(v.p, v.look, c.up));
+      if (this.viewK <= 0) {
+        this.viewP.copy(v.p);
+        this.viewQ.copy(q);
+      } else {
+        const k = 1 - Math.exp(-dt * 7);
+        this.viewP.lerp(v.p, k);
+        this.viewQ.slerp(q, k);
+      }
+    }
+    this.viewK = Math.max(0, Math.min(1, this.viewK + (v ? dt : -dt) / 0.35));
+    const f0 = (this.camv.mode === 'fp' ? 68 : 60) * (c.aspect < 1.2 ? 1.25 : 1);
+    if (v) {
+      const w = v.fov ?? (c.aspect < 1.2 ? 74 : 52);
+      this.viewF = this.viewK <= 0.05 ? w : this.viewF + (w - this.viewF) * (1 - Math.exp(-dt * 7));
+    }
+    const f = f0 + (this.viewF - f0) * this.viewK;
+    if (Math.abs(c.fov - f) > 0.01) {
+      c.fov = f;
+      c.updateProjectionMatrix();
+    }
+    if (this.viewK <= 0) return;
+    const e = this.viewK * this.viewK * (3 - 2 * this.viewK);
+    c.position.lerp(this.viewP, e);
+    c.quaternion.slerp(this.viewQ, e);
+  }
+  /** raio que sai do ponto (x, y) da tela */
+  canvasRay(x: number, y: number): THREE.Ray {
+    const b = this.root.getBoundingClientRect();
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), this.camera);
+    return rc.ray;
   }
   /** ponto do chão sob a mira (y = 0), até `max` m */
   floorHit(max = 4): THREE.Vector3 | null {
@@ -312,65 +384,100 @@ export class Engine {
     this.boxMats.set(key, m);
     return m;
   }
-  /** malha de caixa de papelão (aberta: abas pra cima e produtos aparecendo) */
-  boxMesh(p: Product | null, w = 0.5, h = 0.34, d = 0.38, open = false, n = 0): THREE.Group {
-    const g = new THREE.Group();
-    const mats = this.boxMaterials(p, false);
+  /** malha de caixa de papelão (aberta: abas caídas para fora e produtos aparecendo) */
+  boxMesh(p: Product | null, open = false, n = 0): THREE.Group {
+    const [side, , card] = this.boxMaterials(p, false);
     if (!open) {
-      const body: THREE.Mesh = new THREE.Mesh(rbox(w, h, d, 0.012, 1), mats);
-      // RoundedBox tem grupos? usa material único se não tiver
-      if (!(body.geometry as THREE.BufferGeometry).groups.length) body.material = mats[0];
+      const g = new THREE.Group();
+      const q = boxGeo();
+      const body = new THREE.Mesh(q.shut, card);
       body.castShadow = true;
-      g.add(body);
-      // fita
-      const tape = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.004, d + 0.004), this.kit.plain('tape', '#d8c8a0', 0.4, 0, { envK: 1 }));
-      tape.position.y = h / 2 + 0.001;
-      g.add(tape);
-    } else {
-      const card = mats[2];
-      const t = 0.008;
-      const add = (gw: number, gh: number, gd: number, x: number, y: number, z: number, rx = 0, rz = 0, mat: THREE.Material = mats[0]) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, gd), mat);
-        m.position.set(x, y, z);
-        m.rotation.set(rx, 0, rz);
-        m.castShadow = true;
-        g.add(m);
-      };
-      add(w, t, d, 0, -h / 2 + t / 2, 0, 0, 0, card);
-      add(t, h, d, -w / 2, 0, 0);
-      add(t, h, d, w / 2, 0, 0);
-      add(w, h, t, 0, 0, -d / 2);
-      add(w, h, t, 0, 0, d / 2);
-      // abas abertas
-      add(w, t, d * 0.48, 0, h / 2 + d * 0.2, d / 2 + d * 0.06, -1.15, 0, card);
-      add(w, t, d * 0.48, 0, h / 2 + d * 0.2, -d / 2 - d * 0.06, 1.15, 0, card);
-      add(w * 0.46, t, d, -w / 2 - w * 0.08, h / 2 + w * 0.17, 0, 0, 1.2, card);
-      add(w * 0.46, t, d, w / 2 + w * 0.08, h / 2 + w * 0.17, 0, 0, -1.2, card);
-      // produtos visíveis dentro
-      if (p && n > 0) {
-        const k = Math.min(n, 6);
-        for (let i = 0; i < k; i++) {
-          const pm = productMesh(this.kit, p);
-          pm.position.set(-w * 0.3 + (i % 3) * w * 0.3, -h / 2 + 0.01, -d * 0.18 + Math.floor(i / 3) * d * 0.36);
-          const s = Math.min(1.2, (h * 0.95) / Math.max(0.05, PRODS_H(p)));
-          pm.scale.setScalar(Math.min(1, s));
-          g.add(pm);
-        }
-      }
+      g.add(body, new THREE.Mesh(q.out, side), new THREE.Mesh(q.tape, this.tapeMat()));
+      return g;
     }
+    const g = openBoxGroup(side, card);
+    const fl = p ? boxFill(p, n) : null;
+    if (fl && fl.y > 0.03) {
+      const d = new THREE.Mesh(boxGeo().div, card);
+      d.position.y = fl.y - BOX_H / 2 + 0.005;
+      g.add(d);
+    }
+    if (p)
+      for (const m of inBox(p, n)) {
+        const pm = productMesh(this.kit, p);
+        m.decompose(pm.position, pm.quaternion, pm.scale);
+        g.add(pm);
+      }
     return g;
+  }
+  private tapeMat = () => this.kit.plain('tape', '#d8c8a0', 0.4, 0, { envK: 1 });
+  /** caixa na mão abrindo ou fechando */
+  private abre: AbreCaixa | null = null;
+  private maos: MaosCaixa | null = null;
+  /** caixas abrindo ou fechando fora da mão (mesa da Fábrica, móvel novo, a que voa para o lixo) */
+  private abrindo: AbreCaixa[] = [];
+  /** abre a caixa que está na mão: fita, abas, produto à vista. Devolve false se não é caixa */
+  openCarry(): boolean {
+    const l = this.carry;
+    if (!l || (l.kind !== 'box' && l.kind !== 'parcel') || l.data.open || this.abre) return false;
+    l.data.open = true;
+    this.refreshBox(l);
+    this.abre = new AbreCaixa(l.mesh, this.tapeMat(), 'open');
+    return true;
+  }
+  /** fecha e lacra a caixa que está na mão */
+  closeCarry(): boolean {
+    const l = this.carry;
+    if (!l || !l.data.open || this.abre) return false;
+    this.abre = new AbreCaixa(l.mesh, this.tapeMat(), 'close', () => {
+      this.abre = null;
+      l.data.open = false;
+      this.refreshBox(l);
+    });
+    return true;
+  }
+  /** está abrindo ou fechando agora? */
+  get unpacking(): boolean {
+    return !!this.abre && !this.abre.done;
+  }
+  /** tocou de novo: pula para o fim */
+  skipUnpack(): void {
+    this.abre?.skip();
+  }
+  /** a caixa vai sair da mão: termina a animação como estava indo */
+  private endUnpack(): void {
+    const a = this.abre;
+    this.abre = null;
+    if (!a || a.done) return;
+    if (a.mode === 'open') a.stop();
+    else a.skip();
+  }
+  /** abre ou fecha uma caixa parada na cena */
+  animBox(g: THREE.Object3D, mode: 'open' | 'close' | 'fold', end?: () => void): AbreCaixa {
+    const a = new AbreCaixa(g, this.tapeMat(), mode, end);
+    this.abrindo.push(a);
+    return a;
+  }
+  /** caixas e produtos soltos em lote */
+  private caixas: Caixas | null = null;
+  looseDraw(sees: (l: Loose) => boolean = () => true): void {
+    if (!this.caixas) {
+      this.caixas = new Caixas(this.kit, (p) => this.boxMaterials(p, false)[0], () => this.boxMaterials(null, false)[2], this.tapeMat);
+      this.scene.add(this.caixas.group);
+    }
+    this.caixas.update(this.phys.items, this.camera, sees);
   }
   /** cria uma caixa solta com física */
   spawnBox(pid: string | null, n: number, x: number, y: number, z: number, o: { open?: boolean; vel?: THREE.Vector3; ry?: number; kind?: 'box' | 'parcel'; data?: Record<string, unknown> } = {}): Loose {
     const p = pid ? PROD[pid] : null;
-    const mesh = this.boxMesh(p, 0.5, 0.34, 0.38, !!o.open, n);
+    const mesh = this.boxMesh(p, !!o.open, n);
     this.scene.add(mesh);
     return this.phys.add(o.kind ?? 'box', mesh, new THREE.Vector3(0.25, 0.17, 0.19), new THREE.Vector3(x, y, z), { mass: 2, vel: o.vel, ry: o.ry ?? (Math.random() - 0.5) * 0.6, data: { p: pid, n, open: !!o.open, ...(o.data ?? {}) } });
   }
   /** refaz a malha da caixa (abriu, mudou a quantidade) */
   refreshBox(l: Loose): void {
     const p = l.data.p ? PROD[l.data.p as string] : null;
-    const mesh = this.boxMesh(p, 0.5, 0.34, 0.38, !!l.data.open, (l.data.n as number) ?? 0);
+    const mesh = this.boxMesh(p, !!l.data.open, (l.data.n as number) ?? 0);
     const old = l.mesh;
     mesh.position.copy(old.position);
     mesh.quaternion.copy(old.quaternion);
@@ -407,7 +514,7 @@ export class Engine {
     const mat = this.kit.plain('trashBag', '#30323a', 0.28, 0, { envK: 1.4 });
     const bag = new THREE.Mesh(geo, mat);
     bag.castShadow = true;
-    bag.position.y = 0.02;
+    bag.position.y = 0.002;
     const ear = new THREE.SphereGeometry(0.05, 8, 6);
     ear.scale(1.4, 0.6, 0.8);
     for (const s of [-1, 1]) {
@@ -418,7 +525,7 @@ export class Engine {
     }
     g.add(bag);
     this.scene.add(g);
-    return this.phys.add('trash', g, new THREE.Vector3(0.27, 0.28, 0.24), new THREE.Vector3(x, 0.3, z), { mass: 1.5 });
+    return this.phys.add('trash', g, new THREE.Vector3(0.27, 0.23, 0.24), new THREE.Vector3(x, 0.26, z), { mass: 1.5, ry: Math.random() * 6, balls: [[0.15, 0.1, -0.082, 0.08], [0.15, -0.1, -0.082, 0.08], [0.15, 0.1, -0.082, -0.08], [0.15, -0.1, -0.082, -0.08], [0.2, 0, 0, 0], [0.07, 0, 0.27, 0]] });
   }
   /** malote (dinheiro para o banco: azul com cadeado) / saquinho de troco (amarelo com moedinhas) */
   bagMesh(k: 'cash' | 'change'): THREE.Group {
@@ -498,6 +605,14 @@ export class Engine {
 
   /** pega um objeto solto (vai para a mão) */
   pickUp(l: Loose): void {
+    // um saco de lixo em cada mão
+    if (this.carry?.kind === 'trash' && l.kind === 'trash' && !this.carry2) {
+      this.phys.remove(l);
+      this.carry2 = l;
+      this.attach2();
+      sfx.play('pick');
+      return;
+    }
     if (this.carry) return;
     this.phys.remove(l);
     this.carry = l;
@@ -505,9 +620,49 @@ export class Engine {
     this.reattachCarry();
     sfx.play('pick');
   }
+  /** segundo saco (mão esquerda) */
+  carry2: Loose | null = null;
+  private held2: HeldItem | null = null;
+  private attach2(): void {
+    const m = this.carry2?.mesh;
+    this.held2 = null;
+    if (!m) return;
+    m.removeFromParent();
+    m.position.set(0, 0, 0);
+    m.rotation.set(0, 0, 0);
+    m.scale.setScalar(1);
+    if (this.camv.mode === 'fp') {
+      this.heldPivot.add(m);
+      this.held2 = new HeldItem(m, { base: [-0.4, -0.6, -0.86], rot: [0, -0.3, 0], lag: 0.9, bob: 1.5 });
+    } else this.scene.add(m);
+  }
+  /** a mão direita ficou livre: o saco da esquerda passa para ela */
+  private promote(): void {
+    const l = this.carry2;
+    if (!l) return;
+    this.carry2 = null;
+    this.held2 = null;
+    this.carry = l;
+    this.carryMesh = l.mesh;
+    this.reattachCarry();
+  }
+  /** tira da mão e devolve a peça solta na cena (para jogar na lixeira) */
+  releaseCarry(): THREE.Object3D | null {
+    this.endUnpack();
+    const m = this.carryMesh;
+    if (!m) return null;
+    this.scene.attach(m);
+    this.carry = null;
+    this.carryMesh = null;
+    this.held = null;
+    this.promote();
+    return m;
+  }
   private reattachCarry(): void {
+    if (this.carry2) this.attach2();
     const m = this.carryMesh;
     if (!m) return;
+    m.scale.setScalar(1);
     m.removeFromParent();
     m.position.set(0, 0, 0);
     m.quaternion.identity();
@@ -515,12 +670,16 @@ export class Engine {
     if (this.camv.mode === 'fp') {
       const box = this.carry?.kind === 'box' || this.carry?.kind === 'parcel';
       this.heldPivot.add(m);
-      this.held = new HeldItem(m, { base: box ? [0.02, -0.5, -0.78] : this.carry?.kind === 'trash' ? [0.18, -0.45, -0.6] : [0.2, -0.24, -0.42], rot: box ? [0.12, 0.25, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
+      this.held = new HeldItem(m, { base: box ? [0.02, -0.41, -0.93] : this.carry?.kind === 'trash' ? [0.4, -0.58, -0.86] : [0.2, -0.24, -0.42], rot: box ? [0.52, 0, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
     } else {
       this.held = null;
       this.scene.add(m);
     }
   }
+  /** vassoura, esfregão e rolo: a cabeça toca `toolAt`; `toolUse` = botão segurado */
+  mao!: MaoFerramenta;
+  toolAt: ToolTarget | null = null;
+  toolUse = false;
   /* ferramenta na mão (marreta, borrifador...) quando as mãos estão livres */
   private tool: HeldItem | null = null;
   private toolObj: THREE.Object3D | null = null;
@@ -538,13 +697,36 @@ export class Engine {
     this.tool?.swing('swing', 0.34);
   }
   private updateCarry(dt: number): void {
+    for (let i = this.abrindo.length - 1; i >= 0; i--) if (this.abrindo[i].step(dt)) this.abrindo.splice(i, 1);
+    if (this.abre?.step(dt)) this.abre = null;
+    this.mao.update(dt, this.camera, this.fp.speedK, this.toolAt, this.toolUse, this.fpc.lookDX, this.fpc.lookDY, !this.carryMesh && this.camv.mode === 'fp');
     if (this.tool && this.toolObj) {
       this.toolObj.visible = !this.carryMesh && this.camv.mode === 'fp';
       this.tool.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
     }
     const m = this.carryMesh;
+    const cx = this.carry?.kind === 'box' || this.carry?.kind === 'parcel';
+    if (!m || !cx || this.camv.mode !== 'fp') this.maos?.hide();
     if (!m) return;
-    if (this.held && this.camv.mode === 'fp') this.held.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
+    const m2 = this.carry2?.mesh;
+    if (m2) {
+      if (this.held2 && this.camv.mode === 'fp') this.held2.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
+      else m2.position.set(this.fp.x - Math.sin(this.fpc.yaw + 1.1) * 0.42, this.fp.y + 0.45, this.fp.z - Math.cos(this.fpc.yaw + 1.1) * 0.42);
+    }
+    if (this.held && this.camv.mode === 'fp') {
+      this.held.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
+      if (cx) {
+        // abrindo: sobe para o meio da tela, com a boca virada para quem abre
+        const k = this.abre?.lift ?? 0;
+        if (k > 0) {
+          const far = this.camera.aspect < 1 ? -1.25 : -0.92;
+          m.position.lerp(_v.set(0, -0.07, far), k);
+          m.rotation.set(m.rotation.x + (0.72 - m.rotation.x) * k, m.rotation.y * (1 - k), m.rotation.z * (1 - k * 0.7));
+        }
+        if (!this.maos) this.heldPivot.add((this.maos = new MaosCaixa(this.kit)).root);
+        this.maos.update(m, this.abre);
+      }
+    }
     else {
       const yaw = this.fpc.yaw;
       m.position.set(this.fp.x - Math.sin(yaw) * 0.45, this.fp.y + 0.85 + Math.sin(this.time * 9) * 0.01 * this.fp.speedK, this.fp.z - Math.cos(yaw) * 0.45);
@@ -555,13 +737,17 @@ export class Engine {
   dropCarry(vel?: THREE.Vector3, at?: THREE.Vector3): Loose | null {
     const l = this.carry;
     if (!l) return null;
+    this.endUnpack();
     const m = this.carryMesh!;
     m.removeFromParent();
     this.scene.add(m);
     const yaw = this.fpc.yaw;
     const p = at ?? new THREE.Vector3(this.fp.x - Math.sin(yaw) * 0.7, 0.9, this.fp.z - Math.cos(yaw) * 0.7);
-    // não larga dentro da parede
-    if (!this.col.isFree(p.x, p.z, 0.2)) p.set(this.fp.x, 0.9, this.fp.z);
+    // do peito até o ponto de soltar: para antes de qualquer parede ou móvel (nunca do outro lado)
+    const from = _v2.set(this.fp.x, this.fp.y + 0.95, this.fp.z);
+    const k = this.phys.clear(from, p, 0.23);
+    if (k < 1) p.set(from.x + (p.x - from.x) * k, from.y + (p.y - from.y) * k, from.z + (p.z - from.z) * k);
+    l.last?.copy(p);
     l.body.position.set(p.x, p.y, p.z);
     l.body.quaternion.setFromEuler(0, yaw, 0);
     l.body.velocity.set(vel?.x ?? 0, vel?.y ?? 0, vel?.z ?? 0);
@@ -572,11 +758,13 @@ export class Engine {
     this.carry = null;
     this.carryMesh = null;
     this.held = null;
+    this.promote();
     sfx.play('drop');
     return l;
   }
   /** some com o que está na mão (colocou na prateleira, jogou no lixo) */
   consumeCarry(): void {
+    this.endUnpack();
     const m = this.carryMesh;
     if (m) {
       m.removeFromParent();
@@ -585,6 +773,7 @@ export class Engine {
     this.carry = null;
     this.carryMesh = null;
     this.held = null;
+    this.promote();
   }
   removeLoose(l: Loose): void {
     this.phys.remove(l);
@@ -707,6 +896,7 @@ export class Engine {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.input.dispose();
+    this.caixas?.dispose();
     this.phys.dispose();
     this.me.dispose();
     this.env.dispose();

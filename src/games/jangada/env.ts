@@ -8,7 +8,7 @@
  *    espuma em volta ........ esteiras/anéis (`setFoam`: jangada, barcos, chefão)
  *    debaixo d'água ......... `Underwater` (ocean.ts: raios e partículas do mergulho; a névoa azul é do jogo)
  *    fundo aberto ........... `Seabed` (seabed.ts) + `patchSeabed` (cáusticas no chão das ilhas)
- *    plantas ................ `FLORA` (flora.ts) → módulo comum de natureza
+ *    plantas ................ `IsleWood` (wood.ts) → módulo comum de natureza
  *    desenho ................ `render()` (nuvens → cena → pós; nunca renderer.render direto)
  *
  *  A abertura (intro/cinematic.ts) ainda usa o céu e o mar antigos de ocean.ts.
@@ -71,6 +71,34 @@ export class JgEnv {
   /** altura do mar em (x, z): a mesma conta do desenho */
   heightAt(x: number, z: number): number {
     return this.water.heightAt(x, z);
+  }
+  /** altura do mar como ESTA tela desenha (todas as ondas): só para efeito de câmera, nunca para física */
+  surfaceAt = (x: number, z: number): number => this.water.sampleAt(x, z, this._ws, true).y;
+  private _ws = { y: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0, foam: 0 };
+  /**
+   * Jangada assentada na água: até 4 retângulos de piso viram máscaras de casco — dentro deles o mar não é desenhado
+   * (por baixo se vê o fundo da jangada, não a superfície passando por dentro; onda alta não "invade" o convés por desenho)
+   * e na beirada de fora fica um filete de espuma. `rects` = [x0, z0, x1, z1, recuo −x, +x, −z, +z] em metros da jangada.
+   */
+  private raftMasks: ReturnType<Water['addHullMask']>[] = [];
+  raftHull(matrix: THREE.Matrix4, rects: number[][]): void {
+    for (let i = 0; i < Math.max(rects.length, this.raftMasks.length); i++) {
+      const r = rects[i];
+      if (!r) {
+        this.raftMasks[i].enabled = false;
+        continue;
+      }
+      const m = (this.raftMasks[i] ??= this.water.addHullMask({ half: [1, 0.8, 1], power: 14, offset: [0, 0.5, 0] }));
+      m.enabled = true;
+      m.matrix.copy(matrix);
+      const x0 = r[0] + r[4];
+      const x1 = r[2] - r[5];
+      const z0 = r[1] + r[6];
+      const z1 = r[3] - r[7];
+      // faixa de altura: de 0,3 m abaixo da linha d'água até 1,3 m acima do convés — onda nenhuma é desenhada dentro do casco
+      m.half.set(Math.max(0.2, (x1 - x0) / 2), 0.8, Math.max(0.2, (z1 - z0) / 2));
+      m.offset.set((x0 + x1) / 2, 0.5, (z0 + z1) / 2);
+    }
   }
   /** relógio das ondas (antes da física do quadro) */
   waves(time: number, amp: number, offX: number, offZ: number): void {

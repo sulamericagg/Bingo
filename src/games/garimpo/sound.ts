@@ -31,6 +31,10 @@ const SPEC: Record<string, Spec> = {
   dozer: { cyl: 6, idle: 740, max: 2050, body: 52, clat: 0.75, vol: 0.3, turbo: 0.6, beep: true, track: true },
 };
 const REF = 1000;
+/* Motor de caminhão GRAVADO (domínio público, CC0; origem em docs/AUDIO.md): três laços num arquivo só.
+ * lenta a 700 rpm, solta (sem acelerador) e puxando a 2100 rpm. [começo, duração, rpm da gravação] */
+const REC_URL = new URL('./som/motor.mp3', import.meta.url).href;
+const REC: [number, number, number][] = [[0.2, 4.0286, 700], [4.6286, 2.6, 2100], [7.6286, 2.6, 2100]];
 
 let NOISE: AudioBuffer | null = null;
 let BROWN: AudioBuffer | null = null;
@@ -112,6 +116,9 @@ interface Run {
   ig: GainNode;
   trk: GainNode;
   trf: BiquadFilterNode;
+  /** gravação: lenta, solta, puxando */
+  rec: { s: AudioBufferSourceNode; g: GainNode }[] | null;
+  cab: BiquadFilterNode | null;
 }
 interface Rotor {
   nodes: AudioScheduledSourceNode[];
@@ -130,6 +137,44 @@ class Machinery {
   private boost = 0;
   private braking = 0;
   private beepT = 0;
+  private tape: AudioBuffer | null = null;
+  private asked = false;
+  /** 0 = ouvindo de fora … 1 = dentro da cabine com os vidros fechados */
+  inside = 0;
+  /** freio-motor ligado: ronco grosso sem acelerador */
+  jake = false;
+  /** carrega a gravação do motor de caminhão (uma vez); sem ela, ou se falhar, fica a síntese */
+  record(): void {
+    const f = audio.fxOut();
+    if (this.asked || !f) return;
+    this.asked = true;
+    void fetch(REC_URL)
+      .then((r) => r.arrayBuffer())
+      .then((b) => f.ctx.decodeAudioData(b))
+      .then((b) => (this.tape = b))
+      .catch(() => undefined);
+  }
+  private play(r: Run): void {
+    const c = r.out.context as AudioContext;
+    const cab = c.createBiquadFilter();
+    cab.type = 'lowpass';
+    cab.frequency.value = 6000;
+    cab.connect(r.out);
+    r.cab = cab;
+    r.rec = REC.map(([at, len]) => {
+      const s = c.createBufferSource();
+      s.buffer = this.tape;
+      s.loop = true;
+      s.loopStart = at;
+      s.loopEnd = at + len;
+      const g = c.createGain();
+      g.gain.value = 0;
+      s.connect(g).connect(cab);
+      s.start(0, at + Math.random() * len);
+      r.nodes.push(s);
+      return { s, g };
+    });
+  }
   /** última rotação em rpm (testes e painel) */
   get now(): { kind: string; rpm: number; load: number } {
     return { kind: this.run?.kind ?? (this.rotor ? 'heli' : ''), rpm: this.rpm, load: this.load };
@@ -191,7 +236,7 @@ class Machinery {
     trf.Q.value = spec.track ? 1.6 : 0.5;
     const trk = G(0);
     tr.connect(trf).connect(trk).connect(out);
-    return { kind, spec, nodes: [soft, hard, tur, inn, tr], soft, hard, gs, gh, lp, out: o, tur, tg, ig, trk, trf };
+    return { kind, spec, nodes: [soft, hard, tur, inn, tr], soft, hard, gs, gh, lp, out: o, tur, tg, ig, trk, trf, rec: null, cab: null };
   }
   private end(r: { nodes: AudioScheduledSourceNode[]; out: GainNode; trk?: GainNode }, t: number): void {
     r.out.gain.setTargetAtTime(0, t, 0.12);
@@ -242,6 +287,20 @@ class Machinery {
     r.hard.playbackRate.setTargetAtTime(k * wob, t, 0.03);
     r.gs.gain.setTargetAtTime(0.75 - this.load * 0.45, t, 0.06);
     r.gh.gain.setTargetAtTime(this.load * 0.95, t, 0.06);
+    if (kind === 'truck' && this.tape && !r.rec) this.play(r);
+    if (r.rec) {
+      const [idle, off, on] = r.rec;
+      // passa da marcha lenta para a rodagem entre 850 e 1250 rpm; o acelerador troca "solta" por "puxando"
+      const m = Math.max(0, Math.min(1, (this.rpm - 850) / 400));
+      const pull = Math.max(this.load, this.jake && gas < 0.05 ? 0.55 : 0);
+      idle.g.gain.setTargetAtTime(Math.cos(m * 1.571) * (1.5 + this.load * 0.7), t, 0.06);
+      off.g.gain.setTargetAtTime(Math.sin(m * 1.571) * Math.cos(pull * 1.571) * 0.9, t, 0.08);
+      on.g.gain.setTargetAtTime(Math.sin(m * 1.571) * Math.sin(pull * 1.571) * 1.5, t, 0.08);
+      r.rec.forEach((q, i) => q.s.playbackRate.setTargetAtTime((this.rpm / REC[i][2]) * wob, t, 0.03));
+      r.cab!.frequency.setTargetAtTime(6500 - 5200 * this.inside, t, 0.15);
+      r.gs.gain.setTargetAtTime(0, t, 0.1);
+      r.gh.gain.setTargetAtTime(0, t, 0.1);
+    }
     r.lp.frequency.setTargetAtTime(420 + (this.rpm / S.max) * 1500 + this.load * 1700, t, 0.07);
     r.out.gain.setTargetAtTime(S.vol * (0.5 + 0.28 * (this.rpm / S.max) + 0.32 * this.load), t, 0.08);
     r.tur.frequency.setTargetAtTime(1500 + 4600 * this.boost + this.rpm * 0.5, t, 0.12);

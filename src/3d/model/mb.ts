@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { detectInitialTier } from '../../core/quality';
 import { lod } from './level';
-import { decalMat, REG, type Region } from './decals';
+import { decalMat, regionOf, TALL, type Region } from './decals';
 import { glassMat, S, solidMat, type Surf } from './mats';
 
 export type P2 = [number, number];
@@ -150,6 +150,12 @@ export class Mb {
   fine(fn: (b: this) => void): this {
     if (!this.lo) fn(this);
     return this;
+  }
+  /** onde um ponto (ou direção, w = 0) deste referencial cai no modelo */
+  mark(x: number, y: number, z: number, w: 0 | 1 = 1): P3 {
+    if (w) _p.set(x, y, z).applyMatrix4(this.M);
+    else _p.set(x, y, z).transformDirection(this.M);
+    return [_p.x, _p.y, _p.z];
   }
   seg(n: number): number {
     return this.far ? Math.max(4, Math.min(8, Math.round(n * 0.27))) : this.lo ? Math.max(5, Math.round(n * 0.45)) : n;
@@ -662,14 +668,14 @@ export class Mb {
   /** retângulo do atlas centrado em (x,y,z), virado para +z local e girado ry (0 frente, π/2 = lado +x) */
   decal(r: Region, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0): this {
     if (this.far) return this;
-    const R = REG[r];
+    const R = regionOf(r);
     const D = this.dq;
     _m.compose(_a.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _one);
     const id = D.p.length / 3;
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
       _p.set((u - 0.5) * w, (v - 0.5) * h, 0).applyMatrix4(_m).applyMatrix4(this.M);
       D.p.push(_p.x, _p.y, _p.z);
-      D.uv.push(R[0] + u * R[2], 1 - (R[1] + (1 - v) * R[3]));
+      D.uv.push(R[0] + u * R[2], 1 - (R[1] + (1 - v) * R[3]) / TALL);
       _n.set(0, 0, 1).transformDirection(_m).applyMatrix3(this.N).normalize();
       D.n.push(_n.x, _n.y, _n.z);
     }

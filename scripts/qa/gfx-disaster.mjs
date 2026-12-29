@@ -105,7 +105,7 @@ const CASES = [
       // para a onda/lava, a ~8 m (a câmera do jogo segue o jogador; só o ponto de vista é forçado)
       if (CLOSE.includes(name)) {
         let okc = null;
-        for (let i = 0; i < 200 && !okc; i++) {
+        for (let i = 0; i < 480 && !okc; i++) {
           okc = await page.evaluate((nospray) => {
             const dz = window.__dz3; const f = dz.fluid; const me = dz.me;
             if (!f || !f.dir || !me) return null;
@@ -114,17 +114,23 @@ const CASES = [
             me.air = 99;
             if (nospray) dz.q = { ...dz.q, particleBudget: 0 };
             const x = f.front + f.dir * ((f.kind === 'water' ? 17 : 6.5) + f.speed * 0.45);
-            let z = 0;
-            // lugar livre (fora das casas) ao longo da frente
-            // nada entre o jogador e a frente (casa tapando a vista)
-            const xa = Math.min(x, f.front) - 1.2; const xb = Math.max(x, f.front) + 1.2;
-            const blocked = (zz) => dz.statics.some((s) => s.y1 > 0.6 && !s.ground && s.x1 - s.x0 < 30 && xb > s.x0 && xa < s.x1 && zz > s.z0 - 4.5 && zz < s.z1 + 4.5);
-            for (const c of [0, 3, -3, 6, -6, 9, -9, 12, -12, 15, -15, 18, -18, 21, -21]) if (!blocked(c)) { z = c; break; }
+            // ponto de vista aberto para a rua: o z com mais folga lateral no corredor entre a frente e
+            // 10 m atrás do jogador (casa ao lado tapa metade do quadro; casa na frente tapa a onda)
+            const back = x + f.dir * 10; const xa = Math.min(back, f.front) - 2; const xb = Math.max(back, f.front) + 2;
+            const pcs = dz.prefab?.pieces ?? [];
+            const clear = (zz) => {
+              let m = 99;
+              for (const q of pcs) if (q.y < 5 && q.x > xa && q.x < xb) m = Math.min(m, Math.abs(q.z - zz) - Math.max(q.hx, q.hz));
+              for (const b of dz.statics) if (b.y1 > 0.6 && !b.ground && b.x1 - b.x0 < 30 && xb > b.x0 && xa < b.x1) m = Math.min(m, zz < b.z0 ? b.z0 - zz : zz > b.z1 ? zz - b.z1 : 0);
+              return m;
+            };
+            let z = 0; let best = -1;
+            for (let c = -24; c <= 24; c += 1.5) { const sc = Math.min(clear(c), 9) - Math.abs(c) * 0.05; if (sc > best) { best = sc; z = c; } }
             me.pos.set(x, (dz.env.hAt ? dz.env.hAt(x, z) : 0) + 0.15, z);
             me.vel.set(0, 0, 0);
             dz.yaw = Math.atan2(-f.dir, 0.18);
             dz.pitch = 0.02;
-            return { kind: f.kind, front: +f.front.toFixed(1), lv: +f.level.toFixed(2), x: +x.toFixed(1), z, alive: me.alive };
+            return { kind: f.kind, front: +f.front.toFixed(1), lv: +f.level.toFixed(2), x: +x.toFixed(1), z, folga: +clear(z).toFixed(1), alive: me.alive };
           }, !!process.env.QA_NOSPRAY);
           if (!okc) await page.waitForTimeout(250);
         }
@@ -133,7 +139,9 @@ const CASES = [
           await page.waitForTimeout(400); await snap('close' + tm); c.close = okc; console.log('  close', JSON.stringify(okc));
           // QA_SEQ=4: sequência (foto parada não prova movimento); o jogador fica onde está, a frente avança
           const nseq = Number(process.env.QA_SEQ ?? 0);
-          for (let k = 1; k < nseq; k++) { await page.waitForTimeout(okc.kind === 'water' ? 170 : 1100); await page.evaluate(() => { window.__dz3.me.air = 99; }); await snap('seq' + k); }
+          // água: quadros juntos enquanto a onda chega e engole a câmera, depois espaçados (o que fica: lama, correnteza, destroços)
+          const gap = (k) => (okc.kind !== 'water' ? 1100 : nseq <= 4 ? 170 : k <= 4 ? 90 : k === 5 ? 500 : 1400);
+          for (let k = 1; k < nseq; k++) { await page.waitForTimeout(gap(k)); await page.evaluate(() => { window.__dz3.me.air = 99; }); await snap('seq' + k); }
         }
       }
     }

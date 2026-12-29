@@ -49,6 +49,13 @@ const T: Record<AgeBand, [reach: number, scale: number, minTarget: number, gap: 
   '': [0.9, 1.05, 56, 10, 1.25, 1, 0.1, 1],
 };
 
+/**
+ * TAMANHO DO DESENHO NA TELA. Medido nos vídeos de referência do dono (jogos de celular deitado): botão pequeno ≈ 8 %
+ * da altura da tela, botão comum ≈ 11 %, ação principal ≈ 14 %. Os nossos passavam de 20 %. O desenho encolhe aqui, uma
+ * vez, para todos os jogos; a ÁREA DE TOQUE continua ≥ --tc-min (halo invisível em hud3d.css/css.ts).
+ */
+export const HUD_DRAW = 0.72;
+
 /** px CSS de referência do alcance confortável (13+) num celular deitado; telas maiores (tablet) alargam um pouco */
 const REACH_PX = 215;
 
@@ -59,14 +66,14 @@ export function ergoFor(band: AgeBand, shortSide = typeof window === 'undefined'
   return {
     band,
     reach,
-    scale: scale * tab,
+    scale: scale * tab * HUD_DRAW,
     minTarget: Math.round(minTarget * tab),
     gap,
     aimAssist,
     holdMul,
     deadZone,
     lookMul,
-    jumpSize: Math.round(64 * scale * tab),
+    jumpSize: Math.round(74 * scale * tab * HUD_DRAW),
     jumpLift: Math.round(34 * reach * tab),
     reachMax: Math.round(REACH_PX * reach * tab),
     reachMin: Math.round(78 * tab),

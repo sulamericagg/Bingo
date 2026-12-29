@@ -22,6 +22,8 @@ import { CELL, V, type Terrain } from '../terrain';
 import type { DamInfo } from './dam';
 import type { Garimpo } from '../game';
 import { TN, TS, WA, WCS, WN, WaterSim } from './sim';
+import { PourStream } from './pour';
+import { Trickle } from './trickle';
 import { WaterRender } from './render';
 import { WetMap } from './wet';
 import { DamBurst } from './burst';
@@ -103,6 +105,8 @@ export class WaterSystem {
   readonly wet: WetMap;
   readonly fx: FloodFx;
   readonly burst: DamBurst;
+  readonly trickle: Trickle;
+  private pourFx = new PourStream();
   private snd = new WaterSound();
   private stage = 0;
   private netBurst = '';
@@ -186,7 +190,8 @@ export class WaterSystem {
     sky();
     T.u.uWet.value = this.wet.tex;
     this.render.setTier(w.tier);
-    w.scene.add(this.render.group, this.group);
+    this.trickle = new Trickle(T);
+    w.scene.add(this.render.group, this.group, this.trickle.mesh, this.pourFx.mesh);
     this.fx = new FloodFx(w, sim, this.dam, (document.querySelector('.gb-root') as HTMLElement | null) ?? document.body);
     this.burst = new DamBurst(w, this.dam, (x, z) => sim.surfaceAt(x, z));
     this.burst.onSound = (k, v) => {
@@ -199,6 +204,11 @@ export class WaterSystem {
     const lakeMesh = (w as unknown as { water?: THREE.Mesh }).water;
     if (lakeMesh) lakeMesh.visible = false;
     w.waterY = (x: number, z: number) => sim.surfaceAt(x, z, 0.06);
+    w.currentAt = (x, z, o) => {
+      const k = sim.cellOf(x, z);
+      o[0] = sim.ux[k];
+      o[1] = sim.uz[k];
+    };
     // estado salvo ou cheio inicial
     const ws = s.water;
     const m = w.map;
@@ -376,6 +386,10 @@ export class WaterSystem {
     this.render.update(this.time, w.camera.position);
     this.wet.update(dt, w.rainK);
     this.splashes(dt);
+    this.trickle.update(dt, w.waterY);
+    // um jorro por vez na tela (o meu tem prioridade)
+    const pw = g.worker?.pourOn ? g.worker : g.host ? [...g.host.peers.values()].find((r) => r.worker.pourOn)?.worker : null;
+    this.pourFx.update(dt, pw ? pw.pourArc : null);
     this.burst.update(dt, g.guest ? this.dam.spill : this.resLevel, !g.guest);
     this.fx.quake = this.burst.shake * Math.max(0.15, 1 - Math.hypot(this.burst.x - w.camera.position.x, this.burst.z - w.camera.position.z) / 110);
     this.fx.update(dt, this.time, w.camera.position);
@@ -415,7 +429,9 @@ export class WaterSystem {
       }
       if (over > 0.6 || n >= T.length) continue;
       const sp = m.veh ? Math.hypot(m.veh.vel.x, m.veh.vel.z) : 0;
-      T[n++].set(p.x, p.z, m === g.worker ? 0.42 : 1.9, Math.min(1, 0.45 + sp * 0.12 + Math.hypot(this.sim.ux[k], this.sim.uz[k]) * 0.3));
+      // na 1ª pessoa o anel do próprio corpo cobriria a tela de branco
+      if (m === g.worker && g.inFoot) continue;
+      T[n++].set(p.x, p.z, m === g.worker ? 0.42 : 1.9, Math.min(1, (m === g.worker ? 0.12 + g.worker.body.speedK * 0.4 : 0.45) + sp * 0.12 + Math.hypot(this.sim.ux[k], this.sim.uz[k]) * 0.3));
     }
     for (; n < T.length; n++) T[n].w = 0;
     W.w += (wash - W.w) * Math.min(1, dt * 3);
@@ -462,18 +478,38 @@ export class WaterSystem {
       v.vel.x += (ux - v.vel.x) * Math.min(1, kd * dt);
       v.vel.z += (uz - v.vel.z) * Math.min(1, kd * dt);
     }
-    const wk = g.worker;
-    if (wk && g.cur === wk && !g.inMine) {
-      const p = wk.group.position;
-      const k = sim.cellOf(p.x, p.z);
-      const d = sim.d[k];
-      if (d > 0.25) {
-        const f = Math.min(1, (d - 0.25) * 2) * 0.55;
-        p.x += sim.ux[k] * f * dt;
-        p.z += sim.uz[k] * f * dt;
+  }
+
+  /** balde, mãos ou carrinho: tira (vol < 0) da água perto ou derrama no ponto mais baixo ao lado da mira
+   *  (o buraco); a simulação leva morro abaixo. Devolve o volume que mudou */
+  pour(x: number, z: number, vol: number): number {
+    if (this.g.guest) {
+      this.pourAcc += vol;
+      if (vol < 0 || Math.abs(this.pourAcc) > 0.01) {
+        this.g.mp?.net.send({ t: 'a', k: 'water', w: 'pour', x, z, v: Math.round(this.pourAcc * 1e4) / 1e4 });
+        this.pourAcc = 0;
+      }
+      return vol;
+    }
+    if (vol < 0) return -this.sim.take(x, z, -vol);
+    let bx = x;
+    let bz = z;
+    let bh = this.T.heightAt(x, z);
+    for (let a = 0; a < 8; a++) {
+      const qx = x + Math.sin(a * 0.785) * 0.5;
+      const qz = z + Math.cos(a * 0.785) * 0.5;
+      const h = this.T.heightAt(qx, qz);
+      if (h < bh - 0.03) {
+        bh = h;
+        bx = qx;
+        bz = qz;
       }
     }
+    this.sim.add(bx, bz, vol);
+    this.trickle.add(x, z, vol);
+    return vol;
   }
+  private pourAcc = 0;
 
   /** gancho da câmera (game.camera): cinema da brecha e tremor */
   camFx(cam: THREE.PerspectiveCamera, dt: number): void {
@@ -1020,6 +1056,11 @@ export class WaterSystem {
     const z = Number(m.z);
     const p = Number(m.p ?? -1);
     if (!Number.isFinite(x) || !Number.isFinite(z) || x < 4 || z < 4 || x > 188 || z > 188) return;
+    if (k === 'pour') {
+      const v = Number(m.v);
+      if (Number.isFinite(v)) this.pour(x, z, Math.max(-0.25, Math.min(0.25, v)));
+      return;
+    }
     if (k === 'end' || k === 'fuel') {
       const pu = this.pumps[p];
       if (!pu || Math.hypot(pu.x - x, pu.z - z) > (k === 'end' ? 125 : 8)) return;
@@ -1347,6 +1388,8 @@ export class WaterSystem {
     this.snd.stop();
   }
   dispose(): void {
+    this.trickle.dispose();
+    this.pourFx.dispose();
     this.snd.stop();
     this.burst.dispose();
     if (this.markPatched) {

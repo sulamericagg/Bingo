@@ -127,7 +127,7 @@ export const FURN: Record<FurnKind, FurnDef> = {
   safe: { kind: 'safe', get name() { return t('pink.f.safe', 'Cofre'); }, price: 1500, lvl: 8, w: 0.7, d: 0.65, h: 1.0, beauty: 0, group: 'office', icon: 'safe', stock: true },
   sofa: { kind: 'sofa', get name() { return t('pink.f.sofa', 'Sofá de espera'); }, price: 520, lvl: 4, w: 1.7, d: 0.8, h: 0.85, beauty: 6, group: 'decor', icon: 'sofa' },
   art: { kind: 'art', get name() { return t('pink.f.art', 'Quadro na parede'); }, price: 160, lvl: 2, w: 0.9, d: 0.12, h: 1.0, beauty: 4, wall: true, group: 'decor', icon: 'album' },
-  bin: { kind: 'bin', get name() { return t('pink.f.bin', 'Lixeira de caixas'); }, price: 0, lvl: 99, w: 0.7, d: 0.7, h: 1.0, beauty: 0, group: 'decor', icon: 'bin' },
+  bin: { kind: 'bin', get name() { return t('pink.f.bin', 'Lixeira de caixas'); }, price: 0, lvl: 99, w: 0.7, d: 0.7, h: 1.0, beauty: 0, group: 'decor', icon: 'bin', stock: true },
 };
 /** móveis do Mercadinho */
 export const GROCERY_FURN: FurnKind[] = ['shelf', 'gondola', 'crate', 'bakery', 'fridge', 'freezer', 'butcher', 'table', 'checkout', 'checkout2', 'selfcheck', 'desk', 'rack', 'safe', 'carts', 'plant', 'art', 'rug', 'flowers', 'lamp'];
@@ -212,7 +212,6 @@ export const LIGHTS: { lvl: number; price: number; beauty: number; name: string 
   { lvl: 4, price: 1200, beauty: 9, get name() { return t('pink.light.2', 'Spots quentes'); } },
   { lvl: 11, price: 3000, beauty: 14, get name() { return t('pink.light.3', 'Pendentes de vidro'); } },
 ];
-export const FIX_WALLS = 400;
 export const FIX_WINDOW = 350;
 export const FIX_DOOR = 200;
 
