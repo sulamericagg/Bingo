@@ -48,6 +48,15 @@ export class Lugares {
   get lista(): readonly Item[] {
     return this.itens;
   }
+  /** pátio (posto, parada, saída, chegada) que ocupa este ponto da beira, contando a entrada, a saída e o painel que anuncia: ali não vai placa nenhuma */
+  private patio(s: number): { de: number; ate: number } | null {
+    for (const q of this.road.todasParadas) {
+      if (q.kind === 'trevo') continue;
+      const h = q.half ?? 45, de = q.s - h - PAINEL.antes - 45, ate = q.s + h + 30;
+      if (s > de && s < ate) return { de, ate };
+    }
+    return null;
+  }
   constructor(private rota: Rota, private road: Estrada, private look: Look) {
     this.placas();
     this.avisos();
@@ -64,7 +73,7 @@ export class Lugares {
     for (let s = 900 + (road.seed % 700); s < R.L - 500; s += 20) {
       const lado = i % 2 ? 1 : -1;
       const serve = ![-60, -30, 0, 30].some((d) => Math.abs(road.K?.[Math.round((s + d) / 2)] ?? 0) > 0.0012)
-        && !R.pontes.some((b) => s > b.s0 - 90 && s < b.s1 + 60) && !R.pontos.some((p) => Math.abs(p.s - s) < 460)
+        && !R.pontes.some((b) => s > b.s0 - 90 && s < b.s1 + 60) && !R.pontos.some((p) => Math.abs(p.s - s) < 460) && !this.patio(s)
         && !this.itens.some((q) => Math.abs(q.s - s) < 55) && !this.sinais.some((q) => Math.abs(q.s - s) < 45);
       if (!serve) continue;
       road.sample(s, O);
@@ -101,10 +110,16 @@ export class Lugares {
   /** nunca duas placas coladas: 45 m entre uma e outra do mesmo lado, verde ou de aviso, 260 m para repetir a mesma; vale primeiro a de curva */
   private espaca(): void {
     const vale = (q: Sinal) => (q.a === 'esq' || q.a === 'dir' ? 0 : q.a === 'desce' ? 1 : q.a === 'naoPassa' ? 2 : 3);
-    const fica: Sinal[] = this.sinais.filter((q) => q.a === 'chevronE' || q.a === 'chevronD');
-    for (const q of this.sinais.filter((o) => !fica.includes(o)).sort((a, b) => vale(a) - vale(b) || a.s - b.s)) {
+    const seta = (q: Sinal): boolean => q.a === 'chevronE' || q.a === 'chevronD';
+    const fica: Sinal[] = this.sinais.filter((q) => seta(q) && !(q.lado < 0 && this.patio(q.s)));
+    for (const q of this.sinais.filter((o) => !seta(o)).sort((a, b) => vale(a) - vale(b) || a.s - b.s)) {
       // placa verde é marco e não sai do lugar: quem anda é o aviso, sempre para antes; sem lugar, só o de curva fica
-      const livre = (x: number) => !this.itens.some((o) => Math.abs(o.s - x) < 45);
+      const livre = (x: number) => !this.itens.some((o) => Math.abs(o.s - x) < 45) && !this.patio(x);
+      const h = q.lado < 0 && this.patio(q.s);
+      if (h) {
+        if (vale(q) > 1 || h.de < 120) continue;
+        q.s = h.de;
+      }
       if (q.lado < 0 && !livre(q.s)) {
         const d = [15, 30, 45, 60, 75, 90, 105].find((k) => livre(q.s - k));
         if (d && q.s - d > 60 && !this.rota.pontes.some((b) => q.s - d > b.s0 - 10 && q.s - d < b.s1 + 10)) q.s -= d;
@@ -117,7 +132,7 @@ export class Lugares {
   /** onde a faixa do nosso lado fecha, a placa de proibido ultrapassar; em trecho comprido ela se repete */
   private ultrapassar(): void {
     const { rota: R, road, sinais: l } = this;
-    const cabe = (s: number) => s > 130 && s < R.L - 160 && !R.pontes.some((b) => s > b.s0 - 12 && s < b.s1 + 12) && !this.itens.some((q) => Math.abs(q.s - s) < 26) && !l.some((q) => q.lado < 0 && Math.abs(q.s - s) < 20);
+    const cabe = (s: number) => s > 130 && s < R.L - 160 && !R.pontes.some((b) => s > b.s0 - 12 && s < b.s1 + 12) && !this.patio(s) && !this.itens.some((q) => Math.abs(q.s - s) < 26) && !l.some((q) => q.lado < 0 && Math.abs(q.s - s) < 20);
     let abre = true;
     let ult = -1e9;
     for (let s = 120; s < R.L - 160; s += 10) {
@@ -138,9 +153,12 @@ export class Lugares {
     const { rota: R, itens } = this;
     const L = R.pontos.filter(temTrevo);
     const km = (r: number, s: number) => `${Math.max(1, Math.round((r - R.km(s)) / 1000))} km`;
-    const livre = (s: number) => s > 90 && s < R.L - 120 && !R.pontes.some((b) => s > b.s0 - 24 && s < b.s1 + 24) && !itens.some((q) => Math.abs(q.s - s) < 60);
+    const livre = (s: number) => s > 90 && s < R.L - 120 && !R.pontes.some((b) => s > b.s0 - 24 && s < b.s1 + 24) && !itens.some((q) => Math.abs(q.s - s) < 60) && !this.patio(s);
     const poe = (s: number, p: Placa, k = 1, folga = 90) => {
       for (let d = 0; d <= folga; d += 30) if (livre(s - d)) return void itens.push({ s: s - d, p, k });
+      // caiu dentro de um pátio: vai para antes da entrada dele (o marco de quilômetro não pode mudar de lugar, então sai)
+      const h = this.patio(s);
+      if (h && k !== 0.5) for (let d = 0; d <= 120; d += 30) if (livre(h.de - d)) return void itens.push({ s: h.de - d, p, k });
     };
     L.forEach((p, i) => {
       const seta = p.lado > 0 ? '←' : '→';
