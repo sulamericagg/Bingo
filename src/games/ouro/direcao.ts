@@ -1,7 +1,7 @@
 /* ============================================================
  *  DIREÇÃO NO TOQUE: volante que gira de verdade ou dois botões. A pessoa troca nos Ajustes (vale na hora).
  *  VOLANTE: a bola amarela fica embaixo do dedo, por cima, pelo lado ou por baixo, e o volante gira o mesmo tanto que o
- *  dedo girou em volta do centro. Passou do batente, a mão escorrega no aro: voltou o dedo, já volta a virar.
+ *  dedo girou em volta do centro: duas voltas inteiras até o batente (ou menos, nos Ajustes). Passou do batente, a mão escorrega no aro: voltou o dedo, já volta a virar.
  *  BOTÕES: segurar vira aos poucos; soltar volta ao centro. Pode escorregar de um botão para o outro sem levantar o dedo.
  *    const d = new Direcao(root, { zona: () => bool });   d.read(teclado?)  −1 (esquerda) … 1 (direita), uma vez por quadro
  * ============================================================ */
@@ -27,15 +27,27 @@ export function trocaDirecao(m: Modo): void {
   }
   window.dispatchEvent(new Event(KEY));
 }
-/** quanto o volante gira até o batente (graus) */
-export const BATENTE = 150;
+/** voltas do volante até o batente: 2 = caminhão de verdade (preciso); meia = responde com pouco dedo */
+export const VOLTAS = [2, 1, 0.5] as const;
+const KV = 'bw-ouro-voltas';
+export function voltas(): number {
+  try {
+    const v = Number(localStorage.getItem(KV));
+    return (VOLTAS as readonly number[]).includes(v) ? v : 2;
+  } catch {
+    return 2;
+  }
+}
+export function trocaVoltas(v: number): void {
+  try {
+    localStorage.setItem(KV, String(v));
+  } catch {
+    /* sem memória no aparelho */
+  }
+  window.dispatchEvent(new Event(KEY));
+}
 const RAD = 180 / Math.PI;
 const volta = (g: number) => ((((g + 180) % 360) + 360) % 360) - 180;
-/** miolo mais manso, sem zona morta: o caminhão responde assim que o dedo gira */
-export const curva = (graus: number): number => {
-  const a = Math.min(1, Math.abs(graus) / BATENTE);
-  return Math.sign(graus) * (0.7 * a + 0.3 * a * a * a);
-};
 const ARO = `<svg class="ot-aro" viewBox="-70 -70 140 140" fill="none" aria-hidden="true"><circle r="57" stroke="currentColor" stroke-width="13"/><path d="M-51-4C-34-2-28-8-17-10L-15 10C-28 6-38 6-51 6zM51-4C34-2 28-8 17-10L15 10C28 6 38 6 51 6zM-7 14L-5 51H5L7 14z" fill="currentColor"/><circle r="16" fill="currentColor"/><path d="M-2-63h4v12h-4z" fill="#fff"/></svg><i class="ot-bola"></i>`;
 const SETA = (d: string, c: string) => `<i class="ot-vira ${c}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg></i>`;
 
@@ -56,6 +68,9 @@ export class Direcao implements TouchClaimer {
   private last = 0;
   private on = true;
   private visto = '';
+  private batente = 720;
+  /** 0..1: quanto do esterço vale nesta velocidade (o jogo põe por quadro). Correndo, menos volante já vira tudo */
+  curso = 1;
   constructor(
     private surface: HTMLElement,
     private pode: () => boolean,
@@ -69,6 +84,7 @@ export class Direcao implements TouchClaimer {
   }
   private troca = (): void => {
     this.modo = modoDirecao();
+    this.batente = voltas() * 360;
     this.up();
     this.giro = this.bola = 0;
     this.visto = '';
@@ -101,6 +117,10 @@ export class Direcao implements TouchClaimer {
   private angulo(x: number, y: number): number {
     return Math.atan2(x - this.cx, this.cy - y) * RAD;
   }
+  /** giro que já dá o esterço todo agora */
+  private get fim(): number {
+    return this.batente * Math.max(0.3, Math.min(1, this.curso));
+  }
   private aperta(x: number): void {
     const l = x < this.cx ? -1 : 1;
     if (l !== this.lado) (this.lado = l), tap('light');
@@ -110,7 +130,8 @@ export class Direcao implements TouchClaimer {
     const a = this.angulo(x, y);
     // no miolo um milímetro vira meia volta: ali o dedo quase não gira o volante
     const k = Math.min(1, Math.hypot(x - this.cx, y - this.cy) / (this.R * 0.35));
-    this.giro = Math.max(-BATENTE, Math.min(BATENTE, this.giro + volta(a - this.dedo) * k * k));
+    const B = this.fim;
+    this.giro = Math.max(-B, Math.min(B, this.giro + volta(a - this.dedo) * k * k));
     this.dedo = this.bola = a;
   }
   up(): void {
@@ -139,13 +160,13 @@ export class Direcao implements TouchClaimer {
         if (Math.abs(this.giro) < 0.4) this.giro = 0;
         if (Math.abs(this.bola) < 0.4) this.bola = 0;
       }
-      this.cur = curva(this.giro);
+      this.cur = Math.max(-1, Math.min(1, this.giro / this.fim));
     } else {
       const t = fora ?? this.lado;
       // botão: vira firme e volta mais rápido do que vira; teclado e controle usam o mesmo passo
       const v = dt * (t === 0 || t * this.cur < 0 ? 4.2 : 2.3);
       this.cur = fora !== undefined && !Number.isInteger(fora) ? this.cur + (fora - this.cur) * (1 - Math.exp(-dt * 20)) : this.cur + Math.max(-v, Math.min(v, t - this.cur));
-      this.giro = this.bola = this.modo === 'volante' ? this.cur * BATENTE : 0;
+      this.giro = this.bola = this.modo === 'volante' ? this.cur * this.fim : 0;
     }
     this.pinta();
     return this.cur;

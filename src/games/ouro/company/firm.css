@@ -26,7 +26,7 @@
 .of-grid.faces button>*{border-radius:50%;overflow:hidden}
 .of-root[data-step=logo] main{flex-direction:column;gap:10px}
 .of-grid.logos{grid-template-columns:repeat(auto-fill,minmax(62px,1fr))}
-.of-grid.logos button{height:62px}
+.of-grid.logos button{height:62px;content-visibility:auto;contain-intrinsic-size:62px}
 .of-grid.cores{flex:none;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;overflow:visible}
 .of-grid.cores button{height:44px;background:none}
 .of-grid.cores i{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}

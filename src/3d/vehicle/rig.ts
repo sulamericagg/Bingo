@@ -458,6 +458,10 @@ export class Rig {
 
   private bak: number[] = [];
   /** guarda a pose (antes do passo); `back()` volta para ela quando algo sólido segura */
+  /** 0..1: parte do esterço que vale nesta velocidade */
+  get curso(): number {
+    return this.free ? this.lock() / LOCK : 1;
+  }
   keep(): void {
     const b = this.bak;
     let i = 0;

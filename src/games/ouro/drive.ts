@@ -124,7 +124,7 @@ export class Drive {
   /** braços do motorista na cabine (posto/bracos.ts) */
   bracos: { update(dt: number, inCab: boolean): void; dispose(): void } | null = null;
   /** arrasto do jogador: para onde olha */
-  look = { yaw: 0, pitch: 0, t: 9 };
+  look = { yaw: 0, pitch: 0, t: 9, zoom: 1 };
   /** vidro da porta do motorista: aonde vai (0 fechado, 1 aberto) */
   window = 0;
   /** segundos de arranque que faltam para o motor pegar */
@@ -1135,8 +1135,11 @@ export class Drive {
     this.lente = (this.heli && this.view !== 'cabine' && this.via?.filma?.(cam, look.yaw * 0.4, look.pitch * 0.3)) || 0;
     if (this.lente) return void this.camPos.copy(cam.position);
     this.heli = false;
-    if (look.t > 1.6 && this.view !== 'patio') {
-      const q = Math.exp(-dt * 3);
+    // na cabine a cabeça volta logo; de fora a câmera fica onde a pessoa deixou e só volta sozinha correndo
+    const fica = this.view !== 'cabine';
+    if (look.t > (fica ? 9 : 1.6) && this.view !== 'patio' && (!fica || Math.abs(rig.v) > 6)) {
+      look.yaw = wrap(look.yaw);
+      const q = Math.exp(-dt * (fica ? 1.2 : 3));
       look.yaw *= q;
       look.pitch *= q;
     }
@@ -1197,17 +1200,22 @@ export class Drive {
     if (rig.v < -0.3 && rig.coupled) want = feel.at(0, 3);
     this.camYaw += wrap(want - this.camYaw) * (snap ? 1 : Math.min(1, dt * 2.6));
     const a = this.camYaw + look.yaw;
-    const d = ((far ? 29 : 16.5) + (far ? 0 : 5) * this.hitchK) * (1 - this.roof) + 14.5 * this.roof;
+    // esfera em volta do caminhão: distância, altura (ângulo) e giro livres; o chão segura embaixo
+    const d0 = ((far ? 29 : 16.5) + (far ? 0 : 5) * this.hitchK) * (1 - this.roof) + 14.5 * this.roof;
+    const h0 = ((far ? 13 : 4.6) + (far ? 0 : 5.5) * this.hitchK) * (1 - this.roof) + 2.5 * this.roof;
+    const D = Math.hypot(d0, h0) * (this.roof > 0.5 ? Math.min(1, look.zoom) : look.zoom);
+    const e = Math.max(-0.16, Math.min(this.roof > 0.5 ? 0.26 : 1.45, Math.atan2(h0, d0) + look.pitch));
+    const d = Math.cos(e) * D;
     const tx = x + Math.sin(yaw) * 3.4;
     const tz = z + Math.cos(yaw) * 3.4;
-    const ty = y + 2.5;
+    const ty = y + 2.5 - Math.max(0, 1 - look.zoom) * 0.8;
     const cx = tx - Math.sin(a) * d;
     const cz = tz - Math.cos(a) * d;
     this.road.project(cx, cz, rig.s - d, PR);
     this.road.sample(PR.s, O);
-    const cy = Math.max(ty + ((far ? 13 : 4.6) + (far ? 0 : 5.5) * this.hitchK) * (1 - this.roof) + 2.5 * this.roof + look.pitch * (8 - 6.5 * this.roof), this.road.ground(PR.s, PR.lat, O[1]) + 1.8);
+    const cy = Math.max(ty + Math.sin(e) * D, this.road.ground(PR.s, PR.lat, O[1]) + 0.6);
     // presa na distância certa: só a altura e o rumo têm mola (sem tremer nem ficar para trás em velocidade)
-    this.camPos.set(cx, snap ? cy : this.camPos.y + (cy - this.camPos.y) * Math.min(1, dt * 5), cz);
+    this.camPos.set(cx, snap ? cy : this.camPos.y + (cy - this.camPos.y) * Math.min(1, dt * (look.t < 0.6 ? 18 : 5)), cz);
     cam.position.copy(this.camPos);
     cam.lookAt(tx, ty, tz);
   }

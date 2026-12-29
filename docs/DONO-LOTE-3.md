@@ -550,3 +550,12 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T93** Carreta solta: o cavalo não sai de perto; barreira com placa PARE só para ele e aviso "volte".
 - **T94** Bateu em placa, poste fino, balizador: a peça tomba com física. Poste grosso segura.
 - **T95** Guincho PAGO conserta de verdade: vidro, lataria e luzes novos, com o conserto aparecendo antes de voltar à estrada.
+- **T96** Trânsito: atravessar ônibus/carro nunca; quem ficou preso não arranca em disparada; carro fechado que encosta: motorista desce, põe o triângulo e olha o capô.
+- **T97** Vidro trincado (foto `/home/user/ref-ouro/marcado-vidro-trincado-feio.jpg`): hoje são riscos brancos e uma bola branca. Precisa de rachadura de verdade: impacto miúdo, linhas finas de largura variável, brilho e refração.
+- **T98** Carros mantêm distância; pista tapada pelo jogador: fila com pisca-alerta dos dois lados.
+- **T99** Câmera de fora livre de verdade: 360°, desce até perto do chão, sobe até por cima, zoom de dois dedos; fica onde a pessoa deixou.
+- **T100** Sons com cara de falsos (respiro do ar, motor, Transamazônica): refazer com camadas de gravação licenciada (CC0), não síntese pura.
+- **T101** Suspensão: a cabine e a carga ficam ESTÁVEIS; quem trabalha são rodas, eixos e bolsas. No buraco hoje treme demais.
+- **T102** Transamazônica: barral de verdade no começo e visível logo; hoje parece seco.
+- **T103** Capim na beira do barro vermelho fica sujo de poeira/barro vermelho, mais forte perto da pista; idem folha, cerca, placa e tronco baixo.
+- **T104** Volante de duas voltas (padrão), com escolha 2, 1 ou ½ nos Ajustes.

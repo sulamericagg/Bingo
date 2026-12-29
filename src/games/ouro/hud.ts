@@ -38,6 +38,8 @@ export interface HudOn {
   air(): void;
   act(): void;
   look(dx: number, dy: number): void;
+  /** dois dedos ou roda do mouse: multiplica a distância da câmera */
+  zoom(k: number): void;
   map(x: CanvasRenderingContext2D, w: number, h: number): void;
 }
 export interface Dash {
@@ -150,6 +152,7 @@ export class Hud implements TouchClaimer {
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
     window.addEventListener('blur', this.off);
+    root.addEventListener('wheel', this.roda, { passive: true });
     this.set('nada');
   }
   stage: Stage = 'nada';
@@ -345,6 +348,9 @@ export class Hud implements TouchClaimer {
       if ((this.dashT -= dt) <= 0) this.close();
     }
   }
+  curso(k: number): void {
+    this.wheel.curso = k;
+  }
   read(): { steer: number; gas: boolean; brake: boolean } {
     const K = this.keys;
     const l = K.has('ArrowLeft') || K.has('KeyA');
@@ -375,11 +381,20 @@ export class Hud implements TouchClaimer {
     this.keys.delete(e.code);
     if (e.code === 'KeyH') this.on.horn(false);
   };
-  /* arrastar no resto da tela = olhar em volta */
+  /* arrastar no resto da tela = girar a câmera; o segundo dedo aproxima e afasta */
+  private p2 = -1;
+  private q2 = [0, 0];
+  private vao = 0;
   wants(): boolean {
-    return this.pid < 0 && (this.stage === 'dirigir' || this.stage === 'patio' || this.stage === 'posto');
+    return (this.pid < 0 || this.p2 < 0) && (this.stage === 'dirigir' || this.stage === 'patio' || this.stage === 'posto');
   }
   down(e: PointerEvent, x: number, y: number): void {
+    if (this.pid >= 0) {
+      this.p2 = e.pointerId;
+      this.q2 = [x, y];
+      this.vao = Math.hypot(x - this.px, y - this.py);
+      return;
+    }
     this.pid = e.pointerId;
     this.px = this.x0 = x;
     this.py = this.y0 = y;
@@ -389,20 +404,39 @@ export class Hud implements TouchClaimer {
   private y0 = 0;
   /** o dedo já andou: é olhar em volta, não apertar */
   private far = false;
-  move(_e: PointerEvent, x: number, y: number): void {
+  move(e: PointerEvent, x: number, y: number): void {
+    if (this.p2 >= 0) {
+      if (e.pointerId === this.p2) this.q2 = [x, y];
+      else (this.px = x), (this.py = y);
+      const v = Math.max(20, Math.hypot(this.q2[0] - this.px, this.q2[1] - this.py));
+      if (this.vao > 0) this.on.zoom(this.vao / v);
+      this.vao = v;
+      this.far = true;
+      return;
+    }
     if (!this.far && Math.hypot(x - this.x0, y - this.y0) < 10) return;
     this.far = true;
     this.on.look(x - this.px, y - this.py);
     this.px = x;
     this.py = y;
   }
-  up(): void {
-    this.pid = -1;
+  up(e: PointerEvent | null): void {
+    if (this.p2 >= 0 && e) {
+      // ficou um dedo: ele continua girando dali
+      if (e.pointerId !== this.p2) (this.pid = this.p2), ([this.px, this.py] = this.q2);
+      this.p2 = -1;
+      return;
+    }
+    this.pid = this.p2 = -1;
   }
+  private roda = (e: WheelEvent): void => {
+    if (this.stage === 'dirigir') this.on.zoom(Math.exp(e.deltaY * 0.001));
+  };
   destroy(): void {
     window.removeEventListener('keydown', this.kd);
     window.removeEventListener('keyup', this.ku);
     window.removeEventListener('blur', this.off);
+    this.root.removeEventListener('wheel', this.roda);
     for (const b of this.btns) b.destroy();
     this.boxOff?.();
     this.wheel.destroy();

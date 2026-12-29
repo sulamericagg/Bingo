@@ -16,7 +16,7 @@ import { busca, temRede } from '../servidor';
 import { esc, janela, svg, type Janela } from '../pecas';
 import arte from '../arte/menu.webp';
 import logo from '../arte/logo.webp';
-import { COLORS, LOGOS, logoSvg } from '../../games/ouro/company/firm';
+import { COLORS, LOGOS, logoSvg, vitrine } from '../../games/ouro/company/firm';
 import './menu.css';
 
 /* nomes das transportadoras */
@@ -94,7 +94,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
           cx.appendChild(q);
         }
       };
-      troca('.oa-logos', LOGOS, 'logo', (v) => logoSvg(v, m.color));
+      troca('.oa-logos', [...new Set([m.logo, ...LOGOS, ...vitrine()])], 'logo', (v) => logoSvg(v, m.color));
       troca('.oa-cores', COLORS, 'color', (v) => `<i style="background:${v}"></i>`);
     };
     pinta();
