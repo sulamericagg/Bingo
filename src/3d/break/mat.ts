@@ -109,10 +109,15 @@ export function bend(md: Model, key: string, f: (v: THREE.Vector3) => void, noGl
   cache.set(k0, m);
   return m;
 }
-export function clearModels(): void {
-  for (const m of cache.values()) for (const l of m.lod) for (const k of KINDS) l[k]?.dispose();
-  cache = new Map();
+/** solta os modelos guardados; `fica` = os que valem para a próxima fase (carros: metade do tempo de montagem) */
+export function clearModels(fica?: RegExp): void {
+  for (const [key, m] of cache) {
+    if (fica?.test(key)) continue;
+    for (const l of m.lod) for (const k of KINDS) l[k]?.dispose();
+    cache.delete(key);
+  }
 }
+let cacheTier = -1;
 
 const CRACK = /* glsl */ `
 varying float vDmg;
@@ -144,7 +149,8 @@ vec3 roomAt(vec2 uv, vec3 rd, vec3 tint, float kind, float cort, float litK, out
   uv.x += 1.5;
   vec2 c = floor(uv / 3.0);
   vec2 q = uv - c * 3.0;
-  float s = vBH * 91.7 + c.x * 7.13 + c.y * 3.77;
+  // (o número da casa chega interpolado: arredonda, senão o sorteio muda de um pixel para o outro e chuvisca)
+  float s = floor(vBH * 64.0) * 1.37 + c.x * 7.13 + c.y * 3.77;
   float h1 = h21(vec2(s, 1.7));
   float h2 = h21(vec2(s, 5.3));
   float h3 = h21(vec2(s, 9.1));
@@ -416,7 +422,8 @@ export class KitMats {
   m: Record<Kind, THREE.Material>;
   constructor(readonly tier: Tier) {
     setLod(tier <= 1 ? 1 : 0);
-    clearModels();
+    clearModels(tier === cacheTier ? /^carro/ : undefined);
+    cacheTier = tier;
     const wrap = (base: THREE.Material, solid: boolean, ground = false) => {
       const m = base.clone();
       m.onBeforeCompile = (sh, r) => {
@@ -430,11 +437,11 @@ export class KitMats {
   float bh = fract(sin(getIndirectIndex(gl_DrawID) * 12.9898) * 43758.5453);
   vGP += vec3(1.2 * floor(bh * 17.0), 2.4 * floor(fract(bh * 7.3) * 9.0), 1.2 * floor(fract(bh * 13.7) * 17.0));
   vDmg = 1.0 - getBatchingColor(getIndirectIndex(gl_DrawID)).r;
-  vBH = bh;
+  vBH = (floor(bh * 64.0) + 0.5) / 64.0;
   mat4 lm = modelMatrix * getBatchingMatrix(getIndirectIndex(gl_DrawID));
 #else
   vDmg = 0.0;
-  vBH = 0.37;
+  vBH = 0.3828125;
   mat4 lm = modelMatrix;
 #endif
   vLP = position;
@@ -455,6 +462,28 @@ export class KitMats {
     };
     this.m = { solid: wrap(solidMat(), true), glass: wrap(glassMat(), false) };
     this.ground = wrap(solidMat(), true, true);
+  }
+  /** faz qualquer material de chão (terreno, grama, piso) recortar os mesmos buracos */
+  cut<T extends THREE.Material>(mat: T): T {
+    const prev = mat.onBeforeCompile;
+    const key = mat.customProgramCacheKey.bind(mat);
+    mat.onBeforeCompile = (sh, r) => {
+      prev.call(mat, sh, r);
+      Object.assign(sh.uniforms, { uHole: this.holes, uFiss: this.fiss, uFissB: this.fissB });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace(
+        '#include <project_vertex>',
+        `vec4 cutP = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  cutP = instanceMatrix * cutP;
+#endif
+  vCutP = (modelMatrix * cutP).xyz;
+#include <project_vertex>`,
+      );
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + HOLE_GLSL).replace('#include <clipping_planes_fragment>', CUT.replace(/vLP/g, 'vCutP') + '#include <clipping_planes_fragment>');
+    };
+    mat.customProgramCacheKey = () => key() + '-furo';
+    mat.needsUpdate = true;
+    return mat;
   }
   dispose(): void {
     this.ground.dispose();

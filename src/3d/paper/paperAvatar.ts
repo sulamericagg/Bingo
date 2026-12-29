@@ -530,6 +530,33 @@ export function buildPaperAtlas(spec: PaperSpec, C: number): PaperAtlas {
   ax.putImageData(img, 0, 0);
   return { key, canvas, C, W, H, refs: 0 };
 }
+/** retrato de perto: a frente em alta resolução, sem o contorno de papel. Três quadros lado a lado: parado, piscando, feliz */
+export function paperPortrait(spec: PaperSpec, C = 384): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = C * 3;
+  c.height = C;
+  const x = c.getContext('2d')!;
+  const m = metrics(spec);
+  const R = C * R_K;
+  [FR.idle, FR.blink, FR.happy].forEach((f, i) => {
+    const fd = FDEF[f];
+    POSE.sx = fd[0];
+    POSE.sy = fd[1];
+    POSE.blink = fd[2];
+    POSE.mood = fd[3];
+    POSE.t = fd[8];
+    POSE.lx = 0;
+    POSE.ly = -1;
+    const cx = C * (i + 0.5);
+    drawFeet(x, m, R, cx, C * CY_K, 0, fd, 0);
+    x.save();
+    x.translate(cx, C * CY_K + (1 - fd[1]) * R * 0.95);
+    drawOne(x, spec, R, false, false);
+    x.restore();
+    drawFeet(x, m, R, cx, C * CY_K, 0, fd, 1);
+  });
+  return c;
+}
 let tmp2c: HTMLCanvasElement | null = null;
 const tempCanvas = (S: number): HTMLCanvasElement => (tmp2c = cv(S, S, tmp2c));
 
