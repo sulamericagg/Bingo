@@ -492,3 +492,6 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T35** SOM em alta: cada caminhão e cada motor com o seu som (mais pesado = mais grave), aceleração, turbina, freio-motor, freio a ar; corrente, cabo esticando, lata raspando, cada estilhaço. Equalizador interno nosso para ir mexendo. Referência: `/home/user/ref-ouro/destomba` (vídeo real; só para escutar e medir, nunca usar o áudio dele no jogo).
 - **T36** DESTOMBAMENTO animado: guinchos pesados, cabo e corrente puxando o caminhão de volta para as rodas, depois liberam a pista: gente correndo, recolhendo os cones, tudo rápido. O dono quer VÍDEO em time-lapse.
 - **T37** Visão do HELICÓPTERO filmando o acidente, no jogo e no vídeo.
+- **T38** Motorista do jogador nunca aparece como gente da estrada (elenco separado).
+- **T39** Ônibus do trânsito refeito (e revisão de perto de todos os veículos do trânsito).
+- **T40** Placas: nunca duas coladas nem a mesma repetida em seguida (as antigas e as novas saíam em dobro).
