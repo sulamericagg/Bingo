@@ -163,6 +163,15 @@ function confere(): Plugin {
   };
 }
 
+/** versão da loja: `?debug` e os atalhos de roteiro não existem no código */
+function semDebug(): Plugin {
+  return {
+    name: 'ouro-sem-debug',
+    enforce: 'pre',
+    transform: (code, id) => (process.env.BLOOP_TESTE !== '1' && /\/src\/.*\.ts$/.test(id) && code.includes("location.search.includes('") ? { code: code.replace(/location\.search\.includes\('(debug|carreira)'\)/g, 'false'), map: null } : null),
+  };
+}
+
 /** para o vite.config.ts do Bloop World: o que é só do Ouro Truck fica fora, e o pacote dele não muda */
 export function soNoOuro(): Plugin {
   return {
@@ -184,7 +193,7 @@ export const ouro = (): UserConfig => ({
   publicDir: false,
   cacheDir: resolve(RAIZ, 'node_modules/.vite-ouro'),
   define: { __APP_VERSION__: JSON.stringify(process.env.VERSION_NAME || VERSAO.versao), __TESTE__: JSON.stringify(process.env.BLOOP_TESTE === '1') },
-  plugins: [trocas(), letreiros(), sons(), textos(), confere()],
+  plugins: [trocas(), semDebug(), letreiros(), sons(), textos(), confere()],
   server: { fs: { allow: [RAIZ, realpathSync(resolve(RAIZ, 'node_modules'))] } },
   build: { target: 'es2020', outDir: resolve(RAIZ, 'dist-ouro'), emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 4000 },
 });

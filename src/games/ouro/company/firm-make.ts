@@ -6,6 +6,7 @@
  * ============================================================ */
 import './firm.css';
 import { sfx } from '../../../3d/common/sfx';
+import { textOk } from '../../../3d/vehicle/skin/guard';
 import { t } from '../../../i18n';
 import * as Mapa from '../freight';
 import { host as home } from '../host';
@@ -103,7 +104,7 @@ export function openFirmMake(parent: HTMLElement, on: { done(f: Firm): void; bac
     nome: () => {
       const d = document.createElement('div');
       d.className = 'of-name';
-      d.innerHTML = `<label>${esc(t('ouro.cf.how', 'Qual é o nome da empresa?'))}<span><input maxlength="${NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done"><button class="of-ib" data-dice data-touch-ignore aria-label="${esc(t('ouro.cf.dice', 'Sortear um nome'))}">${I.dice}</button></span></label>`;
+      d.innerHTML = `<label>${esc(t('ouro.cf.how', 'Qual é o nome da empresa?'))}<span><input maxlength="${NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done"><button class="of-ib" data-dice data-touch-ignore aria-label="${esc(t('ouro.cf.dice', 'Sortear um nome'))}">${I.dice}</button></span><small></small></label>`;
       const i = d.querySelector('input')!;
       i.value = f.name;
       i.addEventListener('input', () => ((f.name = cleanName(i.value)), card()));
@@ -136,6 +137,10 @@ export function openFirmMake(parent: HTMLElement, on: { done(f: Firm): void; bac
     if (at < steps.length - 1) return void (at++, draw());
     f.name = cleanName(f.name);
     if (!f.name) return;
+    if (textOk(f.name) !== 'ok') {
+      main.querySelector('small')!.textContent = t('ouro.cf.bad', 'Escolha outro nome');
+      return;
+    }
     close();
     on.done(f);
   });

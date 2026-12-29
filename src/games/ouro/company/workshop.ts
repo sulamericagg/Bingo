@@ -17,7 +17,6 @@ import { partPic, truckPic, toolPic } from './parts3d';
 import { away, buy, catName, catOf, current, dressed, finsOf, hasStock, mine, modelOf, newTruck, optName, options, owned, priceOf, statsOf, TOP, type Cat, type CatId, type Stats } from './trucks';
 import { openSkin, type SkinEditor } from '../skin/editor';
 import { Check } from './check';
-import { openDealer } from './dealer';
 import { Wash } from './wash';
 import { COIN, esc, fmt, h, I, nope, taps, type Desk, type Page } from './ui';
 
@@ -79,8 +78,7 @@ export class Workshop implements Page {
     this.check = new Check(d, truck);
     this.el.append(this.wash.el, this.check.el);
     taps(this.el, (k, v, b) => {
-      if (k === 'group' && v === 'truck') openDealer(d, truck, () => this.show());
-      else if (k === 'group') this.open(v);
+      if (k === 'group') this.open(v);
       else if (k === 'home') this.home();
       else if (k === 'cat') this.see(v as CatId);
       else if (k === 'opt') this.choose(v);

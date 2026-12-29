@@ -78,6 +78,6 @@ Nada foi publicado. Antes de publicar:
 3. **Idade**: responder ao questionário de classificação e escolher o público. Se incluir menores de 13 anos, valem as regras da Play para famílias, inclusive para anúncios.
 4. **Anúncios**: desligados. Se quiser ligar, é preciso criar o aplicativo no AdMob com identificadores próprios; os do Bloop World não servem.
 5. **Ficha**: descrição curta e longa, imagem de destaque de 1024 x 500, prints do jogo. O ícone de 512 está em `src/ouro-app/arte/loja/icone-512.png`.
-6. **Arquivo AAB**: a Play pede AAB, não APK: `gradlew -p android-ouro bundleRelease` depois do `--loja`.
+6. **Arquivo AAB**: a Play pede AAB, não APK. `npm run ouro:apk -- --loja` gera os dois em `release/`, já assinados.
 7. **Conta de desenvolvedor**: conta pessoal nova na Play pode ter de fazer teste fechado antes de publicar. Conferir na conta.
 8. **Aparelho de verdade**: abrir em pelo menos um celular fraco e um bom.

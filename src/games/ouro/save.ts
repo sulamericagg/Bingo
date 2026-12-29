@@ -27,8 +27,6 @@ export interface Slot {
   own: string[];
   /** nome, sede, motorista, logotipo e cor (company/firm.ts); save antigo não tem */
   firm?: Firm;
-  /** usados que ele já comprou hoje (dealer/used.ts) */
-  usedGone?: string[];
   fuel?: number;
   /** multas a pagar (care.ts) */
   fines: Fine[];

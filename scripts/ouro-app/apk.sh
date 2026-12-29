@@ -1,7 +1,7 @@
 #!/bin/bash
 # APK do Ouro Truck, do começo ao fim, num comando só:
 #   npm run ouro:apk              teste: dinheiro cheio, "versão de teste" nos Ajustes
-#   npm run ouro:apk -- --loja    sem dinheiro cheio (o que um dia vai para a loja)
+#   npm run ouro:apk -- --loja    versão de verdade: dinheiro normal, sem ?debug, APK e AAB (o AAB é o que a Play pede)
 # A versão mora em src/ouro-app/versao.json. O arquivo sai em release/ (fora do repositório).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -27,7 +27,12 @@ echo "== 2/4 projeto Android"
 CAP=$(npx cap sync android 2>&1) || { echo "$CAP"; exit 1; }
 echo "== 3/4 APK"
 # --no-daemon: o Gradle fecha sozinho no fim, sem derrubar o de outro projeto; 9>&-: não segura a vaga da fila
-fila bash -c 'exec android/gradlew -p android-ouro --no-daemon -q assembleRelease 9>&-'
+if [ $BLOOP_TESTE = 0 ]; then
+  if grep -rqE "__ouro|versão de teste|location\.search\.includes" dist-ouro/assets/index-*.js; then echo "ERRADO: sobrou coisa de teste no jogo"; exit 1; fi
+  fila bash -c 'exec android/gradlew -p android-ouro --no-daemon -q assembleRelease bundleRelease 9>&-'
+else
+  fila bash -c 'exec android/gradlew -p android-ouro --no-daemon -q assembleRelease 9>&-'
+fi
 echo "== 4/4 conferência"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 FEITO=android-ouro/app/build/outputs/apk/release/app-release.apk
@@ -41,6 +46,11 @@ if unzip -l "$FEITO" | grep -i bloop; then echo "  ERRADO: arquivo com nome Bloo
 if "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$FEITO" | grep -iE "bloopworld|admob|gms\.ads"; then echo "  ERRADO: manifesto com coisa do outro aplicativo"; exit 1; fi
 SAI=release/OuroTruck-$VERSAO-$CODIGO$([ $BLOOP_TESTE = 1 ] && echo -teste || true).apk
 mkdir -p release; cp "$FEITO" "$SAI"
+if [ $BLOOP_TESTE = 0 ]; then
+  AAB=release/OuroTruck-$VERSAO-$CODIGO.aab
+  cp android-ouro/app/build/outputs/bundle/release/app-release.aab "$AAB"
+  jarsigner -verify "$AAB" 2>/dev/null | grep -q "jar verified" && echo "  ok  AAB assinado: $AAB" || { echo "  ERRADO: AAB sem assinatura"; exit 1; }
+fi
 echo "  o que mais pesa (dentro do APK, comprimido):"
 unzip -v "$SAI" | awk '$3+0>30000{printf "    %6d KB  %s\n",$3/1024,$8}' | sort -rn | head -10
 echo "pronto: $RAIZ/$SAI ($(du -h "$SAI" | cut -f1))"

@@ -17,7 +17,6 @@ export * from './wet';
 export * from './shallow';
 export * from './surface';
 export * from './glass';
-export * from './mirror';
 // mapas antigos (casa/cozinha) continuam valendo e podem ser misturados com os novos
 export { woodTex, stoneTex, tileTex, brushedTex, barkTex, fabricTex, roomEnv } from '../common/pbr';
 

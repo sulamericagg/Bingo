@@ -34,6 +34,7 @@
 .of-name{flex:1;padding-top:10px}
 .of-name label{display:block;font-size:17px}
 .of-name label>span{display:flex;gap:6px;margin-top:10px}
+.of-name small{display:block;min-height:20px;margin-top:8px;font-size:15px;color:#ffb0a0}
 .of-name input{flex:1;min-width:0;height:48px;box-sizing:border-box;padding:0 14px;border:1.5px solid rgba(255,255,255,.28);border-radius:10px;background:#0b0f13;color:#fff;font:700 20px/1 var(--font,'Fredoka',sans-serif);outline:0;user-select:text;-webkit-user-select:text}
 .of-name input:focus{border-color:#ffbf34}
 .of-name .of-ib{height:48px;width:48px;background:rgba(255,255,255,.1)!important}

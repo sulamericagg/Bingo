@@ -59,13 +59,11 @@ export class Garage {
   tool: ((x: number | null, y?: number) => boolean) | null = null;
   /** área livre da tela para o caminhão: [esquerda, topo, direita, baixo] em pontos */
   readonly free = [0, 0, 0, 0];
-  /** outro salão desenhando no lugar deste (concessionária) */
-  over: { render(W: number, H: number, dt: number): void; hall?: unknown } | null = null;
 
   constructor(
     private r: THREE.WebGLRenderer,
     private truck: Hauler,
-    readonly tier: Tier,
+    private tier: Tier,
   ) {
     const h = new Date().getHours();
     this.night = h < 6 || h >= 18;
@@ -76,9 +74,6 @@ export class Garage {
     const px = [0, 384, 640, 1024][tier];
     if (px) this.rt = new THREE.WebGLRenderTarget(px, px >> 1, { type: THREE.HalfFloatType, samples: tier >= 2 ? 4 : 0 });
     this.yard.floor.material.uniforms.tDiffuse.value = this.rt?.texture ?? null;
-  }
-  get renderer(): THREE.WebGLRenderer {
-    return this.r;
   }
   /** traz o caminhão para dentro */
   enter(): void {
@@ -256,7 +251,6 @@ export class Garage {
     this.idle = 0;
   }
   render(W: number, H: number, dt: number): void {
-    if (this.over) return this.over.render(W, H, dt);
     const { camera: cam, to, truck } = this;
     this.time += dt;
     this.idle += dt;
