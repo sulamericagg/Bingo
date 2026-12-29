@@ -510,8 +510,6 @@ export class WorldGame {
       }
       if (opts.net) {
         opts.net.attach(this);
-        // minijogos não ganham carrinho (atrapalha lotes/esconderijos)
-        // sem carrinho surgindo ao lado de quem entra (o kit inicial fica na mochila)
         this.save.vehPlaced = true;
         this.hud.addNet(() => void import('./net').then((n) => n.inviteFriends(opts.net!, root)));
         void import('./mini').then((mm) => {

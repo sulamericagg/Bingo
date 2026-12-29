@@ -22,7 +22,7 @@ import { Carts } from './rails';
 import { tntModel } from './wmodels';
 import type { TreeRef } from './stream';
 import { CIRCUIT_ITEMS, Circuits } from './circuits';
-import { BLUEPRINT, BLUEPRINTS, ChaseCam, DriveHud, EXTRA_ITEMS, PARTS, VEH_GROUP, VEH_RECIPES, VehicleManager, openGarage, type PartCat } from './content/vehicles';
+import { BLUEPRINT, ChaseCam, DriveHud, EXTRA_ITEMS, PARTS, VEH_GROUP, VEH_RECIPES, VehicleManager, openGarage, type PartCat } from './content/vehicles';
 import { MobManager, MOB_ITEMS, type MobHost, type Mob as BigMob, type BiomeId } from './content/mobs';
 import { WBIOMES } from './biomes';
 import { BLOCKS, BLOCK_CHUNK, BlockStore, BlockWorld, blockDef, blockNum, blockForItem, blockIconURL, breakInfo, rollDrops } from './content/blocks';
@@ -827,8 +827,6 @@ export class Sandbox implements MundoAPI {
     this.inv.give('fruta', 6);
     this.inv.give('tocha', 6);
     this.inv.give('tabua', 8);
-    // carrinho: vem como kit na mochila e aparece onde o jogador montar (nada surge do nada no início)
-    this.inv.give('kit_0', 1);
     if (this.mode === 'criativo') {
       this.inv.give('bancada', 1);
       this.inv.give('parede_madeira', 32);
@@ -1985,35 +1983,6 @@ export class Sandbox implements MundoAPI {
     this.toast(t('mundo.vehReady2', '{v} montado! Chegue perto e toque em "Dirigir"', { v: bp.name() }), 'good');
     if (v.fuel <= 0) v.refuel('carvao', 3);
     audio.cash();
-  }
-  /** veículo inicial (depois da queda da nave) */
-  starterVehicle(x: number, z: number, yaw: number): void {
-    const bp = BLUEPRINT.get('kart') ?? BLUEPRINTS[0];
-    // longe de construções/acampamento (procura um lugar livre em espiral)
-    const S = this.g.world.solids;
-    for (let k = 0; k < 12; k++) {
-      let hit = false;
-      S.each(x, z, 3, (b) => {
-        if (b.off || (b.tag >= 100 && b.tag < 200)) return;
-        if (Math.abs(b.x - x) < b.hx + 2.5 && Math.abs(b.z - z) < b.hz + 2.5) hit = true;
-      });
-      // online: outro jogador já tem o carrinho dele aqui
-      for (const o of this.vm.list) if (Math.hypot(o.body.position.x - x, o.body.position.z - z) < 4.5) hit = true;
-      if (!hit && !this.g.world.isWater(x, z)) break;
-      x += Math.cos(k * 1.3) * 4;
-      z += Math.sin(k * 1.3) * 4;
-    }
-    const v = this.vm.spawn(bp.design, x, z, yaw);
-    if (v) v.refuel('carvao', 3);
-    else {
-      // plano B: o quadriciclo antigo
-      const q = this.g.vehs[0];
-      q.x = x;
-      q.z = z;
-      q.y = this.g.world.floorAt(x, this.g.py + 4, z);
-      if (!this.g.save.veh.owned.includes(0)) this.g.save.veh.owned.push(0);
-      this.g.applyOwned();
-    }
   }
 
   /* ============================ mão ============================ */

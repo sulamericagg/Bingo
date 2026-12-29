@@ -126,7 +126,7 @@ export class Forage {
       return i;
     };
     this.bushes = mk(natureBerryBush('#8a3ae0'), this.leafMat, 48);
-    this.bare = mk(natureBush(3), this.leafMat, 48);
+    this.bare = mk(natureBerryBush('#8a3ae0', 3, { ripe: false }), this.leafMat, 48);
     this.fruits = mk(fruitGeometry(), this.fruitMat, 30 * FRUITS);
   }
 
