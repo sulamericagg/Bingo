@@ -30,12 +30,14 @@ export function inner(b: Mb, w: number, y: number, dz: number, sx: number, seats
 export function room(b: Mb, o: { w: number; roof: number; back: number }, floor: number, seats: number, shelf?: P2): void {
   if (b.far) return;
   const w = o.w * 0.95;
-  const h = o.roof - floor;
+  // folga da curva do teto
+  const top = o.roof - 0.16;
+  const h = top - floor;
   const n = b.lo ? 1 : 6;
   b.use([0.62, 0, 0.02, 0.06], 0x5b5148);
   for (let i = 0; i < n; i++) b.box((w * 2) / n - 0.006, h - 0.08, 0.05, -w + ((i + 0.5) * w * 2) / n, floor + h / 2, o.back + 0.05, 0.022);
-  b.use([0.9, 0, 0.02, 0.05], 0x8a8278).box(w * 2, 0.04, seats - o.back + 0.7, 0, o.roof - 0.05, (o.back + seats + 0.7) / 2, 0.015);
-  b.light(0xffe6bf, 0.35).box(0.22, 0.018, 0.09, 0, o.roof - 0.078, seats, 0.008);
+  b.use([0.9, 0, 0.02, 0.05], 0x8a8278).box(w * 1.7, 0.03, seats - o.back + 0.1, 0, top, (o.back + seats + 0.1) / 2, 0.012);
+  b.light(0xffe6bf, 0.35).box(0.22, 0.018, 0.09, 0, top - 0.022, seats - 0.1, 0.008);
   if (shelf) {
     // armário de teto: três portas
     b.use(S.plastic, 0x3b3733).box(w * 2 - 0.04, 0.34, 0.34, 0, shelf[1], shelf[0], 0.05);
@@ -52,7 +54,7 @@ export function room(b: Mb, o: { w: number; roof: number; back: number }, floor:
   b.use([0.85, 0, 0.02, 0.05], 0xe8e2d6).box(0.38, 0.13, d * 0.7, w - 0.26, y + 0.2, z, 0.06);
   // cortina recolhida dos dois lados
   b.use([0.95, 0, 0.03, 0.06], 0x39424c);
-  b.both(() => b.surf((u, v) => [w - 0.02 - 0.3 * v, o.roof - 0.09 - (h - 0.5) * u, seats - 0.4 + 0.035 * Math.sin(v * 30) * (0.5 + 0.5 * u)], 3, b.lo ? 6 : 26, { two: 0.006, crease: 60 }));
+  b.both(() => b.surf((u, v) => [w - 0.02 - 0.3 * v, top - 0.05 - (h - 0.55) * u, seats - 0.4 + 0.035 * Math.sin(v * 30) * (0.5 + 0.5 * u)], 3, b.lo ? 6 : 26, { two: 0.006, crease: 60 }));
 }
 /** arco de para-lama de plástico em volta da roda dianteira */
 export function arch(b: Mb, z: number, r: number, R: number, x0: number, x1: number, col?: number): void {
@@ -340,7 +342,7 @@ const lampTop = (s: number) => 1.24 + 0.17 * clamp((s - L0) / (L1 - L0), 0, 1);
 /** farol em cunha (lado +x): carcaça preta, dois canhões, risco de luz em L e vidro na frente */
 function wedge(b: Mb, c: Ctx): void {
   // canto de dentro baixo, canto de fora subindo pela quina
-  const bot = (s: number) => 0.955 + 0.07 * (s - L0) / (L1 - L0);
+  const bot = (s: number) => 0.928 + 0.07 * (s - L0) / (L1 - L0);
   const P = (u: number, v: number, d: number): P3 => { const s = L0 + (L1 - L0) * u; return face(s, bot(s) + (lampTop(s) - bot(s)) * v, d); };
   b.use(S.plastic, 0x07080a);
   b.surf((u, v) => P(v, 1 - u, -0.02), 2, b.lo ? 4 : 12, {});
@@ -420,7 +422,7 @@ export const tita: Chassis = {
       for (let i = 0; i <= N; i++) { const a = Math.PI + 0.24 - ((Math.PI + 0.58) * i) / N; cut.push([4.36 + Math.cos(a) * R, 0.52 + Math.sin(a) * R]); }
       const pit = [[0.4, 0.6], [0.68, 0.88], [0.96, 1.13]] as P2[];
       const hole = (y0: number, y1: number) => rpoly([[5.075, y0], [5.425, y0], [5.425, y1], [5.075, y1]], 0.03, b.lo ? 1 : 4);
-      b.use(S.paint, c.body).plate([[5.76, 0.31], [5.76, 1.285], [3.3, 1.285], [3.27, 1.24], [3.27, 0.37], ...cut], 0.034, 1.233, 0, 0, 0.012, pit.map(([p, q]) => hole(p, q)));
+      b.use(S.paint, c.body).plate([[5.76, 0.31], [5.76, 0.9], [5.52, 0.93], [5.52, 1.285], [3.3, 1.285], [3.27, 1.24], [3.27, 0.37], ...cut], 0.034, 1.233, 0, 0, 0.012, pit.map(([p, q]) => hole(p, q)));
       arch(b, 4.36, 0.52, R - 0.006, 0.7, 1.268);
       // poço da escada e pisos de alumínio
       dark(b).box(0.03, 0.86, 0.42, 1.0, 0.77, 5.25, 0).box(0.24, 0.86, 0.02, 1.11, 0.77, 5.05, 0).box(0.24, 0.86, 0.02, 1.11, 0.77, 5.45, 0);
@@ -429,7 +431,7 @@ export const tita: Chassis = {
         b.fine(() => { b.use(S.rubber, 0x17181a); for (let i = 0; i < 6; i++) b.box(0.18, 0.008, 0.016, 1.12, p + 0.018, 5.12 + i * 0.052, 0.002); });
         dark(b).box(0.24, 0.05, 0.4, 1.1, p - 0.035, 5.25, 0);
       }
-      dark(b).box(0.3, 0.6, 0.34, 1.06, 0.82, 3.5, 0.04).box(0.05, 0.05, 0.42, 1.235, 0.35, 3.49, 0.014);
+      dark(b).box(0.3, 0.6, 0.34, 1.06, 0.82, 3.5, 0.04);
       b.light(K.amber, 0.45).box(0.012, 0.045, 0.12, 1.252, 1.08, 3.44, 0.006);
       c.lamps?.push({ kind: 'marca', p: b.mark(1.29, 1.08, 3.44), d: b.mark(1, 0, 0, 0), r: 0.035, color: K.amber });
     });
@@ -457,10 +459,10 @@ export const tita: Chassis = {
       b.plate(rpoly([[3.03, 1.38], [4.17, 1.38], [4.17, 1.96], [3.03, 1.96]], 0.06, q), 0.034, 1.246, 0, 0, 0.014);
       // vinco do ombro, da coluna à traseira
       const V: P2[] = [[2.215, -0.004], [2.17, 0.024], [2.15, 0.026], [2.085, -0.004]];
-      b.surf((u, v) => { const [y, d] = V[Math.round(u * 3)]; const z = 5.74 - v * 2.94; const e = clamp((5.74 - z) / 0.3, 0, 1) * clamp((z - 2.8) / 0.2, 0, 1); return [1.25 + d * (d < 0 ? 1 : e), y, z]; }, 3, b.lo ? 6 : 24, { crease: 30, flip: true });
+      b.surf((u, v) => { const [y, d] = V[Math.round(u * 3)]; const z = 5.74 - v * 2.94; const e = clamp((5.74 - z) / 0.3, 0, 1) * clamp((z - 2.8) / 0.2, 0, 1); return [1.25 + d * (d < 0 ? 1 : e), y, z]; }, 3, b.lo ? 6 : 24, { crease: 30 });
       // vinco alto que sobe para o teto e emenda da capota
       const A: P2[] = [[0.05, -0.004], [0.012, 0.016], [-0.02, -0.004]];
-      b.surf((u, v) => { const [y, d] = A[Math.round(u * 2)]; const z = 5.3 - v * 2.5; return [1.25 + d * Math.sin(Math.min(1, v * 6) * Math.PI / 2), 3.3 + 0.06 * v + y, z]; }, 2, b.lo ? 5 : 16, { crease: 30, flip: true });
+      b.surf((u, v) => { const [y, d] = A[Math.round(u * 2)]; const z = 5.3 - v * 2.5; return [1.25 + d * Math.sin(Math.min(1, v * 6) * Math.PI / 2), 3.3 + 0.06 * v + y, z]; }, 2, b.lo ? 5 : 16, { crease: 30 });
       b.fine(() => {
         b.use(S.rubber, 0x101113).tube([0, 1, 2, 3, 4].map((i) => [1.251, 3.44 + i * 0.012, 5.2 - i * 0.6] as P3), 0.004, 5, 1);
         // dobradiças

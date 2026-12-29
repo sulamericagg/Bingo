@@ -123,7 +123,7 @@ export class Mb {
   /** roda fn num referencial local */
   at(x: number, y: number, z: number, fn: (b: this) => void, rx = 0, ry = 0, rz = 0): this {
     this.st.push({ M: this.M.clone(), neg: this.neg });
-    this.M.multiply(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _one));
+    this.M.multiply(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'XYZ')), _one));
     this.N.getNormalMatrix(this.M);
     fn(this);
     this.pop();

@@ -128,7 +128,7 @@ const madeira = (load: boolean): Draw => (b, k, _z, f, c) => {
   }
   if (!load || !on(c, 'carga')) return;
   // sacaria: fiadas cruzadas, cada saco com a sua barriga
-  const top = (x: number) => 1.3 - 0.16 * Math.abs(x / 1.1) ** 3;
+  const top = (x: number) => 1.225 - 0.13 * Math.abs(x / 1.1) ** 3;
   if (b.far) { b.use(LONA, 0xb79a68).box(2.4, 1.24, L - 0.5, 0, 0.64, -L / 2 - 0.02, 0.1); return; }
   const sack = (x: number, y: number, z: number, w: number, d: number, i: number) => {
     const H = 0.105;
@@ -162,7 +162,7 @@ const madeira = (load: boolean): Draw => (b, k, _z, f, c) => {
       sack((i - (nx - 1) / 2) * W, y, -0.12 - D * (j + 0.5), W * 1.04, D * 1.04, id++);
     }
   }
-  b.use(LONA, 0xa88b5c).box(2.2, 1.0, L - 0.5, 0, 0.54, -L / 2, 0.03);
+  b.use(LONA, 0x8d744c).box(1.7, 0.96, L - 0.9, 0, 0.5, -L / 2, 0.03);
   ropes(b, [-0.7, -1.62, -2.6, -3.6, -4.5].filter((z) => z > -L + 0.3), top, 1.2);
 };
 /** monte de brita ou grão dentro de uma caixa */

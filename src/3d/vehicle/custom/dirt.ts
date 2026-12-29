@@ -55,9 +55,9 @@ export const DIRT_GLSL = /* glsl */ `
     rst = smoothstep(th, th + 0.025, s);
     float halo = smoothstep(th - 0.035, th - 0.01, s) - rst;
     float run = smoothstep(0.62, 0.8, pN(vec3(q.x * 17.0, q.y * 1.3, q.z * 17.0))) * smoothstep(th - 0.16, th, n1 * 0.62 + 0.2 + 0.13 * low) * w;
-    col = mix(col, vec3(0.3, 0.13, 0.05), run * 0.4);
-    col = mix(col, vec3(0.36, 0.33, 0.3), halo * 0.85);
-    col = mix(col, mix(vec3(0.11, 0.045, 0.02), vec3(0.36, 0.145, 0.045), n2), rst);
+    col = mix(col, vec3(0.13, 0.055, 0.025), run * 0.4);
+    col = mix(col, vec3(0.17, 0.15, 0.135), halo * 0.8);
+    col = mix(col, mix(vec3(0.045, 0.02, 0.012), vec3(0.17, 0.066, 0.026), n2), rst);
     gbR = mix(gbR, 0.95, max(rst, run * 0.5)); gbMe *= 1.0 - rst; gbCoat *= 1.0 - rst;
   }
   float dk = uDirt.x; float wt = uDirt.y; float hy = vGP.y;

@@ -49,7 +49,8 @@ const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.03, 200);
 /** de onde, para onde, abertura */
 const V: Record<string, [number[], number[], number]> = {
   tresq: [[6.6, 2.5, 9.6], [0, 1.95, 3.1], 34],
-  roda: [[0.56, 2.66, 4.56], [0.56, 2.24, 5.14], 58],
+  roda: [[2.9, 0.85, 5.2], [1.1, 0.56, 4.63], 36],
+  bico: [[3.2, 1.75, 8.6], [0.35, 1.35, 5.2], 34],
   cabine: [[-0.5, 2.95, 3.95], [0.45, 2.05, 5.0], 80],
   dirige: [[0, 0, 0], [0, 0, 1], 62],
   todo: [[8.6, 3.0, 10.4], [0, 1.75, 2.35], 34],
@@ -158,6 +159,8 @@ w.__o = {
     return out.join(' | ') || 'livre';
   },
   trisDe: (k: string) => { let n = 0; const go = (o: THREE.Object3D): void => { const m = o as THREE.Mesh; if (m.isMesh) n += m.geometry.index!.count / 3; const L = (o as THREE.LOD).isLOD ? [(o as THREE.LOD).levels[0].object] : o.children; L.forEach(go); }; if (t.nodes[k]) go(t.nodes[k]); return n; },
+  /** triângulos do caminhão inteiro em cada nível [perto, médio, longe], sem sombra */
+  niveis: () => [0, 1, 2].map((l) => { let n = 0; const go = (o: THREE.Object3D): void => { const m = o as THREE.Mesh; if (!o.visible && o.parent && !(o.parent as THREE.LOD).isLOD) return; if (m.isMesh && m.geometry.index) n += (m.geometry.index.count / 3) * ((m as unknown as THREE.InstancedMesh).count ?? 1); const L = (o as THREE.LOD).isLOD ? (o as THREE.LOD).levels.slice(l, l + 1).map((q) => q.object) : o.children; L.forEach(go); }; go(t.root); return Math.round(n / 100) / 10; }).join(' / '),
   apply: (p: Partial<TruckLook>) => {
     const a = performance.now();
     t.apply({ ...t.look, ...p });

@@ -56,7 +56,7 @@ export function wrecker(b: Mb, k: Socket, _z: number, f: Finish, c: Ctx): void {
     for (let i = 0; i < 3; i++) {
       const z = -0.2 - w * (i + 0.5);
       b.use(S.rubber, 0x141517).box(0.012, h - 0.22, w - 0.08, HW + 0.001, h / 2 - 0.055, z, 0.004);
-      b.use(PLATE, 0xc9cdd1).surf((u, v) => [HW + 0.01 + 0.006 * Math.abs(Math.sin(u * Math.PI * 12)), h - 0.165 - (h - 0.25) * u, z + (w / 2 - 0.06) * (1 - 2 * v)], b.lo ? 2 : 36, 1, { crease: 25, flip: true });
+      b.use(PLATE, 0xc9cdd1).surf((u, v) => [HW + 0.01 + 0.006 * Math.abs(Math.sin(u * Math.PI * 12)), h - 0.165 - (h - 0.25) * u, z + (w / 2 - 0.06) * (1 - 2 * v)], b.lo ? 2 : 36, 1, { crease: 25 });
       b.fine(() => b.use(S.steel, 0x8f959a).tube([[HW + 0.018, 0.12, z - 0.14], [HW + 0.045, 0.12, z - 0.14], [HW + 0.045, 0.12, z + 0.14], [HW + 0.018, 0.12, z + 0.14]], 0.008, 7, 3));
     }
     // corrimão e correntes penduradas atrás dos armários

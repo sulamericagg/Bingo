@@ -165,7 +165,8 @@ function mesh(b: Mb, c: Ctx, sk: Skin, kind: string, f: Finish, heavy: boolean):
 }
 /** farol retangular em moldura: refletor, dois bulbos e vidro com estrias; aponta para +z local */
 function boxLamp(b: Mb, c: Ctx, w: number, h: number): void {
-  dark(b).box(w + 0.05, h + 0.05, 0.05, 0, 0, -0.012, 0.018);
+  // caixa funda: nasce da lataria mesmo na quina curva
+  dark(b).box(w + 0.05, h + 0.05, 0.2, 0, 0, -0.087, 0.018);
   chrome(b).box(w + 0.012, h + 0.012, 0.02, 0, 0, 0.012, 0.012);
   b.use(S.chrome, 0xc8ced3).box(w - 0.012, h - 0.012, 0.012, 0, 0, 0.018, 0.01);
   b.light(0xfff3d8, 0.5).lathe([[h * 0.3, 0.02], [h * 0.22, 0.034], [0, 0.04]], 'z', 0, 0, 0, b.lo ? 8 : 18);
@@ -176,10 +177,12 @@ function boxLamp(b: Mb, c: Ctx, w: number, h: number): void {
 
 /* ------------------------------ redondo ------------------------------ */
 const RED = new Skin({
-  k: [[0.84, 1.17, 5.82, 3.4], [1.0, 1.215, 5.93, 3.4], [1.3, 1.225, 5.96, 3.4], [1.52, 1.2, 5.9, 3.3], [1.63, 1.15, 5.78, 3.2], [1.69, 1.06, 5.63, 3], [1.78, 1.0, 5.52, 2.9], [1.92, 0.95, 5.36, 2.8], [2.04, 0.85, 5.1, 2.7], [2.12, 0.66, 4.75, 2.6], [2.155, 0.4, 4.4, 2.4], [2.165, 0.02, 4.0, 2.2]],
+  k: [[0.6, 1.1, 5.74, 3.6], [0.84, 1.18, 5.86, 3.6], [1.0, 1.215, 5.93, 3.6], [1.3, 1.225, 5.96, 3.6], [1.5, 1.21, 5.93, 3.6], [1.6, 1.18, 5.87, 3.5], [1.645, 1.12, 5.78, 3.4], [1.67, 1.07, 5.72, 3.3], [1.8, 1.04, 5.66, 3.2], [1.95, 0.98, 5.52, 3.1], [2.06, 0.88, 5.28, 3], [2.13, 0.72, 4.95, 2.8], [2.16, 0.45, 4.5, 2.5], [2.168, 0.02, 4.0, 2.2]],
   zb: 3.84, wheel: [4.65, 0.665], mouth: [1.27, 0.66, 0.2, 2.9, 0.1],
 });
-const FR: Front = { hw: 1.2, z: 6.02, bow: 0.24, rc: 0.3, wrap: 0.36 };
+const FR: Front = { hw: 1.2, z: 5.95, bow: 0.24, rc: 0.3, wrap: 0.36 };
+/** centro do farol: fora da casca, que é curva na quina */
+const LYAW = 0.3;
 const RWp = (v: THREE.Vector3) => {
   const k = Math.min(1, Math.abs(v.x) / 1.12);
   if (v.z > 3.4) v.z -= 0.17 * k * k * clamp((v.z - 3.4) / 0.4, 0, 1);
@@ -220,9 +223,9 @@ export const redondo: Chassis = {
     b.both(() => {
       // farol na quina, em concha pintada com aro cromado; pisca em gota no para-lama
       const p = RED.front(0.93, 1.27);
-      const yaw = 0.42;
-      b.at(p[0] + 0.012, 1.27, p[2] + 0.03, () => {
-        b.use(S.paint, c.body).lathe([[0.2, -0.13], [0.178, -0.03], [0.158, 0.012], [0.146, 0.012]].reverse() as P2[], 'z', 0, 0, 0, b.lo ? 14 : 34);
+      const yaw = LYAW;
+      b.at(p[0] + 0.02, 1.27, p[2] + 0.085, () => {
+        b.use(S.paint, c.body).lathe([[0.215, -0.24], [0.2, -0.1], [0.176, -0.015], [0.158, 0.014], [0.146, 0.012]].reverse() as P2[], 'z', 0, 0, 0, b.lo ? 14 : 34);
         roundLamp(b, c, 0.13, 'cromado', { kind: 'farol' });
       }, 0, yaw);
       const q = RED.side(1.56, 5.0);
@@ -271,10 +274,10 @@ export const redondo: Chassis = {
 
 /* ------------------------------ quadrado ------------------------------ */
 const QUA = new Skin({
-  k: [[0.84, 1.18, 5.9, 8], [0.98, 1.205, 5.94, 9], [1.42, 1.205, 5.94, 9], [1.49, 1.19, 5.925, 9], [1.512, 1.12, 5.915, 9], [1.52, 0.88, 5.91, 9], [1.58, 0.865, 5.905, 9], [2.0, 0.84, 5.86, 9], [2.075, 0.81, 5.79, 8], [2.105, 0.75, 5.62, 7], [2.16, 0.68, 4.9, 6], [2.2, 0.55, 4.3, 5], [2.21, 0.02, 3.98, 4]],
+  k: [[0.62, 1.15, 5.86, 8], [0.84, 1.19, 5.91, 8], [0.98, 1.205, 5.94, 9], [1.42, 1.205, 5.94, 9], [1.49, 1.19, 5.925, 9], [1.512, 1.12, 5.915, 9], [1.52, 0.88, 5.91, 9], [1.58, 0.865, 5.905, 9], [2.0, 0.84, 5.86, 9], [2.075, 0.81, 5.79, 8], [2.105, 0.75, 5.62, 7], [2.16, 0.68, 4.9, 6], [2.2, 0.55, 4.3, 5], [2.21, 0.02, 3.98, 4]],
   zb: 3.84, wheel: [4.65, 0.665], mouth: [1.5, 0.7, 0.44, 12, 0.13],
 });
-const FQ: Front = { hw: 1.24, z: 6.08, bow: 0.06, rc: 0.14, wrap: 0.6 };
+const FQ: Front = { hw: 1.24, z: 6.0, bow: 0.06, rc: 0.14, wrap: 0.6 };
 const QWp = (v: THREE.Vector3) => {
   const k = Math.min(1, Math.abs(v.x) / 1.12);
   if (v.z > 3.4) v.z -= 0.09 * k ** 3 * clamp((v.z - 3.4) / 0.4, 0, 1);
@@ -287,7 +290,7 @@ const quaNose = (b: Mb, c: { body: number }) => {
     // emenda do capô basculante e respiro
     b.use(S.rubber, 0x17181a).tube([3.86, 4.5, 5.2, 5.7].map((z) => QUA.side(1.565, z, 0.002)), 0.006, 5, 2);
     dark(b);
-    for (let i = 0; i < 6; i++) b.box(0.012, 0.018, 0.34, QUA.side(1.7 + i * 0.035, 4.3, 0.002)[0], 1.7 + i * 0.035, 4.3, 0.004);
+    for (let i = 0; i < 6; i++) b.box(0.03, 0.018, 0.34, QUA.side(1.7 + i * 0.035, 4.3, -0.004)[0], 1.7 + i * 0.035, 4.3, 0.004);
   }));
 };
 export const quadrado: Chassis = {
@@ -310,12 +313,12 @@ export const quadrado: Chassis = {
     b.mud = { y0: 0.6, y1: 1.5, k: 0.4 };
     quaNose(b, c);
     b.both(() => {
-      const p = QUA.front(0.95, 1.22);
-      b.at(0.955, 1.215, p[2] + 0.004, () => boxLamp(b, c, 0.32, 0.21), 0, 0.03);
+      const p = QUA.front(0.9, 1.22);
+      b.at(0.915, 1.215, p[2] + 0.004, () => boxLamp(b, c, 0.32, 0.21), 0, 0.03);
       b.light(K.amber, 0.45).box(0.05, 0.2, 0.09, 1.168, 1.215, p[2] - 0.075, 0.014, 0, 0.5);
       // faixa de duas cores: para-lama, capô e porta
       b.use(S.paint, c.trim);
-      b.surf((u, v) => QUA.side(1.36 - u * 0.12, 5.7 - v * 1.86, 0.0035), 1, b.lo ? 4 : 16, { flip: true });
+      b.surf((u, v) => QUA.side(1.36 - u * 0.12, 5.7 - v * 1.86, 0.006), 1, b.lo ? 4 : 16);
       b.box(0.008, 0.12, 1.5, 1.1235, 1.3, 3.1, 0.003);
     });
     b.warp = QWp;

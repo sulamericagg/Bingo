@@ -68,7 +68,6 @@ export const SHOP: ShopCat[] = [
   cat('tanque', 'lateral', 'Tanque', 'part', 'fora', kit('tanque', 'tanque', 0, 1800, 2300)),
   cat('saia', 'lateral', 'Saia lateral', 'part', 'fora', kit('saia', 'saia', 2000, 2900, 1500), NONE),
   cat('retrovisor', 'lateral', 'Retrovisor', 'part', 'fora', kit('retrovisor', 'retrovisor', 0, 1200, 2600)),
-  cat('bed', 'lateral', 'Carroceria', 'part', 'fora', kit('bed', 'carroceria', 9000, 9500, 16000, 16500, 18000, 14000, 14000, 12000, 26000, 0).filter((q) => q.id !== 'guincho'), NONE),
   // suspensão
   cat('susF', 'suspensao', 'Altura da frente', 'look', 'fora', [], { range: [-10, 42, 1] }),
   cat('susR', 'suspensao', 'Altura da traseira', 'look', 'fora', [], { range: [-10, 42, 1] }),
@@ -100,4 +99,8 @@ export const SHOP: ShopCat[] = [
   cat('hands', 'motorista', 'Luva', 'look', 'dentro', [], NONE),
   cat('band', 'motorista', 'Pulseira', 'look', 'dentro', [], NONE),
 ];
-export const shopCat = (id: keyof TruckLook): ShopCat | undefined => SHOP.find((c) => c.id === id);
+/** prontas no código e fora da venda: carroceria tira a carreta, e a viagem ainda não trata esse caminhão */
+export const LATER: ShopCat[] = [
+  cat('bed', 'lateral', 'Carroceria', 'part', 'fora', kit('bed', 'carroceria', 9000, 9500, 16000, 16500, 18000, 14000, 14000, 12000, 26000, 0).filter((q) => q.id !== 'guincho'), NONE),
+];
+export const shopCat = (id: keyof TruckLook): ShopCat | undefined => SHOP.find((c) => c.id === id) ?? LATER.find((c) => c.id === id);
