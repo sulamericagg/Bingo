@@ -165,8 +165,9 @@ export class Hud {
       this.leds.push(d);
     }
     // esquerda: alavanca (a pé, esteira, braço, helicóptero) ou volante (rodas); direita: 2ª alavanca só no braço
-    const leftZone = (x: number, y: number, r: DOMRect) => x < r.width * 0.42 && y > r.height * 0.3;
-    this.joy = createJoystick(root, { zone: leftZone, deadZone: 0.12, run: true });
+    // só o canto do polegar: o resto da tela olha em volta e os botões ao lado nunca perdem o toque
+    const leftZone = (x: number, y: number, r: DOMRect) => x < Math.min(r.width * 0.42, edges().l + 236 * this.s) && y > r.height - edges().b - 236 * this.s;
+    this.joy = createJoystick(root, { deadZone: 0.12, run: true });
     this.wheel = new SteerWheel(root, { zone: leftZone, lift: () => this.lift() });
     const rightX = (r: DOMRect) => r.width - edges().r - 104 * this.s;
     this.joyR = createJoystick(root, {
@@ -175,7 +176,7 @@ export class Hud {
       homeAt: (r, R) => ({ x: rightX(r) - R - 6, y: r.height - R - edges().b - 8 }),
     });
     this.joyR.setEnabled(false);
-    this.look = createLook(root, { zone: (x, y, r) => y < r.height * 0.8 && x > r.width * 0.25 && x < r.width * 0.8 });
+    this.look = createLook(root, { zone: (x, y, r) => y < r.height * 0.85 && x < r.width * 0.86 && !leftZone(x, y, r) });
     // botões
     const click = (s: string, f: () => void) => this.btns.push(bindButton(this.q(s), { onPress: f }));
     const hold = (s: string, k: keyof Hud['held']) => this.btns.push(bindButton(this.q(s), { onPress: () => (this.held[k] = true), onRelease: () => (this.held[k] = false) }));

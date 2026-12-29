@@ -8,7 +8,9 @@
 .rp-clock .rp-fc svg{width:22px;height:22px}
 .rp-clock .rp-fc i{font-style:normal;font-size:13px;opacity:.7;margin:0 2px}
 .rp-clock.night{background:linear-gradient(rgba(48,58,104,.92),rgba(16,20,44,.92))}
-.rp-meters{position:absolute;left:calc(var(--edge-l,10px) + 6px);top:calc(var(--edge-t,8px) + 62px);display:flex;flex-direction:column;gap:12px;pointer-events:none}
+.rp-meters{position:absolute;left:calc(var(--edge-l,10px) + 6px);top:calc(var(--edge-t,8px) + 62px);display:flex;flex-direction:column;gap:9px;pointer-events:none}
+.rp-meters .h3-m{width:calc(32px*var(--s,1));height:calc(32px*var(--s,1));box-shadow:none;background:rgba(18,12,8,.5)}
+.rp-meters .h3-m::before{inset:0;-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px))}
 .rp-bag.over{animation:rpPulse 1s infinite}
 @keyframes rpPulse{50%{transform:scale(1.12);filter:brightness(1.4)}}
 /* ações do lugar: coluna à direita, acima dos controles */
@@ -77,12 +79,12 @@
 .rp-ok{display:flex;align-items:center;gap:6px;padding:6px 18px 6px 8px;border:0;border-radius:24px;text-shadow:0 2px 1px rgba(0,0,0,.45);background:linear-gradient(#b4f08e,#3faa3a 45%,#17621e);box-shadow:inset 0 2px 1px rgba(255,255,255,.5),inset 0 -4px 6px rgba(0,0,0,.28),0 0 0 2.5px #16100b,0 5px 0 2px #0e0a07;color:#fff;font:700 16px var(--font,'Fredoka',sans-serif);cursor:pointer}
 .rp-ok svg{width:26px;height:26px}
 /* telas (mochila, fretes, resultado) */
-.rp-scr{position:absolute;inset:0;z-index:55;display:flex;flex-direction:column;align-items:center;padding:10px 14px;background:linear-gradient(rgba(40,22,10,.94),rgba(20,10,4,.97));overflow:auto;pointer-events:auto;font-family:var(--font,'Fredoka',system-ui,sans-serif)}
-.rp-scr h2{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font:800 22px var(--font,'Fredoka',sans-serif);color:#ffe27a}
-.rp-scr h2 svg{width:32px;height:32px}
-.rp-x{position:absolute;right:12px;top:10px;width:42px;height:42px;border-radius:50%;border:0;background:radial-gradient(circle at 34% 20%,rgba(255,255,255,.42),transparent 38%),linear-gradient(160deg,#ffab98,#cf3726 48%,#7c140c);box-shadow:inset 0 0 0 2px rgba(255,255,255,.2),0 0 0 2.5px #16100b,0 5px 0 2px #0e0a07;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:6px}
+.rp-scr{position:absolute;inset:0;z-index:55;display:flex;flex-direction:column;align-items:center;padding:10px 14px;background:#1d150f;overflow:auto;overscroll-behavior:contain;pointer-events:auto;font-family:var(--font,'Fredoka',system-ui,sans-serif)}
+.rp-scr h2{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font:700 18px var(--font,'Fredoka',sans-serif);color:#ffe27a}
+.rp-scr h2 svg{width:24px;height:24px;color:#ffe27a}
+.rp-x{position:absolute;right:12px;top:8px;width:36px;height:36px;border-radius:50%;border:0;background:radial-gradient(circle at 34% 20%,rgba(255,255,255,.42),transparent 38%),linear-gradient(160deg,#ffab98,#cf3726 48%,#7c140c);box-shadow:inset 0 0 0 2px rgba(255,255,255,.2),0 0 0 2.5px #16100b,0 5px 0 2px #0e0a07;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:6px}
 .rp-cols{display:flex;gap:12px;width:100%;max-width:820px;flex-wrap:wrap;justify-content:center}
-.rp-box{flex:1 1 240px;min-width:220px;padding:10px;border-radius:16px;background:linear-gradient(rgba(96,72,52,.75),rgba(44,30,20,.8));box-shadow:inset 0 2px 1px rgba(255,255,255,.18),0 0 0 2.5px #16100b}
+.rp-box{flex:1 1 240px;min-width:220px;padding:10px;border-radius:16px;background:#33261b;box-shadow:0 0 0 1px #4d3a2a}
 .rp-box h4{display:flex;align-items:center;gap:6px;margin:0 0 6px;font:700 15px var(--font,'Fredoka',sans-serif);color:#ffd88a}
 .rp-box h4 svg{width:22px;height:22px}
 .rp-lvl{display:flex;align-items:center;gap:10px}
@@ -98,6 +100,9 @@
 .rp-inv{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
 .rp-it{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px;border-radius:12px;background:rgba(0,0,0,.25);border:2px solid transparent;font:600 10px/1.1 var(--font,'Fredoka',sans-serif);text-align:center;cursor:pointer;color:#fff}
 .rp-it svg{width:34px;height:34px}
+.rp-scr .rp-it{background:#4a3a2c}
+.rp-scr .rp-it.empty{opacity:1;color:#a4968a}
+.rp-it.empty .it-th{opacity:.4}
 .rp-it b{position:absolute;right:3px;top:2px;font:800 13px var(--font,'Fredoka',sans-serif);color:#ffe27a}
 .rp-it.use{border-color:#45c060}
 .rp-it.empty{opacity:.35}
