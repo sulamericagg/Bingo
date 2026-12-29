@@ -32,19 +32,30 @@ export function feed(b: Mb): void {
     if (b.far) return void b.use(SOFT, c).box(1.14, H * 6, 1.36, x, 0.14 + H * 3, z, 0);
     for (let l = 0; l < 6; l++)
       for (let k = 0; k < 6; k++) {
-        const turn = l % 2 ? 0.05 : -0.05;
+        const id = i * 36 + l * 6 + k;
+        const R = (n: number) => { const h = Math.sin(id * 12.9898 + n * 78.233) * 43758.5453; return h - Math.floor(h) - 0.5; };
+        const turn = (l % 2 ? 0.05 : -0.05) + R(1) * 0.26;
+        const tone = 1 + R(2) * 0.3;
         const px = x + (k % 2 ? 0.285 : -0.285);
         const pz = z - 0.45 + Math.floor(k / 2) * 0.45;
-        b.use(SOFT, c);
-        b.at(px, 0.14 + l * H, pz, () => {
+        const shade = [16, 8, 0].reduce((s, m) => s | (Math.max(0, Math.min(255, Math.round(((c >> m) & 255) * tone))) << m), 0);
+        b.use(SOFT, shade);
+        b.at(px + R(3) * 0.05, 0.14 + l * H, pz + R(4) * 0.05, () => {
           const q = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
           b.surf((u, v) => {
             const a = u * Math.PI * 2;
             const p = v * Math.PI;
             const r = Math.sin(p) ** 0.42;
-            return [q(Math.cos(a), 0.5) * r * 0.295, 0.13 - Math.cos(p) * 0.13, q(Math.sin(a), 0.5) * r * 0.235];
+            // amasso: um lado cedeu, o meio estufa e a boca costurada fica murcha
+            const dent = 1 + R(5) * 0.16 * Math.cos(a + R(6) * 6) + 0.05 * Math.sin(a * 3 + R(7) * 6);
+            const top = Math.max(0, -Math.cos(p));
+            return [q(Math.cos(a), 0.5) * r * 0.295 * dent, 0.13 - Math.cos(p) * 0.13 + top * (R(8) * 0.05 * Math.cos(a) - 0.012), q(Math.sin(a), 0.5) * r * 0.235 * (2 - dent)];
           }, b.lo ? 8 : 14, b.lo ? 4 : 6, { crease: 70, flip: true });
-          if (l === 5) b.use(SOFT, 0xf4ead2).box(0.26, 0.008, 0.2, 0, 0.262, 0, 0);
+          // nem todo saco caiu com o rótulo para cima; cada marca tem o seu
+          if (l === 5 && R(9) > -0.12) {
+            b.use(SOFT, [0xe9dcbc, 0xc9d8a4, 0xe6c79a][i % 3]).box(0.2, 0.008, 0.15, R(10) * 0.08, 0.256, R(11) * 0.05, 0, R(8) * 0.1, R(12) * 0.5);
+            b.use(SOFT, [0x7a3b1d, 0x3f6b35, 0x9c2f22][i % 3]).box(0.12, 0.004, 0.05, R(10) * 0.08, 0.262, R(11) * 0.05, 0, R(8) * 0.1, R(12) * 0.5);
+          }
         }, 0, turn);
       }
   });

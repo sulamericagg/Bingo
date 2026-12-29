@@ -17,8 +17,31 @@ export const HX = 1.165;
 /** centro e inclinação do quadro de instrumentos */
 export const CLUSTER = { at: [0.56, 2.298, 5.322] as P3, rx: -0.36 };
 /** tela do meio */
-export const NAV = { at: [0.14, 2.42, 5.3] as P3, w: 0.27, h: 0.165, rx: -0.2, ry: Math.PI - 0.4 };
+export const NAV = { at: [0.03, 2.325, 5.225] as P3, w: 0.36, h: 0.21, rx: -0.32, ry: Math.PI - 0.48 };
 
+/** retângulo de canto redondo, com a imagem inteira de ponta a ponta */
+function rounded(w: number, h: number, r: number): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2 + r, -h / 2);
+  s.lineTo(w / 2 - r, -h / 2).absarc(w / 2 - r, -h / 2 + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(w / 2, h / 2 - r).absarc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2, false);
+  s.lineTo(-w / 2 + r, h / 2).absarc(-w / 2 + r, h / 2 - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(-w / 2, -h / 2 + r).absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false);
+  return s;
+}
+/** aparelho: moldura preta fina de canto redondo em volta da tela (que também arredonda) */
+export function navCase(screen: THREE.Mesh, w: number, h: number): void {
+  const g = new THREE.ShapeGeometry(rounded(w, h, 0.011), 8);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
+  screen.geometry.dispose();
+  screen.geometry = g;
+  const c = new THREE.ExtrudeGeometry(rounded(w + 0.013, h + 0.013, 0.017), { depth: 0.011, bevelEnabled: true, bevelThickness: 0.0025, bevelSize: 0.0025, bevelSegments: 3, curveSegments: 8 });
+  const box = new THREE.Mesh(c, new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.42, metalness: 0.1 }));
+  box.position.z = -0.0145;
+  screen.add(box);
+}
 /** corcova sobre os instrumentos */
 const hood = (x: number) => ss(0.16, 0.3, x) * (1 - ss(0.82, 0.96, x));
 /** o meio do painel vira para o motorista */
@@ -76,50 +99,6 @@ function vent(b: Mb, x: number, k: number, r: number): void {
     b.use(tr('escovado'), 0x9aa1a8).lathe([[r * 0.24, -0.01], [r * 0.24, 0.004], [r * 0.18, 0.008], [0, 0.009]], 'z', 0, 0, 0, 28);
   }, 0.02, Math.PI);
 }
-/** botão giratório com marca e anel de luz */
-function knob(b: Mb, x: number, k: number, r: number, turn: number): void {
-  const p = onDash(x, k, 0.001);
-  b.at(p[0], p[1], p[2], () => {
-    b.use(tr('liso', 'led'), 0xffffff, 1).lathe([[r * 1.3, 0], [r * 1.26, 0.0018], [r * 1.18, 0]], 'z', 0, 0, 0, 40);
-    b.use(tr('plastico'), 0x17191c).lathe([[r * 1.1, 0], [r * 1.05, 0.016], [r * 0.95, 0.02]], 'z', 0, 0, 0, 40);
-    b.use(tr('escovado'), 0xb6bcc2).lathe([[r * 0.97, 0.0195], [r * 0.9, 0.0215], [0, 0.0205]], 'z', 0, 0, 0, 40);
-    b.fine(() => {
-      b.use(tr('plastico'), 0x202327);
-      for (let i = 0; i < 28; i++) b.at(0, 0, 0.009, () => b.box(0.0016, 0.0022, 0.013, r * 1.08, 0, 0, 0), 0, 0, (i / 28) * 6.2832);
-      b.at(0, 0, 0, () => b.use(tr('liso', 'direto', 0.5), 0xffffff, 0.6).box(0.0022, r * 0.42, 0.001, 0, r * 0.66, 0.0215, 0), 0, 0, turn);
-    });
-  }, 0.12, Math.PI);
-}
-/** teclas com símbolo aceso; g = desenho */
-type Glyph = 'risco' | 'cruz' | 'onda' | 'tri' | 'sol' | 'quad' | 'pisca' | 'diag';
-function glyph(b: Mb, g: Glyph, s: number, z: number): void {
-  const t = s * 0.13;
-  const li = (x: number, y: number, w: number, a = 0) => b.box(w, t, 0.0006, x, y, z, 0, 0, 0, a);
-  if (g === 'risco') for (const y of [-0.5, 0, 0.5]) li(0, y * s, s * 1.3);
-  else if (g === 'cruz') {
-    li(0, 0, s * 1.3);
-    li(0, 0, s * 1.3, Math.PI / 2);
-  } else if (g === 'onda') for (const x of [-0.5, 0, 0.5]) b.tube([[x * s, -s * 0.7, z], [x * s + s * 0.18, -s * 0.25, z], [x * s - s * 0.18, s * 0.25, z], [x * s, s * 0.7, z]], t * 0.45, 5, 3);
-  else if (g === 'tri') for (let i = 0; i < 3; i++) b.at(0, -s * 0.1, 0, () => li(0, -s * 0.38, s * 1.4), 0, 0, (i / 3) * 6.2832);
-  else if (g === 'sol') {
-    b.lathe([[s * 0.34, z], [s * 0.3, z + 0.0004], [0, z + 0.0004]], 'z', 0, 0, 0, 16);
-    for (let i = 0; i < 8; i++) b.at(0, 0, 0, () => li(s * 0.66, 0, s * 0.28), 0, 0, (i / 8) * 6.2832);
-  } else if (g === 'quad') for (let i = 0; i < 4; i++) b.at(0, 0, 0, () => li(0, s * 0.55, s * 1.2), 0, 0, (i / 4) * 6.2832);
-  else if (g === 'pisca') for (const d of [1, -1]) for (const e of [1, -1]) li(d * s * 0.62, e * s * 0.24, s * 0.72, -d * e * 0.72);
-  else for (const x of [-0.4, 0.4]) li(x * s, 0, s * 1.2, 0.9);
-}
-function keys(b: Mb, x0: number, k: number, list: Glyph[], w = 0.034, h = 0.026): void {
-  list.forEach((g, i) => {
-    const p = onDash(x0 - i * (w + 0.003), k, 0.002);
-    b.at(p[0], p[1], p[2], () => {
-      b.use(tr('plastico'), 0x1a1c1f).box(w, h, 0.012, 0, 0, 0, 0.003);
-      b.use(tr('liso', 'direto', 0.5), g === 'tri' ? 0xff3420 : 0xe9eef2, 0.55);
-      glyph(b, g, h * 0.28, 0.0064);
-      b.use(tr('liso', 'led'), 0xffffff, 1).box(w * 0.34, 0.0012, 0.0006, 0, -h * 0.38, 0.0063, 0);
-    }, 0.06, Math.PI);
-  });
-}
-
 export function dashboard(b: Mb): void {
   if (b.far) return;
   b.edge = 0;
@@ -140,10 +119,9 @@ export function dashboard(b: Mb): void {
   const fr = (x0: number, x1: number) => {
     b.use(tr('madeira', 'friso', 0.22), 0xffffff);
     smooth(b, (u, v) => onDash(x0 + (x1 - x0) * v, 6.05 + 0.95 * u, 0.0045 * Math.sin(Math.min(1, Math.max(0, u)) * Math.PI) ** 0.4), 9, 60);
-    for (const k of [6.02, 7.03]) b.use(tr('liso', 'direto', 0.14, 1), 0xd5dade).tube(Array.from({ length: 30 }, (_, i) => onDash(x0 + (x1 - x0) * (i / 29), k, 0.002)), 0.0021, 7, 2);
-    b.use(tr('liso', 'led'), 0xffffff, 1).tube(Array.from({ length: 30 }, (_, i) => onDash(x0 + (x1 - x0) * (i / 29), 7.16, 0.0012)), 0.0013, 6, 2);
+    for (const k of [6.02, 7.03]) b.use(tr('liso', 'direto', 0.14, 1), 0xd5dade).tube(Array.from({ length: 30 }, (_, i) => onDash(x0 + (x1 - x0) * (i / 29), k, 0.0015)), 0.0038, 7, 2);
   };
-  fr(-0.12, -1.13);
+  fr(-0.36, -1.13);
   fr(1.13, 0.92);
   // moldura dos instrumentos
   b.at(CLUSTER.at[0], CLUSTER.at[1], CLUSTER.at[2], () => {
@@ -153,23 +131,13 @@ export function dashboard(b: Mb): void {
     b.box(0.56, 0.24, 0.02, 0, 0, -0.014, 0.004);
   }, -CLUSTER.rx, Math.PI, 0);
   // tela do meio: moldura fina e botões de atalho
-  b.at(NAV.at[0], NAV.at[1], NAV.at[2], () => {
-    b.use(tr('liso', 'direto', 0.16), 0x08090b).box(NAV.w + 0.028, NAV.h + 0.024, 0.02, 0, 0, -0.0115, 0.007);
-    b.use(tr('liso', 'direto', 0.14, 1), 0xc3c9ce);
-    for (const s of [1, -1]) b.box(NAV.w + 0.03, 0.0022, 0.012, 0, s * (NAV.h / 2 + 0.0125), -0.006, 0.0008);
-    b.use(tr('plastico', 'painel2'), 0xffffff).box(0.1, 0.09, 0.05, 0, -0.02, -0.036, 0.02).box(0.045, 0.24, 0.035, 0, -0.15, -0.045, 0.012);
-  }, 0, NAV.ry, 0);
+  b.at(NAV.at[0], NAV.at[1], NAV.at[2], () => b.at(0, 0, 0, () => {
+    // suporte: junta atrás do aparelho e haste até o painel (o aparelho em si é `navCase`)
+    b.use(tr('plastico', 'direto', 0.5), 0x101214).cyl(0.03, 0.03, 'z', 0, -0.02, -0.03, 20, 0.004).box(0.05, 0.14, 0.022, 0, -0.08, -0.05, 0.008);
+  }, NAV.rx), 0, NAV.ry, 0);
   // difusores
   vent(b, 1.03, 6.55, 0.05);
   vent(b, -1.03, 5.7, 0.05);
-  vent(b, -0.3, 5.7, 0.046);
-  // clima e teclas no meio
-  knob(b, 0.145, 7.55, 0.021, 0.9);
-  knob(b, -0.045, 7.55, 0.021, -0.7);
-  keys(b, 0.088, 7.55, ['onda', 'risco'], 0.036, 0.024);
-  keys(b, 0.155, 8.45, ['tri', 'sol', 'diag', 'pisca', 'quad', 'onda'], 0.036, 0.026);
-  keys(b, 0.155, 9.05, ['risco', 'cruz', 'quad', 'sol', 'risco', 'diag'], 0.036, 0.026);
-  keys(b, 0.93, 8.3, ['sol', 'pisca', 'risco'], 0.034, 0.026);
   // porta-luvas: rasgo e puxador
   b.fine(() => {
     const q: P3[] = [[-0.3, 7.6], [-0.3, 9.8], [-0.34, 10], [-1.0, 10], [-1.04, 9.8], [-1.04, 7.6], [-1.0, 7.45], [-0.34, 7.45], [-0.3, 7.6]].map(([x, k]) => onDash(x, k, 0.0004));
@@ -199,11 +167,6 @@ export function dashboard(b: Mb): void {
       const s = Math.sin(a);
       return [0.56 + Math.sign(c) * Math.abs(c) ** 0.7 * w, 2.232 - t * 0.55 + Math.sign(s) * Math.abs(s) ** 0.7 * h, 5.122 + t + Math.sign(s) * Math.abs(s) ** 0.7 * h * 0.62] as P3;
     })), 40);
-    for (const s of [1, -1]) {
-      b.use(tr('plastico'), 0x17191c).tube([[0.56 + s * 0.05, 2.225, 5.14], [0.56 + s * 0.12, 2.24, 5.13], [0.56 + s * 0.185, 2.262, 5.115]], 0.0075, 12, 5);
-      b.use(tr('plastico'), 0x101113).tube([[0.56 + s * 0.15, 2.25, 5.123], [0.56 + s * 0.2, 2.267, 5.111]], 0.0098, 14, 1);
-      b.use(tr('liso', 'direto', 0.5), 0xe9eef2, 0.35).box(0.02, 0.0016, 0.001, 0.56 + s * 0.175, 2.2595, 5.1065, 0);
-    }
     // pedais
     for (const [x, w, h] of [[0.4, 0.06, 0.09], [0.55, 0.075, 0.075], [0.7, 0.055, 0.2]] as P3[]) {
       b.use(tr('escovado'), 0xb9bfc5).box(w, h, 0.008, x, 1.46 + h * 0.2, 5.33, 0.003, -0.7);

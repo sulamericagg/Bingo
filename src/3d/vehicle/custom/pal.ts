@@ -1,5 +1,6 @@
 /* CAMINHÃO DO AMIGO — a mesma carroceria do caminhão completo, sem o interior: leve para ter vários na estrada. */
 import * as THREE from 'three';
+import { newPlate } from '../../model/decals';
 import { cab, chassis, grille, SEMI } from '../../../games/garimpo/models/semi';
 import { solidMat } from '../../model/mats';
 import { part } from '../../model/mb';
@@ -13,6 +14,7 @@ export interface Pal {
   mat: THREE.Material;
 }
 export function buildPal(l: TruckLook): Pal {
+  newPlate();
   const root = new THREE.Group();
   const paint = paintMat();
   const dress = (o: THREE.Object3D) => {

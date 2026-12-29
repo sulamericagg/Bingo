@@ -330,3 +330,32 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] B8 Caminhão limpo tem de valer alguma coisa (proposta em docs/OURO-BRASIL.md).
 - [ ] B9 Multa sem pagar: não sai do estado (posto fiscal na divisa).
 - [ ] B10 A mega viagem também online, em comboio; e viagem aleatória.
+- [ ] B11 A viagem gigante cruza o Brasil PELO MEIO, da fronteira (Santana do Livramento) até Boa Vista, nunca costeando nem saindo do país. Medido pelas BRs: uns 7.307 km.
+- [ ] B12 Só as BRs famosas, não todas as estradas: uma rede que liga todas as capitais; atalho é escolha nossa. No Rio, passar pela beira do mar (Copacabana).
+- [ ] B13 Mural sempre com 5 fretes de tamanhos misturados: 2 grandes e 3 menores (média, pequena e bem pequena, como a de 21 km do vídeo dele), trocando em tempo real.
+- [ ] B14 Frete com coleta em mais de um lugar: sai de Livramento, em Palmas pega a segunda parte (vira bitrem) e segue até Boa Vista.
+- [ ] B15 Transamazônica: barral com a física de lama do Garimpo. Temporal atola e enche; esperar a água baixar ou arriscar; reduzida; guincho em árvore ou em outro caminhão; online, um puxa o outro; sozinho, dá para sair tentando.
+- [ ] A6 Escolher o personagem entre muitos PRONTOS (sem montar peça por peça). O escolhido nunca aparece como funcionário para contratar.
+- [ ] A7 Funcionário faz a viagem pela pessoa: leva o DOBRO do tempo dela, corre com o celular desligado e, ao voltar, está concluída ou mostra quanto falta. Vários ao mesmo tempo, mas cada um precisa de um caminhão livre: 10 funcionários e 2 caminhões = 2 viagens. É para isso que servem os escritórios.
+
+## Ouro Truck: a SERRA, a mecânica e o PX (ordem de 29/12; fotos de referência 832d9339, 554e704c, a305ece2, 4915afcf, 12421814, 604e0979)
+- [ ] S7 Subida pesa: carregado, o caminhão perde velocidade e pede marcha; hoje sobe a serra correndo demais.
+- [ ] S8 Descida: freio esquenta, solta fumaça, perde força e pode falhar; freio motor e marcha baixa seguram. Caminhão velho com supercarga é arriscado, e o jogo avisa antes.
+- [ ] S9 Área de escape: só funciona como tal quando o caminhão está mesmo sem freio. Entra na caixa de brita, afunda, fumaça, câmera de cinema; o guincho tira, troca pneu, conserta, e a viagem segue.
+- [ ] S10 Temperatura do motor: água do radiador e óleo gastam na viagem longa; abrir o capô e completar com o galão, vendo o motor.
+- [ ] S11 Tela de diagnóstico: caminhão de lado com o capô aberto, bolinhas nas peças, estado e níveis de cada uma.
+- [ ] S12 PX (rádio) no lugar do bate-papo por voz: botão com o desenho do PX, só duas opções, Próximos e Geral (sem limite). Longe não abaixa: falha e chia até sobrar só o chiado. Dá para desligar ou aumentar a potência.
+- [ ] S13 Pedágio, túnel, serra e placas como nas fotos.
+
+## Jangada: barco furado
+- [ ] J8 Tiro, pedra ou bicho abre buraco no casco no ponto certo; a água entra por ali e enche; tábua e martelo tapam; balde joga a água fora; cheio demais, afunda.
+
+## Capas (ordem de 29/12)
+- [ ] L3 11 capas do dono, sem gerar versão nova: fabrica, rally, orbit, tycoon, band, floresta, cor, lugar, desenho, studio, cinema. 16:9 Full HD, título e botões por cima como peças separadas, sem cortar. AS IMAGENS NÃO CHEGARAM: nesta mensagem vieram só as 6 fotos do caminhão. Pedidas de novo.
+
+## Retorno do dono sobre a cabine (29/12, print c-1.jpg): REPROVADA
+- [ ] O16 Braços e pulsos quebrados na direção: refazer com mão, pulso e braço em linha, ou esconder os braços.
+- [ ] O17 GPS feio: refazer como aparelho de verdade, limpo e nítido.
+- [ ] O14 (mudou) A cabine NÃO é interativa: a pessoa toca só nos botões da tela; o painel apenas acompanha.
+- Uso do chat em 93%: equipes salvaram e pausaram, menos viagem e aplicativo próprio. Retomar por SendMessage; cada uma anotou o próximo passo no seu documento.
+- [ ] S14 Segredo do trânsito (dono, 29/12): carros mudam de cor e nunca têm cor chamativa, para ninguém ver repetição nem defeito. Feito em src/3d/road (fleetColor, repinta ao voltar); falta ver rodando na estrada. Vale também para casas, roupas e caminhões parados.

@@ -6,6 +6,7 @@
  *  Acessório não custa chamada de desenho: tudo entra na malha da cabine ou na do chassi.
  * ============================================================ */
 import * as THREE from 'three';
+import { newPlate } from '../../model/decals';
 import { solidMat } from '../../model/mats';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { anchor } from '../../model/rig';
@@ -97,6 +98,7 @@ function halos(l: Lamp[]): THREE.Mesh {
 const same = (a: Pick | null | undefined, c: Pick | null | undefined) => (!a && !c) || (!!a && !!c && a.id === c.id && a.size === c.size && a.finish === c.finish);
 
 export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
+  const tag = newPlate();
   const def = CHASSIS[spec.chassis] ?? CHASSIS.avancado;
   const mat = o.mat ?? solidMat();
   const col = { body: o.body ?? 0xc2261c, trim: o.trim ?? 0xf3ead6 };
@@ -119,6 +121,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   };
   const draw = (k: 'cab' | 'chassis') => {
     const lamps: Lamp[] = [];
+    newPlate(tag);
     let first = true;
     const g = part((b: Mb) => {
       const c: Ctx = { ...col, lamps: first ? lamps : null };

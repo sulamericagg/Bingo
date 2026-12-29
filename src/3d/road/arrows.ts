@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Road } from './road';
 
-const GAP = 2.6;
+const GAP = 3;
 const MAX = 48;
 const O = [0, 0, 0, 0, 0];
 const _m = new THREE.Matrix4();
@@ -36,11 +36,12 @@ export class Arrows {
   private at: [number, number, number][] = [];
   private key = '';
   private t = 0;
+  private wide: number[] = [];
   constructor(
     group: THREE.Object3D,
     private road: Road,
   ) {
-    const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     this.mesh = new THREE.InstancedMesh(shape(), m, MAX);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
@@ -58,6 +59,7 @@ export class Arrows {
     this.key = key;
     this.at.length = 0;
     this.mesh.count = 0;
+    this.wide.length = 0;
     if (!p) return;
     const smooth = (k: number) => k * k * (3 - 2 * k);
     let left = GAP * 0.5;
@@ -88,7 +90,7 @@ export class Arrows {
       const pitch = Math.atan2(road.ground(s + h, l, O[1]) - y, h) * Math.cos(a);
       road.sample(s, O);
       _q.setFromEuler(_e.set(-pitch, O[3] + a, 0, 'YXZ'));
-      mesh.setMatrixAt(i, _m.compose(_p.set(O[0] + Math.cos(O[3]) * l, y + 0.05, O[2] - Math.sin(O[3]) * l), _q, _k.set(1, 1, 1)));
+      mesh.setMatrixAt(i, _m.compose(_p.set(O[0] + Math.cos(O[3]) * l, y + 0.05, O[2] - Math.sin(O[3]) * l), _q, _k.set(1.7, 1, 1.9)));
     });
     mesh.count = this.at.length;
     mesh.instanceMatrix.needsUpdate = true;
@@ -96,11 +98,19 @@ export class Arrows {
   step(dt: number, s: number, lat: number): void {
     if (!this.at.length) return;
     this.t += dt;
-    const n = this.at.length;
     this.at.forEach(([a, l], i) => {
       const run = 0.5 + 0.5 * Math.cos(((i / 6 - this.t * 1.1) % 1) * Math.PI * 2);
       const near = Math.min(1, Math.max(0, (Math.hypot(a - s, l - lat) - 1.5) / 3));
-      this.mesh.setColorAt(i, _c.setRGB(0.05, 0.95, 0.3).multiplyScalar((0.35 + 0.65 * run) * near * (i === n - 1 ? 1.2 : 1)));
+      // perto do caminhão encolhe até sumir
+      const e = this.mesh.instanceMatrix.array as Float32Array;
+      const w = this.wide[i] ?? 1;
+      const q = Math.max(0.001, near) / w;
+      if (Math.abs(q - 1) > 0.01) {
+        for (const o of [0, 1, 2, 8, 9, 10]) e[i * 16 + o] *= q;
+        this.wide[i] = Math.max(0.001, near);
+        this.mesh.instanceMatrix.needsUpdate = true;
+      }
+      this.mesh.setColorAt(i, _c.setRGB(0.05, 0.95, 0.3).multiplyScalar(0.62 + 0.38 * run));
     });
     this.mesh.instanceColor!.needsUpdate = true;
   }

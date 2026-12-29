@@ -5,6 +5,7 @@
  *  Baú e pipa vão em cima do caminhão de chassi longo (models/semi.ts, buildSemi(cor, true)).
  * ============================================================ */
 import * as THREE from 'three';
+import { newPlate } from '../../../3d/model/decals';
 import { wing } from '../../../3d/model/auto';
 import { S } from '../../../3d/model/mats';
 import { clamp, mix, type Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
@@ -118,6 +119,7 @@ function landing(z: number, top: number): THREE.Object3D {
 /* ------------------------------ graneleira ------------------------------ */
 /** carreta graneleira: caixa de chapa ondulada com colunas, arcos para a lona e ganchos */
 export function buildGrain(len: number, last: boolean, idx: number): TrailerParts {
+  newPlate();
   const root = new THREE.Group();
   const r = 0.5;
   const front = len + 0.55;
@@ -238,6 +240,7 @@ export interface LowboyParts extends TrailerParts {
 }
 /** prancha rebaixada de 3 eixos com pescoço de ganso, piso de madeira e rampas de mola */
 export function buildLowboy(len: number): LowboyParts {
+  newPlate();
   const root = new THREE.Group();
   const r = 0.4;
   const D = LOW.deck;
