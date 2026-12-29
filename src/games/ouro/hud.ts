@@ -5,7 +5,6 @@ import { t } from '../../i18n';
 import { ensureHudDefs, H3I, SteerWheel, type H3Icon } from '../../ui/hud3d';
 import { bindButton, type BoundButton } from '../../ui/touch';
 import { surfaceOf, type TouchClaimer } from '../../ui/touch/surface';
-import type { Piece } from '../../3d/vehicle/custom/switches';
 import { G, type Glyph } from './glyphs';
 import { type Alert, dist } from './phone';
 
@@ -34,8 +33,6 @@ export interface HudOn {
   /** telefone: som, só tela, desligado */
   phone(): void;
   /** peça da cabine debaixo do dedo (só de dentro) e a mão que vai até ela */
-  touch(x: number, y: number): { n: Piece; up: boolean } | null;
-  reach(n: Piece): void;
   radio(): void;
   air(): void;
   act(): void;
@@ -383,36 +380,14 @@ export class Hud implements TouchClaimer {
     this.pid = e.pointerId;
     this.px = this.x0 = x;
     this.py = this.y0 = y;
-    this.t0 = performance.now();
     this.far = false;
   }
   private cab = false;
   private x0 = 0;
   private y0 = 0;
-  private t0 = 0;
   /** o dedo já andou: é olhar em volta, não apertar */
   private far = false;
-  private piece: { n: Piece; up: boolean } | null = null;
-  /** toque curto numa peça da cabine: a mão vai até ela e ela faz o que faz */
-  private press(n: Piece, up: boolean): void {
-    const { on } = this;
-    on.reach(n);
-    sfx.click();
-    if (n === 'radio') on.radio();
-    else if (n === 'hazard') on.hazard();
-    else if (n === 'air') on.air();
-    else if (n === 'lamp') on.lamp();
-    else if (n === 'key') on.key();
-    else if (n === 'window' || n === 'glass') on.win();
-    else if (n === 'hand') on.hand();
-    else if (n === 'ret') on.retarder();
-    else if (n === 'blink') on.blink(up ? 1 : -1);
-    else if (n === 'wiper') on.wiper();
-    else if (n === 'nav') on.nav();
-    else if (n === 'phone') on.phone();
-  }
   move(_e: PointerEvent, x: number, y: number): void {
-    if (this.piece?.n === 'horn') return;
     if (!this.far && Math.hypot(x - this.x0, y - this.y0) < 10) return;
     this.far = true;
     this.on.look(x - this.px, y - this.py);
@@ -421,10 +396,6 @@ export class Hud implements TouchClaimer {
   }
   up(): void {
     this.pid = -1;
-    const p = this.piece;
-    this.piece = null;
-    if (p?.n === 'horn') this.on.horn(false);
-    else if (p && !this.far && performance.now() - this.t0 < 450) this.press(p.n, p.up);
   }
   destroy(): void {
     window.removeEventListener('keydown', this.kd);

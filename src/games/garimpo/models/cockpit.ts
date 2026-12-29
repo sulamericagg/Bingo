@@ -306,12 +306,8 @@ export interface CockpitSpec {
   screen?: { at: P3; w: number; h: number; rx: number; ry: number };
   /** retrovisor: vidro (centro, medidas, giro) e o ponto de onde a câmera de trás olha; out = abre para fora (rad) */
   mirror?: MirrorSpec;
-  /** ombros a partir do olho (metade esquerda) e cores próprias da luva e da manga */
-  limb?: P3;
-  /** motorista de verdade: 9h15, pulso em linha com o antebraço, mão que troca de lugar no aro */
-  driver?: boolean;
-  glove?: number;
-  shirt?: number;
+  /** sem braços: só o volante gira (os braços vêm do corpo de src/3d/people, por `socket()`) */
+  bare?: boolean;
   /** nível de qualidade a partir do qual o espelho mostra a vista de trás de verdade (padrão 2) */
   mirrorMin?: number;
   /** o do outro lado (só com a cabine completa) */
@@ -351,6 +347,20 @@ export interface CockpitIn {
 }
 const LIMB: P3 = [0.2, -0.3, -0.1];
 
+/** o que o corpo do motorista precisa para segurar o volante */
+export interface WheelSocket {
+  /** centro, raio do aro (m) e inclinação (rad) */
+  at: P3;
+  r: number;
+  tilt: number;
+  /** giro no batente e giro agora (rad, + = direita, relógio visto do banco) */
+  max: number;
+  angle: number;
+  /** olho do motorista */
+  eye: P3;
+  /** nó que gira: filho dele acompanha o aro */
+  node: THREE.Object3D;
+}
 export class Cockpit {
   readonly root = new THREE.Group();
   private arms: Arms | null = null;
@@ -474,15 +484,16 @@ export class Cockpit {
     }
     const su = r.shadowMap.autoUpdate;
     const prev = r.getRenderTarget();
-    const arms = this.arms!.group.visible;
+    const arms = !!this.arms?.group.visible;
     r.shadowMap.autoUpdate = false;
-    m.mesh.visible = this.arms!.group.visible = false;
+    m.mesh.visible = false;
+    if (this.arms) this.arms.group.visible = false;
     r.setRenderTarget(m.rt);
     r.render(scene, m.cam);
     r.setRenderTarget(prev);
     r.shadowMap.autoUpdate = su;
     m.mesh.visible = true;
-    this.arms!.group.visible = arms;
+    if (this.arms) this.arms.group.visible = arms;
   }
   private mkMirror(o: MirrorSpec): Mir {
     const g = new THREE.PlaneGeometry(o.w, o.h);
@@ -517,14 +528,14 @@ export class Cockpit {
 
   /** liga/desliga as mãos (só em 1ª pessoa) na cor do jogador */
   show(on: boolean, color = this.color): void {
-    if (on && (!this.arms || color !== this.color)) {
+    if (on && !this.o.bare && (!this.arms || color !== this.color)) {
       if (this.arms) this.root.remove(this.arms.group);
       this.color = color;
       const [x, y, z] = this.o.eye;
-      const [a, b, c] = this.o.limb ?? LIMB;
+      const [a, b, c] = LIMB;
       const reach = this.o.wheel ? Math.hypot(this.o.wheel.at[1] - y - b, this.o.wheel.at[2] - z - c) : 0.5;
-      const l = Math.max(0.27, reach * (this.o.driver ? 0.47 : 0.52));
-      this.arms = new Arms(this.o.glove ?? color, [[x + a, y + b, z + c], [x - a, y + b, z + c]], l, l * 0.95, 1.15, 0.018, false, this.o.shirt, !!this.o.driver);
+      const l = Math.max(0.27, reach * 0.52);
+      this.arms = new Arms(color, [[x + a, y + b, z + c], [x - a, y + b, z + c]], l, l * 0.95);
       this.root.add(this.arms.group);
     }
     if (this.arms) this.arms.group.visible = on;
@@ -543,11 +554,10 @@ export class Cockpit {
       // + = direita: visto do banco, o volante gira no sentido do relógio
       const a = this.st * wh.turn;
       (this.wheel.userData.spin as THREE.Object3D).rotation.z = -a;
-      if (this.on) {
+      if (this.on && this.arms) {
         // as mãos acompanham até uns 40° e o aro corre por dentro delas
         const h = Math.max(-0.7, Math.min(0.7, a * 0.6));
-        if (this.o.driver) this.shuffle(dt, a, wh.r);
-        else for (const q of [0, 1] as const) {
+        for (const q of [0, 1] as const) {
           const s = q ? -1 : 1;
           const f = (q ? Math.PI - 0.3 : 0.3) + h;
           const c = Math.cos(f);
@@ -572,7 +582,8 @@ export class Cockpit {
     if (!this.on) return;
     this.dash?.draw(dt, (x, w, h) => drawGauges(x, w, h, i.gauges));
     if (i.map) this.screen?.draw(dt, i.map);
-    const A = this.arms!;
+    const A = this.arms;
+    if (!A) return;
     if (this.sticks.length) {
       A.follow(0, this.grips[0]);
       A.follow(1, this.grips[1]);
@@ -587,63 +598,14 @@ export class Cockpit {
         A.hand[1].position.z -= Math.sin(e * Math.PI) * 0.08;
       }
     }
-    if (this.away) {
-      // a mão larga o volante, vai até a peça num arco e volta
-      const w = this.away;
-      w.t += dt;
-      const e0 = w.t < 0.2 ? w.t / 0.2 : w.t < 0.42 ? 1 : Math.max(0, 1 - (w.t - 0.42) / 0.26);
-      const e = e0 * e0 * (3 - 2 * e0);
-      A.follow(w.hand, w.o, e);
-      A.hand[w.hand].position.z -= Math.sin(e * Math.PI) * 0.07;
-      if (w.t > 0.68) this.away = null;
-    }
     A.solve();
   }
 
-  /** onde cada mão está no aro (rad a partir de 9h15), giro do volante em que pegou, e a troca em andamento */
-  private hh = [0, 0];
-  private gi = [0, 0];
-  private sw = [{ t: 0, from: 0 }, { t: 0, from: 0 }];
-  /** a mão vai com o aro até uns 60° (mais que isso o braço tapa o navegador); no fim solta, volta por cima dele e pega de novo. Uma de cada vez */
-  private shuffle(dt: number, a: number, r: number): void {
-    const T = 0.24;
-    for (const q of [0, 1] as const) {
-      const s = q ? -1 : 1;
-      const lo = q ? -1.05 : -0.5;
-      const hi = q ? 0.5 : 1.05;
-      const m = this.sw[q];
-      const free = m.t <= 0 && this.sw[1 - q].t <= 0;
-      let h = a - this.gi[q];
-      const home = Math.abs(a) < 0.12 && Math.abs(h) > 0.16;
-      if (free && (h > hi || h < lo || home)) {
-        m.t = T;
-        m.from = this.hh[q];
-        this.gi[q] = a - (home ? a : Math.sign(h) * -(h > 0 === !q ? 0.25 : 0.4));
-        h = a - this.gi[q];
-      }
-      h = Math.max(lo, Math.min(hi, h));
-      let up = 0;
-      if (m.t > 0) {
-        m.t -= dt;
-        const e = Math.min(1, 1 - Math.max(0, m.t) / T);
-        up = Math.sin(e * Math.PI) * 0.05;
-        h = m.from + (h - m.from) * e * e * (3 - 2 * e);
-      }
-      this.hh[q] = h;
-      const f = (q ? Math.PI - 0.06 : 0.06) + h;
-      const c = Math.cos(f);
-      const n = Math.sin(f);
-      gripTo(this.g[q], s as 1 | -1, [c * r, n * r, -up], [-n * s, c * s, 0], [c * 0.3, -0.2, -0.95]);
-    }
-  }
-  /** maior dobra de pulso agora (rad) */
-  get bend(): number {
-    return this.arms?.bend ?? 0;
-  }
-  private away: { o: THREE.Object3D; hand: 0 | 1; t: number } | null = null;
-  /** leva uma das mãos até `o` (base de gripTo) e volta para o volante */
-  touch(o: THREE.Object3D, hand: 0 | 1): void {
-    this.away = { o, hand, t: 0 };
+  /** encaixe dos braços no volante, no espaço de `root` (= o de `parent`; metros, +z = frente do caminhão, +x = esquerda do motorista).
+   *  Ponto do aro na hora f (0 = esquerda, π/2 = alto): at + Rx(tilt)·(cos f·r, sen f·r, 0). Chamar depois de tick(). */
+  socket(): WheelSocket | null {
+    const w = this.o.wheel;
+    return w ? { at: w.at, r: w.r, tilt: w.rx, max: w.turn, angle: this.st * w.turn, eye: this.o.eye, node: this.wheel!.userData.spin as THREE.Object3D } : null;
   }
   /** câmera no olho do motorista; yaw/pitch = arrasto do jogador */
   camera(cam: THREE.PerspectiveCamera, yaw = 0, pitch = 0): void {
