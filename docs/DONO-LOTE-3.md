@@ -219,7 +219,7 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] C3 Barras de vida/fome/sede bem mais finas. Ícone do item sempre tirado do modelo 3D.
 - [ ] C4 Terceira pessoa igual em todos os jogos; o boneco não pode ficar atrás do HUD. Referência de movimento: a Fábrica do Bloop Pink ("melhor que dos outros").
 - [ ] C5 Correr empurrando e travando o controle para a frente.
-- [ ] C6 Botão de amigos atrapalha e muda de lugar: fixo, pequeno, na borda.
+- ✅ C6 Botão de amigos atrapalha e muda de lugar: fixo, pequeno, na borda. **(posição medida jogando a Jangada: muda uma vez do menu para o jogo e não sai mais)**
 - [ ] C7 Tudo que fica no chão segue a inclinação do terreno (caranguejo, baú, flor, grama, objetos), e as patas pisam no lugar certo.
 - [ ] C8 Tocar de novo no item escolhido esvazia a mão: ele não gostou na Jangada. Não esvaziar no segundo toque.
 
@@ -260,12 +260,12 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] D10 Raio atravessou 3 ou 4 estruturas: bloquear e quebrar aos poucos. Dá para atravessar janela de vidro. Boneco mole ao cair.
 
 ## Ouro Truck (prioridade 1: "tem que investir bastante nesse jogo")
-- [ ] O1 Caminhão não dirige sozinho: automático só de VELOCIDADE, com + e −.
-- [ ] O2 Física: suspensão e cabine mexendo, peso, ré que funciona. Montanha é sólida.
+- [ ] O1 (pronto em wip/viagem, viagem inteira por toque repetida por mim; falta juntar e celular real) Caminhão não dirige sozinho: automático só de VELOCIDADE, com + e −.
+- [ ] O2 (pronto em wip/viagem, viagem inteira por toque repetida por mim; falta juntar e celular real) Física: suspensão e cabine mexendo, peso, ré que funciona. Montanha é sólida.
 - [ ] O3 Batida amassa; dano pesado chama guincho (pago ou por anúncio), senão acaba a viagem.
 - [ ] O4 Som de motor de verdade, com licença livre (anotar a origem).
-- [ ] O5 No destino caía no vazio: chegar num galpão com lugar para estacionar.
-- [ ] O6 Posto alcançável, com pátio de asfalto ou bloquete elevado; tudo assentado no chão.
+- [ ] O5 (pronto em wip/viagem, viagem inteira por toque repetida por mim; falta juntar e celular real) No destino caía no vazio: chegar num galpão com lugar para estacionar.
+- [ ] O6 (pronto em wip/viagem, viagem inteira por toque repetida por mim; falta juntar e celular real) Posto alcançável, com pátio de asfalto ou bloquete elevado; tudo assentado no chão.
 - [ ] O7 Animações de carregar do Garimpo, melhoradas. Sozinho: pega o caminhão, engata a carreta. Online: todos nascem lado a lado, carregados e engatados, sem um dentro do outro.
 
 ## Garimpo
