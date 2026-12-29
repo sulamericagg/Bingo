@@ -24,6 +24,7 @@ import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
 import { motor } from '../garimpo/sound';
 import { CARGO, TOWNS, type Job } from './freight';
+import type { Mates } from './mates';
 import { limitAt, route, START } from './route';
 
 const FOG_OF = [0.0155, 0.0115, 0.0085, 0.0058];
@@ -98,6 +99,11 @@ export class Drive {
   load = 0;
   loadTo = 0;
   onHit: ((k: number) => void) | null = null;
+  /** caminhões dos amigos (comboio) */
+  mates: Mates | null = null;
+  /** frete atual: só quem está no mesmo divide a estrada */
+  jobKey = 0;
+  private crowd: Body[] = [];
 
   constructor(
     readonly renderer: THREE.WebGLRenderer,
@@ -117,7 +123,7 @@ export class Drive {
     this.cart.root.add(this.cartBody);
     this.cart.legs.position.y = 0.42;
     scene.add(this.truck.root, this.cart.root);
-    this.shade = new BlobShadows(scene, 26, 0.8);
+    this.shade = new BlobShadows(scene, 40, 0.8);
     this.lamps = new Lamps(scene, 24);
     for (const s of [1, -1]) {
       const b = beam(11, 2.4);
@@ -132,8 +138,9 @@ export class Drive {
   }
 
   /** troca de rota (com a tela fechada): estrada nova, conjunto no pátio de saída */
-  async open(job: Job, at: number | null, tick: (k: number) => Promise<void>): Promise<void> {
+  async open(job: Job, at: number | null, tick: (k: number) => Promise<void>, slot = 0): Promise<void> {
     this.close();
+    this.jobKey = job.seed;
     this.tons = CARGO[job.cargo].t;
     const road = (this.road = route(job.seed, job.km));
     this.goal = TOWNS[job.to];
@@ -146,7 +153,7 @@ export class Drive {
     const rig = (this.rig = new Rig(road, 1, LEN));
     rig.engine = this.engine = new Driveline();
     rig.coupled = true;
-    rig.placeAt(at ?? START, LANE);
+    rig.placeAt(at ?? START + slot * 24, LANE);
     rig.onHit = (k) => this.onHit?.(k);
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], bogie: [1.3, 0, -1.3] });
     this.traffic = new Traffic(road, this.group, [6, 8, 10, 12][this.tier], (s) => limitAt(road, s) / 3.6, rig.s, [430, 500, 640, 720][this.tier]);
@@ -224,6 +231,8 @@ export class Drive {
     const foot = ctl.brake;
     if (this.hand) ctl.brake = 1;
     rig.gripK = 1 - this.rain * 0.28;
+    this.where();
+    this.mates?.step(dt, rig, this.bodies, this.road.L, this.jobKey);
     this.feel.advance(dt, (h) => {
       rig.step(h, ctl);
       this.tail.hold(rig, h);
@@ -241,8 +250,8 @@ export class Drive {
   }
   tons = 22;
 
-  /** trânsito e batida: macia, sempre com limite de tranco */
-  private cars(h: number): void {
+  /** onde estão o cavalo e a carreta na estrada */
+  private where(): void {
     const { rig } = this;
     const b = this.bodies;
     b[0].s = rig.s;
@@ -257,7 +266,18 @@ export class Drive {
     b[1].v = rig.coupled ? rig.v : 0;
     b[1].fore = LEN;
     b[1].aft = 2.2;
-    this.traffic.step(h, b);
+  }
+  /** trânsito e batida: macia, sempre com limite de tranco */
+  private cars(h: number): void {
+    const { rig } = this;
+    const b = this.bodies;
+    this.where();
+    this.mates?.touch(h, rig, b);
+    const all = this.crowd;
+    all.length = 0;
+    all.push(...b);
+    if (this.mates) all.push(...this.mates.solid);
+    this.traffic.step(h, all);
     this.hitT -= h;
     let stuck = false;
     for (const c of this.traffic.cars) {
@@ -297,6 +317,7 @@ export class Drive {
     feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels }]);
     this.traffic.draw(feel.k, rig.s - 260, rig.s + this.land.ahead + 60);
     this.cam(dt, snap);
+    this.mates?.pose(this.road, dt, this.camera);
     this.shades();
     const L = this.atmos.env.sky.light;
     const dark = this.dark;
@@ -376,6 +397,9 @@ export class Drive {
       const p = c.car.root;
       if (p.visible) put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3, c.len + 1.8, 0);
     }
+    if (this.mates)
+      for (const m of this.mates.all.values())
+        for (const [o, l, fwd] of m.on && m.pal!.root.visible ? ([[m.pal!.root, 9.4, 1.9], [m.cart!.root, LEN + 5.5, LEN * 0.42]] as const) : []) put(o.position.x, o.position.y, o.position.z, o.rotation.y, o.rotation.x, 4.2, l, fwd);
     im.count = n;
     im.instanceMatrix.needsUpdate = true;
   }
