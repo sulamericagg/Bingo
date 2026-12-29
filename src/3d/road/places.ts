@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { t } from '../../i18n';
 import { buildLampPost, LAMP_H } from '../../games/garimpo/scenery';
-import { buildHouse } from './buildings';
+import { buildHouse, type Sign } from './buildings';
 import { buildTraffic } from './cars';
 import { BAY, buildBay } from './bay';
 import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from './models';
@@ -36,7 +36,7 @@ export class Places {
   readonly solids: Solids;
   constructor(
     private road: Road,
-    o: { from: string; to: string; glow: THREE.Texture },
+    o: { from: string; to: string; glow: THREE.Texture; /** letreiro próprio no galpão de saída */ base?: Sign },
   ) {
     this.halo = new THREE.SpriteMaterial({ map: o.glow, color: 0xffd890, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, opacity: 0 });
     this.solids = new Solids(road);
@@ -55,7 +55,7 @@ export class Places {
       diner: () => buildHouse({ kind: 'diner', wall: 0xf0dfc0, sign: 0xc4231c, name: food }),
       clutter: () => buildClutter(),
       totem: () => buildTotem(t('gb.haul.sign.station', 'Posto')),
-      depA: () => big(buildHouse({ kind: 'shed', wall: 0xcfc8b8, sign: 0xe8a01c, name: o.from }), 1.45),
+      depA: () => big(buildHouse({ kind: 'shed', wall: 0xcfc8b8, sign: o.base?.color ?? 0xe8a01c, name: o.base?.name ?? o.from, mark: o.base?.mark }), 1.45),
       depB: () => big(buildHouse({ kind: 'shed', wall: 0xc8d0cc, sign: 0x2a5f9e, name: o.to }), 1.45),
       shed: () => big(buildHouse({ kind: 'shed', wall: 0xb8a98c, sign: 0x3f7a4a, name: '' }), 1.2),
       plant: () => buildHouse({ kind: 'plant', wall: 0xcfd3cf, sign: 0x2a5f9e, name: '' }),

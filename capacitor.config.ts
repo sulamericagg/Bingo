@@ -34,7 +34,7 @@ const ouro: CapacitorConfig = {
   appName: 'Ouro Truck',
   webDir: 'dist-ouro',
   backgroundColor: '#070503',
-  includePlugins: ['@capacitor/app', '@capacitor/haptics', '@capacitor/splash-screen', '@capacitor/status-bar'],
+  includePlugins: ['@capacitor/app', '@capacitor/filesystem', '@capacitor/haptics', '@capacitor/share', '@capacitor/splash-screen', '@capacitor/status-bar'],
   android: { path: 'android-ouro', backgroundColor: '#070503' },
   plugins: { SplashScreen: { launchShowDuration: 700, backgroundColor: '#070503', showSpinner: false } },
 };

@@ -4,6 +4,7 @@ import { newTruck, MODELS, type Owned } from './company/trucks';
 import { newCompany, type Company } from './company/staff';
 import type { Fine } from './care';
 import { TOWNS } from './freight';
+import type { Firm } from './company/firm';
 import type { Trip } from './trip';
 
 export interface Slot {
@@ -24,6 +25,10 @@ export interface Slot {
   cur: number;
   /** peças compradas: 'categoria:opção' */
   own: string[];
+  /** nome, sede, motorista, logotipo e cor (company/firm.ts); save antigo não tem */
+  firm?: Firm;
+  /** usados que ele já comprou hoje (dealer/used.ts) */
+  usedGone?: string[];
   fuel?: number;
   /** multas a pagar (care.ts) */
   fines: Fine[];

@@ -7,6 +7,7 @@ import type { Tier } from '../../core/quality';
 import { BlobShadows } from '../../3d/nature';
 import { Lamps } from '../../3d/road/lamps';
 import { BAY } from '../../3d/road/bay';
+import type { Sign } from '../../3d/road/buildings';
 import { Places } from '../../3d/road/places';
 import { retroU } from '../../3d/road/retro';
 import { HALF, type Road } from '../../3d/road/road';
@@ -96,6 +97,8 @@ export class Drive {
   alert: Alert | null = null;
   /** passou no radar tantos km/h acima do limite */
   onFlash: ((over: number, limit: number) => void) | null = null;
+  /** sede da empresa: na cidade dela, o galpão de saída leva o nome e o logotipo */
+  home: { town: number; sign: Sign } | null = null;
   /** rádio ligado (só para o botão da cabine) */
   radio = false;
   road!: Road;
@@ -266,7 +269,7 @@ export class Drive {
     this.goal = TOWNS[job.to];
     this.group = new THREE.Group();
     this.scene.add(this.group);
-    const places = (this.places = new Places(road, { from: TOWNS[job.from], to: this.goal, glow: glowTex() }));
+    const places = (this.places = new Places(road, { from: TOWNS[job.from], to: this.goal, glow: glowTex(), ...(this.home?.town === job.from ? { base: this.home.sign } : {}) }));
     await places.stock((k) => tick(k * 0.55));
     this.land = new RoadWorld(road, this.scene, this.renderer, this.atmos.env, this.tier, (a, b, g) => places.steps(a, b, g));
     this.land.tail = TAIL + 480;

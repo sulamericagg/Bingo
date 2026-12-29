@@ -12,8 +12,9 @@
 .oa-vagas{display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:rgba(14,11,8,.62)}
 .oa-vaga{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 4px 0 0;cursor:pointer;outline:0;transition:background .15s}
 .oa-vaga+.oa-vaga{border-top:1px solid rgba(255,255,255,.09)}
-.oa-vaga>i{flex:none;display:grid;place-items:center;align-self:stretch;width:38px;font:800 18px/1 var(--font);font-style:normal;color:rgba(255,255,255,.55)}
+.oa-vaga>i{flex:none;display:grid;place-items:center;align-self:stretch;width:46px;font:800 18px/1 var(--font);font-style:normal;color:rgba(255,255,255,.55)}
 .oa-vaga>i svg{width:18px}
+.oa-vaga>i .of-logo{width:32px;height:32px}
 .oa-vaga>span{flex:1;min-width:0}
 .oa-vaga b{display:block;font:700 16px/1.15 var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .oa-vaga.vazia b{font-weight:600;opacity:.62}
@@ -21,7 +22,7 @@
 .oa-vaga small svg{width:14px;height:14px}
 .oa-vaga u{margin-left:6px;text-decoration:none;color:rgba(255,255,255,.55)}
 .oa-vaga.sel{background:rgba(255,191,52,.17)}
-.oa-vaga.sel>i{background:#ffbf34;color:#20150a}
+.oa-vaga.sel{box-shadow:inset 3px 0 0 #ffbf34}
 .oa-vaga:focus-visible,.oa-menu button:focus-visible{outline:2px solid #ffd777;outline-offset:-2px}
 .oa-mini{flex:none;width:40px;height:48px;padding:11px;color:rgba(255,255,255,.72)}
 .oa-mini svg{width:18px;display:block}

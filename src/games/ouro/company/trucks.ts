@@ -16,16 +16,18 @@ export interface Model {
   cv: number;
   nm: number;
   tank: number;
+  /** km por litro, vazio na estrada plana */
+  kml: number;
   price: number;
   look: Partial<TruckLook>;
 }
 /** nomes nossos */
 export const MODELS: Model[] = [
-  { id: 'carcara', name: 'Carcará 440', cv: 440, nm: 2200, tank: 400, price: 0, look: {} },
-  { id: 'bicudo', name: 'Bicudo 480', cv: 480, nm: 2450, tank: 560, price: 60_000, look: { chassis: 'bicudo', body: '#a81a1a', trim: '#f1e6cf', livery: 'faixas', grille: 'barras', parachoque: 'lamina-c', defletor: 'nada', antena: 'px-c', luzteto: 'ambar', escape: 'canhao-c', tanque: 'cilindro-c', stitch: '#ff5a3c', piping: '#a81a1a' } },
-  { id: 'cometa', name: 'Cometa 520', cv: 520, nm: 2650, tank: 600, price: 120_000, look: { body: '#1c4fb0', trim: '#e9eef5', livery: 'onda', finish: 'perola', grille: 'laminas', rim: 'raiada', defletor: 'baixo-p', saia: 'lisa-p', milha: 'led-k', luzteto: 'barra-k', stitch: '#5fb4ff', piping: '#1c4fb0', led: '#6fc3ff' } },
-  { id: 'trovao', name: 'Trovão 600', cv: 600, nm: 2950, tank: 760, price: 260_000, look: { body: '#17181b', trim: '#e0451c', livery: 'chama', finish: 'fosca', grille: 'colmeia', rim: 'estrela', parachoque: 'quebramato-k', saia: 'luzes-p', buzina: 'comboio-c', pala: 'longa-k', luzteto: 'farois-k', stitch: '#ff6a2a', piping: '#e0451c' } },
-  { id: 'coronel', name: 'Coronel 680', cv: 680, nm: 3300, tank: 900, price: 480_000, look: { chassis: 'bicudo', body: '#103f2c', trim: '#e8b23a', livery: 'nobre', finish: 'metalica', grille: 'colmeia', rim: 'liga', rimFinish: 'espelho', parachoque: 'lamina-c', saia: 'luzes-p', buzina: 'trio-c', antena: 'px-c', luzteto: 'farois-c', escape: 'canhao-c', paralama: 'gomo-c', pala: 'longa-p', tanque: 'cilindro-c' } },
+  { id: 'carcara', name: 'Carcará 440', cv: 440, nm: 2200, tank: 400, kml: 2.6, price: 0, look: {} },
+  { id: 'bicudo', name: 'Bicudo 480', cv: 480, nm: 2450, tank: 560, kml: 2.5, price: 60_000, look: { chassis: 'bicudo', body: '#a81a1a', trim: '#f1e6cf', livery: 'faixas', grille: 'barras', parachoque: 'lamina-c', defletor: 'nada', antena: 'px-c', luzteto: 'ambar', escape: 'canhao-c', tanque: 'cilindro-c', stitch: '#ff5a3c', piping: '#a81a1a' } },
+  { id: 'cometa', name: 'Cometa 520', cv: 520, nm: 2650, tank: 600, kml: 2.4, price: 120_000, look: { body: '#1c4fb0', trim: '#e9eef5', livery: 'onda', finish: 'perola', grille: 'laminas', rim: 'raiada', defletor: 'baixo-p', saia: 'lisa-p', milha: 'led-k', luzteto: 'barra-k', stitch: '#5fb4ff', piping: '#1c4fb0', led: '#6fc3ff' } },
+  { id: 'trovao', name: 'Trovão 600', cv: 600, nm: 2950, tank: 760, kml: 2.2, price: 260_000, look: { body: '#17181b', trim: '#e0451c', livery: 'chama', finish: 'fosca', grille: 'colmeia', rim: 'estrela', parachoque: 'quebramato-k', saia: 'luzes-p', buzina: 'comboio-c', pala: 'longa-k', luzteto: 'farois-k', stitch: '#ff6a2a', piping: '#e0451c' } },
+  { id: 'coronel', name: 'Coronel 680', cv: 680, nm: 3300, tank: 900, kml: 2, price: 480_000, look: { chassis: 'bicudo', body: '#103f2c', trim: '#e8b23a', livery: 'nobre', finish: 'metalica', grille: 'colmeia', rim: 'liga', rimFinish: 'espelho', parachoque: 'lamina-c', saia: 'luzes-p', buzina: 'trio-c', antena: 'px-c', luzteto: 'farois-c', escape: 'canhao-c', paralama: 'gomo-c', pala: 'longa-p', tanque: 'cilindro-c' } },
 ];
 export const modelOf = (id: string): Model => MODELS.find((m) => m.id === id) ?? MODELS[0];
 export interface Owned {
@@ -64,6 +66,12 @@ export const statsOf = (o: Owned): Stats => {
   return { cv: Math.round(m.cv * (1 + 0.07 * o.eng)), nm: Math.round((m.nm * (1 + 0.07 * o.eng)) / 10) * 10, tank: m.tank };
 };
 export const TOP: Stats = { cv: 830, nm: 4000, tank: 900 };
+
+/** quanto do tanque gasta por km, comparado ao primeiro caminhão (motor forte bebe mais, tanque grande dura mais) */
+export const thirst = (o: Owned): number => {
+  const m = modelOf(o.m);
+  return ((MODELS[0].kml / m.kml) * (1 + 0.05 * o.eng) * MODELS[0].tank) / m.tank;
+};
 
 /* ------------------------------ peças ------------------------------ */
 export type CatId = 'truck' | 'engine' | 'body' | 'trim' | 'finish' | 'livery' | 'rim' | 'rimColor' | 'tyre' | 'grille' | Fit | 'steer' | 'quilt' | 'seat' | 'stitch' | 'trinket' | 'led';

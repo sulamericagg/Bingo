@@ -9,7 +9,13 @@ import { S } from '../model/mats';
 import { K } from '../model/parts';
 
 /* ------------------------------ letreiro ------------------------------ */
-function nameTag(text: string, w: number, h: number, bg: number, fg = '#fffaf0'): THREE.Mesh {
+/** letreiro de empresa: nome, cor da chapa e o desenho do logotipo num círculo */
+export interface Sign {
+  name: string;
+  color: number;
+  mark?: (x: CanvasRenderingContext2D, cx: number, cy: number, r: number) => void;
+}
+function nameTag(text: string, w: number, h: number, bg: number, fg = '#fffaf0', mark?: Sign['mark']): THREE.Mesh {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = Math.round((512 * h) / w);
@@ -25,13 +31,18 @@ function nameTag(text: string, w: number, h: number, bg: number, fg = '#fffaf0')
   let s = c.height * 0.56;
   x.font = `800 ${s}px system-ui, sans-serif`;
   const m = x.measureText(text).width;
-  if (m > c.width * 0.86) x.font = `800 ${(s *= (c.width * 0.86) / m)}px system-ui, sans-serif`;
-  x.fillText(text, c.width / 2, c.height * 0.53);
+  const r = mark ? c.height * 0.36 : 0;
+  const room = c.width * 0.86 - r * 2.4;
+  if (m > room) x.font = `800 ${(s *= room / m)}px system-ui, sans-serif`;
+  mark?.(x, c.width / 2 - Math.min(m, room) / 2 - r * 0.2, c.height / 2, r);
+  x.fillText(text, c.width / 2 + r * 1.2, c.height * 0.53);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: t }));
 }
+
+const luma = (c: number) => (0.3 * (c >> 16) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255)) / 255;
 
 /* ------------------------------ casa, loja, galpão ------------------------------ */
 export interface ShopO {
@@ -39,6 +50,7 @@ export interface ShopO {
   sign: number;
   kind: 'store' | 'house' | 'diner' | 'shed' | 'plant';
   name: string;
+  mark?: Sign['mark'];
 }
 const rect = (x0: number, y0: number, x1: number, y1: number): P2[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
@@ -201,7 +213,7 @@ export function buildHouse(o: ShopO): THREE.Group {
   );
   if (o.name && o.kind !== 'house') {
     const w = big ? 6 : W * 1.4;
-    const s = nameTag(o.name, w, big ? 1.1 : 0.8, o.sign, o.sign === 0xf2b20f ? '#221a08' : '#fffaf0');
+    const s = nameTag(o.name, w, big ? 1.1 : 0.8, o.sign, o.sign === 0xf2b20f || luma(o.sign) > 0.75 ? '#221a08' : '#fffaf0', o.mark);
     s.position.set(0, big ? H - 0.35 : H - 0.55, F + (big ? 0.24 : 0.165));
     g.add(s);
   }

@@ -19,10 +19,12 @@ import { motor } from '../garimpo/sound';
 import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { TRUCK_ENGINE, Driveline } from '../../3d/vehicle/driveline';
-import { smSlotName } from '../../ui/startmenu';
 import { cargoName } from './company/cargo3d';
+import { drawLogo, firmOf, logoSvg } from './company/firm';
+import { openFirmMake, type FirmMake } from './company/firm-make';
 import { Office } from './company/screen';
-import { mine, statsOf } from './company/trucks';
+import { mine, modelOf, MODELS, statsOf, thirst } from './company/trucks';
+import { snap } from './photo';
 import { addFine, dirtFx, dockFines, soil } from './care';
 import { bill, TOWNS, type Job } from './freight';
 import { host } from './host';
@@ -165,6 +167,8 @@ export class Ouro implements MiniGameHandle {
     const f = this.file;
     const go = (i: number) => {
       f.sel = i;
+      // espaço vazio: primeiro cria a empresa (os roteiros de teste, com ?debug, pulam; ?carreira mostra)
+      if (!f.slots[i] && (!location.search.includes('debug') || location.search.includes('carreira'))) return this.found(i, go);
       const s = (f.slots[i] ??= fresh(TESTE ? RICO_JOGO : 0));
       s.last = Date.now();
       store(f);
@@ -179,7 +183,7 @@ export class Ouro implements MiniGameHandle {
       onBack: () => this.exit(),
       build: (p) => {
         p.slots(
-          f.slots.map((s, i) => (s ? { empty: false, name: t('ouro.slot', 'Transportadora {n}', { n: i + 1 }), progress: fmt(s.money), progressIcon: H3I.coin, last: s.last, icon: H3I.truck, color: '#e8a01c' } : { empty: true })),
+          f.slots.map((s, i) => (s ? { empty: false, name: s.firm?.name || t('ouro.slot', 'Transportadora {n}', { n: i + 1 }), progress: fmt(s.money), progressIcon: H3I.coin, last: s.last, icon: logoSvg(firmOf(s, i).logo, firmOf(s, i).color), color: '#1d2329' } : { empty: true })),
           {
             sel: f.sel,
             newLabel: t('ouro.new', 'Nova'),
@@ -198,10 +202,25 @@ export class Ouro implements MiniGameHandle {
     const arm = () => {
       this.pop = pushBack(() => {
         arm();
-        sm.back();
+        if (this.making) this.making.back();
+        else sm.back();
       });
     };
     arm();
+  }
+
+  private making: FirmMake | null = null;
+  /** criar empresa: a cidade da sede é onde a carreira começa */
+  private found(i: number, go: (i: number) => void): void {
+    if (this.making) return;
+    this.making = openFirmMake(this.wrap, {
+      back: () => (this.making = null),
+      done: (firm) => {
+        this.making = null;
+        this.file.slots[i] = { ...fresh(TESTE ? RICO_JOGO : 0), firm, town: firm.home };
+        go(i);
+      },
+    });
   }
 
   /* ------------------------------ entra na cena ------------------------------ */
@@ -231,6 +250,8 @@ export class Ouro implements MiniGameHandle {
   }
   private async start(s: Slot): Promise<void> {
     this.sv = s;
+    // o motorista é de cada empresa: quem hospeda passa a mostrar o desta
+    if (s.firm && s.firm.face >= 0) host().cast.pick?.(s.firm.face);
     const sh = this.shut();
     await sh.set(0.02);
     const cv = document.createElement('canvas');
@@ -244,6 +265,8 @@ export class Ouro implements MiniGameHandle {
     this.fit();
     this.drive = new Drive(r, s.look, this.gov.tier as Tier);
     this.drive.fuel = (s as Slot & { fuel?: number }).fuel ?? 1;
+    const firm = firmOf(s, this.file.slots.indexOf(s));
+    if (s.firm) this.drive.home = { town: firm.home, sign: { name: firm.name, color: parseInt(firm.color.slice(1), 16), mark: (x, cx, cy, r) => drawLogo(x, firm.logo, firm.color, cx, cy, r) } };
     this.drive.onHit = (k) => {
       if (k > 0.45) sfx.crash();
       else sfx.bump();
@@ -387,24 +410,7 @@ export class Ouro implements MiniGameHandle {
     const cv = this.cv;
     if (!cv || !this.drive) return;
     this.paint(0.001);
-    cv.toBlob((b) => {
-      if (!b) return;
-      const f = new File([b], 'ouro-truck.jpg', { type: 'image/jpeg' });
-      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-      if (nav.canShare?.({ files: [f] })) void nav.share({ files: [f], title: 'Ouro Truck' }).catch(() => {});
-      else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(b);
-        a.download = f.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      }
-    }, 'image/jpeg', 0.92);
-    const fl = document.createElement('div');
-    fl.className = 'ot-flash';
-    this.wrap.appendChild(fl);
-    setTimeout(() => fl.remove(), 500);
-    sfx.click();
+    snap(cv, this.wrap);
   }
   private card(k: 'driver' | 'cargo'): { title: string; rows: [string, string][] } {
     const d = this.drive!;
@@ -529,8 +535,7 @@ export class Ouro implements MiniGameHandle {
     return `<div class="ot-crew">${net!.peers.map((p) => `<span class="${p.id === net!.net.me.id ? 'me' : ''}">${H3I.truck}${esc(p.name)}</span>`).join('')}</div>`;
   }
   get firm(): string {
-    const i = this.file.slots.indexOf(this.sv);
-    return smSlotName('ouro', i) ?? t('ouro.slot', 'Transportadora {n}', { n: i + 1 });
+    return firmOf(this.sv, this.file.slots.indexOf(this.sv)).name;
   }
   /** motor do caminhão em uso */
   private tune(): void {
@@ -555,7 +560,7 @@ export class Ouro implements MiniGameHandle {
       drain(wearOf(o), km, d.tons / 30);
     }
     const spent = Math.max(0, this.burnt - d.fuel);
-    d.fuel = Math.max(0, d.fuel - Math.min(0.02, spent) * (dirtFx(o.dirt ?? 0).fuel * wearFx(wearOf(o)).fuel - 1));
+    d.fuel = Math.max(0, d.fuel - Math.min(0.02, spent) * (dirtFx(o.dirt ?? 0).fuel * wearFx(wearOf(o)).fuel * thirst(o) - 1));
     this.burnt = d.fuel;
     this.grime();
   }
@@ -705,7 +710,7 @@ export class Ouro implements MiniGameHandle {
   get pump(): number {
     const d = this.drive!;
     if (d.fuel > 0.96 || Math.abs(d.rig.v) > 0.6) return 0;
-    return d.road.stops.some((q) => q.kind === 'station' && Math.abs(q.s - d.rig.s) < 55) ? Math.ceil((1 - d.fuel) * 420) : 0;
+    return d.road.stops.some((q) => q.kind === 'station' && Math.abs(q.s - d.rig.s) < 55) ? Math.ceil((1 - d.fuel) * 420 * (modelOf(mine(this.sv!).m).tank / MODELS[0].tank)) : 0;
   }
   /** enche até `to`: a tela escurece e volta com o tanque cheio; sem dinheiro, põe o que der */
   private tank(to: number, price: number): void {
@@ -1154,6 +1159,7 @@ export class Ouro implements MiniGameHandle {
     this.dead = true;
     this.leave();
     this.menuEl?.destroy();
+    this.making?.close();
     this.pop?.();
     this.wrap.remove();
   }

@@ -90,7 +90,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     b.className = `sm-slot oa-vaga${s.empty ? ' vazia' : ''}${sel ? ' sel' : ''}`;
     b.setAttribute('role', 'button');
     b.tabIndex = 0;
-    b.innerHTML = `<i>${s.empty ? svg('mais') : i + 1}</i><span><b>${esc(nome)}</b>${s.empty ? '' : `<small>${s.progressIcon ?? ''}${esc(s.progress ?? '')}<u>${esc(quando(s.last))}</u></small>`}</span>`;
+    b.innerHTML = `<i>${s.empty ? svg('mais') : s.icon}</i><span><b>${esc(nome)}</b>${s.empty ? '' : `<small>${s.progressIcon ?? ''}${esc(s.progress ?? '')}<u>${esc(quando(s.last))}</u></small>`}</span>`;
     const lado = (ic: 'lapis' | 'lixo', rot: string, f: () => void) => {
       const q = document.createElement('button');
       q.className = 'oa-mini';
