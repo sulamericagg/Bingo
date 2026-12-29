@@ -7,7 +7,7 @@ import {
   InterstitialAdPluginEvents,
   RewardAdPluginEvents,
 } from '@capacitor-community/admob';
-import { ADMOB as ADMOB_ANDROID, ADMOB_IOS, AD_FREE, ADS_TEST_MODE, WEB_ADS } from '../config';
+import { ADMOB as ADMOB_ANDROID, ADMOB_IOS, AD_FREE, ADS_ON, ADS_TEST_MODE, WEB_ADS } from '../config';
 import { audio } from '../core/audio';
 import { bus } from '../core/events';
 import { icon } from '../ui/icons';
@@ -148,6 +148,10 @@ function initWeb(): void {
 }
 
 export async function initAds(): Promise<void> {
+  if (!ADS_ON) {
+    document.documentElement.classList.add('no-ads');
+    return;
+  }
   startBannerManager();
   if (!isNative) {
     initWeb();
@@ -192,6 +196,7 @@ export async function showPrivacyOptions(): Promise<void> {
 }
 
 export function rewardedAvailable(): boolean {
+  if (!ADS_ON) return false;
   if (isNative) return true; // tenta carregar na hora se ainda não estiver pronto
   return webReady || ADS_TEST_MODE;
 }
@@ -201,7 +206,7 @@ export function rewardedAvailable(): boolean {
  * `kind` só serve para as estatísticas (tetos diários ficam em offerRewarded, src/services/adbreaks.ts).
  */
 export async function showRewarded(kind = 'other'): Promise<boolean> {
-  if (busy) return false;
+  if (busy || !ADS_ON) return false;
   busy = true;
   const game = adGame();
   adLog(`PREMIADO abre (${game}, ${kind})`, 'fire');
@@ -271,7 +276,7 @@ async function showRewardedInner(): Promise<boolean> {
  * Resolve true se o anúncio apareceu. Sem argumento = chamada antiga (Orbit / jogos entre partidas).
  */
 export async function maybeInterstitial(ctx: BreakCtx = {}): Promise<boolean> {
-  if (busy) return false;
+  if (busy || !ADS_ON) return false;
   const game = ctx.game ?? adGame();
   const gate = canInterstitial({ reason: 'game', ...ctx, game }, adsSuppressed());
   if (!gate.ok) {
@@ -408,7 +413,7 @@ export function bannerContextOk(): boolean {
 }
 
 function bannerWanted(): boolean {
-  return !adsSuppressed() && bannerContextOk();
+  return ADS_ON && !adsSuppressed() && bannerContextOk();
 }
 
 async function applyBanner(): Promise<void> {

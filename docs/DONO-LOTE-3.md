@@ -413,3 +413,16 @@ Mesmo sistema e mesma arrumação; marcas, nomes, logotipos, caminhões, textos,
 - [ ] E9 Engatar a carreta no pátio: cantos verdes no chão, seta na carreta certa, dá ré e engata.
 - [ ] E10 Ajustes da cabine nos botões da tela: altura do banco, espelho esquerdo e direito, luz interna.
 Melhor do que a referência: noite legível; nada trancado por VIP; aviso curto em vez de janela que cobre a tela; propaganda só própria para criança (nunca aposta) e nunca durante a direção.
+
+## LANÇAMENTO (29/12, vale mais que o resto da lista)
+Ordem do dono: lançar já o Bloop World e o Ouro Truck como versão final. O que tem começo, meio e fim fica; o que não estiver bom sai do menu até a atualização.
+- [ ] L1 Orbit: tocar sem querer no começo não acaba mais a corrida; linha verde mostra a hora de pular.
+- [ ] L2 Tubo: 10 biomas com cara própria, mudando no caminho e acelerando sempre.
+- [ ] L3 Mundo fica ligado se o ciclo inteiro funcionar. Bloco é bloco; ferramenta e item são miniatura 2D.
+- [ ] L4 Estúdio funcionando de ponta a ponta e cheio de coisa: modelos prontos, configuração, kit de terror, estilos realista, anime, infantil e low poly.
+- [ ] L5 Vitrine do Estúdio: aba Team Ross e aba dos jogadores, Top 10 mais jogados, quem fez, idade indicada, busca por nome ou código na mesma barra.
+- [ ] L6 Desenhar e virar objeto funcionando.
+- [ ] L7 Jangada, Garimpo e Noites (com os bichos) do começo ao fim.
+- [ ] L8 Anomalias: aviso "Olhe para ele!" pequeno no topo, entre a pausa e o relógio; ícones com cara de terror; gritos e sustos; Recepção (atendimento) e Corredor (procurar) no 3D novo.
+- [ ] L9 Ouro Truck: todos os caminhões, os grandes inteiros e os menores, numa foto só para ele ver.
+- [ ] L10 Versão sem modo de teste, sem anúncio nem compra de mentira, APK e AAB dos dois.

@@ -5,7 +5,7 @@
  * ============================================================ */
 import { pushBack } from '../core/back';
 import './pass.css';
-import { AD_FREE, CLUB, PASS } from '../config';
+import { AD_FREE, ADS_ON, CLUB, PASS } from '../config';
 import { audio } from '../core/audio';
 import { bus } from '../core/events';
 import * as haptics from '../core/haptics';
@@ -1187,6 +1187,7 @@ export function openClubSheet(): void {
  */
 export function mountAdFreeMeter(parent: HTMLElement): HTMLElement {
   const box = h('div', 'pp-adfree');
+  if (!ADS_ON) return box;
   parent.appendChild(box);
   const paint = () => {
     const m = adFreeMeter();

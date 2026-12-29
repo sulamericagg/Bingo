@@ -2,6 +2,7 @@
  *  CASA DO BLOOP — catálogo de comidas e decoração (dados puros).
  *  Desenhos das comidas ficam em render.ts (drawFood).
  * ============================================================ */
+import { semVideo } from '../config';
 import { t } from '../i18n';
 
 export type FoodShape =
@@ -128,5 +129,6 @@ export const DECOR: DecorDef[] = [
   { id: 'it_bowl', kind: 'item', name: () => t('pet.decor.it_bowl', 'Aquário Bolha'), gems: 12, colors: ['#8fe3ff', '#ff9a2e', '#ffffff'] },
   { id: 'it_trophy', kind: 'item', name: () => t('pet.decor.it_trophy', 'Troféu de Carinho'), level: 5, colors: ['#ffcf2e', '#e98f00', '#fff6b0'] },
 ];
+DECOR.forEach((d, i) => (DECOR[i] = semVideo(d)));
 
 export const decorById = (id: string): DecorDef | undefined => DECOR.find((d) => d.id === id);

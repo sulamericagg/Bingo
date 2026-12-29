@@ -39,6 +39,11 @@ import { gameFont } from '../i18n/font';
 /* ------------------------------------------------------------------ */
 const W = 400; // largura do "mundo" jogável (unidades)
 const PR = 15; // raio do personagem
+/** planetas do começo em que errar o salto não acaba a corrida */
+const SAFE_PLANETS = 6;
+/** no começo: até onde a mira enxerga (s) e quanto um toque adiantado espera a linha ficar verde (s) */
+const AIM_T = 1.3;
+const WAIT_T = 0.45;
 const JUMP_SPEED = 760;
 const FRAGILE_TIME = 2.4;
 const BIOME_LEN = 20;
@@ -316,6 +321,10 @@ export class Game {
   private perfectStreak = 0;
   private perfects = 0;
   private planetsRun = 0;
+  /** antes deste instante os toques não valem */
+  private tapAt = 0;
+  /** toque adiantado guardado até este instante (0 = nenhum) */
+  private waitJump = 0;
   private asteroidsRun = 0;
   private revived = false;
   private coinChain = 0;
@@ -722,6 +731,9 @@ export class Game {
       this.reset('play');
     } else if (this.state !== 'menu') this.reset('play');
     this.state = 'play';
+    this.waitJump = 0;
+    this.tapAt = this.time + 0.45; // o toque do botão JOGAR (ou um a mais) não vira salto
+    this.leadIn(1.1);
     audio.setIntensity(0.2);
     bus.emit('state', 'play');
     if (loadout?.shield) this.giveShield(false);
@@ -734,9 +746,46 @@ export class Game {
     }
   }
 
+  /** começo da corrida (fora da disputa): mira completa, e salto perdido volta ao planeta em vez de acabar */
+  private get learning(): boolean {
+    return !this.race && this.planetsRun < SAFE_PLANETS;
+  }
+
+  /** Para onde o salto de agora vai, com a mesma conta de gravidade do voo. */
+  private aim(): { pts: number[]; hit: boolean } {
+    const from = this.planet!;
+    const a = from.rot + this.local;
+    const jf = this.jumpFactor();
+    const js = JUMP_SPEED * jf;
+    let x = this.px, y = this.py, vx = Math.cos(a) * js, vy = Math.sin(a) * js;
+    const pts: number[] = [];
+    const dt = FLY_STEP;
+    const lim = AIM_T / jf;
+    for (let i = 1; i * dt <= lim; i++) {
+      const o = { vx, vy };
+      this.pull(o, x, y, i * dt, from, dt, jf);
+      vx = o.vx;
+      vy = o.vy;
+      x += vx * dt;
+      y += vy * dt;
+      if (i % 6 === 0) pts.push(x, y);
+      if (x < this.camX - PR * 2 || x > this.camX + this.viewW + PR * 2 || y > this.camY + this.viewH + PR * 2) break;
+      for (const p of this.planets) {
+        if (p.destroyed || (p === from && i * dt < 0.25)) continue;
+        // verde só para planeta novo: voltar para um já visitado não avança
+        if (Math.hypot(x - p.x, y - p.y) < p.r + PR + 2) return { pts, hit: !p.visited };
+      }
+    }
+    return { pts, hit: false };
+  }
+
   input(): void {
-    if (this.state !== 'play' || this.paused) return;
-    if (this.pState === 'orbit' && this.rocketLeft <= 0) this.jump();
+    if (this.state !== 'play' || this.paused || this.time < this.tapAt) return;
+    if (this.pState !== 'orbit' || this.rocketLeft > 0) return;
+    // começo: o toque um pouco adiantado espera a hora certa em vez de jogar o Bloop no vazio
+    if (this.learning && !this.aim().hit) {
+      if (!this.waitJump) this.waitJump = this.time + WAIT_T;
+    } else this.jump();
   }
 
   /** Fator de velocidade do salto: acompanha `speed` de forma mais suave para a captura continuar gostosa. */
@@ -745,6 +794,7 @@ export class Game {
   }
 
   private jump(): void {
+    this.waitJump = 0;
     const p = this.planet!;
     const a = p.rot + this.local;
     const js = JUMP_SPEED * this.jumpFactor();
@@ -799,8 +849,44 @@ export class Game {
     return true;
   }
 
+  /** gira o Bloop em volta do planeta para a hora certa de pular chegar daqui a `lead` segundos */
+  private leadIn(lead: number): void {
+    const p = this.planet;
+    if (!p) return;
+    const local = this.local;
+    const dir = Math.sign(p.spin) || 1;
+    // procura a borda por onde a janela verde é alcançada no sentido do giro
+    let before = true;
+    for (let i = 0; i <= 90; i++) {
+      const at = local + (dir * i * TAU) / 72;
+      this.attach(p, at);
+      const { hit } = this.aim();
+      if (hit && !before) return this.attach(p, at - p.spin * this.speed * lead);
+      before = hit;
+    }
+    this.attach(p, local);
+  }
+
+  /** salto perdido no começo: volta para o último planeta, sem acabar a corrida */
+  private back(): void {
+    const used = this.revived;
+    this.perfectStreak = 0;
+    this.replace();
+    this.revived = used;
+    this.leadIn(0.5);
+    this.inv = 1;
+    this.tapAt = this.time + 0.3;
+    this.addText(this.px, this.py - 44, t('fx.almost', 'QUASE! Pule na linha verde'), '#7dfcff', 24);
+    haptics.tap('light');
+  }
+
   revive(): void {
     if (this.race) return;
+    this.replace();
+    this.addText(this.px, this.py - 40, t('fx.back', 'DE VOLTA!'), '#7dfcff', 30);
+  }
+
+  private replace(): void {
     let p = this.lastPlanet ?? this.planets[0];
     if (p.destroyed) {
       p.destroyed = false;
@@ -819,7 +905,6 @@ export class Game {
     this.timeScale = 1;
     this.camY = p.y - this.viewH * 0.66;
     this.fx.burst(this.px, this.py, 30, ['#ffffff', this.skin.light, '#fff36b'], 300, { type: PType.Star, size: 6 });
-    this.addText(this.px, this.py - 40, t('fx.back', 'DE VOLTA!'), '#7dfcff', 30);
     bus.emit('state', 'play');
   }
 
@@ -1133,6 +1218,32 @@ export class Game {
   }
 
   /** Um subpasso do voo. Devolve true se pousou. */
+  /** gravidade dos planetas sobre a velocidade `o` (voo de verdade e linha de mira usam a mesma) */
+  private pull(o: { vx: number; vy: number }, x: number, y: number, t: number, from: Planet | null, dt: number, jf: number): void {
+    const g2 = jf * jf; // mantém a geometria das trajetórias ao acelerar
+    // assistência gravitacional
+    for (const p of this.planets) {
+      if (p.destroyed || (p === from && t < 0.25 / jf)) continue;
+      const dx = p.x - x;
+      const dy = p.y - y;
+      const d2 = dx * dx + dy * dy;
+      // começo bem camarada: os ~10 primeiros planetas puxam mais (some até o 14º)
+      const easy = this.race ? 0 : clamp((14 - p.n) / 5, 0, 1);
+      const field = p.well ? p.r * 3.4 + 70 : (p.r * 2.4 + 40) * (1 + 0.3 * easy);
+      if (d2 > field * field) continue;
+      const d = Math.sqrt(d2);
+      const acc = p.well ? Math.min(6400, (3.0e6 * (p.r / 40)) / d2) : Math.min(3200 * (1 + 0.5 * easy), (1.3e6 * (p.r / 40) * (1 + 0.7 * easy)) / d2);
+      o.vx += (dx / d) * acc * g2 * dt;
+      o.vy += (dy / d) * acc * g2 * dt;
+    }
+    // mantém a velocidade estável (sensação "arcade")
+    const sp = Math.hypot(o.vx, o.vy) || 1;
+    const target = JUMP_SPEED * jf;
+    const nsp = lerp(sp, target, Math.min(1, dt * 2));
+    o.vx = (o.vx / sp) * nsp;
+    o.vy = (o.vy / sp) * nsp;
+  }
+
   private flyStep(dt: number): boolean {
     this.flyT += dt;
     const rocket = this.rocketLeft > 0;
@@ -1153,28 +1264,10 @@ export class Game {
       }
     } else {
       const jf = this.jumpFactor();
-      const g2 = jf * jf; // mantém a geometria das trajetórias ao acelerar
-      // assistência gravitacional
-      for (const p of this.planets) {
-        if (p.destroyed || (p === this.origin && this.flyT < 0.25 / jf)) continue;
-        const dx = p.x - this.px;
-        const dy = p.y - this.py;
-        const d2 = dx * dx + dy * dy;
-        // começo bem camarada: os ~10 primeiros planetas puxam mais (some até o 14º)
-        const easy = this.race ? 0 : clamp((14 - p.n) / 5, 0, 1);
-        const field = p.well ? p.r * 3.4 + 70 : (p.r * 2.4 + 40) * (1 + 0.3 * easy);
-        if (d2 > field * field) continue;
-        const d = Math.sqrt(d2);
-        const acc = p.well ? Math.min(6400, (3.0e6 * (p.r / 40)) / d2) : Math.min(3200 * (1 + 0.5 * easy), (1.3e6 * (p.r / 40) * (1 + 0.7 * easy)) / d2);
-        this.vx += (dx / d) * acc * g2 * dt;
-        this.vy += (dy / d) * acc * g2 * dt;
-      }
-      // mantém a velocidade estável (sensação "arcade")
-      const sp = Math.hypot(this.vx, this.vy) || 1;
-      const target = JUMP_SPEED * jf;
-      const nsp = lerp(sp, target, Math.min(1, dt * 2));
-      this.vx = (this.vx / sp) * nsp;
-      this.vy = (this.vy / sp) * nsp;
+      const o = { vx: this.vx, vy: this.vy };
+      this.pull(o, this.px, this.py, this.flyT, this.origin, dt, jf);
+      this.vx = o.vx;
+      this.vy = o.vy;
     }
     this.px += this.vx * dt;
     this.py += this.vy * dt;
@@ -1217,6 +1310,7 @@ export class Game {
       this.py = p.y + Math.sin(a) * dist;
       this.upAng = a;
       this.updateWarnings(p, a);
+      if (this.waitJump && this.state === 'play' && (this.time >= this.waitJump || this.aim().hit)) return this.jump();
       if (this.state === 'play') this.checkAsteroids();
       if (this.state === 'play') this.collectPickups(dt);
       // poeirinha
@@ -1246,7 +1340,9 @@ export class Game {
 
       if (this.state === 'play' && !rocket) {
         const m = PR * 2;
-        if (this.px < this.camX - m || this.px > this.camX + this.viewW + m || this.py > this.camY + this.viewH + m || this.flyT > 1.7 / this.jumpFactor()) this.die('lost');
+        if (this.px < this.camX - m || this.px > this.camX + this.viewW + m || this.py > this.camY + this.viewH + m || this.flyT > (this.learning ? AIM_T : 1.7) / this.jumpFactor()) {
+          this.die('lost');
+        }
       }
       return;
     }
@@ -1637,6 +1733,7 @@ export class Game {
   private die(reason: string): void {
     if (this.state !== 'play') return;
     if (this.rocketLeft > 0) return;
+    if (this.learning) return this.back();
     if (this.shield && this.saveByShield(reason)) return;
     this.state = 'dying';
     this.pState = 'dead';
@@ -1852,7 +1949,18 @@ export class Game {
     x.globalCompositeOperation = 'source-over';
 
     // guia de mira
-    if (this.state !== 'over' && this.pState === 'orbit' && this.planet && (this.showGuide || this.state === 'menu' || save.runs < 3)) {
+    if (this.state === 'play' && this.pState === 'orbit' && this.planet && this.learning) {
+      const { pts, hit } = this.aim();
+      x.fillStyle = hit ? '#5dff8a' : '#ffffff';
+      for (let i = 0; i < pts.length; i += 2) {
+        const k = i / pts.length;
+        x.globalAlpha = hit ? 0.95 - k * 0.35 : (1 - k) * 0.4;
+        x.beginPath();
+        x.arc(pts[i], pts[i + 1], (hit ? 4.4 : 2.6) * (1 - k * 0.35), 0, TAU);
+        x.fill();
+      }
+      x.globalAlpha = 1;
+    } else if (this.state !== 'over' && this.pState === 'orbit' && this.planet && (this.showGuide || this.state === 'menu' || save.runs < 3)) {
       const a = this.planet.rot + this.local;
       const len = this.showGuide && save.runs < 3 ? 170 : 90;
       for (let i = 1; i <= 8; i++) {

@@ -7,6 +7,7 @@
  *  diferentes que o construtor consegue gerar (sem contar a posição
  *  livre dos móveis, que só aumentaria).
  * ============================================================ */
+import { ADS_ON } from '../config';
 import { t } from '../i18n';
 import type { HomeDesign, RoomDesign } from './api';
 
@@ -27,19 +28,22 @@ export type Cost =
   | { kind: 'pass' }
   | { kind: 'event' };
 
+/** o que custa um vídeo; sem anúncio no build, custa moedas */
+export const VIDEO: Cost = ADS_ON ? { kind: 'video' } : { kind: 'coins', n: 150 };
+
 /** Preço determinístico por posição: 3 primeiras grátis (kit inicial). */
 export function optionCost(field: string, idx: number, count: number): Cost {
   if (idx < 3) return { kind: 'free' };
   if (field.startsWith('d') && field.length === 2 && idx < 6) return { kind: 'free' };
   if (idx === count - 1 && count >= 6) return idx % 2 ? { kind: 'pass' } : { kind: 'event' };
-  if (idx % 5 === 4) return { kind: 'video' };
+  if (idx % 5 === 4) return VIDEO;
   if (idx % 7 === 6) return { kind: 'gems', n: 3 + (idx % 4) };
   return { kind: 'coins', n: 40 + idx * 30 };
 }
 /** Cores: 12 primeiras grátis; depois moedas; 2 últimas por vídeo. */
 export function colorCost(idx: number): Cost {
   if (idx < 12) return { kind: 'free' };
-  if (idx >= PALETTE.length - 2) return { kind: 'video' };
+  if (idx >= PALETTE.length - 2) return VIDEO;
   return { kind: 'coins', n: 25 };
 }
 
@@ -169,7 +173,7 @@ FK.forEach(([kind, pt, w, h, wall, flat], ki) => {
       wall,
       flat,
       color: (ki * 5 + v * 7) % PALETTE.length,
-      cost: v === 0 && ki % 3 === 0 ? { kind: 'free' } : v === 0 ? { kind: 'coins', n: 60 } : v === 1 ? (n % 4 === 1 ? { kind: 'video' } : { kind: 'coins', n: 120 }) : ki % 6 === 5 ? { kind: 'gems', n: 5 } : ki === 41 ? { kind: 'event' } : { kind: 'coins', n: 200 },
+      cost: v === 0 && ki % 3 === 0 ? { kind: 'free' } : v === 0 ? { kind: 'coins', n: 60 } : v === 1 ? (n % 4 === 1 ? VIDEO : { kind: 'coins', n: 120 }) : ki % 6 === 5 ? { kind: 'gems', n: 5 } : ki === 41 ? { kind: 'event' } : { kind: 'coins', n: 200 },
       name: () => t('home.furn.' + kind, pt) + (v ? t('home.furn.v' + v, VNAME[v]) : ''),
     });
   }

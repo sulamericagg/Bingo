@@ -4,6 +4,7 @@
  *  Nomes/descrições ficam em pt-BR nos dados; exiba com skinName()/trailName()/…
  *  (traduz por t('skin.<id>') etc. — ids nunca são traduzidos).
  * ============================================================ */
+import { semVideo } from '../config';
 import { t } from '../i18n';
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
@@ -159,6 +160,8 @@ export interface RarityInfo {
   /** 0 = comum ... 4 = mítico */
   order: number;
 }
+
+for (const x of [...SKINS, ...TRAILS]) x.price = semVideo(x.price);
 
 export const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary', 'mythic'];
 

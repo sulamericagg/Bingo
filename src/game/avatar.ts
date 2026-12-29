@@ -4,6 +4,7 @@
  *  tortos, saco de papel); as compradas vão ficando lindas.
  *  drawAvatar segue as convenções de drawPlayer (character.ts).
  * ============================================================ */
+import { semVideo } from '../config';
 import { save } from '../core/storage';
 import { t } from '../i18n';
 import type { PlayerPose } from './character';
@@ -49,7 +50,7 @@ export interface AvatarData {
   colors: { primary: string; secondary: string };
 }
 
-const P = (id: string, slot: PartSlot, name: string, rarity: Rarity, price: Price, desc?: string): Part => ({ id, slot, name, rarity, price, desc });
+const P = (id: string, slot: PartSlot, name: string, rarity: Rarity, price: Price, desc?: string): Part => ({ id, slot, name, rarity, price: semVideo(price), desc });
 const FREE: Price = {};
 
 export const PARTS: Part[] = [
@@ -191,7 +192,7 @@ export const PARTS: Part[] = [
 ];
 
 /* ---------------- PALETAS ---------------- */
-const PAL = (id: string, name: string, rarity: Rarity, price: Price, colors: string[]): Part => ({ id, slot: 'palette', name, rarity, price, colors });
+const PAL = (id: string, name: string, rarity: Rarity, price: Price, colors: string[]): Part => ({ id, slot: 'palette', name, rarity, price: semVideo(price), colors });
 export const PALETTES: Part[] = [
   PAL('pal_dull', 'Giz Velho', 'common', FREE, ['#c9a3a3', '#a8b08f', '#b8a98f', '#8f99a8']),
   PAL('pal_pastel', 'Pastel', 'common', { coins: 300 }, ['#ffc2dc', '#c2e8ff', '#d4ffc9', '#fff3b0', '#e2ccff', '#ffffff']),

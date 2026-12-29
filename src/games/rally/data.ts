@@ -1,6 +1,7 @@
 /* ============================================================
  *  RALLY LUNAR — dados: veículos, zonas, melhorias e save (aditivo)
  * ============================================================ */
+import { semVideo } from '../../config';
 import { t } from '../../i18n';
 import { persist, save, type SaveData } from '../../core/storage';
 import { bus } from '../../core/events';
@@ -93,6 +94,7 @@ export function upgradeName(k: UpgradeKey): string {
   }
 }
 
+for (const v of VEHICLES) v.price = semVideo(v.price);
 export const vehicleById = (id: string): VehicleDef => VEHICLES.find((v) => v.id === id) ?? VEHICLES[0];
 
 /* ---------------- zonas ---------------- */

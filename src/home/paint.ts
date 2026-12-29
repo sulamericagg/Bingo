@@ -3,7 +3,7 @@
  *  Cobertura numa grade grossa (células de ~10 u), salva compacta em hex.
  *  Acabamentos especiais: gradiente, listras, estrelas (estêncil), glitter.
  * ============================================================ */
-import { PALETTE, pal, type Cost } from './catalog';
+import { PALETTE, pal, VIDEO, type Cost } from './catalog';
 import { alpha, circ, makeCanvas, shade, star } from './gfx';
 import { t } from '../i18n';
 
@@ -13,7 +13,7 @@ export type Finish = (typeof FINISHES)[number];
 export const finishName = (f: Finish): string =>
   t('home.paint.fin.' + f, ({ solid: 'Lisa', gradient: 'Degradê', stripes: 'Listras', stars: 'Estrelas', glitter: 'Glitter' } as Record<string, string>)[f]);
 export const finishCost = (f: Finish): Cost =>
-  f === 'solid' ? { kind: 'free' } : f === 'gradient' ? { kind: 'coins', n: 150 } : f === 'stripes' ? { kind: 'coins', n: 200 } : f === 'stars' ? { kind: 'video' } : { kind: 'gems', n: 5 };
+  f === 'solid' ? { kind: 'free' } : f === 'gradient' ? { kind: 'coins', n: 150 } : f === 'stripes' ? { kind: 'coins', n: 200 } : f === 'stars' ? VIDEO : { kind: 'gems', n: 5 };
 
 /** "cor:acabamento" ex. "5:glitter" */
 let passPat: (c: CanvasRenderingContext2D, id: string) => CanvasPattern | string = () => '#ffffff';

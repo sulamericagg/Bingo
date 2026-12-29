@@ -30,7 +30,7 @@ function mediapipeWasm(): Plugin {
 
 export default defineConfig({
   base: './',
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __TESTE__: JSON.stringify(process.env.BLOOP_TESTE === '1') },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __TESTE__: JSON.stringify(process.env.BLOOP_TESTE === '1'), __ADS__: JSON.stringify(process.env.BLOOP_TESTE === '1' || process.env.BLOOP_ADS === '1') },
   plugins: [mediapipeWasm()],
   // teste local com o Worker: BLOOP_API=http://127.0.0.1:8787 npx vite  (encaminha /api para o wrangler dev)
   server: process.env.BLOOP_API

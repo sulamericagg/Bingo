@@ -16,6 +16,14 @@
  */
 export const ADS_TEST_MODE = true;
 
+/**
+ * Tem anúncio neste build? Com IDs reais, sempre. Sem eles, só no APK de teste (BLOOP_TESTE=1 ou BLOOP_ADS=1):
+ * na versão lançada nenhum anúncio de teste aparece, os botões de vídeo somem e o que custava vídeo custa moedas.
+ */
+export const ADS_ON: boolean = !ADS_TEST_MODE || typeof __ADS__ === 'undefined' || __ADS__;
+/** preço em vídeos → preço em moedas quando não há anúncio */
+export const semVideo = <T extends { ads?: number; coins?: number }>(p: T): T => (ADS_ON || !p.ads ? p : { ...p, ads: undefined, coins: 200 + p.ads * 200 });
+
 /** IDs de teste oficiais do Google (funcionam em qualquer app; nunca geram receita). */
 const ADMOB_TEST = {
   appId: 'ca-app-pub-3940256099942544~3347511713',
