@@ -6,7 +6,7 @@
  *    f.pose(-1) → caminhão;  f.pose(0…) → carretas;   f.apply(caminhão, carretas)
  * ============================================================ */
 import * as THREE from 'three';
-import type { Rig, RigRoad } from './rig';
+import { LOCK, type Rig, type RigRoad } from './rig';
 import { Mount, Sprung } from './sway';
 
 export const STEP = 1 / 120;
@@ -186,8 +186,9 @@ export class Feel {
     lean(t.body, 0.9, 1.9, this.at(-1, 5), this.at(-1, 6), this.at(-1, 7));
     const [cy, cz] = this.o.cab ?? [1.15, 3.6];
     lean(t.cab, cy, cz, this.extra(0), this.extra(1), this.extra(2));
-    this.steer.v = this.extra(6);
     const delta = this.extra(7);
+    // o volante mostra o ângulo de verdade da roda (relação fixa): em velocidade ele quase não gira
+    this.steer.v = rig.free ? Math.max(-1, Math.min(1, -delta / LOCK)) : this.extra(6);
     const sp = this.at(-1, 8);
     t.wheels.forEach((w, i) => {
       w.o.rotation.set(sp, w.steer ? delta : 0, 0, 'YXZ');

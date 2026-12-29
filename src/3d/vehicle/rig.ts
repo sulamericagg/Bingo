@@ -61,6 +61,10 @@ export interface RigInput {
   sel?: -1 | 0 | 1;
 }
 
+/** esterço da roda da frente com o volante no batente (rad) */
+export const LOCK = 0.68;
+/** giro do volante do centro ao batente (rad): 3 voltas de ponta a ponta */
+export const WHEEL_TURN = Math.PI * 3;
 const WB = 4.3; // entre-eixos do cavalo
 const FW = 0.35; // 5ª roda à frente do eixo traseiro
 /** meia-largura do cavalo */
@@ -133,7 +137,7 @@ export class Rig {
     this.tr.x = o[0] + Math.cos(h) * lat;
     this.tr.z = o[2] - Math.sin(h) * lat;
     this.tr.yaw = h;
-    this.v = 0;
+    this.v = this.steer = 0;
     this.s = s;
     // carretas em fila atrás, seguindo a linha da estrada
     let ps = s + FW - gap;
@@ -205,8 +209,12 @@ export class Rig {
       st = st + (1 - Math.min(1, Math.abs(st) * 1.6)) * assist;
     }
     if (this.free) {
-      // a mão manda: a roda vai junto (só o limite de um braço rápido); a volta ao centro já vem com peso de quem lê o volante
-      const w = dt * 9;
+      // volante de 3 voltas: o braço gira umas 1,2 voltas/s parado (pesado) e 2,2 andando. Em velocidade o curso útil é curto, então responde logo.
+      // Soltou: quem traz ao centro é a roda andando; parado, o volante fica onde está
+      const a = Math.abs(this.v);
+      const course = this.lock() / LOCK;
+      const arm = Math.min(2.8, (0.8 + 0.67 * Math.min(1, a / 4)) / course);
+      const w = dt * (Math.abs(st) < 0.02 ? Math.min(2.2, (0.3 * a) / Math.max(0.35, course)) : arm);
       this.steer += Math.max(-w, Math.min(w, st - this.steer));
     } else this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));
     const maxA = this.free ? this.lock() : 0.62 / (1 + Math.max(0, this.v) * 0.09);
@@ -391,7 +399,7 @@ export class Rig {
   /** esterço máximo: manobra com a roda toda virada; na estrada, só o que a curva pede (nunca tomba do nada) */
   private lock(): number {
     const v = Math.max(3, Math.abs(this.v));
-    return Math.min(0.68, Math.atan((WB * 4.3 * (1 + (v * v) / 900)) / (v * v)));
+    return Math.min(LOCK, Math.atan((WB * 4.3 * (1 + (v * v) / 900)) / (v * v)));
   }
   private hitAt = { nx: 0, nz: 0, d: 0 };
   private hush = 0;
