@@ -40,6 +40,7 @@ import { Hud, type Stage } from './hud';
 import { consumePartySeat, partySeat, type PartySeat } from '../../party/contract';
 import { Convoy } from './convoy';
 import { F, Mates, sayRig } from './mates';
+import { remoto } from './remoto';
 import { START } from './route';
 import { noteTrip, openTrip } from './trip';
 import { fresh, load, store, type SaveFile, type Slot } from './save';
@@ -115,7 +116,7 @@ export class Ouro implements MiniGameHandle {
     let on = true;
     el.querySelector('[data-x]')!.addEventListener('click', () => ((on = false), el.remove(), this.menu()));
     try {
-      const net = await Convoy.open(seat.code(5, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'), seat.direct || !seat.host ? 'join' : 'own', () => s.look, Date.now() + 60000, () => on && !this.dead);
+      const net = await Convoy.open(seat.code(5, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'), seat.direct || !seat.host ? 'join' : 'own', () => s.look, Date.now() + (seat.direct ? 6000 : 60000), () => on && !this.dead);
       if (!on || this.dead) return net.close();
       this.net = net;
     } catch {
@@ -136,6 +137,7 @@ export class Ouro implements MiniGameHandle {
       m.job = job;
       this.dressMate(id);
     };
+    net.onPath = (id, l) => this.drive?.mates?.all.get(id)?.track.fila(l);
     net.onGone = (id) => this.drive?.mates?.remove(id);
     net.onRoster = (why, name) => notify(why === 'join' ? t('ouro.came', '{n} entrou no comboio.', { n: name }) : t('ouro.gone', '{n} saiu do comboio.', { n: name }), { icon: 'star' });
     net.onEnd = () => {
@@ -233,6 +235,26 @@ export class Ouro implements MiniGameHandle {
 
   /* ------------------------------ entra na cena ------------------------------ */
   private shut(): { set(k: number): Promise<void>; open(): Promise<void> } {
+    const tela = conteudo.tela?.(this.wrap);
+    if (tela) {
+      let visto = performance.now();
+      return {
+        set: async (k) => {
+          tela.set(k);
+          // o ponteiro só anda se a tela respirar: um quadro de verdade a cada 100 ms, sem parar o trabalho à toa
+          if (performance.now() - visto < 100) return;
+          await new Promise((q) => requestAnimationFrame(() => setTimeout(q, 0)));
+          visto = performance.now();
+        },
+        open: async () => {
+          for (let i = 0; i < 2 && this.drive; i++) {
+            this.paint(1 / 60);
+            await new Promise((q) => requestAnimationFrame(q));
+          }
+          tela.open();
+        },
+      };
+    }
     const d = document.createElement('div');
     d.className = 'ot-shut';
     d.innerHTML = `${H3I.truck}<div class="ot-bar"><i></i></div>`;
@@ -267,12 +289,16 @@ export class Ouro implements MiniGameHandle {
     this.wrap.prepend(cv);
     this.cv = cv;
     const r = new THREE.WebGLRenderer({ canvas: cv, antialias: this.gov.tier >= 1, powerPreference: 'high-performance', stencil: false });
+    // conferir cada sombreador obriga a esperar a placa, um por um: só nos roteiros de teste
+    r.debug.checkShaderErrors = /debug$/.test(location.search);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.r = r;
     this.fit();
     this.drive = new Drive(r, s.look, this.gov.tier as Tier);
     this.fit();
+    // ajuste à distância: força do brilho e da borda escura
+    this.drive.efeito(remoto().efeito);
     this.drive.fuel = (s as Slot & { fuel?: number }).fuel ?? 1;
     const firm = firmOf(s, this.file.slots.indexOf(s));
     if (s.firm) this.drive.home = { town: firm.home, sign: { name: firm.name, color: parseInt(firm.color.slice(1), 16), mark: (x, cx, cy, r) => drawLogo(x, firm.logo, firm.color, cx, cy, r) } };

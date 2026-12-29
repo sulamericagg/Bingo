@@ -1,12 +1,9 @@
-/* No lugar do que é do Bloop World (carteira, anúncios, lobby, grupo, amigos, servidor): aqui o jogo roda sozinho e sem internet.
+/* No lugar do que é do Bloop World (carteira, anúncios, lobby, grupo, amigos). O comboio por código usa o servidor e a identidade de
+ * visitante de src/ouro-app; o resto do jogo roda sozinho e sem internet.
  * Os tipos vêm dos arquivos de verdade: se lá mudar a assinatura, o tsc avisa aqui. */
 import type * as Economy from '../../core/economy';
 import type * as Registry from '../../hub/registry';
-import type * as Contract from '../../party/contract';
 import type * as Face from '../../party/face';
-import type * as PartyHud from '../../party/hud';
-import type * as Join from '../../party/join';
-import type * as Relay from '../../party/relay';
 import type * as Breaks from '../../services/adbreaks';
 import type * as Ads from '../../services/ads';
 import type * as Board from '../../services/leaderboard';
@@ -23,12 +20,8 @@ export const offerRewarded: typeof Breaks.offerRewarded = () => Promise.resolve(
 export const rewardedAvailable: typeof Ads.rewardedAvailable = () => false;
 export const showRewarded: typeof Ads.showRewarded = () => Promise.resolve(false);
 /* grupo e servidor */
-export const partySeat: typeof Contract.partySeat = () => null;
-export const consumePartySeat: typeof Contract.consumePartySeat = () => {};
-export const linkState: typeof PartyHud.linkState = () => {};
-export const reportPlaying: typeof Join.reportPlaying = () => {};
-export const stopPlaying: typeof Join.stopPlaying = () => {};
-export const openOwned: typeof Relay.openOwned = () => Promise.reject(new Error('offline'));
+export { consumePartySeat, linkState, partySeat, reportPlaying, stopPlaying } from '../comboio';
+export { wsUrl } from '../servidor';
 export const displayName: typeof Board.displayName = () => '';
 export const me: typeof Net.me = () => Promise.resolve({ id: '', name: '', skin: '' });
 

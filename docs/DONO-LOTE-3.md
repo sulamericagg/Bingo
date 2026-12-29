@@ -458,8 +458,8 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 **T7. Online**
 - [ ] Caiu a internet na curva: quando volta, o caminhão refaz o caminho pela pista, não corta reto. Ping no canto. Batida e evento na mesma hora para todos. Trânsito mais leve no online.
 **T8. Abertura e aplicativo**
-- [ ] Abertura: pista realista, TEAM ROSS pintado no asfalto, a câmera foca, o nome sai do chão; escurece e vem a logo do Ouro Truck, em 3D, com carregamento animado. Logo no clima de jogo de caminhão, nossa (sem copiar marca).
-- [ ] Sem tela de carregamento no meio da viagem.
+- [x] Abertura: pista realista, TEAM ROSS pintado no asfalto, a câmera foca, o nome sai do chão; escurece e vem a logo do Ouro Truck, em 3D, com carregamento animado. Logo no clima de jogo de caminhão, nossa (sem copiar marca).
+- [x] Sem tela de carregamento no meio da viagem.
 - [ ] Vídeo com prêmio pronto para ligar; conta por e-mail e senha guardando o progresso; presente por código; ajustes à distância sem esperar a loja.
 
 ### Ouro Truck: cidades de verdade (29/12, 16h)

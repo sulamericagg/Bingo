@@ -2,6 +2,7 @@
  *  MAPA DO BRASIL NO JOGO — o encaixe que o Ouro Truck conhece (src/games/ouro/mapa.ts): cidades, distâncias e a
  *  viagem aberta com estrada, placas, trevos, casas e bichos.
  * ============================================================ */
+import { remoto } from '../../games/ouro/remoto';
 import type { Mapa } from '../../games/ouro/mapa';
 import type { Jogo, Trajeto } from '../../games/ouro/trajeto';
 import { PECA } from '../../3d/road/look';
@@ -28,6 +29,8 @@ export const CIDADES_ABERTAS = ABERTAS.map(([id]) => id);
 const L = ABERTAS.map(([id]) => CIDADES.find((c) => c.id === id)!);
 /** acontecimentos que já valem (acontece.ts); os outros estão prontos no código e entram na próxima atualização */
 const VALE: Tipo[] = ['sinistro', 'quebrado', 'obra', 'blitz'];
+/** o ajuste à distância pode desligar tudo, ou só o sinistro */
+const vale = (): Tipo[] => (remoto().evento ? VALE.filter((q) => q !== 'sinistro' || remoto().sinistro > 0) : []);
 const ESCALA: Escala = 20;
 const guarda = new Map<number, number>();
 const LIVRE = 74;
@@ -105,7 +108,7 @@ export const mapa: Mapa = {
       mundo(land, cena, nivel, jogo) {
         lugares.land = land;
         gado = new Gado(cena, road, look, nivel);
-        vida = new Acontece(cena, land, road, look, gado, nivel, jogo, VALE, () => duros);
+        vida = new Acontece(cena, land, road, look, gado, nivel, jogo, vale(), () => duros);
         quem = jogo.eu;
         dono = jogo;
         if (rota.temTerra) terra = new Terra(road, land, jogo, job.sky);

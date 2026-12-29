@@ -3,6 +3,7 @@
  *  O lugar sai só da semente do frete e a vez sai do relógio de verdade: todo mundo do comboio vê a mesma coisa.
  *  Raro (uma em cada quatro viagens curtas) e nunca dois perto um do outro. Ninguém espera mais que 5 minutos.
  * ============================================================ */
+import { remoto } from '../../games/ouro/remoto';
 import { hash2 } from '../../3d/nature';
 
 export interface Sinistro {
@@ -26,7 +27,7 @@ export function planeja(L: number, seed: number, cabe: (s: number) => boolean): 
   const out: Sinistro[] = [];
   for (let b = 0; b * BLOCO < L; b++) {
     const h = (k: number) => hash2(b * 7 + k, (seed % 99991) + 13);
-    if (h(1) > 0.27) continue;
+    if (h(1) > 0.27 * remoto().sinistro) continue;
     const l: number[] = [];
     for (let s = Math.max(1700, b * BLOCO); s < Math.min(L - 1100, (b + 1) * BLOCO); s += 60) if (cabe(s) && !out.some((q) => s - q.s < 5000)) l.push(s);
     if (!l.length) continue;

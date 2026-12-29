@@ -271,7 +271,7 @@ export class Mates {
       a.aft = 1.2;
       b.fore = m.len;
       b.aft = 2.2;
-      const free = !this.ghost && !(m.flags & F.ghost) && t.age < 1.2 && t.lag < 0.6;
+      const free = !this.ghost && !(m.flags & F.ghost) && t.age < 1.2 && t.lag < 0.6 && !t.volta;
       if (!free) m.ghost = true;
       else if (m.ghost && !me.some((p) => m.parts.some((q) => over(p, q, 1.2)))) m.ghost = false;
       m.k += ((m.ghost ? 0 : 1) - m.k) * Math.min(1, dt * 5);

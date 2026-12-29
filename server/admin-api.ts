@@ -1,4 +1,5 @@
 /** API do painel admin (/api/admin/*). Todas as rotas exigem token, exceto /login. */
+import { ouroConfig, ouroConfigPut } from './ouro-config';
 import { CATALOG_BOOSTS, CATALOG_SKINS, CATALOG_TRAILS } from '../shared/catalog';
 import { normalizeCode, packIsEmpty, sanitizePack, type RewardPack } from '../shared/reward';
 import { nextSeasonIndex, seasonIndexAt, seasonWindow } from '../shared/season-calendar';
@@ -128,6 +129,8 @@ export async function handleAdminApi(req: Request, env: Env, url: URL): Promise<
 /* ---- Moderadores (só o dono) — o login deles usa nome + senha; papel "moderador" só abre a Moderação ---- */
 route('GET', '/mods', async (_req, env) => json({ items: await adminHub(env).modList() }));
 
+route('GET', '/ouro/config', (_req, env) => ouroConfig(env));
+route('PUT', '/ouro/config', async (req, env) => ouroConfigPut(env, await readJson(req)));
 route('POST', '/mods', async (req, env) => {
   const body = await readJson(req);
   const display = text(body.name, 24).replace(/[^\p{L}\p{N} ._-]/gu, '');

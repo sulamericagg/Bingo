@@ -36,6 +36,7 @@ import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
 import { motor } from '../garimpo/sound';
 import { CARGO, TOWNS, type Job } from './freight';
+import { remoto } from './remoto';
 import { buildCart, dye, haulOf, type Cart, type Haul } from './loads';
 import type { Mates } from './mates';
 import { mapa } from './mapa';
@@ -332,7 +333,7 @@ export class Drive {
     else rig.placeAt(at ?? START, at === null ? slotLat(slot) : LANE);
     rig.onHit = (k) => this.onHit?.(k);
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], bogie: this.haul.grain ? [1.3, 0, -1.3] : [1, 0, -1] });
-    this.traffic = new Traffic(road, this.group, [8, 10, 13, 15][this.tier], (s) => this.limitAt(s) / 3.6, rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
+    this.traffic = new Traffic(road, this.group, Math.round([8, 10, 13, 15][this.tier] * remoto().transito), (s) => this.limitAt(s) / 3.6, rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
     this.traffic.onBuzina = (c, brava) => this.onBuzina?.(Math.hypot(c.s - this.rig.s, 4), brava, c.car.pesado === true);
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
     this.front = new TailStop(road, this.group, road.L + 172);
@@ -364,6 +365,12 @@ export class Drive {
       /* compila no primeiro quadro */
     }
     await tick(1);
+  }
+  /** força do efeito de tela (remoto.ts): 1 = o de sempre */
+  efeito(k: number): void {
+    const p = this.atmos.env.post;
+    p.bloom *= k;
+    p.vignette *= k;
   }
   /** visual do caminhão e adesivos do caminhão e da carreta */
   wear(look: TruckLook): void {
