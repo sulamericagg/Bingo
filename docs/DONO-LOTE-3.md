@@ -359,3 +359,11 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] O14 (mudou) A cabine NÃO é interativa: a pessoa toca só nos botões da tela; o painel apenas acompanha.
 - Uso do chat em 93%: equipes salvaram e pausaram, menos viagem e aplicativo próprio. Retomar por SendMessage; cada uma anotou o próximo passo no seu documento.
 - [ ] S14 Segredo do trânsito (dono, 29/12): carros mudam de cor e nunca têm cor chamativa, para ninguém ver repetição nem defeito. Feito em src/3d/road (fleetColor, repinta ao voltar); falta ver rodando na estrada. Vale também para casas, roupas e caminhões parados.
+
+## Mapa completo de verdade (dono, 29/12)
+- [ ] B16 Mapa do Brasil inteiro rodável. O dono mandou um mod de mapa do ETS2 como base: NÃO usar (modelos e texturas de terceiros); reconstruir com dados abertos e modelos nossos.
+- [ ] B17 Nada de cena só para vídeo: "anuncio lá o negócio, chega na hora é uma merda". O que o anúncio mostrar tem de ser o jogo todo.
+- [ ] B18 Muito bioma, cada um com cara própria, e muita coisa acontecendo em cada região.
+- [ ] B19 Nuvem volumétrica e todos os efeitos do módulo comum no Ouro Truck.
+- [ ] O16 (reprovado 2x) Punho na direção. Braços atuais saem do jogo; voltam os do tiozão (src/3d/people), só depois de conferidos ampliados.
+- [ ] O18 Volante feio: refazer como volante de caminhão de verdade.

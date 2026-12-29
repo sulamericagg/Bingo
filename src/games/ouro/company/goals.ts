@@ -12,9 +12,9 @@ const LIST: Goal[] = [
   { kind: 'auctions', need: 1, prize: 2500 },
   { kind: 'trips', need: 3, prize: 3000 },
   { kind: 'staff', need: 1, prize: 4000 },
-  { kind: 'trucks', need: 1, prize: 5000 },
+  { kind: 'trucks', need: 2, prize: 5000 },
   { kind: 'gold', need: 1, prize: 5000 },
-  { kind: 'staffTrips', need: 10, prize: 6000 },
+  { kind: 'staffTrips', need: 5, prize: 6000 },
   { kind: 'office', need: 1, prize: 8000 },
   { kind: 'auctions', need: 3, prize: 8000 },
   { kind: 'km', need: 100, prize: 9000 },
@@ -33,7 +33,7 @@ function count(s: Slot, k: GoalKind): number {
   if (k === 'trips') return s.trips;
   if (k === 'km') return s.km;
   if (k === 'staff') return c.staff.length;
-  if (k === 'trucks') return c.staff.filter((d) => d.truck > 0).length;
+  if (k === 'trucks') return s.fleet.length;
   return c[k];
 }
 const OWN: GoalKind[] = ['staff', 'trucks', 'office'];
