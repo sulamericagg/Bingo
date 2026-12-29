@@ -318,3 +318,15 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] A5 Modo CARREIRA que funciona inteiro sem internet: nível, objetivos, frota, funcionários, escritório. Online é opção.
 - [ ] O15 Direção melhor; GPS no painel ao lado do volante, como no vídeo; botões sem sombra; faixa de distância apertada e transparente.
 - [ ] P10 Pink: abrir a caixa fica escondido atrás da barra de itens. Trazer para o meio da tela, com mãos, fita e abas. (2ª cobrança)
+
+## Ouro Truck: O BRASIL (ordem de 29/12). Só no aplicativo próprio; o do Bloop World fica como demonstração
+- [ ] B1 Mapa do Brasil com o desenho do país. Primeiras cidades: Santana do Livramento (fronteira), Rosário do Sul, Santa Maria, Porto Alegre; depois as 27 capitais.
+- [ ] B2 Dá para sair da fronteira e subir até o Acre. Mostrar os quilômetros da viagem.
+- [ ] B3 Estradas reconstruídas por nós, com as curvas e o relevo das de verdade como base (dado aberto, com crédito).
+- [ ] B4 Cada bioma com a sua cara: Pampa, Mata Atlântica, Cerrado, Pantanal, Caatinga, Amazônia.
+- [ ] B5 Não se entra na cidade: passa-se na frente. Placa, trevo e, no meio do trevo, o NOME DA CIDADE em letras 3D; casas geradas ao fundo e um ponto de referência que a pessoa reconheça ("nossa, que legal").
+- [ ] B6 Casas e cidades geradas por regra, ao estilo de um simulador de voo, visto da estrada.
+- [ ] B7 Todo tipo de caminhão; 10 modelos de volante; cor de tudo por paleta (fosca, metálica, perolada, com segunda cor no reflexo), inclusive por dentro.
+- [ ] B8 Caminhão limpo tem de valer alguma coisa (proposta em docs/OURO-BRASIL.md).
+- [ ] B9 Multa sem pagar: não sai do estado (posto fiscal na divisa).
+- [ ] B10 A mega viagem também online, em comboio; e viagem aleatória.
