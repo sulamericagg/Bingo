@@ -263,6 +263,7 @@ export class Garage {
     this.dist += (to.dist * this.zoom - this.dist) * k;
     this.aim.lerp(to.aim, k);
     beamU.uK.value = 0;
+    truck.skins.sway(dt);
     truck.glass.update(dt, 0, 0, { ...GLASS, dir: this.yard.sun.position });
     const [l, t, r, b] = this.free;
     const w = Math.max(80, W - l - r);

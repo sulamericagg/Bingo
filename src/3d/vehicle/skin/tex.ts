@@ -28,7 +28,8 @@ interface Entry {
 const cache = new Map<string, Entry>();
 let seq = 0;
 export function take(surf: Surf, L: readonly Layer[], ratio: number, far = 0, solo = false, bg = BASE[surf]): Skinned {
-  const W = WIDE[surf] >> Math.min(2, (lod() ? 1 : 0) + far);
+  // lateral de ponta a ponta: mais pontos, para a letra ficar tão nítida quanto na lona do meio
+  const W = (WIDE[surf] * (ratio > 8 ? 1.5 : 1)) >> Math.min(2, (lod() ? 1 : 0) + far);
   const H = Math.max(16, Math.round(W / ratio));
   const key = solo ? `solo${++seq}` : `${surf}|${W}x${H}|${JSON.stringify(L)}|${bg ?? ''}`;
   let e = cache.get(key);

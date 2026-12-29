@@ -221,8 +221,8 @@ export class Drive {
     cart.root.add(this.cartBody);
     this.scene.add(cart.root);
     this.cartSkins?.dispose();
-    // a lona só tem medida para a graneleira
-    this.cartSkins = c.haul.grain ? dressCart(this.cartBody, this.truck.look.skin) : null;
+    // a prancha não tem lateral: leva só o para-barro
+    this.cartSkins = dressCart(this.cartBody, this.truck.look.skin, null, 0, !c.haul.grain);
     this.dents[1] = new Dents(this.cartBody, (o) => o === cart.load);
   }
   private feet(): void {
@@ -330,7 +330,7 @@ export class Drive {
   /** visual do caminhão e adesivos do caminhão e da carreta */
   wear(look: TruckLook): void {
     this.truck.apply(look);
-    if (this.cartSkins) dressCart(this.cartBody, look.skin, this.cartSkins);
+    if (this.cartSkins) dressCart(this.cartBody, look.skin, this.cartSkins, 0, !this.haul.grain);
   }
   private setLoad(f: number): void {
     this.load = f;
@@ -403,6 +403,7 @@ export class Drive {
       if (rig.v > 0 && room < 40) rig.v = Math.min(rig.v, Math.max(0, room * 0.35));
       this.cars(h);
     });
+    this.flaps(dt);
     ctl.brake = foot;
     this.wreck.step(dt, rig.v);
     if (this.escort) {
@@ -523,6 +524,19 @@ export class Drive {
     const [a, b] = this.bodies;
     const ok = [Math.abs(a.lat - l) < 1.7, Math.abs(b.lat - l) < 1.7, a.s + 5.9 < c + BAY.slotL + 2.5, b.s - 1.9 > c - BAY.slotL - 2.5];
     return ok.filter(Boolean).length / 4;
+  }
+  /** para-barro: vento da velocidade e os trancos do chão em cada eixo de trás */
+  private flapY = [0, 0, 0, 0];
+  private flaps(dt: number): void {
+    if (!(dt > 0)) return;
+    const q = this.flapY;
+    [this.feel.chassis.y, this.feel.carts[0]?.y ?? 0].forEach((y, i) => {
+      const v = (y - q[i]) / dt;
+      const kick = (v - q[i + 2]) * 0.7;
+      q[i] = y;
+      q[i + 2] = v;
+      (i ? this.cartSkins : this.truck.skins)?.sway(dt, this.rig.v, kick);
+    });
   }
   private bump(b: Bump): void {
     if (this.hitT > 0 && b.v < 4) return;

@@ -10,6 +10,9 @@
 .sk-top>button{pointer-events:auto;flex:none}
 .sk-surfs{flex:1;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;pointer-events:auto;touch-action:pan-x}
 .sk-surfs{padding:0 14px 0 4px;-webkit-mask:linear-gradient(90deg,transparent,#000 10px calc(100% - 22px),transparent);mask:linear-gradient(90deg,transparent,#000 10px calc(100% - 22px),transparent)}
+.sk-wh{flex:none;display:flex;align-items:center;gap:2px;margin-right:4px}
+.sk-wh button{height:34px;padding:0 12px!important;border-radius:9px;font-size:13.5px;font-weight:700;color:rgba(255,255,255,.72)}
+.sk-wh .on{color:#ffd05a;background:rgba(255,255,255,.13)!important}
 .sk-surfs .oe-chip{flex:none;white-space:nowrap}
 .sk-ok{height:34px;padding:0 18px!important;border-radius:9px;font-weight:700!important;font-size:14px!important;color:#fff;background:#1f9a48!important}
 .sk-st{position:absolute;left:36%;width:calc(64% - var(--oe-r) - 50px);top:calc(var(--oe-t) + 42px);height:calc(100% - var(--oe-t) - var(--oe-b) - var(--z) - 46px);pointer-events:auto;touch-action:none}

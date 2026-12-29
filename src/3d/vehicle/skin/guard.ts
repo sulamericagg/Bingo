@@ -43,7 +43,7 @@ export function surfaceOk(L: Layer[], ex?: Extra): Verdict {
 }
 /** tira os textos das superfícies reprovadas. `hit` = quais foram */
 export function safeSkin(k: Skin, ex?: Extra): { skin: Skin; hit: Surf[] } {
-  const out: Skin = { flap: k.flap, s: {} };
+  const out: Skin = { flap: k.flap, ...(k.full ? { full: 1 } : null), s: {} };
   const hit: Surf[] = [];
   for (const [s, L] of Object.entries(k.s) as [Surf, Layer[]][]) {
     const ok = surfaceOk(L, ex) === 'ok';

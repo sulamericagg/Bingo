@@ -26,10 +26,10 @@ const kinds = KINDS.filter((k) => COUNT[k]);
 const any = () => { const k = kinds[R(kinds.length)]; return layer(k, { i: R(COUNT[k]), t: k === 'txt' ? 'AÇÃO ' + R(99) : '', x: R(1024), y: R(1024), s: R(128), w: R(32), r: R(256), m: R(4), ...(k === 'emo' ? {} : { c: R(64), d: R(64) }), e: R(8), a: R(8), b: R(7), g: R(8) }); };
 let hurt = 0, seen = 0;
 for (let i = 0; i < 400; i++) {
-  const s = { flap: R(2), s: {} };
+  const s = { flap: R(2), s: {}, ...(R(2) ? { full: 1 } : null) };
   for (const q of SURFS) if (Math.random() < 0.35) s.s[q] = Array.from({ length: 1 + R(6) }, any);
   const c = writeSkin(s);
-  ok(c.length <= MAX.code && JSON.stringify(readSkin(c)) === JSON.stringify(s) || (!Object.keys(s.s).length && !s.flap), 'ida e volta');
+  ok(c.length <= MAX.code && JSON.stringify(readSkin(c)) === JSON.stringify(s) || (!Object.keys(s.s).length && !s.flap && !s.full), 'ida e volta');
   ok(writeSkin(readSkin(c)) === c, 'estável');
   if (c) ok(writeSkin(fromCode('oi, usa este:\n ' + toCode(s).replace(/(.{40})/g, '$1\n'))) === c, 'troca por código');
 const t = toCode(s); if (t.length > 9) { const p = 3 + R(t.length - 5); hurt += 2; seen += fromCode(t.slice(0, p) + (t[p] === 'A' ? 'B' : 'A') + t.slice(p + 1)) === null; seen += fromCode(t.slice(0, -3)) === null; }

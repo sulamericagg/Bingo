@@ -22,6 +22,8 @@ export interface Spot {
   cab: boolean;
   /** chapa curva sem projeção (vidro): pontos [coluna][linha], da esquerda para a direita de quem olha e de baixo para cima */
   grid?: P3[][];
+  /** não tem borracha no lugar: monta uma junto com o desenho (para-barro da prancha) */
+  bare?: boolean;
   /** o lugar não é liso: estica uma lona desta grossura (m) por baixo do desenho */
   tarp?: number;
 }

@@ -4,7 +4,7 @@
  *  O mesmo código vai no save, na aparência pela rede e na troca com amigo. Tudo em inteiros pequenos, então
  *  ler e gravar de novo dá sempre o mesmo código. Dado estragado, comprido demais ou de versão nova vira "sem nada".
  *  REGRA: listas numeradas (cores, letras, emojis, adesivos…) só crescem no fim; mudar a ordem muda o caminhão dos outros.
- *  Bits: [versão '1'] flap:2 n:4 { surf:4 igual:1 | n:5 { camada }×n }×n — base 64 de endereço.
+ *  Bits: [versão '1'] lado inteiro:1 flap:1 n:4 { surf:4 igual:1 | n:5 { camada }×n }×n — base 64 de endereço.
  * ============================================================ */
 import { SURFS, type Surf } from './surf';
 
@@ -38,6 +38,8 @@ export interface Layer {
 export interface Skin {
   /** para-barro: 0 = um par, 1 = faixa inteira */
   flap: number;
+  /** 1 = a lona da carreta vai de ponta a ponta; sem isto, só o meio */
+  full?: number;
   s: Partial<Record<Surf, Layer[]>>;
 }
 export const MAX = { layers: 16, total: 60, text: 28, code: 2400 } as const;
@@ -161,9 +163,9 @@ const same = (a: Layer[], b: Layer[]): boolean => JSON.stringify(a) === JSON.str
 /* ------------------------------ código ------------------------------ */
 export function writeSkin(k: Skin): string {
   const L = SURFS.filter((s) => k.s[s]?.length);
-  if (!L.length && !k.flap) return '';
+  if (!L.length && !k.flap && !k.full) return '';
   const o = new Out();
-  o.put(k.flap & 3, 2);
+  o.put((k.flap & 1) | (k.full ? 2 : 0), 2);
   o.put(L.length, 4);
   for (const s of L) {
     const l = k.s[s]!.slice(0, MAX.layers);
@@ -183,7 +185,9 @@ export function readSkin(v: unknown): Skin {
   if (typeof v !== 'string' || v[0] !== '1' || v.length > MAX.code) return k;
   try {
     const q = new In(v.slice(1));
-    k.flap = Math.min(1, q.get(2));
+    const f = q.get(2);
+    k.flap = f & 1;
+    if (f & 2) k.full = 1;
     let total = 0;
     for (let n = q.get(4); n > 0; n--) {
       const s = SURFS[q.get(4)];
@@ -226,5 +230,5 @@ export function fromCode(text: string): Skin | null {
   const s = m[1].slice(0, -2);
   if (sum(s) !== m[1].slice(-2)) return null;
   const k = readSkin(s);
-  return Object.keys(k.s).length || k.flap ? k : null;
+  return Object.keys(k.s).length || k.flap || k.full ? k : null;
 }

@@ -14,7 +14,10 @@ const N = CELL.length;
 /** onde a pintura já misturou corpo, desenho e filete (custom/paint.ts) */
 const MARK = 'col = mix(col, pin, lv.y);';
 
+/** desenha no quadro da porta (fundo transparente), w × h em pontos */
+export type Brand = (x: CanvasRenderingContext2D, w: number, h: number) => void;
 export class Projector {
+  brand: Brand | null = null;
   private u = { uAd: { value: null as THREE.Texture | null }, uAdM: { value: Array.from({ length: N }, () => new THREE.Matrix4()) }, uAdN: { value: Array.from({ length: N }, () => new THREE.Vector3()) } };
   private on = false;
   private c: HTMLCanvasElement | null = null;
@@ -105,7 +108,8 @@ vec4 adOne(int i, vec2 cell) {
       x.clearRect(0, 0, S, S);
       // ocupa a célula inteira; a projeção desfaz o esticado
       x.scale(1, j.k);
-      paint(x, S, S / j.k, j.l);
+      if (!j.l.length && this.brand) this.brand(x, S, S / j.k);
+      else paint(x, S, S / j.k, j.l);
       x.restore();
       this.u.uAd.value!.needsUpdate = true;
     };

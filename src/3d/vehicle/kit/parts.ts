@@ -73,7 +73,8 @@ function note(b: Mb, c: Ctx, kind: Lamp['kind'], x: number, y: number, z: number
 
 /** área que aceita adesivo: centro, largura e altura (m), virada para +z local; `deep` = projeta em chapa curva (skin/surf.ts) */
 export function spot(b: Mb, c: Ctx, surf: Surf, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0, deep = 0): void {
-  if (c.skins) b.at(x, y, z, () => c.skins!.push({ surf, p: b.mark(0, 0, 0), up: b.mark(0, 1, 0, 0), out: b.mark(0, 0, 1, 0), w, h, deep, cab: false }), rx, ry);
+  // primeiro inclina com a chapa, depois vira para fora (duas voltas separadas: a ordem dos giros não depende de quem usou antes)
+  if (c.skins) b.at(x, y, z, () => b.at(0, 0, 0, () => c.skins!.push({ surf, p: b.mark(0, 0, 0), up: b.mark(0, 1, 0, 0), out: b.mark(0, 0, 1, 0), w, h, deep, cab: false }), 0, ry), rx);
 }
 
 /** igual, para vidro curvo: `f(u, v)` = ponto da superfície, u da esquerda para a direita de quem olha, v de baixo para cima */

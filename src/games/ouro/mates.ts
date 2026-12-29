@@ -79,8 +79,8 @@ export class Mate {
     cart.setLoad(1);
     if (haul.grain) {
       dye(cart, cargo);
-      this.skins = dressCart(cart.root, look.skin, null, 1);
     }
+    this.skins = dressCart(cart.root, look.skin, null, 1, !haul.grain);
     this.tag = label(this.name);
     scene.add(pal.root, cart.root, this.tag);
     this.vs = -1;
@@ -122,6 +122,8 @@ export class Mate {
   /** posição de desenho a partir da estrada */
   pose(road: Road, dt: number, far: number, lamps: Lamps, cam: THREE.Camera, beat: boolean): void {
     this.dress();
+    this.pal!.skins.sway(dt, this.track.v);
+    this.skins?.sway(dt, this.track.v);
     const { track: t, pal, tag, len: LEN } = this;
     const { cart, rear, lamp } = this.cart!;
     const [lat, rel, art, steer] = t.x;

@@ -11,7 +11,7 @@ import { tap } from '../../../core/haptics';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
 import { FLAP_RATIO } from '../../../3d/vehicle/skin/apply';
 import { clampI, cleanText, COLORS, COUNT, fromCode, layer, type Kind, type Layer, MAX, mirrored, OTHER, posOf, readSkin, sizeOf, type Skin, stretchOf, toCode, toPos, toSize, toStretch, writeSkin } from '../../../3d/vehicle/skin/data';
-import { box, paint, ready } from '../../../3d/vehicle/skin/draw';
+import { type Box, box, paint, ready } from '../../../3d/vehicle/skin/draw';
 import { FONTS } from '../../../3d/vehicle/skin/fonts';
 import { safeSkin, surfaceOk, textOk, type Verdict } from '../../../3d/vehicle/skin/guard';
 import { type Spot, SURFS, type Surf, TARP } from '../../../3d/vehicle/skin/surf';
@@ -22,7 +22,7 @@ import { mine } from '../company/trucks';
 import { esc, h, I, nope, taps, type Desk } from '../company/ui';
 import { buildGrain } from '../../garimpo/models/trailers';
 import { Skins } from '../../../3d/vehicle/skin/apply';
-import { CART } from './cart';
+import { cartOf } from './cart';
 import { PACKS } from './packs';
 import { PHRASES } from './phrases';
 
@@ -50,10 +50,11 @@ const IC = {
   pack: L('<rect x="3.500" y="4" width="17" height="7" rx="1.500"/><rect x="3.500" y="13.500" width="7" height="7" rx="1.500"/><rect x="13.500" y="13.500" width="7" height="7" rx="1.500"/>'),
   swap: L('<path d="M4 8.500h14M14.500 5l3.500 3.500-3.500 3.500M20 15.500H6M9.500 12 6 15.500 9.500 19"/>'),
   one: L('<rect x="3" y="8" width="18" height="8" rx="1.500"/>'),
+  mid: L('<rect x="3" y="8" width="18" height="8" rx="1.500" opacity=".4"/><rect x="7" y="8" width="10" height="8"/>'),
   two: L('<rect x="3" y="7" width="7" height="10" rx="1.500"/><rect x="14" y="7" width="7" height="10" rx="1.500"/>'),
 };
 const surfName = (s: Surf): string =>
-  ({ barro: t('ouro.sk.barro', 'Para-barro'), bauE: t('ouro.sk.bauE', 'Carreta: esquerda'), bauD: t('ouro.sk.bauD', 'Carreta: direita'), bauT: t('ouro.sk.bauT', 'Portas do baú'), portaE: t('ouro.sk.portaE', 'Porta esquerda'), portaD: t('ouro.sk.portaD', 'Porta direita'), capo: t('ouro.sk.capo', 'Capô'), brisa: t('ouro.sk.brisa', 'Para-brisa'), tampa: t('ouro.sk.tampa', 'Carreta: atrás') })[s];
+  ({ barro: t('ouro.sk.barro', 'Para-barro'), bauE: t('ouro.sk.bauE', 'Lado esquerdo'), bauD: t('ouro.sk.bauD', 'Lado direito'), bauT: t('ouro.sk.bauT', 'Portas do baú'), portaE: t('ouro.sk.portaE', 'Porta esquerda'), portaD: t('ouro.sk.portaD', 'Porta direita'), capo: t('ouro.sk.capo', 'Capô'), brisa: t('ouro.sk.brisa', 'Para-brisa'), tampa: t('ouro.sk.tampa', 'Atrás') })[s];
 /** rumo, altura e distância da câmera em cada peça */
 const VIEW: Record<Surf, [number, number, number]> = {
   barro: [Math.PI + 0.3, 0.09, 4.4], bauE: [1.66, 0.05, 7.4], bauD: [-1.66, 0.05, 7.4], bauT: [Math.PI + 0.2, 0.08, 7], portaE: [1.4, 0.05, 3.6], portaD: [-1.4, 0.05, 3.6], capo: [0.3, 0.16, 5], brisa: [0.2, 0.08, 4.4], tampa: [Math.PI + 0.35, 0.06, 6.2],
@@ -98,7 +99,7 @@ class Editor implements SkinEditor {
     this.was = d.s.look.skin;
     this.skin = readSkin(this.was);
     // quem nunca mexeu começa pela faixa inteira, que é a que mais aparece
-    if (!this.was) this.skin.flap = 1;
+    if (!this.was) this.skin.flap = this.skin.full = 1;
     this.hist = [this.pack()];
     this.el.innerHTML = `<div class="sk-top"><button class="oe-ib" data-k="done" aria-label="${esc(t('ouro.sk.back', 'Voltar'))}">${I.back}</button><div class="sk-surfs"></div><button class="oe-ib" data-k="undo" aria-label="${esc(t('ouro.sk.undo', 'Desfazer'))}">${IC.undo}</button><button class="oe-ib" data-k="redo" aria-label="${esc(t('ouro.sk.redo', 'Refazer'))}">${IC.redo}</button><button class="sk-ok" data-k="done">${esc(t('ouro.sk.done', 'Pronto'))}</button></div><canvas class="sk-st" data-touch-ignore></canvas><div class="sk-lay" data-touch-ignore></div><div class="sk-low" data-touch-ignore></div>`;
     this.cv = this.el.querySelector('canvas')!;
@@ -116,14 +117,17 @@ class Editor implements SkinEditor {
   /** lugares do caminhão e, quando ele não tem, os da carreta */
   private spots(s: Surf): Spot[] {
     const own = this.truck.kit().skins.filter((q) => q.surf === s);
-    return own.length ? own : CART.filter((q) => q.surf === s);
+    return own.length ? own : cartOf(this.skin).filter((q) => q.surf === s);
   }
   private surfs(): Surf[] {
     return SURFS.filter((s) => this.spots(s).length);
   }
   /** a peça aberta fica na carreta */
   private get towed(): boolean {
-    return !this.truck.kit().skins.some((q) => q.surf === this.surf);
+    return this.onCart(this.surf);
+  }
+  private onCart(s: Surf): boolean {
+    return !this.truck.kit().skins.some((q) => q.surf === s);
   }
   /** carreta no lugar do caminhão enquanto se enfeita ela */
   private cart: { root: ReturnType<typeof buildGrain>['root']; k: Skins } | null = null;
@@ -229,7 +233,9 @@ class Editor implements SkinEditor {
   private ui(): void {
     const q = (x: string) => this.el.querySelector<HTMLElement>(x)!;
     const S = this.surfs();
-    q('.sk-surfs').innerHTML = S.map((s) => `<button class="oe-chip${s === this.surf ? ' on' : ''}" data-k="surf" data-v="${s}">${esc(surfName(s))}</button>`).join('');
+    // primeiro qual dos dois, depois a parte: assim todas cabem sem rolar
+    const cart = this.towed;
+    q('.sk-surfs').innerHTML = `<div class="sk-wh">${[false, true].map((c) => `<button class="${c === cart ? 'on' : ''}" data-k="which" data-v="${c ? 1 : 0}">${esc(c ? t('ouro.sk.cart', 'Carreta') : t('ouro.sk.truck', 'Caminhão'))}</button>`).join('')}</div>` + S.filter((s) => this.onCart(s) === cart).map((s) => `<button class="oe-chip${s === this.surf ? ' on' : ''}" data-k="surf" data-v="${s}">${esc(surfName(s))}</button>`).join('');
     q('.sk-surfs .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     q('[data-k=undo]').toggleAttribute('disabled', !this.at);
     q('[data-k=redo]').toggleAttribute('disabled', this.at >= this.hist.length - 1);
@@ -257,7 +263,7 @@ class Editor implements SkinEditor {
     const dot = (c: number) => `<i class="sk-dot" style="background:${COLORS[c]}"></i>`;
     if (!l) {
       low.innerHTML = `<div class="sk-row">${
-        this.surf === 'barro' ? b('flap', this.skin.flap ? IC.one : IC.two, this.skin.flap ? t('ouro.sk.one', 'Faixa inteira') : t('ouro.sk.two', 'Um par'), 'alt') : ''
+        this.surf === 'barro' ? b('flap', this.skin.flap ? IC.one : IC.two, this.skin.flap ? t('ouro.sk.one', 'Faixa inteira') : t('ouro.sk.two', 'Um par'), 'alt') : this.long ? b('full', this.skin.full ? IC.one : IC.mid, this.skin.full ? t('ouro.sk.full1', 'Lado inteiro') : t('ouro.sk.full0', 'Só o meio'), 'alt') : ''
       }${b('text', '<i class="sk-t">Aa</i>', t('ouro.sk.text', 'Texto'))}${(['emo', 'adv', 'fig', 'fx', 'tex'] as Kind[]).filter((k) => COUNT[k]).map((k) => b('add', `<i class="sk-p" data-p="${k}"></i>`, kindName(k), '', k)).join('')}<hr>${b('add', IC.pack, t('ouro.sk.packs', 'Prontos'), 'alt', 'pack')}${b('code', IC.swap, t('ouro.sk.trade', 'Trocar'), 'alt')}</div>`;
       const S: Partial<Record<Kind, Layer>> = { emo: layer('emo', { i: 0 }), adv: layer('adv', { i: 0, c: 17 }), fig: layer('fig', { i: 6, c: 17 }), fx: layer('fx', { i: 6, c: 13, g: 3 }), tex: layer('tex', { i: 6, c: 29, d: 56 }) };
       low.querySelectorAll<HTMLElement>('[data-p]').forEach((e) => e.appendChild(this.mini(S[e.dataset.p as Kind]!, 30)));
@@ -339,6 +345,11 @@ class Editor implements SkinEditor {
     const l = this.cur;
     const n = Number(v);
     if (k === 'done') return this.finish();
+    if (k === 'which') {
+      const s = this.surfs().find((q) => this.onCart(q) === !!n);
+      if (s && !!n !== this.towed) speak(b.textContent!), this.see(s);
+      return;
+    }
     if (k === 'surf') return speak(surfName(v as Surf)), this.see(v as Surf);
     if (k === 'undo' || k === 'redo') {
       this.at = cap(this.at + (k === 'undo' ? -1 : 1), 0, this.hist.length - 1);
@@ -349,6 +360,13 @@ class Editor implements SkinEditor {
       this.sel = this.sel === n && !this.tray ? -1 : n;
       this.tray = '';
       return this.redraw();
+    }
+    if (k === 'full') {
+      if (this.skin.full) delete this.skin.full;
+      else this.skin.full = 1;
+      speak(this.skin.full ? t('ouro.sk.full1', 'Lado inteiro') : t('ouro.sk.full0', 'Só o meio'));
+      this.push();
+      return this.see(this.surf);
     }
     if (k === 'flap') {
       this.skin.flap ^= 1;
@@ -373,7 +391,7 @@ class Editor implements SkinEditor {
       speak(p.name());
       return this.push();
     }
-    if (k === 'new') return this.add(this.fresh(this.tray as Kind, n));
+    if (k === 'new') return this.add(this.place(this.fresh(this.tray as Kind, n)));
     if (k === 'bg') return this.ground(v.slice(0, 3) as Kind, Number(v.slice(3)));
     if (!l) return;
     if (k === 'i' || k === 'c' || k === 'd' || k === 'g') {
@@ -384,7 +402,8 @@ class Editor implements SkinEditor {
     }
     if (k === 'dup') {
       const x = this.pair ? toPos(posOf(l.x) + (posOf(l.x) < 0.5 ? 0.5 : -0.5)) : clampI(l.x + 45, 0, 1023);
-      return this.add({ ...l, x, y: this.pair ? l.y : clampI(l.y + 60, 0, 1023) });
+      const free = this.room({ ...l }, [1]);
+      return this.add(free ?? { ...l, x, y: this.pair ? l.y : clampI(l.y + 60, 0, 1023) });
     }
     if (k === 'flip') l.m ^= 1;
     else if (k === 'del') {
@@ -407,6 +426,71 @@ class Editor implements SkinEditor {
     const L = this.list.filter((l) => l.k !== 'tex' && l.k !== 'deg');
     return toPos(L.filter((l) => posOf(l.x) < 0.5).length > L.filter((l) => posOf(l.x) >= 0.5).length ? 0.75 : 0.25);
   }
+  /** lugar livre para uma peça nova, o mais perto do meio possível; encolhe um pouco se precisar. Nulo = não há */
+  private room(l: Layer, sizes = [1, 0.84, 0.7, 0.58]): Layer | null {
+    const W = this.ratio() * 100;
+    const [x0, x1] = this.half();
+    const T = this.solids().map(([, b]) => b);
+    const h = sizeOf(l.s);
+    for (const k of sizes) {
+      const q = { ...l, s: toSize(h * k) };
+      const b = wide(box(q, W, 100));
+      const m = (x0 + x1) / 2;
+      const dx = (x1 - x0 - b.w) / 2 - 2;
+      const dy = Math.max(0, (100 - b.h) / 2 - 2);
+      if (dx < 0) continue;
+      let best = 1e9;
+      let at: [number, number] | null = null;
+      for (let i = -16; i <= 16; i++)
+        for (let j = -4; j <= 4; j++) {
+          const x = m + (dx * i) / 16;
+          const y = 50 + (dy * j) / 4;
+          const far = Math.abs(x - m) + Math.abs(y - 50) * 1.6;
+          if (far < best && !T.some((r) => Math.abs(r.x - x) < (r.w + b.w) / 2 + 2 && Math.abs(r.y - y) < (r.h + b.h) / 2 + 1)) (best = far), (at = [x, y]);
+        }
+      if (at) return { ...q, x: toPos(at[0] / W), y: toPos(at[1] / 100) };
+    }
+    return null;
+  }
+  /** metade do par onde a peça nova cai, ou a largura toda (em centésimos da altura) */
+  private half(): [number, number] {
+    const W = this.ratio() * 100;
+    if (!this.pair) return [0, W];
+    return this.spot() < 512 ? [0, W / 2] : [W / 2, W];
+  }
+  /** o que já ocupa lugar (fundo e faixa ficam por baixo e não contam) */
+  private solids(): [Layer, Box][] {
+    const W = this.ratio() * 100;
+    const [x0, x1] = this.half();
+    return this.list.filter((l) => !isFull(l) && l.k !== 'fx').map((l): [Layer, Box] => [l, wide(box(l, W, 100))]).filter(([, b]) => b.x > x0 && b.x < x1);
+  }
+  /** peça nova sem cair em cima das outras. Tudo cheio: o que já estava encolhe junto para a esquerda e ela entra do lado */
+  private place(l: Layer): Layer {
+    if (l.k === 'fx' || isFull(l)) return l;
+    const free = this.room(l);
+    if (free) return free;
+    const S = this.solids();
+    if (!S.length) return l;
+    const W = this.ratio() * 100;
+    const [x0, x1] = this.half();
+    const L = x1 - x0;
+    const a = Math.min(...S.map(([, b]) => b.x - b.w / 2));
+    const z = Math.max(...S.map(([, b]) => b.x + b.w / 2));
+    const h = Math.min(sizeOf(l.s), 0.62);
+    let q = { ...l, s: toSize(h) };
+    let b = wide(box(q, W, 100));
+    // texto comprido fica com no máximo metade do lugar
+    if (b.w > L * 0.48) (q = { ...l, s: toSize((h * L * 0.48) / b.w) }), (b = wide(box(q, W, 100)));
+    const k = Math.min(1, (L * 0.94 - b.w) / Math.max(1, z - a));
+    const g = x0 + L * 0.02;
+    for (const [o] of S) {
+      o.x = toPos((g + (posOf(o.x) * W - a) * k) / W);
+      o.y = toPos(0.5 + (posOf(o.y) - 0.5) * k);
+      o.s = toSize(sizeOf(o.s) * k);
+    }
+    const end = g + (z - a) * k;
+    return { ...q, x: toPos((end + (x1 - L * 0.02 - end) / 2) / W), y: 512 };
+  }
   private fresh(k: Kind, i: number): Layer {
     if (k === 'fx') return layer('fx', { i, c: 17, d: 6, s: toSize(0.3), y: toPos(0.8) });
     // na lataria, adesivo ganha a beirada branca do recorte: aparece em caminhão de qualquer cor
@@ -414,7 +498,7 @@ class Editor implements SkinEditor {
     return layer(k, { i, c: k === 'fig' ? 17 : 0, d: cut ? 0 : 7, e: cut ? 2 : 0, s: toSize(k === 'emo' ? 0.62 : 0.7), x: this.spot() });
   }
   private add(l: Layer, at = this.list.length): void {
-    if (this.list.length >= MAX.layers || Object.values(this.skin.s).reduce((n, q) => n + q.length, 0) >= MAX.total) return this.full();
+    if (this.list.length >= MAX.layers || Object.values(this.skin.s).reduce((n, q) => n + q.length, 0) >= MAX.total) return this.load(this.hist[this.at]), this.full();
     this.list.splice(at, 0, l);
     this.sel = at;
     this.tray = '';
@@ -467,8 +551,8 @@ class Editor implements SkinEditor {
       }
       const q = fit(layer('txt', { t: s, i: 1, c: 0, x: this.spot() }), this.ratio(), this.pair ? 0.44 : 0.92, 0.56);
       const p = ready([q]);
-      if (p) void p.then(() => !this.closed && this.add(fit(q, this.ratio(), this.pair ? 0.44 : 0.92, 0.56)));
-      else this.add(q);
+      if (p) void p.then(() => !this.closed && this.add(this.place(fit(q, this.ratio(), this.pair ? 0.44 : 0.92, 0.56))));
+      else this.add(this.place(q));
     };
     inp.addEventListener('keydown', (e) => {
       e.stopPropagation();
@@ -777,6 +861,7 @@ class Editor implements SkinEditor {
   }
   tick(dt: number): void {
     if (this.closed) return;
+    this.cart?.k.sway(dt);
     if (this.cv.clientWidth !== this.W || this.cv.clientHeight !== this.H) this.stale = true;
     if (this.stale) {
       this.stale = false;
@@ -789,7 +874,7 @@ class Editor implements SkinEditor {
       if (this.towed && this.cart) {
         const r = this.cart.root;
         const n = r.children.length;
-        this.cart.k.edit(this.skin, this.surf, CART, { cab: r, chassis: r });
+        this.cart.k.edit(this.skin, this.surf, cartOf(this.skin), { cab: r, chassis: r });
         if (n !== r.children.length) this.d.garage.dirty();
         return;
       }
@@ -845,6 +930,11 @@ const last = (L: Layer[], f: (l: Layer) => boolean): number => {
   let i = L.length - 1;
   while (i >= 0 && !f(L[i])) i--;
   return i;
+};
+/** caixa em pé que cobre a peça girada */
+const wide = (b: Box): Box => {
+  const [c, s] = [Math.abs(Math.cos(b.r)), Math.abs(Math.sin(b.r))];
+  return { ...b, w: b.w * c + b.h * s, h: b.w * s + b.h * c };
 };
 const isFull = (l: Layer): boolean => l.k === 'tex' || l.k === 'deg';
 const refuse = (v: Verdict): string => (v === 'pii' ? t('ouro.sk.pii', 'Nada de telefone, link ou rede social no caminhão.') : t('ouro.sk.bad', 'Essa palavra não pode ir para a estrada. Tente outra!'));

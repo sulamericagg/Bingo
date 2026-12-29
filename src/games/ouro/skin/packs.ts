@@ -49,7 +49,7 @@ const make = (d: Draw) => (): Skin => {
   if (d.porta) s.portaD = mirrored((s.portaE = cut(on('portaE', d.porta))));
   if (d.capo) s.capo = cut(on('capo', d.capo));
   if (d.brisa) s.brisa = on('brisa', d.brisa);
-  return { flap: 1, s };
+  return { flap: 1, full: 1, s };
 };
 /** as duas pontas da peça */
 const both = (fn: (x: number, m: number) => void, x = 0.09) => (fn(x, 0), fn(1 - x, 1));
