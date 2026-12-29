@@ -28,6 +28,8 @@ export interface HandP {
   bar?: { c: V3; t: V3; rim: number };
   /** o que a mão toca, para o dedo parar na superfície (dedos.ts). Sem isso, vale a barra */
   forma?: Sdf;
+  /** dedão posto à mão em vez de procurado: giro em volta da palma e dobra das três juntas */
+  dedao?: [number, number, number, number];
 }
 export interface FootP {
   at: V3;
@@ -141,7 +143,7 @@ export class Rig {
   private w: Record<string, THREE.Quaternion> = {};
   private arm: Record<'L' | 'R', Limb>;
   private leg: Record<'L' | 'R', Limb>;
-  private hand: Record<'L' | 'R', HandR>;
+  hand: Record<'L' | 'R', HandR>;
   constructor(private p: Person) {
     const J = (n: string): THREE.Vector3 => v(p.joint[n].at);
     const limb = (a: string, b: string, c: string, fallback: THREE.Vector3): Limb => {
@@ -413,6 +415,10 @@ export class Rig {
             fan = Math.max(-0.28, Math.min(0.28, 0.55 * Math.atan2(new THREE.Vector3().crossVectors(G.dir, ac).dot(G.palm), G.dir.dot(ac))));
           }
           dd.fecha(s, this.point('hand' + s), hw, forma, { hold: H.hold, fan, polegar: T });
+          if (H.dedao) this.hand[s].fin[0].forEach((j, k) => {
+            const b = B[j.n].quaternion.setFromAxisAngle(j.ax, H.dedao![k + 1]);
+            if (k === 0) b.premultiply(new THREE.Quaternion().setFromAxisAngle(this.hand[s].palm, H.dedao![0]));
+          });
         }
       } else this.hand[s].fin.forEach((fin, i) =>
         fin.forEach((j, k) => {

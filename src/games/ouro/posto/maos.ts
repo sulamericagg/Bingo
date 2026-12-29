@@ -2,8 +2,10 @@
  * câmera; quem usa diz onde está cada mão e o que ela segura. Espaço: olho em 0, +z para a frente, +x para a esquerda. */
 import * as THREE from 'three';
 import type { CabArms } from '../../../3d/people/cab';
+import type { MaoR } from '../../../3d/people/dedos';
 import type { Look } from '../../../3d/people/look';
 import type { HandP, Pose, V3 } from '../../../3d/people/pose';
+import { unhas } from '../../../3d/people/unha';
 import { gente } from './elenco';
 
 const _e = new THREE.Euler();
@@ -23,10 +25,20 @@ export class Maos {
     this.casa = this.o.clone();
     a.rig.tatil();
   }
-  static async make(look: Look, size: 512 | 1024 = 1024): Promise<Maos> {
+  /** `pontas`: usa o comprimento de verdade da ponta dos dedos. dedos.ts conta pelo menos 30 cm por ponta (`Math.max(0.3, …)` em metros),
+   *  e aí o dedo fino nunca pousa em coisa chata; lá quem mexe é o dono do arquivo, aqui acerta só estas mãos */
+  static async make(look: Look, size: 512 | 1024 = 1024, pontas = false): Promise<Maos> {
     const G = await gente();
     const a = await G.CabArms.make(look, { size });
     a.fit({ at: [0, -0.42, 0.52], r: 0.2, tilt: 0.6, eye: [0, 0.02, -0.04] });
+    unhas(a.p, a.rig.hand);
+    if (pontas) {
+      const m = (a.rig.dedos as unknown as { m: Record<'L' | 'R', { dedo: { pts: THREE.Vector3[]; L: number; r: number }[][]; h: MaoR }> }).m;
+      for (const s of ['L', 'R'] as const) m[s].dedo.forEach((D, i) => {
+        const f = D[2], u = m[s].h.fin[i][2].d.clone().normalize(), n = f.pts.length, certo = f.L - f.r * 0.45;
+        f.pts.forEach((p, k) => p.addScaledVector(u, (0.15 + (0.85 * (k + 1)) / n) * (certo - Math.max(0.3, certo))));
+      });
+    }
     const b = G.sitAt(a.rig.m);
     b.hipR = [-0.1, 0, 0];
     b.spine = [0.12, 0, 0];

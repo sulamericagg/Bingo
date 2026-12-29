@@ -2,7 +2,8 @@
  *  OURO TRUCK — CHAPA DE TAMPA E TORRADA. Tudo modelado aqui, em metros.
  *    const t = new Torrada(tier); t.poe('pao'); t.poe('queijo'); …  t.tosta(a, b)  (1 = no ponto)  t.morde()
  *    const c = new Chapa(); c.abre(0..1); c.luz(ligada, pronta); a comida assenta em y = Chapa.Y
- *  A fatia é recortada de verdade: a mordida refaz a malha e deixa a parede de miolo, queijo e presunto à mostra.
+ *  A fatia é recortada de verdade: a faca parte em dois triângulos e a mordida refaz a malha,
+ *  deixando a parede de miolo, queijo e presunto à mostra.
  * ============================================================ */
 import * as THREE from 'three';
 import type { Tier } from '../../../core/quality';
@@ -122,6 +123,8 @@ export class Pedaco {
   private uF = { value: 1 };
   private uD = { value: 0 };
   private derrete = 0;
+  /** 0 inteira; 1 e −1 as duas metades do corte na diagonal */
+  corte: 0 | 1 | -1 = 0;
   /** altura desta fatia dentro da torrada: o queijo escorre até quase o fundo e para */
   base = 0.02;
   /** queda: 1 quando acabou de assentar, some em meio segundo */
@@ -150,8 +153,10 @@ export class Pedaco {
   refaz(mord: Mordida[]): void {
     const { tipo, semente: k, derrete: d, grosso: t } = this;
     const casca = (x: number, z: number): number => caixa2(x, z, MEIO, CANTO);
+    const c = this.corte, diag = (x: number, z: number): number => (c ? (c * (x - z)) / Math.SQRT2 : -1);
     const morde = (x: number, z: number): number => {
       let m = 1;
+      if (c < 0) (x = -x), (z = -z);
       for (const b of mord) {
         // arco dos dentes: gominhos na beirada
         const a = Math.atan2(z - b.z, x - b.x);
@@ -164,20 +169,20 @@ export class Pedaco {
       return f01(0.4 + 0.36 * Math.sin(a * 3 + 1) + 0.34 * Math.sin(a * 5 + k * 5) + 0.1 * Math.sin(a * 8));
     };
     const o: Forma = tipo === 'pao' ? {
-      f: (x, z) => Math.max(casca(x, z), morde(x, z)),
+      f: (x, z) => Math.max(casca(x, z), diag(x, z), morde(x, z)),
       y: (x, z) => {
         const e = f01(-casca(x, z) / 0.007), q = 1 - (1 - e) * (1 - e);
         return [t * (0.66 + 0.34 * q), t * 0.13 * (1 - q)];
       },
     } : tipo === 'queijo' ? {
-      f: (x, z) => Math.max(caixa2(x, z, 0.05, 0.003 + 0.012 * d) - d * (0.0085 + 0.0068 * lobo(x, z)), morde(x, z)),
+      f: (x, z) => Math.max(caixa2(x, z, 0.05, 0.003 + 0.012 * d) - d * (0.0085 + 0.0068 * lobo(x, z)), diag(x, z) - d * (0.0012 + 0.0045 * lobo(x, z)), morde(x, z)),
       y: (x, z) => {
         // passou da beirada do pão, escorre
-        const b = Math.max(0, casca(x, z) - 0.0004), fundo = Math.max(0.002, this.base - 0.0015), cai = -fundo * (1 - Math.exp((-b * (0.4 + 2.6 * d)) / fundo)) + 0.0003 * Math.sin(x * 160 + z * 90);
+        const b = Math.max(0, casca(x, z) - 0.0004, diag(x, z) - 0.0002), fundo = Math.max(0.002, this.base - 0.0015), cai = -fundo * (1 - Math.exp((-b * (0.4 + 2.6 * d)) / fundo)) + 0.0003 * Math.sin(x * 160 + z * 90);
         return [cai + t * (1 + 0.45 * d * f01(b / 0.006)), cai];
       },
     } : {
-      f: (x, z) => Math.max(caixa2(x, z, 0.055, 0.02) - 0.0032 * Math.sin(Math.atan2(z, x) * 9 + k) - 0.0016, morde(x, z)),
+      f: (x, z) => Math.max(caixa2(x, z, 0.055, 0.02) - 0.0032 * Math.sin(Math.atan2(z, x) * 9 + k) - 0.0016, diag(x, z) - 0.0007 - 0.0006 * Math.sin(x * 210 + k), morde(x, z)),
       y: (x, z) => {
         const b = Math.max(0, casca(x, z) + 0.003), on = 0.0007 * Math.sin(x * 130 + k) * Math.cos(z * 110 + k * 2) + b * 0.32 * Math.sin(Math.atan2(z, x) * 11 + k) - b * 0.4;
         return [on + t, on];
@@ -186,21 +191,32 @@ export class Pedaco {
     this.mesh.geometry.dispose();
     this.mesh.geometry = recorta(o, 0.156, this.fino ? 62 : 42);
   }
+  /** a outra metade, igualzinha */
+  outra(): Pedaco {
+    const p = new Pedaco(this.tipo, this.fino, this.semente);
+    p.derrete = this.derrete;
+    p.base = this.base;
+    for (const u of ['uT', 'uF', 'uD'] as const) p[u].value = this[u].value;
+    return p;
+  }
   dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }
 }
-/** onde cada mordida entra: a beirada de longe primeiro, da esquerda para a direita e descendo */
-const DENTADAS: Mordida[] = [
-  { x: 0.004, z: -0.063, r: 0.029 }, { x: -0.04, z: -0.053, r: 0.028 }, { x: 0.043, z: -0.05, r: 0.028 },
-  { x: 0.0, z: -0.023, r: 0.031 }, { x: -0.043, z: -0.008, r: 0.03 }, { x: 0.044, z: -0.004, r: 0.03 },
-];
+/** mordidas de cada triângulo, da ponta para a casca; param antes de onde a mão segura (z > 0,018). A última leva o resto */
+const DENTADAS: Mordida[] = [{ x: -0.061, z: -0.066, r: 0.036 }, { x: -0.044, z: -0.026, r: 0.029 }, { x: -0.016, z: -0.021, r: 0.025 }];
 export const DENTES = DENTADAS.length + 1;
+export interface Metade {
+  root: THREE.Group;
+  camadas: Pedaco[];
+  mordidas: number;
+}
 export class Torrada {
   readonly root = new THREE.Group();
   readonly camadas: Pedaco[] = [];
-  mordidas = 0;
+  /** depois do corte: os dois triângulos */
+  metades: Metade[] = [];
   /** quanto a tampa aperta (0..1) */
   aperto = 0;
   constructor(private tier: Tier) {}
@@ -213,9 +229,13 @@ export class Torrada {
   get altura(): number {
     return this.camadas.reduce((s, c) => s + c.grosso, 0) * (1 - 0.16 * this.aperto);
   }
-  /** próxima dentada, no referencial da torrada */
-  get alvo(): Mordida {
-    return DENTADAS[Math.min(this.mordidas, DENTADAS.length - 1)];
+  /** dentadas já dadas nas duas metades */
+  get mordidas(): number {
+    return this.metades.reduce((n, m) => n + m.mordidas, 0);
+  }
+  /** próxima dentada do triângulo, no referencial dele (o segundo é o primeiro girado meia volta) */
+  static alvo(m: Metade): Mordida {
+    return DENTADAS[m.mordidas] ?? { x: -0.012, z: 0.012, r: 0.03 };
   }
   nova(tipo: Fatia): Pedaco {
     return new Pedaco(tipo, this.tier >= 2, this.camadas.length * 1.7);
@@ -240,6 +260,7 @@ export class Torrada {
     }
   }
   passo(dt: number): void {
+    if (this.metades.length) return;
     for (const c of this.camadas) c.assenta = Math.max(0, c.assenta - dt * 2.2);
     this.arruma();
   }
@@ -250,22 +271,43 @@ export class Torrada {
       else {
         c.tosta(Math.max(a, b), 1);
         if (!c.amolece(d)) return;
-        c.refaz(DENTADAS.slice(0, this.mordidas));
+        c.refaz([]);
       }
     });
   }
-  /** arranca um pedaço; verdadeiro quando foi o último */
-  morde(): boolean {
-    this.mordidas++;
-    if (this.mordidas >= DENTES) {
-      this.root.visible = false;
+  /** a faca passou: vira dois triângulos, com o queijo aparecendo no corte */
+  corta(): void {
+    if (this.metades.length) return;
+    for (const c of this.camadas) c.mesh.rotation.y = 0;
+    const b = this.camadas.map((c) => {
+      const o = c.outra();
+      o.mesh.position.copy(c.mesh.position);
+      o.mesh.scale.copy(c.mesh.scale);
+      return o;
+    });
+    this.metades = [this.camadas, b].map((camadas, i) => {
+      const root = new THREE.Group();
+      for (const c of camadas) {
+        c.corte = i ? -1 : 1;
+        c.refaz([]);
+        root.add(c.mesh);
+      }
+      this.root.add(root);
+      return { root, camadas, mordidas: 0 };
+    });
+  }
+  /** arranca um pedaço do triângulo; verdadeiro quando foi o último */
+  morde(m: Metade): boolean {
+    m.mordidas++;
+    if (m.mordidas >= DENTES) {
+      m.root.visible = false;
       return true;
     }
-    for (const c of this.camadas) c.refaz(DENTADAS.slice(0, this.mordidas));
+    for (const c of m.camadas) c.refaz(DENTADAS.slice(0, m.mordidas));
     return false;
   }
   dispose(): void {
-    for (const c of this.camadas) c.dispose();
+    for (const c of [...this.camadas, ...(this.metades[1]?.camadas ?? [])]) c.dispose();
   }
 }
 /* ---------------- chapa ---------------- */

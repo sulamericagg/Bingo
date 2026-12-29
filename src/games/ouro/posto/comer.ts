@@ -37,6 +37,11 @@ const BOCA = new THREE.Vector3(0.012, -0.088, -0.2);
 const COPO_EM = new THREE.Vector3(-0.205, 0, -0.075);
 /** ponto do cabo em que a mão fecha */
 const PEGA = -0.122;
+/** prato: casca fina com o perfil da louça, para o dedão pousar na borda */
+export const formaPrato: Sdf = (x, y, z) => {
+  const r = Math.hypot(x, z);
+  return Math.max(Math.abs(y - louca(Math.min(r, 0.137)) + 0.0014) - 0.002, r - 0.1375);
+};
 /** cabo do garfo, para os dedos pararem na superfície */
 export const formaGarfo: Sdf = (x, y, z) => {
   const c = Math.max(-0.196, Math.min(-0.062, z)), k = -c;
@@ -116,6 +121,8 @@ export class Comer {
   readonly prato: Prato;
   readonly copo: Copo;
   private copoEm = COPO_EM.clone();
+  /** mão do prato: punho, para onde os dedos apontam e o dedão pousado na borda */
+  punho: { at: V3; dir: V3; dedao?: HandP['dedao'] } = { at: [-0.145, -0.03, 0.12], dir: [0.65, -0.12, -0.75], dedao: [1.037, 0.324, 0.529, 0.996] };
   readonly salao: Salao;
   maos!: Maos;
   private garfo = new THREE.Group();
@@ -189,7 +196,7 @@ export class Comer {
     const c = new Comer(o);
     c.scene.environment = c.salao.reflexo(o.renderer);
     c.scene.environmentIntensity = o.lado ? 0.42 : 0.85;
-    c.maos = await Maos.make(o.look, o.tier >= 2 ? 1024 : 512);
+    c.maos = await Maos.make(o.look, o.tier >= 2 ? 1024 : 512, true);
     if (c.morto) return c.maos.dispose(), c;
     c.scene.add(c.maos.root);
     c.maos.root.traverse((q) => {
@@ -550,7 +557,8 @@ export class Comer {
       // palma por baixo do prato, dedos abertos para o meio e polegar na borda
       const p = this.prato.root, um = _q.identity();
       p.updateMatrixWorld(true);
-      L = { at: no([-0.178, -0.04, 0.07], p), dir: dir([0.88, -0.03, -0.47], um), palm: dir([0, 1, 0.03], um), elbow: [0.85, -0.9, -0.25], curl: [0.1, 0, 0, 0, 0.02], fan: 0.2, hold: 0 };
+      const g = this.punho;
+      L = { at: no(g.at, p), dedao: g.dedao, dir: dir(g.dir, um), palm: dir([0, 1, 0.03], um), elbow: [0.85, -0.9, -0.25], curl: [0.1, 0, 0, 0, 0.02], fan: 0.2, hold: 0.9, forma: presa(new THREE.Matrix4().copy(p.matrixWorld).invert().multiply(maos.root.matrixWorld), formaPrato) };
     }
     if (b > 0.01) {
       const cen = no([0, 0.062, 0], c), eixo = dir([0, 1, 0], c.quaternion);

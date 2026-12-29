@@ -1,7 +1,8 @@
 /* ============================================================
  *  OURO TRUCK — FAZER O LANCHE na tampa da caixa da carreta, em primeira pessoa: monta a torrada fatia por fatia, leva para a
- *  chapa, baixa a tampa, espera a luz verde, abre, tira para o prato e come com as duas mãos. Toque curto faz a coisa certa
- *  sozinho; arrastar também vale. Ninguém perde: cru, no ponto ou queimado, dá para comer.
+ *  chapa, baixa a tampa, espera a luz verde, abre, tira para o prato, corta em triângulo
+ *  e come: uma mão segura a torrada pela casca e a outra, se a pessoa quiser, pega a lata. Tocar na torrada morde, na lata bebe.
+ *  Toque curto faz a coisa certa sozinho; arrastar também vale. Ninguém perde: cru, no ponto ou queimado, dá para comer.
  *    const l = await Lanche.abre({...});  l.quadro(dt, W, H);  l.fecha();
  * ============================================================ */
 import * as THREE from 'three';
@@ -9,10 +10,11 @@ import type { Tier } from '../../../core/quality';
 import { S } from '../../../3d/model/mats';
 import { part } from '../../../3d/model/mb';
 import type { Look } from '../../../3d/people/look';
+import { caixa, presa, type Sdf } from '../../../3d/people/dedos';
 import type { HandP, V3 } from '../../../3d/people/pose';
 import { t } from '../../../i18n';
 import { luzMesa, pintaMesa, type SomComida } from './comer';
-import { Chapa, DENTES, GROSSO, Pedaco, Torrada, type Fatia } from './chapa';
+import { Chapa, DENTES, GROSSO, Pedaco, Torrada, type Fatia, type Metade } from './chapa';
 import { curva, Vapor } from './comida';
 import { ponto, type Ponto } from './energia';
 import { IC } from './icones';
@@ -27,9 +29,9 @@ export interface LancheO {
   lado: LadoO;
   som?(nome: SomComida, forca: number): void;
   /** nulo = desistiu antes de pôr a primeira fatia */
-  fim(r: { ponto: Ponto; partes: number; comeu: number } | null): void;
+  fim(r: { ponto: Ponto; partes: number; comeu: number; bebeu: number } | null): void;
 }
-type Fase = 'monta' | 'leva' | 'fecha' | 'assa' | 'tira' | 'vai' | 'come' | 'fim';
+type Fase = 'monta' | 'leva' | 'fecha' | 'assa' | 'tira' | 'corta' | 'vai' | 'come' | 'fim';
 const OLHO = new THREE.Vector3(0.02, 0.44, 0.47);
 const PRATO = new THREE.Vector3(0.0, 0, 0.075);
 const CHAPA = new THREE.Vector3(-0.2, 0, -0.13);
@@ -93,8 +95,18 @@ export class Lanche {
   private vai = false;
   private parado = 0;
   private perto = 0;
-  /** punho direito em volta da torrada (o esquerdo é o espelho) */
-  pega = { at: [0.112, -0.036, 0.068], dir: [-0.92, -0.03, -0.36], palm: [-0.05, 1, 0], curl: [0.7, 0, 0, 0, 0] };
+  /** triângulo que está na mão */
+  private na: Metade | null = null;
+  /** punho direito na casca da torrada: lugar, para onde os dedos apontam e quanto a mão abraça a beirada */
+  pega: { at: V3; d: [number, number]; abraca: number; curl: number; dedao?: HandP['dedao'] } = { at: [0.018, 0.045, 0.173], d: [-0.15, -0.989], abraca: 0.8, curl: 0.4, dedao: [-0.316, 0.997, 0.299, -0.298] };
+  private faca!: THREE.Group;
+  private corte = 0;
+  /** suco é opcional: a outra mão só aparece depois do primeiro toque na lata */
+  private pegou = false;
+  private bebe = 0;
+  private bebendo = false;
+  private bebeu = 0;
+  private lataEm = new THREE.Vector3();
   private mastiga = 0;
   private batida = 0;
   private tempo = 0;
@@ -141,6 +153,16 @@ export class Lanche {
     this.farelo.castShadow = true;
     this.farelo.frustumCulled = false;
     S0.add(this.farelo);
+    // faca de mesa: lâmina em −z, cabo em +z
+    this.faca = part((b) => {
+      b.use(S.chrome, 0xd9dcde).box(0.0012, 0.02, 0.17, 0, 0.01, -0.02, 0.0005).box(0.0018, 0.012, 0.014, 0, 0.011, 0.07, 0.0008);
+      b.use(S.rubber, 0x161617).box(0.013, 0.021, 0.105, 0, 0.0115, 0.128, 0.006).use(S.chrome, 0xc9ccce);
+      for (const z of [0.1, 0.128, 0.156]) b.cyl(0.0028, 0.0136, 'x', 0, 0.0115, z, 14, 0.0004);
+    }, 12, 0.02) as THREE.Group;
+    this.faca.visible = false;
+    this.faca.traverse((q) => (q.castShadow = true));
+    S0.add(this.faca);
+    this.lataEm.copy(this.lat.lata.position);
     luzMesa(S0, tier, this.lat.c, new THREE.Vector3());
     this.tela();
   }
@@ -148,7 +170,7 @@ export class Lanche {
     const l = new Lanche(o);
     l.scene.environment = l.lat.reflexo(o.renderer);
     l.scene.environmentIntensity = 0.42;
-    l.maos = await Maos.make(o.look, o.tier >= 2 ? 1024 : 512);
+    l.maos = await Maos.make(o.look, o.tier >= 2 ? 1024 : 512, true);
     if (l.morto) return l.maos.dispose(), l;
     l.scene.add(l.maos.root);
     l.maos.root.traverse((q) => {
@@ -210,7 +232,7 @@ export class Lanche {
         if (!this.topo(n) || (n !== 'pao' && (!T.camadas.length || T.recheios >= MAX))) continue;
         l.push({ id: n, p: this.topo(n)!.mesh.position.clone(), r: 0.26 });
       }
-    } else if (this.fase === 'leva' || this.fase === 'tira') l.push({ id: 'torrada', p: this.torrada.root.position.clone().setY(this.torrada.root.position.y + 0.03), r: 0.34 });
+    } else if (this.fase === 'leva' || this.fase === 'tira' || (this.fase === 'corta' && !this.corte)) l.push({ id: 'torrada', p: this.torrada.root.position.clone().setY(this.torrada.root.position.y + 0.03), r: 0.34 });
     if (this.fase === 'fecha' || this.fase === 'assa' || (this.fase === 'tira' && this.b < 0.55)) l.push({ id: 'tampa', p: this.chapa.puxador(), r: 0.36 });
     return l;
   }
@@ -218,7 +240,17 @@ export class Lanche {
   toca(x: number, y: number): void {
     if (this.voo || this.auto || this.acabou || this.dedo) return;
     const base = { x, y, x0: x, y0: y, t: 0, k0: this.chapa.k };
-    if (this.fase === 'come') return void ((this.dedo = { ...base, tem: 'boca' }), (this.vai = this.mastiga < 0.35));
+    if (this.fase === 'come') {
+      this.dedo = { ...base, tem: 'boca' };
+      // tocou na lata bebe; no resto, morde
+      const l = this.lat.lata.position, s = this.naTela(_a.set(l.x, l.y + 0.06, l.z));
+      if (Math.hypot((s.x - x) * this.camera.aspect, s.y - y) < 0.42) {
+        this.bebendo = this.bebeu < 0.98 && this.boca < 0.2;
+        this.pegou ||= this.bebendo;
+      } else this.vai = this.mastiga < 0.35 && !this.bebendo;
+      return;
+    }
+    if (this.fase === 'corta') return void (this.corte ||= 1e-3);
     let q: string | null = null, menor = 1;
     for (const a of this.alvos()) {
       const s = this.naTela(a.p), d = Math.hypot((s.x - x) * this.camera.aspect, s.y - y) / (a.r * 1.5);
@@ -281,8 +313,7 @@ export class Lanche {
       r.rotation.y = leva ? this.chapa.root.rotation.y : 0;
       if (leva) (this.fase = 'fecha'), this.som('chiado', 0.4);
       else {
-        this.fase = 'vai';
-        this.boca = 0;
+        this.fase = 'corta';
         this.som('talher', 0.5);
       }
     });
@@ -301,6 +332,7 @@ export class Lanche {
       const n: Fatia = !T.camadas.length ? 'pao' : T.recheios < 2 ? (T.recheios ? 'presunto' : 'queijo') : 'pao', p = this.pilhas[n].pop();
       if (p) this.assenta(p);
     } else if (this.fase === 'leva' || (this.fase === 'tira' && this.chapa.k > 0.97)) this.muda();
+    else if (this.fase === 'corta') this.corte ||= 1e-3;
     else if (this.fase === 'fecha') this.quer = 0;
     else if (this.fase === 'assa' && this.b >= 0.96) this.quer = 1;
   }
@@ -315,7 +347,9 @@ export class Lanche {
     if (this.auto) this.piloto();
     this.mexe(dt);
     this.assa(dt);
+    this.parte(dt);
     this.come(dt);
+    this.gole(dt);
     this.torrada.passo(dt);
     this.mostraMaos(dt);
     this.cai(dt);
@@ -332,7 +366,8 @@ export class Lanche {
     this.mastiga = Math.max(0, this.mastiga - dt);
     let px = chapa ? 0.1 : 0.0, py = chapa ? -0.56 : -0.56;
     if (this.fase === 'come' || this.fase === 'vai') (px = 0), (py = -0.45);
-    if (this.mastiga > 0.2 && this.boca < 0.1) (py = -0.3), (px = this.torrada.mordidas % 2 ? -0.12 : 0.12);
+    if (this.mastiga > 0.2 && this.boca < 0.1 && !this.bebe) py = -0.36;
+    if (this.fase === 'come' && this.bebe > 0.3) py = -0.27;
     const k = 1 - Math.exp(-dt * 3.4);
     this.olha.x += (px - this.olha.x) * k;
     this.olha.y += (py - this.olha.y) * k;
@@ -378,7 +413,7 @@ export class Lanche {
           o.rotation.z += (Math.max(-0.35, Math.min(0.35, vx * 0.35)) - o.rotation.z) * Math.min(1, dt * 9);
         }
       } else if (d.tem === 'tampa') this.quer = f01(d.k0 + (d.y - d.y0) * 1.15);
-    } else if (this.torrada.root.rotation.z && this.fase !== 'come' && this.fase !== 'vai') this.torrada.root.rotation.z *= 1 - Math.min(1, dt * 12);
+    } else if (this.torrada.root.rotation.z) this.torrada.root.rotation.z *= 1 - Math.min(1, dt * 12);
     for (const l of Object.values(this.pilhas)) for (const p of l) p.mesh.rotation.z = 0;
     if (v) v.o.rotation.z *= 1 - Math.min(1, dt * 14);
     /* tampa: cai mais depressa do que sobe */
@@ -399,7 +434,7 @@ export class Lanche {
     if (fechada) (this.a += (dt / TEMPO) * x), (this.b += (dt / TEMPO) * x);
     else if (na && !this.voo) this.a += (dt / TEMPO) * 0.16 * (this.a < 1.1 ? 1 : 0);
     if (na) this.torrada.tosta(this.a, this.b);
-    c.luz(this.fase !== 'come' && this.fase !== 'vai' && this.fase !== 'fim', this.b >= 0.84);
+    c.luz(na || this.fase === 'monta' || this.fase === 'leva', this.b >= 0.84);
     if (na && (this.chia += dt) > 0.45) {
       this.chia = 0;
       this.som('chiado', fechada ? 0.55 + 0.4 * Math.min(1, this.b) : 0.25);
@@ -413,18 +448,62 @@ export class Lanche {
     this.fumo.mesh.position.set(CHAPA.x, 0.09, CHAPA.z + 0.03);
     this.fumo.passo(dt, this.camera, queima * (na ? 1 : 0));
   }
-  /** torrada nas duas mãos: segurar leva à boca, morde e volta */
+  /** a faca desce na diagonal e as metades se afastam */
+  private parte(dt: number): void {
+    const T = this.torrada, f = this.faca;
+    f.visible = this.fase === 'corta' && this.corte > 0;
+    if (!f.visible) return;
+    const antes = this.corte, k = (this.corte += dt * (this.auto ? 1.8 : 1.1));
+    // chega, serra uma vez e sai
+    const desce = suave(f01(k / 0.45)) - suave(f01((k - 0.75) / 0.25)), serra = Math.sin(f01((k - 0.35) / 0.4) * Math.PI * 2) * 0.022;
+    f.rotation.set(0, Math.PI / 4, 0);
+    f.position.set(PRATO.x + 0.012 + serra * 0.7, 0.0075 + (1 - desce) * 0.12, PRATO.z + 0.012 + serra * 0.7);
+    if (antes < 0.45 && k >= 0.45) {
+      T.root.rotation.set(0, 0, 0);
+      T.corta();
+      T.tosta(this.a, this.b);
+      this.som('mordida', 0.5);
+      this.solta(8, T.root.position);
+    }
+    const l = suave(f01((k - 0.5) / 0.4)) * 0.006;
+    T.metades.forEach((m, i) => m.root.position.set(i ? l : -l, 0, i ? -l : l));
+    if (k >= 1) {
+      this.fase = 'vai';
+      this.na = T.metades[0];
+      this.boca = 0;
+    }
+  }
+  /** a outra mão: lata sobe, inclina, bebe e volta */
+  private gole(dt: number): void {
+    if (this.fase !== 'come') this.bebendo = false;
+    this.bebe = f01(this.bebe + dt * (this.bebendo ? 1.7 : -2.1));
+    if (this.bebe >= 1 && this.bebendo) {
+      const antes = this.bebeu;
+      this.bebeu = Math.min(1, antes + dt * 0.3);
+      if (Math.floor(antes * 9) !== Math.floor(this.bebeu * 9)) this.som('gole', 0.9);
+      // toque curto dá um gole; segurar continua bebendo
+      if (this.bebeu >= 1 || (!this.dedo && Math.floor(antes * 4) !== Math.floor(this.bebeu * 4))) this.bebendo = false;
+    }
+    const c = this.lat.lata, k = suave(f01((this.bebe - 0.3) / 0.7)), inc = k * (0.62 + 0.7 * this.bebeu);
+    c.quaternion.setFromEuler(new THREE.Euler(inc, 0, -0.08 * k));
+    const borda = _b.set(0, 0.121, 0.026).applyQuaternion(c.quaternion);
+    const lab = _c.set(-0.012, -0.088, -0.1).applyQuaternion(this.camera.quaternion).add(this.camera.position).sub(borda);
+    c.position.copy(this.lataEm).lerp(lab, k);
+    c.position.y += Math.sin(k * Math.PI) * 0.03;
+    c.updateMatrixWorld(true);
+  }
+  /** torrada numa mão só: morde a ponta, mastiga e desce; acabou um triângulo, pega o outro */
   private come(dt: number): void {
-    const T = this.torrada, r = T.root;
+    const T = this.torrada, m = this.na;
+    if (!m) return;
     if (this.fase === 'vai') {
-      // sai do prato para as mãos
       this.boca = Math.min(1, this.boca + dt / 0.7);
-      this.posa(suave(this.boca), 0);
+      this.posa(m, suave(this.boca), 0);
       if (this.boca >= 1) (this.fase = 'come'), (this.boca = 0);
       return;
     }
     if (this.fase !== 'come') return;
-    if (this.auto && this.mastiga < 0.25 && !this.mordeu) this.boca += dt * 3.4;
+    if (this.auto && this.mastiga < 0.25 && !this.mordeu && this.bebe < 0.2) this.boca += dt * 3.4;
     else if (this.vai && !this.mordeu) this.boca += dt * 2.3;
     else this.boca -= dt * 2.8;
     this.boca = f01(this.boca);
@@ -432,26 +511,46 @@ export class Lanche {
       this.mordeu = true;
       this.vai = false;
       this.som('mordida', 1);
-      this.solta(9, r.localToWorld(_b.set(T.alvo.x, 0, T.alvo.z)));
+      const g = Torrada.alvo(m);
+      this.solta(9, _b.set(g.x, 0, g.z).applyMatrix4(this.quadroNa(m)));
       this.mastiga = this.auto ? 0.5 : 1.1;
-      if (T.morde()) {
-        this.fase = 'fim';
-        this.acabou = 1e-3;
+      if (T.morde(m)) {
+        this.boca = 0;
+        this.mordeu = false;
+        if (m !== T.metades[1]) (this.na = T.metades[1]), (this.fase = 'vai');
+        else (this.fase = 'fim'), (this.acabou = 1e-3);
+        return;
       }
     }
     if (this.mordeu && this.boca <= 0.02) this.mordeu = false;
-    if (this.fase === 'come') this.posa(1, suave(this.boca));
+    this.posa(m, 1, suave(this.boca));
   }
-  private posa(mao: number, boca: number): void {
-    const r = this.torrada.root, c = this.camera, m = this.torrada.alvo;
-    const perto = _a.set(0, 0.222, 0.2), ang = 0.82 + 1.05 * boca;
-    _q.setFromAxisAngle(_b.set(1, 0, 0), ang);
-    // na boca: o ponto da dentada encosta logo abaixo do olho
-    const alvo = _b.set(m.x, 0.012, m.z).applyQuaternion(_q), la = _c.set(0, -0.062, -0.165).applyQuaternion(c.quaternion).add(c.position).sub(alvo);
-    perto.lerp(la, boca);
-    r.position.lerpVectors(this.noPrato, perto, mao);
+  /** referencial do triângulo com a ponta para longe (o segundo está girado meia volta) */
+  private quadroNa(m: Metade): THREE.Matrix4 {
+    m.root.updateWorldMatrix(true, false);
+    const M = m.root.matrixWorld.clone();
+    return m === this.torrada.metades[1] ? M.multiply(new THREE.Matrix4().makeRotationY(Math.PI)) : M;
+  }
+  private posa(m: Metade, mao: number, boca: number): void {
+    const r = m.root, c = this.camera, i = m === this.torrada.metades[1], g = Torrada.alvo(m), Y = new THREE.Vector3(0, 1, 0);
+    // ponta para cima, um pouco virada: a casca fica embaixo, na mão. Bebendo, a mão desce
+    const ang = 0.92 + 0.5 * boca, baixo = suave(this.bebe), l = i ? -0.006 : 0.006;
+    _q.setFromAxisAngle(_b.set(1, 0, 0), ang).multiply(new THREE.Quaternion().setFromAxisAngle(Y, -0.36));
+    const alvo = _b.set(g.x, 0.012, g.z).applyQuaternion(_q), la = _c.set(0, -0.062, -0.165).applyQuaternion(c.quaternion).add(c.position).sub(alvo);
+    const perto = _a.set(0.075 + 0.05 * baixo, 0.225 - 0.075 * baixo, 0.195).lerp(la, boca).sub(this.torrada.root.position);
+    r.position.set(-l, 0, l).lerp(perto, mao);
     r.position.y += Math.sin(Math.PI * mao) * 0.03;
-    r.rotation.set(ang * mao, 0, 0);
+    if (i) _q.multiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI));
+    r.quaternion.identity().slerp(_q, mao);
+  }
+  /** pega pela casca: dedos juntos por baixo, dedão deitado em cima */
+  private naMao(m: Metade, dir: (x: number, y: number, z: number, q?: THREE.Quaternion) => V3): HandP {
+    const g = this.pega, F = this.quadroNa(m), q = new THREE.Quaternion().setFromRotationMatrix(F), s = Math.sin(g.abraca), c = Math.cos(g.abraca), h = this.torrada.altura / 2, k = g.curl;
+    const tri: Sdf = (x, y, z) => Math.max(caixa(x, y - h, z, 0.0585, h + 0.0004, 0.0585, 0.005), (x - z) / Math.SQRT2);
+    return {
+      at: this.maos.dentro(new THREE.Vector3(...g.at).applyMatrix4(F)).toArray(), dir: dir(g.d[0] * c, -s, g.d[1] * c, q), palm: dir(g.d[0] * s, c, g.d[1] * s, q),
+      elbow: [-0.85, -0.9, -0.2], curl: [k, k, k, k, k], fan: 0, hold: 0.9, dedao: g.dedao, forma: presa(F.clone().invert().multiply(this.maos.root.matrixWorld), tri),
+    };
   }
   private solta(n: number, de: THREE.Vector3): void {
     for (let i = 0; i < n; i++) this.migalha.push({ p: de.clone().add(_c.set((Math.random() - 0.5) * 0.06, 0.004, (Math.random() - 0.5) * 0.04)), v: new THREE.Vector3((Math.random() - 0.5) * 0.12, 0.05, (Math.random() - 0.5) * 0.12), vivo: true });
@@ -485,15 +584,19 @@ export class Lanche {
     const no = (v: THREE.Vector3): V3 => maos.dentro(v).toArray();
     let R: HandP | null = null, L: HandP | null = null, firme = false;
     const o = this.dedo?.tem === 'fatia' ? this.dedo.p!.mesh : this.dedo?.tem === 'torrada' ? this.torrada.root : this.voo?.o;
-    if (this.fase === 'come' || this.fase === 'vai') {
-      // dedos por trás, polegar na face de cima, um canto em cada mão
-      const r = this.torrada.root;
-      r.updateMatrixWorld(true);
-      // os dedos recuam conforme a torrada encurta
-      const g = this.pega, m = this.torrada.mordidas, fim = f01((m - 3) / 2), desce = 0.026 * f01(m / 4) + 0.012 * fim;
-      const lado = (s: 1 | -1): HandP => ({ at: no(r.localToWorld(new THREE.Vector3(s * (g.at[0] + 0.012 * fim), g.at[1], g.at[2] + desce))), dir: dir(s * g.dir[0], g.dir[1], g.dir[2] * (1 - fim), r.quaternion), palm: dir(s * g.palm[0], g.palm[1], g.palm[2], r.quaternion), elbow: [-s * 0.85, -0.9, -0.2], curl: g.curl as HandP['curl'], fan: 0.1, hold: 0 });
-      R = lado(1);
-      L = lado(-1);
+    const come = this.fase === 'come' || this.fase === 'vai';
+    if (come && this.na) {
+      R = this.naMao(this.na, dir);
+      if (this.pegou) {
+        const c = this.lat.lata, cen = no(c.localToWorld(new THREE.Vector3(0, 0.056, 0)));
+        L = { at: cen, dir: [-0.75, 0.12, 0.62], palm: [-0.62, 0, -0.75], elbow: [0.85, -0.8, -0.2], curl: [0.3, 0.4, 0.42, 0.44, 0.46], fan: 0, hold: 1, bar: { c: cen, t: dir(0, 1, 0, c.quaternion), rim: 0.0335 } };
+      }
+    } else if (this.fase === 'corta' && this.corte > 0) {
+      const f = this.faca;
+      f.updateMatrixWorld(true);
+      const c = no(f.localToWorld(new THREE.Vector3(0, 0.0115, 0.128)));
+      firme = true;
+      R = { at: c, dir: dir(0.45, -0.4, -0.8), palm: dir(-0.3, -0.9, 0.2), elbow: [-0.8, -0.6, -0.3], curl: [0.4, 0.7, 0.75, 0.78, 0.8], fan: 0, hold: 1, bar: { c, t: dir(0, 0, -1, f.quaternion), rim: 0.0095 } };
     } else if (o) {
       const p = o.position, h = o === this.torrada.root ? this.torrada.altura : 0.004;
       R = { at: no(_a.set(p.x + 0.142, p.y + h + 0.024, p.z + 0.058)), dir: dir(-0.88, -0.1, -0.42), palm: dir(-0.18, -1, 0.12), elbow: [-0.85, -0.5, -0.3], curl: [0.5, 0.07, 0.06, 0.08, 0.1], fan: 0.2, hold: 0 };
@@ -505,21 +608,21 @@ export class Lanche {
     R ??= { at: no(_a.set(0.3, 0.045, 0.27)), dir: dir(-0.55, -0.2, -0.8), palm: dir(-0.2, -1, 0), elbow: [-0.8, -0.6, -0.3], curl: [0.25, 0.3, 0.35, 0.4, 0.45], fan: 0.1, hold: 0 };
     L ??= Maos.folga(1);
     // a mão viaja até o lugar novo em vez de saltar; a pega firme só vale quando chegou
-    const anda = (de: HandP | null, para: HandP, solto: boolean): HandP => {
-      if (!de) return { ...para, bar: undefined };
-      const alvo = para.bar ? { ...para, at: [para.at[0], para.at[1] - 0.07 * para.dir[1] + 0.01, para.at[2] - 0.075 * para.dir[2]] as V3 } : para;
-      return { ...maos.mistura({ ...de, bar: undefined }, { ...alvo, bar: undefined }, solto ? 1 : 1 - Math.exp(-dt * 11)), hold: 0 };
+    const anda = (de: HandP | null, para: HandP): HandP => {
+      const q: HandP = { ...para, hold: 0, bar: undefined, forma: undefined };
+      if (para.bar) q.at = [para.at[0], para.at[1] - 0.07 * para.dir[1] + 0.01, para.at[2] - 0.075 * para.dir[2]];
+      return de ? { ...maos.mistura(de, q, 1 - Math.exp(-dt * (come ? 16 : 11))), hold: 0 } : q;
     };
-    const come = this.fase === 'come';
-    this.R = anda(this.R, R, come);
-    this.L = anda(this.L, L, come);
-    const chegou = firme && this.dedo?.tem !== 'fatia' && Math.hypot(this.R.at[0] - R.at[0], this.R.at[1] - R.at[1], this.R.at[2] - R.at[2]) < 0.17;
-    maos.poe(come ? L : this.fase === 'vai' ? this.L : null, come || chegou ? R : this.R);
+    this.R = anda(this.R, R);
+    this.L = anda(this.L, L);
+    const longe = (a: HandP, b: HandP): number => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]);
+    const rR = this.fase === 'come' || (firme && this.dedo?.tem !== 'fatia' && longe(this.R, R) < 0.17);
+    maos.poe(come && this.pegou ? (longe(this.L, L) < 0.15 ? L : this.L) : null, rR ? R : this.R);
   }
   /* ---------------- guia ---------------- */
   private guia(W: number, H: number): void {
     const T = this.torrada, l = this.alvos();
-    const sugere = this.fase === 'monta' ? (!T.camadas.length ? 'pao' : T.recheios < 2 ? (T.recheios ? 'presunto' : 'queijo') : 'pao') : this.fase === 'tira' ? 'torrada' : l[0]?.id;
+    const sugere = this.fase === 'monta' ? (!T.camadas.length ? 'pao' : T.recheios < 2 ? (T.recheios ? 'presunto' : 'queijo') : 'pao') : this.fase === 'tira' || this.fase === 'corta' ? 'torrada' : l[0]?.id;
     const a = l.find((q) => q.id === sugere), livre = !this.voo && !this.dedo && !this.auto && !this.acabou;
     const espera = this.fase === 'assa' && this.b < 0.84;
     this.parado = livre && !espera ? this.parado + 1 / 60 : 0;
@@ -532,13 +635,13 @@ export class Lanche {
       this.anel.style.top = `${((1 - s.y) / 2) * H}px`;
     }
     const d = this.auto ? '' : this.fase === 'monta' ? t('ouro.l.monta', 'Monte o lanche') : this.fase === 'leva' ? t('ouro.l.leva', 'Leve para a chapa') : this.fase === 'fecha' ? t('ouro.l.fecha', 'Baixe a tampa')
-      : this.fase === 'assa' ? (this.b > 1.2 ? t('ouro.l.queima', 'Está queimando!') : espera ? t('ouro.l.espera', 'Espere a luz verde') : t('ouro.l.abre', 'No ponto: abra')) : this.fase === 'tira' ? t('ouro.l.tira', 'Tire para o prato') : this.fase === 'come' && !T.mordidas ? t('ouro.l.morde', 'Toque para morder') : '';
+      : this.fase === 'assa' ? (this.b > 1.2 ? t('ouro.l.queima', 'Está queimando!') : espera ? t('ouro.l.espera', 'Espere a luz verde') : t('ouro.l.abre', 'No ponto: abra')) : this.fase === 'tira' ? t('ouro.l.tira', 'Tire para o prato') : this.fase === 'corta' ? t('ouro.l.corta', 'Corte ao meio') : this.fase === 'come' && T.mordidas < 2 && !this.bebeu ? t('ouro.l.come', 'Torrada morde, lata bebe') : '';
     if (d !== this.dica.textContent) this.dica.textContent = d;
   }
   fecha(): void {
     if (this.morto) return;
     this.morto = true;
-    const T = this.torrada, r = T.camadas.length ? { ponto: ponto(this.a, this.b), partes: T.recheios, comeu: Math.min(1, T.mordidas / DENTES) } : null;
+    const T = this.torrada, r = T.camadas.length ? { ponto: ponto(this.a, this.b), partes: T.recheios, comeu: Math.min(1, T.mordidas / (DENTES * 2)), bebeu: this.bebeu } : null;
     this.el.remove();
     this.maos?.dispose();
     this.lat.dispose();
