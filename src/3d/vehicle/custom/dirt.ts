@@ -31,9 +31,9 @@ vec2 gbWash() {
     + gbFace(vec4(0.0, 384.0, 256.0, 128.0), vec2(z, x)) * w.y;
 }
 `;
-/** depois da cor pronta: pó por cima, barro embaixo, e o brilho da água. uDirt = (sujeira, molhado, usa mapa, -) */
+/** depois da cor pronta: pó por cima, barro embaixo, e o brilho da água. uDirt = (sujeira, molhado, usa mapa, visto de dentro = limpo) */
 export const DIRT_GLSL = /* glsl */ `
-  float dk = uDirt.x; float wt = uDirt.y; float hy = vGP.y;
+  float dk = uDirt.x * (1.0 - uDirt.w); float wt = uDirt.y; float hy = vGP.y;
   if (uDirt.z > 0.5) { vec2 q = gbWash(); dk *= q.x; wt = max(wt, q.y); hy = vDW.y; }
   if (dk > 0.004) {
     float lo = smoothstep(2.7, 0.35, hy);

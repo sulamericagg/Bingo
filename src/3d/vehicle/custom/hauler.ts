@@ -8,6 +8,7 @@ import { Windshield } from '../../gfx/windshield';
 import { Cockpit, Screen, drawMap } from '../../../games/garimpo/models/cockpit';
 import { SCREEN, SEMI } from '../../../games/garimpo/models/semi';
 import { hood } from '../../../games/garimpo/models/truck';
+import { lod, setLod } from '../../model/level';
 import { S, solidMat } from '../../model/mats';
 import { buildKit, CHASSIS, type Kit } from '../kit';
 import { type Mb, part } from '../../model/mb';
@@ -63,7 +64,17 @@ const meshes = (o: THREE.Object3D, m: THREE.Material): THREE.Mesh[] => {
   });
   return l;
 };
-export function buildHauler(look: TruckLook): Hauler {
+/** `rich` = interior no detalhe completo mesmo quando o resto do caminhão é o simples (quem dirige olha de perto) */
+export function buildHauler(look: TruckLook, rich = false): Hauler {
+  const fine = <T>(f: () => T): T => {
+    const l = lod();
+    if (rich) setLod(0);
+    try {
+      return f();
+    } finally {
+      setLod(l);
+    }
+  };
   const root = new THREE.Group();
   const paint = paintMat();
   const trim = trimMat();
@@ -115,11 +126,11 @@ export function buildHauler(look: TruckLook): Hauler {
     kit.cab.visible = own || !fp;
     nose.visible = !own && fp;
   };
-  const fixed = [dashboard, console_, shell].map((f) => interiorPart(f, trim.mat));
+  const fixed = fine(() => [dashboard, console_, shell].map((f) => interiorPart(f, trim.mat)));
   inside.add(...fixed);
   put('painel', fixed[0]);
 
-  const cluster = new GaugeCluster(120, trim.mat);
+  const cluster = fine(() => new GaugeCluster(120, trim.mat));
   cluster.group.position.set(...CLUSTER.at);
   cluster.group.rotation.set(CLUSTER.rx, Math.PI, 0, 'YXZ');
   inside.add(cluster.group);
@@ -130,11 +141,11 @@ export function buildHauler(look: TruckLook): Hauler {
   navCase(nav.mesh, NAV.w, NAV.h);
   nav.draw(9, (x, w, h) => drawMap(x, w, h, [[0, 0, 0], [4, 0, 120], [-20, 0, 300]], 'BLOOP', ''));
 
-  const sw = new Switches(trim.mat, SEMI.steer);
+  const sw = fine(() => new Switches(trim.mat, SEMI.steer));
   inside.add(sw.root);
   const doors = new DoorGlass();
   inside.add(doors.root);
-  const mirror = (s: number) => ({ at: [s * 1.455, 2.88, 5.7] as [number, number, number], w: 0.22, h: 0.54, ry: Math.PI + s * 0.3, from: [s * 1.78, 2.95, 5.6] as [number, number, number], out: s * -0.1, fov: 46 });
+  const mirror = (s: number) => ({ at: [s * 1.465, 2.8, 5.703] as [number, number, number], w: 0.225, h: 0.545, ry: Math.PI + s * 0.05, from: [s * 1.78, 2.95, 5.6] as [number, number, number], out: s * -0.1, fov: 46 });
   const lever = interiorPart((b: Mb) => {
     if (b.far) return;
     b.edge = 0;
@@ -150,7 +161,7 @@ export function buildHauler(look: TruckLook): Hauler {
     fov: 62,
     mirror: mirror(1),
     mirror2: mirror(-1),
-    wheel: { at: SEMI.steer, r: 0.225, rx: 0.62, turn: 6, node: steerWheel(look.steer, 0.225, 0.62, trim.mat) },
+    wheel: { at: SEMI.steer, r: 0.225, rx: 0.62, turn: 6, node: fine(() => steerWheel(look.steer, 0.225, 0.62, trim.mat)) },
     // os braços voltam pelo corpo de src/3d/people, no encaixe cockpit.socket()
     bare: true,
     mirrorMin: 0,
@@ -222,13 +233,13 @@ export function buildHauler(look: TruckLook): Hauler {
       fresh.push(g);
     }
     if (ch('steer')) {
-      if (cur) cockpit.setWheel(steerWheel(l.steer, 0.225, 0.62, trim.mat));
+      if (cur) cockpit.setWheel(fine(() => steerWheel(l.steer, 0.225, 0.62, trim.mat)));
       const w = cockpit.root.children.find((q) => q.userData.spin)!;
       nodes.volante = w;
       fresh.push(w);
     }
     if (ch('trinket')) {
-      const g = interiorPart((b) => trinket(b, l.trinket), trim.mat);
+      const g = fine(() => interiorPart((b) => trinket(b, l.trinket), trim.mat));
       inside.add(put('enfeite', g));
       fresh.push(g);
     }

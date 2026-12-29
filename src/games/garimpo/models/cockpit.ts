@@ -503,6 +503,10 @@ export class Cockpit {
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.set(...o.at);
     mesh.rotation.set(0, o.ry, 0);
+    // moldura escura atrás do vidro: nas carrocerias em que a carcaça some por dentro ele não fica solto no ar
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(o.w + 0.02, o.h + 0.02, 0.012), new THREE.MeshLambertMaterial({ color: 0x101113 }));
+    rim.position.z = -0.0075;
+    mesh.add(rim);
     this.root.add(mesh);
     const cam = new THREE.PerspectiveCamera(o.fov, o.w / o.h, 0.15, 140);
     cam.position.set(...o.from);

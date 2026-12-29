@@ -31,6 +31,8 @@ export interface PaintMat {
   set(o: { finish: FinishKind; livery: Livery; rimFinish: FinishKind }): void;
   /** sujeira 0..1 e molhado 0..1 da lataria inteira; `map` = mapa da lavagem (dirt.ts), só com o caminhão parado na origem */
   grime(dirt: number, wet?: number, map?: THREE.Texture | null): void;
+  /** visto da cabine: a lataria por dentro não tem barro */
+  inside(on: boolean): void;
 }
 export function paintMat(): PaintMat {
   const base = solidMat();
@@ -152,8 +154,11 @@ float gbR; float gbMe;`,
       liv.value = LIVERIES.indexOf(o.livery);
     },
     grime(d, wet = 0, map = null) {
-      dirt.value.set(d, wet, map ? 1 : 0, 0);
+      dirt.value.set(d, wet, map ? 1 : 0, dirt.value.w);
       wash.value = map;
+    },
+    inside(on) {
+      dirt.value.w = on ? 1 : 0;
     },
   };
 }

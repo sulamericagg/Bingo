@@ -233,12 +233,13 @@ export class Ouro implements MiniGameHandle {
     cv.className = 'ot-cv';
     this.wrap.prepend(cv);
     this.cv = cv;
-    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', stencil: false });
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: this.gov.tier >= 1, powerPreference: 'high-performance', stencil: false });
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.r = r;
     this.fit();
     this.drive = new Drive(r, s.look, this.gov.tier as Tier);
+    this.fit();
     this.drive.fuel = (s as Slot & { fuel?: number }).fuel ?? 1;
     this.drive.onHit = (k) => {
       if (k > 0.45) sfx.crash();
@@ -999,7 +1000,13 @@ export class Ouro implements MiniGameHandle {
   }
   private fit(): void {
     if (!this.r) return;
-    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.85, 1.1, 1.45, 1.9][this.gov.tier]) * this.resK);
+    const dpr = window.devicePixelRatio || 1;
+    const q = this.gov.tier;
+    const world = Math.min(dpr, [0.85, 1.1, 1.45, 1.9][q]) * this.resK;
+    // cabine: perto da resolução da tela; se o aparelho não aguenta, é a primeira a ceder, até virar uma passada só
+    const over = Math.max(0, (this.resK - 0.75) / 0.25);
+    if (this.drive) this.drive.res = { world, cab: world + (Math.min(dpr, [0.85, 2, 2, 2.4][q]) - world) * Math.min(1, over) };
+    else this.r.setPixelRatio(world);
     this.r.setSize(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, false);
     // trocar o tamanho apaga a tela: desenha já, sem esperar o próximo quadro (girar o aparelho dava fundo preto)
     if (this.drive && this.stage !== 'nada') this.paint(0.001);

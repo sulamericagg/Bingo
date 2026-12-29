@@ -22,7 +22,7 @@ try {
   }, JSON.parse(readFileSync('package.json')).version);
   p.on('pageerror', (e) => (bad.push(e.message), console.log('erro', e.message.slice(0, 300))));
   p.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load|net::|ERR_/.test(m.text()) && (bad.push(m.text()), console.log('console', m.text().slice(0, 600))));
-  const snap = async (n) => { if (E.FOTOS !== '0') await p.screenshot({ path: `${dir}/${n}.jpg`, type: 'jpeg', quality: 90 }); };
+  const snap = async (n) => { if (E.FOTOS !== '0') await p.screenshot({ path: `${dir}/${n}.jpg`, type: 'jpeg', quality: 90, timeout: 180000 }); };
   await p.goto(url + '?debug&intro=0');
   await p.waitForFunction(() => window.__bloop, null, { timeout: 90000 });
   await p.evaluate(() => { document.querySelectorAll('.ob-root').forEach((e) => e.remove()); void window.__bloop.launchGame(window.__bloop.listGames().find((g) => g.id === 'ouro')); });
@@ -120,7 +120,7 @@ try {
     T.run = (n, f) => { for (let i = 0; i < n; i++) { f?.(); clock += 1000 / 60; o.step(1 / 60); } };
     T.press = press;
     T.wheel = wheel;
-    T.shot = (view) => { if (view) o.drive.view = view; if (o.stage === 'dirigir') T.run(1); o.resK = 1; o.fit(); for (let i = 0; i < 3; i++) (o.drive.land.stream(o.drive.rig.s, o.drive.rig.tr.x, o.drive.rig.tr.z), o.drive.pose(1, true)); clock += 100; o.paint(0.016); };
+    T.shot = (view) => { if (view) o.drive.view = view; if (o.stage === 'dirigir') T.run(1); o.resK = 1; o.fit(); for (let i = 0; i < 3; i++) (o.drive.land.stream(o.drive.rig.s, o.drive.rig.tr.x, o.drive.rig.tr.z), o.drive.pose(1, true)); for (let i = 0; i < 6; i++) (clock += 100), o.paint(0.016); };
   });
   const T = (f, a) => p.evaluate(f, a);
   const shot = async (n, view) => { await T((v) => window.__T.shot(v), view); await snap(n); };
@@ -135,16 +135,18 @@ try {
   if (E.NUVEM) {
     // o céu no nível de qualidade pedido (NIVEL=0..3): limpo, nublado e fim de tarde, por fora
     for (const [n, h, sky] of [['limpo', 10, 'clear'], ['nublado', 13, 'cloudy'], ['tarde', 17.6, 'clear']]) {
-      const c = await T(([h, sky]) => { const d = window.__ouro.drive; d.hour = h; d.sky = sky; d.look.yaw = 0.5; d.look.pitch = -0.12; window.__T.run(260); d.look.yaw = 0.5; d.look.pitch = -0.12; d.look.t = 0; return { nivel: d.atmos.tier, volume: d.atmos.env.clouds.enabled, cobertura: +d.atmos.env.sky.weather?.cover?.toFixed?.(2) }; }, [h, sky]);
+      const c = await T(([h, sky]) => { const d = window.__ouro.drive; d.hour = h; d.sky = sky; d.look.yaw = 0.5; d.look.pitch = -0.12; window.__T.run(260); for (let i = 0; i < 120; i++) d.atmos.env.update(0.1); d.atmos.env.clouds.invalidate(); d.look.yaw = 0.5; d.look.pitch = -0.12; d.look.t = 0; return { nivel: d.atmos.tier, volume: d.atmos.env.clouds.enabled, cobertura: +d.atmos.env.sky.weather?.cover?.toFixed?.(2) }; }, [h, sky]);
       await shot(`ceu-${E.NIVEL}-${n}`, 'fora');
       console.log(n, JSON.stringify(c));
     }
     // a cabine dentro do jogo, com o recorte ampliado do volante e do navegador: de dia, virando e à noite
     for (const [n, h, st] of [['dia', 10, 0], ['virando', 10, 0.12], ['noite', 21, 0]]) {
-      await T(([h, st]) => { const d = window.__ouro.drive; d.hour = h; d.sky = 'clear'; d.look.yaw = d.look.pitch = 0; d.view = 'cabine'; window.__T.run(200); d.feel.steer.v = st; }, [h, st]);
+      await T(([h, st]) => { const d = window.__ouro.drive; d.hour = h; d.sky = 'clear'; d.look.yaw = d.look.pitch = 0; d.view = 'cabine'; window.__T.run(200); for (let i = 0; i < 120; i++) d.atmos.env.update(0.1); d.atmos.env.clouds.invalidate(); d.feel.steer.v = st; }, [h, st]);
       await shot(`cabine-${E.NIVEL}-${n}`, 'cabine');
-      await p.screenshot({ path: `${dir}/zoom-${E.NIVEL}-${n}.jpg`, type: 'jpeg', quality: 92, clip: { x: W * 0.36, y: H * 0.5, width: W * 0.44, height: H * 0.5 } });
+      await p.screenshot({ path: `${dir}/zoom-${E.NIVEL}-${n}.jpg`, type: 'jpeg', quality: 92, timeout: 180000, clip: { x: W * 0.36, y: H * 0.5, width: W * 0.44, height: H * 0.5 } });
     }
+    // quanto custa a cabine nítida: o mesmo quadro com e sem ela, esperando a placa terminar
+    console.log('quadro', JSON.stringify(await T(() => { const d = window.__ouro.drive, r = d.renderer, g = r.getContext(), px = new Uint8Array(4); const W = innerWidth, H = innerHeight, full = d.res.cab, out = { mundo: d.res.world, cabine: full }; const go = (n) => { const now = () => Performance.prototype.now.call(performance); const t = now(); for (let i = 0; i < n; i++) { d.render(W, H, 0.016); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } return +((now() - t) / n).toFixed(1); }; for (const k of ['junto', 'nitida', 'junto2', 'nitida2']) { d.res.cab = k.startsWith('junto') ? d.res.world : full; go(3); out[k] = go(12); out[k + '_chamadas'] = d.atmos.env.stats().calls; } return out; })));
     await b.close();
     process.exit(0);
   }

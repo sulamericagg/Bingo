@@ -75,27 +75,27 @@ export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night
   x.fill();
   x.stroke();
   // linha de cima: próxima curva e a distância (na reta até o fim, quanto falta)
-  const bar = h * 0.27;
+  const bar = h * 0.3;
   x.fillStyle = night ? '#121a21' : '#1f2a34';
   x.fillRect(0, 0, w, bar);
   turn(x, bend?.side ?? 0, bar * 0.72, bar * 0.52, bar * 0.72);
   x.fillStyle = '#ffffff';
   x.textBaseline = 'middle';
   x.textAlign = 'left';
-  x.font = `600 ${bar * 0.68}px ${FONT}`;
+  x.font = `700 ${bar * 0.8}px ${FONT}`;
   x.fillText(!bend ? left : bend.m >= 1000 ? `${(bend.m / 1000).toFixed(1)} km` : `${Math.max(20, Math.round(bend.m / 50) * 50)} m`, bar * 1.32, bar * 0.55);
   if (around?.name) {
-    x.font = `600 ${h * 0.085}px ${FONT}`;
+    x.font = `700 ${h * 0.12}px ${FONT}`;
     const tw = x.measureText(around.name).width;
     x.fillStyle = night ? '#15202a' : '#22303c';
     x.beginPath();
-    x.roundRect(w * 0.15, h * 0.84, tw + h * 0.08, h * 0.115, h * 0.03);
+    x.roundRect(w * 0.075, h * 0.8, tw + h * 0.08, h * 0.15, h * 0.03);
     x.fill();
     x.fillStyle = '#c3ced8';
-    x.fillText(around.name, w * 0.15 + h * 0.04, h * 0.901);
+    x.fillText(around.name, w * 0.075 + h * 0.04, h * 0.88);
   }
   if (!limit) return;
-  const r = h * 0.12;
+  const r = h * 0.15;
   const px = w - r * 1.45;
   const py = h - r * 1.45;
   x.beginPath();
@@ -106,7 +106,7 @@ export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night
   x.strokeStyle = '#dc2c1c';
   x.stroke();
   x.fillStyle = '#14171a';
-  x.font = `700 ${r * 0.98}px ${FONT}`;
+  x.font = `700 ${r * 1.1}px ${FONT}`;
   x.textAlign = 'center';
   x.fillText(String(limit), px, py + r * 0.06);
 }
