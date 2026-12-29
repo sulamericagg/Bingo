@@ -311,6 +311,21 @@ export class Ouro implements MiniGameHandle {
         w.wipe = (w.wipe + 1) % 4;
       },
       horn: (on) => this.honk(on),
+      key: () => this.key(),
+      win: () => this.window(),
+      nav: () => {
+        const d = this.drive!;
+        d.zoom = (d.zoom + 1) % 3;
+      },
+      touch: (x, y) => {
+        const d = this.drive!;
+        return d.view === 'cabine' ? d.truck.sw.pick(d.camera, this.wrap.clientWidth, this.wrap.clientHeight, x, y) : null;
+      },
+      reach: (n) => {
+        const d = this.drive!;
+        const r = d.truck.sw.reach(n);
+        if (r) d.truck.cockpit.touch(r.o, r.hand);
+      },
       cruise: (k) => this.cruise(k),
       act: () => this.act(),
       look: (dx, dy) => {
@@ -362,6 +377,7 @@ export class Ouro implements MiniGameHandle {
   }
   private music(on: boolean): void {
     this.radio = on;
+    if (this.drive) this.drive.radio = on;
     music.play(on ? 'ouro' : null, 0.5);
   }
   /** foto da cena sem os botões */
@@ -809,6 +825,27 @@ export class Ouro implements MiniGameHandle {
     this.paint(dt);
     this.gov.sample(el, performance.now() - w0);
   };
+  /** chave de partida: desliga o motor de verdade; ligar leva um segundo */
+  private key(): void {
+    const d = this.drive!;
+    if (d.engine.running) {
+      d.engine.running = false;
+      d.ctl.cruise = 0;
+      sfx.thunk();
+    } else this.crank();
+  }
+  private crank(): void {
+    const d = this.drive!;
+    if (d.crank > 0 || d.engine.running || d.fuel <= 0) return;
+    d.crank = 0.7;
+    sfx.click();
+  }
+  private window(): void {
+    const d = this.drive!;
+    d.window = d.window > 0.5 ? 0 : 1;
+    d.truck.sw.press = 0.3;
+    sfx.click();
+  }
   paint(dt: number): void {
     const d = this.drive!;
     if (this.stage === 'patio') return this.office?.paint(dt, this.wrap.clientWidth || 1, this.wrap.clientHeight || 1);
@@ -825,6 +862,8 @@ export class Ouro implements MiniGameHandle {
       c.gas = ramp(c.gas, i.gas, 2.2);
       c.brake = ramp(c.brake, i.brake, 2.6);
       c.steer = i.steer;
+      // pisou com o motor desligado: a partida é automática
+      if (i.gas && !d.engine.running) this.crank();
       // no comboio a pausa não congela a estrada dos outros: este caminhão freia e vira fantasma
       if (this.paused) {
         c.gas = c.steer = c.cruise = 0;
@@ -880,7 +919,7 @@ export class Ouro implements MiniGameHandle {
       const g = d.rig.gear < 0 ? 'R' : String(Math.max(1, d.engine.gear));
       const glass = d.truck.glass;
       hud.show(
-        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: Math.max(0, (d.road.L - d.rig.s) / 1000), fuel: d.fuel, lamp: d.lamp || (d.auto && d.dark > 0.12), wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable },
+        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: Math.max(0, (d.road.L - d.rig.s) / 1000), fuel: d.fuel, lamp: d.lamp || (d.auto && d.dark > 0.12), wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, key: d.engine.running || d.crank > 0, win: d.window > 0.5, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable },
         0.1,
       );
     }
@@ -893,7 +932,7 @@ export class Ouro implements MiniGameHandle {
     const on = d.reversing;
     if (on === d.backAt[2] > 0) return;
     const W = this.wrap.clientWidth;
-    const w = Math.min(252, W * 0.5);
+    const w = Math.max(150, Math.min(230, W * 0.2));
     d.backAt = on ? [Math.round((W - w) / 2), 10, Math.round(w), Math.round(w / 2.1)] : [0, 0, 0, 0];
     setNotifyTop(on ? 10 + w / 2.1 + 6 : 12);
   }

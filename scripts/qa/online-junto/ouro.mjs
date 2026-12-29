@@ -4,6 +4,8 @@ export default async function (T, A, B) {
   const ps = [A, B];
   await T.launch(A, 'ouro');
   T.ok('os dois entram no comboio e no pátio', await T.all(ps, () => { const o = window.__ouro; return o?.net?.peers.length === 2 && o.stage === 'patio' && !!document.querySelector('.oe-row'); }, 180000));
+  for (const p of ps) console.log(' ', p.nick, JSON.stringify(await T.ev(p, () => { const o = window.__ouro; return { jogo: !!o, etapa: o?.stage, gente: o?.net?.peers?.length, lider: o?.net?.lead, linhas: document.querySelectorAll('.oe-row').length, abrindo: !!document.querySelector('.ot-shut'), tela: [...document.querySelectorAll('.ot-ov,.pa-overlay,.sq-root')].map((e) => e.className) }; })));
+  await T.shots(ps, 'ouro-entrada');
   T.ok('o líder tem o mural e o amigo espera por ele', (await T.ev(A, () => !document.querySelector('.ot-await'))) && (await T.ev(B, () => !!document.querySelector('.ot-await'))));
   await T.shots(ps, 'ouro-patio');
   await T.ev(A, () => { document.querySelectorAll('.oe-row:not(.auc) .oe-take')[1].click(); });

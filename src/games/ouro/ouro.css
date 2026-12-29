@@ -75,6 +75,10 @@
 .ot-more::before{content:'';position:absolute;inset:-26px -10px 0}
 .ot-more .ot-g{flex:none;width:13px;height:13px;transition:transform .2s}
 .ot-open .ot-more .ot-g{transform:rotate(180deg)}
+/* de dentro, a velocidade está no painel do caminhão e o limite no navegador: fica só a seta que abre */
+.ot-incab .ot-more{width:44px}
+.ot-incab .ot-more>.ot-spd,.ot-incab .ot-more>.ot-lim{display:none}
+.ot-incab .ot-box,.ot-incab .ot-b:not(.ot-rule .ot-b),.ot-incab .ot-auto{background:rgba(14,16,20,.5)}
 .ot-spd{display:flex;align-items:baseline;gap:2px}
 .ot-spd b{min-width:24px;text-align:right;font:700 15px/18px var(--font,'Fredoka',sans-serif);font-variant-numeric:tabular-nums}
 .ot-spd small{font:600 9px/1 var(--font,'Fredoka',sans-serif);opacity:.75}
@@ -87,9 +91,9 @@
 .ot-open .ot-rule .x{display:flex}
 .ot-open .ot-rule .ot-b{height:44px}
 .ot-open .ot-rule .ot-b::before{inset:0}
-.ot-rule .ot-bl{grid-area:l}.ot-rule .ot-br{grid-area:e}.ot-rule .ot-wip{grid-area:w}.ot-rule .ot-lamp{grid-area:f}.ot-rule .ot-haz{grid-area:h}.ot-rule .ot-horn{grid-area:k}.ot-rule .ot-rad{grid-area:r}.ot-rule .ot-air{grid-area:a}.ot-rule .ot-map{grid-area:m}
+.ot-rule .ot-bl{grid-area:l}.ot-rule .ot-br{grid-area:e}.ot-rule .ot-wip{grid-area:w}.ot-rule .ot-lamp{grid-area:f}.ot-rule .ot-haz{grid-area:h}.ot-rule .ot-horn{grid-area:k}.ot-rule .ot-rad{grid-area:r}.ot-rule .ot-air{grid-area:a}.ot-rule .ot-map{grid-area:m}.ot-rule .ot-key{grid-area:n}.ot-rule .ot-win{grid-area:p}
 .ot-open .ot-rule .ot-bl,.ot-open .ot-rule .ot-br{height:88px}
-.ot-map{position:relative;margin:2px;border-radius:7px;overflow:hidden;background:#17191e}
+.ot-map{pointer-events:auto;cursor:pointer;position:relative;margin:2px;border-radius:7px;overflow:hidden;background:#17191e}
 .ot-map canvas{display:block;width:100%;height:100%}
 .ot-fuel{position:absolute;left:5px;right:5px;bottom:3px;display:flex;align-items:center;gap:4px;text-decoration:none;color:#fff}
 .ot-fuel .ot-g{flex:none;width:13px;height:13px}

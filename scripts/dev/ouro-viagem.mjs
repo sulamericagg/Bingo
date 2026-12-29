@@ -13,7 +13,8 @@ const bad = [];
 let nok = 0;
 const ok = (n, v, d = '') => { if (!v) nok++; console.log(`${v ? '✓' : '✗'} ${n}${d ? ' — ' + d : ''}`); };
 try {
-  const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, locale: 'pt-BR' });
+  const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: Number(E.DPR ?? 1), hasTouch: true, isMobile: true, locale: 'pt-BR' });
+  if (E.NIVEL) await p.addInitScript((n) => localStorage.setItem('bo-quality', n), E.NIVEL);
   await p.addInitScript((VER) => {
     localStorage.setItem('bo-quality-detect', JSON.stringify({ v: VER, tier: 2, at: Date.now() }));
     addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.ads-dbg,.ob-root,.bo-intro,.gfxc{display:none!important}'; document.head.appendChild(s); });
@@ -64,6 +65,7 @@ try {
     const ev = (t, id, x, y) => { const el = t === 'pointerdown' ? document.elementFromPoint(x, y) : (over[id] ?? document.body); if (t === 'pointerdown') over[id] = el; el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, composed: true, pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, buttons: t === 'pointerup' ? 0 : 1 })); if (t === 'pointerup') delete over[id]; return el; };
     const mid = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
     const T = (window.__T = { log: [], tap(q) { const [x, y] = mid(q); const hit = !!document.elementFromPoint(x, y)?.closest(q); const el = ev('pointerdown', 9, x, y); ev('pointerup', 9, x, y); if (el?.click && !el.closest('[data-touch-ignore]')) el.click(); return hit; } });
+    T.at = (x, y) => { ev('pointerdown', 9, x, y); clock += 80; ev('pointerup', 9, x, y); };
     const ped = {};
     const press = (q, id, on) => { if (!!ped[q] === on) return; ped[q] = on; const [x, y] = mid(q); ev(on ? 'pointerdown' : 'pointerup', id, x, y); };
     let grab = null;
@@ -131,6 +133,32 @@ try {
   await T(() => { const o = window.__ouro; for (let i = 0; i < 1500 && o.stage !== 'dirigir'; i++) window.__T.run(1); });
   ok('carregou; caminhão solto, em D e parado', await T(() => { const o = window.__ouro; const s0 = o.drive.rig.s; window.__T.run(240); return o.stage === 'dirigir' && !o.drive.rig.coupled && o.drive.ctl.sel === 1 && o.drive.rig.v === 0 && o.drive.rig.s === s0; }), JSON.stringify(await T(() => window.__ouro.job)));
   await shot('1-setas', 'fora');
+  if (E.SOCAB) {
+    // cabine: cada peça pelo toque direto nela, conferindo o que muda no caminhão
+    await shot('c-0', 'cabine');
+    await T(() => { window.__T.run(12); });
+    const S = () => T(() => { const o = window.__ouro, d = o.drive; return { radio: o.radio, hazard: d.hazard, air: d.truck.glass.defrost, lamp: d.lamp, key: d.engine.running || d.crank > 0, window: d.window, hand: d.hand, ret: d.ret, blink: d.blink, wipe: d.truck.glass.wipe, zoom: d.zoom }; });
+    const press = (n, dy = 0, hold = false) => T(([n, dy, hold]) => { const o = window.__ouro, d = o.drive, V = d.camera.position.constructor; d.pose(0.001); d.camera.updateMatrixWorld(); const sw = d.truck.sw; sw.root.updateWorldMatrix(true, true); const v = sw.tip(n, new V()).project(d.camera); const x = ((v.x + 1) / 2) * innerWidth, y = ((1 - v.y) / 2) * innerHeight + dy; const el = document.elementFromPoint(x, y); const hit = window.__T.at(x, y, hold); return { n, x: Math.round(x), y: Math.round(y), em: el?.className?.baseVal ?? el?.className ?? el?.tagName }; }, [n, dy, hold]);
+    let was = await S();
+    for (const [n, k, dy] of [['radio', 'radio', 0], ['hazard', 'hazard', 0], ['air', 'air', 0], ['lamp', 'lamp', 0], ['key', 'key', 0], ['window', 'window', 0], ['hand', 'hand', 0], ['ret', 'ret', 0], ['blink', 'blink', -9], ['blink', 'blink', 9], ['wiper', 'wipe', 0], ['nav', 'zoom', 0], ['glass', 'window', 0]]) {
+      const at = await press(n, dy);
+      await T(() => window.__T.run(16));
+      const now = await S();
+      ok(`cabine: ${n}`, now[k] !== was[k] && Object.keys(now).filter((q) => now[q] !== was[q]).length === 1, JSON.stringify([at, was[k], now[k]]));
+      was = now;
+      if (n === 'hazard' || n === 'window' || n === 'air') await shot('c-' + n, 'cabine');
+    }
+    await T(() => window.__T.run(60));
+    await shot('c-1', 'cabine');
+    await T(() => (window.__T.tap('.ot-more'), window.__T.run(30)));
+    await shot('c-2', 'cabine');
+    // chave desligada não anda; pisar dá a partida
+    const g = await T(() => { const o = window.__ouro, d = o.drive, T = window.__T; d.hand = false; d.ret = 0; if (d.engine.running) o.hud.on.key(); T.run(40); const r0 = Math.round(d.engine.rpm); T.press('.ot-gas', 2, true); T.run(20); const a = d.engine.running; T.run(120); T.press('.ot-gas', 2, false); return { r0, cedo: a, liga: d.engine.running, v: +d.rig.v.toFixed(1) }; });
+    ok('chave: desliga o motor e o pé dá a partida', g.r0 < 300 && !g.cedo && g.liga && g.v > 0.5, JSON.stringify(g));
+    console.log(nok || bad.length ? 'FALHOU' : 'CABINE OK');
+    await b.close();
+    process.exit(nok ? 1 : 0);
+  }
   // segue as setas até a frente da carreta, põe a ré e encaixa
   const rA = await T(async () => { const o = window.__ouro, l = o.drive.rig.tl[0], O = [0, 0, 0, 0, 0]; const lat0 = o.drive.rig.lat; const goal = -13.1; return window.__T.drive({ v: 3.2, stop: 34 + 33, path: [[34 + 7, lat0], [34 + 25, goal]], max: 6000 }); });
   const aim = await T(() => { window.__T.run(8); return { aim: window.__ouro.drive.aim, pisca: document.querySelector('.ot-box').classList.contains('ask'), txt: document.querySelector('#nt-root')?.textContent }; });

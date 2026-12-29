@@ -2,7 +2,7 @@
 import type { P3 } from '../../3d/model/mb';
 
 const FONT = "'Fredoka',system-ui,sans-serif";
-export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night: boolean, pts: P3[], label: string, left: string, bend: { side: number; m: number } | null = null): void {
+export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night: boolean, pts: P3[], label: string, left: string, bend: { side: number; m: number } | null = null, limit = 0): void {
   // tela acesa: fundo escuro de dia e de noite, para a rota laranja saltar
   const C = night ? { land: '#131c25', park: '#183026', edge: '#0a0f14', road: '#4d5e6e', bar: '#0b3f86', txt: '#ffffff' } : { land: '#22303d', park: '#26493a', edge: '#121a22', road: '#8094a6', bar: '#0f62c4', txt: '#ffffff' };
   x.fillStyle = C.land;
@@ -34,21 +34,38 @@ export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night
   x.stroke();
   // faixa de cima: quanto falta, em letra grande, e o destino
   x.fillStyle = C.bar;
-  x.fillRect(0, 0, w, h * 0.27);
+  x.fillRect(0, 0, w, h * 0.32);
   x.fillStyle = C.txt;
   x.textBaseline = 'middle';
-  x.font = `800 ${h * 0.2}px ${FONT}`;
+  x.font = `800 ${h * 0.265}px ${FONT}`;
   x.textAlign = 'right';
-  x.fillText(left, w * 0.975, h * 0.145);
+  x.fillText(left, w * 0.975, h * 0.17);
   const room = w * 0.93 - x.measureText(left).width;
-  x.font = `700 ${h * 0.14}px ${FONT}`;
+  x.font = `700 ${h * 0.16}px ${FONT}`;
   x.textAlign = 'left';
-  x.fillText(label, w * 0.03, h * 0.145, room);
+  x.fillText(label, w * 0.03, h * 0.17, room);
+  if (limit) {
+    // placa do limite, embaixo à direita
+    const r = h * 0.18;
+    const px = w - r - w * 0.035;
+    const py = h - r - h * 0.05;
+    x.beginPath();
+    x.arc(px, py, r, 0, 7);
+    x.fillStyle = '#ffffff';
+    x.fill();
+    x.lineWidth = r * 0.24;
+    x.strokeStyle = '#e0301f';
+    x.stroke();
+    x.fillStyle = '#16100b';
+    x.font = `800 ${r * 0.95}px ${FONT}`;
+    x.textAlign = 'center';
+    x.fillText(String(limit), px, py + r * 0.06);
+  }
   if (!bend) return;
   // próxima curva: seta e distância
-  const bw = w * 0.35;
-  const by = h * 0.32;
-  const bh = h * 0.3;
+  const bw = w * 0.41;
+  const by = h * 0.37;
+  const bh = h * 0.33;
   x.fillStyle = night ? 'rgba(16,24,31,.92)' : 'rgba(10,20,30,.92)';
   x.beginPath();
   x.roundRect(w * 0.03, by, bw, bh, h * 0.05);
@@ -72,7 +89,7 @@ export function drawNav(x: CanvasRenderingContext2D, w: number, h: number, night
   x.fill();
   x.restore();
   x.fillStyle = '#ffffff';
-  x.font = `800 ${h * 0.16}px ${FONT}`;
+  x.font = `800 ${h * 0.21}px ${FONT}`;
   x.textAlign = 'center';
   x.fillText(bend.m >= 1000 ? `${(bend.m / 1000).toFixed(1)} km` : `${Math.max(20, Math.round(bend.m / 50) * 50)} m`, w * 0.03 + bh * 0.9 + (bw - bh) * 0.5, by + bh * 0.52, bw - bh * 0.95);
 }

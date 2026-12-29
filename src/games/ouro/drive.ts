@@ -23,6 +23,7 @@ import { Wreck } from '../../3d/vehicle/wreck';
 import { SCREEN } from '../garimpo/models/semi';
 import { type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
 import { Atmos } from '../garimpo/atmos';
+import { G } from './glyphs';
 import { drawNav } from './nav';
 import type { TrailerParts } from '../garimpo/models/trailers';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
@@ -79,6 +80,14 @@ export class Drive {
   auto = true;
   /** arrasto do jogador: para onde olha */
   look = { yaw: 0, pitch: 0, t: 9 };
+  /** vidro da porta do motorista: aonde vai (0 fechado, 1 aberto) */
+  window = 0;
+  /** segundos de arranque que faltam para o motor pegar */
+  crank = 0;
+  /** aproximação do navegador: 0 longe … 2 perto */
+  zoom = 1;
+  /** rádio ligado (só para o botão da cabine) */
+  radio = false;
   road!: Road;
   rig!: Rig;
   engine!: Driveline;
@@ -151,6 +160,7 @@ export class Drive {
     scene.add(this.hemi, this.sun, this.sun.target);
     this.atmos = new Atmos(renderer, scene, this.camera, this.sun, this.hemi, tier, '#6a7048', 0.0021 / FOG_OF[tier]);
     this.truck = buildHauler(look);
+    this.truck.sw.draw({ radio: G.music, hazard: G.hazard, air: G.air, lamp: G.lamp, key: G.key, window: G.window, hand: G.hand, ret: G.ret });
     scene.add(this.truck.root);
     const { truck } = this;
     const inner = new Set<THREE.Object3D>(truck.inside);
@@ -346,6 +356,9 @@ export class Drive {
     } else this.turned = 0;
     const foot = ctl.brake;
     if (this.hand) ctl.brake = 1;
+    if (this.crank > 0 && (this.crank -= dt) <= 0) this.engine.running = true;
+    const pane = this.truck.doors;
+    pane.open += Math.max(-dt * 0.7, Math.min(dt * 0.7, this.window - pane.open));
     rig.gripK = 1 - this.rain * 0.28;
     this.where();
     this.lead(dt);
@@ -373,9 +386,9 @@ export class Drive {
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, false, 1);
     const sp = Math.abs(rig.v);
     motor.record();
-    motor.inside = this.view === 'cabine' ? 1 : 0;
+    motor.inside = this.view === 'cabine' ? 1 - 0.65 * pane.open : 0;
     motor.jake = this.ret > 0;
-    motor.set(dt, 'truck', Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
+    motor.set(dt, 'truck', this.crank > 0 ? 0.02 + 0.03 * Math.sin(this.crank * 60) : Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
   tons = 22;
   /** o que falta para engatar: 'setas' (ir até a frente dela), 'encaixe' (dar ré até o pino) ou nada */
@@ -644,6 +657,8 @@ export class Drive {
     const kmh = this.kmh;
     truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
     if (!inCab) return;
+    truck.doors.tick();
+    truck.sw.tick(dt, { radio: this.radio, hazard: this.hazard, air: truck.glass.defrost > 0, lamp: on, key: engine.running || this.crank > 0, window: truck.doors.open, hand: this.hand, ret: this.ret, blink: this.blink, wipe: truck.glass.wipe }, this.time % 0.76 < 0.4);
     truck.cluster.update(dt, { kmh, rpm: Math.min(1, engine.rpm / 2600), gear: name, fuel: this.fuel, temp: 0.5, tell: [this.hazard || this.blink < 0, this.hazard || this.blink > 0, on, false, rig.dmg > 40, truck.glass.fog > 0.3, truck.glass.wipe > 0, this.ctl.cruise > 0], km: rig.s / 1000, goal: this.goal }, this.dark);
     truck.nav.draw(dt, this.map);
   }
@@ -652,14 +667,15 @@ export class Drive {
     const t = this.rig.tr;
     const c = Math.cos(t.yaw);
     const s = Math.sin(t.yaw);
+    const near = [0.55, 1, 1.9][this.zoom];
     this.pts.forEach((p, i) => {
-      this.road.sample(Math.min(this.road.L + 60, this.rig.s - 60 + i * 26), O);
+      this.road.sample(Math.min(this.road.L + 60, this.rig.s - 60 / near + (i * 26) / near), O);
       const dx = O[0] - t.x;
       const dz = O[2] - t.z;
-      p[0] = dx * c - dz * s;
-      p[2] = dx * s + dz * c;
+      p[0] = (dx * c - dz * s) * near;
+      p[2] = (dx * s + dz * c) * near;
     });
-    drawNav(x, w, h, this.dark > 0.45, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend());
+    drawNav(x, w, h, this.dark > 0.45, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend(), w > 400 ? this.limit : 0);
   };
   /** próxima curva de verdade: para que lado (+1 esquerda) e a quantos metros; null = reta até onde se vê */
   private bend(): { side: number; m: number } | null {

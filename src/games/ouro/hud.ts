@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import { ensureHudDefs, H3I, SteerWheel, type H3Icon } from '../../ui/hud3d';
 import { bindButton, type BoundButton } from '../../ui/touch';
 import { surfaceOf, type TouchClaimer } from '../../ui/touch/surface';
+import type { Piece } from '../../3d/vehicle/custom/switches';
 import { G, type Glyph } from './glyphs';
 
 export type Stage = 'patio' | 'carga' | 'dirigir' | 'conta' | 'fim' | 'nada';
@@ -25,6 +26,13 @@ export interface HudOn {
   lamp(): void;
   wiper(): void;
   horn(on: boolean): void;
+  /** chave de partida, vidro da porta, aproximação do navegador */
+  key(): void;
+  win(): void;
+  nav(): void;
+  /** peça da cabine debaixo do dedo (só de dentro) e a mão que vai até ela */
+  touch(x: number, y: number): { n: Piece; up: boolean } | null;
+  reach(n: Piece): void;
   radio(): void;
   air(): void;
   act(): void;
@@ -48,6 +56,8 @@ export interface Dash {
   hazard: boolean;
   radio: boolean;
   air: boolean;
+  key: boolean;
+  win: boolean;
   mirror: number;
   cab: boolean;
   /** pode engatar ou soltar a carreta agora? null = não mostra */
@@ -90,8 +100,8 @@ export class Hud implements TouchClaimer {
       <div class="ot-dash" data-in="dirigir">
         <button class="ot-more" data-touch-ignore aria-label="${t('ouro.dash', 'Painel')}"><span class="ot-spd"><b>0</b><small>km/h</small></span><u class="ot-lim">80</u>${G.more}</button>
         <div class="ot-rule">${bt('ot-bl', 'left', t('ouro.left', 'Seta para a esquerda'))}${bt('ot-wip', 'wiper', t('ouro.wiper', 'Limpador'))}${bt('ot-haz x', 'hazard', t('ouro.hazard', 'Pisca-alerta'))}
-          <div class="ot-map x"><canvas width="264" height="198"></canvas><u class="ot-fuel">${G.fuel}<i><s></s></i></u></div>
-          ${bt('ot-rad x', 'music', t('ouro.radio', 'Música'))}${bt('ot-air x', 'air', t('ouro.air', 'Ar no vidro'))}${bt('ot-horn x', 'horn', t('ouro.horn', 'Buzina'))}${bt('ot-lamp', 'lamp', t('ouro.lamp', 'Farol'))}${bt('ot-br', 'right', t('ouro.right', 'Seta para a direita'))}</div>
+          <div class="ot-map x" data-touch-ignore role="button" aria-label="${t('ouro.zoom', 'Aproximar o mapa')}"><canvas width="264" height="198"></canvas><u class="ot-fuel">${G.fuel}<i><s></s></i></u></div>
+          ${bt('ot-rad x', 'music', t('ouro.radio', 'Música'))}${bt('ot-air x', 'air', t('ouro.air', 'Ar no vidro'))}${bt('ot-horn x', 'horn', t('ouro.horn', 'Buzina'))}${bt('ot-key x', 'key', t('ouro.key', 'Chave de partida'))}${bt('ot-win x', 'window', t('ouro.window', 'Vidro da porta'))}${bt('ot-lamp', 'lamp', t('ouro.lamp', 'Farol'))}${bt('ot-br', 'right', t('ouro.right', 'Seta para a direita'))}</div>
       </div>
       <button class="ot-go" data-touch-ignore hidden></button>`;
     root.appendChild(this.el);
@@ -119,13 +129,16 @@ export class Hud implements TouchClaimer {
     tap('.ot-haz', () => (this.open(), on.hazard()));
     tap('.ot-rad', () => (this.open(), on.radio()));
     tap('.ot-air', () => (this.open(), on.air()));
+    tap('.ot-key', () => (this.open(), on.key()));
+    tap('.ot-win', () => (this.open(), on.win()));
+    tap('.ot-map', () => (this.open(), on.nav()));
     tap('.ot-lamp', () => on.lamp());
     tap('.ot-wip', () => on.wiper());
     tap('.ot-more', () => (this.dashT > 0 ? this.close() : this.open()));
     tap('.ot-go', () => on.act());
     this.map = (q('.ot-map canvas') as HTMLCanvasElement).getContext('2d')!;
     this.box(q('.ot-box'));
-    this.wheel = new SteerWheel(root, { zone: (x, y, r) => this.stage === 'dirigir' && x < r.width * 0.38 && y > r.height * 0.32, grip: 45, back: 7.5, art: WHEEL, radius: () => Math.round(Math.max(52, Math.min(74, Math.min(root.clientHeight, root.clientWidth) * 0.17))) });
+    this.wheel = new SteerWheel(root, { zone: (x, y, r) => this.stage === 'dirigir' && x < r.width * 0.38 && y > r.height * (this.cab ? 0.5 : 0.32), grip: 45, back: 7.5, art: WHEEL, radius: () => Math.round(Math.max(52, Math.min(74, Math.min(root.clientHeight, root.clientWidth) * 0.17))) });
     surfaceOf(root).add(this);
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
@@ -285,6 +298,8 @@ export class Hud implements TouchClaimer {
     this.cls('.ot-hand', 'stop', o.hand);
     this.cls('.ot-rad', 'on', o.radio);
     this.cls('.ot-air', 'on', o.air);
+    this.cls('.ot-key', 'on', o.key);
+    this.cls('.ot-win', 'on', o.win);
     this.cls('.ot-mir', 'on', o.mirror > 0);
     this.cls('.ot-haz', 'blk', o.hazard);
     this.cls('.ot-bl', 'blk', o.hazard || o.blink < 0);
@@ -296,6 +311,7 @@ export class Hud implements TouchClaimer {
     const ph = o.cab ? 'none' : '';
     const pb = this.el.querySelector('.ot-photo') as HTMLElement;
     if (pb.style.display !== ph) pb.style.display = ph;
+    this.cab = o.cab;
     this.root.classList.toggle('ot-incab', o.cab);
     if (this.cardT > 0 && (this.cardT -= dt) <= 0) this.card(this.cardK as 'driver');
     if (this.dashT > 0) {
@@ -344,16 +360,51 @@ export class Hud implements TouchClaimer {
   }
   down(e: PointerEvent, x: number, y: number): void {
     this.pid = e.pointerId;
-    this.px = x;
-    this.py = y;
+    this.px = this.x0 = x;
+    this.py = this.y0 = y;
+    this.t0 = performance.now();
+    this.far = false;
+    this.piece = this.cab ? this.on.touch(x, y) : null;
+    if (this.piece?.n === 'horn') this.on.horn(true);
+  }
+  private cab = false;
+  private x0 = 0;
+  private y0 = 0;
+  private t0 = 0;
+  /** o dedo já andou: é olhar em volta, não apertar */
+  private far = false;
+  private piece: { n: Piece; up: boolean } | null = null;
+  /** toque curto numa peça da cabine: a mão vai até ela e ela faz o que faz */
+  private press(n: Piece, up: boolean): void {
+    const { on } = this;
+    on.reach(n);
+    sfx.click();
+    if (n === 'radio') on.radio();
+    else if (n === 'hazard') on.hazard();
+    else if (n === 'air') on.air();
+    else if (n === 'lamp') on.lamp();
+    else if (n === 'key') on.key();
+    else if (n === 'window' || n === 'glass') on.win();
+    else if (n === 'hand') on.hand();
+    else if (n === 'ret') on.retarder();
+    else if (n === 'blink') on.blink(up ? 1 : -1);
+    else if (n === 'wiper') on.wiper();
+    else if (n === 'nav') on.nav();
   }
   move(_e: PointerEvent, x: number, y: number): void {
+    if (this.piece?.n === 'horn') return;
+    if (!this.far && Math.hypot(x - this.x0, y - this.y0) < 10) return;
+    this.far = true;
     this.on.look(x - this.px, y - this.py);
     this.px = x;
     this.py = y;
   }
   up(): void {
     this.pid = -1;
+    const p = this.piece;
+    this.piece = null;
+    if (p?.n === 'horn') this.on.horn(false);
+    else if (p && !this.far && performance.now() - this.t0 < 450) this.press(p.n, p.up);
   }
   destroy(): void {
     window.removeEventListener('keydown', this.kd);

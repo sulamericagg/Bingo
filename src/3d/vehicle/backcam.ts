@@ -102,8 +102,8 @@ export class BackCam {
     if (!this.quad) {
       const m = new THREE.MeshBasicMaterial({ map: this.rt.texture, depthTest: false, side: THREE.DoubleSide });
       const s = new THREE.Scene();
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: 0x08090b, depthTest: false }));
-      const q = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 1.92), m);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: 0x3a4048, depthTest: false }));
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(2 - 3 / w, 2 - 3 / h), m);
       q.renderOrder = 1;
       // como no espelho: o que está à esquerda do motorista aparece à esquerda
       q.scale.x = -1;
