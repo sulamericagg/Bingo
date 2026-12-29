@@ -106,6 +106,14 @@ let at: [number, number] | null = null;
 let misses = 0;
 /** lugares que o jogo ocupou: não volta neles (o botão acha um canto e fica parado) */
 const bad = new Set<string>();
+/** até quando o jogo ainda está arrumando a tela (abriu ou girou): aqui o botão pode trocar de canto na hora */
+let settle = 0;
+function arrange(): void {
+  bad.clear();
+  at = null;
+  settle = performance.now() + 2500;
+  for (const ms of [120, 400, 900, 1800]) window.setTimeout(place, ms);
+}
 function place(): void {
   if (!el) return;
   // o jogo limpou a tela dele ao trocar de menu: volta para o lugar
@@ -119,9 +127,9 @@ function place(): void {
     return;
   }
   // algo passou por cima (aviso rápido?): só muda se continuar lá
-  if (at && at[0] + SIZE <= innerWidth) {
+  if (at && at[0] + SIZE <= innerWidth && performance.now() > settle) {
     misses++;
-    el.classList.toggle('hid', misses > 1); // espera escondido, sem andar pela tela
+    el.classList.add('hid'); // espera escondido, sem andar pela tela
     if (misses < 4) return;
     bad.add(at.join());
   }
@@ -184,7 +192,6 @@ export function linkState(text: string): void {
 function mount(id: string): void {
   unmount();
   game = id;
-  bad.clear();
   const def = listGames().find((g) => g.id === id);
   const h = host();
   if (!h || !(squad() || currentMatch() || def?.online || partyGame(id))) return;
@@ -203,7 +210,7 @@ function mount(id: string): void {
   };
   h.appendChild(el);
   timer = window.setInterval(place, 1300);
-  window.setTimeout(place, 500);
+  arrange();
 }
 function unmount(): void {
   clearInterval(timer);
@@ -238,7 +245,7 @@ export function startOnlineHud(): void {
   bus.on('host-close', () => (clearInterval(wait), unmount()));
   bus.on('squad', () => !el && game && host() && mount(game));
   bus.on('match', () => !el && game && host() && mount(game));
-  window.addEventListener('resize', () => ((at = null), bad.clear(), window.setTimeout(place, 120)));
+  window.addEventListener('resize', arrange);
   bus.on('match-say', (m: { from: string; kind: 'q' | 'e'; code: string }) => void heard(m.from, m.kind, m.code));
   bus.on('squad-emote', (m: { from: string; code: string }) => m.from !== squad()?.you && void heard(m.from, 'e', m.code));
   bus.on('squad-chat', (m: SquadMsg | null) => m && m.from !== squad()?.you && void heard(m.from, m.q ? 'q' : 't', m.q ?? m.text ?? ''));

@@ -65,6 +65,13 @@ Item só vira ✅ com print ou teste automático que prove. Não apague itens: m
 - [ ] Água na mão: não sai do lugar certo (saiu por cima), não junta no buraco, não escorre; sem mira no centro. Balde e carrinho levam mais. Mão com água não pode travar a pá.
 - [ ] "Guardar, dividir": dividir com quem? Explicar pelo desenho.
 - [ ] "O caminhão ficou tão bom que dá pra fazer um Euro Truck."
+**Parada de 29/12 (wip/garimpo2), nada marcado ✅ porque falta aparelho real:**
+- Pronto e visto no navegador de teste: loja opaca com figurinhas 3D (G1; o fantasma do vídeo não foi reproduzido), botão de amigos na borda, controle só no canto com corrida que trava, medidores finos, peças da lavagem/mina/bomba refeitas.
+- Pronto sem print: dinamite deitada na encosta, avisos menores, requadro da porta e do guichê da sala do ouro.
+- Triângulos (cena aberta, antes das peças da lavagem): nível 1 até 132 mil, nível 2 até 284 mil, nível 3 até 351 mil. Lavadora completa no nível 3: 366 mil. Falta medir a campanha.
+- Falta: `input.mjs garimpo kbm` não passa do menu (Enter não aciona JOGAR; descobrir se é do jogo, do menu comum ou do teste), `input.mjs` com controle, C2 rótulos do mundo, C3 ícones do HUD, C8, itens acima sem prova.
+- Próximo passo: comparar o `input.mjs` com outro jogo de mesmo menu (noites). Depois, quando `src/3d/vehicle/loader.ts` entrar na principal, trocar só a animação automática do frete por ele; `src/3d/cargo` fica como frete do Garimpo.
+
 ## 5. Mundo (`1ba6d137` `b0a65537` `d8834eff` `8b73262c`, Q `e6e6e5eb` `e939faa0`)
 - [ ] Grama BRANCA. Nave de bolas. Pedra poligonal que não quebra. Tronco cortado com outra textura. Textura borrada. Ferramenta de papel.
 - [ ] Quer mundo REDONDO e realista (terreno suave por baixo da grade), como a primeira versão; não cubos.
