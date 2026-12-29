@@ -44,7 +44,7 @@ export class Wash {
   }
   open(): void {
     const g = this.d.garage;
-    g.focus(null, 0.78);
+    g.focus(null, 0.94);
     this.map = new DirtMap(this.truck.root, this.truck.paint.mat, mine(this.d.s).dirt ?? 0);
     this.jet = new Jet(g.scene);
     this.won = this.map.start < 0.02;
@@ -160,6 +160,7 @@ export class Wash {
       this.el.querySelector('.oe-wp b')!.textContent = `${n}%`;
       this.el.querySelector<HTMLElement>('.oe-wp u')!.style.width = `${n}%`;
       this.el.querySelector<HTMLButtonElement>('.oe-dl')!.disabled = n >= 100;
+      this.el.classList.toggle('auto', !!this.auto);
     }
     this.point(W, H);
   }

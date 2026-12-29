@@ -207,6 +207,9 @@ export class Nav {
 }
 
 /** corpo andante: Bloop de papel seguindo um caminho */
+/** degrau do cliente no caixa (m): altura e onde fica, a partir da frente do móvel */
+export const STEP_H = 0.32;
+export const STEP = { w: 0.7, z0: 0.1, z1: 0.72 };
 export class Walker {
   readonly char: PaperChar;
   x: number;
@@ -219,9 +222,17 @@ export class Walker {
   act = -1;
   /** parado esperando (s) */
   wait = 0;
+  /** altura do chão onde está (degrau do caixa) */
+  floor = 0;
+  private lift = 0;
   /** visual para o grupo ("cor1|cor2|chapéu", coop.ts lookSpec) */
   look = '';
-  constructor(spec: PaperSpec, x: number, z: number, radius = 0.36) {
+  constructor(
+    readonly spec: PaperSpec,
+    x: number,
+    z: number,
+    radius = 0.36,
+  ) {
     this.char = new PaperChar(spec, { radius, cell: 96, shadow: true });
     this.x = x;
     this.z = z;
@@ -276,7 +287,10 @@ export class Walker {
     }
     if (this.wait > 0) this.wait -= dt;
     this.vel += ((moving ? this.speed : 0) - this.vel) * Math.min(1, dt * 8);
-    this.char.root.position.set(this.x, 0, this.z);
+    // sobe e desce o degrau com um pulinho
+    const dy = this.floor - this.lift;
+    this.lift += Math.sign(dy) * Math.min(Math.abs(dy), dt * 1.9);
+    this.char.root.position.set(this.x, this.lift + (dy ? Math.sin(Math.min(1, Math.abs(dy) / STEP_H) * Math.PI) * 0.07 : 0), this.z);
     this.char.update(dt, cam, { yaw: this.yaw, speed: this.vel, act: this.act, happy: this.happy });
   }
   dispose(): void {

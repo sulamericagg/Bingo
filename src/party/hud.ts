@@ -113,7 +113,7 @@ function place(): void {
   if (!el) return;
   // o jogo limpou a tela dele ao trocar de menu: volta para o lugar
   if (!el.isConnected) host()?.appendChild(el);
-  const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back, .oe-mod, .oe-room');
+  const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back, .oe-mod, .oe-room, .oe-dg.pour');
   el.classList.toggle('hid', cover);
   if (cover) return;
   const hud = hudRects();

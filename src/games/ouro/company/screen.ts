@@ -78,7 +78,7 @@ export class Office {
       go: (k) => this.go(k),
       board: () => this.freights.board(),
       grab: (l) => this.grab(l),
-      leave: (j, l) => (l?.job.crew ? void this.sit(l) : this.weather(j, l)),
+      leave: (j, l) => (l?.job.crew && home().friends ? void this.sit(l) : this.weather(j, l)),
     };
     const tabs: [Tab, string][] = [['fretes', t('ouro.t.jobs', 'Fretes')], ['oficina', t('ouro.t.shop', 'Oficina')], ['empresa', t('ouro.t.firm', 'Empresa')], ['online', t('ouro.t.online', 'Online')]];
     this.el.innerHTML = `<div class="oe-touch"></div>

@@ -7,6 +7,7 @@ import { speak } from '../../voo/voice';
 import { blocking, owed, payFine, splitFines, type FineWhy } from '../care';
 import { TOWNS } from '../freight';
 import { host } from '../host';
+import { fixAll } from '../wear';
 import { cargoPic } from './cargo3d';
 import { housePic } from './office3d';
 import { truckPic } from './parts3d';
@@ -87,7 +88,7 @@ export class Crew implements Page {
     if (w && w !== 'eu') return this.no(b, t('ouro.y.with', 'Está na estrada com {n}.', { n: w.name }));
     if (!n) return void speak(modelOf(o.m).name);
     if (!this.spend(n, b)) return;
-    o.cond = 100;
+    fixAll(o);
     sfx.thunk();
     this.done();
   }

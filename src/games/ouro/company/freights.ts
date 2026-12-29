@@ -103,7 +103,7 @@ export class Freights implements Page {
     this.d.leave(l.job, l);
   }
   private info(j: Job, key: string): string {
-    return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small><i>${I.box}${esc(cargoName(j.cargo))}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i>${esc(TOWNS[j.from])}${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
+    return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small class="oe-way"><i>${I.box}${esc(cargoName(j.cargo))}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i class="oe-or"><s></s><span>${esc(TOWNS[j.from])}</span></i><i>${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
   }
   /** fretes ganhos no leilão: ficam em cima até alguém levar */
   private won(): void {

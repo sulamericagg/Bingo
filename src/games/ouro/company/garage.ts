@@ -17,7 +17,7 @@ const HX = 13;
 const HZ = 14;
 const TOP = 6.6;
 /** 'capa' = de frente, encostado na direita, atrás do mural */
-export type Spot = KitSlot | 'dentro' | 'banco' | 'capa' | null;
+export type Spot = KitSlot | 'dentro' | 'banco' | 'capa' | 'lado' | null;
 const isIn = (s: Spot) => s === 'dentro' || s === 'banco';
 /** por onde olhar cada peça: [rumo, altura do olhar, distância] */
 const LOOK: Partial<Record<KitSlot, [number, number, number]>> = {
@@ -286,6 +286,13 @@ export class Garage {
       t.aim.set(0, 2.1, 4.4);
       return this.aim.copy(t.aim) && undefined;
     }
+    if (s === 'lado') {
+      t.yaw = 1.36;
+      t.pitch = 0.07;
+      t.dist = 10.6;
+      t.aim.set(0, 1.85, CZ + 0.95);
+      return;
+    }
     if (!s) {
       t.yaw = 0.62;
       t.pitch = 0.1;
@@ -311,6 +318,16 @@ export class Garage {
     const a = (this.truck.cockpit as unknown as { arms?: { group: THREE.Object3D } }).arms;
     if (a) a.group.visible = on;
   }
+  /** chega perto de um ponto, olhando um pouco de cima */
+  near(p: THREE.Vector3, dist: number): void {
+    this.idle = 0;
+    this.zoom = 1;
+    const t = this.to;
+    t.yaw = 1.16;
+    t.pitch = 0.4;
+    t.dist = dist * 2.3;
+    t.aim.copy(p).add(_f.set(0, 0.02, 0));
+  }
   /** dá a volta no caminhão */
   turn(a: number): void {
     this.idle = 0;
@@ -332,7 +349,7 @@ export class Garage {
     this.idle += dt;
     this.n++;
     // parado: passeia devagar em volta
-    if (this.idle > 5 && !this.tool && !isIn(this.spot) && this.spot !== 'capa') to.yaw += dt * 0.05 * Math.sin(this.time * 0.14);
+    if (this.idle > 5 && !this.tool && !isIn(this.spot) && this.spot !== 'capa' && this.spot !== 'lado') to.yaw += dt * 0.05 * Math.sin(this.time * 0.14);
     const k = 1 - Math.exp(-dt * 5);
     this.yaw += (to.yaw - this.yaw) * k;
     this.pitch += (to.pitch - this.pitch) * k;

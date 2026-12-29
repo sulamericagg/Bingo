@@ -146,6 +146,8 @@ export class DirtMap {
           if (u >= 0 && v >= 0 && u + v <= 1) this.has[(r[1] + y) * W + r[0] + x] = 1;
         }
     }
+    // teto e chassi por cima não se alcançam do chão: lavam, mas não contam
+    this.has.fill(0, FACE.t[1] * W);
     for (const q of this.has) this.total += q;
   }
   /** onde o jato acerta a lataria */

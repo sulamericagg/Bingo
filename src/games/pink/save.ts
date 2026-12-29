@@ -52,11 +52,17 @@ export interface ShopSave {
   auto: boolean;
   /** paredes lavadas à mão antes da reforma (máscara compactada, ver pele.ts) */
   sk?: string;
+  /** onde ainda falta pintar */
+  pk?: string;
   tut: number;
   bestCombo: number;
   totalCust: number;
   nextId: number;
   coupons: number;
+  /** lixeira onde o jogador deixou (sem isto, no canto do fundo) */
+  bin?: { x: number; z: number; r: number };
+  /** móveis guardados no depósito (para colocar de novo sem pagar) */
+  kept?: Partial<Record<FurnKind, number>>;
   /** dívida com o banco (empréstimo que salva quem gastou tudo; ver regras.ts) */
   loan?: number;
   created: number;
