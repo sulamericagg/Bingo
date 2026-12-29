@@ -8,7 +8,7 @@ import { rnd, tone } from '../model/build';
 import type { Mb } from '../model/mb';
 import type { Quadra } from './ground';
 
-const PAREDE = [0xb9a78a, 0xa66650, 0xc8c0b0, 0x8f9aa0, 0xd0b58a, 0x9c5f4a, 0xa9aca4, 0xc48f6c, 0x7f8c94, 0xd8cdb8];
+const PAREDE = [0xb9a78a, 0x94695a, 0xc8c0b0, 0x8f9aa0, 0xd0b58a, 0x87614f, 0xa9aca4, 0xb0907a, 0x7f8c94, 0xd8cdb8];
 /** prédio com frente para os quatro lados; pé no nível da calçada */
 export function predioLonge(b: Mb, x0: number, z0: number, x1: number, z1: number, h: number, s: number): void {
   const w = x1 - x0;
@@ -35,11 +35,11 @@ export function predioLonge(b: Mb, x0: number, z0: number, x1: number, z1: numbe
   b.use(S.concrete, 0x77736b).box(w - 0.4, 0.3, d - 0.4, x, h + 0.02, z, 0);
   // térreo de lojas: faixa escura de vitrine e toldos
   b.use(KS.far(1), tone(cor, 1.12)).box(w + 0.03, 2.3, d + 0.03, x, 1.55, z, 0);
-  b.use([0.9, 0, 0, 0], [0x2f7a58, 0xb8452f, 0x46589a, 0xc8703a, 0x8a3a56][Math.floor(rnd(s + 11) * 5)]).box(w * 0.92, 0.16, d + 1.7, x, 2.95, z, 0).box(w + 1.7, 0.16, d * 0.92, x, 2.95, z, 0);
+  b.use([0.9, 0, 0, 0], [0x4c6b5a, 0x8a5247, 0x55607c, 0xa57a58, 0x745561][Math.floor(rnd(s + 11) * 5)]).box(w * 0.92, 0.16, d + 1.7, x, 2.95, z, 0).box(w + 1.7, 0.16, d * 0.92, x, 2.95, z, 0);
   const t = rnd(s + 12);
   if (t > 0.35) {
     b.use([0.93, 0, 0, 0], tone(cor, 1.05)).box(w * 0.32, 2.3, d * 0.3, x + w * 0.2, h + 1.2, z - d * 0.15, 0);
-    b.use([0.5, 0, 0, 0], t > 0.7 ? 0x3f74ac : 0x9a9388).cyl(0.95, 1.7, 'y', x - w * 0.22, h + 1.1, z + d * 0.2, 14, 0);
+    b.use([0.5, 0, 0, 0], t > 0.7 ? 0x5f7687 : 0x9a9388).cyl(0.95, 1.7, 'y', x - w * 0.22, h + 1.1, z + d * 0.2, 14, 0);
   }
 }
 /** quarteirões além do miolo: passo da malha, meia-quadra, quantos anéis */

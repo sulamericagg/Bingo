@@ -51,7 +51,8 @@ export function zonesOf(k: FurnKind, x: number, z: number, r: number): Zone[] {
     out.push({ who, x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) });
   };
   if (d.group === 'checkout') {
-    add('cust', 1, 0.8);
+    // lugar para dois clientes na frente: caixa virado para a parede não passa
+    add('cust', 1, 1.25);
     if (k !== 'selfcheck') add('staff', -1, 0.85);
   } else if (k === 'gondola' || k === 'table') {
     add('cust', 1, 0.55);
@@ -61,6 +62,31 @@ export function zonesOf(k: FurnKind, x: number, z: number, r: number): Zone[] {
   return out;
 }
 export const overlaps = (a: Area, b: Area, e = 0.02): boolean => a.x0 < b.x1 - e && a.x1 > b.x0 + e && a.z0 < b.z1 - e && a.z1 > b.z0 + e;
+
+/* ------------------------------ grade do chão ------------------------------ */
+/** quadradinhos do chão: o móvel ocupa sempre um número inteiro deles */
+export interface Grid {
+  x0: number;
+  z0: number;
+  cx: number;
+  cz: number;
+  nx: number;
+  nz: number;
+}
+export const CELL = 0.25;
+export function gridOf(a: Area): Grid {
+  const nx = Math.max(1, Math.round((a.x1 - a.x0) / CELL));
+  const nz = Math.max(1, Math.round((a.z1 - a.z0) / CELL));
+  return { x0: a.x0, z0: a.z0, nx, nz, cx: (a.x1 - a.x0) / nx, cz: (a.z1 - a.z0) / nz };
+}
+/** quantos quadradinhos o móvel ocupa */
+export const cellsOf = (g: Grid, w: number, d: number): [number, number] => [Math.min(g.nx, Math.max(1, Math.ceil((w - 0.03) / g.cx))), Math.min(g.nz, Math.max(1, Math.ceil((d - 0.03) / g.cz)))];
+/** centro do móvel encaixado a partir do quadradinho (i, j) */
+export function cellPos(g: Grid, i: number, j: number, n: [number, number]): [number, number] {
+  const ci = Math.max(0, Math.min(g.nx - n[0], i));
+  const cj = Math.max(0, Math.min(g.nz - n[1], j));
+  return [g.x0 + (ci + n[0] / 2) * g.cx, g.z0 + (cj + n[1] / 2) * g.cz];
+}
 
 /* ------------------------------ o que falta para vender ------------------------------ */
 export type NeedKind = 'checkout' | 'display' | 'stock';
@@ -80,11 +106,19 @@ export function whatsMissing(s: ShopSave, shelved: StockList, loose: StockList):
   const kinds = new Set(s.furn.map((f) => f.k));
   const open = (k: FurnKind) => FURN[k].lvl <= s.lvl;
   const list = (s.kind === 'grocery' ? GROCERY_FURN : SHOP_FURN).filter(open);
-  if (![...kinds].some((k) => FURN[k].group === 'checkout')) return { k: 'checkout', cost: FURN.checkout.price, furn: 'checkout' };
+  // móvel guardado resolve de graça
+  const kept = (Object.keys(s.kept ?? {}) as FurnKind[]).filter((k) => (s.kept![k] ?? 0) > 0);
+  if (![...kinds].some((k) => FURN[k].group === 'checkout')) {
+    const kc = kept.find((k) => FURN[k].group === 'checkout');
+    if (kc) return { k: 'checkout', cost: 0, furn: kc };
+    return { k: 'checkout', cost: FURN.checkout.price, furn: 'checkout' };
+  }
   const mine = [...kinds].filter(isDisplay);
   if (!mine.length) {
     // o móvel mais barato que serve para algum produto já liberado (ou que já está na caixa)
     const have = [...loose].map((id) => PROD[id]).filter(Boolean);
+    const kd = kept.filter(isDisplay).find((k) => !have.length || have.some((p) => accepts(p, k)));
+    if (kd) return { k: 'display', cost: 0, furn: kd };
     const use = list.filter(isDisplay).filter((k) => (have.length ? have.some((p) => accepts(p, k)) : true));
     const k = (use.length ? use : list.filter(isDisplay)).sort((a, b) => FURN[a].price - FURN[b].price)[0] ?? 'shelf';
     return { k: 'display', cost: FURN[k].price, furn: k };

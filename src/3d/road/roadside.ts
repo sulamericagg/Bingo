@@ -80,7 +80,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
       }
       // ---- balizador (só onde não há guarda-corpo) ----
       for (let s = Math.ceil(s0 / 32) * 32; s < s1; s += 32) {
-        if (s < 40 || road.stopAt(s, 60) || road.bridgeAt(s)) continue;
+        if (s < 40 || road.stopAt(s, 60) || road.bridgeAt(s) || (road.plan && road.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 12))) continue;
         for (const sg of [1, -1]) {
           if (road.rails.some((r) => r.side === sg && s > r.s0 - 3 && s < r.s1 + 3)) continue;
           if (road.rampAt(s, sg * (SHOULDER + 0.6)) >= 0) continue;
@@ -96,6 +96,35 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
           }, tilt, O[3], tilt * 0.6);
         }
       }
+      // ---- meio-fio pintado nas pontas e no fundo dos pátios, e na beira da calçada da cidade ----
+      if (road.plan)
+        for (const st of road.stops) {
+          const h = st.half ?? 45;
+          if (st.s + h < s0 || st.s - h > s1) continue;
+          const town = st.kind === 'town';
+          const back = HALF + (town ? 0 : (st.deep ?? 20)) + 0.6;
+          for (const sg of town ? [1, -1] : [st.side]) {
+            const line = (a: number, z: number, l0: number, l1: number, n: number) => {
+              for (let i = 0; i < n; i++) {
+                const s = a + ((z - a) * (i + 0.5)) / n;
+                if (s < s0 || s >= s1) continue;
+                const lat = sg * (l0 + ((l1 - l0) * (i + 0.5)) / n);
+                road.sample(s, O);
+                const y = road.terrain(s, lat, O[1]) - O[1];
+                const p = at(road, s, lat, y);
+                const L = Math.hypot(z - a, l1 - l0) / n;
+                any = true;
+                b.use(S.concrete, i % 2 ? 0xe9e5d8 : town ? 0xd9d4c6 : 0xe0b21c);
+                b.at(p[0], p[1], p[2], (q) => q.box(l1 === l0 ? 0.16 : L, 0.34, l1 === l0 ? L : 0.16, 0, 0.0, 0, 0.03), 0, O[3]);
+              }
+            };
+            if (town) line(st.s - h + 8, st.s + h - 8, HALF + 3.4, HALF + 3.4, Math.round((h * 2 - 16) / 2));
+            else {
+              line(st.s - h + 6, st.s + h - 6, back, back, Math.round((h * 2 - 12) / 2));
+              for (const e of [-1, 1]) line(st.s + e * (h - 1), st.s + e * (h - 1) + 0.001, HALF + 5, back, Math.round((back - HALF - 5) / 2));
+            }
+          }
+        }
       // ---- marco de quilômetro ----
       for (let s = Math.ceil(Math.max(1, s0) / 1000) * 1000; s < s1; s += 1000) {
         any = true;
@@ -329,9 +358,20 @@ export function signs(road: Road, s0: number, s1: number, tier: Tier): THREE.Obj
 }
 
 /* ------------------------------ rede elétrica ------------------------------ */
-const SPAN = 40;
-const poleLat = (road: Road, s: number) => (road.seed % 2 ? 1 : -1) * (15.5 + 2 * Math.sin(s * 0.004));
-const poleOk = (road: Road, s: number) => s > 60 && s < road.L - 80 && !road.bridges.some((b) => s > b.s0 - 12 && s < b.s1 + 12);
+export const SPAN = 40;
+/** lado do poste em s: desvia por trás dos pátios e fica na calçada da cidade */
+export const poleLat = (road: Road, s: number): number => {
+  const sg = road.seed % 2 ? 1 : -1;
+  let l = 15.5 + 2 * Math.sin(s * 0.004);
+  if (road.plan)
+    for (const st of road.stops) {
+      const h = st.half ?? 45;
+      const k = 1 - Math.max(0, Math.min(1, (Math.abs(s - st.s) - h - 12) / 60));
+      if (k > 0 && (st.kind === 'town' || st.side === sg)) l += ((st.kind === 'town' ? HALF + 12.4 : HALF + (st.deep ?? 20) + 5) - l) * k * k * (3 - 2 * k);
+    }
+  return sg * l;
+};
+export const poleOk = (road: Road, s: number) => s > 60 && s < road.L - 80 && !road.bridges.some((b) => s > b.s0 - 12 && s < b.s1 + 12);
 /** topo do poste em s: três fios na cruzeta */
 function wireAt(road: Road, s: number, k: number, out: P3): P3 {
   road.sample(s, O);
