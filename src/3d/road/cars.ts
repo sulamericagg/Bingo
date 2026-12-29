@@ -239,11 +239,10 @@ export interface Car {
   r: number;
 }
 const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
-/** cores do trânsito; quem monta outra estrada troca a lista antes de criar os carros */
-export const CORES = { lista: [0xb3271e, 0xdad6cc, 0x2a5f9e, 0x3f4650, 0xc9952a, 0x2f6a4a] };
+const COLS = [0xb3271e, 0xdad6cc, 0x2a5f9e, 0x3f4650, 0xc9952a, 0x2f6a4a];
 /** carro nº i do trânsito */
 export function buildTraffic(i: number): Car {
-  return buildRoadCar(KINDS[[0, 3, 1, 2, 0, 1][i % 6]], CORES.lista[i % CORES.lista.length], i);
+  return buildRoadCar(KINDS[[0, 3, 1, 2, 0, 1][i % 6]], COLS[i % COLS.length], i);
 }
 /** carro do trânsito por tipo e cor (o furgão de escolta parte daqui) */
 export function buildRoadCar(kind: (typeof KINDS)[number], col: number, id = 90): Car {
