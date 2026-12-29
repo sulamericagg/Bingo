@@ -3,6 +3,7 @@
  *  números que o servidor pode conferir depois (distância, tempo mínimo possível, estrago).
  *   paper = km do papel (o que o mural mostra) · km = km dirigidos de verdade.
  * ============================================================ */
+import { remoto } from './remoto';
 import { mapa, usaMapa, type Mapa } from './mapa';
 
 export type Cargo =
@@ -190,7 +191,7 @@ export const paperOf = (j: Job): number => j.paper ?? Math.round(j.km * 2);
 export const driveMin = (j: Job): number => Math.max(1, Math.round((j.km / Math.min(68, (j.max ?? 99) - 4)) * 60));
 const round = (n: number) => (n < 10000 ? Math.round(n / 50) * 50 : Math.round(n / 100) * 100);
 /** tabela: saída + km dirigidos + km do papel, vezes o tipo da carga */
-export const fare = (cargo: Cargo, paper: number): number => round((1200 + 290 * driveKm(paper) + 0.9 * paper) * CARGO[cargo].pay);
+export const fare = (cargo: Cargo, paper: number): number => round((1200 + 290 * driveKm(paper) + 0.9 * paper) * CARGO[cargo].pay * remoto().frete);
 
 export type Rng = () => number;
 export function rng(seed: number): Rng {
