@@ -1,29 +1,25 @@
-# Ouro Truck: gente realista. Onde parou (29/12/2026)
+# Ouro Truck: gente realista. Onde está (29/12/2026)
 
-Etapa 1 (corpo e tiozão) **em andamento, não aprovada**. Uso, arquivos e licenças: `docs/PESSOAS.md`.
+Uso, arquivos e licenças: `docs/PESSOAS.md`. Fotos em `/tmp/claude-0/s/987691710419/scratchpad/gente/` (pasta temporária).
 
 ## Pronto e visto em foto
-- Módulo `src/3d/people`: corpo, rosto, pele, olhos, mãos de cinco dedos, roupa, boné e bigode nossos, 59 ossos, três níveis de detalhe.
-- Tiozão carregando na vitrine `dev-gente.html`. Única foto útil: `/tmp/claude-0/s/987691710419/scratchpad/gente/a1.png` (rosto de frente, três quartos e corpo). É rascunho, não é a folha pedida, e é de antes das correções abaixo.
-- Medido nessa foto: 27.619 triângulos perto (meta 25 mil), 8.469 médio, 2.410 longe; 5 chamadas de desenho contando a sombra; cerca de 0,8 s para montar no navegador de teste. Dados: 4,4 MB.
+- **Tiozão**: rosto, corpo de frente e de costas, andando, sentado ao volante (`folha-tiozao.png`). 27.382 triângulos perto (a meta era 25 mil), 8.516 médio, 2.347 longe; 5 chamadas de desenho contando sombra e chão.
+- **Braços na cabine** (`cab.ts`, `prova-cabine.png`): reto, 45 e 90 graus para cada lado, com recorte de cada pulso. 8.388 triângulos, 4.934 vértices, 1 malha, desenho de 1024. Dobra do pulso com a mão no aro: 18 graus reto, no máximo 25 numa volta de 200 graus para cada lado. Conta por quadro: 0,14 ms em média e 2,7 ms no pior quadro, no computador de teste carregado.
+- Manga dobrada em qualquer camisa (`Cloth.roll`).
+- Pacote refeito com as peças do elenco: 7,5 MB em `data/`.
 
-## Escrito, passa no tsc, mas NUNCA visto rodando
-- `pose.ts` e `motion.ts`: todos os movimentos (parado, cintura, andar, sentar, dirigir, acenar, falar, celular, digitar), piscar, olhar e fala.
-- Correções da crítica da foto: boné mais justo e bordado sem esticar, bigode mais cheio e macio, avesso da gola, mais barriga.
-- `scripts/people/recipes.py`: corte de triângulos (mão, sapato, dente, boca) e as peças do elenco (polo, camisetas, trabalho, macacão, jaqueta, paletó, blusa, saia, botas, óculos, oito cabelos). O pacote **não foi refeito** com isso: `data/` ainda é o anterior, só com a roupa do tiozão.
-- Ao refazer, somar em `docs/PESSOAS.md` os pacotes CC0 novos: shirts01, shoes01, glasses01, hair01. O código ainda não tem os nomes dessas imagens (`FOTO` em `paint.ts`) nem pinta os óculos.
+## Falta
+1. A equipe da Viagem ligar `CabArms` na cabine de verdade (`cockpit.socket()`), só depois do sim do coordenador.
+2. Ver as peças do elenco no corpo (polo, camisetas, trabalho, macacão, jaqueta, paletó, blusa, saia, botas, cabelos) e pintar os óculos: nenhuma foi vista ainda.
+3. Elenco: uns 24 motoristas PRONTOS para o jogador escolher, com identificador fixo, nome e retrato; lista com filtro que recebe o identificador do jogador, para o escolhido nunca aparecer como contratável. Mais secretária, mecânico, frentista, despachante, cliente. Gerador por semente só para os outros trabalhadores.
+4. Retratos guardados e cena do menu, pelo contrato `cast` de `src/games/ouro/host.ts` da equipe Empresa (`me`, `player`, `driver`, `staff` devolvem um elemento quadrado).
 
 ## Defeitos conhecidos
-- Risco claro na testa, embaixo da aba; olhar meio triste; brilho da pele ainda puxando para o couro.
-- Pulso: o dono reclamou de pulso quebrado na direção. Ao ver `dirigir`, olhar primeiro o punho e o antebraço.
+- Com a mão no alto do aro (45 graus), o polegar às vezes fica um pouco solto em vez de deitar no aro.
+- Olhando para baixo no limite, o xadrez do ombro aparece esticado.
+- De perto, a ponta da mecha do bigode ainda aparece na lateral.
 
-## Próximo passo
-1. `npx vite --port 5377 --host 127.0.0.1 --strictPort` e, pela fila, `QA_URL=http://127.0.0.1:5377/ /home/user/pesado.sh node scripts/people/foto.mjs <saída> '<json>'` (a fila estava com umas 15 tarefas; rodar em segundo plano).
-2. Corrigir e montar a folha do tiozão: frente, três quartos, lado, costas, corpo inteiro, rosto de perto. **Mandar antes do elenco.**
-3. Conferir os movimentos em sequência de quadros.
-4. Elenco: uns 24 motoristas PRONTOS para o jogador escolher, com identificador fixo, nome e retrato; lista com filtro que recebe o identificador do jogador, para o escolhido nunca aparecer como contratável. Mais secretária, mecânico, frentista, despachante, cliente. Gerador por semente só para os outros trabalhadores.
-5. Retratos guardados e cena do menu, pelo contrato `cast` de `src/games/ouro/host.ts` da equipe Empresa (`me`, `player`, `driver`, `staff` devolvem um elemento quadrado). Ainda não falei com essa equipe.
+## Não testado
+Celular real, tempo de quadro com placa de vídeo, luz da noite, dentro do jogo, volante esportivo e de madeira, build de produção.
 
-Fontes baixadas (podem sumir): `/tmp/claude-0/s/987691710419/scratchpad/mh`. Como baixar de novo: `docs/PESSOAS.md`.
-
-Não testado: celular real, medida de quadro, luz da noite, dentro do jogo, build de produção.
+Fotos: `npx vite --port 5377 --host 127.0.0.1 --strictPort` e, pela fila, `QA_URL=http://127.0.0.1:5377/ /home/user/pesado.sh node scripts/people/foto.mjs <saída> '<json>'`; com `"cab":1` fotografa a cabine de mentira.

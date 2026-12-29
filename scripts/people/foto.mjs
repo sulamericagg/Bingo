@@ -13,7 +13,7 @@ await p.waitForFunction(() => window.G, null, { timeout: 40000 });
 const r = await p.evaluate(async (q) => {
   const G = window.G;
   const look = q.look ? { ...G.TIOZAO, ...q.look, traits: { ...(q.look.traitsOnly ? {} : G.TIOZAO.traits), ...(q.look.traits ?? {}) } } : G.TIOZAO;
-  const info = await G.load(look, q.o ?? { size: 2048 });
+  const info = q.cab ? await G.cabin(look, q.wheel, q.o) : await G.load(look, q.o ?? { size: 2048 });
   if (q.face) Object.assign(G.who().face, q.face);
   if (q.pre) await (0, eval)(`(async () => { ${q.pre} })()`);
   const w = q.w ?? 600, h = q.h ?? 750, n = q.cols ?? 3;
@@ -24,8 +24,8 @@ const r = await p.evaluate(async (q) => {
   const calls = [];
   for (let i = 0; i < q.shots.length; i++) {
     const s = q.shots[i];
-    if (s[5]) (0, eval)(s[5]);
-    calls.push(G.shot(w, h, s[0], s[1], s[2], s[3] ?? 0, s[4] ?? 24));
+    if (s[5]) { const v = await (0, eval)(`(async () => { return ${s[5]} })()`); if (v !== undefined && typeof v !== "object" || q.cab) calls.push(v); }
+    calls.push(q.cab ? G.cabShot(w, h, s[0], s[4] ?? 62, s[1] ?? 0) : G.shot(w, h, s[0], s[1], s[2], s[3] ?? 0, s[4] ?? 24));
     x.drawImage(G.R.domElement, (i % n) * w, Math.floor(i / n) * h);
   }
   return { info, calls, url: W.toDataURL('image/png') };

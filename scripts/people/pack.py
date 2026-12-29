@@ -223,6 +223,9 @@ for P in PIECES:
         k = np.zeros(len(f), bool)
         for m, lo, hi in BI:
             if P['body'](*((lo + hi) / 2), len(m)): k[m] = True
+        if P.get('bones'):  # só o pedaço preso a estes ossos
+            w1 = W[:, [i for i, q in enumerate(names) if re.fullmatch(P['bones'], q)]].sum(1)
+            k &= w1[f].min(1) > 0.5
         f, ft = f[k], ft[k]
         ids = np.unique(f); mp = np.full(19158, -1); mp[ids] = np.arange(len(ids)); f = mp[f]
         cl = {'i': np.stack([ids] * 3, 1), 'w': np.tile([1., 0, 0], (len(ids), 1)), 'o': np.zeros((len(ids), 3)), 'scale': {'x': (0, 1, 1), 'y': (0, 1, 1), 'z': (0, 1, 1)}, 'del': []}

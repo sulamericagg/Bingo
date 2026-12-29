@@ -63,6 +63,7 @@ const HCOLOR = /* glsl */ `
 {
   gSkin = 0.0; gEye = 0.0; gCloth = 0.0; gHair = 1.0;
   float L = texture2D(map, vMapUv).r;
+  L = mix(L, L * 0.62 + 0.2, vK.w);
   // vK.w: grisalho; os fios claros da foto viram brancos primeiro
   vec3 base = vColor.rgb * (0.35 + 1.5 * L);
   vec3 g = vec3(0.56, 0.545, 0.52) * (0.32 + 1.25 * L);
@@ -73,6 +74,7 @@ const NORMAL = /* glsl */ `
 vec3 gN0 = normal;
 #include <normal_fragment_maps>
 gSoft = gN0;
+normal = normalize(mix(normal, gN0, 0.42 * gSkin));
 if (gEye > 0.5) normal = gN0;
 `;
 const IBL = /* glsl */ `
@@ -92,6 +94,11 @@ const EMI = /* glsl */ `
 {
   vec3 V = normalize(vViewPosition);
   float nv = saturate(dot(V, normal));
+  // o ponto de luz do céu no olho molhado, mesmo na sombra do boné; e um pouco de luz por dentro da íris
+  vec3 eN = dot(V, gN0) < 0.0 ? -gN0 : gN0;
+  float gl = dot(reflect(-V, eN), normalize(vec3(-0.3, 0.16, 0.94)));
+  float ir = 1.0 - smoothstep(0.18, 0.42, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)));
+  totalEmissiveRadiance += gEye * gSky() * (smoothstep(0.968, 0.984, gl) * 3.0 + diffuseColor.rgb * 0.6 * ir);
   // penugem do rosto contra a luz
   totalEmissiveRadiance += diffuseColor.rgb * gSky() * pow(1.0 - nv, 3.0) * 0.35 * (gSkin + gCloth * 0.6 + gHair * 0.5) * vK.z;
 }

@@ -135,10 +135,115 @@ const pick4 = (a: Uint8Array, p: Uint16Array): Uint8Array => {
   return o;
 };
 
-export function build(P: Pack, l: Look): Shape {
+type V3 = [number, number, number];
+const keep = (a: Uint16Array, ok: (v: number) => boolean): Uint16Array => {
+  const o: number[] = [];
+  for (let i = 0; i < a.length; i += 3) if (ok(a[i]) && ok(a[i + 1]) && ok(a[i + 2])) o.push(a[i], a[i + 1], a[i + 2]);
+  return Uint16Array.from(o);
+};
+/** tira os vértices que nenhum nível usa */
+function compact(p: Part): Part {
+  const n = p.pos.length / 3;
+  const m = new Int32Array(n).fill(-1);
+  let c = 0;
+  for (const a of p.ix) for (const v of a) if (m[v] < 0) m[v] = c++;
+  if (c === n) return p;
+  const f = (a: Float32Array, k: number): Float32Array => { const o = new Float32Array(c * k); for (let i = 0; i < n; i++) if (m[i] >= 0) for (let q = 0; q < k; q++) o[m[i] * k + q] = a[i * k + q]; return o; };
+  const u = (a: Uint8Array): Uint8Array => { const o = new Uint8Array(c * 4); for (let i = 0; i < n; i++) if (m[i] >= 0) for (let q = 0; q < 4; q++) o[m[i] * 4 + q] = a[i * 4 + q]; return o; };
+  return {
+    ...p, pos: f(p.pos, 3), nor: f(p.nor, 3), uv: f(p.uv, 2), si: u(p.si), sw: u(p.sw), ix: p.ix.map((a) => a.map((v) => m[v])),
+    ao: p.ao && f(p.ao, 1), tint: p.tint && f(p.tint, 3), morph: p.morph?.map((d) => d && f(d, 3)),
+  };
+}
+/** pele que ainda fura o pano na beirada da gola e da manga: entra até ficar meio centímetro por baixo */
+function tuck(skin: Part, cloth: Part[]): void {
+  const S = skin.pos, N = skin.nor;
+  for (let i = 0; i < S.length; i += 3) {
+    let best = 0.022 ** 2, d = 0;
+    for (const { pos: C, nor: M } of cloth)
+      for (let j = 0; j < C.length; j += 3) {
+        const x = S[i] - C[j];
+        if (x > 0.022 || x < -0.022) continue;
+        const y = S[i + 1] - C[j + 1], z = S[i + 2] - C[j + 2], q = x * x + y * y + z * z;
+        if (q >= best || M[j] * N[i] + M[j + 1] * N[i + 1] + M[j + 2] * N[i + 2] < 0.5) continue;
+        best = q;
+        d = x * M[j] + y * M[j + 1] + z * M[j + 2] + 0.005;
+      }
+    if (d > 0) for (let c = 0; c < 3; c++) S[i + c] -= N[i + c] * Math.min(d, 0.014);
+  }
+}
+/** a dobra da manga: pano enrolado duas vezes, medido no braço e na manga de cada um */
+function cuff(limb: { a: V3; d: V3; L: number; s: string }, roll: number, skin: Part, cloth: Part): Part {
+  const { a, L } = limb;
+  const d = limb.d.map((v) => v / L) as V3;
+  const e1: V3 = [d[1], -d[0], 0];
+  const n1 = Math.hypot(...e1);
+  for (let c = 0; c < 3; c++) e1[c] /= n1;
+  const e2: V3 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]];
+  const N = 28;
+  /** raio por direção numa faixa do braço */
+  const ring = (p: Part, m0: number, m1: number): Float32Array => {
+    const r = new Float32Array(N);
+    for (let i = 0; i < p.pos.length; i += 3) {
+      const v = [p.pos[i] - a[0], p.pos[i + 1] - a[1], p.pos[i + 2] - a[2]];
+      const t = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+      if (t < m0 || t > m1) continue;
+      const x = v[0] * e1[0] + v[1] * e1[1] + v[2] * e1[2], y = v[0] * e2[0] + v[1] * e2[1] + v[2] * e2[2];
+      const q = Math.hypot(x, y);
+      if (q > 0.13) continue;
+      const k = (Math.atan2(y, x) / (Math.PI * 2)) * N + N;
+      for (const o of [Math.floor(k), Math.ceil(k)]) r[o % N] = Math.max(r[o % N], q);
+    }
+    for (let n = 0; n < 6; n++) for (let i = 0; i < N; i++) if (!r[i]) r[i] = Math.max(r[(i + 1) % N], r[(i + N - 1) % N]);
+    for (let n = 0; n < 3; n++) { const s = r.slice(); for (let i = 0; i < N; i++) r[i] = Math.max(s[i] * 0.98, 0.25 * s[(i + 1) % N] + 0.5 * s[i] + 0.25 * s[(i + N - 1) % N]); }
+    return r;
+  };
+  const end = roll * L + 0.012;
+  const sk = ring(skin, end - 0.06, end + 0.025);
+  const cl = ring(cloth, end - 0.085, end - 0.04);
+  // [recuo da ponta, folga, sombra]: por fora de cima para baixo, vira na ponta e volta por dentro
+  const prof = [[-0.058, -0.002, 0.55], [-0.0575, 0.005, 0.8], [-0.053, 0.0085, 1], [-0.04, 0.0088, 1], [-0.0275, 0.0078, 0.92], [-0.0265, 0.0072, 0.6], [-0.0255, 0.0105, 0.92], [-0.022, 0.0118, 1], [-0.008, 0.0112, 1], [-0.0015, 0.0088, 1], [0.0008, 0.0052, 0.9], [-0.001, 0.0018, 0.6], [-0.02, 0.0006, 0.3]];
+  const K = prof.length;
+  const pos: number[] = [], uv: number[] = [], ao: number[] = [], I: number[] = [], I1: number[] = [];
+  for (let k = 0; k < K; k++)
+    for (let i = 0; i <= N; i++) {
+      const q = i % N, an = (q / N) * Math.PI * 2;
+      const f = Math.min(1, Math.max(0, (prof[k][0] + 0.062) / 0.062));
+      const base = Math.max(sk[q] + 0.0035, (cl[q] + 0.001) * (1 - f) + (sk[q] + 0.0045) * f);
+      const out = k > 1 && k < 11 ? 1 : 0;
+      const r = base + prof[k][1] + out * 0.0011 * Math.sin(an * 5 + k * 0.7) + out * 0.0008 * Math.sin(an * 9 - k);
+      const t = end + prof[k][0] + 0.0022 * Math.sin(an * 2 + 1) + out * 0.0012 * Math.sin(an * 7 + (k > 5 ? 2 : 0));
+      for (let c = 0; c < 3; c++) pos.push(a[c] + d[c] * t + (e1[c] * Math.cos(an) + e2[c] * Math.sin(an)) * r);
+      // um pedaço liso das costas da camisa
+      uv.push(0.67 + (i / N) * 0.17, 0.1 + (k / K) * 0.05);
+      ao.push(prof[k][2]);
+    }
+  const quad = (o: number[], i: number, i1: number, k: number, k1: number): void => { const p = k * (N + 1) + i, q = k1 * (N + 1) + i, p1 = k * (N + 1) + i1, q1 = k1 * (N + 1) + i1; o.push(p, q, p1, p1, q, q1); };
+  for (let k = 0; k < K - 1; k++) for (let i = 0; i < N; i++) quad(I, i, i + 1, k, k + 1);
+  const far = [0, 2, 7, 10, 12];
+  for (let k = 0; k < 4; k++) for (let i = 0; i < N; i += 4) quad(I1, i, i + 4, far[k], far[k + 1]);
+  const pf = Float32Array.from(pos);
+  let nor = normals(pf, I);
+  const c0 = 7 * (N + 1);
+  if (nor[c0 * 3] * e1[0] + nor[c0 * 3 + 1] * e1[1] + nor[c0 * 3 + 2] * e1[2] < 0) { for (const o of [I, I1]) for (let i = 0; i < o.length; i += 3) [o[i], o[i + 1]] = [o[i + 1], o[i]]; nor = normals(pf, I); }
+  for (let k = 0; k < K; k++) for (let c = 0; c < 3; c++) { const p = (k * (N + 1)) * 3 + c, q = (k * (N + 1) + N) * 3 + c; nor[p] = nor[q] = (nor[p] + nor[q]) / 2; }
+  // segue os mesmos ossos da pele embaixo
+  const n = pf.length / 3;
+  const si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    let best = 9, m = 0;
+    for (let v = 0; v < skin.pos.length / 3; v++) { const q = (skin.pos[v * 3] - pf[i * 3]) ** 2 + (skin.pos[v * 3 + 1] - pf[i * 3 + 1]) ** 2 + (skin.pos[v * 3 + 2] - pf[i * 3 + 2]) ** 2; if (q < best) { best = q; m = v; } }
+    for (let c = 0; c < 4; c++) { si[i * 4 + c] = skin.si[m * 4 + c]; sw[i * 4 + c] = skin.sw[m * 4 + c]; }
+  }
+  return { id: 'dobra' + limb.s, tile: cloth.tile, hair: false, kind: KIND.cloth, rough: 0.92, pos: pf, nor, uv: Float32Array.from(uv), si, sw, ix: [Uint16Array.from(I), Uint16Array.from(I1), Uint16Array.from(I1)], ao: Float32Array.from(ao) };
+}
+
+/** `arms`: só ombro, braço e mão, para a primeira pessoa */
+export function build(P: Pack, l: Look, arms = false): Shape {
   const b = bodyBase(P, l);
-  const names = ['head', 'hands', 'trunk', 'mouth', 'eyes', 'teeth', 'lashes', `brow${l.brow.id}`, ...l.wear.map((w) => w.id)];
-  if (l.hair) names.push(l.hair.id);
+  const top = l.wear.find((w) => w.roll !== undefined) ?? l.wear[0];
+  const names = arms ? ['hands', 'arms', top.id] : ['head', 'hands', 'trunk', 'mouth', 'eyes', 'teeth', 'lashes', `brow${l.brow.id}`, ...l.wear.map((w) => w.id)];
+  if (l.hair && !arms) names.push(l.hair.id);
   const list = names.map((n) => P.piece.get(n)).filter((p): p is PieceD => !!p);
 
   // tamanho certo e sola no chão
@@ -160,9 +265,30 @@ export function build(P: Pack, l: Look): Shape {
   for (let i = 1; i < b.length; i += 3) b[i] -= sole;
   for (const q of placed.values()) for (let i = 1; i < q.length; i += 3) q[i] -= sole;
 
+  const joints: Joint[] = P.head.bones.map((q) => {
+    const m = (v: number[]): [number, number, number] => [0, 1, 2].map((c) => v.reduce((s, i) => s + b[i * 3 + c], 0) / v.length) as [number, number, number];
+    return { n: q.n, p: q.p, at: m(q.h), tip: m(q.t) };
+  });
+  // manga dobrada: quanto do antebraço aparece
+  const sleeve = l.wear.find((w) => w.roll !== undefined && names.includes(w.id));
+  const roll = sleeve?.roll ?? 9;
+  const limb = ['L', 'R'].map((q) => {
+    const a = joints.find((j) => j.n === 'fore' + q)!.at, w = joints.find((j) => j.n === 'hand' + q)!.at;
+    const d: V3 = [w[0] - a[0], w[1] - a[1], w[2] - a[2]];
+    return { s: q, a, d, L: Math.hypot(...d) };
+  });
+  /** ao longo do antebraço (0 cotovelo · 1 pulso) e distância do osso */
+  const along = (x: number, y: number, z: number): [number, number] => {
+    const { a, d, L } = limb[x > 0 ? 0 : 1];
+    const v = [x - a[0], y - a[1], z - a[2]];
+    const t = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / (L * L);
+    return [t, Math.hypot(v[0] - d[0] * t, v[1] - d[1] * t, v[2] - d[2] * t)];
+  };
+
   // a roupa esconde o corpo embaixo dela
   const hide = new Uint8Array(P.head.nu);
   for (const p of list) if (p.del) P.u8(p.del).forEach((v, i) => { for (let q = 0; q < 8; q++) if (v & (128 >> q)) hide[i * 8 + q] = 1; });
+  if (sleeve) for (let v = 0; v < hide.length; v++) if (hide[v]) { const [t, r] = along(b[v * 3], b[v * 3 + 1], b[v * 3 + 2]); if (t > roll - 0.14 && r < 0.12) hide[v] = 0; }
 
   // normal da pele inteira de uma vez: pescoço e punho sem emenda
   const skinTri: number[] = [];
@@ -177,10 +303,34 @@ export function build(P: Pack, l: Look): Shape {
     else f.set(t.d);
     return f;
   });
-  const joints: Joint[] = P.head.bones.map((q) => {
-    const m = (v: number[]): [number, number, number] => [0, 1, 2].map((c) => v.reduce((s, i) => s + b[i * 3 + c], 0) / v.length) as [number, number, number];
-    return { n: q.n, p: q.p, at: m(q.h), tip: m(q.t) };
-  });
+
+  // punho da camisa: a boca da manga fecha perto do pulso
+  for (const p of list) {
+    if (p.kind !== 'cloth' || p.id === sleeve?.id) continue;
+    const q = placed.get(p)!;
+    for (const s of ['L', 'R']) {
+      const a = joints.find((j) => j.n === 'fore' + s)!.at, w = joints.find((j) => j.n === 'hand' + s)!.at;
+      const d = [w[0] - a[0], w[1] - a[1], w[2] - a[2]];
+      const L2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+      for (let i = 0; i < q.length; i += 3) {
+        const v = [q[i] - a[0], q[i + 1] - a[1], q[i + 2] - a[2]];
+        const t = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / L2;
+        if (t < 0.62 || t > 1.35) continue;
+        const e = v.map((x, c) => x - d[c] * t);
+        const r = Math.hypot(e[0], e[1], e[2]);
+        if (r > 0.12 || r < 0.034) continue;
+        const f = Math.min(1, (t - 0.62) / 0.3);
+        const to = r + (0.034 + (r - 0.034) * 0.5 - r) * f * f * (3 - 2 * f);
+        for (let c = 0; c < 3; c++) q[i + c] = a[c] + d[c] * t + (e[c] * to) / r;
+      }
+    }
+  }
+
+  // o corpo coberto encolhe um pouco, para a pele não furar o pano
+  for (const p of list) if (p.body) {
+    const q = placed.get(p)!, bi = P.u16(p.bi);
+    for (let i = 0; i < q.length / 3; i++) { const v = bi[i * 3]; if (hide[v]) for (let c = 0; c < 3; c++) q[i * 3 + c] -= nb[v * 3 + c] * 0.013; }
+  }
 
   const parts: Part[] = [];
   for (const p of list) {
@@ -198,16 +348,38 @@ export function build(P: Pack, l: Look): Shape {
         return Uint16Array.from(o);
       });
     }
+    if (p.id === sleeve?.id) {
+      // corta a manga na dobra
+      const cut = Uint8Array.from({ length: p.n }, (_, i) => { const [t, r] = along(q[i * 3], q[i * 3 + 1], q[i * 3 + 2]); return t > roll && r < 0.14 ? 1 : 0; });
+      ix = ix.map((a) => keep(a, (v) => !cut[pi[v]]));
+    }
     const face = p.id === 'head' || p.kind === 'mouth' || p.kind === 'teeth' || p.id === 'lashes' || p.id.startsWith('brow');
     const kind = p.kind === 'skin' ? KIND.skin : p.kind === 'eye' ? KIND.eye : p.kind === 'mouth' || p.kind === 'teeth' ? KIND.mouth : p.kind === 'hair' ? KIND.hair : KIND.cloth;
     if (p.kind === 'eye') eyeNormals(q, nor, joints);
     parts.push({
       id: p.id, tile: p.id, hair: p.kind === 'hair', kind,
-      rough: p.id === 'shoes' ? 0.5 : p.kind === 'cloth' ? 0.92 : p.kind === 'teeth' ? 0.3 : 0.5,
+      rough: p.id === 'shoes' ? 0.5 : p.kind === 'cloth' ? 0.92 : p.kind === 'teeth' ? 0.3 : p.id === 'arms' || p.id === 'trunk' ? 0.72 : p.id === 'hands' ? 0.64 : 0.5,
       pos: pick3(q, pi), nor: pick3(nor, pi), uv, si: pick4(P.u8(p.si), pi), sw: pick4(P.u8(p.sw), pi), ix,
       morph: face ? md.map((m) => { const r = pick3(bind(P, p, m, false), pi); return r.some((v) => Math.abs(v) > 1e-5) ? r : null; }) : undefined,
     });
   }
+  for (const p of parts) if (p.id === 'trunk' || p.id === 'arms') tuck(p, parts.filter((c) => c.kind === KIND.cloth && !c.hair));
+  if (sleeve) {
+    const cloth = parts.find((p) => p.id === sleeve.id)!, sk = parts.find((p) => p.id === (arms ? 'arms' : 'trunk'))!;
+    for (const q of limb) parts.push(cuff(q, roll, sk, cloth));
+  }
+  if (arms) {
+    // a camisa fica inteira: quem olha para baixo vê o próprio peito, não uma manga cortada
+    return { parts: parts.map(compact), joints, height: l.height, base: b };
+  }
+  // cílio de baixo quase não se vê em homem
+  const la = parts.find((p) => p.id === 'lashes');
+  if (la && l.sex === 'm') la.ix = la.ix.map((a) => {
+    const y = joints.find((j) => j.n === 'eyeL')!.at[1];
+    const o: number[] = [];
+    for (let i = 0; i < a.length; i += 3) if (la.pos[a[i] * 3 + 1] + la.pos[a[i + 1] * 3 + 1] + la.pos[a[i + 2] * 3 + 1] > y * 3) o.push(a[i], a[i + 1], a[i + 2]);
+    return Uint16Array.from(o);
+  });
   const head = parts.find((p) => p.id === 'head')!;
   const hb = joints.findIndex((j) => j.n === 'head');
   if (l.beard) parts.push(...cards(head, l.beard));
@@ -216,8 +388,9 @@ export function build(P: Pack, l: Look): Shape {
     parts.push(c.part);
     // o cabelo que ficaria dentro do boné sai
     for (const p of parts) if (l.hair && p.id === l.hair.id) { p.ix = p.ix.map((a) => c.clip(p.pos, a)); c.press(p.pos); }
+    c.shade(head);
   }
-  return { parts, joints, height: l.height, base: b };
+  return { parts: parts.map(compact), joints, height: l.height, base: b };
 }
 function bindN(nb: Float32Array, bi: Uint16Array, n: number): Float32Array {
   const o = new Float32Array(n * 3);

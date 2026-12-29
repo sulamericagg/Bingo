@@ -58,7 +58,7 @@ function join(parts: Part[], at: Map<string, { x: number; y: number; w: number; 
       if (p.kind === KIND.mouth) ao = p.id === 'teeth' ? 0.62 : 0.3;
       if (p.kind === KIND.skin && p.id === 'head') rough = faceRough(p.uv[i * 2] * 744, Math.abs(p.uv[i * 2 + 1] * 1392 - 695.5));
       if (p.kind === KIND.hair) {
-        w = p.tint ? p.tint[i * 3] : p.id === l.hair?.id ? (l.hair!.grey ?? 0) : brow ? (l.beard?.grey ?? l.hair?.grey ?? 0) * 0.35 : 0;
+        w = p.tint ? p.tint[i * 3] : p.id === l.hair?.id ? (l.hair!.grey ?? 0) : brow ? (l.beard?.grey ?? l.hair?.grey ?? 0) * 0.6 : 0;
         const s = p.tint ? p.tint[i * 3 + 1] : 1;
         for (let k = 0; k < 3; k++) col![q * 4 + k] = Math.min(255, Math.round(tint![k] * s * 255));
         col![q * 4 + 3] = 255;
@@ -93,7 +93,7 @@ function faceRough(x: number, t: number): number {
   const nose = Math.exp(-(((x - 480) / 45) ** 2) - (t / 26) ** 2);
   const brow = Math.exp(-(((x - 350) / 45) ** 2) - (t / 95) ** 2);
   const lip = Math.exp(-(((x - 572) / 17) ** 2) - (t / 42) ** 2);
-  return 0.6 - 0.17 * nose - 0.1 * brow - 0.16 * lip;
+  return 0.68 - 0.13 * nose - 0.09 * brow - 0.18 * lip;
 }
 
 export class Person {
@@ -144,6 +144,7 @@ export class Person {
     this.soft = mk(hair[0], this.mat.soft);
     this.soft.castShadow = false;
     this.soft.renderOrder = 2;
+    this.hair.visible = this.soft.visible = hair[0].index!.count > 0;
     this.face = Object.fromEntries(MORPHS.map((m) => [m, 0])) as Record<Morph, number>;
   }
   /** 0 perto · 1 médio · 2 longe */
@@ -153,7 +154,7 @@ export class Person {
     this.mesh.geometry = this.geo[0][v];
     this.hair.geometry = this.soft.geometry = this.geo[1][v];
     this.hair.visible = this.geo[1][v].index!.count > 0;
-    this.soft.visible = v === 0;
+    this.soft.visible = v === 0 && this.hair.visible;
   }
   /** passa as expressões para a malha */
   flush(): void {
@@ -174,6 +175,12 @@ export class Person {
   }
 }
 
+/** só os braços, para a cabine em primeira pessoa */
+export async function makeArms(look: Look, o: PersonO = {}): Promise<Person> {
+  const P = await loadPack();
+  const sh = build(P, look, true);
+  return new Person(look, sh, await paint(P, look, sh, o.size ?? 1024, o.relief ?? true));
+}
 export async function makePerson(look: Look, o: PersonO = {}): Promise<Person> {
   const P = await loadPack();
   const sh = build(P, look);

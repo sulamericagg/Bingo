@@ -79,10 +79,10 @@ def skin(part, k=1.0, q=84, only=None):
         for n, d in SKINS:
             if only and n not in only: continue
             save(_re(T, retile, img(_one(A, d)).convert('RGB'), k), f'pele-{part}-{n}' if not only else f'{part}', q)
-        if part in ('head', 'hands'):
+        if part in ('head', 'hands', 'arms'):
             for n, d in SKINS[:2] + [SKINS[6]]:
                 im = _re(T, retile, img(_one(A, d)).convert('RGB'))
-                save(relief(im, 5.0 if part == 'head' else 4.0), f'rel-{part}-{n}', 80)
+                save(relief(im, 5.0 if part == 'head' else 4.0 if part == 'hands' else 3.0), f'rel-{part}-{n}', 80)
     return f
 
 
@@ -94,6 +94,22 @@ def relief(im, k):
     dx = np.roll(h, -1, 1) - np.roll(h, 1, 1); dy = np.roll(h, -1, 0) - np.roll(h, 1, 0)
     n = np.stack([-dx, dy, np.ones_like(h)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
     return _pil((n * 0.5 + 0.5) * 255)
+
+
+def botao(m):
+    """só manchas pequenas e cheias: ponta de emenda clara não é botão"""
+    out = np.zeros(m.shape, np.float32); seen = np.zeros(m.shape, bool); H, W = m.shape
+    for y, x in zip(*np.nonzero(m)):
+        if seen[y, x]: continue
+        st, c = [(y, x)], []; seen[y, x] = True
+        while st:
+            a, b = st.pop(); c.append((a, b))
+            for p, q in ((a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)):
+                if 0 <= p < H and 0 <= q < W and m[p, q] and not seen[p, q]: seen[p, q] = True; st.append((p, q))
+        c = np.array(c); h, w = np.ptp(c, axis=0) + 1
+        m0 = c.min(0); e = ((c - m0 + 0.5) / (h, w) * 2 - 1) ** 2  # botão é redondo: quase tudo dentro da elipse
+        if W * 0.003 < max(h, w) < W * 0.016 and min(h, w) > max(h, w) * 0.8 and len(c) > h * w * 0.66 and (e.sum(-1) < 1.08).mean() > 0.95: out[c[:, 0], c[:, 1]] = 1
+    return out
 
 
 def suit(path, name, stem=None, ao=0.5, gray=False, q=80, shade=False, buttons=False, tex='diffuse', nk=1.0, wipe=None):
@@ -116,11 +132,14 @@ def suit(path, name, stem=None, ao=0.5, gray=False, q=80, shade=False, buttons=F
             c = np.stack([o * 255] * 3, -1)
             if buttons:
                 l = a.min(-1); sat = a.max(-1) - l
-                m = (l > 105) & (a[..., 2] > a[..., 0] - 4); m = _arr(_pil(m * 255.0).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(1.2)))
+                m = (l > 105) & (a[..., 2] > a[..., 0] - 4); m = _arr(_pil(botao(m) * 255.0).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.2)))
                 c[..., 1] = 255 - m; c[..., 2] = o * 255
         else: c = a * o[..., None]
         if gray: g = c.mean(-1); c = np.stack([g] * 3, -1)
-        save(_re(T, retile, _pil(c)), name, q)
+        c = _re(T, retile, _pil(c))
+        if isinstance(buttons, tuple):  # botão só na fileira da frente: retalho de emenda que cai em cima de um botão da fonte não conta
+            c = _arr(c).copy(); g = c[..., 1].copy(); c[..., 1] = 255; h, w = g.shape; x0, y0, x1, y1 = [round(v * k) for v, k in zip(buttons, (w, h, w, h))]; c[y0:y1, x0:x1, 1] = g[y0:y1, x0:x1]; c = _pil(c)
+        save(c, name, q)
         try: n = img(f'{A}/{path}/{stem}_normal.png').convert('RGB')
         except FileNotFoundError: return
         save(_re(T, retile, n, nk), name + '-n', q)
@@ -160,6 +179,7 @@ PIECES = [
     dict(id='head', kind='skin', body=_head, tex=1392, tri=[99999, 2500, 760], images=skin('head')),
     dict(id='hands', kind='skin', body=_hands, tex=840, tri=[4200, 1300, 300], images=skin('hands')),
     dict(id='trunk', kind='skin', body=_trunk, tex=640, tri=[99999, 2600, 700], images=skin('trunk')),
+    dict(id='arms', kind='skin', body=_trunk, bones=r'(armT|fore|foreT|hand|f\d\d)[LR]', tex=640, tri=[99999, 500, 200], images=skin('arms')),  # braço à mostra em primeira pessoa
     dict(id='mouth', kind='mouth', body=_mouth, tex=192, tri=[300, 100, 40], images=skin('boca', only=['m-mid'])),
     dict(id='eyes', kind='eye', src=S + 'eyes/high-poly/high-poly.mhclo', eye=True, whole=True, tex=512, tri=[700, 160, 0],
          part=lambda q: q['u'][0] < 0.86, images=lambda T, retile, img, save, A, bleed: [save(img(f'{A}/{S}eyes/materials/{e}_eye.png', 512).convert('RGB'), f'olho-{n}', 86) for e, n in (('brown', 'castanho'), ('brownlight', 'mel'), ('green', 'verde'), ('lightblue', 'azul'))]),
@@ -168,7 +188,7 @@ PIECES = [
     dict(id='lashes', kind='hair', src=S + 'eyelashes/eyelashes01/eyelashes01.mhclo', bone='head', tex=256, tri=[999, 0, 0], images=alpha(S + 'eyelashes/eyelashes01', 'eyelashes01.png', 'cilios')),
     *[dict(id=f'brow{i}', kind='hair', src=S + f'eyebrows/eyebrow{n}/eyebrow{n}.mhclo', bone='head', tex=256, tri=[999, 64, 0], images=alpha(S + f'eyebrows/eyebrow{n}', f'eyebrow{n}.png', f'sobr{i}')) for i, n in enumerate(('009', '012', '001', '010'))],
     dict(id='shirt', kind='cloth', src=S + 'clothes/male_casualsuit03/male_casualsuit03.mhclo', part=lambda q: q['y1'] > 0.35, ease=2, tex=1024, tri=[99999, 1100, 420],
-         images=suit(S + 'clothes/male_casualsuit03', 'camisa', shade=True, buttons=True)),
+         images=suit(S + 'clothes/male_casualsuit03', 'camisa', shade=True, buttons=(0.155, 0.13, 0.21, 0.37))),
     dict(id='jeans', kind='cloth', src=S + 'clothes/male_casualsuit03/male_casualsuit03.mhclo', part=lambda q: q['y1'] < 0.35, tex=1024, tri=[99999, 700, 260],
          images=suit(S + 'clothes/male_casualsuit03', 'jeans')),
     dict(id='shoes', kind='cloth', src=S + 'clothes/shoes01/shoes01.mhclo', tex=512, tri=[1700, 560, 180], images=suit(S + 'clothes/shoes01', 'sapato', ao=0)),
@@ -191,7 +211,7 @@ PIECES = [
     dict(id='oculos', kind='cloth', src='glasses01/clothes/spamrakuen_tbm_glasses_frames_01/spamrakuen_tbm_glasses_frames_01.mhclo', bone='head', tex=32, tri=[99999, 300, 0], images=lambda *a: None),
     *[dict(id=i, kind='hair', src=f'{d}/{f}.mhclo', bone=None if i in LONGOS else 'head', tex=768, tri=[n, 800, 280], images=alpha(d, g, 'cab-' + i, 78)) for i, d, f, g, n in (
         ('short01', S + 'hair/short01', 'short01', 'short01_diffuse.png', 2600), ('short03', S + 'hair/short03', 'short03', 'short03_diffuse.png', 99999), ('bob01', S + 'hair/bob01', 'bob01', 'bob01_diffuse.png', 3600), ('bob02', S + 'hair/bob02', 'bob02', 'bob02_diffuse.png', 99999),
-        ('ponytail', S + 'hair/ponytail01', 'ponytail01', 'ponytail01_diffuse.png', 3200), ('afro', S + 'hair/afro01', 'afro01', 'afro_diffuse.png', 99999), ('long01', S + 'hair/long01', 'long01', 'long01_diffuse.png', 3200), ('coque', 'hair01/clothes/rehmanpolanski_hair_bun_brown', 'rehmanpolanski_hair_bun_brown', 'Hair_bun_brown.png', 3000))],
+        ('ponytail', S + 'hair/ponytail01', 'ponytail01', 'ponytail01_diffuse.png', 3200), ('afro', S + 'hair/afro01', 'afro01', 'afro_diffuse.png', 99999), ('long01', S + 'hair/long01', 'long01', 'long01_diffuse.png', 3200), ('coque', 'hair01/hair/rehmanpolanski_hair_bun_brown', 'rehmanpolanski_hair_bun_brown', 'Hair_bun_brown.png', 3000))],
     dict(id='short04', kind='hair', src=S + 'hair/short04/short04.mhclo', bone='head', tex=1024, tri=[99999, 600, 260], images=alpha(S + 'hair/short04', 'short04_diffuse.png', 'cab-curto')),
     dict(id='short02', kind='hair', src=S + 'hair/short02/short02.mhclo', bone='head', tex=1024, tri=[99999, 700, 260], images=alpha(S + 'hair/short02', 'short02_diffuse.png', 'cab-macio')),
 ]

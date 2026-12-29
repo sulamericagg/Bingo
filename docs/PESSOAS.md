@@ -1,6 +1,6 @@
 # Gente realista (Ouro Truck)
 
-Estado do trabalho: `docs/OURO-GENTE.md`. Os movimentos ainda não foram conferidos em imagem.
+Estado do trabalho: `docs/OURO-GENTE.md`. 
 
 Módulo: `src/3d/people/`. Uma pessoa inteira nasce de poucos números (`look.ts`): sexo, idade, altura, peso, força, traços do rosto,
 tom de pele, cabelo, barba, boné, óculos e roupa.
@@ -16,6 +16,23 @@ p.setLevel(0 | 1 | 2);         // perto · médio · longe
 p.dispose();
 ```
 
+Braços na cabine, em primeira pessoa (mesma malha, só camisa, braço e mão; pele contínua do antebraço à mão):
+
+```ts
+const a = await CabArms.make(TIOZAO);  // uma vez, na carga
+cabine.add(a.root);                    // o nó em que `at` e `eye` foram medidos
+a.fit(cockpit.socket());               // e de novo quando trocar o volante; `rim` = raio do tubo do aro, se não for 0,0158
+a.update(dt, giro);                    // a cada quadro; rad, + = direita
+a.reach(1, ponto, k);                  // leva a mão direita a um ponto (k de 0 a 1 e de volta a 0)
+a.show(liga);
+```
+
+- Pega 9h15. Cada mão acompanha o aro até perto de 90 graus, solta, volta por fora e pega de novo, uma por vez.
+- A mão gira em volta do aro até alinhar com o antebraço, por isso o pulso quase não dobra (`a.bend` diz quanto, em rad).
+- Cada dedo fecha até encostar no aro, medido pela grossura do aro e do dedo de cada pessoa. O resultado fica guardado.
+- O olho do caminhão fica longe do volante: os ombros chegam para a frente e a camisa do tronco escorrega para trás do olho.
+- `Cloth.roll` dobra a manga (0 no cotovelo, 1 no pulso) em qualquer pessoa.
+
 | Arquivo | O que faz |
 |---|---|
 | `look.ts` | quem é a pessoa |
@@ -25,6 +42,7 @@ p.dispose();
 | `paint.ts` | junta pele, pano e detalhes num desenho só |
 | `skin.ts` | material de pele, olho, pano e fio |
 | `person.ts` | a pessoa pronta, com três níveis de detalhe |
+| `cab.ts` | braços na cabine |
 | `pose.ts`, `motion.ts` | mãos e pés por cinemática inversa; movimentos, piscar, olhar, fala |
 
 ## De onde vêm as peças (tudo CC0, conferido em 29/12/2026)
@@ -34,6 +52,7 @@ Todas as pessoas são criações nossas, feitas de misturas de números. Nenhuma
 | O que | Origem | Licença conferida em |
 |---|---|---|
 | Malha base, ajustes de corpo e rosto, expressões, pesos dos ossos | `github.com/makehumancommunity/makehuman`, pasta `makehuman/data`, versão `a8bc2d5` | `LICENSE.md` parte C e `LICENSE.ASSETS.md` do repositório: recursos em CC0 1.0. Também em `static.makehumancommunity.org/about/license.html` |
+| Camisa polo, suéter, botas, armação de óculos e coque (pacotes `shirts01`, `shoes01`, `glasses01`, `hair01`) | páginas dos pacotes em `static.makehumancommunity.org/assets/assetpacks/` | a própria página marca "CC0" em cada item |
 | Peles, olhos, dentes, cílios, sobrancelhas, cabelos, roupas e sapatos do pacote de sistema | `static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html` | a própria página marca "CC0" em cada item |
 
 - O **programa** MakeHuman é AGPL. Nada dele foi usado nem copiado: `scripts/people/` foi escrito por nós e lê só os recursos.

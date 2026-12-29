@@ -25,7 +25,7 @@ export function faceAt(head: Part, x: number, y: number): V3 {
   return [head.pos[k * 3], head.pos[k * 3 + 1], head.pos[k * 3 + 2]];
 }
 
-export function capGeo(head: Part, _at: V3, bone: number): { part: Part; clip: (p: Float32Array, ix: Uint16Array) => Uint16Array; press: (p: Float32Array) => void } {
+export function capGeo(head: Part, _at: V3, bone: number): { part: Part; shade: (p: Part) => void; clip: (p: Float32Array, ix: Uint16Array) => Uint16Array; press: (p: Float32Array) => void } {
   const F = faceAt(head, 326, 695.5);
   const A = faceAt(head, 366, 695.5 - 290);
   const B = faceAt(head, 366, 695.5 + 290);
@@ -67,20 +67,31 @@ export function capGeo(head: Part, _at: V3, bone: number): { part: Part; clip: (
       rad[t * NF + f] = r;
     }
   }
+  // a orelha não conta: a borda não passa da largura do crânio logo acima
+  for (let t = 0; t < NT; t++) if (Math.abs(dir(t)[0]) > 0.6) for (let f = 0; f < 4; f++) rad[t * NF + f] = Math.min(rad[t * NF + f], rad[t * NF + 4] * 1.01 + 0.002);
   const smooth = (): void => {
     const s = rad.slice();
     for (let t = 0; t < NT; t++) for (let f = 0; f < NF; f++) rad[t * NF + f] = 0.25 * s[((t + NT - 1) % NT) * NF + f] + 0.5 * s[t * NF + f] + 0.25 * s[((t + 1) % NT) * NF + f];
   };
-  smooth();
-  smooth();
-  const R = (t: number, f: number): number => {
+  for (let i = 0; i < 7; i++) smooth();
+  // e de baixo para cima, para a copa não ondular
+  for (let i = 0; i < 2; i++) { const s = rad.slice(); for (let t = 0; t < NT; t++) for (let f = 1; f < NF - 3; f++) rad[t * NF + f] = 0.25 * s[t * NF + f - 1] + 0.5 * s[t * NF + f] + 0.25 * s[t * NF + f + 1]; }
+  const calc = (t: number, f: number): number => {
     const a = ((t / NT) * 2 - 1) * Math.PI;
     const front = Math.max(0, Math.cos(a) - 0.35) / 0.65;
     const r0 = rad[t * NF] + 0.0045;
     const k = f / (NF - 1);
     const pr = r0 * Math.pow(Math.max(0, 1 - Math.pow(k, 2.5 + 1.5 * front)), 1 / 2.15) * (1 + 0.035 * front * Math.sin(Math.min(1, k * 1.5) * Math.PI));
-    return Math.max(pr, f < NF - 2 && rad[t * NF + f] ? rad[t * NF + f] + 0.0045 : 0);
+    return Math.max(pr, f < NF - 2 && rad[t * NF + f] ? rad[t * NF + f] + 0.0055 : 0);
   };
+  // forma final, alisada: sem quina na passagem do crânio para o alto da copa
+  let grid = Float32Array.from({ length: NT * NF }, (_, i) => calc(Math.floor(i / NF), i % NF));
+  for (let n = 0; n < 4; n++) {
+    const s = grid;
+    grid = s.slice();
+    for (let t = 0; t < NT; t++) for (let f = 1; f < NF - 1; f++) grid[t * NF + f] = 0.5 * s[t * NF + f] + 0.16 * (s[t * NF + f - 1] + s[t * NF + f + 1]) + 0.09 * (s[((t + 1) % NT) * NF + f] + s[((t + NT - 1) % NT) * NF + f]);
+  }
+  const R = (t: number, f: number): number => grid[t * NF + f];
   const pos: number[] = [], uv: number[] = [], I: number[] = [];
   const put = (x: number, h: number, z: number, u: number, v: number): number => {
     pos.push(O[0] + cx + x, O[1] + up[1] * h + fwd[1] * z, O[2] + up[2] * h + fwd[2] * z);
@@ -96,12 +107,12 @@ export function capGeo(head: Part, _at: V3, bone: number): { part: Part; clip: (
       const r = f < 0 ? R(tt, 0) - 0.005 : R(tt, f);
       // gomos: a costura afunda um fio
       const gomo = f > 0 && f < NF - 1 && t % (NT / 8) === 0 ? 0.0012 : 0;
-      put(dx * (r - gomo), f < 0 ? 0.012 : k * HT, dz * (r - gomo), t / NT, 0.62 * (1 - k * 0.985));
+      put(dx * (r - gomo), f < 0 ? 0.012 : k * HT, dz * (r - gomo), f < 0 ? 0.75 : 0.006 + (t / NT) * 0.988, f < 0 ? 0.97 : 0.62 * (1 - k * 0.985));
     }
   const row = NT + 1;
   for (let f = 0; f < NF; f++) for (let t = 0; t < NT; t++) { const a = f * row + t; I.push(a, a + 1, a + row, a + 1, a + row + 1, a + row); }
   // botão
-  const bt = put(0, HT + 0.006, 0, 0.5, 0.004);
+  const bt = put(0, HT + 0.0035, 0, 0.5, 0.004);
   const ring: number[] = [];
   for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.2832; ring.push(put(Math.sin(a) * 0.0075, HT - 0.0005, Math.cos(a) * 0.0075, 0.5 + Math.sin(a) * 0.01, 0.008)); }
   for (let i = 0; i < 10; i++) I.push(ring[i], ring[(i + 1) % 10], bt);
@@ -117,10 +128,11 @@ export function capGeo(head: Part, _at: V3, bone: number): { part: Part; clip: (
         const t0 = Math.floor(tf);
         const r = R(t0 % NT, 0) * (1 - tf + t0) + R((t0 + 1) % NT, 0) * (tf - t0) - 0.002;
         const g = j / NL;
-        const L = 0.072 * Math.pow(Math.max(0, 1 - Math.abs(s) ** 2.6), 0.55);
+        const end = Math.max(0, Math.abs(s) - 0.72) / 0.28; // a ponta sobe e some por baixo da copa
+        const L = 0.072 * Math.pow(Math.max(0, 1 - Math.abs(s) ** 2.4), 0.8);
         const x = Math.sin(a) * r * (1 + g * 0.05 * (1 - s * s));
         const z = Math.cos(a) * r + L * g;
-        const h = 0.004 - 0.02 * s * s * (0.35 + 0.65 * g) - g * L * 0.2 - 0.006 * g * g + y;
+        const h = 0.004 - (0.016 * s * s - 0.019 * end * end) * (0.35 + 0.65 * g) - g * L * 0.2 - 0.006 * g * g + y;
         put(x, h, z, u0 + 0.02 + (i / NV) * 0.46, 0.66 + g * 0.32);
       }
     for (let j = 0; j < NL; j++) for (let i = 0; i < NV; i++) { const q = o + j * (NV + 1) + i; if (flip) I.push(q, q + 1, q + NV + 1, q + 1, q + NV + 2, q + NV + 1); else I.push(q, q + NV + 1, q + 1, q + 1, q + NV + 1, q + NV + 2); }
@@ -159,14 +171,28 @@ export function capGeo(head: Part, _at: V3, bone: number): { part: Part; clip: (
   const loc = (p: Float32Array, i: number): V3 => { const v = sub([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], O); return [v[0] - cx, dot(v, up), dot(v, fwd)]; };
   return {
     part: { id: 'cap', tile: 'bone', hair: false, kind: KIND.cloth, rough: 0.88, pos: pf, nor, uv: Float32Array.from(uv), si, sw, ix: [ix, far(2, 2, 2, 3, ix), far(4, 3, 5, 6, ix)] },
+    // a testa embaixo da aba e a borda da copa não veem o céu
+    shade: (p) => {
+      p.ao ??= new Float32Array(p.pos.length / 3).fill(1);
+      for (let i = 0; i < p.ao.length; i++) {
+        const v = loc(p.pos, i);
+        if (v[1] < -0.05 || v[1] > 0.06) continue;
+        const fr = Math.max(0, v[2] / (Math.hypot(v[0], v[2]) || 1) - 0.2) / 0.8;
+        const reach = 0.008 + 0.034 * fr;
+        const k = Math.min(1, Math.max(0, -v[1] / reach));
+        p.ao[i] *= 0.3 + 0.7 * k * k * (3 - 2 * k);
+      }
+    },
     clip: (p, q) => { const o: number[] = []; for (let i = 0; i < q.length; i += 3) if (Math.min(loc(p, q[i])[1], loc(p, q[i + 1])[1], loc(p, q[i + 2])[1]) < 0.006) o.push(q[i], q[i + 1], q[i + 2]); return Uint16Array.from(o); },
     press: (p) => {
       for (let i = 0; i < p.length / 3; i++) {
         const v = loc(p, i);
-        if (v[1] < -0.004) continue;
+        if (v[1] < -0.12) continue;
         const r = Math.hypot(v[0], v[2]) || 1;
         const t = Math.round(((Math.atan2(v[0], v[2]) + Math.PI) / (Math.PI * 2)) * NT) % NT;
-        const m = Math.min(1, (rad[t * NF] + 0.003) / r);
+        // embaixo da borda o cabelo da nuca acompanha a cabeça, sem fio solto no ar
+        const back = Math.max(0, -v[2] / r);
+        const m = Math.min(1, (rad[t * NF] + 0.003 - Math.max(0, -v[1]) * 0.12 * back) / r);
         const h = Math.min(v[1], 0.008);
         const x = v[0] * m, z = v[2] * m;
         p[i * 3] = O[0] + cx + x;

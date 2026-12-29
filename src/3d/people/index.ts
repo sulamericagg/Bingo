@@ -4,3 +4,4 @@ export { TIOZAO, type Look } from './look';
 export { dropPics, loadPack } from './data';
 export { Actor, type Act, type ActO } from './motion';
 export { Rig, type Pose } from './pose';
+export { CabArms, type CabSocket } from './cab';
