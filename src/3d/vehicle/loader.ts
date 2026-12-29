@@ -17,9 +17,9 @@ import { part } from '../model/mb';
 import { heapMesh, mound, type Ram, wheelMesh } from '../model/parts';
 import { Digger, Scooper, type Soil } from './digger';
 
-export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo';
+export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo' | 'liquido';
 /** no galpão: o granel escorre por baixo, a máquina desce andando, o resto sai na ponte rolante */
-export type DropWay = 'escorre' | 'rampa' | 'ponte';
+export type DropWay = 'escorre' | 'rampa' | 'ponte' | 'liquido';
 export interface LoadScene {
   way: LoadWay | DropWay;
   /** tirar em vez de pôr */
@@ -194,6 +194,46 @@ export function forklift(): { root: THREE.Group; fork: THREE.Group; wheels: THRE
   return { root, fork, wheels };
 }
 
+/** braço de encher tanque por cima: coluna, lança que gira e tubo que desce na boca */
+function fillArm(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(part((b) => {
+    b.use(S.concrete, 0xa9a59b).box(1.0, 0.24, 1.0, 0, 0.06, 0, 0.03);
+    b.use(S.paint, 0xe8a01c).cyl(0.13, 4.5, 'y', 0, 2.3, 0, 18, 0.01).box(0.42, 0.03, 0.42, 0, 0.2, 0, 0.004);
+    b.use(S.steel, 0xb9bdc1).tube([[-0.32, 0.1, 0], [-0.32, 3.9, 0], [-0.3, 4.3, 0], [0, 4.46, 0]], 0.07, 10, 3);
+    b.use(S.paint, 0xf4f1ea).box(0.06, 0.4, 0.34, 0.14, 1.5, 0, 0.02).use(S.paint, 0xc3281c).box(0.03, 0.07, 0.07, 0.18, 1.42, 0, 0.01);
+    for (const s of [1, -1]) b.use(S.paint, 0xf2b20f).cyl(0.06, 0.9, 'y', 0.6, 0.45, s * 0.7, 12, 0.02);
+  }, 40));
+  const boom = part((b) => {
+    b.use(S.steel, 0xb9bdc1).cyl(0.13, 0.2, 'y', 0, 0, 0, 18, 0.02).bar([0, 0, 0], [2.98, 0, 0], 0.07, 12).ball(0.11, 2.98, 0, 0, 14);
+    b.use(S.paint, 0xe8a01c).bar([0, 0.42, 0], [2.0, 0.05, 0], 0.025, 8).cyl(0.05, 0.5, 'y', 0, 0.25, 0, 10, 0.01);
+  }, 40);
+  boom.position.y = 4.55;
+  g.add(boom);
+  const drop = part((b) => {
+    b.use(S.steel, 0xc9ced2).cyl(0.075, 1.5, 'y', 2.98, -0.62, 0, 16, 0.01).use(S.rubber, 0x17181a).lathe([[0.075, -1.12], [0.2, -1.1], [0.2, -1.06], [0.075, -0.96]], 'y', 2.98, 0, 0, 18);
+  }, 40);
+  boom.add(drop);
+  g.userData.moves = [boom, drop];
+  return g;
+}
+/** descarga de tanque: mangote da caixa de válvulas até a boca no chão, com cones em volta */
+function drain(ground: (x: number, z: number) => number, z0: number): THREE.Group {
+  const z = z0 + 6.46;
+  const x = -3.0;
+  const y = ground(x, z);
+  return part((b) => {
+    b.use(S.concrete, 0xa9a59b).box(1.1, 0.06, 1.1, x, y + 0.01, z, 0.01);
+    b.use(S.paint, 0xc3281c).lathe([[0.3, 0], [0.3, 0.05], [0.2, 0.07], [0.12, 0.07], [0.12, 0.3], [0, 0.3]], 'y', x, y + 0.03, z, 24);
+    b.use(S.rubber, 0x1c1d20).tube([[-1.24, 0.93, z], [-1.6, 0.86, z], [-1.95, Math.max(y + 0.14, 0.3), z + 0.12], [-2.4, y + 0.16, z + 0.1], [-2.8, y + 0.42, z], [x, y + 0.42, z], [x, y + 0.3, z]], 0.06, 12, 6);
+    b.use(S.chrome, 0xd0d5d9).cyl(0.082, 0.14, 'x', -1.26, 0.93, z, 16, 0.01).cyl(0.085, 0.1, 'y', x, y + 0.36, z, 16, 0.01);
+    for (const [cx, cz] of [[-3.8, z - 1.1], [-3.8, z + 1.1], [-1.9, z - 1.3], [-1.9, z + 1.3]]) {
+      const h = ground(cx, cz);
+      b.use(S.plastic, 0xf0641a).box(0.36, 0.035, 0.36, cx, h + 0.018, cz, 0.008).lathe([[0.14, 0.03], [0.105, 0.25], [0.075, 0.42], [0.03, 0.68], [0, 0.69]], 'y', cx, h, cz, 16);
+      b.use(S.plastic, 0xf6f3ec).lathe([[0.107, 0.25], [0.077, 0.42]], 'y', cx, h, cz, 16);
+    }
+  }, 40);
+}
 export class Loader {
   readonly root = new THREE.Group();
   /** 0..1 em cima da carreta */
@@ -287,6 +327,15 @@ export class Loader {
       }
       this.pose();
     }
+    if (way === 'liquido') {
+      this.pipe = o.out ? drain(o.ground, tr.bay.z0) : fillArm();
+      if (!o.out) {
+        this.pipe.position.set(-2.9, o.ground(-2.9, zc), zc);
+        this.pipe.userData.top = tr.bay.top;
+      }
+      root.add(this.pipe);
+      this.pose();
+    }
     if (way === 'escorre') {
       this.clods = makeClods(260);
       root.add(this.clods.mesh);
@@ -297,6 +346,7 @@ export class Loader {
     }
   }
   private left: THREE.Object3D | null = null;
+  private pipe: THREE.Object3D | null = null;
   private ring(k: 'terra' | 'pouso' | 'motor', gap: number): void {
     if (this.t - this.hit < gap) return;
     this.hit = this.t;
@@ -320,7 +370,7 @@ export class Loader {
     pile.scale.set(1, left, 1);
   }
   /** quanto dura a cena sem escavadeira (s) */
-  private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 9, escorre: 6, ponte: 9 };
+  private static LEN = { granel: 0, rampa: 8.5, portico: 10, garfo: 9, liquido: 9, escorre: 6, ponte: 9 };
   /** terminou: o pórtico roda para trás e sai de cima; a escavadeira recolhe o braço */
   private rest(dt: number): void {
     if (this.o.way === 'portico' && this.away < 1) {
@@ -360,6 +410,7 @@ export class Loader {
       if (this.done < 0.92) this.ring('terra', 0.5);
       return this.done;
     }
+    if (this.pipe && this.done > 0.2 && this.done < 0.84) this.ring('motor', 0.9);
     if (was < 0.72 && this.done >= 0.72) this.ring('pouso', 0);
     return this.done;
   }
@@ -369,6 +420,14 @@ export class Loader {
       const z = mix(tr.bay.z0, tr.bay.z1, 0.3);
       this.left.position.set(0, ground(0, z), z);
       this.left.scale.setScalar(0.05 + 0.95 * Math.sqrt(this.done));
+    }
+    if (this.pipe && !this.o.out) {
+      // o braço gira para cima da boca, desce o tubo, enche e volta
+      const over = ease(this.done, 0.02, 0.14) - ease(this.done, 0.9, 1);
+      const down = ease(this.done, 0.14, 0.2) - ease(this.done, 0.84, 0.9);
+      const [boom, drop] = this.pipe.userData.moves as THREE.Object3D[];
+      boom.rotation.y = -1.5 * (1 - over);
+      drop.position.y = 0.55 * (1 - down);
     }
     if (!cargo) return;
     const H = this.home;

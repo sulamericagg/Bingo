@@ -31,6 +31,8 @@ export interface Chassis {
   inner: { w: number; floor: number; roof: number; back: number; dash: number };
   /** pino-rei da 5ª roda, ganchos */
   king?: P3;
+  /** onde as mangueiras do reboque prendem na parede de trás da cabine */
+  hose?: P3;
   hooks: { front: P3[]; rear: P3[] };
   /** medidas do quadro e dos eixos */
   run: FrameOpts;
@@ -55,6 +57,8 @@ export interface FrameOpts {
   front: number;
   rear: number[];
   king?: number;
+  /** fim do quadro com carroceria (z) */
+  bedZ?: number;
   /** meia largura da traseira com lanternas */
   tail: number;
 }
@@ -116,7 +120,7 @@ export function axles(b: Mb, o: FrameOpts, h: Sus): void {
 /** quadro: longarinas em U, travessas, motor, 5ª roda e lanternas */
 export function frame(b: Mb, o: FrameOpts, c: Ctx): void {
   // com carroceria o quadro vai até a traseira dela e a 5ª roda sai
-  if (c.bed) o = { ...o, z0: BED_Z, king: undefined, tail: 0.95 };
+  if (c.bed) o = { ...o, z0: o.bedZ ?? BED_Z, king: undefined, tail: o.bedZ ? 0.8 : 0.95 };
   const L = o.z1 - o.z0;
   const zc = (o.z1 + o.z0) / 2;
   const ym = o.y - o.h / 2;
@@ -156,23 +160,12 @@ export function frame(b: Mb, o: FrameOpts, c: Ctx): void {
   });
   b.decal('plate', 0.38, 0.14, 0, ym, o.z0 - 0.0765, Math.PI);
 }
-/** passarela de chapa atrás da cabine e mangueiras espirais do reboque */
-export function link(b: Mb, z0: number, z1: number, y: number, zc: number, yc: number): void {
+/** passarela de chapa atrás da cabine (as mangueiras são de hoses.ts) */
+export function link(b: Mb, z0: number, z1: number, y: number): void {
   b.use([0.4, 0.8, 0.12, 0.15], 0xa4a8ac).box(0.8, 0.03, z1 - z0, 0, y, (z0 + z1) / 2, 0.006);
   b.fine(() => {
     const nz = Math.round((z1 - z0) / 0.085);
     for (let i = 0; i < 9; i++) for (let j = 0; j < nz; j++) b.box(0.05, 0.005, 0.012, -0.36 + i * 0.09, y + 0.017, z0 + ((j + 0.5) * (z1 - z0)) / nz, 0, 0, (i + j) % 2 ? 0.78 : -0.78);
-    for (const [x, q] of [[-0.24, 0xc8281e], [0, 0x1a1b1d], [0.24, 0x2458b0]] as P2[]) {
-      const p: P3[] = [];
-      for (let i = 0; i <= 90; i++) {
-        const t = i / 90;
-        const a = t * 6.2832 * 9;
-        p.push([x + Math.cos(a) * 0.045, yc - Math.sin(t * Math.PI) * 0.35 + Math.sin(a) * 0.045, zc - 0.03 - t * (zc - z0 - 0.3)]);
-      }
-      b.use(S.plastic, q).tube(p, 0.0095, 5, 1);
-      b.use(S.iron, q).box(0.05, 0.07, 0.05, x, yc, zc - 0.015, 0.01);
-    }
-    b.use(S.iron, 0x3a3d41).bar([-0.35, yc, z0 + 0.28], [0.35, yc, z0 + 0.28], 0.014, 8).bar([0, y, z0 + 0.28], [0, yc, z0 + 0.28], 0.018, 8);
   });
 }
 
@@ -183,12 +176,12 @@ const avancado: Chassis = {
   r: 0.52, front: 4.3, rear: [0.65, -0.65], xf: 1.05, xr: 0.93,
   eye: [0.56, 2.8, 4.5], steer: [0.56, 2.27, 5.08],
   inner: { w: 1.18, floor: 1.32, roof: 3.9, back: 3.48, dash: 5.3 },
-  king: [0, 1.28, 0.35],
+  king: [0, 1.28, 0.35], hose: [0, 2.1, 3.25],
   hooks: { front: [[0.42, 0.62, 6.12], [-0.42, 0.62, 6.12]], rear: [[0.3, 0.78, -1.5]] },
   run: { z0: -1.35, z1: 5.5, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
     frame(b, avancado.run, c);
-    if (!c.bed) link(b, 1.35, 2.65, 1.1, 3.31, 2.05);
+    if (!c.bed) link(b, 1.35, 2.65, 1.1);
     b.both(() => {
       headlamp(b);
       for (const [x, r] of [[0.77, 0.088], [0.96, 0.07]] as P2[]) c.lamps?.push({ kind: 'farol', p: b.mark(x, 0.88, 6.0 - 0.2 * (x / 1.245) ** 3 + 0.1), d: b.mark(0.08, -0.03, 1, 0), r, color: 0xfff3d8 });
@@ -257,7 +250,7 @@ const bicudo: Chassis = {
   r: 0.52, front: 4.65, rear: [0.65, -0.65], xf: 1.07, xr: 0.93,
   eye: [0.42, 2.75, 2.95], steer: [0.42, 2.33, 3.47],
   inner: { w: 1.0, floor: 1.48, roof: 3.2, back: 2.4, dash: 3.68 },
-  king: [0, 1.28, 0.15],
+  king: [0, 1.28, 0.15], hose: [0, 2.0, 1.2],
   hooks: { front: [[0.42, 0.66, 6.0], [-0.42, 0.66, 6.0]], rear: [[0.3, 0.78, -1.5]] },
   run: { z0: -1.35, z1: 5.6, y: 1.1, x: 0.43, h: 0.3, r: 0.52, front: 4.65, rear: [0.65, -0.65], king: 0.15, tail: 0.48 },
   frame(b, c) {
@@ -374,11 +367,12 @@ const toco: Chassis = {
   eye: [0.45, 1.98, 3.2], steer: [0.45, 1.56, 3.62],
   inner: { w: 0.94, floor: 0.86, roof: 2.5, back: 2.62, dash: 3.82 },
   hooks: { front: [[0.34, 0.42, 4.24], [-0.34, 0.42, 4.24]], rear: [[0.28, 0.5, -1.62]] },
-  run: { z0: -1.45, z1: 3.9, y: 0.82, x: 0.36, h: 0.2, r: 0.42, front: 3.28, rear: [0], tail: 0.98 },
+  run: { z0: -1.45, z1: 3.9, y: 0.82, x: 0.36, h: 0.2, r: 0.42, front: 3.28, rear: [0], tail: 0.98, bedZ: -1.8 },
   frame(b, c) {
     frame(b, toco.run, c);
     b.mud = { y0: 0.2, y1: 0.95, k: 0.35 };
-    box(b, c);
+    // baú de fábrica; qualquer carroceria escolhida entra no lugar dele
+    if (!c.bed) box(b, c);
   },
   cab(b, c) {
     b.mud = { y0: 0.35, y1: 1.05, k: 0.4 };
@@ -427,6 +421,7 @@ const toco: Chassis = {
     seat(b, -0.45, 0.88, 3.08, { color: 0x3a4a5a, w: 0.5 });
   },
   sockets: {
+    carroceria: { at: [0, 1.085, 2.24], len: 5, k: 0.83 },
     antena: { at: [0.82, 2.57, 3.4], both: true },
     buzina: { at: [0, 2.68, 3.28] },
     milha: { at: [0, 0.5, 0], w: 0.74, front: FT },

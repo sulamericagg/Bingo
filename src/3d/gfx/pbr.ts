@@ -276,19 +276,22 @@ const SPEC: Record<PbrKind, { bump: number; gen: Gen }> = {
     },
   },
   asphalt: {
-    bump: 2.8,
+    // asfalto de estrada: grão de poucos milímetros, quase liso a 2 m (nada de pedra grande nem rachadura
+    // desenhada, que no ladrilho vira escama e padrão repetido). Ladrilho pensado para ~2 m.
+    bump: 0.8,
     gen: (u, v, o) => {
-      worley2(u * 48, v * 48, 48, 91, w3);
-      const stone = sstep(0.42, 0.18, w3[0]);
+      worley2(u * 180, v * 180, 180, 91, w3);
+      const grit = sstep(0.55, 0.15, w3[0]);
       const tone = w3[2];
+      worley2(u * 64, v * 64, 64, 94, w3);
+      // pedrisco claro esparso (1 em cada 4 células)
+      const peb = w3[2] > 0.74 ? sstep(0.28, 0.1, w3[0]) : 0;
       const n = fbm2(u * 4, v * 4, 4, 4, 92);
-      worley2(u * 5, v * 5, 5, 93, w3);
-      const crack = sstep(0.035, 0.0, w3[1] - w3[0]) * sstep(0.45, 0.65, n);
-      // cinza-escuro com brita visível (preto puro some na sombra e não lê como asfalto)
-      const l = 0.26 + stone * (0.05 + tone * 0.22) + (n - 0.5) * 0.1 - crack * 0.16;
-      rgb(o, l, l, l * 1.04);
-      o.h = stone * 0.5 + n * 0.2 - crack * 0.8;
-      o.ro = 0.9 - stone * 0.12;
+      const n2 = fbm2(u * 16, v * 16, 3, 16, 95);
+      const l = 0.2 + grit * (0.025 + tone * 0.085) + peb * 0.1 + (n - 0.5) * 0.06 + (n2 - 0.5) * 0.045;
+      rgb(o, l, l, l * 1.03);
+      o.h = grit * 0.3 + peb * 0.35 + n2 * 0.12;
+      o.ro = 0.93 - grit * 0.04 - peb * 0.08;
       o.me = 0;
     },
   },

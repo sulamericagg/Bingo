@@ -6,7 +6,7 @@ import { success } from '../../../core/haptics';
 import { sfx } from '../../../3d/common/sfx';
 import { t } from '../../../i18n';
 import { speak } from '../../voo/voice';
-import { CARGO, paperOf, TOWNS, type Job } from '../freight';
+import { CARGO, fora, paperOf, TOWNS, ufOf, type Job } from '../freight';
 import { cargoName, cargoPic } from './cargo3d';
 import { Feed } from './feed';
 import { Auc, CREW_MAX, CREW_SLOTS, GOLD, LIVE, lotAt, lotOf, RIVALS, SLOTS, TOGETHER, turnOf, type Lot } from './market';
@@ -63,14 +63,22 @@ export class Freights implements Page {
       else if (k === 'won') {
         const j = d.s.co.won.find((q) => q.id === Number(v));
         if (j) d.leave(j);
+      } else if (k === 'fora') {
+        const j = this.fora;
+        if (j) d.leave(j);
       } else if (k === 'bid') this.bid(v, b);
       else if (k === 'say') {
         const j = this.jobOf(v);
-        if (j) speak(`${cargoName(j.cargo)}. ${TOWNS[j.from]}, ${t('ouro.toTown', 'para {n}', { n: TOWNS[j.to] })}`);
+        if (j) speak(`${cargoName(j.leva ?? j.cargo)}. ${TOWNS[j.from]}, ${t('ouro.toTown', 'para {n}', { n: TOWNS[j.to] })}`);
       }
     });
   }
+  /** frete na outra região do mapa, com o caminhão da empresa de lá */
+  private get fora(): Job | null {
+    return fora(Math.floor(this.feed.now() / 86400), this.town);
+  }
   private jobOf(key: string): Job | undefined {
+    if (key === 'fora') return this.fora ?? undefined;
     return this.d.s.co.won.find((q) => String(q.id) === key) ?? this.aucs.find((a) => a?.key === key)?.job ?? lotOf(this.town, key, this.feed.now(), this.feed.tookAt)?.job;
   }
   /** a tela abriu, ou o jogador chegou em outra cidade */
@@ -103,15 +111,24 @@ export class Freights implements Page {
     this.d.leave(l.job, l);
   }
   private info(j: Job, key: string): string {
-    return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small class="oe-way"><i>${I.box}${esc(cargoName(j.cargo))}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i class="oe-or"><s></s><span>${esc(TOWNS[j.from])}</span></i><i>${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
+    return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.leva ?? j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small class="oe-way"><i>${I.box}${esc(cargoName(j.leva ?? j.cargo))}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i class="oe-or"><s></s><span>${esc(TOWNS[j.from])}</span></i><i>${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
   }
   /** fretes ganhos no leilão: ficam em cima até alguém levar */
   private won(): void {
     const { won } = this.d.s.co;
     const was = this.wonEl.offsetHeight;
-    this.wonEl.innerHTML = won.map((j) => `<div class="oe-row won">${this.info(j, String(j.id))}<b class="oe-pay">${fmt(j.pay)}${COIN}</b><button class="oe-take" data-k="won" data-v="${j.id}">${esc(t('ouro.pick', 'Pegar'))}</button></div>`).join('');
+    this.wonEl.innerHTML = won.map((j) => `<div class="oe-row won">${this.info(j, String(j.id))}<b class="oe-pay">${fmt(j.pay)}${COIN}</b><button class="oe-take" data-k="won" data-v="${j.id}">${esc(t('ouro.pick', 'Pegar'))}</button></div>`).join('') + this.longe();
     // a lista cresceu em cima: rola junto para o que está debaixo do dedo não sair do lugar
     if (this.list.scrollTop > 0) this.list.scrollTop += this.wonEl.offsetHeight - was;
+  }
+  /** convite para a Transamazônica (ou de volta): sempre no alto do mural, para ninguém procurar o caminho */
+  private longe(): string {
+    const j = this.fora;
+    if (!j) return '';
+    const la = ufOf(j.from) === 'PA';
+    const nome = la ? t('ouro.fora.tx', 'Transamazônica: terra, barro e balsa') : t('ouro.fora.sul', 'De volta ao Sul');
+    const como = t('ouro.fora.como', 'O caminhão da empresa espera em {c}', { c: TOWNS[j.from] });
+    return `<div class="oe-fora${la ? '' : ' sul'}"><h5><b>${esc(nome)}</b><small>${esc(como)}</small></h5><div class="oe-row won">${this.info(j, 'fora')}<b class="oe-pay">${fmt(j.pay)}${COIN}</b><button class="oe-take" data-k="fora" data-v="fora">${esc(t('ouro.fora.ir', 'Ir para lá'))}</button></div></div>`;
   }
   private fill(e: HTMLElement, l: Lot): void {
     const j = l.job;
@@ -214,7 +231,7 @@ export class Freights implements Page {
   private finish(a: Auc): void {
     const s = this.d.s;
     this.paid.add(a.key);
-    const name = cargoName(a.job.cargo);
+    const name = cargoName(a.job.leva ?? a.job.cargo);
     if (a.lead?.id !== this.feed.me.id) return this.d.say(t('ouro.lostJob', '{n} levou o leilão.', { n: a.lead?.name ?? '' }), 'bad');
     s.money -= a.lead.bid;
     s.co.won.push({ ...a.job, bid: a.lead.bid });

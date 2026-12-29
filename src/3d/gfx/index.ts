@@ -34,3 +34,4 @@ export function disposeGfxCaches(): void {
   disposeParticleAtlas();
   disposeWater();
 }
+export * from './mud';

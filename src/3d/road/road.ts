@@ -6,6 +6,7 @@
  *  Consulta sem alocação: sample(s, out), project(x, z, guess) → s e deslocamento lateral.
  * ============================================================ */
 import { fbm2, vnoise2 } from '../nature/noise';
+import { Faixas } from './faixa';
 import type { RoadLook } from './look';
 
 export const DS = 2;
@@ -48,12 +49,18 @@ export interface RoadPlan {
 export interface Bridge {
   s0: number;
   s1: number;
+  /** quem monta o lugar faz a própria travessia: ponte de tábua, ou rio de balsa (sem tabuleiro) */
+  feitio?: 'madeira' | 'balsa';
+  /** água: tanto abaixo da pista (sem isto, RIVER_Y) */
+  agua?: number;
 }
 /** guarda-corpo de aço entre s0 e s1 (side: +1 esquerda / −1 direita) */
 export interface Rail {
   s0: number;
   s1: number;
   side: 1 | -1;
+  /** cerca de madeira: segura igual, mas quem desenha é o lugar */
+  madeira?: boolean;
 }
 /** distância do guarda-corpo ao eixo da pista */
 export const RAIL_LAT = 6.75;
@@ -238,6 +245,11 @@ export class Road {
     return y * ss(0, 250, s);
   }
 
+  private fx: Faixas | null = null;
+  /** onde dá para ultrapassar, em cada sentido (faixa.ts) */
+  get faixas(): Faixas {
+    return (this.fx ??= new Faixas(this));
+  }
   /** ponto guardado mais perto de s */
   idx(s: number): number {
     return Math.max(0, Math.min(this.n - 1, Math.round((s - this.s0) / DS)));
@@ -383,10 +395,11 @@ export class Road {
       if (d > w + 26) continue;
       // fora do vão, o aterro da pista desce em talude; no vão o vale passa por baixo do tabuleiro
       const gate = s > br.s0 + 0.5 && s < br.s1 - 0.5 ? 1 : ss(HALF + 0.8, HALF + 11, a);
-      const k = (1 - ss(9, w + 26, d)) * gate;
+      // igarapé de estrada de terra corre fundo, entre barrancos em pé; rio grande abre a margem
+      const k = (1 - (br.feitio === 'madeira' ? ss(w - 5, w + 7, d) : ss(9, w + 26, d))) * gate;
       if (k <= 0) continue;
       const yb = this.Y[this.idx(m)];
-      g += (yb - RIVER_Y - 1.9 + Math.sin(s * 0.21 + lat * 0.13) * 0.25 - g) * k;
+      g += (yb - (br.agua ?? RIVER_Y) - 1.9 + Math.sin(s * 0.21 + lat * 0.13) * 0.25 - g) * k;
     }
     return g;
   }

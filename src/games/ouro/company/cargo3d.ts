@@ -5,7 +5,7 @@ import { Mb, rpoly, type P3 } from '../../../3d/model/mb';
 import { clod, mound } from '../../../3d/model/parts';
 import { t } from '../../../i18n';
 import { defineThumbs, itemThumb } from '../../../ui/itemthumb';
-import { CARGO, type Cargo } from '../freight';
+import { CARGO, type Cargo, type Leva } from '../freight';
 
 const SOFT: Surf = [0.85, 0, 0, 0];
 const WOOD = 0xc08a4e;
@@ -68,7 +68,16 @@ export function engine(b: Mb, stage = 1): void {
   for (let i = 0; i < 5; i++) b.at(0, 0.56, 0.5, () => b.box(0.07, 0.24, 0.012, 0, 0.13, 0, 0), 0, 0, (i / 5) * Math.PI * 2);
   if (stage > 1) for (const z of [-0.2, 0.2]) b.use(S.chrome, 0xe6e9ec).lathe([[0, 0], [0.09, 0], [0.12, 0.16], [0.1, 0.17], [0.07, 0.05], [0, 0.05]], 'y', -0.16, 0.78, z, 18);
 }
-const DRAWS: Record<Cargo, (b: Mb) => void> = {
+const DRAWS: Record<Cargo | Leva, (b: Mb) => void> = {
+  // caixas de papelão fechadas com fita
+  embalagem: (b) => {
+    for (const [x, y, z, w] of [[-0.3, 0.21, 0, 0.56], [0.3, 0.21, 0, 0.56], [-0.05, 0.62, 0, 0.66]]) b.use(SOFT, 0xc79a63).box(w, 0.4, 0.8, x, y, z, 0.012).use(SOFT, 0xe6d3a8).box(0.09, 0.405, 0.805, x, y, z, 0.004);
+  },
+  // caixas cor-de-rosa com três frascos em cima
+  cosmetico: (b) => {
+    for (const x of [-0.29, 0.29]) b.use(SOFT, 0xff8cc0).box(0.55, 0.4, 0.8, x, 0.21, 0, 0.02).use(SOFT, 0xfff4f8).box(0.555, 0.12, 0.805, x, 0.21, 0, 0.004);
+    for (const [x, h, k] of [[-0.3, 0.42, 0xff5fa2], [0.02, 0.32, 0xffd3e6], [0.32, 0.5, 0xd63384]]) b.use([0.25, 0, 0, 0], k).cyl(0.12, h, 'y', x, 0.42 + h / 2, 0.08, 20, 0.03).use([0.3, 0.6, 0, 0], 0xe8b86a).cyl(0.07, 0.12, 'y', x, 0.48 + h, 0.08, 16, 0.015);
+  },
   graos: (b) => sacks(b, 0xd9a441),
   racao: (b) => sacks(b, 0xb0743a),
   adubo: (b) => sacks(b, 0x5aa050),
@@ -163,6 +172,29 @@ const DRAWS: Record<Cargo, (b: Mb) => void> = {
     for (const s of [1, -1]) b.use(SOFT, K).ball(0.09, s * 0.23, 1.12, 0.46, 12, 1.2, 0.5, 0.6), b.use(SOFT, 0xe8d6a8).ball(0.045, s * 0.1, 1.27, 0.46, 10, 0.8, 1.5, 0.8);
     b.use(S.steel, 0xd9b23a).ball(0.055, 0, 0.8, 0.64, 12);
   },
+  combustivel: (b) => {
+    // tambores e um galão
+    for (const [x, z, c] of [[-0.3, -0.18, 0xc3281c], [0.32, -0.24, 0x2a5f9e]] as const) {
+      b.use(S.paint, c).lathe([[0, 0], [0.27, 0], [0.285, 0.02], [0.27, 0.05], [0.27, 0.27], [0.288, 0.3], [0.27, 0.33], [0.27, 0.56], [0.288, 0.59], [0.27, 0.62], [0.27, 0.84], [0.285, 0.87], [0.265, 0.885], [0.25, 0.86], [0, 0.86]], 'y', x, 0.0, z, 34);
+      b.use(S.steel, 0xc9ced2).cyl(0.05, 0.04, 'y', x + 0.13, 0.875, z + 0.06, 16).cyl(0.03, 0.03, 'y', x - 0.14, 0.872, z - 0.05, 12);
+    }
+    b.use(S.paint, 0xf2b20f).box(0.5, 0.56, 0.2, 0.02, 0.28, 0.3, 0.05);
+    b.use(S.paint, 0xd89a08).bar([-0.18, 0.12, 0.405], [0.2, 0.46, 0.405], 0.018, 8).bar([0.2, 0.12, 0.405], [-0.18, 0.46, 0.405], 0.018, 8).tube([[-0.16, 0.55, 0.3], [-0.14, 0.66, 0.3], [0.08, 0.66, 0.3], [0.1, 0.55, 0.3]], 0.022, 8, 3);
+    b.use(S.paintMatte, 0x26292c).cyl(0.05, 0.08, 'y', 0.2, 0.59, 0.3, 14);
+  },
+  forno: (b) => {
+    b.use(S.paint, 0x8d98a2).lathe([[0.62, -1.4], [0.62, 1.4]], 'z', 0, 0.92, 0, 40);
+    b.use([0.3, 0.9, 0, 0], 0xcdd2d6);
+    for (const z of [-0.85, 0.85]) b.lathe([[0.62, z - 0.1], [0.72, z - 0.09], [0.72, z + 0.09], [0.62, z + 0.1]], 'z', 0, 0.92, 0, 40);
+    for (const z of [-1.4, 1.36]) b.lathe([[0.6, z - 0.03], [0.69, z - 0.03], [0.69, z + 0.03], [0.6, z + 0.03]], 'z', 0, 0.92, 0, 40);
+    b.use(S.iron, 0x454b52).lathe([[0.62, 0.0], [0.69, 0.01], [0.69, 0.17], [0.62, 0.18]], 'z', 0, 0.92, 0, 40);
+    for (let i = 0; i < 30; i++) b.at(0, 0.92, 0.09, () => b.box(0.07, 0.06, 0.15, 0, 0.71, 0, 0.008), 0, 0, (i / 30) * 6.283);
+    b.use(S.paint, 0xb9774a).lathe([[0.48, 1.0], [0.48, 1.4], [0.61, 1.4]], 'z', 0, 0.92, 0, 40);
+    b.use([1, 0, 0, 0], 0x1a1310).cyl(0.49, 0.02, 'z', 0, 0.92, 1.05, 36);
+    b.use(S.paint, 0xe2621a);
+    for (const z of [-1.15, -0.4, 0.45, 1.15]) b.box(1.24, 0.3, 0.13, 0, 0.24, z, 0.02);
+    for (const s of [1, -1]) b.box(0.13, 0.12, 2.8, s * 0.42, 0.06, 0, 0.01);
+  },
   trator: tractor,
   escavadeira: (b) => {
     const Y = 0xf0a51c;
@@ -238,17 +270,18 @@ defineThumbs('ouro-carga', 1, (id) => {
   const c = id as Cargo;
   return DRAWS[c]
     ? one((b) => {
-        if (!CARGO[c].escort) pallet(b, c === 'madeira' || c === 'tubo' ? 1.36 : 1.3, c === 'madeira' || c === 'tubo' ? 1.4 : 1.1);
+        if (!CARGO[c]?.escort) pallet(b, c === 'madeira' || c === 'tubo' ? 1.36 : 1.3, c === 'madeira' || c === 'tubo' ? 1.4 : 1.1);
         DRAWS[c](b);
       }, 0)
     : null;
 });
-export const cargoPic = (c: Cargo, size: number): string => itemThumb('ouro-carga', c, size);
-export function cargoName(c: Cargo): string {
-  const n: Record<Cargo, string> = {
+export const cargoPic = (c: Cargo | Leva, size: number): string => itemThumb('ouro-carga', c, size);
+export function cargoName(c: Cargo | Leva): string {
+  const n: Record<Cargo | Leva, string> = {
+    embalagem: t('ouro.c.embalagem', 'Embalagens'), cosmetico: t('ouro.c.cosmetico', 'Cosméticos'),
     graos: t('ouro.c.graos', 'Grãos'), areia: t('ouro.c.areia', 'Areia'), adubo: t('ouro.c.adubo', 'Adubo'), brita: t('ouro.c.brita', 'Brita'), cafe: t('ouro.c.cafe', 'Café'), minerio: t('ouro.c.minerio', 'Minério de ouro'),
     racao: t('ouro.c.racao', 'Ração'), leite: t('ouro.c.leite', 'Leite'), fruta: t('ouro.c.fruta', 'Frutas'), tijolo: t('ouro.c.tijolo', 'Tijolos'), madeira: t('ouro.c.madeira', 'Toras'), brinquedo: t('ouro.c.brinquedo', 'Brinquedos'),
-    movel: t('ouro.c.movel', 'Sofás'), tubo: t('ouro.c.tubo', 'Tubos'), geladeira: t('ouro.c.geladeira', 'Geladeiras'), vidro: t('ouro.c.vidro', 'Vidros'), remedio: t('ouro.c.remedio', 'Remédios'), motor: t('ouro.c.motor', 'Motores'),
+    movel: t('ouro.c.movel', 'Sofás'), tubo: t('ouro.c.tubo', 'Tubos'), geladeira: t('ouro.c.geladeira', 'Geladeiras'), vidro: t('ouro.c.vidro', 'Vidros'), remedio: t('ouro.c.remedio', 'Remédios'), motor: t('ouro.c.motor', 'Motores'), combustivel: t('ouro.c.combustivel', 'Combustível'), forno: t('ouro.c.forno', 'Forno industrial'),
     animais: t('ouro.c.animais', 'Animais da fazenda'), trator: t('ouro.c.trator', 'Trator'), escavadeira: t('ouro.c.escavadeira', 'Escavadeira'), colheitadeira: t('ouro.c.colheitadeira', 'Colheitadeira'), iate: t('ouro.c.iate', 'Iate'), turbina: t('ouro.c.turbina', 'Turbina de vento'), locomotiva: t('ouro.c.locomotiva', 'Locomotiva'),
   };
   return n[c];

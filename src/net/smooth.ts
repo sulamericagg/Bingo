@@ -18,6 +18,9 @@ export class Track {
   ready = false;
   /** deu um salto neste passo (volta de queda longa, guincho) */
   jumped = false;
+  /** voltou de uma queda: refazendo o caminho perdido, mais depressa, sem cortar */
+  volta = false;
+  private visto = 0;
   private q: number[][] = [];
   private off = Infinity;
   private offAt = 0;
@@ -34,13 +37,19 @@ export class Track {
     if (this.ready && a[0] < this.last - 20) this.reset();
     this.off = Math.min(d, this.off + (now - this.offAt) * 0.002);
     this.offAt = now;
-    this.lag = Math.max(d - this.off, this.lag);
+    // buraco de uma queda (até 1 min, em velocidade de gente): em vez de saltar, toca de onde parou e alcança
+    const falta = a[0] - this.last;
+    if (this.ready && !this.volta && falta > 1.5 && falta < 60 && Math.abs(a[1] - this.s) < 55 * falta) {
+      this.volta = true;
+      this.play = Math.min(this.play, this.last);
+    }
+    this.lag = this.volta ? 0 : Math.max(d - this.off, this.lag);
     if (a[0] <= this.play && this.ready && a[0] < this.last) return;
     let i = this.q.length;
     while (i && this.q[i - 1][0] > a[0]) i--;
     if (i && this.q[i - 1][0] === a[0]) return;
     this.q.splice(i, 0, a);
-    if (this.q.length > 40) this.q.shift();
+    if (this.q.length > (this.volta ? 700 : 40)) this.q.shift();
     if (a[0] > this.last) {
       this.last = a[0];
       this.age = 0;
@@ -51,7 +60,24 @@ export class Track {
       this.take(a);
     }
   }
+  /** pontos que faltaram (mandados depois da queda, com o horário de cada um): entram entre os que já chegaram */
+  fila(l: number[][]): void {
+    if (!this.ready) return;
+    for (const a of l) {
+      if (a.length !== this.n + 3 || a.some((k) => !Number.isFinite(k)) || a[0] <= this.play) continue;
+      if (a[0] >= this.last) {
+        // o caminho chegou antes da posição nova: abre o buraco daqui
+        if (!this.volta && a[0] - this.last > 0.2) (this.volta = true), (this.play = Math.min(this.play, this.last));
+        this.last = a[0];
+        this.age = 0;
+      }
+      let i = this.q.length;
+      while (i && this.q[i - 1][0] > a[0]) i--;
+      if (!i || this.q[i - 1][0] !== a[0]) this.q.splice(i, 0, a);
+    }
+  }
   reset(): void {
+    this.volta = false;
     this.q.length = 0;
     this.off = Infinity;
     this.last = -Infinity;
@@ -65,16 +91,33 @@ export class Track {
   }
   step(now: number, dt: number): void {
     this.jumped = false;
+    const real = Math.max(dt, Math.min(0.5, now - this.visto));
+    this.visto = now;
     if (!this.ready) return;
+    // refazendo o caminho vale o relógio de verdade: aparelho engasgado também alcança
+    if (this.volta) dt = real;
     this.age += dt;
     // engasgo grande e único some logo (acima de 0,55 s o atraso já não muda o que se vê); o tremido normal, devagar
     this.lag = Math.max(0, this.lag - dt * (this.lag > 0.55 ? 0.05 + (this.lag - 0.5) * 0.6 : 0.03));
     // relógio de tocar: anda sempre para a frente, um pouco mais rápido ou devagar até o atraso certo
     const want = now - this.off - Math.min(0.75, 0.12 + this.lag * 1.1);
     const e = want - this.play;
-    if (Math.abs(e) > 2.5) this.play = want;
+    let ritmo = 1;
+    if (this.volta) {
+      ritmo = Math.max(1, Math.min(4, 1 + e * 0.5));
+      this.play += dt * ritmo;
+      if (e < 0.35) this.volta = false;
+    } else if (Math.abs(e) > 2.5) this.play = want;
     else this.play += dt * Math.max(0.85, Math.min(1.15, 1 + e * 0.6));
     const q = this.q;
+    if (this.volta && q.length > 1) {
+      // na queda ele seguiu um pouco no palpite: o relógio pula só até o ponto do caminho em que ele já está
+      const ir = q[0][2] >= 0 ? 1 : -1;
+      while (q.length > 2 && (q[1][1] - this.s) * ir <= 0) q.shift();
+      const [a, b] = q;
+      const d = b[1] - a[1];
+      if (d * ir > 0.01) this.play = Math.max(this.play, a[0] + (b[0] - a[0]) * Math.max(0, Math.min(1, (this.s - a[1]) / d)));
+    }
     while (q.length > 2 && q[1][0] <= this.play) q.shift();
     const a = q[0];
     const b = q[1];
@@ -99,6 +142,13 @@ export class Track {
       this.s = s;
       this.v = v;
       this.jumped = true;
+      return;
+    }
+    v *= ritmo;
+    if (this.volta) {
+      // o caminho é contínuo desde onde ele parou: anda em cima dele
+      this.s = v >= 0 ? Math.max(this.s, s) : Math.min(this.s, s);
+      this.v = v;
       return;
     }
     const go = v * dt + (gap - v * dt) * Math.min(1, dt * 9);

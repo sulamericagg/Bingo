@@ -6,11 +6,12 @@
 import * as THREE from 'three';
 import { archTrim, keys, side, well, wrapBumper, type SideOpts } from '../model/auto';
 import { hull } from '../model/hull';
-import { clamp, mix, Mb, part, rpoly, type P2, type P3 } from '../model/mb';
-import { S } from '../model/mats';
+import { clamp, geom, mix, Mb, part, rpoly, type P2, type P3 } from '../model/mb';
+import { S, solidMat } from '../model/mats';
 import { cabin } from '../model/cabin';
 import { newPlate } from '../model/decals';
 import { K, lamp, tailLamp, wheelMesh } from '../model/parts';
+import { BUS, CAM, caminhao, type Leito, onibus } from './pesados';
 
 interface Look {
   /** meia largura, comprimento da frente ao meio, do meio à traseira */
@@ -256,10 +257,61 @@ export interface Car {
   r: number;
   /** caminhãozinho de baú */
   box?: boolean;
+  /** comprimento, onde ficam as luzes (meia-distância, altura e z da frente e de trás) e se é caminhão ou ônibus */
+  len: number;
+  luz: { x: number; yf: number; zf: number; yr: number; zr: number };
+  pesado?: boolean;
+  /** caminhão de baú grande: pode levar a pintura de uma empresa (parceiros.ts) */
+  bau?: boolean;
   /** troca a cor da lataria (só os carros do trânsito) */
   paint?: (hex: number) => void;
 }
 const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
+/** o que roda na estrada, nesta ordem: carro, pesado, carro… (o nível baixo usa os primeiros) */
+const FROTA: ((typeof KINDS)[number] | 'onibus' | Leito)[] = ['hatch', 'bau', 'wagon', 'onibus', 'hatch', 'grao', 'van', 'wagon', 'tanque', 'truck', 'hatch', 'onibus', 'wagon', 'bau', 'van'];
+/** veículo nº i do trânsito da estrada */
+export function frota(i: number): Car {
+  const q = FROTA[i % FROTA.length];
+  const car = q === 'hatch' || q === 'wagon' || q === 'van' || q === 'truck' ? buildRoadCar(q, KEY, i) : pesado(q, KEY, i);
+  repaintable(car);
+  car.paint!(fleetColor((i * 0.618034 + 0.13) % 1, car.box));
+  return car;
+}
+/** carro da fila ao longe: a mesma lataria numa peça só, com vidro escuro e roda lisa (um desenho por carro) */
+export function carroFila(i: number): Car {
+  const kind = (['hatch', 'wagon', 'van'] as const)[i % 3];
+  const L = LOOKS[kind];
+  const g = geom((b) => {
+    body(b, L, fleetColor((i * 0.618034 + 0.3) % 1), i);
+    const a = L.cab[0][0] + 0.2;
+    const z = L.hood - 0.25;
+    b.use(S.plastic, 0x12181d).box(L.hw * 2 - 0.34, L.y1 - L.y0 + 0.2, z - a, 0, (L.y0 + L.y1) / 2, (a + z) / 2, 0.16);
+    b.both(() => { for (const q of [L.af, L.ar]) b.use(S.rubber, 0x17191b).cyl(L.r, 0.2, 'x', L.hw - 0.115, L.r, q, 14, 0.02).use(S.steel, 0x8d9396).cyl(L.r * 0.6, 0.21, 'x', L.hw - 0.115, L.r, q, 10, 0.01); });
+  }, 1);
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(g, solidMat()));
+  return { root, wheels: [], r: L.r, len: L.zf - L.zr + 0.1, luz: { x: L.hw - 0.27, yf: 0.72, zf: L.zf + 0.06, yr: 0.86, zr: L.zr - 0.05 } };
+}
+/** ônibus ou caminhão grande */
+export function pesado(q: 'onibus' | Leito, col: number, id = 90): Car {
+  newPlate(id * 7 + 3);
+  const root = new THREE.Group();
+  const bus = q === 'onibus';
+  const M = bus ? BUS : CAM;
+  root.add(part((b) => (bus ? onibus(b, col, [0x2f5f86, 0x8f3a34, 0x3f6b4a][id % 3]) : caminhao(b, col, q)), 34, 0.12));
+  const wheels: THREE.Object3D[] = [];
+  for (const s of [1, -1])
+    M.eixos.forEach((z, k) => {
+      const m = wheelMesh(M.r, k ? 0.5 : 0.28, 0xb9bec2, k ? 'roadDual' : 'road', 24);
+      m.position.set(s * (k ? 0.95 : 1.06), M.r, z);
+      if (s < 0) m.rotation.y = Math.PI;
+      const g = new THREE.Group();
+      root.add(g);
+      g.add(m);
+      wheels.push(m);
+    });
+  return { root, wheels, r: M.r, box: true, bau: q === 'bau', pesado: true, len: M.len, luz: bus ? { x: 0.95, yf: 0.86, zf: 6.3, yr: 1.25, zr: -6.25 } : { x: 0.92, yf: 0.78, zf: 5.45, yr: 0.86, zr: -5.34 } };
+}
 /** cores de frota de verdade: quase tudo branco, prata, cinza e preto; as outras são poucas e apagadas (cor viva entrega defeito) */
 const FLEET: [number, number][] = [
   [0xd3d1ca, 22], [0x9da0a1, 20], [0x74777a, 13], [0x4a4d50, 11], [0x232528, 13], [0xb4aa97, 5], [0x5f2623, 5], [0x2b394c, 5], [0x3c4a42, 2], [0x51483f, 2], [0x55616b, 2],
@@ -333,10 +385,10 @@ export function buildRoadCar(kind: (typeof KINDS)[number], col: number, id = 90)
       put(s * 0.84, 1.92, 0.42, 0.24);
       put(s * 0.78, -1.78, 0.42, 0.44, true);
     }
-    return { root, wheels, r: 0.42, box: true };
+    return { root, wheels, r: 0.42, box: true, pesado: true, len: 6.4, luz: { x: 0.8, yf: 0.92, zf: 2.9, yr: 0.84, zr: -2.92 } };
   }
   const L = LOOKS[kind];
   root.add(part((b) => body(b, L, col, id), 28, 0.12));
   for (const s of [1, -1]) for (const z of [L.af, L.ar]) put(s * (L.hw - 0.115), z, L.r, 0.2);
-  return { root, wheels, r: L.r };
+  return { root, wheels, r: L.r, len: L.zf - L.zr + 0.1, luz: { x: L.hw - 0.27, yf: 0.72, zf: L.zf + 0.06, yr: 0.86, zr: L.zr - 0.05 } };
 }

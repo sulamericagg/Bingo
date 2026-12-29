@@ -105,12 +105,12 @@ export const vovo: Chassis = {
   r: 0.52, front: 4.68, rear: [0.65, -0.65], xf: 1.0, xr: 0.93,
   eye: [0.42, 2.4, 2.86], steer: [0.42, 1.98, 3.4],
   inner: { w: 0.94, floor: 1.16, roof: 2.86, back: 2.3, dash: 3.62 },
-  king: [0, 1.28, 0.15],
+  king: [0, 1.28, 0.15], hose: [0, 1.95, 2.18],
   hooks: { front: [[0.42, 0.62, 6.08], [-0.42, 0.62, 6.08]], rear: [[0.3, 0.78, -1.5]] },
   run: { z0: -1.35, z1: 5.7, y: 1.04, x: 0.4, h: 0.28, r: 0.52, front: 4.68, rear: [0.65, -0.65], king: 0.15, tail: 0.48 },
   frame(b, c) {
     frame(b, vovo.run, c);
-    if (!c.bed) link(b, 1.3, 2.1, 1.08, 2.26, 1.9);
+    if (!c.bed) link(b, 1.3, 2.1, 1.08);
     b.both(() => {
       // estribo corrido entre os para-lamas
       b.use(S.paint, c.trim).box(0.42, 0.05, 1.46, 0.98, 0.69, 2.75, 0.02);
@@ -177,12 +177,12 @@ export const caixote: Chassis = {
   r: 0.52, front: 4.3, rear: [0.65, -0.65], xf: 1.03, xr: 0.93,
   eye: [0.56, 2.72, 4.2], steer: [0.56, 2.28, 4.78],
   inner: { w: 1.14, floor: 1.32, roof: 3.16, back: 3.08, dash: 5.0 },
-  king: [0, 1.28, 0.35],
+  king: [0, 1.28, 0.35], hose: [0, 2.1, 2.98],
   hooks: { front: [[0.42, 0.6, 5.7], [-0.42, 0.6, 5.7]], rear: [[0.3, 0.78, -1.5]] },
   run: { z0: -1.35, z1: 5.2, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
     frame(b, caixote.run, c);
-    if (!c.bed) link(b, 1.35, 2.65, 1.1, 2.98, 2.05);
+    if (!c.bed) link(b, 1.35, 2.65, 1.1);
     // saia da frente com quatro faróis em molduras quadradas
     b.use(S.paint, c.trim);
     sweep(b, FC, [[1.17, -0.02], [1.165, 0.006], [0.8, 0.012], [0.76, -0.01]], { two: 0.02 });
@@ -256,7 +256,7 @@ export const gota: Chassis = {
   r: 0.52, front: 4.42, rear: [0.65, -0.65], xf: 1.04, xr: 0.93,
   eye: [0.5, 2.62, 4.3], steer: [0.5, 2.16, 4.88],
   inner: { w: 1.12, floor: 1.16, roof: 3.6, back: 2.72, dash: 5.1 },
-  king: [0, 1.28, 0.35],
+  king: [0, 1.28, 0.35], hose: [0, 2.1, 2.6],
   hooks: { front: [[0.42, 0.5, 6.2], [-0.42, 0.5, 6.2]], rear: [[0.3, 0.78, -1.5]] },
   run: { z0: -1.35, z1: 5.4, y: 1.0, x: 0.43, h: 0.28, r: 0.52, front: 4.42, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
@@ -407,12 +407,12 @@ export const tita: Chassis = {
   r: 0.52, front: 4.36, rear: [0.65, -0.65], xf: 1.05, xr: 0.93,
   eye: [0.56, 2.86, 4.56], steer: [0.56, 2.33, 5.14],
   inner: { w: 1.18, floor: 1.32, roof: 3.8, back: 2.8, dash: 5.4 },
-  king: [0, 1.28, 0.3],
+  king: [0, 1.28, 0.3], hose: [0, 2.1, 2.7],
   hooks: { front: [[0.42, 0.56, 6.14], [-0.42, 0.56, 6.14]], rear: [[0.3, 0.78, -1.5]] },
   run: { z0: -1.35, z1: 5.5, y: 1.06, x: 0.43, h: 0.3, r: 0.52, front: 4.36, rear: [0.65, -0.65], king: 0.3, tail: 0.48 },
   frame(b, c) {
     frame(b, tita.run, c);
-    if (!c.bed) link(b, 1.3, 2.4, 1.08, 2.62, 1.95);
+    if (!c.bed) link(b, 1.3, 2.4, 1.08);
     b.both(() => {
       // caixa de roda preta, escada de três degraus à frente da roda e outra caixa atrás
       // para-lama inteiro, do para-choque ao tanque, com a escada embutida

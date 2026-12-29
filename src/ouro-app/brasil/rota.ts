@@ -30,6 +30,8 @@ export interface Ponte {
   s0: number;
   s1: number;
   nome: string;
+  feitio?: 'madeira' | 'balsa';
+  agua?: number;
 }
 interface Faixa<T> {
   r: number;
@@ -45,7 +47,7 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 /* ------------------------------ por onde passa ------------------------------ */
 /** a grande travessia, pelo meio do Brasil: quem sai e chega nela vai por ela */
-export const MEIO = ['livramento', 'rosario', 'santamaria', 'passofundo', 'pontagrossa', 'ourinhos', 'riopreto', 'goiania', 'brasilia', 'palmas', 'maraba', 'altamira', 'itaituba', 'jacareacanga', 'humaita', 'manaus', 'boavista'];
+export const MEIO = ['livramento', 'rosario', 'santamaria', 'cruzalta', 'passofundo', 'erechim', 'portouniao', 'irati', 'pontagrossa', 'platina', 'ourinhos', 'riopreto', 'goiania', 'brasilia', 'palmas', 'maraba', 'novorep', 'pacaja', 'altamira', 'medicilandia', 'uruara', 'ruropolis', 'itaituba', 'jacareacanga', 'humaita', 'manaus', 'boavista'];
 export interface Perna {
   i: number;
   volta: boolean;
@@ -324,8 +326,79 @@ export class Rota {
         break;
       }
     pontes.sort((a, b) => a.s0 - b.s0);
+    pontes = this.travessias(F, pontes);
     for (const b of pontes) if (b.s0 > fim + 420) (this.pontes.push(b), (fim = b.s1));
+    this.marcaTerra();
     this.traca();
+  }
+  /** estrada de terra: balsa onde o mapa diz que é balsa; ponte pequena é de tábua; e igarapé de tempos em tempos */
+  private travessias(F: Real, l: Ponte[]): Ponte[] {
+    if (!F.piso.some((p) => p.v)) return l;
+    const longe = (s: number, d: number) => !this.pontos.some((p) => Math.abs(p.s - s) < d);
+    const terra = (s: number) => em(F.piso, this.r(s)) === 1;
+    F.piso.forEach((p, i) => {
+      const f = F.piso[i + 1]?.r ?? F.m;
+      if (p.v !== 2 || f - p.r < 300) return;
+      const m = (p.r + f) / 2;
+      let s = 0;
+      while (s < this.L && this.km(s) < m) s += 20;
+      const w = 48;
+      const pode = (q: number) => q > 1000 && q < this.L - 1050 && longe(q, TREVO + 200 + w);
+      for (let d = 0; d < this.L; d += 20) {
+        const q = pode(s - d) ? s - d : pode(s + d) ? s + d : 0;
+        if (!q) continue;
+        l = l.filter((b) => b.s1 < q - w - 430 || b.s0 > q + w + 430);
+        l.push({ s0: q - w, s1: q + w, nome: '', feitio: 'balsa', agua: 1.25 });
+        break;
+      }
+    });
+    for (const b of l) {
+      const m = (b.s0 + b.s1) / 2;
+      if (b.feitio || !terra(m)) continue;
+      const w = Math.min(23, (b.s1 - b.s0) / 2);
+      Object.assign(b, { s0: m - w, s1: m + w, feitio: 'madeira', agua: 3 });
+    }
+    let ult = 0;
+    for (let s = 1000; s < this.L - 1000; s += 40) {
+      if (s - ult < 2300 || !terra(s) || !terra(s - 90) || !terra(s + 90) || !longe(s, TREVO + 240) || l.some((b) => s > b.s0 - 620 && s < b.s1 + 620)) continue;
+      const w = 14 + ((Math.round(s) * 7) % 5) * 1.6;
+      l.push({ s0: s - w, s1: s + w, nome: '', feitio: 'madeira', agua: 2.6 });
+      ult = s;
+    }
+    return l.sort((a, b) => a.s0 - b.s0);
+  }
+  /** 1 onde a pista é de terra, a cada passo (cidade, pátio, praça e ponte de concreto continuam calçados) */
+  private terra: Uint8Array | null = null;
+  private marcaTerra(): void {
+    const F = this.real;
+    if (!F.piso.some((p) => p.v === 1)) return;
+    const n = this.n;
+    const cru = new Float32Array(n);
+    for (let i = 0; i < n; i++) cru[i] = em(F.piso, this.R[i]) ? 1 : 0;
+    media(cru, 12);
+    const t = new Uint8Array(n);
+    const fora = (s: number) => s < PATIO + 170 || s > this.L - PATIO - 170 || this.pontos.some((p) => Math.abs(p.s - s) < (p.tipo === 'cidade' || p.tipo === 'passa' ? TREVO + 20 : 70)) || this.pontes.some((b) => !b.feitio && s > b.s0 - 30 && s < b.s1 + 30);
+    for (let i = 0; i < n; i++) {
+      const s = i * PASSO - ANTES;
+      const rio = this.pontes.some((b) => b.feitio && s > b.s0 - 130 && s < b.s1 + 130);
+      t[i] = (cru[i] > 0.5 || rio) && !fora(s) ? 1 : 0;
+    }
+    // remendo curto de terra ou de asfalto não conta
+    for (const v of [0, 1])
+      for (let i = 0; i < n; ) {
+        let j = i;
+        while (j < n && t[j] === t[i]) j++;
+        if (t[i] === v && j - i < 16 && i > 0 && j < n && (v || !fora(i * PASSO - ANTES + 40))) t.fill(1 - v, i, j);
+        i = j;
+      }
+    this.terra = t;
+  }
+  /** pista de terra em s? */
+  barro(s: number): boolean {
+    return !!this.terra && this.terra[clamp(Math.round((s + ANTES) / PASSO), 0, this.n - 1)] === 1;
+  }
+  get temTerra(): boolean {
+    return !!this.terra;
   }
   private no(s: number, r: number): void {
     const k = this.nosS.length;

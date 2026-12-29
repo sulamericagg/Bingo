@@ -59,7 +59,7 @@ export class Online implements Page {
       this.box.innerHTML = `${feed.online ? '' : `<p class="oe-off">${esc(t('ouro.on.off', 'Sem internet agora. Você pode ir sozinho.'))}</p>`}${L.map((l) => {
         const j = l.job;
         const n = feed.crew.get(l.key)?.who.length ?? 0;
-        return `<div class="oe-row tall cv" data-c="${l.key}">${cargoPic(j.cargo, 62)}<div class="oe-inf2"><b>${esc(cargoName(j.cargo))}</b><small>${I.pin}${fmt(paperOf(j))} km ${I.arrow}${esc(TOWNS[j.to])}</small><span class="oe-seats">${'<i></i>'.repeat(CREW_MAX)}</span></div><span class="oe-sec" hidden></span><b class="oe-pay">${fmt(j.pay)}${COIN}</b><button class="oe-take" data-k="in" data-v="${l.key}"${n >= CREW_MAX ? ' disabled' : ''}>${esc(t('ouro.on.in', 'Entrar'))}</button></div>`;
+        return `<div class="oe-row tall cv" data-c="${l.key}">${cargoPic(j.leva ?? j.cargo, 62)}<div class="oe-inf2"><b>${esc(cargoName(j.leva ?? j.cargo))}</b><small>${I.pin}${fmt(paperOf(j))} km ${I.arrow}${esc(TOWNS[j.to])}</small><span class="oe-seats">${'<i></i>'.repeat(CREW_MAX)}</span></div><span class="oe-sec" hidden></span><b class="oe-pay">${fmt(j.pay)}${COIN}</b><button class="oe-take" data-k="in" data-v="${l.key}"${n >= CREW_MAX ? ' disabled' : ''}>${esc(t('ouro.on.in', 'Entrar'))}</button></div>`;
       }).join('')}`;
       for (const l of L) {
         const seats = this.box.querySelectorAll(`[data-c="${l.key}"] .oe-seats i`);

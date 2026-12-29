@@ -285,6 +285,8 @@ export class Look implements RoadLook {
       this.arvs.set(c, l);
       for (const f of c.faixas) if ((f === 'milho' || f === 'girassol' || f === 'arroz' || f === 'soja') && !this.crops.includes(f)) this.crops.push(f);
     }
+    // as altas de tronco comprido que passam por cima da mata
+    if (rota.temTerra) for (const id of ['castanheira', 'gigante', 'embauba', 'acai']) if (!this.species.some((t) => t.id === id)) this.species.push({ id, spec: ARV[id], wet: 0, open: 0 });
   }
   /** paisagem do lugar: sorteada por trecho, nunca a mesma duas vezes seguidas */
   private cara(s: number): Cara {
@@ -295,7 +297,9 @@ export class Look implements RoadLook {
     let c = this.sorte.get(b + i);
     if (c) return c;
     const uf = this.rota.uf(s);
-    const pode = l.filter((q) => (!q.uf || q.uf.includes(uf)) && q.cara !== this.sorte.get(b + (i - 1)) && q.cara !== this.sorte.get(b + (i + 1)));
+    // na estrada de terra é mata alta dos dois lados; o pasto aberto fica para o trecho asfaltado
+    const alta = b === 'amazonia' && this.rota.barro(s);
+    const pode = l.filter((q) => (!alta || q.cara.mata > 0.88) && (!q.uf || q.uf.includes(uf)) && q.cara !== this.sorte.get(b + (i - 1)) && q.cara !== this.sorte.get(b + (i + 1)));
     c = (pode[Math.floor(hash2(i, this.semente, 3) * pode.length)] ?? l[0]).cara;
     this.sorte.set(b + i, c);
     return c;
@@ -396,6 +400,13 @@ n ??= [(vnoise2(x / 34, z / 34, 5) - 0.5) * ss(9, 30, a), ss(9.5, 46, a)];
       const alto = this.rota.lado(q, sg > 0 ? 1 : 2) * (PAISAGEM[this.rota.bio(q)][0].cara.real ?? 0);
       const livre = !['milho', 'girassol', 'arroz', 'soja'].includes(f) && !this.rota.pontes.some((b) => q > b.s0 - 150 && q < b.s1 + 150) && !(this.acude(q) && Math.sign(this.acude(q)!.lat) === sg);
       const quer = livre ? ss(0.34, 0.6, vnoise2(q / 210, sg * 5, 47)) : 0;
+      if (this.rota.barro(q)) {
+        // a máquina rasgou a estrada na terra: barranco vermelho baixo, um lado de cada vez
+        const rio = this.rota.pontes.some((b) => q > b.s0 - 45 && q < b.s1 + 45);
+        v = [rio ? 0 : 2.5 * ss(0.4, 0.58, vnoise2(q / 120, sg * 5, 47)), 0];
+        this.cortes.set(key, v);
+        return v;
+      }
       v = [2.1 * ss(5, 16, alto) * quer, 2.5 * ss(24, 52, alto) * quer];
       this.cortes.set(key, v);
       return v;
@@ -467,9 +478,26 @@ acude(s: number): Acude | null {
       const d = Math.abs(s - m) - (b.s1 - b.s0) / 2;
       if (d < 70) w = Math.max(w, 0.95 * (1 - ss(18, 70, d)));
     }
+    if (this.fechada(s)) w = Math.max(w, 0.96);
     return w * (1 - this.urbano(s, 0) * 0.8);
   }
+  /** mata alta encostada na estrada de terra: nem pasto nem cerca */
+  private fechada(s: number): boolean {
+    return this.rota.barro(s) && this.rota.bio(s) === 'amazonia' && !this.rota.pontes.some((b) => b.feitio && s > b.s0 - (b.feitio === 'balsa' ? 34 : 7) && s < b.s1 + (b.feitio === 'balsa' ? 34 : 7));
+  }
+  get barrenta(): boolean {
+    return this.rota.temTerra;
+  }
+  capim(s: number): number {
+    if (this.rota.barro(s)) return 1;
+    const b = this.rota.bio(s);
+    return (b === 'caatinga' ? 0.1 : b === 'pampa' || b === 'cerrado' ? 0.62 : 0.8) * (1 - this.urbano(s, 0));
+  }
+  semCerca(s: number): boolean {
+    return this.rota.barro(s);
+  }
   belt(s: number, side: number): Belt {
+    if (this.fechada(s)) return 'mata';
     const c = this.mix(s)[0][0];
     const l = c.faixas;
     const i = Math.floor((s + (side > 0 ? 0 : VAO * 0.45)) / VAO);
@@ -483,6 +511,9 @@ acude(s: number): Acude | null {
     return f;
   }
   readonly cerca = true;
+  piso(s: number): number {
+    return this.rota.barro(s) ? 1 : 0;
+  }
   roca(s: number, lat: number): number {
     const a = Math.abs(lat);
     const sd = Math.sign(lat);
@@ -511,6 +542,15 @@ acude(s: number): Acude | null {
     return { tree: a, shrub: b, tuft: c, solta: SOLTA[this.rota.bio(s)], parede: PAREDE[this.rota.bio(s)] };
   }
   soil(s: number): Soil {
+    const o = this.solo(s);
+    if (!this.rota.barro(s)) return o;
+    // estrada de terra: a beira é a mesma terra vermelha da pista, sem brita
+    let q = this.vermelho.get(o);
+    if (!q) this.vermelho.set(o, (q = { ...o, brita: 0, beira: 0.75, dirt: [0.5, 0.2, 0.095], grass: [o.grass[0] * 0.86, o.grass[1] * 0.9, o.grass[2] * 0.9] }));
+    return q;
+  }
+  private vermelho = new WeakMap<Soil, Soil>();
+  private solo(s: number): Soil {
     const m = this.mix(s);
     if (m.length === 1) return m[0][0].solo;
     const k = Math.round(s / 50);
@@ -617,7 +657,7 @@ acude(s: number): Acude | null {
         const R = (k: number) => hash2(i * 2 + (sg > 0 ? 1 : 0) + 900, k);
         const at = (i + 0.15 + R(1) * 0.7) * C;
         const f = this.belt(at, sg);
-        if (R(2) > 0.62 || at < 260 || at > this.rota.L - 200 || (f !== 'campo' && f !== 'pasto')) continue;
+        if (R(2) > (this.rota.bio(at) === 'pampa' ? 0.72 : 0.9) || at < 260 || at > this.rota.L - 200 || (f !== 'campo' && f !== 'pasto')) continue;
         if (this.rota.pontos.some((p) => Math.abs(p.s - at) < 260) || this.rota.pontes.some((p) => at > p.s0 - 60 && at < p.s1 + 60) || this.road?.todasParadas.some((p) => Math.abs(p.s - at) < (p.half ?? 45) + 60)) continue;
         this.trees(at, WET, OPEN);
         const boas = this.species.map((_, q) => [q, WET[q] + OPEN[q] * 0.5] as [number, number]).filter((q) => q[1] > 0.1);
@@ -639,9 +679,57 @@ acude(s: number): Acude | null {
         }
       }
   }
+  /** fim do campo: linha de mata que fecha o horizonte, baixa e cheia na frente, alta de tronco comprido atrás.
+   *  Na pampa ela só aparece de vez em quando (mata de sanga); no resto, só abre em clareira. */
+  private fundo(s0: number, s1: number, put: Put): void {
+    const id = (n: string) => this.species.findIndex((q) => q.id === n);
+    const alt = ['araucaria', 'pinus', 'eucalipto', 'gigante', 'castanheira', 'mataAlta'].map(id).filter((i) => i >= 0);
+    const bx = ['copada', 'aroeira', 'mataAlta', 'embauba', 'salso', 'jeriva'].map(id).filter((i) => i >= 0);
+    if (!bx.length) return;
+    for (const sg of [1, -1] as const)
+      for (const [f, C] of [6.5, 8, 10.5].entries())
+        for (let i = Math.floor(s0 / C) - 1; i <= s1 / C + 1; i++) {
+          const R = (k: number) => hash2(i * 3 + f, k + (sg > 0 ? 400 : 440));
+          const s = (i + 0.1 + R(1) * 0.8) * C;
+          if (s < s0 || s >= s1 || s < 60 || s > this.rota.L - 60) continue;
+          const b = this.rota.bio(s);
+          if (b === 'caatinga' || b === 'lavrado' || this.fechada(s) || this.belt(s, sg) === 'mata') continue;
+          const v = vnoise2(s / 95, sg * 19, 71);
+          if (v < (b === 'pampa' ? 0.56 : b === 'cerrado' || b === 'pantanal' ? 0.45 : 0.24)) continue;
+          // a linha anda para lá e para cá: não é cerca viva
+          const lat = sg * (70 + (vnoise2(s / 60, sg * 23, 73) - 0.5) * 22 + f * 8 + R(2) * 6);
+          if (this.ocupado(s, lat) || this.rota.pontos.some((p) => Math.abs(p.s - s) < 230) || this.rota.pontes.some((p) => s > p.s0 - 40 && s < p.s1 + 40)) continue;
+          const l = f === 2 && alt.length && R(3) < 0.8 ? alt : bx;
+          // uma espécie manda em cada trecho
+          const t = l[Math.floor((R(4) < 0.7 ? hash2(Math.floor(s / 240), 77 + sg) : R(5)) * l.length)];
+          put(t, s, lat, (f ? 0.78 : 0.5) + R(6) * 0.36);
+        }
+  }
+  /** as duas paredes de mata da estrada de terra: palmeira e embaúba na beira, copa alta logo atrás */
+  private paredao(s0: number, s1: number, put: Put): void {
+    if (!this.rota.temTerra) return;
+    const id = (n: string) => this.species.findIndex((q) => q.id === n);
+    const F = [['embauba', 'acai', 'copada', 'babacu', 'bananeira'], ['mataAlta', 'copada', 'gigante', 'mataAlta', 'acai'], ['castanheira', 'gigante', 'mataAlta', 'castanheira', 'gigante']].map((l) => l.map(id).filter((i) => i >= 0));
+    const PASSOS = [7.5, 8.5, 12];
+    const LATS = [13.4, 20.5, 31];
+    for (const sg of [1, -1] as const)
+      F.forEach((l, f) => {
+        const C = PASSOS[f];
+        for (let i = Math.floor(s0 / C) - 1; l.length && i <= s1 / C + 1; i++) {
+          const R = (k: number) => hash2(i * 3 + f, k + (sg > 0 ? 300 : 340));
+          const s = (i + 0.15 + R(1) * 0.7) * C;
+          const lat = sg * (LATS[f] + (R(2) - 0.35) * [4, 7, 12][f]);
+          if (s < s0 || s >= s1 || R(3) < 0.1 || !this.fechada(s) || this.ocupado(s, lat)) continue;
+          if (this.rota.pontos.some((p) => Math.abs(p.s - s) < 190) || this.road?.todasParadas.some((p) => Math.abs(p.s - s) < (p.half ?? 45) + 30)) continue;
+          put(l[Math.floor(R(4) * l.length)], s, lat, 0.72 + R(5) * 0.5);
+        }
+      });
+  }
   rows(s0: number, s1: number, put: Put): void {
     this.sitios(s0, s1, put);
     this.capoes(s0, s1, put);
+    this.paredao(s0, s1, put);
+    this.fundo(s0, s1, put);
     for (const p of this.rota.pontos) {
       if ((p.tipo !== 'cidade' && p.tipo !== 'passa') || p.s < s0 - 480 || p.s > s1 + 480) continue;
       const l = this.bairro(p);

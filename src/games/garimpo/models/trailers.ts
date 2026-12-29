@@ -9,6 +9,7 @@ import { newPlate } from '../../../3d/model/decals';
 import { wing } from '../../../3d/model/auto';
 import { S } from '../../../3d/model/mats';
 import { clamp, mix, type Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
+import { cartPanel } from '../../../3d/vehicle/kit/hoses';
 import { heapMesh, K, pile, tailLamp, wheelMesh } from '../../../3d/model/parts';
 import { buildSemi, type SemiParts } from './semi';
 
@@ -31,10 +32,15 @@ export interface TrailerParts {
   hooks: number[];
   /** pés de apoio (sobem ao engatar) */
   legs: THREE.Object3D;
+  /** suspensão a ar (só com `air`): eixos, braços e bolsas ficam no chão; `air(h)` estica até o quadro, h = quanto ele subiu em cada z (m) */
+  axle?: THREE.Object3D;
+  /** painel das mangueiras, na frente */
+  glad?: P3;
+  air?: (h: (z: number) => number) => void;
 }
 
 /* ------------------------------ chassi comum ------------------------------ */
-function rolling(root: THREE.Group, axles: number[], r: number, w = 0.52, x = 0.95, far = 26): THREE.Object3D[] {
+export function rolling(root: THREE.Group, axles: number[], r: number, w = 0.52, x = 0.95, far = 26): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];
   for (const z of axles)
     for (const s of [1, -1]) {
@@ -46,7 +52,7 @@ function rolling(root: THREE.Group, axles: number[], r: number, w = 0.52, x = 0.
   return out;
 }
 /** vigas I com alma furada, travessas, eixos com molas, para-lamas e lameiras */
-function frame(b: Mb, z0: number, z1: number, top: number, axles: number[], r: number, mudAt: number): void {
+export function frame(b: Mb, z0: number, z1: number, top: number, axles: number[], r: number, mudAt: number, air = false, cross = 2.3): void {
   b.mud = { y0: 0.2, y1: 1.2, k: 0.62 };
   b.use(S.paintMatte, CH);
   const kp = z1 - 1.6; // depois daqui a viga afina (pescoço)
@@ -60,8 +66,8 @@ function frame(b: Mb, z0: number, z1: number, top: number, axles: number[], r: n
     b.box(0.13, 0.022, z1 - z0, 0.46, top - 0.011, (z0 + z1) / 2, 0.004).box(0.13, 0.022, kp - 0.7 - z0, 0.46, top - 0.335, (z0 + kp - 0.7) / 2, 0.004);
   });
   const n = Math.max(3, Math.round((z1 - z0) / 1.05));
-  for (let i = 0; i <= n; i++) b.box(2.3, 0.1, 0.07, 0, top - 0.08, mix(z0 + 0.1, z1 - 0.1, i / n), 0.01);
-  for (const z of axles) {
+  for (let i = 0; i <= n; i++) b.box(cross, 0.1, 0.07, 0, top - 0.08, mix(z0 + 0.1, z1 - 0.1, i / n), 0.01);
+  if (!air) for (const z of axles) {
     b.use(S.iron, 0x3a3d41).cyl(0.075, 1.55, 'x', 0, r, z, 14, 0.01);
     b.both(() => {
       const m = b.lo ? 2 : 4;
@@ -82,12 +88,49 @@ function frame(b: Mb, z0: number, z1: number, top: number, axles: number[], r: n
       b.use(S.plastic, 0x26282b);
       wing(b, [[a1 + e, r * 1.05], [a1 + e * 0.92, r + e * 0.55], [a1 + e * 0.5, mudAt - 0.05], [a1, mudAt], [a0, mudAt], [a0 - e * 0.5, mudAt - 0.05], [a0 - e * 0.92, r + e * 0.55], [a0 - e, r * 1.05]], [[0.68, 0], [0.95, 0.005], [1.18, 0], [1.225, -0.014], [1.235, -0.05]], { sub: 3, two: 0.012 });
       b.use(S.rubber, 0x17181a).box(0.52, 0.46, 0.016, 0.95, 0.4, a0 - e - 0.03, 0.005, 0.04);
-      b.decal('gearW', 0.22, 0.22, 0.95, 0.4, a0 - e - 0.043, Math.PI, 0.04);
     });
+  if (mudAt > 0) for (const s of [1, -1]) b.decal('gearW', 0.22, 0.22, s * 0.95, 0.4, a0 - e - 0.043, Math.PI, 0.04);
   b.mud = null;
 }
+/** eixos com bolsa de ar, braço, amortecedor e suporte; o que passa de `y0` estica quando a traseira sobe */
+export function airAxles(axles: number[], r: number, top: number, x: number): { axle: THREE.Group; air: (h: (z: number) => number) => void } {
+  const y0 = r + 0.12;
+  const axle = part((b) => {
+    b.mud = { y0: 0.2, y1: 1.2, k: 0.62 };
+    for (const z of axles) {
+      b.use(S.iron, 0x3a3d41).cyl(0.075, 1.6, 'x', 0, r, z, 14, 0.01);
+      b.both(() => {
+        // suporte no quadro, braço até atrás do eixo e o prato da bolsa
+        b.use(S.iron, 0x4a4d52).box(0.07, top - r + 0.06, 0.12, x, (top + r + 0.02) / 2, z + 0.44, 0.012);
+        b.bar([x, r + 0.04, z + 0.44], [x, r + 0.09, z - 0.02], 0.038, 8).box(0.1, 0.06, 0.42, x, r + 0.08, z - 0.2, 0.012);
+        const g = top - y0;
+        const n = 3;
+        const prof: P2[] = [[0.02, 0]];
+        for (let i = 0; i < n; i++) prof.push([0.1, (g * (i + 0.06)) / n], [0.132, (g * (i + 0.5)) / n], [0.1, (g * (i + 0.94)) / n]);
+        prof.push([0.02, g]);
+        b.use(S.rubber, 0x17181a).lathe(prof, 'y', x, y0, z - 0.24, b.lo ? 10 : 16);
+        b.fine(() => b.use(S.chrome, K.chrome).bar([x + 0.1, r - 0.02, z + 0.12], [x + 0.1, (r + top) / 2 + 0.02, z + 0.2], 0.016, 8).use(S.paint, 0xd8a01c).bar([x + 0.1, (r + top) / 2 - 0.04, z + 0.18], [x + 0.04, top, z + 0.26], 0.028, 10));
+      });
+    }
+    b.mud = null;
+  }, 30);
+  const rest: [THREE.BufferAttribute, Float32Array][] = [];
+  axle.traverse((o) => {
+    const p = (o as THREE.Mesh).geometry?.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (p) rest.push([p, Float32Array.from({ length: p.count }, (_, i) => p.getY(i))]);
+  });
+  return {
+    axle,
+    air: (h) => {
+      for (const [p, y] of rest) {
+        for (let i = 0; i < p.count; i++) if (y[i] > y0) p.setY(i, y0 + ((y[i] - y0) * (top + h(p.getZ(i)) - y0)) / (top - y0));
+        p.needsUpdate = true;
+      }
+    },
+  };
+}
 /** traseira: para-choque baixo, lanternas, placa, faixa refletiva */
-function rear(b: Mb, z: number, y: number): void {
+export function rear(b: Mb, z: number, y: number): void {
   b.use(S.paintMatte, CH).box(2.36, 0.2, 0.07, 0, y, z, 0.012);
   b.both(() => {
     tailLamp(b, 1.02, y, z - 0.05, 0.16, 0.12, K.red);
@@ -96,14 +139,14 @@ function rear(b: Mb, z: number, y: number): void {
     b.use(S.paintMatte, CH).bar([0.62, 0.5, z + 0.04], [0.52, y, z + 0.12], 0.03, 8);
   });
   b.use(S.paint, 0xe9e2d0).box(2.36, 0.13, 0.08, 0, 0.5, z + 0.03, 0.02);
-  b.both(() => b.decal('reflect', 1.05, 0.09, 0.6, 0.5, z - 0.0115, Math.PI));
+  for (const s of [1, -1]) b.decal('reflect', 1.05, 0.09, s * 0.6, 0.5, z - 0.0115, Math.PI);
   b.decal('plate', 0.42, 0.155, 0, y, z - 0.0365, Math.PI);
 }
-function kingpin(b: Mb, z: number, top: number): void {
+export function kingpin(b: Mb, z: number, top: number): void {
   b.use([0.45, 0.7, 0.2, 0.2], 0x5a5d61).box(1.5, 0.03, 1.3, 0, top - 0.01, z, 0.006).cyl(0.045, 0.14, 'y', 0, top - 0.09, z, 12, 0.01).cyl(0.07, 0.02, 'y', 0, top - 0.155, z, 12, 0.004);
 }
 /** pés de apoio com manivela (descem quando desengata) */
-function landing(z: number, top: number): THREE.Object3D {
+export function landing(z: number, top: number): THREE.Object3D {
   const g = part((b) => {
     b.use(S.paint, 0x8d9296);
     b.both(() => {
@@ -118,7 +161,7 @@ function landing(z: number, top: number): THREE.Object3D {
 
 /* ------------------------------ graneleira ------------------------------ */
 /** carreta graneleira: caixa de chapa ondulada com colunas, arcos para a lona e ganchos */
-export function buildGrain(len: number, last: boolean, idx: number): TrailerParts {
+export function buildGrain(len: number, last: boolean, idx: number, air = false): TrailerParts {
   newPlate();
   const root = new THREE.Group();
   const r = 0.5;
@@ -134,8 +177,9 @@ export function buildGrain(len: number, last: boolean, idx: number): TrailerPart
   const zP = (i: number) => back + 0.05 + (i / nP) * (L - 0.1);
   root.add(
     part((b) => {
-      frame(b, last ? -1.6 : -1.35, front - 0.05, 1.3, axles, r, 1.13);
+      frame(b, last ? -1.6 : -1.35, front - 0.05, 1.3, axles, r, 1.13, air);
       kingpin(b, len, 1.14);
+      if (air) cartPanel(b, [0, 1.75, front + 0.1]);
       b.mud = { y0: 1.0, y1: 1.9, k: 0.32 };
       // assoalho de madeira com barra de aço
       b.use(S.wood, 0x7a5533).box(W * 2, 0.06, L - 0.06, 0, F - 0.03, (front + back) / 2, 0.004);
@@ -209,6 +253,8 @@ export function buildGrain(len: number, last: boolean, idx: number): TrailerPart
   const wheels = rolling(root, axles, r, 0.52, 0.95, near);
   const legs = landing(len - 1.7, 1.3);
   root.add(legs);
+  const low = air ? airAxles(axles, r, 0.97, 0.46) : null;
+  if (low) root.add(low.axle);
   const hz = (L - 0.16) / 2;
   const load = heapMesh((b) => {
     const lp = rrect(0, 0, (W - 0.01) * 2, hz * 2, 0.05, b.lo ? 1 : 3).map(([x, z]) => [x, 0, z] as P3);
@@ -222,7 +268,7 @@ export function buildGrain(len: number, last: boolean, idx: number): TrailerPart
     load.position.set(0, F + 0.04 + (H - 0.32) * k, (front + back) / 2);
   };
   setLoad(0);
-  return { root, load, wheels, setLoad, legs, bay: { hw: W + 0.1, z0: back, z1: front, top: F + H, floor: F }, hooks: Array.from({ length: nP + 1 }, (_, i) => zP(i)) };
+  return { root, load, wheels, setLoad, legs, ...low, glad: [0, 1.75, front + 0.1], bay: { hw: W + 0.1, z0: back, z1: front, top: F + H, floor: F }, hooks: Array.from({ length: nP + 1 }, (_, i) => zP(i)) };
 }
 /** arco da lona em corte (de +x a −x) */
 export function arcPts(hw: number, y: number, h: number, n: number): P2[] {
@@ -239,7 +285,7 @@ export interface LowboyParts extends TrailerParts {
   ramps: THREE.Object3D[];
 }
 /** prancha rebaixada de 3 eixos com pescoço de ganso, piso de madeira e rampas de mola */
-export function buildLowboy(len: number): LowboyParts {
+export function buildLowboy(len: number, air = false): LowboyParts {
   newPlate();
   const root = new THREE.Group();
   const r = 0.4;
@@ -281,18 +327,16 @@ export function buildLowboy(len: number): LowboyParts {
       b.use(S.paint, col).box(W * 2, 0.5, 0.05, 0, 1.12, nk + 0.02, 0.01, -0.35);
       b.decal('hazard', 2.4, 0.26, 0, 1.13, nk - 0.012, Math.PI, 0.35);
       kingpin(b, len, 1.14);
+      if (air) cartPanel(b, [0, 1.56, len + 0.73]);
       // eixos e bolsas
-      for (const z of axles) {
+      if (!air) for (const z of axles) {
         b.use(S.iron, 0x3a3d41).cyl(0.07, 1.7, 'x', 0, r, z, 14, 0.01);
         b.both(() => b.box(0.08, 0.07, 0.7, 0.6, r + 0.06, z + 0.2, 0.012).use(S.rubber, 0x17181a).lathe([[0.02, 0], [0.1, 0.01], [0.12, 0.04], [0.1, 0.08], [0.12, 0.12], [0.02, 0.15]], 'y', 0.6, r + 0.08, z - 0.2, 14).use(S.iron, 0x3a3d41));
       }
       // placa "carga larga" (zebrado) e traseira
       b.mud = null;
       rear(b, back - 0.03, D - 0.12);
-      b.both(() => {
-        for (let z = back + 0.5; z < nk - 0.6; z += 1.5) b.decal('reflect', 0.7, 0.07, W + 0.0365, D - 0.07, z, Math.PI / 2);
-        // estepe e caixa de correntes no pescoço
-      });
+      for (let z = back + 0.5; z < nk - 0.6; z += 1.5) b.decals2('reflect', 0.7, 0.07, W + 0.0365, D - 0.07, z);
       b.use([0.34, 0.85, 0.1, 0.1], 0xb9bdc1).box(0.95, 0.36, 0.5, 0, 1.53, len + 0.42, 0.03);
       b.use(S.iron, K.black).box(0.2, 0.05, 0.02, 0, 1.6, len + 0.165, 0.006);
       b.decals2('logoWideW', 1.5, 0.25, 0.529, 1.215, len - 0.2);
@@ -320,10 +364,12 @@ export function buildLowboy(len: number): LowboyParts {
   const wheels = rolling(root, axles, r, 0.5, 0.98);
   const legs = landing(nk + 0.75, 1.3);
   root.add(legs);
+  const low = air ? airAxles(axles, r, D - 0.1, 0.62) : null;
+  if (low) root.add(low.axle);
   const load = new THREE.Group();
   load.position.set(0, D + 0.03, (nk + back) / 2 - 0.1);
   root.add(load);
-  return { root, load, wheels, legs, ramps, setLoad: (f) => (load.visible = f > 0.01), bay: { hw: W, z0: back, z1: nk - 0.3, top: D + 0.03, floor: D + 0.03 }, hooks: [] };
+  return { root, load, wheels, legs, ramps, ...low, glad: [0, 1.56, len + 0.73], setLoad: (f) => (load.visible = f > 0.01), bay: { hw: W, z0: back, z1: nk - 0.3, top: D + 0.03, floor: D + 0.03 }, hooks: [] };
 }
 
 /* ------------------------------ baú ------------------------------ */

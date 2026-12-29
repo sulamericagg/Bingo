@@ -16,7 +16,8 @@ async function semRede(ctx) {
     const u = new URL(r.request().url());
     const f = DIST + (u.pathname === '/' ? '/index.html' : decodeURIComponent(u.pathname));
     if (u.host === 'ouro.local' && existsSync(f) && statSync(f).isFile()) return (pedidos.dentro++, r.fulfill({ status: 200, contentType: TIPO[extname(f)] ?? 'application/octet-stream', body: readFileSync(f) }));
-    pedidos.fora.push(u.href.slice(0, 160));
+    // os ajustes do servidor são pedidos uma vez e podem falhar: sem resposta o jogo segue sozinho
+    if (u.pathname !== '/api/ouro/config') pedidos.fora.push(u.href.slice(0, 160));
     return r.abort('internetdisconnected');
   });
   // os roteiros do jogo procuram a lista de jogos do outro aplicativo; aqui o jogo já abre sozinho
