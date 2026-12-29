@@ -7,13 +7,13 @@
 import * as THREE from 'three';
 import { carCrushed, carM, KS, model, S, type Kit, type LBox, type Model } from '../../../3d/break';
 import { column, columnRem, FH, ironRail, faixa, parapet, ridgeCap, roofHalf, slab, ST, underStair, underStairBoxes, uStair, wall, wallBoxes, wallHoles, type WallO, wallRem, WT, type Hole } from '../../../3d/break/pieces';
-import { bench, chair, cone, hydrant, plant, picture, shelf, sofa, streetLamp, table, trash } from '../../../3d/break/props';
+import { abajur, bench, chair, cone, elevador, hydrant, lampCeil, plant, picture, portaria, rug, shelf, sofa, streetLamp, table, trash } from '../../../3d/break/props';
 import { AH, caldoM, cornijaM, enrolarM, type Estilo, ESTILOS, fundosM, GH, lojaM, mioloM, portariaM, quinaM, type Ramo, toldoM, topoM, vaoM, type Vao } from '../../../3d/city/facade';
 import { longe } from '../../../3d/city/far';
 import { CALC, chao, type Quadra } from '../../../3d/city/ground';
 import { bancaM, barreiraM, canteiroM, cavaleteM, chafarizM, semaforoM } from '../../../3d/city/street';
 import { iBeam } from '../../../3d/model/build';
-import { tone } from '../../../3d/model/build';
+import { rnd, tone } from '../../../3d/model/build';
 import { Mb } from '../../../3d/model/mb';
 import type { Tier } from '../../../core/quality';
 import { Nav } from './nav';
@@ -135,6 +135,34 @@ const forro = (w: number, d: number): Model =>
       b.light(0xfff2d8, 0.9).box(1.2, 0.012, 0.28, s * w * 0.24, -0.032, 0, 0);
     }
   });
+/** piso de portaria: placas grandes de pedra clara, junta fina e soleira escura em volta */
+const pisoPedra = (w: number, d: number): Model =>
+  model(`pisop${w}|${d}`, (b) => {
+    b.use([0.35, 0, 0.05, 0.02], 0x76716a).box(w, 0.008, d, 0, 0.004, 0, 0);
+    if (b.lo) return void b.use([0.3, 0, 0.05, 0.02], 0xb9b1a3).box(w - 0.24, 0.012, d - 0.24, 0, 0.006, 0, 0);
+    const [nx, nz] = [Math.max(1, Math.round((w - 0.24) / 1.2)), Math.max(1, Math.round((d - 0.24) / 1.2))];
+    const [sx, sz] = [(w - 0.24) / nx, (d - 0.24) / nz];
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) b.use([0.26, 0, 0.06, 0.02], tone(0xb9b1a3, 0.95 + 0.1 * rnd(i * 7 + j * 3 + w))).box(sx - 0.006, 0.012, sz - 0.006, -w / 2 + 0.12 + (i + 0.5) * sx, 0.006, -d / 2 + 0.12 + (j + 0.5) * sz, 0);
+  });
+/** meia laje de garagem: cimento, duas vagas pintadas com batente e manchas de óleo (q = lado) */
+const VAGAS = [2.42, 5.07, 7.72, 10.37];
+const vagasM = (w: number, d: number, q: 1 | -1, tr: boolean): Model =>
+  model(`vagas${w}|${d}|${q}|${tr}`, (b) => {
+    b.use(KS.cement, 0x9b968c).box(w, 0.008, d, 0, 0.004, 0, 0);
+    if (!tr) return;
+    const zt = -d / 2;
+    b.use(KS.road, 0xd9d4c6);
+    for (const x of [1.1, 3.75, 6.35]) b.box(0.09, 0.011, 4.3, q * (-w / 2 + x), 0.0055, zt + 2.4, 0);
+    for (const x of [2.42, 5.07]) {
+      const xx = q * (-w / 2 + x);
+      b.use(KS.concrete, 0xb0aa9d).box(1.5, 0.1, 0.14, xx, 0.05, zt + 0.55, b.lo ? 0 : 0.02);
+      if (b.far) continue;
+      for (let i = 0; i < 3; i++) {
+        const [a, c, r] = [rnd(x + i * 3.1), rnd(x * 2 + i), 0.07 + 0.2 * rnd(x * 5 + i * 1.7)];
+        b.use([0.28, 0, 0, 0], tone(0x4a463f, 0.85 + 0.3 * a)).cyl(r, 0.002, 'y', xx + (a - 0.5) * 0.9, 0.0105, zt + 1.4 + c * 2.2, b.lo ? 8 : 16, 0);
+      }
+    }
+  });
 const deckPonte = (L: number, w: number): Model =>
   model(`dponte${L}|${w}`, (b) => {
     b.use(KS.concrete, 0xb0aca1).box(L, 0.16, w, 0, -0.1, 0, 0);
@@ -180,6 +208,8 @@ interface TorreO {
   tom: number;
   /** andar com porta para a passarela (lado da rua) */
   ponte?: number;
+  /** primeiro andar acima do vizinho, do lado do núcleo e no fundo: abaixo disso a parede é cega */
+  livre?: [number, number];
   /** só a estrutura, com guarda-corpo (mirante) */
   aberta?: boolean;
   piso?: boolean;
@@ -295,28 +325,43 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
       if (L === o.ponte && i === 1) continue;
       kit.put(b, pele(wl, tom), X(T), y, Z((i + 0.5) * wl), { ry: ry.rua, kind: 'glass', hp: 2.2, boxes: [[-wl / 2, 0, -0.1, wl / 2, hS, 0.08]] });
     }
-    for (let i = 0; i < nl; i++) kit.put(b, nucleo(wl, i === 1), X(0), y, Z((i + 0.5) * wl), { ry: ry.nuc, kind: 'wall', deb: 'concrete', boxes: [[-wl / 2, 0, -0.18, wl / 2, hS, 0]], shelter: L === 0 ? sh : undefined });
-    for (let i = 0; i < nf; i++) kit.put(b, nucleo(wf, i > 0), X((i + 0.5) * wf), y, Z(D), { ry: ry.fundo, kind: 'wall', deb: 'concrete', boxes: [[-wf / 2, 0, -0.18, wf / 2, hS, 0]], shelter: L === 0 ? sh : undefined });
+    for (let i = 0; i < nl; i++) kit.put(b, nucleo(wl, i === 1 && L >= (o.livre?.[0] ?? 1)), X(0), y, Z((i + 0.5) * wl), { ry: ry.nuc, kind: 'wall', deb: 'concrete', boxes: [[-wl / 2, 0, -0.18, wl / 2, hS, 0]], shelter: L === 0 ? sh : undefined });
+    for (let i = 0; i < nf; i++) kit.put(b, nucleo(wf, i > 0 && L >= (o.livre?.[1] ?? 1)), X((i + 0.5) * wf), y, Z(D), { ry: ry.fundo, kind: 'wall', deb: 'concrete', boxes: [[-wf / 2, 0, -0.18, wf / 2, hS, 0]], shelter: L === 0 ? sh : undefined });
     kit.put(b, forro(+(T - 0.5).toFixed(2), VS - 0.7), X(T / 2), y + hS - 0.3, Z(VS / 2 + 0.05), { kind: 'deco', deb: 'concrete' });
     // móveis
-    const mv = (md: Model, u: number, v: number, r = 0, kind: 'prop' | 'deco' = 'prop') => kit.put(b, md, X(u), y, Z(v), { ry: r, kind });
+    const mv = (md: Model, u: number, v: number, r = 0, kind: 'prop' | 'deco' = 'prop', dy = 0) => kit.put(b, md, X(u), y + dy, Z(v), { ry: r, kind });
+    const quad = (i: number, u: number, v: number, r: number) => mv(picture(i), u, v, r, 'deco', 1.35);
+    const um = (U0 + SW + T) / 2; // meio do fundo, ao lado da escada
+    kit.put(b, forro(+(T - U0 - SW - 0.5).toFixed(2), +(D - VS - 0.8).toFixed(2)), X(um), y + hS - 0.3, Z(VS + (D - VS) / 2), { kind: 'deco', deb: 'concrete' });
+    // elevador no fundo de todo andar, um em cima do outro
+    mv(elevador(L), um - 0.75, D - 0.2, ry.frente, 'deco');
     if (L === 0) {
-      mv(sofa(0x9a4a35), T - 1.3, 1.4, ry.nuc);
-      mv(plant(), T - 0.8, 3.1);
-      mv(plant(), 0.9, 0.9);
-      mv(table(1.8, 0.7), T - 1.8, D - 2.2);
+      kit.put(b, pisoPedra(+(T - 0.4).toFixed(2), +(VS - 0.2).toFixed(2)), X(T / 2), y, Z(VS / 2 + 0.05), { kind: 'deco', deb: 'concrete' });
+      kit.put(b, pisoPedra(+(T - U0 - SW - 0.25).toFixed(2), +(D - VS - 0.35).toFixed(2)), X(um), y, Z(VS + (D - VS) / 2 - 0.05), { kind: 'deco', deb: 'concrete' });
+      mv(elevador(L + 1), um + 0.95, D - 0.2, ry.frente, 'deco');
+      mv(rug(0x5b5f5c, 1.9, 1.2), porta, 1.05, 0, 'deco', 0.012);
+      mv(portaria(), T - 1.55, 4.3, ry.frente);
+      mv(chair(), T - 1.2, 5.1, ry.frente);
+      mv(sofa(0x6f5a4b), T - 0.75, 1.75, ry.nuc);
+      mv(plant(), T - 0.6, 3.25);
+      mv(plant(), 0.8, 0.9);
+      quad(tom, 0.21, 1.75, ry.rua);
+      quad(tom + 1, 0.21, 2.75, ry.rua);
     } else if (L % 2) {
       mv(table(1.5, 0.75), T - 1.4, 1.2, 0);
       mv(chair(), T - 1.4, 2.0, ry.frente);
-      mv(table(1.5, 0.75), T - 1.4, D - 2.6, 0);
-      mv(chair(), T - 1.4, D - 1.8, ry.frente);
-      mv(shelf(), U0 + SW + 1.2, D - 0.5, ry.frente);
-      mv(plant(), 0.9, 0.9);
+      mv(table(1.5, 0.75), T - 1.4, D - 2.9, 0);
+      mv(chair(), T - 1.4, D - 2.1, ry.frente);
+      mv(shelf(), T - 0.9, D - 0.36, ry.frente);
+      mv(plant(), 0.8, 0.9);
+      quad(L, 0.21, 2.2, ry.rua);
     } else {
-      mv(sofa([0x3f6b7a, 0x8a5a3a, 0x5a6b4a][(L / 2) % 3]), T - 1.2, 1.4, ry.nuc);
+      mv(rug([0x6f6a5c, 0x5c6a72, 0x77625a][(L / 2) % 3], 2, 1.5), T - 2.2, 1.5, 0, 'deco', 0.004);
+      mv(sofa([0x54707a, 0x7c5f4a, 0x66705a][(L / 2) % 3]), T - 0.9, 1.5, ry.nuc);
+      mv(abajur(), T - 0.7, 2.85);
       mv(plant(), T - 0.8, D - 0.9);
-      mv(shelf(), U0 + SW + 1.2, D - 0.5, ry.frente);
-      mv(picture(L), 0.24, 2.2, ry.rua, 'deco');
+      mv(shelf(), T - 2.4, D - 0.36, ry.frente);
+      quad(L, 0.21, 2.2, ry.rua);
     }
   }
   c.houses.push(caixa(X(0), Z(0), X(T), Z(D), Y + FH - ST));
@@ -446,11 +491,14 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
       const h2: Hole[] = [[-0.52, 0, 0.52, 2.2]];
       W(b, { ...O, curtain: 0xefe0c4, shutters: o.venez }, h1, w2, cx - w2 / 2, y, z1, 0, L, 1);
       W(b, { ...O, door: 0x7a4a2c }, h2, w2, cx + w2 / 2, y, z1, 0, L, 2);
-      kit.put(b, sofa([0xa8553a, 0x3f6b7a, 0x6b7a3f][Math.round(x0 * 3 + 300) % 3]), x0 + w - 0.62, y, z1 - 2.6, { kind: 'prop', ry: -Math.PI / 2 });
+      kit.put(b, sofa([0x8a6350, 0x54707a, 0x6d7357][Math.round(x0 * 3 + 300) % 3]), x0 + w - 0.62, y, z1 - 2.6, { kind: 'prop', ry: -Math.PI / 2 });
       kit.put(b, table(1.4, 0.8), cx + 0.6, y, z1 - 5.4, { kind: 'prop' });
       kit.put(b, chair(), cx + 0.6, y, z1 - 6.2, { kind: 'prop' });
       kit.put(b, plant(), x0 + 0.6, y, z1 - 0.7, { kind: 'prop' });
-      kit.put(b, picture(2), x0 + 0.24, y, z1 - (o.piso ? 3.5 : 2.4), { kind: 'deco', ry: Math.PI / 2 });
+      kit.put(b, picture(2), x0 + 0.24, y + 1.35, z1 - (o.piso ? 3.5 : 2.4), { kind: 'deco', ry: Math.PI / 2 });
+      kit.put(b, rug(0x7a6a58, 2.2, 1.6), x0 + w - 2.1, y + 0.004, z1 - 2.6, { kind: 'deco', ry: Math.PI / 2 });
+      kit.put(b, abajur(), x0 + w - 0.55, y, z1 - 3.95, { kind: 'prop' });
+      kit.put(b, shelf(), x0 + w - 0.42, y, z1 - 5.6, { kind: 'prop', ry: -Math.PI / 2 });
     } else if (L === 0) {
       const h1: Hole[] = [[-1.35, 0.5, 1.35, 2.5]];
       const h2: Hole[] = [[-0.6, 0, 0.6, 2.4]];
@@ -465,16 +513,19 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
       kit.put(b, chair(), x0 + w - 3.6, y, z1 - 6.4, { kind: 'prop' });
       kit.put(b, chair(), x0 + w - 2.8, y, z1 - 5.6, { kind: 'prop', ry: -Math.PI / 2 });
       kit.put(b, plant(), x0 + 0.6, y, z1 - 0.7, { kind: 'prop' });
-      kit.put(b, picture(2), x0 + 0.24, y, z1 - 2.6, { kind: 'deco', ry: Math.PI / 2 });
-      kit.put(b, picture(5), x0 + w - 0.24, y, z1 - 2.2, { kind: 'deco', ry: -Math.PI / 2 });
+      kit.put(b, picture(2), x0 + 0.24, y + 1.35, z1 - 2.6, { kind: 'deco', ry: Math.PI / 2 });
+      kit.put(b, picture(5), x0 + w - 0.24, y + 1.35, z1 - 2.2, { kind: 'deco', ry: -Math.PI / 2 });
     } else {
       const h1: Hole[] = [[-0.68, 0.85, 0.68, 2.35]];
       for (const s of [-1, 1]) W(b, { ...O, band: undefined, curtain: 0xefe0c4, shutters: o.venez }, h1, w2, cx + (s * w2) / 2, y, z1, 0, L, 3 + s);
-      kit.put(b, sofa(0xa8553a), cx + 1.4, y, z1 - 1.1, { kind: 'prop', ry: Math.PI });
+      kit.put(b, rug(0x5f6b70, 2, 1.4), cx + 1.4, y + 0.004, z1 - 2.2, { kind: 'deco' });
+      kit.put(b, sofa(0x7c5f4a), cx + 1.4, y, z1 - 1.1, { kind: 'prop', ry: Math.PI });
       kit.put(b, table(1.4, 0.8), cx + 1.3, y, z1 - 3, { kind: 'prop' });
       kit.put(b, shelf(), x0 + w - 0.5, y, z1 - 6, { kind: 'prop', ry: -Math.PI / 2 });
       kit.put(b, plant(), x0 + w - 0.7, y, z1 - 0.7, { kind: 'prop' });
     }
+    kit.put(b, lampCeil(), cx + 1.1, y + hS, z1 - 2.6, { kind: 'deco' });
+    kit.put(b, lampCeil(), cx + 0.8, y + hS, z1 - 5.4, { kind: 'deco' });
     // laterais e fundo
     // (as laterais ficam 1 cm para fora e 2 cm mais curtas: cobrem o topo das paredes da frente e do fundo)
     const d2 = +((d - 0.04) / 2).toFixed(3);
@@ -601,8 +652,13 @@ function garagem(kit: Kit, c: Cidade, cores: number[]): void {
       mur(W, x0 + W / 2, z1 - 0.1, 0);
       mur(z1 - z0, x1 - 0.1, 0, Math.PI / 2);
     }
+    // piso de cimento com vagas
+    {
+      const dz = RZ - z0;
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) kit.put(b, vagasM(+(W / 2).toFixed(2), +(dz / 2).toFixed(2), i ? -1 : 1, j === 0), x0 + W / 4 + (i * W) / 2, y, z0 + dz / 4 + (j * dz) / 2, { kind: 'deco', deb: 'none' });
+    }
     // carros nas vagas
-    const vagas = L === 0 ? [[x0 + 6.4, z0 + 2.4], [x0 + 9.4, z0 + 2.4]] : L === 3 ? [[x0 + 4.2, z0 + 2.4], [x0 + 10.4, z0 + 2.4]] : [[x0 + 3 + L * 1.6, z0 + 2.4], [x0 + 9.6, z0 + 2.4]];
+    const vagas = [[2, 3], [0, 3], [1, 2], [0, 3]][L].map((k) => [x0 + VAGAS[k], z0 + 2.75]);
     vagas.forEach(([x, z], i) => carro(kit, b, x, y, z, i % 2 ? 0 : Math.PI, cores[(L * 2 + i) % cores.length], 0.5));
     if (L === 3) {
       kit.put(b, streetLamp(3.4), x1 - 0.5, y, z0 + 4.4, { ry: -Math.PI / 2, kind: 'frame', boxes: [[-0.1, 0, -0.1, 0.1, 3, 0.1]] });
@@ -697,8 +753,8 @@ export function buildCidade(kit: Kit, scene: THREE.Object3D, tier: Tier, r: () =
 
   // ---- arranha-céus, passarela, sobrado, garagem ----
   const PT = 5;
-  const A = torre(kit, c, { xRua: 6.4, sx: 1, zF: F, sz: 1, T, D: T, N: 9, nome: 'torre A', tom: 1, ponte: PT });
-  const B = torre(kit, c, { xRua: F, sx: -1, zF: F, sz: 1, T, D: T, N: 8, nome: 'torre B', tom: 0, ponte: PT });
+  const A = torre(kit, c, { xRua: 6.4, sx: 1, zF: F, sz: 1, T, D: T, N: 9, nome: 'torre A', tom: 1, ponte: PT, livre: [Math.ceil((GH + 4 * AH) / FH), Math.ceil((GH + 3 * AH) / FH)] });
+  const B = torre(kit, c, { xRua: F, sx: -1, zF: F, sz: 1, T, D: T, N: 8, nome: 'torre B', tom: 0, ponte: PT, livre: [Math.ceil((GH + 4 * AH) / FH), Math.ceil((GH + 3 * AH) / FH)] });
   {
     const b = kit.block('passarela', [A.cols[PT - 1][2], A.cols[PT - 1][5], B.cols[PT - 1][2], B.cols[PT - 1][5]]);
     const y = Y + PT * FH;
