@@ -24,7 +24,7 @@
 .of-grid.faces{grid-template-columns:repeat(auto-fill,minmax(74px,1fr))}
 .of-grid.faces button{height:76px;overflow:hidden}
 .of-grid.faces button>*{border-radius:50%;overflow:hidden}
-.of-root main:has(.logos){flex-direction:column;gap:10px}
+.of-root[data-step=logo] main{flex-direction:column;gap:10px}
 .of-grid.logos{grid-template-columns:repeat(auto-fill,minmax(62px,1fr))}
 .of-grid.logos button{height:62px}
 .of-grid.cores{flex:none;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;overflow:visible}

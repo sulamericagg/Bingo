@@ -1,0 +1,57 @@
+/* OURO TRUCK, concessionária (prefixo od-): o salão 3D ocupa a tela; escritas e botões finos nas bordas, chapados. */
+.oe-mod.od-root{display:block;background:none;font:600 13px/1.2 var(--font,'Fredoka',sans-serif);color:#fff}
+.od-root::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(8,14,20,.72),rgba(8,14,20,0) 64px),linear-gradient(0deg,rgba(8,14,20,.8),rgba(8,14,20,0) 118px)}
+/* as telas da empresa por trás somem; ficam só os avisos */
+.oe-root.od-on::before,.oe-root.od-on>*{display:none}
+.oe-root.od-on>.od-root{display:block}
+.oe-root.od-on>.oe-says{display:flex}
+.od-touch{position:absolute;inset:0;touch-action:none}
+.od-root header{position:absolute;left:var(--oe-l);right:var(--oe-r);top:var(--oe-t);height:44px;display:flex;align-items:center;gap:8px;pointer-events:none}
+.od-root header>*{pointer-events:auto}
+.od-root h2{margin:0;font:800 18px/1 var(--font,'Fredoka',sans-serif);white-space:nowrap}
+.od-ib{width:44px;height:44px;display:grid;place-items:center;border-radius:9px}
+.od-ib .oe-i{width:24px;height:24px}
+.od-root nav{display:flex;margin-left:12px}
+.od-root nav button{height:44px;padding:0 14px;font-weight:700;font-size:15px;color:rgba(255,255,255,.72);border-bottom:2px solid transparent}
+.od-root nav button.on{color:#fff;border-color:#ffbf34}
+.od-money{margin-left:auto;display:flex;align-items:center;gap:6px;font:800 16px/1 var(--font,'Fredoka',sans-serif);font-variant-numeric:tabular-nums}
+.od-tools{position:absolute;left:var(--oe-l);top:calc(var(--oe-t) + 52px);display:flex;flex-direction:column}
+.od-tools .od-ib{background:rgba(14,20,27,.6);border-radius:0}
+.od-tools .od-ib:first-child{border-radius:9px 9px 0 0}
+.od-tools .od-ib:last-child{border-radius:0 0 9px 9px}
+.od-tools .on{color:#ffbf34}
+/* ficha */
+.od-spec{position:absolute;right:var(--oe-r);top:calc(var(--oe-t) + 52px);width:196px;box-sizing:border-box;padding:10px 12px 12px;border-radius:9px;background:rgba(14,20,27,.84)}
+.od-spec h3{margin:0 0 7px;font:800 18px/1.1 var(--font,'Fredoka',sans-serif);color:#ffcf5c}
+.od-spec p{margin:0;display:flex;align-items:center;gap:6px}
+.od-spec .od-km{margin:-4px 0 5px;opacity:.85}
+.od-spec>div:not(.od-act){display:grid;grid-template-columns:1fr auto;gap:3px 6px;margin-bottom:6px}
+.od-spec i{position:relative;grid-column:1/3;height:4px;background:rgba(255,255,255,.18)}
+.od-spec u{position:absolute;inset:0 auto 0 0;background:#ffbf34}
+.od-spec s{position:absolute;top:-2px;width:2px;height:8px;background:#fff}
+.od-spec b{font-variant-numeric:tabular-nums}
+.od-fix{opacity:.9}
+.od-act{margin-top:10px;display:flex;flex-direction:column;gap:7px}
+.od-act p{min-height:26px;color:#8fe0a3}
+.oe-root .od-go{height:44px;display:flex;align-items:center;justify-content:center;gap:9px;border-radius:9px;background:#ffbf34;color:#20150a;font:800 16px/1 var(--font,'Fredoka',sans-serif)}
+.od-go b{display:flex;align-items:center;gap:5px}
+.oe-root .od-go.thin{background:rgba(255,255,255,.14);color:#fff;font-size:14px}
+.oe-root .od-go.poor{background:rgba(255,255,255,.16);color:rgba(255,255,255,.8)}
+/* fileira */
+.od-row{position:absolute;left:var(--oe-l);right:calc(var(--oe-r) + 208px);bottom:var(--oe-b);display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain}
+.od-row::-webkit-scrollbar{display:none}
+.oe-root .od-row button{flex:1 0 98px;max-width:138px;height:82px;display:grid;grid-template:46px auto auto/1fr;justify-items:center;align-items:center;padding:2px 4px 5px;border-radius:8px;background:rgba(14,20,27,.66);border-bottom:2px solid transparent}
+.oe-root .od-row button.on{background:rgba(48,42,24,.9);border-color:#ffbf34}
+.od-row .it-th{width:auto!important;height:46px!important}
+.od-row b{font-size:13px;white-space:nowrap}
+.od-row small{display:flex;align-items:center;gap:4px;font-size:12px;opacity:.9}
+.od-row small .oe-i{color:#8fe0a3}
+.od-row p{margin:0;padding:14px 16px;border-radius:9px;background:rgba(14,20,27,.84);font-size:15px}
+@media (max-height:400px){.od-spec{padding:8px 12px 9px}.od-spec>div:not(.od-act){margin-bottom:4px}.od-spec h3{margin-bottom:4px}.od-act{margin-top:6px;gap:5px}}
+@media (orientation:portrait){
+.od-root header{height:auto;flex-wrap:wrap;gap:0 6px}
+.od-root nav{order:3;width:100%;margin:0}
+.od-tools{top:calc(var(--oe-t) + 100px)}
+.od-row{right:var(--oe-r)}
+.od-spec{left:var(--oe-l);width:auto;top:auto;bottom:calc(var(--oe-b) + 92px)}
+}

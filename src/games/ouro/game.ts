@@ -20,7 +20,7 @@ import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { TRUCK_ENGINE, Driveline } from '../../3d/vehicle/driveline';
 import { cargoName } from './company/cargo3d';
-import { drawLogo, firmOf, logoSvg } from './company/firm';
+import { drawDoor, drawLogo, firmOf, logoSvg } from './company/firm';
 import { openFirmMake, type FirmMake } from './company/firm-make';
 import { Office } from './company/screen';
 import { mine, modelOf, MODELS, statsOf, thirst } from './company/trucks';
@@ -267,6 +267,9 @@ export class Ouro implements MiniGameHandle {
     this.drive.fuel = (s as Slot & { fuel?: number }).fuel ?? 1;
     const firm = firmOf(s, this.file.slots.indexOf(s));
     if (s.firm) this.drive.home = { town: firm.home, sign: { name: firm.name, color: parseInt(firm.color.slice(1), 16), mark: (x, cx, cy, r) => drawLogo(x, firm.logo, firm.color, cx, cy, r) } };
+    // nome e selo nas portas; `skins` chega com os adesivos (src/3d/vehicle/skin)
+    const door = s.firm ? (x: CanvasRenderingContext2D, w: number, h: number) => drawDoor(x, w, h, firm) : null;
+    (this.drive.truck as { skins?: { brand?(f: typeof door): void } }).skins?.brand?.(door);
     this.drive.onHit = (k) => {
       if (k > 0.45) sfx.crash();
       else sfx.bump();

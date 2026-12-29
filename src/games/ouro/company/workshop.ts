@@ -9,6 +9,7 @@ import { speak } from '../../voo/voice';
 import { partPic, truckPic, toolPic } from './parts3d';
 import { away, buy, catName, catOf, current, dressed, finsOf, mine, modelOf, newTruck, optName, options, owned, priceOf, statsOf, TOP, type CatId, type Stats } from './trucks';
 import { Check } from './check';
+import { openDealer } from './dealer';
 import { Wash } from './wash';
 import { COIN, esc, fmt, h, I, nope, taps, type Desk, type Page } from './ui';
 
@@ -48,7 +49,8 @@ export class Workshop implements Page {
     this.check = new Check(d, truck);
     this.el.append(this.wash.el, this.check.el);
     taps(this.el, (k, v, b) => {
-      if (k === 'group') this.open(v);
+      if (k === 'group' && v === 'truck') openDealer(d, truck, () => this.show());
+      else if (k === 'group') this.open(v);
       else if (k === 'cat') this.see(v as CatId);
       else if (k === 'opt') this.choose(v);
       else if (k === 'fin') this.choose(this.pick, v);
