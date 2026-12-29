@@ -30,6 +30,8 @@ export const S = {
   wood: [0.8, 0, 0.1, 0],
   concrete: [0.94, 0, 0, 0],
   soil: [1, 0, 0, 0],
+  /** faixa refletiva: devolve o farol para quem ilumina (road/retro.ts) */
+  refl: [0.02, 0, 0, 0],
 } satisfies Record<string, Surf>;
 
 /** ruídos repetíveis: R manchas · G lascas finas · B grão · A riscos verticais */
