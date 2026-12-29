@@ -1,7 +1,7 @@
 /* ============================================================
  *  MONTA & LEVA — áudio 100% sintetizado (WebAudio), no mesmo AudioContext do app.
  *  Respeita os ajustes globais (save.sound / save.music) e os do jogo (Música / Efeitos).
- *  Enquanto o jogo está aberto a música geral do app é abaixada e entra a trilha própria:
+ *  O pacote 'montaleva' não tem tema do app: a música do menu é a trilha própria,
  *  um loop leve e original (Ré maior, ~104 bpm): teclado suave + pad, e na pista ganha baixo e bateria.
  * ============================================================ */
 import { audio } from '../../core/audio';
@@ -58,7 +58,7 @@ export class MLAudio {
     this.sfx.connect(A.sfxBus);
     this.mus = ctx.createGain();
     this.mus.gain.value = 0;
-    this.mus.connect(A.master);
+    this.mus.connect(A.musicBus); // só sai no menu e na abertura (src/audio/lugares.ts)
     // eco suave da melodia
     this.delay = ctx.createDelay(1);
     this.delay.delayTime.value = (60 / 104) * 0.75;
@@ -77,13 +77,12 @@ export class MLAudio {
     this.timer = window.setInterval(() => this.tick(), 50);
   }
 
-  /** aplica volumes (ajustes do jogo + globais) e abaixa a música geral do app */
+  /** aplica volumes (ajustes do jogo + globais) */
   apply(): void {
     const ctx = this.ctx;
     if (!ctx || !this.mus || !this.sfx) return;
     const t = ctx.currentTime;
-    A.musicBus.gain.setTargetAtTime(0, t, 0.25);
-    this.mus.gain.setTargetAtTime(save.music && this.musicOn ? 0.34 : 0, t, 0.3);
+    this.mus.gain.setTargetAtTime(save.music && this.musicOn ? 1 : 0, t, 0.3);
     this.sfx.gain.setTargetAtTime(this.sfxOn ? 1 : 0, t, 0.02);
   }
 

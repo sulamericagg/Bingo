@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { t } from '../../../i18n';
 import { detectInitialTier } from '../../../core/quality';
-import { sfx } from '../../../audio';
+import { music, sfx } from '../../../audio';
 import { mySpec, npcSpec, PaperChar } from '../../../3d/paper';
 import { Cine, bump, clamp, ease, ease5, easeOut, glowTex, lerp, seg, TAU, type Stage3D } from '../../../3d/cine';
 import { Ocean, Sky, skyAt, waveH, type SkyCols } from '../ocean';
@@ -561,7 +561,10 @@ class JangadaIntro {
 
   play(): Promise<void> {
     this.au.start();
-    return this.c.play();
+    // a abertura tem trilha própria (Maré Mansa → Tormenta): o tema do menu espera
+    const th = music.theme;
+    music.play(null);
+    return this.c.play().finally(() => music.play(th));
   }
 
   /* ------------------------------ tempo → mundo ------------------------------ */

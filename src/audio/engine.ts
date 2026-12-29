@@ -2,7 +2,7 @@
  *  BLOOP AUDIO — motor compartilhado (WebAudio, 100% sintetizado).
  *
  *  UM AudioContext para o app inteiro. Barramentos:
- *    music (Música)  ─► musicDuck ─┐
+ *    music (Música)  ─► porta (lugares.ts) ─► musicDuck ─┐
  *    sfx   (Efeitos) ◄─ ui, amb ───┼─► master (Volume) ─► limitador ─► saída
  *    voice (vozes, segue Efeitos) ─┘
  *  Cada barramento tem um envio de reverb próprio (o reverb fica ANTES do
@@ -91,6 +91,8 @@ export class Engine {
   musicIn!: GainNode;
   musicRev!: GainNode;
   private musicGain!: GainNode;
+  /** aberta só nas telas de música (src/audio/lugares.ts) */
+  private musicGate!: GainNode;
   private musicDuck!: GainNode;
   /** entrada do barramento de efeitos */
   sfxIn!: GainNode;
@@ -141,7 +143,9 @@ export class Engine {
     this.musicGain = g();
     this.musicDuck = g();
     this.musicIn.connect(this.musicGain);
-    this.musicGain.connect(this.musicDuck).connect(this.master);
+    this.musicGate = g();
+    this.musicGate.gain.value = this.gateOpen ? 1 : 0;
+    this.musicGain.connect(this.musicGate).connect(this.musicDuck).connect(this.master);
     this.musicRev = g();
     const mConv = c.createConvolver();
     mConv.buffer = makeImpulse(c, 2.0, 2.6, 0.35);
@@ -221,6 +225,40 @@ export class Engine {
     this.voiceGain.gain.setTargetAtTime(save.sound ? Math.max(0.35, curve(this.mix.sfx)) : 0, t, tc);
     // jogos antigos zeram musicIn para silenciar a trilha do app (Monta & Leva); aqui volta ao normal
     this.musicIn.gain.setTargetAtTime(1, t, tc);
+  }
+
+  private gateOpen = true;
+  /** abre ou fecha a Música inteira (inclusive o eco) em ~`sec` segundos */
+  musicOpen(on: boolean, sec = 1): void {
+    this.gateOpen = on;
+    const c = this.ctx;
+    if (!c) return;
+    const p = this.musicGate.gain;
+    const t = c.currentTime;
+    holdParam(p, t);
+    p.setTargetAtTime(on ? 1 : 0, t, sec / 4);
+    if (!on) p.setValueAtTime(0, t + sec * 2);
+  }
+  /** nível da porta da Música (testes): 0 = nada passa */
+  get musicLevel(): number {
+    return this.ctx ? this.musicGate.gain.value : +this.gateOpen;
+  }
+
+  private tap: AnalyserNode | null = null;
+  /** quanto de música está saindo mesmo agora (volume médio 0..1, medido depois da porta) — testes */
+  musicRms(): number {
+    const c = this.ctx;
+    if (!c) return 0;
+    if (!this.tap) {
+      this.tap = c.createAnalyser();
+      this.tap.fftSize = 32768;
+      this.musicGate.connect(this.tap);
+    }
+    const d = new Float32Array(this.tap.fftSize);
+    this.tap.getFloatTimeDomainData(d);
+    let s = 0;
+    for (const x of d) s += x * x;
+    return Math.sqrt(s / d.length);
   }
 
   /** abaixa a música (e o ambiente) por `hold` s; amount 0..1 = quanto tira */

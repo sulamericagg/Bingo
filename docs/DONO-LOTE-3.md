@@ -303,7 +303,7 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] M7 Reutilizar: um machado só, o 3D que já existe (`src/3d/model/camp.ts`), mudando textura e dano por material. O mesmo para toda ferramenta, em todos os jogos. Nada de criar outro.
 - [ ] M8 Nado do Mundo refeito com o módulo comum de água.
 ### Som (S)
-- [ ] S1 Música só em tela de início, menu, sala e abertura; cada jogo com a sua. Durante o jogo: nenhuma música. Exceção: Banda, que é jogo de música.
+- [x] S1 Música só em tela de início, menu, sala e abertura; cada jogo com a sua. Durante o jogo: nenhuma música. Exceção: Banda, que é jogo de música.
 - [ ] S2 Rádio do veículo ligado: a música do jogo para.
 - [ ] S3 Efeitos gravados, com licença livre: motor, pneu, freada, seta, carro passando, cidade, gente conversando sem se entender, vento, chuva, água, bichos.
 - [ ] S4 Som inteligente: dentro da cabine, casa ou caverna abafa o de fora; vidro aberto deixa entrar; eco conforme o lugar; embaixo da água, surdo.

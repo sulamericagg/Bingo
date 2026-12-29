@@ -5,6 +5,8 @@
  *    music.setIntensity(0..1)    atalho: >0.55 = tension
  *    music.sting('win')          vinheta no tom/timbre do tema atual (abaixa a música)
  *    music.pause()/resume()      ex.: tela de pausa do jogo
+ *  Pedir um tema não garante que ele toque: a música só sai nas telas de início, sala e abertura
+ *  (src/audio/lugares.ts). Durante o jogo o pedido fica guardado e vale quando o menu voltar.
  * ============================================================ */
 import { engine, makeImpulse } from '../engine';
 import { Deck, playSting, type MState, type StingId, type Theme } from './player';
@@ -18,6 +20,8 @@ let wanted: string | null = null;
 let state: MState = 'calm';
 let revertTimer = 0;
 let paused = false;
+/** jogando ou com o rádio ligado (src/audio/lugares.ts): o tema fica escolhido, mas ninguém toca */
+let held = false;
 const stateCbs = new Set<(s: MState) => void>();
 
 function tick(): void {
@@ -46,6 +50,14 @@ function stopTimer(): void {
   timer = 0;
 }
 
+/** o tema que está tocando sai em `fade` s */
+function drop(t: number, fade: number): void {
+  if (!deck) return;
+  deck.fadeOut(t, fade);
+  fading.push({ d: deck, until: t + fade * 1.6 });
+  deck = null;
+}
+
 export const music = {
   /** tema atual pedido (mesmo antes de o áudio destravar) */
   get theme(): string | null {
@@ -56,7 +68,7 @@ export const music = {
   },
   play(id: string | null, fade = 1.2): void {
     if (id && !THEMES[id]) id = null;
-    if (id === wanted && (deck || !engine.ctx)) return;
+    if (id === wanted && (deck || held || !engine.ctx)) return;
     wanted = id;
     if (state !== 'calm') {
       state = 'calm';
@@ -74,17 +86,29 @@ export const music = {
       return;
     }
     const t = c.currentTime + 0.05;
-    if (deck) {
-      deck.fadeOut(t, fade);
-      fading.push({ d: deck, until: t + fade * 1.6 });
-      deck = null;
-    }
-    if (!id) return;
+    drop(t, fade);
+    if (!id || held) return;
     const th = THEMES[id];
     const d = new Deck(th, c, engine.musicIn, engine.musicRev, t + (fading.length ? fade * 0.4 : 0.05));
     d.fadeIn(t, fading.length ? fade : 0.6);
     deck = d;
     startTimer();
+  },
+  /** true = cala (o tema escolhido fica guardado); false = o tema atual recomeça do início */
+  hold(on: boolean, fade = 1): void {
+    if (on === held) return;
+    held = on;
+    const c = engine.ctx;
+    if (on) {
+      if (c) drop(c.currentTime + 0.02, fade);
+      return;
+    }
+    const id = wanted;
+    wanted = null;
+    music.play(id, fade);
+  },
+  get held(): boolean {
+    return held;
   },
   setState(s: MState, o: { bars?: number } = {}): void {
     clearTimeout(revertTimer);
@@ -112,7 +136,8 @@ export const music = {
     const c = engine.ctx;
     if (!c || c.state !== 'running') return;
     const th = THEMES[wanted ?? ''] ?? THEMES.hub;
-    const dur = playSting(th, kind, c, engine.musicIn, engine.musicRev, c.currentTime + 0.03);
+    // no meio do jogo a vinheta curta (venceu, subiu de nível) é um efeito: sai pelos Efeitos
+    const dur = playSting(th, kind, c, held ? engine.sfxIn : engine.musicIn, held ? engine.sfxRev : engine.musicRev, c.currentTime + 0.03);
     engine.duck(0.6, dur * 0.8, 0.8);
   },
   pause(): void {

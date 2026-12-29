@@ -2,8 +2,33 @@
 
 > "O segredo é música e sons deliciosos — cada jogo com o SEU som."
 
-Tudo é **sintetizado** (WebAudio), sem arquivos de áudio, nada copiado de outros jogos/marcas.
+Sintetizado (WebAudio) ou **gravação CC0** (seção 0.2), nada copiado de outros jogos/marcas. Sem o arquivo gravado, vale a síntese.
 Código: `src/audio/` · audição: `scripts/dev/audio.html` · render/estatísticas: `scripts/dev/audio-render.mjs`.
+
+---
+
+## 0. Regras do dono (valem para todo jogo novo)
+
+### 0.1 Música só fora do jogo · `src/audio/lugares.ts`
+- Toca na **abertura**, na **sala** de espera e no **menu** ou tela de início, cada jogo com o seu tema. Jogando: **nenhuma**.
+- Quem decide é a tela, num lugar só: `lugares.ts` tem a lista de telas com música e fecha a porta do barramento de Música.
+  Nenhum jogo avisa nada, e `music.play()` no meio da partida só escolhe o tema da próxima tela.
+- Tela nova com música: `data-musica="sala"` (ou `menu`, `abertura`) no elemento. Tela que cobre o menu e quer silêncio: `data-musica="nao"`.
+- Trilha própria (Jangada, Monta & Leva) tem de sair por `audio.musicBus`, senão escapa da regra. Exceção: a Banda.
+- Pausa no meio da partida não é menu: continua sem música.
+- Teste: `node scripts/qa/musica.mjs [jogos]` mede o volume que sai depois da porta, na tela de início, jogando e de volta ao menu.
+
+### 0.2 Sons gravados · `src/audio/gravados/`
+- Um mp3 mono de 32 kHz por banco, com as amostras em fila, e `indice.json` dizendo onde está cada uma. Só é baixado quando um
+  jogo pede um som dele (`rec: 'banco.som'` na receita). Se faltar ou demorar, toca a síntese de antes.
+- Montagem: `python3 -I scripts/som/monta.py PASTA_DOS_ORIGINAIS [banco]`; o corte e a mistura de cada som estão em `scripts/som/receitas.py`.
+- Teste: `node scripts/qa/sons.mjs [bancos]` mede pico, volume, estalo no começo e no fim, emenda dos laços e repetição.
+- Passos: `stepSound(piso, volume, pé, andar)` e `FpSteps` (`src/3d/fpkit/steps.ts`). O sorteio nunca repete as duas últimas amostras.
+
+**Origem e licença.** Todas são gravações do Freesound com licença **CC0 1.0** (domínio público), obtidas pelo conjunto de dados
+FSD50K (Fonseca e outros, Zenodo 4060432), que traz a licença e o autor de cada uma. A licença foi conferida nesses metadados
+oficiais, clipe por clipe. A página do Freesound **não** foi aberta: o site pede que robôs não entrem. Os endereços estão aí para conferência.
+
 
 ---
 

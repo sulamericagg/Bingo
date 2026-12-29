@@ -390,6 +390,125 @@ const T: Theme[] = [
       { role: 'perc', inst: 'brush', vol: 0.6, pat: 'x.x.x.x.x.x.x.x.', st: { calm: 1, tension: 1, victory: 1 } },
     ],
   },
+  {
+    // Ouro Truck: estrada aberta de manhã — violão batido, baixo andando, assobio
+    id: 'ouro',
+    db: 2,
+    name: 'Ouro Truck — Pé na estrada',
+    bpm: 106,
+    root: 55, // Sol mixolídio
+    mode: MODES.mixo,
+    prog: [0, 3, 0, 4, 0, 3, 6, 0],
+    swing: 0.12,
+    seed: 2101,
+    parts: [
+      { role: 'arp', inst: 'guitar', vol: 0.85, oct: 0, pat: 'x..xx.x.x..xx.x.', order: [0, 2, 1, 2], st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'bass', inst: 'pluckBass', vol: 0.85, pat: 'x...o...x...o...', st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'lead', inst: 'whistle', vol: 0.5, oct: 1, dens: 0.35, st: { calm: 0.9, tension: 1, victory: 1 } },
+      { role: 'counter', inst: 'accordion', vol: 0.4, oct: 0, dens: 0.25, st: { tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'brush', vol: 0.6, pat: 'x.x.x.x.x.x.x.x.', st: { calm: 0.8, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'kick', vol: 0.55, pat: 'x.......x.......', st: { calm: 0.8, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'rim', vol: 0.45, pat: '....x.......x...', st: { calm: 0.8, tension: 1, victory: 1 } },
+    ],
+  },
+  {
+    // Mundo Bloop: manhã sem pressa num mundo de blocos — piano elétrico espaçado, harpa, flauta longe
+    id: 'mundo',
+    db: 2,
+    name: 'Mundo Bloop — Primeiro amanhecer',
+    bpm: 76,
+    root: 62, // Ré lídio
+    mode: MODES.lydian,
+    prog: [0, 4, 3, 0, 5, 3, 1, 4],
+    sev: true,
+    seed: 2202,
+    parts: [
+      { role: 'pad', inst: 'padWarm', vol: 0.6, st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'chord', inst: 'epiano', vol: 0.6, pat: 'x.........x.....', len: 8, st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'arp', inst: 'harp', vol: 0.5, oct: 0, pat: '....x..x....x..x', order: [2, 1, 0, 1], st: { calm: 0.8, tension: 1, victory: 1 } },
+      { role: 'lead', inst: 'flute', vol: 0.5, oct: 1, dens: 0.22, st: { calm: 0.9, tension: 1, victory: 1 } },
+      { role: 'bass', inst: 'roundBass', vol: 0.6, pat: 'x...............', st: { calm: 1, tension: 1, victory: 1 } },
+    ],
+  },
+  {
+    // Jangada: maré mansa — violão de praia, tambor de aço, chocalho
+    id: 'jangada',
+    db: 2,
+    name: 'Jangada — Maré da manhã',
+    bpm: 98,
+    root: 65, // Fá maior
+    mode: MODES.major,
+    prog: [0, 5, 3, 4, 0, 5, 1, 4],
+    swing: 0.1,
+    seed: 2303,
+    parts: [
+      { role: 'arp', inst: 'guitar', vol: 0.75, oct: 0, pat: 'x.xx.xx.x.xx.xx.', order: [0, 1, 2, 1], st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'lead', inst: 'steel', vol: 0.7, oct: 1, dens: 0.38, st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'bass', inst: 'roundBass', vol: 0.85, pat: 'x.....x...o.....', st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'shaker', vol: 0.6, pat: 'x.xxx.xxx.xxx.xx', st: { calm: 0.7, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'bongo', vol: 0.5, pat: 'x..x..x...x.x...', st: { calm: 0.7, tension: 1, victory: 1 } },
+    ],
+  },
+  {
+    // Anomalias: corredor vazio de noite — curioso, sem susto: caixinha de música, baixo de dedo, pratinho
+    id: 'anomalias',
+    db: 2,
+    name: 'Anomalias — Luz piscando',
+    bpm: 80,
+    root: 57, // Lá dórico
+    mode: MODES.dorian,
+    prog: [0, 0, 3, 5],
+    sev: true,
+    swing: 0.18,
+    seed: 2404,
+    parts: [
+      { role: 'pad', inst: 'padDark', vol: 0.6, len: 16, st: { calm: 1, tension: 1, victory: 0.6 } },
+      { role: 'bass', inst: 'pluckBass', vol: 0.8, pat: 'x..x....x..x..o.', st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'arp', inst: 'musicbox', vol: 0.5, oct: 1, pat: 'x.....x...x.....', order: [0, 2, 1, 2], st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'lead', inst: 'vibes', vol: 0.6, oct: 1, dens: 0.25, st: { calm: 0.9, tension: 0.6, victory: 1 } },
+      { role: 'perc', inst: 'brush', vol: 0.5, pat: 'x...x.x.x...x.x.', st: { calm: 0.8, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'snap', vol: 0.45, pat: '....x.......x...', st: { calm: 0.8, tension: 1, victory: 1 } },
+    ],
+  },
+  {
+    // Mercadinho: manhã de feira — tuba, clarinete, prato de escovinha
+    id: 'mercadinho',
+    db: 5,
+    name: 'Mercadinho — Abrindo a porta',
+    bpm: 112,
+    root: 63, // Mi♭ maior
+    mode: MODES.major,
+    prog: [0, 5, 1, 4],
+    sev: true,
+    swing: 0.2,
+    seed: 2505,
+    parts: [
+      { role: 'bass', inst: 'tuba', vol: 0.7, pat: 'x.......o.......', st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'chord', inst: 'marimba', vol: 0.55, pat: '....x..x....x...', len: 2, st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'lead', inst: 'clarinet', vol: 0.6, oct: 0, dens: 0.42, st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'brush', vol: 0.6, pat: 'x.x.x.x.x.x.x.x.', st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'wood', vol: 0.35, pat: '......x.......x.', st: { tension: 1, victory: 1 } },
+    ],
+  },
+  {
+    // Banda: só na tela de início (as canções do jogo tocam por fora) — ensaio de garagem
+    id: 'band',
+    db: 2,
+    name: 'Banda — Ensaio',
+    bpm: 118,
+    root: 64, // Mi mixolídio
+    mode: MODES.mixo,
+    prog: [0, 6, 3, 0],
+    seed: 2606,
+    parts: [
+      { role: 'chord', inst: 'guitar', vol: 0.7, pat: 'x..x..x.x..x....', len: 2, st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'bass', inst: 'pluckBass', vol: 0.9, pat: 'x.x...x.x.x..x..', st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'lead', inst: 'epiano', vol: 0.55, oct: 1, dens: 0.35, st: { calm: 0.9, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'kick', vol: 0.65, pat: 'x.....x.x.......', st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'snare', vol: 0.4, pat: '....x.......x...', st: { calm: 1, tension: 1, victory: 1 } },
+      { role: 'perc', inst: 'hat', vol: 0.4, pat: 'x.x.x.x.x.x.x.x.', st: { calm: 1, tension: 1, victory: 1 } },
+    ],
+  },
 ];
 
 export const THEMES: Record<string, Theme> = Object.fromEntries(T.map((t) => [t.id, t]));
