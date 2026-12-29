@@ -477,7 +477,7 @@ export class Ouro implements MiniGameHandle {
         ],
       };
     return {
-      title: cargoName(j.cargo),
+      title: cargoName(j.leva ?? j.cargo),
       rows: [
         [t('ouro.weight', 'Peso'), `${d.tons} t`],
         [t('ouro.to', 'Destino'), TOWNS[j.to]],

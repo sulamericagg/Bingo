@@ -34,7 +34,7 @@ export class Room {
     this.el = h(
       'oe-room',
       `<div class="oe-rw" data-touch-ignore><div class="oe-rt"><b>${esc(t('ouro.r.wait', 'Esperando outros jogadores'))}</b><div>${I.clock}<i>45</i><button data-k="cancel">${esc(t('ouro.r.cancel', 'Cancelar'))}</button></div></div>
-      <div class="oe-rl"><div class="oe-rc">${cargoPic(j.cargo, 128)}</div><dl>${line(t('ouro.r.firm', 'Empresa'), esc(j.firm ?? ''))}${line(t('ouro.r.to', 'Entrega'), `${esc(TOWNS[j.to])} / ${fmt(paperOf(j))} km`)}${line(t('ouro.r.cargo', 'Carga'), esc(cargoName(j.cargo)))}${line(t('ouro.r.pay', 'Ganho'), `${fmt(j.pay)}${COIN}`)}</dl></div>
+      <div class="oe-rl"><div class="oe-rc">${cargoPic(j.leva ?? j.cargo, 128)}</div><dl>${line(t('ouro.r.firm', 'Empresa'), esc(j.firm ?? ''))}${line(t('ouro.r.to', 'Entrega'), `${esc(TOWNS[j.to])} / ${fmt(paperOf(j))} km`)}${line(t('ouro.r.cargo', 'Carga'), esc(cargoName(j.leva ?? j.cargo)))}${line(t('ouro.r.pay', 'Ganho'), `${fmt(j.pay)}${COIN}`)}</dl></div>
       <div class="oe-rr"><p>${esc(t('ouro.r.total', 'Total de jogadores'))}<b>0</b></p><div class="oe-rp"></div></div></div>`,
     );
     this.list = this.el.querySelector('.oe-rp')!;

@@ -6,7 +6,9 @@ import { remoto } from '../../games/ouro/remoto';
 import type { Mapa } from '../../games/ouro/mapa';
 import type { Jogo, Trajeto } from '../../games/ouro/trajeto';
 import { PECA } from '../../3d/road/look';
+import { usaAtlas } from '../../3d/road/parceiros';
 import type { Solids } from '../../3d/road/solids';
+import universo from '../arte/universo.webp';
 import { Acontece, type Tipo } from './acontece';
 import { Balsa, Terra } from './amazonia';
 import { CASAS, malhaCasa } from './casario';
@@ -49,7 +51,8 @@ export const mapa: Mapa = {
   },
   // o mesmo tamanho que a rota terá: a escala mais os dois pátios
   dirige: (km) => Math.round((km / ESCALA + 0.7) * 10) / 10,
-  abre(job, s): Trajeto & { resumo(): { terra: number; balsas: number; pontes: number; madeira: number } } {
+  abre(job, s): Trajeto & { resumo(): { terra: number; balsas: number; pontes: number; madeira: number }; vida(): Acontece | null; outdoors(): { s: number; lado: 1 | -1; i: number }[] } {
+    usaAtlas(universo);
     const { rota, road, look, lugares } = viagem([L[job.from].id, L[job.to].id], ESCALA, s, job.seed);
     let gado: Gado | null = null;
     let vida: Acontece | null = null;
@@ -128,6 +131,9 @@ export const mapa: Mapa = {
         return s === undefined || s === null ? null : { br: rota.rodovia(s), km: Math.round(rota.km(s) / 1000) };
       },
       chama: () => vida?.chama(),
+      /** o que está acontecendo (conferência) */
+      vida: () => vida,
+      outdoors: () => lugares.outdoors,
       shift(dx, dz) {
         gado?.shift();
         vida?.shift(dx, dz);

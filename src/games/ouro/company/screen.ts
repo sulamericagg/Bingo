@@ -223,7 +223,7 @@ export class Office {
     const e = this.el.querySelector<HTMLElement>('.oe-goal')!;
     const gold = this.freights.gold;
     if (this.card && gold && !g.done) {
-      e.innerHTML = `<button class="oe-ev" data-k="gold">${cargoPic(gold.cargo, 84)}<b>${esc(cargoName(gold.cargo))}</b><span>${I.car}${esc(t('ouro.double', 'Paga o dobro'))}</span></button>`;
+      e.innerHTML = `<button class="oe-ev" data-k="gold">${cargoPic(gold.leva ?? gold.cargo, 84)}<b>${esc(cargoName(gold.leva ?? gold.cargo))}</b><span>${I.car}${esc(t('ouro.double', 'Paga o dobro'))}</span></button>`;
       return;
     }
     e.innerHTML = `<small>${esc(t('ouro.goal', 'Objetivo'))}</small><b>${esc(goalText(g.kind, g.need))}</b><i><u style="width:${(g.have / g.need) * 100}%"></u><s>${fmt(g.have)}/${fmt(g.need)}</s></i>${g.done ? `<button class="oe-claim" data-k="claim">${esc(t('ouro.claim', 'Receber'))} ${fmt(g.prize)}${COIN}</button>` : `<span class="oe-prz">${fmt(g.prize)}${COIN}</span>`}`;

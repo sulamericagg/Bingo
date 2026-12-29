@@ -7813,6 +7813,8 @@ export default {
   "ouro.c.forno": "Tungku industri",
   "ouro.c.movel": "Sofa",
   "ouro.c.racao": "Pakan ternak",
+  "ouro.c.embalagem": "Kemasan",
+  "ouro.c.cosmetico": "Kosmetik",
   "ouro.c.remedio": "Obat",
   "ouro.c.tijolo": "Bata",
   "ouro.c.trator": "Buldoser",

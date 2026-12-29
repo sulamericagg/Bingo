@@ -7813,6 +7813,8 @@ export default {
   "ouro.c.forno": "工业窑炉",
   "ouro.c.movel": "沙发",
   "ouro.c.racao": "饲料",
+  "ouro.c.embalagem": "包装材料",
+  "ouro.c.cosmetico": "化妆品",
   "ouro.c.remedio": "药品",
   "ouro.c.tijolo": "砖块",
   "ouro.c.trator": "推土机",

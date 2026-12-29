@@ -486,3 +486,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T29** Triângulo de verdade (faixa larga vermelha, borda refletiva), porta-malas aberto, capô levantado, pisca-alerta.
 - **T30** Lavoura ao longe não pode ser faixa verde lisa de borda reta. Rio correndo para um lado, com espuma, onda e esteira nos pilares. Ponte com sujeira, limo, escorrido, ferrugem e pichação leve.
 - **T31** Tudo que é sinalização é refletivo como na vida real: placa, pintura da pista, olho de gato, balizador, faixa de carreta, placa de carro, cone, triângulo e colete acendem quando o farol (qualquer farol) bate, e apagam fora dele.
+- **T32** Caminhão tombado refeito: parte de baixo toda detalhada, baú amassado e rasgado, portas de trás abertas por onde a carga saiu, vidro quebrado, peças no chão. Viatura azul com faixa amarela e giroflex, ambulância de resgate, moto, policial de colete (fotos em /home/user/ref-ouro/acidente).

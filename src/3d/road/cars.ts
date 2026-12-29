@@ -261,6 +261,8 @@ export interface Car {
   len: number;
   luz: { x: number; yf: number; zf: number; yr: number; zr: number };
   pesado?: boolean;
+  /** caminhão de baú grande: pode levar a pintura de uma empresa (parceiros.ts) */
+  bau?: boolean;
   /** troca a cor da lataria (só os carros do trânsito) */
   paint?: (hex: number) => void;
 }
@@ -308,7 +310,7 @@ export function pesado(q: 'onibus' | Leito, col: number, id = 90): Car {
       g.add(m);
       wheels.push(m);
     });
-  return { root, wheels, r: M.r, box: true, pesado: true, len: M.len, luz: bus ? { x: 0.95, yf: 0.86, zf: 6.3, yr: 1.25, zr: -6.25 } : { x: 0.92, yf: 0.78, zf: 5.45, yr: 0.86, zr: -5.34 } };
+  return { root, wheels, r: M.r, box: true, bau: q === 'bau', pesado: true, len: M.len, luz: bus ? { x: 0.95, yf: 0.86, zf: 6.3, yr: 1.25, zr: -6.25 } : { x: 0.92, yf: 0.78, zf: 5.45, yr: 0.86, zr: -5.34 } };
 }
 /** cores de frota de verdade: quase tudo branco, prata, cinza e preto; as outras são poucas e apagadas (cor viva entrega defeito) */
 const FLEET: [number, number][] = [

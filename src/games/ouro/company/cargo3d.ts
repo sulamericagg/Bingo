@@ -5,7 +5,7 @@ import { Mb, rpoly, type P3 } from '../../../3d/model/mb';
 import { clod, mound } from '../../../3d/model/parts';
 import { t } from '../../../i18n';
 import { defineThumbs, itemThumb } from '../../../ui/itemthumb';
-import { CARGO, type Cargo } from '../freight';
+import { CARGO, type Cargo, type Leva } from '../freight';
 
 const SOFT: Surf = [0.85, 0, 0, 0];
 const WOOD = 0xc08a4e;
@@ -68,7 +68,16 @@ export function engine(b: Mb, stage = 1): void {
   for (let i = 0; i < 5; i++) b.at(0, 0.56, 0.5, () => b.box(0.07, 0.24, 0.012, 0, 0.13, 0, 0), 0, 0, (i / 5) * Math.PI * 2);
   if (stage > 1) for (const z of [-0.2, 0.2]) b.use(S.chrome, 0xe6e9ec).lathe([[0, 0], [0.09, 0], [0.12, 0.16], [0.1, 0.17], [0.07, 0.05], [0, 0.05]], 'y', -0.16, 0.78, z, 18);
 }
-const DRAWS: Record<Cargo, (b: Mb) => void> = {
+const DRAWS: Record<Cargo | Leva, (b: Mb) => void> = {
+  // caixas de papelão fechadas com fita
+  embalagem: (b) => {
+    for (const [x, y, z, w] of [[-0.3, 0.21, 0, 0.56], [0.3, 0.21, 0, 0.56], [-0.05, 0.62, 0, 0.66]]) b.use(SOFT, 0xc79a63).box(w, 0.4, 0.8, x, y, z, 0.012).use(SOFT, 0xe6d3a8).box(0.09, 0.405, 0.805, x, y, z, 0.004);
+  },
+  // caixas cor-de-rosa com três frascos em cima
+  cosmetico: (b) => {
+    for (const x of [-0.29, 0.29]) b.use(SOFT, 0xff8cc0).box(0.55, 0.4, 0.8, x, 0.21, 0, 0.02).use(SOFT, 0xfff4f8).box(0.555, 0.12, 0.805, x, 0.21, 0, 0.004);
+    for (const [x, h, k] of [[-0.3, 0.42, 0xff5fa2], [0.02, 0.32, 0xffd3e6], [0.32, 0.5, 0xd63384]]) b.use([0.25, 0, 0, 0], k).cyl(0.12, h, 'y', x, 0.42 + h / 2, 0.08, 20, 0.03).use([0.3, 0.6, 0, 0], 0xe8b86a).cyl(0.07, 0.12, 'y', x, 0.48 + h, 0.08, 16, 0.015);
+  },
   graos: (b) => sacks(b, 0xd9a441),
   racao: (b) => sacks(b, 0xb0743a),
   adubo: (b) => sacks(b, 0x5aa050),
@@ -261,14 +270,15 @@ defineThumbs('ouro-carga', 1, (id) => {
   const c = id as Cargo;
   return DRAWS[c]
     ? one((b) => {
-        if (!CARGO[c].escort) pallet(b, c === 'madeira' || c === 'tubo' ? 1.36 : 1.3, c === 'madeira' || c === 'tubo' ? 1.4 : 1.1);
+        if (!CARGO[c]?.escort) pallet(b, c === 'madeira' || c === 'tubo' ? 1.36 : 1.3, c === 'madeira' || c === 'tubo' ? 1.4 : 1.1);
         DRAWS[c](b);
       }, 0)
     : null;
 });
-export const cargoPic = (c: Cargo, size: number): string => itemThumb('ouro-carga', c, size);
-export function cargoName(c: Cargo): string {
-  const n: Record<Cargo, string> = {
+export const cargoPic = (c: Cargo | Leva, size: number): string => itemThumb('ouro-carga', c, size);
+export function cargoName(c: Cargo | Leva): string {
+  const n: Record<Cargo | Leva, string> = {
+    embalagem: t('ouro.c.embalagem', 'Embalagens'), cosmetico: t('ouro.c.cosmetico', 'Cosméticos'),
     graos: t('ouro.c.graos', 'Grãos'), areia: t('ouro.c.areia', 'Areia'), adubo: t('ouro.c.adubo', 'Adubo'), brita: t('ouro.c.brita', 'Brita'), cafe: t('ouro.c.cafe', 'Café'), minerio: t('ouro.c.minerio', 'Minério de ouro'),
     racao: t('ouro.c.racao', 'Ração'), leite: t('ouro.c.leite', 'Leite'), fruta: t('ouro.c.fruta', 'Frutas'), tijolo: t('ouro.c.tijolo', 'Tijolos'), madeira: t('ouro.c.madeira', 'Toras'), brinquedo: t('ouro.c.brinquedo', 'Brinquedos'),
     movel: t('ouro.c.movel', 'Sofás'), tubo: t('ouro.c.tubo', 'Tubos'), geladeira: t('ouro.c.geladeira', 'Geladeiras'), vidro: t('ouro.c.vidro', 'Vidros'), remedio: t('ouro.c.remedio', 'Remédios'), motor: t('ouro.c.motor', 'Motores'), combustivel: t('ouro.c.combustivel', 'Combustível'), forno: t('ouro.c.forno', 'Forno industrial'),

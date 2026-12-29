@@ -85,4 +85,5 @@ export default async function ({ M, road, check, MODE }) {
     check('mesma semente e mesmo caminho: trânsito idêntico', A.cars.every((c, i) => c.s === B.cars[i].s && c.off === B.cars[i].off));
   }
   if (MODE === 'sinistro') await (await import('./estrada-sim-sinistro.mjs')).default({ M, road, check, corpo, nota, lat, DT });
+  if (MODE === 'universo') await (await import('./estrada-sim-universo.mjs')).default({ M, road, check, corpo, DT });
 }

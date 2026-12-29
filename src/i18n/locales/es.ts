@@ -7813,6 +7813,8 @@ export default {
   "ouro.c.forno": "Horno industrial",
   "ouro.c.movel": "Sofás",
   "ouro.c.racao": "Pienso",
+  "ouro.c.embalagem": "Embalajes",
+  "ouro.c.cosmetico": "Cosméticos",
   "ouro.c.remedio": "Medicinas",
   "ouro.c.tijolo": "Ladrillos",
   "ouro.c.trator": "Bulldozer",
