@@ -158,7 +158,9 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
           }
           // longarinas e laje por baixo
           b.use(S.concrete, 0x9c968a);
-          run(b, road, a, z, [[HALF - 0.1, -0.42], [-HALF + 0.1, -0.42]], 8, { flip: true });
+          // a laje entra por baixo da mureta: sem fresta entre as duas
+          run(b, road, a, z, [[E - 0.08, -0.22], [E - 0.1, -0.34], [HALF - 0.1, -0.44], [-HALF + 0.1, -0.44], [-E + 0.1, -0.34], [-E + 0.08, -0.22]], 8, { flip: true });
+          run(b, road, a, z, [[E - 0.1, -0.34], [HALF - 0.1, -0.44], [-HALF + 0.1, -0.44], [-E + 0.1, -0.34]], 8, {});
           for (const x of [-4.2, -1.4, 1.4, 4.2])
             run(b, road, a, z, [[x + 0.28, -0.4], [x + 0.22, -1.45], [x + 0.36, -1.6], [x + 0.36, -1.78], [x - 0.36, -1.78], [x - 0.36, -1.6], [x - 0.22, -1.45], [x - 0.28, -0.4]], 8, { crease: 28 });
           // juntas de dilatação
@@ -903,6 +905,22 @@ export class Green {
         const v = 0.7 + sz * 0.45;
         _c.setRGB(v * 0.8, v * 1.08, v * 0.6);
         ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
+      }
+    // cabeceira de ponte: ninguém roça ali, o mato sobe na mureta
+    for (const br of road.bridges)
+      for (const [e, d] of [[br.s0, -1], [br.s1, 1]] as const) {
+        if (e < s0 - 12 || e > s1 + 12) continue;
+        for (let i = 0; i < [10, 16, 26, 32][T]; i++) {
+          const s = e + d * (R() * 9 - 1.5);
+          const lat = (i & 1 ? 1 : -1) * (HALF + 1.15 + R() * 2.4);
+          const sz = R();
+          if (s < s0 || s >= s1) continue;
+          road.sample(s, O);
+          const sc = 0.55 + sz * 0.7;
+          _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, road.terrain(s, lat, O[1]) - 0.08, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, sz * 40), _s.set(sc, sc * (1 + R() * 0.7), sc));
+          _c.setRGB(0.66 + sz * 0.3, 0.86 + sz * 0.3, 0.55);
+          ids.push(F.field.add(this.low[1 + (i % 3 ? 0 : 1)], _m, _c));
+        }
       }
     // pé de cerca: ali a roçadeira não chega e o boi não alcança, o capim fica alto
     if (look?.cerca)

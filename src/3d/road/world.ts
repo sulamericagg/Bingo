@@ -205,7 +205,10 @@ export class RoadWorld {
     grp.add(ground);
     st.step = 'fixo';
     yield;
-    own(structures(road, sA, sB, tier), solidMat());
+    const fixo = structures(road, sA, sB, tier);
+    const temPonte = !!fixo && road.bridges.some((br) => !br.feitio && br.s1 > sA - 20 && br.s0 < sB + 20);
+    if (temPonte) marcaPonte(road, fixo!, sA, sB);
+    own(fixo, temPonte ? pontVelha() : solidMat());
     st.step = 'ponte';
     yield;
     for (const br of road.bridges) {
