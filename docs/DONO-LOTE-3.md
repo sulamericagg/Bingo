@@ -483,3 +483,5 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T26** Bitrem, rodotrem e tritrem (o maior). Os reboques da frente terminam em quinta roda, como a traseira do cavalo; o último termina normal, sem encaixe. Tamanhos reais.
 - **T27** Carga agrícola: colheitadeira, plantadeira, pulverizador, na prancha com escolta.
 - **T28** Caixa de cozinha na carreta como nas 5 fotos (/home/user/ref-ouro/cozinha): baú preto embaixo da carga, tampa que desce por corrente e vira mesa, armário de madeira, fogareiro de duas bocas, panelas, geladeira de caminhão, garrafa térmica, tonel de água, banquinho.
+- **T29** Triângulo de verdade (faixa larga vermelha, borda refletiva), porta-malas aberto, capô levantado, pisca-alerta.
+- **T30** Lavoura ao longe não pode ser faixa verde lisa de borda reta. Rio correndo para um lado, com espuma, onda e esteira nos pilares. Ponte com sujeira, limo, escorrido, ferrugem e pichação leve.
