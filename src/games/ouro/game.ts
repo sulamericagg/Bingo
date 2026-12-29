@@ -37,11 +37,15 @@ import { host } from './host';
 import { bend, bent, drain, rimCost, tire, trueRims, wearFx, wearOf } from './wear';
 import { graficoHtml, ouveAjustes, somHtml } from './ajustes';
 import { Hud, type Stage } from './hud';
+import type { Posto } from './posto/parada';
+import { cansaco, corpoDe, respostaVolante } from './posto/energia';
+import { Medidores } from './posto/medidores';
 import { consumePartySeat, partySeat, type PartySeat } from '../../party/contract';
 import { Convoy } from './convoy';
 import { F, Mates, sayRig } from './mates';
 import { remoto } from './remoto';
 import { START } from './route';
+import type { Stop } from '../../3d/road/road';
 import { noteTrip, openTrip } from './trip';
 import { fresh, load, store, type SaveFile, type Slot } from './save';
 
@@ -417,6 +421,7 @@ export class Ouro implements MiniGameHandle {
       this.pop = pushBack(() => {
         arm();
         if (this.stage === 'conta') return;
+        if (this.stage === 'posto') return this.posto?.recua();
         if (this.stage === 'patio') return this.office?.back() ? undefined : this.menu();
         if (this.pauseBack) this.pauseBack();
         else this.pause(!this.paused);
@@ -686,6 +691,8 @@ export class Ouro implements MiniGameHandle {
     const d = this.drive!;
     d.setShift(false);
     this.set('dirigir');
+    this.corpo ??= new Medidores(this.wrap, corpoDe(this.sv!));
+    void this.bracos();
     d.ctl.brake = 0;
     d.ctl.sel = 1;
     d.hand = d.hazard = false;
@@ -754,6 +761,8 @@ export class Ouro implements MiniGameHandle {
     if (d.lost) return this.rescue();
     if (d.fuel <= 0) return this.tank(0.3, 260);
     if (!this.arrived) {
+      const vaga = this.vaga;
+      if (vaga) return void this.encosta(vaga);
       const g = this.pump;
       if (g) return this.tank(1, g);
       const p = d.pedido;
@@ -1034,9 +1043,59 @@ export class Ouro implements MiniGameHandle {
     d.truck.sw.press = 0.3;
     sfx.click();
   }
+  /** parado no pátio do posto: descer, abastecer, lavar… (posto/parada.ts) */
+  posto: Posto | null = null;
+  private postoT = 0;
+  /** onde saiu do posto: não abre de novo sozinho antes de andar 30 m */
+  private postoS = -1e9;
+  private get vaga(): Stop | null {
+    const { rig, road } = this.drive!;
+    if (Math.abs(rig.v) > 0.3 || !rig.coupled || this.arrived || this.job === null) return null;
+    return road.stops.find((q) => q.kind === 'station' && Math.abs(q.s - rig.s) < (q.half ?? 62) - 8 && rig.lat * q.side > road.half + 2.2) ?? null;
+  }
+  private async encosta(stop: Stop): Promise<void> {
+    const d = this.drive!;
+    this.set('posto');
+    d.ctl.gas = d.ctl.steer = d.ctl.cruise = 0;
+    d.ctl.brake = 1;
+    const { Posto } = await import('./posto/parada');
+    if (this.drive !== d || this.stage !== 'posto') return;
+    const s = this.sv!;
+    this.posto = new Posto({
+      drive: d, renderer: this.r!, wrap: this.wrap, slot: s, stop, tier: this.gov.tier,
+      sujo: (v) => (v === undefined ? (mine(s).dirt ?? 0) : ((mine(s).dirt = v), this.use(), v)),
+      bomba: () => this.pump,
+      enche: (g) => this.tank(1, g),
+      guarda: () => this.keep(),
+      sai: () => this.larga(),
+    });
+  }
+  /** energia e sede (posto/energia.ts) */
+  private corpo: Medidores | null = null;
+  /** mãos do motorista escolhido no volante */
+  private async bracos(): Promise<void> {
+    const d = this.drive!;
+    d.bracos?.dispose();
+    d.bracos = null;
+    const { Bracos } = await import('./posto/bracos');
+    const b = await Bracos.make(d, this.sv?.firm?.face ?? -1, this.gov.tier);
+    if (this.drive !== d) return b.dispose();
+    d.bracos = b;
+  }
+  private larga(): void {
+    this.posto?.fecha();
+    this.posto = null;
+    if (this.stage !== 'posto') return;
+    this.postoS = this.drive!.rig.s;
+    this.postoT = 0;
+    this.drive!.ctl.brake = 0;
+    this.set('dirigir');
+    this.fit();
+  }
   paint(dt: number): void {
     const d = this.drive!;
     if (this.stage === 'patio') return this.office?.paint(dt, this.wrap.clientWidth || 1, this.wrap.clientHeight || 1);
+    if (this.posto?.pinta(dt, this.wrap.clientWidth || 1, this.wrap.clientHeight || 1)) return;
     d.pose(dt);
     d.render(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, dt);
   }
@@ -1049,7 +1108,10 @@ export class Ouro implements MiniGameHandle {
       const ramp = (v: number, on: boolean, up: number) => (on ? Math.min(1, v + dt * up) : Math.max(0, v - dt * 5));
       c.gas = ramp(c.gas, i.gas, 2.2);
       c.brake = ramp(c.brake, i.brake, 2.6);
-      c.steer = i.steer;
+      // com sono o volante responde devagar, mas responde sempre
+      const mole = this.corpo ? cansaco(this.corpo.corpo) : 0;
+      c.steer = mole > 0 ? c.steer + (i.steer - c.steer) * Math.min(1, dt * respostaVolante(this.corpo!.corpo)) : i.steer;
+      if (Math.abs(d.rig.v) > 0.5 && !this.paused) this.corpo?.passo(dt, d.dark);
       // pisou com o motor desligado: a partida é automática
       if (i.gas && !d.engine.running) this.crank();
       // no comboio a pausa não congela a estrada dos outros: este caminhão freia e vira fantasma
@@ -1086,6 +1148,7 @@ export class Ouro implements MiniGameHandle {
     }
     if (this.stage === 'carga' && d.load === 1) this.road(!d.rig.coupled);
     if (this.stage === 'fim' && d.load === 0) this.pay();
+    if (this.stage === 'posto') this.posto?.passo(dt);
     if (this.stage !== 'dirigir') return;
     // viagem retomada com o caminhão já quebrado
     if (d.rig.dmg >= 100 && !d.broken) {
@@ -1110,8 +1173,12 @@ export class Ouro implements MiniGameHandle {
     if (this.wait <= 0) {
       this.wait = 0.1;
       const help = { icon: 'warning' as const, label: t('gb.rp.callHelp', 'Chamar socorro') };
-      const gas = this.pump;
-      hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${fmt(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
+      const vaga = this.vaga;
+      this.postoT = vaga && Math.abs(d.rig.s - this.postoS) > 30 && !this.paused ? this.postoT + 0.1 : 0;
+      if (vaga && this.postoT > 0.8) return void this.encosta(vaga);
+      const gas = vaga ? 0 : this.pump;
+      if (vaga) hud.action({ icon: 'fuel', label: t('ouro.p.posto', 'Posto') });
+      else hud.action(this.lostT > 2.5 || d.fuel <= 0 ? help : this.arrived ? { icon: 'dump', label: t('ouro.unload', 'Descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${fmt(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
       if (d.alert?.kind === 'sinistro') {
         if (!this.avisado) this.swap(t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.'), 'warning');
         this.avisado = true;
@@ -1174,7 +1241,7 @@ export class Ouro implements MiniGameHandle {
     const { net } = this;
     const d = this.drive!;
     if (!net || !d.mates) return;
-    const out = this.stage === 'dirigir' || this.stage === 'fim' || this.stage === 'conta';
+    const out = this.stage === 'dirigir' || this.stage === 'posto' || this.stage === 'fim' || this.stage === 'conta';
     const g = d.mates;
     net.pos(dt, out ? d.jobKey : 0, () => sayRig(d.rig, d.road), () => {
       const c = d.ctl;
@@ -1193,7 +1260,7 @@ export class Ouro implements MiniGameHandle {
     const s = this.sv;
     if (!s) return;
     this.saveT = 0;
-    if (!this.net && this.job && this.drive && (this.stage === 'dirigir' || this.stage === 'carga' || this.stage === 'fim')) s.trip = noteTrip(this.drive, this.job, this.sec, this.fines);
+    if (!this.net && this.job && this.drive && (this.stage === 'dirigir' || this.stage === 'posto' || this.stage === 'carga' || this.stage === 'fim')) s.trip = noteTrip(this.drive, this.job, this.sec, this.fines);
     if (this.drive) (s as Slot & { fuel?: number }).fuel = this.drive.fuel;
     s.last = Date.now();
     store(this.file);
@@ -1217,6 +1284,10 @@ export class Ouro implements MiniGameHandle {
   }
   private leave(): void {
     this.keep();
+    this.posto?.fecha();
+    this.posto = null;
+    this.corpo?.dispose();
+    this.corpo = null;
     const { net } = this;
     this.net = null;
     net?.close();
