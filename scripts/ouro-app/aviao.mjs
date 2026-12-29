@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DIST = process.env.DIST ?? fileURLToPath(new URL('../../dist-ouro', import.meta.url));
 const TIPO = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' };
-export const pedidos = { dentro: 0, fora: [] };
+export const pedidos = { dentro: 0, fora: [], letras: new Set() };
 
 async function semRede(ctx) {
   await ctx.route('**/*', (r) => {
@@ -21,6 +21,16 @@ async function semRede(ctx) {
   });
   // os roteiros do jogo procuram a lista de jogos do outro aplicativo; aqui o jogo já abre sozinho
   await ctx.addInitScript(() => (window.__bloop = { launchGame() {}, listGames: () => [{ id: 'ouro' }] }));
+  // adesivo é desenho, não texto do código: anota tudo o que o jogo escreve em qualquer textura
+  await ctx.exposeBinding('__letreiro', (_, s) => void pedidos.letras.add(s));
+  await ctx.addInitScript(() => {
+    const visto = new Set();
+    for (const C of [CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D].filter(Boolean))
+      for (const f of ['fillText', 'strokeText']) {
+        const o = C.prototype[f];
+        C.prototype[f] = function (s, ...r) { if (!visto.has(s)) (visto.add(s), window.__letreiro(String(s))); return o.call(this, s, ...r); };
+      }
+  });
   await ctx.setOffline(true);
 }
 const abre = chromium.launch.bind(chromium);
@@ -34,5 +44,7 @@ chromium.launch = async (o) => {
 process.on('exit', () => {
   console.log(`modo avião: ${pedidos.dentro} arquivos do próprio aplicativo, ${pedidos.fora.length} pedidos para fora`);
   for (const u of new Set(pedidos.fora)) console.log('  pediu fora:', u);
-  if (pedidos.fora.length) process.exitCode ||= 3;
+  const ruins = [...pedidos.letras].filter((l) => /bloop/i.test(l));
+  console.log(`letreiros desenhados: ${pedidos.letras.size}, com Bloop: ${ruins.length ? ruins.join(' | ') : 'nenhum'} (${[...pedidos.letras].filter((l) => l.length > 3).slice(0, 14).join(' | ')})`);
+  if (pedidos.fora.length || ruins.length) process.exitCode ||= 3;
 });

@@ -23,7 +23,9 @@ import { Wreck } from '../../3d/vehicle/wreck';
 import { SCREEN } from '../garimpo/models/semi';
 import { type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
 import { Atmos } from '../garimpo/atmos';
+import { G } from './glyphs';
 import { drawNav } from './nav';
+import { type Alert, Phone } from './phone';
 import type { TrailerParts } from '../garimpo/models/trailers';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
@@ -33,9 +35,12 @@ import { buildCart, dye, haulOf, type Cart, type Haul } from './loads';
 import type { Mates } from './mates';
 import { limitAt, route, slotLat, START } from './route';
 import { Arrows } from '../../3d/road/arrows';
+import { disposeGlass, glassCapture } from '../../3d/gfx';
+import { Radars } from '../../3d/road/radar';
 import type { Box } from '../../3d/road/solids';
 import { BackCam } from '../../3d/vehicle/backcam';
 import { Tailing } from '../../3d/road/escort';
+import { Pilot } from '../../3d/road/pilot';
 import { Loader } from '../../3d/vehicle/loader';
 
 const FOG_OF = [0.0155, 0.0115, 0.0085, 0.0058];
@@ -79,6 +84,20 @@ export class Drive {
   auto = true;
   /** arrasto do jogador: para onde olha */
   look = { yaw: 0, pitch: 0, t: 9 };
+  /** vidro da porta do motorista: aonde vai (0 fechado, 1 aberto) */
+  window = 0;
+  /** segundos de arranque que faltam para o motor pegar */
+  crank = 0;
+  /** aproximação do navegador: 0 longe … 2 perto */
+  zoom = 1;
+  /** telefone do painel: aviso de radar e de posto */
+  readonly phone = new Phone([0.905, 2.475, 5.2], 0.36);
+  radars!: Radars;
+  alert: Alert | null = null;
+  /** passou no radar tantos km/h acima do limite */
+  onFlash: ((over: number, limit: number) => void) | null = null;
+  /** rádio ligado (só para o botão da cabine) */
+  radio = false;
   road!: Road;
   rig!: Rig;
   engine!: Driveline;
@@ -98,6 +117,8 @@ export class Drive {
   private loader: Loader | null = null;
   /** carro de alerta atrás da carga larga */
   escort: Tailing | null = null;
+  /** viatura que abre caminho para a carga larga */
+  pilot: Pilot | null = null;
   /** setas verdes até a carreta e até a vaga */
   private arrows!: Arrows;
   private ghostBox: Box | null = null;
@@ -151,6 +172,10 @@ export class Drive {
     scene.add(this.hemi, this.sun, this.sun.target);
     this.atmos = new Atmos(renderer, scene, this.camera, this.sun, this.hemi, tier, '#6a7048', 0.0021 / FOG_OF[tier]);
     this.truck = buildHauler(look);
+    this.truck.doors.wet(this.atmos.env.quality, this.atmos.env.sky);
+    this.truck.sw.root.add(this.phone.root);
+    this.truck.sw.mark('phone', 0, 0, 0, this.phone.root);
+    this.truck.sw.draw({ radio: G.music, hazard: G.hazard, air: G.air, lamp: G.lamp, key: G.key, window: G.window, hand: G.hand, ret: G.ret });
     scene.add(this.truck.root);
     const { truck } = this;
     const inner = new Set<THREE.Object3D>(truck.inside);
@@ -269,6 +294,7 @@ export class Drive {
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
     this.front = new TailStop(road, this.group, road.L + 172);
     this.arrows = new Arrows(this.group, road);
+    this.radars = new Radars(road, this.group, (s) => limitAt(road, s), places.solids, rig.s);
     this.hour = job.hour;
     this.sky = job.sky;
     this.rain = 0;
@@ -277,6 +303,8 @@ export class Drive {
     if (this.haul.wide) {
       this.where();
       this.escort = new Tailing(this.group, road, this.bodies[1]);
+      this.pilot = new Pilot(this.group, road, 175, road.L - 75);
+      this.pilot.reset(rig.s);
     }
     this.loadTo = this.load;
     await tick(0.6);
@@ -299,7 +327,7 @@ export class Drive {
   }
   close(): void {
     this.loader?.dispose();
-    this.loader = this.escort = this.ghostBox = null;
+    this.loader = this.escort = this.pilot = this.ghostBox = null;
     if (!this.land) return;
     this.land.dispose();
     this.scene.remove(this.group);
@@ -346,6 +374,9 @@ export class Drive {
     } else this.turned = 0;
     const foot = ctl.brake;
     if (this.hand) ctl.brake = 1;
+    if (this.crank > 0 && (this.crank -= dt) <= 0) this.engine.running = true;
+    const pane = this.truck.doors;
+    pane.open += Math.max(-dt * 0.7, Math.min(dt * 0.7, this.window - pane.open));
     rig.gripK = 1 - this.rain * 0.28;
     this.where();
     this.lead(dt);
@@ -367,17 +398,32 @@ export class Drive {
       // no pátio de chegada ele espera longe: o galpão precisa da saída livre
       this.escort.hold = rig.s > this.road.L - 60 ? 34 : !rig.coupled || this.load < 1 ? 24 : 0;
       this.escort.pose(dt, this.blink, this.hazard, this.dark);
+      this.pilot!.pose(dt, this.dark);
     }
+    this.warn(dt);
     this.tail.update(rig.s, dt);
     if (rig.s > this.road.L - 520) this.front.update(rig.s, dt);
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, false, 1);
     const sp = Math.abs(rig.v);
     motor.record();
-    motor.inside = this.view === 'cabine' ? 1 : 0;
+    motor.inside = this.view === 'cabine' ? 1 - 0.65 * pane.open : 0;
     motor.jake = this.ret > 0;
-    motor.set(dt, 'truck', Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
+    motor.set(dt, 'truck', this.crank > 0 ? 0.02 + 0.03 * Math.sin(this.crank * 60) : Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
   tons = 22;
+  /** radar à frente (ou posto, quando não há radar perto) e a foto de quem passa correndo */
+  private warn(dt: number): void {
+    const { rig, kmh } = this;
+    const front = rig.s + 5;
+    const over = this.radars.step(dt, front, rig.v > 0 ? kmh : 0, this.camera);
+    if (over > 0) this.onFlash?.(over, Math.round(kmh - over));
+    const r = rig.v >= 0 ? this.radars.next(front) : null;
+    if (r) this.alert = { kind: 'radar', m: r[0], limit: r[1], over: kmh > r[1] + 1 };
+    else {
+      const p = this.road.stops.find((q) => q.kind === 'station' && q.s - front > 20 && q.s - front < 800);
+      this.alert = p ? { kind: 'posto', m: p.s - front } : null;
+    }
+  }
   /** o que falta para engatar: 'setas' (ir até a frente dela), 'encaixe' (dar ré até o pino) ou nada */
   get aim(): 'setas' | 'encaixe' | null {
     const { rig } = this;
@@ -556,7 +602,10 @@ export class Drive {
     if (this.escort) {
       this.escort.step(h, b[1], b[0].v, this.traffic.cars);
       all.push(this.escort.body);
+      this.pilot!.step(h, b[0], rig.coupled && rig.s > 90, this.traffic.cars);
+      all.push(this.pilot!.body);
     }
+    this.traffic.open = this.haul.wide && rig.s > 60 ? [rig.s - 30, rig.s + 210] : null;
     this.traffic.step(h, all);
     this.hitT -= h;
     let stuck = false;
@@ -642,25 +691,40 @@ export class Drive {
     this.shift = Math.max(0, this.shift - dt);
     const name = g < 0 ? 'R' : String(Math.max(1, g));
     const kmh = this.kmh;
-    truck.cockpit.tick(dt, { steer: this.feel.steer.v, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 }, lever: this.shift > 0.12 ? 1 : 0, lz: g % 2 ? 0.7 : -0.7, lx: ((g >> 1) % 3) - 1 });
+    truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 } });
     if (!inCab) return;
+    truck.doors.tick();
+    truck.doors.rain(dt, this.renderer, inCab, this.rain, rig.v, truck.glass.fog, truck.glass.defrost);
+    truck.sw.tick(dt, { radio: this.radio, hazard: this.hazard, air: truck.glass.defrost > 0, lamp: on, key: engine.running || this.crank > 0, window: truck.doors.open, hand: this.hand, ret: this.ret, blink: this.blink, wipe: truck.glass.wipe }, this.time % 0.76 < 0.4);
     truck.cluster.update(dt, { kmh, rpm: Math.min(1, engine.rpm / 2600), gear: name, fuel: this.fuel, temp: 0.5, tell: [this.hazard || this.blink < 0, this.hazard || this.blink > 0, on, false, rig.dmg > 40, truck.glass.fog > 0.3, truck.glass.wipe > 0, this.ctl.cruise > 0], km: rig.s / 1000, goal: this.goal }, this.dark);
     truck.nav.draw(dt, this.map);
+    this.phone.draw(dt, this.pts, this.alert);
   }
   private pts: [number, number, number][] = Array.from({ length: 16 }, () => [0, 0, 0]);
   map = (x: CanvasRenderingContext2D, w: number, h: number): void => {
     const t = this.rig.tr;
     const c = Math.cos(t.yaw);
     const s = Math.sin(t.yaw);
+    const near = [0.55, 1, 1.9][this.zoom];
     this.pts.forEach((p, i) => {
-      this.road.sample(Math.min(this.road.L + 60, this.rig.s - 60 + i * 26), O);
+      this.road.sample(Math.min(this.road.L + 60, this.rig.s - 60 / near + (i * 26) / near), O);
       const dx = O[0] - t.x;
       const dz = O[2] - t.z;
-      p[0] = dx * c - dz * s;
-      p[2] = dx * s + dz * c;
+      p[0] = (dx * c - dz * s) * near;
+      p[2] = (dx * s + dz * c) * near;
     });
-    drawNav(x, w, h, this.dark > 0.45, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`);
+    drawNav(x, w, h, this.dark > 0.45, this.pts, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`, this.bend(), w > 400 ? this.limit : 0);
   };
+  /** próxima curva de verdade: para que lado (+1 esquerda) e a quantos metros; null = reta até onde se vê */
+  private bend(): { side: number; m: number } | null {
+    const s0 = this.rig.s;
+    for (let m = 20; m < 1500 && s0 + m < this.road.L; m += 20) {
+      this.road.sample(s0 + m, O);
+      if (Math.abs(O[4]) < 1 / 420) continue;
+      return { side: Math.sign(O[4]), m };
+    }
+    return null;
+  }
   private shades(): void {
     const im = this.shade.mesh;
     let n = 0;
@@ -678,6 +742,8 @@ export class Drive {
     if (this.escort) {
       const p = this.escort.car.root;
       put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3, 6.4, 0);
+      const q = this.pilot!.car.root;
+      put(q.position.x, q.position.y, q.position.z, q.rotation.y, q.rotation.x, 3, 6.4, 0);
     }
     for (const c of this.traffic.cars) {
       const p = c.car.root;
@@ -800,6 +866,8 @@ export class Drive {
     }
     this.atmos.eye(inCab ? 'cabine' : 'fora');
     this.atmos.render(dt);
+    // a gota do vidro da porta entorta a imagem do quadro anterior
+    if (inCab && this.rain > 0.02) glassCapture(this.renderer, this.atmos.env.quality);
     if (this.mirror) this.inset(W, H);
     if (rear) this.back.draw(this.renderer, W, H, this.backAt);
   }
@@ -907,6 +975,7 @@ export class Drive {
     this.traffic.clear(this.rig.s - 24, this.rig.s + 24);
     this.where();
     this.escort?.reset(this.bodies[1]);
+    this.pilot?.reset(this.rig.s);
     this.feel.snap();
     this.pose(1, true);
   }
@@ -921,6 +990,7 @@ export class Drive {
     this.back.dispose();
     this.atmos.dispose();
     this.truck.dispose();
+    disposeGlass();
     this.scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
   }
 }

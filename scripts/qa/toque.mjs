@@ -13,12 +13,14 @@ const START = '^(jogar|continuar|começar|voar|novo jogo|3d|ok|pular|embarcar)';
 // partida com mais de um estado: cada passo leva ao estado seguinte (texto de função na página) e é medido também
 const STAGES = {
   ouro: [
-    ['carregando', () => document.querySelector('.ot-take').click(), () => window.__ouro.stage === 'carga'],
-    ['dirigindo', () => {}, () => window.__ouro.stage === 'dirigir'],
+    ['mural', () => {}, () => window.__ouro.stage === 'patio' && !!document.querySelector('.oe-row:not(.auc) .oe-take')],
+    ['clima', () => document.querySelector('.oe-row:not(.auc) .oe-take').click(), () => !!document.querySelector('.oe-go')],
+    ['engate', () => document.querySelector('.oe-go').click(), () => window.__ouro.stage === 'dirigir' && !document.querySelector('.ot-shut')],
+    ['painel', () => document.querySelector('.ot-more').click(), () => !!document.querySelector('.ot-open')],
     ['cabine', () => { const o = window.__ouro; o.drive.view = 'cabine'; o.drive.pose(1, true); }, () => true],
+    ['cabine fechada', () => document.querySelector('.ot-more').click(), () => !document.querySelector('.ot-open')],
+    ['estrada', () => { const o = window.__ouro; o.drive.view = 'fora'; const d = o.drive; d.rig.coupled = true; d.rig.placeAt(d.radars.spots[0].s - 260, -1.9); d.pose(1, true); }, () => true],
     ['pausa', () => window.__ouro.pause(true), () => true],
-    ['chegada', () => { const o = window.__ouro; o.pause(false); o.drive.rig.placeAt(o.drive.road.L - 4, -1.9); o.hud.held.brake = true; }, () => window.__ouro.arrived],
-    ['conta', () => window.__ouro.act(), () => window.__ouro.stage === 'conta'],
   ],
 };
 const only = process.argv[2]?.split(',');

@@ -12,11 +12,12 @@ import { S, solidMat } from '../../model/mats';
 import { buildKit, CHASSIS, type Kit } from '../kit';
 import { type Mb, part } from '../../model/mb';
 import { GaugeCluster } from './gauges';
-import { CLUSTER, console_, dashboard, interiorPart, NAV, shell, trinket } from './interior';
+import { CLUSTER, console_, dashboard, interiorPart, NAV, navCase, shell, trinket } from './interior';
 import { partsOf, type TruckLook } from './look';
 import { PAINT, paintMat, type PaintMat } from './paint';
 import { truckSeat } from './seat';
 import { steerWheel } from './steer';
+import { DoorGlass, Switches } from './switches';
 import { bakeAO, trimMat, type TrimMat } from './trim';
 
 export interface Hauler {
@@ -31,6 +32,9 @@ export interface Hauler {
   cockpit: Cockpit;
   cluster: GaugeCluster;
   nav: Screen;
+  /** comandos que se mexem e vidros das portas */
+  sw: Switches;
+  doors: DoorGlass;
   wipers: THREE.Object3D[];
   paint: PaintMat;
   trim: TrimMat;
@@ -119,12 +123,17 @@ export function buildHauler(look: TruckLook): Hauler {
   cluster.group.position.set(...CLUSTER.at);
   cluster.group.rotation.set(CLUSTER.rx, Math.PI, 0, 'YXZ');
   inside.add(cluster.group);
-  const nav = new Screen(NAV.w, NAV.h, 640, undefined, 8);
+  const nav = new Screen(NAV.w, NAV.h, 1024, undefined, 10);
   nav.mesh.position.set(...NAV.at);
-  nav.mesh.rotation.set(0, NAV.ry, 0);
+  nav.mesh.rotation.set(NAV.rx, NAV.ry, 0, 'YXZ');
   inside.add(nav.mesh);
+  navCase(nav.mesh, NAV.w, NAV.h);
   nav.draw(9, (x, w, h) => drawMap(x, w, h, [[0, 0, 0], [4, 0, 120], [-20, 0, 300]], 'BLOOP', ''));
 
+  const sw = new Switches(trim.mat, SEMI.steer);
+  inside.add(sw.root);
+  const doors = new DoorGlass();
+  inside.add(doors.root);
   const mirror = (s: number) => ({ at: [s * 1.455, 2.88, 5.7] as [number, number, number], w: 0.22, h: 0.54, ry: Math.PI + s * 0.3, from: [s * 1.78, 2.95, 5.6] as [number, number, number], out: s * -0.1, fov: 46 });
   const lever = interiorPart((b: Mb) => {
     if (b.far) return;
@@ -134,13 +143,20 @@ export function buildHauler(look: TruckLook): Hauler {
     b.use([0.13, 1, 0, 0], 0xd5dade).lathe([[0.0245, 0.02], [0.0255, 0.022], [0.0248, 0.0245]], 'y', 0, 0.17, 0, 30);
   }, trim.mat);
   const cockpit = new Cockpit(seatG, {
-    eye: SEMI.eye,
-    pitch: 0.2,
+    // mais atrás e na altura em que aparecem o volante, os instrumentos e o navegador inteiros
+    eye: [SEMI.eye[0], 2.68, 4.29],
+    pitch: 0.175,
     yaw: -0.02,
     fov: 62,
     mirror: mirror(1),
     mirror2: mirror(-1),
     wheel: { at: SEMI.steer, r: 0.225, rx: 0.62, turn: 6, node: steerWheel(look.steer, 0.225, 0.62, trim.mat) },
+    // ombros de verdade: os antebraços entram por baixo, em linha com as mãos
+    limb: [0.21, -0.27, 0.02],
+    driver: true,
+    glove: 0x9a6a3c,
+    shirt: 0x4d5a66,
+    mirrorMin: 0,
     lever: { at: [0.03, 1.82, 4.78], h: 0.21, color: 0x101112, node: lever },
   });
   const wipers = SCREEN.arms.map((a) => {
@@ -177,7 +193,7 @@ export function buildHauler(look: TruckLook): Hauler {
   const bake = (o: THREE.Object3D[]) => bakeAO(root, o.flatMap((q) => meshes(q, trim.mat)), [...skin(), ...meshes(inside, trim.mat).filter((m) => m.geometry.index!.count > 3000)]);
   const apply = (l: TruckLook) => {
     const ch = (...k: (keyof TruckLook)[]) => !cur || k.some((q) => cur![q] !== l[q]);
-    const fresh: THREE.Object3D[] = cur ? [] : [...fixed, cluster.group, lever];
+    const fresh: THREE.Object3D[] = cur ? [] : [...fixed, cluster.group, lever, ...sw.parts];
     paint.body.set(l.body);
     paint.trim.set(l.trim);
     paint.rim.set(l.rimColor);
@@ -235,11 +251,13 @@ export function buildHauler(look: TruckLook): Hauler {
     out.look = l;
   };
   const out: Hauler = {
-    kit: () => kit, root, body, cab: cabG, glass, wheels, cockpit, cluster, nav, wipers, paint, trim, look, nodes, apply,
+    kit: () => kit, root, body, cab: cabG, glass, wheels, cockpit, cluster, nav, sw, doors, wipers, paint, trim, look, nodes, apply,
     inside: [inside, cockpit.root],
     dispose() {
       kit.dispose();
       cluster.dispose();
+      sw.dispose();
+      doors.dispose();
       glass.dispose();
       trim.dispose();
       paint.mat.dispose();

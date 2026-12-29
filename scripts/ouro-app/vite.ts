@@ -28,7 +28,7 @@ const TROCAS: Record<string, string> = {
   ),
 };
 /** pastas que nunca entram no aplicativo */
-const FORA = /^src\/(hub|party|pass|pet|social|account|home|home3d|mirror|studio|cinema|creatures|caca|game|minigames|music|services|intro3d)\/|^src\/games\/(?!ouro\/|garimpo\/|voo\/voice\.ts)/;
+const FORA = /^src\/(hub|party(?!\/backoff\.ts)|pass|pet|social|account|home|home3d|mirror|studio|cinema|creatures|caca|game|minigames|music|services|intro3d)\/|^src\/games\/(?!ouro\/|garimpo\/|voo\/voice\.ts)/;
 /** nomes internos que não aparecem para ninguém: ponte nativa do modelo do aparelho e variável de teste */
 const INTERNO = /BloopDevice|__bloopGfx/g;
 
@@ -59,7 +59,13 @@ function letreiros(): Plugin {
     enforce: 'pre',
     transform(code, id) {
       if (!id.startsWith(SRC) || !/\.ts$/.test(id)) return null;
-      const novo = code.replace(/'BLOOP\b/g, "'ROSS").replace('Trocar moedas Bloop', 'Trocar moedas').replace(/(['"`])bloop-/g, '$1ouro-');
+      let novo = code.replace(/'BLOOP\b/g, "'ROSS").replace('Trocar moedas Bloop', 'Trocar moedas').replace(/(['"`])bloop(?=['"`-])/g, '$1ouro');
+      if (id.endsWith('/3d/model/decals.ts')) {
+        // engrenagem da marca: no miolo vai um R recortado, e não o rosto do personagem do outro aplicativo
+        const rosto = /for \(const s of \[-1, 1\]\) \{\s*x\.beginPath\(\);\s*x\.ellipse\([\s\S]*?x\.stroke\(\);/;
+        if (!rosto.test(novo)) this.error('decals.ts mudou: confira o rosto no miolo da engrenagem (letreiros, em scripts/ouro-app/vite.ts)');
+        novo = novo.replace(rosto, "x.textAlign = 'center'; x.font = font(r * 0.66); x.fillText('R', cx, cy + r * 0.05); x.textAlign = 'left';");
+      }
       return novo === code ? null : { code: novo, map: null };
     },
   };
@@ -136,7 +142,7 @@ function confere(): Plugin {
       const guarda = new Set([...readFileSync(resolve(APP, 'troca/storage.ts'), 'utf8').matchAll(/'(\w+)'(?= \||>)/g)].map((m) => m[1]));
       const pesos: [string, number][] = [];
       for (const [nome, c] of Object.entries(bundle)) {
-        const texto = c.type === 'chunk' ? c.code : /\.(css|html|json|svg)$/.test(nome) ? String(c.source) : '';
+        const texto = c.type === 'chunk' ? c.code : /\.(css|html|json|svg|js|txt)$/.test(nome) ? (typeof c.source === 'string' ? c.source : Buffer.from(c.source).toString()) : '';
         const m = texto.replace(INTERNO, '').match(/.{0,50}bloop.{0,50}/gi);
         if (m) erros.push(`"Bloop" em ${nome}: ${m.slice(0, 6).join('  |  ')}`);
         if (c.type !== 'chunk') continue;
@@ -173,6 +179,7 @@ export function soNoOuro(): Plugin {
 export const ouro = (): UserConfig => ({
   root: APP,
   base: './',
+  worker: { format: 'es', plugins: () => [trocas(), letreiros()] },
   publicDir: false,
   cacheDir: resolve(RAIZ, 'node_modules/.vite-ouro'),
   define: { __APP_VERSION__: JSON.stringify(process.env.VERSION_NAME || VERSAO.versao), __TESTE__: JSON.stringify(process.env.BLOOP_TESTE === '1') },

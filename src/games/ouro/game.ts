@@ -84,7 +84,7 @@ export class Ouro implements MiniGameHandle {
     this.wrap.className = 'ot-root h3-root';
     ensureHudDefs();
     root.appendChild(this.wrap);
-    this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, onChange: () => this.fit(), onResScale: (k) => ((this.resK = k), this.fit()) });
+    this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, minResScale: 0.75, onChange: () => this.fit(), onResScale: (k) => ((this.resK = k), this.fit()) });
     if (location.search.includes('debug')) (window as unknown as { __ouro: Ouro }).__ouro = this;
   }
 
@@ -245,6 +245,7 @@ export class Ouro implements MiniGameHandle {
       else sfx.bump();
     };
     this.drive.onHook = () => this.hooked();
+    this.drive.onFlash = (over, limit) => this.flash(over, limit);
     this.drive.onLoad = (k) => (k === 'pouso' ? sfx.thunk() : k === 'terra' ? sfx.thud() : undefined);
     this.drive.onBreak = () => {
       speak(t('ouro.broke', 'O caminhão quebrou.'));
@@ -311,6 +312,25 @@ export class Ouro implements MiniGameHandle {
         w.wipe = (w.wipe + 1) % 4;
       },
       horn: (on) => this.honk(on),
+      key: () => this.key(),
+      win: () => this.window(),
+      phone: () => {
+        const p = this.drive!.phone;
+        p.mode = ((p.mode + 1) % 3) as 0 | 1 | 2;
+      },
+      nav: () => {
+        const d = this.drive!;
+        d.zoom = (d.zoom + 1) % 3;
+      },
+      touch: (x, y) => {
+        const d = this.drive!;
+        return d.view === 'cabine' ? d.truck.sw.pick(d.camera, this.wrap.clientWidth, this.wrap.clientHeight, x, y) : null;
+      },
+      reach: (n) => {
+        const d = this.drive!;
+        const r = d.truck.sw.reach(n);
+        if (r) d.truck.cockpit.touch(r.o, r.hand);
+      },
       cruise: (k) => this.cruise(k),
       act: () => this.act(),
       look: (dx, dy) => {
@@ -322,7 +342,7 @@ export class Ouro implements MiniGameHandle {
     });
     this.ro = new ResizeObserver(() => this.fit());
     this.ro.observe(this.wrap);
-    setNotifyTop(58);
+    setNotifyTop(12);
     setNotifyAlign('center');
     this.pop?.();
     const arm = () => {
@@ -362,6 +382,7 @@ export class Ouro implements MiniGameHandle {
   }
   private music(on: boolean): void {
     this.radio = on;
+    if (this.drive) this.drive.radio = on;
     music.play(on ? 'ouro' : null, 0.5);
   }
   /** foto da cena sem os botões */
@@ -602,9 +623,14 @@ export class Ouro implements MiniGameHandle {
     this.hintT = 0;
     if (!k) return;
     const s = k === 'setas' ? t('ouro.arrows', 'Siga as setas verdes até a frente da carreta.') : k === 'marcha' ? t('ouro.putR', 'Pare e ponha a marcha em R.') : t('ouro.back', 'Dê ré devagar até a carreta.');
+    this.swap(s, 'warning');
+  }
+  /** aviso que toma o lugar do anterior */
+  private swap(s: string, icon: 'warning' | 'rocket'): void {
     clearNotify();
+    setNotifyAlign('center');
     speak(s);
-    notify(s, { icon: 'warning' });
+    notify(s, { icon });
   }
   /** o pino encaixou */
   private hooked(): void {
@@ -614,10 +640,7 @@ export class Ouro implements MiniGameHandle {
     this.hud!.nudge(false);
     this.hud!.held.gas = false;
     sfx.thunk();
-    clearNotify();
-    const s = t('ouro.hooked', 'Engatado! Siga a estrada até {n}.', { n: TOWNS[this.job!.to] });
-    speak(s);
-    notify(s, { icon: 'rocket' });
+    this.swap(t('ouro.hooked', 'Engatado! Siga a estrada até {n}.', { n: TOWNS[this.job!.to] }), 'rocket');
     this.keep();
   }
 
@@ -728,6 +751,10 @@ export class Ouro implements MiniGameHandle {
     const d = this.drive!;
     const b = bill(this.part < 1 ? { ...j, pay: Math.round(j.pay * this.part), km: j.km * this.part } : j, Math.max(d.rig.dmg, d.goods), this.sec);
     this.set('conta');
+    // as multas saem do que o frete pagou
+    const fine = Math.min(this.fines, b.total);
+    this.fines = 0;
+    b.total -= fine;
     s.money += b.total;
     s.trips++;
     s.km += j.km;
@@ -748,7 +775,7 @@ export class Ouro implements MiniGameHandle {
     audio.cash();
     const line = (a: string, v: number) => (v ? `<div class="ot-line"><span>${esc(a)}</span><span>+${fmt(v)}</span></div>` : '');
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.done', 'Entrega em {n}', { n: TOWNS[j.to] }))}</h2><div class="ot-stars">${[1, 2, 3].map((i) => `<span class="${i <= b.stars ? '' : 'no'}">${H3I.star}</span>`).join('')}</div>
-      ${line(`${cargoName(j.cargo)} · ${j.km.toFixed(1)} km`, b.base)}${line(t('ouro.care', 'Carga inteira'), b.care)}${line(t('ouro.time', 'No prazo'), b.time)}
+      ${line(`${cargoName(j.cargo)} · ${j.km.toFixed(1)} km`, b.base)}${line(t('ouro.care', 'Carga inteira'), b.care)}${line(t('ouro.time', 'No prazo'), b.time)}${fine ? `<div class="ot-line"><span>${esc(t('ouro.fines', 'Multas de radar'))}</span><span>−${fmt(fine)}</span></div>` : ''}
       <div class="ot-line sum"><span>${esc(t('ouro.total', 'Total'))}</span><span>${fmt(b.total)}</span></div>
       <div class="ot-btns"><button class="ot-take" data-ok data-touch-ignore>${esc(t('ouro.next', 'Próximo frete'))}</button></div></div>`);
     ov.querySelector('[data-ok]')!.addEventListener('click', () => {
@@ -810,6 +837,27 @@ export class Ouro implements MiniGameHandle {
     this.paint(dt);
     this.gov.sample(el, performance.now() - w0);
   };
+  /** chave de partida: desliga o motor de verdade; ligar leva um segundo */
+  private key(): void {
+    const d = this.drive!;
+    if (d.engine.running) {
+      d.engine.running = false;
+      d.ctl.cruise = 0;
+      sfx.thunk();
+    } else this.crank();
+  }
+  private crank(): void {
+    const d = this.drive!;
+    if (d.crank > 0 || d.engine.running || d.fuel <= 0) return;
+    d.crank = 0.7;
+    sfx.click();
+  }
+  private window(): void {
+    const d = this.drive!;
+    d.window = d.window > 0.5 ? 0 : 1;
+    d.truck.sw.press = 0.3;
+    sfx.click();
+  }
   paint(dt: number): void {
     const d = this.drive!;
     if (this.stage === 'patio') return this.office?.paint(dt, this.wrap.clientWidth || 1, this.wrap.clientHeight || 1);
@@ -826,6 +874,8 @@ export class Ouro implements MiniGameHandle {
       c.gas = ramp(c.gas, i.gas, 2.2);
       c.brake = ramp(c.brake, i.brake, 2.6);
       c.steer = i.steer;
+      // pisou com o motor desligado: a partida é automática
+      if (i.gas && !d.engine.running) this.crank();
       // no comboio a pausa não congela a estrada dos outros: este caminhão freia e vira fantasma
       if (this.paused) {
         c.gas = c.steer = c.cruise = 0;
@@ -865,6 +915,7 @@ export class Ouro implements MiniGameHandle {
     }
     if (!d.rig.coupled) this.hint(dt);
     this.rear();
+    this.beep(dt);
     this.lostT = d.lost ? this.lostT + dt : 0;
     this.wait -= dt;
     if (this.wait <= 0) {
@@ -881,12 +932,39 @@ export class Ouro implements MiniGameHandle {
       const g = d.rig.gear < 0 ? 'R' : String(Math.max(1, d.engine.gear));
       const glass = d.truck.glass;
       hud.show(
-        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: Math.max(0, (d.road.L - d.rig.s) / 1000), fuel: d.fuel, lamp: d.lamp || (d.auto && d.dark > 0.12), wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable },
+        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: Math.max(0, (d.road.L - d.rig.s) / 1000), fuel: d.fuel, lamp: d.lamp || (d.auto && d.dark > 0.12), wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, key: d.engine.running || d.crank > 0, win: d.window > 0.5, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable, alert: d.phone.mode === 2 ? null : d.alert },
         0.1,
       );
     }
     this.saveT += dt;
     if (this.saveT > 6) this.keep();
+  }
+  /** multas desta viagem */
+  private fines = 0;
+  private flash(over: number, limit: number): void {
+    const v = Math.min(400, 40 + Math.round(over) * 6);
+    this.fines += v;
+    sfx.print();
+    const s = t('ouro.fine', 'Radar: passou do limite de {l}. Multa de {v}.', { l: limit, v: fmt(v) });
+    speak(s);
+    this.swap(s, 'warning');
+  }
+  /** dois apitinhos quando o radar aparece, e outros dois se chegar perto acima do limite */
+  private seen = '';
+  private beepT = 0;
+  private beep(dt: number): void {
+    const d = this.drive!;
+    const a = d.phone.mode === 0 ? d.alert : null;
+    if (this.beepT > 0 && (this.beepT -= dt) <= 0) sfx.ding();
+    if (!a || a.kind !== 'radar' || a.m > 500) {
+      if (!a) this.seen = '';
+      return;
+    }
+    const k = a.over && a.m < 220 ? 'perto' : 'longe';
+    if (this.seen === 'perto' || this.seen === k) return;
+    this.seen = k;
+    sfx.ding();
+    this.beepT = 0.18;
   }
   /** quadro da câmera de ré, em cima no meio; os avisos descem para baixo dele */
   private rear(): void {
@@ -894,9 +972,9 @@ export class Ouro implements MiniGameHandle {
     const on = d.reversing;
     if (on === d.backAt[2] > 0) return;
     const W = this.wrap.clientWidth;
-    const w = Math.min(252, W * 0.5);
+    const w = Math.max(150, Math.min(230, W * 0.2));
     d.backAt = on ? [Math.round((W - w) / 2), 10, Math.round(w), Math.round(w / 2.1)] : [0, 0, 0, 0];
-    setNotifyTop(on ? 10 + w / 2.1 + 8 : 58);
+    setNotifyTop(on ? 10 + w / 2.1 + 6 : 12);
   }
   /** conta aos amigos onde estou */
   private tell(dt: number): void {
@@ -925,7 +1003,7 @@ export class Ouro implements MiniGameHandle {
   }
   private fit(): void {
     if (!this.r) return;
-    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.75, 0.95, 1.2, 1.6][this.gov.tier]) * this.resK);
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [0.85, 1.1, 1.45, 1.9][this.gov.tier]) * this.resK);
     this.r.setSize(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, false);
     // trocar o tamanho apaga a tela: desenha já, sem esperar o próximo quadro (girar o aparelho dava fundo preto)
     if (this.drive && this.stage !== 'nada') this.paint(0.001);

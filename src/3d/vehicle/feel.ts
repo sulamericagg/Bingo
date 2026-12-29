@@ -12,7 +12,7 @@ import { Mount, Sprung } from './sway';
 export const STEP = 1 / 120;
 /** campos por corpo: x y z rumo inclinação · corpo nas molas (y, inclinação, giro) · roda */
 const F = 10;
-const EXTRA = 6;
+const EXTRA = 8;
 /** relevo miúdo do piso (m): emenda, ondulação e, fora do asfalto, buraco */
 export function rough(s: number, lat: number, off: number): number {
   const a = 0.0028 * Math.sin(s * 1.31 + lat * 2.1) + 0.0022 * Math.sin(s * 3.77 + lat * 4.7 + 1.3) + 0.004 * Math.sin(s * 0.39 + lat);
@@ -50,7 +50,6 @@ export class Feel {
   /** 0..1 entre o passo anterior e o atual */
   k = 1;
   readonly steer = { v: 0 };
-  private turn = 0;
   constructor(
     readonly rig: Rig,
     private road: RigRoad,
@@ -167,13 +166,15 @@ export class Feel {
     q[e + 3] = this.head.y;
     q[e + 4] = this.head.pitch;
     q[e + 5] = this.head.roll;
+    q[e + 6] = rig.steer;
+    q[e + 7] = rig.delta;
   }
   /** valor desenhado agora: corpo −1 = caminhão, 0… = carretas; campo na ordem de cima */
   at(body: number, f: number): number {
     const i = (body + 1) * F + f;
     return this.a[i] + (this.b[i] - this.a[i]) * this.k;
   }
-  /** cabine (0–2) e cabeça (3–5) */
+  /** cabine (0–2), cabeça (3–5), volante e roda da frente (6, 7) */
   extra(f: number): number {
     return this.at(this.rig.tl.length, f);
   }
@@ -185,8 +186,8 @@ export class Feel {
     lean(t.body, 0.9, 1.9, this.at(-1, 5), this.at(-1, 6), this.at(-1, 7));
     const [cy, cz] = this.o.cab ?? [1.15, 3.6];
     lean(t.cab, cy, cz, this.extra(0), this.extra(1), this.extra(2));
-    this.steer.v += (rig.steer - this.steer.v) * 0.35;
-    const delta = (this.turn += (rig.delta - this.turn) * 0.35);
+    this.steer.v = this.extra(6);
+    const delta = this.extra(7);
     const sp = this.at(-1, 8);
     t.wheels.forEach((w, i) => {
       w.o.rotation.set(sp, w.steer ? delta : 0, 0, 'YXZ');
