@@ -11,7 +11,7 @@ export interface Alert {
   limit?: number;
   over?: boolean;
 }
-/** 0 = tela e som, 1 = só tela, 2 = desligado */
+/** 0 = avisa com som, 1 = também o aparelho na cabine, 2 = calado e guardado */
 export type PhoneMode = 0 | 1 | 2;
 export const dist = (m: number): string => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m / 10) * 10)} m`);
 const FONT = "'Fredoka',system-ui,sans-serif";
@@ -113,17 +113,6 @@ export function drawPhone(x: CanvasRenderingContext2D, w: number, h: number, pts
     x.textAlign = 'center';
     x.fillText(dist(a.m), w * 0.34, h * 0.79, w * 0.62);
   }
-  if (mode === 1) {
-    // sem som
-    x.strokeStyle = '#ffffff';
-    x.lineWidth = h * 0.03;
-    x.beginPath();
-    x.moveTo(w * 0.93, h * 0.06);
-    x.lineTo(w * 0.98, h * 0.16);
-    x.moveTo(w * 0.98, h * 0.06);
-    x.lineTo(w * 0.93, h * 0.16);
-    x.stroke();
-  }
 }
 /** aparelho no suporte de ventosa, à esquerda do volante */
 export class Phone {
@@ -148,9 +137,13 @@ export class Phone {
     box(0.05, 0.13, 0.008, 0, 0, -0.016);
     box(0.018, 0.13, 0.018, 0, -0.08, -0.045, 0.5);
     this.root.add(this.screen.mesh);
+    this.root.visible = false;
   }
   draw(dt: number, pts: P3[], a: Alert | null): void {
     this.t += dt;
+    // guardado até a pessoa pedir: na cabine já tem o navegador
+    this.root.visible = this.mode === 1;
+    if (this.mode !== 1) return;
     this.screen.draw(dt, (x, w, h) => drawPhone(x, w, h, pts, a, this.mode, this.t));
   }
 }

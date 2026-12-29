@@ -67,7 +67,8 @@ export class Track {
     this.jumped = false;
     if (!this.ready) return;
     this.age += dt;
-    this.lag = Math.max(0, this.lag - dt * 0.03);
+    // engasgo grande e único some logo (acima de 0,55 s o atraso já não muda o que se vê); o tremido normal, devagar
+    this.lag = Math.max(0, this.lag - dt * (this.lag > 0.55 ? 0.05 + (this.lag - 0.5) * 0.6 : 0.03));
     // relógio de tocar: anda sempre para a frente, um pouco mais rápido ou devagar até o atraso certo
     const want = now - this.off - Math.min(0.75, 0.12 + this.lag * 1.1);
     const e = want - this.play;
