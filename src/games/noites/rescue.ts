@@ -37,6 +37,8 @@ export interface Wolf {
   cd: number;
   tx: number;
   tz: number;
+  /** bote armado: segundos até a mordida valer */
+  wind?: number;
 }
 export const WOLF = { see: 10, leash: 26, run: 4.1, walk: 1.5, bite: 1.25, hp: 3, eat: 14, nap: 8, guardR: 5, gone: 80, smell: 13 };
 
@@ -104,6 +106,7 @@ export class Rescue {
       if (d > 2.7 || (dx * fx + dz * fz) / (d || 1) < 0.15) continue;
       hit = true;
       w.hp--;
+      w.wind = 0; // a travesseirada desmancha o bote
       [w.x, w.z] = this.sim.collide(w.x + (dx / (d || 1)) * 2.2, w.z + (dz / (d || 1)) * 2.2, 0.5);
       if (w.hp <= 0) {
         w.st = WS.Gone;
@@ -217,12 +220,20 @@ export class Rescue {
           w.cd = Math.max(w.cd, 0.8); // rosna antes: dá tempo de reagir
         }
         w.st = WS.Chase;
-        if (td < WOLF.bite && w.cd <= 0) {
-          s.hurt(tg, 'wolf');
+        if (w.wind) {
+          // bote no ar: a boca chega em 0,3 s; quem saiu da frente escapa
+          w.wind = Math.max(0, w.wind - dt);
+          if (td > 0.9) this.move(w, tg.x, tg.z, WOLF.run * 1.25, dt);
+          if (w.wind) continue;
           w.cd = [4.2, 2.8, 2.2][s.diff] ?? 2.8; // no Fácil o lobo demora mais para morder de novo
-          w.st = WS.Stun; // recua um instante depois de morder (dá tempo de reagir)
+          w.st = WS.Stun; // recua um instante depois do bote (dá tempo de reagir)
           w.t = 0.9;
+          if (td > WOLF.bite + 0.35) continue;
+          s.hurt(tg, 'wolf');
           s.ev('wolfbite', { x: tg.x, z: tg.z, n: w.id, p: tg.id });
+        } else if (td < WOLF.bite + 0.25 && w.cd <= 0) {
+          w.wind = 0.3;
+          s.ev('lunge', { x: w.x, z: w.z, n: w.id, i: 'w' });
         } else if (td > 0.9) this.move(w, tg.x, tg.z, WOLF.run, dt);
         continue;
       }

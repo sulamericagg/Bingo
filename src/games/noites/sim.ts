@@ -153,6 +153,10 @@ export interface Creature {
   summonT: number;
   /** tamanho (cresce noite a noite) */
   sz: number;
+  /** bote armado: segundos até valer (0 = não) */
+  wind?: number;
+  /** espera entre botes */
+  cd?: number;
 }
 
 export interface Struct {
@@ -1986,6 +1990,8 @@ export class Sim {
       dz /= dist;
       // luz: dói e empurra
       const lit = this.litAt(c.x, c.z, L);
+      c.cd = Math.max(0, (c.cd ?? 0) - dt);
+      const reach = 0.55 + D.size * c.sz * 0.45;
       const resist = c.k === CK.King ? 0.08 : 1;
       if (lit > 0) {
         c.hp -= lit * 3.2 * resist * dt;
@@ -2014,6 +2020,10 @@ export class Sim {
           this.fire.fuel = Math.max(0, this.fire.fuel - 3 * dt);
           c.drain = 0.3;
           sp = 0;
+          if (!c.cd) {
+            c.cd = 2.4;
+            this.ev('lunge', { x: c.x, z: c.z, n: c.id, i: 'c' });
+          }
         }
         c.summonT -= dt;
         if (c.summonT <= 0 && this.creatures.length < 40) {
@@ -2023,8 +2033,25 @@ export class Sim {
       }
       c.vx *= Math.exp(-4 * dt);
       c.vz *= Math.exp(-4 * dt);
+      if (c.wind) sp *= 1.5; // no bote ela se joga para a frente
       c.x += (mx * sp + c.vx) * dt;
       c.z += (mz * sp + c.vz) * dt;
+      if (c.k !== CK.King) {
+        // corpo de verdade: contorna tronco e pedra e não fica uma dentro da outra
+        for (const o of this.creatures) {
+          if (o === c || o.k === CK.King) continue;
+          const ox = c.x - o.x;
+          const oz = c.z - o.z;
+          const m = 0.35 + (D.size + CDEFS[o.k].size) * 0.38;
+          const od = Math.hypot(ox, oz);
+          if (od < m && od > 1e-3) {
+            const k = ((m - od) / od) * Math.min(1, dt * 6);
+            c.x += ox * k;
+            c.z += oz * k;
+          }
+        }
+        if (c.k !== CK.Mist) [c.x, c.z] = this.collide(c.x, c.z, 0.2 + D.size * 0.25);
+      }
       // cercas
       for (const f of fences) {
         const d = Math.hypot(f.x - c.x, f.z - c.z);
@@ -2065,10 +2092,19 @@ export class Sim {
       // sinalizadores
       for (const f of this.flashes) if (Math.hypot(f.x - c.x, f.z - c.z) < f.r) c.hp -= f.dmg * dt * (c.k === CK.King ? 0.6 : 1);
       // toque nos jogadores
-      if (tp && !shy && Math.hypot(tp.x - c.x, tp.z - c.z) < 0.55 + D.size * c.sz * 0.45) {
-        this.hurt(tp, 'shadow');
-        c.vx = -dx * 9;
-        c.vz = -dz * 9;
+      // bote: arma (dá para ver e desviar), e só vale se a pessoa ainda estiver no alcance
+      const td = tp && !shy ? Math.hypot(tp.x - c.x, tp.z - c.z) : 1e9;
+      if (c.wind) {
+        c.wind = Math.max(0, c.wind - dt);
+        if (!c.wind) {
+          if (tp && td < reach + 0.45) this.hurt(tp, 'shadow');
+          c.vx = -dx * 7;
+          c.vz = -dz * 7;
+        }
+      } else if (td < reach + 0.35 && !c.cd) {
+        c.wind = 0.3;
+        c.cd = 1.7;
+        this.ev('lunge', { x: c.x, z: c.z, n: c.id, i: 'c' });
       }
       for (const s of this.structs) if (s.k === 'bell' && Math.hypot(s.x - c.x, s.z - c.z) < 12) bell = true;
     }

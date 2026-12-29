@@ -4,6 +4,8 @@
  *  Lê só o estado do sim (babies[].q e rescue.wolves).
  * ============================================================ */
 import * as THREE from 'three';
+import type { Tier } from '../../core/quality';
+import { wolf, type Quad } from '../../3d/creature';
 import { ic } from './icons';
 import { G, PB, glowMat, iconSprite, vcMat } from './models';
 import { WS, type Wolf } from './rescue';
@@ -11,26 +13,6 @@ import type { Sim } from './sim';
 
 const TAU = Math.PI * 2;
 
-function wolfGeo(): { body: THREE.BufferGeometry; leg: THREE.BufferGeometry; tail: THREE.BufferGeometry } {
-  const b = new PB();
-  const fur = '#7d8799';
-  const dark = '#5a6274';
-  const light = '#e9edf4';
-  b.add(G.sph, fur, 0, 0.72, -0.05, 0.62, 0.56, 1.25, 0, 0, 0, 0.25); // tronco
-  b.add(G.sph, light, 0, 0.6, 0.18, 0.44, 0.34, 0.8); // barriga clara
-  b.add(G.sph, fur, 0, 0.98, 0.62, 0.58, 0.54, 0.6); // cabeça
-  b.add(G.box, light, 0, 0.88, 0.98, 0.26, 0.22, 0.36); // focinho
-  b.add(G.sph, '#2a2233', 0, 0.94, 1.17, 0.12, 0.1, 0.1); // nariz
-  for (const sx of [-1, 1]) {
-    b.add(G.cone5, dark, sx * 0.2, 1.36, 0.56, 0.2, 0.34, 0.14, 0, 0, sx * -0.18); // orelhas
-    b.add(G.sph, '#ffd34a', sx * 0.17, 1.06, 0.87, 0.11, 0.12, 0.06); // olhos
-    b.add(G.sph, '#2a2233', sx * 0.17, 1.06, 0.9, 0.05, 0.08, 0.04);
-  }
-  b.add(G.sph, dark, 0, 0.98, -0.3, 0.5, 0.2, 0.9); // listra do dorso
-  const l = new PB().add(G.cyl, fur, 0, -0.26, 0, 0.17, 0.52, 0.17).add(G.sph, dark, 0, -0.52, 0.04, 0.22, 0.12, 0.26);
-  const t = new PB().add(G.cone, fur, 0, 0, -0.34, 0.26, 0.7, 0.26, -Math.PI / 2).add(G.sph, light, 0, 0, -0.66, 0.14, 0.14, 0.16);
-  return { body: b.geo(), leg: l.geo(), tail: t.geo() };
-}
 function cageGeo(open: boolean): THREE.BufferGeometry {
   const b = new PB();
   const iron = '#59606e';
@@ -99,15 +81,13 @@ function pawTex(): THREE.Texture {
 }
 
 interface WolfRig {
-  g: THREE.Group;
-  legs: THREE.Mesh[];
-  tail: THREE.Mesh;
-  body: THREE.Mesh;
+  q: Quad;
   icon: THREE.Sprite | null;
   iconK: string;
-  px: number;
-  pz: number;
-  walk: number;
+  yaw: number;
+  /** segundos fugindo (0 = ainda na toca) e o rumo da fuga */
+  out: number;
+  away: number;
 }
 
 export class RescueView {
@@ -116,7 +96,6 @@ export class RescueView {
   private prints: THREE.InstancedMesh;
   private printKey = '';
   private wolves = new Map<number, WolfRig>();
-  private wg = wolfGeo();
   private mat = vcMat();
   private time = 0;
   private cageGeos = [cageGeo(false), cageGeo(true)];
@@ -125,6 +104,7 @@ export class RescueView {
   constructor(
     scene: THREE.Scene,
     private sim: Sim,
+    private tier: Tier,
   ) {
     scene.add(this.root);
     const W = sim.w;
@@ -194,25 +174,22 @@ export class RescueView {
     this.prints.instanceMatrix.needsUpdate = true;
   }
 
+  /** cada lobo da matilha tem o seu tamanho e o seu tom */
   private rig(w: Wolf): WolfRig {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(this.wg.body, this.mat);
-    g.add(body);
-    const legs: THREE.Mesh[] = [];
-    for (const [x, z] of [[-0.22, 0.38], [0.22, 0.38], [-0.22, -0.48], [0.22, -0.48]]) {
-      const l = new THREE.Mesh(this.wg.leg, this.mat);
-      l.position.set(x, 0.56, z);
-      g.add(l);
-      legs.push(l);
-    }
-    const tail = new THREE.Mesh(this.wg.tail, this.mat);
-    tail.position.set(0, 0.85, -0.6);
-    g.add(tail);
-    this.root.add(g);
-    return { g, legs, tail, body, icon: null, iconK: '', px: w.x, pz: w.z, walk: 0 };
+    const q = wolf(this.tier, ['#ffffff', '#c9c2bb', '#a8abb6'][w.id % 3]).resize([1.08, 0.98, 1.02][w.id % 3]);
+    this.root.add(q.root);
+    return { q, icon: null, iconK: '', yaw: w.yaw, out: 0, away: 0 };
+  }
+  /** bote: a boca chega quando a mordida vale */
+  lunge(id: number, len: number): void {
+    this.wolves.get(id)?.q.attack(len);
+  }
+  /** levou uma travesseirada vinda de (x, z) */
+  hurt(id: number, x?: number, z?: number): void {
+    this.wolves.get(id)?.q.hurt(x, z);
   }
 
-  update(dt: number): void {
+  update(dt: number, cam: THREE.Vector3): void {
     const s = this.sim;
     this.time += dt;
     this.syncPrints();
@@ -250,21 +227,19 @@ export class RescueView {
       seen.add(w.id);
       let r = this.wolves.get(w.id);
       if (!r) this.wolves.set(w.id, (r = this.rig(w)));
-      const mv = Math.hypot(w.x - r.px, w.z - r.pz) / Math.max(dt, 1e-3);
-      r.px = w.x;
-      r.pz = w.z;
-      r.walk += dt * Math.min(mv, 6) * 2.6;
+      if (r.out) {
+        // voltou para a toca
+        r.out = 0;
+        r.q.root.scale.setScalar(r.q.scale);
+      }
       const nap = w.st === WS.Nap;
       const eat = w.st === WS.Eat;
       const y = s.w.height(w.x, w.z);
-      r.g.position.set(w.x, y + (mv > 0.5 ? Math.abs(Math.sin(r.walk)) * 0.07 : 0), w.z);
-      r.g.rotation.y = w.yaw;
-      r.g.rotation.z = nap ? 1.35 : w.st === WS.Stun ? Math.sin(this.time * 30) * 0.12 : 0;
-      r.g.position.y += nap ? 0.3 : 0;
-      r.body.rotation.x = eat ? 0.32 + Math.sin(this.time * 9) * 0.08 : 0;
-      r.legs.forEach((l, k) => (l.rotation.x = mv > 0.5 ? Math.sin(r!.walk + (k % 3 ? Math.PI : 0)) * 0.7 : 0));
-      r.tail.rotation.y = Math.sin(this.time * (w.st === WS.Chase ? 14 : eat ? 10 : 3)) * 0.5;
-      r.tail.rotation.x = w.st === WS.Flee ? -0.9 : 0.2;
+      r.q.act = nap ? 'sleep' : eat ? 'eat' : w.st === WS.Stun ? (r.q.atk >= 0 ? 'guard' : 'stun') : w.st === WS.Chase ? 'guard' : 'live';
+      r.yaw += Math.atan2(Math.sin(w.yaw - r.yaw), Math.cos(w.yaw - r.yaw)) * Math.min(1, dt * 12);
+      // toca longe: nem desenha nem mexe os ossos
+      r.q.root.visible = Math.hypot(cam.x - w.x, cam.z - w.z) < 75;
+      if (r.q.root.visible) r.q.place(w.x, y, w.z, r.yaw, dt);
       const ik = nap ? 'sleep' : eat ? 'meat' : w.st === WS.Chase ? 'alert' : w.st === WS.Flee ? 'fire' : '';
       if (ik !== r.iconK) {
         if (r.icon) this.root.remove(r.icon);
@@ -278,15 +253,34 @@ export class RescueView {
       }
       if (r.icon) r.icon.position.set(w.x, y + 2.3 + Math.sin(this.time * 4) * 0.08, w.z);
     }
-    for (const [id, r] of this.wolves)
-      if (!seen.has(id)) {
-        this.root.remove(r.g);
-        if (r.icon) this.root.remove(r.icon);
-        this.wolves.delete(id);
+    for (const [id, r] of this.wolves) {
+      if (seen.has(id)) continue;
+      // foi embora: sai correndo de quem está perto do acampamento e some na mata
+      if (r.icon) this.root.remove(r.icon);
+      r.icon = null;
+      r.iconK = '';
+      const p = r.q.root.position;
+      if (!r.out) {
+        const m = s.players.reduce((q, w) => (Math.hypot(w.x - p.x, w.z - p.z) < Math.hypot(q.x - p.x, q.z - p.z) ? w : q), s.players[0]);
+        r.away = m ? Math.atan2(p.x - m.x, p.z - m.z) : Math.atan2(p.x, p.z);
       }
+      r.out += dt;
+      if (r.out > 3) {
+        r.q.dispose();
+        this.wolves.delete(id);
+        continue;
+      }
+      r.yaw += Math.atan2(Math.sin(r.away - r.yaw), Math.cos(r.away - r.yaw)) * Math.min(1, dt * 7);
+      r.q.act = 'live';
+      const [x, z] = s.collide(p.x + Math.sin(r.yaw) * 7 * dt, p.z + Math.cos(r.yaw) * 7 * dt, 0.45);
+      r.q.place(x, s.w.height(x, z), z, r.yaw, dt);
+      if (r.out > 2.5) r.q.root.scale.setScalar(r.q.scale * Math.max(0.01, (3 - r.out) * 2));
+    }
   }
 
   dispose(): void {
+    for (const r of this.wolves.values()) r.q.dispose();
+    this.wolves.clear();
     this.root.parent?.remove(this.root);
   }
 }

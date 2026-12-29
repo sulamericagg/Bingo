@@ -21,7 +21,7 @@ import { MODES } from '../../../audio/music/player';
 import { sfx } from '../../../3d/common/sfx';
 import { Forest, GrassField, lerpSplat, naturalSplat, natureQ, natureTick, NL, setSplat, splatAttributes, terrainMaterial, TL } from '../../../3d/nature';
 import { createEnvironment, Fire, type Environment } from '../../../3d/gfx';
-import { deer, rabbit, type Creature } from '../../../3d/creature';
+import { deer, rabbit, type Creature, type Quad } from '../../../3d/creature';
 import { BUS, bus as busBody, chair, chest, tent } from '../../../3d/model/camp';
 import { setLod } from '../../../3d/model/level';
 import { part } from '../../../3d/model/mb';
@@ -31,7 +31,9 @@ import { mySpec, npcSpec, PaperChar, specOf } from '../../../3d/paper';
 import { introCrew } from '../../../3d/cine/together';
 import { Cine, bump, clamp, ease, ease5, glowTex, lerp, registerTheme, seg, TAU, type Stage3D } from '../../../3d/cine';
 import { Campfire } from '../../../3d/common/campfire';
-import { shadowBodyGeo, treeSpec } from '../models';
+import { treeSpec } from '../models';
+import { shadowBeast } from '../beasts';
+import { CK } from '../data';
 import type { TK } from '../world';
 import { ic as nIc } from '../icons';
 
@@ -199,7 +201,7 @@ class NoitesIntro {
   private notes: THREE.Sprite[] = [];
   private glowT: THREE.CanvasTexture;
   private noteT: THREE.CanvasTexture;
-  private shadows: { g: THREE.Group; eyes: THREE.Mesh[]; p: THREE.Vector3; ph: number }[] = [];
+  private shadows: { q: Quad; p: THREE.Vector3; ph: number; yaw: number }[] = [];
   private fireflies: THREE.Points | null = null;
   private beam: THREE.Mesh;
   private cues = new Set<string>();
@@ -346,42 +348,20 @@ class NoitesIntro {
       S.add(n);
       this.notes.push(n);
     }
-    // Sombrinhas: corpo escuro + olhos que brilham, atrás das árvores
-    const body = shadowBodyGeo(false);
-    const bm = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.85 });
-    const em = new THREE.MeshBasicMaterial({ color: '#fff27a', fog: false });
-    const pm = new THREE.MeshBasicMaterial({ color: '#1a0a2a', fog: false });
-    const eyeG = new THREE.SphereGeometry(0.14, 10, 8);
-    const spots: [number, number, number][] = [
-      [-0.35, 14.5, 0.35],
-      [0.15, 15.5, 0.6],
-      [0.55, 14, 0.15],
+    // Sombrinhas: os mesmos bichos de sombra do jogo, espiando atrás das árvores
+    const spots: [number, number, CK][] = [
+      [-0.35, 14.5, CK.Small],
+      [0.15, 15.5, CK.Small],
+      [0.55, 14, CK.Hopper],
     ];
-    for (const [ang, R, hy] of spots) {
-      const g = new THREE.Group();
-      const bmesh = new THREE.Mesh(body, bm);
-      bmesh.scale.setScalar(0.9);
-      g.add(bmesh);
-      const eyes: THREE.Mesh[] = [];
-      for (const sx of [-1, 1]) {
-        const e = new THREE.Mesh(eyeG, em);
-        e.position.set(sx * 0.17, 0.62, 0.42);
-        e.scale.set(1, 1.25, 0.6);
-        const p = new THREE.Mesh(eyeG, pm);
-        p.scale.setScalar(0.45);
-        p.position.set(0, -0.02, 0.09);
-        e.add(p);
-        g.add(e);
-        eyes.push(e);
-      }
-      const base = Math.atan2(CAMP.z - 30, CAMP.x - 30);
-      const a = base + ang;
-      const p = new THREE.Vector3(CAMP.x + Math.cos(a) * R, hy, CAMP.z + Math.sin(a) * R);
-      g.position.copy(p);
-      g.lookAt(CAMP.x, hy, CAMP.z);
-      g.visible = false;
-      S.add(g);
-      this.shadows.push({ g, eyes, p, ph: ang * 3 });
+    for (const [ang, R, k] of spots) {
+      const q = shadowBeast(k, tier);
+      if (k === CK.Hopper) q.resize(1.8);
+      const a = Math.atan2(CAMP.z - 30, CAMP.x - 30) + ang;
+      const p = new THREE.Vector3(CAMP.x + Math.cos(a) * R, 0, CAMP.z + Math.sin(a) * R);
+      q.root.visible = false;
+      S.add(q.root);
+      this.shadows.push({ q, p, ph: ang * 3, yaw: Math.atan2(CAMP.x - p.x, CAMP.z - p.z) });
     }
     // vaga-lumes (noite)
     if (this.tier >= 1) {
@@ -553,16 +533,15 @@ class NoitesIntro {
     this.lampL.position.copy(this.hero.root.position).add(new THREE.Vector3(0, 1, 0)).lerp(this.shadows[1].p, 0.25);
     this.shadows.forEach((sh, i) => {
       const t0 = T_NIGHT + 2.6 + i * 0.7;
-      sh.g.visible = tt >= t0 - 0.3 && tt < T_LAMP + 2.4;
-      if (!sh.g.visible) return;
-      // espiam de trás da árvore (um passo de lado) e piscam
-      const peek = ease(seg(tt, t0, t0 + 0.8)) * (1 - ease(seg(tt, T_LAMP + 0.2 + i * 0.15, T_LAMP + 0.9 + i * 0.15)));
-      const side = new THREE.Vector3(Math.sin(sh.ph), 0, Math.cos(sh.ph)).multiplyScalar((1 - peek) * 0.9);
-      sh.g.position.copy(sh.p).add(side);
-      sh.g.position.y = sh.p.y + Math.sin(tt * 2 + i) * 0.08 - (1 - peek) * 0.4;
-      const blink = (tt * 0.9 + i * 0.37) % 1 > 0.94 ? 0.15 : 1;
-      const surprised = tt >= T_LAMP ? 1.35 : 1;
-      for (const e of sh.eyes) e.scale.set(surprised, 1.25 * blink * peek * surprised + 0.001, 0.6);
+      sh.q.root.visible = tt >= t0 - 0.3 && tt < T_LAMP + 2.4;
+      if (!sh.q.root.visible) return;
+      // espiam de trás da árvore (um passo de lado); a luz da lanterna assusta e elas voltam correndo
+      const peek = ease(seg(tt, t0, t0 + 0.8)) * (1 - ease(seg(tt, T_LAMP + 0.5 + i * 0.15, T_LAMP + 1.9 + i * 0.15)));
+      const back = (1 - peek) * (tt > T_LAMP ? 4 : 0.9);
+      const gone = tt > T_LAMP + 0.5 + i * 0.15;
+      sh.q.act = tt > T_LAMP && !gone ? 'alert' : 'live';
+      sh.yaw = gone ? sh.yaw + Math.atan2(Math.sin(sh.ph - sh.yaw), Math.cos(sh.ph - sh.yaw)) * Math.min(1, dt * 7) : sh.yaw;
+      sh.q.place(sh.p.x + Math.sin(sh.ph) * back, sh.p.y, sh.p.z + Math.cos(sh.ph) * back, sh.yaw, dt);
     });
     if (tt >= T_NIGHT + 2.6) this.cue('eyes', () => music.setState('tension'));
     if (tt >= T_LAMP) this.cue('lamp', () => sfx.click());
@@ -651,6 +630,7 @@ class NoitesIntro {
   private dispose(): void {
     this.fire.dispose();
     for (const h of this.herd) h.c.dispose();
+    for (const h of this.shadows) h.q.dispose();
     this.grass.dispose();
     this.forest.dispose();
     this.env.dispose();

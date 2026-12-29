@@ -566,21 +566,6 @@ export function toolMesh(kind: 'axe' | 'lamp' | 'hammer', col: string): THREE.Ob
   return new THREE.Mesh(g, kind === 'axe' ? solidMat() : vcMat());
 }
 
-/* ------------------------------ Sombrinhas ------------------------------ */
-export function shadowBodyGeo(king: boolean): THREE.BufferGeometry {
-  const b = new PB();
-  b.add(G.sph, '#1a1030', 0, 0.55, 0, 1, 1.05, 1);
-  // pezinhos de fumaça
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * TAU;
-    b.add(G.cone5, '#241640', Math.cos(a) * 0.32, 0.1, Math.sin(a) * 0.32, 0.3, 0.4, 0.3, Math.PI);
-  }
-  // orelhinhas / chifres
-  b.add(G.cone5, '#241640', -0.28, 1.08, 0, 0.22, 0.4, 0.22, 0, 0, 0.4).add(G.cone5, '#241640', 0.28, 1.08, 0, 0.22, 0.4, 0.22, 0, 0, -0.4);
-  if (king) for (let i = 0; i < 5; i++) b.add(G.cone5, '#3a1a5a', (i - 2) * 0.16, 1.15, -0.05, 0.12, 0.38, 0.12, 0, 0, (i - 2) * -0.25);
-  return b.geo();
-}
-
 /** textura de chão de luz (gradiente radial) */
 export function glowTex(): THREE.CanvasTexture {
   const c = document.createElement('canvas');

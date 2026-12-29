@@ -3,6 +3,7 @@
  *  neblina, fogueira com luz viva, lanternas, Sombrinhas e efeitos.
  *  Orçamento por nível de qualidade (src/core/quality.ts).
  * ============================================================ */
+import { Beasts } from './beasts';
 import { RescueView } from './rescueview';
 import * as THREE from 'three';
 import { setLod } from '../../3d/model/level';
@@ -13,7 +14,7 @@ import { HoverHighlight } from '../../3d/common/interact/highlight';
 import type { Tier } from '../../core/quality';
 import { Particles } from '../../3d/common/particles';
 import { SKINS } from '../../game/skins';
-import { BENCH_POS, CDEFS, CHEST_POS, SEATS, SEAT_R, CK, DAY_LEN, DUSK, ITEM, WORLD_R, CAMP_R, TAU } from './data';
+import { BENCH_POS, CHEST_POS, SEATS, SEAT_R, CK, DAY_LEN, DUSK, ITEM, WORLD_R, CAMP_R, TAU } from './data';
 import { heldKind } from './items';
 import { LootView } from './lootview';
 import { FpView } from './fpview';
@@ -28,7 +29,6 @@ import { squad } from '../../party/squad';
 import { BlobShadows, Felling, Forest, GrassField, LeafBurst, hitTreeShake, natureTick, windTime, NL, TL, lerpSplat, setSplat, splatAttributes, terrainMaterial, natureAnisotropy, natureMat, setNaturePush, natureQ, type GrassSource } from '../../3d/nature';
 import {
   G,
-  PB,
   benchGeo,
   bloopModel,
   chestGeo,
@@ -40,7 +40,6 @@ import {
   itemMat,
   logGeo,
   bareBushGeo, nodeGeo,
-  shadowBodyGeo,
   structModel,
   toolMesh,
   treeSpec,
@@ -119,15 +118,6 @@ interface PRig {
   zz: THREE.Sprite;
   /** PAPER: personagem 2D (null = Bloop 3D clássico) */
   paper: PaperChar | null;
-}
-interface CRig {
-  g: THREE.Group;
-  body: THREE.Mesh;
-  eyes: THREE.Mesh;
-  px: number;
-  pz: number;
-  yaw: number;
-  seen: boolean;
 }
 /** altura do corte (escala 1) — bate com o topo do toco */
 export const CUT_Y = 0.72;
@@ -230,7 +220,6 @@ export class View {
   private parts: Particles;
   private embers: Particles;
   private players = new Map<string, PRig>();
-  private cre = new Map<number, CRig>();
   private babies: { rig: BloopRig; help: THREE.Sprite; shadow: THREE.Mesh; paper: PaperChar | null }[] = [];
   /** PAPER: mostra o próprio Bloop (câmera em 1ª pessoa esconde) */
   selfVisible = true;
@@ -256,6 +245,7 @@ export class View {
   fpPitch = -0.1;
   private chestMesh: THREE.Mesh;
   private rescueV!: RescueView;
+  private beasts!: Beasts;
   /** base da faixa do HUD do topo em px (a placa da fogueira some se subir até lá) */
   hudTop: () => number = () => 60;
   private storeKey = '';
@@ -267,9 +257,6 @@ export class View {
   private lastBuild = { x: 1e9, z: 1e9, ver: -1, verC: -1, verS: -1 };
   private time = 0;
   private sunAmt = 1;
-  private bodyMats: THREE.MeshBasicMaterial[] = [];
-  private eyeMat = glowMat('#ffe45c');
-  private kingEye = glowMat('#ff7aff');
   private shadowGeo = new THREE.CircleGeometry(0.5, 16);
   private shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.28, depthWrite: false });
   private beamGeo: THREE.BufferGeometry;
@@ -467,7 +454,7 @@ export class View {
     sc.add(this.chestMesh);
     // placa da fogueira: tempo restante + nível
     this.build = new BuildView(sc, sim, this.parts); // BUILD
-    this.rescueV = new RescueView(sc, sim);
+    this.rescueV = new RescueView(sc, sim, tier);
 
     // vagalumes
     const ff: number[] = [];
@@ -477,13 +464,8 @@ export class View {
     this.fireflies = new THREE.Points(fg, new THREE.PointsMaterial({ color: '#d8ff7a', size: 0.22, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     sc.add(this.fireflies);
 
-    // Sombrinhas: materiais por tipo
-    for (let k = 0; k <= CK.King; k++) this.bodyMats.push(new THREE.MeshBasicMaterial({ color: k === CK.King ? '#1a0a2a' : '#140c26', transparent: k === CK.Mist, opacity: k === CK.Mist ? 0.55 : 1 }));
-    this.bodyGeo = shadowBodyGeo(false);
-    this.kingGeo = shadowBodyGeo(true);
-    const eg = new PB();
-    for (const sx of [-1, 1]) eg.add(G.sph, '#fff', sx * 0.2, 0.68, 0.42, 0.2, 0.26, 0.1);
-    this.eyeGeo = eg.geo();
+    this.beasts = new Beasts(sc, sim, tier);
+    this.warmBeasts();
 
     // bebês
     for (const b of sim.w.babies) {
@@ -499,9 +481,6 @@ export class View {
       this.babies.push({ rig, help, shadow: sh, paper: pp });
     }
   }
-  private bodyGeo: THREE.BufferGeometry;
-  private kingGeo: THREE.BufferGeometry;
-  private eyeGeo: THREE.BufferGeometry;
 
   private mkShadow(s: number): THREE.Mesh {
     const m = new THREE.Mesh(this.shadowGeo, this.shadowMat);
@@ -866,49 +845,12 @@ export class View {
       }
   }
 
-  /* ------------------------------ Sombrinhas ------------------------------ */
-  private updCreatures(_dt: number): void {
-    const s = this.sim;
-    for (const r of this.cre.values()) r.seen = false;
-    for (const c of s.creatures) {
-      let r = this.cre.get(c.id);
-      if (!r) {
-        const g = new THREE.Group();
-        const king = c.k === CK.King;
-        const body = new THREE.Mesh(king ? this.kingGeo : this.bodyGeo, this.bodyMats[c.k]);
-        const eyes = new THREE.Mesh(this.eyeGeo, king ? this.kingEye : this.eyeMat);
-        g.add(body, eyes);
-        this.scene.add(g);
-        r = { g, body, eyes, px: c.x, pz: c.z, yaw: 0, seen: true };
-        this.cre.set(c.id, r);
-        this.parts.burst(c.x, 0.5, c.z, 8, 'poof', '#3a2a5a', 1);
-      }
-      r.seen = true;
-      const dx = c.x - r.px;
-      const dz = c.z - r.pz;
-      if (Math.hypot(dx, dz) > 0.01) r.yaw += (Math.atan2(dx, dz) - r.yaw + Math.PI * 3) % TAU - Math.PI;
-      r.px = c.x;
-      r.pz = c.z;
-      const D = CDEFS[c.k];
-      const hpk = 0.55 + 0.45 * Math.max(0, c.hp / c.max);
-      const sz = D.size * (c.sz || 1) * hpk;
-      const w = Math.sin(this.time * 6 + c.id) * 0.06;
-      const jit = c.lit > 0 ? (Math.random() - 0.5) * 0.12 : 0;
-      const hop = c.k === CK.Hopper ? Math.max(0, Math.sin(c.t * 5)) * 0.6 : Math.sin(this.time * 2 + c.id) * 0.08 + 0.1;
-      r.g.position.set(c.x + jit, hop + s.w.height(c.x, c.z), c.z + jit);
-      r.g.rotation.y = r.yaw;
-      r.g.scale.set(sz * (1 - w), sz * (1 + w), sz * (1 - w));
-      r.body.material = c.lit > 0 ? this.litMat : this.bodyMats[c.k];
-      // olhos piscam
-      r.eyes.scale.y = Math.sin(this.time * 0.9 + c.id * 3) > 0.97 ? 0.1 : c.drain > 0 ? 0.6 : 1;
-    }
-    for (const [id, r] of this.cre)
-      if (!r.seen) {
-        this.scene.remove(r.g);
-        this.cre.delete(id);
-      }
+  /** corpo das espécies desta noite pronto antes de elas chegarem */
+  private warmBeasts(): void {
+    const ni = this.sim.nightNow();
+    for (const k of ni.kinds) this.beasts.warm(k);
+    if (ni.boss) this.beasts.warm(CK.King);
   }
-  private litMat = new THREE.MeshBasicMaterial({ color: '#6a4aa0' });
 
   /* ------------------------------ efeitos ------------------------------ */
   fx(e: Ev): void {
@@ -993,7 +935,17 @@ export class View {
       case 'cage':
         this.parts.burst(x, 1.2 + this.sim.w.height(x, z), z, 26, 'spark', e.k === 'cage' ? '#ff8fd8' : '#ffe45c', 3.4);
         break;
+      case 'lunge':
+        if (e.i === 'w') this.rescueV.lunge(e.n ?? -1, 0.62);
+        else this.beasts.lunge(e.n ?? -1, 0.62);
+        break;
+      case 'dusk':
+      case 'night':
+        this.warmBeasts();
+        break;
       case 'wolfhit':
+        this.rescueV.hurt(e.n ?? -1, this.sim.player(e.p ?? '')?.x, this.sim.player(e.p ?? '')?.z);
+      // falls through
       case 'wolfbite':
         this.parts.burst(x, 1 + this.sim.w.height(x, z), z, 10, 'spark', '#ffffff', 2.6);
         break;
@@ -1074,11 +1026,11 @@ export class View {
     this.updStores();
     this.loot.night = 1 - this.sunAmt;
     this.loot.update(dt, camX, camZ, this.q.draw);
-    this.updCreatures(dt);
+    this.beasts.update(dt, this.camera.position);
     this.vv.update(dt, 1 - this.sunAmt, this.camera.position);
     this.build.update(dt, this.camera, me ? me.x : camX, me ? me.z : camZ); // BUILD
 
-    this.rescueV.update(dt);
+    this.rescueV.update(dt, this.camera.position);
     // bebês
     s.babies.forEach((b, i) => {
       const v = this.babies[i];
@@ -1510,6 +1462,7 @@ export class View {
     this.fp.dispose();
     this.build.dispose(); // BUILD
     this.rescueV.dispose();
+    this.beasts.dispose();
     this.grass.dispose();
     this.blobs.dispose();
     this.fell.dispose();
