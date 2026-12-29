@@ -53,7 +53,8 @@ export function cabin(b: Mb, o: CabinOpts): void {
     // tampão do porta-malas
     b.use(S.plastic, 0x2c2c2e).box(o.hw * 1.96, 0.03, Math.max(0.1, o.bench - 0.36 - o.z0), 0, o.belt - 0.1, (o.bench - 0.36 + o.z0) / 2, 0.006);
   }
-  driver(b, o.x, o.hip, o.z, [o.x, dy + 0.01, dz - 0.1], o.seed ?? 0);
+  // semente negativa = ninguém no volante
+  if ((o.seed ?? 0) >= 0) driver(b, o.x, o.hip, o.z, [o.x, dy + 0.01, dz - 0.1], o.seed ?? 0);
 }
 
 /** pessoa sentada: (x, topo do assento, z do meio do assento), mãos no volante */

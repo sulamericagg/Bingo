@@ -315,7 +315,7 @@ const bicudo: Chassis = {
 /* ------------------------------ toco ------------------------------ */
 const FT: Front = { hw: 1.02, z: 4.17, bow: 0.13, rc: 0.17, wrap: 0.36 };
 const TW = 1.0;
-const tocoW = (v: THREE.Vector3) => {
+export const tocoW = (v: THREE.Vector3) => {
   const k = Math.min(1, Math.abs(v.x) / TW);
   if (v.z > 3.5) v.z -= 0.13 * k ** 3 * clamp((v.z - 3.5) / 0.4, 0, 1);
   if (v.y > 2.35) v.y -= 0.07 * k * k * clamp((v.y - 2.35) / 0.25, 0, 1);

@@ -15,6 +15,8 @@ import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
 import { PAINEL } from './letreiro';
 import { type Escala, Gado, kmReal, viagem } from './index';
+import { Resgates } from './resgate-vivo';
+import { ANTES, PASSO } from './rota';
 
 export { caminho } from './rota';
 
@@ -51,20 +53,33 @@ export const mapa: Mapa = {
   },
   // o mesmo tamanho que a rota terá: a escala mais os dois pátios
   dirige: (km) => Math.round((km / ESCALA + 0.7) * 10) / 10,
-  abre(job, s): Trajeto & { resumo(): { terra: number; balsas: number; pontes: number; madeira: number }; vida(): Acontece | null; outdoors(): { s: number; lado: 1 | -1; i: number }[] } {
+  abre(job, s): Trajeto & { resumo(): { terra: number; balsas: number; pontes: number; madeira: number }; vida(): Acontece | null; resgates(): Resgates | null; outdoors(): { s: number; lado: 1 | -1; i: number }[] } {
     usaAtlas(universo);
     const { rota, road, look, lugares } = viagem([L[job.from].id, L[job.to].id], ESCALA, s, job.seed);
     let gado: Gado | null = null;
     let vida: Acontece | null = null;
+    let resg: Resgates | null = null;
     let quem: Jogo['eu'] | null = null;
     let terra: Terra | null = null;
     let dono: Jogo | null = null;
     const balsas = road.todasPontes.filter((b) => b.feitio === 'balsa').map((b) => new Balsa(road, b, s));
     let duros: Solids | null = null;
+    const em = (A: Float32Array) => (q: number) => {
+      const x = Math.max(0, Math.min(A.length - 1.001, (q + ANTES) / PASSO));
+      const i = Math.floor(x);
+      return A[i] + (A[i + 1] - A[i]) * (x - i);
+    };
     return {
       road,
+      lugar: {
+        L: rota.L,
+        y: em(rota.Y),
+        k: em(rota.K),
+        rios: rota.pontes.map((b) => (b.s0 + b.s1) / 2),
+        regiao: (q) => (rota.bio(q) === 'pampa' ? 'campanha' : rota.bio(q) === 'araucaria' ? 'serra' : 'outra'),
+      },
       limite(q) {
-        if (q < 132 || q > rota.L - 104 || vida?.lento(q)) return 40;
+        if (q < 132 || q > rota.L - 104 || (vida?.lento(q) && !vida.sinistros.some((p) => Math.abs(p.s - q) < 210 && resg?.falta(p.s) === 0))) return 40;
         for (const b of balsas) if (q > b.br.s0 - 90 && q < b.br.s1 + 60) return 30;
         for (const p of rota.pontos) if ((p.tipo === 'cidade' || p.tipo === 'passa') && Math.abs(p.s - q) < 210) return 60;
         // na curva fechada a placa manda reduzir antes de entrar: 80 num raio de 145 m vira o caminhão carregado
@@ -124,6 +139,9 @@ export const mapa: Mapa = {
         lugares.land = land;
         gado = new Gado(cena, road, look, nivel);
         vida = new Acontece(cena, land, road, look, gado, nivel, jogo, vale(), () => duros);
+        // o tombo é do resgate (resgate-vivo.ts): aqui ele só guarda o lugar
+        for (const q of vida.sinistros) if (q.tipo === 'tombo') vida['pos'].add(q);
+        resg = new Resgates(cena, land, road, jogo, vida.sinistros, () => duros);
         quem = jogo.eu;
         dono = jogo;
         if (rota.temTerra) terra = new Terra(road, land, jogo, job.sky);
@@ -133,11 +151,14 @@ export const mapa: Mapa = {
       anda: (q) => road.foco(q),
       quadro(cam, dt, q, t) {
         vida?.update(dt, t, quem?.() ?? { s: q, lat: 0, v: 0 }, cam.position);
+        resg?.update(dt, cam.position);
         gado?.update(cam, dt, q, t);
         terra?.quadro(dt, t);
         for (const b of balsas) b.quadro(t, dono!);
       },
-      avisos: (q) => vida?.avisos(q) ?? [],
+      avisos: (q) => (vida?.avisos(q) ?? []).map((a) => ({ ...a, falta: resg?.falta(a.s) })).filter((a) => a.falta !== 0),
+      helicoptero: () => resg?.helicoptero ?? false,
+      filma: (cam, yaw, pitch) => resg?.filma(cam, yaw, pitch) ?? null,
       comunica() {
         const s = vida?.pede(quem?.() ?? { s: -1e9, lat: 0, v: 0 });
         return s === undefined || s === null ? null : { br: rota.rodovia(s), km: Math.round(rota.km(s) / 1000) };
@@ -145,12 +166,15 @@ export const mapa: Mapa = {
       chama: () => vida?.chama(),
       /** o que está acontecendo (conferência) */
       vida: () => vida,
+      resgates: () => resg,
       outdoors: () => lugares.outdoors,
       shift(dx, dz) {
         gado?.shift();
         vida?.shift(dx, dz);
       },
       fecha() {
+        resg?.dispose();
+        resg = null;
         vida?.dispose();
         vida = null;
         gado?.dispose();

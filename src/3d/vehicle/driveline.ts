@@ -50,6 +50,8 @@ export class Driveline {
   /** −1 ré · 0 ponto morto · 1…12 */
   gear = 0;
   rpm = 600;
+  /** roda de tração patinando (0..1): o giro sobe sem o caminhão andar mais */
+  patina = 0;
   running = true;
   /** freio motor escolhido 0..3 */
   retarder = 0;
@@ -133,7 +135,7 @@ export class Driveline {
     }
     const o = this.o;
     const r = this.ratio();
-    const wheelRpm = (i.v / WHEEL) * RPM * r;
+    const wheelRpm = (i.v / WHEEL) * RPM * r * (1 + 0.22 * this.patina * i.gas);
     if (!this.running) {
       this.rpm = Math.max(0, this.rpm - dt * 900);
       if (this.pedal && i.clutch > 0.6) this.running = true;

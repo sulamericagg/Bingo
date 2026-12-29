@@ -32,6 +32,8 @@ export interface Slot {
   /** nome, sede, motorista, logotipo e cor (company/firm.ts); save antigo não tem */
   firm?: Firm;
   fuel?: number;
+  /** dicas que já apareceram uma vez */
+  dicas?: string[];
   /** energia, sede e o que tem na sacola (posto/energia.ts); save antigo não tem */
   corpo?: Corpo;
   /** louça e banquinhos da caixa-cozinha da carreta (posto/acampaE.ts); save antigo não tem */

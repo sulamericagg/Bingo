@@ -70,6 +70,8 @@ export interface Dash {
 const WHEEL = `<svg viewBox="-70 -70 140 140" fill="none" aria-hidden="true"><circle r="57" stroke="currentColor" stroke-width="12"/><path d="M-51-4C-34-2-28-8-17-10L-15 10C-28 6-38 6-51 6zM51-4C34-2 28-8 17-10L15 10C28 6 38 6 51 6zM-7 14L-5 51H5L7 14z" fill="currentColor"/><circle r="16" fill="currentColor"/><path d="M-4.500-65h9v16h-9z" fill="#ffcf4a"/></svg>`;
 const pedal = (cls: string, aria: string, w: number, h: number, n: number) => `<button class="ot-ped ${cls}" data-touch-ignore aria-label="${aria.replace(/"/g, '&quot;')}"><svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><rect width="${w}" height="${h}" rx="7" fill="currentColor" opacity=".34"/>${Array.from({ length: n }, (_, i) => `<rect x="${w * 0.17}" y="${(h * (i + 0.72)) / (n + 0.44)}" width="${w * 0.66}" height="3.400" rx="1.700" fill="currentColor"/>`).join('')}</svg></button>`;
 const bt = (cls: string, g: Glyph, aria: string, extra = '') => `<button class="ot-b ${cls}" data-touch-ignore aria-label="${aria.replace(/"/g, '&quot;')}">${G[g]}${extra}</button>`;
+/** nuvem com raio, do mesmo traço dos outros avisos */
+const RAIO = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 14.5a4.2 4.2 0 0 1-.4-8.4 5.6 5.6 0 0 1 10.7 1.3A3.6 3.6 0 0 1 17.4 14.5h-1.9l1.2-2.6h-4.3L10.900 14.5z"/><path fill="#ffd23e" d="M13 12.600l-3.600 5.400h2.500l-1.200 4.500 4.700-6.200h-2.600l1.600-3.700z"/></svg>';
 export class Hud implements TouchClaimer {
   readonly priority = 1;
   readonly el = document.createElement('div');
@@ -318,9 +320,9 @@ export class Hud implements TouchClaimer {
     if (a) {
       if (this.last.ak !== a.kind) {
         this.last.ak = a.kind;
-        al.firstElementChild!.innerHTML = a.kind === 'radar' ? G.radar : a.kind === 'posto' ? G.fuel : G.hazard;
+        al.firstElementChild!.innerHTML = a.kind === 'radar' ? G.radar : a.kind === 'posto' ? G.fuel : a.kind === 'tempestade' ? RAIO : G.hazard;
       }
-      this.txt('.ot-alert b', dist(a.m));
+      this.txt('.ot-alert b', a.falta !== undefined && a.m < 600 ? `${Math.floor(a.falta / 60)}:${String(Math.floor(a.falta % 60)).padStart(2, '0')}` : dist(a.m));
       this.txt('.ot-alert u', a.limit ? String(a.limit) : '');
       this.cls('.ot-alert', 'over', !!a.over);
       this.cls('.ot-alert', 'near', a.m < 250);

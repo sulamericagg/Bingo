@@ -26,6 +26,8 @@ function spot(): THREE.DataTexture {
   tex.needsUpdate = true;
   return tex;
 }
+/** densidade da névoa: a luz some mais devagar que o carro e fica com um halo maior */
+export const lampU = { nevoa: 0 };
 export class Lamps {
   readonly mesh: THREE.InstancedMesh;
   private n = 0;
@@ -48,7 +50,9 @@ export class Lamps {
   put(o: THREE.Object3D, x: number, y: number, z: number, size: number, color: number, k: number, back: boolean, cam: THREE.Vector3): void {
     if (this.n >= this.max || k <= 0.01) return;
     _p.set(x, y, z).applyQuaternion(o.quaternion).add(o.position);
-    const g = size * (1 + Math.min(3, _p.distanceTo(cam) / 70));
+    const d = _p.distanceTo(cam);
+    const g = size * (1 + Math.min(3, d / 70)) * (1 + lampU.nevoa * 30);
+    if (lampU.nevoa > 0.004) k *= Math.exp(-d * (lampU.nevoa - 0.004) * 0.75);
     _q.copy(o.quaternion);
     if (back) _q.multiply(BACK);
     this.mesh.setMatrixAt(this.n, _m.compose(_p, _q, _s.setScalar(g)));
