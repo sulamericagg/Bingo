@@ -55,6 +55,8 @@ export interface Socket {
   /** arcos dos para-lamas: raio da roda e eixos (z) */
   r?: number;
   axles?: number[];
+  /** carroceria: tamanho em relação ao caminhão grande (1) */
+  k?: number;
   /** abaulado do lugar (quanto a ponta desce, em m) */
   crown?: number;
   /** a peça é do chassi (grade desenhada pelo próprio modelo) */

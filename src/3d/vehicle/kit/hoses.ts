@@ -14,7 +14,7 @@ const COL = [0xc9241a, 0x2a2c30, 0x1f5fc4];
 const XA = [0.34, 0.24, 0.14];
 /** no painel da carreta */
 const XB = [0.2, 0, -0.2];
-const R = 0.043;
+const R = 0.046;
 const r0 = 0.0125;
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const _m = new THREE.Matrix4();
@@ -52,9 +52,9 @@ export class Hoses {
   private time = 0;
   constructor(private at: P3) {
     const hi = lod() === 0;
-    this.turns = hi ? 13 : 10;
-    this.n = this.turns * (hi ? 10 : 6) + 1;
-    this.m = hi ? 5 : 3;
+    this.turns = hi ? 21 : 16;
+    this.n = this.turns * (hi ? 8 : 6) + 1;
+    this.m = hi ? 4 : 3;
     const { n, m } = this;
     this.c = new Float32Array(n * 3);
     const N = 3 * n * m;

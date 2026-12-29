@@ -118,7 +118,7 @@ function halos(l: Lamp[]): THREE.Mesh {
   m.visible = false;
   return m;
 }
-/** encaixe da carroceria; quem não tem o próprio usa o geral, atrás do escape. Sem pino-rei (baú próprio) não leva */
+/** encaixe da carroceria; quem não tem o próprio usa o geral, atrás do escape */
 const bedAt = (d: Chassis): Socket | undefined => d.sockets.carroceria ?? (d.king ? { at: [0, d.run.y + 0.32, 1.98], len: 5.18 } : undefined);
 const socketOf = (d: Chassis, s: Slot): Socket | undefined => (s === 'carroceria' ? bedAt(d) : d.sockets[s] ?? (s === 'guarda' ? d.sockets.parachoque : undefined));
 const same = (a: Pick | null | undefined, c: Pick | null | undefined) => (!a && !c) || (!!a && !!c && a.id === c.id && a.size === c.size && a.finish === c.finish);
@@ -165,10 +165,12 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     const p = cur.carroceria;
     const at = p && bedAt(def);
     if (!at) return;
-    const m = bedMoves(p.id, at.len ?? 5.2, at.at[1]);
+    const m = bedMoves(p.id, at.len ?? 5.2, at.at[1] / (at.k ?? 1));
     // gira no pino de trás, embaixo do assoalho
     const a = -m.tip * now.tip;
-    const [y, z] = [-0.24, -(at.len ?? 5.2) + 0.3];
+    const k = at.k ?? 1;
+    const [y, z] = [-0.24 * k, (-(at.len ?? 5.2) + 0.3) * k];
+    bed.scale.setScalar(k);
     bed.rotation.x = a;
     bed.position.set(at.at[0], at.at[1] + y - (y * Math.cos(a) - z * Math.sin(a)), at.at[2] + z - (y * Math.sin(a) + z * Math.cos(a)));
     for (const g of bed.children) {
@@ -202,8 +204,17 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     }
     // luz e adesivo contam no referencial do caminhão
     const [x, y, z] = at.at;
-    own.bed = own.bed.map((l) => ({ ...l, p: [l.p[0] + x, l.p[1] + y, l.p[2] + z] as P3 }));
-    for (const q of area.bed) { q.cab = false; q.p = [q.p[0] + x, q.p[1] + y, q.p[2] + z]; }
+    const k = at.k ?? 1;
+    const put = (p: P3): P3 => [p[0] * k + x, p[1] * k + y, p[2] * k + z];
+    own.bed = own.bed.map((l) => ({ ...l, p: put(l.p), r: l.r * k }));
+    for (const q of area.bed) {
+      q.cab = false;
+      q.p = put(q.p);
+      q.w *= k;
+      q.h *= k;
+      q.deep *= k;
+      if (q.grid) q.grid = q.grid.map((c) => c.map(put));
+    }
     moves();
   };
   const draw = (k: 'cab' | 'chassis') => {
