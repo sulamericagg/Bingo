@@ -61,7 +61,15 @@ export function launchDisaster(root: HTMLElement, exit: () => void): MiniGameHan
     pick?.remove();
     pick = null;
     // abertura (1ª partida, fora do grupo): src/games/disaster/intro
-    if (disasterIntro.due() && !partyRoomFor('disaster')) {
+    const abre = mode === '3d' && disasterIntro.due() && !partyRoomFor('disaster');
+    if (abre) {
+      // 3D: a abertura roda no próprio jogo (d3/abertura.ts)
+      try {
+        localStorage.setItem('bw-intro2.disaster', '1');
+      } catch {
+        /* */
+      }
+    } else if (disasterIntro.due() && !partyRoomFor('disaster')) {
       await disasterIntro.once(root);
       if (dead) return;
     }
@@ -69,7 +77,7 @@ export function launchDisaster(root: HTMLElement, exit: () => void): MiniGameHan
       if (mode === '3d') {
         const m = await import('./d3/game3d');
         if (dead) return;
-        inner = new m.Disaster3D(root, exit);
+        inner = new m.Disaster3D(root, exit, abre);
       } else {
         const m = await import('./game');
         if (dead) return;

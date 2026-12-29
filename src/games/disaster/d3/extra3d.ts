@@ -146,6 +146,9 @@ interface Ufo {
   ring: THREE.Mesh;
 }
 interface Laser {
+  /** de que lado o feixe sai (±1) e até onde chega antes da primeira estrutura */
+  side?: number;
+  end?: number;
   on: boolean;
   /** eixo de varredura: 0 = anda em x (linha ao longo de z), 1 = anda em z */
   ax: number;
@@ -198,6 +201,7 @@ interface Chaser {
   g: THREE.Object3D;
 }
 interface Camp {
+  f?: import('../../../3d/gfx/fire').Fire;
   on: boolean;
   x: number;
   z: number;
@@ -390,14 +394,6 @@ export class Extra3D {
         lg.position.y = 0.12;
         cg.add(lg);
       }
-      const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameSprite(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-      fl.scale.set(1.2, 2, 1);
-      fl.position.y = 0.95;
-      cg.add(fl);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: 0xff9a3a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
-      glow.scale.setScalar(5);
-      glow.position.y = 0.8;
-      cg.add(glow);
       const warmRing = new THREE.Mesh(new THREE.RingGeometry(2.05, 2.2, 40), new THREE.MeshBasicMaterial({ color: 0xffb03a, transparent: true, opacity: 0.6, depthWrite: false }));
       warmRing.rotation.x = -Math.PI / 2;
       warmRing.position.y = 0.04;
@@ -800,6 +796,9 @@ export class Extra3D {
     for (const l of this.lasers) {
       if (!l.on || l.warn > 0) continue;
       const c = l.ax === 0 ? p.pos.x : p.pos.z;
+      const u = l.ax === 0 ? p.pos.z : p.pos.x;
+      // atrás da estrutura que segura o feixe não pega
+      if (l.end !== undefined && (u - l.end) * (l.side ?? 1) < -0.1) continue;
       if (Math.abs(c - l.pos) < 0.32 && l.y > p.pos.y + 0.12 && l.y < p.pos.y + PH * 0.85 && !g.insideHouse(p)) {
         out();
         return;
@@ -1009,6 +1008,8 @@ export class Extra3D {
           l.ax = r() < 0.5 ? 0 : 1;
           l.dir = r() < 0.5 ? 1 : -1;
           l.pos = -l.dir * (ISLAND_R + 4);
+          l.side = r() < 0.5 ? 1 : -1;
+          l.end = -l.side * (ISLAND_R + 5);
           l.warn = 1.4 * g.tele;
           l.life = 0;
           l.m.visible = true;
@@ -1035,11 +1036,25 @@ export class Extra3D {
           l.m.visible = false;
         }
       }
+      // o feixe para na primeira estrutura e vai gastando ela até abrir passagem
+      const a0 = (l.side ?? 1) * (len / 2);
+      let a1 = -a0;
+      if (g.kit && l.on) {
+        const c = l.ax === 0 ? g.kit.cast(l.pos, l.y, a0, 0, 0, a1 - a0) : g.kit.cast(a0, l.y, l.pos, a1 - a0, 0, 0);
+        a1 = a0 + (a1 - a0) * c.t;
+        if (c.part >= 0 && l.warn <= 0) {
+          g.kit.hit(c.part, 260 * dt, 0, 1, 0);
+          if (Math.random() < dt * 16) g.puff(g.tmpV.set(l.ax === 0 ? l.pos : a1, l.y, l.ax === 0 ? a1 : l.pos), 2, 2);
+        }
+      }
+      l.end = a1;
+      l.m.scale.z = Math.max(0.01, Math.abs(a1 - a0));
+      const mid = (a0 + a1) / 2;
       if (l.ax === 0) {
-        l.m.position.set(l.pos, l.y, 0);
+        l.m.position.set(l.pos, l.y, mid);
         l.m.rotation.y = 0;
       } else {
-        l.m.position.set(0, l.y, l.pos);
+        l.m.position.set(mid, l.y, l.pos);
         l.m.rotation.y = Math.PI / 2;
       }
     }
@@ -1223,9 +1238,9 @@ export class Extra3D {
     for (const c of this.camps) {
       if (!c.on) continue;
       c.t -= dt;
-      const fl = c.g.children[3] as THREE.Sprite;
-      const s = Math.min(1, c.t / 1.5);
-      fl.scale.set(1.2 * s * (0.9 + 0.1 * Math.sin(g.time * 13)), 2 * s, 1);
+      const f = (c.f ??= g.makeFire(c.g, 1.1));
+      f.size = 0.65 * Math.min(1, c.t / 1.5);
+      f.update(dt, g.camera);
       if (c.t <= 0) {
         c.on = false;
         c.g.visible = false;

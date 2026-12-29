@@ -25,6 +25,7 @@ interface Hole {
   k: number;
   sp: number;
   slot: number;
+  lava?: boolean;
   obj: THREE.Object3D;
 }
 const rnd = (a: number, b = 0) => {
@@ -45,8 +46,19 @@ const LAYERS: [number, readonly [number, number, number, number], number, number
   [1, [0.96, 0, 0, 0], 0x4b4640, 0.4],
 ];
 
+/** o que há no chão: camadas (5 cores de cima para baixo), terra jogada e a face das placas soltas */
+export interface Solo {
+  cam: [number, number, number, number, number];
+  terra: number;
+  placa: number;
+}
 export class Holes {
   list: Hole[] = [];
+  /** null = rua (asfalto, brita, terra, rocha) */
+  solo: Solo | null = null;
+  private cor(i: number, c: number): number {
+    return this.solo ? this.solo.cam[i] : c;
+  }
   readonly group = new THREE.Group();
   /** cresce a cada buraco novo (quem guarda colisão confere) */
   rev = 0;
@@ -102,6 +114,10 @@ export class Holes {
     }
     return best;
   }
+  /** há lava no fundo do buraco em (x, z)? */
+  lavaAt(x: number, z: number): boolean {
+    return this.list.some((h) => h.lava && Math.hypot(x - h.x, z - h.z) < h.len / 2 + 1 && this.inside(h, x, z) < 1);
+  }
   update(dt: number): void {
     for (const h of this.list) {
       if (h.k >= 1) continue;
@@ -151,7 +167,7 @@ export class Holes {
       const y0 = i < 2 ? t0 : 0.32 + (t0 - 0.32) * ((depth - 0.32) / 0.68);
       const y1 = i < 1 ? t1 : 0.32 + (t1 - 0.32) * ((depth - 0.32) / 0.68);
       const k = deep ? 0.35 : 1;
-      b.use(s as [number, number, number, number], col).surf((u, v) => {
+      b.use(s as [number, number, number, number], this.cor(i, col)).surf((u, v) => {
         const a = u * Math.PI * 2;
         const m = Math.round(u * N) % N;
         const j = (rnd(m, (i + v) * 1.7 + seed) - 0.5) * (i + v >= 1 ? 0.13 : 0.03);
@@ -162,7 +178,7 @@ export class Holes {
       }, N, lo ? 1 : i > 1 ? 3 : 1, { flip: true, crease: 28 });
     }
     // fundo com pedras soltas
-    b.use([1, 0, 0, 0], deep ? 0x15120f : 0x4d3d30).surf((u, v) => {
+    b.use([1, 0, 0, 0], deep ? 0x15120f : this.cor(3, 0x4d3d30)).surf((u, v) => {
       const a = u * Math.PI * 2;
       const q = edge(a) * (deep ? 0.94 : 0.74) * v;
       const m = Math.round(u * N) % N;
@@ -170,7 +186,7 @@ export class Holes {
     }, N, lo ? 2 : 4, { crease: 50 });
     // terra jogada para fora: beira alta que morre no asfalto com contorno rasgado
     if (!deep)
-      b.use([1, 0, 0, 0], 0x6d4c34).surf((u, v) => {
+      b.use([1, 0, 0, 0], this.solo?.terra ?? 0x6d4c34).surf((u, v) => {
         const a = u * Math.PI * 2;
         const m = Math.round(u * N) % N;
         const out = 1.0 + (0.3 + 0.42 * rnd(m, seed)) * v;
@@ -194,8 +210,8 @@ export class Holes {
       }
       b.at(Math.cos(a) * q, gy(a, q) + (dentro ? -0.09 : 0.06 + sz * 0.16), Math.sin(a) * q, () => {
         b.at(0, 0, 0, () => {
-          b.use([0.95, 0, 0, 0], 0x3a3b3e).plan(poly, 0.09, 0, 0, 0, lo ? 0 : 0.008);
-          if (!lo) b.use([0.95, 0, 0, 0], 0x877f72).plan(poly.map(([p, w]) => [p * 0.9, w * 0.88] as [number, number]), 0.06, 0.02, -0.07, 0, 0);
+          b.use([0.95, 0, 0, 0], this.solo?.placa ?? 0x3a3b3e).plan(poly, 0.09, 0, 0, 0, lo ? 0 : 0.008);
+          if (!lo) b.use([0.95, 0, 0, 0], this.solo?.terra ?? 0x877f72).plan(poly.map(([p, w]) => [p * 0.9, w * 0.88] as [number, number]), 0.06, 0.02, -0.07, 0, 0);
         }, 0, 0, dentro ? -0.5 - 0.5 * rnd(i, seed + 5) : 0.3 + 0.4 * rnd(i, seed + 5));
       }, 0, -a, 0);
     }
@@ -208,7 +224,7 @@ export class Holes {
     this.add({ x, z, r, seed, depth, len: 0, c: 1, s: 0, k: 0.3, sp }, b);
   }
 
-  crack(x: number, z: number, ang: number, len: number, w: number, depth = 1.3, sp = 0.6): void {
+  crack(x: number, z: number, ang: number, len: number, w: number, depth = 1.3, sp = 0.6, lava = false): void {
     const seed = Math.floor(rnd(x * 1.7, z * 2.3) * 628) / 100;
     const b = new Mb(this.lod, 0.16);
     const lo = this.lod > 0;
@@ -223,7 +239,7 @@ export class Holes {
         const t1 = LAYERS[i + 1][0];
         const y0 = i < 2 ? t0 : 0.32 + (t0 - 0.32) * ((depth - 0.32) / 0.68);
         const y1 = i < 1 ? t1 : 0.32 + (t1 - 0.32) * ((depth - 0.32) / 0.68);
-        b.use(sf as [number, number, number, number], col).surf((p, v) => {
+        b.use(sf as [number, number, number, number], this.cor(i, col)).surf((p, v) => {
           const u = (p - 0.5) * len;
           const m = Math.round(p * N);
           const f = Math.sqrt(Math.max(0, 1 - (2 * p - 1) ** 2));
@@ -234,7 +250,7 @@ export class Holes {
         }, N, lo ? 1 : i > 1 ? 2 : 1, { flip: sd < 0, crease: 28 });
       }
     }
-    b.use([1, 0, 0, 0], 0x33291f).surf((p, v) => {
+    (lava ? b.light(0xff5a14, 1) : b.use([1, 0, 0, 0], this.solo ? this.solo.cam[4] : 0x33291f)).surf((p, v) => {
       const u = (p - 0.5) * len;
       const f = Math.max(0.2, Math.sqrt(Math.max(0, 1 - (2 * p - 1) ** 2)));
       return [u, -depth * f + 0.03 * rnd(Math.round(p * N), v), fissC(u, seed, w) + (v * 2 - 1) * fissW(u, seed, w, len) * 0.75];
@@ -252,7 +268,7 @@ export class Holes {
         const l = sz * (0.7 + 0.5 * rnd(i * 7 + j, seed));
         poly.push([Math.cos(t) * l * 1.6, Math.sin(t) * l]);
       }
-      b.use([0.95, 0, 0, 0], 0x3a3b3e).at(u, gy(u, v) + 0.035, v, () => b.plan(poly, 0.08, 0, 0, 0, 0), sd * (i % 3 ? -0.2 : 0.55), 0, 0);
+      b.use([0.95, 0, 0, 0], this.solo?.placa ?? 0x3a3b3e).at(u, gy(u, v) + 0.035, v, () => b.plan(poly, 0.08, 0, 0, 0, 0), sd * (i % 3 ? -0.2 : 0.55), 0, 0);
     }
     this.stones(b, Math.round(len * (lo ? 0.6 : 2)), seed, (i) => {
       const u = (rnd(i, seed + 21) - 0.5) * len * 0.9;
@@ -260,11 +276,11 @@ export class Holes {
       const v = fissC(u, seed, w) + sd * (fissW(u, seed, w, len) + 0.15 + 0.7 * rnd(i, seed + 22) ** 2);
       return [u, gy(u, v), v];
     });
-    this.add({ x, z, r: w, seed, depth, len, c, s, k: 0.02, sp }, b);
+    this.add({ x, z, r: w, seed, depth, len, c, s, k: 0.02, sp, lava }, b);
   }
 
   private stones(b: Mb, n: number, seed: number, at: (i: number) => P3): void {
-    const cols = [0x3c3d40, 0x8d867a, 0x6b4a33, 0x57504a];
+    const cols = this.solo ? [this.solo.placa, this.solo.cam[1], this.solo.terra, 0x8a8378] : [0x3c3d40, 0x8d867a, 0x6b4a33, 0x57504a];
     for (let i = 0; i < n; i++) {
       const [x, y, z] = at(i);
       const s = 0.04 + 0.11 * rnd(i, seed + 31) ** 2;

@@ -25,13 +25,13 @@ export interface Estilo {
   venez?: number;
 }
 export const ESTILOS: Estilo[] = [
-  { id: 0, mat: 'tijolo', cor: 0xa9583e, mol: 0xe9e2d2, base: 0x8f8a80, ferro: 0x23282c },
-  { id: 1, mat: 'reboco', cor: 0xe6cf9e, mol: 0xf5f0e4, base: 0xa89c88, ferro: 0x2b3236, venez: 0x3f6b5c },
+  { id: 0, mat: 'tijolo', cor: 0x96614d, mol: 0xe9e2d2, base: 0x8f8a80, ferro: 0x23282c },
+  { id: 1, mat: 'reboco', cor: 0xd6c8a8, mol: 0xf5f0e4, base: 0xa89c88, ferro: 0x2b3236, venez: 0x3f6b5c },
   { id: 2, mat: 'reboco', cor: 0xc9cfc8, mol: 0xf2efe8, base: 0x7f8683, ferro: 0x2a2f33 },
-  { id: 3, mat: 'tijolo', cor: 0x8a4a3a, mol: 0xd9cdb6, base: 0x6d6862, ferro: 0x1f2326 },
-  { id: 4, mat: 'reboco', cor: 0xd98f6a, mol: 0xf6ead6, base: 0x9a7763, ferro: 0x33302c, venez: 0x7a3b2b },
+  { id: 3, mat: 'tijolo', cor: 0x7a5145, mol: 0xd9cdb6, base: 0x6d6862, ferro: 0x1f2326 },
+  { id: 4, mat: 'reboco', cor: 0xbb9480, mol: 0xf6ead6, base: 0x9a7763, ferro: 0x33302c, venez: 0x7a3b2b },
   { id: 5, mat: 'concreto', cor: 0xb9b5aa, mol: 0x8d8a83, base: 0x6f6c66, ferro: 0x30353a },
-  { id: 6, mat: 'reboco', cor: 0x9fb7bf, mol: 0xf0ede4, base: 0x72838a, ferro: 0x272d31 },
+  { id: 6, mat: 'reboco', cor: 0xa9b3b4, mol: 0xf0ede4, base: 0x72838a, ferro: 0x272d31 },
 ];
 const REB: Surf = [0.93, 0, 0.05, 0.05];
 const PINT: Surf = [0.6, 0, 0.1, 0.03];
@@ -181,12 +181,12 @@ export const vaoM = (w: number, tipo: Vao, e: Estilo, v = 0): Model =>
 /* ------------------------------ térreo ------------------------------ */
 export type Ramo = 'cafe' | 'livro' | 'pao' | 'flor' | 'moda' | 'banco';
 const RAMO: Record<Ramo, { c: number; t: number; mad: number }> = {
-  cafe: { c: 0x234c3c, t: 0x2f7a58, mad: 0x3b2a20 },
-  livro: { c: 0x393560, t: 0x54489a, mad: 0x2b2836 },
-  pao: { c: 0x8a4422, t: 0xc8703a, mad: 0x4a2f1c },
-  flor: { c: 0x8c2f49, t: 0xd8607a, mad: 0x3a2c28 },
+  cafe: { c: 0x234c3c, t: 0x4c6b5a, mad: 0x3b2a20 },
+  livro: { c: 0x393748, t: 0x5a5672, mad: 0x2b2836 },
+  pao: { c: 0x674634, t: 0xa57a58, mad: 0x4a2f1c },
+  flor: { c: 0x643d47, t: 0xa5727a, mad: 0x3a2c28 },
   moda: { c: 0x1f2226, t: 0x3a3f46, mad: 0x1d1f22 },
-  banco: { c: 0x1f355c, t: 0x2f5288, mad: 0x24303f },
+  banco: { c: 0x2b384c, t: 0x465a75, mad: 0x24303f },
 };
 /** ícone em relevo no letreiro */
 function icone(b: Mb, r: Ramo, x: number, y: number, z: number, s: number): void {
@@ -318,6 +318,8 @@ export const enrolarM = (w: number, e: Estilo): Model =>
     b.use(KS.concrete, e.base).box(w / 2 - 1.24, 0.5, 0.06, -(w / 4 + 0.62), 0.25, 0.02, 0).box(w / 2 - 1.24, 0.5, 0.06, w / 4 + 0.62, 0.25, 0.02, 0);
     b.mud = { y0: 0, y1: 0.8, k: 0.5 };
     const n = b.far ? 1 : b.lo ? 9 : 26;
+    // chapa atrás das lâminas: sem ela o tijolo aparece riscando a porta pelas frestas
+    b.use([0.6, 0.3, 0.3, 0.1], 0x4d5458).box(2.4, 2.78, 0.012, 0, 1.39, -0.172, 0);
     b.use([0.5, 0.35, 0.3, 0.1], 0x7d868c);
     for (let i = 0; i < n; i++) b.box(2.4, 2.78 / n - (b.lo ? 0.02 : 0.012), 0.03, 0, (2.78 * (i + 0.5)) / n, -0.16, b.lo ? 0 : 0.01);
     b.mud = null;
@@ -371,7 +373,7 @@ export const mioloM = (w: number, h: number, d: number, e: Estilo): Model =>
 /** empena/fundos distantes: parede com janelas desenhadas no material */
 export const fundosM = (w: number, h: number, e: Estilo): Model =>
   model(`fundos${w}|${h}|${e.id}`, (b) => {
-    b.use(KS.far(0), tone(e.cor, 0.9)).surf((u, v) => [-w / 2 + u * w, v * h, 0], 1, 1);
+    b.use(KS.far(0), tone(e.cor, 0.9)).surf((u, v) => [-w / 2 + u * w, v * h, -0.018], 1, 1); // recuado: o topo da parede vizinha não disputa o mesmo plano
   });
 /** casa de máquinas, antena e exaustores */
 export const topoM = (i: number): Model =>

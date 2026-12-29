@@ -6,7 +6,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { carCrushed, carM, KS, model, S, type Kit, type LBox, type Model } from '../../../3d/break';
-import { column, columnRem, FH, ironRail, parapet, ridgeCap, roofHalf, slab, ST, uStair, wall, wallBoxes, wallHoles, type WallO, wallRem, WT, type Hole } from '../../../3d/break/pieces';
+import { column, columnRem, FH, ironRail, faixa, parapet, ridgeCap, roofHalf, slab, ST, underStair, underStairBoxes, uStair, wall, wallBoxes, wallHoles, type WallO, wallRem, WT, type Hole } from '../../../3d/break/pieces';
 import { bench, chair, cone, hydrant, plant, picture, shelf, sofa, streetLamp, table, trash } from '../../../3d/break/props';
 import { AH, caldoM, cornijaM, enrolarM, type Estilo, ESTILOS, fundosM, GH, lojaM, mioloM, portariaM, quinaM, type Ramo, toldoM, topoM, vaoM, type Vao } from '../../../3d/city/facade';
 import { longe } from '../../../3d/city/far';
@@ -104,8 +104,8 @@ const pele = (w: number, tom: number): Model =>
     b.use([0.25, 0.35, 0.05, 0], tom ? 0x2c4a58 : 0x46525a).box(w - 0.02, 0.5, 0.06, 0, 0.25, -0.05, 0);
     b.use(M, 0xb4babd);
     const n = Math.max(1, Math.round(w / 1.27));
-    for (let i = 0; i <= n; i++) b.box(0.06, h, 0.16, -w / 2 + 0.03 + ((w - 0.06) * i) / n, h / 2, 0.0, b.lo ? 0 : 0.008);
-    for (const y of [0.03, 0.5, h - 0.03]) b.box(w, 0.06, 0.12, 0, y, -0.01, b.lo ? 0 : 0.008);
+    for (let i = 0; i <= n; i++) b.box(0.06, h, 0.16, -w / 2 + 0.042 + ((w - 0.084) * i) / n, h / 2, 0.0, b.lo ? 0 : 0.008);
+    for (const y of [0.03, 0.5, h - 0.03]) b.box(w - 0.024, 0.06, 0.12, 0, y, -0.01, b.lo ? 0 : 0.008);
     // de longe o vidro é uma chapa que espelha o céu (sem transparência)
     if (b.far) b.use([0.1, 0.35, 0, 0], tom ? 0x5d8798 : 0x71868c).box(w - 0.08, h - 0.58, 0.03, 0, 0.5 + (h - 0.56) / 2, -0.03, 0);
     b.glass(tom ? 0x7fb2c4 : 0x9fb4b6, 0.3).box(w - 0.08, h - 0.58, 0.014, 0, 0.5 + (h - 0.56) / 2, -0.03, 0);
@@ -139,8 +139,8 @@ const deckPonte = (L: number, w: number): Model =>
   model(`dponte${L}|${w}`, (b) => {
     b.use(KS.concrete, 0xb0aca1).box(L, 0.16, w, 0, -0.1, 0, 0);
     b.use([0.55, 0, 0.1, 0.06], 0x4c5458).box(L, 0.02, w - 0.2, 0, -0.01, 0, 0);
-    for (const s of [-1, 1]) iBeam(b, 0, -0.38, s * (w / 2 - 0.1), 0.42, 0.18, L, 0x9c2f26, 'x');
-    if (!b.far) for (let i = 0; i <= 2; i++) iBeam(b, (i - 1) * (L / 2 - 0.08), -0.32, 0, 0.22, 0.12, w - 0.2, 0x8a2a22, 'z');
+    for (const s of [-1, 1]) iBeam(b, 0, -0.38, s * (w / 2 - 0.1), 0.42, 0.18, L, 0x6e4840, 'x');
+    if (!b.far) for (let i = 0; i <= 2; i++) iBeam(b, (i - 1) * (L / 2 - 0.08), -0.32, 0, 0.22, 0.12, w - 0.2, 0x63423b, 'z');
   });
 const gaiola = (L: number, w: number): Model =>
   model(`gaiola${L}|${w}`, (b) => {
@@ -148,13 +148,13 @@ const gaiola = (L: number, w: number): Model =>
     const A = [0.5, 0.25, 0.2, 0.06] as const;
     for (const s of [-1, 1]) {
       const z = s * (w / 2 - 0.05);
-      b.use(A, 0xb23528).bar([-L / 2, h, z], [L / 2, h, z], 0.05, 6);
+      b.use(A, 0x7b453b).bar([-L / 2, h, z], [L / 2, h, z], 0.05, 6);
       for (const q of [-1, 1]) b.bar([(q * L) / 2 - q * 0.05, 0, z], [(q * L) / 2 - q * 0.05, h, z], 0.05, 6);
       b.bar([-L / 2, 0.05, z], [0, h, z], 0.032, 5).bar([L / 2, 0.05, z], [0, h, z], 0.032, 5);
       b.use([0.4, 0.55, 0.08, 0], 0xb4babd).box(L, 0.05, 0.06, 0, 1.05, z, 0);
       b.glass(0xa9ccd4, 0.2).box(L - 0.12, 0.98, 0.012, 0, 0.54, z, 0);
     }
-    b.use(A, 0xb23528);
+    b.use(A, 0x7b453b);
     for (const q of [-1, 0, 1]) b.bar([(q * L) / 2 - q * 0.05, h, -w / 2], [(q * L) / 2 - q * 0.05, h, w / 2], 0.04, 6);
     b.use([0.4, 0.5, 0.15, 0.1], 0x8f999d).box(L, 0.05, w + 0.3, 0, h + 0.07, 0, 0);
     b.light(0xfff0d0, 0.8).box(L * 0.5, 0.03, 0.12, 0, h - 0.0, 0, 0);
@@ -197,10 +197,14 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
   const esc = X(U0 + SW / 2);
   const sd = D - VS - 0.25;
   const run = sd - 1.15;
+  // faixa do lance que sobe do piso e do que chega no piso de cima (trocam quando a torre é espelhada)
+  const [uSobe, uChega] = sx * sz > 0 ? [U0 + 0.62, U0 + SW - 0.62] : [U0 + SW - 0.62, U0 + 0.62];
   let antes = -1;
   const hS = FH - ST;
   const nf = Math.round(T / 2.53);
   const wf = +(T / nf).toFixed(3);
+  const uc = o.aberta ? T / 2 : Math.floor(nf / 2) * wf - 0.12;
+  const porta = o.aberta ? T / 4 : (Math.floor(nf / 2) + 0.5) * wf;
   const nl = Math.round(D / 2.53);
   const wl = +(D / nl).toFixed(3);
   for (let L = 0; L <= N; L++) {
@@ -211,23 +215,27 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
     if (!L && o.piso) kit.put(b, slab(T, D, 'raw', false), X(T / 2), y, Z(D / 2), { kind: 'slab', hp: 20 });
     if (L) {
       const top = L === N ? 'raw' : L % 3 === 1 ? 'tile' : 'wood';
-      piso = kit.put(b, slab(T, VS, top), X(T / 2), y, Z(VS / 2), { kind: 'slab', oneWay: true, shelter: L === 1 && N < 4 ? sh : undefined });
+      piso = kit.put(b, slab(T, VS, top), X(T / 2), y, Z(VS / 2), { kind: 'slab', shelter: L === 1 && N < 4 ? sh : undefined });
       const uw = T - U0 - SW - 0.02;
-      kit.put(b, slab(+uw.toFixed(2), +(D - VS).toFixed(2), top), X(U0 + SW + 0.02 + uw / 2), y, Z(VS + (D - VS) / 2), { kind: 'slab', oneWay: true, shelter: L === 1 && N < 4 ? sh : undefined });
-      kit.put(b, slab(+(U0 - 0.02).toFixed(2), +(D - VS).toFixed(2), 'raw', false), X((U0 - 0.02) / 2), y, Z(VS + (D - VS) / 2), { kind: 'slab', oneWay: true });
+      kit.put(b, slab(+uw.toFixed(2), +(D - VS).toFixed(2), top), X(U0 + SW + 0.02 + uw / 2), y, Z(VS + (D - VS) / 2), { kind: 'slab', shelter: L === 1 && N < 4 ? sh : undefined });
+      kit.put(b, slab(+(U0 - 0.02).toFixed(2), +(D - VS).toFixed(2), 'raw', false), X((U0 - 0.02) / 2), y, Z(VS + (D - VS) / 2), { kind: 'slab' });
       out.slabs.push(piso);
       for (let i = 0; i < nf; i++) kit.put(b, cinta(wf, tom), X((i + 0.5) * wf), y, Z(0), { ry: ry.frente });
       for (let i = 0; i < nl; i++) kit.put(b, cinta(wl, tom), X(T), y, Z((i + 0.5) * wl), { ry: ry.rua });
+      if (!o.aberta) {
+        kit.put(b, faixa(T, 0xa09b90), X(T / 2), y, Z(D), { ry: ry.fundo });
+        kit.put(b, faixa(D, 0xa09b90), X(0), y, Z(D / 2), { ry: ry.nuc });
+      }
     }
     // ligação do robô: piso → escada → piso de cima
     const no = c.nav.add(X(4.6), y, Z(2.2), piso);
-    const pe = c.nav.add(X(U0 + 0.62), y, Z(VS - 0.75), piso);
-    const alto = c.nav.add(X(U0 + SW - 0.62), y, Z(VS - 0.75), piso);
+    const pe = c.nav.add(X(uSobe), y, Z(VS - 0.75), piso);
+    const alto = c.nav.add(X(uChega), y, Z(VS - 0.75), piso);
     c.nav.link(pe, no, alto);
     if (antes >= 0) {
       const y0 = y - FH;
-      const m0 = c.nav.add(X(U0 + 0.62), y0 + FH / 2, Z(VS + run + 0.55), piso);
-      const m1 = c.nav.add(X(U0 + SW - 0.62), y0 + FH / 2, Z(VS + run + 0.55), piso);
+      const m0 = c.nav.add(X(uSobe), y0 + FH / 2, Z(VS + run + 0.55), piso);
+      const m1 = c.nav.add(X(uChega), y0 + FH / 2, Z(VS + run + 0.55), piso);
       c.nav.link(antes, m0, m1, alto);
     }
     antes = pe;
@@ -240,14 +248,14 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
       pp(parapet(D, cor), T - 0.1, D / 2, Math.PI / 2, [[-D / 2, 0, -0.1, D / 2, 0.98, 0.1]]);
       pp(parapet(D, cor), 0.1, D / 2, Math.PI / 2, [[-D / 2, 0, -0.1, D / 2, 0.98, 0.1]]);
       kit.put(b, ironRail(+(D - VS).toFixed(2)), X(U0 + SW + 0.05), y, Z(VS + (D - VS) / 2), { ry: Math.PI / 2, kind: 'rail', boxes: [[-(D - VS) / 2, 0, -0.04, (D - VS) / 2, 1, 0.04]] });
-      kit.put(b, ironRail(1.15), X(U0 + 0.6), y, Z(VS), { kind: 'rail', boxes: [[-0.58, 0, -0.04, 0.58, 1, 0.04]] });
+      kit.put(b, ironRail(1.15), X(uSobe), y, Z(VS), { kind: 'rail', boxes: [[-0.58, 0, -0.04, 0.58, 1, 0.04]] });
       if (N > 3) kit.put(b, topoM(1), X(T - 1.7), y, Z(D - 1.7), { kind: 'prop', deb: 'metal', ry: 0.4 });
       c.high.push({ x: X(T * 0.55), y, z: Z(2) });
       break;
     }
-    // pilares
+    // pilares (o do meio fica no batente da porta, não na frente dela)
     const cs: number[] = [];
-    for (const [u, v] of [[0.32, 0.36], [T / 2, 0.36], [T - 0.36, 0.36], [0.32, D - 0.3], [U0 + SW + 0.32, D - 0.34], [T - 0.36, D - 0.34]]) cs.push(kit.put(b, column(hS, L < 2 ? 0.46 : 0.42), X(u), y, Z(v), { kind: 'col', rem: columnRem(hS, L < 2 ? 0.46 : 0.42), hp: L < 2 ? 1.25 : 1, shelter: L === 0 ? sh : undefined }));
+    for (const [u, v] of [[0.32, 0.36], [uc, 0.36], [T - 0.36, 0.36], [0.32, D - 0.3], [U0 + SW + 0.32, D - 0.34], [T - 0.36, D - 0.34]]) cs.push(kit.put(b, column(hS, L < 2 ? 0.46 : 0.42), X(u), y, Z(v), { kind: 'col', rem: columnRem(hS, L < 2 ? 0.46 : 0.42), hp: L < 2 ? 1.25 : 1, shelter: L === 0 ? sh : undefined }));
     out.cols.push(cs);
     // escada: dois lances e patamar
     const hx = SW / 2;
@@ -256,6 +264,7 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
       const [xa, xb] = [X(U0 + u0), X(U0 + u1)].sort((p, q) => p - q);
       return { x0: xa, x1: xb, z0: Math.min(zb, zt), z1: Math.max(zb, zt), h0: zb < zt ? hb : ht, h1: zb < zt ? ht : hb, axis: 'z' as const };
     };
+    if (L === 0) kit.put(b, underStair(SW, +sd.toFixed(2)), esc, y, Z(VS + sd / 2), { ry: sz > 0 ? 0 : Math.PI, kind: 'prop', boxes: underStairBoxes(SW, sd) });
     kit.put(b, uStair(SW, +sd.toFixed(2)), esc, y, Z(VS + sd / 2), {
       ry: sz > 0 ? 0 : Math.PI,
       kind: 'stair',
@@ -264,7 +273,7 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
       ramp: [r2(sx * sz > 0 ? 0 : hx, sx * sz > 0 ? hx : SW, y, y + FH / 2), r2(sx * sz > 0 ? hx : 0, sx * sz > 0 ? SW : hx, y + FH, y + FH / 2)],
     });
     if (o.aberta) {
-      const g = (w2: number, u: number, v: number, lado: boolean) => kit.put(b, ironRail(+w2.toFixed(2)), X(u), y, Z(v), { ry: lado ? Math.PI / 2 : 0, kind: 'rail', boxes: [[-w2 / 2, 0, -0.04, w2 / 2, 1, 0.04]] });
+      const g = (w2: number, u: number, v: number, lado: boolean, dy = 0) => kit.put(b, ironRail(+w2.toFixed(2)), X(u), y + dy, Z(v), { ry: lado ? Math.PI / 2 : 0, kind: 'rail', boxes: [[-w2 / 2, 0, -0.04, w2 / 2, 1, 0.04]] });
       if (L) {
         for (const s of [0, 1]) g(T / 2 - 0.3, T / 4 + (s * T) / 2, 0.12, false), g(D / 2 - 0.3, T - 0.12, D / 4 + (s * D) / 2, true);
         g(T - U0 - SW - 0.6, (T + U0 + SW) / 2, D - 0.12, false);
@@ -272,7 +281,7 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
         g(D - VS - 0.3, U0 + SW + 0.05, VS + (D - VS) / 2, true);
       }
       g(D - VS - 0.4, 0.3, VS + (D - VS) / 2, true);
-      g(SW, U0 + SW / 2, D - 0.1, false);
+      g(SW, U0 + SW / 2, D - 0.1, false, FH / 2); // no patamar
       if (L === 0) kit.put(b, bench(), X(T - 1.4), y, Z(D - 0.8), { ry: ry.frente, kind: 'prop', boxes: [[-0.85, 0, -0.3, 0.85, 0.48, 0.25]] });
       continue;
     }
@@ -312,11 +321,11 @@ export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
   }
   c.houses.push(caixa(X(0), Z(0), X(T), Z(D), Y + FH - ST));
   c.climbs.push({ name: `escada da ${o.nome}`, path: [] });
-  c.climbs[c.climbs.length - 1].path.push({ x: X(T / 2), y: Y, z: Z(-1.5) }, { x: X(T / 2), y: Y, z: Z(1.4) });
+  c.climbs[c.climbs.length - 1].path.push({ x: X(porta), y: Y, z: Z(-1.5) }, { x: X(porta), y: Y, z: Z(1.4) });
   for (let L = 0; L < N; L++) {
     const y = Y + L * FH;
-    const a = X(U0 + 0.62);
-    const d = X(U0 + SW - 0.62);
+    const a = X(uSobe);
+    const d = X(uChega);
     c.climbs[c.climbs.length - 1].path.push({ x: a, y, z: Z(VS - 0.75) }, { x: a, y: y + FH / 2, z: Z(VS + run + 0.55) }, { x: d, y: y + FH / 2, z: Z(VS + run + 0.55) }, { x: d, y: y + FH, z: Z(VS - 0.75) });
   }
   return out;
@@ -352,7 +361,7 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
   const zE = z1 - d + 0.2; // fundo da escada
   let cols: number[] = [];
   const W = (b: number, o: WallO, holes: Hole[], ww: number, x: number, y: number, z: number, r: number, L: number, seed: number) =>
-    kit.put(b, wall(ww, holes, o), x, y, z, { ry: r, kind: 'wall', boxes: wallBoxes(ww, hS, holes), hole: wallHoles(ww, holes, o), rem: wallRem(ww, cor, seed), remBox: [-ww / 2, 0, -WT, ww / 2, 0.45, 0], shelter: L === 0 ? sh : undefined });
+    kit.put(b, wall(ww, holes, o), x, y, z, { ry: r, kind: 'wall', boxes: wallBoxes(ww, hS, holes, -WT, 0, true), hole: wallHoles(ww, holes, o), rem: wallRem(ww, cor, seed), remBox: [-ww / 2, 0, -WT, ww / 2, 0.45, 0], shelter: L === 0 ? sh : undefined });
   const O: WallO = { out: o.out ?? 'plaster', color: cor, inside: 0xeadfc8, band: o.out && o.out !== 'plaster' ? undefined : tone(cor, 0.72), frame: 0xf4efe4 };
   let antes = -1;
   for (let L = 0; L <= 2; L++) {
@@ -365,8 +374,13 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
     }
     if (L) {
       const top = L === 2 ? 'tile' : 'wood';
-      piso = kit.put(b, slab(w, +(d - sd - 0.2).toFixed(2), top), cx, y, z1 - (d - sd - 0.2) / 2, { kind: 'slab', oneWay: true, shelter: L === 1 ? sh : undefined });
-      kit.put(b, slab(+(w - SW - 0.25).toFixed(2), sd + 0.2, top), x0 + SW + 0.25 + (w - SW - 0.25) / 2, y, z1 - d + (sd + 0.2) / 2, { kind: 'slab', oneWay: true, shelter: L === 1 ? sh : undefined });
+      piso = kit.put(b, slab(w, +(d - sd - 0.2).toFixed(2), top), cx, y, z1 - (d - sd - 0.2) / 2, { kind: 'slab', shelter: L === 1 ? sh : undefined });
+      kit.put(b, slab(+(w - SW - 0.25).toFixed(2), sd + 0.2, top), x0 + SW + 0.25 + (w - SW - 0.25) / 2, y, z1 - d + (sd + 0.2) / 2, { kind: 'slab', shelter: L === 1 ? sh : undefined });
+    }
+    if (L) {
+      const cf = tone(o.telha !== undefined || o.loja ? cor : 0xe8e0d0, o.loja ? 0.8 : 1.08);
+      for (const s of [0, 1]) kit.put(b, faixa(+(w + 0.05).toFixed(2), cf), cx, y, s ? z1 - d : z1, { ry: s ? Math.PI : 0 });
+      for (const s of [0, 1]) kit.put(b, faixa(+(d - 0.02).toFixed(2), cf), s ? x0 : x0 + w, y, z1 - d / 2, { ry: s ? -Math.PI / 2 : Math.PI / 2 });
     }
     // escada em U encostada no fundo, do lado oeste; entra pela frente
     const ex = x0 + 0.22 + SW / 2;
@@ -412,8 +426,9 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
       break;
     }
     const cs: number[] = [];
-    for (const x of [x0 + 0.32, x0 + w - 0.32]) for (const z of [z1 - 0.32, z1 - d / 2 + 0.3, z1 - d + 0.32]) cs.push(kit.put(b, column(hS, 0.3), x, y, z, { kind: 'col', rem: columnRem(hS, 0.3), hp: 0.9, boxes: [[-0.15, 0, -0.15, 0.15, hS, 0.15]], shelter: L === 0 ? sh : undefined }));
+    for (const x of [x0 + 0.32, x0 + w - 0.32]) for (const z of [z1 - 0.32, x < cx ? zE + sd + 1.3 : z1 - d / 2 + 0.3, z1 - d + 0.32]) cs.push(kit.put(b, column(hS, 0.28), x, y, z, { kind: 'col', rem: columnRem(hS, 0.28), hp: 0.9, boxes: [[-0.15, 0, -0.15, 0.15, hS, 0.15]], shelter: L === 0 ? sh : undefined }));
     cols = cs;
+    if (L === 0) kit.put(b, underStair(SW, sd), ex, y, zE + sd / 2, { ry: Math.PI, kind: 'prop', boxes: underStairBoxes(SW, sd) });
     kit.put(b, uStair(SW, sd, FH, 0x7a4a2c), ex, y, zE + sd / 2, {
       ry: Math.PI,
       kind: 'stair',
@@ -431,11 +446,11 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
       const h2: Hole[] = [[-0.52, 0, 0.52, 2.2]];
       W(b, { ...O, curtain: 0xefe0c4, shutters: o.venez }, h1, w2, cx - w2 / 2, y, z1, 0, L, 1);
       W(b, { ...O, door: 0x7a4a2c }, h2, w2, cx + w2 / 2, y, z1, 0, L, 2);
-      kit.put(b, sofa([0xa8553a, 0x3f6b7a, 0x6b7a3f][Math.round(x0 * 3 + 300) % 3]), x0 + w - 0.75, y, z1 - 3.2, { kind: 'prop', ry: -Math.PI / 2 });
+      kit.put(b, sofa([0xa8553a, 0x3f6b7a, 0x6b7a3f][Math.round(x0 * 3 + 300) % 3]), x0 + w - 0.62, y, z1 - 2.6, { kind: 'prop', ry: -Math.PI / 2 });
       kit.put(b, table(1.4, 0.8), cx + 0.6, y, z1 - 5.4, { kind: 'prop' });
       kit.put(b, chair(), cx + 0.6, y, z1 - 6.2, { kind: 'prop' });
       kit.put(b, plant(), x0 + 0.6, y, z1 - 0.7, { kind: 'prop' });
-      kit.put(b, picture(2), x0 + 0.24, y, z1 - 2.4, { kind: 'deco', ry: Math.PI / 2 });
+      kit.put(b, picture(2), x0 + 0.24, y, z1 - (o.piso ? 3.5 : 2.4), { kind: 'deco', ry: Math.PI / 2 });
     } else if (L === 0) {
       const h1: Hole[] = [[-1.35, 0.5, 1.35, 2.5]];
       const h2: Hole[] = [[-0.6, 0, 0.6, 2.4]];
@@ -464,11 +479,14 @@ export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, 
     // (as laterais ficam 1 cm para fora e 2 cm mais curtas: cobrem o topo das paredes da frente e do fundo)
     const d2 = +((d - 0.04) / 2).toFixed(3);
     const none: Hole[] = [];
+    // casa solta (vila): janelas também dos lados e atrás; na cidade as laterais encostam nos vizinhos
+    const jl: Hole[] = o.piso ? [[-0.68, 0.85, 0.68, 2.3]] : none;
+    const OL: WallO = o.piso ? { ...O, band: undefined, curtain: 0xefe0c4, shutters: o.venez } : { ...O, band: undefined };
     for (const s of [0, 1]) {
       const z = z1 - 0.02 - d2 / 2 - s * d2;
-      W(b, { ...O, band: undefined }, none, d2, x0 - 0.012, y, z, -Math.PI / 2, L, seedL + 6 + s);
-      W(b, { ...O, band: undefined }, none, d2, x0 + w + 0.012, y, z, Math.PI / 2, L, seedL + 8 + s);
-      W(b, { ...O, band: undefined }, none, w2, cx + (s ? 1 : -1) * (w2 / 2), y, z1 - d, Math.PI, L, seedL + 10 + s);
+      W(b, OL, s ? none : jl, d2, x0 - 0.012, y, z, -Math.PI / 2, L, seedL + 6 + s);
+      W(b, OL, s ? none : jl, d2, x0 + w + 0.012, y, z, Math.PI / 2, L, seedL + 8 + s);
+      W(b, OL, s ? jl : none, w2, cx + (s ? 1 : -1) * (w2 / 2), y, z1 - d, Math.PI, L, seedL + 10 + s);
     }
   }
   c.houses.push(caixa(x0, z1 - d, x0 + w, z1, Y + FH - ST));
@@ -488,7 +506,7 @@ const guardaSol = (): Model =>
     for (let i = 0; i < n; i++) {
       const a0 = (i / n) * Math.PI * 2;
       const a1 = ((i + 1) / n) * Math.PI * 2;
-      b.use([0.95, 0, 0.02, 0.05], i % 2 ? 0xf1eadb : 0x2f7a58).surf((u, v) => {
+      b.use([0.95, 0, 0.02, 0.05], i % 2 ? 0xf1eadb : 0x4c6b5a).surf((u, v) => {
         const r = 1.25 * u;
         const sag = 1 - 0.05 * Math.sin(v * Math.PI) * u;
         const a = a0 + (a1 - a0) * v;
@@ -514,13 +532,23 @@ const rampaM = (L: number, w: number, h: number): Model =>
     b.use(KS.concrete, 0xa8a499).plate([[-w / 2, -0.24], [w / 2, -0.24], [w / 2, 0], [-w / 2, 0]], 0.01, 0, -99, 0, 0);
     b.at(0, h / 2, 0, () => {
       const l = Math.hypot(L, h);
-      b.use(KS.concrete, 0xa8a499).box(l, 0.22, w, 0, -0.11, 0, 0);
+      b.use(KS.concrete, 0xa8a499).box(l, 0.22, w - 0.03, 0, -0.11, 0, 0);
       b.use(KS.concrete, 0x8f8b81);
       if (!b.lo) for (let i = 0; i < Math.floor(l / 0.35); i++) b.box(0.03, 0.012, w - 0.4, -l / 2 + 0.2 + i * 0.35, 0.003, 0, 0);
       b.use(KS.concrete, 0xb9b4a8);
-      for (const s of [-1, 1]) b.box(l, 0.55, 0.14, 0, 0.2, s * (w / 2 - 0.07), 0);
-      for (const s of [-1, 1]) b.use([0.5, 0, 0.3, 0.1], 0xe0b02c).box(l, 0.1, 0.012, 0, 0.36, s * (w / 2 - 0.145), 0);
+      for (const s of [-1, 1]) b.box(l, 0.55, 0.14, 0, 0.2, s * (w / 2 - 0.085), 0);
+      for (const s of [-1, 1]) b.use([0.5, 0, 0.3, 0.1], 0xe0b02c).box(l, 0.1, 0.012, 0, 0.36, s * (w / 2 - 0.16), 0);
     }, 0, 0, a);
+  });
+/** alvenaria embaixo da rampa, com porta de serviço dos dois lados (comprimento em z) */
+const depositoM = (R: number): Model =>
+  model('deposito' + R, (b) => {
+    b.use(KS.concrete, 0xb3aea3).plate([[-R / 2 + 1.2, 0], [R / 2 - 0.02, 0], [R / 2 - 0.02, FH - 0.32], [-R / 2 + 1.2, FH * (1.2 / R) - 0.3]], 2.7, 0, 0, 0, 0);
+    for (const q of [-1, 1]) {
+      b.use([0.5, 0.3, 0.2, 0.1], 0x5d666b).box(0.05, 1.95, 0.85, q * 1.36, 0.98, R / 2 - 1.2, b.lo ? 0 : 0.01);
+      b.use(S.steel, 0x8d9498).box(0.07, 0.05, 0.95, q * 1.36, 1.98, R / 2 - 1.2, 0);
+      if (!b.far) for (let i = 0; i < 5; i++) b.use([0.5, 0.3, 0.2, 0.1], 0x4a5256).box(0.02, 0.03, 0.55, q * 1.39, 1.45 + i * 0.07, R / 2 - 1.2, 0);
+    }
   });
 function garagem(kit: Kit, c: Cidade, cores: number[]): void {
   const sh = kit.shelter();
@@ -539,25 +567,28 @@ function garagem(kit: Kit, c: Cidade, cores: number[]): void {
     if (L) {
       const dz = RZ - z0;
       for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        const id = kit.put(b, slab(W / 2, +(dz / 2).toFixed(2)), x0 + W / 4 + (i * W) / 2, y, z0 + dz / 4 + (j * dz) / 2, { kind: 'slab', oneWay: true, shelter: L === 1 ? sh : undefined });
+        const id = kit.put(b, slab(W / 2, +(dz / 2).toFixed(2)), x0 + W / 4 + (i * W) / 2, y, z0 + dz / 4 + (j * dz) / 2, { kind: 'slab', shelter: L === 1 ? sh : undefined });
         if (!i && j) piso = id;
       }
       // cabeceiras da rampa
-      kit.put(b, slab(+(x1 - rb).toFixed(2), 2.9, 'raw', false), (x1 + rb) / 2, y, RZ + 1.45, { kind: 'slab', oneWay: true });
-      if (L < 3) kit.put(b, slab(+(ra - x0).toFixed(2), 2.9, 'raw', false), (x0 + ra) / 2, y, RZ + 1.45, { kind: 'slab', oneWay: true });
+      kit.put(b, slab(+(x1 - rb).toFixed(2), 2.9, 'raw', false), (x1 + rb) / 2, y, RZ + 1.45, { kind: 'slab' });
+      // viga da beirada do vão da rampa: a mureta apoia nela
+      const va = L < 3 ? ra : x0;
+      kit.put(b, slab(+(rb - va).toFixed(2), 0.3, 'raw', false), (va + rb) / 2, y, z1 - 0.15, { kind: 'slab' });
+      if (L < 3) kit.put(b, slab(+(ra - x0).toFixed(2), 2.9, 'raw', false), (x0 + ra) / 2, y, RZ + 1.45, { kind: 'slab' });
     }
-    const base = c.nav.add(x0 + 0.95, y, RZ - 1.2, piso);
-    const pe = c.nav.add(x0 + 0.95, y, RZ + 1.45, L ? piso : -1);
+    const base = c.nav.add(x0 + 1.25, y, RZ - 1.2, piso);
+    const pe = c.nav.add(x0 + 1.25, y, RZ + 1.45, L ? piso : -1);
     c.nav.link(base, pe);
     c.nav.add(x0 + W / 2, y, RZ - 1.2, piso);
     if (antes >= 0) {
-      const tp = c.nav.add(x1 - 0.95, y, RZ + 1.45, piso);
-      const td = c.nav.add(x1 - 0.95, y, RZ - 1.2, piso);
+      const tp = c.nav.add(x1 - 1.25, y, RZ + 1.45, piso);
+      const td = c.nav.add(x1 - 1.25, y, RZ - 1.2, piso);
       c.nav.link(antes, tp, td);
-      path.push({ x: x1 - 0.95, y, z: RZ + 1.45 }, { x: x1 - 0.95, y, z: RZ - 1.2 });
+      path.push({ x: x1 - 1.25, y, z: RZ + 1.45 }, { x: x1 - 1.25, y, z: RZ - 1.2 });
     }
-    path.push({ x: x0 + 0.95, y, z: RZ - 1.2 });
-    if (L < 3) path.push({ x: x0 + 0.95, y, z: RZ + 1.45 });
+    path.push({ x: x0 + 1.25, y, z: RZ - 1.2 });
+    if (L < 3) path.push({ x: x0 + 1.25, y, z: RZ + 1.45 });
     antes = pe;
     const mur = (w: number, x: number, z: number, r: number) => kit.put(b, parapet(+w.toFixed(2), 0xb7b2a6, 0.9), x, y, z, { ry: r, kind: 'rail', deb: 'concrete', hp: 2, boxes: [[-w / 2, 0, -0.1, w / 2, 0.94, 0.1]] });
     if (L) {
@@ -579,11 +610,18 @@ function garagem(kit: Kit, c: Cidade, cores: number[]): void {
       break;
     }
     const cs: number[] = [];
-    for (const x of [x0 + 0.42, x0 + W / 2, x1 - 0.42]) for (const z of [z0 + 0.42, RZ - 0.25, z1 - 0.3]) {
+    for (const x of [x0 + 0.31, x0 + W / 2, x1 - 0.31]) for (const z of [z0 + 0.42, RZ - 0.25, z1 - 0.3]) {
       if (z > RZ && x > ra && x < rb) continue;
       cs.push(kit.put(b, column(hS, 0.42), x, y, z, { kind: 'col', rem: columnRem(hS, 0.42), hp: 1.1, shelter: L === 0 ? sh : undefined }));
     }
     cols = cs;
+    if (L === 0) {
+      // embaixo da rampa do térreo é depósito fechado: era um bolso onde se ficava preso
+      const R = rb - ra;
+      const bx: LBox[] = [];
+      for (let i = 1; i < 5; i++) bx.push([-1.36, 0, -R / 2 + (R * i) / 5, 1.36, (FH * i) / 5 - 0.32, -R / 2 + (R * (i + 1)) / 5]);
+      kit.put(b, depositoM(+R.toFixed(2)), (ra + rb) / 2, y, RZ + 1.45, { ry: Math.PI / 2, kind: 'prop', boxes: bx });
+    }
     kit.put(b, rampaM(+(rb - ra).toFixed(2), 2.8, FH), (ra + rb) / 2, y, RZ + 1.45, {
       kind: 'stair',
       boxes: 'none',
@@ -604,7 +642,7 @@ const AM: { c: [number, number, number]; b: LBox[] }[] = [
 export function carro(kit: Kit, bl: number, x: number, y: number, z: number, ry: number, cor: number, weak = 1): number {
   return kit.put(bl, carM(cor), x, y, z, { ry, kind: 'frame', hp: 1 / weak, boxes: CB, keep: true, deb: 'metal', hole: AM.map((a, i) => ({ md: carCrushed(cor, i), boxes: a.b, c: a.c })) });
 }
-export const CORES = [0x3f86bd, 0xe6e1d6, 0xb23a2c, 0x2f3438, 0xd9a72e, 0x3c7a5c, 0x8f979c, 0x6b2f45];
+export const CORES = [0xd3d1ca, 0x4a4d50, 0x3b4c61, 0x9da0a1, 0x5f2f2c, 0x232528, 0xb4aa97, 0x46544c];
 
 /* ------------------------------ a cidade toda ------------------------------ */
 export function buildCidade(kit: Kit, scene: THREE.Object3D, tier: Tier, r: () => number): Cidade {
@@ -679,7 +717,7 @@ export function buildCidade(kit: Kit, scene: THREE.Object3D, tier: Tier, r: () =
     c.nav.link(n0, n1, n2);
     c.high.push({ x: (6.4 + F) / 2, y, z });
   }
-  sobrado(kit, c, -6.4, -F, 6.4, 8.4, { cor: 0x3f7f9a, loja: true, venez: 0x24485a });
+  sobrado(kit, c, -6.4, -F, 6.4, 8.4, { cor: 0x7d8f97, loja: true, venez: 0x3a4a52 });
   garagem(kit, c, CORES);
 
   // ---- praça ----
