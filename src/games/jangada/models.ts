@@ -942,17 +942,6 @@ export function bushGeo(): THREE.BufferGeometry {
   }
   return merge(L);
 }
-export function seabedGeo(k: 'seaweed' | 'clay' | 'scrap' | 'shell' | 'stone'): THREE.BufferGeometry {
-  const L: THREE.BufferGeometry[] = [];
-  if (k === 'seaweed') for (let i = 0; i < 5; i++) L.push(box(0.08, 1 + Math.random() * 0.8, 0.02, i % 2 ? '#2f9a5e' : '#3aba6a', (i - 2) * 0.12, 0.6, Math.random() * 0.2, 0, i, (i - 2) * 0.1));
-  else if (k === 'clay') L.push(sph(0.35, '#d8865a', 0, 0.15, 0, 1.3, 0.6, 1));
-  else if (k === 'scrap') {
-    L.push(box(0.5, 0.2, 0.3, '#8a94a8', 0, 0.1, 0, 0.2, 0.5, 0.1));
-    L.push(cyl(0.1, 0.1, 0.5, '#aab4c8', 0.2, 0.2, 0.1, 0.5, 0, 1));
-  } else if (k === 'shell') L.push(cone(0.18, 0.2, '#ffb8d0', 0, 0.08, 0, Math.PI / 2, 0, 0, 7));
-  else L.push(...[rockGeo(0.35)]);
-  return merge(L);
-}
 
 /* ------------------------------ Mordelão (tubarão fofo) ------------------------------ */
 

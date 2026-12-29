@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import type { Bag, ItemId } from './data';
 import { BIOMES, chestLoot, mulberry, type Biome, type BiomeDef, type IsleSpec, type Rarity, type TreeK } from './biomes';
-import { MAT, initMats, merge, rockGeo, seabedGeo, clean } from './models';
+import { MAT, initMats, merge, rockGeo, clean } from './models';
+import { seaFlora, seaFloraMat, seaFloraTick, seabedItemGeo } from './seaflora';
 import type { IsleWood } from './wood';
 import { caveCrystalsGeo, caveGeo, chestModel, clueGeo, oreGeo, shelterGeo, volcanoGeo, wreckGeo } from './models2';
 import { ISLE_DEEP, SEABED_SAND, patchSeabed, shoreDepth } from './ocean';
@@ -360,8 +361,8 @@ export class Island {
       if (!freeAt(lx, lz)) continue;
       i++;
       const s = Math.min(0.3 + r() * 0.5, -h * 0.55);
-      if (i % 3) {
-        const g = new THREE.IcosahedronGeometry(s, 0);
+      {
+        const g = new THREE.IcosahedronGeometry(s, 1);
         g.scale(1 + r() * 0.5, 0.55 + r() * 0.3, 1 + r() * 0.5);
         g.rotateY(r() * 6.28);
         g.translate(lx, h + s * 0.2, lz);
@@ -370,25 +371,11 @@ export class Island {
         for (let k = 0; k < col.length; k += 3) col.set([c.r, c.g, c.b], k);
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         L.push(clean(g));
-      } else {
-        // capim-marinho: leque de lâminas
-        const blades = 5;
-        for (let b = 0; b < blades; b++) {
-          const ba = r() * 6.28;
-          const bh = Math.min(0.35 + r() * 0.5, -h * 0.7);
-          const g = new THREE.PlaneGeometry(0.16, bh, 1, 2);
-          g.translate(0, bh / 2, 0);
-          g.rotateX((r() - 0.5) * 0.5);
-          g.rotateY(ba);
-          g.translate(lx + Math.cos(ba) * 0.2, h, lz + Math.sin(ba) * 0.2);
-          const c = new THREE.Color(b % 2 ? '#2f9a5e' : '#3fb86a');
-          const col = new Float32Array(g.getAttribute('position').count * 3);
-          for (let k = 0; k < col.length; k += 3) col.set([c.r, c.g, c.b], k);
-          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-          L.push(clean(g));
-        }
       }
     }
+    // flora do fundo em 3D: algas altas, capim, leques, anêmonas, esponjas e estrelas (balançam na corrente)
+    const flora = seaFlora(mulberry(this.seed * 4447 + 13), this.r, tier, (x, z) => this.hLocal(x, z), freeAt, this.wreck ? [[this.wreck.x, this.wreck.z]] : []);
+    if (flora) this.group.add(new THREE.Mesh(flora, seaFloraMat()));
     if (!L.length) return;
     // cores vivas (sem a absorção do fundo: o coral é o "colorido" do mergulho; a neblina já esfria a distância)
     coralMat ??= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#1a1420' });
@@ -714,7 +701,7 @@ export class Island {
         let geo: THREE.BufferGeometry;
         if (n.k === 'ore') geo = ore ?? rockGeo(0.8);
         else if (n.k === 'pearl') geo = sb.pearl ??= oysterGeo();
-        else geo = sb[n.k] ??= seabedGeo(n.k as 'seaweed');
+        else geo = sb[n.k] ??= seabedItemGeo(n.k as 'seaweed');
         obj = new THREE.Mesh(geo, MAT.vc);
         obj.rotation.y = r() * Math.PI * 2;
         // desenhado junto com os outros (uma malha por ilha) até alguém mexer nele
@@ -937,6 +924,7 @@ export class Island {
     shake();
   }
   animate(time: number): void {
+    seaFloraTick(time);
     if (this.batchDirty) this.rebuildBatch();
     for (const n of this.nodes) if (n.glow && n.alive) n.glow.scale.setScalar(1 + Math.sin(time * 3 + n.id) * 0.08);
   }

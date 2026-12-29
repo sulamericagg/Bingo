@@ -705,6 +705,17 @@ export function deathChestModel(): { root: THREE.Group; beam: THREE.Mesh } {
   return { root, beam };
 }
 
+/** marca do baú afundado: boia listrada com bandeirinha (filho 0) e a corda que desce até ele (filho 1, escala em y = metros) */
+export function sunkBuoyModel(): THREE.Group {
+  initMats();
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(merge([sph(0.24, '#ff7a4a', 0, 0.05, 0, 1, 0.8, 1, 9), cyl(0.245, 0.245, 0.07, '#ffffff', 0, 0.05, 0, 0, 0, 0, 10), cyl(0.02, 0.02, 1.0, '#ffffff', 0, 0.65, 0), box(0.03, 0.24, 0.36, '#ffd34a', 0, 1.02, 0.18)]), MAT.vc));
+  const rope = new THREE.Mesh(cyl(0.02, 0.02, 1, '#d8c8a0', -0.5 / 2, -0.5, 0).translate(0, 0, 0), MAT.vc);
+  rope.position.set(-0.25, 0, 0);
+  g.add(rope);
+  return g;
+}
+
 /* ------------------------------ arpão ------------------------------ */
 export function harpoonGeo(gold: boolean): THREE.BufferGeometry {
   return merge([cyl(0.025, 0.03, 1.3, gold ? '#c8902a' : '#a8d860', 0, 0, 0), cone(0.07, 0.26, gold ? '#fffbe8' : '#c8d0e0', 0, 0.76, 0, 0, 0, 0, 4), cone(0.05, 0.14, gold ? '#ffcf2e' : '#9aa8c8', 0.06, 0.6, 0, 0, 0, -2.6, 3), cone(0.05, 0.14, gold ? '#ffcf2e' : '#9aa8c8', -0.06, 0.6, 0, 0, 0, 2.6, 3), box(0.08, 0.08, 0.08, '#e8c27a', 0, -0.55, 0)]);

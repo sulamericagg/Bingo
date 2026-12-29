@@ -13,6 +13,7 @@ import type { Trade } from './biomes';
 import { Compass } from './mapui';
 import { Qte } from './qte';
 import { jIcon } from './icons';
+import { notify } from '../../ui/notify';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -382,15 +383,8 @@ export class Hud {
     this.q('.jg-uw').classList.toggle('on', on);
   }
   banner(icon: string, text: string, sub = '', sec = 2.6): void {
-    // a faixa e os objetivos abertos dividem o topo: recolhe os objetivos
-    this.objEl.classList.add('mini');
-    this.objUntil = 0;
-    const b = this.q('.jg-banner');
-    b.innerHTML = `${jIcon(icon, 46)}<div>${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
-    b.classList.remove('on');
-    void b.offsetWidth;
-    b.classList.add('on');
-    this.bannerT = sec;
+    // do tamanho do aviso comum (pílula pequena no canto), nada de faixa grande no meio da tela
+    notify(sub ? `${text} · ${sub}` : text, { iconHtml: jIcon(icon, 18), key: 'jgban', ms: Math.max(1600, sec * 1000) });
   }
   fade(on: boolean): void {
     this.q('.jg-fade').classList.toggle('on', on);

@@ -29,7 +29,7 @@ import { mapHtml, mapLegend, type Marker } from './mapui';
 import { Owners, type Npc } from './owners';
 import type { QteReq } from './qte';
 import { IsleWood } from './wood';
-import { chestModel, deathChestModel, harpoonGeo, isleFarGeo, spear3Geo } from './models2';
+import { chestModel, deathChestModel, harpoonGeo, isleFarGeo, spear3Geo, sunkBuoyModel } from './models2';
 import {
   COOK,
   DAILY,
@@ -94,6 +94,9 @@ import { Raft, RaftView, bagMove, cellOf, pieceBag, type RPiece } from './raft';
 import type { JgStats, JgWorld } from './save';
 
 const EYE = 1.5;
+/** baú de resgate: começa a encher (s) e afunda (s) */
+const DCH_FILL = 480;
+const DCH_SINK = 600;
 const SPEED = 3.3;
 const ACCEL = 10;
 const DECEL = 14;
@@ -204,6 +207,10 @@ interface DChest {
   root: THREE.Group;
   beam: THREE.Mesh | null;
   ph: number;
+  /** segundos boiando: aos 8 min começa a encher, aos 10 afunda (só mergulhando) */
+  age: number;
+  /** boia + corda que marcam o baú afundado */
+  buoy: THREE.Group | null;
 }
 interface Harpoon {
   p: THREE.Vector3;
@@ -222,6 +229,8 @@ interface IsleSt {
   k?: 1;
   /** pedido do dono feito */
   q?: 1;
+  /** chefe amigo: 2 = derrotado, 3 = bravo (não troca mais) */
+  kg?: number;
 }
 
 export interface WorldInit {
@@ -538,7 +547,7 @@ export class World {
       },
     });
     this.hud.qte.onInput = () => tap('light');
-    this.ctl = new FpsControls(this.touch, { joystick: { zoneWidth: 0.42, zoneTop: 0.2 }, look: { mouse: true } });
+    this.ctl = new FpsControls(this.touch, { joystick: { zoneWidth: 0.42, zoneTop: 0.2, run: true }, look: { mouse: true } });
     window.addEventListener('keydown', this.kd);
     window.addEventListener('keyup', this.ku);
     this.resizeObs = new ResizeObserver(() => this.resize());
@@ -595,7 +604,7 @@ export class World {
     }
     for (const [k, v] of Object.entries(d.isles ?? {})) this.isleSt[+k] = { d: [...(v.d ?? [])], k: v.k ?? this.isleSt[+k]?.k, q: v.q };
     for (const b of d.boats ?? []) this.addBoat(b);
-    for (const c of d.dch ?? []) this.addDChest(c[0], c[1], c[2], c[3], c[4], c[5]);
+    for (const c of d.dch ?? []) this.addDChest(c[0], c[1], c[2], c[3], c[4], c[5], Number(c[6]) || 0);
     this.bossDone = { ...(d.boss ?? {}) };
     this.target = d.target ?? -1;
     this.wind = d.wind ?? this.wind;
@@ -640,7 +649,7 @@ export class World {
       coinsDay: this.coinsDay,
       isles: this.isleSt,
       boats: this.boats.map((b) => b.save()),
-      dch: this.dch.map((c) => [c.id, c.kind, r1(c.x), r1(c.z), c.bag, c.coins]),
+      dch: this.dch.map((c) => [c.id, c.kind, r1(c.x), r1(c.z), c.bag, c.coins, Math.round(c.age)]),
       boss: this.bossDone,
       target: this.target,
       wind: r2(this.wind),
@@ -694,6 +703,7 @@ export class World {
     this.paused = p;
     this.ctl.show(!p);
     if (p) {
+      this.ctl.joy.unlock();
       this.diveHeld = false;
       this.jumpHeld = false;
     }
@@ -1134,6 +1144,7 @@ export class World {
   private hullVer = -1;
   private hullRects: number[][] = [];
   private deckVer = -1;
+  private kingWarn = 0;
   /** cobre o piso com até 4 retângulos (do maior para o menor); a borda que dá para o mar recua 0,4 m (o filete de espuma fica colado nela) */
   private raftRects(): number[][] {
     const cells = new Set<string>();
@@ -1245,7 +1256,7 @@ export class World {
     }
     this.scene.add(isl.group);
     this.isles.set(s.id, isl);
-    if (isl.def.owner !== 'none') this.owners.set(s.id, new Owners(isl, this.tier));
+    if (isl.def.owner !== 'none') this.owners.set(s.id, new Owners(isl, this.tier, this.isleSt[s.id]?.kg ?? 0));
     const f = this.far.get(s.id);
     if (f) f.visible = false;
     const gr = isl.r * 1.4;
@@ -1377,6 +1388,15 @@ export class World {
           notify(t('jangada.spotted', 'Te viram! Fuja, distraia com comida ou lute.'), { icon: 'warning', kind: 'bad', key: 'jgseen', ms: 1800 });
         },
         voice: (n, k) => this.au.npc(n.f, k, { x: n.x + isl.x, y: n.y + 1, z: n.z + isl.z }),
+        slam: (x, y, z) => {
+          this.au.bonk({ x, y, z });
+          this.fx.burst(x, y + 0.15, z, 14, 'foam', '#e8d8a8', 2.6);
+          this.camShake = Math.max(this.camShake, 0.5);
+          tap('heavy');
+        },
+        kingEnd: (won) => {
+          if (!won) notify(t('jangada.kingLeft', 'O Rei desistiu de você. Mas a troca aqui acabou!'), { icon: 'warning', key: 'jgking', ms: 2600 });
+        },
       });
       isl.animate(this.time);
     }
@@ -1392,9 +1412,37 @@ export class World {
       const isl = this.isl;
       const ground = isl ? isl.heightAt(c.x, c.z) : -99;
       const w = water(c.x, c.z);
-      const y = ground > w - 0.25 ? ground : w - 0.12 + Math.sin(this.time * 1.8 + c.ph) * 0.05;
+      // baú de resgate: aos 8 min começa a encher de água (afunda um pouco e aderna); aos 10 min vai para o fundo
+      const a0 = c.age;
+      if (c.kind === 0 && ground <= w - 0.25) c.age += dt;
+      const fill = c.kind === 0 ? Math.min(1, Math.max(0, (c.age - DCH_FILL) / (DCH_SINK - DCH_FILL))) : 0;
+      const sk = Math.min(1, Math.max(0, (c.age - DCH_SINK) / 7));
+      if (a0 < DCH_FILL && c.age >= DCH_FILL) notify(t('jangada.dchFill', 'O baú de resgate está enchendo de água! Pegue logo.'), { icon: 'warning', key: 'jgdch', ms: 3200 });
+      if (a0 < DCH_SINK && c.age >= DCH_SINK) {
+        notify(t('jangada.dchSunk', 'O baú de resgate afundou! Agora só mergulhando: siga a boia.'), { icon: 'warning', kind: 'bad', key: 'jgdch', ms: 3600 });
+        this.fx.burst(c.x, w + 0.1, c.z, 18, 'foam', '#ffffff', 2.4);
+        this.au.splash({ x: c.x, y: w, z: c.z }, 0.6);
+      }
+      // fundo: o chão da ilha ou, em mar aberto, pendurado na corda da boia a 7 m
+      const floor = Math.max(ground, w - 7) + 0.1;
+      const yf = w - 0.12 - fill * 0.2 + Math.sin(this.time * 1.8 + c.ph) * 0.05 * (1 - fill * 0.6);
+      const y = ground > w - 0.25 ? ground : yf + (floor - yf) * sk * sk * (3 - 2 * sk);
       c.root.position.set(c.x, y, c.z);
-      c.root.rotation.set(Math.sin(this.time * 1.2 + c.ph) * 0.1, this.time * 0.2 + c.ph, Math.cos(this.time * 1.1 + c.ph) * 0.08);
+      c.root.rotation.set(Math.sin(this.time * 1.2 + c.ph) * 0.1 * (1 - sk) + fill * 0.28 * (1 - sk), sk ? c.ph : this.time * 0.2 * (1 - fill) + c.ph, Math.cos(this.time * 1.1 + c.ph) * 0.08 * (1 - sk));
+      if (sk > 0) {
+        // boia com bandeirinha na superfície e corda até o baú
+        if (!c.buoy) {
+          c.buoy = sunkBuoyModel();
+          this.scene.add(c.buoy);
+        }
+        c.buoy.position.set(c.x + 0.5, w + Math.sin(this.time * 2 + c.ph) * 0.05, c.z);
+        c.buoy.children[1].scale.y = Math.max(0.1, w - y - 0.3);
+        c.buoy.rotation.z = Math.sin(this.time * 1.3 + c.ph) * 0.12;
+      } else if (c.buoy) {
+        this.scene.remove(c.buoy);
+        c.buoy = null;
+      }
+      if (c.beam) c.beam.visible = sk < 0.5;
       if (c.beam) {
         c.beam.rotation.set(-c.root.rotation.x, 0, -c.root.rotation.z);
         (c.beam.material as THREE.MeshBasicMaterial).opacity = 0.35 + Math.sin(this.time * 3 + c.ph) * 0.15;
@@ -1503,7 +1551,7 @@ export class World {
   }
 
   /* ------------------------------ v2: baús boiando ------------------------------ */
-  private addDChest(id: number, kind: number, x: number, z: number, bag: Bag, coins: number): DChest {
+  private addDChest(id: number, kind: number, x: number, z: number, bag: Bag, coins: number, age = 0): DChest {
     let root: THREE.Group;
     let beam: THREE.Mesh | null = null;
     if (kind === 0) {
@@ -1521,7 +1569,7 @@ export class World {
       root.add(beam);
     }
     this.scene.add(root);
-    const c: DChest = { id, kind, x, z, bag, coins, root, beam, ph: Math.random() * 6 };
+    const c: DChest = { id, kind, x, z, bag, coins, root, beam, ph: Math.random() * 6, age, buoy: null };
     this.dch.push(c);
     this.dchSeq = Math.max(this.dchSeq, id + 1);
     return c;
@@ -1535,11 +1583,12 @@ export class World {
     if (i < 0) return;
     const c = this.dch[i];
     this.scene.remove(c.root);
+    if (c.buoy) this.scene.remove(c.buoy);
     this.dch.splice(i, 1);
     if (this.target === -100 - id) this.target = -1;
   }
   private sendDch(): void {
-    if (this.net && this.isHost) this.net.send({ t: 'dch', l: this.dch.map((c) => [c.id, c.kind, r1(c.x), r1(c.z)]) });
+    if (this.net && this.isHost) this.net.send({ t: 'dch', l: this.dch.map((c) => [c.id, c.kind, r1(c.x), r1(c.z), Math.round(c.age)]) });
   }
 
   /* ------------------------------ v2: barcos ------------------------------ */
@@ -1877,9 +1926,50 @@ export class World {
   }
   private hitNpc(n: Npc, o: Owners, dmg: number): void {
     const isl = this.isl!;
-    if (o.friendly) {
+    if (o.friendly && n.chief && o.king !== 2) {
+      // bater no chefe amigo: o primeiro golpe é só aviso; o segundo começa a luta e a troca desta ilha acaba
+      const p = { x: n.x + isl.x, y: n.y + 1, z: n.z + isl.z };
+      if (o.king === 0 && this.time > this.kingWarn) {
+        this.kingWarn = this.time + 8;
+        this.au.nope();
+        n.c?.hurt(this.me.x, this.me.z);
+        notify(t('jangada.kingWarn', 'Ei! Ele é amigo. Se bater de novo, vira luta e ele não troca mais!'), { icon: 'warning', key: 'jgking', ms: 3200 });
+        return;
+      }
+      const r = o.strikeKing(n, Math.max(1, dmg), this.me.x, this.me.z);
+      this.fx.burst(p.x, p.y, p.z, 10, 'spark', '#ffe45c', 2);
+      this.au.bonk(p);
+      tap('medium');
+      const st = (this.isleSt[isl.id] ??= { d: [] });
+      if (r === 'start') {
+        st.kg = 3;
+        this.au.alert();
+        this.hud.banner('crab', FACTIONS.crab.boss(), t('jangada.kingFight', 'Ficou bravo! Fuja das pinçadas e acerte de longe.'), 3);
+      } else if (r === 'down') {
+        st.kg = 2;
+        this.au.npc(n.f, 'dizzy', p);
+        this.fx.burst(p.x, p.y, p.z, 26, 'spark', '#ffd34a', 3.4);
+        this.addItems({ pearl: 2, shell: 4, scrap: 3, rope: 2 });
+        this.hud.banner('star', t('jangada.kingDown', 'Rei derrotado!'), t('jangada.kingLoot', 'Pegou o tesouro dele. Esta ilha ficou sem troca.'), 3.2);
+      }
+      this.saveT = Math.min(this.saveT, 1);
+      return;
+    }
+    if (o.friendly && o.king !== 1) {
       this.au.nope();
       notify(t('jangada.friends', 'Eles são amigos! Toque em TROCAR.'), { icon: 'heart', key: 'jgfriend', ms: 1600 });
+      return;
+    }
+    if (o.friendly) {
+      // súdito defendendo o rei: leva o empurrão e solta faísca, mas não cai
+      const p = { x: n.x + isl.x, y: n.y + 0.6, z: n.z + isl.z };
+      n.c?.hurt(this.me.x, this.me.z);
+      n.bonkT = 2.5;
+      const a = Math.atan2(p.x - this.me.x, p.z - this.me.z);
+      n.x += Math.sin(a) * 1.4;
+      n.z += Math.cos(a) * 1.4;
+      this.fx.burst(p.x, p.y, p.z, 6, 'spark', '#ffe45c', 1.4);
+      this.au.bonk(p);
       return;
     }
     const down = o.strike(n, Math.max(1, dmg), this.me.x, this.me.z);
@@ -3123,6 +3213,7 @@ export class World {
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx = 1;
     }
     if (this.myBoat) {
+      if (this.ctl.joy.locked) this.ctl.joy.unlock();
       this.driveBoat(dt, mx, my);
       return;
     }
@@ -3140,8 +3231,28 @@ export class World {
     if (!m.grounded && !m.swim) k *= 0.35;
     if (m.swim) k *= 0.45;
     fp.accelOverride = m.grounded && !m.swim ? null : k;
-    fp.steer(dt, mx, my, m.yaw);
+    // correr: controle empurrado até o fim (ou travado no cadeado). Na água, agachado, pescando ou com fome não corre
+    const run = this.ctl.running && !m.swim && !sneaking && !starving && this.fish.st === 'idle';
+    if (m.swim && this.ctl.joy.locked) this.ctl.joy.unlock();
+    fp.tune.sprintMul = 1.55;
+    fp.steer(dt, mx, my, m.yaw, run);
     fp.move(dt);
+    // bichos da ilha são sólidos: não dá para entrar dentro do rei caranguejo (nem dos súditos)
+    if (this.isl && !m.swim) {
+      const ow = this.owners.get(this.isl.id);
+      for (const n of ow?.npcs ?? []) {
+        if (n.st === 'perch' || n.st === 'climb' || n.st === 'fall' || Math.abs(n.y - m.y) > 1.6) continue;
+        const dx = fp.x - (n.x + this.isl.x);
+        const dz = fp.z - (n.z + this.isl.z);
+        const rr = ow!.bodyR(n) + 0.32;
+        const d = Math.hypot(dx, dz);
+        if (d < rr) {
+          const k = d > 0.001 ? rr / d : 0;
+          fp.x = n.x + this.isl.x + (k ? dx * k : rr);
+          fp.z = n.z + this.isl.z + (k ? dz * k : 0);
+        }
+      }
+    }
     m.x = fp.x;
     m.z = fp.z;
     m.vx = fp.vx;
@@ -3201,9 +3312,13 @@ export class World {
       const float = water - 1.2;
       const floor = this.isl ? Math.max(this.isl.heightAt(m.x, m.z), -16) : -16;
       this.sneak = false;
-      if (this.diveHeld) m.vy += (-2.6 - m.vy) * Math.min(1, dt * 4);
-      else if (this.jumpHeld && m.y < float - 0.3) m.vy += (2.8 - m.vy) * Math.min(1, dt * 4);
-      else m.vy += ((float - m.y) * 2.2 - m.vy) * Math.min(1, dt * 3);
+      // MERGULHO: debaixo d'água o corpo não boia sozinho (antes a água cuspia para cima e não dava para pegar nada).
+      // Segurar mergulhar desce, a seta sobe, e nadar para a frente vai para onde a câmera aponta. Sem ar, sobe sozinho.
+      const sub = m.y < float - 0.45;
+      if (this.diveHeld) m.vy += (-2.8 - m.vy) * Math.min(1, dt * 4);
+      else if (this.jumpHeld && m.y < float - 0.3) m.vy += (3 - m.vy) * Math.min(1, dt * 4);
+      else if (sub && m.air > 0.03) m.vy += ((my > 0.15 ? Math.sin(m.pitch) * SWIM_SPEED * 1.15 * my : 0.1) - m.vy) * Math.min(1, dt * 4);
+      else m.vy += (Math.min(3.2, (float - m.y) * 2.2) - m.vy) * Math.min(1, dt * 3);
       m.y += m.vy * dt;
       if (m.y < floor + 0.1) {
         m.y = floor + 0.1;
@@ -3394,7 +3509,24 @@ export class World {
     const z = m.z;
     const bag: Bag = { ...this.inv };
     const had = bagCount(bag) > 0;
-    if (had) this.act({ o: 'dchest', x: r1(x), z: r1(z), b: bag });
+    // desmaiou em cima (ou colado) da jangada: o baú fica boiando encostado na borda, do lado em que você estava
+    let dx = x;
+    let dz = z;
+    if (this.raft.isFound(cellOf(x), cellOf(z)) || this.raft.groundAt(x, z, m.y - this.bobY) !== null) {
+      const [rcx, rcz] = this.raft.center();
+      let ox = x - rcx;
+      let oz = z - rcz;
+      const l = Math.hypot(ox, oz);
+      if (l < 0.3) [ox, oz] = [1, 0];
+      else [ox, oz] = [ox / l, oz / l];
+      for (let s = 0; s < 80 && (this.raft.isFound(cellOf(dx), cellOf(dz)) || this.raft.isFound(cellOf(dx - ox * 0.55), cellOf(dz - oz * 0.55))); s++) {
+        dx += ox * 0.25;
+        dz += oz * 0.25;
+      }
+      dx += ox * 0.35;
+      dz += oz * 0.35;
+    }
+    if (had) this.act({ o: 'dchest', x: r1(dx), z: r1(dz), b: bag });
     this.inv = {};
     this.dropHook();
     this.endFish(false);
@@ -3494,7 +3626,8 @@ export class World {
     // ilha
     if (this.isl) {
       const pt = o.clone().addScaledVector(d, 1.6);
-      const n = this.isl.nearest(pt.x, pt.z, pt.y, 2.4, null);
+      // mergulhando: alcance maior e, sem nada na mira, vale o que está do lado do corpo (pegar no fundo sem sofrer)
+      const n = this.me.swim ? this.isl.nearest(pt.x, pt.z, pt.y, 3, null) ?? this.isl.nearest(this.me.x, this.me.z, this.me.y + 1, 2.6, null) : this.isl.nearest(pt.x, pt.z, pt.y, 2.4, null);
       if (n && (!this.aim || this.aim.k !== 'piece')) this.aim = { k: 'node', n, i: this.isl };
       const ow = this.owners.get(this.isl.id);
       const np = ow?.aim(o, d, ow.friendly ? 4 : held === 'lantern' ? 9 : isHarpoon(held) ? 14 : 4);
@@ -3518,9 +3651,10 @@ export class World {
       if (dist < 3 && to.normalize().dot(d) > 0.9 && !this.aim) this.aim = { k: 'helper', h };
     }
     for (const c of this.dch) {
-      const to = new THREE.Vector3(c.x, this.waterAt(c.x, c.z) + 0.3, c.z).sub(o);
+      // afundado: a mira é no baú lá embaixo (só chega mergulhando)
+      const to = new THREE.Vector3(c.x, c.root.position.y + 0.3, c.z).sub(o);
       const dist = to.length();
-      if (dist < 3.6 && to.normalize().dot(d) > 0.55) this.aim = { k: 'dchest', c };
+      if (dist < 3.6 && (to.normalize().dot(d) > 0.55 || (this.me.swim && dist < 2.2))) this.aim = { k: 'dchest', c };
     }
     // o que vem boiando: dá para saber o que é antes de jogar o gancho (a mira é mais larga de longe)
     if (!this.aim) {
@@ -3708,11 +3842,8 @@ export class World {
     const list = this.hotList();
     const it = list[i];
     if (!it) return;
-    if (it.id === this.sel && ITEM[it.id].kind === 'food') {
-      // tocar de novo na comida = comer
-      this.consume(it.id as Food);
-      return;
-    }
+    // tocar de novo no item já escolhido NÃO faz nada (antes comia/bebia e a mão ficava vazia): comer é no botão de ação
+    if (it.id === this.sel) return;
     this.setHeld(it.id);
     this.au.ui1();
   }
@@ -3907,7 +4038,7 @@ export class World {
       }
       // o gancho também puxa baús boiando
       for (const c of this.dch)
-        if (Math.hypot(c.x - h.p.x, c.z - h.p.z) < 1.3) {
+        if (c.age < DCH_SINK && Math.hypot(c.x - h.p.x, c.z - h.p.z) < 1.3) {
           this.act({ o: 'dget', id: c.id });
           this.au.splash({ x: c.x, y: h.p.y, z: c.z }, 0.4);
           this.dropHook();
@@ -4285,7 +4416,7 @@ export class World {
     if (a.k === 'dchest') return ['beacon', t('jangada.u.take', 'Pegar')];
     if (a.k === 'cast') return ['helper', t('jangada.u.rescue', 'Resgatar')];
     if (a.k === 'helper') return null;
-    if (a.k === 'npc') return a.o.friendly && a.n.chief ? ['hand', t('jangada.u.trade', 'Trocar')] : null;
+    if (a.k === 'npc') return a.o.friendly && a.n.chief && !a.o.king ? ['hand', t('jangada.u.trade', 'Trocar')] : null;
     if (a.k !== 'piece') return null;
     const p = a.p;
     const d = p.d ?? {};
@@ -4374,7 +4505,7 @@ export class World {
     }
     if (a.k === 'helper') return;
     if (a.k === 'npc') {
-      if (a.o.friendly && a.n.chief) this.openTrade(a.o);
+      if (a.o.friendly && a.n.chief && !a.o.king) this.openTrade(a.o);
       return;
     }
     if (a.k !== 'piece') return;
@@ -5428,7 +5559,8 @@ export class World {
     this.hud.setSneak(!m.swim && !bt && !!ow && !ow.friendly && ow.npcs.length > 0 && m.onIsl, this.sneak);
     this.updateCompass();
     const boss = this.bosses.find((q) => q.fighting && Math.hypot(q.x - m.x, q.z - m.z) < 120);
-    this.hud.setBoss(boss ? (boss.kind === 'mega' ? t('jangada.boss.mega', 'MEGALODONTE') : t('jangada.boss.kraken', 'POLVO GIGANTE')) : null, boss ? boss.hp / boss.max : 0);
+    const kingHp = ow?.kingHp ?? null;
+    this.hud.setBoss(boss ? (boss.kind === 'mega' ? t('jangada.boss.mega', 'MEGALODONTE') : t('jangada.boss.kraken', 'POLVO GIGANTE')) : kingHp !== null ? FACTIONS.crab.boss().toUpperCase() : null, boss ? boss.hp / boss.max : kingHp ?? 0);
     this.hud.setMissions(this.misViews());
     // ação
     const id = this.sel;
@@ -5545,7 +5677,7 @@ export class World {
         seed: this.seed,
         il: Object.fromEntries(Object.entries(this.isleSt).map(([k, v]) => [k, v.d])),
         bt: this.boatList(),
-        dc: this.dch.map((c) => [c.id, c.kind, r1(c.x), r1(c.z)]),
+        dc: this.dch.map((c) => [c.id, c.kind, r1(c.x), r1(c.z), Math.round(c.age)]),
         bd: this.bossDone,
         st: r2(this.storm),
       },
@@ -5665,7 +5797,7 @@ export class World {
     const seen = new Set<number>();
     for (const a of l as number[][]) {
       seen.add(a[0]);
-      if (!this.dch.some((c) => c.id === a[0])) this.addDChest(a[0], a[1], a[2], a[3], {}, 0);
+      if (!this.dch.some((c) => c.id === a[0])) this.addDChest(a[0], a[1], a[2], a[3], {}, 0, Number(a[4]) || 0);
     }
     for (const c of [...this.dch]) if (!seen.has(c.id)) this.removeDChest(c.id);
   }
@@ -5976,6 +6108,10 @@ export class World {
         this.me.hp = 0;
         this.faint();
       },
+      /** testes: idade (s) dos baús de resgate e desmaio na hora */
+      dchAge: (sec: number) => this.dch.forEach((c) => (c.age = sec)),
+      faint: () => this.faint(),
+      slot: (i: number) => this.selectSlot(i),
       dchests: () => this.dch.map((c) => ({ id: c.id, kind: c.kind, x: c.x, z: c.z, n: bagCount(c.bag) })),
       /** chefe: libera a luta de novo (kind 'mega' | 'kraken') */
       boss: (kind: 'mega' | 'kraken') => {

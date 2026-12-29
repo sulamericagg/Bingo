@@ -36,6 +36,8 @@ export interface Npc {
   root: THREE.Group;
   /** coqueiro onde sobe */
   tree: INode | null;
+  /** inclinação atual do corpo (suavizada) */
+  q?: THREE.Quaternion;
   /** sobe (1) ou desce (−1) */
   dir: number;
   vy: number;
@@ -51,6 +53,8 @@ export interface Npc {
   tz: number;
   hp: number;
   bonkT: number;
+  /** vida cheia (o rei em luta) */
+  max: number;
   ph: number;
   mark: THREE.Mesh;
   stars: THREE.Group;
@@ -74,10 +78,18 @@ export interface OwnerCtx {
   seen(n: Npc): void;
   /** fala/sons */
   voice(n: Npc, kind: 'hi' | 'alert' | 'bonk' | 'eat' | 'dizzy'): void;
+  /** pancada do rei no chão (poeira, tremor) */
+  slam?(x: number, y: number, z: number): void;
+  /** a luta com o rei acabou: venceu (true) ou o jogador fugiu/caiu (false) */
+  kingEnd?(won: boolean): void;
 }
 const angTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 const _tk = new THREE.Vector3();
+const _nrm = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _qa = new THREE.Quaternion();
+const _qb = new THREE.Quaternion();
 export class Owners {
   readonly npcs: Npc[] = [];
   readonly faction: Faction;
@@ -85,16 +97,24 @@ export class Owners {
   private time = 0;
   private alertT = 0;
   private cocos: { m: THREE.Mesh; v: THREE.Vector3; t: number; hit: boolean }[] = [];
+  /** o chefe amigo: 0 = troca com você · 1 = em luta · 2 = derrotado · 3 = bravo (não troca mais) */
+  king = 0;
+  /** segundos longe do rei durante a luta (fugiu = acaba) */
+  private kingFar = 0;
   constructor(
     private isl: Island,
     tier: Tier,
+    king = 0,
   ) {
+    this.king = king;
     this.faction = isl.def.owner;
     this.friendly = this.faction === 'crab' || this.faction === 'penguin';
     if (this.faction === 'none') return;
     let id = 1;
     for (const [i, [x, z]] of isl.ownerSpots.entries()) {
       const chief = this.friendly && i === 0;
+      // rei derrotado não volta
+      if (chief && king === 2) continue;
       const f = this.faction;
       const b = f === 'crab' ? (chief ? kingCrab(tier) : crab(tier).resize(0.62 + ((i * 7) % 5) * 0.07)) : f === 'monkey' ? monkey(tier) : null;
       b?.tint(1.75);
@@ -113,7 +133,7 @@ export class Owners {
       }
       root.add(mark, stars);
       const y = isl.hLocal(x, z);
-      const n: Npc = { id: id++, f, chief, m, c: b, root, tree: null, dir: 0, vy: 0, x, z, y, yaw: Math.random() * 6.28, st: this.friendly ? (chief ? 'idle' : 'walk') : 'patrol', t: Math.random() * 3, hx: x, hz: z, tx: x, tz: z, hp: 3, bonkT: 0, ph: Math.random() * 6.28, mark, stars, food: null };
+      const n: Npc = { id: id++, f, chief, m, c: b, root, tree: null, dir: 0, vy: 0, x, z, y, yaw: Math.random() * 6.28, st: this.friendly ? (chief ? 'idle' : 'walk') : 'patrol', t: Math.random() * 3, hx: x, hz: z, tx: x, tz: z, hp: 3, max: 3, bonkT: 0, ph: Math.random() * 6.28, mark, stars, food: null };
       root.position.set(x, y, z);
       if (f === 'monkey') {
         const co = new THREE.Mesh(coconutGeo(), MAT.vc);
@@ -256,10 +276,66 @@ export class Owners {
         }
         return d;
       };
-      if (this.friendly) {
-        if (n.chief) {
-          // acena quando você chega
-          if (dP < 7 && onLand) {
+      if (n.chief && this.king === 2) {
+        // caído: fica onde tombou
+      } else if (n.chief && this.king === 1) {
+        // LUTA DE CHEFE: corre atrás, ergue as pinças (aviso) e bate no chão; quem estiver perto leva
+        this.kingFar = dP > 26 || !onLand ? this.kingFar + dt : 0;
+        if (this.kingFar > 7) {
+          this.king = 3;
+          n.hp = n.max;
+          n.st = 'home';
+          n.t = 8;
+          c.kingEnd?.(false);
+        } else if (n.st === 'alert') {
+          // pinças no alto: dá tempo de sair de perto
+          n.yaw += angTo(n.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 3);
+          if (n.t <= 0) {
+            n.st = 'chase';
+            n.bonkT = 1.5;
+            n.c?.attack(0.5);
+            c.slam?.(n.x + isl.x + Math.sin(n.yaw) * 1.3, n.y, n.z + isl.z + Math.cos(n.yaw) * 1.3);
+            if (dP < 3 && onLand) c.bonk(n.hp < n.max * 0.4 ? 16 : 12, n.x + isl.x, n.z + isl.z);
+          }
+        } else {
+          n.st = 'chase';
+          const d = goTo(plx, plz, n.hp < n.max * 0.4 ? 3.3 : 2.5);
+          if (d < 2.4 && n.bonkT <= 0 && onLand) {
+            n.st = 'alert';
+            n.t = 0.75;
+            c.voice(n, 'alert');
+          }
+        }
+      } else if (this.friendly && this.king === 1) {
+        // os súditos defendem o rei: beliscam de perto
+        const d = goTo(plx, plz, 2.1);
+        if (d < 0.95 && n.bonkT <= 0 && onLand) {
+          n.bonkT = 1.6;
+          n.c?.attack(0.5);
+          c.voice(n, 'bonk');
+          c.bonk(3, n.x + isl.x, n.z + isl.z);
+        }
+      } else if (this.friendly) {
+        if (n.chief && n.st === 'home') {
+          // depois da briga volta para casa
+          if (goTo(n.hx, n.hz, 1.4) < 0.5 || n.t <= 0) n.st = 'idle';
+        } else if (n.chief) {
+          // acena quando você chega (bravo não acena); sozinho, passeia pelo reino
+          if (dP >= 7 || !onLand || this.king) {
+            if (n.st === 'wave') n.st = 'idle';
+            if (n.t <= 0) {
+              n.t = 3 + Math.random() * 5;
+              const a = Math.random() * 6.28;
+              const rr = 1.5 + Math.random() * 3.5;
+              n.tx = n.hx + Math.cos(a) * rr;
+              n.tz = n.hz + Math.sin(a) * rr;
+            }
+            if (Math.hypot(n.tx - n.x, n.tz - n.z) > 0.3) goTo(n.tx, n.tz, 0.8);
+          }
+          if (this.king) {
+            // bravo: fica de olho em você de pinça armada
+            if (dP < 6 && onLand) n.yaw += angTo(n.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 4);
+          } else if (dP < 7 && onLand) {
             n.yaw += angTo(n.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 4);
             if (n.st !== 'wave') {
               n.st = 'wave';
@@ -465,15 +541,15 @@ export class Owners {
       }
       // visual
       const dizzy = n.st === 'dizzy';
-      n.mark.visible = n.st === 'alert' || n.st === 'chase' || (n.st === 'perch' && n.dir > 0);
+      n.mark.visible = !(this.friendly && !n.chief) && (n.st === 'alert' || n.st === 'chase' || (n.st === 'perch' && n.dir > 0));
       n.mark.rotation.y = this.time * 3;
-      n.stars.visible = dizzy;
+      n.stars.visible = dizzy && !(n.chief && this.king === 2);
       n.stars.rotation.y = this.time * 4;
       const up = n.st === 'perch' || n.st === 'fall' || (n.st === 'climb' && n.dir !== 0);
       if (!up) n.y += (isl.hLocal(n.x, n.z) - n.y) * Math.min(1, dt * 10);
       if (n.c) {
         const b = n.c;
-        b.act = dizzy ? 'stun' : n.st === 'wave' ? 'wave' : n.st === 'alert' ? 'alert' : n.st === 'eat' && speed === 0 ? 'eat' : n.st === 'perch' ? 'sit' : n.st === 'climb' && n.dir ? 'climb' : n.st === 'fall' ? 'hang' : 'live';
+        b.act = n.chief && this.king === 2 ? 'dead' : dizzy ? 'stun' : n.st === 'wave' ? 'wave' : n.st === 'alert' ? 'alert' : n.st === 'eat' && speed === 0 ? 'eat' : n.st === 'perch' ? 'sit' : n.st === 'climb' && n.dir ? 'climb' : n.st === 'fall' ? 'hang' : 'live';
         // olha para quem está perto
         const la = angTo(n.yaw, Math.atan2(dx, dz));
         const see = dP < 9 && Math.abs(la) < 1.6;
@@ -485,7 +561,10 @@ export class Owners {
           mk.grip = 0.18;
           if (n.st !== 'perch') mk.hold.visible = false;
         }
+        if (n.chief && this.king === 3 && n.st !== 'home') b.act = 'guard';
         b.place(n.x, n.y, n.z, n.yaw, dt);
+        // no chão: o corpo deita na inclinação do terreno e a altura é a média debaixo das patas (não afunda de um lado)
+        if (!up) this.onSlope(n, b);
         if (n.f === 'monkey' && (n.st !== 'perch' || n.dir <= 0)) (b as Monkey).hold.visible = false;
         continue;
       }
@@ -531,6 +610,50 @@ export class Owners {
       }
     }
     return best;
+  }
+  /** deita o bicho na inclinação do chão (amostras debaixo das patas) */
+  private onSlope(n: Npc, b: Creature): void {
+    const isl = this.isl;
+    const r = Math.max(0.25, 0.55 * b.scale);
+    const hx0 = isl.hLocal(n.x - r, n.z);
+    const hx1 = isl.hLocal(n.x + r, n.z);
+    const hz0 = isl.hLocal(n.x, n.z - r);
+    const hz1 = isl.hLocal(n.x, n.z + r);
+    _nrm.set(hx0 - hx1, 2 * r, hz0 - hz1).normalize();
+    _qa.setFromUnitVectors(_up, _nrm);
+    _qb.setFromAxisAngle(_up, n.yaw);
+    // suave: o corpo não "pula" quando o terreno muda
+    b.root.quaternion.copy(n.q ? n.q.slerp(_qa, 0.2) : (n.q = _qa.clone())).multiply(_qb);
+    b.root.position.y = Math.max(n.y, (hx0 + hx1 + hz0 + hz1) / 4) + (n.y - isl.hLocal(n.x, n.z));
+  }
+  /** o raio do corpo (o jogador não atravessa) */
+  bodyR(n: Npc): number {
+    return n.c ? (n.chief ? 0.62 : 0.42) * n.c.scale : 0.42;
+  }
+  /** bateu no chefe amigo: começa a luta (true) — a troca nesta ilha acaba */
+  strikeKing(n: Npc, dmg: number, fromX: number, fromZ: number): 'start' | 'hit' | 'down' {
+    const start = this.king !== 1;
+    if (start) {
+      this.king = 1;
+      this.kingFar = 0;
+      n.max = 26;
+      n.hp = n.max;
+      n.bonkT = 1.2;
+    }
+    n.hp -= dmg;
+    n.c?.hurt(fromX, fromZ);
+    if (n.hp <= 0) {
+      this.king = 2;
+      n.st = 'dizzy';
+      n.t = 1e9;
+      return 'down';
+    }
+    return start ? 'start' : 'hit';
+  }
+  /** vida do rei em luta (0..1) ou null */
+  get kingHp(): number | null {
+    const n = this.chief;
+    return n && this.king === 1 ? Math.max(0, n.hp / n.max) : null;
   }
   /** levou uma lançada: true = ficou tonto */
   strike(n: Npc, dmg: number, fromX: number, fromZ: number): boolean {
