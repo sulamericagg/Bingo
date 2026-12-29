@@ -5,7 +5,7 @@
  *  Colhido, o pé fica só com folha e volta a dar depois de um tempo.
  * ============================================================ */
 import * as THREE from 'three';
-import { natureBerryBush, natureBush, natureMat } from '../../../3d/nature';
+import { natureBerryBush, natureMat } from '../../../3d/nature';
 import { TREE_STRIDE, TState } from './chunk';
 import { WSPECIES } from './biomes';
 import { CH, WATER_Y } from './gen';

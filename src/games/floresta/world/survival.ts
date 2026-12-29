@@ -711,7 +711,6 @@ export class Sandbox implements MundoAPI {
         this.hot.refresh();
       },
     });
-    void BLUEPRINTS;
   }
 
   /** caixas de colisão (acampamentos, construções) viram corpos estáticos perto dos veículos acordados */
