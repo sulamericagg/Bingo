@@ -147,7 +147,7 @@ class Real {
       faixa(t.piso, this.piso);
       faixa(t.uf, this.uf);
       faixa(t.bio, this.bio);
-      const dentro = (p: number) => p > r && p < r + M;
+      const dentro = (p: number) => p > r - 0.5 && p < r + M + 0.5;
       for (const [x0, x1, k] of t.pontes) if (dentro(pos((x0 + x1) / 2))) this.pontes.push([Math.min(pos(x0), pos(x1)), Math.max(pos(x0), pos(x1)), k]);
       for (const x of t.ped) if (dentro(pos(x))) this.ped.push(pos(x));
       for (const [x, nome, l, d, pop] of t.cid) if (dentro(pos(x))) this.cid.push({ r: pos(x), nome, lado: (v ? -l : l) as 1 | -1, d, pop });
@@ -286,6 +286,7 @@ export class Rota {
     let s = PATIO + 200;
     this.no(0, 0);
     const R = this.R;
+    let pontes: Ponte[] = [];
     for (const p of pecas) {
       this.no(s, p.b0);
       for (let i = Math.ceil((s + ANTES) / PASSO); i * PASSO - ANTES <= s + p.len && i < n; i++) R[i] = p.r + (i * PASSO - ANTES - s);
@@ -294,7 +295,7 @@ export class Rota {
         const c = (b[0] + b[1]) / 2;
         if (c < p.r + 60 || c > p.r + p.len - 60) continue;
         const w = clamp((b[1] - b[0]) / 2, 22, 110);
-        this.pontes.push({ s0: s + c - p.r - w, s1: s + c - p.r + w, nome: b[2] });
+        pontes.push({ s0: s + c - p.r - w, s1: s + c - p.r + w, nome: nomeRio(b[2]) });
       }
       s += p.len;
       this.no(s, p.b1);
@@ -307,7 +308,21 @@ export class Rota {
     // trevo e ponte não dividem o mesmo lugar
     const livre = (b: Ponte) => b.s0 > 700 && b.s1 < this.L - 800 && !this.pontos.some((p) => p.tipo !== 'pedagio' && Math.abs(p.s - (b.s0 + b.s1) / 2) < TREVO + 190);
     let fim = -1e9;
-    this.pontes = this.pontes.filter((b) => livre(b) && b.s0 > fim + 420 && ((fim = b.s1), true));
+    pontes = pontes.filter(livre);
+    // ponte comprida na saída da cidade (a de Rosário do Sul tem 1.772 m): vem logo depois do trevo, sempre
+    for (const p of this.pontos)
+      for (const b of F.pontes) {
+        const c = (b[0] + b[1]) / 2;
+        if (p.tipo === 'divisa' || p.tipo === 'pedagio' || b[1] - b[0] < 900 || Math.abs(c - p.r) > 2500) continue;
+        const w = Math.min(215, (b[1] - b[0]) / 2);
+        const m = p.s + Math.sign(c - p.r || 1) * (TREVO + 230 + w);
+        if (m - w < 700 || m + w > this.L - 800) continue;
+        pontes = pontes.filter((q) => q.s1 < m - w - 300 || q.s0 > m + w + 300);
+        pontes.push({ s0: m - w, s1: m + w, nome: nomeRio(b[2]) });
+        break;
+      }
+    pontes.sort((a, b) => a.s0 - b.s0);
+    for (const b of pontes) if (b.s0 > fim + 420) (this.pontes.push(b), (fim = b.s1));
     this.traca();
   }
   private no(s: number, r: number): void {
@@ -319,7 +334,7 @@ export class Rota {
   private lugar(m: Must, s: number): void {
     if (this.pontos.some((p) => Math.abs(p.s - s) < 60)) return;
     const c = m.id ? cidade(m.id) : null;
-    this.pontos.push({ s, r: m.r, tipo: m.tipo, id: m.id, nome: c?.nome ?? m.nome, uf: c?.uf ?? em(this.real.uf, m.r), lado: m.lado, pop: m.pop });
+    this.pontos.push({ s, r: m.r, tipo: m.tipo, id: m.id, nome: c?.nome ?? m.nome, uf: c?.uf ?? em(this.real.uf, m.r), lado: m.lado, pop: m.pop || (m.id ? this.popDe(m.r) : 0) });
   }
 
   /** escolhe que pedaços da rodovia entram */
@@ -392,6 +407,10 @@ export class Rota {
     }
     return { pecas, musts };
   }
+  /** habitantes da cidade da viagem: a maior mancha de casas em volta */
+  private popDe(r: number): number {
+    return this.real.cid.reduce((m, c) => (Math.abs(c.r - r) < 9000 ? Math.max(m, c.pop) : m), 0);
+  }
   /** lado em que a cidade aparece: o das casas no mapa */
   private ladoDe(F: Real, r: number): 1 | -1 {
     let l = 0;
@@ -416,7 +435,7 @@ export class Rota {
     const g = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const j = clamp(Math.round(R[i] / PASSO), 10, Math.max(10, last - 10));
-      g[i] = clamp(((F.Z[Math.min(last, j + 10)] - F.Z[Math.max(0, j - 10)]) / (20 * PASSO)) * 1.15, -0.07, 0.07);
+      g[i] = clamp(((F.Z[Math.min(last, j + 10)] - F.Z[Math.max(0, j - 10)]) / (20 * PASSO)) * 1.5, -0.07, 0.07);
     }
     media(g, 5);
     let h = F.H[0];
@@ -499,6 +518,9 @@ export class Rota {
     return null;
   }
 }
+/** no mapa a ponte leva às vezes o nome da rodovia: a placa mostra o do rio */
+const RIO: Record<string, string> = { 'Rodovia Osvaldo Aranha': 'Rio Santa Maria' };
+const nomeRio = (n: string): string => RIO[n] ?? (/^(Rodovia|Avenida|Ponte|Viaduto|Rua|BR)/.test(n) ? '' : n);
 interface Must {
   r: number;
   tipo: Ponto['tipo'];

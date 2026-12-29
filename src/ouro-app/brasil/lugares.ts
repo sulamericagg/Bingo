@@ -1,0 +1,207 @@
+/* ============================================================
+ *  LUGARES DO BRASIL — o que a rota põe na beira da pista: trevos com o nome da cidade, placas com o
+ *  quilômetro de verdade, açudes e marcos conhecidos. Entra no RoadWorld como `extra`, em fatias.
+ * ============================================================ */
+import * as THREE from 'three';
+import { t } from '../../i18n';
+import { geom } from '../../3d/model/mb';
+import { S, solidMat } from '../../3d/model/mats';
+import { HALF } from '../../3d/road/road';
+import type { RoadWorld } from '../../3d/road/world';
+import type { Look } from './bioma';
+import type { Estrada } from './estrada';
+import { type Placa, placa } from './placas';
+import type { Ponto, Rota } from './rota';
+import { chao, porte, trevo } from './trevo';
+
+const O = [0, 0, 0, 0, 0];
+const temTrevo = (p: Ponto) => p.tipo === 'cidade' || p.tipo === 'passa';
+export const ESTADO: Record<string, string> = {
+  AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais',
+  PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins',
+};
+interface Item {
+  s: number;
+  p: Placa;
+  k: number;
+}
+export class Lugares {
+  land!: RoadWorld;
+  private itens: Item[] = [];
+  constructor(private rota: Rota, private road: Estrada, private look: Look) {
+    this.placas();
+  }
+  /** todas as placas da viagem: só texto e lugar, a textura nasce quando o pedaço é montado */
+  private placas(): void {
+    const { rota: R, itens } = this;
+    const L = R.pontos.filter(temTrevo);
+    const km = (r: number, s: number) => `${Math.max(1, Math.round((r - R.km(s)) / 1000))} km`;
+    const livre = (s: number) => s > 90 && s < R.L - 120 && !R.pontes.some((b) => s > b.s0 - 24 && s < b.s1 + 24) && !itens.some((q) => Math.abs(q.s - s) < 60);
+    const poe = (s: number, p: Placa, k = 1, folga = 90) => {
+      for (let d = 0; d <= folga; d += 30) if (livre(s - d)) return void itens.push({ s: s - d, p, k });
+    };
+    L.forEach((p, i) => {
+      const seta = p.lado > 0 ? '←' : '→';
+      // no trevo: a seta da entrada, antes da alça
+      poe(p.s - 134, { linhas: [{ t: p.nome, seta }] }, 1, 60);
+      if (p.s > 900) poe(p.s - 430, { br: R.rodovia(p.s), linhas: [{ t: p.nome, seta }, ...(L[i + 1] ? [{ t: L[i + 1].nome, seta: '↑' as const }] : [])] }, 1.05);
+      // depois do trevo: quanto falta para as próximas
+      const adiante = [L[i + 1], L[i + 2], L[L.length - 1]].filter((q, k, a) => q && a.indexOf(q) === k);
+      const s = p.s + 205;
+      if (adiante.length) poe(s, { br: R.rodovia(s), linhas: adiante.map((q) => ({ t: q.nome, km: km(q.r, s) })) }, 1.1, 0);
+    });
+    for (const b of R.pontes) if (b.nome) poe(b.s0 - 60, { linhas: [{ t: b.nome }] }, 0.8, 60);
+    for (const p of R.pontos) {
+      if (p.tipo !== 'divisa') continue;
+      poe(p.s - 12, { linhas: [{ t: t('otapp.divisa', 'Divisa de estado') }, { t: ESTADO[p.nome] ?? p.nome }] }, 1.15);
+    }
+    // confirmação no meio do caminho
+    for (let s = 1500; s < R.L - 600; s += 1900) {
+      const a = L.filter((q) => q.s > s + 500);
+      const l = [a[0], a[a.length - 1]].filter((q, k, v) => q && v.indexOf(q) === k);
+      if (l.length) poe(s, { br: R.rodovia(s), linhas: l.map((q) => ({ t: q.nome, km: km(q.r, s) })) }, 1.05, 180);
+    }
+    // marco de quilômetro
+    for (let s = 1000; s < R.L - 300; s += 1000) poe(s + 40, { linhas: [{ t: 'km' }, { t: `${Math.round(R.km(s + 40) / 1000)}` }] }, 0.5, 60);
+    itens.sort((a, b) => a.s - b.s);
+  }
+  /** construções do pedaço [sA, sB) */
+  *extra(sA: number, sB: number, grp: THREE.Group): Generator<void, void> {
+    const { rota: R, road, land, look } = this;
+    for (const q of this.itens) {
+      if (q.s < sA || q.s >= sB) continue;
+      yield;
+      const g = placa(q.p, q.k * 1.3);
+      const larg = new THREE.Box3().setFromObject(g).max.x;
+      land.place(grp, g, q.s, -(HALF + 2.6 + larg), Math.PI - 0.07);
+    }
+    for (const p of R.pontos) {
+      if (p.s < sA || p.s >= sB || !temTrevo(p)) continue;
+      yield;
+      yield* trevo(road, land, p, grp);
+      yield* this.postes(p, grp);
+      yield* this.marco(p, grp);
+    }
+    const a = look.acude((sA + sB) / 2);
+    for (const s of [sA + 30, (sA + sB) / 2, sB - 30]) {
+      const q = look.acude(s) ?? a;
+      if (!q || q.s < sA || q.s >= sB) continue;
+      yield;
+      const m = new THREE.Mesh(this.agua(q.s, q.lat, q.r), land.water);
+      m.userData.own = true;
+      grp.add(m);
+      break;
+    }
+  }
+  /** iluminação do trevo: postes de concreto com braço, dos dois lados da avenida e na rotatória */
+  private *postes(p: Ponto, grp: THREE.Group): Generator<void, void> {
+    const l: [number, number, number][] = [];
+    for (const d of [-88, -48, 48, 88]) l.push([p.s + d, 13.5, 0]);
+    const k = porte(p);
+    for (let d = 80; d < (k > 1 ? 196 : k ? 126 : 100); d += 27) l.push([p.s + (Math.round(d / 27) % 2 ? 7.4 : -7.4), d, 1]);
+    const at = l.map(([s, d, r]) => ({ c: chao(this.road, this.land, s, p.lado * d), r, s, yaw: (this.road.sample(s, O), O[3]) }));
+    yield;
+    const g = geom((b) => {
+      for (const q of at) {
+        // 0 = virado para a rodovia; 1 = para a avenida
+        const ry = q.r ? q.yaw + (q.s > p.s ? Math.PI / 2 : -Math.PI / 2) : q.yaw + (p.lado > 0 ? Math.PI : 0);
+        b.at(q.c[0], q.c[1], q.c[2], () => {
+          b.use(S.concrete, 0xaaa598).cyl(0.13, 9.4, 'y', 0, 4.4, 0, b.lo ? 6 : 10, 0.02);
+          b.use(S.steel, 0x8d9296).bar([0, 8.7, 0], [2.3, 9.3, 0], 0.04, 6).box(0.62, 0.12, 0.26, 2.5, 9.3, 0, 0.03);
+          b.use(S.plastic, 0xd9d6c4).box(0.5, 0.04, 0.2, 2.5, 9.22, 0, 0);
+        }, 0, ry, 0);
+      }
+    }, this.land.tier >= 2 ? 0 : 1);
+    const m = new THREE.Mesh(g, solidMat());
+    m.userData.own = true;
+    grp.add(m);
+  }
+  /** marco conhecido da cidade, na nossa versão simplificada */
+  private *marco(p: Ponto, grp: THREE.Group): Generator<void, void> {
+    if (p.id !== 'livramento') return;
+    yield;
+    // Parque Internacional (1943): obelisco entre as duas bandeiras, a do Brasil e a do Uruguai
+    const [x, y, z] = chao(this.road, this.land, p.s - 26, p.lado * 66);
+    this.road.sample(p.s - 26, O);
+    const g = geom((b) => {
+      b.use(S.concrete, 0xb8b1a2).box(11, 0.5, 6, 0, 0, 0, 0.06).box(4.4, 0.5, 4.4, 0, 0.4, 0, 0.05);
+      b.use(S.concrete, 0xcac3b4).box(2.2, 1.6, 2.2, 0, 1.2, 0, 0.06);
+      b.lathe([[1.05, 2], [0.62, 13.2], [0, 14.4]], 'y', 0, 0, 0, 4);
+      for (const s of [1, -1]) {
+        b.use(S.steel, 0x9aa0a4).cyl(0.055, 9, 'y', s * 4.3, 4.6, 0, 8, 0.01);
+        b.box(0.14, 0.14, 0.14, s * 4.3, 9.14, 0, 0.05);
+      }
+      bandeira(b, 4.35, 8.05, 'br');
+      bandeira(b, -4.25, 8.05, 'uy');
+    }, this.land.tier >= 2 ? 0 : 1);
+    const m = new THREE.Mesh(g, solidMat());
+    m.userData.own = true;
+    m.position.set(x, y, z);
+    m.rotation.y = O[3] + (p.lado > 0 ? -Math.PI / 2 : Math.PI / 2);
+    grp.add(m);
+  }
+  /** espelho d'água no nível da beira mais baixa */
+  private agua(s0: number, lat0: number, r: number): THREE.BufferGeometry {
+    const { road, land } = this;
+    const T = 36;
+    const N = 6;
+    let y = 1e9;
+    const pt = (u: number, a: number) => chao(road, land, s0 + Math.cos(a) * r * u, lat0 + Math.sin(a) * r * u);
+    for (let i = 0; i < T; i++) y = Math.min(y, pt(1.12, (i / T) * 6.28318)[1]);
+    y -= 0.45;
+    const n = 1 + N * T;
+    const P = new Float32Array(n * 3);
+    const Nn = new Float32Array(n * 3);
+    const C = new Float32Array(n * 3);
+    const F = new Float32Array(n * 3);
+    const idx: number[] = [];
+    const put = (v: number, u: number, a: number) => {
+      const q = pt(u, a);
+      const d = y - q[1];
+      P.set([q[0], y, q[2]], v * 3);
+      Nn[v * 3 + 1] = 1;
+      C.set([0, Math.max(0, Math.min(1, (0.08 - d) / 0.12)), 0], v * 3);
+      F.set([0.05, 0.03, 1 - Math.max(0, Math.min(1, d / 1.4)) * 0.62], v * 3);
+    };
+    put(0, 0, 0);
+    for (let k = 1; k <= N; k++)
+      for (let i = 0; i < T; i++) {
+        const v = 1 + (k - 1) * T + i;
+        put(v, (k / N) ** 0.7 * 1.12, (i / T) * 6.28318);
+        const j = 1 + (k - 1) * T + ((i + 1) % T);
+        if (k === 1) idx.push(0, v, j);
+        else idx.push(v - T, v, j - T, j - T, v, j);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    g.setAttribute('aFlow', new THREE.BufferAttribute(F, 3));
+    g.setIndex(idx);
+    return g;
+  }
+}
+/** pano de bandeira em faixas que ondulam */
+function bandeira(b: Parameters<Parameters<typeof geom>[0]>[0], x: number, y: number, qual: 'br' | 'uy'): void {
+  const n = 10;
+  const w = 2.4;
+  const h = 1.6;
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n;
+    const z = Math.sin(u * 5.2) * 0.16 * u;
+    const ry = -Math.cos(u * 5.2) * 0.35 * u;
+    const X = x + u * w;
+    const q = u * 2 - 1;
+    if (qual === 'br') {
+      b.use([0.8, 0, 0, 0], 0x2f6b41).box(w / n + 0.02, h, 0.025, X, y, z, 0, 0, ry, 0);
+      const los = Math.max(0, 0.82 - Math.abs(q)) * h * 0.98;
+      if (los > 0.02) b.use([0.8, 0, 0, 0], 0xcfa83a).box(w / n + 0.02, los, 0.035, X, y, z, 0, 0, ry, 0);
+      const d = 0.36 ** 2 - (q * w * 0.5) ** 2;
+      if (d > 0) b.use([0.8, 0, 0, 0], 0x34466f).box(w / n + 0.02, Math.sqrt(d) * 2, 0.045, X, y, z, 0, 0, ry, 0);
+    } else {
+      for (let k = 0; k < 9; k++) b.use([0.8, 0, 0, 0], k % 2 ? 0x4a6fa5 : 0xdedacd).box(w / n + 0.02, h / 9 + 0.002, 0.025, X, y + h / 2 - ((k + 0.5) * h) / 9, z, 0, 0, ry, 0);
+      if (u < 0.42) b.use([0.8, 0, 0, 0], 0xdedacd).box(w / n + 0.02, (h * 5) / 9, 0.035, X, y + (h * 2) / 9, z, 0, 0, ry, 0);
+      if (u > 0.08 && u < 0.34) b.use([0.8, 0, 0, 0], 0xc09a3a).box(w / n + 0.02, 0.42, 0.045, X, y + (h * 2) / 9, z, 0, 0, ry, 0);
+    }
+  }
+}

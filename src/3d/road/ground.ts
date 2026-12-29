@@ -257,10 +257,11 @@ function paint(x: number, z: number, y: number, a: number, up: number, seed: num
   // mata: serrapilheira embaixo das copas
   lerpSplat(W, TL.forestFloor, wd * 0.8);
   mixc(so.litter[0], so.litter[1], so.litter[2], wd * 0.72);
+  const terra = so.parda ? TL.dirt : TL.redDirt;
   // beira da pista: brita → terra vermelha → capim, com fronteira torta
   const j = (n1 - 0.5) * 3.2 + (n2 - 0.5) * 2.4;
-  const red = 1 - ss(8.4, 13.5, a + j);
-  lerpSplat(W, TL.redDirt, red);
+  const red = 1 - ss(8.4, so.beira === undefined ? 13.5 : 8.4 + 5.1 * so.beira, a + j);
+  lerpSplat(W, terra, red);
   mixc(e0, e1, e2, red);
   const gr = 1 - ss(6.6, 9, a + j * 0.45);
   lerpSplat(W, TL.gravel, gr * 0.85);
@@ -268,12 +269,12 @@ function paint(x: number, z: number, y: number, a: number, up: number, seed: num
   // terreiro das paradas
   if (flat > 0.01) {
     const f = flat * ss(0.3, 0.6, flat * 0.7 + (n1 - 0.5) * 0.7);
-    lerpSplat(W, TL.redDirt, f * 0.85);
+    lerpSplat(W, terra, f * 0.85);
     mixc(e0 * 0.97, e1 * 1.2, e2 * 1.33, f * 0.85);
   }
   // barranco: terra exposta, e pedra no mais íngreme
   const st = ss(0.9, 0.74, up + (n1 - 0.5) * 0.1);
-  lerpSplat(W, TL.redDirt, st);
+  lerpSplat(W, terra, st);
   mixc(e0 * 0.935, e1 * 0.9, e2 * 0.87, st);
   const rk = ss(0.72, 0.55, up + (n2 - 0.5) * 0.12);
   lerpSplat(W, TL.stone, rk);
@@ -449,7 +450,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
 }
 
 export function nearRiver(road: Road, s: number): Bridge | null {
-  for (const b of road.bridges) if (Math.abs(s - (b.s0 + b.s1) / 2) < 170) return b;
+  for (const b of road.bridges) if (Math.abs(s - (b.s0 + b.s1) / 2) < Math.max(170, (b.s1 - b.s0) / 2 + 70)) return b;
   return null;
 }
 /** faixa amarela contínua: 0 tracejada · ±2 dupla contínua (curva fechada, subida forte) */

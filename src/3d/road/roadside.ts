@@ -101,7 +101,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
       if (road.plan)
         for (const st of road.stops) {
           const h = st.half ?? 45;
-          if (st.s + h < s0 || st.s - h > s1) continue;
+          if (st.kind === 'trevo' || st.s + h < s0 || st.s - h > s1) continue;
           const town = st.kind === 'town';
           const back = HALF + (town ? 0 : (st.deep ?? 20)) + 0.6;
           for (const sg of town ? [1, -1] : [st.side]) {
@@ -669,7 +669,8 @@ export class Green {
       const z = O[2] - Math.sin(O[3]) * lat;
       const w = woodsAt(road, x, z, s);
       if (keep > (0.2 + w * 0.85) * dn.tree) continue;
-      ids.push(F.plant(this.sp[choose(w, pick)].id, x, y - 0.12, z, a < 19 ? { s: 0.55 + R() * 0.35 } : {}));
+      const q = choose(w, pick);
+      ids.push(F.plant(this.sp[q].id, x, y - (look && a > 50 ? 0.12 + look.species[q].spec.h * 0.1 : 0.12), z, a < 19 ? { s: 0.55 + R() * 0.35 } : {}));
     }
     // mata dos morros, além da malha de perto (quase sempre cartaz de 2 triângulos)
     const FN = Math.round((L / 160) * [60, 110, 200, 300][T]);
@@ -686,7 +687,11 @@ export class Green {
       // na curva o "lado" cai em cima de outro trecho: confere a distância de verdade
       const h = far.height(x, z, s);
       if (h[1] < EDGE - 6) continue;
-      ids.push(F.plant(this.sp[look ? choose(woodsAt(road, x, z, s), (pick * 7.31) % 1) : Math.floor(pick * Math.min(5, this.sp.length))].id, x, h[0] - 0.5, z, { s: 0.95 + pick * 0.5 }));
+      if (look) {
+        // no campo aberto a árvore sozinha no alto perde o tronco fino de longe e parece voar: entra mais no chão
+        const q = choose(woodsAt(road, x, z, s), (pick * 7.31) % 1);
+        ids.push(F.plant(this.sp[q].id, x, h[0] - 0.5 - look.species[q].spec.h * 0.28, z, { s: 0.95 + pick * 0.5 }));
+      } else ids.push(F.plant(this.sp[Math.floor(pick * Math.min(5, this.sp.length))].id, x, h[0] - 0.5, z, { s: 0.95 + pick * 0.5 }));
     }
     // moita e touceira: borda da mata, valeta e barranco
     const M = Math.round((L / 160) * [70, 130, 240, 380][T]);

@@ -21,6 +21,10 @@ export interface Soil {
   dirt: RGB;
   /** falhas de terra no pasto: 0 nenhuma … 1 as de sempre */
   bald: number;
+  /** largura da faixa de terra na beira da pista (1 = a de sempre; menor = o capim chega mais perto) */
+  beira?: number;
+  /** terra parda (sem isto, a vermelha de sempre) */
+  parda?: boolean;
   /** chão embaixo da mata */
   litter: RGB;
   /** morro visto de longe e quanto a cor dele cobre o pasto (0 = campo aberto até o horizonte) */

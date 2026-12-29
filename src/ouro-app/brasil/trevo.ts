@@ -83,7 +83,7 @@ export function fita(road: Road, land: RoadWorld, sg: number, pts: Q[], meia: (t
       A.set([c * 5.25, run, 0, o.linha ?? -1], v * 4);
       if (i < n - 1 && k < nc - 1) {
         const q = [v, v + nc, v + 1, v + 1, v + nc, v + nc + 1];
-        idx.push(...(sg > 0 ? [q[0], q[2], q[1], q[3], q[5], q[4]] : q));
+        idx.push(...(sg > 0 ? q : [q[0], q[2], q[1], q[3], q[5], q[4]]));
       }
     });
   }
@@ -188,6 +188,7 @@ function* canteiro(road: Road, land: RoadWorld, p: Ponto, grp: THREE.Group): Gen
   const muro = ls.length > 1;
   const h = Math.min(muro ? 2.3 : 3.1, 27 / w);
   const L = w * h + 1.8;
+  const alto2 = (muro ? h * 2.5 : h * 1.25) + 0.5;
   const [c1, c2, c3] = UF_COR[p.uf] ?? UF_COR.RS;
   const G = new THREE.Group();
   const base = geom((b) => {
@@ -196,7 +197,8 @@ function* canteiro(road: Road, land: RoadWorld, p: Ponto, grp: THREE.Group): Gen
     b.use(S.concrete, 0xb9b3a6).box(L + 1.4, 1.1, 3.4, 0, 0.55, 0.1, 0.05);
     b.use(S.concrete, 0xaaa396).box(L + 0.5, 0.45, 2.3, 0, 1.3, 0, 0.05);
     [c1, c2, c3].forEach((c, i) => b.use([0.75, 0, 0.1, 0.08], c).box(L + 1.42, 0.24, 0.04, 0, 0.98 - i * 0.24, 1.81, 0.008));
-    if (muro) b.use([0.85, 0, 0.08, 0.06], 0xddd7c8).box(L, h * 2.5 + 0.5, 0.34, 0, 1.5 + (h * 2.5 + 0.5) / 2, -0.35, 0.06);
+    b.use([0.85, 0, 0.08, 0.06], muro ? 0xddd7c8 : c1 === 0xe6e2d6 ? c2 : c1).box(L, alto2, 0.34, 0, 1.5 + alto2 / 2, -0.35, 0.06);
+    b.use(S.concrete, 0xb9b3a6).box(L + 0.16, 0.14, 0.5, 0, 1.5 + alto2, -0.35, 0.03);
     // canteiro de flor na frente
     for (let i = 0; i < (b.lo ? 26 : 70); i++) {
       const x = (hash2(i, 1) - 0.5) * L;
@@ -211,9 +213,9 @@ function* canteiro(road: Road, land: RoadWorld, p: Ponto, grp: THREE.Group): Gen
   bm.userData.own = true;
   G.add(bm);
   for (let i = 0; i < ls.length; i++) {
-    const m = new THREE.Mesh(muro ? nome3d(ls[i], h, 0x8f3027, 0x5e221c) : nome3d(ls[i], h, 0xe6e2d6, c1 === 0xe6e2d6 ? c2 : c1), solidMat());
+    const m = new THREE.Mesh(muro ? nome3d(ls[i], h, 0xa3483a, 0x8a4035) : nome3d(ls[i], h, 0xe6e2d6, 0xb9b3a6), solidMat());
     m.userData.own = true;
-    m.position.set(0, 1.52 + (muro ? 0.3 + (ls.length - 1 - i) * h * 1.25 : 0), muro ? -0.18 : -h * 0.15);
+    m.position.set(0, 1.52 + 0.3 + (ls.length - 1 - i) * h * 1.25, -0.18);
     G.add(m);
     yield;
   }
@@ -235,7 +237,7 @@ export function casas(p: Ponto, put: Put): void {
   // [distância, frente para a rodovia?]
   const filas: [number, number][] = [[RUAS[0] + 13, 1], [RUAS[1] - 13, 0], [RUAS[1] + 14, 1], [RUAS[2] - 14, 0], [RUAS[2] + 15, 1], [214, 0], [240, 1], [268, 1]];
   const livre = (s: number, d: number, m: number) => Math.abs(s - s0) > 7 + m && Math.hypot(s - matriz[0], d - matriz[1]) > m + (k ? 20 : 17) && Math.hypot(s - caixa[0], d - caixa[1]) > m + 8;
-  for (let f = 0; f < [1, 3, 5, 7, 8][k]; f++) {
+  for (let f = 0; f < [2, 5, 6, 7, 8][k]; f++) {
     const [d, frente] = filas[f];
     let s = s0 - L + 6 + R(f, 1) * 8;
     let antes = -1;
@@ -246,7 +248,7 @@ export function casas(p: Ponto, put: Put): void {
       // nunca duas iguais lado a lado
       if (b === antes) b = (b + 2) % 7;
       antes = b;
-      const q = alto ? (r > 0.93 && k > 3 ? 'predio14' : r > 0.86 && k > 2 ? 'predio9' : 'predio4') : baixas[b];
+      const q = alto ? (r > 0.93 && k > 3 ? 'predio14' : r > 0.86 && k > 2 ? 'predio9' : ['predio4', 'predio3', 'predio6'][Math.floor(R(i, f + 31) * (k > 2 ? 3 : 2))]) : baixas[b];
       const m = CASAS.find((c) => c.id === q)!.meia;
       s += m;
       if (livre(s, d, m) && R(i, f + 20) > (k ? 0.08 : 0.3)) put(id(q), s, sg * (d + (R(i, f + 9) - 0.5) * 2), 0.94 + R(i, f + 4) * 0.14, (frente ? -sg : sg) * (Math.PI / 2) + (R(i, 6) - 0.5) * 0.05, 0.8 + R(i, f + 5) * 0.2);
