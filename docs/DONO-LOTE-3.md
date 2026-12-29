@@ -541,3 +541,6 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T84** Fatias moles (física de pano): queijo e presunto pendem pelo peso, pão cru dobra um pouco, tostado fica firme.
 - **T85** Pátio (foto `/home/user/ref-ouro/marcado-patio-marcas-predio.jpg`): marca de pneu e mancha parecem adesivo solto. Precisam de ponta e beirada em gradiente, falha no meio e textura do asfalto por baixo. Prédio liso: normal map, janela com moldura e fundo, sujeira de baixo para cima. Normal map em TODO material de perto.
 - **T86** Luz forte com efeito na lente (clarão, raios e manchas) ao olhar contra sol, farol e refletor; reflexo no chão molhado e no piso liso. Barato no nível leve.
+- **T87** Criar empresa: a moldura da cor escolhida tem de ser redonda (foto `/home/user/ref-ouro/marcado-bolinha-quadrada.jpg`).
+- **T88** Logotipos: centenas de combinações para não repetir, e a pessoa poder criar o próprio.
+- **T89** Online cheio sem travar: 20 caminhões juntos. Perto em qualidade alta; mais longe, versões mais leves com textura reaproveitada (sem perder a qualidade do mapa); movimento suavizado, ninguém teleporta; meta 60 FPS no celular dele. Medir com 20 antes de dizer que está pronto.

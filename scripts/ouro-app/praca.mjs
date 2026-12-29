@@ -76,7 +76,9 @@ try {
     ok('os dois entraram no Servidor 1', (await lista())[0].gente === 2, await A.evaluate(() => document.querySelector('.oa-selo')?.textContent));
     await A.screenshot({ path: `${dir}/3-mural.jpg`, type: 'jpeg', quality: 92 });
     const lotes = (p) => p.evaluate(() => window.__ouro.office.freights.rows.map((r) => r.key).join());
-    ok('mesmos fretes nas duas telas', (await lotes(A)) === (await lotes(B)), await lotes(A));
+    // um frete pode trocar entre uma leitura e outra: olha até 3 vezes
+    let iguais = false; for (let i = 0; i < 3 && !iguais; i++) { const [x, y] = await Promise.all([lotes(A), lotes(B)]); iguais = x === y; if (!iguais) await sleep(900); }
+    ok('mesmos fretes nas duas telas', iguais, await lotes(A));
     const senta = (p) => p.evaluate(() => { const f = window.__ouro.office.freights, r = f.rows.find((x) => x.key && f.jobOf(x.key)?.crew); f.take(r.key); return r.key; });
     ok('aba Online aparece', await A.evaluate(() => !!document.querySelector('.oe-top nav [data-v=online]')?.offsetParent));
     await senta(A); await sleep(900);
@@ -90,6 +92,7 @@ try {
     const est = (p) => p.evaluate(() => [window.__ouro.job.seed, window.__ouro.job.to, window.__ouro.net?.peers.length, window.__ouro.drive.mates?.all.size].join());
     await sleep(2500);
     ok('mesma estrada, um vendo o outro', (await est(A)) === (await est(B)) && (await est(A)).endsWith(',2,1'), `${await est(A)} | ${await est(B)}`);
+    ok('caminhão do outro desenhado inteiro', await A.evaluate(() => { let n = 0, ruim = 0; const m = [...window.__ouro.drive.mates.all.values()][0]; m.pal.root.traverse((o) => { if (!o.isMesh || Array.isArray(o.material)) return; n++; if (o.material.opacity === 0.42) ruim++; }); return m.pal.root.visible && n > 10 && !ruim; }));
     await A.screenshot({ path: `${dir}/5-estrada-A.jpg`, type: 'jpeg', quality: 92, timeout: 90000 });
     await B.screenshot({ path: `${dir}/5-estrada-B.jpg`, type: 'jpeg', quality: 92, timeout: 90000 });
     ok('ninguém perdeu o lugar no servidor', (await lista())[0].gente === 2);
