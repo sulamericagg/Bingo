@@ -123,6 +123,22 @@ async function runTier(t) {
     await take('mud', 'seca com poeira da roda', 'mud-dust', { view: 'mud', hour: 13, weather: 'fair', road: [0, 0], spray: 0, frames: 10 });
     await page.evaluate(() => window.__gfx.roadSet(0, 0));
   }
+  if (groups.includes('mudcost')) {
+    await page.evaluate(() => { const g = window.__gfx; g.setView('mud'); g.env.setTime(15, 0); g.env.setWeather('cloudy', 0); g.roadSet(1, 0); g.mudDrive(26, 1); g.advance(4); });
+    R.mudCost = await page.evaluate(() => window.__gfx.mudCost(30));
+    console.log('   custo do barro (ms por quadro, vista mud):', JSON.stringify(R.mudCost));
+    await page.evaluate(() => { window.__gfx.mudReset(); window.__gfx.roadSet(0, 0); });
+  }
+  if (groups.includes('surf')) {
+    await take('surf', 'orla: da pista, onda chegando', 'surf-1', { view: 'surf', hour: 15.5, weather: 'fair', frames: 30 });
+    await take('surf', 'orla +1,75 s', 'surf-2', { view: 'surf', hour: 15.5, frames: 52 });
+    await take('surf', 'orla +3,5 s', 'surf-3', { view: 'surf', hour: 15.5, frames: 52 });
+    await take('surf', 'orla +5,25 s', 'surf-4', { view: 'surf', hour: 15.5, frames: 52 });
+    await take('surf', 'na areia', 'surf-near', { view: 'surfNear', hour: 16.5, frames: 30 });
+    await take('surf', 'na areia +2,5 s', 'surf-near2', { view: 'surfNear', hour: 16.5, frames: 75 });
+    await take('surf', 'de cima', 'surf-top', { view: 'surfTop', hour: 12, frames: 30 });
+    await take('surf', 'de cima +3 s', 'surf-top2', { view: 'surfTop', hour: 12, frames: 90 });
+  }
   if (groups.includes('mirage')) {
     await take('mirage', 'sem miragem', 'mirage-off', { view: 'road', hour: 13, weather: 'clear', road: [0, 0, 0], frames: 8 });
     await take('mirage', 'com miragem', 'mirage-on', { view: 'road', hour: 13, weather: 'clear', road: [0, 0, 1], frames: 8 });

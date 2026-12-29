@@ -35,3 +35,4 @@ export function disposeGfxCaches(): void {
   disposeWater();
 }
 export * from './mud';
+export * from './surf';

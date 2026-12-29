@@ -7,7 +7,7 @@
  *  Textos de depuração (botões) não são traduzidos de propósito.
  * ============================================================ */
 import * as THREE from 'three';
-import { groundSurface, wheelSpray, mudLateral, createMud, setGroundLight, retro, setRetroLight, beachWet, ShallowWater, shallowWet, bevelBox, circleShape, cliffGeometry, createEnvironment, Fire, fireLogs, type FireOptions, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
+import { groundSurface, wheelSpray, mudLateral, mudMaterial, createMud, createSurf, setGroundLight, retro, setRetroLight, beachWet, ShallowWater, shallowWet, bevelBox, circleShape, cliffGeometry, createEnvironment, Fire, fireLogs, type FireOptions, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
 
 const Q = new URLSearchParams(location.search);
 const TIER = Math.max(0, Math.min(3, Number(Q.get('tier') ?? 3))) as Tier;
@@ -313,10 +313,15 @@ const mudS = (z: number): number => 300 - z;
   g.setIndex(idx);
   g.computeVertexNormals();
   const road = new THREE.Mesh(g, mud.material({ lat: `vGsW.x - ${MUD.x.toFixed(1)}`, along: '300.0 - vGsW.z', displace: q.tier >= 1 }));
+  road.name = 'mudRoad';
   road.position.set(MUD.x, ROAD.y + 0.2, ROAD.z);
   road.receiveShadow = true;
   scene.add(road);
 }
+// orla de teste (Copacabana): calçadão em onda, areia, espraiamento e arrebentação numa malha só
+const SURF = { x: 300, z: 300, y: 3 };
+const surf = createSurf(q, env.sky, { line: [[SURF.x, SURF.z], [SURF.x + 90, SURF.z + 5], [SURF.x + 180, SURF.z], [SURF.x + 290, SURF.z - 6]], y: SURF.y, seaPoint: [SURF.x + 100, SURF.z + 100], promenade: 9 });
+scene.add(surf.mesh);
 // luzes da pista de noite: poste na beira e farol de quem vem (riscam o piso molhado)
 const lampPos = new THREE.Vector3(ROAD.x - 5.4, ROAD.y + 7, ROAD.z + 2);
 const carPos = new THREE.Vector3(ROAD.x + 1.9, ROAD.y + 0.9, ROAD.z - 12);
@@ -584,7 +589,7 @@ function bursts(dt: number): void {
 }
 
 /* ------------------------------ câmera/vistas ------------------------------ */
-type View = 'road' | 'roadLow' | 'roadNear' | 'mud' | 'mudNear' | 'beach' | 'beachLow' | 'flow' | 'flowLow' | 'flowPit' | 'raft' | 'raftDeck' | 'raftLow' | 'raftUnder' | 'dryIn' | 'dryOut' | 'fire' | 'fireTop' | 'fires' | 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
+type View = 'surf' | 'surfNear' | 'surfTop' | 'road' | 'roadLow' | 'roadNear' | 'mud' | 'mudNear' | 'beach' | 'beachLow' | 'flow' | 'flowLow' | 'flowPit' | 'raft' | 'raftDeck' | 'raftLow' | 'raftUnder' | 'dryIn' | 'dryOut' | 'fire' | 'fireTop' | 'fires' | 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
 const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number, number] }> = {
   sky: { pos: [0, 3.2, 44], look: [-6, 9.5, 0] },
   eye: { pos: [-9, 3.3, 27], look: [1, 3.6, 0] },
@@ -596,6 +601,9 @@ const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number
   volcano: { pos: [GX + 9, 7.5, -10], look: [GX + 26, 8.5, -34] },
   boat: { pos: [-3.2, 3.1, 97.5], look: [-8, 0.1, 104] },
   road: { pos: [ROAD.x - 1.9, ROAD.y + 2.2, ROAD.z + 40], look: [ROAD.x + 0.4, ROAD.y + 0.3, ROAD.z + 10] },
+  surf: { pos: [SURF.x + 40, SURF.y + 3.9, SURF.z - 53], look: [SURF.x + 95, SURF.y + 0.2, SURF.z + 4] },
+  surfNear: { pos: [SURF.x + 60, SURF.y + 1.9, SURF.z - 11], look: [SURF.x + 84, SURF.y, SURF.z + 6] },
+  surfTop: { pos: [SURF.x + 110, SURF.y + 34, SURF.z - 30], look: [SURF.x + 112, SURF.y, SURF.z + 8] },
   roadNear: { pos: [ROAD.x + 1.3, ROAD.y + 0.75, ROAD.z + 30], look: [ROAD.x + 0.7, ROAD.y, ROAD.z + 27.6] },
   mud: { pos: [MUD.x - 0.2, ROAD.y + 2.4, ROAD.z + 40], look: [MUD.x + 0.2, ROAD.y + 0.5, ROAD.z + 12] },
   mudNear: { pos: [MUD.x + 2.4, ROAD.y + 1.0, ROAD.z + 30], look: [MUD.x + 0.7, ROAD.y + 0.2, ROAD.z + 26.6] },
@@ -756,6 +764,7 @@ function step(dt: number): void {
   ocean.rotorWash(env.particles, BOAT.x - 7, BOAT.z + 4, 5, 0.9, dt);
   ocean.update(dt, camera);
   flow.update(dt, camera);
+  surf.update(dt);
   lake.update(dt, camera);
   river.update(dt, camera);
   env.update(dt);
@@ -808,6 +817,30 @@ const api = {
     return last;
   },
   mudReset: () => mud.field.reset(),
+  /** tempo médio (ms) de um quadro na vista `mud`: sem a pista, com a pista lisa (mesmo material sem remendo) e com o barro. Só compara na MESMA máquina. */
+  mudCost: (n = 30) => {
+    const gl = renderer.getContext();
+    const px = new Uint8Array(4);
+    const road = scene.getObjectByName('mudRoad') as THREE.Mesh;
+    const real = road.material;
+    const plain = mudMaterial(q);
+    const run = (mode: number): number => {
+      road.visible = mode > 0;
+      road.material = mode === 1 ? plain : real;
+      for (let i = 0; i < 3; i++) step(1 / 30);
+      const t0 = performance.now();
+      for (let i = 0; i < n; i++) {
+        step(1 / 30);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      }
+      return +((performance.now() - t0) / n).toFixed(2);
+    };
+    const out = { semPista: run(0), lisa: run(1), barro: run(2) };
+    road.visible = true;
+    road.material = real;
+    plain.dispose();
+    return out;
+  },
   flow,
   /** QA da lâmina: vazão da nascente (m³/s) e avanço rápido de `sec` segundos de simulação */
   flowRun: (rate: number, sec: number) => {
@@ -852,6 +885,7 @@ const api = {
   /** solta tudo (ambiente, águas, caches e a cena de vitrine) e devolve o que sobrou na GPU: deve dar 0 */
   dispose: () => {
     mud.dispose();
+    surf.dispose();
     frozen = true;
     for (const f of fires) f.dispose();
     env.dispose();

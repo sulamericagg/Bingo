@@ -373,6 +373,15 @@ mud.sample(s, lat, out);                                       // só ler
 - `wheelSpray(fx, roda, pos, dir, velocidade, wet, dt, { slip })`: poeira no seco, torrão de lama no molhado.
 - Não feito: lama grudada no caminhão, rachadura de barro seco, sombra dentro do sulco (o material de sombra não é deslocado).
 
+## Orla (surf.ts) — NÃO VALIDADO, parei aqui (29/12)
+
+`createSurf(q, sky, { line, y, seaPoint, promenade })`: uma malha só com calçadão em onda preta e branca, areia, faixa molhada,
+espraiamento e arrebentação, medida na praia (c = metros para o mar, a = metros ao longo). Compila e não dá erro de shader,
+mas a única folha vista saiu sem a malha (faces viradas para baixo); o conserto está no código e **não foi visto em folha**.
+Para retomar: `node scripts/qa/gfx.mjs 3,0 surf`, abrir os prints, ajustar. O que já existe e foi visto: `water.setBeach` +
+`beachWet` (espuma sobe e recua na areia; a faixa molhada quase não aparece e não há onda quebrando).
+Também sem medir: custo do barro por nível (`node scripts/qa/gfx.mjs 3,2,1,0 mudcost`, grupo pronto, nunca rodado).
+
 ## Custo por nível
 
 Medido com `scripts/qa/gfx.mjs` na página de demonstração a 844×390 (chromium headless, renderização por
