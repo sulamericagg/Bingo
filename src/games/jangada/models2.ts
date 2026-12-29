@@ -294,6 +294,43 @@ export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, 
   if (biome === 'volcanic') L.push(clean(paint(new THREE.ConeGeometry(Math.max(4.4, r * 0.2), Math.max(4.4, r * 0.2) * 1.7, 10), '#3a3036', 0.15).translate(0, h(0, 0) + Math.max(4.4, r * 0.2) * 0.85 - 1.2, 0)));
   return merge(L);
 }
+/** abrigo trancado da ilha: cabana de tábuas velhas com telhado de zinco, aberta na frente (+z), cadeado amarelo no batente */
+export function shelterGeo(): THREE.BufferGeometry {
+  const L: THREE.BufferGeometry[] = [];
+  const W = ['#7a5a3c', '#6a4c32', '#86643f', '#5e4530'];
+  for (const [x, z] of [[-1.5, -1.3], [1.5, -1.3], [-1.5, 1.3], [1.5, 1.3]] as const) L.push(box(0.22, 2.5, 0.22, '#4e3a28', x, 1.25, z));
+  // três paredes de tábuas em pé (com frestas e alturas diferentes) e meia parede na frente
+  for (let i = 0; i < 8; i++) {
+    const u = -1.3 + i * 0.37;
+    L.push(box(0.33, 2.1 + (i % 3) * 0.08, 0.07, W[i % 4], u, 1.08, -1.3));
+    L.push(box(0.07, 2.1 + ((i + 1) % 3) * 0.08, 0.33, W[(i + 1) % 4], -1.5, 1.08, u * 0.95));
+    L.push(box(0.07, 2.1 + ((i + 2) % 3) * 0.08, 0.33, W[(i + 2) % 4], 1.5, 1.08, u * 0.95));
+  }
+  for (let i = 0; i < 3; i++) L.push(box(0.33, 2.1, 0.07, W[i % 4], 0.6 + i * 0.37, 1.08, 1.3));
+  // batente e cadeado
+  L.push(box(3.2, 0.2, 0.2, '#4e3a28', 0, 2.4, 1.3));
+  L.push(box(0.26, 0.3, 0.12, '#ffcf2e', 0.42, 1.25, 1.36));
+  L.push(box(0.16, 0.16, 0.05, '#d8a020', 0.42, 1.48, 1.36));
+  // telhado de zinco inclinado, com ferrugem
+  for (let i = 0; i < 6; i++) L.push(box(0.6, 0.06, 3.5, i % 3 === 1 ? '#a8623a' : i % 2 ? '#8e98a6' : '#a2acb8', -1.5 + i * 0.6, 2.62 + i * 0.045, 0, 0, 0, 0.07));
+  // piso de tábuas
+  for (let i = 0; i < 5; i++) L.push(box(0.58, 0.08, 2.6, W[(i + 1) % 4], -1.2 + i * 0.6, 0.04, 0));
+  return merge(L);
+}
+/** pista do código: estaca com tabuleta; `pos` entalhes em cima (1ª, 2ª ou 3ª casa) e `digit` bolinhas claras (o número) */
+export function clueGeo(pos: number, digit: number): THREE.BufferGeometry {
+  const L: THREE.BufferGeometry[] = [];
+  L.push(box(0.14, 1.5, 0.14, '#5e4530', 0, 0.75, 0));
+  L.push(box(1.0, 0.8, 0.1, '#e8d8b0', 0, 1.45, 0.02));
+  L.push(box(1.08, 0.08, 0.14, '#4e3a28', 0, 1.88, 0.02));
+  for (let i = 0; i <= pos; i++) L.push(box(0.14, 0.14, 0.16, '#ff5a6a', -0.3 + i * 0.3, 1.98, 0.02));
+  for (let i = 0; i < digit; i++) {
+    const cx = (i % 3) - 1;
+    const cy = Math.floor(i / 3);
+    for (const sz of [0.09, -0.05]) L.push(sph(0.085, '#123a5c', cx * 0.28, 1.68 - cy * 0.22, sz, 1, 1, 0.5, 6));
+  }
+  return merge(L);
+}
 /** naufrágio: casco quebrado deitado no fundo, costelas à mostra, mastro caído, limo */
 export function wreckGeo(): THREE.BufferGeometry {
   const L: THREE.BufferGeometry[] = [];
