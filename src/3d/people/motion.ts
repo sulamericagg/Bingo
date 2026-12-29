@@ -1,0 +1,259 @@
+/* ============================================================
+ *  GENTE — MOVIMENTOS: parado, mãos na cintura, andar, sentar, dirigir, acenar, falar, celular, digitar.
+ *  Cada um é uma função do tempo que devolve uma Pose; o Actor mistura a troca, pisca, respira e olha em volta.
+ * ============================================================ */
+import * as THREE from 'three';
+import type { Person } from './person';
+import { mix, Rig, type HandP, type Metrics, type Pose, type V3 } from './pose';
+
+export type Act = 'parado' | 'cintura' | 'andar' | 'sentar' | 'dirigir' | 'acenar' | 'falar' | 'celular' | 'digitar';
+export interface ActO {
+  /** altura do assento e do tampo da mesa (m) */
+  seat?: number;
+  desk?: number;
+  /** volante: centro, raio, inclinação do aro (rad) e giro */
+  wheel?: { at: V3; r: number; tilt: number; turn: number };
+  /** velocidade de andar (m/s) */
+  speed?: number;
+}
+const S = Math.sin;
+const C = Math.cos;
+
+/** em pé, à vontade: peso numa perna, braços soltos */
+function stand(m: Metrics, t: number, seed: number): Pose {
+  const sw = S(t * 0.42 + seed) * 0.5 + S(t * 0.19 + seed * 2) * 0.5;
+  const br = S(t * 1.45 + seed);
+  const hang = (g: number): HandP => ({
+    at: [g * (m.side + 0.055), m.shoulder[1] - m.arm * 0.965 + br * 0.002, 0.035 + sw * 0.006],
+    dir: [-g * 0.1, -1, 0.2], palm: [-g, -0.05, -0.32], elbow: [g * 0.42, 0, -1],
+    curl: [0.28, 0.2, 0.27, 0.33, 0.38], fan: 0.15,
+  });
+  return {
+    hips: [0.016 + sw * 0.012, -0.012, 0], hipR: [0, 0.03, 0.022 + sw * 0.008], spine: [0.01 + br * 0.008, -0.02, -0.03 - sw * 0.01], neck: [-0.02 - br * 0.004, 0, 0.006], head: [0.015, 0, 0.004],
+    shL: [0.012 + br * 0.01, 0.02], shR: [br * 0.01, 0.02],
+    L: hang(1), R: hang(-1),
+    fL: { at: [0.105 * m.k, m.ankle, 0.005], yaw: 0.2, tip: 0, knee: [0.18, 0, 1] },
+    fR: { at: [-0.125 * m.k, m.ankle, 0.045], yaw: -0.34, tip: 0, knee: [-0.3, 0, 1] },
+  };
+}
+const stride = (m: Metrics, v: number): number => Math.min(0.42, 0.16 + v * 0.19) * m.k;
+function walk(m: Metrics, ph: number, speed: number): Pose {
+  const st = stride(m, speed);
+  const p = stand(m, 0, 0);
+  const foot = (a: number, g: number): Pose['fL'] => {
+    const u = ((((a / (Math.PI * 2)) % 1) + 1) % 1); // 0..0,6 no chão · 0,6..1 no ar
+    let z: number, y = 0, tip: number;
+    if (u < 0.6) {
+      const k = u / 0.6;
+      z = st * (1 - 2 * k);
+      tip = k < 0.18 ? -0.3 * (1 - k / 0.18) : k > 0.62 ? ((k - 0.62) / 0.38) ** 1.5 * 0.85 : 0;
+    } else {
+      const k = (u - 0.6) / 0.4;
+      const e = k * k * (3 - 2 * k);
+      z = st * (-1 + 2 * e);
+      y = S(k * Math.PI) * 0.055 + (1 - k) * 0.03 * k * 4;
+      tip = 0.85 * (1 - k) ** 1.6 - 0.3 * k ** 3;
+    }
+    // o calcanhar sobe quando a ponta fica no chão
+    return { at: [g * 0.082 * m.k, m.ankle + y + Math.max(0, tip) * 0.135 + Math.max(0, -tip) * 0.03, z + Math.max(0, tip) * 0.03], yaw: g * 0.12, tip, knee: [g * 0.08, 0, 1] };
+  };
+  p.fL = foot(ph, 1);
+  p.fR = foot(ph + Math.PI, -1);
+  const c = C(ph - 0.35);
+  p.hips = [S(ph - 0.3) * 0.018, -0.03 + C(ph * 2 - 0.5) * 0.014 - st * 0.045, 0.01];
+  p.hipR = [0.035, -c * 0.1, S(ph - 0.2) * 0.035];
+  p.spine = [0.04, c * 0.2, -S(ph - 0.2) * 0.045];
+  p.neck = [-0.04, -c * 0.08, 0];
+  p.head = [0, -c * 0.03, 0];
+  const arm = (g: number, w: number): HandP => {
+    const a = w * 0.42 + 0.06;
+    const L = m.arm * 0.955;
+    return { at: [g * (m.side + 0.06), m.shoulder[1] - 0.012 - L * C(a) + Math.max(0, a) * 0.05, L * S(a)], dir: [-g * 0.08, -C(a - 0.1), S(a + 0.25)], palm: [-g, -0.05, -0.25], elbow: [g * 0.35, 0, -1], curl: [0.35, 0.3, 0.37, 0.42, 0.46], fan: 0.05 };
+  };
+  p.L = arm(1, -c);
+  p.R = arm(-1, c);
+  p.shL = [0.01, -c * 0.06];
+  p.shR = [0.01, c * 0.06];
+  return p;
+}
+function sit(m: Metrics, t: number, seat: number, seed: number): Pose {
+  const br = S(t * 1.4 + seed);
+  const y = seat + 0.105 * m.k; // osso do quadril acima do assento
+  const thigh = m.leg * 0.5;
+  const p = stand(m, t, seed);
+  p.hips = [0, y - m.hipY, 0];
+  p.hipR = [-0.16, 0, 0];
+  p.spine = [0.12 + br * 0.008, 0, 0];
+  p.neck = [0.03, 0, 0];
+  p.head = [0, 0, 0];
+  const rest = (g: number): HandP => ({ at: [g * 0.135, y + 0.095, thigh * 0.8], dir: [-g * 0.35, -0.3, 1], palm: [0, -1, -0.28], elbow: [g * 0.9, -0.4, -0.7], curl: [0.2, 0.22, 0.26, 0.3, 0.34], fan: 0.25 });
+  p.L = rest(1);
+  p.R = rest(-1);
+  p.fL = { at: [0.15, m.ankle, thigh * 1.02], yaw: 0.18, tip: 0, knee: [0.12, 1, 0.45] };
+  p.fR = { at: [-0.15, m.ankle, thigh * 1.08], yaw: -0.18, tip: 0, knee: [-0.12, 1, 0.45] };
+  return p;
+}
+/** mãos no aro: às dez e dez, acompanhando o giro */
+function drive(m: Metrics, t: number, o: ActO, seed: number): Pose {
+  const seat = o.seat ?? 0.5;
+  const w = o.wheel ?? { at: [0, seat + 0.36, 0.47] as V3, r: 0.215, tilt: 0.62, turn: 0 };
+  const p = sit(m, t, seat, seed);
+  p.hipR = [-0.22, 0, 0];
+  p.spine = [0.1 + S(t * 1.4) * 0.006, -w.turn * 0.02, -w.turn * 0.015];
+  p.neck = [0.1, 0, 0];
+  // plano do aro: `up` sobe nele, `n` aponta para o motorista
+  const up: V3 = [0, C(w.tilt), S(w.tilt)];
+  const n: V3 = [0, S(w.tilt), -C(w.tilt)];
+  const grip = (g: number): HandP => {
+    const a = g * (Math.PI / 2 - 0.22) - Math.max(-0.75, Math.min(0.75, w.turn));
+    const R: V3 = [S(a), up[1] * C(a), up[2] * C(a)]; // do centro para fora
+    const q = (k: number): number => w.at[k] + R[k] * (w.r + 0.028) + n[k] * 0.075;
+    return {
+      at: [q(0), q(1) - 0.028, q(2)],
+      dir: [-n[0] * 0.9 - R[0] * 0.18, -n[1] * 0.9 - R[1] * 0.18 + 0.2, -n[2] * 0.9 - R[2] * 0.18],
+      palm: [-R[0], -R[1], -R[2]], elbow: [g * 0.75, -1, -0.15],
+      curl: [0.35, 0.72, 0.76, 0.78, 0.8], fan: 0,
+    };
+  };
+  p.L = grip(1);
+  p.R = grip(-1);
+  p.fL.at = [0.17, m.ankle + 0.02, m.leg * 0.62];
+  p.fR.at = [-0.1, m.ankle + 0.03, m.leg * 0.66];
+  p.fR.tip = -0.2;
+  p.fL.tip = -0.12;
+  return p;
+}
+function pose(a: Act, m: Metrics, t: number, ph: number, o: ActO, seed: number): Pose {
+  const sh = m.shoulder;
+  if (a === 'andar') return walk(m, ph, o.speed ?? 1.25);
+  if (a === 'sentar') return sit(m, t, o.seat ?? 0.46, seed);
+  if (a === 'dirigir') return drive(m, t, o, seed);
+  if (a === 'digitar') {
+    const desk = o.desk ?? 0.745;
+    const p = sit(m, t, o.seat ?? 0.46, seed);
+    const ty = (g: number): HandP => {
+      const c = (i: number): number => 0.3 + 0.16 * Math.max(0, S(t * (9 + i * 1.7) + i * 2 + g));
+      return { at: [g * 0.12 + S(t * 1.1 + g) * 0.02, desk + 0.085, m.front + 0.235], dir: [-g * 0.2, -0.1, 1], palm: [0, -1, -0.1], elbow: [g * 0.6, -1, -0.3], curl: [0.2, c(1), c(2), c(3), c(4)], fan: 0.3 };
+    };
+    p.L = ty(1);
+    p.R = ty(-1);
+    p.neck = [0.1, 0, 0];
+    p.head = [0.06, S(t * 0.31) * 0.08, 0];
+    return p;
+  }
+  const p = stand(m, t, seed);
+  if (a === 'cintura') {
+    // mãos na cintura: pose de foto do caminhoneiro
+    const h = (g: number): HandP => ({ at: [g * (m.side + 0.035), m.hipY + 0.035, m.front * 0.42], dir: [-g * 0.5, -0.8, 0.42], palm: [-g * 0.82, -0.2, -0.5], elbow: [g, 0.1, -0.55], curl: [0.1, 0.32, 0.38, 0.44, 0.5], fan: 0.2 });
+    p.L = h(1);
+    p.R = h(-1);
+    p.shL = p.shR = [0.05, 0];
+  } else if (a === 'acenar') {
+    const w = S(t * 7.2);
+    p.R = { at: [-(sh[0] + 0.17 + w * 0.045), sh[1] + 0.12, 0.17], dir: [-0.12 - w * 0.34, 1, 0.04], palm: [0.08, 0.05, 1], elbow: [-0.75, -1, -0.2], curl: [0.1, 0.04, 0.05, 0.08, 0.12], fan: 1 };
+    p.shR = [0.1, 0.03];
+    p.spine[2] += 0.02;
+  } else if (a === 'falar') {
+    const g = S(t * 1.9) * 0.5 + S(t * 3.1 + 1) * 0.3;
+    const talk = (s: number, k: number): HandP => ({ at: [s * (0.2 + k * 0.035), sh[1] - 0.3 + k * 0.045, m.front + 0.15 + k * 0.03], dir: [-s * 0.42, 0.22 + k * 0.2, 1], palm: [-s * 0.75, 0.55 + k * 0.3, 0.05], elbow: [s * 0.55, -1, -0.5], curl: [0.15, 0.2, 0.28, 0.34, 0.4], fan: 0.5 });
+    p.R = talk(-1, g);
+    p.L = mix(p.L, talk(1, -g * 0.7), 0.5 + 0.5 * S(t * 0.6));
+    p.head = [0.02 + S(t * 2.3) * 0.03, S(t * 0.9) * 0.06, S(t * 1.3) * 0.02];
+  } else if (a === 'celular') {
+    p.R = { at: [-0.085, sh[1] - 0.2, m.front + 0.2], dir: [0.28, 0.8, 0.5], palm: [0.2, 0.42, -0.9], elbow: [-0.45, -1, -0.25], curl: [0.42 + S(t * 6) * 0.06, 0.42, 0.45, 0.48, 0.52], fan: 0 };
+    p.neck = [0.2, 0.03, 0];
+    p.head = [0.16, 0.05, 0];
+    p.spine[0] += 0.03;
+  }
+  return p;
+}
+
+export class Actor {
+  readonly rig: Rig;
+  act: Act = 'parado';
+  o: ActO = {};
+  /** 0 sério · 1 sorriso aberto */
+  smile = 0.18;
+  /** alvo do olhar no mundo; nulo = olha em volta sozinho */
+  look: THREE.Vector3 | null = null;
+  t: number;
+  private ph = 0;
+  private cur: Pose;
+  private from: Pose | null = null;
+  private fade = 1;
+  private wink = 2;
+  private eye = new THREE.Vector2();
+  private want = new THREE.Vector2();
+  private glance = 1;
+  private yaw = 0;
+  private pit = 0;
+  constructor(readonly p: Person, private seed = 1) {
+    this.rig = new Rig(p);
+    this.t = seed * 3.7;
+    this.cur = pose('parado', this.rig.m, this.t, 0, this.o, seed);
+  }
+  play(a: Act, o: ActO = {}, now = false): void {
+    if (a !== this.act) {
+      this.from = now ? null : this.cur;
+      this.fade = now ? 1 : 0;
+    }
+    this.act = a;
+    this.o = o;
+    if (now) this.update(0);
+  }
+  private rnd(): number {
+    this.seed = (this.seed * 16807 + 11) % 2147483647;
+    return this.seed / 2147483647;
+  }
+  update(dt: number): void {
+    const { p, rig } = this;
+    this.t += dt;
+    // o pé apoiado anda para trás na mesma velocidade em que o corpo vai para a frente
+    const v = this.o.speed ?? 1.25;
+    this.ph += dt * ((v * 0.6) / (2 * stride(rig.m, v))) * Math.PI * 2;
+    let q = pose(this.act, rig.m, this.t, this.ph, this.o, 1);
+    if (this.from) {
+      this.fade = Math.min(1, this.fade + dt / 0.45);
+      q = mix(this.from, q, this.fade * this.fade * (3 - 2 * this.fade));
+      if (this.fade >= 1) this.from = null;
+    }
+    this.cur = q;
+    // olhar: olho primeiro, cabeça depois
+    if (this.look) {
+      const e = p.root.worldToLocal(this.look.clone()).sub(rig.point('eyeL').add(rig.point('eyeR')).multiplyScalar(0.5));
+      this.want.set(Math.max(-1.1, Math.min(1.1, Math.atan2(e.x, e.z))), Math.max(-0.5, Math.min(0.5, Math.atan2(e.y, Math.hypot(e.x, e.z)))));
+    } else if ((this.glance -= dt) < 0) {
+      this.glance = 1.2 + this.rnd() * 3;
+      const down = this.act === 'celular' || this.act === 'digitar';
+      this.want.set(down ? (this.rnd() - 0.5) * 0.12 : (this.rnd() - 0.5) * 0.7, down ? -0.2 : (this.rnd() - 0.55) * 0.16);
+    }
+    const k = 1 - Math.exp(-dt * 4);
+    this.yaw += (this.want.x * 0.62 - this.yaw) * k;
+    this.pit += (this.want.y * 0.5 - this.pit) * k;
+    q = { ...q, neck: [q.neck[0] - this.pit * 0.4, q.neck[1] + this.yaw * 0.4, q.neck[2]], head: [q.head[0] - this.pit * 0.6, q.head[1] + this.yaw * 0.6, q.head[2] - this.yaw * 0.05] };
+    rig.apply(q);
+    const ek = 1 - Math.exp(-dt * 26);
+    this.eye.x += (Math.max(-0.42, Math.min(0.42, this.want.x - this.yaw)) - this.eye.x) * ek;
+    this.eye.y += (Math.max(-0.3, Math.min(0.3, this.want.y - this.pit)) - this.eye.y) * ek;
+    for (const n of ['eyeL', 'eyeR']) p.bone[n].rotation.set(-this.eye.y, this.eye.x, 0);
+    // piscar, sorrir, falar
+    const f = p.face;
+    this.wink -= dt;
+    if (this.wink < -0.2) this.wink = this.rnd() < 0.15 ? 0.12 : 1.6 + this.rnd() * 3.6;
+    const w = this.wink < 0 ? S(Math.min(1, -this.wink / 0.17) * Math.PI) : 0;
+    f.blinkL = f.blinkR = Math.max(w, Math.max(0, -this.eye.y - this.pit * 0.3) * 0.7);
+    f.smile += (this.smile - f.smile) * (dt ? Math.min(1, dt * 5) : 1);
+    f.squint = this.smile * 0.35;
+    if (this.act === 'falar') {
+      const e = 0.5 + 0.5 * S(this.t * 1.7) * S(this.t * 0.9 + 2);
+      f.open = Math.max(0, S(this.t * 13) * 0.55 + S(this.t * 8.3) * 0.45) * 0.42 * (0.35 + e);
+      f.round = Math.max(0, S(this.t * 5.1 + 1)) * 0.3;
+      f.browUp = Math.max(0, S(this.t * 1.3)) * 0.35;
+    } else {
+      f.open *= 0.8;
+      f.round *= 0.8;
+      f.browUp *= 0.9;
+    }
+    p.flush();
+  }
+}

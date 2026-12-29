@@ -22,3 +22,9 @@ Se no futuro algum modelo/textura externo for adicionado, usar **somente CC0**
 | `mediapipe/vision_wasm_internal.{js,wasm}` (copiados no build de `@mediapipe/tasks-vision@0.10.35` pelo `vite.config.ts`) | npm `@mediapipe/tasks-vision` | Apache-2.0 | 11,2 MB + 0,3 MB |
 
 Tudo roda localmente; nenhuma imagem da câmera sai do aparelho.
+
+## Gente realista do Ouro Truck
+
+| Asset | Origem | Licença | Tamanho |
+|---|---|---|---|
+| `src/3d/people/data/*` (corpo, rosto, peles, roupas e cabelos, reempacotados por `scripts/people/pack.py`) | recursos do projeto MakeHuman (repositório e pacote de sistema). Lista por item e onde a licença foi conferida: `docs/PESSOAS.md` | CC0 1.0 | cerca de 4 MB |
