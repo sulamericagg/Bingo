@@ -16,7 +16,12 @@ const SRC = resolve(RAIZ, 'src');
 const APP = resolve(SRC, 'ouro-app');
 /** caminho dentro do projeto, com barra normal */
 const rel = (id: string): string => relative(RAIZ, id.split('?')[0].replace(/^\0/, '')).split(sep).join('/');
-export const VERSAO = JSON.parse(readFileSync(resolve(APP, 'versao.json'), 'utf8')) as { nome: string; pacote: string; versao: string; codigo: number };
+export const VERSAO = JSON.parse(readFileSync(resolve(APP, 'versao.json'), 'utf8')) as { nome: string; pacote: string; versao: string; codigo: number; servidor?: string; video?: string };
+/** endereço do servidor do comboio e dos ajustes; vazio = aplicativo sem internet */
+/** bloco de vídeo com prêmio do AdMob; vazio = sem anúncio. O de exemplo do Google não passa */
+const VIDEO = VERSAO.video ?? '';
+if (VIDEO && (!/^ca-app-pub-\d{16}\/\d{10}$/.test(VIDEO) || VIDEO.includes('3940256099942544'))) throw new Error('versao.json: `video` não é um bloco real do AdMob');
+const API = process.env.OURO_API ?? VERSAO.servidor ?? '';
 
 /** arquivo do Bloop World → quem entra no lugar (em src/ouro-app/troca) */
 const TROCAS: Record<string, string> = {
@@ -25,11 +30,11 @@ const TROCAS: Record<string, string> = {
   'games/ouro/conteudo.ts': 'conteudo.ts',
   '3d/model/marca.ts': 'marca.ts',
   ...Object.fromEntries(
-    ['core/economy.ts', 'hub/registry.ts', 'party/contract.ts', 'party/face.ts', 'party/hud.ts', 'party/join.ts', 'party/relay.ts', 'services/ads.ts', 'services/adbreaks.ts', 'services/leaderboard.ts', 'social/net.ts'].map((f) => [f, 'sem-hub.ts']),
+    ['core/economy.ts', 'hub/registry.ts', 'party/contract.ts', 'party/face.ts', 'party/hud.ts', 'party/join.ts', 'services/ads.ts', 'services/adbreaks.ts', 'services/leaderboard.ts', 'social/net.ts'].map((f) => [f, 'sem-hub.ts']),
   ),
 };
 /** pastas que nunca entram no aplicativo */
-const FORA = /^src\/(hub|party(?!\/backoff\.ts)|pass|pet|social|account|home|home3d|mirror|studio|cinema|creatures|caca|game|minigames|music|services|intro3d)\/|^src\/games\/(?!ouro\/|garimpo\/|voo\/voice\.ts)/;
+const FORA = /^src\/(hub|party(?!\/(backoff|relay)\.ts)|pass|pet|social|account|home|home3d|mirror|studio|cinema|creatures|caca|game|minigames|music|services|intro3d)\/|^src\/games\/(?!ouro\/|garimpo\/|voo\/voice\.ts)/;
 /** nomes internos que não aparecem para ninguém: ponte nativa do modelo do aparelho e variável de teste */
 const INTERNO = /BloopDevice|__bloopGfx/g;
 
@@ -144,7 +149,7 @@ function confere(): Plugin {
       const pesos: [string, number][] = [];
       for (const [nome, c] of Object.entries(bundle)) {
         const texto = c.type === 'chunk' ? c.code : /\.(css|html|json|svg|js|txt)$/.test(nome) ? (typeof c.source === 'string' ? c.source : Buffer.from(c.source).toString()) : '';
-        const m = texto.replace(INTERNO, '').match(/.{0,50}bloop.{0,50}/gi);
+        const m = texto.replace(INTERNO, '').split(API || '\0').join('').match(/.{0,50}bloop.{0,50}/gi);
         if (m) erros.push(`"Bloop" em ${nome}: ${m.slice(0, 6).join('  |  ')}`);
         if (c.type !== 'chunk') continue;
         for (const [id, x] of Object.entries(c.modules)) {
@@ -192,7 +197,7 @@ export const ouro = (): UserConfig => ({
   worker: { format: 'es', plugins: () => [trocas(), letreiros()] },
   publicDir: false,
   cacheDir: resolve(RAIZ, 'node_modules/.vite-ouro'),
-  define: { __APP_VERSION__: JSON.stringify(process.env.VERSION_NAME || VERSAO.versao), __TESTE__: JSON.stringify(process.env.BLOOP_TESTE === '1') },
+  define: { __OURO_VIDEO__: JSON.stringify(VIDEO), __OURO_API__: JSON.stringify(API), __OURO_CODIGO__: String(Number(process.env.VERSION_CODE) || VERSAO.codigo), __APP_VERSION__: JSON.stringify(process.env.VERSION_NAME || VERSAO.versao), __TESTE__: JSON.stringify(process.env.BLOOP_TESTE === '1') },
   plugins: [trocas(), semDebug(), letreiros(), sons(), textos(), confere()],
   server: { fs: { allow: [RAIZ, realpathSync(resolve(RAIZ, 'node_modules'))] } },
   build: { target: 'es2020', outDir: resolve(RAIZ, 'dist-ouro'), emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 4000 },

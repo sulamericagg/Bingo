@@ -9,6 +9,9 @@ import { tap } from '../../core/haptics';
 import { bus } from '../../core/events';
 import { t } from '../../i18n';
 import { ajustes } from '../ajustes';
+import { remoto } from '../../games/ouro/remoto';
+import { abreComboio } from '../comboio';
+import { busca, temRede } from '../servidor';
 import { esc, janela, svg, type Janela } from '../pecas';
 import arte from '../arte/menu.webp';
 import logo from '../arte/logo.webp';
@@ -113,6 +116,11 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     b.addEventListener('keydown', (e) => e.target === b && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), faz()));
     return b;
   };
+  let temVaga = false;
+  /** jogar e, ao lado, o comboio */
+  const pe = document.createElement('div');
+  pe.className = 'oa-linha';
+  const velho = () => __OURO_CODIGO__ < remoto().minimo;
   const nada = () => document.createElement('div');
   const botao = () => document.createElement('button');
   const page: SmPage = {
@@ -125,6 +133,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     slots(vagas, o = {}) {
       const box = document.createElement('div');
       box.className = 'oa-vagas';
+      temVaga = o.sel !== undefined && !!vagas[o.sel] && !vagas[o.sel].empty;
       vagas.forEach((s, i) => (s.empty && dar(i, null), box.appendChild(linha(s, i, o))));
       corpo.appendChild(box);
       return box;
@@ -135,22 +144,44 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
       b.className = 'sm-play oa-ir';
       b.innerHTML = `${svg('ir')}<span><b>${esc(o.label ?? t('ouro.play', 'Jogar'))}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>`;
       b.addEventListener('click', () => (toque(), o.onTap()));
-      corpo.appendChild(b);
+      pe.prepend(b);
+      corpo.appendChild(pe);
       return b;
     },
-    friends: botao,
+    friends() {
+      const b = botao();
+      // só existe com o servidor no ar e uma transportadora escolhida
+      if (!temRede() || !temVaga || velho()) return b;
+      b.className = 'oa-turma';
+      b.textContent = t('otapp.convoy', 'Comboio');
+      b.addEventListener('click', () => (toque(), abrir(abreComboio(el))));
+      pe.appendChild(b);
+      return b;
+    },
     servers: botao,
     toggle: nada,
     link: botao,
     hint: nada,
     custom: nada,
   };
+  /** pedido para atualizar, ou o recado do dono (cada um aparece até fechar o aplicativo) */
+  function recado(): void {
+    const txt = velho() ? t('otapp.old', 'Tem versão nova na loja. Atualize para continuar jogando com os amigos.') : remoto().aviso.texto;
+    if (!txt) return;
+    const p = document.createElement('p');
+    p.className = 'oa-aviso';
+    p.textContent = txt;
+    corpo.appendChild(p);
+  }
   function desenha(): void {
     corpo.textContent = '';
     engr.setAttribute('aria-label', t('sm.settings', 'Ajustes'));
+    pe.textContent = '';
+    recado();
     spec.build(page);
   }
-  const off = bus.on('lang', () => desenha());
+  const offs = [bus.on('lang', () => desenha()), bus.on('ouro-rede', () => aberta || desenha())];
+  if (!temRede()) void busca();
   const api: StartMenu = {
     el,
     refresh: desenha,
@@ -163,7 +194,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     confirm: () => Promise.resolve(true),
     setChips: () => {},
     setTitle: () => {},
-    destroy: () => (off(), el.remove()),
+    destroy: () => (offs.forEach((f) => f()), el.remove()),
   };
   desenha();
   return api;

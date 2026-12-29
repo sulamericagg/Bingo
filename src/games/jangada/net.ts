@@ -80,7 +80,7 @@ class WsNet implements JNet {
   }
   handle(m: Wire): void {
     if (m.t === 'join') {
-      const p = { id: String(m.id), name: String(m.name ?? 'Bloop'), skin: String(m.skin ?? 'bloop') };
+      const p = { id: String(m.id), name: String(m.name ?? ''), skin: String(m.skin ?? 'bloop') };
       this.peers = this.peers.filter((x) => x.id !== p.id);
       this.peers.push(p);
       for (const f of this.ros) f('join', p.id);

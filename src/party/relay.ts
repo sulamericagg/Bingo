@@ -135,7 +135,7 @@ class Owned implements OwnedNet {
 
   private on(m: Record<string, unknown> & { t: string }): void {
     if (m.t === 'join') {
-      const p = { id: String(m.id), name: String(m.name ?? 'Bloop'), skin: String(m.skin ?? 'bloop') };
+      const p = { id: String(m.id), name: String(m.name ?? ''), skin: String(m.skin ?? 'bloop') };
       this.peers = this.peers.filter((x) => x.id !== p.id);
       if (p.id === this.hostId) this.peers.unshift(p);
       else this.peers.push(p);

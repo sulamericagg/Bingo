@@ -12,9 +12,8 @@ let ruim = 0;
 const ok = (n, v, d = '') => { if (!v) ruim++; console.log(`${v ? '✓' : '✗'} ${n}${d ? ' — ' + d : ''}`); };
 const erros = [];
 try {
-  // a abertura dura 2,3 s e o navegador sem GPU perde o instante: nesta página ela fica parada para a foto
+  // o filme inteiro é fotografado por arte.mjs abertura; aqui só interessa que o toque pula
   const a = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, locale: 'pt-BR' });
-  await a.addInitScript(() => { const s = window.setTimeout; window.setTimeout = (f, t, ...r) => s(f, t === 2300 || t === 8000 ? 6e5 : t, ...r); });
   await a.goto('http://ouro.local/');
   await a.waitForSelector('.oa-abre', { timeout: 60000 });
   await a.waitForTimeout(5000);
@@ -26,7 +25,7 @@ try {
   await a.close();
   const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, locale: 'pt-BR' });
   p.on('pageerror', (e) => erros.push(e.message));
-  p.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
+  p.on('console', (m) => m.type() === 'error' && !/net::ERR_INTERNET/.test(m.text()) && erros.push(m.text()));
   const foto = (n) => p.screenshot({ path: `${dir}/${n}.jpg`, type: 'jpeg', quality: 92, timeout: 90000 });
   const texto = () => p.evaluate(() => document.body.innerText);
   const toca = (q) => p.evaluate((s) => { const e = document.querySelector(s); if (!e) throw new Error('sem ' + s); e.click(); }, q);
@@ -38,6 +37,7 @@ try {
   console.log('abertura até o menu:', ((Date.now() - t0) / 1000).toFixed(1), 's (navegador sem GPU)');
   await p.waitForTimeout(600);
   await foto('2-menu');
+  ok('sem servidor, nada de comboio no menu', !(await p.locator('.oa-turma').count()));
   ok('três vagas no menu', (await p.locator('.oa-vaga').count()) === 3);
   await toca('.oa-engr');
   await p.waitForSelector('.oa-ajustes');

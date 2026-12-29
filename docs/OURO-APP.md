@@ -7,9 +7,9 @@ O mesmo jogo sai em dois aplicativos, do mesmo código:
 | Nome e pacote | Bloop World, `com.teamross.bloopworld` | Ouro Truck, `com.teamross.ourotruck` |
 | O que é | demonstração | jogo completo (o Brasil inteiro, carreira) |
 | Começa em | lobby do Bloop World | abertura da TEAM Ross e menu com 3 vagas |
-| Internet | usa | não precisa |
+| Internet | usa | não precisa; só o comboio e os ajustes à distância usam |
 | Posição do aparelho | conforme o jogo | só deitado |
-| Moedas, amigos, passe, anúncio | sim | não |
+| Moedas, amigos, passe, anúncio | sim | não (comboio por código, sim) |
 
 ## Gerar o APK
 
@@ -29,7 +29,7 @@ npm run ouro:apk
 
 Um comando faz tudo: monta o jogo, atualiza o projeto Android, gera, assina e confere pacote, nome, versão, assinatura e permissões. O arquivo sai em `release/`. A chave de assinatura é a mesma do Bloop World (`android/keystore.properties`, fora do repositório; `KEYSTORE_PROPS=/caminho` aponta para outro lugar).
 
-Outros comandos: `npm run ouro:dev` abre no navegador; `npm run ouro:arte` refaz ícone, abertura e foto do menu a partir do caminhão do jogo.
+Outros comandos: `npm run ouro:dev` abre no navegador; `npm run ouro:arte` refaz ícone, logo e foto do menu a partir do jogo.
 
 **Versão nova:** mude `versao` e aumente `codigo` em `src/ouro-app/versao.json`. É o único lugar.
 
@@ -52,6 +52,43 @@ Textos só do aplicativo usam a chave `otapp.` e ficam fora do pacote do Bloop W
 
 Nos dois lados os adesivos das máquinas são os mesmos desenhos; no aplicativo o build troca o letreiro "Bloop" por "Ross" e o rosto no miolo da engrenagem por um R.
 
+## Abertura e carregamento
+
+`abertura.ts` toca o filme de 7 s (`logo/cena.ts`: TEAM ROSS pintado na pista, as letras sobem, entra a logo de `logo/logo3d.ts`). Um toque pula. Se o aparelho não conseguir montar o filme em 6 s, ele é pulado, e nas próximas vezes desta versão nem tenta. `carrega.ts` é a tela de carregamento; o ponteiro segue o progresso de verdade. `scripts/ouro-app/tempo.mjs` mede os tempos.
+
+## Servidor: comboio e ajustes à distância
+
+O endereço fica em `servidor` no `versao.json` (`OURO_API` troca no teste). O aplicativo pede `GET /api/ouro/config` ao abrir, com limite de 3 s. **Sem resposta, o botão Comboio não aparece** e o jogo segue sozinho com a última cópia guardada ou os valores de fábrica.
+
+**Comboio** (`src/ouro-app/comboio.ts`, `servidor.ts`; regras em `src/games/ouro/convoy.ts`): até 6 pessoas por código de 5 letras, em `/api/ouro/rota/<CÓDIGO>`. Não há conversa escrita; o servidor filtra o apelido e os textos do caminhão. Não há cadastro: um segredo sorteado fica no aparelho e cada sala vê um número diferente. Quem perde a rede continua dirigindo; na volta manda o caminho do último minuto e os outros o veem refazer a pista. Depois de 1 minuto sem voltar, o caminhão some.
+
+O que vai para o servidor: apelido, número de visitante da sala, aparência do caminhão, posição e frete. A sala é apagada quando acaba.
+
+**Ajustes** (`src/games/ouro/remoto.ts`, o mesmo arquivo nos dois lados; cada campo é conferido e limitado):
+
+| Campo | O que faz | Limites |
+|---|---|---|
+| `online` | liga o comboio | sim ou não |
+| `transito` | carros na pista, 1 = normal | 0,3 a 1,5 |
+| `frete` | quanto o frete paga, 1 = normal | 0,5 a 3 |
+| `efeito` | brilho e borda escura, 1 = normal | 0 a 1,5 |
+| `aviso` | recado no menu: `{ "id": "a1", "texto": "..." }` | 160 letras |
+| `minimo` | `codigo` mais antigo aceito; abaixo dele o menu pede para atualizar e o comboio some | número |
+| `evento`, `sinistro` | **ainda sem efeito**: os acontecimentos da estrada não entram nesta versão | |
+
+Para mudar: `PUT /api/admin/ouro/config` com a sessão do painel e o JSON inteiro (campo que falta volta ao de fábrica). Ainda não há tela no painel. Leva cerca de 1 minuto para valer e o aplicativo lê ao abrir.
+
+Prova com dois aparelhos no servidor local:
+
+```
+OURO_API=http://127.0.0.1:8991 APP=ouro BLOOP_TESTE=1 npx vite build --outDir /tmp/dist-comboio
+node scripts/ouro-app/comboio.mjs <pasta> /tmp/dist-comboio
+```
+
+## Vídeo com prêmio
+
+Pronto em `src/ouro-app/video.ts` e desligado. Para ligar: o bloco de vídeo com prêmio em `video` no `versao.json`, o plugin `@capacitor-community/admob` no projeto `android-ouro` e o ID do aplicativo do AdMob no manifesto dele (sem o ID o aplicativo fecha ao abrir); tire também a trava de `admob` no `apk.sh`. Nunca foi testado com anúncio de verdade.
+
 ## Provar que funciona sem internet
 
 ```
@@ -64,7 +101,9 @@ O navegador do teste abre desligado da rede. Qualquer pedido para fora é recusa
 
 ## O que ainda não existe no aplicativo
 
-- Comboio e aba Online: escondidos até haver servidor e identidade próprios.
+- Aba Online (mural de fretes entre jogadores): escondida. O mural do servidor é calculado para as 24 cidades da demonstração, não para o mapa do Brasil.
+- Conta com e-mail e senha: não existe. A conta do servidor do Bloop World usa figuras de recuperação, sem e-mail, e guarda a carteira de lá.
+- Presente por código: o do servidor entrega prêmios do Bloop World (moedas e gemas de lá), que não existem aqui.
 - Mapa do Brasil e personagens realistas: entram por `src/ouro-app`.
 - Música do menu e rádio: dependem da equipe de som.
 - Cerca de 200 textos do jogo ainda aparecem em português nos outros idiomas (as equipes Empresa e Viagem traduzem os seus).
@@ -74,7 +113,7 @@ O navegador do teste abre desligado da rede. Qualquer pedido para fora é recusa
 Nada foi publicado. Antes de publicar:
 
 1. **Política de privacidade** própria, num endereço público. A do Bloop World fala de coisas que este aplicativo não tem.
-2. **Segurança dos dados** (formulário da Play): hoje a resposta é "não coleta nem compartilha". Muda se entrar online ou anúncio.
+2. **Segurança dos dados** (formulário da Play): com o comboio no ar, declare apelido, identificador da sala e dados do jogo, usados só para o jogo funcionar e não guardados. Muda de novo se entrar anúncio.
 3. **Idade**: responder ao questionário de classificação e escolher o público. Se incluir menores de 13 anos, valem as regras da Play para famílias, inclusive para anúncios.
 4. **Anúncios**: desligados. Se quiser ligar, é preciso criar o aplicativo no AdMob com identificadores próprios; os do Bloop World não servem.
 5. **Ficha**: descrição curta e longa, imagem de destaque de 1024 x 500, prints do jogo. O ícone de 512 está em `src/ouro-app/arte/loja/icone-512.png`.

@@ -18,7 +18,7 @@ export function ajustes(host: HTMLElement): Janela {
     c.innerHTML = `<div class="oa-cols"><div>${somHtml()}</div>
       <div>${graficoHtml()}
       <h3 class="ot-h3">${esc(t('settings.lang', 'Idioma'))}</h3><div class="ot-seg oa-lgs">${LANGUAGES.map((l) => `<button data-lang="${l.code}" class="${l.code === getLang() ? 'on' : ''}">${esc(l.native)}</button>`).join('')}</div></div></div>
-      <p class="oa-priv"><b>${esc(t('settings.privacy', 'Política de privacidade'))}</b> ${esc(t('otapp.privacy', 'Tudo o que você faz fica guardado só neste aparelho. O jogo não pede cadastro, não envia seus dados e não tem anúncio nesta versão.'))}</p>
+      <p class="oa-priv"><b>${esc(t('settings.privacy', 'Política de privacidade'))}</b> ${esc(t('otapp.privacy2', 'Sua empresa fica guardada só neste aparelho. O jogo não pede cadastro e não tem anúncio nesta versão. Ao abrir, ele busca ajustes no nosso servidor. No comboio com amigos, o servidor recebe seu apelido, um número de visitante, a aparência do caminhão e onde ele está na estrada, só para mostrar aos outros da sala; nada disso é guardado depois que a sala acaba.'))}</p>
       <p class="oa-ver">Ouro Truck ${__APP_VERSION__}${TESTE ? ` · ${esc(t('otapp.test', 'versão de teste'))}` : ''} · TEAM Ross · Barlow (OFL 1.1) · three.js (MIT)<br>${CREDITO}</p>`;
   };
   desenha();

@@ -6,7 +6,9 @@
 @media (prefers-reduced-motion:reduce){.oa-foto{animation:none}}
 .oa-lado{position:absolute;left:calc(var(--edge-l) + 4px);top:calc(var(--edge-t) + 4px);bottom:calc(var(--edge-b) + 4px);width:min(318px,42vw);display:flex;flex-direction:column;justify-content:center;gap:clamp(10px,4vh,22px)}
 .oa-marca{margin:0;line-height:0}
-.oa-marca img{display:block;width:auto;max-width:none;height:clamp(96px,34vh,170px);margin-left:-4px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}
+.oa-marca img{display:block;width:auto;max-width:none;height:clamp(84px,30vh,170px);margin-left:-4px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}
+/* com recado no menu a logo cede o lugar */
+.oa-menu:has(.oa-aviso) .oa-marca img{height:clamp(56px,17vh,150px)}
 .oa-corpo{display:flex;flex-direction:column;gap:10px}
 .oa-vagas{display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:rgba(14,11,8,.62)}
 .oa-vaga{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 4px 0 0;cursor:pointer;outline:0;transition:background .15s}
@@ -28,7 +30,8 @@
 .oa-ir{display:flex;align-items:center;gap:10px;height:48px;padding:0 18px 0 12px;border-radius:10px;background:#ffbf34;color:#20150a;text-align:left}
 .oa-ir svg{width:24px}
 .oa-ir b{display:block;font:800 19px/1 var(--font)}
-.oa-ir small{display:block;margin-top:2px;font:600 13px/1 var(--font);opacity:.78}
+.oa-ir span{min-width:0}
+.oa-ir small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;font:600 13px/1 var(--font);opacity:.78}
 .oa-ir:active{background:#ffd777}
 .oa-ib{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:10px;color:#fff}
 .oa-ib svg{width:24px}
