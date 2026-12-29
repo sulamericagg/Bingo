@@ -4,6 +4,7 @@
  * Campos e limites: src/games/ouro/remoto.ts, o mesmo arquivo do aplicativo.
  */
 import { le } from '../src/games/ouro/remoto';
+import { ESTADOS, SEMANA } from '../src/games/ouro/precos-anp';
 import { json } from './util';
 
 const KEY = 'ouro:config';
@@ -16,4 +17,8 @@ export async function ouroConfigPut(env: Env, body: unknown): Promise<Response> 
   const v = le(body);
   await env.DATA.put(KEY, JSON.stringify(v));
   return json(v);
+}
+/** o que a página do painel mostra: o ajuste de agora e os preços da ANP */
+export async function ouroConfigPainel(env: Env): Promise<Response> {
+  return json({ config: le(await env.DATA.get(KEY, 'json').catch(() => null)), anp: { semana: SEMANA, estados: ESTADOS } });
 }

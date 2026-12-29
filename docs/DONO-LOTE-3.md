@@ -498,3 +498,8 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T41** (fotos em /home/user/ref-ouro/marcas2) Mão da lavagem: dedo atravessa o cabo e o ar. Mão que segura alguma coisa nunca atravessa.
 - **T42** Caminhão bicudo, baú e empilhadeira do pátio estão quadrados: refazer no nível dos nossos. Conveniência do posto: vitrine de verdade, porta, parede, banheiro.
 - **T43** Totem do posto com preço de verdade: diesel S10, diesel S500, gasolina, etanol, em REAIS, conforme a região (preço médio pesquisado, ANP). O jogo todo em real (R$), nada de cifrão de dólar. O dono muda os preços pelo painel no site.
+- **T44** Dedos com osso e colisão próprios (src/3d/people/dedos.ts), um sistema só para volante, jato, copo, comida: encostou, cede.
+- **T45** Placa verde com canto arredondado de verdade.
+- **T46** Vida na paisagem: bicho, passarada, avião com rastro, máquina trabalhando na lavoura, fumaça, chuva ao longe; INCÊNDIO no mato ao longe com bombeiro e helicóptero que desce, enche o balde no rio da ponte e joga no fogo. "Nem que ele vire só uma foto, mas que tenha… tem que ser negócio foda."
+- **T47** Acidente causado pelo JOGADOR também tranca a pista e também é resgatado (guincho com cabo e gancho pela frente, gente tirando os cacos), rápido. Caminhão grande tombado tapa a pista toda. Guard-rail e ponte seguram de verdade: nada voa por cima, atravessa nem cai pela ponte.
+- **T48** Barcos e pescadores nos rios; tudo coerente com tempo e hora (temporal sem incêndio nem pescador).

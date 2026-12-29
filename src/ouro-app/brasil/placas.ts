@@ -73,6 +73,8 @@ function seta(x: CanvasRenderingContext2D, cx: number, cy: number, d: string): v
   x.fill();
   x.restore();
 }
+/** raio do canto da chapa, em pontos do desenho (176 = 1 m) */
+const CANTO = 38;
 export function pinta(p: Placa): Feita {
   const key = JSON.stringify(p);
   let f = feitas.get(key);
@@ -92,6 +94,10 @@ export function pinta(p: Placa): Feita {
   const tarja = p.topo ? PX + 14 : 0;
   c.height = Math.max(p.br ? 176 : 0, p.linhas.length * PX + 44) + tarja;
   const tinta = p.cor === 'amarela' || p.cor === 'branca' ? '#17171a' : '#f2f1ec';
+  // chapa de canto redondo: tudo o que se desenha daqui em diante fica dentro dela
+  x.beginPath();
+  x.roundRect(0, 0, c.width, c.height, CANTO);
+  x.clip();
   x.fillStyle = COR[p.cor ?? 'verde'];
   x.fillRect(0, 0, c.width, c.height);
   x.strokeStyle = tinta;
@@ -139,7 +145,7 @@ export function pinta(p: Placa): Feita {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  f = { mat: retro(new THREE.MeshLambertMaterial({ map: tex })), tex, w: c.width / 176, h: c.height / 176, t: ++vez };
+  f = { mat: retro(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 })), tex, w: c.width / 176, h: c.height / 176, t: ++vez };
   feitas.set(key, f);
   // as mais velhas já ficaram para trás na estrada
   if (feitas.size > 40) {
@@ -161,7 +167,10 @@ export function placa(p: Placa, escala = 1): THREE.Group {
   m.position.set(0, y, 0.03);
   const v = new THREE.Mesh(
     geom((b) => {
-      b.use([0.5, 0.6, 0.12, 0.08], 0x8b9195).box(w + 0.02, h + 0.02, 0.03, 0, y, 0.005, 0.01);
+      // costas de alumínio com o mesmo canto redondo da frente
+      const r = (CANTO / 176) * escala;
+      b.use([0.5, 0.6, 0.12, 0.08], 0x8b9195).box(w - 2 * r, h, 0.03, 0, y, 0.005, 0.002).box(w, h - 2 * r, 0.03, 0, y, 0.005, 0.002);
+      for (const i of [1, -1]) for (const j of [1, -1]) b.cyl(r, 0.03, 'z', i * (w / 2 - r), y + j * (h / 2 - r), 0.005, b.lo ? 10 : 20, 0.002);
       b.use(S.steel, 0x7f868a);
       for (const q of [0.28, -0.28]) b.box(w - 0.1, 0.08, 0.05, 0, y + q * h, -0.04, 0.01);
       const alto = y + h * 0.42;

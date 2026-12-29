@@ -98,11 +98,18 @@ export class Lugares {
       else if (b === 'pantanal' || b === 'amazonia') poe(s + 90, 'bicho');
     }
   }
-  /** nunca duas placas coladas: 45 m entre uma e outra do mesmo lado, 260 m para repetir a mesma; vale primeiro a de curva */
+  /** nunca duas placas coladas: 45 m entre uma e outra do mesmo lado, verde ou de aviso, 260 m para repetir a mesma; vale primeiro a de curva */
   private espaca(): void {
     const vale = (q: Sinal) => (q.a === 'esq' || q.a === 'dir' ? 0 : q.a === 'desce' ? 1 : q.a === 'naoPassa' ? 2 : 3);
     const fica: Sinal[] = this.sinais.filter((q) => q.a === 'chevronE' || q.a === 'chevronD');
     for (const q of this.sinais.filter((o) => !fica.includes(o)).sort((a, b) => vale(a) - vale(b) || a.s - b.s)) {
+      // placa verde é marco e não sai do lugar: quem anda é o aviso, sempre para antes; sem lugar, só o de curva fica
+      const livre = (x: number) => !this.itens.some((o) => Math.abs(o.s - x) < 45);
+      if (q.lado < 0 && !livre(q.s)) {
+        const d = [15, 30, 45, 60, 75, 90, 105].find((k) => livre(q.s - k));
+        if (d && q.s - d > 60 && !this.rota.pontes.some((b) => q.s - d > b.s0 - 10 && q.s - d < b.s1 + 10)) q.s -= d;
+        else if (vale(q) > 0) continue;
+      }
       if (!fica.some((o) => o.lado === q.lado && Math.abs(o.s - q.s) < (o.a === q.a ? 260 : o.a[0] === 'c' ? 20 : 45))) fica.push(q);
     }
     this.sinais = fica.sort((a, b) => a.s - b.s);
