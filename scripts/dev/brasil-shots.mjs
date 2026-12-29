@@ -1,6 +1,6 @@
 // Fotos da estrada do Brasil em qualquer ponto.
 //   node scripts/dev/brasil-shots.mjs <pasta> [cena ...]   NIVEL=0..3 VISTA=915x412 HORA=9.5 CEU=clear|cloudy|rain ESCALA=20 IDS=livramento,rosario
-//   cena = cab@1200 · fora@Rosário do Sul-300 · livre@ponte0@ds,lado,alt,ds2,lado2,alt2 · cab@acude0-60
+//   cena = cab@1200 · fora@Rosário do Sul-300 · livre@ponte0@ds,lado,alt,ds2,lado2,alt2 · cab@acude0-60 · cab@bio:cerrado:3
 import { build } from 'esbuild';
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -36,6 +36,9 @@ try {
       // lugar: número, ou nome de cidade com deslocamento ("Rosário do Sul-300"), ou ponte0, acude0
       let s = +at;
       if (Number.isNaN(s)) {
+        const bi = /^bio:(\w+):(\d)$/.exec(at);
+        // bio:cerrado:3 = terceira de seis paradas espalhadas pelo pedaço que tem esse bioma
+        if (bi) { const l = []; for (let x = 700; x < h.rota.L - 700; x += 40) if (h.rota.bio(x) === bi[1] && !h.rota.pontos.some((q) => Math.abs(q.s - x) < 340) && !h.rota.pontes.some((q) => x > q.s0 - 130 && x < q.s1 + 60)) l.push(x); return h.vai(l[Math.floor((l.length * (+bi[2] - 0.5)) / 6)], k === 'livre' ? v.split(',').map(Number) : k, true); }
         const m = /^(.*?)([+-]\d+)?$/.exec(at);
         const d = +(m[2] ?? 0);
         const p = h.rota.pontos.find((q) => q.nome === m[1]);

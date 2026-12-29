@@ -87,14 +87,16 @@ function confere(ids: string[], escala: Escala): void {
     const a = perfil(s);
     const ya = O[1];
     const b = perfil(s + 2);
+    const c = perfil(s + 4);
     const ponte = road.bridges.some((q) => s > q.s0 - 60 && s < q.s1 + 60);
     const ac = look.acude(s);
     lats.forEach((l, i) => {
       if (!Number.isFinite(a[i])) return erra(s, 'chão inválido', l);
       // a cova do açude é escondida pela malha dele
       if (ac && Math.hypot(ac.s - s, ac.lat - l) < ac.r * 1.5) return;
+      // encosta íngreme de morro longe da pista pode; o que não pode é parede: subida que começa e acaba em 2 m
       // na cabeceira da ponte o aterro acaba mesmo: ali quem segura é o tabuleiro
-      if (!road.bridges.some((q) => Math.min(Math.abs(s - q.s0), Math.abs(s - q.s1)) < 5) && Math.abs(b[i] - a[i]) > 1.6) erra(s, 'degrau no chão', b[i] - a[i]);
+      if (!road.bridges.some((q) => Math.min(Math.abs(s - q.s0), Math.abs(s - q.s1)) < 5) && Math.abs(b[i] - a[i]) > 1.6 && Math.abs(c[i] - 2 * b[i] + a[i]) > 0.9) erra(s, 'degrau no chão', b[i] - a[i]);
       if (!ponte && Math.abs(l) < 6.5 && Math.abs(a[i] - ya) > 0.5) erra(s, 'buraco ou calombo na pista', a[i] - ya);
       if (i && !ponte && Math.abs(l) < 61) {
         const g = Math.abs(a[i] - a[i - 1]) / (l - lats[i - 1]);

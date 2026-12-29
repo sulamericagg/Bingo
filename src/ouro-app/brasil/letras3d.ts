@@ -1,10 +1,10 @@
 /* ============================================================
  *  LETRAS DE CIDADE — o nome em letras grandes de concreto pintado, no meio do trevo.
- *  Cada letra é o contorno da fonte do jogo virando relevo (src/games/pink/letras.ts), modelada uma vez só.
+ *  Cada letra é o contorno da fonte do jogo virando relevo (src/3d/model/letras.ts), modelada uma vez só.
  * ============================================================ */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { relief } from '../../games/pink/letras';
+import { relief } from '../../3d/model/letras';
 
 const PX = 150;
 const W = 190;

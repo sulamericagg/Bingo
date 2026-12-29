@@ -42,6 +42,8 @@ export interface TreeSpec {
   fruit?: string;
   /** salpicos claros na copa (flores) */
   speck?: string;
+  /** planta modelada fora daqui (o resto da mata não sabe a diferença) */
+  make?: (detail: 0 | 1 | 2, seed: number, h: number) => THREE.BufferGeometry;
   /** 0 nova … 1 velha: tronco, inclinação, falhas na copa (padrão: pela semente) */
   age?: number;
 }
@@ -680,6 +682,7 @@ const SK = new Map<string, Skel>();
 export function natureTree(s: TreeSpec): THREE.BufferGeometry {
   const d = s.detail ?? ((s.lod ?? 0) ? 2 : 1);
   const seed = (s.seed ?? 1) * 7919 + Math.round(s.h * 100);
+  if (s.make) return s.make(d, seed, s.h);
   const m = new PlantMesh();
   const k = s.kind;
   if (k === 'palm' || k === 'coconut' || k === 'acai') {

@@ -12,6 +12,7 @@ import { HALF, type Road } from '../../3d/road/road';
 import { CASAS, malhaCasa } from './casario';
 import { casas } from './trevo';
 import type { Bio } from './dados';
+import * as F from './flora';
 import type { Ponto, Rota } from './rota';
 
 type RGB = [number, number, number];
@@ -54,6 +55,20 @@ const ARV: Record<string, TreeSpec> = {
   juazeiro: { kind: 'oak', h: 6.5, leaf: '#7da042', leaf2: '#3f5f22' },
   seca: { kind: 'dead', h: 4.2 },
   pinheiro: { kind: 'pine', h: 15 },
+  araucaria: { kind: 'pine', h: 19, make: F.araucaria },
+  pinus: { kind: 'pine', h: 23, make: F.pinus },
+  mandacaru: { kind: 'acai', h: 5.2, make: F.mandacaru },
+  xique: { kind: 'acai', h: 2.1, make: F.xique },
+  buriti: { kind: 'palm', h: 15, make: F.buriti },
+  carnauba: { kind: 'acai', h: 11, make: F.carnauba },
+  babacu: { kind: 'palm', h: 15, make: F.babacu },
+  butia: { kind: 'palm', h: 6, make: F.babacu, leaf: '#8fa08a' },
+  embauba: { kind: 'acai', h: 12, make: F.embauba },
+  bananeira: { kind: 'acai', h: 3.6, make: F.bananeira },
+  cupim: { kind: 'acai', h: 1.5, make: F.cupim },
+  castanheira: { kind: 'rubber', h: 34 },
+  ipeRoxo: { kind: 'ipe', h: 11, leaf: '#b86aa0', leaf2: '#7d3f70' },
+  velame: { kind: 'dead', h: 2.4 },
 };
 const CARA: Record<Bio, Cara> = {
   // coxilha suave, campo limpo até o horizonte, terra arenosa avermelhada
@@ -128,6 +143,78 @@ const CARA: Record<Bio, Cara> = {
     arv: [['coqueiro', 1, 1], ['copada', 0.8, 0.4], ['jeriva', 0.4, 0.4]], ar: 0.55,
   },
 };
+/* Dentro de cada bioma há mais de uma paisagem: trechos de um a dois quilômetros de pista, cada um com a sua mistura.
+ * `uf` prende a paisagem aos estados onde ela existe. A primeira de cada lista é o próprio bioma. */
+type Muda = Partial<Omit<Cara, 'solo'>> & { solo?: Partial<Soil>; uf?: string };
+const MUDA: Record<Bio, Muda[]> = {
+  pampa: [
+    {},
+    { rel: [0.5, 1.4, 13, 34], mata: 0.08, faixas: ['arroz', 'arroz', 'campo', 'arroz', 'pasto'], solo: { grass: [0.2, 0.31, 0.085], dryK: 0.4 }, arv: [['salso', 1, 0.7], ['aroeira', 0.6, 0.3], ['eucalipto', 0.1, 0.25]] },
+    { rel: [1, 4.2, 78, 95], mata: 0.12, faixas: ['soja', 'campo', 'soja', 'pasto', 'campo'], solo: { grass: [0.25, 0.305, 0.09], dryK: 0.78 } },
+    { rel: [1.1, 4.6, 50, 80], mata: 0.36, mancha: 130, faixas: ['campo', 'mata', 'pasto', 'campo'], arv: [['aroeira', 1, 0.5], ['espinilho', 0.5, 0.7], ['butia', 0.15, 0.75], ['copada', 0.5, 0.05]] },
+  ],
+  araucaria: [
+    {},
+    { mata: 0.22, rel: [1.2, 4, 58, 150], faixas: ['campo', 'pasto', 'campo', 'soja'], arv: [['araucaria', 1, 1], ['aroeira', 0.4, 0.25]], solo: { grass: [0.25, 0.33, 0.095], dryK: 0.7 }, ar: 0.4 },
+    { mata: 0.9, faixas: ['mata', 'mata', 'mata', 'campo'], arv: [['pinus', 1, 0.7], ['eucalipto', 0.12, 0.3]], denso: [1.15, 0.5, 0.9], solo: { dirt: [0.5, 0.16, 0.08], bald: 0.9 } },
+    { mata: 0.8, rel: [2.6, 9, 62, 240], faixas: ['mata', 'mata', 'milho', 'mata'], arv: [['araucaria', 0.8, 0.7], ['copada', 1, 0.3], ['embauba', 0.12, 0.2]], ar: 0.75 },
+    { mata: 0.14, rel: [0.9, 3, 40, 70], faixas: ['soja', 'milho', 'soja', 'pasto'], solo: { dirt: [0.5, 0.15, 0.075], bald: 0.8 } },
+  ],
+  mata: [
+    { arv: [['copada', 1, 0.5], ['mataAlta', 0.9, 0.2], ['jeriva', 0.5, 0.5], ['embauba', 0.45, 0.6], ['ipe', 0.14, 0.3]] },
+    { mata: 0.3, mancha: 160, rel: [2.2, 11, 92, 300], faixas: ['pasto', 'campo', 'pasto', 'mata', 'pasto'], solo: { grass: [0.24, 0.35, 0.09], dryK: 0.6, dirt: [0.6, 0.25, 0.12], bald: 0.9 }, arv: [['copada', 1, 0.3], ['jeriva', 0.4, 0.7], ['mangueira', 0.3, 0.5], ['embauba', 0.3, 0.2]], ar: 0.6 },
+    { mata: 0.62, faixas: ['mata', 'milho', 'pasto', 'mata'], arv: [['bananeira', 0.9, 1], ['copada', 0.8, 0.2], ['jeriva', 0.5, 0.5], ['embauba', 0.5, 0.3]], denso: [1.3, 1, 1] },
+    { mata: 0.96, rel: [3.4, 13, 92, 420], faixas: ['mata'], arv: [['mataAlta', 1, 0.6], ['copada', 1, 0.6], ['embauba', 0.55, 0.7], ['jeriva', 0.35, 0.4], ['ipe', 0.1, 0.1]], denso: [1.3, 1.25, 1], ar: 0.95 },
+    { uf: 'AL PE PB RN SE BA', mata: 0.24, rel: [1.4, 6, 54, 90], faixas: ['milho', 'milho', 'campo', 'milho', 'mata'], arv: [['coqueiro', 0.7, 1], ['mangueira', 0.6, 0.5], ['copada', 0.8, 0.2]], solo: { grass: [0.23, 0.36, 0.09], dirt: [0.6, 0.3, 0.17] }, ar: 0.55 },
+    { uf: 'SP PR MS', mata: 0.12, rel: [1, 3.4, 44, 60], faixas: ['milho', 'soja', 'milho', 'pasto', 'milho'], solo: { dirt: [0.52, 0.17, 0.085], bald: 0.9, dryK: 0.55 }, arv: [['copada', 1, 0.4], ['eucalipto', 0.4, 0.6], ['ipe', 0.15, 0.35]], ar: 0.45 },
+  ],
+  cerrado: [
+    { arv: [['torta', 0.8, 1], ['ipe', 0.3, 0.5], ['cupim', 0.1, 1.1], ['copada', 0.5, 0.1], ['jeriva', 0.25, 0.2]] },
+    { mata: 0.06, rel: [0.5, 1.2, 9, 34], faixas: ['soja', 'soja', 'milho', 'soja', 'girassol'], solo: { dirt: [0.62, 0.24, 0.11], bald: 1.1 }, arv: [['torta', 0.6, 0.7], ['ipe', 0.3, 0.6]], ar: 0.3 },
+    { mata: 0.74, mancha: 180, faixas: ['mata', 'mata', 'campo', 'mata'], arv: [['torta', 1, 0.9], ['copada', 0.6, 0.15], ['ipe', 0.22, 0.4], ['ipeRoxo', 0.16, 0.3], ['cupim', 0.05, 0.6]], solo: { litter: [0.27, 0.2, 0.1] } },
+    { mata: 0.3, mancha: 120, rel: [0.7, 2, 20, 60], faixas: ['campo', 'campo', 'pasto'], arv: [['buriti', 1.2, 0.5], ['torta', 0.2, 0.6]], solo: { grass: [0.21, 0.37, 0.085], dryK: 0.4 }, denso: [0.9, 0.5, 1.3] },
+    { rel: [2, 7, 74, 360], mata: 0.3, faixas: ['campo', 'mata', 'pasto', 'campo'], solo: { grass: [0.33, 0.33, 0.11], dryK: 1, dirt: [0.66, 0.26, 0.12], bald: 1.2 }, arv: [['torta', 1, 1], ['cupim', 0.1, 0.9], ['ipe', 0.2, 0.3]] },
+  ],
+  pantanal: [
+    { arv: [['ipeRoxo', 0.6, 0.6], ['jeriva', 0.6, 0.6], ['copada', 1, 0.3], ['salso', 0.4, 0.2]] },
+    { mata: 0.16, faixas: ['campo', 'campo', 'pasto'], arv: [['carnauba', 1, 1.1], ['ipeRoxo', 0.2, 0.2], ['cupim', 0.05, 0.6]], solo: { grass: [0.19, 0.38, 0.085], dryK: 0.3 }, ar: 0.32 },
+    { mata: 0.76, faixas: ['mata', 'mata', 'campo'], arv: [['copada', 1, 0.5], ['ipeRoxo', 0.4, 0.5], ['mataAlta', 0.5, 0.1], ['jeriva', 0.5, 0.5], ['embauba', 0.25, 0.2]] },
+  ],
+  caatinga: [
+    { arv: [['cinza', 1, 1], ['mandacaru', 0.3, 0.6], ['seca', 0.3, 0.3], ['velame', 0.4, 0.4], ['juazeiro', 0.18, 0.3]] },
+    { mata: 0.2, faixas: ['campo', 'pasto', 'campo'], arv: [['xique', 0.3, 1.1], ['mandacaru', 0.3, 0.5], ['juazeiro', 0.5, 0.45], ['cinza', 0.6, 0.35]], solo: { grass: [0.45, 0.37, 0.19], bald: 1.4, dirt: [0.64, 0.4, 0.24] }, ar: 0.35 },
+    { rel: [2, 8, 60, 420], mata: 0.6, arv: [['cinza', 1, 1], ['seca', 0.4, 0.4], ['mandacaru', 0.25, 0.4], ['xique', 0.1, 0.4]], ar: 0.5 },
+    { uf: 'CE PI RN', mata: 0.4, rel: [0.7, 2, 12, 60], faixas: ['campo', 'mata', 'pasto', 'campo'], arv: [['carnauba', 1.2, 1], ['juazeiro', 0.25, 0.3], ['cinza', 0.3, 0.3]], solo: { grass: [0.31, 0.37, 0.13], dryK: 0.6 } },
+    { uf: 'BA PE MG', mata: 0.7, faixas: ['mata', 'campo', 'mata'], solo: { grass: [0.3, 0.36, 0.13], dryK: 0.5 }, arv: [['juazeiro', 0.8, 0.7], ['cinza', 0.8, 0.8], ['mandacaru', 0.15, 0.35], ['ipe', 0.08, 0.15]] },
+  ],
+  cocais: [
+    { arv: [['babacu', 1.4, 1.2], ['copada', 0.5, 0.15], ['mangueira', 0.3, 0.3]] },
+    { mata: 0.22, faixas: ['pasto', 'campo', 'pasto', 'mata'], arv: [['babacu', 1, 1.3], ['mangueira', 0.2, 0.2]], solo: { dryK: 0.6 }, ar: 0.45 },
+    { mata: 0.4, rel: [0.5, 1.2, 7, 24], faixas: ['campo', 'arroz', 'campo'], arv: [['carnauba', 1, 1], ['buriti', 0.7, 0.4], ['babacu', 0.3, 0.2]], solo: { grass: [0.2, 0.38, 0.085] } },
+    { mata: 0.86, faixas: ['mata', 'mata', 'pasto'], arv: [['babacu', 1, 0.8], ['copada', 1, 0.5], ['mataAlta', 0.5, 0.2], ['embauba', 0.4, 0.4]], denso: [1.2, 1.2, 1] },
+  ],
+  amazonia: [
+    { arv: [['gigante', 0.8, 0.25], ['copada', 1, 0.4], ['acai', 0.7, 0.4], ['mataAlta', 0.9, 0.3], ['embauba', 0.4, 0.8]] },
+    { mata: 0.14, mancha: 220, rel: [1.6, 5, 26, 70], faixas: ['pasto', 'pasto', 'campo', 'mata'], arv: [['castanheira', 0.5, 0.35], ['babacu', 0.5, 0.6], ['copada', 1, 0.2], ['seca', 0.1, 0.25]], solo: { grass: [0.24, 0.36, 0.085], dryK: 0.5, bald: 0.9 }, ar: 0.55 },
+    { mata: 0.9, faixas: ['mata', 'mata', 'mata', 'campo'], rel: [0.7, 1.6, 8, 24], arv: [['acai', 1.4, 1], ['buriti', 0.5, 0.5], ['copada', 1, 0.4], ['mataAlta', 0.6, 0.2]], solo: { litter: [0.1, 0.14, 0.05] } },
+    { mata: 0.6, mancha: 150, faixas: ['mata', 'pasto', 'mata', 'mata'], arv: [['embauba', 1.1, 1], ['copada', 1, 0.5], ['babacu', 0.5, 0.4], ['gigante', 0.35, 0.1], ['bananeira', 0.1, 0.3]], solo: { dirt: [0.66, 0.25, 0.115], bald: 1 } },
+  ],
+  lavrado: [
+    { arv: [['torta', 0.7, 0.9], ['cupim', 0.1, 0.9], ['buriti', 0.6, 0.06]] },
+    { mata: 0.26, mancha: 110, faixas: ['campo', 'campo'], arv: [['buriti', 1.3, 0.25], ['torta', 0.1, 0.4]], solo: { grass: [0.22, 0.38, 0.09], dryK: 0.4 } },
+    { rel: [1.6, 5, 48, 330], mata: 0.1, solo: { grass: [0.36, 0.36, 0.13], dryK: 1 }, arv: [['torta', 1, 0.8], ['cupim', 0.1, 0.6]] },
+  ],
+  restinga: [
+    {},
+    { mata: 0.3, faixas: ['campo', 'mata'], arv: [['coqueiro', 1, 1.2], ['aroeira', 0.6, 0.3]], solo: { dirt: [0.72, 0.63, 0.47], bald: 1.2, grass: [0.3, 0.37, 0.13] }, ar: 0.42 },
+    { mata: 0.86, rel: [2, 8, 64, 380], faixas: ['mata'], arv: [['copada', 1, 0.5], ['mataAlta', 0.8, 0.3], ['embauba', 0.5, 0.6], ['coqueiro', 0.12, 0.8]], ar: 0.75 },
+  ],
+};
+const PAISAGEM = Object.fromEntries(
+  (Object.keys(CARA) as Bio[]).map((b) => [b, MUDA[b].map((m) => ({ uf: m.uf, cara: { ...CARA[b], ...m, solo: { ...CARA[b].solo, ...m.solo, ...(m.solo?.dryK !== undefined && b !== 'pampa' ? { palha: m.solo.dryK } : {}) } } as Cara }))]),
+) as Record<Bio, { uf?: string; cara: Cara }[]>;
+/** cada paisagem dura isto de pista (m) */
+const TRECHO = 1700;
 const ss = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -155,6 +242,9 @@ export class Look implements RoadLook {
   /** Cerro Palomas, o morro de topo chato na saída de Livramento (lugar aproximado) */
   private cerro: Acude | null = null;
   constructor(readonly rota: Rota) {
+    this.semente = Math.round(rota.total) % 9973;
+    // em ordem, para o sorteio não depender de onde a viagem foi aberta
+    for (let s = -240; s <= rota.L + 1200; s += 60) this.cara(s);
     const liv = rota.pontos.find((p) => p.id === 'livramento');
     if (liv && rota.real.nos.some((q) => q.id === 'rosario')) {
       const dir = liv.s < rota.L / 2 ? 1 : -1;
@@ -162,10 +252,9 @@ export class Look implements RoadLook {
       while (Math.abs(rota.km(s) - liv.r) < 17000 && s > 800 && s < rota.L - 800) s += dir * 50;
       this.cerro = { s, lat: -liv.lado * 330, r: 88 };
     }
-    for (const b of rota.biomas()) {
-      const c = CARA[b];
+    for (const c of new Set([...rota.biomas().map((b) => PAISAGEM[b][0].cara), ...this.sorte.values()])) {
       const l: [number, number, number][] = [];
-      for (const [id, wet, open] of [...c.arv, ...(b === 'pampa' ? [] : [])]) {
+      for (const [id, wet, open] of c.arv) {
         let i = this.species.findIndex((t) => t.id === id);
         if (i < 0) i = this.species.push({ id, spec: ARV[id], wet, open }) - 1;
         l.push([i, wet, open]);
@@ -174,6 +263,22 @@ export class Look implements RoadLook {
       for (const f of c.faixas) if ((f === 'milho' || f === 'girassol' || f === 'arroz' || f === 'soja') && !this.crops.includes(f)) this.crops.push(f);
     }
   }
+  /** paisagem do lugar: sorteada por trecho, nunca a mesma duas vezes seguidas */
+  private cara(s: number): Cara {
+    const b = this.rota.bio(s);
+    const l = PAISAGEM[b];
+    // a ponta do trecho não cai em número redondo
+    const i = Math.floor((s + hash2(Math.floor(s / 400), this.semente) * 60) / TRECHO);
+    let c = this.sorte.get(b + i);
+    if (c) return c;
+    const uf = this.rota.uf(s);
+    const pode = l.filter((q) => (!q.uf || q.uf.includes(uf)) && q.cara !== this.sorte.get(b + (i - 1)) && q.cara !== this.sorte.get(b + (i + 1)));
+    c = (pode[Math.floor(hash2(i, this.semente, 3) * pode.length)] ?? l[0]).cara;
+    this.sorte.set(b + i, c);
+    return c;
+  }
+  private sorte = new Map<string, Cara>();
+  private semente: number;
   /** quem manda no lugar s, com peso */
   private mix(s: number): [Cara, number][] {
     const k = Math.round(s / 50);
@@ -182,7 +287,7 @@ export class Look implements RoadLook {
     if (this.mixes.size > 4000) this.mixes.clear();
     m = [];
     for (let i = -4; i <= 4; i++) {
-      const c = CARA[this.rota.bio(k * 50 + i * 60)];
+      const c = this.cara(k * 50 + i * 60);
       const q = m.find((e) => e[0] === c);
       if (q) q[1] += 1 / 9;
       else m.push([c, 1 / 9]);
@@ -190,6 +295,16 @@ export class Look implements RoadLook {
     m.sort((a, b) => b[1] - a[1]);
     this.mixes.set(k, m);
     return m;
+  }
+  /** a mistura entre as duas amostras vizinhas: o morro não pode andar em degraus de 50 m */
+  private meio(s: number): [Cara, number][] {
+    const f = s / 50;
+    const i = Math.floor(f);
+    const a = this.mix(i * 50);
+    const b = this.mix((i + 1) * 50);
+    if (a.length === 1 && b.length === 1 && a[0][0] === b[0][0]) return a;
+    const t = f - i;
+    return [...a.map(([c, w]) => [c, w * (1 - t)] as [Cara, number]), ...b.map(([c, w]) => [c, w * t] as [Cara, number])];
   }
   /** lado (com sinal) de um ponto do mundo em relação à pista */
   private side(x: number, z: number, s: number): number {
@@ -208,7 +323,7 @@ export class Look implements RoadLook {
     const u = 1 - 0.93 * this.urbano(s, a);
     let real = 0;
     let n: number[] | null = null;
-    for (const [c, w] of this.mix(s)) {
+    for (const [c, w] of this.meio(s)) {
       n ??= [(vnoise2(x / 34, z / 34, 5) - 0.5) * ss(9, 30, a), (vnoise2(x / 105, z / 105, 6) - 0.42) * ss(9.5, 46, a), a > 30 ? (fbm2(x / 340, z / 340, 7, 3) - 0.42) * ss(30, 210, a) : 0, a > 170 ? Math.max(0, fbm2(x / 820, z / 820, 8, 3) - 0.36) * ss(170, 900, a) : 0];
       for (let i = 0; i < 4; i++) g += c.rel[i] * n[i] * w;
       real += c.real * w;
