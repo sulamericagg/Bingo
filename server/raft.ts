@@ -22,12 +22,13 @@
  * Modo "auto" (?auto=1, grupo/party): cria se a sala não existe, senão entra.
  * Dono (?auto=1&own=1): quem CRIOU a sala caiu e voltou → reassume sem derrubar ninguém (o servidor guarda quem
  * criou; os outros recebem {t:'host'}). O 'welcome' traz `own` (id de quem criou) para quem entra no meio.
- * Sem texto livre (nomes vêm do servidor e passam por safeName).
+ * Sem texto livre (nomes vêm do servidor e passam por safeName; adesivos do caminhão do Ouro, por server/ouro-look.ts).
  * Limites: 4 pessoas; mensagem ≤ 16 KB (anfitrião: a jangada inteira) / 4 KB (convidado); ~50 msg/s.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { helloOk } from './account-api';
 import { hub } from './friends';
+import { LookGuard } from './ouro-look';
 import { Mural } from './ouro-mural';
 import { safeName } from './moderation';
 import { cleanName, HttpError, json, PLAYER_ID_RE, readJson } from './util';
@@ -60,6 +61,7 @@ export interface RaftInvite {
 
 export class RaftRoom extends DurableObject<Env> {
   private rate = new Map<string, { n: number; at: number }>();
+  private looks: LookGuard | null = null;
   private mur: Mural | null = null;
   private get mural(): Mural {
     return (this.mur ??= new Mural(this.ctx));
@@ -165,6 +167,11 @@ export class RaftRoom extends DurableObject<Env> {
     } catch {
       return;
     }
+    // caminhão do Ouro: textos dos adesivos, da placa e do letreiro passam pelo filtro antes de chegar aos outros
+    if (msg.look && typeof msg.look === 'object' && !Array.isArray(msg.look)) {
+      msg.look = await (this.looks ??= new LookGuard(this.env)).clean(a.id, msg.look as Record<string, unknown>);
+      if (!msg.look) return;
+    }
     const to = a.host && typeof msg.to === 'string' ? msg.to : '';
     msg.from = a.id;
     const out = JSON.stringify(msg);
@@ -177,6 +184,7 @@ export class RaftRoom extends DurableObject<Env> {
     if (Mural.owns(a)) return this.mural.gone(ws);
     ws.serializeAttachment(null);
     this.rate.delete(a.id);
+    this.looks?.forget(a.id);
     const rest = this.members().filter((m) => m.ws !== ws);
     if (!rest.length) {
       await this.ctx.storage.deleteAll();
