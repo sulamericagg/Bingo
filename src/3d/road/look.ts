@@ -76,6 +76,9 @@ export interface RoadLook {
   power?(s: number): boolean;
   /** pista de terra: 0 asfalto … 1 barro (sem isto, tudo asfalto) */
   piso?(s: number): number;
+  /** massas de mata do fundo: espécies de cada uma (até 4) e qual vale em cada lugar (-1 = campo aberto). `d` = distância da pista */
+  readonly massas?: number[][];
+  massa?(x: number, z: number, s: number, d: number): number;
   /** água cor de barro */
   readonly barrenta?: boolean;
   /** capim alto na beira: 0 roçado … 1 fechado */
