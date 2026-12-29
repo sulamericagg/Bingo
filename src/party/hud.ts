@@ -1,6 +1,7 @@
 /**
  * O CANTO ONLINE — um botãozinho sempre num canto livre (docs/ONLINE.md): convidar, turma, falar. Igual em todos os jogos.
- *   - acha sozinho um lugar da borda que não cobre nada do jogo; muda de lugar se o jogo abrir algo ali
+ *   - acha sozinho um lugar da borda que não cobre nada do jogo e FICA nele: se o jogo abrir algo ali, some e volta
+ *     no mesmo lugar (só procura outro se o lugar ficar ocupado de vez, no máximo MOVES vezes por partida)
  *   - falas e figurinhas dos amigos saem dele num balão que some sozinho
  *   - conexão caindo/voltando: a rodinha aparece no próprio botão (linkState)
  * Aparece em jogo com online ou quando estou em grupo. O painel é online-panel.ts.
@@ -96,6 +97,8 @@ function spots(): [number, number, string][] {
   for (let y = T + 52; y < H * 0.6; y += 26) out.push([R, y, 'r'], [L, y, 'l']);
   for (let x = 60; x < W / 2 - SIZE; x += 26) out.push([R - x, T, 'tr'], [L + x, T, 'tl']);
   out.push([L, B, 'bl'], [R, B, 'br']);
+  // em pé a pausa mora no alto à esquerda: tenta a borda direita inteira antes
+  if (H > W) out.sort((p, q) => +(p[0] < W / 2) - +(q[0] < W / 2));
   return f ? [...out.filter((s) => s[2] === f), ...out.filter((s) => s[2] !== f)] : out;
 }
 const free = (x: number, y: number, hud: DOMRect[]): boolean =>
@@ -111,14 +114,19 @@ let settle = 0;
 function arrange(): void {
   bad.clear();
   at = null;
+  moves = 0;
   settle = performance.now() + 2500;
   for (const ms of [120, 400, 900, 1800]) window.setTimeout(place, ms);
 }
+let moves = 0;
+/** quantas vezes pode trocar de lugar numa partida, e por quantas medidas (1,3 s) o lugar tem de estar tomado antes */
+const MOVES = 2;
+const TAKEN = 6;
 function place(): void {
   if (!el) return;
   // o jogo limpou a tela dele ao trocar de menu: volta para o lugar
   if (!el.isConnected) host()?.appendChild(el);
-  const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back, [data-ov], .rp-scr');
+  const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back, .oe-mod, .oe-room, [data-ov], .rp-scr');
   el.classList.toggle('hid', cover);
   if (cover) return;
   const hud = hudRects();
@@ -126,11 +134,12 @@ function place(): void {
     misses = 0;
     return;
   }
-  // algo passou por cima (aviso rápido?): só muda se continuar lá
-  if (at && at[0] + SIZE <= innerWidth && performance.now() > settle) {
+  // tomado: some na hora e volta quando liberar; não fica pulando pela tela
+  if (at && at[0] + SIZE <= innerWidth && at[1] + SIZE <= innerHeight && performance.now() > settle) {
     misses++;
-    el.classList.add('hid'); // espera escondido, sem andar pela tela
-    if (misses < 4) return;
+    el.classList.add('hid');
+    if (misses < TAKEN || moves >= MOVES) return;
+    moves++;
     bad.add(at.join());
   }
   misses = 0;
@@ -219,6 +228,7 @@ function unmount(): void {
   el = null;
   bub = null;
   at = null;
+  misses = moves = 0;
   link = '';
 }
 

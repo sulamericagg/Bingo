@@ -399,6 +399,7 @@ export class JourneyView {
     this.woods.update(cam, dt, this.J.foot.x, this.J.foot.z);
     for (const m of this.water) syncWater(m.material, this.gfx.sky, gfxTime.value);
     if (this.inCab && this.J.seat === 'semi') this.rigs.semi.cockpit.mirrorPass(this.r, this.scene, this.tier);
+    this.atmos.eye(this.inCab ? 'cabine' : this.J.seat === 'foot' ? 'pe' : 'fora');
     this.atmos.render(dt);
   }
   dispose(): void {

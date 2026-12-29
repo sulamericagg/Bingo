@@ -1,6 +1,7 @@
 /* OURO TRUCK — registro no hub. Leve: só a vitrine; o jogo (three.js) vem sob demanda. */
 import { registerGame } from '../../hub/registry';
 import { t } from '../../i18n';
+import { registerPartyGame } from '../../party/contract';
 
 export function registerOuro(): void {
   registerGame({
@@ -13,10 +14,13 @@ export function registerOuro(): void {
     theme: { bg: ['#ffb84a', '#7a3a10'], accent: '#ffb020', accent2: '#ffe07a', title: ['#fff6d6', '#ffc93f'] },
     drawShowcase,
     async launch(root, exit) {
-      const m = await import('./game');
+      const [m, h, b] = await Promise.all([import('./game'), import('./host'), import('./host-bloop')]);
+      h.useHost(b.bloop);
       return m.launch(root, exit);
     },
   });
+  // GRUPO: o líder escolhe o frete e todos rodam a mesma estrada (convoy.ts)
+  registerPartyGame('ouro', { mode: 'room' });
 }
 
 const TAU = Math.PI * 2;

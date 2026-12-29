@@ -56,6 +56,10 @@ export class FpsControls {
     if (l > 1) (x /= l), (y /= l);
     return [x, y];
   }
+  /** correndo: controle empurrado até o fim/travado no cadeado (opção `joystick: { run: true }`) ou Shift */
+  get running(): boolean {
+    return this.joy.read().run || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+  }
   /** [dYaw, dPitch] em radianos desde a última chamada (já suavizado, com sensibilidade e inverter-Y) */
   consumeLook(dt?: number): [number, number] {
     return this.look.consume(dt);

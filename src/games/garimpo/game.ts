@@ -2383,7 +2383,10 @@ export class Garimpo implements MiniGameHandle, BotHost {
       r.toneMapping = THREE.NoToneMapping;
       r.render(this.ug.scene, this.w!.camera);
       r.toneMapping = tm;
-    } else this.w!.draw(r, dt);
+    } else {
+      this.w!.atmos?.eye(this.cabIn ? 'cabine' : this.cur ? 'fora' : 'pe');
+      this.w!.draw(r, dt);
+    }
   }
 
   /* ---------------- qualidade ---------------- */

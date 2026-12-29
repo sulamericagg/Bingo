@@ -191,6 +191,53 @@ export function well(b: Mb, x: number, xi: number, [c, cy, r]: [number, number, 
   });
   for (let i = 0; i < n; i++) b.tri(m, vs[i + 1], vs[i]);
 }
+/** para-choque que segue o contorno da lataria: `out` = metade +x da planta, do meio até a ponta na lateral [x, z];
+ *  `prof` = [altura, saliência]. A quina sai arredondada e a ponta some rente à lateral. */
+export function wrapBumper(b: Mb, out: P2[], prof: P2[], o: { r?: number; off?: number; back?: boolean } = {}): void {
+  // quina: corta o canto e arredonda
+  let p = out;
+  for (let k = 0; k < (b.far ? 1 : b.lo ? 1 : 3); k++) {
+    const q: P2[] = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) {
+      const [a, c] = [p[i], p[i + 1]];
+      const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const f = Math.min(0.25, (o.r ?? 0.09) / l / (k + 1));
+      if (i > 0) q.push([a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f]);
+      if (i < p.length - 2) q.push([c[0] - (c[0] - a[0]) * f, c[1] - (c[1] - a[1]) * f]);
+    }
+    q.push(p[p.length - 1]);
+    p = q;
+  }
+  const n = p.length;
+  const s = o.back ? -1 : 1;
+  const off = o.off ?? 0.012;
+  const half = p.map((c, i) => {
+    const a = p[Math.max(0, i - 1)];
+    const d = p[Math.min(n - 1, i + 1)];
+    const l = Math.hypot(d[0] - a[0], d[1] - a[1]) || 1;
+    // normal para fora (no meio aponta para a frente ou para trás)
+    const N: P2 = i === 0 ? [0, s] : [(-(d[1] - a[1]) * s) / l, ((d[0] - a[0]) * s) / l];
+    const k = i === n - 1 ? 0.35 : 1;
+    return { c, N, k };
+  });
+  const ring = (h: (typeof half)[number], m: 1 | -1): P3[] => {
+    const at = (y: number, d: number): P3 => [m * (h.c[0] + h.N[0] * d), y, h.c[1] + h.N[1] * d];
+    return [...prof.map(([y, d]) => at(y, off + d * h.k)), ...prof.slice().reverse().map(([y]) => at(y, -0.05))];
+  };
+  const sec = [...half.slice(1).reverse().map((h) => ring(h, -1)), ...half.map((h) => ring(h, 1))];
+  const m = sec[0].length;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const r of sec) for (const v of r) pos.push(...v);
+  for (let i = 0; i < sec.length - 1; i++)
+    for (let j = 0; j < m; j++) {
+      const a = i * m + j;
+      const c = i * m + ((j + 1) % m);
+      idx.push(a, c, c + m, a, c + m, a + m);
+    }
+  for (const e of [0, sec.length - 1]) for (let j = 1; j < m - 1; j++) e ? idx.push(e * m, e * m + j, e * m + j + 1) : idx.push(0, j + 1, j);
+  b.raw(pos, idx, 40, true);
+}
 /** para-choque: perfil [y, saliência][] varrido na largura, com as pontas dobradas para trás */
 export function bumper(b: Mb, z: number, hw: number, prof: P2[], o: { bow?: number; wrap?: number; back?: boolean } = {}): void {
   const s = o.back ? -1 : 1;

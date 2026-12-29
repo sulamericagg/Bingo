@@ -5,6 +5,7 @@
  *  e pistão telescópico na frente. Pivôs da física em machines.ts: caçamba gira em (0, .42, −3.9).
  * ============================================================ */
 import * as THREE from 'three';
+import { newPlate } from '../../../3d/model/decals';
 import { bonnet, bumper, wing } from '../../../3d/model/auto';
 import { hull } from '../../../3d/model/hull';
 import { clamp, mix, Mb, part, rpoly, rrect, type P2, type P3 } from '../../../3d/model/mb';
@@ -422,6 +423,7 @@ function gateMesh(b: Mb): void {
 const HT = 0.94;
 const HL = 1.66;
 export function buildTruck(): { body: THREE.Group; bed: THREE.Group; gate: THREE.Object3D; heap: THREE.Object3D; ram: TeleRam; cockpit: Cockpit } {
+  newPlate();
   const body = new THREE.Group();
   body.add(part(chassis, 34), part((b) => (front(b), cab(b)), 34));
   const bed = new THREE.Group();

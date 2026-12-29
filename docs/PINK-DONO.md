@@ -49,3 +49,18 @@ Vale para os 3 modos (Minha Loja, Mercadinho, Fábrica). Objetivo: sensação sa
 ## Tela limpa
 - Sem poluição nas laterais/meio da tela (lembrar o aviso de madeira que ficava no meio o tempo todo). Avisos curtos e
   recolhíveis; HUD padrão Minecraft mobile.
+
+## Situação em 29/12 (branch wip/pink)
+Testado por toque em 915x412 (loja de beleza): P1 loja de móveis em 3 colunas, P2 cofre na grade, P4 vagas da
+prateleira, P5 caixa não atravessa parede (200 caixas), P6 segurar o móvel, P7 atender com cartão, Pix e dinheiro,
+P3 lixeira muda de lugar (falta repetir "jogar fora na calçada").
+
+Falta:
+- P8 cena de abertura da Fábrica: não começado (`src/games/pink/intro/aberturas.ts`).
+- Juntar o HUD liso comum (c3f867a, 6a19ffc) e rodar `node scripts/qa/toque.mjs pink`, mercadinho e fabrica.
+- Rever em print: HUD fino do Pink, texto da tela do caixa, móvel em tela cheia, menu de segurar.
+- Repetir `scripts/dev/pink-mexer.mjs` em 1280x800, em pé e no Mercadinho; Fábrica depois das caixas novas; online.
+- Subir o nível dos objetos e menus do Mercadinho e da Fábrica.
+- Lote 3: preços com nome e recomendado, interior da casa e do hall, caminhão de entrega, lençol, elevador, gerador,
+  banco, buraco na parede com relevo, som de passo por piso, colisão em tudo, capa igual à cena.
+- Textos novos nos 11 idiomas.

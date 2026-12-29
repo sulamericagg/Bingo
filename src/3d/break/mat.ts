@@ -16,6 +16,8 @@ export const KS = {
   /** vidraça com cômodo atrás desenhado em perspectiva: `lit` 0..1, `cort` cortina 0..1, tipo 0 casa · 0.5 escritório · 1 loja */
   room: (lit: number, cort: number, tipo: number) => [236 / 255, lit, cort, tipo] as Surf,
   asphalt: [233 / 255, 0, 0, 0] as Surf,
+  /** piso de garagem: cimento alisado com junta serrada, marca de pneu e óleo */
+  cement: [233 / 255, 0, 1, 0] as Surf,
   /** calçada: 0 = placas de concreto · 0.5 = piso tátil · 1 = pedra portuguesa em ondas */
   paving: (k = 0) => [228 / 255, 0, k, 0] as Surf,
   /** tinta de rua gasta (some em manchas e deixa ver o asfalto) */
@@ -109,10 +111,15 @@ export function bend(md: Model, key: string, f: (v: THREE.Vector3) => void, noGl
   cache.set(k0, m);
   return m;
 }
-export function clearModels(): void {
-  for (const m of cache.values()) for (const l of m.lod) for (const k of KINDS) l[k]?.dispose();
-  cache = new Map();
+/** solta os modelos guardados; `fica` = os que valem para a próxima fase (carros: metade do tempo de montagem) */
+export function clearModels(fica?: RegExp): void {
+  for (const [key, m] of cache) {
+    if (fica?.test(key)) continue;
+    for (const l of m.lod) for (const k of KINDS) l[k]?.dispose();
+    cache.delete(key);
+  }
 }
+let cacheTier = -1;
 
 const CRACK = /* glsl */ `
 varying float vDmg;
@@ -144,7 +151,8 @@ vec3 roomAt(vec2 uv, vec3 rd, vec3 tint, float kind, float cort, float litK, out
   uv.x += 1.5;
   vec2 c = floor(uv / 3.0);
   vec2 q = uv - c * 3.0;
-  float s = vBH * 91.7 + c.x * 7.13 + c.y * 3.77;
+  // (o número da casa chega interpolado: arredonda, senão o sorteio muda de um pixel para o outro e chuvisca)
+  float s = floor(vBH * 64.0) * 1.37 + c.x * 7.13 + c.y * 3.77;
   float h1 = h21(vec2(s, 1.7));
   float h2 = h21(vec2(s, 5.3));
   float h3 = h21(vec2(s, 9.1));
@@ -248,17 +256,33 @@ const PAT_CITY = /* glsl */ `
     gbR = mix(0.92, 0.16, wn);
     gbMe = wn * (vGM.z > 0.75 ? 0.45 : 0.1);
     gbEm = vec3(1.0, 0.78, 0.45) * wn * step(0.62, hh) * (1.0 - clamp(gbSky().g * 2.2, 0.0, 1.0)) * 0.7;
+  } else if (isK(vGM.x, 233.0) && vGM.z > 0.5) {
+    vec2 p = vGP.xz;
+    float px = max(fwidth(p.x), fwidth(p.y));
+    vec4 a = textureGrad(uDet, p * 1.9, dFdx(p) * 1.9, dFdy(p) * 1.9);
+    vec2 r = vec2(p.x * 0.83 - p.y * 0.56, p.x * 0.56 + p.y * 0.83) * 0.19;
+    vec4 b = textureGrad(uDet, r, dFdx(r), dFdy(r));
+    // alisado em nuvens largas, nada de quadradinho
+    col = vColor.rgb * (0.95 + 0.1 * a.b) * (0.8 + 0.4 * (b.r * 0.6 + b.g * 0.4));
+    vec2 e = abs(fract(p / 3.2) - 0.5) * 3.2;
+    float jt = 1.0 - smoothstep(0.004, 0.008 + px, 1.6 - max(e.x, e.y));
+    col *= 1.0 - 0.4 * jt * (1.0 - smoothstep(0.02, 0.08, px));
+    gbR = 0.62 + 0.2 * b.g;
+    gbH = -jt * 0.003;
   } else if (isK(vGM.x, 233.0)) {
     vec2 p = vLP.xz;
     // brita aparente, manchas de óleo e trincas finas
     float px = max(fwidth(p.x), fwidth(p.y));
     vec4 a = textureGrad(uDet, p * 2.7, dFdx(p) * 2.7, dFdy(p) * 2.7);
     vec4 b = textureGrad(uDet, p * 0.071, dFdx(p) * 0.071, dFdy(p) * 0.071);
-    vec4 e = textureGrad(uDet, p * 0.31 + 0.37, dFdx(p) * 0.31, dFdy(p) * 0.31);
-    col = vColor.rgb * (0.66 + 0.5 * a.b) * (0.8 + 0.42 * b.r);
+    vec2 r = vec2(p.x * 0.79 - p.y * 0.61, p.x * 0.61 + p.y * 0.79);
+    vec4 e = textureGrad(uDet, r * 0.23 + 0.37, dFdx(r) * 0.23, dFdy(r) * 0.23);
+    // outra leitura, bem larga e girada: onde uma repete a outra já mudou
+    vec4 w = textureGrad(uDet, r.yx * 0.0173, dFdx(r.yx) * 0.0173, dFdy(r.yx) * 0.0173);
+    col = vColor.rgb * (0.66 + 0.5 * a.b) * (0.86 + 0.18 * b.r + 0.14 * w.g);
     col += vec3(0.1, 0.098, 0.092) * smoothstep(0.7, 0.82, a.b) * (1.0 - smoothstep(0.004, 0.02, px));
-    float oil = smoothstep(0.7, 0.86, e.r * 0.6 + b.g * 0.5);
-    col *= 1.0 - 0.34 * oil;
+    float oil = smoothstep(0.7, 0.9, e.r * 0.6 + b.g * 0.5) * smoothstep(0.5, 0.68, w.r);
+    col *= 1.0 - 0.2 * oil;
     #ifndef CITY_LOW
     float ck = crack(p * 0.42 + (e.rg - 0.5) * 0.5);
     float cw = (1.0 - smoothstep(0.004 + px * 0.2, 0.016 + px, ck)) * smoothstep(0.46, 0.62, b.b * 0.5 + e.g * 0.5);
@@ -357,8 +381,9 @@ if (vDmg > 0.02) {
       float ln = 1.0 - smoothstep(0.003, 0.008 + px, min(e.x, e.y));
       float fd = 1.0 - smoothstep(0.01, 0.06, px);
       float hs = fract(sin(dot(floor(g), vec2(41.3, 17.7))) * 9341.7);
-      col *= 0.93 + 0.13 * hs;
-      col *= 1.0 - 0.26 * ln * fd * (1.0 - step(0.7, an.y) * step(0.0, vGN.y));
+      float cima = step(0.7, an.y) * step(0.0, vGN.y); // por cima é desempenado: sem marca de chapa
+      col *= mix(0.93 + 0.13 * hs, 1.0, cima);
+      col *= 1.0 - 0.26 * ln * fd * (1.0 - cima);
       vec2 t = (fract(p / vec2(0.6, 0.6)) - 0.5) * 0.6;
       float ho = (1.0 - smoothstep(0.012, 0.018 + px, length(t))) * fd * step(an.y, 0.7);
       col *= 1.0 - 0.5 * ho;
@@ -416,7 +441,8 @@ export class KitMats {
   m: Record<Kind, THREE.Material>;
   constructor(readonly tier: Tier) {
     setLod(tier <= 1 ? 1 : 0);
-    clearModels();
+    clearModels(tier === cacheTier ? /^carro/ : undefined);
+    cacheTier = tier;
     const wrap = (base: THREE.Material, solid: boolean, ground = false) => {
       const m = base.clone();
       m.onBeforeCompile = (sh, r) => {
@@ -430,11 +456,11 @@ export class KitMats {
   float bh = fract(sin(getIndirectIndex(gl_DrawID) * 12.9898) * 43758.5453);
   vGP += vec3(1.2 * floor(bh * 17.0), 2.4 * floor(fract(bh * 7.3) * 9.0), 1.2 * floor(fract(bh * 13.7) * 17.0));
   vDmg = 1.0 - getBatchingColor(getIndirectIndex(gl_DrawID)).r;
-  vBH = bh;
+  vBH = (floor(bh * 64.0) + 0.5) / 64.0;
   mat4 lm = modelMatrix * getBatchingMatrix(getIndirectIndex(gl_DrawID));
 #else
   vDmg = 0.0;
-  vBH = 0.37;
+  vBH = 0.3828125;
   mat4 lm = modelMatrix;
 #endif
   vLP = position;
@@ -450,11 +476,33 @@ export class KitMats {
           .replace('totalEmissiveRadiance += vColor.rgb', 'totalEmissiveRadiance += gbEm;\ntotalEmissiveRadiance += vColor.rgb');
         if (ground) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + HOLE_GLSL);
       };
-      m.customProgramCacheKey = () => base.customProgramCacheKey() + '-kit5' + (ground ? 'g' : '') + (tier <= 1 ? 'l' : '');
+      m.customProgramCacheKey = () => base.customProgramCacheKey() + '-kit6' + (ground ? 'g' : '') + (tier <= 1 ? 'l' : '');
       return m;
     };
     this.m = { solid: wrap(solidMat(), true), glass: wrap(glassMat(), false) };
     this.ground = wrap(solidMat(), true, true);
+  }
+  /** faz qualquer material de chão (terreno, grama, piso) recortar os mesmos buracos */
+  cut<T extends THREE.Material>(mat: T): T {
+    const prev = mat.onBeforeCompile;
+    const key = mat.customProgramCacheKey.bind(mat);
+    mat.onBeforeCompile = (sh, r) => {
+      prev.call(mat, sh, r);
+      Object.assign(sh.uniforms, { uHole: this.holes, uFiss: this.fiss, uFissB: this.fissB });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;').replace(
+        '#include <project_vertex>',
+        `vec4 cutP = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  cutP = instanceMatrix * cutP;
+#endif
+  vCutP = (modelMatrix * cutP).xyz;
+#include <project_vertex>`,
+      );
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutP;\n' + HOLE_GLSL).replace('#include <clipping_planes_fragment>', CUT.replace(/vLP/g, 'vCutP') + '#include <clipping_planes_fragment>');
+    };
+    mat.customProgramCacheKey = () => key() + '-furo';
+    mat.needsUpdate = true;
+    return mat;
   }
   dispose(): void {
     this.ground.dispose();
