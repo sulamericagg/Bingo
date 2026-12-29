@@ -7798,6 +7798,7 @@ export default {
   "ouro.c.madeira": "Logs",
   "ouro.c.minerio": "Gold ore",
   "ouro.c.motor": "Engines",
+  "ouro.c.combustivel": "Fuel",
   "ouro.c.movel": "Sofas",
   "ouro.c.racao": "Animal feed",
   "ouro.c.remedio": "Medicine",

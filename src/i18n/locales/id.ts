@@ -7798,6 +7798,7 @@ export default {
   "ouro.c.madeira": "Kayu gelondongan",
   "ouro.c.minerio": "Bijih emas",
   "ouro.c.motor": "Mesin",
+  "ouro.c.combustivel": "Bahan bakar",
   "ouro.c.movel": "Sofa",
   "ouro.c.racao": "Pakan ternak",
   "ouro.c.remedio": "Obat",

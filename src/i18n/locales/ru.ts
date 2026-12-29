@@ -7798,6 +7798,7 @@ export default {
   "ouro.c.madeira": "Брёвна",
   "ouro.c.minerio": "Золотая руда",
   "ouro.c.motor": "Двигатели",
+  "ouro.c.combustivel": "Топливо",
   "ouro.c.movel": "Диваны",
   "ouro.c.racao": "Корм",
   "ouro.c.remedio": "Лекарства",

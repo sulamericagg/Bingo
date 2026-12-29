@@ -32,6 +32,9 @@ export const REG = {
   load: [0.75, 0.6875, 0.25, 0.09375],
   drop: [0.75, 0.79, 0.1, 0.1],
   map: [0.86, 0.79, 0.14, 0.1],
+  /** transporte de inflamável: losango e painel laranja com os números */
+  risco: [0.75, 0.892, 0.106, 0.106],
+  onu: [0.862, 0.892, 0.138, 0.102],
 } as const;
 export type Region = keyof typeof REG;
 
@@ -144,6 +147,47 @@ export function decalMat(): THREE.MeshLambertMaterial {
     x.restore();
   };
   stripes('hazard', '#f5b81c', '#1b1b1c', 1.3);
+  {
+    // losango vermelho: chama em cima, classe embaixo
+    const [a, d, w, h] = rc('risco');
+    const [cx, cy] = [a + w / 2, d + h / 2];
+    const dia = (r: number) => (x.beginPath(), x.moveTo(cx, cy - r), x.lineTo(cx + r, cy), x.lineTo(cx, cy + r), x.lineTo(cx - r, cy), x.closePath());
+    x.fillStyle = '#ffffff';
+    dia(w * 0.49), x.fill();
+    x.fillStyle = '#d2201a';
+    dia(w * 0.465), x.fill();
+    x.strokeStyle = '#ffffff';
+    x.lineWidth = w * 0.014;
+    dia(w * 0.41), x.stroke();
+    x.fillStyle = '#ffffff';
+    const f = (px: number, py: number): [number, number] => [cx + px * w, cy + py * w];
+    x.beginPath();
+    x.moveTo(...f(0.005, -0.31));
+    x.bezierCurveTo(...f(0.04, -0.2), ...f(0.13, -0.17), ...f(0.095, -0.04));
+    x.bezierCurveTo(...f(0.07, 0.03), ...f(-0.07, 0.03), ...f(-0.095, -0.04));
+    x.bezierCurveTo(...f(-0.11, -0.11), ...f(-0.06, -0.13), ...f(-0.055, -0.19));
+    x.bezierCurveTo(...f(-0.02, -0.15), ...f(-0.03, -0.24), ...f(0.005, -0.31));
+    x.fill();
+    x.fillRect(cx - w * 0.13, cy + w * 0.025, w * 0.26, w * 0.022);
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    fit('INFLAMÁVEL', w * 0.085, w * 0.5, cx, cy + w * 0.115);
+    fit('3', w * 0.2, w * 0.2, cx, cy + w * 0.275);
+  }
+  {
+    // painel laranja: risco em cima, produto embaixo
+    const [a, d, w, h] = rc('onu');
+    x.fillStyle = '#17181a';
+    x.fillRect(a, d, w, h);
+    x.fillStyle = '#f58a12';
+    x.fillRect(a + 4, d + 4, w - 8, h - 8);
+    x.fillStyle = '#17181a';
+    x.fillRect(a, d + h / 2 - 2, w, 4);
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    fit('33', h * 0.42, w * 0.8, a + w / 2, d + h * 0.27);
+    fit('1203', h * 0.42, w * 0.8, a + w / 2, d + h * 0.77);
+  }
   // faixa refletiva vermelha e branca
   {
     const [a, b, w, h] = rc('reflect');

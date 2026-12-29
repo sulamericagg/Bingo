@@ -7798,6 +7798,7 @@ export default {
   "ouro.c.madeira": "Tomruklar",
   "ouro.c.minerio": "Altın cevheri",
   "ouro.c.motor": "Motorlar",
+  "ouro.c.combustivel": "Yakıt",
   "ouro.c.movel": "Koltuklar",
   "ouro.c.racao": "Yem",
   "ouro.c.remedio": "İlaçlar",

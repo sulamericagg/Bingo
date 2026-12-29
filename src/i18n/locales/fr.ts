@@ -7798,6 +7798,7 @@ export default {
   "ouro.c.madeira": "Rondins",
   "ouro.c.minerio": "Minerai d'or",
   "ouro.c.motor": "Moteurs",
+  "ouro.c.combustivel": "Carburant",
   "ouro.c.movel": "Canapés",
   "ouro.c.racao": "Aliment pour bétail",
   "ouro.c.remedio": "Médicaments",

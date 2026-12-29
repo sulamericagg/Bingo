@@ -7798,6 +7798,7 @@ export default {
   "ouro.c.madeira": "Tronchi",
   "ouro.c.minerio": "Minerale d'oro",
   "ouro.c.motor": "Motori",
+  "ouro.c.combustivel": "Carburante",
   "ouro.c.movel": "Divani",
   "ouro.c.racao": "Mangime",
   "ouro.c.remedio": "Medicine",
