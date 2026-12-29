@@ -789,8 +789,8 @@ export class RaftView {
         break;
       }
       default: {
-        const lv = p.k === 'fire' ? (p.d?.lv ?? 1) : 0;
-        const oldMat = p.k === 'flag' || p.k === 'purifier' || p.k === 'fire' || p.k === 'desal' || p.k === 'greenhouse' || p.k === 'cannon' || p.k === 'turret' ? MAT.vc : MAT.wood;
+        const lv = 0;
+        const oldMat = p.k === 'flag' || p.k === 'desal' || p.k === 'greenhouse' || p.k === 'cannon' || p.k === 'turret' ? MAT.vc : MAT.wood;
         // objeto refeito (kit de modelagem comum): de perto o novo; de longe o antigo
         const np = hasProp2(p.k) ? prop2(p.k, () => new THREE.Mesh(cachedGeo(`${p.k}${lv}`, () => pieceGeo(p.k, lv)), oldMat)) : null;
         if (np) g.add(np);
