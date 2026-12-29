@@ -33,6 +33,8 @@ export const LAY = {
 export interface Renov extends GrowState {
   walls: boolean;
   paint: string;
+  /** cor anterior enquanto o dono ainda está pintando a nova com o rolo */
+  old?: string;
   window: boolean;
   door: boolean;
   floor: FloorId;
@@ -430,11 +432,18 @@ export class Store3D {
     const ids = [...Store3D.WALLS, 'F'];
     if (!old) {
       m.paint(2, this.natural, ids);
+      if (r.old) m.paint(2, () => 1, Store3D.WALLS);
       return;
     }
     if (r.walls === old.walls && r.paint === old.paint && r.op === old.op) return;
-    if (r.walls && old.walls && r.paint !== old.paint) m.paint(2, () => 1, Store3D.WALLS);
-    for (const ch of [0, 2] as const) m.settle(ch, this.natural, this.waveFrom, 3, { ids });
+    // lata de tinta nova: a parede inteira volta a ser "cor velha" e o dono pinta com o rolo
+    if (r.walls === old.walls && r.op === old.op) {
+      if (r.walls) m.paint(2, () => 1, Store3D.WALLS);
+      return;
+    }
+    // acabou de pintar por dentro: só arremata; a fachada continua manual
+    const l = r.walls !== old.walls ? Store3D.WALLS : ids;
+    for (const ch of [0, 2] as const) if (!r.old || ch === 0) m.settle(ch, this.natural, this.waveFrom, 3, { ids: l });
   }
 
   private wall(b: Builder, mat: THREE.Material, x0: number, z0: number, x1: number, z1: number, y0 = 0, y1 = LAY.H, collide = true): void {
@@ -484,10 +493,12 @@ export class Store3D {
     const b = new Builder();
     const paint = PAINTS.find((p) => p.id === r.paint)?.c ?? '#f6f4f2';
     // um material só: a pintura por baixo e o encardido por cima, misturados pela máscara
-    this.wallMat = k.surf('wallPaint', 'plaster', { color: r.walls ? paint : OLD_PAINT, rough: 1, envK: 0.5 });
+    this.wallMat = k.surf('wallPaint', 'plaster', { color: paint, rough: 1, envK: 0.5 });
     const ph = this.pele.wall(this.wallMat, OLD_PAINT, GRIME);
-    const pc = new THREE.Color(r.walls ? paint : OLD_PAINT);
-    if (!this.wallMat.color.equals(pc)) ph.recolor(pc);
+    // o rolo troca a cor velha pela nova onde passa (canal 2 da máscara)
+    this.wallMat.color.set(paint);
+    ph.holes(r.walls ? 0 : 1);
+    ph.oldColor.set(r.walls ? (PAINTS.find((p) => p.id === r.old)?.c ?? paint) : OLD_PAINT);
     const brick = k.surf('brickIn', 'brick', { rough: 1, envK: 0.2 });
     const con = k.surf('concreteWall', 'concrete', { rough: 1, color: '#d8d4cf' });
     const S = ownedStage(r);

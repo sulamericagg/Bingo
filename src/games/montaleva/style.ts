@@ -21,7 +21,8 @@ const CSS = `
 .ml-btn.ml-sm{min-height:40px;font-size:13px;border-radius:12px}
 .ml-btn.ml-sm.ic{width:40px}
 .ml-btn.on{background:#26303d;color:#fff}
-.ml-btn.round{border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 0 0 1.5px #d5dae1,0 3px 10px rgba(38,48,61,.06)}
+.ml-btn.round{border-radius:50%;background:rgba(255,255,255,.7);box-shadow:none}
+.ml-btn.ic{box-shadow:none}
 .ml-btn.round svg{width:22px;height:22px;stroke-width:2}
 .ml-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:#fff;font-size:13px;font-weight:600;box-shadow:0 1px 0 rgba(38,48,61,.05),0 3px 10px rgba(38,48,61,.07);white-space:nowrap}
 .ml-chip svg{width:16px;height:16px}

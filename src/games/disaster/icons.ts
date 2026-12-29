@@ -3,10 +3,18 @@
 import { ensureIconDefs } from '../../ui/icons';
 import type { DisasterId } from './scenarios';
 
-const INK = '#2a0b5c';
+const INK = '#1c2436';
 type G = 'gold' | 'cyan' | 'green' | 'red' | 'white' | 'orange' | 'rock' | 'silver' | 'violet' | 'pink';
+const COR: Record<G, string> = { gold: '#ffd052', cyan: '#5cc4ee', green: '#74c95c', red: '#e85a4c', white: '#f2f6fb', orange: '#f2a24a', rock: '#8d7f76', silver: '#b9c4d2', violet: '#9a86e0', pink: '#f08cb8' };
+/** forma cheia com contorno fino; traço aberto (sem Z) vira linha na própria cor, sem borda grossa */
 const sil = (shapes: string, g: G, w = 3): string =>
-  `<g fill="${INK}" stroke="${INK}" stroke-width="${w * 2}" stroke-linejoin="round" stroke-linecap="round">${shapes}</g><g fill="url(#bo-${g})">${shapes}</g>`;
+  (shapes.match(/<[^>]+>/g) ?? [])
+    .map((e) =>
+      e.startsWith('<path') && !/z/i.test(/ d="([^"]*)"/.exec(e)?.[1] ?? 'z')
+        ? `<g fill="none" stroke="${COR[g]}" stroke-width="${Math.max(2.6, w * 1.5)}" stroke-linejoin="round" stroke-linecap="round">${e}</g>`
+        : `<g fill="${g === 'rock' ? COR.rock : `url(#bo-${g})`}" stroke="${INK}" stroke-opacity=".55" stroke-width="1.1" stroke-linejoin="round">${e}</g>`,
+    )
+    .join('');
 const hl = (shapes: string, o = 0.5): string => `<g fill="#fff" opacity="${o}">${shapes}</g>`;
 const ink = (shapes: string): string => `<g fill="${INK}">${shapes}</g>`;
 
@@ -46,7 +54,7 @@ const ICONS: Record<Exclude<DzIcon, 'bolas'>, string> & { bolas?: string } = {
   enchente: sil('<path d="M24 5C24 5 12 19 12 27A12 12 0 0 0 36 27C36 19 24 5 24 5Z"/>', 'cyan') + sil('<path d="M4 40C10 36 14 44 20 40S30 44 36 40S42 40 44 40V44H4Z"/>', 'cyan', 2) + hl('<path d="M17 25C17 21 20 16 22 13L21 20C20 23 19 25 19 27Z"/>', 0.6),
   vulcao: sil('<path d="M4 42L18 16H30L44 42Z"/>', 'rock') + sil('<path d="M18 16C18 10 22 6 24 4C26 8 30 10 30 16L26 26L23 20L20 27Z"/>', 'orange', 2.4) + hl('<path d="M20 14C21 10 23 8 24 7L23 12Z"/>', 0.7),
   terremoto: sil('<path d="M4 26H44V42H4Z"/>', 'rock') + `<path d="M24 26L20 32L26 35L21 42" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>` + sil('<path d="M10 8L16 20M32 6L36 18M22 4V14"/>', 'gold', 1.5),
-  tornado: sil('<path d="M6 8H42C40 14 32 16 30 20C28 24 34 26 30 32C27 36 24 38 24 44C20 38 22 34 20 30C18 26 14 24 16 20C10 18 6 14 6 8Z"/>', 'silver') + `<g fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" opacity=".55"><path d="M12 12H36M16 19H30M20 27H30"/></g>`,
+  tornado: `<g fill="none" stroke-linecap="round"><path d="M7 9C14 13 34 13 41 9" stroke="#e6ecf4" stroke-width="5"/><path d="M11 17C17 20.5 30 20.5 36 17" stroke="#c9d3e0" stroke-width="4.6"/><path d="M16 24.5C20 27 30 27 33 24.5" stroke="#aebacb" stroke-width="4.2"/><path d="M20 31.5C22 33 28 33 30 31.5" stroke="#95a3b7" stroke-width="3.8"/><path d="M22.5 37.5C23.5 38.5 25.5 38.5 26.5 37.5" stroke="#8090a6" stroke-width="3.4"/><path d="M12 43.5H35" stroke="#b08a5c" stroke-width="3" opacity=".8"/></g>`,
   meteoros: sil('<circle cx="30" cy="30" r="10"/>', 'orange') + sil('<circle cx="14" cy="14" r="5"/>', 'orange', 2.4) + `<path d="M22 22L8 8M36 22L42 14M22 38L12 44" stroke="#ffb03a" stroke-width="3" stroke-linecap="round"/>` + hl('<circle cx="27" cy="26" r="3"/>', 0.7),
   meteoro: sil('<circle cx="28" cy="28" r="15"/>', 'red') + `<path d="M16 16L4 4M22 12L14 2M12 22L2 14" stroke="#ff9a2e" stroke-width="3.4" stroke-linecap="round"/>` + ink('<circle cx="24" cy="30" r="3"/><circle cx="33" cy="24" r="2.4"/>') + hl('<circle cx="22" cy="22" r="4"/>', 0.6),
   avalanche: sil('<path d="M2 42L20 10L30 24L36 16L46 42Z"/>', 'silver') + sil('<path d="M14 22L20 10L26 20L22 18L18 23Z"/>', 'white', 1.5) + sil('<circle cx="36" cy="36" r="5"/><circle cx="26" cy="38" r="4"/>', 'white', 2),

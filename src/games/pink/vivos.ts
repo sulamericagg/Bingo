@@ -72,6 +72,15 @@ export class Vivos {
     d.hold = Math.max(d.hold, s);
   }
 
+  private lasers: { m: THREE.Mesh; t: number }[] = [];
+  /** o leitor acende vermelho quando o produto cruza o vidro */
+  scan(f: FurnLike): void {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    m.position.set(SCAN, 0.9795, 0.02);
+    f.g.add(m);
+    this.lasers.push({ m, t: 0 });
+  }
+
   /** compras na esteira: `done` = quantas já passaram no leitor (null = ninguém) */
   belt(f: FurnLike, who: unknown, basket: Product[], done: number): void {
     if (!f.model.belt) return;
@@ -187,6 +196,16 @@ export class Vivos {
   }
 
   update(dt: number, furn: readonly unknown[]): void {
+    for (let i = this.lasers.length - 1; i >= 0; i--) {
+      const l = this.lasers[i];
+      l.t += dt;
+      (l.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, Math.sin(Math.min(1, l.t / 0.36) * Math.PI)) * 0.9;
+      if (l.t < 0.36) continue;
+      l.m.removeFromParent();
+      l.m.geometry.dispose();
+      (l.m.material as THREE.Material).dispose();
+      this.lasers.splice(i, 1);
+    }
     for (const [f, d] of this.doors) {
       const want = d.hold > 0 ? 1 : 0;
       d.hold -= dt;

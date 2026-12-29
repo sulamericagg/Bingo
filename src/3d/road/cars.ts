@@ -254,12 +254,63 @@ export interface Car {
   root: THREE.Group;
   wheels: THREE.Object3D[];
   r: number;
+  /** caminhãozinho de baú */
+  box?: boolean;
+  /** troca a cor da lataria (só os carros do trânsito) */
+  paint?: (hex: number) => void;
 }
 const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
-const COLS = [0xb3271e, 0xdad6cc, 0x2a5f9e, 0x3f4650, 0xc9952a, 0x2f6a4a];
-/** carro nº i do trânsito */
+/** cores de frota de verdade: quase tudo branco, prata, cinza e preto; as outras são poucas e apagadas (cor viva entrega defeito) */
+const FLEET: [number, number][] = [
+  [0xd3d1ca, 22], [0x9da0a1, 20], [0x74777a, 13], [0x4a4d50, 11], [0x232528, 13], [0xb4aa97, 5], [0x5f2623, 5], [0x2b394c, 5], [0x3c4a42, 2], [0x51483f, 2], [0x55616b, 2],
+];
+const BOXES: [number, number][] = [[0xd3d1ca, 70], [0x9da0a1, 14], [0x3f4c5e, 8], [0x6a3a34, 8]];
+/** cor da frota para um sorteio r (0..1), com o tom um pouco diferente em cada carro */
+export function fleetColor(r: number, boxTruck = false): number {
+  const L = boxTruck ? BOXES : FLEET;
+  let k = (r % 1) * L.reduce((a, c) => a + c[1], 0);
+  let i = 0;
+  while (i < L.length - 1 && k >= L[i][1]) k -= L[i++][1];
+  const t = 0.92 + 0.14 * (k / L[i][1]);
+  const ch = (n: number) => Math.min(255, Math.round(((L[i][0] >> n) & 255) * t));
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+/** carro nº i do trânsito. Repinta com `car.paint(fleetColor(sorteio, car.box))` */
 export function buildTraffic(i: number): Car {
-  return buildRoadCar(KINDS[[0, 3, 1, 2, 0, 1][i % 6]], COLS[i % COLS.length], i);
+  const kind = KINDS[[0, 3, 1, 2, 0, 1][i % 6]];
+  const car = buildRoadCar(kind, KEY, i);
+  repaintable(car);
+  car.paint!(fleetColor((i * 0.618034 + 0.13) % 1, car.box));
+  return car;
+}
+/** cor-chave que nenhuma outra peça usa: marca quais pontos são lataria */
+const KEY = 0x5b6d7f;
+function repaintable(car: Car): void {
+  const c = new THREE.Color();
+  const q = (v: number) => Math.round(v * 65535);
+  c.setHex(KEY);
+  const [r, g, b] = [q(c.r), q(c.g), q(c.b)];
+  const skins: { at: THREE.BufferAttribute; ix: Uint32Array }[] = [];
+  car.root.traverse((o) => {
+    const at = (o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).geometry.attributes.color as THREE.BufferAttribute | undefined) : undefined;
+    if (!(at?.array instanceof Uint16Array)) return;
+    const a = at.array;
+    const ix: number[] = [];
+    for (let i = 0; i < a.length; i += 4) if (a[i] === r && a[i + 1] === g && a[i + 2] === b) ix.push(i);
+    if (ix.length) skins.push({ at, ix: Uint32Array.from(ix) });
+  });
+  car.paint = (hex) => {
+    c.setHex(hex);
+    for (const { at, ix } of skins) {
+      const a = at.array as Uint16Array;
+      for (const i of ix) {
+        a[i] = q(c.r);
+        a[i + 1] = q(c.g);
+        a[i + 2] = q(c.b);
+      }
+      at.needsUpdate = true;
+    }
+  };
 }
 /** carro do trânsito por tipo e cor (o furgão de escolta parte daqui); `id` escolhe a placa e quem dirige */
 export function buildRoadCar(kind: (typeof KINDS)[number], col: number, id = 90): Car {
@@ -282,7 +333,7 @@ export function buildRoadCar(kind: (typeof KINDS)[number], col: number, id = 90)
       put(s * 0.84, 1.92, 0.42, 0.24);
       put(s * 0.78, -1.78, 0.42, 0.44, true);
     }
-    return { root, wheels, r: 0.42 };
+    return { root, wheels, r: 0.42, box: true };
   }
   const L = LOOKS[kind];
   root.add(part((b) => body(b, L, col, id), 28, 0.12));
