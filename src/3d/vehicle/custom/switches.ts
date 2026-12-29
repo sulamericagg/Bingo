@@ -10,7 +10,7 @@ import { gripTo } from '../../model/hands';
 import { interiorPart, NAV } from './interior';
 import { tr } from './trim';
 
-export type Piece = 'radio' | 'hazard' | 'air' | 'lamp' | 'key' | 'window' | 'hand' | 'ret' | 'blink' | 'wiper' | 'horn' | 'nav' | 'glass';
+export type Piece = 'radio' | 'hazard' | 'air' | 'lamp' | 'key' | 'window' | 'hand' | 'ret' | 'blink' | 'wiper' | 'horn' | 'nav' | 'glass' | 'phone';
 export interface SwitchState {
   radio: boolean;
   hazard: boolean;
@@ -28,12 +28,14 @@ export interface SwitchState {
 /** colunas e fileiras do console, em metros (≈44 pontos de tela no celular deitado) */
 const STEP = 0.112;
 const X0 = 0.118;
-const ROW = [-0.172, -0.281];
+const ROW = [-0.166, -0.268];
 const GRID: [Piece, number, number][] = [['radio', 0, 0], ['hazard', 1, 0], ['air', 2, 0], ['lamp', 3, 0], ['key', 0, 1], ['window', 1, 1], ['hand', 2, 1], ['ret', 3, 1]];
 const at = (c: number, r: number): [number, number] => [X0 + (c - 1.5) * STEP, ROW[r]];
 /** face do console e altura do desenho sobre a peça */
 const FACE = 0.004;
 const OFF = new THREE.Color(0xcfd6dc).multiplyScalar(0.62);
+/** desenho escuro da tecla amarela */
+const INK = new THREE.Color(0x2a2008);
 const GREEN = new THREE.Color(0x58f08a);
 const RED = new THREE.Color(0xff4a2e);
 const AMBER = new THREE.Color(0xffc04a);
@@ -49,7 +51,7 @@ const panel = (b: Mb): void => {
   b.use(tr('escovado'), 0x8b929a);
   for (const [k, c, r] of GRID) {
     const [x, y] = at(c, r);
-    if (k === 'radio' || k === 'air' || k === 'lamp' || k === 'ret' || k === 'key') b.lathe([[0.0275, 0], [0.027, 0.004], [0.0235, 0.004], [0.023, 0]], 'z', x, y - 0.012, FACE, 32);
+    if (k === 'radio' || k === 'air' || k === 'lamp' || k === 'ret' || k === 'key') b.lathe([[0.0275, 0], [0.027, 0.004], [0.0235, 0.004], [0.023, 0]], 'z', x, y - 0.015, FACE, 32);
   }
 };
 const knob = (b: Mb): void => {
@@ -117,10 +119,10 @@ export class Switches {
       const [x, y] = at(c, r);
       const push = k === 'hazard' || k === 'window' || k === 'hand';
       const o = k === 'key' ? keyPart : push ? rocker(k === 'hand' ? 0xb98a12 : 0x24272c, k === 'hand' ? 0.05 : 0.044) : knob;
-      put(k, interiorPart(o, mat), deck, x, y - (push ? 0 : 0.012), FACE);
+      put(k, interiorPart(o, mat), deck, x, y - (push ? 0 : 0.015), FACE);
       // desenho: em cima da tecla, ou logo acima do botão giratório
-      const h = push ? 0.0145 : 0.011;
-      const cy = push ? y : y + 0.03;
+      const h = push ? 0.019 : 0.0165;
+      const cy = push ? y : y + 0.031;
       const z = push ? 0.0152 : 0.0042;
       for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
         pos.push(x + (u * 2 - 1) * h, cy + (v * 2 - 1) * h, z);
@@ -139,18 +141,19 @@ export class Switches {
     deck.add(this.icons);
     put('blink', interiorPart(stalk(1), mat), this.root, wheel[0] + 0.05, wheel[1] - 0.02, wheel[2] + 0.055);
     put('wiper', interiorPart(stalk(-1), mat), this.root, wheel[0] - 0.05, wheel[1] - 0.02, wheel[2] + 0.055);
-    const mark = (n: Piece, x: number, y: number, z: number, to: THREE.Object3D) => {
-      const o = new THREE.Object3D();
-      o.position.set(x, y, z);
-      to.add(o);
-      this.p[n] = this.spin[n] = o;
-    };
-    mark('horn', wheel[0], wheel[1], wheel[2] - 0.05, this.root);
-    mark('nav', 0, 0, 0, deck);
-    mark('glass', 1.19, 2.72, 5.02, this.root);
+    this.mark('horn', wheel[0], wheel[1], wheel[2] - 0.05, this.root);
+    this.mark('nav', 0, 0, 0, deck);
+    this.mark('glass', 1.19, 2.72, 5.02, this.root);
     // mão que chega na peça: dedo para a frente, punho para trás e para baixo
     this.grip = new THREE.Object3D();
     this.root.add(this.grip);
+  }
+  /** ponto que responde ao toque sem peça própria (tela, vidro, telefone) */
+  mark(n: Piece, x: number, y: number, z: number, to: THREE.Object3D): void {
+    const o = new THREE.Object3D();
+    o.position.set(x, y, z);
+    to.add(o);
+    this.p[n] = this.spin[n] = o;
   }
   /** desenhos (svg com currentColor) para o atlas dos botões */
   draw(svg: Partial<Record<Piece, string>>): void {
@@ -179,7 +182,7 @@ export class Switches {
   /** ponto da peça que o dedo procura e a mão alcança */
   private tip(n: Piece, out: THREE.Vector3): THREE.Vector3 {
     const s = n === 'blink' ? 0.215 : n === 'wiper' ? -0.215 : 0;
-    return this.p[n].localToWorld(out.set(s, s ? 0.034 : 0, n === 'nav' || n === 'horn' || n === 'glass' ? 0 : 0.02));
+    return this.p[n].localToWorld(out.set(s, s ? 0.034 : 0, n === 'nav' || n === 'horn' || n === 'glass' || n === 'phone' ? 0 : 0.02));
   }
   /** peça mais perto do dedo; `up` = tocou acima do meio dela */
   pick(cam: THREE.Camera, W: number, H: number, x: number, y: number): { n: Piece; up: boolean } | null {
@@ -192,7 +195,7 @@ export class Switches {
       const px = ((_v.x + 1) / 2) * W;
       const py = ((1 - _v.y) / 2) * H;
       // a peça vale um círculo de 23 pontos ou mais; navegador, buzina e vidro são maiores
-      const [rx, ry] = n === 'nav' ? [H * 0.16, H * 0.1] : n === 'horn' ? [H * 0.09, H * 0.075] : n === 'glass' ? [H * 0.13, H * 0.2] : [Math.max(23, H * 0.056), Math.max(23, H * 0.056)];
+      const [rx, ry] = n === 'nav' ? [H * 0.16, H * 0.1] : n === 'horn' ? [H * 0.09, H * 0.075] : n === 'phone' ? [H * 0.1, H * 0.065] : n === 'glass' ? [H * 0.13, H * 0.2] : [Math.max(23, H * 0.056), Math.max(23, H * 0.056)];
       const d = Math.hypot((x - px) / rx, (y - py) / ry);
       if (d < bd) {
         bd = d;
@@ -206,7 +209,7 @@ export class Switches {
     if (n === 'horn' || n === 'blink' || n === 'wiper') return null;
     const g = this.grip;
     this.root.worldToLocal(this.tip(n, g.position));
-    const h = n === 'glass' ? 0 : 1;
+    const h = n === 'glass' || n === 'phone' ? 0 : 1;
     const s = h ? 1 : -1;
     g.position.z -= 0.03;
     gripTo(g, h ? -1 : 1, g.position.clone(), [s * 0.75, 0.45, 0.35], [s * 0.18, -0.3, -1]);
@@ -232,7 +235,7 @@ export class Switches {
     this.paint('lamp', q.lamp ? GREEN : OFF);
     this.paint('key', q.key ? GREEN : AMBER);
     this.paint('window', q.window > 0.02 ? GREEN : OFF);
-    this.paint('hand', q.hand ? RED : OFF);
+    this.paint('hand', q.hand ? RED : INK);
     this.paint('ret', q.ret ? GREEN : OFF);
   }
   /** segundos com a tecla do vidro apertada */

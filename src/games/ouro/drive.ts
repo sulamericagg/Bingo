@@ -25,6 +25,7 @@ import { type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
 import { Atmos } from '../garimpo/atmos';
 import { G } from './glyphs';
 import { drawNav } from './nav';
+import { type Alert, Phone } from './phone';
 import type { TrailerParts } from '../garimpo/models/trailers';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
@@ -34,6 +35,7 @@ import { buildCart, dye, haulOf, type Cart, type Haul } from './loads';
 import type { Mates } from './mates';
 import { limitAt, route, slotLat, START } from './route';
 import { Arrows } from '../../3d/road/arrows';
+import { Radars } from '../../3d/road/radar';
 import type { Box } from '../../3d/road/solids';
 import { BackCam } from '../../3d/vehicle/backcam';
 import { Tailing } from '../../3d/road/escort';
@@ -86,6 +88,12 @@ export class Drive {
   crank = 0;
   /** aproximação do navegador: 0 longe … 2 perto */
   zoom = 1;
+  /** telefone do painel: aviso de radar e de posto */
+  readonly phone = new Phone([0.905, 2.475, 5.2], 0.36);
+  radars!: Radars;
+  alert: Alert | null = null;
+  /** passou no radar tantos km/h acima do limite */
+  onFlash: ((over: number, limit: number) => void) | null = null;
   /** rádio ligado (só para o botão da cabine) */
   radio = false;
   road!: Road;
@@ -160,6 +168,8 @@ export class Drive {
     scene.add(this.hemi, this.sun, this.sun.target);
     this.atmos = new Atmos(renderer, scene, this.camera, this.sun, this.hemi, tier, '#6a7048', 0.0021 / FOG_OF[tier]);
     this.truck = buildHauler(look);
+    this.truck.sw.root.add(this.phone.root);
+    this.truck.sw.mark('phone', 0, 0, 0, this.phone.root);
     this.truck.sw.draw({ radio: G.music, hazard: G.hazard, air: G.air, lamp: G.lamp, key: G.key, window: G.window, hand: G.hand, ret: G.ret });
     scene.add(this.truck.root);
     const { truck } = this;
@@ -279,6 +289,7 @@ export class Drive {
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
     this.front = new TailStop(road, this.group, road.L + 172);
     this.arrows = new Arrows(this.group, road);
+    this.radars = new Radars(road, this.group, (s) => limitAt(road, s), places.solids, rig.s);
     this.hour = job.hour;
     this.sky = job.sky;
     this.rain = 0;
@@ -381,6 +392,7 @@ export class Drive {
       this.escort.hold = rig.s > this.road.L - 60 ? 34 : !rig.coupled || this.load < 1 ? 24 : 0;
       this.escort.pose(dt, this.blink, this.hazard, this.dark);
     }
+    this.warn(dt);
     this.tail.update(rig.s, dt);
     if (rig.s > this.road.L - 520) this.front.update(rig.s, dt);
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, false, 1);
@@ -391,6 +403,19 @@ export class Drive {
     motor.set(dt, 'truck', this.crank > 0 ? 0.02 + 0.03 * Math.sin(this.crank * 60) : Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
   tons = 22;
+  /** radar à frente (ou posto, quando não há radar perto) e a foto de quem passa correndo */
+  private warn(dt: number): void {
+    const { rig, kmh } = this;
+    const front = rig.s + 5;
+    const over = this.radars.step(dt, front, rig.v > 0 ? kmh : 0, this.camera);
+    if (over > 0) this.onFlash?.(over, Math.round(kmh - over));
+    const r = rig.v >= 0 ? this.radars.next(front) : null;
+    if (r) this.alert = { kind: 'radar', m: r[0], limit: r[1], over: kmh > r[1] + 1 };
+    else {
+      const p = this.road.stops.find((q) => q.kind === 'station' && q.s - front > 20 && q.s - front < 800);
+      this.alert = p ? { kind: 'posto', m: p.s - front } : null;
+    }
+  }
   /** o que falta para engatar: 'setas' (ir até a frente dela), 'encaixe' (dar ré até o pino) ou nada */
   get aim(): 'setas' | 'encaixe' | null {
     const { rig } = this;
@@ -661,6 +686,7 @@ export class Drive {
     truck.sw.tick(dt, { radio: this.radio, hazard: this.hazard, air: truck.glass.defrost > 0, lamp: on, key: engine.running || this.crank > 0, window: truck.doors.open, hand: this.hand, ret: this.ret, blink: this.blink, wipe: truck.glass.wipe }, this.time % 0.76 < 0.4);
     truck.cluster.update(dt, { kmh, rpm: Math.min(1, engine.rpm / 2600), gear: name, fuel: this.fuel, temp: 0.5, tell: [this.hazard || this.blink < 0, this.hazard || this.blink > 0, on, false, rig.dmg > 40, truck.glass.fog > 0.3, truck.glass.wipe > 0, this.ctl.cruise > 0], km: rig.s / 1000, goal: this.goal }, this.dark);
     truck.nav.draw(dt, this.map);
+    this.phone.draw(dt, this.pts, this.alert);
   }
   private pts: [number, number, number][] = Array.from({ length: 16 }, () => [0, 0, 0]);
   map = (x: CanvasRenderingContext2D, w: number, h: number): void => {

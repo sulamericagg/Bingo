@@ -184,6 +184,17 @@ try {
   // volante solto e automático ligado: o rumo não pode mudar sozinho
   const st = await T(() => { const o = window.__ouro; return o.drive.road.stops.map((q) => ({ s: q.s, kind: q.kind, side: q.side, h: q.half })); });
   const gas = st.find((q) => q.kind === 'station');
+  // radar: aviso antes, foto e multa para quem passa acima do limite
+  const rq = await T((g) => window.__ouro.drive.radars.spots.find((q) => q.s < g - 420) ?? null, gas.s);
+  if (rq) {
+    const a = await T(async (s) => { const o = window.__ouro; await window.__T.drive({ v: 21.4, stop: s + 900, until: () => o.drive.rig.s > s - 135, path: [[0, -1.9]] }); return { al: o.drive.alert, hud: document.querySelector('.ot-alert').textContent, vis: !document.querySelector('.ot-alert').hidden }; }, rq.s);
+    ok('radar avisado antes, com distância e limite', a.al?.kind === 'radar' && a.vis && /\d+ m/.test(a.hud), JSON.stringify([rq, a]));
+    await shot('2-radar', 'fora');
+    await shot('3-radar-cabine', 'cabine');
+    const f = await T(async (s) => { const o = window.__ouro, d = o.drive; d.view = 'fora'; await window.__T.drive({ v: 21.4, stop: s + 900, until: () => d.rig.s > s - 45, path: [[0, -1.9]] }); const f0 = o.fines; for (let i = 0; i < 300 && d.rig.s < s + 3; i++) { d.rig.v = 27; window.__T.run(1); } return [f0, o.fines]; }, rq.s);
+    ok('radar fotografa e multa acima do limite', f[0] === 0 && f[1] > 0, JSON.stringify(f));
+    await shot('2-flash', 'fora');
+  } else console.log('- sem radar antes do posto nesta rota');
   const r1 = await T(async (s) => { const o = window.__ouro, T = window.__T; o.drive.fuel = 0.4; return T.drive({ v: 21.4, auto: true, stop: s - 150, until: () => o.drive.rig.s > s - 260, path: [[0, -1.9]] }); }, gas.s);
   ok('estrada até perto do posto', r1.dano === 0 && r1.desvio < 1.6, JSON.stringify(r1));
   const free = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; const y = g.tr.yaw, s0 = g.steer; T.wheel(0); T.run(40); const y1 = g.tr.yaw, v = g.v; if (!(o.drive.ctl.cruise > 0) && g.v > 3) T.tap('.ot-cruise'); T.run(20); const c0 = o.drive.ctl.cruise; T.tap('.ot-minus'); const c1 = o.drive.ctl.cruise; T.tap('.ot-plus'); const c2 = o.drive.ctl.cruise; T.run(60); return { gira: +(g.tr.yaw - y1).toFixed(5), volante: g.steer, km: [c0, c1, c2].map((x) => Math.round(x * 3.6)), mostra: document.querySelector('.ot-auto b').textContent }; });

@@ -102,6 +102,17 @@
 .ot-fuel.low{color:#ff6a4d}
 .ot-fuel.low s{background:#ff6a4d}
 .ot-snap .ot-hud,.ot-snap>.h3-wheel{visibility:hidden}
+/* aviso do caminho (radar, posto): pequeno, ao lado da régua */
+.ot-alert{position:absolute;left:calc(50% + 86px);bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px));display:flex;align-items:center;gap:4px;height:26px;padding:0 6px;border:0;border-radius:7px;pointer-events:auto;cursor:pointer;color:#fff;background:var(--ot-bg)}
+.ot-alert::before{content:'';position:absolute;inset:-9px 0}
+.ot-alert[hidden]{display:none}
+.ot-alert i{display:block;width:17px;height:17px;transition:transform .4s}
+.ot-alert .ot-g{width:100%;height:100%}
+.ot-alert.near i{transform:scale(1.35)}
+.ot-alert b{min-width:40px;font:700 14px/26px var(--font,'Fredoka',sans-serif);font-variant-numeric:tabular-nums}
+.ot-alert .ot-lim:empty{display:none}
+.ot-alert.over{background:rgba(200,30,20,.82)}
+.ot-open .ot-alert{left:calc(50% + 194px)}
 /* etiqueta do lugar: fina, parada, na borda */
 .ot-go{position:absolute;right:calc(var(--edge-r,10px) + 4px);top:calc(var(--edge-t,8px) + 234px);display:flex;align-items:center;gap:5px;height:28px;padding:0 10px 0 6px;border:0;border-radius:7px;pointer-events:auto;cursor:pointer;color:#ffcf4a;font:700 13.5px/28px var(--font,'Fredoka',sans-serif);white-space:nowrap;background:rgba(14,16,20,.6)}
 .ot-go::before{content:'';position:absolute;inset:-8px -6px}
@@ -139,6 +150,8 @@
 .ot-card{width:min(190px,48vw)}
 }
 @media (max-width:760px){
+.ot-alert,.ot-open .ot-alert{left:auto;right:calc(50% + 86px)}
+.ot-open .ot-alert{display:none}
 .ot-open .ot-dash{width:336px}
 .ot-open .ot-rule{grid-template-columns:38px 40px 40px 100px 40px 40px 38px}
 .ot-open .ot-rule .ot-b{width:auto}

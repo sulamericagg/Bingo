@@ -7,6 +7,7 @@ import { bindButton, type BoundButton } from '../../ui/touch';
 import { surfaceOf, type TouchClaimer } from '../../ui/touch/surface';
 import type { Piece } from '../../3d/vehicle/custom/switches';
 import { G, type Glyph } from './glyphs';
+import { type Alert, dist } from './phone';
 
 export type Stage = 'patio' | 'carga' | 'dirigir' | 'conta' | 'fim' | 'nada';
 export interface HudOn {
@@ -30,6 +31,8 @@ export interface HudOn {
   key(): void;
   win(): void;
   nav(): void;
+  /** telefone: som, só tela, desligado */
+  phone(): void;
   /** peça da cabine debaixo do dedo (só de dentro) e a mão que vai até ela */
   touch(x: number, y: number): { n: Piece; up: boolean } | null;
   reach(n: Piece): void;
@@ -60,6 +63,8 @@ export interface Dash {
   win: boolean;
   mirror: number;
   cab: boolean;
+  /** radar ou posto à frente (de fora da cabine aparece ao lado da régua) */
+  alert: Alert | null;
   /** pode engatar ou soltar a carreta agora? null = não mostra */
   hook: 'soltar' | 'engatar' | null;
 }
@@ -103,6 +108,7 @@ export class Hud implements TouchClaimer {
           <div class="ot-map x" data-touch-ignore role="button" aria-label="${t('ouro.zoom', 'Aproximar o mapa')}"><canvas width="264" height="198"></canvas><u class="ot-fuel">${G.fuel}<i><s></s></i></u></div>
           ${bt('ot-rad x', 'music', t('ouro.radio', 'Música'))}${bt('ot-air x', 'air', t('ouro.air', 'Ar no vidro'))}${bt('ot-horn x', 'horn', t('ouro.horn', 'Buzina'))}${bt('ot-key x', 'key', t('ouro.key', 'Chave de partida'))}${bt('ot-win x', 'window', t('ouro.window', 'Vidro da porta'))}${bt('ot-lamp', 'lamp', t('ouro.lamp', 'Farol'))}${bt('ot-br', 'right', t('ouro.right', 'Seta para a direita'))}</div>
       </div>
+      <button class="ot-alert" data-touch-ignore hidden aria-label="${t('ouro.phone', 'Avisos do caminho')}"><i></i><b></b><u class="ot-lim"></u></button>
       <button class="ot-go" data-touch-ignore hidden></button>`;
     root.appendChild(this.el);
     const q = (s: string) => this.el.querySelector(s) as HTMLElement;
@@ -136,6 +142,7 @@ export class Hud implements TouchClaimer {
     tap('.ot-wip', () => on.wiper());
     tap('.ot-more', () => (this.dashT > 0 ? this.close() : this.open()));
     tap('.ot-go', () => on.act());
+    tap('.ot-alert', () => on.phone());
     this.map = (q('.ot-map canvas') as HTMLCanvasElement).getContext('2d')!;
     this.box(q('.ot-box'));
     this.wheel = new SteerWheel(root, { zone: (x, y, r) => this.stage === 'dirigir' && x < r.width * 0.38 && y > r.height * (this.cab ? 0.5 : 0.32), grip: 45, back: 7.5, art: WHEEL, radius: () => Math.round(Math.max(52, Math.min(74, Math.min(root.clientHeight, root.clientWidth) * 0.17))) });
@@ -241,6 +248,7 @@ export class Hud implements TouchClaimer {
     this.wheel.setEnabled(s === 'dirigir');
     this.wheel.el.hidden = s !== 'dirigir';
     if (s !== 'dirigir') {
+      (this.el.querySelector('.ot-alert') as HTMLElement).hidden = true;
       this.off();
       this.close();
       this.cardK = '';
@@ -305,6 +313,19 @@ export class Hud implements TouchClaimer {
     this.cls('.ot-bl', 'blk', o.hazard || o.blink < 0);
     this.cls('.ot-br', 'blk', o.hazard || o.blink > 0);
     this.cls('.ot-fuel', 'low', o.fuel < 0.15);
+    const al = this.el.querySelector('.ot-alert') as HTMLElement;
+    const a = o.cab || this.stage !== 'dirigir' ? null : o.alert;
+    if (al.hidden !== !a) al.hidden = !a;
+    if (a) {
+      if (this.last.ak !== a.kind) {
+        this.last.ak = a.kind;
+        al.firstElementChild!.innerHTML = a.kind === 'radar' ? G.radar : G.fuel;
+      }
+      this.txt('.ot-alert b', dist(a.m));
+      this.txt('.ot-alert u', a.limit ? String(a.limit) : '');
+      this.cls('.ot-alert', 'over', !!a.over);
+      this.cls('.ot-alert', 'near', a.m < 250);
+    }
     const h = this.el.querySelector('.ot-hook') as HTMLElement;
     if (h.hidden !== !o.hook) h.hidden = !o.hook;
     this.cls('.ot-hk', 'on', o.hook === 'soltar');
@@ -390,6 +411,7 @@ export class Hud implements TouchClaimer {
     else if (n === 'blink') on.blink(up ? 1 : -1);
     else if (n === 'wiper') on.wiper();
     else if (n === 'nav') on.nav();
+    else if (n === 'phone') on.phone();
   }
   move(_e: PointerEvent, x: number, y: number): void {
     if (this.piece?.n === 'horn') return;
