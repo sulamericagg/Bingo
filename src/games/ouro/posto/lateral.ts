@@ -21,6 +21,8 @@ export interface LadoO {
   hora: number;
   /** já está no banquinho com o prato na mão: sem a chegada */
   sentado?: boolean;
+  /** a chapa vai no lugar do fogareiro (lanche.ts) */
+  lanche?: boolean;
 }
 /** o prato fica na mão, na altura do peito: a caixa e o chão ficam para a frente e para baixo dele */
 export const RECUO = new THREE.Vector3(0, -0.27, -0.62);
@@ -287,6 +289,10 @@ export class Lateral extends Salao {
     pano.position.set(0.34, 0, 0.03);
     pano.rotation.y = 0.5;
     g.add(f, lata, pano);
+    if (this.lado.lanche) {
+      f.visible = pano.visible = false;
+      lata.position.set(-0.45, 0, -0.03);
+    }
     cena.add(g);
     cena.traverse((o) => {
       const m = o as THREE.Mesh;

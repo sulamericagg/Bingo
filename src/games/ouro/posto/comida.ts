@@ -730,7 +730,8 @@ export class Copo {
 /** fiapos de vapor que sobem da comida quente; `sopro` empurra e apaga */
 export class Vapor {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  constructor(w: number, h: number) {
+  /** `cor` e `peso`: vapor claro por padrão; fumaça escura quando queima */
+  constructor(w: number, h: number, cor = '1.0, 0.96, 0.9', peso = 0.42) {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0), new THREE.ShaderMaterial({
       uniforms: { uT: { value: 0 }, uA: { value: 0 }, uS: { value: 0 } }, transparent: true, depthWrite: false,
       vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -738,7 +739,7 @@ export class Vapor {
         void main(){ vec2 p = vU; float y = p.y; p.x += (n3(vec3(y * 2.2 - uT * 0.32, uT * 0.12, 4.0)) - 0.5) * 0.55 * y + uS * y * y * 0.8;
           float a = fb(vec3(p.x * 4.4, y * 1.7 - uT * 0.42, uT * 0.1)), b = fb(vec3(p.x * 9.5 + 3.0, y * 2.9 - uT * 0.62, uT * 0.16 + 5.0));
           float f = smoothstep(0.36, 0.72, a * 0.62 + b * 0.42); float m = smoothstep(0.5, 0.12, abs(p.x - 0.5)) * smoothstep(0.0, 0.16, y) * smoothstep(1.0, 0.3, y) * smoothstep(0.0, 0.15, vU.x) * smoothstep(1.0, 0.85, vU.x);
-          gl_FragColor = vec4(vec3(1.0, 0.96, 0.9), f * m * uA * 0.42);
+          gl_FragColor = vec4(vec3(${cor}), f * m * uA * ${peso.toFixed(2)});
           #include <colorspace_fragment>
         }`,
     }));
