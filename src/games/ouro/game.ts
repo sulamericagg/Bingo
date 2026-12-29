@@ -232,6 +232,26 @@ export class Ouro implements MiniGameHandle {
 
   /* ------------------------------ entra na cena ------------------------------ */
   private shut(): { set(k: number): Promise<void>; open(): Promise<void> } {
+    const tela = conteudo.tela?.(this.wrap);
+    if (tela) {
+      let visto = performance.now();
+      return {
+        set: async (k) => {
+          tela.set(k);
+          // o ponteiro só anda se a tela respirar: um quadro de verdade a cada 100 ms, sem parar o trabalho à toa
+          if (performance.now() - visto < 100) return;
+          await new Promise((q) => requestAnimationFrame(() => setTimeout(q, 0)));
+          visto = performance.now();
+        },
+        open: async () => {
+          for (let i = 0; i < 2 && this.drive; i++) {
+            this.paint(1 / 60);
+            await new Promise((q) => requestAnimationFrame(q));
+          }
+          tela.open();
+        },
+      };
+    }
     const d = document.createElement('div');
     d.className = 'ot-shut';
     d.innerHTML = `${H3I.truck}<div class="ot-bar"><i></i></div>`;
@@ -266,6 +286,8 @@ export class Ouro implements MiniGameHandle {
     this.wrap.prepend(cv);
     this.cv = cv;
     const r = new THREE.WebGLRenderer({ canvas: cv, antialias: this.gov.tier >= 1, powerPreference: 'high-performance', stencil: false });
+    // conferir cada sombreador obriga a esperar a placa, um por um: só nos roteiros de teste
+    r.debug.checkShaderErrors = /debug$/.test(location.search);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.r = r;

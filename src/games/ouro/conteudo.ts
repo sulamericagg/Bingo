@@ -8,5 +8,7 @@ export interface Conteudo {
   completo: boolean;
   /** mapa grande, carregado sob demanda; nulo = as cidades e a estrada de freight.ts */
   mapa: null | (() => Promise<{ mapa: Mapa }>);
+  /** tela de entrada na estrada própria; sem isto, a de sempre (caminhão e barra) */
+  tela?: (host: HTMLElement) => { set(k: number): void; open(): void };
 }
 export const conteudo: Conteudo = { completo: false, mapa: null };
