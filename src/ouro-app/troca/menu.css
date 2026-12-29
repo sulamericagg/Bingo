@@ -17,6 +17,12 @@
 .oa-vaga>i svg{width:18px}
 .oa-vaga>i .of-logo{width:32px;height:32px}
 .oa-vaga>span{flex:1;min-width:0}
+/* foto do motorista (o span dela não estica como o do nome) */
+.oa-vaga>.oa-rosto{flex:none;margin-left:10px;border-radius:8px}
+.oa-vaga.com-rosto{position:relative}
+.oa-vaga.com-rosto>i{position:absolute;left:40px;bottom:4px;width:22px;height:22px;z-index:1}
+.oa-vaga.com-rosto>i .of-logo{width:22px;height:22px}
+.oa-vaga.com-rosto>span+span{margin-left:4px}
 .oa-vaga b{display:block;font:700 16px/1.15 var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .oa-vaga.vazia{min-height:50px;cursor:pointer}
 .oa-vaga.vazia b{font-weight:600;opacity:.62}

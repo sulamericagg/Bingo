@@ -56,7 +56,7 @@ export function cards(head: Part, b: NonNullable<Look['beard']>): Part[] {
     const tv = [0, 1, 2].map((k) => (e2[k] * du1 - e1[k] * du2) / det); // para o lado
     const ar = 0.5 * Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]);
     for (const z of zs) {
-      const dens = (z === 'mous' ? 860000 : 230000) * ar;
+      const dens = (z === 'mous' ? 1150000 : 420000) * ar;
       let n = Math.floor(dens) + (rnd() < dens % 1 ? 1 : 0);
       while (n-- > 0) {
         let r1 = rnd(), r2 = rnd();
@@ -79,7 +79,7 @@ export function cards(head: Part, b: NonNullable<Look['beard']>): Part[] {
         f = f.map((v) => v / fl);
         const L = len * (z === 'mous' ? (1 - 0.35 * st(30, 54, t)) * (0.62 + 0.38 * st(560, 525, x)) : 1) * (z === 'mous' ? 0.8 + rnd() * 0.4 : 0.75 + rnd() * 0.45) * (0.5 + 0.5 * d);
         const lift = z === 'mous' ? 0.24 : 0.42;
-        const wd = (z === 'mous' ? 0.72 : 0.78) * (0.003 + rnd() * 0.0016) * (0.7 + len * 22);
+        const wd = (z === 'mous' ? 0.55 : 0.5) * (0.003 + rnd() * 0.0016) * (0.7 + len * 22);
         const tw = (rnd() - 0.5) * 0.5;
         let sx = f[1] * nn[2] - f[2] * nn[1] + nn[0] * tw, sy = f[2] * nn[0] - f[0] * nn[2] + nn[1] * tw, sz = f[0] * nn[1] - f[1] * nn[0] + nn[2] * tw;
         const sl = Math.hypot(sx, sy, sz) || 1;

@@ -4,6 +4,7 @@
  *  build pelos arquivos de src/ouro-app/troca. Como gerar e o que muda: docs/OURO-APP.md
  * ============================================================ */
 import './base.css';
+import './elenco';
 import { App } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar } from '@capacitor/status-bar';

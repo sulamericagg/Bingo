@@ -7830,6 +7830,8 @@ export default {
   "ouro.cf.create": "Kur",
   "ouro.cf.dice": "Rastgele ad",
   "ouro.cf.home": "Merkez",
+  "ouro.cf.men": "Erkekler",
+  "ouro.cf.women": "Kadınlar",
   "ouro.cf.how": "Şirketin adı ne?",
   "ouro.cf.logo": "Logo",
   "ouro.cf.name": "Ad",

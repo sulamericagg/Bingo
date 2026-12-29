@@ -1,23 +1,19 @@
 /* ============================================================
- *  GENTE — RETRATO: rosto e ombros com fundo transparente. O elenco fixo já vem fotografado (retratos/*.webp, feitos por
- *  scripts/people/retratos.mjs); quem nasce de um número sorteado é fotografado na hora, uma vez só, e fica guardado.
+ *  GENTE — RETRATO: rosto e ombros com fundo transparente. O elenco fixo já vem fotografado (rostos.ts); quem nasce de um número sorteado é fotografado na hora, uma vez só, e fica guardado.
  * ============================================================ */
 import * as THREE from 'three';
 import { driverById } from './cast';
 import type { Look } from './look';
-import { Actor } from './motion';
+import { Actor, LID } from './motion';
 import { makePerson } from './person';
 
-const READY = import.meta.glob('./retratos/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** muda quando o desenho das pessoas muda: os guardados antigos deixam de valer */
-const STORE = 'gente-retratos-1';
+const STORE = 'gente-retratos-2';
 const live = new Map<string, Promise<string>>();
 export const SIZE = [384, 480] as const;
 
 /** endereço da imagem; `look` só para quem não é do elenco fixo */
 export function portrait(id: string, look?: Look): Promise<string> {
-  const u = READY[`./retratos/${id}.webp`];
-  if (u) return Promise.resolve(u);
   let p = live.get(id);
   if (!p) {
     const l = look ?? driverById(id)?.look;
@@ -55,7 +51,7 @@ function open(): NonNullable<typeof studio> {
   r.toneMapping = THREE.ACESFilmicToneMapping;
   const s = new THREE.Scene();
   // luz de estúdio: principal quente de lado, enchimento fraco e contorno frio por trás
-  const key = new THREE.DirectionalLight(0xffeedd, 2.6), back = new THREE.DirectionalLight(0xbfd6ff, 1.8), fill = new THREE.DirectionalLight(0xdfe8ff, 0.5);
+  const key = new THREE.DirectionalLight(0xffeedd, 2.6), back = new THREE.DirectionalLight(0xbfd6ff, 3), fill = new THREE.DirectionalLight(0xdfe8ff, 0.5);
   key.position.set(-1.5, 2.4, 2.4);
   back.position.set(1.8, 2.3, -2);
   fill.position.set(2, 1.2, 2.2);
@@ -75,7 +71,7 @@ export async function shoot(l: Look, w: number = SIZE[0], h: number = SIZE[1]): 
   c.position.set(e.x + 0.42, e.y - 0.02, e.z + 1.62);
   a.look = c.position.clone();
   for (let i = 0; i < 50; i++) a.update(1 / 60);
-  p.face.blinkL = p.face.blinkR = 0.07;
+  p.face.blinkL = p.face.blinkR = LID;
   c.aspect = w / h;
   c.lookAt(e.x, e.y - 0.06, e.z - 0.06);
   c.updateProjectionMatrix();

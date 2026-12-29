@@ -16,6 +16,7 @@ import { busca, temRede } from '../servidor';
 import { esc, janela, svg, type Janela } from '../pecas';
 import arte from '../arte/menu.webp';
 import logo from '../arte/logo.webp';
+import { host as casa } from '../../games/ouro/host';
 import { COLORS, LOGOS, logoSvg } from '../../games/ouro/company/firm';
 import './menu.css';
 
@@ -126,6 +127,14 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     }
     const dia = s.born ? new Date(s.born).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
     b.innerHTML = `<i>${s.icon}</i><span><b>${esc(nome)}</b><small>${s.progressIcon ?? ''}${esc(s.progress ?? '')}<u>${esc(t('otapp.last', 'Jogou: {d}', { d: quando(s.last).toLowerCase() }))}</u></small>${dia ? `<u>${esc(t('otapp.born', 'Criada em {d}', { d: dia }))}</u>` : ''}</span>`;
+    // quem dirige nesta empresa
+    const rosto = o.brand?.(i)?.face ?? -1;
+    if (rosto >= 0) {
+      const f = casa().cast.driver(rosto, 46);
+      f.classList.add('oa-rosto');
+      b.classList.add('com-rosto');
+      b.firstElementChild!.after(f);
+    }
     const bt = (ic: 'lapis' | 'lixo' | 'ir', cls: string, rot: string, f: () => void) => {
       const q = document.createElement('button');
       q.className = cls;

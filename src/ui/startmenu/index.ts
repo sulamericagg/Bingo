@@ -122,7 +122,7 @@ export interface SmSlotsOpts {
   /** lixeira (com confirmação) */
   onDelete?(i: number): void;
   /** marca da empresa (Ouro Truck): a de agora, e a nova quando a pessoa edita */
-  brand?(i: number): { logo: string; color: string };
+  brand?(i: number): { logo: string; color: string; face?: number };
   onBrand?(i: number, b: { logo: string; color: string }): void;
   newLabel?: string;
   /** lápis de renomear no espaço selecionado (padrão: sim). O nome fica no aparelho (smSlotName). */

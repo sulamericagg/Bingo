@@ -7830,6 +7830,8 @@ export default {
   "ouro.cf.create": "만들기",
   "ouro.cf.dice": "무작위 이름",
   "ouro.cf.home": "본사",
+  "ouro.cf.men": "남성",
+  "ouro.cf.women": "여성",
   "ouro.cf.how": "회사 이름은 무엇인가요?",
   "ouro.cf.logo": "로고",
   "ouro.cf.name": "이름",
