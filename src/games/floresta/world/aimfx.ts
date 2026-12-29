@@ -121,12 +121,29 @@ export class AimFx {
     this.crackDecal = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), cm(this.texD));
     this.crackDecal.renderOrder = 5;
     this.crackDecal.visible = false;
+    // chão suave: a marca deita na forma do chão
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    pg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+    pg.setIndex([0, 3, 1, 1, 3, 2]);
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24), 3));
+    rg.setIndex([0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 3, 6, 7, 3, 7, 0, 0, 7, 4]);
+    this.patchRim = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide }));
+    this.patchCrack = new THREE.Mesh(pg, cm(this.tex));
+    for (const m of [this.patchRim, this.patchCrack]) {
+      m.renderOrder = 5;
+      m.visible = false;
+      m.frustumCulled = false;
+      scene.add(m);
+    }
     scene.add(this.outline, this.ghost, this.crackBox, this.crackDecal);
   }
 
   /** contorno da célula (x,y,z = canto mínimo); `through` = desenha por cima do chão (célula do terreno) */
   showOutline(x: number, y: number, z: number, through: boolean): void {
     const o = this.outline;
+    this.patchRim.visible = false;
     o.visible = true;
     o.position.set(x + 0.5, y + 0.5, z + 0.5);
     const m = o.material as THREE.LineBasicMaterial;
@@ -136,7 +153,32 @@ export class AimFx {
     }
     m.opacity = through ? 0.5 : 0.8;
   }
+  private patchRim: THREE.Mesh;
+  private patchCrack: THREE.Mesh;
+  /** célula do chão suave: moldura fina deitada no chão; `h` = altura nos cantos (−x−z, +x−z, +x+z, −x+z) */
+  showPatch(x: number, z: number, h: [number, number, number, number]): void {
+    this.outline.visible = false;
+    this.patchRim.visible = true;
+    const P = this.patchCrack.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const R = this.patchRim.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const X = [0, 1, 1, 0];
+    const Z = [0, 0, 1, 1];
+    const c = (h[0] + h[1] + h[2] + h[3]) / 4;
+    for (let i = 0; i < 4; i++) {
+      P.setXYZ(i, x + X[i], h[i] + 0.03, z + Z[i]);
+      R.setXYZ(i, x + X[i], h[i] + 0.03, z + Z[i]);
+      R.setXYZ(4 + i, x + X[i] * 0.95 + 0.025, h[i] * 0.95 + c * 0.05 + 0.03, z + Z[i] * 0.95 + 0.025);
+    }
+    P.needsUpdate = R.needsUpdate = true;
+  }
+  /** rachaduras na célula marcada do chão suave (0..1) */
+  crackPatch(k: number): void {
+    this.crackDecal.visible = this.crackBox.visible = false;
+    this.patchCrack.visible = k > 0;
+    this.tex.offset.x = Math.min(STAGES - 1, Math.floor(k * STAGES)) / STAGES;
+  }
   hideOutline(): void {
+    this.patchRim.visible = false;
     this.outline.visible = false;
   }
   /** cubo-fantasma onde o bloco vai entrar (verde = pode, vermelho = não) */
@@ -150,6 +192,7 @@ export class AimFx {
   }
   /** rachaduras num bloco (0..1); null esconde */
   crackBlock(x: number, y: number, z: number, k: number): void {
+    this.patchCrack.visible = false;
     this.crackDecal.visible = false;
     if (k <= 0) {
       this.crackBox.visible = false;
@@ -173,6 +216,7 @@ export class AimFx {
     this.texD.offset.x = Math.min(STAGES - 1, Math.floor(k * STAGES)) / STAGES;
   }
   hideCrack(): void {
+    this.patchCrack.visible = false;
     this.crackBox.visible = false;
     this.crackDecal.visible = false;
   }

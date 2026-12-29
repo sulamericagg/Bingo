@@ -328,7 +328,7 @@ export class VoxWorld {
   }
 
   surfaceAt(x: number, z: number): number {
-    if (this.cub) return this.cub.top(x, z);
+    if (this.cub) return this.cub.ground(x, z);
     const c = this.h.chunks.get(key(Math.floor(x / CH), Math.floor(z / CH)));
     if (!c) return this.h.gen.height(x, z);
     return c.hAt(x - c.x0, z - c.z0);

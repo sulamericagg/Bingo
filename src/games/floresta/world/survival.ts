@@ -42,7 +42,6 @@ const KEYMAP: Record<string, string> = { w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'Ke
 const _v = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _tip = new THREE.Vector3();
-const _c = new THREE.Color();
 /** alvo da grade: célula (x,y,z) que quebra e (px,py,pz) que recebe um bloco */
 interface Tgt {
   kind: 'block' | 'terr';
@@ -87,8 +86,6 @@ const ICO = {
   air: ISVG(`<circle cx="10" cy="10" r="6.5" fill="rgba(138,216,255,.55)" stroke="#2a0b5c" stroke-width="1.5"/><circle cx="8" cy="7.8" r="1.8" fill="#fff"/>`),
   airE: ISVG(`<circle cx="10" cy="10" r="3" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.2"/>`),
 };
-const NIGHT = new THREE.Color('#1a1848');
-const DUSK = new THREE.Color('#ff9a6a');
 
 const CSS = `
 .mi-stats{height:calc(var(--slot,38px) * .5 + 9px)}
@@ -147,7 +144,6 @@ export class Sandbox implements MundoAPI {
   private vmCache = new Map<string, THREE.Group>();
   private heldAnim = new HeldItem(this.vmRoot, { base: [0.4, -0.36, -0.62], rot: [-0.55, 0.35, 0.5], lag: 1, bob: 1.2, idle: 1 });
   private lastSwing = 0;
-  private stars: THREE.Points;
   private nightWas = false;
   private koT = 0;
   private hurtFlash = 0;
@@ -318,21 +314,6 @@ export class Sandbox implements MundoAPI {
     g.camera.add(depthClearer());
     g.handMesh.renderOrder = 24;
     g.arm.mesh.renderOrder = 23;
-    // estrelas
-    const n = 500;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const e = Math.random() * 0.9 + 0.1;
-      pos[i * 3] = Math.cos(a) * Math.cos(e) * 300;
-      pos[i * 3 + 1] = Math.sin(e) * 300;
-      pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * 300;
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
-    this.stars.frustumCulled = false;
-    g.scene.add(this.stars);
     // ganchos no jogo
     g.hurt = (n, why) => this.hurtPlayer(n, why);
     g.onMined = (counts, x, y, z) => this.mined(counts, x, y, z);
@@ -989,25 +970,8 @@ export class Sandbox implements MundoAPI {
       this.toast(night ? t('mundo.night', 'Anoiteceu… cuidado com os bichos bravos!') : t('mundo.morning', 'Bom dia!'), night ? 'warn' : 'good');
       this.bus.emit('dayChange', night);
     }
-    // céu e neblina
-    const bg = g.scene.background as THREE.Color;
-    const f = g.scene.fog as THREE.Fog;
-    const dusk = Math.max(0, 1 - Math.abs(s) * 4) * 0.35;
-    if (day < 1) {
-      const nk = (1 - day) * 0.9 * (1 - g.under);
-      bg.lerp(NIGHT, nk);
-      f.color.lerp(NIGHT, nk);
-    }
-    if (dusk > 0) {
-      bg.lerp(DUSK, dusk);
-      f.color.lerp(DUSK, dusk * 0.8);
-    }
-    (this.stars.material as THREE.PointsMaterial).opacity = Math.max(0, 1 - day * 1.6) * (1 - g.under);
-    this.stars.position.copy(g.camera.position);
-    // sol em órbita
-    const a = (this.dayT - 0.25) * Math.PI * 2;
-    g.sun.position.set(g.px + Math.cos(a) * 50, Math.max(5, Math.sin(a) * 70), g.pz + 18);
-    g.sun.color.copy(_c.set(0xfff2d8).lerp(DUSK, dusk * 1.5));
+    // o céu, o sol, a lua, as estrelas e a névoa saem da hora (atmos.ts)
+    g.hour = this.dayT * 24;
   }
 
   private stepStats(dt: number): void {
@@ -1178,7 +1142,9 @@ export class Sandbox implements MundoAPI {
     const tg = this.tgt;
     const hasLabel = !!lbl;
     if (tg && !this.aimMob && !this.aimEnt && !this.aimPiece) {
-      this.fx.showOutline(tg.x, tg.y, tg.z, tg.kind === 'terr');
+      const h = this.patchOf(tg);
+      if (h) this.fx.showPatch(tg.x, tg.z, h);
+      else this.fx.showOutline(tg.x, tg.y, tg.z, tg.kind === 'terr');
       if (bplace) {
         const ok = this.canPlace(tg.px, tg.py, tg.pz);
         this.fx.showGhost(tg.px, tg.py, tg.pz, ok);
@@ -1208,6 +1174,22 @@ export class Sandbox implements MundoAPI {
     const g = this.g;
     const REACH_B = 5;
     const bh = this.blocks.pick(cp.x, cp.y, cp.z, d.x, d.y, d.z, REACH_B);
+    const cub = g.world.cub;
+    if (cub) {
+      // o que se vê é o chão suave: mira na coluna onde o raio toca o chão, não no cubo escondido embaixo
+      const td = cub.ray(cp.x, cp.y, cp.z, d.x, d.y, d.z, REACH_B);
+      if (td >= 0) {
+        const hx = cp.x + d.x * td;
+        const hz = cp.z + d.z * td;
+        const x = Math.floor(hx + d.x * 0.02);
+        const z = Math.floor(hz + d.z * 0.02);
+        const S = cub.genTop(x, z);
+        const hy = cp.y + d.y * td;
+        const num = this.blocks.getBlock(x, S - 1, z);
+        if (cub.natural(x, z) && num && hy > S - 1.6 - Math.abs(d.y) * 0.1 && (!bh || !cub.natural(bh.x, bh.z) ? !bh || td < bh.dist + 0.05 : true))
+          return { kind: 'block', x, y: S - 1, z, px: x, py: S, pz: z, num, mat: 0, hx, hy, hz, n: _n.set(0, 1, 0), dist: td };
+      }
+    }
     const td = g.world.vox.ray(cp.x, cp.y, cp.z, d.x, d.y, d.z, REACH_B);
     if (bh && (td < 0 || bh.dist <= td + 0.05)) {
       return { kind: 'block', x: bh.x, y: bh.y, z: bh.z, px: bh.x + bh.nx, py: bh.y + bh.ny, pz: bh.z + bh.nz, num: bh.num, mat: 0, hx: 0, hy: 0, hz: 0, n: _n.set(bh.nx, bh.ny, bh.nz), dist: bh.dist };
@@ -1239,6 +1221,12 @@ export class Sandbox implements MundoAPI {
     return { kind: 'terr', x, y, z, px: x + fx, py: y + fy, pz: z + fz, num: 0, mat, hx, hy, hz, n: _n, dist: td };
   }
 
+  /** alvo é o bloco de cima de uma coluna natural (aparece como chão suave)? devolve a altura dos cantos */
+  private patchOf(tg: Tgt): [number, number, number, number] | null {
+    const c = this.g.world.cub;
+    if (!c || !c.natural(tg.x, tg.z) || tg.y !== c.genTop(tg.x, tg.z) - 1) return null;
+    return [c.groundV(tg.x, tg.z), c.groundV(tg.x + 1, tg.z), c.groundV(tg.x + 1, tg.z + 1), c.groundV(tg.x, tg.z + 1)];
+  }
   /** dá para pôr um bloco na célula? (vazia, fora do corpo do jogador, dentro do mundo) */
   private canPlace(x: number, y: number, z: number): boolean {
     const g = this.g;
@@ -1247,7 +1235,7 @@ export class Sandbox implements MundoAPI {
     // corpo do jogador: caixa 0,7 × 1,8
     if (x + 1 > g.px - 0.34 && x < g.px + 0.34 && z + 1 > g.pz - 0.34 && z < g.pz + 0.34 && y + 1 > g.py + 0.02 && y < g.py + 1.8) return false;
     // célula enterrada de vez no terreno: nada a fazer
-    if (g.world.vox.dens(x + 0.5, y + 0.5, z + 0.5) > 0.6) return false;
+    if (!g.world.cub && g.world.vox.dens(x + 0.5, y + 0.5, z + 0.5) > 0.6) return false;
     for (const p of this.builds.pieces) if (Math.abs(p.x - x - 0.5) < 0.9 && Math.abs(p.z - z - 0.5) < 0.9 && p.y > y - 0.9 && p.y < y + 1) return false;
     return true;
   }
@@ -1436,7 +1424,8 @@ export class Sandbox implements MundoAPI {
     this.brk.t += dt;
     g.swing = Math.max(g.swing, 0.35 + 0.65 * Math.abs(Math.sin(this.brk.t * 9)));
     const k = Math.min(1, this.brk.t / this.brk.need);
-    if (tg.kind === 'block') this.fx.crackBlock(tg.x, tg.y, tg.z, k);
+    if (this.patchOf(tg)) this.fx.crackPatch(k);
+    else if (tg.kind === 'block') this.fx.crackBlock(tg.x, tg.y, tg.z, k);
     else this.fx.crackSurface(_brkP.x, _brkP.y, _brkP.z, _brkN, k);
     if (this.holdCd <= 0) {
       this.holdCd = 0.22;
@@ -2169,7 +2158,6 @@ export class Sandbox implements MundoAPI {
     this.hideGhost();
     this.scr?.el.remove();
     this.hot.destroy();
-    this.g.scene.remove(this.stars);
     for (const tx of this.handTex.values()) tx.dispose();
     for (const m of this.vmCache.values()) disposeViewModel(m);
   }

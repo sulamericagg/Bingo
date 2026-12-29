@@ -58,6 +58,8 @@ export interface MeshJob {
   terr: Float32Array | null;
   /** bloco do terreno por célula P³ (cor da emenda), ou null */
   terrId: Uint16Array | null;
+  /** por coluna P²: topo natural coberto pelo chão suave do motor (−32768 = coluna que aparece em cubos), ou null */
+  nat?: Int16Array | null;
   /** canto mínimo do pedaço em coordenadas de bloco do mundo */
   ox: number;
   oy: number;
@@ -254,6 +256,7 @@ function faceVisible(ids: Uint16Array, solid: Uint8Array, n: number, j: number):
 
 function hardPass(job: MeshJob, solid: Uint8Array, bufs: Buf[], lights: number[]): void {
   const { ids, opt } = job;
+  const nat = job.nat ?? null;
   // máscara de faces sem chanfro (para o greedy): por face 6 × CS³ → chave
   const GM = new Int32Array(6 * CS * CS * CS);
   const vis = [false, false, false, false, false, false];
@@ -272,6 +275,18 @@ function hardPass(job: MeshJob, solid: Uint8Array, bufs: Buf[], lights: number[]
           const a = f >> 1;
           const s = f & 1 ? -1 : 1;
           vis[f] = faceVisible(ids, solid, n, i + s * STEP[a]);
+          // face que o chão suave já cobre: topo natural e degrau entre duas colunas naturais
+          if (vis[f] && nat && f !== 3) {
+            const own = nat[lx + PAD + P * (lz + PAD)];
+            if (own !== -32768) {
+              const wy = job.oy + ly;
+              if (f === 2) vis[f] = wy + 1 !== own;
+              else {
+                const o = nat[lx + PAD + (a === 0 ? s : 0) + P * (lz + PAD + (a === 2 ? s : 0))];
+                if (o !== -32768 && wy >= o) vis[f] = false;
+              }
+            }
+          }
           if (vis[f]) nv++;
         }
         if (!nv) continue;

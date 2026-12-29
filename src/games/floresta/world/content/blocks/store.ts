@@ -60,6 +60,8 @@ export class BlockStore {
   onSet: ((x: number, y: number, z: number, num: number, meta: number, c: BlockChunk, i: number) => void) | null = null;
   /** setBlock num pedaço que não existe (mundo de blocos: gera o terreno natural antes) */
   onMissing: ((cx: number, cy: number, cz: number) => void) | null = null;
+  /** mundo de blocos: altura natural da coluna que aparece como chão suave (−32768 = aparece em cubos) */
+  natTop: ((x: number, z: number) => number) | null = null;
   private fallQ: number[] = [];
 
   createBlockChunk(cx: number, cy: number, cz: number): BlockChunk {
@@ -276,7 +278,12 @@ export class BlockStore {
         terrId = null;
       }
     }
-    return { ids, meta, terr, terrId, ox, oy, oz, opt };
+    let nat: Int16Array | null = null;
+    if (this.natTop) {
+      nat = new Int16Array(P * P);
+      for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) nat[x + P * z] = this.natTop(ox - PAD + x, oz - PAD + z);
+    }
+    return { ids, meta, terr, terrId, nat, ox, oy, oz, opt };
   }
 
   /* ------------------------------ save (RLE) ------------------------------ */

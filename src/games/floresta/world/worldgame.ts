@@ -14,7 +14,8 @@ import { reportRun } from '../../../hub/registry';
 import type { QualitySettings, Tier } from '../../../core/quality';
 import { short } from '../data';
 import { handTexture, lambert, myHandColors, toolModel, windTime } from '../fps/models';
-import { LeafBurst, SkyDome, hitTreeShake, natureAnisotropy, natureTick } from '../../../3d/nature';
+import { disposeGfxCaches, WorldAtmos } from './atmos';
+import { LeafBurst, hitTreeShake, natureAnisotropy, natureTick } from '../../../3d/nature';
 import { Forearm } from '../../../3d/common/hand';
 import { CH, WATER_Y, type Camp } from './gen';
 import { WBIOMES, WSPECIES } from './biomes';
@@ -181,8 +182,6 @@ const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _c = new THREE.Color();
-const _fog = new THREE.Color();
-const _top = new THREE.Color();
 const _buoy = new CANNON.Vec3();
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
@@ -216,10 +215,12 @@ export class WorldGame {
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
   /** céu em degradê (topo do bioma → horizonte = neblina) */
-  private sky: SkyDome;
+  /** céu, luz, névoa e água dos módulos comuns */
+  atmos: WorldAtmos;
+  /** hora do céu (0..24); a sobrevivência anda o relógio */
+  hour = 10.5;
   /** folhas voando (corte de árvore) */
   private leaves: LeafBurst;
-  private skyTop = new THREE.Color(0x6ab8f0);
   private raf = 0;
   private last = 0;
   private paused = false;
@@ -307,7 +308,6 @@ export class WorldGame {
 
   phys: Phys;
   /** luz de preenchimento do mundo de blocos (null no terreno suave) */
-  private fill: THREE.AmbientLight | null = null;
   sb: Sandbox | null = null;
   introPending = false;
   /** destroços da nave (marco do início) */
@@ -370,14 +370,8 @@ export class WorldGame {
     natureAnisotropy(r);
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 400);
     this.scene.add(this.camera);
-    this.scene.fog = new THREE.Fog(0xcfeaf2, 30, 120);
-    this.scene.background = new THREE.Color(0xcfeaf2);
-
-    // luz quente: céu azulado em cima, rebatida esverdeada/terra embaixo, sol dourado
     this.hemi = new THREE.HemisphereLight(0xdff4ff, 0x5e6a34, 1.25);
     this.scene.add(this.hemi);
-    this.sky = new SkyDome();
-    this.scene.add(this.sky.mesh);
     this.leaves = new LeafBurst(this.scene, 220);
     this.sun = new THREE.DirectionalLight(0xfff0d0, 1.75);
     this.sun.castShadow = this.q.shadows;
@@ -386,11 +380,14 @@ export class WorldGame {
     sc.left = sc.bottom = -36;
     sc.right = sc.top = 36;
     sc.near = 1;
-    sc.far = 140;
-    this.sun.shadow.bias = -0.0015;
+    sc.far = 200;
+    this.sun.shadow.bias = -0.0008;
+    this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target);
 
+    this.atmos = this.makeAtmos(opts.tier);
     this.world = new World(this.scene, this.save, this.q, opts.tier);
+    this.world.setWater(this.atmos.water);
     this.leaves.ground = (x, z) => this.world.heightAt(x, z);
     // a cabana da serraria é do modo Lenhadores: no Mundo (sandbox) ela não existe (era "a casa que não devia
     // estar ali", bem onde a naveta cai) — vale também para mundos antigos; o chão plano do lugar fica
@@ -402,10 +399,6 @@ export class WorldGame {
     this.world.onUnload = (c) => this.phys.forgetChunk(c);
     this.world.onTops = (c) => this.phys.touchChunk(c);
     if (this.world.cub) {
-      // luz de preenchimento: num mundo de cubos metade das faces é parede — sem isto as que ficam de
-      // costas para o sol saem quase pretas (terra escura virava "bloco bugado")
-      this.fill = new THREE.AmbientLight(0xfff6e6, 0.55);
-      this.scene.add(this.fill);
       // mundo de blocos: degrau de 1 bloco sobe e desce andando (o olho suaviza); 2 blocos é parede
       const gr = this.fp.ground!;
       gr.stepUp = 1.05;
@@ -949,7 +942,7 @@ export class WorldGame {
     const dt = Math.max(0, Math.min(0.05, el / 1000)); // o 1º quadro pode vir com "now" anterior ao início
     const w0 = performance.now();
     this.step(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.atmos.render(dt);
     this.onSample?.(el, performance.now() - w0);
   };
   onSample: ((frameMs: number, workMs: number) => void) | null = null;
@@ -1011,7 +1004,6 @@ export class WorldGame {
     this.camera.updateMatrixWorld();
     this.updateSky(dt);
     this.sb?.update(dt);
-    this.updateDome();
     this.updateHud(dt);
     if (this.markerT > 0) {
       this.markerT -= dt;
@@ -2299,30 +2291,17 @@ export class WorldGame {
 
   private updateSky(dt: number): void {
     this.skyT -= dt;
-    const fogK = this.skyT <= 0 ? this.world.skyAt(this.cx(), this.cz(), _fog, _top) : 0;
     if (this.skyT <= 0) {
       this.skyT = 0.25;
-      const bg = this.scene.background as THREE.Color;
-      bg.lerp(_fog, 0.25);
-      const f = this.scene.fog as THREE.Fog;
-      f.color.copy(bg);
-      let far = (this.q.radius + 0.5) * CH * this.q.fogMul * Math.min(1.15, fogK);
-      // mundo de blocos: a neblina fecha antes da borda dos blocos já montados
-      if (this.world.cub) far = Math.min(far, this.world.cub.viewDist);
-      f.far += (far - f.far) * 0.3;
-      f.near = f.far * 0.35;
-      this.camera.far = f.far + 20;
-      this.camera.updateProjectionMatrix();
-      this.hemi.color.lerp(_top, 0.1);
-      this.skyTop.lerp(_top, 0.25);
-      const wb = WBIOMES[this.world.lastBest];
-      this.world.waterMat.color.lerp(_c.set(wb.water), 0.2);
+      const best = this.world.biomeAt(this.cx(), this.cz());
+      const wb = WBIOMES[best];
+      this.atmos.setBiome(wb.id);
       // bioma novo: aviso no topo
-      if (this.world.lastBest !== this.biome) {
+      if (best !== this.biome) {
         this.biomeT += 0.25;
         if (this.biomeT > 1 || this.biome < 0) {
           const first = this.biome < 0;
-          this.biome = this.world.lastBest;
+          this.biome = best;
           this.biomeT = 0;
           this.hud.set('biome', wb.name());
           if (!this.save.biomes.includes(this.biome)) this.save.biomes.push(this.biome);
@@ -2330,53 +2309,22 @@ export class WorldGame {
         }
       } else this.biomeT = 0;
     }
-    const cx = this.cx();
-    const cz = this.cz();
+    const at = this.atmos;
+    at.setHour(this.hour);
     this.underground(dt);
-    this.underwater();
-    this.sun.position.set(cx + 30, 60, cz + 18);
-    this.sun.target.position.set(cx, 0, cz);
+    at.cave = this.under;
+    // olhos dentro d'água: a turbidez, os raios de luz e as bolhas são do módulo comum
+    const cp = this.camera.position;
+    const wl = this.driving >= 0 ? -Infinity : this.world.waterLevel(cp.x, cp.z);
+    at.depth = cp.y < wl - 0.02 ? wl - cp.y : this.driving < 0 && this.world.vox.matAt(cp.x, cp.y, cp.z) === VM.Agua ? 0.8 : 0;
+    // sombra acompanha o jogador em passos de 1 m (não treme)
+    this.sun.target.position.set(Math.round(this.cx()), Math.round(this.py), Math.round(this.cz()));
+    this.sun.target.updateMatrixWorld();
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt);
       this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.5;
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.5;
     }
-  }
-
-  /** olhos debaixo d'água: neblina curta azul e um véu na tela (as bolhas de ar aparecem no HUD) */
-  private wetEl: HTMLDivElement | null = null;
-  private underwater(): void {
-    const cy = this.camera.position.y;
-    const wl = this.driving >= 0 ? -Infinity : this.world.waterLevel(this.camera.position.x, this.camera.position.z);
-    const wet = cy < wl - 0.02 || (this.driving < 0 && this.world.vox.matAt(this.camera.position.x, cy, this.camera.position.z) === VM.Agua);
-    if (wet) {
-      const f = this.scene.fog as THREE.Fog;
-      f.color.copy(this.world.waterMat.color).multiplyScalar(0.55);
-      (this.scene.background as THREE.Color).copy(f.color);
-      f.near = 0.5;
-      f.far = 16;
-      if (!this.wetEl) {
-        this.wetEl = document.createElement('div');
-        this.wetEl.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at center,rgba(40,120,200,.18),rgba(10,40,90,.5));transition:opacity .25s';
-        this.root.appendChild(this.wetEl);
-        this.offs.push(() => this.wetEl?.remove());
-      }
-    }
-    if (this.wetEl) this.wetEl.style.opacity = wet ? '1' : '0';
-    if (!wet && this.wasWet) this.skyT = 0; // sai d'água: a neblina normal volta já
-    this.wasWet = wet;
-  }
-  private wasWet = false;
-
-  /** céu: horizonte = cor do fundo/neblina (já com noite/caverna); topo = céu do bioma escurecendo junto */
-  private updateDome(): void {
-    const bg = this.scene.background as THREE.Color;
-    this.sky.horizon.copy(bg);
-    const k = Math.min(1, Math.max(0, (1 - this.dayLight) * 1.25) + this.under);
-    this.sky.top.copy(this.skyTop).lerp(bg, k);
-    this.sky.sunDir.copy(this.sun.position).sub(this.sun.target.position).normalize();
-    this.sky.sunCol.setRGB(1, 0.92, 0.75).multiplyScalar(this.dayLight * (1 - this.under));
-    this.sky.follow(this.camera);
   }
 
   /** no subsolo: escurece, neblina fechada e lanterna */
@@ -2397,19 +2345,6 @@ export class WorldGame {
     const night = 1 - this.dayLight;
     this.lantern.intensity = u * 1.3 + (torch ? 1.1 * Math.max(u, night) : 0);
     this.lantern.color.setHex(torch ? 0xffb060 : 0xffd8a0);
-    this.hemi.intensity = 1.25 * this.dayLight * (1 - u) + 0.62 * u;
-    if (this.fill) this.fill.intensity = 0.55 * this.dayLight * (1 - u) + 0.2 * u + 0.12 * (1 - this.dayLight) * (1 - u);
-    this.sun.intensity = 1.7 * (1 - u) * this.dayLight;
-    if (u > 0.01) {
-      const f = this.scene.fog as THREE.Fog;
-      _c.set('#2a2244');
-      f.color.lerp(_c, u);
-      (this.scene.background as THREE.Color).lerp(_c, u);
-      _top.set('#b8b0e0');
-      this.hemi.color.lerp(_top, u * 0.5);
-      f.far = f.far * (1 - u) + 72 * u;
-      f.near = f.far * (0.35 + 0.3 * u);
-    }
   }
   private coverT = 0;
   private covered = false;
@@ -2491,10 +2426,20 @@ export class WorldGame {
     else writeWorld(s);
   }
 
+  private makeAtmos(tier: Tier): WorldAtmos {
+    const far = (this.q.radius + 0.5) * CH * this.q.fogMul;
+    this.camera.far = far + 60;
+    this.camera.updateProjectionMatrix();
+    return new WorldAtmos(this.renderer, this.scene, this.camera, this.sun, this.hemi, tier, far, this.hour);
+  }
+
   setTier(tier: Tier, _s?: QualitySettings): void {
     const nq = wq(tier);
     Object.assign(this.q, nq);
     this.world.setNatureTier(tier);
+    this.atmos.dispose();
+    this.atmos = this.makeAtmos(tier);
+    this.world.setWater(this.atmos.water);
     this.renderer.setPixelRatio(nq.pr * this.resK);
     this.resize();
   }
@@ -2533,7 +2478,8 @@ export class WorldGame {
     this.sb?.dispose();
     this.wreck?.dispose();
     this.world.dispose();
-    this.sky.dispose();
+    this.atmos.dispose();
+    disposeGfxCaches();
     this.leaves.dispose();
     this.phys.dispose();
     this.renderer.dispose();
