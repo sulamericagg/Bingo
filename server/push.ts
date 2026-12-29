@@ -1,5 +1,5 @@
 /**
- * AVISOS DE CONVITE fora do jogo: Web Push (navegador e iPhone na Tela de Início) e FCM (app Android).
+ * AVISOS fora do jogo (convites e resposta da revisão do Estúdio): Web Push (navegador e iPhone na Tela de Início) e FCM (app Android).
  * Desligado enquanto os segredos não existirem — docs/CONTA.md, "Avisos". Nunca lança erro.
  *
  * O texto é montado AQUI, com frase fixa + apelido já moderado: ninguém escreve mensagem livre num aviso.
@@ -108,12 +108,12 @@ async function fcmToken(sa: { client_email: string; private_key: string }): Prom
   fcmTok = { t: j.access_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
   return fcmTok.t;
 }
-async function sendFcm(env: Env, s: PushSub, title: string, body: string, url: string): Promise<boolean> {
+async function sendFcm(env: Env, s: PushSub, title: string, body: string, url: string, tag: string): Promise<boolean> {
   const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT!) as { project_id: string; client_email: string; private_key: string };
   const r = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/messages:send`, {
     method: 'POST',
     headers: { authorization: 'Bearer ' + (await fcmToken(sa)), 'content-type': 'application/json' },
-    body: JSON.stringify({ message: { token: s.endpoint, notification: { title, body }, data: { url }, android: { priority: 'high', ttl: '1200s', notification: { tag: 'convite' } } } }),
+    body: JSON.stringify({ message: { token: s.endpoint, notification: { title, body }, data: { url }, android: { priority: 'high', ttl: '1200s', notification: { tag } } } }),
   });
   return r.status === 404;
 }
@@ -121,6 +121,21 @@ async function sendFcm(env: Env, s: PushSub, title: string, body: string, url: s
 /* ---------------- convite ---------------- */
 
 const LINK: Record<string, [string, RegExp]> = { voo: ['voo', /^[A-Z0-9]{5}$/], garimpo: ['garimpo', /^[A-Z0-9]{5}$/], cava: ['cava', /^[A-Z0-9]{5}$/], mundo: ['mundo', /^[A-Z0-9]{6}$/] };
+
+async function deliver(env: Env, subs: PushSub[], texts: Record<string, [string, string]>, url: string, tag: string, name = ''): Promise<void> {
+  await Promise.all(
+    subs.map(async (s) => {
+      const [t, b] = texts[pushLang(s.lang)];
+      const title = t.replace('{n}', name);
+      try {
+        const dead = s.kind === 'web' ? webPushOn(env) && (await sendWeb(env, s, JSON.stringify({ t: title, b, u: url }))) : fcmOn(env) && (await sendFcm(env, s, title, b, url, tag));
+        if (dead) await accounts(env).pushDrop(s.id);
+      } catch (e) {
+        console.warn('push falhou', s.kind, String(e).slice(0, 120));
+      }
+    }),
+  );
+}
 
 /** Quem chama já conferiu a amizade e os bloqueios. */
 export async function notifyInvite(env: Env, from: string, to: string, _kind: string, game?: string, code?: string): Promise<void> {
@@ -133,18 +148,35 @@ export async function notifyInvite(env: Env, from: string, to: string, _kind: st
     const name = safeName(cleanName(prof?.name) || 'Bloop');
     const l = game ? LINK[game] : undefined;
     const url = l && code && l[1].test(code) ? `./?${l[0]}=${code}` : './';
-    await Promise.all(
-      subs.map(async (s) => {
-        const [t, b] = TEXT[pushLang(s.lang)];
-        const title = t.replace('{n}', name);
-        try {
-          const dead = s.kind === 'web' ? webPushOn(env) && (await sendWeb(env, s, JSON.stringify({ t: title, b, u: url }))) : fcmOn(env) && (await sendFcm(env, s, title, b, url));
-          if (dead) await hub.pushDrop(s.id);
-        } catch (e) {
-          console.warn('push falhou', s.kind, String(e).slice(0, 120));
-        }
-      }),
-    );
+    await deliver(env, subs, TEXT, url, 'convite', name);
+  } catch (e) {
+    console.warn('push', String(e).slice(0, 120));
+  }
+}
+
+/* ---------------- resposta da revisão do Estúdio ---------------- */
+
+/** Frase fixa: o aviso aparece na tela bloqueada, então não diz o motivo nem o nome da criação. */
+const REVIEW: Record<string, [string, string]> = {
+  pt: ['Sua criação teve resposta!', 'Abra o sino do Bloop World para ver.'],
+  en: ['Your creation got an answer!', 'Open the bell in Bloop World to see it.'],
+  es: ['¡Tu creación tiene respuesta!', 'Abre la campana de Bloop World para verla.'],
+  de: ['Antwort zu deiner Kreation!', 'Öffne die Glocke in Bloop World.'],
+  fr: ['Ta création a une réponse !', 'Ouvre la cloche de Bloop World pour la voir.'],
+  it: ['La tua creazione ha una risposta!', 'Apri la campanella di Bloop World.'],
+  ja: ['作品にお返事がとどいたよ！', 'Bloop Worldのベルを見てね。'],
+  ko: ['작품에 답이 왔어요!', 'Bloop World의 종을 눌러 보세요.'],
+  ru: ['По твоей работе есть ответ!', 'Открой колокольчик в Bloop World.'],
+  tr: ['Eserine yanıt geldi!', 'Bloop World’de zile dokun.'],
+  id: ['Kreasimu mendapat jawaban!', 'Buka lonceng di Bloop World.'],
+  zh: ['你的作品有回复了！', '打开 Bloop World 的铃铛查看。'],
+};
+/** Respeita dormir, "não perturbe" e o limite por hora, como os convites. */
+export async function notifyReview(env: Env, author: string, item: string): Promise<void> {
+  try {
+    if (!webPushOn(env) && !fcmOn(env)) return;
+    const subs = await accounts(env).pushTargets(author, 'ugc:' + item);
+    if (subs.length) await deliver(env, subs, REVIEW, './', 'estudio');
   } catch (e) {
     console.warn('push', String(e).slice(0, 120));
   }

@@ -67,7 +67,7 @@ const panels: HubPanelDef[] = [];
 /** Jogos fora do ar a pedido do dono (o código continua no projeto): nem aparecem no menu, nem abrem por link. */
 const OFF = new Set(['cavafala', 'caca']);
 /** Vitrine: os jogos mais completos primeiro. Quem não está na lista vem depois, na ordem de registro. */
-const ORDER = ['garimpo', 'noites', 'jangada', 'mundo', 'mercadinho', 'pink', 'fabrica', 'disaster', 'volei', 'voo', 'anomalias', 'montaleva', 'cozinha', 'rally', 'orbit', 'tubo'];
+const ORDER = ['ouro', 'garimpo', 'noites', 'jangada', 'mundo', 'mercadinho', 'pink', 'fabrica', 'disaster', 'volei', 'voo', 'anomalias', 'montaleva', 'cozinha', 'rally', 'orbit', 'tubo'];
 const rank = (id: string): number => {
   const i = ORDER.indexOf(id);
   return i < 0 ? ORDER.length : i;

@@ -99,6 +99,8 @@ export interface Player {
 export interface Loot {
   id: number;
   k: string;
+  /** tora: de que árvore veio (a casca combina) */
+  sp?: number;
   n: number;
   x: number;
   y: number;
@@ -125,8 +127,14 @@ export interface Felled {
   /** direção da queda */
   a: number;
   hp: number;
+  /** golpes para virar toras */
+  hp0: number;
+  /** último golpe: metros a partir do corte */
+  at: number;
   age: number;
 }
+/** machadada em árvore: ângulo (mundo), altura do chão (m), fundura 0..1 */
+export type TreeBite = [a: number, y: number, d: number];
 
 export interface Creature {
   id: number;
@@ -189,6 +197,8 @@ export interface Ev {
   y?: number;
   /** máquina */
   v?: number;
+  /** árvore de onde a tora saiu */
+  sp?: number;
 }
 
 export interface Baby {
@@ -217,7 +227,8 @@ export interface Fire {
 }
 
 export type Action =
-  | { a: 'hit'; i: number }
+  | { a: 'hit'; i: number; y?: number; r?: number }
+  | { a: 'stump'; i: number; y?: number; r?: number }
   | { a: 'take'; i: number }
   | { a: 'chest'; i: number }
   | { a: 'baby'; i: number }
@@ -371,6 +382,10 @@ export class Sim {
   treeHit = new Map<number, number>();
   /** lado do entalhe (ângulo do primeiro golpe) */
   treeSide = new Map<number, number>();
+  /** onde cada machadada entrou (fica no toco até rebrotar) */
+  treeBites = new Map<number, TreeBite[]>();
+  /** machadadas no toco: golpes e quanto falta; `low` = já cortado rente ao chão */
+  stumps = new Map<number, { hit: number; low: boolean; b: TreeBite[] }>();
   nodeT: Int16Array;
   nodeHit = new Map<number, number>();
   chestOpen: Uint8Array;
@@ -686,7 +701,9 @@ export class Sim {
     if (p.faint > 0 && A.a !== 'cmd') return;
     switch (A.a) {
       case 'hit':
-        return this.hitTree(p, A.i);
+        return this.hitTree(p, A.i, A.y, A.r);
+      case 'stump':
+        return this.hitStump(p, A.i, A.y, A.r);
       case 'log':
         return this.hitLog(p, A.id);
       case 'take':
@@ -932,11 +949,11 @@ export class Sim {
     if (cart && isRes(l.k) && this.cartRoom(cart) >= l.n) {
       cart.load![l.k] = (cart.load![l.k] ?? 0) + l.n;
       this.verStruct++;
-      this.ev('pickup', { p: p.id, i: l.k, n: l.n, x: l.x, z: l.z, y: l.y, a: cart.id });
+      this.ev('pickup', { p: p.id, i: l.k, n: l.n, x: l.x, z: l.z, y: l.y, a: cart.id, sp: l.sp });
       return;
     }
     this.give(p, l.k, l.n);
-    this.ev('pickup', { p: p.id, i: l.k, n: l.n, x: l.x, z: l.z, y: l.y });
+    this.ev('pickup', { p: p.id, i: l.k, n: l.n, x: l.x, z: l.z, y: l.y, sp: l.sp });
   }
   /** joga 1 do que está na mão (arco). Com alvo: mira certinho (fogueira, amigo). */
   private throwHeld(p: Player, A: { yaw: number; pitch: number; tx?: number; ty?: number; tz?: number }): void {
@@ -1163,22 +1180,70 @@ export class Sim {
   }
 
   /* ------------------------------ árvores / nós / baús ------------------------------ */
-  hitTree(p: Player, i: number): void {
+  hitTree(p: Player, i: number, y?: number, r?: number): void {
     const t = this.w.trees[i];
     if (!t || this.treeT[i]) return;
     if (Math.hypot(t.x - p.x, t.z - p.z) > 3.6) return;
     const ax = bestAxe(p.slots.slice(0, HOT));
     if (p.swing > 0.1) return;
     p.swing = Math.min(0.35, ax.cd * 0.7);
-    this.chopTree(i, ax.pow, p.x, p.z, p.id);
+    const at = Math.atan2(p.x - t.x, p.z - t.z);
+    const off = Number.isFinite(r) ? Math.max(-1.3, Math.min(1.3, r!)) : 0;
+    this.chopTree(i, ax.pow, p.x, p.z, p.id, { a: at + off, y: Number.isFinite(y) ? Math.max(0.35, Math.min(1.45, y!)) : 0.72 * t.s });
   }
-  /** golpe (ou serra) vindo de (x,z) */
-  chopTree(i: number, pow: number, x: number, z: number, pid: string): void {
+  /** altura em que a árvore foi cortada (m do chão) */
+  stumpH(i: number): number {
+    const L = this.treeBites.get(i);
+    return L?.length ? L.reduce((m, b) => (b[2] > m[2] ? b : m))[1] : 0.67 * this.w.trees[i].s;
+  }
+  /** dá para cortar o toco? (já caiu, ainda não está rente e o tronco dela já virou tora) */
+  canStump(i: number): boolean {
+    return !!this.treeT[i] && !this.stumps.get(i)?.low && this.stumpH(i) > 0.34 && !this.felled.some((f) => f.i === i);
+  }
+  hitStump(p: Player, i: number, y?: number, r?: number): void {
     const t = this.w.trees[i];
-    const side = this.treeSide.get(i) ?? Math.atan2(x - t.x, z - t.z);
-    this.treeSide.set(i, side);
+    if (!t || !this.canStump(i) || Math.hypot(t.x - p.x, t.z - p.z) > 3.6) return;
+    const ax = bestAxe(p.slots.slice(0, HOT));
+    if (p.swing > 0.1) return;
+    p.swing = Math.min(0.35, ax.cd * 0.7);
+    const q = this.stumps.get(i) ?? { hit: 0, low: false, b: [] };
+    this.stumps.set(i, q);
+    const need = 2 + Math.round(t.s);
+    const d = (Math.min(ax.pow, need) / need) * 0.9;
+    const off = Number.isFinite(r) ? Math.max(-1.3, Math.min(1.3, r!)) : 0;
+    if (q.b.length) q.b[0][2] = Math.min(0.95, q.b[0][2] + d);
+    else q.b.push([Math.atan2(p.x - t.x, p.z - t.z) + off, Math.max(0.16, Math.min(0.3, Number.isFinite(y) ? y! : 0.22)), d]);
+    q.hit += ax.pow;
+    this.verTrees++;
+    this.ev('chop', { x: t.x, z: t.z, p: p.id, n: i, a: q.b[0][0], y: Math.min(1, q.hit / need), i: String(Math.round(q.b[0][1] * 100)) });
+    if (q.hit < need) return;
+    q.low = true;
+    // o pedaço tirado vira tora da mesma árvore
+    const n = Math.max(1, Math.round((this.stumpH(i) - 0.2) / 0.5));
+    for (let k = 0; k < n; k++) {
+      // cai para o lado, longe de quem corta e fora do toco
+      const a = Math.atan2(t.x - p.x, t.z - p.z) + (this.r() - 0.5) * 2;
+      const R = treeR(t) + 0.45;
+      this.spawnLoot('wood', 1, t.x + Math.sin(a) * R, this.w.height(t.x, t.z) + 0.5, t.z + Math.cos(a) * R, Math.sin(a) * 1.2, 1.6, Math.cos(a) * 1.2).sp = t.k;
+    }
+  }
+  /** golpe de machado no ponto `at`; sem `at` = máquina empurrando de (x,z) */
+  chopTree(i: number, pow: number, x: number, z: number, pid: string, at?: { a: number; y: number }): void {
+    const t = this.w.trees[i];
+    const a0 = at?.a ?? Math.atan2(x - t.x, z - t.z);
+    const y0 = at?.y ?? 0.6;
     const h = (this.treeHit.get(i) ?? 0) + pow;
-    this.ev('chop', { x: t.x, z: t.z, p: pid, n: i, a: side, y: Math.min(1, h / t.hp) });
+    // golpe perto de outro afunda o mesmo corte; longe abre um novo
+    const L = this.treeBites.get(i) ?? [];
+    const d = (Math.min(pow, t.hp) / t.hp) * 0.9;
+    const near = L.find((b) => Math.abs(b[1] - y0) < 0.14 && Math.abs(Math.atan2(Math.sin(b[0] - a0), Math.cos(b[0] - a0))) < 0.6);
+    if (near) near[2] = Math.min(0.95, near[2] + d);
+    else L.push([a0, y0, d]);
+    if (L.length > 8) L.shift();
+    this.treeBites.set(i, L);
+    const side = L.reduce((m, b) => (b[2] > m[2] ? b : m))[0];
+    this.treeSide.set(i, side);
+    this.ev('chop', { x: t.x, z: t.z, p: pid, n: i, a: near?.[0] ?? a0, y: Math.min(1, h / t.hp), i: String(Math.round((near?.[1] ?? y0) * 100)) });
     if (h < t.hp) {
       this.treeHit.set(i, h);
       this.verTrees++;
@@ -1188,9 +1253,12 @@ export class Sim {
     this.treeSide.delete(i);
     this.treeT[i] = this.night + 2;
     this.verTrees++;
-    // cai para longe de quem cortou, girando no entalhe
-    const a = Math.atan2(t.x - x, t.z - z);
-    this.felled.push({ id: this.nextId++, i, a, hp: Math.round(1 + t.s * 1.5), age: 0 });
+    // machado: tomba para o lado do corte, passando ao lado de quem cortou; máquina: para onde empurrou
+    const me = Math.atan2(x - t.x, z - t.z);
+    const off = Math.atan2(Math.sin(side - me), Math.cos(side - me));
+    const a = at ? me + (off < 0 ? -1 : 1) * Math.max(0.8, Math.abs(off)) : me + Math.PI;
+    const hp = Math.round(1 + t.s * 1.5);
+    this.felled.push({ id: this.nextId++, i, a, hp, hp0: hp, at: 0, age: 0 });
     this.verLoot++;
     this.ev('fell', { x: t.x, z: t.z, p: pid, n: i, a });
   }
@@ -1206,7 +1274,7 @@ export class Sim {
     const ax = bestAxe(p.slots.slice(0, HOT));
     if (p.swing > 0.1) return;
     p.swing = Math.min(0.35, ax.cd * 0.7);
-    this.chopLog(f, Math.max(1, ax.pow * 0.75), p.id);
+    this.chopLog(f, Math.max(1, ax.pow * 0.75), p.id, false, (p.x - t.x) * Math.sin(f.a) + (p.z - t.z) * Math.cos(f.a));
   }
   /** distância de (x,z) ao tronco caído */
   logGap(f: Felled, x: number, z: number): number {
@@ -1215,12 +1283,14 @@ export class Sim {
     const k = Math.max(0, Math.min(h, (x - t.x) * Math.sin(f.a) + (z - t.z) * Math.cos(f.a)));
     return Math.hypot(t.x + Math.sin(f.a) * k - x, t.z + Math.cos(f.a) * k - z);
   }
-  chopLog(f: Felled, pow: number, pid: string, _machine = false): void {
+  chopLog(f: Felled, pow: number, pid: string, _machine = false, at = 1.2): void {
     const t = this.w.trees[f.i];
     const h = 4.6 * t.s;
-    const mx = t.x + Math.sin(f.a) * h * 0.4;
-    const mz = t.z + Math.cos(f.a) * h * 0.4;
+    f.at = Math.max(0.4, Math.min(h * 0.7, at));
+    const mx = t.x + Math.sin(f.a) * f.at;
+    const mz = t.z + Math.cos(f.a) * f.at;
     f.hp -= pow;
+    this.verLoot++;
     this.ev('logchop', { x: mx, z: mz, p: pid, n: f.id });
     if (f.hp > 0) return;
     this.felled = this.felled.filter((q) => q !== f);
@@ -1253,7 +1323,8 @@ export class Sim {
         const x = t.x + Math.sin(f.a) * along + (this.r() - 0.5) * 0.8;
         const z = t.z + Math.cos(f.a) * along + (this.r() - 0.5) * 0.8;
         const sa = this.r() * TAU;
-        this.spawnLoot(id2, 1, x, gy(x, z), z, Math.sin(sa) * 1.2, 3 + this.r() * 2, Math.cos(sa) * 1.2, k * 0.04);
+        const l = this.spawnLoot(id2, 1, x, gy(x, z), z, Math.sin(sa) * 1.2, 3 + this.r() * 2, Math.cos(sa) * 1.2, k * 0.04);
+        if (id2 === 'wood') l.sp = t.k;
       }
     }
     this.ev('split', { x: mx, z: mz, p: pid, n: f.i, a: f.a });
@@ -1697,7 +1768,7 @@ export class Sim {
     // recompensa da manhã: brilhinhos no baú
     this.addStash('spark', 1 + Math.floor(this.survived / 3));
     // rebrota
-    for (let i = 0; i < this.treeT.length; i++) if (this.treeT[i] && this.treeT[i] <= this.night) this.treeT[i] = 0;
+    for (let i = 0; i < this.treeT.length; i++) if (this.treeT[i] && this.treeT[i] <= this.night) (this.treeT[i] = 0), this.treeBites.delete(i), this.stumps.delete(i);
     for (let i = 0; i < this.nodeT.length; i++) if (this.nodeT[i] && this.nodeT[i] <= this.night) this.nodeT[i] = 0;
     this.verTrees++;
     if (this.night % 3 === 1) {
@@ -2224,6 +2295,7 @@ export class Sim {
       diff: this.diff,
       helpers: this.helpers,
       tr: nz(this.treeT),
+      sl: [...this.stumps].filter(([, q]) => q.low).map(([i]) => i),
       nd: nz(this.nodeT),
       ch: nz(this.chestOpen),
       bb: this.babies.map((b) => (b.st === 2 ? [2, b.x, b.z] : [0, b.q])),
@@ -2253,6 +2325,7 @@ export class Sim {
       for (let i = 0; i + 1 < l.length; i += 2) if (l[i] < a.length) a[l[i]] = l[i + 1];
     };
     unz(this.treeT, o.tr);
+    for (const i of o.sl ?? []) if (this.treeT[i]) this.stumps.set(i, { hit: 9, low: true, b: [] });
     unz(this.nodeT, o.nd);
     unz(this.chestOpen, o.ch);
     o.bb.forEach((r, i) => {
@@ -2318,6 +2391,8 @@ export interface RunSave {
   tr: number[];
   nd: number[];
   ch: number[];
+  /** tocos já cortados rente ao chão (saves antigos não têm) */
+  sl?: number[];
   bb: number[][];
   sc: Struct[];
   lt: [string, number, number, number][];

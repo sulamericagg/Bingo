@@ -36,7 +36,7 @@ import { cavaMake } from './cava-ai';
 import { adminHub } from './admin-hub';
 import { sessionWho } from './auth';
 import { purchaseReport } from './purchases';
-import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarnings, ugcFav, ugcGet, ugcLike, ugcMine, ugcPublish, ugcReport, ugcScore, ugcThumb, ugcUnpublish, ugcUse } from './ugc';
+import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarnings, ugcFav, ugcGet, ugcLike, ugcMine, ugcOpen, ugcPublish, ugcReport, ugcReviewFile, ugcReviewOk, ugcReviews, ugcScore, ugcThumb, ugcUnpublish, ugcUse, ugcVersions, ugcVisibility } from './ugc';
 import { handleUgcAdmin } from './ugc-admin';
 import { cacaTile } from './caca-tiles';
 import { handleGames } from './games';
@@ -60,6 +60,24 @@ function corsHeaders(req: Request, url: URL): Record<string, string> {
     };
   }
   return {};
+}
+
+/**
+ * O ADM também abre e joga as criações de DENTRO do app (origem do APK, diferente da do servidor). Só o login e a
+ * revisão do Estúdio, só para as origens fixas do nosso app: nada de "*", de cookie nem de localhost com porta.
+ * Quem autoriza é a sessão (Bearer) conferida em cada rota; isto só deixa o navegador ler a resposta.
+ */
+const ADMIN_APP = /^\/api\/admin\/(login$|ugc\/)/;
+function adminCors(req: Request, path: string): Record<string, string> {
+  const origin = req.headers.get('origin') ?? '';
+  if (!ADMIN_APP.test(path) || !ALLOWED_ORIGINS.has(origin)) return {};
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-max-age': '86400',
+    vary: 'Origin',
+  };
 }
 
 type PublicHandler = (req: Request, env: Env) => Promise<Response>;
@@ -136,6 +154,12 @@ const PUBLIC: Record<string, PublicHandler> = {
   'POST /api/ugc/publish': ugcPublish,
   'GET /api/ugc/browse': ugcBrowse,
   'GET /api/ugc/get': ugcGet,
+  'GET /api/ugc/open': ugcOpen,
+  'GET /api/ugc/versions': ugcVersions,
+  'POST /api/ugc/visibility': ugcVisibility,
+  'GET /api/ugc/reviews': ugcReviews,
+  'POST /api/ugc/reviews/ok': ugcReviewOk,
+  'GET /api/ugc/review/file': ugcReviewFile,
   'GET /api/ugc/thumb': ugcThumb,
   'POST /api/ugc/like': ugcLike,
   'POST /api/ugc/fav': ugcFav,
@@ -220,7 +244,9 @@ async function adminGate(req: Request, env: Env, ctx: ExecutionContext, path: st
   const hub = adminHub(env);
   if (!(await hub.rate('adm:' + ip, 300, 60_000))) return json({ error: 'rate_limited', message: 'Muitas requisições ao painel. Espere 1 minuto.' }, 429);
   const mutating = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
-  const body = mutating ? await req.clone().text().catch(() => '') : '';
+  // anexo (foto/vídeo de até 20 MB): não duplica o arquivo na memória só para o registro
+  const file = /^\/api\/admin\/ugc\/item\/[^/]+\/file$/.test(path);
+  const body = file ? '"(arquivo)"' : mutating ? await req.clone().text().catch(() => '') : '';
   let res: Response;
   try {
     res = await handler();
@@ -246,11 +272,11 @@ async function adminGate(req: Request, env: Env, ctx: ExecutionContext, path: st
 }
 
 /** Despacha /api/admin/* (cada módulo faz o requireAdmin). Erros viram JSON em adminGate. */
-async function adminRoute(req: Request, env: Env, url: URL, path: string): Promise<Response> {
+async function adminRoute(req: Request, env: Env, ctx: ExecutionContext, url: URL, path: string): Promise<Response> {
   if (path.startsWith('/api/admin/social/')) return handleSocialAdmin(req, env, url);
   if (path === '/api/admin/feedback' || path.startsWith('/api/admin/feedback/')) return handleFeedbackAdmin(req, env, url);
   if (path.startsWith('/api/admin/home/')) return handleHomeAdmin(req, env, url);
-  if (path.startsWith('/api/admin/ugc/')) return handleUgcAdmin(req, env, url);
+  if (path.startsWith('/api/admin/ugc/')) return handleUgcAdmin(req, env, url, ctx);
   return handleAdminApi(req, env, url);
 }
 export { NightsRoom } from './nights';
@@ -273,7 +299,11 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
-    if (path === '/api/admin' || path.startsWith('/api/admin/')) return adminGate(req, env, ctx, path, () => adminRoute(req, env, url, path));
+    if (path === '/api/admin' || path.startsWith('/api/admin/')) {
+      const cors = adminCors(req, path);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+      return withHeaders(await adminGate(req, env, ctx, path, () => adminRoute(req, env, ctx, url, path)), cors);
+    }
 
     if (path === '/admin' || path === '/admin/' || path === '/admin/index.html') return adminPage();
 

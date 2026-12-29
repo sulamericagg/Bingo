@@ -1,0 +1,92 @@
+/* Vitrine do caminhão personalizável (dev): closes de cada peça. Usada por scripts/dev/ouro-shots.mjs */
+import * as THREE from 'three';
+import { setLod } from '../../src/3d/model/level';
+import { Grime } from '../../src/3d/surface/grime';
+import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
+import { LOOK_GOLD, LOOK_OLD, type TruckLook } from '../../src/3d/vehicle/custom/look';
+
+const q = new URLSearchParams(location.search);
+setLod(q.get('leve') ? 1 : 0);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFSoftShadowMap;
+r.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(r.domElement);
+const sc = new THREE.Scene();
+sc.background = new THREE.Color(0x9fc3e2);
+const hemi = new THREE.HemisphereLight(0xdcecff, 0x8a7a66, 1.7);
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.4);
+sun.position.set(6, 11, 13);
+sun.target.position.set(0, 1.5, 3.5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 30 });
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.012;
+const gr = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x6d6a66, roughness: 0.85 }));
+gr.rotation.x = -Math.PI / 2;
+gr.receiveShadow = true;
+sc.add(hemi, sun, sun.target, gr);
+const t0 = performance.now();
+const base = q.get('velho') ? LOOK_OLD : LOOK_GOLD;
+const t = buildHauler(base);
+const t1 = performance.now();
+const g = new Grime(t.root, { skip: t.inside, mat: t.paint.mat });
+g.fill(Number(q.get('sujo') ?? 0));
+const t2 = performance.now();
+sc.add(t.root);
+t.root.traverse((o) => {
+  if ((o as THREE.Mesh).isMesh) o.receiveShadow = true;
+});
+g.update(0.1);
+const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.03, 200);
+/** de onde, para onde, abertura */
+const V: Record<string, [number[], number[], number]> = {
+  frente: [[4.6, 2.3, 11.4], [0, 1.75, 3.6], 34],
+  lado: [[9.5, 2.0, 3.2], [0, 1.9, 2.6], 34],
+  volante: [[0.56, 2.72, 4.66], [0.56, 2.25, 5.12], 50],
+  painel: [[0.56, 2.52, 4.98], [0.56, 2.29, 5.34], 44],
+  meio: [[0.2, 2.45, 4.75], [0.02, 2.05, 5.3], 52],
+  largo: [[0.1, 2.75, 4.35], [0, 2.1, 5.4], 82],
+  banco: [[-0.02, 2.35, 5.2], [-0.56, 1.98, 4.42], 46],
+  costura: [[-0.42, 2.12, 4.78], [-0.52, 1.92, 4.5], 34],
+  pneu: [[2.35, 0.75, 5.35], [1.1, 0.55, 4.3], 38],
+  banda: [[1.5, 0.95, 5.35], [1.06, 0.62, 4.62], 40],
+  porta: [[0.2, 2.3, 4.6], [1.15, 1.95, 4.95], 60],
+  cama: [[0.0, 2.75, 5.1], [0, 2.05, 3.8], 70],
+  console: [[0.0, 2.3, 4.3], [0, 1.72, 4.75], 50],
+};
+const w = window as unknown as { __o: unknown };
+w.__o = {
+  info: { ms: Math.round(t1 - t0), sujeira: Math.round(t2 - t1) },
+  t, THREE, cam, g, sun, hemi,
+  views: Object.keys(V),
+  apply: (p: Partial<TruckLook>) => {
+    const a = performance.now();
+    t.apply({ ...t.look, ...p });
+    return Math.round(performance.now() - a);
+  },
+  show(v: string, W: number, H: number, hands = false) {
+    r.setSize(W, H);
+    t.cockpit.show(hands || v === 'olho', 0xf0a030);
+    t.cockpit.tick(0.2, { steer: 0.06, gauges: { kmh: 62, max: 120, rpm: 0.5, gear: '8', fuel: 0.7, temp: 0.4, load: 0.5 } });
+    for (let i = 0; i < 30; i++) t.cluster.update(0.1, { kmh: 62, rpm: 0.46, gear: 'D8', fuel: 0.72, temp: 0.42, tell: [false, true, true, false, false, false, true, true], km: 5.4, goal: '3 min' }, 0.2);
+    if (v === 'olho') {
+      t.root.updateMatrixWorld(true);
+      cam.fov = 62;
+      t.cockpit.camera(cam, 0, 0);
+    } else {
+      const [a, b, f] = V[v];
+      cam.position.fromArray(a);
+      cam.fov = f;
+      cam.lookAt(new THREE.Vector3().fromArray(b));
+    }
+    cam.aspect = W / H;
+    cam.updateProjectionMatrix();
+    t.cockpit.mirrorPass(r, sc, 3);
+    r.info.autoReset = false;
+    r.info.reset();
+    r.render(sc, cam);
+    return { tris: r.info.render.triangles, calls: r.info.render.calls };
+  },
+};

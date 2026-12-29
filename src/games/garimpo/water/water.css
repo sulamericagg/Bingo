@@ -1,8 +1,8 @@
 /* Garimpo — água: medidor (represa / tanque da lavadora), barra de itens e faixa de aviso */
-.gbw-chip{position:absolute;left:50%;top:calc(var(--edge-t,8px) + 104px);transform:translateX(-50%);z-index:20;pointer-events:none}
+.gbw-chip{position:absolute;right:calc(var(--edge-r,10px) + 4px);top:calc(var(--edge-t,8px) + 104px);z-index:20;pointer-events:none}
 .gbw-chip[hidden]{display:none}
 .gbw-chip .h3-m{width:32px;height:32px}
-.gb-tall .gbw-chip{top:calc(var(--edge-t,8px) + 160px)}
+.gb-tall .gbw-chip{right:calc(var(--edge-r,10px) + 62px)}
 /* itens de água na mão: fileira embaixo, no meio */
 .gbw-bar{position:absolute;left:50%;bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 12px);transform:translateX(-50%);z-index:21;display:flex;gap:16px}
 .gb-tall .gbw-bar{bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 200px*var(--s,1))}
