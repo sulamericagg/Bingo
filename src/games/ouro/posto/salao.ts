@@ -32,7 +32,7 @@ const FREGUESES: Look[] = [
   P({ age: 66, height: 1.7, weight: 0.65, mix: [0.8, 0.1, 0.1], tone: 0.15, traits: { round: 0.3, neckFat: 0.4, eyeBag: 0.3, noseVol: 0.2 }, hair: { id: 'short04', color: '#b9b2a8', grey: 0.9 }, brow: { id: 0, color: '#a39c92' }, wear: [{ id: 'shirt', a: '#8d8a72', b: '#5d6468', print: 'xadrez', roll: 0.4 }, { id: 'jeans', a: '#a9adb2' }, { id: 'shoes', a: '#6b6256' }] }),
 ];
 
-function tela(w: number, h: number, f: (x: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+export function tela(w: number, h: number, f: (x: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -43,7 +43,7 @@ function tela(w: number, h: number, f: (x: CanvasRenderingContext2D) => void): T
   return t;
 }
 /** peças de cor lisa juntas numa malha só */
-class Junta {
+export class Junta {
   private g: THREE.BufferGeometry[] = [];
   private c = new THREE.Color();
   add(g: THREE.BufferGeometry, cor: number, x = 0, y = 0, z = 0, ry = 0): this {
@@ -81,7 +81,7 @@ export class Salao {
   private tempo = 0;
   private n = 0;
   private morto = false;
-  constructor(private tier: Tier) {
+  constructor(protected tier: Tier) {
     this.patio();
     this.sala();
     this.rt = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType, samples: tier >= 2 ? 4 : 0 });
@@ -103,7 +103,7 @@ export class Salao {
     this.so.add(this.quad);
   }
   /* ---------------- lá fora ---------------- */
-  private patio(): void {
+  protected patio(): void {
     const S = this.fora;
     S.add(new THREE.Mesh(new THREE.SphereGeometry(70, 24, 12), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -137,7 +137,7 @@ export class Salao {
     S.add(pilar.fim({ roughness: 0.6 }));
   }
   /* ---------------- salão ---------------- */
-  private sala(): void {
+  protected sala(): void {
     const S = this.dentro;
     S.add(new THREE.HemisphereLight(0xffe2b8, 0x9a6a42, 2.1));
     const jan = new THREE.DirectionalLight(0xffcf96, 2.2);

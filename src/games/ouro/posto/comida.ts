@@ -194,7 +194,7 @@ export class Monte {
   private monta(): void {
     const { H, base, graos, o } = this;
     const P = base.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < N * N; i++) P.setY(i, H[i] > 0.0009 ? H[i] - o.tam * 0.34 : -0.004);
+    for (let i = 0; i < N * N; i++) P.setY(i, H[i] > 0.0009 ? H[i] - o.tam * 0.34 : -0.012);
     P.needsUpdate = true;
     base.geometry.computeVertexNormals();
     let n = 0;
@@ -725,7 +725,7 @@ export class Vapor {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   constructor(w: number, h: number) {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0), new THREE.ShaderMaterial({
-      uniforms: { uT: { value: 0 }, uA: { value: 1 }, uS: { value: 0 } }, transparent: true, depthWrite: false,
+      uniforms: { uT: { value: 0 }, uA: { value: 0 }, uS: { value: 0 } }, transparent: true, depthWrite: false,
       vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float uT; uniform float uA; uniform float uS; varying vec2 vU; ${RUIDO3}
         void main(){ vec2 p = vU; float y = p.y; p.x += (n3(vec3(y * 2.2 - uT * 0.32, uT * 0.12, 4.0)) - 0.5) * 0.55 * y + uS * y * y * 0.8;
