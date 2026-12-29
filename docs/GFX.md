@@ -327,6 +327,34 @@ Só existe no nível 3 (`motionBlurTaps > 0`) e obedece à chave **Ajustes > Gr�
 (`localStorage` `bo-motionblur`, padrão ligado). É desfoque de câmera por reprojeção de profundidade, com
 limite de comprimento e desligado em corte de câmera. Um jogo pode zerar com `env.post.motionBlur = 0`.
 
+## Asfalto, poça com luzes e barro (29/12, EM ANDAMENTO: parei aqui)
+
+O que está no código (`surface.ts`, `pbr.ts`, pista de teste em `demo.ts`, grupos `road`, `mud`, `mirage` em `scripts/qa/gfx.mjs`):
+
+- **Asfalto** (`pbrMaterial('asphalt')`): grão de poucos milímetros, sem pedra grande nem rachadura desenhada; ladrilho pensado
+  para 2 m (uv = metros × 0,5). Visto em folha no Alto: liso a 2 m, sem escama.
+- **Trilha de pneu**: `groundSurface(mat, q, sky, estado, { tracks: { lat: 'vGsW.x - 70.0', at: [-2.9, -1.0, 1.0, 2.9] } })`.
+  `lat`/`along` são expressões GLSL em metros (eixo da pista). Mais escura, mais lisa, junta água primeiro.
+- **Poça**: reflete a tabela do céu com as nuvens (mesma camada 2D do céu barato, em todos os níveis), o disco do sol e
+  as luzes registradas em `setGroundLight(i, pos, cor, força)` (até 4: farol de quem vem, poste), com risco comprido no molhado.
+  O farol do próprio veículo não entra (não reflete para quem dirige).
+- **Barro**: `groundSurface(mudMaterial(q), q, sky, estado, { mud: { displace: true }, tracks: { lat, at: [-1.02, 1.02] } })`.
+  Um `groundState()` próprio para a estrada de terra (ela seca mais devagar que o asfalto). `wet` 0 = seco e claro, 1 = barral:
+  o sulco afunda (`rut`, 16 cm), a água enche de baixo para cima, trechos de atoleiro ao longo da pista, panelas.
+  `mud.displace` desloca os vértices: a malha precisa de colunas no sulco (`mudLateral(meiaLargura, at)`), y local para cima.
+  `mudProfile(lat, along, wet, { at })` dá na CPU a mesma altura, lâmina d'água e umidade (para a roda afundar e atolar).
+  `wheelSpray(fx, roda, pos, dir, velocidade, wet, dt, { slip })` solta poeira no seco e torrão de lama no molhado.
+
+Estado da prova:
+
+- Primeira versão capturada (Alto e Mínimo, sem erro de shader): asfalto seco aprovado por mim; molhado tinha chuvisco de
+  pontos brancos e poça ESCURA na chuva (nuvem errada no horizonte); farol próprio não riscava a pista; barro reprovado
+  (parecia paralelepípedo molhado com faixa clara reta no lugar do sulco).
+- Segunda versão (a que está no código): refiz reflexo, luzes, trilha e todo o barro (sulco de verdade na malha). **Ainda
+  não foi vista em folha**: falta rodar `node scripts/qa/gfx.mjs 3,0 road,mud,mirage`, abrir os prints e ajustar.
+- Não feito: lama grudada no caminhão, rachadura de barro seco, miragem com antes e depois (grupo `mirage` criado, não rodado),
+  uso dentro do Ouro Truck (a equipe Brasil ainda não foi avisada da interface), medida de custo do barro por nível.
+
 ## Custo por nível
 
 Medido com `scripts/qa/gfx.mjs` na página de demonstração a 844×390 (chromium headless, renderização por

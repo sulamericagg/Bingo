@@ -50,6 +50,7 @@ async function snap(page, name, o = {}) {
     if (o.fx) g.env.particles.setWeather(o.fx);
     if (o.fire) g.fireSet(...o.fire);
     if (o.road) { g.advance(2); g.roadSet(...o.road); }
+    if (o.spray != null) g.mudSpray(o.spray, 40);
     if (o.flow) o.vol = g.flowRun(...o.flow);
     g.seaAmp(o.amp ?? 1);
     g.setSpin(!!o.spin);
@@ -97,11 +98,26 @@ async function runTier(t) {
     await take('geo', 'vulcão 17h', 'volcano', { view: 'volcano', hour: 17.2, weather: 'cloudy', frames: 60 });
   }
   if (groups.includes('road')) {
-    await take('road', 'asfalto seco 13h', 'road-dry', { view: 'road', hour: 13, weather: 'fair', road: [0, 0], frames: 8 });
+    await take('road', 'asfalto seco 13h, do capô', 'road-dry', { view: 'road', hour: 13, weather: 'fair', road: [0, 0], frames: 8 });
+    await take('road', 'asfalto seco, de perto (0,75 m)', 'road-dry-near', { view: 'roadNear', hour: 13, weather: 'fair', road: [0, 0], frames: 8 });
     await take('road', 'asfalto molhado, pôr do sol', 'road-wet', { view: 'road', hour: 17.7, weather: 'fair', road: [1, 0], frames: 8 });
+    await take('road', 'molhado de perto, céu com nuvem', 'road-wet-near', { view: 'roadNear', hour: 15, weather: 'cloudy', road: [1, 0], frames: 8 });
     await take('road', 'chuva: poças com pingos', 'road-rain', { view: 'roadLow', hour: 15, weather: 'rain', road: [1, 0], frames: 8 });
-    await take('road', 'noite: faixa, placa e balizador no farol', 'road-night', { view: 'road', hour: 22, weather: 'clear', road: [0.6, 1], frames: 8 });
-    await take('road', 'miragem de calor (só Médio/Alto)', 'road-mirage', { view: 'road', hour: 13, weather: 'clear', road: [0, 0, 1], frames: 8 });
+    await take('road', 'noite: farol na pista molhada', 'road-night', { view: 'road', hour: 22, weather: 'clear', road: [1, 1], frames: 8 });
+    await page.evaluate(() => window.__gfx.roadSet(0, 0));
+  }
+  if (groups.includes('mud')) {
+    await take('mud', 'terra seca, do capô, poeira da roda', 'mud-dry', { view: 'mud', hour: 13, weather: 'fair', road: [0, 0], spray: 0, frames: 10 });
+    await take('mud', 'terra seca, de perto', 'mud-dry-near', { view: 'mudNear', hour: 13, weather: 'fair', road: [0, 0], frames: 8 });
+    await take('mud', 'terra úmida (0,5)', 'mud-damp', { view: 'mud', hour: 15, weather: 'cloudy', road: [0.5, 0], frames: 8 });
+    await take('mud', 'barral, do capô', 'mud-wet', { view: 'mud', hour: 15, weather: 'cloudy', road: [1, 0], frames: 8 });
+    await take('mud', 'barral, de perto', 'mud-wet-near', { view: 'mudNear', hour: 15, weather: 'cloudy', road: [1, 0], frames: 8 });
+    await take('mud', 'barral na chuva, fim de tarde', 'mud-rain', { view: 'mudNear', hour: 17.4, weather: 'rain', road: [1, 0], frames: 8 });
+    await page.evaluate(() => window.__gfx.roadSet(0, 0));
+  }
+  if (groups.includes('mirage')) {
+    await take('mirage', 'sem miragem', 'mirage-off', { view: 'road', hour: 13, weather: 'clear', road: [0, 0, 0], frames: 8 });
+    await take('mirage', 'com miragem', 'mirage-on', { view: 'road', hour: 13, weather: 'clear', road: [0, 0, 1], frames: 8 });
     await page.evaluate(() => window.__gfx.roadSet(0, 0));
   }
   if (groups.includes('boat')) {
