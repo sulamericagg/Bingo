@@ -2,6 +2,7 @@
  *  RESGATE — PEÇAS: cabo de aço (sempre preso nas duas pontas, barriga quando frouxo, reto quando tenso), corrente de
  *  elos, gancho, guincho pesado com lança que gira e sapatas que descem, viatura, vassoura, caixa, caco.
  * ============================================================ */
+import { rodaDeAco } from './tombado';
 import * as THREE from 'three';
 import { S, solidMat } from '../../3d/model/mats';
 import { geom, type Mb } from '../../3d/model/mb';
@@ -149,6 +150,7 @@ export class GuinchoPesado {
     this.cama = k.root.getObjectByName('carroceria')!;
     this.lanca = this.cama.children.find((c) => c.name === 'tampa')!;
     this.lanca.rotation.order = 'YXZ';
+    for (const w of k.wheels) rodaDeAco(w.o);
     const caixa = this.cama.children.find((c) => c.name === 'caixa')!;
     const L = k.def.sockets.carroceria?.len ?? 5.18;
     poda(this.lanca, (_x, y, z) => (z < -LAN - 0.15 && y < 0.06) || y < -0.32);
@@ -221,7 +223,7 @@ export const vara = (b: Mb): void => {
   b.use(S.paint, 0xb98a1e).cyl(0.017, 1, 'y', 0, 0, 0, 10, 0);
 };
 export interface Volume {
-  m: THREE.Mesh;
+  m: THREE.Object3D;
   /** onde estava, no referencial do objeto: z para a frente, x para a esquerda */
   x: number;
   z: number;
@@ -260,9 +262,10 @@ export function volumes(o: THREE.Object3D): Volume[] {
       const ids = [...novo.keys()];
       for (const [nome, at] of Object.entries(g.attributes)) {
         const t = at as THREE.BufferAttribute;
-        const A = new (t.array.constructor as Float32ArrayConstructor)(ids.length * t.itemSize);
-        ids.forEach((i, k) => { for (let e = 0; e < t.itemSize; e++) A[k * t.itemSize + e] = t.array[i * t.itemSize + e]; });
-        q.setAttribute(nome, new THREE.BufferAttribute(A, t.itemSize, t.normalized));
+        // pode vir intercalado: lê pelo atributo, não pelo vetor cru
+        const A = new THREE.BufferAttribute(new (t.array.constructor as Float32ArrayConstructor)(ids.length * t.itemSize), t.itemSize, t.normalized);
+        ids.forEach((i, k) => { for (let e = 0; e < t.itemSize; e++) A.setComponent(k, e, t.getComponent(i, e)); });
+        q.setAttribute(nome, A);
       }
       q.setIndex(J.map((i) => novo.get(i)!));
       const [x, z] = [(c.min.x + c.max.x) / 2, (c.min.z + c.max.z) / 2];

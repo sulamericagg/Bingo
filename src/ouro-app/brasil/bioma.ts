@@ -580,10 +580,16 @@ acude(s: number): Acude | null {
     wet.fill(0);
     open.fill(0);
     for (const [c, w] of this.mix(s))
-      for (const [i, a, b] of this.arvs.get(c)!) {
+      for (const [i, a, b] of this.arvs.get(c) ?? this.tardia(c)) {
         wet[i] += a * w;
         open[i] += b * w;
       }
+  }
+  /** paisagem que só aparece num limite de bioma e a varredura do começo não viu: usa as espécies já carregadas */
+  private tardia(c: Cara): [number, number, number][] {
+    const l = c.arv.map(([id, a, b]): [number, number, number] => [this.species.findIndex((t) => t.id === id), a, b]).filter(([i]) => i >= 0);
+    this.arvs.set(c, l);
+    return l;
   }
   blade(s: number, n: number, d: number, out: Float32Array): void {
     out.fill(0);
