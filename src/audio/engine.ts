@@ -3,8 +3,10 @@
  *
  *  UM AudioContext para o app inteiro. Barramentos:
  *    music (Música)  ─► porta (lugares.ts) ─► musicDuck ─┐
- *    sfx   (Efeitos) ◄─ ui, amb ───┼─► master (Volume) ─► limitador ─► saída
+ *    sfx   (Efeitos) ─► surdo ─────┼─► master (Volume) ─► limitador ─► saída
  *    voice (vozes, segue Efeitos) ─┘
+ *    fora (amb e sons com posição) ─► filtro + volume ─► sfx; sfx ─► eco do lugar (src/audio/escuta.ts)
+ *    ui (botões) entra depois do "surdo": não muda com o lugar
  *  Cada barramento tem um envio de reverb próprio (o reverb fica ANTES do
  *  ganho do barramento: desligar Música/Efeitos desliga o eco junto).
  *
@@ -103,6 +105,15 @@ export class Engine {
   /** ambiente (grilos, vento…) — entra nos efeitos, abaixa sob voz */
   ambIn!: GainNode;
   private ambDuck!: GainNode;
+  /** o que acontece longe do ouvinte: abafa quando há parede, vidro ou água no meio (src/audio/escuta.ts) */
+  foraIn!: GainNode;
+  foraLp!: BiquadFilterNode;
+  foraVol!: GainNode;
+  /** embaixo da água: corta o agudo de todos os efeitos */
+  surdo!: BiquadFilterNode;
+  eco!: ConvolverNode;
+  ecoVol!: GainNode;
+  private ecoOn = false;
   voiceIn!: GainNode;
   private voiceGain!: GainNode;
 
@@ -156,18 +167,34 @@ export class Engine {
     // efeitos
     this.sfxIn = g();
     this.sfxGain = g();
-    this.sfxIn.connect(this.sfxGain).connect(this.master);
+    this.surdo = c.createBiquadFilter();
+    this.surdo.type = 'lowpass';
+    this.surdo.Q.value = 0.5;
+    this.surdo.frequency.value = c.sampleRate * 0.45;
+    this.sfxIn.connect(this.surdo).connect(this.sfxGain).connect(this.master);
+    this.foraIn = g();
+    this.foraLp = c.createBiquadFilter();
+    this.foraLp.type = 'lowpass';
+    this.foraLp.Q.value = 0.4;
+    this.foraLp.frequency.value = c.sampleRate * 0.45;
+    this.foraVol = g();
+    this.foraIn.connect(this.foraLp).connect(this.foraVol).connect(this.sfxIn);
+    this.eco = c.createConvolver();
+    this.eco.normalize = false;
+    this.ecoVol = g();
+    this.ecoVol.gain.value = 0;
+    this.eco.connect(this.ecoVol).connect(this.surdo);
     this.sfxRev = g();
     const sConv = c.createConvolver();
     sConv.buffer = makeImpulse(c, 1.4, 3, 0.45);
     const sWet = g();
     sWet.gain.value = 0.35;
-    this.sfxRev.connect(sConv).connect(sWet).connect(this.sfxGain);
+    this.sfxRev.connect(sConv).connect(sWet).connect(this.surdo);
     this.uiIn = g();
-    this.uiIn.connect(this.sfxIn);
+    this.uiIn.connect(this.sfxGain);
     this.ambIn = g();
     this.ambDuck = g();
-    this.ambIn.connect(this.ambDuck).connect(this.sfxIn);
+    this.ambIn.connect(this.ambDuck).connect(this.foraIn);
     this.ambIn.gain.value = AMB_REF;
 
     // vozes
@@ -259,6 +286,14 @@ export class Engine {
     let s = 0;
     for (const x of d) s += x * x;
     return Math.sqrt(s / d.length);
+  }
+
+  /** o eco só gasta processador em lugar fechado */
+  ecoLiga(on: boolean): void {
+    if (on === this.ecoOn || !this.ctx) return;
+    this.ecoOn = on;
+    if (on) this.sfxIn.connect(this.eco);
+    else this.sfxIn.disconnect(this.eco);
   }
 
   /** abaixa a música (e o ambiente) por `hold` s; amount 0..1 = quanto tira */

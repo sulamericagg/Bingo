@@ -98,6 +98,10 @@ export interface PlayOpts {
   pan?: number;
   /** posição 3D (usa o ouvinte de engine.setListener) */
   pos?: [number, number, number];
+  /** som com posição, mas dentro do mesmo lugar que o ouvinte (não abafa) */
+  dentro?: boolean;
+  /** som sem posição que vem de fora (chuva, carro na rua): abafa em lugar fechado */
+  fora?: boolean;
   delay?: number;
   /** ignora o intervalo mínimo */
   force?: boolean;
@@ -381,7 +385,9 @@ function start(key: string, def: SoundDef, bufs: AudioBuffer[], o: PlayOpts, whe
     tail.connect(sp);
     tail = sp;
   }
-  tail.connect(busNode(def.bus));
+  // com posição = lá fora, a menos que o jogo diga que está no mesmo lugar (src/audio/escuta.ts)
+  const fora = (o.fora || (o.pos && !o.dentro)) && (def.bus ?? 'sfx') === 'sfx';
+  tail.connect(fora ? engine.foraIn : busNode(def.bus));
   if (def.rev) {
     const s = c.createGain();
     s.gain.value = def.rev;

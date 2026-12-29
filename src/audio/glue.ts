@@ -13,6 +13,7 @@ import { music } from './music';
 import { ambience } from './ambience';
 import { mountMixSliders } from './settings-ui';
 import { vigiarLugares } from './lugares';
+import { ouvinte } from './escuta';
 import './packs';
 
 let hostOpen = false;
@@ -27,6 +28,7 @@ const TEMA: Record<string, string> = {
 /** entra no "modo" de um jogo: sons, música e ambiente dele (jogo sem pacote: sons base, sem música do app) */
 export function enterGame(id: string): void {
   current = id;
+  ouvinte.em('fora');
   const p = getPack(id);
   setActivePack(p ? id : 'base');
   const own = TEMA[card ?? id] ?? TEMA[id];
@@ -37,6 +39,7 @@ export function enterGame(id: string): void {
 export function enterHub(): void {
   current = 'hub';
   card = null;
+  ouvinte.em('fora');
   setActivePack('hub');
   music.play('hub');
   ambience.stop();

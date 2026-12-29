@@ -54,6 +54,7 @@ import { fillJoin, fillLobby, inviteCard, pollInvites, type LobbyHandle } from '
 import { openStartMenu } from '../../ui/startmenu';
 import { icon } from '../../ui/icons';
 import { takePendingGarimpo } from './pending';
+import { ouvinte } from '../../audio/escuta';
 import { BAG, CAMP_MONEY, CampBuild, freshCamp } from './start/camp'; // CAMP: começo do zero + obras
 import { consumePartySeat, partySeat } from '../../party/contract';
 import { reportPlaying, stopPlaying } from '../../party/join';
@@ -2377,6 +2378,8 @@ export class Garimpo implements MiniGameHandle, BotHost {
     if (this.mp && this.w) this.mp.tags(this.w.camera);
     if (!this.inMine) this.cabIn?.cockpit?.mirrorPass(this.r!, this.w!.scene, this.gov.tier);
     const r = this.r!;
+    // SOM: na cabine, na mina ou de cabeça na água, o que vem de fora abafa (src/audio/escuta.ts)
+    ouvinte.em(this.inMine ? 'caverna' : this.cabIn ? 'cabine' : !this.cur && this.underEl?.classList.contains('on') ? 'agua' : 'fora');
     if (this.inMine && this.ug) {
       const tm = r.toneMapping;
       r.toneMapping = THREE.NoToneMapping;

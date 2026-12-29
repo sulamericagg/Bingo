@@ -53,6 +53,11 @@ class Sfx {
     return engine.ctx && save.sound ? { ctx: engine.ctx, out: engine.sfxIn, rev: engine.sfxRev } : null;
   }
 
+  /** como fxOut, para o que acontece FORA de onde o jogador está: abafa dentro da cabine, casa, caverna ou água */
+  fxFora(): { ctx: AudioContext; out: AudioNode; rev: AudioNode } | null {
+    return engine.ctx && save.sound ? { ctx: engine.ctx, out: engine.foraIn, rev: engine.sfxRev } : null;
+  }
+
   /** 0..1: música adaptativa (>0.55 = camada de tensão) */
   setIntensity(v: number): void {
     music.setIntensity(v);

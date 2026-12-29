@@ -3,6 +3,7 @@
  *  Noites, Mundo/Floresta, Garimpo, Desastre, Voo, Cozinha.
  * ============================================================ */
 import { definePack } from '../sound';
+import { BLOCOS } from './comuns';
 import {
   S, bell, birdChirp, birdsBed, both, bubbles, clang, coinChime, creak, cricketsBed, dingDong, dirt, drip,
   fanfare, fireBed, frog, glass, grains, growl, humBed, knock, later, leaves, metalClick, mtof, murmurBed, noise, owl, pop,
@@ -80,19 +81,8 @@ definePack({
 
 /* ============================ MUNDO / FLORESTA ============================ */
 // mundo de blocos: quebrar por material, passos por chão, pássaros/vento, gotas em caverna.
-const mats = {
-  dirt: dirt(0.55, 0.15),
-  stone: rocks(9, 0.4, 0.14),
-  wood: woodHit(300, 0.55, 0.2),
-  sand: sand(0.5, 0.2),
-  glass: glass(0.3),
-  leaves: leaves(0.45, 0.22),
-  snow: both(sand(0.25, 0.12), (v) => noise(v, { kind: 'pink', dur: 0.15, vol: 0.3, ft: 'lowpass', f: 900 })),
-  metal: metalClick(1500, 0.4),
-  gravel: both(rocks(12, 0.35, 0.12), sand(0.3, 0.12)),
-  cloth: (v: V) => noise(v, { kind: 'pink', dur: 0.16, vol: 0.4, ft: 'lowpass', f: 1100 }),
-};
-const stepOf = (m: keyof typeof mats) => {
+const mats = ['dirt', 'stone', 'wood', 'sand', 'glass', 'leaves', 'snow', 'metal', 'gravel', 'cloth'] as const;
+const stepOf = (m: (typeof mats)[number]) => {
   switch (m) {
     case 'stone':
       return (v: V) => knock(v, { fs: [500, 1300], dur: 0.05, vol: 0.4, q: 4 });
@@ -118,10 +108,9 @@ const stepOf = (m: keyof typeof mats) => {
       };
   }
 };
-const MAT_SOUNDS: Record<string, ReturnType<typeof S>> = {};
-for (const m of Object.keys(mats) as (keyof typeof mats)[]) {
-  MAT_SOUNDS[`dig_${m}`] = S(mats[m], m === 'glass' ? 0.8 : 0.4, { max: 4, pitch: 70 });
-  MAT_SOUNDS[`break_${m}`] = S(both(mats[m], later(0.04, mats[m]), (v) => thump(v, { f: 100, dur: 0.15, vol: 0.3 })), m === 'glass' ? 0.9 : 0.55, { max: 3, pitch: 60, db: 2 });
+// cavar, quebrar e colocar: packs/comuns.ts (gravados)
+const MAT_SOUNDS: Record<string, ReturnType<typeof S>> = { ...BLOCOS };
+for (const m of mats) {
   MAT_SOUNDS[`step_${m}`] = S(stepOf(m), 0.15, { max: 3, pitch: 80, db: -8, rec: `passos.${m === 'glass' ? 'tile' : m === 'cloth' ? 'carpet' : m}` });
 }
 definePack({

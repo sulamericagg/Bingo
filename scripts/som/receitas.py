@@ -118,19 +118,31 @@ def estrada(m):
     return s
 
 
-def natureza(m):
-    """camas de ambiente em laço, trovão e pássaro solto"""
+def tempo(m):
+    """chuva, vento e trovão"""
     s = {}
     s['chuva'] = ([m.laco(398741, 2.0, 12.0, 1.5, alta=120, baixa=8000)], 1.5)
     s['chuva_teto'] = ([m.laco(415236, 0.2, 8.0, 1.5, alta=100, baixa=6000)], 1.5)
-    s['vento'] = ([m.soma((m.laco(411846, 0.3, 8.0, 1.5, alta=80, baixa=3000), 0))], 1.5)
+    s['vento'] = ([m.laco(411846, 0.3, 8.0, 1.5, alta=80, baixa=3000)], 1.5)
+    s['trovao'] = [m.corte(399326, 5.0, 6.5, fim=2.5, entra=0.4, alta=35, baixa=900), m.corte(399327, 1.8, 5.5, fim=2.5, entra=0.3, alta=35, baixa=900)]
+    return s
+
+
+def agua(m):
+    """rio, riacho, mar e gotas"""
+    s = {}
     s['rio'] = ([m.laco(420556, 0.2, 6.0, 1.4, alta=100, baixa=7000)], 1.4)
     s['riacho'] = ([m.laco(403048, 0.2, 7.5, 1.5, alta=150, baixa=7000)], 1.5)
-    s['passaros'] = ([m.laco(398736, 1.0, 14.0, 1.5, limpar=14, alta=700, baixa=8500)], 1.5)
-    s['grilos'] = ([m.laco(429181, 2.0, 9.0, 1.5, alta=500, baixa=6000)], 1.5)
     s['mar'] = ([m.laco(392647, 2.0, 16.0, 2.0, alta=70, baixa=6500)], 2.0)
     s['gotas'] = ([m.laco(405137, 2.0, 9.0, 1.5, limpar=8, alta=400, baixa=6500)], 1.5)
-    s['trovao'] = [m.corte(399326, 5.0, 6.5, fim=2.5, entra=0.4, alta=35, baixa=900), m.corte(399327, 1.8, 5.5, fim=2.5, entra=0.3, alta=35, baixa=900)]
+    return s
+
+
+def bichos(m):
+    """passarada, grilos e pio solto"""
+    s = {}
+    s['passaros'] = ([m.laco(398736, 1.0, 14.0, 1.5, limpar=14, alta=700, baixa=8500)], 1.5)
+    s['grilos'] = ([m.laco(429181, 2.0, 9.0, 1.5, alta=500, baixa=6000)], 1.5)
     s['pio'] = m.batidas(431746, 6, 0.8, sep=0.7, alta=1200, baixa=8000)
     return s
 
@@ -153,6 +165,8 @@ BANCOS = {
     'blocos': {'sons': blocos, 'taxa': '80k'},
     'menu': {'sons': menu, 'taxa': '80k'},
     'estrada': {'sons': estrada, 'taxa': '64k'},
-    'natureza': {'sons': natureza, 'taxa': '64k'},
+    'tempo': {'sons': tempo, 'taxa': '64k'},
+    'agua': {'sons': agua, 'taxa': '64k'},
+    'bichos': {'sons': bichos, 'taxa': '64k'},
     'cidade': {'sons': cidade, 'taxa': '56k'},
 }

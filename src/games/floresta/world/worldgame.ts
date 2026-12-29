@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { t } from '../../../i18n';
 import { audio } from '../../../core/audio';
 import { digSound } from '../../../audio/hooks'; // AUDIO
+import { ouvinte } from '../../../audio/escuta';
 import { pisoDe } from './som';
 import { tap } from '../../../core/haptics';
 import { addCoins } from '../../../core/economy';
@@ -2382,6 +2383,8 @@ export class WorldGame {
     if (this.wetEl) this.wetEl.style.opacity = wet ? '1' : '0';
     if (!wet && this.wasWet) this.skyT = 0; // sai d'água: a neblina normal volta já
     this.wasWet = wet;
+    // SOM: embaixo da água fica surdo; na caverna, eco longo e o mundo lá fora some
+    ouvinte.em(wet ? 'agua' : this.under > 0.35 ? 'caverna' : 'fora', { abertura: wet ? 0 : Math.max(0, 0.8 - this.under) });
   }
   private wasWet = false;
 

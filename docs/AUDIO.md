@@ -62,6 +62,102 @@ oficiais, clipe por clipe. A página do Freesound **não** foi aberta: o site pe
 | passos | https://freesound.org/s/411148/ | running in grass | ETM654 | CC0 1.0 |
 | passos | https://freesound.org/s/421134/ | Footstep_Metal_1.wav | GiocoSound | CC0 1.0 |
 | passos | https://freesound.org/s/421147/ | Footstep_Metal_Crouch_1.wav | GiocoSound | CC0 1.0 |
+| blocos | https://freesound.org/s/104001/ | Wood_Knocks_4.aif | RutgerMuller | CC0 1.0 |
+| blocos | https://freesound.org/s/187381/ | Foley Snow Footsteps .wav | jamesrodavidson | CC0 1.0 |
+| blocos | https://freesound.org/s/207125/ | CrunchingThroughLeaves.wav | ahill86 | CC0 1.0 |
+| blocos | https://freesound.org/s/207824/ | Thump.wav | Macif | CC0 1.0 |
+| blocos | https://freesound.org/s/245410/ | breaking glass.wav | Spankous | CC0 1.0 |
+| blocos | https://freesound.org/s/264470/ | Footsteps Undergrowth 01 | aglinder | CC0 1.0 |
+| blocos | https://freesound.org/s/278930/ | soil_17c_boots_run.wav | sturmankin | CC0 1.0 |
+| blocos | https://freesound.org/s/369981/ | Stone dropping to ground_northern87 | northern87 | CC0 1.0 |
+| blocos | https://freesound.org/s/386113/ | Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time short | ldezem | CC0 1.0 |
+| blocos | https://freesound.org/s/386114/ | Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time short v2 | ldezem | CC0 1.0 |
+| blocos | https://freesound.org/s/386117/ | Anvil - Lokomo A 100 kg - Forging hot steel 1 time short | ldezem | CC0 1.0 |
+| blocos | https://freesound.org/s/386222/ | Wood - Chopping 4 | ldezem | CC0 1.0 |
+| blocos | https://freesound.org/s/389692/ | Tiny Hammer on Stone.wav | meggiepie | CC0 1.0 |
+| blocos | https://freesound.org/s/389793/ | Breaking Glass Window.wav | krnash | CC0 1.0 |
+| blocos | https://freesound.org/s/389804/ | Shattering Glass.wav | krnash | CC0 1.0 |
+| blocos | https://freesound.org/s/389805/ | Tearing Cotton Cloth.wav | krnash | CC0 1.0 |
+| blocos | https://freesound.org/s/392070/ | METAL SFX & FOLEY, light metal tap with reverb (empty canister hit wit | Alexbuk | CC0 1.0 |
+| blocos | https://freesound.org/s/396429/ | ClothingEquip.mp3 | SoundEffEcks | CC0 1.0 |
+| blocos | https://freesound.org/s/398038/ | water splash 1 | swordofkings128 | CC0 1.0 |
+| blocos | https://freesound.org/s/398039/ | water splash 2 | swordofkings128 | CC0 1.0 |
+| blocos | https://freesound.org/s/401346/ | SFX_Steps_Gravel_Run.wav | GiocoSound | CC0 1.0 |
+| blocos | https://freesound.org/s/404477/ | Glass Clink.wav | Trainscough5407 | CC0 1.0 |
+| blocos | https://freesound.org/s/404829/ | Water splash | nilbul | CC0 1.0 |
+| blocos | https://freesound.org/s/406270/ | hit - wooden 04.wav | Anthousai | CC0 1.0 |
+| blocos | https://freesound.org/s/406271/ | hit - wooden 03.wav | Anthousai | CC0 1.0 |
+| blocos | https://freesound.org/s/406272/ | hit - wooden 02.wav | Anthousai | CC0 1.0 |
+| blocos | https://freesound.org/s/406273/ | hit - wooden 01.wav | Anthousai | CC0 1.0 |
+| blocos | https://freesound.org/s/406274/ | hit - wooden 08.wav | Anthousai | CC0 1.0 |
+| blocos | https://freesound.org/s/406275/ | hit - wooden 07.wav | Anthousai | CC0 1.0 |
+| blocos | https://freesound.org/s/406276/ | hit - wooden 06.wav | Anthousai | CC0 1.0 |
+| blocos | https://freesound.org/s/406277/ | hit - wooden 05.wav | Anthousai | CC0 1.0 |
+| blocos | https://freesound.org/s/411148/ | running in grass | ETM654 | CC0 1.0 |
+| blocos | https://freesound.org/s/427389/ | Glass Tap | zembacraftworks | CC0 1.0 |
+| blocos | https://freesound.org/s/430702/ | 47. Jarrón rompiendose.wav | juanj105 | CC0 1.0 |
+| menu | https://freesound.org/s/50697/ | Car Door Handle.wav | RutgerMuller | CC0 1.0 |
+| menu | https://freesound.org/s/50733/ | Kitchen Drawer Close 1.wav | RutgerMuller | CC0 1.0 |
+| menu | https://freesound.org/s/50734/ | Kitchen Drawer Close 2.wav | RutgerMuller | CC0 1.0 |
+| menu | https://freesound.org/s/104095/ | Wooden Door Squeaking Short 3.aif  | RutgerMuller | CC0 1.0 |
+| menu | https://freesound.org/s/104097/ | Wooden Door Squeaking Short 2.aif | RutgerMuller | CC0 1.0 |
+| menu | https://freesound.org/s/260951/ | Spacebar | JdeB90 | CC0 1.0 |
+| menu | https://freesound.org/s/404844/ | Konica c35 01a.wav | hmilleo | CC0 1.0 |
+| menu | https://freesound.org/s/406274/ | hit - wooden 08.wav | Anthousai | CC0 1.0 |
+| menu | https://freesound.org/s/413272/ | Door Close | Timmeh515 | CC0 1.0 |
+| menu | https://freesound.org/s/413274/ | Door Slam | Timmeh515 | CC0 1.0 |
+| menu | https://freesound.org/s/414763/ | Click | michorvath | CC0 1.0 |
+| menu | https://freesound.org/s/425245/ | Camera shutter sound.wav | TOMPARSONS | CC0 1.0 |
+| menu | https://freesound.org/s/427389/ | Glass Tap | zembacraftworks | CC0 1.0 |
+| menu | https://freesound.org/s/434143/ | Cork pop.wav | mfearnley | CC0 1.0 |
+| estrada | https://freesound.org/s/50890/ | car electrical window 1 button opens.wav | RutgerMuller | CC0 1.0 |
+| estrada | https://freesound.org/s/50899/ | Car Keys Electrical Window Opening Switches.wav | RutgerMuller | CC0 1.0 |
+| estrada | https://freesound.org/s/50903/ | car windshield wipers seamless loop 2 slow squeaky.wav | RutgerMuller | CC0 1.0 |
+| estrada | https://freesound.org/s/104026/ | Tires Squeaking.aif | RutgerMuller | CC0 1.0 |
+| estrada | https://freesound.org/s/164626/ | Car_horn_mid.wav | Adam_N | CC0 1.0 |
+| estrada | https://freesound.org/s/237338/ | Car by slow Civic and Volvo DonFX.wav | Donmann | CC0 1.0 |
+| estrada | https://freesound.org/s/237339/ | Car by slow Acura DonFX.wav | Donmann | CC0 1.0 |
+| estrada | https://freesound.org/s/280204/ | traffic pass by close.wav | memuse | CC0 1.0 |
+| estrada | https://freesound.org/s/387983/ | Car Door Open and Close 01.wav | DCPoke | CC0 1.0 |
+| estrada | https://freesound.org/s/388565/ | Train Air Brake 02.wav | totalcult | CC0 1.0 |
+| estrada | https://freesound.org/s/393663/ | WaHi Airbrakes blast.mp3 | chripei | CC0 1.0 |
+| estrada | https://freesound.org/s/401554/ | SFX_Car_Engine_Inside_Start.wav | GiocoSound | CC0 1.0 |
+| estrada | https://freesound.org/s/411526/ | Car door open and close.wav | happy_boozer | CC0 1.0 |
+| estrada | https://freesound.org/s/411841/ | CAR PASSAGE - 1 | SamuelGremaud | CC0 1.0 |
+| estrada | https://freesound.org/s/414763/ | Click | michorvath | CC0 1.0 |
+| estrada | https://freesound.org/s/426021/ | Car Accident with Squeal and Crash | HoBoTrails | CC0 1.0 |
+| estrada | https://freesound.org/s/431841/ | Car Horn | Audy_Leonard | CC0 1.0 |
+| tempo | https://freesound.org/s/398741/ | rain - outside window.wav | Anthousai | CC0 1.0 |
+| tempo | https://freesound.org/s/399326/ | thunder - thunder roll 02.wav | Anthousai | CC0 1.0 |
+| tempo | https://freesound.org/s/399327/ | thunder - thunder roll 01.wav | Anthousai | CC0 1.0 |
+| tempo | https://freesound.org/s/411846/ | WIND CROSSING REEDS - 2 | SamuelGremaud | CC0 1.0 |
+| tempo | https://freesound.org/s/415236/ | rain_tin_roof.flac | Cheeseness | CC0 1.0 |
+| agua | https://freesound.org/s/392647/ | Ambience EXT day beach medium waves splash (estoril portugal).flac | corkob | CC0 1.0 |
+| agua | https://freesound.org/s/403048/ | water_forest_stream_03_l.wav | teadrinker | CC0 1.0 |
+| agua | https://freesound.org/s/405137/ | Creak trickling into tiny forest cave (loopable) | Mjeno | CC0 1.0 |
+| agua | https://freesound.org/s/420556/ | River_03.wav | MarcMatthewsMusic | CC0 1.0 |
+| bichos | https://freesound.org/s/398736/ | birds 01.wav | Anthousai | CC0 1.0 |
+| bichos | https://freesound.org/s/429181/ | Ambience : Nature South of France - 2 | SamuelGremaud | CC0 1.0 |
+| bichos | https://freesound.org/s/431746/ | bird_4.wav | 0b111 | CC0 1.0 |
+| cidade | https://freesound.org/s/360702/ | Large_crowd_far_away_stereo.wav | eguobyte | CC0 1.0 |
+| cidade | https://freesound.org/s/387991/ | Cars Passing By 01.wav | DCPoke | CC0 1.0 |
+| cidade | https://freesound.org/s/399070/ | Crowd Waiting Menin Gate 2016.wav | Stitlown | CC0 1.0 |
+
+### 0.3 Lugar do ouvinte · `src/audio/escuta.ts` (S4, compila; ainda sem teste)
+- O jogo só diz onde está quem ouve: `ouvinte.em('cabine' | 'casa' | 'caverna' | 'agua' | 'fora', { abertura: 0..1 })`.
+- Ambiente e sons com posição abafam em lugar fechado; os do jogador ganham o eco do lugar; na água tudo fica surdo; botão não muda.
+- Som próprio que vem de fora: `audio.fxFora()` no lugar de `audio.fxOut()`. Ligado no Mundo (caverna, água) e no Garimpo (cabine, mina, água).
+
+### 0.4 Andamento de S1 a S6 (ordem do dono em `DONO-LOTE-3.md`)
+| Item | Estado | Próximo passo |
+|---|---|---|
+| S1 música fora do jogo | código pronto | terminar `musica.mjs` nos jogos que faltam; medir de novo mercadinho e Monta & Leva (volume subido) |
+| S5 passos | código pronto | rodar `sons.mjs` (nunca terminou) |
+| S4 lugar do ouvinte | módulo pronto, ligado em 2 jogos | teste que mede agudo de fora em cada lugar; vidro da cabine em `abertura`; água e trovão do Garimpo em `fxFora()`; casa, Noites, Anomalias |
+| S3, S6 gravados | bancos e pacotes prontos (`packs/comuns.ts`); cavar e quebrar terreno do Mundo já usam | ligar colocar, bater e quebrar BLOCO no Mundo (`somDoBloco`), menus e portas (`menu.*`), chuva, vento e bichos nos jogos, freada, seta, carros e cidade |
+| S2 rádio | só a trava (`calarPorRadio` em `lugares.ts`) | `src/audio/radio.ts`, função única; `Radio` do Garimpo passa a usá-la |
+| S12 chiado do PX | não começado | depois dos de cima |
+| Amostras em mp3 para o dono | não feitas | passos por piso; quebra de bloco e menus |
 
 ---
 
