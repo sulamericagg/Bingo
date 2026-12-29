@@ -7,7 +7,7 @@
  *  Textos de depuração (botões) não são traduzidos de propósito.
  * ============================================================ */
 import * as THREE from 'three';
-import { groundSurface, retro, setRetroLight, beachWet, ShallowWater, shallowWet, bevelBox, circleShape, cliffGeometry, createEnvironment, Fire, fireLogs, type FireOptions, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
+import { groundSurface, groundState, wheelSpray, mudLateral, mudMaterial, setGroundLight, retro, setRetroLight, beachWet, ShallowWater, shallowWet, bevelBox, circleShape, cliffGeometry, createEnvironment, Fire, fireLogs, type FireOptions, disposeNoise, disposeParticleAtlas, disposePbr, disposeWater, extrudeShape, fbm2, fuselage, gfxQ, lathe, lavaMaterial, makeLOD, volcanoGeometry, mergeColored, pbrBakeMs, pbrMaterial, PBR_KINDS, rockGeometry, setMotionBlurPref, sweep, tube, Water, WEATHER, type Tier, type WeatherName } from './index';
 
 const Q = new URLSearchParams(location.search);
 const TIER = Math.max(0, Math.min(3, Number(Q.get('tier') ?? 3))) as Tier;
@@ -256,8 +256,9 @@ const ROAD = { x: 70, z: -150, w: 9, l: 90, y: 6 };
   const g = new THREE.PlaneGeometry(ROAD.w + 14, ROAD.l, 2, 2).rotateX(-Math.PI / 2);
   const uv = g.attributes.uv;
   const p = g.attributes.position;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 0.33, p.getZ(i) * 0.33);
-  const road = new THREE.Mesh(g, groundSurface(pbrMaterial('asphalt', q), q, env.sky, env.ground));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) * 0.5, p.getZ(i) * 0.5);
+  // duas faixas de 3,9 m: as rodas passam a ~0,95 m do meio de cada faixa
+  const road = new THREE.Mesh(g, groundSurface(pbrMaterial('asphalt', q), q, env.sky, env.ground, { tracks: { lat: `vGsW.x - ${ROAD.x.toFixed(1)}`, at: [-2.9, -1.0, 1.0, 2.9] } }));
   road.position.set(ROAD.x, ROAD.y, ROAD.z);
   road.receiveShadow = true;
   scene.add(road);
@@ -285,6 +286,51 @@ const ROAD = { x: 70, z: -150, w: 9, l: 90, y: 6 };
     scene.add(b);
   }
 }
+// estrada de terra (Transamazônica): do seco com poeira ao barral, sulco do pneu que enche d'água
+const MUD = { x: ROAD.x + 21, w: 15, at: [-1.02, 1.02] };
+const mudState = groundState();
+{
+  // malha com colunas finas só nos sulcos e uma fileira a cada 0,5 m ao longo
+  const lat = mudLateral(MUD.w / 2, MUD.at);
+  const NZ = Math.round(ROAD.l / 0.5);
+  const pos = new Float32Array(lat.length * (NZ + 1) * 3);
+  const idx: number[] = [];
+  for (let k = 0; k <= NZ; k++)
+    for (let c = 0; c < lat.length; c++) {
+      const o = (k * lat.length + c) * 3;
+      pos[o] = lat[c];
+      pos[o + 2] = -ROAD.l / 2 + (k / NZ) * ROAD.l;
+      if (k < NZ && c < lat.length - 1) {
+        const a = k * lat.length + c;
+        idx.push(a, a + lat.length, a + 1, a + 1, a + lat.length, a + lat.length + 1);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = groundSurface(mudMaterial(q), q, env.sky, mudState, { mud: { displace: true }, tracks: { lat: `vGsW.x - ${MUD.x.toFixed(1)}`, at: MUD.at } });
+  const road = new THREE.Mesh(g, m);
+  road.position.set(MUD.x, ROAD.y + 0.2, ROAD.z);
+  road.receiveShadow = true;
+  scene.add(road);
+}
+// luzes da pista de noite: poste na beira e farol de quem vem (riscam o piso molhado)
+const lampPos = new THREE.Vector3(ROAD.x - 5.4, ROAD.y + 7, ROAD.z + 2);
+const carPos = new THREE.Vector3(ROAD.x + 1.9, ROAD.y + 0.9, ROAD.z - 12);
+{
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 7, 8), pbrMaterial('metal', q));
+  pole.position.set(lampPos.x, ROAD.y + 3.5, lampPos.z);
+  scene.add(pole);
+}
+const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), new THREE.MeshBasicMaterial({ color: 0x33302a }));
+lampBulb.position.copy(lampPos);
+const carBulbs = [-0.8, 0.8].map((dx) => {
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), new THREE.MeshBasicMaterial({ color: 0x33302a }));
+  b.position.set(carPos.x + dx, carPos.y, carPos.z);
+  return b;
+});
+scene.add(lampBulb, ...carBulbs);
 // ladeira de teste da lâmina que escoa: nascente no alto, vala, buraco cavado no meio e bacia embaixo
 const PAD = { x: 0, z: -170, s: 28, y: 9 };
 function padH(x: number, z: number): number {
@@ -536,7 +582,7 @@ function bursts(dt: number): void {
 }
 
 /* ------------------------------ câmera/vistas ------------------------------ */
-type View = 'road' | 'roadLow' | 'beach' | 'beachLow' | 'flow' | 'flowLow' | 'flowPit' | 'raft' | 'raftDeck' | 'raftLow' | 'raftUnder' | 'dryIn' | 'dryOut' | 'fire' | 'fireTop' | 'fires' | 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
+type View = 'road' | 'roadLow' | 'roadNear' | 'mud' | 'mudNear' | 'beach' | 'beachLow' | 'flow' | 'flowLow' | 'flowPit' | 'raft' | 'raftDeck' | 'raftLow' | 'raftUnder' | 'dryIn' | 'dryOut' | 'fire' | 'fireTop' | 'fires' | 'sky' | 'eye' | 'mats' | 'matsClose' | 'lava' | 'geo' | 'volcano' | 'boat' | 'boatIn' | 'fx' | 'water' | 'shore' | 'all';
 const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number, number] }> = {
   sky: { pos: [0, 3.2, 44], look: [-6, 9.5, 0] },
   eye: { pos: [-9, 3.3, 27], look: [1, 3.6, 0] },
@@ -548,6 +594,9 @@ const VIEWS: Record<View, { pos: [number, number, number]; look: [number, number
   volcano: { pos: [GX + 9, 7.5, -10], look: [GX + 26, 8.5, -34] },
   boat: { pos: [-3.2, 3.1, 97.5], look: [-8, 0.1, 104] },
   road: { pos: [ROAD.x - 1.9, ROAD.y + 2.2, ROAD.z + 40], look: [ROAD.x + 0.4, ROAD.y + 0.3, ROAD.z + 10] },
+  roadNear: { pos: [ROAD.x + 1.3, ROAD.y + 0.75, ROAD.z + 30], look: [ROAD.x + 0.7, ROAD.y, ROAD.z + 27.6] },
+  mud: { pos: [MUD.x - 0.2, ROAD.y + 2.4, ROAD.z + 40], look: [MUD.x + 0.2, ROAD.y + 0.5, ROAD.z + 12] },
+  mudNear: { pos: [MUD.x + 2.4, ROAD.y + 1.0, ROAD.z + 30], look: [MUD.x + 0.7, ROAD.y + 0.2, ROAD.z + 26.6] },
   roadLow: { pos: [ROAD.x + 1.9, ROAD.y + 1.1, ROAD.z + 36], look: [ROAD.x - 0.6, ROAD.y + 0.1, ROAD.z + 16] },
   beach: { pos: [9, 4.6, 50.5], look: [0, 0, 61] },
   beachLow: { pos: [-8, 0.95, 55.5], look: [4, -0.1, 61.5] },
@@ -717,8 +766,20 @@ const api = {
   /** QA da pista: molhado 0..1 na hora e farol do caminhão (0 = apagado) */
   roadSet: (wet: number, head = 0, mirage = 0) => {
     env.ground.wet.value = wet;
+    mudState.wet.value = wet;
+    mudState.rain.value = env.ground.rain.value;
     env.post.mirage = mirage;
+    // de noite: poste aceso e um carro vindo
+    const on = head > 0 ? 1 : 0;
+    setGroundLight(0, lampPos, 0xffd9a0, on * 1.4);
+    carBulbs.forEach((b, i) => setGroundLight(1 + i, b.position, 0xfff4e0, on * 1.0));
+    (lampBulb.material as THREE.MeshBasicMaterial).color.set(on ? 0xffe2b0 : 0x33302a).multiplyScalar(on ? 3 : 1);
+    for (const b of carBulbs) (b.material as THREE.MeshBasicMaterial).color.set(on ? 0xfff6e6 : 0x33302a).multiplyScalar(on ? 3 : 1);
     setRetroLight(0, camera.position.clone().add(new THREE.Vector3(0, -0.6, 0)), camera.getWorldDirection(new THREE.Vector3()), head);
+  },
+  /** QA do barro: `n` rajadas do que a roda levanta (poeira no seco, torrão no molhado) na frente da vista `mud` */
+  mudSpray: (wet: number, n = 30) => {
+    for (let i = 0; i < n; i++) for (const sx of [-1.02, 1.02]) wheelSpray(env.particles, mudState, { x: MUD.x + sx, y: ROAD.y + 0.2, z: ROAD.z + 24 - i * 0.25 }, { x: 0, z: -1 }, 14, wet, 1 / 30, { slip: wet > 0.5 ? 0.6 : 0 });
   },
   flow,
   /** QA da lâmina: vazão da nascente (m³/s) e avanço rápido de `sec` segundos de simulação */
