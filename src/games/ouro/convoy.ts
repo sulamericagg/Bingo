@@ -17,7 +17,8 @@ import type { Me, Peer } from '../jangada/net';
 import { CARGO, TOWNS, type Job } from './freight';
 
 export const MAX = 6;
-const PATH = '/api/ouro/room/';
+// sem /api: o wsUrl já põe
+const PATH = '/ouro/room/';
 const HZ = 0.1;
 
 export interface Offer {
@@ -151,8 +152,8 @@ export class Convoy {
       try {
         return new Convoy(await openOwned(code, how, who, PATH, true), look);
       } catch (e) {
-        // o líder ainda está abrindo a sala
-        if ((e as Error).message !== 'no_room' || Date.now() > until || !alive()) throw e;
+        // o líder ainda está abrindo a sala, ou a rede piscou bem na hora
+        if (!['no_room', 'offline', 'timeout'].includes((e as Error).message) || Date.now() > until || !alive()) throw e;
         await new Promise((r) => setTimeout(r, 1200));
       }
     }
