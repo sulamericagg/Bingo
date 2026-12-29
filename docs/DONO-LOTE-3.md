@@ -309,3 +309,31 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] S4 Som inteligente: dentro da cabine, casa ou caverna abafa o de fora; vidro aberto deixa entrar; eco conforme o lugar; embaixo da água, surdo.
 - [ ] S5 Passos refeitos com gravação, por piso (grama, terra, areia, pedra, madeira, metal, neve, água rasa, funda): "dá nos nervos".
 - [ ] S6 Quebrar, colocar e bater em bloco, por material; sons de menu, de animação e de câmera.
+
+## Ouro Truck: APLICATIVO PRÓPRIO (ordem de 29/12). Continua também dentro do Bloop World, em versão menor
+- [ ] A1 APK só do Ouro Truck, instalado ao lado do Bloop World (`com.teamross.ourotruck`), com nome, ícone, abertura e lobby próprios, sem nada do Bloop. APK de teste assim que rodar.
+- [ ] A2 Personagens REALISTAS e nossos: caminhoneiro "tiozão", outros motoristas (homens e mulheres, idades e tons variados), secretária, mecânico, frentista, cliente. No Bloop World continuam os Bloops.
+- [ ] A3 O personagem aparece ao lado do menu, com o caminhão; retrato de cada motorista na lista, na sala e na contratação.
+- [ ] A4 Escritórios: do pobre ao grande, com salas, móveis e gente trabalhando.
+- [ ] A5 Modo CARREIRA que funciona inteiro sem internet: nível, objetivos, frota, funcionários, escritório. Online é opção.
+- [ ] O15 Direção melhor; GPS no painel ao lado do volante, como no vídeo; botões sem sombra; faixa de distância apertada e transparente.
+- [ ] P10 Pink: abrir a caixa fica escondido atrás da barra de itens. Trazer para o meio da tela, com mãos, fita e abas. (2ª cobrança)
+
+## Ouro Truck: O BRASIL (ordem de 29/12). Só no aplicativo próprio; o do Bloop World fica como demonstração
+- [ ] B1 Mapa do Brasil com o desenho do país. Primeiras cidades: Santana do Livramento (fronteira), Rosário do Sul, Santa Maria, Porto Alegre; depois as 27 capitais.
+- [ ] B2 Dá para sair da fronteira e subir até o Acre. Mostrar os quilômetros da viagem.
+- [ ] B3 Estradas reconstruídas por nós, com as curvas e o relevo das de verdade como base (dado aberto, com crédito).
+- [ ] B4 Cada bioma com a sua cara: Pampa, Mata Atlântica, Cerrado, Pantanal, Caatinga, Amazônia.
+- [ ] B5 Não se entra na cidade: passa-se na frente. Placa, trevo e, no meio do trevo, o NOME DA CIDADE em letras 3D; casas geradas ao fundo e um ponto de referência que a pessoa reconheça ("nossa, que legal").
+- [ ] B6 Casas e cidades geradas por regra, ao estilo de um simulador de voo, visto da estrada.
+- [ ] B7 Todo tipo de caminhão; 10 modelos de volante; cor de tudo por paleta (fosca, metálica, perolada, com segunda cor no reflexo), inclusive por dentro.
+- [ ] B8 Caminhão limpo tem de valer alguma coisa (proposta em docs/OURO-BRASIL.md).
+- [ ] B9 Multa sem pagar: não sai do estado (posto fiscal na divisa).
+- [ ] B10 A mega viagem também online, em comboio; e viagem aleatória.
+- [ ] B11 A viagem gigante cruza o Brasil PELO MEIO, da fronteira (Santana do Livramento) até Boa Vista, nunca costeando nem saindo do país. Medido pelas BRs: uns 7.307 km.
+- [ ] B12 Só as BRs famosas, não todas as estradas: uma rede que liga todas as capitais; atalho é escolha nossa. No Rio, passar pela beira do mar (Copacabana).
+- [ ] B13 Mural sempre com 5 fretes de tamanhos misturados: 2 grandes e 3 menores (média, pequena e bem pequena, como a de 21 km do vídeo dele), trocando em tempo real.
+- [ ] B14 Frete com coleta em mais de um lugar: sai de Livramento, em Palmas pega a segunda parte (vira bitrem) e segue até Boa Vista.
+- [ ] B15 Transamazônica: barral com a física de lama do Garimpo. Temporal atola e enche; esperar a água baixar ou arriscar; reduzida; guincho em árvore ou em outro caminhão; online, um puxa o outro; sozinho, dá para sair tentando.
+- [ ] A6 Escolher o personagem entre muitos PRONTOS (sem montar peça por peça). O escolhido nunca aparece como funcionário para contratar.
+- [ ] A7 Funcionário faz a viagem pela pessoa: leva o DOBRO do tempo dela, corre com o celular desligado e, ao voltar, está concluída ou mostra quanto falta. Vários ao mesmo tempo, mas cada um precisa de um caminhão livre: 10 funcionários e 2 caminhões = 2 viagens. É para isso que servem os escritórios.
