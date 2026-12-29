@@ -536,3 +536,8 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T79** ONLINE É SERVIDOR ABERTO: lista Servidor 1, 2, 3… (cada um com limite, cheio abre outro). Entra com a empresa, todos veem o MESMO mural de fretes, pega um frete e quem quiser entra na mesma carga. Código de sala é só para chamar amigo.
 - **T80** Som na abertura: motor acelerando, batida em cada letra e na logo, vinheta (feito: logo/som.ts; falta o ouvido do dono).
 - **T81** Torrada se pega com UMA mão (dedão em cima, dedos embaixo) e a outra pega o suco; vai revezando mordida e gole. Dedo nunca aparece pela mordida. Fotos `pega-*.png` em `/home/user/ref-ouro/cozinha/`.
+- **T82** 50 motoristas para escolher (25 homens, 25 mulheres), do bem magro ao gordo e ao musculoso; a foto de perfil é a do motorista dela, também para os outros online.
+- **T83** Torrada montada por toque (ingrediente vai para o prato), pão de cima opcional: sem ele o recheio queima mais rápido; suco opcional.
+- **T84** Fatias moles (física de pano): queijo e presunto pendem pelo peso, pão cru dobra um pouco, tostado fica firme.
+- **T85** Pátio (foto `/home/user/ref-ouro/marcado-patio-marcas-predio.jpg`): marca de pneu e mancha parecem adesivo solto. Precisam de ponta e beirada em gradiente, falha no meio e textura do asfalto por baixo. Prédio liso: normal map, janela com moldura e fundo, sujeira de baixo para cima. Normal map em TODO material de perto.
+- **T86** Luz forte com efeito na lente (clarão, raios e manchas) ao olhar contra sol, farol e refletor; reflexo no chão molhado e no piso liso. Barato no nível leve.
