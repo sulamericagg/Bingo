@@ -29,16 +29,20 @@ import { icon } from '../../../ui/icons';
 import { DISASTERS, MAPS, mulberry, type DisasterId, type MapId, type Scenario } from '../scenarios';
 import { buildScenario, drawNext, entries, entryByKey, HAZARDS, loadPedia, markSeen, starsFor, type DzEntry, type Tune } from '../catalog';
 import { showRoulette, openPedia } from '../roulette';
-import { Extra3D, softSprite, flameSprite } from './extra3d';
+import { criaFunil, type Funil } from './funil';
+import { Extra3D, softSprite } from './extra3d';
 import { lavaMaterial, volcanoGeometry, wetState, woodTex, type Emitter, type Environment, type WetState } from '../../../3d/gfx';
-import { Env3D, boxUV, biomeOf, facadeTex } from './env3d';
-import { Kit, type KBox, type Rig } from '../../../3d/break';
+import { Env3D, boxUV, biomeOf, caixoteGeo, facadeTex } from './env3d';
+import { clearModels, Kit, type KBox, type Rig } from '../../../3d/break';
 import { buildCidade, type Cidade } from './cidade';
+import { Fire } from '../../../3d/gfx/fire';
+import { soloOf } from './solo';
 import { buildVila } from './casas';
 import type { Nav } from './nav';
 import { Prefab } from './prefab';
 import { planTown, type TownPlan } from './town';
-import { dzIcon, type DzIcon } from '../icons';
+import { dzEntryIcon, dzIcon, type DzIcon } from '../icons';
+import { Abertura } from './abertura';
 import { CamView } from '../../../3d/camview';
 import { FpCamera, FpController, fpTuning } from '../../../3d/fpkit';
 import { intensityOf, loadMode, isFluidD, type DzMode } from '../tuning';
@@ -278,6 +282,10 @@ export interface P3 {
   idle: number;
   burn: number;
   hit: number;
+  /** corpo mole: tempo restante, giro no plano da tela e velocidade do giro */
+  mole: number;
+  roll: number;
+  om: number;
   name: string;
   self: boolean;
   bot: Bot | null;
@@ -296,6 +304,8 @@ export interface P3 {
   mdz?: number;
   alive: boolean;
   outT: number;
+  /** o que eliminou */
+  why?: string;
   sq: number;
   face: number;
   ctl: Ctl;
@@ -310,6 +320,7 @@ export interface P3 {
   meter: number;
 }
 export interface Strike {
+  moved?: boolean;
   on: boolean;
   kind: 'meteor' | 'bolt' | 'bomb' | 'drop' | 'debris' | 'rock';
   x: number;
@@ -353,11 +364,11 @@ function saveProgress(p: Progress): void {
 
 const CSS = `
 .d3-root{position:fixed;inset:0;overflow:hidden;background:#0e1a33;touch-action:none;user-select:none;-webkit-user-select:none;font-family:'Fredoka',system-ui,sans-serif;color:#fff}
-.d3-hint{position:absolute;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 58px);transform:translate(-50%,-4px);max-width:min(62vw,460px);padding:5px 14px;border-radius:16px;background:rgba(24,14,60,.82);border:2px solid rgba(255,255,255,.22);font-weight:600;font-size:14px;line-height:1.2;text-align:center;pointer-events:none;opacity:0;transition:opacity .18s,transform .18s;z-index:4}
+.d3-hint{position:absolute;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 58px);transform:translate(-50%,-4px);max-width:min(62vw,460px);padding:4px 11px;border-radius:9px;background:rgba(14,18,30,.62);font-weight:500;font-size:13px;line-height:1.2;text-align:center;pointer-events:none;opacity:0;transition:opacity .18s,transform .18s;z-index:4}
 .d3-hint.on{opacity:1;transform:translate(-50%,0)}
 .d3-hint.low{top:calc(max(8px,env(safe-area-inset-top)) + 166px)}
-.d3-hint.alert{background:rgba(170,24,48,.9);border-color:#ffd0d8;font-weight:700}
-.d3-hint.good{background:rgba(24,120,70,.9);border-color:#c8ffd8}
+.d3-hint.alert{background:rgba(150,30,36,.82);font-weight:600}
+.d3-hint.good{background:rgba(24,104,64,.82)}
 .d3-air.heat i{background:linear-gradient(90deg,#ffd23f,#ff6a1e)}
 .d3-air.cold i{background:linear-gradient(90deg,#d8f4ff,#5ac8ff)}
 .d3-root canvas.d3-cv{position:absolute;left:0;top:0;right:0;bottom:0;display:block;width:100%!important;height:100%!important;max-width:none!important}
@@ -366,31 +377,34 @@ const CSS = `
 .d3-root.cine .d3-cine{height:7.5vh}
 .d3-vig{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .9s;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 52%,rgba(40,0,16,.5) 100%)}
 .d3-root.cine .d3-vig{opacity:1}
-.d3-fade{position:absolute;inset:0;pointer-events:none;background:#0e1a33;opacity:0;transition:opacity .55s ease}
+.d3-fade{position:absolute;inset:0;pointer-events:none;background:#24314a;opacity:0;transition:opacity .16s linear;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fff}
+.d3-fade .ico{width:64px;height:64px}
+.d3-fade b{font-weight:600;font-size:20px}
+.d3-fade span{font-size:13px;opacity:.9;max-width:70vw;text-align:center}
 .d3-fade.on{opacity:1}
 .d3-hud{position:absolute;inset:0;pointer-events:none}
 .d3-top{position:absolute;left:0;right:0;top:0;padding:max(8px,env(safe-area-inset-top)) var(--edge-r,10px) 0 var(--edge-l,10px);display:flex;align-items:flex-start;gap:8px}
-.d3-btn{pointer-events:auto;border:0;cursor:pointer;font:inherit;color:#fff;background:rgba(30,15,70,.72);border:2px solid rgba(255,255,255,.25);border-radius:14px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;touch-action:none}
+.d3-btn{pointer-events:auto;border:0;cursor:pointer;font:inherit;color:#fff;background:rgba(14,18,30,.5);border-radius:11px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;touch-action:none}
 .d3-mid{flex:0 1 auto;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;max-width:calc(50% - 82px)}
 .d3-sp{flex:1}
-.d3-scn{background:rgba(30,15,70,.72);border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.d3-phase{display:flex;align-items:center;gap:6px;background:linear-gradient(180deg,#ffb03a,#ff6a2e);border:2px solid #2a0b5c;border-radius:14px;padding:2px 12px;font-weight:700;font-size:15px;box-shadow:0 3px 0 #2a0b5c}
-.d3-phase.calm{background:linear-gradient(180deg,#5ac8ff,#3f7cff)}
+.d3-scn{background:rgba(14,18,30,.5);border-radius:7px;padding:2px 8px;font-size:11.5px;font-weight:500;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d3-phase{display:flex;align-items:center;gap:6px;background:rgba(150,52,28,.78);border-radius:8px;padding:2px 9px;font-weight:500;font-size:13px}
+.d3-phase.calm{background:rgba(14,18,30,.62)}
 .d3-phase .ico{width:22px;height:22px}
 .d3-phase .pl:empty{display:none}
 .d3-phase .pl{white-space:nowrap}
-.d3-phase b{font-size:18px;min-width:1.6em;text-align:right}
+.d3-phase b{font-size:15px;font-weight:600;min-width:1.4em;text-align:right}
 .d3-right{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .d3-chip[hidden]{display:none}
-.d3-chip{background:rgba(30,15,70,.72);border-radius:12px;padding:3px 8px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:4px}
-.d3-jump{position:absolute;right:calc(var(--edge-r,14px) + 6px);bottom:calc(max(var(--edge-b,14px),var(--safe-bot,0px)) + 14px);width:86px;height:86px;border-radius:50%;background:rgba(30,15,70,.5);border:3px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none}
+.d3-chip{background:rgba(14,18,30,.5);border-radius:7px;padding:2px 7px;font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:4px}
+.d3-jump{position:absolute;right:calc(var(--edge-r,14px) + 6px);bottom:calc(max(var(--edge-b,14px),var(--safe-bot,0px)) + 14px);width:86px;height:86px;border-radius:50%;background:rgba(14,18,30,.32);border:1.5px solid rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none}
 .d3-jump.tc-pressed{background:rgba(255,176,58,.6);transform:scale(.94)}
 .d3-jump .ico{width:40px;height:40px}
 .d3-root.lefty .d3-jump{right:auto;left:calc(var(--edge-l,14px) + 6px)}
-.d3-warn{position:absolute;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 96px);transform:translate(-50%,-6px) scale(.9);display:flex;align-items:center;gap:10px;padding:5px 16px 5px 10px;border-radius:22px;background:rgba(160,20,40,.8);border:3px solid #2a0b5c;box-shadow:0 4px 0 #2a0b5c;opacity:0;transition:opacity .15s,transform .15s}
+.d3-warn{position:absolute;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 96px);transform:translate(-50%,-6px) scale(.9);display:flex;align-items:center;gap:10px;padding:4px 13px 4px 8px;border-radius:11px;background:rgba(128,26,32,.8);opacity:0;transition:opacity .15s,transform .15s}
 .d3-warn.on{opacity:1;transform:translate(-50%,0) scale(1)}
-.d3-warn .di .ico{width:50px;height:50px}
-.d3-warn b{font-size:42px;line-height:1;color:#ffe14d;-webkit-text-stroke:2px #2a0b5c;min-width:.7em;text-align:center}
+.d3-warn .di .ico{width:40px;height:40px}
+.d3-warn b{font-size:30px;font-weight:600;line-height:1;color:#ffe28a;min-width:.7em;text-align:center}
 .d3-warn .safe .ico{width:32px;height:32px}
 .d3-dir{display:none;width:40px;height:40px;align-items:center;justify-content:center;border-radius:50%;background:rgba(255,255,255,.18)}
 .d3-dir.on{display:flex}
@@ -399,22 +413,22 @@ const CSS = `
 .d3-out{position:absolute;left:50%;bottom:calc(max(var(--edge-b,14px),var(--safe-bot,0px)) + 120px);transform:translateX(-50%);opacity:0;transition:opacity .2s}
 .d3-out.on{opacity:.9}.d3-out .ico{width:54px;height:54px}
 .d3-cam{pointer-events:auto;width:44px;height:44px}
-.d3-air{position:absolute;left:50%;top:58%;width:84px;height:12px;margin-left:-42px;border-radius:8px;background:rgba(30,15,60,.75);border:2px solid #2a0b5c;display:none;overflow:hidden}
+.d3-air{position:absolute;left:50%;top:58%;width:84px;height:7px;margin-left:-42px;border-radius:4px;background:rgba(14,18,30,.6);display:none;overflow:hidden}
 .d3-air.on{display:block}.d3-air i{display:block;height:100%;background:#5ac8ff;border-radius:6px}
 .d3-air.low i{background:#ff3355;animation:d3blink .3s steps(2) infinite}
 @keyframes d3blink{50%{opacity:.4}}
-.d3-edge{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;display:none;pointer-events:none;filter:drop-shadow(0 3px 0 #2a0b5c)}
+.d3-edge{position:absolute;left:0;top:0;width:56px;height:56px;margin:-28px 0 0 -28px;display:none;pointer-events:none}
 .d3-edge.on{display:block}
 .d3-edge .ar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
-.d3-edge .ic{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:rgba(160,20,40,.85);border:3px solid #fff;display:flex;align-items:center;justify-content:center}
+.d3-edge .ic{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:rgba(128,26,32,.8);border:1.5px solid rgba(255,255,255,.8);display:flex;align-items:center;justify-content:center}
 .d3-edge .ic .ico{width:30px;height:30px}
 
 
 .d3-modal{position:absolute;inset:0;background:rgba(10,8,30,.6);display:flex;align-items:center;justify-content:center;pointer-events:auto}
-.d3-panel{background:linear-gradient(180deg,#2c3f7a,#1a2350);border:3px solid #2a0b5c;border-radius:22px;box-shadow:0 6px 0 #2a0b5c;padding:16px;width:min(88vw,340px);text-align:center;display:flex;flex-direction:column;gap:8px}
-.d3-big{font:inherit;font-weight:700;font-size:17px;border:3px solid #2a0b5c;border-radius:16px;padding:10px;cursor:pointer;color:#2a0b5c;background:linear-gradient(180deg,#ffe680,#ffb03a);box-shadow:0 4px 0 #2a0b5c;display:flex;align-items:center;justify-content:center;gap:6px}
-.d3-big.alt{background:linear-gradient(180deg,#d8e4ff,#9fb3e8)}
-@media (orientation:landscape) and (max-height:500px){.d3-jump{width:72px;height:72px}.d3-hint{top:calc(max(6px,env(safe-area-inset-top)) + 52px);font-size:13px}.d3-hint.low{top:calc(max(6px,env(safe-area-inset-top)) + 140px)}.d3-warn{top:calc(max(6px,env(safe-area-inset-top)) + 84px);padding:3px 12px 3px 8px}.d3-warn .di .ico{width:40px;height:40px}.d3-warn b{font-size:32px}}
+.d3-panel{background:rgba(22,29,46,.96);border-radius:16px;padding:16px;width:min(88vw,340px);text-align:center;display:flex;flex-direction:column;gap:8px}
+.d3-big{font:inherit;font-weight:600;font-size:15px;border:0;border-radius:10px;padding:10px;cursor:pointer;color:#241a08;background:#f5c04e;display:flex;align-items:center;justify-content:center;gap:6px}
+.d3-big.alt{color:#fff;background:rgba(255,255,255,.14)}
+@media (orientation:landscape) and (max-height:500px){.d3-jump{width:72px;height:72px}.d3-hint{top:calc(max(6px,env(safe-area-inset-top)) + 52px);font-size:13px}.d3-hint.low{top:calc(max(6px,env(safe-area-inset-top)) + 140px)}.d3-warn{top:calc(max(6px,env(safe-area-inset-top)) + 84px);padding:3px 12px 3px 8px}.d3-warn .di .ico{width:34px;height:34px}.d3-warn b{font-size:26px}}
 `;
 let cssDone = false;
 
@@ -495,6 +509,7 @@ export class Disaster3D implements MiniGameHandle {
   windDir = 1;
   tornado = { on: false, x: 0, z: 0, vx: 0, vz: 0, r: 2.6, side: 0 };
   tornadoMesh: THREE.Group;
+  private funil!: Funil;
   /** funil de partículas do tornado */
   tnPts!: THREE.Points;
   tnH!: Float32Array;
@@ -511,7 +526,7 @@ export class Disaster3D implements MiniGameHandle {
   sky!: THREE.Mesh;
   storm = 0;
   /** clima suavizado (céu, chuva, neve, brasas, neblina, vento visual, rajada) */
-  wx = { storm: 0, rain: 0, snow: 0, embers: 0, fog: 0, wind: 0, gust: 0 };
+  wx = { storm: 0, rain: 0, snow: 0, embers: 0, fog: 0, wind: 0, gust: 0, sand: 0 };
   fogCalm = new THREE.Color();
   fogStorm = new THREE.Color(0x4a5068);
   strikes: Strike[] = [];
@@ -557,7 +572,7 @@ export class Disaster3D implements MiniGameHandle {
   heat = 0;
   training = false;
   /** ondas do tsunami/avalanche: total, atual, tempo até a próxima, o nível que fica */
-  wave = { n: 0, k: 0, next: 0, warned: false, base: 0 };
+  wave: { n: number; k: number; next: number; warned: boolean; base: number; fim?: number } = { n: 0, k: 0, next: 0, warned: false, base: 0 };
   /** pulsos (enchente/gosma/lava) e tremores (terremoto) */
   stage = { k: 0, next: 0, warned: false };
   pulse = { t: 0, k: -1, warned: false };
@@ -573,7 +588,7 @@ export class Disaster3D implements MiniGameHandle {
   /** areia: rajada (direção no mundo), aviso, duração */
   gust = { a: 0, t: 0, next: 0, warned: false };
   /** fogo no chão (meteoros/bombas) */
-  fires: { on: boolean; x: number; y: number; z: number; r: number; t: number; mesh: THREE.Mesh }[] = [];
+  fires: { f?: Fire; on: boolean; x: number; y: number; z: number; r: number; t: number; mesh: THREE.Mesh }[] = [];
   /** moedas no meio do desastre (risco × recompensa) */
   coins: { on: boolean; x: number; y: number; z: number; t: number; mesh: THREE.Mesh }[] = [];
   held = 0;
@@ -615,12 +630,20 @@ export class Disaster3D implements MiniGameHandle {
   lastAlive = '';
   tmpV = new THREE.Vector3();
   sharedGeo = {
+    crate: caixoteGeo(),
     box: new THREE.BoxGeometry(1, 1, 1),
     sphere: new THREE.SphereGeometry(1, 14, 10),
     puff: new THREE.IcosahedronGeometry(1, 0),
   };
 
-  constructor(root: HTMLElement, exit: () => void) {
+  private cena: Abertura | null = null;
+  fimAbertura(): void {
+    this.cena = null;
+    this.camera.fov = this.baseFov;
+    this.camera.updateProjectionMatrix();
+    this.startRound();
+  }
+  constructor(root: HTMLElement, exit: () => void, abre = false) {
     this.root = root;
     this.exitCb = exit;
     if (!cssDone) {
@@ -804,47 +827,9 @@ export class Disaster3D implements MiniGameHandle {
     this.scene.add(this.volcano);
     // tornado
     this.tornadoMesh = new THREE.Group();
-    // funil: 3 cascas com listras de vento (textura gerada) girando em velocidades diferentes
-    {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 128;
-      const x = c.getContext('2d')!;
-      for (let i = 0; i < 90; i++) {
-        const y = Math.random() * 128;
-        const a = 0.15 + Math.random() * 0.45;
-        x.strokeStyle = Math.random() < 0.5 ? `rgba(120,110,105,${a})` : `rgba(210,205,200,${a})`;
-        x.lineWidth = 2 + Math.random() * 7;
-        x.beginPath();
-        x.moveTo(0, y);
-        x.bezierCurveTo(80, y + (Math.random() - 0.5) * 14, 170, y + (Math.random() - 0.5) * 14, 256, y);
-        x.stroke();
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      const prof: THREE.Vector2[] = [];
-      for (let i = 0; i <= 12; i++) {
-        const t2 = i / 12;
-        prof.push(new THREE.Vector2(0.55 + Math.pow(t2, 1.8) * 6.2, t2 * 18));
-      }
-      for (let k = 0; k < 3; k++) {
-        const m2 = new THREE.MeshBasicMaterial({ map: tex.clone(), color: k === 0 ? 0x6a6470 : k === 1 ? 0x9a94a0 : 0xc8c4cc, transparent: true, opacity: 0.55 - k * 0.12, side: THREE.DoubleSide, depthWrite: false });
-        (m2.map as THREE.Texture).repeat.set(2 + k, 1);
-        const sh = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), m2);
-        sh.scale.setScalar(1 - k * 0.12 + 0.12);
-        sh.userData.spin = 2.2 + k * 1.3;
-        sh.name = 'shell';
-        this.tornadoMesh.add(sh);
-      }
-      // poeira girando no pé
-      const dust = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.9, 6, 20), new THREE.MeshBasicMaterial({ color: 0xb8a890, transparent: true, opacity: 0.35, depthWrite: false }));
-      dust.rotation.x = Math.PI / 2;
-      dust.position.y = 0.6;
-      dust.name = 'shell';
-      dust.userData.spin = 3;
-      this.tornadoMesh.add(dust);
-    }
-    const nP = [180, 300, 480, 700][this.tier];
+    this.funil = criaFunil(this.tier);
+    this.tornadoMesh.add(this.funil.group);
+    const nP = [120, 200, 320, 460][this.tier];
     this.tnH = new Float32Array(nP);
     this.tnA = new Float32Array(nP);
     const tpos = new Float32Array(nP * 3);
@@ -853,9 +838,9 @@ export class Disaster3D implements MiniGameHandle {
       this.tnH[i] = Math.random();
       this.tnA[i] = Math.random() * Math.PI * 2;
       const c = 0.45 + Math.random() * 0.35;
-      tcol[i * 3] = c;
-      tcol[i * 3 + 1] = c * 0.95;
-      tcol[i * 3 + 2] = c * (Math.random() < 0.3 ? 0.7 : 1.05);
+      tcol[i * 3] = c * 0.62;
+      tcol[i * 3 + 1] = c * 0.52;
+      tcol[i * 3 + 2] = c * 0.4;
     }
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(tpos, 3));
@@ -871,7 +856,7 @@ export class Disaster3D implements MiniGameHandle {
     dx.fillStyle = grd;
     dx.fillRect(0, 0, 32, 32);
     const dotTex = new THREE.CanvasTexture(dot);
-    this.tnPts = new THREE.Points(tg, new THREE.PointsMaterial({ size: 1.5, map: dotTex, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false }));
+    this.tnPts = new THREE.Points(tg, new THREE.PointsMaterial({ size: 0.2, map: dotTex, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false }));
     this.tnPts.frustumCulled = false;
     this.tornadoMesh.add(this.tnPts);
     const dm = new THREE.MeshStandardMaterial({ color: 0x8a5a33, flatShading: true });
@@ -917,19 +902,8 @@ export class Disaster3D implements MiniGameHandle {
       this.holes.push({ on: false, x: 0, z: 0, r: 1, warn: 0, grow: 0, life: 0, mesh: m });
     }
     for (let i = 0; i < 10; i++) {
-      // fogo: chamas em sprite (aditivas) + brilho no chão
+      // fogo do módulo comum (src/3d/gfx/fire), criado quando acende
       const m = new THREE.Group() as unknown as THREE.Mesh;
-      for (let k = 0; k < 5; k++) {
-        const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameSprite(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-        const a = (k / 5) * Math.PI * 2;
-        f.position.set(k ? Math.cos(a) * 0.55 : 0, 0.6, k ? Math.sin(a) * 0.55 : 0);
-        f.scale.set(0.9, 1.6, 1);
-        m.add(f);
-      }
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: 0xff7a2a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
-      glow.scale.set(3.2, 2, 1);
-      glow.position.y = 0.4;
-      m.add(glow);
       m.visible = false;
       this.scene.add(m);
       this.fires.push({ on: false, x: 0, y: 0, z: 0, r: 1, t: 0, mesh: m });
@@ -1050,7 +1024,8 @@ export class Disaster3D implements MiniGameHandle {
     // 1ª pessoa ao abrir (pedido do dono/QA); o botão de câmera troca durante a sessão
     this.cv.mode = 'fp';
     this.resize();
-    this.startRound();
+    if (abre) this.cena = new Abertura(this);
+    else this.startRound();
     this.last = performance.now();
     this.beat = this.last;
     this.raf = requestAnimationFrame(this.loop);
@@ -1130,7 +1105,7 @@ export class Disaster3D implements MiniGameHandle {
     this.level.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      if (m.geometry !== this.sharedGeo.box && m.geometry !== this.sharedGeo.sphere) m.geometry.dispose();
+      if (m.geometry !== this.sharedGeo.box && m.geometry !== this.sharedGeo.sphere && m.geometry !== this.sharedGeo.crate) m.geometry.dispose();
       if (m.material !== this.env.wallMat && m.material !== this.env.glassMat && m.material !== this.env.stoneMat && m.material !== this.env.grassMat) (m.material as THREE.Material).dispose();
     });
     this.level.clear();
@@ -1235,7 +1210,7 @@ export class Disaster3D implements MiniGameHandle {
   }
 
   /** caixa estática: visual + colisão do Bloop + corpo estático do cannon */
-  solid(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: string | number, oneWay = false, visible = true, style: '' | 'wall' | 'stone' = ''): void {
+  solid(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: string | number, oneWay = false, visible = true, style: '' | 'wall' | 'stone' = ''): Box {
     const nb: Box = { x0, y0, z0, x1, y1, z1, oneWay };
     this.statics.push(nb);
     this.kit?.grid.add(nb);
@@ -1247,9 +1222,10 @@ export class Disaster3D implements MiniGameHandle {
       b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
       this.world.addBody(b);
     }
+    return nb;
   }
 
-  addDyn(x: number, y: number, z: number, hx: number, hy: number, hz: number, color: string | number, heavy: boolean): Dyn | null {
+  addDyn(x: number, y: number, z: number, hx: number, hy: number, hz: number, heavy: boolean): Dyn | null {
     if (this.dyn.length >= BODY_BUDGET[this.tier]) return null;
     const body = new CANNON.Body({ mass: heavy ? 6 * hx * hy * hz * 8 : 1.2, shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)) });
     body.position.set(x, y, z);
@@ -1260,7 +1236,7 @@ export class Disaster3D implements MiniGameHandle {
     body.angularDamping = 0.2;
     this.world.addBody(body);
     body.sleep();
-    const mesh = new THREE.Mesh(this.sharedGeo.box, this.mat(color));
+    const mesh = new THREE.Mesh(this.sharedGeo.crate, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 }));
     mesh.scale.set(hx * 2, hy * 2, hz * 2);
     mesh.castShadow = this.tier >= 2;
     mesh.receiveShadow = true;
@@ -1316,14 +1292,14 @@ export class Disaster3D implements MiniGameHandle {
     this.prefab.begin(facadeTex(biome.facade));
     this.prefab.finish();
     const kit = this.makeKit();
-    const c = buildVila(kit, plan, biome.facade === 'wood' || biome.facade === 'brick' || biome.facade === 'metal' ? biome.facade : 'plaster', biome.facade === 'adobe' || biome.facade === 'metal');
+    const c = buildVila(kit, plan, biome.facade === 'wood' || biome.facade === 'brick' || biome.facade === 'metal' ? biome.facade : 'plaster', biome.facade === 'adobe' || biome.facade === 'metal', biome.facade === 'candy' || m.id === 'parque');
     kit.finish();
     this.addPlan(c);
     const [hx, hz] = [plan.hill.x, plan.hill.z];
     // caixotes leves soltos (o vento leva)
     for (let i = 0; i < 3; i++) {
       const a = 0.6 + i * 0.5;
-      this.addDyn(plan.plaza.x + Math.cos(a) * (plan.plaza.r + 0.8), 0.45, plan.plaza.z - Math.sin(a) * (plan.plaza.r + 0.8), 0.45, 0.45, 0.45, '#c98a4a', false);
+      this.addDyn(plan.plaza.x + Math.cos(a) * (plan.plaza.r + 0.8), 0.45, plan.plaza.z - Math.sin(a) * (plan.plaza.r + 0.8), 0.45, 0.45, 0.45, false);
     }
     // lugares abertos (longe de casas e torres)
     for (const s of plan.open) {
@@ -1377,7 +1353,7 @@ export class Disaster3D implements MiniGameHandle {
   }
   private makeKit(ground?: (x: number, z: number) => number): Kit {
     const g = this;
-    this.digs = !!ground;
+    this.digs = true;
     const kit = (this.kit = new Kit(
       {
         scene: this.scene,
@@ -1393,7 +1369,7 @@ export class Disaster3D implements MiniGameHandle {
           return !f.dir || (f.dir > 0 ? x < f.front : x > f.front) ? f.level : f.base > 0.05 ? f.base : -99;
         },
         roofLost: (i) => g.ripRoof(i),
-        ground,
+        ground: ground ?? (() => 0),
         thump: (x, z, k) => {
           const d = Math.hypot(x - (g.me?.pos.x ?? 0), z - (g.me?.pos.z ?? 0));
           g.fpcam.addShake(k * Math.max(0, 1 - d / 60));
@@ -1403,8 +1379,36 @@ export class Disaster3D implements MiniGameHandle {
       ISLAND_R + 10,
     ));
     kit.tele = this.tele;
+    kit.holes.solo = ground ? null : soloOf(biomeOf(this.sc.map.id));
     for (const b of this.statics) kit.grid.add(b as KBox);
     return kit;
+  }
+  /** lava: árvore pega fogo, escurece e tomba; madeira (casa, móvel, cerca) queima e cede */
+  private lavaQueima(dt: number, f: { dir: number; front: number; level: number; base: number }): void {
+    const cobre = (x: number, z: number) => (!f.dir || (f.dir > 0 ? x < f.front + 0.5 : x > f.front - 0.5)) && !this.seco(x, 0, z);
+    if (f.level > 0.15)
+      for (const a of this.env.arvores)
+        if (a.st === 0 && cobre(a.x, a.z)) {
+          this.env.queima(a);
+          this.fogoEm(a.x, a.y + Math.min(2.2, a.h * 0.3), a.z, 2.6, 6.5);
+        }
+    this.kit?.soak(dt, f.level, 9 * this.I, cobre, (x, y, z) => this.fogoEm(x, Math.max(y, f.level), z, 1.4, 4));
+  }
+  private fogoEm(x: number, y: number, z: number, r: number, t: number): void {
+    const fi = this.fires.find((o) => !o.on);
+    if (!fi) return;
+    Object.assign(fi, { on: true, x, y, z, r, t });
+    fi.mesh.visible = true;
+  }
+  private flames: Fire[] = [];
+  /** fogo do módulo comum preso a um grupo da cena */
+  makeFire(g: THREE.Object3D, scale: number, width = 1): Fire {
+    const e = this.env.gfx;
+    const f = new Fire(e.quality, { scale, width, size: 0.7, light: false, particles: e.particles, post: e.post });
+    f.dim = 0.45;
+    g.add(f.object);
+    this.flames.push(f);
+    return f;
   }
   private kitT = 0;
   private kitSound(k: 'crack' | 'break' | 'creak' | 'crash' | 'glass', x: number, z: number): void {
@@ -1443,15 +1447,21 @@ export class Disaster3D implements MiniGameHandle {
         if (b.y1 <= v.y + 0.42 && b.y1 > v.y - 0.32) top = Math.max(top, b.y1);
         else if (!b.oneWay && b.y1 > v.y + 0.42 && b.y0 < v.y + PH * 0.9) {
           if (r.vy < -5 && b.y0 > v.y + PH * 0.35) {
-            this.knockOut(p);
+            this.knockOut(p, 'esmagado');
             return;
           }
           // sai pelo lado de menor penetração
           const d = [b.x1 - v.x + PR, v.x - b.x0 + PR, b.z1 - v.z + PR, v.z - b.z0 + PR];
           const k = d.indexOf(Math.min(...d));
-          push = k < 2 ? [k ? -d[1] : d[0], 0] : [0, k === 3 ? -d[3] : d[2]];
+          // peça larga que já está por cima: não cospe a pessoa metros adiante, esmaga (se cai) ou empurra aos poucos
+          if (d[k] > 0.8 && r.vy < -2.5) {
+            this.knockOut(p, 'esmagado');
+            return;
+          }
+          const e = Math.min(d[k], 0.3);
+          push = k < 2 ? [k ? -e : e, 0] : [0, k === 3 ? -e : e];
         } else if (b.oneWay && r.vy < -7 && b.y0 > v.y + PH * 0.35 && b.y0 < v.y + PH) {
-          this.knockOut(p);
+          this.knockOut(p, 'esmagado');
           return;
         }
       }
@@ -1530,6 +1540,14 @@ export class Disaster3D implements MiniGameHandle {
     // largada: o lugar aberto mais longe de paredes (antes nascia colado no morro e a câmera via só parede)
     let sp = this.openSpots[0];
     let bestD = -1;
+    // fora do treino cada um acorda num canto diferente, virado para qualquer lado, longe do refúgio: tem que se achar e correr
+    const soltos = this.training
+      ? []
+      : this.openSpots
+          .filter((o) => Math.hypot(o.x, o.z) < ISLAND_R - 6 && !this.statics.some((b) => b.y1 > 0.3 && !b.ground && b.y0 < 1.5 && o.x > b.x0 - 0.9 && o.x < b.x1 + 0.9 && o.z > b.z0 - 0.9 && o.z < b.z1 + 0.9))
+          .map((o) => ({ o, k: this.rng() + 0.02 * Math.min(30, ...this.highSpots.map((h) => Math.hypot(h.x - o.x, h.z - o.z))) * this.sc.difficulty }))
+          .sort((p, q) => q.k - p.k)
+          .map((q) => q.o);
     for (const o of this.openSpots) {
       let d = 99;
       for (const b of this.statics) {
@@ -1548,7 +1566,8 @@ export class Disaster3D implements MiniGameHandle {
       const skin = self ? meSkin : SKINS[(i * 5 + this.sessionRounds) % SKINS.length];
       const { g, body, paper } = this.makeBloop(skin, self);
       const a = (i / n) * Math.PI * 2;
-      const pos = new THREE.Vector3(sp.x + Math.cos(a) * 2.2, 0, sp.z + Math.sin(a) * 2.2);
+      const lugar = soltos.length > 1 ? soltos[i % soltos.length] : null;
+      const pos = lugar ? new THREE.Vector3(lugar.x + (i >= soltos.length ? 0.9 : 0), 0, lugar.z) : new THREE.Vector3(sp.x + Math.cos(a) * 2.2, 0, sp.z + Math.sin(a) * 2.2);
       const p: P3 = {
         name: self ? t('dz.you', 'Você') : BOT_NAMES[(i + this.sessionRounds) % BOT_NAMES.length],
         self,
@@ -1575,6 +1594,9 @@ export class Disaster3D implements MiniGameHandle {
         air: 1,
         idle: 0,
         burn: 0,
+        mole: 0,
+        roll: 0,
+        om: 0,
         hit: 0,
         meter: 0,
       };
@@ -1583,6 +1605,14 @@ export class Disaster3D implements MiniGameHandle {
     this.me = this.players[0];
     // de costas para a borda, olhando para o centro da ilha; câmera já no lugar (sem "voar" até lá)
     this.yaw = Math.atan2(-this.me.pos.x, -this.me.pos.z);
+    if (soltos.length > 1) {
+      // desorientado: vira para um lado qualquer que não seja uma parede no nariz
+      for (let k = 0; k < 8; k++) {
+        this.yaw = this.rng() * Math.PI * 2;
+        const [x, z] = [this.me.pos.x + Math.sin(this.yaw) * 3, this.me.pos.z + Math.cos(this.yaw) * 3];
+        if (!this.statics.some((b) => b.y1 > 1 && b.y0 < 1.5 && !b.ground && x > b.x0 - 0.5 && x < b.x1 + 0.5 && z > b.z0 - 0.5 && z < b.z1 + 0.5)) break;
+      }
+    }
     this.camPos.set(this.me.pos.x - Math.sin(this.yaw) * 7, this.me.pos.y + 3.5, this.me.pos.z - Math.cos(this.yaw) * 7);
   }
 
@@ -1598,6 +1628,19 @@ export class Disaster3D implements MiniGameHandle {
     this.startRound();
   }
 
+  private proxima: { entry: DzEntry; base: Scenario } | null = null;
+  /** sorteia a próxima rodada antes do corte: o cartão já mostra onde e o quê, em vez de tela escura */
+  private sorteia(): void {
+    const entry = drawNext();
+    const base = buildScenario(entry, (Math.random() * 1e6) | 0, starsFor(loadPedia().rounds, entry));
+    this.proxima = { entry, base };
+    const el = this.fadeEl;
+    if (!el) return;
+    el.style.background = `linear-gradient(180deg, ${base.map.sky[0]}, ${base.map.mid})`;
+    el.innerHTML = `${dzEntryIcon(entry.hz, entry.mods, 64)}<b></b><span></span>`;
+    (el.children[1] as HTMLElement).textContent = base.map.name();
+    (el.children[2] as HTMLElement).textContent = entry.name();
+  }
   startRound(): void {
     let base: Scenario;
     const forcedNow = !!this.forced;
@@ -1606,8 +1649,10 @@ export class Disaster3D implements MiniGameHandle {
       this.forced = null;
       this.entry = (base.key && entryByKey(base.key)) || entries()[0];
     } else {
-      this.entry = drawNext();
-      base = buildScenario(this.entry, (Math.random() * 1e6) | 0, starsFor(loadPedia().rounds, this.entry));
+      if (!this.proxima) this.sorteia();
+      this.entry = this.proxima!.entry;
+      base = this.proxima!.base;
+      this.proxima = null;
     }
     this.isNew = !loadPedia().seen[this.entry.key];
     // cópia: o desastre duplo dinâmico mexe na lista desta rodada sem mudar o cenário salvo
@@ -1652,6 +1697,9 @@ export class Disaster3D implements MiniGameHandle {
     this.comboAt = -1;
     this.timers = {};
     this.wave.n = 0;
+    this.wave.fim = 0;
+    this.sandK = 0;
+    this.secoT = 0;
     this.stage.k = 0;
     this.pulse.k = -1;
     this.gust.t = 0;
@@ -1680,7 +1728,7 @@ export class Disaster3D implements MiniGameHandle {
     const quiet = this.bench || forcedNow;
     this.rouletteClose?.();
     this.rouletteClose = quiet ? null : showRoulette(this.root, this.entry, { isNew: this.isNew, tele: HAZARDS[this.entry.hz[0]].tele() });
-    this.setPhase('intro', quiet ? 2 : 4.4);
+    this.setPhase('intro', quiet ? 2 : 3.6);
   }
 
   setPhase(p: Phase, dur: number): void {
@@ -1702,7 +1750,7 @@ export class Disaster3D implements MiniGameHandle {
   nextPhase(): void {
     switch (this.phase) {
       case 'intro':
-        this.setPhase('prepare', 14 + (this.training ? 6 : 0));
+        this.setPhase('prepare', this.training ? 20 : [14, 14, 11, 8.5, 7][this.sc.difficulty] ?? 7);
         break;
       case 'prepare':
         this.setPhase('warn', 3 * Math.max(0.85, this.tele));
@@ -1773,7 +1821,7 @@ export class Disaster3D implements MiniGameHandle {
     if (!this.bench) markSeen(this.entry.key, survived);
     reportRun({ game: 'disaster', score: this.streak, coins, durationSec: Math.round(this.roundT), won: survived, place: survived ? 1 : alive + 1, stats: { scenario: this.sc.n, streak: this.streak, difficulty: this.sc.difficulty, mode: 3 } });
     this.endDisasters(true);
-    this.setPhase('end', 4);
+    this.setPhase('end', 3.2);
   }
 
   /* ------------------------------ desastres ------------------------------ */
@@ -2140,6 +2188,7 @@ export class Disaster3D implements MiniGameHandle {
       if (p) aimAt(p, 0.75);
     }
     s.on = true;
+    s.moved = false;
     s.kind = kind;
     s.x = x!;
     s.z = z!;
@@ -2183,8 +2232,20 @@ export class Disaster3D implements MiniGameHandle {
       s.rock.scale.setScalar(sk === 'hail' ? 0.45 : sk === 'piano' ? 1.6 : sk === 'melon' ? 1.15 : 1);
       if (sk === 'piano') s.rock.scale.set(2.2, 1.3, 1.2);
     } else if (kind === 'meteor') s.r *= this.tn.size;
+    if (kind !== 'debris') this.firstHit(s, s.sx, s.sy, s.sz);
     this.drape(s);
     return s;
+  }
+  /** o golpe para na primeira estrutura do caminho: a marca e o estrago ficam nela, nunca atrás dela */
+  private firstHit(s: Strike, x: number, y: number, z: number): boolean {
+    if (!this.kit) return false;
+    const [dx, dy, dz] = [s.x - x, s.y - y, s.z - z];
+    const h = this.kit.cast(x, y, z, dx, dy, dz);
+    if (h.t >= 0.995) return false;
+    s.x = x + dx * h.t;
+    s.z = z + dz * h.t;
+    s.y = y + dy * h.t;
+    return true;
   }
 
   /** assenta a marca no relevo: calçada, meio-fio, telhado e buraco, ponto por ponto */
@@ -2205,8 +2266,22 @@ export class Disaster3D implements MiniGameHandle {
     s.rock.visible = false;
   }
 
+  /** há uma estrutura entre o golpe e a pessoa? */
+  private shielded(s: Strike, p: P3): boolean {
+    if (!this.kit) return false;
+    const y = p.pos.y + PH * 0.6;
+    // sai um pouco da superfície atingida, na direção de onde o golpe veio
+    const l = Math.hypot(s.sx - s.x, s.sy - s.y, s.sz - s.z) || 1;
+    const [ox, oy, oz] = s.kind === 'bolt' ? [s.x, s.y + 0.15, s.z] : [s.x + ((s.sx - s.x) / l) * 0.3, s.y + 0.15 + (Math.max(0, s.sy - s.y) / l) * 0.3, s.z + ((s.sz - s.z) / l) * 0.3];
+    return this.kit.cast(ox, oy, oz, p.pos.x - ox, y - oy, p.pos.z - oz).t < 0.98;
+  }
   impact(s: Strike): void {
     this.endStrike(s);
+    // o que estava no caminho pode ter caído (ou aparecido) desde a mira
+    if (s.kind === 'bolt') {
+      s.y = this.topAt(s.x, s.z);
+      this.firstHit(s, s.x, s.y + 32, s.z);
+    }
     const p = new THREE.Vector3(s.x, s.y, s.z);
     if (s.kind === 'bolt') {
       const pts: THREE.Vector3[] = [];
@@ -2218,7 +2293,7 @@ export class Disaster3D implements MiniGameHandle {
     } else {
       if (s.kind !== 'drop') {
         const c = this.craters[this.craterHead++ % this.craters.length];
-        c.visible = !this.digs;
+        c.visible = false;
         // cidade: pedra que chega ao chão fura de verdade
         const lig = s.kind === 'debris' || (s.kind === 'meteor' && (this.tn.strike === 'hail' || this.tn.strike === 'candy' || this.tn.strike === 'melon'));
         if (this.digs && this.kit && s.y < 0.3 && !lig) this.kit.dig(s.x, s.z, Math.min(2.4, Math.max(0.75, s.r * (s.kind === 'rock' ? 0.5 : 0.72))), Math.min(1.25, 0.45 + s.r * 0.3));
@@ -2247,7 +2322,7 @@ export class Disaster3D implements MiniGameHandle {
     // casas: o impacto arrebenta as peças em volta (perto explode em lascas, longe solta e voa)
     {
       const sk = s.kind === 'meteor' ? this.tn.strike : undefined;
-      const pw = s.kind === 'bomb' ? 240 : s.kind === 'meteor' ? (sk === 'hail' ? 14 : sk === 'melon' || sk === 'candy' ? 110 : 230) : s.kind === 'rock' ? 95 : s.kind === 'debris' ? 9 : s.kind === 'bolt' ? 20 : 8;
+      const pw = s.kind === 'bomb' ? 240 : s.kind === 'meteor' ? (sk === 'hail' ? 14 : sk === 'melon' || sk === 'candy' ? 110 : 230) : s.kind === 'rock' ? 95 : s.kind === 'debris' ? 9 : s.kind === 'bolt' ? 120 : 8;
       this.obra.blast(s.x, s.y + 0.4, s.z, s.r, pw * Math.min(1.3, 0.75 + 0.25 * this.I));
     }
     // escombros voam
@@ -2268,9 +2343,9 @@ export class Disaster3D implements MiniGameHandle {
       const d = Math.hypot(pl.pos.x - s.x, pl.pos.z - s.z);
       // areia: a casa só protege se a porta não estiver virada para o vento (a porta fica no lado −z)
       const sheltered = this.insideHouse(pl) && !(s.kind === 'debris' && this.active.has('areia') && Math.sin(this.gust.a) > 0.2);
-      if (d < s.r * 0.7 && Math.abs(pl.pos.y - s.y) < 2.2 && !sheltered) this.knockOut(pl);
+      if (d < s.r * 0.7 && Math.abs(pl.pos.y - s.y) < 2.2 && !sheltered && !this.shielded(s, pl)) this.knockOut(pl, s.kind);
       // raio na água: quem está nadando perto leva choque
-      else if (s.kind === 'bolt' && pl.swim && d < 4) this.knockOut(pl);
+      else if (s.kind === 'bolt' && pl.swim && d < 4 && !this.shielded(s, pl)) this.knockOut(pl, 'choque');
       else if (d < s.r * 1.6) {
         pl.vel.x += ((pl.pos.x - s.x) / (d || 1)) * 4;
         pl.vel.z += ((pl.pos.z - s.z) / (d || 1)) * 4;
@@ -2322,7 +2397,12 @@ export class Disaster3D implements MiniGameHandle {
         if (past && this.wave.n > 0) {
           // a onda passou: recua até o que FICA (sobe a cada onda)
           const keep = f.target * (this.wave.k + 1 >= this.wave.n ? 0.9 : 0.7);
-          if (f.base < keep) f.base = Math.min(keep, f.base + dt * 0.4);
+          // depois da última onda a água escoa de volta para o mar (não fica parada até o fim)
+          if (this.wave.k + 1 >= this.wave.n) {
+            this.wave.fim = (this.wave.fim ?? 0) + dt;
+            if (this.wave.fim > 5) f.base = Math.max(0, f.base - dt * 0.42);
+            else if (f.base < keep) f.base = Math.min(keep, f.base + dt * 0.4);
+          } else if (f.base < keep) f.base = Math.min(keep, f.base + dt * 0.4);
           f.level = Math.max(f.base, f.level - dt * 0.35);
         }
         if (!past || this.wave.n === 0) f.level += Math.max(-0.4 * dt, Math.min(f.rate * dt * 4, f.target - f.level));
@@ -2363,6 +2443,7 @@ export class Disaster3D implements MiniGameHandle {
             b.applyForce(new CANNON.Vec3(f.dir * b.mass * 14, b.mass * 4, 0));
           }
         }
+        if (dis && f.kind === 'lava') this.lavaQueima(dt, f);
         // a frente da onda arrebenta paredes/janelas baixas
         if (dis) this.obra.wave(dt, f.front, f.dir, lv, (f.kind === 'lava' ? 35 : 75) * I);
         // caldo: a frente da onda pega quem está embaixo (perde fôlego e é arrastado)
@@ -2371,11 +2452,12 @@ export class Disaster3D implements MiniGameHandle {
             if (!p.alive || p.hit > 0) continue;
             const u = (f.front - p.pos.x) * f.dir;
             // a parede que se VÊ vai até a crista (acima do nível que fica): quem está nessa faixa é empurrado;
-            // só quem está abaixo do nível toma o caldo inteiro (perde fôlego)
+            // só quem está abaixo do nível toma o caldo inteiro (perde fôlego). Casa fechada fica seca
             const crestY = lv + Math.min(3.4, 1.0 + 0.8 * lv) * 0.8;
-            if (u < 0 || u > 1.6 || p.pos.y > crestY) continue;
+            if (u < 0 || u > 1.6 || p.pos.y > crestY || this.seco(p.pos.x, p.pos.y, p.pos.z)) continue;
             const deep = p.pos.y <= lv - 0.2;
             p.hit = deep ? 1.2 : 0.7;
+            p.om = f.dir * 7;
             if (deep) p.air -= 0.6 * I;
             p.vel.x += f.dir * (deep ? 6 : 8);
             p.vel.y = Math.max(p.vel.y, 3);
@@ -2385,6 +2467,7 @@ export class Disaster3D implements MiniGameHandle {
             }
           }
       } else {
+        if (dis && f.kind === 'lava') this.lavaQueima(dt, f);
         // enchente parada: só a superfície (o chão/barranco esconde a borda; no mar ela some no mar que subiu)
         this.fluidMesh.scale.set(1, 1, 1);
         this.fluidMesh.position.set(0, -50, 0);
@@ -2476,7 +2559,17 @@ export class Disaster3D implements MiniGameHandle {
             }
           }
           // pedaços caem dos telhados, mirados em quem está perto das casas
-          this.tick('terremoto', dt * k, () => this.spawnStrike('rock'), 0.5);
+          // (peça de verdade, do prédio ao lado; longe de prédio não cai nada do céu)
+          this.tick(
+            'terremoto',
+            dt * k,
+            () => {
+              const p = this.rng() < 0.7 ? this.pickTarget() : null;
+              const s = p ? p.pos : this.openSpots[Math.floor(this.rng() * this.openSpots.length)];
+              if (this.kit && s) this.kit.shed(s.x + (this.rng() - 0.5) * 2.4, s.z + (this.rng() - 0.5) * 2.4);
+            },
+            0.9,
+          );
         }
       }
       if (this.active.has('sumidouro')) {
@@ -2536,6 +2629,9 @@ export class Disaster3D implements MiniGameHandle {
       // moedas no meio do desastre
       this.tick('coin', dt, () => this.spawnCoin(), 3.2);
     }
+    if (this.active.has('areia')) this.sandK = Math.min(1, this.sandK + dt / 26);
+    this.stepSecas(dt);
+    this.env.stepArvores(dt);
     this.ex.update(dt, k);
     // buracos
     for (const h of this.holes) {
@@ -2543,8 +2639,8 @@ export class Disaster3D implements MiniGameHandle {
       const m = h.mesh.material as THREE.MeshBasicMaterial;
       if (h.warn > 0) {
         h.warn -= dt;
-        m.color.setHex(Math.sin(this.time * 22) > 0 ? 0xff3355 : 0x2a1a3a);
-        m.opacity = 0.55;
+        m.color.setHex(0xff3355);
+        m.opacity = 0.18 + 0.14 * Math.sin(this.time * 14);
         if (h.warn <= 0) {
           this.puff(this.tmpV.set(h.x, 0.2, h.z), 8, 4);
           audio.crack();
@@ -2555,8 +2651,10 @@ export class Disaster3D implements MiniGameHandle {
             // tremor abre fenda pela rua; sumidouro engole o chão (fundo de verdade)
             if (this.active.has('sumidouro')) this.kit.dig(h.x, h.z, h.r * 1.5, 3.6);
             else {
-              const ns = Math.abs(Math.abs(h.x) - 11.7) < Math.abs(Math.abs(h.z) - 11.7);
-              this.kit.split(h.x, h.z, (ns ? Math.PI / 2 : 0) + (this.rng() - 0.5) * 0.7, 11 + this.rng() * 8, 0.42 + 0.16 * this.I, 1.25);
+              const ns = this.town ? this.rng() < 0.5 : Math.abs(Math.abs(h.x) - 11.7) < Math.abs(Math.abs(h.z) - 11.7);
+              // funda: cair dentro elimina; uma em cada três mostra lava lá embaixo
+              const lava = this.rng() < 0.34 || this.active.has('vulcao');
+              this.kit.split(h.x, h.z, (ns ? Math.PI / 2 : 0) + (this.rng() - 0.5) * 0.7, 11 + this.rng() * 8, 0.5 + 0.2 * this.I, lava ? 2.2 : 3.4, lava);
             }
             h.on = false;
             h.mesh.visible = false;
@@ -2585,9 +2683,10 @@ export class Disaster3D implements MiniGameHandle {
         fi.mesh.visible = false;
         continue;
       }
-      const fl2 = 0.6 + 0.4 * Math.sin(this.time * 17 + fi.x);
-      fi.mesh.scale.set(fi.r, (0.75 + 0.35 * fl2) * Math.min(1, fi.t), fi.r);
+      const f = (fi.f ??= this.makeFire(fi.mesh, 1.15, 1.7));
+      f.size = Math.min(1, fi.t * 0.8) * Math.min(1, 0.45 + fi.r * 0.3);
       fi.mesh.position.set(fi.x, fi.y, fi.z);
+      f.update(dt, this.camera);
     }
     for (const c of this.coins) {
       if (!c.on) continue;
@@ -2640,7 +2739,17 @@ export class Disaster3D implements MiniGameHandle {
       m.uniforms.uT.value = this.time;
       if (s.kind !== 'bolt') {
         const arc = s.kind === 'bomb' ? Math.sin(kk * Math.PI) * 10 : s.kind === 'debris' ? Math.sin(kk * Math.PI) * 1.5 : 0;
-        s.rock.position.set(s.sx + (s.x - s.sx) * kk, s.sy + (s.y - s.sy) * kk + arc, s.sz + (s.z - s.sz) * kk);
+        const q = s.rock.position;
+        const [ax, ay, az] = kk > 0.03 && s.moved ? [q.x, q.y, q.z] : [s.sx, s.sy, s.sz];
+        q.set(s.sx + (s.x - s.sx) * kk, s.sy + (s.y - s.sy) * kk + arc, s.sz + (s.z - s.sz) * kk);
+        s.moved = true;
+        const c = kk < 0.97 && this.kit ? this.kit.cast(ax, ay, az, q.x - ax, q.y - ay, q.z - az) : null;
+        if (c && c.t < 1) {
+          s.x = ax + (q.x - ax) * c.t;
+          s.y = ay + (q.y - ay) * c.t;
+          s.z = az + (q.z - az) * c.t;
+          s.t = 0;
+        }
         s.rock.rotation.x += dt * 5;
       }
       if (s.t <= 0) this.impact(s);
@@ -2785,6 +2894,26 @@ export class Disaster3D implements MiniGameHandle {
     return best;
   }
 
+  /** casas ainda fechadas: a água (e a lava) contorna e não entra enquanto as paredes seguram */
+  private secas: { x0: number; z0: number; x1: number; z1: number }[] = [];
+  private secoT = 0;
+  private stepSecas(dt: number): void {
+    const f = this.fluid;
+    if (!this.kit || !f) {
+      if (this.secas.length) this.env.casasSecas((this.secas = []));
+      return;
+    }
+    if ((this.secoT -= dt) > 0) return;
+    this.secoT = 0.35;
+    this.secas = this.houses.map((h) => ({ x0: h.x - h.w / 2, z0: h.z - h.d / 2, x1: h.x + h.w / 2, z1: h.z + h.d / 2 })).filter((q) => this.kit!.sealed(q.x0, q.z0, q.x1, q.z1));
+    this.env.casasSecas(this.secas);
+  }
+  seco(x: number, y: number, z: number): boolean {
+    if (y > 7) return false;
+    for (const q of this.secas) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return true;
+    return false;
+  }
+  private sandK = 0;
   insideHouse(p: P3): boolean {
     for (let i = 0; i < this.houses.length; i++) {
       const h = this.houses[i];
@@ -2838,7 +2967,8 @@ export class Disaster3D implements MiniGameHandle {
     const slip = (this.active.has('avalanche') ? 0.45 : 1) * this.ex.slipK();
     // água: nada devagar, boia, fôlego (src: docs/DISASTER-DESIGN.md §4)
     const f = this.fluid;
-    const wl = f && f.kind === 'water' && (!f.dir || (f.dir > 0 ? p.pos.x < f.front : p.pos.x > f.front) || f.base > 0.05) ? (f.dir && (f.dir > 0 ? p.pos.x >= f.front : p.pos.x <= f.front) ? f.base : f.level) : -99;
+    const enxuto = !!f && this.seco(p.pos.x, p.pos.y, p.pos.z);
+    const wl = f && !enxuto && f.kind === 'water' && (!f.dir || (f.dir > 0 ? p.pos.x < f.front : p.pos.x > f.front) || f.base > 0.05) ? (f.dir && (f.dir > 0 ? p.pos.x >= f.front : p.pos.x <= f.front) ? f.base : f.level) : -99;
     const depth = wl - p.pos.y;
     if (!p.swim && depth > 0.75 && !p.climbing) {
       p.swim = true;
@@ -2847,7 +2977,9 @@ export class Disaster3D implements MiniGameHandle {
         this.hint(t('dz.swim', 'Nade! Pule para sair da água.'));
       }
     } else if (p.swim && (depth < 0.15 || p.climbing)) p.swim = false;
-    const runK = p.swim ? 0.55 : 1;
+    // areia fofa funda segura o pé
+    const fofa = p.swim ? 0 : (this.env.areia?.em(p.pos.x, p.pos.z) ?? 0) - p.pos.y;
+    const runK = p.swim ? 0.55 : fofa > 0.15 ? 1 - 0.5 * Math.min(1, fofa / 0.6) : 1;
     if (p.self && !frozen) {
       // você: o andar do kit compartilhado (aceleração/frenagem exponencial da Cozinha) — docs/FPKIT.md
       const fpc = this.fpc;
@@ -2972,13 +3104,26 @@ export class Disaster3D implements MiniGameHandle {
     // integra eixo por eixo contra as caixas
     const prevY = p.pos.y;
     const [ox, oz] = [p.pos.x, p.pos.z];
-    p.pos.x += p.vel.x * dt;
-    this.resolveH(p, 'x');
+    // correnteza: a frente da onda carrega; atrás dela a água ainda puxa
+    let leva = 0;
+    if (f && f.dir && depth > 0.2) {
+      const u = (f.front - p.pos.x) * f.dir;
+      leva = f.dir * Math.min(1, depth / 1.1) * (u < 0 ? 0 : u < 5 ? f.speed * 0.85 : Math.max(1.3, f.speed * 0.85 * Math.exp(-(u - 5) / 9)));
+    }
+    p.pos.x += (p.vel.x + leva) * dt;
+    this.resolveH(p, 'x', ox);
+    if (this.underRamp(p.pos.x, p.pos.y, p.pos.z, p.onGround) && !this.underRamp(ox, p.pos.y, oz, p.onGround)) p.pos.x = ox;
     if (this.digs && p.pos.y < 0.1 && this.digWall(p)) p.pos.x = ox;
     p.pos.z += p.vel.z * dt;
-    this.resolveH(p, 'z');
+    this.resolveH(p, 'z', oz);
+    if (this.underRamp(p.pos.x, p.pos.y, p.pos.z, p.onGround) && !this.underRamp(p.pos.x, p.pos.y, oz, p.onGround)) p.pos.z = oz;
     if (this.digs && p.pos.y < 0.1 && this.digWall(p)) p.pos.z = oz;
     p.pos.y += p.vel.y * dt;
+    // escada e rampa são maciças: por baixo é teto
+    if (p.vel.y > 0 && this.underRamp(p.pos.x, p.pos.y, p.pos.z, false) && !this.underRamp(p.pos.x, prevY, p.pos.z, false)) {
+      p.pos.y = prevY;
+      p.vel.y = 0;
+    }
     p.onGround = false;
     const lists = [this.near(p.pos.x, p.pos.z, PR, this.nearA), this.dynBoxes];
     const hole = this.inHole(p.pos.x, p.pos.z, 0.25) || (this.kit?.holes.at(p.pos.x, p.pos.z) ?? null) !== null;
@@ -2999,12 +3144,14 @@ export class Disaster3D implements MiniGameHandle {
           p.vel.y = 0;
           p.onGround = true;
         } else if (p.vel.y > 0 && prevY + PH <= b.y0 + 0.25) {
-          p.pos.y = b.y0 - PH;
+          // bateu a cabeça: para de subir, nunca é empurrado para baixo do piso em que está
+          p.pos.y = Math.min(p.pos.y, Math.max(prevY, b.y0 - PH));
           p.vel.y = 0;
         }
       }
     // rampas e chão da ilha
-    const ground = this.topAt(p.pos.x, p.pos.z, p.pos.y + 0.45);
+    // no ar só alcança o que está no pé (sem ser puxado para cima de escada ou laje)
+    const ground = this.topAt(p.pos.x, p.pos.z, p.pos.y + (p.wasGround ? 0.45 : 0.3));
     if (p.pos.y <= ground + 0.001 && p.vel.y <= 0) {
       p.pos.y = ground;
       p.vel.y = 0;
@@ -3015,8 +3162,11 @@ export class Disaster3D implements MiniGameHandle {
       p.vel.y = 0;
       p.onGround = true;
     }
+    this.keepAbove(p, prevY, hole);
+    const antes = p.pos.y;
     this.rigStep(p, dt);
     if (!p.alive) return;
+    if (p.pos.y < antes) this.keepAbove(p, antes, hole);
     if (p.climbing) p.onGround = false;
     if (p.onGround && !p.wasGround && prevY - p.pos.y >= 0) {
       p.sq = 0.3;
@@ -3028,12 +3178,33 @@ export class Disaster3D implements MiniGameHandle {
       p.vel.z *= Math.max(0, 1 - 14 * dt * slip);
     }
     // borda: caiu no mar
-    if (p.pos.y < -3) this.knockOut(p);
+    if (p.pos.y < -3) this.knockOut(p, 'mar');
     p.sq += (0 - p.sq) * Math.min(1, dt * 10);
   }
 
+  /** nenhum piso é atravessado de cima para baixo, seja qual for o empurrão (teto, veículo, andar que cai) */
+  private keepAbove(p: P3, y0: number, hole: boolean): void {
+    if (p.pos.y >= y0) return;
+    for (const b of this.near(p.pos.x, p.pos.z, 0.01, this.nearA)) {
+      if ((hole && b.ground) || y0 < b.y1 - 0.02 || p.pos.y >= b.y1) continue;
+      if (p.pos.x < b.x0 || p.pos.x > b.x1 || p.pos.z < b.z0 || p.pos.z > b.z1) continue;
+      p.pos.y = b.y1;
+      p.vel.y = Math.max(0, p.vel.y);
+      p.onGround = true;
+    }
+  }
+  /** corpo dentro do maciço de uma escada ou rampa, vindo de baixo ou de lado */
+  private underRamp(x: number, y: number, z: number, chao: boolean): boolean {
+    for (const r of this.ramps) {
+      if (r.off || x < Math.min(r.x0, r.x1) || x > Math.max(r.x0, r.x1) || z < r.z0 || z > r.z1) continue;
+      const h = r.axis === 'z' ? r.h0 + ((z - r.z0) / (r.z1 - r.z0)) * (r.h1 - r.h0) : r.h0 + ((x - r.x0) / (r.x1 - r.x0)) * (r.h1 - r.h0);
+      if (h > y + (chao ? 0.46 : 0.31) && h - 0.22 < y + PH) return true;
+    }
+    return false;
+  }
+
   /** separa no eixo; sobe degraus baixos automaticamente; empurra caixas leves */
-  resolveH(p: P3, ax: 'x' | 'z'): void {
+  resolveH(p: P3, ax: 'x' | 'z', old: number): void {
     const lists = [this.near(p.pos.x, p.pos.z, PR, this.nearA), this.dynBoxes];
     for (let li = 0; li < 2; li++)
       for (let bi = 0; bi < lists[li].length; bi++) {
@@ -3043,6 +3214,22 @@ export class Disaster3D implements MiniGameHandle {
         if (b.y1 - p.pos.y <= 0.4 && (p.onGround || p.wasGround) && !this.blockedAt(p.pos.x, b.y1, p.pos.z)) {
           p.pos.y = b.y1;
           continue;
+        }
+        // preso no meio de uma laje ou parede: não é jogado para a outra ponta dela
+        if (li === 0) {
+          const v = ax === 'x' ? p.pos.x : p.pos.z;
+          const [a, c] = ax === 'x' ? [b.x0, b.x1] : [b.z0, b.z1];
+          if (Math.min(v - a, c - v) + PR > 0.55) {
+            const now = v;
+            if (ax === 'x') p.pos.x = old;
+            else p.pos.z = old;
+            if (!this.overlap(p.pos, b)) {
+              if (ax === 'x') p.vel.x = 0;
+              else p.vel.z = 0;
+            } else if (ax === 'x') p.pos.x = now;
+            else p.pos.z = now;
+            continue;
+          }
         }
         if (ax === 'x') {
           p.pos.x = p.pos.x - b.x0 < b.x1 - p.pos.x ? b.x0 - PR - 0.001 : b.x1 + PR + 0.001;
@@ -3090,7 +3277,7 @@ export class Disaster3D implements MiniGameHandle {
     // pedaço de casa voando/caindo em cima: 1º golpe derruba e empurra; outro logo em seguida elimina
     if (this.phase === 'disaster' && this.obra.hitsAt(p.pos.x, p.pos.y, p.pos.z, PH)) {
       const ck = p.chunk ?? 0;
-      if (ck > 0 && ck < 1.3) this.knockOut(p);
+      if (ck > 0 && ck < 1.3) this.knockOut(p, 'esmagado');
       else if (ck <= 0) {
         p.chunk = 1.6;
         p.vel.x += (Math.random() - 0.5) * 7;
@@ -3105,19 +3292,26 @@ export class Disaster3D implements MiniGameHandle {
         }
       }
     }
+    if (this.kit?.crushes(p.pos.x, p.pos.y, p.pos.z, PH)) {
+      this.knockOut(p, 'esmagado');
+      return;
+    }
     if (p.chunk) p.chunk = Math.max(0, p.chunk - dt);
     if (p.hit > 0) p.hit -= dt;
+    // levou um tranco: vai rolando mole até se firmar
+    if (p.hit > 0.35) p.roll += (p.om || 5) * dt;
+    else if (p.roll) p.roll = Math.abs(p.roll) < 0.05 ? 0 : (p.roll - Math.round(p.roll / (Math.PI * 2)) * Math.PI * 2) * Math.exp(-9 * dt);
     // nadando: fôlego acaba = eliminado
     if (p.swim) {
       p.air -= dt / (6 / this.I + (this.training ? 4 : 0));
       if (p.air <= 0) {
-        this.knockOut(p);
+        this.knockOut(p, 'agua');
         return;
       }
     } else if (p.air < 1 && (p.onGround || p.climbing)) p.air = Math.min(1, p.air + dt * 0.45);
     // caiu num buraco
-    if (p.pos.y < -0.6 && (this.digs ? p.pos.y < -2.4 : this.inHole(p.pos.x, p.pos.z))) {
-      this.knockOut(p);
+    if (p.pos.y < -0.6 && (this.digs ? p.pos.y < -2.4 || (p.pos.y < -1.2 && !!this.kit?.holes.lavaAt(p.pos.x, p.pos.z)) : this.inHole(p.pos.x, p.pos.z))) {
+      this.knockOut(p, 'buraco');
       return;
     }
     // fogo no chão
@@ -3125,7 +3319,7 @@ export class Disaster3D implements MiniGameHandle {
     for (const fi of this.fires) if (fi.on && Math.hypot(p.pos.x - fi.x, p.pos.z - fi.z) < fi.r && Math.abs(p.pos.y - fi.y) < 0.4) burn = true;
     p.burn = burn ? p.burn + dt : 0;
     if (p.burn > 0.45) {
-      this.knockOut(p);
+      this.knockOut(p, 'fogo');
       return;
     }
     // moedas
@@ -3137,12 +3331,12 @@ export class Disaster3D implements MiniGameHandle {
         this.held++;
         audio.coin(1);
       }
-    if (f && f.level > 0.25 && f.kind !== 'water') {
+    if (f && f.level > 0.25 && f.kind !== 'water' && !this.seco(p.pos.x, p.pos.y, p.pos.z)) {
       const covered = f.dir ? (f.dir > 0 ? p.pos.x < f.front : p.pos.x > f.front) : true;
       // hitbox generosa: só cai com o fluido acima da metade do corpo
       if (covered && p.pos.y + 0.45 < f.level) {
         this.puff(p.pos, 6, 3);
-        this.knockOut(p);
+        this.knockOut(p, 'fluido');
         return;
       }
     }
@@ -3155,7 +3349,7 @@ export class Disaster3D implements MiniGameHandle {
       if (p.pos.x + PR * 0.7 < a.lowerBound.x || p.pos.x - PR * 0.7 > a.upperBound.x || p.pos.z + PR * 0.7 < a.lowerBound.z || p.pos.z - PR * 0.7 > a.upperBound.z) continue;
       if (a.lowerBound.y > p.pos.y + PH * 0.5 && a.lowerBound.y < p.pos.y + PH + 0.2) {
         if (d.heavy && b.velocity.y < -7) {
-          this.knockOut(p);
+          this.knockOut(p, 'esmagado');
           return;
         }
         if (p.bonk <= 0) {
@@ -3172,20 +3366,24 @@ export class Disaster3D implements MiniGameHandle {
     }
     if (this.ripGrace > 0 && this.insideHouseIdx(p) === this.ripHouse) return;
     const tn = this.tornado;
-    if (tn.on && Math.hypot(p.pos.x - tn.x, p.pos.z - tn.z) < tn.r * 0.6 && !this.insideHouse(p)) this.knockOut(p);
+    if (tn.on && Math.hypot(p.pos.x - tn.x, p.pos.z - tn.z) < tn.r * 0.6 && !this.insideHouse(p)) this.knockOut(p, 'tornado');
     const t2 = this.tornado2;
-    if (t2.on && Math.hypot(p.pos.x - t2.x, p.pos.z - t2.z) < tn.r * 0.6 && !this.insideHouse(p)) this.knockOut(p);
+    if (t2.on && Math.hypot(p.pos.x - t2.x, p.pos.z - t2.z) < tn.r * 0.6 && !this.insideHouse(p)) this.knockOut(p, 'tornado');
   }
 
-  knockOut(p: P3): void {
+  /** `why`: o que eliminou (prova e aviso) */
+  knockOut(p: P3, why = ''): void {
     if (!p.alive) return;
+    p.why = why;
     p.alive = false;
     p.swim = false;
     p.outT = this.phase === 'disaster' ? this.phaseT : 0;
-    p.vel.set(0, 2, 0);
+    // cai mole no chão e só depois vira fantasminha
+    if (why === 'esmagado') p.vel.set(0, 0.5, 0);
+    else p.vel.set(p.vel.x * 0.8, Math.max(2.6, p.vel.y * 0.5 + 2), p.vel.z * 0.8);
+    p.mole = why === 'mar' || why === 'agua' || why === 'buraco' ? 0.5 : 1.9;
+    p.om = (p.vel.x + p.vel.z > 0 ? 1 : -1) * (3 + Math.hypot(p.vel.x, p.vel.z) * 0.9);
     p.climbing = false;
-    const m = p.bodyMesh.material as THREE.MeshStandardMaterial;
-    m.opacity = 0.45;
     this.puff(p.pos, 10, 4);
     if (p.self) {
       audio.hit();
@@ -3194,7 +3392,43 @@ export class Disaster3D implements MiniGameHandle {
     }
   }
 
+  /** corpo mole: cai, quica pouco, rola e para deitado */
+  private moleStep(p: P3, dt: number): void {
+    p.mole -= dt;
+    p.vel.y -= 20 * dt;
+    const ox = p.pos.x;
+    const oz = p.pos.z;
+    p.pos.addScaledVector(p.vel, dt);
+    // não entra em parede
+    if (this.topAt(p.pos.x, p.pos.z, p.pos.y + 0.5) > p.pos.y + 0.45) {
+      p.pos.x = ox;
+      p.pos.z = oz;
+      p.vel.x *= -0.3;
+      p.vel.z *= -0.3;
+    }
+    const y = this.topAt(p.pos.x, p.pos.z, p.pos.y + 0.6);
+    if (p.pos.y < y && p.pos.y > y - 1.2) {
+      p.pos.y = y;
+      if (p.vel.y < -3) p.sq = Math.min(0.8, -p.vel.y * 0.07);
+      p.vel.y = p.vel.y < -3 ? -p.vel.y * 0.28 : 0;
+      const k = Math.exp(-3.4 * dt);
+      p.vel.x *= k;
+      p.vel.z *= k;
+      // assenta deitado para o lado em que estava virando
+      const alvo = Math.round((p.roll - Math.sign(p.om || 1) * (Math.PI / 2)) / Math.PI) * Math.PI + Math.sign(p.om || 1) * (Math.PI / 2);
+      p.om += ((alvo - p.roll) * 60 - p.om * 9) * dt;
+    }
+    p.roll += p.om * dt;
+    if (p.mole <= 0) {
+      p.mole = 0;
+      p.roll = p.om = 0;
+      (p.bodyMesh.material as THREE.MeshStandardMaterial).opacity = 0.45;
+      p.vel.set(0, 2, 0);
+    }
+  }
+
   ghostStep(p: P3, dt: number): void {
+    if (p.mole > 0) return this.moleStep(p, dt);
     const c = p.ctl;
     p.vel.x += (c.mx * 7 - p.vel.x) * Math.min(1, dt * 3);
     p.vel.z += (c.mz * 7 - p.vel.z) * Math.min(1, dt * 3);
@@ -3555,6 +3789,7 @@ export class Disaster3D implements MiniGameHandle {
     if (Number.isFinite(dy)) this.yaw -= dy;
     if (Number.isFinite(dp)) this.pitch = Math.max(-0.6, Math.min(1.1, this.pitch + dp));
 
+    this.cena?.step(dt);
     this.updateDisasters(dt);
     // física dos escombros (cannon: passo fixo com no máx. 3 subpassos)
     this.world.step(1 / 60, dt, 3);
@@ -3619,11 +3854,25 @@ export class Disaster3D implements MiniGameHandle {
       p.mesh.rotation.y += da * Math.min(1, dt * 12);
       const s = p.sq;
       p.bodyMesh.scale.set(0.5 * (1 + s * 0.5), 0.55 * (1 - s * 0.5), 0.5 * (1 + s * 0.5));
-      if (!p.alive) p.mesh.position.y += Math.sin(this.time * 3) * 0.15;
+      if (!p.alive && !(p.mole > 0)) p.mesh.position.y += Math.sin(this.time * 3) * 0.15;
       // em 1ª pessoa o seu Bloop de papel some (você é a câmera); em 3ª ele aparece
-      p.mesh.visible = !(p.self && this.fp && p.alive);
+      p.mesh.visible = !(p.self && ((this.fp && p.alive) || this.cena));
       // PAPER
-      if (p.paper && p.mesh.visible) p.paper.update(dt, this.camera, { yaw: p.mesh.rotation.y, speed: p.onGround ? Math.hypot(p.vel.x, p.vel.z) : 0, act: -1, hurt: !p.alive || p.sq > 0.5, happy: !p.onGround && p.alive });
+      if (p.paper && p.mesh.visible) p.paper.update(dt, this.camera, { yaw: p.mesh.rotation.y, speed: p.onGround ? Math.hypot(p.vel.x, p.vel.z) : 0, act: -1, hurt: !p.alive || p.sq > 0.5 || p.hit > 0.35, happy: !p.onGround && p.alive && p.hit <= 0 });
+      // corpo mole: gira em volta do meio e bambeia como gelatina
+      const cb = p.paper ? p.paper.body : p.bodyMesh;
+      if (p.roll || p.mole > 0 || cb.userData.mole) {
+        cb.userData.mole = p.roll || p.mole > 0;
+        const c = p.paper ? 0.5 : 0;
+        const w = p.mole > 0 || p.hit > 0 ? 0.09 * Math.sin(this.time * 19) * Math.min(1, Math.max(p.mole, p.hit)) : 0;
+        cb.rotation.z = p.roll;
+        cb.position.x = c * Math.sin(p.roll);
+        if (p.paper) {
+          cb.position.y = c - c * Math.cos(p.roll);
+          cb.scale.x *= (1 + w) * (1 + p.sq * 0.35);
+          cb.scale.y *= (1 - w) * (1 - p.sq * 0.35);
+        }
+      }
     }
     // câmera: 1ª pessoa (padrão, com o balanço/tremor do kit) → 3ª atrás → 3ª de frente (botão no topo)
     const m = this.me;
@@ -3673,8 +3922,10 @@ export class Disaster3D implements MiniGameHandle {
         cam.updateProjectionMatrix();
       }
     }
-    this.sun.position.set(m.pos.x + 20, 40, m.pos.z + 14);
-    this.sun.target.position.copy(m.pos);
+    this.cena?.camera(cam);
+    const foco = this.cena ? cam.position : m.pos;
+    this.sun.position.set(foco.x + 20, 40, foco.z + 14);
+    this.sun.target.position.copy(foco);
     if (this.snow?.visible) {
       const a = this.snow.geometry.getAttribute('position') as THREE.BufferAttribute;
       const arr = a.array as Float32Array;
@@ -3836,7 +4087,7 @@ export class Disaster3D implements MiniGameHandle {
     env.turbid += ((f ? (f.dir ? 0.85 : 0.5) : 0) - env.turbid) * Math.min(1, dt * 1.5);
     if (f) env.drift.set(f.dir || 0.7, f.dir ? 0 : 0.7, f.dir ? 1 : 0.3);
     // de dentro d'água: volume turvo, bolhas e sujeira (não um borrão branco)
-    const depth = this.waterSurfAt(cam.x) - cam.y;
+    const depth = this.seco(cam.x, cam.y, cam.z) ? -9 : this.waterSurfAt(cam.x) - cam.y;
     const wave = !!f && !!f.dir;
     env.under?.setLook(wave ? '#171d10' : '#10241c', wave ? '#8a8e58' : '#5f9a84');
     env.under?.update(dt, this.camera, depth, { flowX: f ? f.dir * f.speed : 0.4, flowZ: 0 });
@@ -4026,15 +4277,7 @@ export class Disaster3D implements MiniGameHandle {
       pos.needsUpdate = true;
     }
     // tornado: cascas girando + partículas sobem num funil + escombros orbitando
-    for (const tm of [this.tornadoMesh, this.tornado2Mesh]) {
-      if (!tm || !tm.visible) continue;
-      for (const ch of tm.children) {
-        if (ch.name !== 'shell') continue;
-        ch.rotation.y += dt * (ch.userData.spin as number);
-        const mp = ((ch as THREE.Mesh).material as THREE.MeshBasicMaterial).map;
-        if (mp) mp.offset.y = (mp.offset.y + dt * 0.25) % 1;
-      }
-    }
+    if (this.tornadoMesh.visible) this.funil.set(t, this.sc.map.id === 'deserto' ? 0xcfa873 : this.sc.map.id === 'cidade' ? 0x9b938a : 0xa08a6a, 1.15 - 0.75 * this.env.night, this.sunDir);
     if (this.tornadoMesh.visible) {
       const pos = this.tnPts.geometry.getAttribute('position') as THREE.BufferAttribute;
       const pa = pos.array as Float32Array;
@@ -4044,7 +4287,7 @@ export class Disaster3D implements MiniGameHandle {
         this.tnH[i] = h;
         const a = (this.tnA[i] += dt * (7.5 - h * 4));
         const dust = i % 6 === 0;
-        const rad = dust ? 1.8 + h * 3 : 0.45 + h * h * 5.6 + Math.sin(i * 1.7 + t * 3) * 0.25;
+        const rad = dust ? 1.8 + h * 3 : 0.7 + h * 1.6 + h * h * h * 5 + Math.sin(i * 1.7 + t * 3) * 0.3;
         pa[i * 3] = Math.cos(a) * rad;
         pa[i * 3 + 1] = dust ? h * 1.6 : h * 17;
         pa[i * 3 + 2] = Math.sin(a) * rad;
@@ -4084,11 +4327,14 @@ export class Disaster3D implements MiniGameHandle {
     W.rain = ease(W.rain, dis && rainOn ? pre : 0, 2.2, 3.2);
     W.snow = ease(W.snow, dis && (C.has('avalanche') || C.has('nevasca')) ? pre : this.sc.map.id === 'polo' ? 0.3 : 0, 2.2, 3.2);
     W.embers = ease(W.embers, dis && (C.has('vulcao') || C.has('incendio')) ? pre : 0, 1.6, 3);
-    W.fog = ease(W.fog, tn?.fog || C.has('fantasma') ? 1 : C.has('areia') ? (this.gust.t > 0 ? 0.8 : 0.3) : 0, 1.8, 3);
+    W.fog = ease(W.fog, tn?.fog || C.has('fantasma') ? 1 : C.has('areia') ? (this.insideHouse(this.me) ? 0.25 : this.gust.t > 0 ? 1.15 : 0.6) : 0, 1.8, 3);
+    W.sand = ease(W.sand, C.has('areia') ? (this.gust.t > 0 ? 1 : 0.45) * pre : 0, 1.2, 2.5);
+    // a areia vai cobrindo o chão durante a tempestade e fica até o fim da rodada
+    this.env.areia?.set(this.sandK);
     W.wind = ease(W.wind, this.wind + (C.has('tornado') && this.tornado.on ? 2 : 0), 0.9, 2.2);
     // rajada (areia/ventania) e vento: árvores inclinam e balançam mais (src/3d/nature/wind.ts uGust)
     const g = this.gust;
-    const gk = g.t > 0 && A.has('areia') ? 1 : 0;
+    const gk = C.has('areia') ? (g.t > 0 ? 1 : 0.35) : A.has('tornado') ? 0.3 : 0;
     W.gust = ease(W.gust, gk, 0.5, 1.6);
     const gv = this.env.gust.value;
     gv.set(Math.cos(g.a) * 0.012 * W.gust + W.wind * 0.0035, Math.min(4, Math.abs(W.wind) * 0.9 + W.gust * 2.5 + (A.has('tornado') ? 1.5 : 0)), Math.sin(g.a) * 0.012 * W.gust);
@@ -4106,6 +4352,7 @@ export class Disaster3D implements MiniGameHandle {
         embers: W.embers,
         heat: A.has('calor') ? this.ex.sun.k : 0,
         fog: W.fog,
+        sand: W.sand,
         pushX: me.pos.x,
         pushZ: me.pos.z,
       },
@@ -4115,7 +4362,7 @@ export class Disaster3D implements MiniGameHandle {
     );
     this.sunDir.copy(this.sun.position).sub(this.camera.position).normalize();
     // deserto: miragem de calor de dia (o gfx só aplica no Médio e no Alto), some com chuva/nevasca
-    this.env.gfx.post.mirage = this.sc.map.id === 'deserto' && !A.has('nevasca') && !A.has('enchente') ? 0.9 * Math.max(0, Math.min(1, this.env.gfx.sky.light.sunIntensity)) * (1 - this.env.gfx.sky.light.night) : 0;
+    this.env.gfx.post.mirage = (this.sc.map.id === 'deserto' || A.has('calor')) && !A.has('nevasca') && !A.has('enchente') ? (this.sandK > 0 ? 0.35 : 0.9) * Math.max(0, Math.min(1, this.env.gfx.sky.light.sunIntensity)) * (1 - this.env.gfx.sky.light.night) : 0;
     this.puffCol = A.has('avalanche') || A.has('nevasca') || this.sc.map.id === 'polo' ? 0xf4f8ff : A.has('areia') || this.sc.map.id === 'deserto' ? 0xe8c890 : A.has('vulcao') || A.has('incendio') ? 0x6a6060 : 0xe8e0d0;
     // maré: o mar recua antes de cada onda do tsunami
     this.env.seaLift = A.has('tsunami') && this.fluid ? -0.6 * Math.min(1, this.alertT) : 0;
@@ -4127,7 +4374,8 @@ export class Disaster3D implements MiniGameHandle {
     // aviso = cena de cinema (faixas, vinheta, câmera fecha um pouco); fim da rodada = cortina
     const cine = this.phase === 'warn' || (this.phase === 'disaster' && this.phaseT < 1.4);
     if (cine !== this.root.classList.contains('cine')) this.root.classList.toggle('cine', cine);
-    const fade = this.phase === 'end' && this.phaseT > this.phaseDur - 0.6;
+    const fade = this.phase === 'end' && this.phaseT > this.phaseDur - 0.25;
+    if (fade && !this.proxima) this.sorteia();
     if (this.fadeEl && fade !== this.fadeEl.classList.contains('on')) this.fadeEl.classList.toggle('on', fade);
     const n = Math.max(0, Math.ceil(this.phaseDur - this.phaseT));
     if (n !== this.lastN) {
@@ -4326,7 +4574,9 @@ export class Disaster3D implements MiniGameHandle {
     this.root.classList.remove('cine');
     this.clearLevel();
     this.prefab.dispose();
+    clearModels();
     this.kit?.dispose();
+    for (const f of this.flames) f.dispose();
     this.env.dispose();
     this.scene.traverse((o) => {
       const mm = o as THREE.Mesh;

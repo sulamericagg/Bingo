@@ -24,6 +24,20 @@ const GRUPOS: Record<string, (id: string) => Promise<Item>> = {
     e.seta('esq');
     return { o: e.root, tick: (t, n) => e.tick(t, n) };
   },
+  /** carros do trânsito, um a um: carro:0 … carro:3; carro:fila = vários lado a lado */
+  async carro(id) {
+    const { buildTraffic, fleetColor } = await import('../../src/3d/road/cars');
+    if (!id.startsWith('fila')) return { o: buildTraffic(+id).root };
+    const o = new THREE.Group();
+    for (let i = 0; i < 6; i++) { const k = buildTraffic(i), c = k.root; if (id !== 'fila') k.paint(fleetColor((+id.slice(4) * 6 + i) * 0.37 % 1, k.box)); c.position.set((i % 3 - 1) * 2.9, 0, i < 3 ? 3.4 : -3.4); o.add(c); }
+    return { o };
+  },
+  /** máquinas do Garimpo que dividem cabine, placa e adesivos com o resto */
+  async garimpo(id) {
+    if (id === 'semi') return { o: (await import('../../src/games/garimpo/models/semi')).buildSemi().root };
+    if (id === 'picape') return { o: (await import('../../src/games/garimpo/models/pickup')).buildPickup().body };
+    return { o: (await import('../../src/games/garimpo/models/truck')).buildTruck().body };
+  },
 };
 setLod(0);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

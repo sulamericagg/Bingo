@@ -7,7 +7,7 @@ import { type Mb, type P2, rpoly } from '../model/mb';
 import { KS, model, S, type Model } from './mat';
 import { bb } from './pieces';
 
-const CLOTH: Surf = [0.96, 0, 0, 0.02];
+const CLOTH: Surf = [0.99, 0, 0, 0.02];
 const LACQ: Surf = [0.4, 0, 0.12, 0.04];
 const sg = (b: Mb, n: number) => (b.far ? 5 : b.lo ? 6 : n);
 const legs = (b: Mb, w: number, d: number, h: number, r = 0.032) => {
@@ -62,10 +62,10 @@ export const shelf = (h = 1.8): Model =>
     b.box(0.9, h, 0.015, 0, h / 2, -0.143, 0);
     const n = Math.round(h / 0.36);
     for (let i = 0; i <= n; i++) b.box(0.9, 0.024, 0.29, 0, (h * i) / n, 0, 0.003);
-    const C = [0xb84232, 0x3470a8, 0xd8a832, 0x44905a, 0x7c50a0, 0xe6dcc8];
+    const C = [0x7d4a40, 0x4c6072, 0xa38a5c, 0x5d6f5e, 0x63556a, 0xd6cdba];
     for (let i = 0; i < n; i++) {
       if (b.lo) {
-        b.use(CLOTH, C[i % 6]).box(0.7, 0.2, 0.18, -0.06, (h * i) / n + 0.115, 0.02, 0);
+        for (let k = 0; k < 3; k++) b.use(CLOTH, C[(i * 2 + k) % 6]).box(0.24, 0.2 - 0.03 * ((i + k) % 2), 0.18, -0.29 + k * 0.25, (h * i) / n + 0.115, 0.02, 0);
         continue;
       }
       let x = -0.43;
@@ -152,6 +152,43 @@ export const lampCeil = (): Model =>
     b.use(S.plastic, 0x2a2b2e).cyl(0.007, 0.45, 'y', 0, -0.225, 0, 4, 0);
     b.use(CLOTH, 0xe8d8b8).lathe([[0.08, -0.45], [0.2, -0.66], [0.195, -0.66], [0.075, -0.455], [0.08, -0.45]], 'y', 0, 0, 0, sg(b, 20));
     b.light(0xffe6b8, 1).ball(0.06, 0, -0.58, 0, sg(b, 10));
+  });
+
+/** abajur de pé: base, haste e cúpula de pano acesa */
+export const abajur = (): Model =>
+  model('abajur', (b) => {
+    b.use(S.iron, 0x2f2d2b).cyl(0.14, 0.025, 'y', 0, 0.0125, 0, sg(b, 18), 0).cyl(0.012, 1.42, 'y', 0, 0.72, 0, 6, 0);
+    b.use(CLOTH, 0xd9ccb0, 0.35).lathe([[0.13, 1.66], [0.21, 1.34], [0.204, 1.34], [0.125, 1.655], [0.13, 1.66]], 'y', 0, 0, 0, sg(b, 20));
+    b.light(0xffe2b0, 1).ball(0.05, 0, 1.45, 0, sg(b, 10));
+  });
+/** balcão de portaria: frente ripada, tampo de pedra, monitor e livro de visitas (frente em +z) */
+export const portaria = (w = 2.3): Model =>
+  model('portaria' + w, (b) => {
+    b.use(S.wood, 0x5d4532).box(w, 1.02, 0.5, 0, 0.51, 0, b.lo ? 0 : 0.012);
+    b.fine(() => {
+      const n = Math.round(w / 0.09);
+      for (let i = 0; i < n; i++) b.use(S.wood, tone(0x725641, 0.9 + 0.2 * rnd(i))).box(0.05, 0.86, 0.022, -w / 2 + ((i + 0.5) * w) / n, 0.5, 0.258, 0.005);
+    });
+    b.use([0.22, 0, 0.05, 0], 0xcfc8ba).box(w + 0.12, 0.045, 0.64, 0, 1.045, 0.01, b.lo ? 0 : 0.012);
+    b.use([0.5, 0.3, 0.1, 0.03], 0x2a2c2e).box(0.03, 0.14, 0.03, w * 0.22, 1.13, -0.1, 0).box(0.5, 0.3, 0.03, w * 0.22, 1.33, -0.1, b.lo ? 0 : 0.008).box(0.22, 0.012, 0.16, w * 0.22, 1.074, -0.1, 0);
+    b.use([0.8, 0, 0, 0], 0xe9e4d6).box(0.3, 0.02, 0.22, -w * 0.18, 1.078, 0.04, 0, 0, 0.2);
+    b.use([0.8, 0, 0, 0], 0x5a3b33).box(0.32, 0.01, 0.24, -w * 0.18, 1.07, 0.04, 0, 0, 0.2);
+  });
+/** porta de elevador de inox com batente, botoeira e visor do andar (costas em z = 0) */
+export const elevador = (andar: number): Model =>
+  model('elev' + andar, (b) => {
+    const A = [0.32, 0.75, 0.06, 0.02] as const;
+    b.use([0.4, 0.5, 0.08, 0.03], 0x6f7679);
+    for (const q of [-1, 1]) b.box(0.12, 2.24, 0.1, q * 0.56, 1.12, 0.05, b.lo ? 0 : 0.008);
+    b.box(1.24, 0.2, 0.1, 0, 2.26, 0.05, b.lo ? 0 : 0.008);
+    for (const q of [-1, 1]) b.use(A, 0xa9b0b3).box(0.492, 2.14, 0.03, q * 0.25, 1.08, 0.035, b.lo ? 0 : 0.005);
+    if (b.far) return;
+    b.use([0.9, 0, 0, 0], 0x15171a).box(0.008, 2.14, 0.034, 0, 1.08, 0.035, 0).box(0.26, 0.11, 0.012, 0, 2.27, 0.103, 0);
+    b.light(0xd98a4a, 0.9);
+    // risquinhos do visor: um por andar até três, sem número escrito
+    for (let i = 0; i <= Math.min(2, andar); i++) b.box(0.02, 0.055, 0.006, -0.04 + i * 0.04, 2.27, 0.11, 0);
+    b.use(A, 0xbfc5c8).box(0.09, 0.2, 0.014, 0.78, 1.12, 0.008, b.lo ? 0 : 0.004);
+    b.light(0xe8d9a8, 0.7).cyl(0.018, 0.01, 'z', 0.78, 1.15, 0.018, 12, 0);
   });
 
 /* ------------------------------ rua ------------------------------ */

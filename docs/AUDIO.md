@@ -2,7 +2,12 @@
 
 > "O segredo é música e sons deliciosos — cada jogo com o SEU som."
 
-Tudo é **sintetizado** (WebAudio), sem arquivos de áudio, nada copiado de outros jogos/marcas.
+Tudo é **sintetizado** (WebAudio), nada copiado de outros jogos/marcas. Única exceção: o motor do caminhão.
+
+**Motor do caminhão (gravação CC0)** · `src/games/garimpo/som/motor.mp3` (105 kB), três laços montados por nós:
+- marcha lenta, 700 rpm: Freesound 637916 "truck engine semi trailer idle deep close", de kyles, CC0 1.0 — https://freesound.org/s/637916/
+- rodando sem acelerar e puxando, 2100 rpm: Freesound 519577 "Cars - truck interior while driving 2 (loud)", de jodybruchon, CC0 1.0 — https://freesound.org/s/519577/
+- tratamento: rotação endireitada, volume nivelado, emenda em número inteiro de explosões. Se o arquivo não carregar, volta a síntese.
 Código: `src/audio/` · audição: `scripts/dev/audio.html` · render/estatísticas: `scripts/dev/audio-render.mjs`.
 
 ---

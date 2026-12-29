@@ -250,15 +250,19 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 
 ## Desastres (gostou: tornado, lava, destruição, cidade, rajadas de areia, tijolo por dentro)
 - [ ] D1 Tornado piora de perto. Abertura antiga fraca. Tela preta longa depois do desastre.
+  - 29/12: feito e visto em print: tornado e abertura novos; montar a Cidade caiu de 11,1 s para 2,2–2,5 s. Falta medir a troca de rodada no aparelho.
 - [ ] D2 Escada difícil de subir e dá para subir por trás de cabeçada; vão entre o 1º e o 2º andar; texturas piscando entre prédios; galho entrando em prédio; cortina com textura de parede e sofá de concreto; vigas com vão.
-- [ ] D3 Impacto abre cratera no chão, sem mancha preta flutuando.
-- [ ] D4 Fonte de "Próximos Desastres" e ícones de escolha feios. Mapa do deserto é o mais feio.
-- [ ] D5 Lava queima e derruba árvore e madeira.
-- [ ] D6 Terremoto: abre fenda (cair dentro, ou lava embaixo) ou objeto cai em cima. Nunca morrer só pelo tremor.
-- [ ] D7 Cabeça no teto/veículo faz atravessar o piso; veículo em piso que cai sumiu: tem de cair e esmagar.
+  - 29/12: feito: faces piscando de 179 para 25 m² na Cidade, copa afastada de parede, vão embaixo das escadas fechado. Prova das subidas passou em Cidade, Vila e Deserto. Falta procurar vão entre vigas e galho em prédio em todos os mapas.
+- [x] ✅ D3 Impacto abre cratera no chão, sem mancha preta flutuando.
+- [x] ✅ D4 Fonte de "Próximos Desastres" e ícones de escolha feios. Mapa do deserto é o mais feio.
+- [x] ✅ D5 Lava queima e derruba árvore e madeira.
+- [x] ✅ D6 Terremoto: abre fenda (cair dentro, ou lava embaixo) ou objeto cai em cima. Nunca morrer só pelo tremor.
+- [x] ✅ D7 Cabeça no teto/veículo faz atravessar o piso; veículo em piso que cai sumiu: tem de cair e esmagar.
 - [ ] D8 Deserto: miragem de calor, vento dobrando todas as plantas, areia acumulando e cobrindo, menos visibilidade fora. Cinza parece neve.
-- [ ] D9 Tsunami: parte de trás sem textura, pisca, atravessa telhado; tem de empurrar o jogador. No fim parecia travado.
+  - 29/12: deserto e tempestade novos vistos em print. Falta ver em tela a miragem, o vento nas plantas e a cinza do vulcão.
+- [x] ✅ D9 Tsunami: parte de trás sem textura, pisca, atravessa telhado; tem de empurrar o jogador. No fim parecia travado.
 - [ ] D10 Raio atravessou 3 ou 4 estruturas: bloquear e quebrar aos poucos. Dá para atravessar janela de vidro. Boneco mole ao cair.
+  - 29/12: raio, meteoro e laser param na primeira estrutura (teste). Falta ver em tela o boneco mole e testar a janela.
 
 ## Ouro Truck (prioridade 1: "tem que investir bastante nesse jogo")
 - [ ] O1 (pronto em wip/viagem, viagem inteira por toque repetida por mim; falta juntar e celular real) Caminhão não dirige sozinho: automático só de VELOCIDADE, com + e −.
@@ -290,6 +294,24 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] M5 Ter graça: objetivo claro nos primeiros 5 minutos, descobertas perto, perigo, construção gostosa e recompensa.
 - [ ] M6 Bichos, comida perto, água que enche e vaza (listas antigas da seção 5 continuam valendo).
 
+
+## Mundo: TUDO o que um jogo de blocos tem, e mais (dono, 29/12)
+Lista de assuntos lida em 29/12 na wiki pública do gênero (categoria "Gameplay"), em /home/user/ref-mundo/assuntos.txt. Fazemos o TIPO de sistema; nunca nome, criatura, textura, som, texto, receita ou interface de outro jogo.
+- [ ] M9 Textura sem repetição, por conta com X, Y e Z: cada bloco natural (grama, terra, areia, pedra, cascalho, neve, folha) gira 0/90/180/270 e espelha conforme a posição, sempre igual ao voltar e igual para todos no online, sem salvar nada. Tábua, tijolo e bloco com direção não giram. Sem costura entre vizinhos. A mesma conta desloca planta e pedrinha e varia o tamanho.
+- [ ] M10 Corpo: andar, correr, agachar (não cai da beira), rastejar, pular, nadar, escalar, sentar, deitar, voar no criativo, montar, terceira pessoa.
+- [ ] M11 Vida e comida: coração, fome, cura, dano por tipo (queda, fogo, afogar, frio), itens guardados onde caiu, dificuldade e modo pacífico.
+- [ ] M12 Luta: tempo de golpe, arco, escudo que bloqueia, empurrão, duas mãos, armadura por material, durabilidade e conserto.
+- [ ] M13 Fabricar: mochila, bancada, livro de receitas, forno (fundir e cozinhar), ferraria, bancada por profissão, níveis de material.
+- [ ] M14 Magia nossa: experiência, encantar com níveis, poções e efeitos com tempo.
+- [ ] M15 Roça e bicho: plantar, irrigar, colher, criar, amansar, montar, pescar; escavar ruína.
+- [ ] M16 Energia e máquinas: fio, alavanca, botão, placa, porta, pistão, sensor, trilho com carrinho, funil; circuito que funciona de verdade.
+- [ ] M17 Mundo vivo: luz por bloco, dia e noite, clima com raio, água e lava que correm, neve que junta, metal que oxida, explosão, fogo que espalha.
+- [ ] M18 Criaturas: surgem conforme luz e bioma, fogem, brigam entre si, viram outra, aparecem equipadas; patrulha, ataque à vila em ondas, chefes com barra.
+- [ ] M19 Vila: moradores com profissão, troca, defesa, reputação; baús com achado por raridade.
+- [ ] M20 Outras dimensões com portal nosso, estruturas, câmaras de desafio, mapa com pessoas, conquistas com aviso.
+- [ ] M21 Mundo e amigos: criar com regras, semente, servidor próprio, proteção do início, lista de servidores, emotes, placar.
+- [ ] M22 Pacotes de textura e roupa, kits de construção (publicar pelo Estúdio, com aprovação).
+- [ ] M23 O "muito mais": veículo montado peça por peça, oficina, relevo macio, água com volume, construção por projeto. É o que só o nosso tem.
 ## Ouro Truck
 - [ ] O8 Mural VIVO: fretes somem quando alguém pega ou vence o prazo, entram novos, lances e contagem mudam na hora, sem recarregar. No online é o mesmo mural para todos, vindo do servidor.
 - [ ] O9 Sala de espera: entra no frete, fica na sala vendo os jogadores entrarem um a um; encheu (6, como no vídeo dele), começa na hora; se não encher, começa no fim da contagem de 45 s. É o padrão online de todos os jogos.
@@ -331,3 +353,64 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] B8 Caminhão limpo tem de valer alguma coisa (proposta em docs/OURO-BRASIL.md).
 - [ ] B9 Multa sem pagar: não sai do estado (posto fiscal na divisa).
 - [ ] B10 A mega viagem também online, em comboio; e viagem aleatória.
+- [ ] B11 A viagem gigante cruza o Brasil PELO MEIO, da fronteira (Santana do Livramento) até Boa Vista, nunca costeando nem saindo do país. Medido pelas BRs: uns 7.307 km.
+- [ ] B12 Só as BRs famosas, não todas as estradas: uma rede que liga todas as capitais; atalho é escolha nossa. No Rio, passar pela beira do mar (Copacabana).
+- [ ] B13 Mural sempre com 5 fretes de tamanhos misturados: 2 grandes e 3 menores (média, pequena e bem pequena, como a de 21 km do vídeo dele), trocando em tempo real.
+- [ ] B14 Frete com coleta em mais de um lugar: sai de Livramento, em Palmas pega a segunda parte (vira bitrem) e segue até Boa Vista.
+- [ ] B15 Transamazônica: barral com a física de lama do Garimpo. Temporal atola e enche; esperar a água baixar ou arriscar; reduzida; guincho em árvore ou em outro caminhão; online, um puxa o outro; sozinho, dá para sair tentando.
+- [ ] A6 Escolher o personagem entre muitos PRONTOS (sem montar peça por peça). O escolhido nunca aparece como funcionário para contratar.
+- [ ] A7 Funcionário faz a viagem pela pessoa: leva o DOBRO do tempo dela, corre com o celular desligado e, ao voltar, está concluída ou mostra quanto falta. Vários ao mesmo tempo, mas cada um precisa de um caminhão livre: 10 funcionários e 2 caminhões = 2 viagens. É para isso que servem os escritórios.
+
+## Ouro Truck: a SERRA, a mecânica e o PX (ordem de 29/12; fotos de referência 832d9339, 554e704c, a305ece2, 4915afcf, 12421814, 604e0979)
+- [ ] S7 Subida pesa: carregado, o caminhão perde velocidade e pede marcha; hoje sobe a serra correndo demais.
+- [ ] S8 Descida: freio esquenta, solta fumaça, perde força e pode falhar; freio motor e marcha baixa seguram. Caminhão velho com supercarga é arriscado, e o jogo avisa antes.
+- [ ] S9 Área de escape: só funciona como tal quando o caminhão está mesmo sem freio. Entra na caixa de brita, afunda, fumaça, câmera de cinema; o guincho tira, troca pneu, conserta, e a viagem segue.
+- [ ] S10 Temperatura do motor: água do radiador e óleo gastam na viagem longa; abrir o capô e completar com o galão, vendo o motor.
+- [ ] S11 Tela de diagnóstico: caminhão de lado com o capô aberto, bolinhas nas peças, estado e níveis de cada uma.
+- [ ] S12 PX (rádio) no lugar do bate-papo por voz: botão com o desenho do PX, só duas opções, Próximos e Geral (sem limite). Longe não abaixa: falha e chia até sobrar só o chiado. Dá para desligar ou aumentar a potência.
+- [ ] S13 Pedágio, túnel, serra e placas como nas fotos.
+
+## Jangada: barco furado
+- [ ] J8 Tiro, pedra ou bicho abre buraco no casco no ponto certo; a água entra por ali e enche; tábua e martelo tapam; balde joga a água fora; cheio demais, afunda.
+
+## Capas (ordem de 29/12)
+- [ ] L3 11 capas do dono, sem gerar versão nova: fabrica, rally, orbit, tycoon, band, floresta, cor, lugar, desenho, studio, cinema. 16:9 Full HD, título e botões por cima como peças separadas, sem cortar. AS IMAGENS NÃO CHEGARAM: nesta mensagem vieram só as 6 fotos do caminhão. Pedidas de novo.
+
+## Retorno do dono sobre a cabine (29/12, print c-1.jpg): REPROVADA
+- [ ] O16 Braços e pulsos quebrados na direção: refazer com mão, pulso e braço em linha, ou esconder os braços.
+- [ ] O17 GPS feio: refazer como aparelho de verdade, limpo e nítido.
+- [ ] O14 (mudou) A cabine NÃO é interativa: a pessoa toca só nos botões da tela; o painel apenas acompanha.
+- Uso do chat em 93%: equipes salvaram e pausaram, menos viagem e aplicativo próprio. Retomar por SendMessage; cada uma anotou o próximo passo no seu documento.
+- [ ] S14 Segredo do trânsito (dono, 29/12): carros mudam de cor e nunca têm cor chamativa, para ninguém ver repetição nem defeito. Feito em src/3d/road (fleetColor, repinta ao voltar); falta ver rodando na estrada. Vale também para casas, roupas e caminhões parados.
+
+## Mapa completo de verdade (dono, 29/12)
+- [ ] B16 Mapa do Brasil inteiro rodável. O dono mandou um mod de mapa do ETS2 como base: NÃO usar (modelos e texturas de terceiros); reconstruir com dados abertos e modelos nossos.
+- [ ] B17 Nada de cena só para vídeo: "anuncio lá o negócio, chega na hora é uma merda". O que o anúncio mostrar tem de ser o jogo todo.
+- [ ] B18 Muito bioma, cada um com cara própria, e muita coisa acontecendo em cada região.
+- [ ] B19 Nuvem volumétrica e todos os efeitos do módulo comum no Ouro Truck.
+- [ ] O16 (reprovado 2x) Punho na direção. Braços atuais saem do jogo; voltam os do tiozão (src/3d/people), só depois de conferidos ampliados.
+- [ ] O18 Volante feio: refazer como volante de caminhão de verdade.
+
+## Caminhão arqueado, skins e editor (dono, 29/12; fotos em scratchpad/gts, só referência)
+- [ ] K1 Suspensão arqueada: traseira alta, frente alta, baixo; a pessoa monta e regula por eixo. Muda a física (centro de gravidade, freio, tombamento) e a blitz.
+- [ ] K2 Caminhões do tipo das fotos, com desenho e nome nossos: cara-chata moderno, cara-chata antigo, bicudo redondo antigo, bicudo quadrado; carroceria de madeira, caçamba, baú, graneleiro com lona, prancha com trator.
+- [ ] K3 Para-barro (a faixa de trás com coisa escrita): várias opções prontas e personalizado.
+- [ ] K4 Editor tipo editor de foto: camadas de texto, emoji, adesivo, faixa, degradê e textura no baú, cabine, para-barro, para-brisa e tampa traseira. Sem importar foto.
+- [ ] K5 Pacotes de textura (skins): biblioteca nossa, salvar, trocar por código com amigo e loja. Conteúdo dos outros passa por filtro e aprovação.
+- [ ] K6 Lavar no posto, num canto, com a lavadora de pressão, amigos em volta a pé.
+- [ ] K7 Avaliação de jogador de outro jogo: retrovisor nítido; abrir o mapa e ver as empresas por perto; frete salvo ao sair e voltar (o nosso já guarda a viagem; provar no aparelho).
+- [ ] K8 Mercado de frutas tipo CEASA, posto com calçada de pedra, ponte de madeira, restaurante de beira de estrada.
+
+## Carreira, oficina, concessionária e escritório (dono, 29/12, 4 vídeos e 2 fotos; quadros em /home/user/ref-ouro, só referência)
+Mesmo sistema e mesma arrumação; marcas, nomes, logotipos, caminhões, textos, sons e desenhos NOSSOS.
+- [ ] E1 Começo da carreira: criar empresa → estado e cidade da sede (as nossas cidades) → escolher o motorista pelo rosto → logotipo e cor → nome. O nome e o logotipo aparecem na fachada, no caminhão e na lista online. Continuar carreira salva.
+- [ ] E2 Oficina no pátio, com o caminhão real girando no dedo e a câmera indo à peça escolhida: rodas (roda, pneu, porca, cor), pintura (prontas e cor nova), para-choque e quebra-mato, luzes, skins, acessórios da cabine (caneca, óculos, dados, chaveiro, bonecos, rádio), GPS (modelos), bancos, mãos e pulseiras do motorista, buzina, som do motor, placa com texto. Tudo com preço, `Comprar` / `Usar`, e a peça aparece na hora no caminhão.
+- [ ] E3 Concessionária: salão grande de dois andares, vidro, piso que reflete, portão, escada, sofás com cliente, balcão, refletor no chão, caminhão no tablado com farol aceso. Ficha com barras (potência, torque, tanque, consumo), preço, fileira de caminhões embaixo, foto e girar. Mercado de usados.
+- [ ] E4 Escritório visto de cima, em corte, sem telhado, com o pátio e o caminhão dele do lado de fora: recepção, sala do chefe, sala de trabalho, copa, banheiro. Começa pobre, com parede manchada e pneu velho no canto. Tocar numa sala abre os móveis (mesa, máquina de bebida, sofá, piso, parede); comprar melhora conforto e rendimento e muda a sala na hora. Funcionários reais andando e trabalhando. Vários escritórios, um por cidade.
+- [ ] E5 Licenças para carga especial (explosivo, líquido e gás inflamável, corrosivo, pesada, veículo longo, gado): compra-se com dinheiro do jogo e libera fretes que pagam mais.
+- [ ] E6 Contratar por cargo (motorista, contador, assistente), com salário e vantagem de cada um; contabilidade simples (renda, despesa, saldo, valor da empresa).
+- [ ] E7 Prancheta "Detalhes do trabalho" ao pegar o frete, com carga, trecho, km e prazo, e depois hora e clima.
+- [ ] E8 Pausa: Continuar, Configurações, Menu principal, Salvar e sair.
+- [ ] E9 Engatar a carreta no pátio: cantos verdes no chão, seta na carreta certa, dá ré e engata.
+- [ ] E10 Ajustes da cabine nos botões da tela: altura do banco, espelho esquerdo e direito, luz interna.
+Melhor do que a referência: noite legível; nada trancado por VIP; aviso curto em vez de janela que cobre a tela; propaganda só própria para criança (nunca aposta) e nunca durante a direção.
