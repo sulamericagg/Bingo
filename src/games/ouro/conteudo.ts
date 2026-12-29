@@ -2,9 +2,11 @@
  *    dentro do Bloop World: demonstração (este arquivo)
  *    aplicativo próprio:    completo (src/ouro-app/troca/conteudo.ts entra no lugar deste, no build com APP=ouro)
  * O que é só do completo mora em src/ouro-app e nunca é importado daqui: o build do Bloop World falha se entrar. */
+import type { Mapa } from './mapa';
+
 export interface Conteudo {
   completo: boolean;
   /** mapa grande, carregado sob demanda; nulo = as cidades e a estrada de freight.ts */
-  mapa: null | (() => Promise<unknown>);
+  mapa: null | (() => Promise<{ mapa: Mapa }>);
 }
 export const conteudo: Conteudo = { completo: false, mapa: null };

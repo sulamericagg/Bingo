@@ -85,6 +85,12 @@ export class Atmos {
     this.flashOn = on;
   }
 
+  /** a origem do desenho andou (ver RoadWorld.shift) */
+  shift(dx: number, dz: number): void {
+    this.env.clouds.org.x += dx;
+    this.env.clouds.org.y += dz;
+  }
+
   /** de onde se olha: na cabine o painel, as mãos e o navegador ficam nítidos; por fora do veículo nada borra */
   eye(at: 'pe' | 'cabine' | 'fora'): void {
     const p = this.env.post;

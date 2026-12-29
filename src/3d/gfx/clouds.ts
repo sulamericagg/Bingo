@@ -353,6 +353,9 @@ export class Clouds {
     this.stats.height = ch;
   }
 
+  /** quanto a origem do desenho já andou (m): sem isto a nuvem pularia quando o mundo é puxado de volta */
+  readonly org = new THREE.Vector2();
+
   /** Raymarch do quadro. Chame antes de desenhar a cena (o céu lê o resultado). */
   render(camera: THREE.Camera): void {
     this.stats.passes = 0;
@@ -372,7 +375,7 @@ export class Clouds {
     u.uProjInv.value.copy(camera.projectionMatrixInverse);
     u.uCamWorld.value.copy(camera.matrixWorld);
     const e = camera.matrixWorld.elements;
-    (u.uCamKm.value as THREE.Vector3).set(e[12] * this.worldScale, Math.max(0, e[13] * this.worldScale + this.altitudeKm), e[14] * this.worldScale);
+    (u.uCamKm.value as THREE.Vector3).set((e[12] + this.org.x) * this.worldScale, Math.max(0, e[13] * this.worldScale + this.altitudeKm), (e[14] + this.org.y) * this.worldScale);
     u.uFrame.value = this.frame++ % 64;
     u.uBlend.value = this.reset ? 1 : this.q.tier >= 3 ? 0.12 : 0.1;
     const dst = this.rt[this.cur];

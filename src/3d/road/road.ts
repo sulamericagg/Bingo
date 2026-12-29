@@ -6,6 +6,7 @@
  *  Consulta sem alocação: sample(s, out), project(x, z, guess) → s e deslocamento lateral.
  * ============================================================ */
 import { fbm2, vnoise2 } from '../nature/noise';
+import type { RoadLook } from './look';
 
 export const DS = 2;
 export const YARD = 140;
@@ -16,7 +17,7 @@ export const RAMP_LEN = 150;
 export const RAMP_W = 9;
 export const RAMP_RISE = 6;
 
-export type StopKind = 'station' | 'rest' | 'town' | 'dest' | 'depot' | 'toll' | 'scale';
+export type StopKind = 'station' | 'rest' | 'town' | 'dest' | 'depot' | 'toll' | 'scale' | 'trevo';
 export interface Stop {
   s: number;
   kind: StopKind;
@@ -37,6 +38,10 @@ export interface RoadPlan {
   radius?: number;
   /** quantos metros de mundo existem depois do destino (padrão 240) */
   after?: number;
+  /** paisagem por lugar (bioma); sem isto, a de sempre */
+  look?: RoadLook;
+  /** estrada pronta de fora: guarda este tanto de pontos; quem chama preenche X, Z, Y, H, K e as listas (src/ouro-app/brasil/estrada.ts) */
+  window?: number;
 }
 export interface Bridge {
   s0: number;
@@ -73,8 +78,9 @@ export class Road {
   /** até onde o chão existe */
   readonly end: number;
   readonly n: number;
-  readonly X: Float32Array;
-  readonly Z: Float32Array;
+  /** estrada pronta de fora usa 64 bits: a 300 km do zero, 32 bits erram 3 cm */
+  readonly X: Float32Array | Float64Array;
+  readonly Z: Float32Array | Float64Array;
   readonly Y: Float32Array;
   readonly H: Float32Array;
   readonly K: Float32Array;
@@ -84,6 +90,11 @@ export class Road {
   /** pontos para RAMPA DE ESCAPE (fim de descidas longas): s e lado livre (+1 esquerda / -1 direita) */
   readonly ramps: { s: number; side: 1 | -1; drop: number }[] = [];
   readonly seed: number;
+  /** lugar do primeiro ponto guardado */
+  s0 = -YARD;
+  /** quanto a origem do desenho já andou: ponto do mundo = ponto do desenho + (ox, oz) */
+  ox = 0;
+  oz = 0;
   private ph: number[];
 
   constructor(seed: number, km: number, readonly plan: RoadPlan | null = null) {
@@ -92,14 +103,15 @@ export class Road {
     this.L = Math.round(km * 1000);
     this.end = this.L + (plan?.after ?? 240);
     const total = this.end + 20 + YARD;
-    this.n = Math.ceil(total / DS) + 1;
+    this.n = plan?.window ?? Math.ceil(total / DS) + 1;
     const n = this.n;
-    this.X = new Float32Array(n);
-    this.Z = new Float32Array(n);
+    this.X = plan?.window ? new Float64Array(n) : new Float32Array(n);
+    this.Z = plan?.window ? new Float64Array(n) : new Float32Array(n);
     this.Y = new Float32Array(n);
     this.H = new Float32Array(n);
     this.K = new Float32Array(n);
     this.ph = [R() * 6.28, R() * 6.28, R() * 6.28, R() * 6.28];
+    if (plan?.window) return;
     // curvatura: segmentos reta / curva (rampas de 50 m)
     let s = 0;
     const segs: [number, number, number][] = [];
@@ -224,9 +236,17 @@ export class Road {
     return y * ss(0, 250, s);
   }
 
+  /** ponto guardado mais perto de s */
+  idx(s: number): number {
+    return Math.max(0, Math.min(this.n - 1, Math.round((s - this.s0) / DS)));
+  }
+  /** altura da pista em s */
+  yAt(s: number): number {
+    return this.Y[this.idx(s)];
+  }
   /** índice + fração do ponto s */
   private at(s: number): [number, number] {
-    const f = (s + YARD) / DS;
+    const f = (s - this.s0) / DS;
     const i = Math.max(0, Math.min(this.n - 2, Math.floor(f)));
     return [i, Math.max(0, Math.min(1, f - i))];
   }
@@ -266,7 +286,7 @@ export class Road {
     const dx = x - this.X[i];
     const dz = z - this.Z[i];
     const along = dx * fx + dz * fz;
-    out.s = i * DS - YARD + along;
+    out.s = i * DS + this.s0 + along;
     // esquerda = (cos h, -sin h) (frente +z, x para a esquerda do motorista)
     out.lat = dx * fz - dz * fx;
   }
@@ -311,6 +331,8 @@ export class Road {
   padK(s: number, lat: number): number {
     let p = 0;
     for (const st of this.stops) {
+      // trevo: gramado plano, sem piso de pátio
+      if (st.kind === 'trevo') continue;
       const d = Math.abs(s - st.s);
       const h = st.half ?? 45;
       if (d > h + 15) continue;
@@ -349,25 +371,26 @@ export class Road {
       const h = this.H[i] + (this.H[i + 1] - this.H[i]) * f;
       const x = this.X[i] + (this.X[i + 1] - this.X[i]) * f + Math.cos(h) * lat;
       const z = this.Z[i] + (this.Z[i + 1] - this.Z[i]) * f - Math.sin(h) * lat;
-      g += this.relief(x, z, a) * (1 - this.flatAt(s, a));
+      g += this.relief(x, z, a, s) * (1 - this.flatAt(s, a));
     }
     for (const br of this.bridges) {
       const m = (br.s0 + br.s1) / 2;
-      if (Math.abs(s - m) > 170) continue;
       const w = (br.s1 - br.s0) / 2;
+      if (Math.abs(s - m) > Math.max(170, w + 70)) continue;
       const d = Math.abs(s - m - this.riverBend(br, lat));
       if (d > w + 26) continue;
       // fora do vão, o aterro da pista desce em talude; no vão o vale passa por baixo do tabuleiro
       const gate = s > br.s0 + 0.5 && s < br.s1 - 0.5 ? 1 : ss(HALF + 0.8, HALF + 11, a);
       const k = (1 - ss(9, w + 26, d)) * gate;
       if (k <= 0) continue;
-      const yb = this.Y[Math.round((m + YARD) / DS)];
+      const yb = this.Y[this.idx(m)];
       g += (yb - RIVER_Y - 1.9 + Math.sin(s * 0.21 + lat * 0.13) * 0.25 - g) * k;
     }
     return g;
   }
   /** morros em volta, por distância `a` da pista: talude, colinas e serra ao longe (coordenada do mundo) */
-  relief(x: number, z: number, a: number): number {
+  relief(x: number, z: number, a: number, s = 0): number {
+    if (this.plan?.look) return this.plan.look.relief(x + this.ox, z + this.oz, a, s);
     const sd = this.seed % 997;
     let g = (vnoise2(x / 34, z / 34, sd) - 0.5) * 3.2 * ss(9, 30, a);
     g += (vnoise2(x / 105, z / 105, sd + 1) - 0.42) * 11 * ss(9.5, 40, a);
@@ -388,8 +411,8 @@ export class Road {
         const s = i * 8;
         const br = this.bridges.some((q) => s > q.s0 - 52 && s < q.s1 + 52);
         const deck = this.bridges.some((q) => s > q.s0 - 1 && s < q.s1 + 1);
-        const k = this.K[Math.round((s + YARD) / DS)];
-        const y0 = this.Y[Math.round((s + YARD) / DS)];
+        const k = this.K[this.idx(s)];
+        const y0 = this.Y[this.idx(s)];
         const fall = Math.abs(k) > 1 / 420 && k * side < 0 && this.terrain(s, side * 17, y0) < y0 - 0.9;
         const no = this.stops.some((q) => Math.abs(q.s - s) < (q.half ?? 45) + 60) || this.ramps.some((r) => r.side === side && s > r.s - 60 && s < r.s + RAMP_LEN + 15);
         if ((br || fall) && !no && !deck) {

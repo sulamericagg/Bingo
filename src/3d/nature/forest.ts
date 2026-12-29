@@ -73,7 +73,9 @@ export class Forest {
   /** lugar de cada árvore em `trunks` */
   private at: number[] = [];
   /** colisão dos troncos (x, z, raio, altura) — igual em todo nível e para todos os jogadores */
-  readonly trunks: { id: number; x: number; y: number; z: number; r: number; h: number }[] = [];
+  readonly trunks: { id: number; x: number; y: number; z: number; r: number; h: number; copa: number; meio: number; sb?: Float32Array }[] = [];
+  /** por modelo: raio da copa e altura do meio dela (m, tamanho 1) */
+  private copas = new Map<number, [number, number]>();
 
   constructor(
     parent: THREE.Object3D,
@@ -144,6 +146,17 @@ export class Forest {
       const mid = this.field.addModel({ levels, c, r, slot, shadow: levels.length - 1 });
       this.det.set(mid, ds);
       ids.push(mid);
+      // copa: raio que pega 85% dos vértices da metade de cima
+      const alto = (bb.max.y + Math.max(0, bb.min.y)) * 0.42;
+      const rs: number[] = [];
+      let ys = 0;
+      for (let i = 0; i < pos.count; i++)
+        if (pos.getY(i) > alto) {
+          rs.push(Math.hypot(pos.getX(i), pos.getZ(i)));
+          ys += pos.getY(i);
+        }
+      rs.sort((a, b) => a - b);
+      this.copas.set(mid, rs.length ? [rs[Math.floor(rs.length * 0.85)], ys / rs.length] : [r * 0.6, c.y]);
     }
     this.sp.push({ spec, ids });
     return this.sp.length - 1;
@@ -175,10 +188,12 @@ export class Forest {
       const w = (h(7) - 0.5) * 0.2;
       _c.setRGB(v * (1 + w), v * (1 + w * 0.2), v * (1 - w * 0.6));
     }
-    const id = this.field.add(S.ids[Math.floor(h(8) * S.ids.length)], _m, _c);
+    const md = S.ids[Math.floor(h(8) * S.ids.length)];
+    const id = this.field.add(md, _m, _c);
+    const [copa, meio] = this.copas.get(md)!;
     const t = trunkCollider(S.spec);
     this.at[id] = this.trunks.length;
-    this.trunks.push({ id, x, y, z, r: t.r * s, h: t.h * s });
+    this.trunks.push({ id, x, y, z, r: t.r * s, h: t.h * s, copa: copa * s, meio: meio * s });
     return id;
   }
 
@@ -228,6 +243,14 @@ export class Forest {
     if (t.id === id) return;
     this.trunks[i] = t;
     this.at[t.id] = i;
+  }
+  /** a origem do mundo andou (dx, dz) — ver LodField.shift */
+  shift(dx: number, dz: number): void {
+    this.field.shift(dx, dz);
+    for (const t of this.trunks) {
+      t.x -= dx;
+      t.z -= dz;
+    }
   }
   /** por quadro, com a câmera já no lugar */
   update(cam: THREE.PerspectiveCamera, dt: number): void {

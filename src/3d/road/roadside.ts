@@ -4,13 +4,16 @@
  *  árvore e moita vão para o campo com níveis e cartaz (src/3d/nature + src/3d/vis).
  * ============================================================ */
 import * as THREE from 'three';
+import type { SkyLight } from '../gfx/sky';
 import type { Tier } from '../../core/quality';
 import { BlobShadows, Forest, GrassField, hash3, natureFern, natureMat, natureQ, natureBoulder, setNatureSoil, natureTuft, vnoise2 } from '../nature';
 import { geom, Mb, type P3 } from '../model/mb';
 import { S, solidMat } from '../model/mats';
-import { EDGE, type FarLand, nearRiver, woods } from './ground';
-import { type Belt, beltAt, carpet, cropGeo, CROP0, CROP1, FIELD } from './belts';
-import { DS, HALF, RAIL_LAT, RAMP_LEN, RIVER_Y, type Road, SHOULDER, YARD } from './road';
+import { PECA, type Put, type RoadLook } from './look';
+import { EDGE, type FarLand, nearRiver, woodsAt } from './ground';
+import { type Sol, solDe, Sombra } from './sombra';
+import { type Belt, beltOf, carpet, type Crop, cropGeo, CROP0, CROP1, CROPS, FIELD } from './belts';
+import { DS, HALF, RAIL_LAT, RAMP_LEN, RIVER_Y, type Road, SHOULDER } from './road';
 
 const O = [0, 0, 0, 0, 0];
 const _m = new THREE.Matrix4();
@@ -100,7 +103,7 @@ export function structures(road: Road, s0: number, s1: number, tier: Tier): THRE
       if (road.plan)
         for (const st of road.stops) {
           const h = st.half ?? 45;
-          if (st.s + h < s0 || st.s - h > s1) continue;
+          if (st.kind === 'trevo' || st.s + h < s0 || st.s - h > s1) continue;
           const town = st.kind === 'town';
           const back = HALF + (town ? 0 : (st.deep ?? 20)) + 0.6;
           for (const sg of town ? [1, -1] : [st.side]) {
@@ -306,12 +309,12 @@ export function signs(road: Road, s0: number, s1: number, tier: Tier): THREE.Obj
   let prev = 0;
   for (let i = 1; i < road.n; i++) {
     const k = Math.abs(road.K[i]) > 1 / 420 ? Math.sign(road.K[i]) : 0;
-    if (k && !prev) list.push({ s: i * DS - YARD - 70, f: k > 0 ? 'curvaE' : 'curvaD' });
+    if (k && !prev) list.push({ s: i * DS + road.s0 - 70, f: k > 0 ? 'curvaE' : 'curvaD' });
     prev = k;
   }
   for (const b of road.bridges) list.push({ s: b.s0 - 130, f: 'ponte' });
   for (const r of road.ramps) list.push({ s: r.s - 420, f: 'declive' });
-  for (let s = 260; s < road.L; s += 1150) list.push({ s, f: Math.round(s / 1150) % 3 === 1 ? 'v60' : 'v80' });
+  if (!road.plan?.look?.ownSigns) for (let s = 260; s < road.L; s += 1150) list.push({ s, f: Math.round(s / 1150) % 3 === 1 ? 'v60' : 'v80' });
   for (let s = 780; s < road.L; s += 1700) list.push({ s, f: 'bicho' });
   const mine = list.filter((q) => q.s >= Math.max(30, s0) && q.s < s1 && !road.stopAt(q.s, 70) && !road.bridgeAt(q.s));
   if (!mine.length) return [];
@@ -371,7 +374,7 @@ export const poleLat = (road: Road, s: number): number => {
     }
   return sg * l;
 };
-export const poleOk = (road: Road, s: number) => s > 60 && s < road.L - 80 && !road.bridges.some((b) => s > b.s0 - 12 && s < b.s1 + 12);
+export const poleOk = (road: Road, s: number) => s > 60 && s < road.L - 80 && (road.plan?.look?.power?.(s) ?? true) && !road.bridges.some((b) => s > b.s0 - 12 && s < b.s1 + 12);
 /** topo do poste em s: três fios na cruzeta */
 function wireAt(road: Road, s: number, k: number, out: P3): P3 {
   road.sample(s, O);
@@ -417,7 +420,7 @@ export function fence(road: Road, s0: number, s1: number, tier: Tier): THREE.Obj
   lg.setAttribute('position', new THREE.Float32BufferAttribute(w, 3));
   return [new THREE.Mesh(g, solidMat()), new THREE.LineSegments(lg, FENCE)];
 }
-const FENCE = new THREE.LineBasicMaterial({ color: 0x5c5650, transparent: true, opacity: 0.7 });
+const FENCE = new THREE.LineBasicMaterial({ color: 0x2c2823, transparent: true, opacity: 0.55 });
 
 export function powerline(road: Road, s0: number, s1: number, tier: Tier): THREE.Object3D[] {
   const ps: number[] = [];
@@ -464,22 +467,61 @@ export function powerline(road: Road, s0: number, s1: number, tier: Tier): THREE
 const wireMat = new THREE.LineBasicMaterial({ color: 0x2a2b2d, transparent: true, opacity: 0.75 });
 
 /* ------------------------------ mata e moita ------------------------------ */
+/** no mapa grande a roça começa depois da cerca */
+const ROCA0 = 17.4;
+const ROCA1 = 32;
+/** folha de lavoura: as duas faces recebem a mesma luz (virar a normal pintava o canteiro de quadradinhos claros e
+ *  escuros) e o tom varia por ruído do lugar, da folha ao talhão */
+function folhagem(): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFo;').replace('#include <project_vertex>', `vec4 fo = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  fo = instanceMatrix * fo;
+#endif
+  vFo = (modelMatrix * fo).xyz;
+#include <project_vertex>`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vFo;
+float fh(vec2 p) { return fract(sin(dot(p, vec2(12.71, 78.23))) * 4375.85); }
+float fn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  float fd = length(vViewPosition);
+  float f1 = fn(vFo.xz * 3.7 + vFo.y * 2.3); float f2 = fn(vFo.xz * 0.9); float f3 = fn(vFo.xz * 0.043);
+  diffuseColor.rgb *= 0.62 + mix(0.5, f1, smoothstep(110.0, 25.0, fd)) * 0.42 + f2 * 0.2 + f3 * 0.26;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.04, 0.8), f3 * 0.6);`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+  normal = normalize(mix(normalize(vNormal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.55));`);
+  };
+  m.customProgramCacheKey = () => 'folhagem1';
+  return m;
+}
 export class Green {
   readonly mata: Forest;
   readonly grass: GrassField | null;
   private sp: { id: number; wet: number; open: number }[] = [];
   private low: number[] = [];
   private shrub: number[] = [];
+  /** peso de cada espécie no pedaço que está sendo plantado */
+  private wet = new Float32Array(0);
+  private open = new Float32Array(0);
   private rocks: number[] = [];
+  private pecas: number[] = [];
   private pr = { s: 0, lat: 0 };
   private s = 0;
   private blobs: BlobShadows;
+  /** sombra do sol: só onde a estrada tem `look` (o mapa grande) */
+  private manchas: Sombra | null = null;
+  sol: Sol = { dx: 0, dz: 0, yaw: 0, l: 0, key: 0 };
+  private casas = new Map<number, { x: number; y: number; z: number; yaw: number; t: number; m: number[] }>();
+  private medidas: number[][] = [];
   private bx = 1e9;
   private bz = 1e9;
   private bm: THREE.MeshLambertMaterial;
   private rm = natureMat({ tintGray: true, rock: true });
   private crop: Partial<Record<Belt, number[]>> = {};
-  readonly leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  readonly leafMat: THREE.MeshLambertMaterial;
 
   constructor(
     private road: Road,
@@ -487,17 +529,26 @@ export class Green {
     r: THREE.WebGLRenderer,
     readonly tier: Tier,
   ) {
+    const look = road.plan?.look;
+    this.leafMat = look ? folhagem() : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.blobs = new BlobShadows(scene, 220, 0.72);
-    const F = (this.mata = new Forest(scene, r, tier, { far: [430, 520, 640, 800][tier], models: 25, block: 48 }));
+    if (look) this.manchas = new Sombra(scene, [420, 700, 1100, 1400][tier]);
+    const F = (this.mata = new Forest(scene, r, tier, { far: [430, 520, 640, 800][tier], models: look ? 49 : 25, block: 48 }));
     const v = 2;
     const add = (kind: Parameters<Forest['species']>[0]['kind'], h: number, wet: number, open: number, extra = {}) => this.sp.push({ id: F.species({ kind, h, seed: this.sp.length + 3, ...extra }, v), wet, open });
-    add('broad', 11, 0.9, 0.5);
-    add('mango', 9, 0.8, 0.6);
-    add('ipe', 10, 0.35, 0.8);
-    add('acai', 12, 1, 0.2);
-    add('rubber', 16, 0.9, 0.2);
-    add('acacia', 7, 0.1, 1);
-    if (tier >= 1) add('eucalyptus', 15, 0.3, 0.4);
+    if (look) {
+      for (const t of look.species) this.sp.push({ id: F.species({ seed: this.sp.length + 3, ...t.spec }, look.species.length > 11 || tier < 1 ? 1 : 2), wet: t.wet, open: t.open });
+      this.wet = new Float32Array(this.sp.length);
+      this.open = new Float32Array(this.sp.length);
+    } else {
+      add('broad', 11, 0.9, 0.5);
+      add('mango', 9, 0.8, 0.6);
+      add('ipe', 10, 0.35, 0.8);
+      add('acai', 12, 1, 0.2);
+      add('rubber', 16, 0.9, 0.2);
+      add('acacia', 7, 0.1, 1);
+      if (tier >= 1) add('eucalyptus', 15, 0.3, 0.4);
+    }
     // moita: árvore baixa de copa cheia, com o tronco enterrado
     this.shrub = [F.species({ kind: 'mango', h: 2.5, seed: 41, leaf: '#5c9a34', leaf2: '#2c5a1c' }, 2), F.species({ kind: 'broad', h: 2.1, seed: 47, leaf: '#8a9a3c', leaf2: '#4c5a1e' }, 1)];
     // moita, samambaia, touceira e pedra no mesmo campo (longe viram cartaz)
@@ -519,7 +570,16 @@ export class Green {
     for (const g of lowGeo) this.low.push(mod(g, this.bm, px));
     for (const k of [2, 7]) this.rocks.push(mod(natureBoulder(k, { stone: '#a59a8a', mossK: 0.5, lod: tier >= 2 ? 0 : 1 }), this.rm, px));
     setNatureSoil('#9a5a30', 0.9);
-    if (road.plan) for (const k of ['milho', 'girassol'] as const) this.crop[k] = [1, 2].map((i) => mod(cropGeo(k, i, tier < 2), this.leafMat, px * 1.6));
+    if (road.plan) for (const k of look ? look.crops : (['milho', 'girassol'] as const)) this.crop[k] = [1, 2].map((i) => mod(cropGeo(k, i, tier < 2), this.leafMat, px * 1.6));
+    for (const p of look?.pecas ?? []) {
+      const lv = ([0, 1, 2] as const).filter((l) => l > 0 || tier >= 2).map((l) => ({ g: p.malha(l), px: [[1e9, 90, 30], [1e9, 80, 26], [230, 80, 24], [170, 64, 20]][tier][l] }));
+      const g = lv[lv.length - 2].g;
+      g.computeBoundingBox();
+      const bb = g.boundingBox!;
+      const c = new THREE.Vector3(0, (bb.min.y + bb.max.y) / 2, 0);
+      const r = Math.hypot(Math.max(bb.max.x, -bb.min.x), Math.max(bb.max.z, -bb.min.z), (bb.max.y - bb.min.y) / 2);
+      this.pecas.push(F.field.addModel({ levels: lv.map((q) => ({ parts: [{ geo: q.g, mat: p.mat }], px: q.px })), c, r, slot: F.atlas.add(c, r, () => new THREE.Mesh(g, p.mat)) }));
+    }
     F.ready();
     const gq = natureQ(tier).grass;
     this.grass =
@@ -540,14 +600,17 @@ export class Green {
                 const br = nearRiver(road, s);
                 if (br) {
                   road.sample(s, O);
-                  if (road.terrain(s, lat, O[1]) < road.Y[Math.round(((br.s0 + br.s1) / 2 + YARD) / DS)] - RIVER_Y + 1.6) return 0;
+                  if (road.terrain(s, lat, O[1]) < road.yAt((br.s0 + br.s1) / 2) - RIVER_Y + 1.6) return 0;
                 }
-                const n = vnoise2(x / 7.3, z / 7.3, 3);
-                const d = vnoise2(x / 23, z / 23, 4);
-                out[0] = 0.2 + d * 0.24;
-                out[1] = 0.33 + d * 0.06;
-                out[2] = 0.085;
-                out[3] = 0.75 + n * 0.8;
+                const n = vnoise2((x + road.ox) / 7.3, (z + road.oz) / 7.3, 3);
+                const d = vnoise2((x + road.ox) / 23, (z + road.oz) / 23, 4);
+                if (look) look.blade(s, n, d, out);
+                else {
+                  out[0] = 0.2 + d * 0.24;
+                  out[1] = 0.33 + d * 0.06;
+                  out[2] = 0.085;
+                  out[3] = 0.75 + n * 0.8;
+                }
                 return Math.min(1, Math.max(0, (a - 9.5 + (n - 0.5) * 4) / 3)) * (0.35 + n * 0.75);
               },
             },
@@ -577,33 +640,54 @@ export class Green {
     const R = () => hash3(ci, k++, road.seed & 0xffff);
     const T = this.tier;
     const L = s1 - s0;
+    const look = road.plan?.look;
+    const dn: ReturnType<RoadLook['dense']> = look ? look.dense((s0 + s1) / 2) : { tree: 1, shrub: 1, tuft: 1 };
+    if (look) look.trees((s0 + s1) / 2, this.wet, this.open);
+    else {
+      this.wet = Float32Array.from(this.sp, (q) => q.wet);
+      this.open = Float32Array.from(this.sp, (q) => q.open);
+    }
+    const wet = this.wet;
+    const open = this.open;
+    const choose = (w: number, pick: number): number => {
+      let tot = 0;
+      for (let i = 0; i < wet.length; i++) tot += w * wet[i] + (1 - w) * open[i] * open[i];
+      let c = pick * tot;
+      for (let i = 0; i < wet.length; i++) {
+        c -= w * wet[i] + (1 - w) * open[i] * open[i];
+        if (c <= 0) return i;
+      }
+      return 0;
+    };
     const ok = (s: number, lat: number, clear: number): number | null => {
       const a = Math.abs(lat);
-      if (road.flatAt(s, a) > 0.12 || road.rampAt(s, lat) >= 0 || road.rampAt(s, lat * 0.7) >= 0) return null;
+      if (road.flatAt(s, a) > 0.12 || road.rampAt(s, lat) >= 0 || road.rampAt(s, lat * 0.7) >= 0 || look?.ocupado?.(s, lat)) return null;
       if (road.ramps.some((r) => r.side * lat > 0 && s > r.s - 60 && s < r.s + RAMP_LEN + 10 && a < 22)) return null;
       road.sample(s, O);
       const y = road.terrain(s, lat, O[1]);
       const br = nearRiver(road, s);
-      if (br && y < road.Y[Math.round(((br.s0 + br.s1) / 2 + YARD) / DS)] - RIVER_Y + clear) return null;
+      if (br && y < road.yAt((br.s0 + br.s1) / 2) - RIVER_Y + clear) return null;
       return y;
     };
-    const belt = (s: number, lat: number): Belt | null => (road.plan ? beltAt(road.seed, s, Math.sign(lat)) : null);
+    const belt = (s: number, lat: number): Belt | null => (road.plan ? beltOf(road, s, Math.sign(lat)) : null);
     // lavoura: fileiras acompanhando a pista
     if (road.plan)
       for (const sg of [1, -1])
-        for (let a = CROP0; a < CROP1; a += 2.15)
+        for (let a = look ? ROCA0 : CROP0; a < (look ? ROCA1 : CROP1); a += 2.15)
           for (let q = 0; q < L / 3; q++) {
             if (q % 18 === 17) yield;
             const s = s0 + (q + 0.5) * 3;
-            const ids2 = this.crop[beltAt(road.seed, s, sg)];
+            const ids2 = this.crop[beltOf(road, s, sg)];
             const r = R();
             if (!ids2) continue;
             const lat = sg * (a + (r - 0.5) * 0.2);
             if (Math.abs(lat - poleLat(road, s)) < 1.6) continue;
+            const borda = look?.roca ? look.roca(s, lat) : 1;
+            if (borda < 1 && (borda < 0.08 || r > borda * 1.3)) continue;
             const y = ok(s, lat, 1);
             if (y === null) continue;
             const v = 0.86 + r * 0.26;
-            _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, y, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, O[3] + (r > 0.5 ? Math.PI : 0)), _s.set(1, 0.9 + r * 0.22, 1.02));
+            _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, y, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, O[3] + (r > 0.5 ? Math.PI : 0)), _s.set(1, (look ? 0.72 + r * 0.24 + 0.32 * vnoise2(s / 11, a, 17) : 0.9 + r * 0.22) * (0.55 + 0.45 * borda), 1.02));
             _c.setRGB(v, v, v * 0.96);
             ids.push(F.field.add(ids2[q & 1], _m, _c));
           }
@@ -621,24 +705,36 @@ export class Green {
       const a = Math.abs(lat);
       if (Math.abs(lat - poleLat(road, s)) < 3.4) continue;
       const bl = belt(s, lat);
-      if (bl && bl !== 'mata' && (a < FIELD + 3 || bl === 'campo') && (bl === 'milho' || bl === 'girassol' || keep > 0.045)) continue;
+      if (bl && bl !== 'mata' && (a < FIELD + 3 || bl === 'campo') && (CROPS.includes(bl) || keep > (bl === 'campo' ? (dn.solta ?? 0.045) : 0.045) * dn.tree)) continue;
       const x = O[0] + Math.cos(O[3]) * lat;
       const z = O[2] - Math.sin(O[3]) * lat;
-      const w = woods(x, z, road.seed);
-      if (keep > 0.2 + w * 0.85) continue;
-      let tot = 0;
-      for (const q of this.sp) tot += w * q.wet + (1 - w) * q.open * q.open;
-      let c = pick * tot;
-      let sp = this.sp[0];
-      for (const q of this.sp) {
-        c -= w * q.wet + (1 - w) * q.open * q.open;
-        if (c <= 0) {
-          sp = q;
-          break;
-        }
-      }
-      ids.push(F.plant(sp.id, x, y - 0.12, z, a < 19 ? { s: 0.55 + R() * 0.35 } : {}));
+      const w = woodsAt(road, x, z, s);
+      if (keep > (0.2 + w * 0.85) * dn.tree) continue;
+      const q = choose(w, pick);
+      ids.push(F.plant(this.sp[q].id, x, y - (look && a > 50 ? 0.12 + look.species[q].spec.h * 0.1 : 0.12), z, a < 19 ? { s: 0.55 + R() * 0.35 } : {}));
     }
+    // paredão de mata: onde a faixa é de mata fechada, a borda é cheia do chão à copa, sem campo aparecendo no meio
+    if (dn.parede)
+      for (let i = 0; i < Math.round([44, 80, 130, 180][T] * dn.parede); i++) {
+        if (i % 16 === 15) yield;
+        const s = s0 + R() * L;
+        const sg = R() < 0.5 ? 1 : -1;
+        const g = R();
+        const pick = R();
+        const z0 = R();
+        const lat = sg * (18.4 + g * g * 30);
+        if (belt(s, lat) !== 'mata' || belt(s - 14, lat) !== 'mata' || belt(s + 14, lat) !== 'mata' || Math.abs(lat - poleLat(road, s)) < 2.2) continue;
+        const y = ok(s, lat, 1.1);
+        if (y === null) continue;
+        // clareira de vez em quando: a borda respira
+        if (vnoise2(s / 26, sg * 11, 53) < 0.3) continue;
+        const x = O[0] + Math.cos(O[3]) * lat;
+        const z = O[2] - Math.sin(O[3]) * lat;
+        if (pick < 0.34) {
+          const q = 0.7 + z0 * 0.9;
+          ids.push(F.plant(this.shrub[pick < 0.2 ? 0 : 1], x, y - 0.55 * q, z, { s: q }));
+        } else ids.push(F.plant(this.sp[choose(1, (pick - 0.34) / 0.66)].id, x, y - 0.15, z, { s: (g < 0.2 ? 0.5 : 0.75) + z0 * 0.42 }));
+      }
     // mata dos morros, além da malha de perto (quase sempre cartaz de 2 triângulos)
     const FN = Math.round((L / 160) * [60, 110, 200, 300][T]);
     for (let i = 0; i < FN; i++) {
@@ -650,11 +746,15 @@ export class Green {
       road.sample(s, O);
       const x = O[0] + Math.cos(O[3]) * lat;
       const z = O[2] - Math.sin(O[3]) * lat;
-      if (keep > 0.12 + woods(x, z, road.seed)) continue;
+      if (keep > (0.12 + woodsAt(road, x, z, s)) * dn.tree) continue;
       // na curva o "lado" cai em cima de outro trecho: confere a distância de verdade
       const h = far.height(x, z, s);
       if (h[1] < EDGE - 6) continue;
-      ids.push(F.plant(this.sp[Math.floor(pick * Math.min(5, this.sp.length))].id, x, h[0] - 0.5, z, { s: 0.95 + pick * 0.5 }));
+      if (look) {
+        // no campo aberto a árvore sozinha no alto perde o tronco fino de longe e parece voar: entra mais no chão
+        const q = choose(woodsAt(road, x, z, s), (pick * 7.31) % 1);
+        ids.push(F.plant(this.sp[q].id, x, h[0] - 0.5 - look.species[q].spec.h * 0.28, z, { s: 0.95 + pick * 0.5 }));
+      } else ids.push(F.plant(this.sp[Math.floor(pick * Math.min(5, this.sp.length))].id, x, h[0] - 0.5, z, { s: 0.95 + pick * 0.5 }));
     }
     // moita e touceira: borda da mata, valeta e barranco
     const M = Math.round((L / 160) * [70, 130, 240, 380][T]);
@@ -670,10 +770,10 @@ export class Green {
       const x = O[0] + Math.cos(O[3]) * lat;
       const z = O[2] - Math.sin(O[3]) * lat;
       const a = Math.abs(lat);
-      const w = woods(x, z, road.seed);
-      if (h > 0.5 + w * 0.5 + (a < 14 ? 0.2 : 0)) continue;
+      const w = woodsAt(road, x, z, s);
+      if (h > (0.5 + w * 0.5 + (a < 14 ? 0.2 : 0)) * dn.shrub) continue;
       const bl = belt(s, lat);
-      if (bl && bl !== 'mata' && a > CROP0 - 1.4 && (bl === 'milho' || bl === 'girassol' || h > 0.12)) continue;
+      if (bl && bl !== 'mata' && a > CROP0 - 1.4 && (CROPS.includes(bl) || h > 0.12 * dn.shrub)) continue;
       const rock = pick > 0.965;
       const near = a < 11.5;
       const v = 0.8 + sz * 0.35;
@@ -705,15 +805,79 @@ export class Green {
       const x = O[0] + Math.cos(O[3]) * lat;
       const z = O[2] - Math.sin(O[3]) * lat;
       // em moitas: o ruído junta os tufos em vez de espalhar por igual
-      const n = vnoise2(x / 5.5, z / 5.5, 11);
+      const n = vnoise2((x + road.ox) / 5.5, (z + road.oz) / 5.5, 11);
       const rock = pick < 0.2;
-      if (!rock && (a < 8.2 || n < 0.33)) continue;
+      if (!rock && (a < 8.2 || n < 0.33 || (look && turn > dn.tuft * 60))) continue;
       const id = rock ? this.rocks[i & 1] : this.low[1 + (i & 1)];
       const sc = rock ? 0.09 + sz * sz * 0.26 : 0.42 + sz * 0.5;
       _m.compose(_p.set(x, y - (rock ? 0.15 * sc : 0.07 + 0.1 * sc), z), _q.setFromAxisAngle(UP, turn), _s.set(sc, sc * (0.75 + n * 0.5), sc));
       const v = (0.75 + sz * 0.4) * (rock ? 0.55 : 1);
       _c.setRGB(v * (rock ? 1.18 : 1), v, v * 0.84);
       ids.push(F.field.add(id, _m, _c));
+    }
+    // macega: o pasto não é um tapete, tem touceira em manchas até o meio do campo
+    if (look)
+      for (let i = 0; i < [90, 170, 300, 420][T]; i++) {
+        if (i % 24 === 23) yield;
+        const s = s0 + R() * L;
+        const lat = (R() < 0.5 ? 1 : -1) * (17 + Math.pow(R(), 1.35) * 62);
+        const g = R();
+        const turn = R() * 60;
+        const bl = belt(s, lat);
+        if (!bl || CROPS.includes(bl) || turn > dn.tuft * 60) continue;
+        const y = ok(s, lat, 0.4);
+        if (y === null) continue;
+        const x = O[0] + Math.cos(O[3]) * lat;
+        const z = O[2] - Math.sin(O[3]) * lat;
+        const n = vnoise2((x + road.ox) / 16, (z + road.oz) / 16, 41);
+        if (n < 0.5 + g * 0.22) continue;
+        const sc = 0.6 + g * 0.7 + n * 0.3;
+        _m.compose(_p.set(x, y - 0.08, z), _q.setFromAxisAngle(UP, turn), _s.set(sc * 1.15, sc * (0.6 + n * 0.6), sc * 1.15));
+        const v = 0.78 + g * 0.4;
+        _c.setRGB(v * 1.05, v, v * 0.8);
+        ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
+      }
+    // pé de cerca: ali a roçadeira não chega e o boi não alcança, o capim fica alto
+    if (look?.cerca)
+      for (const sd of [1, -1])
+        for (let i = 0; i < [50, 90, 150, 190][T]; i++) {
+          if (i % 24 === 23) yield;
+          const s = s0 + R() * L;
+          const g = R();
+          const sz = R();
+          const turn = R() * 60;
+          const lat = sd * (15.2 + Math.sin(s * 0.013 + sd) * 0.9 + (g - 0.5) * 1.5);
+          if (vnoise2(s / 9, sd * 7, 23) < 0.36 || road.stopAt(s, 104)) continue;
+          const y = ok(s, lat, 0.4);
+          if (y === null) continue;
+          const sc = 0.55 + sz * 0.75;
+          _m.compose(_p.set(O[0] + Math.cos(O[3]) * lat, y - 0.07, O[2] - Math.sin(O[3]) * lat), _q.setFromAxisAngle(UP, turn), _s.set(sc, sc * (0.85 + g * 0.6), sc));
+          const v = 0.82 + g * 0.4;
+          _c.setRGB(v * 1.06, v, v * 0.82);
+          ids.push(F.field.add(this.low[1 + (i & 1)], _m, _c));
+        }
+    if (look?.rows) {
+      yield;
+      const put: Parameters<Put>[] = [];
+      look.rows(s0, s1, (...q) => void put.push(q));
+      for (let i = 0; i < put.length; i++) {
+        if (i % 12 === 11) yield;
+        const [t, s, lat, size, giro = 0, tom = 1] = put[i];
+        road.sample(s, O);
+        const x = O[0] + Math.cos(O[3]) * lat;
+        const z = O[2] - Math.sin(O[3]) * lat;
+        const y = Math.abs(lat) < EDGE - 2 ? road.terrain(s, lat, O[1]) : far.height(x, z, s)[0] - 0.3;
+        if (t >= PECA) {
+          // casa em ladeira assenta pelo canto mais baixo
+          let base = y;
+          if (Math.abs(lat) < EDGE - 8) for (const [p, q] of [[5, 4], [5, -4], [-5, 4], [-5, -4]]) base = Math.min(base, road.terrain(s + p, lat + q, road.yAt(s + p)));
+          _m.compose(_p.set(x, Math.max(base, y - 0.5), z), _q.setFromAxisAngle(UP, O[3] + giro), _s.set(size, size, size));
+          _c.setRGB(tom, tom, tom);
+          const id = F.field.add(this.pecas[t - PECA], _m, _c);
+          ids.push(id);
+          this.casas.set(id, { x, y: Math.max(base, y - 0.5), z, yaw: O[3] + giro, t: size, m: this.medida(t - PECA) });
+        } else ids.push(F.plant(this.sp[t].id, x, y - 0.12, z, { s: size, lean: 0.01 }));
+      }
     }
     return ids;
   }
@@ -724,8 +888,8 @@ export class Green {
     if (!road.plan) return out;
     for (const sg of [1, -1])
       for (let s = s0; s < s1 - 1; s += 40) {
-        const k = beltAt(road.seed, s + 20, sg);
-        if (k !== 'milho' && k !== 'girassol') continue;
+        const k = beltOf(road, s + 20, sg);
+        if (!CROPS.includes(k)) continue;
         yield;
         const y = (q: number, lat: number): number | null => {
           if (road.flatAt(q, Math.abs(lat)) > 0.12 || road.stops.some((t) => Math.abs(q - t.s) < (t.half ?? 45) + 26)) return null;
@@ -733,13 +897,27 @@ export class Green {
           road.sample(q, O);
           return road.terrain(q, lat, O[1]);
         };
-        const g = carpet(road, s, s + 40, sg, k, y, this.tier < 2);
+        const look = road.plan.look;
+        const g = carpet(road, s, s + 40, sg, k as Crop, y, this.tier < 2, look?.roca && ((q, lat) => look.roca!(q, lat)), look ? ROCA1 : CROP1);
         if (g) out.push(new THREE.Mesh(g, this.leafMat));
       }
     return out;
   }
+  shift(dx: number, dz: number): void {
+    for (const c of this.casas.values()) {
+      c.x -= dx;
+      c.z -= dz;
+    }
+    this.mata.shift(dx, dz);
+    this.grass?.shift(dx, dz);
+    this.bx = 1e9;
+    this.feito[0] = 1e9;
+  }
   drop(ids: number[]): void {
-    for (const i of ids) this.mata.remove(i);
+    for (const i of ids) {
+      this.mata.remove(i);
+      this.casas.delete(i);
+    }
   }
   update(cam: THREE.PerspectiveCamera, dt: number, s: number): void {
     this.s = s;
@@ -768,10 +946,93 @@ export class Green {
       this.blobs.end();
     }
     this.grass?.update(c.x, c.y, c.z);
+    if (this.manchas) this.deita(c.x, c.z, s);
   }
+  /** planta baixa da casa: centro x, z, meia-largura, meio-comprimento, altura */
+  private medida(i: number): number[] {
+    let m = this.medidas[i];
+    if (!m) {
+      const g = this.road.plan!.look!.pecas![i].malha(2);
+      g.computeBoundingBox();
+      const b = g.boundingBox!;
+      m = this.medidas[i] = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, (b.max.x - b.min.x) / 2, (b.max.z - b.min.z) / 2, b.max.y];
+    }
+    return m;
+  }
+  luz: SkyLight | null = null;
+  private feito = [1e9, 0, 0];
+  /** altura e inclinação do chão em volta de (x, z) */
+  private piso(x: number, z: number, e: number, o: Float32Array, k: number): void {
+    const h = (a: number, b: number) => {
+      this.at(a, b);
+      this.road.sample(this.pr.s, O);
+      return this.road.terrain(this.pr.s, this.pr.lat, O[1]);
+    };
+    const y = h(x, z);
+    o[k] = y;
+    o[k + 1] = Math.max(-1, Math.min(1, (h(x + e, z) - y) / e));
+    o[k + 2] = Math.max(-1, Math.min(1, (h(x, z + e) - y) / e));
+  }
+  private deita(cx: number, cz: number, s: number): void {
+    if (!this.luz) return;
+    this.sol = solDe(this.luz, this.sol);
+    const { sol, manchas: M, feito: f } = this;
+    if (Math.hypot(cx - f[0], cz - f[1]) < 6 && f[2] === sol.key) return;
+    const R = [85, 120, 165, 200][this.tier];
+    let novas = 0;
+    M!.begin();
+    for (const t of this.mata.trunks) {
+      const dx = t.x - cx;
+      const dz = t.z - cz;
+      if (dx * dx + dz * dz > R * R || t.copa < 0.35) continue;
+      // o chão embaixo da mancha só é medido uma vez por árvore (enquanto o sol não anda)
+      let b = t.sb;
+      if (!b || b[0] !== sol.key) {
+        if (novas > 40) continue;
+        novas++;
+        b = t.sb = new Float32Array(4);
+        this.piso(t.x + sol.dx * t.meio, t.z + sol.dz * t.meio, Math.max(1.5, t.copa * 0.7), b, 1);
+        b[0] = sol.key;
+        b[1] -= t.y;
+      }
+      const comp = t.copa * 2 * Math.sqrt(1 + sol.l * sol.l * 0.55);
+      M!.push(0, t.x + sol.dx * t.meio, t.y + b[1], t.z + sol.dz * t.meio, sol.yaw, t.copa * 2.1, comp, 1, b[2], b[3]);
+      // o escuro embaixo da copa prende a árvore no chão a qualquer hora e com o céu fechado
+      M!.push(0, t.x, t.y + 0.1, t.z, 0, t.copa * 1.7, t.copa * 1.7, 0.62, b[2], b[3]);
+      const l = sol.l * t.meio;
+      if (l > t.copa * 0.7 && t.r > 0.06) M!.push(2, t.x + sol.dx * t.meio * 0.42, t.y + b[1] * 0.42, t.z + sol.dz * t.meio * 0.42, sol.yaw, t.r * 2.6, l * 0.95, 0.9, b[2], b[3]);
+    }
+    const P = this.pisoCasa;
+    for (const c of this.casas.values()) {
+      if (Math.hypot(c.x - cx, c.z - cz) > R * 1.5) continue;
+      const [mx, mz, w, l, h] = c.m;
+      const cc = Math.cos(c.yaw);
+      const ss = Math.sin(c.yaw);
+      const x = c.x + (cc * mx + ss * mz) * c.t;
+      const z = c.z + (cc * mz - ss * mx) * c.t;
+      M!.push(1, x, c.y + 0.12, z, c.yaw, w * 2 * c.t + 1.4, l * 2 * c.t + 1.4, 0.8);
+      this.piso(x + sol.dx * h * 0.4 * c.t, z + sol.dz * h * 0.4 * c.t, 3, P, 0);
+      M!.push(1, x + sol.dx * h * 0.4 * c.t, P[0] + 0.1, z + sol.dz * h * 0.4 * c.t, c.yaw, w * 2 * c.t + Math.abs(cc * sol.dx - ss * sol.dz) * h * 0.5 * c.t, l * 2 * c.t + Math.abs(ss * sol.dx + cc * sol.dz) * h * 0.5 * c.t, 0.85, P[1], P[2]);
+    }
+    for (let q = Math.ceil((s - 30) / SPAN) * SPAN; q < s + R; q += SPAN) {
+      if (!poleOk(this.road, q)) continue;
+      const lat = poleLat(this.road, q);
+      this.road.sample(q, O);
+      const x = O[0] + Math.cos(O[3]) * lat;
+      const z = O[2] - Math.sin(O[3]) * lat;
+      const l = sol.l * 9;
+      this.piso(x + sol.dx * 4.5, z + sol.dz * 4.5, 2, P, 0);
+      M!.push(2, x + sol.dx * 4.5, P[0], z + sol.dz * 4.5, sol.yaw, 0.55, l, 0.95, P[1], P[2]);
+      M!.push(0, x, this.road.terrain(q, lat, O[1]) + 0.05, z, 0, 1.3, 1.3, 1.1);
+    }
+    M!.end();
+    if (novas <= 40) this.feito = [cx, cz, sol.key];
+  }
+  private pisoCasa = new Float32Array(3);
   dispose(): void {
     this.mata.dispose();
     this.blobs.dispose();
+    this.manchas?.dispose();
     this.grass?.dispose();
     this.bm.dispose();
     this.rm.dispose();

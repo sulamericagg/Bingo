@@ -6,7 +6,10 @@ import * as THREE from 'three';
 import { hash3 } from '../nature';
 import type { Road } from './road';
 
-export type Belt = 'mata' | 'milho' | 'girassol' | 'pasto' | 'campo';
+export type Belt = 'mata' | 'milho' | 'girassol' | 'pasto' | 'campo' | 'arroz' | 'soja';
+/** lavoura que tem planta e tapete */
+export type Crop = 'milho' | 'girassol' | 'arroz' | 'soja';
+export const CROPS: readonly Belt[] = ['milho', 'girassol', 'arroz', 'soja'];
 const LEN = 430;
 const MIX: Belt[] = ['mata', 'milho', 'pasto', 'mata', 'girassol', 'pasto', 'milho', 'campo'];
 export function beltAt(seed: number, s: number, side: number): Belt {
@@ -16,10 +19,12 @@ export function beltAt(seed: number, s: number, side: number): Belt {
   for (let i = 0; i <= c; i++) k = (k + 1 + Math.floor(hash3(i, side, seed & 0xffff) * 3)) % MIX.length;
   return MIX[k];
 }
+/** faixa da beira no lugar s: a do bioma, ou a da semente */
+export const beltOf = (road: Road, s: number, side: number): Belt => (road.plan?.look ? road.plan.look.belt(s, side) : beltAt(road.seed, s, side));
 export const CROP0 = 12.6;
 export const CROP1 = 27;
 export const FIELD = 74;
-export const cropH = (b: Belt): number => (b === 'milho' ? 2.35 : 1.45);
+export const cropH = (b: Belt): number => (b === 'milho' ? 2.35 : b === 'arroz' ? 0.85 : b === 'soja' ? 0.8 : 1.45);
 
 type V = [number, number, number];
 class Leafy {
@@ -77,11 +82,23 @@ class Leafy {
   }
 }
 /** touceira de 3 m ao longo da fileira (eixo z), duas fileiras */
-export function cropGeo(kind: 'milho' | 'girassol', seed: number, lite: boolean): THREE.BufferGeometry {
+export function cropGeo(kind: Crop, seed: number, lite: boolean): THREE.BufferGeometry {
   const m = new Leafy();
   let k = 0;
   const R = () => hash3(seed, k++, 77);
   const n = lite ? 5 : 8;
+  if (kind === 'arroz' || kind === 'soja') {
+    // arroz: tufo fino e apertado, espiga dourada na ponta; soja: moita baixa de folha larga
+    const q = kind === 'arroz' ? (lite ? 9 : 16) : lite ? 6 : 10;
+    for (let row = 0; row < 3; row++)
+      for (let i = 0; i < q; i++) {
+        const o: V = [(row - 1) * 0.7 + (R() - 0.5) * 0.3, -0.05, ((i + 0.5) / q - 0.5) * 3 + (R() - 0.5) * 0.2];
+        const a0 = R() * 6.28;
+        if (kind === 'arroz') for (let j = 0; j < (lite ? 5 : 8); j++) m.leaf(o, a0 + j * 2.4, 0.3 + R() * 0.16, 0.86 + R() * 0.22, 0.028, j % 3 === 0 ? [0.62, 0.5, 0.17] : [0.36 + R() * 0.1, 0.42, 0.09], 3);
+        else for (let j = 0; j < (lite ? 6 : 10); j++) m.leaf([o[0], 0.1 + (j % 4) * 0.13, o[2]], a0 + j * 2.4, 0.34 + R() * 0.1, 0.2, 0.13, [0.13 + R() * 0.06, 0.3 + R() * 0.06, 0.05], 2);
+      }
+    return m.build();
+  }
   for (let row = 0; row < 2; row++)
     for (let i = 0; i < n; i++) {
       const o: V = [(row - 0.5) * 1.05 + (R() - 0.5) * 0.12, -0.08, ((i + 0.5) / n - 0.5) * 3 + (R() - 0.5) * 0.16];
@@ -116,30 +133,34 @@ export function cropGeo(kind: 'milho' | 'girassol', seed: number, lite: boolean)
   return m.build();
 }
 /** tapete da lavoura longe da pista, seguindo o relevo; `y(s, lat)` devolve null onde não pode */
-export function carpet(road: Road, s0: number, s1: number, side: number, kind: 'milho' | 'girassol', y: (s: number, lat: number) => number | null, lite: boolean): THREE.BufferGeometry | null {
+export function carpet(road: Road, s0: number, s1: number, side: number, kind: Crop, y: (s: number, lat: number) => number | null, lite: boolean, k?: (s: number, lat: number) => number, de = CROP1): THREE.BufferGeometry | null {
   const nu = lite ? 10 : 18;
   const nv = lite ? 16 : 34;
   const P: number[] = [];
   const C: number[] = [];
   const I: number[] = [];
   const O = [0, 0, 0, 0, 0];
-  const H = cropH(kind) - 0.35;
+  const low = kind === 'arroz' || kind === 'soja';
+  const H = cropH(kind) - (low ? 0.18 : 0.35);
   let any = false;
   const good: boolean[] = [];
   for (let j = 0; j <= nv; j++) {
-    const a = CROP1 - 1.6 + (j / nv) * (FIELD - CROP1 + 1.6);
+    const a = de - 1.6 + (j / nv) * (FIELD - de + 1.6);
     for (let i = 0; i <= nu; i++) {
       const s = s0 + (i / nu) * (s1 - s0);
       const lat = side * a;
       const h = y(s, lat);
       road.sample(s, O);
       const r = hash3(i + Math.round(s0), j, 9);
-      const up = H * (j % 2 ? 1 : 0.72) + (r - 0.5) * 0.35;
+      const up = low ? H * (j % 2 ? 1 : 0.86) + (r - 0.5) * 0.12 : H * (j % 2 ? 1 : 0.72) + (r - 0.5) * 0.35;
+      const q = k ? k(s, lat) : 1;
       const edge = i === 0 || i === nu || j === 0 || j === nv;
-      P.push(O[0] + Math.cos(O[3]) * lat, (h ?? O[1] - 6) + (edge ? up * 0.86 : up), O[2] - Math.sin(O[3]) * lat);
-      good.push(h !== null);
-      const v = (j % 2 ? 1 : 0.55) * (0.82 + r * 0.36);
-      if (kind === 'milho') {
+      P.push(O[0] + Math.cos(O[3]) * lat, (h ?? O[1] - 6) + (edge ? up * 0.86 : up) * (0.12 + 0.88 * q), O[2] - Math.sin(O[3]) * lat);
+      good.push(h !== null && q > 0.04);
+      const v = (j % 2 ? 1 : low ? 0.8 : 0.55) * (0.82 + r * 0.36);
+      if (kind === 'arroz') C.push(0.42 * v, 0.41 * v, 0.1 * v);
+      else if (kind === 'soja') C.push(0.13 * v, 0.27 * v, 0.045 * v);
+      else if (kind === 'milho') {
         const p = r > 0.6 ? 1 : 0;
         C.push((0.15 + p * 0.16) * v, (0.27 + p * 0.06) * v, (0.05 + p * 0.03) * v);
       } else if (r > 0.42) C.push(0.8 * v, 0.52 * v, 0.03 * v);

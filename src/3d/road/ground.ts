@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
 import { fbm2, lerpSplat, NL, setSplat, splatAttributes, terrainMaterial, TL, vnoise2 } from '../nature';
 import { fluidMaterial, type Sky, type GfxQ } from '../gfx';
+import { type RoadLook, type Soil, SOIL } from './look';
 import { DS, HALF, RIVER_Y, type Bridge, type Road, YARD } from './road';
 
 export const EDGE = 128;
@@ -90,12 +91,37 @@ export interface RoadU {
   /** farol sem luz do three: ponto no mundo e força (0 = desligado) */
   uHead: { value: THREE.Vector4 };
   uHeadD: { value: THREE.Vector3 };
+  /** quanto a origem andou: a textura do chão não escorrega */
+  uOrg: { value: THREE.Vector2 };
 }
 /** terreno + asfalto. A malha tem aSplat0..2, cor e aRoad (lado, s no pedaço, piso de pátio, faixa contínua) */
-export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU } {
+/** o que muda no pixel quando a estrada tem `look`: remendo raro, menor e mais claro, que não se repete; pasto com tom que varia de coxilha a coxilha */
+const SOLTO: [string, string][] = [
+  // encosta: a textura vem do lado certo já a partir de ~35 graus, com a troca desfeita por ruído (sem esticar nem riscar)
+  ['vec2 uv = an.y > 0.6 ? vTW.xz', 'vec2 uv = an.y + (texture2D(uRdN, vTW.xz * 0.11 + vTW.y * 0.07).g - 0.5) * 0.12 > 0.82 ? vTW.xz'],
+  [
+    'float pt = texture2D(uRdN, vec2(la * 0.06 + 0.7, rs * 0.025 + 0.55)).a + (nA.g - 0.5) * 0.16;',
+    `float pw = (vTW.x + vTW.z) * 0.0004; float pr = rs * 0.031 + floor(pw * 7.0) * 0.37; float pc = floor(pr); float ph = fract(sin(pc * 91.7 + floor(vTW.x * 0.004) * 13.1 + floor(vTW.z * 0.004) * 7.7) * 43758.5);
+      float pf = pr - pc; float pt = texture2D(uRdN, vec2(la * 0.085 + 0.7 + ph * 5.3, rs * 0.06 + ph * 3.1)).a + (nA.g - 0.5) * 0.2;
+      pt = (pt - 0.085) * smoothstep(0.0, 0.2, pf) * smoothstep(1.0, 0.8, pf) * step(0.62, ph);`,
+  ],
+  ['as = mix(as, vec3(0.062, 0.061, 0.066) * (0.9 + nA.g * 0.3), pm * 0.8);', 'as = mix(as, vec3(0.1, 0.098, 0.099) * (0.9 + nA.g * 0.3), pm * 0.5);'],
+  ['as *= 1.0 - 0.45 * smoothstep(0.715, 0.735, pt) * (1.0 - pm);', 'as *= 1.0 - 0.16 * smoothstep(0.715, 0.735, pt) * (1.0 - pm);'],
+  ['as *= 1.0 - 0.42 * smoothstep(0.3, 0.9, nA.b) * old;', 'as *= 1.0 - 0.2 * smoothstep(0.3, 0.9, nA.b) * old;'],
+  ['smoothstep(0.3, 0.75, nA.g * 0.55 + nB.a * 0.6) * 0.6;', 'smoothstep(0.3, 0.75, nA.g * 0.55 + nB.a * 0.6) * 0.34;'],
+  [
+    'col *= 0.62 + 0.24 * g1.g + 0.12 * g1.r + 0.4 * (0.55 * g2.a + 0.45 * g2.g);',
+    `vec4 g3 = texture2D(uRdN, vTW.xz * 0.0043 + 0.11); vec4 g4 = texture2D(uRdN, vTW.zx * 0.0125 + 0.63);
+  col *= 0.6 + 0.2 * g1.g + 0.1 * g1.r + 0.3 * (0.55 * g2.a + 0.45 * g2.g) + 0.26 * g3.a;
+  // pasto seco no alto, verde na baixada: tom quente e frio em manchas grandes, só onde é capim
+  float gq = clamp((col.g - max(col.r * 0.92, col.b * 1.6)) * 6.0, 0.0, 1.0); float gt = g3.a * 0.62 + g4.a * 0.38 - 0.42;
+  col = mix(col, col * vec3(1.0 + gt * 0.85, 1.0 + gt * 0.3, 1.0 - gt * 0.35), gq);`,
+  ],
+];
+export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMaterial & { u: RoadU } {
   const m = terrainMaterial({ tier: Math.max(1, tier) }) as THREE.MeshLambertMaterial & { u: RoadU };
   const base = m.onBeforeCompile;
-  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) } };
+  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
   m.u = u;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
@@ -105,12 +131,13 @@ export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU
     sh.uniforms.uSkyC = u.uSkyC;
     sh.uniforms.uHead = u.uHead;
     sh.uniforms.uHeadD = u.uHeadD;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aRoad; varying vec4 vRd;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRd = aRoad;');
+    sh.uniforms.uOrg = u.uOrg;
+    sh.vertexShader = sh.vertexShader.replace('vTW = (modelMatrix * vec4(transformed, 1.0)).xyz;', 'vTW = (modelMatrix * vec4(transformed, 1.0)).xyz + vec3(uOrg.x, 0.0, uOrg.y);').replace('#include <common>', '#include <common>\nuniform vec2 uOrg; attribute vec4 aRoad; varying vec4 vRd;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRd = aRoad;');
     sh.fragmentShader = sh.fragmentShader
       // três camadas no mesmo ponto: desconta a terceira, senão a troca da segunda risca uma linha no chão
       .replace('float f = b2 / max(b1 + b2, 1e-4);', `float b3 = 0.0; for (int i = 0; i < ${NL}; i++) if (i != i1 && i != i2) b3 = max(b3, w[i]);
   float f = (b2 - b3) / max(b1 + b2 - 2.0 * b3, 1e-3);`)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
       .replace(
         'diffuseColor.rgb *= col;',
         /* glsl */ `
@@ -182,7 +209,8 @@ export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU
       // meio: tracejada nas retas, dupla contínua nas curvas e subidas
       float dash = (1.0 - smoothstep(0.055, 0.055 + aa, al)) * smoothstep(0.0, 0.01, 0.19 - abs(fract(rs / 16.0) - 0.5));
       float dbl = 1.0 - smoothstep(0.05, 0.05 + aa, abs(al - 0.12));
-      float ly = mix(dash, dbl, step(1.0, vRd.w));
+      // −1 = sem linha no meio (rotatória, alça, rua)
+      float ly = mix(dash, dbl, step(1.0, vRd.w)) * step(-0.5, vRd.w);
       as = mix(as, vec3(0.62, 0.61, 0.57) * (0.85 + nC.r * 0.25), lw * wear * 0.92);
       as = mix(as, vec3(0.72, 0.42, 0.045) * (0.85 + nC.r * 0.25), ly * wear * 0.94);
       col = mix(col, as, gRoad);
@@ -196,9 +224,9 @@ export function roadMaterial(tier: Tier): THREE.MeshLambertMaterial & { u: RoadU
         '#include <opaque_fragment>',
         `if (uHead.w > 0.01) {
   // dois fachos que se juntam, com corte macio em cima e queda com a distância
-  vec3 hv = vTW - uHead.xyz; float hl = dot(hv.xz, uHeadD.xz); float hs = dot(hv.xz, vec2(uHeadD.z, -uHeadD.x));
+  vec3 hv = vTW - vec3(uOrg.x, 0.0, uOrg.y) - uHead.xyz; float hl = dot(hv.xz, uHeadD.xz); float hs = dot(hv.xz, vec2(uHeadD.z, -uHeadD.x));
   float w = 1.0 + hl * 0.3; float e1 = (hs - 0.8) / w; float e2 = (hs + 0.8) / w;
-  float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-hl * 0.042);
+  float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-max(hl, 0.0) * 0.042); // atrás do farol a conta estourava (infinito × 0) e o chão longe ficava preto
   outgoingLight += diffuseColor.rgb * vec3(1.0, 0.92, 0.74) * hp * uHead.w;
 }
 if (uWet > 0.01 && gRoad > 0.01) {
@@ -207,8 +235,20 @@ if (uWet > 0.01 && gRoad > 0.01) {
 }
 #include <opaque_fragment>`,
       );
+    if (solto) {
+      // capim fino: na escala de sempre a lâmina fica do tamanho de um braço
+      const e = [...(sh.uniforms.uScl.value as number[])];
+      e[TL.grass] = 0.92;
+      e[TL.dryGrass] = 0.86;
+      sh.uniforms.uScl = { value: e };
+    }
+    if (solto)
+      for (const [a, b] of SOLTO) {
+        if (!sh.fragmentShader.includes(a)) console.error('estrada: trecho do material mudou', a.slice(0, 40));
+        sh.fragmentShader = sh.fragmentShader.replace(a, b);
+      }
   };
-  m.customProgramCacheKey = () => key + '_road4';
+  m.customProgramCacheKey = () => key + (solto ? '_road6s' : '_road6');
   return m;
 }
 
@@ -221,49 +261,62 @@ const mixc = (r: number, g: number, b: number, k: number) => {
   col[2] += (b - col[2]) * k;
 };
 /** quanto de mata tem ali (0 pasto … 1 mata fechada): mancha contínua no mundo */
+export function woodsAt(road: Road, x: number, z: number, s: number): number {
+  const L = road.plan?.look;
+  return L ? L.woods(x + road.ox, z + road.oz, s) : woods(x, z, road.seed);
+}
 export function woods(x: number, z: number, seed: number): number {
   return ss(0.36, 0.55, fbm2(x / 120, z / 120, (seed % 991) + 5, 3));
 }
 /** pinta o vértice: camadas e tom por distância, inclinação, água e mancha de mata, sempre em rampa */
-function paint(x: number, z: number, y: number, a: number, up: number, seed: number, water: number, flat: number): void {
+function paint(x: number, z: number, y: number, a: number, up: number, seed: number, water: number, flat: number, so: Soil = SOIL, look: RoadLook | null = null, s = 0): void {
   const n1 = vnoise2(x / 7.3, z / 7.3, 3);
   const n2 = vnoise2(x / 23, z / 23, 4);
   const n3 = fbm2(x / 70, z / 70, 6, 2);
-  const wd = woods(x, z, seed) * ss(12, 24, a);
+  const wd = (look ? look.woods(x, z, s) : woods(x, z, seed)) * ss(12, 24, a);
   W.fill(0);
   // capim, com manchas de capim seco e tons que variam no tamanho do pasto
   W[TL.grass] = 1;
-  col[0] = 0.19 + n3 * 0.1;
-  col[1] = 0.345 + n3 * 0.08;
-  col[2] = 0.075 + n2 * 0.03;
+  col[0] = so.grass[0] + n3 * 0.1;
+  col[1] = so.grass[1] + n3 * 0.08;
+  col[2] = so.grass[2] + n2 * 0.03;
   const dry = ss(0.4, 0.8, n1 * 0.22 + n2 * 0.42 + n3 * 0.5);
-  lerpSplat(W, TL.dryGrass, dry * 0.85);
-  mixc(0.5, 0.46, 0.17, dry * 0.7);
+  const dk = so.dryK / 0.7;
+  lerpSplat(W, TL.dryGrass, Math.min(1, dry * 0.85 * (so.palha ?? dk)));
+  mixc(so.dry[0], so.dry[1], so.dry[2], Math.min(1, dry * so.dryK));
+  if (look) {
+    // baixada mais verde, alto mais seco: a coxilha ganha volume mesmo de longe
+    const n4 = fbm2(x / 210, z / 210, 12, 2);
+    mixc(so.dry[0] * 0.92, so.dry[1] * 0.96, so.dry[2] * 0.9, ss(0.46, 0.72, n4) * 0.42);
+    mixc(so.grass[0] * 0.68, so.grass[1] * 0.82, so.grass[2] * 0.8, ss(0.42, 0.2, n4) * 0.55);
+  }
   // falhas de terra batida no pasto
-  const bald = ss(0.7, 0.86, vnoise2(x / 15, z / 15, 8) * 0.75 + n1 * 0.3);
+  const bald = ss(0.7, 0.86, vnoise2(x / 15, z / 15, 8) * 0.75 + n1 * 0.3) * so.bald;
+  const [e0, e1, e2] = so.dirt;
   lerpSplat(W, TL.dirt, bald * 0.7);
-  mixc(0.5, 0.33, 0.18, bald * 0.6);
+  mixc(e0 * 0.81, e1 * 1.1, e2 * 1.2, bald * 0.6);
   // mata: serrapilheira embaixo das copas
   lerpSplat(W, TL.forestFloor, wd * 0.8);
-  mixc(0.17, 0.2, 0.075, wd * 0.72);
+  mixc(so.litter[0], so.litter[1], so.litter[2], wd * 0.72);
+  const terra = so.parda ? TL.dirt : TL.redDirt;
   // beira da pista: brita → terra vermelha → capim, com fronteira torta
   const j = (n1 - 0.5) * 3.2 + (n2 - 0.5) * 2.4;
-  const red = 1 - ss(8.4, 13.5, a + j);
-  lerpSplat(W, TL.redDirt, red);
-  mixc(0.62, 0.3, 0.15, red);
+  const red = 1 - ss(8.4, so.beira === undefined ? 13.5 : 8.4 + 5.1 * so.beira, a + j);
+  lerpSplat(W, terra, red);
+  mixc(e0, e1, e2, red);
   const gr = 1 - ss(6.6, 9, a + j * 0.45);
   lerpSplat(W, TL.gravel, gr * 0.85);
-  mixc(0.5, 0.4, 0.31, gr * 0.8);
+  mixc(0.25 + e0 * 0.4, 0.28 + e1 * 0.4, 0.25 + e2 * 0.4, gr * 0.8);
   // terreiro das paradas
   if (flat > 0.01) {
     const f = flat * ss(0.3, 0.6, flat * 0.7 + (n1 - 0.5) * 0.7);
-    lerpSplat(W, TL.redDirt, f * 0.85);
-    mixc(0.6, 0.36, 0.2, f * 0.85);
+    lerpSplat(W, terra, f * 0.85);
+    mixc(e0 * 0.97, e1 * 1.2, e2 * 1.33, f * 0.85);
   }
   // barranco: terra exposta, e pedra no mais íngreme
   const st = ss(0.9, 0.74, up + (n1 - 0.5) * 0.1);
-  lerpSplat(W, TL.redDirt, st);
-  mixc(0.58, 0.27, 0.13, st);
+  lerpSplat(W, terra, st);
+  mixc(e0 * 0.935, e1 * 0.9, e2 * 0.87, st);
   const rk = ss(0.72, 0.55, up + (n2 - 0.5) * 0.12);
   lerpSplat(W, TL.stone, rk);
   mixc(0.42, 0.36, 0.31, rk);
@@ -277,6 +330,14 @@ function paint(x: number, z: number, y: number, a: number, up: number, seed: num
     lerpSplat(W, TL.mud, wt * 0.75);
     mixc(0.27, 0.19, 0.115, wt * 0.85);
   }
+}
+
+/** a mesma tinta do chão num ponto solto (peça que se emenda no pasto): camadas em `w`, cor em `c` */
+export function tinta(road: Road, x: number, z: number, y: number, a: number, s: number, w: Float32Array, c: number[]): void {
+  const look = road.plan?.look ?? null;
+  paint(x + road.ox, z + road.oz, y, a, 1, road.seed, -999, 0, look ? look.soil(s) : SOIL, look, s);
+  w.set(W);
+  for (let i = 0; i < 3; i++) c[i] = col[i];
 }
 
 /* ------------------------------ pedaço de chão ------------------------------ */
@@ -331,6 +392,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
       Y[i] = ra >= 0 ? O[1] - 0.12 + ra : road.terrain(s, lat, O[1]);
     }
   }
+  const look = road.plan?.look ?? null;
   const n = rows * nc;
   const g = reuse ?? new THREE.BufferGeometry();
   const buf = (k: string, d: number) => (reuse ? (g.attributes[k].array as Float32Array) : new Float32Array(n * d));
@@ -342,8 +404,9 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
   for (let r = 0; r < rows; r++) {
     if (r & 1) yield;
     const s = sA + r * step;
+    const so = look ? look.soil(s) : SOIL;
     const br = nearRiver(road, s);
-    const water = br ? road.Y[Math.round(((br.s0 + br.s1) / 2 + YARD) / DS)] - RIVER_Y : -999;
+    const water = br ? road.yAt((br.s0 + br.s1) / 2) - RIVER_Y : -999;
     for (let c = 0; c < nc; c++) {
       const i = (r + 1) * Q + c + 1;
       const v = r * nc + c;
@@ -375,7 +438,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
       N[v * 3 + 1] = ny;
       N[v * 3 + 2] = nz;
       const fl = road.flatAt(s, a);
-      paint(X[i], Z[i], Y[i], a, ny, road.seed, water, fl * ss(HALF, 9, a) * (1 - 0.8 * ss(20, 38, a)) * yardSide(road, s, lat));
+      paint(X[i] + road.ox, Z[i] + road.oz, Y[i], a, ny, road.seed, water, fl * ss(HALF, 9, a) * (1 - 0.8 * ss(20, 38, a)) * yardSide(road, s, lat), so, look, s);
       if (road.rampAt(s, lat) >= 0) {
         W.fill(0);
         W[TL.gravel] = 1;
@@ -436,7 +499,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
 }
 
 export function nearRiver(road: Road, s: number): Bridge | null {
-  for (const b of road.bridges) if (Math.abs(s - (b.s0 + b.s1) / 2) < 170) return b;
+  for (const b of road.bridges) if (Math.abs(s - (b.s0 + b.s1) / 2) < Math.max(170, (b.s1 - b.s0) / 2 + 70)) return b;
   return null;
 }
 /** faixa amarela contínua: 0 tracejada · ±2 dupla contínua (curva fechada, subida forte) */
@@ -454,6 +517,7 @@ function padAt(road: Road, s: number, lat: number): number {
 }
 function yardSide(road: Road, s: number, lat: number): number {
   const st = road.stopAt(s, 120);
+  if (st?.kind === 'trevo') return 0;
   return !st || st.kind === 'town' || lat * st.side > 0 ? 1 : 0.35;
 }
 /** tabuleiro da ponte (mesmo material, asfalto de ponta a ponta) */
@@ -513,7 +577,7 @@ export function riverGeo(road: Road, br: Bridge): THREE.BufferGeometry {
   const C = new Float32Array(n * 3);
   const F = new Float32Array(n * 3);
   const idx: number[] = [];
-  const wy = road.Y[Math.round((m + YARD) / DS)] - RIVER_Y;
+  const wy = road.yAt(m) - RIVER_Y;
   L.forEach((lat, i) => {
     const c = m + road.riverBend(br, lat);
     const c2 = m + road.riverBend(br, lat + 1);
@@ -591,7 +655,10 @@ export class FarLand {
   private at(i: number, j: number, s0: number): Float32Array {
     const k = (i + 8192) * 16384 + (j + 8192);
     let c = this.cache.get(k);
-    if (c) return c;
+    // estrada comprida: o que foi medido quando a pista dali ainda estava fora da janela não vale mais (o chão
+    // "a 400 m da estrada" virava morro em cima do asfalto)
+    const G = !!this.road.plan;
+    if (c && !(G && Math.abs(c[3] - s0) > 1500)) return c;
     const x = i * CELL;
     const z = j * CELL;
     const R = this.road;
@@ -599,8 +666,8 @@ export class FarLand {
     let bi = 0;
     let wy = 0;
     let ws = 0;
-    const a = Math.max(0, Math.floor((s0 - 1700 + YARD) / DS));
-    const b = Math.min(R.n - 1, Math.ceil((s0 + 2400 + YARD) / DS));
+    const a = Math.max(0, Math.floor((s0 - (G ? 4500 : 1700) - R.s0) / DS));
+    const b = Math.min(R.n - 1, Math.ceil((s0 + (G ? 7000 : 2400) - R.s0) / DS));
     for (let q = a; q <= b; q += 10) {
       const dx = x - R.X[q];
       const dz = z - R.Z[q];
@@ -615,8 +682,8 @@ export class FarLand {
     }
     const d = Math.sqrt(best);
     const y0 = R.Y[bi] + (wy / ws - R.Y[bi]) * ss(140, 340, d);
-    const rel = R.relief(x, z, d);
-    c = new Float32Array([y0 + rel, d, bi * DS - YARD]);
+    const rel = R.relief(x, z, d, bi * DS + R.s0);
+    c = new Float32Array([y0 + rel, d, bi * DS + R.s0, s0]);
     this.cache.set(k, c);
     if (this.cache.size > 24000) this.cache.clear();
     return c;
@@ -652,7 +719,9 @@ export class FarLand {
     const P = this.geo.attributes.position.array as Float32Array;
     const N = this.geo.attributes.normal.array as Float32Array;
     const C = this.geo.attributes.color.array as Float32Array;
-    const seed = this.road.seed;
+    const R = this.road;
+    const seed = R.seed;
+    const look = R.plan?.look ?? null;
     for (let j = 0; j <= n; j++) {
       yield;
       for (let i = 0; i <= n; i++) {
@@ -672,11 +741,12 @@ export class FarLand {
         N[v] = -e / l;
         N[v + 1] = (2 * CELL) / l;
         N[v + 2] = -f / l;
-        paint(wx, wz, c[0], Math.max(40, c[1]), N[v + 1], seed, -999, 0);
+        const so = look ? look.soil(c[2]) : SOIL;
+        paint(wx + R.ox, wz + R.oz, c[0], Math.max(40, c[1]), N[v + 1], seed, -999, 0, so, look, c[2]);
         // copa vista de longe: mais verde e manchada
-        const t = 0.72 + 0.4 * vnoise2(wx / 90, wz / 90, 9);
-        const k = ss(110, 260, c[1]) * 0.75;
-        mixc(0.15 * t * 1.3, 0.27 * t * 1.2, 0.09 * t, k);
+        const t = 0.72 + 0.4 * vnoise2((wx + R.ox) / 90, (wz + R.oz) / 90, 9);
+        const k = ss(110, 260, c[1]) * so.farK * (look ? 0.25 + 0.75 * look.woods(wx + R.ox, wz + R.oz, c[2]) : 1);
+        mixc(so.far[0] * t, so.far[1] * t, so.far[2] * t, k);
         lerpSplat(W, TL.forestFloor, k * 0.6);
         C[v] = col[0];
         C[v + 1] = col[1];
@@ -684,7 +754,15 @@ export class FarLand {
         setSplat(this.sp, v / 3, W);
       }
     }
+    this.mesh.position.set(0, 0, 0);
     for (const k of ['position', 'normal', 'color', 'aSplat0', 'aSplat1', 'aSplat2']) this.geo.attributes[k].needsUpdate = true;
+  }
+  /** a origem do desenho andou (múltiplo de 48 m): os mesmos pontos do mundo, com outro número */
+  shift(dx: number, dz: number): void {
+    this.cache.clear();
+    this.ox = this.oz = 1e9;
+    this.mesh.position.x -= dx;
+    this.mesh.position.z -= dz;
   }
   dispose(): void {
     this.geo.dispose();
