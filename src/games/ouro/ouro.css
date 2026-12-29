@@ -58,11 +58,17 @@
 .ot-gas{width:calc(38px*var(--s,1));height:calc(104px*var(--s,1))}
 .ot-brk{width:calc(62px*var(--s,1));height:calc(50px*var(--s,1))}
 .ot-ped.dn{color:#fff}
-.ot-root>.h3-wheel{filter:none}
-.ot-root>.h3-wheel svg{color:rgba(230,234,238,.4);filter:none}
-.ot-root>.h3-wheel.on svg{color:rgba(255,255,255,.6)}
-.ot-incab>.h3-wheel svg{color:rgba(236,240,244,.3)}
-.ot-incab>.h3-wheel.on svg{color:rgba(255,255,255,.44)}
+.ot-root>.h3-wheel{filter:none;color:rgba(230,234,238,.5)}
+.ot-root>.h3-wheel.on{color:rgba(255,255,255,.72)}
+.ot-incab>.h3-wheel{color:rgba(236,240,244,.4)}
+.ot-dir .ot-aro{width:calc(var(--r)*2.12);height:calc(var(--r)*2.12);left:calc(var(--r)*-1.06);top:calc(var(--r)*-1.06);opacity:1;filter:none}
+.ot-bola{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;background:#ffcf4a;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+.ot-dir.on .ot-bola{background:#ffdd78}
+.ot-vira{position:absolute;top:calc(var(--r)*-.62);width:calc(var(--r)*1.12);height:calc(var(--r)*1.5);border-radius:14px;background:rgba(214,220,226,.24);display:grid;place-items:center}
+.ot-vira.e{right:4px}
+.ot-vira.d{left:4px}
+.ot-dir .ot-vira svg{position:static;width:46%;height:auto;opacity:1;filter:none}
+.ot-vira.dn{background:rgba(255,255,255,.46);color:#fff}
 /* na cabine o navegador já está no painel: aqui fica só o combustível */
 .ot-incab .ot-map canvas{visibility:hidden}
 .ot-incab .ot-map{background:none;pointer-events:none}

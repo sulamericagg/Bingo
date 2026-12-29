@@ -216,11 +216,11 @@ export class Rig {
       st = st + (1 - Math.min(1, Math.abs(st) * 1.6)) * assist;
     }
     if (this.free) {
-      // volante de 3 voltas: o braço gira umas 1,2 voltas/s parado (pesado) e 2,2 andando. Em velocidade o curso útil é curto, então responde logo.
+      // volante de 3 voltas: o braço gira umas 2,2 voltas/s parado (pesado) e 3,6 andando, para seguir o dedo de perto. Em velocidade o curso útil é curto, então responde logo.
       // Soltou: quem traz ao centro é a roda andando; parado, o volante fica onde está
       const a = Math.abs(this.v);
       const course = this.lock() / LOCK;
-      const arm = Math.min(2.8, (0.8 + 0.67 * Math.min(1, a / 4)) / course);
+      const arm = Math.min(4.5, (1.5 + 0.9 * Math.min(1, a / 4)) / course);
       const w = dt * (Math.abs(st) < 0.02 ? Math.min(2.2, (0.3 * a) / Math.max(0.35, course)) : arm);
       this.steer += Math.max(-w, Math.min(w, st - this.steer));
     } else this.steer += (st - this.steer) * Math.min(1, dt * (inp.simple ? 4 : 6));

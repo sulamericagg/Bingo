@@ -38,6 +38,7 @@ import { BED_INFO } from '../../3d/vehicle/kit/bedspec';
 import { Spill } from './spill';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
+import { Trava } from './trava';
 import { motor } from '../garimpo/sound';
 import { CARGO, TOWNS, type Job } from './freight';
 import { remoto } from './remoto';
@@ -533,6 +534,7 @@ export class Drive {
     this.lamina(barro);
     this.where();
     this.lead(dt);
+    this.prende(dt);
     this.places.solids.focus(rig.s);
     this.mates?.step(dt, rig, this.bodies, this.road.L, this.jobKey);
     this.feel.advance(dt, (h) => {
@@ -705,6 +707,14 @@ export class Drive {
       const art = wrap(rig.tr.yaw - u.yaw);
       back.look(this.cart.root, this.haul.grain ? -1.9 : this.haul.tank ? -2.3 : -2.1, 2.3, Math.max(-0.16, Math.min(0.16, -Math.sin(art) / u.len)), 1.3);
     } else back.look(this.truck.root, -1.5, 2.1, Math.tan(rig.delta) / 4.3, 1.25);
+  }
+  /** cavalo solto não vai embora: passou da área da carreta, a barreira segura (só este jogador vê) */
+  readonly trava = new Trava();
+  private prende(dt: number): void {
+    const { rig, trava } = this;
+    if (rig.coupled || this.haul.body || this.view === 'patio' || this.view === 'carga') return trava.some();
+    const u = rig.tl[0];
+    trava.step(dt, rig, u, this.scene);
   }
   /** ré até a carreta: chega devagar, engata sozinho com o pino no lugar; torto demais, encosta e para */
   private nudge(): void {

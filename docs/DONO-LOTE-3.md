@@ -544,3 +544,9 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T87** Criar empresa: a moldura da cor escolhida tem de ser redonda (foto `/home/user/ref-ouro/marcado-bolinha-quadrada.jpg`).
 - **T88** Logotipos: centenas de combinações para não repetir, e a pessoa poder criar o próprio.
 - **T89** Online cheio sem travar: 20 caminhões juntos. Perto em qualidade alta; mais longe, versões mais leves com textura reaproveitada (sem perder a qualidade do mapa); movimento suavizado, ninguém teleporta; meta 60 FPS no celular dele. Medir com 20 antes de dizer que está pronto.
+- **T90** DIREÇÃO (urgente): a bolinha amarela do volante tem de ficar exatamente embaixo do dedo, por qualquer caminho, até por baixo; e opção de dirigir por BOTÕES (esquerda/direita).
+- **T91** Saiu no meio da viagem (salvar e fechar): ao voltar, uma tela caprichada com CONTINUAR A VIAGEM ou ABANDONAR; nunca cair direto na estrada.
+- **T92** Tela de carregamento: tirar o bloco preto de baixo que tapa a estrada andando; só um degradê.
+- **T93** Carreta solta: o cavalo não sai de perto; barreira com placa PARE só para ele e aviso "volte".
+- **T94** Bateu em placa, poste fino, balizador: a peça tomba com física. Poste grosso segura.
+- **T95** Guincho PAGO conserta de verdade: vidro, lataria e luzes novos, com o conserto aparecendo antes de voltar à estrada.

@@ -777,14 +777,14 @@ export class Ouro implements MiniGameHandle {
   private hint(dt: number): void {
     const d = this.drive!;
     const a = d.aim;
-    const k = !a ? '' : a === 'setas' ? 'setas' : d.ctl.sel! < 0 ? 'pino' : 'marcha';
+    const k = d.trava.perto ? 'volte' : !a ? '' : a === 'setas' ? 'setas' : d.ctl.sel! < 0 ? 'pino' : 'marcha';
     this.hud!.nudge(k === 'marcha');
     this.hintT += dt;
     if (k === this.hintK && this.hintT < 14) return;
     this.hintK = k;
     this.hintT = 0;
     if (!k) return;
-    const s = k === 'setas' ? t('ouro.arrows', 'Siga as setas verdes até a frente da carreta.') : k === 'marcha' ? t('ouro.putR', 'Pare e ponha a marcha em R.') : t('ouro.back', 'Dê ré devagar até a carreta.');
+    const s = k === 'volte' ? t('ouro.needCart', 'Volte: a carreta ficou para trás. Sem ela o frete não sai.') : k === 'setas' ? t('ouro.arrows', 'Siga as setas verdes até a frente da carreta.') : k === 'marcha' ? t('ouro.putR', 'Pare e ponha a marcha em R.') : t('ouro.back', 'Dê ré devagar até a carreta.');
     this.swap(s, 'warning');
   }
   /** aviso que toma o lugar do anterior */
