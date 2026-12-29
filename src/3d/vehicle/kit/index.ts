@@ -10,7 +10,7 @@ import { newPlate } from '../../model/decals';
 import { solidMat } from '../../model/mats';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { anchor } from '../../model/rig';
-import { type NutModel, type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
+import { hotDrum, type NutModel, type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
 import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, susPose } from './chassis';
 import type { Spot } from '../skin/surf';
 import { type Ctx, DRAW, type Lamp, type Socket, WORLD } from './parts';
@@ -55,6 +55,9 @@ export interface Kit {
   apply(parts: KitSpec['parts']): KitGroup[] | null;
   /** onde a peça fica (para a câmera da oficina) */
   where(slot: Slot): THREE.Vector3;
+  /** freio quente da roda i (0 frio … 1 laranja) e pneu de fora rasgado; a ordem é a de `wheels` */
+  heat(i: number, k: number): void;
+  burst(i: number, on: boolean): void;
   /** carroceria, se tiver: bascula, abre a tampa ou deita as rampas (0..1) e mostra quanto resta da carga (0..1) */
   tip(k: number): void;
   gate(k: number): void;
@@ -276,10 +279,15 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     root.add(w);
     return { o: w as THREE.Object3D, steer: !i };
   }));
-  const roll = () => {
-    for (const w of wheels) {
+  const torn = wheels.map(() => false);
+  const hot: (ReturnType<typeof hotDrum> | null)[] = wheels.map(() => null);
+  const roll = (only = -1) => {
+    for (const [i, w] of wheels.entries()) {
+      if (only >= 0 && i !== only) continue;
       w.o.clear();
-      const q = truckWheel((cur.pneu?.id ?? 'estrada') as TyreModel, (cur.roda?.id ?? 'aco') as RimModel, !w.steer, mat, def.r, (cur.porca?.id ?? 'sext') as NutModel);
+      const q = truckWheel((cur.pneu?.id ?? 'estrada') as TyreModel, (cur.roda?.id ?? 'aco') as RimModel, !w.steer, mat, def.r, (cur.porca?.id ?? 'sext') as NutModel, torn[i]);
+      const d = hot[i];
+      if (d) q.add(d.mesh);
       if (w.o.userData.s < 0) q.rotation.y = Math.PI;
       w.o.add(q);
     }
@@ -311,6 +319,17 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       const p: P3 = [at.at[0], at.at[1] + (at.h ?? 0) / 2, at.front && !at.at[2] ? at.front.z : at.at[2]];
       return new THREE.Vector3(...p);
     },
+    heat(i, k) {
+      const w = wheels[i];
+      if (!w || (!hot[i] && k < 0.2)) return;
+      if (!hot[i]) w.o.children[0]?.add((hot[i] = hotDrum(!w.steer)).mesh);
+      hot[i]!.set(k);
+    },
+    burst(i, on) {
+      if (!wheels[i] || torn[i] === on) return;
+      torn[i] = on;
+      roll(i);
+    },
     tip(k) { now.tip = k; moves(); },
     gate(k) { now.gate = k; moves(); },
     fill(k) { now.fill = k; moves(); },
@@ -323,6 +342,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     dispose() {
       drop(mesh.cab);
       drop(mesh.chassis);
+      for (const d of hot) d?.dispose();
       for (const g of [...bed.children]) drop(g);
       for (const c of [...axle.children]) drop(c);
       if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); }

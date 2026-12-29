@@ -98,6 +98,11 @@ w.__o = {
     k.gate(gate);
     k.fill(fill);
   },
+  /** freio quente e pneu rasgado na roda i */
+  roda(i: number, heat: number, burst = false) {
+    t.kit().burst(i, burst);
+    t.kit().heat(i, heat);
+  },
   /** engata uma carreta carregada; a frente dela sobe junto com a quinta roda */
   carreta(c: Cargo | '') {
     haul?.removeFromParent();

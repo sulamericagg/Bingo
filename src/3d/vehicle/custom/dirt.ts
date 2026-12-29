@@ -30,9 +30,36 @@ vec2 gbWash() {
     + gbFace(n.z > 0.0 ? vec4(0.0, 256.0, 128.0, 128.0) : vec4(128.0, 256.0, 128.0, 128.0), vec2(x, y)) * w.z
     + gbFace(vec4(0.0, 384.0, 256.0, 128.0), vec2(z, x)) * w.y;
 }
+float pQ(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float pN(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(pQ(i), pQ(i + vec3(1, 0, 0)), f.x), mix(pQ(i + vec3(0, 1, 0)), pQ(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(pQ(i + vec3(0, 0, 1)), pQ(i + vec3(1, 0, 1)), f.x), mix(pQ(i + vec3(0, 1, 1)), pQ(i + vec3(1)), f.x), f.y), f.z);
+}
 `;
-/** depois da cor pronta: pó por cima, barro embaixo, e o brilho da água. uDirt = (sujeira, molhado, usa mapa, -) */
+/** depois da cor pronta: pó por cima, barro embaixo, e o brilho da água. uDirt = (sujeira, molhado, usa mapa, idade da pintura) */
 export const DIRT_GLSL = /* glsl */ `
+  float rst = 0.0;
+  if (uDirt.w > 0.01 && gbCoat > 0.005) {
+    float w = uDirt.w; vec3 q = vGP;
+    float n1 = pN(q * 1.9) * 0.55 + pN(q * 5.3 + 7.0) * 0.45; float n2 = pN(q * 19.0) * 0.55 + pN(q * 47.0) * 0.45;
+    // sol: tinta queimada, sem brilho, em manchas; mais em cima
+    float sun = w * (0.35 + 0.65 * smoothstep(0.3, 0.75, n1 + 0.25 * vGN.y));
+    float g = dot(col, vec3(0.3, 0.5, 0.2));
+    col = mix(col, mix(vec3(g), col, 0.55) * 0.8 + 0.1, sun * 0.75);
+    gbR = mix(gbR, 0.74, w * 0.85); gbMe *= 1.0 - 0.8 * w; gbCoat *= 1.0 - 0.92 * w;
+    // ferrugem: come de baixo para cima e em pontos soltos; borda de fundo cinza e escorrido
+    float low = smoothstep(2.3, 0.5, q.y);
+    float s = n1 * 0.62 + n2 * 0.38 + 0.13 * low;
+    float th = 0.94 - 0.33 * w;
+    rst = smoothstep(th, th + 0.025, s);
+    float halo = smoothstep(th - 0.035, th - 0.01, s) - rst;
+    float run = smoothstep(0.62, 0.8, pN(vec3(q.x * 17.0, q.y * 1.3, q.z * 17.0))) * smoothstep(th - 0.16, th, n1 * 0.62 + 0.2 + 0.13 * low) * w;
+    col = mix(col, vec3(0.3, 0.13, 0.05), run * 0.4);
+    col = mix(col, vec3(0.36, 0.33, 0.3), halo * 0.85);
+    col = mix(col, mix(vec3(0.11, 0.045, 0.02), vec3(0.36, 0.145, 0.045), n2), rst);
+    gbR = mix(gbR, 0.95, max(rst, run * 0.5)); gbMe *= 1.0 - rst; gbCoat *= 1.0 - rst;
+  }
   float dk = uDirt.x; float wt = uDirt.y; float hy = vGP.y;
   if (uDirt.z > 0.5) { vec2 q = gbWash(); dk *= q.x; wt = max(wt, q.y); hy = vDW.y; }
   if (dk > 0.004) {
@@ -55,6 +82,7 @@ export const DIRT_GLSL = /* glsl */ `
 `;
 /** gotas paradas na lataria molhada (relevo) */
 export const DROPS_GLSL = /* glsl */ `
+  gbH += rst * (0.4 + dA.r) * 0.0012;
   if (wt > 0.02) {
     float px = length(fwidth(vGP));
     vec3 a = abs(vGN); vec2 uv = (a.y > a.x && a.y > a.z ? vGP.xz : a.x > a.z ? vGP.zy : vGP.xy) * 46.0;

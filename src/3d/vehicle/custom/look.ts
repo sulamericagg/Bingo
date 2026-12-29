@@ -105,8 +105,10 @@ export interface TruckLook {
   engS: string;
   /** adesivos e texturas, em código compacto (skin/data.ts); '' = sem nada */
   skin: string;
+  /** pintura gasta: '0' nova … '100' queimada, enferrujada e amassada */
+  age: string;
 }
-const PLAIN = { bed: 'nada', nut: 'sext', guard: 'nada', plate: '', sign: 'nada', gps: 'fino', mug: 'nada', glasses: 'nada', dice: 'nada', fob: 'couro', px: 'nada', strip: 'nada', hands: 'nada', band: 'nada', hornS: 'padrao', engS: 'padrao', susF: '0', susR: '0', trimFinish: 'brilho', flip: '#7a3cff', flipK: 'nada', inFlip: '#7a3cff', inFlipK: 'nada', spoke: '#5f5e5c', mat: '#1b1c1e', steerFin: 'natural', spokeFin: 'natural', stitchFin: 'natural', seatFin: 'natural', coreFin: 'natural', dashFin: 'natural', dash2Fin: 'natural', doorFin: 'natural', roofFin: 'natural', woodFin: 'natural' } as const;
+const PLAIN = { age: '0', bed: 'nada', nut: 'sext', guard: 'nada', plate: '', sign: 'nada', gps: 'fino', mug: 'nada', glasses: 'nada', dice: 'nada', fob: 'couro', px: 'nada', strip: 'nada', hands: 'nada', band: 'nada', hornS: 'padrao', engS: 'padrao', susF: '0', susR: '0', trimFinish: 'brilho', flip: '#7a3cff', flipK: 'nada', inFlip: '#7a3cff', inFlipK: 'nada', spoke: '#5f5e5c', mat: '#1b1c1e', steerFin: 'natural', spokeFin: 'natural', stitchFin: 'natural', seatFin: 'natural', coreFin: 'natural', dashFin: 'natural', dash2Fin: 'natural', doorFin: 'natural', roofFin: 'natural', woodFin: 'natural' } as const;
 /** encaixes guardados no visual com o próprio nome (grade, roda e pneu já tinham campo) */
 export const FITS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'luzteto', 'paralama'] as const;
 export type Fit = (typeof FITS)[number];

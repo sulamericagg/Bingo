@@ -13,6 +13,7 @@ import { buildKit, CHASSIS, type Kit, susPose } from '../kit';
 import { type Mb, part } from '../../model/mb';
 import { GaugeCluster } from './gauges';
 import { dice, fob, glasses, mug, px, strip } from './bits';
+import { Dents } from '../dent';
 import { CLUSTER, console_, dashboard, interiorPart, NAV, navCase, navScreen, shell, trinket } from './interior';
 import { Texts } from './plate';
 import { type View, viewOf } from './view';
@@ -214,6 +215,23 @@ export function buildHauler(look: TruckLook): Hauler {
     return l;
   };
   const bake = (o: THREE.Object3D[]) => bakeAO(root, o.flatMap((q) => meshes(q, trim.mat)), [...skin(), ...meshes(inside, trim.mat).filter((m) => m.geometry.index!.count > 3000)]);
+  /** caminhão velho: pintura gasta e a lataria com pancadas antigas, sempre nos mesmos lugares */
+  let dents: Dents | null = null;
+  const old = (k: number, fresh: boolean) => {
+    paint.age(k);
+    if (fresh) dents = null;
+    if (k < 0.5) {
+      dents?.reset();
+      dents = null;
+      return;
+    }
+    if (dents) return;
+    dents = new Dents(kit.cab);
+    const { w, floor, back, dash } = kit.def.inner;
+    kit.cab.updateWorldMatrix(true, true);
+    for (const [s, y, t, q, r] of [[1, 0.42, 0.3, 0.12, 0.6], [-1, 0.5, 0.75, 0.16, 0.5], [1, 0.25, 0.85, 0.08, 0.35], [-1, 0.9, 0.2, 0.1, 0.7]])
+      dents.hit(kit.cab.localToWorld(new THREE.Vector3(s * (w + 0.07), floor + y, back + (dash - back) * t)), new THREE.Vector3(-s, 0, 0).transformDirection(kit.cab.matrixWorld), q * k, r);
+  };
   const apply = (l: TruckLook) => {
     const ch = (...k: (keyof TruckLook)[]) => !cur || k.some((q) => cur![q] !== l[q]);
     const fresh: THREE.Object3D[] = cur ? [] : [...fixed, cluster.group, lever, ...sw.parts];
@@ -221,8 +239,11 @@ export function buildHauler(look: TruckLook): Hauler {
     paint.trim.set(l.trim);
     paint.rim.set(l.rimColor);
     paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish, trimFinish: l.trimFinish, flip: l.flip, flipK: FLIPS[l.flipK] });
-    if (ch('chassis')) setKit(l);
-    else kit.apply(partsOf(l));
+    const redo = ch('chassis');
+    let cabNew = redo;
+    if (redo) setKit(l);
+    else cabNew = !!kit.apply(partsOf(l))?.includes('cab');
+    old(+l.age / 100 || 0, cabNew);
     kit.sus(susOf(l));
     susPose(stance, kit.def, susOf(l));
     skins.set(l.skin, kit.skins, { cab: kit.cab, chassis: kit.chassis });

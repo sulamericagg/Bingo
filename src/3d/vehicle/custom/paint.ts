@@ -37,6 +37,8 @@ export interface PaintMat {
   set(o: { finish: FinishKind; livery: Livery; rimFinish: FinishKind; trimFinish?: FinishKind; flip?: string; flipK?: number }): void;
   /** sujeira 0..1 e molhado 0..1 da lataria inteira; `map` = mapa da lavagem (dirt.ts), só com o caminhão parado na origem */
   grime(dirt: number, wet?: number, map?: THREE.Texture | null): void;
+  /** pintura de fábrica 0 … 1 queimada de sol e enferrujada */
+  age(k: number): void;
 }
 export function paintMat(): PaintMat {
   const base = solidMat();
@@ -151,7 +153,7 @@ float gbR; float gbMe;`,
 #endif`)
       .replace('radiance *= gbSky();', 'radiance *= gbSky();\n#ifdef USE_CLEARCOAT\n clearcoatRadiance *= gbSky();\n#endif');
   };
-  mat.customProgramCacheKey = () => 'gb-paint2-' + (hi ? 'hi' : 'lo');
+  mat.customProgramCacheKey = () => 'gb-paint3-' + (hi ? 'hi' : 'lo');
   return {
     mat,
     body,
@@ -166,8 +168,11 @@ float gbR; float gbMe;`,
       liv.value = LIVERIES.indexOf(o.livery);
     },
     grime(d, wet = 0, map = null) {
-      dirt.value.set(d, wet, map ? 1 : 0, 0);
+      dirt.value.set(d, wet, map ? 1 : 0, dirt.value.w);
       wash.value = map;
+    },
+    age(k) {
+      dirt.value.w = k;
     },
   };
 }

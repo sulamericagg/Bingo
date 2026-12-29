@@ -89,6 +89,76 @@ function tyre(b: Mb, m: TyreModel, r: number, h: number, ri: number): void {
   for (let i = 0; i < 60; i++) for (const s of [1, -1]) b.at(0, 0, 0, () => b.box(0.006, 0.026, 0.02, s * h * 0.992, r * 0.945, 0, 0.002), (i / 60) * TAU);
 }
 
+const jig = (i: number) => { const v = Math.sin(i * 91.7 + 13.1) * 43758.5453; return v - Math.floor(v); };
+/** raio em que o caminhão roda com o pneu rasgado (m) */
+export const TORN_R = 0.375;
+/** pneu estourado: carcaça murcha com um pedaço faltando, tiras da banda soltas e arame à mostra */
+function torn(b: Mb, r: number, h: number, ri: number): void {
+  const n = b.lo ? 28 : 84;
+  const wob = (a: number, q: number) => Math.sin(a * 3 + q) * 0.5 + Math.sin(a * 7.3 + q * 2.1) * 0.3 + Math.sin(a * 17 + q * 3.7) * 0.2;
+  // laterais caídas sobre o aro, de borda rasgada
+  b.use([0.94, 0, 0.1, 0.1], RUB);
+  for (const s of [1, -1])
+    b.surf((u, v) => {
+      const a = v * TAU;
+      const edge = ri * 1.02 + 0.055 + 0.035 * wob(a, s) + 0.02 * jig(Math.round(v * n) + (s > 0 ? 0 : 50));
+      const q = ri * 0.97 + (Math.max(ri * 1.03, edge) - ri * 0.97) * u;
+      return [s * h * (0.84 + 0.2 * Math.sin(u * 2.6) + 0.05 * wob(a, 4 + s)), Math.cos(a) * q, Math.sin(a) * q];
+    }, b.lo ? 3 : 6, n, { two: 0.012, crease: 50, flip: s < 0 });
+  if (b.far) return;
+  // resto da banda em dois arcos, ainda presa
+  const strip = (a0: number, len: number, x: number, w: number, lift: (t: number) => number, q: number) => {
+    const m = b.lo ? 6 : 18;
+    b.use([0.92, 0, 0.05, 0.1], 0x202124);
+    b.surf((u, v) => {
+      const a = a0 + u * len;
+      const R = ri + 0.05 + lift(u);
+      const e = (v * 2 - 1) * w * (1 - 0.35 * u ** 3 * (0.5 + 0.5 * Math.sin(q * 9)));
+      return [x + e + 0.02 * Math.sin(u * 8 + q), Math.cos(a) * R + 0.004 * wob(a, q), Math.sin(a) * R];
+    }, m, 4, { two: 0.02, crease: 40 });
+    if (b.lo) return;
+    // desenho da banda que sobrou na tira
+    for (let i = 1; i < 11; i++) {
+      const u = i / 11;
+      const a = a0 + u * len;
+      const R = ri + 0.05 + lift(u) + 0.006;
+      for (const e of [-0.55, 0, 0.55]) b.at(x + e * w, Math.cos(a) * R, Math.sin(a) * R, () => b.box(w * 0.42, 0.012, len * 0.06 * R, 0, 0, 0, 0.003), a - Math.atan2((lift(u + 0.02) - lift(u - 0.02)) / (0.04 * len), R));
+    }
+    // arame na ponta
+    b.use(S.steel, 0x8d8a84);
+    for (let i = 0; i < 7; i++) {
+      const a = a0 + len;
+      const R = ri + 0.05 + lift(1);
+      const k = jig(i + q * 7);
+      b.tube([[x + (i / 3 - 1) * w * 0.8, Math.cos(a) * R, Math.sin(a) * R], [x + (i / 3 - 1) * w, Math.cos(a + 0.12) * (R + 0.02 * k), Math.sin(a + 0.12) * (R + 0.02 * k)], [x + (i / 3 - 1) * w * 1.1, Math.cos(a + 0.2 + 0.1 * k) * (R + 0.06 * k - 0.01), Math.sin(a + 0.2 + 0.1 * k) * (R + 0.06 * k - 0.01)]], 0.0016, 4, 2);
+    }
+  };
+  const free = r - ri - 0.05;
+  strip(0.2, 1.5, 0, h * 0.8, (t) => 0.01 + 0.03 * t, 1);
+  strip(2.0, 0.95, h * 0.25, h * 0.55, (t) => 0.02 + free * 1.15 * t ** 1.6, 2);
+  strip(3.3, 1.25, -h * 0.2, h * 0.6, (t) => 0.01 + free * 0.7 * t * t, 3);
+  strip(4.8, 0.7, h * 0.1, h * 0.75, (t) => 0.02 + free * 1.5 * t ** 1.8, 4);
+}
+/** brilho do tambor quente, visto pelos furos da roda e por dentro */
+export function hotDrum(dual: boolean): { mesh: THREE.Mesh; set(k: number): void; dispose(): void } {
+  const ri = 0.292;
+  const x = (dual ? 0.168 + 0.003 : 0.075) - 0.036;
+  const g = new THREE.LatheGeometry([[ri * 0.835, -0.13], [ri * 0.835, -0.012], [ri * 0.79, 0], [ri * 0.36, 0]].map(([q, y]) => new THREE.Vector2(q, y)), 32).rotateZ(-Math.PI / 2);
+  const m = new THREE.MeshBasicMaterial({ color: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.position.x = x;
+  mesh.visible = false;
+  return {
+    mesh,
+    // 0,25 começa a avermelhar; 1 = laranja claro
+    set(k) {
+      const q = Math.max(0, Math.min(1, (k - 0.2) / 0.8));
+      mesh.visible = q > 0.01;
+      m.color.setRGB(1.5 * q ** 0.8, 0.85 * q ** 2.2, 0.3 * q ** 4);
+    },
+    dispose() { g.dispose(); m.dispose(); },
+  };
+}
 const circle = (r: number, n: number): P2[] => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * TAU) * r, Math.sin((i / n) * TAU) * r]);
 export const NUTS = ['sext', 'capa', 'espeto', 'dourada'] as const;
 export type NutModel = (typeof NUTS)[number];
@@ -221,11 +291,11 @@ function ringGeo(r0: number, r1: number, x0: number, x1: number, s: number): THR
   return g;
 }
 /** roda pronta: face boa em +x; dual = par traseiro. O disco e o pneu usam `mat` (pintura do caminhão) */
-export function truckWheel(tm: TyreModel, rm: RimModel, dual: boolean, mat: THREE.Material = solidMat(), r = 0.52, nuts: NutModel = 'sext'): THREE.Group {
+export function truckWheel(tm: TyreModel, rm: RimModel, dual: boolean, mat: THREE.Material = solidMat(), r = 0.52, nuts: NutModel = 'sext', burst = false): THREE.Group {
   const h = 0.15;
   const ri = 0.292;
   const off = dual ? 0.168 : 0;
-  const key = [tm, rm, dual, r, nuts, lod()].join();
+  const key = [tm, rm, dual, r, nuts, burst, lod()].join();
   let g = cache.get(key);
   if (!g) {
     g = [0, 1, 2].map((l) =>
@@ -234,7 +304,8 @@ export function truckWheel(tm: TyreModel, rm: RimModel, dual: boolean, mat: THRE
         : geom((b) => {
             b.edge = 0;
             b.at(off, 0, 0, () => {
-              tyre(b, tm, r, h, ri);
+              if (burst) torn(b, r, h, ri);
+              else tyre(b, tm, r, h, ri);
               rim(b, rm, ri, h, dual, nuts);
             });
             if (dual)
@@ -253,7 +324,7 @@ export function truckWheel(tm: TyreModel, rm: RimModel, dual: boolean, mat: THRE
       const m = new THREE.Mesh(g![l], mat);
       m.castShadow = true;
       const a: THREE.Object3D[] = [m];
-      if (l === 0) {
+      if (l === 0 && !burst) {
         const t = new THREE.Mesh(ringGeo(r * 0.72, r * 0.895, h * 1.012, h * 1.004, 1), text(tm));
         t.position.x = off;
         t.renderOrder = 1;
