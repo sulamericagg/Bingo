@@ -86,9 +86,9 @@
 
 /* ===== O CANTO ONLINE (hud.ts): convidar/turma/falar, num canto livre, igual em todos os jogos ===== */
 .on-pill { position: absolute; z-index: 55; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: #fff; touch-action: manipulation; }
-.on-pill::before { content: ''; position: absolute; inset: 4px; border-radius: 13px; background: linear-gradient(160deg, #8a5cff, #5a2fd0); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75), 0 3px 8px rgba(10, 0, 40, 0.4); }
-.on-pill svg { position: relative; width: 24px; height: 24px; }
-.on-pill i { position: absolute; right: 0; top: 0; width: 17px; height: 17px; border-radius: 50%; background: #ffd34a; color: #2a0b5c; font: 900 15px/17px var(--font, 'Fredoka', system-ui, sans-serif); text-align: center; }
+.on-pill::before { content: ''; position: absolute; inset: 7px; border-radius: 9px; background: linear-gradient(160deg, #8a5cff, #5a2fd0); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); }
+.on-pill svg { position: relative; width: 18px; height: 18px; }
+.on-pill i { position: absolute; right: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #ffd34a; color: #2a0b5c; font: 800 12px/13px var(--font, 'Fredoka', system-ui, sans-serif); text-align: center; }
 .on-pill:active { transform: scale(0.92); }
 .on-pill.hid { visibility: hidden; }
 .on-pill.link::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 4px solid rgba(255, 211, 74, 0.35); border-top-color: #ffd34a; animation: onSpin 0.8s linear infinite; }

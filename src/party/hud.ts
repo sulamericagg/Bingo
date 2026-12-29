@@ -104,11 +104,13 @@ const free = (x: number, y: number, hud: DOMRect[]): boolean =>
 
 let at: [number, number] | null = null;
 let misses = 0;
+/** lugares que o jogo ocupou: não volta neles (o botão acha um canto e fica parado) */
+const bad = new Set<string>();
 function place(): void {
   if (!el) return;
   // o jogo limpou a tela dele ao trocar de menu: volta para o lugar
   if (!el.isConnected) host()?.appendChild(el);
-  const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back');
+  const cover = document.documentElement.classList.contains('cine-on') || !!document.querySelector('.on-start, .i3-root, .on-panel, .on-back, [data-ov], .rp-scr');
   el.classList.toggle('hid', cover);
   if (cover) return;
   const hud = hudRects();
@@ -117,9 +119,15 @@ function place(): void {
     return;
   }
   // algo passou por cima (aviso rápido?): só muda se continuar lá
-  if (at && ++misses < 2 && at[0] + SIZE <= innerWidth) return;
+  if (at && at[0] + SIZE <= innerWidth) {
+    misses++;
+    el.classList.toggle('hid', misses > 1); // espera escondido, sem andar pela tela
+    if (misses < 4) return;
+    bad.add(at.join());
+  }
   misses = 0;
-  const s = spots().find(([x, y]) => free(x, y, hud));
+  const s = spots().find(([x, y]) => !bad.has(`${x},${y}`) && free(x, y, hud));
+  if (!s) bad.clear();
   el.classList.toggle('hid', !s); // tela cheia de coisas (painel do jogo): some até abrir espaço
   if (!s) return void (at = null);
   at = [s[0], s[1]];
@@ -176,6 +184,7 @@ export function linkState(text: string): void {
 function mount(id: string): void {
   unmount();
   game = id;
+  bad.clear();
   const def = listGames().find((g) => g.id === id);
   const h = host();
   if (!h || !(squad() || currentMatch() || def?.online || partyGame(id))) return;
@@ -229,7 +238,7 @@ export function startOnlineHud(): void {
   bus.on('host-close', () => (clearInterval(wait), unmount()));
   bus.on('squad', () => !el && game && host() && mount(game));
   bus.on('match', () => !el && game && host() && mount(game));
-  window.addEventListener('resize', () => ((at = null), window.setTimeout(place, 120)));
+  window.addEventListener('resize', () => ((at = null), bad.clear(), window.setTimeout(place, 120)));
   bus.on('match-say', (m: { from: string; kind: 'q' | 'e'; code: string }) => void heard(m.from, m.kind, m.code));
   bus.on('squad-emote', (m: { from: string; code: string }) => m.from !== squad()?.you && void heard(m.from, 'e', m.code));
   bus.on('squad-chat', (m: SquadMsg | null) => m && m.from !== squad()?.you && void heard(m.from, m.q ? 'q' : 't', m.q ?? m.text ?? ''));
