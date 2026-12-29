@@ -6,13 +6,13 @@
  *  Origem: chão, no centro do eixo (ou do tandem) traseiro; frente em +z.
  * ============================================================ */
 import * as THREE from 'three';
-import { access, grille, headlamp, inside as semiInside, shell } from '../../../games/garimpo/models/semi';
+import { access, grille, headlamp, inside as semiInside, SCREEN, shell } from '../../../games/garimpo/models/semi';
 import { hood, snub, snubInside } from '../../../games/garimpo/models/truck';
 import { hull } from '../../model/hull';
 import { clamp, type Mb, rpoly, type P2, type P3 } from '../../model/mb';
 import { S } from '../../model/mats';
 import { K, seam, seat, tailLamp } from '../../model/parts';
-import { along, type Ctx, type Front, roundLamp, type Socket } from './parts';
+import { along, type Ctx, type Front, roundLamp, type Socket, spot, spotSheet } from './parts';
 import { caixote, gota, tita, vovo } from './rigs';
 import type { ChassisId, Slot } from './spec';
 
@@ -189,6 +189,13 @@ const avancado: Chassis = {
   },
   cab(b, c) {
     shell(b, c.body, true);
+    // adesivos: portas e faixa no alto do para-brisa
+    for (const q of [1, -1]) spot(b, c, q > 0 ? 'portaE' : 'portaD', 1.26, 0.76, q * 1.245, 1.76, 4.96, (q * Math.PI) / 2, 0, 0.2);
+    spotSheet(b, c, 'brisa', 2.16, 0.24, (u, v) => {
+      const x = (u - 0.5) * 2.16;
+      const y = 2.98 + v * 0.24;
+      return [x, y, SCREEN.z(x, y) + 0.004];
+    });
     b.both(() => access(b));
     b.both(() => b.use(S.paint, c.body).box(0.03, 2.3, 0.34, 1.215, 2.42, 3.27, 0.012));
   },
@@ -256,6 +263,15 @@ const bicudo: Chassis = {
       snub(b, c.body);
       b.both(() => b.use(S.chrome, K.chrome).tube([[1.065, 0.42, 0.45], [1.13, 0.45, 0.45], [1.13, 1.3, 0.44], [1.05, 1.34, 0.44]], 0.016, 9, 4));
       b.decals2('logo', 0.7, 0.35, 1.0625, 0.4, 1.2);
+      // adesivos: portas, capô (visto de frente) e faixa no alto do para-brisa
+      for (const q of [1, -1]) spot(b, c, q > 0 ? 'portaE' : 'portaD', 1.2, 0.8, q * 1.06, 0.53, 1.2, (q * Math.PI) / 2, 0, 0.16);
+      spot(b, c, 'capo', 1.04, 1.45, 0, 1.0, 2.86, 0, -Math.PI / 2, 0.4);
+      spotSheet(b, c, 'brisa', 1.76, 0.2, (u, v) => {
+        const x = (u - 0.5) * 1.76;
+        const y = 1.67 + v * 0.2;
+        const k = Math.min(1, Math.abs(x) / 1.06);
+        return [x * (1 - 0.085 * (y - 1.05) ** 1.15), y - 0.02 * k * k, 2.02 - (y - 1.1) * 0.444 - 0.15 * k * k * k + 0.024];
+      });
     });
     b.mud = { y0: 0.63, y1: 1.5, k: 0.4 };
     sleeper(b, c);

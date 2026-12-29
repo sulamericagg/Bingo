@@ -301,6 +301,12 @@ export class Garage {
     if (s === 'roda' || s === 'pneu') t.aim.x += 0.1;
     if (s === 'defletor' || s === 'clima' || s === 'antena') t.aim.y += 0.3;
   }
+  /** câmera num ponto qualquer do caminhão (editor de adesivos) */
+  look(yaw: number, pitch: number, dist: number, x: number, y: number, z: number): void {
+    this.focus(null);
+    Object.assign(this.to, { yaw, pitch, dist });
+    this.to.aim.set(x, y, z);
+  }
   private hands(on: boolean): void {
     const a = (this.truck.cockpit as unknown as { arms?: { group: THREE.Object3D } }).arms;
     if (a) a.group.visible = on;

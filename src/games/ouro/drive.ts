@@ -27,6 +27,8 @@ import { G } from './glyphs';
 import { drawNav } from './nav';
 import { type Alert, Phone } from './phone';
 import type { TrailerParts } from '../garimpo/models/trailers';
+import type { Skins } from '../../3d/vehicle/skin/apply';
+import { dressCart } from './skin/cart';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
 import { motor } from '../garimpo/sound';
@@ -108,6 +110,7 @@ export class Drive {
   private front!: TailStop;
   private places!: Places;
   private cart!: TrailerParts;
+  private cartSkins: Skins | null = null;
   private cartBody!: THREE.Group;
   /** o que está na carreta: reboque, modelo e jeito de carregar */
   haul: Haul = haulOf('graos');
@@ -217,6 +220,9 @@ export class Drive {
     for (const q of [...cart.root.children]) if (!wheels.has(q)) this.cartBody.add(q);
     cart.root.add(this.cartBody);
     this.scene.add(cart.root);
+    this.cartSkins?.dispose();
+    // a lona só tem medida para a graneleira
+    this.cartSkins = c.haul.grain ? dressCart(this.cartBody, this.truck.look.skin) : null;
     this.dents[1] = new Dents(this.cartBody, (o) => o === cart.load);
   }
   private feet(): void {
@@ -320,6 +326,11 @@ export class Drive {
       /* compila no primeiro quadro */
     }
     await tick(1);
+  }
+  /** visual do caminhão e adesivos do caminhão e da carreta */
+  wear(look: TruckLook): void {
+    this.truck.apply(look);
+    if (this.cartSkins) dressCart(this.cartBody, look.skin, this.cartSkins);
   }
   private setLoad(f: number): void {
     this.load = f;
@@ -989,6 +1000,7 @@ export class Drive {
     this.shade.dispose();
     this.back.dispose();
     this.atmos.dispose();
+    this.cartSkins?.dispose();
     this.truck.dispose();
     disposeGlass();
     this.scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());

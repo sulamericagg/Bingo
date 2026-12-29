@@ -8,6 +8,7 @@ import { t } from '../../../i18n';
 import { speak } from '../../voo/voice';
 import { partPic, truckPic, washPic } from './parts3d';
 import { away, buy, catName, catOf, current, dressed, finsOf, mine, modelOf, newTruck, optName, options, owned, priceOf, statsOf, TOP, type CatId, type Stats } from './trucks';
+import { openSkin, type SkinEditor } from '../skin/editor';
 import { Wash } from './wash';
 import { COIN, esc, fmt, h, I, nope, taps, type Desk, type Page } from './ui';
 
@@ -35,6 +36,7 @@ export class Workshop implements Page {
   private shown: TruckLook | null = null;
   private wash: Wash;
   private washing = false;
+  private skin: SkinEditor | null = null;
 
   constructor(
     private d: Desk,
@@ -58,6 +60,7 @@ export class Workshop implements Page {
     this.open(this.g.id, true);
   }
   hide(): void {
+    this.skin?.close();
     this.dry();
     this.revert();
     this.d.garage.focus(null);
@@ -70,6 +73,7 @@ export class Workshop implements Page {
     this.wash.close();
   }
   tick(dt: number): void {
+    this.skin?.tick(dt);
     if (this.washing) this.wash.tick(dt, this.el.clientWidth, this.el.clientHeight);
   }
   /** volta ao que está gravado */
@@ -85,6 +89,21 @@ export class Workshop implements Page {
     this.el.style.setProperty('--oe-trim', l.trim);
   }
   private open(id: string, quiet = false): void {
+    if (id === 'skin') {
+      if (this.skin) return;
+      this.dry();
+      this.revert();
+      this.skin = openSkin(this.d, this.truck, () => {
+        this.skin = null;
+        this.el.classList.remove('skin');
+        this.open(this.g.id, true);
+        this.d.garage.free.splice(0, 4, ...this.free(this.el.clientWidth, this.el.clientHeight));
+      });
+      this.el.classList.add('skin');
+      this.el.appendChild(this.skin.el);
+      this.d.garage.free.splice(0, 4, ...this.free(this.el.clientWidth, this.el.clientHeight));
+      return speak(t('ouro.g.skin', 'Adesivos'));
+    }
     if (id === 'wash') {
       if (this.washing) return;
       this.revert();
@@ -175,7 +194,7 @@ export class Workshop implements Page {
         let v = current(m, catOf(k));
         if (v === 'nada') v = options(catOf(k))[1];
         return `<button class="oe-gb${g === this.g && !this.washing ? ' on' : ''}" data-k="group" data-v="${g.id}" aria-label="${esc(groupName(g.id))}">${this.pic(k, v, 38)}</button>`;
-      }).join('') + `<button class="oe-gb${this.washing ? ' on' : ''}" data-k="group" data-v="wash" aria-label="${esc(t('ouro.g.wash', 'Lavar'))}">${washPic(38)}</button>`;
+      }).join('') + `<button class="oe-gb${this.washing ? ' on' : ''}" data-k="group" data-v="wash" aria-label="${esc(t('ouro.g.wash', 'Lavar'))}">${washPic(38)}</button><button class="oe-gb" data-k="group" data-v="skin" aria-label="${esc(t('ouro.g.skin', 'Adesivos'))}">${SKIN_PIC}</button>`;
       q('.oe-cats').innerHTML = this.g.cats.length > 1 ? this.g.cats.map((k) => `<button class="oe-chip${k === this.cat ? ' on' : ''}" data-k="cat" data-v="${k}">${esc(catName(k))}</button>`).join('') : '';
       q('.oe-strip').innerHTML = options(c)
         .map((id) => `<button class="oe-opt${c.kind === 'color' ? ' dot' : c.kind === 'truck' ? ' big' : ''}" data-k="opt" data-v="${id}" aria-label="${esc(optName(c, id) || catName(c.id))}">${this.pic(c.id, id, c.kind === 'truck' ? 64 : 46)}${c.kind === 'color' ? '' : `<span>${esc(optName(c, id))}</span>`}<em></em></button>`)
@@ -210,8 +229,11 @@ export class Workshop implements Page {
     q('.oe-act').innerHTML = `${fins.length > 1 ? `<div class="oe-fins">${fins.map((f) => `<button class="oe-fin${f === this.fin ? ' on' : ''}" data-k="fin" data-v="${f}" aria-label="${esc(finName(f))}"><i style="background:${FINC[f]}"></i></button>`).join('')}</div>` : ''}${has || gone ? '' : `<button class="oe-buy${p > s.money ? ' poor' : ''}" data-k="buy">${esc(t('ouro.buy', 'Comprar'))}<b>${fmt(p)}${COIN}</b></button>`}`;
   }
   free(W: number, H: number): [number, number, number, number] {
+    if (this.skin) return this.skin.free(W, H);
     if (this.washing) return W > H ? [30, 40, 0, 20] : [40, 140, 0, 60];
     return W > H ? [62, 46, 170, 112] : [58, 190, 8, 170];
   }
 }
+/** folha de adesivo com a ponta descolando */
+const SKIN_PIC = '<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M7 3h20a4 4 0 0 1 4 4v14L21 31H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="#fff"/><path d="M7 5h20a2 2 0 0 1 2 2v13H22a2 2 0 0 0-2 2v7H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="#e2382c"/><path d="M15.500 8l2.300 4.800 5.200.700-3.800 3.700.9 5.200-4.600-2.500-4.700 2.500.9-5.200L8 13.500l5.200-.700z" fill="#ffd23f"/><path d="M31 21 21 31v-7a3 3 0 0 1 3-3z" fill="#cfd8de"/></svg>';
 const finName = (f: string): string => ({ p: t('ouro.f.body', 'Da cor do caminhão'), d: t('ouro.f.trim', 'Da segunda cor'), c: t('ouro.f.chrome', 'Cromado'), k: t('ouro.f.black', 'Preto'), a: t('ouro.f.steel', 'Aço') })[f] ?? f;
