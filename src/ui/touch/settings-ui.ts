@@ -376,7 +376,8 @@ export function renderControlsSettings(host: HTMLElement): void {
   ]);
 
   const common = row(t('controls.invertY', 'Inverter vertical'), sw(controls.invertY, (v) => setControl('invertY', v)));
-  host.append(h, ageSec, touchSec, kbmSec, padSec, common);
+  const calm = row(t('controls.calmCam', 'Câmera calma (balança menos)'), sw(controls.calmCam, (v) => setControl('calmCam', v)));
+  host.append(h, ageSec, touchSec, kbmSec, padSec, common, calm);
   host.append(
     resetBtn(t('controls.reset', 'Restaurar padrão'), () => {
       (Object.keys(CONTROL_DEFAULTS) as (keyof ControlPrefs)[]).forEach((k) => {

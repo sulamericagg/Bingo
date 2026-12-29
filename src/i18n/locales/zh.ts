@@ -2235,6 +2235,7 @@ export default {
   "conta.wait": "尝试太多次了。请等 {n} 分钟。",
   "conta.welcome": "你的游戏回来了！",
   "conta.wrong": "没有成功。检查一下再试试！",
+  "controls.calmCam": "平稳镜头(减少晃动)",
   "controls.fixed": "固定",
   "controls.float": "浮动",
   "controls.gyro": "用陀螺仪瞄准",

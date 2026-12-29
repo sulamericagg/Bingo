@@ -2235,6 +2235,7 @@ export default {
   "conta.wait": "Zu viele Versuche. Warte {n} Min.",
   "conta.welcome": "Deine Spiele sind zurück!",
   "conta.wrong": "Hat nicht geklappt. Prüfe es und versuch es noch mal!",
+  "controls.calmCam": "Ruhige Kamera (wackelt weniger)",
   "controls.fixed": "Fest",
   "controls.float": "Schwebend",
   "controls.gyro": "Mit Gyroskop zielen",

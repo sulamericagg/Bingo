@@ -2235,6 +2235,7 @@ export default {
   "conta.wait": "너무 많이 시도했어요. {n}분 기다려요.",
   "conta.welcome": "게임이 돌아왔어요!",
   "conta.wrong": "잘 안 됐어요. 확인하고 다시 해 봐요!",
+  "controls.calmCam": "차분한 카메라(덜 흔들림)",
   "controls.fixed": "고정",
   "controls.float": "플로팅",
   "controls.gyro": "자이로로 조준",

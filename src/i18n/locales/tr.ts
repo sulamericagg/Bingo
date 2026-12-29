@@ -2235,6 +2235,7 @@ export default {
   "conta.wait": "Çok fazla deneme. {n} dk bekle.",
   "conta.welcome": "Oyunların geri geldi!",
   "conta.wrong": "Olmadı. Kontrol edip tekrar dene!",
+  "controls.calmCam": "Sakin kamera (daha az sallanır)",
   "controls.fixed": "Sabit",
   "controls.float": "Hareketli",
   "controls.gyro": "Jiroskopla nişan al",

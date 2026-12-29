@@ -2235,6 +2235,7 @@ export default {
   "conta.wait": "Terlalu banyak mencoba. Tunggu {n} mnt.",
   "conta.welcome": "Game-mu sudah kembali!",
   "conta.wrong": "Belum berhasil. Periksa dan coba lagi!",
+  "controls.calmCam": "Kamera tenang (goyang lebih sedikit)",
   "controls.fixed": "Tetap",
   "controls.float": "Mengambang",
   "controls.gyro": "Bidik dengan giroskop",

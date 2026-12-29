@@ -2235,6 +2235,7 @@ export default {
   "conta.wait": "やりすぎだよ。{n}分まってね。",
   "conta.welcome": "ゲームがもどってきたよ！",
   "conta.wrong": "うまくいかなかったよ。たしかめてもういちど！",
+  "controls.calmCam": "おだやかカメラ(ゆれ少なめ)",
   "controls.fixed": "固定",
   "controls.float": "フローティング",
   "controls.gyro": "ジャイロでねらう",

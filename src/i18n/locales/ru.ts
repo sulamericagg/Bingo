@@ -2235,6 +2235,7 @@ export default {
   "conta.wait": "Слишком много попыток. Подожди {n} мин.",
   "conta.welcome": "Твои игры вернулись!",
   "conta.wrong": "Не получилось. Проверь и попробуй ещё раз!",
+  "controls.calmCam": "Спокойная камера (меньше качается)",
   "controls.fixed": "Фиксированный",
   "controls.float": "Плавающий",
   "controls.gyro": "Прицел гироскопом",

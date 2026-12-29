@@ -2202,6 +2202,7 @@
   "conta.wait": "Muitas tentativas. Espere {n} min.",
   "conta.welcome": "Seus jogos voltaram!",
   "conta.wrong": "Não deu certo. Confira e tente de novo!",
+  "controls.calmCam": "Câmera calma (balança menos)",
   "controls.fixed": "Fixo",
   "controls.float": "Flutuante",
   "controls.gyro": "Mirar com giroscópio",

@@ -2235,6 +2235,7 @@ export default {
   "conta.wait": "Too many tries. Wait {n} min.",
   "conta.welcome": "Your games are back!",
   "conta.wrong": "That didn't work. Check and try again!",
+  "controls.calmCam": "Calm camera (less shaking)",
   "controls.fixed": "Fixed",
   "controls.float": "Floating",
   "controls.gyro": "Aim with gyroscope",

@@ -42,10 +42,12 @@ export interface ControlPrefs {
   rumble: boolean;
   /** desenhos dos botões do controle */
   padGlyphs: PadGlyphs;
+  /** câmera calma: sem balanço de aceleração, curva, lombada e tranco (quem enjoa) */
+  calmCam: boolean;
 }
 
 const KEY = 'bw-controls';
-const DEF: ControlPrefs = { lookSens: 1, joyMode: 'float', joyPos: { x: 0.2, y: 0.78 }, invertY: false, joySize: 'M', lefty: false, gyro: false, age: '', ageAsked: false, mouseSens: 1, padSens: 1, rumble: true, padGlyphs: 'auto' };
+const DEF: ControlPrefs = { lookSens: 1, joyMode: 'float', joyPos: { x: 0.2, y: 0.78 }, invertY: false, joySize: 'M', lefty: false, gyro: false, age: '', ageAsked: false, mouseSens: 1, padSens: 1, rumble: true, padGlyphs: 'auto', calmCam: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 function load(): ControlPrefs {
   try {
