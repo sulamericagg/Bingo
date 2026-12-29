@@ -7,11 +7,13 @@
  *  aparece para os outros depois de aprovado — o autor vê "Em análise".
  *  Moedas de criador chegam pelo Correio (docs/LOJA-TV.md).
  * ============================================================ */
+import type { TeamCount } from '../../shared/ugc';
 import { ONLINE } from '../config';
 import { apiBase, ensurePlayer } from '../services/leaderboard';
 import { validate, type Creation } from './format';
 import { cachePut } from './library';
 import { starters } from './starters';
+import { ageCap } from './review-api';
 import { localAuthor, MockStore } from './store-mock';
 import type { BrowseQuery, Earnings, PublishError, PublishResult, ReportReason, ReviewTicket, ScoreEntry, StoreCategory, StoreListing, StorePage, StudioStoreApi, UseReceipt } from './store-api';
 
@@ -86,11 +88,27 @@ export class ServerStore implements StudioStoreApi {
     return out;
   }
 
+  private teamCache: { at: number; items: Record<string, TeamCount> } | null = null;
+  /** itens da equipe (vêm no app) com as contagens de verdade do servidor */
+  private async team(q: BrowseQuery): Promise<StoreListing[]> {
+    if (!this.teamCache || Date.now() - this.teamCache.at > 15_000) {
+      const items = await this.call<{ items: Record<string, TeamCount> }>('GET', '/ugc/team?pid=' + encodeURIComponent(await this.pid())).then((r) => r.items, () => null);
+      if (items) this.teamCache = { at: Date.now(), items };
+    }
+    const n = this.teamCache?.items ?? {};
+    const all = (await this.mock.browse({ ...q, by: 'team', sort: 'trending', favorites: undefined, limit: 200 })).items.map((l) => {
+      const c = n[l.id];
+      return c ? { ...l, likes: c.likes, uses: c.uses, plays: c.plays, favorites: c.favs, liked: !!c.liked, fav: !!c.fav } : l;
+    });
+    return all.filter((l) => (!q.favorites || l.fav) && (q.sort !== 'plays' || l.plays > 0));
+  }
+
   async browse(q: BrowseQuery): Promise<StorePage> {
+    if (q.by === 'team') return { items: byPlays(await this.team(q), q.sort).slice(0, q.limit ?? 24) };
     const pid = await this.pid();
     let server: StorePage;
     try {
-      const sp = new URLSearchParams({ sort: q.sort, limit: String(q.limit ?? 24) });
+      const sp = new URLSearchParams({ sort: q.sort, limit: String(q.limit ?? 24), ate: String(ageCap()) });
       if (pid) sp.set('pid', pid);
       if (q.section) sp.set('section', q.section);
       if (q.tag) sp.set('tag', q.tag);
@@ -104,15 +122,16 @@ export class ServerStore implements StudioStoreApi {
       if (e instanceof Offline) return this.mock.browse(q);
       throw e;
     }
-    // criações da Equipe Bloop (no app) + o que veio do servidor, na mesma ordem
+    // criações da equipe (no app) + o que veio do servidor, na mesma ordem
     const hidden = this.mock.localFilter();
     const items = server.items.map((l) => this.fix(l)).filter((l) => !hidden.authors.has(l.author.id) && !hidden.reported.has(l.id));
-    if (q.cursor) return { items, next: server.next };
-    const official = (await this.mock.browse({ ...q, limit: 200 })).items.filter((l) => l.official);
+    if (q.cursor || q.by) return { items, next: server.next };
+    const official = await this.team(q);
     const now = Date.now();
     const score = (l: StoreListing) => (l.likes + l.uses * 2 + l.plays + 1) / Math.pow(1 + (now - l.created) / 86400_000 / 7, 0.9);
     const all = [...items, ...official];
     if (q.sort === 'new') all.sort((a, b) => b.created - a.created);
+    else if (q.sort === 'plays') byPlays(all, q.sort);
     else if (q.sort === 'top') all.sort((a, b) => b.likes - a.likes);
     else all.sort((a, b) => score(b) - score(a));
     return { items: all.slice(0, q.limit ?? 24), next: server.next };
@@ -122,7 +141,7 @@ export class ServerStore implements StudioStoreApi {
     if (this.isStarter(id)) return this.mock.get(id);
     const pid = await this.pid();
     try {
-      const r = await this.call<{ listing: StoreListing; creation: unknown }>('GET', `/ugc/get?id=${encodeURIComponent(id)}${pid ? '&pid=' + encodeURIComponent(pid) : ''}`);
+      const r = await this.call<{ listing: StoreListing; creation: unknown }>('GET', `/ugc/get?id=${encodeURIComponent(id)}&ate=${ageCap()}${pid ? '&pid=' + encodeURIComponent(pid) : ''}`);
       const c = validate(r.creation).creation;
       if (!c) return null;
       void cachePut(c).catch(() => {});
@@ -150,7 +169,7 @@ export class ServerStore implements StudioStoreApi {
   }
 
   async like(id: string, on: boolean): Promise<number> {
-    if (this.isStarter(id)) return this.mock.like(id, on);
+    this.teamCache = null;
     try {
       return (await this.call<{ likes: number }>('POST', '/ugc/like', { id: await this.pid(), item: id, on })).likes;
     } catch (e) {
@@ -177,7 +196,7 @@ export class ServerStore implements StudioStoreApi {
   }
 
   async recordUse(id: string, kind: 'place' | 'play'): Promise<UseReceipt> {
-    if (this.isStarter(id)) return this.mock.recordUse(id, kind);
+    this.teamCache = null;
     try {
       return await this.call<UseReceipt>('POST', '/ugc/use', { id: await this.pid(), item: id, kind });
     } catch {
@@ -244,7 +263,7 @@ export class ServerStore implements StudioStoreApi {
   }
 
   async favorite(id: string, on: boolean): Promise<number> {
-    if (this.isStarter(id)) return this.mock.favorite(id, on);
+    this.teamCache = null;
     try {
       return (await this.call<{ favorites: number }>('POST', '/ugc/fav', { id: await this.pid(), item: id, on })).favorites;
     } catch (e) {
@@ -270,6 +289,11 @@ export class ServerStore implements StudioStoreApi {
       return this.mock.leaderboard(id);
     }
   }
+}
+
+/** Mais jogados primeiro; nas outras ordens fica como veio. */
+function byPlays(l: StoreListing[], sort: BrowseQuery['sort']): StoreListing[] {
+  return sort === 'plays' ? l.sort((a, b) => b.plays - a.plays || b.likes - a.likes) : l;
 }
 
 let inst: StudioStoreApi | null = null;

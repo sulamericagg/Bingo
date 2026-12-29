@@ -5,6 +5,8 @@
  * ============================================================ */
 import type { UgcFile, UgcReviewNote, UgcVersionInfo } from '../../shared/ugc';
 import { apiBase, ensurePlayer } from '../services/leaderboard';
+import { controls } from '../ui/touch/settings';
+import type { GameMeta, Look } from './format';
 import type { StoreListing } from './store-api';
 
 export type { UgcFile, UgcReviewNote, UgcVersionInfo } from '../../shared/ugc';
@@ -43,6 +45,12 @@ const pid = async (): Promise<string> => (await ensurePlayer(1500)).id;
 
 /* ---------------- jogador ---------------- */
 
+/**
+ * Até que idade indicada mostrar, pela faixa escolhida nos Ajustes; sem escolha, só o que é para todos.
+ * Vai só este teto em cada pedido da Loja: a idade não vai e o servidor não guarda nada.
+ */
+export const ageCap = (): number => ({ '': 0, a5: 0, a7: 7, a10: 10, a13: 13, adult: 13 })[controls.age];
+
 export interface Opened {
   listing: StoreListing;
   creation: unknown;
@@ -50,8 +58,8 @@ export interface Opened {
   /** só para o ADM */
   live?: number;
 }
-export const openCode = async (code: string): Promise<Opened> => asJson(send(`/ugc/open?code=${e(code)}&pid=${e(await pid())}`));
-export const openVersion = async (id: string, v = 0): Promise<Opened> => asJson(send(`/ugc/get?id=${e(id)}${v ? '&v=' + v : ''}&pid=${e(await pid())}`));
+export const openCode = async (code: string): Promise<Opened> => asJson(send(`/ugc/open?code=${e(code)}&ate=${ageCap()}&pid=${e(await pid())}`));
+export const openVersion = async (id: string, v = 0): Promise<Opened> => asJson(send(`/ugc/get?id=${e(id)}${v ? '&v=' + v : ''}&ate=${ageCap()}&pid=${e(await pid())}`));
 export interface Versions {
   code: string;
   vis: 'public' | 'private';
@@ -124,7 +132,9 @@ export interface AdmRow {
   flags: string[];
   reports: number;
   updated: number;
-  meta?: { parts?: number };
+  /** idade indicada: a confirmada ou a que saiu das respostas do autor */
+  age: number;
+  meta?: { parts?: number; age?: number; look?: Look; game?: GameMeta };
 }
 export interface AdmHistory {
   rid: string;
@@ -146,4 +156,4 @@ export const admItem = async (id: string, v = 0): Promise<AdmItem> => (await asJ
 export const admOpen = (q: { code: string } | { id: string; v: number }): Promise<Opened> => asJson(adm('/open?' + ('code' in q ? 'code=' + e(q.code) : `id=${e(q.id)}&v=${q.v}`)));
 export const admUpload = async (id: string, v: number, b: Blob): Promise<UgcFile> => (await asJson<{ file: UgcFile }>(adm(`/item/${e(id)}/file?v=${v}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: b }, 120_000))).file;
 export const admFile = async (id: string): Promise<string> => URL.createObjectURL(await (await adm('/file/' + e(id), {}, 60_000)).blob());
-export const admReview = (id: string, q: { v: number; status: 'approved' | 'rejected' | 'hidden'; reason: string; attach?: string[]; back?: number }): Promise<{ live: number }> => asJson(adm(`/item/${e(id)}/review`, post(q)));
+export const admReview = (id: string, q: { v: number; status: 'approved' | 'rejected' | 'hidden'; reason: string; attach?: string[]; back?: number; age?: number }): Promise<{ live: number }> => asJson(adm(`/item/${e(id)}/review`, post(q)));

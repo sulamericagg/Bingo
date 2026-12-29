@@ -18,6 +18,8 @@ const NEW_COLS: Record<string, string> = {
   live: 'INTEGER NOT NULL DEFAULT 0',
   lastv: 'INTEGER NOT NULL DEFAULT 0',
   pend: 'INTEGER NOT NULL DEFAULT 0',
+  /** idade indicada da versão no ar (0 = todos) */
+  age: 'INTEGER NOT NULL DEFAULT 0',
 };
 
 export function setupUgc(sql: Sql, newCode: () => string): void {
@@ -40,6 +42,10 @@ export function setupUgc(sql: Sql, newCode: () => string): void {
   for (const [c, def] of Object.entries(NEW_COLS)) if (!have.has(c)) sql.exec(`ALTER TABLE items ADD COLUMN ${c} ${def}`);
   sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS items_code ON items(code) WHERE code != ''`);
   sql.exec(`CREATE TABLE IF NOT EXISTS versions (id TEXT NOT NULL, v INTEGER NOT NULL, kv TEXT NOT NULL, sum TEXT NOT NULL, title TEXT NOT NULL, descr TEXT NOT NULL, category TEXT NOT NULL, kind TEXT NOT NULL, tags TEXT NOT NULL, meta TEXT NOT NULL, thumbs TEXT NOT NULL, flags TEXT NOT NULL, created INTEGER NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', reviewed INTEGER, reviewer TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, v)) WITHOUT ROWID`);
+  // idade que o ADM confirmou para a versão (-1 = ainda não; vale a que saiu das respostas do autor)
+  if (!sql.exec(`SELECT name FROM pragma_table_info('versions') WHERE name = 'age'`).toArray().length) sql.exec('ALTER TABLE versions ADD COLUMN age INTEGER NOT NULL DEFAULT -1');
+  // contagens dos itens da equipe (o conteúdo vem no app)
+  sql.exec(`CREATE TABLE IF NOT EXISTS team (id TEXT PRIMARY KEY, likes INTEGER NOT NULL DEFAULT 0, uses INTEGER NOT NULL DEFAULT 0, plays INTEGER NOT NULL DEFAULT 0, favs INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`);
   // o que foi enviado não muda nunca: só o resultado da revisão pode ser atualizado
   sql.exec(`CREATE TRIGGER IF NOT EXISTS versions_fixed BEFORE UPDATE OF id, v, kv, sum, title, descr, category, kind, tags, meta, thumbs, flags, created ON versions BEGIN SELECT RAISE(ABORT, 'versao imutavel'); END`);
   sql.exec(`CREATE TABLE IF NOT EXISTS reviews (rid TEXT PRIMARY KEY, id TEXT NOT NULL, v INTEGER NOT NULL, pid TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL, live INTEGER NOT NULL, by TEXT NOT NULL, t INTEGER NOT NULL, seen INTEGER) WITHOUT ROWID`);

@@ -12,8 +12,8 @@
  *   DO  AdminHub    Correio (presentes pessoais com as moedas)
  */
 import { buildExtra, filterMessage, maskLongText, safeName, type Extra } from '../shared/moderation';
-import { TV, UGC, UGC_CODE_RE, UGC_REPORT_REASONS, type TvAiReject, type TvPayload, type UgcType } from '../shared/ugc';
-import { hashCreation, jsonBytes, validate, type Creation } from '../src/studio/format';
+import { GAME_TAGS as TAGS, TV, UGC, UGC_CODE_RE, UGC_REPORT_REASONS, type TvAiReject, type TvPayload, type UgcType } from '../shared/ugc';
+import { ageOf, AGES, hashCreation, jsonBytes, validate, type Creation } from '../src/studio/format';
 import { provenPid } from './account-api';
 import { adminHub } from './admin-hub';
 import { readMedia } from './media';
@@ -25,7 +25,7 @@ import { attKey, ugcHub, type BrowseIn, type Grant, type Viewer } from './ugc-hu
 import { b64url, fromB64url, HttpError, json, PLAYER_ID_RE, randomId, sha256 } from './util';
 
 const CATEGORIES = ['vehicles', 'buildings', 'nature', 'gadgets', 'furniture', 'maps', 'art'];
-const GAME_TAGS = ['corrida', 'obstaculos', 'fisica', 'captura', 'enigma', 'festa', 'aventura', 'coleta'];
+const GAME_TAGS: readonly string[] = TAGS;
 const THUMB_RE = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
 const ITEM_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -121,7 +121,7 @@ function textProblem(s: string, ex: Extra): string | null {
   return m.pii ? 'dado pessoal' : m.filtered ? 'palavrão' : null;
 }
 
-const SKIP_KEYS = new Set(['id', 'from', 'authorId', 'thumbnail', 'c', 'k', 't', 'ref', 'cast', 'audio', 'q', 'bg', 'song', 'shape', 'type', 'kind', 'pose', 'expr', 'ease', 'style', 'voice', 'creature', 'p3', 'focus', 'focus2', 'sfx', 'b', 'z', 'mode', 'format', 'template', 'light', 'worldKind']);
+const SKIP_KEYS = new Set(['id', 'from', 'authorId', 'thumbnail', 'c', 'k', 't', 'ref', 'cast', 'audio', 'q', 'bg', 'song', 'shape', 'type', 'kind', 'pose', 'expr', 'ease', 'style', 'voice', 'creature', 'p3', 'focus', 'focus2', 'sfx', 'b', 'z', 'mode', 'format', 'template', 'light', 'worldKind', 'look']);
 
 /** Todos os textos "humanos" dentro de um JSON (falas, placas, blocos "dizer", nomes de peças...). */
 function collectTexts(v: unknown, out: string[], depth = 0, key = ''): void {
@@ -174,11 +174,14 @@ function cleanThumbs(v: unknown): string[] {
  */
 export const gone = () => new HttpError(404, 'not_found', 'Não encontrado ou expirado');
 
+/** `ate=` da URL: até que idade indicada mostrar. Sem isso (ou com outro valor), só o que é para todos. Não é guardado. */
+const ageParam = (sp: URLSearchParams): number => AGES.find((x) => String(x) === sp.get('ate')) ?? 0;
+
 /** Quem pede, para as leituras. Sem o passe da conta, o id sozinho não abre nada que não seja público. */
 function viewer(req: Request, sp: URLSearchParams): Viewer {
   const raw = sp.get('pid') ?? '';
   const pid = PLAYER_ID_RE.test(raw) ? raw : '';
-  return { pid, proven: !!pid && provenPid(req) === pid };
+  return { pid, proven: !!pid && provenPid(req) === pid, age: ageParam(sp) };
 }
 
 /** Código digitado: aceita minúsculas, espaços e traços (`k7qm 2pxa v2`). '' = não é um código. */
@@ -228,6 +231,7 @@ export async function ugcPublish(req: Request, env: Env): Promise<Response> {
   const texts: string[] = [];
   collectTexts({ ...pc, name: undefined, author: undefined }, texts);
   const flags = autoFlags(texts, ex);
+  if (pc.game && !pc.game.rate) flags.unshift('idade: o autor não respondeu');
   let thumbs = cleanThumbs(body.thumbs);
   if (!thumbs.length && pc.thumbnail) thumbs = cleanThumbs([pc.thumbnail]);
   const dailyLimit = Math.max(1, Math.min(UGC.maxPublishPerDay, Math.floor(Number(body.dailyLimit) || 3)));
@@ -252,7 +256,7 @@ export async function ugcPublish(req: Request, env: Env): Promise<Response> {
     category,
     kind: pc.kind,
     tags: pc.game?.tags ?? [],
-    meta: { parts: pc.parts.length, hash: hashCreation(pc), worldKind: pc.worldKind, game: pc.game, bytes },
+    meta: { parts: pc.parts.length, hash: hashCreation(pc), worldKind: pc.worldKind, game: pc.game, age: ageOf(pc), look: pc.look, bytes },
     thumbs,
     flags,
     dailyLimit,
@@ -269,7 +273,7 @@ export async function ugcPublish(req: Request, env: Env): Promise<Response> {
 export async function ugcBrowse(req: Request, env: Env): Promise<Response> {
   const sp = new URL(req.url).searchParams;
   const pid = PLAYER_ID_RE.test(sp.get('pid') ?? '') ? sp.get('pid')! : '';
-  const sort = (['trending', 'new', 'top'] as const).find((s) => s === sp.get('sort')) ?? 'trending';
+  const sort = (['trending', 'new', 'top', 'plays'] as const).find((s) => s === sp.get('sort')) ?? 'trending';
   const section = sp.get('section') === 'games' ? 'games' : sp.get('section') === 'creations' ? 'creations' : undefined;
   const q: BrowseIn = {
     sort,
@@ -279,10 +283,16 @@ export async function ugcBrowse(req: Request, env: Env): Promise<Response> {
     kind: ['object', 'vehicle', 'map'].includes(sp.get('kind') ?? '') ? sp.get('kind')! : undefined,
     text: str(sp.get('text'), 30) || undefined,
     favorites: sp.get('fav') === '1' && !!pid,
+    age: ageParam(sp),
     limit: Math.max(1, Math.min(60, Number(sp.get('limit')) || 24)),
     offset: Math.max(0, Math.min(10_000, Number(sp.get('cursor')) || 0)),
   };
   return json(await ugcHub(env).browse(q, pid));
+}
+
+/** GET /api/ugc/team?pid= → { items } contagens reais dos jogos e criações da equipe (que já vêm no app) */
+export async function ugcTeam(req: Request, env: Env): Promise<Response> {
+  return json({ items: await ugcHub(env).team(viewer(req, new URL(req.url).searchParams).pid) });
 }
 
 /** Conteúdo de uma versão, se quem pede puder ver (UgcHub.resolve). Usada pelo jogo e pela Moderação. */

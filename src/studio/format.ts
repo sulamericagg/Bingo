@@ -266,6 +266,35 @@ export interface GameMeta {
   hud?: { vars: string[] };
   /** v4: quais botões existem na tela (ícones de GAME_ICONS) */
   controls?: GameControls;
+  /** respostas do autor para a idade indicada (0 = não tem; 2 = forte). O ADM confirma ao aprovar */
+  rate?: AgeRate;
+}
+
+/* ------------------------- idade indicada e estilo ------------------------- */
+
+export interface AgeRate {
+  /** susto */
+  scare: 0 | 1 | 2;
+  /** luta */
+  fight: 0 | 1 | 2;
+  /** conversa entre jogadores */
+  chat: 0 | 1;
+}
+/** Idades da etiqueta (0 = todos). Etiqueta NOSSA, não é a classificação oficial. */
+export const AGES = [0, 7, 10, 13] as const;
+/** Estilo visual do projeto; só muda como é desenhado. Ausente = infantil (o de sempre). */
+export const LOOKS = ['kids', 'real', 'anime', 'lowpoly'] as const;
+export type Look = (typeof LOOKS)[number];
+
+/** O que o próprio conteúdo obriga, qualquer que seja a resposta do autor. */
+export function rateFloor(_c: Pick<Creation, 'game'>): AgeRate {
+  return { scare: 0, fight: 0, chat: 0 };
+}
+/** Idade indicada: a maior entre as respostas do autor e o que o conteúdo obriga. */
+export function ageOf(c: Pick<Creation, 'game'>): number {
+  const f = rateFloor(c);
+  const r = c.game?.rate ?? f;
+  return Math.max([0, 7, 13][Math.max(r.scare, f.scare)], [0, 7, 10][Math.max(r.fight, f.fight)], [0, 10][Math.max(r.chat, f.chat)]);
 }
 
 /* ============================ v4: Bloop Engine ============================ */
@@ -608,6 +637,8 @@ export interface Creation {
   gen?: WorldGenSettings;
   /** v3: objetivos da partida */
   mission?: Mission;
+  /** estilo visual (ausente = infantil) */
+  look?: Look;
   /** criações importadas embutidas (para o mapa abrir sem rede). Só 1 nível: deps não têm deps. */
   deps?: Creation[];
   /** v4: fases extras (a raiz é a fase 1, id ROOT_LEVEL). Total de fases ≤ LIMITS.levels */
@@ -821,6 +852,13 @@ export function validate(input: unknown, depth = 0): ValidateResult {
         maxPlayers: isNum(gm.maxPlayers) ? clamp(Math.round(gm.maxPlayers), 1, 16) : 1,
       };
   }
+  const rt = rec(gm?.rate);
+  if (c.game && rt) {
+    const lv = (x: unknown, max: number) => (isNum(x) ? clamp(Math.round(x), 0, max) : 0);
+    c.game.rate = { scare: lv(rt.scare, 2) as 0, fight: lv(rt.fight, 2) as 0, chat: lv(rt.chat, 1) as 0 };
+  }
+  const look = LOOKS.find((x) => x === o.look);
+  if (look && look !== 'kids') c.look = look;
   const tr = sanitizeTerrain(o.terrain, errors);
   if (tr) c.terrain = tr;
   const gen = sanitizeGen(o.gen);

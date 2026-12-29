@@ -4,6 +4,7 @@
  * Faz o papel do autor, do ADM e de quem tenta ver o que não pode.
  */
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { crc32, deflateSync } from 'node:zlib';
 import { build } from 'esbuild';
@@ -382,6 +383,50 @@ export async function testUgc({ BASE, call, check, T }) {
   check('outro jogador não apaga', r.data?.ok === false, r.data);
   r = await call('POST', '/api/ugc/unpublish', { id: ana.pid, item: id }, undefined, auth(ana.tok));
   check('apagada: código, versões e anexos somem até para a autora', r.data?.ok && same(await get(`/api/ugc/open?code=${code}-V1`, ana)) && same(await get('/api/ugc/versions?id=' + id, ana)) && (await file(ph.data.file.id, ana)).status === 404 && (await adm('GET', '/open?code=' + code)).status === 404, r.data);
+
+  console.log('\nEstúdio: idade indicada, mais jogados e Team Ross');
+  const gid = 'c' + randomBytes(8).toString('hex');
+  const game = (rate, more = {}) => make('Casa', '#ff0000', gid, { game: { title: 'Casa Escura', desc: 'Ache a chave', tags: ['terror', 'inventada'], maxPlayers: 1, ...(rate ? { rate } : {}) }, ...more });
+  r = await publish(beto, game({ scare: 1, fight: 0, chat: 1 }, { look: 'anime' }));
+  const gc = r.data.listing.code;
+  check('idade sai das respostas (a maior vale); estilo e gênero conhecidos', r.data.listing.age === 10 && r.data.listing.look === 'anime' && r.data.listing.game.tags.join() === 'terror', r.data.listing);
+  const seen = async (ate, sort = 'new') => (await call('GET', `/api/ugc/browse?section=games&limit=60&sort=${sort}${ate === undefined ? '' : '&ate=' + ate}`)).data.items.some((x) => x.id === gid);
+  const opens = async (ate, who) => (await get(`/api/ugc/open?code=${gc}${ate === undefined ? '' : '&ate=' + ate}`, who)).status === 200 && (await get(`/api/ugc/get?id=${gid}${ate === undefined ? '' : '&ate=' + ate}`, who)).status === 200;
+  await review(1, 'approved', { age: 13 }, gid);
+  r = await get(`/api/ugc/open?code=${gc}&ate=13`);
+  check('o ADM confirma outra idade e é ela que vale', r.data?.listing?.age === 13 && (await seen(13)) && !(await seen(10)), r.data?.listing);
+  check('criança (e quem não disse a idade) não vê na loja', !(await seen(7)) && !(await seen(0)) && !(await seen(undefined)));
+  check('idade inventada no pedido não abre', !(await seen(99)) && !(await seen('13%20OR%201')) && !(await seen(-1)));
+  check('nem por código, nem por id: a mesma resposta', same(await get('/api/ugc/open?code=' + gc)) && same(await get(`/api/ugc/open?code=${gc}&ate=10`, ana)) && same(await get(`/api/ugc/get?id=${gid}&ate=7`)) && same(await get(`/api/ugc/get?id=${gid}&ate=99`)));
+  check('quem tem a idade abre; quem fez abre sempre', (await opens(13)) && (await opens(undefined, beto)));
+  await review(1, 'approved', { age: 55 }, gid);
+  check('idade que não existe na etiqueta é ignorada', (await get(`/api/ugc/open?code=${gc}&ate=13`)).data?.listing?.age === 13);
+  check('mais jogados: sem jogada não entra', !(await seen(13, 'plays')));
+  await call('POST', '/api/ugc/use', { id: ana.pid, item: gid, kind: 'play' }, undefined, auth(ana.tok));
+  await call('POST', '/api/ugc/use', { id: ana.pid, item: gid, kind: 'play' }, undefined, auth(ana.tok));
+  await call('POST', '/api/ugc/use', { id: beto.pid, item: gid, kind: 'play' }, undefined, auth(beto.tok));
+  r = (await call('GET', '/api/ugc/browse?section=games&limit=10&sort=plays&ate=13')).data.items.find((x) => x.id === gid);
+  check('jogou: entra com 1 (repetir no dia e jogar o próprio não contam)', r?.plays === 1, r?.plays);
+  await publish(beto, game(null));
+  r = (await adm('GET', '/queue?status=review&limit=100')).data.items.find((x) => x.id === gid);
+  check('sem respostas: o ADM é avisado', r?.flags.some((x) => x.includes('não respondeu')), r?.flags);
+  check('a versão nova na fila não muda a idade da que está no ar', (await seen(13)) && !(await seen(10)));
+
+  const { TEAM_ITEMS, teamByCode, teamCode } = await load('shared/ugc.ts');
+  const src = readFileSync('src/studio/starters.ts', 'utf8');
+  const ids = [...src.matchAll(/new B\('(st_[a-z]+)'/g)].map((x) => x[1]);
+  check('todo item da equipe está na lista do servidor', ids.length > 20 && ids.every((x) => TEAM_ITEMS.includes(x)), ids.filter((x) => !TEAM_ITEMS.includes(x)));
+  check('código da equipe vai e volta', TEAM_ITEMS.every((x) => teamByCode(teamCode(x)) === x) && teamByCode('ROSS9999') === '' && teamCode('nada') === '');
+  const team = async (who) => (await get('/api/ugc/team', who)).data.items;
+  const t0 = (await team()).st_coins ?? { likes: 0, plays: 0, favs: 0 };
+  for (let i = 0; i < 2; i++) for (const [p, b] of [['use', { kind: 'play' }], ['like', { on: true }], ['fav', { on: true }]]) await call('POST', '/api/ugc/' + p, { id: ana.pid, item: 'st_coins', ...b }, undefined, auth(ana.tok));
+  let t1 = (await team(ana)).st_coins;
+  check('Team Ross: jogar, curtir e favoritar contam uma vez', t1.plays === t0.plays + 1 && t1.likes === t0.likes + 1 && t1.favs === t0.favs + 1 && t1.liked && t1.fav && !(await team(beto)).st_coins.liked, t1);
+  await call('POST', '/api/ugc/like', { id: ana.pid, item: 'st_coins', on: false }, undefined, auth(ana.tok));
+  await call('POST', '/api/ugc/like', { id: ana.pid, item: 'st_coins', on: false }, undefined, auth(ana.tok));
+  await call('POST', '/api/ugc/use', { id: ana.pid, item: 'st_inventado', kind: 'play' }, undefined, auth(ana.tok));
+  t1 = await team(ana);
+  check('descurtir tira uma vez; item inventado não entra', t1.st_coins.likes === t0.likes && !t1.st_coins.liked && !t1.st_inventado, t1);
 
   console.log('\nEstúdio: filtro antes da fila');
   r = await publish(beto, make('Me liga 11 98765-4321', '#ff0000', 'c' + randomBytes(8).toString('hex')));

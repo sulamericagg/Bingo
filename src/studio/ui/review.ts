@@ -8,6 +8,7 @@ import './review.css';
 import { UGC } from '../../../shared/ugc';
 import { notify } from '../../ui/notify';
 import { validate } from '../format';
+import { AGES } from '../format';
 import { admFile, admItem, admLogin, admLogout, admOpen, admQueue, admReview, admToken, admUpload, ApiErr, type AdmItem, type AdmRow, type UgcFile } from '../review-api';
 import { esc, type Studio } from '../studio';
 import { markImage } from './mark';
@@ -20,9 +21,19 @@ const errText = (x: unknown): string => (x instanceof ApiErr ? (x.code === 'offl
 const fail = (x: unknown): void => void notify(errText(x), { icon: 'warning', kind: 'warn' });
 const day = (t: number): string => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
+/** o que o autor respondeu, para o ADM conferir jogando */
+const rateText = (it: AdmItem): string => {
+  const r = it.meta?.game?.rate;
+  if (!it.meta?.game) return '';
+  if (!r) return 'o autor não respondeu as perguntas';
+  return `o autor disse: susto ${['não', 'um pouco', 'muito'][r.scare]}, luta ${['não', 'de brincadeira', 'muito'][r.fight]}, conversa ${r.chat ? 'sim' : 'não'}`;
+};
+
 interface Draft {
   files: (UgcFile & { url: string })[];
   reason: string;
+  /** idade que o ADM vai confirmar (sem mexer: a que veio) */
+  age?: number;
 }
 
 export class AdmReview {
@@ -152,11 +163,12 @@ export class AdmReview {
       ${it.descr ? `<p class="rv-note">${esc(it.descr)}</p>` : ''}${it.flags.length ? `<p class="rv-note">Filtro de texto: ${it.flags.map(esc).join('; ')}</p>` : ''}
       <div class="rv-vers">${it.versions.map((x) => `<div class="rv-v${x.v === this.v ? ' on' : ''}" data-v="${x.v}"><header>V${x.v} ${tag(x.status)}${x.live ? '<i class="rv-tag ok">No ar</i>' : ''}</header><div class="rv-th" style="${x.thumb ? `background-image:url(${esc(x.thumb)})` : ''}"></div><p>${esc(x.title)}</p><p>${day(x.created)}</p><div class="rv-row"><button class="rv-b hi" data-a="play" data-v="${x.v}">${sicon('play', 16)}Jogar</button>${x.v !== this.v ? `<button class="rv-b" data-a="ver" data-v="${x.v}">Revisar</button>` : ''}</div></div>`).join('')}</div>
       <b>Decidir a V${this.v}</b>
+      <div class="rv-row"><span class="rv-note">Idade indicada:</span>${AGES.map((n) => `<button class="rv-chip${n === (d.age ?? it.age) ? ' on' : ''}" data-a="age" data-n="${n}">${n ? n + '+' : 'Todos'}</button>`).join('')}<span class="rv-note">${rateText(it)}</span></div>
       <div class="rv-row">${REASONS.map((r) => `<button class="rv-chip" data-a="why" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
       <textarea maxlength="${UGC.review.maxReason}" placeholder="Motivo e o que mudar (quem criou vai ler)">${esc(d.reason)}</textarea>
       <div class="rv-atts">${d.files.map((f, i) => `<div class="rv-att">${f.kind === 'image' ? `<img src="${f.url}" alt="">` : `<video src="${f.url}" muted playsinline></video>`}<button data-a="unfile" data-i="${i}" aria-label="Tirar anexo">${sicon('close', 16)}</button></div>`).join('')}</div>
       <div class="rv-row"><button class="rv-b" data-a="file">${sicon('upload', 16)}Foto ou vídeo</button>
-        ${cur?.status !== 'approved' || !cur.live ? `<button class="rv-b go" data-a="yes">${sicon('check', 16)}${cur?.status === 'approved' ? `Voltar a V${this.v} para o ar` : 'Aprovar'}</button>` : `<button class="rv-b" data-a="hide">${sicon('eyeoff', 16)}Tirar do ar</button>`}
+        ${cur?.status !== 'approved' || !cur.live ? `<button class="rv-b go" data-a="yes">${sicon('check', 16)}${cur?.status === 'approved' ? `Voltar a V${this.v} para o ar` : 'Aprovar'}</button>` : `${d.age !== undefined && d.age !== it.age ? `<button class="rv-b go" data-a="yes">${sicon('check', 16)}Salvar idade</button>` : ''}<button class="rv-b" data-a="hide">${sicon('eyeoff', 16)}Tirar do ar</button>`}
         ${cur?.status !== 'rejected' ? `<button class="rv-b no" data-a="no">${sicon('close', 16)}Recusar</button>` : ''}
         ${cur?.status !== 'rejected' ? back.map((x) => `<button class="rv-b no" data-a="no" data-back="${x.v}">Recusar e deixar a V${x.v} no ar</button>`).join('') : ''}</div>
       ${it.history.length ? `<b>Histórico</b>${it.history.map((h) => `<p class="rv-note">V${h.v} ${tag(h.status)} ${esc(h.by)} · ${day(h.t)}${h.seen ? ' · lida' : ''}${h.reason ? ' — ' + esc(h.reason) : ''}</p>${h.files.length ? `<div class="rv-atts">${h.files.map((f) => `<div class="rv-att" data-hf="${f.id}" data-k="${f.kind}"></div>`).join('')}</div>` : ''}`).join('')}` : ''}`;
@@ -186,6 +198,10 @@ export class AdmReview {
       const x = this.el!.querySelector('textarea')!;
       x.value = this.draft.reason = (x.value.trim() ? x.value.trim() + ' ' : '') + b!.dataset.r + '.';
       return;
+    }
+    if (a === 'age') {
+      this.draft.age = Number(b!.dataset.n);
+      return this.draw();
     }
     if (a === 'unfile') {
       this.draft.files.splice(Number(b!.dataset.i), 1);
@@ -222,7 +238,7 @@ export class AdmReview {
       this.el!.querySelector('textarea')?.focus();
       return void notify('Escreva o motivo: quem criou precisa saber o que mudar.', { icon: 'warning', kind: 'warn' });
     }
-    const r = await admReview(it.id, { v: this.v, status, reason, attach: d.files.map((f) => f.id), ...(back ? { back } : {}) });
+    const r = await admReview(it.id, { v: this.v, status, reason, attach: d.files.map((f) => f.id), ...(back ? { back } : {}), ...(status === 'approved' ? { age: d.age ?? it.age } : {}) });
     for (const f of d.files) URL.revokeObjectURL(f.url);
     this.drafts.delete(it.id + ':' + this.v);
     notify(`${ST[status][0]}. ${r.live ? `No ar: V${r.live}.` : 'Nenhuma versão no ar.'}`, { icon: 'check', kind: 'good' });

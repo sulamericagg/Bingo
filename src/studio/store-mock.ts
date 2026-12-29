@@ -1,16 +1,18 @@
 /* ============================================================
  *  BLOOP STUDIO — Loja de Criações MOCK (sem servidor).
- *  Fonte: 20+ criações iniciais da Equipe Bloop + o que ESTE aparelho
+ *  Fonte: 20+ criações iniciais da Team Ross + o que ESTE aparelho
  *  publicou. Curtidas/denúncias/autores ocultos ficam no aparelho.
  *  Mesma interface do servidor (store-api.ts). Em uso só como reserva sem
  *  internet e para as criações iniciais: a loja de verdade é store-server.ts.
  * ============================================================ */
+import { teamCode } from '../../shared/ugc';
 import { filterMessage } from '../../shared/moderation';
 import { dayNumber } from '../core/storage';
 import { profile } from '../services/profile';
-import { hashCreation, jsonBytes, LIMITS, validate, type Creation } from './format';
+import { ageOf, hashCreation, jsonBytes, LIMITS, validate, type Creation } from './format';
 import { cachePut, preload, resolveSync } from './library';
 import { starters, starterName, TEAM } from './starters';
+import { ageCap } from './review-api';
 import type { BrowseQuery, Earnings, PublishError, PublishResult, ReportReason, ReviewTicket, ScoreEntry, StoreCategory, StoreListing, StorePage, StudioStoreApi, UseReceipt } from './store-api';
 
 const KEY = 'bs-store';
@@ -72,13 +74,17 @@ export class MockStore implements StudioStoreApi {
       category: m.category,
       hash: hashCreation(m.c),
       parts: m.c.parts.length,
-      likes: m.likes,
-      uses: m.uses,
-      plays: m.c.kind === 'map' ? m.likes * 3 : 0,
+      // contagem só a de verdade (store-server.ts traz do servidor); sem internet fica em zero e a tela não mostra
+      likes: 0,
+      uses: 0,
+      plays: 0,
+      code: teamCode(m.c.id),
+      age: ageOf(m.c),
+      look: m.c.look,
       created: 1767225600000 + i * 3600_000,
       official: true,
       worldKind: m.c.worldKind,
-      favorites: Math.round(m.likes / 3),
+      favorites: 0,
       game: m.c.game ? { ...m.c.game, title: starterName(m.c.id, m.c.game.title), thumbs: [] } : undefined,
     }));
   }
@@ -96,6 +102,9 @@ export class MockStore implements StudioStoreApi {
     let items = this.all();
     if (q.section === 'games') items = items.filter((l) => !!l.game);
     else if (q.section === 'creations') items = items.filter((l) => !l.game);
+    if (q.by) items = items.filter((l) => !!l.official === (q.by === 'team'));
+    items = items.filter((l) => (l.age ?? 0) <= ageCap());
+    if (q.sort === 'plays') items = items.filter((l) => l.plays > 0);
     if (q.tag) items = items.filter((l) => l.game?.tags.includes(q.tag!));
     if (q.favorites) items = items.filter((l) => l.fav);
     if (q.category) items = items.filter((l) => l.category === q.category);
@@ -107,6 +116,7 @@ export class MockStore implements StudioStoreApi {
     const now = Date.now();
     const score = (l: StoreListing) => (l.likes + l.uses * 2 + l.plays) / Math.pow(1 + (now - l.created) / 86400_000 / 30, 0.6);
     if (q.sort === 'new') items.sort((a, b) => b.created - a.created);
+    else if (q.sort === 'plays') items.sort((a, b) => b.plays - a.plays);
     else if (q.sort === 'top') items.sort((a, b) => b.likes - a.likes);
     else items.sort((a, b) => score(b) - score(a));
     const start = q.cursor ? parseInt(q.cursor, 10) || 0 : 0;
@@ -157,6 +167,8 @@ export class MockStore implements StudioStoreApi {
       thumb: pc.thumbnail,
       hash: hashCreation(pc),
       parts: pc.parts.length,
+      age: ageOf(pc),
+      look: pc.look,
       likes: existing?.likes ?? 0,
       uses: existing?.uses ?? 0,
       plays: existing?.plays ?? 0,

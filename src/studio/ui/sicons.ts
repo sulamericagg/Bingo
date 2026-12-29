@@ -90,6 +90,7 @@ const P: Record<string, string> = {
   tag: '<circle cx="7" cy="5" r="2"/><path d="M6 21l2-6-2-3 2-4 3 3h3M8 15l3 2v4"/><path d="M15 3l5 5M20 3l-5 5"/>',
   race: '<path d="M5 21V4h14v9H5"/><path d="M9 4v3H5M13 4v3h4M9 7h4v3H9zM5 10h4M13 10h4"/>',
   levels: '<rect x="3" y="15" width="6" height="5" rx="1"/><rect x="9" y="10" width="6" height="10" rx="1"/><rect x="15" y="5" width="6" height="15" rx="1"/>',
+  find: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   skull: '<path d="M5 11a7 7 0 0 1 14 0v4l-2 1v3H7v-3l-2-1z"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><path d="M10 19v-2M14 19v-2"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
   jump: '<circle cx="12" cy="5" r="2"/><path d="M8 21l2-6 2 2 2-2 2 6M7 11l5-3 5 3"/><path d="M4 18h3M17 18h3"/>',

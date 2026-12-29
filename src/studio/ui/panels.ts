@@ -8,8 +8,10 @@ import { t } from '../../i18n';
 import { filterMessage } from '../../../shared/moderation';
 import { notify } from '../../ui/notify';
 import { openClub, openPass } from '../../pass/register';
-import { FINISHES, PRIMS, SOUNDS, deserialize, hashCreation, jsonBytes, serialize, validate, type Action, type ActionKind, type Creation, type Finish, type JointKind, type LogicRule, type PartRole, type PrimType, type TriggerKind } from '../format';
+import { FINISHES, PRIMS, SOUNDS, ageOf, deserialize, hashCreation, jsonBytes, rateFloor, serialize, validate, type Action, type AgeRate, type ActionKind, type Creation, type Finish, type JointKind, type LogicRule, type PartRole, type PrimType, type TriggerKind } from '../format';
 import { bus } from '../../core/events';
+import { teamByCode, UGC_CODE_RE } from '../../../shared/ugc';
+import { apiBase } from '../../services/leaderboard';
 import { ApiErr, admToken, myReviews, myVersions, openCode, openVersion, setVisibility } from '../review-api';
 import './review.css';
 import { deleteMine, listMine, loadMine, markPublished, remember, type LibEntry } from '../library';
@@ -26,6 +28,8 @@ import { BlocksEditor } from './blocks';
 import { makeTemplate, renderMissionPanel, templateInfo, type TemplateId } from './mission';
 import { openWorldSheet } from './worldsheet';
 import { GAME_TAGS } from '../store-api';
+import { controls } from '../../ui/touch/settings';
+import { ageName, ageTag, lookName, rateForm, tagName } from './rating';
 import { linkFor, MAX_INLINE, shareUrl } from '../share';
 
 export type PanelId = 'add' | 'paint' | 'pen' | 'mech' | 'logic' | 'layers' | 'world' | 'library' | 'store' | 'info' | 'publish' | 'terrain' | 'mission' | EnginePanelId;
@@ -133,17 +137,15 @@ const actName = (k: ActionKind): string =>
     win: t('studio.actk.win', 'Vencer'),
   })[k];
 
-const tagName = (g: string): string =>
-  ({
-    corrida: t('studio.tag.race', 'Corrida'),
-    obstaculos: t('studio.tag.obby', 'Obstáculos'),
-    fisica: t('studio.tag.physics', 'Física'),
-    captura: t('studio.tag.ctf', 'Captura'),
-    enigma: t('studio.tag.puzzle', 'Enigma'),
-    festa: t('studio.tag.party', 'Festa'),
-    aventura: t('studio.tag.adventure', 'Aventura'),
-    coleta: t('studio.tag.collect', 'Coleta'),
-  })[g] ?? g;
+/** o texto é um código? devolve a listagem que ele abre (null = não é, não existe ou não pode) */
+async function findCode(text: string): Promise<StoreListing | null> {
+  const code = text.toUpperCase().replace(/[\s-]/g, '');
+  if (!UGC_CODE_RE.test(code)) return null;
+  const team = teamByCode(code);
+  if (team) return (await store().get(team))?.listing ?? null;
+  return openCode(code).then((r) => ({ ...r.listing, thumb: absUrl(r.listing.thumb), game: r.listing.game && { ...r.listing.game, thumbs: r.listing.game.thumbs.map((u) => absUrl(u)!) } }), () => null);
+}
+const absUrl = (u?: string) => (u?.startsWith('/api/') ? apiBase() + u : u);
 
 /** enviou algo: o sino passa a procurar a resposta da revisão (src/social/friend-alerts.ts) */
 const sent = (): void => {
@@ -177,7 +179,7 @@ export class Panels {
   private title: HTMLElement;
   private radialEl: HTMLElement | null = null;
   private sheet: HTMLElement | null = null;
-  private storeQ: { sort: StoreSort; category?: StoreCategory; section: 'games' | 'creations'; tag?: string; fav?: boolean } = { sort: 'trending', section: 'games' };
+  private storeQ: { tab: 'team' | 'players' | 'creations'; sort: StoreSort; category?: StoreCategory; tag?: string; fav?: boolean; text?: string } = { tab: 'team', sort: 'trending' };
   private detail: StoreListing | null = null;
   private editRule: number | null = null;
   private pickBanner: HTMLElement;
@@ -939,51 +941,114 @@ export class Panels {
   private async renderStore(): Promise<void> {
     if (this.detail) return this.renderDetail(this.detail);
     const q = this.storeQ;
-    const games = q.section === 'games';
-    const sec = this.h(`<div class="bs-seg bs-secs"><button data-sec="games" class="${games ? 'on' : ''}">${sicon('play', 16)}${t('studio.games', 'Jogos da Comunidade')}</button><button data-sec="creations" class="${!games ? 'on' : ''}">${sicon('box', 16)}${t('studio.creations', 'Criações')}</button></div>`);
-    this.on(sec, '[data-sec]', (b) => {
-      this.storeQ = { sort: 'trending', section: b.dataset.sec as 'games' };
-      this.render();
-    });
-    const top = this.h(`<div>
-      <div class="bs-seg">${(['trending', 'new', 'top'] as StoreSort[]).map((x) => `<button data-sort="${x}" class="${q.sort === x ? 'on' : ''}">${x === 'trending' ? t('studio.sort.trending', 'Em alta') : x === 'new' ? t('studio.sort.new', 'Novos') : t('studio.sort.top', 'Mais curtidos')}</button>`).join('')}</div>
-      ${games
-        ? `<div class="bs-chips bs-cats"><button class="bs-chip${!q.tag && !q.fav ? ' on' : ''}" data-tag="">${t('studio.cat.all', 'Tudo')}</button><button class="bs-chip${q.fav ? ' on' : ''}" data-fav>★ ${t('studio.favs', 'Favoritos')}</button>${GAME_TAGS.map((g) => `<button class="bs-chip${q.tag === g ? ' on' : ''}" data-tag="${g}">${tagName(g)}</button>`).join('')}</div>`
-        : `<div class="bs-chips bs-cats"><button class="bs-chip${!q.category ? ' on' : ''}" data-cat="">${t('studio.cat.all', 'Tudo')}</button>${STORE_CATEGORIES.filter((c) => c !== 'maps').map((c) => `<button class="bs-chip${q.category === c ? ' on' : ''}" data-cat="${c}">${catName(c)}</button>`).join('')}</div>`}
-      <div class="bs-row3"><button class="bs-btn" data-code>${sicon('key', 18)}${t('studio.code.short', 'Código')}</button><button class="bs-btn bs-accent" data-pub>${sicon('upload', 18)}${t('studio.publishThis', 'Publicar a minha')}</button><button class="bs-btn" data-mine>${sicon('user', 18)}${t('studio.myPubs', 'Minhas publicações')}</button></div></div>`);
+    const games = q.tab !== 'creations';
+    const top = this.h(`<div class="bs-shoptop">
+      <div class="bs-find"><label>${sicon('find', 18)}<input type="search" enterkeyhint="search" maxlength="30" autocomplete="off" spellcheck="false" value="${esc(q.text ?? '')}" placeholder="${t('studio.find', 'Nome ou código')}" aria-label="${t('studio.find', 'Nome ou código')}"></label>
+        <button class="bs-btn" data-mine aria-label="${t('studio.myPubs', 'Minhas publicações')}">${sicon('user', 20)}</button><button class="bs-btn bs-accent" data-pub>${sicon('upload', 18)}${t('studio.publish', 'Publicar')}</button></div>
+      <div class="bs-seg bs-secs">${(
+        [
+          ['team', 'trophy', 'Team Ross'],
+          ['players', 'user', t('studio.tab.players', 'Comunidade')],
+          ['creations', 'box', t('studio.creations', 'Criações')],
+        ] as const
+      )
+        .map(([k, ic, n]) => `<button data-tab="${k}" class="${q.tab === k ? 'on' : ''}">${sicon(ic, 16)}${n}</button>`)
+        .join('')}</div>
+      <div class="bs-chips bs-cats"><button class="bs-chip${!q.tag && !q.fav && !q.category ? ' on' : ''}" data-all>${t('studio.cat.all', 'Tudo')}</button><button class="bs-chip${q.fav ? ' on' : ''}" data-fav>★ ${t('studio.favs', 'Favoritos')}</button>${
+        games
+          ? GAME_TAGS.map((g) => `<button class="bs-chip${q.tag === g ? ' on' : ''}" data-tag="${g}">${tagName(g)}</button>`).join('')
+          : STORE_CATEGORIES.filter((c) => c !== 'maps').map((c) => `<button class="bs-chip${q.category === c ? ' on' : ''}" data-cat="${c}">${catName(c)}</button>`).join('')
+      }</div></div>`);
+    const list = this.h('<div class="bs-results"></div>');
     this.on(top, 'button', (b) => {
-      if (b.dataset.sort) this.storeQ.sort = b.dataset.sort as StoreSort;
-      else if (b.dataset.cat !== undefined) this.storeQ.category = (b.dataset.cat || undefined) as StoreCategory | undefined;
-      else if (b.dataset.tag !== undefined) {
-        this.storeQ.tag = b.dataset.tag || undefined;
-        this.storeQ.fav = false;
-      } else if (b.hasAttribute('data-fav')) {
-        this.storeQ.fav = !this.storeQ.fav;
-        this.storeQ.tag = undefined;
-      }
-      else if (b.hasAttribute('data-code')) return this.codeSheet();
-      else if (b.hasAttribute('data-pub')) return this.open('publish');
-      else if (b.hasAttribute('data-mine')) return void this.renderMine();
+      const d = b.dataset;
+      if (b.hasAttribute('data-pub')) return this.open('publish');
+      if (b.hasAttribute('data-mine')) return void this.renderMine();
+      const text = q.text;
+      this.storeQ = { tab: (d.tab as 'team') ?? q.tab, sort: 'trending', text, tag: d.tag, category: d.cat as StoreCategory | undefined, fav: b.hasAttribute('data-fav') && !q.fav };
       this.render();
     });
-    const page = await store().browse({ sort: q.sort, category: games ? undefined : q.category, section: q.section, tag: q.tag, favorites: q.fav, limit: 40 });
-    if (this.current !== 'store' || this.detail) return;
-    const grid = this.h(`<div class="bs-shop">${page.items.map((l) => this.cardHtml(l)).join('') || `<p class="bs-hint">${t('studio.storeEmpty', 'Nada nesta categoria ainda.')}</p>`}</div>`);
-    this.on(grid, '[data-id]', (b) => {
-      const l = page.items.find((x) => x.id === b.dataset.id);
-      if (l) {
-        this.detail = l;
-        this.render();
-      }
+    const inp = top.querySelector('input')!;
+    let timer = 0;
+    const go = () => {
+      clearTimeout(timer);
+      q.text = inp.value.trim() || undefined;
+      void this.fillStore(list);
+    };
+    inp.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(go, 450);
     });
-    // miniaturas das criações iniciais: geradas na hora (uma vez)
-    void this.fillThumbs(grid, page.items);
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key !== 'Enter') return;
+      // a entrada da equipe de revisão fica na mesma barra (quem não é não passa da senha)
+      if (inp.value.trim().toUpperCase() === 'ADM') return void ((inp.value = ''), clearTimeout(timer), (q.text = undefined), this.s.openReview());
+      inp.blur();
+      go();
+    });
+    await this.fillStore(list);
+  }
+
+  private storeSeq = 0;
+  /** resultados da vitrine (só esta parte muda enquanto se digita, para o teclado não fechar) */
+  private async fillStore(box: HTMLElement): Promise<void> {
+    const q = this.storeQ;
+    const seq = ++this.storeSeq;
+    const games = q.tab !== 'creations';
+    const section = games ? 'games' : 'creations';
+    const by = q.tab === 'creations' ? undefined : q.tab;
+    const old = () => seq !== this.storeSeq || !box.isConnected;
+    const shop = (l: StoreListing[], cls = '') => `<div class="bs-shop${cls}">${l.map((x, i) => this.cardHtml(x, cls ? i + 1 : 0)).join('')}</div>`;
+    const head = (ic: string, x: string) => `<h4 class="bs-shoph">${sicon(ic, 16)}${x}</h4>`;
+    let html: string;
+    let all: StoreListing[];
+    if (q.text) {
+      // o mesmo campo serve para nome e código; quem busca procura nas duas abas de jogos
+      const text = q.text;
+      const [byCode, a, b] = await Promise.all([
+        findCode(text),
+        store().browse({ sort: 'trending', section, by: games ? 'team' : undefined, text, limit: 24 }),
+        games ? store().browse({ sort: 'trending', section, by: 'players', text, limit: 24 }) : { items: [] },
+      ]);
+      if (old()) return;
+      all = [...(byCode ? [byCode] : []), ...a.items, ...b.items].filter((l, i, x) => x.findIndex((y) => y.id === l.id) === i);
+      html = all.length ? shop(all) : `<p class="bs-hint">${t('studio.code.gone', 'Não encontrado ou expirado')}</p>`;
+    } else if (games && !q.tag && !q.fav) {
+      const [top, news] = await Promise.all([store().browse({ sort: 'plays', section, by, limit: 10 }), store().browse({ sort: 'new', section, by, limit: 40 })]);
+      if (old()) return;
+      all = [...top.items, ...news.items];
+      html =
+        head('trophy', t('studio.top10', 'Top 10 mais jogados')) +
+        (top.items.length ? shop(top.items, ' top') : `<p class="bs-hint">${t('studio.top10.none', 'Ninguém jogou ainda. O primeiro jogo jogado aparece aqui.')}</p>`) +
+        head('star', t('studio.news', 'Novidades')) +
+        (news.items.length ? shop(news.items) : `<p class="bs-hint">${t('studio.storeEmpty', 'Nada nesta categoria ainda.')}</p>`);
+    } else {
+      const page = await store().browse({ sort: q.sort, section, by, tag: q.tag, category: q.category, favorites: q.fav, limit: 40 });
+      if (old()) return;
+      all = page.items;
+      html = all.length ? shop(all) : `<p class="bs-hint">${t('studio.storeEmpty', 'Nada nesta categoria ainda.')}</p>`;
+    }
+    // sem idade escolhida só aparece o que é para todos: dá para dizer a idade aqui mesmo
+    if (!controls.age) html = `<button class="bs-btn bs-agebtn" data-age>${ageTag(0)}${t('studio.age.ask', 'Mostrando só jogos para todos. Diga a idade para ver mais.')}</button>` + html;
+    box.innerHTML = html;
+    box.onclick = (e) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('[data-age]')) return void import('../../ui/touch/idade').then((m) => m.askAge(true, () => box.isConnected && this.render()));
+      const id = el.closest<HTMLElement>('[data-id]')?.dataset.id;
+      const l = id && all.find((x) => x.id === id);
+      if (!l) return;
+      this.detail = l;
+      this.render();
+    };
+    // miniaturas das criações da equipe: geradas na hora (uma vez)
+    void this.fillThumbs(box, all);
   }
 
   private thumbCache = new Map<string, string>();
   private async fillThumbs(grid: HTMLElement, items: StoreListing[]): Promise<void> {
     for (const l of items) {
-      if (l.thumb) continue;
+      if (l.thumb || l.game?.thumbs[0]) continue;
       let url = this.thumbCache.get(l.id);
       if (!url) {
         const r = await store().get(l.id);
@@ -992,19 +1057,19 @@ export class Panels {
         url = this.s.thumb(r.creation);
         this.thumbCache.set(l.id, url);
       }
-      const el = grid.querySelector<HTMLElement>(`[data-id="${l.id}"] .bs-thumb`);
-      if (el) el.style.backgroundImage = `url(${url})`;
+      for (const el of grid.querySelectorAll<HTMLElement>(`[data-id="${l.id}"] .bs-thumb`)) el.style.backgroundImage = `url(${url})`;
       await new Promise((r) => setTimeout(r, 0));
     }
   }
 
-  private cardHtml(l: StoreListing): string {
+  /** `rank` = posição no Top 10 (0 = fora dele). Contagem zerada não aparece. */
+  private cardHtml(l: StoreListing, rank = 0): string {
     const th = l.game?.thumbs[0] ?? l.thumb ?? this.thumbCache.get(l.id);
     if (l.game)
-      return `<button class="bs-item bs-gitem" data-id="${l.id}"><div class="bs-thumb" style="${th ? `background-image:url(${th})` : ''}"><i class="bs-tag">${sicon('play', 10)} ${l.plays}</i></div>
-      <b>${esc(l.official ? starterName(l.id, l.game.title) : l.game.title)}</b><small>${esc(l.author.name)} · ♥ ${l.likes} · ★ ${l.favorites ?? 0}</small></button>`;
+      return `<button class="bs-item bs-gitem" data-id="${l.id}"><div class="bs-thumb" style="${th ? `background-image:url(${th})` : ''}">${rank ? `<i class="bs-rank">${rank}</i>` : ''}${ageTag(l.age)}${l.plays ? `<i class="bs-tag">${sicon('play', 10)} ${l.plays}</i>` : ''}</div>
+      <b>${esc(l.official ? starterName(l.id, l.game.title) : l.game.title)}</b><small>${esc(l.author.name)}${l.likes ? ` · ♥ ${l.likes}` : ''}${l.game.tags[0] ? ' · ' + tagName(l.game.tags[0]) : ''}</small></button>`;
     return `<button class="bs-item" data-id="${l.id}"><div class="bs-thumb" style="${th ? `background-image:url(${th})` : ''}">${l.kind === 'map' ? `<i class="bs-tag">${kindName('map')}</i>` : l.kind === 'vehicle' ? `<i class="bs-tag v">${kindName('vehicle')}</i>` : ''}</div>
-      <b>${esc(l.official ? starterName(l.id, l.name) : l.name)}</b><small>${esc(l.author.name)} · ♥ ${l.likes}</small></button>`;
+      <b>${esc(l.official ? starterName(l.id, l.name) : l.name)}</b><small>${esc(l.author.name)}${l.likes ? ` · ♥ ${l.likes}` : ''}</small></button>`;
   }
 
   private async renderDetail(l: StoreListing): Promise<void> {
@@ -1018,16 +1083,24 @@ export class Panels {
     const isMap = this.s.editor.doc.kind === 'map';
     const shots = l.game?.thumbs.length ? l.game.thumbs : th ? [th] : [];
     const board = l.game ? await store().leaderboard(l.id) : [];
+    const row = (k: string, v: string) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     const d = this.h(`<div class="bs-detail">
-      <div class="bs-shots">${shots.map((u) => `<div class="bs-thumb big" style="background-image:url(${u})"></div>`).join('') || '<div class="bs-thumb big"></div>'}</div>
-      <h3>${esc(name)}</h3>
-      ${l.game ? `<p class="bs-gdesc">${esc(l.game.desc)}</p><div class="bs-chips">${l.game.tags.map((g) => `<span class="bs-gtag">${tagName(g)}</span>`).join('')}<span class="bs-gtag p">${t('studio.maxPlayers', 'até {n} jogadores', { n: l.game.maxPlayers })}</span></div>` : ''}
-      <p class="bs-by">${t('studio.by', 'por')} <b>${esc(l.author.name)}</b>${l.official ? ' ✓' : ''} · ${kindName(l.kind)} · ${l.parts} ${t('studio.partsWord', 'peças')}</p>
-      <p class="bs-stats">♥ ${l.likes} · ${t('studio.uses', '{n} usos', { n: l.uses })}${l.kind === 'map' ? ' · ' + t('studio.plays', '{n} partidas', { n: l.plays }) : ''}</p>
+      <div class="bs-sheettop"><div class="bs-shots">${shots.map((u) => `<div class="bs-thumb big" style="background-image:url(${u})"></div>`).join('') || '<div class="bs-thumb big"></div>'}</div>
+      <div><h3>${esc(name)}</h3>
+      <p class="bs-by">${t('studio.by', 'por')} <b>${esc(l.author.name)}</b>${l.official ? ' ✓' : ''}</p>
+      ${l.game ? `<p class="bs-gdesc">${esc(l.game.desc)}</p>` : ''}
       <div class="bs-row2">
         ${l.kind === 'map' ? `<button class="bs-btn bs-accent" data-a="play">${sicon('play', 18)}${t('studio.playMap', 'Jogar mapa')}</button>` : `<button class="bs-btn bs-accent" data-a="use">${sicon('mapadd', 18)}${isMap ? t('studio.useInMap', 'Usar no meu mapa') : t('studio.useInNewMap', 'Usar num mapa novo')}</button>`}
         <button class="bs-btn${l.liked ? ' on' : ''}" data-a="like">${sicon('heart', 18)}${l.liked ? t('studio.liked', 'Curtido') : t('studio.like', 'Curtir')}</button>
-      </div>
+      </div></div></div>
+      <dl class="bs-facts">
+        ${row(t('studio.age.label', 'Idade indicada'), ageTag(l.age))}
+        ${l.game ? row(t('studio.genre', 'Gênero'), l.game.tags.map((g) => `<span class="bs-gtag">${tagName(g)}</span>`).join('') || '-') : row(t('studio.type', 'Tipo'), kindName(l.kind))}
+        ${row(t('studio.look', 'Estilo'), lookName(l.look))}
+        ${l.kind === 'map' ? row(t('studio.playsWord', 'Jogadas'), String(l.plays)) : row(t('studio.usesWord', 'Usos'), String(l.uses))}
+        ${row(t('studio.likesWord', 'Curtidas'), String(l.likes))}
+        ${l.code ? row(t('studio.code.short', 'Código'), `<button class="bs-mini" data-a="code"><b>${l.code}</b>${sicon('copy', 14)}</button>`) : ''}
+      </dl>
       <div class="bs-row2">
         <button class="bs-btn${l.fav ? ' on' : ''}" data-a="fav">${sicon('fly', 18)}${l.fav ? t('studio.faved', 'Favorito') : t('studio.fav', 'Favoritar')}</button>
         <button class="bs-btn" data-a="share">${sicon('link', 18)}${t('studio.share', 'Compartilhar')}</button>
@@ -1050,6 +1123,11 @@ export class Panels {
         return;
       }
       if (a === 'report') return this.reportSheet(l);
+      if (a === 'code')
+        return void navigator.clipboard.writeText(l.code!).then(
+          () => notify(t('studio.code.copied', 'Código copiado'), { icon: 'check', kind: 'good' }),
+          () => notify(t('studio.codeFail', 'Não deu para copiar'), { icon: 'warning', kind: 'warn' }),
+        );
       if (a === 'fav') {
         l.fav = !l.fav;
         l.favorites = await store().favorite(l.id, l.fav);
@@ -1261,6 +1339,7 @@ export class Panels {
         <label>${t('studio.gameTitle', 'Título do jogo')}<input data-gt maxlength="32" value="${esc(doc.game?.title ?? doc.name)}"></label>
         <label>${t('studio.gameDesc', 'Como jogar')}<textarea data-gd maxlength="200" rows="3">${esc(doc.game?.desc ?? '')}</textarea></label>
         <div class="bs-chips">${GAME_TAGS.map((g) => `<button class="bs-chip${doc.game?.tags.includes(g) ? ' on' : ''}" data-gtag="${g}">${tagName(g)}</button>`).join('')}</div>
+        <div data-ratebox></div>
         <div class="bs-step"><span>${t('studio.players', 'Jogadores')}</span><button data-mp="-1">−</button><b data-mpv>${doc.game?.maxPlayers ?? 4}</b><button data-mp="1">+</button></div>
         <div class="bs-shots small">${this.s.thumbs3().map((u) => `<div class="bs-thumb" style="background-image:url(${u})"></div>`).join('')}</div>
         <p class="bs-hint">${t('studio.reviewHint', 'As 3 fotos são tiradas do seu mapa. Jogos passam por uma revisão de segurança antes de aparecer para todos.')}</p>
@@ -1275,6 +1354,20 @@ export class Panels {
     let mp = doc.game?.maxPlayers ?? 4;
     f.querySelector('[data-game]')?.addEventListener('change', (e) => {
       (f.querySelector('.bs-gform') as HTMLElement).hidden = !(e.target as HTMLInputElement).checked;
+    });
+    // idade indicada: três perguntas; a etiqueta muda na hora e o ADM confirma
+    const floor = rateFloor(doc);
+    const rate: Partial<AgeRate> = { ...doc.game?.rate };
+    const drawRate = () => {
+      const x = f.querySelector<HTMLElement>('[data-ratebox]');
+      if (!x) return;
+      const n = ageOf({ ...doc, game: { title: '', desc: '', tags: [], maxPlayers: 1, rate: { scare: 0, fight: 0, chat: 0, ...rate } } });
+      x.innerHTML = `${rateForm(rate, floor)}<p class="bs-hint">${ageTag(n)} ${t('studio.rate.hint', 'Idade indicada: {n}. A equipe confirma na revisão.', { n: ageName(n) })}</p>`;
+    };
+    drawRate();
+    this.on(f, '[data-rate]', (b) => {
+      Object.assign(rate, { [b.dataset.rate!]: Number(b.dataset.n) });
+      drawRate();
     });
     this.on(f, '[data-gtag]', (b) => {
       const g = b.dataset.gtag!;
@@ -1298,7 +1391,12 @@ export class Panels {
         const desc = (f.querySelector('[data-gd]') as HTMLTextAreaElement).value.trim();
         const bad = (x: string) => !!x && (!filterMessage(x).ok || filterMessage(x).filtered);
         if (!title || bad(title) || bad(desc)) return notify(t('studio.badName', 'Escolha outro nome'), { icon: 'warning', kind: 'warn' });
-        this.s.editor.change('game', () => (doc.game = { title, desc, tags: [...gtags], maxPlayers: mp }));
+        const full: AgeRate = { scare: rate.scare ?? floor.scare, fight: rate.fight ?? floor.fight, chat: rate.chat ?? floor.chat };
+        if ((['scare', 'fight', 'chat'] as const).some((k) => rate[k] === undefined && !floor[k])) {
+          f.querySelector('[data-ratebox]')!.scrollIntoView({ block: 'center' });
+          return notify(t('studio.rate.need', 'Responda as 3 perguntas da idade'), { icon: 'warning', kind: 'warn', key: 'rate' });
+        }
+        this.s.editor.change('game', () => (doc.game = { ...doc.game, title, desc, tags: [...gtags], maxPlayers: mp, rate: full }));
       }
       doc.thumbnail = th;
       await this.s.save(true);
@@ -1309,7 +1407,7 @@ export class Panels {
         sent();
         await markPublished(doc.id, tk.id);
         notify(tk.status === 'approved' ? t('studio.gamePublished', 'Seu jogo está nos Jogos da Comunidade!') : t('studio.gamePending', 'Enviado para revisão — avisamos quando aprovar'), { icon: 'party', kind: 'good' });
-        this.storeQ = { sort: 'new', section: 'games' };
+        this.storeQ = { tab: 'players', sort: 'new' };
         this.open('store');
         return;
       }
@@ -1322,12 +1420,12 @@ export class Panels {
       await markPublished(doc.id, r.listing.id);
       if (r.listing.review && r.listing.review !== 'approved') {
         notify(t('studio.pubPending', 'Enviado! Fica "Em análise" até a equipe aprovar — veja em Minhas publicações'), { icon: 'clock', kind: 'good' });
-        this.storeQ = { sort: 'new', section: 'creations' };
+        this.storeQ = { tab: 'creations', sort: 'new' };
         this.open('store');
         return;
       }
       notify(t('studio.published', 'Publicado na Loja de Criações!'), { icon: 'party', kind: 'good' });
-      this.storeQ = { sort: 'new', section: 'creations' };
+      this.storeQ = { tab: 'creations', sort: 'new' };
       this.open('store');
     });
   }

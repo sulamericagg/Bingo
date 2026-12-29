@@ -1,5 +1,5 @@
 /* ============================================================
- *  BLOOP STUDIO — criações iniciais feitas à mão (Equipe Bloop).
+ *  BLOOP STUDIO — criações iniciais feitas à mão (Team Ross).
  *  Aparecem na Loja de Criações (mock) e servem de exemplo de tudo que o
  *  editor faz: veículos com rodas/propulsor, juntas com motor, fichas de
  *  lógica, percurso com checkpoint/chegada e traços da Caneta 3D.
@@ -8,7 +8,7 @@ import { t } from '../i18n';
 import { FORMAT_VERSION, type Creation, type CreationKind, type Finish, type Joint, type LogicRule, type Part, type PartRole, type PhysMode, type PrimType, type Vec3, type WorldKind } from './format';
 import type { StoreCategory } from './store-api';
 
-export const TEAM = { id: 'bloop-team', name: 'Equipe Bloop' };
+export const TEAM = { id: 'bloop-team', name: 'Team Ross' };
 
 interface Extra {
   r?: Vec3;
@@ -385,7 +385,7 @@ function course(): Creation {
   b.add('box', [0, 2.06, -41], [3, 0.12, 3], b.m('#4fd67a', 'neon'), { role: 'goal' });
   b.add('cylinder', [-1.3, 3.5, -42.2], [0.14, 3, 0.14], b.m('#c8ccd8', 'metal'), { phys: 'none' });
   b.add('box', [-0.75, 4.6, -42.2], [1.0, 0.7, 0.05], b.m('#ffd34a'), { phys: 'none' });
-  b.c.game = { title: 'Percurso do Botão', desc: 'Pule nas plataformas, aperte o botão para abrir a porta e desvie do giratório até a chegada!', tags: ['obstaculos', 'aventura'], maxPlayers: 8 };
+  b.c.game = { title: 'Percurso do Botão', desc: 'Pule nas plataformas, aperte o botão para abrir a porta e desvie do giratório até a chegada!', tags: ['obstaculos', 'aventura'], maxPlayers: 8, rate: { scare: 0, fight: 0, chat: 0 } };
   return b.c;
 }
 
@@ -414,7 +414,7 @@ function coinHunt(): Creation {
     { id: 3, on: { k: 'every', sec: 1 }, body: [{ k: 'rotate', part: spinner, r: [0, 60, 0], t: 1 }] },
     { id: 4, on: { k: 'die' }, body: [{ k: 'say', text: 'Ai! Restam {lives} vidas' }] },
   ];
-  b.c.game = { title: 'Caça às Moedas', desc: 'Pule de plataforma em plataforma e pegue as 8 moedas sem cair na lava. 3 vidas!', tags: ['coleta', 'obstaculos'], maxPlayers: 4 };
+  b.c.game = { title: 'Caça às Moedas', desc: 'Pule de plataforma em plataforma e pegue as 8 moedas sem cair na lava. 3 vidas!', tags: ['coleta', 'obstaculos'], maxPlayers: 4, rate: { scare: 0, fight: 0, chat: 0 } };
   void coins;
   return b.c;
 }

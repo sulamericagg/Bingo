@@ -1,11 +1,12 @@
 /* ============================================================
  *  FAIXA DE IDADE — pergunta UMA vez (por ícones, dá para pular) e fica nos Ajustes.
  *  Serve só para a ergonomia dos controles (./ergo.ts): tamanho, posição, espaçamento,
- *  mira assistida. Não vai para servidor nenhum; fica em bw-controls junto das outras
- *  preferências de controle.
+ *  mira assistida, e para a Loja do Estúdio não mostrar jogos acima da idade. A idade não vai para
+ *  servidor nenhum; fica em bw-controls junto das outras preferências de controle. Os pedidos da
+ *  Loja levam só o teto da etiqueta (0, 7, 10 ou 13), que o servidor usa na hora e não guarda.
  *
  *    initAgeAsk()            — liga: pergunta na primeira entrada em jogo (bus 'host-open')
- *    askAge(force?)          — abre a pergunta agora (os Ajustes usam o seletor abaixo)
+ *    askAge(force?, done?)   — abre a pergunta agora; `done` = pedida pela Loja, avisa ao fechar
  *    agePicker(onPick?)      — a fileira de 5 cartões, para embutir (Ajustes)
  * ============================================================ */
 import { pushBack } from '../../core/back';
@@ -122,7 +123,7 @@ export function agePicker(onPick?: (b: Band) => void): HTMLElement {
 
 let open: HTMLElement | null = null;
 /** Abre a pergunta (uma vez só, a não ser com force). Devolve false se não abriu. */
-export function askAge(force = false): boolean {
+export function askAge(force = false, done?: () => void): boolean {
   if (open || (!force && controls.ageAsked)) return false;
   css();
   const root = document.createElement('div');
@@ -136,7 +137,7 @@ export function askAge(force = false): boolean {
   h.innerHTML = `<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M7 11V5.5a1.5 1.5 0 013 0V10m0 0V4a1.5 1.5 0 013 0v6m0 0V5.5a1.5 1.5 0 013 0V11m0 0V8.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1.6a6 6 0 01-4.6-2.2L4 15.2a1.6 1.6 0 012.5-2L7 13.8" fill="none" stroke="#5ef0ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span>`;
   h.querySelector('span')!.textContent = t('idade.title', 'Quantos anos você tem?');
   const p = document.createElement('p');
-  p.textContent = t('idade.why', 'É para os botões ficarem do tamanho da sua mão.');
+  p.textContent = done ? t('idade.why2', 'É para mostrar só os jogos da sua idade.') : t('idade.why', 'É para os botões ficarem do tamanho da sua mão.');
   const skip = document.createElement('button');
   skip.type = 'button';
   skip.className = 'tc-age-skip';
@@ -148,6 +149,7 @@ export function askAge(force = false): boolean {
     pop();
     setControl('ageAsked', true);
     root.remove();
+    done?.();
   };
   const cards = agePicker(() => window.setTimeout(close, 380));
   cards.querySelector<HTMLElement>(`[data-age=a7]`)?.setAttribute('data-nav-default', '');

@@ -54,3 +54,4 @@
 .rv-big{font:800 20px/1.1 ui-monospace,monospace;letter-spacing:1px;user-select:text;-webkit-user-select:text}
 .rv-codein{height:44px;border-radius:12px;border:2px solid #e2d8ff;padding:0 12px;font:inherit;font-weight:800;font-size:18px;letter-spacing:1px;text-transform:uppercase;color:#2a0b5c;min-width:0;width:100%;box-sizing:border-box;user-select:text;-webkit-user-select:text}
 @media (max-aspect-ratio:1/1){.rv-top{flex-wrap:wrap}.rv-main{grid-template-columns:1fr;grid-template-rows:auto 1fr}.rv-col1{max-height:30vh}.rv-mark{flex-direction:column}.rv-mtools{flex-direction:row}.rv-bar{top:calc(var(--edge-t,8px) + 50px);max-width:94%}}
+.rv-chip.on{background:#ff3fa3}

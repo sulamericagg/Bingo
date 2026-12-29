@@ -15,6 +15,32 @@ export type UgcVis = 'public' | 'private';
 /** Código que se digita para abrir: `K7QM2PXA` ou `K7QM2PXA-V2`. */
 export const UGC_CODE_RE = /^([A-Z0-9]{8})(?:-?V([1-9]\d{0,4}))?$/;
 
+/** Gêneros dos jogos (o autor escolhe até 5) */
+export const GAME_TAGS = ['corrida', 'obstaculos', 'fisica', 'captura', 'enigma', 'festa', 'aventura', 'coleta', 'terror', 'tiro', 'magnata', 'historia', 'sobrevivencia'] as const;
+
+/**
+ * Jogos e criações da equipe que já vêm no app (src/studio/starters.ts). O servidor só guarda as contagens deles.
+ * A ordem não muda: é dela que sai o código (`ROSS0001`…; os códigos sorteados nunca têm o 0).
+ */
+export const TEAM_ITEMS = [
+  'st_course', 'st_coins', 'st_rampark',
+  'st_car', 'st_kart', 'st_rocket', 'st_truck', 'st_house', 'st_treehouse', 'st_tower', 'st_bridge', 'st_catapult', 'st_seesaw', 'st_windmill', 'st_elevator', 'st_chair', 'st_table', 'st_lamp', 'st_tree', 'st_pine', 'st_fountain', 'st_doodle',
+] as const;
+export const teamCode = (id: string): string => {
+  const i = (TEAM_ITEMS as readonly string[]).indexOf(id);
+  return i < 0 ? '' : 'ROSS' + String(i + 1).padStart(4, '0');
+};
+export const teamByCode = (code: string): string => (/^ROSS\d{4}$/.test(code) ? TEAM_ITEMS[Number(code.slice(4)) - 1] ?? '' : '');
+/** Contagens reais de um item da equipe */
+export interface TeamCount {
+  likes: number;
+  uses: number;
+  plays: number;
+  favs: number;
+  liked?: boolean;
+  fav?: boolean;
+}
+
 export const UGC = {
   /** JSON da criação (sem compressão) — igual a LIMITS.bytes do formato */
   maxCreationBytes: 512 * 1024,

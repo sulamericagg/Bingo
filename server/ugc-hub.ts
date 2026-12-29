@@ -23,7 +23,7 @@
  * Contagens e tetos ficam aqui (atômicos, sem gastar escritas do KV). Métodos síncronos = sem corrida.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { UGC, UGC_CODE_RE, type UgcFile, type UgcReviewNote, type UgcStatus, type UgcType, type UgcVersionInfo, type UgcVersionStatus, type UgcVis } from '../shared/ugc';
+import { TEAM_ITEMS, UGC, UGC_CODE_RE, type TeamCount, type UgcFile, type UgcReviewNote, type UgcStatus, type UgcType, type UgcVersionInfo, type UgcVersionStatus, type UgcVis } from '../shared/ugc';
 import { brDay } from './admin-hub';
 import { freeCode, setupUgc } from './ugc-schema';
 import { randomId, randomString } from './util';
@@ -34,6 +34,9 @@ export interface ItemMeta {
   worldKind?: string;
   /** Jogo da Comunidade */
   game?: { title: string; desc: string; tags: string[]; maxPlayers: number };
+  /** idade que saiu das respostas do autor e do conteúdo (o ADM confirma) e estilo visual */
+  age?: number;
+  look?: string;
   /** filme: duração (s) e modo */
   dur?: number;
   mode?: string;
@@ -72,6 +75,8 @@ export interface Viewer {
   pid: string;
   proven: boolean;
   mod?: boolean;
+  /** até que idade indicada pode ver; sem dizer = só o que é para todos */
+  age?: number;
 }
 
 type Row = {
@@ -104,8 +109,9 @@ type Row = {
   live: number;
   lastv: number;
   pend: number;
+  age: number;
 };
-type VRow = Pick<Row, 'id' | 'title' | 'descr' | 'category' | 'kind' | 'tags' | 'meta' | 'thumbs' | 'flags' | 'created' | 'reason' | 'reviewed' | 'reviewer'> & { v: number; kv: string; sum: string; status: UgcVersionStatus };
+type VRow = Pick<Row, 'id' | 'title' | 'descr' | 'category' | 'kind' | 'tags' | 'meta' | 'thumbs' | 'flags' | 'created' | 'reason' | 'reviewed' | 'reviewer'> & { v: number; kv: string; sum: string; status: UgcVersionStatus; age: number };
 /** o mesmo UgcFile, como linha do banco (o SQL do Worker não aceita interface) */
 type FileRow = Pick<UgcFile, keyof UgcFile>;
 type Att = UgcFile & { rid: string; item: string; v: number; by: string; t: number };
@@ -140,16 +146,22 @@ export interface ListingOut {
   v?: number;
   live?: number;
   vis?: UgcVis;
+  /** idade indicada (0 = todos) e estilo visual */
+  age: number;
+  look?: string;
 }
 
 export interface BrowseIn {
-  sort: 'trending' | 'new' | 'top';
+  /** plays = mais jogados: só entra quem já foi jogado */
+  sort: 'trending' | 'new' | 'top' | 'plays';
   section?: 'games' | 'creations';
   tag?: string;
   category?: string;
   kind?: string;
   text?: string;
   favorites?: boolean;
+  /** idade máxima de quem olha */
+  age: number;
   limit: number;
   offset: number;
 }
@@ -157,9 +169,12 @@ export interface BrowseIn {
 export type Grant = { pid: string; coins: number } | null;
 
 const DAY = 86_400_000;
-const COLS = 'id, type, author, aid, aname, title, descr, category, kind, tags, meta, thumbs, status, reason, flags, created, updated, reviewed, reviewer, likes, uses, plays, favs, reports, code, vis, live, lastv, pend';
-const VCOLS = 'id, v, kv, sum, title, descr, category, kind, tags, meta, thumbs, flags, created, status, reason, reviewed, reviewer';
+const COLS = 'id, type, author, aid, aname, title, descr, category, kind, tags, meta, thumbs, status, reason, flags, created, updated, reviewed, reviewer, likes, uses, plays, favs, reports, code, vis, live, lastv, pend, age';
+const VCOLS = 'id, v, kv, sum, title, descr, category, kind, tags, meta, thumbs, flags, created, status, reason, reviewed, reviewer, age';
 
+/** Idade que vale: a confirmada pelo ADM ou, antes disso, a que saiu das respostas do autor. */
+const ageFor = (r: { age: number; meta: string }): number => (r.age >= 0 ? r.age : ((JSON.parse(r.meta) as ItemMeta).age ?? 0));
+const isTeam = (id: string) => (TEAM_ITEMS as readonly string[]).includes(id);
 /** Aberta para todo mundo: tem versão aprovada no ar e o autor não a deixou particular. */
 const isPub = (r: { status: string; vis: string }): boolean => r.status === 'approved' && r.vis !== 'private';
 /** URL relativa da miniatura (o app prefixa a base da API). O `v` troca quando a versão no ar troca (cache de 1 dia). */
@@ -221,8 +236,8 @@ export class UgcHub extends DurableObject<Env> {
     const x = this.ver(id, live || last)!;
     const status: UgcStatus = live ? (hidden ? 'hidden' : 'approved') : x.status === 'pending' ? 'pending' : 'rejected';
     sql.exec(
-      `UPDATE items SET title = ?, descr = ?, category = ?, kind = ?, tags = ?, meta = ?, thumbs = ?, flags = ?, status = ?, reason = ?, reviewed = ?, reviewer = ?, live = ?, lastv = ?, pend = ?, updated = ? WHERE id = ?`,
-      x.title, x.descr, x.category, x.kind, x.tags, x.meta, x.thumbs, x.flags, status, hidden ? reason : x.reason, x.reviewed, x.reviewer, live, last, pend, Date.now(), id,
+      `UPDATE items SET title = ?, descr = ?, category = ?, kind = ?, tags = ?, meta = ?, thumbs = ?, flags = ?, status = ?, reason = ?, reviewed = ?, reviewer = ?, live = ?, lastv = ?, pend = ?, age = ?, updated = ? WHERE id = ?`,
+      x.title, x.descr, x.category, x.kind, x.tags, x.meta, x.thumbs, x.flags, status, hidden ? reason : x.reason, x.reviewed, x.reviewer, live, last, pend, ageFor(x), Date.now(), id,
     );
   }
 
@@ -247,7 +262,9 @@ export class UgcHub extends DurableObject<Env> {
       plays: r.plays,
       created: r.created,
       favorites: r.favs,
+      age: ageFor(r),
     };
+    if (meta.look) o.look = meta.look;
     if (meta.worldKind) o.worldKind = meta.worldKind;
     if (meta.game) o.game = { ...meta.game, thumbs: tUrls };
     if (meta.dur) o.dur = meta.dur;
@@ -351,8 +368,9 @@ export class UgcHub extends DurableObject<Env> {
 
   browse(q: BrowseIn, pid: string): { items: ListingOut[]; next?: string } {
     const sql = this.ctx.storage.sql;
-    const w = [`i.type = 'criacao'`, `i.status = 'approved'`, `i.vis != 'private'`];
-    const a: unknown[] = [];
+    const w = [`i.type = 'criacao'`, `i.status = 'approved'`, `i.vis != 'private'`, 'i.age <= ?'];
+    const a: unknown[] = [q.age];
+    if (q.sort === 'plays') w.push('i.plays > 0');
     if (q.category) w.push('i.category = ?'), a.push(q.category);
     if (q.kind) w.push('i.kind = ?'), a.push(q.kind);
     if (q.text) w.push('(i.title LIKE ? OR i.aname LIKE ?)'), a.push('%' + q.text + '%', '%' + q.text + '%');
@@ -362,7 +380,7 @@ export class UgcHub extends DurableObject<Env> {
     const join = q.favorites ? 'JOIN favs f ON f.id = i.id AND f.pid = ?' : '';
     if (q.favorites) a.unshift(pid);
     // candidatos (os 800 mais novos que batem o filtro); a ordem "Em alta" é calculada aqui
-    let rows = sql.exec<Row>(`SELECT ${COLS.split(', ').map((c) => 'i.' + c).join(', ')} FROM items i ${join} WHERE ${w.join(' AND ')} ORDER BY i.created DESC LIMIT 800`, ...a).toArray();
+    let rows = sql.exec<Row>(`SELECT ${COLS.split(', ').map((c) => 'i.' + c).join(', ')} FROM items i ${join} WHERE ${w.join(' AND ')} ORDER BY ${q.sort === 'plays' ? 'i.plays DESC, i.likes DESC, ' : ''}i.created DESC LIMIT 800`, ...a).toArray();
     const now = Date.now();
     // Em alta: (curtidas + usos×2 + partidas + 1) / (1 + idade em semanas)^0.9 — o novo sobe rápido, o velho cai devagar
     const hot = (r: Row) => (r.likes + r.uses * 2 + r.plays + 1) / Math.pow(1 + (now - r.created) / DAY / 7, 0.9);
@@ -401,7 +419,7 @@ export class UgcHub extends DurableObject<Env> {
     if (!r || r.type !== 'criacao') return null;
     const all = !!who.mod || (who.proven && r.author === who.pid);
     v ||= who.mod ? r.pend || r.live || r.lastv : r.live || r.lastv;
-    if (!all && !(isPub(r) && v === r.live)) return null;
+    if (!all && !(isPub(r) && v === r.live && r.age <= (who.age ?? 0))) return null;
     const x = this.ver(r.id, v);
     if (!x) return null;
     const pid = who.pid;
@@ -473,6 +491,7 @@ export class UgcHub extends DurableObject<Env> {
   /** Curtir/descurtir. Autocurtida é ignorada. Só a PRIMEIRA curtida de cada pessoa rende moedas (trusted). */
   like(id: string, pid: string, on: boolean, trusted: boolean): { likes: number; liked: boolean; grant: Grant } | null {
     const sql = this.ctx.storage.sql;
+    if (isTeam(id)) return { likes: this.teamMark('likes', id, pid, on), liked: on, grant: null };
     const r = this.row(id);
     if (!r || !isPub(r)) return null;
     if (r.author === pid) return { likes: r.likes, liked: false, grant: null };
@@ -490,8 +509,33 @@ export class UgcHub extends DurableObject<Env> {
     return { likes: this.row(id)!.likes, liked: on, grant };
   }
 
+  /** Item da equipe: soma ou tira 1 na contagem (mesmas regras: uma vez por pessoa). */
+  private teamAdd(id: string, col: 'likes' | 'uses' | 'plays' | 'favs', n: number): number {
+    return this.ctx.storage.sql.exec<{ n: number }>(`INSERT INTO team (id, ${col}) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET ${col} = MAX(0, ${col} + ?) RETURNING ${col} AS n`, id, Math.max(0, n), n).one().n;
+  }
+  private teamMark(col: 'likes' | 'favs', id: string, pid: string, on: boolean): number {
+    const sql = this.ctx.storage.sql;
+    const had = sql.exec(`SELECT 1 FROM ${col} WHERE id = ? AND pid = ?${col === 'likes' ? ' AND onn = 1' : ''}`, id, pid).toArray().length > 0;
+    if (on && !had) sql.exec(col === 'likes' ? 'INSERT INTO likes (id, pid, onn, t) VALUES (?, ?, 1, ?) ON CONFLICT(id, pid) DO UPDATE SET onn = 1' : 'INSERT INTO favs (id, pid, t) VALUES (?, ?, ?)', id, pid, Date.now());
+    if (!on && had) sql.exec(`DELETE FROM ${col} WHERE id = ? AND pid = ?`, id, pid);
+    return this.teamAdd(id, col, on === had ? 0 : on ? 1 : -1);
+  }
+  /** Contagens reais dos itens da equipe; quem não tem linha nunca foi jogado nem curtido. */
+  team(pid: string): Record<string, TeamCount> {
+    const sql = this.ctx.storage.sql;
+    const out: Record<string, TeamCount> = {};
+    for (const { id, ...n } of sql.exec<{ id: string; likes: number; uses: number; plays: number; favs: number }>('SELECT id, likes, uses, plays, favs FROM team').toArray()) out[id] = n;
+    if (!pid) return out;
+    for (const id of Object.keys(out)) {
+      if (sql.exec('SELECT 1 FROM likes WHERE id = ? AND pid = ? AND onn = 1', id, pid).toArray().length) out[id].liked = true;
+      if (sql.exec('SELECT 1 FROM favs WHERE id = ? AND pid = ?', id, pid).toArray().length) out[id].fav = true;
+    }
+    return out;
+  }
+
   favorite(id: string, pid: string, on: boolean): number {
     const sql = this.ctx.storage.sql;
+    if (isTeam(id)) return this.teamMark('favs', id, pid, on);
     const r = this.row(id);
     if (!r || !isPub(r)) return 0;
     const had = sql.exec('SELECT 1 FROM favs WHERE id = ? AND pid = ?', id, pid).toArray().length > 0;
@@ -505,6 +549,11 @@ export class UgcHub extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     const r = this.row(id);
     const none = { counted: false, authorCoins: 0, grant: null };
+    if (isTeam(id)) {
+      if (!sql.exec('INSERT OR IGNORE INTO uses (id, pid, kind, day, t) VALUES (?, ?, ?, ?, ?)', id, pid, kind, kind === 'play' ? brDay(Date.now()) : '-', Date.now()).rowsWritten) return none;
+      this.teamAdd(id, kind === 'play' ? 'plays' : 'uses', 1);
+      return { ...none, counted: true };
+    }
     if (!r || !isPub(r) || r.author === pid) return none;
     const day = kind === 'play' ? brDay(Date.now()) : '-';
     if (!sql.exec('INSERT OR IGNORE INTO uses (id, pid, kind, day, t) VALUES (?, ?, ?, ?, ?)', id, pid, kind, day, Date.now()).rowsWritten) return none;
@@ -655,6 +704,7 @@ export class UgcHub extends DurableObject<Env> {
       plays: r.plays,
       reports: r.reports,
       authorBanned: this.isBanned(r.author),
+      age: ageFor(r),
     };
   }
 
@@ -684,7 +734,7 @@ export class UgcHub extends DurableObject<Env> {
    *   hidden    tira do ar a versão no ar, sem recusá-la     pending  devolve para a fila
    * O autor recebe a resposta no sino (menos `pending`), com os anexos.
    */
-  review(q: { id: string; v?: number; status: UgcStatus; reason: string; reviewer: string; attach?: string[]; back?: number }):
+  review(q: { id: string; v?: number; status: UgcStatus; reason: string; reviewer: string; attach?: string[]; back?: number; age?: number }):
     | { ok: true; type: UgcType; prev: UgcStatus; author: string; live: number; rid: string }
     | { ok: false; error: 'not_found' | 'need_v' | 'not_live' | 'bad_back' | 'bad_attach' } {
     const sql = this.ctx.storage.sql;
@@ -709,6 +759,8 @@ export class UgcHub extends DurableObject<Env> {
         live = q.status === 'approved' ? v : back || (r.live === v && q.status !== 'hidden' ? 0 : r.live);
         // "tirar do ar" não muda a versão: ela segue aprovada e pode voltar
         if (q.status !== 'hidden') sql.exec('UPDATE versions SET status = ?, reason = ?, reviewed = ?, reviewer = ? WHERE id = ? AND v = ?', q.status, q.status === 'approved' ? '' : q.reason, now, q.reviewer, r.id, v);
+        // aprovar confirma a idade: a que o ADM escolheu ou a que saiu das respostas
+        if (q.status === 'approved') sql.exec('UPDATE versions SET age = ? WHERE id = ? AND v = ?', q.age ?? ageFor(x!), r.id, v);
         const hidden = q.status === 'hidden' || (r.status === 'hidden' && q.status !== 'approved' && !back);
         this.sync(r.id, live, hidden, q.status === 'hidden' ? q.reason : r.reason);
         if (hidden) live = 0;

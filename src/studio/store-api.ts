@@ -6,19 +6,20 @@
  *  aplicada de verdade no servidor).
  * ============================================================ */
 import type { Creation, CreationKind } from './format';
-import { UGC } from '../../shared/ugc';
+import { UGC, type GAME_TAGS } from '../../shared/ugc';
+import type { Look } from './format';
+
+export { GAME_TAGS } from '../../shared/ugc';
 
 export type StoreCategory = 'vehicles' | 'buildings' | 'nature' | 'gadgets' | 'furniture' | 'maps' | 'art';
 export const STORE_CATEGORIES: StoreCategory[] = ['vehicles', 'buildings', 'nature', 'gadgets', 'furniture', 'maps', 'art'];
-export type StoreSort = 'trending' | 'new' | 'top';
+export type StoreSort = 'trending' | 'new' | 'top' | 'plays';
 
 export interface StoreAuthor {
   id: string;
   name: string;
 }
 
-/** Etiquetas dos Jogos da Comunidade */
-export const GAME_TAGS = ['corrida', 'obstaculos', 'fisica', 'captura', 'enigma', 'festa', 'aventura', 'coleta'] as const;
 export type GameTag = (typeof GAME_TAGS)[number];
 
 /** Mapa publicado como JOGO: título/descrição/etiquetas + 3 fotos tiradas do mapa. */
@@ -88,6 +89,9 @@ export interface StoreListing {
   vis?: 'public' | 'private';
   /** é minha (servidor) */
   own?: boolean;
+  /** idade indicada (0 = todos) e estilo visual (ausente = infantil) */
+  age?: number;
+  look?: Look;
 }
 
 export interface BrowseQuery {
@@ -95,6 +99,8 @@ export interface BrowseQuery {
   /** 'games' = Jogos da Comunidade; 'creations' = peças para usar no mapa */
   section?: 'games' | 'creations';
   tag?: string;
+  /** 'team' = feitos pela equipe; 'players' = feitos por jogadores; sem dizer = todos */
+  by?: 'team' | 'players';
   /** só os meus favoritos */
   favorites?: boolean;
   category?: StoreCategory;

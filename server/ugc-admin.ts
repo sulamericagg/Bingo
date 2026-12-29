@@ -3,6 +3,7 @@
  * Toda ação que muda algo cai no Registro (adminGate em index.ts) com o nome de quem fez ("mod:<nome>#…").
  */
 import { UGC, type UgcStatus } from '../shared/ugc';
+import { AGES } from '../src/studio/format';
 import { requireAdmin } from './auth';
 import { readMedia } from './media';
 import { notifyReview } from './push';
@@ -137,6 +138,7 @@ export async function handleUgcAdmin(req: Request, env: Env, url: URL, ctx: Exec
       reviewer: s.who + (s.role === 'mod' ? ' (moderador)' : ''),
       attach: Array.isArray(body.attach) ? body.attach.slice(0, 20).map(String) : [],
       back: whole(body.back),
+      age: AGES.find((x) => x === body.age),
     });
     if (!r.ok) throw new HttpError(REVIEW_ERR[r.error][0], r.error, REVIEW_ERR[r.error][1]);
     if (r.type === 'filme') await syncTv(env, m[1], status);

@@ -36,7 +36,7 @@ import { cavaMake } from './cava-ai';
 import { adminHub } from './admin-hub';
 import { sessionWho } from './auth';
 import { purchaseReport } from './purchases';
-import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarnings, ugcFav, ugcGet, ugcLike, ugcMine, ugcOpen, ugcPublish, ugcReport, ugcReviewFile, ugcReviewOk, ugcReviews, ugcScore, ugcThumb, ugcUnpublish, ugcUse, ugcVersions, ugcVisibility } from './ugc';
+import { tvFilm, tvNow, tvSubmit, tvVote, tvVoted, ugcBoard, ugcBrowse, ugcEarnings, ugcFav, ugcGet, ugcLike, ugcMine, ugcOpen, ugcPublish, ugcReport, ugcReviewFile, ugcReviewOk, ugcReviews, ugcScore, ugcTeam, ugcThumb, ugcUnpublish, ugcUse, ugcVersions, ugcVisibility } from './ugc';
 import { handleUgcAdmin } from './ugc-admin';
 import { cacaTile } from './caca-tiles';
 import { handleGames } from './games';
@@ -153,6 +153,7 @@ const PUBLIC: Record<string, PublicHandler> = {
   // Loja de Criações do Bloop Studio + TV Bloop (docs/LOJA-TV.md)
   'POST /api/ugc/publish': ugcPublish,
   'GET /api/ugc/browse': ugcBrowse,
+  'GET /api/ugc/team': ugcTeam,
   'GET /api/ugc/get': ugcGet,
   'GET /api/ugc/open': ugcOpen,
   'GET /api/ugc/versions': ugcVersions,
