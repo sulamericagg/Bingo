@@ -1,6 +1,7 @@
 /* ============================================================
  *  GENTE — QUEM É: a pessoa inteira em poucos números. Daqui saem corpo, rosto, pele, cabelo e roupa.
  * ============================================================ */
+import type { Kit } from './kit';
 export type Sex = 'm' | 'f';
 /** traços do rosto e do corpo, de -1 a 1 (ver TARGETS em scripts/people/recipes.py) */
 export type Traits = Record<string, number>;
@@ -34,8 +35,11 @@ export interface Look {
   brow: { id: number; color: string };
   /** barba: 0 a 1 por parte; `len` em metros */
   beard?: { color: string; grey?: number; mous?: number; chin?: number; side?: number; stubble?: number; len?: number };
-  cap?: { a: string; b: string; c: string };
+  /** `escudo`: o brasão da nossa polícia rodoviária no lugar do bordado */
+  cap?: { a: string; b: string; c: string; escudo?: boolean };
   wear: Cloth[];
+  /** roupa de trabalho na estrada: colete, capacete, cinto, mochila… (kit.ts) */
+  kit?: Kit;
   /** queimado de sol nos braços e pelo no antebraço, de 0 a 1 (sem dizer, sai da idade e do sexo) */
   sun?: number;
   arms?: number;

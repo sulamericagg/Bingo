@@ -18,6 +18,8 @@ export interface ActO {
   /** velocidade de andar (m/s) */
   speed?: number;
 }
+/** pálpebra de cima cobrindo a beirada da íris: atento, nem arregalado nem sonolento */
+export const LID = 0.15;
 const S = Math.sin;
 const C = Math.cos;
 
@@ -311,15 +313,21 @@ export class Actor {
     const ek = 1 - Math.exp(-dt * 26);
     this.eye.x += (Math.max(-0.42, Math.min(0.42, this.want.x - this.yaw)) - this.eye.x) * ek;
     this.eye.y += (Math.max(-0.3, Math.min(0.3, this.want.y - this.pit)) - this.eye.y) * ek;
-    for (const n of ['eyeL', 'eyeR']) p.bone[n].rotation.set(-this.eye.y, this.eye.x, 0);
+    // os dois olhos convergem no mesmo ponto: o alvo, ou um ponto a metro e meio
+    const far = this.look ? Math.max(0.5, p.root.worldToLocal(this.look.clone()).distanceTo(rig.point('head'))) : 1.5;
+    const vg = Math.atan((p.joint.eyeL.at[0] - p.joint.eyeR.at[0]) / 2 / far);
+    p.bone.eyeL.rotation.set(-this.eye.y, this.eye.x - vg, 0);
+    p.bone.eyeR.rotation.set(-this.eye.y, this.eye.x + vg, 0);
     // piscar, sorrir, falar
     const f = p.face;
     this.wink -= dt;
     if (this.wink < -0.2) this.wink = this.rnd() < 0.15 ? 0.12 : 1.6 + this.rnd() * 3.6;
     const w = this.wink < 0 ? S(Math.min(1, -this.wink / 0.17) * Math.PI) : 0;
-    f.blinkL = f.blinkR = Math.max(w, 0.07, Math.max(0, -this.eye.y - this.pit * 0.3) * 0.7);
+    const lid = LID + Math.max(0, -this.eye.y - this.pit * 0.3) * 0.7 - Math.max(0, this.eye.y) * 0.25;
+    f.blinkL = Math.max(w, lid);
+    f.blinkR = Math.max(w, lid + 0.02);
     f.smile += (this.smile - f.smile) * (dt ? Math.min(1, dt * 5) : 1);
-    f.squint = this.smile * 0.36;
+    f.squint = 0.2 + this.smile * 0.3;
     if (this.act === 'falar') {
       const e = 0.5 + 0.5 * S(this.t * 1.7) * S(this.t * 0.9 + 2);
       f.open = Math.max(0, S(this.t * 13) * 0.55 + S(this.t * 8.3) * 0.45) * 0.42 * (0.35 + e);

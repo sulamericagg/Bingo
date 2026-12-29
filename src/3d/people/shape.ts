@@ -5,6 +5,8 @@
  * ============================================================ */
 import { cards } from './beard';
 import { capGeo } from './cap';
+import { fios } from './fios';
+import { bordaCapacete, kit, vestir, type KitR } from './kit';
 import type { Pack, Piece } from './data';
 import type { Look } from './look';
 
@@ -45,6 +47,10 @@ export interface Shape {
   height: number;
   /** pontos da base já na forma da pessoa (para prender coisas) */
   base: Float32Array;
+  /** onde nasce cabelo e sobrancelha: quanto pintar de raiz na pele */
+  raiz?: (p: [number, number, number]) => [number, number];
+  /** desenhos e tinta da roupa de trabalho */
+  kit?: KitR;
 }
 const cl = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v));
 
@@ -52,19 +58,20 @@ const cl = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v));
 export function weights(l: Look): [string, number][] {
   const o: [string, number][] = [];
   const s = l.sex;
-  const old = cl((l.age - 25) / 62);
+  const old = cl((l.age - 25) / 62), kid = cl((20 - l.age) / 10);
   const mus = cl(l.muscle);
   const w = cl(l.weight);
-  for (const [a, k] of [['y', 1 - old], ['o', old]] as const) {
+  for (const [a, k] of [['y', 1 - old - kid], ['o', old], ['c', kid]] as const) {
     if (k < 0.01) continue;
     (['ca', 'af', 'as'] as const).forEach((r, i) => o.push([`${r}-${s}-${a}`, k * l.mix[i]]));
     const min = cl(1 - w * 2);
     const max = cl(w * 2 - 1);
     const avg = 1 - min - max;
+    if (a === 'c') { o.push([`u-${s}-c-vi`, k * min], [`u-${s}-c-vv`, k * avg], [`u-${s}-c-va`, k * max]); continue; }
     o.push([`u-${s}-${a}-vi`, k * min], [`u-${s}-${a}-vv`, k * avg * (1 - mus)], [`u-${s}-${a}-va`, k * max * (1 - mus)], [`u-${s}-${a}-av`, k * avg * mus], [`u-${s}-${a}-aa`, k * max * mus]);
   }
   const h = l.height - (s === 'm' ? 1.74 : 1.62);
-  o.push([`h-${s}-${h < 0 ? 'min' : 'max'}`, cl(Math.abs(h) * 1.6, 0, 0.35)]);
+  o.push([`h-${s}-${h < 0 ? 'min' : 'max'}`, cl(Math.abs(h) * 1.6, 0, 0.35) * (1 - kid)]);
   for (const [n, v] of Object.entries(l.traits)) o.push(v < 0 ? [n + '-', -v] : [n + '+', v]);
   return o.filter((q) => q[1] > 0.004);
 }
@@ -268,7 +275,6 @@ function cuff(limb: { a: V3; d: V3; L: number; s: string }, roll: number, skin: 
 export function pieces(l: Look, arms = false): string[] {
   if (arms) return ['hands', 'arms', (l.wear.find((w) => w.roll !== undefined) ?? l.wear[0]).id];
   const n = ['head', 'hands', 'trunk', 'mouth', 'eyes', 'teeth', 'lashes', `brow${l.brow.id}`, ...l.wear.map((w) => w.id)];
-  if (l.hair) n.push(l.hair.id);
   return n;
 }
 /** `arms`: só ombro, braço e mão, para a primeira pessoa */
@@ -382,6 +388,10 @@ export function build(P: Pack, l: Look, arms = false): Shape {
     }
   }
 
+  // roupa de trabalho: camisa para dentro, bermuda
+  const vest = arms ? null : vestir(l, list, placed, joints);
+  if (vest) for (let v = 0; v < hide.length; v++) if (hide[v] && vest.pele(b[v * 3 + 1])) hide[v] = 0;
+
   // o corpo coberto encolhe um pouco, para a pele não furar o pano
   for (const p of list) if (p.body) {
     const q = placed.get(p)!, bi = p.bi;
@@ -409,14 +419,17 @@ export function build(P: Pack, l: Look, arms = false): Shape {
       const cut = Uint8Array.from({ length: p.n }, (_, i) => { const [t, r] = along(q[i * 3], q[i * 3 + 1], q[i * 3 + 2]); return t > roll && r < 0.14 ? 1 : 0; });
       ix = ix.map((a) => keep(a, (v) => !cut[pi[v]]));
     }
+    const corte = vest?.corta.get(p.id);
+    if (corte) ix = ix.map((a) => { const o: number[] = []; for (let i = 0; i < a.length; i += 3) if (!(corte[pi[a[i]]] && corte[pi[a[i + 1]]] && corte[pi[a[i + 2]]])) o.push(a[i], a[i + 1], a[i + 2]); return Uint16Array.from(o); });
     const face = p.id === 'head' || p.kind === 'mouth' || p.kind === 'teeth' || p.id === 'lashes' || p.id.startsWith('brow');
     const kind = p.kind === 'skin' ? KIND.skin : p.kind === 'eye' ? KIND.eye : p.kind === 'mouth' || p.kind === 'teeth' ? KIND.mouth : p.kind === 'hair' ? KIND.hair : KIND.cloth;
     if (p.id === 'oculos') uv.fill(0.5); // uma cor só
-    if (p.kind === 'eye') eyeNormals(q, nor, joints);
+    let shade: Float32Array | undefined;
+    if (p.kind === 'eye') { eyeNormals(q, nor, joints); shade = eyeShade(q, joints); }
     parts.push({
       id: p.id, tile: p.id, hair: p.kind === 'hair', kind,
       rough: p.id === 'oculos' ? 0.3 : p.id === 'shoes' || p.id.startsWith('bota') ? 0.5 : p.kind === 'cloth' ? 0.92 : p.kind === 'teeth' ? 0.3 : p.id === 'arms' || p.id === 'trunk' ? 0.72 : p.id === 'hands' ? 0.64 : 0.5,
-      pos: pick3(q, pi), nor: pick3(nor, pi), uv, si: pick4(p.si, pi), sw: pick4(p.sw, pi), ix,
+      pos: pick3(q, pi), nor: pick3(nor, pi), uv, si: pick4(p.si, pi), sw: pick4(p.sw, pi), ix, ao: shade && Float32Array.from(pi, (v) => shade![v]),
       morph: face ? md.map((m) => { const r = pick3(bind(p, m, false), pi); return r.some((v) => Math.abs(v) > 1e-5) ? r : null; }) : undefined,
     });
   }
@@ -429,9 +442,9 @@ export function build(P: Pack, l: Look, arms = false): Shape {
     // a camisa fica inteira: quem olha para baixo vê o próprio peito, não uma manga cortada
     return { parts: parts.map(compact), joints, height: l.height, base: b };
   }
-  // cílio de baixo quase não se vê em homem
+  // cílio de baixo quase não se vê
   const la = parts.find((p) => p.id === 'lashes');
-  if (la && l.sex === 'm') la.ix = la.ix.map((a) => {
+  if (la) la.ix = la.ix.map((a) => {
     const y = joints.find((j) => j.n === 'eyeL')!.at[1];
     const o: number[] = [];
     for (let i = 0; i < a.length; i += 3) if (la.pos[a[i] * 3 + 1] + la.pos[a[i + 1] * 3 + 1] + la.pos[a[i + 2] * 3 + 1] > y * 3) o.push(a[i], a[i + 1], a[i + 2]);
@@ -440,14 +453,24 @@ export function build(P: Pack, l: Look, arms = false): Shape {
   const head = parts.find((p) => p.id === 'head')!;
   const hb = joints.findIndex((j) => j.n === 'head');
   if (l.beard) parts.push(...cards(head, l.beard));
-  if (l.cap) {
-    const c = capGeo(head, joints[hb].at, hb);
+  const c = l.cap ? capGeo(head, joints[hb].at, hb) : null;
+  const borda = l.kit?.capacete ? bordaCapacete(head) : null;
+  // cabelo e sobrancelha em fios; a peça pronta da sobrancelha só diz onde ela fica
+  const hp = P.piece.get('head')!, earV = new Set(P.target('earSize+')?.ix ?? []);
+  const isEar = Uint8Array.from(hp.p, (v) => (earV.has(hp.bi[v * 3]) ? 1 : 0));
+  const br = parts.findIndex((p) => p.id.startsWith('brow'));
+  const f = fios(head, (v) => isEar[v] === 1, joints, l, br < 0 ? null : parts[br], parts.find((p) => p.id === 'oculos') ?? null, c ? c.rim : borda);
+  if (br >= 0) parts.splice(br, 1);
+  parts.push(...f.parts);
+  if (c) {
     parts.push(c.part);
     // o cabelo que ficaria dentro do boné sai
-    for (const p of parts) if (l.hair && p.id === l.hair.id) { p.ix = p.ix.map((a) => c.clip(p.pos, a)); c.press(p.pos); }
+    for (const p of parts) if (p.id === 'fios') { p.ix = p.ix.map((a) => c.clip(p.pos, a)); c.press(p.pos); }
     c.shade(head);
   }
-  return { parts: parts.map(compact), joints, height: l.height, base: b };
+  if (borda) for (const p of parts) if (p.id === 'fios') p.ix = p.ix.map((a) => { const o: number[] = []; for (let i = 0; i < a.length; i += 3) if ([0, 1, 2].some((k) => borda([p.pos[a[i + k] * 3], p.pos[a[i + k] * 3 + 1], p.pos[a[i + k] * 3 + 2]]) < 0.012)) o.push(a[i], a[i + 1], a[i + 2]); return Uint16Array.from(o); });
+  const K = vest ? kit(parts, joints, l, vest.cintura) : undefined;
+  return { parts: parts.map(compact), joints, height: l.height, base: b, raiz: f.raiz, kit: K };
 }
 function bindN(nb: Float32Array, bi: Uint16Array, n: number): Float32Array {
   const o = new Float32Array(n * 3);
@@ -466,4 +489,14 @@ function eyeNormals(q: Float32Array, nor: Float32Array, j: Joint[]): void {
     nor[i + 1] = y / d;
     nor[i + 2] = z / d;
   }
+}
+/** sombra da pálpebra no alto do globo e nos cantos: o branco nunca fica aceso */
+function eyeShade(q: Float32Array, j: Joint[]): Float32Array {
+  const L = j.find((v) => v.n === 'eyeL')!.at, R = j.find((v) => v.n === 'eyeR')!.at, o = new Float32Array(q.length / 3);
+  for (let i = 0; i < o.length; i++) {
+    const c = q[i * 3] > 0 ? L : R, x = q[i * 3] - c[0], y = q[i * 3 + 1] - c[1], z = q[i * 3 + 2] - c[2], r = Math.hypot(x, y, z) || 1;
+    const up = cl((y / r - 0.06) / 0.34), side = cl((Math.abs(x / r) - 0.36) / 0.4), low = cl((-y / r - 0.24) / 0.3);
+    o[i] = (1 - 0.6 * up * up * (3 - 2 * up)) * (1 - 0.42 * side) * (1 - 0.2 * low);
+  }
+  return o;
 }

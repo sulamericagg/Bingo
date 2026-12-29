@@ -6,7 +6,10 @@ import * as THREE from 'three';
 import { zone, type Zone } from './beard';
 import { pic, type Pack } from './data';
 import type { Cloth, Look } from './look';
+import { fiosTile, penteado } from './fios';
+import { brasao, tela } from './kit';
 import { limb } from './limb';
+import { canvas, cloud, ink } from './tinta';
 import type { Shape } from './shape';
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -18,12 +21,6 @@ export interface Paint {
   at: Map<string, Rect>;
 }
 type Ctx = CanvasRenderingContext2D;
-const canvas = (w: number, h: number, read = false): [HTMLCanvasElement, Ctx] => {
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w));
-  c.height = Math.max(1, Math.round(h));
-  return [c, c.getContext('2d', { willReadFrequently: read })!];
-};
 const rgb = (h: string): [number, number, number] => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const clamp = (v: number): number => Math.min(1, Math.max(0, v));
 
@@ -147,6 +144,21 @@ function stubble(c: HTMLCanvasElement, l: Look): void {
   x.putImageData(im, x0, 0);
 }
 
+/** raiz do cabelo e sombra da sobrancelha na pele: por baixo dos fios nunca aparece careca */
+function roots(c: HTMLCanvasElement, l: Look, sh: Shape): void {
+  const p = sh.parts.find((q) => q.id === 'head'), f = sh.raiz;
+  if (!p || !f) return;
+  const H = rgb(l.hair?.color ?? '#201a16'), B = rgb(l.brow.color), g = grain(), gy = l.hair?.grey ?? 0;
+  const id = l.hair && penteado(l.hair.id), full = id === 'raspado' ? 0.55 : id === 'calvo' ? 0.6 : 0.86;
+  let n = 0;
+  ink(p, c, (q, _n, d) => {
+    const [h, b] = f(q);
+    n = (n * 5 + 7919) & 65535;
+    if (h < 0.01 && b < 0.02) return;
+    const r = g[n], k = h * full * (id === 'raspado' ? 0.45 + 0.75 * (r > 0.45 ? 1 : 0) * (0.8 + 0.3 * cloud(q[0], q[1], q[2], 300)) : 0.82 + 0.25 * r), e = b * 0.5 * (0.75 + 0.5 * r);
+    for (let i = 0; i < 3; i++) { d[i] += (H[i] * 0.5 + 60 * gy - d[i]) * Math.min(1, k); d[i] += (B[i] * 0.8 - d[i]) * e; }
+  });
+}
 /** olho; o castanho nasce do mel escurecido (o da fonte é um disco quase preto na sombra do boné) */
 async function eye(c: string): Promise<CanvasImageSource | null> {
   const b = await pic('olho-' + c);
@@ -199,6 +211,32 @@ function fabric(shade: ImageBitmap, w: number, h: number, p: Cloth): HTMLCanvasE
   return c;
 }
 
+/** bordado do boné: estrada subindo para o sol, dentro de um escudo dourado (desenho nosso) */
+function bordado(x: Ctx, crown: number): void {
+  x.save();
+  x.translate(256, crown * 0.6);
+  x.scale(0.62, 1.12); // a copa estica para os lados
+  x.beginPath();
+  x.moveTo(-40, -30); x.quadraticCurveTo(0, -44, 40, -30); x.quadraticCurveTo(44, 14, 0, 42); x.quadraticCurveTo(-44, 14, -40, -30);
+  x.closePath();
+  x.fillStyle = '#8c5a44';
+  x.fill();
+  x.lineWidth = 5;
+  x.strokeStyle = '#a98a50';
+  x.stroke();
+  x.save();
+  x.clip();
+  x.fillStyle = '#c39a4e';
+  x.beginPath(); x.arc(0, -8, 15, 0, 7); x.fill();
+  x.fillStyle = '#23303d';
+  x.beginPath(); x.moveTo(-46, 50); x.lineTo(-46, -2); x.lineTo(-22, -16); x.lineTo(0, 2); x.lineTo(20, -18); x.lineTo(46, 0); x.lineTo(46, 50); x.fill();
+  x.fillStyle = '#e9e2d2';
+  x.beginPath(); x.moveTo(-15, 46); x.lineTo(-2.5, 0); x.lineTo(2.5, 0); x.lineTo(15, 46); x.fill();
+  x.strokeStyle = '#23303d'; x.lineWidth = 2.4; x.setLineDash([7, 5]);
+  x.beginPath(); x.moveTo(0, 44); x.lineTo(0, 2); x.stroke();
+  x.restore();
+  x.restore();
+}
 /** boné: frente de espuma com bordado nosso, laterais lisas, tela atrás */
 function capPaint(w: number, h: number, c: NonNullable<Look['cap']>): HTMLCanvasElement {
   const [e, x] = canvas(512, 512);
@@ -223,30 +261,9 @@ function capPaint(w: number, h: number, c: NonNullable<Look['cap']>): HTMLCanvas
   x.lineWidth = 1.1;
   for (const u of [122, 188, 196, 316, 324, 390]) { x.beginPath(); x.moveTo(u, 0); x.lineTo(u, crown); x.stroke(); }
   x.setLineDash([]);
-  // bordado: estrada subindo para o sol, dentro de um escudo dourado (desenho nosso)
-  x.save();
-  x.translate(256, crown * 0.6);
-  x.scale(0.62, 1.12); // a copa estica para os lados
-  x.beginPath();
-  x.moveTo(-40, -30); x.quadraticCurveTo(0, -44, 40, -30); x.quadraticCurveTo(44, 14, 0, 42); x.quadraticCurveTo(-44, 14, -40, -30);
-  x.closePath();
-  x.fillStyle = '#8c5a44';
-  x.fill();
-  x.lineWidth = 5;
-  x.strokeStyle = '#a98a50';
-  x.stroke();
-  x.save();
-  x.clip();
-  x.fillStyle = '#c39a4e';
-  x.beginPath(); x.arc(0, -8, 15, 0, 7); x.fill();
-  x.fillStyle = '#23303d';
-  x.beginPath(); x.moveTo(-46, 50); x.lineTo(-46, -2); x.lineTo(-22, -16); x.lineTo(0, 2); x.lineTo(20, -18); x.lineTo(46, 0); x.lineTo(46, 50); x.fill();
-  x.fillStyle = '#e9e2d2';
-  x.beginPath(); x.moveTo(-15, 46); x.lineTo(-2.5, 0); x.lineTo(2.5, 0); x.lineTo(15, 46); x.fill();
-  x.strokeStyle = '#23303d'; x.lineWidth = 2.4; x.setLineDash([7, 5]);
-  x.beginPath(); x.moveTo(0, 44); x.lineTo(0, 2); x.stroke();
-  x.restore();
-  x.restore();
+  if (c.escudo) { x.save(); x.translate(256, crown * 0.6); x.scale(0.62, 1.12); brasao(x, 0, 0, 40); x.restore(); }
+  else bordado(x, crown);
+
   // aba: cor da copa com pespontos
   x.fillStyle = c.a;
   x.fillRect(0, crown, 512, 512 - crown);
@@ -291,13 +308,14 @@ function tufts(x: Ctx, r: Rect): void {
 const FOTO: Record<string, string> = { mouth: 'boca', teeth: 'dentes', shirt: 'camisa', jeans: 'jeans', jeansf: 'jeans', shoes: 'sapato', short04: 'cab-curto', short02: 'cab-macio', lashes: 'cilios', tee: 'camiseta', teef: 'camisetaf', work: 'trabalho', ...Object.fromEntries(['short01', 'short03', 'bob01', 'bob02', 'ponytail', 'afro', 'long01', 'coque'].map((h) => [h, 'cab-' + h])) };
 const foto = (id: string): string => FOTO[id] ?? (id.startsWith('brow') ? 'sobr' + id.slice(4) : id);
 /** quanto de detalhe cada parte merece */
-const NEED: Record<string, number> = { head: 1, hands: 0.62, arms: 0.9, trunk: 0.4, mouth: 0.7, eyes: 0.55, teeth: 0.6, shirt: 0.8, jeans: 0.62, shoes: 0.6, bone: 1 };
+const NEED: Record<string, number> = { head: 1, hands: 0.62, arms: 0.9, trunk: 0.4, mouth: 0.7, eyes: 0.55, teeth: 0.6, shirt: 0.8, jeans: 0.62, shoes: 0.6, bone: 1, 'k-colete': 0.95, 'k-alca': 0.6, 'k-cinto': 0.9, 'k-capacete': 0.9 };
 
 /** `S`: lado do desenho (2048 no menu, 1024 na cena, 512 ao longe) */
 export async function paint(P: Pack, l: Look, sh: Shape, S: number, relief: boolean): Promise<Paint> {
-  const size = (id: string): [number, number] => (id === 'bone' ? [512, 512] : id === 'mecha' ? [320, 256] : P.piece.get(id)!.tex);
-  const solid = sh.parts.filter((p) => !p.hair).map((p) => p.tile);
-  const strand = sh.parts.filter((p) => p.hair).map((p) => p.tile);
+  const kt = new Map((sh.kit?.tiles ?? []).map((t) => [t.id, t]));
+  const size = (id: string): [number, number] => (id === 'bone' ? [512, 512] : id === 'mecha' ? [320, 256] : id === 'fios' ? [832, 704] : kt.has(id) ? [kt.get(id)!.w, kt.get(id)!.h] : P.piece.get(id)!.tex);
+  const solid = [...new Set(sh.parts.filter((p) => !p.hair).map((p) => p.tile))];
+  const strand = [...new Set(sh.parts.filter((p) => p.hair).map((p) => p.tile))];
   const px = new Map([
     ...arrange(solid.map((id) => ({ id, w: size(id)[0] * (NEED[id] ?? 0.7), h: size(id)[1] * (NEED[id] ?? 0.7) })), S, 4),
     ...arrange(strand.map((id) => ({ id, w: size(id)[0], h: size(id)[1] })), S / 2, 4),
@@ -324,12 +342,13 @@ export async function paint(P: Pack, l: Look, sh: Shape, S: number, relief: bool
     let src: CanvasImageSource | null;
     if (id === 'head' || id === 'hands' || id === 'trunk' || id === 'arms') {
       const k = await skin(l, id, r.w, r.h);
-      if (id === 'head') stubble(k, l);
+      if (id === 'head') { stubble(k, l); roots(k, l, sh); }
       if (relief) rel.set(id, await bumps(id, k.width, k.height));
       if (id !== 'head') limb(sh, id, k, l, rel.get(id) ?? null);
       src = k;
     } else if (id === 'eyes') src = await eye(l.eyes);
     else if (id === 'bone') src = capPaint(r.w, r.h, l.cap!);
+    else if (kt.has(id)) { const [t, y] = canvas(r.w, r.h, true); kt.get(id)!.draw(y, t.width, t.height); src = t; }
     else {
       const b = await pic(foto(id));
       const w = wear.get(id);
@@ -349,6 +368,9 @@ export async function paint(P: Pack, l: Look, sh: Shape, S: number, relief: bool
         src = t;
       }
     }
+    const tinta = sh.kit?.ink.get(id);
+    if (src && tinta) { const t = tela(src, r.w, r.h); ink(sh.parts.find((p) => p.id === id)!, t, tinta); src = t; }
+    if (src && (tinta || kt.has(id))) x.clearRect(r.x, r.y, r.w, r.h);
     if (src) x.drawImage(src, r.x, r.y, r.w, r.h);
   }
   let n: HTMLCanvasElement | null = null;
@@ -367,6 +389,7 @@ export async function paint(P: Pack, l: Look, sh: Shape, S: number, relief: bool
   for (const id of strand) {
     const r = px.get(id)!;
     if (id === 'mecha') tufts(z, r);
+    else if (id === 'fios') fiosTile(z, r);
     else { const b = await pic(foto(id)); if (!b) continue;
       if (!id.startsWith('brow')) {
         z.globalAlpha = id === 'lashes' ? 0.72 : 1;

@@ -7,20 +7,30 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { skyEnv } from '../model/mats';
+import { RETRO_GLSL, retroU } from '../road/retro';
 
 const VP = /* glsl */ `
 attribute vec4 aK;
 varying vec4 vK;
 varying vec3 vRest;
+#ifdef GENTE_KIT
+varying vec3 vRetP;
+#endif
 `;
 const VB = /* glsl */ `
 #include <begin_vertex>
 vK = aK; vRest = position;
 `;
+const KP = /* glsl */ `
+#ifdef GENTE_KIT
+varying vec3 vRetP; float gFaixa;
+${RETRO_GLSL}
+#endif
+`;
 const FP = /* glsl */ `
 varying vec4 vK;
 varying vec3 vRest;
-float gSkin; float gEye; float gHair; float gCloth; vec3 gSoft; float gLid;
+float gSkin; float gEye; float gHair; float gCloth; vec3 gSoft; vec3 gTan;
 vec3 gSky() {
 #if NUM_HEMI_LIGHTS > 0
   return hemisphereLights[0].skyColor * 0.5;
@@ -34,7 +44,14 @@ const DIRECT = /* glsl */ `
 void RE_Direct_Gente( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   float dotNL = saturate( dot( geometryNormal, directLight.direction ) );
   vec3 irradiance = dotNL * directLight.color;
-  reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ) * mix( 1.0, 0.35, gHair );
+  reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ) * ( 1.0 - gHair );
+  // fio: brilho largo e fosco, atravessado na mecha, com a cor dela
+  if ( gHair > 0.5 ) {
+    vec3 hh = normalize( directLight.direction + geometryViewDir );
+    float th = dot( gTan, hh ), sn = sqrt( max( 0.0, 1.0 - th * th ) );
+    float lit = saturate( dot( gSoft, directLight.direction ) + 0.25 );
+    reflectedLight.directSpecular += directLight.color * lit * ( pow( sn, 16.0 ) * 0.022 + pow( sn, 5.0 ) * 0.15 * material.diffuseColor );
+  }
   // vermelho espalha longe (usa a forma lisa), azul fica na superfície (usa o poro)
   float s = dot( gSoft, directLight.direction );
   vec3 nl = vec3( mix( s, dotNL, 0.25 ), mix( s, dotNL, 0.6 ), dotNL );
@@ -51,11 +68,18 @@ void RE_Direct_Gente( const in IncidentLight directLight, const in vec3 geometry
 `;
 const COLOR = /* glsl */ `
 #include <color_fragment>
+#ifdef GENTE_KIT
+// a transparência do desenho diz: 0 recortado · perto de 0,67 faixa refletiva · 1 pano
+if (diffuseColor.a < 0.3) discard;
+gFaixa = 1.0 - smoothstep(0.08, 0.2, abs(diffuseColor.a - 0.667));
+#endif
 {
   float t = vK.x * 4.0;
   gSkin = 1.0 - step(0.25, abs(t - 1.0)); gEye = 1.0 - step(0.25, abs(t - 2.0)); gCloth = 1.0 - step(0.25, abs(t));
   gHair = 0.0;
   diffuseColor.rgb *= mix(1.0, vK.z, 0.9);
+  // branco do olho nunca é branco de papel
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.71, 0.69), gEye * smoothstep(0.3, 0.55, dot(diffuseColor.rgb, vec3(0.333))));
 }
 `;
 const HCOLOR = /* glsl */ `
@@ -75,13 +99,22 @@ const NORMAL = /* glsl */ `
 vec3 gN0 = normal;
 #include <normal_fragment_maps>
 gSoft = gN0;
+#ifdef GENTE_FIO
+{ // para onde corre o fio, tirado do desenho
+  vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv);
+  vec3 tt = (py * ux.x - px * uy.x) * sign(ux.x * uy.y - uy.x * ux.y);
+  gTan = dot(tt, tt) > 1e-16 ? normalize(tt + gN0 * length(tt) * (diffuseColor.g - 0.2) * 0.35) : vec3(0.0, 1.0, 0.0);
+}
+#else
+gTan = vec3(0.0, 1.0, 0.0);
+#endif
 normal = normalize(mix(normal, gN0, 0.42 * gSkin));
 if (gEye > 0.5) normal = gN0;
 `;
 const IBL = /* glsl */ `
 #include <lights_fragment_maps>
 #if defined( RE_IndirectSpecular )
-  radiance *= gSky() * mix(1.0, 0.75, gSkin) * mix(1.0, 0.4, gHair) * vK.z;
+  radiance *= gSky() * mix(1.0, 0.75, gSkin) * mix(1.0, 0.12, gHair) * vK.z;
   iblIrradiance *= 0.0;
 #endif
 `;
@@ -89,6 +122,9 @@ const IBL = /* glsl */ `
 const EYE = /* glsl */ `
 #include <roughnessmap_fragment>
 roughnessFactor = vK.y;
+#ifdef GENTE_KIT
+roughnessFactor = mix(roughnessFactor, 0.42, gFaixa);
+#endif
 `;
 const EMI = /* glsl */ `
 #include <emissivemap_fragment>
@@ -99,16 +135,19 @@ const EMI = /* glsl */ `
   vec3 eN = dot(V, gN0) < 0.0 ? -gN0 : gN0;
   float gl = dot(reflect(-V, eN), normalize(vec3(-0.3, 0.16, 0.94)));
   float ir = 1.0 - smoothstep(0.18, 0.42, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)));
-  totalEmissiveRadiance += gEye * gSky() * (smoothstep(0.968, 0.984, gl) * 3.0 + diffuseColor.rgb * 0.6 * ir);
+  totalEmissiveRadiance += gEye * gSky() * (smoothstep(0.9865, 0.9915, gl) * 2.4 + diffuseColor.rgb * 0.45 * ir);
   // penugem do rosto contra a luz
   totalEmissiveRadiance += diffuseColor.rgb * gSky() * pow(1.0 - nv, 3.0) * 0.35 * (gSkin + gCloth * 0.6 + gHair * 0.5) * vK.z;
 }
 `;
 function hook(m: THREE.MeshStandardMaterial, hair: boolean, key: string): void {
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VP).replace('#include <begin_vertex>', VB);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VP).replace('#include <begin_vertex>', VB)
+      .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef GENTE_KIT\nvRetP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
+    if (m.defines?.GENTE_KIT !== undefined) Object.assign(sh.uniforms, retroU);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n')
+      .replace('#include <common>', '#include <common>\n' + KP)
+      .replace('#include <opaque_fragment>', '#ifdef GENTE_KIT\noutgoingLight += diffuseColor.rgb * retroK(vRetP) * gFaixa;\n#endif\n#include <opaque_fragment>')
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + FP + DIRECT)
       .replace('#include <color_fragment>', hair ? HCOLOR : COLOR)
       .replace('#include <roughnessmap_fragment>', EYE)
@@ -125,13 +164,16 @@ export interface PeopleMats {
   /** pontas macias por cima (só perto) */
   soft: THREE.MeshStandardMaterial;
 }
-export function mats(map: THREE.Texture, nrm: THREE.Texture | null, hair: THREE.Texture): PeopleMats {
+export function mats(map: THREE.Texture, nrm: THREE.Texture | null, hair: THREE.Texture, kit = false): PeopleMats {
   const solid = new THREE.MeshStandardMaterial({ map, normalMap: nrm, side: THREE.DoubleSide, shadowSide: THREE.FrontSide, envMap: skyEnv(), metalness: 0 });
   solid.normalScale.set(0.8, -0.8);
-  hook(solid, false, 'cheio' + (nrm ? 1 : 0));
+  if (kit) solid.defines = { ...solid.defines, GENTE_KIT: '' };
+  hook(solid, false, 'cheio' + (nrm ? 1 : 0) + (kit ? 'k' : ''));
   const h = new THREE.MeshStandardMaterial({ map: hair, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, envMap: skyEnv(), metalness: 0, roughness: 0.5 });
+  h.defines = { ...h.defines, GENTE_FIO: '' };
   hook(h, true, 'fio');
   const soft = new THREE.MeshStandardMaterial({ map: hair, vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02, side: THREE.DoubleSide, envMap: skyEnv(), metalness: 0, roughness: 0.5 });
+  soft.defines = { ...soft.defines, GENTE_FIO: '' };
   hook(soft, true, 'ponta');
   return { solid, hair: h, soft };
 }

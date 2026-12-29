@@ -5,12 +5,12 @@
 import * as THREE from 'three';
 import { driverById } from './cast';
 import type { Look } from './look';
-import { Actor } from './motion';
+import { Actor, LID } from './motion';
 import { makePerson } from './person';
 
 const READY = import.meta.glob('./retratos/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** muda quando o desenho das pessoas muda: os guardados antigos deixam de valer */
-const STORE = 'gente-retratos-1';
+const STORE = 'gente-retratos-2';
 const live = new Map<string, Promise<string>>();
 export const SIZE = [384, 480] as const;
 
@@ -75,7 +75,7 @@ export async function shoot(l: Look, w: number = SIZE[0], h: number = SIZE[1]): 
   c.position.set(e.x + 0.42, e.y - 0.02, e.z + 1.62);
   a.look = c.position.clone();
   for (let i = 0; i < 50; i++) a.update(1 / 60);
-  p.face.blinkL = p.face.blinkR = 0.07;
+  p.face.blinkL = p.face.blinkR = LID;
   c.aspect = w / h;
   c.lookAt(e.x, e.y - 0.06, e.z - 0.06);
   c.updateProjectionMatrix();

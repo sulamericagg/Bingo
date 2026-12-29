@@ -29,6 +29,9 @@ for g in ('female', 'male'):
         for r in ('caucasian', 'african', 'asian'): TARGETS.append((f'{r[:2]}-{g[0]}-{a[0]}', [f'macrodetails/{r}-{g}-{a}']))
         for m, w in (('average', 'average'), ('average', 'max'), ('average', 'min'), ('max', 'average'), ('max', 'max')):
             TARGETS.append((f'u-{g[0]}-{a[0]}-{m[1]}{w[1]}', [f'macrodetails/universal-{g}-{a}-{m}muscle-{w}weight']))
+    # criança (10 anos): só peso médio, gordo e magro
+    for r in ('caucasian', 'african', 'asian'): TARGETS.append((f'{r[:2]}-{g[0]}-c', [f'macrodetails/{r}-{g}-child']))
+    for w in ('average', 'max', 'min'): TARGETS.append((f'u-{g[0]}-c-v{w[1]}', [f'macrodetails/universal-{g}-child-averagemuscle-{w}weight']))
     for h in ('min', 'max'): TARGETS.append((f'h-{g[0]}-{h}', [f'macrodetails/height/{g}-young-averagemuscle-averageweight-{h}height']))
 def duo(name, path, a='decr', b='incr'):
     """ajuste de mão dupla: -1 usa um arquivo, +1 usa o outro"""
