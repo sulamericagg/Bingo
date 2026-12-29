@@ -68,9 +68,6 @@ const keyPart = (b: Mb): void => {
   b.use(tr('liso', 'direto', 0.16, 1), 0xd5dade).lathe([[0.017, 0], [0.0165, 0.007], [0.0075, 0.0075], [0, 0.0072]], 'z', 0, 0, 0, 28);
   b.use(tr('liso', 'direto', 0.2, 1), 0xb9bfc5).box(0.004, 0.013, 0.016, 0, 0, 0.014, 0.001);
   b.use(tr('plastico'), 0x1a1c20).box(0.011, 0.034, 0.026, 0, 0, 0.03, 0.005);
-  // chaveiro pendurado: argola e plaquinha
-  b.use(tr('liso', 'direto', 0.16, 1), 0xd5dade).tube(Array.from({ length: 13 }, (_, i): P3 => [Math.sin((i / 12) * 6.2832) * 0.007, -0.023 + Math.cos((i / 12) * 6.2832) * 0.007, 0.036]), 0.0013, 6, 1);
-  b.use(tr('couro'), 0xb8622a).box(0.013, 0.024, 0.004, 0, -0.042, 0.036, 0.003);
 };
 const rocker = (col: number, w: number) => (b: Mb): void => {
   if (b.far) return;
@@ -175,6 +172,10 @@ export class Switches {
     this.mark('horn', wheel[0], wheel[1], wheel[2] - 0.05, this.root);
     this.mark('nav', 0, 0, 0, deck);
     this.mark('glass', 1.19, 2.72, 5.02, this.root);
+  }
+  /** pendura o chaveiro na chave (gira com ela) */
+  hang(o: THREE.Object3D): void {
+    this.spin.key.add(o);
   }
   /** ponto que responde ao toque sem peça própria (tela, vidro, telefone) */
   mark(n: Piece, x: number, y: number, z: number, to: THREE.Object3D): void {

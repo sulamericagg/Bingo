@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildKit } from '../kit';
 import { partsOf, susOf, type TruckLook } from './look';
 import { FLIPS, PAINT, paintMat } from './paint';
+import { Texts } from './plate';
 import { Skins } from '../skin/apply';
 
 export interface Pal {
@@ -21,5 +22,6 @@ export function buildPal(l: TruckLook): Pal {
   const kit = buildKit({ chassis: l.chassis, parts: partsOf(l), sus: susOf(l) }, { mat: paint.mat, body: PAINT.corpo, trim: PAINT.detalhe });
   const skins = new Skins(1, paint.mat);
   skins.set(l.skin, kit.skins, { cab: kit.cab, chassis: kit.chassis });
+  new Texts().set(kit, l.plate, l.sign, l.led);
   return { root: kit.root, wheels: kit.wheels, mat: paint.mat, skins };
 }

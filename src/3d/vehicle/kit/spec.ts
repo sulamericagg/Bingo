@@ -4,7 +4,7 @@
  *  O que está aqui vai no save e na rede. Malhas em parts.ts, chassis em chassis.ts.
  * ============================================================ */
 export type ChassisId = 'avancado' | 'bicudo' | 'toco' | 'vovo' | 'caixote' | 'gota' | 'tita';
-export const SLOTS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'grade', 'luzteto', 'paralama', 'roda', 'pneu'] as const;
+export const SLOTS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'grade', 'luzteto', 'paralama', 'guarda', 'roda', 'pneu', 'porca'] as const;
 export type Slot = (typeof SLOTS)[number];
 /** presas na cabine (balançam com ela); as outras ficam no chassi */
 export const ON_CAB: ReadonlySet<Slot> = new Set<Slot>(['antena', 'buzina', 'defletor', 'retrovisor', 'clima', 'pala', 'grade', 'luzteto']);
@@ -100,6 +100,17 @@ export const PARTS: Record<Slot, PartInfo[]> = {
     { id: 'gomo', nome: 'Um por roda', fin: ['cromado', 'aco', 'pintado', 'detalhe', 'preto'] },
     { id: 'quarto', nome: 'Quarto de arco', fin: ['cromado', 'preto', 'aco'] },
   ],
+  guarda: [
+    { id: 'baixa', nome: 'Barra baixa', tam: [0.85, 1.15], fin: ['cromado', 'preto', 'aco', 'pintado', 'detalhe'] },
+    { id: 'alta', nome: 'Grade alta', tam: [0.85, 1.15], fin: ['preto', 'cromado', 'aco', 'pintado', 'detalhe'] },
+    { id: 'faroleira', nome: 'Barra com faróis', tam: [0.85, 1.15], fin: ['cromado', 'preto', 'aco', 'detalhe'] },
+  ],
+  porca: [
+    { id: 'sext', nome: 'De fábrica' },
+    { id: 'capa', nome: 'Com capa' },
+    { id: 'espeto', nome: 'Ponta longa' },
+    { id: 'dourada', nome: 'Dourada' },
+  ],
   roda: [
     { id: 'aco', nome: 'Aço' },
     { id: 'liga', nome: 'Liga' },
@@ -114,7 +125,7 @@ export const PARTS: Record<Slot, PartInfo[]> = {
 };
 /** peças de fábrica: o caminhão sai da loja assim */
 export const STOCK: KitSpec['parts'] = {
-  parachoque: { id: 'liso' }, retrovisor: { id: 'duplo' }, grade: { id: 'laminas' }, tanque: { id: 'aluminio' }, paralama: { id: 'arco' }, escape: { id: 'curvo', size: 0.8 }, roda: { id: 'aco' }, pneu: { id: 'estrada' },
+  parachoque: { id: 'liso' }, retrovisor: { id: 'duplo' }, grade: { id: 'laminas' }, tanque: { id: 'aluminio' }, paralama: { id: 'arco' }, escape: { id: 'curvo', size: 0.8 }, roda: { id: 'aco' }, pneu: { id: 'estrada' }, porca: { id: 'sext' },
 };
 export const info = (s: Slot, id: string): PartInfo | undefined => PARTS[s].find((p) => p.id === id);
 /** escolha dentro do que a peça aceita (save antigo, rede, dado mexido) */

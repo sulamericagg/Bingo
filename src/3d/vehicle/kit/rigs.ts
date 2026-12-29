@@ -237,7 +237,7 @@ export const gota: Chassis = {
       b.use(S.paint, c.body).box(0.05, 0.66, 2.42, 1.195, 0.72, 2.52, 0.03);
       b.use(S.paint, c.trim).box(0.012, 0.1, 2.3, 1.224, 0.52, 2.52, 0.004);
       b.light(0x59e0ff, 0.6).box(0.008, 0.014, 2.2, 1.2235, 0.62, 2.52, 0.003);
-      arch(b, 4.42, 0.52, 0.63, 0.74, 1.225);
+      arch(b, 4.42, 0.52, 0.65, 0.74, 1.225);
     });
     b.use(S.paint, c.body);
     sweep(b, FG, [[1.06, -0.03], [1.05, 0.0], [0.86, 0.012], [0.8, 0.0]], { two: 0.02, n: 50 });
@@ -392,7 +392,7 @@ export const tita: Chassis = {
     const q = b.lo ? 2 : 7;
     const door: P2[] = rpoly([[4.52, 2.2, 0.06], [5.7, 2.1, 0.08], [5.62, 3.02, 0.1], [4.52, 3.06, 0.07]], 0.08, q);
     hull(b, {
-      sil: rpoly([[2.72, 1.14, 0.05], [5.8, 1.14, 0.06], [6.03, 1.32, 0.12], [6.06, 2.12, 0.1], [5.84, 3.2, 0.14], [5.68, 3.56, 0.3], [5.1, 3.86, 0.5], [3.3, 3.98, 0.4], [2.72, 3.94, 0.12]], 0.09, q),
+      sil: rpoly([[2.72, 1.14, 0.05], [5.76, 1.14, 0.06], [5.93, 1.32, 0.1], [5.96, 2.2, 0.08], [5.84, 3.2, 0.14], [5.68, 3.56, 0.3], [5.1, 3.86, 0.5], [3.3, 3.98, 0.4], [2.72, 3.94, 0.12]], 0.09, q),
       hw: 1.25, r: 0.15, t: 0.05, color: c.body, inner: 0x8b8378, cz: 4.4, left: [door], right: [door],
       open: [{ by: 'y', a: 2.28, b: 3.12, side: 'f', hx: 1.1 }],
     });
@@ -404,16 +404,27 @@ export const tita: Chassis = {
       }
     });
     b.warp = null;
-    // faixa preta em volta do vidro: base larga em V, colunas e viseira de cima com luzes
+    // testeira preta sob o vidro, rente à cabine nas quinas
+    const flush = (q: number) => 1 - 0.8 * Math.abs(q) ** 8;
     b.use([0.2, 0, 0, 0.05], 0x0a0b0d);
-    sweep(b, FT, [[2.285, -0.045], [2.27, 0.008], [2.12, 0.022], [2.02, 0.02], [1.985, 0.0]], { two: 0, n: 40, s0: -0.88, s1: 0.88, cut: (s, u) => -0.1 * u * (1 - Math.min(1, Math.abs(s) * 1.7)) });
+    const T: P2[] = [[2.33, -0.13], [2.3, -0.02], [2.285, 0.008], [2.2, 0.02], [2.1, 0.022], [2.03, 0.016], [2.012, -0.02]];
+    b.surf((u, v) => { const q = v * 2 - 1; const [y, d] = T[Math.round(u * 6)]; return face(q, y - (y < 2.15 ? 0.05 * (1 - Math.min(1, Math.abs(q) * 1.9)) : 0), d < 0 ? d : d * flush(q)); }, 6, b.lo ? 14 : 44, { two: 0.004, crease: 40 });
     b.both(() => {
       wedge(b, c);
-      // defletor de ar da quina e tampa com vinco ao lado da grade
-      b.use(S.plastic, 0x111316);
-      b.surf((u, v) => { const p = face(0.84 + 0.12 * v, 2.02 - 0.72 * u, 0.026 + 0.03 * Math.sin(v * Math.PI)); return p; }, b.lo ? 2 : 8, b.lo ? 3 : 8, { two: 0.01 });
+      // painel pintado em volta da grade e do farol, com vinco que desce da testeira
       b.use(S.paint, c.body);
-      b.surf((u, v) => face(0.53 + 0.3 * v, 1.92 - 0.6 * u, 0.012 + 0.022 * Math.sin(Math.min(1, u * 1.2) * Math.PI) * Math.sin(v * Math.PI) ** 0.5), b.lo ? 3 : 10, b.lo ? 3 : 10, { two: 0.01 });
+      const half = (y: number) => 0.3 + 0.2 * clamp((y - 0.94) / 1, 0, 1) ** 0.8 + 0.012;
+      const lamp = (q: number) => 1.212 + 0.1 * clamp((q - 0.52) / 0.34, 0, 1);
+      const skin = (q: number, y: number): P3 => face(q, y, (0.012 + 0.012 * Math.exp(-(((q - 0.62 - (y - 1.3) * 0.12) / 0.07) ** 2)) * clamp((y - 1.3) / 0.2, 0, 1)) * flush(q));
+      const n = b.lo ? 4 : 12;
+      const zone = (x0: (y: number) => number, x1: number, y0: (q: number) => number, y1: number) => b.surf((u, v) => { const g = y1 + (y0(x0(y1) + (x1 - x0(y1)) * v) - y1) * u; const q = x0(g) + (x1 - x0(g)) * v; return skin(q, y1 + (y0(q) - y1) * u); }, n, n + 4, { two: 0.02, crease: 50 });
+      zone(half, 1, () => 1.33, 2.02);
+      zone(() => 0.505, 0.885, lamp, 1.332);
+      zone(half, 0.507, () => 0.9, 1.332);
+      zone(() => 0.875, 1, () => 0.9, 1.332);
+      // tomada de ar vertical na quina
+      dark(b).surf((u, v) => face(0.905 + 0.05 * v, 1.94 - 0.52 * u, 0.004 + 0.012 * Math.sin(v * Math.PI)), b.lo ? 2 : 10, 5, { two: 0.004 });
+      b.fine(() => { b.use(S.rubber, 0x101113).tube([face(0.52, 1.345, 0.0125), face(0.7, 1.345, 0.0125), face(0.87, 1.345, 0.0125), face(0.98, 1.345, 0.008)], 0.004, 5, 3); });
       // luzes de teto em cunha, encaixadas na testa
       b.at(0.8, 3.44, 5.69, () => {
         dark(b).box(0.3, 0.13, 0.05, 0, 0, 0, 0.03, 0, 0.12, -0.12);
@@ -423,7 +434,7 @@ export const tita: Chassis = {
       // aleta lateral, puxador, corrimão
       b.use(S.paint, c.body).box(0.03, 2.5, 0.3, 1.2, 2.5, 2.6, 0.012);
       dark(b).box(0.035, 0.06, 0.2, 1.262, 1.86, 4.66, 0.014);
-      dark(b).tube([[1.255, 1.5, 5.9], [1.3, 1.55, 5.86], [1.28, 2.0, 5.84], [1.24, 2.05, 5.86]], 0.014, 8, 4);
+      dark(b).tube([[1.24, 1.42, 5.56], [1.3, 1.46, 5.56], [1.3, 1.96, 5.54], [1.24, 2.0, 5.54]], 0.014, 8, 4);
       b.use(S.paint, c.trim).box(0.008, 0.035, 1.24, 1.2525, 2.06, 3.62, 0.003);
       spot(b, c, 'portaE', 1.1, 0.7, 1.262, 1.62, 5.1, Math.PI / 2, 0, 0.08);
     });

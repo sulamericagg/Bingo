@@ -85,16 +85,23 @@ export function buildCart(c: Cargo, tier: number, was: Cart | null = null): Cart
   return { haul, cart, boat, rear: haul.grain ? -1.72 : -1.96, lamp: haul.grain ? 1.12 : 0.74 };
 }
 /** pinta o granel com a cor da carga (material só dele) */
+/** cor da terra de fábrica da pilha (garimpo/models/trailers.ts): a tinta é relativa a ela */
+const EARTH = new THREE.Color(0x8a5a36);
 export function dye(cart: TrailerParts, c: Cargo): void {
   cart.load.traverse((o) => {
     const h = o as THREE.Mesh;
     if (!h.isMesh) return;
     if (!h.userData.own) {
       h.userData.own = true;
-      h.material = (h.material as THREE.MeshLambertMaterial).clone();
-      (h.material as THREE.MeshLambertMaterial).vertexColors = false;
+      // clone() não leva o que o material lê por vértice (aspereza): sem isso a pilha fica espelhada
+      const m = h.material as THREE.Material;
+      const k = m.clone();
+      k.onBeforeCompile = m.onBeforeCompile;
+      k.customProgramCacheKey = m.customProgramCacheKey;
+      h.material = k;
     }
-    (h.material as THREE.MeshLambertMaterial).color.set(CARGO[c].color);
+    const q = (h.material as THREE.MeshLambertMaterial).color.set(CARGO[c].color);
+    q.setRGB(q.r / EARTH.r, q.g / EARTH.g, q.b / EARTH.b);
   });
 }
 export interface Haul {

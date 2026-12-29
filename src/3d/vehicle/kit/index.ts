@@ -10,7 +10,7 @@ import { newPlate } from '../../model/decals';
 import { solidMat } from '../../model/mats';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { anchor } from '../../model/rig';
-import { type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
+import { type NutModel, type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
 import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, susPose } from './chassis';
 import type { Spot } from '../skin/surf';
 import { type Ctx, DRAW, type Lamp, WORLD } from './parts';
@@ -31,6 +31,7 @@ export interface KitOpts {
   /** quem monta inclina o quadro por conta própria (hauler) */
   held?: boolean;
 }
+export type Tag = Mb['plates'][number] & { cab: boolean };
 export interface Kit {
   root: THREE.Group;
   cab: THREE.Group;
@@ -46,6 +47,8 @@ export interface Kit {
   lamps: Lamp[];
   /** superfícies que aceitam adesivo */
   skins: Spot[];
+  /** onde ficam as placas (texto próprio: custom/plate.ts) */
+  plates: Tag[];
   spec: KitSpec;
   set(slot: Slot, p: Pick | null): KitGroup[] | null;
   apply(parts: KitSpec['parts']): KitGroup[] | null;
@@ -106,6 +109,15 @@ function halos(l: Lamp[]): THREE.Mesh {
 }
 const same = (a: Pick | null | undefined, c: Pick | null | undefined) => (!a && !c) || (!!a && !!c && a.id === c.id && a.size === c.size && a.finish === c.finish);
 
+/** uma peça sozinha, no referencial do caminhão (miniatura da oficina) */
+export function loosePart(ch: KitSpec['chassis'], s: Slot, p: Pick, col: { body: number; trim: number }): THREE.Group | null {
+  const def = CHASSIS[ch] ?? CHASSIS.avancado;
+  const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
+  const q = clean(s, p);
+  const fn = q && DRAW[s]?.[q.id];
+  if (!at || !fn) return null;
+  return part((b) => b.at(0, 0, 0, () => fn(b, at, q.size, q.finish, { ...col, lamps: null })), 38);
+}
 export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   const tag = newPlate();
   const def = CHASSIS[spec.chassis] ?? CHASSIS.avancado;
@@ -120,6 +132,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   const cur: Record<string, Required<Pick> | null> = {};
   const own: Record<'cab' | 'chassis', Lamp[]> = { cab: [], chassis: [] };
   const area: Record<'cab' | 'chassis', Spot[]> = { cab: [], chassis: [] };
+  const tags: Record<'cab' | 'chassis', Tag[]> = { cab: [], chassis: [] };
   const mesh: Partial<Record<'cab' | 'chassis', THREE.Group>> = {};
   let halo: THREE.Mesh | null = null;
   let dark = 0;
@@ -135,14 +148,16 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     const skins: Spot[] = [];
     newPlate(tag);
     let first = true;
+    let got: Mb['plates'] = [];
     const g = part((b: Mb) => {
+      if (first) got = b.plates;
       const c: Ctx = { ...col, lamps: first ? lamps : null, skins: first ? skins : null };
       first = false;
       def[k === 'cab' ? 'cab' : 'frame'](b, c);
       b.mud = null;
       for (const s of SLOTS) {
         const p = cur[s];
-        const at = def.sockets[s];
+        const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
         const fn = p && DRAW[s]?.[p.id];
         if (!fn || !at || (k === 'cab') !== ON_CAB.has(s)) continue;
         const one = () => fn(b, at, p.size, p.finish, c);
@@ -162,6 +177,8 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     own[k] = lamps;
     for (const q of skins) q.cab = k === 'cab';
     area[k] = skins;
+    tags[k] = got.map((q) => ({ ...q, cab: k === 'cab' }));
+    kit.plates = [...tags.chassis, ...tags.cab];
     kit.skins = [...area.chassis, ...area.cab];
     (k === 'cab' ? cab : chassis).add(g);
   };
@@ -204,13 +221,13 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   const roll = () => {
     for (const w of wheels) {
       w.o.clear();
-      const q = truckWheel((cur.pneu?.id ?? 'estrada') as TyreModel, (cur.roda?.id ?? 'aco') as RimModel, !w.steer, mat, def.r);
+      const q = truckWheel((cur.pneu?.id ?? 'estrada') as TyreModel, (cur.roda?.id ?? 'aco') as RimModel, !w.steer, mat, def.r, (cur.porca?.id ?? 'sext') as NutModel);
       if (w.o.userData.s < 0) q.rotation.y = Math.PI;
       w.o.add(q);
     }
   };
   const kit: Kit = {
-    root, cab, chassis, axle, wheels, def, lamps: [], skins: [],
+    root, cab, chassis, axle, wheels, def, lamps: [], skins: [], plates: [],
     sus: (h) => setSus(h),
     spec: { chassis: spec.chassis, parts: {} },
     set: (s, p) => kit.apply({ [s]: p }),
@@ -222,7 +239,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
         if (same(q, cur[s])) continue;
         cur[s] = q;
         kit.spec.parts[s] = q;
-        ch.add(s === 'roda' || s === 'pneu' ? 'rodas' : ON_CAB.has(s) ? 'cab' : 'chassis');
+        ch.add(s === 'roda' || s === 'pneu' || s === 'porca' ? 'rodas' : ON_CAB.has(s) ? 'cab' : 'chassis');
       }
       if (ch.has('cab')) draw('cab');
       if (ch.has('chassis')) draw('chassis');
@@ -231,7 +248,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       return ch.size ? [...ch] : null;
     },
     where(s) {
-      const at = def.sockets[s];
+      const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
       if (!at) return new THREE.Vector3(def.xf, def.r, def.front);
       const p: P3 = [at.at[0], at.at[1] + (at.h ?? 0) / 2, at.front && !at.at[2] ? at.front.z : at.at[2]];
       return new THREE.Vector3(...p);

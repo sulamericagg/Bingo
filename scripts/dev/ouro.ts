@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { setLod } from '../../src/3d/model/level';
 import { Grime } from '../../src/3d/surface/grime';
 import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
+import { itemMesh } from '../../src/3d/vehicle/custom/item';
+import { shopCat } from '../../src/3d/vehicle/shop';
 import { LOOK_GOLD, LOOK_OLD, type TruckLook } from '../../src/3d/vehicle/custom/look';
 
 const q = new URLSearchParams(location.search);
@@ -49,6 +51,7 @@ const V: Record<string, [number[], number[], number]> = {
   cabine: [[-0.5, 2.95, 3.95], [0.45, 2.05, 5.0], 80],
   dirige: [[0, 0, 0], [0, 0, 1], 62],
   todo: [[8.6, 3.0, 10.4], [0, 1.75, 2.35], 34],
+  traz: [[2.2, 1.5, -5.6], [0, 1.0, -0.6], 34],
   gas: [[7.6, 1.5, 7.6], [0, 1.6, 2.2], 36],
   perfil: [[14, 1.9, 2.5], [0, 1.9, 2.4], 34],
   frente: [[4.6, 2.3, 11.4], [0, 1.75, 3.6], 34],
@@ -66,6 +69,8 @@ const V: Record<string, [number[], number[], number]> = {
   cama: [[0.0, 2.75, 5.1], [0, 2.05, 3.8], 70],
   console: [[0.0, 2.3, 4.3], [0, 1.72, 4.75], 50],
 };
+const minis = new THREE.Group();
+sc.add(minis);
 const w = window as unknown as { __o: unknown };
 w.__o = {
   info: { ms: Math.round(t1 - t0), sujeira: Math.round(t2 - t1) },
@@ -120,7 +125,24 @@ w.__o = {
     t.cockpit.show(hands || (v === 'olho' || v === 'dirige'), 0xf0a030);
     t.cockpit.tick(0.2, { steer: st, gauges: { kmh: 62, max: 120, rpm: 0.5, gear: '8', fuel: 0.7, temp: 0.4, load: 0.5 } });
     for (let i = 0; i < 30; i++) t.cluster.update(0.1, { kmh: 62, rpm: 0.46, gear: 'D8', fuel: 0.72, temp: 0.42, tell: [false, true, true, false, false, false, true, true], km: 5.4, goal: '3 min' }, 0.2);
-    if ((v === 'olho' || v === 'dirige')) {
+    if (v.startsWith('w-')) {
+      // câmera da oficina: hauler.where(campo)
+      const q = t.where(v.slice(2) as keyof TruckLook);
+      t.root.updateMatrixWorld(true);
+      const p = new THREE.Vector3(...q.p);
+      cam.fov = 42;
+      cam.position.set(p.x + Math.sin(q.yaw) * Math.cos(q.pitch) * q.dist, p.y + Math.sin(q.pitch) * q.dist, p.z + Math.cos(q.yaw) * Math.cos(q.pitch) * q.dist);
+      cam.lookAt(p);
+    } else if (v.startsWith('i-')) {
+      // miniaturas: i-campo
+      const c = shopCat(v.slice(2) as keyof TruckLook)!;
+      t.root.visible = false;
+      minis.clear();
+      c.items.forEach((it, i) => { const m = itemMesh(c.id, it.id, t.look); if (m) { m.position.set((i - (c.items.length - 1) / 2) * 1.25, 1.2, 0); minis.add(m); } });
+      cam.fov = 30;
+      cam.position.set(1.2, 2.0, Math.max(3.4, c.items.length * 1.35));
+      cam.lookAt(0, 1.2, 0);
+    } else if ((v === 'olho' || v === 'dirige')) {
       t.root.updateMatrixWorld(true);
       cam.fov = 62;
       t.cockpit.camera(cam, 0, 0);
@@ -130,6 +152,7 @@ w.__o = {
       cam.fov = f;
       cam.lookAt(new THREE.Vector3().fromArray(b));
     }
+    if (!v.startsWith('i-')) { t.root.visible = true; minis.clear(); }
     cam.aspect = W / H;
     cam.updateProjectionMatrix();
     t.cockpit.mirrorPass(r, sc, 3);

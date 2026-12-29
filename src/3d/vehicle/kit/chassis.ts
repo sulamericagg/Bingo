@@ -141,11 +141,13 @@ export function frame(b: Mb, o: FrameOpts, c: Ctx): void {
     });
     b.fine(() => b.use([0.22, 0.1, 0, 0], 0x1a1613).cyl(0.2, 0.012, 'y', 0, 1.284, o.king! + 0.07, 24, 0.004));
   }
-  b.use(S.paintMatte, CH).box(o.tail * 2, 0.17, 0.07, 0, ym, o.z0 - 0.04, 0.012);
+  // travessa de trás: placa no meio, seta e freio para fora dela
+  const th = Math.max(o.tail, 0.66);
+  b.use(S.paintMatte, CH).box(th * 2, 0.17, 0.07, 0, ym, o.z0 - 0.04, 0.012);
   b.both(() => {
-    tailLamp(b, o.tail - 0.12, ym, o.z0 - 0.095, 0.17, 0.11, K.red);
-    c.lamps?.push({ kind: 'freio', p: b.mark(o.tail - 0.12, ym, o.z0 - 0.14), d: [0, 0, -1], r: 0.07, color: K.red });
-    tailLamp(b, o.tail - 0.3, ym, o.z0 - 0.095, 0.1, 0.11, K.amber, 0.2);
+    tailLamp(b, th - 0.1, ym, o.z0 - 0.095, 0.17, 0.11, K.red);
+    c.lamps?.push({ kind: 'freio', p: b.mark(th - 0.1, ym, o.z0 - 0.14), d: [0, 0, -1], r: 0.07, color: K.red });
+    tailLamp(b, th - 0.375, ym, o.z0 - 0.095, 0.1, 0.11, K.amber, 0.2);
   });
   b.decal('plate', 0.38, 0.14, 0, ym, o.z0 - 0.0765, Math.PI);
 }

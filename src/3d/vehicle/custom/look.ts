@@ -6,7 +6,7 @@ import type { FinishKind, FlipKind, Livery } from './paint';
 import type { Quilt } from './soft';
 import type { SteerModel } from './steer';
 import type { InFinish, Layer } from './trim';
-import type { RimModel, TyreModel } from './tyre';
+import type { NutModel, RimModel, TyreModel } from './tyre';
 
 export interface TruckLook {
   // por fora
@@ -82,10 +82,29 @@ export interface TruckLook {
   doorFin: InFinish;
   roofFin: InFinish;
   woodFin: InFinish;
+  /** porca da roda e quebra-mato ('id-acabamento') */
+  nut: NutModel;
+  guard: string;
+  /** texto da placa ('' = a da fila) e do letreiro do para-brisa ('nada' = sem; '_' vale espaço). Já filtrados */
+  plate: string;
+  sign: string;
+  /** cabine: navegador e miudezas (bits.ts), ou 'nada' */
+  gps: string;
+  mug: string;
+  glasses: string;
+  dice: string;
+  fob: string;
+  px: string;
+  strip: string;
+  /** só dados: luva e pulseira (equipe do corpo), sons da buzina e do motor */
+  hands: string;
+  band: string;
+  hornS: string;
+  engS: string;
   /** adesivos e texturas, em código compacto (skin/data.ts); '' = sem nada */
   skin: string;
 }
-const PLAIN = { susF: '0', susR: '0', trimFinish: 'brilho', flip: '#7a3cff', flipK: 'nada', inFlip: '#7a3cff', inFlipK: 'nada', spoke: '#565b61', mat: '#1b1c1e', steerFin: 'natural', spokeFin: 'natural', stitchFin: 'natural', seatFin: 'natural', coreFin: 'natural', dashFin: 'natural', dash2Fin: 'natural', doorFin: 'natural', roofFin: 'natural', woodFin: 'natural' } as const;
+const PLAIN = { nut: 'sext', guard: 'nada', plate: '', sign: 'nada', gps: 'fino', mug: 'nada', glasses: 'nada', dice: 'nada', fob: 'couro', px: 'nada', strip: 'nada', hands: 'nada', band: 'nada', hornS: 'padrao', engS: 'padrao', susF: '0', susR: '0', trimFinish: 'brilho', flip: '#7a3cff', flipK: 'nada', inFlip: '#7a3cff', inFlipK: 'nada', spoke: '#565b61', mat: '#1b1c1e', steerFin: 'natural', spokeFin: 'natural', stitchFin: 'natural', seatFin: 'natural', coreFin: 'natural', dashFin: 'natural', dash2Fin: 'natural', doorFin: 'natural', roofFin: 'natural', woodFin: 'natural' } as const;
 /** encaixes guardados no visual com o próprio nome (grade, roda e pneu já tinham campo) */
 export const FITS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'luzteto', 'paralama'] as const;
 export type Fit = (typeof FITS)[number];
@@ -96,11 +115,11 @@ export function pickOf(v: string): Pick | null {
   return { id, finish: FIN[f] };
 }
 /** visual → altura de cada eixo em metros, já nos limites */
-export const susOf = (l: { susF: string; susR: string }): [number, number] =>
-  [l.susF, l.susR].map((v) => Math.max(-0.1, Math.min(0.42, (Number(v) || 0) / 100))) as [number, number];
+export const susOf = (l: { susF: string; susR: string; chassis?: string }): [number, number] =>
+  [l.susF, l.susR].map((v) => Math.max(l.chassis === 'toco' ? -0.08 : -0.1, Math.min(0.42, (Number(v) || 0) / 100))) as [number, number];
 /** visual → peças do kit */
 export function partsOf(l: TruckLook): KitSpec['parts'] {
-  const o: KitSpec['parts'] = { grade: { id: l.grille, finish: 'preto' }, roda: { id: l.rim }, pneu: { id: l.tyre } };
+  const o: KitSpec['parts'] = { grade: { id: l.grille, finish: 'preto' }, roda: { id: l.rim }, pneu: { id: l.tyre }, porca: { id: l.nut }, guarda: pickOf(l.guard) };
   for (const k of FITS) o[k] = pickOf(l[k]);
   return o;
 }

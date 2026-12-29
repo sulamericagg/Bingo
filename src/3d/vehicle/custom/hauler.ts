@@ -11,7 +11,10 @@ import { S, solidMat } from '../../model/mats';
 import { buildKit, CHASSIS, type Kit, susPose } from '../kit';
 import { type Mb, part } from '../../model/mb';
 import { GaugeCluster } from './gauges';
-import { CLUSTER, console_, dashboard, interiorPart, NAV, navCase, shell, trinket } from './interior';
+import { dice, fob, glasses, mug, px, strip } from './bits';
+import { CLUSTER, console_, dashboard, interiorPart, NAV, navCase, navScreen, shell, trinket } from './interior';
+import { Texts } from './plate';
+import { type View, viewOf } from './view';
 import { partsOf, susOf, type TruckLook } from './look';
 import { FLIPS, PAINT, paintMat, type PaintMat } from './paint';
 import { truckSeat } from './seat';
@@ -46,6 +49,8 @@ export interface Hauler {
   /** partes com nome: 'volante', 'bancos', 'grade', 'enfeite'… */
   nodes: Record<string, THREE.Object3D>;
   apply(l: TruckLook): void;
+  /** para onde a câmera da oficina olha ao mexer neste campo (referencial do caminhão) */
+  where(k: keyof TruckLook): View;
   /** peças da carroceria (luzes, encaixes) */
   kit(): Kit;
   /** adesivos e texturas */
@@ -146,7 +151,7 @@ export function buildHauler(look: TruckLook): Hauler {
   nav.mesh.position.set(...NAV.at);
   nav.mesh.rotation.set(NAV.rx, NAV.ry, 0, 'YXZ');
   inside.add(nav.mesh);
-  navCase(nav.mesh, NAV.w, NAV.h);
+  navScreen(nav.mesh, NAV.w, NAV.h);
   nav.draw(9, (x, w, h) => drawMap(x, w, h, [[0, 0, 0], [4, 0, 120], [-20, 0, 300]], 'BLOOP', ''));
 
   const sw = new Switches(trim.mat, SEMI.steer);
@@ -161,6 +166,7 @@ export function buildHauler(look: TruckLook): Hauler {
     b.use([0.35, 0, 1 / 16, 10 / 16], 0xffffff).lathe([[0, 0], [0.017, 0.002], [0.024, 0.022], [0.0265, 0.045], [0.022, 0.064], [0, 0.071]], 'y', 0, 0.17, 0, 30);
     b.use([0.13, 1, 0, 0], 0xd5dade).lathe([[0.0245, 0.02], [0.0255, 0.022], [0.0248, 0.0245]], 'y', 0, 0.17, 0, 30);
   }, trim.mat);
+  const texts = new Texts();
   const cockpit = new Cockpit(seatG, {
     // mais atrás e na altura em que aparecem o volante, os instrumentos e o navegador inteiros
     eye: [SEMI.eye[0], 2.68, 4.29],
@@ -261,6 +267,23 @@ export function buildHauler(look: TruckLook): Hauler {
       inside.add(put('enfeite', g));
       fresh.push(g);
     }
+    if (ch('gps')) {
+      const g = interiorPart((b) => navCase(b, l.gps), trim.mat);
+      nav.mesh.add(put('gps', g));
+      fresh.push(g);
+    }
+    if (ch('fob')) {
+      const g = interiorPart((b) => fob(b, l.fob), trim.mat);
+      if (l.fob === 'nada') g.clear();
+      sw.hang(put('chaveiro', g));
+    }
+    for (const [k, fn] of [['mug', mug], ['glasses', glasses], ['dice', dice], ['px', px], ['strip', strip]] as const)
+      if (ch(k)) {
+        const g = l[k] === 'nada' ? new THREE.Group() : interiorPart((b) => fn(b, l[k]), trim.mat);
+        inside.add(put(k, g));
+        if (l[k] !== 'nada' && k !== 'strip') fresh.push(g);
+      }
+    texts.set(kit, l.plate, l.sign, l.led);
     // a sombra de contato é assada com o corpo no lugar de repouso
     const keep = [body, stance, cabG, seatG].map((g) => [g.position.clone(), g.quaternion.clone()] as const);
     for (const g of [body, stance, cabG, seatG]) {
@@ -279,7 +302,9 @@ export function buildHauler(look: TruckLook): Hauler {
   const out: Hauler = {
     kit: () => kit, skins, root, body, stance, cab: cabG, glass, wheels, cockpit, cluster, nav, sw, doors, wipers, paint, trim, look, nodes, apply,
     inside: [inside, cockpit.root],
+    where: (k) => viewOf(k, kit, susOf(out.look), seatG),
     dispose() {
+      texts.dispose();
       skins.dispose();
       kit.dispose();
       cluster.dispose();

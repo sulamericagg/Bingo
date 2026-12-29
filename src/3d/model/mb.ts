@@ -666,11 +666,18 @@ export class Mb {
 
   /* ---------------- adesivos ---------------- */
   /** retângulo do atlas centrado em (x,y,z), virado para +z local e girado ry (0 frente, π/2 = lado +x) */
+  /** onde foram coladas as placas: quem quiser põe o próprio texto por cima */
+  readonly plates: { p: P3; up: P3; out: P3; w: number; h: number }[] = [];
   decal(r: Region, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0): this {
     if (this.far) return this;
     const R = regionOf(r);
     const D = this.dq;
     _m.compose(_a.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _one);
+    if (r === 'plate') {
+      const T = _m.clone().premultiply(this.M);
+      const d = (i: number): P3 => { const v = new THREE.Vector3().setFromMatrixColumn(T, i).normalize(); return [v.x, v.y, v.z]; };
+      this.plates.push({ p: [T.elements[12], T.elements[13], T.elements[14]], up: d(1), out: d(2), w, h });
+    }
     const id = D.p.length / 3;
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
       _p.set((u - 0.5) * w, (v - 0.5) * h, 0).applyMatrix4(_m).applyMatrix4(this.M);

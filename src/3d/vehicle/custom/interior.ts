@@ -29,18 +29,72 @@ function rounded(w: number, h: number, r: number): THREE.Shape {
   s.lineTo(-w / 2, -h / 2 + r).absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false);
   return s;
 }
-/** aparelho: moldura preta fina de canto redondo em volta da tela (que também arredonda) */
-export function navCase(screen: THREE.Mesh, w: number, h: number): void {
+export const NAVS = ['fino', 'robusto', 'viseira', 'ventosa', 'madeira'] as const;
+/** a tela arredonda junto com a moldura */
+export function navScreen(screen: THREE.Mesh, w: number, h: number): void {
   const g = new THREE.ShapeGeometry(rounded(w, h, 0.011), 8);
   const p = g.attributes.position;
   const uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
   screen.geometry.dispose();
   screen.geometry = g;
-  const c = new THREE.ExtrudeGeometry(rounded(w + 0.013, h + 0.013, 0.017), { depth: 0.011, bevelEnabled: true, bevelThickness: 0.0025, bevelSize: 0.0025, bevelSegments: 3, curveSegments: 8 });
-  const box = new THREE.Mesh(c, new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.42, metalness: 0.1 }));
-  box.position.z = -0.0145;
-  screen.add(box);
+}
+/** moldura com furo: anel entre dois retângulos de canto redondo, com perfil */
+function bezel(b: Mb, w: number, h: number, prof: [number, number, number][]): void {
+  const P = (e: number, r: number) => rounded(w + e * 2, h + e * 2, r).getSpacedPoints(b.lo ? 40 : 96);
+  const L = prof.map(([e, , r]) => P(e, r));
+  smooth(b, (u, v) => {
+    const i = Math.round(u * (prof.length - 1));
+    const q = L[i][Math.round(v * (L[i].length - 1))];
+    return [q.x, q.y, prof[i][1]];
+  }, prof.length - 1, L[0].length - 1, true, true);
+}
+/** carcaça do navegador em volta da tela (origem no centro dela, +z para o motorista) */
+export function navCase(b: Mb, k: string): void {
+  if (b.far) return;
+  b.edge = 0;
+  const { w, h } = NAV;
+  const back = (e: number, d: number, z: number) => b.box(w + e, h + e, d, 0, 0, z, Math.min(0.012, d * 0.45));
+  if (k === 'robusto') {
+    // emborrachado: quinas grossas com parafuso e teclas embaixo
+    b.use(tr('plastico', 'direto', 0.8), 0x17191b);
+    bezel(b, w, h, [[0, -0.001, 0.011], [0.002, 0.004, 0.012], [0.012, 0.0065, 0.018], [0.017, 0.003, 0.022], [0.017, -0.02, 0.022]]);
+    back(0.03, 0.022, -0.02);
+    b.use(tr('plastico', 'direto', 0.9), 0xd08a12);
+    for (const x of [1, -1]) for (const y of [1, -1]) {
+      b.box(0.038, 0.034, 0.036, x * (w / 2 + 0.008), y * (h / 2 + 0.008), -0.011, 0.009);
+      b.fine(() => b.use(tr('liso', 'direto', 0.3, 1), 0x9aa1a8).cyl(0.0042, 0.003, 'z', x * (w / 2 + 0.012), y * (h / 2 + 0.012), 0.0078, 6, 0.0008).use(tr('plastico', 'direto', 0.9), 0xd08a12));
+    }
+    for (let i = 0; i < 4; i++) b.use(tr('plastico', 'direto', 0.7), 0x34383d).box(0.026, 0.0065, 0.006, -0.06 + i * 0.04, -h / 2 - 0.0085, 0.005, 0.002);
+    return;
+  }
+  if (k === 'madeira') {
+    b.use(tr('madeira', 'friso', 0.25), 0xffffff);
+    bezel(b, w, h, [[0, -0.001, 0.011], [0.0015, 0.0035, 0.011], [0.008, 0.006, 0.015], [0.016, 0.005, 0.02], [0.019, 0, 0.022], [0.019, -0.014, 0.022]]);
+    b.use(tr('liso', 'direto', 0.2, 1), 0xc9a050);
+    bezel(b, w, h, [[-0.0004, -0.0005, 0.011], [0, 0.0032, 0.011], [0.002, 0.0044, 0.012]]);
+    b.fine(() => { for (const x of [1, -1]) for (const y of [1, -1]) b.cyl(0.0035, 0.002, 'z', x * (w / 2 + 0.0085), y * (h / 2 + 0.0085), 0.0068, 14, 0.0006); });
+    b.use(tr('plastico', 'direto', 0.7), 0x17191b);
+    back(0.03, 0.012, -0.014);
+    return;
+  }
+  b.use(tr('liso', 'direto', 0.42), 0x0c0d0f);
+  bezel(b, w, h, [[0, -0.001, 0.011], [0.001, 0.0008, 0.0115], [0.0045, 0.0014, 0.014], [0.0075, -0.0012, 0.0165], [0.0085, -0.005, 0.0175], [0.007, -0.012, 0.0165]]);
+  b.use(tr('plastico', 'direto', 0.6), 0x141618);
+  back(0.008, 0.011, -0.0095);
+  if (k === 'viseira') {
+    // aba de sombra fosca, com lados em cunha
+    b.use(tr('couro', 'direto', 0.85), 0x141517);
+    b.box(w + 0.02, 0.003, 0.05, 0, h / 2 + 0.009, 0.016, 0.0012);
+    b.both(() => b.plate([[-0.01, h / 2 + 0.01], [0.041, h / 2 + 0.01], [0.004, -h / 2 + 0.02], [-0.01, -h / 2 + 0.02]], 0.003, w / 2 + 0.0095, 0, 0, 0.0008));
+  } else if (k === 'ventosa') {
+    // braço flexível e ventosa no painel
+    b.use(tr('plastico', 'direto', 0.7), 0x101214).ball(0.014, 0, -0.02, -0.03, 16).cyl(0.021, 0.008, 'z', 0, -0.02, -0.018, 22, 0.002);
+    const A: P3[] = [[0, -0.02, -0.034], [0, -0.03, -0.07], [0.01, -0.07, -0.1], [0.02, -0.112, -0.108]];
+    b.tube(A, 0.0085, 12, 8);
+    b.fine(() => { for (let i = 1; i < 12; i++) { const t = i / 12; const y = -0.02 - 0.092 * t ** 1.5; const z = -0.034 - 0.074 * Math.sin(t * 1.57); b.ball(0.0098, 0.02 * t ** 1.6, y, z, 10, 1, 0.45, 1); } });
+    b.use(tr('liso', 'direto', 0.25), 0x1a1d20).lathe([[0.036, -0.012], [0.03, -0.002], [0.016, 0.006], [0, 0.007]], 'y', 0.021, -0.118, -0.108, 30);
+  }
 }
 /** corcova sobre os instrumentos */
 const hood = (x: number) => ss(0.16, 0.3, x) * (1 - ss(0.82, 0.96, x));
@@ -76,7 +130,8 @@ function dashP(x: number, k: number): [number, number] {
   return [cr(g(i - 1)[0], g(i)[0], g(i + 1)[0], g(i + 2)[0]), cr(g(i - 1)[1], g(i)[1], g(i + 1)[1], g(i + 2)[1])];
 }
 const L = 12;
-const onDash = (x: number, k: number, lift = 0): P3 => {
+/** ponto do painel: k 0 = no vidro, 5 = beirada de cima, 12 = joelho */
+export const onDash = (x: number, k: number, lift = 0): P3 => {
   const [y, z] = dashP(x, k / L);
   const [y1, z1] = dashP(x, (k + 0.05) / L);
   const [y0, z0] = dashP(x, (k - 0.05) / L);
@@ -359,7 +414,7 @@ export function trinket(b: Mb, k: Trinket): void {
   if (b.far || k === 'nenhum') return;
   b.edge = 0;
   if (k === 'pepita') {
-    const p = onDash(-0.28, 2.3, 0);
+    const p = onDash(-0.5, 2.3, 0);
     b.at(p[0], p[1], p[2], () => {
       b.use(tr('madeira', 'direto', 0.3), 0x4a2a16).lathe([[0.045, 0], [0.045, 0.012], [0.038, 0.018], [0, 0.018]], 'y', 0, 0, 0, 36);
       b.use(tr('liso', 'direto', 0.2, 1), 0xf0b63a);
@@ -372,7 +427,7 @@ export function trinket(b: Mb, k: Trinket): void {
       }, 34, 44, false, true);
     });
   } else if (k === 'boneco') {
-    const p = onDash(-0.28, 2.3, 0);
+    const p = onDash(-0.5, 2.3, 0);
     b.at(p[0], p[1], p[2], () => {
       b.use(tr('plastico'), 0x1a1c1f).lathe([[0.038, 0], [0.036, 0.01], [0, 0.012]], 'y', 0, 0, 0, 30);
       b.use(tr('liso', 'direto', 0.25), 0xff9a2a).ball(0.034, 0, 0.045, 0, 26, 1.05, 0.95, 1.0).ball(0.028, 0, 0.092, 0, 26);
