@@ -48,6 +48,7 @@ export interface Dash {
   left: number;
   fuel: number;
   lamp: boolean;
+  alto: boolean;
   wipe: number;
   cruise: number;
   ret: number;
@@ -296,6 +297,7 @@ export class Hud implements TouchClaimer {
     this.txt('.ot-ret em', o.ret ? String(o.ret) : '');
     this.cls('.ot-lim', 'over', o.kmh > o.limit + 6);
     this.cls('.ot-lamp', 'on', o.lamp);
+    this.cls('.ot-lamp', 'alto', o.alto);
     this.cls('.ot-wip', 'on', o.wipe > 0);
     this.cls('.ot-cruise', 'on', o.cruise > 0);
     this.cls('.ot-auto', 'on', o.cruise > 0);

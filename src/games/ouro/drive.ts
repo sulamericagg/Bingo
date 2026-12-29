@@ -87,6 +87,8 @@ export class Drive {
   sky: Job['sky'] = 'clear';
   /** farol: apagado, aceso (sozinho à noite se `auto`) */
   lamp = false;
+  /** farol alto (só com o farol aceso) */
+  alto = false;
   auto = true;
   /** arrasto do jogador: para onde olha */
   look = { yaw: 0, pitch: 0, t: 9 };
@@ -166,6 +168,8 @@ export class Drive {
   /** 0..1 na caçamba */
   load = 0;
   loadTo = 0;
+  /** alguém do trânsito buzinou: distância (m), longa?, caminhão ou ônibus? */
+  onBuzina: ((d: number, brava: boolean, grave: boolean) => void) | null = null;
   onHit: ((k: number) => void) | null = null;
   /** caminhões dos amigos (comboio) */
   mates: Mates | null = null;
@@ -309,7 +313,8 @@ export class Drive {
     else rig.placeAt(at ?? START, at === null ? slotLat(slot) : LANE);
     rig.onHit = (k) => this.onHit?.(k);
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], bogie: this.haul.grain ? [1.3, 0, -1.3] : [1, 0, -1] });
-    this.traffic = new Traffic(road, this.group, [6, 8, 10, 12][this.tier], (s) => this.limitAt(s) / 3.6, rig.s + (at === null ? 40 : 0), [430, 500, 640, 720][this.tier]);
+    this.traffic = new Traffic(road, this.group, [8, 10, 13, 15][this.tier], (s) => this.limitAt(s) / 3.6, rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
+    this.traffic.onBuzina = (c, brava) => this.onBuzina?.(Math.hypot(c.s - this.rig.s, 4), brava, c.car.pesado === true);
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
     this.front = new TailStop(road, this.group, road.L + 172);
     this.arrows = new Arrows(this.group, road);
@@ -373,6 +378,10 @@ export class Drive {
   get limit(): number {
     const l = this.limitAt(this.rig.s);
     return this.max && this.rig.coupled && this.load > 0 ? Math.min(l, this.max) : l;
+  }
+  /** farol aceso agora? (sozinho à noite) */
+  get aceso(): boolean {
+    return this.lamp || (this.auto && this.dark > 0.12);
   }
   get dark(): number {
     return Math.max(this.atmos.env.sky.light.night, this.rain * 0.35);
@@ -686,6 +695,8 @@ export class Drive {
       all.push(this.pilot!.body);
     }
     this.traffic.open = this.haul.wide && rig.s > 60 ? [rig.s - 30, rig.s + 210] : null;
+    this.traffic.noite = this.dark;
+    this.traffic.farolAlto = this.alto && this.aceso;
     this.traffic.step(h, all);
     this.hitT -= h;
     let stuck = false;
@@ -723,13 +734,13 @@ export class Drive {
   pose(dt: number, snap = false): void {
     const { rig, feel, truck } = this;
     feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels }]);
-    this.traffic.draw(feel.k, rig.s - 260, rig.s + this.land.ahead + 60);
     this.cam(dt, snap);
+    this.traffic.draw(feel.k, rig.s - 560, rig.s + this.land.ahead + 60, this.camera.position, this.time);
     this.mates?.pose(this.road, dt, this.camera);
     this.shades();
     const L = this.atmos.env.sky.light;
     const dark = this.dark;
-    const on = this.lamp || (this.auto && dark > 0.12);
+    const on = this.aceso;
     const f = on ? Math.max(0.15, dark) : 0;
     const inCab = this.view === 'cabine';
     beamU.uK.value = f * (this.tier >= 2 ? 0.5 : 1);
@@ -745,11 +756,12 @@ export class Drive {
     const u = this.land.mat.u;
     u.uHeadD.value.set(sx, 0, cz);
     u.uHead.value.set(x + sx * 5.9, y + 1, z + cz * 5.9, (this.spot ? 0.35 : 0.95) * f);
+    u.uAlto.value += ((this.alto && on ? 1 : 0) - u.uAlto.value) * Math.min(1, dt * 14);
     retroU.uRDir.value.set(sx, 0, cz);
     retroU.uRHead.value.set(x + sx * 5.9, y + 1, z + cz * 5.9, f);
     this.places.halo.opacity = Math.max(0, Math.min(1, (dark - 0.15) * 1.6)) * 0.85;
     if (this.spot) {
-      this.spot.intensity = 90 * f;
+      this.spot.intensity = (this.alto ? 170 : 90) * f;
       this.spot.position.set(x + sx * 6.3, y + 1.6, z + cz * 6.3);
       this.spot.target.position.set(x + sx * 30, y - 1, z + cz * 30);
     }
@@ -859,8 +871,8 @@ export class Drive {
     for (const c of this.traffic.cars) {
       const p = c.car.root;
       if (!p.visible) continue;
-      put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3, c.len + 1.8, 0);
-      deita(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 1.8, c.len, c.len > 6 ? 2.8 : 1.5, 0);
+      put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, c.car.pesado ? 3.8 : 3, c.len + 1.8, 0);
+      deita(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, c.len > 9 ? 2.4 : 1.8, c.len, c.len > 9 ? 3.4 : c.len > 6 ? 2.8 : 1.5, 0);
     }
     if (this.mates)
       for (const m of this.mates.all.values())

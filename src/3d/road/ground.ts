@@ -90,6 +90,7 @@ export interface RoadU {
   uSkyC: { value: THREE.Color };
   /** farol sem luz do three: ponto no mundo e força (0 = desligado) */
   uHead: { value: THREE.Vector4 };
+  uAlto: { value: number };
   uHeadD: { value: THREE.Vector3 };
   /** quanto a origem andou: a textura do chão não escorrega */
   uOrg: { value: THREE.Vector2 };
@@ -121,7 +122,7 @@ const SOLTO: [string, string][] = [
 export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMaterial & { u: RoadU } {
   const m = terrainMaterial({ tier: Math.max(1, tier) }) as THREE.MeshLambertMaterial & { u: RoadU };
   const base = m.onBeforeCompile;
-  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
+  const u: RoadU = { uAlto: { value: 0 }, uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
   m.u = u;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
@@ -131,13 +132,14 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     sh.uniforms.uSkyC = u.uSkyC;
     sh.uniforms.uHead = u.uHead;
     sh.uniforms.uHeadD = u.uHeadD;
+    sh.uniforms.uAlto = u.uAlto;
     sh.uniforms.uOrg = u.uOrg;
     sh.vertexShader = sh.vertexShader.replace('vTW = (modelMatrix * vec4(transformed, 1.0)).xyz;', 'vTW = (modelMatrix * vec4(transformed, 1.0)).xyz + vec3(uOrg.x, 0.0, uOrg.y);').replace('#include <common>', '#include <common>\nuniform vec2 uOrg; attribute vec4 aRoad; varying vec4 vRd;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRd = aRoad;');
     sh.fragmentShader = sh.fragmentShader
       // três camadas no mesmo ponto: desconta a terceira, senão a troca da segunda risca uma linha no chão
       .replace('float f = b2 / max(b1 + b2, 1e-4);', `float b3 = 0.0; for (int i = 0; i < ${NL}; i++) if (i != i1 && i != i2) b3 = max(b3, w[i]);
   float f = (b2 - b3) / max(b1 + b2 - 2.0 * b3, 1e-3);`)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
       .replace(
         'diffuseColor.rgb *= col;',
         /* glsl */ `
@@ -234,7 +236,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
   // dois fachos que se juntam, com corte macio em cima e queda com a distância
   vec3 hv = vTW - vec3(uOrg.x, 0.0, uOrg.y) - uHead.xyz; float hl = dot(hv.xz, uHeadD.xz); float hs = dot(hv.xz, vec2(uHeadD.z, -uHeadD.x));
   float w = 1.0 + hl * 0.3; float e1 = (hs - 0.8) / w; float e2 = (hs + 0.8) / w;
-  float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-max(hl, 0.0) * 0.042); // atrás do farol a conta estourava (infinito × 0) e o chão longe ficava preto
+  float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-max(hl, 0.0) * mix(0.042, 0.017, uAlto)) * (1.0 + 0.35 * uAlto); // atrás do farol a conta estourava (infinito × 0) e o chão longe ficava preto
   outgoingLight += diffuseColor.rgb * vec3(1.0, 0.92, 0.74) * hp * uHead.w;
 }
 if (uWet > 0.01 && gRoad > 0.01) {
