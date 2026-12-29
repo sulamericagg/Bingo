@@ -3,8 +3,8 @@
  *  Uma peça serve em todo chassi que tenha o encaixe; tamanho e acabamento são números/nomes.
  *  O que está aqui vai no save e na rede. Malhas em parts.ts, chassis em chassis.ts.
  * ============================================================ */
-export type ChassisId = 'avancado' | 'bicudo' | 'toco' | 'vovo' | 'caixote' | 'gota' | 'tita';
-export const SLOTS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'grade', 'luzteto', 'paralama', 'guarda', 'roda', 'pneu', 'porca'] as const;
+export type ChassisId = 'avancado' | 'bicudo' | 'toco' | 'vovo' | 'caixote' | 'gota' | 'tita' | 'redondo' | 'quadrado';
+export const SLOTS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'grade', 'luzteto', 'paralama', 'guarda', 'carroceria', 'roda', 'pneu', 'porca'] as const;
 export type Slot = (typeof SLOTS)[number];
 /** presas na cabine (balançam com ela); as outras ficam no chassi */
 export const ON_CAB: ReadonlySet<Slot> = new Set<Slot>(['antena', 'buzina', 'defletor', 'retrovisor', 'clima', 'pala', 'grade', 'luzteto']);
@@ -104,6 +104,18 @@ export const PARTS: Record<Slot, PartInfo[]> = {
     { id: 'baixa', nome: 'Barra baixa', tam: [0.85, 1.15], fin: ['cromado', 'preto', 'aco', 'pintado', 'detalhe'] },
     { id: 'alta', nome: 'Grade alta', tam: [0.85, 1.15], fin: ['preto', 'cromado', 'aco', 'pintado', 'detalhe'] },
     { id: 'faroleira', nome: 'Barra com faróis', tam: [0.85, 1.15], fin: ['cromado', 'preto', 'aco', 'detalhe'] },
+  ],
+  carroceria: [
+    { id: 'madeira', nome: 'Madeira com grade', fin: ['detalhe', 'pintado', 'preto'] },
+    { id: 'amarrada', nome: 'Madeira com sacaria', fin: ['detalhe', 'pintado', 'preto'] },
+    { id: 'cacamba', nome: 'Caçamba', fin: ['pintado', 'detalhe', 'aco', 'preto'] },
+    { id: 'cheia', nome: 'Caçamba com brita', fin: ['pintado', 'detalhe', 'aco', 'preto'] },
+    { id: 'bau', nome: 'Baú de alumínio', fin: ['detalhe', 'pintado', 'preto', 'aco'] },
+    { id: 'graneleiro', nome: 'Graneleiro, lona preta', fin: ['detalhe', 'pintado', 'aco'] },
+    { id: 'lonada', nome: 'Graneleiro, lona laranja', fin: ['detalhe', 'pintado', 'aco'] },
+    { id: 'prancha', nome: 'Prancha', fin: ['preto', 'pintado', 'detalhe'] },
+    { id: 'trator', nome: 'Prancha com trator', fin: ['preto', 'pintado', 'detalhe'] },
+    { id: 'guincho', nome: 'Guincho', fin: ['preto', 'pintado', 'detalhe'] },
   ],
   porca: [
     { id: 'sext', nome: 'De fábrica' },

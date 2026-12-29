@@ -5,7 +5,9 @@ import { Grime } from '../../src/3d/surface/grime';
 import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
 import { itemMesh } from '../../src/3d/vehicle/custom/item';
 import { shopCat } from '../../src/3d/vehicle/shop';
-import { LOOK_GOLD, LOOK_OLD, type TruckLook } from '../../src/3d/vehicle/custom/look';
+import { LOOK_GOLD, LOOK_OLD, susOf, type TruckLook } from '../../src/3d/vehicle/custom/look';
+import { buildCart, dye } from '../../src/games/ouro/loads';
+import type { Cargo } from '../../src/games/ouro/freight';
 
 const q = new URLSearchParams(location.search);
 setLod(q.get('leve') ? 1 : 0);
@@ -47,10 +49,13 @@ const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.03, 200);
 /** de onde, para onde, abertura */
 const V: Record<string, [number[], number[], number]> = {
   tresq: [[6.6, 2.5, 9.6], [0, 1.95, 3.1], 34],
-  roda: [[0.56, 2.66, 4.56], [0.56, 2.24, 5.14], 58],
+  roda: [[2.9, 0.85, 5.2], [1.1, 0.56, 4.63], 36],
+  bico: [[3.2, 1.75, 8.6], [0.35, 1.35, 5.2], 34],
   cabine: [[-0.5, 2.95, 3.95], [0.45, 2.05, 5.0], 80],
   dirige: [[0, 0, 0], [0, 0, 1], 62],
   todo: [[8.6, 3.0, 10.4], [0, 1.75, 2.35], 34],
+  trem: [[15.5, 2.6, 7.5], [0, 1.9, -2.6], 44],
+  lateral: [[24, 2.3, -2.6], [0, 1.9, -2.6], 34],
   traz: [[2.2, 1.5, -5.6], [0, 1.0, -0.6], 34],
   gas: [[7.6, 1.5, 7.6], [0, 1.6, 2.2], 36],
   perfil: [[14, 1.9, 2.5], [0, 1.9, 2.4], 34],
@@ -69,6 +74,7 @@ const V: Record<string, [number[], number[], number]> = {
   cama: [[0.0, 2.75, 5.1], [0, 2.05, 3.8], 70],
   console: [[0.0, 2.3, 4.3], [0, 1.72, 4.75], 50],
 };
+let haul: THREE.Object3D | null = null;
 const minis = new THREE.Group();
 sc.add(minis);
 const w = window as unknown as { __o: unknown };
@@ -84,6 +90,45 @@ w.__o = {
     sc.background = new THREE.Color(on ? 0x0b1020 : 0x9fc3e2);
     poste.intensity = on ? 90 : 0;
     t.trim.led.value = on ? 1 : 0;
+    t.kit().night(on ? 1 : 0);
+  },
+  /** carroceria: basculada, tampa aberta, carga que resta (0..1) */
+  caixa(tip = 0, gate = 0, fill = 1) {
+    const k = t.kit();
+    k.tip(tip);
+    k.gate(gate);
+    k.fill(fill);
+  },
+  /** freio quente e pneu rasgado na roda i */
+  roda(i: number, heat: number, burst = false) {
+    t.kit().burst(i, burst);
+    t.kit().heat(i, heat);
+  },
+  /** engata uma carreta carregada; a frente dela sobe junto com a quinta roda */
+  carreta(c: Cargo | '') {
+    haul?.removeFromParent();
+    haul = null;
+    if (!c) return;
+    const k = buildCart(c, 3);
+    if (k.haul.grain) dye(k.cart, c);
+    k.cart.setLoad(1);
+    k.cart.legs.position.y = 0.42;
+    haul = k.cart.root;
+    const body = new THREE.Group();
+    const wh = new Set(k.cart.wheels);
+    for (const q of [...haul.children]) if (!wh.has(q)) body.add(q);
+    haul.add(body);
+    const def = t.kit().def;
+    const [f, b] = susOf(t.look);
+    const [z0, , len] = [def.king![2], 0, k.haul.len];
+    // altura da quinta roda: reta entre os eixos
+    const h = b + ((f - b) * z0) / def.front;
+    body.rotation.x = -Math.atan2(h, len);
+    haul.position.set(0, 0, z0 - len);
+    haul.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
+    sc.add(haul);
+    Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 10, bottom: -10, far: 45 });
+    sun.shadow.camera.updateProjectionMatrix();
   },
   /** quanto do quadro e da cabine entra no cilindro de cada pneu (vértices dentro; tem de ser 0) */
   pneu() {
@@ -114,6 +159,8 @@ w.__o = {
     return out.join(' | ') || 'livre';
   },
   trisDe: (k: string) => { let n = 0; const go = (o: THREE.Object3D): void => { const m = o as THREE.Mesh; if (m.isMesh) n += m.geometry.index!.count / 3; const L = (o as THREE.LOD).isLOD ? [(o as THREE.LOD).levels[0].object] : o.children; L.forEach(go); }; if (t.nodes[k]) go(t.nodes[k]); return n; },
+  /** triângulos do caminhão inteiro em cada nível [perto, médio, longe], sem sombra */
+  niveis: () => [0, 1, 2].map((l) => { let n = 0; const go = (o: THREE.Object3D): void => { const m = o as THREE.Mesh; if (!o.visible && o.parent && !(o.parent as THREE.LOD).isLOD) return; if (m.isMesh && m.geometry.index) n += (m.geometry.index.count / 3) * ((m as unknown as THREE.InstancedMesh).count ?? 1); const L = (o as THREE.LOD).isLOD ? (o as THREE.LOD).levels.slice(l, l + 1).map((q) => q.object) : o.children; L.forEach(go); }; go(t.root); return Math.round(n / 100) / 10; }).join(' / '),
   apply: (p: Partial<TruckLook>) => {
     const a = performance.now();
     t.apply({ ...t.look, ...p });

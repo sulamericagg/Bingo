@@ -12,6 +12,7 @@ import { hull } from '../../model/hull';
 import { clamp, type Mb, rpoly, type P2, type P3 } from '../../model/mb';
 import { S } from '../../model/mats';
 import { K, seam, seat, tailLamp } from '../../model/parts';
+import { quadrado, redondo } from './bicudos';
 import { along, type Ctx, type Front, roundLamp, type Socket, spot, spotSheet } from './parts';
 import { caixote, gota, tita, vovo } from './rigs';
 import type { ChassisId, Slot } from './spec';
@@ -59,6 +60,8 @@ export interface FrameOpts {
 }
 /** altura extra do quadro (m) na dianteira e na traseira */
 export type Sus = [front: number, rear: number];
+/** fim da carroceria (z) */
+export const BED_Z = -3.1;
 export const SUS_MIN = -0.1;
 export const SUS_MAX = 0.42;
 /** inclinação do quadro para a altura de cada eixo: gira em torno do chão no meio do tandem (z = 0) */
@@ -112,6 +115,8 @@ export function axles(b: Mb, o: FrameOpts, h: Sus): void {
 }
 /** quadro: longarinas em U, travessas, motor, 5ª roda e lanternas */
 export function frame(b: Mb, o: FrameOpts, c: Ctx): void {
+  // com carroceria o quadro vai até a traseira dela e a 5ª roda sai
+  if (c.bed) o = { ...o, z0: BED_Z, king: undefined, tail: 0.95 };
   const L = o.z1 - o.z0;
   const zc = (o.z1 + o.z0) / 2;
   const ym = o.y - o.h / 2;
@@ -183,7 +188,7 @@ const avancado: Chassis = {
   run: { z0: -1.35, z1: 5.5, y: 1.08, x: 0.43, h: 0.3, r: 0.52, front: 4.3, rear: [0.65, -0.65], king: 0.35, tail: 0.48 },
   frame(b, c) {
     frame(b, avancado.run, c);
-    link(b, 1.35, 2.65, 1.1, 3.31, 2.05);
+    if (!c.bed) link(b, 1.35, 2.65, 1.1, 3.31, 2.05);
     b.both(() => {
       headlamp(b);
       for (const [x, r] of [[0.77, 0.088], [0.96, 0.07]] as P2[]) c.lamps?.push({ kind: 'farol', p: b.mark(x, 0.88, 6.0 - 0.2 * (x / 1.245) ** 3 + 0.1), d: b.mark(0.08, -0.03, 1, 0), r, color: 0xfff3d8 });
@@ -234,7 +239,7 @@ function sleeper(b: Mb, c: Ctx): void {
   };
   hull(b, {
     sil: rpoly([[1.22, 1.13, 0.08], [2.46, 1.13, 0.05], [2.5, 3.2, 0.25], [2.32, 3.56, 0.3], [1.36, 3.62, 0.22], [1.22, 3.1, 0.4]], 0.1, b.lo ? 2 : 6),
-    hw: 1.13, r: 0.12, t: 0.05, color: c.body, inner: 0x84786a, cz: 1.85, left: [win], right: [win],
+    hw: 1.13, r: 0.12, t: 0.05, color: c.body, inner: 0x4a453f, glass: 0x0c1215, glassA: b.lo ? 0.82 : 0.56, cz: 1.85, left: [win], right: [win],
   });
   b.warp = null;
   b.both(() => {
@@ -381,7 +386,7 @@ const toco: Chassis = {
     const door: P2[] = rpoly([[2.86, 1.56, 0.06], [3.98, 1.5, 0.08], [3.68, 2.32, 0.09], [2.86, 2.36, 0.08]], 0.07, b.lo ? 2 : 6);
     hull(b, {
       sil: rpoly([[2.5, 0.8, 0.06], [4.12, 0.8, 0.06], [4.17, 1.12, 0.25], [4.12, 1.5, 0.16], [3.78, 2.42, 0.2], [3.45, 2.66, 0.3], [2.62, 2.68, 0.16], [2.5, 2.4, 0.2]], 0.1, b.lo ? 2 : 7),
-      hw: TW, r: 0.13, t: 0.045, color: c.body, inner: 0x8b8378, cz: 3.2, left: [door], right: [door],
+      hw: TW, r: 0.13, t: 0.045, color: c.body, inner: 0x4a453f, glass: 0x0c1215, glassA: b.lo ? 0.82 : 0.56, cz: 3.2, left: [door], right: [door],
       open: [{ by: 'y', a: 1.54, b: 2.36, side: 'f', hx: 0.9 }, { by: 'y', a: 1.62, b: 2.28, side: 'b', hx: 0.5 }],
     });
     b.fine(() => {
@@ -438,4 +443,4 @@ const toco: Chassis = {
     paralama: { at: [0.79, 0, 0], w: 0.86, r: 0.42, axles: [0] },
   },
 };
-export const CHASSIS: Record<ChassisId, Chassis> = { avancado, bicudo, toco, vovo, caixote, gota, tita };
+export const CHASSIS: Record<ChassisId, Chassis> = { avancado, bicudo, toco, vovo, caixote, gota, tita, redondo, quadrado };

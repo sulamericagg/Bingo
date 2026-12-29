@@ -73,7 +73,8 @@ function wolfSculpt(): Sculpt {
     s.eye('head', [c[0], c[1], c[2] - 0.0015], 0.0195, [q * 0.36, -0.02, 1], '#d99a2a', 0.86);
     s.lid('lid' + n, [c[0], c[1], c[2] - 0.0015], 0.0208, '#7d756d', 0.62, q * 0.3);
     // orelha: folha de pele com o lado de dentro cavado
-    s.cap('ear' + n, [q * 0.052, 1.042, 0.545], [q * 0.076, 1.122, 0.532], 0.05, 0.016, { col: G, fur: 0.045, k: 0.02, flat: [[q * -0.42, 0, 0.907], 0.36], flow: [0, 1, -0.2] });
+    s.cap('ear' + n, [q * 0.052, 1.042, 0.545], [q * 0.076, 1.122, 0.532], 0.05, 0.016, { col: G, fur: 0.045, k: 0.02, flat: [[q * 0.25, 0, 0.968], 0.36], flow: [0, 1, -0.2] });
+    s.ell('ear' + n, [q * 0.069, 1.078, 0.558], [0.024, 0.037, 0.0125], { cut: true, col: '#6b5148', k: 0.008, rot: [-0.12, q * 0.25, q * -0.28] });
   });
   s.zoom = null;
   // pernas
@@ -282,6 +283,7 @@ function rabbitSculpt(): Sculpt {
     s.eye('head', c, 0.0128, [q * 0.93, 0.05, 0.42], '#2c1a10', 1);
     s.lid('lid' + n, c, 0.0137, '#8b765d', 1.1);
     s.ell('ear' + n, [q * 0.036, 0.36, 0.132], [0.0185, 0.086, 0.0085], { fur: 0.045, k: 0.012, rot: [-0.24, q * 0.32, q * -0.19], flow: [0, 1, 0] });
+    s.ell('ear' + n, [q * 0.0392, 0.362, 0.1412], [0.0118, 0.068, 0.0058], { cut: true, col: '#d3a093', k: 0.004, rot: [-0.24, q * 0.32, q * -0.19] });
     // bigodes
     for (let i = 0; i < 3; i++) s.spike('head', [q * 0.015, 0.221 + i * 0.004, 0.235], [q * 0.062, 0.212 + i * 0.012, 0.232 - i * 0.004], 0.0007, '#efe8dc', { n: 2, seg: 3, minor: true, bend: [0, 0.003, 0] });
     const j = (b: string) => s.at(b + n);
@@ -468,14 +470,14 @@ export class Quad extends Creature {
   }
 }
 
-export const WOLF: Species = { id: 'lobo', sculpt: wolfSculpt, cells: [0.021, 0.034, 0.06], fine: [[2, 0.6, 0.94, 1.8], [1, 0.9, 1.06, 1.5], [1, 0, 0.09, 1.5]], skin: { kind: 'fur', scale: 2.6, furLen: 0.055 }, shells: [7, 12], dist: [9, 24], scale: 1.22 };
+export const WOLF: Species = { id: 'lobo', sculpt: wolfSculpt, cells: [0.026, 0.039, 0.066], fine: [[2, 0.6, 0.94, 1.8], [1, 0.9, 1.15, 1.6], [1, 0, 0.09, 1.5]], skin: { kind: 'fur', scale: 2.6, furLen: 0.055 }, shells: [3, 5], dist: [9, 24], scale: 1.22 };
 const WOLFC: QuadCfg = { walk: 0.17, run: 0.42, lift: 0.07, graze: 1.05, lieY: 0.27, headRun: 0.38, tailUp: 1 };
 export const wolf = (tier: Tier, look?: string): Quad => new Quad(WOLF, tier, WOLFC, look);
 
-export const DEER: Species = { id: 'cervo', sculpt: deerSculpt, cells: [0.022, 0.036, 0.065], fine: [[2, 0.62, 0.86, 1.7], [1, 1.28, 1.42, 1.4], [1, 0, 0.5, 1.2]], skin: { kind: 'fur', scale: 3, furLen: 0.022 }, shells: [5, 8], dist: [9, 24], scale: 1.12 };
+export const DEER: Species = { id: 'cervo', sculpt: deerSculpt, cells: [0.024, 0.038, 0.067], fine: [[2, 0.62, 0.86, 1.7], [1, 1.28, 1.42, 1.4], [1, 0, 0.5, 1.2]], skin: { kind: 'fur', scale: 3, furLen: 0.022 }, shells: [3, 5], dist: [9, 24], scale: 1.12 };
 const DEERC: QuadCfg = { walk: 0.19, run: 0.52, lift: 0.09, graze: 1.75, lieY: 0.3, headRun: 0.12, tailUp: 1.9 };
 export const deer = (tier: Tier, look?: string): Quad => new Quad(DEER, tier, DEERC, look);
 
-export const RABBIT: Species = { id: 'coelho', sculpt: rabbitSculpt, cells: [0.0085, 0.0135, 0.022], fine: [[2, 0.1, 0.26, 1.5], [1, 0.2, 0.28, 1.3]], skin: { kind: 'fur', scale: 5, furLen: 0.016 }, shells: [6, 9], dist: [6, 15], scale: 1.5 };
+export const RABBIT: Species = { id: 'coelho', sculpt: rabbitSculpt, cells: [0.0108, 0.0158, 0.026], fine: [[2, 0.1, 0.26, 1.5], [1, 0.2, 0.46, 1.55]], skin: { kind: 'fur', scale: 5, furLen: 0.016 }, shells: [3, 5], dist: [6, 15], scale: 1.5 };
 const RABBITC: QuadCfg = { walk: 0.09, run: 0.24, lift: 0.03, hop: true, graze: 0.5, lieY: 0.13, headRun: 0.1, tailUp: 0.6 };
 export const rabbit = (tier: Tier, look?: string): Quad => new Quad(RABBIT, tier, RABBITC, look);

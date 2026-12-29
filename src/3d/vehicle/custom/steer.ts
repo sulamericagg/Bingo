@@ -63,17 +63,31 @@ function spoke(b: Mb, a: number, r0: number, r1: number, w0: number, w1: number,
   }, 0, 0, a);
 }
 
+/** base reta: corta embaixo com quina macia */
+function flatR(a: number, r: number): number {
+  const c = -Math.sin(a);
+  if (c < 0.55) return r;
+  const cut = (r * 0.82) / c;
+  const k = 14;
+  return -Math.log(Math.exp(-k * (r / 0.05)) + Math.exp(-k * (cut / 0.05))) * (0.05 / k);
+}
+/** manche quadrado */
+const squareR = (a: number, r: number): number => 1 / Math.pow((Math.abs(Math.cos(a)) / (r * 1.02)) ** 3.6 + (Math.abs(Math.sin(a)) / (r * 0.74)) ** 3.6, 1 / 3.6);
+/** aro de cada modelo: distância do centro (vezes r) e grossura do tubo onde a mão pega */
+const RIM: Record<SteerModel, [k: number, tube: number]> = { classico: [1, 0.0185], esporte: [1, 0.0165], madeira: [1, 0.0145], antigo: [1.05, 0.0112], luxo: [1, 0.0168], trabalho: [1, 0.0205], corrida: [1, 0.0168], futuro: [1, 0.0185], corda: [1.07, 0.0148], corrente: [1, 0.0157] };
+/** onde a mão segura: no referencial de userData.spin, `ang` 0 = 3 h, π/2 = 12 h. `dir` corre pelo aro no sentido de `ang` */
+export function gripAt(m: SteerModel, ang: number, r = 0.225): { at: P3; dir: P3; r: number } {
+  const R = (a: number) => (m === 'esporte' ? flatR(a, r) : m === 'futuro' ? squareR(a, r) : r * RIM[m][0]);
+  const P = (a: number): P3 => [Math.cos(a) * R(a), Math.sin(a) * R(a), 0];
+  const p = P(ang - 0.01);
+  const q = P(ang + 0.01);
+  const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  return { at: P(ang), dir: [(q[0] - p[0]) / L, (q[1] - p[1]) / L, 0], r: m === 'futuro' ? 0.0185 - 0.0078 * Math.max(0, Math.min(1, (Math.abs(Math.sin(ang)) - 0.62) / 0.2)) : RIM[m][1] };
+}
+
 function rim(b: Mb, r: number, m: SteerModel): void {
   const flat = m === 'esporte';
-  const R = (a: number): number => {
-    if (!flat) return r;
-    // base reta: corta embaixo com quina macia
-    const c = -Math.sin(a);
-    if (c < 0.55) return r;
-    const cut = (r * 0.82) / c;
-    const k = 14;
-    return -Math.log(Math.exp(-k * (r / 0.05)) + Math.exp(-k * (cut / 0.05))) * (0.05 / k);
-  };
+  const R = (a: number): number => (flat ? flatR(a, r) : r);
   const t0 = m === 'madeira' ? 0.0138 : 0.0158;
   const tube = (a: number, t: number): number => {
     let q = t0;
@@ -215,7 +229,7 @@ function puff(b: Mb, hx: number, hy: number, P: number, z: number, h: number, la
   }, 3, 56, false, true);
   if (sew) stitch(b, Array.from({ length: 121 }, (_, i) => { const p = at(sew, (i / 120) * TAU); return [p[0], p[1], p[2] + 0.0003] as P3; }), () => [0, 0, 1]);
 }
-/** faixa em anel de um contorno superelíptico: perfil [q, z][] de dentro para fora; quina viva entre faixas */
+/** faixa em anel de um contorno superelíptico: perfil [q, z][] de fora para dentro (subindo pela borda); quina viva entre faixas */
 interface Pad { hx: number; hy: number; y: number; P: number; tap: number }
 const padAt = (p: Pad, q: number, a: number, z: number): P3 => {
   const c = Math.cos(a);
@@ -229,7 +243,7 @@ function relief(b: Mb, p: Pad, prof: [number, number][], n: number, seg = 72): v
     const i = Math.min(prof.length - 2, Math.floor(f));
     const t = f - i;
     return padAt(p, prof[i][0] + (prof[i + 1][0] - prof[i][0]) * t, v * TAU, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * t);
-  }, n, seg, false, true);
+  }, n, seg, true, true);
 }
 type Mark = 'mais' | 'menos' | 'esq' | 'dir' | 'liga' | 'desliga' | 'som' | 'alvo';
 /** desenho aceso da tecla, no plano z */
@@ -325,16 +339,16 @@ function truck(b: Mb, r: number): void {
     // painel e teclas: seguem a inclinação do braço
     const u = 0.46;
     b.at(s * (x0 + L * u), yc(u), Z(u) + 0.0066, () => {
-      b.use(tr('liso', 'direto', 0.26), 0x090a0c).box(0.066, 0.05, 0.004, 0, 0, 0, 0.0018);
+      b.use(tr('liso', 'direto', 0.26), 0x090a0c).box(0.07, 0.056, 0.004, 0, 0, 0, 0.0018);
       const K: Mark[] = s > 0 ? ['mais', 'liga', 'menos', 'desliga', 'alvo', 'dir'] : ['som', 'mais', 'esq', 'dir', 'alvo', 'menos'];
       for (let i = 0; i < 6; i++) {
         const c = i % 2;
         const w = Math.floor(i / 2);
-        const x = (c - 0.5) * 0.0315;
-        const y = (1 - w) * 0.0156;
-        b.use(tr('plastico', 'direto', 0.75), 0x24272b).box(0.0288, 0.0134, 0.0055, x, y, 0.0028, 0.002);
-        b.use(tr('liso', 'direto', 0.6), 0xdfe5ea, 0.5);
-        b.at(x, y, 0, () => mark(b, K[i], 0.0042, 0.0059));
+        const x = (c - 0.5) * 0.0335;
+        const y = (1 - w) * 0.0176;
+        b.use(tr('plastico', 'direto', 0.75), 0x33363a).box(0.0312, 0.0156, 0.0055, x, y, 0.0028, 0.002);
+        b.use(tr('liso', 'direto', 0.6), 0xf4f2ec, 0.75);
+        b.at(x, y, 0, () => mark(b, K[i], 0.0058, 0.0059));
       }
     }, 0, s * 0.2, 0);
   }
@@ -352,13 +366,11 @@ function truck(b: Mb, r: number): void {
   stitch(b, Array.from({ length: 121 }, (_, i) => padAt(p, 0.875, (i / 120) * TAU, z + 0.0184)), () => [0, 0, 1], 0.0062, 0.003, 0.0012);
   // emblema fosco e cornetas da buzina
   b.at(0, 0.004, z + 0.0252, () => {
-    b.use(tr('escovado', 'raio', 0.45, 0.85), W).lathe([[0, 0.0012], [0.0155, 0.001], [0.0175, 0]].reverse() as [number, number][], 'z', 0, 0, 0, 36);
-    b.use(tr('liso', 'direto', 0.6), 0x111316);
-    for (let i = 0; i < 10; i++) b.at(0, 0, 0, () => b.box(0.0032, 0.0034, 0.0008, 0.0125, 0, 0.0014, 0), 0, 0, (i / 10) * TAU);
-    b.lathe([[0.0112, 0.001], [0.0112, 0.0018], [0.0092, 0.0018], [0.0092, 0.001]].reverse() as [number, number][], 'z', 0, 0, 0, 28);
+    b.use(tr('liso', 'direto', 0.5), 0x0c0d0f).lathe([[0, 0.0012], [0.0225, 0.001], [0.0245, 0]].reverse() as [number, number][], 'z', 0, 0, 0, 40);
+    badge(b, 0.0008, 0.0195);
   });
-  b.use(tr('liso', 'direto', 0.7), 0x9aa1a8);
-  for (const s of [1, -1]) bugle(b, s * 0.045, 0.004, z + 0.0246, 0.0066);
+  b.use(tr('liso', 'direto', 0.7), 0xb9b7b2);
+  for (const s of [1, -1]) bugle(b, s * 0.044, 0.004, z + 0.0246, 0.0066);
 }
 const NEW: Partial<Record<SteerModel, (b: Mb, r: number) => void>> = {
   classico: truck,
@@ -366,15 +378,15 @@ const NEW: Partial<Record<SteerModel, (b: Mb, r: number) => void>> = {
     const r = r0 * 1.05;
     const zh = -0.03;
     b.use(tr('liso', 'volante', 0.16), W);
-    torus(b, () => r, (a, t) => 0.0092 + 0.0011 * Math.max(0, -Math.sin(t)) * Math.sin(a * 24) ** 2, 0, TAU, 150, 14);
+    torus(b, () => r, (a, t) => 0.0108 + 0.0011 * Math.max(0, -Math.sin(t)) * Math.sin(a * 24) ** 2, 0, TAU, 150, 14);
     for (const s of [1, -1]) {
       // quatro arames por lado, em leque, presos numa luva no aro
       b.use(tr('liso', 'raio', 0.1, 1), W);
       for (const y of [-0.03, -0.01, 0.01, 0.03]) b.tube([[s * 0.03, y * 0.5, zh + 0.004], [s * 0.12, y * 0.82, zh + 0.012], [s * (Math.sqrt(r * r - y * y) - 0.003), y, 0]], 0.0026, 10, 6);
       b.use(tr('liso', 'volante', 0.16), W);
-      torus(b, () => r, () => 0.0122, (s > 0 ? 0 : Math.PI) - 0.17, (s > 0 ? 0 : Math.PI) + 0.17, 12, 14);
+      torus(b, () => r, () => 0.0136, (s > 0 ? 0 : Math.PI) - 0.17, (s > 0 ? 0 : Math.PI) + 0.17, 12, 14);
       b.use(tr('liso', 'raio', 0.1, 1), W);
-      for (const d of [-0.17, 0.17]) torus(b, () => r, () => 0.0128, (s > 0 ? 0 : Math.PI) + d - 0.012, (s > 0 ? 0 : Math.PI) + d + 0.012, 2, 14);
+      for (const d of [-0.17, 0.17]) torus(b, () => r, () => 0.0142, (s > 0 ? 0 : Math.PI) + d - 0.012, (s > 0 ? 0 : Math.PI) + d + 0.012, 2, 14);
     }
     // meia-lua da buzina
     b.use(tr('liso', 'raio', 0.1, 1), W).tube(arcPts(0.112, Math.PI + 0.12, TAU - 0.12, 0.0), 0.0042, 12, 2);
@@ -484,9 +496,7 @@ const NEW: Partial<Record<SteerModel, (b: Mb, r: number) => void>> = {
   },
   futuro(b, r) {
     const hx = r * 1.02;
-    const hy = r * 0.74;
-    const P = 3.6;
-    const R = (a: number) => 1 / Math.pow((Math.abs(Math.cos(a)) / hx) ** P + (Math.abs(Math.sin(a)) / hy) ** P, 1 / P);
+    const R = (a: number) => squareR(a, r);
     // laterais grossas de pegar, travessas finas em cima e embaixo
     const slim = (a: number) => Math.max(0, Math.min(1, (Math.abs(Math.sin(a)) - 0.62) / 0.2));
     const tube = (a: number, t: number) => 0.0172 - 0.0078 * slim(a) + 0.003 * (1 - slim(a)) * Math.max(0, Math.cos(t + Math.PI)) * Math.cos(a * 2) ** 4;

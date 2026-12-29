@@ -12,7 +12,7 @@ import { trimMat, type TrimMat } from './trim';
 import { type NutModel, type RimModel, truckWheel, type TyreModel } from './tyre';
 import type { Trinket } from './interior';
 
-const SLOT: Partial<Record<keyof TruckLook, Slot>> = { grille: 'grade', guard: 'guarda', antena: 'antena', buzina: 'buzina', milha: 'milha', parachoque: 'parachoque', defletor: 'defletor', escape: 'escape', tanque: 'tanque', saia: 'saia', retrovisor: 'retrovisor', clima: 'clima', pala: 'pala', luzteto: 'luzteto', paralama: 'paralama' };
+const SLOT: Partial<Record<keyof TruckLook, Slot>> = { grille: 'grade', guard: 'guarda', antena: 'antena', buzina: 'buzina', milha: 'milha', parachoque: 'parachoque', defletor: 'defletor', escape: 'escape', tanque: 'tanque', saia: 'saia', retrovisor: 'retrovisor', clima: 'clima', pala: 'pala', luzteto: 'luzteto', paralama: 'paralama', bed: 'carroceria' };
 let trim: TrimMat | null = null;
 let paint: PaintMat | null = null;
 export function itemMesh(cat: keyof TruckLook, id: string, l: TruckLook): THREE.Object3D | null {

@@ -37,6 +37,8 @@ export interface PaintMat {
   set(o: { finish: FinishKind; livery: Livery; rimFinish: FinishKind; trimFinish?: FinishKind; flip?: string; flipK?: number }): void;
   /** sujeira 0..1 e molhado 0..1 da lataria inteira; `map` = mapa da lavagem (dirt.ts), só com o caminhão parado na origem */
   grime(dirt: number, wet?: number, map?: THREE.Texture | null): void;
+  /** pintura de fábrica 0 … 1 queimada de sol e enferrujada */
+  age(k: number): void;
 }
 export function paintMat(): PaintMat {
   const base = solidMat();
@@ -110,10 +112,13 @@ vec2 gbLivery(vec3 p) {
   float e = 1.56 + 0.16 * smoothstep(0.2, 2.0, t); float d = e - y;
   float sc = 0.0;
   for (int i = 0; i < 3; i++) {
-    vec2 c = vec2(0.42 + float(i) * 0.62, e + 0.2 - 0.02 * float(i)); vec2 q = vec2(t, y) - c; q.x *= mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0;
-    float r = length(q); float a = atan(q.y, q.x); float w = r - (0.022 + (a + 3.1416) * 0.0165);
-    sc = max(sc, pLine(w, 0.005 + 0.002 * a) * step(r, 0.14));
-    sc = max(sc, pLine(q.y + 0.13 - 0.05 * cos(q.x * 5.0), 0.005) * step(abs(q.x), 0.31));
+    // caracol de duas voltas que nasce do filete
+    vec2 c = vec2(0.42 + float(i) * 0.62, 0.0); c.y = 1.56 + 0.16 * smoothstep(0.2, 2.0, c.x) + 0.182; vec2 q = vec2(t, y) - c; q.x *= mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0;
+    float r = length(q); float a = atan(q.x, -q.y); float n = floor(r / 0.075 - a / 6.28319 + 0.5); float th = a + 6.28319 * n;
+    float hw = 0.0018 + 0.00042 * th; float aw = fwidth(r) + 1e-5;
+    sc = max(sc, smoothstep(hw + aw, hw - aw, abs(r - 0.011937 * th)) * step(0.9, th) * step(th, 12.6));
+    sc = max(sc, smoothstep(0.011 + aw, 0.011 - aw, r));
+    sc = max(sc, pLine(q.y + 0.115 - 0.05 * cos((q.x - 0.31) * 9.0), 0.0045 * smoothstep(0.2, 0.03, abs(q.x - 0.31))) * step(abs(q.x - 0.31), 0.17));
   }
   return vec2(pStep(d), max(max(pLine(d + 0.035, 0.0085), pLine(d + 0.062, 0.003)), sc));
 }
@@ -151,7 +156,7 @@ float gbR; float gbMe;`,
 #endif`)
       .replace('radiance *= gbSky();', 'radiance *= gbSky();\n#ifdef USE_CLEARCOAT\n clearcoatRadiance *= gbSky();\n#endif');
   };
-  mat.customProgramCacheKey = () => 'gb-paint2-' + (hi ? 'hi' : 'lo');
+  mat.customProgramCacheKey = () => 'gb-paint3-' + (hi ? 'hi' : 'lo');
   return {
     mat,
     body,
@@ -166,8 +171,11 @@ float gbR; float gbMe;`,
       liv.value = LIVERIES.indexOf(o.livery);
     },
     grime(d, wet = 0, map = null) {
-      dirt.value.set(d, wet, map ? 1 : 0, 0);
+      dirt.value.set(d, wet, map ? 1 : 0, dirt.value.w);
       wash.value = map;
+    },
+    age(k) {
+      dirt.value.w = k;
     },
   };
 }

@@ -10,10 +10,11 @@ import { newPlate } from '../../model/decals';
 import { solidMat } from '../../model/mats';
 import { type Mb, part, type P3 } from '../../model/mb';
 import { anchor } from '../../model/rig';
-import { type NutModel, type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
+import { hotDrum, type NutModel, type RimModel, truckWheel, type TyreModel } from '../custom/tyre';
 import { axles, CHASSIS, type Chassis, type Sus, SUS_MAX, SUS_MIN, susPoint, susPose } from './chassis';
 import type { Spot } from '../skin/surf';
-import { type Ctx, DRAW, type Lamp, WORLD } from './parts';
+import { type Ctx, DRAW, type Lamp, type Socket, WORLD } from './parts';
+import { bedMoves } from './bed';
 import { clean, type KitSpec, ON_CAB, type Pick, type Slot, SLOTS, STOCK } from './spec';
 
 export { CHASSIS, type Sus, SUS_MAX, SUS_MIN, susPitch, susPoint, susPose } from './chassis';
@@ -54,6 +55,13 @@ export interface Kit {
   apply(parts: KitSpec['parts']): KitGroup[] | null;
   /** onde a peça fica (para a câmera da oficina) */
   where(slot: Slot): THREE.Vector3;
+  /** freio quente da roda i (0 frio … 1 laranja) e pneu de fora rasgado; a ordem é a de `wheels` */
+  heat(i: number, k: number): void;
+  burst(i: number, on: boolean): void;
+  /** carroceria, se tiver: bascula, abre a tampa ou deita as rampas (0..1) e mostra quanto resta da carga (0..1) */
+  tip(k: number): void;
+  gate(k: number): void;
+  fill(k: number): void;
   night(k: number): void;
   dispose(): void;
 }
@@ -107,12 +115,15 @@ function halos(l: Lamp[]): THREE.Mesh {
   m.visible = false;
   return m;
 }
+/** encaixe da carroceria; quem não tem o próprio usa o geral, atrás do escape. Sem pino-rei (baú próprio) não leva */
+const bedAt = (d: Chassis): Socket | undefined => d.sockets.carroceria ?? (d.king ? { at: [0, d.run.y + 0.32, 1.98], len: 5.18 } : undefined);
+const socketOf = (d: Chassis, s: Slot): Socket | undefined => (s === 'carroceria' ? bedAt(d) : d.sockets[s] ?? (s === 'guarda' ? d.sockets.parachoque : undefined));
 const same = (a: Pick | null | undefined, c: Pick | null | undefined) => (!a && !c) || (!!a && !!c && a.id === c.id && a.size === c.size && a.finish === c.finish);
 
 /** uma peça sozinha, no referencial do caminhão (miniatura da oficina) */
 export function loosePart(ch: KitSpec['chassis'], s: Slot, p: Pick, col: { body: number; trim: number }): THREE.Group | null {
   const def = CHASSIS[ch] ?? CHASSIS.avancado;
-  const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
+  const at = socketOf(def, s);
   const q = clean(s, p);
   const fn = q && DRAW[s]?.[q.id];
   if (!at || !fn) return null;
@@ -130,8 +141,8 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   chassis.name = 'chassis';
   root.add(chassis, cab);
   const cur: Record<string, Required<Pick> | null> = {};
-  const own: Record<'cab' | 'chassis', Lamp[]> = { cab: [], chassis: [] };
-  const area: Record<'cab' | 'chassis', Spot[]> = { cab: [], chassis: [] };
+  const own: Record<'cab' | 'chassis' | 'bed', Lamp[]> = { cab: [], chassis: [], bed: [] };
+  const area: Record<'cab' | 'chassis' | 'bed', Spot[]> = { cab: [], chassis: [], bed: [] };
   const tags: Record<'cab' | 'chassis', Tag[]> = { cab: [], chassis: [] };
   const mesh: Partial<Record<'cab' | 'chassis', THREE.Group>> = {};
   let halo: THREE.Mesh | null = null;
@@ -143,6 +154,55 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     g.removeFromParent();
     g.traverse((q) => (q as THREE.Mesh).isMesh && (q as THREE.Mesh).geometry.dispose());
   };
+  const bed = new THREE.Group();
+  bed.name = 'carroceria';
+  chassis.add(bed);
+  const now = { tip: 0, gate: 0, fill: 1 };
+  const moves = () => {
+    const p = cur.carroceria;
+    const at = p && bedAt(def);
+    if (!at) return;
+    const m = bedMoves(p.id, at.len ?? 5.2, at.at[1]);
+    // gira no pino de trás, embaixo do assoalho
+    const a = -m.tip * now.tip;
+    const [y, z] = [-0.24, -(at.len ?? 5.2) + 0.3];
+    bed.rotation.x = a;
+    bed.position.set(at.at[0], at.at[1] + y - (y * Math.cos(a) - z * Math.sin(a)), at.at[2] + z - (y * Math.sin(a) + z * Math.cos(a)));
+    for (const g of bed.children) {
+      if (g.name === 'tampa') {
+        g.position.set(...m.hinge);
+        // a tampa da caçamba aberta, fica na vertical enquanto o corpo sobe
+        g.rotation.x = m.shut + (m.open - m.shut - a) * now.gate;
+      } else if (g.name === 'carga') {
+        g.visible = now.fill > 0.01;
+        g.scale.y = m.tip ? Math.max(0.02, now.fill) : 1;
+      }
+    }
+  };
+  const drawBed = () => {
+    for (const g of [...bed.children]) drop(g);
+    own.bed = [];
+    area.bed = [];
+    const p = cur.carroceria;
+    const at = p && bedAt(def);
+    const fn = p && DRAW.carroceria?.[p.id];
+    if (!p || !at || !fn) return;
+    for (const layer of ['caixa', 'tampa', 'carga'] as const) {
+      let first = true;
+      const g = part((b: Mb) => {
+        fn(b, at, p.size, p.finish, { ...col, lamps: first ? own.bed : null, skins: first ? area.bed : null, bed: true, layer });
+        first = false;
+      }, 38);
+      if (mat !== solidMat()) g.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh && m.material === solidMat()) m.material = mat; });
+      g.name = layer;
+      bed.add(g);
+    }
+    // luz e adesivo contam no referencial do caminhão
+    const [x, y, z] = at.at;
+    own.bed = own.bed.map((l) => ({ ...l, p: [l.p[0] + x, l.p[1] + y, l.p[2] + z] as P3 }));
+    for (const q of area.bed) { q.cab = false; q.p = [q.p[0] + x, q.p[1] + y, q.p[2] + z]; }
+    moves();
+  };
   const draw = (k: 'cab' | 'chassis') => {
     const lamps: Lamp[] = [];
     const skins: Spot[] = [];
@@ -151,15 +211,15 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     let got: Mb['plates'] = [];
     const g = part((b: Mb) => {
       if (first) got = b.plates;
-      const c: Ctx = { ...col, lamps: first ? lamps : null, skins: first ? skins : null };
+      const c: Ctx = { ...col, lamps: first ? lamps : null, skins: first ? skins : null, bed: !!cur.carroceria && !!bedAt(def) };
       first = false;
       def[k === 'cab' ? 'cab' : 'frame'](b, c);
       b.mud = null;
       for (const s of SLOTS) {
         const p = cur[s];
-        const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
+        const at = socketOf(def, s);
         const fn = p && DRAW[s]?.[p.id];
-        if (!fn || !at || (k === 'cab') !== ON_CAB.has(s)) continue;
+        if (!fn || !at || s === 'carroceria' || (k === 'cab') !== ON_CAB.has(s)) continue;
         const one = () => fn(b, at, p.size, p.finish, c);
         // caminhão rebaixado: o para-lama sobe no quadro o que falta para o pneu não encostar
         if (s === 'paralama') b.at(0, lift, 0, one);
@@ -179,7 +239,8 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     area[k] = skins;
     tags[k] = got.map((q) => ({ ...q, cab: k === 'cab' }));
     kit.plates = [...tags.chassis, ...tags.cab];
-    kit.skins = [...area.chassis, ...area.cab];
+    if (k === 'chassis') drawBed();
+    kit.skins = [...area.chassis, ...area.bed, ...area.cab];
     (k === 'cab' ? cab : chassis).add(g);
   };
   const axle = new THREE.Group();
@@ -204,7 +265,7 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
   };
   const lights = () => {
     if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); halo.removeFromParent(); }
-    kit.lamps = [...own.chassis, ...own.cab];
+    kit.lamps = [...own.chassis, ...own.bed, ...own.cab];
     halo = halos(kit.lamps);
     root.add(halo);
     if (!o.held) susPose(halo, def, sus);
@@ -218,10 +279,15 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     root.add(w);
     return { o: w as THREE.Object3D, steer: !i };
   }));
-  const roll = () => {
-    for (const w of wheels) {
+  const torn = wheels.map(() => false);
+  const hot: (ReturnType<typeof hotDrum> | null)[] = wheels.map(() => null);
+  const roll = (only = -1) => {
+    for (const [i, w] of wheels.entries()) {
+      if (only >= 0 && i !== only) continue;
       w.o.clear();
-      const q = truckWheel((cur.pneu?.id ?? 'estrada') as TyreModel, (cur.roda?.id ?? 'aco') as RimModel, !w.steer, mat, def.r, (cur.porca?.id ?? 'sext') as NutModel);
+      const q = truckWheel((cur.pneu?.id ?? 'estrada') as TyreModel, (cur.roda?.id ?? 'aco') as RimModel, !w.steer, mat, def.r, (cur.porca?.id ?? 'sext') as NutModel, torn[i]);
+      const d = hot[i];
+      if (d) q.add(d.mesh);
       if (w.o.userData.s < 0) q.rotation.y = Math.PI;
       w.o.add(q);
     }
@@ -248,11 +314,25 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
       return ch.size ? [...ch] : null;
     },
     where(s) {
-      const at = def.sockets[s] ?? (s === 'guarda' ? def.sockets.parachoque : undefined);
+      const at = socketOf(def, s);
       if (!at) return new THREE.Vector3(def.xf, def.r, def.front);
       const p: P3 = [at.at[0], at.at[1] + (at.h ?? 0) / 2, at.front && !at.at[2] ? at.front.z : at.at[2]];
       return new THREE.Vector3(...p);
     },
+    heat(i, k) {
+      const w = wheels[i];
+      if (!w || (!hot[i] && k < 0.2)) return;
+      if (!hot[i]) w.o.children[0]?.add((hot[i] = hotDrum(!w.steer)).mesh);
+      hot[i]!.set(k);
+    },
+    burst(i, on) {
+      if (!wheels[i] || torn[i] === on) return;
+      torn[i] = on;
+      roll(i);
+    },
+    tip(k) { now.tip = k; moves(); },
+    gate(k) { now.gate = k; moves(); },
+    fill(k) { now.fill = k; moves(); },
     night(k) {
       dark = k;
       if (!halo) return;
@@ -262,6 +342,8 @@ export function buildKit(spec: KitSpec, o: KitOpts = {}): Kit {
     dispose() {
       drop(mesh.cab);
       drop(mesh.chassis);
+      for (const d of hot) d?.dispose();
+      for (const g of [...bed.children]) drop(g);
       for (const c of [...axle.children]) drop(c);
       if (halo) { halo.geometry.dispose(); (halo.material as THREE.Material).dispose(); }
     },

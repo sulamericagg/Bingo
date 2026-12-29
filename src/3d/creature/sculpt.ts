@@ -145,6 +145,8 @@ export interface BuildO {
   fine?: [number, number, number, number][];
   /** sem dentes/unhas miúdas */
   far?: boolean;
+  /** parte fina ganha pelo menos esta meia espessura, em células (perna, rabo e orelha não somem de longe) */
+  thin?: number;
   /** os lados são diferentes (senão calcula só metade e espelha) */
   asym?: boolean;
 }
@@ -307,7 +309,22 @@ export class Sculpt {
   /** malha com pele, pesos e pintura */
   build(o: BuildO): THREE.BufferGeometry {
     const T = [performance.now()];
-    const P = [...this.prims.filter((q) => !q.cut), ...this.prims.filter((q) => q.cut)];
+    const thin = o.thin ?? (o.far ? 0.75 : 0);
+    const fat = (q: Prim): Prim => {
+      let c = 0;
+      for (let a = 0; a < 3; a++) {
+        const v = (q.lo[a] + q.hi[a]) / 2;
+        let m = 1;
+        for (const f of o.fine ?? []) if (f[0] === a && v >= f[1] && v <= f[2]) m = Math.max(m, f[3]);
+        c = Math.max(c, o.cell / m);
+      }
+      const w = c * thin;
+      if (q.ell) return Math.min(q.rx, q.ry, q.rz) >= w ? q : { ...q, rx: Math.max(q.rx, w), ry: Math.max(q.ry, w), rz: Math.max(q.rz, w) };
+      const fs = Math.min(1, Math.max(q.fs, w / Math.max(q.ra, q.rb, w)));
+      return Math.min(q.ra, q.rb) * q.fs >= w ? q : { ...q, fs, ra: Math.max(q.ra, w), rb: Math.max(q.rb, w) };
+    };
+    // recorte menor que a célula só fura a peça
+    const P = [...this.prims.filter((q) => !q.cut).map((q) => (thin ? fat(q) : q)), ...this.prims.filter((q) => q.cut && !(thin && q.size < o.cell * thin * 1.6))];
     const adds = P.filter((q) => !q.cut);
     const lo: V3 = [1e9, 1e9, 1e9];
     const hi: V3 = [-1e9, -1e9, -1e9];

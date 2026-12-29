@@ -2,6 +2,7 @@
  *  MODELAGEM — atlas de adesivos das máquinas (marca própria "Bloop Máquinas", placas, avisos,
  *  mostradores do painel). O texto é medido antes de desenhar: nunca sai cortado.
  * ============================================================ */
+import { MARCA } from './marca';
 import * as THREE from 'three';
 import { plateText } from './plates';
 
@@ -80,21 +81,29 @@ export function decalMat(): THREE.MeshLambertMaterial {
     x.arc(cx, cy, r * 0.5, 0, 7);
     x.fill();
     x.globalCompositeOperation = 'source-over';
-    // carinha do Bloop no miolo
+    // carinha no miolo; em outra marca, a letra dela
     x.beginPath();
     x.arc(cx, cy, r * 0.4, 0, 7);
     x.fill();
     x.globalCompositeOperation = 'destination-out';
-    for (const s of [-1, 1]) {
+    if (MARCA.letra === 'B') {
+      for (const s of [-1, 1]) {
+        x.beginPath();
+        x.ellipse(cx + s * r * 0.14, cy - r * 0.04, r * 0.055, r * 0.09, 0, 0, 7);
+        x.fill();
+      }
+      x.lineWidth = r * 0.05;
+      x.lineCap = 'round';
       x.beginPath();
-      x.ellipse(cx + s * r * 0.14, cy - r * 0.04, r * 0.055, r * 0.09, 0, 0, 7);
-      x.fill();
+      x.arc(cx, cy + r * 0.05, r * 0.12, 0.25 * Math.PI, 0.75 * Math.PI);
+      x.stroke();
+    } else {
+      const keep = [x.font, x.textAlign] as const;
+      x.font = `900 ${r * 0.62}px system-ui, sans-serif`;
+      x.textAlign = 'center';
+      x.fillText(MARCA.letra, cx, cy + r * 0.03);
+      [x.font, x.textAlign] = keep;
     }
-    x.lineWidth = r * 0.05;
-    x.lineCap = 'round';
-    x.beginPath();
-    x.arc(cx, cy + r * 0.05, r * 0.12, 0.25 * Math.PI, 0.75 * Math.PI);
-    x.stroke();
     x.globalCompositeOperation = 'source-over';
   };
   x.textBaseline = 'middle';
@@ -102,13 +111,13 @@ export function decalMat(): THREE.MeshLambertMaterial {
     const [a, b, w, h] = rc(r);
     gear(a + h * 0.52, b + h * 0.5, h * 0.42, fg);
     x.fillStyle = fg;
-    fit('BLOOP MÁQUINAS', h * 0.62, w - h * 1.3, a + h * 1.12, b + h * 0.54);
+    fit(`${MARCA.nome.toUpperCase()} MÁQUINAS`, h * 0.62, w - h * 1.3, a + h * 1.12, b + h * 0.54);
   }
   for (const [r, fg] of [['logo', '#191a1c'], ['logoW', '#ffffff']] as const) {
     const [a, b, w, h] = rc(r);
     gear(a + h * 0.48, b + h * 0.5, h * 0.4, fg);
     x.fillStyle = fg;
-    fit('BLOOP', h * 0.42, w - h * 1.04, a + h * 0.98, b + h * 0.36);
+    fit(MARCA.nome.toUpperCase(), h * 0.42, w - h * 1.04, a + h * 0.98, b + h * 0.36);
     fit('MÁQUINAS', h * 0.27, w - h * 1.04, a + h * 0.98, b + h * 0.7);
   }
   for (const [r, fg] of [['gear', '#191a1c'], ['gearW', '#ffffff']] as const) {
@@ -241,7 +250,7 @@ export function decalMat(): THREE.MeshLambertMaterial {
     x.drawImage(t, a + 34, b + h * 0.16, h * 0.68, h * 0.68);
     x.restore();
     x.fillStyle = '#ffffff';
-    fit('BLOOP', h * 0.44, w - h * 1.15, a + h * 1.0, b + h * 0.36);
+    fit(MARCA.nome.toUpperCase(), h * 0.44, w - h * 1.15, a + h * 1.0, b + h * 0.36);
     x.fillStyle = '#f5b81c';
     fit('MÁQUINAS', h * 0.32, w - h * 1.15, a + h * 1.0, b + h * 0.7);
     x.textAlign = 'center';

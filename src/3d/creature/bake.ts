@@ -20,8 +20,8 @@ export interface Baked {
   fur: THREE.BufferGeometry | null;
 }
 export function bakeNow(s: Sculpt, o: BakeO): Baked {
-  const geo = o.lv.map((i) => s.build({ cell: o.cells[i], fine: i < 2 ? o.fine : undefined, far: i === 2 }));
-  return { geo, fur: o.fur ? furShells(geo[1], o.fur) : null };
+  const geo = o.lv.map((i) => s.build({ cell: o.cells[i], fine: i < 2 ? o.fine : undefined, far: i === 2, thin: [0.45, 0.72, 0.8][i] }));
+  return { geo, fur: o.fur ? furShells(geo[Math.max(0, o.lv.indexOf(1))], o.fur) : null };
 }
 
 /* ---- ida e volta pela mensagem ---- */
