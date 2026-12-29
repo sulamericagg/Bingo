@@ -2,6 +2,7 @@
  *  OURO TRUCK — o jogo: menu com 3 saves → pátio e mural de fretes → carrega → estrada → descarrega → recebe.
  * ============================================================ */
 import './ouro.css';
+import { Extra } from './sharp';
 import * as THREE from 'three';
 import { sfx } from '../../3d/common/sfx';
 import { music } from '../../audio/music';
@@ -831,7 +832,9 @@ export class Ouro implements MiniGameHandle {
     if (this.stage === 'patio') this.office?.frame(dt);
     else for (let i = 0; i < this.speedup; i++) this.step(dt);
     this.paint(dt);
-    this.gov.sample(el, performance.now() - w0);
+    // na cabine, a nitidez extra é a primeira a ceder; só sem ela o nível do jogo entra na conta
+    if (this.stage !== 'patio' && d.view === 'cabine') this.extra.sample(el);
+    if (!this.extra.x || d.view !== 'cabine' || el < 21) this.gov.sample(el, performance.now() - w0);
   };
   /** chave de partida: desliga o motor de verdade; ligar leva um segundo */
   private key(): void {
@@ -998,15 +1001,19 @@ export class Ouro implements MiniGameHandle {
     s.last = Date.now();
     store(this.file);
   }
-  private fit(): void {
-    if (!this.r) return;
+  /** pixels por ponto do mundo (nível) e da cabine (o que o aparelho aguenta a mais; troca no próximo quadro) */
+  private sharpen(): void {
     const dpr = window.devicePixelRatio || 1;
     const q = this.gov.tier;
     const world = Math.min(dpr, [0.85, 1.1, 1.45, 1.9][q]) * this.resK;
-    // cabine: perto da resolução da tela; se o aparelho não aguenta, é a primeira a ceder, até virar uma passada só
-    const over = Math.max(0, (this.resK - 0.75) / 0.25);
-    if (this.drive) this.drive.res = { world, cab: world + (Math.min(dpr, [0.85, 2, 2, 2.4][q]) - world) * Math.min(1, over) };
-    else this.r.setPixelRatio(world);
+    const cab = Math.min(dpr, [0, 1.5, 2, 2.4][q]);
+    if (this.drive) this.drive.res = { world, cab: world + Math.max(0, cab - world) * this.extra.x };
+    else this.r?.setPixelRatio(world);
+  }
+  private extra = new Extra(() => this.sharpen());
+  private fit(): void {
+    if (!this.r) return;
+    this.sharpen();
     this.r.setSize(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, false);
     // trocar o tamanho apaga a tela: desenha já, sem esperar o próximo quadro (girar o aparelho dava fundo preto)
     if (this.drive && this.stage !== 'nada') this.paint(0.001);

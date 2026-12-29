@@ -132,6 +132,12 @@ try {
   await T(() => { const o = window.__ouro; for (let i = 0; i < 1500 && o.stage !== 'dirigir'; i++) window.__T.run(1); });
   ok('carregou; caminhão solto, em D e parado', await T(() => { const o = window.__ouro; const s0 = o.drive.rig.s; window.__T.run(240); return o.stage === 'dirigir' && !o.drive.rig.coupled && o.drive.ctl.sel === 1 && o.drive.rig.v === 0 && o.drive.rig.s === s0; }), JSON.stringify(await T(() => window.__ouro.job)));
   await shot('1-setas', 'fora');
+  if (E.QUADRO) {
+    // quanto custa a cabine nítida: o mesmo quadro com e sem ela, esperando a placa terminar
+    console.log('quadro', JSON.stringify(await T(() => { const d = window.__ouro.drive; d.view = 'cabine'; window.__T.run(30); const r = d.renderer, g = r.getContext(), px = new Uint8Array(4); const W = innerWidth, H = innerHeight, full = Math.min(devicePixelRatio, [0, 1.5, 2, 2.4][d.tier]), out = { mundo: d.res.world, cabine: full }; const go = (n) => { const now = () => Performance.prototype.now.call(performance); const t = now(); for (let i = 0; i < n; i++) { d.render(W, H, 0.016); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } return +((now() - t) / n).toFixed(1); }; for (const k of ['junto', 'nitida', 'junto2', 'nitida2']) { d.res.cab = k.startsWith('junto') ? d.res.world : full; go(3); out[k] = go(12); out[k + '_chamadas'] = d.atmos.env.stats().calls; } return out; })));
+    await b.close();
+    process.exit(0);
+  }
   if (E.NUVEM) {
     // o céu no nível de qualidade pedido (NIVEL=0..3): limpo, nublado e fim de tarde, por fora
     for (const [n, h, sky] of [['limpo', 10, 'clear'], ['nublado', 13, 'cloudy'], ['tarde', 17.6, 'clear']]) {
@@ -140,15 +146,63 @@ try {
       console.log(n, JSON.stringify(c));
     }
     // a cabine dentro do jogo, com o recorte ampliado do volante e do navegador: de dia, virando e à noite
+    // a chuva para e o tempo passa de verdade (50 s parado): o vidro tem de secar sozinho
+    console.log('seca', JSON.stringify(await T(() => { const o = window.__ouro, d = o.drive; d.view = 'cabine'; d.sky = 'clear'; const was = d.truck.glass.wet; window.__T.run(3000); return { antes: +was.toFixed(2), depois: +d.truck.glass.wet.toFixed(3), chuva: +d.rain.toFixed(3) }; })));
+    await T(() => { const d = window.__ouro.drive; d.hour = 10; window.__T.run(60); });
+    await shot(`cabine-${E.NIVEL}-simples`, 'cabine');
+    await T(() => { const o = window.__ouro; o.extra.x = 1; o.sharpen(); });
     for (const [n, h, st] of [['dia', 10, 0], ['virando', 10, 0.12], ['noite', 21, 0]]) {
       await T(([h, st]) => { const d = window.__ouro.drive; d.hour = h; d.sky = 'clear'; d.look.yaw = d.look.pitch = 0; d.view = 'cabine'; window.__T.run(200); for (let i = 0; i < 120; i++) d.atmos.env.update(0.1); d.atmos.env.clouds.invalidate(); d.feel.steer.v = st; }, [h, st]);
       await shot(`cabine-${E.NIVEL}-${n}`, 'cabine');
       await p.screenshot({ path: `${dir}/zoom-${E.NIVEL}-${n}.jpg`, type: 'jpeg', quality: 92, timeout: 180000, clip: { x: W * 0.36, y: H * 0.5, width: W * 0.44, height: H * 0.5 } });
     }
-    // quanto custa a cabine nítida: o mesmo quadro com e sem ela, esperando a placa terminar
-    console.log('quadro', JSON.stringify(await T(() => { const d = window.__ouro.drive, r = d.renderer, g = r.getContext(), px = new Uint8Array(4); const W = innerWidth, H = innerHeight, full = d.res.cab, out = { mundo: d.res.world, cabine: full }; const go = (n) => { const now = () => Performance.prototype.now.call(performance); const t = now(); for (let i = 0; i < n; i++) { d.render(W, H, 0.016); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } return +((now() - t) / n).toFixed(1); }; for (const k of ['junto', 'nitida', 'junto2', 'nitida2']) { d.res.cab = k.startsWith('junto') ? d.res.world : full; go(3); out[k] = go(12); out[k + '_chamadas'] = d.atmos.env.stats().calls; } return out; })));
     await b.close();
     process.exit(0);
+  }
+  if (E.ESCALA) {
+    // nitidez extra da cabine pelo laço de verdade do jogo, com o intervalo entre quadros imposto; a imagem só é
+    // desenhada em volta de cada troca (aqui a placa é simulada) e comparada com a de antes
+    const R = await T(() => {
+      const o = window.__ouro, d = o.drive; d.view = 'cabine'; o.hold = false;
+      const raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0;
+      let now = performance.now(), draw = true; const real = d.render.bind(d);
+      d.render = (...a) => { if (draw) real(...a); };
+      const c = document.createElement('canvas'); c.width = 96; c.height = 43; const x2 = c.getContext('2d', { willReadFrequently: true });
+      const look = () => { x2.drawImage(o.cv, 0, 0, 96, 43); return x2.getImageData(0, 0, 96, 43).data; };
+      const diff = (a, b) => { let s = 0, m = 0; for (let i = 0; i < a.length; i += 4) { const q = Math.abs((a[i] + a[i + 1] + a[i + 2] - b[i] - b[i + 1] - b[i + 2]) / 3); s += q; if (q > m) m = q; } return { media: +(s / (a.length / 4)).toFixed(2), pior: Math.round(m) }; };
+      const luz = (a) => { let s = 0; for (let i = 0; i < a.length; i += 4) s += (a[i] + a[i + 1] + a[i + 2]) / 3; return Math.round(s / (a.length / 4)); };
+      const frame = (ms, on) => { draw = on; now += ms; const P = Performance.prototype.now; o.last = now - ms; o.loop(now); return P; };
+      const play = (sec, cost, pics) => { const ev = []; let t = 0, x = o.extra.x; while (t < sec * 1000) { const ms = cost(o.extra.x); frame(ms, false); t += ms; if (o.extra.x !== x) { const e = { s: +(t / 1000).toFixed(1), de: x, para: o.extra.x }; x = o.extra.x; if (pics) { const to = o.extra.x; o.extra.x = e.de; o.sharpen(); frame(1, true); frame(1, true); const a0 = look(); frame(1, true); const a1 = look(); o.extra.x = to; o.sharpen(); frame(1, true); const b0 = look(); frame(1, true); const b1 = look(); Object.assign(e, { luz: [luz(a1), luz(b0), luz(b1)], semTroca: diff(a0, a1), naTroca: diff(a1, b0), depois: diff(b0, b1), px: o.cv.width }); } ev.push(e); } } return { trocas: ev.length, fim: o.extra.x, ev: ev.slice(0, 6) }; };
+      const zero = () => { o.extra = new o.extra.constructor(() => o.sharpen()); o.sharpen(); };
+      const out = { nivel: o.gov.tier, comeca: o.extra.x };
+      zero(); out.folga = play(8, () => 16.7, true);
+      out.lento = play(8, () => 45, true);
+      zero(); out.so_aguenta_simples = play(600, (x) => (x ? 28 : 16.7));
+      zero(); out.aguenta_metade = play(600, (x) => (x > 0.5 ? 24 : 16.7));
+      zero(); out.travadinha = play(20, () => 16.7); const k = o.extra.x; frame(3000, false); out.volta_ao_app = { antes: k, depois: play(5, () => 16.7).trocas };
+      // agora no relógio de verdade, com a placa simulada devagar
+      zero(); o.extra.x = 1; o.sharpen(); d.render = real; draw = true;
+      const T0 = Performance.prototype.now.call(performance); let n = 0; while (o.extra.x && n < 30) { const t = Performance.prototype.now.call(performance); o.drive.renderer.getContext().finish(); o.last = 0; const ms = n ? window.__ms : 300; o.loop(ms); const px = new Uint8Array(4); const g = d.renderer.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); window.__ms = Performance.prototype.now.call(performance) - t; n++; }
+      out.de_verdade = { quadros: n, segundos: +((Performance.prototype.now.call(performance) - T0) / 1000).toFixed(1), fim: o.extra.x };
+      window.requestAnimationFrame = raf; o.hold = true;
+      // vidro: quanto demora a secar depois que a chuva para
+      const G = d.truck.glass, L = d.atmos.env.sky.light, l = { zenith: L.zenith, horizon: L.fogColor, sunColor: L.sunColor, dir: L.dir };
+      const dry = (v, w) => { G.wet = 1; G.wipe = w; let t = 0; while (G.wet > 0.015 && t < 200) (G.update(1 / 60, 0, v, l), (t += 1 / 60)); G.wipe = 0; return +t.toFixed(1); };
+      out.seca_s = { parado: dry(0, 0), a72: dry(20, 0), limpador: dry(0, 2) };
+      return out;
+    });
+    console.log(JSON.stringify(R, null, 1));
+    ok('começa no lado barato', R.comeca === 0);
+    ok('com folga sobe até o máximo', R.folga.fim === 1);
+    ok('lento: cai em menos de 2 s', R.lento.fim === 0 && R.lento.ev[0].s < 2);
+    ok('aparelho que só aguenta o simples não fica oscilando em 10 min', R.so_aguenta_simples.fim === 0 && R.so_aguenta_simples.trocas <= 6);
+    ok('aparelho que aguenta metade fica na metade', R.aguenta_metade.fim === 0.5 && R.aguenta_metade.trocas <= 7);
+    ok('voltar ao app não derruba', R.volta_ao_app.depois === 0);
+    ok('a troca não pisca', [...R.folga.ev, ...R.lento.ev].every((e) => Math.abs(e.luz[1] - e.luz[0]) <= 2 && e.naTroca.media < 3));
+    ok('na placa lenta de verdade, cai', R.de_verdade.fim === 0);
+    ok('vidro seca', R.seca_s.parado < 60 && R.seca_s.a72 < 20 && R.seca_s.limpador < 8);
+    await b.close();
+    process.exit(nok ? 1 : 0);
   }
   if (E.SOCAB) {
     // cabine: cada peça pelo toque direto nela, conferindo o que muda no caminhão

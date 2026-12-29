@@ -5,6 +5,59 @@
 import * as THREE from 'three';
 import type { Post } from '../../3d/gfx/post';
 
+/** QUANTO DE NITIDEZ EXTRA CABE — começa em 0 (uma passada só, barato), sobe meio passo por vez depois de quadros
+ *  em dia e cai em três quadros lentos. Uma subida que não se sustenta vira teto: tenta de novo só bem mais tarde, e
+ *  na terceira falha desiste. Vale também com o nível de qualidade fixo nos Ajustes. */
+export class Extra {
+  /** 0 = sem passada extra … 1 = cabine no máximo do nível */
+  x = 0;
+  private cap = 1;
+  private fails = 0;
+  private t = 0;
+  private n = 0;
+  private slow = 0;
+  private good = 0;
+  private since = 1e9;
+  private wait = 0;
+  constructor(private changed: () => void) {}
+  /** intervalo entre quadros desenhados, em ms */
+  sample(ms: number): void {
+    if (!(ms > 0)) return;
+    const e = Math.min(ms, 250);
+    if (e > 21) this.slow++;
+    this.t += e;
+    this.since += e;
+    this.wait -= e;
+    if (++this.n < 3 || this.t < 400) return;
+    const mean = this.t / this.n;
+    const span = this.t;
+    // um tranco sozinho (voltar ao app, carregar um pedaço de estrada) não derruba nada: precisa ser a maioria
+    const slow = this.slow * 2 > this.n;
+    this.t = this.n = this.slow = 0;
+    if (mean > 21 && slow) {
+      this.good = 0;
+      if (!this.x) return;
+      if (this.since < 8000) {
+        this.cap = this.x - 0.5;
+        this.wait = 30000 * 2 ** this.fails++;
+      }
+      this.go(mean > 30 ? 0 : this.x - 0.5);
+    } else if (mean < 18) {
+      this.good += span;
+      if (this.cap < 1 && this.wait <= 0 && this.fails < 3) this.cap += 0.5;
+      if (this.good >= 1500 && this.x < this.cap) {
+        this.since = 0;
+        this.go(this.x + 0.5);
+      }
+    } else this.good = 0;
+  }
+  private go(x: number): void {
+    this.x = Math.max(0, Math.min(1, x));
+    this.good = 0;
+    this.changed();
+  }
+}
+
 const CAB = 1;
 /** fica por último na cena: depois que o mundo foi separado da cabine, deixa a cabine voltar só para a sombra
  *  (o three chama update() de quem é LOD ao percorrer a cena, antes de desenhar o mapa de sombra) */
@@ -20,6 +73,8 @@ export class Sharp {
   private gate = new Gate();
   private list: THREE.Object3D[] = [];
   private rt: THREE.WebGLRenderTarget | null = null;
+  /** o pós ajustava a escala sozinho antes de a cabine assumir? */
+  private auto: boolean | null = null;
   private quad: { s: THREE.Scene; c: THREE.OrthographicCamera; m: THREE.ShaderMaterial } | null = null;
   constructor(
     private scene: THREE.Scene,
@@ -45,7 +100,8 @@ export class Sharp {
     cam.layers.set(0);
     try {
       if (post.enabled) {
-        post.setScale(k);
+        this.auto ??= post.dynamic;
+        if (Math.abs(post.scale - k) > 1e-4) post.setScale(k);
         draw();
       } else {
         r.setRenderTarget(this.target(r, k));
@@ -77,7 +133,11 @@ export class Sharp {
   }
   /** fora da cabine tudo volta a uma passada só */
   off(post: Post): void {
-    if (post.enabled && post.scale !== 1) post.setScale(1);
+    if (post.enabled && this.auto !== null) {
+      post.setScale(1);
+      post.dynamic = this.auto;
+      this.auto = null;
+    }
     this.rt?.dispose();
     this.rt = null;
   }

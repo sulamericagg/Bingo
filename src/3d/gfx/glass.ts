@@ -31,7 +31,7 @@ const SIM_FS = /* glsl */ `
 precision highp float;
 ${HASH}
 uniform sampler2D tPrev; uniform vec2 uTexel; uniform float uTick; uniform float uRain; uniform vec2 uFlow; uniform float uAspect;
-uniform vec4 uWipP[2]; uniform vec4 uWipA[2]; uniform vec2 uWin; uniform float uDry; uniform float uPx;
+uniform vec4 uWipP[2]; uniform vec4 uWipA[2]; uniform vec2 uWin; uniform float uDry; uniform float uPx; uniform float uDrop;
 varying vec2 vUv;
 // o vidro segura a gota até este tanto (varia de ponto a ponto); passou disso ela corre
 float stick(vec2 t){ return 0.34 + 0.3 * gh(t * 0.37 + 11.0); }
@@ -79,7 +79,7 @@ void main(){
       if (h > uRain * 0.011) continue;
       vec2 ctr = (cc + vec2(gh(cc + uTick), gh(cc.yx + uTick + 5.0))) * cs;
       float sz = pow(gh(cc - uTick), 2.0);
-      float r = max(1.0, (0.008 + 0.02 * sz) * uPx);
+      float r = max(1.0, (0.008 + 0.02 * sz) * uDrop * uPx);
       w += (0.5 + 0.5 * sz) * smoothstep(r, r * 0.35, length(t + 0.5 - ctr));
     }
     m += uRain * 0.01;
@@ -187,7 +187,8 @@ void main(){
     vec3 dc = mix(mix(uSkyC * 1.05, uGndC, smoothstep(0.3, 0.7, ly)), pow(texture2D(tScene, clamp(suv, 0.002, 0.998)).rgb, vec3(2.2)) * 1.15, 0.55);
     #else
     // sem ler a tela: a gota é uma lente (o chão aparece em cima, o céu embaixo)
-    vec3 dc = mix(uSkyC * 1.05, uGndC, smoothstep(0.3, 0.7, ly));
+    // (o chão entra só de leve: de perto, uma gota escura parecia sujeira voando no céu)
+    vec3 dc = mix(uSkyC * 1.05, mix(uSkyC, uGndC, 0.35), smoothstep(0.3, 0.7, ly));
     #endif
     // borda de cima escura e fina, meia-lua clara embaixo (a luz do céu que a gota junta) e um ponto de brilho
     float ll = length(lens);
@@ -198,7 +199,7 @@ void main(){
     #if REFRACT == 1 || BACK == 1
     a = mix(a, 1.0, wet);
     #else
-    a = mix(a, 0.7, wet);
+    a = mix(a, 0.5, wet);
     #endif
   }
   // embaçado por dentro: o ar limpa de baixo para cima (frente irregular, mais alta no meio)
@@ -262,6 +263,8 @@ export interface WetGlassOptions {
   back?: THREE.Texture;
   /** opacidade do vidro seco (padrão 0,05) */
   tint?: number;
+  /** tamanho das gotas (1 = 8 a 28 mm de raio, para vidro longe do olho) */
+  drop?: number;
   /** lado do mapa (padrão: 128 / 128 / 192 / 256 por nível) */
   res?: number;
 }
@@ -324,6 +327,7 @@ export function createWetGlass(mesh: THREE.Mesh, o: WetGlassOptions): WetGlass {
       uWin: { value: new THREE.Vector2(0, 0) },
       uDry: { value: 0 },
       uPx: { value: H / (o.size?.[1] ?? 1) },
+      uDrop: { value: o.drop ?? 1 },
     },
   });
   const refract = q.tier >= 2 && !o.back;
