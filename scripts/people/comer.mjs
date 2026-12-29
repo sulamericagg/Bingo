@@ -8,13 +8,14 @@ p.on('pageerror', (e) => console.log('[erro]', e.message, e.stack?.slice(0, 500)
 p.setDefaultTimeout(400000);
 await p.exposeFunction('foto', (n) => p.screenshot({ path: out.replace('.png', `-${n}.png`), timeout: 400000 }).then(() => 0));
 await p.goto(URL + 'dev-comer.html');
+await p.evaluate((l) => (window.LADO = l), process.env.LADO ? JSON.parse(process.env.LADO) : undefined);
 await p.waitForFunction(() => window.C, null, { timeout: 90000 });
 const r = await p.evaluate(async ([js, quem]) => {
-  const C = window.C, c = await C.abre(+quem);
+  const C = window.C, c = await C.abre(+quem, 2, window.LADO);
   const d = c.desenha.bind(c);
   window.passo = (s, n = 20) => { c.desenha = () => 0; for (let i = 0; i < s * n; i++) c.quadro(1 / n, innerWidth, innerHeight); c.desenha = d; c.quadro(1e-4, innerWidth, innerHeight); };
-  for (let i = 0; i < 100 && c.salao.atores.length < 4; i++) await new Promise((q) => setTimeout(q, 300));
-  window.passo(0.5);
+  for (let i = 0; i < 100 && !window.LADO && c.salao.atores.length < 4; i++) await new Promise((q) => setTimeout(q, 300));
+  if (!window.LADO) window.passo(0.5);
   return await (0, eval)(`(async (c, C, passo) => { ${js} })`)(c, C, window.passo);
 }, [js, quem]);
 if (r !== undefined) console.log(JSON.stringify(r));

@@ -11,7 +11,7 @@ import type { Stop } from '../../../3d/road/road';
 import { t } from '../../../i18n';
 import type { Drive } from '../drive';
 import type { Slot } from '../save';
-import { almoca, corpoDe, PF, type Corpo } from './energia';
+import { almoca, corpoDe, PF, PF_CARRETA, type Corpo } from './energia';
 import { eu } from './elenco';
 import { IC } from './icones';
 import { Pe } from './pe';
@@ -96,12 +96,21 @@ export class Posto {
     })();
     return this.vindo;
   }
+  /** "Comer" abriu as duas escolhas: na carreta ou na lanchonete */
+  private onde = false;
+  private escolhe(): void {
+    this.onde = true;
+    const m = this.o.slot.money, b = (k: string, n: string, p: number): string => `<button class="op-b" data-k="${k}"${m < p ? ' disabled' : ''}>${k === 'carreta' ? IC.servir : IC.comer}<span>${n}</span><small>R$ ${p}</small></button>`;
+    this.menu.innerHTML = b('carreta', t('ouro.p.naCarreta', 'Na carreta'), PF_CARRETA) + b('lanchonete', t('ouro.p.naLanchonete', 'Na lanchonete'), PF);
+    this.volta.innerHTML = `${IC.voltar}<span>${t('ouro.p.voltar', 'Voltar')}</span>`;
+  }
   private botoes(): void {
+    this.onde = false;
     const g = this.o.bomba();
     const l: [keyof typeof IC, string, string?, boolean?][] = [
       ['descer', t('ouro.p.descer', 'Descer')],
       ['abastecer', t('ouro.fill', 'Abastecer'), g ? `R$ ${fmt(g)}` : t('ouro.p.cheio', 'cheio'), !g],
-      ['comer', t('ouro.p.comer', 'Comer'), `R$ ${PF}`, this.o.slot.money < PF],
+      ['comer', t('ouro.p.comer', 'Comer'), undefined, this.o.slot.money < PF_CARRETA],
       ['lavar', t('ouro.p.lavar', 'Lavar')],
     ];
     this.menu.innerHTML = l.map(([k, n, sub, off]) => `<button class="op-b" data-k="${k}"${off ? ' disabled' : ''}>${IC[k]}<span>${n}</span>${sub ? `<small>${sub}</small>` : ''}</button>`).join('');
@@ -131,7 +140,9 @@ export class Posto {
     try {
       if (k === 'descer') await this.desce();
       else if (k === 'lavar') await this.lava();
-      else if (k === 'comer') await this.come('menu');
+      else if (k === 'comer') this.escolhe();
+      else if (k === 'lanchonete') await this.come('menu');
+      else if (k === 'carreta') await this.come('menu', true);
     } finally {
       this.fazendo = false;
     }
@@ -163,15 +174,17 @@ export class Posto {
     }
   }
   /* ---------------- comer na lanchonete ---------------- */
-  private async come(de: 'menu' | 'pe'): Promise<void> {
-    const { renderer, tier, wrap, slot } = this.o;
-    if (slot.money < PF) return;
+  private async come(de: 'menu' | 'pe', carreta = false): Promise<void> {
+    const { renderer, tier, wrap, slot, drive } = this.o;
+    const preco = carreta ? PF_CARRETA : PF;
+    if (slot.money < preco) return;
     this.poe('espera');
     try {
       const { Comer } = await import('./comer');
       const tela = await Comer.abre({
         renderer, tier, wrap,
         look: await eu(slot.firm?.face ?? -1),
+        lado: carreta ? { cor: drive.truck.look.body, hora: drive.hour } : undefined,
         som: (nome, forca) => window.dispatchEvent(new CustomEvent('ouro:som', { detail: { nome, forca } })),
         fim: (comeu, capricho, bebeu) => {
           this.tela = null;
@@ -181,7 +194,7 @@ export class Posto {
         },
       });
       if (this.morto) return tela.fecha();
-      slot.money -= PF;
+      slot.money -= preco;
       this.o.guarda();
       this.tela = tela;
       this.poe('tela');
@@ -225,6 +238,7 @@ export class Posto {
   }
   /** um passo para trás: do que estiver aberto até o volante */
   recua(): void {
+    if (this.modo === 'menu' && this.onde) return this.poe('menu');
     if (this.modo === 'menu') return this.o.sai();
     if (this.lav) return this.lav.fecha();
     if (this.tela) return this.tela.fecha();

@@ -14,6 +14,7 @@ import type { HandP, V3 } from '../../../3d/people/pose';
 import { t } from '../../../i18n';
 import { acoInox, caboY, COPO, Copo, curva, garfo, louca, massa, Prato, sorte, Vapor, type Tipo } from './comida';
 import { IC } from './icones';
+import { Lateral, type LadoO } from './lateral';
 import { Maos } from './maos';
 import { Salao } from './salao';
 
@@ -23,6 +24,8 @@ export interface ComerO {
   tier: Tier;
   look: Look;
   wrap: HTMLElement;
+  /** na caixa-cozinha da carreta; sem isto, na lanchonete */
+  lado?: LadoO;
   som?(nome: SomComida, forca: number): void;
   /** comeu: quanto do prato (0..1), capricho (0..1) e quanto bebeu (0..1) */
   fim(comeu: number, capricho: number, bebeu: number): void;
@@ -116,7 +119,9 @@ export class Comer {
     const { tier } = o;
     this.prato = new Prato(tier);
     this.copo = new Copo(tier);
-    this.salao = new Salao(tier);
+    this.lat = o.lado ? Lateral.novo(tier, o.lado) : null;
+    this.salao = this.lat ?? new Salao(tier);
+    if (this.lat) this.chega = 1e-3;
     this.copo.root.position.copy(COPO_EM);
     this.garfo.add(garfo(this.aco));
     this.scene.add(this.prato.root, this.copo.root, this.garfo, ...this.vapor.map((v) => v.mesh));
@@ -127,14 +132,15 @@ export class Comer {
     this.chao.frustumCulled = false;
     this.chao.count = 0;
     this.scene.add(this.chao);
-    this.mesa();
+    if (this.lat) this.lat.mesa(this.scene);
+    else this.mesa();
     this.luz();
     this.tela();
   }
   static async abre(o: ComerO): Promise<Comer> {
     const c = new Comer(o);
     c.scene.environment = c.salao.reflexo(o.renderer);
-    c.scene.environmentIntensity = 0.85;
+    c.scene.environmentIntensity = o.lado ? 0.42 : 0.85;
     c.maos = await Maos.make(o.look, o.tier >= 2 ? 1024 : 512);
     if (c.morto) return c.maos.dispose(), c;
     c.scene.add(c.maos.root);
@@ -195,13 +201,24 @@ export class Comer {
     // sol da tarde pela janela, de frente e da esquerda: a gordura acende contra a luz
     const sol = new THREE.DirectionalLight(0xffd3a0, 3.3);
     sol.position.set(-0.75, 0.95, -0.6);
+    const c = this.lat?.c;
+    if (c) {
+      sol.color.copy(c.sol);
+      sol.intensity = c.forca * 0.74;
+      sol.position.copy(c.dir).multiplyScalar(1.6);
+      // luzinha de dentro da caixa: de dia quase não aparece, de noite é ela que clareia a mesa
+      const l = new THREE.PointLight(0xffd9a0, 0.12 + 1.7 * c.noite, 3, 1.6);
+      l.position.set(-0.1, 0.52, -0.46);
+      S.add(l);
+    }
     sol.castShadow = true;
     sol.shadow.mapSize.setScalar(this.o.tier >= 2 ? 2048 : 1024);
-    Object.assign(sol.shadow.camera, { left: -0.42, right: 0.42, top: 0.42, bottom: -0.42, near: 0.4, far: 2.4 });
+    const q = c ? 0.85 : 0.42;
+    Object.assign(sol.shadow.camera, { left: -q, right: q, top: q, bottom: -q, near: 0.2, far: 3.4 });
     sol.shadow.bias = -0.0004;
     sol.shadow.normalBias = 0.0011;
     sol.shadow.radius = 3.2;
-    const cheia = new THREE.DirectionalLight(0xffd0a0, 1.25);
+    const cheia = new THREE.DirectionalLight(0xffd0a0, c ? 0.3 + 0.25 * (1 - c.noite) : 1.25);
     cheia.position.set(0.7, 1.2, 0.8);
     S.add(sol, sol.target, cheia);
   }
@@ -236,7 +253,7 @@ export class Comer {
   }
   /* ---------------- dedo (−1..1; também serve para o teste) ---------------- */
   toca(x: number, y: number): void {
-    if (this.auto || this.acabou) return;
+    if (this.auto || this.acabou || this.chega) return;
     const c = _a.copy(COPO_EM).setY(COPO.h * 0.5).project(this.camera), a = this.camera.aspect;
     if (!this.carga && this.copo.nivel > 0.04 && Math.hypot((x - c.x) * a, y - c.y) < 0.34) {
       this.bebendo = true;
@@ -258,6 +275,7 @@ export class Comer {
   rapido(): void {
     if (this.auto || this.acabou) return;
     this.larga();
+    if (this.chega) this.chega = Math.max(this.chega, 1.75);
     this.auto = 1e-3;
     this.el.querySelector<HTMLElement>('.op-tudo')!.style.display = 'none';
   }
@@ -332,7 +350,16 @@ export class Comer {
     x.rotation.set(-0.42, 0, 0);
     x.updateProjectionMatrix();
     x.updateMatrixWorld(true);
-    if (this.auto) this.piloto(dt);
+    if (this.lat) {
+      if (this.chega && (this.chega += dt) > 2.4) this.chega = 0;
+      this.entrou = this.lat.abre(this.chega || 9);
+      this.prato.root.position.z = -0.42 * (1 - this.entrou);
+      this.prato.root.visible = this.copo.root.visible = this.entrou > 0;
+      this.garfo.visible = !this.chega || this.chega > 1.9;
+      if (this.maos) this.maos.root.visible = this.garfo.visible;
+      this.lat.olho(dt, this.camera);
+    }
+    if (this.auto && !this.chega) this.piloto(dt);
     this.anda(dt * (this.auto ? 3 : 1));
     this.cabeca(dt);
     this.mostraMaos(dt);
@@ -343,7 +370,7 @@ export class Comer {
     this.fuga.multiplyScalar(1 - Math.min(1, dt * 9));
     this.copo.passo(dt);
     // vapor
-    const q = this.calor * Math.min(1, this.prato.resto * 1.6);
+    const q = this.calor * Math.min(1, this.prato.resto * 1.6) * (this.entrou >= 1 ? 1 : 0);
     this.vapor[0].passo(dt, this.camera, q);
     this.vapor[1].passo(dt, this.camera, q * 0.75);
     const g = this.vapor[2];
@@ -356,6 +383,10 @@ export class Comer {
     if (this.acabou && (this.acabou += dt) > 1.6) this.fecha();
   }
   private soprando = false;
+  private lat: Lateral | null = null;
+  /** segundos desde que a tampa começou a abrir (0 = já está sentado) */
+  private chega = 0;
+  private entrou = 1;
   private anda(dt: number): void {
     const { ponta: p, carga } = this;
     const alvo = _b, d = this.dedo;
@@ -434,6 +465,8 @@ export class Comer {
     this.tremor = Math.max(0, this.tremor - dt * 1.8);
     let py = -0.42, px = 0;
     if (mast && !this.dedo) (py = -0.25), (px = 0.1);
+    // na carreta, mastigando olha a carga em cima ou o pátio do lado
+    if (this.lat && mast && !this.dedo && !this.morde) (py = -0.06), (px = [0.62, 0.05, -0.55][this.garfadas % 3]);
     if (this.morde) py = -0.38;
     if (this.bebe > 0.05) (py = -0.42 + this.bebe * 0.3), (px = 0.03);
     if (this.dedo) (py = -0.42 + this.naBoca * 0.07), (px = 0);
@@ -451,6 +484,12 @@ export class Comer {
     const T = this.tempo;
     cam.position.copy(OLHO).add(_a.set(Math.sin(T * 0.7) * 0.0015, bob * 0.0019 + Math.sin(T * 1.5) * 0.0012, this.bebe * 0.02));
     cam.rotation.set(this.olha.y + bob * 0.0042 + Math.sin(T * 47) * 0.004 * this.tremor, this.olha.x + bob * 0.0016 + Math.sin(T * 39) * 0.006 * this.tremor, 0, 'YXZ');
+    if (this.chega) {
+      // de pé ao lado da carreta; a tampa desce e só então senta
+      const k = suave(f01((this.chega - 1.25) / 1.05));
+      cam.position.lerpVectors(_b.set(0.85, 0.78, 1.75), _c.copy(cam.position), k);
+      cam.rotation.set(-0.24 + (this.olha.y + 0.24) * k, 0.37 + (this.olha.x - 0.37) * k, 0, 'YXZ');
+    }
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
   }
@@ -481,6 +520,7 @@ export class Comer {
     const borda = _b.set(0, COPO.h, COPO.r).applyQuaternion(c.quaternion);
     c.position.copy(COPO_EM).lerp(_c.copy(lab).sub(borda), leva);
     c.position.y += Math.sin(leva * Math.PI) * 0.03;
+    c.position.z -= 0.42 * (1 - this.entrou);
     c.updateMatrixWorld(true);
     let L: HandP | null = null;
     if (b > 0.01) {
@@ -566,7 +606,7 @@ export class Comer {
     const c = this.carga, on = !!c && this.naBoca > 0.55 && !this.morde && c.calor > 0.02;
     this.anel.style.opacity = on ? '1' : '0';
     if (on) {
-      _a.copy(this.ponta).project(this.camera);
+      _a.set(0, 0.008, -0.018).applyQuaternion(this.rumo).add(this.ponta).project(this.camera);
       this.anel.style.transform = `translate(${((_a.x + 1) / 2) * W}px, ${((1 - _a.y) / 2) * H}px)`;
       this.anel.style.setProperty('--k', String(Math.round(c!.calor * 100)));
       this.anel.style.setProperty('--c', c!.calor > 0.42 ? '#ff6a2c' : '#5fce62');

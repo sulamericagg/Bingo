@@ -91,6 +91,8 @@ export function comeTorrada(c: Corpo, p: Ponto, partes: number): number {
 }
 /** prato feito com refrigerante, em reais */
 export const PF = 28;
+/** o mesmo prato feito na caixa-cozinha da carreta */
+export const PF_CARRETA = 12;
 /** almoçou na lanchonete: o quanto comeu enche, o capricho dá um pouco mais, o copo mata a sede */
 export function almoca(c: Corpo, comeu: number, capricho: number, bebeu: number): void {
   c.e = Math.min(1, c.e + 0.45 * f01(comeu, 0) + 0.12 * f01(capricho, 0) * f01(comeu, 0));
