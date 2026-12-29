@@ -487,3 +487,20 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T30** Lavoura ao longe não pode ser faixa verde lisa de borda reta. Rio correndo para um lado, com espuma, onda e esteira nos pilares. Ponte com sujeira, limo, escorrido, ferrugem e pichação leve.
 - **T31** Tudo que é sinalização é refletivo como na vida real: placa, pintura da pista, olho de gato, balizador, faixa de carreta, placa de carro, cone, triângulo e colete acendem quando o farol (qualquer farol) bate, e apagam fora dele.
 - **T32** Caminhão tombado refeito: parte de baixo toda detalhada, baú amassado e rasgado, portas de trás abertas por onde a carga saiu, vidro quebrado, peças no chão. Viatura azul com faixa amarela e giroflex, ambulância de resgate, moto, policial de colete (fotos em /home/user/ref-ouro/acidente).
+- **T33** O dono autorizou publicar o servidor do comboio (condição: teste do Bloop World passar). Comboio tem que ter chat e voz: "quero tudo, senão não adianta lançar o jogo incompleto".
+- **T34** Gente da estrada (polícia, socorro, motorista, posto) no nível da folha /home/user/ref-ouro/npc.png; boneco simples só bem longe. No carro quebrado o motorista MEXE no motor, capô e porta-malas abertos. O dono quer fotos novas sempre, mostrando o jogo funcionando.
+- **T35** SOM em alta: cada caminhão e cada motor com o seu som (mais pesado = mais grave), aceleração, turbina, freio-motor, freio a ar; corrente, cabo esticando, lata raspando, cada estilhaço. Equalizador interno nosso para ir mexendo. Referência: `/home/user/ref-ouro/destomba` (vídeo real; só para escutar e medir, nunca usar o áudio dele no jogo).
+- **T36** DESTOMBAMENTO animado: guinchos pesados, cabo e corrente puxando o caminhão de volta para as rodas, depois liberam a pista: gente correndo, recolhendo os cones, tudo rápido. O dono quer VÍDEO em time-lapse.
+- **T37** Visão do HELICÓPTERO filmando o acidente, no jogo e no vídeo.
+- **T38** Motorista do jogador nunca aparece como gente da estrada (elenco separado).
+- **T39** Ônibus do trânsito refeito (e revisão de perto de todos os veículos do trânsito).
+- **T40** Placas: nunca duas coladas nem a mesma repetida em seguida (as antigas e as novas saíam em dobro).
+- **T41** (fotos em /home/user/ref-ouro/marcas2) Mão da lavagem: dedo atravessa o cabo e o ar. Mão que segura alguma coisa nunca atravessa.
+- **T42** Caminhão bicudo, baú e empilhadeira do pátio estão quadrados: refazer no nível dos nossos. Conveniência do posto: vitrine de verdade, porta, parede, banheiro.
+- **T43** Totem do posto com preço de verdade: diesel S10, diesel S500, gasolina, etanol, em REAIS, conforme a região (preço médio pesquisado, ANP). O jogo todo em real (R$), nada de cifrão de dólar. O dono muda os preços pelo painel no site.
+- **T44** Dedos com osso e colisão próprios (src/3d/people/dedos.ts), um sistema só para volante, jato, copo, comida: encostou, cede.
+- **T45** Placa verde com canto arredondado de verdade.
+- **T46** Vida na paisagem: bicho, passarada, avião com rastro, máquina trabalhando na lavoura, fumaça, chuva ao longe; INCÊNDIO no mato ao longe com bombeiro e helicóptero que desce, enche o balde no rio da ponte e joga no fogo. "Nem que ele vire só uma foto, mas que tenha… tem que ser negócio foda."
+- **T47** Acidente causado pelo JOGADOR também tranca a pista e também é resgatado (guincho com cabo e gancho pela frente, gente tirando os cacos), rápido. Caminhão grande tombado tapa a pista toda. Guard-rail e ponte seguram de verdade: nada voa por cima, atravessa nem cai pela ponte.
+- **T48** Barcos e pescadores nos rios; tudo coerente com tempo e hora (temporal sem incêndio nem pescador).
+- **T49** Bitrem: suporte da mangueira do reboque da frente está solto no ar; mangueira conecta nos dois lados. Comida no posto: agente próprio, prioridade.

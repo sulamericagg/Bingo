@@ -142,7 +142,7 @@ export class Drive {
   private front!: TailStop;
   private places!: Places;
   /** viagem do mapa grande (nula na demonstração) */
-  private via: Trajeto | null = null;
+  via: Trajeto | null = null;
   private cart!: TrailerParts;
   private cartSkins: Skins | null = null;
   private cartBody!: THREE.Group;
@@ -301,7 +301,7 @@ export class Drive {
   private stage(out: boolean): void {
     this.loader?.dispose();
     const h = this.haul;
-    this.loader = new Loader(this.scene, { way: out ? (h.tank ? 'liquido' : h.grain ? 'escorre' : h.way === 'rampa' ? 'rampa' : 'ponte') : h.way, out, trailer: this.cart, cargo: this.boat, color: CARGO[this.cargo].color, ground: this.under, h: h.h });
+    this.loader = new Loader(this.scene, { way: out ? (h.tank ? 'liquido' : h.grain ? 'escorre' : h.way === 'rampa' ? 'rampa' : 'ponte') : h.way, out, trailer: this.cart, cargo: this.boat, pedra: this.cargo !== 'graos' && this.cargo !== 'cafe', color: CARGO[this.cargo].color, ground: this.under, h: h.h });
     this.loader.onHit = (k) => this.onLoad?.(k);
   }
   onLoad: ((k: 'terra' | 'pouso' | 'motor') => void) | null = null;
@@ -329,7 +329,7 @@ export class Drive {
     this.goal = TOWNS[job.to];
     this.group = new THREE.Group();
     this.scene.add(this.group);
-    const places = (this.places = new Places(road, { from: TOWNS[job.from], to: this.goal, glow: glowTex(), ...(this.home?.town === job.from ? { base: this.home.sign } : {}) }));
+    const places = (this.places = new Places(road, { from: TOWNS[job.from], to: this.goal, glow: glowTex(), carga: job.cargo, firma: job.firm, leve: this.tier === 0, comboio: slot >= 0, ...(this.home?.town === job.from ? { base: this.home.sign } : {}) }));
     await places.stock((k) => tick(k * 0.55));
     this.land = new RoadWorld(road, this.scene, this.renderer, this.atmos.env, this.tier, via ? (a, b, g) => via.passos(a, b, g, places) : (a, b, g) => places.steps(a, b, g));
     this.land.tail = TAIL + 480;

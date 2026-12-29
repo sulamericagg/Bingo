@@ -90,6 +90,18 @@ export const mapa: Mapa = {
       },
       resumo: () => ({ terra: Math.round((Array.from({ length: 400 }, (_, i) => +rota.barro((rota.L * i) / 400)).reduce((x, y) => x + y, 0) / 400) * 100), balsas: balsas.length, pontes: rota.pontes.length, madeira: rota.pontes.filter((b) => b.feitio === 'madeira').length }),
       falta: (q) => Math.max(0, (rota.total - rota.km(q)) / 1000),
+      onde(q) {
+        let uf = L[job.from].uf;
+        let cidade = L[q < rota.L / 2 ? job.from : job.to];
+        let perto = 1e9;
+        for (const p of rota.pontos) {
+          if (p.tipo === 'divisa' && p.s <= q) uf = p.nome;
+          const c = p.id ? CIDADES.find((o) => o.id === p.id) : undefined;
+          if (c && Math.abs(p.s - q) < perto) (perto = Math.abs(p.s - q)), (cidade = c);
+        }
+        // a cidade mais perto pode ficar do outro lado da divisa
+        return { uf, cidade: cidade.uf === uf ? cidade.id : '' };
+      },
       ar: (q) => look.ar(q) / 0.6,
       solidos(p) {
         duros = p;

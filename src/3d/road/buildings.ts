@@ -59,7 +59,8 @@ export function tiles(b: Mb, hw: number, z0: number, y0: number, z1: number, y1:
   b.use(S.concrete, color);
   const n = Math.round((hw * 2) / pitch) * 4;
   const f = z1 > z0;
-  b.surf((u, v) => [mix(-hw, hw, u), mix(y0, y1, v) + (b.lo ? 0 : Math.abs(Math.sin((u * n * Math.PI) / 4)) * amp), mix(z0, z1, v)], b.lo ? 8 : n, b.lo ? 1 : 3, { two: 0.05, crease: 50, flip: !f });
+  // face para cima nas duas águas: ao contrário, a malha de longe (sem espessura) sumia e a casa ficava sem telhado
+  b.surf((u, v) => [mix(-hw, hw, u), mix(y0, y1, v) + (b.lo ? 0 : Math.abs(Math.sin((u * n * Math.PI) / 4)) * amp), mix(z0, z1, v)], b.lo ? 8 : n, b.lo ? 1 : 3, { two: 0.05, crease: 50, flip: f });
 }
 
 /** janela de esquadria com vidro, peitoril e grade */

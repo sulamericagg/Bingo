@@ -7,6 +7,7 @@ import { t } from '../../i18n';
 import { geom } from '../../3d/model/mb';
 import { S, solidMat } from '../../3d/model/mats';
 import { retro } from '../../3d/road/retro';
+import { type Nome, SINAIS, sinal } from './sinais';
 
 export interface Linha {
   t: string;
@@ -72,6 +73,8 @@ function seta(x: CanvasRenderingContext2D, cx: number, cy: number, d: string): v
   x.fill();
   x.restore();
 }
+/** raio do canto da chapa, em pontos do desenho (176 = 1 m) */
+const CANTO = 38;
 export function pinta(p: Placa): Feita {
   const key = JSON.stringify(p);
   let f = feitas.get(key);
@@ -91,6 +94,10 @@ export function pinta(p: Placa): Feita {
   const tarja = p.topo ? PX + 14 : 0;
   c.height = Math.max(p.br ? 176 : 0, p.linhas.length * PX + 44) + tarja;
   const tinta = p.cor === 'amarela' || p.cor === 'branca' ? '#17171a' : '#f2f1ec';
+  // chapa de canto redondo: tudo o que se desenha daqui em diante fica dentro dela
+  x.beginPath();
+  x.roundRect(0, 0, c.width, c.height, CANTO);
+  x.clip();
   x.fillStyle = COR[p.cor ?? 'verde'];
   x.fillRect(0, 0, c.width, c.height);
   x.strokeStyle = tinta;
@@ -138,7 +145,7 @@ export function pinta(p: Placa): Feita {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  f = { mat: retro(new THREE.MeshLambertMaterial({ map: tex })), tex, w: c.width / 176, h: c.height / 176, t: ++vez };
+  f = { mat: retro(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 })), tex, w: c.width / 176, h: c.height / 176, t: ++vez };
   feitas.set(key, f);
   // as mais velhas já ficaram para trás na estrada
   if (feitas.size > 40) {
@@ -160,7 +167,10 @@ export function placa(p: Placa, escala = 1): THREE.Group {
   m.position.set(0, y, 0.03);
   const v = new THREE.Mesh(
     geom((b) => {
-      b.use([0.5, 0.6, 0.12, 0.08], 0x8b9195).box(w + 0.02, h + 0.02, 0.03, 0, y, 0.005, 0.01);
+      // costas de alumínio com o mesmo canto redondo da frente
+      const r = (CANTO / 176) * escala;
+      b.use([0.5, 0.6, 0.12, 0.08], 0x8b9195).box(w - 2 * r, h, 0.03, 0, y, 0.005, 0.002).box(w, h - 2 * r, 0.03, 0, y, 0.005, 0.002);
+      for (const i of [1, -1]) for (const j of [1, -1]) b.cyl(r, 0.03, 'z', i * (w / 2 - r), y + j * (h / 2 - r), 0.005, b.lo ? 10 : 20, 0.002);
       b.use(S.steel, 0x7f868a);
       for (const q of [0.28, -0.28]) b.box(w - 0.1, 0.08, 0.05, 0, y + q * h, -0.04, 0.01);
       const alto = y + h * 0.42;
@@ -175,84 +185,7 @@ export function placa(p: Placa, escala = 1): THREE.Group {
 }
 
 /* ---- advertência (losango amarelo) e regulamentação (disco branco de aro vermelho) ---- */
-export type Aviso = 'esq' | 'dir' | 'desce' | 'sobe' | 'boi' | 'bicho' | 'obra' | 'ponte' | 'ladeira' | 'gente' | 'chevronE' | 'chevronD' | 'naoPassa' | 'passa';
-const DESENHO: Record<Exclude<Aviso, 'chevronE' | 'chevronD' | 'naoPassa' | 'passa'>, (x: CanvasRenderingContext2D) => void> = {
-  esq: (x) => curva(x, -1),
-  dir: (x) => curva(x, 1),
-  desce: (x) => ladeira(x, 1),
-  sobe: (x) => ladeira(x, -1),
-  ladeira: (x) => ladeira(x, 1),
-  boi: (x) => bicho(x, 1),
-  bicho: (x) => bicho(x, 0),
-  obra(x) {
-    // homem com pá no monte
-    x.beginPath();
-    x.arc(-8, -44, 11, 0, 7);
-    x.fill();
-    traco(x, [[-8, -30], [-2, 4], [-22, 46]], 15);
-    traco(x, [[-2, 4], [14, 44]], 13);
-    traco(x, [[-6, -24], [22, -4], [38, 18]], 8);
-    x.beginPath();
-    x.moveTo(24, 48);
-    x.quadraticCurveTo(44, 12, 64, 48);
-    x.fill();
-  },
-  ponte(x) {
-    traco(x, [[-26, -52], [-14, -30], [-14, 30], [-26, 52]], 11);
-    traco(x, [[26, -52], [14, -30], [14, 30], [26, 52]], 11);
-  },
-  gente(x) {
-    x.beginPath();
-    x.arc(0, -44, 11, 0, 7);
-    x.fill();
-    traco(x, [[0, -30], [2, 4], [-16, 48]], 15);
-    traco(x, [[2, 4], [20, 46]], 13);
-    traco(x, [[-22, 0], [0, -22], [22, 2]], 8);
-  },
-};
-function traco(x: CanvasRenderingContext2D, p: [number, number][], w: number): void {
-  x.lineWidth = w;
-  x.lineCap = x.lineJoin = 'round';
-  x.beginPath();
-  for (const [a, b] of p) x.lineTo(a, b);
-  x.stroke();
-}
-function curva(x: CanvasRenderingContext2D, k: number): void {
-  x.lineWidth = 17;
-  x.beginPath();
-  x.moveTo(-k * 18, 54);
-  x.lineTo(-k * 18, 6);
-  x.quadraticCurveTo(-k * 16, -28, k * 14, -32);
-  x.stroke();
-  x.beginPath();
-  x.moveTo(k * 50, -34);
-  x.lineTo(k * 10, -60);
-  x.lineTo(k * 12, -6);
-  x.fill();
-}
-function ladeira(x: CanvasRenderingContext2D, k: number): void {
-  x.beginPath();
-  x.moveTo(-60, k > 0 ? -6 : 44);
-  x.lineTo(60, 44);
-  x.lineTo(k > 0 ? -60 : 60, k > 0 ? 44 : -6);
-  x.fill();
-  x.save();
-  x.translate(0, k > 0 ? -2 : -2);
-  x.rotate(0.4 * k);
-  x.fillRect(-34, -30, 44, 24);
-  x.fillRect(13, -24, 20, 18);
-  for (const q of [-24, -6, 22]) (x.beginPath(), x.arc(q, -2, 7, 0, 7), x.fill());
-  x.restore();
-}
-function bicho(x: CanvasRenderingContext2D, boi: number): void {
-  x.beginPath();
-  x.ellipse(-4, -8, 38, boi ? 20 : 15, 0, 0, 7);
-  x.fill();
-  for (const q of [-32, -20, 14, 25]) x.fillRect(q, 0, 8, boi ? 38 : 34);
-  traco(x, [[28, -16], [boi ? 50 : 42, boi ? -14 : -38]], boi ? 20 : 12);
-  if (boi) traco(x, [[44, -26], [58, -34]], 5);
-  traco(x, [[-40, -14], [-48, 14]], 5);
-}
+export type Aviso = Nome | 'chevronE' | 'chevronD';
 /** bastão de pare e siga na mão do sinaleiro da obra */
 export function bastao(pare: boolean): THREE.Group {
   const G = new THREE.Group();
@@ -273,33 +206,6 @@ export function bastao(pare: boolean): THREE.Group {
   p.userData.own = true;
   G.add(m, p);
   return G;
-}
-/** proibido ultrapassar: disco branco de aro vermelho, dois carros de traseira lado a lado e a tarja; sem tarja, liberado */
-function regra(x: CanvasRenderingContext2D, nao: boolean): void {
-  x.fillStyle = '#efede6';
-  x.beginPath();
-  x.arc(0, 0, 77, 0, 7);
-  x.fill();
-  for (const [q, c] of [[-26, nao ? '#a8302a' : '#17171a'], [26, '#17171a']] as const) {
-    x.fillStyle = c;
-    x.beginPath();
-    x.roundRect(q - 20, -4, 40, 22, 5);
-    x.fill();
-    x.beginPath();
-    x.moveTo(q - 16, -3);
-    x.lineTo(q - 11, -20);
-    x.lineTo(q + 11, -20);
-    x.lineTo(q + 16, -3);
-    x.fill();
-    x.fillRect(q - 18, 16, 9, 10);
-    x.fillRect(q + 9, 16, 9, 10);
-  }
-  x.strokeStyle = nao ? '#a8302a' : '#17171a';
-  x.lineWidth = nao ? 15 : 8;
-  x.beginPath();
-  x.arc(0, 0, 67, 0, 7);
-  x.stroke();
-  if (nao) (x.beginPath(), x.moveTo(-47, -47), x.lineTo(47, 47), x.stroke());
 }
 const avisos = new Map<string, { tex: THREE.Texture; mat: THREE.Material }>();
 /** desenho num quadrado de 160 px, recortado na forma da placa */
@@ -328,9 +234,14 @@ export function aviso(tipo: Aviso, v = 0): THREE.Group {
     G.add(m);
   };
   const ch = tipo === 'chevronE' || tipo === 'chevronD';
-  const reg = tipo === 'naoPassa' || tipo === 'passa';
-  if (reg) chapa(tipo, (x) => regra(x, tipo === 'naoPassa'), 1.2, 2.6);
-  else if (ch)
+  const f = ch ? 'c' : SINAIS[tipo][1];
+  const lado = { c: 0, d: 1.15, o: 1.1, t: 1.15, l: 1.62, q: 0.95 }[f];
+  const placa = (n: Nome, l: number, y: number) => {
+    const m = sinal(n, l);
+    m.position.set(0, y, 0.04);
+    G.add(m);
+  };
+  if (ch)
     chapa(tipo, (x) => {
       x.fillStyle = '#d9a21c';
       x.fillRect(-56, -78, 112, 156);
@@ -340,47 +251,18 @@ export function aviso(tipo: Aviso, v = 0): THREE.Group {
       for (const [a, b] of [[-34, -70], [6, -70], [44, 0], [6, 70], [-34, 70], [4, 0]]) x.lineTo(a * k, b);
       x.fill();
     }, 1.05, 1.25);
-  else
-    chapa(tipo, (x) => {
-      x.save();
-      x.rotate(Math.PI / 4);
-      x.fillStyle = '#d9a21c';
-      x.beginPath();
-      x.roundRect(-55, -55, 110, 110, 9);
-      x.fill();
-      x.strokeStyle = '#17171a';
-      x.lineWidth = 4;
-      x.beginPath();
-      x.roundRect(-49, -49, 98, 98, 6);
-      x.stroke();
-      x.restore();
-      x.fillStyle = x.strokeStyle = '#17171a';
-      x.scale(0.62, 0.62);
-      DESENHO[tipo](x);
-    }, 1.75, 2.75);
-  if (v)
-    chapa(`v${v}`, (x) => {
-      x.fillStyle = '#efede6';
-      x.beginPath();
-      x.arc(0, 0, 77, 0, 7);
-      x.fill();
-      x.strokeStyle = '#a8302a';
-      x.lineWidth = 17;
-      x.beginPath();
-      x.arc(0, 0, 66, 0, 7);
-      x.stroke();
-      x.fillStyle = '#17171a';
-      x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.font = `700 72px ${FONTE}`;
-      x.fillText(String(v), 0, 5);
-    }, 0.95, 1.55);
-  const alto = ch ? 1.75 : reg ? 3.05 : 3.35;
+  else placa(tipo, lado, 2.7);
+  if (v) placa(`v${v}` as Nome, 0.95, 1.5);
+  const alto = ch ? 1.75 : 2.7 + lado * 0.42;
   const p = new THREE.Mesh(geom((b) => {
     b.use(S.wood, 0x8a8074).box(0.1, alto + 0.6, 0.1, 0, (alto - 0.6) / 2, -0.06, 0.012);
     b.use([0.5, 0.6, 0.12, 0.08], 0x8b9195);
-    if (reg) b.cyl(0.58, 0.02, 'z', 0, 2.6, 0.015, b.lo ? 14 : 26, 0.004);
-    else if (!ch) b.at(0, 2.75, 0.015, () => b.box(1.18, 1.18, 0.02, 0, 0, 0, 0.004), 0, 0, Math.PI / 4);
+    // verso da chapa na forma do desenho, um dedo menor que ele
+    if (f === 'd') b.cyl(lado * 0.49, 0.02, 'z', 0, 2.7, 0.015, b.lo ? 14 : 26, 0.004);
+    else if (f === 'o') b.at(0, 2.7, 0.015, () => b.cyl(lado * 0.49, 0.02, 'z', 0, 0, 0, 8, 0.004), 0, 0, Math.PI / 8);
+    else if (f === 'l') b.at(0, 2.7, 0.015, () => b.box(lado * 0.66, lado * 0.66, 0.02, 0, 0, 0, 0.004), 0, 0, Math.PI / 4);
+    else if (f === 'q') b.box(lado * 0.97, lado * 0.97, 0.02, 0, 2.7, 0.015, 0.004);
+    if (v) b.cyl(0.46, 0.02, 'z', 0, 1.5, 0.015, b.lo ? 14 : 26, 0.004);
   }), solidMat());
   p.userData.own = true;
   G.add(p);

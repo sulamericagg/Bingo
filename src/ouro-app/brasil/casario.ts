@@ -52,6 +52,59 @@ function caixaDagua(b: Mb, x: number, y: number, z: number): void {
   b.use(S.plastic, 0x2f6fa8).lathe([[0, 0], [0.55, 0], [0.62, 0.72], [0.66, 0.74], [0.5, 0.9], [0, 0.95]], 'y', x, y, z, 14);
 }
 type Casa = (b: Mb) => void;
+/** varal com roupa, horta em canteiros e caixa d'água na torre: o que faz a casa ser de alguém */
+function varal(b: Mb, x: number, z: number, L = 4.2, ry = 0): void {
+  b.at(x, 0, z, () => {
+    for (const s of [1, -1]) b.use(S.wood, 0x6d5640).box(0.09, 2.7, 0.09, (s * L) / 2, 0.65, 0, 0);
+    const C = [0xe9e4d8, 0xb8483a, 0x4f7396, 0xe0b85a, 0xe9e4d8, 0x5f8a6a, 0xd98a9a];
+    for (let i = 0; i < 7; i++) {
+      const h = [0.75, 0.55, 0.95, 0.6, 1.15, 0.5, 0.7][i];
+      b.use([0.95, 0, 0, 0], C[i]).box(L / 9.5, h, 0.025, -L / 2 + ((i + 0.7) * L) / 7.4, 1.86 - h / 2, 0, 0, i % 2 ? 0.07 : -0.05);
+    }
+    if (!b.far) b.use(S.iron, 0x8b8f90).bar([-L / 2, 1.88, 0], [L / 2, 1.88, 0], 0.012, 3);
+  }, 0, ry);
+}
+function horta(b: Mb, x: number, z: number): void {
+  for (let i = 0; i < 3; i++) {
+    b.use(S.soil, 0x5b412c).box(0.8, 0.8, 3.4, x + i * 1.15, -0.22, z, 0);
+    if (b.far) b.use(S.soil, 0x4f7a35).box(0.6, 0.3, 3.2, x + i * 1.15, 0.26, z, 0);
+    else for (let k = 0; k < 7; k++) b.use([0.85, 0, 0, 0], [0x4f7a35, 0x6b8f3f, 0x7da04a][(i + k) % 3]).ball(0.24, x + i * 1.15 + (k % 2 ? 0.1 : -0.1), 0.24, z - 1.4 + k * 0.47, b.lo ? 5 : 7, 1, 0.75, 1);
+  }
+}
+function torreAgua(b: Mb, x: number, z: number): void {
+  for (const [p, q] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) b.use(S.concrete, 0xb9b2a4).box(0.16, 4.2, 0.16, x + p, 1.3, z + q, 0);
+  b.box(1.5, 0.14, 1.5, x, 3.42, z, 0);
+  caixaDagua(b, x, 3.48, z);
+}
+/** cerca do terreno: frente em z = zf com porteira aberta em x = gx, fundos em z = zf − d; mourão fincado fundo, vale em ladeira */
+function terreno(b: Mb, w: number, zf: number, d: number, gx: number, cor: number, tipo: 'ripa' | 'tabua' | 'muro'): void {
+  const lado = (x0: number, z0: number, x1: number, z1: number) => {
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 0.3) return;
+    b.at((x0 + x1) / 2, 0, (z0 + z1) / 2, () => {
+      const n = Math.max(1, Math.round(L / 2.4));
+      if (tipo === 'muro') return void b.use(REBOCO, cor).box(L, 2.6, 0.15, 0, 0.35, 0, 0).use(S.concrete, 0xa9a294).box(L + 0.05, 0.08, 0.24, 0, 1.68, 0, 0);
+      b.use(S.wood, tipo === 'ripa' ? cor : 0x6a5743);
+      for (let i = 0; i <= n; i++) b.box(0.13, 2.3, 0.13, -L / 2 + (i * L) / n, 0.2, 0, 0);
+      b.use(S.wood, cor);
+      for (const y of tipo === 'ripa' ? [0.35, 0.95] : [0.4, 0.8, 1.2]) b.box(L, tipo === 'ripa' ? 0.07 : 0.15, 0.04, 0, y, 0.05, 0);
+      if (tipo === 'ripa') {
+        if (b.far) b.box(L, 0.7, 0.03, 0, 0.62, 0.08, 0);
+        else for (let i = 1, k = Math.round(L / (b.lo ? 0.42 : 0.2)); i < k; i++) b.box(b.lo ? 0.2 : 0.1, 1.25, 0.025, -L / 2 + (i * L) / k, 0.55, 0.085, 0);
+      }
+    }, 0, Math.atan2(-(z1 - z0), x1 - x0));
+  };
+  const h = w / 2;
+  lado(-h, zf, gx - 1.5, zf), lado(gx + 1.5, zf, h, zf), lado(h, zf, h, zf - d), lado(-h, zf - d, -h, zf), lado(h, zf - d, -h, zf - d);
+  // porteira aberta para dentro e o caminho batido até a pista
+  b.use(S.wood, 0x5f4a36).box(0.22, 3, 0.22, gx - 1.5, 0.4, zf, 0).box(0.22, 3, 0.22, gx + 1.5, 0.4, zf, 0);
+  b.at(gx + 1.5, 0, zf, () => {
+    b.use(S.wood, tipo === 'muro' ? 0x3f5a63 : 0x8a6a48);
+    for (const y of b.far ? [0.7] : [0.25, 0.6, 0.95, 1.25]) b.box(2.7, b.far ? 1.1 : 0.13, 0.05, -1.35, y, 0, 0);
+    b.box(0.1, 1.2, 0.07, -2.65, 0.7, 0, 0).bar([-0.1, 0.2, 0.04], [-2.6, 1.25, 0.04], 0.035, 4);
+  }, 0, 1.2);
+  b.use(S.soil, 0x8d6f4e).box(2.6, 0.5, 7, gx, -0.21, zf + 3, 0);
+}
 const terrea = (cor: number, barra: number, t: number): Casa => (b) => {
   corpo(b, 8.6, 3.1, 7, cor, barra);
   duasAguas(b, 8.6, 7, 3, 1.5, TELHA[t], cor);
@@ -61,7 +114,44 @@ const terrea = (cor: number, barra: number, t: number): Casa => (b) => {
   b.use(REBOCO, 0xe9e4d8);
   b.fine(() => b.both(() => b.box(0.2, 2.6, 0.2, 4, 1.2, 5.1, 0.02)));
   tiles(b, 4.5, 3.4, 2.95, 5.5, 2.5, TELHA[t], 0.42, 0.04);
-  muro(b, 9.4, 7.2, barra);
+  muro(b, 11.4, 7.2, barra);
+  // muro dos lados e do fundo, caminho, tanque e varal no quintal
+  b.use(REBOCO, cor).both(() => b.box(0.15, 1.5, 14.6, 5.65, 0.55, 0, 0)).box(11.4, 1.5, 0.15, 0, 0.55, -7.3, 0);
+  b.use(S.concrete, 0xb9b1a0).box(1.3, 0.12, 3.6, 0, 0.0, 5.4, 0);
+  torreAgua(b, -4.4, -5.4);
+  varal(b, 1.8, -5.6, 5);
+  if (!b.far) b.use([0.85, 0, 0, 0], 0x4f7a35).ball(0.55, -3.6, 0.35, 6, b.lo ? 6 : 9, 1.4, 0.8, 0.9).ball(0.5, 3.4, 0.32, 6.1, b.lo ? 6 : 9, 1.7, 0.75, 0.8);
+};
+/** casa de beira de estrada com o terreno inteiro: cerca, porteira, caminho até a pista, varanda, caixa d'água, horta e varal */
+const sitio = (cor: number, barra: number, t: number, tipo: 'ripa' | 'tabua' | 'muro', cerca: number): Casa => (b) => {
+  corpo(b, 10, 3.1, 7.4, cor, barra);
+  duasAguas(b, 10, 7.4, 3, 1.7, TELHA[t], cor);
+  vaos(b, [-3.3, 3.2], 1.6, 3.7, 1.5, 1.15, 0xf2efe6);
+  porta(b, 0, 3.7, 1, 2.15, 0x5c6f4a);
+  for (const s of [1, -1]) b.at(0, 0, 0, () => vaos(b, [-0.6], 1.6, 5, 1.3, 1.05, 0xf2efe6), 0, (s * Math.PI) / 2);
+  // varanda de ponta a ponta: piso, esteios, guarda-corpo, banco e rede
+  b.use(S.concrete, 0x9c5a44).box(10.4, 0.5, 2.7, 0, -0.08, 5, 0.02);
+  tiles(b, 5.35, 3.6, 2.98, 6.6, 2.42, TELHA[t], 0.42, 0.04);
+  for (const x of [-4.9, -1.7, 1.7, 4.9]) b.use(S.wood, 0x6d5138).box(0.16, 2.4, 0.16, x, 1.3, 6.2, 0);
+  for (const x of [-3.3, 3.3]) {
+    b.use(S.wood, 0xe9e4d8).box(3.1, 0.07, 0.07, x, 1.0, 6.2, 0);
+    if (!b.far) for (let i = 0; i < 9; i++) b.box(0.05, 0.75, 0.05, x - 1.4 + i * 0.35, 0.62, 6.2, 0);
+  }
+  b.use(S.wood, 0x7a5a3c).box(1.7, 0.08, 0.45, -3.2, 0.62, 4.3, 0).box(0.08, 0.45, 0.4, -3.9, 0.4, 4.3, 0).box(0.08, 0.45, 0.4, -2.5, 0.4, 4.3, 0);
+  if (!b.far) b.use([0.95, 0, 0, 0], 0xb8483a).surf((u, v) => [1.75 + u * 3.1, 1.75 - Math.sin(u * 3.1416) * 0.85 + Math.abs(v - 0.5) * 0.35, 5 + (v - 0.5) * 0.9], 8, 4, { two: 0.02, crease: 60 });
+  b.use(S.concrete, 0x8d5b48).box(0.7, 2.6, 0.7, 3.4, 4.5, -1.8, 0);
+  b.use(S.concrete, 0xb9b1a0).box(1.3, 0.3, 3.8, 0, -0.1, 8.1, 0);
+  // puxado de zinco com lenha
+  b.at(-6.6, 0, -1.4, () => {
+    for (const z of [-2, 2]) b.use(S.wood, 0x6d5640).box(0.12, 2.7, 0.12, -1.2, 1, z, 0);
+    b.use([0.5, 0.45, 0.3, 0.3], 0xa3a8a6).box(3, 0.06, 4.8, 0.1, 2.5, 0, 0, 0, 0, 0.14);
+    if (!b.far) for (let i = 0; i < 18; i++) b.use(S.wood, i % 3 ? 0x8a6a48 : 0x73563a).cyl(0.12, 1, 'x', 0.8, 0.1 + Math.floor(i / 6) * 0.23, -1.6 + (i % 6) * 0.26, b.lo ? 5 : 7, 0);
+  });
+  torreAgua(b, 7.2, -5.2);
+  varal(b, -5, 9, 3.6, 0.2);
+  horta(b, 5.4, 8.6);
+  if (!b.far) b.use([0.85, 0, 0, 0], 0x5c8a3c).ball(0.5, -2.2, 0.3, 7.1, 7, 1.3, 0.8, 0.8).ball(0.5, 2.2, 0.3, 7.1, 7, 1.3, 0.8, 0.8);
+  terreno(b, 19, 11.4, 21, 0, cerca, tipo);
 };
 /** casa antiga da fronteira: porta e janelas altas direto na calçada, platibanda com friso */
 const platibanda = (cor: number, friso: number): Casa => (b) => {
@@ -195,7 +285,7 @@ function palha(b: Mb, w: number, d: number, h: number, sobe: number, cor = 0x8f7
   for (const s of [1, -1]) {
     b.use([0.98, 0, 0.2, 0], cor);
     const L = d / 2 + 0.7;
-    b.surf((u, v) => [(u - 0.5) * (w + 1.2), h + sobe - v * (sobe + 0.35) + (b.lo ? 0 : Math.sin(u * 61 + v * 9) * 0.03), s * v * L], b.lo ? 2 : 26, b.lo ? 1 : 5, { two: 0.2, crease: 40, flip: s < 0 });
+    b.surf((u, v) => [(u - 0.5) * (w + 1.2), h + sobe - v * (sobe + 0.35) + (b.lo ? 0 : Math.sin(u * 61 + v * 9) * 0.03), s * v * L], b.lo ? 2 : 26, b.lo ? 1 : 5, { two: 0.2, crease: 40, flip: s > 0 });
     b.fine(() => {
       for (let i = 0; i < 46; i++) {
         const x = (i / 45 - 0.5) * (w + 1.2);
@@ -223,6 +313,8 @@ const estancia: Casa = (b) => {
     duasAguas(b, 8, 9, 3.4, 1.7, 0x8b8f8c, 0x6e5a48);
     b.use(S.plastic, 0x1f1b17).box(3, 2.7, 0.06, 0, 1.35, 4.52, 0);
   });
+  varal(b, -5, -6.5, 5);
+  terreno(b, 28, 10.5, 21, 0, 0xd8d2c3, 'tabua');
 };
 /** Sul de colono: casa de madeira pintada, telhado bem inclinado, chaminé e lenha empilhada */
 const colono = (cor: number, det: number): Casa => (b) => {
@@ -243,6 +335,10 @@ const colono = (cor: number, det: number): Casa => (b) => {
   b.fine(() => {
     for (let i = 0; i < 40; i++) b.use(S.wood, i % 3 ? 0x8a6a48 : 0x73563a).cyl(0.11, 0.9, 'z', -7.2 + (i % 10) * 0.24, 0.15 + Math.floor(i / 10) * 0.23, 0.4, 7, 0.01);
   });
+  torreAgua(b, 6.3, -4.6);
+  varal(b, -5.6, -5.4, 3.4, 1.2);
+  horta(b, 4.6, 7.6);
+  terreno(b, 17, 10.6, 18, 0, 0xe4dfd0, 'ripa');
 };
 /** fazenda colonial: porão de pedra, escadaria, fileira de janelas azuis */
 const fazenda: Casa = (b) => {
@@ -259,6 +355,8 @@ const fazenda: Casa = (b) => {
   for (const x of [-9, 9]) b.use(S.wood, 0x35597a).box(0.28, 4, 0.28, x * 0.995, 3.8, 5, 0.01);
   b.use(S.concrete, 0x8d857a);
   for (let i = 0; i < 9; i++) b.box(2.6, 0.22, 0.4, 0, 1.7 - i * 0.21, 5.3 + i * 0.36, 0.01);
+  terreno(b, 25, 12.4, 22, 0, 0xe6e1d4, 'tabua');
+  torreAgua(b, 11, -5.5);
 };
 /** agronegócio: três silos, elevador de grão e barracão */
 const silos: Casa = (b) => {
@@ -311,6 +409,8 @@ const taipa = (dePalha: boolean): Casa => (b) => {
     for (const x of [-3.9, 0, 3.9]) poste(b, x, 5.1, -0.2, 2.15, 0.07);
   });
   if (!dePalha) b.use(REBOCO, 0xe4dfd2).lathe([[1.75, -0.4], [1.75, 1.3], [1.5, 1.6], [0.8, 1.95], [0, 2.05]], 'y', 7, 0, -0.6, b.lo ? 10 : 22);
+  varal(b, -5.2, 1, 3.4, 1.45);
+  terreno(b, 19, 8.6, 15, 0.2, 0x8a7358, 'tabua');
 };
 /** lavrado: casa redonda de barro com cone de palha de buriti */
 const maloca: Casa = (b) => {
@@ -363,6 +463,7 @@ const pescador: Casa = (b) => {
     for (let i = 0; i < 5; i++) b.cyl(0.17, 5.4 - Math.abs(i - 2) * 0.4, 'x', 0, 0.16, (i - 2) * 0.32, 7, 0.06);
     b.use(S.wood, 0x8a6a48).bar([0.6, 0.2, 0], [0.4, 4.6, 0], 0.05, 6);
   });
+  varal(b, -5.2, -1, 3.6, 1.5);
 };
 /** capelinha de beira de estrada */
 const capela: Casa = (b) => {
@@ -407,5 +508,8 @@ export const CASAS: { id: string; f: Casa; meia: number }[] = [
   { id: 'curral', f: curral, meia: 18 },
   { id: 'pescador', f: pescador, meia: 13 },
   { id: 'capela', f: capela, meia: 5 },
+  { id: 'sitio1', f: sitio(0xd9c48e, 0x7f5a3c, 0, 'ripa', 0xe9e4d8), meia: 11 },
+  { id: 'sitio2', f: sitio(0x9fbcc0, 0x4f6f7d, 2, 'tabua', 0x8a6a48), meia: 11 },
+  { id: 'sitio3', f: sitio(0xe2b8a0, 0x8a4f3c, 1, 'muro', 0xd2c6ae), meia: 11 },
 ];
 export const malhaCasa = (i: number, nivel: 0 | 1 | 2): THREE.BufferGeometry => geom(CASAS[i].f, nivel);

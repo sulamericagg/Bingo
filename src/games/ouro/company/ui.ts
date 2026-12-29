@@ -9,7 +9,7 @@ export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&
 export const fmt = (n: number): string => Math.round(n).toLocaleString('pt-BR');
 /** 5.0.0 → 5 mi (onde não cabe) */
 export const short = (n: number): string => (Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',').replace(',0', '')} mi` : fmt(n));
-export const COIN = '<svg class="oe-cash" viewBox="0 0 34 24" aria-hidden="true"><rect x="4" y="7" width="28" height="15" rx="2.5" fill="#0d7a36"/><rect x="1.5" y="2" width="29" height="16" rx="2.5" fill="#2fc064" stroke="#0a5a28" stroke-width="1.5"/><ellipse cx="16" cy="10" rx="5" ry="5.4" fill="#d9ffe4"/><path d="M16 6v8M18.2 7.6c-1.2-1-4.2-.9-4.2.7 0 1.9 4.3.9 4.3 2.9 0 1.7-3.3 1.8-4.5.6" fill="none" stroke="#0d7a36" stroke-width="1.3" stroke-linecap="round"/></svg>';
+export const COIN = '<svg class="oe-cash" viewBox="0 0 34 24" aria-hidden="true"><rect x="4" y="7" width="28" height="15" rx="2.5" fill="#0d7a36"/><rect x="1.5" y="2" width="29" height="16" rx="2.5" fill="#2fc064" stroke="#0a5a28" stroke-width="1.5"/><ellipse cx="16" cy="10" rx="5" ry="5.4" fill="#d9ffe4"/><text x="16" y="13.1" font-size="8.4" font-weight="800" text-anchor="middle" fill="#0d7a36" font-family="Barlow Condensed,Arial,sans-serif">R$</text></svg>';
 /** desenhos finos de uma cor só, para os botões e linhas da empresa */
 const L = (d: string) => `<svg class="oe-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const I = {

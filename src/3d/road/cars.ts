@@ -162,23 +162,31 @@ function body(b: Mb, L: Look, col: number, id: number, aberto = false): void {
   b.surf(
     (u, v) => {
       const s = v * 2 - 1;
-      const zz = mix(L.hood - 0.1, L.zf, u);
-      const x = s * (xAt(zz, hi(zz)) - 0.001);
-      const z = mix(L.hood - 0.1, L.zf + bow(s * X(L.zf)), u);
-      return [x, hi(zz) + 0.05 * (1 - s * s) * (1 - u * 0.6) - 0.05 * Math.pow(u, 12) - (forro ? 0.03 : 0), z];
+      // aberto, para antes da grade: a testa com os faróis fica no carro e a folha é do tamanho do vão
+      const za = aberto ? L.zf - 0.13 : L.zf;
+      const zz = mix(L.hood - 0.1, za, u);
+      const x = s * (xAt(zz, hi(zz)) - (aberto ? 0.03 : 0.001));
+      const z = mix(L.hood - 0.1, za + bow(s * X(L.zf)), u);
+      return [x, hi(zz) + 0.05 * (1 - s * s) * (1 - u * 0.6) - (aberto ? 0.02 : 0.05) * Math.pow(u, 12) - (forro ? 0.03 : 0), z];
     },
     nu, nv, { crease: 34, flip: forro },
   );
   if (!aberto) capo(false);
   else {
+    const AB = 0.86;
     const [yc, zc] = [hi(L.hood) - 0.02, L.hood + 0.02];
-    b.at(0, yc, zc, () => b.at(0, -yc, -zc, () => { capo(false); b.use(S.paintMatte, 0x7d8184); capo(true); }), -1.08);
+    // ponto do forro do capô já aberto: é nele que a vareta encosta
+    const forro = (z: number): [number, number] => { const [y, q] = [hi(z) - 0.03 - yc, z - zc]; return [yc + y * Math.cos(AB) + q * Math.sin(AB), zc + q * Math.cos(AB) - y * Math.sin(AB)]; };
+    b.at(0, yc, zc, () => b.at(0, -yc, -zc, () => { capo(false); b.use(S.paintMatte, 0x7d8184); capo(true); }), -AB);
+    // beirada do vão: onde o capô assenta
+    b.use(S.paint, col).surf((u, v) => { const x = (v * 2 - 1) * (xAt(L.zf, hi(L.zf)) - 0.001); return [x, hi(L.zf) - 0.05 * Math.pow(u, 3), L.zf - 0.13 + bow(x) + u * 0.13]; }, 4, nv, { crease: 40 });
     const zm = (L.hood + L.zf) / 2;
     const l = L.zf - L.hood;
     const yt = hi(L.zf) - 0.12;
     b.use([0.8, 0.1, 0, 0.3], 0x1a1b1d).box(L.hw * 1.72, 0.3, l + 0.05, 0, yt - 0.28, zm, 0.02);
     motor(b, yt, zm - 0.02, l);
-    b.use(S.steel, 0x9aa0a5).bar([-0.62, yt + 0.02, L.zf - 0.12], [-0.6, yc + (l - 0.2) * 0.8, L.hood + 0.34], 0.008, 6);
+    const [vy, vz] = forro(mix(L.hood, L.zf, 0.62));
+    b.use(S.steel, 0x9aa0a5).bar([-L.hw * 0.72, yt + 0.02, L.zf - 0.2], [-L.hw * 0.7, vy, vz], 0.008, 6);
   }
   // frente e traseira em arco
   const cap = (z0: number, sg: 1 | -1, yT: number, yB: number, bulge: number) =>

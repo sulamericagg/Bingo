@@ -307,6 +307,8 @@ function faces(): THREE.MeshLambertMaterial {
 }
 /** placas do pedaço: poste e verso na malha de aço, frente com desenho */
 export function signs(road: Road, s0: number, s1: number, tier: Tier): THREE.Object3D[] {
+  // o mapa que põe as próprias placas põe todas: as daqui sairiam em dobro
+  if (road.plan?.look?.ownSigns) return [];
   const list: { s: number; f: Face }[] = [];
   let prev = 0;
   for (let i = 1; i < road.n; i++) {
@@ -316,7 +318,7 @@ export function signs(road: Road, s0: number, s1: number, tier: Tier): THREE.Obj
   }
   for (const b of road.bridges) list.push({ s: b.s0 - 130, f: 'ponte' });
   for (const r of road.ramps) list.push({ s: r.s - 420, f: 'declive' });
-  if (!road.plan?.look?.ownSigns) for (let s = 260; s < road.L; s += 1150) list.push({ s, f: Math.round(s / 1150) % 3 === 1 ? 'v60' : 'v80' });
+  for (let s = 260; s < road.L; s += 1150) list.push({ s, f: Math.round(s / 1150) % 3 === 1 ? 'v60' : 'v80' });
   for (let s = 780; s < road.L; s += 1700) list.push({ s, f: 'bicho' });
   const mine = list.filter((q) => q.s >= Math.max(30, s0) && q.s < s1 && !road.stopAt(q.s, 70) && !road.bridgeAt(q.s));
   if (!mine.length) return [];

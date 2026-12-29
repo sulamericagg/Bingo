@@ -14,7 +14,7 @@ import { buildExcavator, EXC, linkBucket, type ExcavatorParts } from '../../game
 import type { LowboyParts, TrailerParts } from '../../games/garimpo/models/trailers';
 import { S } from '../model/mats';
 import { part } from '../model/mb';
-import { mound, type Ram, wheelMesh } from '../model/parts';
+import { heapMesh, mound, type Ram, wheelMesh } from '../model/parts';
 import { Digger, Scooper, type Soil } from './digger';
 
 export type LoadWay = 'granel' | 'rampa' | 'portico' | 'garfo' | 'liquido';
@@ -29,6 +29,8 @@ export interface LoadScene {
   cargo: THREE.Object3D | null;
   /** cor do granel */
   color: number;
+  /** monte de minério leva pedra; grão e café são lisos */
+  pedra?: boolean;
   /** altura do chão no referencial da carreta */
   ground: (x: number, z: number) => number;
   /** altura e meia largura da carga (m) */
@@ -61,7 +63,26 @@ export function poseExcavator(g: THREE.Object3D, p: ExcavatorParts, swing: numbe
   const [qy, qz] = linkBucket(p, bucketA);
   p.cylBucket.set(0, EXC.bucketPin[0], EXC.bucketPin[1], 0, qy, qz);
   p.heap.visible = fill > 0.02;
-  p.heap.scale.setScalar(0.5 + fill * 0.6);
+  // a terra enche do fundo para a boca, sempre de lado a lado: nunca uma pedrinha solta no meio
+  const w = Math.min(1.08, 0.86 + fill * 0.24);
+  p.heap.scale.set(w, 0.3 + fill * 0.8, w);
+  p.heap.position.y = 0.16 - 0.24 * fill;
+}
+/** contorno da concha no referencial dela [y, z]: costas, fundo e ponta dos dentes */
+const CONCHA = [[-0.4, 0.26], [0, 0.13], [0.33, 0.48], [0.33, 0.72], [0.2, 0.94], [-0.05, 1.12], [-0.42, 1.3]] as const;
+/** altura da origem da escavadeira em cima da sola da esteira (m) */
+const ESTEIRA = 0.985;
+const _w = new THREE.Vector3();
+/** quanto a concha está abaixo do chão (m; 0 = fora). No monte ela morde até `morde`, mas nunca passa do piso */
+export function conchaNoChao(g: THREE.Object3D, p: ExcavatorParts, chao: (x: number, z: number) => number, piso: (x: number, z: number) => number, morde: number): number {
+  let d = 0;
+  for (const [y, z] of CONCHA) for (const x of [-0.68, 0.68]) {
+    p.bucket.localToWorld(_w.set(x, y, z));
+    g.parent!.worldToLocal(_w);
+    const [y0, y1] = [piso(_w.x, _w.z), chao(_w.x, _w.z)];
+    d = Math.max(d, Math.max(y0, y1 - morde) - _w.y);
+  }
+  return d;
 }
 
 function gantry(): { root: THREE.Group; trolley: THREE.Group; ropes: THREE.Object3D[]; hook: THREE.Group } {
@@ -137,7 +158,7 @@ function bridge(): ReturnType<typeof gantry> {
   trolley.add(hook);
   return { root, trolley, ropes, hook };
 }
-function forklift(): { root: THREE.Group; fork: THREE.Group; wheels: THREE.Object3D[] } {
+export function forklift(): { root: THREE.Group; fork: THREE.Group; wheels: THREE.Object3D[] } {
   const root = part((b) => {
     b.mud = { y0: 0.2, y1: 1.2, k: 0.4 };
     b.use(S.paint, 0xf0a51c).box(2.1, 0.8, 3.3, 0, 1.05, -0.9, 0.12).box(2.0, 0.95, 0.9, 0, 1.5, -2.35, 0.2).box(0.5, 0.3, 1.4, 0.85, 1.55, -0.6, 0.05).box(0.5, 0.3, 1.4, -0.85, 1.55, -0.6, 0.05);
@@ -245,10 +266,17 @@ export class Loader {
       const p = buildExcavator();
       const g = new THREE.Group();
       g.add(p.body);
-      g.position.set(X, gx, zc);
+      // a origem da máquina fica no giro, quase 1 m acima da sola da esteira: no zero ela afundava inteira no pátio
+      g.position.set(X, gx + ESTEIRA, zc);
       root.add(g);
       const c = new THREE.Color(o.color);
-      const pile = part((b) => mound(b, 3, 3, 1.9, { seed: 9, clods: 46, color: c.getHex(), skirt: 0.4, round: 0.7 }), 60);
+      // o que vem na concha é o mesmo que está no monte
+      const h0 = p.heap;
+      p.heap = heapMesh((b) => b.at(0, 0, 0, () => mound(b, 0.545, 0.36, 0.22, { seed: 4, skirt: 0.26, taper: 0.62, round: 0.35, clods: o.pedra === false ? 0 : 26, color: c.getHex() }), Math.PI + 0.06));
+      p.heap.position.copy(h0.position);
+      h0.parent!.add(p.heap);
+      h0.removeFromParent();
+      const pile = part((b) => mound(b, 3, 3, 1.9, { seed: 9, clods: o.pedra === false ? 0 : 46, color: c.getHex(), skirt: 0.4, round: 0.7 }), 60);
       pile.position.set(P, gp, zc);
       root.add(pile);
       this.clods = makeClods(220);
@@ -324,9 +352,21 @@ export class Loader {
     this.hit = this.t;
     this.onHit?.(k);
   }
+  /** pior mergulho da concha no chão desde o começo (conferência) */
+  fundo = 0;
   private arm(): void {
     const { d, p, pile, left } = this.dig!;
-    poseExcavator(p.body.parent!, p, d.swing, d.boomA, d.armA, d.bucketA, d.vol / d.cap);
+    const g = p.body.parent!;
+    const chao = (x: number, z: number) => d.g.heightAt(x, z);
+    // fora do monte a concha não entra no chão: a lança sobe o que faltar
+    let sobe = 0;
+    for (let i = 0; i < 8; i++) {
+      poseExcavator(g, p, d.swing, d.boomA + sobe, d.armA, d.bucketA, d.vol / d.cap);
+      const f = conchaNoChao(g, p, (x, z) => (Math.abs(x) < 1.7 ? -9 : chao(x, z)), (x, z) => (Math.abs(x) < 1.7 ? -9 : this.o.ground(x, z)), 0.55);
+      if (i === 7) this.fundo = Math.max(this.fundo, f);
+      if (f < 0.01) break;
+      sobe += f / 4.2;
+    }
     pile.scale.set(1, left, 1);
   }
   /** quanto dura a cena sem escavadeira (s) */

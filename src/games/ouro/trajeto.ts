@@ -30,6 +30,8 @@ export interface Trajeto {
   falta(s: number): number;
   /** relevo, rios e região para o clima (clima.ts) */
   lugar?: Lugar;
+  /** onde fica o ponto s: estado e a cidade do mapa mais perto (para o preço do combustível) */
+  onde?(s: number): { uf: string; cidade: string };
   /** densidade do ar da região (1 = a do jogo) */
   ar(s: number): number;
   /** chão que não é asfalto debaixo de quem dirige: escreve aderência e arrasto, mexe na velocidade; falso = asfalto. Pode levar o caminhão (balsa) */
