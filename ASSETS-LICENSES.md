@@ -44,3 +44,8 @@ Tudo roda localmente; nenhuma imagem da câmera sai do aparelho.
 |---|---|---|---|
 | `src/ouro-app/fontes/*.woff2` (Barlow Semi Condensed 600, 700 e 800) | npm `@fontsource/barlow-semi-condensed`, versão 6.0.1 no arquivo; projeto https://github.com/jpt/barlow | SIL OFL 1.1 (texto em `src/ouro-app/fontes/OFL.txt`, vai dentro do aplicativo) | cerca de 100 KB |
 | Ícone, abertura e foto do menu | fotografia do caminhão do próprio jogo (`scripts/ouro-app/arte.mjs`) | código do projeto | |
+## Gente realista do Ouro Truck
+
+| Asset | Origem | Licença | Tamanho |
+|---|---|---|---|
+| `src/3d/people/data/*` (corpo, rosto, peles, roupas e cabelos, reempacotados por `scripts/people/pack.py`) | recursos do projeto MakeHuman (repositório e pacote de sistema). Lista por item e onde a licença foi conferida: `docs/PESSOAS.md` | CC0 1.0 | 4,1 MB no repositório, 3,1 MB no aplicativo |
