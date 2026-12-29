@@ -8,7 +8,7 @@ import { fbm2, hash2, vnoise2, type TreeSpec } from '../../3d/nature';
 import type { Belt, Crop } from '../../3d/road/belts';
 import { PECA, type Put, type RoadLook, type Soil, type Tree } from '../../3d/road/look';
 import { solidMat } from '../../3d/model/mats';
-import type { Road } from '../../3d/road/road';
+import { HALF, type Road } from '../../3d/road/road';
 import { CASAS, malhaCasa } from './casario';
 import { casas } from './trevo';
 import type { Bio } from './dados';
@@ -359,7 +359,11 @@ export class Look implements RoadLook {
       casas(p, (...q) => void l!.push(q));
       const ponte = (s: number) => this.rota.pontes.some((b) => s > b.s0 - 60 && s < b.s1 + 60);
       l = l.filter((q) => !ponte(q[1]) && !this.rota.pontos.some((o) => o !== p && Math.abs(o.s - q[1]) < 210));
+      // a pista que passa por trás da cidade (laço de serra) não ganha casa em cima
+      const longe = (q: Parameters<Put>, r: number) => !this.rota.perto(...this.rota.ponto(q[1], q[2]), r);
+      l = l.filter((q) => longe(q, HALF + 1 + CASAS[q[0] - PECA].meia));
       this.quintais(p, l);
+      l = l.filter((q) => q[0] >= PECA || longe(q, HALF + 2));
       this.bairros.set(p, l);
     }
     return l;

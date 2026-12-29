@@ -19,7 +19,7 @@ const boi = (o: { col: string; pat?: string; belly: string; face: string; perna:
   }) as BodyPlan;
 const RACA: Record<string, BodyPlan> = {
   hereford: boi({ col: '#7a3f26', belly: '#cbbda6', face: '#ddd2bf', perna: '#8a5236', rabo: '#cbbda6' }),
-  angus: boi({ col: '#4a4038', belly: '#54483e', face: '#40372f', perna: '#3a322b', rabo: '#2e2723' }),
+  angus: boi({ col: '#6a5a4c', belly: '#75655a', face: '#5c4e42', perna: '#54473c', rabo: '#40372f' }),
   nelore: boi({ col: '#d6cfc2', belly: '#e0dace', face: '#cfc7ba', perna: '#b9b0a4', rabo: '#4a433d' }),
   ovelha: {
     form: 'quad', coat: 'la', body: [0.95, 0.72, 0.75], col: '#d8d0bf', belly: '#c9bfab', head: { r: 0.2, col: '#c9bfae', snout: 0.8, ears: 'tiny' }, legs: { n: 4, len: 0.32, w: 0.1, col: '#8f8475' }, tail: { kind: 'puff', len: 0.16 },

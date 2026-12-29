@@ -198,7 +198,7 @@ export const CASAS: { id: string; f: Casa; meia: number }[] = [
   { id: 'igreja1', f: igreja(0xe0dac9, 0xb99f6a, 1), meia: 9 },
   { id: 'igreja2', f: igreja(0xd8cfba, 0x9c8a78, 2), meia: 10 },
   { id: 'caixa', f: caixaAlta, meia: 6 },
-  { id: 'galpao1', f: galpao(0xb9b1a2, 0x8c918f, true), meia: 9 },
-  { id: 'galpao2', f: galpao(0xa9a596, 0x93705a, false), meia: 9 },
+  { id: 'galpao1', f: galpao(0xd6cebd, 0xa9aeac, true), meia: 9 },
+  { id: 'galpao2', f: galpao(0xcac3b2, 0xa67d64, false), meia: 9 },
 ];
 export const malhaCasa = (i: number, nivel: 0 | 1 | 2): THREE.BufferGeometry => geom(CASAS[i].f, nivel);

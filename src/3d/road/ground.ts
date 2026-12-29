@@ -100,10 +100,10 @@ const SOLTO: [string, string][] = [
   [
     'float pt = texture2D(uRdN, vec2(la * 0.06 + 0.7, rs * 0.025 + 0.55)).a + (nA.g - 0.5) * 0.16;',
     `float pw = (vTW.x + vTW.z) * 0.0004; float pr = rs * 0.031 + floor(pw * 7.0) * 0.37; float pc = floor(pr); float ph = fract(sin(pc * 91.7 + floor(vTW.x * 0.004) * 13.1 + floor(vTW.z * 0.004) * 7.7) * 43758.5);
-      float pf = pr - pc; float pt = texture2D(uRdN, vec2(la * 0.085 + 0.7 + ph * 5.3, rs * 0.045 + ph * 3.1)).a + (nA.g - 0.5) * 0.2;
-      pt = (pt - 0.06) * smoothstep(0.0, 0.2, pf) * smoothstep(1.0, 0.8, pf) * step(0.62, ph);`,
+      float pf = pr - pc; float pt = texture2D(uRdN, vec2(la * 0.085 + 0.7 + ph * 5.3, rs * 0.06 + ph * 3.1)).a + (nA.g - 0.5) * 0.2;
+      pt = (pt - 0.085) * smoothstep(0.0, 0.2, pf) * smoothstep(1.0, 0.8, pf) * step(0.62, ph);`,
   ],
-  ['as = mix(as, vec3(0.062, 0.061, 0.066) * (0.9 + nA.g * 0.3), pm * 0.8);', 'as = mix(as, vec3(0.093, 0.091, 0.093) * (0.9 + nA.g * 0.3), pm * 0.6);'],
+  ['as = mix(as, vec3(0.062, 0.061, 0.066) * (0.9 + nA.g * 0.3), pm * 0.8);', 'as = mix(as, vec3(0.1, 0.098, 0.099) * (0.9 + nA.g * 0.3), pm * 0.5);'],
   ['as *= 1.0 - 0.45 * smoothstep(0.715, 0.735, pt) * (1.0 - pm);', 'as *= 1.0 - 0.16 * smoothstep(0.715, 0.735, pt) * (1.0 - pm);'],
   ['as *= 1.0 - 0.42 * smoothstep(0.3, 0.9, nA.b) * old;', 'as *= 1.0 - 0.2 * smoothstep(0.3, 0.9, nA.b) * old;'],
   ['smoothstep(0.3, 0.75, nA.g * 0.55 + nB.a * 0.6) * 0.6;', 'smoothstep(0.3, 0.75, nA.g * 0.55 + nB.a * 0.6) * 0.34;'],
@@ -233,6 +233,13 @@ if (uWet > 0.01 && gRoad > 0.01) {
 }
 #include <opaque_fragment>`,
       );
+    if (solto) {
+      // capim fino: na escala de sempre a lâmina fica do tamanho de um braço
+      const e = [...(sh.uniforms.uScl.value as number[])];
+      e[TL.grass] = 0.92;
+      e[TL.dryGrass] = 0.86;
+      sh.uniforms.uScl = { value: e };
+    }
     if (solto)
       for (const [a, b] of SOLTO) {
         if (!sh.fragmentShader.includes(a)) console.error('estrada: trecho do material mudou', a.slice(0, 40));

@@ -419,7 +419,7 @@ export class Rota {
   }
 
   private traca(): void {
-    const { n, R, K, H, X, Z, Y, L } = this;
+    const { n, R, K, L } = this;
     const F = this.real;
     // onde a pista tem de ser reta e plana
     const zonas: [number, number, number][] = [[-ANTES, PATIO, 70], [L - PATIO, L + DEPOIS, 70]];
@@ -438,14 +438,94 @@ export class Rota {
       g[i] = clamp(((F.Z[Math.min(last, j + 10)] - F.Z[Math.max(0, j - 10)]) / (20 * PASSO)) * 1.5, -0.07, 0.07);
     }
     media(g, 5);
-    let h = F.H[0];
-    let x = 0;
-    let z = 0;
-    let y = F.Z[0];
-    const y0 = y;
+    // rampa já com os trechos planos, sem quebra seca na entrada deles
+    const K0 = K.slice();
+    const y0 = F.Z[0];
+    let y = y0;
     for (let i = 0; i < n; i++) {
       const j = Math.min(last, Math.round(R[i] / PASSO));
-      const falta = clamp((F.H[j] - h) / 260, -1 / 520, 1 / 520) * livre[i];
+      g[i] = (g[i] + clamp((F.Z[j] - y) / 2500, -0.008, 0.008)) * livre[i];
+      y += g[i] * PASSO;
+    }
+    media(g, 2);
+    // rumo que a pista persegue; onde ela voltaria para cima de si mesma, o laço é aberto aos poucos até haver espaço
+    const alvo = new Float32Array(n);
+    const calma = new Float32Array(n).fill(1);
+    for (let i = 0; i < n; i++) alvo[i] = F.H[Math.min(last, Math.round(R[i] / PASSO))];
+    for (let vez = 0; vez < 40; vez++) {
+      this.anda(K0, g, livre, alvo, calma);
+      const nos = this.lacos();
+      if (!nos.length) break;
+      for (const [a, b] of nos) {
+        // mexe também em volta: só nas pontas do laço a estrada não teria como abrir
+        const w = Math.max(30, Math.round((b - a) * 0.5));
+        const p = Math.max(0, a - w);
+        const q = Math.min(n, b + w);
+        let m = 0;
+        for (let i = p; i < q; i++) m += alvo[i];
+        m /= q - p;
+        for (let i = p; i < q; i++) {
+          const f = 1 - 0.22 * (p ? ss(0, w, i - p) : 1) * (q < n ? ss(0, w, q - i) : 1);
+          alvo[i] = m + (alvo[i] - m) * f;
+          calma[i] *= f;
+        }
+      }
+    }
+  }
+  /** pares de passos em que a pista chega a menos de 260 m dela mesma */
+  private lacos(): [number, number][] {
+    const { X, Z, n } = this;
+    const C = 260;
+    this.cel.clear();
+    const out: [number, number][] = [];
+    const key = (a: number, b: number) => a * 200003 + b;
+    let ate = -1;
+    for (let i = 0; i < n; i += 5) {
+      const a = Math.floor(X[i] / C);
+      const b = Math.floor(Z[i] / C);
+      if (i > ate)
+        for (let p = -1; p <= 1; p++)
+          for (let q = -1; q <= 1; q++)
+            for (const j of this.cel.get(key(a + p, b + q)) ?? [])
+              if (i > ate && i - j > 70 && Math.hypot(X[i] - X[j], Z[i] - Z[j]) < C && this.volta(j, i)) {
+                out.push([j, i]);
+                ate = i + 40;
+              }
+      const k = key(a, b);
+      const l = this.cel.get(k);
+      if (l) l.push(i);
+      else this.cel.set(k, [i]);
+    }
+    return out;
+  }
+  private cel = new Map<number, number[]>();
+  /** andou bem mais do que se afastou: é laço, não reta */
+  private volta(j: number, i: number): boolean {
+    return Math.hypot(this.X[i] - this.X[j], this.Z[i] - this.Z[j]) < (i - j) * PASSO * 0.62;
+  }
+  /** a pista passa a menos de `r` do ponto, fora do pedaço s ± `fora`? (coordenadas da viagem) */
+  perto(x: number, z: number, r: number, s = -1e9, fora = 0): boolean {
+    const C = 260;
+    const a = Math.floor(x / C);
+    const b = Math.floor(z / C);
+    for (let p = -1; p <= 1; p++)
+      for (let q = -1; q <= 1; q++)
+        for (const j of this.cel.get((a + p) * 200003 + b + q) ?? []) {
+          if (Math.abs(j * PASSO - ANTES - s) < fora || Math.hypot(this.X[j] - x, this.Z[j] - z) > r + 30) continue;
+          for (let k = Math.max(0, j - 3); k <= Math.min(this.n - 1, j + 3); k++) if (Math.hypot(this.X[k] - x, this.Z[k] - z) < r + 4) return true;
+        }
+    return false;
+  }
+  private anda(K0: Float32Array, g: Float32Array, livre: Float32Array, alvo: Float32Array, calma: Float32Array): void {
+    const { n, K, H, X, Z, Y } = this;
+    let h = alvo[0];
+    let x = 0;
+    let z = 0;
+    let y = 0;
+    const y0 = 0;
+    for (let i = 0; i < n; i++) {
+      K[i] = K0[i] * calma[i];
+      const falta = clamp((alvo[i] - h) / 260, -1 / 520, 1 / 520) * livre[i];
       K[i] = clamp(K[i] + falta, -1 / 145, 1 / 145);
       H[i] = h;
       X[i] = x;
@@ -455,7 +535,7 @@ export class Rota {
       x += Math.sin(hm) * PASSO;
       z += Math.cos(hm) * PASSO;
       h += K[i] * PASSO;
-      y += (g[i] + clamp((F.Z[j] - y) / 2500, -0.008, 0.008)) * livre[i] * PASSO;
+      y += g[i] * PASSO;
     }
     // o zero da viagem é a saída do pátio
     const i0 = ANTES / PASSO;
@@ -469,6 +549,13 @@ export class Rota {
     }
   }
 
+  /** ponto a `lat` m do eixo em s, nas coordenadas da viagem */
+  ponto(s: number, lat: number): [number, number] {
+    const f = clamp((s + ANTES) / PASSO, 0, this.n - 1.001);
+    const i = Math.floor(f);
+    const h = this.H[i] + (this.H[i + 1] - this.H[i]) * (f - i);
+    return [this.X[i] + (this.X[i + 1] - this.X[i]) * (f - i) + Math.cos(h) * lat, this.Z[i] + (this.Z[i + 1] - this.Z[i]) * (f - i) - Math.sin(h) * lat];
+  }
   /** metros reais já rodados em s: é o que a placa e o painel mostram */
   km(s: number): number {
     const S = this.nosS;
@@ -505,12 +592,26 @@ export class Rota {
   biomas(): Bio[] {
     return [...new Set(this.real.bio.map((b) => b.v))];
   }
+  private lados: Float32Array[] | null = null;
   /** quanto o terreno sobe (m) nas quatro linhas de lado no km de s: +1500, +450, −450, −1500 */
   lado(s: number, k: number): number {
-    const q = clamp(this.r(s) / 1000, 0, this.real.lado.length / 4 - 1.001);
-    const i = Math.floor(q);
-    const a = this.real.lado[i * 4 + k];
-    return (a + (this.real.lado[i * 4 + 4 + k] - a) * (q - i)) * 3;
+    this.lados ??= [0, 1, 2, 3].map((c) => {
+      const l = this.real.lado;
+      const o = new Float32Array(this.n);
+      for (let j = 0; j < this.n; j++) {
+        const q = clamp(this.R[j] / 1000, 0, l.length / 4 - 1.001);
+        const i = Math.floor(q);
+        o[j] = (l[i * 4 + c] + (l[i * 4 + 4 + c] - l[i * 4 + c]) * (q - i)) * 3;
+      }
+      // onde dois pedaços de rodovia se emendam o morro muda aos poucos
+      media(o, 9);
+      media(o, 9);
+      return o;
+    });
+    const f = clamp((s + ANTES) / PASSO, 0, this.n - 1.001);
+    const i = Math.floor(f);
+    const a = this.lados[k];
+    return a[i] + (a[i + 1] - a[i]) * (f - i);
   }
   /** próxima cidade com trevo depois de s */
   proxima(s: number): Ponto | null {

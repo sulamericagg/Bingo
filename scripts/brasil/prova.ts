@@ -56,7 +56,7 @@ function confere(ids: string[], escala: Escala): void {
   };
   for (let i = i0; i < n; i += 10) {
     volta(X[i], Z[i], (j) => {
-      if ((i - j) * DS > 400 && Math.hypot(X[i] - X[j], Z[i] - Z[j]) < 45) erra(road.s0 + i * DS, 'pista em cima da pista', road.s0 + j * DS);
+      if ((i - j) * DS > 400 && Math.hypot(X[i] - X[j], Z[i] - Z[j]) < 60) erra(road.s0 + i * DS, 'pista em cima da pista', road.s0 + j * DS);
     });
     const k = key(X[i], Z[i]);
     const l = cel.get(k);
@@ -93,7 +93,8 @@ function confere(ids: string[], escala: Escala): void {
       if (!Number.isFinite(a[i])) return erra(s, 'chão inválido', l);
       // a cova do açude é escondida pela malha dele
       if (ac && Math.hypot(ac.s - s, ac.lat - l) < ac.r * 1.5) return;
-      if (Math.abs(b[i] - a[i]) > 1.6) erra(s, 'degrau no chão', b[i] - a[i]);
+      // na cabeceira da ponte o aterro acaba mesmo: ali quem segura é o tabuleiro
+      if (!road.bridges.some((q) => Math.min(Math.abs(s - q.s0), Math.abs(s - q.s1)) < 5) && Math.abs(b[i] - a[i]) > 1.6) erra(s, 'degrau no chão', b[i] - a[i]);
       if (!ponte && Math.abs(l) < 6.5 && Math.abs(a[i] - ya) > 0.5) erra(s, 'buraco ou calombo na pista', a[i] - ya);
       if (i && !ponte && Math.abs(l) < 61) {
         const g = Math.abs(a[i] - a[i - 1]) / (l - lats[i - 1]);
