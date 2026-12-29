@@ -178,4 +178,66 @@ const pecas = () => Object.fromEntries([...((lugar as unknown as { made: Map<str
   conta(o, 0);
   return [k, n.map((q) => q?.join('t ') + 'c').join(' | ')];
 }));
-Object.assign(window, { __br: { ...V, land, lugar, pecas, scene, camera, vai, passeio, vida, evento: (tipo: string | null, ds = 40, seg = 6) => void (evento = tipo ? { tipo, ds, seg } : null), desenha, camera, scene, gado, atmos, r, THREE, at, tRota: Math.round(tRota) }, __ms: Math.round(performance.now() - t0) });
+/** prova da vegetação: anda `m` metros a 80 km/h (30 quadros por segundo), metade olhando para a frente e metade
+ *  girando a câmera, e compara quadros seguidos. O que muda de uma vez na tela mais que `lim` px reprova */
+function surge(s: number, m: number, lim = 6): Record<string, unknown> {
+  vai(s, 'fora');
+  const f = land.green.mata.field;
+  type V = { q: number; k: number; px: number; x: number; y: number; z: number };
+  const visto = new Map<number, V>();
+  const fr = new THREE.Frustum();
+  const antes = new THREE.Frustum();
+  const P = new THREE.Vector3();
+  const pm = new THREE.Matrix4();
+  let q = 0;
+  let pior = 0;
+  let max = 0;
+  const ruim: string[] = [];
+  const grupos = new Map<string, number>();
+  let nasceu = 0;
+  let trisMax = 0;
+  const erro = (t: string, id: number, px: number, d: number) => {
+    pior++;
+    const g = `${t}|modelo ${f.modelOf(id)}|${Math.round(d / 100)}00m|q${Math.floor(q / 20) * 20}`;
+    grupos.set(g, (grupos.get(g) ?? 0) + 1);
+    if (ruim.length < 12) ruim.push(`${t} ${px.toFixed(0)}px a ${d.toFixed(0)}m quadro ${q} obj ${id}`);
+  };
+  f.probe = (id, px, k, x, y, z) => {
+    const o = visto.get(id);
+    const novo = !o || Math.hypot(o.x - x, o.z - z) > 0.5;
+    P.set(x, y, z);
+    if (q > 0 && antes.containsPoint(P) && fr.containsPoint(P)) {
+      const dk = k - (novo || o!.q !== q - 1 ? 0 : o!.k);
+      max = Math.max(max, dk * px);
+      if (dk * px > lim) erro(novo ? 'nasceu' : 'surgiu', id, dk * px, P.distanceTo(camera.position));
+      if (novo && px > lim && k > 0.3) nasceu++;
+    }
+    visto.set(id, { q, k, px, x, y, z });
+  };
+  const N = Math.round(m / (22 / 30));
+  for (; q < N; q++) {
+    s += 22 / 30;
+    const p = at(s - 17, -1.9, 5.2, false);
+    camera.position.copy(p);
+    const c = at(s + 30, -1.9, 1.5, false);
+    camera.lookAt(c);
+    if (q > N / 2) camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), (q - N / 2) * 0.02);
+    camera.updateMatrixWorld();
+    antes.copy(fr);
+    fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    road.foco(s);
+    land.stream(s, p.x, p.z, false, 1);
+    f.update(camera, innerHeight, 1 / 30);
+    trisMax = Math.max(trisMax, f.stats.tris);
+    // o que estava na tela e sumiu de uma vez
+    for (const [id, o] of visto) {
+      if (o.q === q) continue;
+      P.set(o.x, o.y, o.z);
+      if (o.q === q - 1 && antes.containsPoint(P) && fr.containsPoint(P) && o.k * o.px > lim) erro('sumiu', id, o.k * o.px, P.distanceTo(camera.position));
+      visto.delete(id);
+    }
+  }
+  f.probe = null;
+  return { quadros: N, reprovados: pior, maiorSaltoPx: +max.toFixed(1), nasceuNaTela: nasceu, grupos: [...grupos].sort((a, b) => b[1] - a[1]).slice(0, 14).map((g) => g.join(' ×')), trisMataMax: trisMax, ruim };
+}
+Object.assign(window, { __br: { surge, ...V, land, lugar, pecas, vai, passeio, vida, evento: (tipo: string | null, ds = 40, seg = 6) => void (evento = tipo ? { tipo, ds, seg } : null), desenha, camera, scene, gado, atmos, r, THREE, at, tRota: Math.round(tRota) }, __ms: Math.round(performance.now() - t0) });

@@ -504,3 +504,31 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T47** Acidente causado pelo JOGADOR também tranca a pista e também é resgatado (guincho com cabo e gancho pela frente, gente tirando os cacos), rápido. Caminhão grande tombado tapa a pista toda. Guard-rail e ponte seguram de verdade: nada voa por cima, atravessa nem cai pela ponte.
 - **T48** Barcos e pescadores nos rios; tudo coerente com tempo e hora (temporal sem incêndio nem pescador).
 - **T49** Bitrem: suporte da mangueira do reboque da frente está solto no ar; mangueira conecta nos dois lados. Comida no posto: agente próprio, prioridade.
+- **T50** Balanço e suspensão no nível do vídeo `/home/user/ref-ouro/balanco` (só referência): um eixo de cada vez no quebra-molas, pneu que amassa, chassi que torce, cabine que balança depois, aceleração que empina, som junto de cada eixo. Quebra-molas na entrada das cidades.
+- **T51** Ônibus no nível das fotos `/home/user/ref-ouro/onibus` (exemplo de tipo, sem marca nem nome): frente com para-brisa em duas peças, quatro faróis redondos, grade, porta que abre com degrau de alumínio e corrimão, cabine com motorista, reflexo e pista molhada. Mais modelos: urbano, rodoviário, escolar.
+- **T52** Ônibus estragado na beira da estrada: a porta abre e os passageiros descem um atrás do outro (base de movimento: `video.jpg` da mesma pasta) e ficam esperando no acostamento.
+- **T53** Bateu no ônibus da frente: ele joga para o acostamento, a porta abre e uns 10 passageiros, todos diferentes, descem e ficam fora, bravos (braço cruzado, apontando, se coçando, filmando). Versão de humor leve por causa da classificação livre.
+- **T54** Caixa-cozinha fica na LATERAL da carreta (embaixo da carga, entre o pé e as rodas), nunca atrás da cabine: tampa que cai presa em corrente, fogareiro, panela, banquinho. O motorista come ali, sem desengatar. Fotos: `/home/user/ref-ouro/cozinha/lateral-1.png` e `lateral-2.png`. Prioridade sobre o restaurante.
+- **T55** Líquido bonito (referência `/home/user/ref-ouro/liquido/video.jpg`, só movimento).
+- **T56** ACAMPAMENTO na lateral da carreta, montado como peça de encaixe: mira na caixa, abre, tira o banquinho (contorno verde onde pode pôr, vermelho perto demais do caminhão), senta DE VERDADE nele (mãos na perna), guarda de volta mirando na caixa (fica verde o lugar dele). O mesmo com fogareiro, panela, garrafa.
+- **T57** Almoço do comboio: um cozinha para todos; cada amigo pega um banquinho, senta em volta e come; a panela tem porções que vão acabando; acabou, cozinha de novo com receita rápida. Tudo aparece para todos no online.
+- **T58** Preços de comida reais: restaurante é CARO (R$ 150 a 200 conforme o lugar); cozinhar na caixa é barato; besteira é barata e dá pouca energia, comida boa custa mais e dá mais.
+- **T59** No posto basta PARAR (velocidade zero na área certa) para as opções aparecerem, com a carreta engatada. Nunca exigir desengate.
+- **T60** Postos no lugar REAL de cada rodovia: tirar do mapa aberto (OSM, amenity=fuel a até 60 m da rota), não do Google. Hoje são colocados por distância fixa (`paradas()` em estrada.ts).
+- **T61** Foto/vídeo do motorista caminhando com outra pessoa ao lado e do motorista sentado no banquinho.
+- **T62** Pode sair e DEIXAR as coisas: banco esquecido fica para trás; tampa ou frigobar aberto na viagem = copos, pratos e potes caem e voam. Na próxima parada aquilo falta. Reposição se compra na oficina (aba Acessórios).
+- **T63** Acessórios de acampamento na oficina: banquinho de ripa, banco bonito, cadeira de abrir e fechar, com cores por listra (combinações de cores de time, sem escudo nem nome) e adesivo do próprio jogador.
+- **T64** Quem senta no banquinho pega o prato: UMA MÃO SEGURA O PRATO, a outra come. Não precisa comer na tampa. Vale para os amigos em volta.
+- **T65** Editor de montar logo com formas (já existe o de adesivos): o jogo não traz escudo de clube; desenho do jogador precisa de denúncia e remoção (regra da loja e marca do clube continua valendo).
+- **T66** FRIGOBAR que abre (referência `/home/user/ref-ouro/cozinha/frigobar.png`): prateleira de arame, latas deitadas em cima, garrafinhas, potes de iogurte e pudim, caixinhas, porta com garrafa e sucos. Marcas FICTÍCIAS com rótulo (Uvita, Laranjeta...), nunca lata lisa.
+- **T67** O frigobar e a caixa são o INVENTÁRIO do caminhão (não do motorista), dividido com quem está no comboio: cada item que toma ou come some dali. Arruma antes de cada viagem, tipo a bolsa.
+- **T68** Comprar antes da viagem sai bem mais barato que na estrada.
+- **T69** VALIDADE: fruta e fresco vencem depressa, enlatado dura. Durante a viagem não vence; ao preparar a próxima, o vencido fica travado e não pode ser levado. Conta o tempo do jogo e o tempo fora do jogo.
+- **T70** TELA INICIAL: sem "Jogar" separado de "save". São 3 vagas de empresa; cada cartão mostra nome da empresa, dia em que criou, último dia que jogou, e três botões: play, editar, excluir. Vaga vazia = criar do zero ou "trazer da nuvem".
+- **T71** LOGIN bonito, com nuvem: limite de 3 empresas também na conta. Em celular novo: puxar uma empresa da nuvem (substitui a da vaga escolhida, avisando que perde aquele save) ou subir a daqui no lugar de uma das 3 de lá.
+- **T72** Link com QR para os amigos baixarem o teste (página /ouro/ no servidor).
+- **T73** Arquivo automático dos erros dos jogadores, com ranking no painel (feito em código: src/ouro-app/erros.ts, server/ouro-erros.ts).
+- **T74** NADA SE PERDE ao atualizar, em jogo nenhum (docs/SAVES.md; prova scripts/dev/saves.ts, rodar antes de todo APK).
+- **T75** ONLINE vale para a carreira: entra com a empresa, precisa de login; anônimo joga mas não ganha nada; ao fazer login depois, escolhe puxar a empresa da conta ou pôr a do anônimo no lugar.
+- **T76** Torradeira de chapa (sanduicheira) na caixa: fotos `chapa-*.png` em `/home/user/ref-ouro/cozinha/`. Minijogo de fazer o lanche: monta (pão, queijo, presunto), abre a chapa, põe, fecha, tosta no ponto, tira e come. Serve também hambúrguer.
+- **T77** Dedão que segura o prato parece uma salsicha: unha, dobra e pega de verdade na borda.

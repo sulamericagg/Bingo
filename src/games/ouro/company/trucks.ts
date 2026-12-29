@@ -28,6 +28,8 @@ export const MODELS: Model[] = [
   { id: 'cometa', name: 'Cometa 520', cv: 520, nm: 2650, tank: 600, kml: 2.4, price: 120_000, look: { body: '#1c4fb0', trim: '#e9eef5', livery: 'onda', finish: 'perola', grille: 'laminas', rim: 'raiada', defletor: 'baixo-p', saia: 'lisa-p', milha: 'led-k', luzteto: 'barra-k', stitch: '#5fb4ff', piping: '#1c4fb0', led: '#6fc3ff' } },
   { id: 'trovao', name: 'Trovão 600', cv: 600, nm: 2950, tank: 760, kml: 2.2, price: 260_000, look: { body: '#17181b', trim: '#e0451c', livery: 'chama', finish: 'fosca', grille: 'colmeia', rim: 'estrela', parachoque: 'quebramato-k', saia: 'luzes-p', buzina: 'comboio-c', pala: 'longa-k', luzteto: 'farois-k', stitch: '#ff6a2a', piping: '#e0451c' } },
   { id: 'coronel', name: 'Coronel 680', cv: 680, nm: 3300, tank: 900, kml: 2, price: 480_000, look: { chassis: 'bicudo', body: '#103f2c', trim: '#e8b23a', livery: 'nobre', finish: 'metalica', grille: 'colmeia', rim: 'liga', rimFinish: 'espelho', parachoque: 'lamina-c', saia: 'luzes-p', buzina: 'trio-c', antena: 'px-c', luzteto: 'farois-c', escape: 'canhao-c', paralama: 'gomo-c', pala: 'longa-p', tanque: 'cilindro-c' } },
+  // caminhão inteiro (não puxa carreta): barato de comprar e de rodar, leva menos
+  { id: 'toco', name: 'Toco 280', cv: 280, nm: 1050, tank: 275, kml: 4.4, price: 38_000, look: { chassis: 'toco', bed: 'madeira-d', body: '#2f7fcf', trim: '#f1e6cf', livery: 'faixas', defletor: 'nada' } },
 ];
 export const modelOf = (id: string): Model => MODELS.find((m) => m.id === id) ?? MODELS[0];
 export interface Owned {
@@ -150,7 +152,7 @@ const SUS: [string, () => string][] = [
 ];
 /** opções de uma categoria (para peça, só o id; o acabamento é escolhido à parte) */
 export function options(c: Cat): string[] {
-  if (c.kind === 'truck') return MODELS.map((m) => m.id);
+  if (c.kind === 'truck') return [...MODELS].sort((a, b) => a.price - b.price).map((m) => m.id);
   if (c.kind === 'engine') return ['0', '1', '2', '3'];
   if (c.kind === 'set') return PAINTS.map((p) => p.id);
   if (c.kind === 'sus') return SUS.map((q) => q[0]);

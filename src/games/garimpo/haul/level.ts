@@ -35,6 +35,7 @@ import { drawMap } from '../models/cockpit';
 import type { TrailerParts } from '../models/trailers';
 import { buildHouse } from '../../../3d/road/buildings';
 import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from '../../../3d/road/models';
+import { placaPrecos, PRECO, visorBomba } from '../../../3d/road/posto';
 import { buildTraffic, type Car } from '../../../3d/road/cars';
 import { RoadWorld } from '../../../3d/road/world';
 import { HALF, Road, SHOULDER, YARD, type Stop } from '../../../3d/road/road';
@@ -78,6 +79,7 @@ export interface HaulHost {
   color: number;
 }
 
+const cheio = (o: THREE.Object3D, letra: THREE.Object3D): THREE.Object3D => o.add(letra);
 export class Highway {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.5, 1500);
@@ -398,15 +400,15 @@ export class Highway {
     if (st.kind === 'station') {
       const face = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       // duas ilhas sob coberturas encostadas, loja comprida, borracharia, totem e gente abastecendo
-      at(HALF + 12, -4.55, buildPump(), Math.PI / 2 + Math.PI / 2);
-      at(HALF + 12, 4.55, buildPump(), Math.PI / 2 + Math.PI / 2);
+      at(HALF + 12, -4.55, cheio(buildPump(), visorBomba(PRECO)), Math.PI / 2 + Math.PI / 2);
+      at(HALF + 12, 4.55, cheio(buildPump(), visorBomba(PRECO)), Math.PI / 2 + Math.PI / 2);
       const shop = buildShop(0xf3efe6, 0x2fa84a);
       shop.scale.setScalar(1.25);
       at(HALF + 25, -2, shop, face);
       at(HALF + 25, 18, buildHouse({ kind: 'diner', wall: 0xf0dfc0, sign: 0xc4231c, name: t('gb.haul.sign.food', 'Lanchonete') }), face);
       at(HALF + 19.5, 24, buildClutter(), face);
       at(HALF + 18.5, -10, buildClutter(), face + 0.3);
-      at(HALF + 3.2, -17, buildTotem(t('gb.haul.sign.station', 'Posto')), 0);
+      at(HALF + 3.2, -17, cheio(buildTotem(), placaPrecos(PRECO, t('gb.haul.sign.station', 'Posto'))), 0);
       if (this.host.tier >= 1 || st.s % 2 < 1) at(HALF + 9.3, 4.4, buildTraffic(1).root, 0.03);
       at(HALF + 15.2, 27, buildTraffic(3).root, 2.7);
       if (this.host.tier >= 1) at(HALF + 17.6, -17, buildTraffic(2).root, face - 0.2);

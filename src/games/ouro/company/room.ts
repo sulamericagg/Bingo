@@ -85,4 +85,4 @@ export class Room {
   }
 }
 /** fábricas inventadas */
-const MAKER: Record<string, string> = { carcara: 'Gavião', bicudo: 'Serrana', cometa: 'Estelar', trovao: 'Gavião', coronel: 'Serrana' };
+const MAKER: Record<string, string> = { carcara: 'Gavião', bicudo: 'Serrana', cometa: 'Estelar', trovao: 'Gavião', coronel: 'Serrana', toco: 'Estelar' };

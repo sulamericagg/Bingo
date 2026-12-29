@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { S } from '../../3d/model/mats';
 import { type Mb, part } from '../../3d/model/mb';
 import { CARGAS, type CargaId } from '../../3d/vehicle/cargo';
+import type { BedKind } from '../../3d/vehicle/kit/bedspec';
 import type { LoadWay } from '../../3d/vehicle/loader';
 import { buildGrain, buildLowboy, type TrailerParts } from '../garimpo/models/trailers';
 import { CARGO, type Cargo } from './freight';
@@ -123,7 +124,7 @@ export const skinOf = (h: Haul): boolean | 'tanque' => (h.tank ? 'tanque' : !h.g
 /** pinta o granel com a cor da carga (material só dele) */
 /** cor da terra de fábrica da pilha (garimpo/models/trailers.ts): a tinta é relativa a ela */
 const EARTH = new THREE.Color(0x8a5a36);
-export function dye(cart: TrailerParts, c: Cargo): void {
+export function dye(cart: { load: THREE.Object3D }, c: Cargo, base = EARTH): void {
   cart.load.traverse((o) => {
     const h = o as THREE.Mesh;
     if (!h.isMesh) return;
@@ -142,7 +143,7 @@ export function dye(cart: TrailerParts, c: Cargo): void {
       h.material = k;
     }
     const q = (h.material as THREE.MeshLambertMaterial).color.set(CARGO[c].color);
-    q.setRGB(q.r / EARTH.r, q.g / EARTH.g, q.b / EARTH.b);
+    q.setRGB(q.r / base.r, q.g / base.g, q.b / base.b);
   });
 }
 export interface Haul {
@@ -151,6 +152,8 @@ export interface Haul {
   grain: boolean;
   /** carreta-tanque, e de quê: a carga é líquida */
   tank?: TankKind;
+  /** vai em cima do próprio caminhão, nesta carroceria (body.ts) */
+  body?: BedKind;
   way: LoadWay;
   /** largura e altura com a carga (m) */
   w: number;

@@ -8,7 +8,7 @@ import { surfaceOf, type TouchClaimer } from '../../ui/touch/surface';
 import { G, type Glyph } from './glyphs';
 import { type Alert, dist } from './phone';
 
-export type Stage = 'patio' | 'carga' | 'dirigir' | 'conta' | 'fim' | 'nada';
+export type Stage = 'patio' | 'carga' | 'dirigir' | 'conta' | 'fim' | 'nada' | 'posto';
 export interface HudOn {
   pause(): void;
   cam(): void;
@@ -378,7 +378,7 @@ export class Hud implements TouchClaimer {
   };
   /* arrastar no resto da tela = olhar em volta */
   wants(): boolean {
-    return this.pid < 0 && (this.stage === 'dirigir' || this.stage === 'patio');
+    return this.pid < 0 && (this.stage === 'dirigir' || this.stage === 'patio' || this.stage === 'posto');
   }
   down(e: PointerEvent, x: number, y: number): void {
     this.pid = e.pointerId;

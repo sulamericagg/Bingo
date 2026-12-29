@@ -1,6 +1,6 @@
 /* ============================================================
  *  MENU DO APLICATIVO — no lugar de ui/startmenu: mesma porta de entrada (openStartMenu), outra tela.
- *  Fundo com o caminhão do jogo, três transportadoras, Continuar e Ajustes. Só cria o que o Ouro Truck usa;
+ *  Fundo com o caminhão do jogo, três empresas (play, editar e excluir em cada uma), comboio e Ajustes. Só cria o que o Ouro Truck usa;
  *  peça do construtor que não existe aqui (carinhas, servidores, amigos) devolve um elemento solto e não aparece.
  * ============================================================ */
 import type { SmPage, SmSlot, SmSlotsOpts, SmSpec, StartMenu } from '../../ui/startmenu';
@@ -15,6 +15,7 @@ import { busca, temRede } from '../servidor';
 import { esc, janela, svg, type Janela } from '../pecas';
 import arte from '../arte/menu.webp';
 import logo from '../arte/logo.webp';
+import { COLORS, LOGOS, logoSvg } from '../../games/ouro/company/firm';
 import './menu.css';
 
 /* nomes das transportadoras */
@@ -69,16 +70,36 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
   };
   engr.addEventListener('click', () => (toque(), abrir(ajustes(el))));
 
-  const renomear = (i: number, padrao: string) => {
-    const j = janela(el, t('sm.rename.q', 'Qual o nome?'), `<input class="oa-campo" maxlength="${MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done"><div class="oa-bts"><button class="oa-bt" data-ok>${esc(t('sm.done', 'Pronto'))}</button></div>`);
+  /** editar a empresa: nome, símbolo e cor */
+  const editar = (i: number, padrao: string, o: SmSlotsOpts) => {
+    const j = janela(el, t('otapp.edit', 'Editar empresa'), `<input class="oa-campo" maxlength="${MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done"><div class="oa-marcas"><div class="oa-logos"></div><div class="oa-cores"></div></div><div class="oa-bts"><button class="oa-bt" data-ok>${esc(t('otapp.save', 'Salvar'))}</button></div>`);
+    j.el.classList.add('oa-edita');
     abrir(j);
     const inp = j.el.querySelector('input')!;
-    inp.value = smSlotName('', i) ?? '';
+    inp.value = smSlotName('', i) ?? padrao;
     inp.placeholder = padrao;
-    const ok = () => (toque(), dar(i, inp.value), j.fechar(), desenha());
+    const m = o.brand ? { logo: o.brand(i).logo, color: o.brand(i).color } : null;
+    const pinta = () => {
+      if (!m) return;
+      const troca = (cls: string, lista: readonly string[], k: 'logo' | 'color', ver: (v: string) => string) => {
+        const cx = j.el.querySelector(cls)!;
+        cx.textContent = '';
+        for (const v of lista) {
+          const q = document.createElement('button');
+          q.className = v === m[k] ? 'sel' : '';
+          q.setAttribute('aria-pressed', String(v === m[k]));
+          q.innerHTML = ver(v);
+          q.addEventListener('click', () => (toque(), (m[k] = v), pinta()));
+          cx.appendChild(q);
+        }
+      };
+      troca('.oa-logos', LOGOS, 'logo', (v) => logoSvg(v, m.color));
+      troca('.oa-cores', COLORS, 'color', (v) => `<i style="background:${v}"></i>`);
+    };
+    pinta();
+    const ok = () => (toque(), dar(i, inp.value), m && o.onBrand?.(i, m), j.fechar(), desenha());
     j.el.querySelector('[data-ok]')!.addEventListener('click', ok);
     inp.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && ok()));
-    inp.focus();
   };
   const apagar = (i: number, nome: string, faz: (i: number) => void) => {
     const j = janela(el, t('sm.delete.q', 'Apagar {n}?', { n: nome }), `<div class="oa-bts"><button class="oa-bt frio" data-nao>${esc(t('sm.no', 'Não'))}</button><button class="oa-bt mau" data-ok>${esc(t('sm.delete', 'Apagar'))}</button></div>`);
@@ -86,38 +107,40 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     j.el.querySelector('[data-nao]')!.addEventListener('click', () => (toque(), j.fechar()));
     j.el.querySelector('[data-ok]')!.addEventListener('click', () => (toque(), dar(i, null), j.fechar(), faz(i)));
   };
+  /** cada vaga é uma empresa: quando nasceu, quando foi jogada, e play, editar e excluir nela mesma */
   const linha = (s: SmSlot, i: number, o: SmSlotsOpts): HTMLElement => {
     const sel = o.sel === i;
     const padrao = s.name ?? t('ouro.slot', 'Transportadora {n}', { n: i + 1 });
-    const nome = s.empty ? t('otapp.new', 'Nova transportadora') : (smSlotName('', i) ?? padrao);
+    const nome = s.empty ? t('otapp.criar', 'Criar empresa') : (smSlotName('', i) ?? padrao);
     const b = document.createElement('div');
     b.className = `sm-slot oa-vaga${s.empty ? ' vazia' : ''}${sel ? ' sel' : ''}`;
-    b.setAttribute('role', 'button');
-    b.tabIndex = 0;
-    b.innerHTML = `<i>${s.empty ? svg('mais') : s.icon}</i><span><b>${esc(nome)}</b>${s.empty ? '' : `<small>${s.progressIcon ?? ''}${esc(s.progress ?? '')}<u>${esc(quando(s.last))}</u></small>`}</span>`;
-    const lado = (ic: 'lapis' | 'lixo', rot: string, f: () => void) => {
+    const joga = () => (toque(), o.onOpen?.(i));
+    if (s.empty) {
+      b.setAttribute('role', 'button');
+      b.tabIndex = 0;
+      b.innerHTML = `<i>${svg('mais')}</i><span><b>${esc(nome)}</b></span>`;
+      b.addEventListener('click', joga);
+      b.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), joga()));
+      return b;
+    }
+    const dia = s.born ? new Date(s.born).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+    b.innerHTML = `<i>${s.icon}</i><span><b>${esc(nome)}</b><small>${s.progressIcon ?? ''}${esc(s.progress ?? '')}<u>${esc(t('otapp.last', 'Jogou: {d}', { d: quando(s.last).toLowerCase() }))}</u></small>${dia ? `<u>${esc(t('otapp.born', 'Criada em {d}', { d: dia }))}</u>` : ''}</span>`;
+    const bt = (ic: 'lapis' | 'lixo' | 'ir', cls: string, rot: string, f: () => void) => {
       const q = document.createElement('button');
-      q.className = 'oa-mini';
-      q.setAttribute('aria-label', rot);
+      q.className = cls;
+      q.setAttribute('aria-label', `${rot}: ${nome}`);
       q.innerHTML = svg(ic);
-      q.addEventListener('click', (e) => (e.stopPropagation(), toque(), f()));
+      q.addEventListener('click', f);
       b.appendChild(q);
     };
-    if (sel && !s.empty) {
-      if (o.rename !== false) lado('lapis', t('sm.rename', 'Mudar o nome'), () => renomear(i, padrao));
-      if (o.onDelete) lado('lixo', t('sm.delete', 'Apagar'), () => apagar(i, nome, o.onDelete!));
-    }
-    const faz = () => {
-      toque();
-      if (sel || !o.onSelect) o.onOpen?.(i);
-      else o.onSelect(i);
-    };
-    b.addEventListener('click', faz);
-    b.addEventListener('keydown', (e) => e.target === b && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), faz()));
+    bt('lapis', 'oa-mini', t('otapp.edit', 'Editar empresa'), () => (toque(), editar(i, padrao, o)));
+    if (o.onDelete) bt('lixo', 'oa-mini', t('sm.delete', 'Apagar'), () => (toque(), apagar(i, nome, o.onDelete!)));
+    // sm-play: o controle e os roteiros de teste acham o botão da última empresa jogada por aqui
+    bt('ir', `oa-play${sel ? ' sm-play' : ''}`, t('ouro.play', 'Jogar'), joga);
     return b;
   };
   let temVaga = false;
-  /** jogar e, ao lado, o comboio */
+  /** o comboio, embaixo das empresas */
   const pe = document.createElement('div');
   pe.className = 'oa-linha';
   const velho = () => __OURO_CODIGO__ < remoto().minimo;
@@ -139,15 +162,8 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
       return box;
     },
     faces: nada,
-    play(o) {
-      const b = botao();
-      b.className = 'sm-play oa-ir';
-      b.innerHTML = `${svg('ir')}<span><b>${esc(o.label ?? t('ouro.play', 'Jogar'))}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>`;
-      b.addEventListener('click', () => (toque(), o.onTap()));
-      pe.prepend(b);
-      corpo.appendChild(pe);
-      return b;
-    },
+    // o play mora em cada empresa
+    play: botao,
     friends() {
       const b = botao();
       // só existe com o servidor no ar e uma transportadora escolhida
@@ -156,6 +172,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
       b.textContent = t('otapp.convoy', 'Comboio');
       b.addEventListener('click', () => (toque(), abrir(abreComboio(el))));
       pe.appendChild(b);
+      corpo.appendChild(pe);
       return b;
     },
     servers: botao,

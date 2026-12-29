@@ -846,7 +846,19 @@ async function viewOuro() {
     <div class="card"><div class="card-head"><h3>Recado no menu</h3></div>
       <label class="field">Texto (até 160 letras; vazio = nenhum)<input id="otAviso" maxlength="160" value="${esc(c.aviso.texto)}" /></label>
       <label class="field">Versão mais antiga que ainda serve (0 = todas)<input id="otMin" inputmode="numeric" value="${c.minimo}" /></label></div>
-    <button class="btn" id="otSalva">Salvar</button>`;
+    <button class="btn" id="otSalva">Salvar</button>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h3>Erros dos jogadores (7 dias)</h3><button class="btn" id="otCopia">Copiar tudo</button></div>
+      <p class="muted small">O jogo manda sozinho, sem nome nem dado da pessoa. Em cima, o que atingiu mais partidas. Toque em Copiar tudo e cole na conversa com o Claude para ele consertar.</p><div id="otErros" class="table-wrap">Carregando</div></div>`;
+  api('GET', '/ouro/erros?dias=7').then(({ itens }) => {
+    const nomes = { js: 'Erro no jogo', promessa: 'Erro no jogo', grafico: 'Gráfico', arquivo: 'Arquivo que não abriu', queda: 'Caiu do comboio', conexao: 'Não conectou', ping: 'Ping alto', lento: 'Jogo lento', travou: 'Travada', fechou: 'Fechou sozinho' };
+    const e = $('#otErros');
+    if (!e) return;
+    e.innerHTML = itens.length ? `<table><thead><tr><th>O quê</th><th>Detalhe</th><th>Partidas</th><th>Vezes</th><th>Celular fraco</th><th>Versão</th></tr></thead><tbody>${itens.map((q) => `<tr><td><b>${esc(nomes[q.t] || q.t)}</b></td><td title="${esc(q.x)}">${esc(q.k)}</td><td>${q.partidas}</td><td>${q.n}</td><td>${q.fraco}</td><td>${esc(q.v)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nenhum erro até agora.</p>';
+    $('#otCopia').onclick = async () => {
+      await navigator.clipboard.writeText('Erros do Ouro Truck, 7 dias\n' + itens.map((q) => [q.t, q.k, q.partidas + ' partidas', q.n + ' vezes', q.fraco + ' em celular fraco', 'v' + q.v, q.x].join(' | ')).join('\n'));
+      toast('Copiado');
+    };
+  }).catch((x) => { const e = $('#otErros'); if (e) e.textContent = x.message; });
   $('#otSalva').onclick = (e) => busy(e.currentTarget, async () => {
     // campo vazio = 0 (o de fábrica); letra no meio não passa calada
     const num = (i) => {

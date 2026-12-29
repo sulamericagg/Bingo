@@ -166,7 +166,9 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     // borda esfarelada: o asfalto acaba em dentes, não numa régua
     float edge = ${HALF.toFixed(2)} + (nA.g - 0.5) * 0.75 + (nB.a - 0.5) * 0.5 + (nC.r - 0.5) * 0.12;
     // estrada de terra: a beira entra e sai do mato, sem régua
-    float bar = smoothstep(-8.0, -14.0, vRd.w);
+    // onde o asfalto acaba: a terra entra em línguas pela pista, primeiro nas beiras
+    float bq0 = clamp(vRd.w * -0.05, 0.0, 1.0);
+    float bar = smoothstep(0.4, 0.62, bq0 + ((nA.g - 0.5) * 0.7 + (nB.a - 0.5) * 1.1 + (nC.r - 0.5) * 0.3 + al * 0.05 - 0.13) * 4.0 * bq0 * (1.0 - bq0));
     edge += bar * ((nA.g - 0.5) * 1.5 + (nB.a - 0.5) * 1.3 - 0.1);
     float aa = max(fwidth(al), 0.02);
     float rd = (1.0 - smoothstep(edge - 0.05 - aa, edge + 0.05 + aa, al)) * step(-0.5, vRd.z);
@@ -472,7 +474,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
     if (r & 1) yield;
     const s = sA + r * step;
     const so = look ? look.soil(s) : SOIL;
-    const barro = look?.piso?.(s) ?? 0;
+    const barro = look?.piso ? troca(look, s) : 0;
     const br = nearRiver(road, s);
     const water = br ? road.yAt((br.s0 + br.s1) / 2) - (br.agua ?? RIVER_Y) : -999;
     const tinta = road.faixas.tinta(s);
@@ -570,6 +572,12 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
 export function nearRiver(road: Road, s: number): Bridge | null {
   for (const b of road.bridges) if (Math.abs(s - (b.s0 + b.s1) / 2) < Math.max(170, (b.s1 - b.s0) / 2 + 70)) return b;
   return null;
+}
+/** asfalto ↔ terra: a troca leva uns 36 m (só no desenho; a roda segue o piso do lugar) */
+function troca(look: RoadLook, s: number): number {
+  let k = 0;
+  for (let i = -4; i <= 4; i++) k += look.piso!(s + i * 4);
+  return k / 9;
 }
 /** piso firme do pátio e das paradas (o pixel entorta a borda) */
 function padAt(road: Road, s: number, lat: number): number {
@@ -757,7 +765,7 @@ export class FarLand {
     return c;
   }
   /** [altura, distância da pista] num ponto qualquer */
-  height(x: number, z: number, s: number): [number, number] {
+  height(x: number, z: number, s: number): [number, number, number] {
     const fx = x / CELL;
     const fz = z / CELL;
     const i = Math.floor(fx);
@@ -769,7 +777,7 @@ export class FarLand {
     const c = this.at(i, j + 1, s);
     const d = this.at(i + 1, j + 1, s);
     const m = (k: number) => (a[k] * (1 - u) + b[k] * u) * (1 - v) + (c[k] * (1 - u) + d[k] * u) * v;
-    return [m(0), m(1)];
+    return [m(0), m(1), a[2]];
   }
   /** s0..s1 = trecho com a malha de perto montada (ali a de longe se esconde embaixo) */
   update(x: number, z: number, s: number, s0: number, s1: number, force = false): void {

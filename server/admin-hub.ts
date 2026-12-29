@@ -130,6 +130,29 @@ export class AdminHub extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS grants (pid TEXT NOT NULL, src TEXT NOT NULL, n INTEGER NOT NULL, j TEXT NOT NULL, PRIMARY KEY (pid, src)) WITHOUT ROWID`);
     sql.exec(`CREATE TABLE IF NOT EXISTS pur_own (tok TEXT NOT NULL, pid TEXT NOT NULL, PRIMARY KEY (tok, pid)) WITHOUT ROWID`);
     sql.exec(`CREATE INDEX IF NOT EXISTS pur_own_pid ON pur_own(pid)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ouro_erros (dia INTEGER NOT NULL, t TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, n INTEGER NOT NULL, partidas INTEGER NOT NULL, fraco INTEGER NOT NULL, ult INTEGER NOT NULL, x TEXT NOT NULL, PRIMARY KEY (dia, t, k, v)) WITHOUT ROWID`);
+  }
+
+  /* ---------------- erros do Ouro Truck (server/ouro-erros.ts): só contagem, sem dado de pessoa ---------------- */
+  ouroErro(v: string, nivel: number, itens: { t: string; k: string; n: number; x: string }[]): void {
+    const now = Date.now(), dia = Math.floor(now / 86400_000), sql = this.ctx.storage.sql;
+    // teto por dia: enxurrada de texto inventado não enche o banco
+    const cheio = Number(sql.exec(`SELECT COUNT(*) c FROM ouro_erros WHERE dia = ?`, dia).one().c) > 3000;
+    for (const e of itens) {
+      if (cheio && !sql.exec(`SELECT 1 FROM ouro_erros WHERE dia = ? AND t = ? AND k = ? AND v = ?`, dia, e.t, e.k, v).toArray().length) continue;
+      sql.exec(
+        `INSERT INTO ouro_erros (dia, t, k, v, n, partidas, fraco, ult, x) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
+         ON CONFLICT (dia, t, k, v) DO UPDATE SET n = n + excluded.n, partidas = partidas + 1, fraco = fraco + excluded.fraco, ult = excluded.ult, x = excluded.x`,
+        dia, e.t, e.k, v, e.n, nivel === 0 ? 1 : 0, now, e.x,
+      );
+    }
+    sql.exec(`DELETE FROM ouro_erros WHERE dia < ?`, dia - 60);
+  }
+  ouroErroLista(dias: number): Record<string, SqlStorageValue>[] {
+    const de = Math.floor(Date.now() / 86400_000) - dias + 1;
+    return this.ctx.storage.sql
+      .exec(`SELECT t, k, SUM(n) n, SUM(partidas) partidas, SUM(fraco) fraco, MAX(ult) ult, MAX(v) v, MAX(x) x FROM ouro_erros WHERE dia >= ? GROUP BY t, k ORDER BY partidas DESC, n DESC LIMIT 100`, de)
+      .toArray();
   }
 
   /* ---------------- limite de taxa (memória) ---------------- */

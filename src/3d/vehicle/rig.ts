@@ -75,6 +75,8 @@ export class Rig {
   readonly tr: Unit = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, len: WB, spin: 0, roll: 0 };
   /** caminhão livre: só obedece ao volante, sobe e desce com o chão de verdade e bate no que é sólido */
   free = false;
+  /** caminhão com carroceria: a carga vai em cima dele; a "carreta" é só um ponto no eixo de trás. Valor = peso da carroceria (t) */
+  whole = 0;
   solids: RigSolids | null = null;
   onBump: ((b: Bump) => void) | null = null;
   readonly tl: Unit[] = [];
@@ -130,6 +132,7 @@ export class Rig {
   }
 
   get massT(): number {
+    if (this.whole) return 9 + this.whole + this.loadT;
     return 9 + this.tl.length * 6.5 * (this.coupled ? 1 : 0) + (this.coupled ? this.loadT : 0);
   }
 
@@ -268,7 +271,7 @@ export class Rig {
       F = E.step(dt, { gas: dir < 0 && av > 3 ? 0 : gas, brake, clutch: this.clutch, v: this.v, mass: m, grade });
       brake = E.air;
       // roda de tração só agarra o que tem de peso em cima
-      const mu = (this.free && this.offroad > 0 ? 0.5 : 0.78) * this.gripK * (9000 * 0.55 + (this.coupled ? Math.min(18000, this.loadT * 420 + this.tl.length * 2400) : 0)) * G;
+      const mu = (this.free && this.offroad > 0 ? 0.5 : 0.78) * this.gripK * (9000 * 0.55 + (this.whole ? Math.min(18000, (this.whole + this.loadT) * 820) : this.coupled ? Math.min(18000, this.loadT * 420 + this.tl.length * 2400) : 0)) * G;
       F = Math.max(-mu, Math.min(mu, F)) * (1 - 0.75 * this.boia.tracao);
       if (av > this.vmax && F * this.v > 0) F = 0;
     } else if (gas > 0) {
@@ -343,7 +346,10 @@ export class Rig {
         this.v *= 1 - Math.min(0.5, dt * 1.1);
       }
     }
-    if (this.coupled) {
+    if (this.whole) {
+      this.risk = 0;
+      for (const u of this.tl) (u.x = t.x), (u.z = t.z), (u.yaw = t.yaw), (u.spin = t.spin);
+    } else if (this.coupled) {
       // velocidade da 5ª roda: v·frente + ω × (FW·frente)
       let vx = sx * this.v + cz * yr * FW;
       let vz = cz * this.v - sx * yr * FW;
@@ -416,9 +422,9 @@ export class Rig {
     const h = this.hitAt;
     const dir = this.v < 0 ? -1 : 1;
     this.hush = Math.max(0, this.hush - 1);
-    for (let i = -1; i < (this.coupled ? this.tl.length : 0); i++) {
+    for (let i = -1; i < (this.coupled && !this.whole ? this.tl.length : 0); i++) {
       const u = i < 0 ? this.tr : this.tl[i];
-      const [a, b, n] = i < 0 ? [-0.35, 4.75, 4] : [-0.9, u.len - 0.9, 5];
+      const [a, b, n] = i < 0 ? [this.whole ? -2.6 : -0.35, 4.75, this.whole ? 5 : 4] : [-0.9, u.len - 0.9, 5];
       for (let k = 0; k < n; k++) {
         const z = a + ((b - a) * k) / (n - 1);
         const sx = Math.sin(u.yaw);

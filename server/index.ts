@@ -41,6 +41,7 @@ import { handleUgcAdmin } from './ugc-admin';
 import { cacaTile } from './caca-tiles';
 import { handleGames } from './games';
 import { ouroConfig } from './ouro-config';
+import { ouroErros } from './ouro-erros';
 import { handleAccount, identityGuard } from './account-api';
 import { notifyInvite } from './push';
 
@@ -426,6 +427,15 @@ export default {
     if (path === '/api/ouro/config' && (req.method === 'GET' || req.method === 'OPTIONS')) {
       const cors = corsHeaders(req, url);
       return req.method === 'OPTIONS' ? new Response(null, { status: 204, headers: cors }) : withHeaders(await ouroConfig(env), cors);
+    }
+    if (path === '/api/ouro/erros' && (req.method === 'POST' || req.method === 'OPTIONS')) {
+      const cors = corsHeaders(req, url);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+      try {
+        return withHeaders(await ouroErros(req, env), cors);
+      } catch (e) {
+        return withHeaders(errorResponse(e), cors);
+      }
     }
     const ot = /^\/api\/ouro\/(room|rota)\/([A-Z0-9]{5})$/.exec(path);
     if (ot) {

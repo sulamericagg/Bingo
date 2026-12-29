@@ -22,19 +22,21 @@ const KEYS = Object.keys(FACE) as F[];
 export const DIRT_PARS = /* glsl */ `
 uniform vec4 uDirt; uniform sampler2D uWash; varying vec3 vDW; varying vec3 vDN;
 vec2 gbFace(vec4 r, vec2 q) { return texture2D(uWash, (r.xy + clamp(q * r.zw, vec2(0.6), r.zw - 0.6)) / vec2(${W}.0, ${H}.0)).xy; }
-// x = quanto sobrou de sujeira, y = molhado
-vec2 gbWash() {
-  vec3 n = normalize(vDN); vec3 w = pow(vec3(abs(n.x), max(n.y, 0.0), abs(n.z)), vec3(5.0)) + vec3(1e-4, 0.0, 0.0); w /= w.x + w.y + w.z;
-  float z = (vDW.z + ${(-Z0).toFixed(1)}) / ${ZL.toFixed(1)}; float y = vDW.y / ${YL.toFixed(1)}; float x = vDW.x / ${XW.toFixed(1)} + 0.5;
-  return gbFace(n.x > 0.0 ? vec4(0.0, 0.0, 256.0, 128.0) : vec4(0.0, 128.0, 256.0, 128.0), vec2(z, y)) * w.x
-    + gbFace(n.z > 0.0 ? vec4(0.0, 256.0, 128.0, 128.0) : vec4(128.0, 256.0, 128.0, 128.0), vec2(x, y)) * w.z
-    + gbFace(vec4(0.0, 384.0, 256.0, 128.0), vec2(z, x)) * w.y;
-}
 float pQ(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float pN(vec3 p) {
   vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(pQ(i), pQ(i + vec3(1, 0, 0)), f.x), mix(pQ(i + vec3(0, 1, 0)), pQ(i + vec3(1, 1, 0)), f.x), f.y),
     mix(mix(pQ(i + vec3(0, 0, 1)), pQ(i + vec3(1, 0, 1)), f.x), mix(pQ(i + vec3(0, 1, 1)), pQ(i + vec3(1)), f.x), f.y), f.z);
+}
+// x = quanto sobrou de sujeira, y = molhado
+vec2 gbWash() {
+  vec3 n = normalize(vDN); vec3 w = pow(vec3(abs(n.x), max(n.y, 0.0), abs(n.z)), vec3(5.0)) + vec3(1e-4, 0.0, 0.0); w /= w.x + w.y + w.z;
+  // a borda desmancha em manchas: o ponto lido treme um pouco com o ruído
+  vec3 j = (vec3(pN(vDW * 5.3), pN(vDW * 5.3 + 31.0), pN(vDW * 13.0 + 7.0)) - 0.5) * vec3(0.03, 0.06, 0.02);
+  float z = j.x + j.z + (vDW.z + ${(-Z0).toFixed(1)}) / ${ZL.toFixed(1)}; float y = j.y + vDW.y / ${YL.toFixed(1)}; float x = vDW.x / ${XW.toFixed(1)} + 0.5;
+  return gbFace(n.x > 0.0 ? vec4(0.0, 0.0, 256.0, 128.0) : vec4(0.0, 128.0, 256.0, 128.0), vec2(z, y)) * w.x
+    + gbFace(n.z > 0.0 ? vec4(0.0, 256.0, 128.0, 128.0) : vec4(128.0, 256.0, 128.0, 128.0), vec2(x, y)) * w.z
+    + gbFace(vec4(0.0, 384.0, 256.0, 128.0), vec2(z, x)) * w.y;
 }
 `;
 /** depois da cor pronta: pó por cima, barro embaixo, e o brilho da água. uDirt = (sujeira, molhado, usa mapa, idade da pintura; visto de dentro da cabine = -1 - idade, sem barro) */
@@ -112,6 +114,17 @@ const _c = new THREE.Vector3();
 const _e1 = new THREE.Vector3();
 const _e2 = new THREE.Vector3();
 const _n = new THREE.Vector3();
+/** ruído macio 32×32 que se repete: por onde o barro solta antes */
+const RUGA = (() => {
+  const g = Array.from({ length: 64 }, (_, i) => Math.abs(Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1);
+  return Float32Array.from({ length: 1024 }, (_, i) => {
+    const x = (i % 32) / 4, y = (i >> 5) / 4;
+    const a = Math.floor(x), b = Math.floor(y), f = x - a, h = y - b;
+    const q = (u: number, v: number) => g[(v & 7) * 8 + (u & 7)];
+    const u = f * f * (3 - 2 * f), v = h * h * (3 - 2 * h);
+    return (q(a, b) * (1 - u) + q(a + 1, b) * u) * (1 - v) + (q(a, b + 1) * (1 - u) + q(a + 1, b + 1) * u) * v;
+  });
+})();
 export class DirtMap {
   readonly tex: THREE.DataTexture;
   private px = new Uint8Array(W * H * 2);
@@ -242,7 +255,8 @@ export class DirtMap {
       for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(r[2] - 1, cx + rx); x++) {
         const d = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry);
         if (d >= 1) continue;
-        const k = 1 - d * d;
+        // miolo limpa logo; a beirada sai rala e desigual, sem linha marcada
+        const k = (1 - d * d) * (0.35 + 0.65 * RUGA[((r[1] + y) & 31) * 32 + ((r[0] + x) & 31)]) * (1 - 0.55 * d);
         const i = (r[1] + y) * W + r[0] + x;
         const was = this.px[i * 2];
         const now = Math.max(0, was - eat * k);

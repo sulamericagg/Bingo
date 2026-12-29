@@ -17,16 +17,17 @@ import { partPic, truckPic, toolPic } from './parts3d';
 import { away, buy, catName, catOf, current, dressed, finsOf, hasStock, mine, modelOf, newTruck, optName, options, owned, priceOf, statsOf, TOP, type Cat, type CatId, type Stats } from './trucks';
 import { openSkin, type SkinEditor } from '../skin/editor';
 import { Check } from './check';
-import { Wash } from './wash';
+import type { Lavagem } from '../posto/lavagem';
 import { COIN, esc, fmt, h, I, nope, taps, type Desk, type Page } from './ui';
 
-type Tool = 'wash' | 'check';
+type Tool = 'check';
 /** categoria da grade: as abas dela e a peça que serve de figura */
 const GROUPS: { id: string; cats: CatId[]; pic: CatId }[] = [
   { id: 'truck', cats: ['truck'], pic: 'truck' },
   { id: 'paint', cats: ['paint', 'body', 'trim', 'livery', 'finish', 'flipK', 'flip'], pic: 'livery' },
   { id: 'wheel', cats: ['rim', 'tyre', 'nut', 'rimColor', 'paralama'], pic: 'rim' },
   { id: 'sus', cats: ['sus'], pic: 'sus' },
+  { id: 'bed', cats: ['bed'], pic: 'bed' },
   { id: 'front', cats: ['parachoque', 'guard', 'grille', 'retrovisor'], pic: 'guard' },
   { id: 'light', cats: ['milha', 'luzteto', 'head', 'strip', 'led'], pic: 'milha' },
   { id: 'word', cats: ['plate', 'sign'], pic: 'plate' },
@@ -43,7 +44,7 @@ const GROUPS: { id: string; cats: CatId[]; pic: CatId }[] = [
 ];
 const groupName = (id: string): string =>
   ({
-    truck: t('ouro.k.truck', 'Caminhões'), engine: t('ouro.k.engine', 'Motor'), paint: t('ouro.k.body', 'Pintura'), wheel: t('ouro.k.rim', 'Rodas'), sus: t('ouro.k.sus', 'Suspensão'), front: t('ouro.g.front', 'Frente'), light: t('ouro.g.light', 'Luzes'), word: t('ouro.g.word', 'Placa e letreiro'), horn: t('ouro.k.horn', 'Buzina'),
+    truck: t('ouro.k.truck', 'Caminhões'), engine: t('ouro.k.engine', 'Motor'), paint: t('ouro.k.body', 'Pintura'), wheel: t('ouro.k.rim', 'Rodas'), sus: t('ouro.k.sus', 'Suspensão'), bed: t('ouro.shop.bed', 'Carroceria'), front: t('ouro.g.front', 'Frente'), light: t('ouro.g.light', 'Luzes'), word: t('ouro.g.word', 'Placa e letreiro'), horn: t('ouro.k.horn', 'Buzina'),
     roof: t('ouro.g.roof', 'Teto'), side: t('ouro.g.side', 'Lateral'), steer: t('ouro.k.wheel', 'Volante'), gps: t('ouro.g.gps', 'GPS'), seat: t('ouro.g.seat', 'Bancos'), desk: t('ouro.g.desk', 'Enfeites'), cabin: t('ouro.g.cabin', 'Cabine'), driver: t('ouro.g.driver', 'Motorista'), skin: t('ouro.g.skin', 'Adesivos'), wash: t('ouro.g.wash', 'Lavar'), check: t('ouro.g.check', 'Diagnóstico'),
   })[id] ?? id;
 /** textos prontos do letreiro ('_' = espaço) */
@@ -63,7 +64,9 @@ export class Workshop implements Page {
   /** réguas da cor livre abertas: matiz 0..359, força e claridade 0..100 */
   private mix: [number, number, number] | null = null;
   private shown: TruckLook | null = null;
-  private wash: Wash;
+  /** lavagem no box (posto/lavagem.ts): enquanto aberta, ela desenha no lugar do galpão */
+  private lav: Lavagem | null = null;
+  view: Page['view'];
   private check: Check;
   /** ferramenta aberta no lugar das peças */
   private mode: '' | Tool = '';
@@ -74,9 +77,8 @@ export class Workshop implements Page {
     private truck: Hauler,
   ) {
     this.el.innerHTML = `<div class="ow-pn" data-touch-ignore></div><button class="ow-out oe-ib" data-k="home" aria-label="${esc(t('ouro.t.shop', 'Oficina'))}">${I.back}</button><div class="oe-spec"></div>`;
-    this.wash = new Wash(d, truck);
     this.check = new Check(d, truck);
-    this.el.append(this.wash.el, this.check.el);
+    this.el.append(this.check.el);
     taps(this.el, (k, v, b) => {
       if (k === 'group') this.open(v);
       else if (k === 'home') this.home();
@@ -99,6 +101,7 @@ export class Workshop implements Page {
     this.home(true);
   }
   hide(): void {
+    this.lav?.fecha();
     this.d.garage.tow(false);
     this.skin?.close();
     this.dry();
@@ -107,7 +110,8 @@ export class Workshop implements Page {
   }
   /** botão de voltar do aparelho: um passo de cada vez até a grade */
   back(): boolean {
-    if (this.skin) this.skin.close();
+    if (this.lav) this.lav.fecha();
+    else if (this.skin) this.skin.close();
     else if (this.mode || this.g) this.home();
     else return false;
     return true;
@@ -167,9 +171,37 @@ export class Workshop implements Page {
     this.spec();
     this.room();
   }
+  private banhando = false;
+  private async banho(): Promise<void> {
+    if (this.lav || this.banhando) return;
+    this.banhando = true;
+    this.dry();
+    this.revert();
+    speak(groupName('wash'));
+    const { s, garage } = this.d;
+    const m = mine(s);
+    const wrap = this.el.closest<HTMLElement>('.ot-root') ?? this.el;
+    const [{ Lavagem }, { eu }] = await Promise.all([import('../posto/lavagem'), import('../posto/elenco')]);
+    const lav = await Lavagem.abre({
+      renderer: garage.r, truck: this.truck, cart: null, tier: garage.tier, look: await eu(s.firm?.face ?? -1), sujo: m.dirt ?? 0, wrap, preco: 300,
+      paga: () => s.money >= 300 && ((s.money -= 300), this.d.sync(), true),
+      fim: (v) => {
+        m.dirt = v;
+        this.lav = null;
+        this.view = undefined;
+        this.d.sync();
+        this.home(true);
+      },
+    });
+    this.banhando = false;
+    this.lav = lav;
+    const nada = (): void => {};
+    this.view = { render: (W, H, dt) => lav.quadro(dt, W, H), drag: nada, pinch: nada, tap: nada };
+  }
   private open(id: string): void {
     if (id === 'skin') return this.stick();
-    if (id === 'wash' || id === 'check') {
+    if (id === 'wash') return void this.banho();
+    if (id === 'check') {
       if (this.mode === id) return;
       this.dry();
       this.revert();
@@ -420,7 +452,6 @@ export class Workshop implements Page {
   }
   free(W: number, H: number): [number, number, number, number] {
     if (this.skin) return this.skin.free(W, H);
-    if (this.mode === 'wash') return W > H ? [30, 40, 0, 20] : [40, 140, 0, 60];
     if (this.mode === 'check') return W > H ? [50, 74, 0, 96] : [50, 150, 0, 210];
     const spec = this.g && catOf(this.cat).kind !== 'truck' && catOf(this.cat).kind !== 'engine' ? 0 : 1;
     return W > H ? [(W >= 1100 ? 350 : 280) + 14, 46, spec * 130, 14] : [0, 96, 0, H * 0.46];
