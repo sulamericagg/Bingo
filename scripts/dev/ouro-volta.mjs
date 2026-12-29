@@ -69,11 +69,12 @@ try {
   ok('tempo do frete continua', a.sec - c.sec >= -1 && a.sec - c.sec < 8, `${a.sec.toFixed(1)} → ${c.sec.toFixed(1)}`);
   // entrega
   for (const sujo of [Number(E.SUJO ?? 0)]) {
-    await p.evaluate(([sujo, due]) => {
+    await p.evaluate(async ([sujo, due]) => {
+      const { BAY } = await import('/src/3d/road/bay.ts'), { HALF } = await import('/src/3d/road/road.ts');
       const o = window.__ouro, d = o.drive;
       o.sv.fleet[o.sv.cur].dirt = sujo;
       if (due) o.sv.fines.push({ id: 9, why: 'radar', due, at: 'RS', part: due / 4 });
-      d.rig.placeAt(d.road.L - 4, -1.9);
+      d.rig.placeAt(d.road.L + BAY.along, -(HALF + BAY.lat));
       d.rig.v = 0;
       o.hud.held.brake = true;
     }, [sujo, Number(E.MULTA ?? 0)]);

@@ -45,7 +45,7 @@ export const bloop: Host = {
     me: myFace,
     player: (skin, z) => bloopFace(skin, null, z),
     driver: (n, z) => bloopFace(FACES[n % FACES.length], null, z),
-    staff: (r, z) => bloopFace(r === 'mecanico' ? 'robot' : 'mint', null, z),
+    staff: (r, z) => bloopFace(r === 'mecanico' ? 'robot' : r === 'contador' ? 'ocean' : 'mint', null, z),
   },
   who: async () => {
     const m = await me().catch(() => null);

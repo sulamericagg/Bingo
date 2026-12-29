@@ -17,7 +17,7 @@ const STAGES = {
     ['dirigindo', () => {}, () => window.__ouro.stage === 'dirigir'],
     ['cabine', () => { const o = window.__ouro; o.drive.view = 'cabine'; o.drive.pose(1, true); }, () => true],
     ['pausa', () => window.__ouro.pause(true), () => true],
-    ['chegada', () => { const o = window.__ouro; o.pause(false); o.drive.rig.placeAt(o.drive.road.L - 4, -1.9); o.hud.held.brake = true; }, () => window.__ouro.arrived],
+    ['chegada', async () => { const o = window.__ouro; const { BAY } = await import('/src/3d/road/bay.ts'), { HALF } = await import('/src/3d/road/road.ts'); o.pause(false); o.drive.rig.placeAt(o.drive.road.L + BAY.along, -(HALF + BAY.lat)); o.hud.held.brake = true; }, () => window.__ouro.arrived],
     ['conta', () => window.__ouro.act(), () => window.__ouro.stage === 'conta'],
   ],
 };

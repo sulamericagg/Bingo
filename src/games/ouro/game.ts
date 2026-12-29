@@ -23,6 +23,8 @@ import { smSlotName } from '../../ui/startmenu';
 import { cargoName } from './company/cargo3d';
 import { Office } from './company/screen';
 import { mine, statsOf } from './company/trucks';
+import { localK } from './company/premises';
+import { note } from './company/staff';
 import { addFine, dirtFx, dockFines, soil } from './care';
 import { bill, TOWNS, type Job } from './freight';
 import { host } from './host';
@@ -603,8 +605,11 @@ export class Ouro implements MiniGameHandle {
     if (d.rig.dmg > 3) tire(wearOf(o), d.rig.dmg * 0.12);
     const tip = Math.round(b.base * fx.tip);
     b.total += tip;
+    const near = Math.round(b.base * (localK(s.co, -1, j.to) - 1));
+    b.total += near;
     const fined = fx.plate && Math.random() < 0.35 ? addFine(s, 'placa', TOWNS[j.to]) : null;
     s.money += b.total;
+    note(s, 'own', b.total);
     const dock = dockFines(s, b.total);
     s.trips++;
     s.km += j.km;
@@ -622,7 +627,7 @@ export class Ouro implements MiniGameHandle {
     audio.cash();
     const line = (a: string, v: number) => (v ? `<div class="ot-line"><span>${esc(a)}</span><span>+${fmt(v)}</span></div>` : '');
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.done', 'Entrega em {n}', { n: TOWNS[j.to] }))}</h2><div class="ot-stars">${[1, 2, 3].map((i) => `<span class="${i <= b.stars ? '' : 'no'}">${H3I.star}</span>`).join('')}</div>
-      ${line(`${cargoName(j.cargo)} · ${j.km.toFixed(1)} km`, b.base)}${line(t('ouro.care', 'Carga inteira'), b.care)}${line(t('ouro.time', 'No prazo'), b.time)}${line(t('ouro.tip', 'Caminhão limpo'), tip)}${dock ? `<div class="ot-line"><span>${esc(t('ouro.f.part', 'Parcela de multa'))}</span><span>−${fmt(dock)}</span></div>` : ''}
+      ${line(`${cargoName(j.cargo)} · ${j.km.toFixed(1)} km`, b.base)}${line(t('ouro.care', 'Carga inteira'), b.care)}${line(t('ouro.time', 'No prazo'), b.time)}${line(t('ouro.tip', 'Caminhão limpo'), tip)}${line(t('ouro.near', 'Escritório na cidade'), near)}${dock ? `<div class="ot-line"><span>${esc(t('ouro.f.part', 'Parcela de multa'))}</span><span>−${fmt(dock)}</span></div>` : ''}
       <div class="ot-line sum"><span>${esc(t('ouro.total', 'Total'))}</span><span>${fmt(b.total - dock)}</span></div>${fined ? `<p class="ot-say">${esc(t('ouro.f.plate', 'Placa suja: multa de {n}. Lave o caminhão!', { n: fmt(fined.due) }))}</p>` : ''}
       <div class="ot-btns"><button class="ot-take" data-ok data-touch-ignore>${esc(t('ouro.next', 'Próximo frete'))}</button></div></div>`);
     ov.querySelector('[data-ok]')!.addEventListener('click', () => {

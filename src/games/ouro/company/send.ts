@@ -31,12 +31,12 @@ export function whyText(d: Desk, w: Why): string {
   }[w];
 }
 export const stars = (n: number): string => `<span class="oe-st">${I.star.repeat(n)}</span>`;
-export const face = (n: number | 'sec', sz = 38): string => `<span class="oe-fc" data-face="${n}" data-sz="${sz}" style="width:${sz}px;height:${sz}px"></span>`;
+export const face = (n: number | 'sec' | 'conta', sz = 38): string => `<span class="oe-fc" data-face="${n}" data-sz="${sz}" style="width:${sz}px;height:${sz}px"></span>`;
 /** põe os rostos onde o texto deixou lugar */
 export const faces = (el: HTMLElement): void =>
   el.querySelectorAll<HTMLElement>('[data-face]').forEach((e) => {
     const z = Number(e.dataset.sz);
-    e.replaceChildren(e.dataset.face === 'sec' ? host().cast.staff('secretaria', z) : host().cast.driver(Number(e.dataset.face), z));
+    e.replaceChildren(e.dataset.face === 'sec' ? host().cast.staff('secretaria', z) : e.dataset.face === 'conta' ? host().cast.staff('contador', z) : host().cast.driver(Number(e.dataset.face), z));
   });
 
 export function openSend(d: Desk, o: { job?: Job; lot?: Lot; who?: Driver }): void {

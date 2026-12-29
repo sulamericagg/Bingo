@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(mkdtempSync(join(tmpdir(), 'ouro-')), 'm.mjs');
 await build({
-  stdin: { contents: ['freight', 'care', 'wear', 'save', 'company/market', 'company/trucks', 'company/staff', 'company/goals'].map((f) => `export * from './src/games/ouro/${f}';`).join(''), resolveDir: raiz, loader: 'ts' },
+  stdin: { contents: ['freight', 'care', 'wear', 'save', 'company/market', 'company/trucks', 'company/staff', 'company/premises', 'company/goals'].map((f) => `export * from './src/games/ouro/${f}';`).join(''), resolveDir: raiz, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
 });
 const mem = {};
@@ -233,6 +233,37 @@ const manda = (s, i = 0) => { let n = 0; for (const d of s.co.staff) { const o =
   for (const z of [8, 9, 6]) for (const d of s.co.staff) { const j = frete(1, 0, z), q = M.quote(s.co, d, s.fleet[1], j); min = Math.min(min, q.net); if (d === s.co.staff[0]) txt.push(`${j.paper} km: +${f(q.net)} em ${M.runMin(j)} min`); }
   ok('todo frete dá lucro', min > 0, txt.join(', '));
 }
+/* ---------- escritório, cargos e contas ---------- */
+{
+  const s = M.fresh(0), co = s.co, p = M.premisesOf(s)[0];
+  ok('escritório começa pobre e sem dinheiro não compra', M.comfort(co, p) === 0 && (s.money = 10, !M.buyItem(s, p, 'sofa')) && s.money === 10);
+  s.money = 1e9;
+  const a = M.comfort(co, p), $ = s.money, n = M.itemPrice(co, p, 'sofa');
+  ok('comprar móvel cobra certo e sobe o conforto', M.buyItem(s, p, 'sofa') && $ - s.money === n && M.comfort(co, p) > a);
+  const v = M.slotsOf(co); M.buyItem(s, p, 'mesas');
+  ok('mesa de trabalho abre vaga de motorista', M.slotsOf(co) > v, `${v} → ${M.slotsOf(co)}`);
+  const q = s.money; M.setStyle(s, p, 'copa', 'floor', 2); const w = s.money; M.setStyle(s, p, 'copa', 'floor', 0); M.setStyle(s, p, 'copa', 'floor', 2);
+  ok('piso comprado uma vez pode trocar de graça', q > w && s.money === w && p.floor.copa === 2);
+  const j = M.board(3, 0)[0];
+  M.hire(co, M.candidates(co)[2]); const o = M.addTruck(s, 'carcara') ?? s.fleet.at(-1); const d = co.staff[0];
+  const pobre = M.quote(co, d, s.fleet[1], { ...j, from: 5, to: 6 }).net;
+  for (const r of M.ROOMS) { for (const i of M.IN[r]) while (M.buyItem(s, p, i)); for (const k of ['floor', 'wall']) M.setStyle(s, p, r, k, 3); }
+  ok('escritório completo chega a 100%', Math.abs(M.comfort(co, p) - 1) < 1e-9 && M.itemPrice(co, p, 'sofa') === 0, `tudo custa ${f(M.investedIn(co))}`);
+  const rico = M.quote(co, d, s.fleet[1], { ...j, from: 5, to: 6 }).net;
+  ok('conforto faz o motorista render mais', rico > pobre, `${f(pobre)} → ${f(rico)}`);
+  M.hireAux(co, M.candidates(co).find((c) => c.role === 'contador'));
+  const cont = M.quote(co, d, s.fleet[1], { ...j, from: 5, to: 6 }).net;
+  ok('contador vale mais do que custa', cont > rico, `${f(rico)} → ${f(cont)}`);
+  ok('só um de cada cargo', !M.candidates(co).some((c) => c.role === 'contador') && !M.hireAux(co, { role: 'contador' }));
+  const antes = M.slotsOf(co), b = M.openBranch(s, 6);
+  ok('filial: mais vaga, extra na cidade, uma por cidade', b && M.slotsOf(co) === antes + 1 && M.quote(co, d, s.fleet[1], { ...j, from: 5, to: 6 }).net > 0 && M.localK(co, 5, 6) > 1 && !M.openBranch(s, 6));
+  const k = M.fresh(1000); M.track(k); k.money += 500; M.note(k, 'own', 500); k.money -= 200; M.track(k); k.money += 50; const bk = M.track(k);
+  ok('contas batem com o caixa', bk.own === 500 && bk.out === 200 && bk.other === 50 && bk.own + bk.staff + bk.other - bk.out === k.money - 1500, JSON.stringify(bk));
+  const z = M.fresh(0); z.money += 700; M.note(z, 'own', 700);
+  ok('primeira entrada não é contada duas vezes', M.track(z).own === 700 && z.co.book.out === 0 && z.co.book.other === 0);
+  const velho = M.newCompany(1); velho.sec = 2; M.settleAux(velho);
+  ok('secretária de save antigo vira assistente do mesmo nível', M.auxOf(velho, 'assistente').lvl === 2 && M.helpOf(velho) === 2);
+}
 /* ---------- 30 dias, 3 visitas por dia ---------- */
 function mes(o) {
   let q = 7, now = T0;
@@ -261,7 +292,12 @@ function mes(o) {
         if (co.staff.length < M.slotsOf(co) && s.fleet.length > co.staff.length) { const c = M.candidates(co)[Math.min(2, k)]; if (s.money > c.fee * 2 && buy(c.fee)) M.hire(co, c); }
         else if (co.staff.length >= s.fleet.length && s.money > 30000 && buy(M.spareCost('carcara'))) M.addTruck(s, 'carcara');
         else if (co.staff.length >= M.slotsOf(co) && M.OFFICE[co.office + 1] && s.money > M.OFFICE[co.office + 1].price * 1.2 && buy(M.OFFICE[co.office + 1].price)) co.office++;
-        else if (co.sec < 3 && s.money > M.SECRETARY[co.sec + 1] * 1.5 && buy(M.SECRETARY[co.sec + 1])) co.sec++;
+        else {
+          M.settleAux(co);
+          for (const r of ['contador', 'assistente']) { const a = M.auxOf(co, r), n = M.ROLE_PRICE[r][(a?.lvl ?? 0) + 1]; if (!n || s.money < n * 3 || !buy(n)) continue; if (a) M.trainAux(a); else M.hireAux(co, { role: r, name: r, face: 1, lvl: 1, care: 1, sal: 70, fee: n }); }
+          const p = M.premisesOf(s)[0];
+          for (const r of M.ROOMS) for (const i of M.IN[r]) if (i !== 'mesas' && M.itemPrice(co, p, i) && s.money > M.itemPrice(co, p, i) * 6) M.buyItem(s, p, i);
+        }
       }
       for (const d of co.staff) { const t = M.freeTrucks(s)[0]; const j = M.board(s.day, s.town)[Math.floor(rnd() * 9)]; if (t) M.send(s, d, t, { ...j, id: v * 100 + d.id }); }
     }

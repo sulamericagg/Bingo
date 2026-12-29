@@ -6,6 +6,7 @@
  * ============================================================ */
 import { driveMin, paperOf, rng, type Job } from '../freight';
 import type { Slot } from '../save';
+import { localK, moodK, type Premises } from './premises';
 import { fixAllCost, overall, tire, wearOf } from '../wear';
 import { modelOf, MODELS, type Owned } from './trucks';
 
@@ -60,7 +61,36 @@ export interface Receipt extends Costs {
   paper: number;
   at: number;
 }
+/** gente do escritório: um de cada cargo */
+export type Role = 'assistente' | 'contador';
+export interface Aux {
+  role: Role;
+  name: string;
+  face: number;
+  /** 1 a 3; treinar sobe */
+  lvl: number;
+  /** salário por viagem de motorista (sem viagem, não custa) */
+  sal: number;
+}
+/** contas da empresa, desde o começo */
+export interface Book {
+  /** seus fretes */
+  own: number;
+  /** o que os motoristas trouxeram, já sem o custo deles */
+  staff: number;
+  /** prêmio, roleta, vídeo, venda */
+  other: number;
+  /** tudo que saiu */
+  out: number;
+  /** quanto havia no caixa na última conta */
+  last: number;
+  /** últimos dias: [dia, entrou, saiu] */
+  days: [number, number, number][];
+}
 export interface Company {
+  aux?: Aux[];
+  offices?: Premises[];
+  book?: Book;
   /** quanto já faturou (dá o nível) */
   xp: number;
   office: number;
@@ -96,7 +126,34 @@ export const OFFICE = [
   { slots: 9, price: 600_000 },
   { slots: 12, price: 1_800_000 },
 ];
-export const SECRETARY = [0, 40_000, 160_000, 500_000];
+/** contratar e depois treinar (nível 1, 2 e 3) */
+export const ROLE_PRICE: Record<Role, number[]> = { assistente: [0, 12_000, 90_000, 400_000], contador: [0, 9_000, 70_000, 320_000] };
+const ROLE_SAL: Record<Role, number> = { assistente: 60, contador: 80 };
+export const auxOf = (co: Company, r: Role): Aux | undefined => co.aux?.find((a) => a.role === r);
+/** assistente: manda o motorista de novo (nível = quantas vezes) e economiza diesel */
+export const helpOf = (co: Company): number => auxOf(co, 'assistente')?.lvl ?? co.sec;
+/** contador: corta esta parte de toda despesa de viagem */
+export const cutOf = (co: Company): number => 0.04 * (auxOf(co, 'contador')?.lvl ?? 0);
+export const auxPay = (co: Company): number => (co.aux ?? []).reduce((n, a) => n + a.sal, 0);
+/** save antigo: a secretária sem rosto vira assistente */
+export function settleAux(co: Company): void {
+  co.aux ??= co.sec ? [{ role: 'assistente', name: 'Rute', face: 3, lvl: co.sec, sal: ROLE_SAL.assistente * co.sec }] : [];
+}
+export function hireAux(co: Company, o: Offer & { role: Role }): boolean {
+  settleAux(co);
+  if (auxOf(co, o.role)) return false;
+  co.aux!.push({ role: o.role, name: o.name, face: o.face, lvl: 1, sal: o.sal });
+  co.pool++;
+  return true;
+}
+export function trainAux(a: Aux): void {
+  a.lvl++;
+  a.sal += ROLE_SAL[a.role];
+}
+export function fireAux(co: Company, a: Aux): void {
+  co.aux = (co.aux ?? []).filter((q) => q !== a);
+  if (a.role === 'assistente') co.sec = 0;
+}
 export const MAX_LVL = 10;
 const NAMES = ['Tonho', 'Lia', 'Bento', 'Nina', 'Zeca', 'Dora', 'Caju', 'Rute', 'Miro', 'Jade', 'Tião', 'Bia', 'Otto', 'Vina', 'Duda', 'Ivo', 'Lola', 'Beto', 'Cida', 'Gil', 'Mel', 'Raul', 'Tina', 'Davi'];
 export const levelXp = (l: number): number => 6 * l * l;
@@ -108,6 +165,8 @@ export const levelPart = (xp: number): number => {
 };
 
 export interface Offer {
+  /** sem cargo = motorista */
+  role?: Role;
   name: string;
   face: number;
   lvl: number;
@@ -117,27 +176,31 @@ export interface Offer {
 }
 /** três candidatos: novato barato, médio e experiente. `people` = quantos personagens existem; `me` = o do jogador,
  *  que nunca aparece para contratar */
-export function candidates(co: Company, people = 24, me = -1): Offer[] {
+export function candidates(co: Company, people = 24, me = -1, name?: (n: number) => string): Offer[] {
   const R = rng(co.pool * 7368787 + 5);
   R();
   const names = new Set(co.staff.map((d) => d.name));
-  const faces = new Set(co.staff.map((d) => d.face % people));
+  const faces = new Set([...co.staff, ...(co.aux ?? [])].map((d) => d.face % people));
   // com a equipe maior que o elenco, repete rosto de colega, mas nunca o do jogador
   if (faces.size + 4 > people) faces.clear();
   if (me >= 0) faces.add(me % people);
-  return [0, 1, 2].map((i) => {
+  const roles = (['contador', 'assistente'] as Role[]).filter((r) => !(r === 'assistente' ? helpOf(co) : auxOf(co, r)));
+  return [0, 1, 2, ...roles].map((i) => {
     let k = Math.floor(R() * NAMES.length);
     while (names.has(NAMES[k])) k = (k + 1) % NAMES.length;
     names.add(NAMES[k]);
     let f = Math.floor(R() * people);
     for (let q = 0; q < people && faces.has(f); q++) f = (f + 1) % people;
     faces.add(f);
+    const nm = name?.(f) ?? NAMES[k];
+    if (typeof i === 'string') return { role: i, name: nm, face: f, lvl: 1, care: 1, sal: ROLE_SAL[i], fee: ROLE_PRICE[i][1] };
     const lvl = [1, 2, 4][i] + Math.floor(R() * 2);
     const care = 0.3 + R() * 0.55;
-    return { name: NAMES[k], face: f, lvl, care, sal: Math.round((330 + 105 * lvl + 120 * care + R() * 60) / 10) * 10, fee: Math.round((900 * lvl + 1500 * care) / 100) * 100 };
+    return { name: nm, face: f, lvl, care, sal: Math.round((330 + 105 * lvl + 120 * care + R() * 60) / 10) * 10, fee: Math.round((900 * lvl + 1500 * care) / 100) * 100 };
   });
 }
-export const slotsOf = (co: Company): number => OFFICE[co.office].slots;
+/** vagas: as mesas da sede e as das filiais */
+export const slotsOf = (co: Company): number => OFFICE[co.office].slots + (co.offices ?? []).slice(1).reduce((n, p) => n + OFFICE[p.lv.mesas ?? 0].slots, 0);
 export function hire(co: Company, o: Offer): Driver | null {
   if (co.staff.length >= slotsOf(co)) return null;
   const id = 1 + co.staff.reduce((m, d) => Math.max(m, d.id), 0);
@@ -192,10 +255,12 @@ export function risk(d: Driver, o: Owned, j: Job): number {
 }
 const LOSS: Record<Oops, number> = { '': 0, atraso: 0.08, multa: 0.12, avaria: 0.2 };
 function costs(co: Company, d: Driver, o: Owned, j: Job, k: number, oops: Oops): Costs {
-  const gross = Math.round(j.pay * haul(o) * k);
-  const fuel = Math.round(gross * (0.62 - 0.012 * (d.lvl - 1) - 0.02 * co.sec));
-  const wage = Math.round((d.sal * runMin(j)) / 60);
-  const loss = Math.round(gross * LOSS[oops]);
+  const base = Math.round(j.pay * haul(o) * k);
+  const cut = 1 - cutOf(co);
+  const gross = Math.round(base * moodK(co) * localK(co, j.from, j.to));
+  const fuel = Math.round(base * (0.62 - 0.012 * (d.lvl - 1) - 0.02 * helpOf(co)) * cut);
+  const wage = Math.round(((d.sal * runMin(j)) / 60 + auxPay(co)) * cut);
+  const loss = Math.round(base * LOSS[oops] * cut);
   return { gross, fuel, wage, loss, net: gross - fuel - wage - loss, oops };
 }
 /** o que ele deve trazer se der tudo certo */
@@ -217,7 +282,7 @@ export function send(s: Slot, d: Driver, o: Owned, j: Job): boolean {
   if (d.run || !co.staff.includes(d) || !freeTrucks(s).includes(o)) return false;
   const i = co.won.findIndex((q) => q.id === j.id);
   if (i >= 0) co.won.splice(i, 1);
-  begin(co, d, o, j, co.at, co.sec, 1);
+  begin(co, d, o, j, co.at, helpOf(co), 1);
   return true;
 }
 
@@ -282,7 +347,32 @@ export function collect(s: Slot): number {
   const n = Math.max(-s.money, due(s.co));
   s.co.done = [];
   s.money += n;
+  note(s, 'staff', n);
   return n;
+}
+/* ------------------------------ contas ------------------------------ */
+const blank = (last: number): Book => ({ own: 0, staff: 0, other: 0, out: 0, last, days: [] });
+function day(b: Book): [number, number, number] {
+  const n = Math.floor(Date.now() / 86_400_000);
+  if (b.days.at(-1)?.[0] !== n) b.days.push([n, 0, 0]);
+  while (b.days.length > 7) b.days.shift();
+  return b.days.at(-1)!;
+}
+/** entrada com nome (depois de somar no dinheiro) */
+export function note(s: Slot, k: 'own' | 'staff' | 'other', n: number): void {
+  const b = (s.co.book ??= blank(s.money - n));
+  if (n < 0) b.out -= n;
+  else b[k] += n;
+  day(b)[n < 0 ? 2 : 1] += Math.abs(n);
+  b.last += n;
+}
+/** o resto do que mudou no caixa desde a última conta: subiu = outros, caiu = despesa */
+export function track(s: Slot): Book {
+  const b = (s.co.book ??= blank(s.money));
+  const d = Math.round(s.money - b.last);
+  if (d) note(s, 'other', d);
+  b.last = s.money;
+  return b;
 }
 /** quanto falta (ms) e quanto já andou (0..1) */
 export const progress = (co: Company, r: Run): { left: number; part: number } => ({ left: Math.max(0, r.t1 - co.at), part: Math.max(0, Math.min(1, (co.at - r.t0) / (r.t1 - r.t0))) });
