@@ -1,0 +1,152 @@
+// OURO TRUCK dirigido SÓ por toque (dedo no volante, pedais, botões): sai do pátio, abastece no posto, chega,
+// estaciona no galpão, dá ré, estaciona de novo e recebe. O relógio do jogo é adiantado pelo teste (1/60 s por passo).
+//   node scripts/dev/ouro-viagem.mjs <pasta> [url]   VISTA=915x412 · FRETE=0..5 · FOTOS=1 (paradas para foto)
+import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync } from 'node:fs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [, , dir, url = 'http://127.0.0.1:5398/'] = process.argv;
+mkdirSync(dir, { recursive: true });
+const E = process.env;
+const [W, H] = (E.VISTA ?? '915x412').split('x').map(Number);
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const bad = [];
+let nok = 0;
+const ok = (n, v, d = '') => { if (!v) nok++; console.log(`${v ? '✓' : '✗'} ${n}${d ? ' — ' + d : ''}`); };
+try {
+  const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, locale: 'pt-BR' });
+  await p.addInitScript((VER) => {
+    localStorage.setItem('bo-quality-detect', JSON.stringify({ v: VER, tier: 2, at: Date.now() }));
+    addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.ads-dbg,.ob-root,.bo-intro,.gfxc{display:none!important}'; document.head.appendChild(s); });
+    window.WebSocket = class extends EventTarget { send() {} close() {} };
+  }, JSON.parse(readFileSync('package.json')).version);
+  p.on('pageerror', (e) => (bad.push(e.message), console.log('erro', e.message.slice(0, 300))));
+  p.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load|net::|ERR_/.test(m.text()) && (bad.push(m.text()), console.log('console', m.text().slice(0, 600))));
+  const snap = async (n) => { if (E.FOTOS !== '0') await p.screenshot({ path: `${dir}/${n}.jpg`, type: 'jpeg', quality: 90 }); };
+  await p.goto(url + '?debug&intro=0');
+  await p.waitForFunction(() => window.__bloop, null, { timeout: 90000 });
+  await p.evaluate(() => { document.querySelectorAll('.ob-root').forEach((e) => e.remove()); void window.__bloop.launchGame(window.__bloop.listGames().find((g) => g.id === 'ouro')); });
+  await p.waitForFunction(() => window.__ouro && document.querySelector('.ot-root .sm-play'), null, { timeout: 60000 });
+  await p.evaluate(() => document.querySelector('.ot-root .sm-play').click());
+  await p.waitForFunction(() => window.__ouro.stage === 'patio' && document.querySelector('.ot-take'), null, { timeout: 200000 });
+  await p.evaluate((i) => { document.querySelectorAll('.ot-job')[i].click(); document.querySelector('.ot-take').click(); }, Number(E.FRETE ?? 0));
+  await p.waitForFunction(() => ['carga', 'dirigir'].includes(window.__ouro.stage), null, { timeout: 200000 });
+  await p.waitForTimeout(900);
+  await p.evaluate(() => {
+    const o = window.__ouro;
+    o.hold = true;
+    let clock = performance.now();
+    performance.now = () => clock;
+    // o dedo: toca no elemento que está de verdade embaixo daquele ponto
+    const over = {};
+    const ev = (t, id, x, y) => { const el = t === 'pointerdown' ? document.elementFromPoint(x, y) : (over[id] ?? document.body); if (t === 'pointerdown') over[id] = el; el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, composed: true, pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, buttons: t === 'pointerup' ? 0 : 1 })); if (t === 'pointerup') delete over[id]; return el; };
+    const mid = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const T = (window.__T = { log: [], tap(q) { const [x, y] = mid(q); const el = ev('pointerdown', 9, x, y); ev('pointerup', 9, x, y); if (el?.click && !el.closest('[data-touch-ignore]')) el.click(); return !!el?.closest(q); } });
+    const ped = {};
+    const press = (q, id, on) => { if (!!ped[q] === on) return; ped[q] = on; const [x, y] = mid(q); ev(on ? 'pointerdown' : 'pointerup', id, x, y); };
+    let grab = null;
+    const wheel = (st) => {
+      if (Math.abs(st) < 0.03) { if (grab) (ev('pointerup', 1, ...grab), (grab = null)); return; }
+      const w = document.querySelector('.h3-wheel'), r = w.querySelector('svg').getBoundingClientRect(), R = r.width / 2.12;
+      const c = [r.left + r.width / 2, r.top + r.height / 2];
+      if (!grab) { grab = c; ev('pointerdown', 1, ...c); }
+      let a = 0; for (let i = 0; i < 12; i++) a += (Math.abs(st) - (0.72 * a + 0.28 * a ** 3)) / 1.2;
+      const x = c[0] + Math.sign(st) * (a * 0.95 + 0.05) * R * 0.95;
+      ev('pointermove', 1, x, c[1]);
+    };
+    const O = [0, 0, 0, 0, 0];
+    // motorista: mira um ponto à frente no lado pedido e pisa conforme a velocidade desejada
+    T.drive = async (goal) => {
+      const d = o.drive, g = d.rig, road = d.road, t0 = o.sec;
+      const HALF = road.half;
+      let n = 0, stop = 0, dev = 0;
+      const lat = (s) => { const L = goal.path; let v = L[0][1]; for (let i = 1; i < L.length; i++) { const [a, la] = L[i - 1], [b2, lb] = L[i]; if (s > a) { const k = Math.max(0, Math.min(1, (s - a) / (b2 - a))); v = la + (lb - la) * k * k * (3 - 2 * k); } } return v; };
+      while (n++ < (goal.max ?? 40000)) {
+        const v = Math.max(0, g.v), left = goal.stop - g.s;
+        let st = 0;
+        if (g.v > 0.3 || d.ctl.gas > 0) {
+          const go = 6 + v * 0.95, l = lat(g.s + go);
+          road.sample(g.s + go, O);
+          const tx = O[0] + Math.cos(O[3]) * l, tz = O[2] - Math.sin(O[3]) * l;
+          const a = Math.atan2(tx - g.tr.x, tz - g.tr.z) - g.tr.yaw, e = Math.atan2(Math.sin(a), Math.cos(a));
+          const need = Math.atan((8.6 * Math.sin(e)) / Math.hypot(tx - g.tr.x, tz - g.tr.z)) * (1 + (v * v) / 900);
+          const q = Math.max(3, v), lock = Math.min(0.68, Math.atan((4.3 * 4.3 * (1 + (q * q) / 900)) / (q * q)));
+          const k = Math.max(-1, Math.min(1, need / lock));
+          st = -Math.sign(k) * Math.abs(k) ** 0.8;
+        }
+        wheel(st);
+        const gap = Math.min(999, ...d.traffic.cars.filter((c) => c.way > 0 && c.s > g.s && Math.abs(g.lat + 1.9) < 2.6).map((c) => c.s - g.s - 12));
+        const want = Math.min(goal.v, (d.limit / 3.6) * 0.97, Math.max(0, gap) * 0.4, Math.sqrt(Math.max(0, left - 0.4) * 2 * 0.9));
+        const auto = d.ctl.cruise > 0;
+        press('.ot-brk', 3, g.v > want + (auto ? 1.6 : 0.8) || left < 0.5);
+        press('.ot-gas', 2, !auto && !ped['.ot-brk'] && g.v < want - 0.3 && left > 0.6);
+        if (goal.auto && !auto && g.v > 19 && g.v > want - 1.2 && gap > 80 && left > 300) T.tap('.ot-cruise');
+        clock += 1000 / 60;
+        o.step(1 / 60);
+        if (n % 3 === 0) d.pose(1 / 20);
+        dev = Math.max(dev, Math.abs(g.lat - lat(g.s)));
+        T.max = Math.max(T.max ?? 0, d.kmh);
+        if (n % 240 === 0) await new Promise((r) => setTimeout(r, 0));
+        if (goal.until && goal.until()) break;
+        stop = left < 1.2 && Math.abs(g.v) < 0.05 ? stop + 1 : 0;
+        if (stop > 30 || o.stage !== 'dirigir') break;
+      }
+      wheel(0); press('.ot-gas', 2, false); press('.ot-brk', 3, false);
+      return { s: Math.round(g.s), lat: +g.lat.toFixed(2), v: +g.v.toFixed(2), dano: Math.round(g.dmg), desvio: +dev.toFixed(2), sec: Math.round(o.sec - t0), n };
+    };
+    T.run = (n, f) => { for (let i = 0; i < n; i++) { f?.(); clock += 1000 / 60; o.step(1 / 60); } };
+    T.press = press;
+    T.wheel = wheel;
+    T.shot = (view) => { if (view) o.drive.view = view; for (let i = 0; i < 3; i++) (o.drive.land.stream(o.drive.rig.s, o.drive.rig.tr.x, o.drive.rig.tr.z), o.drive.pose(1, true)); clock += 100; o.paint(0.016); };
+  });
+  const T = (f, a) => p.evaluate(f, a);
+  const shot = async (n, view) => { await T((v) => window.__T.shot(v), view); await snap(n); };
+  // termina de carregar
+  await T(() => { const o = window.__ouro; for (let i = 0; i < 600 && o.stage !== 'dirigir'; i++) window.__T.run(1); });
+  ok('pé na estrada', (await T(() => window.__ouro.stage)) === 'dirigir');
+  await shot('1-saida', 'fora');
+  // volante solto e automático ligado: o rumo não pode mudar sozinho
+  const st = await T(() => { const o = window.__ouro; return o.drive.road.stops.map((q) => ({ s: q.s, kind: q.kind, side: q.side, h: q.half })); });
+  const gas = st.find((q) => q.kind === 'station');
+  const r1 = await T(async (s) => { const o = window.__ouro, T = window.__T; o.drive.fuel = 0.4; return T.drive({ v: 21.4, auto: true, stop: s - 150, until: () => o.drive.rig.s > s - 260, path: [[0, -1.9]] }); }, gas.s);
+  ok('estrada até perto do posto', r1.dano === 0 && r1.desvio < 1.6, JSON.stringify(r1));
+  const free = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; const y = g.tr.yaw, s0 = g.steer; T.wheel(0); T.run(40); const y1 = g.tr.yaw, v = g.v; if (!(o.drive.ctl.cruise > 0) && g.v > 3) T.tap('.ot-cruise'); const c0 = o.drive.ctl.cruise; T.tap('.ot-minus'); const c1 = o.drive.ctl.cruise; T.tap('.ot-plus'); const c2 = o.drive.ctl.cruise; T.run(60); return { gira: +(g.tr.yaw - y1).toFixed(5), volante: g.steer, km: [c0, c1, c2].map((x) => Math.round(x * 3.6)), mostra: document.querySelector('.ot-cruise b').textContent }; });
+  ok('volante solto com automático: o caminhão segue reto', Math.abs(free.gira) < 1e-4 && free.volante === 0, JSON.stringify(free));
+  ok('− e + mudam a velocidade e ela aparece', free.km[1] === free.km[0] - 5 && free.km[2] === free.km[0] && free.mostra === String(free.km[2]));
+  await shot('2-estrada', 'fora');
+  await shot('3-cabine', 'cabine');
+  // posto: entra no pátio, para ao lado da bomba, abastece e sai
+  const r2 = await T(async ([s]) => { window.__ouro.drive.view = 'fora'; return window.__T.drive({ v: 8, stop: s + 7, path: [[s - 78, -1.9], [s - 34, -15.4], [s + 30, -15.4]], max: 9000 }); }, [gas.s]);
+  ok('para na bomba do posto', Math.abs(r2.v) < 0.1 && r2.dano === 0, JSON.stringify(r2));
+  await shot('4-posto', 'fora');
+  await shot('5-posto-longe', 'longe');
+  const f0 = await T(() => { const o = window.__ouro; window.__T.run(12); const g = document.querySelector('.ot-go'); return { fuel: o.drive.fuel, txt: g.hidden ? '' : g.textContent, tap: !g.hidden && window.__T.tap('.ot-go') }; });
+  await p.waitForTimeout(900);
+  const f1 = await T(() => window.__ouro.drive.fuel);
+  ok('abastece pelo botão', f0.tap && f1 > 0.95, `${f0.txt} ${f0.fuel.toFixed(2)} → ${f1.toFixed(2)}`);
+  await p.waitForTimeout(900);
+  const L = await T(() => window.__ouro.drive.road.L);
+  const r3 = await T(async ([s, L]) => window.__T.drive({ v: 21.4, auto: true, stop: L, until: () => window.__ouro.drive.rig.s > L - 230, path: [[s + 28, -15.4], [s + 72, -1.9]] }), [gas.s, L]);
+  ok('volta para a pista e segue até a cidade do destino', r3.dano === 0, JSON.stringify(r3));
+  // galpão: entra de frente e para na vaga
+  const r4 = await T(async (L) => window.__T.drive({ v: 6.5, stop: L + 18 + 4.4, path: [[L - 92, -1.9], [L - 40, -19.6], [L + 60, -19.6]], max: 12000 }), L);
+  const park = await T(() => window.__ouro.drive.park);
+  ok('estaciona dentro da vaga do galpão', park === 1 && r4.dano === 0, JSON.stringify({ ...r4, park }));
+  await shot('6-galpao', 'fora');
+  await shot('7-galpao-longe', 'longe');
+  await shot('8-galpao-cabine', 'cabine');
+  // ré: alavanca no R, 14 m para trás, e volta
+  const back = await T(() => { const o = window.__ouro, T = window.__T, g = o.drive.rig; o.drive.view = 'fora'; const s0 = g.s; T.tap('.ot-box'); const sel = o.drive.ctl.sel; T.press('.ot-gas', 2, true); for (let i = 0; i < 1500 && g.s > s0 - 14; i++) T.run(1); T.press('.ot-gas', 2, false); T.press('.ot-brk', 3, true); T.run(120); T.press('.ot-brk', 3, false); const r = { sel, andou: +(s0 - g.s).toFixed(1), art: +(g.tr.yaw - g.tl[0].yaw).toFixed(3), dano: g.dmg }; T.tap('.ot-box'); r.volta = o.drive.ctl.sel; return r; });
+  ok('ré com a carreta', back.sel === -1 && back.volta === 1 && back.andou > 12 && back.dano === 0, JSON.stringify(back));
+  await shot('9-re', 'fora');
+  const r5 = await T(async (L) => window.__T.drive({ v: 4, stop: L + 18 + 4.4, path: [[0, -19.6]], max: 6000 }), L);
+  ok('estaciona de novo', (await T(() => window.__ouro.drive.park)) === 1, JSON.stringify(r5));
+  // sólidos: tenta atravessar a parede do galpão, no fim da prova, com o dano guardado
+  const tap = await T(() => { window.__T.run(12); return window.__T.tap('.ot-go'); });
+  await T(() => { const o = window.__ouro; for (let i = 0; i < 900 && o.stage !== 'conta'; i++) window.__T.run(1); });
+  ok('descarrega e recebe', tap && (await T(() => window.__ouro.stage)) === 'conta');
+  await shot('10-conta');
+  console.log('máx', await T(() => Math.round(window.__T.max)), 'km/h · viagem', await T(() => Math.round(window.__ouro.sec)), 's de jogo');
+  console.log(nok || bad.length ? `FALHOU: ${nok} · erros ${bad.length}` : 'VIAGEM OK');
+} finally {
+  await b.close();
+}

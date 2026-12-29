@@ -3,69 +3,66 @@
  *  Variáveis que o jogo pode trocar na raiz (.h3-root):
  *    --s tamanho geral · --h3-a/b/c corpo do botão (claro, médio, escuro) · --h3-hot cor do "faça isto agora"
  * ============================================================ */
-.h3-root{--s:clamp(.6,var(--tc-scale,.76),1.1);--h3-a:#6d5442;--h3-b:#41301f;--h3-c:#20160e;--h3-hot:#ffd23a;--h3-ink:#fff8ea}
+.h3-root{--s:clamp(.6,var(--tc-scale,.76),1.1);--h3-a:#6d5442;--h3-b:#41301f;--h3-c:#20160e;--h3-hot:#ffd23a;--h3-ink:#fff8ea;--h3-bg:rgba(18,17,20,.46)}
 .h3-ic{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
 
-/* ---------- botão redondo esmaltado, aro de metal, afunda e acende ---------- */
+/* ---------- botão: bolinha lisa e translúcida, sem sombra nem aro (ordem do dono, 29/12) ---------- */
 .h3-b{--z:60px;position:relative;box-sizing:border-box;flex:none;display:flex;align-items:center;justify-content:center;width:calc(var(--z)*var(--s,1));height:calc(var(--z)*var(--s,1));min-width:0!important;min-height:0!important;padding:0;border:0;border-radius:50%;color:var(--h3-ink);font:800 12px/1 var(--font,'Fredoka',system-ui,sans-serif);cursor:pointer;-webkit-tap-highlight-color:transparent;pointer-events:auto;
-  background:radial-gradient(circle at 34% 20%,rgba(255,255,255,.42),rgba(255,255,255,0) 38%),linear-gradient(160deg,var(--h3-a),var(--h3-b) 48%,var(--h3-c));
-  box-shadow:inset 0 0 0 2px rgba(255,255,255,.2),inset 0 -5px 8px rgba(0,0,0,.38),0 0 0 2.5px #16100b,0 0 0 4px rgba(226,214,196,.5),0 6px 0 2px #0e0a07,0 10px 14px rgba(0,0,0,.42);
-  transition:transform .07s ease-out,box-shadow .07s ease-out,filter .12s}
+  background:var(--h3-bg);box-shadow:none;transition:transform .07s ease-out,background .12s}
 .h3-b[hidden]{display:none!important}
-.h3-b>.h3-ic{width:72%;height:72%;filter:drop-shadow(0 2px 1px rgba(0,0,0,.45))}
+.h3-b>.h3-ic{width:70%;height:70%}
 .h3-b::before{content:'';position:absolute;inset:-8px;border-radius:50%} /* o dedo tem mais espaço que o desenho */
 .h3-b.sm{--z:48px}
 .h3-b.big{--z:78px}
-.h3-b.amber{--h3-a:#ffd98a;--h3-b:#e58a1c;--h3-c:#95460a}
-.h3-b.green{--h3-a:#b4f08e;--h3-b:#3faa3a;--h3-c:#17621e}
-.h3-b.blue{--h3-a:#a8dcff;--h3-b:#2f7fd6;--h3-c:#123f86}
-.h3-b.red{--h3-a:#ffab98;--h3-b:#cf3726;--h3-c:#7c140c}
-.h3-b.on{--h3-a:#ffe9a0;--h3-b:#f0a81e;--h3-c:#a55c06}
-.h3-b.tc-pressed,.h3-b:active{transform:translateY(5px) scale(.97);filter:brightness(1.18);
-  box-shadow:inset 0 0 0 2px rgba(255,255,255,.34),inset 0 4px 9px rgba(0,0,0,.45),0 0 0 2.5px #16100b,0 0 0 4px var(--h3-hot),0 1px 0 2px #0e0a07,0 0 16px 3px rgba(255,210,80,.55)}
+.h3-b.amber{--h3-a:#ffd98a;--h3-b:#e58a1c;--h3-c:#95460a;--h3-bg:rgba(229,138,28,.72)}
+.h3-b.green{--h3-a:#b4f08e;--h3-b:#3faa3a;--h3-c:#17621e;--h3-bg:rgba(63,170,58,.72)}
+.h3-b.blue{--h3-a:#a8dcff;--h3-b:#2f7fd6;--h3-c:#123f86;--h3-bg:rgba(47,127,214,.72)}
+.h3-b.red{--h3-a:#ffab98;--h3-b:#cf3726;--h3-c:#7c140c;--h3-bg:rgba(207,55,38,.72)}
+.h3-b.on{--h3-a:#ffe9a0;--h3-b:#f0a81e;--h3-c:#a55c06;--h3-bg:rgba(240,168,30,.72)}
+.h3-b.tc-pressed,.h3-b:active{transform:scale(.93);background:rgba(255,255,255,.34)}
 /* "faça isto agora": aro dourado que respira */
-.h3-b.hot::after{content:'';position:absolute;inset:-9px;border-radius:50%;border:4px solid var(--h3-hot);box-shadow:0 0 12px var(--h3-hot);animation:h3Hot .9s ease-in-out infinite alternate;pointer-events:none}
+.h3-b.hot::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--h3-hot);animation:h3Hot .9s ease-in-out infinite alternate;pointer-events:none}
 @keyframes h3Hot{from{transform:scale(.95);opacity:.55}to{transform:scale(1.05);opacity:1}}
 /* número pequeno no canto (preço, quantidade) */
-.h3-b>em{position:absolute;right:-5px;bottom:-5px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:#ffcf2e;color:#2e1a04;box-shadow:0 0 0 2px #16100b;font:800 12px/20px var(--font,'Fredoka',system-ui,sans-serif);text-align:center;pointer-events:none}
+.h3-b>em{position:absolute;right:-5px;bottom:-5px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:10px;background:#ffcf2e;color:#2e1a04;font:800 12px/20px var(--font,'Fredoka',system-ui,sans-serif);text-align:center;pointer-events:none}
 /* anel que enche em volta do botão (--v 0..1, --c cor) */
 .h3-ring{position:absolute;inset:calc(-7px*var(--s,1));border-radius:50%;--v:0;--c:#ffcf2e;background:conic-gradient(var(--c) calc(var(--v)*360deg),rgba(20,12,6,.72) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));pointer-events:none}
 .h3-ring[hidden]{display:none}
 
 /* ---------- cápsula de números (dinheiro | ouro) ---------- */
-.h3-cap{display:flex;align-items:center;gap:8px;height:32px;box-sizing:border-box;padding:0 14px 0 5px;border-radius:21px;color:var(--h3-ink);font:800 14px/1 var(--font,'Fredoka',system-ui,sans-serif);white-space:nowrap;pointer-events:none;
-  background:linear-gradient(rgba(74,54,38,.92),rgba(32,21,13,.92));box-shadow:inset 0 2px 1px rgba(255,255,255,.22),inset 0 -3px 5px rgba(0,0,0,.35),0 0 0 2.5px #16100b,0 0 0 4px rgba(226,214,196,.42),0 5px 9px rgba(0,0,0,.35)}
-.h3-cap>span{display:flex;align-items:center;gap:5px;text-shadow:0 2px 0 rgba(0,0,0,.55);font-variant-numeric:tabular-nums}
-.h3-cap>span+span{padding-left:10px;border-left:2px solid rgba(0,0,0,.35);box-shadow:-1px 0 0 rgba(255,255,255,.12)}
-.h3-cap .h3-ic{width:24px;height:24px}
+.h3-cap{display:flex;align-items:center;gap:8px;height:26px;box-sizing:border-box;padding:0 10px 0 4px;border-radius:21px;color:var(--h3-ink);font:800 14px/1 var(--font,'Fredoka',system-ui,sans-serif);white-space:nowrap;pointer-events:none;
+  background:var(--h3-bg)}
+.h3-cap>span{display:flex;align-items:center;gap:5px;text-shadow:0 1px 1px rgba(0,0,0,.5);font-variant-numeric:tabular-nums}
+.h3-cap>span+span{padding-left:10px;border-left:1px solid rgba(255,255,255,.22)}
+.h3-cap .h3-ic{width:20px;height:20px}
 .h3-cap b{font-weight:800}
 
 /* ---------- plaquinha (aviso curto, seta do caminho) ---------- */
-.h3-tag{display:flex;align-items:center;gap:5px;height:28px;box-sizing:border-box;padding:0 13px 0 5px;border-radius:19px;color:var(--h3-ink);font:800 12.5px/1 var(--font,'Fredoka',system-ui,sans-serif);white-space:nowrap;text-shadow:0 2px 0 rgba(0,0,0,.5);
-  background:linear-gradient(rgba(74,54,38,.9),rgba(32,21,13,.9));box-shadow:inset 0 2px 1px rgba(255,255,255,.2),0 0 0 2.5px #16100b,0 5px 9px rgba(0,0,0,.35)}
+.h3-tag{display:flex;align-items:center;gap:4px;height:24px;box-sizing:border-box;padding:0 10px 0 4px;border-radius:19px;color:var(--h3-ink);font:800 12.5px/1 var(--font,'Fredoka',system-ui,sans-serif);white-space:nowrap;text-shadow:0 1px 1px rgba(0,0,0,.5);
+  background:var(--h3-bg)}
 .h3-tag[hidden]{display:none}
-.h3-tag .h3-ic{width:22px;height:22px}
+.h3-tag .h3-ic{width:18px;height:18px}
 
 /* ---------- pedais ---------- */
 .h3-peds{display:flex;align-items:flex-end;gap:calc(12px*var(--s,1));perspective:420px}
 .h3-peds[hidden]{display:none}
-.h3-ped{position:relative;flex:none;padding:0;border:0;background:none;min-width:0!important;min-height:0!important;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;transform-origin:50% 100%;transition:transform .08s ease-out,filter .08s;filter:drop-shadow(0 7px 5px rgba(0,0,0,.5))}
+.h3-ped{position:relative;flex:none;padding:0;border:0;background:none;min-width:0!important;min-height:0!important;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;transform-origin:50% 100%;transition:transform .08s ease-out,filter .08s}
 .h3-ped svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
 .h3-ped.gas{width:calc(62px*var(--s,1));height:calc(132px*var(--s,1))}
 .h3-ped.brk{width:calc(78px*var(--s,1));height:calc(92px*var(--s,1))}
 .h3-ped .lit{opacity:0;transition:opacity .08s}
-.h3-ped.tc-pressed,.h3-ped.dn{transform:rotateX(26deg) translateY(3px) scale(.97);filter:drop-shadow(0 2px 2px rgba(0,0,0,.6)) brightness(1.1)}
+.h3-ped.tc-pressed,.h3-ped.dn{transform:rotateX(26deg) translateY(3px) scale(.97);filter:brightness(1.1)}
 .h3-ped.tc-pressed .lit,.h3-ped.dn .lit{opacity:1}
 
 /* ---------- volante ---------- */
 .h3-wheel{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:19}
 .h3-wheel[hidden]{display:none}
-.h3-wheel svg{position:absolute;overflow:visible;filter:drop-shadow(0 8px 7px rgba(0,0,0,.45));will-change:transform;opacity:.94;transition:opacity .2s,filter .2s}
-.h3-wheel.on svg{opacity:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6)) brightness(1.12)}
+.h3-wheel svg{position:absolute;overflow:visible;will-change:transform;opacity:.8;transition:opacity .2s,filter .2s}
+.h3-wheel.on svg{opacity:1;filter:brightness(1.12)}
 html[data-input=kbm] .h3-wheel,html[data-input=pad] .h3-wheel{display:none}
 
 /* ---------- painel do veículo ---------- */
-.h3-dash{position:relative;width:calc(204px*var(--s,1));height:calc(75px*var(--s,1));pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
+.h3-dash{position:relative;width:calc(204px*var(--s,1));height:calc(75px*var(--s,1));pointer-events:none}
 .h3-dash[hidden]{display:none}
 .h3-dash svg{display:block;width:100%;height:100%;overflow:visible}
 .h3-dash text{font-family:var(--font,'Fredoka',system-ui,sans-serif);font-weight:800}
@@ -74,9 +71,9 @@ html[data-input=kbm] .h3-wheel,html[data-input=pad] .h3-wheel{display:none}
 @keyframes h3Low{to{opacity:.25}}
 
 /* ---------- medidor redondo pequeno (fome, sede…) ---------- */
-.h3-m{position:relative;width:calc(42px*var(--s,1));height:calc(42px*var(--s,1));box-sizing:border-box;border-radius:50%;--v:1;--c:#5fc94f;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,#5a4433,#20160e 70%);box-shadow:0 0 0 2.5px #16100b,0 4px 7px rgba(0,0,0,.4)}
+.h3-m{position:relative;width:calc(42px*var(--s,1));height:calc(42px*var(--s,1));box-sizing:border-box;border-radius:50%;--v:1;--c:#5fc94f;display:flex;align-items:center;justify-content:center;background:var(--h3-bg)}
 .h3-m[hidden]{display:none}
-.h3-m::before{content:'';position:absolute;inset:1px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--v)*360deg),rgba(0,0,0,.5) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6px))}
+.h3-m::before{content:'';position:absolute;inset:1px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--v)*360deg),rgba(0,0,0,.5) 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px))}
 .h3-m>svg{position:relative;width:58%;height:58%}
 .h3-m.low{animation:h3Pulse .8s ease-in-out infinite alternate}
 @keyframes h3Pulse{to{transform:scale(1.14);filter:brightness(1.35)}}
@@ -84,7 +81,7 @@ html[data-input=kbm] .h3-wheel,html[data-input=pad] .h3-wheel{display:none}
 .h3-m>b:empty{display:none}
 
 /* ---------- alavancas (createJoystick dentro de .h3-root): coifa de borracha, haste e bola ---------- */
-.h3-root .tc-joy .tc-ring{border:0;background:radial-gradient(circle at 50% 50%,rgba(10,8,6,.62) 0 26%,rgba(46,38,32,.5) 27% 40%,rgba(20,15,11,.42) 41% 66%,rgba(52,42,34,.42) 67% 100%);box-shadow:0 0 0 2.5px rgba(22,16,11,.8),0 0 0 4.5px rgba(226,214,196,.45),inset 0 5px 12px rgba(0,0,0,.45),inset 0 -2px 2px rgba(255,255,255,.16)}
-.h3-root .tc-joy .tc-knob{background:radial-gradient(circle at 34% 26%,#fff 0 6%,#ff9a86 16%,#d9382a 48%,#7c140c 100%);box-shadow:0 0 0 2.5px #16100b,0 7px 9px rgba(0,0,0,.5),inset 0 -4px 7px rgba(0,0,0,.3)}
+.h3-root .tc-joy .tc-ring{border:0;background:rgba(18,17,20,.3);box-shadow:none}
+.h3-root .tc-joy .tc-knob{background:rgba(255,255,255,.62);box-shadow:none}
 .h3-root .tc-joy.idle{opacity:.78}
 @media (prefers-reduced-motion:reduce){.h3-b.hot::after,.h3-m.low,.h3-dash .low{animation:none}}
