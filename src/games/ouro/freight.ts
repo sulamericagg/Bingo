@@ -103,6 +103,15 @@ export function driveKm(paper: number): number {
   return Math.round(Math.min(44, k) * 10) / 10;
 }
 
+/** coleta no caminho: para na cidade, carrega e segue */
+export interface Stop {
+  town: number;
+  cargo: Cargo;
+  /** reboques depois desta parada (2 = bitrem) */
+  rigs: 1 | 2;
+}
+/** a estrada já sabe parar no meio? Enquanto não, o mural não cria frete com coleta */
+export const STOPS_ON = false;
 export type Sky = 'clear' | 'cloudy' | 'rain';
 export interface Job {
   id: number;
@@ -127,6 +136,36 @@ export interface Job {
   bid?: number;
   /** frete de comboio: dá para ir com outros jogadores */
   crew?: boolean;
+  /** coletas no caminho, na ordem */
+  via?: Stop[];
+}
+export interface Leg {
+  from: number;
+  to: number;
+  paper: number;
+  km: number;
+  rigs: 1 | 2;
+  cargo: Cargo[];
+}
+/** os trechos da viagem, um por parada. Frete comum tem um só */
+export function legs(j: Job): Leg[] {
+  const V = j.via ?? [];
+  if (!V.length) return [{ from: j.from, to: j.to, paper: paperOf(j), km: j.km, rigs: 1, cargo: [j.cargo] }];
+  const T = [j.from, ...V.map((v) => v.town), j.to];
+  const P = T.slice(1).map((b, i) => paperKm(T[i], b));
+  const all = P.reduce((a, b) => a + b, 0);
+  return P.map((paper, i) => ({ from: T[i], to: T[i + 1], paper, km: Math.round((j.km * paper * 10) / all) / 10, rigs: i ? V[i - 1].rigs : 1, cargo: [j.cargo, ...V.slice(0, i).map((v) => v.cargo)] }));
+}
+/** acrescenta uma coleta numa cidade do caminho (a que menos desvia) e vira bitrem */
+export function withStop(j: Job, R: Rng): Job {
+  const straight = paperKm(j.from, j.to);
+  const c = TOWNS.map((_, i) => i).filter((i) => i !== j.from && i !== j.to && paperKm(j.from, i) > straight * 0.2 && paperKm(i, j.to) > straight * 0.2).sort((a, b) => paperKm(j.from, a) + paperKm(a, j.to) - paperKm(j.from, b) - paperKm(b, j.to));
+  if (!c.length || straight < 200) return j;
+  const town = c[Math.floor(R() * Math.min(3, c.length))];
+  const same = KINDS.filter((k) => k !== j.cargo && CARGO[k].bed === CARGO[j.cargo].bed);
+  const cargo = same[Math.floor(R() * same.length)] ?? j.cargo;
+  const paper = paperKm(j.from, town) + paperKm(town, j.to);
+  return { ...j, via: [{ town, cargo, rigs: 2 }], paper, km: driveKm(paper), pay: round(fare(j.cargo, paper) * 1.45) };
 }
 export const paperOf = (j: Job): number => j.paper ?? Math.round(j.km * 2);
 /** minutos de direção, para mostrar antes de sair */

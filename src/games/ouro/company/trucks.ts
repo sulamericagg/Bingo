@@ -28,14 +28,31 @@ export const MODELS: Model[] = [
 ];
 export const modelOf = (id: string): Model => MODELS.find((m) => m.id === id) ?? MODELS[0];
 export interface Owned {
+  /** número dele na frota (não muda) */
+  id: number;
   m: string;
   look: TruckLook;
   /** motor preparado 0..3 */
   eng: number;
+  /** sujeira 0 (limpo) … 1 (barro): ver care.ts */
+  dirt?: number;
+  /** estado 0..100 (o uso dos funcionários gasta) */
+  cond?: number;
 }
 export const ENGINE = [0, 15_000, 45_000, 120_000];
-export const newTruck = (m: Model): Owned => ({ m: m.id, look: { ...LOOK_GOLD, ...m.look }, eng: 0 });
+export const newTruck = (m: Model, id = 1): Owned => ({ id, m: m.id, look: { ...LOOK_GOLD, ...m.look }, eng: 0 });
 export const mine = (s: Slot): Owned => s.fleet[s.cur] ?? s.fleet[0];
+/** põe mais um caminhão na frota */
+export function addTruck(s: Slot, m: string): Owned {
+  const o = newTruck(modelOf(m), 1 + s.fleet.reduce((n, f) => Math.max(n, f.id), 0));
+  s.fleet.push(o);
+  return o;
+}
+/** caminhão livre daquele modelo; -1 = não tem, ou estão todos na estrada com motoristas */
+export function parked(s: Slot, m: string): number {
+  if (mine(s).m === m) return s.cur;
+  return s.fleet.findIndex((f) => f.m === m && !s.co.staff.some((d) => d.run?.truck === f.id));
+}
 export interface Stats {
   cv: number;
   nm: number;
@@ -149,16 +166,20 @@ export function finsOf(c: Cat, id: string): string[] {
   const l = PARTS[c.id as Fit].find((p) => p.id === id)?.fin ?? [];
   return l.map((f) => Object.keys(FIN).find((k) => FIN[k] === f)!);
 }
+/** tem o modelo, mas todos estão na estrada com motoristas */
+export const away = (s: Slot, m: string): boolean => parked(s, m) < 0 && s.fleet.some((f) => f.m === m);
 /** compra (ou só veste, se já tem) e grava. Devolve falso se faltou dinheiro */
 export function buy(s: Slot, c: Cat, id: string, fin = ''): boolean {
   const has = owned(s, c, id);
+  // o que ele tem está na estrada com um motorista
+  if (c.kind === 'truck' && away(s, id)) return false;
   const price = has ? 0 : priceOf(c, id);
   if (price > s.money) return false;
   s.money -= price;
   mine(s).look = s.look;
   if (c.kind === 'truck') {
-    let i = s.fleet.findIndex((f) => f.m === id);
-    if (i < 0) i = s.fleet.push(newTruck(modelOf(id))) - 1;
+    let i = parked(s, id);
+    if (i < 0) i = s.fleet.indexOf(addTruck(s, id));
     s.cur = i;
     s.look = mine(s).look;
     return true;

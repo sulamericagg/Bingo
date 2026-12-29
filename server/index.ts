@@ -24,7 +24,7 @@ import { flightInvite, flightInvites, flightJoin } from './flight';
 import { mundoInvite, mundoInvites, mundoJoin } from './mundo';
 import { garimpoInvite, garimpoInvites, garimpoJoin } from './garimpo';
 import { cavaInvite, cavaInvites, cavaJoin } from './cava';
-import { raftInvite, raftInvites, raftJoin } from './raft';
+import { raftInvite, raftInvites, muralJoin, raftJoin } from './raft';
 import { duelJoin } from './duel';
 import { matchJoin } from './match';
 import { serversList, serversMatch, serversPublish, serversThumb, serversUnpublish } from './servers';
@@ -406,6 +406,16 @@ export default {
     if (pk) {
       try {
         return await raftJoin(req, env, pk[1], 'pink');
+      } catch (e) {
+        return errorResponse(e);
+      }
+    }
+
+    // Ouro Truck, mural de fretes vivo (WebSocket): /api/ouro/mural/<cidade 0..23>
+    const om = /^\/api\/ouro\/mural\/(1?\d|2[0-3])$/.exec(path);
+    if (om) {
+      try {
+        return await muralJoin(req, env, om[1]);
       } catch (e) {
         return errorResponse(e);
       }

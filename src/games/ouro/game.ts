@@ -381,6 +381,7 @@ export class Ouro implements MiniGameHandle {
     this.office ??= new Office(this.wrap, {
       slot: s,
       firm: this.firm,
+      no: this.file.sel + 1,
       truck: d.truck,
       renderer: this.r!,
       tier: this.gov.tier as Tier,
@@ -388,6 +389,8 @@ export class Ouro implements MiniGameHandle {
       save: () => this.keep(),
       back: () => this.menu(),
       take: (j) => void this.take(j),
+      // TODO viagem: abrir Convoy com o código e largar juntos; por enquanto cada um segue sozinho
+      convoy: (j) => void this.take(j),
     });
     this.office.open();
     this.stage = 'patio';

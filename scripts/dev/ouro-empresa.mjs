@@ -15,7 +15,9 @@ try {
     localStorage.setItem('bo-quality', String(T));
     localStorage.setItem('bo-quality-detect', JSON.stringify({ v: VER, tier: T, at: Date.now() }));
     addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.ads-dbg,.ob-root,.bo-intro,.gfxc{display:none!important}'; document.head.appendChild(s); });
-    window.WebSocket = class extends EventTarget { send() {} close() {} };
+    const WS = window.WebSocket;
+    window.WebSocket = class extends EventTarget { constructor(u, p) { super(); if (p !== 'vite-hmr' && p !== 'vite-ping') setTimeout(() => this.onclose?.({}), 50); } send() {} close() {} };
+    void WS;
   }, [JSON.parse(readFileSync('package.json')).version, Number(E.NIVEL ?? 2)]);
   p.on('pageerror', (e) => (bad++, console.log('erro', e.stack?.slice(0, 600))));
   p.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load|net::|ERR_/.test(m.text()) && (bad++, console.log('console', m.text().slice(0, 900))));
