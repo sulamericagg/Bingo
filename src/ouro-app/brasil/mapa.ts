@@ -33,6 +33,8 @@ export const mapa: Mapa = {
       limite(q) {
         if (q < 132 || q > rota.L - 104) return 40;
         for (const p of rota.pontos) if ((p.tipo === 'cidade' || p.tipo === 'passa') && Math.abs(p.s - q) < 210) return 60;
+        // na curva fechada a placa manda reduzir antes de entrar: 80 num raio de 145 m vira o caminhão carregado
+        for (const c of rota.curvas) if (q > c.s0 - 70 && q < c.s1 + 10) return c.r < 120 ? 40 : 60;
         return 80;
       },
       falta: (q) => Math.max(0, (rota.total - rota.km(q)) / 1000),

@@ -10,6 +10,10 @@ const MAX = 200000;
 export class Estrada extends Road {
   private todas: { stops: Stop[]; bridges: Bridge[]; rails: Rail[] };
   private foi = 1e9;
+  /** todas as paradas da viagem (a lista `stops` só tem as de perto) */
+  get todasParadas(): readonly Stop[] {
+    return this.todas.stops;
+  }
   constructor(readonly rota: Rota, look: RoadLook, seed: number, s = 0) {
     super(seed, rota.L / 1000, { stops: [], after: DEPOIS, look, window: Math.min(MAX, Math.floor((ANTES + rota.L + DEPOIS) / DS) + 1) });
     this.todas = { stops: paradas(rota), bridges: rota.pontes.map((b) => ({ s0: b.s0, s1: b.s1 })), rails: trilhos(rota) };

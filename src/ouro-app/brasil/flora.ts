@@ -49,14 +49,14 @@ function tufo(m: PlantMesh, R: () => number, p: THREE.Vector3, z: number, n: num
 export const araucaria: Faz = (d, seed, h) => {
   const m = new PlantMesh();
   const R = rng(seed);
-  const t = fuste(m, R, h * 0.95, h * 0.03, h * 0.013, d, 'plates', [0.3, 0.235, 0.185], 0.012);
+  const t = fuste(m, R, h * 0.95, h * 0.03, h * 0.013, d, 'furrow', [0.33, 0.27, 0.22], 0.012);
   const C = v3(0, h * 0.84, 0);
   const andares = 4;
-  const verde: RGB3 = [0.085, 0.155, 0.062];
+  const verde: RGB3 = [0.15, 0.24, 0.1];
   for (let k = 0; k < andares; k++) {
     const y = 0.72 + k * 0.078;
     const L = h * (0.25 + 0.075 * Math.sin((k / (andares - 1)) * Math.PI * 0.8)) * (0.92 + R() * 0.16);
-    const n = [9, 7, 5][d];
+    const n = [10, 9, 7][d];
     const a0 = R() * TAU;
     for (let i = 0; i < n; i++) {
       const a = a0 + (i / n) * TAU + (R() - 0.5) * 0.3;
@@ -66,8 +66,8 @@ export const araucaria: Faz = (d, seed, h) => {
       m.tube(d === 2 ? [pts[0], pts[3]] : pts, d === 2 ? [h * 0.006, h * 0.003] : [h * 0.0075, h * 0.006, h * 0.0045, h * 0.003], [5, 3, 3][d], 'plates', 1, [0.24, 0.19, 0.15], { ao: () => 0.75 });
       // a pinha de folhas fica na ponta: é o vão entre galho e galho que faz o desenho
       const z = h * 0.088;
-      tufo(m, R, pts[3].clone().add(v3(0, z * 0.2, 0)), z * [1, 1.15, 1.7][d], [7, 4, 2][d], 'pine', verde, C, 0.7, d);
-      if (d < 2) tufo(m, R, pts[2].clone().add(v3(0, z * 0.12, 0)), z * 0.8, [4, 2, 0][d], 'pine', verde, C, 0.6, d);
+      tufo(m, R, pts[3].clone().add(v3(0, z * 0.2, 0)), z * [1, 1.1, 1.45][d], [10, 7, 4][d], 'pine', verde, C, 0.7, d);
+      tufo(m, R, pts[2].clone().add(v3(0, z * 0.12, 0)), z * [0.8, 0.95, 1.3][d], [6, 4, 2][d], 'pine', verde, C, 0.6, d);
     }
   }
   tufo(m, R, no(t, 1), h * 0.08, [8, 5, 3][d], 'pine', verde, C, 1, d);
@@ -77,9 +77,9 @@ export const araucaria: Faz = (d, seed, h) => {
 export const pinus: Faz = (d, seed, h) => {
   const m = new PlantMesh();
   const R = rng(seed);
-  const t = fuste(m, R, h * 0.98, h * 0.0155, h * 0.005, d, 'plates', [0.34, 0.235, 0.17], 0.02);
+  const t = fuste(m, R, h * 0.98, h * 0.0155, h * 0.005, d, 'furrow', [0.4, 0.27, 0.19], 0.02);
   const C = v3(0, h * 0.78, 0);
-  const n = [26, 16, 9][d];
+  const n = [38, 26, 14][d];
   for (let i = 0; i < n; i++) {
     const f = (i + 0.5) / n;
     const y = 0.56 + f * 0.42;
@@ -89,8 +89,8 @@ export const pinus: Faz = (d, seed, h) => {
     const p = v3(o.x + Math.cos(a) * l, o.y + l * (0.12 + R() * 0.3), o.z + Math.sin(a) * l);
     m.tube([o, p], [h * 0.0042, h * 0.0016], [4, 3, 3][d], 'plates', 1, [0.24, 0.17, 0.12], { ao: () => 0.7 });
     const z = h * (0.072 + 0.03 * (1 - f));
-    tufo(m, R, p, z * [1, 1.25, 1.75][d], [7, 4, 2][d], 'pine', [0.1, 0.17, 0.07], C, 0.45, d);
-    if (d === 0) tufo(m, R, o.clone().lerp(p, 0.6), z * 0.75, 3, 'pine', [0.085, 0.145, 0.06], C, 0.4, d);
+    tufo(m, R, p, z * [1, 1.1, 1.5][d], [8, 6, 4][d], 'pine', [0.17, 0.26, 0.11], C, 0.45, d);
+    if (d < 2) tufo(m, R, o.clone().lerp(p, 0.55), z * 0.85, 4 - d, 'pine', [0.14, 0.22, 0.09], C, 0.4, d);
   }
   return m.build();
 };
@@ -150,7 +150,7 @@ function leque(m: PlantMesh, R: () => number, T: THREE.Vector3, yaw: number, el:
     dir.normalize();
     const sd = v3(0, 0, 0).crossVectors(N, dir).normalize();
     const l = raio * (0.86 + 0.2 * Math.cos(a)) * (0.92 + R() * 0.16);
-    m.card('bamboo', [p.x, p.y, p.z], [dir.x, dir.y, dir.z], [sd.x, sd.y, sd.z], l, l * [0.42, 0.62, 0.95][d], [N.x + F.x * 0.3, N.y + 0.3, N.z + F.z * 0.3], mix(c, [c[0] * 1.4, c[1] * 1.25, c[2]], R() * 0.6), luz * 0.75, luz, R(), 0.7, d ? 1 : 2, 0.12);
+    m.card('banana', [p.x, p.y, p.z], [dir.x, dir.y, dir.z], [sd.x, sd.y, sd.z], l, l * [0.24, 0.36, 0.56][d], [N.x + F.x * 0.3, N.y + 0.3, N.z + F.z * 0.3], mix(c, [c[0] * 1.4, c[1] * 1.25, c[2]], R() * 0.6), luz * 0.75, luz, R(), 0.7, d ? 1 : 2, 0.12);
   }
 }
 const palmeiraLeque = (esp: { tr: RGB3; fo: RGB3; r: number; copa: number; saia: number; n: number }): Faz => (d, seed, h) => {
@@ -165,11 +165,11 @@ const palmeiraLeque = (esp: { tr: RGB3; fo: RGB3; r: number; copa: number; saia:
     leque(m, R, T, i * GOLD, el, h * esp.copa * (0.62 + 0.25 * f), h * esp.copa * 0.86, mix(esp.fo, [0.3, 0.27, 0.12], f > 0.88 ? 0.6 : 0), d, 1 - f * 0.4);
   }
   // folha seca que não cai: a saia
-  for (let i = 0; i < esp.saia && d < 2; i++) leque(m, R, T.clone().add(v3(0, -h * 0.02 - R() * h * 0.05, 0)), i * GOLD + 1, -1.15, h * esp.copa * 0.3, h * esp.copa * 0.7, [0.33, 0.26, 0.15], 1, 0.7);
+  for (let i = 0; i < esp.saia && d < 2; i++) leque(m, R, T.clone().add(v3(0, h * 0.004 - R() * h * 0.03, 0)), i * GOLD + 1, -1.0, h * esp.copa * 0.3, h * esp.copa * 0.58, [0.33, 0.26, 0.15], 1, 0.7);
   return m.build();
 };
-export const buriti = palmeiraLeque({ tr: [0.4, 0.37, 0.31], fo: [0.17, 0.27, 0.075], r: 0.0165, copa: 0.19, saia: 5, n: 17 });
-export const carnauba = palmeiraLeque({ tr: [0.36, 0.33, 0.28], fo: [0.21, 0.29, 0.15], r: 0.0125, copa: 0.105, saia: 6, n: 22 });
+export const buriti = palmeiraLeque({ tr: [0.4, 0.37, 0.31], fo: [0.17, 0.27, 0.075], r: 0.0165, copa: 0.21, saia: 4, n: 24 });
+export const carnauba = palmeiraLeque({ tr: [0.36, 0.33, 0.28], fo: [0.21, 0.29, 0.15], r: 0.0125, copa: 0.135, saia: 6, n: 30 });
 /** babaçu: palmeira de folha comprida que sobe em pé e só verga na ponta */
 export const babacu: Faz = (d, seed, h) => {
   const m = new PlantMesh();
@@ -202,7 +202,7 @@ export const embauba: Faz = (d, seed, h) => {
     m.tube([o, o.clone().lerp(p, 0.5).add(v3(0, -l * 0.08, 0)), p], [h * 0.007, h * 0.006, h * 0.004], [5, 4, 3][d], 'peel', 1, [0.5, 0.48, 0.42], { ao: () => 0.85 });
     pontas.push(p);
   }
-  for (const p of pontas) for (let i = 0; i < [9, 6, 3][d]; i++) leque(m, R, p, i * GOLD + R(), 0.35 - R() * 0.7, h * 0.035, h * 0.075 * [1, 1.15, 1.5][d], mix([0.2, 0.3, 0.12], [0.36, 0.42, 0.3], R() * 0.6), 2, 0.7 + 0.3 * Math.min(1, (p.y - C.y) / (h * 0.1) + 0.6));
+  for (const p of pontas) for (let i = 0; i < [9, 6, 3][d]; i++) leque(m, R, p, i * GOLD + R(), 0.35 - R() * 0.7, h * 0.05, h * 0.1 * [1, 1.15, 1.5][d], mix([0.2, 0.3, 0.12], [0.36, 0.42, 0.3], R() * 0.6), 2, 0.7 + 0.3 * Math.min(1, (p.y - C.y) / (h * 0.1) + 0.6));
   return m.build();
 };
 /** touceira de bananeira */

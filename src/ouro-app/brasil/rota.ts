@@ -613,6 +613,22 @@ export class Rota {
     const a = this.lados[k];
     return a[i] + (a[i + 1] - a[i]) * (f - i);
   }
+  private voltas: Curva[] | null = null;
+  /** curvas que pedem placa: entrada, saída, raio e para que lado viram (+1 esquerda) */
+  get curvas(): readonly Curva[] {
+    if (this.voltas) return this.voltas;
+    const l: Curva[] = [];
+    for (let i = 0; i < this.n; i++) {
+      const k = this.K[i];
+      const s = i * PASSO - ANTES;
+      if (Math.abs(k) < 1 / 300 || s < 0 || s > this.L) continue;
+      const u = l[l.length - 1];
+      const lado = k > 0 ? 1 : -1;
+      if (u && u.lado === lado && s - u.s1 < 60) (u.s1 = s), (u.r = Math.min(u.r, 1 / Math.abs(k)));
+      else l.push({ s0: s, s1: s, r: 1 / Math.abs(k), lado });
+    }
+    return (this.voltas = l.filter((c) => c.s1 - c.s0 > 24));
+  }
   /** próxima cidade com trevo depois de s */
   proxima(s: number): Ponto | null {
     for (const p of this.pontos) if (p.s > s && (p.tipo === 'cidade' || p.tipo === 'passa')) return p;
@@ -622,6 +638,12 @@ export class Rota {
 /** no mapa a ponte leva às vezes o nome da rodovia: a placa mostra o do rio */
 const RIO: Record<string, string> = { 'Rodovia Osvaldo Aranha': 'Rio Santa Maria' };
 const nomeRio = (n: string): string => RIO[n] ?? (/^(Rodovia|Avenida|Ponte|Viaduto|Rua|BR)/.test(n) ? '' : n);
+export interface Curva {
+  s0: number;
+  s1: number;
+  r: number;
+  lado: 1 | -1;
+}
 interface Must {
   r: number;
   tipo: Ponto['tipo'];

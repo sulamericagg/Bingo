@@ -120,15 +120,20 @@ export interface Spot {
   s: number;
   limit: number;
 }
+/** no mapa grande o poste fica em trecho reto: na curva ele está justamente onde o caminhão escapa */
+const reta = (road: Road, s: number): boolean => {
+  for (let d = -110; d <= 60; d += 17) if (Math.abs((road.sample(s + d, O), O[4])) > 1 / 520) return false;
+  return true;
+};
 /** lugares por semente: um a cada 1,4–2,2 km, fora de cidade, pátio, posto e ponte */
 export function radarSpots(road: Road, limit: (s: number) => number): Spot[] {
   const out: Spot[] = [];
-  const free = (s: number) => road.stops.every((q) => Math.abs(q.s - s) > (q.half ?? 45) + 60) && road.bridges.every((b) => s < b.s0 - 40 || s > b.s1 + 40);
+  const free = (s: number) => road.stops.every((q) => Math.abs(q.s - s) > (q.half ?? 45) + 60) && road.bridges.every((b) => s < b.s0 - 40 || s > b.s1 + 40) && (!road.plan || reta(road, s));
   let h = (road.seed ^ 0x5bd1e995) >>> 0;
   const rnd = () => ((h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296);
   for (let s = 760 + rnd() * 400; s < road.L - 520; s += 1400 + rnd() * 800) {
     let q = s;
-    for (let k = 0; k < 14 && !free(q); k++) q += 45;
+    for (let k = 0; k < (road.plan ? 26 : 14) && !free(q); k++) q += 45;
     if (!free(q) || q > road.L - 460 || (out.length && q - out[out.length - 1].s < 900)) continue;
     out.push({ s: Math.round(q), limit: limit(q) });
   }

@@ -12,9 +12,12 @@ const [, , out, ...scenes] = process.argv;
 const tier = process.env.NIVEL ?? '2';
 const [W, H] = (process.env.VISTA ?? '915x412').split('x').map(Number);
 mkdirSync(out, { recursive: true });
-const dir = mkdtempSync(join(tmpdir(), 'brasil-'));
-await build({ entryPoints: ['scripts/dev/brasil.ts'], bundle: true, format: 'esm', outdir: dir, define: { 'import.meta.env.DEV': 'true', 'import.meta.env.BASE_URL': '"/"', 'import.meta.env': '{}' }, loader: { '.png': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ogg': 'dataurl', '.mp3': 'dataurl', '.webp': 'dataurl' }, logLevel: 'error', external: ['/fonts/*'] });
+// MONTA=<pasta> só empacota e sai; PRONTO=<pasta> fotografa o que já foi empacotado (dá para seguir editando enquanto a fila anda)
+const dir = process.env.PRONTO ?? process.env.MONTA ?? mkdtempSync(join(tmpdir(), 'brasil-'));
+mkdirSync(dir, { recursive: true });
+if (!process.env.PRONTO) await build({ entryPoints: { brasil: `scripts/dev/${process.env.PAGINA ?? 'brasil'}.ts` }, bundle: true, format: 'esm', outdir: dir, define: { 'import.meta.env.DEV': 'true', 'import.meta.env.BASE_URL': '"/"', 'import.meta.env': '{}' }, loader: { '.png': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ogg': 'dataurl', '.mp3': 'dataurl', '.webp': 'dataurl' }, logLevel: 'error', external: ['/fonts/*'] });
 writeFileSync(join(dir, 'index.html'), '<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%;background:#1b120c;overflow:hidden}#app{position:fixed;inset:0}</style><link rel=stylesheet href=brasil.css><div id=app></div><script type=module src=brasil.js></script>');
+if (process.env.MONTA) process.exit(0);
 const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 const sv = createServer((q, r) => { const f = join(dir, q.url.split('?')[0].replace(/^\/$/, '/index.html')); if (!f.startsWith(dir) || !existsSync(f)) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': MIME[f.split('.').pop()] ?? 'application/octet-stream' }); r.end(readFileSync(f)); });
 await new Promise((ok) => sv.listen(0, '127.0.0.1', ok));
@@ -34,6 +37,8 @@ try {
       const h = window.__br;
       const [k, at, v] = sc.split('@');
       // lugar: número, ou nome de cidade com deslocamento ("Rosário do Sul-300"), ou ponte0, acude0
+      if (k === 'js') return new Function('h', sc.slice(3))(h);
+      if (k === 'flora') { h.vai(-1, +at, +(v ?? 16)); return h.l.join(' '); }
       let s = +at;
       if (Number.isNaN(s)) {
         const bi = /^bio:(\w+):(\d)$/.exec(at);

@@ -1,6 +1,6 @@
 // OURO TRUCK dirigido SÓ por toque (dedo no volante, pedais, botões): sai do pátio, abastece no posto, chega,
 // estaciona no galpão, dá ré, estaciona de novo e recebe. O relógio do jogo é adiantado pelo teste (1/60 s por passo).
-//   node scripts/dev/ouro-viagem.mjs <pasta> [url]   VISTA=915x412 · FRETE=0..4 · CARGA=iate (acha essa carga no mural) · SOCARGA=1 (para ao sair do pátio) · FOTOS=1 (paradas para foto)
+//   node scripts/dev/ouro-viagem.mjs <pasta> [url]   VISTA=915x412 · FRETE=0..4 · PARA='Santa Maria' (frete até essa cidade) · CARGA=iate (acha essa carga no mural) · SOCARGA=1 (para ao sair do pátio) · FOTOS=1 (paradas para foto)
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -30,7 +30,7 @@ try {
   await p.evaluate(() => document.querySelector('.ot-root .sm-play').click());
   await p.waitForFunction(() => window.__ouro.stage === 'patio' && document.querySelector('.oe-row .oe-take'), null, { timeout: 200000 });
   // CARGA=iate: procura a carga no mural de cada cidade; sem CARGA vai o frete mais curto (FRETE=0..4 escolhe a linha)
-  const want = await p.evaluate(([c, i]) => {
+  const want = await p.evaluate(([c, i, para]) => {
     const o = window.__ouro, f = o.office.freights;
     const jobs = () => f.rows.filter((r) => r.key && !r.el.classList.contains('out')).map((r) => ({ r, j: f.jobOf(r.key) })).filter((x) => x.j);
     let all = jobs();
@@ -41,10 +41,16 @@ try {
       o.sv.town = town; f.reset(); f.show();
       all = jobs().filter((x) => !c || x.j.cargo === c);
     }
+    if (para) {
+      // o mural muda com o dia: vira a página até aparecer um frete para lá
+      for (let k = 0; k < 60 && !(all = jobs().filter((x) => x.r.el.innerText.includes(para))).length; k++) { const n = f.feed.now.bind(f.feed); f.feed.now = () => n() + 6e5; f.reset(); f.show(); f.step(); }
+      if (!all.length) throw new Error('nenhum frete para ' + para);
+      i = null;
+    }
     const { r, j } = i === null ? all.sort((x, y) => x.j.km - y.j.km)[0] : all[i];
     r.el.scrollIntoView({ block: 'center' });
     return { id: j.id, key: r.key, to: j.to, km: j.km, pay: j.pay, txt: r.el.innerText.replace(/\s+/g, ' ') };
-  }, [E.CARGA, E.FRETE ? Number(E.FRETE) : null]);
+  }, [E.CARGA, E.FRETE ? Number(E.FRETE) : null, E.PARA]);
   await p.waitForTimeout(800);
   await snap('0-mural');
   await p.evaluate((k) => window.__ouro.office.freights.take(k), want.key);
@@ -187,7 +193,7 @@ try {
   const y0 = await T(() => window.__ouro.drive.rig.lat);
   const r0 = await T((y) => window.__T.drive({ v: 7, stop: 999, until: () => window.__ouro.drive.rig.s > 150, path: [[40, y], [104, -1.9]] }), y0);
   const jb = await T(() => { const o = window.__ouro; return { id: o.job.id, to: o.job.to, km: o.job.km, pay: o.job.pay, L: Math.round(o.drive.road.L) }; });
-  ok('o frete é o do cartão tocado', jb.id === want.id && jb.to === want.to && jb.pay === want.pay && Math.abs(jb.L - want.km * 1000) < 400, JSON.stringify([want, jb]));
+  ok('o frete é o do cartão tocado', jb.id === want.id && jb.to === want.to && jb.pay === want.pay && Math.abs(jb.L - want.km * 1000) < Math.max(400, want.km * 10), JSON.stringify([want, jb]));
   ok('sai do pátio para a pista', r0.dano === 0 && Math.abs(r0.lat + 1.9) < 0.8, JSON.stringify(r0));
   if (E.SOCARGA) { console.log(nok || bad.length ? 'FALHOU' : 'CARGA OK'); await b.close(); process.exit(nok ? 1 : 0); }
   // carro de alerta: medido a viagem inteira

@@ -11,7 +11,7 @@ import type { RoadWorld } from '../../3d/road/world';
 import { acude } from './acude';
 import type { Look } from './bioma';
 import type { Estrada } from './estrada';
-import { type Placa, placa } from './placas';
+import { aviso, type Aviso, type Placa, placa } from './placas';
 import type { Ponto, Rota } from './rota';
 import { chao, porte, trevo } from './trevo';
 
@@ -21,6 +21,13 @@ export const ESTADO: Record<string, string> = {
   AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais',
   PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins',
 };
+interface Sinal {
+  s: number;
+  a: Aviso;
+  v: number;
+  /** lado da pista: −1 direita de quem vai */
+  lado: 1 | -1;
+}
 interface Item {
   s: number;
   p: Placa;
@@ -34,6 +41,29 @@ export class Lugares {
   }
   constructor(private rota: Rota, private road: Estrada, private look: Look) {
     this.placas();
+    this.avisos();
+  }
+  private sinais: Sinal[] = [];
+  /** advertência: curva com o limite dela e as setas do lado de fora, ladeira, bicho solto */
+  private avisos(): void {
+    const { rota: R, sinais: l } = this;
+    const ponte = (s: number) => R.pontes.some((b) => s > b.s0 - 10 && s < b.s1 + 10);
+    const poe = (s: number, a: Aviso, v = 0, lado: 1 | -1 = -1) => {
+      if (s < 120 || s > R.L - 130 || ponte(s)) return;
+      while (a[0] !== 'c' && this.itens.some((q) => Math.abs(q.s - s) < 26)) s -= 28;
+      l.push({ s, a, v, lado });
+    };
+    let antes = -999;
+    for (const c of R.curvas) {
+      if (c.s0 - antes > 160) poe(c.s0 - 105, c.lado > 0 ? 'esq' : 'dir', c.r < 120 ? 40 : 60);
+      antes = c.s1;
+      if (c.r < 210) for (let s = c.s0; s <= c.s1; s += Math.max(12, c.r * 0.12)) poe(s, c.lado > 0 ? 'chevronE' : 'chevronD', 0, c.lado > 0 ? -1 : 1);
+    }
+    for (let s = 700; s < R.L - 700; s += 2300) {
+      const b = R.bio(s);
+      if (b === 'pampa' || b === 'cerrado' || b === 'lavrado' || b === 'caatinga') poe(s + 90, 'boi');
+      else if (b === 'pantanal' || b === 'amazonia') poe(s + 90, 'bicho');
+    }
   }
   /** todas as placas da viagem: só texto e lugar, a textura nasce quando o pedaço é montado */
   private placas(): void {
@@ -78,6 +108,11 @@ export class Lugares {
       const g = placa(q.p, q.k * 1.3);
       const larg = new THREE.Box3().setFromObject(g).max.x;
       land.place(grp, g, q.s, -(HALF + 2.6 + larg), Math.PI - 0.07);
+    }
+    for (const q of this.sinais) {
+      if (q.s < sA || q.s >= sB) continue;
+      yield;
+      land.place(grp, aviso(q.a, q.v), q.s, q.lado * (HALF + 2.3), Math.PI);
     }
     for (const p of R.pontos) {
       if (p.s < sA || p.s >= sB || !temTrevo(p)) continue;

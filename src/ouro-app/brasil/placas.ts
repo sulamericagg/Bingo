@@ -151,3 +151,165 @@ export function placa(p: Placa, escala = 1): THREE.Group {
   G.add(m, v);
   return G;
 }
+
+/* ---- advertência (losango amarelo) e regulamentação (disco branco de aro vermelho) ---- */
+export type Aviso = 'esq' | 'dir' | 'desce' | 'sobe' | 'boi' | 'bicho' | 'obra' | 'ponte' | 'ladeira' | 'gente' | 'chevronE' | 'chevronD';
+const DESENHO: Record<Exclude<Aviso, 'chevronE' | 'chevronD'>, (x: CanvasRenderingContext2D) => void> = {
+  esq: (x) => curva(x, -1),
+  dir: (x) => curva(x, 1),
+  desce: (x) => ladeira(x, 1),
+  sobe: (x) => ladeira(x, -1),
+  ladeira: (x) => ladeira(x, 1),
+  boi: (x) => bicho(x, 1),
+  bicho: (x) => bicho(x, 0),
+  obra(x) {
+    // homem com pá no monte
+    x.beginPath();
+    x.arc(-8, -44, 11, 0, 7);
+    x.fill();
+    traco(x, [[-8, -30], [-2, 4], [-22, 46]], 15);
+    traco(x, [[-2, 4], [14, 44]], 13);
+    traco(x, [[-6, -24], [22, -4], [38, 18]], 8);
+    x.beginPath();
+    x.moveTo(24, 48);
+    x.quadraticCurveTo(44, 12, 64, 48);
+    x.fill();
+  },
+  ponte(x) {
+    traco(x, [[-26, -52], [-14, -30], [-14, 30], [-26, 52]], 11);
+    traco(x, [[26, -52], [14, -30], [14, 30], [26, 52]], 11);
+  },
+  gente(x) {
+    x.beginPath();
+    x.arc(0, -44, 11, 0, 7);
+    x.fill();
+    traco(x, [[0, -30], [2, 4], [-16, 48]], 15);
+    traco(x, [[2, 4], [20, 46]], 13);
+    traco(x, [[-22, 0], [0, -22], [22, 2]], 8);
+  },
+};
+function traco(x: CanvasRenderingContext2D, p: [number, number][], w: number): void {
+  x.lineWidth = w;
+  x.lineCap = x.lineJoin = 'round';
+  x.beginPath();
+  for (const [a, b] of p) x.lineTo(a, b);
+  x.stroke();
+}
+function curva(x: CanvasRenderingContext2D, k: number): void {
+  x.lineWidth = 17;
+  x.beginPath();
+  x.moveTo(-k * 18, 54);
+  x.lineTo(-k * 18, 6);
+  x.quadraticCurveTo(-k * 16, -28, k * 14, -32);
+  x.stroke();
+  x.beginPath();
+  x.moveTo(k * 50, -34);
+  x.lineTo(k * 10, -60);
+  x.lineTo(k * 12, -6);
+  x.fill();
+}
+function ladeira(x: CanvasRenderingContext2D, k: number): void {
+  x.beginPath();
+  x.moveTo(-60, k > 0 ? -6 : 44);
+  x.lineTo(60, 44);
+  x.lineTo(k > 0 ? -60 : 60, k > 0 ? 44 : -6);
+  x.fill();
+  x.save();
+  x.translate(0, k > 0 ? -2 : -2);
+  x.rotate(0.4 * k);
+  x.fillRect(-34, -30, 44, 24);
+  x.fillRect(13, -24, 20, 18);
+  for (const q of [-24, -6, 22]) (x.beginPath(), x.arc(q, -2, 7, 0, 7), x.fill());
+  x.restore();
+}
+function bicho(x: CanvasRenderingContext2D, boi: number): void {
+  x.beginPath();
+  x.ellipse(-4, -8, 38, boi ? 20 : 15, 0, 0, 7);
+  x.fill();
+  for (const q of [-32, -20, 14, 25]) x.fillRect(q, 0, 8, boi ? 38 : 34);
+  traco(x, [[28, -16], [boi ? 50 : 42, boi ? -14 : -38]], boi ? 20 : 12);
+  if (boi) traco(x, [[44, -26], [58, -34]], 5);
+  traco(x, [[-40, -14], [-48, 14]], 5);
+}
+const avisos = new Map<string, { tex: THREE.Texture; mat: THREE.Material }>();
+/** desenho num quadrado de 160 px, recortado na forma da placa */
+function pintura(chave: string, faz: (x: CanvasRenderingContext2D) => void): THREE.Material {
+  let q = avisos.get(chave);
+  if (!q) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 160;
+    const x = c.getContext('2d')!;
+    x.translate(80, 80);
+    faz(x);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    avisos.set(chave, (q = { tex, mat: retro(new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 })) }));
+  }
+  return q.mat;
+}
+/** placa pequena num poste de madeira tratada; `v` = limite embaixo do losango. Frente em +z */
+export function aviso(tipo: Aviso, v = 0): THREE.Group {
+  const G = new THREE.Group();
+  const chapa = (chave: string, faz: (x: CanvasRenderingContext2D) => void, lado: number, y: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(lado, lado), pintura(chave, faz));
+    m.position.set(0, y, 0.04);
+    m.userData.own = true;
+    G.add(m);
+  };
+  const ch = tipo === 'chevronE' || tipo === 'chevronD';
+  if (ch)
+    chapa(tipo, (x) => {
+      x.fillStyle = '#d9a21c';
+      x.fillRect(-56, -78, 112, 156);
+      x.fillStyle = '#17171a';
+      const k = tipo === 'chevronE' ? -1 : 1;
+      x.beginPath();
+      for (const [a, b] of [[-34, -70], [6, -70], [44, 0], [6, 70], [-34, 70], [4, 0]]) x.lineTo(a * k, b);
+      x.fill();
+    }, 1.05, 1.25);
+  else
+    chapa(tipo, (x) => {
+      x.save();
+      x.rotate(Math.PI / 4);
+      x.fillStyle = '#d9a21c';
+      x.beginPath();
+      x.roundRect(-55, -55, 110, 110, 9);
+      x.fill();
+      x.strokeStyle = '#17171a';
+      x.lineWidth = 4;
+      x.beginPath();
+      x.roundRect(-49, -49, 98, 98, 6);
+      x.stroke();
+      x.restore();
+      x.fillStyle = x.strokeStyle = '#17171a';
+      x.scale(0.62, 0.62);
+      DESENHO[tipo](x);
+    }, 1.75, 2.75);
+  if (v)
+    chapa(`v${v}`, (x) => {
+      x.fillStyle = '#efede6';
+      x.beginPath();
+      x.arc(0, 0, 77, 0, 7);
+      x.fill();
+      x.strokeStyle = '#a8302a';
+      x.lineWidth = 17;
+      x.beginPath();
+      x.arc(0, 0, 66, 0, 7);
+      x.stroke();
+      x.fillStyle = '#17171a';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.font = `700 72px ${FONTE}`;
+      x.fillText(String(v), 0, 5);
+    }, 0.95, 1.55);
+  const alto = ch ? 1.75 : 3.35;
+  const p = new THREE.Mesh(geom((b) => {
+    b.use(S.wood, 0x8a8074).box(0.1, alto + 0.6, 0.1, 0, (alto - 0.6) / 2, -0.06, 0.012);
+    b.use([0.5, 0.6, 0.12, 0.08], 0x8b9195);
+    if (!ch) b.at(0, 2.75, 0.015, () => b.box(1.18, 1.18, 0.02, 0, 0, 0, 0.004), 0, 0, Math.PI / 4);
+  }), solidMat());
+  p.userData.own = true;
+  G.add(p);
+  return G;
+}

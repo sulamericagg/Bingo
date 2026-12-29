@@ -8,7 +8,7 @@ import { fbm2, hash2, vnoise2, type TreeSpec } from '../../3d/nature';
 import type { Belt, Crop } from '../../3d/road/belts';
 import { PECA, type Put, type RoadLook, type Soil, type Tree } from '../../3d/road/look';
 import { solidMat } from '../../3d/model/mats';
-import { HALF, type Road } from '../../3d/road/road';
+import { HALF, type Road, type Stop } from '../../3d/road/road';
 import { CASAS, malhaCasa } from './casario';
 import { casas } from './trevo';
 import type { Bio } from './dados';
@@ -37,7 +37,7 @@ interface Cara {
 const chao = (grass: RGB, dry: RGB, dryK: number, dirt: RGB, bald: number, litter: RGB, far: RGB, farK: number, beira = 0.8, parda = false, palha = dryK): Soil => ({ grass, dry, dryK, dirt, bald, litter, far, farK, beira, parda, palha });
 
 /** árvores que o jogo sabe modelar, com o porte de cada lugar */
-const ARV: Record<string, TreeSpec> = {
+export const ARV: Record<string, TreeSpec> = {
   eucalipto: { kind: 'eucalyptus', h: 19 },
   aroeira: { kind: 'broad', h: 6.4, leaf: '#6d8a45', leaf2: '#31481f' },
   espinilho: { kind: 'oak', h: 4.4, leaf: '#8a9a55', leaf2: '#4d5c30' },
@@ -210,9 +210,26 @@ const MUDA: Record<Bio, Muda[]> = {
     { mata: 0.86, rel: [2, 8, 64, 380], faixas: ['mata'], arv: [['copada', 1, 0.5], ['mataAlta', 0.8, 0.3], ['embauba', 0.5, 0.6], ['coqueiro', 0.12, 0.8]], ar: 0.75 },
   ],
 };
+/** pasto de verdade é verde-oliva: tira o tom de limão sem perder a diferença entre as regiões */
+const fosco = (c: Cara): Cara => ({ ...c, solo: { ...c.solo, grass: [c.solo.grass[0] * 0.86, c.solo.grass[1] * 0.77, c.solo.grass[2] * 0.95] }, capim: [[c.capim[0][0] * 0.88, c.capim[0][1] * 0.8, c.capim[0][2]], c.capim[1], c.capim[2]] });
 const PAISAGEM = Object.fromEntries(
-  (Object.keys(CARA) as Bio[]).map((b) => [b, MUDA[b].map((m) => ({ uf: m.uf, cara: { ...CARA[b], ...m, solo: { ...CARA[b].solo, ...m.solo, ...(m.solo?.dryK !== undefined && b !== 'pampa' ? { palha: m.solo.dryK } : {}) } } as Cara }))]),
+  (Object.keys(CARA) as Bio[]).map((b) => [b, MUDA[b].map((m) => ({ uf: m.uf, cara: fosco({ ...CARA[b], ...m, solo: { ...CARA[b].solo, ...m.solo, ...(m.solo?.dryK !== undefined && b !== 'pampa' ? { palha: m.solo.dryK } : {}) } } as Cara) }))]),
 ) as Record<Bio, { uf?: string; cara: Cara }[]>;
+/** a casa de roça de cada lugar */
+const SITIO: Record<Bio, string[]> = {
+  pampa: ['estancia', 'estancia', 'galpao2', 'terrea3', 'curral'],
+  araucaria: ['colono1', 'colono2', 'silos', 'colono2', 'capela'],
+  mata: ['fazenda', 'terrea1', 'capela', 'curral', 'terrea2'],
+  cerrado: ['silos', 'terrea3', 'silos', 'curral', 'fazenda'],
+  pantanal: ['palafita2', 'curral', 'palafita1'],
+  caatinga: ['taipa1', 'taipa1', 'capela', 'taipa2', 'terrea2'],
+  cocais: ['taipa2', 'taipa2', 'taipa1', 'curral'],
+  amazonia: ['palafita1', 'palafita2', 'palafita1', 'curral'],
+  lavrado: ['maloca', 'maloca', 'terrea3', 'curral'],
+  restinga: ['pescador', 'pescador', 'terrea1', 'capela'],
+};
+const WET = new Float32Array(64);
+const OPEN = new Float32Array(64);
 /** cada paisagem dura isto de pista (m) */
 const TRECHO = 1700;
 const ss = (a: number, b: number, x: number) => {
@@ -235,7 +252,7 @@ export class Look implements RoadLook {
   readonly pecas = CASAS.map((c, i) => ({ id: c.id, mat: solidMat() as THREE.Material, malha: (n: 0 | 1 | 2) => malhaCasa(i, n) }));
   private bairros = new Map<Ponto, Parameters<Put>[]>();
   /** preenchido depois que a estrada existe: precisa do rumo dela para saber o lado */
-  road: Road | null = null;
+  road: (Road & { readonly todasParadas: readonly Stop[] }) | null = null;
   private mixes = new Map<number, [Cara, number][]>();
   private solos = new Map<number, Soil>();
   private arvs: Map<Cara, [number, number, number][]> = new Map();
@@ -463,8 +480,37 @@ export class Look implements RoadLook {
       out[3] += (0.6 + n * 0.8) * h * w;
     }
   }
+  /** sítios e fazendas entre as cidades: a família de casa é a da região, com curral, árvore de sombra e, às vezes, capela */
+  private sitios(s0: number, s1: number, put: Put): void {
+    const C = 640;
+    for (let i = Math.floor((s0 - 200) / C); i <= Math.floor((s1 + 200) / C); i++) {
+      const at = (i + 0.2 + hash2(i, 60) * 0.6) * C;
+      if (hash2(i, 61) > 0.68 || at < 420 || at > this.rota.L - 420) continue;
+      const sd = hash2(i, 62) < 0.5 ? 1 : -1;
+      if (this.rota.pontos.some((p) => Math.abs(p.s - at) < 420) || this.rota.pontes.some((p) => at > p.s0 - 90 && at < p.s1 + 90) || this.road?.todasParadas.some((p) => Math.abs(p.s - at) < (p.half ?? 45) + 70)) continue;
+      const l = SITIO[this.rota.bio(at)];
+      const id = l[Math.floor(hash2(i, 63) * l.length)];
+      const k = CASAS.findIndex((c) => c.id === id);
+      const m = CASAS[k].meia;
+      const lat = sd * (24 + m * 0.75 + hash2(i, 64) * 26);
+      const ac = this.acude(at);
+      if ((ac && Math.hypot(ac.s - at, ac.lat - lat) < ac.r + m + 6) || this.rota.perto(...this.rota.ponto(at, lat), HALF + 3 + m)) continue;
+      const poe = (t: number, s: number, a: number, k = 1, g = 0, tom = 1) => s >= s0 && s < s1 && put(t, s, a, k, g, tom);
+      // de frente para a estrada, nunca bem paralela
+      poe(PECA + k, at, lat, 0.94 + hash2(i, 65) * 0.12, -sd * (Math.PI / 2) + (hash2(i, 66) - 0.5) * 0.7, 0.82 + hash2(i, 67) * 0.18);
+      if (hash2(i, 68) < 0.5 && ['estancia', 'fazenda', 'palafita2', 'taipa1'].includes(id)) poe(PECA + CASAS.findIndex((c) => c.id === 'curral'), at + (hash2(i, 69) < 0.5 ? -1 : 1) * (m + 24), lat + sd * 6, 0.9, hash2(i, 70) * 6.2, 0.9);
+      // sombra em volta da casa
+      this.trees(at, WET, OPEN);
+      const boas = this.species.map((_, q) => [q, OPEN[q] + WET[q] * 0.4]).filter((q) => q[1] > 0.08);
+      for (let q = 0; q < 6 && boas.length; q++) {
+        const a = q * 1.05 + hash2(i, 71) * 6;
+        poe(boas[Math.floor(hash2(i * 8 + q, 72) * boas.length)][0], at + Math.cos(a) * (m + 5 + hash2(i * 8 + q, 73) * 8), lat + sd * (Math.abs(Math.sin(a)) * (m * 0.8 + 6) + 1), 0.7 + hash2(i * 8 + q, 74) * 0.5);
+      }
+    }
+  }
   /** todas as casas da viagem (para quem precisa delas como parede) */
   construcoes(put: Put): void {
+    this.sitios(0, this.rota.L, put);
     for (const p of this.rota.pontos) if (p.tipo === 'cidade' || p.tipo === 'passa') for (const q of this.bairro(p)) put(...q);
   }
   private bairro(p: Ponto): Parameters<Put>[] {
@@ -502,6 +548,7 @@ export class Look implements RoadLook {
   }
   /** fileira de eucalipto: quebra-vento de fazenda, atravessando o campo ou na linha da cerca */
   rows(s0: number, s1: number, put: Put): void {
+    this.sitios(s0, s1, put);
     for (const p of this.rota.pontos) {
       if ((p.tipo !== 'cidade' && p.tipo !== 'passa') || p.s < s0 - 480 || p.s > s1 + 480) continue;
       const l = this.bairro(p);

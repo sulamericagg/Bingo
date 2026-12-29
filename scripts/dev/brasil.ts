@@ -37,6 +37,7 @@ const land = new RoadWorld(road, scene, r, atmos.env, tier, (a, b, g) => lugares
 lugares.land = land;
 land.tail = 520;
 const gado = new Gado(scene, road, look, tier);
+gado.tudo();
 const truck = buildHauler(LOOK_GOLD);
 scene.add(truck.root);
 let traffic: Traffic | null = null;
