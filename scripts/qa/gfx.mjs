@@ -49,6 +49,8 @@ async function snap(page, name, o = {}) {
     if (o.weather) g.env.setWeather(o.weather, 0);
     if (o.fx) g.env.particles.setWeather(o.fx);
     if (o.fire) g.fireSet(...o.fire);
+    if (o.flow) o.vol = g.flowRun(...o.flow);
+    g.seaAmp(o.amp ?? 1);
     g.setSpin(!!o.spin);
     g.advance(o.frames ?? 14, o.dt ?? 1 / 30);
     return g.stats();
@@ -92,6 +94,41 @@ async function runTier(t) {
   if (groups.includes('geo')) {
     await take('geo', 'geometria 15h', 'geo', { view: 'geo', hour: 15.5, weather: 'fair' });
     await take('geo', 'vulcão 17h', 'volcano', { view: 'volcano', hour: 17.2, weather: 'cloudy', frames: 60 });
+  }
+  if (groups.includes('beach')) {
+    // a mesma praia em 4 momentos da onda (período 7 s): sobe, topo, volta, seca
+    await take('beach', 'praia · onda subindo', 'beach-1', { view: 'beach', hour: 15.5, weather: 'fair', frames: 30 });
+    await take('beach', 'praia · +1,75 s', 'beach-2', { view: 'beach', hour: 15.5, frames: 52 });
+    await take('beach', 'praia · +3,5 s', 'beach-3', { view: 'beach', hour: 15.5, frames: 52 });
+    await take('beach', 'praia · +5,25 s', 'beach-4', { view: 'beach', hour: 15.5, frames: 52 });
+    await take('beach', 'rente à areia', 'beach-low', { view: 'beachLow', hour: 16.5, frames: 30 });
+    await take('beach', 'rente à areia · +3,5 s', 'beach-low2', { view: 'beachLow', hour: 16.5, frames: 105 });
+  }
+  if (groups.includes('flow')) {
+    await page.evaluate(() => window.__gfx.flow.clear());
+    await take('flow', 'lâmina · 3 s de nascente', 'flow-1', { view: 'flow', hour: 15, weather: 'fair', flow: [0.12, 3], frames: 6 });
+    await take('flow', 'lâmina · 12 s', 'flow-2', { view: 'flow', hour: 15, flow: [0.12, 9], frames: 6 });
+    await take('flow', 'lâmina · 40 s (buraco cheio, transborda)', 'flow-3', { view: 'flow', hour: 15, flow: [0.12, 28], frames: 6 });
+    await take('flow', 'buraco de perto', 'flow-pit', { view: 'flowPit', hour: 15, flow: [0.12, 1], frames: 6 });
+    await take('flow', 'bacia rente ao chão', 'flow-low', { view: 'flowLow', hour: 15, flow: [0.12, 20], frames: 6 });
+    await take('flow', 'fechou a nascente · 25 s depois', 'flow-4', { view: 'flow', hour: 15, flow: [0, 25], frames: 6 });
+    await take('flow', 'pôr do sol', 'flow-5', { view: 'flowLow', hour: 17.6, flow: [0.02, 4], frames: 6 });
+    R.flow = await page.evaluate(() => { const f = window.__gfx.flow; const t0 = performance.now(); for (let i = 0; i < 120; i++) f.update(1 / 60); return { stepMs: +((performance.now() - t0) / 120).toFixed(3), cells: f.cols * f.rows, volume: +f.volume.toFixed(2) }; });
+    console.log('   lâmina:', JSON.stringify(R.flow));
+  }
+  if (groups.includes('hull')) {
+    await take('hull', 'jangada · mar calmo', 'raft', { view: 'raft', hour: 15, weather: 'fair', frames: 30 });
+    await take('hull', 'jangada · tempestade (1,9)', 'raft-storm', { view: 'raft', hour: 15, weather: 'storm', amp: 1.9, frames: 40 });
+    await take('hull', 'em pé no convés · tempestade', 'raft-deck', { view: 'raftDeck', hour: 15, weather: 'storm', amp: 1.9, frames: 40 });
+    await take('hull', 'em pé no convés · 0,8 s depois', 'raft-deck2', { view: 'raftDeck', hour: 15, weather: 'storm', amp: 1.9, frames: 24 });
+    await take('hull', 'rente à água', 'raft-low', { view: 'raftLow', hour: 15, weather: 'fair', amp: 1.5, frames: 30 });
+    await take('hull', 'por baixo', 'raft-under', { view: 'raftUnder', hour: 12, weather: 'fair', frames: 20 });
+    await take('hull', 'abrigo seco · de dentro', 'dry-in', { view: 'dryIn', hour: 15, weather: 'fair', amp: 1.9, frames: 30 });
+    await take('hull', 'abrigo seco · de dentro, 1 s depois', 'dry-in2', { view: 'dryIn', hour: 15, weather: 'fair', amp: 1.9, frames: 30 });
+    await take('hull', 'abrigo seco · de fora', 'dry-out', { view: 'dryOut', hour: 15, weather: 'fair', amp: 1.9, frames: 20 });
+    await take('hull', 'barco aberto', 'boat', { view: 'boat', hour: 15, weather: 'fair', amp: 1.5, frames: 20 });
+    R.dry = await page.evaluate(() => { const g = window.__gfx; return [g.dryAt(-44, 0.2, 112), g.dryAt(-44, 3, 112), g.dryAt(-50, 0, 112), g.dryAt(9, 0.3, 106), g.dryAt(9 + 2.6, 0.3, 106 - 2.6)]; });
+    if (R.dry.join() !== 'true,false,false,true,false') errs.push('dryAt errado: ' + R.dry.join());
   }
   if (groups.includes('fire')) {
     // fogueira em 4 quadros seguidos (as labaredas têm de mudar de forma), depois tamanhos, vento, chuva, noite

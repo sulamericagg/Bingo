@@ -85,7 +85,7 @@ export class GrassField {
     private src: GrassSource,
     q: GrassQ | null,
     /** ajuste do jogo: câmera alta pede lâminas mais largas */
-    private look: { width?: number; height?: number; contrast?: number } = {},
+    private look: { width?: number; height?: number; contrast?: number; /** mais tufos por m² (áreas pequenas: ilha, jardim) */ density?: number } = {},
   ) {
     this.group.name = 'grass';
     parent.add(this.group);
@@ -203,7 +203,7 @@ diffuseColor *= atl;`,
       return;
     }
     // cada cartão vale por uma dúzia de lâminas: menos peças e mato mais fechado que a lâmina solta
-    this.cap = Math.min(Math.floor(65535 / this.vpb), Math.ceil(q.density * 0.8 * P * P));
+    this.cap = Math.min(Math.floor(65535 / this.vpb), Math.ceil(q.density * 0.8 * (this.look.density ?? 1) * P * P));
     const idx = new Uint16Array(this.cap * this.ipb);
     const shp = new Uint8Array(this.cap * this.vpb * 2);
     for (let b = 0; b < this.cap; b++) {
@@ -428,7 +428,7 @@ diffuseColor *= atl;`,
         const R = Math.min(255, cr * tone * (1 + dry * 0.7) * 255) | 0;
         const Gc = Math.min(255, cg * tone * (1 + dry * 0.12) * 255) | 0;
         const B = Math.min(255, cb * tone * (1 + dry * 0.3) * 255) | 0;
-        const hB = Math.min(255, (a1 * (0.55 + cl * 0.9) + hug * 0.3) * hm * 200) | 0;
+        const hB = Math.min(255, (a1 * (0.55 + cl * 0.9) + hug * 0.3) * hm * (0.35 + 0.65 * Math.min(1, k + hug)) * 200) | 0;
         for (let v = 0; v < vpb; v++) {
           const vi = n * vpb + v;
           pos[vi * 3] = x;

@@ -532,11 +532,13 @@ export class UgcHub extends DurableObject<Env> {
     return { hidden: false, type: r.type };
   }
 
-  mine(pid: string, type: UgcType): ListingOut[] {
-    return this.ctx.storage.sql
-      .exec<Row>(`SELECT ${COLS} FROM items WHERE author = ? AND type = ? ORDER BY created DESC LIMIT 200`, pid, type)
-      .toArray()
-      .map((r) => this.out(this.newest(r), pid, false, true));
+  /**
+   * Publicações do autor. Sem o passe da conta (só o id, que não é segredo) sai apenas o que TODO MUNDO já vê
+   * na loja: nada de item na fila, recusado ou particular, nem motivo, foto ou número de versão deles.
+   */
+  mine(who: Viewer, type: UgcType): ListingOut[] {
+    const rows = this.ctx.storage.sql.exec<Row>(`SELECT ${COLS} FROM items WHERE author = ? AND type = ? ORDER BY created DESC LIMIT 200`, who.pid, type).toArray();
+    return who.proven ? rows.map((r) => this.out(this.newest(r), who.pid, false, true)) : rows.filter(isPub).map((r) => this.out(r));
   }
 
   /** Apaga o item com versões, respostas e anexos. Devolve as chaves do KV para o Worker apagar. */

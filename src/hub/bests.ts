@@ -31,6 +31,10 @@ export function bestLabel(id: string): string {
       const b = s.rally?.best ?? 0;
       return b ? t('best.rally', 'Recorde: {n} m', { n: fmt(b) }) : '';
     }
+    case 'ouro': {
+      const b = lsNum('bw-ouro', 'best');
+      return b ? t('best.ouro', 'Entregas: {n}', { n: fmt(b) }) : '';
+    }
     case 'disaster': {
       const b = lsNum('bo-disaster', 'best');
       return b ? t('best.disaster', 'Melhor sequência: {n}', { n: fmt(b) }) : '';

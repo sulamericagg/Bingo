@@ -6,13 +6,14 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { carCrushed, carM, KS, model, S, type Kit, type LBox, type Model } from '../../../3d/break';
-import { column, columnRem, FH, ironRail, parapet, slab, ST, uStair, wall, wallBoxes, wallHoles, type WallO, wallRem, WT, type Hole } from '../../../3d/break/pieces';
+import { column, columnRem, FH, ironRail, parapet, ridgeCap, roofHalf, slab, ST, uStair, wall, wallBoxes, wallHoles, type WallO, wallRem, WT, type Hole } from '../../../3d/break/pieces';
 import { bench, chair, cone, hydrant, plant, picture, shelf, sofa, streetLamp, table, trash } from '../../../3d/break/props';
 import { AH, caldoM, cornijaM, enrolarM, type Estilo, ESTILOS, fundosM, GH, lojaM, mioloM, portariaM, quinaM, type Ramo, toldoM, topoM, vaoM, type Vao } from '../../../3d/city/facade';
 import { longe } from '../../../3d/city/far';
 import { CALC, chao, type Quadra } from '../../../3d/city/ground';
 import { bancaM, barreiraM, canteiroM, cavaleteM, chafarizM, semaforoM } from '../../../3d/city/street';
 import { iBeam } from '../../../3d/model/build';
+import { tone } from '../../../3d/model/build';
 import { Mb } from '../../../3d/model/mb';
 import type { Tier } from '../../../core/quality';
 import { Nav } from './nav';
@@ -179,8 +180,11 @@ interface TorreO {
   tom: number;
   /** andar com porta para a passarela (lado da rua) */
   ponte?: number;
+  /** só a estrutura, com guarda-corpo (mirante) */
+  aberta?: boolean;
+  piso?: boolean;
 }
-function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
+export function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
   const { T, D, N, sx, sz, tom } = o;
   const X = (u: number) => o.xRua - sx * (T - u);
   const Z = (v: number) => o.zF + sz * v;
@@ -204,6 +208,7 @@ function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
     const b = kit.block(`${o.nome} ${L}`, L ? out.cols[L - 1] : [], 1);
     out.bl.push(b);
     let piso = -1;
+    if (!L && o.piso) kit.put(b, slab(T, D, 'raw', false), X(T / 2), y, Z(D / 2), { kind: 'slab', hp: 20 });
     if (L) {
       const top = L === N ? 'raw' : L % 3 === 1 ? 'tile' : 'wood';
       piso = kit.put(b, slab(T, VS, top), X(T / 2), y, Z(VS / 2), { kind: 'slab', oneWay: true, shelter: L === 1 && N < 4 ? sh : undefined });
@@ -258,6 +263,19 @@ function torre(kit: Kit, c: Cidade, o: TorreO): Torre {
       oneWay: true,
       ramp: [r2(sx * sz > 0 ? 0 : hx, sx * sz > 0 ? hx : SW, y, y + FH / 2), r2(sx * sz > 0 ? hx : 0, sx * sz > 0 ? SW : hx, y + FH, y + FH / 2)],
     });
+    if (o.aberta) {
+      const g = (w2: number, u: number, v: number, lado: boolean) => kit.put(b, ironRail(+w2.toFixed(2)), X(u), y, Z(v), { ry: lado ? Math.PI / 2 : 0, kind: 'rail', boxes: [[-w2 / 2, 0, -0.04, w2 / 2, 1, 0.04]] });
+      if (L) {
+        for (const s of [0, 1]) g(T / 2 - 0.3, T / 4 + (s * T) / 2, 0.12, false), g(D / 2 - 0.3, T - 0.12, D / 4 + (s * D) / 2, true);
+        g(T - U0 - SW - 0.6, (T + U0 + SW) / 2, D - 0.12, false);
+        g(VS - 0.5, 0.12, VS / 2, true);
+        g(D - VS - 0.3, U0 + SW + 0.05, VS + (D - VS) / 2, true);
+      }
+      g(D - VS - 0.4, 0.3, VS + (D - VS) / 2, true);
+      g(SW, U0 + SW / 2, D - 0.1, false);
+      if (L === 0) kit.put(b, bench(), X(T - 1.4), y, Z(D - 0.8), { ry: ry.frente, kind: 'prop', boxes: [[-0.85, 0, -0.3, 0.85, 0.48, 0.25]] });
+      continue;
+    }
     // pele de vidro na frente e na rua; concreto nas costas
     const auto: LBox[] = [[-wf / 2, 0, -0.1, wf / 2, hS, 0.08]];
     for (let i = 0; i < nf; i++) {
@@ -310,12 +328,24 @@ const caixa = (xa: number, za: number, xb: number, zb: number, h: number): Cidad
 };
 
 /* ------------------------------ sobrado do café ------------------------------ */
+export interface SobradoO {
+  cor: number;
+  /** vitrine e toldo no térreo; sem isto é casa de morar */
+  loja?: boolean;
+  /** cobertura de telha sobre o terraço (cor) ou laje aberta */
+  telha?: number;
+  out?: WallO['out'];
+  venez?: number;
+  /** piso próprio (fora da calçada da cidade) */
+  piso?: boolean;
+}
+const poste = (h: number): Model => model(`poste${h}`, (b) => b.use(S.wood, 0x7a5436).box(0.16, h, 0.16, 0, h / 2, 0, b.lo ? 0 : 0.012).box(0.24, 0.12, 0.24, 0, 0.06, 0, b.lo ? 0 : 0.01));
 /** dois andares de alvenaria com terraço: frente (+z) em z1 */
-function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, d: number): void {
+export function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, d: number, o: SobradoO): void {
   const sh = kit.shelter();
   const cx = x0 + w / 2;
   const hS = FH - ST;
-  const cor = 0x3f7f9a;
+  const cor = o.cor;
   const sd = 3.75;
   const run = sd - 1.15;
   const SW = 2.2;
@@ -323,12 +353,16 @@ function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, d: numb
   let cols: number[] = [];
   const W = (b: number, o: WallO, holes: Hole[], ww: number, x: number, y: number, z: number, r: number, L: number, seed: number) =>
     kit.put(b, wall(ww, holes, o), x, y, z, { ry: r, kind: 'wall', boxes: wallBoxes(ww, hS, holes), hole: wallHoles(ww, holes, o), rem: wallRem(ww, cor, seed), remBox: [-ww / 2, 0, -WT, ww / 2, 0.45, 0], shelter: L === 0 ? sh : undefined });
-  const O: WallO = { out: 'plaster', color: cor, inside: 0xeadfc8, band: 0x2c5a70, frame: 0xf4efe4 };
+  const O: WallO = { out: o.out ?? 'plaster', color: cor, inside: 0xeadfc8, band: o.out && o.out !== 'plaster' ? undefined : tone(cor, 0.72), frame: 0xf4efe4 };
   let antes = -1;
   for (let L = 0; L <= 2; L++) {
     const y = Y + L * FH;
     const b = kit.block('sobrado ' + L, cols, 1);
     let piso = -1;
+    if (!L && o.piso) {
+      kit.put(b, slab(w, d, 'wood', false), cx, y, z1 - d / 2, { kind: 'slab', hp: 20 });
+      kit.put(b, slab(1.7, 0.9, 'raw', false), cx + w / 4, y - 0.02, z1 + 0.45, { kind: 'slab', hp: 20 });
+    }
     if (L) {
       const top = L === 2 ? 'tile' : 'wood';
       piso = kit.put(b, slab(w, +(d - sd - 0.2).toFixed(2), top), cx, y, z1 - (d - sd - 0.2) / 2, { kind: 'slab', oneWay: true, shelter: L === 1 ? sh : undefined });
@@ -357,7 +391,20 @@ function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, d: numb
         kit.put(b, table(0.9, 0.9), x, y, z, { kind: 'prop' });
         kit.put(b, chair(), x - 0.8, y, z, { kind: 'prop', ry: Math.PI / 2 });
         kit.put(b, chair(), x + 0.8, y, z, { kind: 'prop', ry: -Math.PI / 2 });
-        kit.put(b, guardaSol(), x, y, z, { kind: 'deco', deb: 'metal' });
+        if (o.telha === undefined) kit.put(b, guardaSol(), x, y, z, { kind: 'deco', deb: 'metal' });
+      }
+      if (o.telha !== undefined) {
+        // varanda coberta: postes de madeira e duas águas de telha de barro
+        const zm = z1 - d / 2;
+        const hp = 2.15;
+        const pit = 0.42;
+        const ps: number[] = [];
+        for (const px of [x0 + 0.14, x0 + w - 0.14]) for (const pz of [z1 - 0.14, zm, z1 - d + 0.14]) ps.push(kit.put(b, poste(pz === zm ? +(hp + (d / 2) * Math.tan(pit) - 0.1).toFixed(2) : hp), px, y, pz, { kind: 'col', hp: 0.35, deb: 'wood' }));
+        const tb = kit.block('telhado', ps, 1);
+        const yt = y + hp + (d / 2 - 0.1) * Math.tan(pit) + 0.12;
+        const len = +((d / 2 + 0.45) / Math.cos(pit)).toFixed(2);
+        for (const s of [0, 1]) for (const i of [0, 1]) kit.put(tb, roofHalf(+((w + 0.7) / 2).toFixed(2), len, pit, o.telha, 1 + i + s * 2), cx + (i ? 1 : -1) * ((w + 0.7) / 4), yt, zm, { ry: s ? Math.PI : 0, kind: 'roof', deb: 'tile', boxes: 'none' });
+        for (const i of [0, 1]) kit.put(tb, ridgeCap(+((w + 0.7) / 2).toFixed(2), o.telha), cx + (i ? 1 : -1) * ((w + 0.7) / 4), yt + 0.05, zm, { kind: 'deco', deb: 'tile' });
       }
       kit.put(b, plant(), x0 + w - 0.6, y, z1 - 0.6, { kind: 'prop' });
       kit.put(b, plant(), x0 + w - 0.6, y, z1 - d + 0.6, { kind: 'prop' });
@@ -379,7 +426,17 @@ function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, d: numb
     });
     const w2 = w / 2;
     const seedL = L * 5;
-    if (L === 0) {
+    if (L === 0 && !o.loja) {
+      const h1: Hole[] = [[-0.68, 0.85, 0.68, 2.3]];
+      const h2: Hole[] = [[-0.52, 0, 0.52, 2.2]];
+      W(b, { ...O, curtain: 0xefe0c4, shutters: o.venez }, h1, w2, cx - w2 / 2, y, z1, 0, L, 1);
+      W(b, { ...O, door: 0x7a4a2c }, h2, w2, cx + w2 / 2, y, z1, 0, L, 2);
+      kit.put(b, sofa([0xa8553a, 0x3f6b7a, 0x6b7a3f][Math.round(x0 * 3 + 300) % 3]), x0 + w - 0.75, y, z1 - 3.2, { kind: 'prop', ry: -Math.PI / 2 });
+      kit.put(b, table(1.4, 0.8), cx + 0.6, y, z1 - 5.4, { kind: 'prop' });
+      kit.put(b, chair(), cx + 0.6, y, z1 - 6.2, { kind: 'prop' });
+      kit.put(b, plant(), x0 + 0.6, y, z1 - 0.7, { kind: 'prop' });
+      kit.put(b, picture(2), x0 + 0.24, y, z1 - 2.4, { kind: 'deco', ry: Math.PI / 2 });
+    } else if (L === 0) {
       const h1: Hole[] = [[-1.35, 0.5, 1.35, 2.5]];
       const h2: Hole[] = [[-0.6, 0, 0.6, 2.4]];
       W(b, { ...O, shop: true }, h1, w2, cx - w2 / 2, y, z1, 0, L, 1);
@@ -397,7 +454,7 @@ function sobrado(kit: Kit, c: Cidade, x0: number, z1: number, w: number, d: numb
       kit.put(b, picture(5), x0 + w - 0.24, y, z1 - 2.2, { kind: 'deco', ry: -Math.PI / 2 });
     } else {
       const h1: Hole[] = [[-0.68, 0.85, 0.68, 2.35]];
-      for (const s of [-1, 1]) W(b, { ...O, band: undefined, curtain: 0xefe0c4, shutters: 0x24485a }, h1, w2, cx + (s * w2) / 2, y, z1, 0, L, 3 + s);
+      for (const s of [-1, 1]) W(b, { ...O, band: undefined, curtain: 0xefe0c4, shutters: o.venez }, h1, w2, cx + (s * w2) / 2, y, z1, 0, L, 3 + s);
       kit.put(b, sofa(0xa8553a), cx + 1.4, y, z1 - 1.1, { kind: 'prop', ry: Math.PI });
       kit.put(b, table(1.4, 0.8), cx + 1.3, y, z1 - 3, { kind: 'prop' });
       kit.put(b, shelf(), x0 + w - 0.5, y, z1 - 6, { kind: 'prop', ry: -Math.PI / 2 });
@@ -622,7 +679,7 @@ export function buildCidade(kit: Kit, scene: THREE.Object3D, tier: Tier, r: () =
     c.nav.link(n0, n1, n2);
     c.high.push({ x: (6.4 + F) / 2, y, z });
   }
-  sobrado(kit, c, -6.4, -F, 6.4, 8.4);
+  sobrado(kit, c, -6.4, -F, 6.4, 8.4, { cor: 0x3f7f9a, loja: true, venez: 0x24485a });
   garagem(kit, c, CORES);
 
   // ---- praça ----

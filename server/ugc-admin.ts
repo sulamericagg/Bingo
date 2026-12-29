@@ -5,6 +5,7 @@
 import { UGC, type UgcStatus } from '../shared/ugc';
 import { requireAdmin } from './auth';
 import { readMedia } from './media';
+import { notifyReview } from './push';
 import { tvChannel } from './tv';
 import { cleanCode, openCreation, sendFile, verParam } from './ugc';
 import { attKey, ugcHub } from './ugc-hub';
@@ -56,7 +57,7 @@ async function syncTv(env: Env, id: string, status: UgcStatus): Promise<void> {
   if (a && a.type === 'filme') await tv.addFilm({ id, author: a.author, aname: a.aname, title: a.title, durSec: a.meta.dur ?? 10 });
 }
 
-export async function handleUgcAdmin(req: Request, env: Env, url: URL): Promise<Response> {
+export async function handleUgcAdmin(req: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   const s = await requireAdmin(req, env, { allowMod: true });
   const path = url.pathname.replace(/^\/api\/admin\/ugc/, '') || '/';
   const sp = url.searchParams;
@@ -139,6 +140,7 @@ export async function handleUgcAdmin(req: Request, env: Env, url: URL): Promise<
     });
     if (!r.ok) throw new HttpError(REVIEW_ERR[r.error][0], r.error, REVIEW_ERR[r.error][1]);
     if (r.type === 'filme') await syncTv(env, m[1], status);
+    if (r.rid) ctx.waitUntil(notifyReview(env, r.author, m[1]));
     return json({ ok: true, prev: r.prev, live: r.live, rid: r.rid });
   }
 

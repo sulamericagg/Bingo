@@ -28,6 +28,7 @@ import { Kraken, Megalodon, type Boss, type BossCtx, type HitSphere } from './bo
 import { mapHtml, mapLegend, type Marker } from './mapui';
 import { Owners, type Npc } from './owners';
 import type { QteReq } from './qte';
+import { IsleWood } from './wood';
 import { chestModel, deathChestModel, harpoonGeo, isleFarGeo, spear3Geo } from './models2';
 import {
   COOK,
@@ -84,7 +85,6 @@ import type { JNet, NetEvent } from './net';
 import { SEABED_U, skyAt, type SkyCols, type Underwater } from './ocean';
 import { type Seabed } from './seabed';
 import { JgEnv } from './env';
-import { impostorInit, impostorLight } from './impostor';
 import { DEBRIS_VARS, DebrisModel, FloatStyle, debrisModel, debrisName, floatStyle, foamRingTex } from './debris';
 import { Waterline } from './waterline';
 import { FishSchools } from './fish';
@@ -425,7 +425,6 @@ export class World {
     o.root.appendChild(r.domElement);
     this.renderer = r;
     setGeoLod(this.tier > 0 ? 1 : 0);
-    impostorInit(r);
     this.touch = document.createElement('div');
     this.touch.className = 'jg-touch';
     o.root.appendChild(this.touch);
@@ -455,7 +454,9 @@ export class World {
         return i ? i.grassAt(x - i.x, z - i.z, out) : 0;
       },
     };
-    this.grass = new GrassField(this.scene, gsrc, natureQ(this.tier).grass, { width: 1.15, height: 0.75 });
+    this.grass = new GrassField(this.scene, gsrc, natureQ(this.tier).grass, { width: 0.85, height: 0.72, density: 1.7, contrast: 0.85 });
+    // coqueiros, mata, moitas e pedras de todas as ilhas (natureza compartilhada)
+    this.wood = new IsleWood(this.scene, r, this.tier);
     this.fx = new Particles(this.tier <= 0 ? 220 : 420);
     this.fx.floorY = -50;
     this.fx.budget = [0.4, 0.65, 0.9, 1][this.tier];
@@ -654,6 +655,7 @@ export class World {
     this.renderer.setPixelRatio(this.pr());
     this.fx.budget = [0.4, 0.65, 0.9, 1][tier];
     this.grass.setQuality(natureQ(tier).grass);
+    this.wood.setTier(tier);
     this.resize();
   }
   private resize(): void {
@@ -1189,15 +1191,17 @@ export class World {
   /** cria o mapa fixo (ilhas, silhuetas distantes, chefes) */
   private buildMap(): void {
     this.map = worldMap(this.seed);
+    this.wood.prepare(this.map.map((s) => BIOMES[s.biome]).map((b) => ({ biome: b.id, trees: b.trees })));
     for (const s of this.map) {
       // as ilhas de perto já aparecem no mapa (dá para vê-las da jangada)
       if (BIOMES[s.biome].tier === 1) (this.isleSt[s.id] ??= { d: [] }).k = 1;
       const B = BIOMES[s.biome];
       const pr = isleProf(s);
-      const m = new THREE.Mesh(isleFarGeo(s.r, pr.top, s.biome, B.grass, B.sand, B.rock, (lx, lz) => profH(pr, lx, lz)), MAT.vc);
+      const m = new THREE.Mesh(isleFarGeo(s.r, pr.top, s.biome, B.grass, B.sand, B.rock, (lx, lz) => profH(pr, lx, lz), false), MAT.vc);
       m.position.set(s.x, 0, s.z);
       this.scene.add(m);
       this.far.set(s.id, m);
+      this.plantFar(s);
       if (s.biome === 'megaIsle' || s.biome === 'krakenIsle') {
         const d = Math.hypot(s.x, s.z);
         const k = (d - s.r - 52) / d;
@@ -1208,8 +1212,26 @@ export class World {
       }
     }
   }
+  /** mata da ilha distante: as mesmas espécies, espalhadas por conta simples (a de verdade entra ao carregar) */
+  private plantFar(s: IsleSpec): void {
+    const B = BIOMES[s.biome];
+    const pr = isleProf(s);
+    const n = Math.round(Math.min(26, 8 + s.r * 0.5));
+    const ids: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.399 + s.seed;
+      const d = s.r * 0.9 * Math.sqrt((i + 0.5) / n);
+      const x = Math.cos(a) * d;
+      const z = Math.sin(a) * d;
+      const y = profH(pr, x, z);
+      if (y > 0.4) ids.push(this.wood.tree(s.biome, B.trees[i % B.trees.length], s.x + x, y - 0.05, s.z + z));
+    }
+    this.farTrees.set(s.id, ids);
+  }
   private loadIsle(s: IsleSpec): Island {
-    const isl = new Island(s, this.tier);
+    this.wood.remove(this.farTrees.get(s.id) ?? []);
+    this.farTrees.delete(s.id);
+    const isl = new Island(s, this.tier, this.wood);
     for (const id of this.isleSt[s.id]?.d ?? []) {
       const n = isl.nodes.find((q) => q.id === id);
       if (n && n.alive) {
@@ -1238,6 +1260,8 @@ export class World {
     this.grass?.invalidate(isl.x - gr, isl.z - gr, isl.x + gr, isl.z + gr);
     const f = this.far.get(id);
     if (f) f.visible = true;
+    const sp = this.map.find((q) => q.id === id);
+    if (sp) this.plantFar(sp);
   }
   /** ilha carregada (o anfitrião carrega sob demanda quando um convidado mexe nela) */
   private ensureIsle(id: number): Island | null {
@@ -3308,6 +3332,9 @@ export class World {
   private seabed: Seabed;
   private schools: FishSchools;
   private grass: GrassField;
+  private wood: IsleWood;
+  /** árvores das ilhas ainda não carregadas (no horizonte) */
+  private farTrees = new Map<number, number[]>();
   /** 0 = mar aberto … 1 = perto de ilha (água mais clara) */
   private landK = 0;
   private isleAt(x: number, z: number): Island | null {
@@ -5136,12 +5163,6 @@ export class World {
     const dark = 1 - this.caveK * 0.95;
     // céu, luzes e névoa: módulo gráfico comum (hora e clima do jogo); a caverna só escurece por cima
     this.env.frame(dt, this.tod, this.storm, flash);
-    {
-      // cartazes das árvores de longe acompanham a claridade do dia
-      const L = this.env.gfx.sky.light;
-      const k = Math.min(1.15, 0.16 + (L.hemiIntensity + L.sunIntensity * 0.7) * this.debCardK);
-      impostorLight(k, k, k * (1 + 0.08 * (L.night ?? 0)));
-    }
     this.hemi.intensity *= dark;
     this.sun.intensity *= 1 - this.caveK * 0.99;
     const ld = c.night > 0.5 ? c.moon : c.dir;
@@ -6125,6 +6146,7 @@ export class World {
     this.wl.dispose();
     this.schools.dispose();
     this.grass.dispose();
+    this.wood.dispose();
     for (const r of this.remotes.values()) r.label.remove();
     this.renderer.dispose();
     this.renderer.domElement.remove();

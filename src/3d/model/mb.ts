@@ -151,6 +151,12 @@ export class Mb {
     if (!this.lo) fn(this);
     return this;
   }
+  /** onde um ponto (ou direção, w = 0) deste referencial cai no modelo */
+  mark(x: number, y: number, z: number, w: 0 | 1 = 1): P3 {
+    if (w) _p.set(x, y, z).applyMatrix4(this.M);
+    else _p.set(x, y, z).transformDirection(this.M);
+    return [_p.x, _p.y, _p.z];
+  }
   seg(n: number): number {
     return this.far ? Math.max(4, Math.min(8, Math.round(n * 0.27))) : this.lo ? Math.max(5, Math.round(n * 0.45)) : n;
   }
