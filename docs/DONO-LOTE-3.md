@@ -524,3 +524,5 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T67** O frigobar e a caixa são o INVENTÁRIO do caminhão (não do motorista), dividido com quem está no comboio: cada item que toma ou come some dali. Arruma antes de cada viagem, tipo a bolsa.
 - **T68** Comprar antes da viagem sai bem mais barato que na estrada.
 - **T69** VALIDADE: fruta e fresco vencem depressa, enlatado dura. Durante a viagem não vence; ao preparar a próxima, o vencido fica travado e não pode ser levado. Conta o tempo do jogo e o tempo fora do jogo.
+- **T70** TELA INICIAL: sem "Jogar" separado de "save". São 3 vagas de empresa; cada cartão mostra nome da empresa, dia em que criou, último dia que jogou, e três botões: play, editar, excluir. Vaga vazia = criar do zero ou "trazer da nuvem".
+- **T71** LOGIN bonito, com nuvem: limite de 3 empresas também na conta. Em celular novo: puxar uma empresa da nuvem (substitui a da vaga escolhida, avisando que perde aquele save) ou subir a daqui no lugar de uma das 3 de lá.
