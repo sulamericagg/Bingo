@@ -9,6 +9,7 @@
  *  serialização compacta (rede + salvamento). Sem DOM.
  *  RaftView: as malhas (pisos juntos numa malha só; peças com cache).
  * ============================================================ */
+import { hasProp2, prop2 } from './props2';
 import * as THREE from 'three';
 import { bagAdd, MAX_LV, PIECE, PIECES, type Bag, type ItemId, type PieceDef, type PK } from './data';
 import { CELL, CHEST, DECK, FLOOR_H, MAT, RAFT_CHEST, armorGeo, chestGeos, flameTexture, floorGeo, foundationGeo, fasciaGeo, headGeo, initMats, linkGeo, merge, pieceGeo, roofGeo, sph, stairsGeo, box, cyl } from './models';
@@ -774,7 +775,11 @@ export class RaftView {
       }
       default: {
         const lv = p.k === 'fire' ? (p.d?.lv ?? 1) : 0;
-        mesh(cachedGeo(`${p.k}${lv}`, () => pieceGeo(p.k, lv)), p.k === 'flag' || p.k === 'purifier' || p.k === 'fire' || p.k === 'desal' || p.k === 'greenhouse' || p.k === 'cannon' || p.k === 'turret' ? MAT.vc : MAT.wood);
+        const oldMat = p.k === 'flag' || p.k === 'purifier' || p.k === 'fire' || p.k === 'desal' || p.k === 'greenhouse' || p.k === 'cannon' || p.k === 'turret' ? MAT.vc : MAT.wood;
+        // objeto refeito (kit de modelagem comum): de perto o novo; de longe o antigo
+        const np = hasProp2(p.k) ? prop2(p.k, () => new THREE.Mesh(cachedGeo(`${p.k}${lv}`, () => pieceGeo(p.k, lv)), oldMat)) : null;
+        if (np) g.add(np);
+        else mesh(cachedGeo(`${p.k}${lv}`, () => pieceGeo(p.k, lv)), oldMat);
       }
     }
     if (p.k === 'fire') {

@@ -54,7 +54,7 @@ export interface JgWorld {
   isles?: Record<number, { d: number[]; k?: 1; q?: 1 }>;
   boats?: import('./boats').BoatSave[];
   /** baús boiando: [id, tipo, x, z, itens, moedas] */
-  dch?: [number, number, number, number, Bag, number][];
+  dch?: [number, number, number, number, Bag, number, number?][];
   /** chefes derrotados (dia) */
   boss?: Record<string, number>;
   target?: number;
