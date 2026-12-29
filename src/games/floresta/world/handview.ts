@@ -12,7 +12,6 @@ import { itemHeld, isTool3 } from './itemobj';
 import { ITEM } from './items';
 
 const NEAR = 0.45;
-const HALF = Math.PI / 2;
 type Mode = 'tool' | 'palm' | 'fist' | 'swim';
 
 export class HandView {
@@ -68,8 +67,8 @@ export class HandView {
     const r = this.anim.rot;
     if (this.mode === 'tool') {
       const k = it!.tool!;
-      // o fio (+x) vai para a frente e um pouco para dentro; a pá mostra a concha
-      const turn = k === 'shovel' ? 0.35 : k === 'sling' ? 0.25 : k === 'rod' ? 0.2 : HALF - 0.42;
+      // o fio (+x) vai para a frente e para dentro, mostrando a cara do desenho
+      const turn = k === 'sling' ? 0.25 : k === 'rod' ? 0.2 : 0.92;
       m!.rotation.set(0, turn, 0);
       const flat = k === 'rod';
       r[0] = flat ? -0.75 : k === 'sword' ? -0.32 : -0.24;

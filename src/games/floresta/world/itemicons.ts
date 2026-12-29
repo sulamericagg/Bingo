@@ -6,35 +6,19 @@
 import { ITEM, type ItemDef } from './items';
 
 const INK = '#2a0b5c';
-const cache = new Map<string, string>();
-let cv: HTMLCanvasElement | null = null;
 
-export function iconURL(id: string): string {
-  let u = cache.get(id);
-  if (u) return u;
+/** desenho antigo de 64×64 num canvas próprio (null = item sem desenho) */
+export function iconCanvas(id: string): HTMLCanvasElement | null {
   const d = ITEM.get(id);
-  if (!d) return '';
-  if (d.iconUrl) {
-    u = d.iconUrl();
-    if (u) cache.set(id, u);
-    return u;
-  }
-  if (!cv) {
-    cv = document.createElement('canvas');
-    cv.width = cv.height = 64;
-  }
-  const x = cv.getContext('2d')!;
-  x.clearRect(0, 0, 64, 64);
-  x.save();
-  x.lineJoin = 'round';
-  x.lineCap = 'round';
+  if (!d) return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d')!;
+  x.lineJoin = x.lineCap = 'round';
   x.lineWidth = 4;
   x.strokeStyle = INK;
   draw(x, d);
-  x.restore();
-  u = cv.toDataURL();
-  cache.set(id, u);
-  return u;
+  return c;
 }
 
 function shine(x: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {

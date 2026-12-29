@@ -15,7 +15,7 @@
  *    ←/→ trocam de aba, Esc/I/E/Tab fecham; rodinha troca a casa da barra
  * ============================================================ */
 import { t } from '../../../i18n';
-import { ITEM, ITEMS, RECIPES, cost, gridOf, itemName, layout, matchGrid, stationsFor, type Cat, type Recipe, type Station } from './items';
+import { ITEM, ITEMS, RECIPES, cost, gridOf, itemName, later, layout, matchGrid, stationsFor, type Cat, type ItemDef, type Recipe, type Station } from './items';
 import { itemImg } from './itemobj';
 import { Furnace, HOTBAR, Inventory, Slots, maxStack, type Stack } from './inv';
 
@@ -798,9 +798,10 @@ export class InvScreen {
     const cats = TABS.find((x) => x.k === this.tab)?.cats ?? null;
     const q = fold(this.q);
     // buscando, a aba não esconde nada: procura em tudo
-    const pass = (it: { cat: Cat; name: () => string }): boolean => (q ? fold(it.name()).includes(q) : !cats || cats.includes(it.cat));
+    const pass = (it: ItemDef): boolean => !later(it) && (q ? fold(it.name()).includes(q) : !cats || cats.includes(it.cat));
     this.first = {};
     let list = '';
+    let rest = '';
     if (o.creative) {
       for (const it of ITEMS) {
         if (!pass(it)) continue;
@@ -831,8 +832,12 @@ export class InvScreen {
         seen.add(key);
         if (this.first.rec === undefined && have) this.first.rec = i;
         const where = can ? '' : ` <small style="opacity:.7">(${this.stName(rc.st)})</small>`;
-        list += `<div class="mi-rec ${have ? 'ok' : ''}" data-a="rec:${i}">${itemImg(rc.out, 26)}<span class="nm">${it.name()}${rc.n > 1 ? ' ×' + rc.n : ''}${where}</span><span class="ing">${ing}</span></div>`;
+        const row = `<div class="mi-rec ${have ? 'ok' : ''}" data-a="rec:${i}">${itemImg(rc.out, 26)}<span class="nm">${it.name()}${rc.n > 1 ? ' ×' + rc.n : ''}${where}</span><span class="ing">${ing}</span></div>`;
+        // o que já dá para fazer vem primeiro
+        if (have) list += row;
+        else rest += row;
       }
+      list += rest;
     }
     return list || `<div style="opacity:.7;font-size:12px;grid-column:1/-1">${q ? t('mundo.noFind', 'Nada com esse nome') : t('mundo.noRec', 'Nada aqui ainda')}</div>`;
   }

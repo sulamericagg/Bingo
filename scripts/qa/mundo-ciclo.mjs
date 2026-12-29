@@ -9,6 +9,22 @@ let bad = 0;
 const T0 = Date.now();
 const ok = (n, v, d = '') => { if (!v) bad++; console.log(`${v ? '✓' : '✗'} [${((Date.now() - T0) / 1000) | 0}s] ${n}${d !== '' ? '  (' + d + ')' : ''}`); return v; };
 const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true });
+if (!process.env.SO_CICLO) {
+  // aparência dos itens: bloco = miniatura 3D; ferramenta, comida e matéria = miniatura de pixel. Mão, barra, mochila e chão, de perto
+  const q = await ctx.newPage();
+  q.on('pageerror', (e) => ok('itens: sem erro de página', false, e.message.slice(0, 300)));
+  await q.goto(`${BASE}scripts/dev/mundo.html?debug&mode=sobrevivencia&tier=2&x=0&z=14&seed=20261110`);
+  await q.waitForFunction(() => window.game?.time > 0.5, null, { timeout: 120000 });
+  await q.evaluate(() => { const g = window.game, s = g.sb.inv.s; g.sb.dayT = 0.42; s.fill(null); ['axe_pedra', 'sword_ferro', 'pick_cobre', 'fruta', 'terra', 'pedra', 'bancada', 'tora', 'tocha', 'cenoura', 'carvao', 'barra_ouro', 'tabua', 'vara', 'pao', 'shovel_cristal', 'cama', 'la', 'areia'].forEach((id, i) => (s[i] = { id, n: ITEMN(id) })); function ITEMN(id) { return /_|vara/.test(id) && !/barra/.test(id) ? 1 : 12; } g.sb.hot.refresh(); });
+  await q.waitForTimeout(6000);
+  for (const [n, i] of [['machado', 0], ['espada', 1], ['fruta', 3], ['terra', 4], ['bancada', 6]]) { await q.evaluate((i) => { window.game.sb.select(i); window.game.tPitch = window.game.pitch = -0.1; }, i); await q.waitForTimeout(1800); await q.screenshot({ path: `${out}/item-mao-${n}.png` }); }
+  await q.evaluate(async () => { const g = window.game; g.tPitch = g.pitch = -0.55; ['axe_ferro', 'fruta', 'pick_ouro', 'terra', 'pedra', 'tora', 'carvao', 'bancada'].forEach((id, i) => { const a = g.yaw + (i - 3.5) * 0.2; g.sb.fx.drop(id, g.px - Math.sin(a) * 2.9, g.py + 1, g.pz - Math.cos(a) * 2.9, () => {}); }); });
+  await q.waitForTimeout(3500);
+  await q.screenshot({ path: `${out}/item-chao.png` });
+  await q.evaluate(() => window.game.sb.openInv()); await q.waitForTimeout(5000); await q.screenshot({ path: `${out}/item-mochila.png` });
+  await q.close();
+  console.log('itens fotografados');
+}
 const page = await ctx.newPage();
 page.on('pageerror', (e) => ok('sem erro de página', false, e.message.slice(0, 300)));
 page.on('console', (m) => (m.type() === 'error' || m.text().startsWith('[mundo]')) && !/Failed to load|net::/.test(m.text()) && console.log('console:', m.text().slice(0, 300)));
