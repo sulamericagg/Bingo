@@ -153,6 +153,73 @@ beachWet(materialDaAreia, mar);                // areia úmida até onde a onda 
 - **Espuma com teto:** a crista decide onde há espuma e o ruído decide a forma (renda); a cor da espuma e o
   brilho do sol têm teto para o bloom não fazer deles um clarão branco.
 
+### Pista e piso: sem repetição, molhado, retrorrefletor (`surface.ts`)
+
+```ts
+// asfalto (ou calçada, terra batida, pedra): sem padrão repetido e com molhado/poça que espelha o céu
+const asfalto = groundSurface(pbrMaterial('asphalt', env.quality), env.quality, env.sky, env.ground);
+// terreno misturado: o remendo só vale onde a máscara GLSL manda (ex.: o `gRoad` da pista)
+groundSurface(materialDoTerreno, env.quality, env.sky, env.ground, { mask: 'gRoad', puddles: 0.3 });
+// env.ground.wet (0..1) sobe sozinho com a chuva do clima (~25 s) e seca em ~2 min; o jogo pode escrever nele
+env.ground.wet.value = 1;
+
+// faixa, placa, tacha, balizador, colete: devolvem o farol para quem ilumina (até 4 faróis na cena)
+const placa = retro(new THREE.MeshLambertMaterial({ map }));        // ou retro(mat, 'trechoGLSL 0..1')
+setRetroLight(0, posDoFarol, direcaoDoFacho, 1);                    // todo quadro; força 0 = apagado
+```
+
+| Nível | Custo do `groundSurface` |
+|---|---|
+| Mínimo | nenhuma leitura de textura a mais (variação larga por conta; poça lê a tabela do céu 32×32 só onde há poça) |
+| Baixo–Alto | +1 leitura por mapa (cor; no Standard também normal e rugosidade) para tirar a repetição |
+
+`retro` não usa luz do three: são ~20 operações por pixel do material, só nos objetos que o receberam.
+`src/3d/road/retro.ts` (um farol) continua valendo; o do gfx é o mesmo cálculo com até 4 faróis.
+
+### Vidro molhado e retrovisor (`glass.ts`) — para-brisa, porta, espelho
+
+```ts
+// malha do vidro com UV 0..1 no painel (v para cima). Um por vidro.
+const parabrisa = createWetGlass(malha, {
+  quality: env.quality, sky: env.sky, size: [2.3, 0.95],          // metros: gota redonda e arco certo
+  wind: [0, 1],                                                    // para onde a velocidade empurra a água, em UV
+  wipers: [{ pivot: [0.24, -0.05], r0: 0.14, r1: 0.9 }],           // até 2; raios em fração da ALTURA
+});
+const porta = createWetGlass(malhaPorta, { quality: env.quality, sky: env.sky, size: [0.92, 0.62], wind: [-1, 0] });
+
+// por quadro
+parabrisa.rain = chuva01; parabrisa.speed = metrosPorSegundo;
+parabrisa.fog = 1; parabrisa.ac = arLigado ? 1 : 0;                // embaça por dentro; o ar limpa de baixo para cima
+parabrisa.wiper(anguloDaPalheta, 0);                               // radianos no plano do vidro, a partir de +u
+porta.window(aberto01);                                            // 0 fechado … 1 todo dentro da porta
+parabrisa.update(dt, renderer); porta.update(dt, renderer);
+env.render();
+glassCapture(renderer, env.quality);                               // Médio/Alto: imagem que as gotas refratam
+
+// retrovisores: um redesenhado por quadro, alternando
+const espelhos = new Mirrors(env.quality);
+const i = espelhos.add(malhaEspelho, { fov: 34, hide: [cabinePorDentro] });
+createWetGlass(malhaEspelho, { quality: env.quality, sky: env.sky, back: espelhos.texture(i) });
+espelhos.update(renderer, scene, camera);                          // antes de env.render()
+```
+
+O que acontece sozinho: a chuva carimba gotas no mapa de água; a gota que passa do que o vidro segura corre
+(gravidade + vento da velocidade), engole as do caminho e deixa filme e contas; o limpador apaga o setor que a
+palheta varreu, deixa filete no arco de fora e a linha de água onde para; o vidro da porta perde as gotas grossas
+só na parte que entrou na porta e fica com umidade fina em degradê; tudo seca devagar (`dry` acelera).
+
+| Nível | Mapa de água (para-brisa 2,4:1) | Gota | Espelho |
+|---|---|---|---|
+| Mínimo | 256×128 | desenhada (lente céu/chão), sem ler a tela, 3 leituras do mapa | desligado (`enabled = false`: mostra a última imagem) |
+| Baixo | 256×128 | desenhada, 5 leituras | 256×128, 1 por quadro |
+| Médio | 384×192 | refração da tela (quadro anterior) | 256×128, 1 por quadro |
+| Alto | 512×256 | refração da tela | 384×192, 1 por quadro |
+
+Custo fixo por vidro: 1 passe de simulação do tamanho do mapa a cada 1/20 s (não por quadro) e 1 desenho
+transparente. `glassCapture` é 1 cópia da tela por quadro (só Médio/Alto). Página de teste: `dev-glass.html`;
+QA: `scripts/qa/glass.mjs`. Limites: a água não passa de um vidro para o outro; a gota não tem sombra nem
+desfoca o fundo; no Mínimo a gota não mostra a cena de verdade.
+
 ### Barcos: a mesma onda na física, casco sem mar dentro, água que reage
 
 ```ts
