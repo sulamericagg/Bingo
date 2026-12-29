@@ -67,7 +67,7 @@ export function palete(b: Mb, x: number, y: number, z: number, tipo: number, ry 
       b.fine(() => b.use(S.plastic, 0xd8c79c).box(1.16, 1.28, 0.05, 0, 0.78, 0.0, 0).box(0.05, 1.28, 0.97, 0, 0.78, 0, 0));
     } else if (tipo === 1) {
       for (let k = 0; k < (b.far ? 1 : 5); k++) for (const q of [-0.26, 0.26]) b.use(S.plastic, [0xe6dcc2, 0xd4c8a6, 0xddd2b2][(k + (q > 0 ? 1 : 0)) % 3]).box(k % 2 ? 1.05 : 1.12, b.far ? 1.05 : 0.23, 0.5, 0, b.far ? 0.66 : 0.26 + k * 0.215, q, b.far ? 0 : 0.1);
-    } else for (const [q, r, c] of [[-0.3, -0.24, 0x2a5f9e], [0.3, -0.24, 0x2a5f9e], [-0.3, 0.25, 0xb23a2a], [0.3, 0.25, 0x2a5f9e]] as const) b.use(S.paint, c).lathe([[0, 0.14], [0.28, 0.14], [0.29, 0.43], [0.305, 0.45], [0.29, 0.47], [0.29, 0.72], [0.305, 0.74], [0.29, 0.76], [0.29, 1.02], [0.25, 1.02], [0, 1.0]], 'y', q, 0, r, b.lo ? 9 : 16);
+    } else for (const [q, r, c] of [[-0.3, -0.24, 0x2a5f9e], [0.3, -0.24, 0x2a5f9e], [-0.3, 0.25, 0xb23a2a], [0.3, 0.25, 0x2a5f9e]] as const) b.use(S.paint, c).lathe([[0, 0.14], [0.28, 0.14], [0.29, 0.43], [0.305, 0.45], [0.29, 0.47], [0.29, 0.72], [0.305, 0.74], [0.29, 0.76], [0.29, 1.02], [0.25, 1.02], [0, 1.0]], 'y', q, 0, r, b.lo ? 20 : 16);
   }, 0, ry);
 }
 
@@ -145,7 +145,7 @@ export const modulo = (v: number, cor: number, cor2: number, parede = 0xd8d4c8):
     if (!b.far) for (const x of [-3, 3]) teto(x - 0.45, x + 0.45, 2, 0xdfe6de, 0.035);
     if (v % 2 === 0) {
       const y = BEIRAL + ARCO + 0.08;
-      b.use(S.steel, 0xb8bdc0).lathe([[0.42, -0.1], [0.42, 0.25], [0.5, 0.28], [0.62, 0.55], [0.5, 0.86], [0.12, 0.98], [0, 0.98]], 'y', 0, y, -7, b.lo ? 8 : 16);
+      b.use(S.steel, 0xb8bdc0).lathe([[0.42, -0.1], [0.42, 0.25], [0.5, 0.28], [0.62, 0.55], [0.5, 0.86], [0.12, 0.98], [0, 0.98]], 'y', 0, y, -7, b.lo ? 18 : 16);
       b.fine(() => {
         b.use(S.steel, 0x7f868a);
         for (let i = 0; i < 14; i++) b.box(0.03, 0.5, 0.05, Math.cos(i * 0.449) * 0.6, y + 0.56, -7 + Math.sin(i * 0.449) * 0.6, 0, 0, -i * 0.449);
@@ -269,7 +269,7 @@ export const escritorio = (cor: number): THREE.Group =>
     b.use(S.paint, 0x2b3034).box(0.07, 2.5, 0.1, -0.6, 1.4, 4.06, 0).box(2.1, 0.08, 0.1, -0.6, 2.66, 4.06, 0);
     b.use(S.paint, cor).box(5, 0.22, 2.4, -0.6, 3.05, 5, b.lo ? 0 : 0.03);
     b.use(S.steel, 0x9aa0a4);
-    for (const x of [-2.8, 1.6]) b.cyl(0.07, 2.9, 'y', x, 1.55, 5.9, b.lo ? 6 : 10, 0);
+    for (const x of [-2.8, 1.6]) b.cyl(0.07, 2.9, 'y', x, 1.55, 5.9, b.lo ? 16 : 10, 0);
     if (!b.far) {
       b.use(S.paint, esc(cor, 0.8));
       for (let i = 0; i < 9; i++) b.box(0.1, 1.9, 0.5, -2.2 + i * 0.95, 5, 4.35, 0);
@@ -277,7 +277,7 @@ export const escritorio = (cor: number): THREE.Group =>
     }
     b.use(S.concrete, 0xcfc9bb).box(8.9, 0.5, 8.3, 1.55, 6.75, 0, 0);
     b.use(S.concrete, 0x8d877b).box(8.4, 0.06, 7.8, 1.55, 6.82, 0, 0);
-    b.use(S.plastic, 0x2f6fa8).lathe([[0, 6.85], [0.75, 6.85], [0.85, 7.9], [0.9, 7.94], [0.6, 8.2], [0, 8.25]], 'y', 3.6, 0, -1.8, b.lo ? 10 : 18);
+    b.use(S.plastic, 0x2f6fa8).lathe([[0, 6.85], [0.75, 6.85], [0.85, 7.9], [0.9, 7.94], [0.6, 8.2], [0, 8.25]], 'y', 3.6, 0, -1.8, b.lo ? 22 : 18);
     b.use(S.steel, 0x9aa0a4).cyl(0.05, 5, 'y', -5.2, 9.8, 0, 6, 0);
   }, 64, 0.12);
 /** guarita com cancela levantada, zebrado e cones */
@@ -309,8 +309,8 @@ export const guarita = (cor: number): THREE.Group =>
   }, 50, 0.1);
 export function cone(b: Mb, x: number, z: number, y = 0): void {
   b.use(S.plastic, 0x2a2a2a).box(0.38, 0.04, 0.38, x, y + 0.02, z, 0);
-  b.use(S.plastic, 0xe0581c).lathe([[0.15, y + 0.04], [0.03, y + 0.7], [0, y + 0.7]], 'y', x, 0, z, b.lo ? 7 : 12);
-  b.use(S.plastic, 0xf2eee2).lathe([[0.115, y + 0.26], [0.09, y + 0.4]], 'y', x, 0, z, b.lo ? 7 : 12);
+  b.use(S.plastic, 0xe0581c).lathe([[0.15, y + 0.04], [0.03, y + 0.7], [0, y + 0.7]], 'y', x, 0, z, b.lo ? 16 : 12);
+  b.use(S.plastic, 0xf2eee2).lathe([[0.115, y + 0.26], [0.09, y + 0.4]], 'y', x, 0, z, b.lo ? 16 : 12);
 }
 /** muro de placa com pilar, chapim e arame no alto: pedaços [x0, z0, x1, z1] numa peça só; `grade` = gradil baixo de ferro */
 export const cerco = (l: [number, number, number, number, 'muro' | 'grade'][], cor: number): THREE.Group =>
@@ -531,17 +531,35 @@ export function semi(b: Mb, cor: number, lona: boolean): void {
   const L = z1 - z0;
   const zc = (z0 + z1) / 2;
   b.mud = { y0: 0.3, y1: 2, k: 0.4 };
-  b.use(lona ? [0.75, 0, 0.12, 0.05] : [0.42, 0.55, 0.12, 0.05], cor).box(2.56, 2.75, L, 0, 2.62, zc, b.lo ? 0 : 0.03);
-  b.mud = null;
+  b.use(lona ? [0.75, 0, 0.12, 0.05] : [0.42, 0.35, 0.12, 0.05], cor).box(2.54, 2.72, L, 0, 2.62, zc, b.lo ? 0 : 0.03);
   if (!b.far) {
-    const n = b.lo ? 9 : lona ? 14 : 32;
-    b.use(lona ? S.plastic : [0.42, 0.6, 0.1, 0.05], lona ? esc(cor, 0.72) : esc(cor, 0.9)).both(() => {
-      for (let i = 0; i <= n; i++) b.box(0.03, 2.6, lona ? 0.05 : 0.07, 1.29, 2.62, z0 + 0.1 + (i * (L - 0.2)) / n, 0);
+    const n = b.lo ? 20 : 40;
+    if (lona) {
+      // sider: a lona faz barriga entre as fitas de amarrar
+      b.use([0.75, 0, 0.12, 0.05], cor).both(() => b.surf((u, v) => [1.275 + 0.035 * Math.abs(Math.sin(u * Math.PI * 14)) * Math.sin(v * Math.PI), 1.42 + v * 2.42, z0 + 0.06 + u * (L - 0.12)], b.lo ? 42 : 112, b.lo ? 2 : 5, { flip: true }));
+      b.use(S.plastic, 0x1d2022).both(() => { for (let i = 0; i <= 14; i++) b.box(0.014, 2.5, 0.05, 1.285, 2.6, z0 + 0.06 + (i * (L - 0.12)) / 14, 0).box(0.03, 0.12, 0.07, 1.3, 1.42, z0 + 0.06 + (i * (L - 0.12)) / 14, 0); });
+    } else b.use([0.42, 0.45, 0.1, 0.05], esc(cor, 0.93)).both(() => { for (let i = 0; i <= n; i++) b.box(0.036, 2.5, 0.1, 1.28, 2.62, z0 + 0.1 + (i * (L - 0.2)) / n, 0); });
+    b.mud = null;
+    // traseira: batente, duas portas, quatro varões com punho e trinco, dobradiças, luzes de cima
+    b.use([0.45, 0.6, 0.15, 0.05], 0xbfc4c6).box(2.6, 0.14, 0.08, 0, 3.98, z0 - 0.02, 0).box(2.6, 0.16, 0.1, 0, 1.26, z0 - 0.02, 0).both(() => b.box(0.1, 2.8, 0.08, 1.25, 2.62, z0 - 0.02, 0));
+    b.use(S.rubber, 0x17191a).box(0.03, 2.56, 0.012, 0, 2.62, z0 - 0.008, 0);
+    b.both(() => {
+      b.use([0.4, 0.85, 0.12, 0], 0xb9bfc2);
+      for (const x of [0.28, 0.86]) {
+        b.cyl(0.02, 2.62, 'y', x, 2.62, z0 - 0.05, b.lo ? 16 : 10, 0).box(0.34, 0.045, 0.03, x - 0.13, 1.95, z0 - 0.075, 0).box(0.07, 0.11, 0.05, x - 0.28, 1.95, z0 - 0.05, 0);
+        for (const y of [1.4, 3.84]) b.box(0.09, 0.08, 0.05, x, y, z0 - 0.05, 0);
+      }
+      for (const y of [1.55, 2.25, 2.95, 3.65]) b.box(0.15, 0.09, 0.04, 1.17, y, z0 - 0.04, 0);
+      b.light(0xc4281c, 0.4).box(0.14, 0.07, 0.03, 1.12, 3.98, z0 - 0.07, 0);
+      // faixa refletiva na lateral e atrás
+      for (let i = 0; i < 16; i++) b.light(i % 2 ? 0xf2efe6 : 0xc4281c, 0.22).box(0.012, 0.055, 0.3, 1.335, 1.32, z0 + 0.6 + i * 0.8, 0);
+      for (let i = 0; i < 4; i++) b.light(i % 2 ? 0xf2efe6 : 0xc4281c, 0.22).box(0.3, 0.055, 0.012, 0.15 + i * 0.31, 1.26, z0 - 0.076, 0);
+      // proteção lateral
+      b.use(S.steel, 0xb4b9bc).box(0.04, 0.1, 3.6, 1.2, 0.98, -4.6, 0).box(0.04, 0.1, 3.6, 1.2, 0.68, -4.6, 0);
     });
-    // portas de trás com ferragem
-    b.use(S.steel, 0x8b9196);
-    for (const x of [-0.9, -0.35, 0.35, 0.9]) b.cyl(0.025, 2.6, 'y', x, 2.62, z0 - 0.04, 6, 0);
+    b.use(S.plastic, 0xf0eee6).box(0.42, 0.13, 0.012, 0, 0.92, z0 - 0.03, 0).decal('plate', 0.4, 0.13, 0, 0.92, z0 - 0.038, Math.PI);
   }
+  b.mud = null;
   b.use([0.45, 0.5, 0.2, 0.1], 0xc9cccb).both(() => b.box(0.08, 0.16, L, 1.29, 3.96, zc, 0).box(0.08, 0.2, L, 1.29, 1.3, zc, 0));
   b.use(S.iron, 0x2b2e31).both(() => b.box(0.14, 0.34, L - 1, 0.5, 1.05, zc - 0.4, 0));
   b.box(2.4, 0.16, 0.12, 0, 0.62, z0 + 0.1, 0);
@@ -550,13 +568,13 @@ export function semi(b: Mb, cor: number, lona: boolean): void {
   for (const z of [-8, -9.25, -10.5]) {
     const r = 0.52;
     b.both(() => {
-      b.use(S.rubber, 0x1a1b1c).lathe([[0.28, -0.29], [r - 0.05, -0.29], [r, -0.24], [r, 0.24], [r - 0.05, 0.29], [0.28, 0.29]], 'x', 0.98, r, z, b.lo ? 12 : 22);
-      b.use(S.steel, 0xb4b8ba).lathe([[0.29, 0.27], [0.24, 0.12], [0.1, 0.14], [0.09, 0.24], [0, 0.24]], 'x', 0.98, r, z, b.lo ? 10 : 18);
+      b.use(S.rubber, 0x1a1b1c).lathe([[0.28, -0.29], [r - 0.05, -0.29], [r, -0.24], [r, 0.24], [r - 0.05, 0.29], [0.28, 0.29]], 'x', 0.98, r, z, b.lo ? 27 : 22);
+      b.use(S.steel, 0xb4b8ba).lathe([[0.29, 0.27], [0.24, 0.12], [0.1, 0.14], [0.09, 0.24], [0, 0.24]], 'x', 0.98, r, z, b.lo ? 22 : 18);
     });
     b.use(S.iron, 0x2b2e31).cyl(0.07, 1.7, 'x', 0, r, z, 7, 0);
   }
   b.use(S.plastic, 0x1f2123).both(() => b.box(0.6, 0.5, 0.03, 0.95, 0.62, -11.35, 0));
-  if (!b.far) for (const s of [1, -1]) b.light(0xc4281c, 0.35).box(0.42, 0.13, 0.04, s * 0.95, 0.66, z0 + 0.03, 0);
+  if (!b.far) for (const s of [1, -1]) b.use(S.plastic, 0x17191a).box(0.52, 0.18, 0.05, s * 0.93, 0.9, z0 + 0.0, 0).light(0xc4281c, 0.35).box(0.26, 0.13, 0.03, s * 1.03, 0.9, z0 - 0.03, 0).light(0xf0941c, 0.35).box(0.1, 0.13, 0.03, s * 0.82, 0.9, z0 - 0.03, 0);
 }
 
 /* ------------------------------ piso ------------------------------ */

@@ -19,6 +19,9 @@ export interface Opening {
   hx: number;
   /** sem vidro */
   bare?: boolean;
+  /** vidro deste vão com cor e transparência próprias */
+  cor?: number;
+  alfa?: number;
 }
 export interface HullOpts {
   /** contorno lateral [z, y][] (anti-horário com z para a direita), já arredondado */
@@ -38,6 +41,8 @@ export interface HullOpts {
   /** janelas do lado +x e do lado −x */
   left?: P2[][];
   right?: P2[][];
+  /** recortes sem vidro no lado −x (vão de porta) */
+  vaos?: P2[][];
   open?: Opening[];
   glass?: number;
   glassA?: number;
@@ -183,7 +188,7 @@ export function hull(b: Mb, o: HullOpts): void {
         sx > 0 ? b.quad(a0, a1, c1, c0) : b.quad(a0, c0, c1, a1);
       }
       if (!op.bare) {
-        b.glass(o.glass ?? 0x9fc4cc, o.glassA ?? 0.16);
+        b.glass(op.cor ?? o.glass ?? 0x9fc4cc, op.alfa ?? o.glassA ?? 0.16);
         flat(-op.hx, op.hx, inG, 1);
       }
     }
@@ -275,15 +280,16 @@ export function hull(b: Mb, o: HullOpts): void {
       return [cx + (v[0] - cx) * k, cy + (v[1] - cy) * k] as P2;
     });
   };
-  for (const [sx, wins0] of [[1, o.left ?? []], [-1, o.right ?? []]] as [number, P2[][]][]) {
+  for (const [sx, wins0] of [[1, o.left ?? []], [-1, [...(o.right ?? []), ...(o.vaos ?? [])]]] as [number, P2[][]][]) {
     const wins = wins0.map(fit);
+    const abertos = sx < 0 ? (o.vaos?.length ?? 0) : 0;
     b.use(sf, o.color);
     plate(insets[arcN], wins, sx * hw, sx, 'out');
     if (!b.far) {
       b.use(lining, inner, lk);
       plate(in0, wins, sx * (hw - t), -sx, 'in');
     }
-    for (const w0 of wins) {
+    for (const [iw, w0] of wins.entries()) {
       const w = area(w0) > 0 ? w0 : w0.slice().reverse();
       b.use(S.rubber, seal);
       for (let i = 0; i < w.length && !b.far; i++) {
@@ -301,6 +307,7 @@ export function hull(b: Mb, o: HullOpts): void {
       }
       // moldura fina de borracha por fora
       b.fine(() => ring(b, w, sx * (hw + 0.004), sx, 0.022));
+      if (iw >= wins.length - abertos) continue;
       b.glass(o.glass ?? 0x9fc4cc, o.glassA ?? 0.16);
       plate(w, [], sx * (hw - t * 0.55), sx, 'glass');
     }
