@@ -109,7 +109,7 @@ uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tPart; uni
 uniform vec2 uTexel; uniform float uBloom; uniform float uExposure; uniform float uVignette; uniform float uTime; uniform float uGain;
 uniform mat4 uProjInv; uniform mat4 uCamWorld; uniform vec3 uSunDir; uniform vec3 uSunFog; uniform float uFogD; uniform float uNear; uniform float uFar;
 #if HEAT == 1
-uniform vec4 uHeat[4];
+uniform vec4 uHeat[4]; uniform float uMirage;
 #endif
 varying vec2 vUv;
 float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -138,6 +138,18 @@ void main(){
     float m = exp(-dq.x * dq.x) * smoothstep(-0.6, 0.3, dq.y) * exp(-max(dq.y, 0.0) / 3.2);
     float ph = dq.y * 9.0 - uTime * 7.0 + sin(dq.x * 5.0 + uTime * 3.1) * 1.6;
     sUv += vec2(sin(ph), 0.35 * cos(ph * 1.3 + 1.0)) * m * hs.w * hs.z * 0.03 * vec2(1.0 / asp, 1.0);
+  }
+  // miragem (deserto, asfalto quente): o que está longe e rente ao chão treme em ondas que sobem
+  if (uMirage > 0.001) {
+    float mz = texture2D(tDepth, vUv).r;
+    float mvz = uNear * uFar / (uFar - mz * (uFar - uNear));
+    vec4 m4 = uProjInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
+    vec3 mvd = normalize(m4.xyz / m4.w);
+    float mdist = mvz / max(-mvd.z, 0.05);
+    float mwy = (mat3(uCamWorld) * mvd).y;
+    float mk = smoothstep(20.0, 85.0, mdist) * (1.0 - smoothstep(0.0, 0.075, abs(mwy + 0.012))) * uMirage;
+    float mph = vUv.y * 230.0 - uTime * 5.0 + sin(vUv.x * 37.0 + uTime * 1.7) * 2.0;
+    sUv += vec2(sin(mph) * 0.002, cos(mph * 0.7) * 0.0045) * mk;
   }
   #endif
   #if FXAA == 1
@@ -254,6 +266,11 @@ export class Post {
   private mMB: THREE.ShaderMaterial | null = null;
   private mFinal: THREE.ShaderMaterial;
   private heatOn = false;
+  /**
+   * Miragem de calor, 0..1: o que está longe (mais de ~20 m) e rente ao chão treme de leve. Para deserto e
+   * asfalto quente de dia. Só no Médio e no Alto; nos níveis sem pós não faz nada.
+   */
+  mirage = 0;
   private heatSrc: number[] = [];
   private prevVP = new THREE.Matrix4();
   private hasPrev = false;
@@ -280,7 +297,7 @@ export class Post {
     this.motionBlur = o.motionBlur ?? 0.55;
     this.dynamic = o.dynamic ?? true;
     this.bloomThreshold = o.bloomThreshold ?? 2.0;
-    this.heatOn = this.enabled && q.tier >= 3;
+    this.heatOn = this.enabled && q.tier >= 2;
     this.softScene = this.enabled && q.softParticles ? new THREE.Scene() : null;
     const soft = this.softScene ? 1 : 0;
     const g = new THREE.BufferGeometry();
@@ -315,6 +332,7 @@ export class Post {
         uNear: { value: 0.1 },
         uFar: { value: 500 },
         uHeat: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+        uMirage: { value: 0 },
       },
       { FXAA: q.fxaa ? 1 : 0, BLOOM: q.bloom ? 1 : 0, SOFT: soft, AERIAL: q.aerial ? 1 : 0, HEAT: this.heatOn ? 1 : 0 },
     );
@@ -399,7 +417,7 @@ export class Post {
   /** Desenha o quadro. `dt` em segundos (resolução dinâmica e animação do dither). */
   /**
    * Ar tremendo sobre uma fonte de calor neste quadro (fogo, lava, escapamento): ponto do mundo, raio (m) e
-   * força 0..1. Chame todo quadro; valem as 4 fontes mais perto. Só existe no Alto (nos outros é de graça).
+   * força 0..1. Chame todo quadro; valem as 4 fontes mais perto. Só no Médio e no Alto (nos outros é de graça).
    */
   heat(x: number, y: number, z: number, radius: number, strength = 1): void {
     if (this.heatOn && this.heatSrc.length < 80) this.heatSrc.push(x, y, z, radius, strength);
@@ -519,6 +537,7 @@ export class Post {
     // 5) final → tela
     if (this.heatOn) this.syncHeat(camera);
     const f = this.mFinal.uniforms;
+    f.uMirage.value = this.heatOn ? this.mirage : 0;
     f.tScene.value = src.texture;
     f.tBloom.value = this.mips[0]?.texture ?? null;
     f.tPart.value = this.rtPart?.texture ?? null;
