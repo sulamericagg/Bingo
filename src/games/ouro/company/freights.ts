@@ -6,6 +6,7 @@ import { success } from '../../../core/haptics';
 import { sfx } from '../../../3d/common/sfx';
 import { t } from '../../../i18n';
 import { speak } from '../../voo/voice';
+import { aboard } from '../body';
 import { CARGO, fora, paperOf, TOWNS, ufOf, type Job } from '../freight';
 import { cargoName, cargoPic } from './cargo3d';
 import { Feed } from './feed';
@@ -98,6 +99,8 @@ export class Freights implements Page {
   }
   show(): void {
     this.live = true;
+    // trocou de caminhão ou de carroceria: os valores mudam
+    for (const r of this.rows) r.key = '';
     this.d.garage.focus('capa');
     this.won();
     this.step(true);
@@ -110,6 +113,10 @@ export class Freights implements Page {
     if (!l) return;
     this.d.leave(l.job, l);
   }
+  /** quanto este caminhão recebe pelo frete */
+  private pay(j: Job): string {
+    return fmt(aboard(this.d.s.look, j).pay);
+  }
   private info(j: Job, key: string): string {
     return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small class="oe-way"><i>${I.box}${esc(cargoName(j.cargo))}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i class="oe-or"><s></s><span>${esc(TOWNS[j.from])}</span></i><i>${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
   }
@@ -117,7 +124,7 @@ export class Freights implements Page {
   private won(): void {
     const { won } = this.d.s.co;
     const was = this.wonEl.offsetHeight;
-    this.wonEl.innerHTML = won.map((j) => `<div class="oe-row won">${this.info(j, String(j.id))}<b class="oe-pay">${fmt(j.pay)}${COIN}</b><button class="oe-take" data-k="won" data-v="${j.id}">${esc(t('ouro.pick', 'Pegar'))}</button></div>`).join('') + this.longe();
+    this.wonEl.innerHTML = won.map((j) => `<div class="oe-row won">${this.info(j, String(j.id))}<b class="oe-pay">${this.pay(j)}${COIN}</b><button class="oe-take" data-k="won" data-v="${j.id}">${esc(t('ouro.pick', 'Pegar'))}</button></div>`).join('') + this.longe();
     // a lista cresceu em cima: rola junto para o que está debaixo do dedo não sair do lugar
     if (this.list.scrollTop > 0) this.list.scrollTop += this.wonEl.offsetHeight - was;
   }
@@ -128,13 +135,13 @@ export class Freights implements Page {
     const la = ufOf(j.from) === 'PA';
     const nome = la ? t('ouro.fora.tx', 'Transamazônica: terra, barro e balsa') : t('ouro.fora.sul', 'De volta ao Sul');
     const como = t('ouro.fora.como', 'O caminhão da empresa espera em {c}', { c: TOWNS[j.from] });
-    return `<div class="oe-fora${la ? '' : ' sul'}"><h5><b>${esc(nome)}</b><small>${esc(como)}</small></h5><div class="oe-row won">${this.info(j, 'fora')}<b class="oe-pay">${fmt(j.pay)}${COIN}</b><button class="oe-take" data-k="fora" data-v="fora">${esc(t('ouro.fora.ir', 'Ir para lá'))}</button></div></div>`;
+    return `<div class="oe-fora${la ? '' : ' sul'}"><h5><b>${esc(nome)}</b><small>${esc(como)}</small></h5><div class="oe-row won">${this.info(j, 'fora')}<b class="oe-pay">${this.pay(j)}${COIN}</b><button class="oe-take" data-k="fora" data-v="fora">${esc(t('ouro.fora.ir', 'Ir para lá'))}</button></div></div>`;
   }
   private fill(e: HTMLElement, l: Lot): void {
     const j = l.job;
     const tag = j.gold ? `<em class="oe-x2">${I.car}2x</em>` : j.crew && TOGETHER ? `<em class="oe-cr">${I.crew}<b></b></em>` : CARGO[j.cargo].escort ? `<em class="oe-x2">${I.car}</em>` : '';
     e.className = `oe-row lot${j.gold ? ' gold' : ''}`;
-    e.innerHTML = `${this.info(j, l.key)}<b class="oe-pay">${fmt(j.pay)}${COIN}</b>${tag}<button class="oe-take" data-k="take" data-v="${l.key}">${esc(t('ouro.pick', 'Pegar'))}</button><i class="oe-life"></i>`;
+    e.innerHTML = `${this.info(j, l.key)}<b class="oe-pay">${this.pay(j)}${COIN}</b>${tag}<button class="oe-take" data-k="take" data-v="${l.key}">${esc(t('ouro.pick', 'Pegar'))}</button><i class="oe-life"></i>`;
   }
   /** por que o frete saiu: outra pessoa, outra transportadora, ou o prazo venceu */
   private bye(r: Row): void {

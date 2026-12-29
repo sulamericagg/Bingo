@@ -7800,6 +7800,7 @@ export default {
   "ouro.c.motor": "Mesin",
   "ouro.c.combustivel": "Bahan bakar",
   "ouro.c.forno": "Tungku industri",
+  "ouro.nofit": "Muatan ini tidak muat di bak trukmu: kamu memakai trailer perusahaan.",
   "ouro.c.movel": "Sofa",
   "ouro.c.racao": "Pakan ternak",
   "ouro.c.remedio": "Obat",

@@ -171,7 +171,7 @@ function heap(b: Mb, w: number, z0: number, z1: number, y: number, up: number, c
   const nx = b.lo ? 8 : 22;
   const nz = b.lo ? 10 : 40;
   b.surf((u, v) => {
-    const s = v * 2 - 1;
+    const s = 1 - v * 2;
     const t = u;
     const n = rnd(Math.round(u * nz) * 57 + Math.round(v * nx)) - 0.5;
     const e = (1 - Math.abs(s) ** 2.4) * (1 - Math.abs(t * 2 - 1) ** 3.2);

@@ -7800,6 +7800,7 @@ export default {
   "ouro.c.motor": "Motores",
   "ouro.c.combustivel": "Combustible",
   "ouro.c.forno": "Horno industrial",
+  "ouro.nofit": "Esta carga no cabe en tu carrocería: vas con el remolque de la empresa.",
   "ouro.c.movel": "Sofás",
   "ouro.c.racao": "Pienso",
   "ouro.c.remedio": "Medicinas",

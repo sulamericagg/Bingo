@@ -7800,6 +7800,7 @@ export default {
   "ouro.c.motor": "Двигатели",
   "ouro.c.combustivel": "Топливо",
   "ouro.c.forno": "Промышленная печь",
+  "ouro.nofit": "Этот груз не помещается в кузов: поедете с прицепом компании.",
   "ouro.c.movel": "Диваны",
   "ouro.c.racao": "Корм",
   "ouro.c.remedio": "Лекарства",

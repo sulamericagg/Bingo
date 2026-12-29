@@ -7800,6 +7800,7 @@ export default {
   "ouro.c.motor": "Moteurs",
   "ouro.c.combustivel": "Carburant",
   "ouro.c.forno": "Four industriel",
+  "ouro.nofit": "Ce chargement ne tient pas sur ta carrosserie : tu pars avec la remorque de l'entreprise.",
   "ouro.c.movel": "Canapés",
   "ouro.c.racao": "Aliment pour bétail",
   "ouro.c.remedio": "Médicaments",
