@@ -461,3 +461,8 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - [ ] Abertura: pista realista, TEAM ROSS pintado no asfalto, a câmera foca, o nome sai do chão; escurece e vem a logo do Ouro Truck, em 3D, com carregamento animado. Logo no clima de jogo de caminhão, nossa (sem copiar marca).
 - [ ] Sem tela de carregamento no meio da viagem.
 - [ ] Vídeo com prêmio pronto para ligar; conta por e-mail e senha guardando o progresso; presente por código; ajustes à distância sem esperar a loja.
+
+### Ouro Truck: cidades de verdade (29/12, 16h)
+- **T9** O dono mandou 9 fotos de Rosário do Sul: o nosso trevo era o mesmo desenho repetido em toda cidade. Regra daqui em diante: nenhuma cidade entra no mapa sem o traçado real (OpenStreetMap) da entrada dela, comparado de cima com o satélite, e sem os marcos conhecidos (ponte, viaduto, letreiro, silos). Faixas, preferência e velocidade seguem o Código de Trânsito. Fotos em /home/user/ref-ouro/rosario. Frente: wip/cidade.
+- **T10** Nada atravessa o chão nem outra peça (pá da escavadeira). Teste automático no cenário e nas cargas.
+- **T11** Pórtico com placas por cima da pista: feito (portico.ts).
