@@ -1,0 +1,236 @@
+/* ============================================================
+ *  OURO TRUCK — PARADA NO POSTO. O caminhão encostou no pátio: aparecem poucos botões grandes e o resto da tela some.
+ *  Tudo é medido a partir da parada (`Stop`): serve para qualquer posto, em qualquer cidade.
+ *    game.ts cria com `new Posto({...})`, chama passo(dt) e pinta(dt, W, H) (verdadeiro = já desenhou) e fecha().
+ * ============================================================ */
+import './posto.css';
+import * as THREE from 'three';
+import { sfx } from '../../../3d/common/sfx';
+import type { Tier } from '../../../core/quality';
+import type { Stop } from '../../../3d/road/road';
+import { t } from '../../../i18n';
+import type { Drive } from '../drive';
+import type { Slot } from '../save';
+import { corpoDe, type Corpo } from './energia';
+import { eu } from './elenco';
+import { IC } from './icones';
+import { Pe } from './pe';
+import type { Lavagem } from './lavagem';
+
+export interface PostoO {
+  drive: Drive;
+  renderer: THREE.WebGLRenderer;
+  wrap: HTMLElement;
+  slot: Slot;
+  stop: Stop;
+  tier: Tier;
+  /** sujeira do cavalo: ler e gravar */
+  sujo(v?: number): number;
+  /** preço para completar (0 = tanque cheio) e encher */
+  bomba(): number;
+  enche(preco: number): void;
+  guarda(): void;
+  /** voltou para o volante */
+  sai(): void;
+}
+type Modo = 'menu' | 'pe' | 'lavar' | 'espera';
+/** uma tela que desenha por conta própria (lavagem, balcão, cozinha, sono) */
+export interface Tela {
+  quadro(dt: number, W: number, H: number): void;
+  fecha(): void;
+}
+const fmt = (n: number): string => Math.round(n).toLocaleString('pt-BR');
+/** ponto da porta da loja no posto: ao longo e para fora do eixo (places.ts) */
+export const LOJA = { along: -2.2, lat: 21.4 };
+
+export class Posto {
+  modo: Modo = 'menu';
+  pe: Pe | null = null;
+  lav: Lavagem | null = null;
+  tela: Tela | null = null;
+  readonly corpo: Corpo;
+  private menu = document.createElement('div');
+  private toque = document.createElement('div');
+  private acao = document.createElement('button');
+  private volta = document.createElement('button');
+  private morto = false;
+  private fazendo = false;
+  private visto = '';
+
+  constructor(readonly o: PostoO) {
+    this.corpo = corpoDe(o.slot);
+    this.menu.className = 'op-menu';
+    this.toque.className = 'op-joy';
+    this.toque.style.display = 'none';
+    this.acao.className = 'op-b op-acao vai';
+    this.acao.style.display = 'none';
+    this.volta.className = 'op-b op-volta';
+    this.volta.innerHTML = `${IC.seguir}<span>${t('ouro.p.seguir', 'Seguir viagem')}</span>`;
+    for (const b of [this.menu, this.acao, this.volta]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.volta.addEventListener('click', () => {
+      sfx.click();
+      this.recua();
+    });
+    this.menu.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-k]');
+      if (!b || b.disabled) return;
+      sfx.click();
+      void this.faz(b.dataset.k!);
+    });
+    this.acao.addEventListener('click', () => {
+      sfx.click();
+      void this.usa(this.acao.dataset.k ?? '');
+    });
+    o.wrap.append(this.toque, this.menu, this.acao, this.volta);
+    this.botoes();
+    // o corpo do motorista já vem vindo: "Descer" responde na hora
+    void this.chama();
+  }
+  private vindo: Promise<Pe | null> | null = null;
+  private chama(): Promise<Pe | null> {
+    this.vindo ??= (async () => {
+      const { drive, stop, tier } = this.o;
+      const p = await Pe.make(drive, stop, await eu(this.o.slot.firm?.face ?? -1), tier, this.toque);
+      if (this.morto) return p.dispose(), null;
+      return (this.pe = p);
+    })();
+    return this.vindo;
+  }
+  private botoes(): void {
+    const g = this.o.bomba();
+    const l: [keyof typeof IC, string, string?, boolean?][] = [
+      ['descer', t('ouro.p.descer', 'Descer')],
+      ['abastecer', t('ouro.fill', 'Abastecer'), g ? `R$ ${fmt(g)}` : t('ouro.p.cheio', 'cheio'), !g],
+      ['lavar', t('ouro.p.lavar', 'Lavar')],
+    ];
+    this.menu.innerHTML = l.map(([k, n, sub, off]) => `<button class="op-b" data-k="${k}"${off ? ' disabled' : ''}>${IC[k]}<span>${n}</span>${sub ? `<small>${sub}</small>` : ''}</button>`).join('');
+  }
+  private poe(m: Modo): void {
+    this.modo = m;
+    this.menu.classList.toggle('some', m !== 'menu');
+    this.toque.style.display = m === 'pe' ? '' : 'none';
+    this.acao.style.display = 'none';
+    this.visto = '';
+    this.volta.style.display = m === 'espera' ? 'none' : '';
+    const rot = m === 'menu' ? t('ouro.p.seguir', 'Seguir viagem') : t('ouro.p.voltar', 'Voltar');
+    this.volta.innerHTML = `${m === 'menu' ? IC.seguir : IC.voltar}${m === 'lavar' ? '' : `<span>${rot}</span>`}`;
+    this.volta.setAttribute('aria-label', rot);
+    if (m === 'pe') this.volta.style.display = 'none';
+    if (m === 'menu') this.botoes();
+  }
+  async faz(k: string): Promise<void> {
+    if (this.fazendo || this.modo !== 'menu') return;
+    if (k === 'abastecer') {
+      const g = this.o.bomba();
+      if (g) this.o.enche(g);
+      setTimeout(() => !this.morto && this.modo === 'menu' && this.botoes(), 900);
+      return;
+    }
+    this.fazendo = true;
+    try {
+      if (k === 'descer') await this.desce();
+      else if (k === 'lavar') await this.lava();
+    } finally {
+      this.fazendo = false;
+    }
+  }
+  /* ---------------- a pé ---------------- */
+  private async desce(): Promise<void> {
+    this.poe('espera');
+    const p = await this.chama();
+    if (!p || this.morto) return;
+    const { drive: d, stop } = this.o;
+    d.view = 'fora';
+    d.olho = p.olho;
+    p.alvos = [
+      { id: 'subir', p: p.portaChao, r: 1.9 },
+      { id: 'loja', p: Pe.ponto(d, stop, LOJA.along, LOJA.lat), r: 2.4 },
+    ];
+    this.poe('pe');
+    p.desce();
+  }
+  private async usa(k: string): Promise<void> {
+    const p = this.pe;
+    if (!p || p.estado !== 'pe') return;
+    if (k === 'subir') {
+      this.acao.style.display = 'none';
+      p.sobe();
+    }
+  }
+  /* ---------------- lavagem ---------------- */
+  private async lava(): Promise<void> {
+    this.poe('espera');
+    const { drive: d, renderer, tier, wrap, slot } = this.o;
+    const { Lavagem } = await import('./lavagem');
+    if (this.morto) return;
+    const c = d.carreta;
+    const sh = d.scene;
+    this.lav = await Lavagem.abre({
+      renderer, tier, wrap,
+      truck: d.truck,
+      cart: d.rig.coupled ? { root: c.root, len: c.len, topo: 3.3 } : null,
+      look: await eu(slot.firm?.face ?? -1),
+      sujo: this.o.sujo(),
+      preco: 300,
+      paga: () => {
+        if (slot.money < 300) return false;
+        slot.money -= 300;
+        this.o.guarda();
+        return true;
+      },
+      fim: (s) => {
+        this.lav = null;
+        this.o.sujo(s);
+        this.o.guarda();
+        if (!this.morto) this.poe('menu');
+      },
+    });
+    void sh;
+    if (this.morto) return this.lav.fecha();
+    this.poe('lavar');
+  }
+  /** um passo para trás: do que estiver aberto até o volante */
+  recua(): void {
+    if (this.modo === 'menu') return this.o.sai();
+    if (this.lav) return this.lav.fecha();
+    if (this.tela) return this.tela.fecha();
+    if (this.modo === 'pe') void this.usa('subir');
+  }
+  /* ---------------- quadro ---------------- */
+  passo(dt: number): void {
+    const { pe } = this;
+    if (this.modo !== 'pe' || !pe) return;
+    const antes = pe.estado;
+    pe.passo(dt);
+    if (antes === 'sobe' && pe.estado === 'dentro') {
+      this.o.drive.olho = null;
+      return this.poe('menu');
+    }
+    const k = pe.estado === 'pe' ? (pe.perto?.id ?? '') : '';
+    if (k !== this.visto) {
+      this.visto = k;
+      const l = ACOES[k];
+      this.acao.style.display = l ? '' : 'none';
+      this.acao.dataset.k = k;
+      if (l) this.acao.innerHTML = `${IC[l[0]]}<span>${l[1]()}</span>`;
+    }
+  }
+  /** verdadeiro quando a tela já foi desenhada (cena própria) */
+  pinta(dt: number, W: number, H: number): boolean {
+    const l = this.lav ?? this.tela;
+    if (!l) return false;
+    l.quadro(dt, W, H);
+    return true;
+  }
+  fecha(): void {
+    this.morto = true;
+    this.lav?.fecha();
+    this.tela?.fecha();
+    this.pe?.dispose();
+    this.o.drive.olho = null;
+    for (const e of [this.menu, this.toque, this.acao, this.volta]) e.remove();
+  }
+}
+const ACOES: Record<string, [keyof typeof IC, () => string]> = {
+  subir: ['subir', () => t('ouro.p.subir', 'Subir')],
+};

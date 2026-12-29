@@ -5,6 +5,7 @@
  *  Espaço: metros, no chão entre os pés, frente em +z, esquerda da pessoa em +x.
  * ============================================================ */
 import * as THREE from 'three';
+import { cabo, Dedos, type Sdf } from './dedos';
 import type { Person } from './person';
 
 export type V3 = [number, number, number];
@@ -25,6 +26,8 @@ export interface HandP {
   hold: number;
   /** barra na mão (aro do volante): ponto do meio, sentido do polegar e raio. A mão gira em volta dela até o pulso ficar em linha com o braço */
   bar?: { c: V3; t: V3; rim: number };
+  /** o que a mão toca, para o dedo parar na superfície (dedos.ts). Sem isso, vale a barra */
+  forma?: Sdf;
 }
 export interface FootP {
   at: V3;
@@ -53,6 +56,7 @@ type Tree = number | Tree[] | { [k: string]: Tree };
 /** a ← mistura de a com b */
 export function mix<T>(a: T, b: T, k: number): T {
   const go = (p: Tree, q: Tree): Tree => {
+    if (typeof p === 'function') return p;
     if (typeof p === 'number') return p + ((q as number) - p) * k;
     if (Array.isArray(p)) return p.map((v, i) => go(v, (q as Tree[])[i]));
     const o: { [k: string]: Tree } = {};
@@ -127,6 +131,13 @@ interface Grip {
 }
 export class Rig {
   readonly m: Metrics;
+  /** mão vista de perto: dedo com colisão (dedos.ts). Desligado, a pega é a de sempre, guardada por ângulo */
+  dedos: Dedos | null = null;
+  /** acerta só o braço (quem chama vai mexer no corpo e pedir de novo) */
+  rascunho = false;
+  tatil(): void {
+    this.dedos ??= new Dedos(this.p, this.hand);
+  }
   private w: Record<string, THREE.Quaternion> = {};
   private arm: Record<'L' | 'R', Limb>;
   private leg: Record<'L' | 'R', Limb>;
@@ -351,7 +362,18 @@ export class Rig {
       const l = this.arm[s];
       const from = this.point('arm' + s);
       const G = H.bar ? this.onBar(s, H, from) : { at: v(H.at), dir: v(H.dir).normalize(), palm: v(H.palm) };
-      const [u, f] = this.solve(l, from, G.at, v(H.elbow));
+      let [u, f] = this.solve(l, from, G.at, v(H.elbow));
+      const dd = this.dedos;
+      const forma = dd ? (H.forma ?? (H.bar ? cabo(H.bar.c, H.bar.t, H.bar.rim) : null)) : null;
+      if (dd && forma && H.hold > 0.001) {
+        // a palma encosta e nunca entra: quem cede é a mão inteira
+        const q0 = turn(this.hand[s].dir, this.hand[s].palm, G.dir, G.palm), e = new THREE.Vector3();
+        for (let n = 0; n < 4; n++) {
+          if (Math.abs(dd.palma(s, G.at, q0, forma, H.hold > 0.95 ? 0.9 : 0, e)) < 0.0009 || e.lengthSq() < 1e-8) break;
+          G.at.add(e);
+        }
+        [u, f] = this.solve(l, from, G.at, v(H.elbow));
+      }
       // a carne do ombro gira menos que o osso
       const rel = cq.clone().invert().multiply(u);
       const tw = twist(rel, l.d1);
@@ -362,7 +384,7 @@ export class Rig {
       const fd = l.d2.clone().applyQuaternion(f);
       this.last[s] = { at: G.at.toArray(), dir: G.dir.toArray(), palm: G.palm.toArray(), bend: fd.angleTo(G.dir) };
       let W: Grip | null = null;
-      if (H.bar && H.hold > 0.001) {
+      if (H.bar && H.hold > 0.001 && !forma) {
         const iv = hw.clone().invert();
         // a barra vista pela mão no repouso; o punho de verdade pode ter parado antes do alvo
         W = this.wrap(s, v(H.bar.c).sub(G.at).applyQuaternion(iv).add(this.hand[s].w), v(H.bar.t).normalize().applyQuaternion(iv), H.bar.rim);
@@ -381,7 +403,18 @@ export class Rig {
       // a posição do antebraço nasce de `arm`, que gira menos: corrige para o cotovelo ficar no lugar
       this.set('foreT' + s, 'fore' + s, f.clone().multiply(new THREE.Quaternion().slerp(ft, 0.68)));
       this.set('hand' + s, 'fore' + s, hw);
-      this.hand[s].fin.forEach((fin, i) =>
+      if (dd && forma) {
+        if (!this.rascunho) {
+          let fan = 0;
+          const T = H.bar ? v(H.bar.t).normalize() : undefined;
+          if (T) {
+            const ac = new THREE.Vector3().crossVectors(T, G.palm).normalize();
+            if (ac.dot(G.dir) < 0) ac.negate();
+            fan = Math.max(-0.28, Math.min(0.28, 0.55 * Math.atan2(new THREE.Vector3().crossVectors(G.dir, ac).dot(G.palm), G.dir.dot(ac))));
+          }
+          dd.fecha(s, this.point('hand' + s), hw, forma, { hold: H.hold, fan, polegar: T });
+        }
+      } else this.hand[s].fin.forEach((fin, i) =>
         fin.forEach((j, k) => {
           const c0 = H.curl[i];
           let a = i === 0 ? c0 * [0.5, 0.75, 0.9][k] : c0 * [1.35, 1.65, 1.1][k];
