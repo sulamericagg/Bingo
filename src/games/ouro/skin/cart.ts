@@ -18,8 +18,9 @@ const LOW: Spot[] = [1, -1].map((s): Spot => ({ surf: 'barro', p: [s * 0.98, 0.3
 /** tanque: chapa polida sem lona; só o para-barro */
 const TANK = MID.slice(0, 2);
 export const cartOf = (k: Skin): Spot[] => (k.full ? FULL : MID);
+export const cartSpots = (k: Skin, low: boolean | 'tanque' = false): Spot[] => (low === 'tanque' ? TANK : low ? LOW : cartOf(k));
 export function dressCart(cart: THREE.Object3D, code: string, was: Skins | null = null, far = 0, low: boolean | 'tanque' = false): Skins {
   const k = was ?? new Skins(far);
-  k.set(code, low === 'tanque' ? TANK : low ? LOW : cartOf(readSkin(code)), { cab: cart, chassis: cart });
+  k.set(code, cartSpots(readSkin(code), low), { cab: cart, chassis: cart });
   return k;
 }

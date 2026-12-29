@@ -11,7 +11,7 @@ import { type BedKind, bedKind, fits, tonsOn } from '../../3d/vehicle/kit/bedspe
 import { CHASSIS } from '../../3d/vehicle/kit/chassis';
 import type { TrailerParts } from '../garimpo/models/trailers';
 import { CARGO, type Cargo, type Job } from './freight';
-import { type Cart, dye, haulOf, Rake } from './loads';
+import { baixa, type Cart, dye, haulOf, Rake, tras } from './loads';
 
 type Look = Pick<TruckLook, 'bed' | 'chassis'>;
 /** o Toco sem carroceria escolhida tem o baú de fábrica */
@@ -106,11 +106,7 @@ function stack(c: Cargo): ((b: Mb) => void) | null {
 }
 /** corpo da viagem para quem leva em cima. `host` = quadro do caminhão, onde a carga fica presa */
 export function buildBody(look: TruckLook, c: Cargo, kind: BedKind, host: THREE.Object3D): Cart {
-  const def = CHASSIS[look.chassis as keyof typeof CHASSIS] ?? CHASSIS.avancado;
-  const at = def.sockets.carroceria ?? { at: [0, def.run.y + 0.32, 1.98] as P3, len: 5.18 };
-  const k = at.k ?? 1;
-  const L = (at.len ?? 5.18) * k;
-  const [, y, z1] = at.at;
+  const { k, L, y, z1 } = onde(look);
   const root = new THREE.Group();
   const legs = new THREE.Group();
   root.add(legs);
@@ -125,6 +121,21 @@ export function buildBody(look: TruckLook, c: Cargo, kind: BedKind, host: THREE.
   const d = haulOf(c);
   const way = kind === 'cacamba' ? 'granel' : 'garfo';
   return { haul: { len: WHOLE, grain: false, body: kind, way, w: 2.6, h: 1.4, frag: d.frag, wide: d.wide, build: null }, cart, rake: new Rake(cart, WHOLE, 0), boat, rear: z1 - L - 0.06, lamp: y - 0.42 };
+}
+/** medidas da carroceria: escala, comprimento, altura do assoalho e começo */
+function onde(look: Look): { k: number; L: number; y: number; z1: number } {
+  const def = CHASSIS[look.chassis as keyof typeof CHASSIS] ?? CHASSIS.avancado;
+  const at = def.sockets.carroceria ?? { at: [0, def.run.y + 0.32, 1.98] as P3, len: 5.18 };
+  const k = at.k ?? 1;
+  return { k, L: (at.len ?? 5.18) * k, y: at.at[1], z1: at.at[2] };
+}
+/** comprimento e lanternas de trás desta viagem, sem montar nada */
+export function medidas(look: TruckLook, c: Cargo): { len: number; rear: number; lamp: number; min: number; wide: boolean; body: BedKind | null } {
+  const body = rides(look, c);
+  const h = haulOf(c);
+  if (!body) return { len: h.len, ...tras(h), min: baixa(h), wide: h.wide, body };
+  const { L, y, z1 } = onde(look);
+  return { len: WHOLE, rear: z1 - L - 0.06, lamp: y - 0.42, min: 0, wide: h.wide, body };
 }
 /** da quinta roda ao eixo de trás: com este comprimento o corpo de trás cai em cima do eixo do próprio caminhão */
 const WHOLE = 0.35;

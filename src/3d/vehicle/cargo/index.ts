@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { t } from '../../../i18n';
 import { defineThumbs, itemThumb } from '../../../ui/itemthumb';
-import { lod, setLod } from '../../model/level';
+import { comNivel, lod, setLod } from '../../model/level';
 import { part } from '../../model/mb';
 import { container, crate, glassRack, pipes } from './common';
 import { fuse, show, type Fused } from './fuse';
@@ -43,7 +43,7 @@ const def = (c: Omit<Carga, 'build'>, make: () => THREE.Object3D, extra?: (lvl: 
     setLod(tier <= 1 ? 1 : 0);
     const k = c.id + lod();
     let f = made.get(k);
-    if (!f) made.set(k, (f = fuse(make)));
+    if (!f) made.set(k, (f = comNivel(0, () => (setLod(tier <= 1 ? 1 : 0), fuse(make)))));
     const g = show(f, far, extra);
     setLod(was);
     g.name = 'carga:' + c.id;

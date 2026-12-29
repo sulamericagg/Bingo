@@ -1,7 +1,7 @@
 /** PNEUS E RODAS de caminhão: banda com blocos de verdade, lateral com letras em relevo, quatro aros. */
 import * as THREE from 'three';
 import { MARCA } from '../../model/marca';
-import { lod } from '../../model/level';
+import { fixo, lod } from '../../model/level';
 import { S, solidMat } from '../../model/mats';
 import { geom, levels, type Mb, type P2 } from '../../model/mb';
 import { PAINT } from './paint';
@@ -295,11 +295,11 @@ export function truckWheel(tm: TyreModel, rm: RimModel, dual: boolean, mat: THRE
   const h = 0.15;
   const ri = 0.292;
   const off = dual ? 0.168 : 0;
-  const key = [tm, rm, dual, r, nuts, burst, lod()].join();
+  const key = [tm, rm, dual, r, nuts, burst, lod(), fixo()].join();
   let g = cache.get(key);
   if (!g) {
     g = [0, 1, 2].map((l) =>
-      l < lod()
+      (fixo() ? l !== fixo() : l < lod())
         ? new THREE.BufferGeometry()
         : geom((b) => {
             b.edge = 0;

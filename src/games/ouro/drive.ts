@@ -242,7 +242,7 @@ export class Drive {
     this.wreck = new Wreck(truck.body, truck.cab, scene, SCREEN, (o) => inner.has(o) || o.name === 'volante' || o.name === 'bancos');
     this.dents = [this.wreck.dents, this.wreck.dents];
     this.mount('graos');
-    this.shade = new BlobShadows(scene, 40, 0.8);
+    this.shade = new BlobShadows(scene, 100, 0.8);
     this.lamps = new Lamps(scene, 24);
     this.back = new BackCam(scene);
     for (const s of [1, -1]) {
@@ -1106,7 +1106,7 @@ export class Drive {
     }
     if (this.mates)
       for (const m of this.mates.all.values())
-        for (const [o, l, fwd] of m.on && m.pal!.root.visible ? ([[m.pal!.root, 9.4, 1.9], [m.cart!.cart.root, m.len + 5.5, m.len * 0.42]] as const) : []) put(o.position.x, o.position.y, o.position.z, o.rotation.y, o.rotation.x, 4.2, l, fwd);
+        for (const [o, l, fwd] of m.visto && m.nivel > 1 ? ([[m.a, 9.4, 1.9], [m.b, m.len + 5.5, m.len * 0.42]] as const) : []) put(o.position.x, o.position.y, o.position.z, o.rotation.y, o.rotation.x, 4.2, l, fwd);
     sol?.carros!.end();
     im.count = n;
     im.instanceMatrix.needsUpdate = true;

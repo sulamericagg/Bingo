@@ -111,14 +111,16 @@ export function buildCart(c: Cargo, tier: number, was: Cart | null = null): Cart
   was?.boat?.removeFromParent();
   const same = was && was.haul.grain === haul.grain && was.haul.tank === haul.tank && was.haul.len === haul.len;
   const cart = same ? was.cart : haul.tank ? buildTank(haul.len, haul.tank) : haul.grain ? buildGrain(haul.len, true, 3, true) : buildLowboy(haul.len, true);
-  const rake = same ? was.rake : new Rake(cart, haul.len, haul.grain || haul.tank ? -0.09 : -0.02);
+  const rake = same ? was.rake : new Rake(cart, haul.len, baixa(haul));
   const boat = haul.build?.(tier) ?? null;
   if (boat) {
     cart.load.add(boat);
     cart.setLoad(1);
   }
-  return { haul, cart, rake, boat, rear: haul.tank ? -2.18 : haul.grain ? -1.72 : -1.96, lamp: haul.tank ? 0.98 : haul.grain ? 1.12 : 0.74 };
+  return { haul, cart, rake, boat, ...tras(haul) };
 }
+/** z e altura das lanternas de trás */
+export const tras = (h: Haul): { rear: number; lamp: number } => ({ rear: h.tank ? -2.18 : h.grain ? -1.72 : -1.96, lamp: h.tank ? 0.98 : h.grain ? 1.12 : 0.74 });
 /** onde vão os adesivos da carreta (skin/cart.ts) */
 export const skinOf = (h: Haul): boolean | 'tanque' => (h.tank ? 'tanque' : !h.grain);
 /** pinta o granel com a cor da carga (material só dele) */
@@ -146,6 +148,8 @@ export function dye(cart: { load: THREE.Object3D }, c: Cargo, base = EARTH): voi
     q.setRGB(q.r / base.r, q.g / base.g, q.b / base.b);
   });
 }
+/** quanto a traseira da carreta pode descer (m) */
+export const baixa = (h: Haul): number => (h.grain || h.tank ? -0.09 : -0.02);
 export interface Haul {
   /** comprimento da carreta (m); granel = graneleira */
   len: number;

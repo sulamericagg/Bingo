@@ -9,7 +9,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { detectInitialTier } from '../../core/quality';
-import { lod } from './level';
+import { fixo, lod } from './level';
 import { decalMat, regionOf, TALL, type Region } from './decals';
 import { glassMat, S, solidMat, type Surf } from './mats';
 
@@ -741,7 +741,9 @@ export function levels(make: (lvl: 0 | 1 | 2) => THREE.Object3D[], far = FAR_M):
     if (lvl === 2) g.traverse((o) => (o as THREE.Mesh).isMesh && noShadow(o as THREE.Mesh, 0));
     L.addLevel(g, d, 0.1);
   };
-  if (lod() === 1) {
+  const so = fixo();
+  if (so) put(so, 0);
+  else if (lod() === 1) {
     put(1, 0);
     put(2, far * 1.1);
   } else {

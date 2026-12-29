@@ -142,7 +142,7 @@ export class Ouro implements MiniGameHandle {
   /** o que o jogo faz com cada notícia do comboio */
   private liga(net: Convoy): void {
     // o comboio pode nascer com o pátio já aberto
-    if (this.drive) this.drive.mates ??= new Mates(this.drive.scene);
+    if (this.drive) this.drive.mates ??= new Mates(this.drive.scene, this.r!, this.drive.camera);
     net.onLook = (id) => this.dressMate(id);
     net.onOffer = () => this.offer();
     net.onPos = (id, a, fl, job) => {
@@ -195,9 +195,8 @@ export class Ouro implements MiniGameHandle {
     const d = this.drive;
     const m = d?.mates?.all.get(id);
     const look = this.net?.looks.get(id);
-    if (!d || !m || !look || !this.job || (m.pal && m.cargo === this.job.cargo && m.look === look)) return;
-    m.look = look;
-    m.build(d.scene, look, this.job.cargo);
+    if (!d || !m || !look || !this.job || (m.look === look && m.cargo === this.job.cargo)) return;
+    d.mates!.veste(m, look, this.job.cargo);
   }
   /** o líder mudou de ideia, pegou frete ou trocou */
   private offer(): void {
@@ -369,7 +368,7 @@ export class Ouro implements MiniGameHandle {
       speak(t('ouro.broke', 'O caminhão quebrou.'));
       this.brokeT = 0;
     };
-    if (this.net) this.drive.mates = new Mates(this.drive.scene);
+    if (this.net) this.drive.mates = new Mates(this.drive.scene, this.r!, this.drive.camera);
     this.drive.truck.glass.onPass = () => sfx.swish();
     this.hud = new Hud(this.wrap, {
       pause: () => this.pause(true),
@@ -1110,7 +1109,9 @@ export class Ouro implements MiniGameHandle {
     this.paint(dt);
     // na cabine, a nitidez extra é a primeira a ceder; só sem ela o nível do jogo entra na conta
     if (this.stage !== 'patio' && d.view === 'cabine') this.extra.sample(el);
-    if (!this.extra.x || d.view !== 'cabine' || el < 21) this.gov.sample(el, performance.now() - w0);
+    // com amigos na estrada, quem cede primeiro são os caminhões deles; o mapa só depois
+    const cede = this.stage !== 'patio' && !!d.mates?.mede(el, this.gov.settings.fpsCap === 30 ? 28 : 19.5);
+    if (!cede && (!this.extra.x || d.view !== 'cabine' || el < 21)) this.gov.sample(el, performance.now() - w0);
   };
   /** chave de partida: desliga o motor de verdade; ligar leva um segundo */
   private key(): void {

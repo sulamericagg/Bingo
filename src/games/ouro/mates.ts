@@ -3,22 +3,22 @@
  *  Cada aparelho dirige o próprio caminhão; aqui só chegam posições na estrada (s, lado, rumo).
  *  Fantasma (atravessa): perto da base e da chegada, parado há muito tempo, em pausa ou com a rede ruim.
  *  Só volta a ser sólido quando ninguém está por cima. O contato nunca arremessa: mexe pouco e tem teto.
+ *  Quem está perto aparece inteiro; mais longe entram versões leves (frota.ts), e quando o quadro aperta são elas que
+ *  crescem — nunca o mapa que piora.
  * ============================================================ */
 import * as THREE from 'three';
 import { Lamps } from '../../3d/road/lamps';
 import type { Road } from '../../3d/road/road';
 import type { Body } from '../../3d/road/traffic';
+import { comNivel } from '../../3d/model/level';
 import { cartSus, type TruckLook } from '../../3d/vehicle/custom/look';
-import { buildPal, type Pal } from '../../3d/vehicle/custom/pal';
-import { buildEscort, type Escort } from '../../3d/vehicle/cargo/escort';
+import { readSkin } from '../../3d/vehicle/skin/data';
 import type { Rig } from '../../3d/vehicle/rig';
 import { Track } from '../../net/smooth';
-import { setLod } from '../garimpo/kit';
+import { medidas } from './body';
 import type { Cargo } from './freight';
-import { buildCart, dye, skinOf, type Cart } from './loads';
-import type { Skins } from '../../3d/vehicle/skin/apply';
-import { buildBody, rides, tintHeap, tripLook } from './body';
-import { dressCart } from './skin/cart';
+import { Frota, type Modelo, type Solto } from './frota';
+import { montaPerto, type Perto } from './perto';
 
 const FW = 0.35;
 /** até onde vale o fantasma da saída, e a distância da chegada */
@@ -27,6 +27,7 @@ export const F = { lamp: 1, brake: 2, left: 4, right: 8, back: 16, cart: 32, gho
 /** folga lateral entre dois conjuntos */
 const WIDE = 2.5;
 const O = [0, 0, 0, 0, 0];
+const _p = new THREE.Vector3();
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** quem está assim é fantasma para todo mundo (cada um decide de si e avisa) */
@@ -38,6 +39,18 @@ export class Shy {
   }
 }
 
+/** quanto se vê de cada caminhão: 0 nada, 1 longe, 2 médio, 3 perto */
+export type Nivel = 0 | 1 | 2 | 3;
+/** orçamento: quantos de perto, até onde, e até onde vai o médio (m). O primeiro é o cheio; os outros entram quando o quadro aperta */
+export const FOLGA = [
+  { n: 3, perto: 45, medio: 160 },
+  { n: 2, perto: 38, medio: 120 },
+  { n: 1, perto: 30, medio: 80 },
+  { n: 1, perto: 20, medio: 45 },
+] as const;
+/** daqui para lá a batida não conta (m): a posição de quem está longe chega com menos frequência */
+const TOCA = 200;
+
 export class Mate {
   readonly track = new Track(4);
   look: TruckLook | null = null;
@@ -48,16 +61,34 @@ export class Mate {
   ghost = true;
   /** 0 fantasma … 1 inteiro (desenho) */
   k = 0;
-  pal: Pal | null = null;
-  cart: Cart | null = null;
   len = 10.5;
   cargo: Cargo = 'graos';
-  private skins: Skins | null = null;
-  tag: THREE.Sprite | null = null;
+  /** na tela agora, e em que nível */
+  visto = false;
+  nivel: Nivel = 0;
+  quer: Nivel = 1;
+  /** distância até a câmera */
+  d = 1e9;
+  /** onde estão o caminhão, a carreta e o carro de alerta */
+  readonly a = new THREE.Object3D();
+  readonly b = new THREE.Object3D();
+  readonly c = new THREE.Object3D();
   spin = 0;
-  /** carro de alerta atrás da carga larga do amigo (só desenho: ninguém bate nele) */
-  van: Escort | null = null;
+  linha = -1;
+  private longe: Modelo | null = null;
+  private medio: Modelo | null = null;
+  private carreta: Modelo | null = null;
+  private alerta: Modelo | null = null;
+  private solL: Solto[] = [];
+  private solM: Solto[] = [];
+  private solC: Solto[] = [];
+  perto: Perto | null = null;
+  /** o de perto já pode aparecer (material compilado) */
+  pronto = false;
+  private obras: { p: number; g: Generator<void, void> }[] = [];
+  private pedindo: Nivel = 0;
   private sus: [number, number] = [0, 0];
+  private med: ReturnType<typeof medidas> = { len: 10.5, rear: -1.72, lamp: 1.12, min: -0.09, wide: false, body: null };
   private yaw = 0;
   private vs = -1;
   private vl = 0;
@@ -67,44 +98,100 @@ export class Mate {
     readonly id: string,
     public name: string,
   ) {}
-  /** monta o caminhão do amigo com a mesma carga do frete */
-  build(scene: THREE.Object3D, look: TruckLook, cargo: Cargo): void {
+  /** veste o amigo com o caminhão dele e a carga do frete. Nada é montado aqui: as obras andam aos poucos, quadro a quadro */
+  build(cx: Cena, look: TruckLook, cargo: Cargo): void {
     this.drop();
+    this.cx = cx;
+    this.look = look;
     this.cargo = cargo;
-    this.sus = cartSus(look);
-    setLod(1);
-    const body = rides(look, cargo);
-    const pal = (this.pal = buildPal(tripLook(look, cargo)));
-    if (body === 'cacamba') tintHeap(pal.root, cargo);
-    this.cart = body ? buildBody(look, cargo, body, pal.root) : buildCart(cargo, 1);
-    const { cart, haul } = this.cart;
-    this.len = haul.len;
-    cart.legs.position.y = 0.42;
-    cart.setLoad(1);
-    if (haul.grain) {
-      dye(cart, cargo);
-    }
-    this.skins = body ? null : dressCart(this.cart.rake.stance, look.skin, null, 1, skinOf(haul));
-    this.tag = label(this.name);
-    scene.add(pal.root, cart.root, this.tag);
+    const q = (this.med = medidas(look, cargo));
+    this.len = q.len;
+    const [f, r] = cartSus(look);
+    this.sus = q.body ? [0, 0] : [Math.max(-0.5, f), Math.max(q.min, r)];
     this.vs = -1;
-    if (haul.wide) scene.add((this.van = buildEscort('furgao')).root);
-    // fantasma só quer dizer que não bate: o caminhão aparece sempre inteiro
+    this.obras.push({ p: 0, g: this.fazLonge(cx, look) });
+  }
+  private cx: Cena | null = null;
+  private *fazLonge(cx: Cena, look: TruckLook): Generator<void, void> {
+    // sala cheia de gente que acabou de cair: espera vagar
+    while ((this.linha = cx.frota.vaga()) < 0) yield;
+    cx.frota.cor(this.linha, look);
+    if (!this.med.body) {
+      this.carreta = cx.frota.carreta(this.cargo, this.sus);
+      yield;
+    }
+    const m = cx.frota.caminhao(look, this.cargo, true);
+    this.longe = m;
+    if (this.med.wide) {
+      yield;
+      this.alerta = cx.frota.alerta();
+    }
+    const k = readSkin(look.skin);
+    if (!Object.keys(k.s).length) return;
+    yield;
+    const c = this.carreta ? (k.full ? this.carreta.inteira : this.carreta.lugares) : [];
+    cx.frota.pinta(this.linha, k, [...c, ...m.lugares]);
+    // o para-barro da carreta é o que aparece; o do caminhão fica embaixo dela
+    this.solL = cx.frota.soltos(k, this.linha, m.lugares);
+    this.solC = cx.frota.soltos(k, this.linha, c);
+  }
+  private *fazMedio(cx: Cena): Generator<void, void> {
+    const m = cx.frota.caminhao(this.look!, this.cargo, false);
+    this.solM = cx.frota.soltos(readSkin(this.look!.skin), this.linha, m.lugares);
+    this.medio = m;
+  }
+  private *fazPerto(cx: Cena): Generator<void, void> {
+    const p = yield* montaPerto(this.look!, this.cargo, this.sus, this.med.wide);
+    p.show(false);
+    p.visto = cx.agora();
+    this.perto = p;
+    this.pronto = false;
+    yield;
+    cx.scene.add(...p.raizes);
+    void cx.compila(p.raizes).then(() => this.perto === p && (this.pronto = true));
+  }
+  /** pede o que falta para o nível que ele quer; devolve a próxima obra deste caminhão */
+  obra(): { p: number; g: Generator<void, void> } | null {
+    if (this.longe && !this.obras.length && this.cx) {
+      const cx = this.cx;
+      if (this.quer >= 2 && !this.medio) this.obras.push({ p: 2, g: this.fazMedio(cx) });
+      else if (this.quer === 3 && !this.perto && this.pedindo !== 3) (this.pedindo = 3), this.obras.push({ p: 3, g: this.fazPerto(cx) });
+    }
+    return this.obras[0] ?? null;
+  }
+  /** a obra da frente acabou */
+  feita(): void {
+    this.obras.shift();
+    if (this.pedindo === 3 && this.perto) this.pedindo = 0;
+  }
+  /** solta o modelo de perto (o de média distância assume) */
+  soltaPerto(): void {
+    this.perto?.dispose();
+    this.perto = null;
+    this.pronto = false;
+  }
+  soltaMedio(): void {
+    if (!this.medio || !this.cx) return;
+    this.cx.frota.larga(this.medio);
+    this.medio = null;
   }
   get on(): boolean {
-    return this.track.ready && !!this.pal;
+    return this.track.ready && !!this.longe;
   }
   show(on: boolean): void {
-    if (!this.pal) return;
-    this.pal.root.visible = this.cart!.cart.root.visible = this.tag!.visible = on;
-    if (this.van) this.van.root.visible = on;
+    this.visto = on;
+    if (on) return;
+    this.nivel = 0;
+    this.perto?.show(false);
   }
   /** posição de desenho a partir da estrada */
-  pose(road: Road, dt: number, far: number, lamps: Lamps, cam: THREE.Camera, beat: boolean): void {
-    this.pal!.skins.sway(dt, this.track.v);
-    this.skins?.sway(dt, this.track.v);
-    const { track: t, pal, tag, len: LEN } = this;
-    const { cart, rear, lamp } = this.cart!;
+  pose(road: Road, dt: number, far: number, lamps: Lamps, cam: THREE.Camera, beat: boolean, agora: number): void {
+    const { track: t, len: LEN, a: r, b: c, med } = this;
+    const frota = this.cx!.frota;
+    // o nível pedido vale quando a peça está pronta; até lá fica o de baixo
+    const n = (this.nivel = this.quer === 3 && this.perto && this.pronto ? 3 : this.quer >= 2 && this.medio ? 2 : 1);
+    const P = n === 3 ? this.perto : null;
+    this.perto?.show(!!P);
     const [lat, rel, art, steer] = t.x;
     road.sample(t.s, O);
     const h = O[3];
@@ -112,37 +199,53 @@ export class Mate {
     const z = O[2] - Math.sin(h) * lat;
     const y = road.ground(t.s, lat, O[1]);
     const yaw = h + rel;
-    this.spin += (t.v / 0.52) * dt;
-    const r = pal!.root;
+    // volta inteira some: o número não cresce até tremer
+    this.spin = (this.spin + (t.v / 0.52) * dt) % (Math.PI * 2);
     r.position.set(x, y, z);
     r.rotation.set(-Math.atan(road.grade(t.s)) * Math.cos(rel), yaw, 0, 'YXZ');
-    for (const w of pal!.wheels) w.o.rotation.set(this.spin, w.steer ? -steer * (0.62 / (1 + Math.max(0, t.v) * 0.09)) : 0, 0, 'YXZ');
+    r.updateMatrix();
+    const vol = -steer * (0.62 / (1 + Math.max(0, t.v) * 0.09));
     const ty = yaw + art;
     const px = x + Math.sin(yaw) * FW;
     const pz = z + Math.cos(yaw) * FW;
-    const c = cart.root;
     const hook = !!(this.flags & F.cart);
-    const { rake } = this.cart!;
-    rake.set(hook ? this.sus[0] : 0, hook ? this.sus[1] : 0);
     if (hook) {
       road.sample(Math.max(0, t.s - LEN), O);
       const cy = road.ground(t.s - LEN, lat, O[1]);
       c.position.set(px - Math.sin(ty) * LEN, cy, pz - Math.cos(ty) * LEN);
       c.rotation.set(-Math.asin(Math.max(-0.4, Math.min(0.4, (y - cy) / LEN))), ty, 0, 'YXZ');
-      for (const w of cart.wheels) w.rotation.x = this.spin;
+      c.updateMatrix();
     }
-    // mangueiras: ligam uma vez; o balanço é só de perto
-    if (hook && cart.glad && (pal!.hoses?.parked || r.position.distanceToSquared(cam.position) < 3600)) {
-      const ay = dt > 0 ? wrap(yaw - this.yaw) * (t.v / Math.max(dt, 1e-3)) : 0;
-      pal!.hoses?.pull(rake.stance, cart.glad, dt, 0, Math.max(-4, Math.min(4, ay)), t.v);
-    } else if (!hook) pal!.hoses?.park();
+    if (P) {
+      P.visto = agora;
+      P.giro.value.set(this.spin, vol);
+      P.pal.skins.sway(dt, t.v);
+      P.skins?.sway(dt, t.v);
+      for (const [o, q] of [[P.pal.root, r], [P.cart.cart.root, c]] as const) o.position.copy(q.position), o.quaternion.copy(q.quaternion);
+      // mangueiras: ligam uma vez; o balanço é só de perto
+      const { hoses } = P.pal;
+      const { cart, rake } = P.cart;
+      if (hook && cart.glad && (hoses?.parked || this.d < 60)) {
+        const ay = dt > 0 ? wrap(yaw - this.yaw) * (t.v / Math.max(dt, 1e-3)) : 0;
+        hoses?.pull(rake.stance, cart.glad, dt, 0, Math.max(-4, Math.min(4, ay)), t.v);
+      } else if (!hook) hoses?.park();
+    } else {
+      const m = n === 2 ? this.medio! : this.longe!;
+      frota.put(m, r.matrix, this.linha, this.spin, vol);
+      frota.adesivos(n === 2 ? this.solM : this.solL, r.matrix);
+      if (this.carreta) {
+        frota.put(this.carreta, c.matrix, this.linha, this.spin, 0);
+        frota.adesivos(this.solC, c.matrix);
+      }
+    }
     this.yaw = yaw;
-    if (this.van) this.trail(road, dt, lat);
+    if (this.alerta) this.trail(road, dt, lat, P);
     const f = this.flags;
     const cp = cam.position;
     const back = hook ? c : r;
-    const bz = hook ? rear : -1.75;
-    const by = hook ? lamp + rake.at(rear) : 0.9;
+    const bz = hook ? med.rear : -1.75;
+    // a suspensão da carreta sobe ou desce a lanterna junto
+    const by = hook ? med.lamp + this.sus[1] + ((this.sus[0] - this.sus[1]) * med.rear) / LEN : 0.9;
     for (const s of [1, -1]) {
       const on = beat && f & (s > 0 ? F.left : F.right) ? 1 : 0;
       lamps.put(back, s * 1.0, by, bz, f & F.brake ? 0.62 : 0.34, 0xff2a14, f & F.brake ? 1 : f & F.lamp ? 0.5 : 0, true, cp);
@@ -151,16 +254,14 @@ export class Mate {
       lamps.put(r, s * 1.2, 0.9, 5.62, 0.55, 0xff9a1c, on, false, cp);
       if (f & F.lamp) lamps.put(r, s * 0.95, 1, 5.95, 0.7, 0xfff2cf, 1, false, cp);
     }
-    tag!.position.set(x + Math.sin(yaw) * 3.4, y + 5.2, z + Math.cos(yaw) * 3.4);
-    const d = tag!.position.distanceTo(cp);
+    _p.set(x + Math.sin(yaw) * 3.4, y + 5.2, z + Math.cos(yaw) * 3.4);
+    const d = _p.distanceTo(cp);
     // o nome fica do mesmo tamanho na tela, e some bem de perto e muito longe
-    const g = Math.max(1, Math.min(far, d) * 0.075);
-    tag!.scale.set(g * 2.4, g * 0.6, 1);
-    (tag!.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.max(0, (d - 6) / 8)) * (this.ghost ? 0.75 : 1);
+    frota.nome(this.linha, this.name, _p, Math.max(1, Math.min(far, d) * 0.075), Math.min(1, Math.max(0, (d - 6) / 8)) * (this.ghost ? 0.75 : 1));
   }
   /** o furgão vem atrás pelo mesmo caminho, com folga que cresce com a velocidade */
-  private trail(road: Road, dt: number, lat: number): void {
-    const { van, track: t } = this;
+  private trail(road: Road, dt: number, lat: number, P: Perto | null): void {
+    const t = this.track;
     const v = Math.max(0, t.v);
     const want = t.s - this.len - 11 - v * 0.9;
     // chegou agora ou voltou de uma queda: aparece no lugar; no resto só anda para a frente
@@ -171,25 +272,41 @@ export class Mate {
     this.vl += (lat - l0) * Math.min(1, go / 12);
     road.sample(this.vs, O);
     const y = road.ground(this.vs, this.vl, O[1]);
-    const r = van!.root;
+    const r = this.c;
     r.position.set(O[0] + Math.cos(O[3]) * this.vl, y, O[2] - Math.sin(O[3]) * this.vl);
     r.rotation.set(-Math.atan(road.grade(this.vs)), O[3] + (go > 0.001 ? Math.atan((this.vl - l0) / go) : 0), 0, 'YXZ');
     this.vt += dt;
-    for (const w of van!.wheels) w.rotation.x += go / van!.r;
-    van!.seta('dois');
-    van!.tick(this.vt, this.flags & F.lamp ? 1 : 0);
+    const van = P?.van;
+    if (!van) {
+      r.updateMatrix();
+      return this.cx!.frota.put(this.alerta!, r.matrix, this.linha, 0, 0);
+    }
+    van.root.position.copy(r.position);
+    van.root.quaternion.copy(r.quaternion);
+    for (const w of van.wheels) w.rotation.x += go / van.r;
+    van.seta('dois');
+    van.tick(this.vt, this.flags & F.lamp ? 1 : 0);
   }
   drop(): void {
-    if (!this.pal) return;
-    for (const o of [this.pal.root, this.cart!.cart.root, this.tag!, ...(this.van ? [this.van.root] : [])]) o.parent?.remove(o);
-    this.van = null;
-    this.pal.mat.dispose();
-    this.pal.skins.dispose();
-    this.skins?.dispose();
-    this.tag!.material.map?.dispose();
-    this.tag!.material.dispose();
-    this.pal = this.cart = this.tag = null;
+    this.obras.length = 0;
+    this.pedindo = 0;
+    this.soltaPerto();
+    const f = this.cx?.frota;
+    if (!f) return;
+    for (const m of [this.longe, this.medio, this.carreta, this.alerta]) f.larga(m);
+    this.longe = this.medio = this.carreta = this.alerta = null;
+    this.solL = this.solM = this.solC = [];
+    f.solta(this.linha);
+    this.linha = -1;
+    this.cx = null;
   }
+}
+/** o que um caminhão precisa da cena para se montar */
+export interface Cena {
+  scene: THREE.Object3D;
+  frota: Frota;
+  agora(): number;
+  compila(o: THREE.Object3D[]): Promise<unknown>;
 }
 
 export class Mates {
@@ -204,8 +321,99 @@ export class Mates {
   /** quantos toques sólidos já houve, e o maior tranco (testes) */
   hits = 0;
   kick = 0;
-  constructor(scene: THREE.Object3D) {
-    this.lamps = new Lamps(scene, 70);
+  readonly cx: Cena;
+  constructor(
+    scene: THREE.Scene,
+    renderer: THREE.WebGLRenderer,
+    cam: THREE.Camera,
+  ) {
+    this.lamps = new Lamps(scene, 230);
+    const frota = new Frota(scene, renderer, cam);
+    this.cx = { scene, frota, agora: () => this.time, compila: (o) => frota.compila(o, scene) };
+  }
+  /** monta (ou troca) o caminhão deste amigo */
+  veste(m: Mate, look: TruckLook, cargo: Cargo): void {
+    m.build(this.cx, look, cargo);
+  }
+  /* ---------------- orçamento ---------------- */
+  /** degrau de FOLGA em uso: 0 = tudo; sobe quando o quadro aperta */
+  aperto = 0;
+  private lento = 0;
+  private bom = 0;
+  private espera = 10;
+  private subiu = -1e9;
+  /** tempo do último quadro (ms) e o que se aceita. Devolve true enquanto os caminhões dos outros ainda têm o que ceder:
+   *  nessa hora ninguém mexe na qualidade do mapa */
+  mede(ms: number, teto: number): boolean {
+    if (ms > 250 || !this.gente) return false;
+    const s = ms / 1000;
+    if (ms > teto) (this.lento += s), (this.bom = Math.max(0, this.bom - s * 2));
+    else (this.lento = Math.max(0, this.lento - s * 0.7)), (this.bom += s);
+    const cabe = this.aperto < FOLGA.length - 1;
+    if (this.lento > 0.6 && cabe) {
+      // subiu há pouco e não aguentou: demora o dobro para tentar de novo
+      if (this.time - this.subiu < 12) this.espera = Math.min(80, this.espera * 2);
+      this.aperto++;
+      this.lento = -0.6;
+      this.bom = 0;
+    } else if (this.bom > this.espera && this.aperto > 0) {
+      this.aperto--;
+      this.bom = this.lento = 0;
+      this.subiu = this.time;
+    }
+    return ms > teto && cabe;
+  }
+  /** quantos amigos estão na tela */
+  gente = 0;
+  /** metros até o amigo mais próximo na mesma estrada (diz de quanto em quanto tempo mandar a posição) */
+  vizinho = 1e9;
+  private fila: Mate[] = [];
+  /** escolhe o nível de cada um, com folga para não ficar trocando na divisa */
+  private niveis(cam: THREE.Camera): void {
+    const { n, perto, medio } = FOLGA[this.aperto];
+    const L = this.fila;
+    L.length = 0;
+    for (const m of this.all.values()) {
+      if (!m.visto) continue;
+      m.d = m.a.position.distanceTo(cam.position);
+      L.push(m);
+    }
+    // quem já está de perto leva 15% de vantagem na fila
+    const peso = (m: Mate) => m.d * (m.quer === 3 ? 0.85 : 1);
+    L.sort((x, y) => peso(x) - peso(y));
+    L.forEach((m, i) => {
+      if (i < n && m.d < perto * (m.quer === 3 ? 1.2 : 1)) m.quer = 3;
+      else m.quer = m.d < medio * (m.quer >= 2 ? 1.12 : 1) ? 2 : 1;
+    });
+    let vivos = 0;
+    for (const m of L) if (m.perto) vivos++;
+    for (let i = L.length - 1; i >= 0; i--) {
+      const m = L[i];
+      if (m.perto && m.quer < 3 && (this.time - m.perto.visto > 6 || vivos > n + 1)) m.soltaPerto(), vivos--;
+      if (m.quer === 1 && m.d > medio * 1.6) m.soltaMedio();
+    }
+  }
+  /** anda um pouco nas obras: primeiro quem ainda não tem nem o de longe. Uma por quadro, ou mais se forem rápidas */
+  private obras(): void {
+    const t0 = performance.now();
+    do {
+      let m: Mate | null = null;
+      let q: ReturnType<Mate['obra']> = null;
+      for (const k of this.all.values()) {
+        const o = k.obra();
+        if (o && (!q || o.p < q.p || (o.p === q.p && k.d < m!.d))) (q = o), (m = k);
+      }
+      if (!q || !m) return;
+      const { g } = q;
+      if (comNivel(1, () => g.next()).done) m.feita();
+    } while (performance.now() - t0 < 1.5);
+  }
+  /** quantos em cada nível, e o degrau do orçamento (testes) */
+  conta(): { longe: number; medio: number; perto: number; aperto: number; modelos: number; montados: number } {
+    const q = [0, 0, 0, 0];
+    let montados = 0;
+    for (const m of this.all.values()) (q[m.nivel] += m.visto ? 1 : 0), (montados += m.perto ? 1 : 0);
+    return { longe: q[1], medio: q[2], perto: q[3], aperto: this.aperto, modelos: this.cx.frota.guardados, montados };
   }
   get(id: string, name: string): Mate {
     let m = this.all.get(id);
@@ -223,12 +431,17 @@ export class Mates {
     this.time += dt;
     this.ghost = this.shy.step(dt, rig.s, rig.v, L, this.paused);
     this.near.length = this.solid.length = 0;
+    this.gente = 0;
+    this.vizinho = 1e9;
     const now = performance.now() / 1000;
     for (const m of this.all.values()) {
       const t = m.track;
       t.step(now, dt);
       const here = m.on && m.job === job;
-      m.show(here && Math.abs(t.s - rig.s) < 900);
+      const dist = Math.abs(t.s - rig.s);
+      m.show(here && dist < 900);
+      if (m.visto) this.gente++;
+      if (t.ready && m.job === job) this.vizinho = Math.min(this.vizinho, dist);
       if (!here) {
         m.ghost = true;
         continue;
@@ -244,7 +457,7 @@ export class Mates {
       a.aft = 1.2;
       b.fore = m.len;
       b.aft = 2.2;
-      const free = !this.ghost && !(m.flags & F.ghost) && t.age < 1.2 && t.lag < 0.6 && !t.volta;
+      const free = dist < TOCA && !this.ghost && !(m.flags & F.ghost) && t.age < 1.2 && t.lag < 0.6 && !t.volta;
       if (!free) m.ghost = true;
       else if (m.ghost && !me.some((p) => m.parts.some((q) => over(p, q, 1.2)))) m.ghost = false;
       m.k += ((m.ghost ? 0 : 1) - m.k) * Math.min(1, dt * 5);
@@ -296,14 +509,20 @@ export class Mates {
     }
   }
   pose(road: Road, dt: number, cam: THREE.PerspectiveCamera): void {
+    const { frota } = this.cx;
+    this.niveis(cam);
+    this.obras();
     this.lamps.begin();
+    frota.begin();
     const beat = this.time % 0.76 < 0.4;
-    for (const m of this.all.values()) if (m.on && m.pal!.root.visible) m.pose(road, dt, 260, this.lamps, cam, beat);
+    for (const m of this.all.values()) if (m.visto) m.pose(road, dt, 260, this.lamps, cam, beat, this.time);
+    frota.end();
     this.lamps.end();
   }
   dispose(): void {
     for (const m of this.all.values()) m.drop();
     this.all.clear();
+    this.cx.frota.dispose();
     this.lamps.mesh.parent?.remove(this.lamps.mesh);
     this.lamps.dispose();
   }
@@ -315,24 +534,4 @@ export function sayRig(rig: Rig, road: Road): number[] {
   const u = rig.tl[0];
   const n = (v: number, k: number) => Math.round(v * k) / k;
   return [n(rig.s, 100), n(rig.v, 100), n(rig.lat, 100), n(wrap(rig.tr.yaw - O[3]), 1000), n(rig.coupled ? wrap(u.yaw - rig.tr.yaw) : 0, 1000), n(rig.steer, 100)];
-}
-function label(name: string): THREE.Sprite {
-  const cv = document.createElement('canvas');
-  cv.width = 512;
-  cv.height = 128;
-  const x = cv.getContext('2d')!;
-  x.font = "600 58px 'Fredoka', sans-serif";
-  const w = Math.min(490, x.measureText(name).width + 52);
-  x.fillStyle = 'rgba(16,17,21,.72)';
-  x.beginPath();
-  x.roundRect(256 - w / 2, 20, w, 88, 30);
-  x.fill();
-  x.fillStyle = '#ffd25a';
-  x.textAlign = 'center';
-  x.fillText(name, 256, 84, 460);
-  const m = new THREE.CanvasTexture(cv);
-  m.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: m, depthTest: false, fog: false, transparent: true, toneMapped: false }));
-  s.renderOrder = 9;
-  return s;
 }

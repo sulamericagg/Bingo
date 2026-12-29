@@ -3,7 +3,7 @@
  *  farol, espelho, banco, volante, corrimão, monte de terra.
  * ============================================================ */
 import * as THREE from 'three';
-import { lod } from './level';
+import { fixo, lod } from './level';
 import { clamp, geom, levels, lump, Mb, part, rpoly, type P2, type P3 } from './mb';
 import { S, solidMat } from './mats';
 
@@ -187,10 +187,10 @@ function wheelGeo(b: Mb, r: number, w: number, rim: number, st: RimStyle): void 
 }
 /** roda pronta (malha de perto e de longe; geometria dividida entre rodas iguais) */
 export function wheelMesh(r: number, w: number, rim = K.steel, style: RimStyle = 'steel', far = 26): THREE.Group {
-  const key = [r, w, rim, style, lod()].join();
+  const key = [r, w, rim, style, lod(), fixo()].join();
   let g = WHEELS.get(key);
   if (!g) {
-    g = [0, 1, 2].map((l) => (l < lod() ? new THREE.BufferGeometry() : geom((b) => wheelGeo(b, r, w, rim, style), l as 0 | 1 | 2, r * 0.4)));
+    g = [0, 1, 2].map((l) => ((fixo() ? l !== fixo() : l < lod()) ? new THREE.BufferGeometry() : geom((b) => wheelGeo(b, r, w, rim, style), l as 0 | 1 | 2, r * 0.4)));
     WHEELS.set(key, g);
   }
   const out = new THREE.Group();
