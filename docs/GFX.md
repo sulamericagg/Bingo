@@ -220,6 +220,21 @@ transparente. `glassCapture` é 1 cópia da tela por quadro (só Médio/Alto). P
 QA: `scripts/qa/glass.mjs`. Limites: a água não passa de um vidro para o outro; a gota não tem sombra nem
 desfoca o fundo; no Mínimo a gota não mostra a cena de verdade.
 
+### Consertos de 28/12 (o que cada jogo ganha e como liga)
+
+- **Beira da praia lisa, sem piscar (J1).** Vale sozinho para quem chama `water.setDepth(...)`: a profundidade
+  é guardada com sinal (até 2 m acima da água) em 16 bits, a onda morre no raso (shader e `heightAt` iguais) e
+  a água some antes de encostar na areia. Para a areia molhar e a água subir e voltar: `water.setBeach(0.2)` +
+  `beachWet(materialDaAreia, water)`.
+- **Barco sem mar dentro, qualquer modelo (J5).** `const m = water.addHullMaskFor(grupoDoBarco)` mede o casco
+  pelas faces do modelo (largura, comprimento, bico, quão quadrado) e cria o volume seco; `m.update()` a cada
+  quadro, `m.remove()` quando o barco sai. A água em volta não passa da borda (`sink`). Cada `Water` aceita
+  6 cascos ao mesmo tempo (`hulls` nas opções, até 8).
+- **Miragem de calor (D8).** `env.post.mirage = 0..1` (deserto de dia, asfalto quente). Só no Médio e no Alto;
+  nos níveis sem pós não faz nada e não custa nada. Custo: 1 leitura de profundidade no passe final.
+- **Frente de onda com parte de trás (D9).** No Desastres o dorso da onda é água de verdade até o pé e a
+  superfície de trás termina em degradê onde ele começa (antes as duas ficavam empilhadas e piscavam).
+
 ### Barcos: a mesma onda na física, casco sem mar dentro, água que reage
 
 ```ts

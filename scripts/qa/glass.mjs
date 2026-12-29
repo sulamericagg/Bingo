@@ -13,7 +13,7 @@ const BASE = q.URL.replace(/\/?$/, '/') + 'dev-glass.html';
 let bad = 0;
 for (const t of tiers) {
   const b = await q.getBrowser();
-  const ctx = await b.newContext({ ...q.PROFILES.land844, locale: 'pt-BR' });
+  const ctx = await b.newContext({ ...q.PROFILES.land844, viewport: { width: 915, height: 412 }, deviceScaleFactor: 1, locale: 'pt-BR' });
   const page = await ctx.newPage();
   const errs = [];
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 500)); });

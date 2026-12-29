@@ -31,7 +31,7 @@ const SIM_FS = /* glsl */ `
 precision highp float;
 ${HASH}
 uniform sampler2D tPrev; uniform vec2 uTexel; uniform float uTick; uniform float uRain; uniform vec2 uFlow; uniform float uAspect;
-uniform vec4 uWipP[2]; uniform vec4 uWipA[2]; uniform vec2 uWin; uniform float uDry;
+uniform vec4 uWipP[2]; uniform vec4 uWipA[2]; uniform vec2 uWin; uniform float uDry; uniform float uPx;
 varying vec2 vUv;
 // o vidro segura a gota até este tanto (varia de ponto a ponto); passou disso ela corre
 float stick(vec2 t){ return 0.34 + 0.3 * gh(t * 0.37 + 11.0); }
@@ -67,16 +67,20 @@ void main(){
       w += i; moved += i;
     }
   }
-  // chuva: gotas carimbadas (grade de 4 px; cada célula recebe uma gota com probabilidade ~chuva)
+  // chuva: gotas carimbadas, com tamanho em METROS (uPx = texels por metro): grade de 6 cm, uma gota por
+  // célula com probabilidade ~chuva; raio de 8 a 28 mm (maior que a de verdade, para ler no celular; as
+  // grandes já nascem correndo)
   if (uRain > 0.001) {
-    vec2 cell = floor(t / 4.0);
+    float cs = max(4.0, 0.06 * uPx);
+    vec2 cell = floor(t / cs);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
       vec2 cc = cell + vec2(float(i), float(j));
       float h = gh(cc + uTick * 3.1);
-      if (h > uRain * 0.014) continue;
-      vec2 ctr = (cc + vec2(gh(cc + uTick), gh(cc.yx + uTick + 5.0))) * 4.0;
-      float r = 0.8 + 2.0 * pow(gh(cc - uTick), 2.5);
-      w += (0.3 + 0.35 * r) * smoothstep(r, r * 0.3, length(t + 0.5 - ctr));
+      if (h > uRain * 0.011) continue;
+      vec2 ctr = (cc + vec2(gh(cc + uTick), gh(cc.yx + uTick + 5.0))) * cs;
+      float sz = pow(gh(cc - uTick), 2.0);
+      float r = max(1.0, (0.008 + 0.02 * sz) * uPx);
+      w += (0.5 + 0.5 * sz) * smoothstep(r, r * 0.35, length(t + 0.5 - ctr));
     }
     m += uRain * 0.01;
   }
@@ -123,12 +127,12 @@ void main(){
 const GLASS_FS = /* glsl */ `
 ${HASH}
 uniform sampler2D tWater; uniform vec2 uTexel; uniform float uAspect; uniform vec2 uFog; uniform float uTime;
-uniform vec3 uSkyC; uniform vec3 uGndC; uniform vec3 uSunC; uniform float uTint;
+uniform vec3 uSkyC; uniform vec3 uGndC; uniform vec3 uSunC; uniform float uTint; uniform float uLens;
 #if REFRACT == 1
 uniform sampler2D tScene; uniform vec2 uRes;
 #endif
 #if BACK == 1
-uniform sampler2D tBack;
+uniform sampler2D tBack; uniform float uBackK;
 #endif
 varying vec2 vUv; varying vec3 vWp; varying vec3 vWn;
 void main(){
@@ -142,7 +146,7 @@ void main(){
   #endif
   // gota grossa: borda nítida a partir do mapa suave; a inclinação da lente é o gradiente
   float drop = smoothstep(0.17, 0.27, c.r);
-  vec2 lens = -vec2(gx, gy) * 1.6;
+  vec2 lens = -vec2(gx, gy) * uLens;
   // contas miúdas (umidade fina): célula com uma gota cada, aparecem conforme G
   vec2 mc = vUv * vec2(uAspect, 1.0) * 46.0;
   vec2 mi = floor(mc); vec2 mf = fract(mc) - 0.5;
@@ -151,8 +155,7 @@ void main(){
   float mr = 0.1 + 0.22 * gh(mi + 13.0);
   float md = length(mf - mo);
   float micro = smoothstep(mr, mr * 0.55, md) * step(1.0 - c.g * 0.92, mh) * (1.0 - drop);
-  lens += (mf - mo) / mr * micro * 0.5;
-  float wet = max(drop, micro);
+  float wet = drop;
   vec3 V = normalize(cameraPosition - vWp);
   vec3 N = normalize(vWn); if (dot(N, V) < 0.0) N = -N;
   float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0);
@@ -161,31 +164,36 @@ void main(){
   float a = uTint + 0.3 * fr;
   #if BACK == 1
   vec2 bu = vec2(1.0 - vUv.x, vUv.y) + lens * 0.05 * wet;
-  col = texture2D(tBack, bu).rgb * (0.9 - 0.25 * c.g * (1.0 - wet)) + uSkyC * 0.04; a = 1.0;
+  // espelho desligado (Mínimo): céu em cima e chão embaixo, no lugar da imagem
+  vec3 bk = mix(mix(uGndC, uSkyC * 0.85, smoothstep(0.3, 0.55, vUv.y)), texture2D(tBack, bu).rgb, uBackK);
+  col = bk * (0.9 - 0.25 * c.g) + uSkyC * 0.04; a = 1.0;
   #endif
-  // umidade fina: véu leve
-  col = mix(col, uSkyC * 0.8, c.g * 0.25 * (1.0 - wet)); a = max(a, c.g * 0.12);
+  // umidade fina: véu leve e contas miúdas CLARAS (pontinho de luz, não sujeira escura)
+  col = mix(col, uSkyC * 0.8, c.g * 0.22 * (1.0 - wet)); a = max(a, c.g * 0.1);
+  float bead = micro * (0.55 + 0.45 * clamp((mf.y - mo.y) / mr, -1.0, 1.0));
+  col += uSkyC * 0.3 * bead; a = max(a, bead * 0.3);
   if (wet > 0.01) {
     float ly = clamp(0.5 + lens.y * 0.9, 0.0, 1.0);
     #if BACK == 1
     vec3 dc = col;
     #elif REFRACT == 1
-    // refração: a gota mostra a cena deslocada (imagem do quadro anterior, já em sRGB)
-    vec2 suv = gl_FragCoord.xy / uRes - lens * 0.07;
-    vec3 dc = pow(texture2D(tScene, clamp(suv, 0.002, 0.998)).rgb, vec3(2.2));
+    // refração: a gota mostra a cena de cabeça para baixo (imagem do quadro anterior, já em sRGB)
+    vec2 suv = gl_FragCoord.xy / uRes - lens * 0.06;
+    vec3 dc = mix(mix(uSkyC * 1.05, uGndC, smoothstep(0.3, 0.7, ly)), pow(texture2D(tScene, clamp(suv, 0.002, 0.998)).rgb, vec3(2.2)) * 1.15, 0.55);
     #else
-    // sem ler a tela: a gota é uma lente (o céu aparece embaixo, o chão em cima)
+    // sem ler a tela: a gota é uma lente (o chão aparece em cima, o céu embaixo)
     vec3 dc = mix(uSkyC * 1.05, uGndC, smoothstep(0.3, 0.7, ly));
     #endif
-    // borda escura e brilho do céu no alto da gota
-    float rim = smoothstep(0.35, 1.0, length(lens));
-    dc *= 1.0 - 0.45 * rim;
-    dc += (uSkyC * 0.5 + uSunC * 0.6) * smoothstep(0.55, 0.9, lens.y * 1.2 + lens.x * 0.5) * 0.9;
+    // borda de cima escura e fina, meia-lua clara embaixo (a luz do céu que a gota junta) e um ponto de brilho
+    float ll = length(lens);
+    dc *= 1.0 - 0.3 * smoothstep(0.55, 1.1, ll) * smoothstep(-0.2, 0.5, lens.y);
+    dc += uSkyC * 0.4 * smoothstep(0.25, 0.9, -lens.y);
+    dc += (uSkyC * 0.4 + uSunC * 0.7) * smoothstep(0.75, 1.0, lens.y * 0.8 + lens.x * 0.6) * (1.0 - smoothstep(1.0, 1.4, ll));
     col = mix(col, dc, wet);
     #if REFRACT == 1 || BACK == 1
     a = mix(a, 1.0, wet);
     #else
-    a = mix(a, 0.72, wet);
+    a = mix(a, 0.7, wet);
     #endif
   }
   // embaçado por dentro: o ar limpa de baixo para cima (frente irregular, mais alta no meio)
@@ -310,6 +318,7 @@ export function createWetGlass(mesh: THREE.Mesh, o: WetGlassOptions): WetGlass {
       uWipA: { value: [new THREE.Vector4(), new THREE.Vector4()] },
       uWin: { value: new THREE.Vector2(0, 0) },
       uDry: { value: 0 },
+      uPx: { value: H / (o.size?.[1] ?? 1) },
     },
   });
   const refract = q.tier >= 2 && !o.back;
@@ -332,9 +341,12 @@ export function createWetGlass(mesh: THREE.Mesh, o: WetGlassOptions): WetGlass {
       uGndC: { value: new THREE.Color(0.16, 0.17, 0.15) },
       uSunC: { value: new THREE.Color(1, 0.95, 0.85) },
       uTint: { value: o.tint ?? 0.05 },
+      // inclinação da lente independente da resolução do mapa (135 texels por metro = 1)
+      uLens: { value: (1.5 * (H / (o.size?.[1] ?? 1))) / 135 },
       tScene: sceneU,
       uRes: { value: new THREE.Vector2(1, 1) },
       tBack: { value: o.back ?? null },
+      uBackK: { value: 1 },
     },
   });
   const old = mesh.material;
@@ -399,6 +411,7 @@ export function createWetGlass(mesh: THREE.Mesh, o: WetGlassOptions): WetGlass {
       const u = material.uniforms;
       (u.uFog.value as THREE.Vector2).set(fogLevel, front);
       u.uTime.value = time;
+      if (o.back) u.uBackK.value = o.back.userData.live === false ? 0 : 1;
       if (sky) {
         const L = sky.light;
         (u.uSkyC.value as THREE.Color).copy(L.horizon).lerp(L.zenith, 0.35).multiplyScalar(1 - 0.75 * L.night);
@@ -495,6 +508,7 @@ export class Mirrors {
   add(mesh: THREE.Mesh, o: MirrorOptions = {}): number {
     const rt = new THREE.WebGLRenderTarget(this.w, this.h, { depthBuffer: true, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: this.q.tier >= 2 ? THREE.HalfFloatType : THREE.UnsignedByteType });
     const cam = new THREE.PerspectiveCamera(o.fov ?? 38, this.w / this.h, 0.3, 400);
+    rt.texture.userData.live = this.enabled;
     this.list.push({ mesh, rt, cam, hide: [mesh, ...(o.hide ?? [])] });
     return this.list.length - 1;
   }
@@ -503,6 +517,7 @@ export class Mirrors {
   }
   /** Antes do render principal: redesenha um espelho (o próximo da vez). */
   update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.Camera): void {
+    for (const k of this.list) k.rt.texture.userData.live = this.enabled;
     if (!this.enabled || !this.list.length) return;
     const m = this.list[this.next++ % this.list.length];
     m.mesh.updateWorldMatrix(true, false);

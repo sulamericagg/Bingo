@@ -45,7 +45,7 @@ export interface GroundSurfaceOptions {
   noTile?: boolean;
   /** quanto o molhado escurece (asfalto 0,45; concreto 0,3; terra 0,5) */
   darken?: number;
-  /** fração do piso que vira poça quando encharcado, 0..1 (padrão 0,2; 0 = só brilho molhado) */
+  /** fração do piso que vira poça quando encharcado, 0..1 (padrão 0,28; 0 = só brilho molhado) */
   puddles?: number;
   /** tamanho das poças em metros (padrão 3,2) */
   puddleSize?: number;
@@ -82,7 +82,7 @@ export function groundSurface<T extends THREE.Material>(mat: T, q: GfxQ, sky: Sk
   const vary = o.vary ?? 0.16;
   const noTile = (o.noTile ?? true) && q.tier >= 1;
   const dk = o.darken ?? 0.45;
-  const pud = o.puddles ?? 0.2;
+  const pud = o.puddles ?? 0.28;
   const psz = o.puddleSize ?? 3.2;
   const mask = o.mask ?? '1.0';
   const std = (mat as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial === true;

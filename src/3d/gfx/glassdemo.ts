@@ -87,14 +87,13 @@ cabin.add(dwMesh);
 const doorGlass = createWetGlass(dwMesh, { quality: q, sky: env.sky, size: [DW.w, DW.h], wind: [-1, 0] });
 // retrovisor de fora
 const mirrors = new Mirrors(q);
-const mirMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.4));
-mirMesh.position.set(-1.62, 2.02, -0.82);
-mirMesh.rotation.y = 0.34;
+const mirMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.46));
+mirMesh.position.set(-1.66, 2.02, -0.8);
+mirMesh.rotation.y = 0.58;
 cabin.add(mirMesh);
-box(0.3, 0.46, 0.05, -1.62, 2.02, -0.86);
-box(0.34, 0.04, 0.04, -1.4, 2.0, -0.86);
+box(0.34, 0.04, 0.04, -1.42, 2.0, -0.9);
 const mi = mirrors.add(mirMesh, { fov: 34, hide: [wsMesh, dwMesh] });
-const mirrorGlass = createWetGlass(mirMesh, { quality: q, sky: env.sky, size: [0.24, 0.4], back: mirrors.texture(mi) });
+const mirrorGlass = createWetGlass(mirMesh, { quality: q, sky: env.sky, size: [0.3, 0.46], back: mirrors.texture(mi) });
 void door;
 const glasses: WetGlass[] = [windshield, doorGlass, mirrorGlass];
 
@@ -187,6 +186,7 @@ const api = {
   /** tempo médio (ms) de um quadro com e sem os vidros: só serve para comparar na MESMA máquina */
   cost: (n = 40) => {
     const gl = renderer.getContext();
+    const px = new Uint8Array(4);
     const run = (on: boolean): number => {
       for (const g of glasses) g.mesh.visible = on;
       const t0 = performance.now();
@@ -196,8 +196,9 @@ const api = {
         if (on) mirrors.update(renderer, scene, camera);
         env.render();
         if (on) glassCapture(renderer, q);
+        // ler 1 pixel obriga a esperar o desenho terminar (finish sozinho não espera)
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       }
-      gl.finish();
       return (performance.now() - t0) / n;
     };
     const off = run(false);
