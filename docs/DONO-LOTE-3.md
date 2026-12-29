@@ -358,3 +358,4 @@ Só marcar ✅ com print ou teste. Regra dele para tudo: fino, pequeno, na borda
 - [ ] O17 GPS feio: refazer como aparelho de verdade, limpo e nítido.
 - [ ] O14 (mudou) A cabine NÃO é interativa: a pessoa toca só nos botões da tela; o painel apenas acompanha.
 - Uso do chat em 93%: equipes salvaram e pausaram, menos viagem e aplicativo próprio. Retomar por SendMessage; cada uma anotou o próximo passo no seu documento.
+- [ ] S14 Segredo do trânsito (dono, 29/12): carros mudam de cor e nunca têm cor chamativa, para ninguém ver repetição nem defeito. Feito em src/3d/road (fleetColor, repinta ao voltar); falta ver rodando na estrada. Vale também para casas, roupas e caminhões parados.
