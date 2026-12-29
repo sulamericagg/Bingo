@@ -7799,6 +7799,7 @@ export default {
   "ouro.c.minerio": "Altın cevheri",
   "ouro.c.motor": "Motorlar",
   "ouro.c.combustivel": "Yakıt",
+  "ouro.c.forno": "Sanayi fırını",
   "ouro.c.movel": "Koltuklar",
   "ouro.c.racao": "Yem",
   "ouro.c.remedio": "İlaçlar",

@@ -8,7 +8,7 @@ import { mapa, usaMapa, type Mapa } from './mapa';
 export type Cargo =
   | 'graos' | 'areia' | 'adubo' | 'brita' | 'cafe' | 'minerio'
   | 'leite' | 'fruta' | 'tijolo' | 'madeira' | 'racao' | 'movel' | 'geladeira' | 'vidro' | 'brinquedo' | 'tubo' | 'remedio' | 'motor' | 'animais' | 'combustivel'
-  | 'iate' | 'escavadeira' | 'trator' | 'locomotiva' | 'colheitadeira' | 'turbina';
+  | 'iate' | 'escavadeira' | 'trator' | 'locomotiva' | 'colheitadeira' | 'turbina' | 'forno';
 /** jeito da carreta: caçamba, baú, baú frio, prancha ou tanque */
 export type Bed = 'granel' | 'bau' | 'frio' | 'prancha' | 'tanque';
 export interface CargoDef {
@@ -47,6 +47,7 @@ export const CARGO: Record<Cargo, CargoDef> = {
   colheitadeira: { t: 26, pay: 1.5, color: 0xc8321e, bed: 'prancha', escort: 65, model: 'colheitadeira' },
   iate: { t: 28, pay: 1.6, color: 0xf4f7fa, bed: 'prancha', escort: 65, model: 'iate' },
   turbina: { t: 32, pay: 1.65, color: 0xe9edf0, bed: 'prancha', escort: 60, model: 'turbina' },
+  forno: { t: 38, pay: 1.7, color: 0x7f8a94, bed: 'prancha', escort: 60, model: 'forno' },
   locomotiva: { t: 46, pay: 1.75, color: 0x2a5f9e, bed: 'prancha', escort: 60, model: 'locomotiva' },
 };
 const ALL = Object.keys(CARGO) as Cargo[];
@@ -82,6 +83,7 @@ export const FIRMS: Record<Cargo, [string, string]> = {
   colheitadeira: ['Safra Gigante', 'Roça Nova'],
   iate: ['Estaleiro Maresia', 'Marina Boto'],
   turbina: ['Usina Ventania', 'Hélice Gigante'],
+  forno: ['Siderúrgica Fornalha', 'Caldeiraria Vulcão'],
   locomotiva: ['Trilhos da Serra', 'Ferrovia Apito'],
 };
 /* 8 regiões × 3 cidades vizinhas (21 a 37 km). A cidade i é da região i % 8. */

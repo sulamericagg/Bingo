@@ -160,7 +160,7 @@ export interface Haul {
   wide: boolean;
   build: ((tier: number) => THREE.Object3D) | null;
 }
-const MODEL: Partial<Record<Cargo, CargaId>> = { iate: 'iate', escavadeira: 'escavadeira', trator: 'trator', tubo: 'tubos', vidro: 'vidro', animais: 'animais' };
+const MODEL: Partial<Record<Cargo, CargaId>> = { iate: 'iate', escavadeira: 'escavadeira', trator: 'trator', tubo: 'tubos', vidro: 'vidro', animais: 'animais', forno: 'forno' };
 const OWN: Partial<Record<Cargo, (b: Mb) => void>> = { tijolo: bricks, madeira: logs, motor: crates, racao: feed, geladeira: fridges, movel: sofas, fruta: fruit, brinquedo: toys, remedio: medicine };
 const FRAG: Partial<Record<Cargo, number>> = { vidro: 1, animais: 0.8, geladeira: 0.4, fruta: 0.35, iate: 0.4, remedio: 0.35 };
 const WAY: Partial<Record<CargaId, LoadWay>> = { iate: 'portico', tubos: 'portico', conteiner: 'portico', vidro: 'garfo', animais: 'garfo', escavadeira: 'rampa', trator: 'rampa', foraestrada: 'rampa' };

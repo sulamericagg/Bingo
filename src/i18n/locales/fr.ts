@@ -7799,6 +7799,7 @@ export default {
   "ouro.c.minerio": "Minerai d'or",
   "ouro.c.motor": "Moteurs",
   "ouro.c.combustivel": "Carburant",
+  "ouro.c.forno": "Four industriel",
   "ouro.c.movel": "Canapés",
   "ouro.c.racao": "Aliment pour bétail",
   "ouro.c.remedio": "Médicaments",

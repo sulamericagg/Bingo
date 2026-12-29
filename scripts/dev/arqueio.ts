@@ -52,6 +52,11 @@ add('L valvulas', tq, [-5.6, 2.0, -3.6], [-1, 1.2, -5.2], 34);
 add('M em cima', tq, [5.4, 5.6, -13], [0, 2.9, -7], 34);
 add('N lado esquerdo', tq, [15, 3, 2], [0, 1.7, -4.5], 34);
 add('O leite', () => conj(L({ ...azul }), 'leite', 0), [15, 3.4, -13], [0, 1.8, -4.5], 34);
+const fo = () => conj(L({ ...azul, susR: '14' }), 'forno', 0);
+add('P forno de lado', fo, [22, 3.2, -4], [0, 2, -4], 28);
+add('R forno por tras', fo, [5.4, 3.6, -19], [0, 2.1, -10], 34);
+add('S forno perto', fo, [6.5, 2.6, -3.2], [0.6, 1.6, -6.2], 36);
+add('U forno da frente', fo, [8.5, 4.6, 1.5], [0, 2.2, -4], 36);
 const n = Math.ceil(Math.sqrt(vs.length)) || 1, m = Math.ceil(vs.length / n);
 const out: Record<string, number> = {};
 vs.forEach((v, i) => {

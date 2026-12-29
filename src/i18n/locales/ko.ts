@@ -7799,6 +7799,7 @@ export default {
   "ouro.c.minerio": "금광석",
   "ouro.c.motor": "엔진",
   "ouro.c.combustivel": "연료",
+  "ouro.c.forno": "산업용 가마",
   "ouro.c.movel": "소파",
   "ouro.c.racao": "사료",
   "ouro.c.remedio": "약",

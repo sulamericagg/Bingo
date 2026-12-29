@@ -7799,6 +7799,7 @@ export default {
   "ouro.c.minerio": "Золотая руда",
   "ouro.c.motor": "Двигатели",
   "ouro.c.combustivel": "Топливо",
+  "ouro.c.forno": "Промышленная печь",
   "ouro.c.movel": "Диваны",
   "ouro.c.racao": "Корм",
   "ouro.c.remedio": "Лекарства",
