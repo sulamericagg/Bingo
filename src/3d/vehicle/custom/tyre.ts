@@ -89,13 +89,19 @@ function tyre(b: Mb, m: TyreModel, r: number, h: number, ri: number): void {
 }
 
 const circle = (r: number, n: number): P2[] => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * TAU) * r, Math.sin((i / n) * TAU) * r]);
-function nut(b: Mb, x: number, a: number, r: number, q: number, s: number): void {
+export const NUTS = ['sext', 'capa', 'espeto', 'dourada'] as const;
+export type NutModel = (typeof NUTS)[number];
+function nut(b: Mb, x: number, a: number, r: number, q: number, k: NutModel): void {
   const y = Math.cos(a) * r;
   const z = Math.sin(a) * r;
-  b.use(S.chrome, 0xd6dadd).cyl(q * 1.35, 0.005, 'x', x + s * 0.0025, y, z, 18, 0.0015).cyl(q, 0.022, 'x', x + s * 0.014, y, z, 6, 0.002).cyl(q * 0.5, 0.036, 'x', x + s * 0.02, y, z, 10, 0.002);
+  const c = k === 'dourada' ? 0xe2b04c : 0xd6dadd;
+  b.use(S.chrome, c).cyl(q * 1.35, 0.005, 'x', x + 0.0025, y, z, 18, 0.0015).cyl(q, 0.022, 'x', x + 0.014, y, z, 6, 0.002);
+  if (k === 'capa') b.lathe([[q * 1.15, 0.003], [q * 1.12, 0.03], [q * 0.95, 0.042], [q * 0.55, 0.049], [0, 0.051]], 'x', x, y, z, 16);
+  else if (k === 'espeto') b.lathe([[q * 1.15, 0.003], [q * 1.1, 0.022], [q * 0.62, 0.05], [q * 0.12, 0.094], [0, 0.096]], 'x', x, y, z, 16);
+  else b.cyl(q * 0.5, 0.036, 'x', x + 0.02, y, z, 10, 0.002);
 }
 /** aro: s = +1 roda da frente (disco para fora), −1 = dupla (disco fundo) */
-function rim(b: Mb, m: RimModel, ri: number, h: number, dual: boolean): void {
+function rim(b: Mb, m: RimModel, ri: number, h: number, dual: boolean, nuts: NutModel): void {
   const seg = 56;
   const paint: [typeof S.paint | typeof S.steel, number] = [S.paint, PAINT.roda];
   const L = (p: P2[], sf = paint) => b.use(...sf).lathe(p, 'x', 0, 0, 0, seg);
@@ -134,7 +140,7 @@ function rim(b: Mb, m: RimModel, ri: number, h: number, dual: boolean): void {
   // assento do cubo, calota e porcas
   L([[ri * 0.5, xd + th / 2 - 0.001], [ri * 0.485, xd + th / 2 + 0.008], [ri * 0.3, xd + th / 2 + 0.008]]);
   const nx = xd + th / 2 + 0.008;
-  for (let i = 0; i < 10; i++) nut(b, nx, (i / 10) * TAU, ri * 0.405, 0.0145, 1);
+  for (let i = 0; i < 10; i++) nut(b, nx, (i / 10) * TAU, ri * 0.405, 0.0145, nuts);
   const cap = dual ? 0.12 : 0.055;
   b.use(...(m === 'estrela' ? ([S.chrome, 0xe2c067] as [typeof S.chrome, number]) : ([S.chrome, 0xdfe3e6] as [typeof S.chrome, number])));
   b.lathe([[ri * 0.315, nx - 0.002], [ri * 0.31, nx + 0.01], [ri * 0.27, nx + 0.016], [ri * 0.262, nx + cap * 0.75], [ri * 0.235, nx + cap * 0.95], [ri * 0.13, nx + cap], [ri * 0.12, nx + cap + 0.006], [0, nx + cap + 0.008]], 'x', 0, 0, 0, 48);
@@ -214,11 +220,11 @@ function ringGeo(r0: number, r1: number, x0: number, x1: number, s: number): THR
   return g;
 }
 /** roda pronta: face boa em +x; dual = par traseiro. O disco e o pneu usam `mat` (pintura do caminhão) */
-export function truckWheel(tm: TyreModel, rm: RimModel, dual: boolean, mat: THREE.Material = solidMat(), r = 0.52): THREE.Group {
+export function truckWheel(tm: TyreModel, rm: RimModel, dual: boolean, mat: THREE.Material = solidMat(), r = 0.52, nuts: NutModel = 'sext'): THREE.Group {
   const h = 0.15;
   const ri = 0.292;
   const off = dual ? 0.168 : 0;
-  const key = [tm, rm, dual, r, lod()].join();
+  const key = [tm, rm, dual, r, nuts, lod()].join();
   let g = cache.get(key);
   if (!g) {
     g = [0, 1, 2].map((l) =>
@@ -228,7 +234,7 @@ export function truckWheel(tm: TyreModel, rm: RimModel, dual: boolean, mat: THRE
             b.edge = 0;
             b.at(off, 0, 0, () => {
               tyre(b, tm, r, h, ri);
-              rim(b, rm, ri, h, dual);
+              rim(b, rm, ri, h, dual, nuts);
             });
             if (dual)
               b.at(-off, 0, 0, () => {

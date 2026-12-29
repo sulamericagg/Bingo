@@ -74,6 +74,11 @@ export interface WheelOptions {
   radius?: () => number;
   /** folga acima da margem de baixo (px) */
   lift?: () => number;
+  /** rapidez com o dedo no volante e ao soltar (1/s). Padrão 22 e 11 */
+  grip?: number;
+  back?: number;
+  /** desenho próprio (svg de -70 a 70) */
+  art?: string;
 }
 /**
  * Volante de toque. O dedo pega em qualquer lugar da zona e arrasta para o lado; quem segura no
@@ -101,7 +106,7 @@ export class SteerWheel implements TouchClaimer {
     ensureHudDefs();
     this.el = document.createElement('div');
     this.el.className = 'h3-wheel';
-    this.el.innerHTML = WHEEL;
+    this.el.innerHTML = this.o.art ?? WHEEL;
     this.svg = this.el.firstElementChild as SVGSVGElement;
     surface.appendChild(this.el);
     surfaceOf(surface).add(this);
@@ -155,7 +160,7 @@ export class SteerWheel implements TouchClaimer {
       const p = padStick('left');
       if (p) t = Math.abs(p.x) < 0.08 ? 0 : p.x * (0.6 + 0.4 * Math.abs(p.x));
     }
-    this.cur += (t - this.cur) * (1 - Math.exp(-dt * (this.pid >= 0 ? 22 : 11)));
+    this.cur += (t - this.cur) * (1 - Math.exp(-dt * (this.pid >= 0 ? this.o.grip ?? 22 : this.o.back ?? 11)));
     if (Math.abs(this.cur) < 0.004) this.cur = 0;
     const deg = Math.round(this.cur * 115);
     if (deg !== this.shown) {

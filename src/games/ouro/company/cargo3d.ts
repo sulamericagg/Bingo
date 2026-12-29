@@ -150,6 +150,19 @@ const DRAWS: Record<Cargo, (b: Mb) => void> = {
     }
   },
   motor: (b) => engine(b),
+  // vaquinha malhada em pé no palete
+  animais: (b) => {
+    const W = 0xf7f3ea;
+    const K = 0x2c2623;
+    b.use(SOFT, W).ball(0.34, 0, 0.74, -0.08, 22, 0.82, 0.86, 1.5);
+    for (const x of [-0.17, 0.17]) for (const z of [-0.42, 0.24]) b.use(SOFT, W).cyl(0.07, 0.44, 'y', x, 0.28, z, 12), b.use(SOFT, K).cyl(0.075, 0.1, 'y', x, 0.05, z, 12);
+    b.use(SOFT, K).ball(0.15, 0.2, 0.86, -0.3, 14, 0.6, 1, 1.2).ball(0.13, -0.21, 0.76, 0.02, 14, 0.6, 1, 1.3).ball(0.12, 0.22, 0.7, 0.16, 14, 0.55, 1, 1);
+    b.use(SOFT, W).ball(0.2, 0, 1.06, 0.5, 18, 0.86, 1, 1);
+    b.use(SOFT, 0xf0a9a0).ball(0.135, 0, 0.97, 0.66, 16, 1.05, 0.8, 0.7);
+    b.use([0.2, 0, 0, 0], 0x17181a).ball(0.028, 0.08, 1.12, 0.67, 8).ball(0.028, -0.08, 1.12, 0.67, 8).ball(0.016, 0.05, 0.99, 0.752, 6).ball(0.016, -0.05, 0.99, 0.752, 6);
+    for (const s of [1, -1]) b.use(SOFT, K).ball(0.09, s * 0.23, 1.12, 0.46, 12, 1.2, 0.5, 0.6), b.use(SOFT, 0xe8d6a8).ball(0.045, s * 0.1, 1.27, 0.46, 10, 0.8, 1.5, 0.8);
+    b.use(S.steel, 0xd9b23a).ball(0.055, 0, 0.8, 0.64, 12);
+  },
   trator: tractor,
   escavadeira: (b) => {
     const Y = 0xf0a51c;
@@ -236,7 +249,7 @@ export function cargoName(c: Cargo): string {
     graos: t('ouro.c.graos', 'Grãos'), areia: t('ouro.c.areia', 'Areia'), adubo: t('ouro.c.adubo', 'Adubo'), brita: t('ouro.c.brita', 'Brita'), cafe: t('ouro.c.cafe', 'Café'), minerio: t('ouro.c.minerio', 'Minério de ouro'),
     racao: t('ouro.c.racao', 'Ração'), leite: t('ouro.c.leite', 'Leite'), fruta: t('ouro.c.fruta', 'Frutas'), tijolo: t('ouro.c.tijolo', 'Tijolos'), madeira: t('ouro.c.madeira', 'Toras'), brinquedo: t('ouro.c.brinquedo', 'Brinquedos'),
     movel: t('ouro.c.movel', 'Sofás'), tubo: t('ouro.c.tubo', 'Tubos'), geladeira: t('ouro.c.geladeira', 'Geladeiras'), vidro: t('ouro.c.vidro', 'Vidros'), remedio: t('ouro.c.remedio', 'Remédios'), motor: t('ouro.c.motor', 'Motores'),
-    trator: t('ouro.c.trator', 'Trator'), escavadeira: t('ouro.c.escavadeira', 'Escavadeira'), colheitadeira: t('ouro.c.colheitadeira', 'Colheitadeira'), iate: t('ouro.c.iate', 'Iate'), turbina: t('ouro.c.turbina', 'Turbina de vento'), locomotiva: t('ouro.c.locomotiva', 'Locomotiva'),
+    animais: t('ouro.c.animais', 'Animais da fazenda'), trator: t('ouro.c.trator', 'Trator'), escavadeira: t('ouro.c.escavadeira', 'Escavadeira'), colheitadeira: t('ouro.c.colheitadeira', 'Colheitadeira'), iate: t('ouro.c.iate', 'Iate'), turbina: t('ouro.c.turbina', 'Turbina de vento'), locomotiva: t('ouro.c.locomotiva', 'Locomotiva'),
   };
   return n[c];
 }

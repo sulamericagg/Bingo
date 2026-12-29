@@ -5,7 +5,7 @@
  * ============================================================ */
 export type Cargo =
   | 'graos' | 'areia' | 'adubo' | 'brita' | 'cafe' | 'minerio'
-  | 'leite' | 'fruta' | 'tijolo' | 'madeira' | 'racao' | 'movel' | 'geladeira' | 'vidro' | 'brinquedo' | 'tubo' | 'remedio' | 'motor'
+  | 'leite' | 'fruta' | 'tijolo' | 'madeira' | 'racao' | 'movel' | 'geladeira' | 'vidro' | 'brinquedo' | 'tubo' | 'remedio' | 'motor' | 'animais'
   | 'iate' | 'escavadeira' | 'trator' | 'locomotiva' | 'colheitadeira' | 'turbina';
 /** jeito da carreta: caçamba, baú, baú frio ou prancha */
 export type Bed = 'granel' | 'bau' | 'frio' | 'prancha';
@@ -38,6 +38,7 @@ export const CARGO: Record<Cargo, CargoDef> = {
   vidro: { t: 21, pay: 1.42, color: 0x9fd4dc, bed: 'prancha' },
   remedio: { t: 10, pay: 1.5, color: 0xffffff, bed: 'frio' },
   motor: { t: 24, pay: 1.55, color: 0x5d6b78, bed: 'prancha' },
+  animais: { t: 6, pay: 1.38, color: 0xc98a4a, bed: 'prancha', model: 'animais' },
   trator: { t: 19, pay: 1.4, color: 0x2f9b3f, bed: 'prancha', escort: 70, model: 'trator' },
   escavadeira: { t: 30, pay: 1.45, color: 0xf0a51c, bed: 'prancha', escort: 70, model: 'escavadeira' },
   colheitadeira: { t: 26, pay: 1.5, color: 0xc8321e, bed: 'prancha', escort: 65, model: 'colheitadeira' },
@@ -48,7 +49,9 @@ export const CARGO: Record<Cargo, CargoDef> = {
 const ALL = Object.keys(CARGO) as Cargo[];
 /** cargas comuns e especiais */
 export const KINDS = ALL.filter((c) => !CARGO[c].escort);
-export const SPECIAL = ALL.filter((c) => CARGO[c].escort);
+/** especiais cujo modelo 3D ainda não chegou: fora do mural até lá */
+const SOON: Cargo[] = ['locomotiva', 'colheitadeira', 'turbina'];
+export const SPECIAL = ALL.filter((c) => CARGO[c].escort && !SOON.includes(c));
 /** quem manda a carga (nomes inventados) */
 export const FIRMS: Record<Cargo, [string, string]> = {
   graos: ['Celeiro Joaninha', 'Grãos do Lajedo'],
@@ -69,6 +72,7 @@ export const FIRMS: Record<Cargo, [string, string]> = {
   vidro: ['Vidraria Cristalina', 'Janela Clara'],
   remedio: ['Farmácia Alecrim', 'Saúde Já Já'],
   motor: ['Oficina Trovoada', 'Motores Besouro'],
+  animais: ['Fazenda Vaquinha', 'Curral Feliz'],
   trator: ['Tratores Jerico', 'Campo Forte'],
   escavadeira: ['Obras Tamanduá', 'Terra Virada'],
   colheitadeira: ['Safra Gigante', 'Roça Nova'],

@@ -12,10 +12,11 @@ import { detectInitialTier } from '../../../core/quality';
 import { lod } from '../../model/level';
 import type { Surf } from '../../model/mats';
 import { roadEnv } from './env';
+import { type FinishKind, FLIP_GLSL } from './paint';
 
 export const LAYERS = ['liso', 'couro', 'plastico', 'tecido', 'fibra', 'madeira', 'escovado', 'tapete', 'furado', 'feltro', 'grade', 'camurca'] as const;
 export type Layer = (typeof LAYERS)[number];
-export const SLOTS = ['direto', 'banco', 'miolo', 'costura', 'painel', 'painel2', 'friso', 'vivo', 'forro', 'piso', 'volante', 'led', 'cortina'] as const;
+export const SLOTS = ['direto', 'banco', 'miolo', 'costura', 'painel', 'painel2', 'friso', 'vivo', 'forro', 'piso', 'volante', 'led', 'cortina', 'porta', 'raio', 'tapete'] as const;
 export type Slot = (typeof SLOTS)[number];
 /** tamanho de um ladrilho (m), força do relevo, aspereza e metal de fábrica */
 const DEF: Record<Layer, [number, number, number, number]> = {
@@ -208,11 +209,16 @@ function layerTex(): THREE.DataArrayTexture {
 }
 
 /* ------------------------------ material ------------------------------ */
+export type InFinish = FinishKind | 'natural';
+/** [metal, aspereza] dos acabamentos por dentro */
+const IN_FIN: Record<FinishKind, [number, number]> = { brilho: [0, 0.2], metalica: [0.62, 0.34], perola: [0.3, 0.24], fosca: [0, 0.95], espelho: [1, 0.07] };
 export interface TrimMat {
   mat: THREE.MeshStandardMaterial;
   pal: Record<Slot, THREE.Color>;
   /** troca o acabamento de tudo que usa aquela cor (friso de madeira → fibra) */
   lay(slot: Slot, layer: Layer | null): void;
+  /** acabamento por cima da textura (couro metálico, painel perolado…) e segunda cor no reflexo */
+  fin(slot: Slot, kind: InFinish, flip?: string, k?: number): void;
   /** luz de ambiente por dentro 0..1 (cor em pal.led) */
   led: { value: number };
   dispose(): void;
@@ -221,6 +227,8 @@ export function trimMat(): TrimMat {
   const pal = Object.fromEntries(SLOTS.map((s) => [s, new THREE.Color(1, 1, 1)])) as Record<Slot, THREE.Color>;
   const ov = SLOTS.map(() => new THREE.Vector4(-1, 0, 0, 0));
   while (ov.length < 16) ov.push(new THREE.Vector4(-1, 0, 0, 0));
+  const fx = ov.map(() => new THREE.Vector4(0, 0, 0, 0));
+  const fl = ov.map(() => new THREE.Color(1, 1, 1));
   const cols = SLOTS.map((s) => pal[s]);
   while (cols.length < 16) cols.push(new THREE.Color(1, 1, 1));
   const led = { value: 0 };
@@ -231,6 +239,8 @@ export function trimMat(): TrimMat {
       uLy: { value: layerTex() },
       uPal: { value: cols },
       uOv: { value: ov },
+      uFx: { value: fx },
+      uFl: { value: fl },
       uLed: led,
       uTile: { value: LAYERS.map((l) => 1 / DEF[l][0]) },
       uRel: { value: LAYERS.map((l) => DEF[l][1]) },
@@ -244,7 +254,9 @@ export function trimMat(): TrimMat {
         /* glsl */ `#include <common>
 precision highp sampler2DArray;
 varying vec4 vGM; varying vec3 vGP; varying vec3 vGN; varying float vAO; varying mat3 vNM;
-uniform sampler2DArray uLy; uniform vec3 uPal[16]; uniform vec4 uOv[16]; uniform float uLed; uniform float uTile[${LAYERS.length}]; uniform float uRel[${LAYERS.length}];
+uniform sampler2DArray uLy; uniform vec3 uPal[16]; uniform vec4 uOv[16]; uniform vec4 uFx[16]; uniform vec3 uFl[16];
+${FLIP_GLSL}
+ uniform float uLed; uniform float uTile[${LAYERS.length}]; uniform float uRel[${LAYERS.length}];
 float tR; float tM; float tGlow; vec3 tN; float tSlot;`,
       )
       .replace(
@@ -269,6 +281,8 @@ float tR; float tM; float tGlow; vec3 tN; float tSlot;`,
   tR = clamp(tR + (ro - 0.5) * 0.45, 0.04, 1.0);
   tGlow = vColor.a;
   vec3 c = vColor.rgb * uPal[sl];
+  if (uFx[sl].x > 0.5) { tM = uFx[sl].y; tR = clamp(uFx[sl].z + (ro - 0.5) * 0.25, 0.04, 1.0); }
+  if (uFx[sl].w > 0.0) c = mix(c, uFl[sl], uFx[sl].w * flipF(tN, vViewPosition));
   diffuseColor.rgb = c * tone * (1.0 - tGlow);
 }`,
       )
@@ -313,6 +327,12 @@ vec3 tSky() {
       const v = ov[SLOTS.indexOf(slot)];
       if (!layer) v.set(-1, 0, 0, 0);
       else v.set(LAYERS.indexOf(layer), DEF[layer][2], DEF[layer][3], 0);
+    },
+    fin(slot, kind, flip, k = 0) {
+      const i = SLOTS.indexOf(slot);
+      const f = kind === 'natural' ? null : IN_FIN[kind];
+      fx[i].set(f ? 1 : 0, f?.[0] ?? 0, f?.[1] ?? 0, flip ? k : 0);
+      if (flip) fl[i].set(flip);
     },
     dispose: () => mat.dispose(),
   };

@@ -28,7 +28,7 @@ export class Screen {
     this.x = this.c.getContext('2d')!;
     this.tex = new THREE.CanvasTexture(this.c);
     this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.tex.anisotropy = 4;
+    this.tex.anisotropy = 8;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex }));
   }
   draw(dt: number, fn: (x: CanvasRenderingContext2D, w: number, h: number) => void): void {
@@ -306,6 +306,10 @@ export interface CockpitSpec {
   screen?: { at: P3; w: number; h: number; rx: number; ry: number };
   /** retrovisor: vidro (centro, medidas, giro) e o ponto de onde a câmera de trás olha; out = abre para fora (rad) */
   mirror?: MirrorSpec;
+  /** sem braços: só o volante gira (os braços vêm do corpo de src/3d/people, por `socket()`) */
+  bare?: boolean;
+  /** nível de qualidade a partir do qual o espelho mostra a vista de trás de verdade (padrão 2) */
+  mirrorMin?: number;
   /** o do outro lado (só com a cabine completa) */
   mirror2?: MirrorSpec;
 }
@@ -328,6 +332,8 @@ interface Mir {
 export interface CockpitIn {
   /** −1..1 (+ = direita) */
   steer: number;
+  /** o volante segue `steer` sem atraso */
+  exact?: boolean;
   gauges: Gauges;
   /** mão direita na alavanca (0..1) e posição dela (−1..1 frente/trás, lado) */
   lever?: number;
@@ -341,6 +347,20 @@ export interface CockpitIn {
 }
 const LIMB: P3 = [0.2, -0.3, -0.1];
 
+/** o que o corpo do motorista precisa para segurar o volante */
+export interface WheelSocket {
+  /** centro, raio do aro (m) e inclinação (rad) */
+  at: P3;
+  r: number;
+  tilt: number;
+  /** giro no batente e giro agora (rad, + = direita, relógio visto do banco) */
+  max: number;
+  angle: number;
+  /** olho do motorista */
+  eye: P3;
+  /** nó que gira: filho dele acompanha o aro */
+  node: THREE.Object3D;
+}
 export class Cockpit {
   readonly root = new THREE.Group();
   private arms: Arms | null = null;
@@ -434,7 +454,7 @@ export class Cockpit {
   mirrorPass(r: THREE.WebGLRenderer, scene: THREE.Scene, tier: number): void {
     if (!this.o.mirror || !this.on) return;
     this.mirs ??= [this.o.mirror, this.o.mirror2].filter((q) => !!q).map((o) => this.mkMirror(o!));
-    if (tier < 2) {
+    if (tier < (this.o.mirrorMin ?? 2)) {
       // o céu parado escurece com a hora: segue a luz do céu da cena (sem ela, a cor da névoa)
       const F = scene.fog as THREE.Fog | null;
       const L = F ? F.color.r * 0.3 + F.color.g * 0.59 + F.color.b * 0.11 : 0.42;
@@ -447,25 +467,33 @@ export class Cockpit {
     }
     // um espelho por vez, um quadro sim e dois não
     const n = this.mn++;
-    if (n % 3 && this.mirs[0].rt) return;
-    const m = this.mirs[Math.floor(n / 3) % this.mirs.length];
+    // (aparelho fraco: menos vezes, menor e só o que está perto)
+    const each = tier >= 2 ? 3 : tier ? 6 : 9;
+    if (n % each && this.mirs[0].rt) return;
+    const m = this.mirs[Math.floor(n / each) % this.mirs.length];
+    const far = tier >= 2 ? 140 : 75;
+    if (m.cam.far !== far) {
+      m.cam.far = far;
+      m.cam.updateProjectionMatrix();
+    }
     if (!m.rt) {
-      const H = tier >= 3 ? 288 : 160;
+      const H = tier >= 3 ? 320 : tier === 2 ? 224 : tier ? 144 : 112;
       m.rt = new THREE.WebGLRenderTarget(Math.round((H * m.o.w) / m.o.h / 8) * 8, H, { type: THREE.HalfFloatType });
       m.mat.map = m.rt.texture;
       m.mat.color.set(0xffffff);
     }
     const su = r.shadowMap.autoUpdate;
     const prev = r.getRenderTarget();
-    const arms = this.arms!.group.visible;
+    const arms = !!this.arms?.group.visible;
     r.shadowMap.autoUpdate = false;
-    m.mesh.visible = this.arms!.group.visible = false;
+    m.mesh.visible = false;
+    if (this.arms) this.arms.group.visible = false;
     r.setRenderTarget(m.rt);
     r.render(scene, m.cam);
     r.setRenderTarget(prev);
     r.shadowMap.autoUpdate = su;
     m.mesh.visible = true;
-    this.arms!.group.visible = arms;
+    if (this.arms) this.arms.group.visible = arms;
   }
   private mkMirror(o: MirrorSpec): Mir {
     const g = new THREE.PlaneGeometry(o.w, o.h);
@@ -500,7 +528,7 @@ export class Cockpit {
 
   /** liga/desliga as mãos (só em 1ª pessoa) na cor do jogador */
   show(on: boolean, color = this.color): void {
-    if (on && (!this.arms || color !== this.color)) {
+    if (on && !this.o.bare && (!this.arms || color !== this.color)) {
       if (this.arms) this.root.remove(this.arms.group);
       this.color = color;
       const [x, y, z] = this.o.eye;
@@ -520,13 +548,13 @@ export class Cockpit {
 
   tick(dt: number, i: CockpitIn): void {
     const k = Math.min(1, dt * 12);
-    this.st += (i.steer - this.st) * k;
+    this.st += (i.steer - this.st) * (i.exact ? 1 : k);
     const wh = this.o.wheel;
     if (this.wheel && wh) {
       // + = direita: visto do banco, o volante gira no sentido do relógio
       const a = this.st * wh.turn;
       (this.wheel.userData.spin as THREE.Object3D).rotation.z = -a;
-      if (this.on) {
+      if (this.on && this.arms) {
         // as mãos acompanham até uns 40° e o aro corre por dentro delas
         const h = Math.max(-0.7, Math.min(0.7, a * 0.6));
         for (const q of [0, 1] as const) {
@@ -554,7 +582,8 @@ export class Cockpit {
     if (!this.on) return;
     this.dash?.draw(dt, (x, w, h) => drawGauges(x, w, h, i.gauges));
     if (i.map) this.screen?.draw(dt, i.map);
-    const A = this.arms!;
+    const A = this.arms;
+    if (!A) return;
     if (this.sticks.length) {
       A.follow(0, this.grips[0]);
       A.follow(1, this.grips[1]);
@@ -572,6 +601,12 @@ export class Cockpit {
     A.solve();
   }
 
+  /** encaixe dos braços no volante, no espaço de `root` (= o de `parent`; metros, +z = frente do caminhão, +x = esquerda do motorista).
+   *  Ponto do aro na hora f (0 = esquerda, π/2 = alto): at + Rx(tilt)·(cos f·r, sen f·r, 0). Chamar depois de tick(). */
+  socket(): WheelSocket | null {
+    const w = this.o.wheel;
+    return w ? { at: w.at, r: w.r, tilt: w.rx, max: w.turn, angle: this.st * w.turn, eye: this.o.eye, node: this.wheel!.userData.spin as THREE.Object3D } : null;
+  }
   /** câmera no olho do motorista; yaw/pitch = arrasto do jogador */
   camera(cam: THREE.PerspectiveCamera, yaw = 0, pitch = 0): void {
     const p = this.parent;

@@ -359,6 +359,53 @@ const parachoque: Record<string, Draw> = {
     }));
   },
 };
+/** proteção tubular presa por fora do para-choque, qualquer que seja ele */
+const legs = (b: Mb, k: Socket, x: number, y0: number, y1: number, d: number): void => {
+  const F = k.front!;
+  const q = along(F, (0.66 * x) / (F.hw - F.rc));
+  b.both(() => b.tube([[q.x, y0 - 0.02, q.z - 0.05], [q.x + q.nx * d * 0.6, y0, q.z + q.nz * d * 0.6], [q.x + q.nx * d, y0 + 0.07, q.z + q.nz * d], [q.x + q.nx * d, y1 - 0.06, q.z + q.nz * d], [q.x + q.nx * d * 0.7, y1, q.z + q.nz * d * 0.7]], 0.027, 12, 5));
+};
+const guarda: Record<string, Draw> = {
+  baixa(b, k, z, f, c) {
+    const F = k.front!;
+    const y = k.at[1] - 0.02;
+    fin(b, f, c);
+    hoop(b, F, y, 0.15, 0.66 * z, 0.034);
+    hoop(b, F, y + 0.13, 0.15, 0.6 * z, 0.024);
+    b.both(() => { const e = along(F, 0.66 * z); const g = along(F, 0.6 * z); b.tube([[e.x + e.nx * 0.15, y, e.z + e.nz * 0.15], [e.x + e.nx * 0.1 + 0.02, y + 0.05, e.z + e.nz * 0.1 - 0.02], [g.x + g.nx * 0.15, y + 0.13, g.z + g.nz * 0.15]], 0.026, 10, 4); });
+    dark(b);
+    b.both(() => { for (const s of [0.2, 0.46]) { const q = along(F, s * z); b.bar([q.x, y + 0.06, q.z - 0.02], [q.x + q.nx * 0.15, y + 0.02, q.z + q.nz * 0.15], 0.02, 8); } });
+  },
+  alta(b, k, z, f, c) {
+    const F = k.front!;
+    const y0 = k.at[1] + 0.06;
+    const y1 = k.at[1] + k.h! + 0.5 * z;
+    const d = 0.17;
+    fin(b, f, c);
+    legs(b, k, 0.5 * z, y0, y1, d);
+    hoop(b, F, y1 - 0.06, d, 0.36 * z, 0.027);
+    hoop(b, F, y0 + 0.1, d, 0.36 * z, 0.027);
+    for (let i = 1; i < 4; i++) hoop(b, F, mix(y0 + 0.1, y1 - 0.06, i / 4), d, 0.35 * z, 0.015);
+    b.both(() => { const a = along(F, 0.36 * z); const e = along(F, 0.7 * z); b.tube([[a.x + a.nx * d, y0 + k.h! * 0.75, a.z + a.nz * d], [(a.x + e.x) / 2, y0 + k.h! * 0.8, a.z + a.nz * d - 0.02], [e.x + e.nx * 0.12, y0 + k.h! * 0.62, e.z + e.nz * 0.12], [e.x + e.nx * 0.1, y0 + 0.1, e.z + e.nz * 0.1], [a.x + a.nx * d, y0 + 0.08, a.z + a.nz * d]], 0.022, 10, 5); });
+    dark(b).box(0.42, 0.11, 0.01, 0, y0 + 0.32, along(F, 0).z + d + 0.012, 0.004);
+  },
+  faroleira(b, k, z, f, c) {
+    const F = k.front!;
+    const y0 = k.at[1] + 0.06;
+    const y1 = k.at[1] + k.h! + 0.16 * z;
+    fin(b, f, c);
+    legs(b, k, 0.42 * z, y0, y1, 0.16);
+    hoop(b, F, y1 - 0.08, 0.16, 0.5 * z, 0.026);
+    hoop(b, F, y0 + 0.08, 0.16, 0.3 * z, 0.022);
+    b.both(() => {
+      for (const s of [0.12, 0.37]) {
+        const q = along(F, s * z);
+        b.at(q.x + q.nx * 0.18, y1 + 0.045, q.z + q.nz * 0.18, () => roundLamp(b, c, 0.085, f, { grid: true }), 0, Math.atan2(q.nx, q.nz) * 0.4);
+        chrome(b).cyl(0.012, 0.06, 'y', q.x + q.nx * 0.16, y1 - 0.045, q.z + q.nz * 0.16, 10, 0.003);
+      }
+    });
+  },
+};
 const spread = (b: Mb, k: Socket, xs: number[], d: number, fn: () => void): void => {
   const F = k.front!;
   b.both(() => {
@@ -862,6 +909,6 @@ const paralama: Record<string, Draw> = {
   },
 };
 
-export const DRAW: Partial<Record<Slot, Record<string, Draw>>> = { antena, buzina, milha, parachoque, defletor, escape, tanque, saia, retrovisor, clima, pala, grade, luzteto, paralama };
+export const DRAW: Partial<Record<Slot, Record<string, Draw>>> = { antena, buzina, milha, parachoque, defletor, escape, tanque, saia, retrovisor, clima, pala, grade, luzteto, paralama, guarda };
 /** peças que já desenham no referencial do caminhão (acompanham a curva da frente ou os eixos) */
-export const WORLD: ReadonlySet<Slot> = new Set<Slot>(['milha', 'parachoque', 'pala', 'grade', 'defletor', 'luzteto', 'saia', 'paralama']);
+export const WORLD: ReadonlySet<Slot> = new Set<Slot>(['milha', 'parachoque', 'pala', 'grade', 'defletor', 'luzteto', 'saia', 'paralama', 'guarda']);
