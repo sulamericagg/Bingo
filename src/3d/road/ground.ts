@@ -97,6 +97,8 @@ export interface RoadU {
 /** terreno + asfalto. A malha tem aSplat0..2, cor e aRoad (lado, s no pedaço, piso de pátio, faixa contínua) */
 /** o que muda no pixel quando a estrada tem `look`: remendo raro, menor e mais claro, que não se repete; pasto com tom que varia de coxilha a coxilha */
 const SOLTO: [string, string][] = [
+  // encosta: a textura vem do lado certo já a partir de ~35 graus, com a troca desfeita por ruído (sem esticar nem riscar)
+  ['vec2 uv = an.y > 0.6 ? vTW.xz', 'vec2 uv = an.y + (texture2D(uRdN, vTW.xz * 0.11 + vTW.y * 0.07).g - 0.5) * 0.12 > 0.82 ? vTW.xz'],
   [
     'float pt = texture2D(uRdN, vec2(la * 0.06 + 0.7, rs * 0.025 + 0.55)).a + (nA.g - 0.5) * 0.16;',
     `float pw = (vTW.x + vTW.z) * 0.0004; float pr = rs * 0.031 + floor(pw * 7.0) * 0.37; float pc = floor(pr); float ph = fract(sin(pc * 91.7 + floor(vTW.x * 0.004) * 13.1 + floor(vTW.z * 0.004) * 7.7) * 43758.5);
@@ -119,7 +121,7 @@ const SOLTO: [string, string][] = [
 export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMaterial & { u: RoadU } {
   const m = terrainMaterial({ tier: Math.max(1, tier) }) as THREE.MeshLambertMaterial & { u: RoadU };
   const base = m.onBeforeCompile;
-  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
+  const u: RoadU = { uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
   m.u = u;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
@@ -224,7 +226,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
   // dois fachos que se juntam, com corte macio em cima e queda com a distância
   vec3 hv = vTW - vec3(uOrg.x, 0.0, uOrg.y) - uHead.xyz; float hl = dot(hv.xz, uHeadD.xz); float hs = dot(hv.xz, vec2(uHeadD.z, -uHeadD.x));
   float w = 1.0 + hl * 0.3; float e1 = (hs - 0.8) / w; float e2 = (hs + 0.8) / w;
-  float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-hl * 0.042);
+  float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-max(hl, 0.0) * 0.042); // atrás do farol a conta estourava (infinito × 0) e o chão longe ficava preto
   outgoingLight += diffuseColor.rgb * vec3(1.0, 0.92, 0.74) * hp * uHead.w;
 }
 if (uWet > 0.01 && gRoad > 0.01) {
@@ -328,6 +330,14 @@ function paint(x: number, z: number, y: number, a: number, up: number, seed: num
     lerpSplat(W, TL.mud, wt * 0.75);
     mixc(0.27, 0.19, 0.115, wt * 0.85);
   }
+}
+
+/** a mesma tinta do chão num ponto solto (peça que se emenda no pasto): camadas em `w`, cor em `c` */
+export function tinta(road: Road, x: number, z: number, y: number, a: number, s: number, w: Float32Array, c: number[]): void {
+  const look = road.plan?.look ?? null;
+  paint(x + road.ox, z + road.oz, y, a, 1, road.seed, -999, 0, look ? look.soil(s) : SOIL, look, s);
+  w.set(W);
+  for (let i = 0; i < 3; i++) c[i] = col[i];
 }
 
 /* ------------------------------ pedaço de chão ------------------------------ */
@@ -645,7 +655,10 @@ export class FarLand {
   private at(i: number, j: number, s0: number): Float32Array {
     const k = (i + 8192) * 16384 + (j + 8192);
     let c = this.cache.get(k);
-    if (c) return c;
+    // estrada comprida: o que foi medido quando a pista dali ainda estava fora da janela não vale mais (o chão
+    // "a 400 m da estrada" virava morro em cima do asfalto)
+    const G = !!this.road.plan;
+    if (c && !(G && Math.abs(c[3] - s0) > 1500)) return c;
     const x = i * CELL;
     const z = j * CELL;
     const R = this.road;
@@ -653,8 +666,8 @@ export class FarLand {
     let bi = 0;
     let wy = 0;
     let ws = 0;
-    const a = Math.max(0, Math.floor((s0 - 1700 - R.s0) / DS));
-    const b = Math.min(R.n - 1, Math.ceil((s0 + 2400 - R.s0) / DS));
+    const a = Math.max(0, Math.floor((s0 - (G ? 4500 : 1700) - R.s0) / DS));
+    const b = Math.min(R.n - 1, Math.ceil((s0 + (G ? 7000 : 2400) - R.s0) / DS));
     for (let q = a; q <= b; q += 10) {
       const dx = x - R.X[q];
       const dz = z - R.Z[q];
@@ -670,7 +683,7 @@ export class FarLand {
     const d = Math.sqrt(best);
     const y0 = R.Y[bi] + (wy / ws - R.Y[bi]) * ss(140, 340, d);
     const rel = R.relief(x, z, d, bi * DS + R.s0);
-    c = new Float32Array([y0 + rel, d, bi * DS + R.s0]);
+    c = new Float32Array([y0 + rel, d, bi * DS + R.s0, s0]);
     this.cache.set(k, c);
     if (this.cache.size > 24000) this.cache.clear();
     return c;

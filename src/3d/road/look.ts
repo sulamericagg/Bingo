@@ -48,7 +48,7 @@ export interface RoadLook {
   woods(x: number, z: number, s: number): number;
   belt(s: number, side: number): Belt;
   /** quanto do sorteio de árvore, moita e capim alto entra (1 = o de sempre) */
-  dense(s: number): { tree: number; shrub: number; tuft: number };
+  dense(s: number): { tree: number; shrub: number; tuft: number; /** árvore solta no campo aberto (sem isto, quase nenhuma) */ solta?: number; /** quanto da borda da mata é parede fechada (0..1) */ parede?: number };
   soil(s: number): Soil;
   /** todas as árvores e lavouras da viagem: modeladas no carregamento, nunca no meio da estrada */
   species: Tree[];

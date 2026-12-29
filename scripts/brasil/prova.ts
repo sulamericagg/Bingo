@@ -103,6 +103,18 @@ function confere(ids: string[], escala: Escala): void {
         if (g > 1.5) erra(s, 'paredão na beira', g);
       }
     });
+    // encosta: nada acima de 30 graus; o barranco da beira (até 22 m) e a barranca do rio e do açude são de propósito
+    if (!ac && !road.bridges.some((q) => s > q.s0 - 170 && s < q.s1 + 170))
+      for (const l of [24, 32, 45, 60, 80, 100, 125, 160, 210, 300])
+        for (const g of [l, -l]) {
+          road.sample(s, O);
+          // na curva, 3 m de pista são mais ou menos chão conforme o lado; perto do centro dela a conta não vale
+          const largo = Math.abs(1 - O[4] * g);
+          if (largo < 0.35) continue;
+          const h = road.terrain(s, g, O[1]);
+          const k = Math.hypot((road.terrain(s, g + 3, O[1]) - h) / 3, (road.sample(s + 3, O), road.terrain(s + 3, g, O[1]) - h) / (3 * largo));
+          if (k > 0.5774) erra(s, 'encosta acima de 30 graus', (Math.atan(k) * 180) / Math.PI);
+        }
     // 4. paisagem: nenhum trecho vazio
     look.trees(s, wet, open);
     if (!(wet.reduce((p, q) => p + q, 0) > 0.05)) erra(s, 'sem árvore da região', 0);
@@ -154,6 +166,10 @@ export function prova(modo: string): { contas: Conta[]; erros: Erro[] } {
       const a = Math.floor(hash2(i, 1) * CAPITAIS.length);
       roda([CAPITAIS[a], CAPITAIS[(a + 1 + Math.floor(hash2(i, 2) * (CAPITAIS.length - 1))) % CAPITAIS.length]], 20);
     }
+  } else if (modo === 'aberto') {
+    // tudo o que o mural desta versão pode sortear: as quatro cidades, nos dois sentidos
+    const A = ['livramento', 'rosario', 'santamaria', 'poa'];
+    for (const a of A) for (const b of A) if (a !== b) roda([a, b], 20);
   } else for (const [a, b] of LIGA) roda([a, b], +modo as Escala);
   return { contas, erros };
 }

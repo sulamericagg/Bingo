@@ -207,7 +207,7 @@ export function makeJob(id: number, cargo: Cargo, from: number, to: number, R: R
   };
 }
 export const near = (town: number): number[] => mapa() ? perto(town).slice(0, 3) : [0, 1, 2].map((r) => (town % 8) + r * 8).filter((i) => i !== town);
-export const far = (town: number): number[] => mapa() ? perto(town).slice(2) : TOWNS.map((_, i) => i).filter((i) => i % 8 !== town % 8).sort((a, b) => paperKm(town, a) - paperKm(town, b));
+export const far = (town: number): number[] => mapa() ? perto(town).slice(TOWNS.length < 8 ? 0 : 2) : TOWNS.map((_, i) => i).filter((i) => i % 8 !== town % 8).sort((a, b) => paperKm(town, a) - paperKm(town, b));
 const perto = (town: number): number[] => TOWNS.map((_, i) => i).filter((i) => i !== town).sort((a, b) => paperKm(town, a) - paperKm(town, b));
 /** o mural do dia saindo desta cidade, sempre o mesmo para o mesmo dia e cidade: 2 curtos de comboio em cima,
  *  6 diretos e 1 especial (dourado, com escolta, paga o dobro) */

@@ -42,6 +42,10 @@ export class Traffic {
   readonly cars: One[] = [];
   /** carga larga: neste trecho quem vem na outra mão vai para o acostamento e diminui */
   open: [number, number] | null = null;
+  /** linhas de parada de um acontecimento (pare e siga, boiada): quem vai em `way` espera ali */
+  readonly segura: { s: number; way: 1 | -1 }[] = [];
+  /** trecho em que uma mão desvia `off` metros de lado */
+  readonly desvio: { a: number; b: number; way: 1 | -1; off: number }[] = [];
   private seed = 7;
   constructor(
     private road: Road,
@@ -91,7 +95,10 @@ export class Traffic {
       road.sample(c.s + c.way * 25, O);
       const turn = Math.sqrt(2.2 / Math.max(1e-4, Math.abs(O[4])));
       const give = c.way < 0 && this.open && c.s > this.open[0] && c.s < this.open[1] ? 1.75 : 0;
-      const vo = Math.max(-1.1, Math.min(1.1, (give - c.off) * 1.2)) * Math.min(1, c.v / 6);
+      const dv0 = this.desvio.find((q) => q.way === c.way && c.s > q.a && c.s < q.b);
+      const alvo = dv0 ? dv0.off : give;
+      const lado = dv0 || Math.abs(c.off) > 2 ? 2.2 : 1.1;
+      const vo = Math.max(-lado, Math.min(lado, (alvo - c.off) * 1.2)) * Math.min(1, c.v / 6);
       c.vo += (vo - c.vo) * Math.min(1, dt * 3);
       c.off += c.vo * dt;
       c.skew = (c.vo * c.way) / Math.max(6, c.v);
@@ -105,9 +112,12 @@ export class Traffic {
           vl = v;
         }
       };
-      for (const o of this.cars) if (o !== c && o.way === c.way && Math.abs(o.off) < 2.4) see(o.s, o.len / 2, o.v);
+      for (const o of this.cars) if (o !== c && o.way === c.way && Math.abs(o.off - (dv0 ? c.off : 0)) < 2.4) see(o.s, o.len / 2, o.v);
       // o caminhão conta se estiver na faixa dele (ou atravessado nela)
       for (const b of bodies) if (Math.abs(b.lat + c.way * LANE_W) < 2.5) see(b.s, c.way > 0 ? b.aft : b.fore, b.v * c.way);
+      // desviado, ele está na faixa do caminhão: vê quem vem de frente e para
+      if (dv0) for (const b of bodies) if (Math.abs(b.lat - (c.off - c.way * LANE_W)) < 2.5) see(b.s, c.way > 0 ? b.aft : b.fore, 0);
+      for (const q of this.segura) if (q.way === c.way) see(q.s, 1, 0);
       const dv = c.v - vl;
       const want = 3 + Math.max(0, c.v * 1.4 + (c.v * dv) / (2 * Math.sqrt(1.5 * 2.6)));
       const a = 1.5 * (1 - (c.v / v0) ** 4 - (gap < 999 ? (want / gap) ** 2 : 0));

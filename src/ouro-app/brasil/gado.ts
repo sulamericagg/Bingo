@@ -10,6 +10,7 @@ import { BeastMesh, beastMat, mobTime, shareGeo, skinOf, stand } from '../../3d/
 import { bakeMold } from '../../3d/creature/bake';
 import { moldAll, type BodyPlan } from '../../3d/creature/plan';
 import type { Road } from '../../3d/road/road';
+import type { Bichinho } from './acontece';
 import type { Look } from './bioma';
 import type { Bio } from './dados';
 
@@ -98,6 +99,8 @@ export class Gado {
   }
   /** raças que ainda não têm malha: cada uma é esculpida fora do quadro quando o primeiro bando se aproxima */
   private fila: string[];
+  /** bicho de acontecimento (boiada na pista, cavalo do peão): quem manda no lugar dele é acontece.ts */
+  readonly extra = new Map<object, Bichinho[]>();
   private acabou = false;
   /** esculpe todas já (página de fotos) */
   tudo(): void {
@@ -107,8 +110,10 @@ export class Gado {
   private get tri(): number[] {
     return [this.tier >= 2 ? 2600 : 1400, 420];
   }
+  private pedidos = new Set<string>();
   private modela(r: string): void {
     if (!this.fila.includes(r)) return;
+    this.pedidos.add(r);
     this.fila = this.fila.filter((q) => q !== r);
     void bakeMold(`campo-${r}-${this.tier}`, { plan: RACA[r], tri: this.tri, monster: false }).then((b) => {
       if (this.acabou) b.geo.forEach((g) => g.dispose());
@@ -167,7 +172,7 @@ export class Gado {
   /** `s` = onde está quem dirige */
   update(cam: THREE.Camera, dt: number, s: number, tempo: number): void {
     mobTime.value = tempo;
-    if ((this.t += dt) < 0.3) return;
+    if ((this.t += dt) < 0.3 && !this.extra.size) return;
     this.t = 0;
     const perto = [26, 34, 48, 64][this.tier];
     const longe = [200, 270, 340, 430][this.tier];
@@ -191,6 +196,19 @@ export class Gado {
         // cabeça no pasto; de vez em quando um ergue e olha a estrada
         b.write(b.n++, _m.compose(_p.set(q.x, q.y, q.z), _q.setFromAxisAngle(UP, q.yaw), _s.setScalar(q.k)), q.tom, stand({ neck: q.jeito === 0 ? 1.25 : 0, sleep: dorme ? 0.85 : 0, headYaw: q.jeito === 1 ? (q.seed - 0.5) * 1.2 : (q.seed - 0.5) * 0.4, seed: q.seed }));
         if (d < 120) this.sombra.push(q.x, q.y + 0.06, q.z, (BANDO[q.r]?.[2] ?? 1.25) * q.k);
+      }
+    for (const l of this.extra.values())
+      for (const q of l) {
+        const m = this.malha.get(q.r);
+        if (!m) {
+          novo = [q.r, 0];
+          if (!this.fila.includes(q.r) && !this.pedidos.has(q.r)) this.fila.push(q.r);
+          continue;
+        }
+        const b = m[Math.hypot(q.x - c.x, q.z - c.z) < perto ? 0 : 1];
+        b.ensure();
+        b.write(b.n++, _m.compose(_p.set(q.x, q.y, q.z), _q.setFromAxisAngle(UP, q.yaw), _s.setScalar(q.k)), q.tom, stand({ cycle: q.ciclo, gait: q.passo, neck: q.passo ? 0.25 : 0.9, headYaw: (q.seed - 0.5) * 0.4, seed: q.seed * 50 }));
+        this.sombra.push(q.x, q.y + 0.06, q.z, (BANDO[q.r]?.[2] ?? 1.25) * q.k);
       }
     for (const l of this.malha.values())
       l.forEach((b, n) => {

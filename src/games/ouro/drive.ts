@@ -274,7 +274,7 @@ export class Drive {
     await places.stock((k) => tick(k * 0.55));
     this.land = new RoadWorld(road, this.scene, this.renderer, this.atmos.env, this.tier, via ? (a, b, g) => via.passos(a, b, g, places) : (a, b, g) => places.steps(a, b, g));
     this.land.tail = TAIL + 480;
-    via?.mundo(this.land, this.scene, this.tier);
+    via?.mundo(this.land, this.scene, this.tier, { fx: this.atmos.env.particles ?? null, hora: () => this.hour, chuva: () => this.rain, trafego: () => this.traffic ?? null, eu: () => ({ s: this.rig.s, lat: this.rig.lat, v: this.rig.v }) });
     via?.solidos(places.solids);
     const rig = (this.rig = new Rig(road, 1, this.haul.len));
     rig.engine = this.engine = new Driveline();
@@ -377,6 +377,7 @@ export class Drive {
       this.loader.dispose();
       this.loader = null;
     }
+    this.via?.anda(rig.s);
     if (this.via && Math.hypot(rig.tr.x, rig.tr.z) > 3000) this.rebase();
     rig.loadT = this.tons * this.load;
     this.engine.retarder = this.ret;
@@ -770,9 +771,15 @@ export class Drive {
       _v.set(0, 0.1, fwd).applyQuaternion(_q);
       im.setMatrixAt(n++, _m.compose(_v.set(x + _v.x, y + _v.y, z + _v.z), _q, _v2.set(w, 1, l)));
     };
+    // no mapa grande a sombra é a do sol, deitada para o lado certo
+    const sol = this.via && this.land.carros ? this.land : null;
+    sol?.carros!.begin();
+    const deita = (x: number, y: number, z: number, yaw: number, pitch: number, w: number, l: number, h: number, fwd: number) => sol?.veiculo(x + Math.sin(yaw) * fwd, y - Math.sin(pitch) * fwd, z + Math.cos(yaw) * fwd, yaw, pitch, w, l, h);
     const f = this.feel;
     for (const [w, l] of [[4.4, 9.6], [3.4, 8]]) put(f.at(-1, 0), f.at(-1, 1), f.at(-1, 2), f.at(-1, 3), f.at(-1, 4), w, l, 1.9);
     const N = this.haul.len;
+    deita(f.at(-1, 0), f.at(-1, 1), f.at(-1, 2), f.at(-1, 3), f.at(-1, 4), 2.5, 6.6, 3.5, 1.9);
+    deita(f.at(0, 0), f.at(0, 1), f.at(0, 2), f.at(0, 3), f.at(0, 4), 2.6, N, 3.4, N * 0.42);
     const wide = Math.max(0, this.haul.w - 2.6) * this.load;
     for (const [w, l] of [[4.2 + wide, N + 6], [3.2 + wide, N + 4]]) put(f.at(0, 0), f.at(0, 1), f.at(0, 2), f.at(0, 3), f.at(0, 4), w, l, N * 0.42);
     if (this.escort) {
@@ -783,11 +790,14 @@ export class Drive {
     }
     for (const c of this.traffic.cars) {
       const p = c.car.root;
-      if (p.visible) put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3, c.len + 1.8, 0);
+      if (!p.visible) continue;
+      put(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 3, c.len + 1.8, 0);
+      deita(p.position.x, p.position.y, p.position.z, p.rotation.y, p.rotation.x, 1.8, c.len, c.len > 6 ? 2.8 : 1.5, 0);
     }
     if (this.mates)
       for (const m of this.mates.all.values())
         for (const [o, l, fwd] of m.on && m.pal!.root.visible ? ([[m.pal!.root, 9.4, 1.9], [m.cart!.cart.root, m.len + 5.5, m.len * 0.42]] as const) : []) put(o.position.x, o.position.y, o.position.z, o.rotation.y, o.rotation.x, 4.2, l, fwd);
+    sol?.carros!.end();
     im.count = n;
     im.instanceMatrix.needsUpdate = true;
   }

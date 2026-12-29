@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { hash2, natureMat, natureTuft, vnoise2 } from '../../3d/nature';
 import { NL, setSplat, splatAttributes, TL } from '../../3d/nature/textures';
 import type { Road } from '../../3d/road/road';
+import { tinta } from '../../3d/road/ground';
 import type { RoadWorld } from '../../3d/road/world';
 import type { Acude, Look } from './bioma';
 import { chao } from './trevo';
@@ -15,6 +16,7 @@ const ss = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+const TOM = [0, 0, 0];
 /** anéis: fração do raio */
 const U = [0, 0.4, 0.66, 0.8, 0.88, 0.93, 0.97, 1, 1.04, 1.1, 1.2, 1.34, 1.5, 1.56];
 
@@ -31,6 +33,7 @@ export function* acude(road: Road, land: RoadWorld, look: Look, q: Acude, grp: T
   let nivel = 1e9;
   for (let i = 0; i < T; i++) nivel = Math.min(nivel, nat(1.02, (i / T) * 6.28318)[1]);
   nivel -= 0.42;
+  q.nivel = nivel;
   yield;
   // ------------------------------ beira
   const n = 1 + (U.length - 1) * T;
@@ -54,15 +57,16 @@ export function* acude(road: Road, land: RoadWorld, look: Look, q: Acude, grp: T
     P.set([p[0], y, p[2]], v * 3);
     const barro = ss(1.34, 1.04, u + (m - 0.5) * 0.34);
     const lama = 1 - ss(0.05, 0.4, y - nivel);
-    W.fill(0);
-    W[TL.grass] = 1 - barro;
-    W[TL.dirt] = barro * (1 - lama);
-    W[TL.mud] = barro * lama;
+    // fora do barro é o mesmo pasto em volta, na mesma tinta: a emenda não aparece
+    tinta(road, p[0], p[2], p[1], Math.abs(q.lat + Math.sin(a) * raio(a) * u), q.s + Math.cos(a) * raio(a) * u, W, TOM);
+    for (let i = 0; i < NL; i++) W[i] *= 1 - barro;
+    W[TL.dirt] += barro * (1 - lama);
+    W[TL.mud] += barro * lama;
     setSplat(sp, v, W);
     const t = 0.86 + h * 0.3;
     const cor = [0, 1, 2].map((i) => {
-      const c = so.grass[i] * (1 - barro) + so.dirt[i] * 0.86 * barro;
-      return (c + ([0.15, 0.112, 0.074][i] - c) * lama * barro) * t;
+      const c = so.dirt[i] * 0.86 * t;
+      return TOM[i] * (1 - barro) + (c + ([0.15, 0.112, 0.074][i] - c) * lama) * barro;
     });
     C.set(cor, v * 3);
     A.set([999, 0, 0, 0], v * 4);

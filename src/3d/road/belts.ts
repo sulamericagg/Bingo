@@ -133,7 +133,7 @@ export function cropGeo(kind: Crop, seed: number, lite: boolean): THREE.BufferGe
   return m.build();
 }
 /** tapete da lavoura longe da pista, seguindo o relevo; `y(s, lat)` devolve null onde não pode */
-export function carpet(road: Road, s0: number, s1: number, side: number, kind: Crop, y: (s: number, lat: number) => number | null, lite: boolean, k?: (s: number, lat: number) => number): THREE.BufferGeometry | null {
+export function carpet(road: Road, s0: number, s1: number, side: number, kind: Crop, y: (s: number, lat: number) => number | null, lite: boolean, k?: (s: number, lat: number) => number, de = CROP1): THREE.BufferGeometry | null {
   const nu = lite ? 10 : 18;
   const nv = lite ? 16 : 34;
   const P: number[] = [];
@@ -145,7 +145,7 @@ export function carpet(road: Road, s0: number, s1: number, side: number, kind: C
   let any = false;
   const good: boolean[] = [];
   for (let j = 0; j <= nv; j++) {
-    const a = CROP1 - 1.6 + (j / nv) * (FIELD - CROP1 + 1.6);
+    const a = de - 1.6 + (j / nv) * (FIELD - de + 1.6);
     for (let i = 0; i <= nu; i++) {
       const s = s0 + (i / nu) * (s1 - s0);
       const lat = side * a;

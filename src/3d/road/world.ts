@@ -12,6 +12,7 @@ import { gfxTime, syncWater, type Environment } from '../gfx';
 import { solidMat } from '../model/mats';
 import { chunkSteps, deckGeo, FarLand, riverGeo, riverMaterial, roadMaterial } from './ground';
 import { YARD, type Road } from './road';
+import { Sombra } from './sombra';
 import { fence, Green, powerline, signs, structures } from './roadside';
 
 export const CH = 160;
@@ -50,6 +51,24 @@ export class RoadWorld {
     this.far = new FarLand(road, this.mat, tier);
     scene.add(this.far.mesh);
     this.green = new Green(road, scene, r, tier);
+    if (road.plan?.look) this.carros = new Sombra(scene, 64);
+  }
+
+  /** sombra do sol dos veículos: begin(), veiculo() para cada um, end() */
+  readonly carros: Sombra | null = null;
+  veiculo(x: number, y: number, z: number, yaw: number, pitch: number, larg: number, comp: number, alt: number): void {
+    const { sol } = this.green;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const inc = Math.tan(-pitch);
+    const lado = c * sol.dx - s * sol.dz;
+    const reto = s * sol.dx + c * sol.dz;
+    // embaixo do veículo é escuro sempre; a caixa deitada para o lado do sol
+    this.carros!.push(1, x, y + 0.05, z, yaw, larg + 0.7, comp + 0.8, 1.25, s * inc, c * inc);
+    const k = alt * 0.5;
+    const dx = sol.dx * k;
+    const dz = sol.dz * k;
+    this.carros!.push(1, x + dx, y + 0.04 + (dx * s + dz * c) * inc, z + dz, yaw, larg + Math.abs(lado) * alt * 0.86, comp + Math.abs(reto) * alt * 0.86, 1, s * inc, c * inc);
   }
 
   /** trabalho em andamento: um pedaço ou a serra, em fatias */
@@ -222,6 +241,7 @@ export class RoadWorld {
   }
   /** mata, grama, água e pista molhada (rain 0..1) */
   update(cam: THREE.PerspectiveCamera, dt: number, s: number, rain: number): void {
+    this.green.luz = this.env.sky.light;
     this.green.update(cam, dt, s);
     const u = this.mat.u;
     u.uWet.value += (Math.min(1, rain * 1.4) - u.uWet.value) * Math.min(1, dt * (rain > 0.1 ? 0.5 : 0.06));
@@ -240,6 +260,7 @@ export class RoadWorld {
     this.chunks.clear();
     for (const m of this.spare) m.geometry.dispose();
     this.green.dispose();
+    this.carros?.dispose();
     this.far.dispose();
     this.mat.dispose();
     this.water.dispose();

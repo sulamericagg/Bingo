@@ -104,7 +104,7 @@ for l, a in zip(legs, A):
         for w in (SIDE[1], SIDE[0], -SIDE[0], -SIDE[1]): lado.append(int(max(-127, min(127, round((h(*off(a[i], w)) - z[i]) / 3)))))
     B = []
     for i in range(0, len(a), 4):
-        b = next(k for k, v in bio.items() if inside(a[i][0], a[i][1], v))
+        b = next(k for k, v in bio.items() if inside(a[i][0], a[i][1], v)).split(':')[0]
         if not B or B[-1][1] != b: B.append([i * 250, b])
     # bioma que dura menos de 6 km é risco do contorno, não paisagem
     C = []

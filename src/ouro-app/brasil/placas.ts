@@ -3,6 +3,7 @@
  *  distância de verdade; amarela de advertência com texto. Refletem o farol. Texturas poucas e reaproveitadas.
  * ============================================================ */
 import * as THREE from 'three';
+import { t } from '../../i18n';
 import { geom } from '../../3d/model/mb';
 import { S, solidMat } from '../../3d/model/mats';
 import { retro } from '../../3d/road/retro';
@@ -230,6 +231,27 @@ function bicho(x: CanvasRenderingContext2D, boi: number): void {
   traco(x, [[28, -16], [boi ? 50 : 42, boi ? -14 : -38]], boi ? 20 : 12);
   if (boi) traco(x, [[44, -26], [58, -34]], 5);
   traco(x, [[-40, -14], [-48, 14]], 5);
+}
+/** bastão de pare e siga na mão do sinaleiro da obra */
+export function bastao(pare: boolean): THREE.Group {
+  const G = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), pintura(pare ? 'pare' : 'siga', (x) => {
+    x.fillStyle = pare ? '#a8302a' : '#2f6b41';
+    x.beginPath();
+    for (let i = 0; i < 8; i++) x.lineTo(Math.cos((i + 0.5) * Math.PI / 4) * 78, Math.sin((i + 0.5) * Math.PI / 4) * 78);
+    x.fill();
+    x.fillStyle = '#efede6';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.font = `700 46px ${FONTE}`;
+    x.fillText(pare ? t('otapp.pare', 'PARE') : t('otapp.siga', 'SIGA'), 0, 4, 136);
+  }));
+  m.position.set(0, 2.05, 0.035);
+  m.userData.own = true;
+  const p = new THREE.Mesh(geom((b) => b.use(S.wood, 0x8a8074).cyl(0.018, 2.3, 'y', 0, 1.15, 0, 6, 0.005)), solidMat());
+  p.userData.own = true;
+  G.add(m, p);
+  return G;
 }
 const avisos = new Map<string, { tex: THREE.Texture; mat: THREE.Material }>();
 /** desenho num quadrado de 160 px, recortado na forma da placa */

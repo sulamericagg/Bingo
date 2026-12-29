@@ -9,6 +9,7 @@ import { S, solidMat } from '../../3d/model/mats';
 import { HALF } from '../../3d/road/road';
 import type { RoadWorld } from '../../3d/road/world';
 import { acude } from './acude';
+import { cerro } from './cerro';
 import type { Look } from './bioma';
 import type { Estrada } from './estrada';
 import { aviso, type Aviso, type Placa, placa } from './placas';
@@ -121,6 +122,8 @@ export class Lugares {
       yield* this.postes(p, grp);
       yield* this.marco(p, grp);
     }
+    const pal = look.palomas;
+    if (pal && pal.s >= sA && pal.s < sB) yield* cerro(road, land, look, pal, grp);
     const a = look.acude((sA + sB) / 2);
     for (const s of [sA + 30, (sA + sB) / 2, sB - 30]) {
       const q = look.acude(s) ?? a;

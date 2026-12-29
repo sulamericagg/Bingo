@@ -5,7 +5,7 @@
  * ============================================================ */
 import type * as THREE from 'three';
 import { fbm2, hash2, vnoise2, type TreeSpec } from '../../3d/nature';
-import type { Belt, Crop } from '../../3d/road/belts';
+import { type Belt, type Crop, CROPS } from '../../3d/road/belts';
 import { PECA, type Put, type RoadLook, type Soil, type Tree } from '../../3d/road/look';
 import { solidMat } from '../../3d/model/mats';
 import { HALF, type Road, type Stop } from '../../3d/road/road';
@@ -242,8 +242,14 @@ export interface Acude {
   s: number;
   lat: number;
   r: number;
+  /** altura da água, depois de montado */
+  nivel?: number;
 }
-const CADA = 1240;
+const CADA = 860;
+
+/** quanto de árvore solta tem o campo aberto de cada bioma */
+const SOLTA: Record<Bio, number> = { pampa: 0.035, araucaria: 0.06, mata: 0.06, cerrado: 0.24, pantanal: 0.13, caatinga: 0.36, cocais: 0.16, amazonia: 0.08, lavrado: 0.12, restinga: 0.12 };
+const PAREDE: Record<Bio, number> = { pampa: 0.2, araucaria: 0.6, mata: 0.95, cerrado: 0.35, pantanal: 0.45, caatinga: 0.75, cocais: 0.55, amazonia: 1, lavrado: 0.25, restinga: 0.6 };
 
 export class Look implements RoadLook {
   readonly species: Tree[] = [];
@@ -341,8 +347,14 @@ export class Look implements RoadLook {
     let real = 0;
     let n: number[] | null = null;
     for (const [c, w] of this.meio(s)) {
-      n ??= [(vnoise2(x / 34, z / 34, 5) - 0.5) * ss(9, 30, a), (vnoise2(x / 105, z / 105, 6) - 0.42) * ss(9.5, 46, a), a > 30 ? (fbm2(x / 340, z / 340, 7, 3) - 0.42) * ss(30, 210, a) : 0, a > 170 ? Math.max(0, fbm2(x / 820, z / 820, 8, 3) - 0.36) * ss(170, 900, a) : 0];
-      for (let i = 0; i < 4; i++) g += c.rel[i] * n[i] * w;
+n ??= [(vnoise2(x / 34, z / 34, 5) - 0.5) * ss(9, 30, a), ss(9.5, 46, a)];
+      const p1 = 105 * Math.max(1, c.rel[1] / 6);
+      g += (c.rel[0] * n[0] + c.rel[1] * (vnoise2(x / p1, z / p1, 6) - 0.42) * n[1]) * w;
+      // morro mais alto é também mais largo: a encosta nunca passa de uns 25 graus
+      const p2 = 340 * Math.max(1, c.rel[2] / 27);
+      const p3 = 820 * Math.max(1, c.rel[3] / 125);
+      if (a > 30) g += c.rel[2] * (fbm2(x / p2, z / p2, 7, 3) - 0.42) * ss(30, 230, a) * w;
+      if (a > 170) g += c.rel[3] * Math.max(0, fbm2(x / p3, z / p3, 8, 3) - 0.36) * ss(170, 1000, a) * w;
       real += c.real * w;
     }
     if (a > 25) {
@@ -350,11 +362,10 @@ export class Look implements RoadLook {
       const p = this.rota.lado(s, l ? 1 : 2);
       const q = this.rota.lado(s, l ? 0 : 3);
       const h = a < 450 ? p * ss(0, 1, a / 450) : p + (q - p) * Math.min(1, (a - 450) / 1050);
-      g += Math.max(-46, Math.min(190, h)) * real * ss(25, 160, a);
+      g += Math.max(-46, Math.min(190, h)) * real * ss(25, 265, a);
     }
     g *= u;
-    const c = this.cerro;
-    if (c && a > 90 && Math.abs(s - c.s) < 340) g += 74 * (1 - ss(c.r, c.r * 2.5, Math.hypot(s - c.s, (this.side(x, z, s) - c.lat) * 0.8)));
+    if (a > 10.5 && a < 120) g += this.corte(s, a, this.side(x, z, s) > 0 ? 1 : -1);
     if (a > 20 && a < 118 && !this.seco) {
       const q = this.acude(s);
       if (q) {
@@ -364,6 +375,48 @@ export class Look implements RoadLook {
       }
     }
     return g;
+  }
+  /** barranco: onde a pista corta a encosta, um ou dois degraus de terra com banqueta; morre no campo mais acima */
+  private corte(s: number, a: number, sg: 1 | -1): number {
+    const [b1, b2] = this.degraus(s, sg);
+    if (b1 < 0.05) return 0;
+    const k = 0.84 + 0.3 * vnoise2(s / 13, sg * 9, 31);
+    return (b1 * k * Math.max(0, Math.min(1, (a - 11) / 2.2)) + b2 * k * Math.max(0, Math.min(1, (a - 16) / 4))) * (1 - ss(26, 118, a));
+  }
+  private cortes = new Map<number, [number, number]>();
+  private degraus(s: number, sg: 1 | -1): [number, number] {
+    const at = (i: number): [number, number] => {
+      const key = i * 2 + (sg > 0 ? 1 : 0);
+      let v = this.cortes.get(key);
+      if (v) return v;
+      if (this.cortes.size > 3000) this.cortes.clear();
+      const q = i * 12;
+      const f = this.belt(q, sg);
+      // quanto a encosta sobe perto da pista; lavoura e rio não têm barranco
+      const alto = this.rota.lado(q, sg > 0 ? 1 : 2) * (PAISAGEM[this.rota.bio(q)][0].cara.real ?? 0);
+      const livre = !['milho', 'girassol', 'arroz', 'soja'].includes(f) && !this.rota.pontes.some((b) => q > b.s0 - 150 && q < b.s1 + 150) && !(this.acude(q) && Math.sign(this.acude(q)!.lat) === sg);
+      const quer = livre ? ss(0.34, 0.6, vnoise2(q / 210, sg * 5, 47)) : 0;
+      v = [2.1 * ss(5, 16, alto) * quer, 2.5 * ss(24, 52, alto) * quer];
+      this.cortes.set(key, v);
+      return v;
+    };
+    // média de cinco amostras: o degrau nasce e some em 40 m, sem quina
+    let x = 0;
+    let y = 0;
+    const f = s / 12;
+    const i = Math.floor(f);
+    const t = f - i;
+    for (let j = -2; j <= 3; j++) {
+      const w = (j === -2 ? 1 - t : j === 3 ? t : 1) / 5;
+      const v = at(i + j);
+      x += v[0] * w;
+      y += v[1] * w;
+    }
+    return [x, y];
+  }
+  /** morro conhecido da rota (lugares.ts põe a malha dele) */
+  get palomas(): Acude | null {
+    return this.cerro;
   }
   /** ligado, o relevo responde como se não houvesse açude (para montar a beira dele) */
   seco = false;
@@ -376,18 +429,27 @@ export class Look implements RoadLook {
     }
     return false;
   }
-  acude(s: number): Acude | null {
+acude(s: number): Acude | null {
     for (const i of [Math.floor(s / CADA), Math.floor(s / CADA) - 1, Math.floor(s / CADA) + 1]) {
-      const h = hash2(i, 77);
-      const at = (i + 0.25 + h * 0.5) * CADA;
+      const at = (i + 0.25 + hash2(i, 77) * 0.5) * CADA;
       if (Math.abs(at - s) > 45) continue;
-      const lat = (hash2(i, 78) < 0.5 ? 1 : -1) * (48 + hash2(i, 79) * 18);
-      const b = this.rota.bio(at);
-      if (h > 0.62 || (b !== 'pampa' && b !== 'pantanal' && b !== 'cerrado' && b !== 'lavrado') || at < 900 || at > this.rota.L - 1200) return null;
-      const f = this.belt(at, Math.sign(lat));
-      if ((f !== 'campo' && f !== 'pasto') || this.belt(at - 40, Math.sign(lat)) !== f || this.belt(at + 40, Math.sign(lat)) !== f) return null;
-      if (this.rota.pontos.some((p) => Math.abs(p.s - at) < 330) || this.rota.pontes.some((p) => at > p.s0 - 220 && at < p.s1 + 220) || this.road?.stops.some((p) => Math.abs(p.s - at) < 190)) return null;
-      return { s: at, lat, r: 17 + hash2(i, 80) * 9 };
+      let q = this.agua.get(i);
+      if (q === undefined) this.agua.set(i, (q = this.cava(i, at)));
+      return q;
+    }
+    return null;
+  }
+  /** a resposta é uma só por viagem: não pode depender de quais paradas estão abertas agora */
+  private agua = new Map<number, Acude | null>();
+  private cava(i: number, at: number): Acude | null {
+    const b = this.rota.bio(at);
+    if (hash2(i, 81) > 0.72 || (b !== 'pampa' && b !== 'pantanal' && b !== 'cerrado' && b !== 'lavrado' && b !== 'amazonia') || at < 700 || at > this.rota.L - 900) return null;
+    if (this.rota.pontos.some((p) => Math.abs(p.s - at) < 330) || this.rota.pontes.some((p) => at > p.s0 - 220 && at < p.s1 + 220) || this.road?.todasParadas.some((p) => Math.abs(p.s - at) < 190)) return null;
+    const lado = hash2(i, 78) < 0.5 ? 1 : -1;
+    for (const sg of [lado, -lado]) {
+      const f = this.belt(at, sg);
+      if ((f !== 'campo' && f !== 'pasto') || CROPS.includes(this.belt(at - 40, sg)) || CROPS.includes(this.belt(at + 40, sg))) continue;
+      return { s: at, lat: sg * (46 + hash2(i, 79) * 18), r: 17 + hash2(i, 80) * 9 };
     }
     return null;
   }
@@ -437,7 +499,7 @@ export class Look implements RoadLook {
     if (ac && ac.lat * lat > 0) k = 0;
     return k;
   }
-  dense(s: number): { tree: number; shrub: number; tuft: number } {
+  dense(s: number): { tree: number; shrub: number; tuft: number; solta: number; parede: number } {
     let a = 0;
     let b = 0;
     let c = 0;
@@ -446,7 +508,7 @@ export class Look implements RoadLook {
       b += q.denso[1] * w;
       c += q.denso[2] * w;
     }
-    return { tree: a, shrub: b, tuft: c };
+    return { tree: a, shrub: b, tuft: c, solta: SOLTA[this.rota.bio(s)], parede: PAREDE[this.rota.bio(s)] };
   }
   soil(s: number): Soil {
     const m = this.mix(s);
@@ -547,8 +609,39 @@ export class Look implements RoadLook {
     });
   }
   /** fileira de eucalipto: quebra-vento de fazenda, atravessando o campo ou na linha da cerca */
+  /** capão: árvores juntas no meio do campo, altas no miolo e baixas na borda; de vez em quando uma sozinha, de sombra */
+  private capoes(s0: number, s1: number, put: Put): void {
+    const C = 170;
+    for (const sg of [1, -1] as const)
+      for (let i = Math.floor((s0 - 60) / C); i <= Math.floor((s1 + 60) / C); i++) {
+        const R = (k: number) => hash2(i * 2 + (sg > 0 ? 1 : 0) + 900, k);
+        const at = (i + 0.15 + R(1) * 0.7) * C;
+        const f = this.belt(at, sg);
+        if (R(2) > 0.62 || at < 260 || at > this.rota.L - 200 || (f !== 'campo' && f !== 'pasto')) continue;
+        if (this.rota.pontos.some((p) => Math.abs(p.s - at) < 260) || this.rota.pontes.some((p) => at > p.s0 - 60 && at < p.s1 + 60) || this.road?.todasParadas.some((p) => Math.abs(p.s - at) < (p.half ?? 45) + 60)) continue;
+        this.trees(at, WET, OPEN);
+        const boas = this.species.map((_, q) => [q, WET[q] + OPEN[q] * 0.5] as [number, number]).filter((q) => q[1] > 0.1);
+        if (!boas.length) continue;
+        const so = R(3) < 0.4;
+        const meio = 34 + R(4) ** 1.3 * 82;
+        const rs = so ? 0 : 9 + R(5) * 15;
+        const rl = rs * (0.5 + R(6) * 0.5);
+        const n = so ? 1 + Math.floor(R(7) * 2) : 7 + Math.floor(R(7) * 13);
+        for (let k = 0; k < n; k++) {
+          const a = k * 2.4 + R(8) * 6;
+          const d = Math.sqrt((k + 0.4) / n);
+          const s = at + Math.cos(a) * rs * d;
+          const lat = sg * Math.max(23, meio + Math.sin(a) * rl * d);
+          if (s < s0 || s >= s1 || this.ocupado(s, lat)) continue;
+          let w = hash2(i * 40 + k, 121 + sg) * boas.reduce((p, q) => p + q[1], 0);
+          const t = (boas.find((q) => (w -= q[1]) <= 0) ?? boas[0])[0];
+          put(t, s, lat, (1.12 - d * 0.42) * (0.85 + hash2(i * 40 + k, 131 + sg) * 0.25));
+        }
+      }
+  }
   rows(s0: number, s1: number, put: Put): void {
     this.sitios(s0, s1, put);
+    this.capoes(s0, s1, put);
     for (const p of this.rota.pontos) {
       if ((p.tipo !== 'cidade' && p.tipo !== 'passa') || p.s < s0 - 480 || p.s > s1 + 480) continue;
       const l = this.bairro(p);

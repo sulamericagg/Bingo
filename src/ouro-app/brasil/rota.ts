@@ -9,6 +9,8 @@ import { type Bio, cidade, LIGA, trecho, type Trecho } from './dados';
 export type Escala = 1 | 5 | 20;
 /** passo da rota (m) */
 export const PASSO = 10;
+/** altura máxima (m) do morro medido ao lado da pista, já com o exagero */
+const ALTO = 90;
 /** antes do primeiro metro há o pátio; depois do destino, chão até o fim da vista */
 export const ANTES = 140;
 export const DEPOIS = 900;
@@ -606,6 +608,11 @@ export class Rota {
       // onde dois pedaços de rodovia se emendam o morro muda aos poucos
       media(o, 9);
       media(o, 9);
+      // encolhido no comprimento, o morro de verdade virava parede: a altura satura e sobe no máximo 1 m a cada 10 de pista
+      for (let j = 0; j < this.n; j++) o[j] = o[j] > 0 ? ALTO * Math.tanh(o[j] / ALTO) : o[j];
+      for (let j = 1; j < this.n; j++) o[j] = clamp(o[j], o[j - 1] - PASSO * 0.1, o[j - 1] + PASSO * 0.1);
+      for (let j = this.n - 2; j >= 0; j--) o[j] = clamp(o[j], o[j + 1] - PASSO * 0.1, o[j + 1] + PASSO * 0.1);
+      media(o, 4);
       return o;
     });
     const f = clamp((s + ANTES) / PASSO, 0, this.n - 1.001);

@@ -1,4 +1,5 @@
 /* AJUSTES do aplicativo: som, música, vibração, gráficos, idioma, privacidade e versão. */
+import { CREDITO } from './brasil/credito';
 import { engine } from '../audio/engine';
 import { audio } from '../core/audio';
 import { batterySaver, loadMode, saveMode, setBatterySaver, type QualityMode } from '../core/quality';
@@ -23,7 +24,7 @@ export function ajustes(host: HTMLElement): Janela {
       <div><h3>${esc(t('settings.gfx', 'Gráficos'))}</h3><div class="oa-seg">${nivel.map(([v, n]) => `<button data-gfx="${v}" class="${v === m ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
       <h3>${esc(t('settings.lang', 'Idioma'))}</h3><div class="oa-seg oa-lgs">${LANGUAGES.map((l) => `<button data-lang="${l.code}" class="${l.code === getLang() ? 'on' : ''}">${esc(l.native)}</button>`).join('')}</div></div></div>
       <p class="oa-priv"><b>${esc(t('settings.privacy', 'Política de privacidade'))}</b> ${esc(t('otapp.privacy', 'Tudo o que você faz fica guardado só neste aparelho. O jogo não pede cadastro, não envia seus dados e não tem anúncio nesta versão.'))}</p>
-      <p class="oa-ver">Ouro Truck ${__APP_VERSION__}${TESTE ? ` · ${esc(t('otapp.test', 'versão de teste'))}` : ''} · TEAM Ross · Barlow (OFL 1.1) · three.js (MIT)</p>`;
+      <p class="oa-ver">Ouro Truck ${__APP_VERSION__}${TESTE ? ` · ${esc(t('otapp.test', 'versão de teste'))}` : ''} · TEAM Ross · Barlow (OFL 1.1) · three.js (MIT)<br>${CREDITO}</p>`;
   };
   desenha();
   c.addEventListener('input', (e) => {

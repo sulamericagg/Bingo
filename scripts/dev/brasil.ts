@@ -7,7 +7,7 @@ import { LOOK_GOLD } from '../../src/3d/vehicle/custom/look';
 import { Traffic } from '../../src/3d/road/traffic';
 import { RoadWorld } from '../../src/3d/road/world';
 import { Atmos } from '../../src/games/garimpo/atmos';
-import { type Escala, Gado, viagem } from '../../src/ouro-app/brasil';
+import { Acontece, type Escala, Gado, viagem } from '../../src/ouro-app/brasil';
 
 const q = new URLSearchParams(location.search);
 const tier = +(q.get('n') ?? 2) as Tier;
@@ -38,6 +38,8 @@ lugares.land = land;
 land.tail = 520;
 const gado = new Gado(scene, road, look, tier);
 gado.tudo();
+let euS = 0;
+const vida = new Acontece(scene, land, road, look, gado, tier, { fx: atmos.env.particles ?? null, hora: () => hour, chuva: () => clima.rain, trafego: () => traffic, eu: () => ({ s: euS, lat: -1.9, v: 0 }) });
 const truck = buildHauler(LOOK_GOLD);
 scene.add(truck.root);
 let traffic: Traffic | null = null;
@@ -47,6 +49,7 @@ const at = (s: number, lat: number, y: number, chao = true): THREE.Vector3 => {
   road.sample(s, O);
   return new THREE.Vector3(O[0] + Math.cos(O[3]) * lat, (chao ? road.terrain(s, lat, O[1]) : O[1]) + y, O[2] - Math.sin(O[3]) * lat);
 };
+let evento: { tipo: string; ds: number; seg: number } | null = null;
 /** vai até s com tudo montado; cam = [ds, lat, alt, ds2, lat2, alt2] ou 'cab' | 'fora' */
 function vai(s: number, cam: string | number[], carros = true): Record<string, unknown> {
   const tb = performance.now();
@@ -77,7 +80,27 @@ function vai(s: number, cam: string | number[], carros = true): Record<string, u
   truck.root.visible = cam !== 'cab';
   quadro(1 / 60, s);
   for (let i = 0; i < 40; i++) land.update(camera, 0.05, s, clima.rain);
+  // acontecimento pedido: anda `segundos` antes da foto
+  euS = s;
+  if (evento) {
+    vida.dispose();
+    vida.poe(evento.tipo as never, s + evento.ds);
+    for (let i = 0; i < evento.seg * 30; i++) {
+      vida.update(1 / 30, (tempo += 1 / 30), { s, lat: -1.9, v: 0 });
+      atmos.env.particles?.update(1 / 30, camera);
+      traffic.step(1 / 30, [{ s, lat: -1.9, v: 0, fore: 6, aft: 12 }]);
+    }
+    traffic.draw(1, s - 260, s + land.ahead);
+  }
   gado.update(camera, 9, s, tempo);
+  land.carros!.begin();
+  const cam3 = truck.root;
+  if (cam3.visible) land.veiculo(cam3.position.x, cam3.position.y, cam3.position.z, cam3.rotation.y, 0, 2.5, 6.6, 3.5);
+  for (const c of traffic.cars) {
+    const o = c.car.root;
+    if (o.visible) land.veiculo(o.position.x, o.position.y, o.position.z, o.rotation.y, o.rotation.x, 1.8, c.len, c.len > 6 ? 2.8 : 1.5);
+  }
+  land.carros!.end();
   for (let i = 0; i < 3; i++) desenha();
   const st = atmos.env.stats();
   return { s: Math.round(s), km: +(rota.km(s) / 1000).toFixed(1), montar: Math.round(ms), calls: st.calls, tris: st.triangles };
@@ -118,4 +141,4 @@ function passeio(s: number, v: number, n: number): Record<string, unknown> {
   };
   return { montar: o(m), quadro: o(w), pedacos: land.stat, geometrias: r.info.memory.geometries, texturas: r.info.memory.textures };
 }
-Object.assign(window, { __br: { ...V, land, vai, passeio, desenha, camera, scene, gado, atmos, r, THREE, at, tRota: Math.round(tRota) }, __ms: Math.round(performance.now() - t0) });
+Object.assign(window, { __br: { ...V, land, vai, passeio, vida, evento: (tipo: string | null, ds = 40, seg = 6) => void (evento = tipo ? { tipo, ds, seg } : null), desenha, camera, scene, gado, atmos, r, THREE, at, tRota: Math.round(tRota) }, __ms: Math.round(performance.now() - t0) });

@@ -10,6 +10,7 @@ import { type Escala, Rota } from './rota';
 export { cidade } from './dados';
 export { caminho, type Escala, kmReal, MEIO, type Ponto, Rota } from './rota';
 export { Gado } from './gado';
+export { Acontece } from './acontece';
 
 export interface Viagem {
   rota: Rota;

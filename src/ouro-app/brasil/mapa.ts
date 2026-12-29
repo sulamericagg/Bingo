@@ -2,14 +2,20 @@
  *  MAPA DO BRASIL NO JOGO — o encaixe que o Ouro Truck conhece (src/games/ouro/mapa.ts): cidades, distâncias e a
  *  viagem aberta com estrada, placas, trevos, casas e bichos.
  * ============================================================ */
-import type { Mapa, Trajeto } from '../../games/ouro/mapa';
+import type { Jogo, Mapa, Trajeto } from '../../games/ouro/mapa';
 import { PECA } from '../../3d/road/look';
+import { Acontece } from './acontece';
 import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
 import { type Escala, Gado, kmReal, viagem } from './index';
 
 /** Livramento é a primeira: é de lá que o motorista novo sai. Só entra cidade com estrada até ela. */
-const L = [...CIDADES].filter((c) => c.id === 'livramento' || kmReal(['livramento', c.id]) > 0);
+const LIGADAS = [...CIDADES].filter((c) => c.id === 'livramento' || kmReal(['livramento', c.id]) > 0);
+/** abertas nesta versão: só entra no mural a cidade cuja viagem foi dirigida de ponta a ponta e vista em foto */
+const ABERTAS = ['livramento', 'rosario', 'santamaria', 'poa'];
+const L = LIGADAS.filter((c) => ABERTAS.includes(c.id));
+/** acontecimentos de beira de estrada (acontece.ts): prontos no código, entram na próxima atualização */
+const ACONTECE = false;
 const ESCALA: Escala = 20;
 const guarda = new Map<number, number>();
 const LIVRE = 74;
@@ -28,6 +34,8 @@ export const mapa: Mapa = {
   abre(job, s): Trajeto {
     const { rota, road, look, lugares } = viagem([L[job.from].id, L[job.to].id], ESCALA, s, job.seed);
     let gado: Gado | null = null;
+    let vida: Acontece | null = null;
+    let quem: Jogo['eu'] | null = null;
     return {
       road,
       limite(q) {
@@ -61,17 +69,25 @@ export const mapa: Mapa = {
         yield* casas.steps(a, b, g);
         yield* lugares.extra(a, b, g);
       },
-      mundo(land, cena, nivel) {
+      mundo(land, cena, nivel, jogo) {
         lugares.land = land;
         gado = new Gado(cena, road, look, nivel);
+        if (ACONTECE) vida = new Acontece(cena, land, road, look, gado, nivel, jogo);
+        quem = jogo.eu;
         road.foco(s);
       },
+      anda: (q) => road.foco(q),
       quadro(cam, dt, q, t) {
-        road.foco(q);
+        vida?.update(dt, t, quem?.() ?? { s: q, lat: 0, v: 0 });
         gado?.update(cam, dt, q, t);
       },
-      shift: () => gado?.shift(),
+      shift(dx, dz) {
+        gado?.shift();
+        vida?.shift(dx, dz);
+      },
       fecha() {
+        vida?.dispose();
+        vida = null;
         gado?.dispose();
         gado = null;
       },
