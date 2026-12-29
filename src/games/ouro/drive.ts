@@ -17,10 +17,13 @@ import { buildHauler, type Hauler } from '../../3d/vehicle/custom/hauler';
 import type { TruckLook } from '../../3d/vehicle/custom/look';
 import { Driveline } from '../../3d/vehicle/driveline';
 import { Feel } from '../../3d/vehicle/feel';
+import { plate, plateMat, plateText } from '../../3d/model/plates';
 import { Dents } from '../../3d/vehicle/dent';
+import { Wreck } from '../../3d/vehicle/wreck';
+import { SCREEN } from '../garimpo/models/semi';
 import { type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
 import { Atmos } from '../garimpo/atmos';
-import { drawMap } from '../garimpo/models/cockpit';
+import { drawNav } from './nav';
 import { buildGrain, type TrailerParts } from '../garimpo/models/trailers';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
@@ -94,6 +97,7 @@ export class Drive {
   private fp = false;
   private hitT = 0;
   private jam = 0;
+  private wreck: Wreck;
   private dents: [Dents, Dents];
   /** acabou a força: só anda de novo com o guincho */
   broken = false;
@@ -131,7 +135,11 @@ export class Drive {
     scene.add(this.truck.root, this.cart.root);
     const { truck, cart } = this;
     const inner = new Set<THREE.Object3D>(truck.inside);
-    this.dents = [new Dents(truck.body, (o) => inner.has(o) || o.name === 'volante' || o.name === 'bancos'), new Dents(this.cartBody, (o) => o === cart.load)];
+    const pm = plateMat(plateText(7000));
+    truck.cab.add(plate(pm, 0.42, 0.155, 0.96, 6.066));
+    truck.body.add(plate(pm, 0.4, 0.15, 0.9, -1.455, true));
+    this.wreck = new Wreck(truck.body, truck.cab, scene, SCREEN, (o) => inner.has(o) || o.name === 'volante' || o.name === 'bancos');
+    this.dents = [this.wreck.dents, new Dents(this.cartBody, (o) => o === cart.load)];
     this.shade = new BlobShadows(scene, 40, 0.8);
     this.lamps = new Lamps(scene, 24);
     for (const s of [1, -1]) {
@@ -254,6 +262,7 @@ export class Drive {
       this.cars(h);
     });
     ctl.brake = foot;
+    this.wreck.step(dt, rig.v);
     this.tail.update(rig.s, dt);
     if (rig.s > this.road.L - 520) this.front.update(rig.s, dt);
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, false, 1);
@@ -264,6 +273,13 @@ export class Drive {
     motor.set(dt, 'truck', Math.max(0, (this.engine.rpm - 550) / 1700), ctl.gas, ctl.gas * (0.45 + Math.min(0.5, rig.massT / 90)), sp);
   }
   tons = 22;
+  /** mostra o caminhão quebrado de frente, com o cartão do guincho na direita */
+  showWreck(): void {
+    this.view = 'patio';
+    this.look.yaw = this.look.pitch = this.time = 0;
+    this.setShift(true);
+    this.pose(1, true);
+  }
   /** vaga do galpão: 0 longe … 1 conjunto inteiro dentro das linhas */
   get park(): number {
     const { road, rig } = this;
@@ -284,6 +300,7 @@ export class Drive {
   private hurt(d: number, v: number): void {
     const { rig } = this;
     rig.dmg = Math.min(100, rig.dmg + d);
+    this.wreck.set(rig.dmg);
     this.onHit?.(Math.min(1, v / 12));
     if (rig.dmg >= 100 && !this.broken) {
       this.broken = true;
@@ -309,7 +326,10 @@ export class Drive {
   mend(full: boolean): void {
     this.broken = false;
     this.rig.dmg = full ? 0 : Math.min(this.rig.dmg, 35);
-    if (full) for (const d of this.dents) d.reset();
+    if (full) {
+      this.wreck.reset();
+      this.dents[1].reset();
+    } else this.wreck.set(this.rig.dmg);
   }
   /** bateu num carro: ele amassa e vai parar no acostamento; o caminhão amassa menos */
   private smash(c: One, q: Body, dv: number, head: boolean): void {
@@ -317,7 +337,7 @@ export class Drive {
     const side = lat > 0 ? 1 : -1;
     const k = Math.min(1, dv / 18);
     this.hurt(0.35 * dv ** 1.5, dv);
-    this.crush(q === this.bodies[0] ? -1 : 0, head ? Math.max(-1, Math.min(1, (lat - q.lat) / 1.3)) : Math.sign(lat - q.lat), head ? 6 : Math.max(-1, Math.min(9, c.s - q.s)), k * 0.6);
+    this.crush(q === this.bodies[0] ? -1 : 0, head ? Math.max(-1, Math.min(1, (lat - q.lat) / 1.3)) : Math.sign(lat - q.lat), head ? 6 : Math.max(-1, Math.min(9, c.s - q.s)), k * 0.85);
     const r = c.car.root;
     r.updateWorldMatrix(true, true);
     this.road.sample(c.s, O);
@@ -404,6 +424,7 @@ export class Drive {
     const inCab = this.view === 'cabine';
     beamU.uK.value = f * (this.tier >= 2 ? 0.5 : 1);
     this.beams.visible = f > 0.05 && !inCab;
+    this.beams.children.forEach((o, i) => (o.visible = this.wreck.lamp[i]));
     this.signals(on);
     const yaw = feel.at(-1, 3);
     const sx = Math.sin(yaw);
@@ -457,7 +478,7 @@ export class Drive {
       p[0] = dx * c - dz * s;
       p[2] = dx * s + dz * c;
     });
-    drawMap(x, w, h, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`);
+    drawNav(x, w, h, this.dark > 0.45, this.pts, this.goal, `${Math.max(0, (this.road.L - this.rig.s) / 1000).toFixed(1)} km`);
   };
   private shades(): void {
     const im = this.shade.mesh;

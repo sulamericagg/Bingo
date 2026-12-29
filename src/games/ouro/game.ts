@@ -526,9 +526,12 @@ export class Ouro implements MiniGameHandle {
     const price = 250 + Math.round(Math.max(0, d.road.L - d.rig.s) / 1000) * 30;
     const poor = s.money < price;
     this.hud!.set('nada');
+    const was = d.view;
+    d.showWreck();
     const ov = this.overlay(`<div class="ot-clip"><h2>${esc(t('ouro.broke', 'O caminhão quebrou.'))}</h2><p class="ot-say">${esc(t('ouro.brokeHow', 'Chame o guincho para seguir viagem.'))}</p>
       <div class="ot-btns"><button class="ot-take" data-tow data-touch-ignore ${poor ? 'disabled' : ''}>${esc(t('ouro.tow', 'Guincho'))} ${fmt(price)}</button>${canOfferRewarded('continue') ? `<button class="ot-take ad" data-ad data-touch-ignore>${esc(t('ouro.towAd', 'Guincho por vídeo'))}</button>` : ''}</div>
       <button class="ot-end" data-end data-touch-ignore>${esc(t('ouro.giveUp', 'Encerrar a viagem'))}</button></div>`);
+    ov.classList.add('side');
     const go = (pay: number) => {
       ov.remove();
       s.money -= pay;
@@ -538,6 +541,8 @@ export class Ouro implements MiniGameHandle {
       setTimeout(() => {
         if (this.drive !== d) return;
         d.mend(false);
+        d.setShift(false);
+        d.view = was;
         d.rescue();
         this.brokeT = -1;
         this.hud!.set('dirigir');

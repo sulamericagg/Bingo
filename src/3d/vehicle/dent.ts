@@ -20,7 +20,7 @@ interface Skin {
 }
 export class Dents {
   private list: Skin[] = [];
-  constructor(root: THREE.Object3D, skip: (o: THREE.Object3D) => boolean = () => false) {
+  constructor(private root: THREE.Object3D, skip: (o: THREE.Object3D) => boolean = () => false) {
     const walk = (o: THREE.Object3D) => {
       if (skip(o)) return;
       const m = o as THREE.Mesh;
@@ -30,9 +30,9 @@ export class Dents {
     walk(root);
   }
   /** ponto e direção no mundo; k = força 0..1. Devolve quantos vértices saíram do lugar */
-  hit(at: THREE.Vector3, dir: THREE.Vector3, k: number): number {
+  hit(at: THREE.Vector3, dir: THREE.Vector3, k: number, wide = 1): number {
     let moved = 0;
-    const R = 0.75 + k * 0.95;
+    const R = (0.75 + k * 0.95) * wide;
     const deep = 0.1 + k * 0.42;
     for (const s of this.list) {
       const { m } = s;
@@ -47,15 +47,7 @@ export class Dents {
       _d.copy(dir).transformDirection(_m);
       const pos = g.attributes.position as THREE.BufferAttribute;
       const nor = g.attributes.normal as THREE.BufferAttribute;
-      const fresh = !s.p;
-      if (fresh) {
-        s.p = new Float32Array(pos.count * 3);
-        s.n = new Float32Array(pos.count * 3);
-        for (let i = 0; i < pos.count; i++) {
-          s.p.set([pos.getX(i), pos.getY(i), pos.getZ(i)], i * 3);
-          s.n!.set([nor.getX(i), nor.getY(i), nor.getZ(i)], i * 3);
-        }
-      }
+      const fresh = this.keep(s);
       const o = s.p!;
       let any = false;
       for (let i = 0; i < pos.count; i++) {
@@ -97,6 +89,45 @@ export class Dents {
       else if (fresh) s.p = s.n = null;
     }
     return moved;
+  }
+  /** guarda a forma de fábrica; true = foi agora */
+  private keep(s: Skin): boolean {
+    if (s.p) return false;
+    const pos = s.m.geometry.attributes.position as THREE.BufferAttribute;
+    const nor = s.m.geometry.attributes.normal as THREE.BufferAttribute;
+    s.p = new Float32Array(pos.count * 3);
+    s.n = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      s.p[i * 3] = pos.getX(i);
+      s.p[i * 3 + 1] = pos.getY(i);
+      s.p[i * 3 + 2] = pos.getZ(i);
+      s.n[i * 3] = nor.getX(i);
+      s.n[i * 3 + 1] = nor.getY(i);
+      s.n[i * 3 + 2] = nor.getZ(i);
+    }
+    return true;
+  }
+  /** entorta livre: `f` recebe cada ponto no referencial da peça inteira, muda no lugar e diz se mexeu */
+  bend(f: (p: THREE.Vector3) => boolean): void {
+    this.root.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
+    const to = new THREE.Matrix4();
+    for (const s of this.list) {
+      to.multiplyMatrices(inv, s.m.matrixWorld);
+      _m.copy(to).invert();
+      const pos = s.m.geometry.attributes.position as THREE.BufferAttribute;
+      const fresh = this.keep(s);
+      let any = false;
+      for (let i = 0; i < pos.count; i++) {
+        _p.fromBufferAttribute(pos, i).applyMatrix4(to);
+        if (!f(_p)) continue;
+        _p.applyMatrix4(_m);
+        pos.setXYZ(i, _p.x, _p.y, _p.z);
+        any = true;
+      }
+      if (any) pos.needsUpdate = true;
+      else if (fresh) s.p = s.n = null;
+    }
   }
   reset(): void {
     for (const s of this.list) {

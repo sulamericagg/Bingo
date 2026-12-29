@@ -8,6 +8,7 @@ import { archTrim, bumper, keys, side, well, type SideOpts } from '../model/auto
 import { hull } from '../model/hull';
 import { clamp, mix, Mb, part, rpoly, type P2, type P3 } from '../model/mb';
 import { S } from '../model/mats';
+import { plate, plateMat, plateText } from '../model/plates';
 import { K, lamp, seat, tailLamp, wheelMesh } from '../model/parts';
 
 interface Look {
@@ -133,7 +134,6 @@ function body(b: Mb, L: Look, col: number): void {
     tailLamp(b, L.hw * 0.84, hi(L.zr) - 0.17, L.zr - 0.025, 0.13, L.tail === 'flat' ? 0.3 : 0.2, K.red);
   });
   b.use(S.plastic, 0xf0eee6).box(0.42, 0.13, 0.012, 0, 0.36, L.zf + 0.255, 0.004).box(0.42, 0.13, 0.012, 0, 0.6, L.zr - 0.115, 0.004);
-  b.decal('plate', 0.4, 0.13, 0, 0.36, L.zf + 0.263).decal('plate', 0.4, 0.13, 0, 0.6, L.zr - 0.123, Math.PI);
   // caixas de roda, soleira
   b.both(() => {
     for (const a of [AF, AR]) {
@@ -156,7 +156,7 @@ function body(b: Mb, L: Look, col: number): void {
   };
   const win = L.win.map((w) => rpoly(w, 0.05, 4));
   hull(b, {
-    sil: rpoly(L.cab, 0.08, b.lo ? 3 : 6), hw: L.hw - 0.035, r: 0.07, t: 0.04, color: col, inner: 0x3a3a3c, cz: L.cz, left: win, right: win, glass: 0x7f9aa2, glassA: 0.42,
+    sil: rpoly(L.cab, 0.08, b.lo ? 3 : 6), hw: L.hw - 0.035, r: 0.07, t: 0.04, color: col, inner: 0x3a3a3c, cz: L.cz, left: win, right: win, glass: 0x141b20, glassA: 0.9,
     open: [
       { by: 'y', a: L.y0, b: L.y1, side: 'f', hx: L.hw - 0.16 },
       { by: 'y', a: L.y0 + 0.02, b: L.y1 - 0.02, side: 'b', hx: L.hw - 0.2 },
@@ -165,14 +165,11 @@ function body(b: Mb, L: Look, col: number): void {
   });
   b.warp = null;
   b.mud = null;
-  // dentro: bancos, painel e motorista
+  // dentro: bancos e painel (o vidro é escuro: de fora só se adivinha)
   b.fine(() => {
     for (const x of [0.36, -0.36]) seat(b, x, SILL + 0.18, -0.25, { color: 0x3b3c40 });
     b.use(S.plastic, 0x232427).box(L.hw * 1.6, 0.2, 0.34, 0, L.belt[3][1] + 0.0, L.hood - 0.3, 0.05);
   });
-  b.use(S.leather, 0x2f5f8a).box(0.4, 0.5, 0.24, 0.36, yb + 0.02, -0.16, 0.1);
-  b.use(S.leather, 0x9a6a48).lathe([[0, -0.12], [0.075, -0.09], [0.1, 0], [0.07, 0.1], [0, 0.125]], 'y', 0.36, yb + 0.34, -0.12, 12);
-  b.use(S.leather, 0x231a14).lathe([[0.104, 0.01], [0.105, 0.06], [0.07, 0.125], [0, 0.145]], 'y', 0.36, yb + 0.34, -0.135, 12);
   // porta, maçaneta, espelho, limpador, antena
   b.both(() => {
     b.fine(() => {
@@ -203,7 +200,7 @@ function boxTruck(b: Mb, col: number): void {
   b.use(S.paint, col);
   hull(b, {
     sil: rpoly([[1.1, 0.62, 0.05], [2.72, 0.62, 0.08], [2.8, 1.18, 0.1], [2.52, 2.12, 0.2], [1.2, 2.2, 0.14], [1.08, 1.4, 0.06]], 0.1, b.lo ? 3 : 6),
-    hw: w, r: 0.1, t: 0.05, color: col, inner: 0x3a3a3c, cz: 1.9, glass: 0x7f9aa2, glassA: 0.4,
+    hw: w, r: 0.1, t: 0.05, color: col, inner: 0x3a3a3c, cz: 1.9, glass: 0x141b20, glassA: 0.9,
     left: [rpoly([[1.5, 1.36, 0.06], [2.52, 1.3, 0.06], [2.36, 1.98, 0.1], [1.5, 2.0, 0.06]], 0.06, 4)],
     right: [rpoly([[1.5, 1.36, 0.06], [2.52, 1.3, 0.06], [2.36, 1.98, 0.1], [1.5, 2.0, 0.06]], 0.06, 4)],
     open: [{ by: 'y', a: 1.34, b: 2.0, side: 'f', hx: 0.86 }, { by: 'z', a: 1.3, b: 2.6, side: 'd', hx: 0.86, bare: true }],
@@ -234,9 +231,6 @@ function boxTruck(b: Mb, col: number): void {
   b.use(S.plastic, 0xf0eee6).box(0.42, 0.13, 0.012, 0, 0.62, -2.86, 0.004);
   b.decals2('logoWide', 2.6, 0.43, 1.0645, 2.1, -0.98);
   b.mud = null;
-  b.use(S.leather, 0x8a3a2a).box(0.42, 0.5, 0.24, 0.42, 1.28, 1.72, 0.1);
-  b.use(S.leather, 0x7a5238).lathe([[0, -0.12], [0.075, -0.09], [0.1, 0], [0.07, 0.1], [0, 0.125]], 'y', 0.42, 1.66, 1.76, 12);
-  b.use(S.paint, 0xd9b13a).lathe([[0.16, 0.05], [0.105, 0.055], [0.1, 0.13], [0, 0.15]], 'y', 0.42, 1.67, 1.76, 14);
 }
 
 export interface Car {
@@ -250,6 +244,7 @@ const COLS = [0xb3271e, 0xdad6cc, 0x2a5f9e, 0x3f4650, 0xc9952a, 0x2f6a4a];
 export function buildTraffic(i: number): Car {
   const kind = KINDS[[0, 3, 1, 2, 0, 1][i % 6]];
   const col = COLS[i % COLS.length];
+  const pm = plateMat(plateText(i));
   const root = new THREE.Group();
   const wheels: THREE.Object3D[] = [];
   const put = (x: number, z: number, r: number, w: number, dual = false) => {
@@ -263,7 +258,9 @@ export function buildTraffic(i: number): Car {
     wheels.push(m);
   };
   if (kind === 'truck') {
-    root.add(part((b) => boxTruck(b, col), 30, 0.12));
+    const g = part((b) => boxTruck(b, col), 30, 0.12);
+    g.add(plate(pm, 0.4, 0.13, 0.62, -2.868, true));
+    root.add(g);
     for (const s of [1, -1]) {
       put(s * 0.84, 1.92, 0.42, 0.24);
       put(s * 0.78, -1.78, 0.42, 0.44, true);
@@ -271,7 +268,9 @@ export function buildTraffic(i: number): Car {
     return { root, wheels, r: 0.42 };
   }
   const L = LOOKS[kind];
-  root.add(part((b) => body(b, L, col), 28, 0.12));
+  const g = part((b) => body(b, L, col), 28, 0.12);
+  g.add(plate(pm, 0.4, 0.13, 0.36, L.zf + 0.264), plate(pm, 0.4, 0.13, 0.6, L.zr - 0.124, true));
+  root.add(g);
   for (const s of [1, -1]) for (const z of [L.af, L.ar]) put(s * (L.hw - 0.115), z, L.r, 0.2);
   return { root, wheels, r: L.r };
 }

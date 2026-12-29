@@ -84,7 +84,7 @@
 .ot-fuel.low{color:#ff6a4d}
 .ot-fuel.low s{background:#ff6a4d}
 .ot-snap .ot-hud,.ot-snap>.h3-wheel{visibility:hidden}
-.ot-go{position:absolute;left:50%;bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 68px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:46px;padding:0 20px 0 10px;border:0;border-radius:25px;pointer-events:auto;color:#2a1803;font:800 17px/1 var(--font,'Fredoka',sans-serif);white-space:nowrap;background:linear-gradient(#ffe48a,#f0a51c 55%,#c9780a);box-shadow:inset 0 2px 1px rgba(255,255,255,.7),0 0 0 2px #2a1803,0 5px 14px rgba(0,0,0,.45);animation:otGo .8s ease-in-out infinite alternate}
+.ot-go{position:absolute;left:50%;bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 80px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:46px;padding:0 20px 0 10px;border:0;border-radius:25px;pointer-events:auto;color:#2a1803;font:800 17px/1 var(--font,'Fredoka',sans-serif);white-space:nowrap;background:linear-gradient(#ffe48a,#f0a51c 55%,#c9780a);box-shadow:inset 0 2px 1px rgba(255,255,255,.7),0 0 0 2px #2a1803,0 5px 14px rgba(0,0,0,.45);animation:otGo .8s ease-in-out infinite alternate}
 .ot-go svg{width:36px;height:36px}
 @keyframes otGo{to{filter:brightness(1.14)}}
 
@@ -131,7 +131,7 @@
 @media (orientation:portrait){
 .ot-board{left:calc(var(--edge-l,10px) + 6px);width:auto;top:50%}
 .ot-dash{bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 158px)}
-.ot-go{bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 236px)}
+.ot-go{bottom:calc(var(--edge-b,12px) + var(--safe-bot,0px) + 248px)}
 .ot-card{width:min(214px,48vw)}
 }
 @media (orientation:landscape) and (max-width:760px){
@@ -144,3 +144,8 @@
 .ot-say{margin:0 0 4px;text-align:center;font:600 15px/1.3 var(--font,'Fredoka',sans-serif)}
 .ot-take:disabled{filter:grayscale(1);opacity:.5}
 .ot-end{display:block;margin:10px auto 0;height:36px;padding:0 18px;border:0;border-radius:10px;background:none;color:#7a4a22;text-decoration:underline;font:700 15px/36px var(--font,'Fredoka',sans-serif);cursor:pointer}
+.ot-ov.side{justify-content:flex-end;background:linear-gradient(90deg,rgba(8,5,2,0) 45%,rgba(8,5,2,.45))}
+.ot-ov.side .ot-clip{width:min(330px,44vw);padding:26px 16px 12px}
+.ot-ov.side .ot-btns{flex-direction:column;gap:8px}
+.ot-ov.side .ot-btns .ot-take{flex:none}
+@media (orientation:portrait){.ot-ov.side{align-items:flex-end;justify-content:center;background:none}.ot-ov.side .ot-clip{width:min(330px,86vw)}}

@@ -52,13 +52,15 @@ try {
   await shot('3-posto', 'fora', Math.PI * 0.75);
   await T(() => window.__run(200));
   await p.waitForTimeout(300);
-  await T(() => window.__near(window.__ouro.drive.truck.root, 0.45, 11, 2.2)); await p.screenshot({ path: `${dir}/3b-caminhao.jpg`, type: 'jpeg', quality: 92 });
   ok('aparece o guincho', await T(() => !!document.querySelector('[data-tow]')));
+  await T(() => { const o = window.__ouro; for (let i = 0; i < 60; i++) o.drive.wreck.step(1 / 20, 0); o.paint(0.001); });
   await p.screenshot({ path: `${dir}/4-guincho.jpg`, type: 'jpeg', quality: 92 });
   const m = await T(() => { const o = window.__ouro, m = o.sv.money; document.querySelector('[data-tow]').click(); return m; });
   await p.waitForTimeout(1700);
   const r3 = await T((m) => { const o = window.__ouro; window.__run(5); return { pagou: m - o.sv.money, dmg: o.drive.rig.dmg, lat: +o.drive.rig.lat.toFixed(1), quebrado: o.drive.broken, stage: o.stage }; }, m);
   ok('guincho cobra, conserta o motor e devolve à pista', r3.pagou > 0 && !r3.quebrado && Math.abs(r3.lat + 1.9) < 0.2 && r3.stage === 'dirigir', JSON.stringify(r3));
+  await T(() => window.__near(window.__ouro.drive.truck.root, 0.45, 9.5, 2.2)); await p.screenshot({ path: `${dir}/5-caminhao.jpg`, type: 'jpeg', quality: 92 });
+  await T(() => { window.__shot('cabine'); const d = window.__ouro.drive; d.truck.nav.draw(9, d.map); window.__ouro.paint(0.001); }); await p.screenshot({ path: `${dir}/6-cabine.jpg`, type: 'jpeg', quality: 92 });
   console.log(nok ? `FALHOU ${nok}` : 'BATIDA OK');
 } finally {
   await b.close();
