@@ -898,55 +898,6 @@ export function buildMovel2(k: Kit, kind: FurnKind, W: number, D: number, H: num
       }
       return true;
     }
-    case 'bin': {
-      const az = k.plain('binBlue', '#2f6fc8', 0.5, 0, { envK: 0.6 });
-      const esc = k.plain('binLid', '#24569c', 0.5, 0, { envK: 0.6 });
-      const h = H - 0.14;
-      // corpo afunilado com frisos, boca aberta com papelão, rodinhas, alça
-      const g = rbox(W, h, D, 0.05, 3);
-      const p = g.getAttribute('position');
-      for (let i = 0; i < p.count; i++) {
-        const q = 0.86 + ((p.getY(i) + h / 2) / h) * 0.14;
-        p.setX(i, p.getX(i) * q);
-        p.setZ(i, p.getZ(i) * q);
-      }
-      g.computeVertexNormals();
-      b.add(g, az, 0, h / 2 + 0.06, 0);
-      for (const s of [-1, 1]) for (const q of [-1, 0, 1]) b.add(rbox(0.05, h * 0.7, 0.02, 0.008, 1), esc, q * 0.22, h * 0.48, s * (D / 2 - 0.025), s * 0.055);
-      b.add(rbox(W + 0.04, 0.06, D + 0.04, 0.02, 2), esc, 0, h + 0.05, 0);
-      b.add(rbox(W - 0.08, 0.012, D - 0.08, 0.004, 1), dark, 0, h + 0.078, 0);
-      const card = k.surf('cardboard', 'cardboard', { rough: 1, envK: 0.2, uvMeters: false });
-      for (const [x, z, a, c] of [[-0.12, 0.05, 0.3, 0.42], [0.1, -0.08, -0.22, 0.36], [0.02, 0.14, 0.1, 0.28]]) b.add(rbox(0.34, c, 0.02, 0.003, 1), card, x, h + 0.1, z, a, a * 2, a);
-      b.add(cyl(0.014, 0.014, W - 0.1, 8).rotateZ(Math.PI / 2), dark, 0, h - 0.02, -D / 2 - 0.05);
-      for (const s of [-1, 1]) b.add(cyl(0.075, 0.075, 0.05, 20).rotateZ(Math.PI / 2), dark, s * (W / 2 - 0.12), 0.075, -D / 2 + 0.1);
-      const ic = document.createElement('canvas');
-      if (!k.has('recycle')) {
-        ic.width = ic.height = 128;
-        const x = ic.getContext('2d')!;
-        x.fillStyle = '#2f6fc8';
-        x.fillRect(0, 0, 128, 128);
-        x.strokeStyle = x.fillStyle = '#fff';
-        x.lineWidth = 13;
-        for (let i = 0; i < 3; i++) {
-          const a = (i * TAU) / 3 - 0.9;
-          x.beginPath();
-          x.arc(64, 64, 36, a, a + 1.35);
-          x.stroke();
-          const q = a + 1.5;
-          x.save();
-          x.translate(64 + Math.cos(q) * 36, 64 + Math.sin(q) * 36);
-          x.rotate(q + Math.PI / 2);
-          x.beginPath();
-          x.moveTo(-6, -17);
-          x.lineTo(20, 0);
-          x.lineTo(-6, 17);
-          x.fill();
-          x.restore();
-        }
-      }
-      b.add(new THREE.PlaneGeometry(0.34, 0.34), k.canvasMat('recycle', ic), 0, h * 0.55, D / 2 + 0.002, -0.055);
-      return true;
-    }
     default:
       return false;
   }

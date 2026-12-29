@@ -122,11 +122,46 @@ export class Pele {
     const h = this.mask.raycast(ray, max, this.walls);
     return h && this.mask.meanAt(h.p, 0, 0.3) > 0.05 ? h : null;
   }
+  /** parede com tinta velha (ou reboco cru) sob a mira; `dirty` = precisa limpar antes */
+  aimPaint(ray: THREE.Ray, max = 3): { w: WallHit; dirty: boolean } | null {
+    const h = this.mask.raycast(ray, max, this.walls);
+    return h && this.mask.meanAt(h.p, 2, 0.32) > 0.06 ? { w: h, dirty: this.mask.meanAt(h.p, 0, 0.3) > 0.4 } : null;
+  }
+  /** rolo de tinta: tapa buraco, cobre a cor velha e fica molhado; não pega em cima de sujeira grossa */
+  roll(p: THREE.Vector3, n: THREE.Vector3 | null, dt: number): void {
+    const m = this.mask;
+    const k = m.meanAt(p, 0, 0.2) > 0.5 ? 0.12 : 1;
+    const o = { r: 0.33, hard: 0.6, rough: 0.35, normal: n ?? undefined, ids: this.walls };
+    m.brush(p, { ...o, ch: 2, to: 0, amt: (1 - Math.exp(-dt * 11)) * k });
+    if (k === 1) m.brush(p, { ...o, ch: 0, to: 0, amt: 1 - Math.exp(-dt * 11) });
+    m.brush(p, { ...o, ch: 1, to: 0.6, amt: (1 - Math.exp(-dt * 8)) * k });
+    this.wallRev++;
+  }
+  /** pintou quase tudo desta parede: o resto some em onda */
+  finishPaint(id: string, from: THREE.Vector3): boolean {
+    if (this.mask.settling) return false;
+    const F = id === 'F';
+    const k = F ? this.mask.meanAt(from, 2, 2) : this.mask.mean(2, [id]);
+    if (k > 0.22 || k < 0.004) return false;
+    for (const ch of [0, 2] as const) this.mask.settle(ch, 0, from, 1.3, { ids: [id], ...(F ? { r: 2.6 } : {}) });
+    this.wallRev++;
+    return true;
+  }
+  /** quanto falta pintar (0..1) */
+  unpainted(ids: string[]): number {
+    return this.mask.mean(2, ids);
+  }
+  /** fachada da loja (até onde o braço alcança): quanto falta limpar/pintar */
+  frontLeft(x0: number, x1: number): number {
+    let s = 0;
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) s += this.mask.sample(_v.set(x0 + ((i + 0.5) / 6) * (x1 - x0), 0.5 + j * 0.65, 0.1), 2, 'F') ?? 0;
+    return s / 24;
+  }
   /** esfrega a parede; devolve m² limpos */
   scrub(p: THREE.Vector3, n: THREE.Vector3 | null, dt: number): number {
     const m = this.mask;
-    const c = m.brush(p, { ch: 0, to: 0, amt: 1 - Math.exp(-dt * 9), r: 0.34, hard: 0.35, rough: 0.6, normal: n ?? undefined, ids: this.walls });
-    m.brush(p, { ch: 1, to: 0.95, amt: 1 - Math.exp(-dt * 8), r: 0.31, hard: 0.25, rough: 0.5, normal: n ?? undefined, ids: this.walls });
+    const c = m.brush(p, { ch: 0, to: 0, amt: 1 - Math.exp(-dt * 9), r: 0.42, hard: 0.35, rough: 0.6, normal: n ?? undefined, ids: this.walls });
+    m.brush(p, { ch: 1, to: 0.95, amt: 1 - Math.exp(-dt * 8), r: 0.39, hard: 0.25, rough: 0.5, normal: n ?? undefined, ids: this.walls });
     this.dripT -= dt;
     if (this.dripT <= 0) {
       this.dripT = 0.22 + Math.random() * 0.3;
@@ -140,7 +175,7 @@ export class Pele {
     if (this.mask.settling) return false;
     // fachada: só o pedaço da loja que o braço alcança
     const k = id === 'F' ? this.mask.meanAt(from, 0, 2.2) : this.mask.mean(0, [id]);
-    if (k > 0.16 || k < 0.004) return false;
+    if (k > 0.22 || k < 0.004) return false;
     if (id === 'F') {
       this.mask.settle(0, 0, from, 1.2, { ids: [id], r: 3 });
       this.wallRev++;
@@ -154,11 +189,11 @@ export class Pele {
   wallDirt(ids: string[]): number {
     return this.mask.mean(0, ids);
   }
-  encode(cell = 0.35): string {
-    return this.mask.encode(0, this.walls, cell);
+  encode(cell = 0.35, ch: 0 | 2 = 0): string {
+    return this.mask.encode(ch, this.walls, cell);
   }
-  decode(s: string): void {
-    this.mask.decode(0, s);
+  decode(s: string, ch: 0 | 2 = 0): void {
+    this.mask.decode(ch, s);
   }
   update(dt: number): void {
     this.mask?.update(dt);
