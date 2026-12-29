@@ -411,6 +411,16 @@ export default {
       }
     }
 
+    // Ouro Truck em comboio (WebSocket): /api/ouro/room/<CÓDIGO> — mesmo relé, até 6
+    const ot = /^\/api\/ouro\/room\/([A-Z0-9]{5})$/.exec(path);
+    if (ot) {
+      try {
+        return await raftJoin(req, env, ot[1], 'ouro');
+      } catch (e) {
+        return errorResponse(e);
+      }
+    }
+
     // Partida (WebSocket ou GET): /api/match/<jogo>/<sala> — pronto?/3-2-1/votos/voltar (docs/ONLINE.md)
     const mt = /^\/api\/match\/([a-z0-9-]{1,24})\/([A-Za-z0-9-]{4,48})$/.exec(path);
     if (mt && req.method !== 'OPTIONS') {
