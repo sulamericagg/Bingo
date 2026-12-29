@@ -299,7 +299,9 @@ export class Owners {
           }
         } else {
           n.st = 'chase';
-          const d = goTo(plx, plz, n.hp < n.max * 0.4 ? 3.3 : 2.5);
+          // para a um passo de você (não entra em cima de quem apanha) e fica de frente
+          const d = dP > 2.05 ? goTo(plx, plz, n.hp < n.max * 0.4 ? 3.3 : 2.5) : dP;
+          if (dP <= 2.05) n.yaw += angTo(n.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 5);
           if (d < 2.4 && n.bonkT <= 0 && onLand) {
             n.st = 'alert';
             n.t = 0.75;
@@ -628,7 +630,7 @@ export class Owners {
   }
   /** o raio do corpo (o jogador não atravessa) */
   bodyR(n: Npc): number {
-    return n.c ? (n.chief ? 0.62 : 0.42) * n.c.scale : 0.42;
+    return n.c ? (n.chief ? 0.9 : 0.42) * n.c.scale : 0.42;
   }
   /** bateu no chefe amigo: começa a luta (true) — a troca nesta ilha acaba */
   strikeKing(n: Npc, dmg: number, fromX: number, fromZ: number): 'start' | 'hit' | 'down' {

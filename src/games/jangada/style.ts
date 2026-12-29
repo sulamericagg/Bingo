@@ -11,9 +11,9 @@ const CSS = `
 .jg-hud button{font-family:inherit;-webkit-tap-highlight-color:transparent;touch-action:none}
 /* topo */
 .jg-top{position:absolute;top:var(--st);left:var(--sl);right:var(--sr);display:flex;align-items:center;gap:6px;min-height:40px}
-.jg-ib{width:40px;height:40px;border-radius:12px;border:0;background:rgba(10,40,80,.55);display:grid;place-items:center;padding:0;cursor:pointer;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
+.jg-ib{width:40px;height:40px;border-radius:12px;border:0;background:rgba(10,40,80,.5);display:grid;place-items:center;padding:0;cursor:pointer;box-shadow:none}
 .jg-ib:active{transform:scale(.92)}
-.jg-day{display:flex;align-items:center;gap:5px;height:34px;padding:0 11px 0 6px;border-radius:17px;background:rgba(10,40,80,.55);font:700 16px/1 inherit;box-shadow:inset 0 0 0 2px rgba(255,255,255,.2)}
+.jg-day{display:flex;align-items:center;gap:5px;height:34px;padding:0 11px 0 6px;border-radius:17px;background:rgba(10,40,80,.55);font:700 16px/1 inherit;box-shadow:none}
 .jg-day small{font-weight:600;opacity:.8;font-size:12px}
 .jg-cam{margin-left:auto;display:flex;align-items:center;gap:4px;padding:0 10px 0 6px;width:auto;font:700 13px/1 inherit;color:#fff}
 /* objetivos */
@@ -45,16 +45,16 @@ const CSS = `
 .jg-charge{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;display:none}
 .jg-hint{position:absolute;left:50%;top:calc(50% + 22px);transform:translateX(-50%);display:none;align-items:center;gap:5px;background:rgba(10,40,80,.6);border-radius:14px;padding:3px 10px 3px 5px;font:700 13px/1 inherit;white-space:nowrap}
 .jg-gains{position:absolute;left:50%;bottom:calc(50% + 26px);transform:translateX(-50%);display:flex;flex-direction:column-reverse;align-items:center;gap:3px;pointer-events:none}
-.jg-gain{display:flex;align-items:center;gap:6px;background:rgba(20,70,50,.78);border:2px solid rgba(255,255,255,.75);border-radius:16px;padding:2px 12px 2px 5px;font:800 15px/1 inherit;white-space:nowrap;animation:jg-gain 2s ease-out forwards}
+.jg-gain{display:flex;align-items:center;gap:6px;background:rgba(20,70,50,.78);border:0;border-radius:16px;padding:2px 12px 2px 5px;font:800 15px/1 inherit;white-space:nowrap;animation:jg-gain 2s ease-out forwards}
 @keyframes jg-gain{0%{transform:translateY(14px) scale(.6);opacity:0}12%{transform:translateY(0) scale(1.12);opacity:1}22%{transform:scale(1)}75%{opacity:1}100%{transform:translateY(-22px);opacity:0}}
 .jg-hint .hp{width:44px;height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
 .jg-hint .hp i{display:block;height:100%;background:#ff5c6a}
 /* barra de atalhos */
 .jg-bot{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 6px);display:flex;flex-direction:column;align-items:center;gap:4px;max-width:calc(100vw - 2*var(--sl) - 2*max(190px, 23vw));min-width:0}
-.jg-hot{display:flex;gap:3px;padding:3px;border-radius:12px;background:rgba(10,30,60,.55);box-shadow:inset 0 0 0 2px rgba(255,255,255,.18);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.jg-hot{display:flex;gap:3px;padding:3px;border-radius:12px;background:rgba(10,30,60,.5);box-shadow:none;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .jg-hot::-webkit-scrollbar{display:none}
 .jg-slot{flex:none;width:44px;height:44px;border-radius:9px;border:0;background:rgba(255,255,255,.14);position:relative;display:grid;place-items:center;padding:0;cursor:pointer}
-.jg-slot.on{background:rgba(255,236,150,.4);box-shadow:inset 0 0 0 3px #ffd34a}
+.jg-slot.on{background:rgba(255,236,150,.4);box-shadow:inset 0 0 0 2px #ffd34a}
 .jg-slot i{position:absolute;right:2px;bottom:0;font:800 12px/1 inherit;font-style:normal;text-shadow:0 1px 2px #000,0 0 3px #000}
 .jg-slot.craft{background:#ffd34a;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
 .jg-bars{display:flex;gap:8px;align-items:center;padding:0 4px}
@@ -75,9 +75,10 @@ const CSS = `
 .jg-chip.ok{background:#dff7e2;color:#1f7a3a}
 .jg-chip.no{background:#ffe0e0;color:#c2263c}
 /* direita */
-.jg-btn{position:absolute;border:0;border-radius:50%;display:grid;place-items:center;padding:0;cursor:pointer;background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 3px rgba(255,255,255,.55),0 3px 8px rgba(0,0,0,.25)}
-.jg-btn:active,.jg-btn.down{transform:scale(.92);background:rgba(255,255,255,.4)}
-.jg-act{right:calc(var(--sr) + 6px);bottom:calc(var(--sb) + 84px);width:76px;height:76px;background:rgba(255,211,74,.55)}
+/* botões de jogar: bolinha lisa, sem sombra nem aro (regra comum de 29/12) */
+.jg-btn{position:absolute;border:0;border-radius:50%;display:grid;place-items:center;padding:0;cursor:pointer;background:rgba(18,17,20,.3);box-shadow:none}
+.jg-btn:active,.jg-btn.down{transform:scale(.92);background:rgba(255,255,255,.34)}
+.jg-act{right:calc(var(--sr) + 6px);bottom:calc(var(--sb) + 84px);width:76px;height:76px;background:rgba(255,211,74,.5)}
 .jg-act.off{opacity:.45}
 .jg-jump{right:calc(var(--sr) + 14px);bottom:calc(var(--sb) + 10px);width:62px;height:62px}
 .jg-dive{right:calc(var(--sr) + 86px);bottom:calc(var(--sb) + 10px);width:56px;height:56px;display:none}
@@ -174,7 +175,7 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 .jg-name{position:absolute;transform:translate(-50%,-100%);font:700 12px/1 inherit;background:rgba(10,30,60,.55);padding:3px 7px;border-radius:9px;white-space:nowrap;pointer-events:none}
 
 /* v2: bússola, chefe, efeitos, QTE, mapa, trocas */
-.jg-compass{position:relative;flex:1;max-width:min(300px,40vw);margin:0 auto;height:30px;border-radius:15px;background:rgba(10,40,80,.55);box-shadow:inset 0 0 0 2px rgba(255,255,255,.2);overflow:hidden;cursor:pointer}
+.jg-compass{position:relative;flex:1;max-width:min(300px,40vw);margin:0 auto;height:30px;border-radius:15px;background:rgba(10,40,80,.5);box-shadow:none;overflow:hidden;cursor:pointer}
 .jg-compass .strip{position:absolute;inset:0}
 .jg-compass .strip>div{position:absolute;left:0;top:0;height:30px;width:0;display:flex;align-items:center;justify-content:center}
 .jg-compass .strip>div>*{flex:none}
@@ -255,7 +256,7 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 @media (max-width:780px){.jg-bar>div{width:56px}}
 /* pulo ao alcance do polegar por faixa de idade (src/ui/touch/ergo.ts: --tc-jump-size / --tc-jump-lift):
    sai do canto da tela e o leque da direita sobe junto, sem encostar na barra de itens */
-.jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:min(var(--tc-jump-size,52px),52px);--ja:58px}
+.jg-root{--jl:calc(var(--tc-jump-lift,30px) - 4px);--js:min(var(--tc-jump-size,52px),52px);--ja:52px}
 .jg-jump{bottom:calc(var(--sb) + var(--jl));width:var(--js);height:var(--js)}
 .jg-dive,.jg-sneak{right:calc(var(--sr) + var(--js) + 24px);bottom:calc(var(--sb) + var(--jl))}
 /* fechar a construção tem a casa DELE, ao lado do girar, no alto do leque (antes caía em cima de mergulhar/agachar) */
@@ -263,7 +264,7 @@ body.jg-panel #nt-root{visibility:hidden;opacity:0}
 .jg-act{bottom:calc(var(--sb) + var(--jl) + var(--js) + 17px);width:var(--ja);height:var(--ja)}
 .jg-use{bottom:calc(var(--sb) + var(--jl) + var(--js) + 42px)}
 .jg-rot{bottom:calc(var(--sb) + var(--jl) + var(--js) + var(--ja) + 30px)}
-@media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,48px),48px);--ja:56px}}
+@media (max-height:400px){.jg-root{--js:min(var(--tc-jump-size,48px),48px);--ja:50px}}
 /* em pé (celular na vertical): a barra de itens ocupa a largura toda embaixo e o leque de botões sobe para cima dela */
 @media (orientation:portrait) and (max-width:640px){
   .jg-root{--jl:calc(var(--tc-jump-lift,30px) + 142px)}

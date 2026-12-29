@@ -323,8 +323,9 @@ export function isleFarGeo(r: number, top: number, biome: Biome, grass: string, 
 /** abrigo trancado da ilha: cabana de tábuas velhas com telhado de zinco, aberta na frente (+z), cadeado amarelo no batente */
 export function shelterGeo(): THREE.BufferGeometry {
   const L: THREE.BufferGeometry[] = [];
-  const W = ['#7a5a3c', '#6a4c32', '#86643f', '#5e4530'];
-  for (const [x, z] of [[-1.5, -1.3], [1.5, -1.3], [-1.5, 1.3], [1.5, 1.3]] as const) L.push(box(0.22, 2.5, 0.22, '#4e3a28', x, 1.25, z));
+  // madeira clara de praia (a escura virava um vulto preto na sombra)
+  const W = ['#b48e60', '#a07c52', '#c29c6a', '#8f7049'];
+  for (const [x, z] of [[-1.5, -1.3], [1.5, -1.3], [-1.5, 1.3], [1.5, 1.3]] as const) L.push(box(0.22, 2.5, 0.22, '#7a5c3e', x, 1.25, z));
   // três paredes de tábuas em pé (com frestas e alturas diferentes) e meia parede na frente
   for (let i = 0; i < 8; i++) {
     const u = -1.3 + i * 0.37;
@@ -334,7 +335,7 @@ export function shelterGeo(): THREE.BufferGeometry {
   }
   for (let i = 0; i < 3; i++) L.push(box(0.33, 2.1, 0.07, W[i % 4], 0.6 + i * 0.37, 1.08, 1.3));
   // batente e cadeado
-  L.push(box(3.2, 0.2, 0.2, '#4e3a28', 0, 2.4, 1.3));
+  L.push(box(3.2, 0.2, 0.2, '#7a5c3e', 0, 2.4, 1.3));
   L.push(box(0.26, 0.3, 0.12, '#ffcf2e', 0.42, 1.25, 1.36));
   L.push(box(0.16, 0.16, 0.05, '#d8a020', 0.42, 1.48, 1.36));
   // telhado de zinco inclinado, com ferrugem
@@ -497,6 +498,8 @@ export interface BoatModel {
   prop: THREE.Object3D | null;
   paddle: THREE.Object3D | null;
   rotor?: THREE.Object3D | null;
+  /** só o casco, para a máscara de água (quando o modelo tem flutuadores e afins) */
+  hull?: THREE.Object3D | null;
 }
 /** canoa (0), veleiro (1) e lancha (2); o barco de montar fica em ./boatkit */
 export function boatModel(k: number): BoatModel {

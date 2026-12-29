@@ -11,6 +11,7 @@ import { Mb, levels, type P2, type P3 } from '../../3d/model/mb';
 import { S, type Surf } from '../../3d/model/mats';
 import { rnd, tone } from '../../3d/model/build';
 import { DECK } from './models';
+import { HEAD3, MAKE3 } from './props3';
 
 const DRIFT: Surf = [0.84, 0, 0.16, 0];
 const CLOTH: Surf = [0.95, 0, 0, 0];
@@ -185,7 +186,7 @@ function flag(b: Mb): void {
   coil(b, 0.2, y + 0.07, -0.2, 0.11);
 }
 
-const MAKE: Partial<Record<string, (b: Mb) => void>> = { bed, planter, lamp, anchor, flag };
+const MAKE: Partial<Record<string, (b: Mb) => void>> = { bed, planter, lamp, anchor, flag, ...MAKE3 };
 /** esta peça tem modelo novo aqui? */
 export const hasProp2 = (k: string): boolean => !!MAKE[k];
 const cache = new Map<string, THREE.Object3D>();
@@ -193,10 +194,11 @@ const cache = new Map<string, THREE.Object3D>();
  * Modelo novo da peça com níveis: completo de perto, médio, e de longe a malha antiga (`far`).
  * Cada chamada devolve um clone (geometria e material são compartilhados).
  */
-export function prop2(k: string, far: () => THREE.Object3D): THREE.Object3D | null {
-  const fn = MAKE[k];
+export function prop2(k: string, far: () => THREE.Object3D, head = false): THREE.Object3D | null {
+  const fn = head ? HEAD3[k] : MAKE[k];
   if (!fn) return null;
-  let m = cache.get(k);
+  const ck = head ? k + '/head' : k;
+  let m = cache.get(ck);
   if (!m) {
     m = levels((lvl) => {
       if (lvl === 2) return [far()];
@@ -204,7 +206,7 @@ export function prop2(k: string, far: () => THREE.Object3D): THREE.Object3D | nu
       fn(b);
       return b.build();
     }, 13);
-    cache.set(k, m);
+    cache.set(ck, m);
   }
   return m.clone();
 }

@@ -90,22 +90,19 @@ export class JgEnv {
     this.deck.sink = sinkY;
     this.deck.matrix.copy(matrix);
   }
-  /** casco de barco (até 2 ao mesmo tempo): sem mar por dentro. `half` = [meia largura, meio comprimento, bico da proa 0–1, bico da popa 0–1] */
-  private boatMasks: (ReturnType<Water['addHullMask']> | undefined)[] = [];
-  boatHull(i: number, obj: THREE.Object3D | null, half: [number, number, number, number] | null): void {
-    let m = this.boatMasks[i];
-    if (!obj || !half) {
-      if (m) m.enabled = false;
-      return;
+  /** cascos de barco sem mar por dentro: a água comum mede o casco de cada um (`addHullMaskFor`) e segue o barco */
+  private boatMasks = new Map<THREE.Object3D, ReturnType<Water['addHullMaskFor']>>();
+  boatHulls(list: THREE.Object3D[]): void {
+    for (const [o, m] of this.boatMasks)
+      if (!list.includes(o)) {
+        m.remove();
+        this.boatMasks.delete(o);
+      }
+    for (const o of list) {
+      let m = this.boatMasks.get(o);
+      if (!m) this.boatMasks.set(o, (m = this.water.addHullMaskFor(o)));
+      m.update();
     }
-    m ??= this.boatMasks[i] = this.water.addHullMask({ half: [1, 0.6, 1], power: 3, offset: [0, -0.15, 0], taper: [0.85, 0.25], sink: -0.06, reach: 0.9 });
-    m.enabled = true;
-    obj.updateMatrixWorld();
-    m.matrix.copy(obj.matrixWorld);
-    // do fundo do casco até acima da borda: onda nenhuma é desenhada dentro do barco, e a água em volta não passa da borda
-    m.half.set(half[0], 0.6, half[1]);
-    m.offset.set(0, -0.15, 0);
-    m.taper.set(half[2], half[3]);
   }
   /** relógio das ondas (antes da física do quadro) */
   waves(time: number, amp: number, offX: number, offZ: number): void {

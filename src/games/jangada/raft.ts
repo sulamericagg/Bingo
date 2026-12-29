@@ -595,10 +595,11 @@ interface PV {
   /** baú: tampa (dobradiça) */
   lid?: THREE.Object3D;
   /** canhão/arpão: cabeça que gira */
-  head?: THREE.Mesh;
+  head?: THREE.Object3D;
 }
 let glassMat: THREE.MeshLambertMaterial | null = null;
-const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'spikes', 'bench', 'solar', 'battery', 'tower', 'bulwark', 'trap']);
+// estacas, placa solar, bateria e lança-rede saíram daqui: agora têm modelo novo com versão de longe (props3)
+const STATIC = new Set<PK>(['wall', 'rail', 'floor', 'roof', 'pillar', 'stairs', 'bench', 'tower', 'bulwark']);
 const geoCache = new Map<string, THREE.BufferGeometry>();
 function cachedGeo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = geoCache.get(key);
@@ -806,7 +807,7 @@ export class RaftView {
       g.add(v.items);
     }
     if (p.k === 'lamp') {
-      const gl = new THREE.Mesh(cachedGeo('lampglow', () => merge([box(0.26, 0.32, 0.26, '#fff1a0', 0, 0, 0), box(0.3, 0.05, 0.3, '#8a94a8', 0, 0.18, 0)])), MAT.glow);
+      const gl = new THREE.Mesh(cachedGeo('lampglow', () => merge([box(0.12, 0.2, 0.12, '#fff1a0', 0, -0.03, 0), box(0.07, 0.1, 0.07, '#ffffff', 0, -0.04, 0)])), MAT.glow);
       gl.position.set(0.3, DECK + 1.3, 0);
       g.add(gl);
       v.glow = gl;
@@ -863,9 +864,10 @@ export class RaftView {
     }
     if (p.k === 'cannon' || p.k === 'turret') {
       const kk = p.k;
-      const h = new THREE.Mesh(cachedGeo(kk + 'Head', () => headGeo(kk)), MAT.vc);
+      const oldHead = () => new THREE.Mesh(cachedGeo(kk + 'Head', () => headGeo(kk)), MAT.vc);
+      const h = prop2(kk, oldHead, true) ?? oldHead();
       h.position.y = DECK + 0.76;
-      h.castShadow = true;
+      h.traverse((o) => (o.castShadow = true));
       g.add(h);
       v.head = h;
     }

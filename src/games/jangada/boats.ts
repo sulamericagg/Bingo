@@ -75,10 +75,6 @@ export class Boat {
   get ready(): boolean {
     return this.k !== 3 || kitClosed(this.parts);
   }
-  /** casco para a máscara de água: [meia largura, meio comprimento, bico da proa, bico da popa] */
-  get hullHalf(): [number, number, number, number] {
-    return this.k === 0 ? [0.44, 1.7, 0.85, 0.85] : this.k === 1 ? [0.76, 2.45, 0.85, 0.8] : this.k === 2 ? [0.94, 2.65, 0.85, 0.8] : [0.7, 2.25, 0.9, 0.3];
-  }
   get maxHp() {
     return this.def.hp;
   }

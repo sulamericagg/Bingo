@@ -404,5 +404,14 @@ export function customBoatModel(parts: number): BoatModel {
   const body = new THREE.Mesh(merge(L), MAT.vc);
   body.castShadow = true;
   root.add(body);
-  return { root, sail, prop, paddle, rotor };
+  // só o casco (sem flutuadores, leme nem motor): é por ele que a água comum mede o vão seco
+  let dry: THREE.Object3D | null = null;
+  if (closed) {
+    const hm = new THREE.Mesh(merge([strakes(), transom()]), MAT.vc);
+    hm.visible = false;
+    dry = new THREE.Group();
+    dry.add(hm);
+    root.add(dry);
+  }
+  return { root, sail, prop, paddle, rotor, hull: dry };
 }

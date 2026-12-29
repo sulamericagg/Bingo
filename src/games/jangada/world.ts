@@ -2951,28 +2951,12 @@ export class World {
     const got = this.isleSt[isl.id]?.c ?? 0;
     return s ? s.code.map((d, i) => (got & (1 << i) ? String(d) : '?')).join(' · ') : '';
   }
-  /** os dois barcos fechados mais perto da câmera ficam SEM mar por dentro (máscara de casco da água comum) */
+  /** os barcos fechados perto da câmera (até 5) ficam SEM mar por dentro: máscara de casco da água comum */
   private boatHulls(): void {
-    let b0: Boat | null = null;
-    let b1: Boat | null = null;
-    let d0 = 70 * 70;
-    let d1 = d0;
     const c = this.cam.position;
-    for (const b of this.boats) {
-      if (!b.ready || b.flip || b.alt > 1.5) continue;
-      const d = (b.x - c.x) ** 2 + (b.z - c.z) ** 2;
-      if (d < d0) {
-        b1 = b0;
-        d1 = d0;
-        b0 = b;
-        d0 = d;
-      } else if (d < d1) {
-        b1 = b;
-        d1 = d;
-      }
-    }
-    this.env.boatHull(0, b0 ? b0.m.root : null, b0 ? b0.hullHalf : null);
-    this.env.boatHull(1, b1 ? b1.m.root : null, b1 ? b1.hullHalf : null);
+    const near = this.boats.filter((b) => b.ready && !b.flip && b.alt < 1.5 && (b.x - c.x) ** 2 + (b.z - c.z) ** 2 < 80 * 80);
+    near.sort((p, q) => (p.x - c.x) ** 2 + (p.z - c.z) ** 2 - ((q.x - c.x) ** 2 + (q.z - c.z) ** 2));
+    this.env.boatHulls(near.slice(0, 5).map((b) => b.m.hull ?? b.m.root));
   }
   /** água rasa perto de ilha (menos de ~1,7 m de fundo): tubarão não entra e quem está ali fica a salvo */
   private shallow(x: number, z: number, d = 1.7): boolean {
