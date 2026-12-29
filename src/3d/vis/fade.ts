@@ -23,6 +23,8 @@ export function fadeMaterial<T extends THREE.Material>(mat: T): T {
   const key = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
+    // cópia de um material que já tinha a troca: não liga duas vezes
+    if (sh.vertexShader.includes(FADE_V)) return;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + FADE_PARS_V).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FADE_V);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FADE_PARS_F).replace(/void main\(\)\s*\{/, (m) => m + '\n' + FADE_F);
   };
