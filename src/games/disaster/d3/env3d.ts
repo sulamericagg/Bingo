@@ -696,12 +696,12 @@ export class Env3D {
 
   private city = false;
   /** entre prédios ensolarados a sombra recebe luz rebatida das fachadas: menos azul que em campo aberto */
-  bounce(): void {
+  bounce(q = this.city ? 1 : 0.75): void {
     const h = this.gfx.hemi;
     const day = 1 - this.gfx.sky.light.night;
-    h.color.lerp(BOUNCE, 0.55 * day);
-    h.groundColor.lerp(BOUNCE, 0.3 * day);
-    h.intensity *= 1 + 0.12 * day;
+    h.color.lerp(BOUNCE, 0.55 * day * q);
+    h.groundColor.lerp(BOUNCE, 0.3 * day * q);
+    h.intensity *= 1 + 0.12 * day * q;
   }
   private clear(): void {
     this.city = false;
@@ -1841,7 +1841,7 @@ export class Env3D {
     g.particles.floorY = Math.max(-0.5, this.floodY);
     g.update(dt);
     this.veuK(Math.max(o.sand, o.embers * 0.5), cam);
-    if (this.city) this.bounce();
+    if (!sp) this.bounce();
     if (sp) fogObj.density *= 0.4;
     const L = g.sky.light;
     this.night = L.night;
