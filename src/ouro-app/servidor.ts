@@ -70,7 +70,7 @@ export async function visitante(sala: string): Promise<Me> {
     s = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     ls(SEGREDO, s);
   }
-  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${s}:${sala}`)));
-  const id = 'v' + [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return { id, name: apelido(), skin: 'ouro' };
+  const conta = async (x: string): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${s}:${x}`))).slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  // `dev` é sempre o mesmo, mas só o servidor vê: é nele que valem o bloqueio e a denúncia
+  return { id: 'v' + (await conta(sala)), name: apelido(), skin: 'ouro', dev: await conta('servidor/aparelho') };
 }

@@ -12,7 +12,7 @@
  * ============================================================ */
 import { linkState } from '../../party/hud';
 import { reportPlaying, stopPlaying } from '../../party/join';
-import { conteudo } from './conteudo';
+import { conteudo, type Papo } from './conteudo';
 import { openOwned, type OwnedNet } from '../../party/relay';
 import { displayName } from '../../services/leaderboard';
 import { me as socialMe } from '../../social/net';
@@ -20,7 +20,7 @@ import { t } from '../../i18n';
 import { LOOK_GOLD, type TruckLook } from '../../3d/vehicle/custom/look';
 import { cleanLook } from '../../3d/vehicle/skin/guard';
 import type { Me, Peer } from '../jangada/net';
-import { CARGO, TOWNS, type Job } from './freight';
+import { CLIENTES, FIRMS, CARGO, TOWNS, type Job } from './freight';
 
 export const MAX = 6;
 // sem /api: o wsUrl já põe
@@ -29,6 +29,8 @@ const HZ = 0.1;
 /** queda: quanto se espera antes de tirar o caminhão, e o caminho guardado (s) */
 const ESPERA = 60;
 const PASSO = 0.5;
+/** mensagens da conversa (server/ouro-conversa.ts) */
+const FALA = new Set(['px', 'fr', 'tx', 'nao', 'blks', 'rok']);
 
 export interface Offer {
   day: number;
@@ -38,12 +40,14 @@ export interface Offer {
   s: number;
 }
 const num = (v: unknown, a: number, b: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : a);
+/** só nome de empresa do jogo: por aqui não passa texto de ninguém */
+const NOMES = new Set([...Object.values(FIRMS).flat(), ...Object.values(CLIENTES).map((c) => c!.firm)]);
 /** o que vem da rede é conferido antes de virar estrada */
 export function readJob(o: unknown): Job | null {
   const j = o as Partial<Job> | null;
   if (!j || typeof j !== 'object' || typeof j.cargo !== 'string' || !Object.hasOwn(CARGO, j.cargo)) return null;
   const sky = j.sky === 'rain' || j.sky === 'cloudy' ? j.sky : 'clear';
-  return { id: num(j.id, 0, 1e9), cargo: j.cargo, from: Math.floor(num(j.from, 0, TOWNS.length - 1)), to: Math.floor(num(j.to, 0, TOWNS.length - 1)), km: num(j.km, 2, conteudo.completo ? 2000 : 60), pay: num(j.pay, 0, 200000), hour: num(j.hour, 0, 24), sky, seed: Math.floor(num(j.seed, 1, 2e9)), ...(j.paper ? { paper: num(j.paper, 1, 9999) } : {}), ...(j.max ? { max: num(j.max, 40, 90) } : {}), ...(j.gold ? { gold: true } : {}), ...(j.crew ? { crew: true } : {}), ...(typeof j.firm === 'string' ? { firm: j.firm.replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 32) } : {}) };
+  return { id: num(j.id, 0, 1e9), cargo: j.cargo, from: Math.floor(num(j.from, 0, TOWNS.length - 1)), to: Math.floor(num(j.to, 0, TOWNS.length - 1)), km: num(j.km, 2, conteudo.completo ? 2000 : 60), pay: num(j.pay, 0, 200000), hour: num(j.hour, 0, 24), sky, seed: Math.floor(num(j.seed, 1, 2e9)), ...(j.paper ? { paper: num(j.paper, 1, 9999) } : {}), ...(j.max ? { max: num(j.max, 40, 90) } : {}), ...(j.gold ? { gold: true } : {}), ...(j.crew ? { crew: true } : {}), ...(typeof j.firm === 'string' && NOMES.has(j.firm) ? { firm: j.firm } : {}) };
 }
 const HEX = /^#[0-9a-f]{6}$/i;
 const WORD = /^[a-zA-Z0-9_-]{1,16}$/;
@@ -80,6 +84,7 @@ export class Convoy {
   ) {
     net.onRoster((why, id) => {
       if (why === 'host') return;
+      queueMicrotask(() => this.papo?.mudou(false));
       const name = this.name(id);
       if (why === 'join') {
         // se EU voltei de uma queda, os outros também precisam do meu caminhão de novo
@@ -106,7 +111,7 @@ export class Convoy {
     net.onEvent((from, e) => {
       this.rx++;
       if (e.t === 'p') {
-        if (Array.isArray(e.a) && e.a.length === 6 && typeof e.k === 'number') this.onPos?.(from, [e.k, ...(e.a as number[])], num(e.f, 0, 255), num(e.j, 0, 2e9));
+        if (!this.longe.has(from) && Array.isArray(e.a) && e.a.length === 6 && typeof e.k === 'number') this.onPos?.(from, [e.k, ...(e.a as number[])], num(e.f, 0, 255), num(e.j, 0, 2e9));
       } else if (e.t === 'vai') {
         if (Array.isArray(e.l)) this.onPath?.(from, (e.l as unknown[]).slice(0, 80).filter((a): a is number[] => Array.isArray(a) && a.length === 7));
       } else if (e.t === 'pg') {
@@ -116,6 +121,8 @@ export class Convoy {
       } else if (e.t === 'hi') {
         this.looks.set(from, readLook(e.look));
         this.onLook?.(from);
+      } else if (this.papo && FALA.has(e.t)) {
+        this.papo.recebe(from, e);
       } else if ((e.t === 'yard' || e.t === 'job') && from === this.boss?.id) {
         const job = e.t === 'job' ? readJob(e.job) : null;
         if (e.t === 'job' && !job) return;
@@ -127,6 +134,7 @@ export class Convoy {
       linkState(s === 'lost' ? t('on.lost', 'Voltando…') : '');
       if (s === 'lost') this.ping = 0;
       if (s !== 'back') return;
+      this.papo?.mudou(true);
       // a sala pode ter esvaziado e o servidor esquecido tudo: conto de novo quem sou e por onde andei
       this.hello();
       if (this.lead && this.offer) this.say(this.offer);
@@ -143,7 +151,21 @@ export class Convoy {
     this.pgH = window.setInterval(() => this.pulso(), 2000);
     this.pulso();
     this.hello();
+    this.papo = conteudo.papo?.({
+      codigo: net.code,
+      eu: net.me.id,
+      manda: (e) => this.send(e),
+      nome: (id) => this.name(id),
+      gente: () => [...this.names].filter(([id]) => id !== net.me.id).map(([id, nome]) => ({ id, nome, aqui: this.net.peers.some((p) => p.id === id) })),
+      esconde: (ids) => {
+        this.longe = new Set(ids);
+        for (const id of ids) this.onGone?.(id);
+      },
+    }) ?? null;
   }
+  papo: Papo | null = null;
+  /** bloqueados: não aparecem na estrada */
+  private longe = new Set<string>();
   /** demora da rede em ms (0 = não se sabe) */
   ping = 0;
   onPath: ((id: string, l: number[][]) => void) | null = null;
@@ -164,6 +186,8 @@ export class Convoy {
     this.onRoster?.('leave', this.names.get(id) ?? '');
   }
   private limpa(): void {
+    this.papo?.fim();
+    this.papo = null;
     clearInterval(this.pgH);
     for (const h of this.fora.values()) clearTimeout(h);
     this.fora.clear();

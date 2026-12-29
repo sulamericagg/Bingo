@@ -22,10 +22,10 @@ import { claimGoal, goalNow, type GoalKind } from './goals';
 import { defineParts, dropParts, truckPic } from './parts3d';
 import { clock, companyLevel, levelPart, settle, track, type Receipt } from './staff';
 import { mine } from './trucks';
-import { CREW_WAIT, TOGETHER, type Lot, type Mate } from './market';
+import { CREW_WAIT, type Lot, type Mate } from './market';
 import { Online } from './online';
 import { Room } from './room';
-import { COIN, esc, fmt, h, I, short, taps, type Desk, type Page, type Tab } from './ui';
+import { juntos, COIN, esc, fmt, h, I, short, taps, type Desk, type Page, type Tab } from './ui';
 import { openWheel, wheelReady } from './wheel';
 import { openSend } from './send';
 import { Workshop } from './workshop';
@@ -78,10 +78,10 @@ export class Office {
       go: (k) => this.go(k),
       board: () => this.freights.board(),
       grab: (l) => this.grab(l),
-      // hospedeiro sem amigos (aplicativo próprio): frete de comboio é um frete comum, sem sala de espera
-      leave: (j, l) => (TOGETHER && l?.job.crew && home().friends ? void this.sit(l) : this.weather(j, l)),
+      // sem sala de espera, frete de comboio é um frete comum
+      leave: (j, l) => (juntos() && l?.job.crew ? void this.sit(l) : this.weather(j, l)),
     };
-    const tabs: [Tab, string][] = [['fretes', t('ouro.t.jobs', 'Fretes')], ['oficina', t('ouro.t.shop', 'Oficina')], ['empresa', t('ouro.t.firm', 'Empresa')], ...(TOGETHER ? [['online', t('ouro.t.online', 'Online')] as [Tab, string]] : [])];
+    const tabs: [Tab, string][] = [['fretes', t('ouro.t.jobs', 'Fretes')], ['oficina', t('ouro.t.shop', 'Oficina')], ['empresa', t('ouro.t.firm', 'Empresa')], ...(juntos() ? [['online', t('ouro.t.online', 'Online')] as [Tab, string]] : [])];
     this.el.innerHTML = `<div class="oe-touch"></div>
       <div class="oe-top"><button class="oe-ib" data-k="back" aria-label="${esc(t('gb.saveExit', 'Salvar e sair'))}">${I.back}</button><span class="oe-face"></span><button class="oe-tk" data-k="tab" data-v="oficina" aria-label="${esc(t('ouro.t.shop', 'Oficina'))}"></button>
       <span class="oe-gap"></span><button class="oe-whl" data-k="wheel" aria-label="${esc(t('ouro.wheelP', 'Roleta de prêmios'))}">${WHEEL}<em hidden></em></button>
@@ -100,7 +100,7 @@ export class Office {
     this.pages.fretes = this.freights;
     this.pages.oficina = new Workshop(this.desk, on.truck);
     this.pages.empresa = new Crew(this.desk, { renderer: on.renderer, truck: on.truck, tier: on.tier });
-    if (TOGETHER) this.pages.online = new Online(this.desk, this.freights);
+    if (juntos()) this.pages.online = new Online(this.desk, this.freights);
     this.drag(this.el.querySelector('.oe-touch')!);
   }
   private act(k: string, v: string): void {

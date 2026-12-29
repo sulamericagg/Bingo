@@ -413,10 +413,11 @@ export default {
     }
 
     // Ouro Truck, mural de fretes vivo (WebSocket): /api/ouro/mural/<cidade 0..23>
-    const om = /^\/api\/ouro\/mural\/(1?\d|2[0-3])$/.exec(path);
-    if (om) {
+    // e o do aplicativo próprio, com as cidades do Brasil: /api/ouro/mural/br<quantas>/<cidade>
+    const om = /^\/api\/ouro\/mural\/(?:br(\d{2,3})\/)?(\d{1,3})$/.exec(path);
+    if (om && (om[1] || Number(om[2]) < 24)) {
       try {
-        return await muralJoin(req, env, om[1]);
+        return await muralJoin(req, env, String(Number(om[2])), Number(om[1] ?? 0));
       } catch (e) {
         return errorResponse(e);
       }

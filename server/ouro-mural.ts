@@ -12,9 +12,14 @@
  *              {t:'bid', a, b}      lance aceito (b = {id,name,amt,t})
  *              {t:'crew', k, r}     sala mudou (r nulo = acabou)
  *              {t:'go', k, code}    só para quem está na sala: encheu (6) ou deu 45 s
+ * Dois mapas: /api/ouro/mural/<0..23> é o da demonstração (Bloop World); /api/ouro/mural/br31/<0..30>, o do aplicativo
+ * próprio (ouro-mundo.ts), em objetos separados. Lá o 'mural' traz também `frete`, o ajuste de preço em vigor, e o
+ * código do comboio começa com X: sala de desconhecidos, sem voz nem texto livre (ouro-conversa.ts).
  * Sem texto livre: nome passa por safeName; empresa e caminhão são número e modelo.
  */
 import { Auc, CREW_MAX, CREW_WAIT, lotOf, turnOf, TURN, LIVE, type Bid, type CrewRoom, type Mate } from '../src/games/ouro/company/market';
+import { le } from '../src/games/ouro/remoto';
+import { mundo } from './ouro-mundo';
 import { safeName } from './moderation';
 import { cleanName, json, PLAYER_ID_RE, randomString } from './util';
 
@@ -23,6 +28,8 @@ const KEEP = 400;
 interface Att {
   mural: true;
   town: number;
+  /** mapa: quantas cidades (0 = demonstração) */
+  br: number;
   me: Mate;
   /** sala de espera em que está */
   k: string;
@@ -39,7 +46,29 @@ const secs = () => Date.now() / 1000;
 export class Mural {
   private s: State | null = null;
   private rate = new Map<string, { n: number; at: number }>();
-  constructor(private ctx: DurableObjectState) {}
+  /** ajuste à distância do preço (só no mapa do aplicativo) */
+  private frete = 1;
+  private freteAt = 0;
+  constructor(
+    private ctx: DurableObjectState,
+    private env: Env,
+  ) {}
+  /** preço mudou no meio: todos entram de novo, para ninguém dar lance com a conta velha */
+  private async preco(): Promise<void> {
+    if (Date.now() - this.freteAt < 60_000) return;
+    this.freteAt = Date.now();
+    const f = le(await this.env.DATA.get('ouro:config', 'json').catch(() => null)).frete;
+    if (f === this.frete) return;
+    this.frete = f;
+    for (const { ws } of this.all()) {
+      ws.serializeAttachment(null);
+      try {
+        ws.close(1000, 'preco');
+      } catch {
+        /* */
+      }
+    }
+  }
   static owns(a: object): boolean {
     return 'mural' in a;
   }
@@ -80,6 +109,8 @@ export class Mural {
     const q = (k: string) => u.searchParams.get(k) ?? '';
     const id = q('id');
     if (!PLAYER_ID_RE.test(id)) return json({ error: 'bad_id' }, 400);
+    const br = Number(q('br')) || 0;
+    if (br) await this.preco();
     const s = await this.state();
     const pair = new WebSocketPair();
     const ws = pair[1];
@@ -97,11 +128,11 @@ export class Mural {
         }
       }
     const a: Att = {
-      mural: true, town: Number(q('mural')), k: s.crew[k] ? k : '', at: 0,
-      me: { id, name: safeName(cleanName(q('name'))) || 'Bloop', skin: SKIN_RE.test(q('skin')) ? q('skin') : 'bloop', firm: Math.max(1, Math.min(3, Math.floor(Number(q('firm'))) || 1)), truck: SKIN_RE.test(q('truck')) ? q('truck') : 'carcara' },
+      mural: true, br, town: Number(q('mural')), k: s.crew[k] ? k : '', at: 0,
+      me: { id, name: safeName(cleanName(q('name'))) || (br ? 'Motorista' : 'Bloop'), skin: SKIN_RE.test(q('skin')) ? q('skin') : br ? 'ouro' : 'bloop', firm: Math.max(1, Math.min(3, Math.floor(Number(q('firm'))) || 1)), truck: SKIN_RE.test(q('truck')) ? q('truck') : 'carcara' },
     };
     ws.serializeAttachment(a);
-    this.send(ws, { t: 'mural', now: secs(), took: s.took, bids: s.bids, crew: s.crew });
+    this.send(ws, { t: 'mural', now: secs(), took: s.took, bids: s.bids, crew: s.crew, ...(br ? { frete: this.frete } : {}) });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -119,8 +150,11 @@ export class Mural {
     } catch {
       return;
     }
+    if (a.br && !this.freteAt) await this.preco();
     const s = await this.state();
     const now = secs();
+    // daqui até a resposta não há espera antes da conta: ninguém troca o mapa no meio
+    mundo(a.br, this.frete);
     if (m?.t === 'take' && typeof m.k === 'string') {
       const k = m.k;
       const l = lotOf(a.town, k, now, (q) => this.took(s, q));
@@ -180,10 +214,11 @@ export class Mural {
     const c = s.crew[k];
     if (!c) return;
     delete s.crew[k];
-    const code = randomString(5);
+    const all = this.all();
+    const code = all[0]?.a.br ? 'X' + randomString(4) : randomString(5);
     const now = secs();
     s.took.push([k, now, '', '']);
-    for (const { ws, a } of this.all()) {
+    for (const { ws, a } of all) {
       if (a.k === k) {
         a.k = '';
         ws.serializeAttachment(a);

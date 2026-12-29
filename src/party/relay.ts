@@ -57,6 +57,7 @@ class Owned implements OwnedNet {
     return new Promise((resolve, reject) => {
       if (this.closed) return reject(new Error('closed'));
       const q = new URLSearchParams({ id: this.me.id, name: this.me.name.slice(0, 24), skin: /^[a-z0-9_-]{1,24}$/.test(this.me.skin) ? this.me.skin : 'bloop' });
+      if (this.me.dev) q.set('dev', this.me.dev);
       const back = !!this.hostId;
       if (back ? this.isHost : this.how === 'own') (q.set('auto', '1'), q.set('own', '1'));
       else if (!back && this.how === 'create') q.set('create', '1');
@@ -115,7 +116,7 @@ class Owned implements OwnedNet {
         this.online = false;
         if (this.closed) return;
         // abri a mesma conta em outro aparelho: aquele fica
-        if (e.reason === 'replaced') return this.fail('replaced');
+        if (e.reason === 'replaced' || e.reason === 'blocked') return this.fail(e.reason);
         for (const f of [...this.lks]) f('lost');
         this.retry.next();
       };

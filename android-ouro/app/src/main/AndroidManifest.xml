@@ -32,7 +32,11 @@
         </provider>
     </application>
 
-    <!-- a tela do jogo é servida de dentro do aplicativo; internet só para o comboio, quando existir -->
+    <!-- a tela do jogo é servida de dentro do aplicativo; internet só para o comboio, o mural e os ajustes -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- rádio PX do comboio: o aparelho só pergunta no primeiro toque do botão -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>

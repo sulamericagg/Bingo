@@ -3,7 +3,10 @@
  *  todos que estão na cidade); sem internet, tudo continua com as transportadoras robôs e o relógio do aparelho.
  * ============================================================ */
 import { dropOnOffline, makeRetry, type Retry } from '../../../party/backoff';
+import { conteudo } from '../conteudo';
+import { TOWNS } from '../freight';
 import { host } from '../host';
+import { remoto, usaRemoto } from '../remoto';
 import type { Bid, CrewRoom, Mate } from './market';
 
 /** gente de verdade que pegou um frete */
@@ -73,7 +76,7 @@ export class Feed {
     this.me = { ...this.me, name: m.name, skin };
     let ws: WebSocket;
     try {
-      ws = new WebSocket(host().ws(`/ouro/mural/${town}?${new URLSearchParams({ id: m.id, name: m.name.slice(0, 24), skin, firm: String(this.me.firm), truck: this.me.truck })}`));
+      ws = new WebSocket(host().ws(`${conteudo.mural?.(TOWNS.length) ?? '/ouro/mural/'}${town}?${new URLSearchParams({ id: m.id, name: m.name.slice(0, 24), skin, firm: String(this.me.firm), truck: this.me.truck })}`));
     } catch {
       return retry.next();
     }
@@ -101,6 +104,8 @@ export class Feed {
     const k = String(m.k ?? '');
     if (m.t === 'mural') {
       this.skew = Number(m.now) - Date.now() / 1000;
+      // a conta do preço é a do servidor, senão o lance daqui não bate com o de lá
+      if (typeof m.frete === 'number' && m.frete > 0) usaRemoto({ ...remoto(), frete: m.frete });
       this.me = { ...this.me, id };
       this.online = true;
       this.retry?.ok();

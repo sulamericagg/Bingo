@@ -60,9 +60,34 @@ Nos dois lados os adesivos das máquinas são os mesmos desenhos; no aplicativo 
 
 O endereço fica em `servidor` no `versao.json` (`OURO_API` troca no teste). O aplicativo pede `GET /api/ouro/config` ao abrir, com limite de 3 s. **Sem resposta, o botão Comboio não aparece** e o jogo segue sozinho com a última cópia guardada ou os valores de fábrica.
 
-**Comboio** (`src/ouro-app/comboio.ts`, `servidor.ts`; regras em `src/games/ouro/convoy.ts`): até 6 pessoas por código de 5 letras, em `/api/ouro/rota/<CÓDIGO>`. Não há conversa escrita; o servidor filtra o apelido e os textos do caminhão. Não há cadastro: um segredo sorteado fica no aparelho e cada sala vê um número diferente. Quem perde a rede continua dirigindo; na volta manda o caminho do último minuto e os outros o veem refazer a pista. Depois de 1 minuto sem voltar, o caminhão some.
+**Comboio** (`src/ouro-app/comboio.ts`, `servidor.ts`; regras em `src/games/ouro/convoy.ts`): até 6 pessoas por código de 5 letras, em `/api/ouro/rota/<CÓDIGO>`. O servidor filtra o apelido e os textos do caminhão. Não há cadastro: um segredo sorteado fica no aparelho e cada sala vê um número diferente. Quem perde a rede continua dirigindo; na volta manda o caminho do último minuto e os outros o veem refazer a pista. Depois de 1 minuto sem voltar, o caminhão some.
 
-O que vai para o servidor: apelido, número de visitante da sala, aparência do caminhão, posição e frete. A sala é apagada quando acaba.
+### Conversa no comboio
+
+Rádio PX (segurar para falar), cinco frases prontas e texto livre: `src/ouro-app/conversa.ts` e `radio-som.ts` no aparelho, `server/ouro-conversa.ts` no servidor.
+
+**Voz pelo servidor, não WebRTC.** Ligação direta entre celulares falha com frequência em rede móvel (vários aparelhos atrás do mesmo endereço) e o conserto é um servidor de retransmissão pago; além disso mostraria o endereço de internet de cada criança às outras. Aqui a voz usa a conexão que o comboio já tem: pedaços de 0,2 s, 8 kHz, uns 5 KB por segundo só enquanto alguém fala. Atraso previsto: perto de meio segundo. Um fala por vez, até 20 s, como rádio de verdade.
+
+| Regra | Onde vale |
+|---|---|
+| Voz desligada até ligar nos Ajustes (ou no botão do rádio), depois do aviso para os pais; desligada, não fala nem recebe | servidor e aparelho |
+| Microfone só é pedido no primeiro toque para falar; negado, o jogo segue | aparelho |
+| Voz e texto livre só em sala por código. Comboio do mural junta desconhecidos: só frase pronta (código começa com X) | servidor |
+| Texto livre passa pelo filtro do chat e pelas palavras extras do painel; dirigindo, a caixa de texto some | servidor; aparelho |
+| Silenciar (só para mim), bloquear (os dois deixam de se ouvir, vale nas próximas salas; se quem bloqueia criou a sala, a pessoa sai e não volta), denunciar, sair: tocando no selo com o código | servidor e aparelho |
+| Denúncia cai no painel, Moderação, sala `ouro`, com motivo e últimas mensagens escritas; silenciar ou banir lá cala o aparelho em todas as salas a partir da próxima entrada | servidor |
+
+A voz não é gravada, então a denúncia de voz chega sem áudio.
+
+O que vai para o servidor: apelido, números sorteados no aparelho (um por sala, que os outros veem, e um fixo, que só o servidor vê), aparência do caminhão, posição, frete, texto escrito e voz enquanto fala. A sala é apagada quando acaba. Ficam guardados: a lista de bloqueados e, por 30 dias, as denúncias.
+
+### Mural entre jogadores (aba Online)
+
+`/api/ouro/mural/br31/<cidade>`: os fretes e leilões das 31 cidades são os mesmos para todos, e o frete de comboio tem sala de espera de 45 s, de onde todos largam juntos. O endereço da demonstração (`/api/ouro/mural/<0..23>`) não mudou. A conta é a mesma no servidor e no aparelho, com a tabela `server/ouro-br31.json`.
+
+**Abriu cidade nova no mapa?** Rode `node scripts/ouro-app/cidades.mjs`, acrescente a tabela nova em `server/ouro-mundo.ts` **sem apagar a antiga** e publique o servidor antes do aplicativo. Sem isso a versão nova fica com o mural sem internet.
+
+Provas: `node scripts/test-ouro-mural.mjs`, `node scripts/test-ouro-conversa.mjs` e, com três navegadores, `scripts/ouro-app/conversa.mjs`.
 
 **Ajustes** (`src/games/ouro/remoto.ts`, o mesmo arquivo nos dois lados; cada campo é conferido e limitado):
 
@@ -101,7 +126,6 @@ O navegador do teste abre desligado da rede. Qualquer pedido para fora é recusa
 
 ## O que ainda não existe no aplicativo
 
-- Aba Online (mural de fretes entre jogadores): escondida. O mural do servidor é calculado para as 24 cidades da demonstração, não para o mapa do Brasil.
 - Conta com e-mail e senha: não existe. A conta do servidor do Bloop World usa figuras de recuperação, sem e-mail, e guarda a carteira de lá.
 - Presente por código: o do servidor entrega prêmios do Bloop World (moedas e gemas de lá), que não existem aqui.
 - Mapa do Brasil e personagens realistas: entram por `src/ouro-app`.
@@ -113,8 +137,13 @@ O navegador do teste abre desligado da rede. Qualquer pedido para fora é recusa
 Nada foi publicado. Antes de publicar:
 
 1. **Política de privacidade** própria, num endereço público. A do Bloop World fala de coisas que este aplicativo não tem.
-2. **Segurança dos dados** (formulário da Play): com o comboio no ar, declare apelido, identificador da sala e dados do jogo, usados só para o jogo funcionar e não guardados. Muda de novo se entrar anúncio.
-3. **Idade**: responder ao questionário de classificação e escolher o público. Se incluir menores de 13 anos, valem as regras da Play para famílias, inclusive para anúncios.
+2. **Segurança dos dados** (formulário da Play). Declare como **coletados**, todos com criptografia no envio, para "funcionalidade do app"; compartilhar com terceiros: não.
+   - *Informações pessoais → Outras* (apelido) e *IDs do dispositivo ou outros* (número sorteado no aparelho): coletados; o apelido e o número ficam guardados 30 dias se houver denúncia, também para "prevenção de fraude, segurança".
+   - *Mensagens → Outras mensagens no app* (texto livre): opcional; guardadas 30 dias só as últimas, e só em denúncia.
+   - *Áudio → Gravações de voz ou som*: opcional; marque **processado de forma temporária** (passa pelo servidor e não é guardado).
+   - *Atividade no app → Outras ações* (frete, posição na estrada do jogo): temporário. Localização real: não coletada.
+   - Pedido de exclusão: informe um e-mail; a lista de bloqueados a própria pessoa apaga em "Desbloquear todos".
+3. **Idade e conteúdo de usuários**: no questionário de classificação responda **sim** para "usuários podem se comunicar" (voz e texto) e "compartilham conteúdo"; diga que há filtro, silenciar, bloquear e denunciar. O público-alvo é escolha do dono: com menores de 13 anos valem as regras da Play para famílias, que são mais duras com conversa e anúncio; confira o texto atual delas antes de enviar. Permissão de microfone: explique na ficha que é só para o rádio do comboio. As denúncias precisam ser lidas no painel.
 4. **Anúncios**: desligados. Se quiser ligar, é preciso criar o aplicativo no AdMob com identificadores próprios; os do Bloop World não servem.
 5. **Ficha**: descrição curta e longa, imagem de destaque de 1024 x 500, prints do jogo. O ícone de 512 está em `src/ouro-app/arte/loja/icone-512.png`.
 6. **Arquivo AAB**: a Play pede AAB, não APK. `npm run ouro:apk -- --loja` gera os dois em `release/`, já assinados.

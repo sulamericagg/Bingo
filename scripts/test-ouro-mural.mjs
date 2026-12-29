@@ -3,7 +3,7 @@
  *    node scripts/test-ouro-mural.mjs          (sobe o servidor sozinho)
  *    BASE=http://127.0.0.1:8787 node scripts/test-ouro-mural.mjs */
 import { build } from 'esbuild';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,6 +32,56 @@ if (!BASE) {
     if (!up) await sleep(500);
   }
   if (!up) { console.error(log.slice(-3000)); try { process.kill(-child.pid); } catch {} process.exit(1); }
+}
+// o mapa do aplicativo próprio: a tabela do servidor é a do jogo, e o mural de lá não mexe no da demonstração
+const cid = spawnSync('node', ['scripts/ouro-app/cidades.mjs', '--check'], { encoding: 'utf8' });
+ok('tabela das cidades do Brasil igual ao mapa do jogo', cid.status === 0, cid.stdout.trim());
+{
+  await build({ stdin: { contents: `export * from './src/games/ouro/company/market'; export { useTowns } from './src/games/ouro/freight'; export { mapa } from './src/ouro-app/brasil/mapa';`, resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: join(tmp, 'b.mjs'), logLevel: 'error', loader: { '.webp': 'empty', '.css': 'empty' }, define: { 'import.meta.env.DEV': 'false' } });
+  globalThis.location ??= { search: '' };
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const B = await import(join(tmp, 'b.mjs'));
+  B.useTowns(B.mapa);
+  const n = B.mapa.cidades.length;
+  const abre = (town, id) => new Promise((done) => {
+    const p = { id, got: [], took: {} };
+    p.ws = new WebSocket(`${BASE.replace('http', 'ws')}/api/ouro/mural/br${n}/${town}?id=${id}&name=Piloto&skin=ouro&firm=1&truck=cometa`);
+    p.ws.onmessage = (e) => { const m = JSON.parse(e.data); p.got.push(m); if (m.t === 'mural') { p.skew = m.now - Date.now() / 1000; for (const [k, t] of m.took) p.took[k] = t; done(p); } if (m.t === 'took') p.took[m.k] = m.at; };
+    p.ws.onerror = () => done(null);
+    p.now = () => Date.now() / 1000 + p.skew;
+    p.say = (m) => p.ws.send(JSON.stringify(m));
+    p.wait = async (f) => { for (let i = 0; i < 160; i++) { const m = p.got.find(f); if (m) return m; await sleep(25); } return null; };
+  });
+  // as 31 cidades: o frete e o leilão que o aparelho calcula são aceitos pelo servidor (ele só aceita se a conta bater)
+  let pegos = 0, lances = 0; const falhas = [];
+  for (let c = 0; c < n; c++) {
+    const p = await abre(c, 'teste-br-' + String(c).padStart(3, '0'));
+    if (!p) { falhas.push(c + ' não abriu'); continue; }
+    let l = null;
+    for (let w = 0; w < 80 && !l; w++) { l = [1, 2, 3].map((q) => B.lotAt(c, q, p.now(), (k) => p.took[k])).find((q) => q && q.to - p.now() > 4) ?? null; if (!l) await sleep(100); }
+    if (l) { p.say({ t: 'take', k: l.key }); const r = await p.wait((m) => m.k === l.key && (m.t === 'took' || m.t === 'no')); r?.t === 'took' ? pegos++ : falhas.push(`${c} frete ${JSON.stringify(r)}`); if (l.job.from !== c || l.job.to >= n || !(l.job.paper > 0)) falhas.push(c + ' destino'); }
+    for (let i = 0; i < B.LIVE; i++) {
+      const t = B.turnOf(c, i, p.now()), a = new B.Auc(c, i, t).to(p.now(), []);
+      if (a.done || a.end - p.now() < 6) continue;
+      // o menor lance aceito depende do preço do frete: se o mapa do servidor fosse outro, seria recusado
+      p.say({ t: 'bid', a: a.key, n: a.next + a.step * 2 });
+      const r = await p.wait((m) => m.a === a.key && (m.t === 'bid' || m.t === 'no'));
+      r?.t === 'bid' ? lances++ : falhas.push(`${c} lance ${JSON.stringify(r)}`);
+      break;
+    }
+    p.ws.close();
+  }
+  ok(`mural das ${n} cidades: servidor e aparelho fazem a mesma conta`, !falhas.length && pegos === n && lances >= n - 4, `${pegos} fretes, ${lances} lances ${falhas.slice(0, 3).join('; ')}`);
+  ok('cidade que não existe é recusada', (await fetch(`${BASE}/api/ouro/mural/br${n}/${n}`, { headers: { upgrade: 'websocket' } }).then((r) => r.status, () => 0)) !== 200);
+  // demonstração e Brasil ao mesmo tempo, trocando a cada mensagem
+  const [x, y] = [await abre(7, 'teste-br-misto-1'), await abre(7, 'teste-br-misto-2')];
+  const cr = [0, 4].map((q) => B.lotAt(7, q, x.now(), (k) => x.took[k])).find((q) => q?.job.crew);
+  if (cr) {
+    x.say({ t: 'sit', k: cr.key }); y.say({ t: 'sit', k: cr.key });
+    const s = await x.wait((m) => m.t === 'crew' && m.r?.who.length === 2);
+    ok('sala de espera do Brasil junta dois', !!s);
+    globalThis.salaBr = { x, k: cr.key };
+  }
 }
 const TOWN = 7;
 class P {
@@ -107,6 +157,11 @@ try {
   await sleep(200);
   ok('o frete do comboio saiu do mural', [a, b].every((p) => (p.lot(0) ?? {}).key !== c.key && (p.lot(4) ?? {}).key !== c.key));
   // 45 s
+  if (globalThis.salaBr) {
+    const { x, k } = globalThis.salaBr;
+    for (let i = 0; i < 1900 && !x.got.some((m) => m.t === 'go' && m.k === k); i++) await sleep(25);
+    ok('comboio do mural do Brasil sai com código de sala pública (X)', /^X[A-HJ-NP-Z2-9]{4}$/.test(x.got.find((m) => m.t === 'go' && m.k === k)?.code ?? ''));
+  }
   let d = null;
   for (let w = 0; w < 700 && !d; w++) { d = [a.lot(0), a.lot(4)].find((q) => q && q.to - a.now() > 1); if (!d) await sleep(250); }
   a.say({ t: 'sit', k: d.key });

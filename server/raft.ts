@@ -5,6 +5,7 @@
  * mesmo protocolo (o anfitrião = dono da loja; o save dele manda). Sem classe nova nem migração.
  * E o Ouro Truck (comboio de até 6): /api/ouro/room/<CÓDIGO> → 'ouro:room:<CÓDIGO>', idem.
  * O aplicativo próprio do Ouro Truck (outro mapa) usa /api/ouro/rota/<CÓDIGO> → 'rota:room:<CÓDIGO>'.
+ * Só nela existe conversa (rádio PX, frases, texto) com bloqueio e denúncia: server/ouro-conversa.ts.
  * O mural de fretes do Ouro (um por cidade, 'ouro:mural:<n>') também mora nesta classe: server/ouro-mural.ts.
  *
  * Dois papéis na mesma classe (como o RaftRoom):
@@ -31,6 +32,8 @@ import { helloOk } from './account-api';
 import { hub } from './friends';
 import { LookGuard } from './ouro-look';
 import { Mural } from './ouro-mural';
+import { Conversa, DEV_RE } from './ouro-conversa';
+import { temMundo } from './ouro-mundo';
 import { safeName } from './moderation';
 import { cleanName, HttpError, json, PLAYER_ID_RE, readJson } from './util';
 
@@ -52,6 +55,11 @@ interface Att {
   host: boolean;
   /** ordem de chegada (para escolher o próximo anfitrião) */
   at: number;
+  /** só no aplicativo do Ouro Truck (ouro-conversa.ts) */
+  dev?: string;
+  sala?: string;
+  voz?: boolean;
+  mudo?: boolean;
 }
 export interface RaftInvite {
   from: string;
@@ -64,8 +72,12 @@ export class RaftRoom extends DurableObject<Env> {
   private rate = new Map<string, { n: number; at: number }>();
   private looks: LookGuard | null = null;
   private mur: Mural | null = null;
+  private conv: Conversa | null = null;
+  private get conversa(): Conversa {
+    return (this.conv ??= new Conversa(this.env, this.ctx));
+  }
   private get mural(): Mural {
-    return (this.mur ??= new Mural(this.ctx));
+    return (this.mur ??= new Mural(this.ctx, this.env));
   }
 
   /* ============================== sala ============================== */
@@ -89,6 +101,11 @@ export class RaftRoom extends DurableObject<Env> {
     if (!RAFT_CODE_RE.test(code)) return fail('bad_code');
     if (!PLAYER_ID_RE.test(id)) return fail('bad_id');
     const skin = u.searchParams.get('skin') ?? '';
+    // antes de olhar quem está na sala: estas consultas saem do servidor, e outra pessoa pode entrar no meio
+    const rota = u.searchParams.get('ns') === 'rota';
+    const dev = DEV_RE.test(u.searchParams.get('dev') ?? '') ? u.searchParams.get('dev')! : id;
+    const mudo = rota && (await this.conversa.castigo(dev));
+    if (rota && (await this.conversa.barrado(this.members().find((m) => m.a.host && m.a.id !== id)?.a, dev, code))) return fail('blocked');
     const others = this.members().filter((m) => m.ws !== ws);
     let host = others.find((m) => m.a.host);
     if (auto) create = !host || host.a.id === id;
@@ -97,6 +114,7 @@ export class RaftRoom extends DurableObject<Env> {
     // dono que caiu e voltou antes de o servidor perceber: troca só a conexão dele
     const swap = !!host && host.a.id === id && u.searchParams.get('own') === '1';
     const a: Att = { id, name: safeName(cleanName(u.searchParams.get('name') ?? '')) || (u.searchParams.get('ns') === 'rota' ? 'Motorista' : 'Bloop'), skin: SKIN_RE.test(skin) ? skin : 'bloop', host: create || reclaim, at: Date.now() };
+    if (rota) Object.assign(a, { dev, sala: code, mudo });
     if (create && !swap) {
       if (host && host.a.id !== id) return fail('taken');
       // sala nova (ou o mesmo anfitrião reconectando): quem estava recomeça
@@ -123,6 +141,7 @@ export class RaftRoom extends DurableObject<Env> {
       // quem navegou junto pode virar amigo depois (registro do servidor, não forjável)
       this.ctx.waitUntil(hub(this.env).met([host!.a.id, a.id]).catch(() => {}));
     }
+    if (rota) await this.conversa.entrou(a, this.members(), (w, m) => this.send(w, m));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -170,6 +189,15 @@ export class RaftRoom extends DurableObject<Env> {
     }
     // demora da rede: volta só para quem perguntou
     if (msg.t === 'pg') return this.send(ws, { t: 'pg', k: Number(msg.k) || 0, from: a.id });
+    if (a.sala) {
+      const todos = this.members();
+      const eu = todos.find((x) => x.ws === ws);
+      const expulsa = (g: { ws: WebSocket; a: { id: string } }): void => {
+        this.close(g.ws, 'blocked');
+        for (const x of this.members()) this.send(x.ws, { t: 'bye', from: g.a.id }), this.send(x.ws, { t: 'leave', id: g.a.id });
+      };
+      if (eu && (await this.conversa.trata(eu, msg, todos, (w, m) => this.send(w, m), expulsa))) return;
+    }
     // caminhão do Ouro: textos dos adesivos, da placa e do letreiro passam pelo filtro antes de chegar aos outros
     if (msg.look && typeof msg.look === 'object' && !Array.isArray(msg.look)) {
       msg.look = await (this.looks ??= new LookGuard(this.env)).clean(a.id, msg.look as Record<string, unknown>);
@@ -188,6 +216,7 @@ export class RaftRoom extends DurableObject<Env> {
     ws.serializeAttachment(null);
     this.rate.delete(a.id);
     this.looks?.forget(a.id);
+    this.conv?.saiu(a.id);
     const rest = this.members().filter((m) => m.ws !== ws);
     if (!rest.length) {
       await this.ctx.storage.deleteAll();
@@ -244,11 +273,13 @@ export async function raftJoin(req: Request, env: Env, code: string, ns: RelayNs
 }
 
 /** WebSocket: /api/ouro/mural/<cidade>?id=&name=&skin=&firm=&truck= (server/ouro-mural.ts) */
-export async function muralJoin(req: Request, env: Env, town: string): Promise<Response> {
+export async function muralJoin(req: Request, env: Env, town: string, br = 0): Promise<Response> {
+  if (br && (!temMundo(br) || Number(town) >= br)) return json({ error: 'bad_town' }, 404);
   if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return json({ error: 'expected_websocket', message: 'Use WebSocket' }, 426);
   const url = new URL(req.url);
   url.searchParams.set('mural', town);
-  return env.RAFT.get(env.RAFT.idFromName('ouro:mural:' + town)).fetch(new Request(url.toString(), req));
+  url.searchParams.set('br', String(br));
+  return env.RAFT.get(env.RAFT.idFromName(br ? `rota:mural:${br}:${town}` : 'ouro:mural:' + town)).fetch(new Request(url.toString(), req));
 }
 
 /** POST /api/raft/invite {id, to, code, name} — só entre amigos */

@@ -6,6 +6,7 @@
  *    lotAt(cidade, lugar, agora, tomados) → frete daquele lugar, ou nada (vazio um instante entre dois)
  *    new Auc(cidade, lugar, n)  .to(agora, lances)  → leilão naquele segundo
  * ============================================================ */
+import { remoto } from '../remoto';
 import { CARGO, CLIENTES, far, KINDS, ligadas, makeJob, near, paperKm, rng, SPECIAL, STOPS_ON, TOWNS, withStop, type Job, type Rng } from '../freight';
 
 /* ------------------------------ fretes ------------------------------ */
@@ -15,8 +16,6 @@ export const SLOTS = 5;
 export const GOLD = 1;
 /** lugares de comboio: um grande e o bem pequeno */
 export const CREW_SLOTS = [0, 4];
-/** aba Online, sala de espera e etiqueta de comboio: só quando a estrada souber largar todos juntos (Office.on.convoy) */
-export const TOGETHER = false;
 /** de quanto em quanto tempo cada lugar troca (s): nunca dois juntos */
 const PERIOD = [127, 109, 89, 71, 83];
 /** tamanho do frete de cada lugar, em km do papel */
@@ -60,7 +59,8 @@ const bag = [...KINDS].sort((a, b) => CARGO[a].pay - CARGO[b].pay);
 const cache = new Map<string, Lot>();
 function lot(town: number, slot: number, n: number, g: number, from: number, to: number): Lot {
   const key = `${slot}.${n}.${g}`;
-  const id = `${town}/${key}`;
+  // o servidor atende dois mapas, e o preço muda com o ajuste à distância
+  const id = `${TOWNS.length}/${remoto().frete}/${town}/${key}`;
   const old = cache.get(id);
   if (old) return old;
   const seed = mix(town, slot, n, g);

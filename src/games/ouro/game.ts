@@ -126,7 +126,23 @@ export class Ouro implements MiniGameHandle {
       return this.menu();
     }
     el.remove();
-    const { net } = this;
+    this.ouve(this.net);
+    store(f);
+    await this.start(s);
+  }
+  /** comboio que saiu do mural: todos com o mesmo frete, largando juntos */
+  private async juntos(j: Job, code: string, lead: boolean): Promise<void> {
+    try {
+      const net = await Convoy.open(code, lead ? 'own' : 'join', () => this.sv!.look, Date.now() + 9000, () => !this.dead && this.stage === 'patio');
+      if (this.dead || this.stage !== 'patio') return net.close();
+      this.ouve((this.net = net));
+    } catch {
+      if (this.dead || this.stage !== 'patio') return;
+      notify(t('ouro.noNet', 'Não deu para entrar no comboio. Tente de novo.'), { icon: 'warning' });
+    }
+    await this.take(j);
+  }
+  private ouve(net: Convoy): void {
     net.onLook = (id) => this.dressMate(id);
     net.onOffer = () => this.offer();
     net.onPos = (id, a, fl, job) => {
@@ -149,8 +165,6 @@ export class Ouro implements MiniGameHandle {
       notify(t('ouro.alone', 'O comboio acabou. Você segue sozinho.'), { icon: 'warning' });
       if (this.stage === 'patio') this.board();
     };
-    store(f);
-    await this.start(s);
   }
   private dressMate(id: string): void {
     const d = this.drive;
@@ -552,8 +566,7 @@ export class Ouro implements MiniGameHandle {
       save: () => this.keep(),
       back: () => this.menu(),
       take: (j) => void this.take(j),
-      // TODO viagem: abrir Convoy com o código e largar juntos; por enquanto cada um segue sozinho
-      convoy: (j) => void this.take(j),
+      convoy: (j, code, lead) => void this.juntos(j, code, lead),
     });
     this.office.open();
     this.stage = 'patio';
@@ -644,7 +657,8 @@ export class Ouro implements MiniGameHandle {
     this.waitEl?.remove();
     this.waitEl = null;
     this.office?.close();
-    d.wear(this.sv!.look);
+    // no comboio o rádio PX vai no teto da cabine, mesmo para quem ainda não comprou um
+    d.wear(this.net?.papo && this.sv!.look.px === 'nada' ? { ...this.sv!.look, px: 'preto' } : this.sv!.look);
     this.job = j;
     this.sec = 0;
     const { net } = this;
@@ -1173,6 +1187,7 @@ export class Ouro implements MiniGameHandle {
   private tell(dt: number): void {
     const { net } = this;
     const d = this.drive!;
+    net?.papo?.quadro(d, this.stage !== 'dirigir' || d.kmh < 1);
     if (!net || !d.mates) return;
     const out = this.stage === 'dirigir' || this.stage === 'fim' || this.stage === 'conta';
     const g = d.mates;

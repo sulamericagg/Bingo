@@ -110,10 +110,11 @@ export function placeOf(i: number): [number, number] {
   const d = ring === 1 ? 17.6 + (i % 4) * 0.5 : 28 + (i % 3) * 1.4;
   return [r[0] + Math.cos(a) * d, r[1] + Math.sin(a) * d];
 }
-/** troca as cidades inventadas pelas do mapa grande (chamar antes de abrir o save) */
-export function useTowns(m: Mapa): void {
+const DEMO = [...TOWNS];
+/** troca as cidades inventadas pelas do mapa grande (chamar antes de abrir o save); nulo = volta às inventadas */
+export function useTowns(m: Mapa | null): void {
   usaMapa(m);
-  TOWNS.splice(0, TOWNS.length, ...m.cidades.map((c) => c.nome));
+  TOWNS.splice(0, TOWNS.length, ...(m ? m.cidades.map((c) => c.nome) : DEMO));
 }
 /** estado da cidade ('' nas cidades inventadas) */
 export const ufOf = (i: number): string => mapa()?.cidades[i]?.uf ?? '';

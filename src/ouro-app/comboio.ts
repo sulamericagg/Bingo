@@ -11,7 +11,11 @@ import './comboio.css';
 /* o alfabeto que o servidor aceita (server/raft.ts): sem I, O, 0 e 1, que se confundem */
 const CODE_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_OK = /^[A-HJ-NP-Z2-9]{5}$/;
-const newCode = (): string => [...crypto.getRandomValues(new Uint8Array(5))].map((b) => CODE_ALPHA[b % 32]).join('');
+/** X na frente é dos comboios do mural, onde não há voz nem texto livre (server/ouro-conversa.ts) */
+const newCode = (): string => {
+  const c = [...crypto.getRandomValues(new Uint8Array(5))].map((b) => CODE_ALPHA[b % 32]).join('');
+  return c[0] === 'X' ? newCode() : c;
+};
 
 let lugar: PartySeat | null = null;
 export const partySeat = (): PartySeat | null => lugar;
@@ -66,11 +70,14 @@ export function linkState(texto: string): void {
 export const stopPlaying = (): void => (selo?.remove(), void (selo = null));
 export function reportPlaying(_jogo: string, code: string): void {
   stopPlaying();
-  selo = document.createElement('div');
+  selo = document.createElement('button');
+  selo.dataset.touchIgnore = '';
   selo.className = 'oa-selo';
   selo.innerHTML = `<b>${esc(code)}</b><span></span><i></i>`;
   document.getElementById('app')!.appendChild(selo);
 }
+/** tocar no selo abre a lista de quem está no comboio */
+export const noSelo = (f: () => void): void => selo?.addEventListener('click', f);
 export function sinal(gente: number, max: number, ms: number): void {
   if (!selo) return;
   selo.querySelector('span')!.textContent = `${gente}/${max}${ms > 0 ? ` · ${ms} ms` : ''}`;

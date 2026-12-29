@@ -1,4 +1,5 @@
 /* OURO TRUCK — peças comuns das telas da empresa. */
+import { conteudo } from '../conteudo';
 import { sfx } from '../../../3d/common/sfx';
 import type { Slot } from '../save';
 import type { Job } from '../freight';
@@ -55,6 +56,8 @@ export interface Desk {
   /** pega o frete do mural. Falso = outra pessoa levou (já avisa) */
   grab(lot?: Lot): Promise<boolean>;
 }
+/** aba Online, sala de espera e etiqueta de comboio */
+export const juntos = (): boolean => conteudo.juntos?.() ?? false;
 export type Tab = 'fretes' | 'oficina' | 'empresa' | 'online';
 export interface Page {
   el: HTMLElement;

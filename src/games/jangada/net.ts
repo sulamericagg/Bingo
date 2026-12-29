@@ -25,6 +25,8 @@ export interface Me {
   id: string;
   name: string;
   skin: string;
+  /** número do aparelho que só o servidor vê (bloqueio e denúncia); só o Ouro Truck manda */
+  dev?: string;
 }
 type Wire = Record<string, unknown> & { t: string; from?: string };
 

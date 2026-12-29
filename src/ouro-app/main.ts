@@ -23,7 +23,8 @@ import { initRouter } from '../ui/input/router';
 import { ensureTouchCss } from '../ui/touch/css';
 import { initErgo } from '../ui/touch/ergo';
 import { Abertura } from './abertura';
-import { liga } from './servidor';
+import { liga, temRede, visitante, wsUrl } from './servidor';
+import { useHost } from '../games/ouro/host';
 import { ligaVideo } from './video';
 import { mapa } from '../games/ouro/mapa';
 import { conteudo } from './troca/conteudo';
@@ -58,6 +59,7 @@ const prazo = (ms: number): Promise<void> => new Promise((q) => setTimeout(q, ms
 async function boot(): Promise<void> {
   initLang();
   liga();
+  useHost({ who: async () => (temRede() ? visitante('mural') : null), ws: wsUrl });
   void ligaVideo();
   installFrameCap();
   ensureTouchCss();
