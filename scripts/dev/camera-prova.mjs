@@ -21,14 +21,17 @@ const bad = (c, parts, own) => {
 };
 let err = 0; const total = { q: 0, dentro: 0 };
 const stat = () => ({ q: 0, dentro: 0, salto: 0, braco: 0, tranco: 0, menor: 99, porque: {} });
-const add = (S, c, cam, parts, prev) => {
+// 'fino' (tronco, poste, copa) pode atravessar: fica pontilhado. salto = quanto a ponta do braço anda num quadro além do giro (comprimento + altura)
+const add = (S, c, cam, parts, prev, lim = 0.5) => {
   S.q++; total.q++;
-  const m = bad(c, parts); if (m) { S.dentro++; total.dentro++; S.porque[m] = (S.porque[m] ?? 0) + 1; if (V && S.dentro < 4) console.log('   dentro de', m, c.position.toArray().map((v) => +v.toFixed(2)), 'braço', cam.len.toFixed(2), 'altura', cam.pitch.toFixed(2)); }
-  if (prev) { const d = Math.hypot(c.position.x - cam.px - prev.x, c.position.y - cam.py - prev.y, c.position.z - cam.pz - prev.z); if (d > S.salto) { S.salto = d; S.onde = `len ${prev.l.toFixed(2)}→${cam.len.toFixed(2)} alt ${prev.p.toFixed(2)}→${cam.pitch.toFixed(2)} rumo ${cam.yaw.toFixed(2)} ${prev.tag ?? ''}`; } const b = Math.abs(cam.len - prev.l); S.braco = Math.max(S.braco, b); if (b > 1) { S.b1 = (S.b1 ?? 0) + 1; total.b1 = (total.b1 ?? 0) + 1; } }
+  let m = bad(c, parts); if (m.startsWith('fino')) { S.fino = (S.fino ?? 0) + 1; m = ''; }
+  if (m) { S.dentro++; total.dentro++; S.porque[m] = (S.porque[m] ?? 0) + 1; if (V && S.dentro < 4) console.log('   dentro de', m, c.position.toArray().map((v) => +v.toFixed(2)), 'braço', cam.len.toFixed(2), 'altura', cam.pitch.toFixed(2)); }
+  if (prev) { const d = Math.hypot(cam.len * Math.cos(cam.pitch) - prev.l * Math.cos(prev.p), cam.len * Math.sin(cam.pitch) - prev.l * Math.sin(prev.p)); if (d > S.salto) { S.salto = d; S.onde = `len ${prev.l.toFixed(2)}→${cam.len.toFixed(2)} alt ${prev.p.toFixed(2)}→${cam.pitch.toFixed(2)} rumo ${cam.yaw.toFixed(2)} ${prev.tag ?? ''}`; } if (d > lim) { S.b1 = (S.b1 ?? 0) + 1; total.b1 = (total.b1 ?? 0) + 1; } total.salto = Math.max(total.salto ?? 0, d); }
+  S.lag = Math.max(S.lag ?? 0, Math.abs(cam.lagY)); if (Math.abs(cam.lagY) > 0.02) S.lagN = (S.lagN ?? 0) + 1;
   S.menor = Math.min(S.menor, cam.len);
-  return { x: c.position.x - cam.px, y: c.position.y - cam.py, z: c.position.z - cam.pz, l: cam.len, p: cam.pitch };
+  return { l: cam.len, p: cam.pitch };
 };
-const say = (n, S) => console.log(`${S.dentro ? 'ERRO' : 'ok  '} ${n.padEnd(22)} quadros ${String(S.q).padStart(6)}  dentro ${S.dentro}  maior passo ${S.salto.toFixed(2)} m  maior mudança do braço ${S.braco.toFixed(2)} m  (> 1 m: ${S.b1 ?? 0}×)  braço mín. ${S.menor.toFixed(2)}${S.dentro ? ' ' + JSON.stringify(S.porque) : ''}${V ? '  ' + (S.onde ?? '') : ''}`);
+const say = (n, S) => console.log(`${S.dentro ? 'ERRO' : 'ok  '} ${n.padEnd(20)} quadros ${String(S.q).padStart(6)}  dentro ${S.dentro}  maior salto ${S.salto.toFixed(2)} m (> 0,5: ${S.b1 ?? 0}×)  giro segurado: até ${((S.lag ?? 0) * 57.3).toFixed(0)}° em ${S.lagN ?? 0} quadros  braço mín. ${S.menor.toFixed(2)}${S.dentro ? ' ' + JSON.stringify(S.porque) : ''}${V ? '  ' + (S.onde ?? '') : ''}`);
 const PIT = [-0.5, -0.2, 0.05, 0.3, 0.6, 0.9, 1.2];
 const HZ = 60, W = ((2 * Math.PI) / 3) * (+process.env.GIRO || 1); // uma volta em 3 s; o dedo pega velocidade em 0,25 s
 const sw = (i, hz = HZ) => -(W / hz) * Math.min(1, i / hz / 0.25);
@@ -74,7 +77,7 @@ const drive = (hz, secs, rec) => {
     if (t > 12 && t < 14) { cam.touching = true; cam.orbit(-1.2 / hz, 0.1 / hz); } else cam.touching = false;
     cam.update(dt, c, T.sub);
     // passo do braço no referencial do caminhão (o caminhão anda)
-    prev = add(S, c, cam, T.parts, prev); if (rec && i % (hz / 30) === 0) rec.push([c.position.x, c.position.y, c.position.z, cam.len, cam.yaw, cam.pitch]);
+    prev = add(S, c, cam, T.parts, prev, 30 / hz); if (rec && i % (hz / 30) === 0) rec.push([c.position.x, c.position.y, c.position.z, cam.len, cam.yaw, cam.pitch]);
   }
   return S;
 };
@@ -84,7 +87,7 @@ const drive = (hz, secs, rec) => {
   // trânsito cruzando por onde a câmera está, a 20 m/s: carro é 'fino' (não puxa a câmera ao tapar a visão)
   const w = new CamWorld(); w.ground = () => 0; const T = new Truck(w); T.pose(0, 0, 0, 0); let cx = 0; const S = stat(); const c = newCam(0.3); w.fill = (q) => { for (const z of [-20, -16, 9]) q.box(cx, 0.8, z, 2.2, 0.8, 0.95, 0, 0, true); };
   const cam = new OrbitCam('carreta', w); cam.update(0, c, T.sub); cam.orbit(0, -0.4); let prev = null;
-  for (let i = 0; i < 60 * 40; i++) { cx = ((i / 60) * 20) % 80 - 40; cam.touching = true; cam.orbit(-0.3 / 60, 0); cam.update(1 / 60, c, T.sub); S.q++; total.q++; const P = c.position; if (P.y < 0.02 || [-20, -16, 9].some((z) => Math.abs(P.x - cx) < 2.2 && P.y < 1.6 && Math.abs(P.z - z) < 0.95)) { S.dentro++; total.dentro++; } if (prev !== null) S.braco = Math.max(S.braco, Math.abs(cam.len - prev)); prev = cam.len; S.menor = Math.min(S.menor, cam.len); }
+  for (let i = 0; i < 60 * 40; i++) { cx = ((i / 60) * 20) % 80 - 40; cam.touching = true; cam.orbit(-0.3 / 60, 0); cam.update(1 / 60, c, T.sub); S.q++; total.q++; const P = c.position; if (P.y < 0.02 || [-20, -16, 9].some((z) => Math.abs(P.x - cx) < 2.2 && P.y < 1.6 && Math.abs(P.z - z) < 0.95)) { S.dentro++; total.dentro++; } if (prev !== null) S.salto = Math.max(S.salto, Math.abs(cam.len - prev)); prev = cam.len; S.menor = Math.min(S.menor, cam.len); }
   say('trânsito cruzando', S); if (S.dentro) err++;
 }
 
@@ -119,5 +122,5 @@ const cmp = (a, b) => { let m = 0, s = 0, at = 0; for (let i = 0; i < Math.min(a
   const w = world(); const c = newCam(0.3); const T = new Truck(w); T.pose(-16.6, -20, 0.1, 0.15); const cam = new OrbitCam('carreta', w); for (let i = 0; i < 3000; i++) { cam.orbit(-0.03, 0); cam.update(1 / 60, c, T.sub); } global.gc?.(); const m0 = process.memoryUsage().heapUsed; const t0 = performance.now(); for (let i = 0; i < 6000; i++) { cam.orbit(-0.03, 0); cam.update(1 / 60, c, T.sub); } const ms = (performance.now() - t0) / 6000;
   console.log(`     custo: ${ms.toFixed(3)} ms por quadro no pior lugar (árvores), memória ${((process.memoryUsage().heapUsed - m0) / 6000).toFixed(0)} bytes por quadro`);
 }
-console.log(`TOTAL: ${total.q} quadros, ${total.dentro} dentro de algo ou abaixo do chão, ${total.b1 ?? 0} com o braço mudando mais de 1 m`);
-process.exit(err ? 1 : 0);
+console.log(`TOTAL: ${total.q} quadros, ${total.dentro} dentro de algo ou abaixo do chão, ${total.b1 ?? 0} saltos acima de 0,5 m (maior ${total.salto.toFixed(2)} m)`);
+process.exit(err || total.b1 ? 1 : 0);

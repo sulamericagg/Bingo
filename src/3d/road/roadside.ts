@@ -332,6 +332,15 @@ export function signs(road: Road, s0: number, s1: number, tier: Tier): THREE.Obj
 const SPAN = 40;
 const poleLat = (road: Road, s: number) => (road.seed % 2 ? 1 : -1) * (15.5 + 2 * Math.sin(s * 0.004));
 const poleOk = (road: Road, s: number) => s > 60 && s < road.L - 80 && !road.bridges.some((b) => s > b.s0 - 12 && s < b.s1 + 12);
+/** postes da rede a até R de `s` (câmera, colisão): pé em (x, y, z) */
+export function polesNear(road: Road, s: number, R: number, f: (x: number, y: number, z: number) => void): void {
+  for (let q = Math.ceil((s - R) / SPAN) * SPAN; q < s + R; q += SPAN) {
+    if (!poleOk(road, q)) continue;
+    road.sample(q, O);
+    const lat = poleLat(road, q);
+    f(O[0] + Math.cos(O[3]) * lat, road.terrain(q, lat, O[1]), O[2] - Math.sin(O[3]) * lat);
+  }
+}
 /** topo do poste em s: três fios na cruzeta */
 function wireAt(road: Road, s: number, k: number, out: P3): P3 {
   road.sample(s, O);

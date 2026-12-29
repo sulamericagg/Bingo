@@ -38,7 +38,9 @@ import { buildClutter, buildPump, buildShop, buildSign, buildTotem } from '../..
 import { buildTraffic, type Car } from '../../../3d/road/cars';
 import { RoadWorld } from '../../../3d/road/world';
 import { HALF, Road, SHOULDER, YARD, type Stop } from '../../../3d/road/road';
+import { polesNear } from '../../../3d/road/roadside';
 import { LANE, Rig } from './rig';
+import { addObject, addTrees, cachedGround, CamWorld, localBox, OrbitCam, type OrbitSubject, OrbitTouch, setBox } from '../../../3d/orbit';
 import { hwRepair } from '../repair/highway'; // CONSERTOS: rampas de escape e freio que falha
 
 /** névoa de base do Atmos por nível: a estrada pede a mesma visibilidade em todos */
@@ -50,6 +52,13 @@ const _qs = new THREE.Quaternion();
 const _es = new THREE.Euler();
 const _ms = new THREE.Matrix4();
 const P5 = [0, 0, 0, 0, 0];
+
+/** bomba com cobertura: embaixo é aberto, só o telhado segura a câmera */
+const canopy = (): THREE.Object3D => {
+  const p = buildPump();
+  p.userData.above = 4.6;
+  return p;
+};
 
 export interface HaulHost {
   renderer: THREE.WebGLRenderer;
@@ -97,7 +106,18 @@ export class Highway {
   private cars: { g: Car; s: number; v: number; lat: number; way: 1 | -1 }[] = [];
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
-  private camYaw = 0;
+  /** câmera comum (docs/CAMERA.md): um dedo gira para qualquer lado, dois aproximam */
+  private solids = new CamWorld();
+  readonly orbit = new OrbitCam('carreta', this.solids);
+  private touch: OrbitTouch;
+  private sub: OrbitSubject & { spine: Float32Array } = { x: 0, y: 0, z: 0, yaw: 0, v: 0, ax: 0, ay: 0, spine: new Float32Array(0) };
+  /** caixa de cada peça do conjunto (cavalo, carretas), nas medidas dela */
+  private boxes: THREE.Box3[] = [];
+  private built = new Set<Stop>();
+  /** cabine: para onde se olha e há quanto tempo sem dedo */
+  private cabYaw = 0;
+  private cabPitch = 0;
+  private cabIdle = 0;
   camMode = 0;
   /** testes: câmera alta de lado (mostra a composição inteira na curva) */
   camSide = false;
@@ -176,6 +196,9 @@ export class Highway {
         audio.fail();
       }
     };
+    this.boxes = [localBox(this.tractor), ...this.trailers.map((tp) => localBox(tp.root))];
+    this.solids.rig(n + 1);
+    this.sub.spine = new Float32Array((n + 2) * 3);
     // faróis
     this.beams = new THREE.Group();
     for (const sx of [1, -1]) {
@@ -205,6 +228,23 @@ export class Highway {
     }
     this.nextEv = Math.max(400, trip.s + 500 + Math.random() * 400);
     for (const st of this.road.stops) if (st.s < trip.s) this.visited.add(st.s);
+    this.solids.ground = cachedGround((x, z) => {
+      this.road.project(x, z, this.rig.s, this.pr);
+      const { s, lat } = this.pr;
+      this.road.sample(s, P5);
+      // guarda-corpo e barreira da ponte contam como degrau: a câmera passa por cima
+      const w = this.road.wall(s, lat);
+      return this.road.ground(s, lat, P5[1]) + (w && Math.abs(Math.abs(lat) - w) < 0.7 ? 0.95 : 0);
+    });
+    this.solids.fill = (w, x, z, R) => {
+      addTrees(w, this.land.green.mata.trunks, x, z, R);
+      polesNear(this.road, this.rig.s, R + 30, (px, y, pz) => w.cyl(px, pz, 0.16, y - 1, y + 8.8));
+      for (const c of this.cars) {
+        const p = c.g.root.position;
+        if (c.g.root.visible && Math.abs(p.x - x) < R + 4 && Math.abs(p.z - z) < R + 4) w.box(p.x, p.y + 1.3, p.z, 1.15, 1.35, 3.1, c.g.root.rotation.y, 0, true);
+      }
+    };
+    this.touch = new OrbitTouch(host.root, this.orbit);
     this.yard();
     this.stream(true);
     this.syncMeshes();
@@ -315,12 +355,17 @@ export class Highway {
     this.work = on;
     this.uiT = 0;
     this.wheel.setEnabled(!on);
+    this.touch.setEnabled(!on);
     this.hud.classList.toggle('work', on);
     if (on) {
       this.ctl.cruise = 0;
       const m = this.kit.missing();
       if (m) this.host.say(m);
-    } else this.snapCam();
+    } else {
+      // a carga mudou de tamanho
+      this.trailers.forEach((tp, i) => localBox(tp.root, this.boxes[i + 1]));
+      this.snapCam();
+    }
   }
 
   /** pátio do garimpo: galpão aberto, casa, borracharia, montes e tanque, tudo longe da faixa (a câmera nunca bate) */
@@ -352,6 +397,8 @@ export class Highway {
     );
     put(heap, 26, -104);
     this.scene.add(g);
+    g.updateMatrixWorld(true);
+    for (const o of g.children) addObject(this.solids, o);
   }
 
   /* ---------------- pedaços ---------------- */
@@ -364,7 +411,13 @@ export class Highway {
     const road = this.road;
     const o = P5;
     for (const st of road.stops) {
-      if (st.s >= sA && st.s < sB) this.stopProps(st, grp);
+      if (st.s >= sA && st.s < sB) {
+        const n = grp.children.length;
+        this.stopProps(st, grp);
+        // prédios, bombas e placas da parada entram uma vez só no mundo da câmera
+        if (!this.built.has(st)) for (let i = n; i < grp.children.length; i++) if (grp.children[i].type !== 'Sprite') addObject(this.solids, grp.children[i], grp.children[i].userData.above);
+        this.built.add(st);
+      }
       // placa verde antes da parada e do destino
       const ps = st.s - 320;
       if (ps < sA || ps >= sB) continue;
@@ -398,8 +451,8 @@ export class Highway {
     if (st.kind === 'station') {
       const face = side > 0 ? -Math.PI / 2 : Math.PI / 2;
       // duas ilhas sob coberturas encostadas, loja comprida, borracharia, totem e gente abastecendo
-      at(HALF + 12, -4.55, buildPump(), Math.PI / 2 + Math.PI / 2);
-      at(HALF + 12, 4.55, buildPump(), Math.PI / 2 + Math.PI / 2);
+      at(HALF + 12, -4.55, canopy(), Math.PI / 2 + Math.PI / 2);
+      at(HALF + 12, 4.55, canopy(), Math.PI / 2 + Math.PI / 2);
       const shop = buildShop(0xf3efe6, 0x2fa84a);
       shop.scale.setScalar(1.25);
       at(HALF + 25, -2, shop, face);
@@ -414,7 +467,7 @@ export class Highway {
       lamp(HALF + 3, 25);
     } else if (st.kind === 'rest') {
       at(HALF + 20, 0, buildShop(0xe8c27a, 0xd23a2a), side > 0 ? -Math.PI / 2 : Math.PI / 2);
-      at(HALF + 12, 30, buildPump(), Math.PI);
+      at(HALF + 12, 30, canopy(), Math.PI);
       at(HALF + 15.4, -9, buildClutter(), side > 0 ? -Math.PI / 2 : Math.PI / 2);
       at(HALF + 15, 13, buildTraffic(2).root, 2.9);
       lamp(HALF + 3, -30);
@@ -524,8 +577,8 @@ export class Highway {
       this.logic(dt);
     }
     this.syncMeshes();
-    this.cameraStep(dt);
     this.traffic(dt);
+    this.cameraStep(dt);
     this.shades();
     this.stream();
     // céu
@@ -818,24 +871,13 @@ export class Highway {
   }
 
   private snapCam(): void {
-    this.camYaw = this.rig.tr.yaw;
-    this.cameraStep(1, true);
+    this.orbit.snap();
+    this.cameraStep(1 / 60, true);
   }
   private cameraStep(dt: number, snap = false): void {
     const rig = this.rig;
     const t0 = rig.tr;
     const n = rig.coupled ? rig.tl.length : 0;
-    // guinada: entre o cavalo e a 1ª carreta (as carretas aparecem na curva)
-    let want = t0.yaw;
-    if (n) {
-      let d = rig.tl[0].yaw - t0.yaw;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      want += d * 0.5;
-    }
-    if (rig.v < -0.3) want = rig.tl[0] ? rig.tl[0].yaw : t0.yaw;
-    let d = want - this.camYaw;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.camYaw += snap ? d : d * Math.min(1, dt * 2.2);
     const cam = this.camera;
     this.inCab = false;
     if (this.work) {
@@ -851,7 +893,14 @@ export class Highway {
     if (this.camMode === 2) {
       // cabine: no banco, com painel, volante e capô de verdade
       this.inCab = true;
-      this.kit.truck.cockpit.camera(cam);
+      const d = this.touch.look.consume(dt);
+      this.touch.look.consumePinch();
+      this.cabIdle = this.touch.look.active ? 0 : this.cabIdle + dt;
+      const back = this.cabIdle > 2 && Math.abs(rig.v) > 0.8 ? Math.exp(-3 * dt) : 1;
+      this.cabYaw = Math.max(-2.5, Math.min(2.5, (this.cabYaw - d[0]) * back));
+      this.cabPitch = Math.max(-0.7, Math.min(0.6, (this.cabPitch - d[1]) * back));
+      this.kit.truck.cockpit.camera(cam, this.cabYaw, this.cabPitch);
+      this.orbit.snap();
       this.camPos.copy(cam.position);
       this.camLook.copy(t0 as unknown as THREE.Vector3);
       return;
@@ -866,45 +915,45 @@ export class Highway {
       cam.lookAt(mid.x, mid.y + 1, mid.z);
       return;
     }
-    if (!rig.coupled && this.camMode === 0) {
-      // engate: câmera alta de lado, olhando a 5ª roda e o pino
-      const u = rig.tl[0];
-      const kx = u.x + Math.sin(u.yaw) * u.len;
-      const kz = u.z + Math.cos(u.yaw) * u.len;
-      const sx = Math.cos(u.yaw);
-      const sz = -Math.sin(u.yaw);
-      _v.set(kx + sx * 9 + Math.sin(u.yaw) * 7, t0.y + 6.5, kz + sz * 9 + Math.cos(u.yaw) * 7);
-      const k = snap ? 1 : Math.min(1, dt * 3);
-      this.camPos.lerp(_v, k);
-      cam.position.copy(this.camPos);
-      cam.lookAt(kx + Math.sin(u.yaw) * 1.5, t0.y + 1.2, kz + Math.cos(u.yaw) * 1.5);
-      return;
+    // por fora: gira para qualquer lado e volta sozinha para trás; antes do engate, volta para o lado do pino
+    const o = this.sub;
+    const sp = o.spine;
+    const own = this.solids.own;
+    const all = rig.tl.length;
+    for (let i = 0; i <= all; i++) {
+      const u = i ? rig.tl[i - 1] : t0;
+      const b = this.boxes[i];
+      const cy = Math.cos(u.pitch);
+      const m = (b.min.z + b.max.z) / 2;
+      const h = (b.min.y + b.max.y) / 2;
+      const f = m * cy + h * Math.sin(u.pitch);
+      setBox(own[i], u.x + Math.sin(u.yaw) * f, u.y + h * cy - m * Math.sin(u.pitch), u.z + Math.cos(u.yaw) * f, (b.max.x - b.min.x) / 2, (b.max.y - b.min.y) / 2, (b.max.z - b.min.z) / 2, u.yaw, u.pitch);
+      // espinha: nariz do cavalo, cada pino-rei, traseira da última carreta
+      const k = i ? u.len : b.max.z;
+      sp[i * 3] = u.x + Math.sin(u.yaw) * k;
+      sp[i * 3 + 1] = u.y + 2.5;
+      sp[i * 3 + 2] = u.z + Math.cos(u.yaw) * k;
     }
-    const far = this.camMode === 1;
-    const dist = (far ? 26 : 13) + n * (far ? 5 : 2.6) + (rig.coupled ? 0 : 4);
-    const hgt = (far ? 14 : 5.6) + n * (far ? 2 : 0.8) + (rig.coupled ? 0 : 3);
-    const look = rig.coupled ? 4 : -4;
-    const tx = t0.x + Math.sin(t0.yaw) * look;
-    const tz = t0.z + Math.cos(t0.yaw) * look;
-    const ty = t0.y + 2.4;
-    let cx = tx - Math.sin(this.camYaw) * dist;
-    let cz = tz - Math.cos(this.camYaw) * dist;
-    // nunca dentro do morro
-    const pr = this.pr;
-    this.road.project(cx, cz, rig.s - dist, pr);
-    this.road.sample(pr.s, P5);
-    const gy = this.road.ground(pr.s, pr.lat, P5[1]);
-    let cy = Math.max(ty + hgt, gy + 2.5);
-    const k = snap ? 1 : Math.min(1, dt * 4);
-    this.camPos.x += (cx - this.camPos.x) * k;
-    this.camPos.y += (cy - this.camPos.y) * k;
-    this.camPos.z += (cz - this.camPos.z) * k;
-    cam.position.copy(this.camPos);
-    this.camLook.set(tx, ty, tz);
-    cam.lookAt(this.camLook);
-    void cx;
-    void cy;
-    cx = cz = cy = 0;
+    const z = rig.tl[all - 1] ?? t0;
+    const tail = this.boxes[all].min.z;
+    sp[all * 3 + 3] = z.x + Math.sin(z.yaw) * tail;
+    sp[all * 3 + 4] = z.y + 2.5;
+    sp[all * 3 + 5] = z.z + Math.cos(z.yaw) * tail;
+    o.x = t0.x;
+    o.y = t0.y + 2.5;
+    o.z = t0.z;
+    o.yaw = t0.yaw;
+    o.v = rig.v;
+    o.ax = this.env.ax;
+    o.ay = this.env.ay;
+    const oc = this.orbit;
+    oc.scale = (this.camMode === 1 ? 1.75 : 1) * (rig.coupled ? 1 : 0.62);
+    if (rig.coupled) oc.home();
+    else oc.home(-2.23, 0.42);
+    this.touch.update(dt);
+    oc.update(dt, cam, o);
+    this.camPos.copy(cam.position);
+    this.camLook.set(oc.px, oc.py, oc.pz);
   }
 
   private traffic(dt: number): void {
@@ -1008,6 +1057,7 @@ export class Highway {
   setVisible(on: boolean): void {
     this.hud.hidden = !on;
     this.wheel.setEnabled(on && !this.work);
+    this.touch.setEnabled(on && !this.work);
     if (!on) this.held.gas = this.held.brake = false;
   }
 
@@ -1015,7 +1065,7 @@ export class Highway {
   render(r: THREE.WebGLRenderer, W: number, H: number): void {
     this.camera.aspect = W / H;
     this.camera.fov = W / H < 1.2 ? 70 : this.inCab ? 66 : 58;
-    this.camera.near = this.inCab ? 0.1 : 0.5;
+    this.camera.near = this.inCab ? 0.1 : 0.3;
     this.camera.far = 1500;
     this.camera.updateProjectionMatrix();
     const now = performance.now();
@@ -1037,6 +1087,7 @@ export class Highway {
     this.radio.stop();
     for (const b of this.btns) b.destroy();
     this.wheel.destroy();
+    this.touch.destroy();
     window.removeEventListener('resize', this.layout);
     this.host.root.classList.remove('hw-cab');
     this.host.root.style.removeProperty('--hw-lift');

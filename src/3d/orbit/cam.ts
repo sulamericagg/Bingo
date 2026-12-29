@@ -16,6 +16,7 @@
 import type * as THREE from 'three';
 import type { CamWorld } from './solids';
 import { clamp, Spring, ss, Wobble, wrap } from './spring';
+import { veilU } from './veil';
 
 export interface OrbitTune {
   /** distância de descanso até a lataria (veículo) ou até a pessoa (m) */
@@ -67,6 +68,10 @@ export interface OrbitSubject {
 }
 
 const STEPS = 60;
+/** o braço nunca muda mais depressa que isto (m/s): 0,45 m num quadro de 1/60 */
+const RATE = 27;
+/** até onde olha adiante no giro (s) e em quantas sondas */
+const AHEAD = [0.05, 0.1, 0.16, 0.24, 0.34, 0.46, 0.6];
 
 export class OrbitCam {
   readonly tune: OrbitTune;
@@ -101,6 +106,7 @@ export class OrbitCam {
   private zs = new Spring();
   private sc = new Spring();
   private sy = new Spring();
+  private dd = new Spring();
   private mix = new Spring();
   private acc = new Spring();
   private rol = new Spring();
@@ -110,6 +116,16 @@ export class OrbitCam {
   private idle = 0;
   private hold = 0;
   private back = false;
+  /** segundos entre soltar o dedo e este quadro (OrbitTouch preenche) */
+  up = 0;
+  /** giro que ainda não coube (rad): perto de parede a câmera segura o giro em vez de pular */
+  lagY = 0;
+  lagP = 0;
+  private stuck = 0;
+  /** folga com que o braço passa rente (negativa enquanto segura o giro: roçar a quina não corta o braço de uma vez) */
+  private tol = 0.004;
+  private held = false;
+  private lp = 0;
   private homeYaw = 0;
   private homePitch: number;
   private vehicle = false;
@@ -127,7 +143,6 @@ export class OrbitCam {
   private hard = 0;
   private soft = 0;
   private body = 0;
-  private room = 0;
   /** olhar adiante: giro (rad/s) e deslocamento (m/s) do quadro, filtrados, e o desvio da sonda atual */
   private spin = new Spring();
   private tip = new Spring();
@@ -180,9 +195,11 @@ export class OrbitCam {
     return this.yaw + Math.PI;
   }
   /** giro do dedo em rad: + = direita, + = baixo (LookDrag.consume) */
-  orbit(dx: number, dy: number): void {
+  orbit(dx: number, dy: number, glide = false): void {
     if (dx === 0 && dy === 0) return;
-    this.idle = 0;
+    // o deslize depois de soltar não conta como toque: a espera corre desde a hora em que soltou
+    if (!glide) this.idle = 0;
+    else if (this.back) return;
     this.back = false;
     this.off.set(this.off.x - dx);
     let p = this.pit.x + dy;
@@ -221,44 +238,6 @@ export class OrbitCam {
     const px = this.px + this.ax;
     const py = this.py + this.ay;
     const pz = this.pz + this.az;
-    // um pouco além do pedido: há lugar para desviar de poste e copa por fora?
-    const E = D + this.room;
-    const min = E / STEPS;
-    let s = 0;
-    let soft = D;
-    let hard = E;
-    const m = w.q;
-    let last = w.dist(px, py, pz, r) - r;
-    let a = Math.max(min, last * 0.7);
-    for (let i = 0; i < STEPS + 8; i++) {
-      const e = a < E ? a : E;
-      m[0] = px + dx * e;
-      m[1] = py + dy * e;
-      m[2] = pz + dz * e;
-      w.measure();
-      const c = m[4] - r;
-      if (c < 0.004 && c < last) {
-        // encostou entre s e e: acha o ponto
-        let lo = s;
-        let hi = e;
-        for (let k = 0; k < 7; k++) {
-          const h = (lo + hi) / 2;
-          if (w.dist(px + dx * h, py + dy * h, pz + dz * h, r) - r < 0.004) hi = h;
-          else lo = h;
-        }
-        hard = lo;
-        break;
-      }
-      const q = Math.min(1.3, e * 0.17);
-      if (c < q && e < D) soft = Math.min(soft, e + (D - e) * ss(c / q));
-      if (e >= E) break;
-      s = e;
-      last = c;
-      // perto de algo, passo miúdo: o ponto mais apertado não escapa
-      a = e + Math.max(min, c < q * 2 ? c * 0.45 : c * 0.8);
-    }
-    this.hard = hard;
-    this.soft = Math.min(soft, hard);
     // por fora do próprio veículo
     let out = 0;
     const own = w.own;
@@ -287,51 +266,52 @@ export class OrbitCam {
       if (t1 > 0 && t1 > t0 && t1 > out) out = t1;
     }
     this.body = out;
-  }
-  /** poste, tronco e copa: só desvia se a câmera for encostar neles, pelo lado mais perto. `exact` = sem folga macia */
-  private dodge(L: number, cur: number, exact: boolean, goal = 0): number {
-    const list = this.world.thin;
-    const n = this.world.nThin;
-    const { dx, dy, dz, r } = this;
-    const px = this.px + this.ax;
-    const py = this.py + this.ay;
-    const pz = this.pz + this.az;
-    for (let i = 0; i < n; i++) {
-      const o = list[i];
-      if (exact && o.leaf) continue;
-      const x = o.x - px;
-      const y = o.y - py;
-      const z = o.z - pz;
-      const ball = o.k === 2;
-      const h2 = ball ? 1 : Math.max(0.1, dx * dx + dz * dz);
-      const t = (x * dx + z * dz + (ball ? y * dy : 0)) / h2;
-      if (t <= 0) continue;
-      const qx = dx * t - x;
-      const qz = dz * t - z;
-      const qy = ball ? dy * t - y : Math.max(0, Math.abs(dy * t - y) - o.hy);
-      const d = Math.sqrt(qx * qx + qy * qy + qz * qz);
-      const R = r + (o.k === 0 ? o.R : o.hx) + 0.02;
-      const w = exact ? 0 : 0.7 + R * 0.5;
-      if (d >= R + w) continue;
-      const f = 1 / Math.sqrt(h2);
-      const e = (exact ? Math.sqrt(Math.max(0, R * R - d * d)) : R) * f;
-      let far = cur >= t;
-      if (far && t + e > (exact || this.soft >= this.want ? this.hard : this.soft)) far = false;
-      // quer mesmo chegar para dentro dele: passa de uma vez
-      if (exact && goal < t - e) far = false;
-      const k = exact ? 1 : 1 - ss((d - R) / w);
-      if (far) {
-        if (L < t + e) L += (t + e - L) * k;
-      } else if (L > t - e) L += (Math.max(0, t - e) - L) * k;
+    // nunca mais curto que a própria lataria
+    const E = Math.max(D, out + 0.3);
+    const min = E / STEPS;
+    const tol = this.tol;
+    let s = 0;
+    let soft = E;
+    let hard = E;
+    const m = w.q;
+    let last = w.dist(px, py, pz, r) - r;
+    let a = Math.max(min, last * 0.7);
+    for (let i = 0; i < STEPS + 8; i++) {
+      const e = a < E ? a : E;
+      m[0] = px + dx * e;
+      m[1] = py + dy * e;
+      m[2] = pz + dz * e;
+      w.measure();
+      const c = m[4] - r;
+      if (c < tol && c < last) {
+        // encostou entre s e e: acha o ponto
+        let lo = s;
+        let hi = e;
+        for (let k = 0; k < 7; k++) {
+          const h = (lo + hi) / 2;
+          if (w.dist(px + dx * h, py + dy * h, pz + dz * h, r) - r < tol) hi = h;
+          else lo = h;
+        }
+        hard = lo;
+        break;
+      }
+      const q = Math.min(1.3, e * 0.17);
+      if (c < q && e < E) soft = Math.min(soft, e + (E - e) * ss(c / q));
+      if (e >= E) break;
+      s = e;
+      last = c;
+      // perto de algo, passo miúdo: o ponto mais apertado não escapa
+      a = e + Math.max(min, c < q * 2 ? c * 0.45 : c * 0.8);
     }
-    return L;
+    this.hard = hard;
+    this.soft = Math.min(soft, hard);
   }
   /** aponta a sonda para onde o braço estará daqui a T segundos (0 = agora) */
   private probe(T: number, pitch: number, side = 0): void {
     this.ax = this.mx.x * T;
     this.ay = this.my.x * T;
     this.az = this.mz.x * T;
-    this.aimArm(this.yaw + side + clamp(this.spin.x * T, -0.8, 0.8), pitch);
+    this.aimArm(this.yaw + side + clamp(this.spin.x * T, -1.7, 1.7), pitch);
   }
   /** menor altura extra que deixa ver o conjunto daqui a T segundos */
   private rise(T: number, side: number, pit: number, D: number): number {
@@ -442,7 +422,9 @@ export class OrbitCam {
     }
     /* sem toque: volta para trás com peso (parado, demora mais) */
     if (veh && !this.touching) {
-      this.idle += dt * (Math.abs(v) > 0.8 ? 1 : 0.3);
+      // soltou neste quadro: conta só o que passou desde a hora em que o dedo saiu, não o quadro inteiro
+      const t1 = this.held ? Math.min(dt, this.up) : dt;
+      this.idle += t1 * (Math.abs(v) > 0.8 ? 1 : 0.3);
       if (this.idle > t.wait) {
         let h = dt;
         if (!this.back) {
@@ -456,7 +438,10 @@ export class OrbitCam {
         this.pit.to(this.homePitch, 1.9, h);
       }
     } else if (this.touching) this.idle = 0;
-    this.yaw = wrap(this.base.x + this.off.x);
+    this.held = this.touching;
+    const from = this.yaw;
+    const goalY = this.base.x + this.off.x;
+    this.yaw = wrap(goalY);
     const pit = this.pit.x;
 
     /* sente aceleração, curva e lombada */
@@ -501,9 +486,14 @@ export class OrbitCam {
 
     /* distância pedida: a lataria inteira cabe na tela em qualquer ângulo */
     const z0 = Math.exp(this.zs.to(this.zoomK, 26, dt)) * this.sc.to(this.scale, 3.5, dt);
+    // de lado o conjunto já ocupa a tela: aproximar pesa menos ali (e o braço muda pouco de um ângulo para o outro)
+    const z1 = len > 0 ? Math.pow(z0, 0.6) : z0;
     const tall = cam.aspect < 1 ? 1.2 : 1;
     const fit = len > 0 ? Math.min(t.dist + len * 0.7, (len * 0.72) / (th * cam.aspect) + 1.5) : 0;
-    let D = (t.dist * tall * (1 - sd) + Math.max(t.dist * tall, fit) * sd) * z0 + (len - at) * bk + at * fr;
+    let D = t.dist * tall * (1 - sd) * z0 + Math.max(t.dist * tall, fit) * sd * z1 + (len - at) * bk + at * fr;
+    // o conjunto comprido pede distâncias bem diferentes de lado e de trás: muda com peso
+    if (cut) this.dd.set(D);
+    else if (len > 0) D = this.dd.to(D, 5, dt);
     D += acc * (D / 14);
     this.want = D;
 
@@ -526,42 +516,34 @@ export class OrbitCam {
 
     w.gather(this.px, this.pz, D + r + 3 + Math.hypot(this.mx.x, this.mz.x) * 0.28);
     this.settle();
-    this.room = 0;
-    for (let i = 0; i < w.nThin; i++) this.room = Math.max(this.room, Math.min(3, (w.thin[i].R + r) * 2 + 0.3));
 
     /* sobe para ver por cima do muro e do barranco, e já conta com o que vem aí */
-    const up = t.lift ? Math.max(this.rise(0, 0, pit, D), this.rise(0.12, 0.13, pit, D), this.rise(0.12, -0.13, pit, D), this.rise(0.42, 0, pit, D)) : 0;
+    const up = t.lift ? Math.max(this.rise(0, 0, pit, D), this.rise(0.12, 0.13, pit, D), this.rise(0.12, -0.13, pit, D), this.rise(0.42, 0, pit, D), this.rise(0.8, 0, pit, D)) : 0;
     if (cut) this.lift.set(up);
     else this.lift.to(up, up > this.lift.x ? 16 : 2.4, dt);
     let p = clamp(pit + this.lift.x, -1.4, 1.48);
     if (cut || dt <= 0) this.tip.set(0);
-    else this.tip.to((p - this.pitch) / dt, 30, dt);
-    const cur = cut ? D : this.frac.x * D;
+    else this.tip.to((p - this.lp) / dt, 30, dt);
+    const top = RATE * dt;
     let reach = 9e9;
     let skin = 0;
-    for (let k = 3; k > 0; k--) {
-      this.probe(k * 0.06, p + clamp(this.tip.x * k * 0.06, -0.3, 0.3));
+    // o arco para onde ela gira: já começa a encurtar a tempo de chegar lá no comprimento certo
+    for (let k = AHEAD.length - 1; k >= 0; k--) {
+      const T = AHEAD[k];
+      this.probe(T, p + clamp(this.tip.x * T, -0.3, 0.3));
       this.cast(D);
-      reach = Math.min(reach, this.dodge(this.soft, cur, false));
-      skin = Math.max(skin, this.body);
+      reach = Math.min(reach, this.soft + RATE * 0.62 * Math.max(0, T - 0.06));
+      skin = Math.max(skin, this.body - RATE * 0.62 * Math.max(0, T - 0.06));
     }
     this.probe(0, p);
     this.cast(D);
     // apertado entre o próprio veículo e a parede: não há lugar nesse ângulo, sobe já
-    if (this.body > this.hard) {
-      for (let q = p + 0.04; q <= 1.5; q += 0.04) {
-        this.aimArm(this.yaw, q);
-        this.cast(D);
-        p = q;
-        if (this.body <= this.hard) break;
-      }
-      this.lift.set(p - pit);
-    }
-    this.pitch = p;
+    if (this.body > this.hard) p = this.squeeze(p, D);
+    if (this.lift.x !== p - pit && p > pit + this.lift.x) this.lift.set(p - pit);
 
     /* comprimento do braço: chega rápido, volta devagar, nunca passa do limite */
     const out = Math.min(Math.max(skin, this.body) + 0.1, this.hard);
-    const goal = clamp(Math.max(Math.min(reach, this.dodge(this.soft, cur, false)), out) / D, 0, 2.5);
+    const goal = clamp(Math.max(Math.min(reach, this.soft), out) / D, 0, 2.5);
     if (cut) this.frac.set(goal);
     else if (goal < this.frac.x - 1e-4) {
       this.hold = this.frac.x - goal > 0.02 ? 0.16 : this.hold;
@@ -572,30 +554,64 @@ export class OrbitCam {
       this.frac.to(Math.min(goal, this.frac.x), 24, dt);
     } else this.frac.to(goal, 3.4, dt);
     let L = clamp(this.frac.x * D, Math.min(this.body, this.hard), this.hard);
-    for (let k = 0; k < 3; k++) {
-      const q = Math.min(this.dodge(L, cur, true, goal * D), this.hard);
-      if (q === L) break;
-      L = q;
-    }
-    // garantia: barranco em pé, vão entre dois troncos
-    if (!this.fits(L)) {
-      let ok = -1;
-      for (let q = L - 0.08; q > 0; q -= 0.08)
-        if (this.fits(q)) {
-          ok = q;
+    L = this.nudge(L);
+
+    /* não coube no quadro: segura o giro (peso contra a parede) enquanto o braço muda no passo máximo */
+    if (cut || dt <= 0) this.lagY = this.lagP = this.stuck = 0;
+    else {
+      const P = this.len;
+      const fromP = this.lp;
+      const dy = wrap(this.yaw - from);
+      const jump = this.shift(P, fromP, L, p);
+      if (jump > top) {
+        const ty = this.yaw;
+        const tp = p;
+        const toward = P + clamp(L - P, -top, top);
+        let best = -1;
+        // comprimento que o próximo pedacinho de giro pede
+        let need = L;
+        this.tol = -0.2 * r;
+        for (let q = 0; q < 11; q++) {
+          // 8 pedaços de giro; depois só a altura; depois só o braço; por fim, parada
+          const f = q < 8 ? 1 - q / 8 : 0;
+          const y1 = from + dy * f;
+          const p1 = fromP + clamp(tp - fromP, -(top * 0.8) / Math.max(1, P), (top * 0.8) / Math.max(1, P)) * (q < 9 ? 1 : 0);
+          this.aimArm(y1, p1);
+          this.cast(Math.max(D, P));
+          let l = clamp(f > 0 ? toward : q > 9 ? P : P + clamp(need - P, -top, top), Math.min(this.body, this.hard), this.hard);
+          if (this.shift(P, fromP, l, p1) > top * 1.02) {
+            // no mesmo lugar sempre cabe: ainda assim anda para o comprimento que o próximo passo pede
+            if (f > 0) {
+              need = l;
+              continue;
+            }
+            if (q < 10) continue;
+            l = clamp(P, Math.min(this.body, this.hard), this.hard);
+          }
+          if (!this.fits(l)) continue;
+          best = f;
+          this.yaw = wrap(y1);
+          p = p1;
+          L = l;
           break;
         }
-      if (ok < 0)
-        for (let q = L + 0.08; q < this.hard; q += 0.08)
-          if (this.fits(q)) {
-            ok = q;
-            break;
-          }
-      if (ok >= 0) {
-        if (Math.abs(ok - L) > 0.3) this.jumps++;
-        L = ok;
-      }
+        this.tol = 0.004;
+        this.stuck += best > 0.01 || Math.abs(L - P) > top * 0.3 ? 0 : dt;
+        if (best < 0 || this.stuck > 0.6) {
+          // sem saída a tempo (teletransporte de parede, porta que fechou): melhor pular do que entrar
+          this.yaw = ty;
+          p = tp;
+          this.aimArm(ty, p);
+          this.cast(D);
+          if (this.body > this.hard) p = this.squeeze(p, D);
+          L = this.nudge(clamp(this.frac.x * D, Math.min(this.body, this.hard), this.hard));
+          this.jumps++;
+          this.stuck = 0;
+        }
+      } else this.stuck = 0;
+      this.lagY = wrap(goalY - this.yaw);
     }
+    this.pitch = this.lp = p;
     if (Math.abs(L - this.frac.x * D) > 1e-5) {
       const q = L / D;
       this.frac.start(q, q);
@@ -608,6 +624,36 @@ export class OrbitCam {
     cam.rotation.order = 'YXZ';
     cam.rotation.set(-p + t.tilt * Math.cos(p) - acc * 0.012 + this.wob.step(dt), this.yaw + Math.PI + this.frameX + this.wobX.step(dt) * 0.5, roll);
     cam.updateMatrixWorld();
+    // véu: o vão até o alvo, no espaço da câmera
+    const u = veilU.value;
+    const e = cam.matrixWorldInverse.elements;
+    u.x = e[0] * this.px + e[4] * this.py + e[8] * this.pz + e[12];
+    u.y = e[1] * this.px + e[5] * this.py + e[9] * this.pz + e[13];
+    u.z = e[2] * this.px + e[6] * this.py + e[10] * this.pz + e[14];
+    u.w = veh ? 2.6 : 0.8;
+  }
+  /** quanto a ponta do braço anda além do giro pedido (braço + altura) */
+  private shift(l0: number, p0: number, l1: number, p1: number): number {
+    const a = l1 * Math.cos(p1) - l0 * Math.cos(p0);
+    const b = l1 * Math.sin(p1) - l0 * Math.sin(p0);
+    return Math.sqrt(a * a + b * b);
+  }
+  /** sobe até haver lugar entre o próprio veículo e a parede (deixa o braço apontado e medido) */
+  private squeeze(p: number, D: number): number {
+    for (let q = p + 0.04; q <= 1.5; q += 0.04) {
+      this.aimArm(this.yaw, q);
+      this.cast(D);
+      p = q;
+      if (this.body <= this.hard) break;
+    }
+    return p;
+  }
+  /** garantia: barranco em pé, quina */
+  private nudge(L: number): number {
+    if (this.fits(L)) return L;
+    for (let q = L - 0.08; q > 0; q -= 0.08) if (this.fits(q)) return q;
+    for (let q = L + 0.08; q < this.hard; q += 0.08) if (this.fits(q)) return q;
+    return L;
   }
   /** há lugar folgado neste ângulo? */
   private clear(D: number): boolean {
@@ -615,6 +661,6 @@ export class OrbitCam {
   }
   private fits(L: number): boolean {
     const { px, py, pz, dx, dy, dz } = this;
-    return L >= Math.min(this.body, this.hard) - 1e-6 && this.world.free(px + dx * L, py + dy * L, pz + dz * L, this.r * 0.985);
+    return L >= Math.min(this.body, this.hard) - 1e-6 && this.world.free(px + dx * L, py + dy * L, pz + dz * L, this.r * 0.985, false);
   }
 }

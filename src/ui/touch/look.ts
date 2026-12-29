@@ -176,6 +176,7 @@ export class LookDrag implements TouchClaimer {
       return;
     }
     this.pid = this.pid2 = -1;
+    this.upAt = performance.now();
     // inércia só se o dedo ainda se movia ao soltar (e não foi cancelamento/fundo)
     const idle = e ? (e.timeStamp - this.lastMoveT) / 1000 : 1;
     if (e && e.type === 'pointerup' && this.o.inertia > 0 && idle < (this.o.orbit ? 0.09 : 0.05) && Math.hypot(this.vx, this.vy) > (this.o.orbit ? 40 : 250)) {
@@ -193,6 +194,7 @@ export class LookDrag implements TouchClaimer {
     if (dt == null) dt = this.lastConsume ? (now - this.lastConsume) / 1000 : 1 / 60;
     this.lastConsume = now;
     dt = Math.min(0.1, Math.max(0, dt || 0));
+    this.gliding = this.pid < 0 && (this.ix !== 0 || this.iy !== 0);
     // inércia decai exponencialmente
     if (this.ix || this.iy) {
       const k = Math.exp(-dt / Math.max(0.001, this.o.inertia));
@@ -256,6 +258,13 @@ export class LookDrag implements TouchClaimer {
   get active(): boolean {
     return this.pid >= 0;
   }
+  private upAt = 0;
+  /** segundos desde que o dedo saiu */
+  get sinceUp(): number {
+    return (performance.now() - this.upAt) / 1000;
+  }
+  /** o giro deste quadro veio do deslize, não do dedo */
+  gliding = false;
   setEnabled(on: boolean): void {
     this.enabled = on;
     if (!on) this.reset();

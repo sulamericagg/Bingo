@@ -73,7 +73,9 @@ export class Forest {
   /** lugar de cada árvore em `trunks` */
   private at: number[] = [];
   /** colisão dos troncos (x, z, raio, altura) — igual em todo nível e para todos os jogadores */
-  readonly trunks: { id: number; x: number; y: number; z: number; r: number; h: number }[] = [];
+  readonly trunks: { id: number; x: number; y: number; z: number; r: number; h: number; /** copa: raio e de que altura até que altura */ cr: number; c0: number; c1: number }[] = [];
+  /** copa de cada modelo: raio, base, topo */
+  private crown = new Map<number, [number, number, number]>();
 
   constructor(
     parent: THREE.Object3D,
@@ -143,6 +145,11 @@ export class Forest {
       const slot = this.atlas.add(c, r, () => new THREE.Mesh(best, this.mat));
       const mid = this.field.addModel({ levels, c, r, slot, shadow: levels.length - 1 });
       this.det.set(mid, ds);
+      let cr = 0;
+      for (let i = 0; i < pos.count; i++) if (pos.getY(i) > bb.max.y * 0.35) cr = Math.max(cr, Math.hypot(pos.getX(i), pos.getZ(i)));
+      let c0 = bb.max.y;
+      for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0.2 && Math.hypot(pos.getX(i), pos.getZ(i)) > cr * 0.45) c0 = Math.min(c0, pos.getY(i));
+      this.crown.set(mid, [cr * 0.88, c0, bb.max.y]);
       ids.push(mid);
     }
     this.sp.push({ spec, ids });
@@ -175,10 +182,12 @@ export class Forest {
       const w = (h(7) - 0.5) * 0.2;
       _c.setRGB(v * (1 + w), v * (1 + w * 0.2), v * (1 - w * 0.6));
     }
-    const id = this.field.add(S.ids[Math.floor(h(8) * S.ids.length)], _m, _c);
+    const mid = S.ids[Math.floor(h(8) * S.ids.length)];
+    const id = this.field.add(mid, _m, _c);
+    const cw = this.crown.get(mid)!;
     const t = trunkCollider(S.spec);
     this.at[id] = this.trunks.length;
-    this.trunks.push({ id, x, y, z, r: t.r * s, h: t.h * s });
+    this.trunks.push({ id, x, y, z, r: t.r * s, h: t.h * s, cr: cw[0] * s, c0: cw[1] * s, c1: cw[2] * s });
     return id;
   }
 

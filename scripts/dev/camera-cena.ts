@@ -94,7 +94,7 @@ export function world(parked = true): CamWorld {
   for (const s of shapes) {
     if (s.t === 'box') w.box(s.x, s.y, s.z, s.hx, s.hy, s.hz, s.yaw);
     else if (s.t === 'cyl') w.cyl(s.x, s.z, s.r, s.y0, s.y1);
-    else w.ball(s.x, s.y, s.z, s.r);
+    else w.leaf(s.x, s.y, s.z, s.r);
   }
   if (parked) for (const p of parkedTruck.parts) w.box(p.x, p.y, p.z, p.hx, p.hy, p.hz, p.yaw, p.pitch);
   return w;
@@ -113,11 +113,12 @@ export function inside(x: number, y: number, z: number, parts?: Truck['parts']):
     // frente = (sin, cos); lado = (cos, −sin)
     return Math.abs(dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) < b.hz && Math.abs(dx * Math.cos(b.yaw) - dz * Math.sin(b.yaw)) < b.hx && Math.abs(y - b.y) < b.hy;
   };
-  for (const s of shapes) {
-    if (s.t === 'box' && inBox(s)) return 'caixa';
-    if (s.t === 'cyl' && y > s.y0 && y < s.y1 && (x - s.x) ** 2 + (z - s.z) ** 2 < s.r ** 2) return 'cilindro';
-    if (s.t === 'ball' && (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2 < s.r ** 2) return 'copa';
-  }
+  for (const s of shapes) if (s.t === 'box' && inBox(s)) return 'caixa';
   if (parts) for (const p of parts) if (inBox(p)) return 'caminhão';
+  // tronco, poste e copa não seguram a câmera: ficam pontilhados (véu)
+  for (const s of shapes) {
+    if (s.t === 'cyl' && y > s.y0 && y < s.y1 && (x - s.x) ** 2 + (z - s.z) ** 2 < s.r ** 2) return 'fino';
+    if (s.t === 'ball' && (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2 < s.r ** 2) return 'fino';
+  }
   return '';
 }

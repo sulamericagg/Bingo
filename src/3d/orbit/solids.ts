@@ -54,7 +54,7 @@ export function setBox(o: Solid, x: number, y: number, z: number, hx: number, hy
   return o;
 }
 /** cilindro em pé: do y0 ao y1 */
-export function setCyl(o: Solid, x: number, z: number, r: number, y0: number, y1: number, thin = r < 0.5): Solid {
+export function setCyl(o: Solid, x: number, z: number, r: number, y0: number, y1: number, thin = r < 1): Solid {
   o.k = 1;
   o.x = x;
   o.y = (y0 + y1) / 2;
@@ -130,7 +130,7 @@ export class CamWorld {
   box(x: number, y: number, z: number, hx: number, hy: number, hz: number, yaw = 0, pitch = 0, thin = false): Solid {
     return this.put(setBox(this.next(), x, y, z, hx, hy, hz, yaw, pitch, thin));
   }
-  cyl(x: number, z: number, r: number, y0: number, y1: number, thin = r < 0.5): Solid {
+  cyl(x: number, z: number, r: number, y0: number, y1: number, thin = r < 1): Solid {
     return this.put(setCyl(this.next(), x, z, r, y0, y1, thin));
   }
   ball(x: number, y: number, z: number, r: number): Solid {

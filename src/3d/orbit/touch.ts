@@ -45,7 +45,8 @@ export class OrbitTouch {
     const d = this.look.consume(dt);
     if (!this.on) return;
     this.cam.touching = this.look.active;
-    this.cam.orbit(d[0], d[1]);
+    this.cam.up = this.look.sinceUp;
+    this.cam.orbit(d[0], d[1], this.look.gliding);
     const k = this.look.consumePinch();
     if (k !== 1) this.cam.zoom(k);
   }
