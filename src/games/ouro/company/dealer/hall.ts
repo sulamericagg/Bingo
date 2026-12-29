@@ -607,7 +607,10 @@ export class Hall {
     });
     truck.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) m.castShadow = m.receiveShadow = true;
+      if (!m.isMesh) return;
+      // facho do farol, brilho e vidro não fazem sombra
+      m.castShadow = !(m.material as THREE.Material).transparent;
+      m.receiveShadow = true;
     });
     truck.cockpit.show(false);
     k.night(0.85);

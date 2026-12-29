@@ -11,11 +11,13 @@ const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
 const TAU = Math.PI * 2;
 
+/** quanto da malha fica no nível leve; o volante, que está sempre na cara, pede mais */
+export const soft = { lo: 0.42, sew: false };
 /** superfície lisa (normais da grade), sem vinco; rápida */
 export function smooth(b: Mb, f: (u: number, v: number) => P3, nu: number, nv: number, flip = false, wrap = false): void {
   if (b.lo) {
-    nu = Math.max(2, Math.round(nu * 0.42));
-    nv = Math.max(2, Math.round(nv * 0.42));
+    nu = Math.max(2, Math.round(nu * soft.lo));
+    nv = Math.max(2, Math.round(nv * soft.lo));
   }
   if (b.far) {
     nu = Math.max(1, nu >> 1);
@@ -63,7 +65,7 @@ export function smooth(b: Mb, f: (u: number, v: number) => P3, nu: number, nv: n
 
 /** costura: pontos ao longo de uma linha sobre a superfície. n = normal no ponto */
 export function stitch(b: Mb, path: P3[], n: (i: number) => P3, len = 0.0062, gap = 0.0028, r = 0.0011): void {
-  if (b.lo) return;
+  if (b.far || (b.lo && !soft.sew)) return;
   b.use(tr('liso', 'costura', 0.75), 0xffffff);
   let acc = 0;
   let on = true;

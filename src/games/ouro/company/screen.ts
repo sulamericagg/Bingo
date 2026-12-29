@@ -149,7 +149,7 @@ export class Office {
     }
     const m = this.modals.at(-1);
     m?.close();
-    return !!m;
+    return !!m || !!this.pages[this.tab]?.back?.();
   }
   go(k: Tab, quiet = false): void {
     if (!this.pages[k]) return;

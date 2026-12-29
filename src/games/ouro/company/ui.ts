@@ -61,6 +61,8 @@ export interface Page {
   show(): void;
   hide(): void;
   tick?(dt: number): void;
+  /** botão de voltar do aparelho: volta um passo dentro da aba. Falso = já está no começo */
+  back?(): boolean;
   /** espaço ocupado em volta do caminhão: [esquerda, topo, direita, baixo] */
   free(W: number, H: number): [number, number, number, number];
 }

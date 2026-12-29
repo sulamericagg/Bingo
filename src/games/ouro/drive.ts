@@ -28,6 +28,8 @@ import { G } from './glyphs';
 import { type Around, drawNav } from './nav';
 import { type Alert, Phone } from './phone';
 import type { TrailerParts } from '../garimpo/models/trailers';
+import type { Skins } from '../../3d/vehicle/skin/apply';
+import { dressCart } from './skin/cart';
 import { beam, beamU, glowTex } from '../garimpo/rp/sky';
 import { setLod } from '../garimpo/kit';
 import { motor } from '../garimpo/sound';
@@ -111,6 +113,7 @@ export class Drive {
   private front!: TailStop;
   private places!: Places;
   private cart!: TrailerParts;
+  private cartSkins: Skins | null = null;
   private cartBody!: THREE.Group;
   /** o que está na carreta: reboque, modelo e jeito de carregar */
   haul: Haul = haulOf('graos');
@@ -220,6 +223,9 @@ export class Drive {
     for (const q of [...cart.root.children]) if (!wheels.has(q)) this.cartBody.add(q);
     cart.root.add(this.cartBody);
     this.scene.add(cart.root);
+    this.cartSkins?.dispose();
+    // a prancha não tem lateral: leva só o para-barro
+    this.cartSkins = dressCart(this.cartBody, this.truck.look.skin, null, 0, !c.haul.grain);
     this.dents[1] = new Dents(this.cartBody, (o) => o === cart.load);
   }
   private feet(): void {
@@ -324,6 +330,11 @@ export class Drive {
     }
     await tick(1);
   }
+  /** visual do caminhão e adesivos do caminhão e da carreta */
+  wear(look: TruckLook): void {
+    this.truck.apply(look);
+    if (this.cartSkins) dressCart(this.cartBody, look.skin, this.cartSkins, 0, !this.haul.grain);
+  }
   private setLoad(f: number): void {
     this.load = f;
     if (this.haul.grain) this.cart.setLoad(f);
@@ -395,6 +406,7 @@ export class Drive {
       if (rig.v > 0 && room < 40) rig.v = Math.min(rig.v, Math.max(0, room * 0.35));
       this.cars(h);
     });
+    this.flaps(dt);
     ctl.brake = foot;
     this.wreck.step(dt, rig.v);
     if (this.escort) {
@@ -515,6 +527,19 @@ export class Drive {
     const [a, b] = this.bodies;
     const ok = [Math.abs(a.lat - l) < 1.7, Math.abs(b.lat - l) < 1.7, a.s + 5.9 < c + BAY.slotL + 2.5, b.s - 1.9 > c - BAY.slotL - 2.5];
     return ok.filter(Boolean).length / 4;
+  }
+  /** para-barro: vento da velocidade e os trancos do chão em cada eixo de trás */
+  private flapY = [0, 0, 0, 0];
+  private flaps(dt: number): void {
+    if (!(dt > 0)) return;
+    const q = this.flapY;
+    [this.feel.chassis.y, this.feel.carts[0]?.y ?? 0].forEach((y, i) => {
+      const v = (y - q[i]) / dt;
+      const kick = (v - q[i + 2]) * 0.7;
+      q[i] = y;
+      q[i + 2] = v;
+      (i ? this.cartSkins : this.truck.skins)?.sway(dt, this.rig.v, kick);
+    });
   }
   private bump(b: Bump): void {
     if (this.hitT > 0 && b.v < 4) return;
@@ -1028,6 +1053,7 @@ export class Drive {
     this.shade.dispose();
     this.back.dispose();
     this.atmos.dispose();
+    this.cartSkins?.dispose();
     this.truck.dispose();
     disposeGlass();
     this.scene.traverse((o) => (o as THREE.Mesh).geometry?.dispose());

@@ -2,11 +2,11 @@
 import type { Grille } from '../../../games/garimpo/models/semi';
 import type { ChassisId, Finish, KitSpec, Pick } from '../kit/spec';
 import type { Trinket } from './interior';
-import type { FinishKind, Livery } from './paint';
+import type { FinishKind, FlipKind, Livery } from './paint';
 import type { Quilt } from './soft';
 import type { SteerModel } from './steer';
-import type { Layer } from './trim';
-import type { RimModel, TyreModel } from './tyre';
+import type { InFinish, Layer } from './trim';
+import type { NutModel, RimModel, TyreModel } from './tyre';
 
 export interface TruckLook {
   // por fora
@@ -58,7 +58,53 @@ export interface TruckLook {
   needle: string;
   led: string;
   trinket: Trinket;
+  /* ---- cor e acabamento de tudo ('natural' = o da própria textura) ---- */
+  trimFinish: FinishKind;
+  /** segunda cor, que aparece no reflexo conforme o ângulo: por fora e por dentro */
+  flip: string;
+  flipK: FlipKind;
+  inFlip: string;
+  inFlipK: FlipKind;
+  /** suspensão: altura da dianteira e da traseira em centímetros ('-10' a '42'; '0' = de fábrica) */
+  susF: string;
+  susR: string;
+  /** metal dos raios do volante, porta, tapete */
+  spoke: string;
+  door: string;
+  mat: string;
+  steerFin: InFinish;
+  spokeFin: InFinish;
+  stitchFin: InFinish;
+  seatFin: InFinish;
+  coreFin: InFinish;
+  dashFin: InFinish;
+  dash2Fin: InFinish;
+  doorFin: InFinish;
+  roofFin: InFinish;
+  woodFin: InFinish;
+  /** porca da roda e quebra-mato ('id-acabamento') */
+  nut: NutModel;
+  guard: string;
+  /** texto da placa ('' = a da fila) e do letreiro do para-brisa ('nada' = sem; '_' vale espaço). Já filtrados */
+  plate: string;
+  sign: string;
+  /** cabine: navegador e miudezas (bits.ts), ou 'nada' */
+  gps: string;
+  mug: string;
+  glasses: string;
+  dice: string;
+  fob: string;
+  px: string;
+  strip: string;
+  /** só dados: luva e pulseira (equipe do corpo), sons da buzina e do motor */
+  hands: string;
+  band: string;
+  hornS: string;
+  engS: string;
+  /** adesivos e texturas, em código compacto (skin/data.ts); '' = sem nada */
+  skin: string;
 }
+const PLAIN = { nut: 'sext', guard: 'nada', plate: '', sign: 'nada', gps: 'fino', mug: 'nada', glasses: 'nada', dice: 'nada', fob: 'couro', px: 'nada', strip: 'nada', hands: 'nada', band: 'nada', hornS: 'padrao', engS: 'padrao', susF: '0', susR: '0', trimFinish: 'brilho', flip: '#7a3cff', flipK: 'nada', inFlip: '#7a3cff', inFlipK: 'nada', spoke: '#565b61', mat: '#1b1c1e', steerFin: 'natural', spokeFin: 'natural', stitchFin: 'natural', seatFin: 'natural', coreFin: 'natural', dashFin: 'natural', dash2Fin: 'natural', doorFin: 'natural', roofFin: 'natural', woodFin: 'natural' } as const;
 /** encaixes guardados no visual com o próprio nome (grade, roda e pneu já tinham campo) */
 export const FITS = ['antena', 'buzina', 'milha', 'parachoque', 'defletor', 'escape', 'tanque', 'saia', 'retrovisor', 'clima', 'pala', 'luzteto', 'paralama'] as const;
 export type Fit = (typeof FITS)[number];
@@ -68,9 +114,12 @@ export function pickOf(v: string): Pick | null {
   const [id, f] = v.split('-');
   return { id, finish: FIN[f] };
 }
+/** visual → altura de cada eixo em metros, já nos limites */
+export const susOf = (l: { susF: string; susR: string; chassis?: string }): [number, number] =>
+  [l.susF, l.susR].map((v) => Math.max(l.chassis === 'toco' ? -0.08 : -0.1, Math.min(0.42, (Number(v) || 0) / 100))) as [number, number];
 /** visual → peças do kit */
 export function partsOf(l: TruckLook): KitSpec['parts'] {
-  const o: KitSpec['parts'] = { grade: { id: l.grille, finish: 'preto' }, roda: { id: l.rim }, pneu: { id: l.tyre } };
+  const o: KitSpec['parts'] = { grade: { id: l.grille, finish: 'preto' }, roda: { id: l.rim }, pneu: { id: l.tyre }, porca: { id: l.nut }, guarda: pickOf(l.guard) };
   for (const k of FITS) o[k] = pickOf(l[k]);
   return o;
 }
@@ -78,10 +127,10 @@ const FACTORY = { chassis: 'avancado', antena: 'chicote', buzina: 'dupla-c', mil
 export const LOOK_OLD: TruckLook = {
   finish: 'brilho', body: '#2f6f8f', trim: '#efe6d0', livery: 'faixas', grille: 'laminas', tyre: 'estrada', rim: 'aco', rimColor: '#d8d4c8', rimFinish: 'brilho', head: '#ffe2a8',
   steer: 'classico', steerColor: '#1c1d1f', quilt: 'gomos', seatMat: 'tecido', seat: '#4a4640', core: '#8a6a48', stitch: '#d9c9a4', piping: '#c79a4a', dash: '#2c2a28', dash2: '#4d4740', wood: 'plastico', woodColor: '#5c5348',
-  roof: '#a89f90', floor: '#26282a', curtain: '#7a4a34', nums: '#f2ead2', needle: '#ff6a2a', led: '#ffb45a', trinket: 'nenhum', ...FACTORY,
+  roof: '#a89f90', floor: '#26282a', curtain: '#7a4a34', nums: '#f2ead2', needle: '#ff6a2a', led: '#ffb45a', trinket: 'nenhum', door: '#4d4740', skin: '', ...PLAIN, ...FACTORY,
 };
 export const LOOK_GOLD: TruckLook = {
   finish: 'metalica', body: '#e8a01c', trim: '#101013', livery: 'nobre', grille: 'colmeia', tyre: 'estrada', rim: 'liga', rimColor: '#e9ecee', rimFinish: 'espelho', head: '#fff6e4',
   steer: 'classico', steerColor: '#17181a', quilt: 'losango', seatMat: 'couro', seat: '#1a1a1c', core: '#5a2f18', stitch: '#f0a92a', piping: '#e8a01c', dash: '#242325', dash2: '#3a3735', wood: 'madeira', woodColor: '#b8693a',
-  roof: '#c9bda8', floor: '#202224', curtain: '#5a1f18', nums: '#fff1cf', needle: '#ff7a1a', led: '#ffb032', trinket: 'pepita', ...FACTORY,
+  roof: '#c9bda8', floor: '#202224', curtain: '#5a1f18', nums: '#fff1cf', needle: '#ff7a1a', led: '#ffb032', trinket: 'pepita', door: '#3a3735', skin: '', ...PLAIN, ...FACTORY,
 };

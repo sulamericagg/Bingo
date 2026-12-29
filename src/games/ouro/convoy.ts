@@ -13,6 +13,7 @@ import { displayName } from '../../services/leaderboard';
 import { me as socialMe } from '../../social/net';
 import { t } from '../../i18n';
 import { LOOK_GOLD, type TruckLook } from '../../3d/vehicle/custom/look';
+import { cleanLook } from '../../3d/vehicle/skin/guard';
 import type { Me, Peer } from '../jangada/net';
 import { CARGO, TOWNS, type Job } from './freight';
 
@@ -46,6 +47,9 @@ export function readLook(o: unknown): TruckLook {
     const v = src[k];
     if (typeof v === 'string' && (was.startsWith('#') ? HEX : WORD).test(v)) out[k] = v;
   }
+  // adesivos, placa e letreiro: textos pelo filtro (o servidor também passa); reprovado chega liso
+  out.skin = src.skin;
+  cleanLook(out);
   return out as unknown as TruckLook;
 }
 

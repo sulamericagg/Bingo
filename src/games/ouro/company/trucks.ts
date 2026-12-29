@@ -4,8 +4,8 @@
  * ============================================================ */
 import { TESTE } from '../../../core/teste';
 import { t } from '../../../i18n';
-import { FIN, LOOK_GOLD, type Fit, type TruckLook } from '../../../3d/vehicle/custom/look';
-import { PARTS, type Slot as KitSlot } from '../../../3d/vehicle/kit/spec';
+import { FIN, LOOK_GOLD, type TruckLook } from '../../../3d/vehicle/custom/look';
+import { SHOP, type ShopCat } from '../../../3d/vehicle/shop';
 import type { Slot } from '../save';
 import type { Wear } from '../wear';
 
@@ -74,106 +74,135 @@ export const thirst = (o: Owned): number => {
 };
 
 /* ------------------------------ peças ------------------------------ */
-export type CatId = 'truck' | 'engine' | 'body' | 'trim' | 'finish' | 'livery' | 'rim' | 'rimColor' | 'tyre' | 'grille' | Fit | 'steer' | 'quilt' | 'seat' | 'stitch' | 'trinket' | 'led';
-export type CatKind = 'truck' | 'engine' | 'color' | 'part' | 'look';
+/** campos da aparência, mais: caminhão, motor, pintura pronta e altura da suspensão */
+export type CatId = 'truck' | 'engine' | 'paint' | 'sus' | keyof TruckLook;
+export type CatKind = 'truck' | 'engine' | 'set' | 'sus' | 'color' | 'part' | 'look' | 'text';
 export interface Cat {
   id: CatId;
   kind: CatKind;
-  /** onde a câmera olha: encaixe do kit, 'dentro' ou o caminhão todo */
-  at: KitSlot | 'dentro' | 'banco' | null;
-  /** preço de cada opção (a primeira de fábrica é grátis) */
+  name: () => string;
+  /** cor: uma comprada vale para todos os caminhões. Texto e suspensão: paga uma vez e muda à vontade */
   price: number;
   /** pode ficar sem */
   none?: boolean;
+  /** lista da loja (3d/vehicle/shop.ts), quando a peça vem de lá */
+  shop?: ShopCat;
 }
-export const CATS: Cat[] = [
-  { id: 'truck', kind: 'truck', at: null, price: 0 },
-  { id: 'engine', kind: 'engine', at: 'grade', price: 0 },
-  { id: 'body', kind: 'color', at: null, price: 600 },
-  { id: 'livery', kind: 'look', at: null, price: 2400 },
-  { id: 'trim', kind: 'color', at: null, price: 600 },
-  { id: 'finish', kind: 'look', at: null, price: 3000 },
-  { id: 'rim', kind: 'look', at: 'roda', price: 3600 },
-  { id: 'rimColor', kind: 'color', at: 'roda', price: 600 },
-  { id: 'tyre', kind: 'look', at: 'pneu', price: 2800 },
-  { id: 'parachoque', kind: 'part', at: 'parachoque', price: 4200 },
-  { id: 'grille', kind: 'look', at: 'grade', price: 2600 },
-  { id: 'milha', kind: 'part', at: 'milha', price: 1800, none: true },
-  { id: 'luzteto', kind: 'part', at: 'luzteto', price: 2600, none: true },
-  { id: 'buzina', kind: 'part', at: 'buzina', price: 2200, none: true },
-  { id: 'antena', kind: 'part', at: 'antena', price: 900, none: true },
-  { id: 'defletor', kind: 'part', at: 'defletor', price: 3800, none: true },
-  { id: 'pala', kind: 'part', at: 'pala', price: 1600, none: true },
-  { id: 'retrovisor', kind: 'part', at: 'retrovisor', price: 2400 },
-  { id: 'escape', kind: 'part', at: 'escape', price: 3200, none: true },
-  { id: 'tanque', kind: 'part', at: 'tanque', price: 3000 },
-  { id: 'saia', kind: 'part', at: 'saia', price: 3400, none: true },
-  { id: 'paralama', kind: 'part', at: 'paralama', price: 2000 },
-  { id: 'clima', kind: 'part', at: 'clima', price: 2600, none: true },
-  { id: 'steer', kind: 'look', at: 'dentro', price: 2200 },
-  { id: 'seat', kind: 'color', at: 'banco', price: 500 },
-  { id: 'quilt', kind: 'look', at: 'banco', price: 1800 },
-  { id: 'stitch', kind: 'color', at: 'banco', price: 300 },
-  { id: 'led', kind: 'color', at: 'dentro', price: 800 },
-  { id: 'trinket', kind: 'look', at: 'dentro', price: 700 },
+const OWN: Cat[] = [
+  { id: 'truck', kind: 'truck', name: () => t('ouro.k.truck', 'Caminhões'), price: 0 },
+  { id: 'engine', kind: 'engine', name: () => t('ouro.k.engine', 'Motor'), price: 0 },
+  { id: 'paint', kind: 'set', name: () => t('ouro.k.ready', 'Prontas'), price: 5200 },
+  { id: 'body', kind: 'color', name: () => t('ouro.k.color', 'Cor'), price: 600 },
+  { id: 'trim', kind: 'color', name: () => t('ouro.k.trim', 'Segunda cor'), price: 600 },
+  { id: 'livery', kind: 'look', name: () => t('ouro.k.livery', 'Desenho'), price: 2400 },
+  { id: 'finish', kind: 'look', name: () => t('ouro.k.finish', 'Brilho'), price: 3000 },
+  { id: 'flipK', kind: 'look', name: () => t('ouro.k.flip', 'Muda de cor'), price: 4200 },
+  { id: 'flip', kind: 'color', name: () => t('ouro.k.flipC', 'Cor do reflexo'), price: 900 },
+  { id: 'sus', kind: 'sus', name: () => t('ouro.k.sus', 'Suspensão'), price: 9500 },
 ];
+const COLOR: Partial<Record<CatId, number>> = { rimColor: 600, head: 700, led: 800 };
+const cats = new Map<CatId, Cat>(OWN.map((c) => [c.id, c]));
+for (const c of SHOP) if (!c.range) cats.set(c.id, { id: c.id, kind: c.kind, name: c.name, price: c.kind === 'color' ? (COLOR[c.id] ?? 400) : (c.items[0]?.price ?? 0), none: c.none, shop: c });
+export const catOf = (id: CatId): Cat => cats.get(id)!;
+/** tem o que escolher? (som e luva ficam escondidos até ganharem opções) */
+export const hasStock = (c: Cat): boolean => c.kind === 'text' || c.kind === 'color' || options(c).length > 1;
+
 const SHADES = ['#e8a01c', '#c2261c', '#e0451c', '#ffcf2e', '#2f9b3f', '#103f2c', '#1fa8a0', '#1c4fb0', '#5fb4ff', '#6a3fc0', '#d94a9a', '#6b3a1e', '#f4f1e8', '#9aa3ac', '#4a5058', '#17181b'];
+/** tons de couro, tecido e plástico da cabine */
+const INNER = ['#1a1a1c', '#3a3735', '#4a4f56', '#7f858b', '#c9bda8', '#efe6d0', '#5a2f18', '#8a5a34', '#b8693a', '#7a1c18', '#a5281f', '#1f3358', '#2c5f8f', '#1d4a36', '#51327a', '#c4437f', '#d98a1e', '#e2b53c'];
+const LIGHTS = ['#ffb032', '#fff6e4', '#ffffff', '#ff4a3c', '#ff7a1a', '#6fc3ff', '#3f7cff', '#7dff8a', '#c58bff', '#ff6ad0'];
 const LOOKS: Partial<Record<CatId, string[]>> = {
   livery: ['liso', 'nobre', 'faixas', 'onda', 'chama', 'lapidado'],
   finish: ['brilho', 'metalica', 'perola', 'fosca', 'espelho'],
-  rim: ['aco', 'liga', 'raiada', 'estrela'],
-  tyre: ['estrada', 'misto', 'barro'],
-  grille: ['laminas', 'colmeia', 'barras'],
-  steer: ['classico', 'esporte', 'madeira'],
-  quilt: ['liso', 'gomos', 'losango'],
-  trinket: ['nenhum', 'pepita', 'pinheiro', 'boneco', 'bandeirolas'],
-  led: ['#ffb032', '#ff4a3c', '#6fc3ff', '#7dff8a', '#c58bff', '#ffffff'],
-  stitch: ['#f0a92a', '#ff5a3c', '#5fb4ff', '#7dff8a', '#ffffff', '#ff8ad0', '#17181b'],
-  seat: ['#1a1a1c', '#5a2f18', '#7a1c18', '#1f3358', '#d8cbb0', '#4a4f56'],
+  flipK: ['nada', 'leve', 'forte'],
+  led: LIGHTS, head: LIGHTS, nums: LIGHTS, needle: LIGHTS,
+  stitch: ['#f0a92a', '#ff5a3c', '#5fb4ff', '#7dff8a', '#ffffff', '#ff8ad0', '#17181b', '#c9bda8', '#c2261c', '#6a3fc0'],
 };
-export const catOf = (id: CatId): Cat => CATS.find((c) => c.id === id)!;
+for (const k of ['seat', 'core', 'piping', 'dash', 'dash2', 'woodColor', 'door', 'roof', 'floor', 'mat', 'curtain', 'steerColor', 'spoke'] as const) LOOKS[k] = INNER;
+
+/** pinturas prontas: a lataria inteira de uma vez */
+export const PAINTS: { id: string; name: () => string; price: number; look: Pick<TruckLook, 'body' | 'trim' | 'livery' | 'finish' | 'flip' | 'flipK'> }[] = (
+  [
+    ['ouro', 'Ouro nobre', 0, '#e8a01c', '#101013', 'nobre', 'metalica'],
+    ['ipe', 'Ipê', 3800, '#f0b81a', '#1d4a2e', 'onda', 'perola'],
+    ['estrada', 'Estradeiro', 3800, '#b3201c', '#f3ead6', 'faixas', 'brilho'],
+    ['oceano', 'Mar aberto', 4600, '#0f4f8a', '#e8f1f6', 'onda', 'perola'],
+    ['brasa', 'Brasa', 5200, '#17181b', '#ff5a1c', 'chama', 'fosca'],
+    ['mata', 'Mata fechada', 4600, '#14442f', '#d8b25a', 'nobre', 'metalica'],
+    ['geada', 'Geada', 5200, '#eef3f6', '#2f7fcf', 'lapidado', 'perola'],
+    ['terra', 'Barro vermelho', 3800, '#8a3a1e', '#e9cfa2', 'faixas', 'fosca'],
+    ['noite', 'Noite de lua', 5800, '#141a34', '#b9c6e8', 'onda', 'metalica'],
+    ['acai', 'Açaí', 5200, '#4a1f5e', '#e9b8d8', 'lapidado', 'metalica'],
+    ['espelho', 'Espelhado', 9800, '#dfe4e8', '#17181b', 'liso', 'espelho'],
+    ['besouro', 'Besouro', 12500, '#0f5a4a', '#101013', 'liso', 'metalica', '#7a3cff', 'forte'],
+    ['chiclete', 'Chiclete', 4600, '#e85a9e', '#fff3f8', 'onda', 'brilho'],
+    ['aurora', 'Aurora', 13500, '#1c2a7a', '#e9eef5', 'nobre', 'perola', '#ff4a9a', 'forte'],
+  ] as const
+).map(([id, nome, price, body, trim, livery, finish, flip, flipK]) => ({ id, name: () => t(`ouro.paint.${id}`, nome), price, look: { body, trim, livery, finish, flip: flip ?? '#7a3cff', flipK: flipK ?? 'nada' } }));
+/** alturas prontas da suspensão: frente/traseira em centímetros */
+const SUS: [string, () => string][] = [
+  ['0/0', () => t('ouro.s.stock', 'De fábrica')],
+  ['-10/-10', () => t('ouro.s.low', 'Rebaixado')],
+  ['0/14', () => t('ouro.s.lift1', 'Traseira alta')],
+  ['-4/26', () => t('ouro.s.lift2', 'Arqueado')],
+  ['-10/42', () => t('ouro.s.lift3', 'Arqueado no máximo')],
+  ['24/24', () => t('ouro.s.high', 'Alto')],
+];
 /** opções de uma categoria (para peça, só o id; o acabamento é escolhido à parte) */
 export function options(c: Cat): string[] {
   if (c.kind === 'truck') return MODELS.map((m) => m.id);
   if (c.kind === 'engine') return ['0', '1', '2', '3'];
-  if (c.kind === 'part') return [...(c.none ? ['nada'] : []), ...PARTS[c.id as Fit].map((p) => p.id)];
-  return LOOKS[c.id] ?? SHADES;
+  if (c.kind === 'set') return PAINTS.map((p) => p.id);
+  if (c.kind === 'sus') return SUS.map((q) => q[0]);
+  if (c.kind === 'color') return LOOKS[c.id] ?? SHADES;
+  if (c.shop) return [...(c.none ? ['nada'] : []), ...c.shop.items.map((p) => p.id)];
+  return LOOKS[c.id] ?? [];
 }
-/** opção em uso agora */
-export function current(o: Owned, c: Cat): string {
-  if (c.kind === 'truck') return o.m;
-  if (c.kind === 'engine') return String(o.eng);
-  const v = String(o.look[c.id as keyof TruckLook]);
-  return c.kind === 'part' ? v.split('-')[0] : v;
+/** opção em uso agora ('' = nenhuma da lista) */
+export const current = (o: Owned, c: Cat): string => (c.kind === 'truck' ? o.m : c.kind === 'engine' ? String(o.eng) : worn(o.look, c));
+export function worn(l: TruckLook, c: Cat): string {
+  if (c.kind === 'set') return PAINTS.find((p) => Object.entries(p.look).every(([k, v]) => l[k as keyof TruckLook] === v || (k === 'flip' && l.flipK === 'nada')))?.id ?? '';
+  if (c.kind === 'sus') return `${l.susF}/${l.susR}`;
+  const v = String(l[c.id as keyof TruckLook]);
+  return v === 'nenhum' ? 'nada' : c.kind === 'part' ? v.split('-')[0] : v;
 }
 export function priceOf(c: Cat, id: string): number {
   if (c.kind === 'truck') return modelOf(id).price;
   if (c.kind === 'engine') return ENGINE[Number(id)] ?? 0;
-  if (id === 'nada' || id === 'nenhum') return 0;
-  const i = options(c).filter((x) => x !== 'nada' && x !== 'nenhum').indexOf(id);
-  return c.kind === 'color' ? c.price : Math.round((c.price * (1 + 0.45 * Math.max(0, i))) / 100) * 100;
+  if (c.kind === 'set') return PAINTS.find((p) => p.id === id)?.price ?? c.price;
+  if (id === 'nada' || id === '') return 0;
+  if (c.shop && c.kind !== 'color' && c.kind !== 'text') return c.shop.items.find((p) => p.id === id)?.price ?? 0;
+  if (c.kind === 'look') return Math.round((c.price * (1 + 0.45 * Math.max(0, options(c).indexOf(id) - 1))) / 100) * 100;
+  return c.price;
 }
+/** o que fica gravado como dele: a opção, ou a categoria inteira (texto e suspensão) */
+const deed = (c: Cat, id: string): string => `${c.id}:${c.kind === 'text' || c.kind === 'sus' ? '*' : id}`;
 /** já é dele? O que vem no caminhão de fábrica também conta */
 export function owned(s: Slot, c: Cat, id: string): boolean {
-  if (TESTE || id === 'nada' || id === 'nenhum') return true;
+  if (TESTE || id === 'nada' || id === '') return true;
   if (c.kind === 'truck') return s.fleet.some((f) => f.m === id);
   if (c.kind === 'engine') return Number(id) <= mine(s).eng;
-  return s.own.includes(`${c.id}:${id}`) || current(newTruck(modelOf(mine(s).m)), c) === id;
+  return s.own.includes(deed(c, id)) || (c.kind !== 'text' && !priceOf(c, id)) || current(newTruck(modelOf(mine(s).m)), c) === id;
 }
 /** visual com a opção aplicada; mantém o acabamento se a peça nova aceitar (o kit confere) */
 export function dressed(l: TruckLook, c: Cat, id: string, fin = ''): TruckLook {
   if (c.kind === 'truck' || c.kind === 'engine') return l;
-  if (c.kind !== 'part') return { ...l, [c.id]: id };
+  if (c.kind === 'set') return { ...l, ...PAINTS.find((p) => p.id === id)?.look };
+  if (c.kind === 'sus') {
+    const [susF, susR] = id.split('/');
+    return { ...l, susF, susR };
+  }
+  if (id === 'nada') return { ...l, [c.id]: c.id === 'trinket' ? 'nenhum' : id };
   const ok = finsOf(c, id);
-  const was = String(l[c.id as Fit]).split('-');
+  if (!ok.length) return { ...l, [c.id]: id };
+  const was = String(l[c.id as keyof TruckLook]).split('-');
   const f = ok.includes(fin) ? fin : was[0] === id && ok.includes(was[1]) ? was[1] : ok[0];
-  return { ...l, [c.id]: id !== 'nada' && f ? `${id}-${f}` : id };
+  return { ...l, [c.id]: `${id}-${f}` };
 }
 /** acabamentos que a peça aceita (códigos de FIN); o primeiro é o de fábrica */
 export function finsOf(c: Cat, id: string): string[] {
-  if (c.kind !== 'part') return [];
-  const l = PARTS[c.id as Fit].find((p) => p.id === id)?.fin ?? [];
-  return l.map((f) => Object.keys(FIN).find((k) => FIN[k] === f)!);
+  const l = c.kind === 'part' ? c.shop?.items.find((p) => p.id === id)?.fin : null;
+  return (l ?? []).map((f) => Object.keys(FIN).find((k) => FIN[k] === f)!);
 }
 /** tem o modelo, mas todos estão na estrada com motoristas */
 export const away = (s: Slot, m: string): boolean => parked(s, m) < 0 && s.fleet.some((f) => f.m === m);
@@ -197,49 +226,25 @@ export function buy(s: Slot, c: Cat, id: string, fin = ''): boolean {
     mine(s).eng = Number(id);
     return true;
   }
-  if (!has) s.own.push(`${c.id}:${id}`);
+  if (!has) s.own.push(deed(c, id));
   s.look = mine(s).look = dressed(s.look, c, id, fin);
   return true;
 }
 
 /* ------------------------------ nomes ------------------------------ */
-export function catName(id: CatId): string {
-  const n: Record<CatId, string> = {
-    truck: t('ouro.k.truck', 'Caminhões'), engine: t('ouro.k.engine', 'Motor'), body: t('ouro.k.body', 'Pintura'), trim: t('ouro.k.trim', 'Segunda cor'), finish: t('ouro.k.finish', 'Brilho'), livery: t('ouro.k.livery', 'Desenho'),
-    rim: t('ouro.k.rim', 'Rodas'), rimColor: t('ouro.k.rimColor', 'Cor da roda'), tyre: t('ouro.k.tyre', 'Pneus'), grille: t('ouro.k.grille', 'Grade'), parachoque: t('ouro.k.bumper', 'Para-choque'), milha: t('ouro.k.fog', 'Farol de milha'),
-    luzteto: t('ouro.k.roof', 'Luz do teto'), buzina: t('ouro.k.horn', 'Buzina'), antena: t('ouro.k.antenna', 'Antena'), defletor: t('ouro.k.deflector', 'Defletor'), pala: t('ouro.k.visor', 'Pala'), retrovisor: t('ouro.k.mirror', 'Espelhos'),
-    escape: t('ouro.k.exhaust', 'Escapamento'), tanque: t('ouro.k.tank', 'Tanque'), saia: t('ouro.k.skirt', 'Saia'), paralama: t('ouro.k.fender', 'Para-lama'), clima: t('ouro.k.air', 'Climatizador'), steer: t('ouro.k.wheel', 'Volante'),
-    seat: t('ouro.k.seat', 'Cor do banco'), quilt: t('ouro.k.quilt', 'Costura'), stitch: t('ouro.k.thread', 'Cor da linha'), led: t('ouro.k.led', 'Luz de dentro'), trinket: t('ouro.k.trinket', 'Enfeite'),
-  };
-  return n[id];
-}
+export const catName = (id: CatId): string => catOf(id).name();
 export function optName(c: Cat, id: string): string {
-  if (id === 'nada' || id === 'nenhum') return t('ouro.o.none', 'Sem');
+  if (c.kind === 'sus') return SUS.find((q) => q[0] === id)?.[1]() ?? '';
+  if (id === 'nada') return t('ouro.o.none', 'Sem');
   if (c.kind === 'truck') return modelOf(id).name;
   if (c.kind === 'engine') return id === '0' ? t('ouro.o.stock', 'De fábrica') : t('ouro.o.stage', 'Preparo {n}', { n: id });
+  if (c.kind === 'set') return PAINTS.find((p) => p.id === id)?.name() ?? '';
   if (c.kind === 'color') return '';
-  const k = `${c.id}.${id}`;
-  const n: Record<string, string> = {
+  if (c.kind === 'text') return id.replace(/_/g, ' ');
+  if (c.shop) return c.shop.items.find((p) => p.id === id)?.name() ?? id;
+  return ({
     'livery.liso': t('ouro.o.plain', 'Liso'), 'livery.nobre': t('ouro.o.noble', 'Nobre'), 'livery.faixas': t('ouro.o.stripes', 'Faixas'), 'livery.onda': t('ouro.o.wave', 'Onda'), 'livery.chama': t('ouro.o.flame', 'Chamas'), 'livery.lapidado': t('ouro.o.cut', 'Lapidado'),
     'finish.brilho': t('ouro.o.gloss', 'Brilhante'), 'finish.metalica': t('ouro.o.metal', 'Metálica'), 'finish.perola': t('ouro.o.pearl', 'Pérola'), 'finish.fosca': t('ouro.o.matte', 'Fosca'), 'finish.espelho': t('ouro.o.chrome', 'Espelhada'),
-    'rim.aco': t('ouro.o.steel', 'Aço'), 'rim.liga': t('ouro.o.alloy', 'Liga'), 'rim.raiada': t('ouro.o.spoke', 'Raiada'), 'rim.estrela': t('ouro.o.star', 'Estrela'),
-    'tyre.estrada': t('ouro.o.road', 'Estrada'), 'tyre.misto': t('ouro.o.mixed', 'Misto'), 'tyre.barro': t('ouro.o.mud', 'Barro'),
-    'grille.laminas': t('ouro.o.blades', 'Lâminas'), 'grille.colmeia': t('ouro.o.honey', 'Colmeia'), 'grille.barras': t('ouro.o.bars', 'Barras'),
-    'steer.classico': t('ouro.o.classic', 'Clássico'), 'steer.esporte': t('ouro.o.sport', 'Esporte'), 'steer.madeira': t('ouro.o.wood', 'Madeira'),
-    'quilt.liso': t('ouro.o.plain', 'Liso'), 'quilt.gomos': t('ouro.o.ribs', 'Gomos'), 'quilt.losango': t('ouro.o.diamond', 'Losango'),
-    'trinket.pepita': t('ouro.o.nugget', 'Pepita'), 'trinket.pinheiro': t('ouro.o.pine', 'Pinheirinho'), 'trinket.boneco': t('ouro.o.doll', 'Boneco'), 'trinket.bandeirolas': t('ouro.o.flags', 'Bandeirinhas'),
-    'antena.chicote': t('ouro.o.whip', 'Chicote'), 'antena.px': t('ouro.o.cb', 'Rádio'), 'antena.satelite': t('ouro.o.sat', 'Satélite'), 'antena.barbatana': t('ouro.o.fin', 'Barbatana'),
-    'buzina.dupla': t('ouro.o.horn2', 'Dupla'), 'buzina.trio': t('ouro.o.horn3', 'Tripla'), 'buzina.comboio': t('ouro.o.hornT', 'De trem'),
-    'milha.redondo': t('ouro.o.round', 'Redondo'), 'milha.amarelo': t('ouro.o.yellow', 'Amarelo'), 'milha.led': t('ouro.o.led', 'LED'),
-    'parachoque.liso': t('ouro.o.stock', 'De fábrica'), 'parachoque.lamina': t('ouro.o.blade', 'Lâmina'), 'parachoque.quebramato': t('ouro.o.bull', 'Quebra-mato'),
-    'defletor.baixo': t('ouro.o.low', 'Baixo'), 'defletor.alto': t('ouro.o.high', 'Alto'), 'defletor.asa': t('ouro.o.wing', 'Asa'),
-    'escape.curvo': t('ouro.o.curve', 'Curvo'), 'escape.canhao': t('ouro.o.cannon', 'Canhão'), 'escape.lateral': t('ouro.o.side', 'Lateral'),
-    'tanque.aluminio': t('ouro.o.alu', 'Alumínio'), 'tanque.cilindro': t('ouro.o.cyl', 'Cilindro'), 'tanque.caixa': t('ouro.o.box', 'Com caixa'),
-    'saia.lisa': t('ouro.o.plain', 'Liso'), 'saia.luzes': t('ouro.o.lights', 'Com luzes'), 'saia.tubo': t('ouro.o.tube', 'Tubo'),
-    'retrovisor.duplo': t('ouro.o.double', 'Duplo'), 'retrovisor.bracos': t('ouro.o.arms', 'Braço longo'), 'retrovisor.camera': t('ouro.o.cam', 'Câmera'),
-    'clima.caixa': t('ouro.o.boxy', 'Caixa'), 'clima.baixo': t('ouro.o.low', 'Baixo'), 'pala.fume': t('ouro.o.smoke', 'Fumê'), 'pala.longa': t('ouro.o.long', 'Longa'),
-    'luzteto.ambar': t('ouro.o.amber', 'Âmbar'), 'luzteto.barra': t('ouro.o.ledbar', 'Barra de LED'), 'luzteto.farois': t('ouro.o.lamps', 'Faróis'),
-    'paralama.arco': t('ouro.o.stock', 'De fábrica'), 'paralama.gomo': t('ouro.o.each', 'Um por roda'), 'paralama.quarto': t('ouro.o.quarter', 'Curto'),
-  };
-  return n[k] ?? id;
+    'flipK.leve': t('ouro.o.flip1', 'Um pouco'), 'flipK.forte': t('ouro.o.flip2', 'Camaleão'),
+  } as Record<string, string>)[`${c.id}.${id}`] ?? id;
 }

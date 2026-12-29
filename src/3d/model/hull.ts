@@ -251,7 +251,32 @@ export function hull(b: Mb, o: HullOpts): void {
     const id = all.map((p) => b.vert(x, p.y, p.x, s, 0, 0));
     for (const q of tr) s > 0 ? b.tri(id[q[0]], id[q[2]], id[q[1]]) : b.tri(id[q[0]], id[q[1]], id[q[2]]);
   };
-  for (const [sx, wins] of [[1, o.left ?? []], [-1, o.right ?? []]] as [number, P2[][]][]) {
+  // janela que encosta no contorno estraga o recorte: os vértices de fora voltam para dentro com folga
+  const edge = tidy(insets[arcN]);
+  const room = (v: P2): number => {
+    let ins = false;
+    let d = 1e9;
+    for (let i = 0, j = edge.length - 1; i < edge.length; j = i++) {
+      const [ax, ay] = edge[j];
+      const [bx, by] = edge[i];
+      if (ay > v[1] !== by > v[1] && v[0] < ((bx - ax) * (v[1] - ay)) / (by - ay) + ax) ins = !ins;
+      const l = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
+      const k = Math.max(0, Math.min(1, ((v[0] - ax) * (bx - ax) + (v[1] - ay) * (by - ay)) / l));
+      d = Math.min(d, Math.hypot(v[0] - ax - (bx - ax) * k, v[1] - ay - (by - ay) * k));
+    }
+    return ins ? d : -d;
+  };
+  const fit = (w: P2[]): P2[] => {
+    const cx = w.reduce((q, v) => q + v[0], 0) / w.length;
+    const cy = w.reduce((q, v) => q + v[1], 0) / w.length;
+    return w.map((v) => {
+      let k = 1;
+      while (k > 0.5 && room([cx + (v[0] - cx) * k, cy + (v[1] - cy) * k]) < 0.012) k -= 0.02;
+      return [cx + (v[0] - cx) * k, cy + (v[1] - cy) * k] as P2;
+    });
+  };
+  for (const [sx, wins0] of [[1, o.left ?? []], [-1, o.right ?? []]] as [number, P2[][]][]) {
+    const wins = wins0.map(fit);
     b.use(sf, o.color);
     plate(insets[arcN], wins, sx * hw, sx, 'out');
     if (!b.far) {

@@ -1,44 +1,27 @@
-/* CAMINHÃO DO AMIGO — a mesma carroceria do caminhão completo, sem o interior: leve para ter vários na estrada. */
+/* CAMINHÃO DO AMIGO — o mesmo kit do caminhão completo (carroceria, peças, suspensão), sem o interior caro: leve para ter
+ * vários na estrada. */
 import * as THREE from 'three';
-import { newPlate } from '../../model/decals';
-import { cab, chassis, grille, SEMI } from '../../../games/garimpo/models/semi';
-import { solidMat } from '../../model/mats';
-import { part } from '../../model/mb';
-import type { TruckLook } from './look';
-import { PAINT, paintMat } from './paint';
-import { truckWheel } from './tyre';
+import { buildKit } from '../kit';
+import { partsOf, susOf, type TruckLook } from './look';
+import { FLIPS, PAINT, paintMat } from './paint';
+import { Texts } from './plate';
+import { Skins } from '../skin/apply';
 
 export interface Pal {
   root: THREE.Group;
   wheels: { o: THREE.Object3D; steer: boolean }[];
   mat: THREE.Material;
+  skins: Skins;
 }
 export function buildPal(l: TruckLook): Pal {
-  newPlate();
-  const root = new THREE.Group();
   const paint = paintMat();
-  const dress = (o: THREE.Object3D) => {
-    o.traverse((q) => {
-      const k = q as THREE.Mesh;
-      if (k.isMesh && k.material === solidMat()) k.material = paint.mat;
-    });
-    return o;
-  };
-  root.add(dress(part((b) => chassis(b, false), 40)), dress(part((b) => cab(b, PAINT.corpo, false), 40)), dress(part((b) => grille(b, PAINT.corpo, l.grille), 40)));
   paint.body.set(l.body);
   paint.trim.set(l.trim);
   paint.rim.set(l.rimColor);
-  paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish });
-  const wheels = [[SEMI.front, true] as const, ...SEMI.rear.map((z) => [z, false] as const)].flatMap(([z, steer]) =>
-    [1, -1].map((s) => {
-      const o = new THREE.Group();
-      o.position.set(s * (steer ? 1.05 : 0.93), SEMI.r, z);
-      const q = truckWheel(l.tyre, l.rim, !steer, paint.mat);
-      if (s < 0) q.rotation.y = Math.PI;
-      o.add(q);
-      root.add(o);
-      return { o, steer };
-    }),
-  );
-  return { root, wheels, mat: paint.mat };
+  paint.set({ finish: l.finish, livery: l.livery, rimFinish: l.rimFinish, trimFinish: l.trimFinish, flip: l.flip, flipK: FLIPS[l.flipK] });
+  const kit = buildKit({ chassis: l.chassis, parts: partsOf(l), sus: susOf(l) }, { mat: paint.mat, body: PAINT.corpo, trim: PAINT.detalhe });
+  const skins = new Skins(1, paint.mat);
+  skins.set(l.skin, kit.skins, { cab: kit.cab, chassis: kit.chassis });
+  new Texts().set(kit, l.plate, l.sign, l.led);
+  return { root: kit.root, wheels: kit.wheels, mat: paint.mat, skins };
 }

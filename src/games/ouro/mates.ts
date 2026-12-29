@@ -16,6 +16,8 @@ import { Track } from '../../net/smooth';
 import { setLod } from '../garimpo/kit';
 import type { Cargo } from './freight';
 import { buildCart, dye, type Cart } from './loads';
+import type { Skins } from '../../3d/vehicle/skin/apply';
+import { dressCart } from './skin/cart';
 
 const FW = 0.35;
 /** até onde vale o fantasma da saída, e a distância da chegada */
@@ -49,6 +51,7 @@ export class Mate {
   cart: Cart | null = null;
   len = 10.5;
   cargo: Cargo = 'graos';
+  private skins: Skins | null = null;
   tag: THREE.Sprite | null = null;
   spin = 0;
   /** carro de alerta atrás da carga larga do amigo (só desenho: ninguém bate nele) */
@@ -74,7 +77,10 @@ export class Mate {
     this.len = haul.len;
     cart.legs.position.y = 0.42;
     cart.setLoad(1);
-    if (haul.grain) dye(cart, cargo);
+    if (haul.grain) {
+      dye(cart, cargo);
+    }
+    this.skins = dressCart(cart.root, look.skin, null, 1, !haul.grain);
     this.tag = label(this.name);
     scene.add(pal.root, cart.root, this.tag);
     this.vs = -1;
@@ -116,6 +122,8 @@ export class Mate {
   /** posição de desenho a partir da estrada */
   pose(road: Road, dt: number, far: number, lamps: Lamps, cam: THREE.Camera, beat: boolean): void {
     this.dress();
+    this.pal!.skins.sway(dt, this.track.v);
+    this.skins?.sway(dt, this.track.v);
     const { track: t, pal, tag, len: LEN } = this;
     const { cart, rear, lamp } = this.cart!;
     const [lat, rel, art, steer] = t.x;
@@ -191,6 +199,8 @@ export class Mate {
     const done = new Set<THREE.Material>();
     for (const [, , b] of this.mats) if (!done.has(b)) (done.add(b), b.dispose());
     this.pal.mat.dispose();
+    this.pal.skins.dispose();
+    this.skins?.dispose();
     this.tag!.material.map?.dispose();
     this.tag!.material.dispose();
     this.mats.length = 0;

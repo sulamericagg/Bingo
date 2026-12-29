@@ -10,6 +10,7 @@ import type { Hauler } from '../../../../3d/vehicle/custom/hauler';
 import { t } from '../../../../i18n';
 import { snap } from '../../photo';
 import { wearOf } from '../../wear';
+import { doorOf } from '../firm';
 import { truckPic } from '../parts3d';
 import { repairCost, spareCost } from '../staff';
 import { addTruck, away, mine, modelOf, MODELS, newTruck, parked, statsOf, TOP, type Owned } from '../trucks';
@@ -38,6 +39,7 @@ export function openDealer(d: Desk, truck: Hauler, onClose?: () => void): { clos
     garage.over = null;
     root.classList.remove('od-on');
     truck.apply(s.look);
+    truck.skins.brand(doorOf(s, d.firm));
     truck.paint.grime(mine(s).dirt ?? 0);
     hall.leave(garage.scene);
     hall.dispose();
@@ -212,6 +214,8 @@ export function openDealer(d: Desk, truck: Hauler, onClose?: () => void): { clos
   pad.addEventListener('wheel', (e) => (e.preventDefault(), hall.pinch(e.deltaY > 0 ? 1.06 : 0.94)), { passive: false });
 
   pick = Math.max(0, MODELS.findIndex((x) => x.id === mine(s).m));
+  // caminhão da loja não tem o nome de ninguém na porta
+  truck.skins.brand(null);
   garage.leave(hall.scene);
   hall.enter();
   garage.over = { hall, render: (W, H, dt) => (place(), hall.render(W, H, dt)) };

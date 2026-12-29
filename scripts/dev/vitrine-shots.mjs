@@ -26,12 +26,12 @@ try {
     let i;
     try { i = await p.evaluate((n) => window.__v.make(n), nome); } catch (e) { console.log(nome, 'FALHOU', e.message.slice(0, 500)); continue; }
     console.log(nome, JSON.stringify(i));
-    const v = [];
+    const v = [], F = nome.startsWith('jangada') ? Math.PI : 0;
     const tiro = (y, a, w, h, o) => p.evaluate(([y, a, w, h, o]) => window.__v.shot(y, a, w, h, o), [y, a, w, h, o ?? {}]);
-    v.push(await tiro(0.75, 0.22, W, H), await tiro(Math.PI + 0.7, 0.3, W, H), process.env.NOITE ? await tiro(Math.PI + 0.35, 0.16, W, H, { night: 1 }) : await tiro(1.57, 0.06, W, H, { zoom: 1 }));
-    v.push(await tiro(0.75, 0.22, W / 2, H, { lvl: 1 }), await tiro(0.75, 0.22, W / 2, H, { lvl: 2 }));
+    v.push(await tiro(F + 0.6, 0.35, W, H), await tiro(F + Math.PI + 0.7, 0.3, W, H), process.env.NOITE ? await tiro(Math.PI + 0.35, 0.16, W, H, { night: 1 }) : await tiro(F || 1.57, F ? 0.18 : 0.06, W, H, { zoom: F ? 1.25 : 1 }));
+    v.push(await tiro(F + 0.6, 0.35, W / 2, H, { lvl: 1 }), await tiro(F + 0.6, 0.35, W / 2, H, { lvl: 2 }));
     const k = (n) => (n[0] >= 1000 ? (n[0] / 1000).toFixed(1) + ' mil' : n[0]) + ' tri · ' + n[1] + ' ch';
-    const T = [`${nome} · ${k(i.niv[0])} · ${i.s.join(' × ')} m`, 'costas', process.env.NOITE ? 'noite' : 'lado', `médio · ${k(i.niv[1])}`, `longe · ${k(i.niv[2])}`];
+    const T = [`${nome} · ${k(i.niv[0])} · ${i.s.join(' × ')} m`, 'costas', F ? 'frente' : process.env.NOITE ? 'noite' : 'lado', `médio · ${k(i.niv[1])}`, `longe · ${k(i.niv[2])}`];
     await q.setContent(`<style>body{margin:0;background:#111;width:${W * 2}px;font:600 20px sans-serif;color:#fff}div{position:relative;float:left}img{display:block}b{position:absolute;left:10px;top:8px;text-shadow:0 1px 4px #000,0 0 2px #000}</style>` + v.map((u, j) => `<div><img src="${u}"><b>${T[j]}</b></div>`).join(''));
     await q.waitForTimeout(250);
     await q.screenshot({ path: `${out}/${nome.replace(':', '-')}.jpg`, type: 'jpeg', quality: 90 });

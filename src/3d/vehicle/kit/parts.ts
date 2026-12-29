@@ -7,6 +7,7 @@ import { wing } from '../../model/auto';
 import { clamp, mix, type Mb, rpoly, rrect, type P2, type P3 } from '../../model/mb';
 import { S } from '../../model/mats';
 import { K } from '../../model/parts';
+import type { Spot, Surf } from '../skin/surf';
 import type { Finish, Slot } from './spec';
 
 export interface Lamp {
@@ -22,6 +23,8 @@ export interface Ctx {
   body: number;
   trim: number;
   lamps: Lamp[] | null;
+  /** superfícies que aceitam adesivo (nulo nos níveis de longe) */
+  skins?: Spot[] | null;
 }
 /** curva da frente do caminhão vista de cima */
 export interface Front {
@@ -66,6 +69,18 @@ const chrome = (b: Mb) => b.use(S.chrome, K.chrome);
 const dark = (b: Mb) => b.use(S.plastic, 0x121416);
 function note(b: Mb, c: Ctx, kind: Lamp['kind'], x: number, y: number, z: number, r: number, color: number, d: P3 = [0, 0, 1]): void {
   c.lamps?.push({ kind, p: b.mark(x, y, z), d: b.mark(d[0], d[1], d[2], 0), r, color });
+}
+
+/** área que aceita adesivo: centro, largura e altura (m), virada para +z local; `deep` = projeta em chapa curva (skin/surf.ts) */
+export function spot(b: Mb, c: Ctx, surf: Surf, w: number, h: number, x: number, y: number, z: number, ry = 0, rx = 0, deep = 0): void {
+  // primeiro inclina com a chapa, depois vira para fora (duas voltas separadas: a ordem dos giros não depende de quem usou antes)
+  if (c.skins) b.at(x, y, z, () => b.at(0, 0, 0, () => c.skins!.push({ surf, p: b.mark(0, 0, 0), up: b.mark(0, 1, 0, 0), out: b.mark(0, 0, 1, 0), w, h, deep, cab: false }), 0, ry), rx);
+}
+
+/** igual, para vidro curvo: `f(u, v)` = ponto da superfície, u da esquerda para a direita de quem olha, v de baixo para cima */
+export function spotSheet(b: Mb, c: Ctx, surf: Surf, w: number, h: number, f: (u: number, v: number) => P3): void {
+  const grid = Array.from({ length: 21 }, (_, i) => Array.from({ length: 4 }, (_, j) => b.mark(...f(i / 20, j / 3))));
+  c.skins?.push({ surf, p: grid[10][1], up: b.mark(0, 1, 0, 0), out: b.mark(0, 0, 1, 0), w, h, deep: 0, cab: false, grid });
 }
 
 /** farol redondo de carcaça funda, refletor em gomos, lente com estrias; aponta para +z */
@@ -343,6 +358,53 @@ const parachoque: Record<string, Draw> = {
       b.use(S.paint, 0xb3261a).tube([[-0.034, 0.01, 0.02], [-0.04, -0.03, 0.04], [0, -0.085, 0.055], [0.04, -0.03, 0.04], [0.034, 0.01, 0.02]], 0.012, 8, 5);
       b.use(S.steel, K.steel).cyl(0.011, 0.1, 'x', 0, 0.012, 0.02, 10, 0.003);
     }));
+  },
+};
+/** proteção tubular presa por fora do para-choque, qualquer que seja ele */
+const legs = (b: Mb, k: Socket, x: number, y0: number, y1: number, d: number): void => {
+  const F = k.front!;
+  const q = along(F, (0.66 * x) / (F.hw - F.rc));
+  b.both(() => b.tube([[q.x, y0 - 0.02, q.z - 0.05], [q.x + q.nx * d * 0.6, y0, q.z + q.nz * d * 0.6], [q.x + q.nx * d, y0 + 0.07, q.z + q.nz * d], [q.x + q.nx * d, y1 - 0.06, q.z + q.nz * d], [q.x + q.nx * d * 0.7, y1, q.z + q.nz * d * 0.7]], 0.027, 12, 5));
+};
+const guarda: Record<string, Draw> = {
+  baixa(b, k, z, f, c) {
+    const F = k.front!;
+    const y = k.at[1] - 0.02;
+    fin(b, f, c);
+    hoop(b, F, y, 0.15, 0.66 * z, 0.034);
+    hoop(b, F, y + 0.13, 0.15, 0.6 * z, 0.024);
+    b.both(() => { const e = along(F, 0.66 * z); const g = along(F, 0.6 * z); b.tube([[e.x + e.nx * 0.15, y, e.z + e.nz * 0.15], [e.x + e.nx * 0.1 + 0.02, y + 0.05, e.z + e.nz * 0.1 - 0.02], [g.x + g.nx * 0.15, y + 0.13, g.z + g.nz * 0.15]], 0.026, 10, 4); });
+    dark(b);
+    b.both(() => { for (const s of [0.2, 0.46]) { const q = along(F, s * z); b.bar([q.x, y + 0.06, q.z - 0.02], [q.x + q.nx * 0.15, y + 0.02, q.z + q.nz * 0.15], 0.02, 8); } });
+  },
+  alta(b, k, z, f, c) {
+    const F = k.front!;
+    const y0 = k.at[1] + 0.06;
+    const y1 = k.at[1] + k.h! + 0.5 * z;
+    const d = 0.17;
+    fin(b, f, c);
+    legs(b, k, 0.5 * z, y0, y1, d);
+    hoop(b, F, y1 - 0.06, d, 0.36 * z, 0.027);
+    hoop(b, F, y0 + 0.1, d, 0.36 * z, 0.027);
+    for (let i = 1; i < 4; i++) hoop(b, F, mix(y0 + 0.1, y1 - 0.06, i / 4), d, 0.35 * z, 0.015);
+    b.both(() => { const a = along(F, 0.36 * z); const e = along(F, 0.7 * z); b.tube([[a.x + a.nx * d, y0 + k.h! * 0.75, a.z + a.nz * d], [(a.x + e.x) / 2, y0 + k.h! * 0.8, a.z + a.nz * d - 0.02], [e.x + e.nx * 0.12, y0 + k.h! * 0.62, e.z + e.nz * 0.12], [e.x + e.nx * 0.1, y0 + 0.1, e.z + e.nz * 0.1], [a.x + a.nx * d, y0 + 0.08, a.z + a.nz * d]], 0.022, 10, 5); });
+    dark(b).box(0.42, 0.11, 0.01, 0, y0 + 0.32, along(F, 0).z + d + 0.012, 0.004);
+  },
+  faroleira(b, k, z, f, c) {
+    const F = k.front!;
+    const y0 = k.at[1] + 0.06;
+    const y1 = k.at[1] + k.h! + 0.16 * z;
+    fin(b, f, c);
+    legs(b, k, 0.42 * z, y0, y1, 0.16);
+    hoop(b, F, y1 - 0.08, 0.16, 0.5 * z, 0.026);
+    hoop(b, F, y0 + 0.08, 0.16, 0.3 * z, 0.022);
+    b.both(() => {
+      for (const s of [0.12, 0.37]) {
+        const q = along(F, s * z);
+        b.at(q.x + q.nx * 0.18, y1 + 0.045, q.z + q.nz * 0.18, () => roundLamp(b, c, 0.085, f, { grid: true }), 0, Math.atan2(q.nx, q.nz) * 0.4);
+        chrome(b).cyl(0.012, 0.06, 'y', q.x + q.nx * 0.16, y1 - 0.045, q.z + q.nz * 0.16, 10, 0.003);
+      }
+    });
   },
 };
 const spread = (b: Mb, k: Socket, xs: number[], d: number, fn: () => void): void => {
@@ -799,10 +861,11 @@ const retrovisor: Record<string, Draw> = {
 };
 
 /* ------------------------------ para-lamas traseiros ------------------------------ */
-const flap = (b: Mb, z: number, r: number, x: number): void => {
+const flap = (b: Mb, c: Ctx, z: number, r: number, x: number): void => {
   b.use(S.rubber, 0x17181a).box(0.52, r * 0.98, 0.016, x, r * 0.86, z, 0.005, 0.04);
   chrome(b).box(0.52, 0.05, 0.012, x, r * 0.42, z - 0.028, 0.004, 0.04);
   b.decal('gearW', 0.22, 0.22, x, r * 0.92, z - 0.012, Math.PI, 0.04);
+  spot(b, c, 'barro', 0.5, r * 0.96, x, r * 0.86, z - 0.0135, Math.PI, 0.04);
 };
 const PERFIL: P2[] = [[-0.27, 0], [0, 0.006], [0.24, 0], [0.285, -0.014], [0.295, -0.05]];
 const paralama: Record<string, Draw> = {
@@ -817,7 +880,7 @@ const paralama: Record<string, Draw> = {
       wing(b, [[a + R + 0.1, r * 1.12], [a + R + 0.03, r * 1.62], [a + R * 0.68, h - 0.05], [a, h + 0.005], ...(a - e > 0.1 ? [[(a + e) / 2, h + 0.01] as P2, [e, h + 0.005] as P2] : []), [e - R * 0.68, h - 0.05], [e - R - 0.03, r * 1.62], [e - R - 0.1, r * 1.12]], PERFIL.map(([x, d]) => [k.at[0] + x * k.w!, d]), { sub: 4, two: 0.012 });
       b.use(S.paintMatte, 0x1d1f22);
       for (const q of k.axles!) b.box(0.32, 0.04, 0.05, k.at[0] - 0.36, h - 0.06, q, 0.008);
-      flap(b, e - R - 0.14, r, k.at[0]);
+      flap(b, c, e - R - 0.14, r, k.at[0]);
     });
   },
   gomo(b, k, _z, f, c) {
@@ -830,7 +893,7 @@ const paralama: Record<string, Draw> = {
         fin(b, f, c);
         wing(b, Array.from({ length: 11 }, (_, i) => { const t = mix(0.12, Math.PI - 0.12, i / 10); return [q + Math.cos(t) * R, r + Math.sin(t) * R] as P2; }), PERFIL.map(([x, d]) => [k.at[0] + x * k.w!, d]), { sub: 2, two: 0.01 });
         b.use(S.iron, 0x2a2d31).bar([k.at[0] - 0.5, r + R * 0.7, q], [k.at[0] - 0.1, r + R - 0.01, q], 0.02, 8);
-        if (j === n - 1 || n === 1) flap(b, Math.min(...k.axles!) - r * 1.2 - 0.1, r, k.at[0]);
+        if (j === n - 1 || n === 1) flap(b, c, Math.min(...k.axles!) - r * 1.2 - 0.1, r, k.at[0]);
       });
     });
   },
@@ -842,11 +905,11 @@ const paralama: Record<string, Draw> = {
       fin(b, f, c);
       wing(b, Array.from({ length: 8 }, (_, i) => { const t = mix(0.05, 1.45, i / 7); return [a + Math.cos(t) * R, r + Math.sin(t) * R] as P2; }), PERFIL.map(([x, d]) => [k.at[0] + x * k.w!, d]), { sub: 3, two: 0.012 });
       chrome(b).tube([[k.at[0] - 0.5, r * 1.6, a + R * 0.7], [k.at[0], r * 1.62, a + R * 0.72], [k.at[0] + 0.1, r * 1.62, a + R * 0.76]], 0.018, 8, 3);
-      flap(b, Math.min(...k.axles!) - r * 1.2 - 0.12, r, k.at[0]);
+      flap(b, c, Math.min(...k.axles!) - r * 1.2 - 0.12, r, k.at[0]);
     });
   },
 };
 
-export const DRAW: Partial<Record<Slot, Record<string, Draw>>> = { antena, buzina, milha, parachoque, defletor, escape, tanque, saia, retrovisor, clima, pala, grade, luzteto, paralama };
+export const DRAW: Partial<Record<Slot, Record<string, Draw>>> = { antena, buzina, milha, parachoque, defletor, escape, tanque, saia, retrovisor, clima, pala, grade, luzteto, paralama, guarda };
 /** peças que já desenham no referencial do caminhão (acompanham a curva da frente ou os eixos) */
-export const WORLD: ReadonlySet<Slot> = new Set<Slot>(['milha', 'parachoque', 'pala', 'grade', 'defletor', 'luzteto', 'saia', 'paralama']);
+export const WORLD: ReadonlySet<Slot> = new Set<Slot>(['milha', 'parachoque', 'pala', 'grade', 'defletor', 'luzteto', 'saia', 'paralama', 'guarda']);

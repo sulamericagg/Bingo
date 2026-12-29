@@ -20,7 +20,7 @@ import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { TRUCK_ENGINE, Driveline } from '../../3d/vehicle/driveline';
 import { cargoName } from './company/cargo3d';
-import { drawDoor, drawLogo, firmOf, logoSvg } from './company/firm';
+import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
 import { openFirmMake, type FirmMake } from './company/firm-make';
 import { Office } from './company/screen';
 import { mine, modelOf, MODELS, statsOf, thirst } from './company/trucks';
@@ -267,9 +267,8 @@ export class Ouro implements MiniGameHandle {
     this.drive.fuel = (s as Slot & { fuel?: number }).fuel ?? 1;
     const firm = firmOf(s, this.file.slots.indexOf(s));
     if (s.firm) this.drive.home = { town: firm.home, sign: { name: firm.name, color: parseInt(firm.color.slice(1), 16), mark: (x, cx, cy, r) => drawLogo(x, firm.logo, firm.color, cx, cy, r) } };
-    // nome e selo nas portas; `skins` chega com os adesivos (src/3d/vehicle/skin)
-    const door = s.firm ? (x: CanvasRenderingContext2D, w: number, h: number) => drawDoor(x, w, h, firm) : null;
-    (this.drive.truck as { skins?: { brand?(f: typeof door): void } }).skins?.brand?.(door);
+    // nome e selo nas portas do caminhão
+    this.drive.truck.skins.brand(doorOf(s, firm.name));
     this.drive.onHit = (k) => {
       if (k > 0.45) sfx.crash();
       else sfx.bump();
@@ -585,7 +584,7 @@ export class Ouro implements MiniGameHandle {
     this.waitEl?.remove();
     this.waitEl = null;
     this.office?.close();
-    d.truck.apply(this.sv!.look);
+    d.wear(this.sv!.look);
     this.job = j;
     this.sec = 0;
     const { net } = this;
@@ -1050,19 +1049,19 @@ export class Ouro implements MiniGameHandle {
     this.swap(s, 'warning');
   }
   /** dois apitinhos quando o radar aparece, e outros dois se chegar perto acima do limite */
-  private seen = '';
+  private spot = '';
   private beepT = 0;
   private beep(dt: number): void {
     const d = this.drive!;
     const a = d.phone.mode !== 2 ? d.alert : null;
     if (this.beepT > 0 && (this.beepT -= dt) <= 0) sfx.ding();
     if (!a || a.kind !== 'radar' || a.m > 500) {
-      if (!a) this.seen = '';
+      if (!a) this.spot = '';
       return;
     }
     const k = a.over && a.m < 220 ? 'perto' : 'longe';
-    if (this.seen === 'perto' || this.seen === k) return;
-    this.seen = k;
+    if (this.spot === 'perto' || this.spot === k) return;
+    this.spot = k;
     sfx.ding();
     this.beepT = 0.18;
   }

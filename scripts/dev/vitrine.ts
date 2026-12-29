@@ -38,6 +38,17 @@ const GRUPOS: Record<string, (id: string) => Promise<Item>> = {
     if (id === 'picape') return { o: (await import('../../src/games/garimpo/models/pickup')).buildPickup().body };
     return { o: (await import('../../src/games/garimpo/models/truck')).buildTruck().body };
   },
+  async jangada(id) {
+    const { buildProp } = await import('../../src/games/jangada/props');
+    const [k, lv] = id.split('-');
+    const p = buildProp(k as 'chest', +(lv ?? 1));
+    if (lv === 'aberto' && p.lid) p.lid.rotation.x = -1.7;
+    const base = new THREE.Group();
+    const { foundationGeo, MAT } = await import('../../src/games/jangada/models');
+    for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) { const f = new THREE.Mesh(foundationGeo(Math.abs(x * 7 + z * 13) % 11, x, z), MAT.wood); f.position.set(x * 1.5, 0, z * 1.5); f.userData.piso = true; base.add(f); }
+    base.add(p.root);
+    return { o: p.root, base };
+  },
 };
 setLod(0);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -88,7 +99,7 @@ const conta = (o: THREE.Object3D) => {
     sc.updateMatrixWorld(true);
     const niv = [0, 1, 2].map((l) => { nivel(it!.o, l); return conta(it!.o); });
     nivel(top, 0);
-    const caixa = (o: THREE.Object3D) => { const b = new THREE.Box3(); const w = (q: THREE.Object3D) => { if (!q.visible) return; if ((q as THREE.Mesh).isMesh) { const g = new THREE.Box3().setFromObject(q, true); b.union(g); } else q.children.forEach(w); }; w(o); return b; };
+    const caixa = (o: THREE.Object3D) => { const b = new THREE.Box3(); const w = (q: THREE.Object3D) => { if (!q.visible || q.userData.piso) return; if ((q as THREE.Mesh).isMesh) { const g = new THREE.Box3().setFromObject(q, true); b.union(g); } else q.children.forEach(w); }; w(o); return b; };
     box.copy(caixa(it.o));
     const s = box.getSize(size).toArray().map((v) => +v.toFixed(2));
     if (it.base) { const b2 = caixa(it.base); box.min.y = Math.min(b2.min.y, box.min.y); }

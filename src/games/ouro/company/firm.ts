@@ -123,3 +123,8 @@ export function firmOf(s: Slot | null, i: number): Firm {
     color: f && /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : COLORS[0],
   };
 }
+/** o que vai nas portas (`truck.skins.brand`); nulo na transportadora antiga, que não tem logotipo */
+export const doorOf = (s: Slot, name: string): ((x: CanvasRenderingContext2D, w: number, h: number) => void) | null => {
+  const f = s.firm;
+  return f ? (x, w, h) => drawDoor(x, w, h, { ...f, name }) : null;
+};

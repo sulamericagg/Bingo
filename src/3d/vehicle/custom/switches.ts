@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { createWetGlass, type GfxQ, type Sky, type WetGlass } from '../../gfx';
 import type { Mb, P3 } from '../../model/mb';
 import { interiorPart, NAV } from './interior';
+import { smooth } from './soft';
 import { tr } from './trim';
 
 export type Piece = 'radio' | 'hazard' | 'air' | 'lamp' | 'key' | 'window' | 'hand' | 'ret' | 'blink' | 'wiper' | 'horn' | 'nav' | 'glass' | 'phone';
@@ -67,22 +68,45 @@ const keyPart = (b: Mb): void => {
   b.use(tr('liso', 'direto', 0.16, 1), 0xd5dade).lathe([[0.017, 0], [0.0165, 0.007], [0.0075, 0.0075], [0, 0.0072]], 'z', 0, 0, 0, 28);
   b.use(tr('liso', 'direto', 0.2, 1), 0xb9bfc5).box(0.004, 0.013, 0.016, 0, 0, 0.014, 0.001);
   b.use(tr('plastico'), 0x1a1c20).box(0.011, 0.034, 0.026, 0, 0, 0.03, 0.005);
-  // chaveiro pendurado: argola e plaquinha
-  b.use(tr('liso', 'direto', 0.16, 1), 0xd5dade).tube(Array.from({ length: 13 }, (_, i): P3 => [Math.sin((i / 12) * 6.2832) * 0.007, -0.023 + Math.cos((i / 12) * 6.2832) * 0.007, 0.036]), 0.0013, 6, 1);
-  b.use(tr('couro'), 0xb8622a).box(0.013, 0.024, 0.004, 0, -0.042, 0.036, 0.003);
 };
 const rocker = (col: number, w: number) => (b: Mb): void => {
   if (b.far) return;
   b.edge = 0;
   b.use(tr('plastico'), col).box(w, 0.05, 0.016, 0, 0, 0.002, 0.005);
 };
-/** alavanca que passa do aro do volante, com a pá visível (s = +1 esquerda) */
-const stalk = (s: number) => (b: Mb): void => {
+/** ponta de cada alavanca a partir da coluna: seta (esquerda), limpador e, embaixo dele, o freio motor */
+const TIP: Record<'blink' | 'wiper' | 'brake', P3> = { blink: [0.176, 0.082, -0.026], wiper: [-0.176, 0.082, -0.026], brake: [-0.172, -0.012, -0.03] };
+/** alavanca de borracha fosca: gola, haste curva, punho com anel giratório e desenho aceso virado para o motorista */
+const stalk = (k: keyof typeof TIP) => (b: Mb): void => {
   if (b.far) return;
   b.edge = 0;
-  b.use(tr('plastico'), 0x1b1d21).tube([[0, 0, 0], [s * 0.08, 0.012, -0.012], [s * 0.2, 0.03, -0.02]], 0.0085, 12, 5);
-  b.use(tr('plastico'), 0x2a2d32).tube([[s * 0.185, 0.028, -0.019], [s * 0.245, 0.037, -0.022]], 0.0135, 14, 1);
-  b.use(tr('liso', 'direto', 0.5), 0xe9eef2, 0.45).box(0.028, 0.004, 0.002, s * 0.215, 0.034, -0.0345, 0.0005);
+  const [x, y, z] = TIP[k];
+  const s = Math.sign(x);
+  const p = (t: number): P3 => [s * 0.03 + (x - s * 0.03) * t, y * t ** 1.4, z * t];
+  b.use(tr('plastico', 'direto', 0.8), 0x0e0f11).ball(0.019, s * 0.034, 0.002, 0, 14, 1, 1, 1);
+  b.use(tr('plastico', 'direto', 0.7), 0x1d2023).tube([p(0), p(0.3), p(0.55), p(0.66)], 0.0078, 12, 4);
+  const a = Math.atan2(p(1)[1] - p(0.6)[1], p(1)[0] - p(0.6)[0]);
+  // punho achatado, com barriga
+  const g = p(0.8);
+  b.at(g[0], g[1], g[2], () => {
+    b.use(tr('plastico', 'direto', 0.62), 0x26292d);
+    smooth(b, (u, v) => {
+      const q = v * 6.2832;
+      const w = Math.sin(Math.min(1, u * 5) * 1.57) * Math.sin(Math.min(1, (1 - u) * 5) * 1.57);
+      return [(u - 0.5) * 0.074, Math.cos(q) * 0.0125 * (0.55 + 0.45 * w) * (0.9 + 0.2 * u), Math.sin(q) * 0.0098 * (0.55 + 0.45 * w)];
+    }, 14, 16, false, true);
+    b.use(tr('escovado', 'raio', 0.45, 0.8), 0xffffff).cyl(0.0121, 0.0035, 'x', -0.017, 0, 0, 18, 0.001);
+    b.use(tr('plastico', 'direto', 0.8), 0x141619).cyl(0.0134, 0.012, 'x', 0.031, 0, 0, 18, 0.002);
+    // desenho na face de cima, virada para o motorista (−z)
+    b.use(tr('liso', 'direto', 0.6), 0xe4eaef, 0.5);
+    const Z = -0.0102;
+    const f = s < 0 ? -1 : 1;
+    if (k === 'blink') for (const e of [1, -1]) b.box(0.0075, 0.0014, 0.0004, 0.006 * f + e * 0.006, 0, Z, 0).box(0.005, 0.0014, 0.0004, 0.006 * f + e * 0.0085, 0.0014, Z, 0, 0, 0, -e * 0.75).box(0.005, 0.0014, 0.0004, 0.006 * f + e * 0.0085, -0.0014, Z, 0, 0, 0, e * 0.75);
+    else if (k === 'wiper') {
+      for (let i = 0; i < 5; i++) { const q = -0.7 + i * 0.35; b.box(0.0036, 0.0011, 0.0004, 0.006 * f + Math.sin(q) * 0.0085, Math.cos(q) * 0.0085 - 0.005, Z, 0, 0, 0, -q); }
+      b.box(0.0085, 0.0011, 0.0004, 0.006 * f + 0.002, -0.001, Z, 0, 0, 0, 1);
+    } else for (let i = 0; i < 4; i++) b.box(0.0022, 0.0024 + i * 0.0014, 0.0004, 0.006 * f + (i - 1.5) * 0.0046, 0, Z, 0);
+  }, 0, 0, a);
 };
 export class Switches {
   readonly root = new THREE.Group();
@@ -90,6 +114,8 @@ export class Switches {
   readonly parts: THREE.Object3D[] = [];
   private p = {} as Record<Piece, THREE.Object3D>;
   private spin = {} as Record<Piece, THREE.Object3D>;
+  /** alavanca do freio motor: desce um dente por nível */
+  private brake: THREE.Object3D;
   private icons: THREE.Mesh;
   private col: THREE.BufferAttribute;
   private seen: Partial<Record<Piece, THREE.Color>> = {};
@@ -138,11 +164,18 @@ export class Switches {
     this.icons = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.icons.visible = false;
     deck.add(this.icons);
-    put('blink', interiorPart(stalk(1), mat), this.root, wheel[0] + 0.05, wheel[1] - 0.02, wheel[2] + 0.055);
-    put('wiper', interiorPart(stalk(-1), mat), this.root, wheel[0] - 0.05, wheel[1] - 0.02, wheel[2] + 0.055);
+    const [cx, cy, cz] = [wheel[0], wheel[1] - 0.03, wheel[2] + 0.062];
+    put('blink', interiorPart(stalk('blink'), mat), this.root, cx, cy, cz);
+    put('wiper', interiorPart(stalk('wiper'), mat), this.root, cx, cy, cz);
+    this.brake = interiorPart(stalk('brake'), mat);
+    put(null, this.brake, this.root, cx, cy, cz);
     this.mark('horn', wheel[0], wheel[1], wheel[2] - 0.05, this.root);
     this.mark('nav', 0, 0, 0, deck);
     this.mark('glass', 1.19, 2.72, 5.02, this.root);
+  }
+  /** pendura o chaveiro na chave (gira com ela) */
+  hang(o: THREE.Object3D): void {
+    this.spin.key.add(o);
   }
   /** ponto que responde ao toque sem peça própria (tela, vidro, telefone) */
   mark(n: Piece, x: number, y: number, z: number, to: THREE.Object3D): void {
@@ -177,8 +210,8 @@ export class Switches {
   }
   /** ponto da peça que o dedo procura e a mão alcança */
   private tip(n: Piece, out: THREE.Vector3): THREE.Vector3 {
-    const s = n === 'blink' ? 0.215 : n === 'wiper' ? -0.215 : 0;
-    return this.p[n].localToWorld(out.set(s, s ? 0.034 : 0, n === 'nav' || n === 'horn' || n === 'glass' || n === 'phone' ? 0 : 0.02));
+    if (n === 'blink' || n === 'wiper') return this.p[n].localToWorld(out.set(...TIP[n]));
+    return this.p[n].localToWorld(out.set(0, 0, n === 'nav' || n === 'horn' || n === 'glass' || n === 'phone' ? 0 : 0.02));
   }
   /** peça mais perto do dedo; `up` = tocou acima do meio dela */
   pick(cam: THREE.Camera, W: number, H: number, x: number, y: number): { n: Piece; up: boolean } | null {
@@ -207,6 +240,7 @@ export class Switches {
     S.air.rotation.z = go('air', q.air ? -1.2 : 1.2);
     S.lamp.rotation.z = go('lamp', q.lamp ? -0.8 : 0.8);
     S.ret.rotation.z = go('ret', 1.2 - q.ret * 0.8);
+    this.brake.rotation.z = go('brake', q.ret * 0.075);
     S.key.rotation.z = go('key', q.key ? -0.9 : 0.35, 11);
     S.hazard.position.z = go('hazard', q.hazard ? -0.006 : 0, 24);
     S.hand.position.z = go('hand', q.hand ? 0.012 : 0, 20);
