@@ -143,15 +143,15 @@ export function chao(b: Mb, qs: Quadra[], ru: Ruas): void {
         }
         // remendos do asfalto
         if (!b.lo)
-          for (let i = 0; i < 2; i++) {
-            const u = a + 5 + rnd(i * 7 + k * 13 + e) * Math.max(1, c - a - 10);
+          for (let i = 0; i < (rnd(k * 31 + e * 1.7 + (eixo === 'x' ? 4 : 9)) > 0.55 ? 1 : 0); i++) {
+            const u = a + 5 + rnd(i * 7 + k * 13 + e * 2.3 + (eixo === 'x' ? 0 : 57)) * Math.max(1, c - a - 10);
             if (!det(u)) continue;
             const w = (rnd(i + k * 5 + e * 3) - 0.5) * hw * 1.2;
-            b.use(KS.asphalt, tone(0x4b4a48, 0.72));
+            b.use(KS.asphalt, tone(0x4b4a48, 0.87));
             const p: P2[] = [];
             for (let j = 0; j < 10; j++) {
               const an = (j / 10) * Math.PI * 2;
-              const rr = (0.55 + 0.25 * rnd(j + i * 11 + k)) * (1 + 0.4 * Math.abs(Math.cos(an)));
+              const rr = (0.5 + 0.35 * rnd(j + k * 11 + e * 3.1)) * (1 + 0.4 * Math.abs(Math.cos(an)));
               const uu = u + Math.cos(an) * rr * 1.5;
               const ww = w + Math.sin(an) * rr;
               p.push(eixo === 'x' ? [uu, e + ww] : [e - ww, uu]);
