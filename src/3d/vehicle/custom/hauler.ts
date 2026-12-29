@@ -8,7 +8,6 @@ import { MARCA } from '../../model/marca';
 import { Windshield } from '../../gfx/windshield';
 import { Cockpit, Screen, drawMap } from '../../../games/garimpo/models/cockpit';
 import { SCREEN, SEMI } from '../../../games/garimpo/models/semi';
-import { hood } from '../../../games/garimpo/models/truck';
 import { lod, setLod } from '../../model/level';
 import { S, solidMat } from '../../model/mats';
 import { buildKit, CHASSIS, type Kit, susPose } from '../kit';

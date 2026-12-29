@@ -7,7 +7,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
-import type { Jogo } from '../../games/ouro/mapa';
+import type { Jogo } from '../../games/ouro/trajeto';
 import type { EmitOpts, Emitter, ParticleKind } from '../../3d/gfx/particles';
 import { S, solidMat } from '../../3d/model/mats';
 import { geom, type Mb } from '../../3d/model/mb';

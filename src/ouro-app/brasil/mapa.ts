@@ -2,7 +2,8 @@
  *  MAPA DO BRASIL NO JOGO — o encaixe que o Ouro Truck conhece (src/games/ouro/mapa.ts): cidades, distâncias e a
  *  viagem aberta com estrada, placas, trevos, casas e bichos.
  * ============================================================ */
-import type { Jogo, Mapa, Trajeto } from '../../games/ouro/mapa';
+import type { Mapa } from '../../games/ouro/mapa';
+import type { Jogo, Trajeto } from '../../games/ouro/trajeto';
 import { PECA } from '../../3d/road/look';
 import { Acontece } from './acontece';
 import { CASAS, malhaCasa } from './casario';

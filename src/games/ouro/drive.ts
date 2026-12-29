@@ -37,7 +37,8 @@ import { motor } from '../garimpo/sound';
 import { CARGO, TOWNS, type Job } from './freight';
 import { buildCart, dye, haulOf, type Cart, type Haul } from './loads';
 import type { Mates } from './mates';
-import { mapa, type Trajeto } from './mapa';
+import { mapa } from './mapa';
+import type { Trajeto } from './trajeto';
 import { limitAt, route, slotLat, START } from './route';
 import { Arrows } from '../../3d/road/arrows';
 import { disposeGlass, glassCapture } from '../../3d/gfx';
@@ -277,7 +278,7 @@ export class Drive {
     this.goods = 0;
     this.jobKey = job.seed;
     this.tons = CARGO[job.cargo].t;
-    const via = (this.via = mapa()?.abre(job, at ?? START) ?? null);
+    const via = (this.via = (mapa()?.abre(job, at ?? START) as Trajeto | undefined) ?? null);
     const road = (this.road = via?.road ?? route(job.seed, job.km));
     this.goal = TOWNS[job.to];
     this.group = new THREE.Group();
