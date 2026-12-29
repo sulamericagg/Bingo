@@ -6,7 +6,7 @@
  *    lotAt(cidade, lugar, agora, tomados) → frete daquele lugar, ou nada (vazio um instante entre dois)
  *    new Auc(cidade, lugar, n)  .to(agora, lances)  → leilão naquele segundo
  * ============================================================ */
-import { CARGO, far, KINDS, ligadas, makeJob, near, paperKm, rng, SPECIAL, STOPS_ON, TOWNS, withStop, type Job, type Rng } from '../freight';
+import { asRig, CARGO, far, KINDS, ligadas, makeJob, near, paperKm, RIG_OF, rng, SPECIAL, STOPS_ON, TOWNS, withStop, type Job, type Rng } from '../freight';
 
 /* ------------------------------ fretes ------------------------------ */
 /** sempre 5 fretes misturados: 2 grandes, 1 médio, 1 pequeno e 1 bem pequeno (uns 21 km) */
@@ -73,6 +73,11 @@ function lot(town: number, slot: number, n: number, g: number, from: number, to:
   let job: Job = makeJob(seed, c, town, dest, R);
   if (STOPS_ON && slot < 2 && !gold && R() < 0.4) job = withStop(job, R);
   if (CREW_SLOTS.includes(slot)) job.crew = true;
+  // conjunto longo: nunca no de comboio, que junta gente de qualquer nível
+  else if (!gold && !job.via && RIG_OF[c] && R() < 0.5) {
+    const k = RIG_OF[c]!;
+    job = asRig(job, k[Math.floor(R() * k.length)]);
+  }
   if (gold) {
     job.gold = true;
     job.pay *= 2;

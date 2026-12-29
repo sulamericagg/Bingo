@@ -35,12 +35,16 @@ export const REG = {
   /** transporte de inflamável: losango e painel laranja com os números */
   risco: [0.75, 0.892, 0.106, 0.106],
   onu: [0.862, 0.892, 0.138, 0.102],
+  /** placa traseira dos conjuntos longos, com o comprimento de cada um */
+  longo20: [0, 1.5, 0.5, 0.09375],
+  longo25: [0.5, 1.5, 0.5, 0.09375],
+  longo30: [0, 1.59375, 0.5, 0.09375],
 } as const;
 export type Region = keyof typeof REG;
 
 const W = 1024;
 /** o atlas tem uma vez e meia a altura: embaixo ficam 48 placas de carro, uma por veículo */
-export const TALL = 1.5;
+export const TALL = 1.6875;
 const PLATES = 48;
 let plateNo = 0;
 let plateSeq = 0;
@@ -187,6 +191,35 @@ export function decalMat(): THREE.MeshLambertMaterial {
     x.textBaseline = 'middle';
     fit('33', h * 0.42, w * 0.8, a + w / 2, d + h * 0.27);
     fit('1203', h * 0.42, w * 0.8, a + w / 2, d + h * 0.77);
+  }
+  for (const [r, m] of [['longo20', '19,80'], ['longo25', '25,00'], ['longo30', '30,00']] as const) {
+    const [a, d, w, h] = rc(r);
+    x.save();
+    x.beginPath();
+    x.rect(a, d, w, h);
+    x.clip();
+    // moldura listrada, miolo amarelo refletivo
+    x.fillStyle = '#c5281d';
+    x.fillRect(a, d, w, h);
+    x.fillStyle = '#f1f0ea';
+    for (let i = -2; i < 24; i += 2) {
+      const q = a + (i * w) / 22;
+      const e = w / 22;
+      x.beginPath();
+      x.moveTo(q, d);
+      x.lineTo(q + e, d);
+      x.lineTo(q + e + h * 0.5, d + h);
+      x.lineTo(q + h * 0.5, d + h);
+      x.fill();
+    }
+    x.fillStyle = '#f7c21a';
+    x.fillRect(a + 11, d + 11, w - 22, h - 22);
+    x.fillStyle = '#17181a';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    fit('VEÍCULO LONGO', h * 0.44, w * 0.9, a + w / 2, d + h * 0.34);
+    fit(`COMPRIMENTO ${m} m`, h * 0.3, w * 0.88, a + w / 2, d + h * 0.72);
+    x.restore();
   }
   // faixa refletiva vermelha e branca
   {

@@ -28,6 +28,10 @@ export interface TrailerParts {
   setLoad(f: number): void;
   /** caixa de carga no referencial da carreta: meia-largura, z de trás, z da frente, altura da borda */
   bay: { hw: number; z0: number; z1: number; top: number; floor: number };
+  /** painel das mangueiras da próxima carreta, atrás (só nas do meio) */
+  tail?: P3;
+  /** basculante: 0 deitada … 1 tombada para o lado direito */
+  tip?: (k: number) => void;
   /** ganchos da lona do lado +x (z de cada um); o lado −x é espelhado */
   hooks: number[];
   /** pés de apoio (sobem ao engatar) */
@@ -79,7 +83,11 @@ export function frame(b: Mb, z0: number, z1: number, top: number, axles: number[
       b.box(0.06, 0.3, 0.14, 0.5, r + 0.34, z + 0.62, 0.01);
     });
   }
-  // para-lama corrido por cima do tandem
+  fenders(b, axles, r, mudAt);
+  b.mud = null;
+}
+/** para-lama corrido por cima dos eixos, com as lameiras */
+export function fenders(b: Mb, axles: number[], r: number, mudAt: number): void {
   const a0 = Math.min(...axles);
   const a1 = Math.max(...axles);
   const e = r + 0.12;
@@ -90,7 +98,6 @@ export function frame(b: Mb, z0: number, z1: number, top: number, axles: number[
       b.use(S.rubber, 0x17181a).box(0.52, 0.46, 0.016, 0.95, 0.4, a0 - e - 0.03, 0.005, 0.04);
     });
   if (mudAt > 0) for (const s of [1, -1]) b.decal('gearW', 0.22, 0.22, s * 0.95, 0.4, a0 - e - 0.043, Math.PI, 0.04);
-  b.mud = null;
 }
 /** eixos com bolsa de ar, braço, amortecedor e suporte; o que passa de `y0` estica quando a traseira sobe */
 export function airAxles(axles: number[], r: number, top: number, x: number): { axle: THREE.Group; air: (h: (z: number) => number) => void } {
@@ -103,6 +110,16 @@ export function airAxles(axles: number[], r: number, top: number, x: number): { 
         // suporte no quadro, braço até atrás do eixo e o prato da bolsa
         b.use(S.iron, 0x4a4d52).box(0.07, top - r + 0.06, 0.12, x, (top + r + 0.02) / 2, z + 0.44, 0.012);
         b.bar([x, r + 0.04, z + 0.44], [x, r + 0.09, z - 0.02], 0.038, 8).box(0.1, 0.06, 0.42, x, r + 0.08, z - 0.2, 0.012);
+        // feixe em arco preso no eixo pelos grampos, com as pontas nos suportes do quadro: é o que se vê esticar
+        const q = x + 0.14;
+        const rise = (top - y0) * 0.6;
+        const m = b.lo ? 2 : 4;
+        b.use(S.iron, 0x565b61);
+        for (let i = 0; i < m; i++) b.loft([-1, -0.6, 0, 0.6, 1].map((t) => rrect(q, r + 0.17 - i * 0.026 + rise * t * t, 0.09, 0.022, 0.004, 1).map(([p, w]) => [p, w, z + t * (0.6 - i * 0.09)] as P3)));
+        b.use(S.iron, 0x3a3d41);
+        for (const e of [0.09, -0.09]) b.box(0.12, 0.2, 0.03, q, r + 0.11, z + e, 0.006);
+        b.use(S.iron, 0x4a4d52);
+        for (const e of [0.63, -0.63]) b.box(0.05, (top - y0) * 0.55, 0.13, q + 0.02, top - (top - y0) * 0.24, z + e, 0.01).cyl(0.045, 0.14, 'x', q, y0 + (top - y0) * 0.52, z + e, b.lo ? 8 : 14, 0.006);
         const g = top - y0;
         const n = 3;
         const prof: P2[] = [[0.02, 0]];
@@ -159,27 +176,44 @@ export function landing(z: number, top: number): THREE.Object3D {
   return g;
 }
 
+/** chassi pronto de outro lugar (ouro/combos.ts): a caixa vai por cima dele */
+export interface Base {
+  len: number;
+  front: number;
+  back: number;
+  axles: number[];
+  /** desenha quadro, mesa e traseira */
+  draw(b: Mb): void;
+  legs: number;
+  /** face de baixo do quadro em cima dos eixos */
+  top: number;
+  /** painel das mangueiras de trás, quando puxa outra */
+  tail?: P3;
+}
 /* ------------------------------ graneleira ------------------------------ */
 /** carreta graneleira: caixa de chapa ondulada com colunas, arcos para a lona e ganchos */
-export function buildGrain(len: number, last: boolean, idx: number, air = false): TrailerParts {
+export function buildGrain(len: number, last: boolean, idx: number, air = false, base: Base | null = null): TrailerParts {
   newPlate();
   const root = new THREE.Group();
   const r = 0.5;
-  const front = len + 0.55;
-  const back = last ? -1.6 : 0.95;
+  const front = base?.front ?? len + 0.55;
+  const back = base?.back ?? (last ? -1.6 : 0.95);
   const L = front - back;
   const col = TRAILER_COLORS[idx % 4];
   const { floor: F, h: H, hw: W } = GRAIN;
-  const axles = len > 9 ? [1.3, 0, -1.3] : [0.65, -0.65];
+  const axles = base ? base.axles : len > 9 ? [1.3, 0, -1.3] : [0.65, -0.65];
   // o comboio inteiro aparece de uma vez: só a 1ª carreta fica no completo até longe
   const near = idx ? 9 : 24;
   const nP = Math.max(3, Math.round(L / 1.35));
   const zP = (i: number) => back + 0.05 + (i / nP) * (L - 0.1);
   root.add(
     part((b) => {
-      frame(b, last ? -1.6 : -1.35, front - 0.05, 1.3, axles, r, 1.13, air);
-      kingpin(b, len, 1.14);
-      if (air) cartPanel(b, [0, 1.75, front + 0.1]);
+      if (base) base.draw(b);
+      else {
+        frame(b, last ? -1.6 : -1.35, front - 0.05, 1.3, axles, r, 1.13, air);
+        kingpin(b, len, 1.14);
+        if (air) cartPanel(b, [0, 1.75, front + 0.1]);
+      }
       b.mud = { y0: 1.0, y1: 1.9, k: 0.32 };
       // assoalho de madeira com barra de aço
       b.use(S.wood, 0x7a5533).box(W * 2, 0.06, L - 0.06, 0, F - 0.03, (front + back) / 2, 0.004);
@@ -229,6 +263,7 @@ export function buildGrain(len: number, last: boolean, idx: number, air = false)
           b.light(K.amber, 0.3).box(0.02, 0.035, 0.07, s * (W + 0.115), F - 0.1, z + 0.6, 0.006);
         }
       }
+      if (base) return;
       if (last) {
         rear(b, back - 0.03, 1.12);
         b.decal('hazard', 2.2, 0.16, 0, F + 0.2, back - 0.052, Math.PI);
@@ -251,9 +286,9 @@ export function buildGrain(len: number, last: boolean, idx: number, air = false)
     }, near, 0.1),
   );
   const wheels = rolling(root, axles, r, 0.52, 0.95, near);
-  const legs = landing(len - 1.7, 1.3);
+  const legs = landing(len - (base?.legs ?? 1.7), 1.3);
   root.add(legs);
-  const low = air ? airAxles(axles, r, 0.97, 0.46) : null;
+  const low = air ? airAxles(axles, r, base?.top ?? 0.97, 0.46) : null;
   if (low) root.add(low.axle);
   const hz = (L - 0.16) / 2;
   const load = heapMesh((b) => {
@@ -268,7 +303,7 @@ export function buildGrain(len: number, last: boolean, idx: number, air = false)
     load.position.set(0, F + 0.04 + (H - 0.32) * k, (front + back) / 2);
   };
   setLoad(0);
-  return { root, load, wheels, setLoad, legs, ...low, glad: [0, 1.75, front + 0.1], bay: { hw: W + 0.1, z0: back, z1: front, top: F + H, floor: F }, hooks: Array.from({ length: nP + 1 }, (_, i) => zP(i)) };
+  return { root, load, wheels, setLoad, legs, tail: base?.tail, ...low, glad: [0, 1.75, front + 0.1], bay: { hw: W + 0.1, z0: back, z1: front, top: F + H, floor: F }, hooks: Array.from({ length: nP + 1 }, (_, i) => zP(i)) };
 }
 /** arco da lona em corte (de +x a −x) */
 export function arcPts(hw: number, y: number, h: number, n: number): P2[] {

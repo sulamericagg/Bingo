@@ -9,16 +9,19 @@ import { S } from '../../3d/model/mats';
 import { type Mb, mix, part, type P2, type P3 } from '../../3d/model/mb';
 import { K } from '../../3d/model/parts';
 import { cartPanel } from '../../3d/vehicle/kit/hoses';
-import { airAxles, frame, kingpin, landing, rear, rolling, type TrailerParts } from '../garimpo/models/trailers';
+import { airAxles, type Base, frame, kingpin, landing, rear, rolling, type TrailerParts } from '../garimpo/models/trailers';
 
 export type TankKind = 'combustivel' | 'leite';
 /** tanque: meia-largura, meia-altura, altura do meio, fim de trás */
 const RX = 1.24;
 const RY = 0.93;
 const CY = 2.4;
-const Z0 = -1.86;
+/** fim de trás, do lado de dentro da tampa: muda no bitrem */
+let Z0 = -1.86;
 /** do lado direito da carreta, onde a mangueira engata */
 export const VALVE: P3 = [-1.2, 0.98, 4.6];
+/** tanque curto, de bitrem: menos bocas, sem mangote, placas nos vãos que sobram */
+let short: { valve: number; side: [number, number]; last: boolean } | null = null;
 /** alto do tanque, na boca do meio */
 export const HATCH = CY + RY;
 const P = 0.9;
@@ -35,7 +38,7 @@ function shell(b: Mb, z1: number, milk: boolean): void {
   const base = new THREE.Color(milk ? 0xe9ebea : 0xdde2e6);
   b.mud = { y0: 1.2, y1: 2.0, k: 0.22 };
   // chapas soldadas: cada uma reflete um tico diferente
-  const N = b.far ? 1 : 5;
+  const N = b.far ? 1 : short ? 3 : 5;
   for (let i = 0; i < N; i++) {
     const a = mix(Z0, z1, i / N);
     const c = mix(Z0, z1, (i + 1) / N);
@@ -60,7 +63,8 @@ function shell(b: Mb, z1: number, milk: boolean): void {
         }, b.lo ? 20 : 48, 3, { flip: s > 0 });
   } else {
     b.use([0.22, 0.9, 0.05, 0.04], 0xc4cace);
-    for (let i = 0; i <= 10; i++) ring(mix(Z0 + 0.06, z1 - 0.06, i / 10), 0.035, 0.022);
+    const q = short ? 6 : 10;
+    for (let i = 0; i <= q; i++) ring(mix(Z0 + 0.06, z1 - 0.06, i / q), 0.035, 0.022);
   }
   // emenda da tampa
   b.use([0.25, 0.9, 0.05, 0], 0xb4babe);
@@ -70,7 +74,7 @@ function shell(b: Mb, z1: number, milk: boolean): void {
 /** berço, longarina de apoio e bandeja */
 function cradle(b: Mb, z1: number): void {
   b.use(S.paintMatte, 0x2a2d31);
-  const n = b.lo ? 5 : 8;
+  const n = b.lo || short ? 5 : 8;
   const a0 = Math.PI * 1.5;
   for (let i = 0; i < n; i++) {
     const z = mix(Z0 + 0.25, z1 - 0.3, i / (n - 1));
@@ -104,7 +108,7 @@ function top(b: Mb, z1: number, milk: boolean): void {
   for (const z of zz.slice(1, 4)) b.bar([-0.7, y + 0.1, z], [-0.72, y + 0.46, z], 0.014, 6);
   b.fine(() => b.bar([-0.71, y + 0.28, zz[0]], [-0.71, y + 0.28, zz[4]], 0.011, 6));
   // bocas de visita: colar, tampa abaulada, dobradiça e travas
-  const m = milk ? 2 : 5;
+  const m = short ? (milk ? 1 : 3) : milk ? 2 : 5;
   const seg = b.lo ? 14 : 30;
   for (let i = 0; i < m; i++) {
     const z = mix(Z0, z1, (i + 0.5) / m);
@@ -132,9 +136,10 @@ function ladder(b: Mb): void {
 }
 /** caixa de válvulas do lado direito: uma por compartimento, com tampa de cor e alavanca */
 function valves(b: Mb, milk: boolean): void {
-  const [x, y, z] = VALVE;
-  const n = milk ? 1 : 5;
-  const w = milk ? 0.7 : 1.62;
+  const [x, y] = VALVE;
+  const z = short?.valve ?? VALVE[2];
+  const n = milk ? 1 : short ? 3 : 5;
+  const w = milk ? 0.7 : n * 0.31 + 0.07;
   b.use(S.paintMatte, 0x24272a).box(0.03, 0.5, w, x + 0.34, y, z, 0.004);
   b.use(ALU, 0xc3c9cd);
   for (const q of [0.265, -0.265]) b.box(0.36, 0.03, w + 0.06, x + 0.17, y + q, z, 0.006);
@@ -169,9 +174,9 @@ function hose(b: Mb, len: number): void {
 }
 /** barras de proteção do lado, extintor e luzinhas */
 function sides(b: Mb, len: number): void {
-  const a = 2.35;
-  const c = len - 2.4;
-  for (let i = 0; i < 4; i++) b.decals2('reflect', 1.0, 0.075, 1.2465, 0.66, mix(a + 0.7, c - 0.7, i / 3));
+  const [a, c] = short?.side ?? [2.35, len - 2.4];
+  const nr = Math.max(1, Math.round((c - a) / 1.4));
+  for (let i = 0; i < nr; i++) b.decals2('reflect', 1.0, 0.075, 1.2465, 0.66, mix(a, c, (i + 0.5) / nr));
   b.both(() => {
     b.use(ALU, 0xc3c9cd);
     for (const y of [0.42, 0.66]) b.box(0.03, 0.11, c - a, 1.23, y, (a + c) / 2, 0.01);
@@ -181,6 +186,7 @@ function sides(b: Mb, len: number): void {
     }
     for (let i = 0; i < 5; i++) b.light(0xffa21a, 0.35).box(0.025, 0.035, 0.09, 1.243, 0.42, mix(a + 0.2, c - 0.2, i / 4), 0.004);
     // extintor na caixa
+    if (short) return;
     b.use(S.paint, 0xc3201a).box(0.24, 0.56, 0.24, 1.08, 0.98, len - 2.72, 0.05);
     b.use(S.paint, 0xf4f1ea).box(0.006, 0.12, 0.16, 1.203, 1.05, len - 2.72, 0);
   });
@@ -194,29 +200,37 @@ function placards(b: Mb): void {
       b.decal('risco', d, d, -0.27, 0, 0.0075).decal('onu', 0.42, 0.31, 0.22, 0, 0.0075);
     }, 0, ry);
   };
-  plate(1.262, 0.98, 2.62, Math.PI / 2);
-  plate(-1.225, 0.98, 2.9, -Math.PI / 2);
+  const [l, q] = short ? [short.valve, short.valve + 1.05] : [2.62, 2.9];
+  plate(1.262, 0.98, l, Math.PI / 2);
+  plate(-1.225, 0.98, q, -Math.PI / 2);
+  b.use(S.paintMatte, 0x2a2d31);
+  for (const [s, z] of [[1, l - 0.22], [1, l + 0.28], [-1, q - 0.25], [-1, q + 0.25]]) b.bar([s * (s > 0 ? 1.24 : 1.2), 0.98, z], [s * 0.55, 1.2, z], 0.014, 6);
+  if (short && !short.last) return;
   plate(0.3, 1.98, Z0 - 0.3, Math.PI);
   b.use(S.paintMatte, 0x2a2d31);
   for (const x of [0.08, 0.57]) b.bar([x, 1.94, Z0 - 0.29], [x, 1.94, Z0 - 0.05], 0.014, 6);
-  for (const [s, z] of [[1, 2.4], [1, 2.9], [-1, 2.65], [-1, 3.15]]) b.bar([s * (s > 0 ? 1.24 : 1.2), 0.98, z], [s * 0.55, 1.2, z], 0.014, 6);
 }
 
-export function buildTank(len: number, kind: TankKind): TrailerParts {
+export function buildTank(len: number, kind: TankKind, base: Base | null = null, valve = 0): TrailerParts {
   newPlate();
   const root = new THREE.Group();
   const milk = kind === 'leite';
   const r = 0.5;
-  const axles = [1.3, 0, -1.3];
-  const z1 = len + 0.42;
-  const glad: P3 = [0, 1.46, len + 0.72];
+  const axles = base?.axles ?? [1.3, 0, -1.3];
+  Z0 = base ? base.back + 0.28 : -1.86;
+  short = base ? { valve, side: [1.75, len - 2.25], last: !base.tail } : null;
+  const z1 = base ? base.front - 0.13 : len + 0.42;
+  const glad: P3 = [0, 1.46, z1 + 0.3];
   root.add(
     part((b) => {
-      frame(b, -2.02, len + 0.5, 1.3, axles, r, 1.13, true, 1.3);
-      kingpin(b, len, 1.14);
+      if (base) base.draw(b);
+      else {
+        frame(b, -2.02, len + 0.5, 1.3, axles, r, 1.13, true, 1.3);
+        kingpin(b, len, 1.14);
+        rear(b, -2.12, 0.98);
+      }
       cartPanel(b, glad);
-      b.use(S.paintMatte, 0x2a2d31).both(() => b.bar([0.22, 1.42, len + 0.68], [0.4, 1.22, len + 0.46], 0.02, 6));
-      rear(b, -2.12, 0.98);
+      b.use(S.paintMatte, 0x2a2d31).both(() => b.bar([0.22, 1.42, z1 + 0.26], [0.4, 1.22, z1 + 0.04], 0.02, 6));
       shell(b, z1, milk);
       cradle(b, z1);
       sides(b, len);
@@ -224,19 +238,20 @@ export function buildTank(len: number, kind: TankKind): TrailerParts {
     }, 36),
     part((b) => {
       top(b, z1, milk);
-      ladder(b);
-      hose(b, len);
+      if (!base?.tail) ladder(b);
+      if (!base) hose(b, len);
       if (!milk) placards(b);
       // lanternas do alto
       b.both(() => b.light(K.red, 0.4).cyl(0.035, 0.03, 'z', 0.85, 3.0, Z0 - 0.1, 10, 0.006));
     }, 30, 0.06),
   );
   const wheels = rolling(root, axles, r, 0.52, 0.95, 24);
-  const legs = landing(len - 1.7, 1.3);
+  const legs = landing(len - (base?.legs ?? 1.7), 1.3);
   root.add(legs);
-  const low = airAxles(axles, r, 0.97, 0.46);
+  const low = airAxles(axles, r, base?.top ?? 0.97, 0.46);
   root.add(low.axle);
+  root.userData.valve = short?.valve ?? VALVE[2];
   const load = new THREE.Group();
   root.add(load);
-  return { root, load, wheels, legs, ...low, glad, setLoad: () => undefined, bay: { hw: RX, z0: Z0, z1, top: HATCH, floor: HATCH }, hooks: [] };
+  return { root, load, wheels, legs, ...low, glad, tail: base?.tail, setLoad: () => undefined, bay: { hw: RX, z0: Z0, z1, top: HATCH, floor: HATCH }, hooks: [] };
 }

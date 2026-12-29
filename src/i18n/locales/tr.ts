@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "Motorlar",
   "ouro.c.combustivel": "Yakıt",
   "ouro.c.forno": "Sanayi fırını",
+  "ouro.c.cana": "Şeker kamışı",
+  "ouro.rigLvl": "{n} için şirket seviyesi {l} gerekli",
   "ouro.nofit": "Bu yük kasana sığmıyor: şirketin dorsesiyle gidiyorsun.",
   "ouro.c.movel": "Koltuklar",
   "ouro.c.racao": "Yem",

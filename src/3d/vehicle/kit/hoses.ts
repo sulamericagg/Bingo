@@ -30,6 +30,39 @@ export function hosePanel(b: Mb, at: P3): void {
     b.use(S.iron, 0x3a3d41).cyl(0.034, 0.05, 'z', x0 - x, y, z - 0.04, b.lo ? 8 : 14, 0.006);
   });
 }
+/** entre um reboque e o outro: engates juntos no meio, para a mangueira não raspar no canto da caixa em curva fechada */
+const XR = [0.12, 0, -0.12];
+/** suporte de mangueira que nasce no quadro: pé na travessa, duas hastes com mão francesa, chapa e mãos de amigo.
+ *  `at` = engates; `foot` = [altura, z] de onde sai do quadro; dir = lado para onde os engates olham */
+export function hoseStand(b: Mb, at: P3, foot: [number, number], dir: 1 | -1, plugs: 'tail' | 'front'): void {
+  const [x0, y, z] = at;
+  const [fy, fz] = foot;
+  const zp = z - dir * 0.03;
+  const zs = zp - dir * 0.03;
+  b.use(S.paintMatte, 0x2a2d31);
+  b.box(0.5, 0.07, 0.07, x0, fy, fz, 0.008);
+  for (const s of [1, -1]) {
+    const x = x0 + s * 0.2;
+    if (Math.abs(zs - fz) > 0.03) b.box(0.05, 0.05, Math.abs(zs - fz) + 0.05, x, fy, (zs + fz) / 2, 0.006);
+    b.box(0.05, y + 0.07 - fy + 0.025, 0.035, x, (y + 0.07 + fy - 0.025) / 2, zs, 0.005);
+    const k = Math.min(0.16, Math.abs(zs - fz));
+    if (k > 0.05) b.bar([x, fy + k * 1.1, zs], [x, fy, zs - Math.sign(zs - fz) * k], 0.014, 6);
+  }
+  b.use([0.42, 0.7, 0.1, 0.1], 0x6d7277).box(plugs === 'tail' ? 0.46 : 0.58, 0.14, 0.03, x0, y, zp, 0.008);
+  (plugs === 'tail' ? XR : XB).forEach((x, i) => {
+    const px = x0 + x;
+    if (i === 1) {
+      // tomada elétrica: corpo redondo com tampa
+      b.use(S.plastic, COL[1]).cyl(0.036, 0.06, 'z', px, y, z + dir * 0.012, b.lo ? 8 : 14, 0.006);
+      b.fine(() => b.use(S.plastic, 0x3a3d41).box(0.07, 0.012, 0.05, px, y + 0.043, z + dir * 0.02, 0.004));
+      return;
+    }
+    // mão de amigo: corpo de ferro, disco da cor da linha e a orelha da trava
+    b.use(S.iron, 0x4a4d51).cyl(0.024, 0.05, 'z', px, y, z, b.lo ? 8 : 12, 0.004);
+    b.use(S.paint, COL[i]).cyl(0.038, 0.034, 'z', px, y, z + dir * 0.024, b.lo ? 8 : 16, 0.006);
+    b.fine(() => b.use(S.iron, 0x4a4d51).box(0.03, 0.062, 0.016, px, y + 0.042, z + dir * 0.012, 0.005).box(0.05, 0.016, 0.03, px, y + 0.07, z + dir * 0.018, 0.004));
+  });
+}
 /** painel da frente da carreta */
 export function cartPanel(b: Mb, at: P3): void {
   const [x0, y, z] = at;
@@ -50,7 +83,12 @@ export class Hoses {
   /** balanço: lado e comprimento, com velocidade */
   private q = [0, 0, 0, 0];
   private time = 0;
-  constructor(private at: P3) {
+  /** `between` = entre dois reboques: engates juntos e a barriga nunca abaixo de `floor` (mesa, para-lama e cambão ficam embaixo) */
+  constructor(
+    private at: P3,
+    private between: { floor: number } | null = null,
+  ) {
+    if (between) this.parked = true;
     const hi = lod() === 0;
     this.turns = hi ? 21 : 16;
     this.n = this.turns * (hi ? 8 : 6) + 1;
@@ -103,7 +141,7 @@ export class Hoses {
   }
   /** esticadas até o painel `p` (referencial de `cart`); ax, ay, v = movimento do caminhão */
   pull(cart: THREE.Object3D, p: P3, dt: number, ax: number, ay: number, v: number): void {
-    const { mesh, c, n, at, q } = this;
+    const { mesh, c, n, at, q, between } = this;
     if (!mesh.visible) return;
     this.parked = false;
     mesh.updateWorldMatrix(true, false);
@@ -122,17 +160,18 @@ export class Hoses {
     const buzz = Math.min(1, Math.abs(v) / 22) * 0.014;
     for (let h = 0; h < 3; h++) {
       _b.set(p[0] + XB[h], p[1], p[2] + 0.03).applyMatrix4(_m);
-      const x0 = at[0] + XA[h];
+      const x0 = at[0] + (between ? XR : XA)[h];
       const y0 = at[1];
       const z0 = at[2] - 0.06;
       const dx = _b.x - x0;
       const dy = _b.y - y0;
       const dz = _b.z - z0;
       const d = Math.hypot(dx, dy, dz);
-      const sag = 0.1 + 0.42 * Math.max(0, Math.min(1, (3 - d) / 2)) + h * 0.03;
-      const lx = q[0] + buzz * Math.sin(this.time * 8.3 + h * 1.9);
-      const lz = q[1];
-      const ly = buzz * Math.sin(this.time * 11.7 + h * 2.3);
+      let sag = 0.1 + 0.42 * Math.max(0, Math.min(1, (3 - d) / 2)) + h * 0.03;
+      if (between) sag = Math.max(0.05, Math.min(0.12 + 0.12 * d, y0 + dy / 2 - between.floor));
+      const lx = q[0] * (between ? 0.3 : 1) + buzz * Math.sin(this.time * 8.3 + h * 1.9);
+      const lz = q[1] * (between ? 0.3 : 1);
+      const ly = (between ? 0.4 : 1) * buzz * Math.sin(this.time * 11.7 + h * 2.3);
       for (let i = 0; i < n; i++) {
         const t = i / (n - 1);
         const w = 4 * t * (1 - t);

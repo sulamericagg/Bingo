@@ -32,7 +32,7 @@ import { note } from './company/staff';
 import { snap } from './photo';
 import { addFine, dirtFx, dockFines, soil } from './care';
 import { conteudo } from './conteudo';
-import { bill, TOWNS, useTowns, type Job } from './freight';
+import { bill, TOWNS, useTowns, type Job, rigOf } from './freight';
 import { mapa } from './mapa';
 import { host } from './host';
 import { bend, bent, drain, rimCost, tire, trueRims, wearFx, wearOf } from './wear';
@@ -631,7 +631,7 @@ export class Ouro implements MiniGameHandle {
       this.part = 1 - at / (j.km * 1000);
       if (net.lead) net.say({ day: this.sv!.day, town: this.sv!.town, job: j, s: START });
     }
-    if (swaps(this.sv!.look, j.cargo)) notify(t('ouro.nofit', 'Essa carga não cabe na sua carroceria: você vai com a carreta da empresa.'), { icon: 'warning' });
+    if (swaps(this.sv!.look, j.cargo, rigOf(j))) notify(t('ouro.nofit', 'Essa carga não cabe na sua carroceria: você vai com a carreta da empresa.'), { icon: 'warning' });
     await d.open(j, at || null, (k) => sh.set(k), net ? Math.max(0, net.peers.findIndex((p) => p.id === net.net.me.id)) : -1);
     if (this.dead || !this.drive) return;
     this.tune();

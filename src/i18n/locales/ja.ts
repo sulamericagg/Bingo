@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "エンジン",
   "ouro.c.combustivel": "燃料",
   "ouro.c.forno": "工業炉",
+  "ouro.c.cana": "サトウキビ",
+  "ouro.rigLvl": "{n}は会社レベル{l}で解放",
   "ouro.nofit": "この荷物は荷台に載りません。会社のトレーラーで運びます。",
   "ouro.c.movel": "ソファ",
   "ouro.c.racao": "飼料",

@@ -69,6 +69,21 @@ export function engine(b: Mb, stage = 1): void {
   if (stage > 1) for (const z of [-0.2, 0.2]) b.use(S.chrome, 0xe6e9ec).lathe([[0, 0], [0.09, 0], [0.12, 0.16], [0.1, 0.17], [0.07, 0.05], [0, 0.05]], 'y', -0.16, 0.78, z, 18);
 }
 const DRAWS: Record<Cargo, (b: Mb) => void> = {
+  cana: (b) => {
+    // feixe de cana amarrado, com as folhas nas pontas
+    const C = [0x8fa03c, 0xa9b04c, 0x7d8f34, 0xb8a65e];
+    for (let i = 0; i < 19; i++) {
+      const a = i * 2.4;
+      const d = 0.06 * Math.sqrt(i);
+      const x = Math.cos(a) * d;
+      const y = 0.32 + Math.sin(a) * d;
+      b.use([0.7, 0, 0.1, 0.1], C[i % 4]).bar([x * 1.15, y, -0.55 + (i % 3) * 0.04], [x * 1.15, y, 0.5 + (i % 4) * 0.03], 0.05, 8);
+      b.use([0.8, 0, 0, 0], 0xe9e0a8).cyl(0.047, 0.012, 'z', x * 1.15, y, 0.506 + (i % 4) * 0.03, 10, 0);
+      b.use([0.8, 0, 0, 0.1], 0x5f9a34).bar([x * 1.1, y, -0.5], [x * 2.2, y + 0.12 + (i % 5) * 0.05, -0.78], 0.018, 4);
+    }
+    b.use(SOFT, 0xc3281c);
+    for (const z of [-0.25, 0.25]) b.lathe([[0.31, -0.03], [0.335, -0.03], [0.335, 0.03], [0.31, 0.03]], 'z', 0, 0.32, z, 24);
+  },
   graos: (b) => sacks(b, 0xd9a441),
   racao: (b) => sacks(b, 0xb0743a),
   adubo: (b) => sacks(b, 0x5aa050),
@@ -271,7 +286,7 @@ export function cargoName(c: Cargo): string {
   const n: Record<Cargo, string> = {
     graos: t('ouro.c.graos', 'Grãos'), areia: t('ouro.c.areia', 'Areia'), adubo: t('ouro.c.adubo', 'Adubo'), brita: t('ouro.c.brita', 'Brita'), cafe: t('ouro.c.cafe', 'Café'), minerio: t('ouro.c.minerio', 'Minério de ouro'),
     racao: t('ouro.c.racao', 'Ração'), leite: t('ouro.c.leite', 'Leite'), fruta: t('ouro.c.fruta', 'Frutas'), tijolo: t('ouro.c.tijolo', 'Tijolos'), madeira: t('ouro.c.madeira', 'Toras'), brinquedo: t('ouro.c.brinquedo', 'Brinquedos'),
-    movel: t('ouro.c.movel', 'Sofás'), tubo: t('ouro.c.tubo', 'Tubos'), geladeira: t('ouro.c.geladeira', 'Geladeiras'), vidro: t('ouro.c.vidro', 'Vidros'), remedio: t('ouro.c.remedio', 'Remédios'), motor: t('ouro.c.motor', 'Motores'), combustivel: t('ouro.c.combustivel', 'Combustível'), forno: t('ouro.c.forno', 'Forno industrial'),
+    movel: t('ouro.c.movel', 'Sofás'), tubo: t('ouro.c.tubo', 'Tubos'), geladeira: t('ouro.c.geladeira', 'Geladeiras'), vidro: t('ouro.c.vidro', 'Vidros'), remedio: t('ouro.c.remedio', 'Remédios'), motor: t('ouro.c.motor', 'Motores'), combustivel: t('ouro.c.combustivel', 'Combustível'), cana: t('ouro.c.cana', 'Cana-de-açúcar'), forno: t('ouro.c.forno', 'Forno industrial'),
     animais: t('ouro.c.animais', 'Animais da fazenda'), trator: t('ouro.c.trator', 'Trator'), escavadeira: t('ouro.c.escavadeira', 'Escavadeira'), colheitadeira: t('ouro.c.colheitadeira', 'Colheitadeira'), iate: t('ouro.c.iate', 'Iate'), turbina: t('ouro.c.turbina', 'Turbina de vento'), locomotiva: t('ouro.c.locomotiva', 'Locomotiva'),
   };
   return n[c];

@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "Motoren",
   "ouro.c.combustivel": "Kraftstoff",
   "ouro.c.forno": "Industrieofen",
+  "ouro.c.cana": "Zuckerrohr",
+  "ouro.rigLvl": "{n} ab Firmenstufe {l}",
   "ouro.nofit": "Diese Ladung passt nicht auf deinen Aufbau: Du fährst mit dem Auflieger der Firma.",
   "ouro.c.movel": "Sofas",
   "ouro.c.racao": "Tierfutter",

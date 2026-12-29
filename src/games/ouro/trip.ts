@@ -23,6 +23,8 @@ export interface Trip {
   /** caminhão e carreta; save antigo não tem e volta no meio da faixa */
   at?: Spot;
   cart?: Spot;
+  /** os outros reboques do bitrem, rodotrem ou tritrem */
+  more?: Spot[];
   /** a carreta estava solta */
   loose?: boolean;
   /** estrago da carga e multas de radar desta viagem */
@@ -49,12 +51,12 @@ function put(road: Road, u: Unit, [s, lat, yaw]: Spot): void {
 export function noteTrip(d: Drive, job: Job, sec: number, fines: number): Trip {
   const { rig, road } = d;
   const at = spot(road, rig.tr, rig.s);
-  return { job, s: cut(rig.s), dmg: rig.dmg, sec: cut(sec), hour: cut(d.hour), rain: cut(d.rain), at, cart: spot(road, rig.tl[0], at[0] - rig.tl[0].len), loose: !rig.coupled, goods: d.goods, fines, left: cut(Math.max(0, road.L - rig.s) / 1000, 10) };
+  return { job, s: cut(rig.s), dmg: rig.dmg, sec: cut(sec), hour: cut(d.hour), rain: cut(d.rain), at, cart: spot(road, rig.tl[0], at[0] - rig.tl[0].len), loose: !rig.coupled, ...(rig.tl.length > 1 ? { more: rig.tl.slice(1).map((u, i) => spot(road, u, at[0] - rig.tl.slice(0, i + 2).reduce((a, q) => a + q.len, 0))) } : {}), goods: d.goods, fines, left: cut(Math.max(0, road.L - rig.s) / 1000, 10) };
 }
 const sound = (p?: Spot): p is Spot => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
 /** abre a estrada e põe tudo no lugar. A carga já está em cima: quem saiu no meio do carregamento não espera de novo */
 export async function openTrip(d: Drive, w: Trip, tick: (k: number) => Promise<void>): Promise<void> {
-  const exact = sound(w.at) && sound(w.cart);
+  let exact = sound(w.at) && sound(w.cart);
   // ainda na vaga de saída, com a carreta esperando: abre como saída, que é quando a carreta solta é sólida
   const bay = exact && !!w.loose && w.cart![0] < START + 5;
   await d.open(w.job, bay ? null : w.s, tick);
@@ -65,7 +67,11 @@ export async function openTrip(d: Drive, w: Trip, tick: (k: number) => Promise<v
   }
   d.hour = w.hour ?? d.hour;
   d.rain = w.rain ?? 0;
+  // faltou a posição de algum reboque: o conjunto volta alinhado na faixa
+  const { more } = w;
+  if (d.rig.tl.length > 1 && !(Array.isArray(more) && more.length === d.rig.tl.length - 1 && more.every(sound))) exact = false;
   if (exact) {
+    more?.forEach((q, i) => d.rig.tl[i + 1] && put(d.road, d.rig.tl[i + 1], q));
     d.rig.coupled = !w.loose;
     put(d.road, d.rig.tr, w.at!);
     put(d.road, d.rig.tl[0], w.cart!);

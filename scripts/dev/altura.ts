@@ -4,8 +4,8 @@ import { buildHauler } from '../../src/3d/vehicle/custom/hauler';
 import { LOOK_GOLD, type TruckLook } from '../../src/3d/vehicle/custom/look';
 import { CHASSIS } from '../../src/3d/vehicle/kit/chassis';
 import { PARTS } from '../../src/3d/vehicle/kit/spec';
-import { CARGO, KINDS, SPECIAL, type Cargo } from '../../src/games/ouro/freight';
-import { buildCart } from '../../src/games/ouro/loads';
+import { CARGO, KINDS, RIG_OF, SPECIAL, type Cargo, type RigKind } from '../../src/games/ouro/freight';
+import { buildCart, wagons } from '../../src/games/ouro/loads';
 
 const b = new THREE.Box3();
 function size(root: THREE.Object3D): [number, number] {
@@ -25,6 +25,11 @@ for (const c of Object.keys(CARGO) as Cargo[]) {
   k.cart.setLoad(1);
   cargas.push([c + (KINDS.includes(c) || SPECIAL.includes(c) ? '' : ' (fora do mural)'), ...size(k.cart.root)]);
 }
+for (const [c, L] of Object.entries(RIG_OF) as [Cargo, RigKind[]][])
+  for (const r of L) {
+    const k = buildCart(c, 2, null, r);
+    for (const u of wagons(k)) if (!u.dolly) u.cart.setLoad(1), cargas.push([`${c} no ${r}`, ...size(u.cart.root)]);
+  }
 const cavalos: [string, number, number][] = [];
 for (const chassis of Object.keys(CHASSIS)) {
   const t = buildHauler({ ...LOOK_GOLD, chassis } as TruckLook);

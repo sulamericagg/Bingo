@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "Mesin",
   "ouro.c.combustivel": "Bahan bakar",
   "ouro.c.forno": "Tungku industri",
+  "ouro.c.cana": "Tebu",
+  "ouro.rigLvl": "{n} terbuka di level perusahaan {l}",
   "ouro.nofit": "Muatan ini tidak muat di bak trukmu: kamu memakai trailer perusahaan.",
   "ouro.c.movel": "Sofa",
   "ouro.c.racao": "Pakan ternak",

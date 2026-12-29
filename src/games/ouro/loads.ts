@@ -9,7 +9,8 @@ import { CARGAS, type CargaId } from '../../3d/vehicle/cargo';
 import type { BedKind } from '../../3d/vehicle/kit/bedspec';
 import type { LoadWay } from '../../3d/vehicle/loader';
 import { buildGrain, buildLowboy, type TrailerParts } from '../garimpo/models/trailers';
-import { CARGO, type Cargo } from './freight';
+import { CARGO, type Cargo, type RigKind } from './freight';
+import { type BoxKind, buildCaneSemi, buildTrain, canePile, logPile, TRAIN } from './combos';
 import { buildTank, type TankKind } from './tanker';
 import { belt, feed, fridges, fruit, medicine, sofas, toys } from './goods';
 
@@ -97,8 +98,22 @@ export class Rake {
   /** quanto o quadro subiu neste z */
   at = (z: number): number => this.r + ((this.f - this.r) * z) / this.len;
 }
+/** um reboque do conjunto (o primeiro também) */
+export interface Wagon {
+  cart: TrailerParts;
+  rake: Rake;
+  boat: THREE.Object3D | null;
+  len: number;
+  /** z onde o próximo prende */
+  hook: number;
+  dolly?: boolean;
+  rear: number;
+  lamp: number;
+}
 export interface Cart {
   haul: Haul;
+  /** todos os reboques, na ordem; sem isto é só um */
+  units?: Wagon[];
   cart: TrailerParts;
   rake: Rake;
   boat: THREE.Object3D | null;
@@ -106,21 +121,40 @@ export interface Cart {
   rear: number;
   lamp: number;
 }
-export function buildCart(c: Cargo, tier: number, was: Cart | null = null): Cart {
-  const haul = haulOf(c);
+/** os reboques de um conjunto, um ou vários */
+export const wagons = (c: Cart): Wagon[] => c.units ?? [{ cart: c.cart, rake: c.rake, boat: c.boat, len: c.haul.len, hook: 0, rear: c.rear, lamp: c.lamp }];
+function train(haul: Haul, was: Cart | null): Cart {
+  const { rig, box } = haul;
+  if (was && was.haul.rig === rig && was.haul.box === box && was.haul.tank === haul.tank) return { ...was, haul };
+  const units = buildTrain(rig!, box!, haul.tank).map((u): Wagon => {
+    const boat = u.dolly || (box !== 'tora' && box !== 'cana') ? null : part(box === 'tora' ? logPile(u.box[0] - 0.2) : canePile(u.box[0] - 0.14), 30, 0.1);
+    if (boat) u.cart.load.add(boat);
+    return { cart: u.cart, rake: new Rake(u.cart, u.len, -0.09), boat, len: u.len, hook: u.hook, dolly: u.dolly, rear: u.rear, lamp: u.lamp };
+  });
+  const last = units[units.length - 1];
+  return { haul, units, cart: units[0].cart, rake: units[0].rake, boat: units[0].boat, rear: last.rear, lamp: last.lamp };
+}
+/** inclina os reboques: os do meio andam nivelados na altura do cavalo; só o último arqueia atrás */
+export function rakeAll(c: Cart, f: number, r: number): void {
+  const L = wagons(c);
+  L.forEach((u, i) => u.rake.set(f, i === L.length - 1 ? r : f));
+}
+export function buildCart(c: Cargo, tier: number, was: Cart | null = null, rig?: RigKind): Cart {
+  const haul = haulOf(c, rig);
+  if (rig) return train(haul, was);
   was?.boat?.removeFromParent();
-  const same = was && was.haul.grain === haul.grain && was.haul.tank === haul.tank && was.haul.len === haul.len;
-  const cart = same ? was.cart : haul.tank ? buildTank(haul.len, haul.tank) : haul.grain ? buildGrain(haul.len, true, 3, true) : buildLowboy(haul.len, true);
-  const rake = same ? was.rake : new Rake(cart, haul.len, haul.grain || haul.tank ? -0.09 : -0.02);
+  const same = was && !was.haul.rig && !was.haul.body && !was.haul.cage === !haul.cage && was.haul.grain === haul.grain && was.haul.tank === haul.tank && was.haul.len === haul.len;
+  const cart = same ? was.cart : haul.cage ? buildCaneSemi(haul.len) : haul.tank ? buildTank(haul.len, haul.tank) : haul.grain ? buildGrain(haul.len, true, 3, true) : buildLowboy(haul.len, true);
+  const rake = same ? was.rake : new Rake(cart, haul.len, haul.grain || haul.tank || haul.cage ? -0.09 : -0.02);
   const boat = haul.build?.(tier) ?? null;
   if (boat) {
     cart.load.add(boat);
     cart.setLoad(1);
   }
-  return { haul, cart, rake, boat, rear: haul.tank ? -2.18 : haul.grain ? -1.72 : -1.96, lamp: haul.tank ? 0.98 : haul.grain ? 1.12 : 0.74 };
+  return { haul, cart, rake, boat, rear: haul.tank ? -2.18 : haul.grain || haul.cage ? -1.72 : -1.96, lamp: haul.tank ? 0.98 : haul.grain || haul.cage ? 1.12 : 0.74 };
 }
 /** onde vão os adesivos da carreta (skin/cart.ts) */
-export const skinOf = (h: Haul): boolean | 'tanque' => (h.tank ? 'tanque' : !h.grain);
+export const skinOf = (h: Haul): boolean | 'tanque' => (h.tank || h.cage ? 'tanque' : !h.grain);
 /** pinta o granel com a cor da carga (material só dele) */
 /** cor da terra de fábrica da pilha (garimpo/models/trailers.ts): a tinta é relativa a ela */
 const EARTH = new THREE.Color(0x8a5a36);
@@ -154,6 +188,11 @@ export interface Haul {
   tank?: TankKind;
   /** vai em cima do próprio caminhão, nesta carroceria (body.ts) */
   body?: BedKind;
+  /** bitrem, rodotrem ou tritrem, e a caixa que ele leva */
+  rig?: RigKind;
+  box?: BoxKind;
+  /** gaiola de cana */
+  cage?: boolean;
   way: LoadWay;
   /** largura e altura com a carga (m) */
   w: number;
@@ -167,8 +206,15 @@ const MODEL: Partial<Record<Cargo, CargaId>> = { iate: 'iate', escavadeira: 'esc
 const OWN: Partial<Record<Cargo, (b: Mb) => void>> = { tijolo: bricks, madeira: logs, motor: crates, racao: feed, geladeira: fridges, movel: sofas, fruta: fruit, brinquedo: toys, remedio: medicine };
 const FRAG: Partial<Record<Cargo, number>> = { vidro: 1, animais: 0.8, geladeira: 0.4, fruta: 0.35, iate: 0.4, remedio: 0.35 };
 const WAY: Partial<Record<CargaId, LoadWay>> = { iate: 'portico', tubos: 'portico', conteiner: 'portico', vidro: 'garfo', animais: 'garfo', escavadeira: 'rampa', trator: 'rampa', foraestrada: 'rampa' };
-export function haulOf(c: Cargo): Haul {
+const BOX: Partial<Record<Cargo, BoxKind>> = { areia: 'basculante', brita: 'basculante', minerio: 'basculante', combustivel: 'tanque', leite: 'tanque', madeira: 'tora', cana: 'cana' };
+export function haulOf(c: Cargo, rig?: RigKind): Haul {
   const d = CARGO[c];
+  if (rig) {
+    const box = BOX[c] ?? 'graneleiro';
+    const heap = box === 'graneleiro' || box === 'basculante';
+    return { len: TRAIN[rig][0].len, grain: heap, rig, box, ...(box === 'tanque' ? { tank: c === 'leite' ? 'leite' : 'combustivel' } : {}), way: heap ? 'granel' : box === 'tanque' ? 'liquido' : 'portico', w: 2.6, h: box === 'cana' ? 2.5 : box === 'tora' ? 1.7 : box === 'tanque' ? 3.9 : 3, frag: 0, wide: false, build: null };
+  }
+  if (d.bed === 'gaiola') return { len: 10.5, grain: false, cage: true, way: 'portico', w: 2.6, h: 2.5, frag: 0, wide: false, build: () => part(canePile(12.5), 30, 0.12) };
   if (d.bed === 'granel') return { len: 10.5, grain: true, way: 'granel', w: 2.6, h: 3, frag: 0, wide: false, build: null };
   if (d.bed === 'tanque') return { len: 10.4, grain: false, tank: c === 'leite' ? 'leite' : 'combustivel', way: 'liquido', w: 2.6, h: 3.9, frag: 0, wide: false, build: null };
   const own = OWN[c];

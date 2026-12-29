@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "Motori",
   "ouro.c.combustivel": "Carburante",
   "ouro.c.forno": "Forno industriale",
+  "ouro.c.cana": "Canna da zucchero",
+  "ouro.rigLvl": "{n} si sblocca al livello {l} dell'azienda",
   "ouro.nofit": "Questo carico non entra nel tuo cassone: parti con il rimorchio della ditta.",
   "ouro.c.movel": "Divani",
   "ouro.c.racao": "Mangime",

@@ -7800,6 +7800,8 @@ export default {
   "ouro.c.motor": "发动机",
   "ouro.c.combustivel": "燃油",
   "ouro.c.forno": "工业窑炉",
+  "ouro.c.cana": "甘蔗",
+  "ouro.rigLvl": "{n}需要公司等级{l}",
   "ouro.nofit": "这批货装不进你的车厢：你将拖公司的挂车。",
   "ouro.c.movel": "沙发",
   "ouro.c.racao": "饲料",

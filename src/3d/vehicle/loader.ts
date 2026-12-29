@@ -33,6 +33,9 @@ export interface LoadScene {
   ground: (x: number, z: number) => number;
   /** altura e meia largura da carga (m) */
   h?: number;
+  /** altura que a carga precisa passar por cima (fueiro, gaiola) e quanto a ponte anda para trás até sair */
+  clear?: number;
+  run?: number;
 }
 const _v = new THREE.Vector3();
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -198,7 +201,7 @@ function fillArm(): THREE.Group {
 }
 /** descarga de tanque: mangote da caixa de válvulas até a boca no chão, com cones em volta */
 function drain(ground: (x: number, z: number) => number, z0: number): THREE.Group {
-  const z = z0 + 6.46;
+  const z = z0;
   const x = -3.0;
   const y = ground(x, z);
   return part((b) => {
@@ -300,7 +303,7 @@ export class Loader {
       this.pose();
     }
     if (way === 'liquido') {
-      this.pipe = o.out ? drain(o.ground, tr.bay.z0) : fillArm();
+      this.pipe = o.out ? drain(o.ground, (tr.root.userData.valve as number | undefined) ?? tr.bay.z0 + 6.46) : fillArm();
       if (!o.out) {
         this.pipe.position.set(-2.9, o.ground(-2.9, zc), zc);
         this.pipe.userData.top = tr.bay.top;
@@ -422,9 +425,9 @@ export class Loader {
       // ganchos descem, pegam, levantam um palmo e levam para fora pela porta de trás
       const c = this.crane!;
       const h = this.o.h ?? 2.6;
-      const up = Math.min(5.15 - h, lx.y + 0.45);
+      const up = Math.min(5.15 - h, this.o.clear ?? lx.y + 0.45);
       const y = mix(lx.y, up, ease(k, 0.24, 0.4));
-      const z = -17 * ease(k, 0.4, 1);
+      const z = -(this.o.run ?? 17) * ease(k, 0.4, 1);
       put(0, y, z);
       const by = y + h + 0.2 + (1 - ease(k, 0, 0.2)) * Math.max(0, 5.4 - (y + h));
       c.root.position.set(0, 0, lx.z + z);
@@ -438,7 +441,7 @@ export class Loader {
       const x = mix(-7.6, 0, ease(k, 0.34, 0.66));
       const g = ground(-7.6, lx.z);
       const h = this.o.h ?? 2.6;
-      const up = Math.min(8.2 - h, lx.y + 1.5);
+      const up = Math.min(8.2 - h, this.o.clear ?? lx.y + 1.5);
       const y = k < 0.5 ? mix(g, up, ease(k, 0.16, 0.36)) : mix(up, lx.y, ease(k, 0.64, 0.8));
       put(x, y, 0);
       const free = k < 0.16 ? 1 - ease(k, 0, 0.15) : ease(k, 0.82, 1);

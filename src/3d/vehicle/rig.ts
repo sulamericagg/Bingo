@@ -37,6 +37,11 @@ export interface Bump {
 
 const G = 9.81;
 export interface Unit {
+  /** onde o próximo reboque prende, neste referencial (z; 0 = em cima dos eixos) */
+  hook?: number;
+  /** giro atual do conjunto longo (rad/s) */
+  w?: number;
+  dw?: number;
   /** eixo traseiro (cavalo) / eixo da carreta */
   x: number;
   z: number;
@@ -77,6 +82,10 @@ export class Rig {
   free = false;
   /** caminhão com carroceria: a carga vai em cima dele; a "carreta" é só um ponto no eixo de trás. Valor = peso da carroceria (t) */
   whole = 0;
+  /** peso vazio dos reboques (t) num bitrem, rodotrem ou tritrem; 0 = conta padrão */
+  tare = 0;
+  /** conjunto longo: a cauda chicoteia em troca brusca de faixa */
+  whip = false;
   solids: RigSolids | null = null;
   onBump: ((b: Bump) => void) | null = null;
   readonly tl: Unit[] = [];
@@ -122,13 +131,13 @@ export class Rig {
   constructor(
     private road: RigRoad,
     n: number,
-    len: number,
+    len: number | { len: number; hook?: number }[],
   ) {
-    for (let i = 0; i < n; i++) this.tl.push({ x: 0, z: 0, y: 0, yaw: 0, pitch: 0, len, spin: 0, roll: 0 });
+    for (let i = 0; i < n; i++) this.tl.push({ x: 0, z: 0, y: 0, yaw: 0, pitch: 0, spin: 0, roll: 0, ...(typeof len === 'number' ? { len } : { len: len[i].len, hook: len[i].hook }) });
   }
 
   get massT(): number {
-    if (this.whole) return 9 + this.whole + this.loadT;
+    if (this.whole || this.tare) return 9 + this.whole + this.tare + this.loadT;
     return 9 + this.tl.length * 6.5 * (this.coupled ? 1 : 0) + (this.coupled ? this.loadT : 0);
   }
 
@@ -155,7 +164,7 @@ export class Rig {
       u.x = kx;
       u.z = kz;
       u.yaw = Math.atan2(px - kx, pz - kz);
-      ps = as;
+      ps = as + (u.hook ?? 0);
     }
     this.jack = false;
     this.risk = 0;
@@ -284,7 +293,7 @@ export class Rig {
     const bk = Math.max(brake, !this.engine && gas < 0.05 && av > 1 ? 0.06 : 0);
     if (bk > 0) {
       // com motor de verdade, carregado para mais devagar
-      const dec = this.engine ? bk * Math.min(this.bite, 0.72 * this.gripK * G) * (1 - 0.3 * Math.min(1, (this.massT - 9) / 34)) : bk * (inp.simple ? 6.5 : 7.5);
+      const dec = this.engine ? bk * Math.min(this.bite, 0.72 * this.gripK * G) * (1 - 0.3 * Math.min(1, (this.massT - 9) / 34) - 0.14 * Math.max(0, Math.min(1, (this.massT - 43) / 31))) : bk * (inp.simple ? 6.5 : 7.5);
       if (av < dec * dt) {
         if (a * this.v <= 0 || av < 0.2) {
           this.v = 0;
@@ -364,6 +373,12 @@ export class Rig {
         art = Math.atan2(Math.sin(art), Math.cos(art));
         // a carreta empurra o cavalo: articulação cresce (instável) com risco alto
         if (i === 0 && this.risk > 0.15) w -= art * this.risk * 2.2 + (this.risk > 0.6 ? Math.sign(art || 1) * this.risk * 0.12 : 0);
+        if (this.whip && i > 0) {
+          // o pneu de trás demora a puxar: quanto mais rápido, mais mole a mola e mais a cauda passa do ponto e volta
+          const o = Math.min(24, 40 / (1 + av / 4));
+          u.dw = (u.dw ?? 0) + ((w - (u.w ?? 0)) * o * o - (u.dw ?? 0) * 2 * o * (1 - 0.72 * Math.min(1, av / 22))) * dt;
+          w = u.w = (u.w ?? 0) + u.dw * dt;
+        }
         u.yaw += w * dt;
         // eixo segue o pino
         u.x = px - Math.sin(u.yaw) * u.len;
@@ -372,11 +387,14 @@ export class Rig {
         const ux = Math.sin(u.yaw);
         const uz = Math.cos(u.yaw);
         const along = vx * ux + vz * uz;
-        vx = ux * along;
-        vz = uz * along;
+        const hk = u.hook ?? 0;
+        vx = ux * along + uz * w * hk;
+        vz = uz * along - ux * w * hk;
         u.spin += (along / 0.5) * dt;
-        px = u.x;
-        pz = u.z;
+        const pinX = px;
+        const pinZ = pz;
+        px = u.x + ux * hk;
+        pz = u.z + uz * hk;
         if (Math.abs(art) > 1.05 && !this.jack) {
           this.jack = true;
           if (!this.free) this.dmg = Math.min(100, this.dmg + 22);
@@ -384,10 +402,14 @@ export class Rig {
           if (!this.free || av > 5) this.onHit?.(1);
         } else if (this.jack && Math.abs(art) < 0.8) this.jack = false;
         // limite físico da articulação (ré apertada)
-        if (Math.abs(art) > 1.3) {
-          u.yaw = prevYaw - Math.sign(art) * 1.3;
-          u.x = (i === 0 ? t.x + sx * FW : this.tl[i - 1].x) - Math.sin(u.yaw) * u.len;
-          u.z = (i === 0 ? t.z + cz * FW : this.tl[i - 1].z) - Math.cos(u.yaw) * u.len;
+        const lim = this.whip && i > 0 ? 1.22 : 1.3;
+        if (Math.abs(art) > lim) {
+          u.yaw = prevYaw - Math.sign(art) * lim;
+          u.x = pinX - Math.sin(u.yaw) * u.len;
+          u.z = pinZ - Math.cos(u.yaw) * u.len;
+          px = u.x + Math.sin(u.yaw) * hk;
+          pz = u.z + Math.cos(u.yaw) * hk;
+          u.w = u.dw = 0;
           if (this.v < 0) this.v *= 0.5;
         }
         prevYaw = u.yaw;
@@ -502,10 +524,15 @@ export class Rig {
     if (this.free) {
       this.lie(this.tr, 0);
       let q = 0;
+      let front: Unit = this.tr;
+      let hk = FW;
       for (const u of this.tl) {
         this.lie(u, (q += u.len));
-        // a frente da carreta apoia na 5ª roda, não no chão
-        if (this.coupled && u === this.tl[0]) u.pitch = -Math.atan((this.tr.y - Math.tan(this.tr.pitch) * FW - u.y) / u.len);
+        // a frente da carreta apoia na 5ª roda (ou no reboque da frente), não no chão
+        if (this.coupled) u.pitch = -Math.atan((front.y - Math.tan(front.pitch) * hk - u.y) / u.len);
+        front = u;
+        hk = u.hook ?? 0;
+        q -= hk;
       }
       road.project(this.tr.x, this.tr.z, this.s, p);
       return;

@@ -7,10 +7,10 @@ import { mapa, usaMapa, type Mapa } from './mapa';
 
 export type Cargo =
   | 'graos' | 'areia' | 'adubo' | 'brita' | 'cafe' | 'minerio'
-  | 'leite' | 'fruta' | 'tijolo' | 'madeira' | 'racao' | 'movel' | 'geladeira' | 'vidro' | 'brinquedo' | 'tubo' | 'remedio' | 'motor' | 'animais' | 'combustivel'
+  | 'cana' | 'leite' | 'fruta' | 'tijolo' | 'madeira' | 'racao' | 'movel' | 'geladeira' | 'vidro' | 'brinquedo' | 'tubo' | 'remedio' | 'motor' | 'animais' | 'combustivel'
   | 'iate' | 'escavadeira' | 'trator' | 'locomotiva' | 'colheitadeira' | 'turbina' | 'forno';
 /** jeito da carreta: caçamba, baú, baú frio, prancha ou tanque */
-export type Bed = 'granel' | 'bau' | 'frio' | 'prancha' | 'tanque';
+export type Bed = 'granel' | 'gaiola' | 'bau' | 'frio' | 'prancha' | 'tanque';
 export interface CargoDef {
   t: number;
   pay: number;
@@ -28,6 +28,7 @@ export const CARGO: Record<Cargo, CargoDef> = {
   brita: { t: 30, pay: 1.25, color: 0x77777a, bed: 'granel' },
   cafe: { t: 16, pay: 1.35, color: 0x6b3f22, bed: 'granel' },
   minerio: { t: 34, pay: 1.6, color: 0x8a5a2c, bed: 'granel' },
+  cana: { t: 27, pay: 1.04, color: 0x93a04a, bed: 'gaiola' },
   racao: { t: 18, pay: 1.02, color: 0xb98a4e, bed: 'bau' },
   leite: { t: 17, pay: 1.08, color: 0xf2f4f6, bed: 'tanque' },
   fruta: { t: 14, pay: 1.12, color: 0xe2572c, bed: 'frio' },
@@ -50,6 +51,36 @@ export const CARGO: Record<Cargo, CargoDef> = {
   forno: { t: 38, pay: 1.7, color: 0x7f8a94, bed: 'prancha', escort: 60, model: 'forno' },
   locomotiva: { t: 46, pay: 1.75, color: 0x2a5f9e, bed: 'prancha', escort: 60, model: 'locomotiva' },
 };
+/** conjuntos com mais de um reboque: carga (t), quanto paga a mais, nível da empresa e velocidade máxima deles na estrada */
+export type RigKind = 'bitrem' | 'rodotrem' | 'tritrem';
+export interface RigDef {
+  t: number;
+  pay: number;
+  lvl: number;
+  max: number;
+  /** comprimento (m) e eixos do conjunto, com o cavalo */
+  m: number;
+  axles: number;
+  /** peso vazio dos reboques (t): com o cavalo de 9 t e a carga dá os 57 e os 74 t da lei */
+  tare: number;
+}
+export const RIGS: Record<RigKind, RigDef> = {
+  bitrem: { t: 37, pay: 1.45, lvl: 3, max: 80, m: 19.8, axles: 7, tare: 11 },
+  rodotrem: { t: 48, pay: 1.8, lvl: 4, max: 80, m: 25, axles: 9, tare: 17 },
+  tritrem: { t: 48, pay: 1.95, lvl: 5, max: 80, m: 30, axles: 9, tare: 17 },
+};
+/** nome de estrada, igual em toda língua */
+export const RIG_NAME: Record<RigKind, string> = { bitrem: 'Bitrem', rodotrem: 'Rodotrem', tritrem: 'Tritrem' };
+/** em que conjunto cada carga pode ir */
+export const RIG_OF: Partial<Record<Cargo, RigKind[]>> = {
+  graos: ['bitrem', 'rodotrem'], cafe: ['bitrem'], adubo: ['bitrem', 'rodotrem'], areia: ['bitrem'], brita: ['bitrem', 'rodotrem'], minerio: ['rodotrem'],
+  combustivel: ['bitrem'], leite: ['bitrem'], madeira: ['tritrem'], cana: ['tritrem'],
+};
+/** o conjunto do frete, se ele tem um que existe (viagem salva ou vinda da rede pode trazer qualquer coisa) */
+export const rigOf = (j: Pick<Job, 'rig' | 'cargo'>): RigKind | undefined => (j.rig && RIG_OF[j.cargo]?.includes(j.rig) ? j.rig : undefined);
+/** o mesmo frete em mais reboques */
+export const asRig = (j: Job, rig: RigKind): Job => ({ ...j, rig, pay: round(j.pay * RIGS[rig].pay), max: RIGS[rig].max });
+export const tonsOfJob = (j: Pick<Job, 'rig' | 'cargo'>): number => { const k = rigOf(j); return k ? RIGS[k].t : CARGO[j.cargo].t; };
 const ALL = Object.keys(CARGO) as Cargo[];
 /** cargas comuns e especiais */
 export const KINDS = ALL.filter((c) => !CARGO[c].escort);
@@ -64,6 +95,7 @@ export const FIRMS: Record<Cargo, [string, string]> = {
   brita: ['Pedreira Trovão', 'Rocha Funda'],
   cafe: ['Café do Mirante', 'Grão Serelepe'],
   minerio: ['Mina Pirilampo', 'Garimpo Fundo'],
+  cana: ['Usina Garapa', 'Canavial Vento Bom'],
   racao: ['Ração Patota', 'Cocho Cheio'],
   leite: ['Leiteria Nuvem', 'Curral Azul'],
   fruta: ['Pomar Sabiá', 'Quintal Doce'],
@@ -158,6 +190,8 @@ export interface Job {
   bid?: number;
   /** frete de comboio: dá para ir com outros jogadores */
   crew?: boolean;
+  /** bitrem, rodotrem ou tritrem; sem isto, uma carreta só */
+  rig?: RigKind;
   /** coletas no caminho, na ordem */
   via?: Stop[];
 }

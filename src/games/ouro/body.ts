@@ -10,34 +10,34 @@ import type { TruckLook } from '../../3d/vehicle/custom/look';
 import { type BedKind, bedKind, fits, tonsOn } from '../../3d/vehicle/kit/bedspec';
 import { CHASSIS } from '../../3d/vehicle/kit/chassis';
 import type { TrailerParts } from '../garimpo/models/trailers';
-import { CARGO, type Cargo, type Job } from './freight';
+import { CARGO, type Cargo, type Job, type RigKind, rigOf, tonsOfJob } from './freight';
 import { type Cart, dye, haulOf, Rake } from './loads';
 
 type Look = Pick<TruckLook, 'bed' | 'chassis'>;
 /** o Toco sem carroceria escolhida tem o baú de fábrica */
 const bedOf = (l: Look): string => (l.chassis === 'toco' && !bedKind(l.bed) ? 'bau' : l.bed);
 /** carroceria que leva esta carga em cima do caminhão; null = vai na carreta */
-export const rides = (l: Look, c: Cargo): BedKind | null => (fits(bedOf(l), c) ? bedKind(bedOf(l)) : null);
+export const rides = (l: Look, c: Cargo, rig?: RigKind): BedKind | null => (!rig && fits(bedOf(l), c) ? bedKind(bedOf(l)) : null);
 /** tem carroceria, mas esta carga pede carreta */
-export const swaps = (l: Look, c: Cargo): boolean => !!bedKind(bedOf(l)) && !rides(l, c);
+export const swaps = (l: Look, c: Cargo, rig?: RigKind): boolean => !!bedKind(bedOf(l)) && !rides(l, c, rig);
 const FULL: Partial<Record<BedKind, [string, (c: Cargo) => boolean]>> = {
   madeira: ['amarrada', (c) => c === 'racao' || c === 'adubo' || c === 'cafe'],
   cacamba: ['cheia', () => true],
   prancha: ['trator', (c) => c === 'trator'],
 };
 /** visual do caminhão nesta viagem: carroceria já com a carga dela, ou cavalo limpo para puxar */
-export function tripLook<T extends TruckLook>(l: T, c: Cargo): T {
-  if (swaps(l, c)) return { ...l, bed: 'nada', chassis: l.chassis === 'toco' ? 'avancado' : l.chassis };
-  const k = rides(l, c);
+export function tripLook<T extends TruckLook>(l: T, c: Cargo, rig?: RigKind): T {
+  if (swaps(l, c, rig)) return { ...l, bed: 'nada', chassis: l.chassis === 'toco' ? 'avancado' : l.chassis };
+  const k = rides(l, c, rig);
   const f = k && FULL[k];
   if (!f || !f[1](c)) return l;
   const fin = l.bed.split('-')[1];
   return { ...l, bed: f[0] + (fin ? `-${fin}` : '') };
 }
-export const tonsFor = (l: Look, c: Cargo): number => (rides(l, c) ? tonsOn(bedOf(l), CARGO[c].t) : CARGO[c].t);
+export const tonsFor = (l: Look, c: Cargo, rig?: RigKind): number => (rides(l, c, rig) ? tonsOn(bedOf(l), CARGO[c].t) : tonsOfJob({ cargo: c, rig }));
 /** o frete como este caminhão leva: o que passa da carroceria não vai, e paga na mesma proporção */
 export function aboard(l: Look, j: Job): Job {
-  const k = tonsFor(l, j.cargo) / CARGO[j.cargo].t;
+  const k = tonsFor(l, j.cargo, rigOf(j)) / tonsOfJob(j);
   return k < 1 ? { ...j, pay: Math.round((j.pay * k) / 50) * 50 } : j;
 }
 

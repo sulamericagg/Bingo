@@ -7,11 +7,11 @@ import { sfx } from '../../../3d/common/sfx';
 import { t } from '../../../i18n';
 import { speak } from '../../voo/voice';
 import { aboard } from '../body';
-import { CARGO, fora, paperOf, TOWNS, ufOf, type Job } from '../freight';
+import { CARGO, fora, paperOf, RIG_NAME, rigOf, RIGS, TOWNS, ufOf, type Job } from '../freight';
 import { cargoName, cargoPic } from './cargo3d';
 import { Feed } from './feed';
 import { Auc, CREW_MAX, CREW_SLOTS, GOLD, LIVE, lotAt, lotOf, RIVALS, SLOTS, TOGETHER, turnOf, type Lot } from './market';
-import { WON_MAX } from './staff';
+import { companyLevel, WON_MAX } from './staff';
 import { mine } from './trucks';
 import { COIN, esc, fmt, h, I, nope, taps, type Desk, type Page } from './ui';
 
@@ -108,9 +108,19 @@ export class Freights implements Page {
   hide(): void {
     this.live = false;
   }
+  /** nível da empresa que falta para este conjunto (0 = pode levar) */
+  private lack(j: Job): number {
+    const k = rigOf(j);
+    return k && companyLevel(this.d.s.co.xp) < RIGS[k].lvl ? RIGS[k].lvl : 0;
+  }
   private take(key: string): void {
     const l = lotOf(this.town, key, this.feed.now(), this.feed.tookAt);
     if (!l) return;
+    const lvl = this.lack(l.job);
+    if (lvl) {
+      sfx.bump();
+      return this.d.say(t('ouro.rigLvl', '{n} abre no nível {l} da empresa', { n: RIG_NAME[rigOf(l.job)!], l: lvl }), 'bad');
+    }
     this.d.leave(l.job, l);
   }
   /** quanto este caminhão recebe pelo frete */
@@ -118,7 +128,7 @@ export class Freights implements Page {
     return fmt(aboard(this.d.s.look, j).pay);
   }
   private info(j: Job, key: string): string {
-    return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small class="oe-way"><i>${I.box}${esc(cargoName(j.cargo))}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i class="oe-or"><s></s><span>${esc(TOWNS[j.from])}</span></i><i>${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
+    return `<button class="oe-info" data-k="say" data-v="${key}">${cargoPic(j.cargo, 42)}<span><b>${esc(j.firm ?? '')}</b><small class="oe-way"><i>${I.box}${esc(cargoName(j.cargo))}${rigOf(j) ? ` · ${RIG_NAME[rigOf(j)!]}` : ''}</i><i>${I.pin}${fmt(paperOf(j))} km</i><i class="oe-or"><s></s><span>${esc(TOWNS[j.from])}</span></i><i>${(j.via ?? []).map((v) => `<u>${I.arrow}</u>${cargoPic(v.cargo, 16)}${esc(TOWNS[v.town])}`).join('')}<u>${I.arrow}</u>${esc(TOWNS[j.to])}</i></small></span></button>`;
   }
   /** fretes ganhos no leilão: ficam em cima até alguém levar */
   private won(): void {
@@ -141,7 +151,7 @@ export class Freights implements Page {
     const j = l.job;
     const tag = j.gold ? `<em class="oe-x2">${I.car}2x</em>` : j.crew && TOGETHER ? `<em class="oe-cr">${I.crew}<b></b></em>` : CARGO[j.cargo].escort ? `<em class="oe-x2">${I.car}</em>` : '';
     e.className = `oe-row lot${j.gold ? ' gold' : ''}`;
-    e.innerHTML = `${this.info(j, l.key)}<b class="oe-pay">${this.pay(j)}${COIN}</b>${tag}<button class="oe-take" data-k="take" data-v="${l.key}">${esc(t('ouro.pick', 'Pegar'))}</button><i class="oe-life"></i>`;
+    e.innerHTML = `${this.info(j, l.key)}<b class="oe-pay">${this.pay(j)}${COIN}</b>${tag}<button class="oe-take" data-k="take" data-v="${l.key}"${this.lack(j) ? ' style="filter:grayscale(1);opacity:.7"' : ''}>${esc(this.lack(j) ? t('ouro.level', 'Nível {n}', { n: this.lack(j) }) : t('ouro.pick', 'Pegar'))}</button><i class="oe-life"></i>`;
   }
   /** por que o frete saiu: outra pessoa, outra transportadora, ou o prazo venceu */
   private bye(r: Row): void {
@@ -303,7 +313,7 @@ export class Freights implements Page {
   /** o que dá para passar a um motorista agora */
   board(): { job: Job; lot?: Lot }[] {
     const now = this.feed.now();
-    return [...this.d.s.co.won.map((job) => ({ job })), ...Array.from({ length: SLOTS }, (_, i) => lotAt(this.town, i, now, this.feed.tookAt)).flatMap((l) => (l && !this.feed.crew.has(l.key) ? [{ job: l.job, lot: l }] : []))];
+    return [...this.d.s.co.won.map((job) => ({ job })), ...Array.from({ length: SLOTS }, (_, i) => lotAt(this.town, i, now, this.feed.tookAt)).flatMap((l) => (l && !this.feed.crew.has(l.key) && !this.lack(l.job) ? [{ job: l.job, lot: l }] : []))];
   }
   /** a carga especial de agora */
   get gold(): Job | undefined {
