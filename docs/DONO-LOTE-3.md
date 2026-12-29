@@ -472,3 +472,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T15** TODAS as cidades abertas (31: 22 no Sul, 9 na Transamazônica) com a entrada real, letreiro e marco próprio, não só Rosário.
 - **T16** É na entrada da cidade, no trevo, que se para com o caminhão: posto (descer, comer, lavar, dormir, abastecer) e galpão de carga quando é origem ou destino. Não se entra no miolo da cidade (B5).
 - **T17** O frete é sorteado entre quaisquer cidades: toda cidade carrega e descarrega na entrada, chegando dos dois lados; o pátio combina com a carga.
+- **T18** Nunca frete de uma cidade para ela mesma (teste scripts/dev/fretes.ts). O pátio onde se descarrega numa cidade é o MESMO lugar de onde se sai na viagem seguinte.
