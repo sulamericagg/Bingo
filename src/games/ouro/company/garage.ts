@@ -8,6 +8,11 @@ import type { Tier } from '../../../core/quality';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
 import type { View } from '../../../3d/vehicle/custom/view';
 import type { Slot as KitSlot } from '../../../3d/vehicle/kit/spec';
+import { cartSus } from '../../../3d/vehicle/custom/look';
+import { type Cart, buildCart } from '../loads';
+import { dressCart } from '../skin/cart';
+import type { Skins } from '../../../3d/vehicle/skin/apply';
+import { setLod } from '../../../3d/model/level';
 import { beamU } from '../../garimpo/rp/sky';
 import { buildYard, CZ, type Yard } from './yard';
 
@@ -92,6 +97,30 @@ export class Garage {
     this.r.shadowMap.autoUpdate = false;
     this.dirty();
   }
+  private cart: Cart | null = null;
+  private cartSkins: Skins | null = null;
+  /** carreta engatada atrás do cavalo (só na suspensão): mostra ao vivo quem arqueia */
+  tow(on: boolean): void {
+    if (!on && !this.cart?.cart.root.parent) return;
+    if (on && !this.cart) {
+      setLod(this.tier <= 1 ? 1 : 0);
+      this.cart = buildCart('graos', this.tier);
+      this.cart.cart.legs.position.y = 0.42;
+    }
+    const { cart, haul } = this.cart!;
+    const { def } = this.truck.kit();
+    cart.root.position.set(0, 0, (def.king?.[2] ?? 0.35) - haul.len);
+    if (on) this.scene.add(cart.root);
+    else cart.root.removeFromParent();
+    this.dirty();
+  }
+  private towed(): void {
+    const c = this.cart;
+    if (!c?.cart.root.parent) return;
+    c.rake.set(...cartSus(this.truck.look));
+    this.cartSkins = dressCart(c.rake.stance, this.truck.look.skin, this.cartSkins, 0, false);
+    c.cart.root.traverse((o) => ((o as THREE.Mesh).isMesh && (o.castShadow = o.receiveShadow = true)));
+  }
   /** quanto do céu a lataria reflete */
   private shine(k: number): void {
     const m = this.truck.paint.mat as THREE.MeshStandardMaterial;
@@ -116,6 +145,7 @@ export class Garage {
       m.receiveShadow = true;
     });
     this.rest();
+    this.towed();
     if (!isIn(this.spot)) this.truck.cockpit.show(false);
   }
   leave(to: THREE.Object3D): void {
@@ -352,6 +382,7 @@ export class Garage {
   }
   dispose(): void {
     this.scene.remove(this.truck.root);
+    this.cartSkins?.dispose();
     this.yard.dispose();
     this.rt?.dispose();
   }

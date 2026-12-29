@@ -15,7 +15,7 @@ import { TAIL, TailStop } from '../../3d/road/tailstop';
 import { LANE_W, Traffic, type Body, type One } from '../../3d/road/traffic';
 import { RoadWorld } from '../../3d/road/world';
 import { buildHauler, type Hauler } from '../../3d/vehicle/custom/hauler';
-import type { TruckLook } from '../../3d/vehicle/custom/look';
+import { cartSus, type TruckLook } from '../../3d/vehicle/custom/look';
 import { Driveline } from '../../3d/vehicle/driveline';
 import { Feel } from '../../3d/vehicle/feel';
 import { plate, plateMat, plateText } from '../../3d/model/plates';
@@ -227,13 +227,22 @@ export class Drive {
     // tudo menos as rodas vai em cima das molas
     this.cartBody = new THREE.Group();
     const wheels = new Set(cart.wheels);
-    for (const q of [...cart.root.children]) if (!wheels.has(q)) this.cartBody.add(q);
+    for (const q of [...cart.root.children]) if (!wheels.has(q) && q !== cart.axle) this.cartBody.add(q);
     cart.root.add(this.cartBody);
     this.scene.add(cart.root);
     this.cartSkins?.dispose();
     // a prancha não tem lateral: leva só o para-barro
-    this.cartSkins = dressCart(this.cartBody, this.truck.look.skin, null, 0, !c.haul.grain);
+    this.cartSkins = dressCart(c.rake.stance, this.truck.look.skin, null, 0, !c.haul.grain);
     this.dents[1] = new Dents(this.cartBody, (o) => o === cart.load);
+  }
+  /** ar nas bolsas da carreta: 0 baixa (carregar, descarregar, solta nos pés) … 1 na altura da oficina */
+  private air = 0;
+  private puff(dt: number): void {
+    const to = this.rig.coupled && this.load === this.loadTo ? 1 : 0;
+    this.air += Math.max(-dt * 0.55, Math.min(dt * 0.55, to - this.air));
+    const k = this.air * this.air * (3 - 2 * this.air);
+    const [f, r] = cartSus(this.truck.look);
+    this.rigged!.rake.set(f * k, r * k);
   }
   private feet(): void {
     if (this.rig.coupled && this.ghostBox) {
@@ -326,6 +335,7 @@ export class Drive {
       this.pilot.reset(rig.s);
     }
     this.loadTo = this.load;
+    this.puff(9);
     await tick(0.6);
     this.land.stream(rig.s, rig.tr.x, rig.tr.z, true, 1);
     await tick(0.85);
@@ -343,7 +353,7 @@ export class Drive {
   /** visual do caminhão e adesivos do caminhão e da carreta */
   wear(look: TruckLook): void {
     this.truck.apply(look);
-    if (this.cartSkins) dressCart(this.cartBody, look.skin, this.cartSkins, 0, !this.haul.grain);
+    if (this.cartSkins) dressCart(this.rigged!.rake.stance, look.skin, this.cartSkins, 0, !this.haul.grain);
   }
   private setLoad(f: number): void {
     this.load = f;
@@ -712,6 +722,7 @@ export class Drive {
   pose(dt: number, snap = false): void {
     const { rig, feel, truck } = this;
     feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels }]);
+    this.puff(dt);
     this.traffic.draw(feel.k, rig.s - 260, rig.s + this.land.ahead + 60);
     this.cam(dt, snap);
     this.mates?.pose(this.road, dt, this.camera);
@@ -1048,12 +1059,13 @@ export class Drive {
     const c = this.cart.root;
     const t = this.truck.root;
     const rear = this.cartRear;
+    const tall = this.cartLamp + this.rigged!.rake.at(rear);
     for (const s of [1, -1]) {
       const b = s > 0 ? L : R;
       if (rig.coupled) {
-        lamps.put(c, s * 1.02, this.cartLamp, rear, stop ? 0.62 : 0.34, 0xff2a14, stop ? 1 : on ? 0.5 : 0, true, cam);
-        lamps.put(c, s * 0.82, this.cartLamp, rear, 0.55, 0xff9a1c, b, true, cam);
-        if (rig.gear < 0) lamps.put(c, s * 0.66, this.cartLamp, rear, 0.4, 0xffffff, 0.9, true, cam);
+        lamps.put(c, s * 1.02, tall, rear, stop ? 0.62 : 0.34, 0xff2a14, stop ? 1 : on ? 0.5 : 0, true, cam);
+        lamps.put(c, s * 0.82, tall, rear, 0.55, 0xff9a1c, b, true, cam);
+        if (rig.gear < 0) lamps.put(c, s * 0.66, tall, rear, 0.4, 0xffffff, 0.9, true, cam);
       } else {
         lamps.put(t, s * 0.95, 0.9, -1.75, stop ? 0.6 : 0.34, 0xff2a14, stop ? 1 : on ? 0.5 : 0, true, cam);
         lamps.put(t, s * 0.75, 0.9, -1.75, 0.5, 0xff9a1c, b, true, cam);

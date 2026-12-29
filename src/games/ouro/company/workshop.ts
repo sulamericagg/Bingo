@@ -7,7 +7,7 @@ import './workshop.css';
 import { audio } from '../../../core/audio';
 import { success } from '../../../core/haptics';
 import { sfx } from '../../../3d/common/sfx';
-import type { TruckLook } from '../../../3d/vehicle/custom/look';
+import { type TruckLook, wholeOf } from '../../../3d/vehicle/custom/look';
 import type { Hauler } from '../../../3d/vehicle/custom/hauler';
 import { isInside } from '../../../3d/vehicle/custom/view';
 import { safeWord } from '../../../3d/vehicle/skin/guard';
@@ -99,6 +99,7 @@ export class Workshop implements Page {
     this.home(true);
   }
   hide(): void {
+    this.d.garage.tow(false);
     this.skin?.close();
     this.dry();
     this.revert();
@@ -141,6 +142,7 @@ export class Workshop implements Page {
   }
   /** grade de categorias */
   private home(quiet = false): void {
+    this.d.garage.tow(false);
     this.dry();
     this.revert();
     this.g = null;
@@ -213,6 +215,10 @@ export class Workshop implements Page {
   }
   /** a câmera vai até a peça */
   private aim(id: CatId): void {
+    // a carreta entra no pátio para mostrar quem arqueia
+    const tow = id === 'sus' && !wholeOf(this.s.look);
+    this.d.garage.tow(tow);
+    if (tow) return this.d.garage.look(1.12, 0.05, 25, 0, 1.5, -2.6);
     const g = this.d.garage;
     if (id === 'engine' || id === 'engS') return g.focus('grade');
     if (['truck', 'paint', 'body', 'trim', 'livery', 'finish', 'flip', 'flipK'].includes(id)) return g.focus(null, 0.9);
@@ -381,13 +387,13 @@ export class Workshop implements Page {
     if (c.kind === 'text' || c.kind === 'sus') {
       this.q('.ow-ft .ow-do').innerHTML = this.bad ? '' : this.deal(c);
       this.el.classList.toggle('bad', this.bad);
-      this.q('.ow-no').textContent = this.bad ? t('ouro.o.noword', 'Esse texto não pode') : c.kind === 'sus' && !owned(s, c, '*') ? t('ouro.o.once', 'Paga uma vez, muda sempre') : '';
+      this.q('.ow-no').textContent = this.bad ? t('ouro.o.noword', 'Esse texto não pode') : c.kind === 'sus' && !owned(s, c, '*') ? t('ouro.o.once', 'Paga uma vez, muda sempre') : c.kind === 'sus' ? (wholeOf(m.look) ? t('ouro.s.sayT', 'Quem arqueia é a traseira do caminhão') : t('ouro.s.sayC', 'O cavalo fica reto: quem arqueia é a carreta')) : '';
       const e = this.el.querySelector<HTMLInputElement>('.ow-tx input');
       if (e && !this.bad && document.activeElement !== e) e.value = this.pick === 'nada' ? '' : optName(c, this.pick);
       if (c.kind === 'sus' && !sliding) {
         const x = this.q('.ow-mx');
         x.hidden = false;
-        x.innerHTML = this.pick.split('/').map((v, i) => `<label class="cm"><span>${esc(i ? t('ouro.s.back', 'Traseira') : t('ouro.s.front', 'Dianteira'))}</span><input type="range" min="-10" max="42" value="${v}" data-m="${i}"></label>`).join('');
+        x.innerHTML = this.pick.split('/').map((v, i) => `<label class="cm"><span>${esc(wholeOf(this.s.look) ? (i ? t('ouro.s.backT', 'Traseira do caminhão') : t('ouro.s.frontT', 'Frente do caminhão')) : i ? t('ouro.s.backC', 'Traseira da carreta') : t('ouro.s.cab', 'Cavalo inteiro'))}</span><input type="range" min="-10" max="42" value="${v}" data-m="${i}"></label>`).join('');
       }
     }
     this.spec();

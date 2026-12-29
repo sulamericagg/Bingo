@@ -118,9 +118,23 @@ export function pickOf(v: string): Pick | null {
   const [id, f] = v.split('-');
   return { id, finish: FIN[f] };
 }
-/** visual → altura de cada eixo em metros, já nos limites */
-export const susOf = (l: { susF: string; susR: string; chassis?: string }): [number, number] =>
-  [l.susF, l.susR].map((v) => Math.max(l.chassis === 'toco' ? -0.08 : -0.1, Math.min(0.42, (Number(v) || 0) / 100))) as [number, number];
+type SusLook = { susF: string; susR: string; chassis?: string; bed?: string };
+const high = (v: string, min = -0.1): number => Math.max(min, Math.min(0.42, (Number(v) || 0) / 100));
+/** caminhão inteiro (carroceria própria): não puxa carreta */
+export const wholeOf = (l: { chassis?: string; bed?: string }): boolean => l.chassis === 'toco' || (!!l.bed && l.bed !== 'nada');
+/** visual → altura de cada eixo do caminhão em metros, já nos limites. Caminhão inteiro arqueia na própria traseira;
+ *  cavalo fica reto na altura da frente, e quem arqueia é a carreta (cartSus) */
+export const susOf = (l: SusLook): [number, number] => {
+  const min = l.chassis === 'toco' ? -0.08 : -0.1;
+  const f = high(l.susF, min);
+  return [f, wholeOf(l) ? high(l.susR, min) : f];
+};
+/** altura da carreta no pino-rei e nas últimas rodas (m). Bitrem e tritrem (n > 1) não arqueiam */
+export const cartSus = (l: SusLook, n = 1): [number, number] => {
+  if (wholeOf(l)) return [0, 0];
+  const f = high(l.susF);
+  return [f, n > 1 ? f : high(l.susR)];
+};
 /** visual → peças do kit */
 export function partsOf(l: TruckLook): KitSpec['parts'] {
   const o: KitSpec['parts'] = { grade: { id: l.grille, finish: 'preto' }, roda: { id: l.rim }, pneu: { id: l.tyre }, porca: { id: l.nut }, guarda: pickOf(l.guard), carroceria: pickOf(l.bed) };
