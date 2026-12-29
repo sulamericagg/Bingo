@@ -7,7 +7,7 @@ export const slotLat = (i: number): number => -(HALF + 7.5 + i * 4.7);
 export function route(seed: number, km: number): Road {
   const L = Math.round(km * 1000);
   const stops: Stop[] = [
-    { s: 40, kind: 'depot', side: -1, name: 0, half: 92, deep: 52 },
+    { s: 40, kind: 'depot', side: -1, name: 0, half: 68, deep: 55 },
     { s: 255, kind: 'town', side: 1, name: 1, half: 95, deep: 14 },
   ];
   const bridges: number[] = [];
@@ -21,7 +21,7 @@ export function route(seed: number, km: number): Road {
     if (s + 760 < end - 200) bridges.push(s + 560);
     i++;
   }
-  stops.push({ s: L - 300, kind: 'town', side: -1, name: 5, half: 95, deep: 14 }, { s: L, kind: 'dest', side: -1, name: 0, half: 104, deep: 42 });
+  stops.push({ s: L - 300, kind: 'town', side: -1, name: 5, half: 95, deep: 14 }, { s: L, kind: 'dest', side: -1, name: 0, half: 104, deep: 55 });
   return new Road(seed, km, { stops, bridges, radius: 190, after: 900 });
 }
 /** limite do trecho (km/h): pátio 30, cidade 50, aberto 80, curva forte 60 */

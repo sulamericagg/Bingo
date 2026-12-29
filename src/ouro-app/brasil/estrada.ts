@@ -87,7 +87,7 @@ export class Estrada extends Road {
 }
 /** pátio, trevos, postos e chegada */
 function paradas(R: Rota): Stop[] {
-  const out: Stop[] = [{ s: 40, kind: 'depot', side: -1, name: 0, half: 92, deep: 52 }];
+  const out: Stop[] = [{ s: 40, kind: 'depot', side: -1, name: 0, half: 68, deep: 55 }];
   R.pontos.forEach((p, i) => out.push(trevoDe(p, i)));
   const passo = R.escala === 1 ? 38000 : R.escala === 5 ? 13000 : 5600;
   const livre = (s: number) => !R.pontos.some((p) => Math.abs(p.s - s) < 420) && !R.pontes.some((b) => s > b.s0 - 330 && s < b.s1 + 330) && Math.abs(R.K[Math.round((s + ANTES) / PASSO)]) < 1 / 700;
@@ -102,11 +102,11 @@ function paradas(R: Rota): Stop[] {
       break;
     }
   }
-  out.push({ s: R.L, kind: 'dest', side: -1, name: 0, half: 104, deep: 42 });
+  out.push({ s: R.L, kind: 'dest', side: -1, name: 0, half: 104, deep: 55 });
   return out.sort((a, b) => a.s - b.s);
 }
 export function trevoDe(p: Ponto, i: number): Stop {
-  if (p.tipo === 'divisa' || p.tipo === 'pedagio') return { s: p.s, kind: 'trevo', side: -1, name: i, half: 70, deep: 26 };
+  if (p.tipo === 'divisa' || p.tipo === 'pedagio') return { s: p.s, kind: 'trevo', side: -1, name: i, half: 70, deep: 26, ...(p.tipo === 'pedagio' ? { pedagio: true } : {}) };
   return { s: p.s, kind: 'trevo', side: p.lado, name: i, half: TREVO - 40, deep: 92 };
 }
 /** guarda-corpo: cabeceira de ponte e lado de fora da curva com barranco */

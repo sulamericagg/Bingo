@@ -21,6 +21,8 @@ export type StopKind = 'station' | 'rest' | 'town' | 'dest' | 'depot' | 'toll' |
 export interface Stop {
   s: number;
   kind: StopKind;
+  /** praça de pedágio no gramado do trevo */
+  pedagio?: boolean;
   side: 1 | -1;
   /** nome de cidade (índice em TOWN_NAMES) */
   name: number;
