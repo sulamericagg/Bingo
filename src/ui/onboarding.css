@@ -193,18 +193,70 @@
     height: 52px;
   }
 }
-/* paisagem / telas baixas (915x412): o "Bora jogar!" ficava fora da tela, só achava rolando */
-@media (max-height: 500px) {
+/* em pé: uma coluna só, na ordem de sempre */
+.ob-cols,
+.ob-a,
+.ob-b,
+.ob-c,
+.ob-end {
+  display: contents;
+}
+/* deitado baixo (celular 915x412): duas colunas e o botão no fim, sem cobrir nada nem rolar */
+@media (max-height: 500px) and (min-width: 600px) {
+  .ob-card {
+    max-width: 760px;
+    padding: 12px 18px;
+    gap: 6px;
+  }
   .ob-card h2 {
     font-size: 20px;
   }
+  .ob-root .ob-card .ob-have {
+    position: absolute;
+    top: 10px;
+    left: auto;
+    right: 14px;
+    width: auto;
+    margin: 0;
+    min-height: 40px;
+    padding: 4px 12px;
+    font-size: 13px;
+  }
+  .ob-card:has(.ob-have) h2 {
+    text-align: left;
+    padding: 6px 190px 6px 2px;
+  }
+  .ob-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'a b' 'c b';
+    gap: 4px 20px;
+  }
+  .ob-a,
+  .ob-b,
+  .ob-c {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ob-a { grid-area: a; }
+  .ob-b { grid-area: b; }
+  .ob-c { grid-area: c; }
   .ob-rules {
     font-size: 11px;
+    margin: 0;
   }
-  .ob-go {
-    position: sticky;
-    bottom: 4px;
-    z-index: 2;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  .ob-end {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  .ob-end .ob-go {
+    flex: 0 1 320px;
+    margin: 0;
   }
 }
