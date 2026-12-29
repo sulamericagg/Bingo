@@ -10,13 +10,13 @@ import { audio } from '../../../core/audio';
 import { tap } from '../../../core/haptics';
 import type { WorldGame } from './worldgame';
 import { Bus, MODULES, type Entity, type GameMode, type MundoAPI, type MundoEvents, type Placeable } from './engine';
-import { ITEM, ITEMS, RECIPES, TOOL_TIERS, itemName, type ItemDef, type Recipe } from './items';
+import { Jornada } from './jornada';
+import { ITEM, ITEMS, RECIPES, itemName, type ItemDef, type Recipe } from './items';
 import { Inventory, HOTBAR, type Stack } from './inv';
 import { Hotbar, InvScreen } from './invui';
 import type { SBox } from './collide';
 import { Builds, CROPS, PDEFS, ghostMesh, type Piece } from './build';
 import { Spawner } from './mobs';
-import { iconURL } from './itemicons';
 import { BED_Y, MATS } from './vox';
 import { Carts } from './rails';
 import { tntModel } from './wmodels';
@@ -31,8 +31,6 @@ import { AimFx } from './aimfx';
 import { Forage } from './forage';
 import { Fishing } from './fishing';
 import { TREE_STRIDE, TState } from './chunk';
-import { blockViewModel, depthClearer, disposeViewModel, iconViewModel, toolViewModel } from './heldtools';
-import { HeldItem } from '../../../3d/fpkit';
 import { M as VM } from './vox';
 
 const DAY = 720;
@@ -102,12 +100,19 @@ const CSS = `
 .ms-crea{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font:800 12px/1 inherit;color:#fff;text-shadow:0 1px 0 #2a0b5c}
 .ms-ko{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(40,10,60,.55);color:#fff;font-weight:900;font-size:26px;text-shadow:0 2px 0 #2a0b5c;pointer-events:none;flex-direction:column;gap:6px}
 .ms-ko small{font-size:14px}
+.ms-end{position:absolute;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(14,6,34,.62);color:#fff;pointer-events:auto}
+.ms-end>div{max-width:min(420px,86vw);text-align:center;padding:16px 20px;border-radius:18px;background:linear-gradient(#4a2a8a,#2e1660);border:3px solid #ffd34a}
+.ms-end b{font-size:22px}
+.ms-end p{font-size:14px;margin:8px 0 14px}
 .ms-dmg{position:absolute;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 80px rgba(255,60,90,.0);transition:box-shadow .25s}
 `;
 
 const _brkP = new THREE.Vector3();
 const _brkN = new THREE.Vector3();
 export class Sandbox implements MundoAPI {
+  /** passos do primeiro tronco ao chefe (só no modo sobrevivência de quem manda no mundo) */
+  jornada: Jornada | null = null;
+  private jor = { built: 0, slept: false, ate: false, boss: false };
   inv = new Inventory();
   hp = 20;
   maxHp = 20;
@@ -135,15 +140,7 @@ export class Sandbox implements MundoAPI {
   private eatT = 0;
   private aimPiece: Piece | null = null;
   private aimEnt: Entity | null = null;
-  private handMesh: THREE.Mesh;
   private handTex = new Map<string, THREE.Texture>();
-  /** viewmodel: raiz (filha da câmera), modelo atual, cache por item, animação do kit */
-  private vmRoot = new THREE.Group();
-  private vmCur: THREE.Group | null = null;
-  private vmId = '\u0000';
-  private vmCache = new Map<string, THREE.Group>();
-  private heldAnim = new HeldItem(this.vmRoot, { base: [0.4, -0.36, -0.62], rot: [-0.55, 0.35, 0.5], lag: 1, bob: 1.2, idle: 1 });
-  private lastSwing = 0;
   private nightWas = false;
   private koT = 0;
   private hurtFlash = 0;
@@ -304,16 +301,6 @@ export class Sandbox implements MundoAPI {
     this.dmgEl = document.createElement('div');
     this.dmgEl.className = 'ms-dmg';
     hudEl.appendChild(this.dmgEl);
-    // mão: o item segurado aparece como uma plaquinha com o ícone
-    this.handMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, depthTest: false, fog: false, toneMapped: false }));
-    this.handMesh.renderOrder = 12;
-    this.handMesh.visible = false;
-    g.camera.add(this.handMesh);
-    // viewmodel 3D (ferramentas/blocos) — limpa o depth antes, mão do Bloop por cima do cabo
-    g.camera.add(this.vmRoot);
-    g.camera.add(depthClearer());
-    g.handMesh.renderOrder = 24;
-    g.arm.mesh.renderOrder = 23;
     // ganchos no jogo
     g.hurt = (n, why) => this.hurtPlayer(n, why);
     g.onMined = (counts, x, y, z) => this.mined(counts, x, y, z);
@@ -446,6 +433,36 @@ export class Sandbox implements MundoAPI {
         this.toast(t('mundo.fishBite', 'Mordeu! Toque para puxar'), 'good');
       },
     });
+    if (this.mode !== 'criativo') {
+      this.jornada = new Jornada(
+        () => {
+          const near = (id: string) => this.builds.pieces.some((p) => p.id === id);
+          return {
+            inv: this.inv, food: this.food, nights: this.nights, slept: this.jor.slept, ate: this.jor.ate, x: g.px, y: g.py, z: g.pz, yaw: g.yaw,
+            has: near, blocksBuilt: this.jor.built, host: this.mm!.host, defeated: (k) => !!this.mm?.isDefeated(k), anyBossDown: this.jor.boss,
+          };
+        },
+        {
+          goal: (s) => g.hud.goal(s),
+          prize: (m) => {
+            this.toast(m, 'good');
+            audio.coin(6);
+            tap('medium');
+            this.addXp(5);
+          },
+          give: (id, n) => void this.give(id, n),
+          end: () => this.showEnd(),
+        },
+      );
+      this.mm.on('bossDefeat', () => (this.jor.boss = true));
+      this.bus.on('save', (o) => (o.jornada = { at: this.jornada!.save(), ...this.jor }));
+      this.bus.on('load', (o) => {
+        const j = o.jornada as Record<string, unknown> | undefined;
+        if (!j) return;
+        this.jornada!.load(j.at);
+        this.jor = { built: +(j.built as number) || 0, slept: !!j.slept, ate: !!j.ate, boss: !!j.boss };
+      });
+    }
     for (const m of MODULES) {
       try {
         m.install(this);
@@ -736,8 +753,7 @@ export class Sandbox implements MundoAPI {
     // um analógico só: o HUD de dirigir traz o dele; o de andar some (e para de ouvir toques)
     g.hud.setControls(false);
     g.hud.el.style.display = 'none';
-    g.hand.visible = g.handMesh.visible = g.arm.mesh.visible = false;
-    this.handMesh.visible = false;
+    g.hands.root.visible = false;
     this.chase.reset();
     this.dhud = new DriveHud(g.root, v, {
       exit: () => this.forceExitVehicle(),
@@ -776,7 +792,6 @@ export class Sandbox implements MundoAPI {
     this.dhud = null;
     g.hud.el.style.display = '';
     g.hud.setControls(true);
-    g.hand.visible = g.handMesh.visible = g.arm.mesh.visible = true;
     if (p) {
       g.px = p.x;
       g.py = p.y;
@@ -870,6 +885,11 @@ export class Sandbox implements MundoAPI {
     P.hp = this.hp;
     P.driving = g.driving >= 0;
     this.scr?.tick(dt);
+    if (this.jornada && !this.net && !g.cine) {
+      this.jornada.update(dt);
+      const L = this.jornada.step === 'chefe' ? this.jornada.target : null;
+      g.hud.compass(L ? Math.atan2(-(L.x - g.px), -(L.z - g.pz)) - g.yaw : null, L ? Math.hypot(L.x - g.px, L.z - g.pz) : 0);
+    }
     this.stepDay(dt);
     this.stepStats(dt);
     // entidades
@@ -1252,6 +1272,7 @@ export class Sandbox implements MundoAPI {
     }
     const rot = (Math.round(-g.yaw / (Math.PI / 2)) + 8) & 3;
     this.setBlock(x, y, z, def.num, rot);
+    this.jor.built++;
     if (!g.world.cub) this.supportBlock(x, y, z, tg);
     if (this.mode !== 'criativo') this.inv.useHeld();
     g.swing = 1;
@@ -1457,6 +1478,7 @@ export class Sandbox implements MundoAPI {
   private eat(it: ItemDef): void {
     const g = this.g;
     this.feedPlayer(it.food!);
+    this.jor.ate = true;
     this.healPlayer(it.food! * 0.25);
     this.inv.useHeld();
     audio.coin(4);
@@ -1467,7 +1489,7 @@ export class Sandbox implements MundoAPI {
   /** o item sai do bloco, cai no chão e entra na mochila quando o jogador chega perto */
   private flyGive(id: string, n: number, x: number, y: number, z: number): void {
     if (!ITEM.has(id)) return;
-    this.fx.drop(iconURL(id), x, y, z, () => this.give(id, n));
+    this.fx.drop(id, x, y, z, () => this.give(id, n));
   }
 
   private pickEnt(o: THREE.Vector3, d: THREE.Vector3, max: number): Entity | null {
@@ -1652,6 +1674,7 @@ export class Sandbox implements MundoAPI {
       return;
     }
     this.dayT = 0.26;
+    this.jor.slept = true;
     this.hp = this.maxHp;
     this.toast(t('mundo.slept', 'Zzz… bom dia! (casa marcada)'), 'good');
   }
@@ -1945,6 +1968,7 @@ export class Sandbox implements MundoAPI {
       if (id === 'vagonete') this.carts.spawnOn(p);
       this.builds.onChange?.('add', p);
     }
+    this.jor.built++;
     if (this.mode !== 'criativo') {
       st.n--;
       if (st.n <= 0) this.inv.s[this.inv.sel] = null;
@@ -1975,81 +1999,11 @@ export class Sandbox implements MundoAPI {
 
   /* ============================ mão ============================ */
 
-  /** modelo da mão para o item segurado (ferramenta 3D, cubinho do bloco, ou plaquinha) */
-  private vmFor(id: string): THREE.Group | null {
-    let m = this.vmCache.get(id);
-    if (m) return m;
-    const it = ITEM.get(id);
-    if (!it) return null;
-    const tool = it.tool;
-    const bdef = !it.place ? blockForItem(id) : null;
-    if (tool === 'pick' || tool === 'axe' || tool === 'shovel' || tool === 'sword' || tool === 'hoe' || tool === 'hammer' || tool === 'rod') {
-      const tc = TOOL_TIERS[(it.tier ?? 1) - 1];
-      m = tool === 'rod' ? toolViewModel(tool, it.ic.c, it.ic.c2!) : toolViewModel(tool, tc?.col ?? it.ic.c, tc?.col2 ?? it.ic.c2 ?? it.ic.c);
-    } else if (bdef) m = blockViewModel(bdef);
-    else m = iconViewModel(iconURL(id));
-    this.vmCache.set(id, m);
-    return m;
-  }
-
-  /** item na mão: modelo + mão do Bloop na empunhadura + antebraço; balança com o passo, atrasa ao olhar, golpeia */
+  /** item na mão: o mesmo modelo do chão e da figurinha (handview.ts) */
   private poseHandItem(dt = 1 / 60): void {
     const g = this.g;
-    const st = this.inv.held();
-    const id = st?.id ?? '';
-    // o sistema antigo (machado fixo da floresta) fica desligado no modo blocos
-    for (const o of g.tools) o.visible = false;
-    g.hand.visible = false;
-    this.handMesh.visible = false;
     const show = g.driving < 0 && !g.held && !this.vm.driving && !this.mm?.riding && !this.carts.riding && !g.cine && this.hp > 0;
-    if (id !== this.vmId) {
-      this.vmId = id;
-      this.vmRoot.scale.setScalar(0.74);
-      if (this.vmCur) this.vmRoot.remove(this.vmCur);
-      this.vmCur = id ? this.vmFor(id) : null;
-      if (this.vmCur) this.vmRoot.add(this.vmCur);
-      this.heldAnim.swing('raise', 0.3); // troca de item: sobe de baixo
-    }
-    this.vmRoot.visible = show;
-    g.handMesh.visible = g.arm.mesh.visible = show;
-    if (!show) return;
-    // golpe: cada novo golpe (g.swing sobe) e, segurando para quebrar, um atrás do outro
-    if (g.swing > this.lastSwing + 0.25 && !this.heldAnim.swinging) this.heldAnim.swing('swing', 0.26);
-    else if (this.brk.key && !this.heldAnim.swinging) this.heldAnim.swing('swing', 0.26);
-    this.lastSwing = g.swing;
-    // empunhadura no canto de baixo à direita (fora da barra de itens); mais para dentro em tela estreita
-    // (empunhadura a ~80% da meia-largura da tela, rente à borda de baixo: entre a mochila e o pular)
-    const hh = 0.62 * Math.tan((g.camera.fov * Math.PI) / 360);
-    const b = this.heldAnim.base;
-    b[0] = hh * Math.min(2.2, g.camera.aspect) * 0.66;
-    b[1] = -hh * 0.9;
-    b[2] = -0.62;
-    const it = id ? ITEM.get(id) : undefined;
-    const blk = !!id && !it?.place && !!blockForItem(id);
-    const r = this.heldAnim.rot;
-    if (!id) {
-      // mão vazia: só a mão, um pouco mais para dentro
-      r[0] = 0;
-      r[1] = 0;
-      r[2] = 0;
-    } else if (blk || !it?.tool) {
-      r[0] = -0.1;
-      r[1] = -0.4;
-      r[2] = 0.15;
-    } else {
-      // ferramenta inclinada para dentro, cabeça para a frente/esquerda
-      r[0] = -0.55;
-      r[1] = 0.35;
-      r[2] = 0.5;
-    }
-    this.heldAnim.update(dt, g.fp.speedK, g.fpc.lookDX, g.fpc.lookDY);
-    // mão do Bloop na empunhadura (por cima do cabo) + antebraço até fora do quadro
-    this.vmRoot.updateMatrix();
-    _v.set(0, 0.0, 0.02).applyMatrix4(this.vmRoot.matrix);
-    g.handMesh.position.copy(_v);
-    g.handMesh.rotation.set(0, 0, this.vmRoot.rotation.z * 0.5);
-    _v.y -= 0.034;
-    g.arm.set(_v, g.camera, 0.72, 0);
+    g.hands.update(dt, show, this.inv.held()?.id ?? '', g.camera, g.fp, g.fpc, g.swing, !!this.brk.key, g.stroke);
   }
 
   /* ============================ save ============================ */
@@ -2066,6 +2020,7 @@ export class Sandbox implements MundoAPI {
       xp: Math.round(this.xp),
       day: Math.round(this.dayT * 1000) / 1000,
       spawn: this.spawn,
+      py: Math.round(this.g.py * 100) / 100,
       b: this.builds.toJSON(),
       carts: this.carts.toJSON(),
       blk: this.encodeBlocks(),
@@ -2081,7 +2036,7 @@ export class Sandbox implements MundoAPI {
     this.inv.armor.load(o.arm);
     this.inv.sel = Math.max(0, Math.min(HOTBAR - 1, +o.sel || 0));
     this.hp = Math.max(1, Math.min(this.maxHp, +o.hp || this.maxHp));
-    this.food = Math.max(0, Math.min(20, +o.food || 20));
+    this.food = Math.max(0, Math.min(20, typeof o.food === 'number' ? o.food : 20));
     this.xp = Math.max(0, +o.xp || 0);
     this.dayT = typeof o.day === 'number' ? o.day % 1 : 0.3;
     this.spawn = Array.isArray(o.spawn) ? (o.spawn as [number, number, number]) : null;
@@ -2092,8 +2047,26 @@ export class Sandbox implements MundoAPI {
     if (o.vparts) this.vm.load(o.vparts);
     this.nights = +o.nights || 0;
     if (o.ext) this.bus.emit('load', o.ext);
+    // volta na mesma altura (caverna, andar de cima), não no telhado
+    if (typeof o.py === 'number') this.wakeY = o.py;
     this.hot.refresh();
     return true;
+  }
+
+  /** altura guardada no save, usada quando o terreno em volta já existe */
+  wakeY: number | null = null;
+
+  /** fim da jornada: festa, prêmio e o mundo continua */
+  private showEnd(): void {
+    const el = document.createElement('div');
+    el.className = 'ms-end';
+    el.innerHTML = `<div><b>${t('mundo.j.end', 'Você venceu o chefão!')}</b><p>${t('mundo.j.end2', '{n} noites no mundo. Ele agora é todo seu: construa, explore e ache os outros covis.', { n: this.nights })}</p><button class="fl-btn green">${t('mundo.j.go', 'Continuar')}</button></div>`;
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.querySelector('button')!.addEventListener('click', () => el.remove());
+    this.g.root.appendChild(el);
+    const g = this.g;
+    for (let i = 0; i < 5; i++) this.burst(24, g.px + Math.sin(i * 1.3) * 3, g.py + 2 + i * 0.4, g.pz + Math.cos(i * 1.3) * 3, ['#ffd34a', '#ff6aa8', '#7ad0ff', '#7aff8a', '#ffb347'][i], 6);
+    audio.cash();
   }
 
   private encodeBlocks(): Record<string, string> {
@@ -2159,6 +2132,5 @@ export class Sandbox implements MundoAPI {
     this.scr?.el.remove();
     this.hot.destroy();
     for (const tx of this.handTex.values()) tx.dispose();
-    for (const m of this.vmCache.values()) disposeViewModel(m);
   }
 }

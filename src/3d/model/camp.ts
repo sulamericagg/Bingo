@@ -11,15 +11,27 @@ const CLOTH: Surf = [0.94, 0, 0, 0];
 const OLDWOOD: Surf = [0.78, 0, 0.14, 0];
 
 /* ------------------------------ machado ------------------------------ */
-/** cabo no eixo y (0..0.63), fio em +x; `band` = cor da faixa que diz qual machado é */
-export function axe(b: Mb, band: number): void {
+/** material da cabeça de uma ferramenta: corpo, fio e brilho próprio (cristal) */
+export interface Head {
+  surf: Surf;
+  color: number;
+  edge: Surf;
+  edgeColor: number;
+  glow?: number;
+  /** quina viva (pedra lascada, cristal): ângulo de vinco menor */
+  facet?: boolean;
+}
+export const FORGED: Head = { surf: [0.5, 0.72, 0.16, 0], color: 0x4c5259, edge: [0.2, 0.92, 0, 0], edgeColor: 0xe4eaef };
+
+/** cabo comum das ferramentas: no eixo y, de -0,045 até 0,62 × `len`, com enrolado de couro onde a mão segura */
+export function haft(b: Mb, len = 1): void {
   // cabo de nogueira: barriga no meio, "pé" virado na ponta, seção oval
   const n = b.lo ? 6 : 12;
   const rows = b.lo ? 6 : 16;
   const sec: P3[][] = [];
   for (let i = 0; i <= rows; i++) {
     const t = i / rows;
-    const y = -0.045 + t * 0.665;
+    const y = -0.045 + t * 0.665 * len;
     const cx = 0.016 * Math.sin(t * 5.2 + 0.5) - (t < 0.12 ? (0.12 - t) * 0.16 : 0);
     const rx = 0.021 + (t < 0.14 ? (0.14 - t) * 0.09 : 0) + 0.004 * Math.sin(t * 3.1);
     const rz = 0.0145 + 0.002 * Math.sin(t * 3.1);
@@ -33,10 +45,14 @@ export function axe(b: Mb, band: number): void {
   b.fine(() => {
     for (let i = 0; i < 9; i++) {
       const y = 0.055 + i * 0.0165;
-      const t = (y + 0.045) / 0.665;
+      const t = (y + 0.045) / (0.665 * len);
       b.use(S.leather, i % 2 ? 0x4a2c1a : 0x55331f).at(0.016 * Math.sin(t * 5.2 + 0.5), y, 0, () => b.lathe([[0.0225, -0.0095], [0.0265, -0.004], [0.0265, 0.004], [0.0225, 0.0095]], 'y', 0, 0, 0, 14), 0, 0, 0.09);
     }
   });
+}
+/** cabo no eixo y (0..0.63), fio em +x; `band` = cor da faixa que diz qual machado é; `head` = material da cabeça */
+export function axe(b: Mb, band: number, head: Head = FORGED): void {
+  haft(b);
   // cabeça forjada: do cabeço grosso ao fio, afinando e abrindo em leque
   const m = b.lo ? 4 : 10;
   const prof = (x: number, h: number, w: number, dy: number, bulge: number): P3[] => {
@@ -54,10 +70,9 @@ export function axe(b: Mb, band: number): void {
     return out;
   };
   const Y = 0.565;
-  const iron: Surf = [0.5, 0.72, 0.16, 0];
-  b.use(iron, 0x4c5259).loft([prof(-0.088, 0.082, 0.05, Y, -0.004), prof(-0.08, 0.092, 0.062, Y, 0), prof(-0.035, 0.09, 0.064, Y, 0), prof(-0.02, 0.078, 0.07, Y, 0), prof(0.028, 0.078, 0.068, Y, 0), prof(0.055, 0.086, 0.046, Y - 0.003, 0.002), prof(0.095, 0.115, 0.031, Y - 0.01, 0.006), prof(0.125, 0.142, 0.021, Y - 0.017, 0.011)], 38);
+  b.use(head.surf, head.color, head.glow).loft([prof(-0.088, 0.082, 0.05, Y, -0.004), prof(-0.08, 0.092, 0.062, Y, 0), prof(-0.035, 0.09, 0.064, Y, 0), prof(-0.02, 0.078, 0.07, Y, 0), prof(0.028, 0.078, 0.068, Y, 0), prof(0.055, 0.086, 0.046, Y - 0.003, 0.002), prof(0.095, 0.115, 0.031, Y - 0.01, 0.006), prof(0.125, 0.142, 0.021, Y - 0.017, 0.011)], head.facet ? 12 : 38);
   // chanfro afiado, claro
-  b.use([0.2, 0.92, 0, 0], 0xe4eaef).loft([prof(0.1248, 0.1425, 0.0212, Y - 0.017, 0.011), prof(0.15, 0.163, 0.0085, Y - 0.021, 0.019), prof(0.1585, 0.169, 0.0006, Y - 0.022, 0.0235)], 20);
+  b.use(head.edge, head.edgeColor, head.glow).loft([prof(0.1248, 0.1425, 0.0212, Y - 0.017, 0.011), prof(0.15, 0.163, 0.0085, Y - 0.021, 0.019), prof(0.1585, 0.169, 0.0006, Y - 0.022, 0.0235)], 20);
   // faixa pintada e cunha de madeira com pregos
   b.use([0.45, 0.1, 0.35, 0], band).loft([prof(-0.0755, 0.0935, 0.0655, Y, 0), prof(-0.045, 0.0925, 0.0668, Y, 0)], 38, false);
   b.fine(() => {

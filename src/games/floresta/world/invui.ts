@@ -16,7 +16,7 @@
  * ============================================================ */
 import { t } from '../../../i18n';
 import { ITEM, ITEMS, RECIPES, cost, gridOf, itemName, layout, matchGrid, stationsFor, type Cat, type Recipe, type Station } from './items';
-import { iconURL } from './itemicons';
+import { itemImg } from './itemobj';
 import { Furnace, HOTBAR, Inventory, Slots, maxStack, type Stack } from './inv';
 
 const CSS = `
@@ -24,13 +24,12 @@ const CSS = `
 .mi-hot .mi-row9{display:flex;gap:3px;align-items:center;pointer-events:auto;background:rgba(20,8,48,.5);padding:3px;border-radius:calc(var(--hs) * .3)}
 .mi-hot .mi-slots{display:flex;gap:3px}
 .mi-hot .mi-s{width:var(--hs);height:var(--hs);border-radius:calc(var(--hs) * .22)}
-.mi-hot .mi-s img{width:calc(var(--hs) * .78);height:calc(var(--hs) * .78)}
 .mi-hot .mi-s b{font-size:calc(var(--hs) * .3)}
 .mi-hot .mi-bag-btn{position:relative;left:auto;bottom:auto;width:var(--hs);height:var(--hs);margin-left:3px;flex:none;min-height:0;padding:0;box-shadow:0 3px 0 #2a0b5c}
 .mi-hot .mi-bag-btn svg{width:calc(var(--hs) * .66);height:calc(var(--hs) * .66)}
 .mi-stats{position:relative;pointer-events:none}
 .mi-s{position:relative;width:38px;height:38px;border-radius:9px;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-tap-highlight-color:transparent;flex:none}
-.mi-s img{width:30px;height:30px;pointer-events:none;image-rendering:auto}
+.mi-s img{width:86%!important;height:86%!important;pointer-events:none;image-rendering:auto}
 .mi-s b{position:absolute;right:2px;bottom:0;font-size:11px;font-weight:900;color:#fff;text-shadow:0 1px 0 #2a0b5c,0 0 3px #2a0b5c;pointer-events:none}
 .mi-s i{position:absolute;left:4px;right:4px;bottom:3px;height:3px;border-radius:2px;background:#7aff8a;pointer-events:none}
 .mi-s.sel{border-color:#ffd34a;background:rgba(255,211,74,.3);box-shadow:0 0 0 2px #ffd34a}
@@ -82,7 +81,7 @@ const CSS = `
 .mi-prog{width:46px;height:8px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden}
 .mi-prog i{display:block;height:100%;background:#ffd34a;width:0}
 .mi-x{width:34px;height:34px}
-@media (max-height:380px){.mi-s{width:34px;height:34px}.mi-s img{width:27px;height:27px}.mi-book{width:230px;flex-basis:230px}.mi-body{gap:7px}}
+@media (max-height:380px){.mi-s{width:34px;height:34px}.mi-book{width:230px;flex-basis:230px}.mi-body{gap:7px}}
 `;
 let cssDone = false;
 function ensureCss(): void {
@@ -96,7 +95,7 @@ function ensureCss(): void {
 function slotHTML(st: Stack | null, ref: string, extra = ''): string {
   let inner = '';
   if (st) {
-    inner = `<img src="${iconURL(st.id)}" alt="">`;
+    inner = itemImg(st.id);
     if (st.n > 1) inner += `<b>${st.n}</b>`;
     const dur = ITEM.get(st.id)?.dur;
     if (dur && st.d) {
@@ -762,7 +761,7 @@ export class InvScreen {
     // livro / catálogo: busca + abas + lista
     const tabs = TABS.map((x) => {
       const ic = tabIconOf(x.k);
-      return `<button class="mi-tab ${this.tab === x.k ? 'on' : ''}" data-a="cat:${x.k}" title="${esc(x.name())}" aria-label="${esc(x.name())}">${ic ? `<img src="${iconURL(ic)}" alt="">` : '★'}</button>`;
+      return `<button class="mi-tab ${this.tab === x.k ? 'on' : ''}" data-a="cat:${x.k}" title="${esc(x.name())}" aria-label="${esc(x.name())}">${ic ? itemImg(ic, 24) : '★'}</button>`;
     }).join('');
     const tabName = TABS.find((x) => x.k === this.tab)?.name() ?? '';
     const head = o.creative ? t('mundo.catalog2', 'Catálogo') : t('mundo.book2', 'Receitas');
@@ -806,7 +805,7 @@ export class InvScreen {
       for (const it of ITEMS) {
         if (!pass(it)) continue;
         if (!this.first.give) this.first.give = it.id;
-        list += `<div class="mi-s" data-a="give:${it.id}" title="${esc(it.name())}"><img src="${iconURL(it.id)}" alt=""></div>`;
+        list += `<div class="mi-s" data-a="give:${it.id}" title="${esc(it.name())}">${itemImg(it.id)}</div>`;
       }
     } else if (!o.chest) {
       const ok = stationsFor(o.station);
@@ -824,7 +823,7 @@ export class InvScreen {
         for (const [id, k] of need) {
           const enough = inv.count(id) >= k;
           if (!enough) have = false;
-          ing += `<img src="${iconURL(id)}" alt="" style="${enough ? '' : 'opacity:.4'}">${k > 1 ? k : ''}`;
+          ing += `<span style="display:inline-flex${enough ? '' : ';opacity:.4'}">${itemImg(id, 18)}</span>${k > 1 ? k : ''}`;
         }
         if (this.onlyOk && !have) continue;
         const key = rc.out + ':' + rc.st + ':' + ing;
@@ -832,7 +831,7 @@ export class InvScreen {
         seen.add(key);
         if (this.first.rec === undefined && have) this.first.rec = i;
         const where = can ? '' : ` <small style="opacity:.7">(${this.stName(rc.st)})</small>`;
-        list += `<div class="mi-rec ${have ? 'ok' : ''}" data-a="rec:${i}"><img src="${iconURL(rc.out)}" alt=""><span class="nm">${it.name()}${rc.n > 1 ? ' ×' + rc.n : ''}${where}</span><span class="ing">${ing}</span></div>`;
+        list += `<div class="mi-rec ${have ? 'ok' : ''}" data-a="rec:${i}">${itemImg(rc.out, 26)}<span class="nm">${it.name()}${rc.n > 1 ? ' ×' + rc.n : ''}${where}</span><span class="ing">${ing}</span></div>`;
       }
     }
     return list || `<div style="opacity:.7;font-size:12px;grid-column:1/-1">${q ? t('mundo.noFind', 'Nada com esse nome') : t('mundo.noRec', 'Nada aqui ainda')}</div>`;

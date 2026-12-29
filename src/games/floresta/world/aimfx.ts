@@ -8,6 +8,8 @@
  *  Tudo barato: 1 geometria de cada, texturas de canvas geradas uma vez.
  * ============================================================ */
 import * as THREE from 'three';
+import { ITEM } from './items';
+import { itemHeld } from './itemobj';
 
 const STAGES = 10;
 
@@ -70,7 +72,7 @@ function crackAtlas(): THREE.CanvasTexture {
 
 /** item solto no chão (sai do bloco quebrado, quica, e é puxado quando o jogador chega perto) */
 interface Drop {
-  s: THREE.Sprite;
+  s: THREE.Group;
   t: number;
   x: number;
   y: number;
@@ -95,8 +97,6 @@ export class AimFx {
   private drops: Drop[] = [];
   /** chão (terreno + blocos) — o motor liga */
   ground: ((x: number, y: number, z: number) => number) | null = null;
-  private iconTex = new Map<string, THREE.Texture>();
-  private loader = new THREE.TextureLoader();
 
   constructor(private scene: THREE.Scene) {
     const box = new THREE.BoxGeometry(1, 1, 1);
@@ -227,16 +227,14 @@ export class AimFx {
   }
 
   /** item sai do bloco (pulinho), cai no chão e fica girando até o jogador chegar perto */
-  drop(url: string, x: number, y: number, z: number, done: () => void): void {
-    let tex = this.iconTex.get(url);
-    if (!tex) {
-      tex = this.loader.load(url);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      this.iconTex.set(url, tex);
-    }
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, alphaTest: 0.1, fog: true }));
-    s.renderOrder = 2;
-    s.scale.setScalar(0.34);
+  drop(id: string, x: number, y: number, z: number, done: () => void): void {
+    // o mesmo modelo da mão e da figurinha
+    const o = itemHeld(id, 0.3);
+    if (!o) return done();
+    const s = new THREE.Group();
+    if (ITEM.get(id)?.tool) o.scale.setScalar(0.6);
+    s.add(o);
+    s.rotation.y = Math.random() * 6.28;
     s.position.set(x, y, z);
     this.scene.add(s);
     const a = Math.random() * Math.PI * 2;
@@ -247,7 +245,6 @@ export class AimFx {
   private collect(i: number): void {
     const d = this.drops[i];
     this.scene.remove(d.s);
-    d.s.material.dispose();
     this.drops.splice(i, 1);
     d.done();
   }
@@ -295,7 +292,7 @@ export class AimFx {
       }
       // flutua girando de leve sobre o chão (como item largado)
       d.s.position.set(d.x, d.y + (d.rest && !d.pull ? Math.sin(d.t * 3) * 0.05 + 0.05 : 0), d.z);
-      d.s.material.rotation = Math.sin(d.t * 2) * 0.25;
+      d.s.rotation.y += dt * 1.6;
     }
   }
   /** quantos itens soltos (depuração) */
@@ -308,6 +305,5 @@ export class AimFx {
     this.scene.remove(this.outline, this.ghost, this.crackBox, this.crackDecal);
     this.tex.dispose();
     this.texD.dispose();
-    for (const t of this.iconTex.values()) t.dispose();
   }
 }

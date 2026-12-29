@@ -5,6 +5,7 @@
  *  Ícones são desenhados em canvas (ver itemicons.ts) a partir de `ic`.
  * ============================================================ */
 import { t } from '../../../i18n';
+import type { Head } from '../../../3d/model/camp';
 
 export type Cat = 'rec' | 'comida' | 'ferr' | 'arma' | 'armad' | 'const' | 'luz' | 'movel' | 'maq' | 'peca' | 'deco' | 'fazenda';
 export type ToolKind = 'pick' | 'axe' | 'shovel' | 'hoe' | 'sword' | 'hammer' | 'sling' | 'boomerang' | 'rod';
@@ -131,15 +132,21 @@ export interface Tier {
   mat: string;
   col: string;
   col2: string;
+  /** material da cabeça da ferramenta (textura e brilho; o modelo é o mesmo em todos os níveis) */
+  head?: Head;
+  /** golpes que aguenta e dano por ferramenta */
+  dur?: number;
+  dmg?: { sword: number; axe: number; other: number };
 }
+/** TABELA ÚNICA dos níveis de ferramenta: material, brilho, duração e dano saem todos daqui */
 export const TOOL_TIERS: Tier[] = [
-  { key: 'madeira', name: () => t('mundo.m.madeira', 'Madeira'), mat: 'tabua', col: '#d8a060', col2: '#a8743c' },
-  { key: 'pedra', name: () => t('mundo.m.pedra', 'Pedra'), mat: 'pedra', col: '#a8a4b0', col2: '#6a6678' },
-  { key: 'cobre', name: () => t('mundo.m.cobre', 'Cobre'), mat: 'barra_cobre', col: '#f08a4a', col2: '#b05a2a' },
-  { key: 'ferro', name: () => t('mundo.m.ferro', 'Ferro'), mat: 'barra_ferro', col: '#dce0ea', col2: '#8a90a0' },
-  { key: 'prata', name: () => t('mundo.m.prata', 'Prata'), mat: 'barra_prata', col: '#f4f8ff', col2: '#a0b0d0' },
-  { key: 'ouro', name: () => t('mundo.m.ouro', 'Ouro'), mat: 'barra_ouro', col: '#ffd02e', col2: '#c89a10' },
-  { key: 'cristal', name: () => t('mundo.m.cristal', 'Cristal'), mat: 'cristal_lap', col: '#7af0ff', col2: '#3ab0d0' },
+  { key: 'madeira', name: () => t('mundo.m.madeira', 'Madeira'), mat: 'tabua', col: '#d8a060', col2: '#a8743c', dur: 48, dmg: { sword: 4.4, axe: 2.9, other: 1.4 }, head: { surf: [0.8, 0, 0.1, 0], color: 0xa8713c, edge: [0.75, 0, 0, 0], edgeColor: 0xdcb070 } },
+  { key: 'pedra', name: () => t('mundo.m.pedra', 'Pedra'), mat: 'pedra', col: '#a8a4b0', col2: '#6a6678', dur: 102, dmg: { sword: 5.8, axe: 3.8, other: 1.8 }, head: { surf: [1, 0, 0, 0], color: 0x7d7b82, edge: [0.9, 0, 0, 0], edgeColor: 0xb4b1ba, facet: true } },
+  { key: 'cobre', name: () => t('mundo.m.cobre', 'Cobre'), mat: 'barra_cobre', col: '#f08a4a', col2: '#b05a2a', dur: 192, dmg: { sword: 7.2, axe: 4.7, other: 2.2 }, head: { surf: [0.34, 0.9, 0.05, 0], color: 0xb85f30, edge: [0.2, 0.95, 0, 0], edgeColor: 0xf0b48c } },
+  { key: 'ferro', name: () => t('mundo.m.ferro', 'Ferro'), mat: 'barra_ferro', col: '#dce0ea', col2: '#8a90a0', dur: 318, dmg: { sword: 8.6, axe: 5.6, other: 2.6 }, head: { surf: [0.5, 0.72, 0.16, 0], color: 0x4c5259, edge: [0.2, 0.92, 0, 0], edgeColor: 0xe4eaef } },
+  { key: 'prata', name: () => t('mundo.m.prata', 'Prata'), mat: 'barra_prata', col: '#f4f8ff', col2: '#a0b0d0', dur: 480, dmg: { sword: 10, axe: 6.5, other: 3 }, head: { surf: [0.2, 0.95, 0, 0], color: 0xb4c0d2, edge: [0.08, 1, 0, 0], edgeColor: 0xf6faff } },
+  { key: 'ouro', name: () => t('mundo.m.ouro', 'Ouro'), mat: 'barra_ouro', col: '#ffd02e', col2: '#c89a10', dur: 678, dmg: { sword: 11.4, axe: 7.4, other: 3.4 }, head: { surf: [0.2, 0.98, 0, 0], color: 0xe0a21c, edge: [0.1, 1, 0, 0], edgeColor: 0xffe48c } },
+  { key: 'cristal', name: () => t('mundo.m.cristal', 'Cristal'), mat: 'cristal_lap', col: '#7af0ff', col2: '#3ab0d0', dur: 912, dmg: { sword: 12.8, axe: 8.3, other: 3.8 }, head: { surf: [0.06, 0.15, 0, 0], color: 0x2fb4d6, edge: [0.04, 0.1, 0, 0], edgeColor: 0xc4f8ff, glow: 0.22, facet: true } },
 ];
 const TOOL_NAMES: Record<string, () => string> = {
   pick: () => t('mundo.tool.pick', 'Picareta'),
@@ -161,8 +168,8 @@ for (let i = 0; i < TOOL_TIERS.length; i++) {
       ic: { s: k as Shape, c: T.col, c2: T.col2 },
       tool: k,
       tier,
-      dur: 30 + tier * tier * 18,
-      dmg: k === 'sword' ? 3 + tier * 1.4 : k === 'axe' ? 2 + tier * 0.9 : 1 + tier * 0.4,
+      dur: T.dur,
+      dmg: k === 'sword' ? T.dmg!.sword : k === 'axe' ? T.dmg!.axe : T.dmg!.other,
     });
   }
 }

@@ -13,15 +13,17 @@ import { addCoins } from '../../../core/economy';
 import { reportRun } from '../../../hub/registry';
 import type { QualitySettings, Tier } from '../../../core/quality';
 import { short } from '../data';
-import { handTexture, lambert, myHandColors, toolModel, windTime } from '../fps/models';
+import { lambert, myHandColors, windTime } from '../fps/models';
 import { disposeGfxCaches, WorldAtmos } from './atmos';
 import { LeafBurst, hitTreeShake, natureAnisotropy, natureTick } from '../../../3d/nature';
-import { Forearm } from '../../../3d/common/hand';
+import { HandView } from './handview';
+import { disposeItemObjects } from './itemobj';
+import { setLod } from '../../../3d/model/level';
 import { CH, WATER_Y, type Camp } from './gen';
 import { WBIOMES, WSPECIES } from './biomes';
 import type { Chunk } from './chunk';
 import { World, treeHp, type StreamQ, type TreeRef } from './stream';
-import { VK, looseLogGeometry, petModel, shovelModel, tntModel, wVehicleModel, type WVehModel } from './wmodels';
+import { VK, looseLogGeometry, petModel, tntModel, wVehicleModel, type WVehModel } from './wmodels';
 import { loadWorld, writeWorld, type WorldSave } from './wsave';
 import { WorldHud, WICONS, type WAct } from './whud';
 import { flIcon } from '../icons';
@@ -31,7 +33,8 @@ import type { SBox, MoveOut } from './collide';
 import { M as VM, MATS, BED_Y, TOP_Y } from './vox';
 import { Sandbox } from './survival';
 import type { GameMode } from './engine';
-import { iconURL } from './itemicons';
+import { itemImg } from './itemobj';
+import { paintThumbs } from '../../../ui/itemthumb';
 import { ITEM } from './items';
 import { Wreck, playIntro } from './intro';
 import { forestSolo, setForestSolo } from '../touchcfg';
@@ -42,6 +45,8 @@ const TAU = Math.PI * 2;
 const EYE = 1.6;
 /** alturas testadas na colisão do corpo: em pé e agachado (passa em vão de 1 bloco) */
 const BODY_TALL = [0.68, 1.2, 1.72];
+/** nadando, alcança a beira até isto acima dos pés (boia com 1,12 m dentro d'água) */
+const SWIM_REACH = 2.2;
 const BODY_LOW = [0.5, 0.9];
 /** altura do corte (o toco fica abaixo) e duração do "range" antes de tombar */
 const CUT_H = 0.45;
@@ -274,10 +279,8 @@ export class WorldGame {
   carry = 0;
   carryVal = 0;
   private ore = 0;
-  hand: THREE.Group;
-  handMesh: THREE.Mesh;
-  arm: Forearm;
-  tools: THREE.Object3D[] = [];
+  /** braço e item em 1ª pessoa */
+  hands: HandView;
   driving = -1;
   private camYawOff = 0;
   private camIdle = 0;
@@ -354,9 +357,10 @@ export class WorldGame {
       );
     // andar = kit compartilhado (o mesmo da Cozinha), preset de sobrevivência ajustado para o mundo de blocos:
     // passo de 1/2 bloco sem pular, bloco inteiro só pulando; olho suavizado em rampas/degraus (sem tremor)
-    const tune = fpTuning('survival', { speed: 5.0, accel: 11, decel: 13, sprintMul: 1, radius: 0.32, gravity: 24, jumpV: 8.1, airControl: 0.6, eye: EYE, eyeSmooth: 18, eyeLag: 0.9, bobAmp: 0.022, bobRate: 8.5, rollAmp: 0.006, camMargin: 0 });
+    const tune = fpTuning('survival', { speed: 5.0, accel: 11, decel: 13, sprintMul: 1, radius: 0.32, gravity: 24, jumpV: 8.1, airControl: 0.6, eye: EYE, eyeSmooth: 18, eyeLag: 0.9, swimDepth: 1.12, swimMul: 0.62, climbOut: 1.05, breath: 60, bobAmp: 0.022, bobRate: 8.5, rollAmp: 0.006, camMargin: 0 });
     const fcol: FpCollider = { isFree: (x, z, r) => this.bodyFree(x, z, r) && (!this.fp.grounded || this.stance.edgeOk(this.fp.y, this.bodyFloor(x, z))) };
     this.fp = new FpController(tune, fcol, new HeightGround((x, z) => this.bodyFloor(x, z), { stepUp: 0.6, stepDown: 0.7, maxSlope: 1.0, probe: 0.3, bumpTol: 0.1 }));
+    this.fp.water = { surfaceAt: (x, z) => (this.dry ? -1e9 : this.world.waterLevel(x, z)) };
     this.fpc = new FpCamera(tune);
     this.q = wq(opts.tier);
     const r = new THREE.WebGLRenderer({ antialias: opts.tier >= 2, powerPreference: 'high-performance' });
@@ -451,33 +455,9 @@ export class WorldGame {
     pts.frustumCulled = false;
     this.scene.add(pts);
 
-    // mão + ferramentas
-    this.hand = new THREE.Group();
-    this.camera.add(this.hand);
-    const axe = toolModel('axe', 1, '#e0e8f4').g;
-    const sh = shovelModel();
-    const tn = tntModel();
-    for (const o of [axe, sh, tn]) {
-      o.traverse((m) => {
-        if ((m as THREE.Mesh).isMesh) {
-          (m as THREE.Mesh).renderOrder = 10;
-          const mm = (m as THREE.Mesh).material as THREE.MeshLambertMaterial;
-          mm.depthTest = false;
-          mm.fog = false;
-        }
-      });
-      this.hand.add(o);
-      this.tools.push(o);
-    }
-    tn.scale.setScalar(0.8);
-    // mão do Bloop + antebraço que sai da borda (mesmo estilo do 3D clássico)
-    const col = myHandColors();
-    const hm = new THREE.MeshBasicMaterial({ map: handTexture(col), transparent: true, alphaTest: 0.05, depthTest: false, toneMapped: false, fog: false });
-    this.handMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.24), hm);
-    this.handMesh.renderOrder = 11;
-    this.camera.add(this.handMesh);
-    this.arm = new Forearm(col, 1, 9, 0.05);
-    this.camera.add(this.arm.mesh);
+    // mão com o item (luva 3D da cor do jogador)
+    setLod(this.opts.tier <= 1 ? 1 : 0);
+    this.hands = new HandView(this.camera, new THREE.Color(myHandColors().light).multiplyScalar(0.9).getHex());
 
     this.px = this.save.px;
     this.pz = this.save.pz;
@@ -496,6 +476,10 @@ export class WorldGame {
     if (opts.mode) {
       this.sb = new Sandbox(this, root, opts.mode);
       const fresh = !this.sb.load(this.save.sb);
+      if (this.sb.wakeY !== null) {
+        const f = this.world.floorAt(this.px, this.sb.wakeY + 0.6, this.pz);
+        if (Number.isFinite(f) && Math.abs(f - this.sb.wakeY) < 6) this.py = f;
+      }
       this.applyOwned();
       if (fresh) {
         this.sb.starter();
@@ -850,14 +834,13 @@ export class WorldGame {
       this.tYaw = this.yaw = v.yaw - Math.PI / 2;
       this.tPitch = this.pitch = -0.15;
       v.speed = 0;
-      this.hand.visible = this.handMesh.visible = this.arm.mesh.visible = true;
-      this.hud.toast(t('floresta.w.exitVeh', 'Saiu do veículo'));
+            this.hud.toast(t('floresta.w.exitVeh', 'Saiu do veículo'));
       return;
     }
     const v = this.nearVeh();
     if (!v) return;
     this.driving = this.vehs.indexOf(v);
-    this.hand.visible = this.handMesh.visible = this.arm.mesh.visible = false;
+    this.hands.root.visible = false;
     this.camYawOff = 0;
     // descarrega na caçamba o que estiver carregando
     if (this.carry && VDEFS[v.k].cap) {
@@ -942,6 +925,7 @@ export class WorldGame {
     const dt = Math.max(0, Math.min(0.05, el / 1000)); // o 1º quadro pode vir com "now" anterior ao início
     const w0 = performance.now();
     this.step(dt);
+    paintThumbs(this.renderer, 1);
     this.atmos.render(dt);
     this.onSample?.(el, performance.now() - w0);
   };
@@ -973,11 +957,11 @@ export class WorldGame {
     if (this.cine) {
       if (!this.cine(dt)) this.cine = null;
     } else if (this.driving >= 0) this.drive(dt);
-    else if (this.sb?.mm?.riding) this.poseHand(dt, 0);
+    else if (this.sb?.mm?.riding) this.poseHand(dt);
     else if (this.sb?.vm.driving) this.sb.driveTick(dt);
     else if (this.sb?.carts.riding) {
       this.sb.carts.ride(this);
-      this.poseHand(dt, 0);
+      this.poseHand(dt);
     } else this.walk(dt);
     if (!this.walking) {
       // dirigindo, montado ou em cena: o voo acaba e os toques no pular não ficam guardados
@@ -1061,22 +1045,23 @@ export class WorldGame {
     }
     if (this.fly.on && !this.canFly()) this.setFly(false);
     const flying = this.fly.on;
-    const wl = W.waterLevel(this.px, this.pz);
-    const swim = !flying && this.py < wl - 1.0;
+    // água = módulo comum (fpkit/water): vadeia, boia, mergulha e sobe na beira
+    this.dry = flying;
+    const sw = fp.swim;
+    const swim = !flying && sw.swimming;
+    this.reach = swim ? 0.35 : Math.max(0, this.reach - dt);
     const low = this.hud.crouch;
     st.update(dt, low && !swim && !flying, this.clearance());
     const fl = W.vox.matAt(this.px, this.py + 0.7, this.pz);
     const inAq = fl === VM.Agua;
     const inLava = fl === VM.Lava;
     const T = fp.tune;
-    // nadar: boia com a cabeça para fora; andando para a frente olhando para baixo, mergulha; solto, sobe de volta
-    const surf = wl - 1.25;
-    const diving = swim && (low || (c.my < -0.3 && this.pitch < -0.35));
-    const under = swim && (diving || this.py < surf - 0.05);
-    this.swimFloor = swim && !under ? surf : -Infinity;
-    T.speed = (swim || inAq ? 2.6 : 5.0) * (this.held ? 0.85 : 1) * (this.sb?.slowed ? 0.55 : 1) * (flying ? this.fly.mul : st.mul);
+    // agachar mergulha; andar para a frente olhando para baixo também; soltou (ou acabou o fôlego), sobe
+    const diving = swim && sw.air > 0 && (low || (c.my < -0.3 && this.pitch < -0.35)) && !c.jump;
+    fp.duck = diving;
+    T.speed = (inAq && !swim ? 2.6 : 5.0) * (this.held ? 0.85 : 1) * (this.sb?.slowed ? 0.55 : 1) * (flying ? this.fly.mul : st.mul);
     T.gravity = flying ? 0 : inAq || inLava ? 4 : 24;
-    T.jumpV = swim || inAq || inLava ? 3.2 : 8.1;
+    T.jumpV = inAq || inLava ? 3.2 : swim ? 6.4 : 8.1;
     // cabeça batendo (teto de terreno, bloco ou construção)
     const tall = st.height;
     const head = (y: number) => W.vox.dens(this.px, y, this.pz) > 0 || !!W.extraSolid?.(this.px, y, this.pz) || W.solids.ceiling(this.px, this.pz, this.py + (st.crouched ? 0.9 : 1.0), 0.3) < y;
@@ -1086,11 +1071,6 @@ export class WorldGame {
       // teto do voo: o limite de construção, ou 60 m acima do chão (dali para cima só se vê neblina)
       const roof = Math.min(TOP_Y, W.heightAt(this.px, this.pz) + 60);
       this.fly.step(dt, fp, c.jump && this.py < roof, low);
-    } else if (under) {
-      T.gravity = 0;
-      fp.grounded = false;
-      if (diving) fp.vy = low ? -2.2 : Math.sin(this.pitch) * 2.4;
-      else fp.vy = Math.min(fp.vy + 5 * dt, c.jump || c.up ? 2.4 : 1.4);
     } else if ((inAq || inLava) && (c.up || c.jump)) {
       fp.vy = Math.min(fp.vy + 14 * dt, 3);
       fp.grounded = false;
@@ -1150,15 +1130,17 @@ export class WorldGame {
       this.camera.updateProjectionMatrix();
     }
     this.useTool(dt);
-    this.poseHand(dt, len);
+    this.poseHand(dt);
     this.phys.moveKin(this.pBody, this.px, this.py + 0.9, this.pz, this.yaw, 0, 0, dt);
   }
-  /** nível da água como "chão" ao nadar (cabeça para fora) */
-  private swimFloor = -Infinity;
+  /** voando: a água não segura o corpo */
+  private dry = false;
+  /** s em que ele ainda alcança a beira (nadando ou acabando de sair da água) */
+  private reach = 0;
   /** chão debaixo do corpo em (x,z) — terreno/caverna, blocos, construções (procurando de pé + meio bloco) */
   private bodyFloor(x: number, z: number): number {
     const y = this.fp.y;
-    const from = y + (this.world.cub ? 1.1 : 0.65);
+    const from = y + (this.reach > 0 ? SWIM_REACH : this.world.cub ? 1.1 : 0.65);
     let f = this.world.floorAt(x, from, z);
     // agachado, a borda do pé ainda segura: dá para se debruçar na beirada e ver a face do bloco
     if (this.stance.want && f < y - 0.05)
@@ -1166,7 +1148,7 @@ export class WorldGame {
         const g = this.world.floorAt(x + (i === 0 ? 0.24 : i === 1 ? -0.24 : 0), y + 0.05, z + (i === 2 ? 0.24 : i === 3 ? -0.24 : 0));
         if (g > f && g >= y - 0.05) f = g;
       }
-    return f > this.swimFloor ? f : this.swimFloor;
+    return f;
   }
   /** corpo (cilindro de raio r, do joelho à cabeça) livre em (x,z)? — terreno, blocos */
   private bodyFree(x: number, z: number, r: number): boolean {
@@ -1179,10 +1161,10 @@ export class WorldGame {
       for (let i = 0; i < 5; i++) {
         const ox = i === 1 ? r : i === 2 ? -r : 0;
         const oz = i === 3 ? r : i === 4 ? -r : 0;
-        const ff = W.floorAt(x + ox, y + 1.1, z + oz);
+        const ff = W.floorAt(x + ox, y + (this.reach > 0 ? SWIM_REACH : 1.1), z + oz);
         if (ff > f) f = ff;
       }
-      if (f - y <= 1.05) y = f;
+      if (f - y <= (this.reach > 0 ? SWIM_REACH - 0.05 : 1.05)) y = f;
     }
     for (const h of this.stance.crouched ? BODY_LOW : BODY_TALL) {
       const yy = y + h;
@@ -1706,24 +1688,14 @@ export class WorldGame {
     if (this.held === l) this.held = null;
   }
 
-  private poseHand(dt: number, walk: number): void {
+  /** fase da braçada (nadando) ou −1 */
+  get stroke(): number {
+    return this.fp.swim.swimming ? this.fp.swim.stroke : -1;
+  }
+  private poseHand(dt: number): void {
     this.swing = Math.max(0, this.swing - dt * 3.2);
-    for (let i = 0; i < 3; i++) this.tools[i].visible = i === this.tool;
-    const s = this.swing;
-    const arc = s > 0.6 ? (1 - s) / 0.4 : s / 0.6;
-    const bob = Math.sin(this.walkT) * 0.02 * Math.min(1, walk);
-    const ax = Math.min(1, this.camera.aspect / 1.6);
-    this.hand.position.set(0.06 + 0.26 * ax, -0.42 + bob - arc * 0.1 - (1 - ax) * 0.08, -0.62);
-    if (this.tool === 0) this.hand.rotation.set(-0.2 - arc * 1.3, 0.25, 0.15 + arc * 0.3);
-    else if (this.tool === 1) this.hand.rotation.set(-0.9 - arc * 0.8, 0.1, 0.2);
-    else this.hand.rotation.set(-0.3 - arc * 0.6, 0, 0.1);
-    // mão na empunhadura (um pouco acima da origem do cabo) + antebraço até fora do quadro
-    this.hand.updateMatrix();
-    _v.set(0, this.tool === 1 ? 0.05 : 0.02, 0).applyMatrix4(this.hand.matrix);
-    this.handMesh.position.copy(_v);
-    this.handMesh.visible = this.arm.mesh.visible = this.hand.visible;
-    _v.y -= 0.034;
-    this.arm.set(_v, this.camera, 0.72, 0);
+    if (this.sb) return; // no modo blocos quem escolhe o item é o Survival (poseHandItem)
+    this.hands.update(dt, this.driving < 0 && !this.held, ['axe_ferro', 'shovel_ferro', 'dinamite'][this.tool], this.camera, this.fp, this.fpc, this.swing, false, this.stroke);
   }
 
   /* ------------------------------ veículos ------------------------------ */
@@ -2402,7 +2374,7 @@ export class WorldGame {
       const it = ITEM.get(hid);
       const lbl = !it ? (this.aimTree ? t('floresta.chop', 'Cortar') : t('mundo.hit', 'Bater')) : it.food ? t('mundo.eat', 'Comer') : it.place ? t('mundo.place', 'Colocar') : it.tool === 'pick' || it.tool === 'shovel' ? (this.aimTree ? t('floresta.chop', 'Cortar') : t('floresta.w.dig', 'Cavar')) : it.tool === 'axe' ? t('floresta.chop', 'Cortar') : it.tool === 'rod' ? this.sb.rodLabel() : it.fill !== undefined ? t('mundo.place', 'Colocar') : t('mundo.use', 'Usar');
       h.set('use', lbl);
-      h.set('useI', it ? `<img src="${iconURL(hid)}" width="34" height="34" alt="">` : flIcon('axe', 34), true);
+      h.set('useI', it ? itemImg(hid, 34) : flIcon('axe', 34), true);
       h.show('.fw-tool', false);
       return;
     }
@@ -2476,6 +2448,8 @@ export class WorldGame {
     for (const f of this.offs) f();
     this.hud.destroy();
     this.sb?.dispose();
+    this.hands.dispose();
+    disposeItemObjects();
     this.wreck?.dispose();
     this.world.dispose();
     this.atmos.dispose();

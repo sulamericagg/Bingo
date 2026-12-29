@@ -358,7 +358,6 @@ export function playIntro(g: WorldGame): void {
     g.yaw = g.tYaw = Math.atan2(-(outX - cx), -(outZ - cz)) + 0.9;
     g.pitch = g.tPitch = -0.08;
     g.hud.toast(t('mundo.introA', 'Sua naveta caiu! Mas você está inteiro.'), 'gold');
-    g.hud.goal(t('mundo.goal1', 'Pegue madeira e crie uma bancada (mochila)'));
   };
   skip.addEventListener('pointerdown', (e) => {
     e.stopPropagation();

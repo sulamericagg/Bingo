@@ -12,7 +12,8 @@ import { notify } from '../../../ui/notify';
 import { api, me, wsUrl } from '../../../social/net';
 import { skinById } from '../../../game/skins';
 // PAPER: outros jogadores como Bloop 2D de papel (chave PAPER_GAMES.floresta)
-import { PaperChar, paperOn, specOf, type PaperTool } from '../../../3d/paper';
+import { itemHeld } from './itemobj';
+import { PaperChar, paperOn, specOf } from '../../../3d/paper';
 import { squad } from '../../../party/squad';
 import { mergeParts, mat4 } from '../fps/models';
 import type { WorldGame, WorldOpts } from './worldgame';
@@ -148,13 +149,23 @@ export class Avatar implements Entity {
     body.castShadow = true;
     this.g.add(body, this.tag);
   }
+  /** o que ele tem na mão: o mesmo modelo 3D que ele vê na dele */
+  private hand: THREE.Group | null = null;
+  private handId = '';
+  private holdTick(): void {
+    if (this.held === this.handId) return;
+    this.handId = this.held;
+    if (this.hand) this.g.remove(this.hand);
+    this.hand = this.held ? itemHeld(this.held, 0.32) : null;
+    if (!this.hand) return;
+    this.hand.position.set(0.46, 0.72, 0.3);
+    this.hand.rotation.set(0.5, 0, 0);
+    this.g.add(this.hand);
+  }
   /** PAPER: vira o billboard para a câmera e anima (andar, ferramenta) */
   private paperTick(dt: number, api: MundoAPI | undefined, mv: number): void {
     if (!this.paper || !api) return;
     this.mv += (mv / Math.max(dt, 1e-3) - this.mv) * Math.min(1, dt * 8);
-    const h = this.held;
-    const tool: PaperTool | null = /axe|machado/.test(h) ? 'axe' : /pick|picareta/.test(h) ? 'pick' : /shovel|pa_|spade/.test(h) ? 'shovel' : /torch|tocha/.test(h) ? 'torch' : null;
-    this.paper.setTool(tool, '#c8d0e0');
     this.paper.update(dt, api.camera, { yaw: this.g.rotation.y + Math.PI, speed: this.vn ? 0 : this.mv, act: -1 });
   }
   set(p: number[]): void {
@@ -201,6 +212,7 @@ export class Avatar implements Entity {
     this.g.rotation.y = this.yaw + Math.PI;
     this.g.visible = this.sess.visible(this);
     this.tag.visible = this.sess.tagVisible(this);
+    this.holdTick();
     this.paperTick(dt, api, mv * k); // PAPER
     return true;
   }

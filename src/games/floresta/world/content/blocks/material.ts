@@ -43,7 +43,11 @@ vBSoft = mod(floor(bfl / 64.0), 2.0);
 vBUvMode = mod(floor(bfl / 128.0), 2.0);
 vBTurn = floor(bfl / 256.0);
 vBUv = buv;
+#ifdef BLOCK_LOCAL
+vBPos = transformed; // bloco solto (mão, chão, figurinha): o desenho anda com ele
+#else
 vBPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif
 vBNrm = normal;
 `;
 const FRAG_HEAD = /* glsl */ `
@@ -129,14 +133,14 @@ const FRAG_BODY = /* glsl */ `
 }
 `;
 
-function patch(m: THREE.MeshLambertMaterial, tex: THREE.Texture, hq: boolean): void {
+function patch(m: THREE.MeshLambertMaterial, tex: THREE.Texture, hq: boolean, local: boolean): void {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uAtlas = { value: tex };
-    sh.vertexShader = VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', VERT_BODY);
+    sh.vertexShader = (local ? '#define BLOCK_LOCAL\n' : '') + VERT_HEAD + sh.vertexShader.replace('#include <project_vertex>', VERT_BODY);
     sh.fragmentShader = (hq ? '#define BLOCK_HQ\n' : '') + FRAG_HEAD + FRAG_HASH + sh.fragmentShader.replace('#include <color_fragment>', FRAG_BODY).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vBUvMode > 0.5) normal = normalize(vNormal); // plantas: luz de cima dos dois lados')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vBEmit * 1.6;');
   };
-  m.customProgramCacheKey = () => 'bloop-blocks2-' + (hq ? 'hq' : 'lq') + m.alphaTest;
+  m.customProgramCacheKey = () => 'bloop-blocks2-' + (hq ? 'hq' : 'lq') + (local ? 'l' : '') + m.alphaTest;
 }
 
 /** recorta o atlas (linhas de baixo para cima) em uma camada por ladrilho */
@@ -159,8 +163,8 @@ function tileArray(data: Uint8Array<ArrayBuffer>): THREE.DataArrayTexture {
   return tex;
 }
 
-/** hq: textura completa (Médio/Alto); senão amostra reduzida sem derivadas (Mínimo/Baixo) */
-export function createBlockMaterials(hq = true): BlockMaterials {
+/** hq: textura completa (Médio/Alto); senão amostra reduzida sem derivadas (Mínimo/Baixo); local: textura presa no objeto, não no mundo */
+export function createBlockMaterials(hq = true, local = false): BlockMaterials {
   const atlas = buildAtlas();
   const texture = tileArray(atlas.data as Uint8Array<ArrayBuffer>);
   texture.needsUpdate = true;
@@ -177,7 +181,7 @@ export function createBlockMaterials(hq = true): BlockMaterials {
   opaque.polygonOffset = true;
   opaque.polygonOffsetFactor = -1;
   opaque.polygonOffsetUnits = -1;
-  for (const m of [opaque, cutout, glass]) patch(m, texture, hq);
+  for (const m of [opaque, cutout, glass]) patch(m, texture, hq, local);
   const list = [opaque, cutout, glass];
   return {
     opaque,

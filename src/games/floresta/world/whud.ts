@@ -113,6 +113,10 @@ const CSS = `
 .fw-obj svg{flex:none}
 .fw-obj.mini{max-width:30px;width:30px;padding:0;justify-content:center}
 .fw-obj.mini span{display:none}
+.fw-obj .fw-dir{display:flex;flex:none}
+.fw-obj .fw-dist{display:none;font-size:12px}
+.fw-obj.nav .fw-dist{display:block}
+.fw-obj.nav.mini{max-width:96px;width:auto;padding:0 9px 0 4px}
 .fw-obj.new{animation:fwPulse .9s 2}
 @keyframes fwPulse{50%{box-shadow:0 0 0 4px rgba(255,211,74,.55)}}
 /* banner de minijogo do servidor: mesmo comportamento */
@@ -303,7 +307,7 @@ export class WorldHud {
         <div class="fl-pill fw-carry">${flIcon('log', 20)}<span data-v="carry">0</span></div>
         <div class="fl-pill fw-biome"><span data-v="biome"></span></div>
         <div class="fl-pill fw-nav"><i data-v="arrow">${WICONS.arrow}</i><span data-v="camp"></span></div>
-        <div class="fw-obj mini hide" data-touch-ignore="1" role="button">${WICONS.flag}<span data-v="obj"></span></div>
+        <div class="fw-obj mini hide" data-touch-ignore="1" role="button"><i class="fw-dir">${WICONS.flag}</i><b class="fw-dist"></b><span data-v="obj"></span></div>
         </div>
         <div class="fw-right">
           <button class="fl-btn round" data-tap="ctl" aria-label="${t('floresta.ctl.title', 'Controles')}">${GEAR_SVG(20)}</button>
@@ -759,6 +763,23 @@ export class WorldHud {
     this.objEl.classList.remove('new');
     void this.objEl.offsetWidth;
     this.objEl.classList.add('new');
+  }
+  private navOn = false;
+  /** seta do objetivo: ângulo em rad para o alvo (0 = em frente, + = esquerda) e metros; null volta à bandeira */
+  compass(a: number | null, dist: number): void {
+    const on = a !== null;
+    const ic = this.objEl.querySelector<HTMLElement>('.fw-dir')!;
+    if (on !== this.navOn) {
+      this.navOn = on;
+      this.objEl.classList.toggle('nav', on);
+      ic.innerHTML = on ? WICONS.arrow : WICONS.flag;
+      ic.style.transform = '';
+    }
+    if (!on) return;
+    ic.style.transform = `rotate(${(-a! * 57.2958).toFixed(0)}deg)`;
+    const d = this.objEl.querySelector<HTMLElement>('.fw-dist')!;
+    const s = `${Math.round(dist / 5) * 5} m`;
+    if (d.textContent !== s) d.textContent = s;
   }
   private expandObj(sec: number): void {
     if (sec <= 0) {
