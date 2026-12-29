@@ -364,6 +364,15 @@ class Editor implements SkinEditor {
     if (k === 'full') {
       if (this.skin.full) delete this.skin.full;
       else this.skin.full = 1;
+      // no miolo o que passar da beirada encolhe até caber
+      if (!this.skin.full) {
+        const W = this.ratio() * 100;
+        for (const s of ['bauE', 'bauD'] as const)
+          for (const l of this.skin.s[s] ?? []) {
+            const w = l.k === 'fx' || isFull(l) ? 0 : box(l, W, 100).w;
+            if (w > W * 0.94) l.s = toSize((sizeOf(l.s) * W * 0.94) / w);
+          }
+      }
       speak(this.skin.full ? t('ouro.sk.full1', 'Lado inteiro') : t('ouro.sk.full0', 'Só o meio'));
       this.push();
       return this.see(this.surf);

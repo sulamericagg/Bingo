@@ -10,7 +10,7 @@ import * as lib from '../../src/3d/vehicle/skin/lib';
 import { usage } from '../../src/3d/vehicle/skin/tex';
 import { dressCart } from '../../src/games/ouro/skin/cart';
 import { PACKS, RATIO } from '../../src/games/ouro/skin/packs';
-import { buildGrain } from '../../src/games/garimpo/models/trailers';
+import { buildGrain, buildLowboy } from '../../src/games/garimpo/models/trailers';
 
 const { layer } = data;
 type L = data.Layer;
@@ -40,6 +40,7 @@ let R: THREE.WebGLRenderer;
 let sc: THREE.Scene;
 let truck: ReturnType<typeof buildHauler>;
 let cart: ReturnType<typeof buildGrain>;
+let low: ReturnType<typeof buildLowboy>;
 function world(): void {
   if (R) return;
   R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -63,6 +64,9 @@ const api = {
   /** foto do caminhão com o código dado; from/to/fov da câmera; carreta opcional */
   /** troca de visual para as fotos: a.over = { chassis: 'bicudo' } */
   over: {} as Partial<TruckLook>,
+  /** a.wind = velocidade (m/s) do balanço do para-barro; a.low = prancha no lugar da graneleira */
+  wind: -1,
+  low: false,
   shot(code: string, from: number[], to: number[], fov = 34, W = 1600, H = 900, withCart = false, dirt = 0) {
     world();
     truck.apply({ ...LOOK_GOLD, ...api.over, skin: code });
@@ -72,11 +76,26 @@ const api = {
       cart.root.position.set(0, 0, 0.35 - 10.5);
       sc.add(cart.root);
     }
+    if (withCart && api.low && !low) {
+      low = buildLowboy(10.5);
+      low.root.position.set(0, 0, 0.35 - 10.5);
+      sc.add(low.root);
+    }
+    if (low) {
+      low.root.visible = withCart && api.low;
+      low.root.userData.k = dressCart(low.root, code, low.root.userData.k, 0, true);
+    }
+    const blow = (k: { sway(dt: number, v?: number): void }) => {
+      if (api.wind >= 0) for (let i = 0; i < 90; i++) k.sway(1 / 30, api.wind);
+    };
+    blow(truck.skins);
+    if (low) blow(low.root.userData.k);
     if (cart) {
-      cart.root.visible = withCart;
+      cart.root.visible = withCart && !api.low;
       const k = dressCart(cart.root, code, cart.root.userData.k);
       cart.root.userData.k = k;
       k.grime(dirt);
+      blow(k);
     }
     R.setSize(W, H);
     cam.aspect = W / H;

@@ -42,8 +42,8 @@ vec3 swF(vec3 p) {
   float d = clamp((uSw.w - p.y) / (2.0 * uSw.w), 0.0, 1.0);
   float a = p.x * 9.0 - uSw.z * 5.0, b = p.x * 17.0 + uSw.z * 7.3 + 1.7;
   float r = sin(a) + 0.55 * sin(b), rx = 9.0 * cos(a) + 9.35 * cos(b);
-${pin ? `  float k = sin(3.14159 * d), n = uSw.x * 0.09 + uSw.y * (1.6 + r);
-  return vec3(k * n, -3.14159 * cos(3.14159 * d) * n / (2.0 * uSw.w), k * uSw.y * rx);` : `  float n = sin(uSw.x) * 2.0 * uSw.w;
+${pin ? `  float e = min(1.0, d * 1.16), k = sin(3.14159 * e), n = uSw.x * 0.07 + uSw.y * (1.6 + r);
+  return vec3(k * n, -3.6442 * cos(3.14159 * e) * step(e, 0.999) * n / (2.0 * uSw.w), k * uSw.y * rx);` : `  float n = sin(uSw.x) * 2.0 * uSw.w;
   return vec3(pow(d, 1.5) * n + d * d * uSw.y * r, -(1.5 * sqrt(d) * n + 2.0 * d * uSw.y * r) / (2.0 * uSw.w), d * d * uSw.y * rx);`}
 }`)
     .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -243,7 +243,7 @@ export class Skins {
   private plate(q: Spot, to: { chassis: THREE.Object3D }): void {
     const o = part((b: Mb) => {
       b.use(S.rubber, 0x17181a).box(q.w + 0.02, q.h + 0.02, 0.016, 0, 0, 0, 0.005);
-      b.use(S.chrome, K.chrome).box(q.w + 0.02, 0.05, 0.012, 0, -q.h / 2 - 0.02, 0.012, 0.004);
+      b.use([0.42, 1, 0.12, 0.1], 0xa9aeb2).box(q.w + 0.02, 0.05, 0.012, 0, -q.h / 2 - 0.02, 0.014, 0.004);
       b.use(S.paintMatte, 0x1d1f22).box(q.w + 0.06, 0.05, 0.05, 0, q.h / 2 + 0.03, 0.01, 0.006).bar([0, q.h / 2 + 0.05, 0], [0, q.h / 2 + 0.16, -0.2], 0.022, 8);
     }, 34, 0.05);
     o.matrixAutoUpdate = false;

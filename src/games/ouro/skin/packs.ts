@@ -8,7 +8,7 @@ import type { Surf } from '../../../3d/vehicle/skin/surf';
 import { t } from '../../../i18n';
 
 /** proporção de cada peça para a qual o pacote foi desenhado */
-export const RATIO: Record<Surf, number> = { barro: 4.44, bauE: 6.18, bauD: 6.18, bauT: 1.1, portaE: 1.65, portaD: 1.65, capo: 0.72, brisa: 9, tampa: 2.02 };
+export const RATIO: Record<Surf, number> = { barro: 4.44, bauE: 9.16, bauD: 9.16, bauT: 1.1, portaE: 1.65, portaD: 1.65, capo: 0.72, brisa: 9, tampa: 2.02 };
 /** largura média de uma letra, em alturas, por fonte */
 const LW = [0.5, 0.67, 0.5, 0.63, 0.53, 0.66, 0.71, 0.7, 0.58, 0.44, 0.92, 0.58];
 type O = Partial<Layer>;
