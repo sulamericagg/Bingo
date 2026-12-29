@@ -178,6 +178,8 @@ function drive(m: Metrics, t: number, o: ActO, seed: number, st: Steer): Pose {
 export function sitAt(m: Metrics): Pose {
   return sit(m, 0, 0.5, 0);
 }
+/** em pé, para quem monta um gesto próprio em cima (src/games/ouro/posto) */
+export const standAt = (m: Metrics, t = 0, seed = 1): Pose => stand(m, t, seed);
 function pose(a: Act, m: Metrics, t: number, ph: number, o: ActO, seed: number, st: Steer): Pose {
   const sh = m.shoulder;
   if (a === 'andar') return walk(m, ph, o.speed ?? 1.25);
@@ -232,6 +234,8 @@ export class Actor {
   smile: number;
   /** alvo do olhar no mundo; nulo = olha em volta sozinho */
   look: THREE.Vector3 | null = null;
+  /** gesto de fora (descer do caminhão, entregar sacola): recebe a pose do movimento e devolve a que vale */
+  over: ((q: Pose, m: Metrics) => Pose) | null = null;
   t: number;
   private ph = 0;
   private cur: Pose;
@@ -275,6 +279,7 @@ export class Actor {
       q = mix(this.from, q, this.fade * this.fade * (3 - 2 * this.fade));
       if (this.fade >= 1) this.from = null;
     }
+    if (this.over) q = this.over(q, rig.m);
     this.cur = q;
     // olhar: olho primeiro, cabeça depois
     if (this.look) {

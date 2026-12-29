@@ -91,6 +91,10 @@ export class Drive {
   /** farol alto (só com o farol aceso) */
   alto = false;
   auto = true;
+  /** câmera de fora do volante (a pé, cozinha, balcão): enquanto existir, manda ela */
+  olho: { fov: number; near: number; cam(c: THREE.PerspectiveCamera, dt: number): void } | null = null;
+  /** braços do motorista na cabine (posto/bracos.ts) */
+  bracos: { update(dt: number, inCab: boolean): void; dispose(): void } | null = null;
   /** arrasto do jogador: para onde olha */
   look = { yaw: 0, pitch: 0, t: 9 };
   /** vidro da porta do motorista: aonde vai (0 fechado, 1 aberto) */
@@ -849,6 +853,7 @@ export class Drive {
     const name = g < 0 ? 'R' : String(Math.max(1, g));
     const kmh = this.kmh;
     truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 } });
+    this.bracos?.update(dt, inCab);
     if (!inCab) return;
     truck.trim.led.value = this.dark;
     truck.doors.tick();
@@ -949,6 +954,7 @@ export class Drive {
 
   private cam(dt: number, snap: boolean): void {
     const { rig, camera: cam, feel, look } = this;
+    if (this.olho) return this.olho.cam(cam, dt);
     look.t += dt;
     if (look.t > 1.6 && this.view !== 'patio') {
       const q = Math.exp(-dt * 3);
@@ -1053,8 +1059,8 @@ export class Drive {
     if (!split && this.sharpOn) this.sharp!.off(this.atmos.env.post);
     this.sharpOn = !!split;
     cam.aspect = W / H;
-    cam.fov = W / H < 1.2 ? 70 : inCab ? 64 : 52;
-    cam.near = inCab ? 0.1 : 0.5;
+    cam.fov = this.olho ? this.olho.fov * (W / H < 1.2 ? 1.3 : 1) : W / H < 1.2 ? 70 : inCab ? 64 : 52;
+    cam.near = this.olho?.near ?? (inCab ? 0.1 : 0.5);
     if (this.shifted) cam.setViewOffset(W, H, W > H ? W * 0.23 : 0, W > H ? 0 : H * 0.24, W, H);
     cam.updateProjectionMatrix();
     this.land.update(cam, dt, this.rig.s, this.rain);
@@ -1201,8 +1207,17 @@ export class Drive {
     const { rig } = this;
     return rig.jack || (Math.abs(rig.v) < 0.6 && Math.abs(rig.lat) > HALF + 2 && !this.road.pad(rig.s, rig.lat));
   }
+  /** chão e paredes do lugar, para quem anda a pé (posto/pe.ts) */
+  get lugar(): Places {
+    return this.places;
+  }
+  /** a carreta presa, para a cozinha lateral e a lavagem */
+  get carreta(): { root: THREE.Object3D; body: THREE.Object3D; wheels: THREE.Object3D[]; len: number } {
+    return { root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels, len: this.haul.len };
+  }
   dispose(): void {
     motor.stop();
+    this.bracos?.dispose();
     this.close();
     this.shade.dispose();
     this.back.dispose();

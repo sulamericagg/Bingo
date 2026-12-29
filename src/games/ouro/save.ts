@@ -6,6 +6,7 @@ import type { Fine } from './care';
 import { TOWNS } from './freight';
 import type { Firm } from './company/firm';
 import type { Trip } from './trip';
+import { corpoDe, type Corpo } from './posto/energia';
 
 export interface Slot {
   money: number;
@@ -28,6 +29,8 @@ export interface Slot {
   /** nome, sede, motorista, logotipo e cor (company/firm.ts); save antigo não tem */
   firm?: Firm;
   fuel?: number;
+  /** energia, sede e o que tem na sacola (posto/energia.ts); save antigo não tem */
+  corpo?: Corpo;
   /** multas a pagar (care.ts) */
   fines: Fine[];
   v: 2;
@@ -55,6 +58,7 @@ function upgrade(s: Slot): void {
   s.fleet[s.cur].look = s.look;
   s.own ??= [];
   s.fines ??= [];
+  corpoDe(s);
   s.v = 2;
 }
 export function load(): File {
