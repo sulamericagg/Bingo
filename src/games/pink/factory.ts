@@ -915,10 +915,16 @@ export class Factory {
       if (this.packComplete()) {
         const go = () => {
           p.stage = 'taped';
-          sfx.play('tape');
           this.e.fpc.kick(0.4);
+          const g = p.mesh;
           if (this.has('packer')) this.takeParcel(true);
-          this.refreshPackMesh();
+          if (g && p.stage === 'taped') {
+            // a tampa dobra e a fita cola à vista, em cima da mesa
+            this.e.animBox(g, 'close', () => p.mesh === g && this.refreshPackMesh());
+          } else {
+            sfx.play('tape');
+            this.refreshPackMesh();
+          }
           this.showTickets(false);
         };
         if (this.has('packer')) go();

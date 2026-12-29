@@ -78,6 +78,12 @@ const sounds = {
     knock(v, { fs: [300, 700], dur: 0.09, vol: 0.35, q: 3, kind: 'pink', delay: 0.3 });
     knock(v, { fs: [280, 640], dur: 0.09, vol: 0.3, q: 3, kind: 'pink', delay: 0.42 });
   }, 0.6),
+  // fita rasgando ao abrir: chiado que sobe, com estalinhos
+  rip: S((v) => {
+    noise(v, { kind: 'white', dur: 0.36, vol: 0.26, f: 1700, f2: 4200, q: 1.1, a: 0.015, hold: 0.8 });
+    grains(v, { n: 26, span: 0.34, dur: 0.012, vol: 0.16, f: [1400, 5200], q: 3, kind: 'white', decay: 0.4 });
+    knock(v, { fs: [900, 2100], dur: 0.05, vol: 0.2, q: 4, delay: 0.35 });
+  }, 0.5),
   tape: S((v) => {
     noise(v, { kind: 'white', dur: 0.55, vol: 0.22, f: 3200, f2: 1800, q: 1.4, a: 0.03, hold: 0.7 });
     tone(v, { f: 900, f2: 700, dur: 0.5, vol: 0.05, type: 'sawtooth', lp: 2500, vib: [30, 20] });

@@ -6,7 +6,8 @@
  * ============================================================ */
 import { MaoFerramenta, type ToolTarget } from './ferramentas';
 import * as THREE from 'three';
-import { boxGeo, Caixas, inBox, openBoxGroup, setFlaps } from './caixas';
+import { AbreCaixa, MaosCaixa } from './abrir';
+import { boxFill, boxGeo, BOX_H, Caixas, inBox, openBoxGroup } from './caixas';
 import { AabbCollider, FpAim, FpCamera, FpController, fpTuning, HeldItem, type FpBox } from '../../3d/fpkit';
 import { CamView } from '../../3d/camview';
 import { mySpec, PaperChar } from '../../3d/paper';
@@ -389,12 +390,18 @@ export class Engine {
     if (!open) {
       const g = new THREE.Group();
       const q = boxGeo();
-      const body = new THREE.Mesh(q.body, side);
+      const body = new THREE.Mesh(q.shut, card);
       body.castShadow = true;
-      g.add(body, new THREE.Mesh(q.tape, this.tapeMat()));
+      g.add(body, new THREE.Mesh(q.out, side), new THREE.Mesh(q.tape, this.tapeMat()));
       return g;
     }
     const g = openBoxGroup(side, card);
+    const fl = p ? boxFill(p, n) : null;
+    if (fl && fl.y > 0.03) {
+      const d = new THREE.Mesh(boxGeo().div, card);
+      d.position.y = fl.y - BOX_H / 2 + 0.005;
+      g.add(d);
+    }
     if (p)
       for (const m of inBox(p, n)) {
         const pm = productMesh(this.kit, p);
@@ -404,11 +411,52 @@ export class Engine {
     return g;
   }
   private tapeMat = () => this.kit.plain('tape', '#d8c8a0', 0.4, 0, { envK: 1 });
-  private pops: { g: THREE.Object3D; t: number }[] = [];
-  /** as abas abrem com a mão */
-  popFlaps(l: Loose): void {
-    setFlaps(l.mesh, 0);
-    this.pops.push({ g: l.mesh, t: 0 });
+  /** caixa na mão abrindo ou fechando */
+  private abre: AbreCaixa | null = null;
+  private maos: MaosCaixa | null = null;
+  /** caixas abrindo ou fechando fora da mão (mesa da Fábrica, móvel novo, a que voa para o lixo) */
+  private abrindo: AbreCaixa[] = [];
+  /** abre a caixa que está na mão: fita, abas, produto à vista. Devolve false se não é caixa */
+  openCarry(): boolean {
+    const l = this.carry;
+    if (!l || (l.kind !== 'box' && l.kind !== 'parcel') || l.data.open || this.abre) return false;
+    l.data.open = true;
+    this.refreshBox(l);
+    this.abre = new AbreCaixa(l.mesh, this.tapeMat(), 'open');
+    return true;
+  }
+  /** fecha e lacra a caixa que está na mão */
+  closeCarry(): boolean {
+    const l = this.carry;
+    if (!l || !l.data.open || this.abre) return false;
+    this.abre = new AbreCaixa(l.mesh, this.tapeMat(), 'close', () => {
+      this.abre = null;
+      l.data.open = false;
+      this.refreshBox(l);
+    });
+    return true;
+  }
+  /** está abrindo ou fechando agora? */
+  get unpacking(): boolean {
+    return !!this.abre && !this.abre.done;
+  }
+  /** tocou de novo: pula para o fim */
+  skipUnpack(): void {
+    this.abre?.skip();
+  }
+  /** a caixa vai sair da mão: termina a animação como estava indo */
+  private endUnpack(): void {
+    const a = this.abre;
+    this.abre = null;
+    if (!a || a.done) return;
+    if (a.mode === 'open') a.stop();
+    else a.skip();
+  }
+  /** abre ou fecha uma caixa parada na cena */
+  animBox(g: THREE.Object3D, mode: 'open' | 'close' | 'fold', end?: () => void): AbreCaixa {
+    const a = new AbreCaixa(g, this.tapeMat(), mode, end);
+    this.abrindo.push(a);
+    return a;
   }
   /** caixas e produtos soltos em lote */
   private caixas: Caixas | null = null;
@@ -600,6 +648,7 @@ export class Engine {
   }
   /** tira da mão e devolve a peça solta na cena (para jogar na lixeira) */
   releaseCarry(): THREE.Object3D | null {
+    this.endUnpack();
     const m = this.carryMesh;
     if (!m) return null;
     this.scene.attach(m);
@@ -621,7 +670,7 @@ export class Engine {
     if (this.camv.mode === 'fp') {
       const box = this.carry?.kind === 'box' || this.carry?.kind === 'parcel';
       this.heldPivot.add(m);
-      this.held = new HeldItem(m, { base: box ? [0.06, -0.62, -0.84] : this.carry?.kind === 'trash' ? [0.4, -0.58, -0.86] : [0.2, -0.24, -0.42], rot: box ? [0.12, 0.25, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
+      this.held = new HeldItem(m, { base: box ? [0.02, -0.47, -0.92] : this.carry?.kind === 'trash' ? [0.4, -0.58, -0.86] : [0.2, -0.24, -0.42], rot: box ? [0.52, 0, 0] : [0, 0.3, 0], lag: 0.7, bob: 1.2 });
     } else {
       this.held = null;
       this.scene.add(m);
@@ -648,25 +697,36 @@ export class Engine {
     this.tool?.swing('swing', 0.34);
   }
   private updateCarry(dt: number): void {
-    for (let i = this.pops.length - 1; i >= 0; i--) {
-      const f = this.pops[i];
-      f.t = Math.min(1, f.t + dt / 0.6);
-      setFlaps(f.g, f.t);
-      if (f.t >= 1) this.pops.splice(i, 1);
-    }
+    for (let i = this.abrindo.length - 1; i >= 0; i--) if (this.abrindo[i].step(dt)) this.abrindo.splice(i, 1);
+    if (this.abre?.step(dt)) this.abre = null;
     this.mao.update(dt, this.camera, this.fp.speedK, this.toolAt, this.toolUse, this.fpc.lookDX, this.fpc.lookDY, !this.carryMesh && this.camv.mode === 'fp');
     if (this.tool && this.toolObj) {
       this.toolObj.visible = !this.carryMesh && this.camv.mode === 'fp';
       this.tool.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
     }
     const m = this.carryMesh;
+    const cx = this.carry?.kind === 'box' || this.carry?.kind === 'parcel';
+    if (!m || !cx || this.camv.mode !== 'fp') this.maos?.hide();
     if (!m) return;
     const m2 = this.carry2?.mesh;
     if (m2) {
       if (this.held2 && this.camv.mode === 'fp') this.held2.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
       else m2.position.set(this.fp.x - Math.sin(this.fpc.yaw + 1.1) * 0.42, this.fp.y + 0.45, this.fp.z - Math.cos(this.fpc.yaw + 1.1) * 0.42);
     }
-    if (this.held && this.camv.mode === 'fp') this.held.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
+    if (this.held && this.camv.mode === 'fp') {
+      this.held.update(dt, this.fp.speedK, this.fpc.lookDX, this.fpc.lookDY);
+      if (cx) {
+        // abrindo: sobe para o meio da tela, com a boca virada para quem abre
+        const k = this.abre?.lift ?? 0;
+        if (k > 0) {
+          const far = this.camera.aspect < 1 ? -1.25 : -0.92;
+          m.position.lerp(_v.set(0, -0.07, far), k);
+          m.rotation.set(m.rotation.x + (0.72 - m.rotation.x) * k, m.rotation.y * (1 - k), m.rotation.z * (1 - k * 0.7));
+        }
+        if (!this.maos) this.heldPivot.add((this.maos = new MaosCaixa(this.kit)).root);
+        this.maos.update(m, this.abre);
+      }
+    }
     else {
       const yaw = this.fpc.yaw;
       m.position.set(this.fp.x - Math.sin(yaw) * 0.45, this.fp.y + 0.85 + Math.sin(this.time * 9) * 0.01 * this.fp.speedK, this.fp.z - Math.cos(yaw) * 0.45);
@@ -677,6 +737,7 @@ export class Engine {
   dropCarry(vel?: THREE.Vector3, at?: THREE.Vector3): Loose | null {
     const l = this.carry;
     if (!l) return null;
+    this.endUnpack();
     const m = this.carryMesh!;
     m.removeFromParent();
     this.scene.add(m);
@@ -703,6 +764,7 @@ export class Engine {
   }
   /** some com o que está na mão (colocou na prateleira, jogou no lixo) */
   consumeCarry(): void {
+    this.endUnpack();
     const m = this.carryMesh;
     if (m) {
       m.removeFromParent();

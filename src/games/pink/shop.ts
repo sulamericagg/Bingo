@@ -22,6 +22,7 @@ import { buildFurniture, type FurnModel } from './furniture';
 import { Hud, type RingItem } from './hud';
 import { holdTouch } from './segurar';
 import { ClienteBalcao } from './balcao';
+import { BOX_D, BOX_H, BOX_W } from './caixas';
 import { furnThumb, Vitrine } from './vitrine';
 import { Vagas, type Vaga } from './vagas';
 import { ic } from './icons';
@@ -1294,14 +1295,43 @@ export class Shop implements TabletHost {
       this.relocate(f, b.x, b.z, b.r);
     } else {
       if (b.kept) this.keptAdd(b.k, -1);
-      this.addFurn({ id: this.s.nextId++, k: b.k, x: b.x, z: b.z, r: b.r, s: [] }, true);
+      const nf = this.addFurn({ id: this.s.nextId++, k: b.k, x: b.x, z: b.z, r: b.r, s: [] }, true);
       this.addXp(5);
+      if (!b.kept) this.unboxFurn(nf);
     }
     sfx.play('place');
     sfx.play('sparkle');
     this.endBuild();
     if (this.s.tut === 2 && this.furn.some((f) => isDisplay(f.sv.k)) && this.furn.some((f) => f.def.group === 'checkout')) this.setTut(3);
     this.save();
+  }
+  /** móvel novo chega encaixotado: a caixa abre no lugar e ele aparece */
+  private unboxFurn(f: Furn): void {
+    const d = f.def;
+    if (d.wall || d.h < 0.3) return;
+    const g = this.e.boxMesh(null, true, 0);
+    const sx = (d.w + 0.06) / BOX_W;
+    const sy = (d.h + 0.04) / BOX_H;
+    const sz = (d.d + 0.06) / BOX_D;
+    g.scale.set(sx, sy, sz);
+    g.position.set(f.sv.x, (sy * BOX_H) / 2, f.sv.z);
+    g.rotation.y = (f.sv.r * Math.PI) / 2;
+    this.e.scene.add(g);
+    f.g.visible = false;
+    this.e.animBox(g, 'open', () => {
+      f.g.visible = true;
+      // as laterais descem e o móvel fica
+      let k = 0;
+      this.fx.push((dt) => {
+        k = Math.min(1, k + dt / 0.35);
+        const e = 1 - k * k;
+        g.scale.y = Math.max(0.001, sy * e);
+        g.position.y = (g.scale.y * BOX_H) / 2;
+        if (k < 1) return true;
+        g.removeFromParent();
+        return false;
+      });
+    });
   }
   /** troca o móvel de lugar sem perder o que está nele */
   private relocate(f: Furn, x: number, z: number, r: number): Furn {
@@ -1599,11 +1629,16 @@ export class Shop implements TabletHost {
       if (first) this.placeBuild();
       return;
     }
+    // caixa abrindo: tocar de novo pula para o fim
+    if (this.e.unpacking) {
+      if (first) this.e.skipUnpack();
+      return;
+    }
     const a = this.aimInfo;
     const e = this.e;
     const c = e.carry;
     if (!a) {
-      if (first && c && (c.kind === 'box' || c.kind === 'parcel') && !c.data.open && (c.data.n as number) > 0) this.openBox(c);
+      if (first && c && (c.kind === 'box' || c.kind === 'parcel') && !c.data.open) this.openBox(c);
       return;
     }
     switch (a.kind) {
@@ -1720,6 +1755,11 @@ export class Shop implements TabletHost {
     if (this.build) return this.sellBuild();
     const a = this.aimInfo;
     if (a?.kind === 'take' && a.f && a.si !== undefined) return this.takeOne(a.f, a.si);
+    const cb = this.e.carry;
+    if (cb && !a && (cb.kind === 'box' || cb.kind === 'parcel')) {
+      if (cb.data.open && (cb.data.n as number) > 0) this.e.closeCarry();
+      return;
+    }
     // mover móvel (mãos vazias, loja fechada)
     const f = a?.kind === 'move-ok' ? a.f : this.moveTarget;
     if (f && !this.e.carry && this.canMove(f)) this.startBuild(f.sv.k, f, 0);
@@ -1788,10 +1828,7 @@ export class Shop implements TabletHost {
     if (c.kind === 'trash') this.trashL.push(c);
   }
   private openBox(l: Loose): void {
-    l.data.open = true;
-    this.e.refreshBox(l);
-    this.e.popFlaps(l);
-    sfx.play('boxOpen');
+    if (this.e.carry === l) this.e.openCarry();
   }
   private stockOne(f: Furn, si: number): void {
     const e = this.e;
@@ -1891,6 +1928,8 @@ export class Shop implements TabletHost {
         continue;
       }
       const m = this.e.releaseCarry();
+      // a caixa voa para a lixeira já fechando as abas
+      if (m?.userData.flaps) this.e.animBox(m, 'fold');
       if (m) this.lixo.toss(m);
     }
     sfx.play('swoosh');
@@ -2073,7 +2112,7 @@ export class Shop implements TabletHost {
             hicon = 'close';
             use = ['boxOpen', t('pink.u.stock', 'Repor'), false];
           } else if (n <= 0) {
-            hint = t('pink.h.empty', 'Caixa vazia! Jogue no lixo dos fundos');
+            hint = t('pink.h.empty', 'Caixa vazia! Jogue na lixeira');
             hicon = 'bin';
             use = ['boxOpen', t('pink.u.stock', 'Repor'), false];
           } else if (!accepts(p, best.f.sv.k)) {
@@ -2271,7 +2310,7 @@ export class Shop implements TabletHost {
         }
       }
       if (!info && c) {
-        if ((c.kind === 'box' || c.kind === 'parcel') && !c.data.open && (c.data.n as number) > 0) {
+        if ((c.kind === 'box' || c.kind === 'parcel') && !c.data.open) {
           info = { kind: 'open' };
           use = ['boxOpen', t('pink.u.open', 'Abrir'), true];
           hint = PROD[c.data.p as string]?.name ?? '';
@@ -2289,12 +2328,18 @@ export class Shop implements TabletHost {
           hicon = 'bin';
           use = ['bin', t('pink.u.bin', 'Jogar fora'), false];
         } else if (c.data.open) {
-          const p = PROD[c.data.p as string];
-          hint = p ? t('pink.h.aimShelf', 'Mire numa prateleira para repor') : t('pink.h.empty', 'Caixa vazia! Jogue no lixo dos fundos');
+          const p = (c.data.n as number) > 0 ? PROD[c.data.p as string] : null;
+          hint = p ? t('pink.h.aimShelf', 'Mire numa prateleira para repor') : t('pink.h.empty', 'Caixa vazia! Jogue na lixeira');
           hicon = p ? 'shelf' : 'bin';
           use = ['boxOpen', t('pink.u.stock', 'Repor'), false];
         }
       }
+    }
+    // caixa aberta com produto, longe da prateleira: dá para fechar de novo
+    if (c && !act2[0] && !info && (c.kind === 'box' || c.kind === 'parcel') && c.data.open && (c.data.n as number) > 0) act2 = ['box', t('pink.u.close', 'Fechar')];
+    if (e.unpacking) {
+      hint = '';
+      act2 = [null, ''];
     }
     this.aimInfo = info;
     if (info?.kind === 'move-ok') this.moveTarget = info.f ?? null;

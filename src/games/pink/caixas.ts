@@ -12,7 +12,6 @@ import { SHAPE_DIM } from './data';
 import type { Kit } from './mats';
 import type { Loose } from './phys';
 import { ProductField, type PlacedItem } from './products';
-import { rbox } from './shapes';
 
 export const BOX_W = 0.5;
 export const BOX_H = 0.34;
@@ -29,7 +28,7 @@ const own = <G extends THREE.BufferGeometry>(g: G): G => {
 const plane = (w: number, h: number, x: number, y: number, z: number, ry: number) => new THREE.PlaneGeometry(w, h).rotateY(ry).translate(x, y, z);
 const slab = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
 
-let G: { body: THREE.BufferGeometry; tape: THREE.BufferGeometry; out: THREE.BufferGeometry; card: THREE.BufferGeometry; open: THREE.BufferGeometry; flapL: THREE.BufferGeometry; flapS: THREE.BufferGeometry } | null = null;
+let G: { tape: THREE.BufferGeometry; out: THREE.BufferGeometry; card: THREE.BufferGeometry; open: THREE.BufferGeometry; shut: THREE.BufferGeometry; div: THREE.BufferGeometry; flapL: THREE.BufferGeometry; flapS: THREE.BufferGeometry } | null = null;
 /** aba com a dobra na origem, deitada para +z */
 const flap = (w: number) => new THREE.BoxGeometry(w - 0.006, T * 0.8, FLAP).translate(0, 0, FLAP / 2);
 /** onde cada aba dobra: [x, z, giro, curta] */
@@ -39,6 +38,8 @@ const HINGE: [number, number, number, boolean][] = [
   [BOX_W / 2 - T / 2, 0, -Math.PI / 2, true],
   [-BOX_W / 2 + T / 2, 0, Math.PI / 2, true],
 ];
+/** as curtas ficam por baixo das compridas */
+const hingeY = (short: boolean) => BOX_H / 2 + T * (short ? -0.5 : 0.45);
 export function boxGeo(): NonNullable<typeof G> {
   if (G) return G;
   const [w, h, d] = [BOX_W, BOX_H, BOX_D];
@@ -48,41 +49,50 @@ export function boxGeo(): NonNullable<typeof G> {
   // paredes e fundo de papelão liso
   const card = mergeGeometries([slab(w, h, T, 0, 0, d / 2 - T / 2), slab(w, h, T, 0, 0, -d / 2 + T / 2), slab(T, h, d, w / 2 - T / 2, 0, 0), slab(T, h, d, -w / 2 + T / 2, 0, 0), slab(w, T, d, 0, -h / 2 + T / 2, 0)])!;
   const flapL = flap(w);
-  const flapS = flap(d);
+  const flapS = flap(d - T * 2);
   const parts = [card];
-  for (const [x, z, ry, s] of HINGE) {
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, h / 2, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-OPEN * (s ? 0.96 : 1), ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
-    parts.push((s ? flapS : flapL).clone().applyMatrix4(m).toNonIndexed());
-  }
+  const shut = [card];
+  for (const [x, z, ry, s] of HINGE)
+    for (const [to, a] of [
+      [parts, OPEN * (s ? 0.96 : 1)],
+      [shut, 0],
+    ] as const) {
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, hingeY(s), z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-a, ry, 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
+      to.push((s ? flapS : flapL).clone().applyMatrix4(m).toNonIndexed());
+    }
   G = {
-    body: own(rbox(w, h, d, 0.012, 1)),
-    tape: own(new THREE.BoxGeometry(0.07, 0.004, d + 0.004).translate(0, h / 2 + 0.001, 0)),
+    tape: own(new THREE.BoxGeometry(0.07, 0.004, d + 0.004).translate(0, h / 2 + 0.0065, 0)),
     out: own(out),
     card: own(card),
     open: own(mergeGeometries(parts)!),
+    shut: own(mergeGeometries(shut)!),
+    div: own(new THREE.BoxGeometry(w - T * 2.4, 0.004, d - T * 2.4)),
     flapL: own(flapL),
     flapS: own(flapS),
   };
   return G;
 }
 
+/** o que aparece dentro da caixa aberta: quantos e em que altura (a camada de baixo é uma divisória) */
+export function boxFill(p: Product, n: number): { n: number; y: number; s: number } {
+  const full = Math.max(0, Math.min(1, n / Math.max(1, p.box)));
+  const s = Math.min(1, (BOX_H * 0.93) / Math.max(0.05, SHAPE_DIM[p.shape][1]));
+  // cheia: o topo dos produtos chega perto da boca; vai baixando conforme esvazia
+  const room = Math.max(0, BOX_H * 0.9 - SHAPE_DIM[p.shape][1] * s);
+  return { n: n > 0 ? Math.max(1, Math.ceil(6 * full)) : 0, y: n > 0 ? room * (0.4 + 0.6 * full) : 0, s };
+}
 /** produtos que aparecem dentro da caixa aberta (espaço da caixa) */
 export function inBox(p: Product, n: number): THREE.Matrix4[] {
   const out: THREE.Matrix4[] = [];
-  const s = Math.min(1, (BOX_H * 0.95) / Math.max(0.05, SHAPE_DIM[p.shape][1]));
-  for (let i = 0; i < Math.min(n, 6); i++) out.push(new THREE.Matrix4().makeScale(s, s, s).setPosition(-BOX_W * 0.3 + (i % 3) * BOX_W * 0.3, -BOX_H / 2 + 0.01, -BOX_D * 0.18 + Math.floor(i / 3) * BOX_D * 0.36));
+  const f = boxFill(p, n);
+  for (let i = 0; i < f.n; i++) out.push(new THREE.Matrix4().makeScale(f.s, f.s, f.s).setPosition(-BOX_W * 0.3 + (i % 3) * BOX_W * 0.3, -BOX_H / 2 + 0.01 + f.y, -BOX_D * 0.18 + Math.floor(i / 3) * BOX_D * 0.36));
   return out;
 }
 
-/** abas soltas da caixa que está na mão; k = 0 fechada … 1 aberta */
-export function setFlaps(g: THREE.Object3D, k: number): void {
-  const l = g.userData.flaps as { o: THREE.Object3D; s: boolean }[] | undefined;
-  l?.forEach((f) => {
-    // as compridas abrem primeiro; as curtas, que estão por baixo, logo depois
-    const t = Math.max(0, Math.min(1, f.s ? (k - 0.3) / 0.7 : k / 0.75));
-    const e = 1 - (1 - t) ** 3 * Math.cos(t * 7);
-    f.o.rotation.x = -OPEN * (f.s ? 0.96 : 1) * e;
-  });
+/** uma aba da caixa (0 e 1 compridas, 2 e 3 curtas); e = 0 fechada … 1 aberta (passa de 1 no balanço) */
+export function setFlap(g: THREE.Object3D, i: number, e: number): void {
+  const f = (g.userData.flaps as { o: THREE.Object3D; s: boolean }[] | undefined)?.[i];
+  if (f) f.o.rotation.x = -OPEN * (f.s ? 0.96 : 1) * e;
 }
 /** caixa aberta com abas próprias */
 export function openBoxGroup(side: THREE.Material, card: THREE.Material): THREE.Group {
@@ -98,13 +108,13 @@ export function openBoxGroup(side: THREE.Material, card: THREE.Material): THREE.
   for (const [x, z, ry, s] of HINGE) {
     const o = add(s ? q.flapS : q.flapL, card);
     o.rotation.order = 'YXZ';
-    o.position.set(x, BOX_H / 2, z);
+    o.position.set(x, hingeY(s), z);
     o.rotation.y = ry;
     g.add(o);
     flaps.push({ o, s });
   }
   g.userData.flaps = flaps;
-  setFlaps(g, 1);
+  for (let i = 0; i < 4; i++) setFlap(g, i, 1);
   return g;
 }
 
@@ -170,7 +180,7 @@ export class Caixas {
       l.mesh.visible = false;
       if (asleep && (l.kind === 'item' || (l.data.open && p && n > 0))) {
         still.push(l);
-        key = (Math.imul(key, 31) + l.id * 64 + Math.min(n, 6)) | 0;
+        key = (Math.imul(key, 31) + l.id * 64 + Math.min(n, 63)) | 0;
       }
       if (!box || !sees(l)) continue;
       const mx = l.mesh.matrix.compose(l.mesh.position, l.mesh.quaternion, l.mesh.scale);
@@ -178,8 +188,11 @@ export class Caixas {
       if (l.data.open) {
         this.put('o' + c, q.out, () => this.side(p), mx);
         this.put('c', q.open, this.card, mx);
+        const y = p && n > 0 ? boxFill(p, n).y : 0;
+        if (y > 0.03) this.put('d', q.div, this.card, new THREE.Matrix4().makeTranslation(0, y - BOX_H / 2 + 0.005, 0).premultiply(mx));
       } else {
-        this.put('b' + c, q.body, () => this.side(p), mx);
+        this.put('o' + c, q.out, () => this.side(p), mx);
+        this.put('s', q.shut, this.card, mx);
         this.put('t', q.tape, this.tape, mx);
       }
     }
@@ -200,7 +213,7 @@ export class Caixas {
         // a origem do produto é o pé; a do corpo solto é o meio
         if (l.kind === 'item') out.push({ p, m: mx.multiply(new THREE.Matrix4().makeTranslation(0, -SHAPE_DIM[p.shape][1] / 2, 0)) });
         else {
-          const k = p.shape + Math.min(6, Number(l.data.n) || 0);
+          const k = p.id + (Number(l.data.n) || 0);
           let r = this.in6.get(k);
           if (!r) this.in6.set(k, (r = inBox(p, Number(l.data.n) || 0)));
           for (const a of r) out.push({ p, m: mx.clone().multiply(a) });

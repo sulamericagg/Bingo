@@ -212,7 +212,10 @@ export class Hud {
     this.q('[data-a=run]').classList.toggle('on', on);
   }
   carrying(on: boolean): void {
-    this.once('carry', String(on), () => (this.q('[data-a=drop]').hidden = !on));
+    this.once('carry', String(on), () => {
+      this.q('[data-a=drop]').hidden = !on;
+      this.el.classList.toggle('cr', on);
+    });
   }
   /** botões redondos em volta do dedo (segurar num móvel); devolve como fechar */
   ring(x: number, y: number, title: string, items: RingItem[], pick: (id: string) => void): () => void {
