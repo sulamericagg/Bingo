@@ -28,6 +28,8 @@ export interface Slot {
   /** nome, sede, motorista, logotipo e cor (company/firm.ts); save antigo não tem */
   firm?: Firm;
   fuel?: number;
+  /** dicas que já apareceram uma vez */
+  dicas?: string[];
   /** multas a pagar (care.ts) */
   fines: Fine[];
   v: 2;

@@ -12,6 +12,7 @@ import { Acontece, type Tipo } from './acontece';
 import { CASAS, malhaCasa } from './casario';
 import { CIDADES } from './dados';
 import { type Escala, Gado, kmReal, viagem } from './index';
+import { ANTES, PASSO } from './rota';
 
 /** Livramento é a primeira: é de lá que o motorista novo sai. Só entra cidade com estrada até ela. */
 const LIGADAS = [...CIDADES].filter((c) => c.id === 'livramento' || kmReal(['livramento', c.id]) > 0);
@@ -42,8 +43,20 @@ export const mapa: Mapa = {
     let vida: Acontece | null = null;
     let quem: Jogo['eu'] | null = null;
     let duros: Solids | null = null;
+    const em = (A: Float32Array) => (q: number) => {
+      const x = Math.max(0, Math.min(A.length - 1.001, (q + ANTES) / PASSO));
+      const i = Math.floor(x);
+      return A[i] + (A[i + 1] - A[i]) * (x - i);
+    };
     return {
       road,
+      lugar: {
+        L: rota.L,
+        y: em(rota.Y),
+        k: em(rota.K),
+        rios: rota.pontes.map((b) => (b.s0 + b.s1) / 2),
+        regiao: (q) => (rota.bio(q) === 'pampa' ? 'campanha' : rota.bio(q) === 'araucaria' ? 'serra' : 'outra'),
+      },
       limite(q) {
         if (q < 132 || q > rota.L - 104 || vida?.lento(q)) return 40;
         for (const p of rota.pontos) if ((p.tipo === 'cidade' || p.tipo === 'passa') && Math.abs(p.s - q) < 210) return 60;

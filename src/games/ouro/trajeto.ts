@@ -1,5 +1,6 @@
 /* OURO TRUCK — o que uma viagem no mapa grande entrega ao jogo (só tipos; separado de mapa.ts porque o servidor lê os fretes e não tem tela). */
 import type * as THREE from 'three';
+import type { Lugar } from './clima';
 import type { GpuParticles } from '../../3d/gfx/particles';
 import type { Traffic } from '../../3d/road/traffic';
 import type { Tier } from '../../core/quality';
@@ -26,6 +27,8 @@ export interface Trajeto {
   limite(s: number): number;
   /** quilômetros de placa que faltam em s */
   falta(s: number): number;
+  /** relevo, rios e região para o clima (clima.ts) */
+  lugar?: Lugar;
   /** densidade do ar da região (1 = a do jogo) */
   ar(s: number): number;
   /** paredes que seguram o caminhão */
