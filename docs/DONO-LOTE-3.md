@@ -532,3 +532,4 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T75** ONLINE vale para a carreira: entra com a empresa, precisa de login; anônimo joga mas não ganha nada; ao fazer login depois, escolhe puxar a empresa da conta ou pôr a do anônimo no lugar.
 - **T76** Torradeira de chapa (sanduicheira) na caixa: fotos `chapa-*.png` em `/home/user/ref-ouro/cozinha/`. Minijogo de fazer o lanche: monta (pão, queijo, presunto), abre a chapa, põe, fecha, tosta no ponto, tira e come. Serve também hambúrguer.
 - **T77** Dedão que segura o prato parece uma salsicha: unha, dobra e pega de verdade na borda.
+- **T78** Próxima atualização: ambulância e resgate de cada estado (cores e uniforme próprios; sem copiar marca oficial).

@@ -113,7 +113,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     const padrao = s.name ?? t('ouro.slot', 'Transportadora {n}', { n: i + 1 });
     const nome = s.empty ? t('otapp.criar', 'Criar empresa') : (smSlotName('', i) ?? padrao);
     const b = document.createElement('div');
-    b.className = `sm-slot oa-vaga${s.empty ? ' vazia' : ''}${sel ? ' sel' : ''}`;
+    b.className = `sm-slot oa-vaga${s.empty ? ' vazia' : ''}${sel ? ' sel' : ''}${s.empty && sel ? ' sm-play' : ''}`;
     const joga = () => (toque(), o.onOpen?.(i));
     if (s.empty) {
       b.setAttribute('role', 'button');
@@ -135,7 +135,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     };
     bt('lapis', 'oa-mini', t('otapp.edit', 'Editar empresa'), () => (toque(), editar(i, padrao, o)));
     if (o.onDelete) bt('lixo', 'oa-mini', t('sm.delete', 'Apagar'), () => (toque(), apagar(i, nome, o.onDelete!)));
-    // sm-play: o controle e os roteiros de teste acham o botão da última empresa jogada por aqui
+    // sm-play: o controle e os roteiros de teste acham por aqui o botão da última empresa jogada (vaga vazia: a vaga inteira)
     bt('ir', `oa-play${sel ? ' sm-play' : ''}`, t('ouro.play', 'Jogar'), joga);
     return b;
   };
