@@ -48,9 +48,6 @@ export class Maos {
   get chao(): THREE.Matrix4 {
     return this.a.p.root.matrixWorld;
   }
-  get rig(): CabArms['rig'] {
-    return this.a.rig;
-  }
   /** ponto do mundo no espaço das mãos */
   dentro(p: THREE.Vector3): THREE.Vector3 {
     return this.root.worldToLocal(p.clone());
