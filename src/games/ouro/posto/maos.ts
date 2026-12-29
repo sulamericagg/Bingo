@@ -36,6 +36,13 @@ export class Maos {
     if (frente) this.root.position.addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.quaternion), frente);
     this.root.updateMatrixWorld(true);
   }
+  /** do chão da pessoa para o mundo (para `presa`, em dedos.ts) */
+  get chao(): THREE.Matrix4 {
+    return this.a.p.root.matrixWorld;
+  }
+  get rig(): CabArms['rig'] {
+    return this.a.rig;
+  }
   /** ponto do mundo no espaço das mãos */
   dentro(p: THREE.Vector3): THREE.Vector3 {
     return this.root.worldToLocal(p.clone());

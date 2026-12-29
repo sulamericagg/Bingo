@@ -51,3 +51,10 @@
 .ot-root:not([data-st='dirigir']) .op-corpo, .ot-root:not([data-st='dirigir']) .op-sono { display: none; }
 .op-anel { position: absolute; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%; border: 4px solid #ffd057; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35), inset 0 0 0 2px rgba(0, 0, 0, 0.25); pointer-events: none; animation: op-pulsa 0.9s ease-in-out infinite alternate; }
 @keyframes op-pulsa { from { transform: scale(0.82); opacity: 0.65; } to { transform: scale(1.05); opacity: 1; } }
+/* comer */
+.op-comer .op-tudo { right: auto; left: max(20px, calc(var(--edge-l, 0px) + 14px)); }
+.op-comer .op-sai { position: absolute; right: max(16px, var(--edge-r, 0px)); top: max(14px, var(--edge-t, 0px)); min-width: 0; min-height: 0; width: 54px; height: 54px; padding: 0; border-radius: 50%; }
+.op-comer .op-sai svg { width: 26px; height: 26px; }
+.op-comer .op-barra svg { color: #f5b52a; }
+.op-comer .op-barra u { background: linear-gradient(#ffd46a, #f0a11c); }
+.op-calor { position: absolute; left: -52px; top: -52px; width: 104px; height: 104px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity 0.15s; background: conic-gradient(var(--c) calc(var(--k) * 1%), rgba(255, 255, 255, 0.25) 0); mask: radial-gradient(closest-side, transparent 86%, #000 88%); -webkit-mask: radial-gradient(closest-side, transparent 86%, #000 88%); }
