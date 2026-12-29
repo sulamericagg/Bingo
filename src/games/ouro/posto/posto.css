@@ -8,6 +8,7 @@
 .op-b.vai { background: #f5b52a; color: #1d1605; }
 .op-menu.some { display: none; }
 .op-acao { position: absolute; right: max(26px, calc(var(--edge-r, 0px) + 22px)); bottom: max(30px, calc(var(--safe-bot, 0px) + 26px)); z-index: 30; min-width: 128px; }
+.op-acao.dois { right: calc(max(26px, var(--edge-r, 0px) + 22px) + 142px); }
 .op-volta { position: absolute; right: max(16px, var(--edge-r, 0px)); top: max(14px, var(--edge-t, 0px)); z-index: 31; min-width: 0; min-height: 0; padding: 11px 18px; flex-direction: row; }
 .op-volta svg { width: 22px; height: 22px; }
 .op-joy { position: absolute; inset: 0; z-index: 20; touch-action: none; }

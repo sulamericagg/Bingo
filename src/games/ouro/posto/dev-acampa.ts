@@ -67,7 +67,7 @@ async function pronta(): Promise<(t: number) => void> {
   S.remove(banco);
   for (const g of [eu, bot]) {
     const b = new THREE.Group(), c = banco.clone();
-    c.position.set(0.02, -SOLO, -0.66);
+    c.position.set(0.02, -SOLO, -1.2);
     b.add(c);
     b.position.copy(g.banco);
     b.rotation.y = g.yaw;

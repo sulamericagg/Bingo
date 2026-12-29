@@ -194,7 +194,14 @@ export class Monte {
   private monta(): void {
     const { H, base, graos, o } = this;
     const P = base.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < N * N; i++) P.setY(i, H[i] > 0.0009 ? H[i] - o.tam * 0.34 : -0.012);
+    for (let i = 0; i < N * N; i++) {
+      if (H[i] > 0.0009) P.setY(i, H[i] - o.tam * 0.34);
+      else {
+        // onde não há comida a malha some dentro da louça: por baixo do prato, que agora vai na mão, não aparece nada
+        const x = ((i % N) / (N - 1)) * 2 * o.r - o.r + o.x, z = (((i / N) | 0) / (N - 1)) * 2 * o.r - o.r + o.z, k = Math.min(1, 0.13 / Math.max(1e-4, Math.hypot(x, z)));
+        P.setXYZ(i, x * k - o.x, louca(Math.hypot(x, z) * k) - 0.0057, z * k - o.z);
+      }
+    }
     P.needsUpdate = true;
     base.geometry.computeVertexNormals();
     let n = 0;

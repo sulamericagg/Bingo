@@ -16,6 +16,7 @@ import { TAIL, TailStop } from '../../3d/road/tailstop';
 import { LANE_W, Traffic, type Body, type One } from '../../3d/road/traffic';
 import { RoadWorld } from '../../3d/road/world';
 import { buildHauler, type Hauler } from '../../3d/vehicle/custom/hauler';
+import { pendura } from '../../3d/vehicle/kit/cozinha';
 import { cartSus, type TruckLook } from '../../3d/vehicle/custom/look';
 import { Driveline } from '../../3d/vehicle/driveline';
 import { Feel } from '../../3d/vehicle/feel';
@@ -254,6 +255,8 @@ export class Drive {
     const wheels = new Set(cart.wheels);
     for (const q of [...cart.root.children]) if (!wheels.has(q) && q !== cart.axle) this.cartBody.add(q);
     cart.root.add(this.cartBody);
+    // caixa-cozinha pendurada na lateral, com a grade dos banquinhos
+    pendura(this.cartBody, c.haul, true);
     this.scene.add(cart.root);
     this.cartSkins?.dispose();
     // a prancha não tem lateral: leva só o para-barro

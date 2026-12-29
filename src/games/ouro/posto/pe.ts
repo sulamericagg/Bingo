@@ -75,8 +75,21 @@ export class Pe {
   private sombra: THREE.Mesh;
   private pegas: THREE.Object3D;
   private escada: THREE.Object3D;
-  private caixas: { o: THREE.Object3D; b: THREE.Box3 }[] = [];
-  private arrasta: { id: number; x: number; y: number } | null = null;
+  /** um toque curto na metade direita da tela */
+  toque: (() => void) | null = null;
+  /** anda sozinho por estes pontos e termina olhando para `yaw` */
+  guia: { pts: THREE.Vector3[]; yaw: number; t?: number } | null = null;
+  /** outro dono mexe em `pos` (sentado) */
+  travado = false;
+  /** altura do peito, para a câmera */
+  altura = 1.5;
+  /** câmera por cima do ombro direito (m): o que está na frente do corpo aparece */
+  ombro = 0;
+  private omb = 0;
+  /** obstáculos redondos postos pelo jogador */
+  pedras: { x: number; z: number; r: number }[] = [];
+  readonly caixas: { o: THREE.Object3D; b: THREE.Box3 }[] = [];
+  private arrasta: { id: number; x: number; y: number; t: number; d: number } | null = null;
   private bateu = false;
   private raiz: V3 = [0, 0, 0];
   private giro = 0;
@@ -133,6 +146,7 @@ export class Pe {
     this.escada.visible = false;
     d.truck.cab.add(this.escada);
     d.truck.root.updateWorldMatrix(true, true);
+    d.carreta.root.updateWorldMatrix(true, true);
     for (const o of [d.truck.root, d.carreta.root]) {
       const inv = o.matrixWorld.clone().invert();
       const q = new THREE.Box3();
@@ -155,7 +169,7 @@ export class Pe {
     d.road.sample(s, O);
     return out.set(O[0] + Math.cos(O[3]) * l, d.road.ground(s, l, O[1]) + 0.012, O[2] - Math.sin(O[3]) * l);
   }
-  private chao(x: number, z: number): number {
+  chao(x: number, z: number): number {
     const { road } = this.d;
     road.project(x, z, this.st.s, this.pr);
     road.sample(this.pr.s, this.smp);
@@ -245,18 +259,22 @@ export class Pe {
     this.el.removeEventListener('pointercancel', this.pu);
   }
   private pd = (e: PointerEvent): void => {
-    if (e.clientX - this.el.getBoundingClientRect().left > this.el.clientWidth * 0.5 && !this.arrasta) this.arrasta = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (e.clientX - this.el.getBoundingClientRect().left > this.el.clientWidth * 0.5 && !this.arrasta) this.arrasta = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, d: 0 };
   };
   private pm = (e: PointerEvent): void => {
     const a = this.arrasta;
     if (!a || a.id !== e.pointerId) return;
     this.cy -= (e.clientX - a.x) * 0.0055;
     this.cp = Math.max(-0.12, Math.min(0.75, this.cp + (e.clientY - a.y) * 0.004));
+    a.d += Math.abs(e.clientX - a.x) + Math.abs(e.clientY - a.y);
     a.x = e.clientX;
     a.y = e.clientY;
   };
   private pu = (e: PointerEvent): void => {
-    if (this.arrasta?.id === e.pointerId) this.arrasta = null;
+    const a = this.arrasta;
+    if (a?.id !== e.pointerId) return;
+    this.arrasta = null;
+    if (e.type === 'pointerup' && a.d < 9 && e.timeStamp - a.t < 280) this.toque?.();
   };
   /* ---------------- quadro ---------------- */
   passo(dt: number): void {
@@ -328,7 +346,53 @@ export class Pe {
     v.y = this.chao(v.x, v.z);
     return v;
   }
+  /** rumo da câmera, para onde a pessoa mira */
+  get mirada(): number {
+    return this.cy + Math.PI;
+  }
+  emPe(m: Metrics): Pose {
+    return this.G.standAt(m, this.ator.t, 3);
+  }
+  /** cabe um objeto redondo aqui? no pátio, fora da pista, longe do caminhão, da parede e da bomba */
+  cabe(p: THREE.Vector3, r: number): boolean {
+    const { d, st } = this;
+    for (const c of this.caixas) {
+      const l = c.o.worldToLocal(_a.set(p.x, c.o.getWorldPosition(_b).y, p.z)), { min, max } = c.b;
+      if (l.x > min.x - r - 0.12 && l.x < max.x + r + 0.12 && l.z > min.z - r - 0.12 && l.z < max.z + r + 0.12) return false;
+    }
+    if (d.lugar.solids.hit(p.x, p.z, r, st.s, this.bate)) return false;
+    d.road.project(p.x, p.z, st.s, this.pr);
+    const lat = this.pr.lat * st.side;
+    return Math.abs(this.pr.s - st.s) < (st.half ?? 45) - 5 && lat > HALF + 2.6 && lat < HALF + (st.deep ?? 32) - 2;
+  }
+  private segue(dt: number): void {
+    const g = this.guia!, fim = g.pts.length === 1, a = g.pts[0];
+    g.t = (g.t ?? 0) + dt;
+    const l = a ? Math.hypot(a.x - this.pos.x, a.z - this.pos.z) : 0;
+    // travou em alguma coisa: chega assim mesmo
+    if (a && g.t > 7) this.pos.copy(a), g.pts.shift();
+    else if (a && l > (fim ? 0.015 : 0.12)) {
+      const v = Math.min(1.35, fim ? 0.25 + l * 2.6 : 1.35);
+      this.vel += (v - this.vel) * Math.min(1, dt * 9);
+      const n = Math.min(l, this.vel * dt);
+      this.pos.x += ((a.x - this.pos.x) / l) * n;
+      this.pos.z += ((a.z - this.pos.z) / l) * n;
+      const q = (l > 0.28 ? Math.atan2(a.x - this.pos.x, a.z - this.pos.z) : g.yaw) - this.yaw;
+      this.yaw += Math.atan2(Math.sin(q), Math.cos(q)) * Math.min(1, dt * 8);
+    } else if (a) g.pts.shift();
+    else {
+      this.vel = 0;
+      const q = g.yaw - this.yaw, e = Math.atan2(Math.sin(q), Math.cos(q));
+      this.yaw += Math.sign(e) * Math.min(Math.abs(e), dt * (1.2 + Math.abs(e) * 5));
+      if (Math.abs(e) < 0.02) this.guia = null;
+    }
+    if (this.vel > 0.12) this.ator.play('andar', { speed: this.vel });
+    else this.ator.play('parado');
+    this.pos.y += (this.chao(this.pos.x, this.pos.z) - this.pos.y) * Math.min(1, dt * 14);
+  }
   private anda(dt: number): void {
+    if (this.travado) return;
+    if (this.guia) return this.segue(dt);
     const e = this.empurra;
     const j = e ? { x: e.x, y: e.y, mag: Math.hypot(e.x, e.y), run: false } : (this.joy?.read() ?? { x: 0, y: 0, mag: 0, run: false });
     const alvo = j.mag > 0.05 ? Math.min(1, j.mag) * (j.run ? 2.7 : 1.55) : 0;
@@ -372,6 +436,10 @@ export class Pe {
         p.x = l.x;
         p.z = l.z;
       }
+      for (const q of this.pedras) {
+        const l = Math.hypot(p.x - q.x, p.z - q.z), m = q.r + r * 0.7;
+        if (l < m && l > 1e-4) (p.x += ((p.x - q.x) / l) * (m - l)), (p.z += ((p.z - q.z) / l) * (m - l));
+      }
       if (d.lugar.solids.hit(p.x, p.z, r, st.s, bate)) {
         p.x += bate.nx * bate.d;
         p.z += bate.nz * bate.d;
@@ -402,7 +470,10 @@ export class Pe {
     cam: (c: THREE.PerspectiveCamera, dt: number): void => {
       if (this.estado === 'pe') {
         const ch = _a.copy(this.pos);
-        ch.y += 1.5;
+        ch.y += this.altura;
+        this.omb += (this.ombro - this.omb) * Math.min(1, dt * 2.5);
+        ch.x += Math.cos(this.cy) * this.omb;
+        ch.z -= Math.sin(this.cy) * this.omb;
         const cp = Math.cos(this.cp);
         const v = _b.set(Math.sin(this.cy) * cp, Math.sin(this.cp), Math.cos(this.cy) * cp);
         let livre = 3.4;

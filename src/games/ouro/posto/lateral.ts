@@ -19,7 +19,11 @@ export interface LadoO {
   cor: string;
   /** hora do jogo, 0..24 */
   hora: number;
+  /** já está no banquinho com o prato na mão: sem a chegada */
+  sentado?: boolean;
 }
+/** o prato fica na mão, na altura do peito: a caixa e o chão ficam para a frente e para baixo dele */
+export const RECUO = new THREE.Vector3(0, -0.27, -0.62);
 const SOLO = -0.56;
 /** dobradiça da tampa: a tampa vai daqui até perto do peito */
 const DOBRA = -0.4;
@@ -188,7 +192,7 @@ export class Lateral extends Salao {
     return s;
   }
   /* ---------------- de perto ---------------- */
-  mesa(cena: THREE.Scene): void {
+  mesa(cena: THREE.Object3D): void {
     const cor = new THREE.Color(this.lado.cor).getHex();
     const c = (this.caixa = caixaCozinha(0));
     // +x da caixa vira +z da cena; a tampa aberta fica em y = 0
@@ -232,7 +236,7 @@ export class Lateral extends Salao {
     }
     // banquinho de ripa
     cena.add(part((b) => {
-      b.at(-0.02, SOLO, 0.66, () => {
+      b.at(-0.02, SOLO, 1.2, () => {
         b.use(M.wood, 0xc99a5a);
         for (let i = 0; i < 6; i++) b.box(0.36, 0.016, 0.042, 0, 0.44, -0.125 + i * 0.05, 0.004);
         for (const s of [1, -1]) {

@@ -14,7 +14,7 @@ import type { HandP, V3 } from '../../../3d/people/pose';
 import { t } from '../../../i18n';
 import { acoInox, caboY, COPO, Copo, curva, garfo, louca, massa, Prato, sorte, Vapor, type Tipo } from './comida';
 import { IC } from './icones';
-import { Lateral, type LadoO } from './lateral';
+import { Lateral, RECUO, type LadoO } from './lateral';
 import { Maos } from './maos';
 import { Salao } from './salao';
 
@@ -75,6 +75,7 @@ export class Comer {
   readonly el = document.createElement('div');
   readonly prato: Prato;
   readonly copo: Copo;
+  private copoEm = COPO_EM.clone();
   readonly salao: Salao;
   maos!: Maos;
   private garfo = new THREE.Group();
@@ -121,8 +122,9 @@ export class Comer {
     this.copo = new Copo(tier);
     this.lat = o.lado ? Lateral.novo(tier, o.lado) : null;
     this.salao = this.lat ?? new Salao(tier);
-    if (this.lat) this.chega = 1e-3;
-    this.copo.root.position.copy(COPO_EM);
+    if (this.lat && !o.lado?.sentado) this.chega = 1e-3;
+    if (this.lat) this.copoEm.set(-0.22, 0.0, -0.02).add(RECUO);
+    this.copo.root.position.copy(this.copoEm);
     this.garfo.add(garfo(this.aco));
     this.scene.add(this.prato.root, this.copo.root, this.garfo, ...this.vapor.map((v) => v.mesh));
     this.vapor[0].mesh.position.set(-0.035, 0.03, -0.01);
@@ -132,7 +134,13 @@ export class Comer {
     this.chao.frustumCulled = false;
     this.chao.count = 0;
     this.scene.add(this.chao);
-    if (this.lat) this.lat.mesa(this.scene);
+    if (this.lat) {
+      const g = new THREE.Group();
+      this.lat.mesa(g);
+      g.position.copy(RECUO);
+      this.lat.fora.position.copy(RECUO);
+      this.scene.add(g);
+    }
     else this.mesa();
     this.luz();
     this.tela();
@@ -208,7 +216,7 @@ export class Comer {
       sol.position.copy(c.dir).multiplyScalar(1.6);
       // luzinha de dentro da caixa: de dia quase não aparece, de noite é ela que clareia a mesa
       const l = new THREE.PointLight(0xffd9a0, 0.12 + 1.7 * c.noite, 3, 1.6);
-      l.position.set(-0.1, 0.52, -0.46);
+      l.position.set(-0.1, 0.52, -0.46).add(RECUO);
       S.add(l);
     }
     sol.castShadow = true;
@@ -254,7 +262,7 @@ export class Comer {
   /* ---------------- dedo (−1..1; também serve para o teste) ---------------- */
   toca(x: number, y: number): void {
     if (this.auto || this.acabou || this.chega) return;
-    const c = _a.copy(COPO_EM).setY(COPO.h * 0.5).project(this.camera), a = this.camera.aspect;
+    const c = _a.copy(this.copoEm).add(_b.set(0, COPO.h * 0.5, 0)).project(this.camera), a = this.camera.aspect;
     if (!this.carga && this.copo.nivel > 0.04 && Math.hypot((x - c.x) * a, y - c.y) < 0.34) {
       this.bebendo = true;
       this.segura = 0;
@@ -353,10 +361,12 @@ export class Comer {
     if (this.lat) {
       if (this.chega && (this.chega += dt) > 2.4) this.chega = 0;
       this.entrou = this.lat.abre(this.chega || 9);
-      this.prato.root.position.z = -0.42 * (1 - this.entrou);
+      const e = this.entrou, colo = suave(f01(this.bebe * 2));
+      // sai da tampa para a mão; na hora de beber, descansa no colo
+      this.prato.root.position.set(0, RECUO.y * (1 - e) - 0.13 * colo, (RECUO.z - 0.42) * (1 - e) - 0.04 * colo);
       this.prato.root.visible = this.copo.root.visible = this.entrou > 0;
       this.garfo.visible = !this.chega || this.chega > 1.9;
-      if (this.maos) this.maos.root.visible = this.garfo.visible;
+      this.maos.root.visible = this.garfo.visible;
       this.lat.olho(dt, this.camera);
     }
     if (this.auto && !this.chega) this.piloto(dt);
@@ -518,16 +528,22 @@ export class Comer {
     c.quaternion.setFromEuler(new THREE.Euler(inc, 0, -0.1 * leva));
     // a borda do copo encosta na boca
     const borda = _b.set(0, COPO.h, COPO.r).applyQuaternion(c.quaternion);
-    c.position.copy(COPO_EM).lerp(_c.copy(lab).sub(borda), leva);
+    c.position.copy(this.copoEm).lerp(_c.copy(lab).sub(borda), leva);
     c.position.y += Math.sin(leva * Math.PI) * 0.03;
     c.position.z -= 0.42 * (1 - this.entrou);
     c.updateMatrixWorld(true);
     let L: HandP | null = null;
+    if (this.lat) {
+      // palma por baixo do prato, dedos abertos para o meio e polegar na borda
+      const p = this.prato.root, um = _q.identity();
+      p.updateMatrixWorld(true);
+      L = { at: no([-0.178, -0.04, 0.07], p), dir: dir([0.88, -0.03, -0.47], um), palm: dir([0, 1, 0.03], um), elbow: [0.85, -0.9, -0.25], curl: [0.1, 0, 0, 0, 0.02], fan: 0.2, hold: 0 };
+    }
     if (b > 0.01) {
       const cen = no([0, 0.062, 0], c), eixo = dir([0, 1, 0], c.quaternion);
       const pega: HandP = { at: cen, dir: [-0.75, 0.12, 0.62], palm: [-0.62, 0, -0.75], elbow: [0.85, -0.8, -0.2], curl: [0.3, 0.4, 0.42, 0.44, 0.46], fan: 0, hold: 1, bar: { c: cen, t: eixo, rim: 0.0302 } };
       const vem = suave(f01(b / 0.35));
-      L = vem < 1 ? { ...maos.mistura(Maos.folga(1), { ...pega, at: [cen[0] + 0.09, cen[1] - 0.01, cen[2] - 0.1], bar: undefined, hold: 0 }, vem) } : pega;
+      L = vem < 1 ? { ...maos.mistura(L ?? Maos.folga(1), { ...pega, at: [cen[0] + 0.09, cen[1] - 0.01, cen[2] - 0.1], bar: undefined, hold: 0 }, vem) } : pega;
     }
     maos.poe(L, R);
   }
@@ -538,7 +554,7 @@ export class Comer {
       mudou = true;
       g.v.y -= 9.8 * dt;
       g.p.addScaledVector(g.v, dt);
-      const r = Math.hypot(g.p.x, g.p.z), y = (r < 0.137 ? louca(r) : 0) + 0.0016;
+      const r = Math.hypot(g.p.x, g.p.z), y = (r < 0.137 ? louca(r) : this.lat ? -0.2 : 0) + 0.0016;
       if (g.p.y < y) {
         g.p.y = y;
         g.v.set(g.v.x * 0.35, Math.abs(g.v.y) * 0.25, g.v.z * 0.35);

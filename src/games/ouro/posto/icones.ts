@@ -11,8 +11,11 @@ export const IC = {
   seguir: s('<path d="M5 4l8 8-8 8V4zm8 0l8 8-8 8V4z"/>'),
   voltar: s('<path d="M10.500 5L3.500 12l7 7v-4.500H20v-5h-9.500z"/>'),
   entrar: s('<path d="M11 3h9v18h-9v-2h7V5h-7z"/><path d="M4 11h7V7.500l5.500 4.500-5.500 4.500V13H4z"/>'),
+  pegar: s('<path d="M5 3h14v3H5zM7 7h2.500l7.500 14h-2.700zM17 7h-2.500L7 21h2.700z"/>'),
+  sentar: s('<circle cx="9" cy="4" r="2.200"/><path d="M7 7.500h4v5h5.500V20H14v-5H7zM5 16.500h7V18h-1v3H9.500v-3h-2v3H6v-3H5z"/>'),
+  por: s('<path d="M10.500 3h3v8H18l-6 6.500L6 11h4.500zM4 19h16v2H4z"/>'),
+  abrir: s('<path d="M3 4h18v9H3zM5 6v5h14V6zM3 15h18l1.500 5h-21z"/>'),
   servir: s('<path d="M3 17h18v2H3zM5 15.500a7 7 0 0 1 14 0zM11 6h2v2h-2z"/>'),
-  sentar: s('<path d="M6 3h2.500v9H17a2 2 0 0 1 2 2v7h-2.300v-5H8.500v5H6z"/>'),
   raio: s('<path d="M13.500 2L5 13.500h5.500L9 22l9-12h-5.700z"/>'),
   gota: s('<path d="M12 2.500c4 5.200 6.500 8.400 6.500 12a6.500 6.500 0 0 1-13 0c0-3.600 2.500-6.800 6.500-12z"/>'),
 };
