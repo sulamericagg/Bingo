@@ -380,6 +380,9 @@ export interface Car {
   onibus?: Onibus;
   /** caminhão de baú grande: pode levar a pintura de uma empresa (parceiros.ts) */
   bau?: boolean;
+  /** o Uno da internet: escada no teto (cai na pancada) e adesivo da porta */
+  escada?: THREE.Group;
+  firma?: THREE.Object3D;
   /** troca a cor da lataria (só os carros do trânsito) */
   paint?: (hex: number) => void;
 }
@@ -387,7 +390,7 @@ const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
 /** o que roda na estrada, nesta ordem: carro, pesado, carro… (o nível baixo usa os primeiros) */
 const FROTA: ((typeof KINDS)[number] | Tipo | Leito)[] = ['hatch', 'bau', 'wagon', 'onibus', 'hatch', 'grao', 'van', 'escolar', 'tanque', 'truck', 'hatch', 'urbano', 'wagon', 'bau', 'van'];
 /** no lugar de quais entram os carros modelados (frota.ts): vaga da FROTA → modelo */
-const MODELADO: Record<number, Modelo> = { 0: 'uninho', 2: 'seda', 4: 'besouro', 6: 'chev', 9: 'bau', 10: 'h147', 12: 'kad' };
+const MODELADO: Record<number, Modelo> = { 0: 'uninho', 2: 'seda', 4: 'besouro', 6: 'chev', 9: 'bau', 10: 'h147', 12: 'seda' };
 /** veículo nº i do trânsito da estrada */
 export function frota(i: number): Car {
   const q = FROTA[i % FROTA.length];

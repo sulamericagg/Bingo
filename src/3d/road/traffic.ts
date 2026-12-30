@@ -133,6 +133,9 @@ export interface One {
   limpo: number;
   /** esquece o farol alto ligado na cara de quem vem, até levar um sinal de luz */
   louco: boolean;
+  /** nesta volta é o Uno da internet, com a escada no teto */
+  uno?: boolean;
+  volteia?: boolean;
   /** carro de fila: some de vez quando sai de cena */
   extra?: boolean;
   foi?: boolean;
@@ -161,6 +164,10 @@ export class Traffic {
   onToca: ((c: One) => void) | null = null;
   /** há parede, casa ou outro veículo parado neste ponto da beira? */
   ocupado: ((s: number, lat: number, r: number) => boolean) | null = null;
+  /** o Uno com escada acabou de passar quem dirige */
+  onUno: (() => void) | null = null;
+  private proxUno = 75 * 60;
+  private passouUno = true;
   private juntos: Body[] = [];
   private vagos: One[] = [];
   private seed = 7;
@@ -197,7 +204,7 @@ export class Traffic {
     for (const c of this.cars) c.s0 = c.s;
   }
   private um(car: Car, way: 1 | -1, s: number, calma: number): One {
-    return { car, marca: -1, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), alivia: 0, len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0]), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0, louco: this.rnd() < 0.16, bateu: false, marca3: null, para: null, volta: null, trava: false, espera: 0, reage: 0 };
+    return { car, marca: -1, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), alivia: 0, len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0], undefined, true), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0, louco: this.rnd() < 0.16, bateu: false, marca3: null, para: null, volta: null, trava: false, espera: 0, reage: 0 };
   }
   /** fila parada de `n` carros simples a partir de s, para trás de quem vai em `way`. Chame fora da vista */
   fila(n: number, s: number, way: 1 | -1): void {
@@ -715,6 +722,7 @@ export class Traffic {
   }
   /** saiu de cena: volta longe à frente ou atrás do morro, nunca na vista (nem de quem olha para trás) */
   private some(c: One, me: Body, i: number): void {
+    if (c.uno && !this.passouUno && !c.hurt && c.s > me.s + 4) (this.passouUno = true), this.onUno?.();
     const d = c.s - me.s;
     if (d > this.span * 1.35 || d < -(c.way > 0 && c.v > me.v ? 860 : TRAS + 20)) return this.put(c, me);
     if (d < -170 && (this.tique + i * 5) % 30 === 0 && (c.way < 0 || c.v < me.v) && !enxerga(this.road, me.s, c.s, 7, 4, 70)) this.put(c, me);
@@ -729,28 +737,40 @@ export class Traffic {
     // parte de quem tem pressa vem de trás e alcança o caminhão
     const tras = c.way > 0 && !c.car.pesado && me.s > TRAS + 260 && me.v < 25 && this.rnd() < 0.5;
     if (tras) c.k = 1.04 + this.rnd() * 0.08;
-    let s = tras ? me.s - TRAS - 40 - this.rnd() * 140 : me.s + this.span + this.rnd() * 180;
+    // o Uno com escada: de vez em quando vem de trás voando e poda todo mundo
+    const uno = !!c.car.escada && me.s > TRAS + 260 && me.v > 8 && this.tique > this.proxUno;
+    if (uno) {
+      this.proxUno = this.tique + (240 + this.rnd() * 240) * 60;
+      this.passouUno = false;
+      c.k = 1.62;
+    }
+    // ele vai sempre no sentido de quem dirige; depois volta para a mão que era dele
+    if (uno && c.way < 0) (c.way = 1), (c.volteia = true);
+    else if (!uno && c.volteia) (c.way = -1), (c.volteia = false);
+    c.uno = uno;
+    if (c.car.escada) c.car.escada.visible = c.car.firma!.visible = uno;
+    let s = tras || uno ? me.s - TRAS - 40 - this.rnd() * 140 : me.s + this.span + this.rnd() * 180;
     // mais perto só se um morro esconde
-    if (!tras && !this.cars.some((o) => o.passa)) {
+    if (!tras && !uno && !this.cars.some((o) => o.passa)) {
       const q = me.s + 280 + this.rnd() * 220;
       if (q < me.s + this.span && [-8, 8].every((e) => !enxerga(this.road, me.s, q + e, 7, 4.5, 70)) && !enxerga(this.road, me.s + 60, q, 7, 4.5, 70)) s = q;
     }
     // só para num lugar livre de todos
     for (let i = 0, andou = true; andou && i < 60; i++) {
       andou = false;
-      for (const o of this.cars) if (o !== c && !o.foi && (o.way === c.way || o.passa || o.volta || o.hurt || o.para) && Math.abs(o.s - s) < (o.way === c.way ? 20 : 260) + (o.len + c.len) / 2) (s += tras ? -38 : 42), (andou = true);
+      for (const o of this.cars) if (o !== c && !o.foi && (o.way === c.way || o.passa || o.volta || o.hurt || o.para) && Math.abs(o.s - s) < (o.way === c.way ? 20 : 260) + (o.len + c.len) / 2) (s += tras || uno ? -38 : 42), (andou = true);
     }
     c.s = c.s0 = s;
-    c.v = Math.max(4, Math.min(30, this.limit(s) * c.k));
+    c.v = Math.max(4, Math.min(uno ? 38 : 30, this.limit(s) * c.k));
     c.a = 0;
     c.passa = null;
     c.seta = 0;
     c.alerta = c.alto = false;
     c.preso = c.cede = c.lampejo = c.luz = c.limpo = 0;
-    c.calma = 5;
+    c.calma = uno ? 0 : 5;
     // some e volta com outra cor: ninguém percebe que são sempre os mesmos carros
     if (nova) c.marca = this.pinta(c);
-    c.car.paint?.(c.marca < 0 ? fleetColor(this.rnd(), c.car.box) : CABINE[c.marca]);
+    c.car.paint?.(c.uno ? 0xe9e8e2 : c.marca < 0 ? fleetColor(this.rnd(), c.car.box) : CABINE[c.marca]);
     c.off = c.skew = c.vo = c.vk = c.espera = c.reage = 0;
     c.para = c.volta = null;
     c.trava = false;

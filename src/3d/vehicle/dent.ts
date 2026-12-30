@@ -17,21 +17,45 @@ interface Skin {
   /** posições e normais de fábrica (só depois da primeira pancada) */
   p: Float32Array | null;
   n: Float32Array | null;
+  /** vidro: nunca entorta. Quebra (some o pedaço) ou fica como está; aqui a lista de triângulos de fábrica */
+  vidro: boolean;
+  ix: ArrayLike<number> | null;
 }
 export class Dents {
   private list: Skin[] = [];
-  constructor(private root: THREE.Object3D, skip: (o: THREE.Object3D) => boolean = () => false) {
+  /** `estilhaca`: o vidro perto da pancada quebra e some (carros do trânsito) */
+  constructor(private root: THREE.Object3D, skip: (o: THREE.Object3D) => boolean = () => false, private estilhaca = false) {
     const walk = (o: THREE.Object3D) => {
       if (skip(o)) return;
       const m = o as THREE.Mesh;
-      if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && m.geometry.attributes.normal) this.list.push({ m, p: null, n: null });
+      if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && m.geometry.attributes.normal) this.list.push({ m, p: null, n: null, ix: null, vidro: m.renderOrder === 1 && (m.material as THREE.Material).transparent === true });
       o.children.forEach(walk);
     };
     walk(root);
   }
+  /** pedaços de vidro que sumiram na última pancada */
+  quebrou = 0;
+  private quebra(s: Skin, r: number): number {
+    const g = s.m.geometry, ix = g.index, p = g.attributes.position as THREE.BufferAttribute;
+    if (!ix) return 0;
+    let n = 0;
+    for (let i = 0; i < ix.count; i += 3) {
+      const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2);
+      if (a === b) continue;
+      const x = (p.getX(a) + p.getX(b) + p.getX(c)) / 3 - _p.x, y = (p.getY(a) + p.getY(b) + p.getY(c)) / 3 - _p.y, z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3 - _p.z;
+      if (x * x + y * y + z * z > r * r) continue;
+      s.ix ??= (ix.array as Uint16Array).slice();
+      ix.setX(i + 1, a);
+      ix.setX(i + 2, a);
+      n++;
+    }
+    if (n) ix.needsUpdate = true;
+    return n;
+  }
   /** ponto e direção no mundo; k = força 0..1. Devolve quantos vértices saíram do lugar */
   hit(at: THREE.Vector3, dir: THREE.Vector3, k: number, wide = 1): number {
     let moved = 0;
+    this.quebrou = 0;
     const R = (0.75 + k * 0.95) * wide;
     const deep = 0.1 + k * 0.42;
     for (const s of this.list) {
@@ -44,6 +68,10 @@ export class Dents {
       const size = _s.setFromMatrixScale(_m).x;
       const r = R * size;
       if (_p.distanceTo(g.boundingSphere!.center) > g.boundingSphere!.radius + r) continue;
+      if (s.vidro) {
+        if (this.estilhaca && k > 0.16) this.quebrou += this.quebra(s, r * 1.25);
+        continue;
+      }
       _d.copy(dir).transformDirection(_m);
       const pos = g.attributes.position as THREE.BufferAttribute;
       const nor = g.attributes.normal as THREE.BufferAttribute;
@@ -131,6 +159,11 @@ export class Dents {
   }
   reset(): void {
     for (const s of this.list) {
+      if (s.ix) {
+        (s.m.geometry.index!.array as Uint16Array).set(s.ix);
+        s.m.geometry.index!.needsUpdate = true;
+        s.ix = null;
+      }
       if (!s.p) continue;
       const pos = s.m.geometry.attributes.position as THREE.BufferAttribute;
       const nor = s.m.geometry.attributes.normal as THREE.BufferAttribute;

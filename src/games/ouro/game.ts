@@ -389,6 +389,11 @@ export class Ouro implements MiniGameHandle {
     // nome e selo nas portas do caminhão
     this.drive.truck.skins.brand(doorOf(s, firm.name));
     this.drive.onBuzina = (d, brava, grave) => buzina(d, brava, grave);
+    // meme: com a escada no teto ele anda mais que todo mundo
+    this.drive.onUno = () => {
+      const q = Math.random();
+      notify(q < 0.34 ? t('ouro.uno1', 'O Uno com escada te passou. Normal.') : q < 0.67 ? t('ouro.uno2', 'Escada no teto: mais 50 cavalos no Uno.') : t('ouro.uno3', 'Nem adianta acelerar: ele tem escada.'));
+    };
     this.drive.onHit = (k) => {
       if (k > 0.12) batida(k);
       else sfx.bump();

@@ -2,6 +2,7 @@
  *  OURO TRUCK — a cena de dirigir: caminhão nas molas, carreta, estrada em pedaços só para a frente,
  *  trânsito, céu, chuva no vidro e câmera. Não sabe de menu nem de dinheiro: recebe comandos e conta o que houve.
  * ============================================================ */
+import { Solto } from '../../3d/road/escada';
 import { precoDe } from './precos';
 import * as THREE from 'three';
 import type { Tier } from '../../core/quality';
@@ -220,6 +221,10 @@ export class Drive {
   load = 0;
   loadTo = 0;
   /** alguém do trânsito buzinou: distância (m), longa?, caminhão ou ônibus? */
+  /** o Uno com escada passou */
+  onUno: (() => void) | null = null;
+  /** cacos de vidro e a escada que caem na batida */
+  private solto!: Solto;
   onBuzina: ((d: number, brava: boolean, grave: boolean) => void) | null = null;
   onHit: ((k: number) => void) | null = null;
   /** caminhões dos amigos (comboio) */
@@ -404,6 +409,8 @@ export class Drive {
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], ride: this.ride() });
     this.traffic = new Traffic(road, this.group, Math.round([8, 10, 13, 15][this.tier] * remoto().transito), (s) => (this.limitAt(s) / 3.6) * (1 - 0.42 * this.nevoa - 0.25 * this.storm), rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
     this.traffic.onBuzina = (c, brava) => this.onBuzina?.(Math.hypot(c.s - this.rig.s, 4), brava, c.car.pesado === true);
+    this.traffic.onUno = () => this.onUno?.();
+    this.solto = new Solto(this.group);
     this.choque = new Choque(road, rig, this.traffic, () => [this.haul.body ? 0.4 - this.cartRear : 1.2, 0.4 - this.cartRear]);
     this.choque.onBate = (p) => this.smash(p);
     const toca = { nx: 0, nz: 0, d: 0 };
@@ -830,6 +837,7 @@ export class Drive {
   private pour(dt: number): void {
     const l = this.leak;
     this.spill.step(dt);
+    this.solto.passo(dt);
     if (l[0] <= 0 || (l[1] -= dt) > 0) return;
     l[0]--;
     l[1] = this.haul.tank ? 0.3 : 0.14;
@@ -920,7 +928,15 @@ export class Drive {
     _v2.set(Math.abs(_v.x) / m > Math.abs(_v.z) / (c.len / 2) ? -Math.sign(_v.x) : 0, 0, 0);
     if (!_v2.x) _v2.z = -Math.sign(_v.z || 1);
     c.marca3 = [_v.clone(), _v2.clone(), k];
-    c.dents.hit(r.localToWorld(_v), _v2.transformDirection(r.matrixWorld), k);
+    const em = r.localToWorld(_v.clone());
+    c.dents.hit(em, _v2.transformDirection(r.matrixWorld), k);
+    // vidro quebra e cai em cacos; a escada do Uno se solta do teto
+    const vai = new THREE.Vector3(0, 0, c.v).transformDirection(r.matrixWorld).multiplyScalar(c.v);
+    if (c.dents.quebrou) this.solto.vidro(em, vai, Math.min(46, 14 + Math.round(k * 40)), r.position.y);
+    if (c.car.escada?.visible && dv > 2.5) {
+      this.solto.cai(r, 1.42, vai, r.position.y);
+      c.car.escada.visible = false;
+    }
     this.traffic.smash(c, dv, side);
   }
 
@@ -940,7 +956,7 @@ export class Drive {
       q.x -= dx;
       q.z -= dz;
     }
-    for (const o of [this.places.solids, this.radars, this.tail, this.front, this.spill, this.via!]) o.shift(dx, dz);
+    for (const o of [this.places.solids, this.radars, this.tail, this.front, this.spill, this.solto, this.via!]) o.shift(dx, dz);
     this.atmos.shift(dx, dz);
     this.pose(1, false);
   }

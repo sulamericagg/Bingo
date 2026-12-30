@@ -10,11 +10,12 @@ import { levels, Mb } from '../model/mb';
 import { newPlate } from '../model/decals';
 import { wheelMesh } from '../model/parts';
 import type { Car } from './cars';
+import { escada, firma } from './escada';
 
 /** autor e obra de cada modelo: aparece na tela de créditos (licença CC BY 4.0, modificados) */
 export const CREDITOS: [string, string][] = [
   ['Delivery 9.150', 'lael.eugenio'], ['Voyage GL 1.8', 'lael.eugenio'], ['Fiat_147', 'lael.eugenio'],
-  ['Chevette SL 76', 'Laerte.Hubaleque'], ['Kadett', 'denermahlke'], ['Uno 2001', 'B.M.A'], ['Beetle/Fusca', 'soujagah'],
+  ['Chevette SL 76', 'Laerte.Hubaleque'], ['Uno 2001', 'B.M.A'], ['Beetle/Fusca', 'soujagah'],
 ];
 interface Parte { v: number; t: number; p: number; n: number; c: number; m: number; i: number }
 interface Cabeca {
@@ -24,7 +25,7 @@ interface Cabeca {
   roda: { r: number; f: number; t: number; x: number; w: number; dupla?: 1 };
   luz: Car['luz'];
 }
-export const MODELOS = ['uninho', 'seda', 'besouro', 'chev', 'h147', 'kad', 'bau'] as const;
+export const MODELOS = ['uninho', 'seda', 'besouro', 'chev', 'h147', 'bau'] as const;
 export type Modelo = (typeof MODELOS)[number];
 const URLS = import.meta.glob('./frota/*.bin', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const PRONTOS = new Map<Modelo, { h: Cabeca; b: ArrayBuffer; o: number }>();
@@ -110,7 +111,7 @@ export function modelado(n: Modelo, tinta: number, id: number): Car | null {
     for (const z of [R.f, R.t]) {
       const dupla = !!R.dupla && z === R.t;
       const w = dupla ? R.w * 1.9 : R.w;
-      const m = wheelMesh(R.r, w, 0xb9bec2, dupla ? 'roadDual' : R.dupla ? 'road' : 'steel', 22);
+      const m = wheelMesh(R.r, w, 0xb9bec2, dupla ? 'roadDual' : R.dupla ? 'road' : 'alloy', 22);
       m.position.set(s * (R.x - w / 2), R.r, z);
       if (s < 0) m.rotation.y = Math.PI;
       const g = new THREE.Group();
@@ -118,5 +119,14 @@ export function modelado(n: Modelo, tinta: number, id: number): Car | null {
       root.add(g);
       wheels.push(m);
     }
-  return { root, wheels, r: R.r, len: bb[5] - bb[2], luz: q.h.luz, ...(n === 'bau' ? { box: true, pesado: true } : {}) };
+  const car: Car = { root, wheels, r: R.r, len: bb[5] - bb[2], luz: q.h.luz, ...(n === 'bau' ? { box: true, pesado: true } : {}) };
+  // o Uno da firma de internet: escada no teto e adesivo na porta, só quando o trânsito manda (Traffic.put)
+  if (n === 'uninho') {
+    car.escada = new THREE.Group();
+    car.escada.add(escada(bb[4]));
+    car.firma = firma(bb[3]);
+    car.escada.visible = car.firma.visible = false;
+    root.add(car.escada, car.firma);
+  }
+  return car;
 }
