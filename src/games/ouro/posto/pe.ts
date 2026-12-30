@@ -178,6 +178,7 @@ export class Pe {
   /* ---------------- descer e subir ---------------- */
   desce(): void {
     this.estado = 'desce';
+    this.lado = null;
     this.t = 0;
     this.p.root.visible = true;
     this.pronto = this.bateu = false;
@@ -189,6 +190,7 @@ export class Pe {
     if (this.estado !== 'pe') return;
     this.fimPe();
     this.estado = 'sobe';
+    this.lado = null;
     this.t = TEMPO;
     this.d.truck.cockpit.show(true);
     this.bateu = false;
@@ -463,6 +465,23 @@ export class Pe {
     }
     return this.d.lugar.solids.hit(q.x, q.z, 0.2, this.st.s, this.bate);
   }
+  /** de onde se vê a pessoa descer sem a câmera cair dentro da carreta da vaga ao lado (escolhido uma vez por descida) */
+  private lado: THREE.Vector3 | null = null;
+  private livre(): THREE.Vector3 {
+    if (this.lado) return this.lado;
+    const T = this.d.truck.root;
+    const z = this.m.z;
+    const tenta: [number, number, number][] = [[4.5, 1.95, z - 2.5], [3.4, 1.95, z - 2.7], [2.6, 2.0, z - 2.9], [3.2, 2.1, z + 5.2], [2.2, 2.2, z + 5.6], [1.9, 2.3, z - 3]];
+    const q = new THREE.Vector3();
+    const bom = tenta.find(([x, y, w]) => {
+      for (const k of [1, 0.75, 0.5]) {
+        T.localToWorld(q.set(1.5 + (x - 1.5) * k, y, z + (w - z) * k));
+        if (this.d.lugar.solids.hit(q.x, q.z, 0.45, this.st.s, this.bate)) return false;
+      }
+      return true;
+    });
+    return (this.lado = new THREE.Vector3(...(bom ?? tenta[tenta.length - 1])));
+  }
   /** câmera: de fora da cabine enquanto desce; depois, atrás dos ombros */
   readonly olho = {
     fov: 50,
@@ -492,7 +511,7 @@ export class Pe {
       } else {
         const T = this.d.truck.root;
         const e = ss(3.4, 5.6, this.t);
-        const a = T.localToWorld(new THREE.Vector3(4.5 - 0.2 * e, 1.95 - 0.25 * e, this.m.z - 2.5 - 0.6 * e));
+        const a = T.localToWorld(this.livre().clone().add(_a.set(-0.2 * e, -0.25 * e, -0.6 * e)));
         const b = T.localToWorld(new THREE.Vector3(1.0 + 0.5 * e, 1.75 - 0.6 * e, this.m.z));
         const k = dt && this.camP.distanceToSquared(a) < 60 ? 1 - Math.exp(-dt * 5) : 1;
         this.camP.lerp(a, k);

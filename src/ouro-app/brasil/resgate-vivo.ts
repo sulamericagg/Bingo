@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Jogo } from '../../games/ouro/trajeto';
 import type { Solids } from '../../3d/road/solids';
+import { Esquiva } from './solto';
 import type { RoadWorld } from '../../3d/road/world';
 import type { Estrada } from './estrada';
 import { type Duro, LIVRE, Resgate } from './resgate';
@@ -26,7 +27,11 @@ interface Vivo {
   duro: (Caixa | null)[];
   /** onde cada um está agora (o que anda é reposto) */
   em: string[];
+  esq: Esquiva[];
 }
+const _p = new THREE.Vector3();
+const _r = { s: 0, lat: 0 };
+const _o = [0, 0, 0, 0, 0];
 export class Resgates {
   private fila: Sinistro[];
   readonly vivos: Vivo[] = [];
@@ -49,7 +54,7 @@ export class Resgates {
     const lado = grande ? -1 : q.lado;
     const r = new (grande ? ResgateGrande : Resgate)(this.cena, this.road, q.s, lado, { fx: this.jogo.fx });
     const f = lado < 0 ? 1 : -1;
-    const v: Vivo = { q, r, f, pronto: false, preso: [{ s: q.s - f * 74, way: f }, { s: q.s + f * 77, way: -f as 1 | -1 }], duro: r.duros.map(() => null), em: [] };
+    const v: Vivo = { q, r, f, pronto: false, preso: [{ s: q.s - f * 74, way: f }, { s: q.s + f * 77, way: -f as 1 | -1 }], duro: r.duros.map(() => null), em: [], esq: [] };
     this.vivos.push(v);
     const eu = this.jogo.eu();
     const traf = this.jogo.trafego();
@@ -91,9 +96,25 @@ export class Resgates {
       const t = this.tempo(v);
       v.r.sol = this.land.green.sol;
       v.r.em(Math.min(t, v.r.fim + 50), cam, this.rel);
+      this.foge(v, dt, eu);
       if (t > v.r.livre) this.solta(v);
       this.segura(v, t, eu);
     }
+  }
+  /** a equipe também corre do caminhão: sai de lado do lugar onde a operação a pôs */
+  private foge(v: Vivo, dt: number, eu: { s: number; lat: number; v: number }): void {
+    if (Math.abs(eu.s - v.q.s) > 190) return;
+    v.r.gente.forEach((h, i) => {
+      if (!h?.raiz.visible) return;
+      const p = h.raiz.getWorldPosition(_p);
+      this.road.project(p.x, p.z, v.q.s, _r);
+      const e = (v.esq[i] ??= new Esquiva());
+      e.passo(dt, _r.s, _r.lat, eu);
+      if (Math.abs(e.off) < 0.01) return;
+      this.road.sample(_r.s, _o);
+      h.raiz.position.x += Math.cos(_o[3]) * e.off;
+      h.raiz.position.z -= Math.sin(_o[3]) * e.off;
+    });
   }
   private solta(v: Vivo): void {
     if (this.soltos.has(v.q)) return;

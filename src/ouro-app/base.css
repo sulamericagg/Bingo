@@ -22,3 +22,6 @@ button{font-family:inherit;border:0;cursor:pointer;color:inherit;background:none
 /* só com as moedas do outro aplicativo */
 .oe-swap{display:none!important}
 
+
+/* ainda não há música deste jogo: some a régua e o botão (volta quando o dono compor) */
+.ot-lin:has([data-mix=music]),.ot-rad{display:none!important}

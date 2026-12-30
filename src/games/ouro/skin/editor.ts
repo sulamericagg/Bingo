@@ -25,6 +25,8 @@ import { Skins } from '../../../3d/vehicle/skin/apply';
 import { cartOf } from './cart';
 import { PACKS } from './packs';
 import { PHRASES } from './phrases';
+/** cada adesivo colado, em reais */
+const PRECO_ADESIVO = 90;
 
 export interface SkinEditor {
   el: HTMLElement;
@@ -864,6 +866,7 @@ class Editor implements SkinEditor {
   }
   tick(dt: number): void {
     if (this.closed) return;
+    this.etiqueta();
     this.cart?.k.sway(dt);
     if (this.cv.clientWidth !== this.W || this.cv.clientHeight !== this.H) this.stale = true;
     if (this.stale) {
@@ -899,7 +902,28 @@ class Editor implements SkinEditor {
       sfx.bump();
       return;
     }
+    const custo = this.custo();
+    if (custo > this.d.s.money) {
+      this.d.say(t('ouro.noMoney', 'Falta dinheiro. Faça mais um frete!'), 'bad');
+      sfx.bump();
+      return;
+    }
     this.close();
+  }
+  /** cada adesivo a mais do que já tinha é pago ao sair */
+  private antes = -1;
+  private pago = -1;
+  private custo(): number {
+    const n = Object.values(this.skin.s).reduce((q, l) => q + (l?.length ?? 0), 0);
+    if (this.antes < 0) this.antes = n;
+    return Math.max(0, n - this.antes) * PRECO_ADESIVO;
+  }
+  /** o preço aparece no botão enquanto monta */
+  private etiqueta(): void {
+    const c = this.custo();
+    if (c === this.pago) return;
+    this.pago = c;
+    this.el.querySelector('.sk-ok')!.textContent = c ? `${t('ouro.sk.done', 'Pronto')} · R$ ${c.toLocaleString('pt-BR')}` : t('ouro.sk.done', 'Pronto');
   }
   close(): void {
     if (this.closed) return;
@@ -914,6 +938,7 @@ class Editor implements SkinEditor {
     if (code !== this.was) {
       const s = this.d.s;
       s.look = s.fleet[s.cur].look = { ...s.look, skin: code };
+      s.money -= Math.min(s.money, this.custo());
       this.d.sync();
     }
     this.truck.root.visible = true;

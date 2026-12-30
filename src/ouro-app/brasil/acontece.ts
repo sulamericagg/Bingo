@@ -18,6 +18,7 @@ import type { Body } from '../../3d/road/traffic';
 import type { Solids } from '../../3d/road/solids';
 import { Dents } from '../../3d/vehicle/dent';
 import { t as fala } from '../../i18n';
+import { sfx } from '../../3d/common/sfx';
 import { Sombra } from '../../3d/road/sombra';
 import type { RoadWorld } from '../../3d/road/world';
 import type { Look } from './bioma';
@@ -28,6 +29,7 @@ import type { Gado } from './gado';
 import { alguem, type Gente, pessoa } from './gente';
 import { aviso, bastao, placa } from './placas';
 import { planeja, type Sinistro, vez } from './sinistro';
+import { Cones, Esquiva } from './solto';
 
 /** um lugar a cada tantos metros de pista */
 const PASSO = 1150;
@@ -50,9 +52,22 @@ interface Ativo {
   grp: THREE.Group;
   passo?(dt: number, t: number, eu: Eu): void;
   fim?(): void;
+  /** gente que desvia do caminhão, cones que tombam, e o que ainda falta montar */
+  soltos?: ((dt: number, eu: Eu) => void)[];
+  monta?: (() => void)[];
   /** quebrado: dá para comunicar no radio, e já comunicou? */
   radio?: { feito: boolean };
 }
+interface Peca {
+  s: number;
+  lat: number;
+  ry?: number;
+  f: (b: Mb) => void;
+  cone?: boolean;
+  quem?: Gente;
+}
+/** em pé, na pose de `g`; foge se o caminhão vier */
+const emPe = (s: number, lat: number, ry: number, quem: Gente): Peca => ({ s, lat, ry, quem, f: (b) => pessoa(b, quem) });
 /** o que cada bioma tem, com peso */
 const TEM: Record<Bio, Partial<Record<Tipo, number>>> = {
   pampa: { colheita: 2.4, boiada: 2, mate: 1.6, romaria: 0.6, feira: 0.8, obra: 1, blitz: 0.8, quebrado: 1, parada: 0.8, revoada: 1.2 },
@@ -205,7 +220,11 @@ export class Acontece {
       if (eu.s > a.s + SOME) {
         this.vivos.splice(k, 1);
         this.tira(a);
-      } else if (a.s < eu.s + this.nasceEm + ANTES + 20) a.passo?.(dt, t, eu);
+      } else if (a.s < eu.s + this.nasceEm + ANTES + 20) {
+        a.monta?.shift()?.();
+        a.passo?.(dt, t, eu);
+        a.soltos?.forEach((f) => f(dt, eu));
+      }
     }
     const sol = this.land.green.sol;
     for (const c of this.caixas) {
@@ -239,7 +258,16 @@ export class Acontece {
     return [x + Math.cos(h) * lat, Math.abs(lat) < 5.6 ? y : this.road.terrain(s, lat, y), z - Math.sin(h) * lat, h];
   }
   /** várias peças numa malha só: cada uma com o pé no próprio chão */
-  private junta(a: Ativo, l: { s: number; lat: number; ry?: number; f: (b: Mb) => void }[], sombra = true): THREE.Mesh {
+  private junta(a: Ativo, tudo: Peca[], sombra = true): THREE.Mesh | null {
+    const cs = tudo.filter((q) => q.cone);
+    if (cs.length) {
+      const c = new Cones(geom((b) => cone(b, 0, 0), this.lod), solidMat(), cs, (s, lat) => this.at(s, lat), a.grp, (k) => (k > 0.5 ? sfx.thud() : sfx.bump()));
+      a.grp.add(c.malha);
+      (a.soltos ??= []).push((dt, eu) => c.passo(dt, eu));
+    }
+    for (const q of tudo) if (q.quem) this.gentil(a, q as Peca & { quem: Gente });
+    const l = tudo.filter((q) => !q.cone && !q.quem);
+    if (!l.length) return null;
     const [x0, y0, z0] = this.at(l[0].s, l[0].lat);
     const g = geom((b) => {
       for (const q of l) {
@@ -253,6 +281,31 @@ export class Acontece {
     m.position.set(x0 - a.grp.position.x, y0, z0 - a.grp.position.z);
     a.grp.add(m);
     return m;
+  }
+  /** pessoa que foge do caminhão: parada na pose dela; correndo, quatro tempos de passo (montados aos poucos, antes de chegar) */
+  private gentil(a: Ativo, q: Peca & { quem: Gente }): void {
+    const em = this.peca(a, q.f);
+    const ry = q.ry ?? 0;
+    this.leva(a, em, q.s, q.lat, ry);
+    const corre: THREE.Mesh[] = [];
+    for (let k = 0; k < 4; k++)
+      (a.monta ??= []).push(() => {
+        const m = this.peca(a, (b) => pessoa(b, { ...q.quem, maoD: undefined, maoE: undefined, curva: 0.12, passo: k / 4 }));
+        m.visible = false;
+        corre.push(m);
+      });
+    const e = new Esquiva();
+    let mexeu = false;
+    (a.soltos ??= []).push((dt, eu) => {
+      if (!(dt > 0) || Math.abs(eu.s - q.s) > 140) return;
+      const anda = e.passo(dt, q.s, q.lat, eu) && corre.length === 4;
+      if (!anda && !mexeu) return;
+      mexeu = anda;
+      const n = anda ? Math.floor(e.passos * 3) & 3 : -1;
+      em.visible = n < 0;
+      corre.forEach((m, i) => (m.visible = i === n));
+      this.leva(a, n < 0 ? em : corre[n], q.s, q.lat + e.off, n < 0 ? ry : (Math.sign(e.v) * Math.PI) / 2);
+    });
   }
   private peca(a: Ativo, f: (b: Mb) => void): THREE.Mesh {
     const m = new THREE.Mesh(geom(f, this.lod), solidMat());
@@ -476,8 +529,8 @@ export class Acontece {
   }
   private *obra(a: Ativo, rnd: R): Generator<void, void> {
     const s = a.s;
-    const l: { s: number; lat: number; ry?: number; f: (b: Mb) => void }[] = [];
-    for (let d = -52; d <= 52; d += 6.5) l.push({ s: s + d, lat: Math.abs(d) > 45 ? 1.6 : 0.35, f: (b) => cone(b, 0, 0) });
+    const l: Peca[] = [];
+    for (let d = -52; d <= 52; d += 6.5) l.push({ s: s + d, lat: Math.abs(d) > 45 ? 1.6 : 0.35, f: (b) => cone(b, 0, 0), cone: true });
     l.push({ s: s - 47, lat: 2.4, ry: Math.PI, f: (b) => cavalete(b, 0, 0) }, { s: s + 47, lat: 2.4, f: (b) => cavalete(b, 0, 0) });
     this.junta(a, l);
     yield;
@@ -486,9 +539,9 @@ export class Acontece {
     this.junta(a, [
       // massa asfáltica nova na faixa em obra
       { s: s + 20, lat: 3, f: (b) => monte(b, 0, 0, 1.6, 0x2e2d2e, rnd) }, { s: s + 25, lat: 7.6, f: (b) => monte(b, 0, 0, 2.1, 0x8a5a3c, rnd) }, { s: s - 26, lat: 7.8, f: (b) => monte(b, 0, 0, 1.7, 0x8f8a80, rnd) },
-      { s: s + 17.6, lat: 2.6, ry: 0.3, f: pa }, { s: s + 23, lat: 1.8, ry: 2.6, f: pa }, { s: s - 8, lat: 5.2, ry: 1.9, f: (b) => pessoa(b, peao({ maoE: [0.16, 1.1, 0.24], maoD: [-0.16, 1.1, 0.24] })) },
-      { s: s - 7, lat: 6.4, ry: -1.6, f: (b) => pessoa(b, peao({ corChapeu: 0xd8d5ca })) },
-      { s: s - 56, lat: -4.75, ry: Math.PI, f: (b) => pessoa(b, peao({ maoD: [-0.32, 1.12, 0.3] })) }, { s: s + 56, lat: 4.75, f: (b) => pessoa(b, peao({ maoD: [-0.32, 1.12, 0.3] })) },
+      { s: s + 17.6, lat: 2.6, ry: 0.3, f: pa, quem: peao({}) }, { s: s + 23, lat: 1.8, ry: 2.6, f: pa, quem: peao({}) }, emPe(s - 8, 5.2, 1.9, peao({ maoE: [0.16, 1.1, 0.24], maoD: [-0.16, 1.1, 0.24] })),
+      emPe(s - 7, 6.4, -1.6, peao({ corChapeu: 0xd8d5ca })),
+      emPe(s - 56, -4.75, Math.PI, peao({ maoD: [-0.32, 1.12, 0.3] })), emPe(s + 56, 4.75, 0, peao({ maoD: [-0.32, 1.12, 0.3] })),
     ]);
     yield;
     const r = this.peca(a, rolo);
@@ -552,9 +605,9 @@ export class Acontece {
   private *blitz(a: Ativo, rnd: R): Generator<void, void> {
     const s = a.s;
     const farda = (o: Partial<Gente> = {}): Gente => ({ camisa: 0x8a8264, calca: 0x3a4152, pele: alguem(rnd).pele, chapeu: 'bone', corChapeu: 0x3a4152, ...o });
-    const l: { s: number; lat: number; ry?: number; f: (b: Mb) => void }[] = [];
-    for (let d = -26; d <= 26; d += 6.5) l.push({ s: s + d, lat: -4.15 - Math.max(0, Math.abs(d) - 14) * 0.12, f: (b) => cone(b, 0, 0) });
-    l.push({ s: s - 9, lat: -4.9, ry: Math.PI - 0.3, f: (b) => pessoa(b, farda({ colete: true, maoE: [0.5, 1.42, 0.35] })) }, { s: s + 4, lat: -8.4, ry: 0.9, f: (b) => pessoa(b, farda({ maoE: [0.14, 1.12, 0.26], maoD: [-0.14, 1.12, 0.26] })) }, { s: s + 5.4, lat: -7.4, ry: -2.2, f: (b) => pessoa(b, alguem(rnd)) });
+    const l: Peca[] = [];
+    for (let d = -26; d <= 26; d += 6.5) l.push({ s: s + d, lat: -4.15 - Math.max(0, Math.abs(d) - 14) * 0.12, f: (b) => cone(b, 0, 0), cone: true });
+    l.push(emPe(s - 9, -4.9, Math.PI - 0.3, farda({ colete: true, maoE: [0.5, 1.42, 0.35] })), emPe(s + 4, -8.4, 0.9, farda({ maoE: [0.14, 1.12, 0.26], maoD: [-0.14, 1.12, 0.26] })), emPe(s + 5.4, -7.4, -2.2, alguem(rnd)));
     this.junta(a, l);
     yield;
     this.carro(a, 0, s + 14, -8, 0.12);
@@ -789,14 +842,14 @@ export class Acontece {
       this.fumo(a, 'smoke', { rate: 4, size: 2.6, life: 3, radius: 0.4, color: 0x77736e }, () => [s - 2.2 + (L < 0 ? 1.8 : -1.8), L * 2, 1.2]);
     }
     yield;
-    const l: { s: number; lat: number; ry?: number; f: (b: Mb) => void }[] = [];
-    for (let d = -47; d <= 47; d += 6.7) l.push({ s: s + d, lat: L * (0.1 + Math.max(0, Math.abs(d) - 30) * 0.2), f: (b) => cone(b, 0, 0) });
+    const l: Peca[] = [];
+    for (let d = -47; d <= 47; d += 6.7) l.push({ s: s + d, lat: L * (0.1 + Math.max(0, Math.abs(d) - 30) * 0.2), f: (b) => cone(b, 0, 0), cone: true });
     const farda = (o: Partial<Gente> = {}): Gente => ({ camisa: 0x8a8264, calca: 0x3a4152, pele: alguem(rnd).pele, chapeu: 'bone', corChapeu: 0x3a4152, colete: true, ...o });
     l.push(
-      { s: s - 63, lat: -4.75, ry: Math.PI, f: (b) => pessoa(b, farda({ maoD: [-0.32, 1.12, 0.3] })) },
-      { s: s + 73, lat: 4.75, f: (b) => pessoa(b, farda({ maoD: [-0.32, 1.12, 0.3] })) },
-      { s: s - 14, lat: L * 5.6, ry: 1.2, f: (b) => pessoa(b, farda({ maoE: [0.14, 1.12, 0.26], maoD: [-0.14, 1.12, 0.26] })) },
-      { s: s - 13, lat: L * 6.8, ry: -1.8, f: (b) => pessoa(b, alguem(rnd, { saia: false })) },
+      emPe(s - 63, -4.75, Math.PI, farda({ maoD: [-0.32, 1.12, 0.3] })),
+      emPe(s + 73, 4.75, 0, farda({ maoD: [-0.32, 1.12, 0.3] })),
+      emPe(s - 14, L * 5.6, 1.2, farda({ maoE: [0.14, 1.12, 0.26], maoD: [-0.14, 1.12, 0.26] })),
+      emPe(s - 13, L * 6.8, -1.8, alguem(rnd, { saia: false })),
     );
     this.junta(a, l);
     yield;
@@ -827,6 +880,20 @@ export class Acontece {
     let abriu = sai > 0;
     if (abriu) this.duro(a, s + f * 44, L * 5.6, ry, 2.5, 10.6);
     this.caixa(a, () => [s + f * (13 + 31 * sai), L * (-1.9 + 7.5 * Math.max(0, sai * 1.7 - 0.7))], ry, 2.4, 10.6, 2.6);
+    let peso: ReturnType<Solids['add']> | null = null;
+    let onde0 = -1;
+    /** o guincho segura quem bate nele parado ou saindo; nunca aparece em cima de quem já está ali */
+    const pesa = (on: boolean, eu?: Eu) => {
+      const S0 = this.solidos();
+      if (peso && (!on || Math.abs(sai - onde0) > 0.05)) S0?.drop(peso), (peso = null);
+      if (!on || peso || !S0 || !eu) return;
+      const [gs, gl] = [s + f * (13 + 31 * sai), L * (-1.9 + 7.5 * Math.max(0, sai * 1.7 - 0.7))];
+      if (gs > eu.s - 28 && gs < eu.s + 13 && Math.abs(gl - eu.lat) < 2.9) return;
+      const [x, , z, h] = this.at(gs, gl);
+      peso = S0.add(x, z, h + ry, 1.25, 5.3, gs);
+      onde0 = sai;
+    };
+    this.aoFim(a, () => pesa(false));
     a.passo = (dt, t, eu) => {
       const v = vez(q, agora());
       if (!v.fechada) abriu = true;
@@ -834,6 +901,8 @@ export class Acontece {
         sai = Math.min(1, sai + dt / 9);
         if (sai === 1) this.duro(a, s + f * 44, L * 5.6, ry, 2.5, 10.6);
       }
+      if (sai < 1) pesa(true, eu);
+      else pesa(false);
       this.leva(a, g.root, s + f * (13 + 31 * sai), L * (-1.9 + 7.5 * Math.max(0, sai * 1.7 - 0.7)), ry - (sai > 0.4 && sai < 0.95 ? 0.2 * L * f : 0));
       const cars = T()?.cars ?? [];
       const dentro = (w: 1 | -1) => cars.some((c) => !c.hurt && c.way === w && c.s > s - 62 && c.s < s + 73);
@@ -868,7 +937,7 @@ export class Acontece {
     const f = (n / 2) * 5.2;
     if (bio === 'caatinga' || bio === 'cocais') this.junta(a, [{ s: s + f + 4.4, lat: sg * 11, ry, f: (b) => redes(b, rnd) }]);
     yield;
-    const l: { s: number; lat: number; ry?: number; f: (b: Mb) => void }[] = [];
+    const l: Peca[] = [];
     for (let i = 0; i < 6; i++) l.push({ s: s + (rnd() - 0.5) * f * 2, lat: sg * (8.4 + rnd() * 0.9), ry: ry + Math.PI + (rnd() - 0.5), f: (b) => pessoa(b, alguem(rnd, rnd() < 0.5 ? { maoD: [-0.16, 1.05, 0.38] } : {})) });
     // sacas empilhadas e varal de lâmpada
     l.push({ s: s - f - 2.6, lat: sg * 10.8, ry, f: (b) => { for (let i = 0; i < 7; i++) b.use([0.95, 0, 0.1, 0.1], i % 2 ? 0xa9926c : 0xb8a27c).ball(0.42, (i % 3) * 0.8 - 0.8 + (i > 5 ? 0.8 : i > 2 ? 0.4 : 0), 0.2 + (i > 5 ? 0.72 : i > 2 ? 0.37 : 0), 0, b.lo ? 6 : 10, 1, 0.55, 0.75); } });

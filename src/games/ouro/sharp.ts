@@ -91,6 +91,9 @@ export class Sharp {
     // os vidros continuam no mundo: é através deles que se vê a paisagem
     const add = (o: THREE.Object3D) => {
       if (!o.visible || this.panes.has(o)) return;
+      // a câmera de ré e a do espelho olham de longe e deixam o volante no modelo "longe" (vazio): volta para esta câmera
+      const lod = o as THREE.LOD;
+      if (lod.isLOD && o !== this.gate) lod.update(cam);
       if ((o as THREE.Mesh).isMesh) this.list.push(o);
       for (const c of o.children) add(c);
     };

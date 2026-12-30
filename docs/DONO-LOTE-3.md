@@ -587,3 +587,8 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - **T127** Câmera de cima não volta sozinha para a frente em manobra e ré.
 - **T128** Chegada: botão de desengatar; não exigir parada exata; quanto mais precisa, mais dinheiro; várias docas para vários jogadores.
 - **T129** Pausa: sem "Sair do jogo". "Menu principal" = tela das cargas (pergunta antes de abandonar); "Salvar e sair" = tela das empresas.
+- **T130** Tudo com preço: oficina inteira era de graça na versão de teste. Feito: peças, caminhões, motor, pintura e adesivos pagos.
+- **T131** Abertura não pula com toque; passa inteira. Feito.
+- **T132** Nada de música do Bloop nem cara de 8 bits. Música desligada até o dono compor. Quando vier, entra em src/ouro-app/troca/musica.ts.
+- **T133** Sons gravados de verdade (CC0). Fontes que o dono mandou: sfxmint.com (3 por dia), bigsoundbank.com (robô não pode baixar; o dono manda o zip), NOX Essentials (itch.io, o dono baixa). Seta (ID 3107) já entrou.
+- **T134** Cabelo comprido com mola: balança na ponta, nunca entra na roupa. Primeira versão em person.ts `fios()`. Falta: mais penteados bem compridos.

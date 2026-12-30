@@ -8,9 +8,7 @@ import { Cena, FIM } from './logo/cena';
 import { SomFilme } from './logo/som';
 
 /** o filme só passa se a cena ficar pronta neste tempo */
-const PRAZO = 6000;
-/** aparelho que não deu conta uma vez não espera de novo na próxima (até trocar de versão) */
-const LENTO = 'ouro-sem-filme';
+const PRAZO = 14000;
 const PIXEL = [1, 1.25, 1.5, 2];
 
 export class Abertura {
@@ -28,19 +26,11 @@ export class Abertura {
     el.dataset.musica = 'abertura';
     document.body.appendChild(el);
     this.fim = new Promise((r) => (this.acaba = () => ((this.acabou = true), r())));
-    const pula = () => this.acaba();
-    el.addEventListener('pointerdown', pula, { once: true });
-    addEventListener('keydown', pula, { once: true });
-    void this.fim.then(() => removeEventListener('keydown', pula));
+    // o filme passa inteiro: toque na tela não pula (pedido do dono)
   }
 
   /** monta a cena e toca o filme; `pronta` avisa que o primeiro quadro está na tela */
   async filme(nivel: Tier, pronta: () => void): Promise<void> {
-    try {
-      if (localStorage.getItem(LENTO) === __APP_VERSION__) return pronta(), this.acaba();
-    } catch {
-      /* sem armazenamento */
-    }
     const t0 = performance.now();
     let cena: Cena | null = null;
     let r: THREE.WebGLRenderer | null = null;
@@ -69,10 +59,7 @@ export class Abertura {
       cena = new Cena(r, nivel);
       await cena.monta(async () => {
         if (this.acabou) throw new Error('pulou');
-        if (performance.now() - t0 > PRAZO) {
-          localStorage.setItem(LENTO, __APP_VERSION__);
-          throw new Error('sem tempo');
-        }
+        if (performance.now() - t0 > PRAZO) throw new Error('sem tempo');
         await new Promise((q) => setTimeout(q, 0));
       });
       mede();
@@ -92,7 +79,7 @@ export class Abertura {
           // engasgo não pula o filme: no máximo 1/12 s por quadro
           t += Math.min(1 / 12, (agora - ant) / 1000);
           ant = agora;
-          if (t >= FIM || agora - ini > 9000) return ok();
+          if (t >= FIM || agora - ini > 16000) return ok();
           const b = c.borrao(t);
           cv.style.filter = b > 0.03 ? `blur(${(b * innerHeight * 0.013).toFixed(1)}px)` : '';
           som.passo(t);

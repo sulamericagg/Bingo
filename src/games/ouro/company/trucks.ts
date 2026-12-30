@@ -2,7 +2,6 @@
  *  OURO TRUCK — frota do jogador e catálogo da oficina (dados e contas, sem tela). O visual é só TruckLook;
  *  o que foi comprado fica em Slot.own ('peca:id') e serve em qualquer caminhão dele.
  * ============================================================ */
-import { TESTE } from '../../../core/teste';
 import { t } from '../../../i18n';
 import { FIN, LOOK_GOLD, type TruckLook } from '../../../3d/vehicle/custom/look';
 import { SHOP, type ShopCat } from '../../../3d/vehicle/shop';
@@ -181,7 +180,7 @@ export function priceOf(c: Cat, id: string): number {
 const deed = (c: Cat, id: string): string => `${c.id}:${c.kind === 'text' || c.kind === 'sus' ? '*' : id}`;
 /** já é dele? O que vem no caminhão de fábrica também conta */
 export function owned(s: Slot, c: Cat, id: string): boolean {
-  if (TESTE || id === 'nada' || id === '') return true;
+  if (id === 'nada' || id === '') return true;
   if (c.kind === 'truck') return s.fleet.some((f) => f.m === id);
   if (c.kind === 'engine') return Number(id) <= mine(s).eng;
   return s.own.includes(deed(c, id)) || (c.kind !== 'text' && !priceOf(c, id)) || current(newTruck(modelOf(mine(s).m)), c) === id;
@@ -227,6 +226,11 @@ export function buy(s: Slot, c: Cat, id: string, fin = ''): boolean {
   if (c.kind === 'engine') {
     mine(s).eng = Number(id);
     return true;
+  }
+  // o que estava montado continua sendo dele, mesmo o que veio de graça nas versões de teste
+  if (c.kind !== 'text' && c.kind !== 'sus') {
+    const old = deed(c, current(mine(s), c));
+    if (!s.own.includes(old)) s.own.push(old);
   }
   if (!has) s.own.push(deed(c, id));
   s.look = mine(s).look = dressed(s.look, c, id, fin);

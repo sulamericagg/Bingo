@@ -6,6 +6,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { loadPack } from './data';
+import { penteado } from './fios';
 import type { Look } from './look';
 import { paint } from './paint';
 import { build, pieces, KIND, MORPHS, type Joint, type Morph, type Part, type Shape } from './shape';
@@ -145,7 +146,54 @@ export class Person {
     this.soft.castShadow = false;
     this.soft.renderOrder = 2;
     this.hair.visible = this.soft.visible = hair[0].index!.count > 0;
+    this.fios(hair[0]);
     this.face = Object.fromEntries(MORPHS.map((m) => [m, 0])) as Record<Morph, number>;
+  }
+  /** cabelo comprido é pendurado na cabeça por uma mola: virou rápido, a ponta fica para trás, passa do ponto e assenta */
+  private fios(g: THREE.BufferGeometry): void {
+    const { look, mat, hair } = this;
+    const h = this.bone.head;
+    const id = look.hair ? penteado(look.hair.id) : 'raspado';
+    if (!h || (id !== 'longo' && id !== 'chanel' && id !== 'rabo')) return;
+    g.computeBoundingBox();
+    const base = this.joint.head.at;
+    const { min } = g.boundingBox!;
+    const y0 = base[1] + 0.1;
+    const len = y0 - min.y;
+    if (len < 0.06) return;
+    mat.bal.uFio.value.set(y0, len, base[2]);
+    const max = Math.min(0.1, len * 0.42);
+    const off = mat.bal.uBal.value;
+    const alvo = new THREE.Vector3(), antes = new THREE.Vector3(), va = new THREE.Vector3(), x = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion(), d = new THREE.Vector3();
+    let t0 = -1;
+    hair.onBeforeRender = () => {
+      const t = performance.now();
+      if (t0 >= 0 && t - t0 < 4) return;
+      const dt = Math.min(0.05, (t - t0) / 1000);
+      // a ponta presa na cabeça, sem mola
+      alvo.set(0, min.y - base[1], -0.05).applyMatrix4(h.matrixWorld);
+      const novo = t0 < 0 || t - t0 > 400 || alvo.distanceToSquared(antes) > 1;
+      t0 = t;
+      if (novo) return void (x.copy(antes.copy(alvo)), v.set(0, 0, 0), va.set(0, 0, 0), off.set(0, 0, 0));
+      d.copy(alvo).sub(antes).divideScalar(dt);
+      va.lerp(d, Math.min(1, dt * 25));
+      antes.copy(alvo);
+      for (let i = 0; i < 3; i++) {
+        const s = dt / 3;
+        // mola solta (umas 1,6 balançadas por segundo), atrito da roupa e o vento de andar
+        d.copy(alvo).sub(x).multiplyScalar(105).addScaledVector(v, -5.5).addScaledVector(va, 5.5 - 0.7);
+        v.addScaledVector(d, s);
+        x.addScaledVector(v, s);
+      }
+      d.copy(x).sub(alvo);
+      const l = d.length();
+      if (l > max) {
+        d.multiplyScalar(max / l);
+        x.copy(alvo).add(d);
+        v.multiplyScalar(0.8);
+      }
+      off.copy(d).applyQuaternion(h.getWorldQuaternion(q).invert());
+    };
   }
   /** 0 perto · 1 médio · 2 longe */
   setLevel(v: number): void {

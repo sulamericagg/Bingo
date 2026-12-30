@@ -26,7 +26,7 @@ import { plate, plateMat, plateText } from '../../3d/model/plates';
 import { Dents } from '../../3d/vehicle/dent';
 import { Wreck } from '../../3d/vehicle/wreck';
 import { SCREEN } from '../garimpo/models/semi';
-import { type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
+import { WHEEL_TURN, type Bump, LANE, Rig, type RigInput } from '../../3d/vehicle/rig';
 import { Atmos } from '../garimpo/atmos';
 import { G } from './glyphs';
 import { type Around, drawNav } from './nav';
@@ -55,6 +55,8 @@ import { Veu } from './veu';
 import { lampU } from '../../3d/road/lamps';
 import { limitAt, route, slotLat, START } from './route';
 import { Arrows } from '../../3d/road/arrows';
+import { setasNoChao, voltas } from './direcao';
+import { toca } from './som/gravado';
 import { disposeGlass, glassCapture } from '../../3d/gfx';
 import { Radars } from '../../3d/road/radar';
 import type { Box } from '../../3d/road/solids';
@@ -90,6 +92,9 @@ export class Drive {
   fuel = 1;
   /** espelho na tela: 0 não, 1 esquerdo, 2 direito */
   mirror = 0;
+  private rele = false;
+  /** o retrovisor do canto só aparece dirigindo */
+  espelha = true;
   private lamps: Lamps;
   private turned = 0;
   view: View = 'patio';
@@ -538,6 +543,7 @@ export class Drive {
     const foot = ctl.brake;
     if (this.hand) ctl.brake = 1;
     if (this.crank > 0 && (this.crank -= dt) <= 0) this.engine.running = true;
+    if (this.broken) this.apaga();
     const pane = this.truck.doors;
     pane.open += Math.max(-dt * 0.7, Math.min(dt * 0.7, this.window - pane.open));
     this.brita = this.naBrita();
@@ -707,6 +713,7 @@ export class Drive {
       if (this.aim === 'encaixe') arrows.line([[Math.max(START + 6, Math.round(rig.s) - 2), l], [START + 0.5, l]]);
       else arrows.line([[START + 9, l + SIDE], [START + 26, l], [START + 33, l]]);
     }
+    if (!setasNoChao()) arrows.line(null);
     arrows.step(dt, rig.s, rig.lat);
   }
   get reversing(): boolean {
@@ -774,8 +781,20 @@ export class Drive {
     if (Math.abs(rig.s - c) > 40 || !rig.coupled) return 0;
     this.where();
     const [a, b] = this.bodies;
-    const ok = [Math.abs(a.lat - l) < 1.7, Math.abs(b.lat - l) < 1.7, a.s + 5.9 < c + BAY.slotL + 2.5, b.s - 1.9 > c - BAY.slotL - 2.5];
+    const ok = [Math.abs(a.lat - l) < 2.7, Math.abs(b.lat - l) < 2.7, a.s + 5.9 < c + BAY.slotL + 6, b.s - 1.9 > c - BAY.slotL - 7];
     return ok.filter(Boolean).length / 4;
+  }
+  /** capricho da manobra, 0 a 1: centro da vaga, carreta reta e na profundidade certa */
+  get precisao(): number {
+    this.where();
+    const [a, b] = this.bodies;
+    const l = -(HALF + BAY.lat);
+    const c = this.road.L + BAY.along;
+    const m = (v: number, bom: number, ruim: number): number => Math.max(0, Math.min(1, (ruim - v) / (ruim - bom)));
+    const lado = m(Math.abs(b.lat - l), 0.2, 2.7);
+    const reto = m(Math.abs(a.lat - b.lat), 0.15, 2.2);
+    const fundo = m(Math.max(0, a.s + 5.9 - (c + BAY.slotL), c - BAY.slotL - (b.s - 1.9)), 0.3, 6);
+    return 0.45 * lado + 0.3 * reto + 0.25 * fundo;
   }
   /** para-barro: vento da velocidade e os trancos do chão em cada eixo de trás */
   private flapY = [0, 0, 0, 0];
@@ -814,7 +833,8 @@ export class Drive {
   /** `body` −1 cavalo, 0 carreta; x = lado (+ esquerda), z ao longo do corpo */
   private hurt(d: number, v: number, body: number, x: number, z: number): void {
     const { rig } = this;
-    rig.dmg = Math.min(100, rig.dmg + d);
+    // uma batida só nunca funde o motor: amassa, solta fumaça e segue. Funde quem insiste em bater com ele já fumaçando
+    rig.dmg = rig.dmg >= 80 && d > 9 ? Math.min(100, rig.dmg + d) : Math.max(rig.dmg, Math.min(88, rig.dmg + Math.min(d, 42)));
     if (this.load && rig.coupled) {
       // pancada na carreta é na carga; no cavalo ela só sente o tranco
       const hit = body >= 0;
@@ -835,6 +855,7 @@ export class Drive {
     this.onHit?.(Math.min(1, v / 12));
     if (rig.dmg >= 100 && !this.broken) {
       this.broken = true;
+      this.apaga();
       this.onBreak?.();
     }
   }
@@ -854,9 +875,15 @@ export class Drive {
     _v2.set(_v2.x * c + _v2.z * s, _v2.y, -_v2.x * s + _v2.z * c);
     this.dents[body < 0 ? 0 : 1].hit(_v, _v2, k);
   }
+  /** motor fundido: morre e fica mudo até o conserto */
+  private apaga(): void {
+    this.crank = 0;
+    this.engine.running = false;
+  }
   /** oficina: lataria e motor novos (`full`) ou só o bastante para rodar */
   mend(full: boolean): void {
     this.broken = false;
+    this.engine.running = true;
     this.rig.dmg = full ? 0 : Math.min(this.rig.dmg, 35);
     if (full) {
       this.wreck.reset();
@@ -1014,7 +1041,7 @@ export class Drive {
     this.shift = Math.max(0, this.shift - dt);
     const name = g < 0 ? 'R' : String(Math.max(1, g));
     const kmh = this.kmh;
-    truck.cockpit.tick(dt, { steer: this.feel.steer.v, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 } });
+    truck.cockpit.tick(dt, { steer: (this.feel.steer.v * voltas() * Math.PI * 2) / WHEEL_TURN, exact: true, gauges: { kmh, max: 120, rpm: rig.rpm, gear: name, fuel: this.fuel, temp: 0.5, load: this.load, bad: rig.dmg > 40 } });
     this.bracos?.update(dt, inCab);
     if (!inCab) return;
     truck.trim.led.value = this.dark;
@@ -1260,7 +1287,7 @@ export class Drive {
     // a gota do vidro da porta entorta a imagem do quadro anterior
     if (inCab && this.rain > 0.02) glassCapture(this.renderer, this.atmos.env.quality);
     split?.cab(this.renderer, cam);
-    if (this.mirror) this.inset(W, H);
+    if (this.mirror && this.espelha) this.inset(W, H);
     if (rear) this.back.draw(this.renderer, W, H, this.backAt);
   }
   /* ---------------- espelho na tela ---------------- */
@@ -1320,6 +1347,11 @@ export class Drive {
     lamps.begin();
     const stop = (ctl.brake > 0.05 || this.hand) && rig.gear > 0 ? 1 : 0;
     const beat = this.time % 0.76 < 0.4;
+    // o relé da seta: tic ao acender, tac ao apagar; de fora quase não se ouve
+    if (beat !== this.rele) {
+      this.rele = beat;
+      if (this.blink || this.hazard) toca(beat ? 'seta-tic' : 'seta-tac', this.view === 'cabine' ? 0.55 : 0.16);
+    }
     const L = beat && (this.hazard || this.blink < 0) ? 1 : 0;
     const R = beat && (this.hazard || this.blink > 0) ? 1 : 0;
     const c = this.cart.root;

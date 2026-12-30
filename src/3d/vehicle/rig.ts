@@ -394,7 +394,7 @@ export class Rig {
         pz = u.z;
         if (Math.abs(art) > 1.05 && !this.jack) {
           this.jack = true;
-          if (!this.free) this.dmg = Math.min(100, this.dmg + 22);
+          if (!this.free) this.dmg = Math.max(this.dmg, Math.min(85, this.dmg + 22));
           else if (av > 5) this.onBump?.({ v: av * 0.5, body: -1, x: Math.sign(art), z: -1 });
           if (!this.free || av > 5) this.onHit?.(1);
         } else if (this.jack && Math.abs(art) < 0.8) this.jack = false;
@@ -411,7 +411,8 @@ export class Rig {
     if (this.solids) this.press(this.solids);
     // batida no barranco fora da pista
     if (!this.free && this.offroad > 2.5 && av > 6) {
-      this.dmg = Math.min(100, this.dmg + dt * av * 0.4);
+      // mato e barranco arranham; não fundem o motor
+      this.dmg = Math.max(this.dmg, Math.min(45, this.dmg + dt * av * 0.08));
       this.onHit?.(0.3);
     }
     this.heights();

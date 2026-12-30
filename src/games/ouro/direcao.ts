@@ -52,18 +52,36 @@ const ARO = `<svg class="ot-aro" viewBox="-70 -70 140 140" fill="none" aria-hidd
 const SETA = (d: string, c: string) => `<i class="ot-vira ${c}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg></i>`;
 
 const KC = 'bw-ouro-camera';
-/** câmera no dedo: `sens` 0,3..2 e `inv` = cima e baixo trocados. Padrão: dedo para baixo, câmera para baixo */
-export const camera = ((): { sens: number; inv: boolean } => {
+/** câmera no dedo: `sens` 0,3..2; `inv` = cima e baixo trocados na cabine, `invF` = por fora. Padrão: dedo para baixo, olhar para baixo, nas duas */
+export const camera = ((): { sens: number; inv: boolean; invF: boolean } => {
   try {
-    const o = JSON.parse(localStorage.getItem(KC) ?? '{}') as { sens?: unknown; inv?: unknown };
-    return { sens: typeof o.sens === 'number' && o.sens >= 0.3 && o.sens <= 2 ? o.sens : 1, inv: o.inv === true };
+    const o = JSON.parse(localStorage.getItem(KC) ?? '{}') as { sens?: unknown; inv?: unknown; invF?: unknown };
+    return { sens: typeof o.sens === 'number' && o.sens >= 0.3 && o.sens <= 2 ? o.sens : 1, inv: o.inv === true, invF: o.invF === true };
   } catch {
-    return { sens: 1, inv: false };
+    return { sens: 1, inv: false, invF: false };
   }
 })();
 export function guardaCamera(): void {
   try {
     localStorage.setItem(KC, JSON.stringify(camera));
+  } catch {
+    /* sem memória no aparelho */
+  }
+}
+const KS = 'bw-ouro-setas';
+/** setas pintadas no chão: desligadas, a não ser que a pessoa peça nos Ajustes */
+let setas = ((): boolean => {
+  try {
+    return localStorage.getItem(KS) === '1';
+  } catch {
+    return false;
+  }
+})();
+export const setasNoChao = (): boolean => setas;
+export function trocaSetas(): void {
+  setas = !setas;
+  try {
+    localStorage.setItem(KS, setas ? '1' : '0');
   } catch {
     /* sem memória no aparelho */
   }

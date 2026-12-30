@@ -140,8 +140,30 @@ const EMI = /* glsl */ `
   totalEmissiveRadiance += diffuseColor.rgb * gSky() * pow(1.0 - nv, 3.0) * 0.35 * (gSkin + gCloth * 0.6 + gHair * 0.5) * vK.z;
 }
 `;
-function hook(m: THREE.MeshStandardMaterial, hair: boolean, key: string): void {
+/** balanço do cabelo comprido: xyz = quanto as pontas saíram do lugar (m, no eixo da cabeça); medidas = altura onde começa, comprimento, meio do corpo */
+export interface Balanco {
+  uBal: { value: THREE.Vector3 };
+  uFio: { value: THREE.Vector3 };
+}
+const BALANCO = /* glsl */ `
+#include <morphtarget_vertex>
+if (uFio.y > 0.0) {
+  float kF = clamp((uFio.x - position.y) / uFio.y, 0.0, 1.0);
+  kF = kF * sqrt(kF) * (1.0 - smoothstep(uFio.z + 0.07, uFio.z + 0.1, position.z) * step(uFio.x - 0.09, position.y));
+  vec3 oF = uBal;
+  // nunca para dentro do corpo: só para fora ou de lado, e a roupa fica livre
+  vec2 dF = position.xz - vec2(0.0, uFio.z);
+  dF /= max(length(dF), 0.001);
+  oF.xz -= dF * min(0.0, dot(oF.xz, dF));
+  transformed += oF * kF;
+}
+`;
+function hook(m: THREE.MeshStandardMaterial, hair: boolean, key: string, bal?: Balanco): void {
   m.onBeforeCompile = (sh) => {
+    if (bal) {
+      Object.assign(sh.uniforms, bal);
+      sh.vertexShader = 'uniform vec3 uBal;\nuniform vec3 uFio;\n' + sh.vertexShader.replace('#include <morphtarget_vertex>', BALANCO);
+    }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VP).replace('#include <begin_vertex>', VB)
       .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef GENTE_KIT\nvRetP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
     if (m.defines?.GENTE_KIT !== undefined) Object.assign(sh.uniforms, retroU);
@@ -163,6 +185,7 @@ export interface PeopleMats {
   hair: THREE.MeshStandardMaterial;
   /** pontas macias por cima (só perto) */
   soft: THREE.MeshStandardMaterial;
+  bal: Balanco;
 }
 export function mats(map: THREE.Texture, nrm: THREE.Texture | null, hair: THREE.Texture, kit = false): PeopleMats {
   const solid = new THREE.MeshStandardMaterial({ map, normalMap: nrm, side: THREE.DoubleSide, shadowSide: THREE.FrontSide, envMap: skyEnv(), metalness: 0 });
@@ -171,9 +194,10 @@ export function mats(map: THREE.Texture, nrm: THREE.Texture | null, hair: THREE.
   hook(solid, false, 'cheio' + (nrm ? 1 : 0) + (kit ? 'k' : ''));
   const h = new THREE.MeshStandardMaterial({ map: hair, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, envMap: skyEnv(), metalness: 0, roughness: 0.5 });
   h.defines = { ...h.defines, GENTE_FIO: '' };
-  hook(h, true, 'fio');
+  const bal: Balanco = { uBal: { value: new THREE.Vector3() }, uFio: { value: new THREE.Vector3() } };
+  hook(h, true, 'fio', bal);
   const soft = new THREE.MeshStandardMaterial({ map: hair, vertexColors: true, transparent: true, depthWrite: false, alphaTest: 0.02, side: THREE.DoubleSide, envMap: skyEnv(), metalness: 0, roughness: 0.5 });
   soft.defines = { ...soft.defines, GENTE_FIO: '' };
-  hook(soft, true, 'ponta');
-  return { solid, hair: h, soft };
+  hook(soft, true, 'ponta', bal);
+  return { solid, hair: h, soft, bal };
 }

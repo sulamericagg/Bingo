@@ -27,6 +27,7 @@ const API = process.env.OURO_API ?? VERSAO.servidor ?? '';
 const TROCAS: Record<string, string> = {
   'ui/startmenu/index.ts': 'menu.ts',
   'core/storage.ts': 'storage.ts',
+  'audio/music/index.ts': 'musica.ts',
   'games/ouro/conteudo.ts': 'conteudo.ts',
   '3d/model/marca.ts': 'marca.ts',
   ...Object.fromEntries(
