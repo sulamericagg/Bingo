@@ -76,6 +76,10 @@ export interface RoadLook {
   power?(s: number): boolean;
   /** pista de terra: 0 asfalto … 1 barro (sem isto, tudo asfalto) */
   piso?(s: number): number;
+  /** pista de terra: quanto ali é atoleiro (0..1) */
+  barral?(s: number): number;
+  /** a malha do atoleiro neste pedaço, com o material da pista (ground.ts já abaixou o chão embaixo dela) */
+  malhaBarral?(s0: number, s1: number, tier: number): Generator<void, THREE.BufferGeometry | null>;
   /** massas de mata do fundo: espécies de cada uma (até 4) e qual vale em cada lugar (-1 = campo aberto). `d` = distância da pista */
   readonly massas?: number[][];
   massa?(x: number, z: number, s: number, d: number): number;

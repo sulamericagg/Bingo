@@ -312,7 +312,8 @@ export function buildLowboy(len: number, air = false): LowboyParts {
           b.use(S.paint, col);
         });
       });
-      for (let z = back + 0.1; z < nk; z += 0.8) b.box(W * 2, 0.1, 0.07, 0, D - 0.13, z, 0.01);
+      // em cima das rodas a travessa vai só até o pneu
+      for (let z = back + 0.1; z < nk; z += 0.8) b.box(axles.some((a) => Math.abs(z - a) < r + 0.04) ? 1.38 : W * 2, 0.1, 0.07, 0, D - 0.13, z, 0.01);
       for (const z of [nk + 0.8, len, len + 0.7]) b.box(1.05, 0.2, 0.08, 0, 1.22, z, 0.012);
       // piso de tábuas grossas gastas pelas esteiras
       const nb = b.far ? 1 : b.lo ? 4 : 11;

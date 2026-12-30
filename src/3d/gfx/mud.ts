@@ -180,6 +180,8 @@ export interface MudRoadOptions extends Omit<MudOptions, 'field' | 'displace'>, 
   at: number[];
   /** largura do sulco antigo (m, padrão 0,62) */
   width?: number;
+  /** quanto o sulco serpenteia (padrão 1) */
+  meandro?: number;
 }
 export interface MudPatchOptions {
   /** expressões GLSL (fragmento) de lado e distância ao longo, em metros; `along` pode vir reduzido por múltiplos de MUD_PERIOD */
@@ -190,6 +192,8 @@ export interface MudPatchOptions {
   alongV?: string;
   /** expressão GLSL 0..1 de onde é barro (padrão: tudo) */
   mask?: string;
+  /** expressão GLSL 0..1 do molhado de cada ponto (padrão: o do estado, igual em todo lugar) */
+  wet?: string;
   /** desloca os vértices (a malha precisa de colunas no sulco: `mudLateral`); sem isso o sulco é só luz e cor */
   displace?: boolean;
 }
@@ -204,6 +208,8 @@ export interface Mud {
   update(dt: number, rain: number, s: number): void;
   /** lê o chão em (s, lat) */
   sample(s: number, lat: number, out?: MudSample): MudSample;
+  /** molhado do lugar da roda, quando não é o do estado */
+  molhado?: number;
   /** por roda e por quadro: lê o chão e grava a marca (afunda mais onde é mole, com carga e patinando) */
   roll(s: number, lat: number, width: number, load: number, dt: number, out?: MudSample, slip?: number, speed?: number): MudSample;
   dispose(): void;
@@ -212,16 +218,17 @@ export interface Mud {
 export function createMud(q: GfxQ, sky: Sky | null, o: MudRoadOptions): Mud {
   const state = groundState();
   const field = new MudField(q, o);
-  const prof = { at: o.at, width: o.width, rut: o.rut };
+  const prof = { at: o.at, width: o.width, rut: o.rut, meandro: o.meandro };
   const mats: THREE.Material[] = [];
   const patch = <T extends THREE.Material>(mat: T, p: MudPatchOptions): T =>
     groundSurface(mat, q, sky, state, {
       mask: p.mask,
-      tracks: { lat: p.lat, along: p.along, latV: p.latV, alongV: p.alongV, at: o.at, width: o.width },
+      wet: p.wet,
+      tracks: { lat: p.lat, along: p.along, latV: p.latV, alongV: p.alongV, at: o.at, width: o.width, meandro: o.meandro },
       mud: { rut: o.rut, color: o.color, wetColor: o.wetColor, water: o.water, displace: p.displace, field },
     });
-  const sample = (s: number, lat: number, out?: MudSample): MudSample => mudProfile(lat, s, state.wet.value, prof, out, field.mark(s, lat));
-  return {
+  const sample = (s: number, lat: number, out?: MudSample): MudSample => mudProfile(lat, s, eu.molhado ?? state.wet.value, prof, out, field.mark(s, lat));
+  const eu: Mud = {
     state,
     field,
     patch,
@@ -247,4 +254,5 @@ export function createMud(q: GfxQ, sky: Sky | null, o: MudRoadOptions): Mud {
       for (const m of mats) m.dispose();
     },
   };
+  return eu;
 }

@@ -4,6 +4,7 @@
  * ============================================================ */
 import { type Bridge, DS, HALF, type Rail, Road, type Stop } from '../../3d/road/road';
 import type { RoadLook } from '../../3d/road/look';
+import { terra } from './barral';
 import { ANTES, DEPOIS, PASSO, type Ponto, type Rota, TREVO } from './rota';
 
 const MAX = 200000;
@@ -37,12 +38,12 @@ export class Estrada extends Road {
     const fim = this.s0 + this.n * DS;
     if (s > fim - 9000 && fim < this.end) this.preenche(s - 9000);
   }
-  /** na terra a roda sobe e desce nas costelas e panelas; na ponte de tábua, treme */
+  /** na terra a roda desce nos buracos e no trilho do atoleiro (barral.ts); na ponte de tábua, treme */
   override ground(s: number, lat: number, y0: number): number {
     const g = super.ground(s, lat, y0);
     if (!this.rota.temTerra || Math.abs(lat) > HALF + 0.4 || !this.rota.barro(s)) return g;
     if (this.bridges.some((b) => s > b.s0 && s < b.s1)) return g + 0.008 * Math.sin(s * 9.2);
-    return g + 0.022 * Math.sin(s * 1.05 + lat * 1.9) + 0.03 * Math.sin(s * 0.41 - lat * 0.8) + 0.018 * Math.sin(s * 2.7 + lat) - 0.02;
+    return g + terra(s, lat, this.rota.barral(s));
   }
   private poe(a: number, b: number): void {
     const t = this.todas;

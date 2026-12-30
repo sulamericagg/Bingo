@@ -75,6 +75,9 @@ export function susPose(o: THREE.Object3D, def: { front: number }, h: Sus): void
   o.position.set(0, h[1], 0);
   o.rotation.set(susPitch(def, h), 0, 0);
 }
+/** vão entre o pneu e o para-lama de trás com o quadro `rise` metros acima da altura de fábrica: 8 cm para a roda trabalhar;
+ *  caminhão rebaixado tem menos (e por isso é mais duro) */
+export const susGap = (rise: number): number => Math.max(0.02 + rise, 0.08 + 0.5 * Math.min(0, rise));
 /** ponto do quadro (repouso) → onde ele fica com a suspensão regulada (pino-rei, engates) */
 export function susPoint(def: { front: number }, h: Sus, p: P3): P3 {
   const t = susPitch(def, h);
@@ -379,7 +382,7 @@ const toco: Chassis = {
     b.warp = tocoW;
     const door: P2[] = rpoly([[2.86, 1.56, 0.06], [3.98, 1.5, 0.08], [3.68, 2.32, 0.09], [2.86, 2.36, 0.08]], 0.07, b.lo ? 2 : 6);
     hull(b, {
-      sil: rpoly([[2.5, 0.8, 0.06], [4.12, 0.8, 0.06], [4.17, 1.12, 0.25], [4.12, 1.5, 0.16], [3.78, 2.42, 0.2], [3.45, 2.66, 0.3], [2.62, 2.68, 0.16], [2.5, 2.4, 0.2]], 0.1, b.lo ? 2 : 7),
+      sil: rpoly([[2.5, 0.8, 0.06], [2.74, 0.8, 0.02], [2.9, 0.95, 0.03], [3.66, 0.95, 0.03], [3.82, 0.8, 0.02], [4.12, 0.8, 0.06], [4.17, 1.12, 0.25], [4.12, 1.5, 0.16], [3.78, 2.42, 0.2], [3.45, 2.66, 0.3], [2.62, 2.68, 0.16], [2.5, 2.4, 0.2]], 0.1, b.lo ? 2 : 7),
       hw: TW, r: 0.13, t: 0.045, color: c.body, inner: 0x4a453f, glass: 0x0c1215, glassA: b.lo ? 0.82 : 0.56, cz: 3.2, left: [door], right: [door],
       open: [{ by: 'y', a: 1.54, b: 2.36, side: 'f', hx: 0.9 }, { by: 'y', a: 1.62, b: 2.28, side: 'b', hx: 0.5 }],
     });
