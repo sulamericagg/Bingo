@@ -410,6 +410,8 @@ export class Drive {
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], ride: this.ride() });
     this.traffic = new Traffic(road, this.group, Math.round([8, 10, 13, 15][this.tier] * remoto().transito), (s) => (this.limitAt(s) / 3.6) * (1 - 0.42 * this.nevoa - 0.25 * this.storm), rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
     this.traffic.onBuzina = (c, brava) => this.onBuzina?.(Math.hypot(c.s - this.rig.s, 4), brava, c.car.pesado === true);
+    const rota = (road as { rota?: { barro(s: number): boolean | number } }).rota;
+    if (rota) this.traffic.terra = (s) => +rota.barro(s);
     this.traffic.onUno = () => this.onUno?.();
     this.solto = new Solto(this.group);
     this.choque = new Choque(road, rig, this.traffic, () => [this.haul.body ? 0.4 - this.cartRear : 1.2, 0.4 - this.cartRear]);
@@ -1040,6 +1042,7 @@ export class Drive {
       all.push(this.pilot!.body);
     }
     this.traffic.open = this.haul.wide && rig.s > 60 ? [rig.s - 30, rig.s + 210] : null;
+    this.traffic.chuva = this.rain;
     this.traffic.noite = Math.max(this.dark, this.nevoa * 0.8);
     this.traffic.farolAlto = this.alto && this.aceso && this.nevoa < 0.3;
     this.traffic.step(h, all);

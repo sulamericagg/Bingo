@@ -28,6 +28,14 @@ interface Skin {
 }
 /** até quantos triângulos novos por peça */
 const NOVOS = 5200;
+const entrelaca = (a: unknown): boolean => !!(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute;
+/** os números de um atributo, um atrás do outro */
+function solta(a: THREE.BufferAttribute): number[] {
+  if (!entrelaca(a)) return Array.from(a.array);
+  const v: number[] = [];
+  for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) v.push(a.getComponent(i, k));
+  return v;
+}
 export class Dents {
   private list: Skin[] = [];
   /** `estilhaca`: o vidro perto da pancada quebra e some (carros do trânsito) */
@@ -95,10 +103,9 @@ export class Dents {
     const g = s.m.geometry;
     if (g.groups.length > 1) return;
     const nomes = Object.keys(g.attributes).filter((k) => !(g.attributes[k] as unknown as THREE.InstancedBufferAttribute).isInstancedBufferAttribute);
-    if (nomes.some((k) => (g.attributes[k] as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute)) return;
     const pos = g.attributes.position as THREE.BufferAttribute;
     const lim = (r / 6) ** 2;
-    const dados = nomes.map((k) => { const a = g.attributes[k] as THREE.BufferAttribute; return { k, a, n: a.itemSize, v: Array.from(a.array) as number[] }; });
+    const dados = nomes.map((k) => { const a = g.attributes[k] as THREE.BufferAttribute; return { k, a, n: a.itemSize, v: solta(a) }; });
     if (s.p) dados.push({ k: '#p', a: pos, n: 3, v: Array.from(s.p) }, { k: '#n', a: pos, n: 3, v: Array.from(s.n!) });
     const P = dados[nomes.indexOf('position')].v;
     let T: number[] = g.index ? Array.from(g.index.array) : Array.from({ length: pos.count }, (_, i) => i);
@@ -150,7 +157,8 @@ export class Dents {
     if (!s.liso && s.p) {
       // já estava amassada: o que se guarda para a oficina é a chapa de fábrica
       (pos.array as Float32Array).set(s.p);
-      ((g.attributes.normal as THREE.BufferAttribute).array as Float32Array).set(s.n!);
+      const nor = g.attributes.normal as THREE.BufferAttribute;
+      for (let i = 0; i < nor.count; i++) nor.setXYZ(i, s.n![i * 3], s.n![i * 3 + 1], s.n![i * 3 + 2]);
       if (s.tinta) ((g.attributes.aM as THREE.BufferAttribute).array as Uint8Array).set(s.tinta);
     }
     s.liso ??= { a: Object.fromEntries(nomes.map((k) => [k, g.attributes[k] as THREE.BufferAttribute])), ix: g.index };
@@ -158,7 +166,7 @@ export class Dents {
     for (const d of dados) {
       if (d.k === '#p') s.p = new Float32Array(d.v);
       else if (d.k === '#n') s.n = new Float32Array(d.v);
-      else g.setAttribute(d.k, new THREE.BufferAttribute(new (d.a.array.constructor as Float32ArrayConstructor)(d.v), d.n, d.a.normalized));
+      else g.setAttribute(d.k, entrelaca(d.a) ? new THREE.BufferAttribute(new Float32Array(d.v), d.n) : new THREE.BufferAttribute(new (d.a.array.constructor as Float32ArrayConstructor)(d.v), d.n, d.a.normalized));
     }
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(T) : new Uint16Array(T), 1));
   }

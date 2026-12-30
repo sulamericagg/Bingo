@@ -7,6 +7,8 @@
  *  desenho interpolado; nada de alocação por quadro.
  * ============================================================ */
 import * as THREE from 'three';
+import { corCaminhao } from './caminhoes';
+import { Suja } from './suja';
 import { Dents } from '../vehicle/dent';
 import { carroFila, fleetColor, frota, type Car } from './cars';
 import { enxerga } from './faixa';
@@ -119,6 +121,8 @@ export interface One {
   espera: number;
   reage: number;
   dents: Dents;
+  suja: Suja;
+  sujaT?: number;
   passa: Passa | null;
   /** seta (+1 esquerda de quem dirige, −1 direita), pisca-alerta e farol alto */
   seta: -1 | 0 | 1;
@@ -198,15 +202,20 @@ export class Traffic {
     this.lamps = new Lamps(cena, n * 8 + 60);
     if (this.marcas) this.baus = new Baus(cena);
     for (let i = 0; i < n; i++) {
-      const car = frota(i);
+      const car = frota(i, Math.abs(road.seed) % 9973);
       cena.add(car.root);
       const way = i % 5 < 3 ? -1 : 1;
       this.cars.push(this.um(car, way, s + 120 + (i / n) * span, 4 + i));
     }
     for (const c of this.cars) c.s0 = c.s;
   }
+  /** chuva agora (0..1) e quanto da pista em s é de terra: sujam e lavam os carros */
+  chuva = 0;
+  terra: (s: number) => number = () => 0;
   private um(car: Car, way: 1 | -1, s: number, calma: number): One {
-    return { car, marca: -1, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), alivia: 0, len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0], undefined, true), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0, louco: this.rnd() < 0.16, bateu: false, marca3: null, para: null, volta: null, trava: false, espera: 0, reage: 0 };
+    const suja = new Suja(car.root, car.wheels, !!car.pesado);
+    suja.sorteia(this.rnd(), this.rnd(), this.terra(s), this.chuva);
+    return { car, suja, marca: -1, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), alivia: 0, len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0], undefined, true), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0, louco: this.rnd() < 0.16, bateu: false, marca3: null, para: null, volta: null, trava: false, espera: 0, reage: 0 };
   }
   /** fila parada de `n` carros simples a partir de s, para trás de quem vai em `way`. Chame fora da vista */
   fila(n: number, s: number, way: 1 | -1): void {
@@ -767,6 +776,7 @@ export class Traffic {
     if (c.extra) return void (c.foi = true);
     // ainda não passou por ninguém: continua com a mesma pintura
     const nova = c.marca < 0 || c.s < me.s;
+    if (nova) c.suja.sorteia(this.rnd(), this.rnd(), this.terra(c.s), this.chuva);
     c.k = this.pressa(c.car);
     c.alivia = 0;
     c.louco = this.rnd() < 0.16;
@@ -806,7 +816,7 @@ export class Traffic {
     c.calma = uno ? 0 : 5;
     // some e volta com outra cor: ninguém percebe que são sempre os mesmos carros
     if (nova) c.marca = this.pinta(c);
-    c.car.paint?.(c.uno ? 0xe9e8e2 : c.marca < 0 ? fleetColor(this.rnd(), c.car.box) : CABINE[c.marca]);
+    c.car.paint?.(c.uno ? 0xe9e8e2 : c.marca < 0 ? (c.car.br ? corCaminhao(this.rnd()) : fleetColor(this.rnd(), c.car.box)) : CABINE[c.marca]);
     c.off = c.skew = c.vo = c.vk = c.espera = c.reage = 0;
     c.para = c.volta = null;
     c.trava = false;
@@ -861,6 +871,17 @@ export class Traffic {
       root.position.set(O[0] + Math.cos(O[3]) * lat, O[1] - 0.02 + (Math.abs(lat) > HALF ? this.road.ground(s, lat, O[1]) - O[1] : 0), O[2] - Math.sin(O[3]) * lat);
       root.rotation.set(-Math.atan(this.road.grade(s)) * c.way + c.roll, O[3] + (c.way < 0 ? Math.PI : 0) + c.skew, 0, 'YXZ');
       if (c.marca >= 0) this.baus?.put(root, c.marca);
+      // a carreta vira no pino e segue a pista: o eixo dela está uns 10 m atrás
+      const en = c.car.engate;
+      if (en) {
+        const h = O[3];
+        this.road.sample(s - c.way * (en.len - en.pino), O);
+        const d = Math.atan2(Math.sin(O[3] - h), Math.cos(O[3] - h));
+        en.g.rotation.y += (Math.max(-0.5, Math.min(0.5, d - c.skew * 0.35)) - en.g.rotation.y) * 0.2;
+      }
+      const agora = this.tique;
+      if (agora - (c.sujaT ?? agora) > 30) c.suja.anda((agora - c.sujaT!) / 60, c.v, this.chuva, this.terra(c.s)), (c.sujaT = agora);
+      c.sujaT ??= agora;
       for (const w of wheels) w.rotation.x = c.spin * (w.position.x < 0 ? -1 : 1);
       if (!cam) continue;
       const z = c.car.luz;

@@ -692,3 +692,9 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - [ ] **T212b** frota: brasileiros são a base (bicudo antigo, cara-chata, 113, toco, truck, bitruck, 3/4), MAS também americanos de bico: "é pra ter de tudo e mais um pouco"
 - [ ] **T226** trânsito com variedade: caminhões de vários modelos e cargas, vans, furgões, picapes, carretas, tudo com cor e detalhe sorteado (T221)
 - [ ] **T227** relevo (normal map) em tudo: auditoria por material, do que tem ao que falta
+- [ ] **T228** sujeira no trânsito: cada veículo com poeira/barro sorteado; chuva lava o de cima e piora a barra de baixo; pneu joga água e barro; no barral sobe mais
+- [ ] **T229** helicóptero como carga especial na prancha (3 fotos: inteiro sem pás, militar cinza, carcaça velha descascada), amarrado, com escolta; sem marca real
+- [ ] **T230** fuselagem de avião na prancha comprida (6 fotos: branca com faixa, nariz para trás, sem asas, estrutura verde aparecendo na ponta cortada, pneus de calço, cintas amarelas, escolta e cones); sem marca real
+- [ ] **T231** toras: finas, monte alto, fueiro verde de ponta amarela, cinta laranja, grade na frente; carrega no meio do eucalipto (pilhas enormes em volta, terra vermelha com marca de pneu/esteira, máquina de garra); também bitrem/tritrem de tora no trânsito
+- [ ] **T232** refazer TODAS as cargas ("lixo"): ração, fruta, sofá, remédio, tijolo, caixote, brinquedo, geladeira, com textura de foto
+- [ ] **T233** caminhão com MUNCK (guindaste atrás da cabine, patolas): comprar e carregar palete sozinho; no trânsito também. Tijolo em carroceria de grade alta e carreta carga seca, dois andares, cintas brancas; carga nova: bloco de concreto (furo em arco). Mais fotos: tijolo filmado em plástico, ripa por cima e corda amarrada em zigue-zague; garfo de palete pendurado no munck; motorista em pé na alavanca
