@@ -103,6 +103,11 @@ export class Rig {
   gripK = 1;
   /** boiando na água (aquaplana.ts), 0..1: frente = volante leve, tração = freio e força, carreta = quer passar o cavalo */
   boia = { frente: 0, tracao: 0, carreta: 0 };
+  /** pé no acelerador neste passo (0..1), já com o piloto automático */
+  pe = 0;
+  /** roda de tração patinando: quanto ela gira a mais (m/s) e o ângulo já somado */
+  patina = 0;
+  giro = 0;
   /** rajada de lado: rad/s que ela gira a carreta */
   rajada = 0;
   /** roda empenada: puxa para um lado (−1 direita … 1 esquerda) e segura o caminhão (0..1) */
@@ -259,6 +264,7 @@ export class Rig {
       gas = brake;
       brake = g2;
     }
+    this.pe = inp.cruise > 0 && inp.gas < 0.05 ? Math.min(0.6, gas) : gas;
     const dir = this.gear < 0 ? -1 : 1;
     const av = Math.abs(this.v);
     let F = 0;
@@ -331,6 +337,7 @@ export class Rig {
     t.x += sx * this.v * dt;
     t.z += cz * this.v * dt;
     t.spin += (this.v / 0.52) * dt;
+    this.giro += ((this.patina * dir) / 0.52) * dt;
     // guarda-corpo e barreira de ponte: raspa, perde velocidade e endireita
     const w = road.wall?.(this.s, this.lat) ?? 0;
     if (w > 0) {

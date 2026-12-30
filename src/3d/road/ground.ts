@@ -150,7 +150,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       // três camadas no mesmo ponto: desconta a terceira, senão a troca da segunda risca uma linha no chão
       .replace('float f = b2 / max(b1 + b2, 1e-4);', `float b3 = 0.0; for (int i = 0; i < ${NL}; i++) if (i != i1 && i != i2) b3 = max(b3, w[i]);
   float f = (b2 - b3) / max(b1 + b2 - 2.0 * b3, 1e-3);`)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; float gBarro = 0.0; float gPudB = 0.0; uniform float uLama; uniform float uMilha; uniform float uAgua; uniform vec4 uPoca[4]; float gAgua = 0.0; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; float gBarro = 0.0; float gAtol = 0.0; float gLus = 0.0; float gPudB = 0.0; uniform float uLama; uniform float uMilha; uniform float uAgua; uniform vec4 uPoca[4]; float gAgua = 0.0; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
       .replace(
         'diffuseColor.rgb *= col;',
         /* glsl */ `
@@ -168,6 +168,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     // estrada de terra: a beira entra e sai do mato, sem régua
     // onde o asfalto acaba: a terra entra em línguas pela pista, primeiro nas beiras
     float bq0 = clamp(vRd.w * -0.05, 0.0, 1.0);
+    gAtol = clamp(vRd.w * -0.05 - 1.0, 0.0, 1.0);
     float bar = smoothstep(0.4, 0.62, bq0 + ((nA.g - 0.5) * 0.7 + (nB.a - 0.5) * 1.1 + (nC.r - 0.5) * 0.3 + al * 0.05 - 0.13) * 4.0 * bq0 * (1.0 - bq0));
     edge += bar * ((nA.g - 0.5) * 1.5 + (nB.a - 0.5) * 1.3 - 0.1);
     float aa = max(fwidth(al), 0.02);
@@ -238,7 +239,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       if (bar > 0.001) {
         // terra vermelha: seca com poeira → atoleiro. Duas trilhas por mão, água no fundo delas, crista solta no meio
         float bog = 0.5 + 0.5 * sin(rs * 0.03835 + 1.3) * sin(rs * 0.0115 + 0.4);
-        float wl = clamp(uLama * (0.75 + 0.6 * bog), 0.0, 1.0);
+        float wl = clamp(max(uLama, gAtol) * (0.75 + 0.6 * bog), 0.0, 1.0);
         float lt = abs(al - 1.9 + 0.22 * sin(rs * 0.0729 + 0.7) + 0.1 * sin(rs * 0.19 + 1.9) + (nA.r - 0.5) * 0.16) - 0.95;
         float tq = exp(-lt * lt * 9.0);
         float bm = exp(-pow(abs(lt) - 0.52, 2.0) * 22.0);
@@ -247,6 +248,14 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
         // pedrisco e costela de vaca
         seco *= 1.0 - 0.1 * smoothstep(0.2, 1.0, sin(rs * 9.2 + nA.g * 5.0)) * (1.0 - tq) * step(0.55, nB.g);
         vec3 mole = mix(vec3(0.13, 0.05, 0.024), vec3(0.23, 0.095, 0.045), nA.g) * (0.72 + 0.5 * nC.r);
+        // buraqueira: a mesma conta da roda (src/ouro-app/brasil/barral.ts), fundo escuro e beira clara do lado do sol
+        float bz0 = clamp((sin(rs * 0.0153398 + 2.0) * 0.6 + sin(rs * 0.0368155) * 0.5 - 0.05) * 3.0, 0.0, 1.0) * (1.0 - gAtol);
+        if (bz0 > 0.0) {
+          float hc = floor(rs / 3.0); float hu = fract(hc * 0.618034); float hv = fract(hc * 0.7548777);
+          vec2 hq = vec2((rs - (hc + 0.5) * 3.0 - (hv - 0.5) * 1.2) / 0.68, (la + 2.85 - 1.9 * floor(hu * 4.0) - (hv - 0.5) * 0.4) / 0.42);
+          float hr = length(hq) + (nA.g - 0.5) * 0.35 + (nC.r - 0.5) * 0.12;
+          seco *= 1.0 - bz0 * (0.5 * (1.0 - smoothstep(0.35, 0.95, hr)) - 0.16 * exp(-pow((hr - 1.08) / 0.13, 2.0)));
+        }
         float um = smoothstep(0.12, 0.58, wl + (nA.g - 0.5) * 0.45 + (nB.a - 0.5) * 0.35 + tq * 0.2 * smoothstep(0.03, 0.2, wl));
         vec3 te = mix(seco, mole * (1.0 + 0.5 * bm), um);
         te *= 1.0 - 0.22 * tq * um;
@@ -255,6 +264,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
         as = mix(as, te, bar);
         gBarro = bar * gRoad;
         gPudB = ag * gBarro;
+        gLus = um * gBarro;
       }
       col = mix(col, as, gRoad);
       gPud = mix(smoothstep(0.42, 0.66, nB.a * 0.6 + nA.g * 0.45) * gRoad, gPudB, gBarro);
@@ -269,7 +279,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       }
     }
     // brita: faixa firme depois do asfalto e pedra solta espalhada por cima do acostamento
-    float bz = smoothstep(4.7, 5.7, al + (nA.g - 0.5) * 0.7) * (1.0 - smoothstep(6.9, 7.7, al + (nB.g - 0.5) * 0.9)) * step(-0.5, vRd.z) * (1.0 - smoothstep(0.1, 0.4, vRd.z));
+    float bz = smoothstep(4.7, 5.7, al + (nA.g - 0.5) * 0.7) * (1.0 - smoothstep(6.9, 7.7, al + (nB.g - 0.5) * 0.9)) * step(-0.5, vRd.z) * (1.0 - smoothstep(0.1, 0.4, vRd.z)) * (1.0 - bq0);
     float solta = mix(smoothstep(0.52, 0.66, nC.r) * 0.75, 0.86, smoothstep(5.3, 5.9, al));
     col = mix(col, mix(vec3(0.2, 0.185, 0.165), vec3(0.5, 0.475, 0.435), nC.r) * (0.8 + nB.g * 0.4), bz * solta);
   }
@@ -289,6 +299,11 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
 if (uWet > 0.01 && gRoad > 0.01) {
   float fr = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
   outgoingLight += uSkyC * uWet * gRoad * (1.0 - gBarro) * fr * (0.12 + 0.5 * gPud + 0.45 * gAgua) + uSkyC * gAgua * 0.07;
+}
+if (gLus > 0.01) {
+  // lama molhada: um véu do céu no rasante, mesmo fora da poça
+  float fl = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
+  outgoingLight = mix(outgoingLight, uSkyC * 0.8, gLus * (0.03 + 0.3 * fl));
 }
 if (gPudB > 0.01) {
   float fb = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
@@ -443,6 +458,8 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
   const Y = SY;
   const Z = SZ;
   const K = new Float32Array(R);
+  // no atoleiro quem aparece é a malha dele (malhaBarral): o chão de baixo sai do caminho
+  const atola = road.plan?.look?.barral;
   for (let r = 0; r < R; r++) {
     if (r & 1) yield;
     const s = sA + (r - 1) * step;
@@ -450,13 +467,14 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
     const cx = Math.cos(O[3]);
     const sz = -Math.sin(O[3]);
     K[r] = O[4];
+    const fundo = atola?.call(road.plan!.look, s) ? (tier ? 0.45 : 0.6) : 0;
     for (let c = 0; c < Q; c++) {
       const lat = c === 0 ? C[0] - 12 : c === Q - 1 ? C[nc - 1] + 12 : C[c - 1];
       const i = r * Q + c;
       X[i] = O[0] + cx * lat;
       Z[i] = O[2] + sz * lat;
       const ra = road.rampAt(s, lat);
-      Y[i] = ra >= 0 ? O[1] - 0.12 + ra : road.terrain(s, lat, O[1]);
+      Y[i] = ra >= 0 ? O[1] - 0.12 + ra : road.terrain(s, lat, O[1]) - (Math.abs(lat) < 4 ? fundo : 0);
     }
   }
   const look = road.plan?.look ?? null;
@@ -528,7 +546,7 @@ export function* chunkSteps(road: Road, sA: number, len: number, tier: Tier, reu
       A[v * 4 + 1] = al0 + r * step;
       // no vão da ponte o chão de baixo não tem pista (o asfalto está no tabuleiro)
       A[v * 4 + 2] = br && s > br.s0 - 0.5 && s < br.s1 + 0.5 ? -9 : padAt(road, s, lat);
-      A[v * 4 + 3] = barro > 0 ? -20 * barro : tinta;
+      A[v * 4 + 3] = barro > 0 ? -20 * (barro + (barro > 0.99 ? (look?.barral?.(s) ?? 0) : 0)) : tinta;
     }
   }
   yield;

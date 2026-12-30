@@ -204,6 +204,8 @@ export class RoadWorld {
     const had = ground.geometry.index ? ground.geometry : undefined;
     ground.geometry = yield* chunkSteps(road, sA, CH, tier, had);
     grp.add(ground);
+    const lama = road.plan?.look?.malhaBarral;
+    if (lama) own(yield* lama.call(road.plan!.look, sA, sB, tier), this.mat);
     st.step = 'fixo';
     yield;
     const fixo = structures(road, sA, sB, tier);

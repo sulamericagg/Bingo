@@ -4,11 +4,13 @@
  *  O relevo grande dos lados é o de verdade (altitude medida); o miúdo é ruído preso no mundo.
  * ============================================================ */
 import type * as THREE from 'three';
-import { fbm2, hash2, vnoise2, type TreeSpec } from '../../3d/nature';
+import { fbm2, hash2, NL, setSplat, splatAttributes, vnoise2, type TreeSpec } from '../../3d/nature';
+import { tinta } from '../../3d/road/ground';
 import { type Belt, type Crop, CROPS } from '../../3d/road/belts';
 import { PECA, type Put, type RoadLook, type Soil, type Tree } from '../../3d/road/look';
 import { solidMat } from '../../3d/model/mats';
 import { HALF, type Road, type Stop } from '../../3d/road/road';
+import { malhaBarral } from './barral';
 import { CASAS, malhaCasa } from './casario';
 import { casas } from './trevo';
 import type { Bio } from './dados';
@@ -521,6 +523,27 @@ acude(s: number): Acude | null {
   readonly cerca = true;
   piso(s: number): number {
     return this.rota.barro(s) ? 1 : 0;
+  }
+  barral(s: number): number {
+    return this.rota.barral(s);
+  }
+  *malhaBarral(a: number, b: number, tier: number): Generator<void, THREE.BufferGeometry | null> {
+    const q = this.rota.atoleiros.find((o) => o.s0 < b && o.s1 > a);
+    const road = this.road;
+    if (!q || !road) return null;
+    const w = new Float32Array(NL);
+    const EM = [0, 0, 0, 0, 0];
+    return yield* malhaBarral({
+      s0: Math.max(a, q.s0 - 2), s1: Math.min(b, q.s1 + 2), passo: tier >= 2 ? 1 : 2, colunas: [21, 33, 45, 57][tier], meia: HALF, forma: tier < 2,
+      quanto: (s) => this.rota.barral(s),
+      em: (s) => (road.sample(s, EM), EM),
+      tinta: (s, lat, cor) => {
+        road.sample(s, EM);
+        tinta(road, EM[0] + Math.cos(EM[3]) * lat, EM[2] - Math.sin(EM[3]) * lat, EM[1], Math.abs(lat), s, w, cor);
+        return w;
+      },
+      camadas: splatAttributes, poe: setSplat,
+    });
   }
   roca(s: number, lat: number): number {
     const a = Math.abs(lat);

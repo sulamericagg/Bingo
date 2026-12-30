@@ -4,6 +4,7 @@
  *  e cidade; o que a escala corta são as retas entre eles. A escala 1:1 usa tudo.
  *  Cada ponto da pista sabe em que quilômetro real está: é esse que as placas mostram.
  * ============================================================ */
+import { ondeAtola } from './barral';
 import { type Bio, cidade, LIGA, trecho, type Trecho } from './dados';
 
 export type Escala = 1 | 5 | 20;
@@ -330,6 +331,17 @@ export class Rota {
     for (const b of pontes) if (b.s0 > fim + 420) (this.pontes.push(b), (fim = b.s1));
     this.marcaTerra();
     this.traca();
+    if (this.terra) this.atoleiros = ondeAtola(this.L, (s) => this.barro(s), (s) => this.Y[this.idx(s)], (s) => this.K[this.idx(s)], (s) => !this.pontes.some((b) => s > b.s0 - 60 && s < b.s1 + 60) && !this.pontos.some((p) => Math.abs(p.s - s) < TREVO + 60));
+  }
+  /** trechos de lama funda da viagem, em ordem */
+  atoleiros: { s0: number; s1: number }[] = [];
+  private idx(s: number): number {
+    return clamp(Math.round((s + ANTES) / PASSO), 0, this.n - 1);
+  }
+  /** quanto a pista ali é atoleiro: 0 seco … 1 barral (entra e sai em 10 m) */
+  barral(s: number): number {
+    for (const a of this.atoleiros) if (s > a.s0 && s < a.s1) return ss(0, 10, Math.min(s - a.s0, a.s1 - s));
+    return 0;
   }
   /** estrada de terra: balsa onde o mapa diz que é balsa; ponte pequena é de tábua; e igarapé de tempos em tempos */
   private travessias(F: Real, l: Ponte[]): Ponte[] {

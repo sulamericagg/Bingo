@@ -390,7 +390,7 @@ export class Feel {
       u.y0 ??= o.position.y;
       o.position.y = u.y0 + this.at(b, k) + (e ? -q.hw : q.hw) * t;
       // giro, esterço e inclinação do eixo inteiro
-      o.rotation.set(spin, b < 0 && a === 0 ? this.extra(7) : 0, t, 'ZYX');
+      o.rotation.set(b < 0 && a > 0 ? spin + this.rig.giro : spin, b < 0 && a === 0 ? this.extra(7) : 0, t, 'ZYX');
       const s = Math.max(0, Math.min(q.r * 0.24, this.at(b, k + 2 + e)));
       let g = 0;
       if (R && s > 0) {

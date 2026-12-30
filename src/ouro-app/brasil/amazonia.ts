@@ -13,11 +13,10 @@ import { type Bridge, HALF, RAIL_LAT, type Rail } from '../../3d/road/road';
 import type { RoadWorld } from '../../3d/road/world';
 import type { Rig } from '../../3d/vehicle/rig';
 import type { Jogo } from '../../games/ouro/trajeto';
+import { PERFIL, SULCO } from './barral';
 import type { Estrada } from './estrada';
 
 const O = [0, 0, 0, 0, 0];
-const SULCO = [-2.85, -0.95, 0.95, 2.85];
-const PERFIL = { at: SULCO, rut: 0.15 };
 const G = 9.81;
 const h1 = (n: number) => {
   const x = Math.sin(n * 127.1) * 43758.5453;
@@ -321,7 +320,7 @@ export class Terra {
     this.wet = this.piso = CEU[ceu];
     if (rico) {
       this.mud = createMud(land.env.quality, land.env.sky, { ...PERFIL, color: '#b8693f', wetColor: '#5a2c16', water: '#8a5a38' });
-      this.mud.patch(land.mat, { lat: 'vRd.x', along: 'vRd.y', mask: 'gBarro' });
+      this.mud.patch(land.mat, { lat: 'vRd.x', along: 'vRd.y', mask: 'gBarro', wet: 'max(uGsWet, gAtol)' });
       this.mud.state.wet.value = this.wet;
     }
     const fx = jogo.fx;
@@ -335,11 +334,42 @@ export class Terra {
   /** aderência e arrasto debaixo do caminhão (nunca prende de vez: atoleiro é força, não parede) */
   sente(rig: Rig, dt: number, out: { grip: number; drag: number }): boolean {
     if (!this.road.rota.barro(rig.s) || this.road.bridges.some((b) => rig.s > b.s0 - 2 && rig.s < b.s1 + 2)) return false;
-    const p = mudProfile(rig.lat, rig.s % 8192, this.wet, PERFIL, this.p);
+    const k = this.fundo(rig.s - 2);
+    const p = mudProfile(rig.lat, rig.s % 8192, Math.max(this.wet, k), PERFIL, this.p);
     out.grip = Math.max(0.5, 0.96 - p.wet * 0.48);
     out.drag = 0.008 + 0.05 * p.wet * p.wet;
+    if (k > 0 || this.cava > 0) return this.atola(rig, dt, k, out);
+    rig.patina = this.gira = 0;
     const v = Math.abs(rig.v);
     if (v > 0.05) rig.v = Math.sign(rig.v) * Math.max(0, v - Math.min(out.drag * G, 0.3 + v * 0.4) * dt);
+    return true;
+  }
+  /** quanto o caminhão está no atoleiro: a pior roda manda (cavalo e carreta) */
+  private fundo(s: number): number {
+    const R = this.road.rota;
+    return Math.max(R.barral(s + 4), R.barral(s), R.barral(s - 9) * 0.7);
+  }
+  /** buraco que a roda patinando já cavou (0..1) e há quanto tempo ela tenta sair */
+  private cava = 0;
+  private preso = 0;
+  private gira = 0;
+  /** ATOLEIRO. Embalado, passa. Pé no fundo devagar, a roda patina, joga lama e cava: segura mais. Sai aliviando o pé
+   *  (a roda volta a morder), dando ré no próprio rastro ou insistindo: depois de uns segundos ela acha chão firme */
+  private atola(rig: Rig, dt: number, k: number, out: { grip: number; drag: number }): boolean {
+    const v = Math.abs(rig.v);
+    const pe = rig.pe;
+    const giro = k * Math.max(0, Math.min(1, (pe - 0.5) * 2.4)) * Math.max(0, 1 - v / 6.5);
+    this.gira = giro * 9;
+    rig.patina += (giro * 6.5 - rig.patina) * Math.min(1, dt * 5);
+    this.preso = k > 0.3 && v < 0.6 && pe > 0.2 ? this.preso + dt : Math.max(0, this.preso - dt * (v > 1 ? 1 : 0));
+    const firme = Math.max(0, Math.min(1, (this.preso - 7) / 5));
+    this.cava = Math.max(0, Math.min(1, this.cava + dt * (giro * 0.3 * (1 - firme) - (pe < 0.6 ? 0.16 : 0) - v * 0.06 - (k > 0 ? 0 : 1) - firme * 0.2)));
+    const re = rig.gear < 0 ? 0.55 : 1;
+    out.grip = 0.96 - 0.5 * k - 0.16 * giro * (1 - firme);
+    out.drag = 0.008 + (0.075 * k + 0.13 * this.cava) * re * (1 - 0.6 * firme);
+    if (v > 0.02) rig.v = Math.sign(rig.v) * Math.max(0, v - Math.min(out.drag * G, 0.3 + v * 0.4 + 3 * k) * dt);
+    // escorrega de lado dentro do trilho: sempre igual no mesmo lugar
+    rig.tr.yaw += (Math.sin(rig.s * 0.37) * 0.03 + Math.sin(rig.s * 0.151 + 1) * 0.025) * k * Math.min(1, v / 5) * dt;
     return true;
   }
   /** molhado de agora (0 seco … 1 barral) */
@@ -355,19 +385,24 @@ export class Terra {
     if (mud) {
       mud.update(dt, chuva, eu.s % 8192);
       mud.state.wet.value = this.wet;
-      if (Math.abs(eu.v) > 0.3 && road.rota.barro(eu.s)) for (const [ds, w] of [[4.3, 0.34], [0.6, 0.6], [-0.7, 0.6], [-8.6, 0.6], [-9.9, 0.6]]) for (const l of [-0.95, 0.95]) mud.roll((eu.s + ds) % 8192, eu.lat + l, w, 0.8, dt, this.p, 0, eu.v);
+      if (Math.abs(eu.v) > 0.3 && road.rota.barro(eu.s)) for (const [ds, w] of [[4.3, 0.34], [0.6, 0.6], [-0.7, 0.6], [-8.6, 0.6], [-9.9, 0.6]]) for (const l of [-0.95, 0.95]) {
+        mud.molhado = Math.max(this.wet, road.rota.barral(eu.s + ds));
+        mud.roll((eu.s + ds) % 8192, eu.lat + l, w, 0.8, dt, this.p, this.cava, eu.v);
+      }
     }
     const seco = Math.max(0, 1 - this.wet * 1.7);
-    const poe = (e: Emitter | undefined, s: number, lat: number, v: number, k: number, cor: boolean) => {
+    const aqui = this.fundo(eu.s - 2);
+    const poe = (e: Emitter | undefined, s: number, lat: number, v: number, k: number, cor: boolean, extra = 0) => {
       if (!e) return;
-      const on = road.rota.barro(s) && Math.abs(v) > 2.5;
-      e.rate = on ? k * Math.min(1.4, Math.abs(v) / 13) : 0;
+      const w = Math.abs(v) + extra;
+      const on = k > 0 && road.rota.barro(s) && w > 1.2;
+      e.rate = on ? k * Math.min(1.4, w / 13) * Math.min(1, w / 2.5) : 0;
       if (!on || !cor) return;
       road.sample(s, O);
       e.pos.set(O[0] + Math.cos(O[3]) * lat, O[1] + 0.25, O[2] - Math.sin(O[3]) * lat);
     };
-    this.po.forEach((e, i) => poe(e, eu.s - (i ? 10 : 1), eu.lat + (i ? 0.9 : -0.9), eu.v, 34 * seco, true));
-    this.lama.forEach((e, i) => poe(e, eu.s + (i ? 4 : -0.6), eu.lat + (i ? 1.2 : -1.2), eu.v, 30 * Math.max(0, this.wet - 0.5) * 2, true));
+    this.po.forEach((e, i) => poe(e, eu.s - (i ? 10 : 1), eu.lat + (i ? 0.9 : -0.9), eu.v, 34 * seco * (1 - aqui), true));
+    this.lama.forEach((e, i) => poe(e, eu.s + (i ? 4 : -0.6), eu.lat + (i ? 1.2 : -1.2), eu.v, 46 * Math.max(aqui, Math.max(0, this.wet - 0.5) * 2), true, this.cava * 4 + this.gira));
     const T = jogo.trafego();
     if (T && this.deles.length) {
       const l = T.cars.filter((c) => c.s > eu.s - 60 && c.s < eu.s + 230).sort((a, b) => Math.abs(a.s - eu.s) - Math.abs(b.s - eu.s));
