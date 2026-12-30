@@ -13,12 +13,17 @@ import { CARGO, CLIENTES, far, KINDS, ligadas, makeJob, near, paperKm, rng, SPEC
 export const SLOTS = 5;
 /** lugar da carga especial: metade das vezes o segundo frete grande vai com escolta e paga o dobro */
 export const GOLD = 1;
-/** lugares de comboio: um grande e o bem pequeno */
-export const CREW_SLOTS = [0, 4];
+/** lugares que só existem no online: fretes para fazer junto, quase todos curtos e pagando mais */
+export const JUNTO = [5, 6, 7, 8, 9];
+/** quanto a mais paga o frete de fazer junto */
+const PAGA_JUNTO = 1.6;
+/** lugares de comboio: um grande, o bem pequeno e todos os do online */
+export const CREW_SLOTS = [0, 4, ...JUNTO];
+const VAGAS = SLOTS + JUNTO.length;
 /** de quanto em quanto tempo cada lugar troca (s): nunca dois juntos */
-const PERIOD = [127, 109, 89, 71, 83];
+const PERIOD = [127, 109, 89, 71, 83, 151, 163, 139, 173, 157];
 /** tamanho do frete de cada lugar, em km do papel */
-const REACH: [number, number][] = [[1400, 1e9], [1400, 1e9], [350, 1400], [30, 350], [0, 30]];
+const REACH: [number, number][] = [[1400, 1e9], [1400, 1e9], [350, 1400], [30, 350], [0, 30], [0, 30], [0, 60], [20, 120], [60, 350], [350, 1400]];
 /** cidades para onde o frete daquele lugar pode ir; mapa sem distância assim usa a mais parecida */
 function goes(town: number, slot: number): number[] {
   const N = near(town);
@@ -29,6 +34,7 @@ function goes(town: number, slot: number): number[] {
   if (slot < 2) return all.slice(-Math.max(3, Math.floor(all.length / 4)));
   // com poucas cidades abertas todas são vizinhas: vai a mais longe
   if (slot === 2) return all.length > N.length ? all.slice(N.length, N.length + 4) : [[...all].sort((a, b) => paperKm(town, b) - paperKm(town, a))[0]];
+  if (slot >= SLOTS) return [[...all].sort((a, b) => paperKm(town, a) - paperKm(town, b))[(slot - SLOTS) % Math.max(1, all.length)] ?? all[0]];
   // sem distância assim: a vizinha mais longe para a pequena, a mais perto para a bem pequena
   const S = [...N].sort((a, b) => paperKm(town, a) - paperKm(town, b));
   return [S[slot === 3 ? S.length - 1 : 0] ?? all[0]];
@@ -68,10 +74,11 @@ function lot(town: number, slot: number, n: number, g: number, from: number, to:
   const dest = L[Math.floor(R() * L.length)];
   // cada lugar tem as suas cargas: não aparecem duas iguais na lista
   const gold = slot === GOLD && n % 2 === 0;
-  const c = gold ? SPECIAL[Math.floor(R() * SPECIAL.length)] : bag[slot + SLOTS * Math.floor(R() * Math.ceil((bag.length - slot) / SLOTS))];
+  const c = gold ? SPECIAL[Math.floor(R() * SPECIAL.length)] : bag[(slot % SLOTS) + SLOTS * Math.floor(R() * Math.ceil((bag.length - (slot % SLOTS)) / SLOTS))];
   let job: Job = makeJob(seed, c, town, dest, R);
   if (STOPS_ON && slot < 2 && !gold && R() < 0.4) job = withStop(job, R);
   if (CREW_SLOTS.includes(slot)) job.crew = true;
+  if (slot >= SLOTS) job.pay = Math.round((job.pay * PAGA_JUNTO) / 50) * 50;
   if (gold) {
     job.gold = true;
     job.pay *= 2;
@@ -104,7 +111,7 @@ export function lotAt(town: number, slot: number, now: number, took: (key: strin
 /** frete pela chave (o servidor e quem entra na sala conferem com isto). Vale até 60 s depois do prazo */
 export function lotOf(town: number, key: string, now: number, took: (key: string) => number | undefined): Lot | null {
   const m = /^(\d)\.(\d{1,9})\.(\d)$/.exec(key);
-  if (!m || Number(m[1]) >= SLOTS) return null;
+  if (!m || Number(m[1]) >= VAGAS) return null;
   const [s, n, g] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const P = PERIOD[s];
   const off = (mix(town, s, 77) % (P * 10)) / 10;

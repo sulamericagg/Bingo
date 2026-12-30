@@ -43,7 +43,7 @@ export const CARGO: Record<Cargo, CargoDef> = {
   motor: { t: 24, pay: 1.55, color: 0x5d6b78, bed: 'prancha' },
   combustivel: { t: 28, pay: 1.62, color: 0x2a1d10, bed: 'tanque' },
   animais: { t: 6, pay: 1.38, color: 0xc98a4a, bed: 'prancha', model: 'animais' },
-  trator: { t: 19, pay: 1.4, color: 0x2f9b3f, bed: 'prancha', escort: 70, model: 'trator' },
+  trator: { t: 12, pay: 1.55, color: 0xc2431a, bed: 'prancha', escort: 70, model: 'trator' },
   escavadeira: { t: 30, pay: 1.45, color: 0xf0a51c, bed: 'prancha', escort: 70, model: 'escavadeira' },
   colheitadeira: { t: 26, pay: 1.5, color: 0xc8321e, bed: 'prancha', escort: 65, model: 'colheitadeira' },
   iate: { t: 28, pay: 1.6, color: 0xf4f7fa, bed: 'prancha', escort: 65, model: 'iate' },
