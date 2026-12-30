@@ -245,7 +245,7 @@
 .ot-incab .ot-gps{display:none}
 
 /* câmbio manual: o desenho das marchas */
-.ot-gate{position:absolute;right:calc(var(--edge-r,10px) + 48px);top:calc(var(--edge-t,8px) + 50px);width:228px;height:76px;border-radius:12px;background:rgba(14,16,20,.62);pointer-events:auto;touch-action:none}
+.ot-gate{position:absolute;right:calc(var(--edge-r,10px) + 62px);top:calc(var(--edge-t,8px) + 50px);width:228px;height:76px;border-radius:12px;background:rgba(14,16,20,.62);pointer-events:auto;touch-action:none}
 .ot-gate[hidden]{display:none!important}
 .ot-gate svg{position:absolute;inset:0;width:100%;height:100%}
 .ot-gate path{fill:none;stroke:rgba(255,255,255,.34);stroke-width:3;vector-effect:non-scaling-stroke;stroke-linecap:round}
@@ -254,7 +254,7 @@
 .ot-gate button.on{color:#22180a;text-shadow:none;background:radial-gradient(circle at 50% 50%,#ffcf4a 0 13px,transparent 14px)}
 .ot-gate button.no{animation:otNo .3s;color:#ff6a55}
 /* teste de gráfico: 30 s e volta sozinho */
-.ot-teste{position:fixed;left:50%;top:calc(var(--edge-t,8px) + 2px);z-index:90;display:flex;align-items:center;gap:8px;transform:translateX(-50%);padding:5px 6px 5px 12px;border-radius:12px;background:rgba(14,16,20,.9);color:#fff;font:700 14px/1.1 var(--font,'Fredoka',sans-serif);white-space:nowrap}
+.ot-teste{position:fixed;left:calc(50% + 70px);top:calc(var(--edge-t,8px) + 2px);z-index:90;display:flex;align-items:center;gap:8px;transform:translateX(-50%);padding:5px 6px 5px 12px;border-radius:12px;background:rgba(14,16,20,.9);color:#fff;font:700 14px/1.1 var(--font,'Fredoka',sans-serif);white-space:nowrap}
 .ot-teste b{min-width:1.4em;font-size:20px;color:#ffcf4a;font-variant-numeric:tabular-nums}
 .ot-teste button{min-height:38px;padding:0 13px;border:0;border-radius:9px;background:rgba(255,255,255,.16);color:#fff;font:inherit;cursor:pointer}
 .ot-teste button.go{background:#ffcf4a;color:#22180a}

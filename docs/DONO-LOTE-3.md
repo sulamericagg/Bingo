@@ -681,3 +681,8 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - [ ] **T215** configurações: tudo ali (gráfico, marcha auto/manual). Gráfico troca na hora, sem recarregar. TESTAR = 30 s com relógio, volta sozinho se travar/fechar/acabar; APLICAR = fica
 - [ ] **T216** preparar para PC e controle de Xbox/PlayStation
 - [ ] **T217** interação com amigos: roda de emotes (aperto de mão em dupla, chamar, acenar, joinha, dançar…), a pé e buzina/pisca no caminhão
+- [ ] **T218** ônibus com passageiros dentro; depois da batida descem e ficam no acostamento
+- [ ] **T219** música do dono na tela de início e menus em looping; várias faixas revezam
+- [ ] **T220** vídeos longos do dono revistos (30/12): galpão da chegada atravessado a 30 km/h, guincho/resgate/batedor sem corpo, campo sem segurar o caminhão, trevo sem função (refazer)
+- [ ] **T221** REGRA: todo modelo sorteia cor, roda, adesivo, carga, sujeira; pessoa sorteia roupa, corpo, cabelo. Vale para carros, frota, ônibus, passageiros
+- [ ] **T222** sombra dos veículos pintada direto no material do chão (não folha por cima), beira em degradê conforme a força do sol. 1.0.5: folha colada no chão + degradê pelo sol; pintar no material = próxima

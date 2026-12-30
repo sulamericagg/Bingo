@@ -27,6 +27,8 @@ export interface Gente {
   semBraco?: boolean;
   /** montado: pernas abertas para os lados da sela */
   montado?: boolean;
+  /** no banco: quadril em 0,93, joelho para a frente */
+  sentado?: boolean;
   /** inclina o corpo para a frente (rad) */
   curva?: number;
 }
@@ -59,6 +61,9 @@ export function pessoa(b: Mb, g: Gente): void {
     if (g.montado) {
       pe = [s * 0.42, 0.18, 0.08];
       jo = [s * 0.44, 0.58, 0.24];
+    } else if (g.sentado) {
+      pe = [s * 0.1, 0.5, 0.44];
+      jo = [s * 0.1, 0.93, 0.42];
     } else if (fase >= 0) {
       const a = (fase + (s > 0 ? 0 : 0.5)) * Math.PI * 2;
       const z = Math.sin(a) * 0.3;
@@ -67,11 +72,11 @@ export function pessoa(b: Mb, g: Gente): void {
       jo = [s * 0.1, 0.5 + y * 0.35, z * 0.45 + 0.05 + y * 0.6];
     }
     b.use(PANO, g.calca);
-    if (!g.saia || g.montado) b.tube([P(s * 0.09, 0.93, 0), P(...jo), P(pe[0], pe[1] + 0.05, pe[2])], 0.078 * k, seg, b.far ? 1 : 3);
+    if (!g.saia || g.montado || g.sentado) b.tube([P(s * 0.09, 0.93, 0), P(...jo), P(pe[0], pe[1] + 0.05, pe[2])], 0.078 * k, seg, b.far ? 1 : 3);
     else b.use(PELE, pele).tube([P(s * 0.09, 0.6, 0), P(pe[0], pe[1] + 0.05, pe[2])], 0.05 * k, seg, 1);
     b.use([0.7, 0, 0.1, 0.4], 0x33281f).box(0.1 * k, 0.1 * k, 0.25 * k, pe[0] * k, (pe[1] - 0.03) * k, (pe[2] + 0.05) * k, 0.03);
   }
-  if (g.saia && !g.montado) b.use(PANO, g.calca).loft([ring(P, 0.3, 0.21, 0.2, 8), ring(P, 0.62, 0.17, 0.16, 8), ring(P, 0.98, 0.13, 0.1, 8)], 50, true);
+  if (g.saia && !g.montado && !g.sentado) b.use(PANO, g.calca).loft([ring(P, 0.3, 0.21, 0.2, 8), ring(P, 0.62, 0.17, 0.16, 8), ring(P, 0.98, 0.13, 0.1, 8)], 50, true);
   // tronco
   b.use(PANO, g.camisa).loft([ring(P, 0.86, 0.155, 0.105, 10), ring(P, 1.02, 0.15, 0.1, 10), ring(P, 1.22, 0.175, 0.115, 10), ring(P, 1.38, 0.185, 0.105, 10), ring(P, 1.47, 0.1, 0.07, 10)], 60, true);
   if (g.colete) {

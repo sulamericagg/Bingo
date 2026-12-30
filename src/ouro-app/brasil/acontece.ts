@@ -676,7 +676,7 @@ export class Acontece {
     let g: { root: THREE.Object3D; wheels: THREE.Object3D[]; luz: { x: number; yf: number; zf: number; yr: number; zr: number } } | null = null;
     let nasceG: Generator<void, void> | null = null;
     const rampa: THREE.Mesh[] = [];
-    const corpo: Body = { s: 0, lat: 0, v: 0, fore: 5.4, aft: 5.4 };
+    const corpo: Body = { s: 0, lat: 0, v: 0, fore: 5.4, aft: 5.4, l0: 1.25 };
     let gs = s - f * 640;
     let gv = 21;
     let gl = sg * 1.9;

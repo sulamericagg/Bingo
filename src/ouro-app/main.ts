@@ -27,6 +27,7 @@ import { Abertura } from './abertura';
 import { vigia } from './erros';
 import { liga } from './servidor';
 import { ligaVideo } from './video';
+import { music } from '../audio/music';
 import { mapa } from '../games/ouro/mapa';
 import { desfazTeste } from '../games/ouro/teste-grafico';
 import { conteudo } from './troca/conteudo';
@@ -44,11 +45,13 @@ async function abre(): Promise<void> {
 function sai(): void {
   jogo?.saveNow?.();
   jogo?.pause?.();
+  music.pause();
   audio.suspend();
   persistNow();
 }
 function volta(): void {
   audio.resume();
+  music.resume();
   jogo?.resume?.();
 }
 /** primeira vez no aparelho: mede a GPU depois do filme, com a tela de carregamento (o jogo começa no nível certo) */
@@ -99,5 +102,6 @@ async function boot(): Promise<void> {
     await abre();
   }
   ab.sai();
+  if (!music.theme) music.play('menu');
 }
 void boot();

@@ -28,6 +28,8 @@ export interface Body {
   aft: number;
   /** quanto ocupa de lado além de um caminhão reto (atravessado na pista) */
   meia?: number;
+  /** meia-largura do corpo (padrão: carro) */
+  l0?: number;
 }
 /** caixa girada no chão: meio, rumo, meia-largura e meio-comprimento */
 export interface Quad { x: number; z: number; yaw: number; w: number; l: number }

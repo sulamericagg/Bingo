@@ -219,6 +219,7 @@ export class Ouro implements MiniGameHandle {
 
   /* ------------------------------ menu ------------------------------ */
   menu(): void {
+    music.play('menu');
     this.leave();
     this.menuEl?.destroy();
     const f = this.file;
@@ -677,6 +678,7 @@ export class Ouro implements MiniGameHandle {
     });
     this.office.open();
     this.stage = 'patio';
+    music.play('menu');
     this.wrap.dataset.st = 'patio';
     this.fit();
     await sh.open();
@@ -764,6 +766,9 @@ export class Ouro implements MiniGameHandle {
   }
   private set(s: Stage): void {
     this.stage = s;
+    // na estrada quem manda é o rádio do caminhão; no pátio e nas telas da empresa, a música do jogo
+    if (s === 'patio') music.play('menu');
+    else if (s === 'dirigir' && !this.radio) music.play(null);
     if (this.drive) this.drive.espelha = s === 'dirigir';
     this.hud?.set(s);
     this.wrap.dataset.st = s;

@@ -4,6 +4,7 @@
  *  Três níveis: de perto (salão, painel, degraus, porta que abre, motor), médio até 60 m, silhueta depois; troca pontilhada.
  *  Quem monta cena usa `Onibus.porta(k)`, `alerta(liga)`, `motor(k)`, `degraus` e `corredor` (pontos no referencial do ônibus).
  * ============================================================ */
+import { lotacao } from './passageiros';
 import * as THREE from 'three';
 import { driver } from '../model/cabin';
 import { hull } from '../model/hull';
@@ -661,6 +662,14 @@ export function monta(T: Tipo, id = 0): Onibus {
   const pisca = pb.build()[0] as THREE.Mesh;
   pisca.visible = false;
   root.add(pisca);
+  // gente sentada: a mesma conta das poltronas
+  {
+    const [q0] = M.porta;
+    const q2: [number, number] | null = T === 'urbano' ? [-1.3, -0.2] : null;
+    const l: [number, number, number][] = [];
+    for (let z = T === 'escolar' ? q0 - 0.35 : q0 - 0.55; z > M.sil[0][0] + 1.6; z -= 0.8) for (const x of T === 'escolar' ? [0.72, 0.3, -0.72, -0.3] : [0.92, 0.47, -0.92, -0.47]) if (!(q2 && x < 0 && z > q2[0] - 0.3 && z < q2[1] + 0.3)) l.push([x, M.piso, z]);
+    root.add(lotacao(l, id));
+  }
   const wheels: THREE.Object3D[] = [];
   for (const s of [1, -1]) M.eixos.forEach((z, k) => {
     const w = k ? 0.5 : 0.28;

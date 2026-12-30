@@ -307,7 +307,7 @@ export class Rig {
     if (contra) a -= Math.sign(this.v) * Math.min(2.4, av / dt);
     // fora da pista: grama segura
     this.offroad = road.pad?.(this.s, this.lat) ? 0 : Math.max(0, Math.abs(this.lat) - this.road.half - 0.6);
-    if (this.offroad > 0) a -= Math.sign(this.v) * (this.free ? Math.min(1, av) * Math.min(0.9, 0.25 + this.offroad * 0.12) : Math.min(4, this.offroad * 1.2));
+    if (this.offroad > 0) a -= Math.sign(this.v) * (this.free ? Math.min(1, av) * (Math.min(0.9, 0.25 + this.offroad * 0.12) + Math.max(0, av - 6) * 0.2 * Math.min(1, this.offroad / 2.5)) : Math.min(4, this.offroad * 1.2));
     // segura parado sem pedal (ladeira não arrasta o caminhão)
     // em neutro não há nada segurando: na ladeira ele desce (banguela)
     if ((gas < 0.05 || inp.sel === 0) && brake < 0.05 && Math.abs(this.v) < 0.6 && inp.cruise <= 0 && !(inp.sel === 0 && Math.abs(grade) > 0.012)) {

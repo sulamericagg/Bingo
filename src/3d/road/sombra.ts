@@ -1,7 +1,7 @@
 /* ============================================================
  *  SOMBRA DO SOL NO CHÃO — sem mapa de sombra, em todo nível de aparelho: cada copa, tronco, poste, casa e veículo
  *  deita no chão a mancha que o sol daquela hora faria. Uma chamada de desenho por lista.
- *  A mancha é puxada um palmo na direção da câmera: não some dentro da lombada nem pisca com o capim.
+ *  A mancha é puxada na direção da câmera (de longe um palmo, de perto dois dedos): não some dentro da lombada nem pisca com o capim.
  * ============================================================ */
 import * as THREE from 'three';
 import type { SkyLight } from '../gfx/sky';
@@ -17,7 +17,7 @@ const usam = new Set<Sombra>();
 function material(): THREE.ShaderMaterial {
   return (mat ??= new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uK: { value: 0.6 } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uK: { value: 0.6 }, uM: { value: 0.55 } }]),
     vertexShader: `attribute vec4 aK; varying vec2 vP; varying vec4 vK; varying vec2 vW; varying vec2 vS;
 #include <fog_pars_vertex>
 void main() {
@@ -29,11 +29,13 @@ void main() {
   float d = length(mvPosition.xyz);
   // de raspão, meio palmo de lombada esconde metros de sombra: quanto mais deitado o olhar, mais ela vem para a frente
   float alto = max(cameraPosition.y - w.y, 0.6);
-  mvPosition.xyz *= 1.0 - min(0.32 / alto + 0.3 / max(d, 0.1), 0.2);
+  // de perto quase nada: puxada demais, a mancha aparecia na frente do pneu e cortava a roda ao meio
+  float vem = mix(aK.x > 0.5 ? 0.035 : 0.09, 0.32, clamp((d - 14.0) / 90.0, 0.0, 1.0));
+  mvPosition.xyz *= 1.0 - min(vem / alto + 0.06 / max(d, 0.1), 0.2);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`,
-    fragmentShader: `uniform float uK; varying vec2 vP; varying vec4 vK; varying vec2 vW; varying vec2 vS;
+    fragmentShader: `uniform float uK, uM; varying vec2 vP; varying vec4 vK; varying vec2 vW; varying vec2 vS;
 #include <fog_pars_fragment>
 float h2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float ns(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -49,7 +51,7 @@ void main() {
     vec2 m = vS * 0.5; vec2 q = abs(vP) * vS;
     float r = min(m.x, m.y) * 0.62;
     float e = length(max(q - m + r, 0.0)) - r;
-    a = 1.0 - smoothstep(-min(0.55, m.x * 0.7), 0.0, e);
+    a = 1.0 - smoothstep(-min(uM, m.x * 0.85), 0.0, e);
   } else a = (1.0 - smoothstep(0.45, 1.0, abs(vP.x) * 2.0)) * (1.0 - smoothstep(0.3, 0.5, vP.y));
   a *= vK.y * uK;
   #ifdef USE_FOG
@@ -126,6 +128,8 @@ export function solDe(L: SkyLight, a: Sol): Sol {
   const dx = h > 1e-4 ? (-L.dir.x / h) * l : 0;
   const dz = h > 1e-4 ? (-L.dir.z / h) * l : 0;
   material().uniforms.uK.value = 0.68 * Math.max(0, Math.min(1, L.dir.y * 7)) * (1 - 0.72 * L.night) * (0.25 + 0.75 * L.sunVis);
+  // sol forte marca a beira; nublado e fim de tarde espalham
+  material().uniforms.uM.value = 1.15 - 0.75 * L.sunVis * Math.min(1, L.dir.y * 3);
   if (a.key && Math.hypot(dx - a.dx, dz - a.dz) < 0.05) return a;
   return { dx, dz, yaw: Math.atan2(dx, dz), l, key: a.key + 1 };
 }

@@ -62,6 +62,7 @@ import { Tachas } from '../../3d/road/tachas';
 import { disposeGlass, glassCapture } from '../../3d/gfx';
 import { Radars } from '../../3d/road/radar';
 import type { Box } from '../../3d/road/solids';
+import { Descida } from '../../3d/road/passageiros';
 import { BackCam } from '../../3d/vehicle/backcam';
 import { Tailing } from '../../3d/road/escort';
 import { Pilot } from '../../3d/road/pilot';
@@ -413,6 +414,15 @@ export class Drive {
     this.solto = new Solto(this.group);
     this.choque = new Choque(road, rig, this.traffic, () => [this.haul.body ? 0.4 - this.cartRear : 1.2, 0.4 - this.cartRear]);
     this.choque.onBate = (p) => this.smash(p);
+    this.descida?.dispose();
+    this.descida = new Descida(this.group, road, (x, z) => this.choque.tapa(x, z));
+    this.choque.fixos = () => {
+      const l = this.duros;
+      l.length = 0;
+      l.push(...this.traffic.corpos);
+      if (this.escort) l.push(this.escort.body, this.pilot!.body);
+      return l;
+    };
     const toca = { nx: 0, nz: 0, d: 0 };
     this.traffic.ocupado = (s, lat, r) => {
       if (Math.abs(s - rig.s) > 80) return false;
@@ -507,7 +517,10 @@ export class Drive {
     return Math.abs(this.rig.v) * 3.6;
   }
   private limitAt(s: number): number {
-    return this.via ? this.via.limite(s) : limitAt(this.road, s);
+    const l = this.via ? this.via.limite(s) : limitAt(this.road, s);
+    // chegando ao pátio a placa manda reduzir aos poucos
+    const d = this.road.L - 92 - s;
+    return d < 0 ? Math.min(l, 40) : d < 200 ? Math.min(l, 40) : d < 450 ? Math.min(l, 60) : l;
   }
   /** o que falta: no mapa grande, os quilômetros da placa */
   get leftKm(): number {
@@ -583,6 +596,7 @@ export class Drive {
       // depois do pátio de chegada a rua acaba: para macio
       const room = this.road.L + 160 - rig.s;
       if (rig.v > 0 && room < 40) rig.v = Math.min(rig.v, Math.max(0, room * 0.35));
+      this.encosta(h);
       this.cars(h);
       this.derruba(h);
     });
@@ -838,6 +852,7 @@ export class Drive {
     const l = this.leak;
     this.spill.step(dt);
     this.solto.passo(dt);
+    this.descida.passo(dt, this.rig.s, this.camera.position);
     if (l[0] <= 0 || (l[1] -= dt) > 0) return;
     l[0]--;
     l[1] = this.haul.tank ? 0.3 : 0.14;
@@ -937,6 +952,7 @@ export class Drive {
       this.solto.cai(r, 1.42, vai, r.position.y);
       c.car.escada.visible = false;
     }
+    this.descida.bateu(c, dv);
     this.traffic.smash(c, dv, side);
   }
 
@@ -976,6 +992,19 @@ export class Drive {
     b[1].v = rig.coupled ? rig.v : 0;
     b[1].fore = u.len;
     b[1].aft = this.haul.body ? 0.4 - this.cartRear : 2.2;
+  }
+  private descida!: Descida;
+  private duros: Body[] = [];
+  /** chegada: o caminhão reduz sozinho até a vaga e não passa por dentro do galpão. `dt` curto, freada macia */
+  private encosta(h: number): void {
+    const { rig, road } = this;
+    if (!rig.coupled || this.load <= 0 || rig.v <= 0 || rig.s < road.L - 330) return;
+    const porta = road.L - 92;
+    const PATIO = 25 / 3.6;
+    let max = PATIO;
+    if (rig.s < porta) max = Math.sqrt(PATIO * PATIO + 2 * 1.5 * (porta - rig.s));
+    else if (Math.abs(rig.lat + HALF + BAY.lat) < 5) max = Math.min(PATIO, 0.25 + Math.sqrt(2 * 0.9 * Math.max(0, road.L + BAY.along + 9 - rig.s)));
+    if (rig.v > max) rig.v = Math.max(max, rig.v - 3.4 * h);
   }
   /** trânsito e batida: macia, sempre com limite de tranco */
   private cars(h: number): void {
@@ -1213,7 +1242,7 @@ export class Drive {
     const put = (x: number, y: number, z: number, yaw: number, pitch: number, w: number, l: number, fwd: number) => {
       if (n >= im.instanceMatrix.count) return;
       _q.setFromEuler(_e.set(pitch, yaw, 0, 'YXZ'));
-      _v.set(0, 0.1, fwd).applyQuaternion(_q);
+      _v.set(0, 0.05, fwd).applyQuaternion(_q);
       im.setMatrixAt(n++, _m.compose(_v.set(x + _v.x, y + _v.y, z + _v.z), _q, _v2.set(w, 1, l)));
     };
     // no mapa grande a sombra é a do sol, deitada para o lado certo

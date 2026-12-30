@@ -27,6 +27,46 @@ export class Choque {
   private fatias: Body[] = [];
   private calado = 0;
   onBate: ((p: Pancada) => void) | null = null;
+  /** guincho, resgate e batedor: não saem do lugar, quem para é o caminhão */
+  fixos: () => readonly Body[] = () => [];
+  private fundos = new WeakMap<Body, number>();
+  private firme(): void {
+    const { rig } = this;
+    for (const b of this.fixos()) {
+      if (Math.abs(b.s - rig.s) > 48) continue;
+      this.road.sample(b.s, O);
+      const x = O[0] + Math.cos(O[3]) * b.lat;
+      const z = O[2] - Math.sin(O[3]) * b.lat;
+      let pior = 0;
+      for (const u of this.corpos) {
+        const q: Quad = { x, z, yaw: O[3], w: b.l0 ?? 1.05, l: (b.fore + b.aft) / 2 };
+        const d = fundo(u, q, N);
+        if (d <= pior) continue;
+        pior = d;
+        // já estava dentro (veio por cima dele): deixa sair, não deixa entrar mais
+        if (d <= (this.fundos.get(b) ?? 0) + 0.002) continue;
+        const fu = N.x * Math.sin(u.yaw) + N.z * Math.cos(u.yaw);
+        const dv = Math.abs((u.i >= 0 && !rig.coupled ? 0 : rig.v) - b.v);
+        if (dv > 1 && this.calado <= 0) {
+          this.calado = 1.2;
+          const dx = x - u.x;
+          const dz = z - u.z;
+          rig.onBump?.({ v: dv * Math.max(0.15, Math.abs(fu)), body: u.i, x: Math.max(-1, Math.min(1, (dx * Math.cos(u.yaw) - dz * Math.sin(u.yaw)) / 1.27)), z: Math.max(-u.l, Math.min(u.l, dx * Math.sin(u.yaw) + dz * Math.cos(u.yaw))) + (u.fore - u.aft) / 2 });
+        }
+        if (Math.abs(fu) < 0.35 && d < 0.3 && u.i < 0) {
+          rig.tr.x -= N.x * d;
+          rig.tr.z -= N.z * d;
+          rig.v *= 0.98;
+        } else {
+          rig.back();
+          // o da frente andando: encosta e segue na velocidade dele
+          rig.v = b.v * rig.v > 0 && Math.abs(b.v) < Math.abs(rig.v) ? b.v * 0.9 : 0;
+        }
+        this.arruma();
+      }
+      this.fundos.set(b, pior);
+    }
+  }
   constructor(private road: Road, private rig: Rig, private tr: Traffic, /** até onde vai para trás do eixo: cavalo (ou caminhão inteiro) e carreta */ private aft: () => [number, number]) {
     tr.barra = (c, s, off, skew) => this.pega(c, s, off, skew);
     tr.onToca = (c) => this.toca(c);
@@ -92,6 +132,14 @@ export class Choque {
     for (const u of this.corpos) d = Math.max(d, fundo(u, q, N));
     return d;
   }
+  /** tem caminhão a menos de 0,7 m deste ponto do mundo? */
+  tapa(x: number, z: number): boolean {
+    return this.corpos.some((u) => {
+      const dx = x - u.x;
+      const dz = z - u.z;
+      return Math.abs(dx * Math.cos(u.yaw) - dz * Math.sin(u.yaw)) < u.w + 0.7 && Math.abs(dx * Math.sin(u.yaw) + dz * Math.cos(u.yaw)) < u.l + 0.7;
+    });
+  }
   /** o carro é que veio em cima do caminhão */
   private toca(c: One): void {
     if (this.calado > 0) return;
@@ -121,6 +169,7 @@ export class Choque {
     const { rig, tr } = this;
     this.calado -= h;
     this.arruma();
+    this.firme();
     for (const c of tr.cars) {
       if (Math.abs(c.s - rig.s) > 48) continue;
       for (const u of this.corpos) {
