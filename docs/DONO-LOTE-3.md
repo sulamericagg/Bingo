@@ -686,3 +686,9 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - [ ] **T220** vídeos longos do dono revistos (30/12): galpão da chegada atravessado a 30 km/h, guincho/resgate/batedor sem corpo, campo sem segurar o caminhão, trevo sem função (refazer)
 - [ ] **T221** REGRA: todo modelo sorteia cor, roda, adesivo, carga, sujeira; pessoa sorteia roupa, corpo, cabelo. Vale para carros, frota, ônibus, passageiros
 - [ ] **T222** sombra dos veículos pintada direto no material do chão (não folha por cima), beira em degradê conforme a força do sol. 1.0.5: folha colada no chão + degradê pelo sol; pintar no material = próxima
+- [ ] **T223** trevos de verdade: traçado real das alças por cidade (OpenStreetMap, crédito ODbL), no lugar da rotatória igual para todas
+- [ ] **T224** corpo x mureta/defesa: nenhum veículo atravessa (ônibus com a traseira para fora da ponte); amassado no ônibus dos dois lados da batida; concreto da ponte com textura de verdade
+- [ ] **T225** configurações em abas (Jogo, Direção, Câmera, Gráficos, Som, Controles, Interface, Online), com todas as principais que os simuladores de caminhão têm, mesmo formato de lista: nome à esquerda, controle à direita, explicação embaixo
+- [ ] **T212b** frota: brasileiros são a base (bicudo antigo, cara-chata, 113, toco, truck, bitruck, 3/4), MAS também americanos de bico: "é pra ter de tudo e mais um pouco"
+- [ ] **T226** trânsito com variedade: caminhões de vários modelos e cargas, vans, furgões, picapes, carretas, tudo com cor e detalhe sorteado (T221)
+- [ ] **T227** relevo (normal map) em tudo: auditoria por material, do que tem ao que falta

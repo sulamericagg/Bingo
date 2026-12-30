@@ -8,6 +8,7 @@
  * ============================================================ */
 import * as THREE from 'three';
 import { solidMat } from '../model/mats';
+import foto from './concreto.webp';
 import { type Bridge, HALF, RIVER_Y, type Road } from './road';
 
 const O = [0, 0, 0, 0, 0];
@@ -54,6 +55,16 @@ export function marcaPonte(road: Road, g: THREE.BufferGeometry, sA: number, sB: 
   g.setAttribute('aPonte', new THREE.BufferAttribute(A, 4));
 }
 
+/** concreto de verdade, fotografado (Poly Haven, CC0): R = tom, GB = relevo. Repete a cada 2,6 m */
+let concreto: THREE.Texture | null = null;
+const uConcreto: { value: THREE.Texture | null } = { value: null };
+function pegaConcreto(): void {
+  if (concreto) return;
+  concreto = new THREE.TextureLoader().load(foto);
+  concreto.wrapS = concreto.wrapT = THREE.RepeatWrapping;
+  concreto.anisotropy = 4;
+  uConcreto.value = concreto;
+}
 const SUJA = `
   if (vPo.w > 0.5) {
     float sd = vPo.w;
@@ -69,8 +80,16 @@ const SUJA = `
     float topo = smoothstep(0.86, 0.5, y) * smoothstep(-3.4, 0.2, y);
     float esc = smoothstep(0.5, 0.78, fio + 0.3 * smoothstep(1.0, 0.0, dr)) * topo;
     vec3 c = diffuseColor.rgb;
-    c *= mix(1.0, 0.72 + 0.5 * gr, idade * (1.0 - cano));
-    c = mix(c, c * vec3(0.3, 0.29, 0.27), esc * 0.8 * idade * (1.0 - cano));
+    // duas leituras em tamanhos diferentes: a repetição não aparece
+    vec2 uv = q / 2.6;
+    vec3 f1 = texture2D(uConcreto, uv).rgb;
+    vec3 f2 = texture2D(uConcreto, uv.yx * 0.37 + 0.31).rgb;
+    float tom = (f1.r - 0.5) * 1.15 + (f2.r - 0.5) * 0.7;
+    c = mix(c * vec3(0.86, 0.85, 0.83), vec3(0.40, 0.385, 0.355), 0.35);
+    c *= mix(1.0, (0.84 + 0.28 * gr) * (1.0 + tom), 1.0 - cano);
+    // escorrido fino, quebrado pela textura: mancha, não risco pintado
+    esc *= smoothstep(-0.32, 0.22, 0.12 - tom) * (0.35 + 0.65 * smoothstep(0.35, 0.75, pn(vec2(q.x * 0.23 + sd, 4.0))));
+    c = mix(c, c * vec3(0.5, 0.48, 0.45), esc * 0.7 * idade * (1.0 - cano));
     // remendo: cimento mais claro, com a beira gasta
     vec2 ce = vec2(floor(q.x / 3.7), floor((y + 0.3) / 0.8));
     vec2 fr = vec2(fract(q.x / 3.7) * 3.7, fract((y + 0.3) / 0.8) * 0.8);
@@ -88,6 +107,20 @@ const SUJA = `
     c = mix(c, vec3(0.36, 0.33, 0.26), smoothstep(0.16, 0.0, abs(w - 1.5 + onda * 0.5)) * 0.35);
     c *= 1.0 - 0.62 * smoothstep(0.5, 0.12, w + onda * 0.35);
     diffuseColor.rgb = c;
+    // relevo da foto: o eixo do comprimento sai da própria tela
+    vec2 rel = (f1.gb - 0.5) * 1.5 * (1.0 - cano);
+    vec3 e1 = dFdx(vPo.xyz);
+    vec3 e2 = dFdy(vPo.xyz);
+    vec3 v1 = dFdx(-vViewPosition);
+    vec3 v2 = dFdy(-vViewPosition);
+    vec2 u1 = vec2(e1.z + e1.y * 0.9, e1.x);
+    vec2 u2 = vec2(e2.z + e2.y * 0.9, e2.x);
+    float dt = u1.x * u2.y - u2.x * u1.y;
+    if (abs(dt) > 1e-9) {
+      vec3 tx = normalize((v1 * u2.y - v2 * u1.y) * sign(dt));
+      vec3 ty = normalize((v2 * u1.x - v1 * u2.x) * sign(dt));
+      normal = normalize(normal + tx * rel.x + ty * rel.y);
+    }
   }
 `;
 let velha: { base: THREE.Material; m: THREE.Material } | null = null;
@@ -96,12 +129,15 @@ export function pontVelha(): THREE.Material {
   const base = solidMat();
   if (velha?.base === base) return velha.m;
   const m = base.clone();
+  pegaConcreto();
   m.onBeforeCompile = (sh, r) => {
     base.onBeforeCompile.call(m, sh, r);
+    sh.uniforms.uConcreto = uConcreto;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aPonte; varying vec4 vPo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPo = aPonte;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform sampler2D uConcreto;
 varying vec4 vPo;
 float ph(vec2 p) { vec3 k = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); k += dot(k, k.yzx + 33.33); return fract((k.x + k.y) * k.z); }
 float pn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -110,7 +146,7 @@ float pn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     for (const k of ['#include <lights_physical_fragment>', '#include <lights_lambert_fragment>', '#include <lights_phong_fragment>'])
       sh.fragmentShader = sh.fragmentShader.replace(k, SUJA + k);
   };
-  m.customProgramCacheKey = () => base.customProgramCacheKey() + '_pontVelha1';
+  m.customProgramCacheKey = () => base.customProgramCacheKey() + '_pontVelha2';
   velha = { base, m };
   return m;
 }

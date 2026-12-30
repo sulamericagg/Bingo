@@ -15,7 +15,7 @@ import { retroU } from '../../3d/road/retro';
 import { HALF, type Road } from '../../3d/road/road';
 import { TAIL, TailStop } from '../../3d/road/tailstop';
 import { Choque, type Pancada } from '../../3d/road/choque';
-import { LANE_W, meia, Traffic, type Body } from '../../3d/road/traffic';
+import { LANE_W, meia, Traffic, type Body, type One } from '../../3d/road/traffic';
 import { RoadWorld } from '../../3d/road/world';
 import { buildHauler, type Hauler } from '../../3d/vehicle/custom/hauler';
 import { pendura } from '../../3d/vehicle/kit/cozinha';
@@ -414,6 +414,7 @@ export class Drive {
     this.solto = new Solto(this.group);
     this.choque = new Choque(road, rig, this.traffic, () => [this.haul.body ? 0.4 - this.cartRear : 1.2, 0.4 - this.cartRear]);
     this.choque.onBate = (p) => this.smash(p);
+    this.traffic.onParede = (c, x, z, v) => this.raspa(c, x, z, v);
     this.descida?.dispose();
     this.descida = new Descida(this.group, road, (x, z) => this.choque.tapa(x, z));
     this.choque.fixos = () => {
@@ -924,6 +925,21 @@ export class Drive {
       this.dents[1].reset();
     } else this.wreck.set(this.rig.dmg);
   }
+  private raspaT = new WeakMap<One, number>();
+  /** o batido varreu até a mureta: amassa a ponta que pegou e solta faísca */
+  private raspa(c: One, x: number, z: number, v: number): void {
+    const t = performance.now();
+    if (v < 0.9 || t - (this.raspaT.get(c) ?? -1e9) < 700) return;
+    this.raspaT.set(c, t);
+    const lat = -c.way * LANE_W + c.off + z * Math.sin(c.skew) + x * Math.cos(c.skew);
+    this.road.sample(c.s + z * Math.cos(c.skew) - x * Math.sin(c.skew), O);
+    const [sn, cs] = [Math.sin(O[3]), Math.cos(O[3])];
+    const ld = Math.sign(lat);
+    _v.set(O[0] + cs * lat, c.car.root.position.y + 0.75, O[2] - sn * lat);
+    _v2.set(-cs * ld, 0, sn * ld);
+    c.dents.hit(_v, _v2, Math.min(0.9, 0.2 + v / 9), c.len > 8 ? 1.25 : 1);
+    if (c.dents.quebrou) this.solto.vidro(_v, new THREE.Vector3(0, 0, 0), 12, c.car.root.position.y);
+  }
   /** bateu num carro: ele amassa e vai parar no acostamento; o caminhão amassa menos */
   private smash({ c, body, x, z, dv }: Pancada): void {
     if (dv < 1.5 || this.hitT > 0) return void (dv < 1.5 && this.traffic.buzina(c, true));
@@ -944,7 +960,7 @@ export class Drive {
     if (!_v2.x) _v2.z = -Math.sign(_v.z || 1);
     c.marca3 = [_v.clone(), _v2.clone(), k];
     const em = r.localToWorld(_v.clone());
-    c.dents.hit(em, _v2.transformDirection(r.matrixWorld), k);
+    c.dents.hit(em, _v2.transformDirection(r.matrixWorld), k, c.len > 8 ? 1.35 : 1);
     // vidro quebra e cai em cacos; a escada do Uno se solta do teto
     const vai = new THREE.Vector3(0, 0, c.v).transformDirection(r.matrixWorld).multiplyScalar(c.v);
     if (c.dents.quebrou) this.solto.vidro(em, vai, Math.min(46, 14 + Math.round(k * 40)), r.position.y);

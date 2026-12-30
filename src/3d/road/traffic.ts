@@ -302,8 +302,28 @@ export class Traffic {
     for (const o of this.cars) if (o !== c && !o.foi && Math.abs(o.s - s) < (o.len + c.len) / 2 + 2) d = Math.max(d, fundo(a, caixa(o, o.s, o.off, o.skew), NN));
     for (const b of this.corpos) if (Math.abs(b.s - s) < b.fore + b.aft + c.len) d = Math.max(d, fundo(a, { x: b.lat, z: b.s + (b.fore - b.aft) / 2, yaw: 0, w: 1.27, l: (b.fore + b.aft) / 2 }, NN));
     if (eu && this.barra) d = Math.max(d, this.barra(c, s, off, skew));
+    if (c.hurt) d = Math.max(d, this.parede(c, s, off, skew));
     return d;
   }
+  /** quanto as quatro pontas do carro passariam da mureta ou da defesa; `quina` = qual ponta (z, + na frente da pista) */
+  parede(c: One, s: number, off: number, skew: number): number {
+    const lat = -c.way * LANE_W + off;
+    const m = meia(c);
+    const l = c.len / 2;
+    const [sn, cs] = [Math.sin(skew), Math.cos(skew)];
+    let d = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = i & 1 ? l : -l;
+      const b = i & 2 ? m : -m;
+      const x = lat + a * sn + b * cs;
+      const p = this.road.wall(s + a * cs - b * sn, x);
+      if (p > 0 && Math.abs(x) - p > d) (d = Math.abs(x) - p), (this.quina = [b, a]);
+    }
+    return d;
+  }
+  private quina: [number, number] = [0, 0];
+  /** encostou na mureta: ponta que pegou [x, z] no corpo alinhado com a pista, e a velocidade da raspada */
+  onParede: ((c: One, x: number, z: number, v: number) => void) | null = null;
   /** anda até onde cabe: inteiro, só para a frente, só para o lado, ou fica */
   private mexe(c: One, s: number, off: number, skew: number): void {
     const n = this.aperto(c, s, off, skew);
@@ -334,6 +354,8 @@ export class Traffic {
     const lat = -c.way * LANE_W + off;
     const w = this.road.wall(c.s, lat);
     if (w > 0 && Math.abs(lat) + meia(c) > w && Math.abs(lat) > Math.abs(this.lat(c))) return false;
+    const pd = this.parede(c, c.s + ds, off, c.skew);
+    if (pd > 0 && pd >= this.parede(c, c.s, c.off, c.skew)) return false;
     const n = this.aperto(c, c.s + ds, off, c.skew, false);
     if (n > 0 && n >= this.aperto(c, c.s, c.off, c.skew, false)) return false;
     c.s += ds;
@@ -415,6 +437,18 @@ export class Traffic {
         const p = road.wall(c.s, lat);
         const m = Math.min(p > 0 ? p : 9.5, 9.5) - meia(c);
         if (Math.abs(lat) > m && lat * c.vo > 0) c.vo *= -0.2;
+        // a ponta que varre bate na mureta: conta a batida, volta um pouco e gira para ficar ao comprido
+        const off1 = c.off + c.vo * dt;
+        const pd = this.parede(c, c.s + c.v * w * dt, off1, c.skew + c.vk * dt);
+        if (pd > 0) {
+          const [qx, qz] = this.quina;
+          const ld = Math.sign(-w * LANE_W + off1 + qz * Math.sin(c.skew));
+          const vem = (c.vo + c.vk * qz * Math.cos(c.skew)) * ld;
+          this.onParede?.(c, qx, qz, Math.hypot(Math.max(0, vem), c.v * 0.35));
+          if (c.vo * ld > 0) c.vo *= -0.15;
+          if (vem > 0) c.vk *= -0.2;
+          c.off -= ld * Math.min(pd, 0.06);
+        }
         this.mexe(c, c.s + c.v * w * dt, c.off + c.vo * dt, c.skew + c.vk * dt);
         c.spin += (c.v / c.car.r) * dt;
         c.roll *= f;

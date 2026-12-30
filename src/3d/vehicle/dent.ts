@@ -12,6 +12,7 @@ const _m = new THREE.Matrix4();
 const _s = new THREE.Vector3();
 /** o quanto um ponto pode sair do lugar (m) */
 const MAX = 0.5;
+const MAX_T = 0.85;
 interface Skin {
   m: THREE.Mesh;
   /** posições e normais de fábrica (só depois da primeira pancada) */
@@ -20,7 +21,13 @@ interface Skin {
   /** vidro: nunca entorta. Quebra (some o pedaço) ou fica como está; aqui a lista de triângulos de fábrica */
   vidro: boolean;
   ix: ArrayLike<number> | null;
+  /** desgaste de fábrica: onde amassa a tinta sai */
+  tinta: ArrayLike<number> | null;
+  /** chapa lisa que ganhou pontos onde bateu: a de fábrica, para a oficina */
+  liso: { a: Record<string, THREE.BufferAttribute>; ix: THREE.BufferAttribute | null } | null;
 }
+/** até quantos triângulos novos por peça */
+const NOVOS = 5200;
 export class Dents {
   private list: Skin[] = [];
   /** `estilhaca`: o vidro perto da pancada quebra e some (carros do trânsito) */
@@ -28,7 +35,7 @@ export class Dents {
     const walk = (o: THREE.Object3D) => {
       if (skip(o)) return;
       const m = o as THREE.Mesh;
-      if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && m.geometry.attributes.normal) this.list.push({ m, p: null, n: null, ix: null, vidro: m.renderOrder === 1 && (m.material as THREE.Material).transparent === true });
+      if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && m.geometry.attributes.normal) this.list.push({ m, p: null, n: null, ix: null, tinta: null, liso: null, vidro: m.renderOrder === 1 && (m.material as THREE.Material).transparent === true });
       o.children.forEach(walk);
     };
     walk(root);
@@ -52,12 +59,88 @@ export class Dents {
     if (n) ix.needsUpdate = true;
     return n;
   }
+  /**
+   *  Lateral de ônibus e baú é uma chapa só, com pontos nas pontas: não tinha o que entortar. Reparte os triângulos em volta
+   *  da pancada. Quem decide é a aresta (comprida e perto), igual para os dois vizinhos: não abre fresta.
+   */
+  private refina(s: Skin, r: number): void {
+    const g = s.m.geometry;
+    if (g.groups.length > 1) return;
+    const nomes = Object.keys(g.attributes).filter((k) => !(g.attributes[k] as unknown as THREE.InstancedBufferAttribute).isInstancedBufferAttribute);
+    if (nomes.some((k) => (g.attributes[k] as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute)) return;
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const lim = (r / 6) ** 2;
+    const dados = nomes.map((k) => { const a = g.attributes[k] as THREE.BufferAttribute; return { k, a, n: a.itemSize, v: Array.from(a.array) as number[] }; });
+    if (s.p) dados.push({ k: '#p', a: pos, n: 3, v: Array.from(s.p) }, { k: '#n', a: pos, n: 3, v: Array.from(s.n!) });
+    const P = dados[nomes.indexOf('position')].v;
+    let T: number[] = g.index ? Array.from(g.index.array) : Array.from({ length: pos.count }, (_, i) => i);
+    const T0 = T.length;
+    let nv = pos.count;
+    for (let volta = 0; volta < 7 && T.length - T0 < NOVOS * 3; volta++) {
+      const meio = new Map<number, number>();
+      const corta = (a: number, b: number): number => {
+        const [i, j] = a < b ? [a, b] : [b, a];
+        const c = i * 1048576 + j;
+        const ja = meio.get(c);
+        if (ja !== undefined) return ja;
+        const [ax, ay, az] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+        const [ex, ey, ez] = [P[j * 3] - ax, P[j * 3 + 1] - ay, P[j * 3 + 2] - az];
+        const l = ex * ex + ey * ey + ez * ez;
+        let q = -1;
+        if (l > lim) {
+          const t = Math.max(0, Math.min(1, ((_p.x - ax) * ex + (_p.y - ay) * ey + (_p.z - az) * ez) / l));
+          if ((ax + ex * t - _p.x) ** 2 + (ay + ey * t - _p.y) ** 2 + (az + ez * t - _p.z) ** 2 < r * r) {
+            q = nv++;
+            for (const d of dados) for (let e = 0; e < d.n; e++) d.v.push((d.v[i * d.n + e] + d.v[j * d.n + e]) / 2);
+          }
+        }
+        meio.set(c, q);
+        return q;
+      };
+      const N: number[] = [];
+      let mudou = false;
+      for (let i = 0; i < T.length; i += 3) {
+        const [a, b, c] = [T[i], T[i + 1], T[i + 2]];
+        if (a === b || b === c || a === c) { N.push(a, b, c); continue; }
+        const [ab, bc, ca] = [corta(a, b), corta(b, c), corta(c, a)];
+        const n = +(ab >= 0) + +(bc >= 0) + +(ca >= 0);
+        if (!n) { N.push(a, b, c); continue; }
+        mudou = true;
+        if (n === 3) N.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+        else if (n === 1) {
+          if (ab >= 0) N.push(a, ab, c, ab, b, c);
+          else if (bc >= 0) N.push(b, bc, a, bc, c, a);
+          else N.push(c, ca, b, ca, a, b);
+        } else if (ab < 0) N.push(c, ca, bc, ca, a, bc, a, b, bc);
+        else if (bc < 0) N.push(a, ab, ca, ab, b, ca, b, c, ca);
+        else N.push(b, bc, ab, bc, c, ab, c, a, ab);
+      }
+      T = N;
+      if (!mudou) break;
+    }
+    if (nv === pos.count) return;
+    if (!s.liso && s.p) {
+      // já estava amassada: o que se guarda para a oficina é a chapa de fábrica
+      (pos.array as Float32Array).set(s.p);
+      ((g.attributes.normal as THREE.BufferAttribute).array as Float32Array).set(s.n!);
+      if (s.tinta) ((g.attributes.aM as THREE.BufferAttribute).array as Uint8Array).set(s.tinta);
+    }
+    s.liso ??= { a: Object.fromEntries(nomes.map((k) => [k, g.attributes[k] as THREE.BufferAttribute])), ix: g.index };
+    g.dispose();
+    for (const d of dados) {
+      if (d.k === '#p') s.p = new Float32Array(d.v);
+      else if (d.k === '#n') s.n = new Float32Array(d.v);
+      else g.setAttribute(d.k, new THREE.BufferAttribute(new (d.a.array.constructor as Float32ArrayConstructor)(d.v), d.n, d.a.normalized));
+    }
+    g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(T) : new Uint16Array(T), 1));
+  }
   /** ponto e direção no mundo; k = força 0..1. Devolve quantos vértices saíram do lugar */
   hit(at: THREE.Vector3, dir: THREE.Vector3, k: number, wide = 1): number {
     let moved = 0;
     this.quebrou = 0;
     const R = (0.75 + k * 0.95) * wide;
-    const deep = 0.1 + k * 0.42;
+    const T = this.estilhaca;
+    const deep = T ? 0.2 + k * 0.72 : 0.1 + k * 0.42;
     for (const s of this.list) {
       const { m } = s;
       m.updateWorldMatrix(true, false);
@@ -73,10 +156,13 @@ export class Dents {
         continue;
       }
       _d.copy(dir).transformDirection(_m);
+      if (this.estilhaca) this.refina(s, r);
       const pos = g.attributes.position as THREE.BufferAttribute;
       const nor = g.attributes.normal as THREE.BufferAttribute;
       const fresh = this.keep(s);
       const o = s.p!;
+      const aM = T ? (g.attributes.aM as THREE.BufferAttribute | undefined) : undefined;
+      if (aM && !s.liso && !s.tinta) s.tinta = (aM.array as Uint8Array).slice();
       let any = false;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i);
@@ -84,7 +170,7 @@ export class Dents {
         const z = pos.getZ(i);
         const q = ((x - _p.x) ** 2 + (y - _p.y) ** 2 + (z - _p.z) ** 2) / (r * r);
         if (q >= 1) continue;
-        const f = (1 - q) * (1 - q);
+        const f = T ? (1 - q) ** 1.35 : (1 - q) * (1 - q);
         const a = lump(x * 0.9, y * 0.9, z * 0.9);
         const b = lump(z * 1.3 + 4, x * 1.3, y * 1.3 + 2);
         const push = deep * size * f * (0.75 + a * 0.55);
@@ -96,7 +182,7 @@ export class Dents {
         const ey = ny - o[i * 3 + 1];
         const ez = nz - o[i * 3 + 2];
         const l = Math.hypot(ex, ey, ez);
-        const top = MAX * size;
+        const top = (T ? MAX_T : MAX) * size;
         if (l > top) {
           nx = o[i * 3] + (ex / l) * top;
           ny = o[i * 3 + 1] + (ey / l) * top;
@@ -110,10 +196,15 @@ export class Dents {
         const vz = nor.getZ(i) + (a - b) * t;
         const w = Math.hypot(vx, vy, vz) || 1;
         nor.setXYZ(i, vx / w, vy / w, vz / w);
+        // tinta raspada no miolo da pancada
+        if (aM) aM.setZ(i, Math.min(1, aM.getZ(i) + Math.max(0, f - 0.3) * (0.35 + k * 0.7) * (0.6 + a * 0.6)));
         any = true;
         moved++;
       }
-      if (any) pos.needsUpdate = nor.needsUpdate = true;
+      if (any) {
+        pos.needsUpdate = nor.needsUpdate = true;
+        if (aM) aM.needsUpdate = true;
+      }
       else if (fresh) s.p = s.n = null;
     }
     return moved;
@@ -163,6 +254,20 @@ export class Dents {
         (s.m.geometry.index!.array as Uint16Array).set(s.ix);
         s.m.geometry.index!.needsUpdate = true;
         s.ix = null;
+      }
+      if (s.liso) {
+        const g = s.m.geometry;
+        g.dispose();
+        for (const k in s.liso.a) g.setAttribute(k, s.liso.a[k]);
+        g.setIndex(s.liso.ix);
+        s.liso = s.p = s.n = s.tinta = null;
+        continue;
+      }
+      if (s.tinta) {
+        const a = s.m.geometry.attributes.aM as THREE.BufferAttribute;
+        (a.array as Uint8Array).set(s.tinta);
+        a.needsUpdate = true;
+        s.tinta = null;
       }
       if (!s.p) continue;
       const pos = s.m.geometry.attributes.position as THREE.BufferAttribute;

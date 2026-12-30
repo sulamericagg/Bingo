@@ -33,7 +33,8 @@ export default async function ({ M, road, check }) {
         for (const [c, v, s] of antes) if (Math.abs(c.s - s) < 5 && !c.hurt && Math.abs(c.s - rig.s) < 700) { const a = (c.v - Math.max(0, v)) / h; if (a > r.acel) r.acel = a; if (a < r.freia && c.v > 0) r.freia = a; if (c.v > r.veloz) r.veloz = c.v; if (c.volta && !c.__vv) { c.__vv = 1; r.voltas++; } if (!c.volta) c.__vv = 0; if (c.para && !c.__pp) { c.__pp = 1; r.paras++; } if (!c.para) c.__pp = 0; if (c.alerta && !c.para) r.alerta = Math.max(r.alerta, tr.cars.filter((q) => q.alerta && !q.para).length); }
         if (VELHO) velho(tr, rig, h, r); else ch.step(h);
         for (let i = 0; i < tr.cars.length; i++) {
-          const c = tr.cars[i]; const e = tr.barra(c, c.s, c.off, c.skew);
+          const c = tr.cars[i]; const pr = c.hurt ? tr.parede(c, c.s, c.off, c.skew) : 0; if (pr > (r.mureta ?? 0)) { r.mureta = pr; r.mq = `t${st.t.toFixed(1)} ${c.len.toFixed(0)}m skew ${c.skew.toFixed(2)} s${c.s.toFixed(0)}`; }
+          const e = tr.barra(c, c.s, c.off, c.skew);
           if (e > 0.06) { r.sobre += h; r.fundo = Math.max(r.fundo, e); r.pares.add('eu×' + (c.car.pesado ? 'pesado' : 'carro')); if (r.notas.length < 6) r.notas.push(`t${st.t.toFixed(1)} eu ${e.toFixed(2)} way${c.way} v${c.v.toFixed(1)} rig ${rig.v.toFixed(1)} lat ${lat(c).toFixed(1)} hurt ${c.hurt}`); }
           for (let j = i + 1; j < tr.cars.length; j++) {
             const o = tr.cars[j]; if (Math.abs(o.s - c.s) > 60) continue;
@@ -46,6 +47,7 @@ export default async function ({ M, road, check }) {
       if (!Number.isFinite(rig.v + tr.cars[0].s)) { r.notas.push('NaN'); break; }
     }
     check(`${nome}: nenhum corpo dentro de outro`, r.sobre === 0, `${r.sobre.toFixed(2)} s, fundo ${r.fundo.toFixed(2)} m ${[...r.pares]} ${r.notas.join(' | ')}`);
+    if (!VELHO) check(`${nome}: batido não passa da mureta`, (r.mureta ?? 0) < 0.1, `${(r.mureta ?? 0).toFixed(2)} m ${r.mq ?? ''}`);
     console.log(`     mínimo entre veículos ${r.perto.toFixed(1)} m (${r.qp ?? ''}) · acelera até ${r.acel.toFixed(2)} · freia ${r.freia.toFixed(1)} · veloz ${(r.veloz * 3.6).toFixed(0)} km/h · batidas ${r.bat} [${r.dvs.slice(0, 8)}] · buzinas ${r.buz} · alertas ${r.alerta} · contornou ${r.voltas} · acostamento ${r.paras} · ultrapassou ${tr.conta.passou}`);
     return { r, st };
   }

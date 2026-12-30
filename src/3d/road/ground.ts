@@ -9,6 +9,8 @@ import type { Tier } from '../../core/quality';
 import { fbm2, lerpSplat, NL, setSplat, splatAttributes, terrainMaterial, TL, vnoise2 } from '../nature';
 import { fluidMaterial, type Sky, type GfxQ } from '../gfx';
 import { type RoadLook, type Soil, SOIL } from './look';
+import asfaltoUrl from './asfalto.webp';
+import soloUrl from './solo.webp';
 import { DS, HALF, RIVER_Y, type Bridge, type Road, YARD } from './road';
 
 export const EDGE = 128;
@@ -20,6 +22,18 @@ const ss = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** foto de verdade (Poly Haven, CC0): R = tom, GB = relevo */
+const fotos = new Map<string, THREE.Texture>();
+function foto(url: string): THREE.Texture {
+  let t = fotos.get(url);
+  if (!t) {
+    t = new THREE.TextureLoader().load(url);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    fotos.set(url, t);
+  }
+  return t;
+}
 /* ------------------------------ textura de ruído do asfalto ------------------------------ */
 let nT: THREE.DataTexture | null = null;
 /** ladrilho: R brita miúda · G manchas médias · B rachaduras (malha irregular) · A manchas grandes */
@@ -140,6 +154,8 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
   m.onBeforeCompile = (sh, r) => {
     base.call(m, sh, r);
     sh.uniforms.uRdN = { value: roadNoise() };
+    sh.uniforms.uAsf = { value: foto(asfaltoUrl) };
+    sh.uniforms.uSol = { value: foto(soloUrl) };
     sh.uniforms.uWet = u.uWet;
     sh.uniforms.uSkyC = u.uSkyC;
     sh.uniforms.uHead = u.uHead;
@@ -158,7 +174,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       // três camadas no mesmo ponto: desconta a terceira, senão a troca da segunda risca uma linha no chão
       .replace('float f = b2 / max(b1 + b2, 1e-4);', `float b3 = 0.0; for (int i = 0; i < ${NL}; i++) if (i != i1 && i != i2) b3 = max(b3, w[i]);
   float f = (b2 - b3) / max(b1 + b2 - 2.0 * b3, 1e-3);`)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; uniform vec2 uFar; uniform vec4 uOut[4]; uniform vec3 uOutD[4]; float gBarro = 0.0; float gAtol = 0.0; float gLus = 0.0; float gPudB = 0.0; uniform float uLama; uniform float uMilha; uniform float uAgua; uniform vec4 uPoca[4]; float gAgua = 0.0; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uAsf; uniform sampler2D uSol; vec2 gRel = vec2(0.0); uniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; uniform vec2 uFar; uniform vec4 uOut[4]; uniform vec3 uOutD[4]; float gBarro = 0.0; float gAtol = 0.0; float gLus = 0.0; float gPudB = 0.0; uniform float uLama; uniform float uMilha; uniform float uAgua; uniform vec4 uPoca[4]; float gAgua = 0.0; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
       .replace(
         'diffuseColor.rgb *= col;',
         /* glsl */ `
@@ -166,6 +182,10 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
   vec4 g1 = texture2D(uRdN, vTW.xz * 0.21);
   vec4 g2 = texture2D(uRdN, vTW.zx * 0.027 + 0.37);
   col *= 0.62 + 0.24 * g1.g + 0.12 * g1.r + 0.4 * (0.55 * g2.a + 0.45 * g2.g);
+  // relevo e grão de foto: pedrisco no asfalto, torrão na terra; de longe a própria textura alisa
+  vec3 fA = texture2D(uAsf, vTW.xz * 0.5).rgb;
+  vec3 fS = texture2D(uSol, vTW.xz * 0.4).rgb;
+  col *= 1.0 + (fS.r - 0.5) * 0.5;
   float la = vRd.x; float al = abs(la); float rs = vRd.y;
   if (al < 7.8 || vRd.z > 0.02) {
     vec4 nA = texture2D(uRdN, vec2(la, rs) * 0.1);
@@ -201,7 +221,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       // rachadura só onde o asfalto está velho
       float old = smoothstep(0.42, 0.8, nB.g * 0.45 + nB.a * 0.65) * (1.0 - pm);
       as *= 1.0 - 0.42 * smoothstep(0.3, 0.9, nA.b) * old;
-      as *= grit;
+      as *= grit * (1.0 + (fA.r - 0.5) * 0.75);
       // acostamento: mais claro e com terra que a roda joga
       float sh = smoothstep(3.95, 4.3, al) * rd;
       as = mix(as, as * 1.22 + vec3(0.012, 0.008, 0.004), sh * 0.8);
@@ -292,8 +312,12 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     col = mix(col, mix(vec3(0.2, 0.185, 0.165), vec3(0.5, 0.475, 0.435), nC.r) * (0.8 + nB.g * 0.4), bz * solta);
   }
   col *= 1.0 - uWet * (0.36 + 0.16 * gRoad) * (1.0 - 0.75 * gBarro);
+  // na água o fundo some; na trilha do pneu o asfalto é mais liso
+  float lisa = 1.0 - 0.45 * exp(-pow((abs(al - 1.9) - 0.95) / 0.34, 2.0));
+  gRel = mix((fS.gb - 0.5) * 1.5, (fA.gb - 0.5) * 1.35 * lisa, gRoad * (1.0 - gBarro)) * (1.0 - 0.85 * max(gPud, gAgua));
   diffuseColor.rgb *= col;`,
       )
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + (viewMatrix * vec4(gRel.x, 0.0, -gRel.y, 0.0)).xyz);')
       .replace(
         '#include <opaque_fragment>',
         `if (uHead.w > 0.01) {
@@ -344,7 +368,7 @@ if (gPudB > 0.01) {
         sh.fragmentShader = sh.fragmentShader.replace(a, b);
       }
   };
-  m.customProgramCacheKey = () => key + (solto ? '_road8s' : '_road8');
+  m.customProgramCacheKey = () => key + (solto ? '_road9s' : '_road9');
   return m;
 }
 
