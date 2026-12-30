@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const out = join(mkdtempSync(join(tmpdir(), 'estrada-')), 'sim.mjs');
-await build({ stdin: { contents: `export * from './src/ouro-app/brasil'; export * from './src/3d/road/faixa'; export * from './src/3d/road/traffic'; export { lotAt } from './src/games/ouro/company/market'; export { useTowns } from './src/games/ouro/freight'; export { mapa } from './src/ouro-app/brasil/mapa'; export * as THREE from 'three';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error', define: { 'import.meta.env.DEV': 'false', 'import.meta.env': '{}' }, loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl', '.ogg': 'dataurl', '.mp3': 'dataurl' } });
+await build({ stdin: { contents: `export * from './src/ouro-app/brasil'; export * from './src/3d/road/faixa'; export * from './src/3d/road/traffic'; export * from './src/3d/road/choque'; ${process.env.VELHO ? "export { Traffic as Velho } from './src/3d/road/_velho';" : ''} export { Rig } from './src/3d/vehicle/rig'; export { Feel } from './src/3d/vehicle/feel'; export { Solids } from './src/3d/road/solids'; export { lotAt } from './src/games/ouro/company/market'; export { useTowns } from './src/games/ouro/freight'; export { mapa } from './src/ouro-app/brasil/mapa'; export * as THREE from 'three';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error', define: { 'import.meta.env.DEV': 'false', 'import.meta.env': '{}', 'import.meta.glob': 'Object' }, loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl', '.ogg': 'dataurl', '.mp3': 'dataurl' } });
 const mudo = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'measureText' ? () => ({ width: 100 }) : mudo), apply: () => mudo, set: () => true });
 globalThis.document ??= { createElement: () => ({ getContext: () => mudo, style: {}, addEventListener() {} }), addEventListener() {}, documentElement: { style: {} } };
 globalThis.window ??= globalThis; globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
@@ -39,5 +39,5 @@ if (MODE === 'faixa') {
   for (let s = road.L; s > 0; s -= 10) if (b.faixas.tinta(s) !== F.tinta(s)) dif++;
   check('mesma faixa em outro aparelho que abre a viagem no meio', !dif, `${dif}`);
 }
-if (MODE !== 'faixa') await (await import('./estrada-sim-regras.mjs')).default({ M, road, rota, check, MODE });
+if (MODE === 'corpos') await (await import('./estrada-sim-corpos.mjs')).default({ M, road, check }); else if (MODE !== 'faixa') await (await import('./estrada-sim-regras.mjs')).default({ M, road, rota, check, MODE });
 console.log(bad ? `${bad} ERRO(S)` : 'tudo certo'); process.exit(bad ? 1 : 0);
