@@ -123,13 +123,16 @@ class Obra {
         const lz = (dx * s + dz * c) / d + 0.5;
         const lado = Math.min(1, Math.max(0, 0.5 + (p[1] - y) / a));
         const u = Math.min(1, Math.max(0, m ? lx : Math.abs(N[0] * c - N[2] * s) > 0.7 ? lz : lx));
-        const v = Math.min(1, Math.max(0, m ? 1 - lz : Math.abs(N[1]) > 0.7 ? lz : lado));
+        // no saco o pano dá a volta inteira: conta o ângulo em torno do comprimento, sem amontoar trama no lado
+        const volta = 0.5 - Math.atan2((lz - 0.5) * d, p[1] - y + a * 0.12) / (Math.PI * 2);
+        const v = Math.min(1, Math.max(0, m ? volta : Math.abs(N[1]) > 0.7 ? lz : lado));
         // a dobra de baixo e o encontro com o vizinho ficam escuros
         const f = 0.55 + 0.45 * Math.min(1, lado * 1.7);
         this.v(p[0], p[1], p[2], N, q, u, v, tom(t, f));
       }
     for (let j = 0; j < nv; j++)
       for (let i = 0; i < nu; i++) {
+        // a emenda do pano fica embaixo do saco, escondida
         const a0 = base + j * (nu + 1) + i;
         const b0 = a0 + nu + 1;
         this.i.push(a0, b0, b0 + 1, a0, b0 + 1, a0 + 1);
