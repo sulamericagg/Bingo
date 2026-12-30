@@ -13,7 +13,8 @@ import { Places } from '../../3d/road/places';
 import { retroU } from '../../3d/road/retro';
 import { HALF, type Road } from '../../3d/road/road';
 import { TAIL, TailStop } from '../../3d/road/tailstop';
-import { LANE_W, Traffic, type Body, type One } from '../../3d/road/traffic';
+import { Choque, type Pancada } from '../../3d/road/choque';
+import { LANE_W, meia, Traffic, type Body } from '../../3d/road/traffic';
 import { RoadWorld } from '../../3d/road/world';
 import { buildHauler, type Hauler } from '../../3d/vehicle/custom/hauler';
 import { pendura } from '../../3d/vehicle/kit/cozinha';
@@ -198,7 +199,7 @@ export class Drive {
   private time = 0;
   private fp = false;
   private hitT = 0;
-  private jam = 0;
+  private choque!: Choque;
   private wreck: Wreck;
   private dents: [Dents, Dents];
   /** acabou a força: só anda de novo com o guincho */
@@ -391,6 +392,14 @@ export class Drive {
     this.feel = new Feel(rig, road, { front: 4.3, rear: [0.65, -0.65], ride: this.ride() });
     this.traffic = new Traffic(road, this.group, Math.round([8, 10, 13, 15][this.tier] * remoto().transito), (s) => (this.limitAt(s) / 3.6) * (1 - 0.42 * this.nevoa - 0.25 * this.storm), rig.s + (at === null ? 40 : 0), this.land.ahead + 70);
     this.traffic.onBuzina = (c, brava) => this.onBuzina?.(Math.hypot(c.s - this.rig.s, 4), brava, c.car.pesado === true);
+    this.choque = new Choque(road, rig, this.traffic, () => [this.haul.body ? 0.4 - this.cartRear : 1.2, 0.4 - this.cartRear]);
+    this.choque.onBate = (p) => this.smash(p);
+    const toca = { nx: 0, nz: 0, d: 0 };
+    this.traffic.ocupado = (s, lat, r) => {
+      if (Math.abs(s - rig.s) > 80) return false;
+      road.sample(s, O);
+      return places.solids.hit(O[0] + Math.cos(O[3]) * lat, O[2] - Math.sin(O[3]) * lat, r, s, toca);
+    };
     this.tail = new TailStop(road, this.group, Math.max(-100, rig.s - TAIL));
     this.front = new TailStop(road, this.group, road.L + 172);
     this.arrows = new Arrows(this.group, road);
@@ -855,21 +864,26 @@ export class Drive {
     } else this.wreck.set(this.rig.dmg);
   }
   /** bateu num carro: ele amassa e vai parar no acostamento; o caminhão amassa menos */
-  private smash(c: One, q: Body, dv: number, head: boolean): void {
-    const lat = -c.way * LANE_W + c.off;
-    const side = lat > 0 ? 1 : -1;
+  private smash({ c, body, x, z, dv }: Pancada): void {
+    if (dv < 1.5 || this.hitT > 0) return void (dv < 1.5 && this.traffic.buzina(c, true));
+    this.hitT = 1.2;
+    const side = -c.way * LANE_W + c.off > 0 ? 1 : -1;
     const k = Math.min(1, dv / 18);
-    this.hurt(0.35 * dv ** 1.5, dv, q === this.bodies[0] ? -1 : 0, lat - q.lat, head ? 6 : c.s - q.s);
-    this.crush(q === this.bodies[0] ? -1 : 0, head ? Math.max(-1, Math.min(1, (lat - q.lat) / 1.3)) : Math.sign(lat - q.lat), head ? 6 : Math.max(-1, Math.min(9, c.s - q.s)), k * 0.85);
+    this.hurt(0.35 * dv ** 1.5, dv, body, x * 1.27, z);
+    this.crush(body, x, z, k * 0.85);
+    // o carro amassa do lado em que o caminhão está
     const r = c.car.root;
     r.updateWorldMatrix(true, true);
-    this.road.sample(c.s, O);
-    const fwd = head ? 1 : 0;
-    _v2.set(Math.sin(O[3]) * fwd + Math.cos(O[3]) * side * (1 - fwd), 0, Math.cos(O[3]) * fwd - Math.sin(O[3]) * side * (1 - fwd));
-    _v.copy(r.position).addScaledVector(_v2, head ? -c.len / 2 : -0.85);
-    _v.y += 0.7;
-    c.dents.hit(_v, _v2, k);
-    if (dv > 4) this.traffic.smash(c, dv, side);
+    const u = body < 0 ? this.rig.tr : this.rig.tl[body];
+    _v.set(u.x + Math.sin(u.yaw) * z + Math.cos(u.yaw) * x * 1.27, r.position.y + 0.7, u.z + Math.cos(u.yaw) * z - Math.sin(u.yaw) * x * 1.27);
+    r.worldToLocal(_v);
+    const m = meia(c);
+    _v.set(Math.max(-m, Math.min(m, _v.x)), 0.7, Math.max(-c.len / 2, Math.min(c.len / 2, _v.z)));
+    _v2.set(Math.abs(_v.x) / m > Math.abs(_v.z) / (c.len / 2) ? -Math.sign(_v.x) : 0, 0, 0);
+    if (!_v2.x) _v2.z = -Math.sign(_v.z || 1);
+    c.marca3 = [_v.clone(), _v2.clone(), k];
+    c.dents.hit(r.localToWorld(_v), _v2.transformDirection(r.matrixWorld), k);
+    this.traffic.smash(c, dv, side);
   }
 
   /** longe demais do zero a imagem treme: puxa o mundo de volta, tudo junto, sem ninguém ver */
@@ -917,7 +931,7 @@ export class Drive {
     this.mates?.touch(h, rig, b);
     const all = this.crowd;
     all.length = 0;
-    all.push(...b);
+    all.push(...this.choque.resumo());
     if (this.mates) all.push(...this.mates.solid);
     if (this.escort) {
       this.escort.step(h, b[1], b[0].v, this.traffic.cars);
@@ -930,35 +944,7 @@ export class Drive {
     this.traffic.farolAlto = this.alto && this.aceso && this.nevoa < 0.3;
     this.traffic.step(h, all);
     this.hitT -= h;
-    let stuck = false;
-    for (const c of this.traffic.cars) {
-      const lat = -c.way * LANE_W + c.off;
-      for (const q of b) {
-        const d = c.s - q.s;
-        const inF = q.fore + c.len / 2 - d;
-        const inB = d + q.aft + c.len / 2;
-        if (inF <= 0 || inB <= 0 || Math.abs(lat - q.lat) > 2.25) continue;
-        const cv = c.v * c.way;
-        const dv = Math.abs(rig.v - cv);
-        if (q === b[0] && inF < inB) {
-          // de frente ou na traseira de alguém: o caminhão perde velocidade, o carro é empurrado um pouco
-          if (rig.v > cv) rig.v = Math.max(cv, rig.v - Math.min(dv, 0.9 + dv * 0.7));
-          c.v = Math.max(0, c.way > 0 ? c.v + Math.min(3, dv * 0.3) : 0);
-          c.s += Math.min(0.03, inF);
-          stuck = stuck || c.way < 0;
-        } else c.v = Math.max(0, c.v - 12 * h);
-        if (this.hitT <= 0 && dv > 1.5) {
-          this.hitT = 1.2;
-          this.smash(c, q, dv, q === b[0] && inF < inB);
-        }
-      }
-    }
-    // carro parado de cara com o caminhão: depois de um tempo ele dá a volta (sai de cena)
-    this.jam = stuck ? this.jam + h : 0;
-    if (this.jam > 3) {
-      this.jam = 0;
-      this.traffic.clear(rig.s - 2, rig.s + 14);
-    }
+    this.choque.step(h);
   }
 
   /** desenho: caminhão, câmera, luzes, painel */
