@@ -23,7 +23,7 @@ function vai(code: string, dono: boolean): void {
   bus.emit('ouro-refazer');
 }
 
-export function abreComboio(host: HTMLElement): Janela {
+export function abreComboio(host: HTMLElement, firma = ''): Janela {
   const j = janela(
     host,
     t('ouro.convoy', 'Comboio com amigos'),
@@ -36,7 +36,7 @@ export function abreComboio(host: HTMLElement): Janela {
   const nome = q<HTMLInputElement>('[data-nome]');
   const code = q<HTMLInputElement>('[data-code]');
   const entra = q<HTMLButtonElement>('[data-entra]');
-  nome.value = apelido();
+  nome.value = apelido() || firma.slice(0, 16);
   for (const i of [nome, code]) i.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && (i === code ? ir() : i.blur())));
   code.addEventListener('input', () => {
     code.value = [...code.value.toUpperCase()].filter((c) => CODE_ALPHA.includes(c)).join('');

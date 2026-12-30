@@ -1,6 +1,7 @@
 /* OURO TRUCK — ONLINE: comboios saindo desta cidade (quem já espera) e amigos jogando. */
 import { t } from '../../../i18n';
 import { paperOf, TOWNS } from '../freight';
+import { conteudo } from '../conteudo';
 import { host } from '../host';
 import { cargoName, cargoPic } from './cargo3d';
 import type { Freights } from './freights';
@@ -17,11 +18,13 @@ export class Online implements Page {
   constructor(
     private d: Desk,
     private f: Freights,
+    troca: () => void,
   ) {
-    this.el.innerHTML = `<div class="oe-list" data-touch-ignore><h4>${I.crew}${'<span class="tw"></span>'}<i></i></h4><div class="oe-cc"></div>${host().friends ? `<button class="oe-row add" data-k="call">${I.plus}<b>${esc(t('ouro.on.call', 'Chamar amigos'))}</b></button>` : ''}<div class="oe-fp"></div></div>`;
+    this.el.innerHTML = `<div class="oe-list" data-touch-ignore><h4>${I.crew}${'<span class="tw"></span>'}<i></i></h4><div class="oe-onb"><button data-k="troca">${I.pin}<b class="onde"></b></button>${conteudo.chama || host().friends ? `<button data-k="call">${I.plus}<b>${esc(t('ouro.on.call', 'Chamar amigos'))}</b></button>` : ''}</div><div class="oe-cc"></div><div class="oe-fp"></div></div>`;
     this.box = this.el.querySelector('.oe-cc')!;
     taps(this.el, (k, v) => {
-      if (k === 'call') return host().friends?.call();
+      if (k === 'call') return conteudo.chama ? conteudo.chama(this.el.closest<HTMLElement>('.oe-root')!, d.firm) : host().friends?.call();
+      if (k === 'troca') return troca();
       const l = lotOf(d.s.town, v, f.feed.now(), f.feed.tookAt);
       if (k === 'in' && l) d.leave(l.job, l);
     });
@@ -29,7 +32,8 @@ export class Online implements Page {
   show(): void {
     this.live = true;
     this.d.garage.focus('capa');
-    this.el.querySelector('.tw')!.textContent = t('ouro.on.go', 'Comboios saindo de {n}', { n: TOWNS[this.d.s.town] });
+    this.el.querySelector('.tw')!.textContent = t('ouro.on.go2', 'Fretes para fazer junto, saindo de {n}', { n: TOWNS[this.d.s.town] });
+    this.el.querySelector('.onde')!.textContent = conteudo.onde?.() ?? '';
     this.strip ??= (() => {
       const e = this.el.querySelector<HTMLElement>('.oe-fp')!;
       host().friends?.strip(e);

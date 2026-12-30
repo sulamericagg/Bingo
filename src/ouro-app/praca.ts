@@ -2,6 +2,7 @@
  * larga junto com quem quiser (sala de espera de até 6). Lá: server/ouro-praca.ts. Sem conversa escrita. */
 import { audio } from '../core/audio';
 import { useHost } from '../games/ouro/host';
+import { remoto } from '../games/ouro/remoto';
 import { t } from '../i18n';
 import { makeRetry, type Retry } from '../party/backoff';
 import { linkState, reportPlaying, sinal, stopPlaying } from './comboio';
@@ -13,6 +14,7 @@ let ws: WebSocket | null = null;
 let volta: Retry | null = null;
 /** servidor em que a pessoa está; 0 = jogando sozinha */
 export const servidor = (): number => atual;
+export const onde = (): string => (atual ? nome(atual) : '');
 const nome = (n: number): string => t('otapp.srv', 'Servidor {n}', { n });
 
 useHost({
@@ -84,17 +86,14 @@ function entra(n: number): Promise<'ok' | 'cheio' | 'rede'> {
   });
 }
 
-export function abreServidores(host: HTMLElement, joga: () => void): Janela {
+export function abreServidores(host: HTMLElement, firma: string, joga: () => void): Janela {
   const j = janela(
     host,
     t('otapp.online', 'Jogar online'),
-    `<label class="oa-rot">${esc(t('otapp.nick', 'Seu apelido'))}<input class="oa-campo" data-nome maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><div class="oa-srvs" aria-live="polite"><p>${esc(t('otapp.srvs', 'Procurando servidores…'))}</p></div>`,
+    `<p class="oa-eu">${esc(t('otapp.as', 'Você entra como {n}', { n: apelido() || firma.slice(0, 16) }))}</p><div class="oa-srvs" aria-live="polite"><p>${esc(t('otapp.srvs', 'Procurando servidores…'))}</p></div>`,
     'oa-comboio',
   );
-  const campo = j.el.querySelector<HTMLInputElement>('[data-nome]')!;
   const L = j.el.querySelector<HTMLElement>('.oa-srvs')!;
-  campo.value = apelido();
-  campo.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && campo.blur()));
   const diz = (s: string): void => {
     L.innerHTML = `<p>${esc(s)}</p><button class="oa-bt">${esc(t('otapp.again', 'Tentar de novo'))}</button>`;
     L.querySelector('button')!.addEventListener('click', () => void busca());
@@ -125,7 +124,8 @@ export function abreServidores(host: HTMLElement, joga: () => void): Janela {
     if (indo) return;
     indo = true;
     audio.click();
-    daApelido(campo.value);
+    // o nome vem da empresa: ninguém digita de novo para jogar
+    if (!apelido()) daApelido(firma);
     b.classList.add('indo');
     const r = await entra(n);
     indo = false;
@@ -134,6 +134,7 @@ export function abreServidores(host: HTMLElement, joga: () => void): Janela {
     j.fechar();
     joga();
   }
-  void busca();
+  if (__OURO_CODIGO__ < remoto().minimo) L.innerHTML = `<p>${esc(t('otapp.old', 'Tem versão nova na loja. Atualize para continuar jogando com os amigos.'))}</p>`;
+  else void busca();
   return j;
 }

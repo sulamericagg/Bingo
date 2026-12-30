@@ -13,6 +13,12 @@ export interface Conteudo {
   eu?: (sala: string) => Promise<{ id: string; name: string; skin: string }>;
   /** está num servidor aberto: aparecem a página Online e a sala de espera dos fretes de comboio */
   aberto?: () => boolean;
+  /** janela para escolher o servidor; `entrou` roda quando a pessoa está dentro. Sem isto não há aba Online */
+  entra?: (host: HTMLElement, firma: string, entrou: () => void) => void;
+  /** janela de chamar amigos pelo código */
+  chama?: (host: HTMLElement, firma: string) => void;
+  /** nome do servidor em que está */
+  onde?: () => string;
   sinal?: (gente: number, max: number, ms: number) => void;
   /** tela de entrada na estrada própria; sem isto, a de sempre (caminhão e barra) */
   tela?: (host: HTMLElement) => { set(k: number): void; open(): void };

@@ -82,7 +82,7 @@ export class Office {
       // hospedeiro sem amigos (aplicativo próprio): frete de comboio é um frete comum, sem sala de espera
       leave: (j, l) => (l?.job.crew && this.freights.feed.online ? void this.sit(l) : this.weather(j, l)),
     };
-    const tabs: [Tab, string][] = [['fretes', t('ouro.t.jobs', 'Fretes')], ['oficina', t('ouro.t.shop', 'Oficina')], ['empresa', t('ouro.t.firm', 'Empresa')], ...(conteudo.aberto?.() ? [['online', t('ouro.t.online', 'Online')] as [Tab, string]] : [])];
+    const tabs: [Tab, string][] = [['fretes', t('ouro.t.jobs', 'Fretes')], ['oficina', t('ouro.t.shop', 'Oficina')], ['empresa', t('ouro.t.firm', 'Empresa')], ...(conteudo.entra ? [['online', t('ouro.t.online', 'Online')] as [Tab, string]] : [])];
     this.el.innerHTML = `<div class="oe-touch"></div>
       <div class="oe-top"><button class="oe-ib" data-k="back" aria-label="${esc(t('gb.saveExit', 'Salvar e sair'))}">${I.back}</button><span class="oe-face"></span><button class="oe-tk" data-k="tab" data-v="oficina" aria-label="${esc(t('ouro.t.shop', 'Oficina'))}"></button>
       <span class="oe-gap"></span><button class="oe-whl" data-k="wheel" aria-label="${esc(t('ouro.wheelP', 'Roleta de prêmios'))}">${WHEEL}<em hidden></em></button>
@@ -101,7 +101,7 @@ export class Office {
     this.pages.fretes = this.freights;
     this.pages.oficina = new Workshop(this.desk, on.truck);
     this.pages.empresa = new Crew(this.desk, { renderer: on.renderer, truck: on.truck, tier: on.tier });
-    if (conteudo.aberto?.()) this.pages.online = new Online(this.desk, this.freights);
+    if (conteudo.entra) this.pages.online = new Online(this.desk, this.freights, () => this.servidores());
     this.drag(this.el.querySelector('.oe-touch')!);
   }
   private act(k: string, v: string): void {
@@ -153,8 +153,19 @@ export class Office {
     m?.close();
     return !!m || !!this.pages[this.tab]?.back?.();
   }
+  /** janela dos servidores; entrou = o mural passa a ser o de lá e a aba Online abre */
+  servidores(): void {
+    conteudo.entra?.(this.el, this.on.firm, () => {
+      this.freights.rede();
+      this.go('online');
+    });
+  }
   go(k: Tab, quiet = false): void {
     if (!this.pages[k]) return;
+    if (k === 'online' && !conteudo.aberto?.()) {
+      if (quiet) return this.go('fretes', true);
+      return this.servidores();
+    }
     if (this.tab !== k || quiet) this.pages[this.tab]?.hide();
     this.tab = k;
     const p = this.pages[k]!;

@@ -14,7 +14,9 @@ export interface HudOn {
   pause(): void;
   cam(): void;
   photo(): void;
-  card(k: 'driver' | 'cargo'): { title: string; rows: [string, string][] };
+  card(k: 'driver' | 'cargo'): { title: string; rows: [string, string][]; face?: HTMLElement; pic?: string; bars?: [string, number][]; note?: string };
+  /** foto pequena de quem dirige */
+  face?(size: number): HTMLElement;
   mirror(): void;
   /** −1 ré, 0 neutro, 1 frente; false = ainda está andando, não troca */
   shift(g: -1 | 0 | 1): boolean;
@@ -94,8 +96,11 @@ export class Hud implements TouchClaimer {
     this.el.innerHTML = `
       <div class="ot-col">
         <div data-in="dirigir patio" class="ot-row">${bt('ot-pause', 'pause', t('gb.paused', 'Pausa'))}${bt('ot-photo', 'photo', t('ouro.photo', 'Foto'))}</div>
-        <div data-in="dirigir" class="ot-col2">${bt('ot-cam', 'view', t('gb.haul.cam', 'Trocar câmera'))}${bt('ot-drv', 'driver', t('ouro.driver', 'Motorista'))}${bt('ot-crg', 'cargo', t('ouro.cargo', 'Carga'))}</div>
+        <div data-in="dirigir" class="ot-row">${bt('ot-cam', 'view', t('gb.haul.cam', 'Trocar câmera'))}${bt('ot-horn', 'horn', t('ouro.horn', 'Buzina'))}</div>
+        <div data-in="dirigir" class="ot-row ot-eu"><button class="ot-drv" data-touch-ignore aria-label="${t('ouro.driver', 'Motorista')}"></button><div class="ot-corpo"></div></div>
+        <div data-in="dirigir" class="ot-col2">${bt('ot-crg', 'cargo', t('ouro.cargo', 'Carga'))}</div>
       </div>
+      <button class="ot-gps" data-in="dirigir" data-touch-ignore aria-label="${t('ouro.zoom', 'Aproximar o mapa')}"><canvas width="264" height="172"></canvas></button>
       <div class="ot-card" hidden></div>
       <div class="ot-rgt" data-in="dirigir">${bt('ot-mir', 'mirror', t('ouro.mirror', 'Espelho'))}
         <button class="ot-box" data-touch-ignore aria-label="${t('ouro.gear', 'Câmbio')}"><span class="ot-rnd"><i>R</i><i>N</i><i>D</i></span><b>D</b><em></em></button>
@@ -107,8 +112,8 @@ export class Hud implements TouchClaimer {
       <div class="ot-dash" data-in="dirigir">
         <button class="ot-more" data-touch-ignore aria-label="${t('ouro.dash', 'Painel')}"><span class="ot-spd"><b>0</b><small>km/h</small></span><u class="ot-lim">80</u>${G.more}</button>
         <div class="ot-rule">${bt('ot-bl', 'left', t('ouro.leftArrow', 'Seta para a esquerda'))}${bt('ot-wip', 'wiper', t('ouro.wiper', 'Limpador'))}${bt('ot-haz x', 'hazard', t('ouro.hazard', 'Pisca-alerta'))}
-          <div class="ot-map x" data-touch-ignore role="button" aria-label="${t('ouro.zoom', 'Aproximar o mapa')}"><canvas width="264" height="198"></canvas><u class="ot-fuel">${G.fuel}<i><s></s></i></u></div>
-          ${bt('ot-rad x', 'music', t('ouro.radio', 'Música'))}${bt('ot-air x', 'air', t('ouro.air', 'Ar no vidro'))}${bt('ot-horn x', 'horn', t('ouro.horn', 'Buzina'))}${bt('ot-key x', 'key', t('ouro.key', 'Chave de partida'))}${bt('ot-win x', 'window', t('ouro.window', 'Vidro da porta'))}${bt('ot-lamp', 'lamp', t('ouro.lamp', 'Farol'))}${bt('ot-br', 'right', t('ouro.right', 'Seta para a direita'))}</div>
+          <u class="ot-fuel x">${G.fuel}<i><s></s></i></u>
+          ${bt('ot-rad x', 'music', t('ouro.radio', 'Música'))}${bt('ot-air x', 'air', t('ouro.air', 'Ar no vidro'))}${bt('ot-key x', 'key', t('ouro.key', 'Chave de partida'))}${bt('ot-win x', 'window', t('ouro.window', 'Vidro da porta'))}${bt('ot-lamp', 'lamp', t('ouro.lamp', 'Farol'))}${bt('ot-br', 'right', t('ouro.right', 'Seta para a direita'))}</div>
       </div>
       <button class="ot-alert" data-touch-ignore hidden aria-label="${t('ouro.phone', 'Avisos do caminho')}"><i></i><b></b><u class="ot-lim"></u></button>
       <button class="ot-go" data-touch-ignore hidden></button>`;
@@ -139,13 +144,14 @@ export class Hud implements TouchClaimer {
     tap('.ot-air', () => (this.open(), on.air()));
     tap('.ot-key', () => (this.open(), on.key()));
     tap('.ot-win', () => (this.open(), on.win()));
-    tap('.ot-map', () => (this.open(), on.nav()));
+    tap('.ot-gps', () => on.nav());
+    if (on.face) q('.ot-drv').appendChild(on.face(38));
     tap('.ot-lamp', () => on.lamp());
     tap('.ot-wip', () => on.wiper());
     tap('.ot-more', () => (this.dashT > 0 ? this.close() : this.open()));
     tap('.ot-go', () => on.act());
     tap('.ot-alert', () => on.phone());
-    this.map = (q('.ot-map canvas') as HTMLCanvasElement).getContext('2d')!;
+    this.map = (q('.ot-gps canvas') as HTMLCanvasElement).getContext('2d')!;
     this.box(q('.ot-box'));
     this.wheel = new Direcao(root, () => this.stage === 'dirigir');
     surfaceOf(root).add(this);
@@ -182,12 +188,17 @@ export class Hud implements TouchClaimer {
     this.cardK = k;
     this.cardT = 7;
     const o = this.on.card(k);
-    c.innerHTML = `<b></b>${o.rows.map(() => '<p><span></span><em></em></p>').join('')}`;
-    c.firstElementChild!.textContent = o.title;
+    c.innerHTML = `${o.face || o.pic ? '<div class="ot-ft"></div>' : ''}<b></b>${(o.bars ?? []).map(([, v]) => `<div class="ot-br2${v < 0.3 ? ' baixo' : ''}"><span></span><i><s style="width:${Math.round(v * 100)}%"></s></i></div>`).join('')}${o.rows.map(() => '<p><span></span><em></em></p>').join('')}`;
+    c.querySelector('b')!.textContent = o.title;
+    const ft = c.querySelector('.ot-ft');
+    if (ft && o.face) ft.appendChild(o.face);
+    else if (ft && o.pic) ft.innerHTML = o.pic;
+    c.querySelectorAll('.ot-br2 span').forEach((e, i) => (e.textContent = o.bars![i][0]));
     c.querySelectorAll('p').forEach((p, i) => {
       p.firstElementChild!.textContent = o.rows[i][0];
       p.lastElementChild!.textContent = o.rows[i][1];
     });
+    if (o.note) c.insertAdjacentHTML('beforeend', '<small></small>'), (c.lastElementChild!.textContent = o.note);
     c.hidden = false;
   }
   /** alavanca do câmbio: arrasta entre R, N e D (tocar sem arrastar alterna frente e ré) */
@@ -338,13 +349,14 @@ export class Hud implements TouchClaimer {
     if (pb.style.display !== ph) pb.style.display = ph;
     this.root.classList.toggle('ot-incab', o.cab);
     if (this.cardT > 0 && (this.cardT -= dt) <= 0) this.card(this.cardK as 'driver');
+    // o navegador fica sempre na tela, em qualquer nível de gráfico
+    if (this.stage === 'dirigir' && (this.mapT -= dt) <= 0) {
+      this.mapT = 0.25;
+      this.on.map(this.map, 264, 172);
+    }
     if (this.dashT > 0) {
       const k = Math.max(0, Math.min(1, o.fuel));
       (this.el.querySelector('.ot-fuel s') as HTMLElement).style.width = `${Math.round(k * 100)}%`;
-      if ((this.mapT -= dt) <= 0) {
-        this.mapT = 0.2;
-        this.on.map(this.map, 264, 198);
-      }
       if ((this.dashT -= dt) <= 0) this.close();
     }
   }

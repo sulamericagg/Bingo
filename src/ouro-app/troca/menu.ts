@@ -10,9 +10,8 @@ import { bus } from '../../core/events';
 import { t } from '../../i18n';
 import { ajustes } from '../ajustes';
 import { remoto } from '../../games/ouro/remoto';
-import { abreServidores, saiServidor } from '../praca';
-import { abreComboio } from '../comboio';
-import { busca, temRede } from '../servidor';
+import { saiServidor } from '../praca';
+import { apelido, busca, daApelido, temRede } from '../servidor';
 import { esc, janela, svg, type Janela } from '../pecas';
 import arte from '../arte/menu.webp';
 import logo from '../arte/logo.webp';
@@ -74,12 +73,15 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
 
   /** editar a empresa: nome, símbolo e cor */
   const editar = (i: number, padrao: string, o: SmSlotsOpts) => {
-    const j = janela(el, t('otapp.edit', 'Editar empresa'), `<input class="oa-campo" maxlength="${MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done"><div class="oa-marcas"><div class="oa-logos"></div><div class="oa-cores"></div></div><div class="oa-bts"><button class="oa-bt" data-ok>${esc(t('otapp.save', 'Salvar'))}</button></div>`);
+    const j = janela(el, t('otapp.edit', 'Editar empresa'), `<input class="oa-campo" maxlength="${MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done"><label class="oa-rot">${esc(t('otapp.nick', 'Seu apelido'))}<input class="oa-campo" data-eu maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="done"></label><div class="oa-marcas"><div class="oa-logos"></div><div class="oa-cores"></div></div><div class="oa-bts"><button class="oa-bt" data-ok>${esc(t('otapp.save', 'Salvar'))}</button></div>`);
     j.el.classList.add('oa-edita');
     abrir(j);
     const inp = j.el.querySelector('input')!;
     inp.value = smSlotName('', i) ?? padrao;
     inp.placeholder = padrao;
+    const eu = j.el.querySelector<HTMLInputElement>('[data-eu]')!;
+    eu.value = apelido() || inp.value.slice(0, 16);
+    eu.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && ok()));
     const m = o.brand ? { logo: o.brand(i).logo, color: o.brand(i).color } : null;
     const pinta = () => {
       if (!m) return;
@@ -99,7 +101,7 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
       troca('.oa-cores', COLORS, 'color', (v) => `<i style="background:${v}"></i>`);
     };
     pinta();
-    const ok = () => (toque(), dar(i, inp.value), m && o.onBrand?.(i, m), j.fechar(), desenha());
+    const ok = () => (toque(), dar(i, inp.value), daApelido(eu.value), m && o.onBrand?.(i, m), j.fechar(), desenha());
     j.el.querySelector('[data-ok]')!.addEventListener('click', ok);
     inp.addEventListener('keydown', (e) => (e.stopPropagation(), e.key === 'Enter' && ok()));
   };
@@ -149,12 +151,6 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     bt('ir', `oa-play${sel ? ' sm-play' : ''}`, t('ouro.play', 'Jogar'), joga);
     return b;
   };
-  let temVaga = false;
-  /** entra na empresa marcada */
-  let entrar = (): void => {};
-  /** o comboio, embaixo das empresas */
-  const pe = document.createElement('div');
-  pe.className = 'oa-linha';
   const velho = () => __OURO_CODIGO__ < remoto().minimo;
   const nada = () => document.createElement('div');
   const botao = () => document.createElement('button');
@@ -168,8 +164,6 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     slots(vagas, o = {}) {
       const box = document.createElement('div');
       box.className = 'oa-vagas';
-      temVaga = o.sel !== undefined && !!vagas[o.sel] && !vagas[o.sel].empty;
-      entrar = () => o.onOpen?.(o.sel ?? 0);
       vagas.forEach((s, i) => (s.empty && dar(i, null), box.appendChild(linha(s, i, o))));
       corpo.appendChild(box);
       return box;
@@ -177,24 +171,8 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
     faces: nada,
     // o play mora em cada empresa
     play: botao,
-    friends() {
-      const b = botao();
-      if (temRede() && temVaga && !velho()) {
-        const on = botao();
-        on.className = 'oa-turma oa-online';
-        on.textContent = t('otapp.online', 'Jogar online');
-        on.addEventListener('click', () => (toque(), abrir(abreServidores(el, entrar))));
-        pe.appendChild(on);
-      }
-      // só existe com o servidor no ar e uma transportadora escolhida
-      if (!temRede() || !temVaga || velho()) return b;
-      b.className = 'oa-turma';
-      b.textContent = t('otapp.withfriends', 'Chamar amigos');
-      b.addEventListener('click', () => (toque(), abrir(abreComboio(el))));
-      pe.appendChild(b);
-      corpo.appendChild(pe);
-      return b;
-    },
+    // online e amigos moram na aba Online da empresa (company/online.ts)
+    friends: botao,
     servers: botao,
     toggle: nada,
     link: botao,
@@ -213,7 +191,6 @@ export function openStartMenu(parent: HTMLElement, spec: SmSpec): StartMenu {
   function desenha(): void {
     corpo.textContent = '';
     engr.setAttribute('aria-label', t('sm.settings', 'Ajustes'));
-    pe.textContent = '';
     recado();
     spec.build(page);
   }

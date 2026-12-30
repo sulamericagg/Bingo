@@ -1,6 +1,7 @@
 /* ============================================================
  *  OURO TRUCK — o jogo: menu com 3 saves → pátio e mural de fretes → carrega → estrada → descarrega → recebe.
  * ============================================================ */
+import { carregaFrota } from '../../3d/road/frota';
 import './ouro.css';
 import { Extra } from './sharp';
 import * as THREE from 'three';
@@ -25,7 +26,7 @@ import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { mira } from './mira';
 import { TRUCK_ENGINE, Driveline } from '../../3d/vehicle/driveline';
-import { cargoName } from './company/cargo3d';
+import { cargoName, cargoPic } from './company/cargo3d';
 import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
 import { openFirmMake, type FirmMake } from './company/firm-make';
 import { Office } from './company/screen';
@@ -42,7 +43,7 @@ import { host } from './host';
 import { bend, bent, drain, rimCost, tire, trueRims, wearFx, wearOf } from './wear';
 import { graficoHtml, ouveAjustes, somHtml } from './ajustes';
 import { camera } from './direcao';
-import { Hud, type Stage } from './hud';
+import { Hud, type HudOn, type Stage } from './hud';
 import type { Posto } from './posto/parada';
 import { cansaco, corpoDe, respostaVolante } from './posto/energia';
 import { Medidores } from './posto/medidores';
@@ -366,7 +367,7 @@ export class Ouro implements MiniGameHandle {
     // o motorista é de cada empresa: quem hospeda passa a mostrar o desta
     if (s.firm && s.firm.face >= 0) host().cast.pick?.(s.firm.face);
     const sh = this.shut();
-    await sh.set(0.02);
+    await Promise.all([sh.set(0.02), carregaFrota()]);
     const cv = document.createElement('canvas');
     cv.className = 'ot-cv';
     this.wrap.prepend(cv);
@@ -416,6 +417,7 @@ export class Ouro implements MiniGameHandle {
       photo: () => this.photo(),
       card: (k) => this.card(k),
       map: (x, w, h) => this.drive!.map(x, w, h),
+      face: (n) => host().cast.me(n),
       mirror: () => {
         const d = this.drive!;
         d.mirror = (d.mirror + 1) % 3;
@@ -558,23 +560,28 @@ export class Ouro implements MiniGameHandle {
     this.paint(0.001);
     snap(cv, this.wrap);
   }
-  private card(k: 'driver' | 'cargo'): { title: string; rows: [string, string][] } {
+  private card(k: 'driver' | 'cargo'): ReturnType<HudOn['card']> {
     const d = this.drive!;
     const s = this.sv!;
     const j = this.job!;
     const min = Math.floor(this.sec / 60);
     if (k === 'driver')
       return {
-        title: t('ouro.driver', 'Motorista'),
+        title: s.firm?.name || t('ouro.driver', 'Motorista'),
+        face: host().cast.me(46),
+        bars: [[t('ouro.c.energia', 'Disposição'), corpoDe(s).e], [t('ouro.c.sede', 'Sede e fome'), corpoDe(s).s]],
         rows: [
-          [t('ouro.trips', 'Viagens'), String(s.trips)],
-          [t('ouro.kms', 'Quilômetros'), fmt(s.km)],
+          [t('ouro.trips2', 'Entregas feitas'), String(s.trips)],
+          [t('ouro.kms2', 'Rodados na vida'), `${fmt(Math.round(s.km + d.rig.s / 1000))} km`],
+          [t('ouro.kmnow', 'Rodados hoje'), `${(d.rig.s / 1000).toFixed(1)} km`],
           [t('ouro.wheel', 'Ao volante'), `${min}:${String(Math.floor(this.sec % 60)).padStart(2, '0')}`],
           [t('ouro.damage', 'Avaria'), `${Math.round(d.rig.dmg)}%`],
         ],
+        note: t('ouro.trips.why', 'A entrega entra na conta quando a carga é descarregada.'),
       };
     return {
       title: cargoName(j.leva ?? j.cargo),
+      pic: cargoPic(j.leva ?? j.cargo, 46),
       rows: [
         [t('ouro.weight', 'Peso'), `${d.tons} t`],
         [t('ouro.to', 'Destino'), TOWNS[j.to]],
@@ -800,7 +807,7 @@ export class Ouro implements MiniGameHandle {
     d.setShift(false);
     this.set('dirigir');
     this.temporal = false;
-    this.corpo ??= new Medidores(this.wrap, corpoDe(this.sv!));
+    this.corpo ??= new Medidores(this.wrap, corpoDe(this.sv!), undefined, this.wrap.querySelector<HTMLElement>('.ot-corpo'));
     void this.bracos();
     d.ctl.brake = 0;
     d.ctl.sel = 1;

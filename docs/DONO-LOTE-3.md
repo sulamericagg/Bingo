@@ -658,3 +658,15 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - [ ] **T194** ET: enfeite de cabine
 - [ ] **T195** uns 14 tipos de caminhão, mais cavalos, carretas, interiores, carros brasileiros, viaturas e posto policial
 - [ ] **T196** modelos dos links (Sketchfab, Drive): só com licença de uso comercial e baixados pelo dono
+
+### Vídeos de referência lidos por texto (30/12)
+- **T197 freio que some na serra**: pé direto esquenta o tambor e freia menos; reduzir antes, marcha certa, freio-motor, pisar e soltar.
+- **T198 corda afrouxa** (batata/tomate em saco): a carga assenta nos primeiros 28–40 km; parar e reapertar logo no começo; conferir no retrovisor; menos velocidade na curva; carga tomba se não cuidar.
+- **T199 eixo que levanta**: vazio anda no ar (poupa pneu), carregado desce; com ele no ar cada pneu leva +38 % e esquenta; balança com pesagem obrigatória; 8,5 t por eixo.
+- **T200 radar**: desconta 7 km/h até 107; radar de 60 → 67 medido passa; quem freia em cima causa batida.
+- **T201 sinais de luz**: farol alto piscando = atenção à frente; seta esquerda do caminhão da frente = não passe / direita = pode (informal, não garante); pisca-alerta = trânsito parado; agradecimento varia.
+- **T202 ré**: caminhão toco vira para o lado que quer; carreta ao contrário; bitrem volta ao normal; rodotrem ao contrário de novo; mostrar o ângulo da dobra (passou de 60° trava).
+- **T203 carga de 540 t**: muitos eixos que sobem e descem sozinhos, ponte medida, madrugada, rodovia fechada.
+- **T204 vida na cabine**: dormir no banco de trás com horas, café (menos sono), água (sede), cigarro (calma), sair pela porta do passageiro, recibo do mecânico, painel do caminhão com relatório de danos.
+- **T205 carros brasileiros de verdade** no trânsito (modelos CC-BY passados na régua do jogo; links sem licença comercial só servem de referência para modelar do zero): Uno, Gol, Polo, Golf, Toro, Punto, BMW.
+- **T206 frota de caminhões** com vários modelos: parte muito importante para o dono.

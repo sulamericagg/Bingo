@@ -12,6 +12,7 @@ import { S, solidMat } from '../model/mats';
 import { cabin } from '../model/cabin';
 import { newPlate } from '../model/decals';
 import { K, tailLamp, wheelMesh } from '../model/parts';
+import { modelado, MODELOS, type Modelo } from './frota';
 import { arcos, monta, type Onibus, type Tipo } from './onibus';
 import { CAM, caminhao, farol, type Leito } from './pesados';
 
@@ -385,10 +386,13 @@ export interface Car {
 const KINDS = ['hatch', 'wagon', 'van', 'truck'] as const;
 /** o que roda na estrada, nesta ordem: carro, pesado, carro… (o nível baixo usa os primeiros) */
 const FROTA: ((typeof KINDS)[number] | Tipo | Leito)[] = ['hatch', 'bau', 'wagon', 'onibus', 'hatch', 'grao', 'van', 'escolar', 'tanque', 'truck', 'hatch', 'urbano', 'wagon', 'bau', 'van'];
+/** no lugar de quais entram os carros modelados (frota.ts): vaga da FROTA → modelo */
+const MODELADO: Record<number, Modelo> = { 0: 'uninho', 2: 'seda', 4: 'besouro', 6: 'chev', 9: 'bau', 10: 'h147', 12: 'kad' };
 /** veículo nº i do trânsito da estrada */
 export function frota(i: number): Car {
   const q = FROTA[i % FROTA.length];
-  const car = q === 'hatch' || q === 'wagon' || q === 'van' || q === 'truck' ? buildRoadCar(q, KEY, i) : pesado(q, KEY, i);
+  const m = MODELADO[i % FROTA.length];
+  const car = (m && modelado(m, KEY, i)) || (q === 'hatch' || q === 'wagon' || q === 'van' || q === 'truck' ? buildRoadCar(q, KEY, i) : pesado(q, KEY, i));
   repaintable(car);
   car.paint!(fleetColor((i * 0.618034 + 0.13) % 1, car.box));
   return car;
@@ -450,7 +454,7 @@ export function fleetColor(r: number, boxTruck = false): number {
 /** carro nº i do trânsito. Repinta com `car.paint(fleetColor(sorteio, car.box))` */
 export function buildTraffic(i: number): Car {
   const kind = KINDS[[0, 3, 1, 2, 0, 1][i % 6]];
-  const car = buildRoadCar(kind, KEY, i);
+  const car = modelado(MODELOS[i % MODELOS.length], KEY, i) ?? buildRoadCar(kind, KEY, i);
   repaintable(car);
   car.paint!(fleetColor((i * 0.618034 + 0.13) % 1, car.box));
   return car;

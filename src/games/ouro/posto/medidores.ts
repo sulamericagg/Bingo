@@ -12,7 +12,7 @@ export class Medidores {
   private t = 0;
   private dito = 0;
   private sede = false;
-  constructor(wrap: HTMLElement, public corpo: Corpo, abre?: () => void) {
+  constructor(wrap: HTMLElement, public corpo: Corpo, abre?: () => void, lugar?: HTMLElement | null) {
     this.el.className = 'op-corpo';
     this.el.setAttribute('data-touch-ignore', '');
     this.el.setAttribute('aria-label', t('ouro.p.corpo', 'Energia e sede'));
@@ -20,7 +20,9 @@ export class Medidores {
     this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
     if (abre) this.el.addEventListener('click', abre);
     this.sono.className = 'op-sono';
-    wrap.append(this.sono, this.el);
+    // ao lado da foto de quem dirige; sem ela, no canto
+    wrap.append(this.sono);
+    (lugar ?? wrap).append(this.el);
     this.mostra();
   }
   mostra(): void {

@@ -98,6 +98,11 @@ export class Freights implements Page {
   close(): void {
     this.feed.close();
   }
+  /** entrou em outro servidor (ou saiu): liga de novo, no mural de lá */
+  rede(): void {
+    this.feed.close();
+    this.reset();
+  }
   show(): void {
     this.live = true;
     // trocou de caminhão ou de carroceria: os valores mudam
