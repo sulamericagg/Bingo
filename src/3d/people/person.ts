@@ -117,7 +117,7 @@ export class Person {
     this.geo = [solid, hair];
     this.tris = LV.map((v) => (solid[v].index!.count + hair[v].index!.count) / 3);
     this.tex = [p.map, p.nrm, p.hair];
-    this.mat = mats(p.map, p.nrm, p.hair);
+    this.mat = mats(p.map, p.nrm, p.hair, !!shape.kit);
     const list: THREE.Bone[] = [];
     for (const j of shape.joints) {
       const b = new THREE.Bone();

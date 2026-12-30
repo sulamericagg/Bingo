@@ -39,6 +39,10 @@ export interface Cast {
   /** nome próprio do personagem; sem isto, o nome é sorteado */
   name?(n: number): string;
   /** corpo para andar no escritório; sem isto, ninguém aparece lá */
+  /** ordem da grade de escolha de cada sexo, e de que sexo é cada um */
+  grade?: { lista(sexo: 'm' | 'f'): number[]; sexo(n: number): 'm' | 'f' };
+  /** a pessoa grande em 3D dentro de `el`; avisa quando a de número `n` apareceu */
+  palco?(el: HTMLElement, leve: boolean, pronto: (n: number) => void): Promise<{ mostra(n: number): void; fecha(): void }>;
   body?(who: number | 'secretaria' | 'mecanico' | 'contador'): Promise<Body | null>;
 }
 export interface Host {

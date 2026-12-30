@@ -25,7 +25,7 @@ export function faceAt(head: Part, x: number, y: number): V3 {
   return [head.pos[k * 3], head.pos[k * 3 + 1], head.pos[k * 3 + 2]];
 }
 
-export function capGeo(head: Part, _at: V3, bone: number): { part: Part; shade: (p: Part) => void; clip: (p: Float32Array, ix: Uint16Array) => Uint16Array; press: (p: Float32Array) => void } {
+export function capGeo(head: Part, _at: V3, bone: number): { part: Part; shade: (p: Part) => void; clip: (p: Float32Array, ix: Uint16Array) => Uint16Array; press: (p: Float32Array) => void; rim: (p: V3) => number } {
   const F = faceAt(head, 326, 695.5);
   const A = faceAt(head, 366, 695.5 - 290);
   const B = faceAt(head, 366, 695.5 + 290);
@@ -171,6 +171,8 @@ export function capGeo(head: Part, _at: V3, bone: number): { part: Part; shade: 
   const loc = (p: Float32Array, i: number): V3 => { const v = sub([p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], O); return [v[0] - cx, dot(v, up), dot(v, fwd)]; };
   return {
     part: { id: 'cap', tile: 'bone', hair: false, kind: KIND.cloth, rough: 0.88, pos: pf, nor, uv: Float32Array.from(uv), si, sw, ix: [ix, far(2, 2, 2, 3, ix), far(4, 3, 5, 6, ix)] },
+    /** altura sobre a borda (negativo = abaixo dela) */
+    rim: (p) => dot(sub(p, O), up),
     // a testa embaixo da aba e a borda da copa não veem o céu
     shade: (p) => {
       p.ao ??= new Float32Array(p.pos.length / 3).fill(1);

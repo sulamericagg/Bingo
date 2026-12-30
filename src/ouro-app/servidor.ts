@@ -2,6 +2,7 @@
  * sozinho e nada de internet aparece na tela. O endereço vem de versao.json (`servidor`) ou de OURO_API no build. */
 import { bus } from '../core/events';
 import { le, usaRemoto } from '../games/ouro/remoto';
+import { minhaSkin } from './elenco';
 import type { Me } from '../games/jangada/net';
 
 const BASE = __OURO_API__.replace(/\/+$/, '');
@@ -73,5 +74,5 @@ export async function visitante(sala: string): Promise<Me> {
   }
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${s}:${sala}`)));
   const id = 'v' + [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return { id, name: apelido(), skin: 'ouro' };
+  return { id, name: apelido(), skin: minhaSkin() };
 }

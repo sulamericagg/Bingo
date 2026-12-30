@@ -552,7 +552,6 @@ export class Drive {
     });
     this.flaps(dt);
     ctl.brake = foot;
-    this.wreck.step(dt, rig.v);
     if (this.escort) {
       // no pátio de chegada ele espera longe: o galpão precisa da saída livre
       this.escort.hold = rig.s > this.road.L - 60 ? 34 : !rig.coupled || this.load < 1 ? 24 : 0;
@@ -960,6 +959,8 @@ export class Drive {
   pose(dt: number, snap = false): void {
     const { rig, feel, truck } = this;
     feel.apply(truck, [{ root: this.cart.root, body: this.cartBody, wheels: this.cart.wheels }]);
+    // depois de o caminhão andar neste quadro: a fumaça bate no vidro no lugar certo
+    this.wreck.step(dt, rig.v);
     const hose = truck.kit().hoses;
     if (rig.coupled && this.cart.glad) hose?.pull(this.rigged!.rake.stance, this.cart.glad, dt, rig.ax, rig.ay, rig.v);
     else hose?.park();

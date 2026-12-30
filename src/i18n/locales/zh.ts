@@ -7830,6 +7830,8 @@ export default {
   "ouro.cf.create": "创建",
   "ouro.cf.dice": "随机名称",
   "ouro.cf.home": "总部",
+  "ouro.cf.men": "男",
+  "ouro.cf.women": "女",
   "ouro.cf.how": "公司叫什么名字？",
   "ouro.cf.logo": "标志",
   "ouro.cf.name": "名称",

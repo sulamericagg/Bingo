@@ -563,3 +563,27 @@ Ordem: APK final do Ouro Truck nesta semana, sem falha, para ele gravar vídeos.
 - **T106** Câmera: dedo para baixo desce (padrão), com opção de inverter e regulagem de sensibilidade.
 - **T107** Câmera do retrovisor no canto da tela: presa na cabine (treme, tomba e dobra junto), sem o caminhão entrar nela; retrovisor de verdade continua útil depois da batida (ou cai/entorta de um jeito que se entende).
 - **T108** Rádio PX funcionando no jogo (wip/empresa 4d99a02 tem o começo).
+
+## Noite de 29/12 (o dono jogando uma versão ANTERIOR à 1.0.3; conferir cada um na versão nova)
+Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir anotando tudo; bateria de testes completa quando os créditos voltarem (04/01).
+- **T109** Abastecer: não exigir encostar na bomba; área larga e aviso claro.
+- **T110** Pessoas: braços independentes do corpo; mão na frente dos olhos diante de farol forte. Base de movimento (andar, agachar, pular, correr): vídeos do dono 213826, 213909 e 214016 (só pose e movimento, a pessoa é real).
+- **T111** Abertura às vezes pula do DK/Team Ross direto para o menu.
+- **T112** GRAVE: o jogo trava os toques (som continua, nada clica); preso na corrida, reabre e volta nela; "Seguir viagem" aparece do nada. Sempre dar para cancelar a viagem.
+- **T113** Luz de poste é só figura: precisa iluminar de verdade o chão e quem passa.
+- **T114** Automático derruba o gráfico até serrilhar: piso de qualidade; trocar gráfico sem recarregar; MUITAS opções gráficas.
+- **T115** Volante da tela = volante do motorista, mesmas voltas e mesmo limite, 1 para 1.
+- **T116** Brita na beira só em asfalto; nada de brita na Transamazônica.
+- **T117** GPS feio, achatado e errado; ao girar o mapa ele acaba. Refazer com noção de mapa inteiro.
+- **T118** Ícone de cubo na carga não diz nada: trocar por checklist.
+- **T119** Toda placa pequena cai com animação ao bater; placa se ajeita no terreno (há placa enterrada no morro da Transamazônica); parede invisível com falhas no mato.
+- **T120** Ônibus todos da mesma cor: variar pintura (o dono já mandou molde).
+- **T121** Como pedir conserto: botão claro e sempre à mão para chamar socorro.
+- **T122** Batida faz um apito: som de acidente de verdade.
+- **T123** Guincho e tráfego sólidos: guincho espera se alguém está na frente, buzina e pisca até sair; não passa por carro nem pelo jogador; carro não fica dentro de pedra; animação do guincheiro, do dono do carro e da plataforma subindo inteira; não sumir de repente. O dono ADOROU o guincho vir buscar.
+- **T124** Trevos, rotatórias e encontros de estrada malfeitos: ruas entrando umas nas outras e textura piscando. Percorrer TODOS (Uruará, Rosário do Sul).
+- **T125** Tirar o traçado do caminho pintado no chão perto da chegada; traçado só no GPS.
+- **T126** Uruará: caminhões nascendo dentro da vaga de entrega; entender e limpar o lugar; frente das casas levantada do chão.
+- **T127** Câmera de cima não volta sozinha para a frente em manobra e ré.
+- **T128** Chegada: botão de desengatar; não exigir parada exata; quanto mais precisa, mais dinheiro; várias docas para vários jogadores.
+- **T129** Pausa: sem "Sair do jogo". "Menu principal" = tela das cargas (pergunta antes de abandonar); "Salvar e sair" = tela das empresas.

@@ -7830,6 +7830,8 @@ export default {
   "ouro.cf.create": "作る",
   "ouro.cf.dice": "名前をランダムに選ぶ",
   "ouro.cf.home": "本社",
+  "ouro.cf.men": "男性",
+  "ouro.cf.women": "女性",
   "ouro.cf.how": "会社の名前は？",
   "ouro.cf.logo": "ロゴ",
   "ouro.cf.name": "名前",

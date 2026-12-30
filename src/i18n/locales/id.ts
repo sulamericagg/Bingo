@@ -7830,6 +7830,8 @@ export default {
   "ouro.cf.create": "Buat",
   "ouro.cf.dice": "Nama acak",
   "ouro.cf.home": "Kantor pusat",
+  "ouro.cf.men": "Pria",
+  "ouro.cf.women": "Wanita",
   "ouro.cf.how": "Apa nama perusahaannya?",
   "ouro.cf.logo": "Logo",
   "ouro.cf.name": "Nama",

@@ -7830,6 +7830,8 @@ export default {
   "ouro.cf.create": "Create",
   "ouro.cf.dice": "Random name",
   "ouro.cf.home": "Head office",
+  "ouro.cf.men": "Men",
+  "ouro.cf.women": "Women",
   "ouro.cf.how": "What is the company called?",
   "ouro.cf.logo": "Logo",
   "ouro.cf.name": "Name",

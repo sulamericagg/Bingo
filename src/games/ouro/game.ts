@@ -221,7 +221,7 @@ export class Ouro implements MiniGameHandle {
       // espaço vazio: primeiro cria a empresa (os roteiros de teste, com ?debug, pulam; ?carreira mostra)
       if (!f.slots[i] && (!location.search.includes('debug') || location.search.includes('carreira'))) return this.found(i, go);
       const s = (f.slots[i] ??= fresh(TESTE ? RICO_JOGO : 0));
-      if (s.trip && !volta && !location.search.includes('debug')) return this.retoma(s, () => ((volta = true), go(i)), () => (store(f), sm.refresh()));
+      if (s.trip && !volta && (!location.search.includes('debug') || location.search.includes('carreira'))) return this.retoma(s, () => ((volta = true), go(i)), () => (store(f), sm.refresh()));
       s.last = Date.now();
       store(f);
       sm.destroy();

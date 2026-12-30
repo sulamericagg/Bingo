@@ -7,7 +7,7 @@ import type * as THREE from 'three';
 import { DRIVERS, driverById, driverOf } from './cast';
 import { Actor } from './motion';
 import { makePerson } from './person';
-import { portrait } from './portrait';
+import { rosto } from './rostos';
 
 /** igual ao Body de host.ts: origem no chão, frente para +z, em metros */
 export interface Walker {
@@ -32,15 +32,7 @@ export function pickDriver(id: string | null): void {
 }
 
 /** retrato quadrado de `size` px */
-export function face(id: string, size: number): HTMLElement {
-  const i = document.createElement('img');
-  i.width = i.height = size;
-  i.decoding = 'async';
-  i.alt = driverById(id)?.name ?? '';
-  i.style.cssText = `width:${size}px;height:${size}px;object-fit:cover;object-position:50% 18%;display:block`;
-  portrait(id).then((u) => { i.src = u; }).catch(() => 0);
-  return i;
-}
+export const face = (id: string, size: number): HTMLElement => rosto(driverById(id)?.n ?? 0, size);
 /** corpo para o escritório; nulo se o personagem não existe */
 export async function walker(n: number): Promise<Walker | null> {
   const d = driverOf(n);
