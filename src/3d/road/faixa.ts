@@ -14,6 +14,9 @@ const VISTA = 230;
 const FORA = 11;
 /** pontilhada mais curta que isto vira contínua (m) */
 const CURTA = 150;
+/** curva mais fechada que raio de 900 m não tem ultrapassagem (1/m) */
+const CURVA = 1 / 900;
+const O = [0, 0, 0, 0, 0];
 const BLOCO = 64;
 const PAR = 2;
 /** 0 pontilhada só · 1 contínua para quem vai (+1), pontilhada para quem vem · 2 dupla contínua · 3 o contrário de 1 */
@@ -82,6 +85,8 @@ export class Faixas {
     if (s < 60 || s > road.L - 60) return false;
     for (const q of road.stops) if (Math.abs(q.s - s) < (q.half ?? 45) + (q.kind === 'station' || q.kind === 'rest' ? 20 : 45)) return false;
     for (const b of road.bridges) if (s > b.s0 - 40 && s < b.s1 + 40) return false;
+    // em curva, e chegando nela, é sempre contínua
+    for (let d = -20; d <= 120; d += 20) if (Math.abs((road.sample(s + way * d, O), O[4])) > CURVA) return false;
     const i = road.idx(s);
     const { X, Y, Z } = road;
     const e = Y[i] + OLHO;

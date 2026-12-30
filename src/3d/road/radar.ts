@@ -15,8 +15,8 @@ const O = [0, 0, 0, 0, 0];
 /** poste no acostamento da direita e distância da placa até ele */
 const LAT = -(HALF + 1.7);
 const AHEAD = 200;
-/** tolerância antes de multar (km/h) */
-export const SLACK = 6;
+/** tolerância antes de multar: até 100 km/h são 7 km/h (via de 60 multa quem passa de 67) */
+export const SLACK = 7;
 
 let sheet: THREE.MeshLambertMaterial | null = null;
 /** folha: limites 40, 60 e 80 (redondos) e a placa amarela de fiscalização */
@@ -93,6 +93,40 @@ const post = (b: Mb): void => {
   b.use([0.45, 0.7, 0.14, 0.1], 0xa9aeb0).cyl(0.032, 3, 'y', 0, 1.5, 0.05, 14, 0.004);
   b.use(S.paintMatte, 0x9ba0a2).box(0.5, 0.05, 0.05, 0, 2.55, 0.03, 0.006).box(0.5, 0.05, 0.05, 0, 1.75, 0.03, 0.006);
 };
+/** lombada eletrônica: totem amarelo com o painel que mostra a velocidade de quem vem */
+const totem = (b: Mb): void => {
+  b.use(S.paintMatte, 0x9ba0a2).box(1.1, 0.08, 0.5, 0, 0.04, 0, 0.015);
+  b.use([0.5, 0.1, 0.14, 0.1], 0xe8b21c).box(0.92, 2.5, 0.34, 0, 1.3, 0, 0.05);
+  b.use([0.35, 0.1, 0.12, 0.05], 0x121417).box(0.8, 0.62, 0.03, 0, 2.12, -0.165, 0.012);
+  b.use([0.12, 0, 0.1, 0], 0x0b0d10).cyl(0.07, 0.04, 'z', -0.2, 1.52, -0.175, 18, 0.004).cyl(0.045, 0.04, 'z', 0.2, 1.52, -0.175, 16, 0.004);
+  b.use([0.5, 0.1, 0.1, 0], 0x17181b);
+  for (let i = 0; i < 4; i++) b.box(0.8, 0.08, 0.012, 0, 0.35 + i * 0.22, -0.172, 0.004);
+};
+let led: { x: CanvasRenderingContext2D; t: THREE.CanvasTexture; m: THREE.MeshBasicMaterial; n: string } | null = null;
+/** o número aceso (um só basta: nunca há duas lombadas à vista) */
+function painel(txt: string, cor: string): THREE.MeshBasicMaterial {
+  if (!led) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 192;
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    led = { x: c.getContext('2d')!, t, m: new THREE.MeshBasicMaterial({ map: t }), n: '' };
+  }
+  if (led.n !== txt + cor) {
+    led.n = txt + cor;
+    const { x } = led;
+    x.fillStyle = '#08090b';
+    x.fillRect(0, 0, 256, 192);
+    x.fillStyle = cor;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.font = "800 168px 'Barlow SC', system-ui, sans-serif";
+    x.fillText(txt, 128, 104, 240);
+    led.t.needsUpdate = true;
+  }
+  return led.m;
+}
 /** placa: `w` larga, redonda ou quadrada, com o quadro i da folha; de frente para quem vem (−z) */
 function plate(i: number, y: number, w: number, round: boolean): THREE.BufferGeometry {
   const n = round ? 28 : 4;
@@ -156,23 +190,37 @@ export class Radars {
     this.spots = radarSpots(road, limit);
     const gp = geom(pole, 0);
     const gs = geom(post, 0);
+    const gt = geom(totem, 0);
     const band = new THREE.MeshLambertMaterial({ color: 0xf1efe6, transparent: true, opacity: 0.86, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-    for (const q of this.spots) {
+    this.spots.forEach((q, vez) => {
       const g = new THREE.Group();
-      const put = (o: THREE.Object3D, s: number, lat: number) => {
+      const put = (o: THREE.Object3D, s: number, lat: number, volta = false) => {
         road.sample(s, O);
         o.position.set(O[0] + Math.cos(O[3]) * lat, road.ground(s, lat, O[1]), O[2] - Math.sin(O[3]) * lat);
-        o.rotation.y = O[3];
+        o.rotation.y = O[3] + (volta ? Math.PI : 0);
         g.add(o);
         return o;
       };
-      const p = new THREE.Mesh(gp, solidMat());
-      p.castShadow = true;
-      put(p, q.s, LAT);
-      const sign = new THREE.Group();
+      // um poste e um aviso para cada sentido; a cada três, em vez do poste, a lombada eletrônica com painel
+      const tela = vez % 3 === 1;
       const i = Math.max(0, LIMS.indexOf(q.limit));
-      sign.add(new THREE.Mesh(gs, solidMat()), new THREE.Mesh(plate(i, 2.55, 0.78, true), sheetMat()), new THREE.Mesh(plate(4, 1.75, 0.66, false), sheetMat()));
-      put(sign, q.s - AHEAD, -(HALF + 1.2));
+      for (const volta of [false, true]) {
+        const w = volta ? -1 : 1;
+        const p = new THREE.Group();
+        const corpo = new THREE.Mesh(tela ? gt : gp, solidMat());
+        corpo.castShadow = true;
+        p.add(corpo);
+        if (tela) {
+          const v = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.54), painel('--', '#ffb52e'));
+          v.position.set(0, 2.12, -0.184);
+          v.rotation.y = Math.PI;
+          p.add(v, new THREE.Mesh(plate(i, 2.95, 0.62, true), sheetMat()));
+        }
+        put(p, q.s, LAT * w, volta);
+        const sign = new THREE.Group();
+        sign.add(new THREE.Mesh(gs, solidMat()), new THREE.Mesh(plate(i, 2.55, 0.78, true), sheetMat()), new THREE.Mesh(plate(4, 1.75, 0.66, false), sheetMat()));
+        put(sign, q.s - AHEAD * w, -(HALF + 1.2) * w, volta);
+      }
       // faixas no chão, três riscos que atravessam a pista logo antes da câmera
       const pos: number[] = [];
       const idx: number[] = [];
@@ -195,11 +243,11 @@ export class Radars {
       g.visible = false;
       group.add(g);
       this.roots.push(g);
-      for (const [at, lat, r] of [[q.s, LAT, 0.14], [q.s - AHEAD, -(HALF + 1.2), 0.08]]) {
+      for (const [at, lat, r] of [[q.s, LAT, tela ? 0.4 : 0.14], [q.s, -LAT, tela ? 0.4 : 0.14], [q.s - AHEAD, -(HALF + 1.2), 0.08], [q.s + AHEAD, HALF + 1.2, 0.08]]) {
         road.sample(at, O);
         solids?.add(O[0] + Math.cos(O[3]) * lat, O[2] - Math.sin(O[3]) * lat, O[3], r, r, at);
       }
-    }
+    });
     this.light = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, map: glow() }));
     this.light.visible = false;
     group.add(this.light);
@@ -212,7 +260,12 @@ export class Radars {
   step(dt: number, s: number, kmh: number, cam: THREE.Camera): number {
     let over = 0;
     this.spots.forEach((q, i) => {
-      this.roots[i].visible = q.s - s < 620 && s - q.s < 160;
+      this.roots[i].visible = q.s - s < 620 && s - q.s < 260;
+      if (i % 3 === 1 && Math.abs(q.s - s) < 200) {
+        // o painel lê quem está chegando: verde dentro do limite, vermelho acima
+        const lendo = q.s - s < 90 && s < q.s + 12 && kmh > 1;
+        painel(lendo ? String(Math.round(kmh)) : '--', !lendo ? '#ffb52e' : kmh > q.limit ? '#ff3b2a' : '#4dff6a');
+      }
       if (this.was < q.s && s >= q.s && s - this.was < 40 && kmh > q.limit + SLACK) {
         over = kmh - q.limit;
         this.road.sample(q.s, O);

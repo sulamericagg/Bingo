@@ -66,6 +66,9 @@ export const statsOf = (o: Owned): Stats => {
   const m = modelOf(o.m);
   return { cv: Math.round(m.cv * (1 + 0.07 * o.eng)), nm: Math.round((m.nm * (1 + 0.07 * o.eng)) / 10) * 10, tank: m.tank };
 };
+/** marchas da caixa de cada modelo, como nos de verdade: leve de 6, bicudo antigo de 10, pesados de 12 a 18 */
+const MARCHAS: Record<string, number> = { toco: 6, bicudo: 10, cometa: 14, trovao: 16, coronel: 18 };
+export const marchasOf = (o: Owned): number => MARCHAS[o.m] ?? (modelOf(o.m).cv < 330 ? 6 : 12);
 export const TOP: Stats = { cv: 830, nm: 4000, tank: 900 };
 
 /** quanto do tanque gasta por km, comparado ao primeiro caminhão (motor forte bebe mais, tanque grande dura mais) */

@@ -9,7 +9,7 @@ import { SomFilme } from './logo/som';
 
 /** o filme só passa se a cena ficar pronta neste tempo */
 const PRAZO = 14000;
-const PIXEL = [1, 1.25, 1.5, 2];
+const PIXEL = [1.6, 1.8, 2, 2.4];
 
 export class Abertura {
   readonly el = document.createElement('div');
@@ -48,7 +48,7 @@ export class Abertura {
     };
     this.solta = limpa;
     try {
-      r = new THREE.WebGLRenderer({ canvas: cv, antialias: nivel >= 1, powerPreference: 'high-performance', stencil: false });
+      r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance', stencil: false });
       r.debug.checkShaderErrors = /debug$/.test(location.search);
       r.setPixelRatio(Math.min(devicePixelRatio, PIXEL[nivel]));
       const mede = () => {

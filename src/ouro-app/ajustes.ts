@@ -1,8 +1,6 @@
 /* AJUSTES do aplicativo: os da pausa (games/ouro/ajustes.ts) mais idioma, privacidade e versão. */
 import { CREDITO } from './brasil/credito';
 import { audio } from '../core/audio';
-import { bus } from '../core/events';
-import { loadMode } from '../core/quality';
 import { TESTE } from '../core/teste';
 import { graficoHtml, ouveAjustes, somHtml } from '../games/ouro/ajustes';
 import { getLang, t } from '../i18n';
@@ -12,7 +10,6 @@ import { esc, janela, type Janela } from './pecas';
 export function ajustes(host: HTMLElement): Janela {
   const j = janela(host, t('sm.settings', 'Ajustes'), '', 'oa-ajustes');
   const c = j.el.querySelector<HTMLElement>('.oa-cont')!;
-  const antes = loadMode();
   const desenha = () => {
     j.el.querySelector('h2')!.textContent = t('sm.settings', 'Ajustes');
     c.innerHTML = `<div class="oa-cols"><div>${somHtml()}</div>
@@ -27,8 +24,5 @@ export function ajustes(host: HTMLElement): Janela {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lang]');
     if (b) audio.click(), void changeLang(b.dataset.lang as (typeof LANGUAGES)[number]['code']).then(desenha);
   });
-  // o nível dos gráficos é lido quando o jogo abre: trocou, o jogo recomeça do menu
-  const { fechar } = j;
-  j.fechar = () => (fechar(), void (loadMode() !== antes && bus.emit('ouro-refazer')));
   return j;
 }

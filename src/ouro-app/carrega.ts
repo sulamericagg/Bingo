@@ -17,6 +17,12 @@ const dicas = (): string[] => [
 ];
 let vez = Math.floor(Math.random() * 6);
 
+// a logo e a pista já ficam prontas na memória: a tela nunca abre sem elas
+for (const u of [logo, pista]) {
+  const i = new Image();
+  i.src = u;
+  void i.decode?.().catch(() => {});
+}
 const A0 = -120;
 const A1 = 120;
 /** ponto no mostrador: `k` 0..1, raio */
@@ -45,7 +51,7 @@ export function carrega(host: HTMLElement): Tela {
   el.setAttribute('role', 'progressbar');
   const d = dicas();
   el.innerHTML = `<div class="ceu"></div><div class="chao"><div class="plano"><i style="background-image:url(${pista})"></i></div></div><div class="farol"></div>
-    <div class="marca"><img src="${logo}" alt="Ouro Truck" draggable="false"><div class="luz" style="-webkit-mask-image:url(${logo});mask-image:url(${logo})"><i></i></div></div>
+    <div class="marca"><img src="${logo}" alt="Ouro Truck" draggable="false" decoding="sync"><div class="luz" style="-webkit-mask-image:url(${logo});mask-image:url(${logo})"><i></i></div></div>
     <div class="pe"><p>${esc(d[vez++ % d.length])}</p><div class="relogio">${mostrador()}<div class="pont"></div><b><span>0</span>%</b></div></div>`;
   host.appendChild(el);
   const pont = el.querySelector<HTMLElement>('.pont')!;

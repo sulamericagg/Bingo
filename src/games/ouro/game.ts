@@ -25,13 +25,13 @@ import { cala, toca } from './som/gravado';
 import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { mira } from './mira';
-import { TRUCK_ENGINE, Driveline } from '../../3d/vehicle/driveline';
+import { comMarchas, Driveline } from '../../3d/vehicle/driveline';
 import { cargoName, cargoPic } from './company/cargo3d';
 import { doorOf, drawLogo, firmOf, logoSvg } from './company/firm';
 import { openFirmMake, type FirmMake } from './company/firm-make';
 import { Office } from './company/screen';
 import { aboard, swaps } from './body';
-import { mine, modelOf, statsOf, thirst } from './company/trucks';
+import { mine, modelOf, marchasOf, statsOf, thirst } from './company/trucks';
 import { localK } from './company/premises';
 import { note } from './company/staff';
 import { snap } from './photo';
@@ -41,7 +41,10 @@ import { bill, TOWNS, useTowns, type Job } from './freight';
 import { mapa } from './mapa';
 import { host } from './host';
 import { bend, bent, drain, rimCost, tire, trueRims, wearFx, wearOf } from './wear';
+import { bus } from '../../core/events';
 import { graficoHtml, ouveAjustes, somHtml } from './ajustes';
+import { engata, manual, pede } from './cambio';
+import { aoTrocarGrafico } from './teste-grafico';
 import { camera } from './direcao';
 import { Hud, type HudOn, type Stage } from './hud';
 import type { Posto } from './posto/parada';
@@ -112,6 +115,7 @@ export class Ouro implements MiniGameHandle {
     this.wrap.className = 'ot-root h3-root';
     ensureHudDefs();
     root.appendChild(this.wrap);
+    aoTrocarGrafico(() => this.novoGrafico());
     this.gov = new QualityGovernor({ mode: loadMode(), persist: false, emit: false, minResScale: 0.75, onChange: () => this.fit(), onResScale: (k) => ((this.resK = k), this.fit()) });
     if (location.search.includes('debug')) (window as unknown as { __ouro: Ouro }).__ouro = this;
   }
@@ -372,7 +376,7 @@ export class Ouro implements MiniGameHandle {
     cv.className = 'ot-cv';
     this.wrap.prepend(cv);
     this.cv = cv;
-    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: this.gov.tier >= 1, powerPreference: 'high-performance', stencil: false });
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance', stencil: false });
     // conferir cada sombreador obriga a esperar a placa, um por um: só nos roteiros de teste
     r.debug.checkShaderErrors = /debug$/.test(location.search);
     r.shadowMap.enabled = true;
@@ -432,8 +436,15 @@ export class Ouro implements MiniGameHandle {
       },
       shift: (g) => {
         const d = this.drive!;
-        if (Math.abs(d.rig.v) > 1.5 && g !== 0) return false;
+        if (!pede(d.rig, g)) return false;
         d.ctl.sel = g;
+        d.ctl.cruise = 0;
+        return true;
+      },
+      gate: (g) => {
+        const d = this.drive!;
+        if (!engata(d.rig, d.engine, g)) return false;
+        d.ctl.sel = Math.sign(g) as -1 | 0 | 1;
         d.ctl.cruise = 0;
         return true;
       },
@@ -709,7 +720,7 @@ export class Ouro implements MiniGameHandle {
   /** motor do caminhão em uso */
   private tune(): void {
     const d = this.drive!;
-    d.engine = d.rig.engine = new Driveline(TRUCK_ENGINE, Math.min(1.5, statsOf(mine(this.sv!)).cv / 440) * wearFx(wearOf(mine(this.sv!))).power);
+    d.engine = d.rig.engine = new Driveline(comMarchas(marchasOf(mine(this.sv!))), Math.min(1.5, statsOf(mine(this.sv!)).cv / 440) * wearFx(wearOf(mine(this.sv!))).power);
     this.worn = d.rig.s;
     this.burnt = d.fuel;
     this.whole = Math.round(d.goods);
@@ -1221,7 +1232,6 @@ export class Ouro implements MiniGameHandle {
   }
   private pauseSet(): void {
     const el = this.pauseEl!;
-    const was = loadMode();
     el.innerHTML = '<div class="aj"></div>';
     const c = el.firstElementChild as HTMLElement;
     const draw = () => (c.innerHTML = `<div class="ot-2c"><div>${somHtml()}</div><div>${graficoHtml()}</div></div><button class="ot-pb" data-back data-touch-ignore>${esc(t('gb.back', 'Voltar'))}</button>`);
@@ -1229,13 +1239,18 @@ export class Ouro implements MiniGameHandle {
     ouveAjustes(c, draw);
     const back = (this.pauseBack = () => {
       this.pauseBack = null;
-      // nível novo dos gráficos: a cena é montada de novo, no mesmo ponto da estrada
-      if (loadMode() !== was && !this.net) return void this.again();
       this.pauseMenu();
     });
     c.addEventListener('click', (e) => (e.target as HTMLElement).closest('[data-back]') && (sfx.click(), back()));
   }
   private pauseBack: (() => void) | null = null;
+  /** o gráfico mudou (aplicado, testado ou desfeito): a nitidez na hora; o resto é montado de novo no mesmo ponto da estrada */
+  private novoGrafico(): void {
+    this.gov.setMode(loadMode());
+    this.fit();
+    if (this.stage === 'dirigir' && !this.net) return void ((this.pauseBack = null), this.again());
+    if (this.stage === 'nada' || this.stage === 'patio') bus.emit('ouro-refazer');
+  }
   /** fecha a cena e volta à viagem guardada */
   private async again(): Promise<void> {
     const s = this.sv!;
@@ -1253,6 +1268,7 @@ export class Ouro implements MiniGameHandle {
     if (!d || this.hold || (this.paused && !this.net) || this.stage === 'nada') return;
     const w0 = performance.now();
     const dt = Math.min(0.1, Math.max(0.001, el / 1000));
+    if (d.engine) d.engine.box = manual() ? 'h' : 'auto';
     if (this.stage === 'patio') this.office?.frame(dt);
     else for (let i = 0; i < this.speedup; i++) this.step(dt);
     this.paint(dt);
@@ -1443,7 +1459,7 @@ export class Ouro implements MiniGameHandle {
       const g = d.rig.gear < 0 ? 'R' : String(Math.max(1, d.engine.gear));
       const glass = d.truck.glass;
       hud.show(
-        { kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: d.leftKm, fuel: d.fuel, lamp: d.aceso, alto: d.alto && d.aceso, wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, key: d.engine.running || d.crank > 0, win: d.window > 0.5, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable, alert: d.phone.mode === 2 ? null : d.alert },
+        { marchas: manual() ? d.engine.o.gears.length : 0, marcha: d.ctl.sel! < 0 ? -1 : d.ctl.sel === 0 ? 0 : d.engine.gear, kmh: d.kmh, limit: d.limit, gear: g, sel: d.ctl.sel ?? 1, left: d.leftKm, fuel: d.fuel, lamp: d.aceso, alto: d.alto && d.aceso, wipe: glass.wipe, cruise: d.ctl.cruise, ret: d.ret, hand: d.hand, blink: d.blink, hazard: d.hazard, radio: this.radio, air: glass.defrost > 0, key: d.engine.running || d.crank > 0, win: d.window > 0.5, mirror: d.mirror, cab: d.view === 'cabine', hook: d.hookable, alert: d.phone.mode === 2 ? null : d.alert },
         0.1,
       );
     }
@@ -1520,8 +1536,8 @@ export class Ouro implements MiniGameHandle {
   private sharpen(): void {
     const dpr = window.devicePixelRatio || 1;
     const q = this.gov.tier;
-    const world = Math.min(dpr, [0.85, 1.1, 1.45, 1.9][q]) * this.resK;
-    const cab = Math.min(dpr, [0, 1.5, 2, 2.4][q]);
+    const world = Math.min(dpr, [1, 1.3, 1.6, 1.9][q]) * this.resK;
+    const cab = Math.min(dpr, [1.3, 1.7, 2, 2.4][q]);
     if (this.drive) this.drive.res = { world, cab: world + Math.max(0, cab - world) * this.extra.x };
     else this.r?.setPixelRatio(world);
   }

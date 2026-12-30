@@ -670,3 +670,14 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - **T204 vida na cabine**: dormir no banco de trás com horas, café (menos sono), água (sede), cigarro (calma), sair pela porta do passageiro, recibo do mecânico, painel do caminhão com relatório de danos.
 - **T205 carros brasileiros de verdade** no trânsito (modelos CC-BY passados na régua do jogo; links sem licença comercial só servem de referência para modelar do zero): Uno, Gol, Polo, Golf, Toro, Punto, BMW.
 - **T206 frota de caminhões** com vários modelos: parte muito importante para o dono.
+- [x] **T207** Uno com escada (firma de internet): aparece de vez em quando, ultrapassa todo mundo; na batida a escada cai
+- [x] **T208** vidro estilhaça e some, nunca entorta (carros do trânsito)
+- [ ] **T209** rodovia de referência (link do dono, modelo pago): pista dupla, guard-rail dos dois lados, postes de luz, pórtico, árvores com sombra na pista. Modelar do zero
+- [x] **T210** marca do limpador no meio do para-brisa: tirar. Vidro começa limpo, suja com a viagem só na beirada, umas mosquinhas; lavar tira tudo
+- [x] **T211** dois GPS na cabine: de dentro só o do painel, de fora o da tela
+- [ ] **T212** PRIORIDADE 1: frota de caminhões brasileiros, vários modelos (toco, truck, bitruck, cavalo, 3/4, antigos), várias cargas, com a versão de carroceria de MADEIRA
+- [ ] **T213** troca de marcha como na vida real: neutro e engate em movimento, ré andando devagar dá tranco na caixa, ré correndo arranha e não entra, banguela na descida
+- [ ] **T214** câmbio MANUAL opcional com o desenho das marchas; número de marchas conforme o modelo do caminhão, igual aos de verdade
+- [ ] **T215** configurações: tudo ali (gráfico, marcha auto/manual). Gráfico troca na hora, sem recarregar. TESTAR = 30 s com relógio, volta sozinho se travar/fechar/acabar; APLICAR = fica
+- [ ] **T216** preparar para PC e controle de Xbox/PlayStation
+- [ ] **T217** interação com amigos: roda de emotes (aperto de mão em dupla, chamar, acenar, joinha, dançar…), a pé e buzina/pisca no caminhão

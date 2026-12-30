@@ -28,6 +28,7 @@ import { vigia } from './erros';
 import { liga } from './servidor';
 import { ligaVideo } from './video';
 import { mapa } from '../games/ouro/mapa';
+import { desfazTeste } from '../games/ouro/teste-grafico';
 import { conteudo } from './troca/conteudo';
 
 const app = document.getElementById('app')!;
@@ -59,6 +60,8 @@ const prazo = (ms: number): Promise<void> => new Promise((q) => setTimeout(q, ms
 
 async function boot(): Promise<void> {
   vigia();
+  // um teste de gráfico que ficou no meio travou o aparelho: volta ao nível de antes
+  desfazTeste();
   initLang();
   liga();
   void ligaVideo();

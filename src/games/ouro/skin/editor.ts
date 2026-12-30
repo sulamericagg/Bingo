@@ -326,7 +326,7 @@ class Editor implements SkinEditor {
       box.classList.add('packs');
       PACKS.forEach((p, i) => {
         const q = p.make();
-        put('pack', String(i), this.pic(q.s.tampa ?? [], 118, 58, TARP), false);
+        put('pack', String(i), this.pic(q.s[this.surf] ?? q.s.tampa ?? [], 118, 58, q.s[this.surf]?.length ? undefined : TARP), false);
         box.lastElementChild!.appendChild(h('sk-nm', esc(p.name())));
       });
       return;

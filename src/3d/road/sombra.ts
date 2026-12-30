@@ -18,10 +18,11 @@ function material(): THREE.ShaderMaterial {
   return (mat ??= new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uK: { value: 0.6 } }]),
-    vertexShader: `attribute vec4 aK; varying vec2 vP; varying vec4 vK; varying vec2 vW;
+    vertexShader: `attribute vec4 aK; varying vec2 vP; varying vec4 vK; varying vec2 vW; varying vec2 vS;
 #include <fog_pars_vertex>
 void main() {
   vP = position.xz; vK = aK;
+  vS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));
   vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vW = aK.zw + position.xz * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));
   vec4 mvPosition = viewMatrix * w;
@@ -32,7 +33,7 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`,
-    fragmentShader: `uniform float uK; varying vec2 vP; varying vec4 vK; varying vec2 vW;
+    fragmentShader: `uniform float uK; varying vec2 vP; varying vec4 vK; varying vec2 vW; varying vec2 vS;
 #include <fog_pars_fragment>
 float h2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 float ns(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -44,8 +45,11 @@ void main() {
     float n = ns(vW * 0.8) * 0.6 + ns(vW * 2.1) * 0.4;
     a = (1.0 - smoothstep(0.62, 1.0, r + (n - 0.5) * 0.62)) * (0.66 + 0.34 * smoothstep(0.36, 0.6, n));
   } else if (vK.x < 1.5) {
-    vec2 q = abs(vP) * 2.0;
-    a = (1.0 - smoothstep(0.8, 1.0, q.x)) * (1.0 - smoothstep(0.86, 1.0, q.y));
+    // caixa de canto redondo, com a beira que se desfaz em meio metro (canto vivo parecia um quadrado embaixo do pneu)
+    vec2 m = vS * 0.5; vec2 q = abs(vP) * vS;
+    float r = min(m.x, m.y) * 0.62;
+    float e = length(max(q - m + r, 0.0)) - r;
+    a = 1.0 - smoothstep(-min(0.55, m.x * 0.7), 0.0, e);
   } else a = (1.0 - smoothstep(0.45, 1.0, abs(vP.x) * 2.0)) * (1.0 - smoothstep(0.3, 0.5, vP.y));
   a *= vK.y * uK;
   #ifdef USE_FOG

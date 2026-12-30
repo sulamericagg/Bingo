@@ -1,5 +1,6 @@
 /* OURO TRUCK — HUD deitado: volante à esquerda, pedais pequenos à direita, serviços em botões pequenos nas
  * bordas. Cada estado mostra SÓ os seus controles: um único atributo (data-st) manda em tudo. */
+import { desenho } from './cambio';
 import { sfx } from '../../3d/common/sfx';
 import { t } from '../../i18n';
 import { ensureHudDefs, H3I, type H3Icon } from '../../ui/hud3d';
@@ -20,6 +21,8 @@ export interface HudOn {
   mirror(): void;
   /** −1 ré, 0 neutro, 1 frente; false = ainda está andando, não troca */
   shift(g: -1 | 0 | 1): boolean;
+  /** câmbio manual: marcha tocada no desenho */
+  gate(g: number): boolean;
   hook(): void;
   hand(): void;
   cruise(k: -1 | 0 | 1): void;
@@ -66,6 +69,9 @@ export interface Dash {
   win: boolean;
   mirror: number;
   cab: boolean;
+  /** câmbio manual: quantas marchas tem a caixa (0 = automático) e a engatada */
+  marchas: number;
+  marcha: number;
   /** radar ou posto à frente (de fora da cabine aparece ao lado da régua) */
   alert: Alert | null;
   /** pode engatar ou soltar a carreta agora? null = não mostra */
@@ -105,6 +111,7 @@ export class Hud implements TouchClaimer {
       <div class="ot-rgt" data-in="dirigir">${bt('ot-mir', 'mirror', t('ouro.mirror', 'Espelho'))}
         <button class="ot-box" data-touch-ignore aria-label="${t('ouro.gear', 'Câmbio')}"><span class="ot-rnd"><i>R</i><i>N</i><i>D</i></span><b>D</b><em></em></button>
       </div>
+      <div class="ot-gate" data-in="dirigir" hidden></div>
       <div class="ot-hook" data-in="dirigir" hidden>${bt('ot-hk', 'hook', t('ouro.hook', 'Engate da carreta'))}</div>
       <div class="ot-arc" data-in="dirigir">${bt('ot-ret', 'ret', t('ouro.retarder', 'Retardador'), '<em></em>')}${bt('ot-cruise', 'cruise', t('gb.haul.cruise', 'Piloto automático'))}${bt('ot-hand', 'hand', t('ouro.handbrake', 'Freio de mão'))}</div>
       <div class="ot-auto" data-in="dirigir"><button class="ot-minus" data-touch-ignore aria-label="${t('ouro.slower', 'Mais devagar')}">−</button><b></b><button class="ot-plus" data-touch-ignore aria-label="${t('ouro.faster', 'Mais rápido')}">+</button></div>
@@ -203,6 +210,34 @@ export class Hud implements TouchClaimer {
   }
   /** alavanca do câmbio: arrasta entre R, N e D (tocar sem arrastar alterna frente e ré) */
   private sel: -1 | 0 | 1 = 1;
+  private marchas = 0;
+  private marcha = 0;
+  private gateOn = true;
+  private nega(b: HTMLElement): void {
+    b.classList.remove('no');
+    void b.offsetWidth;
+    b.classList.add('no');
+  }
+  /** desenho das marchas do câmbio manual */
+  private gate(o: Dash): void {
+    const g = this.el.querySelector('.ot-gate') as HTMLElement;
+    this.marcha = o.marcha;
+    if (this.marchas !== o.marchas) {
+      this.marchas = o.marchas;
+      g.innerHTML = o.marchas ? desenho(o.marchas) : '';
+      g.style.width = `${(Math.ceil(o.marchas / 2) + 1) * (o.marchas > 13 ? 29 : 34)}px`;
+      g.querySelectorAll<HTMLElement>('[data-g]').forEach((b) =>
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!this.on.gate(Number(b.dataset.g))) this.nega(b);
+        }),
+      );
+    }
+    const hide = !o.marchas || !this.gateOn || this.stage !== 'dirigir';
+    if (g.hidden !== hide) g.hidden = hide;
+    if (o.marchas) g.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => b.classList.toggle('on', Number(b.dataset.g) === o.marcha));
+  }
   private boxOff: (() => void) | null = null;
   private box(b: HTMLElement): void {
     let id = -1;
@@ -212,12 +247,7 @@ export class Hud implements TouchClaimer {
     const mark = (g: number) => b.querySelectorAll('i').forEach((e, i) => e.classList.toggle('on', i - 1 === g));
     const send = (g: -1 | 0 | 1) => {
       if (this.on.shift(g)) sfx.click();
-      else {
-        sfx.bump();
-        b.classList.remove('no');
-        void b.offsetWidth;
-        b.classList.add('no');
-      }
+      else this.nega(b);
     };
     const dn = (e: PointerEvent) => {
       if (id >= 0) return;
@@ -227,6 +257,7 @@ export class Hud implements TouchClaimer {
       y0 = e.clientY;
       at = this.sel;
       moved = false;
+      if (this.marchas) return;
       b.classList.add('pick');
       mark(at);
     };
@@ -242,6 +273,13 @@ export class Hud implements TouchClaimer {
       id = -1;
       b.classList.remove('pick');
       if (e.type === 'pointercancel') return;
+      if (this.marchas) {
+        // manual: arrastar para cima sobe uma marcha, para baixo desce; tocar mostra ou esconde o desenho
+        if (!moved) return void ((this.gateOn = !this.gateOn), sfx.click());
+        const n = Math.max(1, Math.min(this.marchas, Math.max(0, this.marcha) + (e.clientY < y0 ? 1 : -1)));
+        if (n !== this.marcha && !this.on.gate(n)) this.nega(b);
+        return;
+      }
       const g = moved ? at : this.sel === 1 ? -1 : 1;
       if (g !== this.sel) send(g);
     };
@@ -306,8 +344,9 @@ export class Hud implements TouchClaimer {
   show(o: Dash, dt: number): void {
     this.sel = o.sel;
     this.txt('.ot-spd b', String(Math.round(o.kmh)));
-    this.txt('.ot-box b', o.sel < 0 ? 'R' : o.sel ? 'D' : 'N');
-    this.txt('.ot-box em', o.sel > 0 ? o.gear : '');
+    this.txt('.ot-box b', o.sel < 0 ? 'R' : !o.sel ? 'N' : o.marchas ? o.gear : 'D');
+    this.txt('.ot-box em', o.marchas ? 'M' : o.sel > 0 ? o.gear : '');
+    this.gate(o);
     this.txt('.ot-lim', String(o.limit));
     this.txt('.ot-auto b', o.cruise > 0 ? String(Math.round(o.cruise * 3.6)) : '');
     this.txt('.ot-ret em', o.ret ? String(o.ret) : '');
@@ -349,8 +388,8 @@ export class Hud implements TouchClaimer {
     if (pb.style.display !== ph) pb.style.display = ph;
     this.root.classList.toggle('ot-incab', o.cab);
     if (this.cardT > 0 && (this.cardT -= dt) <= 0) this.card(this.cardK as 'driver');
-    // o navegador fica sempre na tela, em qualquer nível de gráfico
-    if (this.stage === 'dirigir' && (this.mapT -= dt) <= 0) {
+    // de fora o navegador fica na tela; de dentro é o do painel
+    if (this.stage === 'dirigir' && !o.cab && (this.mapT -= dt) <= 0) {
       this.mapT = 0.25;
       this.on.map(this.map, 264, 172);
     }
@@ -381,6 +420,8 @@ export class Hud implements TouchClaimer {
     else if (e.code === 'Equal' || e.code === 'NumpadAdd') this.on.cruise(1);
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.on.cruise(-1);
     else if (e.code === 'KeyG') this.on.shift(this.sel === 1 ? -1 : 1);
+    else if (e.code === 'KeyN') this.on.shift(0);
+    else if ((e.code === 'KeyE' || e.code === 'KeyQ') && this.marchas) this.on.gate(Math.max(1, Math.min(this.marchas, Math.max(0, this.marcha) + (e.code === 'KeyE' ? 1 : -1))));
     else if (e.code === 'KeyB') this.on.hand();
     else if (e.code === 'KeyT') this.on.retarder();
     else if (e.code === 'KeyV') this.on.mirror();

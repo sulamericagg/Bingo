@@ -248,8 +248,9 @@ export class Rig {
       } else if (e < -1.5) brake = Math.min(0.5, -e * 0.1);
     }
     if (inp.sel !== undefined) {
-      if (Math.abs(this.v) < 1.6) this.gear = inp.sel < 0 ? -1 : Math.max(1, this.gear);
-      if (inp.sel === 0) gas = 0;
+      // o câmbio decide na hora do pedido se a marcha entra (cambio.ts); aqui ela já entrou
+      this.gear = inp.sel < 0 ? -1 : Math.max(1, this.gear);
+      if (inp.sel === 0 && !this.engine) gas = 0;
     }
     // ré automática: parado + freio segurado
     else if (this.gear > 0 && brake > 0.1 && gas < 0.1 && this.v < 0.3) {
@@ -270,10 +271,9 @@ export class Rig {
     let F = 0;
     if (this.engine) {
       const E = this.engine;
-      if (E.box === 'auto') {
-        if (dir < 0) E.select(-1);
-        else if (E.gear < 1 && (gas > 0.05 || av > 1)) E.select(1);
-      }
+      if (inp.sel === 0) E.select(0);
+      else if (dir < 0) E.select(-1);
+      else if (E.box === 'auto' ? E.gear < 1 && (gas > 0.05 || av > 1) : E.gear < 0 || (E.gear === 0 && !E.shifting)) E.select(E.para(av));
       F = E.step(dt, { gas: dir < 0 && av > 3 ? 0 : gas, brake, clutch: this.clutch, v: this.v, mass: m, grade });
       brake = E.air;
       // roda de tração só agarra o que tem de peso em cima
@@ -285,6 +285,8 @@ export class Rig {
       F = Math.min(95000 * gas, P / Math.max(3, av)) * dir;
       if (dir < 0 && av > 3.2) F = 0;
     }
+    // marcha engatada contra o movimento: a transmissão segura até parar
+    const contra = !!inp.sel && this.v * dir < -0.05;
     // resistências
     const roll = (0.008 + 0.012 * this.drag) * m * G;
     F *= 1 - 0.22 * this.drag;
@@ -302,11 +304,13 @@ export class Rig {
         }
       } else a -= Math.sign(this.v) * dec;
     }
+    if (contra) a -= Math.sign(this.v) * Math.min(2.4, av / dt);
     // fora da pista: grama segura
     this.offroad = road.pad?.(this.s, this.lat) ? 0 : Math.max(0, Math.abs(this.lat) - this.road.half - 0.6);
     if (this.offroad > 0) a -= Math.sign(this.v) * (this.free ? Math.min(1, av) * Math.min(0.9, 0.25 + this.offroad * 0.12) : Math.min(4, this.offroad * 1.2));
     // segura parado sem pedal (ladeira não arrasta o caminhão)
-    if (gas < 0.05 && brake < 0.05 && Math.abs(this.v) < 0.6 && inp.cruise <= 0) {
+    // em neutro não há nada segurando: na ladeira ele desce (banguela)
+    if ((gas < 0.05 || inp.sel === 0) && brake < 0.05 && Math.abs(this.v) < 0.6 && inp.cruise <= 0 && !(inp.sel === 0 && Math.abs(grade) > 0.012)) {
       this.v = 0;
       a = 0;
     }

@@ -158,6 +158,10 @@ const DUROS: Duro[] = [
 export class Resgate {
   /** pista livre e fim de tudo, em segundos da operação; a que distância ela dispara */
   livre = LIVRE;
+  /** o helicóptero da reportagem vai embora pouco antes de a pista abrir */
+  get partida(): number {
+    return this.livre - 22;
+  }
   fim = FIM;
   dispara = 1000;
   duros: Duro[] = DUROS;
@@ -646,6 +650,16 @@ export class Resgate {
       this.ponto(0, 0, 0, _v);
       const y0 = _v.y;
       this.heli.voa(rel, _v.x, y0, _v.z, this.giro(0, 0), 2.2);
+      // chega, filma e vai embora: some no horizonte quando a pista vai abrir
+      const foi = Math.max(0, t - this.partida);
+      if (foi > 0) {
+        const g = this.giro(0, 0) + 0.7;
+        const d = Math.min(foi, 6) ** 2 * 1.4 + Math.max(0, foi - 6) * 17;
+        this.heli.root.position.add(_w.set(Math.sin(g) * d, Math.min(60, foi * 2.2), Math.cos(g) * d));
+        this.heli.root.rotation.set(0.16, g, 0);
+      }
+      this.heli.root.visible = foi < 40;
+      if (!this.heli.root.visible) return;
       this.heli.luzes(this.lamps, rel, cam);
       const h = this.heli.root.position;
       const sx = h.x + this.sol.dx * (h.y - y0);

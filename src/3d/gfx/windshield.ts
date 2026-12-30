@@ -87,7 +87,7 @@ void main() {
     n = r.z > 0.02 ? r : a.z > 0.02 ? a : b.z > 0.02 ? b : drops(vP + 0.11, 0.0105, uWet, 9.0, age);
   }
   float cov = n.z;
-  float film = smoothstep(0.6, 6.0, age) * uWet * 0.09;
+  float film = uWet * 0.03; // igual no vidro todo: diferença entre dentro e fora do leque virava um arco no meio da vista
   vec3 V = normalize(vW - cameraPosition);
   // a gota é uma lente: mostra a rua de cabeça para baixo
   vec3 N = normalize(vNw); vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N)); vec3 B = cross(N, T);
@@ -104,23 +104,26 @@ void main() {
   col = mix(col, uHor * 0.72 + uSky * 0.14, fg * (1.0 - cov * 0.5)); al = max(al, fg);
   // de noite a gota não tem céu para mostrar: some em vez de virar pinta preta
   al *= mix(1.0, uLuz, 1.0 - fg);
-  // sujeira: fica onde a palheta nunca chega, com a beirada do leque marcada
+  // sujeira: só um véu que nasce na borracha da moldura e morre antes do campo de visão. Sem marca de palheta no vidro
   if (uSujo > 0.01) {
-    float dentro = 0.0; float beira = 0.0;
-    for (int i = 0; i < 2; i++) {
-      vec2 d = vP - uArm[i].xy; float r = length(d);
-      float q = (atan(d.y, -d.x) - uAng[i].x) / (uAng[i].y - uAng[i].x);
-      float m = min(min(r - uArm[i].z, uArm[i].w - r), min(q, 1.0 - q) * abs(uAng[i].y - uAng[i].x) * r);
-      dentro = max(dentro, smoothstep(-0.006, 0.012, m));
-      beira = max(beira, exp(-pow((m + 0.012) / 0.016, 2.0)));
-    }
-    float mancha = 0.55 + 0.45 * ns(vP * 9.0) * (0.6 + 0.8 * ns(vP * 43.0));
-    // riscos finos em arco dentro do leque
-    float risco = smoothstep(0.86, 1.0, ns(vec2(length(vP - uArm[0].xy) * 260.0, 3.0))) * 0.07;
-    float canto = smoothstep(0.35, 1.0, max(abs(vP.x) / uBox.x, abs(h - 0.5) * 2.0));
-    float sj = uSujo * (mix((0.3 + 0.4 * canto) * mancha, risco, dentro) + 0.2 * beira * (1.0 - dentro * 0.6));
+    vec2 m = vec2(uBox.x - abs(vP.x), min(vP.y - uBox.y, uBox.y + uBox.z - vP.y));
+    float mold = max(1.0 - smoothstep(0.0, 0.2, m.x), 1.0 - smoothstep(0.0, 0.13, m.y));
+    float sj = uSujo * 0.34 * mold * mold * (0.6 + 0.4 * ns(vP * 11.0));
     vec3 cs = vec3(0.42, 0.35, 0.26) * (uHor * 0.75 + uSunC * 0.12 + 0.004);
-    col = mix(col * al, cs, sj); al = al * (1.0 - sj) + sj; col = mix(col / max(al, 1e-3), cs, step(0.001, sj) * (1.0 - step(0.02, cov) * 0.7));
+    col = mix(col, cs, sj / max(sj + al * (1.0 - sj), 1e-3)); al = al * (1.0 - sj) + sj;
+  }
+  // mosquinhas: batem com o tempo de estrada, miúdas e espalhadas; só a lavagem tira
+  if (uSujo > 0.03) {
+    vec2 g = vP / 0.1; vec2 id = floor(g); vec2 q = h2(id + 31.7);
+    if (h1(id + 9.1) < uSujo * 0.17) {
+      vec2 d = (fract(g) - 0.25 - q * 0.5) * 0.1; float R = 0.0022 + 0.0034 * q.x * q.x;
+      d = vec2(d.x + d.y * (q.y - 0.5), d.y * 0.7);
+      float l = length(d) / R + (ns(d * 900.0 + id) - 0.5) * 0.9;
+      float halo = (1.0 - smoothstep(0.7, 2.1, l)) * 0.4; float miolo = 1.0 - smoothstep(0.35, 0.8, l);
+      float mo = max(halo, miolo * 0.8);
+      vec3 cm = mix(vec3(0.6, 0.56, 0.32), vec3(0.07, 0.05, 0.03), miolo) * (uHor * 0.8 + 0.004);
+      col = mix(col, cm, mo / max(mo + al * (1.0 - mo), 1e-3)); al = al * (1.0 - mo) + mo;
+    }
   }
   if (al < 0.01) discard;
   gl_FragColor = vec4(col, al);
@@ -143,7 +146,7 @@ export class Windshield {
   wet = 0;
   /** embaçado 0..1 */
   fog = 0;
-  /** poeira e barro no vidro 0..1; a palheta limpa só o leque dela */
+  /** poeira e barro no vidro 0..1: só na beirada, junto da moldura */
   sujo = 0;
   /** ar no vidro: 0 desligado; 1 desembaça em ~20 s; 3 em ~7 s */
   defrost = 0;

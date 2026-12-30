@@ -1129,7 +1129,7 @@ export class Drive {
     this.sun.target.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.cabin(dt, inCab, on);
     // poeira da terra e barro sobem no vidro; a chuva e a oficina levam
-    truck.glass.sujo = Math.max(0.16, Math.min(1, 0.2 + this.sujeira * 0.8)) * (1 - 0.35 * this.rain);
+    truck.glass.sujo = Math.min(1, this.sujeira) * (1 - 0.35 * this.rain);
     truck.glass.update(dt, inCab ? Math.max(this.rain, this.nevoa * 0.17) : 0, rig.v, { zenith: L.zenith, horizon: L.fogColor, sunColor: L.sunColor, dir: L.dir });
   }
   private cabin(dt: number, inCab: boolean, on: boolean): void {
@@ -1360,6 +1360,7 @@ export class Drive {
     if (!on) this.camera.clearViewOffset();
   }
   private shifted = false;
+  private abre = 0;
   /** cabine em resolução cheia por cima do mundo (nível 1 para cima) */
   private sharp: Sharp | null = null;
   /** pixels por ponto: do mundo (o do nível) e o da cabine */
@@ -1375,6 +1376,9 @@ export class Drive {
     this.sharpOn = !!split;
     cam.aspect = W / H;
     cam.fov = this.lente ? this.lente * (W / H < 1.2 ? 1.5 : 1) : this.olho ? this.olho.fov * (W / H < 1.2 ? 1.3 : 1) : W / H < 1.2 ? 70 : inCab ? 64 : 52;
+    // velocidade se sente: a vista abre aos poucos até 100 km/h
+    this.abre += (Math.min(1, Math.max(0, Math.abs(this.kmh) - 25) / 75) - this.abre) * Math.min(1, dt * 1.6);
+    if (!this.lente && !this.olho && (inCab || this.view === 'fora')) cam.fov += this.abre * (inCab ? 7 : 9);
     cam.near = this.olho?.near ?? (inCab ? 0.1 : 0.5);
     if (this.shifted) cam.setViewOffset(W, H, W > H ? W * 0.23 : 0, W > H ? 0 : H * 0.24, W, H);
     cam.updateProjectionMatrix();

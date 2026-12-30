@@ -28,6 +28,12 @@ export const TRUCK_ENGINE: EngineSpec = {
   max: 2300,
   drag: 900,
 };
+/** a mesma máquina com outra caixa: `n` marchas espalhadas em degraus iguais (as primeiras, curtas; a última, longa) */
+export function comMarchas(n: number, e: EngineSpec = TRUCK_ENGINE): EngineSpec {
+  if (n === e.gears.length) return e;
+  const a = n <= 6 ? 8.4 : n <= 10 ? 10.6 : n <= 14 ? 12.2 : 13.8;
+  return { ...e, gears: Array.from({ length: n }, (_, i) => +(a * (0.8 / a) ** (i / (n - 1))).toFixed(2)) };
+}
 const WHEEL = 0.52;
 const RPM = 60 / (Math.PI * 2);
 const cl = (a: number, b: number, x: number) => Math.max(a, Math.min(b, x));
@@ -71,6 +77,16 @@ export class Driveline {
 
   ratio(g = this.gear): number {
     return g === 0 ? 0 : g < 0 ? -this.o.rev * this.o.final : this.o.gears[g - 1] * this.o.final;
+  }
+  /** giro (rpm) que o motor teria na marcha g a esta velocidade (m/s) */
+  giro(g: number, v: number): number {
+    return (v / WHEEL) * RPM * Math.abs(this.ratio(g));
+  }
+  /** marcha certa para engatar a esta velocidade (saindo do neutro andando) */
+  para(v: number): number {
+    let g = 1;
+    while (g < this.o.gears.length && this.giro(g, v) > 1450) g++;
+    return g;
   }
   get shifting(): boolean {
     return this.shiftT > 0;

@@ -61,8 +61,8 @@ export class Resgates {
     if (traf) {
       if (Math.abs(eu.s - q.s) > 90) traf.clear(q.s - 78, q.s + 82);
       traf.segura.push(...v.preso);
-      traf.fila(4, v.preso[0].s, v.preso[0].way);
-      traf.fila(5, v.preso[1].s, v.preso[1].way);
+      traf.fila(7, v.preso[0].s, v.preso[0].way);
+      traf.fila(9, v.preso[1].s, v.preso[1].way);
     }
     yield* r.monta();
     v.pronto = true;
@@ -153,7 +153,7 @@ export class Resgates {
   private perto(): Vivo | null {
     const eu = this.jogo.eu();
     if (Math.abs(eu.v) > 1.5) return null;
-    return this.vivos.find((v) => v.pronto && v.r.heli && Math.abs(eu.s - v.q.s) < 170 && this.tempo(v) < v.r.fim) ?? null;
+    return this.vivos.find((v) => v.pronto && v.r.heli && Math.abs(eu.s - v.q.s) < 170 && this.tempo(v) < v.r.partida) ?? null;
   }
   get helicoptero(): boolean {
     return !!this.perto();
