@@ -21,6 +21,7 @@ import { ponto, type Ponto } from './energia';
 import { IC } from './icones';
 import { Lateral, type LadoO } from './lateral';
 import { Maos } from './maos';
+import { N as NP, Pano } from './pano';
 
 export interface LancheO {
   renderer: THREE.WebGLRenderer;
@@ -84,6 +85,8 @@ export class Lanche {
   private corpo = new THREE.PerspectiveCamera();
   private dedo: Dedo | null = null;
   private voo: Voo | null = null;
+  /** a fatia mole que está no ar (uma por vez) */
+  private pano: Pano | null = null;
   private quer = 1;
   private olha = new THREE.Vector2(0.02, -0.55);
   private bafo = new Vapor(0.26, 0.26);
@@ -101,6 +104,8 @@ export class Lanche {
   private na: Metade | null = null;
   /** punho direito na casca da torrada: lugar, para onde os dedos apontam e quanto a mão abraça a beirada */
   pega: { at: V3; d: [number, number]; abraca: number; curl: number; dedao?: HandP['dedao'] } = { at: [0.018, 0.045, 0.173], d: [-0.15, -0.989], abraca: 0.8, curl: 0.4, dedao: [-0.316, 0.997, 0.299, -0.298] };
+  /** a mão por baixo da fatia: indicador e médio esticados, os outros dois fechados num rolinho (x, y, raio) que não aparece */
+  private sobMao: { at: V3; curl: HandP['curl']; hold: number; dedao: HandP['dedao']; rolo: V3 } = { at: [0.2, -0.03, 0.015], curl: [0.1, 0.1, 0.1, 0.85, 0.9], hold: 0.9, dedao: [0.35, 0.05, 0.1, 0.1], rolo: [0.09, 0.01, 0.011] };
   private faca!: THREE.Group;
   private corte = 0;
   /** suco é opcional: a outra mão só aparece depois do primeiro toque na lata */
@@ -266,8 +271,26 @@ export class Lanche {
       const p = this.pilhas[q as Fatia].pop()!;
       this.dedo = { ...base, tem: 'fatia', p };
     }
+    if (this.dedo?.p) this.amolece(this.dedo.p);
     this.som('talher', 0.25);
   }
+  private amolece(p: Pedaco): void {
+    p.mesh.rotation.set(0, 0, 0);
+    p.grade ??= new Float32Array(NP * NP * 3);
+    this.pano = new Pano(p, this.torrada.giro);
+  }
+  /** altura do que está embaixo de um ponto da mesa */
+  private apoio = (x: number, z: number): number => {
+    const T = this.torrada, r = Math.hypot(x - PRATO.x, z - PRATO.z), px = Math.abs(x - PRATO.x), pz = Math.abs(z - PRATO.z);
+    if (T.camadas.length && px < 0.0575 && pz < 0.0575 && px + pz < 0.107) return T.root.position.y + T.altura;
+    if (r < 0.101) return 0.0062 + (r > 0.074 ? (r - 0.074) * 0.4 : 0) + 0.0022 * T.camadas.length;
+    if (Math.abs(x - TABUA.x) > 0.131 || Math.abs(z - TABUA.z) > 0.131) return 0.0005;
+    for (const n of ['pao', 'queijo', 'presunto'] as const) {
+      const [a, b] = PILHA[n];
+      if (Math.abs(x - a) < 0.056 && Math.abs(z - b) < 0.056) return 0.0132 + this.pilhas[n].length * GROSSO[n];
+    }
+    return 0.0132;
+  };
   arrasta(x: number, y: number): void {
     if (this.dedo) (this.dedo.x = x), (this.dedo.y = y);
   }
@@ -282,7 +305,7 @@ export class Lanche {
       else {
         // soltou longe: volta para a pilha
         const l = this.pilhas[p.tipo], i = l.length, [px, pz] = PILHA[p.tipo];
-        this.voa(p.mesh, _a.set(px, 0.0132 + i * p.grosso, pz), 0.28, 0.03, () => (l.push(p), this.casa(p, i)));
+        this.voa(p.mesh, _a.set(px, 0.0132 + i * p.grosso, pz), 0.28, 0.03, () => (l.push(p), this.reta(p), this.casa(p, i)));
       }
     } else if (d.tem === 'torrada') {
       const r = this.torrada.root.position, leva = this.fase === 'monta', c = leva ? CHAPA : PRATO;
@@ -299,12 +322,19 @@ export class Lanche {
   private voa(o: THREE.Object3D, para: THREE.Vector3, T: number, alto: number, fim: () => void): void {
     this.voo = { o, de: o.position.clone(), para: para.clone(), t: 0, T: T / (this.auto ? 1.6 : 1), alto, fim };
   }
+  private reta(p: Pedaco): void {
+    p.grade = null;
+    p.refaz([]);
+  }
   private assenta(p: Pedaco): void {
+    if (this.pano?.f !== p) this.amolece(p);
     const alvo = this.noPrato;
-    alvo.y += this.torrada.altura;
-    this.voa(p.mesh, alvo, 0.34, 0.045, () => {
+    alvo.y += this.torrada.altura + 0.026;
+    this.voa(p.mesh, alvo, 0.46, 0.05, () => {
+      // o lugar da fatia é em cima da última; a grade guarda o caimento
+      const o = this.noPrato.setY(this.noPrato.y + this.torrada.altura);
+      this.pano!.de(o, p.grade!);
       this.torrada.recebe(p);
-      this.som('talher', p.tipo === 'pao' ? 0.5 : 0.3);
       if (p.tipo === 'pao') this.solta(5, this.torrada.root.position);
     });
   }
@@ -403,8 +433,16 @@ export class Lanche {
       v.o.position.y += Math.sin(Math.PI * Math.min(1, k * 0.92 + 0.04)) * v.alto * (1 - k ** 5);
       if (k >= 1) {
         v.o.position.copy(v.para);
-        this.voo = null;
-        v.fim();
+        const p = this.pano;
+        if (p && !p.solto) {
+          p.solto = true;
+          this.som('talher', p.f.rigidez > 0.5 ? 0.5 : 0.3);
+        }
+        if (!p || p.parado) {
+          this.voo = null;
+          v.fim();
+          this.pano = null;
+        }
       }
     }
     if (d) {
@@ -417,14 +455,19 @@ export class Lanche {
           p.z = Math.max(-0.26, Math.min(0.2, p.z));
           const antes = _a.copy(o.position);
           o.position.lerp(p, 1 - Math.exp(-dt * 14));
-          // a fatia balança para o lado contrário do movimento
           const vx = (o.position.x - antes.x) / Math.max(dt, 1e-3);
-          o.rotation.z += (Math.max(-0.35, Math.min(0.35, vx * 0.35)) - o.rotation.z) * Math.min(1, dt * 9);
+          if (d.tem === 'torrada') o.rotation.z += (Math.max(-0.35, Math.min(0.35, vx * 0.35)) - o.rotation.z) * Math.min(1, dt * 9);
         }
       } else if (d.tem === 'tampa') this.quer = f01(d.k0 + (d.y - d.y0) * 1.15);
     } else if (this.torrada.root.rotation.z) this.torrada.root.rotation.z *= 1 - Math.min(1, dt * 12);
     for (const l of Object.values(this.pilhas)) for (const p of l) p.mesh.rotation.z = 0;
     if (v) v.o.rotation.z *= 1 - Math.min(1, dt * 14);
+    if (this.pano && !this.pano.parado) {
+      const p = this.pano, f = p.f as Pedaco;
+      p.passo(dt, f.mesh.position, this.apoio);
+      p.de(f.mesh.position, f.grade!);
+      f.molda();
+    }
     /* tampa: cai mais depressa do que sobe */
     const c = this.chapa, antes = c.k, alvo = this.fase === 'fecha' || this.fase === 'assa' || this.fase === 'tira' ? this.quer : 1;
     const passo = d?.tem === 'tampa' ? dt * 6 : dt * (alvo < c.k ? 1.5 + 2.2 * (1 - c.k) : 1.9);
@@ -607,8 +650,14 @@ export class Lanche {
       firme = true;
       R = { at: c, dir: dir(0.45, -0.4, -0.8), palm: dir(-0.3, -0.9, 0.2), elbow: [-0.8, -0.6, -0.3], curl: [0.4, 0.7, 0.75, 0.78, 0.8], fan: 0, hold: 1, bar: { c, t: dir(0, 0, -1, f.quaternion), rim: 0.0095 } };
     } else if (o) {
-      const p = o.position, h = o === this.torrada.root ? this.torrada.altura : 0.004;
-      R = { at: no(_a.set(p.x + 0.142, p.y + h + 0.024, p.z + 0.058)), dir: dir(-0.88, -0.1, -0.42), palm: dir(-0.18, -1, 0.12), elbow: [-0.85, -0.5, -0.3], curl: [0.5, 0.07, 0.06, 0.08, 0.1], fan: 0.2, hold: 0 };
+      const p = o.position;
+      if (this.pano) {
+        // fatia mole deitada por cima dos dedos, palma para cima; largou, a mão sai por baixo
+        if (!this.pano.solto) {
+          const l = maos.root.worldToLocal(_b.copy(p)), h = l.y - 0.003, z0 = l.z - 0.026, g = this.sobMao;
+          R = { at: no(_a.set(p.x + g.at[0], p.y + g.at[1], p.z + g.at[2])), dir: dir(-1, 0.04, 0), palm: dir(0.04, 1, 0), elbow: [-0.9, -0.5, -0.3], curl: g.curl, fan: 0, hold: g.hold, dedao: g.dedao, forma: (x, y, z) => (z < z0 ? Math.hypot(x - l.x + g.rolo[0], y - h - g.rolo[1]) - g.rolo[2] : h - y) };
+        }
+      } else R = { at: no(_a.set(p.x + 0.142, p.y + this.torrada.altura + 0.024, p.z + 0.058)), dir: dir(-0.88, -0.1, -0.42), palm: dir(-0.18, -1, 0.12), elbow: [-0.85, -0.5, -0.3], curl: [0.5, 0.07, 0.06, 0.08, 0.1], fan: 0.2, hold: 0 };
     } else if (this.dedo?.tem === 'tampa' || (this.fase === 'assa' && this.chapa.k > 0.02 && this.quer !== this.chapa.k) || (this.fase === 'fecha' && this.quer < this.chapa.k)) {
       const c = no(this.chapa.puxador().add(_b.set(0.05, 0, 0))), k = this.chapa.k;
       firme = true;
@@ -625,7 +674,7 @@ export class Lanche {
     this.R = anda(this.R, R);
     this.L = anda(this.L, L);
     const longe = (a: HandP, b: HandP): number => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]);
-    const rR = this.fase === 'come' || (firme && this.dedo?.tem !== 'fatia' && longe(this.R, R) < 0.17);
+    const rR = this.fase === 'come' || (!!this.pano && !this.pano.solto && longe(this.R, R) < 0.06) || (firme && this.dedo?.tem !== 'fatia' && longe(this.R, R) < 0.17);
     maos.poe(come && this.pegou ? (longe(this.L, L) < 0.15 ? L : this.L) : null, rR ? R : this.R);
   }
   /* ---------------- guia ---------------- */

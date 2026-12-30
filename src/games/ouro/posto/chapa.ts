@@ -10,9 +10,13 @@ import type { Tier } from '../../../core/quality';
 import { S } from '../../../3d/model/mats';
 import { part } from '../../../3d/model/mb';
 import { massa } from './comida';
+import { entorta } from './pano';
 
 export type Recheio = 'queijo' | 'presunto';
 export type Fatia = 'pao' | Recheio;
+/** meia largura e dureza: queijo e presunto são pano, pão cru verga um pouco; tostado fica reto (ver `firme`) */
+const MEIA: Record<Fatia, number> = { pao: 0.0575, queijo: 0.0615, presunto: 0.0625 };
+const DURO: Record<Fatia, number> = { pao: 0.9, queijo: 0.16, presunto: 0.05 };
 /** meia largura do pão de forma, raio do canto e grossura de cada fatia */
 const MEIO = 0.0575, CANTO = 0.014;
 export const GROSSO: Record<Fatia, number> = { pao: 0.0145, queijo: 0.003, presunto: 0.0026 };
@@ -119,7 +123,7 @@ void massa(vec3 p, vec2 q, inout vec3 c, inout float r, inout float h, inout flo
 const PRESUNTO = /* glsl */ `uniform float uT;
 void massa(vec3 p, vec2 q, inout vec3 c, inout float r, inout float h, inout float a){
   float f = fb(p * vec3(1.1, 3.0, 1.1) + 5.0); c = mix(vec3(0.72, 0.21, 0.18), vec3(0.86, 0.4, 0.34), f); float g = smoothstep(0.66, 0.78, n3(p * vec3(2.6, 2.0, 1.2))); c = mix(c, vec3(0.93, 0.68, 0.6), g * 0.6);
-  float b = smoothstep(4.9, 5.7, max(abs(p.x), abs(p.z))); c = mix(c, vec3(0.8, 0.42, 0.3), b * 0.55);
+  float b = smoothstep(5.4, 6.1, max(abs(p.x), abs(p.z))); c = mix(c, vec3(0.8, 0.42, 0.3), b * 0.55);
   float s = abs(fract(p.x / 1.5) - 0.5) * 2.0, mk = 1.0 - smoothstep(0.22, 0.5, s + 0.16 * (n3(p * 3.0) - 0.5));
   float q1 = smoothstep(0.55, 1.2, uT + 0.4 * mk + 0.25 * b - 0.2), q0 = smoothstep(1.2, 1.75, uT + 0.3 * mk + 0.35 * b + 0.8 * fb(p * 1.3) - 0.6);
   c = mix(c, vec3(0.36, 0.085, 0.045), q1 * 0.75); c = mix(c, vec3(0.02, 0.011, 0.009), q0 * 0.94);
@@ -134,12 +138,24 @@ export class Pedaco {
   private derrete = 0;
   /** 0 inteira; 1 e −1 as duas metades do corte na diagonal */
   corte: 0 | 1 | -1 = 0;
+  readonly meia: number;
+  readonly rigidez: number;
+  /** forma mole (pano.ts), vista do lugar da fatia; nulo = reta */
+  grade: Float32Array | null = null;
+  /** já está em cima das outras: não atravessa o que está embaixo */
+  pousou = false;
+  /** pão tostando endireita */
+  private firme = 0;
+  private p0 = new Float32Array(0);
+  private n0 = new Float32Array(0);
   /** altura desta fatia dentro da torrada: o queijo escorre até quase o fundo e para */
   base = 0.02;
   /** queda: 1 quando acabou de assentar, some em meio segundo */
   assenta = 0;
   constructor(readonly tipo: Fatia, private fino: boolean, readonly semente = 0) {
     this.grosso = GROSSO[tipo];
+    this.meia = MEIA[tipo];
+    this.rigidez = DURO[tipo];
     const mat = tipo === 'pao' ? massa({ key: 'pao-forma', glsl: PAO, uni: { uT: this.uT, uF: this.uF } })
       : tipo === 'queijo' ? massa({ key: 'queijo-prato', glsl: QUEIJO, uni: { uD: this.uD, uT: this.uT }, mat: { clearcoat: 0.35, clearcoatRoughness: 0.25 } })
         : massa({ key: 'presunto', glsl: PRESUNTO, uni: { uT: this.uT }, mat: { clearcoat: 0.4, clearcoatRoughness: 0.3 } });
@@ -151,6 +167,8 @@ export class Pedaco {
   tosta(t: number, lado: number): void {
     this.uT.value = t;
     this.uF.value = lado;
+    const k = f01((t - 0.25) / 0.5);
+    if (this.tipo === 'pao' && this.grade && Math.abs(k - this.firme) > 0.12) (this.firme = k), this.molda();
   }
   /** queijo amolecendo (0..1); devolve verdadeiro se a malha precisa ser refeita */
   amolece(d: number): boolean {
@@ -184,14 +202,14 @@ export class Pedaco {
         return [t * (0.66 + 0.34 * q), t * 0.13 * (1 - q)];
       },
     } : tipo === 'queijo' ? {
-      f: (x, z) => Math.max(caixa2(x, z, 0.05, 0.003 + 0.012 * d) - d * (0.0085 + 0.0068 * lobo(x, z)), diag(x, z) - d * (0.0012 + 0.0045 * lobo(x, z)), morde(x, z)),
+      f: (x, z) => Math.max(caixa2(x, z, 0.0605, 0.004 + 0.012 * d) - d * (0.0005 + 0.0062 * lobo(x, z)), diag(x, z) - d * (0.0012 + 0.0045 * lobo(x, z)), morde(x, z)),
       y: (x, z) => {
         // passou da beirada do pão, escorre
         const b = Math.max(0, casca(x, z) - 0.0004, diag(x, z) - 0.0002), fundo = Math.max(0.002, this.base - 0.0015), cai = -fundo * (1 - Math.exp((-b * (0.4 + 2.6 * d)) / fundo)) + 0.0003 * Math.sin(x * 160 + z * 90);
         return [cai + t * (1 + 0.45 * d * f01(b / 0.006)), cai];
       },
     } : {
-      f: (x, z) => Math.max(caixa2(x, z, 0.055, 0.02) - 0.0032 * Math.sin(Math.atan2(z, x) * 9 + k) - 0.0016, diag(x, z) - 0.0007 - 0.0006 * Math.sin(x * 210 + k), morde(x, z)),
+      f: (x, z) => Math.max(caixa2(x, z, 0.0595, 0.02) - 0.0026 * Math.sin(Math.atan2(z, x) * 9 + k) - 0.0016, diag(x, z) - 0.0007 - 0.0006 * Math.sin(x * 210 + k), morde(x, z)),
       y: (x, z) => {
         const b = Math.max(0, casca(x, z) + 0.003), on = 0.0007 * Math.sin(x * 130 + k) * Math.cos(z * 110 + k * 2) + b * 0.32 * Math.sin(Math.atan2(z, x) * 11 + k) - b * 0.4;
         return [on + t, on];
@@ -199,12 +217,28 @@ export class Pedaco {
     };
     this.mesh.geometry.dispose();
     this.mesh.geometry = recorta(o, 0.156, this.fino ? 62 : 42);
+    this.p0 = (this.mesh.geometry.attributes.position.array as Float32Array).slice();
+    this.n0 = (this.mesh.geometry.attributes.normal.array as Float32Array).slice();
+    if (this.grade) this.molda();
+  }
+  /** passa a grade para a malha */
+  molda(): void {
+    const g = this.mesh.geometry, m = this.meia, k = 1 - 0.9 * this.firme;
+    let G = this.grade!;
+    if (k < 1) G = G.map((v, i) => (i % 3 === 1 ? v * k : i % 3 ? (((i / 21) | 0) / 3 - 1) * m * (1 - k) + v * k : (((i / 3) % 7) / 3 - 1) * m * (1 - k) + v * k));
+    // em cima do pão não afunda nele; para fora, não passa da louça
+    const fundo = -this.base / 0.86 + 0.0012, lim = (x: number, z: number, y: number, reto: number): number => (caixa2(x, z, MEIO, CANTO) < 0.0005 ? Math.max(y, reto) : Math.max(y, fundo + Math.max(0, reto)));
+    entorta(G, m, this.p0, this.n0, g.attributes.position.array as Float32Array, g.attributes.normal.array as Float32Array, this.pousou ? lim : undefined);
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
   }
   /** a outra metade, igualzinha */
   outra(): Pedaco {
     const p = new Pedaco(this.tipo, this.fino, this.semente);
     p.derrete = this.derrete;
     p.base = this.base;
+    p.grade = this.grade;
+    p.pousou = this.pousou;
+    p.firme = this.firme;
     for (const u of ['uT', 'uF', 'uD'] as const) p[u].value = this[u].value;
     return p;
   }
@@ -255,11 +289,18 @@ export class Torrada {
   /** a fatia que vinha na mão assenta em cima das outras */
   recebe(p: Pedaco): void {
     this.root.add(p.mesh);
-    p.mesh.rotation.set(0, [0.02, -0.07, 0.09, -0.05, 0.06, 0.01][this.camadas.length % 6], 0);
-    p.assenta = 1;
+    // o giro já está na grade
+    p.mesh.rotation.set(0, 0, 0);
+    p.pousou = true;
+    p.assenta = p.tipo === 'pao' ? 0.6 : 0;
     p.base = this.camadas.reduce((s, c) => s + c.grosso, 0) * 0.86;
     this.camadas.push(p);
+    if (p.grade) p.molda();
     this.arruma();
+  }
+  /** giro de cada fatia ao cair: nenhuma fica certinha */
+  get giro(): number {
+    return [0.02, -0.07, 0.09, -0.05, 0.06, 0.01][this.camadas.length % 6];
   }
   private arruma(): void {
     let y = 0;
