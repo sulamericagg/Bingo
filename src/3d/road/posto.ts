@@ -389,8 +389,6 @@ export function borracharia(): THREE.Group {
     if (!b.far) for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) pneu(b, -4 + i * 1.12, 1.3 + j * 1.15, -2.72, 0.52, true);
     else b.use(S.rubber, 0x1c1c1e).box(5.4, 2.2, 0.3, -1.8, 1.8, -2.7, 0);
     for (const [x, z, n, r] of [[-3.9, 2.9, 6, 0.52], [-2.8, 3.1, 4, 0.5], [-5.6, 2.6, 5, 0.55], [-5.7, 1.3, 3, 0.55], [5.6, 2.4, 6, 0.55]] as const) for (let i = 0; i < n; i++) pneu(b, x + (rnd(i + x) - 0.5) * 0.07, 0.24 + i * 0.265 - (Math.abs(x) > 5 ? 0.12 : 0), z + (rnd(i + z) - 0.5) * 0.07, r);
-    // pneu de trator pintado, em pé na entrada
-    pneu(b, 5.5, 0.84, 4.2, 0.85, true, 0xe9e4d8);
     b.use(S.paint, 0xc4281c).lathe([[0, 0], [0.2, 0.03], [0.26, 0.12], [0.26, 1.1], [0.2, 1.2], [0, 1.22]], 'x', -1, 0.75, -1.8, b.lo ? 18 : 16);
     b.use(S.steel, 0x3a3d40).box(0.42, 0.4, 0.32, -0.4, 1.2, -1.8, 0);
     b.use(S.iron, 0x3f6f9e).box(1.3, 0.55, 0.75, -2.6, 0.42, 0.4, 0);

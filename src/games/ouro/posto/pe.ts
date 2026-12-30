@@ -11,6 +11,7 @@ import { S } from '../../../3d/model/mats';
 import { part } from '../../../3d/model/mb';
 import type { Tier } from '../../../core/quality';
 import { sfx } from '../../../3d/common/sfx';
+import { prepara, toca } from '../som/gravado';
 import { Joystick } from '../../../ui/touch/joystick';
 import type { Drive } from '../drive';
 import { gente } from './elenco';
@@ -28,6 +29,7 @@ export interface Medidas {
 const TEMPO = 5.6;
 /** pega-mão: distância da porta e quanto sai da lataria */
 const PG = 0.075;
+const PF = 0.05;
 const PX = 1.325;
 export const ss = (a: number, b: number, x: number): number => {
   const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -81,6 +83,10 @@ export class Pe {
   guia: { pts: THREE.Vector3[]; yaw: number; t?: number } | null = null;
   /** outro dono mexe em `pos` (sentado) */
   travado = false;
+  /** olho da pessoa, mira livre e passo de lado (lavando) */
+  fps = false;
+  /** roda depois de a câmera deste quadro estar pronta */
+  depois: ((c: THREE.PerspectiveCamera, dt: number) => void) | null = null;
   /** altura do peito, para a câmera */
   altura = 1.5;
   /** câmera por cima do ombro direito (m): o que está na frente do corpo aparece */
@@ -91,6 +97,7 @@ export class Pe {
   readonly caixas: { o: THREE.Object3D; b: THREE.Box3 }[] = [];
   private arrasta: { id: number; x: number; y: number; t: number; d: number } | null = null;
   private bateu = false;
+  private abriu = false;
   private raiz: V3 = [0, 0, 0];
   private giro = 0;
   private olhoSentado = 1.2;
@@ -120,10 +127,9 @@ export class Pe {
     this.sombra = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     this.sombra.visible = false;
     d.scene.add(this.sombra);
-    // pega-mão atrás da porta (o outro é o puxador da própria porta)
+    // um pega-mão de cada lado do vão: as duas mãos ficam na largura do ombro, paradas, enquanto a porta se mexe
     this.pegas = part((b) => {
-      {
-        const z = M.vao.z0 - PG;
+      for (const z of [M.vao.z0 - PG, M.vao.z1 + PF]) {
         b.use(S.steel, 0x9aa1a6).cyl(0.0145, 0.86, 'y', PX, 1.98, z, 14, 0.005);
         for (const y of [1.58, 2.38]) b.cyl(0.011, 0.09, 'x', PX - 0.045, y, z, 10, 0.003);
       }
@@ -177,11 +183,12 @@ export class Pe {
   }
   /* ---------------- descer e subir ---------------- */
   desce(): void {
+    prepara('passo', 'porta-abre', 'porta-fecha', 'mordida', 'mastiga', 'gole', 'talher', 'sopro');
     this.estado = 'desce';
     this.lado = null;
     this.t = 0;
     this.p.root.visible = true;
-    this.pronto = this.bateu = false;
+    this.pronto = this.bateu = this.abriu = false;
     this.ator.over = (q, m) => this.gesto(q, m);
     this.d.truck.cockpit.show(true);
     sfx.click();
@@ -193,7 +200,7 @@ export class Pe {
     this.lado = null;
     this.t = TEMPO;
     this.d.truck.cockpit.show(true);
-    this.bateu = false;
+    this.bateu = this.abriu = false;
     this.ator.play('parado');
     this.ator.over = (q, m) => this.gesto(q, m);
   }
@@ -229,7 +236,7 @@ export class Pe {
     const mao = (g: 1 | -1): HandP => {
       // escorrega pelo pega-mão conforme o corpo desce
       const y = Math.max(1.6, Math.min(2.42, this.raiz[1] + m.shoulder[1] - 0.06));
-      const c = dentro(g > 0 ? this.porta.puxador(Math.min(2.18, Math.max(1.54, y))) : [PX, y, M.vao.z0 - PG]);
+      const c = dentro([PX, y, g > 0 ? M.vao.z1 + PF : M.vao.z0 - PG]);
       return { at: c, dir: [-g * 0.3, 0.12, 0.95], palm: [-g * 0.95, 0, -0.3], elbow: [g * 0.8, -0.5, -0.4], curl: [0.4, 0.75, 0.8, 0.82, 0.84], fan: 0, hold: 1, bar: { c, t: [0, 1, 0], rim: 0.0145 } };
     };
     esc.L = mao(1);
@@ -266,12 +273,16 @@ export class Pe {
   private pm = (e: PointerEvent): void => {
     const a = this.arrasta;
     if (!a || a.id !== e.pointerId) return;
-    this.cy -= (e.clientX - a.x) * 0.0055;
-    this.cp = Math.max(-0.12, Math.min(0.75, this.cp + (e.clientY - a.y) * 0.004));
+    this.vira(e.clientX - a.x, e.clientY - a.y);
     a.d += Math.abs(e.clientX - a.x) + Math.abs(e.clientY - a.y);
     a.x = e.clientX;
     a.y = e.clientY;
   };
+  /** arrasto da mira (px) */
+  vira(dx: number, dy: number): void {
+    this.cy -= dx * 0.0055;
+    this.cp = Math.max(this.fps ? -0.95 : -0.12, Math.min(this.fps ? 0.9 : 0.75, this.cp + dy * (this.fps ? 0.0048 : 0.004)));
+  }
   private pu = (e: PointerEvent): void => {
     const a = this.arrasta;
     if (a?.id !== e.pointerId) return;
@@ -294,8 +305,9 @@ export class Pe {
       if (!espera) this.t += ida ? dt : -dt;
       if (!this.bateu && ((ida && this.t > 4.95 && this.porta.k < 0.12) || (!ida && this.t < 0.1 && this.porta.k < 0.12))) {
         this.bateu = true;
-        sfx.thunk();
+        toca('porta-fecha', 0.9);
       }
+      if (!this.abriu && this.porta.k > 0.03) (this.abriu = true), toca('porta-abre', 0.7);
       const at = this.portaChao;
       this.chaoL = T.worldToLocal(at).y;
       if (!this.pronto) {
@@ -399,6 +411,17 @@ export class Pe {
     const j = e ? { x: e.x, y: e.y, mag: Math.hypot(e.x, e.y), run: false } : (this.joy?.read() ?? { x: 0, y: 0, mag: 0, run: false });
     const alvo = j.mag > 0.05 ? Math.min(1, j.mag) * (j.run ? 2.7 : 1.55) : 0;
     this.vel += (alvo - this.vel) * Math.min(1, dt * 8);
+    if (this.fps) {
+      // anda para onde o dedo manda sem virar a mira
+      this.yaw = this.cy + Math.PI;
+      const a = this.yaw + Math.atan2(-j.x, -j.y), v = this.vel * dt;
+      this.pos.x += Math.sin(a) * v;
+      this.pos.z += Math.cos(a) * v;
+      this.barra(this.pos, 0.4);
+      this.pos.y += (this.chao(this.pos.x, this.pos.z) - this.pos.y) * Math.min(1, dt * 14);
+      this.pisa(dt);
+      return;
+    }
     if (j.mag > 0.05) {
       // para cima no joystick = para longe da câmera
       let q = this.cy + Math.PI + Math.atan2(-j.x, -j.y) - this.yaw;
@@ -417,8 +440,17 @@ export class Pe {
       this.pos.x += Math.sin(this.yaw) * this.vel * dt;
       this.pos.z += Math.cos(this.yaw) * this.vel * dt;
     }
+    this.pisa(dt);
     this.barra(this.pos, 0.34);
     this.pos.y += (this.chao(this.pos.x, this.pos.z) - this.pos.y) * Math.min(1, dt * 14);
+  }
+  private anda1 = 0;
+  /** som do passo: um a cada 74 cm de chão */
+  private pisa(dt: number): void {
+    if (this.vel < 0.25) return void (this.anda1 = 0.5);
+    if ((this.anda1 += this.vel * dt) < 0.74) return;
+    this.anda1 = 0;
+    toca('passo', Math.min(0.55, 0.22 + this.vel * 0.12));
   }
   /** empurra para fora de parede, bomba e caminhão; não deixa sair do pátio nem pisar na rodovia */
   private barra(p: THREE.Vector3, r: number): void {
@@ -487,6 +519,15 @@ export class Pe {
     fov: 50,
     near: 0.12,
     cam: (c: THREE.PerspectiveCamera, dt: number): void => {
+      if (this.estado === 'pe' && this.fps) {
+        c.position.set(this.pos.x, this.pos.y + 1.64 + Math.sin(this.anda1 * 8.5) * 0.012 * Math.min(1, this.vel), this.pos.z);
+        c.rotation.set(-this.cp, this.cy, 0, 'YXZ');
+        this.camP.copy(c.position);
+        this.camA.copy(c.position).add(_a.set(-Math.sin(this.cy), 0, -Math.cos(this.cy)));
+        c.updateMatrixWorld(true);
+        this.depois?.(c, dt);
+        return;
+      }
       if (this.estado === 'pe') {
         const ch = _a.copy(this.pos);
         ch.y += this.altura;

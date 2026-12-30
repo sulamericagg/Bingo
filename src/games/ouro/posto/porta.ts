@@ -12,7 +12,6 @@ export interface Vao {
 }
 type V = number[];
 const _p = new THREE.Vector3();
-const PUX = [-0.15, -0.38];
 export class Porta {
   readonly eixo = new THREE.Group();
   private volta: (() => void)[] = [];
@@ -64,24 +63,16 @@ export class Porta {
       f.matrix.makeTranslation(-this.eixo.position.x, 0, -this.eixo.position.z).multiply(M);
       this.eixo.add(f);
     }
-    // forro da folha e batente escuro: sem isto, por dentro só haveria o avesso da lata
-    const forro = new THREE.Mesh(new THREE.BoxGeometry(0.05, (vao.y1 - vao.y0) * 0.48, vao.z1 - vao.z0 - 0.08), new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.8 }));
-    forro.position.set(-0.055, vao.y0 + (vao.y1 - vao.y0) * 0.27, -(vao.z1 - vao.z0) / 2);
-    forro.castShadow = true;
-    this.eixo.add(forro);
-    // puxador de dentro: é nele que a mão esquerda se segura para descer
-    const pux = new THREE.Mesh(new THREE.CylinderGeometry(0.0145, 0.0145, 0.74, 14), new THREE.MeshStandardMaterial({ color: 0x9aa1a6, roughness: 0.35, metalness: 0.8 }));
-    pux.position.set(PUX[0], 1.86, PUX[1]);
-    pux.castShadow = true;
-    this.eixo.add(pux);
-    for (const y of [1.52, 2.2]) {
-      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.075, 10).rotateZ(Math.PI / 2), pux.material);
-      h.position.set(PUX[0] + 0.036, y, PUX[1]);
-      this.eixo.add(h);
-      this.lixo.push(h.geometry);
+    // forro: a mesma folha recortada, um dedo para dentro e com a cor de dentro. Nada além da porta do próprio caminhão
+    const forro = new THREE.MeshStandardMaterial({ color: 0x5b564e, roughness: 0.85, side: THREE.DoubleSide });
+    for (const f of this.eixo.children.slice() as THREE.Mesh[]) {
+      if ((f.material as THREE.Material).transparent) continue;
+      const g = new THREE.Mesh(f.geometry, forro);
+      g.matrixAutoUpdate = false;
+      g.matrix.makeTranslation(-0.022, 0, 0).multiply(f.matrix);
+      this.eixo.add(g);
     }
-    this.volta.push(() => (pux.geometry.dispose(), pux.material.dispose()));
-    this.volta.push(() => (forro.removeFromParent(), forro.geometry.dispose(), forro.material.dispose()));
+    this.volta.push(() => forro.dispose());
   }
   /** `alvo` 1 abre, 0 fecha; devolve verdadeiro quando chegou */
   passo(dt: number, alvo: number): boolean {
@@ -93,11 +84,6 @@ export class Porta {
     if (this.k > 0 || alvo > 0) return this.k === alvo;
     this.fecha();
     return true;
-  }
-  /** o puxador no espaço da cabine, com a porta onde ela está agora */
-  puxador(y: number): [number, number, number] {
-    const a = this.eixo.rotation.y, c = Math.cos(a), k = Math.sin(a);
-    return [this.eixo.position.x + PUX[0] * c + PUX[1] * k, y, this.eixo.position.z - PUX[0] * k + PUX[1] * c];
   }
   /** devolve a casca inteira */
   fecha(): void {

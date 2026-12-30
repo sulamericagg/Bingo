@@ -200,6 +200,7 @@ export class Lanche {
       return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2];
     };
     el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
       el.setPointerCapture(e.pointerId);
       this.toca(...xy(e));
     });

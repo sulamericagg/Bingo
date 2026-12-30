@@ -20,7 +20,7 @@ import type { Ponto } from './rota';
 export const CENTRO = 47;
 const RAIO = 23;
 const MEIA = 4.7;
-const ILHA = RAIO - MEIA - 0.2;
+const ILHA = RAIO - MEIA - 0.75;
 /** ruas paralelas à rodovia */
 const RUAS = [84, 124, 172];
 const O = [0, 0, 0, 0, 0];
@@ -42,56 +42,142 @@ export function chao(road: Road, land: RoadWorld, s: number, lat: number): [numb
   const z = O[2] - Math.sin(O[3]) * lat;
   return [x, Math.abs(lat) < EDGE - 4 ? road.terrain(s, lat, O[1]) : land.far.height(x, z, s)[0], z];
 }
-/** faixa de asfalto por cima do chão, com saia de terra: usa o material da rodovia */
-export function fita(road: Road, land: RoadWorld, sg: number, pts: Q[], meia: (t: number) => number, o: { fecha?: boolean; linha?: number; sobe?: number } = {}): THREE.Mesh {
-  const C = [-1.16, -1, -0.5, 0, 0.5, 1, 1.16];
-  const nc = C.length;
-  const n = pts.length;
-  const P = new Float32Array(n * nc * 3);
-  const N = new Float32Array(n * nc * 3);
-  const CC = new Float32Array(n * nc * 3);
-  const A = new Float32Array(n * nc * 4);
-  const g = new THREE.BufferGeometry();
-  const sp = splatAttributes(g, n * nc);
-  const W = new Float32Array(NL);
-  const idx: number[] = [];
-  let run = 0;
-  for (let i = 0; i < n; i++) {
-    const a = pts[o.fecha ? (i + n - 2) % (n - 1) : Math.max(0, i - 1)];
-    const b = pts[o.fecha ? (i + 1) % (n - 1) : Math.min(n - 1, i + 1)];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const ns = -(b[1] - a[1]) / l;
-    const nd = (b[0] - a[0]) / l;
-    if (i) run += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-    const w = meia(i / (n - 1));
-    const xs = C.map((c) => chao(road, land, pts[i][0] + ns * c * w, sg * (pts[i][1] + nd * c * w)));
-    // plana de lado a lado: a parte mais alta do chão manda
-    let y = Math.max(xs[1][1], xs[3][1], xs[5][1]) + (o.sobe ?? 0.07);
-    // encostando na rodovia, entra na altura dela
-    const longe = Math.max(0, Math.min(1, (pts[i][1] - HALF - 1) / 9));
-    road.sample(pts[i][0], O);
-    y = O[1] + 0.045 + (Math.max(y, O[1] - 0.12) - O[1] - 0.045) * longe;
-    C.forEach((c, k) => {
-      const v = i * nc + k;
-      const fora = k === 0 || k === nc - 1;
-      P.set([xs[k][0], fora ? Math.min(y - 0.12, xs[k][1] - 0.15) : y, xs[k][2]], v * 3);
-      N.set([0, 1, 0], v * 3);
-      CC.set(fora ? [0.27, 0.27, 0.12] : [0.36, 0.3, 0.22], v * 3);
-      W.fill(0);
-      W[fora ? TL.dirt : TL.gravel] = 1;
-      setSplat(sp, v, W);
-      A.set([c * 5.25, run, 0, o.linha ?? -1], v * 4);
-      if (i < n - 1 && k < nc - 1) {
-        const q = [v, v + nc, v + 1, v + 1, v + nc, v + nc + 1];
-        idx.push(...(sg > 0 ? q : [q[0], q[2], q[1], q[3], q[5], q[4]]));
+/** um trecho de rua: eixo e meia-largura em cada ponto (m, no papel (s, d)) */
+interface Rua {
+  p: Q[];
+  w: number[];
+}
+/** onde a linha branca da beira fica na textura da rodovia */
+const LINHA = 3.85;
+/** a terra em volta entra por baixo do pasto */
+const SAIA = 7.1;
+/**
+ *  O TREVO INTEIRO NUMA PEÇA SÓ. Cada ponto do papel sabe a que distância está da beira do asfalto mais perto; as ruas se
+ *  juntam nessa conta, com o canto arredondado, e a malha sai já emendada: nenhuma pista passa por cima da outra (era o que
+ *  piscava), a linha branca contorna a esquina em vez de atravessar, e a altura é uma só.
+ */
+function* malhaTrevo(road: Road, land: RoadWorld, sg: number, s0: number, ruas: Rua[], d0: number, CEL: number): Generator<void, THREE.Mesh> {
+  // caixa de cada pedaço, para a conta só olhar o que está perto
+  const segs: number[][] = [];
+  for (const r of ruas) for (let i = 1; i < r.p.length; i++) segs.push([r.p[i - 1][0] - s0, r.p[i - 1][1], r.p[i][0] - s0, r.p[i][1], r.w[i - 1], r.w[i], ruas.indexOf(r)]);
+  const perto = SAIA - LINHA + CEL + 4;
+  const G = 12;
+  const casa = new Map<number, number[]>();
+  segs.forEach((q, i) => {
+    const m = Math.max(q[4], q[5]) + perto;
+    for (let a = Math.floor((Math.min(q[0], q[2]) - m) / G); a <= Math.floor((Math.max(q[0], q[2]) + m) / G); a++)
+      for (let b = Math.floor((Math.min(q[1], q[3]) - m) / G); b <= Math.floor((Math.max(q[1], q[3]) + m) / G); b++) {
+        const k = a * 4096 + b;
+        const l = casa.get(k);
+        if (l) l.push(i);
+        else casa.set(k, [i]);
       }
-    });
+  });
+  const D = new Float64Array(ruas.length);
+  /** distância até a beira: negativa dentro do asfalto; canto da esquina com raio */
+  const beira = (u: number, d: number): number => {
+    const l = casa.get(Math.floor(u / G) * 4096 + Math.floor(d / G));
+    if (!l) return 99;
+    D.fill(99);
+    for (const i of l) {
+      const q = segs[i];
+      const [vx, vy] = [q[2] - q[0], q[3] - q[1]];
+      const t = Math.max(0, Math.min(1, ((u - q[0]) * vx + (d - q[1]) * vy) / (vx * vx + vy * vy || 1)));
+      const e = Math.hypot(u - q[0] - vx * t, d - q[1] - vy * t) - (q[4] + (q[5] - q[4]) * t);
+      if (e < D[q[6]]) D[q[6]] = e;
+    }
+    let m = 99;
+    for (let i = 0; i < D.length; i++) {
+      if (D[i] > 98) continue;
+      const K = 5;
+      const h = Math.max(0, K - Math.abs(m - D[i])) / K;
+      m = Math.min(m, D[i]) - h * h * K * 0.25;
+    }
+    return m;
+  };
+  const P: number[] = [];
+  const A: number[] = [];
+  const F: number[] = [];
+  const idx: number[] = [];
+  const vs = new Map<number, number>();
+  const LIM = SAIA - LINHA;
+  const vert = (u: number, d: number, e: number, k: number): number => {
+    const ja = vs.get(k);
+    if (ja !== undefined) return ja;
+    const v = P.length / 3;
+    vs.set(k, v);
+    const [x, y0, z] = chao(road, land, s0 + u, sg * d);
+    road.sample(s0 + u, O);
+    const yR = O[1];
+    // asfalto um palmo acima do pasto; perto da rodovia entra na altura dela
+    const longe = Math.max(0, Math.min(1, (d - HALF - 0.8) / 10));
+    const pista = yR + 0.05 + (Math.max(y0, yR - 0.35) + 0.1 - yR - 0.05) * longe * longe * (3 - 2 * longe);
+    // da beira para fora desce até sumir debaixo do pasto
+    const f = Math.max(0, Math.min(1, (e - 1.1) / (LIM - 1.1)));
+    P.push(x, pista + (Math.min(pista, y0) - 0.22 - pista) * f, z);
+    // miolo da avenida: linha amarela pelo eixo dela, longe das esquinas
+    const av = Math.abs(u) < 5.6 && d > d0 && !cruza(d);
+    A.push(av ? Math.abs(u) : Math.max(0.6, LINHA + e), d, 0, av ? 2 : -1);
+    F.push(f);
+    return v;
+  };
+  const cruza = (d: number) => RUAS.some((r) => Math.abs(d - r) < 11);
+  let [u0, u1, d1] = [1e9, -1e9, 0];
+  for (const r of ruas) r.p.forEach(([s, d], i) => ((u0 = Math.min(u0, s - s0 - r.w[i])), (u1 = Math.max(u1, s - s0 + r.w[i])), (d1 = Math.max(d1, d + r.w[i]))));
+  // uma coluna da grade cai bem no eixo da avenida: é ali que passa a linha amarela
+  u0 = -Math.ceil((4 - u0) / CEL) * CEL + 4;
+  const D0 = HALF - 0.35;
+  const nu = Math.ceil((u1 - u0 + 8) / CEL);
+  const nd = Math.ceil((d1 + 5 - D0) / CEL);
+  const U = (i: number) => u0 - 4 + i * CEL;
+  const V = (j: number) => D0 + j * CEL;
+  const E = new Float32Array((nu + 1) * (nd + 1));
+  for (let i = 0; i <= nu; i++) {
+    for (let j = 0; j <= nd; j++) E[i * (nd + 1) + j] = beira(U(i), V(j));
+    if (i % 24 === 23) yield;
   }
-  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(CC, 3));
-  g.setAttribute('aRoad', new THREE.BufferAttribute(A, 4));
+  const at = (i: number, j: number) => E[i * (nd + 1) + j];
+  const id = (i: number, j: number) => vert(U(i), V(j), at(i, j), i * (nd + 1) + j);
+  // recorta cada quadrado na linha onde a terra acaba: contorno liso, sem escada
+  const corte = (i: number, j: number, k: number, l: number): number => {
+    const [a, b] = [at(i, j), at(k, l)];
+    const t = Math.max(0.02, Math.min(0.98, (LIM - a) / (b - a)));
+    const lado = i !== k ? 1 : 2;
+    return vert(U(i) + (U(k) - U(i)) * t, V(j) + (V(l) - V(j)) * t, LIM, 1e7 * lado + Math.min(i, k) * (nd + 1) + Math.min(j, l));
+  };
+  for (let i = 0; i < nu; i++) {
+    for (let j = 0; j < nd; j++) {
+      const c: Q[] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      if (c.every(([a, b]) => at(a, b) >= LIM)) continue;
+      const poli: number[] = [];
+      for (let q = 0; q < 4; q++) {
+        const [a, b] = c[q];
+        const [e, f] = c[(q + 1) & 3];
+        const [x, y] = [at(a, b) < LIM, at(e, f) < LIM];
+        if (x) poli.push(id(a, b));
+        if (x !== y) poli.push(x ? corte(a, b, e, f) : corte(e, f, a, b));
+      }
+      for (let q = 2; q < poli.length; q++) idx.push(...(sg < 0 ? [poli[0], poli[q], poli[q - 1]] : [poli[0], poli[q - 1], poli[q]]));
+    }
+    if (i % 24 === 23) yield;
+  }
+  const n = P.length / 3;
+  const g = new THREE.BufferGeometry();
+  const sp = splatAttributes(g, n);
+  const W = new Float32Array(NL);
+  const C = new Float32Array(n * 3);
+  for (let v = 0; v < n; v++) {
+    W.fill(0);
+    W[TL.dirt] = F[v];
+    W[TL.gravel] = 1 - F[v];
+    setSplat(sp, v, W);
+    C.set([0.36 - 0.09 * F[v], 0.3 - 0.03 * F[v], 0.22 - 0.1 * F[v]], v * 3);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(A), 4));
   g.setIndex(idx);
+  g.computeVertexNormals();
   const m = new THREE.Mesh(g, land.mat);
   m.userData.own = true;
   return m;
@@ -116,21 +202,17 @@ export function* trevo(road: Road, land: RoadWorld, p: Ponto, grp: THREE.Group):
   const s0 = p.s;
   const sg = p.lado;
   const k = porte(p);
-  const N = 44;
-  grp.add(fita(road, land, sg, Array.from({ length: N + 1 }, (_, i) => [s0 + Math.cos((i / N) * 6.28318) * RAIO, CENTRO + Math.sin((i / N) * 6.28318) * RAIO] as Q), () => MEIA, { fecha: true }));
-  yield;
+  const N = 56;
+  const rua = (pts: Q[], w: number | ((t: number) => number)): Rua => ({ p: pts, w: pts.map((_, i) => (typeof w === 'number' ? w : w(i / (pts.length - 1)))) });
+  const ruas: Rua[] = [rua(Array.from({ length: N + 1 }, (_, i) => [s0 + Math.cos((i / N) * 6.28318) * RAIO, CENTRO + Math.sin((i / N) * 6.28318) * RAIO] as Q), MEIA - 0.75)];
   // alças: saem da rodovia abrindo devagar e entram de frente na rotatória
-  for (const d of [-1, 1]) {
-    grp.add(fita(road, land, sg, bez([[s0 + d * 112, 4.1], [s0 + d * 62, 5.6], [s0 + d * 27, 8], [s0 + d * 13.5, CENTRO - RAIO + 4.4]], 26), (t) => 0.6 + 3.3 * Math.min(1, t * 2.6), { sobe: 0.075 }));
-    yield;
-  }
-  grp.add(fita(road, land, sg, reta([s0, CENTRO + RAIO + 1], [s0, k > 1 ? 200 : RUAS[1] + 6], 7), () => 5.2, { linha: 0, sobe: 0.09 }));
-  yield;
+  for (const d of [-1, 1]) ruas.push(rua(bez([[s0 + d * 118, 5.2], [s0 + d * 64, 6.2], [s0 + d * 29, 9], [s0 + d * 14.5, CENTRO - RAIO + 1]], 30), (t) => 0.4 + 2.7 * Math.min(1, t * 2.4)));
+  const fim = k > 1 ? 200 : RUAS[k ? 1 : 0] + (k ? 6 : 0);
+  ruas.push(rua(reta([s0, CENTRO + RAIO - 1], [s0, fim], 14), LINHA));
   const L = compr(k);
-  for (const d of RUAS.slice(0, k > 1 ? 3 : k ? 2 : 1)) {
-    grp.add(fita(road, land, sg, reta([s0 - L * (d === RUAS[0] ? 1.5 : 1), d], [s0 + L * (d === RUAS[0] ? 1.5 : 1), d], 8), () => 3.7, { sobe: 0.06 }));
-    yield;
-  }
+  for (const d of RUAS.slice(0, k > 1 ? 3 : k ? 2 : 1)) ruas.push(rua(reta([s0 - L * (d === RUAS[0] ? 1.5 : 1), d], [s0 + L * (d === RUAS[0] ? 1.5 : 1), d], 20), 2.7));
+  grp.add(yield* malhaTrevo(road, land, sg, s0, ruas, CENTRO + RAIO + 10, land.tier >= 2 ? 1.5 : 2));
+  yield;
   yield* canteiro(road, land, p, grp);
 }
 function* canteiro(road: Road, land: RoadWorld, p: Ponto, grp: THREE.Group): Generator<void, void> {

@@ -307,6 +307,8 @@ export class Sky {
    * Jogo que precisa ler volume debaixo de tempestade (casas, árvores) sobe para ~0,4.
    */
   minSun = 0.12;
+  /** 0 = noite de jogo (dá para ver tudo) … 1 = breu de verdade: sem lampião nem lua que clareie, só o que tem luz própria */
+  breu = 0;
   private ambScale: number;
   private exposure: number;
   private altScale: number;
@@ -525,10 +527,11 @@ export class Sky {
     this.zenS.lerp(this.atmo.zenith, sm);
     const hl = Math.hypot(L.sunDir.x, L.sunDir.z) || 1;
     u.uSunAz.value.set(L.sunDir.x / hl, L.sunDir.z / hl);
-    const night = THREE.MathUtils.smoothstep(-sy, -0.02, 0.2);
-    L.night = night;
+    const noite = THREE.MathUtils.smoothstep(-sy, -0.02, 0.2);
+    L.night = noite;
+    const night = noite * (1 - 0.94 * this.breu);
     u.uNight.value = night * (1 - overcast * 0.6);
-    u.uStarK.value = night * (1 - Math.min(1, w.cover * 1.1)) * (1 - Math.min(1, w.fog + w.dust));
+    u.uStarK.value = noite * (1 - Math.min(1, w.cover * 1.1)) * (1 - Math.min(1, w.fog + w.dust));
     u.uTime.value = this.time;
     u.uFlash.value = this.flashK;
     u.uExposure.value = this.exposure;
@@ -542,7 +545,7 @@ export class Sky {
     // luz direta: sol de dia, lua de noite (as duas passam por ~0 na troca: sem salto)
     const sunI = lum(T) * 1.95 * dayK * (this.minSun + (1 - this.minSun) * sunVis) * this.sunScale;
     const moonUp = THREE.MathUtils.smoothstep(L.moonDir.y, -0.05, 0.15);
-    const moonI = THREE.MathUtils.smoothstep(-sy, 0.04, 0.14) * (0.42 + 0.5 * moonUp) * (1 - overcast * 0.5) * this.sunScale;
+    const moonI = THREE.MathUtils.smoothstep(-sy, 0.04, 0.14) * (0.42 + 0.5 * moonUp) * (1 - overcast * 0.5) * this.sunScale * (1 - 0.95 * this.breu);
     if (sy > -0.05) {
       L.dir.copy(L.sunDir);
       if (L.dir.y < 0.06) {
@@ -561,9 +564,10 @@ export class Sky {
     // ambiente: irradiância do céu + piso de noite (criança precisa enxergar)
     const irr = this.irrS;
     _c.copy(irr).multiplyScalar(this.exposure * 4.2);
-    _c.r += 0.19 * night + 0.02;
-    _c.g += 0.27 * night + 0.02;
-    _c.b += 0.46 * night + 0.025;
+    const piso = 1 - 0.85 * this.breu * noite;
+    _c.r += 0.19 * night + 0.02 * piso;
+    _c.g += 0.27 * night + 0.02 * piso;
+    _c.b += 0.46 * night + 0.025 * piso;
     // tempestade: ambiente mais frio e escuro; raio clareia
     _c.multiplyScalar(1 - w.storm * 0.3);
     const mA = Math.max(_c.r, _c.g, _c.b, 1e-4);

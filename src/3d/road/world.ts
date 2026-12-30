@@ -7,6 +7,7 @@
  *  `extra()` para pôr as próprias construções no pedaço.
  * ============================================================ */
 import * as THREE from 'three';
+import { Tomba } from './tomba';
 import type { Tier } from '../../core/quality';
 import { gfxTime, syncWater, type Environment } from '../gfx';
 import { solidMat } from '../model/mats';
@@ -28,6 +29,7 @@ interface Chunk {
 export type Extra = (sA: number, sB: number, grp: THREE.Group) => void | Generator<void, void>;
 const O = [0, 0, 0, 0, 0];
 
+const PT = { s: 0, lat: 0 };
 export class RoadWorld {
   readonly mat: ReturnType<typeof roadMaterial>;
   readonly far: FarLand;
@@ -38,6 +40,12 @@ export class RoadWorld {
   /** distância montada à frente */
   ahead: number;
 
+  /** placas e mourões que o caminhão derruba */
+  readonly tomba = new Tomba((x, z, s) => {
+    this.road.project(x, z, s, PT);
+    this.road.sample(PT.s, O);
+    return this.road.terrain(PT.s, PT.lat, O[1]);
+  });
   constructor(
     readonly road: Road,
     private scene: THREE.Scene,
@@ -177,6 +185,7 @@ export class RoadWorld {
     this.drop(c);
   }
   private drop(c: Chunk): void {
+    this.tomba.larga(c.grp);
     this.green.drop(c.green);
     c.grp.remove(c.ground);
     this.spare.push(c.ground);
@@ -231,7 +240,9 @@ export class RoadWorld {
     for (const f of [signs, powerline, fence]) {
       st.step = f.name;
       yield;
-      for (const q of f(road, sA, sB, tier)) {
+      const feito = f(road, sA, sB, tier);
+      if (f === fence && feito.length) this.tomba.cerca(grp, feito[0] as THREE.Mesh, feito[1] as THREE.LineSegments, feito[0].userData.postes);
+      for (const q of feito) {
         q.userData.own = true;
         grp.add(q);
       }

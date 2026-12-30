@@ -119,7 +119,9 @@ export class Atmos {
     // olho que se acostuma: cedo, no fim da tarde e de noite a imagem abre um pouco (nunca fica um breu)
     const L = this.env.sky.light;
     const lum = L.hemiIntensity * 0.75 + L.sunIntensity * Math.max(0.12, L.dir.y) * 0.8;
-    const want = Math.max(1.22, Math.min(1.9, 1.3 * Math.pow(2.0 / Math.max(0.3, lum), 0.6)));
+    const abre = Math.max(1.22, Math.min(1.9, 1.3 * Math.pow(2.0 / Math.max(0.3, lum), 0.6)));
+    // no breu o olho não inventa claridade
+    const want = abre + (1.12 - abre) * this.env.sky.breu * L.night;
     this.r.toneMappingExposure += (want - this.r.toneMappingExposure) * (this.woke ? 1 - Math.exp(-dt * 1.5) : 1);
     this.woke = true;
     this.env.render();

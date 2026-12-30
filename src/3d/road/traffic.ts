@@ -95,6 +95,8 @@ export interface One {
   a: number;
   /** pressa: fração do limite */
   k: number;
+  /** 0..1: está sendo ultrapassado e tirou o pé */
+  alivia: number;
   len: number;
   spin: number;
   roll: number;
@@ -129,6 +131,8 @@ export interface One {
   /** há quanto tempo leva farol alto por trás, ou está sem ninguém à vista de noite */
   luz: number;
   limpo: number;
+  /** esquece o farol alto ligado na cara de quem vem, até levar um sinal de luz */
+  louco: boolean;
   /** carro de fila: some de vez quando sai de cena */
   extra?: boolean;
   foi?: boolean;
@@ -193,7 +197,7 @@ export class Traffic {
     for (const c of this.cars) c.s0 = c.s;
   }
   private um(car: Car, way: 1 | -1, s: number, calma: number): One {
-    return { car, marca: -1, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0]), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0, bateu: false, marca3: null, para: null, volta: null, trava: false, espera: 0, reage: 0 };
+    return { car, marca: -1, way, s, s0: s, v: 15, a: 0, k: this.pressa(car), alivia: 0, len: car.len, spin: 0, roll: 0, off: 0, skew: 0, vo: 0, vk: 0, hurt: false, dents: new Dents(car.root.children[0]), passa: null, seta: 0, alerta: false, alto: false, preso: 0, calma, cede: 0, lampejo: 0, mudo: 0, luz: 0, limpo: 0, louco: this.rnd() < 0.16, bateu: false, marca3: null, para: null, volta: null, trava: false, espera: 0, reage: 0 };
   }
   /** fila parada de `n` carros simples a partir de s, para trás de quem vai em `way`. Chame fora da vista */
   fila(n: number, s: number, way: 1 | -1): void {
@@ -212,7 +216,10 @@ export class Traffic {
   }
   /** pesado anda abaixo do limite; carro vai de quem passeia a quem tem pressa */
   private pressa(car: Car): number {
-    return car.pesado ? 0.8 + this.rnd() * 0.12 : 0.9 + this.rnd() * 0.17;
+    const r = this.rnd(), q = this.rnd();
+    // um em cada quatro anda bem devagar (caminhão carregado, gente passeando): é quem se ultrapassa
+    if (r < 0.26) return 0.56 + q * 0.14;
+    return car.pesado ? 0.74 + q * 0.12 : 0.82 + q * 0.18;
   }
   /** posição lateral na estrada (+ esquerda) */
   private lat(c: One): number {
@@ -456,7 +463,11 @@ export class Traffic {
       const gira = (c.vo * w) / Math.max(c.para || vt ? 2.4 : 6, c.v);
       const skew = c.skew + Math.max(-1.2 * dt, Math.min(1.2 * dt, gira - c.skew)) * (Math.abs(gira - c.skew) > 0.15 ? Math.min(1, c.v / 2) : 1);
       const beira = Math.max(0, -w * (c.off - base));
-      const v0 = c.para ? (c.para.fase === 'indo' && !encostado ? 4.5 : 0.01) : vt ? 3.4 : fora ? Math.min(Math.max(lim * 1.16, livre), pa!.vl + 7, turn * 1.15) : livre * (1 - 0.2 * Math.min(2.4, beira));
+      // caminhão do lado querendo passar: quem é ultrapassado alivia o pé em vez de apostar corrida
+      const ladoAlado = w > 0 && !pa && !c.para && !vt && me.v > 6 && dl(me, LANE_W) < 1.9 && me.s + me.fore > c.s - c.len / 2 - 14 && bodies[bodies.length > 1 ? 1 : 0].s < c.s + c.len;
+      c.alivia += ((ladoAlado ? 1 : 0) - c.alivia) * Math.min(1, dt * 1.2);
+      const v00 = c.para ? (c.para.fase === 'indo' && !encostado ? 4.5 : 0.01) : vt ? 3.4 : fora ? Math.min(Math.max(lim * 1.16, livre), pa!.vl + 7, turn * 1.15) : livre * (1 - 0.2 * Math.min(2.4, beira));
+      const v0 = c.alivia > 0.02 ? Math.min(v00, Math.max(6, v00 * (1 - 0.3 * c.alivia))) : v00;
       let gap = 1e3;
       let vl = v0;
       let atras = null as One | Body | null;
@@ -684,9 +695,11 @@ export class Traffic {
         if (d > 0 && d < (w > 0 ? 130 : 230)) perto = true;
       }
       c.limpo = perto ? 0 : c.limpo + dt;
-      c.alto = c.limpo > 1.2;
+      c.alto = c.limpo > 1.2 || (c.louco && w < 0);
+      const vem = c.s - me.s;
+      if (w < 0 && c.louco && this.farolAlto && vem > 0 && vem < 420) (c.louco = false), (c.alto = false), (c.limpo = -9);
       const d = me.s - c.s;
-      if (w < 0 && this.farolAlto && d < -25 && d > -210 && c.lampejo <= 0 && c.mudo <= 0) (c.lampejo = 1.1), (c.mudo = 3.2);
+      if (w < 0 && !c.louco && c.limpo > -5 && this.farolAlto && d < -25 && d > -210 && c.lampejo <= 0 && c.mudo <= 0) (c.lampejo = 1.1), (c.mudo = 3.2);
     } else c.alto = false;
     // jogador na contramão, de cara com ele: buzina longa, luz e acostamento
     if (w < 0 && !c.para && !c.volta && dl(me, LANE_W) < 2.2 && (me.meia ?? 0) < 0.9 && c.s - me.s > 0 && c.s - me.s < 60 + (c.v + me.v) * 2.4 && me.v > 2 && !c.passa && !this.desvio.some((q) => q.way > 0 && me.s > q.a - 40 && me.s < q.b + 40)) {
@@ -711,6 +724,8 @@ export class Traffic {
     // ainda não passou por ninguém: continua com a mesma pintura
     const nova = c.marca < 0 || c.s < me.s;
     c.k = this.pressa(c.car);
+    c.alivia = 0;
+    c.louco = this.rnd() < 0.16;
     // parte de quem tem pressa vem de trás e alcança o caminhão
     const tras = c.way > 0 && !c.car.pesado && me.s > TRAS + 260 && me.v < 25 && this.rnd() < 0.5;
     if (tras) c.k = 1.04 + this.rnd() * 0.08;
@@ -798,7 +813,7 @@ export class Traffic {
       const f = c.lampejo > 0 && alto ? 1.5 : farol * (alto ? 1.35 : 0.62);
       const freio = c.a < -0.7 || (c.v < 0.4 && !c.hurt);
       for (const e of [1, -1]) {
-        lamps.put(root, e * z.x, z.yf, z.zf, alto ? 1.15 : 0.6, 0xffeccb, f * q, false, cam);
+        lamps.put(root, e * z.x, z.yf, z.zf + 0.05, alto ? 1.7 : 0.6, 0xffeccb, f * q, false, cam);
         lamps.put(root, e * z.x, z.yr, z.zr, freio ? 0.5 : 0.3, 0xff2a14, (freio ? 1 : farol * 0.5) * q, true, cam);
         if (!pisca || !(c.alerta || c.seta === e)) continue;
         lamps.put(root, e * (z.x + 0.08), z.yr, z.zr - 0.02, 0.5, 0xff9a1c, q, true, cam);

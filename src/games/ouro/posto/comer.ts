@@ -163,6 +163,7 @@ export class Comer {
   private morto = false;
   private acabou = 0;
   private anel = document.createElement('i');
+  private guia = document.createElement('div');
   private constructor(private o: ComerO) {
     const { tier } = o;
     this.prato = new Prato(tier);
@@ -255,7 +256,9 @@ export class Comer {
     el.className = 'op-tela op-comer';
     el.innerHTML = `<div class="op-barra">${IC.raio}<i><u></u></i></div><button class="op-b op-sai" aria-label="${t('ouro.p.voltar', 'Voltar')}">${IC.voltar}</button><button class="op-tudo">${t('ouro.c.rapido', 'Comer rápido')}</button>`;
     this.anel.className = 'op-calor';
-    el.append(this.anel);
+    this.guia.className = 'op-guia';
+    this.guia.innerHTML = '<i></i>';
+    el.append(this.anel, this.guia);
     for (const b of el.querySelectorAll('button')) b.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.querySelector('.op-sai')!.addEventListener('click', () => this.fecha());
     el.querySelector('.op-tudo')!.addEventListener('click', () => this.rapido());
@@ -264,6 +267,7 @@ export class Comer {
       return { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2 };
     };
     el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
       el.setPointerCapture(e.pointerId);
       const p = xy(e);
       this.toca(p.x, p.y);
@@ -489,18 +493,14 @@ export class Comer {
   }
   private cabeca(dt: number): void {
     const { camera: cam } = this;
-    // mastigando, levanta o olho para o salão; escolhendo, olha o prato
+    // o olho fica no prato: a cabeça só se mexe para beber
     const mast = this.mastiga > 0 ? 1 : 0;
     this.mastiga = Math.max(0, this.mastiga - dt);
     this.tremor = Math.max(0, this.tremor - dt * 1.8);
     let py = -0.42, px = 0;
-    if (mast && !this.dedo) (py = -0.25), (px = 0.1);
-    // na carreta, mastigando olha a carga em cima ou o pátio do lado
-    if (this.lat && mast && !this.dedo && !this.morde) (py = -0.06), (px = [0.62, 0.05, -0.55][this.garfadas % 3]);
     if (this.morde) py = -0.38;
     if (this.bebe > 0.05) (py = -0.42 + this.bebe * 0.3), (px = 0.03);
     if (this.dedo) (py = -0.42 + this.naBoca * 0.07), (px = 0);
-    if (this.acabou) (py = -0.22), (px = 0.12);
     const k = 1 - Math.exp(-dt * 3.6);
     this.olha.x += (px - this.olha.x) * k;
     this.olha.y += (py - this.olha.y) * k;
@@ -633,7 +633,20 @@ export class Comer {
     const v = _a.set(x, 0.018, z).project(this.auto ? this.fixa : this.camera);
     return { x: v.x, y: v.y - 0.13 };
   }
+  /** nas primeiras garfadas uma bolinha mostra o caminho do dedo: da comida até a boca, embaixo */
+  private ensina(W: number, H: number): void {
+    const on = this.garfadas < 2 && !this.dedo && !this.morde && !this.auto && !this.chega && !this.acabou && !this.bebendo;
+    this.guia.style.opacity = on ? '1' : '0';
+    if (!on) return;
+    const q = this.proximo();
+    if (!q) return;
+    const k = (this.tempo % 2.4) / 2.4, a = suave(f01((k - 0.18) / 0.5));
+    const x = ((q.x + 1) / 2) * W, y = ((1 - q.y) / 2) * H;
+    this.guia.style.transform = `translate(${x + (W / 2 - x) * a}px, ${y + (H * 0.93 - y) * a}px) scale(${k < 0.14 ? 1.5 - k * 3.5 : 1})`;
+    (this.guia.firstChild as HTMLElement).style.opacity = String(k > 0.82 ? (1 - k) / 0.18 : 1);
+  }
   private barra(W: number, H: number): void {
+    this.ensina(W, H);
     const v = Math.round((1 - this.prato.resto) * 100);
     if (v !== this.visto) {
       this.visto = v;

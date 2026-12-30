@@ -182,7 +182,7 @@ export class Lugares {
       if (l.length) poe(s, { br: R.rodovia(s), linhas: l.map((q) => ({ t: q.nome, km: km(q.r, s) })) }, 1.05, 180);
     }
     // marco de quilômetro
-    for (let s = 1000; s < R.L - 300; s += 1000) poe(s + 40, { linhas: [{ t: 'km' }, { t: `${Math.round(R.km(s + 40) / 1000)}` }] }, 0.5, 60);
+    for (let s = 1000; s < R.L - 300; s += 1000) poe(s + 40, { cor: 'azul', meio: true, linhas: [{ t: 'km' }, { t: `${Math.round(R.km(s + 40) / 1000)}` }] }, 0.5, 60);
     itens.sort((a, b) => a.s - b.s);
     const alta = (s: number, paineis: Placa[]) => {
       // longe de placa em pé: o caminhoneiro lê uma de cada vez
@@ -235,9 +235,11 @@ export class Lugares {
     for (const q of this.itens) {
       if (q.s < sA || q.s >= sB) continue;
       yield;
-      const g = placa(q.p, q.k * 1.3);
+      const km = q.p.linhas[0].t === 'km';
+      const g = placa(q.p, q.k * 1.3, km);
       const larg = new THREE.Box3().setFromObject(g).max.x;
       land.place(grp, g, q.s, -(HALF + 2.6 + larg), Math.PI - 0.07);
+      land.tomba.placa(grp, g, q.s, km ? 0 : larg * 0.64);
     }
     for (const q of this.altas) {
       if (q.s < sA || q.s >= sB) continue;
@@ -247,7 +249,9 @@ export class Lugares {
     for (const q of this.sinais) {
       if (q.s < sA || q.s >= sB) continue;
       yield;
-      land.place(grp, aviso(q.a, q.v), q.s, q.lado * (HALF + 2.3), Math.PI);
+      const g = aviso(q.a, q.v);
+      land.place(grp, g, q.s, q.lado * (HALF + 2.3), Math.PI);
+      land.tomba.placa(grp, g, q.s, 0);
     }
     if (temAtlas())
       for (const q of this.outdoors) {

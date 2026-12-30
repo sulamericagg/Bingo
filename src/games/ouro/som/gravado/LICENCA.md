@@ -1,2 +1,6 @@
 Gravações reais usadas no jogo, todas livres para uso comercial (CC0).
 - seta-tic.mp3, seta-tac.mp3: "Car turn signals #2" (ID 3107), Joseph SARDIN, BigSoundBank.com, CC0. Baixado e enviado pelo dono em 29/12/2026.
+
+## Pacote game-sound-effects 0.2.6 (npm) — CC0 1.0
+mordida, mastiga, gole, talher, sopro, chiado, passo, jato, batida, partida, chuva, vento, trovao, mourao, lata, porta, caixa, grilo, poca.
+O pacote declara "The sounds in public/sounds are CC0 1.0": gravações de OpenGameArt (CC0) e Kenney (CC0). Convertidos para mono 80 kbps.

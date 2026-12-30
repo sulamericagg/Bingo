@@ -434,6 +434,7 @@ export class Lavagem {
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
   }
   private baixa = (e: PointerEvent): void => {
+    e.stopPropagation();
     if (this.pid >= 0 || this.auto) return;
     this.pid = e.pointerId;
     this.el.setPointerCapture?.(e.pointerId);

@@ -424,7 +424,10 @@ export function fence(road: Road, s0: number, s1: number, tier: Tier): THREE.Obj
   }, tier >= 2 ? 0 : 1);
   const lg = new THREE.BufferGeometry();
   lg.setAttribute('position', new THREE.Float32BufferAttribute(w, 3));
-  return [new THREE.Mesh(g, solidMat()), new THREE.LineSegments(lg, FENCE)];
+  const m = new THREE.Mesh(g, solidMat());
+  // quem derruba precisa saber onde está cada mourão (tomba.ts)
+  m.userData.postes = posts;
+  return [m, new THREE.LineSegments(lg, FENCE)];
 }
 const FENCE = new THREE.LineBasicMaterial({ color: 0x2c2823, transparent: true, opacity: 0.55 });
 

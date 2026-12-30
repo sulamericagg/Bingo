@@ -1,6 +1,7 @@
 /* BATIDA — pancada em camadas feita na hora: baque grave, lataria amassando, chapa ressoando, cacos de vidro e o
  * resto que cai. `k` 0..1 = força. Provisório até entrar a gravação de verdade (docs/DONO-LOTE-3.md, T122). */
 import { engine } from '../../../audio/engine';
+import { toca } from './gravado';
 
 let ruido: AudioBuffer | null = null;
 export function batida(k: number): void {
@@ -11,9 +12,12 @@ export function batida(k: number): void {
     const d = ruido.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
+  // gravação de verdade; o que é feito na hora entra só por baixo, para o peso
+  toca('batida', 0.45 + 0.55 * k, 1.05 - k * 0.2);
+  if (k > 0.45) toca('lata', 0.6 * k);
   const t = c.currentTime + 0.005;
   const sai = c.createGain();
-  sai.gain.value = 0.35 + 0.65 * k;
+  sai.gain.value = (0.35 + 0.65 * k) * 0.35;
   sai.connect(engine.sfxIn);
   const sopro = (tipo: BiquadFilterType, f0: number, f1: number, q: number, at: number, dur: number, v: number): void => {
     const s = c.createBufferSource();

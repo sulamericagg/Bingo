@@ -20,6 +20,7 @@ import { openStartMenu, type StartMenu } from '../../ui/startmenu';
 import { precoDe } from './precos';
 import { motor } from '../garimpo/sound';
 import { batida } from './som/batida';
+import { cala, toca } from './som/gravado';
 import { speak } from '../voo/voice';
 import { Drive, type View } from './drive';
 import { mira } from './mira';
@@ -407,6 +408,8 @@ export class Ouro implements MiniGameHandle {
     };
     if (this.net) this.drive.mates = new Mates(this.drive.scene);
     this.drive.truck.glass.onPass = () => sfx.swish();
+    this.branco.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;z-index:3';
+    this.wrap.append(this.branco);
     this.hud = new Hud(this.wrap, {
       pause: () => this.pause(true),
       cam: () => this.cycle(),
@@ -632,6 +635,7 @@ export class Ouro implements MiniGameHandle {
     const s = this.sv!;
     const d = this.drive!;
     motor.stop();
+    cala();
     this.hud!.set('nada');
     d.ctl.gas = d.ctl.cruise = d.ctl.steer = 0;
     d.jobKey = -1;
@@ -1169,6 +1173,7 @@ export class Ouro implements MiniGameHandle {
     }
     this.keep();
     motor.stop();
+    cala();
     this.honk(false);
     this.hud.held.gas = this.hud.held.brake = false;
     const el = (this.pauseEl = document.createElement('div'));
@@ -1255,7 +1260,7 @@ export class Ouro implements MiniGameHandle {
     const d = this.drive!;
     if (d.crank > 0 || d.engine.running || d.fuel <= 0 || d.broken) return;
     d.crank = 0.7;
-    sfx.click();
+    toca('partida', 0.7);
   }
   private window(): void {
     const d = this.drive!;
@@ -1265,6 +1270,7 @@ export class Ouro implements MiniGameHandle {
   }
   /** parado no pátio do posto: descer, abastecer, lavar… (posto/parada.ts) */
   posto: Posto | null = null;
+  private branco = document.createElement('div');
   private postoT = 0;
   /** onde saiu do posto: não abre de novo sozinho antes de andar 30 m */
   private postoS = -1e9;
@@ -1318,6 +1324,12 @@ export class Ouro implements MiniGameHandle {
     if (this.posto?.pinta(dt, this.wrap.clientWidth || 1, this.wrap.clientHeight || 1)) return;
     d.pose(dt);
     d.render(this.wrap.clientWidth || 1, this.wrap.clientHeight || 1, dt);
+    // luz alta na cara: a mancha cresce em cima do farol dele e lava a tela
+    const q = d.ofusca, b = this.branco;
+    if (q.k > 0.01 || b.style.opacity !== '0') {
+      b.style.opacity = q.k > 0.01 ? String(Math.min(0.96, q.k)) : '0';
+      b.style.background = `radial-gradient(circle at ${(q.x * 100).toFixed(1)}% ${(q.y * 100).toFixed(1)}%, rgba(255,250,232,1) 0, rgba(255,244,214,.86) ${(3 + q.k * 9).toFixed(1)}%, rgba(255,240,205,.42) ${(12 + q.k * 26).toFixed(1)}%, rgba(255,238,200,.12) 78%)`;
+    }
   }
   step(dt: number): void {
     const d = this.drive!;

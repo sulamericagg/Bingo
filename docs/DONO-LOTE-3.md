@@ -592,3 +592,39 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - **T132** Nada de música do Bloop nem cara de 8 bits. Música desligada até o dono compor. Quando vier, entra em src/ouro-app/troca/musica.ts.
 - **T133** Sons gravados de verdade (CC0). Fontes que o dono mandou: sfxmint.com (3 por dia), bigsoundbank.com (robô não pode baixar; o dono manda o zip), NOX Essentials (itch.io, o dono baixa). Seta (ID 3107) já entrou.
 - **T134** Cabelo comprido com mola: balança na ponta, nunca entra na roupa. Primeira versão em person.ts `fios()`. Falta: mais penteados bem compridos.
+
+- [ ] **T135** trevos feios e quebrados: refazer numa malha só, soldada
+- [ ] **T136** "motor já era" só depois de várias batidas; motor quebrado fica mudo
+- [ ] **T137** caminhão puxa para um lado depois da batida: o jogo explica e o conserto endireita
+- [ ] **T138** câmera de dentro e de fora com o mesmo sentido (e uma chave para cada)
+- [ ] **T139** acidente na pista com física: gente foge, cone voa, guincho é sólido
+- [ ] **T140** volante piscava na ré
+- [ ] **T141** placa de km azul, num poste só, fino
+- [ ] **T142** cerca e placa caem quando o caminhão bate
+- [ ] **T143** ninguém se mete entre o caminhão e os batedores; ultrapassar tem de ser possível; carro solto não dispara
+- [ ] **T144** pneu branco na borracharia: tirar
+- [ ] **T145** noite preta de verdade: só farol e olho de gato; na Transamazônica nem olho de gato
+- [ ] **T146** louco de luz alta: cega; se der farol alto nele, ele baixa
+- [ ] **T147** descer da cabine: a porta que abre é a do próprio caminhão (nada de bloco preto) e o braço não pode bugar
+- [ ] **T148** andar a pé no posto tem de funcionar no celular
+- [ ] **T149** comer: só descendo e indo até a lanchonete, que aparece no mapa; sem corte de cena; ensinar a mexer a mão; cabeça não levanta sozinha
+- [ ] **T150** som gravado de verdade em tudo (comer, beber, passos, água, porta, batida, partida, chuva, vento)
+- [ ] **T151** lavar a pé, no pátio, com o caminhão onde parou: mangueira com física saindo do posto, mira como num FPS; nada de galpão
+- [ ] **T152** desceu do caminhão, o motor desliga; chave
+- [ ] **T153** foto do motorista no canto da tela; cansaço, fome e sede à vista
+- [ ] **T154** painel da viagem mostra 0 viagem e 0 km: contar de verdade e explicar cada número
+- [ ] **T155** nome da carga errado (diz trator, é retroescavadeira); ficha da carga no lugar do bloco de texto
+- [ ] **T156** batedor da frente (branco) acompanha: para junto, espera no acostamento sem trancar a pista, volta se o caminhão dá ré
+- [ ] **T157** carga baixa afunda na carreta e as cordas ficam voando
+- [ ] **T158** pneu com a barriga de peso onde encosta no chão; sombra/cor estranha em cima do pneu
+- [ ] **T159** luz: dois fachos, um de cada farol; luz no lugar certo em todos os veículos; os outros carros também iluminam
+- [ ] **T160** editor de logo: formas (bola, quadrado, triângulo…), botão de voltar/desselecionar, + e arrastar na lista de camadas, moldura mostrando onde a arte termina
+- [ ] **T161** editor: modelos prontos aparecem na peça que está sendo pintada (na porta mostram a porta, não a traseira) e muito mais modelos
+- [ ] **T162** animação por pontos que grudam: mão no pega-mão, pé no degrau, solta e vai para o próximo ponto
+- [ ] **T163** pare e siga: o homem levanta o braço e GIRA a placa (hoje ela troca de cor do nada)
+- [ ] **T164** falas gravadas do homem da placa e do policial ("vai", "siga em frente"…), várias frases, sempre a MESMA voz por pessoa
+- [ ] **T165** gesto do policial mandando passar igual ao vídeo que o dono gravou
+- [ ] **T166** gato: corre e pula para dentro da janela do caminhão (movimento do vídeo do gato do dono, 21h40 de 29/12)
+- [ ] **T167** motorista abre a janela da cabine com a mão e pega o que entregam
+- [ ] **T168** animação dele entrando e saindo do restaurante
+- [ ] **T169** mercadinho no posto: anda dentro, pega os itens da prateleira e monta o lanche na caixa-cozinha do caminhão

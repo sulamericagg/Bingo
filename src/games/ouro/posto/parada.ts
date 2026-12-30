@@ -68,6 +68,7 @@ export class Posto {
     this.menu.className = 'op-menu';
     this.toque.className = 'op-joy';
     this.toque.style.display = 'none';
+    this.toque.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.acao.className = 'op-b op-acao vai';
     this.outra.className = 'op-b op-acao dois';
     this.terceira.className = 'op-b op-acao tres';
@@ -119,7 +120,6 @@ export class Posto {
     const l: [keyof typeof IC, string, string?, boolean?][] = [
       ['descer', t('ouro.p.descer', 'Descer')],
       ['abastecer', t('ouro.fill', 'Abastecer'), g ? `R$ ${fmt(g)}` : t('ouro.p.cheio', 'cheio'), !g],
-      ['comer', t('ouro.p.comer', 'Comer'), undefined, this.o.slot.money < PF_CARRETA],
       ['lavar', t('ouro.p.lavar', 'Lavar')],
     ];
     this.menu.innerHTML = l.map(([k, n, sub, off]) => `<button class="op-b" data-k="${k}"${off ? ' disabled' : ''}>${IC[k]}<span>${n}</span>${sub ? `<small>${sub}</small>` : ''}</button>`).join('');
@@ -173,6 +173,8 @@ export class Posto {
       }
       if (this.morto) return this.acampa?.dispose();
     }
+    // desceu: tira a chave
+    d.engine.running = false;
     d.view = 'fora';
     d.olho = p.olho;
     p.alvos = [

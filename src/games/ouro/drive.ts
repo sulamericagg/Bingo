@@ -56,7 +56,8 @@ import { lampU } from '../../3d/road/lamps';
 import { limitAt, route, slotLat, START } from './route';
 import { Arrows } from '../../3d/road/arrows';
 import { setasNoChao, voltas } from './direcao';
-import { toca } from './som/gravado';
+import { ambiente, cala, toca } from './som/gravado';
+import { Tachas } from '../../3d/road/tachas';
 import { disposeGlass, glassCapture } from '../../3d/gfx';
 import { Radars } from '../../3d/road/radar';
 import type { Box } from '../../3d/road/solids';
@@ -570,6 +571,7 @@ export class Drive {
       const room = this.road.L + 160 - rig.s;
       if (rig.v > 0 && room < 40) rig.v = Math.min(rig.v, Math.max(0, room * 0.35));
       this.cars(h);
+      this.derruba(h);
     });
     this.flaps(dt);
     ctl.brake = foot;
@@ -624,6 +626,7 @@ export class Drive {
       // clarão bem fraco: quem pisca é o risco no horizonte, não a tela
       this.atmos.env.sky.flash(0.12);
       trovao(r.d);
+      toca('trovao', Math.max(0.12, 0.7 - r.d / 4000));
     }
     // rajada: sobe e desce em segundos, sempre a mesma no mesmo lugar e hora
     const g = Math.max(0, Math.sin(seg * 0.9) * 0.5 + Math.sin(seg * 0.37 + 1.3) * 0.6) * (Math.sin(seg * 0.061 + c.saida) > 0 ? 1 : -1);
@@ -631,6 +634,8 @@ export class Drive {
     const alto = this.haul.grain ? 0.6 : 1;
     this.vento = rig.free && rig.s < this.road.L - 160 ? g * this.storm * 0.02 * leve * alto : 0;
     rig.rajada = this.vento * 0.8 * Math.min(1, Math.abs(rig.v) / 16);
+    ambiente('chuva', Math.min(0.5, this.rain * 0.55) * (1 - motor.inside * 0.45));
+    ambiente('vento', Math.min(0.45, this.storm * 0.5) * (1 - motor.inside * 0.6));
     tempo(Math.min(1.6, this.rain + this.boia.perto * 0.7), Math.max(this.storm * (0.45 + 0.55 * Math.abs(g)), 0), motor.inside);
     this.climaT -= dt;
     if (this.climaT > 0) return;
@@ -974,6 +979,41 @@ export class Drive {
     this.choque.step(h);
   }
 
+  /** placa e cerca: cai quem o cavalo ou a carreta pega */
+  private derruba(h: number): void {
+    const { rig } = this, u = rig.tl[0];
+    const l = [{ x: rig.tr.x, z: rig.tr.z, yaw: rig.tr.yaw, re: 1.2, frente: 6.1 }];
+    if (rig.coupled && !this.haul.body) l.push({ x: u.x, z: u.z, yaw: u.yaw, re: 2.2, frente: u.len });
+    const k = this.land.tomba.passo(h, rig.s, rig.v, l);
+    if (!k) return;
+    const f = Math.min(1, Math.abs(rig.v) / 14);
+    toca(k > 1 ? 'lata' : 'mourao', 0.35 + 0.5 * f);
+    // madeira fina e chapa: arranha, não quebra o caminhão
+    if (rig.dmg < 60) rig.dmg += (k > 1 ? 0.6 : 0.25) * f;
+    rig.v *= 1 - 0.015 * f;
+  }
+  private tachas: Tachas | null = null;
+  /** farol alto de quem vem: o quanto ofusca e onde está na tela (0..1); quem desenha é o hud */
+  readonly ofusca = { k: 0, x: 0.5, y: 0.5 };
+  private clarao(dark: number): void {
+    const o = this.ofusca, { rig } = this;
+    let k = 0;
+    if (dark > 0.3 && !this.olho)
+      for (const c of this.traffic.cars) {
+        const d = (c.s - rig.s);
+        if (c.way > 0 || !c.alto || d < 4 || d > 260) continue;
+        const f = Math.min(1, (260 - d) / 170) * Math.min(1, d / 14) * dark;
+        if (f <= k) continue;
+        _v.copy(c.car.root.position);
+        _v.y += 0.9;
+        _v.project(this.camera);
+        if (_v.z > 1 || Math.abs(_v.x) > 1.15 || Math.abs(_v.y) > 1.2) continue;
+        k = f;
+        o.x = _v.x * 0.5 + 0.5;
+        o.y = 0.5 - _v.y * 0.5;
+      }
+    o.k += (k - o.k) * (k > o.k ? 0.3 : 0.06);
+  }
   /** desenho: caminhão, câmera, luzes, painel */
   pose(dt: number, snap = false): void {
     const { rig, feel, truck } = this;
@@ -1016,6 +1056,15 @@ export class Drive {
     this.veu?.roda(this.traffic.cars, rig.s, Math.max(this.molhado, 0) * (this.rain > 0.1 || this.molhado > 0.4 ? 1 : 0), { x, y, z, v: rig.v, yaw, mm: this.mm });
     retroU.uRDir.value.set(sx, 0, cz);
     retroU.uRHead.value.set(x + sx * 5.9, y + 1, z + cz * 5.9, f);
+    // olho de gato: só no asfalto e só acende com o farol
+    this.tachas ??= new Tachas(this.scene, this.road, (s) => !(this.road as { rota?: { barro(s: number): boolean } }).rota?.barro(s) && !this.road.bridgeAt(s));
+    this.tachas.passo(rig.s, dark > 0.25 ? f : 0, u.uAlto.value, x + sx * 5.9, z + cz * 5.9, sx, cz, this.camera.position);
+    // noite de verdade na estrada; em volta de posto, pátio e cidade sobra a luz dos postes
+    const poste = this.road.stops.some((q) => q.kind !== 'trevo' && Math.abs(q.s - rig.s) < (q.half ?? 60) + 60) || rig.s < 260 || rig.s > this.road.L - 260;
+    const sky = this.atmos.env.sky;
+    sky.breu += ((poste ? 0.45 : 1) - sky.breu) * Math.min(1, dt * 0.5);
+    this.clarao(dark);
+    ambiente('grilo', dark > 0.7 && this.rain < 0.05 && Math.abs(rig.v) < 4 ? 0.16 : 0);
     this.places.halo.opacity = Math.max(0, Math.min(1, (dark - 0.15) * 1.6)) * 0.85;
     if (this.spot) {
       this.spot.intensity = (this.alto ? 170 : 90) * f;
@@ -1433,6 +1482,8 @@ export class Drive {
   }
   dispose(): void {
     tempo(0, 0, 0);
+    cala();
+    this.tachas?.dispose();
     this.veu?.dispose();
     motor.stop();
     this.bracos?.dispose();

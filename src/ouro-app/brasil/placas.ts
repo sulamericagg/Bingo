@@ -157,7 +157,8 @@ export function pinta(p: Placa): Feita {
   return f;
 }
 /** placa em pé: painel, costas de alumínio e dois postes. Frente em +z, pé no chão */
-export function placa(p: Placa, escala = 1): THREE.Group {
+/** `poste` = um tubo fino só, no meio (marco de quilômetro) */
+export function placa(p: Placa, escala = 1, poste = false): THREE.Group {
   const f = pinta(p);
   const w = f.w * escala;
   const h = f.h * escala;
@@ -174,6 +175,7 @@ export function placa(p: Placa, escala = 1): THREE.Group {
       b.use(S.steel, 0x7f868a);
       for (const q of [0.28, -0.28]) b.box(w - 0.1, 0.08, 0.05, 0, y + q * h, -0.04, 0.01);
       const alto = y + h * 0.42;
+      if (poste) return void b.use(S.steel, 0x8f969a).cyl(0.03, alto + 0.6, 'y', 0, (alto - 0.6) / 2, -0.07, 12, 0.004);
       b.use(S.wood, 0x77716a);
       for (const s of [1, -1]) b.box(0.13, alto + 0.6, 0.13, s * Math.max(0.5, w * 0.32), (alto - 0.6) / 2, -0.12, 0.015);
     }),
