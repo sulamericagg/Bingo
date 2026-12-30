@@ -114,7 +114,7 @@ class Bin<H> {
 }
 
 // o que ninguém do elenco veste ainda fica fora do aplicativo: ao usar uma peça nova, tire o nome dela destas duas listas
-const BINS = import.meta.glob(['./data/*.bin', '!./data/{afro,blusa,bob01,bob02,calca,coque,jaqueta,long01,paleto,ponytail,saia,short01,short02,short03,short04,tee}.bin'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const BINS = import.meta.glob(['./data/*.bin', '!./data/{afro,blusa,bob01,bob02,calca,coque,jaqueta,long01,paleto,ponytail,saia,short01,short02,short03,short04}.bin'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 async function bin<H>(name: string): Promise<Bin<H>> {
   const u = BINS[`./data/${name}.bin`];
   if (!u) throw new Error('peça sem dados: ' + name);
@@ -184,7 +184,7 @@ export function loadPack(): Promise<Pack> {
   }));
 }
 
-const URLS = import.meta.glob(['./data/*.webp', '!./data/{blusa,cab-*,calca,camiseta,jaqueta,paleto,saia,sobr*}{,-n}.webp'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const URLS = import.meta.glob(['./data/*.webp', '!./data/{blusa,cab-*,calca,jaqueta,paleto,saia,sobr*}{,-n}.webp'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const pics = new Map<string, Promise<ImageBitmap | null>>();
 /** imagem de uma peça; nulo se não existir */
 export function pic(name: string): Promise<ImageBitmap | null> {
