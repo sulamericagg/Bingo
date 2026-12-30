@@ -908,7 +908,8 @@ export class Drive {
     _v.set(u.x + c * lx + s * lz, o.position.y + (body < 0 ? 1.25 : 1.5), u.z - s * lx + c * lz);
     _v2.set(front ? -x * 0.25 : -Math.sign(x || 1), -0.12, front ? -1 : 0).normalize();
     _v2.set(_v2.x * c + _v2.z * s, _v2.y, -_v2.x * s + _v2.z * c);
-    this.dents[body < 0 ? 0 : 1].hit(_v, _v2, k);
+    const d = this.dents[body < 0 ? 0 : 1];
+    d.hit(front ? d.fora(_v, _v2) : _v, _v2, front ? Math.min(1, k * 1.2) : k, front ? 1.3 : 1);
   }
   /** motor fundido: morre e fica mudo até o conserto */
   private apaga(): void {

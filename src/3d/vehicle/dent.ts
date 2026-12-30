@@ -31,14 +31,42 @@ const NOVOS = 5200;
 export class Dents {
   private list: Skin[] = [];
   /** `estilhaca`: o vidro perto da pancada quebra e some (carros do trânsito) */
-  constructor(private root: THREE.Object3D, skip: (o: THREE.Object3D) => boolean = () => false, private estilhaca = false) {
+  constructor(private root: THREE.Object3D, private skip: (o: THREE.Object3D) => boolean = () => false, private estilhaca = false) {
+    this.junta();
+  }
+  /** peça trocada na oficina entra na conta; a que saiu, sai */
+  private junta(): void {
+    const tem = new Map(this.list.map((q) => [q.m, q]));
+    this.list = [];
+    const poe = (m: THREE.Mesh) => {
+      const ja = tem.get(m);
+      if (ja) this.list.push(ja);
+      else this.list.push({ m, p: null, n: null, ix: null, tinta: null, liso: null, vidro: m.renderOrder === 1 && (m.material as THREE.Material).transparent === true });
+    };
     const walk = (o: THREE.Object3D) => {
-      if (skip(o)) return;
+      if (this.skip(o)) return;
       const m = o as THREE.Mesh;
-      if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && m.geometry.attributes.normal) this.list.push({ m, p: null, n: null, ix: null, tinta: null, liso: null, vidro: m.renderOrder === 1 && (m.material as THREE.Material).transparent === true });
+      if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh && m.geometry.attributes.normal) poe(m);
       o.children.forEach(walk);
     };
-    walk(root);
+    walk(this.root);
+  }
+  /** por onde a pancada entra: leva `at` (mundo) até a chapa mais de fora no sentido contrário de `dir` */
+  fora(at: THREE.Vector3, dir: THREE.Vector3, raio = 0.55): THREE.Vector3 {
+    const q = new THREE.Vector3();
+    let m = -1e9;
+    this.root.updateWorldMatrix(true, true);
+    for (const s of this.list) {
+      if (s.vidro) continue;
+      const P = s.m.geometry.attributes.position;
+      for (let i = 0; i < P.count; i++) {
+        q.fromBufferAttribute(P, i).applyMatrix4(s.m.matrixWorld).sub(at);
+        const t = -q.dot(dir);
+        if (t > m && t < 2.5 && q.lengthSq() - t * t < raio * raio) m = t;
+      }
+    }
+    if (m > -4) at.addScaledVector(dir, -m);
+    return at;
   }
   /** pedaços de vidro que sumiram na última pancada */
   quebrou = 0;
@@ -138,9 +166,10 @@ export class Dents {
   hit(at: THREE.Vector3, dir: THREE.Vector3, k: number, wide = 1): number {
     let moved = 0;
     this.quebrou = 0;
+    this.junta();
     const R = (0.75 + k * 0.95) * wide;
     const T = this.estilhaca;
-    const deep = T ? 0.2 + k * 0.72 : 0.1 + k * 0.42;
+    const deep = T ? 0.2 + k * 0.72 : 0.1 + k * 0.5;
     for (const s of this.list) {
       const { m } = s;
       m.updateWorldMatrix(true, false);
@@ -156,7 +185,7 @@ export class Dents {
         continue;
       }
       _d.copy(dir).transformDirection(_m);
-      if (this.estilhaca) this.refina(s, r);
+      this.refina(s, r);
       const pos = g.attributes.position as THREE.BufferAttribute;
       const nor = g.attributes.normal as THREE.BufferAttribute;
       const fresh = this.keep(s);
@@ -168,11 +197,17 @@ export class Dents {
         const x = pos.getX(i);
         const y = pos.getY(i);
         const z = pos.getZ(i);
-        const q = ((x - _p.x) ** 2 + (y - _p.y) ** 2 + (z - _p.z) ** 2) / (r * r);
-        if (q >= 1) continue;
+        // camadas uma sobre a outra (lata, grade, emblema) dobram juntas: a conta quase não olha a profundidade
+        const px = x - _p.x;
+        const py = y - _p.y;
+        const pz = z - _p.z;
+        const t0 = px * _d.x + py * _d.y + pz * _d.z;
+        const q = (px * px + py * py + pz * pz - t0 * t0 * 0.8) / (r * r);
+        if (q >= 1 || Math.abs(t0) > r) continue;
+        const [ux, uy, uz] = [(px - _d.x * t0) / size, (py - _d.y * t0) / size, (pz - _d.z * t0) / size];
         const f = T ? (1 - q) ** 1.35 : (1 - q) * (1 - q);
-        const a = lump(x * 0.9, y * 0.9, z * 0.9);
-        const b = lump(z * 1.3 + 4, x * 1.3, y * 1.3 + 2);
+        const a = lump(ux * 0.9, uy * 0.9, uz * 0.9);
+        const b = lump(uz * 1.3 + 4, ux * 1.3, uy * 1.3 + 2);
         const push = deep * size * f * (0.75 + a * 0.55);
         const fold = deep * size * f * 0.28;
         let nx = x + _d.x * push + b * fold;
