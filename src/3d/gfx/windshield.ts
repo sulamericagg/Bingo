@@ -22,7 +22,7 @@ varying vec2 vP; varying vec3 vW; varying vec3 vNw;
 void main() { vP = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vNw = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FS = /* glsl */ `
 precision highp float;
-uniform float uT; uniform float uWet; uniform float uRun; uniform float uPhi; uniform float uPer; uniform float uIdle; uniform float uFog;
+uniform float uT; uniform float uWet; uniform float uRun; uniform float uPhi; uniform float uPer; uniform float uIdle; uniform float uFog; uniform float uSujo; uniform float uLuz;
 uniform vec4 uArm[2]; uniform vec2 uAng[2]; uniform vec3 uBox;
 uniform vec3 uSky; uniform vec3 uHor; uniform vec3 uGnd; uniform vec3 uSunC; uniform vec3 uSunD;
 varying vec2 vP; varying vec3 vW; varying vec3 vNw;
@@ -102,6 +102,26 @@ void main() {
   float edge = h * 0.55 + bx * bx * 1.1 + 0.18 * ns(vP * 7.0) + 0.05 * ns(vP * 31.0);
   float fg = smoothstep(0.0, 0.3, edge - (1.0 - uFog) * 1.75 + 0.12) * step(0.004, uFog) * (0.72 + 0.12 * ns(vP * 60.0));
   col = mix(col, uHor * 0.72 + uSky * 0.14, fg * (1.0 - cov * 0.5)); al = max(al, fg);
+  // de noite a gota não tem céu para mostrar: some em vez de virar pinta preta
+  al *= mix(1.0, uLuz, 1.0 - fg);
+  // sujeira: fica onde a palheta nunca chega, com a beirada do leque marcada
+  if (uSujo > 0.01) {
+    float dentro = 0.0; float beira = 0.0;
+    for (int i = 0; i < 2; i++) {
+      vec2 d = vP - uArm[i].xy; float r = length(d);
+      float q = (atan(d.y, -d.x) - uAng[i].x) / (uAng[i].y - uAng[i].x);
+      float m = min(min(r - uArm[i].z, uArm[i].w - r), min(q, 1.0 - q) * abs(uAng[i].y - uAng[i].x) * r);
+      dentro = max(dentro, smoothstep(-0.006, 0.012, m));
+      beira = max(beira, exp(-pow((m + 0.012) / 0.016, 2.0)));
+    }
+    float mancha = 0.55 + 0.45 * ns(vP * 9.0) * (0.6 + 0.8 * ns(vP * 43.0));
+    // riscos finos em arco dentro do leque
+    float risco = smoothstep(0.86, 1.0, ns(vec2(length(vP - uArm[0].xy) * 260.0, 3.0))) * 0.07;
+    float canto = smoothstep(0.35, 1.0, max(abs(vP.x) / uBox.x, abs(h - 0.5) * 2.0));
+    float sj = uSujo * (mix((0.3 + 0.4 * canto) * mancha, risco, dentro) + 0.2 * beira * (1.0 - dentro * 0.6));
+    vec3 cs = vec3(0.42, 0.35, 0.26) * (uHor * 0.75 + uSunC * 0.12 + 0.004);
+    col = mix(col * al, cs, sj); al = al * (1.0 - sj) + sj; col = mix(col / max(al, 1e-3), cs, step(0.001, sj) * (1.0 - step(0.02, cov) * 0.7));
+  }
   if (al < 0.01) discard;
   gl_FragColor = vec4(col, al);
   #include <tonemapping_fragment>
@@ -123,12 +143,15 @@ export class Windshield {
   wet = 0;
   /** embaçado 0..1 */
   fog = 0;
+  /** poeira e barro no vidro 0..1; a palheta limpa só o leque dela */
+  sujo = 0;
   /** ar no vidro: 0 desligado; 1 desembaça em ~20 s; 3 em ~7 s */
   defrost = 0;
   private mat: THREE.ShaderMaterial;
   private phi = 0;
   private wait = 0;
   private idle = 30;
+  private leque = 1;
   /** meio de cada passada (som) */
   onPass: (() => void) | null = null;
 
@@ -166,7 +189,7 @@ export class Windshield {
       depthWrite: false,
       side: THREE.DoubleSide,
       uniforms: {
-        uT: { value: 0 }, uWet: { value: 0 }, uRun: { value: 0 }, uPhi: { value: 0 }, uPer: { value: 1.4 }, uIdle: { value: 30 }, uFog: { value: 0 },
+        uT: { value: 0 }, uWet: { value: 0 }, uRun: { value: 0 }, uPhi: { value: 0 }, uPer: { value: 1.4 }, uIdle: { value: 30 }, uFog: { value: 0 }, uSujo: { value: 0 }, uLuz: { value: 1 },
         uBox: { value: new THREE.Vector3(s.hw, s.y0, s.y1 - s.y0) },
         uArm: { value: A.map((a) => new THREE.Vector4(a.x, a.y, a.r0, a.r1)) },
         uAng: { value: A.map((a) => new THREE.Vector2(a.a0, a.a1)) },
@@ -207,11 +230,15 @@ export class Windshield {
       const q = this.s.arms[i];
       a.rotation.z = -(q.a0 + (q.a1 - q.a0) * k);
     });
-    this.mesh.visible = this.wet > 0.015 || this.fog > 0.004;
+    this.mesh.visible = this.wet > 0.015 || this.fog > 0.004 || this.sujo > 0.02;
     if (!this.mesh.visible) return;
     u.uT.value += dt;
     u.uWet.value = this.wet;
     u.uFog.value = this.fog;
+    // o leque só existe depois da primeira passada
+    if (this.wipe > 0 || this.phi > 0) this.leque = 1;
+    u.uSujo.value = this.sujo * this.leque;
+    u.uLuz.value = Math.min(1, 0.1 + 3 * (L.horizon.r + L.horizon.g + L.horizon.b + L.zenith.b));
     u.uRun.value += (Math.min(1, Math.abs(v) / 24) - u.uRun.value) * Math.min(1, dt * 0.8);
     u.uPhi.value = this.phi;
     u.uPer.value = per;

@@ -736,6 +736,7 @@ export class Ouro implements MiniGameHandle {
     this.drive!.rig.drag = fx.drag;
   }
   private grime(): void {
+    this.drive!.sujeira = mine(this.sv!).dirt ?? 0;
     this.drive!.truck.paint.grime(mine(this.sv!).dirt ?? 0, this.drive!.rain * 0.8);
   }
   private set(s: Stage): void {

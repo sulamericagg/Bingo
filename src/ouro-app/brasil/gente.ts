@@ -23,6 +23,8 @@ export interface Gente {
   /** mãos: esquerda (+x) e direita (−x) */
   maoE?: P3;
   maoD?: P3;
+  /** os braços vêm de fora (bandeira.ts) */
+  semBraco?: boolean;
   /** montado: pernas abertas para os lados da sela */
   montado?: boolean;
   /** inclina o corpo para a frente (rad) */
@@ -77,7 +79,7 @@ export function pessoa(b: Mb, g: Gente): void {
     b.use([0.3, 0.2, 0, 0], 0xd6d6bd).loft([ring(P, 1.1, 0.186, 0.131, 10), ring(P, 1.15, 0.19, 0.134, 10)], 60, false);
   }
   // braços
-  for (const s of [1, -1]) {
+  for (const s of g.semBraco ? [] : [1, -1]) {
     const m = (s > 0 ? g.maoE : g.maoD) ?? [s * 0.27, 0.84, fase >= 0 ? -Math.sin((fase + (s > 0 ? 0 : 0.5)) * Math.PI * 2) * 0.22 : 0.05];
     const o: P3 = [s * 0.19, 1.4, 0];
     const solto = !((s > 0 ? g.maoE : g.maoD));

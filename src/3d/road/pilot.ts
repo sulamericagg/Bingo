@@ -18,6 +18,10 @@ export class Pilot {
   private spin = 0;
   private t = 0;
   private lean = 0;
+  /** 0 na faixa … 1 encostado no acostamento, esperando */
+  private enc = 0;
+  private parado = 0;
+  private re = 0;
   constructor(
     group: THREE.Object3D,
     private road: Road,
@@ -31,13 +35,13 @@ export class Pilot {
   reset(s: number): void {
     this.body.s = Math.min(this.to, Math.max(this.from, s + 48));
     this.body.lat = this.side(this.body.s);
-    this.v = 0;
+    this.v = this.re = this.enc = this.parado = 0;
     this.pose(0, 0);
   }
   /** no acostamento enquanto espera e quando chega; na faixa no resto */
   private side(s: number): number {
     const k = Math.max(0, 1 - (s - this.from) / 45, 1 - (this.to - s) / 70);
-    const q = Math.min(1, k);
+    const q = Math.min(1, Math.max(k, this.enc));
     return -LANE_W - 3.9 * q * q * (3 - 2 * q);
   }
   /** `go` = o caminhão já está engatado e na pista */
@@ -52,12 +56,21 @@ export class Pilot {
       // caminhão colado atrás vale mais que a distância do carro da frente
       if (gap > 12) a = Math.min(a, (d - c.len / 2 - HL - 7 - this.v * 0.8) * 0.4 + (c.v - this.v) * 1.1);
     }
+    // o caminhão parou, saiu para o posto ou ficou para trás: encosta e espera por ele, sem trancar a pista
+    this.parado = go && (Math.abs(me.v) < 0.6 || Math.abs(me.lat) > 6 || gap > 110) ? this.parado + h : Math.max(0, this.parado - h * 3);
+    const espera = this.parado > 3;
+    if (espera) a = this.enc < 1 ? (3.4 - this.v) * 1.6 : -3.5;
+    this.enc = Math.max(0, Math.min(1, this.enc + (Math.abs(this.v) * h) / (espera ? 15 : -20)));
     const left = this.to - body.s;
     a = Math.max(-6, Math.min(2.4, a));
     this.v = Math.max(0, Math.min(this.v + a * h, Math.sqrt(Math.max(0, left) * 2 * 1.6)));
+    // ele deu ré: a viatura também volta, de ré, até a distância de sempre
+    if (go && me.v < -0.3 && gap > 24 && body.s > this.from) this.re = Math.max(me.v * 1.15, this.re - 1.6 * h);
+    else this.re = Math.min(0, this.re + 3 * h);
+    if (this.re < 0) this.v = this.re;
     body.s += this.v * h;
     const l = this.side(body.s);
-    this.lean = this.v > 0.2 ? (l - body.lat) / (this.v * h) : 0;
+    this.lean = Math.abs(this.v) > 0.2 ? (l - body.lat) / (this.v * h) : 0;
     body.lat = l;
     body.v = this.v;
     this.spin += (this.v / this.car.r) * h;

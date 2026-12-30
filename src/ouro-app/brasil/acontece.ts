@@ -27,7 +27,8 @@ import type { Bio } from './dados';
 import type { Estrada } from './estrada';
 import type { Gado } from './gado';
 import { alguem, type Gente, pessoa } from './gente';
-import { aviso, bastao, placa } from './placas';
+import { Bandeira, type Manda } from './bandeira';
+import { aviso, placa } from './placas';
 import { planeja, type Sinistro, vez } from './sinistro';
 import { Cones, Esquiva } from './solto';
 
@@ -541,7 +542,6 @@ export class Acontece {
       { s: s + 20, lat: 3, f: (b) => monte(b, 0, 0, 1.6, 0x2e2d2e, rnd) }, { s: s + 25, lat: 7.6, f: (b) => monte(b, 0, 0, 2.1, 0x8a5a3c, rnd) }, { s: s - 26, lat: 7.8, f: (b) => monte(b, 0, 0, 1.7, 0x8f8a80, rnd) },
       { s: s + 17.6, lat: 2.6, ry: 0.3, f: pa, quem: peao({}) }, { s: s + 23, lat: 1.8, ry: 2.6, f: pa, quem: peao({}) }, emPe(s - 8, 5.2, 1.9, peao({ maoE: [0.16, 1.1, 0.24], maoD: [-0.16, 1.1, 0.24] })),
       emPe(s - 7, 6.4, -1.6, peao({ corChapeu: 0xd8d5ca })),
-      emPe(s - 56, -4.75, Math.PI, peao({ maoD: [-0.32, 1.12, 0.3] })), emPe(s + 56, 4.75, 0, peao({ maoD: [-0.32, 1.12, 0.3] })),
     ]);
     yield;
     const r = this.peca(a, rolo);
@@ -551,10 +551,8 @@ export class Acontece {
     this.carro(a, 1, s + 36, 3, Math.PI);
     yield;
     for (const [d, v] of [[-330, 0], [-190, 40]] as const) this.finca(a, aviso('obra', v), s + d, -7.9, Math.PI);
-    const pl = [bastao(true), bastao(false)];
-    const pl2 = [bastao(true), bastao(false)];
-    pl.forEach((o) => this.finca(a, o, s - 56.3, -4.43, Math.PI));
-    pl2.forEach((o) => this.finca(a, o, s + 56.3, 4.43, 0));
+    const b1 = this.manda(a, new Bandeira(peao({}), true), s - 56, -4.95, Math.PI);
+    const b2 = this.manda(a, new Bandeira(peao({}), true), s + 56, 4.95, 0);
     const T = this.jogo.trafego;
     const eles = { s: s + 58, way: -1 as const };
     const nos = { s: s - 58, way: 1 as const };
@@ -582,11 +580,9 @@ export class Acontece {
       poe(nos, vez < 0 || dentro(-1));
       poe(eles, vez > 0 || euDentro || dentro(1));
       const siga = vez > 0 && !dentro(-1);
-      pl[0].visible = !siga;
-      pl[1].visible = siga;
+      b1(dt, siga ? 'vai' : 'para', eu);
       const la = vez < 0 && !euDentro && !dentro(1);
-      pl2[0].visible = !la;
-      pl2[1].visible = la;
+      b2(dt, la ? 'vai' : 'para', eu);
       // passou: a outra fila anda
       if (eu.s > s + 75) vez = -1;
     };
@@ -598,6 +594,19 @@ export class Acontece {
     });
     this.fumo(a, 'steam', { rate: 3, size: 1.6, radius: 1 }, () => [s + 20, 3, 0.9]);
   }
+  /** põe quem comanda o trânsito no lugar: sai da frente do caminhão e volta. Devolve o passo de cada quadro */
+  private manda(a: Ativo, b: Bandeira, s: number, lat: number, ry: number): (dt: number, m: Manda, eu: Eu) => void {
+    this.finca(a, b.g, s, lat, ry);
+    const e = new Esquiva();
+    let fora = 0;
+    return (dt, m, eu) => {
+      const d = s - eu.s - 6;
+      if (!(dt > 0) || Math.abs(d) > 220) return;
+      e.passo(dt, s, lat, eu);
+      if (e.off !== fora) this.leva(a, b.g, s, lat + (fora = e.off), ry);
+      b.passo(dt, m, d);
+    };
+  }
   private finca(a: Ativo, o: THREE.Object3D, s: number, lat: number, ry: number): void {
     this.leva(a, o, s, lat, ry);
     a.grp.add(o);
@@ -607,7 +616,7 @@ export class Acontece {
     const farda = (o: Partial<Gente> = {}): Gente => ({ camisa: 0x8a8264, calca: 0x3a4152, pele: alguem(rnd).pele, chapeu: 'bone', corChapeu: 0x3a4152, ...o });
     const l: Peca[] = [];
     for (let d = -26; d <= 26; d += 6.5) l.push({ s: s + d, lat: -4.15 - Math.max(0, Math.abs(d) - 14) * 0.12, f: (b) => cone(b, 0, 0), cone: true });
-    l.push(emPe(s - 9, -4.9, Math.PI - 0.3, farda({ colete: true, maoE: [0.5, 1.42, 0.35] })), emPe(s + 4, -8.4, 0.9, farda({ maoE: [0.14, 1.12, 0.26], maoD: [-0.14, 1.12, 0.26] })), emPe(s + 5.4, -7.4, -2.2, alguem(rnd)));
+    l.push(emPe(s + 4, -8.4, 0.9, farda({ maoE: [0.14, 1.12, 0.26], maoD: [-0.14, 1.12, 0.26] })), emPe(s + 5.4, -7.4, -2.2, alguem(rnd)));
     this.junta(a, l);
     yield;
     this.carro(a, 0, s + 14, -8, 0.12);
@@ -623,7 +632,8 @@ export class Acontece {
       }),
     );
     gir.forEach((o) => this.leva(a, o, s + 14, -8, 0.12));
-    a.passo = (_dt, t) => gir.forEach((o, k) => (o.visible = Math.floor(t * 3.4) % 2 === k));
+    const guarda = this.manda(a, new Bandeira(farda({ colete: true }), false, { vai: 'voz-blitz', para: 'voz-blitz' }), s - 9, -5.1, Math.PI - 0.3);
+    a.passo = (dt, t, eu) => (guarda(dt, 'vai', eu), gir).forEach((o, k) => (o.visible = Math.floor(t * 3.4) % 2 === k));
   }
   private *quebrado(a: Ativo, rnd: R): Generator<void, void> {
     const s = a.s;
@@ -846,8 +856,6 @@ export class Acontece {
     for (let d = -47; d <= 47; d += 6.7) l.push({ s: s + d, lat: L * (0.1 + Math.max(0, Math.abs(d) - 30) * 0.2), f: (b) => cone(b, 0, 0), cone: true });
     const farda = (o: Partial<Gente> = {}): Gente => ({ camisa: 0x8a8264, calca: 0x3a4152, pele: alguem(rnd).pele, chapeu: 'bone', corChapeu: 0x3a4152, colete: true, ...o });
     l.push(
-      emPe(s - 63, -4.75, Math.PI, farda({ maoD: [-0.32, 1.12, 0.3] })),
-      emPe(s + 73, 4.75, 0, farda({ maoD: [-0.32, 1.12, 0.3] })),
       emPe(s - 14, L * 5.6, 1.2, farda({ maoE: [0.14, 1.12, 0.26], maoD: [-0.14, 1.12, 0.26] })),
       emPe(s - 13, L * 6.8, -1.8, alguem(rnd, { saia: false })),
     );
@@ -858,10 +866,10 @@ export class Acontece {
     const aviso1 = placa({ cor: 'amarela', linhas: [{ t: fala('otapp.acidente', 'Acidente') }, { t: fala('otapp.afrente', 'à frente') }] }, 0.8);
     this.finca(a, aviso1, s - 330, -9.2, Math.PI);
     this.finca(a, aviso('obra', 40), s - 190, -7.9, Math.PI);
-    const pl = [bastao(true), bastao(false)];
-    const pl2 = [bastao(true), bastao(false)];
-    pl.forEach((o) => this.finca(a, o, s - 63.3, -4.43, Math.PI));
-    pl2.forEach((o) => this.finca(a, o, s + 73.3, 4.43, 0));
+    const b1 = this.manda(a, new Bandeira(farda(), true, { vai: 'voz-vai', para: 'voz-para' }), s - 63, -4.95, Math.PI);
+    const b2 = this.manda(a, new Bandeira(farda(), true), s + 73, 4.95, 0);
+    // na boca da batida, o policial que não deixa parar para olhar
+    const b3 = this.manda(a, new Bandeira(farda(), false, { vai: 'voz-acid', para: 'voz-acid' }), s - 20, L < 0 ? 5.4 : -5.4, L < 0 ? 0 : Math.PI);
     yield;
     // o guincho: com a pista toda fechada trabalha na faixa livre; quando abre, encosta adiante
     const g = pesado('prancha', 0xc9c3b4, 23);
@@ -912,10 +920,9 @@ export class Acontece {
       const ca = quem > 0 && !dentro(-1);
       poe(nos, !ca);
       poe(eles, !la);
-      pl[0].visible = !ca;
-      pl[1].visible = ca;
-      pl2[0].visible = !la;
-      pl2[1].visible = la;
+      b1(dt, ca ? 'vai' : 'para', eu);
+      b2(dt, la ? 'vai' : 'para', eu);
+      b3(dt, 'vai', eu);
       gira.forEach((h, i) => h(t + i * 0.13));
       this.luzes(a, g.root, g.luz, t, true, true);
     };

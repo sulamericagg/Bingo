@@ -198,7 +198,9 @@ export class Drive {
   private atmos: Atmos;
   private shade: BlobShadows;
   private beams = new THREE.Group();
-  private spot: THREE.SpotLight | null = null;
+  private spot: THREE.SpotLight[] | null = null;
+  /** sujeira do caminhão 0..1 (vai para o para-brisa) */
+  sujeira = 0;
   private bodies: Body[] = [0, 1].map(() => ({ s: 0, lat: 0, v: 0, fore: 0, aft: 0 }));
   private camPos = new THREE.Vector3();
   private camYaw = 0;
@@ -255,14 +257,18 @@ export class Drive {
     this.back = new BackCam(scene);
     for (const s of [1, -1]) {
       const b = beam(11, 2.4);
-      b.position.set(s * 0.95, 1, 5.95);
+      b.position.set(s * 0.875, 0.88, 6.1);
       this.beams.add(b);
     }
     this.truck.root.add(this.beams);
     if (tier >= 1) {
-      this.spot = new THREE.SpotLight(0xfff0d0, 0, 70, 0.55, 0.5, 1);
-      this.spot.layers.enable(1);
-      scene.add(this.spot, this.spot.target);
+      // um foco de cada lado, nascendo no vidro do farol
+      this.spot = [1, -1].map(() => {
+        const q = new THREE.SpotLight(0xfff0d0, 0, 90, 0.4, 0.6, 1);
+        q.layers.enable(1);
+        scene.add(q, q.target);
+        return q;
+      });
     }
   }
 
@@ -992,6 +998,33 @@ export class Drive {
     if (rig.dmg < 60) rig.dmg += (k > 1 ? 0.6 : 0.25) * f;
     rig.v *= 1 - 0.015 * f;
   }
+  private perto4: { d: number; x: number; y: number; z: number; f: number; dx: number; dz: number; w: number }[] = [];
+  /** farol dos outros no chão: os quatro acesos mais perto da câmera */
+  private outros(dark: number): void {
+    const u = this.land.mat.u, l = this.perto4, cam = this.camera.position;
+    l.length = 0;
+    const bota = (o: THREE.Object3D, zf: number, w: number, f: number) => {
+      const d = o.position.distanceTo(cam);
+      if (d > 190) return;
+      const a = o.rotation.y, dx = Math.sin(a), dz = Math.cos(a);
+      l.push({ d, x: o.position.x + dx * zf, y: o.position.y + 0.8, z: o.position.z + dz * zf, f, dx, dz, w });
+    };
+    if (dark > 0.12) {
+      for (const c of this.traffic.cars) if (!c.hurt && c.car.root.visible) bota(c.car.root, c.car.luz.zf, c.car.luz.x, dark * (c.alto ? 1 : 0.62));
+      if (this.pilot && this.haul.wide) bota(this.pilot.car.root, 2.2, 0.62, dark * 0.62);
+      l.sort((a, b) => a.d - b.d);
+    }
+    for (let i = 0; i < 4; i++) {
+      const q = l[i];
+      if (!q) {
+        u.uOut.value[i].w = 0;
+        continue;
+      }
+      // quem entra e sai da lista chega apagado: ninguém acende do nada
+      u.uOut.value[i].set(q.x, q.y, q.z, q.f * Math.min(1, (190 - q.d) / 50));
+      u.uOutD.value[i].set(q.dx, q.dz, q.w);
+    }
+  }
   private tachas: Tachas | null = null;
   /** farol alto de quem vem: o quanto ofusca e onde está na tela (0..1); quem desenha é o hud */
   readonly ofusca = { k: 0, x: 0.5, y: 0.5 };
@@ -1045,7 +1078,9 @@ export class Drive {
     const z = feel.at(-1, 2);
     const u = this.land.mat.u;
     u.uHeadD.value.set(sx, 0, cz);
-    u.uHead.value.set(x + sx * 5.9, y + 1, z + cz * 5.9, (this.spot ? 0.35 : 0.95) * f);
+    u.uHead.value.set(x + sx * 6.1, y + 0.88, z + cz * 6.1, (this.spot ? 0.5 : 0.95) * f);
+    u.uFar.value.set(this.wreck.lamp[0] ? 1 : 0, this.wreck.lamp[1] ? 1 : 0);
+    this.outros(dark);
     u.uAlto.value += ((this.alto && on ? 1 : 0) - u.uAlto.value) * Math.min(1, dt * 14);
     const nev = this.nevoa;
     const mi = this.milha && this.temMilha && on ? f : 0;
@@ -1067,12 +1102,18 @@ export class Drive {
     ambiente('grilo', dark > 0.7 && this.rain < 0.05 && Math.abs(rig.v) < 4 ? 0.16 : 0);
     this.places.halo.opacity = Math.max(0, Math.min(1, (dark - 0.15) * 1.6)) * 0.85;
     if (this.spot) {
-      this.spot.intensity = (this.alto ? 170 : 90) * f;
-      this.spot.position.set(x + sx * 6.3, y + 1.6, z + cz * 6.3);
-      this.spot.target.position.set(x + sx * 30, y - 1, z + cz * 30);
+      const lp = Math.sin(-(feel.at(-1, 4) || 0));
+      this.spot.forEach((q, i) => {
+        const e = (i ? -1 : 1) * 0.875, m = this.alto ? 52 : 26;
+        q.intensity = this.wreck.lamp[i] ? (this.alto ? 115 : 62) * f : 0;
+        q.position.set(x + sx * 6.15 + cz * e, y + 0.95 + lp * 6, z + cz * 6.15 - sx * e);
+        q.target.position.set(x + sx * m + cz * e * 1.6, y - (this.alto ? 0.2 : 0.8), z + cz * m - sx * e * 1.6);
+      });
     }
     this.sun.target.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.cabin(dt, inCab, on);
+    // poeira da terra e barro sobem no vidro; a chuva e a oficina levam
+    truck.glass.sujo = Math.max(0.16, Math.min(1, 0.2 + this.sujeira * 0.8)) * (1 - 0.35 * this.rain);
     truck.glass.update(dt, inCab ? Math.max(this.rain, this.nevoa * 0.17) : 0, rig.v, { zenith: L.zenith, horizon: L.fogColor, sunColor: L.sunColor, dir: L.dir });
   }
   private cabin(dt: number, inCab: boolean, on: boolean): void {
@@ -1417,6 +1458,8 @@ export class Drive {
         lamps.put(t, s * 0.95, 0.9, -1.75, stop ? 0.6 : 0.34, 0xff2a14, stop ? 1 : on ? 0.5 : 0, true, cam);
         lamps.put(t, s * 0.75, 0.9, -1.75, 0.5, 0xff9a1c, b, true, cam);
       }
+      // o próprio farol brilhando, visto de fora
+      if (on && this.wreck.lamp[s > 0 ? 0 : 1] && this.view !== 'cabine') lamps.put(t, s * 0.875, 0.88, 6.16, this.alto ? 1.1 : 0.62, 0xfff0d0, Math.max(0.3, this.dark), false, cam);
       lamps.put(t, s * 1.2, 0.9, 5.62, 0.55, 0xff9a1c, b, false, cam);
     }
     lamps.end();

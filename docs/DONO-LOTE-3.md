@@ -628,3 +628,33 @@ Vídeos e fotos em /home/user/ref-ouro (videos/ 20261229_*). Regra do dono: ir a
 - [ ] **T167** motorista abre a janela da cabine com a mão e pega o que entregam
 - [ ] **T168** animação dele entrando e saindo do restaurante
 - [ ] **T169** mercadinho no posto: anda dentro, pega os itens da prateleira e monta o lanche na caixa-cozinha do caminhão
+- [ ] **T170** para-brisa: o limpador deixa o leque limpo; nas bordas, onde não chega, fica a sujeira (como vinheta), com a beirada marcada
+- [ ] **T171** abertura e tela inicial (caminhão na lateral) em alta resolução, gráfico no máximo: hoje aparece pixelado
+- [ ] **T172** tela de carregamento nova: logo na hora (nunca demora), bonita
+- [ ] **T173** Online é uma ABA dentro da empresa (Fretes, Oficina, Empresa, Online): mesma tela dos fretes, tocar abre a janela dos servidores; apelido e empresa vêm do save; chamar amigos no cantinho dela; sem botão Online na tela inicial
+
+## Mensagem grande de 30/12 à noite (jogou a 1.0.4 no A32)
+
+- [ ] **T174** online: mesmos fretes, todos com várias pessoas; muitos fretes, inclusive bem curtos (21 km) e bem pagos
+- [ ] **T175** carga "Trator" é uma máquina de esteira: nome, símbolo e modelo têm que bater (trator de roça)
+- [ ] **T176** paradas: nunca a mesma; entrada e saída de verdade, canteiro, cobertura, loja, lavagem, troca de óleo, borracharia, totem
+- [ ] **T177** helicóptero vai embora; botão da câmera da TV aparece; só quando a pista fecha inteira; fila gigantesca
+- [ ] **T178** A32: engasga e serrilhado; liso e com qualidade; sombra com defeito (quadrado no pneu)
+- [ ] **T179** mato pula na cara: versão simples de longe que vira a de perto sem pular
+- [ ] **T180** sofá e outras cargas mal modeladas; cordas no lugar errado; revisar todas
+- [ ] **T181** lista de jogadores no online: um embaixo do outro
+- [ ] **T182** cidades todas iguais: saída e chegada separadas, sem o mesmo pavilhão azul, sem nome gigante em todas, dá para passar reto
+- [ ] **T183** traçado de verdade do mapa: curvas reais, trevos com lados diferentes, pontes, túneis, beira-mar
+- [ ] **T184** marca de freada aparece e some aos poucos, com falhas; caminhão também marca
+- [ ] **T185** batida: interior e boneco acompanham o amassado; trinca do vidro onde bateu; pneu estoura e roda no aro
+- [ ] **T186** sensação de velocidade mais forte
+- [ ] **T187** rádio PX: botão de falar e chat à vista; sem rádio não ouve nem fala; a pé é por distância, com eco
+- [ ] **T188** caminhão encosta em gente a pé no posto: o que acontece
+- [ ] **T189** Transamazônica com barro de verdade; rio sem começo e fim à vista
+- [ ] **T190** GPS em todo nível de gráfico; GPS do menu de baixo com combustível por cima; fome e sede escondidas embaixo do volante
+- [ ] **T191** buzina ao lado do botão da câmera, com o símbolo; eco
+- [ ] **T192** faixa tracejada e ultrapassagem em curva: errado
+- [ ] **T193** radares dos dois lados, placa antes, vários modelos; o de painel que mostra a velocidade (verde, amarelo, vermelho); contramão multa
+- [ ] **T194** ET: enfeite de cabine
+- [ ] **T195** uns 14 tipos de caminhão, mais cavalos, carretas, interiores, carros brasileiros, viaturas e posto policial
+- [ ] **T196** modelos dos links (Sketchfab, Drive): só com licença de uso comercial e baixados pelo dono

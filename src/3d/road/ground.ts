@@ -91,6 +91,11 @@ export interface RoadU {
   /** farol sem luz do three: ponto no mundo e força (0 = desligado) */
   uHead: { value: THREE.Vector4 };
   uAlto: { value: number };
+  /** farol inteiro de cada lado (1/0): +x, −x */
+  uFar: { value: THREE.Vector2 };
+  /** outros veículos: xyz do farol, força / rumo x, z e meia-distância entre os faróis */
+  uOut: { value: THREE.Vector4[] };
+  uOutD: { value: THREE.Vector3[] };
   /** farol de milha: leque largo e curto, até a beira */
   uMilha: { value: number };
   /** lâmina de água 0..1 e as quatro poças mais perto (x, z, raio, força) */
@@ -129,7 +134,7 @@ const SOLTO: [string, string][] = [
 export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMaterial & { u: RoadU } {
   const m = terrainMaterial({ tier: Math.max(1, tier) }) as THREE.MeshLambertMaterial & { u: RoadU };
   const base = m.onBeforeCompile;
-  const u: RoadU = { uAlto: { value: 0 }, uLama: { value: 0.2 }, uMilha: { value: 0 }, uAgua: { value: 0 }, uPoca: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
+  const u: RoadU = { uAlto: { value: 0 }, uFar: { value: new THREE.Vector2(1, 1) }, uOut: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uOutD: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 1, 0.7)) }, uLama: { value: 0.2 }, uMilha: { value: 0 }, uAgua: { value: 0 }, uPoca: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uWet: { value: 0 }, uSkyC: { value: new THREE.Color(0.5, 0.6, 0.7) }, uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uOrg: { value: new THREE.Vector2() } };
   m.u = u;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
@@ -140,6 +145,9 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
     sh.uniforms.uHead = u.uHead;
     sh.uniforms.uHeadD = u.uHeadD;
     sh.uniforms.uAlto = u.uAlto;
+    sh.uniforms.uFar = u.uFar;
+    sh.uniforms.uOut = u.uOut;
+    sh.uniforms.uOutD = u.uOutD;
     sh.uniforms.uMilha = u.uMilha;
     sh.uniforms.uAgua = u.uAgua;
     sh.uniforms.uPoca = u.uPoca;
@@ -150,7 +158,7 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       // três camadas no mesmo ponto: desconta a terceira, senão a troca da segunda risca uma linha no chão
       .replace('float f = b2 / max(b1 + b2, 1e-4);', `float b3 = 0.0; for (int i = 0; i < ${NL}; i++) if (i != i1 && i != i2) b3 = max(b3, w[i]);
   float f = (b2 - b3) / max(b1 + b2 - 2.0 * b3, 1e-3);`)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; float gBarro = 0.0; float gAtol = 0.0; float gLus = 0.0; float gPudB = 0.0; uniform float uLama; uniform float uMilha; uniform float uAgua; uniform vec4 uPoca[4]; float gAgua = 0.0; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRdN; uniform vec2 uOrg; uniform float uWet; uniform vec3 uSkyC; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uAlto; uniform vec2 uFar; uniform vec4 uOut[4]; uniform vec3 uOutD[4]; float gBarro = 0.0; float gAtol = 0.0; float gLus = 0.0; float gPudB = 0.0; uniform float uLama; uniform float uMilha; uniform float uAgua; uniform vec4 uPoca[4]; float gAgua = 0.0; varying vec4 vRd; float gRoad = 0.0; float gPud = 0.0;')
       .replace(
         'diffuseColor.rgb *= col;',
         /* glsl */ `
@@ -289,12 +297,24 @@ export function roadMaterial(tier: Tier, solto = false): THREE.MeshLambertMateri
       .replace(
         '#include <opaque_fragment>',
         `if (uHead.w > 0.01) {
-  // dois fachos que se juntam, com corte macio em cima e queda com a distância
+  // um facho saindo de cada farol, na distância certa entre eles; perto são dois, longe se juntam
   vec3 hv = vTW - vec3(uOrg.x, 0.0, uOrg.y) - uHead.xyz; float hl = dot(hv.xz, uHeadD.xz); float hs = dot(hv.xz, vec2(uHeadD.z, -uHeadD.x));
-  float w = 1.0 + hl * 0.3; float e1 = (hs - 0.8) / w; float e2 = (hs + 0.8) / w;
-  float hp = (exp(-e1 * e1 * 1.6) + exp(-e2 * e2 * 1.6)) * smoothstep(0.4, 5.0, hl) * exp(-max(hl, 0.0) * mix(0.042, 0.017, uAlto)) * (1.0 + 0.35 * uAlto); // atrás do farol a conta estourava (infinito × 0) e o chão longe ficava preto
+  float w = 0.42 + max(hl, 0.0) * mix(0.25, 0.19, uAlto); float ab = 0.875 + max(hl, 0.0) * 0.022;
+  float e1 = (hs - ab) / w; float e2 = (hs + ab) / w;
+  // miolo forte e beira macia em cada um
+  float f1 = exp(-e1 * e1 * 2.0) + 0.55 * exp(-e1 * e1 * 7.0); float f2 = exp(-e2 * e2 * 2.0) + 0.55 * exp(-e2 * e2 * 7.0);
+  float hp = (f1 * uFar.x + f2 * uFar.y) * smoothstep(0.15, 3.2, hl) * exp(-max(hl, 0.0) * mix(0.042, 0.015, uAlto)) * (1.0 + 0.45 * uAlto); // atrás do farol a conta estourava (infinito × 0) e o chão longe ficava preto
   outgoingLight += diffuseColor.rgb * vec3(1.0, 0.92, 0.74) * hp * uHead.w;
   if (uMilha > 0.01) { float mw = 3.6 + max(hl, 0.0) * 0.62; outgoingLight += diffuseColor.rgb * vec3(1.0, 0.86, 0.56) * exp(-(hs * hs) / (mw * mw)) * smoothstep(-1.0, 4.0, hl) * exp(-max(hl, 0.0) * 0.055) * uMilha; }
+}
+// farol dos outros: os quatro veículos acesos mais perto também clareiam a pista na frente deles
+for (int i = 0; i < 4; i++) {
+  if (uOut[i].w < 0.01) continue;
+  vec3 ov = vTW - vec3(uOrg.x, 0.0, uOrg.y) - uOut[i].xyz; float ol = dot(ov.xz, uOutD[i].xy);
+  if (ol < 0.1 || ol > 75.0) continue;
+  float os = dot(ov.xz, vec2(uOutD[i].y, -uOutD[i].x)); float ow = 0.4 + ol * 0.26;
+  float o1 = (os - uOutD[i].z) / ow; float o2 = (os + uOutD[i].z) / ow;
+  outgoingLight += diffuseColor.rgb * vec3(1.0, 0.93, 0.78) * (exp(-o1 * o1 * 2.0) + exp(-o2 * o2 * 2.0)) * smoothstep(0.1, 3.0, ol) * exp(-ol * 0.05) * (1.0 - smoothstep(55.0, 75.0, ol)) * uOut[i].w;
 }
 if (uWet > 0.01 && gRoad > 0.01) {
   float fr = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
@@ -324,7 +344,7 @@ if (gPudB > 0.01) {
         sh.fragmentShader = sh.fragmentShader.replace(a, b);
       }
   };
-  m.customProgramCacheKey = () => key + (solto ? '_road7s' : '_road7');
+  m.customProgramCacheKey = () => key + (solto ? '_road8s' : '_road8');
   return m;
 }
 
