@@ -44,7 +44,7 @@ export class Choque {
         if (d <= pior) continue;
         pior = d;
         // já estava dentro (veio por cima dele): deixa sair, não deixa entrar mais
-        if (d <= (this.fundos.get(b) ?? 0) + 0.002) continue;
+        if (d <= (this.fundos.get(b) ?? 0) + 1e-5) continue;
         const fu = N.x * Math.sin(u.yaw) + N.z * Math.cos(u.yaw);
         const dv = Math.abs((u.i >= 0 && !rig.coupled ? 0 : rig.v) - b.v);
         if (dv > 1 && this.calado <= 0) {
@@ -63,6 +63,8 @@ export class Choque {
           rig.v = b.v * rig.v > 0 && Math.abs(b.v) < Math.abs(rig.v) ? b.v * 0.9 : 0;
         }
         this.arruma();
+        // vale o quanto sobrou depois de segurar: apertar o acelerador não vai entrando aos poucos
+        pior = Math.max(0, ...this.corpos.map((o) => fundo(o, q, N)));
       }
       this.fundos.set(b, pior);
     }
