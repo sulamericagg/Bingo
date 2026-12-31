@@ -200,6 +200,8 @@ function cinta(b: Mb, z: number, hw: number, a: number, dentro = false, c = 0xd9
   // sobe pela beira da carreta, dobra por cima da tampa de ripa e só então vai para a carga
   const volta: [number, number][] = dentro ? [[px, py]] : [[px, py], [px, 0.585], [px - 0.012, 0.602], [1.236, 0.602], [1.228, 0.612]];
   const arco: [number, number][] = [...volta, [hw + 0.012, a - e - 0.02], [hw - e * 0.4, a + 0.004], [hw - e * 2, a + 0.014], [-hw + e * 2, a + 0.014], [-hw + e * 0.4, a + 0.004], [-hw - 0.012, a - e - 0.02], ...volta.map(([x, y]) => [-x, y] as [number, number]).reverse()];
+  // a perna que sobe leva dobras no meio: frouxa, ela faz barriga
+  if (!b.far) for (const i of [arco.length - volta.length, volta.length]) arco.splice(i, 0, ...[1, 2, 3, 4].map((q): [number, number] => [arco[i - 1][0] + ((arco[i][0] - arco[i - 1][0]) * q) / 5, arco[i - 1][1] + ((arco[i][1] - arco[i - 1][1]) * q) / 5]));
   const fita = (z0: number, z1: number, cor: number, fora: number) => {
     b.use([0.78, 0, 0.12, 0.1], cor);
     for (let i = 1; i < arco.length; i++) {
@@ -244,7 +246,10 @@ const monta = (n: number, faz: (o: Obra, i: number) => void, amarra: (b: Mb) => 
     f.userData.fila = i;
     g.add(f);
   }
-  g.add(part(amarra, 30, 0.05));
+  const a = part(amarra, 30, 0.05);
+  a.userData.amarra = true;
+  a.scale.x = -1; // catraca do lado do acostamento
+  g.add(a);
   return g;
 };
 /** só este lado da fileira (0 = +x, 1 = −x; −1 = os dois) */
@@ -273,8 +278,8 @@ const paletes = (o: Obra, r: number, fn: (x: number, z: number, i: number) => vo
     fn(x, z, r * 2 + q);
   }
 };
-const cintas = (hw: number, a: number, dois = false) => (b: Mb): void => {
-  for (let r = 0; r < NF; r++) for (const d of dois ? [-0.36, 0.36] : [0]) cinta(b, filaZ(r) + d, hw, a);
+const cintas = (hw: number, a: number, dois = false, cor?: number) => (b: Mb): void => {
+  for (let r = 0; r < NF; r++) for (const d of dois ? [-0.36, 0.36] : [0]) cinta(b, filaZ(r) + d, hw, a, false, cor);
 };
 
 /** sacaria: cinco por camada, trançados (três de um lado, dois do outro), como se empilha de verdade */
@@ -388,7 +393,7 @@ export const tijolo = avulsa(NF, (o, r) => paletes(o, r, (x, z, i) => {
   }
   // uns soltos por cima
   if (h(i + 0.7) > 0.4) for (let k = 0; k < 3; k++) o.caixa(x + (h(i + k) - 0.5) * 0.6, 1.47, z + (h(i * 3 + k) - 0.5) * 0.9, 0.29, 0.14, 0.19, 'lado', 'furos', 'lado', t, h(i * 7 + k) * 3, [0, 0, 0.5, 0.333]);
-}), cintas(1.17, 1.41, true), 1.4);
+}), cintas(1.17, 1.41, true, 0xe9e4d6), 1.4);
 /** caixotes de máquina: tábua de verdade, moldura pregada e travessa em diagonal */
 const ALT = [1.75, 1.5, 1.85, 1.6, 1.7];
 export const caixotes = monta(5, (o, i) => {

@@ -1,6 +1,7 @@
 /* ============================================================
  *  OURO TRUCK — o jogo: menu com 3 saves → pátio e mural de fretes → carrega → estrada → descarrega → recebe.
  * ============================================================ */
+import type { Reaperta } from './reaperta';
 import { moldes } from '../../ouro-app/brasil/molde';
 import { carregaFrota } from '../../3d/road/frota';
 import './ouro.css';
@@ -424,6 +425,7 @@ export class Ouro implements MiniGameHandle {
     };
     this.drive.onHook = () => this.hooked();
     this.drive.onFlash = (over, limit) => this.flash(over, limit);
+    this.drive.onCai = () => this.swap(t('ouro.caiu', 'Caiu mercadoria na pista! Reaperte as cintas.'), 'warning');
     this.drive.onLoad = (k) => (k === 'pouso' ? sfx.thunk() : k === 'terra' ? sfx.thud() : undefined);
     this.drive.onBreak = () => {
       speak(t('ouro.fundiu', 'O motor fundiu.'));
@@ -779,6 +781,7 @@ export class Ouro implements MiniGameHandle {
     return {
       title: cargoName(j.leva ?? j.cargo),
       pic: cargoPic(j.leva ?? j.cargo, 46),
+      ...(d.amarra.tem ? { bars: [[t('ouro.cintas', 'Cintas'), 1 - d.amarra.folga]] as [string, number][] } : {}),
       rows: [
         [t('ouro.weight', 'Peso'), `${d.tons} t`],
         [t('ouro.to', 'Destino'), TOWNS[j.to]],
@@ -1110,6 +1113,7 @@ export class Ouro implements MiniGameHandle {
   private act(): void {
     const d = this.drive!;
     if (this.stage === 'carga' || this.stage === 'fim') return d.skip();
+    if (this.stage === 'amarra') return this.aperta?.toque();
     if (this.stage !== 'dirigir') return;
     if (d.lost || this.manca) return this.rescue();
     if (d.fuel <= 0) return this.tank(0.3, 260);
@@ -1118,6 +1122,7 @@ export class Ouro implements MiniGameHandle {
       if (vaga) return void this.encosta(vaga);
       const g = this.pump;
       if (g) return this.tank(1, g);
+      if (this.bamba) return void this.reaperta();
       const p = d.pedido;
       if (!p) {
         if (d.heli) (d.heli = false), (d.view = this.antesHeli);
@@ -1548,6 +1553,44 @@ export class Ouro implements MiniGameHandle {
     if (this.drive !== d) return b.dispose();
     d.bracos = b;
   }
+  /** cintas (amarra.ts): parado e com folga, dá para descer e reapertar */
+  private aperta: Reaperta | null = null;
+  private corCinta = 'verde';
+  private get bamba(): boolean {
+    const d = this.drive!;
+    return d.amarra.tem && d.amarra.folga > 0.2 && Math.abs(d.rig.v) < 0.3 && d.rig.coupled && d.load === 1 && !this.net && !d.road.bridgeAt(d.rig.s) && !d.road.bridgeAt(d.rig.s - 14);
+  }
+  private avisaCinta(): void {
+    const a = this.drive!.amarra;
+    const c = a.tem ? a.cor : 'verde';
+    this.hud!.cintas(c === 'verde' ? '' : c);
+    if (c === this.corCinta) return;
+    const pior = c === 'vermelho' || (c === 'amarelo' && this.corCinta === 'verde');
+    this.corCinta = c;
+    if (pior) this.swap(c === 'vermelho' ? t('ouro.cintaV', 'Cintas bambas! A carga está dançando e pode cair. Pare e reaperte.') : t('ouro.cintaA', 'A carga assentou e as cintas afrouxaram. Pare no acostamento e reaperte.'), 'warning');
+  }
+  private async reaperta(): Promise<void> {
+    const d = this.drive!;
+    this.set('amarra');
+    this.hud!.action(null);
+    d.ctl.gas = d.ctl.steer = d.ctl.cruise = 0;
+    d.ctl.brake = 1;
+    const [{ Reaperta }, { eu }] = await Promise.all([import('./reaperta'), import('./posto/elenco')]);
+    const r = await Reaperta.make(d, d.amarra, await eu(this.sv?.firm?.face ?? -1), this.gov.tier < 1);
+    if (this.drive !== d || this.stage !== 'amarra') return r.dispose();
+    this.aperta = r;
+    r.onFim = () => {
+      this.fechaCinta();
+      this.set('dirigir');
+      this.fit();
+      d.ctl.brake = 0;
+      this.swap(t('ouro.cintaOk', 'Cintas firmes. Pode seguir.'), 'rocket');
+    };
+  }
+  private fechaCinta(): void {
+    this.aperta?.dispose();
+    this.aperta = null;
+  }
   private larga(): void {
     this.posto?.fecha();
     this.posto = null;
@@ -1635,6 +1678,10 @@ export class Ouro implements MiniGameHandle {
     if (this.stage === 'carga' && d.load === 1) this.road(!d.rig.coupled);
     if (this.stage === 'fim' && d.load === 0) this.pay();
     if (this.stage === 'posto') this.posto?.passo(dt);
+    if (this.stage === 'amarra' && this.aperta) {
+      this.aperta.passo(dt);
+      if (this.aperta) hud.action(this.aperta.pronto ? { icon: 'strap', label: `${t('ouro.apertar', 'Apertar')} ${this.aperta.feito + 1}/3` } : null);
+    }
     if (this.stage !== 'dirigir') return;
     // viagem retomada com o caminhão já quebrado
     if (d.rig.dmg >= 100 && !d.broken) {
@@ -1664,12 +1711,13 @@ export class Ouro implements MiniGameHandle {
       mira(d.heli, d.hour, d.heli ? d.rodovia : null, d.rain);
       hud.vida(d.rig.dmg);
       this.ceu();
+      this.avisaCinta();
       const vaga = this.vaga;
       this.postoT = vaga && Math.abs(d.rig.s - this.postoS) > 30 && !this.paused ? this.postoT + 0.1 : 0;
       if (vaga && this.postoT > 0.8) return void this.encosta(vaga);
       const gas = vaga ? 0 : this.pump;
       if (vaga) hud.action({ icon: 'fuel', label: t('ouro.p.posto', 'Posto') });
-      else hud.action(this.lostT > 2.5 || d.fuel <= 0 || this.manca ? help : this.arrived ? { icon: 'dump', label: t('ouro.unhook', 'Desengatar e descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${reais(gas)}` } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
+      else hud.action(this.lostT > 2.5 || d.fuel <= 0 || this.manca ? help : this.arrived ? { icon: 'dump', label: t('ouro.unhook', 'Desengatar e descarregar') } : gas ? { icon: 'fuel', label: `${t('ouro.fill', 'Abastecer')} ${reais(gas)}` } : this.bamba ? { icon: 'strap', label: t('ouro.reapertar', 'Reapertar as cintas') } : d.pedido ? { icon: 'radio', label: t('ouro.comunicar', 'Comunicar') } : null);
       if (d.alert?.kind === 'sinistro') {
         if (!this.avisado) this.swap(d.alert.falta === undefined ? t('ouro.sinistro', 'Acidente à frente. Pista com pare e siga: diminua.') : t('ouro.tombado', 'Caminhão tombado à frente. A pista abre em {t}.', { t: `${Math.floor(d.alert.falta / 60)}:${String(Math.floor(d.alert.falta % 60)).padStart(2, '0')}` }), 'warning');
         this.avisado = true;

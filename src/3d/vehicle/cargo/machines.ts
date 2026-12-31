@@ -23,7 +23,9 @@ const wrap = (m: THREE.Object3D, y: number, z: number, tie: (b: Mb) => void): TH
   h.userData.pesado = true;
   h.position.set(0, y, z);
   h.add(m);
-  g.add(h, part(tie, 30, 0.1));
+  const c = part(tie, 30, 0.1);
+  c.userData.calco = true;
+  g.add(h, c);
   return g;
 };
 /** quatro correntes: gancho da máquina [x, y, z] → argola da prancha em z ± d */

@@ -56,9 +56,11 @@ export function tintHeap(root: THREE.Object3D, c: Cargo): void {
 }
 
 const HL = 2.15;
+/** cintas da última carga montada: vão numa peça à parte, que só aparece depois de carregar */
+let nos: ((b: Mb) => void)[] = [];
 /** carga pequena para a carroceria: y = 0 no assoalho, centro no meio */
 function stack(c: Cargo): ((b: Mb) => void) | null {
-  const tie = (b: Mb, z: number, w: number, h: number) => b.use([0.92, 0, 0, 0.05], 0xf07a1c).tube([[-1.17, -0.02, z], [-w - 0.02, h * 0.92, z], [-w * 0.8, h + 0.02, z], [w * 0.8, h + 0.02, z], [w + 0.02, h * 0.92, z], [1.17, -0.02, z]], 0.018, 5, 3);
+  const tie = (_: Mb, z: number, w: number, h: number) => void nos.push((b) => b.use([0.92, 0, 0, 0.05], 0xf07a1c).tube([[-1.17, -0.02, z], [-w - 0.02, h * 0.92, z], [-w * 0.8, h + 0.02, z], [w * 0.8, h + 0.02, z], [w + 0.02, h * 0.92, z], [1.17, -0.02, z]], 0.018, 5, 3));
   if (c === 'tijolo')
     return (b) => {
       for (const x of [-0.56, 0.56])
@@ -119,7 +121,15 @@ export function buildBody(look: TruckLook, c: Cargo, kind: BedKind, host: THREE.
   load.scale.setScalar(k);
   host.add(load);
   const draw = kind === 'madeira' || kind === 'prancha' ? stack(c) : null;
-  const boat = draw ? part(draw, 34, 0.1) : null;
+  let boat: THREE.Group | null = null;
+  if (draw) {
+    boat = new THREE.Group();
+    boat.add(part((b) => ((nos = []), draw(b)), 34, 0.1));
+    const l = nos;
+    const a = part((b) => l.forEach((f) => f(b)), 34, 0.1);
+    a.userData.amarra = true;
+    boat.add(a);
+  }
   if (boat) load.add(boat);
   const cart: TrailerParts = { root, load, wheels: [], legs, setLoad: () => undefined, bay: { hw: 1.12 * k, z0: z1 - L, z1, top: y + 0.95 * k, floor: y + 0.05 }, hooks: [] };
   const d = haulOf(c);

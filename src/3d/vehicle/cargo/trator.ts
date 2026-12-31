@@ -82,14 +82,16 @@ function corpo(b: Mb): void {
 export function tractorLoad(): THREE.Group {
   const g = new THREE.Group();
   g.userData.pesado = true;
-  g.add(part((b) => {
-    b.at(0, 0, 0.1, () => corpo(b));
+  g.add(part((b) => void b.at(0, 0, 0.1, () => corpo(b)), 30, 0.1));
+  const c = part((b) => {
     b.both(() => {
       for (const [z, d, x] of [[-0.62, -1, 0.98], [-1.38, 1, 0.98], [1.9, -1, 0.92], [1.3, 1, 0.92]] as const) wedge(b, x, z + 0.1, d, 0.44, 0.24);
       chain(b, [0.34, 0.86, 1.95], [RING[0], RING[1], 3.0]);
       chain(b, [0.34, 0.86, -1.5], [RING[0], RING[1], -2.8]);
     });
     wide(b, 1.3, 0.32, -2.7, 2.9);
-  }, 30, 0.1));
+  }, 30, 0.1);
+  c.userData.calco = true;
+  g.add(c);
   return g;
 }

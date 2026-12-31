@@ -11,9 +11,39 @@ import { K } from '../../model/parts';
 export const RING: P2 = [1.385, -0.11];
 const CLOTH = [0.92, 0, 0, 0.05] as const;
 
+/** cintas e correntes ficam numa peça à parte: a carga sobe sem elas. Enquanto `guarda` existe, elas só entram na lista do nível */
+type Refaz = (b: Mb) => void;
+export const amarras: { guarda: Refaz[][] | null } = { guarda: null };
+function adia(b: Mb, fn: Refaz): boolean {
+  const l = amarras.guarda;
+  if (!l) return false;
+  const q = b as unknown as { neg: boolean; N: THREE.Matrix3 };
+  const M = b.M.clone();
+  const neg = q.neg;
+  l[b.far ? 2 : b.lo ? 1 : 0].push((c) => {
+    const w = c as unknown as { neg: boolean; N: THREE.Matrix3 };
+    c.M.copy(M);
+    w.neg = neg;
+    w.N.getNormalMatrix(M);
+    fn(c);
+  });
+  return true;
+}
+/** divide a perna comprida da cinta: frouxa, ela faz barriga */
+function parte(p: P2[]): P2[] {
+  const o: P2[] = [p[0]];
+  for (let i = 1; i < p.length; i++) {
+    const [a, c] = [p[i - 1], p[i]];
+    const n = Math.abs(c[1] - a[1]) > 0.35 ? 5 : 1;
+    for (let k = 1; k <= n; k++) o.push([a[0] + ((c[0] - a[0]) * k) / n, a[1] + ((c[1] - a[1]) * k) / n]);
+  }
+  return o;
+}
 /** cinta por cima da carga: caminho [x, y][] da argola −x à +x, na altura z; catraca do lado +x */
 export function strap(b: Mb, z: number, over: P2[], color = 0xf07a1c, w = 0.075): void {
-  const p: P2[] = [[-RING[0], RING[1]], ...over, RING];
+  if (adia(b, (q) => strap(q, z, over, color, w))) return;
+  const reta: P2[] = [[-RING[0], RING[1]], ...over, RING];
+  const p = b.far ? reta : parte(reta);
   b.use(CLOTH, color);
   const seg = (z0: number, z1: number, up: number) => {
     const pos: number[] = [];
@@ -39,8 +69,8 @@ export function strap(b: Mb, z: number, over: P2[], color = 0xf07a1c, w = 0.075)
   }
   if (b.far) return;
   // catraca e ganchos
-  const [x1, y1] = p[p.length - 1];
-  const [x0, y0] = p[p.length - 2];
+  const [x1, y1] = reta[reta.length - 1];
+  const [x0, y0] = reta[reta.length - 2];
   const l = Math.hypot(x0 - x1, y0 - y1);
   const t = Math.min(0.45, l * 0.5) / l;
   const a = Math.atan2(x0 - x1, y0 - y1);
@@ -57,6 +87,7 @@ const U = new THREE.Vector3();
 const W = new THREE.Vector3();
 /** corrente esticada com tensionador vermelho no meio */
 export function chain(b: Mb, a: P3, c: P3, binder = true): void {
+  if (adia(b, (q) => chain(q, a, c, binder))) return;
   A.fromArray(a);
   D.fromArray(c).sub(A);
   const len = D.length();
