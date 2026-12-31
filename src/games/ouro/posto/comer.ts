@@ -32,6 +32,7 @@ export interface ComerO {
 }
 /** olho de quem está sentado e o caminho da câmera */
 const OLHO = new THREE.Vector3(0.0, 0.425, 0.5);
+const OLHA = -0.42;
 /** onde o garfo para na frente da boca, medido a partir do olho */
 const BOCA = new THREE.Vector3(0.012, -0.088, -0.2);
 const COPO_EM = new THREE.Vector3(-0.205, 0, -0.075);
@@ -147,8 +148,6 @@ export class Comer {
   private bebendo = false;
   private segura = 0;
   private espera = 0;
-  private olha = new THREE.Vector2(0, -0.42);
-  private tremor = 0;
   private tempo = 0;
   private calor = 1;
   private foiOvo = false;
@@ -363,7 +362,6 @@ export class Comer {
     const arde = c.calor > 0.42, inteira = c.cheio > 0.7;
     this.garfadas++;
     if (!arde && inteira) this.boas++;
-    if (arde && !this.auto) this.tremor = 1;
     this.carga = null;
     this.mastiga = this.auto ? 0.5 : 1.5;
     this.batida = 0;
@@ -379,7 +377,7 @@ export class Comer {
     x.aspect = this.camera.aspect = W / H;
     x.fov = this.camera.fov = W > H ? 58 : 80;
     x.position.copy(OLHO);
-    x.rotation.set(-0.42, 0, 0);
+    x.rotation.set(OLHA, 0, 0);
     x.updateProjectionMatrix();
     x.updateMatrixWorld(true);
     if (this.lat) {
@@ -493,32 +491,20 @@ export class Comer {
   }
   private cabeca(dt: number): void {
     const { camera: cam } = this;
-    // o olho fica no prato: a cabeça só se mexe para beber
-    const mast = this.mastiga > 0 ? 1 : 0;
+    // a cabeça fica parada: quem se mexe é a mão, tanto para comer quanto para beber e mastigar
     this.mastiga = Math.max(0, this.mastiga - dt);
-    this.tremor = Math.max(0, this.tremor - dt * 1.8);
-    let py = -0.42, px = 0;
-    if (this.morde) py = -0.38;
-    if (this.bebe > 0.05) (py = -0.42 + this.bebe * 0.3), (px = 0.03);
-    if (this.dedo) (py = -0.42 + this.naBoca * 0.07), (px = 0);
-    const k = 1 - Math.exp(-dt * 3.6);
-    this.olha.x += (px - this.olha.x) * k;
-    this.olha.y += (py - this.olha.y) * k;
-    let bob = 0;
-    if (mast) {
-      // a mandíbula balança a cabeça
+    if (this.mastiga > 0) {
+      const antes = Math.floor(this.batida);
       this.batida += dt * 2.3;
-      bob = Math.sin(this.batida * Math.PI * 2);
-      if (Math.floor(this.batida) !== Math.floor(this.batida - dt * 2.3)) this.som('mastiga', 0.8);
+      if (Math.floor(this.batida) !== antes) this.som('mastiga', 0.8);
     }
-    const T = this.tempo;
-    cam.position.copy(OLHO).add(_a.set(Math.sin(T * 0.7) * 0.0015, bob * 0.0019 + Math.sin(T * 1.5) * 0.0012, this.bebe * 0.02));
-    cam.rotation.set(this.olha.y + bob * 0.0042 + Math.sin(T * 47) * 0.004 * this.tremor, this.olha.x + bob * 0.0016 + Math.sin(T * 39) * 0.006 * this.tremor, 0, 'YXZ');
+    cam.position.copy(OLHO);
+    cam.rotation.set(OLHA, 0, 0, 'YXZ');
     if (this.chega) {
       // de pé ao lado da carreta; a tampa desce e só então senta
       const k = suave(f01((this.chega - 1.25) / 1.05));
       cam.position.lerpVectors(_b.set(0.85, 0.78, 1.75), _c.copy(cam.position), k);
-      cam.rotation.set(-0.24 + (this.olha.y + 0.24) * k, 0.37 + (this.olha.x - 0.37) * k, 0, 'YXZ');
+      cam.rotation.set(-0.24 + (OLHA + 0.24) * k, 0.37 * (1 - k), 0, 'YXZ');
     }
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
@@ -663,7 +649,7 @@ export class Comer {
     }
   }
   private desenha(): void {
-    pintaMesa(this.o.renderer, this.salao, this.scene, this.camera, f01(1.1 - Math.max(0, this.olha.y + 0.42) * 3.2));
+    pintaMesa(this.o.renderer, this.salao, this.scene, this.camera, 1);
   }
   fecha(): void {
     if (this.morto) return;
